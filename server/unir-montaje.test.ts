@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -636,6 +636,166 @@ test('la música que pasa del final del video se apaga con él, sin cortarse de 
   assert.ok(pico(wav, 2.2, 2.4) < lleno - 1, 'el fundido empieza antes del final')
 })
 
+/* ---------- Un proyecto donde no suena nada (issue 338) ---------- */
+
+/** Un proyecto de fotos de 1 s, sin clips, con `extra` en su `recortes.json`. */
+function proyectoDeFotos(nombre: string, fotos: number, extra: object = {}): string {
+  const proyecto = join(carpeta, 'trabajo', nombre)
+  mkdirSync(join(proyecto, 'medios'), { recursive: true })
+  mkdirSync(join(proyecto, 'audio'), { recursive: true })
+  const ids = Array.from({ length: fotos }, (_, i) => `foto-${i + 1}`)
+  for (const [i, id] of ids.entries())
+    ffmpeg(
+      '-f',
+      'lavfi',
+      '-i',
+      `color=c=${i ? 'blue' : 'red'}:s=64x96`,
+      '-frames:v',
+      '1',
+      join(proyecto, 'medios', `${id}.png`)
+    )
+  ajustarFotos(proyecto, ids, extra)
+  return proyecto
+}
+
+const ajustarFotos = (proyecto: string, ids: string[], extra: object) =>
+  writeFileSync(
+    join(proyecto, 'recortes.json'),
+    JSON.stringify({
+      version: 2,
+      clips: Object.fromEntries(ids.map((id) => [id, { hasta: 1 }])),
+      fuentes: ids.map((id) => ({ id, ruta: `medios/${id}.png`, tipo: 'imagen' })),
+      orden: ids,
+      subtitulos: [],
+      formato: 'vertical',
+      ...extra
+    })
+  )
+
+/** Un tono en estéreo de `seg` segundos con su pico a `db` dBFS. */
+const tonoA = (ruta: string, seg: number, db: number) =>
+  ffmpeg(
+    ...['-f', 'lavfi', '-i', `aevalsrc=${10 ** (db / 20)}*sin(2*PI*1000*t):s=48000:d=${seg}`],
+    ...['-ac', '2', '-c:a', 'pcm_s24le', ruta]
+  )
+
+/** Un audio de la línea que suena entero, tal cual, desde el principio. */
+const sonido = (src: string, extra: object = {}) => ({
+  id: 'son-1',
+  nombre: 'son',
+  src,
+  inicio: 0,
+  fin: 0,
+  en: 0,
+  volumen: 1,
+  ...extra
+})
+
+const callado = (mp4: string, largo: number) => {
+  const m = medir(mp4)
+  assert.ok(Math.abs(m.audio - largo) < 0.05, `lleva su pista de audio: dura ${m.audio} s y el video ${largo} s`)
+  assert.ok(pico(mp4, 0, largo) < -80, `la pista va en silencio (${pico(mp4, 0, largo)} dBFS)`)
+}
+
+test('una foto sola se exporta, con su pista de audio en silencio, y con una canción después se masteriza', {
+  skip: !hay
+}, () => {
+  const proyecto = proyectoDeFotos('una-foto', 1)
+  const r = unirEditor(proyecto, 'una-foto')
+  const mp4 = join(proyecto, 'out', 'prueba-una-foto.mp4')
+  callado(mp4, 1)
+  assert.doesNotMatch(r.salida, /LUFS/)
+  // Sin cambios, el MP4 en silencio se reutiliza como cualquiera.
+  assert.match(unirEditor(proyecto, 'una-foto').salida, /Nada cambió/)
+  // Con una canción, el audio en silencio de la caché ya no vale: se hace y se masteriza.
+  tonoA(join(proyecto, 'audio', 'cancion.wav'), 1, -30)
+  ajustarFotos(proyecto, ['foto-1'], { audios: [sonido('audio/cancion.wav')] })
+  const con = unirEditor(proyecto, 'una-foto')
+  assert.match(con.salida, /Audio: se hace/)
+  assert.ok(Math.abs(sonoridad(mp4).lufs + 14) <= 1, `${sonoridad(mp4).lufs} LUFS`)
+  // Y al quitarla, vuelve a callar.
+  ajustarFotos(proyecto, ['foto-1'], {})
+  unirEditor(proyecto, 'una-foto')
+  callado(mp4, 1)
+})
+
+test('dos fotos con una transición se exportan en silencio', { skip: !hay }, () => {
+  const proyecto = proyectoDeFotos('dos-fotos', 2, {
+    clips: { 'foto-1': { hasta: 1, transicion: 'fade', transicionDur: 0.4 }, 'foto-2': { hasta: 1 } }
+  })
+  unirEditor(proyecto, 'dos-fotos')
+  const mp4 = join(proyecto, 'out', 'prueba-dos-fotos.mp4')
+  callado(mp4, medir(mp4).cuadros / 30)
+  assert.ok(medir(mp4).cuadros < 60, 'la transición se come parte de la unión')
+})
+
+test('un clip con su fila en silencio se exporta callado', { skip: !hay }, () => {
+  const proyecto = proyectoConMusica('fila-muda', [musica({ fin: 2 })], { 'musica.wav': 5 })
+  const ajustes = JSON.parse(readFileSync(join(proyecto, 'recortes.json'), 'utf8'))
+  writeFileSync(join(proyecto, 'recortes.json'), JSON.stringify({ ...ajustes, pistaAudio: { silenciada: true } }))
+  unirEditor(proyecto, 'fila-muda', '--formato', 'vertical')
+  callado(join(proyecto, 'out', 'prueba-fila-muda.mp4'), 3)
+})
+
+test('un sonido muy bajo, a −60 dBFS, se masteriza como siempre', { skip: !hay }, () => {
+  const proyecto = proyectoDeFotos('bajito', 1, { audios: [sonido('audio/bajo.wav')] })
+  tonoA(join(proyecto, 'audio', 'bajo.wav'), 1, -60)
+  unirEditor(proyecto, 'bajito')
+  const { lufs } = sonoridad(join(proyecto, 'out', 'prueba-bajito.mp4'))
+  assert.ok(Math.abs(lufs + 14) <= 1, `sale a ${lufs} LUFS`)
+})
+
+test('un golpe tan corto que no se puede medir sale como suena', { skip: !hay }, () => {
+  // Menos de 0,4 s en total: el medidor no da ninguna cifra, pero se oye.
+  const proyecto = proyectoDeFotos('golpe', 1, {
+    clips: { 'foto-1': { hasta: 0.3 } },
+    audios: [sonido('audio/golpe.wav')]
+  })
+  tonoA(join(proyecto, 'audio', 'golpe.wav'), 0.2, -12)
+  unirEditor(proyecto, 'golpe')
+  const sale = pico(join(proyecto, 'out', 'prueba-golpe.mp4'), 0, 0.3)
+  assert.ok(Math.abs(sale + 12) < 1.5, `el golpe sale a ${sale} dBFS y su fuente a −12`)
+})
+
+test('exportar solo el audio de un proyecto en silencio dice que no hay nada que oír', { skip: !hay }, () => {
+  const proyecto = proyectoDeFotos('audio-mudo', 1)
+  // El MP4 primero: deja en la caché su audio en silencio, que el M4A no puede dar por bueno.
+  unirEditor(proyecto, 'audio-mudo')
+  for (const ext of ['wav', 'm4a', 'm4a']) {
+    const r = correrOyendo(proyecto, 'audio-mudo', {}, { editor: true, extra: ['--solo-audio', ext] })
+    assert.notEqual(r.status, 0, `${ext}: ${r.stdout}`)
+    assert.match(r.stderr, /no suena nada/i)
+    assert.doesNotMatch(r.stdout + r.stderr, /LUFS|Traceback/)
+    const out = join(proyecto, 'out')
+    assert.deepEqual(
+      readdirSync(out).filter((f) => /\.(wav|m4a)$/.test(f)),
+      [],
+      'no deja un archivo que no suena'
+    )
+  }
+})
+
+test('masterizar.mjs a mano no masteriza el silencio y dice por qué', { skip: !hay }, () => {
+  const dir = mkdtempSync(join(carpeta, 'master-'))
+  const correr = (nombre: string) =>
+    spawnSync('node', [join(unir, '..', 'masterizar.mjs'), join(dir, nombre), join(dir, `master-${nombre}`)], {
+      encoding: 'utf8'
+    })
+  ffmpeg('-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono', '-t', '1', join(dir, 'silencio.wav'))
+  const mudo = correr('silencio.wav')
+  assert.equal(mudo.status, 3)
+  assert.match(mudo.stderr, /La entrada está en silencio/)
+  assert.doesNotMatch(mudo.stderr, /No llegó/)
+  // El WAV sale igual, en el formato del master: `video-clips` sigue con él si un corte no suena.
+  assert.ok(Math.abs(largoDe(join(dir, 'master-silencio.wav')) - 1) < 0.01)
+  tonoA(join(dir, 'golpe.wav'), 0.2, -12)
+  const golpe = correr('golpe.wav')
+  assert.equal(golpe.status, 3)
+  assert.match(golpe.stderr, /no se puede medir/)
+  tonoA(join(dir, 'bajo.wav'), 1, -60)
+  assert.equal(correr('bajo.wav').status, 0)
+})
+
 /* ---------- El audio separado de un clip: por tramo, con su velocidad, la voz TTS y un ducking (Spec 15.C) ---------- */
 
 /** Un clip como lo ve el Editor, para separar su audio con el mismo código que la interfaz y la acción del agente. */
@@ -935,7 +1095,7 @@ function correrOyendo(
   proyecto: string,
   nombre: string,
   oye: Record<string, object[]>,
-  { sinPil = false, editor = false } = {}
+  { sinPil = false, editor = false, extra = [] as string[] } = {}
 ) {
   // Las tablas de las fuentes (anchos y ajustes de cada una), sin los TTF: el ASS mide con ellas, igual con Pillow que
   // sin él.
@@ -967,7 +1127,7 @@ function correrOyendo(
     python,
     [
       ...['-B', '-X', 'utf8', '-c', codigo, join(unir, '..'), JSON.stringify(oye), nombre, '--estilo', 'prueba'],
-      ...['--en', proyecto, '--resolucion', '720p', '--formato', 'vertical']
+      ...['--en', proyecto, '--resolucion', '720p', '--formato', 'vertical', ...extra]
     ],
     { encoding: 'utf8', cwd: proyecto, env }
   )
