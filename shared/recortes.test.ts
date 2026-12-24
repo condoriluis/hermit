@@ -958,6 +958,22 @@ test('editar una línea la ancla a su clip; las de antes, sin ancla, se anclan a
   assert.deepEqual(lineasDe(proyectarSubtitulos([sola], calcularPosiciones(clips, {}))), [['de antes', 5.2, 5.8]])
 })
 
+test('dividir un clip en medio de una palabra no se lleva su línea', () => {
+  const clips = [clip('esc-01', 4), clip('esc-02', 6)]
+  const base = subtitulosDeClips(calcularPosiciones(clips, {}), OIDO)
+  const antes = { ajustes: ajustesCon({ 'esc-01': {} }), orden: [] as string[], subtitulos: base }
+  const cortar = (t: number) =>
+    subtitulosTrasEdicion(antes, { ...antes, ajustes: ajustesCon({ 'esc-01': { cortes: [{ t }] } }) }, clips) ?? []
+  // «cuatro» (1,5–2) es su línea entera y el corte cae dentro: se queda en el lado donde más suena.
+  assert.deepEqual(lineasDe(cortar(1.6)), [
+    ['uno dos tres', 0.5, 1.5],
+    ['cuatro', 1.6, 2],
+    ['hola mundo', 5, 6]
+  ])
+  // Dentro de una línea de varias palabras no la parte: el clip sigue siendo el mismo.
+  assert.deepEqual(lineasDe(cortar(0.9)), lineasDe(base))
+})
+
 test('las escenas con voz generada se subtitulan con su guion, donde suena cada línea', () => {
   const lineas = [
     { quien: 'Ana', texto: 'Hola.' },
