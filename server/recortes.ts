@@ -12,7 +12,7 @@
  *                                 segundo plano y devuelve al momento; con `soloAudio` ('wav' | 'm4a') exporta solo el
  *                                 audio (Spec 15.L): la mezcla entera o, con `audioId`, ese audio de la línea
  *   POST /api/recortes/cancelar   {sesion|ruta}             → para el export en curso (todo su árbol de programas)
- *   GET  /api/recortes/estado?sesion=<id> | ?ruta=<video>  → cómo va el rearme (y el final de su registro)
+ *   GET  /api/recortes/estado?sesion=<id> | ?ruta=<video>  → cómo va el rearme (y el final de su registro, con sus avisos)
  *   GET  /api/recortes/reves?…&src=&desde=&hasta=&velocidad=  → un bloque del sonido de un clip al revés, para la vista
  *                                 previa (`server/sonido-reves.ts`)
  *   POST /api/recortes/nuevo      {cardId, nombre?, formato?} → {id, proyecto}: un proyecto vacío (abajo)
@@ -314,6 +314,24 @@ function leerResta(linea: string): number | null | undefined {
   const m = /^HERMIT_RESTA:\s*(\d+|-)\s*$/.exec(linea.trim())
   if (!m) return undefined
   return m[1] === '-' ? null : Number(m[1])
+}
+
+/** El avance de `final.py`, de una línea como «30 % (faltan 1 min)» (la de `render.cjs`). */
+function leerAvance(linea: string): number | undefined {
+  const m = /^(\d{1,3}) %/.exec(linea.trim())
+  return m ? Number(m[1]) : undefined
+}
+
+/**
+ * El registro como lo ve el Editor: sus 40 últimas líneas y, delante, los avisos (`Aviso:`) de antes. Las que solo mueven
+ * la barra no salen ni cuentan: en una computadora lenta son cientos y tapaban lo demás. La barra no las lee de aquí,
+ * sino del estado, y el archivo del disco sigue entero.
+ */
+function registroAVer(log: string): string {
+  const mueveLaBarra = (l: string) =>
+    /^HERMIT_PROGRESO:/.test(l) || leerResta(l) !== undefined || leerAvance(l) !== undefined
+  const lineas = log.split('\n').filter((l) => !mueveLaBarra(l))
+  return lineas.filter((l, i) => i >= lineas.length - 40 || /^\s*aviso:/i.test(l)).join('\n')
 }
 
 /** La carpeta del proyecto de un video: la de `out/` un nivel arriba, o la del propio video. */
@@ -758,7 +776,7 @@ export function recortes(
     try {
       log ||= readFileSync(join(proyecto, 'revision', 'rearmar.log'), 'utf8')
     } catch {}
-    return { estado, log: log.split('\n').slice(-40).join('\n') }
+    return { estado, log: registroAVer(log) }
   }
 
   /**
@@ -870,11 +888,13 @@ export function recortes(
     log.on('error', (e) => {
       falloLog ??= e
     })
-    // Lo último que se anotó, por si el archivo no se puede escribir.
+    // Lo que se vería del registro, por si el archivo no se puede escribir. La última línea puede estar a medias.
     let cola = ''
     const anotar = (t: string | Buffer) => {
       log.write(t)
-      cola = (cola + String(t)).slice(-4000)
+      const todo = cola + String(t)
+      const aMedias = todo.lastIndexOf('\n') + 1
+      cola = registroAVer(todo.slice(0, aMedias)) + todo.slice(aMedias).slice(-4000)
     }
     const extraArgs = [
       ...(exportPreset?.resolucion ? ['--resolucion', exportPreset.resolucion] : []),
@@ -1117,9 +1137,9 @@ export function recortes(
         const lines = buf1.split(/\r?\n/)
         buf1 = lines.pop() ?? ''
         for (const ln of lines) {
-          const m = /^(\d{1,3}) %/.exec(ln.trim())
-          if (m) {
-            ultimoPct = Math.max(ultimoPct, Math.round((Number(m[1]) / 100) * 65))
+          const pct = leerAvance(ln)
+          if (pct !== undefined) {
+            ultimoPct = Math.max(ultimoPct, Math.round((pct / 100) * 65))
             guardarEstado({})
           }
         }
