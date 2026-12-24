@@ -1,17 +1,23 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import {
+  ANIMACIONES_CLIP,
   type AjusteClip,
+  aplicarAnimacion,
   CURVAS_ANIM,
   type ClipRecorte,
   calcularPosiciones,
   DURACION_POR_TRANSICION,
   duracionTransicion,
   factorDucking,
+  interpolarTransform,
+  type KeyframeTransform,
+  keyframesDeAnimacion,
   PARAMS_TRANSICION,
   type PistaAudio,
   rangosDeVoz,
@@ -1535,4 +1541,216 @@ test('lo que vale cada transición sin sus ajustes es lo mismo en unir.py y en e
     py.curvas,
     CURVAS_ANIM.map((c) => c.id)
   )
+})
+
+/* ---------- Curvas de los keyframes y animaciones de clip (Spec 22.E1) ---------- */
+
+/** Lo que da `_kf_expr` de unir.py (tras `anclar_keyframes` si hay `largo`) para cada caso: la expresión de FFmpeg. */
+function expresiones(casos: { kfs: KeyframeTransform[]; campo: string; def: number; largo?: number }[]): string[] {
+  const codigo = [
+    'import json, sys',
+    'sys.path.insert(0, sys.argv[1])',
+    'import unir',
+    'casos = json.loads(sys.argv[2])',
+    'def kfs(c):',
+    '    return unir.anclar_keyframes(c["kfs"], c["largo"]) if c.get("largo") is not None else c["kfs"]',
+    'print(json.dumps([unir._kf_expr(kfs(c), c["campo"], c["def"]) for c in casos]))'
+  ].join('\n')
+  const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..'), JSON.stringify(casos)], {
+    encoding: 'utf8'
+  })
+  assert.equal(r.status, 0, r.stderr)
+  return JSON.parse(r.stdout)
+}
+
+/** Lo que vale una expresión de FFmpeg en `t` = 0, 1/20, 2/20… hasta `hasta` s: la evalúa el propio FFmpeg. */
+function evaluar(expr: string, hasta: number): number[] {
+  const r = spawnSync(
+    'ffmpeg',
+    [
+      ...['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', `aevalsrc=exprs='${expr}':s=20:d=${hasta}`],
+      ...['-f', 'f64le', '-c:a', 'pcm_f64le', '-']
+    ],
+    { maxBuffer: 1024 * 1024 }
+  )
+  assert.equal(r.status, 0, r.stderr?.toString())
+  const b = Buffer.from(r.stdout)
+  return Array.from({ length: b.length / 8 }, (_, i) => b.readDoubleLE(i * 8))
+}
+
+/** Compara, en cada muestra, lo que da el modelo (`interpolarTransform`) con lo que da el export (`_kf_expr`). */
+function mismaCuenta(casos: { kfs: KeyframeTransform[]; campo: string; def: number; largo?: number }[]): number {
+  let peor = 0
+  for (const [i, expr] of expresiones(casos).entries()) {
+    const c = casos[i]
+    const valores = evaluar(expr, 3)
+    assert.equal(valores.length, 60)
+    for (const [k, v] of valores.entries()) {
+      const tf = interpolarTransform(c.kfs, k / 20, undefined, c.largo) as unknown as Record<string, number>
+      const d = Math.abs(tf[c.campo] - v)
+      peor = Math.max(peor, d)
+      assert.ok(
+        d < 1e-3,
+        `${c.campo} en t = ${k / 20} de ${JSON.stringify(c.kfs)}: el modelo da ${tf[c.campo]}, unir.py ${v}`
+      )
+    }
+  }
+  return peor
+}
+
+test('cada curva vale lo mismo en el modelo y en unir.py, en cada tiempo de muestra', { skip: !hay }, () => {
+  const casos = [undefined, 'lineal', 'suave', 'pausada'].flatMap((curva) =>
+    (
+      [
+        ['escala', 1, 1.6, 0.8],
+        ['x', 0, 0.25, -0.1],
+        ['opacidad', 1, 0.2, 1]
+      ] as const
+    ).map(([campo, a, b, c]) => ({
+      kfs: [
+        { t: 0.2, [campo]: a },
+        { t: 1.2, [campo]: b, ...(curva ? { curva: curva as 'suave' } : {}) },
+        { t: 1.7, [campo]: c, curva: 'pausada' as const }
+      ],
+      campo,
+      def: campo === 'escala' || campo === 'opacidad' ? 1 : 0
+    }))
+  )
+  mismaCuenta(casos)
+})
+
+test('las animaciones valen lo mismo en el modelo y en unir.py, también Desvanecer tras recortar', {
+  skip: !hay
+}, () => {
+  const def: Record<string, number> = { escala: 1, x: 0, y: 0, opacidad: 1, rotacion: 0 }
+  const casos: { kfs: KeyframeTransform[]; campo: string; def: number; largo?: number }[] = []
+  // Todas juntas sobre un clip de 2,5 s con un keyframe suelto de giro: cada campo con lo suyo.
+  let kfs: KeyframeTransform[] = [{ t: 1, rotacion: 30 }]
+  for (const a of ['golpe', 'temblor', 'aparecer', 'desvanecer'] as const) kfs = aplicarAnimacion(kfs, a, 2.5)
+  for (const campo of Object.keys(def)) casos.push({ kfs, campo, def: def[campo], largo: 2.5 })
+  for (const a of ['acercar', 'alejar'] as const)
+    casos.push({ kfs: keyframesDeAnimacion(a, 2.5), campo: 'escala', def: 1, largo: 2.5 })
+  // El mismo clip recortado a 1,8 s y alargado a 2,9 s: el fundido acaba en su nuevo final.
+  for (const largo of [1.8, 2.9])
+    for (const campo of ['opacidad', 'rotacion']) casos.push({ kfs, campo, def: def[campo], largo })
+  mismaCuenta(casos)
+  // Sin Desvanecer, `anclar_keyframes` no mueve nada.
+  const codigo = [
+    'import json, sys',
+    'sys.path.insert(0, sys.argv[1])',
+    'import unir',
+    'kfs = [{"t": 0, "opacidad": 1}, {"t": 2, "opacidad": 0, "grupo": "aparecer"}]',
+    'print(json.dumps([unir.anclar_keyframes(kfs, 1) is kfs, list(unir.GRUPOS_SALIDA)]))'
+  ].join('\n')
+  const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..')], { encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout), [true, ANIMACIONES_CLIP.filter((a) => a.salida).map((a) => a.id)])
+})
+
+/**
+ * Keyframes sueltos, como los escribe el Inspector, con todo lo que mueven (escala, posición, giro, opacidad, color e
+ * intensidad de un filtro). Lo que daba `unir.py` con ellos antes de la Spec 22.E1 (en f893b0d): la huella del grafo de
+ * su imagen, los grafos de la caché y la clave de reutilización. Si un cambio a propósito los mueve, se vuelven a sacar
+ * del código de antes, nunca del nuevo.
+ */
+const KF_SUELTOS: KeyframeTransform[] = [
+  { t: 0, escala: 1, x: 0, y: 0, rotacion: 0, opacidad: 1, brillo: 0, intensidad: 0.2 },
+  { t: 0.5, escala: 1.3, x: 0.1, y: -0.05, rotacion: 15, opacidad: 0.6, brillo: 0.1, intensidad: 0.8 },
+  { t: 1, escala: 0.9, opacidad: 1 }
+]
+const SUELTOS = { keyframes: KF_SUELTOS, color: { filtro: 'calido' } }
+const IMAGEN_SUELTOS = 'fa909a060904c69cdf116d8b54df517002ec14d451e1a06bb35e9e8ca7c760e6'
+const GRAFOS_SUELTOS = ['audio0:ce82a80860ffd73d', 'tramo0:30856c62fcd82619', 'tramo1:7b71dc9fe1a007d0']
+const CLAVE_SUELTOS = '2b77bbad1f43af94b6387a317a821d05c5d1317208879d9e57bcfcd42fbd09ee'
+
+/** La clave de reutilización de un proyecto con dos archivos fijos y estos `clips` en su `recortes.json`. */
+function claveDe(nombre: string, clips: Record<string, object>): string {
+  const proyecto = join(carpeta, 'trabajo', nombre)
+  mkdirSync(proyecto, { recursive: true })
+  writeFileSync(join(proyecto, 'esc-01.mp4'), 'clip uno')
+  writeFileSync(join(proyecto, 'esc-02.mp4'), 'clip dos')
+  writeFileSync(join(proyecto, 'recortes.json'), JSON.stringify({ version: 2, clips }))
+  const codigo = [
+    'import sys',
+    'from pathlib import Path',
+    'sys.path.insert(0, sys.argv[1])',
+    'import unir',
+    'clips = [Path("esc-01.mp4"), Path("esc-02.mp4")]',
+    'nada = Path.cwd() / "no-existe"',
+    'print(unir.clave_exportar(["v", "--estilo", "prueba"], Path("."), clips, "libx264", nada, nada, nada))'
+  ].join('\n')
+  const r = spawnSync(python, ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..')], { encoding: 'utf8', cwd: proyecto })
+  assert.equal(r.status, 0, r.stderr)
+  return r.stdout.trim()
+}
+
+test('keyframes sin `curva` ni `grupo` arman el grafo de antes y dan la clave de antes', { skip: !hay }, () => {
+  const dir = join(carpeta, 'grafo-sueltos')
+  mkdirSync(dir, { recursive: true })
+  ffmpeg(
+    ...['-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30:duration=1', '-f', 'lavfi', '-i', 'sine=d=1'],
+    ...['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest'],
+    join(dir, 'clip.mp4')
+  )
+  const codigo = [
+    'import json, sys',
+    'from pathlib import Path',
+    'sys.path.insert(0, sys.argv[1])',
+    'import unir',
+    'meta = json.loads(sys.argv[3])',
+    'm = unir.unir([Path(sys.argv[2])], [[(0.0, 1.0)]], None, 720, 1280, piezas_meta=[meta], limpiar_audio=False)',
+    'print(";".join(m.video[0]))'
+  ].join('\n')
+  const r = spawnSync(
+    python,
+    ['-B', '-X', 'utf8', '-c', codigo, join(unir, '..'), join(dir, 'clip.mp4'), JSON.stringify(SUELTOS)],
+    { encoding: 'utf8', cwd: dir }
+  )
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
+  assert.equal(createHash('sha256').update(r.stdout.trim()).digest('hex'), IMAGEN_SUELTOS, r.stdout)
+  exportar('kf-sueltos', 2, 1, 30, { 'esc-01': SUELTOS })
+  assert.deepEqual(grafos(join(carpeta, 'trabajo', 'kf-sueltos')), GRAFOS_SUELTOS)
+  assert.equal(claveDe('clave-sueltos', { 'esc-01': SUELTOS }), CLAVE_SUELTOS)
+  // Con una curva o un grupo, la clave cambia: el proyecto que usa lo nuevo se vuelve a exportar.
+  const conCurva = { ...SUELTOS, keyframes: KF_SUELTOS.map((k, i) => (i === 1 ? { ...k, curva: 'suave' } : k)) }
+  assert.notEqual(claveDe('clave-curva', { 'esc-01': conCurva }), CLAVE_SUELTOS)
+  const conGrupo = { ...SUELTOS, keyframes: [...KF_SUELTOS, ...keyframesDeAnimacion('desvanecer', 1)] }
+  assert.notEqual(claveDe('clave-grupo', { 'esc-01': conGrupo }), CLAVE_SUELTOS)
+})
+
+const quietos: Record<string, string> = {}
+/**
+ * Exporta un clip de 1 s sin color (`ajuste`: su recorte, si lo hay) con `kfs` y compara los cuadros `ns` con la cuenta
+ * del modelo: `interpolarTransform` en su tiempo, con el largo del clip, dibujada como la vista previa sobre el mismo
+ * clip exportado sin keyframes. Da la MAD de cada cuadro.
+ */
+function comoElModelo(nombre: string, kfs: KeyframeTransform[], ns: number[], largo = 1, ajuste: object = {}) {
+  const clave = JSON.stringify(ajuste)
+  quietos[clave] ??= exportar(`anim-quieto-${Object.keys(quietos).length}`, 1, 1, 30, { 'esc-01': ajuste }, true).mp4
+  const con = exportar(nombre, 1, 1, 30, { 'esc-01': { ...ajuste, keyframes: kfs } }, true)
+  assert.equal(con.cuadros.length, Math.round(largo * 30))
+  return ns.map((n) => {
+    const tf = interpolarTransform(kfs, n / 30, undefined, largo)
+    const d = mad(luma(con.mp4, n), afin(luma(quietos[clave], n), tf))
+    assert.ok(d <= 2, `${nombre}, cuadro ${n}: MAD ${d.toFixed(2)} contra el modelo (máximo 2)`)
+    return d
+  })
+}
+
+test('Acercar exporta la escala del modelo, con su curva', { skip: !hay }, () => {
+  comoElModelo('anim-acercar', keyframesDeAnimacion('acercar', 1), [0, 6, 15, 24, 29])
+})
+
+test('Temblor exporta la posición del modelo, cuadro a cuadro', { skip: !hay }, () => {
+  comoElModelo('anim-temblor', keyframesDeAnimacion('temblor', 1), [1, 2, 4, 6, 9, 12, 14, 20])
+})
+
+test('Aparecer exporta la opacidad y la escala del modelo', { skip: !hay }, () => {
+  comoElModelo('anim-aparecer', keyframesDeAnimacion('aparecer', 1), [0, 3, 6, 10, 15])
+})
+
+test('Desvanecer acaba en el final del clip recortado', { skip: !hay }, () => {
+  // Puesto en el clip de 1 s y luego recortado a 0,8 s: el fundido va de 0,2 a 0,8 s.
+  const kfs = keyframesDeAnimacion('desvanecer', 1)
+  comoElModelo('anim-desvanecer', kfs, [5, 10, 15, 20, 23], 0.8, { hasta: 0.8 })
 })
