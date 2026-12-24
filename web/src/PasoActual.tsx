@@ -34,16 +34,27 @@ export const PasoActual = memo(function PasoActual({
   return (
     <div className="working paso-actual">
       <span className="spinner" />
-      <span className="paso-que" title={[subagente, hace, que].filter(Boolean).join(' · ')}>
-        {subagente && <span className="paso-de">{subagente} · </span>}
-        <b>{hace}</b>
-        {que && ` ${que}`}
-      </span>
-      {desde !== undefined && <span className="paso-dato">{lleva(desde)}</span>}
-      {etapa && <span className="paso-dato">{etapa}</span>}
-      <span className="paso-dato paso-total" title="Lo que lleva trabajando en este turno">
-        {lleva(turno)} en total
-      </span>
+      <div className={`paso-textos ${etapa ? 'con-etapa' : ''}`}>
+        <div className="paso-grupo">
+          <span className="paso-que" title={[subagente, hace, que].filter(Boolean).join(' · ')}>
+            {subagente && (
+              <>
+                <span className="paso-de">{subagente}</span>
+                {' · '}
+              </>
+            )}
+            <b>{hace}</b>
+            {que && ` ${que}`}
+          </span>
+          {desde !== undefined && <span className="paso-dato">{lleva(desde)}</span>}
+        </div>
+        <div className="paso-grupo paso-turno">
+          {etapa && <span className="paso-dato">{etapa}</span>}
+          <span className="paso-dato" title="Lo que lleva trabajando en este turno">
+            {lleva(turno)} en total
+          </span>
+        </div>
+      </div>
     </div>
   )
 })

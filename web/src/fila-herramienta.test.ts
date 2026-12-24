@@ -143,6 +143,11 @@ test('camposDe: lo que se le pidió, con etiquetas', () => {
     'Labels: a\nb'
   ])
   assert.equal(camposDe('Write', { content: 'x'.repeat(9000) })[0].valor.length, 401)
+  // Una ruta de la carpeta del hilo, desde ella; la de fuera, entera.
+  const enCarpeta = (file_path: string, carpeta: string) => camposDe('Read', { file_path }, carpeta)[0].valor
+  assert.equal(enCarpeta('/home/ana/marte/clips/a.mp4', '/home/ana/marte'), 'clips/a.mp4')
+  assert.equal(enCarpeta('C:\\ana\\marte\\guion.md', 'C:\\ana\\marte'), 'guion.md')
+  assert.equal(enCarpeta('/home/ana/otra/a.md', '/home/ana/marte'), '/home/ana/otra/a.md')
   for (const input of [undefined, null, 'texto', 3, [], {}]) assert.deepEqual(camposDe('Bash', input), [])
 })
 

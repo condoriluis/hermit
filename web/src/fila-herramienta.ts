@@ -98,10 +98,14 @@ function legible(v: unknown): string {
 const TOPE_VALOR = 400
 const corto = (t: string) => (t.length > TOPE_VALOR ? `${t.slice(0, TOPE_VALOR).trimEnd()}…` : t)
 
-/** Lo que se le pidió a una herramienta, con etiquetas. */
-export function camposDe(name: string, input: unknown): Campo[] {
+/** Lo que se le pidió a una herramienta, con etiquetas. Una ruta de dentro de `carpeta` se dice desde ella. */
+export function camposDe(name: string, input: unknown, carpeta = ''): Campo[] {
   if (!input || typeof input !== 'object') return []
   const i = input as Record<string, unknown>
+  const decir = (v: unknown) => {
+    const t = legible(v)
+    return /^([a-z]:)?[\\/][^\n]+$/i.test(t) ? (dentroDe(t, carpeta) ?? t) : t
+  }
   const lista = (v: unknown): Record<string, any>[] =>
     Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []
 
@@ -124,14 +128,14 @@ export function camposDe(name: string, input: unknown): Campo[] {
   if (name === 'Edit' && Array.isArray(i.changes))
     return lista(i.changes).map((c) => ({
       etiqueta: DE_CAMBIO[c.kind?.type ?? c.kind] ?? 'Cambia',
-      valor: legible(c.path)
+      valor: decir(c.path)
     }))
 
   const desconocida = esDesconocida(name)
   const campos: Campo[] = []
   for (const [campo, v] of Object.entries(i)) {
     const nombre = Object.hasOwn(ETIQUETAS, campo) ? ETIQUETAS[campo] : desconocida ? enPalabras(campo) : ''
-    const valor = legible(v)
+    const valor = decir(v)
     // Los adaptadores ponen la ruta también como `file_path`: se dice una vez.
     if (!nombre || !valor || campos.some((c) => c.valor === corto(valor))) continue
     campos.push({ etiqueta: nombre.charAt(0).toUpperCase() + nombre.slice(1), valor: corto(valor) })

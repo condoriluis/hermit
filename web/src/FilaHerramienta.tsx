@@ -3,7 +3,7 @@ import { mensaje } from '../../shared/errores.ts'
 import { HERRAMIENTA_FLOW, hechoDeFlow, MODELOS_IMAGEN } from '../../shared/flow'
 import { api } from './api'
 import { urlSesion } from './archivos'
-import { archivosProducidos, camposDe, lineaDeError, type Producido } from './fila-herramienta'
+import { archivosProducidos, camposDe, lineaDeError, textoDeSalida, type Producido } from './fila-herramienta'
 import { compact, finDeRuta, toolSummary, type Item } from './items'
 
 /** Las herramientas que de verdad llegan (14.959 llamadas en los hilos de Hermit). Las demás llevan el engranaje. */
@@ -62,8 +62,8 @@ export function Tool({
       : ''
   const flow = HERRAMIENTA_FLOW.test(item.name) && item.output ? hechoDeFlow(item.output) : null
   // Un pedido que tardó sale hecho en su `estado_flow`: esa fila dice qué clip fue, no el id con que se esperó.
-  const { verb, detail } = flow
-    ? { verb: MODELOS_IMAGEN.includes(flow.modelo) ? 'Imagen' : 'Video', detail: finDeRuta(flow.archivo) }
+  const { verb, detail, corto } = flow
+    ? { verb: MODELOS_IMAGEN.includes(flow.modelo) ? 'Imagen' : 'Video', detail: finDeRuta(flow.archivo), corto: '' }
     : toolSummary(item.name, item.input)
   const state = !item.done ? 'running' : item.error ? 'error' : 'ok'
   // Las salidas largas no vienen con el hilo: se piden al abrir la fila. La de una que falló, al verla: dice en qué.
@@ -88,7 +88,9 @@ export function Tool({
       <button className="tool-row" onClick={() => setOpen(!open)}>
         <span className="tool-icon">{ICONS[item.name] ?? '⚙'}</span>
         <span className="tool-verb">{verb}</span>
-        <span className="tool-detail">{detail}</span>
+        <span className="tool-detail" title={detail}>
+          {corto || detail}
+        </span>
         {flow && <FlowHecho h={flow} />}
         <span className={`dot ${state}`} />
       </button>
@@ -97,8 +99,8 @@ export function Tool({
       {sessionId && producidos.map((p) => <Previa key={p.ruta} p={p} sessionId={sessionId} t={sello(item.id)} />)}
       {open && (
         <div className="tool-body">
-          <Pedido name={item.name} input={item.input} />
-          {salida ? <Output text={salida} /> : falta && <pre className="tool-output">Cargando…</pre>}
+          <Pedido name={item.name} input={item.input} carpeta={carpeta} />
+          {salida ? <Output text={textoDeSalida(salida)} /> : falta && <pre className="tool-output">Cargando…</pre>}
         </div>
       )}
     </div>
@@ -106,9 +108,9 @@ export function Tool({
 }
 
 /** Lo que se le pidió a la herramienta: sus campos con etiqueta y, tras «Ver todo», tal como se mandó. */
-function Pedido({ name, input }: { name: string; input: unknown }) {
+function Pedido({ name, input, carpeta }: { name: string; input: unknown; carpeta: string }) {
   const [todo, setTodo] = useState(false)
-  const campos = useMemo(() => camposDe(name, input), [name, input])
+  const campos = useMemo(() => camposDe(name, input, carpeta), [name, input, carpeta])
   if (typeof input === 'string') return input ? <pre className="tool-input">{input}</pre> : null
   if (!input || !Object.keys(input).length) return null
   return (

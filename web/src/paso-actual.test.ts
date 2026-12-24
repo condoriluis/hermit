@@ -251,16 +251,52 @@ test('lo que escribe el agente no dibuja la línea ni las filas hechas; otro dib
   await p.context().close()
 })
 
-test('en un chat angosto cabe en una línea: se corta a qué, no lo que hace ni el tiempo', { skip }, async () => {
-  const input = { command: 'x', description: 'Une los clips del video con su voz, su música y sus subtítulos' }
-  const p = await abrir([...largo, tool('x', 'Bash', input, { at: AHORA - 599_000 })], 380)
-  const m = await p.locator('.paso-actual').evaluate((el) => ({
-    alto: el.getBoundingClientRect().height,
-    sobra: el.scrollWidth - el.clientWidth,
-    giro: getComputedStyle(el.querySelector('.spinner')!).animationTimingFunction
-  }))
-  assert.ok(m.alto < 26, `mide ${m.alto} px de alto`)
-  assert.ok(m.sobra <= 0, `se sale ${m.sobra} px`)
-  assert.match(m.giro, /^steps\(/)
+test('en el chat del estudio se lee el paso entero, y la etapa y el total van debajo', { skip }, async () => {
+  const p = await abrir([...largo, agente('s', 'Guionista de la segunda parte del video')], 380)
+  await p.evaluate(() => document.fonts.ready)
+  const mide = () =>
+    p.evaluate(() => {
+      const que = document.querySelector('.paso-que')!
+      const [arriba, abajo] = [...document.querySelectorAll('.paso-grupo')].map((e) => e.getBoundingClientRect())
+      return {
+        cortado: que.scrollWidth > que.clientWidth,
+        debajo: abajo.top >= arriba.bottom - 1,
+        alto: document.querySelector('.paso-actual')!.getBoundingClientRect().height,
+        verbo: document.querySelector('.paso-que b')!.getBoundingClientRect().right <= que.getBoundingClientRect().right
+      }
+    })
+  const llega = (from: number, ...events: AgentEvent[]) =>
+    p.evaluate(([from, events]) => (window as any).eventos.llegan('uno', { from, events }), [from, events] as const)
+  const n = largo.length + 1
+  // Dentro de un subagente con un nombre largo, lo que se corta es su nombre: lo que hace se ve.
+  await llega(n, tool('h', 'Write', { file_path: '/p/cuadros/guion-de-la-escena-tres.md' }, { parent: 's' }))
+  await p.getByText('Escribiendo').waitFor()
+  const dentro = await mide()
+  assert.equal(dentro.verbo, true)
+  await llega(n + 1, fin('h'), fin('s'), tool('x', 'mcp__editor__timeline_acciones', recorte, { at: AHORA - 599_000 }))
+  await p.getByText('Recortando').waitFor()
+  assert.deepEqual(await mide(), { cortado: false, debajo: true, alto: dentro.alto, verbo: true })
   await p.context().close()
+})
+
+test('no se sale del chat: en uno ancho cabe en una línea, y en uno angosto, en dos', { skip }, async () => {
+  const input = {
+    command: 'x',
+    description: `Une los clips del video con su voz, su música y sus subtítulos ${'y más '.repeat(20)}`
+  }
+  for (const [ancho, tope] of [
+    [900, 26],
+    [380, 44]
+  ]) {
+    const p = await abrir([...largo, tool('x', 'Bash', input, { at: AHORA - 599_000 })], ancho)
+    const m = await p.locator('.paso-actual').evaluate((el) => ({
+      alto: el.getBoundingClientRect().height,
+      sobra: el.scrollWidth - el.clientWidth,
+      giro: getComputedStyle(el.querySelector('.spinner')!).animationTimingFunction
+    }))
+    assert.ok(m.alto < tope, `con ${ancho} px mide ${m.alto} px de alto`)
+    assert.ok(m.sobra <= 0, `con ${ancho} px se sale ${m.sobra} px`)
+    assert.match(m.giro, /^steps\(/)
+    await p.context().close()
+  }
 })

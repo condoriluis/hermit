@@ -670,7 +670,7 @@ const programa = (comando: unknown) =>
 
 /**
  * Una línea que dice qué hizo la herramienta, como en T3 Code: el verbo y su objeto. `ahora` es el verbo mientras trabaja
- * (`paso-actual.ts`), con `corto` si su objeto se dice ahí con menos.
+ * (`paso-actual.ts`), con `corto` si su objeto se dice con menos: ahí y en su fila.
  */
 export function toolSummary(name: string, input: any): { verb: string; ahora: string; detail: string; corto?: string } {
   const i = input ?? {}

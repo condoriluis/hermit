@@ -410,9 +410,19 @@ span.sub-avatar > .logo.chico svg { width: 13px; height: 13px; }
 .arranque-barra { display: block; height: 5px; border-radius: 99px; background: var(--line); overflow: hidden; }
 .arranque-barra span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .working { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; margin-top: 10px; }
-/* El paso actual, en una línea: lo que se corta es a qué, nunca lo que hace ni cuánto lleva. */
-.paso-actual { gap: 0; font-variant-numeric: tabular-nums; }
-.paso-actual .spinner { flex: none; margin-right: 10px; }
+/* El paso actual, en una línea: lo que se corta es a qué, nunca lo que hace ni cuánto lleva. En el chat angosto del
+   estudio la etapa y el total van siempre debajo: así se lee el paso, y el chat no salta al cambiar de uno a otro. */
+.paso-actual { container-type: inline-size; font-variant-numeric: tabular-nums; }
+.paso-actual .spinner { flex: none; }
+.paso-textos { flex: 1; min-width: 0; display: flex; }
+.paso-grupo { min-width: 0; display: flex; }
+.paso-turno { flex: none; }
+.paso-de { display: inline-block; max-width: 40%; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; }
+@container (width < 560px) {
+  .paso-textos.con-etapa { flex-direction: column; }
+  .con-etapa .paso-turno { font-size: 12px; }
+  .con-etapa .paso-turno .paso-dato:first-child::before { display: none; }
+}
 .paso-que { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .paso-que b { font-weight: 600; color: var(--text); }
 .paso-dato { flex: none; white-space: nowrap; }
