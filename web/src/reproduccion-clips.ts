@@ -867,3 +867,43 @@ export function formatoAlInsertar(
       : undefined
   return { formato, exportar: { ...actual.exportar, resolucion, ...(cuadros ? { fps: cuadros } : {}) } }
 }
+
+/** Un video o una foto del proyecto, como lo lista la pestaña Proyecto del panel Medios: se vuelve a poner con «+». */
+export type MedioDeProyecto = { tipo: TipoFuente; src: string; nombre: string; duracion: number }
+
+/**
+ * Los videos y fotos que el proyecto declara (`fuentes`), uno por archivo y en su orden: borrar su clip de la línea no
+ * los quita (la fuente sigue declarada), así que de aquí se vuelven a poner. `clips`: las fuentes medidas de la línea,
+ * de donde sale lo que dura un video (0 si no se sabe); `nombres`: el de las fotos copiadas de «Mis imágenes», cuyo
+ * archivo se llama por su contenido. Sin nombre, el del archivo sin su extensión.
+ */
+export function mediosDelProyecto(
+  fuentes: FuenteDeclarada[] | undefined,
+  clips: Pick<ClipRecorte, 'nombre' | 'duracion'>[],
+  nombres: Record<string, string>
+): MedioDeProyecto[] {
+  const out: MedioDeProyecto[] = []
+  for (const f of fuentes ?? []) {
+    if (out.some((m) => m.src === f.ruta)) continue
+    const largos = fuentes
+      ?.filter((g) => g.ruta === f.ruta)
+      .map((g) => clips.find((c) => c.nombre === g.id)?.duracion ?? 0)
+    out.push({
+      tipo: f.tipo,
+      src: f.ruta,
+      nombre: nombres[f.ruta] ?? f.ruta.slice(f.ruta.lastIndexOf('/') + 1).replace(/\.[^.]+$/, ''),
+      duracion: f.tipo === 'video' ? Math.max(0, ...(largos ?? [])) : 0
+    })
+  }
+  return out
+}
+
+/** Si no hay nada que exportar: ningún tramo en la pista principal, ningún audio y ningún texto. */
+export const lineaVacia = (prog: unknown[], audios: unknown[], textos: unknown[]) =>
+  !prog.length && !audios.length && !textos.length
+
+/** Lo que el inspector ofrece para un clip: una foto es siempre la misma, así que no tiene velocidad, reversa ni congelado. */
+export function controlesDeClip(tipo: TipoFuente | undefined) {
+  const video = tipo !== 'imagen'
+  return { velocidad: video, reversa: video, congelar: video, duplicar: true }
+}

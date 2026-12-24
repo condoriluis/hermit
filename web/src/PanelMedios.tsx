@@ -38,10 +38,18 @@ export type MedioAudio =
 
 /** Una imagen de «Mis imágenes»: `ruta` es la de la galería (el servidor la copia al proyecto al añadirla). */
 export type MedioImagen = { tipo: 'imagen'; ruta: string; nombre: string }
+/** Un video o una foto que el proyecto ya tiene (`fuentes`): `src` es relativo al proyecto. */
+export type MedioFuente = { tipo: 'fuente'; medio: 'video' | 'imagen'; src: string; nombre: string; duracion: number }
+/** Lo que la pestaña Proyecto lista de la pista principal, con la URL de su miniatura. */
+export type FuenteListada = Omit<MedioFuente, 'tipo'> & { url: string }
 
 /** Lo que se suelta en la línea de tiempo. */
 export type Medio =
-  MedioAudio | MedioImagen | { tipo: 'texto'; plantilla: PlantillaTexto } | { tipo: 'transicion'; valor: string }
+  | MedioAudio
+  | MedioImagen
+  | MedioFuente
+  | { tipo: 'texto'; plantilla: PlantillaTexto }
+  | { tipo: 'transicion'; valor: string }
 
 /** Empieza a arrastrar `m`: sus datos, y su tipo aparte (`MIME_MEDIO-<tipo>`) para que la línea lo sepa antes de soltar. */
 function arrastrar(e: React.DragEvent, m: Medio) {
@@ -54,7 +62,7 @@ function arrastrar(e: React.DragEvent, m: Medio) {
 export function medioDe(datos: string): Medio | undefined {
   try {
     const m = JSON.parse(datos) as Medio
-    return m && ['audio', 'imagen', 'texto', 'transicion'].includes(m.tipo) ? m : undefined
+    return m && ['audio', 'imagen', 'fuente', 'texto', 'transicion'].includes(m.tipo) ? m : undefined
   } catch {
     return undefined
   }
@@ -141,6 +149,10 @@ export function PanelMedios(props: {
   onImportado(m: MedioImportado): void
   /** Abre el panel en Proyecto (el proyecto vacío: de ahí se importa). */
   abrirProyecto?: boolean
+  /** Los videos y fotos del proyecto (`fuentes`), para volver a ponerlos: aunque se borre su clip, siguen aquí. */
+  fuentes?: FuenteListada[]
+  /** Pone otra vez uno de esos en el cabezal. */
+  onFuente?(m: MedioFuente): void
 }) {
   const [rec, setRec] = useState(leerRecuerdo)
   useEffect(() => {
@@ -237,7 +249,14 @@ export function PanelMedios(props: {
         <div className="medios-cuerpo">
           <div className="medios-titulo">{PESTANAS.find((p) => p.id === rec.pestana)?.texto}</div>
           {rec.pestana === 'proyecto' && (
-            <Proyecto sesion={props.sesion} onAudio={props.onAudio} onImportado={props.onImportado} {...fila} />
+            <Proyecto
+              sesion={props.sesion}
+              onAudio={props.onAudio}
+              onImportado={props.onImportado}
+              fuentes={props.fuentes ?? []}
+              onFuente={props.onFuente}
+              {...fila}
+            />
           )}
           {rec.pestana === 'imagenes' && <Imagenes onImagen={props.onImagen} />}
           {rec.pestana === 'musica' && <Musica onAudio={props.onAudio} {...fila} />}
@@ -312,7 +331,13 @@ function Aviso({ children }: { children: ReactNode }) {
 }
 
 function Proyecto(
-  props: Escucha & { sesion: string; onAudio(m: MedioAudio): void; onImportado(m: MedioImportado): void }
+  props: Escucha & {
+    sesion: string
+    onAudio(m: MedioAudio): void
+    onImportado(m: MedioImportado): void
+    fuentes: FuenteListada[]
+    onFuente?(m: MedioFuente): void
+  }
 ) {
   const [audios, setAudios] = useState<AudioDelProyecto[] | null>(null)
   const [error, setError] = useState('')
@@ -370,21 +395,67 @@ function Proyecto(
         }}
       />
       {error && <p className="bad small">{error}</p>}
+      {props.fuentes.length > 0 && (
+        <>
+          <div className="musica-cat">Videos y fotos</div>
+          <div className="medios-rejilla medios-fotos">
+            {props.fuentes.map(({ url, ...f }) => {
+              const m: MedioFuente = { tipo: 'fuente', ...f }
+              return (
+                // biome-ignore lint/a11y/noStaticElementInteractions: se arrastra a la línea; con el teclado, «+» hace lo mismo
+                <div
+                  key={f.src}
+                  className="medios-tarjeta"
+                  draggable
+                  onDragStart={(e) => arrastrar(e, m)}
+                  title={`${f.nombre}\nArrastra a la pista principal o usa + para ponerlo en el cabezal`}
+                >
+                  <span className="medios-miniatura">
+                    {f.medio === 'imagen' ? (
+                      <img className="medios-foto" src={url} alt="" loading="lazy" />
+                    ) : (
+                      <video className="medios-foto" src={`${url}#t=0.5`} preload="metadata" muted />
+                    )}
+                    {f.medio === 'video' && f.duracion > 0 && (
+                      <span className="medios-largo mono">{mmss(f.duracion, f.duracion < 10)}</span>
+                    )}
+                  </span>
+                  <span className="medios-tarjeta-pie">
+                    <span>{f.nombre}</span>
+                    <button
+                      type="button"
+                      className="medios-mas"
+                      aria-label={`Añadir «${f.nombre}» en el cabezal`}
+                      title="Añadir en el cabezal"
+                      onClick={() => props.onFuente?.(m)}
+                    >
+                      <Icono de="mas" />
+                    </button>
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </>
+      )}
       {!audios ? (
         <Aviso>Leyendo el proyecto…</Aviso>
       ) : audios.length ? (
-        audios.map((a) => (
-          <FilaAudio
-            key={a.src}
-            clave={`p:${a.src}`}
-            url={urlPieza(a.src)}
-            medio={{ tipo: 'audio', origen: 'proyecto', ...a }}
-            onAudio={props.onAudio}
-            sonando={props.sonando}
-            escuchar={props.escuchar}
-          />
-        ))
-      ) : (
+        <>
+          {props.fuentes.length > 0 && <div className="musica-cat">Audios</div>}
+          {audios.map((a) => (
+            <FilaAudio
+              key={a.src}
+              clave={`p:${a.src}`}
+              url={urlPieza(a.src)}
+              medio={{ tipo: 'audio', origen: 'proyecto', ...a }}
+              onAudio={props.onAudio}
+              sonando={props.sonando}
+              escuchar={props.escuchar}
+            />
+          ))}
+        </>
+      ) : props.fuentes.length ? null : (
         <Aviso>
           Importa videos y fotos: entran en el cabezal. Los audios quedan aquí; también los hay en Música y Sonidos.
         </Aviso>

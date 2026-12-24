@@ -49,6 +49,8 @@ export type Clip = {
   escena?: string
   /** Su tira de fotogramas, armada con el índice de su fuente (`TiraClip`). */
   tira?: Tira
+  /** Una foto de la pista principal (Spec 15.I): su imagen, repetida a lo largo del bloque como una tira. */
+  foto?: string
   badge?: string
   /** El audio del clip `clip` (editor de clips): `enlazado` va con su imagen; `separado`, sus pistas van solas. */
   audio?: { clip: string; estado: 'enlazado' | 'separado' }
@@ -1576,6 +1578,7 @@ ${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para 
                 x1={(visFin - c.desde) * porSeg}
               />
             )}
+            {c.foto && <span className="clip-tira clip-foto" style={{ backgroundImage: `url("${c.foto}")` }} />}
             {/* Con poco sitio, la escena es solo su bloque: la miniatura y el texto salen al acercar. */}
             {ancho >= 64 && c.cuadro}
             {ancho >= 26 && (

@@ -97,6 +97,7 @@ import {
   importarArchivo,
   type Medio,
   type MedioAudio,
+  type MedioFuente,
   type MedioImagen,
   PanelMedios
 } from './PanelMedios'
@@ -104,11 +105,18 @@ import { Segmento } from './Segmento'
 import { usePortada } from './EditorPortada'
 import { type InfoPortada, PortadaClip } from './PortadaClip'
 import { InspectorVoz, useRegenerarVoz } from './PistaVoz'
-import { formatoAlInsertar, fuenteAlInsertar, fuenteDeAudio, insertarEnLinea } from './reproduccion-clips'
+import {
+  controlesDeClip,
+  formatoAlInsertar,
+  fuenteAlInsertar,
+  fuenteDeAudio,
+  insertarEnLinea,
+  mediosDelProyecto
+} from './reproduccion-clips'
 import { useTiras } from './TiraClip'
 import { toast } from './Toast'
 import './Editor.css'
-import { urlSesion } from './archivos'
+import { urlPieza, urlSesion } from './archivos'
 
 /**
  * La fase Video del estudio, la misma para todos los estilos: el monitor en vivo (`Monitor.tsx`) y la línea de tiempo
@@ -379,6 +387,22 @@ export function Editor(props: PropsDeVideo) {
     return fin
   }
 
+  /** El nombre de las fotos copiadas de «Mis imágenes» en esta sesión (su archivo se llama por su contenido). */
+  const [nombresMedios, setNombresMedios] = useState<Record<string, string>>({})
+  /** Los videos y fotos que el proyecto declara, para la pestaña Proyecto: de ahí se vuelven a poner. */
+  const fuentesListadas = useMemo(
+    () =>
+      mediosDelProyecto(rec.fuentes, rec.datos?.clips ?? [], nombresMedios).map(({ tipo, ...m }) => ({
+        ...m,
+        medio: tipo,
+        url: urlPieza(rutaAudio(m.src))
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rec.fuentes, rec.datos?.clips, nombresMedios]
+  )
+  const ponerFuente = (m: MedioFuente, t?: number) =>
+    insertarPieza({ tipo: m.medio, src: m.src, duracion: m.duracion }, t)
+
   /** Una foto de «Mis imágenes»: se copia al proyecto (por contenido) y entra en la pista principal. */
   async function agregarImagen(medio: MedioImagen, t?: number) {
     try {
@@ -387,6 +411,7 @@ export function Editor(props: PropsDeVideo) {
         origen: 'imagen',
         id: medio.ruta
       })
+      setNombresMedios((n) => ({ ...n, [r.imagen.src]: r.imagen.nombre }))
       insertarPieza({ tipo: 'imagen', src: r.imagen.src, duracion: 0 }, t)
     } catch (e) {
       toast.error('No pude añadir la imagen', { descripcion: mensaje(e) })
@@ -424,6 +449,7 @@ export function Editor(props: PropsDeVideo) {
   function soltarMedio(medio: Medio, t: number, donde: { carril?: number | 'voz'; union?: number }) {
     if (medio.tipo === 'audio') void agregarAudio(medio, t, typeof donde.carril === 'number' ? donde.carril : undefined)
     else if (medio.tipo === 'imagen') void agregarImagen(medio, t)
+    else if (medio.tipo === 'fuente') ponerFuente(medio, t)
     else if (medio.tipo === 'texto') agregarTexto(medio.plantilla, t)
     else if (donde.union !== undefined) ponerTransicion(medio.valor, donde.union)
   }
@@ -449,9 +475,13 @@ export function Editor(props: PropsDeVideo) {
     fadeOut: c?.fadeOut ?? 0
   })
   // Las miniaturas de cada fuente (`TiraClip.tsx`): se piden de nuevo si cambia un clip (su nombre o su fecha).
+  // Un video recién puesto (Spec 15.I) solo existe para el servidor cuando se guarda su fuente: al guardarla, las tiras
+  // se vuelven a pedir y la suya empieza a armarse (y llega sola, como las demás).
+  const fuentesGuardadas = useRef('')
+  if (rec.estadoGuardado === 'guardado') fuentesGuardadas.current = (rec.fuentes ?? []).map((f) => f.id).join(',')
   const indicesTira = useTiras(
     `sesion=${sessionId}`,
-    rec.datos?.clips.map((c) => `${c.nombre}:${c.mtime ?? 0}`).join('|') ?? ''
+    `${rec.datos?.clips.map((c) => `${c.nombre}:${c.mtime ?? 0}`).join('|') ?? ''}#${fuentesGuardadas.current}`
   )
   const recPos = useMemo(
     () =>
@@ -2120,6 +2150,8 @@ export function Editor(props: PropsDeVideo) {
               onImagen={(medio) => void agregarImagen(medio)}
               onImportado={(mi) => void ponerImportado(mi)}
               abrirProyecto={enVistaEditor && proyectoVacio}
+              fuentes={fuentesListadas}
+              onFuente={(medio) => ponerFuente(medio)}
             />
           }
           voces={rec.voces}
@@ -3170,6 +3202,8 @@ export function Editor(props: PropsDeVideo) {
               const ajSel =
                 rec.ajustes[clipNombreSel] ?? ajusteVacio(rec.datos?.clips.find((c) => c.nombre === clipNombreSel))
               const clipDatos = rec.datos?.clips.find((c) => c.nombre === (ajSel.fuente ?? clipNombreSel))
+              // Una foto es siempre la misma: sin velocidad, reversa ni congelado (Spec 15.I).
+              const controles = controlesDeClip(clipDatos?.tipo)
               const bloqueSel = recPos?.eff.find((x) => x.c.nombre === clipNombreSel)
               const idxBloque = bloqueSel ? recPos!.eff.indexOf(bloqueSel) : -1
               const salidaIni = idxBloque >= 0 ? (recPos!.S[idxBloque] ?? 0) : 0
@@ -3229,46 +3263,52 @@ export function Editor(props: PropsDeVideo) {
 
                     {ajSel.congelarEn === undefined && (
                       <div className="rec-seccion">
-                        <label className="rec-campo">
-                          <span className="rec-campo-fila">
-                            <span className="muted">Velocidad</span>
-                            <b>{(ajSel.velocidad ?? 1).toFixed(2).replace(/\.00$/, '')}×</b>
-                          </span>
-                          <div className="rec-pills">
-                            {[0.5, 1, 1.5, 2].map((v) => (
-                              <button
-                                key={v}
-                                type="button"
-                                className={`rec-pill${Math.abs((ajSel.velocidad ?? 1) - v) < 0.02 ? ' activa' : ''}`}
-                                onClick={() => setClipAj({ velocidad: v })}
-                              >
-                                {v}×
-                              </button>
-                            ))}
-                          </div>
-                          <input
-                            type="range"
-                            min={0.25}
-                            max={4}
-                            step={0.05}
-                            value={ajSel.velocidad ?? 1}
-                            onChange={(e) => setClipAj({ velocidad: Number(e.target.value) })}
-                          />
-                        </label>
+                        {controles.velocidad && (
+                          <label className="rec-campo">
+                            <span className="rec-campo-fila">
+                              <span className="muted">Velocidad</span>
+                              <b>{(ajSel.velocidad ?? 1).toFixed(2).replace(/\.00$/, '')}×</b>
+                            </span>
+                            <div className="rec-pills">
+                              {[0.5, 1, 1.5, 2].map((v) => (
+                                <button
+                                  key={v}
+                                  type="button"
+                                  className={`rec-pill${Math.abs((ajSel.velocidad ?? 1) - v) < 0.02 ? ' activa' : ''}`}
+                                  onClick={() => setClipAj({ velocidad: v })}
+                                >
+                                  {v}×
+                                </button>
+                              ))}
+                            </div>
+                            <input
+                              type="range"
+                              min={0.25}
+                              max={4}
+                              step={0.05}
+                              value={ajSel.velocidad ?? 1}
+                              onChange={(e) => setClipAj({ velocidad: Number(e.target.value) })}
+                            />
+                          </label>
+                        )}
                         <div className="rec-pills">
-                          <button
-                            type="button"
-                            className={`rec-pill${ajSel.reversa ? ' activa' : ''}`}
-                            onClick={() => setClipAj({ reversa: !ajSel.reversa })}
-                          >
-                            <Icono de="reversa" /> Reversa
-                          </button>
+                          {controles.reversa && (
+                            <button
+                              type="button"
+                              className={`rec-pill${ajSel.reversa ? ' activa' : ''}`}
+                              onClick={() => setClipAj({ reversa: !ajSel.reversa })}
+                            >
+                              <Icono de="reversa" /> Reversa
+                            </button>
+                          )}
                           <button type="button" className="rec-pill" onClick={duplicarClipSel}>
                             <Icono de="duplicar" /> Duplicar
                           </button>
-                          <button type="button" className="rec-pill" onClick={congelarEnCabezal}>
-                            <Icono de="congelar" /> Congelar
-                          </button>
+                          {controles.congelar && (
+                            <button type="button" className="rec-pill" onClick={congelarEnCabezal}>
+                              <Icono de="congelar" /> Congelar
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}
