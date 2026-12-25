@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { mensaje } from '../../shared/errores.ts'
-import type { AgentEvent, FileDraft } from '../../shared/types'
+import type { AgentEvent, FileDraft, SessionMeta } from '../../shared/types'
 import { HERRAMIENTA_FLOW, hechoDeFlow, MODELOS_IMAGEN } from '../../shared/flow'
 import { historialLigero, rellenar } from '../../shared/historial'
 import { api } from './api'
@@ -57,7 +57,10 @@ function cargar(id: string) {
     .catch((e) => {
       // Un servidor de antes, aún sin reiniciar, no conoce esta función: se pide como antes.
       if (e instanceof Error && e.message.includes('aún no conoce esta función'))
-        return api(`/api/sessions/${id}`).then((s) => ({ ...s, events: historialLigero(s.events) }))
+        return api<{ meta: SessionMeta; events: AgentEvent[] }>(`/api/sessions/${id}`).then((s) => ({
+          ...s,
+          events: historialLigero(s.events)
+        }))
       throw e
     })
     .then(

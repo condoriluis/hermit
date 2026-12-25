@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { enCurso } from '../../shared/etapas'
 import { textoParaVoz } from '../../shared/voz'
 import type { AgentEvent, Avance, CarpetaDeVideo, FileDraft } from '../../shared/types'
-import { api } from './api'
+import { api, bajarArchivo } from './api'
 import { Picker } from './Composer'
 import { imageUrl } from './Images'
 import { buildTimeline } from './items'
@@ -12,6 +12,7 @@ import { GenerarVoz } from './Voz' // voz de AI Studio
 import { Icono } from './Iconos'
 import './Etapas.css'
 import { subirRuta, urlSesion } from './archivos'
+import { escuchar } from './senales'
 
 /** Cuánto tardó una etapa: «3 min», «1 h 20 min». */
 const duracion = (s: number) =>
@@ -19,7 +20,7 @@ const duracion = (s: number) =>
 
 /**
  * El avance de la sesión, leído de sus archivos al abrirla y cada vez que el servidor avisa de que cambió su carpeta
- * (`hermit-etapas`, que App reparte desde el WebSocket; sin hilo, al reconectar, es para todos).
+ * (el aviso `etapas`, que App reparte desde el WebSocket; sin hilo, al reconectar, es para todos).
  */
 export function useAvance(sessionId: string) {
   const [avance, setAvance] = useState<Avance | null>(null)
@@ -45,18 +46,16 @@ export function useAvance(sessionId: string) {
         .catch((e) => alive && esta === n && setError(e.message))
     }
     read()
-    const aviso = (e: Event) => {
-      const id = (e as CustomEvent<string | undefined>).detail
+    const dejar = escuchar('etapas', (id) => {
       if (!id || id === sessionId) read()
-    }
-    addEventListener('hermit-etapas', aviso)
+    })
     // Al volver a la app se relee: un archivo pudo cambiar mientras mirabas otra ventana y su aviso no llegó.
     const alVolver = () => !document.hidden && read()
     addEventListener('focus', alVolver)
     addEventListener('visibilitychange', alVolver)
     return () => {
       alive = false
-      removeEventListener('hermit-etapas', aviso)
+      dejar()
       removeEventListener('focus', alVolver)
       removeEventListener('visibilitychange', alVolver)
     }
@@ -379,6 +378,16 @@ const kind = (ruta: string) => {
   return 'texto'
 }
 
+/**
+ * El texto de un archivo. Lanza si el servidor contesta un error o una página en HTML: para una ruta que no conoce, Vite
+ * manda la de la app con 200, y ninguna de las dos es el archivo.
+ */
+async function leerTexto(url: string): Promise<string> {
+  const archivo = await bajarArchivo(url, 'blob')
+  if (archivo.type.startsWith('text/html')) throw new Error('El servidor contestó una página, no el archivo')
+  return archivo.text()
+}
+
 /** Lo que dejó una etapa, según el tipo de archivo. Lo nuevo entra con un fundido. `writing` es el texto que se está escribiendo. */
 function Muestra({
   sessionId,
@@ -398,15 +407,20 @@ function Muestra({
   const html = archivos.filter((a) => kind(a.ruta) === 'html').at(-1)
   // El prompt de la imagen (imagen-prompt.md) se muestra como badge debajo de la imagen, no como texto normal.
   const imagenPrompt = archivos.find((a) => a.ruta.endsWith('imagen-prompt.md'))
+  const promptUrl = imagenPrompt && src(imagenPrompt)
   const [promptTexto, setPromptTexto] = useState('')
-  // Leer el contenido del prompt de la imagen
+  // Se lee una vez por versión: la URL lleva la fecha del archivo, así que solo cambia si lo rehacen.
   useEffect(() => {
-    if (!imagenPrompt) return void setPromptTexto('')
-    fetch(src(imagenPrompt))
-      .then((r) => r.text())
-      .then((t) => setPromptTexto(t.trim()))
-      .catch(() => setPromptTexto(''))
-  }, [imagenPrompt, src])
+    if (!promptUrl) return void setPromptTexto('')
+    let alive = true
+    leerTexto(promptUrl).then(
+      (t) => alive && setPromptTexto(t.trim()),
+      () => alive && setPromptTexto('')
+    )
+    return () => {
+      alive = false
+    }
+  }, [promptUrl])
   // Los textos de la etapa: el legible (.md) por defecto; si hay más de uno, arriba sale para cambiar (p. ej. el
   // `articulo.json` del blog, que se ve formateado). Excluimos imagen-prompt.md.
   const [elegido, setElegido] = useState('')
@@ -447,7 +461,13 @@ function Muestra({
           <div className="etapa-html-barra">
             <span className="etapa-html-titulo">Vista previa</span>
           </div>
-          <iframe className="etapa-html-iframe" src={src(html)} title="Vista previa" />
+          {/* Lo hizo un agente: sin scripts ni el origen de Hermit (como su CSP, `cspAjena`); sus enlaces abren otra pestaña. */}
+          <iframe
+            className="etapa-html-iframe"
+            src={src(html)}
+            title="Vista previa"
+            sandbox="allow-popups allow-popups-to-escape-sandbox"
+          />
         </div>
       )}
       {videos.length > 0 && (
@@ -504,13 +524,15 @@ function Muestra({
  */
 function Texto({ url, esJson, copiar }: { url: string; esJson?: boolean; copiar?: boolean }) {
   const [text, setText] = useState('')
+  const [fallo, setFallo] = useState(false)
   const [copied, setCopied] = useState(false)
   const body = useMemo(() => markdown(text), [text])
   useEffect(() => {
     let alive = true
-    fetch(url)
-      .then((r) => r.text())
-      .then((text) => alive && setText(text))
+    leerTexto(url).then(
+      (text) => alive && (setText(text), setFallo(false)),
+      () => alive && setFallo(true)
+    )
     return () => {
       alive = false
     }
@@ -521,6 +543,7 @@ function Texto({ url, esJson, copiar }: { url: string; esJson?: boolean; copiar?
       setTimeout(() => setCopied(false), 1600)
     })
   }
+  if (fallo) return <div className="bad small">No se pudo leer este texto.</div>
   // Un JSON se ve formateado, no como Markdown: es datos para la API, y así se revisa de un vistazo.
   if (esJson) {
     let bonito = text

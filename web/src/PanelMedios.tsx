@@ -2,15 +2,20 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { mensaje } from '../../shared/errores.ts'
 import { mmss } from '../../shared/formato'
 import { NOMBRES_EFECTO, TIPOS_EFECTO, type TipoEfecto } from '../../shared/efectos'
-import type { MedioImportado, PlantillaTexto } from '../../shared/recortes'
+import type { ImagenEnviada, MedioImportado, PlantillaTexto } from '../../shared/recortes'
 import { TRANSICIONES_MENU } from '../../shared/recortes'
 import { deTipo, type ImagenHecha, type PiezasDeTodos } from '../../shared/types'
-import { api } from './api'
+import { api, subirArchivo } from './api'
 import { sinTildes } from './AppBase'
 import { type Donde, params, urlPieza } from './archivos'
+import { pideImagenes } from './biblioteca-imagenes'
+import { Confirm } from './Confirm'
 import { MuestraEfecto } from './EfectosEncima'
 import { Icono, type NombreIcono } from './Iconos'
 import { BuscaMusica, ListaMusica, useFiltradas, usePistasMusica } from './ListaMusica'
+import { recordar } from './recordado'
+import { escuchar } from './senales'
+import { ESTRECHA } from './ventana'
 import './PanelMedios.css'
 
 /**
@@ -103,12 +108,10 @@ const PESTANAS: { id: Pestana; texto: string; icono: NombreIcono }[] = [
 type Recuerdo = { abierto: boolean; ancho: number; pestana: Pestana }
 const CLAVE = 'hermit-panel-medios'
 const ANCHO = { min: 220, defecto: 260, max: 460 }
-/** Por debajo de este ancho de ventana el panel empieza plegado: el monitor y la línea de tiempo mandan. */
-const VENTANA_ESTRECHA = 1180
-
 function leerRecuerdo(): Recuerdo {
   const base: Recuerdo = {
-    abierto: typeof window === 'undefined' || window.innerWidth >= VENTANA_ESTRECHA,
+    // En una ventana estrecha empieza plegado: el monitor y la línea de tiempo mandan.
+    abierto: !matchMedia(ESTRECHA).matches,
     ancho: ANCHO.defecto,
     pestana: 'musica'
   }
@@ -116,7 +119,7 @@ function leerRecuerdo(): Recuerdo {
     const r = JSON.parse(localStorage.getItem(CLAVE) ?? 'null') as Partial<Recuerdo> | null
     if (!r || typeof r !== 'object') return base
     return {
-      // En una ventana estrecha empieza plegado aunque la última vez quedara abierto.
+      // En una estrecha, aunque la última vez quedara abierto.
       abierto: typeof r.abierto === 'boolean' ? r.abierto && base.abierto : base.abierto,
       ancho: typeof r.ancho === 'number' ? Math.min(ANCHO.max, Math.max(ANCHO.min, r.ancho)) : base.ancho,
       pestana: PESTANAS.some((p) => p.id === r.pestana) ? (r.pestana as Pestana) : base.pestana
@@ -138,10 +141,9 @@ export const ACEPTA_IMPORTAR =
 export async function importarArchivo(donde: Donde, archivo: File): Promise<MedioImportado> {
   if (archivo.size > MAX_IMPORTAR) throw new Error(`«${archivo.name}» pesa más de 100 MB.`)
   const q = params({ ...donde, nombre: archivo.name || 'archivo' })
-  const res = await fetch(`/api/recortes/importar?${q}`, { method: 'POST', body: archivo })
-  const r = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(r.error ?? `El servidor respondió ${res.status}`)
-  return r as MedioImportado
+  const r = await subirArchivo<MedioImportado>(`/api/recortes/importar?${q}`, archivo)
+  if (!r.ok || !r.datos?.src) throw new Error(r.datos?.error ?? `El servidor respondió ${r.status}`)
+  return r.datos as MedioImportado
 }
 type SonidoCatalogo = { id: string; nombre: string; grupo: string; segundos: number }
 
@@ -177,15 +179,22 @@ export function PanelMedios(props: {
   /** Pone otra vez uno de esos en el cabezal. */
   onFuente?(m: MedioFuente): void
 }) {
-  const [rec, setRec] = useState(leerRecuerdo)
+  // «Abrir en el Editor» de «Usar en video»: el panel se abre en Imágenes, donde quedó la imagen.
+  const [enImagenes] = useState(() => pideImagenes())
+  const [rec, setRec] = useState<Recuerdo>(() => ({
+    ...leerRecuerdo(),
+    ...(enImagenes ? { abierto: true, pestana: 'imagenes' } : {})
+  }))
+  // La dirección lo pide una vez: al volver a esta vista, el panel sigue como se dejó.
   useEffect(() => {
-    try {
-      localStorage.setItem(CLAVE, JSON.stringify(rec))
-    } catch {}
+    if (enImagenes) history.replaceState(history.state, '', location.hash.replace(/\/+imagenes$/, ''))
+  }, [enImagenes])
+  useEffect(() => {
+    recordar(CLAVE, JSON.stringify(rec))
   }, [rec])
   useEffect(() => {
-    if (props.abrirProyecto) setRec((r) => ({ ...r, pestana: 'proyecto', abierto: true }))
-  }, [props.abrirProyecto])
+    if (props.abrirProyecto && !enImagenes) setRec((r) => ({ ...r, pestana: 'proyecto', abierto: true }))
+  }, [props.abrirProyecto, enImagenes])
   const elegir = (pestana: Pestana) => setRec((r) => ({ ...r, pestana, abierto: true }))
 
   // La escucha: una sola a la vez; parar al cambiar de pestaña o al plegar.
@@ -285,6 +294,9 @@ export function PanelMedios(props: {
           )}
           {rec.pestana === 'imagenes' && (
             <Imagenes
+              donde={props.donde}
+              urlDe={props.urlDe}
+              onFuente={props.onFuente}
               onImagen={props.onImagen}
               onEncima={props.onEncima}
               onImportarEncima={props.onImportarEncima}
@@ -515,9 +527,111 @@ function Proyecto(
   )
 }
 
+/**
+ * «De este video»: las que mandó «Usar en video» (`GET /api/recortes/enviadas`), ya copiadas al proyecto. Se releen al
+ * cambiar el proyecto, también desde otra ventana. Quitar una la saca de aquí; su copia se queda mientras se use.
+ */
+function Enviadas(props: {
+  donde: Donde
+  urlDe(src: string): string
+  onFuente?(m: MedioFuente): void
+  onEncima(m: MedioEncima): void
+}) {
+  const [lista, setLista] = useState<ImagenEnviada[]>([])
+  const [quitando, setQuitando] = useState<ImagenEnviada>()
+  const consulta = params(props.donde)
+  useEffect(() => {
+    let vivo = true
+    let proyecto = ''
+    const leer = () =>
+      api<{ proyecto: string; imagenes: ImagenEnviada[] }>(`/api/recortes/enviadas?${consulta}`).then(
+        (r) => {
+          if (!vivo) return
+          proyecto = r.proyecto
+          setLista(r.imagenes)
+        },
+        () => {}
+      )
+    setLista([])
+    void leer()
+    const dejar = escuchar('recortes', (aviso) => {
+      if (aviso.proyecto === proyecto) void leer()
+    })
+    return () => {
+      vivo = false
+      dejar()
+    }
+  }, [consulta])
+  if (!lista.length) return null
+  return (
+    <>
+      <div className="musica-cat">De este video</div>
+      <div className="medios-rejilla medios-fotos">
+        {lista.map((i) => {
+          const m = { tipo: 'fuente', medio: 'imagen', src: i.src, nombre: i.nombre, duracion: 0 } as const
+          return (
+            // biome-ignore lint/a11y/noStaticElementInteractions: se arrastra a la línea; con el teclado, «+» hace lo mismo
+            <div
+              key={i.src}
+              className="medios-tarjeta"
+              draggable
+              onDragStart={(e) => arrastrar(e, m)}
+              title={`${i.nombre}\nArrastra a la pista principal o a la fila Imágenes, o usa los botones para ponerla en el cabezal`}
+            >
+              <span className="medios-miniatura">
+                <img className="medios-foto" src={props.urlDe(i.src)} alt="" loading="lazy" />
+                <button
+                  type="button"
+                  className="medios-mas medios-quitar"
+                  aria-label={`Quitar «${i.nombre}» de este video`}
+                  title="Quitar de este video"
+                  onClick={() => setQuitando(i)}
+                >
+                  <Icono de="cerrar" />
+                </button>
+              </span>
+              <span className="medios-tarjeta-pie">
+                <span>{i.nombre}</span>
+                <BotonEncima medio={m} onEncima={props.onEncima} />
+                <button
+                  type="button"
+                  className="medios-mas"
+                  aria-label={`Añadir «${i.nombre}» en el cabezal`}
+                  title="Añadir en el cabezal"
+                  onClick={() => props.onFuente?.(m)}
+                >
+                  <Icono de="mas" />
+                </button>
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      <div className="musica-cat">Mis imágenes</div>
+      {quitando && (
+        <Confirm
+          title="Quitar de este video"
+          action="Quitar"
+          onConfirm={async () => {
+            await api('/api/recortes/enviadas/quitar', { ...props.donde, src: quitando.src })
+            setLista((l) => l.filter((i) => i.src !== quitando.src))
+          }}
+          onClose={() => setQuitando(undefined)}
+        >
+          «{quitando.nombre}» deja de salir en este panel. Si está en la línea de tiempo, ahí sigue. La de tu biblioteca
+          de Imágenes no cambia.
+        </Confirm>
+      )}
+    </>
+  )
+}
+
 /** «Mis imágenes»: las fotos terminadas de la galería. «+» o arrastrarla la pone en la pista principal; «Poner encima» o
  *  soltarla en la fila Imágenes, encima del video. */
 function Imagenes(props: {
+  donde: Donde
+  urlDe(src: string): string
+  onFuente?(m: MedioFuente): void
   onImagen(m: MedioImagen): void
   onEncima(m: MedioEncima): void
   onImportarEncima(): void
@@ -542,6 +656,7 @@ function Imagenes(props: {
         <Icono de="importar" />
         {props.importando ? 'Importando…' : 'Importar y poner encima'}
       </button>
+      <Enviadas donde={props.donde} urlDe={props.urlDe} onFuente={props.onFuente} onEncima={props.onEncima} />
       {(imagenes?.length ?? 0) > 6 && (
         <BuscaMusica
           valor={busca}

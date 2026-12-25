@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Model, ModelosConf, ModeloTarea } from '../../shared/types'
 import { NOMBRE_AGENTE, proveedorDe, type Proveedor } from '../../shared/providers'
 import { gruposModelos, Picker, type Choice } from './Composer'
+import { useMenuFlotante } from './menu-flotante'
 import { Segmento } from './Segmento'
 
 /**
@@ -74,17 +75,22 @@ export function elegirModelos(
     valido(models, POR_DEFECTO) ||
     (models[0] && valido(models, { model: models[0].id }))
 
-  const choice = (avanzado?.principal && esValidoConectado(avanzado.principal) ? valido(models, avanzado.principal) : undefined) ||
+  const choice =
+    (avanzado?.principal && esValidoConectado(avanzado.principal) ? valido(models, avanzado.principal) : undefined) ||
     (avanzado?.principal && !conectados?.length ? valido(models, avanzado.principal) : undefined) ||
     optimo
 
   // Las mediciones actuales piden alias de Claude: Codex y OpenCode eligen sus propios subagentes.
-  const tareas: Tarea[] = proveedorDe(choice?.model ?? '') !== 'claude' ? [] : (conf?.tareas ?? []).map((t) => ({ ...t, ...(avanzado?.tareas[t.nombre] ?? {}) }))
+  const tareas: Tarea[] =
+    proveedorDe(choice?.model ?? '') !== 'claude'
+      ? []
+      : (conf?.tareas ?? []).map((t) => ({ ...t, ...(avanzado?.tareas[t.nombre] ?? {}) }))
   return { choice, tareas }
 }
 
 /** La línea que la skill lee para elegir el modelo de cada subagente. */
-export const lineaSubagentes = (tareas: Tarea[]) => (tareas.length ? `Subagentes: ${tareas.map((t) => `${t.nombre} = ${t.model} ${t.effort}`).join('; ')}.` : '')
+export const lineaSubagentes = (tareas: Tarea[]) =>
+  tareas.length ? `Subagentes: ${tareas.map((t) => `${t.nombre} = ${t.model} ${t.effort}`).join('; ')}.` : ''
 
 /** Un modelo del catálogo con un esfuerzo que admite. Una elección vieja guardada puede decir `claude-opus-5-5[1m]`: es el mismo. */
 function valido(models: Model[], c: { model: string; effort?: string }): Choice | undefined {
@@ -106,47 +112,81 @@ export function Modelos(props: {
 }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
   const { avanzado, choice, tareas, models, conectados } = props
   const modelo = models.find((m) => m.id === choice?.model)
   const principalMedido = props.conf?.principal?.medido
 
-  useEffect(() => {
-    if (!open) return
-    const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false)
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !root.current?.querySelector('.picker.open') && setOpen(false)
-    addEventListener('pointerdown', away)
-    addEventListener('keydown', esc)
-    return () => {
-      removeEventListener('pointerdown', away)
-      removeEventListener('keydown', esc)
-    }
-  }, [open])
+  // Con sitio de sobra cabe entero en «Avanzado», con sus subagentes; si no, hace scroll por dentro.
+  const { estilo, abajo } = useMenuFlotante({
+    abierto: open,
+    ancla: root,
+    menu,
+    cerrar: () => setOpen(false),
+    ancho: 420,
+    alto: 520
+  })
 
   const cambiarPrincipal = (c: Partial<Choice>) => props.onAvanzado({ ...avanzado!, principal: { ...choice!, ...c } })
   const cambiarTarea = (t: Tarea, c: Partial<{ model: string; effort: string }>) =>
-    props.onAvanzado({ ...avanzado!, tareas: { ...avanzado!.tareas, [t.nombre]: { model: t.model, effort: t.effort, ...c } } })
+    props.onAvanzado({
+      ...avanzado!,
+      tareas: { ...avanzado!.tareas, [t.nombre]: { model: t.model, effort: t.effort, ...c } }
+    })
 
   return (
     <div ref={root} className={`picker modelos ${open ? 'open' : ''}`}>
-      <button className="picker-trigger" title="Qué modelo hace cada tarea" onClick={() => setOpen(!open)}>
+      <button
+        className="picker-trigger"
+        title="Qué modelo hace cada tarea"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         {avanzado ? `Avanzado · ${modelo?.label ?? choice?.model ?? ''} ${choice?.effort ?? ''}` : '✦ Optimizado'}
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
       {open && (
-        <div className="picker-menu modelos-menu">
+        <div
+          ref={menu}
+          popover="manual"
+          className={`picker-menu picker-flotante modelos-menu ${abajo ? 'down' : ''}`}
+          style={estilo}
+        >
           <Segmento
             label="Modo"
             valor={avanzado ? 'avanzado' : 'optimizado'}
             opciones={[
-              { id: 'optimizado', texto: 'Optimizado', disabled: !!props.sinClaude, title: props.sinClaude ? 'Va con Claude: conecta tu cuenta en Opciones' : undefined },
+              {
+                id: 'optimizado',
+                texto: 'Optimizado',
+                disabled: !!props.sinClaude,
+                title: props.sinClaude ? 'Va con Claude: conecta tu cuenta en Opciones' : undefined
+              },
               { id: 'avanzado', texto: 'Avanzado' }
             ]}
-            onCambio={(modo) => (modo === 'optimizado' ? props.onAvanzado(undefined) : !avanzado && props.onAvanzado({ principal: choice, tareas: {} }))}
+            onCambio={(modo) =>
+              modo === 'optimizado'
+                ? props.onAvanzado(undefined)
+                : !avanzado && props.onAvanzado({ principal: choice, tareas: {} })
+            }
           />
           <div className="modelos-filas">
-            <Fila nombre="Hilo principal" para="Lo que escribe, decide y arma" medido={!avanzado ? principalMedido : undefined}>
+            <Fila
+              nombre="Hilo principal"
+              para="Lo que escribe, decide y arma"
+              medido={!avanzado ? principalMedido : undefined}
+            >
               {avanzado ? (
                 <>
                   <Picker
@@ -155,8 +195,13 @@ export function Modelos(props: {
                     flotante
                     label={modelo?.label ?? choice?.model ?? 'Modelo'}
                     value={choice?.model ?? ''}
-                    groups={gruposModelos(models, conectados).map((g) => ({ ...g, options: g.options.map((o) => ({ ...o, label: o.label.replace(/^Codex · /, '') })) }))}
-                    onChange={(model) => cambiarPrincipal({ model, effort: models.find((m) => m.id === model)?.defaultEffort })}
+                    groups={gruposModelos(models, conectados).map((g) => ({
+                      ...g,
+                      options: g.options.map((o) => ({ ...o, label: o.label.replace(/^Codex · /, '') }))
+                    }))}
+                    onChange={(model) =>
+                      cambiarPrincipal({ model, effort: models.find((m) => m.id === model)?.defaultEffort })
+                    }
                   />
                   <Picker
                     className="modelos-selector"
@@ -166,7 +211,9 @@ export function Modelos(props: {
                     label={choice?.effort ?? 'Esfuerzo'}
                     value={choice?.effort ?? ''}
                     disabled={!modelo?.efforts.length}
-                    groups={[{ label: 'Esfuerzo', options: (modelo?.efforts ?? []).map((x) => ({ value: x, label: x })) }]}
+                    groups={[
+                      { label: 'Esfuerzo', options: (modelo?.efforts ?? []).map((x) => ({ value: x, label: x })) }
+                    ]}
                     onChange={(effort) => cambiarPrincipal({ effort })}
                   />
                 </>
@@ -177,7 +224,12 @@ export function Modelos(props: {
               )}
             </Fila>
             {tareas.map((t) => (
-              <Fila key={t.nombre} nombre={t.nombre[0].toUpperCase() + t.nombre.slice(1)} para={t.para} medido={!avanzado ? t.medido : undefined}>
+              <Fila
+                key={t.nombre}
+                nombre={t.nombre[0].toUpperCase() + t.nombre.slice(1)}
+                para={t.para}
+                medido={!avanzado ? t.medido : undefined}
+              >
                 {avanzado ? (
                   <>
                     <select value={t.model} onChange={(e) => cambiarTarea(t, { model: e.target.value })}>
@@ -210,14 +262,14 @@ export function Modelos(props: {
             {props.sinClaude === 'codex'
               ? 'Con tu cuenta de ChatGPT, el hilo va en uno de sus modelos: GPT-6.1 Terra, si no eliges otro. «Optimizado» va con Claude: se puede elegir al conectar tu cuenta de Claude en Opciones.'
               : props.sinClaude === 'opencode'
-              ? 'Con tu cuenta de OpenCode, el hilo va en uno de sus modelos gratis: Big Pickle, si no eliges otro. «Optimizado» va con Claude: se puede elegir al conectar tu cuenta de Claude en Opciones.'
-              : props.sinClaude
-              ? `Sin Claude, el hilo va con ${NOMBRE_AGENTE[props.sinClaude]}, en el modelo que elijas. «Optimizado» va con Claude: se puede elegir al conectar tu cuenta de Claude en Opciones.`
-              : avanzado
-                ? 'Tus elecciones se quedan para esta card. «Optimizado» vuelve a lo medido o, si la skill no se ha medido, a lo último que elegiste.'
-                : tareas.length || principalMedido
-                  ? 'Lo que medimos como mejor en cada tarea: misma calidad por menos tiempo y dinero. Pasa el ratón por «medido» para ver la prueba.'
-                  : 'Esta skill aún no se ha medido: el hilo va en lo último que elegiste a mano (o en Opus high, si nunca elegiste), y sus subagentes, en lo que diga la skill.'}
+                ? 'Con tu cuenta de OpenCode, el hilo va en uno de sus modelos gratis: Big Pickle, si no eliges otro. «Optimizado» va con Claude: se puede elegir al conectar tu cuenta de Claude en Opciones.'
+                : props.sinClaude
+                  ? `Sin Claude, el hilo va con ${NOMBRE_AGENTE[props.sinClaude]}, en el modelo que elijas. «Optimizado» va con Claude: se puede elegir al conectar tu cuenta de Claude en Opciones.`
+                  : avanzado
+                    ? 'Tus elecciones se quedan para esta card. «Optimizado» vuelve a lo medido o, si la skill no se ha medido, a lo último que elegiste.'
+                    : tareas.length || principalMedido
+                      ? 'Lo que medimos como mejor en cada tarea: misma calidad por menos tiempo y dinero. Pasa el ratón por «medido» para ver la prueba.'
+                      : 'Esta skill aún no se ha medido: el hilo va en lo último que elegiste a mano (o en Opus high, si nunca elegiste), y sus subagentes, en lo que diga la skill.'}
           </p>
         </div>
       )}
@@ -225,7 +277,17 @@ export function Modelos(props: {
   )
 }
 
-export function Fila({ nombre, para, medido, children }: { nombre: string; para: string; medido?: string; children: React.ReactNode }) {
+export function Fila({
+  nombre,
+  para,
+  medido,
+  children
+}: {
+  nombre: string
+  para: string
+  medido?: string
+  children: React.ReactNode
+}) {
   return (
     <div className="modelos-fila">
       <span className="modelos-tarea">

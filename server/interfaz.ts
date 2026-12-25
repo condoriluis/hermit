@@ -21,10 +21,9 @@ const NUBE = URL.canParse(COBRO) ? new URL(COBRO).origin : ''
 /**
  * El resto, solo en reporte: nada se bloquea, los avisos salen en la consola del navegador para ver qué rompería una
  * política de verdad. Trae solo lo que la interfaz de verdad carga, para que el reporte enseñe problemas reales:
- * - la fuente en línea de `web/index.html` (su hoja y sus archivos);
  * - las miniaturas de los videos de Ideas (`miniatura` de web/src/IdeasBase.tsx);
  * - las imágenes y los videos de la comunidad, del Worker del cobro;
- * - los marcos en la otra dirección de esta computadora, en el mismo puerto (Monitor, RecortesClip y Visor3D).
+ * - los marcos con su propia dirección (`shared/aparte.ts`), en el mismo puerto (Monitor, RecortesClip y Visor3D).
  * `unsafe-inline` en script y style hace falta hoy (el index trae un módulo en línea y los componentes usan estilos en
  * línea); afinarla es el paso siguiente cuando el reporte salga limpio. Lo que ya se aplica (`CSP`) no se repite aquí.
  */
@@ -32,13 +31,13 @@ const reporte = (puerto: number) =>
   [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: https://i.ytimg.com ${NUBE}`,
     `media-src 'self' blob: ${NUBE}`,
-    "font-src 'self' https://fonts.gstatic.com",
+    "font-src 'self'",
     "connect-src 'self' ws: wss:",
     "worker-src 'self' blob:",
-    `frame-src 'self' blob: http://127.0.0.1:${puerto} http://localhost:${puerto}`,
+    `frame-src 'self' blob: http://*.localhost:${puerto}`,
     "form-action 'self'"
   ].join('; ')
 

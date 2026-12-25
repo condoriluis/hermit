@@ -6,19 +6,15 @@ import { spawn } from 'node:child_process'
 import { copyFileSync, createReadStream, existsSync, mkdirSync, statSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { z } from 'zod'
-import { IMAGE_TYPES, nombreAdjunto } from '../agent.ts'
-import { imagenPieza } from '../etapas.ts'
+import { nombreAdjunto } from '../agent.ts'
+import { imagenPieza } from '../piezas.ts'
 import { cuerpo as body, guardarCuerpo, json as send } from '../http.ts'
 import type { Ruta } from '../rutas.ts'
+import { TYPES } from '../servir.ts'
 import type { Contexto } from './contexto.ts'
 
-const ATTACHMENT_TYPES: Record<string, string> = {
-  ...IMAGE_TYPES,
-  '.wav': 'audio/wav',
-  '.mp3': 'audio/mpeg',
-  '.mp4': 'video/mp4',
-  '.webm': 'video/webm'
-}
+/** Un adjunto solo se enseña si es una imagen, un audio o un video; lo demás, un SVG incluido, se descarga. */
+const SE_ENSENA = /^(image\/(?!svg)|audio\/|video\/)/
 
 /** El audio en WAV, junto al original, con FFmpeg. `null` si no se pudo. */
 function aWav(file: string): Promise<string | null> {
@@ -89,8 +85,9 @@ export function rutasArchivos(c: Contexto): Ruta[] {
       manejador: ({ res, p: a }) => {
         const file = join(c.ATTACHMENTS, basename(decodeURIComponent(a[0])))
         if (!existsSync(file)) return (send(res, 404, { error: 'No existe' }), true)
+        const tipo = TYPES[extname(file).toLowerCase()] ?? ''
         res.writeHead(200, {
-          'content-type': ATTACHMENT_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
+          'content-type': SE_ENSENA.test(tipo) ? tipo : 'application/octet-stream',
           'content-length': statSync(file).size,
           'cache-control': 'max-age=31536000, immutable'
         })

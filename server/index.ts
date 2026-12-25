@@ -17,7 +17,10 @@ import { conectando } from './cuenta.ts'
 import { conectandoOpenCode } from './cuenta-opencode.ts'
 import { articulos } from './articulos.ts' // dónde publica la card de artículos
 import { recortes } from './recortes.ts' // recortar los clips de un video y rearmarlo
-import { cerrarVigilantesOciosos, esperaDe, folderOf, queFalta, trabajaEnPieza, videosDe } from './etapas.ts' // panel de etapas; `videosDe`/`trabajaEnPieza`, de comunidad y recortes
+import { proyectosExportando } from './recortes/exportar.ts'
+import { carpetasRenderizando, cerrarVigilantesOciosos, esperaDe, queFalta } from './etapas.ts' // panel de etapas
+import { trabajaEnPieza, videosDe } from './piezas.ts' // de comunidad y recortes
+import { folderOf } from './carpetas.ts'
 import { CARPETA_MUSICA } from './video-de-imagen.ts'
 import { cerrarMotoresOciosos } from './motor.ts'
 import { modelos3d } from './modelos3d.ts' // modelos 3D
@@ -38,8 +41,9 @@ import { imagenCodex } from './imagen-codex.ts' // imágenes con ChatGPT, para e
 import { quitarFondo } from './flow/recorte.ts' // «Quitar fondo» del editor de imágenes
 import { prepararPrompt } from './prompt-imagen.ts' // el agente de «Prompt» del estudio de Imágenes
 import { pendientes } from './borrar-hilo.ts'
+import { iniciarImagenes } from './papelera-imagenes.ts' // borrar imágenes con deshacer, y sus nombres
 import { youtube } from './youtube.ts'
-import { peticionDeConfianza } from './origen.ts'
+import { peticionDeConfianza, puerta } from './origen.ts'
 import { actualizarYtDlp, BANDERAS, instalandoAlgo, pythonHermitEntero, rutaPythonHermit } from './requisitos.ts'
 import { espacio } from './espacio.ts' // espacio en disco
 import { equipo } from './equipo.ts' // tu equipo
@@ -139,15 +143,26 @@ setInterval(() => {
   )
 }, 60_000).unref()
 
+// Dónde escribe Hermit ahora mismo sin agente. Es la única lista: todo lo que borra archivos de los videos pregunta por
+// ella con `seEscribe` (`server/carpetas.ts`), y `ocupado` cuenta lo mismo.
+const escribiendo = () => [...carpetasRenderizando(), ...proyectosExportando(), ...subtitular.subtitulando()]
+
 // Las imágenes que el panel de etapas enseña en rejilla, en pequeño. También las usan las galerías y las tarjetas de
 // «Mis publicaciones», para no bajar una foto de varios MB a un cuadro de 300 px.
 const { miniatura, cuadro, previa: fotoPrevia } = miniaturas(join(APP, 'data', 'miniaturas')) // panel de etapas
 // Publicar los videos verticales terminados en TikTok, Instagram, Facebook y YouTube Shorts, y los largos en YouTube.
 // La app que se vende aún no publica. El canal de YouTube se conecta una vez (aquí abajo) y las dos cosas lo comparten.
-const subirLargos = youtube(APP, sessions, cards, `http://127.0.0.1:${PORT}/api/youtube/oauth`, undefined, () =>
-  catalogo.modelos()
+const subirLargos = youtube(
+  APP,
+  sessions,
+  cards,
+  `http://127.0.0.1:${PORT}/api/youtube/oauth`,
+  undefined,
+  () => catalogo.modelos(),
+  undefined,
+  escribiendo
 )
-const publicar = redes(APP, sessions, cards, broadcast, miniatura, fotoPrevia, subirLargos?.lectura) // redes
+const publicar = redes(APP, sessions, cards, broadcast, miniatura, fotoPrevia, subirLargos?.lectura, escribiendo) // redes
 
 // Cada card de estilo enseña su último video terminado o su última imagen, en pequeño.
 const previa = previas(join(APP, 'data', 'previas'), cards, sessions) // previas de las cards
@@ -201,7 +216,14 @@ const subtitular = subtitulos({
 // En qué fase va cada video y cuántas etapas lleva, para la barra lateral.
 avance = avances(sessions, cards, broadcast)
 // Opciones → Espacio en disco: lo que dejan los videos y ya no hace falta. Lo seguro lo borra solo, cada 6 horas.
-const disco = espacio({ app: APP, sessions, cards, ocupado, python: () => pythonHermitEntero(APP) }) // espacio en disco
+const disco = espacio({
+  app: APP,
+  sessions,
+  cards,
+  ocupado,
+  escribiendo,
+  python: () => pythonHermitEntero(APP)
+}) // espacio en disco
 // Opciones → Tu equipo: con qué transcribe la voz y cuánto tarda cada cosa en esta computadora.
 const maquina = equipo({ app: APP, ocupado }) // tu equipo
 // La voz de los videos, que los agentes piden a Hermit y Hermit genera en AI Studio con la cuenta de Google del usuario.
@@ -232,6 +254,14 @@ const generarFlow = flow(APP, narrar.google, {
 // Lo que quedó apartado para borrar (`server/borrar-hilo.ts`) y no se pudo (un archivo en uso): se reintenta al arrancar.
 const porBorrar = pendientes(join(APP, 'data', 'por-borrar.json'))
 void porBorrar.reintentar()
+// Las imágenes que quedaron apartadas para «Deshacer» (`server/papelera-imagenes.ts`) cuando Hermit se cerró o se cayó:
+// a la papelera del sistema. Las del estudio y las de las cards que hacen imágenes.
+void iniciarImagenes(APP, [
+  join(APP, 'data', 'imagenes'),
+  ...cards()
+    .filter((c) => c.produce === 'imagen')
+    .map((c) => c.cwd)
+])
 
 // Si el agente (o tú) edita cards.json o «Nuevo estilo» hizo uno, las cards se actualizan solas.
 vigilarCards(broadcast)
@@ -246,6 +276,8 @@ function ocupado(): string | null {
   if (generarFlow.ocupado()) return generarFlow.ocupado() // Google Flow: un pedido a medias
   if (acciones3d.ocupado()) return acciones3d.ocupado() // modelos 3D: una importación a medias
   if (enVivoApi.ocupado()) return enVivoApi.ocupado() // clips en vivo: el live grabando o un clip renderizando
+  if (carpetasRenderizando().length) return 'Se está renderizando un video. Espera a que termine.'
+  if (proyectosExportando().length) return 'Se está exportando un video en el Editor. Espera a que termine o cancélalo.'
   if (subtitular.ocupado()) return subtitular.ocupado() // subtítulos: uno a medias
   return (
     maquina.ocupado() ??
@@ -298,6 +330,7 @@ const contexto: Contexto = {
   conEtapas,
   credencialDictado,
   ocupado,
+  escribiendo,
   reiniciar,
   miniatura,
   cuadro,
@@ -337,7 +370,7 @@ function deConfianza(req: IncomingMessage): boolean {
 }
 
 server.on('request', async (req, res) => {
-  if (!deConfianza(req)) return send(res, 403, { error: 'Hermit solo atiende a su propia ventana.' })
+  if (!puerta(req, res, PORT)) return send(res, 403, { error: 'Hermit solo atiende a su propia ventana.' })
   const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
   try {
     if (url.pathname.startsWith('/api/')) {

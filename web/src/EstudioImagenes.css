@@ -1,22 +1,38 @@
-/* El mismo aire vertical que `.galeria-dentro` (Mis videos): 32 arriba, 24 abajo, 48 a los lados. */
-.estudio-imagenes { --imagen-margen: clamp(16px, 4vw, 48px); --pieza-alto: clamp(240px, 36vh, 380px); flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 24px; padding: 32px 48px 24px; }
+/* El mismo aire que `.galeria-dentro` (Mis videos): 32 arriba, 24 abajo, 48 a los lados, que se encogen con mucho zoom. */
+.estudio-imagenes[hidden] { display: none; }
+.estudio-imagenes { --pieza-alto: clamp(240px, 36vh, 380px); flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 24px; padding: 32px clamp(16px, 5.5vw, 48px) 24px; }
 /* El mismo ancho que las demás páginas (`.galeria-dentro`: 1560 con 48 de margen → 1464 de contenido). */
 .estudio-imagenes > :not(.campo-ascii) { width: 100%; max-width: 1464px; margin-inline: auto; min-width: 0; }
-.estudio-imagenes.fondo-ramas { --opacidad-ramas: .48; padding-block-start: 0; }
-/* El margen extra de la portada solo aplica sin padding de página (la variante de fondo con ramas). */
-.estudio-imagenes.fondo-ramas > .creacion-portada { margin-block-start: var(--imagen-margen); }
-.estudio-imagenes h2 { margin: 0 0 10px; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
-.estudio-imagenes .galeria-head h2 { margin: 0 0 4px; }
-.estudio-imagenes .galeria-head p { margin: 0; font-size: 12.5px; }
+/* El foco nunca queda bajo el compositor fijo: se reserva su alto (lo mide `EstudioImagenes.tsx`) y el aire del anillo. */
+.estudio-imagenes { scroll-padding-top: calc(var(--alto-compositor, 0px) + 8px); }
+/* Con el foco en el compositor no hay nada que reservar: él siempre está a la vista, y enfocarlo o escribir en él no
+   debe mover la página para «sacarlo» de su propio hueco. */
+.estudio-imagenes:has(.creacion-flotante:focus-within) { scroll-padding-top: 0; }
+/* La cabecera con imágenes: una fila con el título, el total y «Subir imagen». */
+/* Vacía no enseña nada, salvo el aviso de «Deshacer»: la última que se borró también se puede devolver. */
+.estudio-imagenes > [data-vacia] > .biblioteca-imagenes > :not(.aviso-deshacer, .aviso-deshacer-oculto) { display: none; }
+.imagenes-cabecera { display: flex; align-items: center; gap: 10px; min-height: 48px; }
+.imagenes-cabecera > svg { width: 20px; height: 20px; flex: none; color: var(--acento-imagen); }
+.imagenes-cabecera h1 { margin: 0; font-size: var(--texto-20); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+.imagenes-cabecera .muted { font-size: var(--texto-13); white-space: nowrap; }
+.imagenes-cabecera .imagenes-subir { margin-inline-start: auto; }
+.imagenes-subir {
+  display: inline-flex; align-items: center; gap: 8px; flex: none; height: 34px; padding: 0 14px;
+  border: 1px solid var(--line); border-radius: var(--radio); background: var(--panel); color: var(--text);
+  font-size: var(--texto-13); font-weight: 500; white-space: nowrap;
+}
+.imagenes-subir:hover:not(:disabled) { border-color: var(--acento-imagen); }
+.imagenes-subir:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.imagenes-subir svg { width: 15px; height: 15px; flex: none; color: var(--acento-imagen); }
+.creacion-portada .imagenes-subir { height: auto; padding: 9px 18px; }
 .estudio-imagenes p { margin: 0; }
-.imagen-galeria-vacia { border: 1px solid var(--line); border-radius: var(--radio); background: var(--panel); }
 body .imagen-formulario.composer { --acento-modelo: var(--acento-imagen); width: 100%; margin: 0; padding: 14px 16px; box-sizing: border-box; }
 .imagen-formulario textarea { display: block; box-sizing: border-box; width: 100%; min-height: 46px; max-height: min(280px, 40vh); field-sizing: content; overflow-y: auto; padding: 0; border: 0; outline: 0; resize: none; background: transparent; color: inherit; font: inherit; line-height: 1.5; }
-.imagen-formulario textarea::placeholder { color: var(--muted); }
 .imagen-controles { margin-top: 10px; }
 .imagen-selector { min-width: 0; max-width: 100%; }
-body .imagen-formulario .imagen-selector .picker-trigger { --tinte-control: var(--acento-modelo); color: var(--acento-modelo); max-width: 100%; height: auto; min-height: 28px; white-space: normal; text-align: left; }
-body .imagen-formulario .imagen-selector-estilo .picker-trigger { --tinte-control: var(--gris-300); color: var(--muted); }
+/* Los selectores van en un mismo gris; el acento solo cuando están abiertos o se eligió algo distinto de lo de siempre. */
+body .imagen-formulario .imagen-selector .picker-trigger { --tinte-control: var(--gris-300); color: var(--muted); max-width: 100%; height: auto; min-height: 28px; white-space: normal; text-align: left; }
+body .imagen-formulario .imagen-selector:is([data-elegido], :has(> .picker.open)) .picker-trigger { --tinte-control: var(--acento-modelo); color: var(--acento-modelo); }
 .imagen-menu-estilos .picker-option { white-space: normal; }
 .imagen-menu-estilos .picker-detalle { flex: 0 1 62%; }
 .imagen-menu-estilos .picker-option svg { flex: none; }
@@ -33,7 +49,8 @@ body .imagen-formulario .imagen-selector-estilo .picker-trigger { --tinte-contro
   .picker-option:is(:hover, :focus-visible) .imagen-formato-vista > span { transform: scale(1.12); }
 }
 .imagen-enviar { display: flex; align-items: center; justify-content: end; gap: 8px; margin-inline-start: auto; max-width: 100%; }
-.imagen-enviar > .send { flex: 0 0 34px; }
+.imagen-enviar > .send { flex: 0 0 34px; display: grid; place-items: center; }
+.imagen-enviar > .send svg { width: 16px; height: 16px; }
 @media (prefers-reduced-motion: no-preference) {
   .imagen-formulario { animation: imagen-entrada 220ms cubic-bezier(.2,.75,.3,1) both; }
   .imagen-enviar .dictado > span { animation: imagen-entrada 180ms ease-out both; }
@@ -42,22 +59,15 @@ body .imagen-formulario .imagen-selector-estilo .picker-trigger { --tinte-contro
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.imagen-estado { display: grid; gap: 6px; padding: 8px 4px 0; font-size: 12px; }
+.imagen-estado { display: grid; gap: 6px; padding: 8px 4px 0; font-size: var(--texto-12); }
 .imagen-estado p.bad { color: var(--bad); }
-.imagen-galeria-vacia { display: flex; align-items: center; gap: 12px; padding: 18px; }
-.imagen-galeria-vacia svg { flex: none; width: 24px; height: 24px; color: var(--muted); }
-.imagen-acciones { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-.imagen-acciones :is(button, .picker-trigger) { font-size: 11.5px; }
-/* En las hechas las acciones salen al pasar el ratón (el clic en la imagen ya abre el editor); en las que fallan
-   o están en cola quedan a la vista, que son para reintentar o cancelar. */
-.imagen-galeria article:has(> .imagen-preview) .imagen-acciones { opacity: 0; transition: opacity .15s; }
-.imagen-galeria article:has(> .imagen-preview):is(:hover, :focus-within) .imagen-acciones { opacity: 1; }
-@media (hover: none) { .imagen-galeria article .imagen-acciones { opacity: 1; } }
-/* La misma retícula que `.videos` (Mis videos e imágenes): mínimo 200 px y las piezas crecen con el ancho. */
-.imagen-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); align-items: start; gap: 14px; }
-.imagen-galeria article > .imagen-cargando { position: relative; isolation: isolate; display: grid; place-content: center; justify-items: center; gap: 10px; overflow: hidden; padding: 12px; border: 1px solid var(--line); border-radius: var(--radio); background: color-mix(in srgb, var(--bg) 73%, transparent); color: var(--muted); text-align: center; }
+.imagen-estado a { color: var(--accent); }
+.imagen-estado a:hover { color: var(--accent-hover); }
+/* La celda y la rejilla son las de `Piezas.css` (`.imagen-galeria`), las mismas que las imágenes de los chats. Un pedido
+   en curso ocupa una celda igual, con su etapa. */
+.imagen-celda-marco.imagen-cargando { isolation: isolate; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 12px; color: var(--muted); text-align: center; }
 .imagen-cargando svg { width: 24px; height: 24px; }
-.imagen-cargando span { font-size: 12px; }
+.imagen-cargando span { font-size: var(--texto-12); }
 .imagen-cargando[data-estado="error"] { color: var(--bad); }
 .imagen-cargando:not([data-estado="error"]) .imagen-cargando-etapa {
   position: absolute; inset: auto 8px 8px; justify-self: center; max-width: calc(100% - 16px);
@@ -88,11 +98,11 @@ body .imagen-formulario .imagen-selector-estilo .picker-trigger { --tinte-contro
   background-size: auto, 42% 100%;
   background-position: 0 0, -45% 0;
 }
-.imagen-galeria article p.imagen-error { white-space: normal; overflow-wrap: anywhere; color: var(--bad); font-size: 12px; }
-.imagen-error-detalle { color: var(--muted); font-size: 12px; }
+.imagen-celda p.imagen-error { white-space: normal; overflow-wrap: anywhere; color: var(--bad); font-size: var(--texto-12); }
+.imagen-error-detalle { color: var(--muted); font-size: var(--texto-12); }
 .imagen-error-detalle p { margin-top: 6px; }
 :is(.imagen-error-detalle, .editor-imagen-prompt-listo) > summary {
-  display: inline-flex; align-items: center; gap: 7px; min-height: 26px; padding: 2px 9px 2px 6px;
+  display: inline-flex; align-items: center; gap: 8px; min-height: 26px; padding: 2px 9px 2px 6px;
   border-radius: 12px; cursor: pointer; list-style: none; font-weight: 500; line-height: 1.3;
   background: color-mix(in srgb, currentColor 7%, transparent);
 }
@@ -117,29 +127,11 @@ body .imagen-formulario .imagen-selector-estilo .picker-trigger { --tinte-contro
 @keyframes imagen-espera { from { mask-position: -110% -120%; opacity: .55; } to { mask-position: 210% 220%; opacity: 1; } }
 @keyframes imagen-brillo { from { background-position: 130% 0; } to { background-position: -30% 0; } }
 @keyframes imagen-progreso { from { background-position: 0 0, -45% 0; } to { background-position: 0 0, 145% 0; } }
-/* La tarjeta es como la de una pieza: el marco con la proporción real de la imagen (hasta `--pieza-alto`, como en
-   «Mis imágenes») y debajo el título y el dato, sin caja alrededor. */
-.imagen-galeria article { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.imagen-galeria :is(.imagen-preview, .imagen-cargando) { width: min(100%, calc(var(--pieza-alto, 320px) * var(--img-ratio, 1))); aspect-ratio: var(--img-ratio, 1); align-self: flex-start; }
-.imagen-galeria article > div { display: grid; gap: 2px; }
-.imagen-galeria article .pieza-dato { margin-top: 0; }
-.imagen-galeria article :is(.pieza-titulo, .pieza-dato) { font-size: 12.5px; }
-.imagen-galeria article .imagen-acciones { margin-top: 8px; }
-.imagen-galeria article a { justify-self: start; }
-.imagen-preview { display: block; padding: 0; width: 100%; aspect-ratio: 4 / 3; border: 1px solid var(--line); border-radius: var(--radio); background: var(--bg); cursor: zoom-in; overflow: hidden; }
-.imagen-preview { position: relative; display: grid; place-items: center; }
-.imagen-preview img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain; opacity: 0; }
-.imagen-preview img[data-lista] { opacity: 1; }
-.imagen-preview > svg { width: 24px; height: 24px; color: var(--muted); opacity: .65; }
-.imagen-metadatos { display: block; color: var(--muted); font-size: 11px; }
+.imagen-metadatos { display: block; color: var(--muted); font-size: var(--texto-11); }
 @media (prefers-reduced-motion: no-preference) {
-  .imagen-preview img[data-lista] { animation: imagen-entrada 230ms ease-out both; }
-  .imagen-galeria article :is(.imagen-preview, .imagen-cargando) { transition: border-color 150ms ease; }
-  .imagen-galeria article:is(:hover, :focus-within) :is(.imagen-preview, .imagen-cargando) { border-color: var(--acento-imagen); }
+  .imagen-mini[data-lista] { animation: imagen-entrada 230ms ease-out both; }
   .imagen-metadatos { animation: imagen-entrada 180ms ease-out both; }
 }
-.imagen-acciones a.boton { text-decoration: none; }
-.imagen-mostrar-mas { margin-top: 12px; }
 .editor-imagen {
   --tinte-editor: var(--gris-300);
   container: editor-imagen / inline-size;
@@ -151,17 +143,35 @@ body .imagen-formulario .imagen-selector-estilo .picker-trigger { --tinte-contro
   display: flex; align-items: center; justify-content: space-between; gap: 14px;
   padding: 8px 0;
 }
-.editor-imagen-cabecera h1 { margin: 0; font-size: clamp(19px, 2.2vw, 26px); line-height: 1.2; }
-.editor-imagen-titulo { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.editor-imagen-cabecera h1 {
+  margin: 0; font-size: var(--texto-26); line-height: 1.2;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* El título recibe el foco al abrir solo para anunciarse: no es un control, no lleva anillo. */
+.editor-imagen-cabecera h1:focus { outline: none; }
+.editor-imagen-titulo { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; }
+.editor-imagen-nombre { flex: 1 1 auto; min-width: 0; }
+.editor-imagen-campo-nombre {
+  width: min(100%, 640px); margin: -3px 0 -3px -6px; padding: 2px 6px;
+  border: 1px solid var(--accent); border-radius: 8px; background: var(--bg); color: var(--text);
+  font: inherit; font-size: var(--texto-26); font-weight: 700; line-height: 1.2;
+}
+.editor-imagen-campo-nombre:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
 .editor-imagen-volver {
   display: grid; place-items: center; width: 36px; height: 36px; flex: none;
   border-radius: 10px; color: var(--acento-modelo); text-decoration: none;
 }
 .editor-imagen-volver:hover { color: var(--text); background: var(--panel); }
+.editor-imagen-volver:focus-visible, .editor-imagen-cabecera-acciones .editor-imagen-boton:focus-visible {
+  outline: 2px solid var(--acento-modelo); outline-offset: 2px;
+}
 .editor-imagen-volver svg { width: 16px; height: 16px; }
 .editor-imagen-datos { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 14px; margin-top: 3px; }
-.editor-imagen-datos small { color: var(--muted); font-size: 11px; margin: 0; }
-.editor-imagen-cabecera-acciones { flex: none; }
+.editor-imagen-datos small { color: var(--muted); font-size: var(--texto-11); margin: 0; }
+.editor-imagen-cabecera-acciones { flex: none; display: flex; align-items: center; gap: 8px; }
+.editor-imagen-mas { position: relative; }
+body .editor-imagen .editor-imagen-mas .editor-imagen-boton { width: 36px; padding: 0; }
+.editor-imagen-mas .imagen-menu { top: calc(100% + 6px); right: 0; z-index: 20; }
 .editor-imagen-cabecera-acciones a { text-decoration: none; white-space: nowrap; }
 .editor-imagen [data-herramienta="editar"] { --tinte-editor: var(--acento-modelo); }
 .editor-imagen [data-herramienta="quitar"] { --tinte-editor: var(--bad); }
@@ -169,7 +179,7 @@ body .imagen-formulario .imagen-selector-estilo .picker-trigger { --tinte-contro
 body .editor-imagen .editor-imagen-cabecera-acciones .editor-imagen-boton { --tinte-editor: var(--acento-modelo); min-height: 36px; }
 body .editor-imagen .editor-imagen-boton {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 30px; padding: 4px 10px; font-size: 12px;
+  min-height: 30px; padding: 4px 10px; font-size: var(--texto-12);
   background: linear-gradient(150deg, color-mix(in srgb, var(--tinte-editor) 13%, transparent), transparent 85%), var(--panel);
   border-color: color-mix(in srgb, var(--tinte-editor) 32%, var(--line));
 }
@@ -185,7 +195,7 @@ body .editor-imagen .editor-imagen-boton:is(:hover:not(:disabled), [aria-pressed
 }
 .editor-imagen-visual, .editor-imagen-chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .editor-imagen-herramientas {
-  display: flex; align-items: center; gap: 0; padding: 7px 4px; container: editor-barra / inline-size;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 0; padding: 7px 4px;
 }
 .editor-imagen-grupo { display: flex; align-items: center; flex: none; gap: 3px; }
 .editor-imagen-grupo + .editor-imagen-grupo { padding-inline-start: 7px; margin-inline-start: 5px; }
@@ -220,15 +230,16 @@ body .editor-imagen .editor-imagen-boton:is(:hover:not(:disabled), [aria-pressed
 .editor-imagen-menu-herramientas .picker-label { white-space: normal; }
 .editor-imagen-control { display: grid; place-items: center; width: 32px; flex: none; }
 .editor-imagen-control:disabled { opacity: .35; }
-@container editor-barra (max-width: 495px) {
-  .editor-imagen-grupo-ajustes .picker-trigger .editor-imagen-etiqueta-herramienta > span { display: none; }
-}
-@container editor-barra (max-width: 380px) {
+/* Angosta: se van las flechas de Retocar, Composición y Vista, y el rótulo de Vista (su lupa ya lo dice); los de Retocar
+   y Composición se quedan, porque sus iconos solos no bastan. Lo que ni así quepa baja a otra fila, a la derecha. */
+@container editor-imagen (width < 960px) {
+  .editor-imagen-cabecera h1, .editor-imagen-campo-nombre { font-size: var(--texto-20); }
   .editor-imagen-grupo .picker-trigger { padding-inline: 6px; }
-  .editor-imagen-grupo-ajustes .picker-trigger > svg, .editor-imagen-selector-vista .picker-trigger .editor-imagen-etiqueta-herramienta > span { display: none; }
-}
-@container editor-barra (max-width: 340px) {
-  .editor-imagen-herramientas .picker-trigger .editor-imagen-etiqueta-herramienta > span { display: none; }
+  .editor-imagen-grupo { gap: 2px; }
+  .editor-imagen-grupo + .editor-imagen-grupo { padding-inline-start: 4px; }
+  .editor-imagen-grupo + .editor-imagen-grupo-ajustes { margin-inline-start: 3px; }
+  .editor-imagen-grupo-ajustes .picker-trigger > svg, .editor-imagen-selector-vista .picker-trigger > svg,
+  .editor-imagen-selector-vista .picker-trigger .editor-imagen-etiqueta-herramienta > span { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .editor-imagen-menu-herramientas:popover-open { animation: editor-herramientas-entrada 140ms ease-out; }
@@ -257,8 +268,8 @@ body .editor-imagen .editor-imagen-boton:is(:hover:not(:disabled), [aria-pressed
 .editor-imagen-capa polyline { fill: none; }
 .editor-imagen-capa polygon { fill: color-mix(in srgb, var(--tinte-editor) 17%, transparent); fill-rule: evenodd; }
 .editor-imagen-capa polygon[data-herramienta="conservar"] { stroke-dasharray: 4 3; }
-.editor-imagen-marca { position: absolute; display: grid; place-items: center; min-width: 20px; height: 20px; border-radius: 4px; background: var(--tinte-editor); color: var(--gris-950); font-size: 12px; font-weight: 700; pointer-events: none; }
-.editor-imagen-zonas { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 10px 14px; color: var(--muted); font-size: 12px; }
+.editor-imagen-marca { position: absolute; display: grid; place-items: center; min-width: 20px; height: 20px; border-radius: 4px; background: var(--tinte-editor); color: var(--gris-950); font-size: var(--texto-12); font-weight: 700; pointer-events: none; }
+.editor-imagen-zonas { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 10px 14px; color: var(--muted); font-size: var(--texto-12); }
 .editor-imagen-estado-zonas { flex: 1 1 200px; display: grid; gap: 2px; }
 .editor-imagen-lista-marcas { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
 .editor-imagen-chat.estudio-chat {
@@ -267,38 +278,38 @@ body .editor-imagen .editor-imagen-boton:is(:hover:not(:disabled), [aria-pressed
   --fondo-chat: transparent;
 }
 .editor-imagen-chat-cabecera {
-  display: flex; align-items: center; gap: 9px; min-height: 51px; padding: 8px 14px;
+  display: flex; align-items: center; gap: 8px; min-height: 51px; padding: 8px 14px;
 }
 .editor-imagen-chat-icono {
   display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px;
   color: var(--acento-modelo);
 }
 .editor-imagen-chat-icono svg { width: 16px; height: 16px; }
-.editor-imagen-chat-cabecera h2 { margin: 0; font-size: 14px; flex: none; }
+.editor-imagen-chat-cabecera h2 { margin: 0; font-size: var(--texto-14); flex: none; }
 .editor-imagen-chat-modelo {
   display: flex; align-items: center; gap: 6px; min-width: 0; margin-inline-start: auto;
-  color: var(--muted); font-size: 11px;
+  color: var(--muted); font-size: var(--texto-11);
 }
 .editor-imagen-chat-modelo .logo { width: 20px; height: 20px; flex: none; }
 .editor-imagen-chat-modelo > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .editor-imagen-historial { overscroll-behavior: contain; }
 .editor-imagen-historial .timeline-inner { gap: 16px; padding: 16px 18px; overflow-wrap: anywhere; }
-.editor-imagen-origen { font-size: 12px; }
+.editor-imagen-origen { font-size: var(--texto-12); }
 .editor-imagen-origen > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .editor-imagen-origen svg { width: 14px; height: 14px; color: var(--muted); }
 .editor-imagen-origen .ghost { margin-inline-start: auto; padding: 0; }
 .editor-imagen-origen p { margin: 4px 0 0; color: var(--muted); white-space: pre-wrap; }
-.editor-imagen-prompt-listo { color: var(--muted); font-size: 12px; }
+.editor-imagen-prompt-listo { color: var(--muted); font-size: var(--texto-12); }
 .editor-imagen-prompt-listo summary { color: var(--acento-modelo); }
 .editor-imagen-prompt-listo p { margin: 6px 0; white-space: pre-wrap; }
 .editor-imagen-turno .user-msg { margin: 6px 0 14px; }
 .editor-imagen-turno .bubble { max-width: 92%; border-color: transparent; background: var(--panel); }
 .editor-imagen-turno .turn-end::before, .editor-imagen-turno .turn-end::after { content: none; }
-.editor-imagen-respuesta { display: grid; justify-items: start; gap: 7px; }
-.editor-imagen-respuesta-modelo { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.editor-imagen-respuesta { display: grid; justify-items: start; gap: 8px; }
+.editor-imagen-respuesta-modelo { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--texto-12); font-weight: 600; }
 .editor-imagen-respuesta-modelo > svg { width: 19px; height: 19px; color: var(--acento-modelo); }
 .editor-imagen-respuesta-modelo > .logo { width: 22px; height: 22px; }
-.editor-imagen-paso { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.editor-imagen-paso { display: grid; gap: 4px; color: var(--muted); font-size: var(--texto-12); }
 .editor-imagen-paso > div { display: flex; align-items: center; gap: 8px; }
 .editor-imagen-paso > div > :is(svg, .spinner) { flex: none; width: 14px; height: 14px; }
 .editor-imagen-paso .spinner { border-color: color-mix(in srgb, var(--acento-modelo) 22%, transparent); border-top-color: var(--acento-modelo); }
@@ -308,17 +319,17 @@ body .editor-imagen .editor-imagen-boton:is(:hover:not(:disabled), [aria-pressed
 }
 .editor-imagen-resultado:hover:not(:disabled) { background: var(--panel-2); }
 .editor-imagen-resultado[aria-current]:disabled { opacity: 1; }
-.editor-imagen-resultado img { width: 100%; height: clamp(118px, 20dvh, 168px); display: block; object-fit: contain; background: var(--bg); }
-.editor-imagen-resultado > span { display: flex; align-items: center; gap: 7px; padding: 7px 9px; font-size: 12px; }
+/* La versión entera en una celda de fondo suave, como en la biblioteca: la tarjeta se lee como una sola pieza. */
+.editor-imagen-resultado img { width: 100%; height: clamp(118px, 20dvh, 168px); display: block; object-fit: contain; background: var(--panel-2); }
+.editor-imagen-resultado > span { display: flex; align-items: center; gap: 8px; padding: 7px 9px; font-size: var(--texto-12); }
 .editor-imagen-resultado svg { width: 15px; height: 15px; flex: none; color: var(--acento-modelo); }
 .editor-imagen-resultado svg:nth-of-type(2) { margin-inline-start: auto; }
-.editor-imagen-ayuda { color: var(--muted); font-size: 13px; }
-.editor-imagen-chat .editor-imagen-compositor { display: grid; gap: 7px; padding: 10px 12px 12px; flex: none; }
-.editor-imagen-compositor > :is(a, .bad) { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.editor-imagen-chat .editor-imagen-compositor { display: grid; gap: 8px; padding: 10px 12px 12px; flex: none; }
+.editor-imagen-compositor > :is(a, .bad) { margin: 0; font-size: var(--texto-12); overflow-wrap: anywhere; }
 .editor-imagen-compositor > .bad { max-height: 5em; overflow: auto; }
 .editor-imagen-referencia {
   display: flex; align-items: center; gap: 6px; justify-self: start; padding: 3px 8px;
-  border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 12px;
+  border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: var(--texto-12);
 }
 .editor-imagen-ajustes { display: flex; flex-wrap: wrap; gap: 5px; }
 .editor-imagen-ajustes .editor-imagen-referencia { background: var(--panel); }
@@ -352,14 +363,14 @@ body .editor-imagen .imagen-selector .picker-trigger { --tinte-control: var(--ac
 @media (prefers-reduced-motion: reduce) { .editor-imagen-paso .spinner { animation: none; } }
 @keyframes editor-mensaje-entrada { from { opacity: .45; transform: translateX(8px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes editor-respuesta-entrada { from { opacity: .45; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
-@container editor-imagen (max-width: 650px) {
+@container editor-imagen (width < 720px) {
   .editor-imagen-paneles { display: flex; flex-direction: column; flex: 0 0 auto; min-height: 0; }
   .editor-imagen-lienzo { --editor-alto: 48dvh; container-type: inline-size; max-height: calc(48dvh + 24px); }
   .editor-imagen-chat.estudio-chat { border-inline-start: 0; border-block-start: 1px solid var(--line); }
   .editor-imagen-historial { min-height: 200px; max-height: 48dvh; }
 }
 
-@container editor-imagen (max-width: 345px) {
+@container editor-imagen (width < 480px) {
   .editor-imagen-cabecera { gap: 8px; }
   .editor-imagen-titulo { gap: 8px; }
   .editor-imagen-cabecera-acciones a > span { display: none; }
@@ -373,14 +384,3 @@ body .editor-imagen .imagen-selector .picker-trigger { --tinte-control: var(--ac
 .editor-imagen-menu-herramientas .picker-info:hover { background: var(--panel-2); color: var(--text); }
 .editor-imagen-menu-herramientas .picker-info:focus-visible { outline: 1px solid var(--text); outline-offset: -2px; }
 .editor-imagen-menu-herramientas .picker-info svg { width: 15px; height: 15px; }
-
-/* «Mis imágenes» va incrustada al final del estudio: la galería de piezas pierde su marco de página
-   (`.galeria` scrollea y se encuadra sola) y su encabezado queda como título de sección. */
-.estudio-imagenes > .galeria { height: auto; overflow: visible; }
-.estudio-imagenes .galeria-dentro { max-width: 100%; padding: 0; }
-.estudio-imagenes .galeria-head h1 { font-size: 20px; }
-
-/* Pantallas angostas: el margen lateral de la página se achica (el de arriba/abajo ya era fluido). */
-@media (max-width: 720px) {
-  .estudio-imagenes { padding-inline: 16px; }
-}

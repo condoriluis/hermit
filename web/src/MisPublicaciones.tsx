@@ -9,10 +9,11 @@ import {
   type Red,
   type SessionMeta
 } from '../../shared/types'
-import { api } from './api'
+import { api, bajarArchivo, ErrorApi, subirArchivo } from './api'
 import { notificar } from './avisos'
 import { Confirm } from './Confirm'
 import { Picker } from './Composer'
+import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
 import { Galeria, Rejilla, usePiezas } from './Piezas'
 import { CalendarioRedes } from './Redes'
@@ -21,6 +22,8 @@ import './Redes.css'
 import { IDIOMA } from '../../shared/idioma'
 import { dos, fechaCorta, MESES_CORTOS } from '../../shared/formato'
 import { urlPieza } from './archivos'
+import { emitir, escuchar } from './senales'
+import { recordado, recordar } from './recordado'
 
 /**
  * «Mis publicaciones»: los posts de Facebook, del más nuevo al más viejo — los que programan las cards (cada uno es su
@@ -169,10 +172,12 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
         .finally(terminar)
     }
     leer()
-    addEventListener('hermit-redes', leer)
+    const dejarRedes = escuchar('redes', leer)
+    const dejarReleer = escuchar('redes-releer', leer)
     return () => {
       vivo = false
-      removeEventListener('hermit-redes', leer)
+      dejarRedes()
+      dejarReleer()
     }
   }, [])
 
@@ -203,9 +208,9 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
     const tienen = new Set(comentarios.map((c) => c.post))
     const faltan = [...posts.values()].filter((p) => p.estado === 'publicado' && p.media && !tienen.has(p.media))
     if (!faltan.length) return
-    const ultimo = Number(sessionStorage.getItem('hermit-fb-sondeo-auto') ?? 0)
+    const ultimo = Number(recordado('hermit-fb-sondeo-auto', 'sessionStorage') ?? 0)
     if (Date.now() - ultimo < 5 * 60_000) return
-    sessionStorage.setItem('hermit-fb-sondeo-auto', String(Date.now()))
+    recordar('hermit-fb-sondeo-auto', String(Date.now()), 'sessionStorage')
     const deQuien = [...new Set(faltan.map((p) => p.pagina).filter((x): x is string => !!x))]
     setCargandoC(true)
     const sondas = deQuien.length
@@ -329,7 +334,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
                   borrador={item.borrador}
                   pagina={primeraPagina}
                   onProgramar={() => setBorradorAbierto(item.borrador!)}
-                  onCambio={() => dispatchEvent(new Event('hermit-redes'))}
+                  onCambio={() => emitir('redes-releer')}
                 />
               )
             }
@@ -346,7 +351,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
                   cargando={cargandoC}
                   onVerComentarios={abrirComentarios}
                   onVer={setVistaPrevia}
-                  onCambio={() => dispatchEvent(new Event('hermit-redes'))}
+                  onCambio={() => emitir('redes-releer')}
                 />
               )
             }
@@ -360,7 +365,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
                   cargando={cargandoC}
                   onVerComentarios={abrirComentarios}
                   onVer={setVistaPrevia}
-                  onCambio={() => dispatchEvent(new Event('hermit-redes'))}
+                  onCambio={() => emitir('redes-releer')}
                 />
               )
             }
@@ -383,7 +388,7 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
               await api(`/api/redes/facebook/borradores/${borradorAbierto.id}`, { definitivo: true }).catch(() => {})
             setBorradorAbierto(null)
             setNuevaAbierta(false)
-            dispatchEvent(new Event('hermit-redes'))
+            emitir('redes-releer')
           }}
         />
       )}
@@ -396,75 +401,69 @@ export function MisPublicaciones({ cards, sessions }: { cards: Card[]; sessions:
           onClose={() => setVerComentarios(null)}
           onCambio={(cs) => {
             setComentarios(cs)
-            dispatchEvent(new Event('hermit-redes'))
+            emitir('redes-releer')
           }}
           onAnalisis={setAnalisis}
         />
       )}
       {vistaPrevia && (
-        <div className="modal-backdrop" onClick={() => setVistaPrevia(null)}>
-          {/* Sin título: el dialog entero es la previa del post, lo más grande posible. */}
-          <div className="modal previa-post" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-body">
-              <FacebookPreview
-                pagina={vistaPrevia.pagina}
-                contenido={vistaPrevia.contenido}
-                imagen={vistaPrevia.imagen}
-                enlace={vistaPrevia.enlace}
-                cuando={vistaPrevia.cuando}
-              />
-              <p className="muted small">{vistaPrevia.pie}</p>
-            </div>
+        // Sin título a la vista: el dialog entero es la previa del post, lo más grande posible.
+        <Dialogo titulo="Vista previa de la publicación" clase="previa-post" onCerrar={() => setVistaPrevia(null)}>
+          <div className="modal-body">
+            <FacebookPreview
+              pagina={vistaPrevia.pagina}
+              contenido={vistaPrevia.contenido}
+              imagen={vistaPrevia.imagen}
+              enlace={vistaPrevia.enlace}
+              cuando={vistaPrevia.cuando}
+            />
+            <p className="muted small">{vistaPrevia.pie}</p>
           </div>
-        </div>
+        </Dialogo>
       )}
       {verPapelera && (
-        <div className="modal-fondo" onClick={() => setVerPapelera(false)}>
-          <div className="modal papelera" onClick={(e) => e.stopPropagation()}>
-            <h2>Papelera de borradores</h2>
-            <p className="muted small">Los borradores eliminados se pueden restaurar. Se borran a los 7 días.</p>
-            <div className="papelera-lista">
-              {papelera.map((b) => (
-                <div key={b.id} className="papelera-item">
-                  <div className="papelera-info">
-                    <strong>{b.titulo}</strong>
-                    <span className="muted small">
-                      {b.texto.slice(0, 80)}
-                      {b.texto.length > 80 ? '…' : ''}
-                    </span>
-                    <span className="muted small">
-                      Eliminado {new Date(b.eliminado ?? 0).toLocaleDateString(IDIOMA)}
-                    </span>
-                  </div>
-                  <div className="papelera-acciones">
-                    <button
-                      className="publicacion-accion"
-                      onClick={async () => {
-                        await api(`/api/redes/facebook/papelera/${b.id}`, { accion: 'restaurar' })
-                        setVerPapelera(false)
-                        dispatchEvent(new Event('hermit-redes'))
-                      }}
-                    >
-                      Restaurar
-                    </button>
-                    <button
-                      className="publicacion-quitar"
-                      onClick={async () => {
-                        await api(`/api/redes/facebook/papelera/${b.id}`, { accion: 'borrar' })
-                        dispatchEvent(new Event('hermit-redes'))
-                      }}
-                    >
-                      <Icono de="basura" />
-                    </button>
-                  </div>
+        <Dialogo titulo="Papelera de borradores" clase="papelera" onCerrar={() => setVerPapelera(false)}>
+          <h2>Papelera de borradores</h2>
+          <p className="muted small">Los borradores eliminados se pueden restaurar. Se borran a los 7 días.</p>
+          <div className="papelera-lista">
+            {papelera.map((b) => (
+              <div key={b.id} className="papelera-item">
+                <div className="papelera-info">
+                  <strong>{b.titulo}</strong>
+                  <span className="muted small">
+                    {b.texto.slice(0, 80)}
+                    {b.texto.length > 80 ? '…' : ''}
+                  </span>
+                  <span className="muted small">Eliminado {new Date(b.eliminado ?? 0).toLocaleDateString(IDIOMA)}</span>
                 </div>
-              ))}
-            </div>
-            <button className="boton" onClick={() => setVerPapelera(false)}>
-              Cerrar
-            </button>
+                <div className="papelera-acciones">
+                  <button
+                    className="publicacion-accion"
+                    onClick={async () => {
+                      await api(`/api/redes/facebook/papelera/${b.id}`, { accion: 'restaurar' })
+                      setVerPapelera(false)
+                      emitir('redes-releer')
+                    }}
+                  >
+                    Restaurar
+                  </button>
+                  <button
+                    className="publicacion-quitar"
+                    onClick={async () => {
+                      await api(`/api/redes/facebook/papelera/${b.id}`, { accion: 'borrar' })
+                      emitir('redes-releer')
+                    }}
+                  >
+                    <Icono de="basura" />
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
+          <button className="boton" onClick={() => setVerPapelera(false)}>
+            Cerrar
+          </button>
+        </Dialogo>
       )}
     </Galeria>
   )
@@ -731,7 +730,7 @@ function PublicacionDe({
       // Si sigue en la cola de la nube, sale de ahí primero; la que ya salió no se puede quitar.
       if (publicacion.ref && post?.estado === 'espera') await api(`/api/redes/facebook/posts/${publicacion.ref}`, {})
       await api('/api/piezas/borrar', { ruta: publicacion.ruta })
-      dispatchEvent(new Event('hermit-videos'))
+      emitir('videos')
       onCambio()
     } catch (e) {
       setFallo(mensaje(e))
@@ -833,6 +832,8 @@ function PublicacionDe({
 /** `2026-12-12 16:00` (la hora del servidor) → `12 dic, 16:00`. */
 const cuandoLocal = (s: string) => fecha(new Date(s.replace(' ', 'T')).getTime())
 
+const ERROR_GALERIA = 'No pude leer esa imagen de la galería'
+
 /**
  * Escribir una publicación de Facebook a mano: el texto, un enlace y una
  * imagen opcionales, y las páginas a las que va. Cada página toma su siguiente hueco libre del ritmo —el mismo de los
@@ -866,6 +867,13 @@ function NuevaPublicacion({
   const [huecos, setHuecos] = useState<Record<string, string>>({})
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState('')
+  // Cuántas veces se eligió o se quitó la foto: si cambia mientras baja la de la galería, esa ya no se quiere.
+  const eleccion = useRef(0)
+  // De qué post se trata: con él, el servidor sabe que reintentar es el mismo y no lo repite donde ya quedó.
+  const [idPost] = useState(() => borrador?.id ?? crypto.randomUUID())
+  // Las páginas donde ya quedó, si otra falló, con su hora.
+  const [hechas, setHechas] = useState<Record<string, string>>({})
+  const faltan = [...sel].filter((id) => !hechas[id]).length
   const texto = textos[paginaTexto] ?? ''
 
   // El siguiente hueco de cada página elegida, para enseñarlo antes de programar.
@@ -877,16 +885,12 @@ function NuevaPublicacion({
       .catch(() => {})
   }, [sel])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  })
-
   // La imagen se sube tal cual: si es más alta que 4:5, Facebook la enseña con su propio recorte, como siempre.
   // Las versiones para Facebook se generan ya en 1:1 (card «Publicación para Facebook» o skill imagenes,
   // `Formato: 1:1`), no se adaptan aquí.
   function elegirArchivo(f: File | null) {
+    eleccion.current++
+    setError((e) => (e === ERROR_GALERIA ? '' : e))
     setArchivo(f)
     setVista((v) => {
       if (v) URL.revokeObjectURL(v)
@@ -903,12 +907,16 @@ function NuevaPublicacion({
   // nube al programar). Si no se puede leer, se queda como error visible.
   async function elegirGaleria(i: ImagenHecha) {
     const url = urlPieza(i.ruta, { t: Math.round(i.t) })
+    const esta = ++eleccion.current
     try {
-      const blob = await (await fetch(url)).blob()
+      const blob = await bajarArchivo(url, 'blob')
+      // Una página en HTML con 200 (la de Vite, para una ruta que el servidor no conoce) tampoco es la imagen.
+      if (blob.type && !blob.type.startsWith('image/')) throw new Error(`No es una imagen: ${blob.type}`)
+      if (esta !== eleccion.current) return
       elegirArchivo(new File([blob], i.archivo || 'imagen', { type: blob.type || 'image/png' }))
       setVerGaleria(false)
     } catch {
-      setError('No pude leer esa imagen de la galería')
+      if (esta === eleccion.current) setError(ERROR_GALERIA)
     }
   }
 
@@ -934,18 +942,25 @@ function NuevaPublicacion({
       // La imagen: la subida ahora, la del borrador si no se cambió, o ninguna.
       let foto = borrador?.foto
       if (archivo) {
-        const res = await fetch('/api/redes/facebook/fotos', {
-          method: 'POST',
-          headers: { 'content-type': archivo.type || 'image/jpeg' },
-          body: archivo
-        })
-        const d = (await res.json().catch(() => ({}))) as { ref?: string; error?: string }
-        if (!res.ok || !d.ref) throw new Error(d.error ?? 'No pude subir la imagen')
-        foto = d.ref
+        const { ok, datos } = await subirArchivo<{ ref: string }>(
+          '/api/redes/facebook/fotos',
+          archivo,
+          archivo.type || 'image/jpeg'
+        )
+        if (!ok || !datos?.ref) throw new Error(datos?.error ?? 'No pude subir la imagen')
+        foto = datos.ref
       }
       const r = await api<{ ok: true; posts: { ref: string; pagina: string; cuando: string }[] }>(
         '/api/redes/facebook/programar',
-        { texto, link: link.trim() || undefined, foto, paginas: [...sel], porPagina: textos, hilo: borrador?.hilo }
+        {
+          texto,
+          link: link.trim() || undefined,
+          foto,
+          paginas: [...sel],
+          porPagina: textos,
+          hilo: borrador?.hilo,
+          borrador: idPost
+        }
       )
       // Notificación suave de que se programó
       const nombres = paginas.filter((p) => sel.has(p.id)).map((p) => p.nombre)
@@ -963,6 +978,12 @@ function NuevaPublicacion({
     } catch (e) {
       setError(mensaje(e))
       setEnviando(false)
+      // Lo que sí quedó se ve ya en el diálogo y, detrás, en la lista.
+      const posts = e instanceof ErrorApi ? (e.datos?.posts as { pagina: string; cuando: string }[] | undefined) : []
+      if (posts?.length) {
+        setHechas((h) => ({ ...h, ...Object.fromEntries(posts.map((p) => [p.pagina, p.cuando])) }))
+        emitir('redes-releer')
+      }
     }
   }
 
@@ -974,171 +995,176 @@ function NuevaPublicacion({
   // La imagen que se ve: la subida ahora, o la del borrador de la card.
   const imagenVista = vista || (borrador?.foto ? `/api/redes/facebook/fotos/${borrador.foto}` : '')
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal publicacion" onClick={(e) => e.stopPropagation()}>
-        <h2>{borrador ? 'Programar publicación' : 'Nueva publicación'}</h2>
-        <div className="modal-body">
-          <div className="publicacion-cuerpo">
-            <div className="publicacion-form">
-              {!borrador && (
-                <p className="muted small">
-                  Escribe el post, elige las páginas y cada una lo suelta en su siguiente hueco libre del ritmo. Sale a
-                  su hora aunque Hermit esté apagado.
-                </p>
-              )}
-              <div className="publicacion-campo">
-                <span className="publicacion-rotulo">
-                  Texto
-                  {(archivo || link.trim() || borrador?.foto) && ![...sel].some((id) => textos[id]?.trim())
-                    ? ' (opcional: ya va la imagen o el enlace)'
-                    : sel.size > 1
-                      ? ` de ${paginas.find((p) => p.id === paginaTexto)?.nombre ?? ''}`
-                      : ''}
-                </span>
-                {sel.size > 1 && (
-                  <div className="programar-destinos">
-                    <span className="muted small">Para:</span>
-                    {paginas
-                      .filter((p) => sel.has(p.id))
-                      .map((p) => (
-                        <button
-                          key={p.id}
-                          className={`chip destino${paginaTexto === p.id ? ' on' : ''}`}
-                          title="El texto que se escribe y se ve en la previa es el de esta página"
-                          onClick={() => setPaginaTexto(p.id)}
-                        >
-                          {p.nombre}
-                        </button>
-                      ))}
-                  </div>
-                )}
-                <textarea
-                  rows={6}
-                  value={texto}
-                  placeholder="¿Qué quieres contar?"
-                  onChange={(e) => setTextos((t) => ({ ...t, [paginaTexto]: e.target.value }))}
-                />
-                {!borrador && (
-                  <span className="muted small">
-                    Consejo: un texto corto y concreto rinde más que uno largo — la primera línea es la que frena el
-                    scroll en el feed.
-                  </span>
-                )}
-              </div>
-              <div className="publicacion-campo">
-                <span className="publicacion-rotulo">Enlace (opcional)</span>
-                <input type="url" value={link} placeholder="https://…" onChange={(e) => setLink(e.target.value)} />
-              </div>
-              <div className="publicacion-campo">
-                <span className="publicacion-rotulo">Imagen (opcional)</span>
-                <div className="publicacion-imagen">
-                  {imagenVista && <img src={imagenVista} alt="" />}
-                  <label className="publicacion-elegir">
-                    {archivo ? 'Cambiar imagen' : 'Elegir imagen'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      hidden
-                      onChange={(e) => elegirArchivo(e.target.files?.[0] ?? null)}
-                    />
-                  </label>
-                  {!!imagenes.length && (
-                    <button
-                      className="publicacion-elegir"
-                      title="Elegir una imagen de «Mis imágenes»"
-                      onClick={() => setVerGaleria((v) => !v)}
-                    >
-                      Mis imágenes
-                    </button>
-                  )}
-                  {archivo && (
-                    <button className="ghost" onClick={() => elegirArchivo(null)}>
-                      Quitar
-                    </button>
-                  )}
-                </div>
-                {verGaleria && !!imagenes.length && (
-                  <div className="publicacion-galeria">
-                    {imagenes.map((i) => (
-                      <button
-                        key={i.ruta}
-                        className="publicacion-galeria-item"
-                        title={i.titulo}
-                        onClick={() => elegirGaleria(i)}
-                      >
-                        <img src={urlPieza(i.ruta, { t: Math.round(i.t) })} alt="" loading="lazy" />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="publicacion-campo">
-                <span className="publicacion-rotulo">Páginas</span>
-                <div className="publicacion-paginas">
-                  {paginas.map((p) => (
-                    <button
-                      key={p.id}
-                      className={`pagina-elegir${sel.has(p.id) ? ' on' : ''}`}
-                      title={sel.has(p.id) ? 'Quitar esta página' : 'Añadir esta página'}
-                      onClick={() => alternar(p.id)}
-                    >
-                      <span className="pagina-check">
-                        <Icono de="palomita" />
-                      </span>
-                      <img src={`/api/redes/facebook/foto/${p.id}`} alt="" loading="lazy" />
-                      <span className="pagina-nombre">{p.nombre}</span>
-                    </button>
-                  ))}
-                </div>
-                {sel.size > 0 && (
-                  <div className="publicacion-huecos">
-                    {[...sel].map((id) => {
-                      const p = paginas.find((x) => x.id === id)!
-                      return huecos[id] ? (
-                        <span key={id} className="muted small">
-                          {p.nombre} → {cuandoLocal(huecos[id])}
-                        </span>
-                      ) : null
-                    })}
-                  </div>
-                )}
-                {sel.size > 1 && (
-                  <span className="muted small">
-                    Cada página puede llevar su propio texto; la que no tenga usa el de «
-                    {paginas.find((p) => p.id === paginaTexto)?.nombre ?? ''}».
-                  </span>
-                )}
-                {!sel.size && <span className="muted small">Elige al menos una página.</span>}
-              </div>
-            </div>
-            <div className="publicacion-previa">
-              <span className="publicacion-rotulo">Vista previa</span>
-              {paginaVista ? (
-                <FacebookPreview
-                  pagina={{ nombre: paginaVista.nombre, foto: `/api/redes/facebook/foto/${paginaVista.id}` }}
-                  contenido={texto}
-                  imagen={imagenVista || undefined}
-                  enlace={link.trim() || borrador?.link || undefined}
-                  cuando={huecos[paginaVista.id] ? cuandoLocal(huecos[paginaVista.id]) : 'Ahora'}
-                />
-              ) : (
-                <p className="muted small">Elige una página para ver cómo quedará el post.</p>
-              )}
-              {sel.size > 1 && <p className="muted small">El mismo post sale en las {sel.size} páginas elegidas.</p>}
-            </div>
-          </div>
-          {error && <p className="bad small">{error}</p>}
-        </div>
-        <div className="modal-actions">
+    <Dialogo
+      titulo={borrador ? 'Programar publicación' : 'Nueva publicación'}
+      clase="publicacion"
+      onCerrar={onClose}
+      pie={
+        <>
           <button className="ghost" onClick={onClose}>
             Cancelar
           </button>
           <button className="primary" disabled={enviando || !listos} onClick={programar}>
-            {enviando ? 'Programando…' : `Programar en ${sel.size || ''} ${sel.size === 1 ? 'página' : 'páginas'}`}
+            {enviando ? 'Programando…' : `Programar en ${faltan || ''} ${faltan === 1 ? 'página' : 'páginas'}`}
           </button>
+        </>
+      }
+    >
+      <div className="publicacion-cuerpo">
+        <div className="publicacion-form">
+          {!borrador && (
+            <p className="muted small">
+              Escribe el post, elige las páginas y cada una lo suelta en su siguiente hueco libre del ritmo. Sale a su
+              hora aunque Hermit esté apagado.
+            </p>
+          )}
+          <div className="publicacion-campo">
+            <span className="publicacion-rotulo">
+              Texto
+              {(archivo || link.trim() || borrador?.foto) && ![...sel].some((id) => textos[id]?.trim())
+                ? ' (opcional: ya va la imagen o el enlace)'
+                : sel.size > 1
+                  ? ` de ${paginas.find((p) => p.id === paginaTexto)?.nombre ?? ''}`
+                  : ''}
+            </span>
+            {sel.size > 1 && (
+              <div className="programar-destinos">
+                <span className="muted small">Para:</span>
+                {paginas
+                  .filter((p) => sel.has(p.id))
+                  .map((p) => (
+                    <button
+                      key={p.id}
+                      className={`chip destino${paginaTexto === p.id ? ' on' : ''}`}
+                      title="El texto que se escribe y se ve en la previa es el de esta página"
+                      onClick={() => setPaginaTexto(p.id)}
+                    >
+                      {p.nombre}
+                    </button>
+                  ))}
+              </div>
+            )}
+            <textarea
+              rows={6}
+              value={texto}
+              placeholder="¿Qué quieres contar?"
+              onChange={(e) => setTextos((t) => ({ ...t, [paginaTexto]: e.target.value }))}
+            />
+            {!borrador && (
+              <span className="muted small">
+                Consejo: un texto corto y concreto rinde más que uno largo — la primera línea es la que frena el scroll
+                en el feed.
+              </span>
+            )}
+          </div>
+          <div className="publicacion-campo">
+            <span className="publicacion-rotulo">Enlace (opcional)</span>
+            <input type="url" value={link} placeholder="https://…" onChange={(e) => setLink(e.target.value)} />
+          </div>
+          <div className="publicacion-campo">
+            <span className="publicacion-rotulo">Imagen (opcional)</span>
+            <div className="publicacion-imagen">
+              {imagenVista && <img src={imagenVista} alt="" />}
+              <label className="publicacion-elegir">
+                {archivo ? 'Cambiar imagen' : 'Elegir imagen'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => elegirArchivo(e.target.files?.[0] ?? null)}
+                />
+              </label>
+              {!!imagenes.length && (
+                <button
+                  className="publicacion-elegir"
+                  title="Elegir una imagen de «Mis imágenes»"
+                  onClick={() => setVerGaleria((v) => !v)}
+                >
+                  Mis imágenes
+                </button>
+              )}
+              {archivo && (
+                <button className="ghost" onClick={() => elegirArchivo(null)}>
+                  Quitar
+                </button>
+              )}
+            </div>
+            {verGaleria && !!imagenes.length && (
+              <div className="publicacion-galeria">
+                {imagenes.map((i) => (
+                  <button
+                    key={i.ruta}
+                    className="publicacion-galeria-item"
+                    title={i.titulo}
+                    onClick={() => elegirGaleria(i)}
+                  >
+                    <img src={urlPieza(i.ruta, { t: Math.round(i.t) })} alt="" loading="lazy" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="publicacion-campo">
+            <span className="publicacion-rotulo">Páginas</span>
+            <div className="publicacion-paginas">
+              {paginas.map((p) => (
+                <button
+                  key={p.id}
+                  className={`pagina-elegir${sel.has(p.id) ? ' on' : ''}`}
+                  title={sel.has(p.id) ? 'Quitar esta página' : 'Añadir esta página'}
+                  onClick={() => alternar(p.id)}
+                >
+                  <span className="pagina-check">
+                    <Icono de="palomita" />
+                  </span>
+                  <img src={`/api/redes/facebook/foto/${p.id}`} alt="" loading="lazy" />
+                  <span className="pagina-nombre">{p.nombre}</span>
+                </button>
+              ))}
+            </div>
+            {sel.size > 0 && (
+              <div className="publicacion-huecos">
+                {[...sel].map((id) => {
+                  const p = paginas.find((x) => x.id === id)!
+                  return hechas[id] ? (
+                    <span key={id} className="muted small">
+                      {p.nombre} → ya programada, {cuandoLocal(hechas[id])}
+                    </span>
+                  ) : huecos[id] ? (
+                    <span key={id} className="muted small">
+                      {p.nombre} → {cuandoLocal(huecos[id])}
+                    </span>
+                  ) : null
+                })}
+              </div>
+            )}
+            {sel.size > 1 && (
+              <span className="muted small">
+                Cada página puede llevar su propio texto; la que no tenga usa el de «
+                {paginas.find((p) => p.id === paginaTexto)?.nombre ?? ''}».
+              </span>
+            )}
+            {!sel.size && <span className="muted small">Elige al menos una página.</span>}
+          </div>
+        </div>
+        <div className="publicacion-previa">
+          <span className="publicacion-rotulo">Vista previa</span>
+          {paginaVista ? (
+            <FacebookPreview
+              pagina={{ nombre: paginaVista.nombre, foto: `/api/redes/facebook/foto/${paginaVista.id}` }}
+              contenido={texto}
+              imagen={imagenVista || undefined}
+              enlace={link.trim() || borrador?.link || undefined}
+              cuando={huecos[paginaVista.id] ? cuandoLocal(huecos[paginaVista.id]) : 'Ahora'}
+            />
+          ) : (
+            <p className="muted small">Elige una página para ver cómo quedará el post.</p>
+          )}
+          {sel.size > 1 && <p className="muted small">El mismo post sale en las {sel.size} páginas elegidas.</p>}
         </div>
       </div>
-    </div>
+      {error && <p className="bad small">{error}</p>}
+    </Dialogo>
   )
 }
 
@@ -1215,12 +1241,6 @@ function ComentariosFb({
     }
   }
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  })
-
   const enlacePost = (post: string) => {
     const [pagina, historia] = post.split('_')
     return historia ? `https://www.facebook.com/${pagina}/posts/${historia}` : `https://www.facebook.com/${post}`
@@ -1240,103 +1260,101 @@ function ComentariosFb({
     .sort((a, b) => b.ps[0].cuando - a.ps[0].cuando)
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal comentarios" onClick={(e) => e.stopPropagation()}>
-        <div className="comentarios-cabeza">
-          <div>
-            <h2>Comentarios de Facebook</h2>
-            <p className="muted small">La nube revisa tus páginas cada media hora; aquí respondes, ocultas o borras.</p>
-          </div>
-          <div className="comentarios-acciones-cabeza">
-            <button
-              className="publicacion-accion"
-              disabled={analizando}
-              onClick={analizar}
-              title="La IA clasifica los comentarios nuevos y propone respuestas"
-            >
-              {analizando ? <span className="spinner" /> : <Icono de="mira" />}{' '}
-              {analizando ? 'Analizando comentarios…' : 'Analizar comentarios'}
-            </button>
-            <button
-              className="publicacion-accion"
-              disabled={sondeando}
-              onClick={sondear}
-              title={
-                filtro
-                  ? `Revisar ahora los comentarios y contadores de ${nombreFiltro ?? 'esa página'}, sin esperar a la revisión de cada media hora`
-                  : 'Revisar ahora los comentarios y contadores de todas tus páginas, sin esperar a la revisión de cada media hora'
-              }
-            >
-              {sondeando ? <span className="spinner" /> : <Icono de="recargar" />}{' '}
-              {sondeando ? 'Actualizando…' : 'Actualizar'}
-            </button>
-            <button className="publicacion-quitar" title="Cerrar" onClick={onClose}>
-              <Icono de="cerrar" />
-            </button>
-          </div>
+    <Dialogo titulo="Comentarios de Facebook" clase="comentarios" onCerrar={onClose}>
+      <div className="comentarios-cabeza">
+        <div>
+          <h2>Comentarios de Facebook</h2>
+          <p className="muted small">La nube revisa tus páginas cada media hora; aquí respondes, ocultas o borras.</p>
         </div>
-        {fallo && <p className="bad small">{fallo}</p>}
-        {paginas.size > 1 && (
-          <div className="comentarios-filtro">
-            <Picker
-              flotante
-              abajo
-              buscar
-              menuWidth={280}
-              nombre="Página de Facebook"
-              titulo="Ver y actualizar solo una página"
-              label={`Página: ${nombreFiltro || 'Todas'}`}
-              value={filtro}
-              groups={[
-                {
-                  label: 'Páginas',
-                  options: [
-                    { value: '', label: 'Todas' },
-                    ...[...paginas].map(([id, nombre]) => ({ value: id, label: nombre }))
-                  ]
-                }
-              ]}
-              onChange={setFiltro}
-            />
-          </div>
-        )}
-        <div className="comentarios-lista">
-          {!visibles.length ? (
-            <p className="muted small">
-              {items.length
-                ? 'Esta página no tiene publicaciones revisadas todavía.'
-                : 'Aún no hay publicaciones revisadas. Publica algo o pulsa «Actualizar» para leer tus páginas.'}
-            </p>
-          ) : (
-            grupos.map((g) => (
-              <section key={g.pid} className="comentarios-grupo">
-                <header className="comentarios-grupo-cabeza">
-                  <img
-                    src={`/api/redes/facebook/foto/${g.pid}`}
-                    alt=""
-                    onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')}
-                  />
-                  <strong>{paginas.get(g.pid) ?? 'Tu página'}</strong>
-                  <span className="muted small">
-                    {g.ps.length} {g.ps.length === 1 ? 'publicación' : 'publicaciones'}
-                  </span>
-                </header>
-                {g.ps.map((p) => (
-                  <PostComentarios
-                    key={`${p.pagina}/${p.post}`}
-                    post={p}
-                    nombrePagina={paginas.get(p.pagina)}
-                    enlace={enlacePost(p.post)}
-                    analisis={analisis}
-                    onAccion={leer}
-                  />
-                ))}
-              </section>
-            ))
-          )}
+        <div className="comentarios-acciones-cabeza">
+          <button
+            className="publicacion-accion"
+            disabled={analizando}
+            onClick={analizar}
+            title="La IA clasifica los comentarios nuevos y propone respuestas"
+          >
+            {analizando ? <span className="spinner" /> : <Icono de="mira" />}{' '}
+            {analizando ? 'Analizando comentarios…' : 'Analizar comentarios'}
+          </button>
+          <button
+            className="publicacion-accion"
+            disabled={sondeando}
+            onClick={sondear}
+            title={
+              filtro
+                ? `Revisar ahora los comentarios y contadores de ${nombreFiltro ?? 'esa página'}, sin esperar a la revisión de cada media hora`
+                : 'Revisar ahora los comentarios y contadores de todas tus páginas, sin esperar a la revisión de cada media hora'
+            }
+          >
+            {sondeando ? <span className="spinner" /> : <Icono de="recargar" />}{' '}
+            {sondeando ? 'Actualizando…' : 'Actualizar'}
+          </button>
+          <button className="publicacion-quitar" title="Cerrar" onClick={onClose}>
+            <Icono de="cerrar" />
+          </button>
         </div>
       </div>
-    </div>
+      {fallo && <p className="bad small">{fallo}</p>}
+      {paginas.size > 1 && (
+        <div className="comentarios-filtro">
+          <Picker
+            flotante
+            abajo
+            buscar
+            menuWidth={280}
+            nombre="Página de Facebook"
+            titulo="Ver y actualizar solo una página"
+            label={`Página: ${nombreFiltro || 'Todas'}`}
+            value={filtro}
+            groups={[
+              {
+                label: 'Páginas',
+                options: [
+                  { value: '', label: 'Todas' },
+                  ...[...paginas].map(([id, nombre]) => ({ value: id, label: nombre }))
+                ]
+              }
+            ]}
+            onChange={setFiltro}
+          />
+        </div>
+      )}
+      <div className="comentarios-lista">
+        {!visibles.length ? (
+          <p className="muted small">
+            {items.length
+              ? 'Esta página no tiene publicaciones revisadas todavía.'
+              : 'Aún no hay publicaciones revisadas. Publica algo o pulsa «Actualizar» para leer tus páginas.'}
+          </p>
+        ) : (
+          grupos.map((g) => (
+            <section key={g.pid} className="comentarios-grupo">
+              <header className="comentarios-grupo-cabeza">
+                <img
+                  src={`/api/redes/facebook/foto/${g.pid}`}
+                  alt=""
+                  onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')}
+                />
+                <strong>{paginas.get(g.pid) ?? 'Tu página'}</strong>
+                <span className="muted small">
+                  {g.ps.length} {g.ps.length === 1 ? 'publicación' : 'publicaciones'}
+                </span>
+              </header>
+              {g.ps.map((p) => (
+                <PostComentarios
+                  key={`${p.pagina}/${p.post}`}
+                  post={p}
+                  nombrePagina={paginas.get(p.pagina)}
+                  enlace={enlacePost(p.post)}
+                  analisis={analisis}
+                  onAccion={leer}
+                />
+              ))}
+            </section>
+          ))
+        )}
+      </div>
+    </Dialogo>
   )
 }
 
@@ -1555,7 +1573,8 @@ function ComentarioFila({
         </span>
         {!c.mio && analisis?.clasificacion && (
           <span
-            className={`comentario-ia ${analisis.categoria === 'OPORTUNIDAD' ? ' oportunidad' : analisis.categoria === 'PELGROSO' ? ' peligroso' : ''}`}
+            // «PELGROSO»: así quedaron guardados los análisis de antes.
+            className={`comentario-ia ${analisis.categoria === 'OPORTUNIDAD' ? ' oportunidad' : /^PELI?GROSO$/.test(analisis.categoria ?? '') ? ' peligroso' : ''}`}
             title={analisis.razon ?? 'Análisis de la IA'}
           >
             {analisis.clasificacion}

@@ -1,0 +1,397 @@
+/* El hilo: el compositor (también el del chat nuevo), sus menús, y la conversación con sus herramientas y subagentes. Va
+   después de Nuevo.css (main.tsx). */
+
+/* El compositor */
+.composer { background: var(--panel-2); border: 1px solid var(--line); border-radius: 16px; padding: 12px 12px 10px 16px; transition: border-color 0.15s, box-shadow 0.15s; }
+.composer:focus-within { border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-soft); }
+.composer.dragging { border-color: var(--accent); border-style: dashed; }
+.thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+.composer .thumbs { margin-bottom: 8px; }
+.thumb { position: relative; width: 64px; height: 64px; }
+.thumb > button:first-child { width: 100%; height: 100%; border: 1px solid var(--line); border-radius: var(--radio); overflow: hidden; }
+.thumb > button:first-child:hover { border-color: var(--accent); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb-x { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 6px; background: var(--scrim-control); border: 1px solid var(--line); color: var(--text); font-size: var(--texto-14); line-height: 1; }
+.thumb-x:hover { border-color: var(--muted); }
+.tool-mirada { display: block; margin: 2px 0 8px 26px; max-width: min(100% - 26px, 420px); border: 1px solid var(--line); border-radius: var(--radio); overflow: hidden; background: var(--panel); cursor: zoom-in; }
+.tool-mirada:hover { border-color: var(--accent); }
+.tool-mirada img { display: block; width: 100%; max-height: 220px; object-fit: contain; }
+.lightbox { position: fixed; inset: 0; z-index: 50; background: var(--scrim-fuerte); display: flex; align-items: center; justify-content: center; padding: 40px; cursor: zoom-out; }
+.lightbox img, .lightbox video { max-width: 100%; max-height: 100%; border-radius: var(--radio); box-shadow: 0 20px 60px var(--shadow); }
+.lightbox-x { position: absolute; top: 16px; right: 16px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; background: var(--scrim-control); border: 1px solid var(--line); color: var(--text); cursor: pointer; }
+.lightbox-x:hover { background: var(--panel-2); border-color: var(--muted); }
+.lightbox-x .ico { width: 15px; height: 15px; }
+/* «Uso»: un botón con cara de botón (no un % que parezca avance); abre con clic la tarjeta del chat y del plan. */
+.uso { position: relative; flex: none; }
+.uso > .picker-trigger { gap: 6px; padding: 0 10px; background: var(--panel); color: var(--text); }
+.uso > .picker-trigger:hover, .uso.open > .picker-trigger { background: var(--line); }
+.uso .punto { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+/* La tarjeta: un menú en la capa superior. Dónde sale, `lugarDeMenu` (capas.ts). */
+.picker-menu.context-card { display: flex; flex-direction: column; gap: 8px; padding: 4px 14px 14px; animation: none; }
+.context-card > * { flex-shrink: 0; }
+.context-card .picker-label { padding: 6px 0 0; }
+.context-figure { font-size: var(--texto-16); font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
+.context-bar { height: 5px; border-radius: 99px; background: var(--panel-2); overflow: hidden; }
+.context-bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.4s ease; }
+.uso.full .context-bar span { background: var(--bad); }
+.context-nota { font-size: var(--texto-12); line-height: 1.45; color: var(--muted); }
+.context-resumir { align-self: flex-start; padding: 3px 10px; border: 1px solid var(--accent); border-radius: 999px; font-size: var(--texto-12); color: var(--accent); }
+.context-resumir:hover { background: var(--panel-2); }
+.context-limits { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.context-limits .picker-label { padding: 0; }
+.context-flow-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.context-provider { display: flex; flex-direction: column; gap: 10px; }
+.context-limit { display: flex; flex-direction: column; gap: 5px; }
+.context-limit-heading { display: flex; justify-content: space-between; gap: 10px; font-size: var(--texto-12); color: var(--muted); }
+.context-limit-heading b { color: var(--text); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.context-limit-bar { display: block; height: 7px; border-radius: 4px; overflow: hidden; background: repeating-linear-gradient(135deg, var(--line) 0 1px, var(--panel-2) 1px 5px); }
+.context-limit-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.context-limit.agotandose .context-limit-bar > span { background: var(--bad); }
+.context-limit.agotandose b { color: var(--bad); }
+.context-limit-reset, .context-limit-note { font-size: var(--texto-11); color: var(--muted); }
+.editor { position: relative; font-size: var(--texto-14); line-height: 1.5; }
+.editor .field { min-height: 46px; max-height: 320px; overflow-y: auto; outline: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.editor .placeholder { position: absolute; inset: 0 auto auto 0; color: var(--muted); pointer-events: none; }
+/* La etiqueta de una imagen dentro del texto, como en T3 Code. */
+.chip { display: inline-flex; align-items: center; gap: 5px; vertical-align: -3px; margin: 0 2px; padding: 1px 6px 1px 2px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); font-size: var(--texto-13); line-height: 1.4; font-weight: 600; white-space: nowrap; overflow-wrap: normal; user-select: all; max-width: 100%; }
+.chip img { width: 16px; height: 16px; border-radius: 3px; object-fit: cover; }
+.chip .ext { padding: 0 4px; border-radius: 3px; background: var(--line); color: var(--muted); font-size: var(--texto-11); font-weight: 700; }
+.chip small { color: var(--muted); font-size: var(--texto-11); font-weight: 400; }
+.invocacion-chip { padding: 3px 8px; color: var(--accent-hover); background: var(--accent-soft); border-color: var(--line); user-select: text; vertical-align: baseline; }
+.invocacion-chip::after { content: attr(data-tipo); margin-left: 3px; padding-left: 7px; border-left: 1px solid var(--line); color: var(--muted); font-size: var(--texto-11); font-weight: 400; }
+.chip-icon { width: 16px; height: 16px; padding: 2px; border-radius: 3px; background: var(--line); fill: none; stroke: var(--muted); stroke-width: 2.4; stroke-linejoin: round; }
+.chip-emoji { width: 16px; font-size: var(--texto-13); line-height: 1; text-align: center; }
+.icon-img { width: 1.1em; height: 1em; vertical-align: -0.15em; }
+.icon-trazo { width: 1em; height: 1em; vertical-align: -0.15em; }
+.card-icon .icon-trazo { color: var(--accent); stroke-width: 1.6; }
+.chip-name { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+/* La de un enlace: eslabón menta, el sitio y la ruta en gris. En el globo es un enlace de verdad. */
+.link-chip { color: inherit; text-decoration: none; }
+.link-chip .chip-icon, .quote-chip .chip-icon { stroke: var(--accent); background: var(--accent-soft); }
+.quote-chip .chip-name { font-weight: 400; font-style: italic; }
+.link-chip small { margin-left: 1px; }
+a.link-chip:hover { border-color: var(--accent); }
+.composer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.composer-bar .picker-trigger { white-space: nowrap; }
+/* Las opciones del estilo (serie, formato, voz…) las muestra el composer con la clase `visible`,
+   que pone su estado de React: foco dentro, un selector abierto o algo escrito. display:contents
+   las devuelve a la barra como si no hubiera envoltorio. */
+.composer-extra { display: none; }
+.composer-extra.visible { display: contents; }
+/* Un grupo de botones donde solo uno está elegido (`Segmento`): el formato, la duración, el modo del modelo… */
+.segmento { display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; font-size: var(--texto-12); }
+.segmento button { padding: 2px 10px; border-radius: 999px; color: var(--muted); transition: background 0.15s, color 0.15s; white-space: nowrap; }
+.segmento button:hover:not(:disabled) { color: var(--text); }
+.segmento button.on { background: var(--accent-soft); color: var(--accent); }
+.picker { position: relative; }
+.picker-trigger { display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px 0 10px; border-radius: 8px; font-size: var(--texto-13); color: var(--muted); transition: background 0.15s, color 0.15s; }
+.picker-trigger svg { opacity: 0.7; transition: transform 0.15s; }
+.picker-trigger:hover:not(:disabled), .picker.open > .picker-trigger { background: var(--panel); color: var(--text); }
+.picker.open > .picker-trigger svg { transform: rotate(180deg); }
+.picker-menu { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 30; min-width: 190px; max-height: 360px; overflow-y: auto; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px var(--shadow); animation: rise 0.12s ease-out; }
+.picker-group + .picker-group { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.picker-label { display: block; padding: 6px 10px 4px; font-size: var(--texto-11); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.picker-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 6px 10px; border-radius: 7px; font-size: var(--texto-13); text-align: left; white-space: nowrap; color: var(--text); }
+.picker-option:hover { background: var(--panel-2); }
+.picker-option.on { color: var(--accent); background: var(--accent-soft); }
+.picker-detalle { margin-left: auto; color: var(--muted); font-size: var(--texto-12); font-variant-numeric: tabular-nums; }
+.picker-option.on .picker-detalle { color: inherit; }
+.picker-detalle + svg { margin-left: -4px; }
+/* El buscador de una lista larga se queda arriba mientras la lista corre debajo. */
+.picker-buscar { position: sticky; top: -4px; z-index: 1; display: block; width: calc(100% + 8px); margin: -4px -4px 4px; padding: 9px 14px; border: 0; border-bottom: 1px solid var(--line); border-radius: 12px 12px 0 0; background: var(--panel); font-size: var(--texto-13); outline: none; }
+/* Los modelos de cada proveedor, bajo su logo. */
+.picker-group[data-proveedor] .picker-label { display: flex; align-items: center; gap: 8px; }
+.picker-label .logo.chico { width: 18px; height: 18px; border-radius: 5px; }
+.picker-label .logo.chico svg { width: 11px; height: 11px; }
+.picker-label .logo.chico img { width: 13px; height: 13px; }
+.picker-modelo-logo { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.picker-modelo-logo > .logo { flex: none; }
+/* La ayuda de una opción (`ayuda` del Picker, Ayuda.tsx): junto a la lista, al pasar por su botón de información. */
+.picker-vista-ayuda {
+  position: fixed; inset: auto; margin: 0; box-sizing: border-box; max-height: calc(100dvh - 24px);
+  padding: 12px; border: 1px solid var(--line); border-radius: 12px;
+  color: var(--text); background: var(--panel); box-shadow: 0 12px 32px var(--shadow); overflow: auto;
+}
+/* El botón «?» de la ayuda (Ayuda.tsx). */
+.boton-ayuda { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 7px; color: var(--muted); }
+.boton-ayuda svg { width: 15px; height: 15px; }
+.boton-ayuda:is(:hover, :focus-visible) { color: var(--text); background: var(--panel-2); }
+.boton-ayuda:focus-visible { outline: 1px solid var(--text); outline-offset: -2px; }
+/* En un chat angosto (380 px en el estudio) «Uso» y Enviar siguen en la fila: lo que cede es el nombre del modelo y del
+   esfuerzo, que se corta. Los avisos («Subiendo…», un error) van en su propia línea. */
+.session-composer { container-type: inline-size; }
+@container (width < 480px) {
+  .composer-bar { gap: 6px; flex-wrap: nowrap; }
+  .composer-bar:has(> .small, > .dictado > span) { flex-wrap: wrap; }
+  .composer-bar > .small { order: 1; flex-basis: 100%; }
+  .composer-bar > .picker { flex: 0 1 auto; min-width: 0; }
+  .composer-bar > .picker > .picker-trigger { display: block; position: relative; max-width: 100%; padding: 0 20px 0 8px; overflow: hidden; text-overflow: ellipsis; }
+  .composer-bar > .picker > .picker-trigger svg { position: absolute; top: 8px; right: 5px; }
+  .composer-bar > :is(.adjuntos, .send, .dictado:not(:has(> span))) { flex: none; }
+}
+/* Con el botón del dictado los nombres se quedarían en una letra: van en su fila, y lo demás debajo. */
+@container (width < 480px) {
+  .composer-bar:has(> .dictado) { flex-wrap: wrap; }
+  .composer-bar:has(> .dictado) > .picker { order: -1; max-width: calc(50% - 3px); }
+  .composer-bar:has(> .dictado)::before { content: ''; flex: 0 0 100%; margin-bottom: -6px; }
+}
+/* El dictado del compositor (Dictado.tsx): solo sale a quien puede usarlo (`/api/dictado`). */
+.dictado { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.dictado > span { max-width: 230px; font-size: var(--texto-12); overflow-wrap: anywhere; }
+.dictado-boton { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; color: var(--text); background: var(--cristal-fondo); border: 1px solid color-mix(in srgb, var(--acento-modelo) 40%, var(--line)); box-shadow: var(--cristal-reflejo); transition: transform 150ms; }
+.dictado-boton .ico { width: 17px; height: 17px; }
+.dictado-boton.grabando { color: var(--acento-modelo, var(--text)); border-color: var(--acento-modelo, var(--line)); background: linear-gradient(145deg, color-mix(in srgb, var(--acento-modelo, var(--text)) 22%, transparent), transparent), var(--cristal-fondo); }
+.dictado-boton:active { transform: scale(.95); }
+.dictado-ondas { display: flex; align-items: center; gap: 2px; height: 18px; }
+.dictado-ondas i { width: 2px; height: 18px; border-radius: 2px; background: currentColor; transform: scaleY(.14); }
+.dictado-giro { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: dictado-girar 900ms steps(12) infinite; }
+.dictado-boton:is(.preparando, .transcribiendo):disabled { opacity: 1; color: var(--acento-modelo); }
+@keyframes dictado-girar { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .dictado-ondas i, .dictado-giro { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .dictado-boton { transition: none; } }
+/* El chat de una imagen del estudio: sus prompts largos no desbordan la burbuja. */
+.historial-imagen :is(.bubble, .md pre) { overflow-wrap: anywhere; }
+.historial-imagen .md pre { white-space: pre-wrap; }
+.picker-menu.down { bottom: auto; top: calc(100% + 8px); animation-name: drop; }
+/* El formato del video: el icono es el cuadro con su proporción real (9:16 o 16:9), en el menú y en el disparador. */
+.formato-ico { flex: none; display: inline-block; border: 1.5px solid var(--muted); border-radius: 3px; background: var(--panel-2); }
+.formato-ico.vertical { width: 9px; height: 15px; }
+.formato-ico.horizontal { width: 15px; height: 9px; }
+.formato-ico.cuadrada { width: 11px; height: 11px; }
+.formato-ico.cuatro-tres { width: 14px; height: 10px; }
+.formato-ico.tres-cuartos { width: 10px; height: 14px; }
+.formato-picker .picker-option.on .formato-ico { border-color: var(--accent); }
+.formato-trigger { display: inline-flex; align-items: center; gap: 6px; }
+/* La música del compositor: el picker y, con una pista elegida, el botón para oírla. */
+.musica-eleccion { display: inline-flex; align-items: center; gap: 6px; }
+.musica-oido { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.musica-oido:hover { background: var(--panel); color: var(--text); }
+.musica-oido .ico { width: 14px; height: 14px; }
+.formato-op { display: flex; align-items: center; gap: 10px; }
+.formato-txt { display: flex; flex-direction: column; line-height: 1.25; }
+.formato-txt small { color: var(--muted); font-size: var(--texto-11); }
+.picker-option.on .formato-txt small { color: var(--accent); }
+/* La lista de modelos dentro de Avanzado conserva el menú de Hermit y sale por encima de su panel. */
+.picker-menu.picker-flotante { position: fixed; margin: 0; min-width: 0; color: var(--text); }
+.modelos-selector > .picker-trigger { gap: 10px; padding: 0 8px 0 10px; height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); white-space: nowrap; }
+.modelos-selector > .picker-trigger:hover, .modelos-selector.open > .picker-trigger { border-color: var(--muted); background: var(--panel-2); }
+.modelos-lista { padding: 6px; border-radius: 12px; }
+.modelos-lista .picker-group + .picker-group { margin-top: 6px; padding-top: 6px; }
+.modelos-lista .picker-label { padding: 7px 10px 6px; font-size: var(--texto-11); letter-spacing: 0.06em; }
+.modelos-lista .picker-option { min-height: 34px; padding: 7px 10px; font-size: var(--texto-13); }
+.modelos-lista .picker-option:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; background: var(--panel-2); }
+.modelos-lista .picker-option.on:focus-visible { background: var(--accent-soft); }
+.modelos-selector > .picker-trigger:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .modelos-lista { animation: none; } }
+/* El modelo de un hilo nuevo: «Optimizado» o «Avanzado», con lo que hace cada tarea. */
+.modelos-menu { min-width: 400px; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.modelos-menu .segmento { align-self: flex-start; }
+.modelos-filas { display: flex; flex-direction: column; gap: 2px; }
+.modelos-fila { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 4px; font-size: var(--texto-13); }
+.modelos-tarea { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.modelos-valor { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.modelos-valor select { padding: 3px 6px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); font-size: var(--texto-13); }
+.modelos-medido { padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: var(--texto-11); cursor: help; }
+.modelos-nota { margin: 0; max-width: 400px; white-space: normal; }
+@keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+@keyframes drop { from { opacity: 0; transform: translateY(-4px); } }
+/* Adjuntar y Mis imágenes van juntos en una cápsula, como el Segmento del formato: un solo contorno, no dos círculos. */
+.adjuntos { display: flex; align-items: center; gap: 2px; height: 28px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
+.adjuntos .attach { width: 24px; height: 24px; border: 0; }
+.adjuntos .attach:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
+.attach { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); border: 1px solid var(--line); }
+.attach:hover:not(:disabled) { color: var(--text); border-color: var(--line-fuerte); }
+.attach .ico { width: 15px; height: 15px; }
+
+/* «De Mis imágenes»: el selector del compositor. Rejilla de miniaturas sobre el velo de siempre. */
+.modal.elegir-img { width: min(720px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 48px)); padding: 0; overflow: hidden; box-shadow: 0 30px 80px var(--shadow-fuerte); }
+.elegir-img-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 20px 12px; }
+.modal .elegir-img-head h2 { margin: 0 0 3px; font-size: var(--texto-16); font-weight: 700; letter-spacing: -0.01em; }
+.elegir-img-head p { margin: 0; }
+.elegir-cerrar { flex-shrink: 0; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); transition: border-color 0.15s, color 0.15s; }
+.elegir-cerrar:hover { border-color: var(--accent); color: var(--accent); }
+.elegir-cerrar .ico { width: 14px; height: 14px; }
+.elegir-img-error { margin: 0 20px 10px; }
+.elegir-img-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; padding: 4px 20px 20px; overflow-y: auto; }
+.elegir-img-tile { display: flex; flex-direction: column; gap: 6px; text-align: left; border-radius: 10px; }
+.elegir-img-tile.esqueleto { height: 120px; background: var(--panel-2); border-radius: 10px; }
+.elegir-img-marco { display: block; width: 100%; aspect-ratio: 1; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); overflow: hidden; transition: border-color 0.15s; }
+.elegir-img-tile:hover .elegir-img-marco { border-color: var(--accent); }
+.elegir-img-marco img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.elegir-img-tile.yendo { opacity: 0.5; }
+.elegir-img-nombre { font-size: var(--texto-12); font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.elegir-img-vacio { margin: 0; padding: 28px 20px 32px; color: var(--muted); font-size: var(--texto-14); text-align: center; }
+.send { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--on-solid); font-weight: 800; font-size: var(--texto-16); }
+.send:hover:not(:disabled) { background: var(--accent-hover); }
+.send.stop { background: var(--accent); font-size: var(--texto-12); }
+/* Un video del lote que espera su turno, pegado encima del compositor. */
+.queue { display: flex; flex-direction: column; margin: 0 14px; border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--panel); }
+.queued { display: flex; align-items: center; gap: 10px; padding: 4px 12px; }
+.queued + .queued { border-top: 1px solid var(--line); }
+.queued-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--texto-14); }
+.queued .ghost { padding: 4px 2px; }
+
+/* Sesión */
+.session { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.session-cuerpo { flex: 1; min-height: 0; display: flex; }
+.session-chat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.session-head { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); min-width: 0; }
+.session-name { font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 40%; }
+.session-head .mono { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.session-head > .muted.small { white-space: nowrap; font-size: var(--texto-11); }
+/* El gasto (GastoDelHilo.tsx): suelto si cabe; si no, en su botón, con un menú (menu-flotante.ts). */
+.session-head { container-type: inline-size; }
+.session-head > :is(.session-icon, .lapiz, .gasto-junto, .pedir-mejora) { flex: none; }
+.gasto-junto { display: none; }
+.gasto-junto > .picker-trigger { font-variant-numeric: tabular-nums; }
+.picker-menu.gasto-menu { display: grid; gap: 8px; padding: 12px 14px; font-size: var(--texto-13); }
+.gasto-dato { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-variant-numeric: tabular-nums; }
+.gasto-dato > .context-nota { flex-basis: 100%; }
+@container (width < 960px) {
+  .session-head > .gasto-suelto { display: none; }
+  .gasto-junto { display: block; }
+  .session-name { max-width: none; }
+}
+/* Muy angosta (con zoom, o con la barra lateral abierta a mano): la carpeta cede antes que el título, y luego el icono. */
+@container (width < 720px) {
+  .session-head > .etapas-carpeta { flex: 0 4 auto; min-width: 48px; }
+  .session-head > .etapas-carpeta > .muted { display: none; }
+  .session-head > .etapas-carpeta > .picker { min-width: 48px; }
+}
+@container (width < 480px) {
+  .session-head > .session-icon { display: none; }
+  .session-head > * { margin-inline: -2px; }
+}
+.session-composer { padding: 0 24px 20px; max-width: 868px; width: 100%; margin: 0 auto; }
+/* Con fondo propio, el chat se desplaza en su propia capa: sin él, Chromium lo repinta entero cada vez que baja (con cada
+   trozo del agente) a escala 100–125 %. */
+.timeline { flex: 1; overflow-y: auto; min-height: 0; background: var(--fondo-chat, var(--bg)); }
+/* «Citar»: sale junto al final del texto elegido en la conversación. */
+.cite-btn { position: fixed; z-index: 20; display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); box-shadow: 0 6px 18px var(--shadow); font-size: var(--texto-13); font-weight: 600; }
+.cite-btn:hover { border-color: var(--accent); color: var(--accent-hover); }
+.cite-btn svg { width: 14px; height: 14px; fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; }
+.timeline-inner { max-width: 820px; margin: 0 auto; padding: 24px 24px 32px; display: flex; flex-direction: column; gap: 6px; }
+
+.user-msg { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin: 16px 0 8px; }
+/* Como en T3 Code: las imágenes van dentro del globo, en dos columnas, sobre el texto. */
+.bubble .thumbs { display: grid; grid-template-columns: repeat(2, 1fr); max-width: 210px; }
+.bubble .thumbs:not(:last-child) { margin-bottom: 8px; }
+.bubble .thumb { width: auto; height: auto; aspect-ratio: 4 / 3; }
+.bubble { background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px 14px 4px 14px; padding: 10px 14px; max-width: 80%; white-space: pre-wrap; }
+
+.assistant { margin: 4px 0; }
+/* Las respuestas que el agente propone a su pregunta (`<opciones>`): un botón por cada una. */
+.respuestas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.respuestas button { padding: 6px 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: var(--texto-13); text-align: left; }
+.respuestas button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-hover); }
+.respuestas button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-hover); opacity: 1; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p, .md ul, .md ol { margin: 0.5em 0; }
+.md h1, .md h2, .md h3 { font-size: var(--texto-16); margin: 1em 0 0.4em; }
+.md code { font-family: var(--mono); font-size: var(--texto-13); background: var(--panel-2); border-radius: 5px; padding: 1px 5px; }
+.md pre { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radio); padding: 12px; overflow-x: auto; }
+.md pre code { background: none; padding: 0; }
+.md .code-block { position: relative; }
+.md .code-block pre { padding-right: 80px; }
+.md .copy { position: absolute; top: 8px; right: 8px; font-size: var(--texto-12); color: var(--muted); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; }
+.md img { display: block; max-width: min(100%, 420px); max-height: 420px; object-fit: contain; border: 1px solid var(--line); border-radius: var(--radio); background: var(--panel); cursor: zoom-in; }
+.md .copy:hover { color: var(--accent-hover); border-color: var(--accent); }
+.md code:is([title], *) { cursor: text; }
+.md a { color: var(--accent-hover); }
+/* Una tabla ancha (el informe de un subagente) se desplaza dentro del chat en vez de salirse de él. */
+.md table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.md td, .md th { border: 1px solid var(--line); padding: 4px 8px; }
+/* En un chat angosto las columnas no se estrechan hasta una palabra por línea: la tabla se desplaza, y se desvanece por
+   donde sigue (`velo-lados`, de Estudio.css). «Copiar» va en su línea, encima del código. */
+.timeline-inner { container-type: inline-size; }
+@container (width < 480px) {
+  .md :is(td, th):not(:first-child) { min-width: 120px; }
+  .md table {
+    mask-image: linear-gradient(to right, transparent, #000 var(--velo-izq), #000 calc(100% - var(--velo-der)), transparent);
+    animation: velo-lados linear; animation-timeline: scroll(self inline);
+  }
+  .md .code-block pre { padding: 40px 12px 12px; }
+}
+.md blockquote { margin: 0.5em 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }
+
+.thinking { color: var(--muted); font-size: var(--texto-13); }
+.thinking-row { display: flex; gap: 8px; align-items: baseline; width: 100%; min-width: 0; text-align: left; }
+.thinking-row > span:first-child { flex-shrink: 0; }
+.thinking-peek { font-style: italic; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1; min-width: 0; opacity: 0.7; }
+.thinking .md { margin-top: 4px; font-style: italic; padding-left: 14px; border-left: 2px solid var(--line); }
+
+.tool { border-radius: 8px; }
+.tool-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 8px; border-radius: 8px; text-align: left; min-width: 0; }
+.tool-row:hover { background: var(--panel); }
+.tool-icon { font-family: var(--mono); font-size: var(--texto-11); color: var(--accent); width: 18px; text-align: center; flex: none; }
+.tool-verb { font-weight: 600; font-size: var(--texto-13); flex: none; }
+.tool-flow { flex: none; font-size: var(--texto-12); padding: 1px 8px; border-radius: 99px; white-space: nowrap; background: var(--accent-soft); color: var(--accent); }
+.tool-flow.gris { background: var(--panel-2); color: var(--muted); }
+.tool-detail { font-family: var(--mono); font-size: var(--texto-12); color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.tool.running .tool-verb { color: var(--accent-hover); }
+.tool.error .tool-verb { color: var(--bad); }
+.tool-body { margin: 2px 0 8px 34px; display: flex; flex-direction: column; gap: 6px; }
+.tool-body pre { margin: 0; font-family: var(--mono); font-size: var(--texto-12); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+.tool-output { color: var(--text-2); }
+.nested { margin-left: 26px; padding-left: 10px; border-left: 2px solid var(--line); }
+
+/* Los subagentes, como en T3 Code: una fila por cada uno (o un grupo, los que salen juntos) que se abre en su vista.
+   El anillo del avatar es del color del fondo del chat, que en el estudio es otro (`--fondo-chat`). */
+.sub-fila { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 6px 8px; border-radius: 8px; text-align: left; }
+.sub-fila:hover { background: var(--panel-2); }
+.sub-avatar { position: relative; flex: none; display: grid; }
+span.sub-avatar > .logo.chico { width: 24px; height: 24px; border-radius: 50%; box-shadow: 0 0 0 2px var(--fondo-chat, var(--bg)); }
+span.sub-avatar > .logo.chico svg { width: 13px; height: 13px; }
+.sub-avatar .dot { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; outline: 2px solid var(--fondo-chat, var(--bg)); }
+.sub-avatares { flex: none; display: flex; }
+.sub-avatares > * + * { margin-left: -7px; }
+.sub-mas { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--panel-2); box-shadow: 0 0 0 2px var(--fondo-chat, var(--bg)); color: var(--muted); font-size: var(--texto-11); font-weight: 650; }
+.sub-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sub-titulo { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: var(--texto-13); }
+.sub-titulo b { font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sub-titulo small { flex: none; font-size: var(--texto-11); color: var(--muted); }
+.sub-linea { font-size: var(--texto-12); color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sub-fila.running .sub-titulo small, .sub-linea.vivo { color: var(--accent-hover); }
+.sub-fila.failed :is(.sub-titulo small, .sub-linea), .sub-linea.bad { color: var(--bad); }
+.sub-tiempo { flex: none; font-size: var(--texto-12); color: var(--muted); font-variant-numeric: tabular-nums; }
+.sub-flecha { flex: none; width: 12px; color: var(--muted); font-size: var(--texto-16); line-height: 1; text-align: center; opacity: 0.6; transition: transform 0.15s; }
+.sub-fila:hover .sub-flecha { opacity: 1; color: var(--text); }
+.sub-flecha.plegable { transform: rotate(90deg); }
+[aria-expanded='true'] > .sub-flecha.plegable { transform: rotate(-90deg); }
+.sub-grupo:not(.activo) > .sub-fila:not(:hover) { opacity: 0.6; }
+.sub-lista { margin: 2px 0 4px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radio); }
+/* Un subagente abierto: cuál es, su encargo y, en el sitio del compositor, su barra. */
+.sub-cabeza { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 8px 0 10px; border-bottom: 1px solid var(--line); background: var(--fondo-chat, var(--bg)); }
+.sub-cabeza b { font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sub-encargo { white-space: normal; max-width: 92%; }
+.sub-encargo.plegado { max-height: 220px; overflow: hidden; mask-image: linear-gradient(#000 65%, transparent); }
+.sub-barra { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 48px; padding: 8px 8px 8px 14px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 16px; font-size: var(--texto-13); }
+.sub-barra b { font-weight: 600; white-space: nowrap; }
+.sub-barra-estado { min-width: 0; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub-barra-suya { min-width: 0; margin-left: auto; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 4; }
+.sub-volver { flex: none; padding: 5px 10px; border-radius: 9px; color: var(--muted); font-size: var(--texto-13); }
+.sub-volver:hover { background: var(--line); color: var(--text); }
+
+/* El trabajo de un turno, plegado como en T3 Code: la respuesta se ve sola y lo demás, al abrirlo. */
+.pasos { margin: 2px 0; }
+.pasos-cabeza { display: flex; align-items: center; gap: 6px; padding: 2px 0; font-size: var(--texto-13); }
+.pasos-flecha { width: 12px; font-size: var(--texto-16); line-height: 1; text-align: center; transition: transform 0.15s; }
+[aria-expanded='true'] > .pasos-flecha { transform: rotate(90deg); }
+.pasos-lista { margin: 2px 0 6px 5px; padding-left: 10px; border-left: 2px solid var(--line); }
+.turn-end { color: var(--muted); font-size: var(--texto-12); margin: 10px 0 4px; display: flex; align-items: center; gap: 8px; }
+.turn-end::before, .turn-end::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.turn-end.bad { color: var(--bad); }
+/* Bajo el último turno que acabó mal: qué hacer y «Reintentar». */
+.turn-ayuda { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 6px; color: var(--muted); font-size: var(--texto-13); text-align: center; }
+.turn-ayuda .primary { padding: 5px 14px; font-size: var(--texto-13); }
+.info { color: var(--muted); font-size: var(--texto-13); font-style: italic; }
+/* El agente que tarda en arrancar (`Arranque.tsx`): la barra crece a saltos, una vez por segundo. */
+.arranque { display: flex; flex-direction: column; gap: 6px; max-width: 420px; }
+.arranque-texto { display: flex; justify-content: space-between; gap: 12px; font-size: var(--texto-13); }
+.arranque-texto b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.arranque-barra { display: block; height: 5px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.arranque-barra span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.working { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--texto-13); margin-top: 10px; }
+.spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--accent-soft); border-top-color: var(--accent); animation: spin 0.8s steps(12) infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
-import { createServer } from 'node:http'
+import { createServer, type Server, type ServerResponse } from 'node:http'
 import { randomUUID } from 'node:crypto'
+import { textoAHtml } from '../../shared/html.ts'
 import { fechaRitmo } from '../../shared/ritmo.ts'
 import { huella } from '../disco.ts'
 import { leer } from '../opciones.ts'
@@ -181,42 +182,60 @@ async function graph<T = unknown>(ruta: string, params: Record<string, string>):
   return json
 }
 
+/** La página que se ve al volver de Facebook. `detalle` puede venir de la dirección: se escribe como texto, y nada corre. */
+function paginaVuelta(res: ServerResponse, titulo: string, detalle: string) {
+  res.writeHead(200, {
+    'content-type': 'text/html; charset=utf-8',
+    'x-content-type-options': 'nosniff',
+    'content-security-policy':
+      "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  })
+  const [t, d] = [titulo, detalle].map(textoAHtml)
+  res.end(
+    `<!doctype html><meta charset="utf-8"><title>${t}</title><body style="font-family:system-ui;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h2>${t}</h2><p>${d}</p><p>Ya puedes cerrar esta pestaña.</p></div></body>`
+  )
+}
+
 /**
- * El servidor de un solo uso que recibe la vuelta de Facebook. Resuelve con el `code`, o rechaza si pasaron
- * `ESPERA_MS`, si el `state` no es el que se mandó, o si Facebook devolvió `error` en vez de código.
+ * El servidor de un solo uso que recibe la vuelta de Facebook: al primer pedido se cierra, contesta con su página y
+ * entrega a `alVolver` el `code`, o el error si el `state` no es el que se mandó o Facebook no devolvió código. Quien
+ * lo crea lo pone a escuchar.
  */
+export function servidorVuelta(state: string, alVolver: (vuelta: string | Error) => void): Server {
+  const server = createServer((req, res) => {
+    const u = new URL(req.url ?? '/', `http://localhost:${PUERTO_VUELTA}`)
+    const done = (vuelta: string | Error, titulo: string, detalle: string) => {
+      server.close()
+      paginaVuelta(res, titulo, detalle)
+      alVolver(vuelta)
+    }
+    if (u.searchParams.get('state') !== state)
+      return done(
+        new Error('El inicio de sesión no es válido: vuelve a intentarlo desde Hermit.'),
+        'Inicio no válido',
+        'Vuelve a intentarlo desde Hermit.'
+      )
+    const error = u.searchParams.get('error_description') ?? u.searchParams.get('error')
+    if (error) return done(new Error(`Facebook: ${error}`), 'No se pudo conectar', error)
+    const code = u.searchParams.get('code')
+    if (!code)
+      return done(
+        new Error('Facebook no devolvió el código.'),
+        'No se pudo conectar',
+        'Vuelve a intentarlo desde Hermit.'
+      )
+    done(code, 'Listo', 'Hermit ya tiene tus páginas de Facebook.')
+  })
+  return server
+}
+
+/** Abre el diálogo de Facebook y espera su vuelta: resuelve con el `code`, o rechaza con su error o tras `ESPERA_MS`. */
 function esperarCodigo(appId: string, state: string, redirectUri: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const cerrar = (res: import('node:http').ServerResponse, titulo: string, detalle: string) => {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
-      res.end(
-        `<!doctype html><meta charset="utf-8"><title>${titulo}</title><body style="font-family:system-ui;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h2>${titulo}</h2><p>${detalle}</p><p>Ya puedes cerrar esta pestaña.</p></div></body>`
-      )
-    }
-    const server = createServer((req, res) => {
-      const u = new URL(req.url ?? '/', `http://localhost:${PUERTO_VUELTA}`)
-      const done = (fn: () => void, titulo: string, detalle: string) => {
-        clearTimeout(t)
-        server.close()
-        cerrar(res, titulo, detalle)
-        fn()
-      }
-      if (u.searchParams.get('state') !== state)
-        return done(
-          () => reject(new Error('El inicio de sesión no es válido: vuelve a intentarlo desde Hermit.')),
-          'Inicio no válido',
-          'Vuelve a intentarlo desde Hermit.'
-        )
-      const error = u.searchParams.get('error_description') ?? u.searchParams.get('error')
-      if (error) return done(() => reject(new Error(`Facebook: ${error}`)), 'No se pudo conectar', error)
-      const code = u.searchParams.get('code')
-      if (!code)
-        return done(
-          () => reject(new Error('Facebook no devolvió el código.')),
-          'No se pudo conectar',
-          'Vuelve a intentarlo desde Hermit.'
-        )
-      done(() => resolve(code), 'Listo', 'Hermit ya tiene tus páginas de Facebook.')
+    const server = servidorVuelta(state, (vuelta) => {
+      clearTimeout(t)
+      if (vuelta instanceof Error) reject(vuelta)
+      else resolve(vuelta)
     })
     const t = setTimeout(() => {
       server.close()

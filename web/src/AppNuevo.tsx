@@ -3,6 +3,7 @@ import { mensaje } from '../../shared/errores.ts'
 import type { Card, Marcas, Model, PistaMusica, Previa, Serie, SessionMeta, VideoHecho } from '../../shared/types'
 import { esDeVideo } from '../../shared/types'
 import { api } from './api'
+import { escuchar } from './senales'
 import { CuentaClaude, Requisitos, sinClaudeDe, useCuentasConectadas } from './Opciones'
 import { AvisoEquipo } from './Equipo' // tu equipo
 import { VideoDe } from './MisVideos'
@@ -18,9 +19,10 @@ import { nombreDeVoz, SelectorVoz, useVoz, vozPosible } from './Voz' // voz de A
 import { lineaMusica, lineaVoz } from '../../shared/voz'
 import { SelectorMusica } from './MusicaSelector'
 import { SelectorClips, SelectorImagenes, useChatGPT, useFlow } from './Flow' // Google Flow
-import { useRecordado } from './recordado' // lo último sabido mientras llega el servidor
+import { recordar, useRecordado } from './recordado' // lo último sabido mientras llega el servidor
 import { imagenPosible, lineaClips, lineaImagenes, OPCIONES_CLIPS } from '../../shared/flow'
 import { useSoltar } from './Soltar'
+import { BAJA } from './ventana'
 import { usePublicar } from './Redes' // redes
 import { CON_CHATGPT, conOpenCode, conPrimero, elegirModelos, lineaSubagentes, Modelos, type Avanzado } from './Modelos'
 import {
@@ -116,11 +118,7 @@ function DialogoManual(props: {
 function useTerminados(card: Card | null, hilos: SessionMeta[]) {
   const [videos, setVideos] = useState<VideoHecho[] | null>(null)
   const [vuelta, setVuelta] = useState(0)
-  useEffect(() => {
-    const refrescar = () => setVuelta((n) => n + 1)
-    addEventListener('hermit-videos', refrescar)
-    return () => removeEventListener('hermit-videos', refrescar)
-  }, [])
+  useEffect(() => escuchar('videos', () => setVuelta((n) => n + 1)), [])
   // Al cambiar de estilo se vacía; si solo avanzó un hilo, se ve lo de antes mientras se vuelve a mirar.
   useEffect(() => setVideos(null), [card?.id])
   const clave = hilos.map((s) => s.id + s.updatedAt).join()
@@ -300,9 +298,9 @@ export function NewSession(props: {
   // (`skills/video-base/DURACION.md`), y el montaje recorta a lo exacto.
   const [duraciones, setDuraciones] = useStored<Record<string, string>>('duracion', {})
   const duracion = duraciones[card.id] ?? ''
-  // La ficha del estilo (nombre, descripción, avisos) se pliega a una línea: en una laptop ocupaba media
-  // pantalla. En ventanas bajas arranca plegada; al elegir un estilo del estante se abre sola. Se recuerda.
-  const [detalle, setDetalle] = useStored<boolean>('estilo-detalle', !matchMedia('(max-height: 860px)').matches)
+  // La ficha del estilo (qué hace y sus avisos) se pliega a su nombre; el compositor, con sus opciones, nunca. En ventanas
+  // bajas arranca plegada; al elegir un estilo del estante se abre sola. Se recuerda.
+  const [detalle, setDetalle] = useStored<boolean>('estilo-detalle', !matchMedia(BAJA).matches)
   // La voz: mandarla tú o que el agente la genere en AI Studio, Fish Audio o ElevenLabs (`Voz.tsx`). La card recuerda
   // la última; sin la cuenta o la llave de esa voz, la mandas tú.
   const voz = useVoz()
@@ -546,7 +544,7 @@ export function NewSession(props: {
       onSend={async (text, choice, images) => {
         const enlaces = enlacesDe(text)
         const porEnlace = lote && enlaces.length > 1
-        localStorage.setItem('card', card.id)
+        recordar('card', card.id)
         // Cada video lleva lo que escribiste sin los enlaces: el suyo se lo pone el servidor, con su carpeta.
         if (porEnlace)
           text = enlaces
@@ -590,7 +588,7 @@ export function NewSession(props: {
     <div className="new-session" {...soltar.props}>
       {soltar.aviso}
       {/* Arriba las skills (o, con un estilo elegido, sus videos), que hacen scroll solas con la cabecera;
-          abajo la skill elegida y el compositor, que no se mueven de su sitio. */}
+          abajo la skill elegida y el compositor, que siempre está. */}
       <div className="new-top">
         <header className="new-session-head">
           <div>
@@ -638,54 +636,51 @@ export function NewSession(props: {
           </section>
         )}
       </div>
+      {/* El estante, la ficha y el compositor se reparten el alto (Nuevo.css): cede la ficha, nunca el compositor. */}
       <div className="new-bottom">
-        {/* En ventanas bajas (una laptop pequeña) esto hace scroll interno: el compositor nunca se va con él. */}
-        <div className="new-antes">
-          <div className="new-head">
-            <button
-              type="button"
-              className="new-antes-cabeza"
-              onClick={() => setDetalle(!detalle)}
-              aria-expanded={detalle}
-              title={detalle ? 'Ocultar la ficha del estilo' : 'Ver la ficha del estilo'}
-            >
-              <span className="new-head-titulo">
-                <span className="card-icon big">
-                  <Icon icon={card.icon ?? '✦'} />
-                </span>
-                <h1>{card.title}</h1>
-                <span className="new-antes-flecha">{detalle ? '▾' : '▴'}</span>
+        <div className="new-head">
+          <button
+            type="button"
+            className="new-antes-cabeza"
+            onClick={() => setDetalle(!detalle)}
+            aria-expanded={detalle}
+            title={detalle ? 'Ocultar la ficha del estilo' : 'Ver la ficha del estilo'}
+          >
+            <span className="new-head-titulo">
+              <span className="card-icon big">
+                <Icon icon={card.icon ?? '✦'} />
               </span>
-            </button>
-            {detalle && (
-              <>
-                <p>{card.description}</p>
-                {card.clips && (
-                  <p className="small warn">Se hace con clips de Google Flow: gasta créditos de tus cuentas.</p>
-                )}
-                <TusCambios card={card} clave={hilos.map((s) => s.id + s.updatedAt).join()} />
-                {/* Hasta saber qué cuentas hay no sale: el aviso de Claude no se asoma a quien solo tiene ChatGPT u OpenCode. */}
-                {sinClaude !== undefined && <CuentaClaude model={choice?.model} onFalta={setSinCuenta} />}
-                {/* Las herramientas de video (FFmpeg, Python, yt-dlp) solo hacen falta en los estilos de video, y de los paquetes, los de su skill. */}
-                {esDeVideo(card) && <Requisitos skill={card.skill} />}
-              </>
-            )}
-          </div>
+              <h1>{card.title}</h1>
+              <span className="new-antes-flecha">{detalle ? '▾' : '▴'}</span>
+            </span>
+          </button>
+          {/* Lo que gasta se dice siempre: con la ficha plegada también se puede mandar. */}
+          {card.clips && <p className="small warn">Se hace con clips de Google Flow: gasta créditos de tus cuentas.</p>}
         </div>
-        {/* Plegada la ficha, el compositor y las tarjetas de enlaces también se guardan: queda solo el
-            estante de estilos y la barra del estilo para reabrirlos. */}
-        {detalle &&
-          (manual ? (
-            <div className="manual-empezar">
-              <button type="button" className="primary" onClick={() => setNuevoManual(true)}>
-                <Icono de="mas" />
-                Nuevo video manual
-              </button>
-            </div>
-          ) : (
-            composer
-          ))}
-        {detalle && <TarjetasEnlaces enlaces={enlaces} />}
+        <div className="new-head new-ficha">
+          {detalle && (
+            <>
+              <p>{card.description}</p>
+              <TusCambios card={card} clave={hilos.map((s) => s.id + s.updatedAt).join()} />
+            </>
+          )}
+          {/* La cuenta no se pliega: sin ella no se puede mandar, y es quien lo sabe (`setSinCuenta`). Hasta saber qué
+              cuentas hay no sale: el aviso de Claude no se asoma a quien solo tiene ChatGPT u OpenCode. */}
+          {sinClaude !== undefined && <CuentaClaude model={choice?.model} onFalta={setSinCuenta} />}
+          {/* Las herramientas de video (FFmpeg, Python, yt-dlp) solo hacen falta en los estilos de video, y de los paquetes, los de su skill. */}
+          {detalle && esDeVideo(card) && <Requisitos skill={card.skill} />}
+        </div>
+        {manual ? (
+          <div className="manual-empezar">
+            <button type="button" className="primary" onClick={() => setNuevoManual(true)}>
+              <Icono de="mas" />
+              Nuevo video manual
+            </button>
+          </div>
+        ) : (
+          composer
+        )}
+        <TarjetasEnlaces enlaces={enlaces} />
       </div>
       {manual && nuevoManual && (
         <DialogoManual

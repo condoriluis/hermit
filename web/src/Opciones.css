@@ -4,43 +4,61 @@
  */
 
 /* Scrollea a todo lo ancho —su barra queda en el borde de la ventana— y `.opciones-dentro` centra el contenido con tope. */
-.opciones { width: 100%; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
+.opciones { container: opciones / inline-size; width: 100%; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
 .opciones-dentro { width: 100%; max-width: 1060px; margin: 0 auto; padding: 28px 32px 56px; display: flex; flex-direction: column; gap: 20px; }
 /* El título, con la misma medida y el mismo peso que el del inicio: una sola escala en toda la app. */
-.opciones h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+.opciones h1 { margin: 0; font-size: var(--texto-26); font-weight: 700; letter-spacing: -0.02em; }
 .opciones-titulo { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .opciones-dentro > .ghost { align-self: flex-start; margin-bottom: -12px; }
 
 /* Dos columnas, como los ajustes de un IDE: el menú a la izquierda y solo la sección elegida a la derecha. */
 .opciones-cuerpo { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 36px; align-items: start; }
 .opciones-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; }
-.opciones-nav-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; border-radius: 8px; color: var(--muted); font-size: 13px; font-weight: 500; text-align: left; transition: color 0.15s, background 0.15s; }
+.opciones-nav-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border-radius: 8px; color: var(--muted); font-size: var(--texto-13); font-weight: 500; text-align: left; transition: color 0.15s, background 0.15s; }
 .opciones-nav-item .ico { width: 15px; height: 15px; flex: none; }
 .opciones-nav-item:hover { color: var(--text); background: var(--panel); }
 .opciones-nav-item.on { color: var(--text); background: var(--panel-2); box-shadow: inset 2px 0 0 var(--accent); }
 .opciones-nav-item:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .opciones-pantalla { display: flex; flex-direction: column; gap: 26px; min-width: 0; }
-@media (max-width: 760px) {
+@container opciones (width < 720px) {
   .opciones-dentro { padding: 20px 16px 48px; }
   .opciones-cuerpo { grid-template-columns: 1fr; gap: 20px; }
-  .opciones-nav { position: static; flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
-  .opciones-nav-item { width: auto; white-space: nowrap; }
+  /* Las secciones, en una tira que se desplaza: el borde se desvanece del lado donde hay más. */
+  .opciones-nav {
+    position: static; flex-direction: row; overflow-x: auto; padding-bottom: 4px;
+    mask-image: linear-gradient(to right, transparent, #000 var(--mas-izq), #000 calc(100% - var(--mas-der)), transparent);
+    animation: opciones-hay-mas linear both; animation-timeline: scroll(self inline);
+  }
+  .opciones-nav-item { flex: none; width: auto; white-space: nowrap; }
+  /* La tira arranca con la sección elegida en el centro: al llegar directo a una del final no queda escondida. */
+  .opciones-nav-item.on { scroll-initial-target: nearest; scroll-snap-align: none center; }
+}
+/* Cuánto se desvanece cada borde de la tira, según lo que falta por ese lado. Si todo cabe no hay desplazamiento, la
+   animación no corre y los dos se quedan en 0. */
+@property --mas-izq { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --mas-der { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes opciones-hay-mas {
+  0% { --mas-izq: 0px; --mas-der: 40px; }
+  8% { --mas-izq: 40px; }
+  92% { --mas-der: 40px; }
+  100% { --mas-izq: 40px; --mas-der: 0px; }
 }
 
 .grupo { display: flex; flex-direction: column; gap: 8px; }
-.grupo-titulo { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 26px; padding: 0 4px; }
-.grupo-titulo h2 { margin: 0; color: var(--muted); font-size: 11.5px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; }
-.grupo-nota { margin: 0; padding: 0 4px; color: var(--muted); font-size: 12px; }
+.grupo-titulo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; min-height: 26px; padding: 0 4px; }
+.grupo-titulo h2 { margin: 0; color: var(--muted); font-size: var(--texto-12); font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; }
+.grupo-nota { margin: 0; padding: 0 4px; color: var(--muted); font-size: var(--texto-12); }
 
 .panel { display: flex; flex-direction: column; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radio); text-align: left; }
 .panel a { color: var(--accent); }
 .item + .item { border-top: 1px solid var(--line); }
-.fila { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 8px 16px; }
-.fila-nombre { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.fila-nombre strong { font-size: 13.5px; font-weight: 600; }
-.beta { margin-left: 7px; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 10.5px; }
-.gratis { margin-left: 7px; padding: 1px 6px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); font-size: 10.5px; }
-.fila-nombre > span { color: var(--muted); font-size: 12px; }
+/* El nombre pide 200px: lo que no quepa a su lado baja a la línea de abajo, a la derecha, en vez de aplastarlo. */
+.fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; min-height: 46px; padding: 8px 16px; }
+.fila-nombre { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fila-nombre strong { font-size: var(--texto-13); font-weight: 600; }
+.beta { margin-left: 8px; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: var(--texto-11); }
+.gratis { margin-left: 8px; padding: 1px 6px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); font-size: var(--texto-11); }
+.fila-nombre > span { color: var(--muted); font-size: var(--texto-12); }
 .fila-nombre > span.falta { color: var(--warn); }
 .una-linea { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Una fila entera que se pulsa: la de las herramientas plegadas. */
@@ -52,11 +70,14 @@
 .fila-extra { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0 16px 14px; }
 .item:has(> .fila > .logo) > .fila-extra { padding-left: 60px; }
 .fila-extra p { margin: 0; }
+/* Lo que va suelto en el panel, sin una fila encima (los pasos para conectar, un aviso, «Mirando…»), con su mismo aire. */
+.panel > p, .cuentas-red > :is(p, .fila-extra) { margin: 0; padding: 14px 16px; }
+.item.fila { justify-content: flex-start; }
 /* Con qué paga cada agente: la suscripción o la llave de API. */
 .fila-extra.pago { flex-direction: row; flex-wrap: wrap; align-items: center; }
 /* Un campo con sus botones en línea (la carpeta de trabajo): el input toma todo el ancho que deja. */
 .fila-campos { flex-direction: row; align-items: center; }
-.fila-campos .input { flex: 1; min-width: 0; padding: 8px 11px; border-radius: var(--radio); background: var(--panel); border: 1px solid var(--line); outline: none; color: var(--text); font: inherit; }
+.fila-campos .input { flex: 1; min-width: 0; padding: 8px 12px; border-radius: var(--radio); background: var(--panel); border: 1px solid var(--line); outline: none; color: var(--text); font: inherit; }
 .fila-campos .input:focus { border-color: var(--accent); }
 .requisito-error { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow-y: auto; }
 
@@ -64,7 +85,7 @@
 .logo { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font-weight: 700; }
 .logo svg { width: 19px; height: 19px; overflow: visible; }
 .logo img { width: 24px; height: 24px; }
-.logo.chico { width: 26px; height: 26px; border-radius: 7px; font-size: 11px; box-shadow: 0 0 0 2px var(--panel-2); }
+.logo.chico { width: 26px; height: 26px; border-radius: 7px; font-size: var(--texto-11); box-shadow: 0 0 0 2px var(--panel-2); }
 .logo.chico svg { width: 14px; height: 14px; }
 .logo.chico img { width: 18px; height: 18px; }
 .logos { flex: none; display: flex; padding-right: 4px; }
@@ -85,7 +106,7 @@
 .logo.chico:is(.logo-claude, .logo-codex, .logo-opencode, .logo-deepseek, .logo-cursor, .logo-grok, .logo-muse, .logo-ffmpeg, .logo-paquetes, .logo-instagram, .logo-twitch, .logo-kick, .logo-facebook) { box-shadow: 0 0 0 2px var(--panel-2); }
 
 /* La línea de debajo del nombre cuando se abre (las herramientas) o despliega (la cuenta de Claude). */
-.resumen, .sub .picker-trigger { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: auto; margin-left: -6px; padding: 1px 6px; border-radius: 6px; color: var(--muted); font-size: 12px; transition: color 0.15s, background 0.15s; }
+.resumen, .sub .picker-trigger { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: auto; margin-left: -6px; padding: 1px 6px; border-radius: 6px; color: var(--muted); font-size: var(--texto-12); transition: color 0.15s, background 0.15s; }
 .resumen::after { content: ''; width: 5px; height: 5px; margin: -3px 1px 0; border-right: 1.5px solid; border-bottom: 1.5px solid; transform: rotate(45deg); opacity: 0.7; transition: transform 0.15s; }
 .resumen:hover, .resumen.on, .sub .picker-trigger:hover:not(:disabled), .sub.open .picker-trigger { color: var(--text); background: var(--panel); }
 .resumen.on::after { margin-top: 3px; transform: rotate(-135deg); }
@@ -94,7 +115,7 @@
 .grupo-titulo .resumen { margin: 0; }
 
 /* El estado, con un punto: verde si está bien, menta si te toca hacer algo, gris si no está. */
-.estado { display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; max-width: 50%; color: var(--text); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.estado { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; color: var(--text); font-size: var(--texto-13); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .estado::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .estado.falta { color: var(--warn); }
 .estado.falta::before { background: var(--warn); }
@@ -104,23 +125,24 @@
 .estado.apagado::before { background: var(--line); box-shadow: inset 0 0 0 1px var(--muted); }
 
 /* A la derecha: el menta para lo que falta hacer, el de borde para lo que se cambia, y un desplegable con el estado por cara. */
-.panel .primary { padding: 6px 14px; font-size: 12.5px; border-radius: 8px; flex-shrink: 0; }
-.boton { flex-shrink: 0; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line); color: var(--text); font-size: 12.5px; font-weight: 600; transition: border-color 0.15s, color 0.15s; }
+.panel .primary { padding: 6px 14px; font-size: var(--texto-13); border-radius: 8px; flex-shrink: 0; }
+.boton { flex-shrink: 0; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line); color: var(--text); font-size: var(--texto-13); font-weight: 600; transition: border-color 0.15s, color 0.15s; }
 .boton:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-.grupo-titulo .boton { padding: 3px 10px; font-size: 12px; }
+.grupo-titulo .boton { padding: 3px 10px; font-size: var(--texto-12); }
 .acciones .picker-trigger { height: 30px; padding: 0 8px 0 10px; }
 .acciones .picker-menu { left: auto; right: 0; }
 .acciones .estado { max-width: 200px; }
 
-.opcion-fila { display: flex; align-items: center; gap: 10px; }
-.opcion-fila input { flex: 1; min-width: 0; padding: 7px 11px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); outline: none; }
+.opcion-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.opcion-fila input { flex: 1 1 200px; min-width: 0; padding: 7px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); outline: none; }
 .opcion-fila input:focus { border-color: var(--accent); }
 .opcion-fila .ghost { flex-shrink: 0; }
+.opcion-fila > .una-linea { flex: 1 1 200px; }
 /* En el aviso del hilo nuevo, `.new-head p` pinta todo de gris: el error sigue en rojo. */
 .panel .bad { color: var(--bad); }
 
 /* Un interruptor con su nombre a la izquierda: pulsar el nombre también lo cambia. */
-.con-interruptor { flex: none; display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12.5px; cursor: pointer; }
+.con-interruptor { flex: none; display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--texto-13); cursor: pointer; }
 .con-interruptor + .con-interruptor { margin-left: 6px; }
 /* Un interruptor: apagado, la bolita gris a la izquierda; encendido, el fondo menta y la bolita a la derecha. */
 .interruptor { flex: none; position: relative; width: 34px; height: 20px; border-radius: 999px; background: var(--line); transition: background 0.15s; }
@@ -129,7 +151,7 @@
 .interruptor.on span { transform: translateX(14px); background: var(--on-solid); }
 
 /* Los límites del plan de Claude, debajo de la cuenta: una barra por ventana, verde con holgura, menta si se acerca, roja casi al tope. */
-.limites { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px 24px; padding-top: 2px; font-size: 12px; }
+.limites { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px 24px; padding-top: 2px; font-size: var(--texto-12); }
 .limite { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .limite-nombre { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
 .limite-barra { height: 5px; border-radius: 99px; background: var(--line); overflow: hidden; }
@@ -161,13 +183,13 @@
    propio (lo llevan sus `.item`), así que el bloque se lo da aquí. */
 .dictado-admin { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px 18px; }
 .dictado-admin > p { margin: 0; }
-.dictado-admin h3 { margin: 0; font-size: 12px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.dictado-admin h3 { margin: 0; font-size: var(--texto-12); font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .dictado-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
 .dictado-cifra { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-.dictado-cifra span { font-size: 11px; color: var(--muted); }
-.dictado-cifra strong { font-size: 17px; font-weight: 600; }
-.dictado-tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.dictado-tabla th { padding: 7px 12px 7px 0; text-align: left; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); }
+.dictado-cifra span { font-size: var(--texto-11); color: var(--muted); }
+.dictado-cifra strong { font-size: var(--texto-16); font-weight: 600; }
+.dictado-tabla { width: 100%; border-collapse: collapse; font-size: var(--texto-13); }
+.dictado-tabla th { padding: 7px 12px 7px 0; text-align: left; font-size: var(--texto-11); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); }
 .dictado-tabla td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .dictado-tabla tr:last-child td { border-bottom: 0; }
 .dictado-tabla td:nth-child(n+2), .dictado-tabla th:nth-child(n+2) { text-align: right; white-space: nowrap; }

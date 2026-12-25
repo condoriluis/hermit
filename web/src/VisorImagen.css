@@ -1,0 +1,81 @@
+/*
+ * El visor de Imágenes (`VisorImagen.tsx`): toda la ventana. A la izquierda la imagen entera, ajustada, sobre el fondo
+ * oscuro, con la anterior y la siguiente a los lados; a la derecha un panel con sus datos y sus acciones, que se
+ * desplaza por dentro. En una ventana estrecha se encoge el aire de los lados. Va a la altura de los diálogos
+ * (`.modal-backdrop`): entre los dos, encima queda el último que se abrió, que es también quien atiende las teclas.
+ */
+body:has(.visor-imagen) { --visor-panel: clamp(280px, 26vw, 360px); }
+.visor-imagen {
+  position: fixed; inset: 0; z-index: 80;
+  display: grid; grid-template-columns: minmax(0, 1fr) var(--visor-panel); grid-template-rows: minmax(0, 1fr);
+  background: var(--bg); color: var(--text);
+}
+.visor-imagen:focus { outline: none; }
+.visor-imagen:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.visor-escena { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-width: 0; min-height: 0; padding: 48px clamp(60px, 7vw, 76px) 28px; }
+.visor-escena > img { grid-area: 1 / 1; display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
+/* La miniatura queda debajo hasta que la entera llega; luego la entera la tapa (mismo encaje, mismo sitio). */
+.visor-entera:not([data-lista]) { opacity: 0; }
+/* El lugar en la lista, en su propia pastilla arriba a la izquierda: fuera de la imagen (la escena deja 48 px arriba). */
+.visor-contador { position: absolute; top: 12px; left: 16px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--text-2); font-size: var(--texto-13); font-variant-numeric: tabular-nums; }
+.visor-contador:empty { display: none; }
+.visor-paso {
+  position: absolute; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 44px; height: 44px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--scrim-control); color: var(--text);
+}
+.visor-anterior { left: 16px; }
+.visor-siguiente { right: 16px; }
+.visor-paso .ico { width: 20px; height: 20px; }
+.visor-paso:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.visor-paso:disabled { opacity: 0.3; cursor: default; }
+/* El aviso de «Deshacer» no tapa el panel: donde no cabe al centro de la ventana, se corre hacia la imagen. */
+body:has(.visor-imagen) .aviso-deshacer {
+  left: max((100vw - var(--visor-panel)) / 2, min(50vw, 100vw - var(--visor-panel) - 200px));
+  max-width: calc(100vw - var(--visor-panel) - 32px);
+}
+@media (width < 1200px) {
+  body:has(.visor-imagen) .aviso-deshacer kbd { display: none; }
+}
+.visor-imagen :is(button, a, .visor-titulo, .visor-prompt p):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.visor-panel { display: flex; flex-direction: column; gap: 18px; min-height: 0; overflow-y: auto; padding: 16px 20px 20px; border-left: 1px solid var(--line); background: var(--panel); }
+.visor-panel-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.visor-panel-rotulo { color: var(--muted); font-size: var(--texto-12); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.visor-cerrar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--muted); }
+.visor-cerrar:hover { background: var(--panel-2); color: var(--text); }
+.visor-cerrar .ico { width: 16px; height: 16px; }
+/* El prompt entero, que puede ser largo: se lee en su propia caja con scroll. En una ventana baja se encoge hasta cuatro
+   líneas (sin tope llegaba a nada); lo que ni así quepa, se desplaza con el panel. */
+.visor-titulo { margin: -8px 0 0; min-height: calc-size(max-content, min(size, 84px)); max-height: 30vh; overflow-y: auto; font-size: var(--texto-14); font-weight: 500; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.visor-datos { display: grid; gap: 8px; margin: 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: var(--texto-13); }
+.visor-datos > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px; }
+.visor-datos dt { color: var(--muted); }
+.visor-datos dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.visor-acciones { display: grid; gap: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
+.visor-accion {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text);
+  font-size: var(--texto-13); font-weight: 500; text-align: left; text-decoration: none;
+}
+.visor-accion .ico { width: 15px; height: 15px; flex: none; color: var(--muted); }
+.visor-accion:hover:not(:disabled) { border-color: var(--accent-border); }
+.visor-accion:hover:not(:disabled) .ico { color: var(--accent); }
+.visor-accion.peligro:hover:not(:disabled) { border-color: var(--bad-border); color: var(--bad); }
+.visor-accion.peligro:hover:not(:disabled) .ico { color: var(--bad); }
+.visor-accion:disabled { opacity: 0.5; cursor: default; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .visor-imagen { animation: visor-aparece 120ms ease-out; }
+  .visor-entera[data-lista] { animation: visor-aparece 120ms ease-out; }
+  .visor-paso, .visor-accion, .visor-cerrar { transition: border-color 0.15s, color 0.15s, background 0.15s; }
+}
+@keyframes visor-aparece { from { opacity: 0; } }
+
+/* Renombrar: el campo ocupa el sitio del título. Con un nombre puesto, el prompt se sigue leyendo debajo. */
+.visor-nombre {
+  margin: -8px 0 0; width: 100%; min-height: 34px; padding: 0 10px; border: 1px solid var(--accent); border-radius: 8px;
+  background: var(--bg); color: var(--text); font: inherit; font-size: var(--texto-14); font-weight: 500;
+}
+.visor-nombre:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
+.visor-prompt { display: grid; gap: 4px; margin-top: -6px; }
+.visor-prompt p { margin: 0; max-height: 20vh; overflow-y: auto; color: var(--text-2); font-size: var(--texto-13); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }

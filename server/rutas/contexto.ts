@@ -41,6 +41,8 @@ export type Contexto = {
   conEtapas(id: string): boolean
   credencialDictado: CredencialDictado
   ocupado(): string | null
+  /** Dónde escribe Hermit ahora mismo sin agente: de ahí no se borra nada (`seEscribe`, `server/carpetas.ts`). */
+  escribiendo(): string[]
   reiniciar(): void
   miniatura: ReturnType<typeof miniaturas>['miniatura']
   cuadro: ReturnType<typeof miniaturas>['cuadro']

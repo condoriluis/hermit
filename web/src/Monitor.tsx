@@ -1,10 +1,14 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Avance, Card } from '../../shared/types'
+import { direccionAparte } from '../../shared/aparte'
 import { mmss } from '../../shared/formato'
+import { avisoVivo } from './avisos-vivo'
 import type { Pasos } from './Etapas'
 import { Icono } from './Iconos'
 import { Segmento } from './Segmento'
+import { toast } from './Toast'
 import { urlSesion } from './archivos'
+import { escuchar } from './senales'
 
 /**
  * El monitor del estudio, uno solo para todos los estilos en la fase Video (`useMonitor` y `Monitor`). Enseña el video
@@ -14,13 +18,6 @@ import { urlSesion } from './archivos'
  * cuadro elige lo que hay debajo para pedir un cambio. Debajo, la barra de transporte; la línea de tiempo va en
  * `LineaDeTiempo.tsx`, y quien junta las dos es `Editor.tsx`.
  */
-
-/**
- * La edición a mano que acaba de cambiar el Inspector (`useEdicion` de Editor.tsx), antes de guardarla: el monitor de esa
- * sesión se la pasa a la vista en vivo en el acto. Va por evento porque el Inspector no conoce el monitor.
- */
-export const EDICION_VIVA = 'hermit-edicion-viva'
-export type EdicionViva = { sessionId: string; edicion: object }
 
 /** Lo que el estudio le da a su parte de video. */
 export type PropsDeVideo = {
@@ -45,7 +42,7 @@ export type PropsDeVideo = {
  * reloj, el cabezal, la escena en curso), cada uno por su cuenta (`useTiempo`).
  */
 export type Reloj = { get(): number; set(t: number): void; oir(f: () => void): () => void }
-function crearReloj(): Reloj {
+export function crearReloj(): Reloj {
   let t = 0
   const oyentes = new Set<() => void>()
   return {
@@ -91,13 +88,13 @@ export type Elemento = {
 type Marco = { url: string; n: number }
 
 /**
- * La vista en vivo va en la otra dirección de esta computadora (`127.0.0.1` si Hermit es `localhost`, y al revés): para el
- * navegador es otro sitio y la carga en su propio proceso. Armar su primer cuadro (el video, Three.js, sus texturas) tarda
- * segundos, y en el mismo proceso congelaba la interfaz entera cada vez que el agente cambiaba algo. Se habla con ella por
- * `postMessage`, que no necesita el mismo sitio (`server/origen.ts` la deja abrir así).
+ * La vista en vivo va en su propia dirección (`shared/aparte.ts`): su código lo escribió un agente, y ahí no llega ni a esta
+ * ventana ni a la API. Además, para el navegador es otro sitio y la carga en su propio proceso: armar su primer cuadro (el
+ * video, Three.js, sus texturas) tarda segundos, y en el mismo proceso congelaba la interfaz entera cada vez que el agente
+ * cambiaba algo. Se habla con ella por `postMessage`, solo con su dirección.
  */
-const aparte = (ruta: string) =>
-  `${location.protocol}//${location.hostname === '127.0.0.1' ? 'localhost' : '127.0.0.1'}:${location.port}${ruta}`
+const aparte = (ruta: string) => direccionAparte(ruta, location.port)
+const origenDe = (m: Marco) => new URL(m.url).origin
 
 /**
  * Todo lo que suena en el monitor, sea el motor en vivo, la vista en vivo de la skill o el render: qué se ve, el segundo,
@@ -158,7 +155,10 @@ export function useMonitor(
     })
   }, [url, montado])
   const ventana = useCallback((m?: Marco) => (m ? elems.current.get(m.n)?.contentWindow : undefined), [])
-  const mandarA = useCallback((m: Marco | undefined, msg: object) => ventana(m)?.postMessage(msg, '*'), [ventana])
+  const mandarA = useCallback(
+    (m: Marco | undefined, msg: object) => m && ventana(m)?.postMessage(msg, origenDe(m)),
+    [ventana]
+  )
   const mandar = (msg: object) => mandarA(marcosRef.current.actual, msg)
 
   // La edición a mano que mandó el Inspector y la vista aún no lee del disco: un marco que carga mientras se guarda
@@ -180,15 +180,12 @@ export function useMonitor(
 
   // Lo que cambia el Inspector, al marco que se ve y al que carga detrás.
   useEffect(() => {
-    const oir = (e: Event) => {
-      const d = (e as CustomEvent<EdicionViva>).detail
-      if (d?.sessionId !== sessionId) return
+    return escuchar('edicion-viva', (d) => {
+      if (d.sessionId !== sessionId) return
       edicion.current = d.edicion
       const { actual, nuevo } = marcosRef.current
       for (const m of [actual, nuevo]) mandarA(m, { vivo: 'edicion', edicion: d.edicion })
-    }
-    addEventListener(EDICION_VIVA, oir)
-    return () => removeEventListener(EDICION_VIVA, oir)
+    })
   }, [sessionId, mandarA])
   // Lo que cambió otro (el agente): la página relee el archivo.
   const edicionMotor = motor?.edicion ?? 0
@@ -214,6 +211,26 @@ export function useMonitor(
     [mandarA]
   )
 
+  // El primero tiene medio minuto para dar señales mientras se mira; si no (un navegador que no abre `*.localhost`), se
+  // dice en vez de quedarse en blanco, y con `toast`, que se ve también en la vista Editor. Si llega tarde, se quita.
+  const vivos = useRef(new Set<number>())
+  const avisoNoCarga = useRef('')
+  const primero = visible && modo === 'vivo' ? marcos.actual?.n : undefined
+  useEffect(() => {
+    if (primero === undefined || vivos.current.has(primero)) return
+    const timer = setTimeout(() => {
+      if (vivos.current.has(primero) || !elems.current.has(primero)) return
+      avisoNoCarga.current = toast.error('El video en vivo no cargó', {
+        descripcion: 'Recarga la página. Si sigue igual, abre Hermit en Chrome o Edge. Tu video no se ha perdido.',
+        duracion: 15000
+      })
+    }, 30000)
+    return () => {
+      clearTimeout(timer)
+      toast.quitar(avisoNoCarga.current)
+    }
+  }, [primero])
+
   // El nuevo tiene medio minuto para cargar; si no, se queda el que se ve.
   useEffect(() => {
     if (!marcos.nuevo) return
@@ -229,15 +246,21 @@ export function useMonitor(
   useEffect(() => {
     if (modo !== 'vivo') return
     const oir = (e: MessageEvent) => {
-      const d = e.data
-      if (!d?.vivo) return
       const { actual, nuevo } = marcosRef.current
-      const deNuevo = !!nuevo && e.source === ventana(nuevo)
-      if (!deNuevo && !(actual && e.source === ventana(actual))) return
+      const es = (m?: Marco) => !!m && e.source === ventana(m) && e.origin === origenDe(m)
+      const deNuevo = es(nuevo)
+      if (!deNuevo && !es(actual)) return
+      const d = avisoVivo(e.data)
+      if (!d) return
+      vivos.current.add((deNuevo ? nuevo! : actual!).n)
+      if (!deNuevo && avisoNoCarga.current) {
+        toast.quitar(avisoNoCarga.current)
+        avisoNoCarga.current = ''
+      }
       if (d.vivo === 'escenas') {
-        setEscenas(d.escenas ?? [])
-        setAudios(d.audios ?? [])
-      } else if (d.vivo === 'piezas') setPiezas(d.piezas ?? [])
+        setEscenas(d.escenas)
+        setAudios(d.audios)
+      } else if (d.vivo === 'piezas') setPiezas(d.piezas)
       else if (d.vivo === 'error') {
         setError(
           deNuevo
@@ -266,9 +289,9 @@ export function useMonitor(
       } else if (deNuevo) return
       else if (d.vivo === 'tiempo') {
         reloj.current.set(d.t)
-        setPlaying(!!d.playing)
-      } else if (d.vivo === 'elegido') alRef.current.elegido(d.elemento ?? null)
-      else if (d.vivo === 'tecla') alRef.current.tecla(d.code, !!d.shift)
+        setPlaying(d.playing)
+      } else if (d.vivo === 'elegido') alRef.current.elegido(d.elemento)
+      else if (d.vivo === 'tecla') alRef.current.tecla(d.code, d.shift)
     }
     addEventListener('message', oir)
     return () => {
@@ -601,6 +624,7 @@ export function Monitor({
                         ref={(el) => void (el ? m.elems.current.set(f.n, el) : m.elems.current.delete(f.n))}
                         src={f.url}
                         allow="autoplay"
+                        sandbox="allow-scripts allow-same-origin"
                         title="Video en vivo"
                         className={f === m.marcos.actual ? undefined : 'monitor-nuevo'}
                       />

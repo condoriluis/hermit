@@ -14,6 +14,7 @@ import { Interruptor } from './OpcionesBase'
 import { Picker } from './Composer'
 import { Logo } from './Logos'
 import { Segmento } from './Segmento'
+import { emitir, escuchar } from './senales'
 import { IDIOMA } from '../../shared/idioma'
 import { dos, MESES } from '../../shared/formato'
 
@@ -45,7 +46,7 @@ function useCuenta(fresco = false, proveedor = 'claude') {
   const antes = useRef<boolean>(undefined)
   useEffect(() => {
     if (!cuenta) return
-    if (antes.current === false && cuenta.conectada) dispatchEvent(new Event(CUENTA_CONECTADA))
+    if (antes.current === false && cuenta.conectada) emitir('cuenta-conectada')
     antes.current = cuenta.conectada
   }, [cuenta?.conectada])
 
@@ -213,8 +214,6 @@ export function CuentaClaude({ model, onFalta }: { model?: string; onFalta?(falt
   )
 }
 
-const CUENTA_CONECTADA = 'hermit-cuenta-conectada'
-
 /**
  * Información sobre qué proveedores tienen cuenta conectada.
  */
@@ -255,10 +254,10 @@ export function useCuentasConectadas(models: Model[] = []): CuentasConectadas {
       }
     }
     void leer()
-    addEventListener(CUENTA_CONECTADA, leer)
+    const dejar = escuchar('cuenta-conectada', leer)
     return () => {
       vivo = false
-      removeEventListener(CUENTA_CONECTADA, leer)
+      dejar()
     }
   }, [models])
 
@@ -303,7 +302,7 @@ function useAgentes(vigilar = false) {
   }, [bajando, vigilar])
   const antes = useRef(bajando)
   useEffect(() => {
-    if (antes.current && !bajando) dispatchEvent(new Event(CUENTA_CONECTADA))
+    if (antes.current && !bajando) emitir('cuenta-conectada')
     antes.current = bajando
   }, [bajando])
   const bajar = (p: Proveedor) => {

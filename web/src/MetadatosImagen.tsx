@@ -1,11 +1,29 @@
 import type { ImagenEstudio } from '../../shared/estilos-imagen'
+import { IDIOMA } from '../../shared/idioma'
 
-const fechaImagen = new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeStyle: 'short' })
+const fechaLarga = new Intl.DateTimeFormat(IDIOMA, { dateStyle: 'medium', timeStyle: 'short' })
+const fechaCorta = new Intl.DateTimeFormat(IDIOMA, { dateStyle: 'medium' })
 
-export function MetadatosImagen({ imagen }: { imagen: ImagenEstudio }) {
+/**
+ * «Creada» o «Editada» y su fecha. Con `quien` (el modelo, o el estilo que la hizo) va delante: «Modelo · Creada 21 nov
+ * 2026». `corta` deja solo el día, para la tarjeta de la galería; la hora queda en su ayuda.
+ */
+export function MetadatosImagen({
+  imagen,
+  quien,
+  corta = false
+}: {
+  imagen: Pick<ImagenEstudio, 'creada' | 'origen'>
+  quien?: string
+  corta?: boolean
+}) {
   const fecha = new Date(imagen.creada)
   if (!Number.isFinite(fecha.getTime())) return null
-  return <small className="imagen-metadatos">
-    {imagen.origen ? 'Edición solicitada' : 'Creación solicitada'} · <time dateTime={fecha.toISOString()}>{fechaImagen.format(fecha)}</time>
-  </small>
+  const accion = imagen.origen ? 'Editada' : 'Creada'
+  return (
+    <small className="imagen-metadatos" title={`${accion} el ${fechaLarga.format(fecha)}`}>
+      {quien && `${quien} · `}
+      {accion} <time dateTime={fecha.toISOString()}>{(corta ? fechaCorta : fechaLarga).format(fecha)}</time>
+    </small>
+  )
 }
