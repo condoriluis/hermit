@@ -117,7 +117,7 @@ export const en: Textos<typeof es> = {
   quitarSeleccion: 'Clear selection',
   primeraPublicacion: 'First post',
   ritmo: 'Schedule',
-  ritmoDe: 'Posting schedule',
+  ritmoDe: 'Publishing schedule',
   tuRitmo: (resumen) => `Your schedule${resumen && `: ${resumen}`}`,
   lunMieVie: 'Monday, Wednesday and Friday',
   fechasAMano: 'Set dates by hand',

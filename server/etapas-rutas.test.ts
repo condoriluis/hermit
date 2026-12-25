@@ -302,7 +302,7 @@ test('en inglés, el mismo avance: cambian el nombre que se enseña y lo que se 
     en.finales?.map((f) => f.ruta),
     ['out/final.mp4']
   )
-  assert.equal((await pedir('no-esta/etapas')).datos.error, 'It doesn’t exist')
+  assert.equal((await pedir('no-esta/etapas')).datos.error, 'Not found')
 })
 
 test('el avance sin editor, sin etapas y sin nada hecho', async () => {

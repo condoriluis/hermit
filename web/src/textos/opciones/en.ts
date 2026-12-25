@@ -68,7 +68,7 @@ export const en: Textos<typeof es> = {
     caduca: (dia) => `The token expires on ${dia}. Generate another one and paste it with “Change key”.`,
     titulo: 'Key',
     cambiar: 'Change key',
-    ver: 'See your keys ↗',
+    ver: 'View your keys ↗',
     anadir: 'Add key',
     pega: 'Paste your key',
     probando: 'Testing…',
@@ -123,7 +123,7 @@ export const en: Textos<typeof es> = {
     porQue:
       'Your computer doesn’t have an NVIDIA card that can handle Whisper, so right now it transcribes your voice on the processor, slowly. Parakeet does it about five times faster, with the same timing for each word. It downloads once (about 670 MB), and you can keep working in the meantime.',
     acelerandoEquipo: 'Speeding up your computer…',
-    ultimaFallo: (error) => `It failed last time: ${error}`,
+    ultimaFallo: (error) => `The last attempt failed: ${error}`,
     masRapido: 'Transcribe your voice about five times faster',
     acelerarHermit: '↑ Speed up Hermit on your computer',
     preguntaAcelerar: 'Speed up Hermit on your computer?',

@@ -5,7 +5,7 @@ import type { es } from './es.ts'
 const hora = (ms: number) => new Date(ms).toLocaleTimeString(idioma(), { hour: 'numeric', minute: '2-digit' })
 
 export const en: Textos<typeof es> = {
-  sinCuenta: 'No Google account is connected. Connect one in Settings → Voice or add one in Settings → Google Flow.',
+  sinCuenta: 'No Google account is connected. Connect one in Settings → Voice, or add one in Settings → Google Flow.',
   pausa: (hasta) =>
     `Google Flow has temporarily limited image generation. Try again after ${hora(hasta)} or choose ChatGPT.`,
   cancelada: 'You canceled this image.',
@@ -16,7 +16,7 @@ export const en: Textos<typeof es> = {
   sinOriginal: 'The original image isn’t available.',
   chatgptInvalida: 'ChatGPT returned an invalid image file.',
   sinDerechos:
-    'To send images to Flow (as references or frames), first confirm that you have the rights to them in Settings → Google Flow. Nothing was generated.',
+    'To send images to Flow (references or frames), first confirm that you have the rights to them, in Settings → Google Flow. Nothing was generated.',
   descripcion: 'Write a description of up to 4,000 characters.',
   opciones: 'Choose an available style, model, and aspect ratio.',
   orquestador: 'Choose a prompt model from the list.',

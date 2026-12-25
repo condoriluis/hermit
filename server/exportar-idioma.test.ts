@@ -173,7 +173,7 @@ test('los errores salen en el idioma de la app; los que lee el agente, siempre e
     datos: { error: 'This video isn’t being exported.', clave: 'exportar.noSeExporta' }
   })
   assert.deepEqual(await leer('/api/recortes', fuera), {
-    error: 'Outside the folders of your videos and images',
+    error: 'Outside the folders of your finished work',
     clave: 'exportar.fueraDeTusPiezas'
   })
   const comoAntes = { error: 'Fuera de las carpetas de tus piezas' }
