@@ -26,7 +26,8 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 SKILL = AQUI.parent
-sys.path.append(str(SKILL.parent / "video-base" / "scripts"))  # al final: hacer.py importa este
+sys.path.append(str(AQUI))  # los dos al final: hacer.py importa este
+sys.path.append(str(SKILL.parent / "video-base" / "scripts"))
 import dibujos  # noqa: E402
 from bancos import revisar_item  # noqa: E402
 from comp import Comp, esc, fr  # noqa: E402
@@ -113,27 +114,28 @@ class Medidas:
         self.em_cifra = CIFRA[tono]
         self.em = EM[self.fuente]
         u, v = self.u, self.v
+        # En vertical, 760 px centrados: lo que dejan libre los botones de la derecha.
         # Lo que se ve sin que lo tapen la interfaz de las aplicaciones ni los subtítulos.
         self.arriba, self.abajo = (230 * u, 1330 * u) if v else (64 * u, 850 * u)
         self.rotulo = (760 * u, 64 * u, 2)
-        self.pie = ((780 if v else 1300) * u, 54 * u, 3 if v else 2)
-        self.chat_ancho = (840 if v else 1060) * u
+        self.pie = ((760 if v else 1300) * u, 54 * u, 3 if v else 2)
+        self.chat_ancho = (760 if v else 1060) * u
         self.globo = (self.chat_ancho - 60 * u) * 0.82 - 60 * u, 44 * u, 4
 
     def cifra(self, texto: str, forma: str) -> tuple[float, float, str]:
         """El ancho de la caja de la cifra (en la medida de su fuente en `EM`), su letra, la más grande que entra, y su fuente."""
         u = self.u
-        ancho, tope = {"calendario": (520, 330), "reloj": (640, 240), "recibo": (560, 170),
-                       "numero": (820 if self.v else 1500, 360)}[forma]
+        ancho, tope = {"calendario": (520, 330), "reloj": (640, 240), "recibo": (630, 170),
+                       "numero": (760 if self.v else 1500, 360)}[forma]
         fuente = "JetBrains Mono" if forma == "reloj" else self.fuente
         em = EM[fuente] if forma == "reloj" else self.em_cifra
         return ancho * u * EM[fuente] / em, min(tope * u, ancho * u / (em * max(1, len(texto)))), fuente
 
     def giro(self, frase: str) -> tuple[float, float, int]:
         """La caja del giro: tan grande como deje su palabra más larga."""
-        an = (840 if self.v else 1560) * self.u
+        an = (760 if self.v else 1560) * self.u
         larga = max([len(p) for p in frase.split()] or [1])
-        return an, min((200 if self.v else 190) * self.u, max(110 * self.u, an / (self.em * max(4, larga)))), 4 if self.v else 3
+        return an, min((160 if self.v else 190) * self.u, max(110 * self.u, an / (self.em * max(4, larga)))), 4 if self.v else 3
 
     def alto_chat(self, mensajes: list[dict]) -> float:
         an, tam, _ = self.globo
@@ -284,7 +286,7 @@ def revisar(datos: dict, proyecto: Path, ancho: int, alto: int, con_post: bool =
             if e.get("forma") is not None and e["forma"] not in FORMAS:
                 errores.append(f"{que}: `forma` es {', '.join(FORMAS)}")
             texto = _texto(e, "cifra", que, 12, errores, "falta `cifra`: la fecha, la hora, la suma o el número")
-            if texto and m.cifra(texto, forma)[1] < 96 * m.u:
+            if texto and m.cifra(texto, forma)[1] < 72 * m.u:
                 errores.append(f"{que}: `cifra` es muy larga para verse grande («{texto}»): deja el número y pasa lo demás a `pie`")
             cabe(que, "arriba", _texto(e, "arriba", que, 24, errores), (560 * m.u, 62 * m.u, 1))
             cabe(que, "pie", _texto(e, "pie", que, 70, errores), m.pie)
@@ -665,7 +667,7 @@ class Escenas:
         if k:
             c.at(f'tl.fromTo("#{cam}",{{y:70,opacity:0}},{{y:0,opacity:1,duration:0.35,ease:"power3.out",immediateRender:false}},{fr(e["t0"]):.4f});')
         for p in tomas(e)[1:]:
-            c.at(f'tl.set("#{cam}",{{scale:{1 + 0.05 * (1 + p["n"] % 2):.2f},transformOrigin:"50% 60%"}},{fr(p["t0"]):.4f});')
+            c.at(f'tl.set("#{cam}",{{scale:{1 + 0.04 * (1 + p["n"] % 2):.2f},transformOrigin:"50% 60%"}},{fr(p["t0"]):.4f});')
         for bid, g in ids:
             c.at(f'tl.fromTo("#{bid}",{{scale:0.6,opacity:0}},{{scale:1,opacity:1,duration:0.26,ease:"back.out(1.5)",immediateRender:false}},{fr(g["t"]):.4f});')
 
@@ -674,8 +676,8 @@ class Escenas:
         self.fondo(k, e, z, suyos)
         con_texto = bool(str(e.get("rotulo") or "").strip())
         if suyos:
-            an, al = (720 * u, 820 * u) if v else (900 * u, 660 * u)
-            x = (c.ancho - an) / 2 if v or not con_texto else 80 * u
+            an, al = (720 * u, 820 * u) if v else (860 * u, 660 * u)
+            x = (c.ancho - an) / 2 if v or not con_texto else 100 * u
             y = (270 if con_texto else 340) * u if v else 118 * u
             lugar = f"left:{x:.0f}px;top:{y:.0f}px;width:{an:.0f}px;height:{al:.0f}px"
             for j, (src, item, dura) in enumerate(suyos):
@@ -708,7 +710,7 @@ class Escenas:
         if v:
             self.rotulo(k, e, z + 8, f"left:0;right:0;justify-content:center;top:{min(pie, 1150 * u):.0f}px")
         else:
-            self.rotulo(k, e, z + 8, f"left:{1090 * u:.0f}px;top:0;height:{880 * u:.0f}px;align-items:center;width:{780 * u:.0f}px")
+            self.rotulo(k, e, z + 8, f"left:{1040 * u:.0f}px;top:0;height:{880 * u:.0f}px;align-items:center;width:{780 * u:.0f}px")
 
     def cifra(self, k, e, z, suyos):
         c, m, u = self.c, self.m, self.m.u
@@ -732,7 +734,7 @@ class Escenas:
         elif forma == "reloj":
             cuerpo = f'<div class="hn-reloj" id="{fid}">{rotulo}{numero}</div>'
         elif forma == "recibo":
-            cuerpo = (f'<div class="hn-recibo" id="{fid}" style="width:{690 * u:.0f}px">{rotulo}<div class="raya"></div>{numero}<div class="raya"></div>'
+            cuerpo = (f'<div class="hn-recibo" id="{fid}" style="width:{746 * u:.0f}px">{rotulo}<div class="raya"></div>{numero}<div class="raya"></div>'
                       f'<div class="barras"></div></div>')
         else:
             cuerpo = f'<div class="hn-numero" id="{fid}" style="display:flex;flex-direction:column;align-items:center">{rotulo}{numero}<div class="regla"></div></div>'
@@ -777,7 +779,7 @@ def estilo_de_voz(tono: str, ancho: int, alto: int) -> tuple[dict, int]:
     from subtitulos import ESTILOS
     _, _, _, parte = VOCES[VESTIDO[tono]["voz"]]
     v = alto > ancho
-    medir = ancho - (160 if v else 420)
+    medir = ancho - (200 if v else 420)
     letra = min(ancho, alto) * parte
     return {**ESTILOS[VESTIDO[tono]["voz"]], "palabras": 3 if v else 5, "tam_v": letra / medir, "tam_h": letra / medir}, medir
 
