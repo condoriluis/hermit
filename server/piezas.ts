@@ -48,7 +48,6 @@ import {
   imagenAVideo,
   imagenDe,
   MODOS_IMAGEN_VIDEO,
-  PISTA_NO_VALE,
   pistasDeBiblioteca,
   ponerCategoria,
   previaMusica,
@@ -215,7 +214,7 @@ export async function piezasApi(
   // «Añadir música» en Opciones → Música: el archivo (cuerpo crudo, como `/api/upload`) cae en `data/musica/`.
   if (url.pathname === '/api/musica/subir' && req.method === 'POST') {
     const guardada = await subirPista(req, url.searchParams.get('name') ?? '')
-    if (!guardada) return json(res, 400, { error: PISTA_NO_VALE })
+    if (!guardada) return responderError(res, falla(400, 'exportar', 'pistaNoVale'))
     return json(res, 200, { ok: true, pista: guardada })
   }
   // La categoría de una pista en Opciones → Música (`data/musica/categorias.json`).

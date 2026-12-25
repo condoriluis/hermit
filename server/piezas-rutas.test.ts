@@ -490,6 +490,7 @@ test('la biblioteca de música: la lista, la previa, el archivo, subir una y su 
   const malSubida = await pedir('/api/musica/subir?name=a.exe', {})
   assert.equal(malSubida.estado, 400)
   assert.match(malSubida.datos.error, /^Sube un audio de verdad/)
+  assert.equal(malSubida.datos.clave, 'exportar.pistaNoVale')
 
   deMentira.sonido = escribir(join(raiz, 'a.wav'), 'suena')
   for (const ruta of ['/api/musica/previa?pista=a.mp3&seg=7', '/api/musica/sonido?pista=a.mp3']) {
