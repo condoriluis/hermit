@@ -29,9 +29,11 @@ en `/api/redes/programar`. Sin Facebook conectado, un cuadrado ni se ofrece.
 
 En `server/redes/publicaciones-facebook.ts`; los comentarios de las páginas, en `comentarios-facebook.ts`.
 
-- La card `facebook-posts` («Publicación para Facebook») convierte un tema en post de texto, foto o enlace y lo programa
-  en una página: la skill escribe `publicacion.md`/`.json`, genera `portada.png` y corre
-  `scripts/programar.mjs`, que sube la imagen y llama a la API. Queda en «Mis publicaciones» con su estado real.
+- La card `facebook-posts` («Publicación para Facebook») convierte un tema en post de texto, foto o enlace y lo deja como
+  borrador: la skill escribe `publicacion.md`/`.json`, genera `portada.png` y corre `scripts/lista.mjs`, que sube la
+  imagen y guarda el borrador en «Mis publicaciones» (si ya lo había, lo actualiza). Ahí la persona elige las páginas y lo
+  programa. `scripts/programar.mjs` pone el post en la cola de verdad: solo se corre si el dueño pide con esas palabras
+  que lo programes.
 - La cola vive en el Worker (`fb/posts/` en R2): `PUT/GET/DELETE /fb/posts/<ref>` y `PUT /fb/fotos/<ref>` (imagen
   cruda, hasta 8 MB). El cron la suelta a su hora: `/{page}/feed` para texto y enlace, `/{page}/photos` para foto.
   `GET /fb/posts` arma la lista con los metadatos de R2, sin bajar un objeto por publicación; lo de antes de ese cambio,
