@@ -98,3 +98,8 @@
 .cuadro-tarjetas { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 4px; padding: 3.4cqw; background: var(--panel-2); font-size: 5.4cqw; font-weight: 800; color: var(--text); }
 .cuadro-tarjetas > div { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
 .cuadro-tarjetas > div > div { position: relative; display: grid; place-items: center; overflow: hidden; border-radius: 3px; background: var(--bg); }
+/* Si dos opciones no caben en el renglón, cada una va en el suyo en vez de salirse del Inspector; y una cifra no se
+   parte. */
+.rec-inspector .rec-inspector-trans { display: flex; flex-wrap: wrap; }
+.rec-inspector-trans > .entrada-opcion { flex: 1 1 calc(50% - 3px); min-width: min-content; }
+.rec-inspector .rec-campo-fila b { white-space: nowrap; }

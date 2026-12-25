@@ -1,6 +1,7 @@
 /** Lo que comparten el servidor (`server/subtitulos.ts`) y la card «Subtítulos» (`web/src/Subtitulos.tsx`). */
 
 import ANCHOS from '../skills/video-base/assets/fonts/anchos.json' with { type: 'json' }
+import { textos } from './textos/index.ts'
 
 export type EstiloSubtitulos = 'resaltada' | 'clasicos'
 
@@ -15,20 +16,62 @@ export const OPCIONES_SUBTITULOS = {
   estilo: [
     {
       value: 'resaltada',
-      label: 'Palabra resaltada',
-      detalle: 'Pocas palabras grandes; la que se dice, en el color de Hermit'
+      get label() {
+        return textos('editor').subtitulos.resaltada
+      },
+      get detalle() {
+        return textos('editor').subtitulos.resaltadaDetalle
+      }
     },
-    { value: 'clasicos', label: 'Clásicos', detalle: 'Una o dos líneas blancas, como en una película' }
+    {
+      value: 'clasicos',
+      get label() {
+        return textos('editor').subtitulos.clasicos
+      },
+      get detalle() {
+        return textos('editor').subtitulos.clasicosDetalle
+      }
+    }
   ],
   tamano: [
-    { value: 'mediano', label: 'Mediano' },
-    { value: 'chico', label: 'Chico' },
-    { value: 'grande', label: 'Grande' }
+    {
+      value: 'mediano',
+      get label() {
+        return textos('editor').subtitulos.mediano
+      }
+    },
+    {
+      value: 'chico',
+      get label() {
+        return textos('editor').subtitulos.chico
+      }
+    },
+    {
+      value: 'grande',
+      get label() {
+        return textos('editor').subtitulos.grande
+      }
+    }
   ],
   posicion: [
-    { value: 'abajo', label: 'Abajo' },
-    { value: 'centro', label: 'Al centro' },
-    { value: 'arriba', label: 'Arriba' }
+    {
+      value: 'abajo',
+      get label() {
+        return textos('editor').subtitulos.abajo
+      }
+    },
+    {
+      value: 'centro',
+      get label() {
+        return textos('editor').subtitulos.centro
+      }
+    },
+    {
+      value: 'arriba',
+      get label() {
+        return textos('editor').subtitulos.arriba
+      }
+    }
   ]
 } as const satisfies {
   [K in keyof OpcionesSubtitulos]: readonly { value: OpcionesSubtitulos[K]; label: string; detalle?: string }[]
