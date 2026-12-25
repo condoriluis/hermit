@@ -36,6 +36,14 @@ test('las dos preguntas del instalador están en los dos idiomas que lleva', () 
   }
 })
 
+test('el primer idioma que aparece en instalador.nsh es el primero de los que lleva: el de quien no usa ninguno', () => {
+  const lleva = /installerLanguages: \[(.*)\]/.exec(leer('compilar.mjs'))?.[1].match(/\w+/g) ?? []
+  assert.deepEqual(
+    [...new Set(cadenas.map((c) => c.idioma))],
+    lleva.map((l) => LCID[l])
+  )
+})
+
 test('en español, las preguntas dicen lo de siempre', () => {
   assert.deepEqual(
     cadenas.filter((c) => c.idioma === LCID.es_ES).map((c) => c.texto),
