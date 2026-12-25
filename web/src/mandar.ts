@@ -1,6 +1,7 @@
 import { api } from './api'
 import { mensaje as porQue } from '../../shared/errores.ts'
 import { guardarPendiente, leerContexto, ponerReferencia, referenciaDe } from './contexto-estudio'
+import { textos } from './textos/index.ts'
 import { toast } from './Toast'
 
 /**
@@ -52,8 +53,7 @@ export function mandar(sessionId: string, mensaje: Mensaje, conLoElegido: ConLoE
   const guardado = guardarPendiente(sessionId)
   const envio = (async () => {
     const [bien] = await Promise.all([guardado, Promise.allSettled(anteriores)])
-    if (!bien)
-      throw new Error('No pude guardar lo que editaste en el video, así que no mandé el mensaje. Inténtalo otra vez.')
+    if (!bien) throw new Error(textos('composer').edicionSinGuardar)
     const respuesta = await api(`/api/sessions/${sessionId}/send`, { ...mensaje, estudio })
     if (conLoElegido === 'va' && referencia && referenciaDe(sessionId) === referencia) ponerReferencia(sessionId)
     for (const f of [...(oyentes.get(sessionId) ?? [])]) f()
@@ -62,8 +62,8 @@ export function mandar(sessionId: string, mensaje: Mensaje, conLoElegido: ConLoE
     .catch((e) => {
       // Quien lo mandó dice el error en su sitio; si ya se cambió de hilo, no hay dónde verlo.
       if (contexto && !leerContexto(sessionId) && porQue(e))
-        toast.error(`No salió tu mensaje: «${mensaje.text.slice(0, 60)}»`, {
-          descripcion: `${porQue(e)} Vuelve a su hilo para mandarlo otra vez.`,
+        toast.error(textos('composer').noSalio(mensaje.text.slice(0, 60)), {
+          descripcion: textos('composer').vuelveASuHilo(porQue(e)),
           duracion: 0
         })
       throw e

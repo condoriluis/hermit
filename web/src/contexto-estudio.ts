@@ -5,6 +5,7 @@ import { mmss } from '../../shared/formato'
 import type { LineaDeVoz, ResultadoPosiciones } from '../../shared/recortes'
 import type { NombreIcono } from './Iconos'
 import type { AudioClip, Clip, TextoClip } from './LineaDeTiempo'
+import { textos } from './textos/index.ts'
 
 /**
  * Lo que el usuario tiene delante en el estudio, fuera del estado de React. `Estudio` pone la fase y la etapa; `Editor`,
@@ -196,6 +197,7 @@ export function elegidoEnEditor(s: SeleccionEditor, l: LineaDelEditor): Elegido 
       const desde = seg(v.tramos[0]?.en ?? S[eff.findIndex((e) => e.c.nombre === v.clip)] ?? 0)
       return {
         tipo: 'elemento',
+        // texto-fijo: lo lee el agente, con `lugar`
         que: 'línea de voz',
         texto: v.texto,
         lugar: `línea ${v.indice + 1} del clip ${v.clip}`,
@@ -220,6 +222,7 @@ export function elegidoEnEditor(s: SeleccionEditor, l: LineaDelEditor): Elegido 
 }
 
 /** El icono de lo elegido, en la etiqueta y en el globo. */
+// texto-fijo: nombres de iconos
 export const ICONO_ELEGIDO: Record<Elegido['tipo'], NombreIcono> = {
   clip: 'claqueta',
   union: 'transicion',
@@ -233,30 +236,38 @@ export const ICONO_ELEGIDO: Record<Elegido['tipo'], NombreIcono> = {
   tramo: 'tramo'
 }
 
-const NOMBRE_CAPA = {
-  audio: 'Audio',
-  texto: 'Texto',
-  imagen: 'Imagen',
-  efecto: 'Efecto',
-  sub: 'Subtítulo'
+/** Lo que es un elemento va en el mensaje con su palabra en español, que lee el agente. Aquí, cómo se le dice a la persona. */
+// texto-fijo: claves del diccionario
+const QUE: Record<string, keyof ReturnType<typeof textos<'composer'>>['elegido']['que']> = {
+  texto: 'texto',
+  imagen: 'imagen',
+  video: 'video',
+  '3D': 'tresD',
+  dibujo: 'dibujo',
+  forma: 'forma',
+  elemento: 'elemento',
+  'línea de voz': 'lineaDeVoz'
 }
-const citar = (nombre: string, texto?: string) => (texto?.trim() ? `${nombre} «${texto.trim()}»` : nombre)
 
 /** Lo elegido en pocas palabras, sin sus segundos: así la etiqueta no cambia al recortarlo o moverlo. */
 export function nombreElegido(e: Elegido): string {
+  const t = textos('composer').elegido
+  const citar = (nombre: string, texto?: string) => (texto?.trim() ? t.conTexto(nombre, texto.trim()) : nombre)
   switch (e.tipo) {
     case 'clip':
-      return `Clip ${e.clipId}${e.mas?.length ? ` y ${e.mas.length} más` : ''}`
+      return t.clip(e.clipId, e.mas?.length ?? 0)
     case 'union':
-      return `Unión de ${e.entre[0]} y ${e.entre[1]}`
+      return t.union(e.entre[0], e.entre[1])
     case 'escena':
-      return `Escena ${e.n}`
-    case 'elemento':
-      return citar(`${e.que.charAt(0).toUpperCase()}${e.que.slice(1)}`, e.texto)
+      return t.escena(e.n)
+    case 'elemento': {
+      const que = Object.hasOwn(QUE, e.que) ? t.que[QUE[e.que]] : `${e.que.charAt(0).toUpperCase()}${e.que.slice(1)}`
+      return citar(que, e.texto)
+    }
     case 'tramo':
-      return 'Tramo'
+      return t.tramo
     default:
-      return citar(NOMBRE_CAPA[e.tipo], e.texto)
+      return citar(t.capas[e.tipo], e.texto)
   }
 }
 

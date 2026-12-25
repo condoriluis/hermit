@@ -8,6 +8,7 @@ import { build } from 'esbuild'
 import { type Browser, chromium, type Page } from 'playwright-core'
 import { startAcp } from '../../server/acp.ts'
 import type { Adaptador, AgentOptions, AgentRun } from '../../server/agent.ts'
+import { ponerIdioma } from '../../shared/idioma.ts'
 import { chromiumDelSistema } from '../../server/chromium.ts'
 import { Sessions } from '../../server/sessions.ts'
 import type { AgentEvent, Entrega, SessionMeta } from '../../shared/types.ts'
@@ -250,6 +251,21 @@ test('lo que Hermit guarda en cola se marca, y se lee de uno en uno y en su orde
   assert.deepEqual(filas(events), filas(sin))
 })
 
+test('la marca de un mensaje sigue el idioma de la app', (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  const antes = { ...TEXTO_MARCA }
+  assert.equal(antes['entre-pasos'], 'Lo leerá entre pasos')
+  ponerIdioma('en')
+  assert.deepEqual(
+    { ...TEXTO_MARCA },
+    {
+      'entre-pasos': 'The agent will read it between steps',
+      'al-acabar': 'Queued: the agent will read it when this turn ends',
+      enviado: 'Sent'
+    }
+  )
+})
+
 /* El compositor de verdad en un Chromium. No descarga nada: sin uno en la computadora, se salta. */
 const CHROME = [process.env.HERMIT_CHROME, chromium.executablePath(), chromiumDelSistema(true)].find(
   (ruta) => ruta && existsSync(ruta)
@@ -263,6 +279,8 @@ import { flushSync } from 'react-dom'
 import { Composer } from './Composer'
 import { abrirCapa } from './capas'
 import { ultimoMensaje } from './composer-teclas'
+import { ponerIdioma } from '../../shared/idioma'
+window.idioma = (i) => flushSync(() => ponerIdioma(i))
 window.enviados = []
 window.paradas = 0
 window.eventos = []
@@ -326,6 +344,7 @@ type Ventana = {
   eventos: AgentEvent[]
   pon(n: { running?: boolean; encima?: boolean }): void
   dialogo(): void
+  idioma(i: string): void
 }
 const abrir = async (p: { running?: boolean; encima?: boolean } = {}, eventos: AgentEvent[] = []) => {
   await pagina.goto('http://hermit.test/')
@@ -467,6 +486,72 @@ test('en la página: ↑ con algo escrito mueve el cursor; vacío y sin mensajes
   await abrir()
   await pagina.keyboard.press('ArrowUp')
   assert.equal(await campoDe().innerText(), '')
+})
+
+test('en la página: cambiar de idioma con algo escrito no toca el texto, el foco ni lo que sale', {
+  skip
+}, async () => {
+  const text = '/video-corto mira https://hermit.test/a?b=1 y "/h/data/attachments/17-guion.pdf"'
+  await abrir({}, [de(text, { images: ['/h/data/attachments/1-a.png'] })])
+  await pagina.keyboard.press('ArrowUp')
+  await pagina.keyboard.press('End')
+  // El adjunto ya deja un espacio detrás.
+  await pagina.keyboard.type('uno')
+  const escrito = await campoDe().innerText()
+  const titulo = () => pagina.locator('.field .chip').first().getAttribute('title')
+  assert.equal(await titulo(), 'Skill: /video-corto')
+  await pagina.evaluate(() => (window as unknown as Ventana).idioma('en'))
+  assert.equal(await campoDe().getAttribute('aria-label'), 'Message to the agent')
+  assert.equal(await campoDe().innerText(), escrito)
+  // El cursor sigue donde estaba.
+  await pagina.keyboard.type(' dos')
+  assert.equal(await campoDe().innerText(), `${escrito} dos`)
+  assert.equal(await pagina.locator('.composer .thumb').count(), 1)
+  await pagina.keyboard.press('Enter')
+  assert.deepEqual((await ver()).enviados, [{ text: `${text} uno dos`, images: ['/h/data/attachments/1-a.png'] }])
+})
+
+test('en la página: cambiar de idioma a mitad de un dictado no lo corta ni pierde lo dicho', { skip }, async () => {
+  const dictado = '**/api/dictado'
+  await pagina.route(dictado, (r) => r.fulfill({ json: { disponible: true } }))
+  try {
+    await abrir()
+    await campoDe().pressSequentially('Antes')
+    // Micrófono, grabador y servidor de mentira.
+    await pagina.evaluate(`
+      const stream = new AudioContext().createMediaStreamDestination().stream
+      Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => stream } })
+      window.MediaRecorder = class {
+        static isTypeSupported = () => true
+        state = 'inactive'
+        start() { this.state = 'recording' }
+        stop() { this.state = 'inactive' }
+      }
+      window.WebSocket = class {
+        static OPEN = 1
+        readyState = 1
+        constructor() { window.dice = (d) => this.onmessage({ data: JSON.stringify(d) }) }
+        send() {}
+        close() { this.readyState = 3 }
+      }
+    `)
+    await pagina.locator('.dictado-boton').click()
+    await pagina.waitForFunction(() => 'dice' in window)
+    const dice = (d: object) => pagina.evaluate((d) => (window as unknown as { dice(d: object): void }).dice(d), d)
+    await dice({ tipo: 'listo' })
+    await dice({ tipo: 'texto', texto: 'hola mun', final: false })
+    await pagina.locator('.dictado', { hasText: 'Escuchando' }).waitFor()
+    await pagina.evaluate(() => (window as unknown as Ventana).idioma('en'))
+    await pagina.locator('.dictado', { hasText: 'Listening' }).waitFor()
+    assert.equal(await campoDe().innerText(), 'Antes hola mun')
+    await dice({ tipo: 'texto', texto: 'hola mundo.', final: true })
+    await dice({ tipo: 'texto', texto: 'Y más.', final: true })
+    await dice({ tipo: 'fin' })
+    await pagina.locator('.dictado-boton.quieto').waitFor()
+    assert.equal(await campoDe().innerText(), 'Antes hola mundo. Y más.')
+  } finally {
+    await pagina.unroute(dictado)
+  }
 })
 
 // El último: el reloj simulado se queda en la página.

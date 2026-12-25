@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { ponerIdioma } from '../../shared/idioma.ts'
 import type { Resumen } from './eventos.ts'
 import { gastoDelHilo } from './gasto-del-hilo.ts'
 
@@ -47,4 +48,20 @@ test('el botón lleva el costo; sin costo, lo primero que haya', () => {
   assert.deepEqual(enBoton(todo), ['Costo'])
   assert.deepEqual(enBoton({ ...nada, ms: 9000, out: 10 }), ['Tiempo de trabajo'])
   assert.deepEqual(enBoton({ ...nada, out: 10 }), ['Tokens escritos'])
+})
+
+test('en inglés sale igual, y el botón sigue llevando el costo', (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  ponerIdioma('en')
+  const datos = gastoDelHilo({ ...todo, sinCosto: 1, flowCreditos: 1 })
+  assert.deepEqual(
+    datos.map((d) => d.nombre),
+    ['Working time', 'Cost', 'Google Flow', 'Tokens read', 'Tokens written']
+  )
+  assert.equal(datos[2].valor, '1 credit')
+  assert.match(datos[1].nota ?? '', /^Not counting one turn with no cost/)
+  assert.deepEqual(
+    datos.filter((d) => d.enBoton).map((d) => d.nombre),
+    ['Cost']
+  )
 })

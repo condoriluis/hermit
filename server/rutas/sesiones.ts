@@ -12,7 +12,7 @@ import type { ServerResponse } from 'node:http'
 import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
 import { leerEstudio } from '../../shared/contexto-estudio.ts'
-import { mensaje } from '../../shared/errores.ts'
+import { errorDe, mensaje } from '../../shared/errores.ts'
 import { dos } from '../../shared/formato.ts'
 import { paraMandar, salidaDe, sinSalidasLargas } from '../../shared/historial.ts'
 import { avisoDeVideos } from '../../shared/limites.ts'
@@ -21,14 +21,15 @@ import { type Card, esDeVideo } from '../../shared/types.ts'
 import { carpetasDelHilo, dentroDe, moverProyectos, rutaReal } from '../borrar-hilo.ts'
 import { carpetaDePieza } from '../carpeta-de-pieza.ts'
 import { tituloCorto } from '../claude.ts'
-import { mismaCwd, NO_SE_BORRO, seEscribe } from '../carpetas.ts'
+import { mismaCwd, seEscribe } from '../carpetas.ts'
 import { estadoRecursos } from '../gobernador.ts'
-import { cuerpo as body, json as send } from '../http.ts'
+import { cuerpo as body, falla, responderError, json as send } from '../http.ts'
 import { permite } from '../permisos.ts'
 import { huellaGuardada, olvidarMedidas } from '../recortes/proyecto.ts'
 import type { Peticion, Ruta } from '../rutas.ts'
 import type { Sessions } from '../sessions.ts'
 import { skillRef } from '../skills.ts'
+import { textos } from '../textos/index.ts'
 import type { Contexto } from './contexto.ts'
 
 /** `masDeDos`: el usuario ya confirmó el aviso de videos; `api.ts` lo añade al cuerpo y vuelve a pedir. */
@@ -56,16 +57,16 @@ export function rutasSesionesCrear(c: Contexto): Ruta[] {
       manejador: async ({ req, res }) => {
         const input = await body(req, Crear)
         const card = c.cards().find((t) => t.id === input.cardId)
-        if (!card) return (send(res, 404, { error: 'No existe esa card' }), true)
-        if (card.soloCreador && !permite('privadas'))
-          return (send(res, 403, { error: 'Esa card es solo del creador de Hermit.' }), true)
+        if (!card) return responderError(res, falla(404, 'composer', 'sinCard'))
+        if (card.soloCreador && !permite('privadas')) return responderError(res, falla(403, 'composer', 'soloCreador'))
         if (esDeVideo(card) && pideConfirmar(c.sessions, res, input.masDeDos)) return true
         mkdirSync(card.cwd, { recursive: true })
         // Uno que sale de Ideas se llama como la idea (su línea `Título:`); los demás, como su primer mensaje, hasta que
         // llegue el título corto.
         const titulo = /^Título: (.+)$/m.exec(input.text)?.[1].trim()
         const title =
-          (titulo ?? input.text.split('\n')[0]).slice(0, 80) || (input.images?.length ? 'Imagen' : card.title)
+          (titulo ?? input.text.split('\n')[0]).slice(0, 80) ||
+          (input.images?.length ? textos('composer').imagen : card.title)
         // Cada pieza nueva (un video, un artículo) nace con su carpeta, como las de un lote: la skill la crea con el nombre
         // que trae la línea `Carpeta:`. Una card sin `produce` es una herramienta y trabaja en `cwd`, sin carpeta propia.
         const nueva = card.produce ? carpetaDePieza(c.sessions, card, title) : undefined // panel de etapas
@@ -100,11 +101,10 @@ export function rutasSesionesCrear(c: Contexto): Ruta[] {
       manejador: async ({ req, res }) => {
         const input = await body(req, Lote)
         const card = c.cards().find((t) => t.id === input.cardId)
-        if (!card?.lote) return (send(res, 404, { error: 'Esa card no hace lotes' }), true)
-        if (card.soloCreador && !permite('privadas'))
-          return (send(res, 403, { error: 'Esa card es solo del creador de Hermit.' }), true)
+        if (!card?.lote) return responderError(res, falla(404, 'composer', 'sinLotes'))
+        if (card.soloCreador && !permite('privadas')) return responderError(res, falla(403, 'composer', 'soloCreador'))
         const n = input.enlaces.length
-        if (n < 2) return (send(res, 400, { error: 'Un lote lleva al menos dos enlaces' }), true)
+        if (n < 2) return responderError(res, falla(400, 'composer', 'pocosEnlaces'))
         // Todos los videos del lote copian a la misma carpeta, cada uno con el nombre de la suya.
         if (pideConfirmar(c.sessions, res, input.masDeDos, n)) return true
         mkdirSync(card.cwd, { recursive: true })
@@ -195,11 +195,8 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
       manejador: async ({ res, p: [id] }) => {
         const found = await c.sessions.historial(id)
         // Lo que no cambia nada va como hueco (`paraMandar`), y las salidas largas se piden al abrir su fila.
-        send(
-          res,
-          found ? 200 : 404,
-          found ? { ...found, events: paraMandar(sinSalidasLargas(found.events)) } : { error: 'No existe' }
-        )
+        if (!found) return responderError(res, falla(404, 'composer', 'noExiste'))
+        send(res, 200, { ...found, events: paraMandar(sinSalidasLargas(found.events)) })
       }
     },
     {
@@ -208,11 +205,8 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
       ruta: /^\/api\/sessions\/([\w-]+)\/salida$/,
       manejador: async ({ res, url, p: [id] }) => {
         const found = await c.sessions.historial(id)
-        send(
-          res,
-          found ? 200 : 404,
-          found ? { output: salidaDe(found.events, url.searchParams.get('tool') ?? '') } : { error: 'No existe' }
-        )
+        if (!found) return responderError(res, falla(404, 'composer', 'noExiste'))
+        send(res, 200, { output: salidaDe(found.events, url.searchParams.get('tool') ?? '') })
       }
     },
     {
@@ -221,7 +215,8 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
       ruta: /^\/api\/sessions\/([\w-]+)$/,
       manejador: ({ res, p: [id] }) => {
         const found = c.sessions.get(id)
-        send(res, found ? 200 : 404, found ?? { error: 'No existe' })
+        if (!found) return responderError(res, falla(404, 'composer', 'noExiste'))
+        send(res, 200, found)
       }
     },
     {
@@ -253,8 +248,9 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
         // Una línea, del largo de los títulos que salen del primer mensaje.
         const { title } = await body(req, Renombrar)
         const limpio = (title ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
-        if (limpio) c.sessions.rename(id, limpio)
-        send(res, limpio ? 200 : 400, limpio ? { ok: true } : { error: 'Escribe un nombre.' })
+        if (!limpio) return responderError(res, falla(400, 'composer', 'sinNombre'))
+        c.sessions.rename(id, limpio)
+        send(res, 200, { ok: true })
       }
     },
     {
@@ -278,7 +274,7 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
           c.sessions.compactar(id)
           send(res, 200, { ok: true })
         } catch (error) {
-          send(res, 409, { error: mensaje(error) })
+          send(res, 409, errorDe(error))
         }
       }
     },
@@ -288,12 +284,12 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
       ruta: /^\/api\/sessions\/([\w-]+)\/deshacer-turno$/,
       manejador: async ({ req, res, p: [id] }) => {
         const { turno, accion } = await body(req, DeshacerTurno)
-        if (!c.sessions.meta(id)) return (send(res, 404, { error: 'No existe' }), true)
+        if (!c.sessions.meta(id)) return responderError(res, falla(404, 'composer', 'noExiste'))
         let hecho: ReturnType<Sessions['deshacerTurno']>
         try {
           hecho = c.sessions.deshacerTurno(id, turno, accion)
         } catch (error) {
-          return (send(res, 409, { error: mensaje(error) }), true)
+          return (send(res, 409, errorDe(error)), true)
         }
         // El Editor abierto lo recibe como una edición del agente.
         const proyecto = hecho.carpeta
@@ -319,14 +315,15 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
         // Sin el archivo que espera su etapa, no se abre un turno nuevo; «generar la voz» lo pide con `permitirEspera`.
         const bloqueo = c.sessions.bloqueoEspera(id, input.text, input.images, input)
         if (bloqueo) {
-          send(res, 409, { error: bloqueo })
+          const { clave, datos } = c.sessions.faltaArchivo(id, input.text, input.images, input) ?? {}
+          send(res, 409, { error: bloqueo, clave, datos })
           return true
         }
         try {
           c.sessions.steer(id, input.text, input.images, input)
           send(res, 200, { ok: true })
         } catch (error) {
-          send(res, 409, { error: mensaje(error) })
+          send(res, 409, errorDe(error))
         }
       }
     },
@@ -360,7 +357,7 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
         try {
           c.sessions.setModel(id, model, effort)
         } catch (error) {
-          return (send(res, 400, { error: mensaje(error) }), true)
+          return (send(res, 400, errorDe(error)), true)
         }
         send(res, 200, { ok: true })
       }
@@ -377,11 +374,9 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
       const conArchivos = action === 'borrado' && method === 'POST'
       const hilo = c.sessions.meta(id)
       if (!hilo)
-        return send(
-          res,
-          method === 'POST' ? 200 : 404,
-          method === 'POST' ? { ok: true } : { error: 'Este chat ya se eliminó.' }
-        )
+        return method === 'POST'
+          ? send(res, 200, { ok: true })
+          : responderError(res, falla(404, 'composer', 'yaEliminado'))
       const mirar = conArchivos || method === 'GET'
       const imagenes = mirar && hilo.imagenEstudio ? c.generarFlow.archivosDelHilo(hilo.imagenEstudio) : undefined
       const videos =
@@ -393,7 +388,7 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
       c.sessions.remove(id, () => {
         if (!conArchivos) return
         if (videos.length) {
-          if (videos.some((carpeta) => seEscribe(carpeta, c.escribiendo()))) throw new Error(NO_SE_BORRO)
+          if (videos.some((carpeta) => seEscribe(carpeta, c.escribiendo()))) throw falla(409, 'composer', 'noSeBorro')
           // Un video que espera subirse a Redes o a YouTube no se borra: la subida se quedaría sin archivo.
           const enCola = [...c.publicar.rutasEnCola(), ...(c.subirLargos?.rutasEnCola() ?? [])]
           if (
@@ -403,28 +398,19 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
               )
             )
           )
-            throw new Error('Hay un video en cola de publicación. Retíralo de la cola antes de eliminar sus archivos.')
+            throw falla(409, 'composer', 'enCola')
           movidas = moverProyectos(videos)
         } else if (imagenes) movidas = c.generarFlow.moverImagenesDelHilo(imagenes)
       })
     } catch (error) {
       movidas?.restaurar()
-      return send(res, 409, { error: mensaje(error) })
+      return send(res, 409, errorDe(error))
     }
     // Lo que estaba en uso se queda anotado y se borra solo después (`porBorrar`): al abrir Hermit o en el siguiente borrado.
     const quedan = (await movidas?.limpiar()) ?? []
     c.porBorrar.anotar(quedan)
     void c.porBorrar.reintentar()
-    send(
-      res,
-      200,
-      quedan.length
-        ? {
-            ok: true,
-            aviso: 'El chat se eliminó. Algunos archivos estaban en uso: se borran solos en cuanto se suelten.'
-          }
-        : { ok: true }
-    )
+    send(res, 200, quedan.length ? { ok: true, aviso: textos('composer').quedanArchivos } : { ok: true })
     return true
   }
 }
