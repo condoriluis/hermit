@@ -9,6 +9,7 @@ import { chromiumDelSistema } from '../../server/chromium.ts'
 import { ponerIdioma } from '../../shared/idioma.ts'
 import type { AgentEvent, CambioArchivo, CambiosTurno } from '../../shared/types.ts'
 import { aDonde, resumirCambios, type Sitios } from './fin-de-turno.ts'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 type Que = CambioArchivo['que']
 const lista = (que: Que, ...rutas: string[]): CambioArchivo[] => rutas.map((ruta) => ({ ruta, que }))
@@ -236,7 +237,7 @@ after(() => navegador?.close())
 
 async function abrir(events: AgentEvent[], { ancho = 380, como = '' } = {}): Promise<Page> {
   const p = await (await navegador.newContext({ viewport: { width: ancho, height: 600 } })).newPage()
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   await p.route('**/*', (r) => {
     const { pathname } = new URL(r.request().url())
     if (pathname === '/')

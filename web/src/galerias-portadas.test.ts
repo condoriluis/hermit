@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import test, { after, before } from 'node:test'
 import { build } from 'esbuild'
 import type { Browser } from 'playwright-core'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
  * Las portadas de «Mis videos», «Mis artículos» y «Mis presentaciones» en Chromium, con los componentes y las hojas de
@@ -62,7 +63,7 @@ const piezas = (tipo: string) =>
 async function abrir(pagina: string, tipo: string) {
   const contexto = await navegador.newContext({ viewport: { width: 1280, height: 800 } })
   const p = await contexto.newPage()
-  p.setDefaultTimeout(5000)
+  p.setDefaultTimeout(ESPERA)
   const chicas: number[] = []
   const grandes: number[] = []
   await p.addInitScript('globalThis.__name = (f) => f')
