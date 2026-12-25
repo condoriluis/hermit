@@ -10,6 +10,7 @@ import type { OverlayTexto } from '../../shared/recortes.ts'
 import { ESPERA } from './navegador-de-prueba.ts'
 import { en } from './textos/editor/en.ts'
 import { es } from './textos/editor/es.ts'
+import { es as lineaEs } from './textos/linea/es.ts'
 
 /**
  * El inspector de una foto o un clip del estilo (issue 662) en Chromium, con sus hojas y un servidor de mentira que
@@ -25,6 +26,8 @@ import { createRoot } from 'react-dom/client'
 import { ponerIdioma } from '../../shared/idioma'
 import { cambiarMaterial } from '../../shared/recortes-acciones'
 import { MaterialDelEstilo } from './Editor'
+import { LineaDeTiempo } from './LineaDeTiempo'
+import { crearReloj } from './Monitor'
 import { ToastContainer } from './Toast'
 ${[...readFileSync(join(import.meta.dirname, 'main.tsx'), 'utf8').matchAll(/^import '\.\/[\w-]+\.css'/gm)].map((m) => m[0]).join('\n')}
 ponerIdioma(window.caso.idioma)
@@ -37,7 +40,10 @@ function Pagina() {
     <ToastContainer />
   </div>
 }
-createRoot(document.getElementById('root')).render(<Pagina />)
+const nada = () => {}
+const Linea = () => <LineaDeTiempo sessionId="s" duracion={4} gesto={false} reloj={crearReloj()} playing={false} escenas={[]} piezas={[]} pistas={[]}
+  audios={[]} textos={window.caso.linea} sinEscenas="" onIr={nada} onRango={nada} onEscena={nada} onPieza={nada} editar={{ alLado: nada }} />
+createRoot(document.getElementById('root')).render(window.caso.linea ? <Linea /> : <Pagina />)
 `
 
 let navegador: Browser
@@ -89,6 +95,7 @@ type Caso = {
   estado?: number
   idioma?: Idioma
   otro?: boolean
+  linea?: object[]
   ancho?: number
 }
 async function abrir(caso: Caso = {}) {
@@ -114,7 +121,7 @@ async function abrir(caso: Caso = {}) {
   })
   await p.goto('http://hermit.test/')
   await p.addScriptTag({ content: js })
-  await p.waitForSelector('.rec-material')
+  await p.waitForSelector(caso.linea ? '.texto-clip' : '.rec-material')
   return { p, pedidas }
 }
 const material = (p: Page) =>
@@ -209,4 +216,21 @@ test('en un inspector angosto nada se sale ni se pisa, en los dos idiomas', { sk
     assert.deepEqual(medidas, { sobra: 0, pisa: false }, idioma)
     await p.context().close()
   }
+})
+
+test('en la línea de tiempo, lo que se cambia lo dice; lo que aún no, sigue como antes', { skip }, async () => {
+  const fila = { tipo: 'texto', capa: 'material', texto: 'a.jpg', desde: 0, hasta: 3, fija: true }
+  const linea = [
+    { ...fila, id: 'a', seCambia: true },
+    { ...fila, id: 'b', seCambia: true, cambiada: true, aviso: es.faltaSuArchivo },
+    { ...fila, id: 'c' }
+  ]
+  const { p } = await abrir({ linea })
+  const dice = await p.locator('.texto-clip').evaluateAll((t) => t.map((x) => x.getAttribute('title')))
+  assert.deepEqual(dice, [
+    lineaEs.capaSeCambia('a.jpg'),
+    `${lineaEs.capaSeCambia('a.jpg')} · ${es.faltaSuArchivo}`,
+    lineaEs.capaFija('a.jpg')
+  ])
+  await p.context().close()
 })

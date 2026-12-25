@@ -114,6 +114,7 @@ export const en: Textos<typeof es> = {
   imagen: (nombre) => `Image “${nombre}”`,
   efecto: (nombre) => `Effect “${nombre}”`,
   capaFija: (texto) => `${texto} · from the style, not editable yet`,
+  capaSeCambia: (texto) => `${texto} · from the style: replace the file in the inspector`,
   capaDelEstilo: (texto) => `${texto} · from the style`,
   capaCambiada: (texto) => `${texto} · from the style, changed`,
   escenaAyuda: 'Click: select it to ask for a change',

@@ -117,6 +117,7 @@ export const es = {
   imagen: (nombre: string) => `Imagen «${nombre}»`,
   efecto: (nombre: string) => `Efecto «${nombre}»`,
   capaFija: (texto: string) => `${texto} · del estilo, aún no se edita`,
+  capaSeCambia: (texto: string) => `${texto} · del estilo: ponle otro archivo en el inspector`,
   capaDelEstilo: (texto: string) => `${texto} · del estilo`,
   capaCambiada: (texto: string) => `${texto} · del estilo, cambiada`,
   escenaAyuda: 'Clic: elegirla para pedir un cambio',

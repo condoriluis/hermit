@@ -1766,7 +1766,7 @@ export function Editor(props: PropsDeVideo) {
       ...(t.capa ? { capa: t.capa } : {}),
       ...(t.ref && t.editable ? { delEstilo: true, cambiada: capaCambiada(t) } : {}),
       // Una foto o un clip del estilo (issue 662): se cambia en el inspector, pero su tramo no se mueve aquí.
-      ...(t.material ? { cambiada: true } : {}),
+      ...(t.hueco ? { seCambia: true, cambiada: !!t.material } : {}),
       ...(t.falta || t.sinSitio ? { aviso: t.falta ? tx.faltaSuArchivo : tx.materialSinSitio(t.sinSitio ?? '') } : {}),
       ...(avisosDeCapas.has(t.id) ? { aviso: avisosDeCapas.get(t.id)?.join(' · ') } : {})
     }))
