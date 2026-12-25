@@ -218,7 +218,9 @@ def lugar(nombre: str, w: int, h: int, tono: str, semilla: int = 0, id: str = "l
     else:  # camino
         hz = y0 - (330 * u if v else 230 * u)
         ax = cx + azar.uniform(-120, 120) * u
-        p += [_rect(0, 0, w, h, cielo), _circulo(ax, hz - 190 * u, 430 * u, suave), _circulo(ax, hz - 190 * u, 130 * u, t["astro"])]
+        # El sol, entero por encima de las montañas y dentro del cuadro también en el encuadre cercano.
+        rs, ay = (130 * u, hz - 370 * u) if v else (108 * u, hz - 300 * u)
+        p += [_rect(0, 0, w, h, cielo), _circulo(ax, ay, 430 * u, suave), _circulo(ax, ay, rs, t["astro"])]
         for color, alto, desfase in ((t["pared"], 190, 0), (t["pared2"], 96, 1)):
             puntos, n = [(0, h)], 9
             for k in range(n + 1):
@@ -271,7 +273,7 @@ def _cabeza(x: float, y: float, r: float, pelo: str, piel: str, color_pelo: str,
     return cuello + orejas + casco
 
 
-def _persona(x: float, base: float, e: float, pose: str, quien: dict, t: dict) -> str:
+def _persona(x: float, base: float, e: float, pose: str, quien: dict, t: dict, lado: int = 1) -> str:
     """Una persona de espaldas. `pose`: `espaldas` (de los hombros a la cabeza, cerca) o `pie` (entera, sobre `base`)."""
     piel = PIELES[quien.get("piel") or "media"]
     ropa = t[quien.get("ropa") or "media"]
@@ -288,20 +290,34 @@ def _persona(x: float, base: float, e: float, pose: str, quien: dict, t: dict) -
         contraluz = f'<g transform="translate({_n(9 * e)} {_n(-7 * e)})">{cuerpo}fill="{t["luz"]}" opacity=".85"/></g>'
         tela = f'{cuerpo}fill="{ropa}"/>{pliegues}'
         return contraluz + tela + _cabeza(x, cy, r, pelo, piel, color_pelo, ropa)
-    # De pie, entera: 640 de alto con e = 1.
-    r = 46 * e
-    cy = base - 590 * e
-    piernas = "".join(f'<path d="M{_n(x + d * 8 * e)} {_n(base - 290 * e)}L{_n(x + d * 78 * e)} {_n(base - 290 * e)}L{_n(x + d * 64 * e)} {_n(base - 14 * e)}'
-                      f'L{_n(x + d * 20 * e)} {_n(base - 14 * e)}Z" fill="{t["sombra"]}"/>'
-                      + _rect(x + (12 if d > 0 else -74) * e, base - 22 * e, 62 * e, 22 * e, t["sombra"], 9 * e) for d in (-1, 1))
-    brazos = "".join(_trazo(f"M{_n(x + d * 92 * e)} {_n(base - 478 * e)}Q{_n(x + d * 122 * e)} {_n(base - 380 * e)} {_n(x + d * 104 * e)} {_n(base - 276 * e)}",
-                            ropa, 44 * e) + _circulo(x + d * 103 * e, base - 254 * e, 19 * e, piel) for d in (-1, 1))
-    torso = (f'<path d="M{_n(x - 104 * e)} {_n(base - 480 * e)}Q{_n(x - 60 * e)} {_n(base - 522 * e)} {_n(x)} {_n(base - 520 * e)}T{_n(x + 104 * e)} '
-             f'{_n(base - 480 * e)}L{_n(x + 88 * e)} {_n(base - 270 * e)}Q{_n(x)} {_n(base - 256 * e)} {_n(x - 88 * e)} {_n(base - 270 * e)}Z" ')
+    # De pie, entera: 640 de alto con e = 1. Una mano cae y la otra va al bolsillo de `lado`: dos brazos iguales y
+    # tiesos parecen un muñeco.
+    def va(puntos: str, d: int = 1) -> str:
+        """Un trazado escrito con el centro en 0 y el suelo en 0, puesto en su sitio; `d` lo refleja."""
+        fuera = []
+        for x_y in puntos.split():
+            letra = x_y[0] if x_y[0].isalpha() else ""
+            px, _, py = x_y[len(letra):].partition(",")
+            fuera.append(letra + (f"{_n(x + d * float(px) * e)} {_n(base + float(py) * e)}" if py else ""))
+        return " ".join(fuera)
+
+    r = 45 * e
+    cy = base - 592 * e
+    piernas = "".join(
+        f'<path d="{va("M0,-292 L70,-292 C72,-190 60,-120 57,-16 L25,-16 C25,-120 18,-190 0,-236 Z", d)}" fill="{t["sombra"]}"/>'
+        f'<path d="{va("M21,-2 C19,-24 30,-30 41,-30 C54,-30 64,-22 63,-2 Z", d)}" fill="{t["sombra"]}"/>' for d in (-1, 1))
+    cae = "M58,-514 C96,-506 108,-470 110,-420 C112,-372 110,-330 105,-280 L79,-280 C80,-340 78,-390 66,-440 Z"
+    bolsillo = "M58,-514 C98,-506 110,-468 122,-404 C128,-376 126,-362 114,-344 L84,-286 L58,-302 L88,-368 C84,-400 76,-424 66,-440 Z"
+    mano = f'<path d="{va("M81,-284 L103,-284 C107,-262 104,-240 92,-238 C80,-240 78,-262 81,-284 Z", -lado)}" fill="{piel}"/>'
+    brazos = mano + f'<path d="{va(cae, -lado)}" fill="{ropa}"/><path d="{va(bolsillo, lado)}" fill="{ropa}"/>'
+    # Donde el brazo se separa del cuerpo.
+    pliegues = (_trazo(va("M72,-452 C82,-400 82,-340 80,-290", -lado), "#000", 4 * e, ' opacity=".2"')
+                + _trazo(va("M72,-452 C80,-424 86,-396 88,-370 L64,-312", lado), "#000", 4 * e, ' opacity=".2"')
+                + _trazo(va("M-46,-276 Q0,-266 46,-276"), "#000", 4 * e, ' opacity=".14"'))
+    torso = f'<path d="{va("M-24,-534 C-44,-522 -66,-518 -84,-498 C-76,-440 -70,-390 -72,-340 L-75,-268 Q0,-254 75,-268 L72,-340 C70,-390 76,-440 84,-498 C66,-518 44,-522 24,-534 Z")}" '
     contraluz = f'<g transform="translate({_n(6 * e)} {_n(-4 * e)})">{torso}fill="{t["luz"]}" opacity=".8"/></g>'
-    pliegue = _trazo(f"M{_n(x)} {_n(base - 440 * e)}V{_n(base - 280 * e)}", "#000", 4 * e, ' opacity=".14"')
-    piso = f'<ellipse cx="{_n(x)}" cy="{_n(base)}" rx="{_n(150 * e)}" ry="{_n(16 * e)}" fill="#000" opacity=".32"/>'
-    return piso + piernas + contraluz + brazos + f'{torso}fill="{ropa}"/>' + pliegue + _cabeza(x, cy, r, pelo, piel, color_pelo, ropa)
+    piso = f'<ellipse cx="{_n(x)}" cy="{_n(base)}" rx="{_n(120 * e)}" ry="{_n(14 * e)}" fill="#000" opacity=".32"/>'
+    return piso + piernas + contraluz + f'{torso}fill="{ropa}"/>' + brazos + pliegues + _cabeza(x, cy, r, pelo, piel, color_pelo, ropa)
 
 
 def personas(quienes: list[dict], pose: str, w: int, h: int, tono: str) -> str:
@@ -326,8 +342,8 @@ def personas(quienes: list[dict], pose: str, w: int, h: int, tono: str) -> str:
         dentro = falda + dentro
     else:
         e, base = u * (1.12 if v else 1.0), suelo_de(w, h) + 70 * u
-        aparte = 190 * e
-        dentro = "".join(_persona(cx + d * aparte, base, e, pose, q, t) for d, q in zip((-1, 1) if dos else (0,), quienes))
+        aparte = 176 * e
+        dentro = "".join(_persona(cx + d * aparte, base, e, pose, q, t, d or 1) for d, q in zip((-1, 1) if dos else (0,), quienes))
     return f'<svg class="hn-lugar" viewBox="0 0 {w} {h}" width="{w}" height="{h}" xmlns="http://www.w3.org/2000/svg">{dentro}</svg>'
 
 

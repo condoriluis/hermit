@@ -42,6 +42,7 @@ FORMAS = ("calendario", "reloj", "recibo", "numero")
 TOPE = 3.8  # segundos que aguanta un encuadre: la regla es un cambio cada 4 como mucho
 RITMO = 3.0  # palabras por segundo, para estimar sin voz (DURACION.md)
 MATERIAL_TOPE = 8.0  # lo que aguanta una sola foto o clip, ya con sus otros encuadres
+ENTRA = 0.3  # lo que tarda una escena en tapar a la anterior; hasta entonces no sale nada encima de su fondo
 T_POST = 3.0  # lo que dura la tarjeta de un hilo real, sobre la primera escena
 
 # Lo que cambia con el tono además de la paleta (dibujos.TONOS): la letra de los textos (familia, archivo de
@@ -120,7 +121,7 @@ class Medidas:
         self.rotulo = (760 * u, 64 * u, 2)
         self.pie = ((760 if v else 1300) * u, 54 * u, 3 if v else 2)
         self.chat_ancho = (760 if v else 1060) * u
-        self.globo = (self.chat_ancho - 60 * u) * 0.82 - 60 * u, 44 * u, 4
+        self.globo = (self.chat_ancho - 60 * u) * 0.88 - 60 * u, (52 if v else 48) * u, 4
 
     def cifra(self, texto: str, forma: str) -> tuple[float, float, str]:
         """El ancho de la caja de la cifra (en la medida de su fuente en `EM`), su letra, la más grande que entra, y su fuente."""
@@ -135,7 +136,7 @@ class Medidas:
         """La caja del giro: tan grande como deje su palabra más larga."""
         an = (760 if self.v else 1560) * self.u
         larga = max([len(p) for p in frase.split()] or [1])
-        return an, min((160 if self.v else 190) * self.u, max(110 * self.u, an / (self.em * max(4, larga)))), 4 if self.v else 3
+        return an, min((150 if self.v else 190) * self.u, max(110 * self.u, an / (self.em * max(4, larga)))), 4 if self.v else 3
 
     def alto_chat(self, mensajes: list[dict]) -> float:
         an, tam, _ = self.globo
@@ -370,18 +371,25 @@ def estimar(escenas: list[dict], dichas: list[str]) -> tuple[list[dict], float]:
     return con_tiempos(escenas, [{**a, "t0": i / RITMO} for a, i in zip(lista, indices)], total), total
 
 
-def repartir(e: dict) -> None:
+def entrada(e: dict) -> float:
+    """Lo que tarda en entrar una escena, en cuadros enteros: `ENTRA`, o menos si la escena es muy corta."""
+    return max(1, round(min(ENTRA, (e["t1"] - e["t0"]) * 0.35) * 30)) / 30
+
+
+def repartir(e: dict, abre: bool = False) -> None:
     """El `t` de cada mensaje de un chat: el de su palabra o, sin ella, repartido entre los que sí la dicen."""
     globos = e.get("mensajes") or []
     if not globos:
         return
     fin = e["t0"] + (e["t1"] - e["t0"]) * 0.75
     t = {j: g["t"] for j, g in enumerate(globos) if "t" in g}
-    t.setdefault(0, min([e["t0"] + 0.15, fin, *t.values()]))
+    # El primero, ya en pantalla si el chat abre el video; si no, cuando su tarjeta ha entrado.
+    pronto = e["t0"] if abre else min(e["t0"] + entrada(e) + 0.15, fin)
+    t.setdefault(0, min([pronto, *t.values()]))
     t.setdefault(len(globos) - 1, max(fin, *t.values()))
     for j, g in enumerate(globos):
         a, b = max(i for i in t if i <= j), min(i for i in t if i >= j)
-        g["t"] = t[a] if a == b else t[a] + (t[b] - t[a]) * (j - a) / (b - a)
+        g["t"] = max(pronto, t[a] if a == b else t[a] + (t[b] - t[a]) * (j - a) / (b - a))
 
 
 def con_tiempos(escenas: list[dict], anclados: list[dict], total: float) -> list[dict]:
@@ -396,7 +404,7 @@ def con_tiempos(escenas: list[dict], anclados: list[dict], total: float) -> list
         e["t0"] = 0.0 if k == 0 else e["t0"]
     for k, e in enumerate(fuera):
         e["t1"] = max(fuera[k + 1]["t0"] if k + 1 < len(fuera) else total, e["t0"] + 1 / 30)
-        repartir(e)
+        repartir(e, abre=k == 0)
     return fuera
 
 
@@ -501,7 +509,11 @@ class Escenas:
         self.lisos = 0  # los fondos que puso el director: van variando
 
     # ---- piezas comunes
-    def entra(self, id: str, k: int, t0: float) -> None:
+    def sale(self, k: int, e: dict) -> float:
+        """Desde cuándo se ve lo que va sobre el fondo de una escena: cuando el fondo ya tapó a la anterior."""
+        return fr(e["t0"]) + entrada(e) if k and e["trato"] != "giro" else e["t0"]
+
+    def entra(self, id: str, k: int, e: dict) -> None:
         """Cómo tapa una escena a la anterior: solo recorte u opacidad, que no chocan con el encuadre."""
         if not k:
             return
@@ -514,7 +526,7 @@ class Escenas:
             "diagonal": ({"clipPath": "polygon(0% 0%, 0% 0%, -40% 100%, -40% 100%)"}, {"clipPath": "polygon(0% 0%, 140% 0%, 100% 100%, -40% 100%)"}),
         }[VESTIDO[self.tono]["entra"]]
         js = lambda d: "{" + ",".join(f"{x}:{y!r}" for x, y in d.items())  # noqa: E731
-        self.c.at(f'tl.fromTo("#{id}",{js(de)}}},{js(a)},duration:0.3,ease:"power2.inOut",immediateRender:false}},{fr(t0):.4f});')
+        self.c.at(f'tl.fromTo("#{id}",{js(de)}}},{js(a)},duration:{entrada(e):.4f},ease:"power2.inOut",immediateRender:false}},{fr(e["t0"]):.4f});')
 
     def camara(self, sel: str, pasos: list[dict], k: int, foco=None, var: bool = False, suave: float = 1.0) -> None:
         """Cada encuadre de una cosa, con su acercamiento lento. `var`: por la variable `--hn-zoom` (los clips)."""
@@ -538,13 +550,13 @@ class Escenas:
         estilo = ' style="filter:blur(14px) brightness(.6)"' if borroso else ""
         id = self.c.clip(e["t0"], self.cola(e), f'<div class="hn-cam" id="{cam}"{estilo}>{svg}</div>', z, pieza="adorno")
         self.camara(f"#{cam}", tomas(e), k, foco)
-        self.entra(id, k, e["t0"])
+        self.entra(id, k, e)
         if encima:
             # La persona va en su propia capa: se acerca un poco más que el lugar y da profundidad.
             cam2 = self.c.uid("cam")
             id2 = self.c.clip(e["t0"], self.cola(e), f'<div class="hn-cam" id="{cam2}">{encima}</div>', z + 1, pieza="adorno")
             self.camara(f"#{cam2}", tomas(e), k, foco, suave=1.16)
-            self.entra(id2, k, e["t0"])
+            self.entra(id2, k, e)
 
     def fondo(self, k: int, e: dict, z: int, fotos: list[tuple[str, dict]]) -> bool:
         """
@@ -563,7 +575,7 @@ class Escenas:
             self.dibujo(k, e, z, dibujos.lugar(dibujo, self.c.ancho, self.c.alto, self.tono, self.semilla + k, f"l{k}"), borroso=True)
             return True
         id = self.c.clip(e["t0"], self.cola(e), f'<div class="hn-fondo t-{self.tono}{" oscuro" if turno else ""}"></div>', z, pieza="adorno")
-        self.entra(id, k, e["t0"])
+        self.entra(id, k, e)
         return bool(turno)
 
     def foto(self, k: int, e: dict, z: int, src: str, item: dict, pasos: list[dict], borroso: bool = False, luz: str = "",
@@ -572,12 +584,12 @@ class Escenas:
         estilo = f"--hn-foco:{foco[0] * 100:.0f}% {foco[1] * 100:.0f}%;" if foco else ""
         if borroso:
             estilo += "filter:blur(16px) brightness(.72);"
-        fin = self.cola(e) if pasos[-1]["t1"] >= e["t1"] - 1e-6 else pasos[-1]["t1"]
+        fin = self.cola(e) if pasos[-1]["t1"] >= e["t1"] - 1 / 60 else pasos[-1]["t1"]
         id = self.c.clip(pasos[0]["t0"], fin, f'<div class="hn-cam" id="{cam}" style="{estilo}"><img src="{esc(src)}"></div>{luz}', z,
                          pieza="material")
         self.camara(f"#{cam}", pasos, k + pasos[0]["j"], foco)
         if entra:
-            self.entra(id, k, e["t0"])
+            self.entra(id, k, e)
 
     def clip(self, k: int, e: dict, z: int, src: str, item: dict, pasos: list[dict], dura: float, caja_css: str = "", entra: bool = True) -> None:
         """Un clip, una capa por encuadre: sigue donde iba, vuelve a su `desde` si se acaba y va más lento si es corto."""
@@ -589,13 +601,13 @@ class Escenas:
             v = vel if largo * vel <= util else max(0.4, util / largo)
             if va + largo * v > dura + 0.02:
                 va = desde
-            fin = self.cola(e) if p["t1"] >= e["t1"] - 1e-6 else p["t1"]
+            fin = self.cola(e) if p["t1"] >= e["t1"] - 1 / 60 else p["t1"]
             x, y = (foco[0] * 100, foco[1] * 100) if foco else ENCUADRES[p["n"] % len(ENCUADRES)][2:]
             id = self.c.video(p["t0"], fin, src, va, z, velocidad=v, pieza="material",
                               style=f"--hn-zoom:1;--hn-foco:{x:.0f}% {y:.0f}%;{caja_css}")
             self.camara(f"#{id}", [p], k + p["j"], foco, var=True)
-            if entra and p["t0"] <= e["t0"] + 1e-6:
-                self.entra(id, k, e["t0"])
+            if entra and p["t0"] <= e["t0"] + 1 / 60:
+                self.entra(id, k, e)
             va += largo * v
 
     def material(self, k: int, e: dict, z: int, suyos: list, luz: str = "") -> None:
@@ -604,7 +616,7 @@ class Escenas:
             if es_clip(item):
                 self.clip(k, e, z + j, src, item, pasos, dura, entra=j == 0)
                 if luz:
-                    self.c.clip(pasos[0]["t0"], pasos[-1]["t1"], luz, z + 5, pieza="velo")
+                    self.c.clip(max(pasos[0]["t0"], self.sale(k, e)), self.cola(e) if j == len(suyos) - 1 else pasos[-1]["t1"], luz, z + 5, pieza="velo")
             else:
                 self.foto(k, e, z + j, src, item, pasos, luz=luz, entra=j == 0)
 
@@ -615,11 +627,12 @@ class Escenas:
         an, tam, n = self.m.rotulo
         letra = letra_de(texto, tam, an, self.m.em, n) or math.ceil(tam * 0.7)
         rid = self.c.uid("r")
-        id = self.c.clip(e["t0"], e["t1"], f'<div class="hn-rotulo t-{self.tono}" style="{lugar}">'
+        t0 = self.sale(k, e)
+        id = self.c.clip(t0, self.cola(e), f'<div class="hn-rotulo t-{self.tono}" style="{lugar}">'
                          f'<div id="{rid}" style="font-size:{letra}px;max-width:{an + 80 * self.m.u:.0f}px;box-sizing:border-box"'
                          f'{caja(an, tam, self.m.fuente, n)}>{esc(texto)}</div></div>', z, pieza="texto")
-        self.c.at(f'tl.fromTo("#{id} .hn-rotulo",{{x:-46,opacity:0}},{{x:0,opacity:1,duration:0.4,ease:"power3.out",immediateRender:false}},'
-                  f'{fr(min(e["t0"] + 0.22, e["t1"] - 0.1)):.4f});')
+        if k:
+            self.c.at(f'tl.fromTo("#{id} .hn-rotulo",{{x:-46,opacity:0}},{{x:0,opacity:1,duration:0.35,ease:"power3.out",immediateRender:false}},{t0:.4f});')
 
     def esquina(self, k: int, derecha: bool = False) -> str:
         """Dónde va el rótulo: arriba o abajo, según la historia y la escena; siempre donde nada lo tapa."""
@@ -655,12 +668,24 @@ class Escenas:
         c, m, u = self.c, self.m, self.m.u
         self.fondo(k, e, z, suyos)
         an, tam, n = m.globo
+        t0, antes = self.sale(k, e), None
         globos, ids = [], []
         for g in e["mensajes"]:
+            # Antes de cada respuesta, «escribiendo»: la tarjeta crece con lo que llega y nunca espera medio vacía.
+            desde = fr(t0 + 0.1 if antes is None else antes + 0.5)
+            if g["de"] == "otro" and g["t"] - desde >= 0.5:
+                pid = c.uid("p")
+                globos.append(f'<div class="hn-b otro hn-escribe" id="{pid}" style="display:none"><i></i><i></i><i></i></div>')
+                c.at(f'tl.set("#{pid}",{{display:"flex"}},{desde:.4f});')
+                c.at(f'tl.set("#{pid}",{{display:"none"}},{fr(g["t"]):.4f});')
+                for n in range(int((g["t"] - desde) / 0.3)):
+                    for i in range(3):
+                        c.at(f'tl.set("#{pid} i:nth-child({i + 1})",{{opacity:{1 if n % 3 == i else 0.35}}},{fr(desde + n * 0.3):.4f});')
+            antes = g["t"]
             bid = c.uid("b")
             ids.append((bid, g))
             letra = letra_de(g["texto"], tam, an, EM["Inter mixta"], n) or math.ceil(tam * 0.7)
-            globos.append(f'<div class="hn-b {g["de"]}" id="{bid}" style="font-size:{letra}px;opacity:0"{caja(an, tam, "Inter mixta", n)}>{esc(g["texto"])}</div>')
+            globos.append(f'<div class="hn-b {g["de"]}" id="{bid}" style="font-size:{letra}px;display:none"{caja(an, tam, "Inter mixta", n)}>{esc(g["texto"])}</div>')
         t = self.t
         cara = (f'<svg viewBox="0 0 74 74"><circle cx="37" cy="37" r="37" fill="{t["media"]}"/><path d="M8 60Q10 45 37 45T66 60A37 37 0 0 1 8 60Z" fill="{t["clara"]}"/>'
                 f'<circle cx="37" cy="30" r="14" fill="{t["sombra"]}"/></svg>')
@@ -668,19 +693,23 @@ class Escenas:
         arriba = m.arriba + max(0.0, (m.abajo - m.arriba - alto) / 2)
         cam = c.uid("chat")
         nombre = letra_de(e["con"], 46 * u, m.chat_ancho - 190 * u, EM["Inter mixta"], 1) or round(33 * u)
-        c.clip(e["t0"], e["t1"], f'<div class="hn-chat" id="{cam}" style="left:{(c.ancho - m.chat_ancho) / 2:.0f}px;top:{arriba:.0f}px;width:{m.chat_ancho:.0f}px">'
+        c.clip(t0, self.cola(e), f'<div class="hn-chat" id="{cam}" style="left:{(c.ancho - m.chat_ancho) / 2:.0f}px;top:{arriba:.0f}px;width:{m.chat_ancho:.0f}px">'
                f'<div class="hn-chat-cab">{cara}<div style="font-size:{nombre}px"{caja(m.chat_ancho - 190 * u, 46 * u, "Inter mixta")}>{esc(e["con"])}</div></div>'
                f'<div class="hn-chat-lista">{"".join(globos)}</div></div>', z + 8, pieza="tarjeta")
         if k:
-            c.at(f'tl.fromTo("#{cam}",{{y:70,opacity:0}},{{y:0,opacity:1,duration:0.35,ease:"power3.out",immediateRender:false}},{fr(e["t0"]):.4f});')
+            c.at(f'tl.fromTo("#{cam}",{{y:70,opacity:0}},{{y:0,opacity:1,duration:0.3,ease:"power3.out",immediateRender:false}},{t0:.4f});')
         for p in tomas(e)[1:]:
-            c.at(f'tl.set("#{cam}",{{scale:{1 + 0.04 * (1 + p["n"] % 2):.2f},transformOrigin:"50% 60%"}},{fr(p["t0"]):.4f});')
+            c.at(f'tl.set("#{cam}",{{scale:{1 + 0.04 * (1 + p["n"] % 2):.2f},transformOrigin:"50% 0%"}},{fr(p["t0"]):.4f});')
         for bid, g in ids:
+            c.at(f'tl.set("#{bid}",{{display:"block"}},{fr(g["t"]):.4f});')
+            if not k and g["t"] <= e["t0"]:
+                continue  # el que abre el video ya está en el primer cuadro
             c.at(f'tl.fromTo("#{bid}",{{scale:0.6,opacity:0}},{{scale:1,opacity:1,duration:0.26,ease:"back.out(1.5)",immediateRender:false}},{fr(g["t"]):.4f});')
 
     def objeto(self, k, e, z, suyos):
         c, u, v = self.c, self.m.u, self.m.v
         self.fondo(k, e, z, suyos)
+        t0 = self.sale(k, e)
         con_texto = bool(str(e.get("rotulo") or "").strip())
         if suyos:
             an, al = (720 * u, 820 * u) if v else (860 * u, 660 * u)
@@ -688,17 +717,19 @@ class Escenas:
             y = (270 if con_texto else 340) * u if v else 118 * u
             lugar = f"left:{x:.0f}px;top:{y:.0f}px;width:{an:.0f}px;height:{al:.0f}px"
             for j, (src, item, dura) in enumerate(suyos):
-                pasos = [p for p in tomas(e) if p["j"] == j]
+                pasos = [{**p, "t0": max(p["t0"], t0)} for p in tomas(e) if p["j"] == j and p["t1"] > t0]
+                if not pasos:
+                    continue
+                fin = self.cola(e) if j == len(suyos) - 1 else pasos[-1]["t1"]
                 if es_clip(item):
                     # El marco va debajo (su sombra y su borde) y el clip, recortado, en su mismo sitio.
-                    c.clip(pasos[0]["t0"], pasos[-1]["t1"], f'<div class="hn-marco t-{self.tono}" style="{lugar}"></div>', z + 1, pieza="adorno")
-                    corto = {**e, "t1": e["t1"] + 9}  # el clip enmarcado acaba con su escena, sin cola
-                    self.clip(k, corto, z + 2 + j, src, item, pasos, dura, entra=False,
+                    c.clip(pasos[0]["t0"], fin, f'<div class="hn-marco t-{self.tono}" style="{lugar}"></div>', z + 1, pieza="adorno")
+                    self.clip(k, e, z + 2 + j, src, item, pasos, dura, entra=False,
                               caja_css=f"inset:auto;{lugar};border-radius:{44 if self.tono == 'frio' else 0}px")
                 else:
                     cam = c.uid("cam")
                     foco = item.get("foco")
-                    c.clip(pasos[0]["t0"], pasos[-1]["t1"], f'<div class="hn-marco t-{self.tono}" style="{lugar}"><div class="hn-cam" id="{cam}"'
+                    c.clip(pasos[0]["t0"], fin, f'<div class="hn-marco t-{self.tono}" style="{lugar}"><div class="hn-cam" id="{cam}"'
                            + (f' style="--hn-foco:{foco[0] * 100:.0f}% {foco[1] * 100:.0f}%"' if foco else "")
                            + f'><img src="{esc(src)}"></div></div>', z + 2 + j, pieza="material")
                     self.camara(f"#{cam}", pasos, k + j, foco)
@@ -708,11 +739,12 @@ class Escenas:
             x = (c.ancho - lado) / 2 if v or not con_texto else 230 * u
             y = (300 if con_texto else 390) * u if v else 130 * u
             oid, cam = c.uid("o"), c.uid("cam")
-            c.clip(e["t0"], e["t1"], f'<div class="hn-cam" id="{cam}"><div class="hn-objeto" id="{oid}" style="left:{x:.0f}px;top:{y:.0f}px;width:{lado:.0f}px;'
+            c.clip(t0, self.cola(e), f'<div class="hn-cam" id="{cam}"><div class="hn-objeto" id="{oid}" style="left:{x:.0f}px;top:{y:.0f}px;width:{lado:.0f}px;'
                    f'height:{lado:.0f}px">{dibujos.objeto(e["dibujo"], self.tono)}</div></div>', z + 2, pieza="adorno")
             self.camara(f"#{cam}", tomas(e), 0, ((x + lado / 2) / c.ancho, (y + lado / 2) / c.alto), suave=0.62)
-            c.at(f'tl.fromTo("#{oid}",{{y:90,rotation:{-9 if k % 2 else 9},opacity:0}},{{y:0,rotation:0,opacity:1,duration:0.55,ease:"back.out(1.4)",'
-                 f'immediateRender:false}},{fr(e["t0"]):.4f});')
+            if k:  # el que abre el video ya está en el primer cuadro
+                c.at(f'tl.fromTo("#{oid}",{{y:90,rotation:{-9 if k % 2 else 9},opacity:0}},{{y:0,rotation:0,opacity:1,duration:0.5,ease:"back.out(1.4)",'
+                     f'immediateRender:false}},{t0:.4f});')
             pie = y + lado + 90 * u
         if v:
             self.rotulo(k, e, z + 8, f"left:0;right:0;justify-content:center;top:{min(pie, 1150 * u):.0f}px")
@@ -745,17 +777,18 @@ class Escenas:
                       f'<div class="barras"></div></div>')
         else:
             cuerpo = f'<div class="hn-numero" id="{fid}" style="display:flex;flex-direction:column;align-items:center">{rotulo}{numero}<div class="regla"></div></div>'
-        cam = c.uid("cam")
+        cam, t0 = c.uid("cam"), self.sale(k, e)
         fuera = f"color:#fff;--hn-fuerte:{self.t['voz']};--hn-tinta:#fff;" if oscuro and forma == "numero" else ""
-        c.clip(e["t0"], e["t1"], f'<div class="hn-cam" id="{cam}"><div class="hn-cifra" style="{fuera}top:{m.arriba:.0f}px;height:{m.abajo - m.arriba:.0f}px;justify-content:center">'
+        c.clip(t0, self.cola(e), f'<div class="hn-cam" id="{cam}"><div class="hn-cifra" style="{fuera}top:{m.arriba:.0f}px;height:{m.abajo - m.arriba:.0f}px;justify-content:center">'
                f'{cuerpo}{abajo}</div></div>', z + 8, pieza="tarjeta")
         self.camara(f"#{cam}", tomas(e), 0, (0.5, 0.42), suave=0.3)
         giro = {"calendario": "rotationX:-70,y:-60", "reloj": "scale:0.9", "recibo": "y:-420", "numero": "scale:1.5"}[forma]
         reposo = {"calendario": "rotationX:0,y:0", "reloj": "scale:1", "recibo": "y:0", "numero": "scale:1"}[forma]
-        c.at(f'tl.fromTo("#{fid}",{{{giro},opacity:0}},{{{reposo},opacity:1,duration:0.5,ease:"power3.out",immediateRender:false}},{fr(e["t0"]):.4f});')
-        if abajo:
+        if k:
+            c.at(f'tl.fromTo("#{fid}",{{{giro},opacity:0}},{{{reposo},opacity:1,duration:0.45,ease:"power3.out",immediateRender:false}},{t0:.4f});')
+        if abajo and k:
             c.at(f'tl.fromTo("#{cam} .pie",{{y:40,opacity:0}},{{y:0,opacity:1,duration:0.4,ease:"power2.out",immediateRender:false}},'
-                 f'{fr(min(e["t0"] + 0.45, e["t1"] - 0.1)):.4f});')
+                 f'{fr(min(t0 + 0.2, max(t0, e["t1"] - 0.1))):.4f});')
 
     def giro(self, k, e, z, suyos):
         c, m = self.c, self.m
@@ -769,7 +802,7 @@ class Escenas:
         an, tam, n = m.giro(e["frase"])
         letra = letra_de(e["frase"].strip(), tam, an, m.em, n) or math.ceil(tam * 0.7)
         gid = c.uid("g")
-        c.clip(e["t0"], e["t1"], f'<div class="hn-giro t-{self.tono}" style="top:{m.arriba:.0f}px;height:{m.abajo - m.arriba:.0f}px"><div id="{gid}" '
+        c.clip(e["t0"], self.cola(e), f'<div class="hn-giro t-{self.tono}" style="top:{m.arriba:.0f}px;height:{m.abajo - m.arriba:.0f}px"><div id="{gid}" '
                f'style="font-size:{letra}px;max-width:{an + 6:.0f}px"{caja(an, tam, m.fuente, n)}>{esc(e["frase"].strip())}</div></div>', z + 8, pieza="texto")
         c.at(f'tl.fromTo("#{gid}",{{scale:1.5,opacity:0}},{{scale:1,opacity:1,duration:0.32,ease:"expo.out",immediateRender:false}},{fr(e["t0"]):.4f});')
         for p in tomas(e):
@@ -837,6 +870,20 @@ def a_public(proyecto: Path, archivo: Path, k: int, j: int) -> str:
     return f"material/{destino.name}"
 
 
+def escala_del_post(titulo: str, ancho: int, alto: int) -> tuple[float, int]:
+    """
+    La escala de la tarjeta del hilo en horizontal y los renglones que admite su título. La de siempre (alto/1920) deja
+    ilegibles el autor y los votos: aquí, la más grande con que cabe entera por encima de los subtítulos.
+    """
+    u = alto / 1080
+    for paso in range(155, 74, -5):
+        escala = paso / 100 * u
+        renglones = int((alto * 0.79 - alto * 0.14 - 200 * escala) // (34 * escala * 1.35))
+        if 960 * escala <= ancho * 0.86 and renglones_de(titulo, 34 * escala, 884 * escala, EM["Inter mixta"]) <= renglones:
+            break
+    return escala, max(2, renglones)
+
+
 def armar(datos: dict, escenas: list[dict], archivos: list[list[Path]], proyecto: Path, ancho: int, alto: int, total: float,
           duracion=lambda _: 10.0, post: dict | None = None, subs: list | None = None, sonido: dict | None = None,
           audio: str | None = "sonido.wav") -> None:
@@ -854,9 +901,11 @@ def armar(datos: dict, escenas: list[dict], archivos: list[list[Path]], proyecto
         getattr(d, e["trato"])(k, e, 10 + k * 20, suyos)
     c.clip(0, total, '<div class="hn-velo"></div>', 1500, pieza="velo")
     if post:
-        # En horizontal, su escala de siempre (alto/1920) la deja ilegible: se le mide para que ocupe dos tercios del ancho.
-        medida = (ancho, alto) if alto > ancho else (round(ancho * 1.36), round(ancho * 1.35))
-        tarjeta_reddit(c, post, *medida, t_salida=T_POST, z=1600)
+        medida, renglones = (ancho, alto), None
+        if ancho > alto:
+            escala, renglones = escala_del_post(str(post.get("titulo") or ""), ancho, alto)
+            medida = (round(1920 * escala) + 1, round(1920 * escala))
+        tarjeta_reddit(c, post, *medida, t_salida=T_POST, z=1600, renglones=renglones)
     subtitulos(c, subs or [], tono)
     c.css += [css_del_tono(tono), (SKILL / "assets" / "escenas.css").read_text(encoding="utf-8")]
     antes = Path.cwd()
