@@ -54,6 +54,7 @@ export const en: Textos<typeof es> = {
   guardandoMp4: 'Saving the MP4',
   audioNoSuena: 'That audio is silent: unmute it or turn up its volume.',
   nadaSuena: 'There’s no sound: add music or a voice, or turn up the volume.',
+  ffmpegParado: 'FFmpeg got stuck and the export couldn’t finish. Export again; if it keeps happening, update FFmpeg.',
 
   pistaVoz: 'Voice',
   pistaMusica: 'Music',

@@ -1082,7 +1082,6 @@ def tamano_ass(familia: str, letra: float) -> float:
 
 sys.path.append(str(BASE))  # al final: esto lo importan los estilos
 from disco import guardar_json  # noqa: E402
-from hermit import ffmpeg  # noqa: E402
 from sonido import LIMPIAR  # noqa: E402  la limpieza del audio de los clips de Veo
 
 # `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit: el proyecto no depende del directorio donde se
@@ -1208,6 +1207,95 @@ def _etapa(nombre: str, desde: float, detalle: str = "") -> float:
     ahora = time.perf_counter()
     _linea(f"HERMIT_ETAPA: {nombre}|{ahora - desde:.3f}" + (f"|{detalle}" if detalle else ""))
     return ahora
+
+
+# Un FFmpeg colgado no gasta procesador ni escribe nada (7.0 y 7.1 lo hacían con el audio, #675), y no se cierra con
+# SIGTERM. Uno lento sí gasta: se mira cada segundo y solo se corta tras `QUIETO` miradas seguidas sin que avance. Se
+# cuentan miradas y no segundos: mientras la computadora duerme no se mira. Medido colgado: 0,01 s de procesador en 40 s.
+QUIETO = 120
+MINIMO_CPU = 0.25
+# Uno se quedó parado: los demás se cierran también, sin esperar a que acaben.
+_PARADO = threading.Event()
+
+
+def _cpu(p: subprocess.Popen) -> float | None:
+    """Los segundos de procesador que lleva `p`, sumados sus hilos; None si no se pueden saber."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+            t = [wintypes.FILETIME() for _ in range(4)]  # creación, salida, núcleo y usuario, en décimas de microsegundo
+            if not ctypes.windll.kernel32.GetProcessTimes(wintypes.HANDLE(int(p._handle)), *map(ctypes.byref, t)):
+                return None
+            return sum((x.dwHighDateTime << 32) + x.dwLowDateTime for x in t[2:]) / 1e7
+        if sys.platform == "darwin":
+            dice = subprocess.run(["ps", "-o", "time=", "-p", str(p.pid)], capture_output=True, text=True).stdout.strip()
+            return functools.reduce(lambda total, x: total * 60 + float(x), dice.split(":"), 0.0) if dice else None
+        campos = Path(f"/proc/{p.pid}/stat").read_text().rsplit(")", 1)[1].split()
+        return (int(campos[11]) + int(campos[12])) / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+@contextmanager
+def vigilar(procesos: list[subprocess.Popen], salida: Path) -> Iterator[None]:
+    """Mientras corre el bloque, mira que `procesos` avancen: que uno gaste procesador o que crezca `salida`. Si se
+    quedan parados (`QUIETO`), o se paró otro del export, los cierra a la fuerza y acaba sin exportar. Uno del que no
+    se sabe lo que gasta cuenta como que avanza."""
+    fin = threading.Event()
+    cortado = threading.Event()
+
+    def mira() -> None:
+        antes: dict[int, float] = {}
+        tamano, quietas = -1, 0
+        while not fin.wait(1):
+            avanza = False
+            for p in procesos:
+                if p.poll() is None:
+                    c = _cpu(p)
+                    if c is None or c - antes.get(p.pid, -1.0) >= MINIMO_CPU:
+                        avanza = True
+                        antes[p.pid] = c or 0.0
+            try:
+                ahora = salida.stat().st_size
+            except OSError:
+                ahora = -1
+            avanza, tamano = avanza or ahora != tamano, ahora
+            quietas = 0 if avanza or all(p.poll() is not None for p in procesos) else quietas + 1
+            if quietas >= QUIETO or _PARADO.is_set():
+                cortado.set()
+                for p in procesos:
+                    p.kill()
+                return
+
+    hilo = threading.Thread(target=mira, daemon=True)
+    hilo.start()
+    try:
+        yield
+    finally:
+        fin.set()
+        hilo.join()
+    if cortado.is_set():
+        with _SALIDA:
+            if not _PARADO.is_set():
+                _PARADO.set()
+                _parar("FFmpeg se quedó parado y el export no pudo acabar. Exporta otra vez; si se repite, actualiza FFmpeg.")
+        raise SystemExit("Otro FFmpeg del export se quedó parado: este también se cierra.")
+
+
+def ffmpeg(*args: str) -> None:
+    """Un FFmpeg del export, vigilado (`vigilar`). Lo último de `args` es el archivo que escribe."""
+    # -nostdin: dentro de un ciclo de la shell, ffmpeg se come la entrada del ciclo.
+    p = subprocess.Popen(["ffmpeg", "-nostdin", "-y", "-v", "error", *args])
+    try:
+        with vigilar([p], Path(args[-1])):
+            p.wait()
+    except BaseException:
+        p.kill()
+        p.wait()
+        raise
+    if p.returncode != 0:
+        raise subprocess.CalledProcessError(p.returncode, p.args)
 
 
 def ffmpeg_progreso(*args: str, total_dur: float = 0.0, pct_ini: int = 0, pct_fin: int = 100, etapa: str = "Procesando", cwd: Path | None = None, stdin=None) -> None:
@@ -1654,8 +1742,8 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
 
     Hasta la Spec 21.C era un solo grafo con imagen y audio. Ahora la imagen se hace por tramos y el audio aparte, con
     los mismos filtros: donde un `concat` juntaba imagen y audio (los pedazos de una pieza tras la tijera y, sin
-    transiciones, las piezas), cada lado lleva al otro como estaba para que el `concat` mida igual. La imagen lleva el
-    audio de verdad de sus pedazos (es barato) y el audio, una imagen vacía con los mismos cuadros (`_vacio`).
+    transiciones, las piezas), cada lado mide como si llevara al otro. La imagen lleva el audio de verdad de sus pedazos
+    (es barato) y el audio, el silencio que le faltaba para llegar a los cuadros de su imagen (`_hasta`).
 
     Una pieza de imagen (`imagen` en su meta, Spec 15.H) es su cuadro quieto el tiempo de sus tramos, con silencio. Sin
     piezas, el montaje es un fondo negro y mudo de `fondo` segundos (`ancho`×`alto`), y los audios extra suenan encima."""
@@ -1700,8 +1788,8 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
         mudo = bool(cfg.get("silencio")) or vol <= 0.001 or meta.get("congelarEn") is not None or bool(meta.get("imagen"))
         return cfg, meta, vel, mudo
 
-    def audio_pedazo(i: int, j: int, a: float, b: float, inp: str) -> str:
-        """El audio del pedazo j de la pieza i (de `a` a `b` en su fuente), a `[sa{i}_{j}]`."""
+    def audio_pedazo(i: int, j: int, a: float, b: float, inp: str, relleno: str = "") -> str:
+        """El audio del pedazo j de la pieza i (de `a` a `b` en su fuente), a `[sa{i}_{j}]`, con su `relleno` al final."""
         c = clips[i]
         cfg, _, _, mudo = ajustes(i)
         if hay_audio(c) and not mudo:
@@ -1710,12 +1798,12 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             sb = min(duracion(c), max(sa + 0.01, b - a_off))
             pad = max(0, int(round((a_off - a) * 1000))) if a_off > a else 0
             pre = f"adelay={pad}|{pad}," if pad > 0 else ""
-            return f"[{inp}:a]atrim=start={sa:.3f}:end={sb:.3f},asetpts=PTS-STARTPTS,{pre}apad=whole_dur={max(b - a, 0.01):.3f},atrim=duration={max(b - a, 0.01):.3f}[sa{i}_{j}]"
-        return f"anullsrc=r=48000:cl=stereo,atrim=duration={max(b - a, 0.01):.3f},asetpts=PTS-STARTPTS[sa{i}_{j}]"
+            return f"[{inp}:a]atrim=start={sa:.3f}:end={sb:.3f},asetpts=PTS-STARTPTS,{pre}apad=whole_dur={max(b - a, 0.01):.3f},atrim=duration={max(b - a, 0.01):.3f}{relleno}[sa{i}_{j}]"
+        return f"anullsrc=r=48000:cl=stereo,atrim=duration={max(b - a, 0.01):.3f},asetpts=PTS-STARTPTS{relleno}[sa{i}_{j}]"
 
     def imagen(i: int, pide: int) -> tuple[list[str], int, list[int]]:
         """Los filtros de la imagen de la pieza i (de `[@E@:v]` a `[v{i}]`) para que dé `pide` cuadros (0: los suyos),
-        los cuadros que da y los de cada pedazo de su clip (para la imagen vacía del audio)."""
+        los cuadros que da y los de cada pedazo de su clip (para el silencio del audio, `_hasta`)."""
         c = clips[i]
         segs = partes[i]
         k = len(segs)
@@ -1904,7 +1992,10 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
                else imagen(i, funde[i - 1])[0] for i in range(n)]
 
     # El audio: cada pieza con sus pedazos, y la cadena acrossfade o el concat de todas; luego las pistas extra.
+    # Sin transiciones, cada pieza menos la última llega al menos a los cuadros de su imagen.
     filtros = []
+    relleno = [_hasta(propias[i][1], fps_salida) if bordes is None and i < n - 1 else "" for i in range(n)]
+    largos = list(duras)  # lo que dura el audio de cada pieza, con el silencio entre sus pedazos
     for i, (c, segs) in enumerate(zip(clips, partes)):
         inp = str(entrada[i])
         cfg, meta, vel, mudo = ajustes(i)
@@ -1913,27 +2004,22 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
         fade_in = max(0.0, min(float(cfg.get("fadeIn", 0) or 0), max(d - 0.05, 0.0)))
         fade_out = max(0.0, min(float(cfg.get("fadeOut", 0) or 0), max(d - 0.05, 0.0)))
         vol = max(0.0, min(2.0, float(cfg.get("volumen", 1))))
-        if meta.get("congelarEn") is not None or meta.get("imagen"):
+        # Quieta, o muda (o sin audio, también al separarlo) a otra velocidad: el silencio de su largo.
+        if meta.get("congelarEn") is not None or meta.get("imagen") or (abs(vel - 1.0) > 0.01 and (mudo or not hay_audio(c))):
             filtros.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={max(d, 0.01):.3f},asetpts=PTS-STARTPTS[ca{i}]")
         else:
             k = len(segs)
-            filtros.extend(audio_pedazo(i, j, a, b, inp) for j, (a, b) in enumerate(segs))
-            filtros.extend(_vacio(f"dv{i}_{j}", cuenta, fps_salida) for j, cuenta in enumerate(pedazos[i]))
-            filtros.append("".join(f"[dv{i}_{j}][sa{i}_{j}]" for j in range(k)) + f"concat=n={k}:v=1:a=1[dv_tira{i}][ca_raw{i}]")
-            filtros.append(f"[dv_tira{i}]nullsink")
+            filtros.extend(audio_pedazo(i, j, a, b, inp, _hasta(pedazos[i][j], fps_salida) if j < k - 1 else "")
+                           for j, (a, b) in enumerate(segs))
+            filtros.append("".join(f"[sa{i}_{j}]" for j in range(k)) + f"concat=n={k}:v=0:a=1[ca_raw{i}]")
+            largos[i] = sum(max(b - a, pedazos[i][j] / fps_salida if j < k - 1 else 0) for j, (a, b) in enumerate(segs)) / vel
             a_chain = f"[ca_raw{i}]"
             if reversa and hay_audio(c) and not mudo:
                 filtros.append(f"{a_chain}{AL_REVES}[ca_rev{i}]")
                 a_chain = f"[ca_rev{i}]"
             if abs(vel - 1.0) > 0.01:
-                if hay_audio(c) and not mudo:
-                    at = ",".join(_atempo_chain(vel))
-                    filtros.append(f"{a_chain}{at}[ca{i}]" if at else f"{a_chain}anull[ca{i}]")
-                else:
-                    # Mudo o sin audio (también al separarlo): el silencio de su largo a esa velocidad, y lo del
-                    # `concat` a ningún sitio. FFmpeg no deja una salida sin conectar: antes, el export fallaba.
-                    filtros.append(f"{a_chain}anullsink")
-                    filtros.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={max(d, 0.01):.3f},asetpts=PTS-STARTPTS[ca{i}]")
+                at = ",".join(_atempo_chain(vel))
+                filtros.append(f"{a_chain}{at}[ca{i}]" if at else f"{a_chain}anull[ca{i}]")
             else:
                 filtros.append(f"{a_chain}anull[ca{i}]")
         if hay_audio(c) and not mudo:
@@ -1945,24 +2031,29 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             fo = fade_out if fade_out > 0.01 else 0.06
             cad.append(f"afade=t=out:st={max(d - fo, 0):.3f}:d={fo:.3f}")
             cad.append("aresample=48000,aformat=channel_layouts=stereo")
-            filtros.append(",".join(cad) + f"[a{i}]")
+            filtros.append(",".join(cad) + f"{relleno[i]}[a{i}]")
         else:
-            filtros.append(f"[ca{i}]aresample=48000,aformat=channel_layouts=stereo[a{i}]")
+            filtros.append(f"[ca{i}]aresample=48000,aformat=channel_layouts=stereo{relleno[i]}[a{i}]")
     if n == 0:
         # Sin pista principal, el audio de debajo es silencio del largo del proyecto: los extras se mezclan sobre él.
         filtros.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={max(fondo, 0.01):.3f},asetpts=PTS-STARTPTS[a]")
         salida = "[a]"
     elif bordes is None:
-        # Cada pieza con una imagen vacía de sus cuadros: el `concat` rellena con silencio el audio que dura menos.
-        filtros.extend(_vacio(f"dp{i}", propias[i][1], fps_salida) for i in range(n))
-        filtros.append("".join(f"[dp{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[dp_tira][a]")
-        filtros.append("[dp_tira]nullsink")
+        filtros.append("".join(f"[a{i}]" for i in range(n)) + f"concat=n={n}:v=0:a=1[a]")
         salida = "[a]"
     else:
-        ca, acc = "a0", duras[0]
+        # `acrossfade`, hasta FFmpeg 7.1, da todo por acabado si el segundo audio llega a su fin antes que el primero (uno
+        # al revés, o el mismo clip en otro orden): se perdía lo que faltaba del primero, y 7.0 y 7.1 además se podían
+        # quedar colgados (#675). Por eso el segundo sigue en silencio sin fin (`apad`) y lo unido se corta en su largo.
+        # A otra velocidad, `atempo` da unas milésimas de más o de menos, y lo siguiente se corría eso respecto a su
+        # imagen: con el corte empieza en su sitio.
+        ca, acc, sigue = "xa0", duras[0], largos[0]
+        filtros.append(f"[a0]apad,atrim=duration={sigue:.6f}[xa0]")
         for i in range(1, n):
             t = bordes[i - 1][1]
-            filtros.append(f"[{ca}][a{i}]acrossfade=d={t:.3f}[xa{i}]")
+            sigue += largos[i] - t
+            filtros.append(f"[a{i}]apad[ap{i}]")
+            filtros.append(f"[{ca}][ap{i}]acrossfade=d={t:.3f},atrim=duration={sigue:.6f}[xa{i}]")
             ca, acc = f"xa{i}", acc - t + duras[i]
         salida = f"[{ca}]"
     if extras:
@@ -2022,10 +2113,12 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
     return Montaje(list(clips), video, cabezas, cuadros, arranque, funde, bordes, fps_salida, audio, (ancho, alto))
 
 
-def _vacio(etiqueta: str, cuadros: int, fps: int) -> str:
-    """Una imagen vacía de `cuadros` cuadros a `fps`, a `[etiqueta]`: lo que un `concat` del audio mide como la imagen
-    que iba a su lado (los mismos tiempos: de 0 en 0 a esa tasa)."""
-    return f"color=c=black:s=16x16:r={fps},trim=end_frame={cuadros},setpts=PTS-STARTPTS[{etiqueta}]"
+def _hasta(cuadros: int, fps: int) -> str:
+    """El filtro que alarga un audio con silencio hasta lo que duran `cuadros` cuadros a `fps`, con su coma delante; si ya
+    dura más, no lo toca. Es lo que hacía un `concat` con la imagen al lado del audio, que empezaba lo siguiente donde
+    acabara el más largo de los dos. Hasta #675 aquí iba una imagen vacía (`color`, `trim`, y lo unido a `nullsink`) solo
+    para que el `concat` la midiera, y FFmpeg 7.0 y 7.1 se quedaban colgados o se caían con ella."""
+    return f",apad=whole_dur={cuadros / fps:.6f}" if cuadros > 0 else ""
 
 
 @dataclass
@@ -2804,13 +2897,14 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
                                      "pipe:0", *capa_in, *imagen, *codificar, *croma, "-an", str(destino)],
                                     stdin=montar.stdout, stdout=subprocess.PIPE, text=True, cwd=str(cwd))
         assert codifica.stdout is not None
-        for renglon in codifica.stdout:
-            if renglon.startswith("frame=") and al_avanzar is not None:
-                try:
-                    al_avanzar(int(renglon[6:]))
-                except ValueError:
-                    pass
-        codifica.wait()
+        with vigilar([montar, codifica], destino):
+            for renglon in codifica.stdout:
+                if renglon.startswith("frame=") and al_avanzar is not None:
+                    try:
+                        al_avanzar(int(renglon[6:]))
+                    except ValueError:
+                        pass
+            codifica.wait()
     except BaseException:
         montar.kill()
         if codifica is not None:

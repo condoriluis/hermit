@@ -52,6 +52,7 @@ const FIJAS = new Map(
       'completado',
       'audioNoSuena',
       'nadaSuena',
+      'ffmpegParado',
       'generandoLinea',
       'armandoVoz',
       'lineaLista',

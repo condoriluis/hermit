@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+import { rutaPython } from './medios.ts'
+
+/*
+ * El export del Editor con cualquier FFmpeg de 6 a 9 (#675). FFmpeg 7.0 y 7.1 se colgaban o se caían con el grafo del
+ * audio: por la imagen vacía que llevaba y por `acrossfade` cuando el segundo audio acaba antes que el primero (hasta 7.1
+ * eso además pierde sonido). Aquí se mira que el grafo no lleve ninguna de las dos cosas y que suene entero con el
+ * FFmpeg que haya. Y si un FFmpeg se queda parado igual, el export acaba, lo dice y no deja procesos. Sin FFmpeg ni
+ * Python, se salta.
+ */
+
+const SCRIPTS = join(import.meta.dirname, '..', 'skills', 'video-base', 'scripts')
+const python = rutaPython()
+const hay =
+  !spawnSync('ffmpeg', ['-version']).error &&
+  !spawnSync('ffprobe', ['-version']).error &&
+  !spawnSync(python, ['--version']).error
+let carpeta = ''
+
+/** Un clip de `d` segundos con un tono de `hz`. */
+function clip(nombre: string, d: number, hz: number) {
+  const r = spawnSync(
+    'ffmpeg',
+    [
+      ...['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', `testsrc2=size=90x160:rate=30:duration=${d}`],
+      ...['-f', 'lavfi', '-i', `sine=f=${hz}:r=48000:d=${d}`, '-c:v', 'libx264', '-preset', 'ultrafast'],
+      ...['-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', join(carpeta, nombre)]
+    ],
+    { encoding: 'utf8' }
+  )
+  assert.equal(r.status, 0, r.stderr)
+}
+
+before(() => {
+  if (!hay) return
+  carpeta = mkdtempSync(join(tmpdir(), 'hermit-unir-ffmpeg7-'))
+  clip('a.mp4', 3, 440)
+  clip('b.mp4', 1, 880)
+})
+
+after(() => {
+  if (carpeta) rmSync(carpeta, { recursive: true, force: true })
+})
+
+/** Corre un programa de Python con `unir` ya importado, con un tope: lo que se prueba es que nada se quede colgado. */
+function conUnir(programa: string[], ...args: string[]) {
+  const antes = ['import json, os, signal, subprocess, sys, time', 'from pathlib import Path']
+  const importa = ['sys.path.insert(0, sys.argv.pop(1))', 'import unir']
+  const r = spawnSync(
+    python,
+    ['-B', '-X', 'utf8', '-c', [...antes, ...importa, ...programa].join('\n'), SCRIPTS, ...args],
+    {
+      encoding: 'utf8',
+      cwd: carpeta,
+      timeout: 90_000,
+      killSignal: 'SIGKILL'
+    }
+  )
+  assert.equal(r.signal, null, `se quedó colgado:\n${r.stdout}\n${r.stderr}`)
+  return r
+}
+
+type Pieza = { clip: string; de?: [number, number][]; velocidad?: number; reversa?: boolean; silencio?: boolean }
+type Mezcla = { grafo: string; segundos: number; empieza: number | null }
+
+/** El grafo del audio de esas piezas y lo que da: cuánto dura y en qué segundo empieza a oírse el tono de 880 Hz. */
+function mezcla(piezas: Pieza[], bordes: number[] | null): Mezcla {
+  const r = conUnir(
+    [
+      'import array, math',
+      'piezas, bordes = json.loads(sys.argv[1])',
+      'm = unir.unir([Path(p["clip"]).resolve() for p in piezas], [p["de"] for p in piezas],',
+      '              None if bordes is None else [("fade", b, {}) for b in bordes], 90, 160, audios=piezas,',
+      '              piezas_meta=piezas, limpiar_audio=False)',
+      'entradas, grafo, salida = m.audio',
+      'r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", *entradas, "-filter_complex", grafo, "-map", salida,',
+      '                    "-ac", "1", "-f", "s16le", "-"], capture_output=True, timeout=40)',
+      'assert r.returncode == 0, (r.returncode, r.stderr[-800:])',
+      'x = array.array("h", r.stdout)',
+      '# La parte de 880 Hz de cada 5 ms, por Goertzel.',
+      'def tono(k):',
+      '    v = x[k:k + 240]',
+      '    return math.hypot(*(sum(s * f(2 * math.pi * 880 * i / 48000) for i, s in enumerate(v)) for f in (math.cos, math.sin)))',
+      'fuerza = [tono(k) for k in range(0, len(x) - 240, 240)]',
+      'empieza = next((k / 200 for k, f in enumerate(fuerza) if f > max(fuerza) / 2), None)',
+      'print(json.dumps({"grafo": grafo, "segundos": len(x) / 48000, "empieza": empieza}))'
+    ],
+    JSON.stringify([piezas.map((p) => ({ de: [[0, p.clip === 'a.mp4' ? 3 : 1]], ...p })), bordes])
+  )
+  assert.equal(r.status, 0, r.stderr)
+  return JSON.parse(r.stdout)
+}
+
+const A: Pieza = { clip: 'a.mp4' }
+const B: Pieza = { clip: 'b.mp4' }
+const cortado: Pieza = {
+  ...A,
+  de: [
+    [0, 0.51],
+    [1, 1.4],
+    [2, 2.5]
+  ]
+}
+
+const CASOS: [caso: string, piezas: Pieza[], bordes: number[] | null, segundos: number][] = [
+  ['un clip solo de un segundo, entero', [B], null, 1],
+  ['tres clips sin transiciones', [A, B, A], null, 7],
+  ['tres clips de dos archivos con transiciones', [A, B, A], [0.02, 0.4], 6.58],
+  ['el mismo clip dos veces, el segundo antes en el archivo', [A, { ...A, de: [[0, 1]] }], [0.2], 3.8],
+  ['al revés y luego otro', [{ ...A, reversa: true }, B, { ...A, reversa: true }], [0.02, 0.4], 6.58],
+  ['cortes por dentro', [cortado, B], [0.2], 2.2333],
+  [
+    'dos en silencio a otra velocidad',
+    [
+      { ...A, silencio: true, velocidad: 2 },
+      { ...B, silencio: true }
+    ],
+    [0.2],
+    2.3
+  ]
+]
+
+for (const [caso, piezas, bordes, segundos] of CASOS)
+  test(`el audio sale entero y con un grafo que FFmpeg 7 no cuelga: ${caso}`, { skip: !hay }, () => {
+    const m = mezcla(piezas, bordes)
+    assert.ok(Math.abs(m.segundos - segundos) < 0.005, `dura ${m.segundos} s, y no ${segundos}`)
+    assert.doesNotMatch(m.grafo, /nullsink|color=/, 'el grafo del audio no lleva imagen ni tira nada')
+    // El segundo de cada fundido no acaba nunca por su cuenta: es un `apad` sin fin.
+    const sinFin = new Set([...m.grafo.matchAll(/\]apad\[(\w+)\]/g)].map((x) => x[1]))
+    const segundosDe = [...m.grafo.matchAll(/\[\w+\]\[(\w+)\]acrossfade/g)].map((x) => x[1])
+    assert.equal(segundosDe.length, bordes?.length ?? 0)
+    for (const s of segundosDe) assert.ok(sinFin.has(s), `[${s}] puede acabar antes que el primero`)
+  })
+
+test('tras un clip a otra velocidad con transición, el siguiente suena en su sitio', { skip: !hay }, () => {
+  for (const velocidad of [0.5, 1.5, 3]) {
+    const m = mezcla([{ ...A, velocidad }, B], [0.02])
+    // Entra 0,02 s antes de que acabe el primero, y a mitad del fundido ya se oye.
+    const tarde = (m.empieza ?? 0) - (3 / velocidad - 0.01)
+    assert.ok(Math.abs(tarde) <= 0.008, `a ${velocidad}×, el siguiente suena ${tarde.toFixed(3)} s fuera de su sitio`)
+  }
+})
+
+/** Un proceso de Python que hace `cuerpo` y no se cierra con SIGTERM, como el FFmpeg colgado. */
+const TERCO = [
+  'PY = getattr(sys, "_base_executable", None) or sys.executable',
+  'def terco(cuerpo):',
+  '    nada = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "',
+  '    return [PY, "-c", nada + cuerpo]'
+]
+
+test('uno parado se cierra a la fuerza; uno lento que avanza, por procesador o por lo que escribe, no se corta', {
+  skip: !hay
+}, () => {
+  const r = conUnir([
+    ...TERCO,
+    'unir.QUIETO = 3',
+    'def corre(cuerpo, salida="no-existe"):',
+    '    p = subprocess.Popen(terco(cuerpo))',
+    '    motivo = None',
+    '    try:',
+    '        with unir.vigilar([p], Path(salida)):',
+    '            p.wait()',
+    '    except SystemExit as e:',
+    '        motivo = str(e)',
+    '    p.wait()',
+    '    return [p.returncode, motivo]',
+    '# Gasta un tercio de un procesador y no escribe nada: un filtro que lo lee todo antes de dar algo.',
+    'gasta = "f = time.time() + 7\\nwhile time.time() < f:\\n    t = time.time() + .35\\n    while time.time() < t: pass\\n    time.sleep(.65)"',
+    "escribe = \"f = open('crece', 'wb', 0)\\nfor _ in range(14): f.write(b'x'); time.sleep(.5)\"",
+    'lentos = [corre("\\n" + gasta), corre("\\n" + escribe, "crece")]',
+    'print(json.dumps([*lentos, corre("time.sleep(600)")]), file=sys.stderr)'
+  ])
+  assert.equal(r.status, 0, r.stderr)
+  const [gasta, escribe, parado] = JSON.parse(r.stderr.trim())
+  assert.deepEqual(gasta, [0, null])
+  assert.deepEqual(escribe, [0, null])
+  assert.notEqual(parado[0], 0)
+  assert.match(parado[1], /^FFmpeg se quedó parado/)
+})
+
+test('si el FFmpeg del audio se queda parado, el export acaba con su motivo y sin dejar procesos', {
+  skip: !hay
+}, () => {
+  const dir = join(carpeta, 'proyecto')
+  mkdirSync(join(dir, 'revision'), { recursive: true })
+  writeFileSync(join(dir, 'fuentes.json'), JSON.stringify([{ id: 'esc-01', ruta: join(carpeta, 'b.mp4') }]))
+  writeFileSync(join(dir, 'recortes.json'), JSON.stringify({ version: 2, clips: {}, formato: 'vertical' }))
+  const mp4 = join(dir, 'out', 'video.mp4')
+  const pids = join(dir, 'pids')
+  const r = conUnir(
+    [
+      ...TERCO,
+      'unir.QUIETO = 3',
+      'pids = sys.argv.pop(1)',
+      'class Popen(subprocess.Popen):',
+      '    def __init__(self, args, *a, **k):',
+      '        del_audio = args[0] == "ffmpeg" and str(args[-1]).endswith("_crudo.wav")',
+      '        super().__init__(terco("time.sleep(600)") if del_audio else args, *a, **k)',
+      '        if del_audio:',
+      '            Path(pids).write_text(str(self.pid))',
+      'subprocess.Popen = Popen',
+      'unir.main()'
+    ],
+    ...[pids, 'video', '--estilo', 'prueba', '--en', dir, '--formato', 'vertical', '--resolucion', '720p', '--post'],
+    ...['--fuentes', join(dir, 'fuentes.json'), '--salida', mp4]
+  )
+  assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`)
+  const motivos = [...r.stdout.matchAll(/^HERMIT_MOTIVO: (.+)$/gm)].map((m) => JSON.parse(m[1]))
+  assert.equal(motivos.length, 1, r.stdout)
+  assert.match(motivos[0], /^FFmpeg se quedó parado/)
+  assert.ok(!existsSync(mp4), 'no queda un MP4 a medias')
+  const pid = Number(readFileSync(pids, 'utf8'))
+  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, 'el FFmpeg parado sigue vivo')
+})
