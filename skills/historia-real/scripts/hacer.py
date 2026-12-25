@@ -31,9 +31,11 @@ sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
 import aspecto  # noqa: E402
+import cambiados  # noqa: E402
 import candado  # noqa: E402
 import director  # noqa: E402
 import monetizar  # noqa: E402
+import plantilla  # noqa: E402
 from bancos import Falla, fuentes_md, traer_items  # noqa: E402
 from comp import FPS  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
@@ -240,9 +242,12 @@ def main() -> None:
     pistas = sonar(proyecto, voz, momentos_t, total)
 
     reloj.paso("edición…")
+    plantilla.al_dia(proyecto, SKILL, "Historia.tsx")
     a = datos["aspecto"]
     subs = grupos_de_lineas(palabras_tiempo(segmentos, 0.0), director.estilo_de_subtitulos(a), ancho, alto)
     director.armar(momentos_t, archivos, proyecto, formato, a, leido["hechos"], total, subs, pistas, datos["titulo"])
+    # Las fotos y los clips que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.
+    cambiados.al_dia(proyecto)
     lista = proyecto / "capitulos.txt"
     if version == "larga":
         lista.write_text(capitulos(momentos_t, datos["titulo"]), encoding="utf-8", newline="\n")

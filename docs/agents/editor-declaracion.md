@@ -292,7 +292,7 @@ a sus componentes (`textosConCapas`).
 
 ### Cambiar el material (issue 662)
 
-En Publicidad y en la Historia narrada, la persona pone su foto o su clip donde va uno del estilo, desde el inspector. El
+En Publicidad, la Historia narrada y la Historia real, la persona pone su foto o su clip donde va uno del estilo, desde el inspector. El
 sitio, el tramo, el filtro y la cámara siguen siendo del estilo; ella elige el archivo, qué parte se ve y, en un clip,
 desde qué segundo. En un sitio de foto solo va una foto; en uno de clip, un clip o una foto.
 
@@ -300,7 +300,7 @@ desde qué segundo. En un sitio de foto solo va una foto; en uno de clip, un cli
   `src/edicion.json` lleva `huecos`: `{"<id>": {"tipo": "foto"|"clip", "ref", "fuente"}}`. Los arma `con_huecos` de
   `declaracion.py`. El id es `<archivo>-<momento>`: de qué material sale (su referencia y, si es un archivo local, su
   contenido) y en qué palabra del guion entra. Así, una escena más o una foto repetida antes no mueve el cambio a otra. El
-  logo no es un hueco. Sin `src/material.ts` en el proyecto no se declara ninguno: su plantilla no los dibujaría.
+  logo no es un hueco, ni el documento fotografiado de la Historia real: su frase está marcada en ese papel. Sin `src/material.ts` en el proyecto no se declara ninguno: su plantilla no los dibujaría.
 - **El cambio.** `public/edicion.json` → `material`:
 
   ```jsonc

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -18,6 +18,7 @@ import { pythonDelSistema } from './medios.ts'
 const RAIZ = join(import.meta.dirname, '..')
 const SKILLS = join(RAIZ, 'skills')
 const BASE = join(SKILLS, 'video-base', 'scripts')
+const sinFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0 ? false : 'sin FFmpeg'
 const carpetas: string[] = []
 after(() => {
   for (const c of carpetas) rmSync(c, { recursive: true, force: true })
@@ -138,6 +139,29 @@ escenas = E.con_tiempos(lista, [{**e, "t0": t, "t1": t + 9} for e, t in zip(E.an
 archivos = [[p / (i.get("foto") or i["clip"]) for i in e["material"]] for e in escenas]
 E.armar({"tono": sorted(E.VESTIDO)[0], "portada_titulo": "Prueba"}, escenas, archivos, p, 1080, 1920, 27.0, duracion=lambda _: 5.0, audio=None)
 `
+  },
+  'historia-real': {
+    archivos: {
+      'material/a.jpg': 'foto a',
+      'material/b.mp4': 'clip b',
+      'material/c.jpg': 'foto c',
+      'public/assets/historia/tokens.css': ''
+    },
+    codigo: `
+sys.path.insert(0, sys.argv[1] + "/historia-real/components")
+import director as D
+D.borrosa = lambda *_: "material/fondo.jpg"
+p = Path(sys.argv[2])
+momentos = [
+  {"palabra": "hola", "foto": "material/a.jpg", "fecha": "1950", "lugar": "Aquí", "forma": "copia"},
+  {"palabra": "luego", "clip": "material/b.mp4", "fecha": "1951", "lugar": "Allá"},
+  {"palabra": "fue", "ano": 1960, "que": "Algo pasa"},
+  {"palabra": "antes", "comparacion": {"antes": {"foto": "material/a.jpg", "rotulo": "1950"}, "ahora": {"foto": "material/c.jpg", "rotulo": "2000"}}},
+  {"palabra": "dice", "documento": {"foto": "material/c.jpg", "zona": [0.1, 0.1, 0.5, 0.1], "medio": "El Diario", "fecha": "1970", "marca": "Cerró"}}]
+momentos = [{**m, "t0": k * 4.0, "t1": k * 4.0 + 4} for k, m in enumerate(momentos)]
+archivos = [[p / (i.get("foto") or i["clip"]) for i in D.archivos_de(m)] for m in momentos]
+D.armar(momentos, archivos, p, "vertical", {"letra": "cartel", "color": "oxido", "trama": "papel"}, {}, 20.0)
+`
   }
 }
 function armar(estilo: string, conRegla: boolean): Edicion {
@@ -153,7 +177,7 @@ for (const estilo of Object.keys(ARMAR)) {
     const con = armar(estilo, true)
     const sin = armar(estilo, false)
     assert.doesNotMatch(JSON.stringify(sin), /hueco/)
-    const limpia = JSON.parse(JSON.stringify(con).replace(/ data-hueco=\\"[^"]*\\"/g, ''))
+    const limpia = JSON.parse(JSON.stringify(con).replace(/ data-(hueco|fondo)=\\"[^"]*\\"/g, ''))
     delete limpia.huecos
     for (const c of [...limpia.clips, ...limpia.videos]) delete c.hueco
     assert.deepEqual(limpia, sin)
@@ -165,7 +189,10 @@ for (const estilo of Object.keys(ARMAR)) {
 
   test(`${estilo}: cada foto y cada clip tiene su hueco, y cambiarlo solo cambia eso`, () => {
     const d = armar(estilo, true)
-    const material = [...d.clips, ...d.videos].filter((c) => /material\/e\d/.test(c.html ?? c.src ?? ''))
+    const DE = /material\/[em]\d/
+    // Un documento fotografiado de la Historia real no se cambia: su frase está marcada en ese papel.
+    const fijo = (c: Capa) => /his-original/.test(c.html ?? '')
+    const material = [...d.clips, ...d.videos].filter((c) => DE.test(c.html ?? c.src ?? '') && !fijo(c))
     assert.ok(material.length >= 3)
     for (const c of material) assert.ok(c.hueco && d.huecos?.[c.hueco], `${c.id} sin hueco`)
     assert.deepEqual([...new Set(material.map((c) => c.hueco))].sort(), Object.keys(d.huecos ?? {}).sort())
@@ -173,8 +200,8 @@ for (const estilo of Object.keys(ARMAR)) {
     const src = 'tuyo/medio-0123456789abcdef.jpg'
     const ed = { material: Object.fromEntries(Object.keys(d.huecos ?? {}).map((h) => [h, { src, tipo: 'foto' }])) }
     const r = conMaterial(d, ed)
-    const dibujado = JSON.stringify([r.clips, r.videos])
-    assert.doesNotMatch(dibujado, /material\/e\d/)
+    const dibujado = JSON.stringify([r.clips.filter((c) => !fijo(c)), r.videos])
+    assert.doesNotMatch(dibujado, DE)
     assert.equal(dibujado.split(src).length - 1, material.length)
     // Las palabras y los tramos cambiados siguen aplicándose encima.
     assert.equal(conCapas(r.clips as never, ed as never, d.duracion).clips.length, d.clips.length)
@@ -261,6 +288,27 @@ test('FUENTES.md dice lo que sale en pantalla, una vez, y restaurar la deja como
   assert.equal(leer(), FUENTES)
 })
 
+test('FUENTES.md: una imagen del proyecto se tacha cuando ya no sale ninguna vez, no antes', () => {
+  const fila = '| `fuentes/a.jpg` | Archivo de la ciudad |'
+  const hueco = (mas = {}) => ({ tipo: 'foto', ref: 'fuentes/a.jpg', ...mas })
+  const caso = (huecos: object, cambiadas: string[]) => {
+    const dir = proyecto({
+      'src/edicion.json': { huecos },
+      'public/edicion.json': { material: Object.fromEntries(cambiadas.map((k) => [k, foto()])) },
+      [`public/${JPG}`]: 'x',
+      'FUENTES.md': `# Fuentes\n\n| Imagen del proyecto | De quién es |\n|---|---|\n${fila}\n`
+    })
+    const r = alDia(dir)
+    assert.ok(r.bien, r.dicho)
+    return readFileSync(join(dir, 'FUENTES.md'), 'utf8').includes(fila)
+  }
+  const dos = { [A]: hueco({ fuente: 'e1-1' }), 'aaaaaaaa-2': hueco({ fuente: 'e2-1' }) }
+  assert.equal(caso(dos, [A]), true)
+  assert.equal(caso(dos, [A, 'aaaaaaaa-2']), false)
+  // También está en un documento, que no se cambia.
+  assert.equal(caso({ [A]: hueco({ fuente: 'e1-1', sigue: true }) }, [A]), true)
+})
+
 test('un proyecto sin huecos, o sin nada cambiado, no se toca', () => {
   for (const [doc, ed] of [
     [{}, { material: { [A]: foto() } }],
@@ -319,4 +367,78 @@ test('los cuadros de los clips: los de siempre sin tocar, y el del usuario en su
   // Una foto en el hueco de un clip no se saca a cuadros.
   escribir(dir, 'public/edicion.json', { material: { [B]: foto() } })
   assert.deepEqual(clipsDe(dir, datos), [videos[1]])
+})
+
+test('historia real: detrás de un dibujo, la foto borrosa lleva el hueco de la suya; la del documento no se cambia', () => {
+  const d = armar('historia-real', true)
+  const [primera] = Object.keys(d.huecos ?? {})
+  const fondos = d.clips.flatMap((c) => /data-fondo="([^"]+)"/.exec(c.html)?.[1] ?? [])
+  // El de la propia foto, y los del año y el documento, que es la más cercana.
+  assert.deepEqual(fondos, [primera, primera, primera])
+  const papel = d.clips.filter((c) => /his-original/.test(c.html))
+  assert.ok(papel.length && papel.every((c) => !c.hueco && !/data-hueco/.test(c.html)))
+  // La misma imagen está en la comparación (que sí se cambia) y en el documento: sigue saliendo.
+  const deC = Object.values(d.huecos ?? {}).filter((h) => (h as { ref?: string }).ref === 'material/c.jpg')
+  assert.deepEqual(
+    deC.map((h) => (h as { sigue?: boolean }).sigue),
+    [true]
+  )
+})
+
+test('un video por partes: un clip del usuario que se acabó antes de esta parte deja su último cuadro', {
+  skip: sinFfmpeg
+}, async () => {
+  const dir = proyecto({
+    'package.json': {},
+    'node_modules/@remotion/bundler/package.json': { main: 'i.js' },
+    'node_modules/@remotion/bundler/i.js': '',
+    'node_modules/esbuild/index.js': `module.exports = require(${JSON.stringify(join(RAIZ, 'node_modules', 'esbuild'))})`,
+    'src/edicion.json': {
+      fps: 30,
+      duracion: 200,
+      clips: [],
+      huecos: HUECOS,
+      videos: [{ id: 'v1', f0: 0, f1: 120, src: 'material/b.mp4', desde: 0, hueco: B }]
+    },
+    'public/edicion.json': { material: { [B]: { src: MP4, tipo: 'clip', dura: 1 } } },
+    'public/tuyo/x.txt': ''
+  })
+  cpSync(join(SKILLS, 'publicidad/plantilla/src/material.ts'), join(dir, 'src', 'material.ts'))
+  // Un segundo: rojo y, al final, azul.
+  const colores = ['color=red:s=64x64:r=30:d=0.5', 'color=blue:s=64x64:r=30:d=0.5'].flatMap((c) => [
+    '-f',
+    'lavfi',
+    '-i',
+    c
+  ])
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-y',
+    ...colores,
+    '-filter_complex',
+    'concat=n=2',
+    '-pix_fmt',
+    'yuv420p',
+    join(dir, 'public', MP4)
+  ])
+  const cuadros = createRequire(import.meta.url)(join(BASE, 'cuadros_render.cjs'))
+  const serveUrl = join(dir, 'paquete')
+  await cuadros({ serveUrl, raiz: dir, op: { frames: '60-119' } })
+  const hechos = readdirSync(join(serveUrl, 'public', '_cuadros', 'v1')).sort()
+  assert.deepEqual([hechos[0], hechos.at(-1), hechos.length], ['00060.jpg', '00119.jpg', 60])
+  const punto = execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-i',
+    join(serveUrl, 'public', '_cuadros', 'v1', '00060.jpg'),
+    '-vf',
+    'scale=1:1',
+    '-f',
+    'rawvideo',
+    '-pix_fmt',
+    'rgb24',
+    '-'
+  ])
+  assert.ok(punto[2] > 200 && punto[0] < 40, [...punto].join())
 })
