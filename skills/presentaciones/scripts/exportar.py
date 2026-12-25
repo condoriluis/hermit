@@ -2,7 +2,7 @@
 # Uso: python exportar.py   (en la carpeta del hilo, donde está presentacion.json)
 #
 # Lee `presentacion.json`:
-#   { "titulo": "...", "subtitulo": "...", "autor": "...",
+#   { "idioma": "es-419|en", "titulo": "...", "subtitulo": "...", "autor": "...",
 #     "slides": [ { "tipo": "portada|seccion|contenido|cierre",
 #                   "titulo": "...", "subtitulo": "...",
 #                   "puntos": ["..."], "imagen": "diapositivas/02.png", "notas": "..." } ] }
@@ -40,6 +40,36 @@ MUTED = (148, 163, 184)
 ACENTO = (79, 140, 255)
 
 ANCHO, ALTO = 13.333, 7.5  # diapositiva 16:9 en pulgadas
+
+# Las palabras que pone este script, en el idioma de la presentación (`idioma` del JSON; sin él, español). `documento` es
+# el idioma que se escribe dentro del .pptx y del .pdf: en español no se escribe ninguno, como siempre.
+PALABRAS = {
+    'es-419': {
+        'lang': 'es',
+        'documento': None,
+        'presentacion': 'Presentación',
+        'gracias': '¡Gracias!',
+        'diapositivas': lambda n: f'{n} diapositivas',
+    },
+    'en': {
+        'lang': 'en',
+        'documento': 'en-US',
+        'presentacion': 'Presentation',
+        'gracias': 'Thank you',
+        'diapositivas': lambda n: f'{n} slide' if n == 1 else f'{n} slides',
+    },
+}
+P = PALABRAS['es-419']
+
+# Lo que delata una presentación en inglés a medio pasar: las palabras fijas en español, las de arriba y las que se
+# repiten en cualquiera. Cuentan solas en su texto o como etiqueta («Fuente: …»), no dentro de una frase: ahí pueden ser
+# un nombre.
+_ETIQUETA = r'(?:fuentes?|notas?|diapositiva \d+)'
+_FIJAS_ES = re.compile(
+    rf'{_ETIQUETA}\s*:.*|(?:{_ETIQUETA}|presentaci[oó]n|\d+ diapositivas?|(?:muchas )?gracias(?: por (?:su|tu) atenci[oó]n)?'
+    r'|preguntas|introducción|conclusión|conclusiones|primera parte|el problema|la soluci[oó]n|los n[uú]meros|empieza hoy)',
+    re.IGNORECASE | re.DOTALL,
+)
 
 
 def _hex(rgb):
@@ -91,6 +121,28 @@ def aplicar_paleta(datos):
         PANEL2 = _mezcla(fondo, (228, 234, 243), 0.5)
         LINEA = _mezcla(fondo, (110, 125, 150), 0.4)
         TEXTO, MUTED = (26, 34, 52), (100, 115, 135)
+
+
+def aplicar_idioma(datos):
+    """Fija el idioma de las palabras del script. Uno que no conoce se dice: saldría en español sin avisar."""
+    global P
+    idioma = datos.get('idioma') or 'es-419'
+    if idioma not in PALABRAS:
+        sys.exit(f'presentacion.json: "idioma" es {idioma!r} y solo puede ser "es-419" o "en" (sin él, español).')
+    P = PALABRAS[idioma]
+    if idioma == 'en':
+        revisar_ingles(datos)
+
+
+def revisar_ingles(datos):
+    """Una presentación en inglés no sale con palabras fijas en español: las dice todas y no exporta nada."""
+    textos = [(k, datos.get(k)) for k in ('titulo', 'subtitulo', 'tema', 'autor')]
+    for i, s in enumerate(datos['slides'], 1):
+        textos += [(f'diapositiva {i}, {k}', s.get(k)) for k in ('titulo', 'subtitulo', 'notas')]
+        textos += [(f'diapositiva {i}, punto {j}', p) for j, p in enumerate(s.get('puntos') or [], 1)]
+    malos = [f'  {donde}: «{t}»' for donde, t in textos if t and _FIJAS_ES.fullmatch(str(t).strip(' \t\n¡!¿?.…'))]
+    if malos:
+        sys.exit('presentacion.json está en inglés ("idioma": "en") y trae palabras en español:\n' + '\n'.join(malos))
 
 
 def leer_json():
@@ -260,7 +312,7 @@ def portada(datos, slides):
     f_titulo = fuente(96)
     f_sub = fuente(44)
     f_pie = fuente(34)
-    titulo = str(datos.get('titulo') or 'Presentación')
+    titulo = str(datos.get('titulo') or P['presentacion'])
     y = H // 2 - 140
     for linea in envolver(d, titulo, f_titulo, W - 220)[:3]:
         w = d.textlength(linea, font=f_titulo)
@@ -273,7 +325,7 @@ def portada(datos, slides):
             w = d.textlength(linea, font=f_sub)
             d.text(((W - w) / 2, y), linea, font=f_sub, fill=MUTED)
             y += 56
-    pie = datos.get('autor') or f'{len(slides)} diapositivas'
+    pie = datos.get('autor') or P['diapositivas'](len(slides))
     w = d.textlength(str(pie), font=f_pie)
     d.text(((W - w) / 2, H - 110), str(pie), font=f_pie, fill=MUTED)
     img.save('portada.png')
@@ -316,7 +368,7 @@ def a_pptx(datos, slides):
             tf = caja.text_frame
             tf.word_wrap = True
             p = tf.paragraphs[0]
-            p.text = str(s.get('titulo') or datos.get('titulo') or 'Presentación')
+            p.text = str(s.get('titulo') or datos.get('titulo') or P['presentacion'])
             p.font.size, p.font.bold, p.font.color.rgb = Pt(44), True, pptx_color(TEXTO)
             if s.get('subtitulo') or datos.get('subtitulo'):
                 p2 = tf.add_paragraph()
@@ -335,7 +387,7 @@ def a_pptx(datos, slides):
             tf = caja.text_frame
             tf.word_wrap = True
             p = tf.paragraphs[0]
-            p.text = str(s.get('titulo') or '¡Gracias!')
+            p.text = str(s.get('titulo') or P['gracias'])
             p.font.size, p.font.bold, p.font.color.rgb = Pt(36), True, pptx_color(TEXTO)
             if s.get('subtitulo'):
                 p2 = tf.add_paragraph()
@@ -373,7 +425,21 @@ def a_pptx(datos, slides):
         if s.get('notas'):
             slide.notes_slide.notes_text_frame.text = str(s['notas'])
 
+    if P['documento']:
+        idioma_pptx(prs, P['documento'])
     prs.save('presentacion.pptx')
+
+
+def idioma_pptx(prs, idioma):
+    """Cada texto de las diapositivas y de sus notas dice su idioma, y el archivo también: es lo que usa el corrector."""
+    prs.core_properties.language = idioma
+    for slide in prs.slides:
+        formas = [*slide.shapes, *(slide.notes_slide.shapes if slide.has_notes_slide else [])]
+        for forma in formas:
+            if forma.has_text_frame:
+                for parrafo in forma.text_frame.paragraphs:
+                    for trozo in parrafo.runs:
+                        trozo._r.get_or_add_rPr().set('lang', idioma)
 
 
 # ---------- presentacion.pdf ----------
@@ -386,6 +452,8 @@ def a_pdf(datos, slides):
     pdf = FPDF(unit='mm', format=(338, 190))
     pdf.set_auto_page_break(False)
     pdf.set_margins(0, 0, 0)
+    if P['documento']:
+        pdf.set_lang(P['documento'])
 
     for i, s in enumerate(slides):
         pdf.add_page()
@@ -406,7 +474,7 @@ def a_pdf(datos, slides):
             pdf.set_xy(0.9 * MM, 2.4 * MM)
             pdf.set_font('helvetica', 'B', 44)
             pdf.set_text_color(*TEXTO)
-            pdf.multi_cell((8.4 if tiene_img else 11.5) * MM, 15, limpio(s.get('titulo') or datos.get('titulo') or 'Presentación'))
+            pdf.multi_cell((8.4 if tiene_img else 11.5) * MM, 15, limpio(s.get('titulo') or datos.get('titulo') or P['presentacion']))
             if s.get('subtitulo') or datos.get('subtitulo'):
                 pdf.set_x(0.9 * MM)
                 pdf.set_font('helvetica', '', 22)
@@ -424,7 +492,7 @@ def a_pdf(datos, slides):
             pdf.set_xy(0.9 * MM, 2.8 * MM)
             pdf.set_font('helvetica', 'B', 36)
             pdf.set_text_color(*TEXTO)
-            pdf.multi_cell(11.5 * MM, 12, limpio(s.get('titulo') or '¡Gracias!'))
+            pdf.multi_cell(11.5 * MM, 12, limpio(s.get('titulo') or P['gracias']))
             if s.get('subtitulo'):
                 pdf.set_x(0.9 * MM)
                 pdf.set_font('helvetica', '', 20)
@@ -480,7 +548,7 @@ def css_rgb(rgb):
 
 def vista_previa(datos, slides):
     # Las posiciones son las mismas del pptx, en % de la diapositiva 13.333″×7.5″ (1″ = 7.5% del alto, 7.5% del ancho).
-    partes = [f'''<!doctype html><html lang="es"><head><meta charset="utf-8"><title>{esc(datos.get("titulo", "Presentación"))}</title>
+    partes = [f'''<!doctype html><html lang="{P["lang"]}"><head><meta charset="utf-8"><title>{esc(datos.get("titulo", P["presentacion"]))}</title>
 <style>
 body{{margin:0;background:{css_rgb(BG)};color:{css_rgb(TEXTO)};font-family:system-ui,sans-serif;padding:28px 20px;display:flex;flex-direction:column;gap:22px;align-items:center}}
 .slide{{width:min(1040px,100%);aspect-ratio:16/9;background:{css_rgb(PANEL)};border:1px solid {css_rgb(LINEA)};border-radius:14px;position:relative;overflow:hidden;box-sizing:border-box}}
@@ -529,7 +597,7 @@ img{{position:absolute;object-fit:contain}}
         elif tipo == 'seccion':
             partes.append(f'<div class="slide"><div class="caja sec"><h2 class="titulo">{esc(s.get("titulo", ""))}</h2></div>' + num + '</div>')
         elif tipo == 'cierre':
-            titulo = esc(s.get('titulo') or '¡Gracias!')
+            titulo = esc(s.get('titulo') or P['gracias'])
             sub = esc(s.get('subtitulo') or '')
             partes.append(f'<div class="slide"><div class="caja cie"><h2 class="titulo">{titulo}</h2>' + (f'<div class="sub">{sub}</div>' if sub else '') + '</div>' + num + '</div>')
         else:
@@ -555,6 +623,7 @@ def main():
     datos = leer_json()
     slides = datos['slides']
     os.chdir(os.path.dirname(os.path.abspath('presentacion.json')))
+    aplicar_idioma(datos)
     aplicar_paleta(datos)
 
     port = portada(datos, slides)
@@ -571,6 +640,7 @@ def main():
               'Corrige los acentos y vuelve a correr el exportador.')
 
     guardar_json('exportado.json', {
+        **({'idioma': 'en'} if P is PALABRAS['en'] else {}),
         'titulo': datos.get('titulo', ''),
         'diapositivas': len(slides),
         'pptx': 'presentacion.pptx',
