@@ -12,9 +12,11 @@ import { pideImagenes } from './biblioteca-imagenes'
 import { Confirm } from './Confirm'
 import { MuestraEfecto } from './EfectosEncima'
 import { Icono, type NombreIcono } from './Iconos'
+import { useIdioma, useTextos } from './idioma'
 import { BuscaMusica, ListaMusica, useFiltradas, usePistasMusica } from './ListaMusica'
 import { recordar } from './recordado'
 import { escuchar } from './senales'
+import { textos } from './textos'
 import { ESTRECHA } from './ventana'
 import './PanelMedios.css'
 
@@ -86,22 +88,17 @@ export function medioDe(datos: string): Medio | undefined {
   }
 }
 
-export const PLANTILLAS_TEXTO: [PlantillaTexto, string][] = [
-  ['titulo', 'Título'],
-  ['etiqueta', 'Etiqueta'],
-  ['pill', 'Píldora'],
-  ['minimal', 'Mínimo']
-]
+const PLANTILLAS_TEXTO: PlantillaTexto[] = ['titulo', 'etiqueta', 'pill', 'minimal']
 
 type Pestana = 'proyecto' | 'imagenes' | 'musica' | 'sonidos' | 'texto' | 'transiciones' | 'efectos'
-const PESTANAS: { id: Pestana; texto: string; icono: NombreIcono }[] = [
-  { id: 'proyecto', texto: 'Proyecto', icono: 'carpeta' },
-  { id: 'imagenes', texto: 'Imágenes', icono: 'imagen' },
-  { id: 'musica', texto: 'Música', icono: 'musica' },
-  { id: 'sonidos', texto: 'Sonidos', icono: 'sonido' },
-  { id: 'texto', texto: 'Texto', icono: 'texto' },
-  { id: 'transiciones', texto: 'Transiciones', icono: 'transicion' },
-  { id: 'efectos', texto: 'Efectos', icono: 'destello' }
+const PESTANAS: { id: Pestana; icono: NombreIcono }[] = [
+  { id: 'proyecto', icono: 'carpeta' },
+  { id: 'imagenes', icono: 'imagen' },
+  { id: 'musica', icono: 'musica' },
+  { id: 'sonidos', icono: 'sonido' },
+  { id: 'texto', icono: 'texto' },
+  { id: 'transiciones', icono: 'transicion' },
+  { id: 'efectos', icono: 'destello' }
 ]
 
 /** Lo que el panel recuerda en esta computadora. */
@@ -139,10 +136,11 @@ export const ACEPTA_IMPORTAR =
 
 /** Sube un archivo de la computadora al proyecto (`POST /api/recortes/importar`, cuerpo crudo) y dice qué quedó. */
 export async function importarArchivo(donde: Donde, archivo: File): Promise<MedioImportado> {
-  if (archivo.size > MAX_IMPORTAR) throw new Error(`«${archivo.name}» pesa más de 100 MB.`)
+  if (archivo.size > MAX_IMPORTAR) throw new Error(textos('medios').pesaMucho(archivo.name))
+  // texto-fijo: el nombre con que se guarda un archivo que no trae el suyo
   const q = params({ ...donde, nombre: archivo.name || 'archivo' })
   const r = await subirArchivo<MedioImportado>(`/api/recortes/importar?${q}`, archivo)
-  if (!r.ok || !r.datos?.src) throw new Error(r.datos?.error ?? `El servidor respondió ${r.status}`)
+  if (!r.ok || !r.datos?.src) throw new Error(r.datos?.error ?? textos('base').respondio(r.status))
   return r.datos as MedioImportado
 }
 type SonidoCatalogo = { id: string; nombre: string; grupo: string; segundos: number }
@@ -179,6 +177,7 @@ export function PanelMedios(props: {
   /** Pone otra vez uno de esos en el cabezal. */
   onFuente?(m: MedioFuente): void
 }) {
+  const t = useTextos('medios').panel
   // «Abrir en el Editor» de «Usar en video»: el panel se abre en Imágenes, donde quedó la imagen.
   const [enImagenes] = useState(() => pideImagenes())
   const [rec, setRec] = useState<Recuerdo>(() => ({
@@ -246,9 +245,9 @@ export function PanelMedios(props: {
     <aside
       className={`medios${rec.abierto ? '' : ' plegado'}`}
       style={{ '--medios-ancho': `${rec.ancho}px` } as React.CSSProperties}
-      aria-label="Medios"
+      aria-label={t.medios}
     >
-      <nav className="medios-pestanas" aria-label="Pestañas de medios">
+      <nav className="medios-pestanas" aria-label={t.pestañas}>
         {PESTANAS.map((p) => (
           <button
             key={p.id}
@@ -262,15 +261,15 @@ export function PanelMedios(props: {
             }}
           >
             <Icono de={p.icono} />
-            <span>{p.texto}</span>
+            <span>{t.pestaña[p.id]}</span>
           </button>
         ))}
         <span className="spacer" />
         <button
           type="button"
           className="medios-plegar"
-          title={rec.abierto ? 'Plegar el panel' : 'Abrir el panel'}
-          aria-label={rec.abierto ? 'Plegar el panel de medios' : 'Abrir el panel de medios'}
+          title={rec.abierto ? t.plegar : t.abrir}
+          aria-label={rec.abierto ? t.plegarMedios : t.abrirMedios}
           aria-expanded={rec.abierto}
           onClick={() => setRec((r) => ({ ...r, abierto: !r.abierto }))}
         >
@@ -279,7 +278,7 @@ export function PanelMedios(props: {
       </nav>
       {rec.abierto && (
         <div className="medios-cuerpo">
-          <div className="medios-titulo">{PESTANAS.find((p) => p.id === rec.pestana)?.texto}</div>
+          <div className="medios-titulo">{t.pestaña[rec.pestana]}</div>
           {rec.pestana === 'proyecto' && (
             <Proyecto
               donde={props.donde}
@@ -317,8 +316,8 @@ export function PanelMedios(props: {
             className="medios-borde"
             role="separator"
             aria-orientation="vertical"
-            aria-label="Ancho del panel"
-            title="Arrastra para cambiar el ancho"
+            aria-label={t.ancho}
+            title={t.anchoAyuda}
             onPointerDown={redimensionar}
             onDoubleClick={() => setRec((r) => ({ ...r, ancho: ANCHO.defecto }))}
           />
@@ -334,6 +333,7 @@ type Escucha = { sonando: string | null; escuchar(clave: string, url: string): v
 function FilaAudio(
   props: Escucha & { clave: string; url: string; medio: MedioAudio; detalle?: string; onAudio(m: MedioAudio): void }
 ) {
+  const t = useTextos('medios').panel
   const suena = props.sonando === props.clave
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: se arrastra a la línea; con el teclado, «+» hace lo mismo
@@ -341,12 +341,12 @@ function FilaAudio(
       className={`medios-item${suena ? ' sonando' : ''}`}
       draggable
       onDragStart={(e) => arrastrar(e, props.medio)}
-      title={`${props.medio.nombre}\nArrastra a la línea de tiempo o usa + para ponerlo en el cabezal`}
+      title={t.audioAyuda(props.medio.nombre)}
     >
       <button
         type="button"
         className="medios-oir"
-        aria-label={suena ? `Parar «${props.medio.nombre}»` : `Escuchar «${props.medio.nombre}»`}
+        aria-label={suena ? t.parar(props.medio.nombre) : t.escuchar(props.medio.nombre)}
         onClick={() => props.escuchar(props.clave, props.url)}
       >
         <Icono de={suena ? 'pausa' : 'play'} />
@@ -361,8 +361,8 @@ function FilaAudio(
       <button
         type="button"
         className="medios-mas"
-        aria-label={`Añadir «${props.medio.nombre}» en el cabezal`}
-        title="Añadir en el cabezal"
+        aria-label={t.añadirEste(props.medio.nombre)}
+        title={t.añadir}
         onClick={() => props.onAudio(props.medio)}
       >
         <Icono de="mas" />
@@ -373,12 +373,13 @@ function FilaAudio(
 
 /** «Poner encima» en la tarjeta de una imagen. */
 function BotonEncima({ medio, onEncima }: { medio: MedioEncima; onEncima(m: MedioEncima): void }) {
+  const t = useTextos('medios').panel
   return (
     <button
       type="button"
       className="medios-mas"
-      aria-label={`Poner «${medio.nombre}» encima del video`}
-      title="Poner encima del video, en el cabezal"
+      aria-label={t.ponerEncimaEste(medio.nombre)}
+      title={t.ponerEncima}
       onClick={() => onEncima(medio)}
     >
       <Icono de="flotante" />
@@ -401,6 +402,8 @@ function Proyecto(
     onEncima(m: MedioEncima): void
   }
 ) {
+  const t = useTextos('medios').panel
+  const comun = useTextos('medios')
   const [audios, setAudios] = useState<AudioDelProyecto[] | null>(null)
   const [error, setError] = useState('')
   const [importando, setImportando] = useState(false)
@@ -430,7 +433,7 @@ function Proyecto(
         if (m.medio === 'audio') audios = true
         else props.onImportado(m)
       } catch (e) {
-        setError(mensaje(e, `No pude importar «${archivo.name}».`))
+        setError(mensaje(e, textos('medios').panel.noSeImporto(archivo.name)))
       }
     }
     if (audios) await cargar()
@@ -441,7 +444,7 @@ function Proyecto(
     <div className="medios-lista">
       <button type="button" className="medios-importar" disabled={importando} onClick={() => entrada.current?.click()}>
         <Icono de="importar" />
-        {importando ? 'Importando…' : 'Importar'}
+        {importando ? comun.importando : t.importar}
       </button>
       <input
         ref={entrada}
@@ -449,7 +452,7 @@ function Proyecto(
         multiple
         accept={ACEPTA_IMPORTAR}
         hidden
-        aria-label="Importar videos, fotos o audios de la computadora"
+        aria-label={t.importarAyuda}
         onChange={(e) => {
           const f = [...(e.currentTarget.files ?? [])]
           e.currentTarget.value = ''
@@ -459,7 +462,7 @@ function Proyecto(
       {error && <p className="bad small">{error}</p>}
       {props.fuentes.length > 0 && (
         <>
-          <div className="musica-cat">Videos y fotos</div>
+          <div className="musica-cat">{t.videosYFotos}</div>
           <div className="medios-rejilla medios-fotos">
             {props.fuentes.map(({ url, ...f }) => {
               const m: MedioFuente = { tipo: 'fuente', ...f }
@@ -470,7 +473,7 @@ function Proyecto(
                   className="medios-tarjeta"
                   draggable
                   onDragStart={(e) => arrastrar(e, m)}
-                  title={`${f.nombre}\nArrastra a la pista principal o usa + para ponerlo en el cabezal`}
+                  title={t.fuenteAyuda(f.nombre)}
                 >
                   <span className="medios-miniatura">
                     {f.medio === 'imagen' ? (
@@ -488,8 +491,8 @@ function Proyecto(
                     <button
                       type="button"
                       className="medios-mas"
-                      aria-label={`Añadir «${f.nombre}» en el cabezal`}
-                      title="Añadir en el cabezal"
+                      aria-label={t.añadirEste(f.nombre)}
+                      title={t.añadir}
                       onClick={() => props.onFuente?.(m)}
                     >
                       <Icono de="mas" />
@@ -502,10 +505,10 @@ function Proyecto(
         </>
       )}
       {!audios ? (
-        <Aviso>Leyendo el proyecto…</Aviso>
+        <Aviso>{t.leyendo}</Aviso>
       ) : audios.length ? (
         <>
-          {props.fuentes.length > 0 && <div className="musica-cat">Audios</div>}
+          {props.fuentes.length > 0 && <div className="musica-cat">{t.audios}</div>}
           {audios.map((a) => (
             <FilaAudio
               key={a.src}
@@ -519,9 +522,7 @@ function Proyecto(
           ))}
         </>
       ) : props.fuentes.length ? null : (
-        <Aviso>
-          Importa videos y fotos: entran en el cabezal. Los audios quedan aquí; también los hay en Música y Sonidos.
-        </Aviso>
+        <Aviso>{t.proyectoVacio}</Aviso>
       )}
     </div>
   )
@@ -537,6 +538,7 @@ function Enviadas(props: {
   onFuente?(m: MedioFuente): void
   onEncima(m: MedioEncima): void
 }) {
+  const t = useTextos('medios').panel
   const [lista, setLista] = useState<ImagenEnviada[]>([])
   const [quitando, setQuitando] = useState<ImagenEnviada>()
   const consulta = params(props.donde)
@@ -565,7 +567,7 @@ function Enviadas(props: {
   if (!lista.length) return null
   return (
     <>
-      <div className="musica-cat">De este video</div>
+      <div className="musica-cat">{t.deEsteVideo}</div>
       <div className="medios-rejilla medios-fotos">
         {lista.map((i) => {
           const m = { tipo: 'fuente', medio: 'imagen', src: i.src, nombre: i.nombre, duracion: 0 } as const
@@ -576,15 +578,15 @@ function Enviadas(props: {
               className="medios-tarjeta"
               draggable
               onDragStart={(e) => arrastrar(e, m)}
-              title={`${i.nombre}\nArrastra a la pista principal o a la fila Imágenes, o usa los botones para ponerla en el cabezal`}
+              title={t.imagenAyuda(i.nombre)}
             >
               <span className="medios-miniatura">
                 <img className="medios-foto" src={props.urlDe(i.src)} alt="" loading="lazy" />
                 <button
                   type="button"
                   className="medios-mas medios-quitar"
-                  aria-label={`Quitar «${i.nombre}» de este video`}
-                  title="Quitar de este video"
+                  aria-label={t.quitarEsta(i.nombre)}
+                  title={t.quitarDeEste}
                   onClick={() => setQuitando(i)}
                 >
                   <Icono de="cerrar" />
@@ -596,8 +598,8 @@ function Enviadas(props: {
                 <button
                   type="button"
                   className="medios-mas"
-                  aria-label={`Añadir «${i.nombre}» en el cabezal`}
-                  title="Añadir en el cabezal"
+                  aria-label={t.añadirEste(i.nombre)}
+                  title={t.añadir}
                   onClick={() => props.onFuente?.(m)}
                 >
                   <Icono de="mas" />
@@ -607,19 +609,18 @@ function Enviadas(props: {
           )
         })}
       </div>
-      <div className="musica-cat">Mis imágenes</div>
+      <div className="musica-cat">{t.misImagenes}</div>
       {quitando && (
         <Confirm
-          title="Quitar de este video"
-          action="Quitar"
+          title={t.quitarDeEste}
+          action={textos('base').quitar}
           onConfirm={async () => {
             await api('/api/recortes/enviadas/quitar', { ...props.donde, src: quitando.src })
             setLista((l) => l.filter((i) => i.src !== quitando.src))
           }}
           onClose={() => setQuitando(undefined)}
         >
-          «{quitando.nombre}» deja de salir en este panel. Si está en la línea de tiempo, ahí sigue. La de tu biblioteca
-          de Imágenes no cambia.
+          {t.quitarDetalle(quitando.nombre)}
         </Confirm>
       )}
     </>
@@ -637,6 +638,8 @@ function Imagenes(props: {
   onImportarEncima(): void
   importando: boolean
 }) {
+  const t = useTextos('medios').panel
+  const comun = useTextos('medios')
   const [imagenes, setImagenes] = useState<ImagenHecha[] | null>(null)
   const [error, setError] = useState('')
   const [busca, setBusca] = useState('')
@@ -654,7 +657,7 @@ function Imagenes(props: {
     <div className="medios-lista">
       <button type="button" className="medios-importar" disabled={props.importando} onClick={props.onImportarEncima}>
         <Icono de="importar" />
-        {props.importando ? 'Importando…' : 'Importar y poner encima'}
+        {props.importando ? comun.importando : t.importarEncima}
       </button>
       <Enviadas donde={props.donde} urlDe={props.urlDe} onFuente={props.onFuente} onEncima={props.onEncima} />
       {(imagenes?.length ?? 0) > 6 && (
@@ -663,16 +666,16 @@ function Imagenes(props: {
           onCambio={setBusca}
           visibles={visibles.length}
           total={imagenes?.length ?? 0}
-          placeholder="Buscar imagen"
+          placeholder={t.buscarImagen}
         />
       )}
       {error && <p className="bad small">{error}</p>}
       {!imagenes ? (
-        <Aviso>Buscando tus imágenes…</Aviso>
+        <Aviso>{t.buscandoImagenes}</Aviso>
       ) : !imagenes.length ? (
-        <Aviso>Aún no hay imágenes en «Mis imágenes»: las llena la card «Imágenes con IA».</Aviso>
+        <Aviso>{t.sinImagenes}</Aviso>
       ) : !visibles.length ? (
-        <Aviso>Ninguna imagen coincide con «{busca.trim()}».</Aviso>
+        <Aviso>{t.ningunaImagen(busca.trim())}</Aviso>
       ) : (
         <div className="medios-rejilla medios-fotos">
           {visibles.map((i) => {
@@ -684,7 +687,7 @@ function Imagenes(props: {
                 className="medios-tarjeta"
                 draggable
                 onDragStart={(e) => arrastrar(e, m)}
-                title={`${i.titulo}\nArrastra a la pista principal o a la fila Imágenes, o usa los botones para ponerla en el cabezal`}
+                title={t.imagenAyuda(i.titulo)}
               >
                 <img className="medios-foto" src={urlPieza(i.ruta, { t: Math.round(i.t) })} alt="" loading="lazy" />
                 <span className="medios-tarjeta-pie">
@@ -693,8 +696,8 @@ function Imagenes(props: {
                   <button
                     type="button"
                     className="medios-mas"
-                    aria-label={`Añadir «${i.titulo}» en el cabezal`}
-                    title="Añadir en el cabezal"
+                    aria-label={t.añadirEste(i.titulo)}
+                    title={t.añadir}
                     onClick={() => props.onImagen(m)}
                   >
                     <Icono de="mas" />
@@ -710,6 +713,7 @@ function Imagenes(props: {
 }
 
 function Musica(props: Escucha & { onAudio(m: MedioAudio): void }) {
+  const t = useTextos('medios').panel
   const { pistas, error } = usePistasMusica()
   const [busca, setBusca] = useState('')
   const total = pistas?.length ?? 0
@@ -721,7 +725,7 @@ function Musica(props: Escucha & { onAudio(m: MedioAudio): void }) {
       <ListaMusica
         pistas={pistas}
         busca={busca}
-        vacia={<Aviso>La biblioteca está vacía: añade pistas en Opciones → Música.</Aviso>}
+        vacia={<Aviso>{t.musicaVacia}</Aviso>}
         fila={(p) => (
           <FilaAudio
             key={p.nombre}
@@ -739,9 +743,13 @@ function Musica(props: Escucha & { onAudio(m: MedioAudio): void }) {
 }
 
 function Sonidos(props: Escucha & { onAudio(m: MedioAudio): void }) {
+  const t = useTextos('medios').panel
+  const idioma = useIdioma()
   const [sonidos, setSonidos] = useState<SonidoCatalogo[] | null>(null)
   const [error, setError] = useState('')
   const [busca, setBusca] = useState('')
+  // Los nombres y los grupos los escribe el servidor: con otro idioma se piden otra vez.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: el idioma no se lee aquí, cambia lo que contesta
   useEffect(() => {
     api<{ sonidos: SonidoCatalogo[] }>('/api/recortes/sonidos')
       .then((r) => setSonidos(r.sonidos))
@@ -749,7 +757,7 @@ function Sonidos(props: Escucha & { onAudio(m: MedioAudio): void }) {
         setSonidos([])
         setError(mensaje(e))
       })
-  }, [])
+  }, [idioma])
   const grupos = useMemo(() => {
     const q = sinTildes(busca.trim())
     const por = new Map<string, SonidoCatalogo[]>()
@@ -768,14 +776,14 @@ function Sonidos(props: Escucha & { onAudio(m: MedioAudio): void }) {
           onCambio={setBusca}
           visibles={visibles}
           total={sonidos.length}
-          placeholder="Buscar sonido"
+          placeholder={t.buscarSonido}
         />
       )}
       {error && <p className="bad small">{error}</p>}
       {!sonidos ? (
-        <Aviso>Buscando los sonidos…</Aviso>
+        <Aviso>{t.buscandoSonidos}</Aviso>
       ) : !visibles ? (
-        <Aviso>{busca.trim() ? `Ningún sonido coincide con «${busca.trim()}».` : 'No hay sonidos.'}</Aviso>
+        <Aviso>{busca.trim() ? t.ningunSonido(busca.trim()) : t.sinSonidos}</Aviso>
       ) : (
         grupos.map(([grupo, lista]) => (
           <div key={grupo} className="musica-seccion">
@@ -799,28 +807,30 @@ function Sonidos(props: Escucha & { onAudio(m: MedioAudio): void }) {
 }
 
 function Texto(props: { onTexto(p: PlantillaTexto): void; onSubtitulosAuto(): void; generando: boolean }) {
+  const t = useTextos('medios').panel
   return (
     <div className="medios-lista">
       <div className="medios-rejilla">
-        {PLANTILLAS_TEXTO.map(([p, nombre]) => (
+        {PLANTILLAS_TEXTO.map((p) => (
           // biome-ignore lint/a11y/noStaticElementInteractions: se arrastra a la línea; con el teclado, «+» hace lo mismo
           <div
             key={p}
             className="medios-tarjeta"
             draggable
             onDragStart={(e) => arrastrar(e, { tipo: 'texto', plantilla: p })}
-            title={`${nombre}\nArrastra a la fila Texto o usa + para ponerlo en el cabezal`}
+            title={t.textoAyuda(t.plantillas[p])}
           >
             <span className="medios-texto-muestra" aria-hidden="true">
+              {/* texto-fijo: una muestra de la letra */}
               <i className={`plantilla-${p}`}>Aa</i>
             </span>
             <span className="medios-tarjeta-pie">
-              <span>{nombre}</span>
+              <span>{t.plantillas[p]}</span>
               <button
                 type="button"
                 className="medios-mas"
-                aria-label={`Añadir un texto «${nombre}» en el cabezal`}
-                title="Añadir en el cabezal"
+                aria-label={t.añadirTexto(t.plantillas[p])}
+                title={t.añadir}
                 onClick={() => props.onTexto(p)}
               >
                 <Icono de="mas" />
@@ -831,13 +841,14 @@ function Texto(props: { onTexto(p: PlantillaTexto): void; onSubtitulosAuto(): vo
       </div>
       <button type="button" className="medios-importar" disabled={props.generando} onClick={props.onSubtitulosAuto}>
         <Icono de="subtitulos" />
-        {props.generando ? 'Generando subtítulos…' : 'Subtítulos automáticos'}
+        {props.generando ? t.generandoSubtitulos : t.subtitulosAuto}
       </button>
     </div>
   )
 }
 
 function Transiciones(props: { onTransicion(valor: string, todas: boolean): void; unionElegida: boolean }) {
+  const t = useTextos('medios').panel
   const [elegida, setElegida] = useState('fade')
   return (
     <div className="medios-lista">
@@ -849,13 +860,13 @@ function Transiciones(props: { onTransicion(valor: string, todas: boolean): void
             className={`medios-tarjeta medios-trans${elegida === v ? ' activa' : ''}`}
             draggable
             onDragStart={(e) => arrastrar(e, { tipo: 'transicion', valor: v })}
-            title={`${nombre}\nArrastra a una unión de la línea, o elígela y aplícala abajo`}
+            title={t.transicionAyuda(nombre)}
           >
             <button
               type="button"
               className="medios-elegir"
               aria-pressed={elegida === v}
-              aria-label={`Elegir «${nombre}»`}
+              aria-label={t.elegir(nombre)}
               onClick={() => setElegida(v)}
             >
               <span className={`entrada-previa trans-previa previa-trans-${v}`} aria-hidden="true" />
@@ -866,8 +877,8 @@ function Transiciones(props: { onTransicion(valor: string, todas: boolean): void
                 type="button"
                 className="medios-mas"
                 disabled={!props.unionElegida}
-                aria-label={`Poner «${nombre}» en la unión elegida`}
-                title={props.unionElegida ? 'Poner en la unión elegida' : 'Elige una unión ⋮ en la línea de tiempo'}
+                aria-label={t.ponerEnUnion(nombre)}
+                title={props.unionElegida ? t.ponerEnLaUnion : t.eligeUnion}
                 onClick={() => {
                   setElegida(v)
                   props.onTransicion(v, false)
@@ -880,7 +891,7 @@ function Transiciones(props: { onTransicion(valor: string, todas: boolean): void
         ))}
       </div>
       <button type="button" className="medios-importar" onClick={() => props.onTransicion(elegida, true)}>
-        Aplicar «{TRANSICIONES_MENU.find(([v]) => v === elegida)?.[1]}» a todas las uniones
+        {t.aplicarATodas(TRANSICIONES_MENU.find(([v]) => v === elegida)?.[1] ?? '')}
       </button>
     </div>
   )
@@ -888,6 +899,7 @@ function Transiciones(props: { onTransicion(valor: string, todas: boolean): void
 
 /** Los efectos encima del video: un clic en su muestra lo pone en el cabezal, y arrastrado, donde se suelte. */
 function Efectos({ onEfecto }: { onEfecto(tipo: TipoEfecto): void }) {
+  const t = useTextos('medios').panel
   return (
     <div className="medios-lista">
       <div className="medios-rejilla">
@@ -899,8 +911,8 @@ function Efectos({ onEfecto }: { onEfecto(tipo: TipoEfecto): void }) {
             draggable
             onDragStart={(e) => arrastrar(e, { tipo: 'efecto', efecto: tipo })}
             onClick={() => onEfecto(tipo)}
-            aria-label={`Poner «${NOMBRES_EFECTO[tipo]}» en el cabezal`}
-            title={`${NOMBRES_EFECTO[tipo]}\nUn clic lo pone en el cabezal, o arrástralo a la línea de tiempo`}
+            aria-label={t.ponerEfecto(NOMBRES_EFECTO[tipo])}
+            title={t.efectoAyuda(NOMBRES_EFECTO[tipo])}
           >
             <MuestraEfecto tipo={tipo} />
             <span className="medios-tarjeta-pie">
@@ -909,7 +921,7 @@ function Efectos({ onEfecto }: { onEfecto(tipo: TipoEfecto): void }) {
           </button>
         ))}
       </div>
-      <Aviso>Van encima de todo el cuadro, con sus imágenes, y detrás de los textos.</Aviso>
+      <Aviso>{t.efectosNota}</Aviso>
     </div>
   )
 }
