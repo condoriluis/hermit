@@ -8,6 +8,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { enIdioma } from '../../server/textos/index.ts'
 import type { Dicho } from '../../shared/errores'
 import { editarLineaVoz, type LineaDeVoz, type VocesProyecto } from '../../shared/recortes'
+import { textos } from '../../shared/textos/index.ts'
 import { api } from './api'
 import { textoDe } from './edicion'
 import { Icono } from './Iconos'
@@ -139,18 +140,29 @@ export function InspectorVoz({
   // El texto se escribe aquí y entra a la edición (y a deshacer) al salir del campo o con Ctrl+Enter: una letra no
   // es un paso de deshacer.
   const [texto, setTexto] = useState(linea.texto)
-  const [errorTexto, setErrorTexto] = useState<unknown>()
+  /** Por qué no valió el último cambio: se dice al leerlo, en el idioma de ahora. */
+  const [rechazo, setRechazo] = useState<() => string>()
   useEffect(() => {
     setTexto(linea.texto)
-    setErrorTexto(undefined)
+    setRechazo(undefined)
   }, [linea.texto])
   const cambiar = (cambio: { texto?: string; quien?: string; voz?: string }) => {
+    const { clip, indice } = linea
+    const editar = () => editarLineaVoz(voces, clip, indice, cambio, conocidas, textos('editor').lineaVoz)
     try {
-      const nuevas = editarLineaVoz(voces, linea.clip, linea.indice, cambio, conocidas)
+      const nuevas = editar()
       if (nuevas !== voces) onCambiar(nuevas)
-      setErrorTexto(undefined)
+      setRechazo(undefined)
     } catch (e) {
-      setErrorTexto(e)
+      // Probarlo otra vez no cambia nada, y falla con la misma frase en el idioma de ese momento.
+      setRechazo(() => () => {
+        try {
+          editar()
+        } catch (ahora) {
+          return textoDe(ahora)
+        }
+        return textoDe(e)
+      })
     }
   }
   const voz = voces.personajes[linea.quien] ?? ''
@@ -213,7 +225,7 @@ export function InspectorVoz({
           </select>
           <span className="muted small">{t.cambiaEnTodas(linea.quien, suyas)}</span>
         </label>
-        {errorTexto !== undefined && <span className="voz-estado error">{textoDe(errorTexto)}</span>}
+        {rechazo && <span className="voz-estado error">{rechazo()}</span>}
         <div className="rec-acciones-col">
           <button
             type="button"

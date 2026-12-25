@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import { type TestContext, test } from 'node:test'
 import type { ponerIdioma } from '../../shared/idioma.ts'
+import { en as EN } from '../../shared/textos/editor/en.ts'
+import { es as ES } from '../../shared/textos/editor/es.ts'
 import type { guardarEdiciones, useEdicion } from './edicion.ts'
 import type { guardarAlCerrar } from './guardado.ts'
+import type { InspectorVoz } from './PistaVoz.tsx'
 import { componentes } from './react-de-prueba.ts'
 
 /**
@@ -136,4 +139,40 @@ test('un error del servidor cambia de idioma si trae su clave, y si no la trae s
     assert.equal(a.paneles.uno.error, en)
     t.mock.timers.reset()
   }
+})
+
+test('por qué no vale una línea de voz se dice en el idioma de la app, también si cambia con el aviso a la vista', async (t) => {
+  const m = await componentes<{ InspectorVoz: typeof InspectorVoz; ponerIdioma: typeof ponerIdioma }>(
+    `export { InspectorVoz } from './PistaVoz'
+     export { ponerIdioma } from '../../shared/idioma'
+     export const pagina = ${++paginas}`,
+    /^\.\/Iconos$/
+  )
+  const linea = { clip: 'esc-01', indice: 0, quien: 'Ana', texto: 'Hola', sinRegenerar: false }
+  const cambios: unknown[] = []
+  const pieza = m.montar(
+    m.jsx(m.InspectorVoz, {
+      linea,
+      voces: { personajes: { Ana: 'voz-a' }, escenas: { 'esc-01': [{ quien: 'Ana', texto: 'Hola' }] } },
+      conocidas: ['voz-a'],
+      onCambiar: (v: unknown) => cambios.push(v),
+      regen: { enCurso: null, error: '' },
+      onRegenerar: () => {},
+      exportando: false
+    })
+  )
+  t.after(() => pieza.quitar())
+  const campo = async () => (await pieza.ver()).nodos.find((n) => n.type === 'textarea')!.props
+  const aviso = async () =>
+    (await pieza.ver()).nodos.find((n) => n.props.className === 'voz-estado error')?.props.children
+  const salir = async () => ((await campo()).onBlur as () => void)()
+  ;(await campo()).onChange?.({ target: { value: '  ' } })
+  m.ponerIdioma('en')
+  await salir()
+  const en = await aviso()
+  assert.equal(en, EN.lineaVoz.vacia)
+  m.ponerIdioma('es-419')
+  assert.equal(await aviso(), ES.lineaVoz.vacia)
+  assert.notEqual(en, ES.lineaVoz.vacia)
+  assert.deepEqual(cambios, [], 'lo que no vale no se guarda')
 })
