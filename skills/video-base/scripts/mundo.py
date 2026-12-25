@@ -1,7 +1,7 @@
 """mundo.py — el mapa del mundo de `../assets/mapa/` (su LEEME.md dice de dónde sale), en grados y listo para dibujar.
 
     for p in paises():  p.iso, p.es, p.en, p.poligonos    cada polígono: el anillo de afuera y sus huecos, de (lon, lat)
-    pais_de(lon, lat)                                     el país de un lugar, o None en el mar
+    pais_de(lon, lat, cerca)                              el país de un lugar, o None en el mar
     seguido(anillo)                                       un anillo que cruza los 180 grados, contado sin el salto
 """
 import gzip
@@ -52,11 +52,16 @@ def dentro(lon: float, lat: float, anillo: list[Punto]) -> bool:
     return si
 
 
-def pais_de(lon: float, lat: float) -> Pais | None:
-    """El país de un lugar, o None en el mar (o en una costa que a esta escala no llega)."""
+def pais_de(lon: float, lat: float, cerca: float = 0.0) -> Pais | None:
+    """El país de un lugar, o None en el mar. A esta escala una ciudad de la costa puede caer en el agua: con `cerca`, el
+    primer país que haya a menos de esos grados."""
     for pais in paises():
         if any(dentro(lon, lat, p[0]) and not any(dentro(lon, lat, h) for h in p[1:]) for p in pais.poligonos):
             return pais
+    for k in range(1, 5):
+        for x, y in ((0, 1), (1, 0), (0, -1), (-1, 0), (0.7, 0.7), (0.7, -0.7), (-0.7, -0.7), (-0.7, 0.7)) if cerca else ():
+            if pais := pais_de(lon + x * cerca * k / 4, lat + y * cerca * k / 4):
+                return pais
     return None
 
 

@@ -72,6 +72,7 @@
 .his-rotulo-limpio .his-sitio { border-top: 4px solid var(--his-acento); padding-top: 14px; }
 .his-rotulo-suelo { color: var(--his-letra); gap: 20px; }
 .his-rotulo-suelo .his-sitio { border-top: 6px solid var(--his-acento); padding-top: 20px; }
+.his-franja { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.72) 32%, rgba(0, 0, 0, 0.72) 68%, transparent); }
 .his-ilustra { background: rgba(0, 0, 0, 0.66); color: #fff; padding: 10px 18px; }
 .his-etiqueta { background: var(--his-acento); color: var(--his-sobre); padding: 10px 24px 8px; }
 .his-corte { position: absolute; background: var(--his-acento); }
@@ -89,10 +90,12 @@
 .his-camara { position: absolute; inset: 0; }
 .his-tierra { fill: color-mix(in srgb, var(--his-letra) 17%, var(--his-fondo)); stroke: var(--his-fondo); stroke-width: 2.5; }
 .his-pais { fill: color-mix(in srgb, var(--his-letra) 34%, var(--his-fondo)); stroke: var(--his-fondo); stroke-width: 3; }
+.his-pais-solo { fill: color-mix(in srgb, var(--his-acento) 46%, var(--his-fondo)); stroke: var(--his-acento); }
 .his-ruta { fill: none; stroke: var(--his-acento); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 1 1.1; }
 .his-pin { fill: var(--his-acento); stroke: var(--his-letra); stroke-width: 5; }
 .his-halo { fill: var(--his-acento); opacity: 0.28; }
 .his-lugar { background: var(--his-fondo); color: var(--his-letra); padding: 6px 17px; line-height: 1.2; white-space: nowrap; }
+.his-su-pais { background: var(--his-acento); color: var(--his-sobre); }
 .his-velo-titulo { position: absolute; inset: 0; background: linear-gradient(to bottom, var(--his-fondo), transparent 34%); opacity: 0.86; }
 .his-encabezado { color: var(--his-letra); }
 
@@ -101,7 +104,7 @@
 .his-pista { position: absolute; }
 .his-pista i { position: absolute; background: var(--his-letra); opacity: 0.42; }
 .his-pista i.his-gorda { opacity: 0.9; }
-.his-pista b { position: absolute; font: 400 32px/40px var(--his-texto), sans-serif; color: var(--his-letra); opacity: 0.72; }
+.his-pista b { position: absolute; font: 400 40px/48px var(--his-texto), sans-serif; color: var(--his-letra); opacity: 0.85; }
 .his-cursor { position: absolute; background: var(--his-acento); }
 .his-dia { color: var(--his-letra); opacity: 0.8; }
 .his-ano { color: var(--his-acento); line-height: 1.04; }
@@ -115,10 +118,10 @@
 .his-periodico * { font-family: var(--his-periodico), serif; }
 .his-informe * { font-family: var(--his-informe), monospace; }
 .his-medio { line-height: 1.1; }
-.his-fecha-doc { opacity: 0.72; }
+.his-fecha-doc { opacity: 0.8; }
 .his-titular { line-height: 1.08; margin-bottom: 26px; text-wrap: balance; }
 .his-parrafo { line-height: 1.4; }
-.his-pie-doc { margin-top: 28px; opacity: 0.6; }
+.his-pie-doc { margin-top: 28px; opacity: 0.75; }
 .his-marca { background: linear-gradient(color-mix(in srgb, var(--his-acento) 46%, transparent), color-mix(in srgb, var(--his-acento) 46%, transparent)) no-repeat 0 50% / 0% 100%; box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 0 0.08em; margin: 0 -0.08em; }
 .his-original { position: absolute; overflow: hidden; background: #fff; box-shadow: 0 34px 80px rgba(0, 0, 0, 0.45); }
 .his-pagina { position: absolute; left: 0; width: 100%; }
@@ -126,7 +129,7 @@
 .his-sobre-original { background: none; box-shadow: none; }
 .his-sobre-original i { position: absolute; background: var(--his-acento); opacity: 0.5; mix-blend-mode: multiply; }
 .his-cita-original { color: var(--his-letra); }
-.his-credito { color: var(--his-letra); opacity: 0.74; margin-top: 28px; }
+.his-credito { color: var(--his-letra); opacity: 0.88; margin-top: 28px; }
 
 /* ---- la cifra ------------------------------------------------------------------------------ */
 .his-valor { color: var(--his-acento); }
@@ -137,17 +140,27 @@
 .his-area { fill: var(--his-acento); opacity: 0.22; }
 .his-linea { fill: none; stroke: var(--his-acento); stroke-width: 11; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1 1.1; }
 .his-suelta { position: absolute; display: flex; justify-content: center; text-align: center; color: var(--his-letra); }
-.his-eje { opacity: 0.74; }
+.his-eje { opacity: 0.88; }
 
 /* ---- la frase --------------------------------------------------------------------------------- */
 .his-idea { color: var(--his-tinta); }
 .his-barra-idea { width: 150px; height: 14px; background: var(--his-acento); margin-bottom: 46px; flex: none; }
 .his-comillas { width: 104px; height: 78px; margin-bottom: 40px; flex: none; background: var(--his-acento); clip-path: polygon(0 45%, 24% 0, 42% 0, 30% 45%, 44% 45%, 44% 100%, 0 100%, 0 45%, 56% 45%, 80% 0, 98% 0, 86% 45%, 100% 45%, 100% 100%, 56% 100%, 56% 45%); }
 
-/* ---- los subtítulos: siempre blancos con contorno, y la palabra que se dice en --his-vivo ------ */
+/* ---- los subtítulos: según lo que tengan detrás (`Toma.sub`) ------------------------------------
+   foto: blancos con contorno, y la palabra que se dice en --his-vivo. En un fondo claro ese contorno se ve sucio: letra
+   oscura, sin él, y la palabra marcada con un bloque de color. halo: lo mismo, con la foto a un lado del renglón. */
 .his-subtitulo {
   position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; line-height: 1.2;
   font-family: var(--his-texto), sans-serif; color: #fff;
-  -webkit-text-stroke: 0.2em #0b0b0c; paint-order: stroke fill; text-shadow: 0 0.06em 0.18em rgba(0, 0, 0, 0.6);
 }
-.his-subtitulo .w.on { color: var(--his-vivo); }
+.his-sub-foto { -webkit-text-stroke: 0.2em #0b0b0c; paint-order: stroke fill; text-shadow: 0 0.06em 0.18em rgba(0, 0, 0, 0.6); }
+.his-sub-foto .w.on { color: var(--his-vivo); }
+.his-sub-claro, .his-sub-halo { color: var(--his-letra); }
+.his-sub-halo { -webkit-text-stroke: 0.34em var(--his-fondo); paint-order: stroke fill; }
+.his-sub-papel { color: var(--his-tinta); }
+.his-sub-acento { color: var(--his-sobre); }
+.his-sub-claro .w.on, .his-sub-halo .w.on, .his-sub-papel .w.on {
+  color: var(--his-sobre); background: var(--his-acento); box-shadow: 0 0 0 0.09em var(--his-acento); -webkit-text-stroke: 0;
+}
+.his-sub-acento .w.on { color: var(--his-acento); background: var(--his-sobre); box-shadow: 0 0 0 0.09em var(--his-sobre); }

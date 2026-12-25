@@ -17,6 +17,8 @@ from mundo import pais_de, paises, seguido  # noqa: E402
 
 ABRE = 14.0
 TOPE = 84.0
+# Una ciudad de la costa puede caer en el agua a esta escala: vale el país que esté a menos de tantos grados.
+CERCA = 0.6
 
 
 def _y(lat: float) -> float:
@@ -36,7 +38,9 @@ class Mapa:
         self.escala = min(w / max(max(xs) - min(xs), ABRE * w / ancho), h / max(max(ys) - min(ys), ABRE * h / ancho))
         self.cx, self.cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
         self.px, self.py = x + w / 2, y + h / 2
-        suyos = {p.en for q in lugares if (p := pais_de(float(q["lon"]), float(q["lat"])))}
+        suyos = {p.en: p for q in lugares if (p := pais_de(float(q["lon"]), float(q["lat"]), CERCA))}
+        # El país del primer lugar, en español.
+        self.pais = next(iter(suyos.values())).es if suyos else None
         tierra, resaltados = [], []
         for pais in paises():
             for poligono in pais.poligonos:
