@@ -10,9 +10,10 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { type Browser, chromium } from 'playwright-core'
+import { type Browser, chromium, type Locator } from 'playwright-core'
 import { direccionAparte } from '../shared/aparte.ts'
 import type { Card } from '../shared/types.ts'
+import { ESPERA } from '../web/src/navegador-de-prueba.ts'
 import { chromiumDelSistema } from './chromium.ts'
 import { etapasApi } from './etapas.ts'
 import { json } from './http.ts'
@@ -138,6 +139,19 @@ async function hermit(t: test.TestContext) {
   return { base, llegaron, cabeceras, aparte: (ruta: string) => direccionAparte(ruta, puerto()) }
 }
 
+/**
+ * Espera a que el ratón llegue a un enlace que está en un marco con `sandbox`. Ese marco va en otro proceso: aunque ya
+ * cargó, hasta que la ventana lo pinta el navegador le da el ratón a la ventana, y un clic ahí se pierde sin aviso. Se
+ * mueve el ratón hasta que el enlace lo nota (`:hover`, que no necesita scripts); desde ahí, un solo clic le llega.
+ */
+async function ratonDentro(enlace: Locator) {
+  const tope = Date.now() + ESPERA
+  do {
+    assert.ok(Date.now() < tope, 'el ratón no llega al marco: la ventana no lo pintó')
+    await enlace.hover()
+  } while (!(await enlace.evaluate((e) => e.matches(':hover'))))
+}
+
 test('el HTML y los SVG salen con su CSP y todo con nosniff, según la dirección', async (t) => {
   const { base, cabeceras, aparte } = await hermit(t)
   const visto = 'sandbox allow-popups allow-popups-to-escape-sandbox'
@@ -177,7 +191,13 @@ test('una página de un agente no llega a la API, en su marco ni abierta sola', 
         const marco = pagina.frameLocator('iframe')
         assert.equal(await marco.locator('[data-sonda]').count(), 0, `${archivo} en su marco`)
         if (archivo === 'vista.html') {
-          const [otra] = await Promise.all([pagina.waitForEvent('popup'), marco.getByText('Abrir').click()])
+          const enlace = marco.getByText('Abrir')
+          await ratonDentro(enlace)
+          const [otra] = await Promise.all([
+            pagina.waitForEvent('popup', { timeout: 10_000 }).catch(() => null),
+            enlace.click()
+          ])
+          assert.ok(otra, 'el enlace de la vista previa recibió el clic y no abrió otra pestaña')
           await otra.waitForURL(`${base}/otra`)
         }
         await pagina.close()
