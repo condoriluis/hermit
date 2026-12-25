@@ -19,6 +19,18 @@ const corta = (dia: string, hoy: string) =>
     month: 'short',
     ...(dia.slice(0, 4) !== hoy.slice(0, 4) ? { year: 'numeric' } : {})
   })
+/** Como en el calendario de las redes (`Redes.tsx`): «sáb 26». Solo el de otro mes lleva también su mes y su año. */
+function diaSemana(dia: string, hoy: string) {
+  const fecha = new Date(`${dia}T12:00`)
+  if (dia.slice(0, 7) === hoy.slice(0, 7))
+    return `${fecha.toLocaleDateString(idioma(), { weekday: 'short' })} ${fecha.getDate()}`
+  return fecha.toLocaleDateString(idioma(), {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    ...(dia.slice(0, 4) !== hoy.slice(0, 4) ? { year: 'numeric' } : {})
+  })
+}
 export function CalendarioYoutube() {
   const t = useTextos('youtube')
   const [datos, setDatos] = useState<CalendarioYoutube | null>(null)
@@ -66,15 +78,7 @@ export function CalendarioYoutube() {
             if (seguido) seguido.setDate(seguido.getDate() + 1)
             const salto = seguido && seguido.toLocaleDateString('sv') !== dia
             const n = publicaciones.length
-            const etiqueta =
-              dia === c.hoy
-                ? t.hoy
-                : new Date(`${dia}T12:00`).toLocaleDateString(idioma(), {
-                    weekday: 'short',
-                    day: 'numeric',
-                    ...(dia.slice(0, 7) !== c.hoy.slice(0, 7) ? { month: 'short' } : {}),
-                    ...(dia.slice(0, 4) !== c.hoy.slice(0, 4) ? { year: 'numeric' } : {})
-                  })
+            const etiqueta = dia === c.hoy ? t.hoy : diaSemana(dia, c.hoy)
             const videos = publicaciones.map((p) =>
               t.videoDelDia(
                 new Date(p.cuando).toLocaleTimeString(idioma(), { hour: '2-digit', minute: '2-digit' }),
