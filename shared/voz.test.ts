@@ -292,7 +292,8 @@ test('se busca con palabras de los dos idiomas, esté la app en el que esté', (
     // Una etiqueta que ya venía en español, y una voz de las de antes.
     ana: [...paraEncontrar('cálida, female'), 'mujer female woman'],
     kore: paraEncontrar('Firm · Upper middle pitch'),
-    luis: paraEncontrar('male, young')
+    luis: paraEncontrar('male, young'),
+    vale: paraEncontrar('female, narrative_story')
   }
   const salen = (q: string) =>
     Object.entries(voces)
@@ -302,7 +303,7 @@ test('se busca con palabras de los dos idiomas, esté la app en el que esté', (
     ponerIdioma(i)
     for (const [espanol, ingles, quienes] of [
       ['cálida', 'warm', ['lumi', 'ana']],
-      ['narración', 'narration', ['lumi']],
+      ['narración', 'narration', ['lumi', 'vale']],
       ['grave', 'low', ['lumi']],
       ['media aguda', 'medium high', ['kore']],
       ['hombre', 'male', ['luis']],

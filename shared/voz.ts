@@ -477,10 +477,13 @@ const TONO_EN_INGLES: Record<string, string> = { muy: 'very', grave: 'low', medi
  */
 export function paraEncontrar(descripcion: string): string[] {
   const partes = descripcion.split(/[·,]/).map((p) => p.trim().replace(/\.$/, ''))
+  const espanol = describir(descripcion, EN_ESPANOL)
   return [
     descripcion,
     describir(descripcion, EN_INGLES),
-    describir(descripcion, EN_ESPANOL),
+    espanol,
+    // El menú propone buscar «narration», y los proveedores también dicen «storytelling» o «narrative story».
+    /narración/i.test(espanol) ? 'narration' : '',
     ...partes.flatMap((p) => EN_LA_OTRA.get(paraBuscar(p)) ?? []),
     ...partes.flatMap(
       (p) =>
