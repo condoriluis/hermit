@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
+import * as datos from '../skills/datos-animados/plantilla/src/edicion.ts'
 import * as publicidad from '../skills/publicidad/plantilla/src/edicion.ts'
 import * as historia from '../skills/historia-real/plantilla/src/edicion.ts'
 import * as crimen from '../skills/video-crimen/plantilla/src/edicion.ts'
@@ -27,9 +28,10 @@ const CARPETAS = [
   'video-politica',
   'video-reddit',
   'video-propio',
-  'historia-real'
+  'historia-real',
+  'datos-animados'
 ]
-const ESTILOS = { publicidad, crimen, top, politica, relato, propio, historia }
+const ESTILOS = { publicidad, crimen, top, politica, relato, propio, historia, datos }
 
 const INICIO = '// ---- Lo común de las cinco plantillas con capas editables'
 const FIN = '// ---- Fin de lo común'

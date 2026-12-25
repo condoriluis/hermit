@@ -1,0 +1,107 @@
+{
+  "tablas": {
+    "viajes": {
+      "titulo": "Viajes en bicicleta",
+      "unidad": "viajes al año por habitante",
+      "periodos": [
+        "2000",
+        "2002",
+        "2004",
+        "2006",
+        "2008",
+        "2010",
+        "2012",
+        "2014",
+        "2016",
+        "2018",
+        "2020",
+        "2022",
+        "2024"
+      ],
+      "filas": [
+        {
+          "id": "altaluna",
+          "nombre": "Altaluna",
+          "valores": [96.0, 88.9, 84.7, 79.2, 74.2, 70.7, 67.8, 63.0, 58.6, 52.7, 49.4, 44.5, 41.0]
+        },
+        {
+          "id": "brisas",
+          "nombre": "Brisas del Norte",
+          "valores": [88.0, 84.8, 84.6, 82.0, 79.6, 77.2, 73.1, 71.1, 69.7, 67.7, 65.7, 63.5, 60.0]
+        },
+        {
+          "id": "cumbre",
+          "nombre": "Cumbre",
+          "valores": [22.0, 24.8, 28.1, 31.8, 38.0, 42.8, 51.7, 58.4, 64.7, 71.5, 81.3, 88.6, 97.0]
+        },
+        {
+          "id": "delta",
+          "nombre": "Delta Viejo",
+          "valores": [74.0, 74.4, 74.6, 75.5, 75.5, 75.1, 75.9, 77.9, 76.0, 76.4, 78.5, 77.9, 79.0]
+        },
+        {
+          "id": "encina",
+          "nombre": "La Encina",
+          "valores": [65.0, 63.4, 64.3, 60.8, 60.4, 58.7, 58.9, 56.7, 55.9, 56.0, 53.6, 53.3, 52.0]
+        },
+        {
+          "id": "faro",
+          "nombre": "Faro Grande",
+          "valores": [30.0, 32.1, 36.0, 41.0, 44.0, null, null, 53.1, 56.8, 59.8, 64.0, 66.2, 71.0]
+        },
+        {
+          "id": "grava",
+          "nombre": "Grava",
+          "valores": [58.0, 57.3, 54.5, 53.1, 48.2, 47.0, 46.9, 44.2, 41.1, 40.6, 37.5, 36.0, 33.0]
+        },
+        {
+          "id": "hoya",
+          "nombre": "San Juan de la Hoya Alta",
+          "valores": [47.0, 48.4, 49.1, 51.4, 54.7, 54.4, 55.0, 56.7, 58.7, 62.1, 62.4, 63.8, 66.0]
+        },
+        {
+          "id": "islote",
+          "nombre": "Islote",
+          "valores": [12.0, 13.1, 13.8, 14.7, 16.0, 17.7, 20.5, 20.3, 21.3, 24.0, 24.6, 28.2, 28.0]
+        },
+        {
+          "id": "jaral",
+          "nombre": "El Jaral",
+          "valores": [40.0, 39.0, 36.1, 36.0, 32.6, 30.1, 28.7, 25.8, 25.1, 22.7, 22.8, 20.8, 18.0]
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2024",
+      "inventado": true
+    },
+    "gasto": {
+      "titulo": "Kilómetros de ciclovía",
+      "unidad": "kilómetros",
+      "filas": [
+        {
+          "id": "islote",
+          "nombre": "Islote",
+          "valor": 4
+        },
+        {
+          "id": "altaluna",
+          "nombre": "Altaluna",
+          "valor": 38
+        },
+        {
+          "id": "faro",
+          "nombre": "Faro Grande",
+          "valor": 120
+        },
+        {
+          "id": "cumbre",
+          "nombre": "Cumbre",
+          "valor": 1350
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2024",
+      "inventado": true
+    }
+  }
+}

@@ -1,0 +1,73 @@
+/* ==========================================================================
+   DATOS ANIMADOS — tokens y piezas del estilo
+   Tres aspectos, elegidos por el tema (SKILL.md): `noche` (ciencia, tecnología,
+   espacio), `papel` (historia, sociedad, economía) y `vivo` (deporte, comida,
+   vida diaria). Los tres colores de los protagonistas (--c0, --c1, --c2) se
+   distinguen entre sí y del fondo también con daltonismo: si cambias uno, vuelve
+   a comprobar los tres juntos. Lo demás va en el neutro.
+   Las fuentes las copia nuevo.py de video-base a public/assets/datos/fonts. Las
+   medidas las calcula director.py en píxeles del cuadro.
+   ========================================================================== */
+
+@font-face { font-family: "Datos Archivo"; src: url("fonts/Archivo-Bold.ttf") format("truetype"); font-weight: 700; font-display: block; }
+@font-face { font-family: "Datos Newsreader"; src: url("fonts/Newsreader-Bold.ttf") format("truetype"); font-weight: 700; font-display: block; }
+@font-face { font-family: "Datos Archivo Black"; src: url("fonts/ArchivoBlack-Regular.ttf") format("truetype"); font-weight: 400; font-display: block; }
+@font-face { font-family: "Datos Inter"; src: url("fonts/Inter-SemiBold.ttf") format("truetype"); font-weight: 600; font-display: block; }
+
+.da-marco[data-aspecto="noche"] {
+  --fondo: #0f1626; --tinta: #f1f5fb; --tinta2: #a9b7cc;
+  --c0: #e8731c; --c1: #3b8df2; --c2: #d04a94;
+  --neutro: #5b6b85; --neutro2: #46546c;
+  --raya: #26324a; --eje: #8fa0ba; --tierra: #1f2a41;
+  --clase0: #6b4129; --clase1: #915024; --clase2: #b9601d; --clase3: #e8842f; --clase4: #ffc48a;
+  --div0: #3b8df2; --div1: #2f5f9c; --div2: #7c879b; --div3: #a9591f; --div4: #f08a3a;
+  --titular: "Datos Archivo", sans-serif; --peso: 700;
+}
+.da-marco[data-aspecto="papel"] {
+  --fondo: #e9ece8; --tinta: #1c2320; --tinta2: #55605a;
+  --c0: #8a1f5c; --c1: #1f5fc4; --c2: #d2601a;
+  --neutro: #a3ada7; --neutro2: #b9c2bc;
+  --raya: #cdd4cf; --eje: #6a756f; --tierra: #d9deda;
+  --clase0: #dba9c1; --clase1: #c4809f; --clase2: #b05a84; --clase3: #8a1f5c; --clase4: #540f36;
+  --div0: #1f5fc4; --div1: #7fa3d9; --div2: #a9b1ac; --div3: #dd9a6b; --div4: #c2530f;
+  --titular: "Datos Newsreader", serif; --peso: 700;
+}
+.da-marco[data-aspecto="vivo"] {
+  --fondo: #ffcb3d; --tinta: #16130a; --tinta2: #5b4a14;
+  --c0: #1b2fd6; --c1: #c9251f; --c2: #8a1f7a;
+  --neutro: #bf9322; --neutro2: #d3a62c;
+  --raya: #e8b52f; --eje: #4b3d10; --tierra: #edba34;
+  --clase0: #f3eedd; --clase1: #b3b8e6; --clase2: #7682e2; --clase3: #2f41d8; --clase4: #101c80;
+  --div0: #1b2fd6; --div1: #8791e4; --div2: #f3eedd; --div3: #e07a66; --div4: #c9251f;
+  --titular: "Datos Archivo Black", sans-serif; --peso: 400;
+}
+
+.da-marco { background: var(--fondo); color: var(--tinta); }
+.da-cuadro { position: relative; overflow: hidden; font-family: "Datos Inter", sans-serif; font-weight: 600; }
+.da-fondo { position: absolute; inset: 0; background: var(--fondo); }
+.da-marco[data-aspecto="noche"] .da-fondo { background-image: radial-gradient(circle, #1c2740 2.4px, transparent 2.8px); background-size: 60px 60px; background-position: 20px 20px; }
+.da-marco[data-aspecto="papel"] .da-fondo::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 22px; background: var(--c0); }
+.da-marco[data-aspecto="vivo"] .da-fondo::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 26px; background: var(--c0); }
+
+.da-hoja, .da-capa { position: absolute; inset: 0; }
+.da-rotulos { visibility: hidden; }
+.da-grafica { position: absolute; inset: 0; font-family: "Datos Inter", sans-serif; font-weight: 600; }
+.da-grafica .cifra, .da-grafica .reloj { font-variant-numeric: tabular-nums; }
+.da-grafica .reloj { font-family: var(--titular); font-weight: var(--peso); }
+
+.da-titulo, .da-unidad, .da-nota, .da-fuente, .da-cifra, .da-tarjeta-1, .da-tarjeta-2 { position: absolute; }
+.da-titulo, .da-cifra, .da-tarjeta-1, .da-portada, .da-karaoke { font-family: var(--titular); font-weight: var(--peso); }
+.da-titulo { line-height: 1.06; letter-spacing: -0.01em; text-wrap: balance; }
+.da-unidad { line-height: 1.2; color: var(--tinta2); text-wrap: balance; }
+.da-nota { line-height: 1.2; text-wrap: balance; }
+.da-fuente { line-height: 1.2; color: var(--tinta2); text-wrap: balance; }
+.da-cifra { line-height: 1; letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.da-tarjeta-1 { line-height: 1.04; letter-spacing: -0.015em; text-wrap: balance; }
+.da-tarjeta-2 { line-height: 1.25; color: var(--tinta2); text-wrap: balance; }
+
+.da-karaoke { position: absolute; text-align: center; white-space: nowrap; line-height: 1.2; }
+.da-karaoke .w { display: inline-block; }
+.da-karaoke .w.on { color: var(--c0); }
+.da-marco[data-aspecto="noche"] .da-karaoke .w.on { color: #ff9a4d; }
+
+.da-portada { position: absolute; display: flex; align-items: center; line-height: 0.98; letter-spacing: -0.02em; white-space: nowrap; }
