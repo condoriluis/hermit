@@ -11,6 +11,7 @@ export type Fuente = {
   ass?: string
 }
 
+// texto-fijo: nombres propios
 export const FUENTES: Fuente[] = [
   { id: 'inter', nombre: 'Inter', familia: 'Inter', ass: 'Inter-ExtraBold.ttf' },
   { id: 'anton', nombre: 'Anton', familia: 'Anton', ass: 'Anton-Regular.ttf' },

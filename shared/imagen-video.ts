@@ -4,6 +4,8 @@
  * Vive aquí, compartido, para que la vista previa de «Pasar a video» anime exactamente lo mismo que sale en el mp4.
  */
 
+import { textos } from './textos/index.ts'
+
 export interface ModoImagenVideo {
   /** Zoom al primer cuadro y al último (1 = encuadre entero). Con `onda`, es el zoom medio del latido. */
   z0: number
@@ -45,19 +47,27 @@ export function hashNombre(s: string): number {
 export const movimientoDeImagen = (nombre: string): ModoImagenVideo =>
   MODOS_IMAGEN_VIDEO[hashNombre(nombre) % MODOS_IMAGEN_VIDEO.length]
 
-/** Cómo se llama cada movimiento en la interfaz (los zooms y paneos de las plantillas de videos cortos). */
-export const NOMBRES_MOVIMIENTO = [
-  'Acercar suave',
-  'Alejar',
-  'Paneo a la derecha',
-  'Paneo a la izquierda',
-  'Paneo hacia abajo',
-  'Diagonal',
-  'Respiro',
-  'Gran acercamiento',
-  'Quieto',
-  'Latido'
+const MOVIMIENTOS = [
+  'acercarSuave',
+  'alejar',
+  'derecha',
+  'izquierda',
+  'abajo',
+  'diagonal',
+  'respiro',
+  'granAcercamiento',
+  'quieto',
+  'latido'
 ] as const
+
+/**
+ * Cómo se llama cada movimiento en la interfaz (los zooms y paneos de las plantillas de videos cortos), en el orden de
+ * `MODOS_IMAGEN_VIDEO`. Cada nombre se lee al usarlo: el del idioma de ahora.
+ */
+export const NOMBRES_MOVIMIENTO: readonly string[] = Object.defineProperties(
+  [],
+  Object.fromEntries(MOVIMIENTOS.map((id, i) => [i, { get: () => textos('editor').movimientos[id], enumerable: true }]))
+)
 
 /** El movimiento pedido si es válido (un índice de `MODOS_IMAGEN_VIDEO`); si no, el que elige el nombre. */
 export const movimientoDeImagenON = (nombre: string, pedido?: number): ModoImagenVideo =>
