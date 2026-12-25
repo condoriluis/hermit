@@ -666,6 +666,24 @@ de una Hermit de verdad:
 - El `fsync` de esta máquina virtual no dice lo que cuesta en un disco de verdad: ese número sale de correrlo en la
   computadora del usuario.
 
+## Las portadas de las galerías, en pequeño (Spec 17.C, diciembre, Linux, 4 núcleos, sin GPU)
+
+«Mis videos», «Mis artículos» y «Mis presentaciones» piden la portada con `&previa` (`server/miniaturas.ts`): WebP de
+768 px de alto. En grande va la original. Interfaz y servidor compilados, sin red, 90 tarjetas con portadas PNG inventadas
+de unos 2 MB, ventana de 1440×900 a 1×; medianas de 3 rondas alternadas, bajando de principio a fin:
+
+| Galería        | Bajado, antes | Ahora  | Cuadros de más de 50 ms, antes | Ahora | CPU del servidor, 1.ª visita, antes | Ahora  |
+| -------------- | ------------- | ------ | ------------------------------ | ----- | ----------------------------------- | ------ |
+| Videos         | 224 MB        | 1,5 MB | 16 de 233                      | 0     | 0,7 s                               | 14,6 s |
+| Artículos      | 147 MB        | 3,3 MB | 0 de 588                       | 0     | 0,4 s                               | 17,8 s |
+| Presentaciones | 223 MB        | 3,5 MB | 3 de 235                       | 0     | 0,5 s                               | 20,0 s |
+
+- La primera visita hace las miniaturas, de tres en tres: unos 0,2 s de CPU cada una, una sola vez, y lo que se ve al
+  abrir tarda de 0,7 a 1,0 s en vez de 0,3 a 0,4. Desde la segunda, 0,3 s, y el servidor gasta menos que antes (0,2 s).
+- La tarjeta más alta mide 380 px: a 640 px la portada se agrandaba a 2× en ventanas de más de 890 px de alto. A 760, una
+  9:16 daba 427,5 px de ancho, se redondeaba a 428 y Chromium corría el recorte 1 px; a 768 da 432 justos.
+- La ventana de bienvenida tapa la galería en una copia nueva: al medir, pon `bienvenida` en `localStorage`.
+
 ## Lo que ya se mide solo
 
 - **Cuánto tarda cada etapa de un video** (`server/telemetria.ts`): no se instrumenta nada — sale de los `hechaEn` del

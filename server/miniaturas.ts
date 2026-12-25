@@ -143,5 +143,8 @@ export function miniaturas(dir: string, vida = VIDA) {
 
 /** Las tarjetas de video miden 200 px de alto: nítido con la pantalla escalada al 200 %. */
 const ALTO_CUADRO = 400
-/** El doble de la tarjeta más alta de las galerías (`--pieza-alto`, `web/src/Nuevo.css`): nítida al 200 %. */
-const ALTO_PREVIA = 760
+/**
+ * El doble de la tarjeta más alta de las galerías (380 px, `--pieza-alto` de `web/src/Nuevo.css`): nítida al 200 %. No 760:
+ * con 768, una portada 9:16 mide 432 px justos; redondeada a 428, Chromium corría su recorte 1 px.
+ */
+const ALTO_PREVIA = 768

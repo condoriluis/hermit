@@ -83,14 +83,15 @@ async function medida(cuerpo: Buffer) {
   return t && [t.ancho, t.alto]
 }
 
-test('la portada sale entera, con su proporción y el doble de alta que la tarjeta más alta', async () => {
+test('la portada sale entera, con su proporción y al menos el doble de alta que la tarjeta más alta', async () => {
   // `--pieza-alto`: lo más alto que se dibuja una tarjeta. Si crece, la miniatura deja de verse nítida a 2×.
   const css = await readFile(join(import.meta.dirname, '..', 'web', 'src', 'Nuevo.css'), 'utf8')
   const tope = Number(/\.videos \{ --pieza-alto: clamp\([^)]*?(\d+)px\)/.exec(css)?.[1])
+  assert.ok(768 >= 2 * tope, `la tarjeta llega a ${tope} px`)
   for (const [nombre, ancho, alto, sale] of [
-    ['horizontal', 1920, 1080, [1351, 2 * tope]],
-    ['vertical', 1080, 1920, [428, 2 * tope]],
-    ['cuadrada', 1000, 1000, [2 * tope, 2 * tope]]
+    ['horizontal', 1920, 1080, [1365, 768]],
+    ['vertical', 1080, 1920, [432, 768]],
+    ['cuadrada', 1000, 1000, [768, 768]]
   ] as const) {
     const file = await portada(nombre)
     await imagen(file, ancho, alto)
