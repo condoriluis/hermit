@@ -384,7 +384,7 @@ async function enElEditor(caso: Partial<Caso> = {}) {
   const { p } = v
   const clips = p.locator('.pista-escenas .clip')
   await clips.nth(2).waitFor()
-  await p.waitForLoadState('networkidle')
+  await quieto(p)
   const boton = p.locator('.estudio-toggle-chat[aria-expanded]')
   const chat = p.locator('.estudio-chat')
   const campo = chat.locator('[role="textbox"]')
@@ -395,6 +395,12 @@ async function enElEditor(caso: Partial<Caso> = {}) {
   const elegir = async (i: number) => {
     await clips.nth(i).click({ position: { x: 12, y: 12 } })
     await p.locator('.pista-escenas .clip.elegida').waitFor()
+    // La vista previa va al clip un momento después del clic (`props.ver`, en `RecortesClip.tsx`). Cada uno dura 4 s.
+    await p.waitForFunction((desde) => {
+      const [minutos, segundos] = document.querySelector('.transporte-reloj')!.textContent!.split('/')[0].split(':')
+      const t = Number(minutos) * 60 + Number(segundos)
+      return t > desde && t < desde + 4
+    }, i * 4)
   }
   /** El reloj de la vista previa, si está en pausa, cuántos clips hay, si la línea se pega y cuánto mide el Editor. */
   const editor = () =>
