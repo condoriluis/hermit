@@ -1,9 +1,0 @@
-server/etapas.ts
-server/rutas/archivos.ts
-server/rutas/cards.ts
-server/skills.ts
-shared/tipos/cards.ts
-web/src/Estudio.tsx
-web/src/Etapas.tsx
-web/src/Final.tsx
-web/src/Monitor.tsx

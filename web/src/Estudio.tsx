@@ -12,7 +12,7 @@ import {
   type RefObject
 } from 'react'
 import { flushSync } from 'react-dom'
-import { esDeEstudio } from '../../shared/etapas'
+import { esDeEstudio, rotuloDe } from '../../shared/etapas'
 import {
   esDeVideo,
   FASES,
@@ -45,6 +45,7 @@ import {
   repartirEstudio
 } from './estudio-reparto'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import type { PropsDeVideo } from './Monitor'
 import { abrirNavegador, PanelNavegador, useNavegadorAbierto } from './Navegador' // navegador de cada hilo
 import { recordar } from './recordado'
@@ -106,6 +107,7 @@ export function Estudio({
   head(extra?: ReactNode): ReactNode
   chat(bloqueo?: string, etapa?: string, estudio?: IrAlEstudio): ReactNode
 }) {
+  const t = useTextos('estudio')
   // Aquí no se leen los eventos (`useEventos`, `useEscritos`): cambian con cada trozo que escribe el agente, y dibujarían
   // también el Editor entero. Los lee quien los pinta: el botón del chat y la fase con lo que se escribe.
   const { avance, error } = useAvance(session.id)
@@ -114,9 +116,8 @@ export function Estudio({
   // Mientras la etapa actual espera tu voz o tu grabación y el hilo está quieto, el compositor no deja abrir un turno:
   // la etapa es la salida. Con el agente trabajando sí se puede escribir (le llega en mitad del turno, como en el servidor).
   const enEspera = !trabaja && p.current >= 0 && p.espera(p.current) ? p.etapas[p.current] : undefined
-  const bloqueo = enEspera
-    ? `Falta «${enEspera.nombre}» (${enEspera.listo}): entrégalo en su etapa${/\.wav$/i.test(enEspera.listo) ? ' o pide que lo genere' : ''}; el agente no sigue sin eso.`
-    : undefined
+  const bloqueo =
+    enEspera && (/\.wav$/i.test(enEspera.listo) ? t.faltaVoz : t.falta)(rotuloDe(enEspera), enEspera.listo)
   // Todas las etapas de un estilo de video dicen su fase.
   const deFase = p.etapas.map((e) => e.fase ?? 'idea')
   // Los videos terminados: con ellos, la fase Entrega deja bajarlos, guardarlos en otra carpeta y pedir un cambio.
@@ -152,6 +153,7 @@ export function Estudio({
   }
 
   // Con un mensaje va la fase que se ve y la etapa que le falta, o la única que tiene. Con el navegador delante, ninguna.
+  // Las lee el agente: van por su id, que no cambia de idioma.
   useParteDelEstudio(session.id, {
     leer() {
       if (navegador) return {}
@@ -351,7 +353,7 @@ export function Estudio({
       // La fase Video no enseña los archivos de sus etapas, sino el video.
       etapas: new Map(
         (avance?.etapas ?? []).flatMap((e, etapa) =>
-          e.fase === 'video' ? [] : e.archivos.map((a) => [a.ruta, { etapa, nombre: e.nombre }] as const)
+          e.fase === 'video' ? [] : e.archivos.map((a) => [a.ruta, { etapa, nombre: rotuloDe(e) }] as const)
         )
       ),
       finales: new Set(avance?.finales?.map((f) => f.ruta)),
@@ -398,8 +400,8 @@ export function Estudio({
               type="button"
               className="estudio-toggle-chat"
               data-hacia={lado === 'izquierda' ? 'derecha' : 'izquierda'}
-              title={`Pasar el chat a la ${lado === 'izquierda' ? 'derecha' : 'izquierda'}, para ver lo que tapa`}
-              aria-label={`Pasar el chat a la ${lado === 'izquierda' ? 'derecha' : 'izquierda'}`}
+              title={lado === 'izquierda' ? t.chatALaDerechaAyuda : t.chatALaIzquierdaAyuda}
+              aria-label={lado === 'izquierda' ? t.chatALaDerecha : t.chatALaIzquierda}
               onClick={cambiarLado}
             >
               <Icono de="flecha" />
@@ -427,7 +429,7 @@ export function Estudio({
       {navegador ? (
         <PanelNavegador hilo={session.id} trabajando={trabaja} />
       ) : !avance ? (
-        <div className="estudio-centro estudio-cargando muted">{error ? '' : 'Leyendo el avance…'}</div>
+        <div className="estudio-centro estudio-cargando muted">{error ? '' : t.leyendo}</div>
       ) : (
         vista !== 'video' && (
           <FaseCentro
@@ -461,23 +463,29 @@ export function Estudio({
           className="estudio-separador-resizer"
           role="separator"
           tabIndex={0}
-          aria-label="Ancho del chat"
+          aria-label={t.anchoDelChat}
           aria-orientation="vertical"
           aria-controls={idChat}
           aria-valuenow={reparto.chat}
           aria-valuemin={limites.min}
           aria-valuemax={limites.max}
-          aria-valuetext={`${reparto.chat} píxeles`}
+          aria-valuetext={t.pixeles(reparto.chat)}
           style={enEditor ? { [lado === 'izquierda' ? 'left' : 'right']: reparto.chat - 4 } : undefined}
           onPointerDown={empezarArrastre}
           onFocusCapture={() => darTeclado(session.id, true)}
           onKeyDown={moverSeparador}
-          title="Arrastra para cambiar el ancho del chat, o usa las flechas"
+          title={t.anchoDelChatAyuda}
         />
       )}
       {/* La página del navegador va encima de la interfaz: el velo la esconde mientras el chat la tapa (`tapado`). */}
       {encima && navegador && (
-        <button type="button" className="estudio-velo" tabIndex={-1} aria-label="Ocultar chat" onClick={alternarChat} />
+        <button
+          type="button"
+          className="estudio-velo"
+          tabIndex={-1}
+          aria-label={t.ocultarChat}
+          onClick={alternarChat}
+        />
       )}
       <div
         ref={cajaChat}
@@ -488,7 +496,7 @@ export function Estudio({
         onPointerDownCapture={() => darTeclado(session.id, true)}
         onFocusCapture={() => darTeclado(session.id, true)}
       >
-        {chat(bloqueo, p.current >= 0 ? `Etapa ${p.current + 1} de ${p.etapas.length}` : undefined, alEstudio)}
+        {chat(bloqueo, p.current >= 0 ? t.etapaDe(p.current + 1, p.etapas.length) : undefined, alEstudio)}
       </div>
     </div>
   )
@@ -513,6 +521,7 @@ function BotonDelChat({
   medido: boolean
   onAlternar(): void
 }) {
+  const t = useTextos('estudio')
   const events = useEventos(sessionId) ?? SIN_EVENTOS
   const visto = useRef<number>(undefined)
   const sinVer = fuera ? chatSinVer(events, visto.current ?? vistoAlAbrir(events)) : null
@@ -521,24 +530,22 @@ function BotonDelChat({
     if (!fuera) visto.current = events.length
     else visto.current ??= vistoAlAbrir(events)
   }, [events, fuera, medido])
-  const aviso =
-    sinVer === 'pregunta'
-      ? 'el agente espera tu respuesta'
-      : sinVer === 'mensaje'
-        ? 'el agente escribió algo nuevo'
-        : ''
   return (
     <button
       ref={boton}
       className={`estudio-toggle-chat ${fuera ? 'on' : ''}`}
-      aria-label={aviso ? `Chat del hilo: ${aviso}` : 'Chat del hilo'}
+      aria-label={sinVer === 'pregunta' ? t.chatPregunta : sinVer === 'mensaje' ? t.chatMensaje : t.chat}
       aria-expanded={!fuera}
       title={
         fuera
-          ? `Mostrar chat${aviso && `: ${aviso}`}`
+          ? sinVer === 'pregunta'
+            ? t.mostrarChatPregunta
+            : sinVer === 'mensaje'
+              ? t.mostrarChatMensaje
+              : t.mostrarChat
           : encima
-            ? 'Ocultar chat (Escape)'
-            : 'Ocultar chat para pantalla completa'
+            ? t.ocultarChatEscape
+            : t.ocultarChatCompleta
       }
       onClick={onAlternar}
     >
@@ -570,6 +577,7 @@ function BarraDeFases({
   error: string
   onElegir(f: Fase): void
 }) {
+  const t = useTextos('estudio')
   const visibles = fases.filter((f) => f.abierta)
   // Si no caben todas la barra se desplaza: la que se ve queda siempre dentro, con aire para el borde que se desvanece.
   const barra = useRef<HTMLElement>(null)
@@ -583,17 +591,17 @@ function BarraDeFases({
     else if (b.right > a.right - 32) el.scrollLeft += b.right - a.right + 32
   }, [vista, ancho])
   return (
-    <nav ref={barra} className="estudio-fases" aria-label="Fases del video">
+    <nav ref={barra} className="estudio-fases" aria-label={t.fases}>
       {visibles.map((f, k) => {
         const empezada = f.estado !== 'pendiente' || f.etapas.some((i) => p.etapas[i].hecha)
-        const va = f.falta !== undefined && empezada ? p.etapas[f.falta].nombre : undefined
+        const va = f.falta !== undefined && empezada ? rotuloDe(p.etapas[f.falta]) : undefined
         const suya = f.id === delAgente && f.id !== vista
         const title = f.etapas.length
-          ? f.etapas.map((i) => `${p.etapas[i].nombre}: ${p.state(i)}`).join('\n') +
-            (suya ? '\n\nAquí trabaja el agente: púlsala para seguirlo.' : '')
+          ? f.etapas.map((i) => `${rotuloDe(p.etapas[i])}: ${t.estados[p.state(i)]}`).join('\n') +
+            (suya ? `\n\n${t.aquiTrabaja}` : '')
           : f.abierta
-            ? 'El video terminado: descárgalo, guárdalo en otra carpeta o pide un cambio.'
-            : 'Este estilo no tiene etapas en esta fase.'
+            ? t.faseTerminada
+            : t.faseVacia
         return (
           <Fragment key={f.id}>
             {k > 0 && <span className="fase-sep" aria-hidden="true" />}
@@ -673,13 +681,14 @@ function FaseCentro({
 
 /** La fuente que baja o transcribe (`fuente.py` de video-base): su % en vivo encima de las etapas, como el render en el monitor. */
 function ProgresoFuente({ f }: { f: NonNullable<Avance['fuente']> }) {
+  const t = useTextos('estudio')
   const pct = typeof f.porcentaje === 'number' ? Math.max(0, Math.min(100, f.porcentaje)) : undefined
   return (
     <div className="fuente-progreso">
       <div className="fuente-progreso-fila">
         <span className="spinner" />
         <span className="fuente-progreso-txt">
-          {f.fase === 'transcribiendo' ? 'Transcribiendo el video' : 'Descargando el video'}
+          {f.fase === 'transcribiendo' ? t.transcribiendo : t.descargando}
           {pct !== undefined && ` · ${Math.round(pct)}%`}
         </span>
         {f.detalle && <span className="muted small fuente-progreso-detalle">{f.detalle}</span>}
