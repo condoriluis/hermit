@@ -8,55 +8,15 @@ en sus lugares y ya en píxeles.
 La proyección es Mercator, recortada a los 84 grados. El encuadre se cierra hasta `ABRE` grados de ancho: más cerca, las
 costas a 1:50 000 000 ya se ven a pedazos. Si la ruta cruza el Pacífico, el mapa se centra ahí.
 """
-import gzip
-import json
 import math
-from functools import lru_cache
+import sys
 from pathlib import Path
 
-DATOS = Path(__file__).resolve().parent.parent / "assets" / "mapa" / "mundo.json.gz"
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))  # al final: esto lo importa el director
+from mundo import pais_de, paises, seguido  # noqa: E402
+
 ABRE = 14.0
 TOPE = 84.0
-
-
-@lru_cache(maxsize=1)
-def mundo() -> list[tuple[str, list[list[list[tuple[float, float]]]]]]:
-    """Cada país con sus polígonos (un anillo de afuera y sus huecos), en grados."""
-    d = json.loads(gzip.decompress(DATOS.read_bytes()))
-    q = d["q"]
-    arcos = []
-    for a in d["arcos"]:
-        x, y = a[0], a[1]
-        puntos = [(x / q, y / q)]
-        for i in range(2, len(a), 2):
-            x, y = x + a[i], y + a[i + 1]
-            puntos.append((x / q, y / q))
-        arcos.append(puntos)
-
-    def anillo(indices):
-        fuera = []
-        for i in indices:
-            tramo = arcos[i] if i >= 0 else arcos[~i][::-1]
-            fuera += tramo[1:] if fuera else tramo
-        return fuera
-
-    return [(nombre, [[anillo(r) for r in poligono] for poligono in polis]) for nombre, polis in d["paises"]]
-
-
-def dentro(lon: float, lat: float, anillo: list[tuple[float, float]]) -> bool:
-    si = False
-    for (x0, y0), (x1, y1) in zip(anillo, anillo[1:] + anillo[:1]):
-        if (y0 > lat) != (y1 > lat) and lon < (x1 - x0) * (lat - y0) / (y1 - y0) + x0:
-            si = not si
-    return si
-
-
-def pais_de(lon: float, lat: float) -> str | None:
-    """El país de un lugar, o None en el mar (o en una costa que a esta escala no llega)."""
-    for nombre, polis in mundo():
-        if any(dentro(lon, lat, p[0]) and not any(dentro(lon, lat, h) for h in p[1:]) for p in polis):
-            return nombre
-    return None
 
 
 def _y(lat: float) -> float:
@@ -76,13 +36,13 @@ class Mapa:
         self.escala = min(w / max(max(xs) - min(xs), ABRE * w / ancho), h / max(max(ys) - min(ys), ABRE * h / ancho))
         self.cx, self.cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
         self.px, self.py = x + w / 2, y + h / 2
-        paises = {pais_de(float(p["lon"]), float(p["lat"])) for p in lugares} - {None}
+        suyos = {p.en for q in lugares if (p := pais_de(float(q["lon"]), float(q["lat"])))}
         tierra, resaltados = [], []
-        for nombre, polis in mundo():
-            for poligono in polis:
+        for pais in paises():
+            for poligono in pais.poligonos:
                 trazos = [t for anillo in poligono for t in self._trazos(anillo)]
                 if trazos:
-                    (resaltados if nombre in paises else tierra).append("".join(trazos))
+                    (resaltados if pais.en in suyos else tierra).append("".join(trazos))
         self.tierra, self.paises = "".join(tierra), "".join(resaltados)
 
     def _lon(self, lon: float) -> float:
@@ -96,12 +56,7 @@ class Mapa:
         del anterior sobran."""
         margen = self.ancho * 0.15
         fuera = []
-        # Un anillo que cruza los 180 grados se cuenta seguido; si no, cruzaría el mapa entero con una raya.
-        seguido, suma = [anillo[0]], 0
-        for (x0, _), (x1, y1) in zip(anillo, anillo[1:]):
-            suma += 360 if x1 - x0 < -180 else -360 if x1 - x0 > 180 else 0
-            seguido.append((x1 + suma, y1))
-        anillo = seguido if suma == 0 else anillo
+        anillo = seguido(anillo)
         # La vuelta entera a cada lado: el mundo sigue al pasar los 180 grados.
         lados = [[(self.px + (x + v - self.cx) * self.escala, self.py - (_y(y) - self.cy) * self.escala) for x, y in anillo]
                  for v in (-360, 0, 360)]
