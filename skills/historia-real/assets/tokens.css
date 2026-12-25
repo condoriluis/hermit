@@ -1,0 +1,151 @@
+/* ==========================================================================
+   HISTORIA REAL — las piezas del estilo
+   Los colores y las letras no están aquí: los pone cada historia
+   (components/aspecto.py los escribe detrás de este archivo como variables
+   --his-fondo, --his-letra, --his-acento, --his-sobre, --his-papel, --his-tinta,
+   --his-vivo, --his-titulo, --his-texto…). Las medidas y los sitios los pone
+   components/director.py en píxeles del cuadro (1080×1920 o 1920×1080).
+   ========================================================================== */
+
+.his-frame { position: relative; overflow: hidden; background: #000; }
+.his-frame * { box-sizing: border-box; }
+.his-layer { position: absolute; isolation: isolate; }
+.his-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+/* ---- las letras ---------------------------------------------------------- */
+.his-frame { font-variant-numeric: lining-nums; }
+.his-letra-titulo { font-family: var(--his-titulo), serif; line-height: var(--his-interlinea); white-space: pre-line; text-wrap: balance; }
+.his-letra-texto { font-family: var(--his-texto), sans-serif; line-height: 1.24; white-space: pre-line; text-wrap: pretty; }
+.his-mayus { text-transform: uppercase; }
+.his-columna { position: absolute; inset: 0; display: flex; flex-direction: column; color: var(--his-letra); }
+
+/* ---- el suelo de un dibujo: el color de la historia y su trama ------------- */
+.his-suelo { position: absolute; inset: 0; overflow: hidden; }
+.his-suelo-fondo { background: var(--his-fondo); }
+.his-suelo-sombra { background: radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--his-letra) 16%, var(--his-fondo)), var(--his-fondo) 78%); }
+.his-suelo-mar { background: color-mix(in srgb, var(--his-letra) 4%, var(--his-fondo)); }
+.his-suelo-papel { background: var(--his-papel); }
+.his-suelo-acento { background: var(--his-acento); }
+.his-suelo::after { content: ""; position: absolute; inset: 0; }
+.his-trama-papel::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.035 0.6' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.1; mix-blend-mode: overlay;
+}
+.his-trama-cuadricula::after {
+  background-image: linear-gradient(currentColor 2px, transparent 2px), linear-gradient(90deg, currentColor 2px, transparent 2px);
+  background-size: 90px 90px; background-position: center; color: var(--his-letra); opacity: 0.055;
+}
+.his-suelo-papel.his-trama-cuadricula::after { color: var(--his-tinta); }
+.his-trama-puntos::after {
+  background-image: radial-gradient(circle, currentColor 3px, transparent 3.6px);
+  background-size: 26px 26px; color: var(--his-letra); opacity: 0.1;
+  mask-image: linear-gradient(200deg, #000, transparent 55%);
+}
+.his-suelo-papel.his-trama-puntos::after { color: var(--his-tinta); }
+
+.his-detras { position: absolute; inset: 0; overflow: hidden; opacity: 0.2; }
+.his-detras img { width: 100%; height: 100%; object-fit: cover; }
+
+/* ---- las imágenes ----------------------------------------------------------- */
+.his-lleno, .his-mitad, .his-dentro, .his-clip { position: absolute; inset: 0; overflow: hidden; }
+.his-mitad { inset: auto; }
+.his-lleno > img, .his-mitad > img, .his-dentro > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.his-velo-tinta { position: absolute; inset: 0; background: var(--his-acento); mix-blend-mode: soft-light; opacity: 0.42; }
+.his-velo-natural { position: absolute; inset: 0; background: var(--his-fondo); mix-blend-mode: soft-light; opacity: 0.12; }
+.his-grano {
+  position: absolute; inset: -60px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.13; mix-blend-mode: overlay; transform: translate(var(--his-gx, 0), var(--his-gy, 0));
+}
+.his-vineta { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0.34) 34%, transparent 58%), radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.4)); }
+.his-copia { position: absolute; background: #f7f4ec; padding: 22px; box-shadow: 0 34px 70px rgba(0, 0, 0, 0.42), 0 4px 10px rgba(0, 0, 0, 0.3); }
+.his-copia .his-dentro { position: relative; inset: auto; width: 100%; height: 100%; }
+
+/* ---- la fecha y el lugar ----------------------------------------------------- */
+.his-rotulo { display: flex; flex-direction: column; align-items: inherit; gap: 10px; }
+.his-rotulo-bloque { gap: 0; }
+.his-rotulo-bloque .his-fecha { background: var(--his-acento); color: var(--his-sobre); padding: 10px 26px 8px; }
+.his-rotulo-bloque .his-sitio { background: var(--his-fondo); color: var(--his-letra); padding: 12px 26px; }
+.his-rotulo-regla { border-left: 10px solid var(--his-acento); padding: 4px 0 4px 30px; color: #fff; text-shadow: 0 3px 22px rgba(0, 0, 0, 0.75); }
+.his-rotulo-limpio { color: #fff; text-shadow: 0 3px 24px rgba(0, 0, 0, 0.8); }
+.his-rotulo-limpio .his-sitio { border-top: 4px solid var(--his-acento); padding-top: 14px; }
+.his-rotulo-suelo { color: var(--his-letra); gap: 20px; }
+.his-rotulo-suelo .his-sitio { border-top: 6px solid var(--his-acento); padding-top: 20px; }
+.his-ilustra { background: rgba(0, 0, 0, 0.66); color: #fff; padding: 10px 18px; }
+.his-etiqueta { background: var(--his-acento); color: var(--his-sobre); padding: 10px 24px 8px; }
+.his-corte { position: absolute; background: var(--his-acento); }
+
+/* ---- el capítulo --------------------------------------------------------------- */
+.his-suelo-acento ~ .his-columna { color: var(--his-sobre); }
+.his-numero { color: var(--his-sobre); opacity: 0.16; line-height: 0.86; }
+.his-pregunta { color: var(--his-sobre); margin-bottom: 34px; }
+.his-titulo-capitulo { color: var(--his-sobre); }
+.his-avance { position: absolute; display: flex; gap: 12px; }
+.his-avance i { flex: 1; height: 8px; background: var(--his-sobre); opacity: 0.28; }
+.his-avance i.his-hecho { opacity: 1; }
+
+/* ---- el mapa ---------------------------------------------------------------------- */
+.his-camara { position: absolute; inset: 0; }
+.his-tierra { fill: color-mix(in srgb, var(--his-letra) 17%, var(--his-fondo)); stroke: var(--his-fondo); stroke-width: 2.5; }
+.his-pais { fill: color-mix(in srgb, var(--his-letra) 34%, var(--his-fondo)); stroke: var(--his-fondo); stroke-width: 3; }
+.his-ruta { fill: none; stroke: var(--his-acento); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 1 1.1; }
+.his-pin { fill: var(--his-acento); stroke: var(--his-letra); stroke-width: 5; }
+.his-halo { fill: var(--his-acento); opacity: 0.28; }
+.his-lugar { background: var(--his-fondo); color: var(--his-letra); padding: 6px 17px; line-height: 1.2; white-space: nowrap; }
+.his-velo-titulo { position: absolute; inset: 0; background: linear-gradient(to bottom, var(--his-fondo), transparent 34%); opacity: 0.86; }
+.his-encabezado { color: var(--his-letra); }
+
+/* ---- los años ------------------------------------------------------------------------ */
+.his-regla { position: absolute; overflow: hidden; }
+.his-pista { position: absolute; }
+.his-pista i { position: absolute; background: var(--his-letra); opacity: 0.42; }
+.his-pista i.his-gorda { opacity: 0.9; }
+.his-pista b { position: absolute; font: 400 32px/40px var(--his-texto), sans-serif; color: var(--his-letra); opacity: 0.72; }
+.his-cursor { position: absolute; background: var(--his-acento); }
+.his-dia { color: var(--his-letra); opacity: 0.8; }
+.his-ano { color: var(--his-acento); line-height: 1.04; }
+.his-que { color: var(--his-letra); margin-top: 14px; }
+
+/* ---- el documento ----------------------------------------------------------------------- */
+.his-hoja { background: var(--his-papel); color: #1b1712; padding: 48px 65px 40px; box-shadow: 0 40px 90px rgba(0, 0, 0, 0.42), 0 4px 12px rgba(0, 0, 0, 0.28); text-align: left; }
+.his-cabeza { display: flex; flex-direction: column; gap: 4px; padding-bottom: 18px; margin-bottom: 30px; }
+.his-periodico .his-cabeza { align-items: center; border-bottom: 9px double #1b1712; }
+.his-informe .his-cabeza { border-bottom: 3px solid #1b1712; }
+.his-periodico * { font-family: var(--his-periodico), serif; }
+.his-informe * { font-family: var(--his-informe), monospace; }
+.his-medio { line-height: 1.1; }
+.his-fecha-doc { opacity: 0.72; }
+.his-titular { line-height: 1.08; margin-bottom: 26px; text-wrap: balance; }
+.his-parrafo { line-height: 1.4; }
+.his-pie-doc { margin-top: 28px; opacity: 0.6; }
+.his-marca { background: linear-gradient(color-mix(in srgb, var(--his-acento) 46%, transparent), color-mix(in srgb, var(--his-acento) 46%, transparent)) no-repeat 0 50% / 0% 100%; box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 0 0.08em; margin: 0 -0.08em; }
+.his-original { position: absolute; background: #fff; box-shadow: 0 34px 80px rgba(0, 0, 0, 0.45); }
+.his-original > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.his-sobre-original { background: none; box-shadow: none; }
+.his-sobre-original i { position: absolute; background: var(--his-acento); opacity: 0.5; mix-blend-mode: multiply; }
+.his-cita-original { color: var(--his-letra); }
+.his-credito { color: var(--his-letra); opacity: 0.74; margin-top: 28px; }
+
+/* ---- la cifra ------------------------------------------------------------------------------ */
+.his-valor { color: var(--his-acento); }
+.his-flecha.his-flecha { position: static; width: 84px; height: 84px; flex: none; margin-bottom: 14px; fill: none; stroke: var(--his-acento); stroke-width: 7; }
+.his-base { fill: none; stroke: var(--his-letra); stroke-width: 4; opacity: 0.6; }
+.his-barra { fill: color-mix(in srgb, var(--his-letra) 38%, var(--his-fondo)); }
+.his-barra-fin { fill: var(--his-acento); }
+.his-area { fill: var(--his-acento); opacity: 0.22; }
+.his-linea { fill: none; stroke: var(--his-acento); stroke-width: 11; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1 1.1; }
+.his-suelta { position: absolute; display: flex; justify-content: center; text-align: center; color: var(--his-letra); }
+.his-eje { opacity: 0.74; }
+
+/* ---- la frase --------------------------------------------------------------------------------- */
+.his-idea { color: var(--his-tinta); }
+.his-barra-idea { width: 150px; height: 14px; background: var(--his-acento); margin-bottom: 46px; flex: none; }
+.his-comillas { width: 104px; height: 78px; margin-bottom: 40px; flex: none; background: var(--his-acento); clip-path: polygon(0 45%, 24% 0, 42% 0, 30% 45%, 44% 45%, 44% 100%, 0 100%, 0 45%, 56% 45%, 80% 0, 98% 0, 86% 45%, 100% 45%, 100% 100%, 56% 100%, 56% 45%); }
+
+/* ---- los subtítulos: siempre blancos con contorno, y la palabra que se dice en --his-vivo ------ */
+.his-subtitulo {
+  position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; line-height: 1.2;
+  font-family: var(--his-texto), sans-serif; color: #fff;
+  -webkit-text-stroke: 0.2em #0b0b0c; paint-order: stroke fill; text-shadow: 0 0.06em 0.18em rgba(0, 0, 0, 0.6);
+}
+.his-subtitulo .w.on { color: var(--his-vivo); }
