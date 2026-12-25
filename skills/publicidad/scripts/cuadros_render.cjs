@@ -11,7 +11,7 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { clipsDe, esAlfa, filtroDe } = require("../../video-base/scripts/con_material.cjs");
+const { clipsDe, conUltimo, esAlfa, filtroDe } = require("../../video-base/scripts/con_material.cjs");
 
 function ffmpeg(args) {
   return new Promise((listo, falla) => {
@@ -36,19 +36,17 @@ module.exports = async ({ serveUrl, raiz }) => {
     const alfa = esAlfa(v);
     const ext = alfa ? "png" : "jpg";
     const vel = v.velocidad && v.velocidad !== 1 ? Number(v.velocidad) : 1;
+    const t = v.desde / datos.fps;
     const color = await filtroDe(v, origen);
-    await ffmpeg([
+    await conUltimo(v, { ffmpeg, origen, carpeta, nombre: "00000.jpg", t, color }, () => ffmpeg([
       // El alfa de un VP9 solo sale con libvpx; el decodificador de FFmpeg lo tira.
       ...(alfa ? ["-c:v", "libvpx-vp9"] : []),
-      "-ss", (v.desde / datos.fps).toFixed(4), "-i", origen,
+      "-ss", t.toFixed(4), "-i", origen,
       "-vf", `setpts=(PTS-STARTPTS)/${vel},fps=${datos.fps}${color}`,
       "-frames:v", String(n), "-threads", "2",
       ...(alfa ? [] : ["-q:v", "3"]), "-start_number", "0", path.join(carpeta, `%05d.${ext}`),
-    ]);
+    ]));
     // Si el clip se acaba antes que su tramo, su último cuadro se queda (como hacía el video).
-    // Un clip del usuario que empieza justo en su final: su último cuadro.
-    if (v.encuadre && !fs.readdirSync(carpeta).length)
-      await ffmpeg(["-sseof", "-3", "-i", origen, "-vf", `null${color}`, "-q:v", "3", "-update", "1", path.join(carpeta, "00000.jpg")]);
     const hechos = fs.readdirSync(carpeta).length;
     if (!hechos) throw new Error(`no salieron cuadros de ${v.src}`);
     const ultimo = path.join(carpeta, `${String(hechos - 1).padStart(5, "0")}.${ext}`);
