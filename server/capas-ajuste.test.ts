@@ -28,9 +28,10 @@ const CARPETAS = [
   'video-politica',
   'video-reddit',
   'video-propio',
+  'historia-real',
   'datos-animados'
 ]
-const ESTILOS = { publicidad, crimen, top, politica, relato, propio, datos }
+const ESTILOS = { publicidad, crimen, top, politica, relato, propio, historia, datos }
 
 const INICIO = '// ---- Lo común de las cinco plantillas con capas editables'
 const FIN = '// ---- Fin de lo común'

@@ -13,9 +13,9 @@ from pathlib import Path
 # Cada fuente: su archivo en video-base/assets/fonts y su nombre en `declaracion.EM` (lo que ocupa cada carácter).
 FUENTES = {
     "Playfair Display": ("PlayfairDisplay-Bold.ttf", "Playfair Display"),
-    "Newsreader": ("Newsreader-Bold.ttf", "Newsreader"),
+    "Newsreader": ("Newsreader-Bold.ttf", "Newsreader mixta"),
     "Anton": ("Anton-Regular.ttf", "Anton"),
-    "Archivo": ("Archivo-Bold.ttf", "Archivo"),
+    "Archivo": ("Archivo-Bold.ttf", "Archivo mixta"),
     "Bebas Neue": ("BebasNeue-Regular.ttf", "Bebas Neue"),
     "Figtree": ("Figtree-Bold.ttf", "Figtree"),
     "Courier Prime": ("CourierPrime-Bold.ttf", "Courier Prime"),
