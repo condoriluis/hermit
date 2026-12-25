@@ -90,8 +90,8 @@ export const Modelos3D = memo(function Modelos3D() {
     const cuadro = requestAnimationFrame(() => (despues = window.setTimeout(() => setTodos(true))))
     return () => (cancelAnimationFrame(cuadro), clearTimeout(despues))
   }, [biblioteca, todos])
-  // `desplazando` mientras se mueve y hasta 200 ms después (el CSS quita el ratón a la rejilla).
-  useDesplazando(raiz)
+  // Solo la rejilla: el buscador, las pestañas y el orden siguen respondiendo al ratón.
+  useDesplazando(rejilla)
   const modelos = useMemo(() => biblioteca?.modelos ?? [], [biblioteca])
   // El visor 3D, uno solo mientras la sección está abierta (`Visor3D.tsx`). Con el ratón 350 ms sobre un cartel, ya
   // prepara su modelo: casi siempre es el que se va a abrir, y su ficha lo tiene al instante.
