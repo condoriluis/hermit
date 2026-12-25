@@ -5,6 +5,7 @@ import { type LineaDeVoz, repartirCarrilesAudio } from '../../shared/recortes'
 import type { Tira } from '../../shared/tiras'
 import { bajarArchivo } from './api'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import { mmss } from '../../shared/formato'
 import { crearPuntero, GuiaSnap, LineaFantasma } from './LineaFantasma'
 import { type Medio, medioDe, MIME_ENCIMA, MIME_MEDIO } from './PanelMedios'
@@ -29,6 +30,7 @@ import { type AudioMotor, type Reloj, useTiempo } from './Monitor'
 import { type FundidosDeTramo, nivelEn, type Onda, picoEntre, sonidoDeTramo, type TramoDeOnda } from './onda-clip'
 import { altoDePico, BANDA_NORMAL, bandaDeNivel, cajaDeOnda, FRANJA_NOMBRE } from './onda-color'
 import { BALDOSA, baldosasEnVista, useOnda } from './ondas'
+import { textos as textosDe } from './textos/index.ts'
 import { TiraClip } from './TiraClip'
 import { recordar } from './recordado'
 import './LineaDeTiempo.css'
@@ -296,6 +298,8 @@ export function LineaDeTiempo(props: {
    *  «Importar» para elegirlos de la computadora. */
   vacia?: { onImportar(): void; importando?: boolean }
 }) {
+  const t = useTextos('linea')
+  const base = useTextos('base')
   const { duracion } = props
   const raiz = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -855,10 +859,10 @@ export function LineaDeTiempo(props: {
           onDrop={soltar}
         >
           <Icono de="importar" />
-          <b>Arrastra aquí videos, fotos o música</b>
-          <span>El primer video da la forma y los cuadros por segundo; con solo fotos, la que elegiste.</span>
+          <b>{t.arrastraAqui}</b>
+          <span>{t.arrastraAquiAyuda}</span>
           <button type="button" className="primary" disabled={props.vacia.importando} onClick={props.vacia.onImportar}>
-            {props.vacia.importando ? 'Importando…' : 'Importar'}
+            {props.vacia.importando ? t.importando : t.importar}
           </button>
         </div>
       )}
@@ -867,27 +871,27 @@ export function LineaDeTiempo(props: {
         className={`linea-divisor${divisorActivo ? ' activo' : ''}`}
         role="separator"
         aria-orientation="horizontal"
-        aria-label="Alto de la línea de tiempo"
-        title="Arrastra para cambiar el alto · doble clic: automático"
+        aria-label={t.altoLinea}
+        title={t.altoLineaAyuda}
         onPointerDown={redimensionar}
         onDoubleClick={() => setAlto(null)}
       />
       <div className="linea-barra">
-        <span className="linea-titulo">Línea de tiempo</span>
+        <span className="linea-titulo">{t.titulo}</span>
         {props.editar && (
           <>
             <span className="linea-sep" aria-hidden="true" />
             <button
-              data-tip="Deshacer (Ctrl+Z)"
-              aria-label="Deshacer"
+              data-tip={t.deshacerAtajo}
+              aria-label={base.deshacer}
               disabled={!props.editar.canUndo}
               onClick={() => props.editar?.undo?.()}
             >
               <Icono de="deshacer" />
             </button>
             <button
-              data-tip="Rehacer (Ctrl+Y)"
-              aria-label="Rehacer"
+              data-tip={t.rehacerAtajo}
+              aria-label={t.rehacer}
               disabled={!props.editar.canRedo}
               onClick={() => props.editar?.redo?.()}
             >
@@ -895,8 +899,8 @@ export function LineaDeTiempo(props: {
             </button>
             <span className="linea-sep" aria-hidden="true" />
             <button
-              data-tip="Dividir (Ctrl+B)"
-              aria-label="Dividir"
+              data-tip={t.dividirAtajo}
+              aria-label={t.dividir}
               disabled={
                 !props.editar.puedeDividir ||
                 (props.editar.marcaPista === 'audio' ? props.editar.audioBloqueado : props.editar.videoBloqueado)
@@ -908,8 +912,8 @@ export function LineaDeTiempo(props: {
             {props.editar.alLado && (
               <>
                 <button
-                  data-tip="Recortar izquierda"
-                  aria-label="Recortar izquierda"
+                  data-tip={t.recortarIzquierda}
+                  aria-label={t.recortarIzquierda}
                   disabled={
                     !props.editar.puedeDividir ||
                     (props.editar.marcaPista === 'audio' ? props.editar.audioBloqueado : props.editar.videoBloqueado)
@@ -919,8 +923,8 @@ export function LineaDeTiempo(props: {
                   <Icono de="corteIzq" />
                 </button>
                 <button
-                  data-tip="Recortar derecha"
-                  aria-label="Recortar derecha"
+                  data-tip={t.recortarDerecha}
+                  aria-label={t.recortarDerecha}
                   disabled={
                     !props.editar.puedeDividir ||
                     (props.editar.marcaPista === 'audio' ? props.editar.audioBloqueado : props.editar.videoBloqueado)
@@ -932,43 +936,47 @@ export function LineaDeTiempo(props: {
               </>
             )}
             <button
-              data-tip="Duplicar (Ctrl+D)"
-              aria-label="Duplicar"
+              data-tip={t.duplicarAtajo}
+              aria-label={t.duplicar}
               disabled={!props.editar.puedeDuplicar}
               onClick={() => props.editar?.onDuplicar?.()}
             >
               <Icono de="duplicar" />
             </button>
             <button
-              data-tip="Congelar fotograma"
-              aria-label="Congelar fotograma"
+              data-tip={t.congelar}
+              aria-label={t.congelar}
               disabled={!props.editar.puedeCongelar || props.editar.videoBloqueado}
               onClick={() => props.editar?.onCongelar?.()}
             >
               <Icono de="congelar" />
             </button>
             <button
-              data-tip={props.editar.audioYaSeparado ? 'Enlazar audio' : 'Separar audio'}
-              aria-label={props.editar.audioYaSeparado ? 'Enlazar audio' : 'Separar audio'}
+              data-tip={props.editar.audioYaSeparado ? t.enlazarAudio : t.separarAudio}
+              aria-label={props.editar.audioYaSeparado ? t.enlazarAudio : t.separarAudio}
               className={props.editar.audioYaSeparado ? 'activa' : ''}
               disabled={!props.editar.puedeSepararAudio}
               onClick={() => props.editar?.onSepararAudio?.()}
             >
               <Icono de="musica" />
             </button>
-            <button data-tip="Añadir texto" aria-label="Añadir texto" onClick={() => props.editar?.onAgregarTexto?.()}>
+            <button
+              data-tip={t.anadirTexto}
+              aria-label={t.anadirTexto}
+              onClick={() => props.editar?.onAgregarTexto?.()}
+            >
               <Icono de="texto" />
             </button>
             <button
-              data-tip="Subtítulos / .srt"
-              aria-label="Subtítulos"
+              data-tip={t.subtitulosSrt}
+              aria-label={t.subtitulos}
               onClick={() => props.editar?.onAbrirSubtitulos?.()}
             >
               <Icono de="subtitulos" />
             </button>
             <button
-              data-tip="Eliminar (Supr)"
-              aria-label="Eliminar"
+              data-tip={t.eliminarAtajo}
+              aria-label={base.eliminar}
               disabled={!props.editar.puedeEliminar}
               onClick={() => props.editar?.onEliminar?.()}
             >
@@ -976,8 +984,8 @@ export function LineaDeTiempo(props: {
             </button>
             <span className="linea-sep" aria-hidden="true" />
             <button
-              data-tip={props.editar.snap ? 'Snap activo (S)' : 'Activar Snap (S)'}
-              aria-label="Snap magnético"
+              data-tip={props.editar.snap ? t.snapActivo : t.snapActivar}
+              aria-label={t.snap}
               className={props.editar.snap ? 'activa' : ''}
               aria-pressed={!!props.editar.snap}
               onClick={() => props.editar?.onToggleSnap?.()}
@@ -989,8 +997,8 @@ export function LineaDeTiempo(props: {
         <div className="linea-info-wrap" ref={infoWrap}>
           <button
             type="button"
-            data-tip="Guía y atajos"
-            aria-label="Guía y atajos de la línea de tiempo"
+            data-tip={t.guia.abrir}
+            aria-label={t.guia.abrirLargo}
             className={infoAbierta ? 'activa' : ''}
             aria-expanded={infoAbierta}
             onClick={() => setInfoAbierta((v) => !v)}
@@ -998,13 +1006,13 @@ export function LineaDeTiempo(props: {
             <Icono de="informacion" />
           </button>
           {infoAbierta && (
-            <div className="linea-info" role="dialog" aria-label="Guía rápida de la línea de tiempo">
+            <div className="linea-info" role="dialog" aria-label={t.guia.nombre}>
               <div className="linea-info-head">
-                <span>Controles de la línea de tiempo</span>
+                <span>{t.guia.titulo}</span>
                 <button
                   type="button"
                   className="linea-info-cerrar"
-                  aria-label="Cerrar"
+                  aria-label={base.cerrar}
                   onClick={() => setInfoAbierta(false)}
                 >
                   <Icono de="cerrar" />
@@ -1013,68 +1021,68 @@ export function LineaDeTiempo(props: {
               {props.editar ? (
                 <div className="linea-info-grid">
                   <div className="linea-info-sec">
-                    <div className="linea-info-sub">Mouse y pistas</div>
+                    <div className="linea-info-sub">{t.guia.mouse}</div>
                     <ul>
                       <li>
-                        <span>Mover cabezal / marcar corte</span>
-                        <b>Clic</b>
+                        <span>{t.guia.cabezal}</span>
+                        <b>{t.guia.cabezalCon}</b>
                       </li>
                       <li>
-                        <span>Recortar inicio o fin</span>
-                        <b>Bordes</b>
+                        <span>{t.guia.bordes}</span>
+                        <b>{t.guia.bordesCon}</b>
                       </li>
                       <li>
-                        <span>Reordenar / añadir transición</span>
-                        <b>Arrastrar / ⋮</b>
+                        <span>{t.guia.reordenar}</span>
+                        <b>{t.guia.reordenarCon}</b>
                       </li>
                       <li>
-                        <span>Subir o bajar volumen</span>
-                        <b>Línea en Audio</b>
+                        <span>{t.guia.volumen}</span>
+                        <b>{t.guia.volumenCon}</b>
                       </li>
                       <li>
-                        <span>Fade in / out · Doble clic 100%</span>
-                        <b>Esquinas Audio</b>
+                        <span>{t.guia.fundidos}</span>
+                        <b>{t.guia.fundidosCon}</b>
                       </li>
                       <li>
-                        <span>Seleccionar varios clips</span>
-                        <b>Ctrl + Clic</b>
+                        <span>{t.guia.varios}</span>
+                        <b>{t.guia.variosCon}</b>
                       </li>
                       <li>
-                        <span>Subir o bajar las pistas</span>
-                        <b>Shift + Rueda</b>
+                        <span>{t.guia.pistas}</span>
+                        <b>{t.guia.pistasCon}</b>
                       </li>
                       <li>
-                        <span>Alto de la línea · Doble clic auto</span>
-                        <b>Borde de arriba</b>
+                        <span>{t.guia.alto}</span>
+                        <b>{t.guia.altoCon}</b>
                       </li>
                     </ul>
                   </div>
                   <div className="linea-info-sec">
-                    <div className="linea-info-sub">Atajos de teclado</div>
+                    <div className="linea-info-sub">{t.guia.teclado}</div>
                     <ul>
                       <li>
-                        <span>Reproducir / pausar</span>
-                        <kbd>Espacio</kbd>
+                        <span>{t.guia.reproducir}</span>
+                        <kbd>{t.guia.reproducirCon}</kbd>
                       </li>
                       <li>
-                        <span>Mover ±1 cuadro / ±1 s</span>
-                        <kbd>← → · Shift</kbd>
+                        <span>{t.guia.mover}</span>
+                        <kbd>{t.guia.moverCon}</kbd>
                       </li>
                       <li>
-                        <span>Dividir en marca o cabezal</span>
-                        <kbd>Ctrl+B</kbd>
+                        <span>{t.guia.dividir}</span>
+                        <kbd>{t.guia.dividirCon}</kbd>
                       </li>
                       <li>
-                        <span>Duplicar clip</span>
-                        <kbd>Ctrl+D</kbd>
+                        <span>{t.guia.duplicar}</span>
+                        <kbd>{t.guia.duplicarCon}</kbd>
                       </li>
                       <li>
-                        <span>Deshacer / Rehacer</span>
-                        <kbd>Ctrl+Z / Y</kbd>
+                        <span>{t.guia.deshacer}</span>
+                        <kbd>{t.guia.deshacerCon}</kbd>
                       </li>
                       <li>
-                        <span>Snap · Eliminar</span>
-                        <kbd>S · Supr</kbd>
+                        <span>{t.guia.snap}</span>
+                        <kbd>{t.guia.snapCon}</kbd>
                       </li>
                     </ul>
                   </div>
@@ -1083,28 +1091,28 @@ export function LineaDeTiempo(props: {
                 <div className="linea-info-sec">
                   <ul>
                     <li>
-                      <span>Ir a un segundo</span>
-                      <b>Clic en la regla</b>
+                      <span>{t.guia.ir}</span>
+                      <b>{t.guia.irCon}</b>
                     </li>
                     <li>
-                      <span>Recorrer con audio</span>
-                      <b>Arrastrar</b>
+                      <span>{t.guia.recorrer}</span>
+                      <b>{t.guia.recorrerCon}</b>
                     </li>
                     <li>
-                      <span>Marcar tramo para el agente</span>
-                      <b>Shift + Arrastrar</b>
+                      <span>{t.guia.tramo}</span>
+                      <b>{t.guia.tramoCon}</b>
                     </li>
                     <li>
-                      <span>Elegir escena o subtítulos</span>
-                      <b>Clic en pista</b>
+                      <span>{t.guia.elegir}</span>
+                      <b>{t.guia.elegirCon}</b>
                     </li>
                     <li>
-                      <span>Acercar / alejar zoom</span>
-                      <b>Ctrl + Rueda</b>
+                      <span>{t.guia.zoom}</span>
+                      <b>{t.guia.zoomCon}</b>
                     </li>
                     <li>
-                      <span>Alto de la línea · Doble clic auto</span>
-                      <b>Borde de arriba</b>
+                      <span>{t.guia.alto}</span>
+                      <b>{t.guia.altoCon}</b>
                     </li>
                   </ul>
                 </div>
@@ -1114,22 +1122,22 @@ export function LineaDeTiempo(props: {
         </div>
         <span className="spacer" />
         <button
-          data-tip="Alejar"
-          aria-label="Alejar"
+          data-tip={t.alejar}
+          aria-label={t.alejar}
           disabled={porSeg <= ajustado * 1.001}
           onClick={() => acercar(0.66)}
         >
           <Icono de="alejar" />
         </button>
         <button
-          data-tip="Acercar (Ctrl+rueda)"
-          aria-label="Acercar"
+          data-tip={t.acercarAtajo}
+          aria-label={t.acercar}
           disabled={porSeg >= MAX_POR_SEGUNDO || !duracion}
           onClick={() => acercar(1.5)}
         >
           <Icono de="acercar" />
         </button>
-        <button data-tip="Ajustar vista" aria-label="Ver el video entero" disabled={!zoom} onClick={() => acercar(0)}>
+        <button data-tip={t.ajustarVista} aria-label={t.verEntero} disabled={!zoom} onClick={() => acercar(0)}>
           <Icono de="ajustar" />
         </button>
       </div>
@@ -1149,14 +1157,14 @@ export function LineaDeTiempo(props: {
         <span className="fila-regla" />
         {conTextos && (
           <div className="linea-nombre-pista fila-texto">
-            <span>Texto</span>
+            <span>{t.pistaTexto}</span>
             {props.editar?.onAgregarTexto && (
               <div className="linea-pista-btns">
                 <button
                   type="button"
                   className="linea-pista-btn"
-                  data-tip="Añadir texto"
-                  aria-label="Añadir texto"
+                  data-tip={t.anadirTexto}
+                  aria-label={t.anadirTexto}
                   onClick={() => props.editar?.onAgregarTexto?.()}
                 >
                   <Icono de="mas" />
@@ -1167,7 +1175,7 @@ export function LineaDeTiempo(props: {
         )}
         {conEscenas && (
           <div className={`linea-nombre-pista fila-video${props.portada ? ' con-portada' : ''}`}>
-            <span>Video</span>
+            <span>{t.pistaVideo}</span>
             {props.portada}
             {props.editar && (
               <div className="linea-pista-btns">
@@ -1175,8 +1183,8 @@ export function LineaDeTiempo(props: {
                   <button
                     type="button"
                     className={`linea-pista-btn${props.editar.videoOculto ? ' silenciada' : ''}`}
-                    data-tip={props.editar.videoOculto ? 'Mostrar video' : 'Ocultar video'}
-                    aria-label={props.editar.videoOculto ? 'Mostrar pista de video' : 'Ocultar pista de video'}
+                    data-tip={props.editar.videoOculto ? t.mostrarVideo : t.ocultarVideo}
+                    aria-label={props.editar.videoOculto ? t.mostrarPistaVideo : t.ocultarPistaVideo}
                     onClick={() => props.editar?.onToggleOcultarVideo?.()}
                   >
                     <Icono de={props.editar.videoOculto ? 'ojoOff' : 'ojo'} />
@@ -1186,8 +1194,8 @@ export function LineaDeTiempo(props: {
                   <button
                     type="button"
                     className={`linea-pista-btn${props.editar.videoBloqueado ? ' silenciada' : ''}`}
-                    data-tip={props.editar.videoBloqueado ? 'Desbloquear' : 'Bloquear'}
-                    aria-label={props.editar.videoBloqueado ? 'Desbloquear pista de video' : 'Bloquear pista de video'}
+                    data-tip={props.editar.videoBloqueado ? t.desbloquear : t.bloquear}
+                    aria-label={props.editar.videoBloqueado ? t.desbloquearPistaVideo : t.bloquearPistaVideo}
                     onClick={() => props.editar?.onToggleBloquearVideo?.()}
                   >
                     <Icono de={props.editar.videoBloqueado ? 'candado' : 'candadoAbierto'} />
@@ -1198,30 +1206,27 @@ export function LineaDeTiempo(props: {
           </div>
         )}
         {conImagenes && (
-          <div className="linea-nombre-pista" title="Van encima del video; la fila de más abajo, delante">
-            <span>Imágenes</span>
+          <div className="linea-nombre-pista" title={t.pistaImagenesAyuda}>
+            <span>{t.pistaImagenes}</span>
           </div>
         )}
         {conEfectos && (
-          <div
-            className="linea-nombre-pista"
-            title="Van encima del video y de las imágenes, detrás de los textos; la fila de más abajo, delante"
-          >
-            <span>Efectos</span>
+          <div className="linea-nombre-pista" title={t.pistaEfectosAyuda}>
+            <span>{t.pistaEfectos}</span>
           </div>
         )}
         {conVoz && (
-          <div className="linea-nombre-pista fila-voz" title="Las líneas de la voz generada: van con su clip">
-            <span>Voz</span>
+          <div className="linea-nombre-pista fila-voz" title={t.pistaVozAyuda}>
+            <span>{t.pistaVoz}</span>
           </div>
         )}
-        {nCarriles > 0 && <span>Piezas</span>}
+        {nCarriles > 0 && <span>{t.pistaPiezas}</span>}
         {carrilesAudio.map((carril, i) => {
           const clave = String(carril.key)
           const est = props.audioPistas?.[clave]
           const silenciada = !!est?.silenciada || carril.items.every((a) => a.silencio || (a.volumen ?? 1) <= 0.001)
           const bloqueada = !!est?.bloqueada || !!props.editar?.audioBloqueado
-          const nombre = i === 0 ? 'Audio' : `Audio ${i + 1}`
+          const nombre = i === 0 ? t.pistaAudio : t.pistaAudioNumero(i + 1)
           return (
             <div className="linea-nombre-pista pista-audio-nombre" key={carril.items[0]?.id ?? `audio-${i}`}>
               <span>{nombre}</span>
@@ -1231,8 +1236,8 @@ export function LineaDeTiempo(props: {
                     <button
                       type="button"
                       className={`linea-pista-btn${silenciada ? ' silenciada' : ''}`}
-                      data-tip={silenciada ? 'Activar audio' : 'Silenciar audio'}
-                      aria-label={silenciada ? 'Activar esta fila de audio' : 'Silenciar esta fila de audio'}
+                      data-tip={silenciada ? t.activarAudio : t.silenciarAudio}
+                      aria-label={silenciada ? t.activarFila : t.silenciarFila}
                       onClick={() => props.editar?.onToggleSilencioPista?.(carril.key)}
                     >
                       <Icono de={silenciada ? 'silencio' : 'sonido'} />
@@ -1242,8 +1247,8 @@ export function LineaDeTiempo(props: {
                     <button
                       type="button"
                       className={`linea-pista-btn${bloqueada ? ' silenciada' : ''}`}
-                      data-tip={bloqueada ? 'Desbloquear' : 'Bloquear'}
-                      aria-label={bloqueada ? 'Desbloquear esta fila de audio' : 'Bloquear esta fila de audio'}
+                      data-tip={bloqueada ? t.desbloquear : t.bloquear}
+                      aria-label={bloqueada ? t.desbloquearFila : t.bloquearFila}
                       onClick={() => props.editar?.onToggleBloquearAudio?.(carril.key)}
                     >
                       <Icono de={bloqueada ? 'candado' : 'candadoAbierto'} />
@@ -1256,15 +1261,15 @@ export function LineaDeTiempo(props: {
                 className={`linea-pista-alto${pistaActiva === clave ? ' activo' : ''}`}
                 role="separator"
                 aria-orientation="horizontal"
-                aria-label={`Alto de la pista ${nombre}`}
-                title="Arrastra para cambiar el alto de la pista · doble clic: el de siempre"
+                aria-label={t.altoPista(nombre)}
+                title={t.altoPistaAyuda}
                 onPointerDown={(e) => redimensionarPista(e, clave)}
                 onDoubleClick={() => setAltosPistas((m) => conAltoDePista(m, clave, null))}
               />
             </div>
           )
         })}
-        {mostrarOndas && <span>{audios.length > 0 ? 'Mezcla' : 'Audio'}</span>}
+        {mostrarOndas && <span>{audios.length > 0 ? t.pistaMezcla : t.pistaAudio}</span>}
       </div>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: soltar un medio del panel es arrastre con el puntero; con teclado entra con «+» en el panel */}
       <div
@@ -1423,7 +1428,7 @@ export function LineaDeTiempo(props: {
             <div
               className="linea-fuera"
               style={{ left: duracion * porSeg, width: (largo - duracion) * porSeg }}
-              title="Después del final del video: no se exporta"
+              title={t.despuesDelFinal}
             />
           )}
           {soltarMedio && (
@@ -1524,12 +1529,12 @@ export function iniciarArrastrePuntero(
   addEventListener('blur', blur)
 }
 
-/** Lo que cambia de una fila a otra: su clase, lo que dice vacía y cómo se llama una pieza suya al leerla. */
+/** Lo que cambia de una fila a otra: su clase y, en su diccionario, lo que dice vacía y cómo se lee una pieza suya. */
 const FILAS = {
-  textos: { clase: 'pista-texto-clips', vacia: 'Sin textos · pulsa + para añadir títulos o subtítulos', pieza: '' },
-  imagenes: { clase: 'pista-imagenes', vacia: 'Suelta aquí para poner la imagen encima del video', pieza: 'Imagen' },
-  efectos: { clase: 'pista-efectos', vacia: 'Suelta para poner el efecto encima del video', pieza: 'Efecto' }
-}
+  textos: { clase: 'pista-texto-clips', vacia: 'sinTextos', pieza: undefined },
+  imagenes: { clase: 'pista-imagenes', vacia: 'sueltaImagen', pieza: 'imagen' },
+  efectos: { clase: 'pista-efectos', vacia: 'sueltaEfecto', pieza: 'efecto' }
+} as const
 
 /** La fila de los textos y los subtítulos o la de lo que va encima del video (`de`), imágenes o efectos: cada pieza se
  *  arrastra para moverla (también de fila) y se recorta por sus bordes. `destino`: lo que se suelte ahora cae en ella. */
@@ -1556,7 +1561,10 @@ const PistaTextos = memo(function PistaTextos({
   de?: keyof typeof FILAS
   destino?: boolean
 }) {
+  const tx = useTextos('linea')
   const { clase, vacia, pieza } = FILAS[de]
+  /** Lo que se sabe de una pieza y, si lo hay, lo que el Editor avisa de ella. */
+  const conAviso = (dice: string, aviso?: string) => (aviso ? `${dice} · ${aviso}` : dice)
   const visibles = textos.map((t, i) => ({ t, i })).filter(({ t }) => t.hasta >= visIni && t.desde <= visFin)
 
   function moverTexto(e: React.PointerEvent, tc: TextoClip) {
@@ -1630,7 +1638,7 @@ const PistaTextos = memo(function PistaTextos({
 
   return (
     <div className={`pista ${clase}${destino ? ' destino' : ''}`}>
-      {!textos.length && <span className="pista-vacia muted small">{vacia}</span>}
+      {!textos.length && <span className="pista-vacia muted small">{tx[vacia]}</span>}
       {visibles.map(({ t, i }) => {
         const w = Math.max(10, (t.hasta - t.desde) * porSeg)
         return (
@@ -1641,11 +1649,11 @@ const PistaTextos = memo(function PistaTextos({
             style={{ left: t.desde * porSeg, width: w, top: 4 + (carriles[i] ?? 0) * ALTO_TEXTO }}
             title={
               t.fija
-                ? `${t.texto} · del estilo, aún no se edita`
+                ? tx.capaFija(t.texto)
                 : t.delEstilo
-                  ? `${t.texto} · del estilo${t.cambiada ? ', cambiada' : ''}${t.aviso ? ` · ${t.aviso}` : ''}`
+                  ? conAviso(t.cambiada ? tx.capaCambiada(t.texto) : tx.capaDelEstilo(t.texto), t.aviso)
                   : pieza
-                    ? `${t.texto}${t.aviso ? ` · ${t.aviso}` : ''}`
+                    ? conAviso(t.texto, t.aviso)
                     : undefined
             }
             onPointerDown={(e) => moverTexto(e, t)}
@@ -1653,7 +1661,7 @@ const PistaTextos = memo(function PistaTextos({
               role: 'button',
               tabIndex: 0,
               'aria-pressed': elegido === t.id,
-              'aria-label': `${pieza} «${t.texto}»${t.aviso ? ` · ${t.aviso}` : ''}`,
+              'aria-label': conAviso(tx[pieza](t.texto), t.aviso),
               onKeyDown: (e: React.KeyboardEvent) => {
                 if (e.key !== 'Enter' && e.key !== ' ') return
                 e.preventDefault()
@@ -1708,6 +1716,7 @@ const Escenas = memo(function Escenas({
   /** El clip que se reordena y la unión donde caería: lo lleva el gesto de la línea (`arrastre`). */
   soltarEn: { id: string; xDrop: number } | null
 }) {
+  const tx = useTextos('linea')
   const visibles = escenas.filter((c) => c.hasta >= visIni && c.desde <= visFin)
   const multiSet = new Set(editar?.seleccionExtra ?? [])
   const fila = useRef<HTMLDivElement>(null)
@@ -1739,7 +1748,7 @@ const Escenas = memo(function Escenas({
                   `${c.marca} · ${c.nombre}
 ${mmss(c.desde, true)} – ${mmss(c.hasta, true)}
 
-${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para su transición' : 'Clic: elegirla para pedir un cambio'}`)
+${tx.escenaAyuda}`)
             }
           >
             {/* La tira de fotogramas: cuadros del índice de su fuente, sin pedir nada al recortar. */}
@@ -1786,7 +1795,7 @@ ${editar ? 'Arrastra sus bordes para recortar; clic en la ⋮ de la unión para 
               className={`clip-union${t ? ' con' : ''}`}
               // En el centro del hueco de 2 px entre los dos bloques.
               style={{ left: x * porSeg - 1 }}
-              aria-label={t ? `Transición ${t}` : 'Elegir transición'}
+              aria-label={t ? tx.transicion(t) : tx.elegirTransicion}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation()
@@ -1804,11 +1813,9 @@ type MenuEnlaceAbierto = { x: number; y: number; clip: string; separado: boolean
 /** Si el audio de un clip va enlazado a su imagen (cadena entera) o separado (cadena partida). Lo llevan el bloque de
  *  video y su audio, como en un editor profesional. */
 function IconoEnlace({ separado }: { separado: boolean }) {
+  const t = useTextos('linea')
   return (
-    <span
-      className={`audio-enlace${separado ? ' separado' : ''}`}
-      title={separado ? 'Audio separado: se edita aparte' : 'Audio enlazado: va con su clip'}
-    >
+    <span className={`audio-enlace${separado ? ' separado' : ''}`} title={separado ? t.audioSeparado : t.audioEnlazado}>
       <Icono de={separado ? 'desenlazado' : 'enlazado'} />
     </span>
   )
@@ -1854,6 +1861,7 @@ function MenuEnlace({
   onAlternar(clip: string): void
   onCerrar(): void
 }) {
+  const t = useTextos('linea')
   const caja = useRef<HTMLDivElement>(null)
   useEffect(() => {
     caja.current?.querySelector('button')?.focus()
@@ -1887,7 +1895,7 @@ function MenuEnlace({
         }}
       >
         <Icono de={menu.separado ? 'enlazado' : 'desenlazado'} />
-        {menu.separado ? 'Enlazar audio' : 'Separar audio'}
+        {menu.separado ? t.enlazarAudio : t.separarAudio}
       </button>
     </div>,
     document.body
@@ -2006,6 +2014,9 @@ function coloresDeOnda(el: HTMLElement): readonly [string, string, string] {
   return leidos
 }
 
+/** Lo que dice el globo mientras se arrastra el volumen. */
+const volumenDicho = (v: number) => (v <= 0.001 ? textosDe('linea').silenciado : `${Math.round(v * 100)}%`)
+
 const volTopPct = (vol: number) => 88 - (Math.min(2, Math.max(0, vol)) / 2) * 76
 
 const PistaAudioClips = memo(function PistaAudioClips({
@@ -2048,6 +2059,7 @@ const PistaAudioClips = memo(function PistaAudioClips({
   visIni: number
   visFin: number
 }) {
+  const t = useTextos('linea')
   const [tip, setTip] = useState<{ id: string; txt: string } | null>(null)
   const fila = useRef<HTMLDivElement>(null)
   const [menu, cerrarMenu] = useMenuEnlace(fila, !!editar?.onAlternarAudio, (id) => {
@@ -2081,12 +2093,12 @@ const PistaAudioClips = memo(function PistaAudioClips({
       return Math.min(2, Math.max(0, vol))
     }
     let ultimoVol = calcular(e.clientY)
-    setTip({ id: a.id, txt: ultimoVol <= 0.001 ? 'Silenciado' : `${Math.round(ultimoVol * 100)}%` })
+    setTip({ id: a.id, txt: volumenDicho(ultimoVol) })
     editar.onAudioVolumen(a, ultimoVol, 'inicio')
     iniciarArrastrePuntero(el, e.pointerId, {
       onMover: (ev) => {
         ultimoVol = calcular(ev.clientY)
-        setTip({ id: a.id, txt: ultimoVol <= 0.001 ? 'Silenciado' : `${Math.round(ultimoVol * 100)}%` })
+        setTip({ id: a.id, txt: volumenDicho(ultimoVol) })
         editar.onAudioVolumen!(a, ultimoVol, 'mover')
       },
       onFin: (ev) => {
@@ -2116,7 +2128,7 @@ const PistaAudioClips = memo(function PistaAudioClips({
     iniciarArrastrePuntero(el, e.pointerId, {
       onMover: (ev) => {
         ultS = calcular(ev.clientX)
-        setTip({ id: a.id, txt: `${lado === 'ini' ? 'Fade in' : 'Fade out'} ${ultS.toFixed(1)} s` })
+        setTip({ id: a.id, txt: textosDe('linea')[lado === 'ini' ? 'fadeIn' : 'fadeOut'](ultS.toFixed(1)) })
         editar.onAudioFade!(a, lado, ultS, 'mover')
       },
       onFin: (ev) => {
@@ -2277,7 +2289,7 @@ const PistaAudioClips = memo(function PistaAudioClips({
               {a.origenClip && w >= 40 && <IconoEnlace separado={!!a.esSeparado} />}
             </span>
             {w >= 76 && !tip && (a.silencio || Math.abs(vol - 1) >= 0.02) && (
-              <span className="audio-clip-vol-etq">{a.silencio ? 'Mudo' : `${Math.round(vol * 100)}%`}</span>
+              <span className="audio-clip-vol-etq">{a.silencio ? t.mudo : `${Math.round(vol * 100)}%`}</span>
             )}
             {editar && (
               <>

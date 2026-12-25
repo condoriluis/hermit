@@ -19,7 +19,7 @@ export function empezarIdioma(pagina: { lang: string }) {
 }
 
 /** El idioma de ahora. Va en las dependencias de lo que se pide al servidor con texto dentro. */
-export const useIdioma = () => useSyncExternalStore(alCambiarIdioma, idioma)
+export const useIdioma = () => useSyncExternalStore(alCambiarIdioma, idioma, idioma)
 
 /** Los textos de un área (`web/src/textos/<area>/`): `const t = useTextos('espacio')` y `t.titulo`. */
 export function useTextos<A extends Parameters<typeof textos>[0]>(area: A) {
