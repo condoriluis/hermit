@@ -5,8 +5,18 @@
  * red: ni se genera ni se cobra.
  */
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import fs, {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -16,7 +26,7 @@ import { ponerIdioma } from '../shared/idioma.ts'
 import type { Card, SessionMeta, VideoHecho } from '../shared/types.ts'
 import type { SkillRef } from './agent.ts'
 import { cardEnPantalla } from './cards.ts'
-import { etapasApi } from './etapas.ts'
+import { cerrarVigilantesOciosos, etapasApi } from './etapas.ts'
 import { responderError } from './http.ts'
 import { ideas } from './ideas/index.ts'
 import { piezasApi } from './piezas.ts'
@@ -35,6 +45,17 @@ mock.method(globalThis, 'fetch', async () => {
   throw new Error('sin red en las pruebas')
 })
 
+/** Los `fs.watch` abiertos y sin cerrar, como en `esquemas-estudio.test.ts`. */
+const vigilando = new Set<fs.FSWatcher>()
+const vigilar = fs.watch
+const espia = mock.method(fs, 'watch', (...args: Parameters<typeof fs.watch>) => {
+  const w = vigilar(...args)
+  vigilando.add(w)
+  w.once('close', () => vigilando.delete(w))
+  return w
+})
+syncBuiltinESMExports()
+
 const APP = fileURLToPath(new URL('..', import.meta.url))
 const raiz = mkdtempSync(join(tmpdir(), 'hermit-novela-'))
 const CARDS = readCards(join(APP, 'cards.json'), APP).map((c) => ({ ...c, cwd: join(raiz, c.id) }))
@@ -47,9 +68,19 @@ afterEach(() => ponerIdioma('es-419'))
 after(async () => {
   for (const s of abiertas) s.closeAll()
   cerrarIdeas?.()
+  // Mirar las etapas deja vigilada la carpeta de cada card, y la app la suelta a los cinco minutos sin uso. En Windows y
+  // Mac ese vigilante sigue vivo aunque se borre la carpeta, y el proceso del test no acabaría.
+  const reloj = mock.method(Date, 'now', () => new Date().getTime() + 6 * 60_000)
+  cerrarVigilantesOciosos([])
+  reloj.mock.restore()
+  // Antes de borrar la carpeta: en Linux, borrarla ya los cierra y taparía el olvido.
+  await new Promise((listo) => setImmediate(listo))
+  const abiertos = vigilando.size
   // Lo último de cada hilo se guarda justo después de cerrar.
   await new Promise((listo) => setTimeout(listo, 50))
   rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  assert.ok(espia.mock.callCount() > 0, 'los tests vigilan carpetas')
+  assert.equal(abiertos, 0, 'queda algún vigilante abierto')
 })
 
 /** Los hilos, con lo que le llega al agente. */
