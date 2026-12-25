@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -111,6 +111,37 @@ test('--revisa: una cifra del guion o de la pantalla que no está en los datos n
     const r = revisa('bicicletas', ({ guion }) => guion.replace('97 viajes', dice))
     assert.ok(r.bien, `${dice}: ${r.dice}`)
   }
+})
+
+test('para monetizar: --revisa avisa del guion corto y, con la voz, para contando el respiro del final', {
+  skip: !!spawnSync('ffmpeg', ['-version']).error
+}, () => {
+  const con = (valor: unknown, voz?: number) => {
+    const dir = mkdtempSync(join(tmpdir(), 'hermit-datos-'))
+    try {
+      cpSync(join(PROYECTOS, 'bicicletas'), dir, { recursive: true })
+      const m = JSON.parse(readFileSync(join(dir, 'momentos.json'), 'utf8'))
+      writeFileSync(join(dir, 'momentos.json'), JSON.stringify({ ...m, monetizar: valor }))
+      if (voz) {
+        mkdirSync(join(dir, 'fuentes', 'voz'), { recursive: true })
+        const tono = ['-f', 'lavfi', '-i', `sine=frequency=220:sample_rate=8000:duration=${voz}`]
+        spawnSync('ffmpeg', ['-v', 'error', ...tono, join(dir, 'fuentes', 'voz', 'voz.wav')])
+      }
+      const r = py([join(SKILL, 'scripts', 'hacer.py'), '--en', dir, '--revisa'])
+      return { bien: r.status === 0, dice: r.stdout + r.stderr }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  const corto = con(true)
+  assert.ok(corto.bien, corto.dice)
+  assert.match(corto.dice, /Aviso: el guion narra \d+ palabras/)
+  assert.doesNotMatch(con(false).dice, /Aviso/)
+  assert.match(con('sí').dice, /`monetizar` es true/)
+  // Al video le quedan 0.8 s tras la voz: 64.5 s de voz dan para 65, y 89.5 se pasan de 90.
+  assert.ok(con(true, 64.5).bien)
+  assert.match(con(true, 60).dice, /dura 60\.83 s y para monetizar va de 65 a 90 s: faltan/)
+  assert.match(con(true, 89.5).dice, /sobran/)
 })
 
 test('--revisa: una cifra calculada se declara, y se hace la cuenta', () => {

@@ -38,6 +38,7 @@ import director  # noqa: E402
 import letras  # noqa: E402
 import mapa  # noqa: E402
 import montaje  # noqa: E402
+import monetizar  # noqa: E402
 import tablas  # noqa: E402
 from comp import FPS  # noqa: E402
 from disco import guardar_json  # noqa: E402
@@ -51,6 +52,8 @@ from subtitulos import palabras_tiempo  # noqa: E402
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 SFX = SKILL / "sfx"
 MUSICA = 0.08
+# Lo que el video sigue tras la última palabra, para leer el último dato.
+RESPIRO = 0.8
 # Lo que tarda una voz en decir una palabra, para estimar los tramos antes de que exista.
 POR_PALABRA = 1 / 2.7
 MUSICAS = ("public/musica.mp3", "musica.mp3", "public/musica.wav")
@@ -94,6 +97,8 @@ def comprobar(raiz: Path, formato: str | None) -> tuple[dict, list, dict, str]:
         sys.exit("✗ momentos.json no es un objeto: lleva `aspecto`, `portada_titulo` y `momentos`.")
     formato = formato or doc.get("formato", "vertical")
     errores = errores_mojibake(doc)
+    if not isinstance(doc.get("monetizar", False), bool):
+        errores.append("`monetizar` es true (el video dura de 65 a 90 s) o se quita")
     if formato not in FORMATOS:
         errores.append(f"formato «{formato}»: va \"vertical\" u \"horizontal\"")
         formato = "vertical"
@@ -114,12 +119,18 @@ def comprobar(raiz: Path, formato: str | None) -> tuple[dict, list, dict, str]:
     return doc, tramos, paises, formato
 
 
-def la_voz(raiz: Path) -> Path:
+def buscar_voz(raiz: Path) -> Path | None:
     """La voz del proyecto: la más nueva de fuentes/voz/."""
-    voces = sorted((raiz / "fuentes" / "voz").glob("*.wav"), key=lambda p: p.stat().st_mtime)
-    if not voces:
-        sys.exit("✗ Falta la voz en fuentes/voz/ (VOZ.md de video-base).")
-    return voces[-1]
+    return max((raiz / "fuentes" / "voz").glob("*.wav"), key=lambda p: p.stat().st_mtime, default=None)
+
+
+def para_monetizar(raiz: Path, vertical: bool) -> None:
+    """Antes de renderizar: el guion o, si ya está, la voz con lo que el video le añade (el respiro y la portada)."""
+    voz = buscar_voz(raiz)
+    if not voz:
+        monetizar.antes(len(palabras_de(texto_guion(raiz))), None, portada=vertical)
+    elif mal := monetizar.falla(monetizar.medir(voz) + RESPIRO + (monetizar.CUADRO if vertical else 0), "Con esta voz, el video"):
+        sys.exit(f"✗ {mal}")
 
 
 def pistas(raiz: Path, voz: Path, golpes: list, total: float) -> dict:
@@ -224,6 +235,8 @@ def main() -> None:
     if raiz == SKILL.parent or SKILL.parent in raiz.parents:
         sys.exit(f"{raiz} es la carpeta de las skills: pasa la ruta completa de la línea `Carpeta:`.")
     doc, tramos, paises, formato = comprobar(raiz, formato)
+    if doc.get("monetizar"):
+        para_monetizar(raiz, formato == "vertical")
     if revisa:
         print("✓ datos.json, guion.md y momentos.json bien: ya puedes generar la voz y lanzar hacer.py de fondo")
         return
@@ -242,13 +255,14 @@ def hacer(raiz: Path, doc: dict, tramos: list, paises: dict, ancho: int, alto: i
     for d in (revision, out, raiz / "public"):
         d.mkdir(exist_ok=True)
     reloj.paso("voz…")
-    voz = la_voz(raiz)
+    voz = buscar_voz(raiz)
+    if not voz:
+        sys.exit("✗ Falta la voz en fuentes/voz/ (VOZ.md de video-base).")
     aspecto = doc.get("aspecto", "noche")
     ia = pedir_portada(raiz, con, doc["portada_titulo"], f"flat data-visualization poster, {MUNDO[aspecto]}",
                        tramos[0][0]["titulo"] or tramos[0][0].get("texto", ""), horizontal=ancho > alto,
                        idioma=doc.get("idioma", "es-419"))
-    # Un respiro después de la última palabra, para leer el último dato.
-    total = duracion(voz) + 0.8
+    total = duracion(voz) + RESPIRO
     reloj.paso("transcripción…")
     segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj)
 
@@ -280,6 +294,8 @@ def hacer(raiz: Path, doc: dict, tramos: list, paises: dict, ancho: int, alto: i
     laminas = [hoja(final, revision / "hoja.png"), png]
     # El proyecto entregado queda limpio: los temporales de Remotion ya sirvieron.
     shutil.rmtree(out / "tmp", ignore_errors=True)
+    if doc.get("monetizar"):
+        monetizar.al_final(final)
     reloj.listo(final, laminas)
 
 

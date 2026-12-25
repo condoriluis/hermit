@@ -21,8 +21,9 @@ Una pregunta que el espectador se hace, la respuesta que no esperaba y el porqu�
 5. **Qué significa para quien mira**, y una pregunta que se pueda contestar con un comentario.
 
 La voz dice **el hallazgo**, nunca lee la tabla: «Cumbre la pasó en 2014 y ya no paró», no «Altaluna 59, Cumbre 64». Dos o
-tres cifras por escena, dichas como se hablan. Meta: **de 65 a 90 segundos**, 180 a 240 palabras (con `Duración:`, lo que
-pida: [`DURACION.md`](../video-base/DURACION.md)).
+tres cifras por escena, dichas como se hablan. Meta: **de 65 a 90 segundos**, 200 a 230 palabras; con otra `Duración:`, lo
+que pida ([`DURACION.md`](../video-base/DURACION.md)). Con `Duración: 65 a 90 s`, `"monetizar": true` en `momentos.json`:
+`--revisa` avisa si el guion no da, y `hacer.py` para si la voz o el video terminado se salen.
 
 ## Lo que no se negocia
 
