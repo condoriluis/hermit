@@ -167,6 +167,7 @@ estilos está en [`FORMATO.md`](../video-base/FORMATO.md).
    miniatura de YouTube según [`PORTADA.md`](../video-base/PORTADA.md).
 9. **Retoques en el Editor.** Los textos, la tarjeta y cada línea de subtítulos salen editables (palabras y
    tramo): el Editor los guarda en `public/edicion.json` (`capas`) y `scripts/final.py` vuelve a dibujar con ellos.
+   También puede poner su foto o su clip en lugar de uno tuyo (`material`; regla 5 de [`MATERIAL.md`](../video-base/MATERIAL.md)).
 
 **El proyecto entregado queda limpio.** Al terminar bien, `hacer.py` borra las mezclas de `revision/`
 (`mezcla.wav`, `audio_master.wav`, y los restos del pipeline viejo `seg-*.mp4`, `visual.mp4`, `concat.txt`,

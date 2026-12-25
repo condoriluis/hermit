@@ -42,6 +42,8 @@ renderizar que en la previa — el MP4 sale con la edición sin pasos extra.
   igual que siempre.
 - `edicionValida()` en `server/edicion-manual.ts` valida y descarta lo que no reconoce (colores `#rrggbb`,
   fuente del registro, tiempos `s<e`, topes de frases/palabras).
+- `capas` (los textos cambiados) y `material` (las fotos y los clips cambiados) solo los escribe el guardado del Editor:
+  este POST deja los del disco. Su formato está en [`editor-declaracion.md`](editor-declaracion.md).
 - `frases` solo reemplaza el contenido de los subtítulos; la sincronía de escenas y el resto del
   video siguen yendo por la voz real (`voz.json`/`momento.json`).
 - Marcas por palabra: `clave` (negrita), `caja` (palabra con caja de selección), `icono` (glifo o
