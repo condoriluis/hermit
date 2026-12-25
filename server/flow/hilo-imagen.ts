@@ -2,10 +2,13 @@
  * El chat de una imagen del estudio (`/api/flow/estudio`): cuando un agente escribe el pedido («Prompt» con un modelo),
  * la imagen de partida y cada edición quedan como un hilo de solo lectura (`SessionMeta.imagenEstudio`), con lo que
  * pediste, el prompt que escribió el agente y el enlace para abrir cada versión en el editor. No se le escribe: se edita
- * desde el editor. Sin agente, no hay chat.
+ * desde el editor. Sin agente, no hay chat. Lo que escribe Hermit queda en el idioma de ese momento, como un mensaje; el
+ * error del turno guarda además su `clave`.
  */
+import type { Dicho } from '../../shared/errores.ts'
 import { CARD_HISTORIAL_IMAGEN, rutaEditorImagen, type ImagenEstudio } from '../../shared/estilos-imagen.ts'
 import type { AgentEvent, SessionMeta } from '../../shared/types.ts'
+import { textos } from '../textos/index.ts'
 import { tituloInicial } from '../titulos.ts'
 
 type UsoPrompt = Pick<Extract<AgentEvent, { t: 'turn_end' }>, 'tokens' | 'costUsd' | 'model'>
@@ -28,18 +31,24 @@ export function registroDeImagen(sessions: Hilos, cwd: string) {
           .split(/\r?\n/)
           .map((linea) => `    ${linea}`)
           .join('\n')
-        sessions.registrarImagen(id, { t: 'text', id: `prompt-${pedido.id}`, delta: `**El prompt**\n\n${literal}` })
+        sessions.registrarImagen(id, {
+          t: 'text',
+          id: `prompt-${pedido.id}`,
+          delta: `**${textos('retoque').elPrompt}**\n\n${literal}`
+        })
       },
-      terminar(error?: string, fin = Date.now()) {
+      /** Sin nada, salió bien. El fallo, su texto o lo de `errorDe`, que guarda también su `clave`. */
+      terminar(fallo?: string | (Dicho & { error: string }), fin = Date.now()) {
+        const { error, ...suyo } = typeof fallo === 'object' ? fallo : { error: fallo }
         if (!error)
           sessions.registrarImagen(id, {
             t: 'text',
             id: `imagen-${pedido.id}`,
             delta: pedido.origen
-              ? `Imagen editada. [Abrir esta versión en el editor](${rutaEditorImagen(pedido.id)})`
-              : `Imagen lista. [Abrirla en el editor](${rutaEditorImagen(pedido.id)})`
+              ? textos('retoque').imagenEditada(rutaEditorImagen(pedido.id))
+              : textos('retoque').imagenLista(rutaEditorImagen(pedido.id))
           })
-        sessions.registrarImagen(id, { t: 'turn_end', at: fin, ok: !error, error, ...uso })
+        sessions.registrarImagen(id, { t: 'turn_end', at: fin, ok: !error, error, ...suyo, ...uso })
       }
     }
   }
@@ -51,7 +60,7 @@ export function registroDeImagen(sessions: Hilos, cwd: string) {
       hilo = sessions.create({
         cardId: CARD_HISTORIAL_IMAGEN,
         imagenEstudio: base.id,
-        title: tituloInicial(base.prompt, 'Imagen'),
+        title: tituloInicial(base.prompt, textos('retoque').tituloImagen),
         cwd,
         model: modelo
       })
