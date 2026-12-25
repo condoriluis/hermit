@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { CANAL_CARD, IDEAS_CARD } from '../../shared/ideas' // ideas
 import { MODELO3D_CARD } from '../../shared/modelos3d' // modelos 3D
@@ -359,9 +359,11 @@ export function App() {
   }, [])
   // Buscar está en la cabecera, siempre a la vista. Lo encontrado sale en la barra: plegada, se asoma mientras buscas y
   // vuelve a como estaba al vaciarlo. En una ventana baja es ella la que se desplaza: se busca desde arriba.
-  const q = sinTildes(busca.trim())
+  // Lo escrito se ve al momento y la lista va detrás, sin frenar la letra siguiente: todo lo de la lista usa `buscada`.
+  const buscada = useDeferredValue(busca.trim())
+  const q = sinTildes(buscada)
   const barra = useRef<HTMLElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     asomar(!!q)
     if (q) barra.current?.scrollTo(0, 0)
   }, [q])
@@ -398,9 +400,10 @@ export function App() {
     setAnchor(id)
   }
 
-  // Lo que hacen las filas, siempre las mismas funciones (las filas van memorizadas) y con lo de ahora.
+  // Lo que hacen las filas, siempre las mismas funciones (las filas van memorizadas) y con lo que está a la vista: una
+  // búsqueda a medio dibujar aún no cuenta, y un tramo con Mayús marcaría otros hilos.
   const alFila = useRef<AccionesFila>(null as never)
-  alFila.current = {
+  const acciones: AccionesFila = {
     clic(s, e) {
       if (!selected && !e.ctrlKey && !e.metaKey) return go({ kind: 'session', id: s.id })
       if (!selected) setPickY(e.clientY)
@@ -412,6 +415,9 @@ export function App() {
     menu: (s, e) => setMenu({ session: s, x: e.clientX, y: e.clientY }),
     renombrado: () => (setRenombrando(null), asomar(!!q))
   }
+  useLayoutEffect(() => {
+    alFila.current = acciones
+  })
   const accionesFila = useMemo<AccionesFila>(
     () => ({
       clic: (s, e) => alFila.current.clic(s, e),
@@ -622,7 +628,7 @@ export function App() {
                     {encontrados.map(row)}
                   </>
                 ) : (
-                  <p className="barra-vacio">Ningún hilo dice «{busca.trim()}».</p>
+                  <p className="barra-vacio">Ningún hilo dice «{buscada}».</p>
                 )
               ) : (
                 <>

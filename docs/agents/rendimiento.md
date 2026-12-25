@@ -688,6 +688,28 @@ y 15 siguientes, alternando las dos versiones en la misma sesión:
   sabe qué borró («Deshacer», «Eliminar los que ya se programaron»), otra galería no enseña la lista vieja: espera.
 - `enNavegador` (una red está subiendo) no se recuerda: abriría el navegador de una subida que ya acabó.
 
+## Buscar en la barra lateral (Spec 17.E, diciembre, Linux, 4 núcleos, sin GPU)
+
+La interfaz compilada en Chromium sin ventana, con un servidor simulado y los datos de la auditoría: 1.000 hilos, 550 filas
+a la vista y unos 13.000 elementos. Mediana de 5, en dos rondas alternadas; de la tecla al cuadro que la enseña:
+
+| Qué                                         | 1×, antes | 1×, ahora |  4×, antes |  4×, ahora |
+| ------------------------------------------- | --------: | --------: | ---------: | ---------: |
+| La primera letra (la que está en los 1.000) |  82–86 ms |  13–14 ms | 408–444 ms |      48 ms |
+| Las siguientes                              |     12 ms |     15 ms |   52–56 ms |   55–58 ms |
+| Borrar lo buscado                           |  64–65 ms |  22–23 ms | 287–322 ms |   63–65 ms |
+| La peor de cuatro letras, una cada 60 ms    |  82–89 ms |  19–21 ms | 429–441 ms |   47–49 ms |
+| La lista nueva, tras la primera letra       |  82–86 ms | 97–128 ms | 408–444 ms | 475–491 ms |
+
+- La lista va detrás de lo escrito (`useDeferredValue` en `App.tsx`): llega algo después que antes, pero la letra ya no la
+  espera, y otra letra la interrumpe. Todas las filas siguen en la página, y con ellas Mayús, las carpetas, el teclado, el
+  desplazamiento y la búsqueda del navegador.
+- Con la lista a medio dibujar, `App` ya se calculó con la búsqueda nueva y lo que se ve es lo de antes: lo que hacen las
+  filas se cambia al ponerlas en la página (`useLayoutEffect`), no al calcular.
+- A 4× queda el momento de poner la lista en la página: la letra que cae justo ahí tarda hasta unos 110 ms.
+- Probado y no puesto: `content-visibility: auto` en las filas. A 4× baja la tarea más larga de 239 a 128 ms, pero las
+  letras tardan lo mismo.
+
 ## Lo que ya se mide solo
 
 - **Cuánto tarda cada etapa de un video** (`server/telemetria.ts`): no se instrumenta nada — sale de los `hechaEn` del
