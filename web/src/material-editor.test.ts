@@ -146,12 +146,12 @@ test('un clip corto lo dice, y se elige dónde empieza', { skip }, async () => {
   const { p } = await abrir({ llega: { ok: true, material: CLIP } })
   await subir(p, 'mar.mp4')
   // Su sitio dura 3 s, y él 2.
-  assert.equal(await p.innerText('.rec-aviso'), es.materialCorto(1))
+  assert.equal(await p.innerText('.rec-aviso'), es.materialCorto('1'))
   const desde = p.getByLabel(es.materialDesde)
   await desde.fill('0,5')
   await desde.press('Enter')
   assert.equal((await material(p))?.desde, 0.5)
-  assert.equal(await p.innerText('.rec-aviso'), es.materialCorto(1.5))
+  assert.equal(await p.innerText('.rec-aviso'), es.materialCorto('1,5'))
   await p.context().close()
 })
 

@@ -101,13 +101,13 @@ export const es = {
   materialMisImagenes: 'De Mis imágenes',
   materialElegirAyuda: 'La que elijas va en lugar de la del estilo.',
   materialAcercar: 'Acercar',
-  materialX: 'Encuadre: izquierda a derecha',
-  materialY: 'Encuadre: arriba a abajo',
+  materialX: 'Horizontal',
+  materialY: 'Vertical',
   materialDesde: 'Empieza en el segundo',
   materialSoloFoto: 'En este sitio solo va una foto.',
   materialPesaMucho: 'Pesa más de 100 MB.',
   materialOtroMomento: 'El mismo archivo sale en otro momento del video: ese no cambia.',
-  materialCorto: (s: number) =>
+  materialCorto: (s: string) =>
     `A este clip le faltan ${s} s para llenar su sitio: al final se queda en su último cuadro.`,
   materialFalta: (nombre: string) =>
     `Falta el archivo «${nombre}»: el video no se exporta sin él. Elige otro o restaura el del estilo.`,

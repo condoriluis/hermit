@@ -4413,7 +4413,7 @@ export function MaterialDelEstilo({
   const [subiendo, setSubiendo] = useState(false)
   const { material: m, soloFoto, falta, sinSitio } = fila
   const nombre = m?.nombre ?? fila.texto
-  const faltan = m ? leFaltan(m, hasta - desde) : 0
+  const faltan = m && !falta ? leFaltan(m, hasta - desde) : 0
 
   const poner = ({ material }: MaterialSubido) => {
     if (soloFoto && material.tipo === 'clip') throw new Error(tx.materialSoloFoto)
@@ -4462,7 +4462,7 @@ export function MaterialDelEstilo({
         {[
           falta && tx.materialFalta(nombre),
           !m && sinSitio && tx.materialSinSitio(sinSitio),
-          faltan > 0 && tx.materialCorto(faltan)
+          faltan > 0 && tx.materialCorto(String(faltan).replace('.', tx.decimal))
         ].map(
           (a) =>
             a && (
