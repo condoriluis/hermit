@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { ponerIdioma } from '../../shared/idioma.ts'
 import type { AgentEvent } from '../../shared/types.ts'
 
 /** El servidor de mentira: cada hilo con sus eventos, y las respuestas se sueltan a mano para ver lo que pasa entre medias. */
@@ -149,4 +150,23 @@ test('el resumen cuenta los videos de Flow del chat, una vez cada pedido y sin i
   ]
   const r = resumenDe(ev)
   assert.deepEqual({ videos: r.flowVideos, creditos: r.flowCreditos }, { videos: 2, creditos: 30 })
+})
+
+test('un servidor de antes, que no conoce el historial, se reconoce también con la app en inglés', async (t) => {
+  const deAntes = globalThis.fetch
+  t.after(() => {
+    ponerIdioma('es-419')
+    globalThis.fetch = deAntes
+  })
+  ponerIdioma('en')
+  globalThis.fetch = (async (url: string) =>
+    String(url).endsWith('/historial')
+      ? new Response('<!doctype html>', { status: 404, headers: { 'content-type': 'text/html' } })
+      : new Response(JSON.stringify({ meta: { id: 'viejo' }, events: [texto(0), texto(1)] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })) as typeof fetch
+  eventos.abrir('viejo', () => false)
+  await soltar()
+  assert.equal(ve('viejo')?.length, 2)
 })

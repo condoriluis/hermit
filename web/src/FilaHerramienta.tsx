@@ -5,6 +5,7 @@ import { api } from './api'
 import { urlSesion } from './archivos'
 import { archivosProducidos, camposDe, lineaDeError, textoDeSalida, type Producido } from './fila-herramienta'
 import { Icono, type NombreIcono } from './Iconos'
+import { useIdioma, useTextos } from './idioma'
 import { Ampliada } from './Images'
 import { compact, finDeRuta, toolSummary, type Item } from './items'
 
@@ -26,9 +27,6 @@ const ICONOS: Record<string, NombreIcono> = {
   ScheduleWakeup: 'reloj',
   ToolSearch: 'mas'
 }
-
-/** Lo que dice el punto de la fila a quien no ve su color. De una que acabó bien, nada. */
-const ESTADO: Record<string, string | undefined> = { running: 'En marcha', error: 'Falló' }
 
 /** Si algo ya se vio: no se pide nada hasta entonces. Una vez visto, visto queda. */
 function useVisto<T extends Element>(mirar = true) {
@@ -58,6 +56,8 @@ export function Tool({
   sessionId?: string
   carpeta?: string
 }) {
+  const t = useTextos('chat')
+  const { cargando } = useTextos('base')
   const [open, setOpen] = useState(false)
   // Una imagen que el agente lee (una captura, un recorte, una hoja de cuadros) se ve aquí: es lo que está mirando.
   const ruta = item.name === 'Read' && typeof item.input?.file_path === 'string' ? (item.input.file_path as string) : ''
@@ -68,23 +68,29 @@ export function Tool({
   const flow = HERRAMIENTA_FLOW.test(item.name) && item.output ? hechoDeFlow(item.output) : null
   // Un pedido que tardó sale hecho en su `estado_flow`: esa fila dice qué clip fue, no el id con que se esperó.
   const { verb, detail, corto } = flow
-    ? { verb: MODELOS_IMAGEN.includes(flow.modelo) ? 'Imagen' : 'Video', detail: finDeRuta(flow.archivo), corto: '' }
+    ? {
+        verb: (MODELOS_IMAGEN.includes(flow.modelo) ? t.imagen : t.video)[0],
+        detail: finDeRuta(flow.archivo),
+        corto: ''
+      }
     : toolSummary(item.name, item.input)
+  // Lo que dice el punto de la fila a quien no ve su color. De una que acabó bien, nada.
+  const estado = !item.done ? t.enMarcha : item.error ? t.fallo : undefined
   const state = !item.done ? 'running' : item.error ? 'error' : 'ok'
   // Las salidas largas no vienen con el hilo: se piden al abrir la fila. La de una que falló, al verla: dice en qué.
-  const [pedida, setPedida] = useState<string>()
+  const [pedida, setPedida] = useState<{ salida: string } | { error: string }>()
   const [fila, vista] = useVisto<HTMLDivElement>(state === 'error' && !item.output && !!item.largo)
   const falta = (open || vista) && !item.output && !!item.largo && !!sessionId && pedida === undefined
   useEffect(() => {
     if (!falta) return
     let vivo = true
     api<{ output: string }>(`/api/sessions/${sessionId}/salida?tool=${encodeURIComponent(item.id)}`).then(
-      (r) => vivo && setPedida(r.output),
-      (e) => vivo && setPedida(`No se pudo leer la salida: ${mensaje(e)}`)
+      (r) => vivo && setPedida({ salida: r.output }),
+      (e) => vivo && setPedida({ error: mensaje(e) })
     )
     return () => void (vivo = false)
   }, [falta, sessionId, item.id])
-  const salida = item.output || pedida
+  const salida = item.output || (pedida && ('error' in pedida ? t.sinSalida(pedida.error) : pedida.salida))
   const fallo = useMemo(() => (state === 'error' && salida ? lineaDeError(salida) : ''), [state, salida])
   const producidos = useMemo(() => archivosProducidos(item, carpeta), [item, carpeta])
 
@@ -99,15 +105,15 @@ export function Tool({
           {corto || detail}
         </span>
         {flow && <FlowHecho h={flow} />}
-        <span className={`dot ${state}`} {...(ESTADO[state] && { role: 'img', 'aria-label': ESTADO[state] })} />
+        <span className={`dot ${state}`} {...(estado && { role: 'img', 'aria-label': estado })} />
       </button>
       {imagen && <Mirada src={imagen} nombre={finDeRuta(ruta)} />}
       {fallo && <div className="tool-fallo">{fallo}</div>}
-      {sessionId && producidos.map((p) => <Previa key={p.ruta} p={p} sessionId={sessionId} t={sello(item.id)} />)}
+      {sessionId && producidos.map((p) => <Previa key={p.ruta} p={p} sessionId={sessionId} sello={selloDe(item.id)} />)}
       {open && (
         <div className="tool-body">
           <Pedido name={item.name} input={item.input} carpeta={carpeta} />
-          {salida ? <Output text={textoDeSalida(salida)} /> : falta && <pre className="tool-output">Cargando…</pre>}
+          {salida ? <Output text={textoDeSalida(salida)} /> : falta && <pre className="tool-output">{cargando}</pre>}
         </div>
       )}
     </div>
@@ -116,8 +122,11 @@ export function Tool({
 
 /** Lo que se le pidió a la herramienta: sus campos con etiqueta y, tras «Ver todo», tal como se mandó. */
 function Pedido({ name, input, carpeta }: { name: string; input: unknown; carpeta: string }) {
+  const t = useTextos('chat')
+  const idioma = useIdioma()
   const [todo, setTodo] = useState(false)
-  const campos = useMemo(() => camposDe(name, input, carpeta), [name, input, carpeta])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `camposDe` lee el idioma
+  const campos = useMemo(() => camposDe(name, input, carpeta), [name, input, carpeta, idioma])
   if (typeof input === 'string') return input ? <pre className="tool-input">{input}</pre> : null
   if (!input || !Object.keys(input).length) return null
   return (
@@ -133,7 +142,7 @@ function Pedido({ name, input, carpeta }: { name: string; input: unknown; carpet
         </dl>
       )}
       <button className="link small tool-todo" aria-expanded={todo} onClick={() => setTodo(!todo)}>
-        {todo ? 'Ver menos' : 'Ver todo'}
+        {todo ? t.verMenos : t.verTodo}
       </button>
       {todo && <pre className="tool-input">{JSON.stringify(input, null, 2)}</pre>}
     </>
@@ -144,18 +153,19 @@ function Pedido({ name, input, carpeta }: { name: string; input: unknown; carpet
  * El sello de la URL de un archivo (`&t=`). El servidor los deja guardar para siempre y la herramienta no dice su fecha:
  * con uno por herramienta, la que rehace un archivo no enseña el de antes.
  */
-const sello = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7)
+const selloDe = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7)
 
 /**
  * Una imagen, un video o un audio que dejó la herramienta, en pequeño. No se pide hasta que se ve, y su sitio ya mide lo
  * mismo: al llegar no mueve el chat. Un video enseña su primer cuadro y se reproduce al ampliarlo. Si el archivo ya no
  * está, queda su ruta.
  */
-function Previa({ p, sessionId, t }: { p: Producido; sessionId: string; t: number }) {
+function Previa({ p, sessionId, sello }: { p: Producido; sessionId: string; sello: number }) {
+  const t = useTextos('chat')
   const [caja, visto] = useVisto<HTMLDivElement>()
   const [falla, setFalla] = useState(false)
   const [grande, setGrande] = useState(false)
-  const src = urlSesion(sessionId, p.ruta, { t })
+  const src = urlSesion(sessionId, p.ruta, { t: sello })
   const alFallar = () => setFalla(true)
   return (
     <div className="tool-previa" ref={caja}>
@@ -165,8 +175,8 @@ function Previa({ p, sessionId, t }: { p: Producido; sessionId: string; t: numbe
         ) : (
           <button
             className="tool-previa-medio"
-            title={p.tipo === 'video' ? 'Ver el video' : 'Ampliar'}
-            aria-label={`${p.tipo === 'video' ? 'Ver el video' : 'Ampliar'} ${p.ruta}`}
+            title={p.tipo === 'video' ? t.verVideo : t.ampliar}
+            aria-label={p.tipo === 'video' ? t.verVideoDe(p.ruta) : t.ampliarA(p.ruta)}
             onClick={() => setGrande(true)}
           >
             {visto &&
@@ -181,7 +191,7 @@ function Previa({ p, sessionId, t }: { p: Producido; sessionId: string; t: numbe
         {p.ruta}
       </span>
       {grande && !falla && (
-        <Ampliada titulo={p.tipo === 'video' ? 'Video ampliado' : undefined} onCerrar={() => setGrande(false)}>
+        <Ampliada titulo={p.tipo === 'video' ? t.videoAmpliado : undefined} onCerrar={() => setGrande(false)}>
           {p.tipo === 'video' ? (
             // Con `tabIndex`, Tab llega a sus controles desde el botón de cerrar (`capas.ts`).
             <video
@@ -206,30 +216,34 @@ function Previa({ p, sessionId, t }: { p: Producido; sessionId: string; t: numbe
  * chat es angosto, y el nombre del clip es lo que más importa de la fila.
  */
 function FlowHecho({ h }: { h: NonNullable<ReturnType<typeof hechoDeFlow>> }) {
-  if (MODELOS_IMAGEN.includes(h.modelo)) return <span className="tool-flow gris">gratis</span>
+  const t = useTextos('chat')
+  if (MODELOS_IMAGEN.includes(h.modelo)) return <span className="tool-flow gris">{t.gratis}</span>
   if (!h.creditos)
     return (
-      <span className="tool-flow gris" title="No cambió nada desde la última vez: no se volvió a pedir">
-        sin gastar
+      <span className="tool-flow gris" title={t.sinGastarAyuda}>
+        {t.sinGastar}
       </span>
     )
   const cuenta = h.cuenta?.replace(/@gmail\.com$/, '')
-  const titulo = `${h.modelo}${h.cuenta ? `, con ${h.cuenta}` : ''}${h.quedan === undefined ? '' : `. Les quedaron ${h.quedan} créditos a tus cuentas`}`
+  const hecho = h.cuenta ? t.conCuenta(h.modelo, h.cuenta) : h.modelo
+  const titulo = h.quedan === undefined ? hecho : t.lesQuedaron(hecho, h.quedan)
   return (
     <span className="tool-flow" title={titulo}>
-      {h.creditos} créditos{cuenta ? ` · ${cuenta}` : ''}
+      {t.creditos(h.creditos)}
+      {cuenta ? ` · ${cuenta}` : ''}
     </span>
   )
 }
 
 /** La imagen que miró el agente, entera y en pequeño; clic la amplía. Si el servidor aún no la sirve, no se ve nada. */
 function Mirada({ src, nombre }: { src: string; nombre: string }) {
+  const t = useTextos('chat')
   const [grande, setGrande] = useState(false)
   const [falla, setFalla] = useState(false)
   if (falla) return null
   return (
     <>
-      <button className="tool-mirada" title="Ampliar" aria-label={`Ampliar ${nombre}`} onClick={() => setGrande(true)}>
+      <button className="tool-mirada" title={t.ampliar} aria-label={t.ampliarA(nombre)} onClick={() => setGrande(true)}>
         <img src={src} alt="" loading="lazy" onError={() => setFalla(true)} />
       </button>
       {grande && (
@@ -242,6 +256,7 @@ function Mirada({ src, nombre }: { src: string; nombre: string }) {
 }
 
 function Output({ text }: { text: string }) {
+  const t = useTextos('chat')
   const [all, setAll] = useState(false)
   const LIMIT = 6000
   const shown = all || text.length <= LIMIT ? text : text.slice(0, LIMIT)
@@ -250,7 +265,7 @@ function Output({ text }: { text: string }) {
       <pre className="tool-output">{shown}</pre>
       {shown.length < text.length && (
         <button className="link small" onClick={() => setAll(true)}>
-          Ver todo ({compact(text.length)} caracteres)
+          {t.verTodoLargo(compact(text.length))}
         </button>
       )}
     </>

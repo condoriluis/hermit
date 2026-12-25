@@ -1,14 +1,9 @@
 import { useEffect, useState } from 'react'
-import {
-  duration,
-  ESTADO_SUBAGENTE,
-  lineaDeSubagente,
-  modeloDeSubagente,
-  type EstadoSubagente,
-  type Subagente
-} from './items'
+import { duration, lineaDeSubagente, modeloDeSubagente, type EstadoSubagente, type Subagente } from './items'
 import { Icono } from './Iconos'
+import { rico, useTextos } from './idioma'
 import { Logo } from './Logos'
+import { textos } from './textos/index'
 
 /**
  * Los subagentes como en T3 Code: cada uno es una fila con su estado, lo último que hace y su tiempo, y los que el
@@ -48,8 +43,8 @@ export function FilaSubagente({
   proveedor: string
   onAbrir(id: string): void
 }) {
+  const estado = useTextos('chat').estados[s.estado]
   const linea = lineaDeSubagente(s)
-  const estado = ESTADO_SUBAGENTE[s.estado]
   return (
     <button
       className={`sub-fila ${s.estado}`}
@@ -75,16 +70,11 @@ export function FilaSubagente({
 
 /** Cuántos van en cada estado: «1 trabajando · 2 listos». */
 function resumen(subs: Subagente[]) {
-  const formas: [EstadoSubagente, string, string][] = [
-    ['running', 'trabajando', 'trabajando'],
-    ['completed', 'listo', 'listos'],
-    ['failed', 'falló', 'fallaron'],
-    ['stopped', 'detenido', 'detenidos']
-  ]
-  return formas
-    .map(([estado, uno, varios]) => [subs.filter((s) => s.estado === estado).length, uno, varios] as const)
+  const { cuantos } = textos('chat')
+  return (['running', 'completed', 'failed', 'stopped'] as const)
+    .map((estado) => [subs.filter((s) => s.estado === estado).length, cuantos[estado]] as const)
     .filter(([n]) => n)
-    .map(([n, uno, varios]) => `${n} ${n === 1 ? uno : varios}`)
+    .map(([n, decir]) => decir(n))
     .join(' · ')
 }
 
@@ -102,6 +92,7 @@ export function GrupoSubagentes({
   onPlegar(abierto: boolean): void
   onAbrir(id: string): void
 }) {
+  const t = useTextos('chat')
   const vivo = subs.some((s) => s.estado === 'running')
   const fallo = subs.some((s) => s.estado === 'failed')
   const sabido = subs.every((s) => s.desde)
@@ -118,7 +109,7 @@ export function GrupoSubagentes({
         </span>
         <span className="sub-texto">
           <span className="sub-titulo">
-            <b>{subs.length} subagentes</b>
+            <b>{t.subagentes(subs.length)}</b>
           </span>
           <span className={`sub-linea ${vivo ? 'vivo' : fallo ? 'bad' : ''}`}>{resumen(subs)}</span>
         </span>
@@ -143,7 +134,9 @@ export function GrupoSubagentes({
  * se le escribe: trabaja por su cuenta y le contesta al agente.
  */
 export function BarraSubagente({ s, proveedor, onVolver }: { s: Subagente; proveedor: string; onVolver(): void }) {
+  const t = useTextos('chat')
   const vivo = s.estado === 'running'
+  const acabo = s.estado === 'completed' && s.desde && s.hasta
   return (
     <div className="session-composer">
       <div className="sub-barra">
@@ -151,15 +144,16 @@ export function BarraSubagente({ s, proveedor, onVolver }: { s: Subagente; prove
         {s.modelo && <b>{s.modelo.charAt(0).toUpperCase() + s.modelo.slice(1)}</b>}
         {s.esfuerzo && <span className="muted">{s.esfuerzo}</span>}
         <span className="sub-barra-estado">
-          {/* Solo el estado: con el reloj dentro, el lector lo leería cada segundo. */}
-          <span role="status">{ESTADO_SUBAGENTE[s.estado]}</span>
-          {vivo && s.desde ? ' · ' : s.estado === 'completed' && s.desde && s.hasta ? ' en ' : ''}
-          <Tiempo desde={s.desde} hasta={s.estado === 'completed' ? s.hasta : undefined} vivo={vivo} />
+          {rico(vivo && s.desde ? t.lleva : acabo ? t.tardo : '<estado/>', {
+            // Solo el estado: con el reloj dentro, el lector lo leería cada segundo.
+            estado: () => <span role="status">{t.estados[s.estado]}</span>,
+            tiempo: () => <Tiempo desde={s.desde} hasta={s.hasta} vivo={vivo} />
+          })}
         </span>
-        <span className="sub-barra-suya">Va por su cuenta</span>
+        <span className="sub-barra-suya">{t.porSuCuenta}</span>
         <button className="sub-volver" onClick={onVolver}>
           <Icono de="izquierda" />
-          Volver al hilo
+          {t.volverAlHilo}
         </button>
       </div>
     </div>

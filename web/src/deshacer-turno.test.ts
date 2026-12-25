@@ -12,13 +12,16 @@ import type { Browser, Page, Route } from 'playwright-core'
 import type { AgentOptions } from '../../server/agent.ts'
 import { CambiosDeTurnos, TOPES } from '../../server/cambios-turno.ts'
 import { chromiumDelSistema } from '../../server/chromium.ts'
-import { DeshacerTurnos, MOTIVOS } from '../../server/deshacer-turno.ts'
+import { DeshacerTurnos, MOTIVOS as CLAVES } from '../../server/deshacer-turno.ts'
 import { json, responderError } from '../../server/http.ts'
 import { recortes } from '../../server/recortes.ts'
 import { despachar, type Ruta } from '../../server/rutas.ts'
 import type { Contexto } from '../../server/rutas/contexto.ts'
 import { rutasSesionesAcciones } from '../../server/rutas/sesiones.ts'
 import { Sessions } from '../../server/sessions.ts'
+import { dicho, textos as textosServidor } from '../../server/textos/index.ts'
+import { CLAVES_TURNO } from '../../shared/errores.ts'
+import { ponerIdioma } from '../../shared/idioma.ts'
 import type { AgentEvent, CambioArchivo, CambiosTurno, Card, ServerPush } from '../../shared/types.ts'
 import { mensajeParaDeshacer } from './deshacer-turno.ts'
 import { resumirCambios } from './fin-de-turno.ts'
@@ -29,6 +32,10 @@ import { resumirCambios } from './fin-de-turno.ts'
  */
 
 const FIN = 15_000
+/** Cada motivo, como se lee en español. */
+const MOTIVOS = Object.fromEntries(
+  Object.entries(CLAVES).map(([motivo, clave]) => [motivo, textosServidor('chat')[clave]])
+) as Record<keyof typeof CLAVES, string>
 const lista = (que: CambioArchivo['que'], ...rutas: string[]): CambioArchivo[] => rutas.map((ruta) => ({ ruta, que }))
 const cambios = (deshacer?: CambiosTurno['deshacer'], mas: Partial<CambiosTurno> = {}): CambiosTurno => ({
   t: 'cambios',
@@ -53,6 +60,16 @@ test('lo que se le pide al agente nombra lo que cambió, y deja fuera lo de la p
   assert.equal(
     dice(lista('borrado', 'a.png')),
     `Deshaz lo que cambiaste en tu último turno. Recupera lo que se borró: 1 imagen. ${cierre}`
+  )
+})
+
+test('en inglés, lo que se le pide al agente también va en inglés', (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  ponerIdioma('en')
+  const l = [...lista('cambiado', 'recortes.json', 'voces/esc-03.json'), ...lista('borrado', 'a.png', 'b.png')]
+  assert.equal(
+    mensajeParaDeshacer(resumirCambios(cambios(undefined, { lista: l, mas: 2 }))),
+    'Undo what you changed in your last turn. Put back the way it was: the timeline, the voice for esc-03, and 2 more files. Restore what was deleted: 2 images. Don’t touch anything else, including anything I changed. If something can’t be undone, tell me.'
   )
 })
 
@@ -91,6 +108,7 @@ import { ToastContainer } from './Toast'
 import { eventos } from './eventos'
 import { useRecortes } from './recortes-datos'
 import { emitir, escuchar } from './senales'
+import { ponerIdioma } from '../../shared/idioma'
 ${[...readFileSync(join(import.meta.dirname, 'main.tsx'), 'utf8').matchAll(/^import '\.\/[\w-]+\.css'/gm)].map((x) => x[0]).join('\n')}
 const models = [{ id: 'claude-opus-5-5', label: 'Opus 5.5', efforts: ['low', 'high'], defaultEffort: 'high' }]
 const card = { id: 'v', title: 'Un estilo', description: 'x', skill: 'v', produce: 'video', etapas: [{ nombre: 'Guion', listo: 'guion.md', fase: 'guion' }, { nombre: 'Montaje', listo: 'out/*.mp4', fase: 'video' }] }
@@ -98,7 +116,7 @@ const { editor, ...ficha } = JSON.parse(decodeURIComponent(location.hash.slice(1
 const hilo = (id, mas) => ({ id, cardId: 'v', title: 'Hilo ' + id, model: 'claude-opus-5-5', effort: 'high', cwd: '/p', createdAt: 1, updatedAt: 1, running: false, ...ficha, ...mas })
 const releidas = []
 escuchar('edicion', (id) => releidas.push(id))
-Object.assign(window, { eventos, emitir, releidas })
+Object.assign(window, { eventos, emitir, releidas, ponerIdioma })
 function Pagina() {
   const [id, setId] = useState('uno')
   const [mas, ponerFicha] = useState({})
@@ -829,4 +847,61 @@ test('el Editor abierto enseña lo deshecho, y un cambio de la persona sin guard
       .count(),
     0
   )
+})
+
+test('cambiar de idioma con un turno terminado cambia su tarjeta y no mueve lo que lees ni avisa otra vez', {
+  skip
+}, async () => {
+  const { texto: motivo, ...suyo } = dicho('chat', CLAVES.otros)
+  const { texto: error, ...delError } = dicho('agentes', 'detenido')
+  const largo = 'Una línea larga de la respuesta.\n\n'.repeat(60)
+  const h = await abrir([
+    { t: 'user', text: 'Hazlo', at: 1 },
+    { t: 'turn_start', at: 2 },
+    { t: 'text', id: 'r', delta: `${largo}\`\`\`\nnpm test\n\`\`\`` },
+    { t: 'turn_end', at: FIN, ok: false, error, ...delError },
+    cambios({ motivo, ...suyo }, { mas: 3 })
+  ])
+  assert.equal(delError.clave, CLAVES_TURNO.detenido)
+  const poner = (i: string) => h.p.evaluate((i) => (window as any).ponerIdioma(i), i)
+  const top = () => h.p.locator('.timeline').evaluate((e) => e.scrollTop)
+  await h.boton('Pedir que lo deshaga').waitFor()
+  const avisos = h.p.locator('body > .solo-lector[role="status"]')
+  await h.p.locator('.timeline').evaluate((e) => void (e.scrollTop = 200))
+  await h.p.locator('.ir-al-final button').waitFor()
+  await h.p.locator('.md pre').evaluate((e) => void ((window as any).bloque = e))
+
+  await poner('en')
+  await h.boton('Ask to undo it').waitFor()
+  assert.equal(await top(), 200)
+  assert.equal(await h.dice(), 'This turn changed more than the video edit, and that can’t be undone.')
+  assert.match(await h.tarjeta.innerText(), /Changed in the folder:\s*the timeline/)
+  assert.match(await h.tarjeta.innerText(), /and 3 more/)
+  assert.match(await h.p.locator('.turn-end').innerText(), /^You stopped it/)
+  assert.equal(await h.p.locator('.turn-end').getAttribute('title'), 'you stopped it')
+  assert.equal(await h.p.locator('.md .copy').innerText(), 'Copy')
+  // El texto del agente es el mismo: no se volvió a poner.
+  assert.equal(await h.p.locator('.md pre').evaluate((e) => e === (window as any).bloque), true)
+  assert.equal(await avisos.innerText(), '')
+
+  await poner('es-419')
+  await h.boton('Pedir que lo deshaga').waitFor()
+  assert.equal(await h.dice(), MOTIVOS.otros)
+  assert.equal(await h.p.locator('.md .copy').innerText(), 'Copiar')
+  assert.equal(await top(), 200)
+  await h.cerrar()
+})
+
+test('un «no» del servidor con su clave cambia de idioma en la tarjeta', { skip }, async () => {
+  const h = await abrir([...turno(), cambios(DESHACER)])
+  await h.boton('Deshacer').click()
+  const { texto, ...suyo } = dicho('chat', CLAVES.cambio)
+  await (await h.pedido(1)).contestar({ status: 409, json: { error: texto, ...suyo } })
+  const alerta = h.tarjeta.getByRole('alert')
+  await alerta.waitFor()
+  assert.equal(await alerta.innerText(), MOTIVOS.cambio)
+  await h.p.evaluate(() => (window as any).ponerIdioma('en'))
+  await h.boton('Undo').waitFor()
+  assert.equal(await alerta.innerText(), 'The video edit changed afterward, and continuing would lose those changes.')
+  await h.cerrar()
 })
