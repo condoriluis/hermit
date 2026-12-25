@@ -28,8 +28,8 @@ export interface Senales {
   // Lo que se dicen las pantallas.
   /** Cambió algo de lo programado desde aquí: quien lo enseña lo vuelve a leer. Lo que pide atención no cambia. */
   'redes-releer': undefined
-  /** Cambiaron las piezas terminadas (se borró o se hizo una). */
-  videos: undefined
+  /** Cambiaron las piezas terminadas (se borró o se hizo una). Con `borrada`, la ruta de la que el servidor ya borró. */
+  videos: { borrada: string } | undefined
   youtube: undefined
   /** Se leyeron los avisos de la comunidad. */
   'comunidad-avisos': undefined

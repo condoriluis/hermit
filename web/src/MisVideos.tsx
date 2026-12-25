@@ -281,7 +281,7 @@ export function VideoDe({
           onClose={() => setBorrar(false)}
           onConfirm={async () => {
             await api('/api/piezas/borrar', { ruta: video.ruta })
-            emitir('videos')
+            emitir('videos', { borrada: video.ruta })
           }}
         >
           El archivo del video va a la Papelera de reciclaje, de donde puedes recuperarlo. Lo demás de su carpeta se

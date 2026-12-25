@@ -666,6 +666,28 @@ de una Hermit de verdad:
 - El `fsync` de esta máquina virtual no dice lo que cuesta en un disco de verdad: ese número sale de correrlo en la
   computadora del usuario.
 
+## Las galerías abren con la última lista (Spec 17.F, diciembre)
+
+`web/src/piezas-lista.ts` guarda fuera de React la última respuesta de `GET /api/piezas`, una sola para todas las
+galerías: volver a una la dibuja en el acto y la nueva la reemplaza al llegar.
+
+200 videos, 1.000 imágenes, 100 artículos y 100 presentaciones inventados; Linux, Chromium sin GPU, la interfaz con React
+de producción servida por Vite, sin red. De cambiar de página a la primera tarjeta pintada; medianas de 3 primeras visitas
+y 15 siguientes, alternando las dos versiones en la misma sesión:
+
+| Galería            | Primera, antes |  Ahora | Siguientes, antes |            Ahora |
+| ------------------ | -------------: | -----: | ----------------: | ---------------: |
+| Mis videos         |         108 ms | 121 ms |            138 ms |            35 ms |
+| Mis imágenes       |         125 ms | 153 ms |            160 ms | 66 ms (máx. 117) |
+| Mis artículos      |          97 ms |  99 ms |            140 ms |            28 ms |
+| Mis presentaciones |          93 ms |  99 ms |            123 ms |            22 ms |
+
+- **Borrado fuera de la página:** la primera tarjeta, de 118 a 13 ms; la lista ya corregida, de 118 a 128 ms (3 medidas).
+- **Borrado desde la página:** de que contesta el servidor a que la tarjeta sale, de 403 a 14 ms.
+- Los pedidos van numerados: una respuesta tardía no quita la de un pedido posterior. Tras un cambio propio del que no se
+  sabe qué borró («Deshacer», «Eliminar los que ya se programaron»), otra galería no enseña la lista vieja: espera.
+- `enNavegador` (una red está subiendo) no se recuerda: abriría el navegador de una subida que ya acabó.
+
 ## Lo que ya se mide solo
 
 - **Cuánto tarda cada etapa de un video** (`server/telemetria.ts`): no se instrumenta nada — sale de los `hechaEn` del
