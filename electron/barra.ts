@@ -79,6 +79,7 @@ async function pedir(): Promise<'anclada' | 'no' | 'windows' | 'sin-api'> {
   const metodo = (yo: unknown, i: number, firma: unknown, ...args: unknown[]): number =>
     k.call(k.decode(k.decode(yo, 'void *'), i * 8, 'void *'), firma as never, yo, ...args)
   const ok = (hr: number) => {
+    // texto-fijo: no se enseña, `anclar` contesta `windows`
     if (hr < 0) throw new Error(`Windows respondió 0x${(hr >>> 0).toString(16)}`)
   }
   const soltar: unknown[] = []
@@ -124,6 +125,7 @@ async function pedir(): Promise<'anclada' | 'no' | 'windows' | 'sin-api'> {
 /** ayudante.exe, con la orden y Hermit.exe: su código de salida. */
 function ayudante(orden: string): Promise<number> {
   const exe = join(process.resourcesPath, 'ayudante.exe')
+  // texto-fijo: no se enseña, `anclar` contesta `windows`
   if (!existsSync(exe)) return Promise.reject(new Error('Sin ayudante'))
   return new Promise((listo, falla) => {
     const p = spawn(exe, [orden, process.execPath], { stdio: 'ignore', windowsHide: true })

@@ -9,6 +9,7 @@
  * sistema para cerrar. Si el equipo se apaga no se pregunta ni se espera nada (`apagar`).
  */
 import type { PreguntaCierre } from '../shared/tipos/ventana.ts'
+import { textos } from './textos.ts'
 
 /** Cuánto se espera a cada quien, en milisegundos. */
 export const LIMITES = {
@@ -73,40 +74,36 @@ function conLimite<T>(p: Promise<T>, ms: number): Promise<T | typeof TARDE> {
   )
 }
 
-const PAGINA_MUDA = 'La ventana no contesta: puede perderse lo último que cambiaste.'
-
-/** Lo que se pregunta, con las mismas palabras en el diálogo de Hermit y en el del sistema. */
+/** Lo que se pregunta, con las mismas palabras en el diálogo de Hermit y en el del sistema, en el idioma de ahora. */
 export const PREGUNTAS = {
-  general: (): Pregunta => ({
-    titulo: '¿Cerrar Hermit?',
-    texto: 'Se cierra por completo, sin quedarse de fondo. Ahora no hay nada trabajando.',
-    si: 'Cerrar Hermit',
-    no: 'Cancelar',
-    casilla: true
-  }),
-  trabajando: (lista: string[], poner: boolean): Pregunta => ({
-    titulo: 'Hermit está trabajando',
-    texto: poner ? 'Si pones ahora la versión nueva, se corta esto:' : 'Si cierras ahora, se corta esto:',
-    lista,
-    si: poner ? 'Ponerla de todos modos' : 'Cerrar de todos modos',
-    no: 'Esperar'
-  }),
-  sinRespuesta: (poner: boolean): Pregunta => ({
-    titulo: 'Hermit no contesta',
-    texto: 'No se puede saber si hay algo a medias. Si lo hay, se corta.',
-    si: poner ? 'Ponerla de todos modos' : 'Cerrar de todos modos',
-    no: 'Esperar'
-  }),
+  general: (): Pregunta => {
+    const t = textos('electron')
+    return { titulo: t.cerrarTitulo, texto: t.cerrarTexto, si: t.cerrarSi, no: t.cancelar, casilla: true }
+  },
+  trabajando: (lista: string[], poner: boolean): Pregunta => {
+    const t = textos('electron')
+    return { titulo: t.trabajando, texto: poner ? t.cortaAlPoner : t.cortaAlCerrar, lista, ...deTodosModos(poner) }
+  },
+  sinRespuesta: (poner: boolean): Pregunta => {
+    const t = textos('electron')
+    return { titulo: t.noContesta, texto: t.noSeSabe, ...deTodosModos(poner) }
+  },
   /** Sin `lista`, la página no contestó: no se sabe qué falta, ni si falta algo. */
-  sinGuardar: (lista: string[] | undefined, poner: boolean): Pregunta => ({
-    titulo: lista ? 'Falta guardar un cambio' : 'La ventana no contesta',
-    texto: lista
-      ? 'No se pudo guardar. Si sigues, se pierde esto:'
-      : 'Si sigues, puede perderse lo último que cambiaste.',
-    ...(lista && { lista }),
-    si: poner ? 'Ponerla de todos modos' : 'Cerrar de todos modos',
-    no: 'Esperar'
-  })
+  sinGuardar: (lista: string[] | undefined, poner: boolean): Pregunta => {
+    const t = textos('electron')
+    return {
+      titulo: lista ? t.faltaGuardar : t.ventanaNoContesta,
+      texto: lista ? t.noSeGuardo : t.puedePerderse,
+      ...(lista && { lista }),
+      ...deTodosModos(poner)
+    }
+  }
+}
+
+/** Los botones de lo que corta algo. */
+function deTodosModos(poner: boolean) {
+  const t = textos('electron')
+  return { si: poner ? t.ponerDeTodosModos : t.cerrarDeTodosModos, no: t.esperar }
 }
 
 export function crearCierre(v: VentanaCierre) {
@@ -145,7 +142,7 @@ export function crearCierre(v: VentanaCierre) {
 
   function alSistema(p: Pregunta, decirMuda = muda) {
     return v
-      .preguntarSistema(decirMuda ? { ...p, texto: `${PAGINA_MUDA} ${p.texto}` } : p)
+      .preguntarSistema(decirMuda ? { ...p, texto: `${textos('electron').paginaMuda} ${p.texto}` } : p)
       .catch((): Respuesta => ({ si: false }))
   }
 
@@ -354,6 +351,7 @@ export async function trabajosDe(url: string): Promise<string[]> {
     })
   if (!r) return []
   const { trabajos } = (await r.json()) as { trabajos?: unknown }
+  // texto-fijo: no se enseña, solo dice que no se sabe qué trabaja
   if (!r.ok || !Array.isArray(trabajos)) throw new Error(`El servidor contestó ${r.status}`)
   return trabajos.map(String)
 }

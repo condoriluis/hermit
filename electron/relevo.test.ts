@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { ponerIdioma } from '../shared/idioma.ts'
 import { crearRelevo, type PaginaDelRelevo } from './relevo.ts'
 
 /** Una página de mentira que apunta lo que le llega a su depurador. */
@@ -96,4 +97,19 @@ test('las cookies del navegador van a las del perfil de la página: así funcion
     { metodo: 'Network.clearBrowserCookies', sesion: undefined }
   ])
   assert.deepEqual(salida[0], { id: 1, result: { ok: 'Network.getAllCookies' } })
+})
+
+test('lo que lee el agente es igual con la app en cualquier idioma', async (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  const pedir = async () => {
+    const { salida, mandar } = probar()
+    await mandar({ id: 1, method: 'Target.getTargets' })
+    await mandar({ id: 2, method: 'Target.attachToTarget', params: { targetId: 'OTRA' } })
+    await mandar({ id: 3, method: 'Target.createTarget', params: { url: 'about:blank' } })
+    return salida
+  }
+  const es = await pedir()
+  assert.equal(es.length, 3)
+  ponerIdioma('en')
+  assert.deepEqual(await pedir(), es)
 })

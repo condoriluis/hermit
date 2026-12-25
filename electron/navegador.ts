@@ -23,6 +23,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import { mensaje } from '../shared/errores.ts'
+import { alCambiarIdioma } from '../shared/idioma.ts'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -43,6 +44,7 @@ import { crearRelevo, type Relevo } from './relevo.ts'
 import { soloHermit, soloHermitResponde } from './remitente.ts'
 import { actividadNavegador } from './actividad-navegador.ts'
 import { type EnGoogle, vigilarGoogle } from './google.ts'
+import { enIdioma, textos } from './textos.ts'
 import {
   type AccionNavegador,
   type EstadoNavegador,
@@ -89,8 +91,8 @@ interface Hoja {
   usada: number
   /** El navegador donde estás entrando con Google (`google.ts`), mientras tanto. */
   google?: string
-  /** Por qué no abrió la última dirección, y cuál fue. */
-  error?: string
+  /** Por qué no abrió la última dirección, en el idioma de cuando se lee, y cuál fue. */
+  error?: () => string
   fallida?: string
   /** El icono de su sitio. */
   icono?: string
@@ -138,7 +140,7 @@ const enGoogle: EnGoogle = {
     h.google = navegador
     avisar(h)
   },
-  listo(wc, url, error) {
+  listo(wc, url, error, suyo) {
     const h = [...hojas.values()].find((x) => x.vista.webContents === wc)
     if (!h) {
       if (error) return wc.close()
@@ -147,7 +149,7 @@ const enGoogle: EnGoogle = {
     }
     h.google = undefined
     if (error) {
-      h.error = `${error} · ${url}`
+      h.error = () => `${enIdioma(error, suyo)} · ${url}`
       h.fallida = url
       return avisar(h)
     }
@@ -187,6 +189,11 @@ export function iniciarNavegador(appDir: string) {
       if (vista?.hilo !== h.hilo && !h.conexiones.size && !h.actividad.ocupada() && Date.now() - h.usada > OCIOSA)
         cerrar(h)
   }, 60_000).unref()
+
+  // Lo que dice por qué una página no abrió, otra vez en el idioma nuevo.
+  alCambiarIdioma(() => {
+    for (const h of hojas.values()) if (h.error) avisar(h)
+  })
 
   mkdirSync(join(appDir, 'data'), { recursive: true })
   relevar(join(appDir, 'data', 'navegador-integrado.json'))
@@ -334,7 +341,7 @@ function abrir(hilo: string): Hoja {
   wc.on('did-fail-load', (_e, codigo, descripcion, url, principal) => {
     // -3 es una carga que otra cortó: no es un error.
     if (!principal || codigo === -3) return
-    h.error = `${descripcion || `Error ${codigo}`} · ${url}`
+    h.error = () => `${descripcion || textos('electron').errorDeCarga(codigo)} · ${url}`
     h.fallida = url
     avisar(h)
   })
@@ -360,8 +367,9 @@ function abrir(hilo: string): Hoja {
     h.emulada = ''
     if (h.caidas.length <= 3) setTimeout(() => wc.isDestroyed() || wc.reload(), 250 * 2 ** h.caidas.length)
     else {
-      h.error = `La página se cerró varias veces seguidas · ${wc.getURL()}`
-      h.fallida = wc.getURL()
+      const url = wc.getURL()
+      h.error = () => `${textos('electron').paginaCaida} · ${url}`
+      h.fallida = url
       avisar(h)
     }
   })
@@ -417,7 +425,7 @@ function estado(h: Hoja): EstadoNavegador {
     zoom: h.zoom,
     ...(h.icono ? { icono: h.icono } : {}),
     ...(h.google ? { google: h.google } : {}),
-    ...(h.error ? { error: h.error } : {})
+    ...(h.error ? { error: h.error() } : {})
   }
 }
 

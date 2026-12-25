@@ -338,6 +338,22 @@ async function linuxSinAislamiento(ctx) {
   writeFileSync(exe, `${guion.join('\n')}\n`, { mode: 0o755 })
 }
 
+/**
+ * Por qué Hermit pide el micrófono en Mac, en el idioma de la computadora: macOS lo lee de `InfoPlist.strings` en la
+ * carpeta de cada idioma (`es.lproj`) y, si no lo encuentra, del Info.plist (`extendInfo`).
+ */
+const MICROFONO = { es: 'Hermit graba tu voz para los videos.', en: 'Hermit records your voice for your videos.' }
+const idiomasMac = Object.entries({ es: MICROFONO.es, es_419: MICROFONO.es, en: MICROFONO.en }).map(
+  ([idioma, texto]) => {
+    const carpeta = join(SALIDA, 'idiomas-mac', `${idioma}.lproj`)
+    if (MAC) {
+      mkdirSync(carpeta, { recursive: true })
+      writeFileSync(join(carpeta, 'InfoPlist.strings'), `NSMicrophoneUsageDescription = ${JSON.stringify(texto)};\n`)
+    }
+    return { from: carpeta, to: `${idioma}.lproj` }
+  }
+)
+
 const ARCH = process.arch === 'arm64' ? Arch.arm64 : Arch.x64
 const objetivo = WINDOWS
   ? Platform.WINDOWS.createTarget(SIN_INSTALADOR ? 'dir' : 'nsis', Arch.x64)
@@ -362,6 +378,7 @@ const hechos = await empaquetar({
     extraFiles: WINDOWS ? fuera : [],
     extraResources: [
       ...(WINDOWS ? [] : fuera),
+      ...(MAC ? idiomasMac : []),
       { from: join(SALIDA, 'skills'), to: 'skills' },
       ...(WINDOWS
         ? [{ from: join(VENTANA, 'ayudante.exe'), to: 'ayudante.exe' }]
@@ -387,7 +404,9 @@ const hechos = await empaquetar({
       uninstallerIcon: ICONO,
       installerSidebar: FRANJA,
       include: join(REPO, 'scripts', 'instalador.nsh'),
-      installerLanguages: ['es_ES'],
+      // En el idioma de Windows: español para cualquier español, e inglés, que va primero, para los demás. Lo que
+      // pregunta al desinstalar, en los dos, en instalador.nsh.
+      installerLanguages: ['en_US', 'es_ES'],
       language: '3082'
     },
     mac: {
@@ -402,7 +421,7 @@ const hechos = await empaquetar({
       entitlements: join(REPO, 'scripts', 'mac.entitlements'),
       entitlementsInherit: join(REPO, 'scripts', 'mac.entitlements'),
       // La voz se graba en la interfaz: sin esto, macOS ni siquiera pregunta por el micrófono.
-      extendInfo: { NSMicrophoneUsageDescription: 'Hermit graba tu voz para los videos.' }
+      extendInfo: { NSMicrophoneUsageDescription: MICROFONO.es }
     },
     dmg: { artifactName: 'Hermit-${version}-mac-${arch}.${ext}' },
     linux: {
@@ -412,7 +431,7 @@ const hechos = await empaquetar({
       artifactName: 'Hermit-${version}-linux-${arch}.${ext}',
       syncDesktopName: true
     },
-    // La app va en español: de los 55 idiomas de Chromium solo hacen falta el suyo y el inglés, al que recurre.
+    // La app va en español y en inglés: de los 55 idiomas de Chromium no hace falta ninguno más.
     electronLanguages: ['es', 'es-419', 'en-US'],
     afterPack: linuxSinAislamiento,
     // Las actualizaciones (electron-updater): el cobro sirve un pedazo por petición, no varios. La de Mac con Apple
