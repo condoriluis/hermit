@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { esDeVideo } from '../shared/types.ts'
 import { VENTA } from '../shared/venta.ts'
 import { falla, responderError } from './http.ts'
-import { arrancarIdioma } from './idioma.ts'
+import { arrancarIdioma, decididoPorLaVentana } from './idioma.ts'
 import { textos } from './textos/index.ts'
 import { ideas } from './ideas/index.ts' // ideas
 import { avances } from './avances.ts'
@@ -72,6 +72,8 @@ const VERSION = (() => {
     return ''
   }
 })()
+// Lo primero, antes de crear nada en `data/`: por lo que hay en ella se sabe si ya se usaba, y entonces sigue en español.
+arrancarIdioma(APP, { decidido: decididoPorLaVentana() })
 const PORT = Number(process.env.PORT ?? 4848)
 // Las cards de cards.json y las tuyas, leídas una vez y releídas si cambian (`server/cards.ts`).
 const { CARDS, CARDS_TUYAS, cards, cardsVisibles, olvidarCards, vigilarCards } = cardsDe(APP)
@@ -127,9 +129,6 @@ const sessions = new Sessions(
     return card ? esperaDe(meta, card) : undefined
   }
 )
-
-// Antes de escribir nada para la persona. Quien ya tenía hilos sigue en español.
-arrancarIdioma(APP, sessions.list().length > 0)
 
 /** Si el hilo tiene estudio (su card declara `etapas`): solo ahí se enseña lo que va escribiendo. */
 const conEtapas = (id: string) => !!cards().find((c) => c.id === sessions.meta(id)?.cardId)?.etapas?.length

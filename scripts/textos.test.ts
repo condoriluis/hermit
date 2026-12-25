@@ -179,6 +179,31 @@ test('las listas de pendientes solo nombran archivos que existen, cada uno en un
     }
 })
 
+/** Las pantallas del creador que escriben fechas y cifras fijas en español. Todas están en `creador.txt`. */
+const FIJAS_EN_ESPANOL = [
+  'web/src/IdeasBase.tsx',
+  'web/src/IdeasCanal.tsx',
+  'web/src/IdeasInvestigacion.tsx',
+  'web/src/IdeasPropuestas.tsx',
+  'web/src/Liberar.tsx',
+  'web/src/MisPublicaciones.tsx'
+]
+
+test('`IDIOMA` y `MESES_CORTOS`, fijos en español, solo los usan las pantallas del creador', () => {
+  const usan = archivos.filter((f) => {
+    const codigo = readFileSync(join(RAIZ, f), 'utf8')
+    return [...codigo.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+'[^']*\/(?:idioma|formato)(?:\.ts)?'/g)].some(
+      (m) => /\b(IDIOMA|MESES_CORTOS)\b/.test(m[1])
+    )
+  })
+  assert.deepEqual(usan.sort(), FIJAS_EN_ESPANOL, 'en lo demás, `idioma()` y `meses()`, leídos al escribir')
+  const creador = listas.find((l) => l.lista === 'creador.txt')!.suyos
+  assert.deepEqual(
+    FIJAS_EN_ESPANOL.filter((f) => !creador.includes(f)),
+    []
+  )
+})
+
 /** Las marcas (`<b>`, `<nombre/>`) de cada texto de un diccionario, por su clave: `grupos.python.nombre` → `<b>`. */
 function marcas(ruta: string, idioma: 'es' | 'en') {
   const codigo = readFileSync(join(RAIZ, ruta), 'utf8')

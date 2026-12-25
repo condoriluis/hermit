@@ -9,7 +9,6 @@ import { errorDe } from '../../shared/errores.ts'
 import { idioma } from '../../shared/idioma.ts'
 import { IDIOMAS_A_ELEGIR } from '../../shared/idiomas-a-elegir.ts'
 import { proveedorDe } from '../../shared/providers.ts'
-import { SE_ELIGE } from '../../shared/venta.ts'
 import { raicesAbrir, revelar } from '../abrir.ts'
 import { rutaAgente } from '../agentes.ts'
 import { llaveDelCreador } from '../comunidad.ts'
@@ -142,8 +141,6 @@ export function rutasSistemaOpciones(c: Contexto): Ruta[] {
       nombre: 'sistema.cambiar-idioma',
       metodo: 'POST',
       ruta: '/api/idioma',
-      // Donde no se elige, no existe.
-      si: () => SE_ELIGE,
       manejador: async ({ req, res }) => {
         const { idioma } = await body(req, CuerpoIdioma)
         cambiarIdioma(c.APP, idioma)

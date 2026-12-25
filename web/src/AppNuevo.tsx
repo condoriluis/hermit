@@ -3,7 +3,6 @@ import { mensaje } from '../../shared/errores.ts'
 import { idiomaDePieza } from '../../shared/idioma.ts'
 import type { Card, Marcas, Model, PistaMusica, Previa, Serie, SessionMeta, VideoHecho } from '../../shared/types'
 import { esDeVideo } from '../../shared/types'
-import { SE_ELIGE } from '../../shared/venta'
 import { api } from './api'
 import { escuchar } from './senales'
 import { CuentaClaude, Requisitos, sinClaudeDe, useCuentasConectadas } from './Opciones'
@@ -291,8 +290,8 @@ export function NewSession(props: {
   // `Idioma:` la pone el servidor (`server/rutas/sesiones.ts`).
   const [idiomas, setIdiomas] = useStored<Record<string, string>>('idiomaPieza', {})
   const idiomaApp = useIdioma()
-  const idioma = SE_ELIGE ? idiomaDePieza(card.idiomas, idiomas[card.id]) : undefined
-  const soloEspanol = SE_ELIGE && idiomaApp === 'en' && !!card.skill && !!card.produce && !card.idiomas?.includes('en')
+  const idioma = idiomaDePieza(card.idiomas, idiomas[card.id])
+  const soloEspanol = idiomaApp === 'en' && !!card.skill && !!card.produce && !card.idiomas?.includes('en')
   // Los controles del compositor los decide lo que produce la card (`produce`), no sus etapas: el video lleva
   // formato, duración, voz, música e imágenes; las imágenes y las presentaciones llevan formato e imágenes (la
   // proporción de las diapositivas o de cada imagen); el artículo solo el motor de su portada.

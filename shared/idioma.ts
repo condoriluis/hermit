@@ -13,7 +13,8 @@ export const IDIOMAS = ['es-419', 'en', 'es-419-x-largo'] as const
 export type Idioma = (typeof IDIOMAS)[number]
 
 /**
- * @deprecated Fijo en español: lo de ahora es `idioma()`, leído al escribir. Queda hasta que lo deje la última pantalla.
+ * Fijo en español, solo para las pantallas que abre el creador, que no se traducen (`scripts/textos.test.ts` dice cuáles).
+ * En lo demás, `idioma()`, leído al escribir.
  */
 export const IDIOMA = 'es-419'
 
@@ -69,10 +70,8 @@ export function sinLineaIdioma(texto: string): string {
 }
 
 /**
- * Con cuál empieza: el guardado; si no hay, español para quien ya tenía hilos (una actualización no le cambia el idioma a
+ * Con cuál empieza si no hay uno guardado: español para quien ya usaba Hermit (una actualización no le cambia el idioma a
  * nadie) y el de la computadora para quien empieza: cualquier español da español, y lo demás, inglés.
  */
-export function idiomaInicial(o: { guardado?: unknown; hayHilos: boolean; sistema: string }): Idioma {
-  if (esIdioma(o.guardado)) return o.guardado
-  return o.hayHilos || /^es(?![a-z])/i.test(o.sistema) ? 'es-419' : 'en'
-}
+export const idiomaInicial = (o: { usada: boolean; sistema: string }): Idioma =>
+  o.usada || /^es(?![a-z])/i.test(o.sistema) ? 'es-419' : 'en'
