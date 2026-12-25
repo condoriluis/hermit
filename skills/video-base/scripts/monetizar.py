@@ -16,7 +16,6 @@ Un `hacer.py` lo llama dos veces cuando su archivo de datos trae `"monetizar": t
     monetizar.al_final(<el mp4>)                                         lo último, con la portada ya puesta
 """
 
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -30,17 +29,28 @@ CUADRO = 1 / 30  # lo que suma la portada de un vertical
 
 def medir(archivo) -> float:
     """
-    Los segundos de un video o un audio. En un video cuenta la imagen: el AAC rellena su último bloque y el archivo de 90 s
-    justos dice 90,02. Si el sonido sigue de verdad tras la imagen, cuenta el sonido.
+    Los segundos de un video o un audio. En un video cuentan sus cuadros, del primero al último: la duración que dice el
+    archivo no vale, porque el AAC rellena su último bloque y, con la portada pegada, la imagen dice dos cuadros menos de
+    los que tiene. Si el sonido sigue de verdad tras la imagen, cuenta el sonido.
     """
-    r = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(archivo)],
-                       capture_output=True, text=True, encoding="utf-8")
+    def ffprobe(*args) -> str:
+        return subprocess.run(["ffprobe", "-v", "error", *args, "-of", "csv=p=0", str(archivo)],
+                              capture_output=True, text=True, encoding="utf-8").stdout
+
     try:
-        d = json.loads(r.stdout)
-        total = float(d["format"]["duration"])
-    except (ValueError, KeyError):
-        sys.exit(f"✗ No pude medir {archivo}: {r.stderr.strip()[-300:] or 'no dice cuánto dura'}")
-    imagen = next((float(s["duration"]) for s in d["streams"] if s.get("codec_type") == "video" and "duration" in s), total)
+        total = float(ffprobe("-show_entries", "format=duration"))
+    except ValueError:
+        sys.exit(f"✗ No pude medir {archivo}: no es un video ni un audio que FFprobe sepa leer")
+    cuadros = []
+    for linea in ffprobe("-select_streams", "v:0", "-show_entries", "packet=pts_time,duration_time").splitlines():
+        try:
+            pts, dura = (float(x) for x in linea.split(",")[:2])
+        except ValueError:
+            continue  # un paquete sin tiempo
+        cuadros.append((pts, pts + dura))
+    if not cuadros:
+        return total
+    imagen = max(fin for _, fin in cuadros) - min(pts for pts, _ in cuadros)
     return total if total - imagen > 0.1 else imagen
 
 

@@ -71,6 +71,28 @@ test('el video terminado vale de 65 a 90 s, con las dos puntas, y fuera de ahí 
   assert.match(largo.dice, /^✗ v2703\.mp4 dura 90\.10 s y .* de 65 a 90 s: sobran 0\.10 s .*Quita del guion/)
 })
 
+test('con la portada puesta cuenta los cuadros que hay, no la duración que dice el archivo', { skip }, () => {
+  const portada = join(raiz, 'portada.png')
+  ffmpeg(['-f', 'lavfi', '-i', 'color=c=red:s=64x64', '-frames:v', '1', portada])
+  // Con los cuadros B de un render de verdad, el archivo dice dos cuadros menos de los que tiene.
+  const conPortada = (cuadros: number) => {
+    const archivo = join(raiz, `p${cuadros}.mp4`)
+    ffmpeg([
+      ...['-f', 'lavfi', '-i', 'testsrc2=s=64x64:r=30', '-frames:v', String(cuadros)],
+      ...['-c:v', 'libx264', '-crf', '18', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', archivo]
+    ])
+    const r = spawnSync('node', [join(SKILLS, 'video-base', 'scripts', 'portada.mjs'), archivo, portada], {
+      encoding: 'utf8'
+    })
+    assert.equal(r.status, 0, r.stderr)
+    return python([MONETIZAR, archivo])
+  }
+  assert.match(conPortada(1949).dice, /^✓ p1949\.mp4 dura 65\.00 s/)
+  const pasado = conPortada(2700)
+  assert.equal(pasado.codigo, 1)
+  assert.match(pasado.dice, /dura 90\.03 s .*sobran 0\.03 s/)
+})
+
 test('un archivo que no está o que no se puede medir también para', { skip }, () => {
   const roto = join(raiz, 'roto.mp4')
   writeFileSync(roto, 'esto no es un video')
