@@ -11,14 +11,19 @@ import { urlPieza } from './archivos'
  * «De Mis imágenes»: el selector del compositor para adjuntar una imagen que ya está en la galería. Al elegirla, el
  * servidor la copia a `data/attachments` (`POST /api/piezas/adjuntar`) y el compositor la trata como una subida más:
  * viaja como `Imagen adjunta:` y se ve en miniatura. Solo imágenes — el servidor vuelve a comprobar que la ruta es una
- * pieza terminada, así que ninguna otra del disco entra.
+ * pieza terminada, así que ninguna otra del disco entra. Con `onElegir`, quien lo abre recibe la ruta y hace lo suyo (el
+ * Editor, para ponerla en lugar de una foto del estilo), y `ayuda` dice para qué es.
  */
 export function ElegirImagen({
   onCerrar,
-  onAdjuntar
+  onAdjuntar,
+  onElegir,
+  ayuda
 }: {
   onCerrar(): void
-  onAdjuntar(p: { path: string; nombre: string; bytes: number }): void
+  onAdjuntar?(p: { path: string; nombre: string; bytes: number }): void
+  onElegir?(ruta: string): Promise<void>
+  ayuda?: string
 }) {
   const { elegirImagen: t, cerrarEsc } = useTextos('marco')
   const base = useTextos('base')
@@ -37,8 +42,9 @@ export function ElegirImagen({
     setYendo(i.ruta)
     setError('')
     try {
+      if (onElegir) return await onElegir(i.ruta)
       const r = await api<{ path: string; size: number }>('/api/piezas/adjuntar', { ruta: i.ruta })
-      onAdjuntar({ path: r.path, nombre: i.titulo, bytes: r.size })
+      onAdjuntar?.({ path: r.path, nombre: i.titulo, bytes: r.size })
     } catch (e) {
       setError(mensaje(e))
       setYendo('')
@@ -52,7 +58,7 @@ export function ElegirImagen({
       <header className="elegir-img-head">
         <div>
           <h2>{t.titulo}</h2>
-          <p className="muted small">{t.ayuda}</p>
+          <p className="muted small">{ayuda ?? t.ayuda}</p>
         </div>
         <button className="elegir-cerrar" title={cerrarEsc} aria-label={base.cerrar} onClick={onCerrar}>
           <Icono de="cerrar" />
