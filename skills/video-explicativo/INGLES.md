@@ -46,6 +46,7 @@ En el guion van en letra, como se dicen; en los subtítulos salen solas en cifra
 | twelve thousand five hundred people | 12,500 people |
 | in nineteen eighty-four | in 1984 |
 | in twenty twenty-six | in 2026 |
+| the nineteen nineties | the 1990s |
 | at seven forty | at 7:40 |
 
 Con guion del veintiuno al noventa y nueve («sixty-nine»). «A couple hundred» o «a dozen» se dicen, pero no como dato.
