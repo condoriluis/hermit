@@ -29,8 +29,8 @@ sys.stdout.reconfigure(encoding="utf-8")
 SKILL = Path(__file__).resolve().parent.parent
 # Los demás scripts de la skill buscan video-base por HERMIT_SKILLS: que sea la de esta copia.
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
-sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
-sys.path.insert(0, str(SKILL / "components"))
+sys.path.append(str(SKILL / "components"))  # al final: hacer.py importa este
+sys.path.append(str(SKILL.parent / "video-base" / "scripts"))
 import aspecto  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from espacio import enlazar_modulos  # noqa: E402
