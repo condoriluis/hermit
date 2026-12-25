@@ -1,4 +1,4 @@
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { type ChildProcess, type ChildProcessWithoutNullStreams, spawn, spawnSync } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
 import { randomUUID } from 'node:crypto'
 import {
@@ -425,11 +425,17 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
         join(v.vozDir, 'voz-%05d.wav')
       )
     }
-    const p = spawn('ffmpeg', args, { windowsHide: true })
+    const noArranco = (e: unknown) => fallar(v, `No pude lanzar FFmpeg: ${mensaje(e)}. ¿Está en el PATH?`)
+    let p: ChildProcessWithoutNullStreams
+    try {
+      p = spawn('ffmpeg', args, { windowsHide: true })
+    } catch (e) {
+      return noArranco(e)
+    }
     v.ffmpeg = p
     p.stderr.on('data', (d) => (v.errores = (v.errores + d).slice(-4000)))
     p.on('error', (e) => {
-      if (v.ffmpeg === p) fallar(v, `No pude lanzar FFmpeg: ${e.message}. ¿Está en el PATH?`)
+      if (v.ffmpeg === p) noArranco(e)
     })
     p.on('close', (c) => {
       // Un ffmpeg viejo que se cerró al relanzarlo no decide nada: el que manda es el actual.
@@ -504,7 +510,16 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
       v.vozOk = false
       return emitir()
     }
-    const p = spawn(py, [...BANDERAS, script], { windowsHide: true })
+    const noArranco = () => {
+      v.vozOk = false
+      emitir()
+    }
+    let p: ChildProcessWithoutNullStreams
+    try {
+      p = spawn(py, [...BANDERAS, script], { windowsHide: true })
+    } catch {
+      return noArranco()
+    }
     v.transcriptor = p
     v.vozEspera = Date.now()
     p.on('spawn', () => {
@@ -525,10 +540,9 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
         if (linea.startsWith('{')) oirRespuesta(v, linea)
       }
     })
-    p.on('error', () => {
-      v.vozOk = false
-      emitir()
-    })
+    p.on('error', noArranco)
+    // Si se muere a medias, escribirle falla: ya lo dice `close`.
+    p.stdin.on('error', () => {})
     p.on('close', () => {
       if (v.transcriptor === p) v.transcriptor = undefined
       if (v.estado === 'en-vivo' || v.estado === 'conectando') {
@@ -795,11 +809,20 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     const dir = carpetaSkill('video-clips') ?? join(app, 'skills', 'video-clips')
     const script = join(dir, 'scripts', 'hacer.py')
     const py = rutaPythonHermit()
-    const proc = spawn(
-      py ?? 'python',
-      [...(py ? BANDERAS : []), '-I', '-B', '-X', 'utf8', script, '--en', v.proyecto],
-      { windowsHide: true }
-    )
+    const noArranco = (e: unknown) => {
+      clip.estado = 'error'
+      clip.error = `No pude lanzar el render: ${mensaje(e)}`
+      emitir()
+      seguirCola(v)
+    }
+    let proc: ChildProcessWithoutNullStreams
+    try {
+      proc = spawn(py ?? 'python', [...(py ? BANDERAS : []), '-I', '-B', '-X', 'utf8', script, '--en', v.proyecto], {
+        windowsHide: true
+      })
+    } catch (e) {
+      return noArranco(e)
+    }
     let salida = ''
     let errout = ''
     proc.stdout.on('data', (d) => {
@@ -816,13 +839,10 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
       }
     })
     proc.stderr.on('data', (d) => (errout = (errout + d).slice(-2000)))
-    proc.on('error', (e) => {
-      clip.estado = 'error'
-      clip.error = `No pude lanzar el render: ${e.message}`
-      emitir()
-      seguirCola(v)
-    })
+    proc.on('error', noArranco)
     proc.on('close', (c) => {
+      // El que no arrancó también se cierra: `noArranco` ya dijo por qué.
+      if (clip.estado === 'error') return
       if (c === 0) {
         const esperado = join(v.proyecto, 'out', 'redes', `1-${clip.nombre}.mp4`)
         if (existsSync(esperado)) {
