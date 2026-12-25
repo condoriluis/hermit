@@ -108,7 +108,8 @@ function hacer(fuente: string, archivo: string, tamano: number, mtimeMs: number)
   const parte = `${archivo}.parte`
   const trabajo = turnos(async () => {
     await mkdir(dirname(archivo), { recursive: true })
-    let ok = await correr(argsProxy(fuente, parte, HILOS))
+    // Sin memoria, `spawn` no avisa con `error`: falla ahí mismo. Es otro proxy que no salió.
+    let ok = await correr(argsProxy(fuente, parte, HILOS)).catch(() => false)
     // Si la fuente cambió mientras tanto, lo hecho no es de esta clave: se tira, y la próxima lista pide el nuevo.
     const st = await stat(fuente).catch(() => undefined)
     if (ok && (st?.size !== tamano || st.mtimeMs !== mtimeMs)) ok = false

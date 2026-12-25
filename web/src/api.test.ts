@@ -186,13 +186,13 @@ const FALLOS: [string, () => Response | Error][] = [
   ['sin respuesta', () => new TypeError('Failed to fetch')]
 ]
 
-/** Lo que un archivo de `web/src/` tiene dentro sin exportar, y lo que exporte `mas`. Los demás componentes no se cargan, salvo los avisos (`Toast`). */
+/** Lo que un archivo de `web/src/` tiene dentro sin exportar, y lo que exporte `mas`. Los demás componentes no se cargan, salvo los avisos (`Toast`) y los textos (`idioma`). */
 async function deDentro<T>(archivo: string, nombres: string[], mas = '') {
   const fuente = readFileSync(join(import.meta.dirname, archivo), 'utf8').replaceAll(', useSyncExternalStore', '')
   const { code } = transformSync(fuente, { loader: 'tsx', jsx: 'automatic' })
   const vacios = [...code.matchAll(/ from "\.\/([\w-]+)"/g)]
     .map((m) => m[1])
-    .filter((m) => m !== 'Toast' && existsSync(join(import.meta.dirname, `${m}.tsx`)))
+    .filter((m) => m !== 'Toast' && m !== 'idioma' && existsSync(join(import.meta.dirname, `${m}.tsx`)))
   return componentes<T>(`${code}\nexport { ${nombres.join(', ')} }\n${mas}`, new RegExp(`^\\./(${vacios.join('|')})$`))
 }
 

@@ -67,6 +67,7 @@ function consultar<T>(modo: string): Promise<T> {
       ok(m)
     })
     proc.stderr.resume()
+    proc.on('error', (e) => (clearTimeout(reloj), mal(e)))
     proc.on('exit', () => (clearTimeout(reloj), listo || mal(new Error('Cursor se cerró sin contestar.'))))
   })
 }
@@ -184,8 +185,9 @@ export function startCursor(opts: AgentOptions): Adaptador {
     const i = m.type === 'steer' && m.ack !== 'revert_to_followup' ? pendiente.indexOf(m.texto) : -1
     if (i >= 0) pendiente.splice(i, 1)
   })
-  proc.on('exit', (code) => {
-    alFallar(new Error(`Cursor se cerró (código ${code}).`))
+  /** Se cerró, o no llegó a arrancar: `motivo` lo dice. */
+  const seFue = (motivo: string) => {
+    alFallar(new Error(motivo))
     const habia = busy
     if (busy) {
       busy = false
@@ -197,8 +199,11 @@ export function startCursor(opts: AgentOptions): Adaptador {
         caida: !detenido
       })
     }
-    opts.onExit?.(cerrado ? undefined : { error: `Cursor se cerró (código ${code}).`, turno: habia })
-  })
+    opts.onExit?.(cerrado ? undefined : { error: motivo, turno: habia })
+  }
+  proc.on('exit', (code) => seFue(`Cursor se cerró (código ${code}).`))
+  // Con `pid` sí arrancó, y el error es de otra cosa: si se cierra, lo dice `exit`.
+  proc.on('error', (e) => proc.pid || seFue(`Cursor no pudo arrancar: ${e.message}`))
   proc.stdin.on('error', () => {})
 
   function oir(u: any) {
@@ -395,6 +400,7 @@ export async function conectarCursor(): Promise<CuentaClaude> {
       if (m.type === 'url' && login) login.url = m.url
       if (m.type === 'error') fallo = /abort/i.test(m.error) ? '' : m.error
     })
+    proc.on('error', (e) => ((fallo = `Cursor no pudo arrancar: ${e.message}`), (login = undefined)))
     proc.on('exit', () => (login = undefined))
     for (let i = 0; i < 60 && login && !login.url; i++) await new Promise((r) => setTimeout(r, 500))
   } catch (e) {

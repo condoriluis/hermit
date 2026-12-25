@@ -28,6 +28,7 @@ import {
 import { type AudioMotor, type Reloj, useTiempo } from './Monitor'
 import { type FundidosDeTramo, nivelEn, type Onda, picoEntre, sonidoDeTramo, type TramoDeOnda } from './onda-clip'
 import { altoDePico, BANDA_NORMAL, bandaDeNivel, cajaDeOnda, FRANJA_NOMBRE } from './onda-color'
+import { BALDOSA, baldosasEnVista, useOnda } from './ondas'
 import { TiraClip } from './TiraClip'
 import { recordar } from './recordado'
 import './LineaDeTiempo.css'
@@ -2054,6 +2055,16 @@ const PistaAudioClips = memo(function PistaAudioClips({
     return a?.origenClip ? { clip: a.origenClip, separado: !!a.esSeparado } : undefined
   })
   const visibles = audios.filter((a) => a.hasta >= visIni && a.desde <= visFin)
+  const durFantasma = fantasma ? Math.max(0.2, fantasma.hasta - fantasma.desde) : 0
+  /** Los lienzos a la vista de la onda de un audio que empieza en `desde` y dura `dur` segundos. */
+  const lienzosDe = (desde: number, dur: number) => {
+    const [primera, ultima] = baldosasEnVista(
+      anchoDeOnda(dur, porSeg),
+      (visIni - desde) * porSeg,
+      (visFin - desde) * porSeg
+    )
+    return { primera, ultima }
+  }
 
   function arrastrarVolumen(e: React.PointerEvent, a: AudioClip) {
     if (!editar?.onAudioVolumen || editar.audioBloqueado || e.button !== 0) return
@@ -2213,7 +2224,8 @@ const PistaAudioClips = memo(function PistaAudioClips({
             <OndaClip
               src={ondaSrc(fantasma.src)}
               porSeg={porSeg}
-              duracion={Math.max(0.2, fantasma.hasta - fantasma.desde)}
+              duracion={durFantasma}
+              {...lienzosDe(fantasma.desde, durFantasma)}
               inicio={fantasma.inicioFuente ?? 0}
               fin={fantasma.finFuente ?? 0}
               velocidad={fantasma.velocidad}
@@ -2247,6 +2259,7 @@ const PistaAudioClips = memo(function PistaAudioClips({
                 src={ondaSrc(a.src)}
                 porSeg={porSeg}
                 duracion={dur}
+                {...lienzosDe(a.desde, dur)}
                 inicio={a.inicioFuente ?? 0}
                 fin={a.finFuente ?? 0}
                 velocidad={a.velocidad}
@@ -2310,10 +2323,16 @@ const PistaAudioClips = memo(function PistaAudioClips({
   )
 })
 
+/**
+ * La onda de un audio de la línea, en lienzos de `BALDOSA` px como mucho: solo los que tocan lo visible (de `primera` a
+ * `ultima`, los de `baldosasEnVista`), así que ni el zoom ni el largo del audio la hacen desaparecer.
+ */
 const OndaClip = memo(function OndaClip({
   src,
   porSeg,
   duracion,
+  primera,
+  ultima,
   inicio,
   fin,
   velocidad = 1,
@@ -2327,49 +2346,77 @@ const OndaClip = memo(function OndaClip({
   src: string
   porSeg: number
   duracion: number
+  primera: number
+  ultima: number
 }) {
-  const lienzo = useRef<HTMLCanvasElement>(null)
-  const [onda, setOnda] = useState<Onda>()
-  const ancho = Math.max(8, Math.round(duracion * porSeg))
+  const caja = useRef<HTMLSpanElement>(null)
+  const onda = useOnda(src)
+  const ancho = anchoDeOnda(duracion, porSeg)
   // El alto del audio sigue al de su pista, que se arrastra: la onda se vuelve a dibujar en su nueva caja.
-  const [altoLienzo, setAltoLienzo] = useState(0)
+  const [alto, setAlto] = useState(0)
   useLayoutEffect(() => {
-    const c = lienzo.current
+    const c = caja.current
     if (!c) return
-    const ro = new ResizeObserver(() => setAltoLienzo(c.clientHeight))
+    const medir = () => setAlto(c.clientHeight)
+    medir()
+    const ro = new ResizeObserver(medir)
     ro.observe(c)
     return () => ro.disconnect()
   }, [])
-  useEffect(() => {
-    let vivo = true
-    bajarArchivo<Onda>(src, 'json')
-      .then((o) => {
-        if (vivo) setOnda(o)
-      })
-      .catch(() => {})
-    return () => {
-      vivo = false
-    }
-  }, [src])
+  const tramo = useMemo(
+    () => ({ inicio, fin, velocidad, reversa, volumen, fadeIn, fadeOut, antes, despues }),
+    [inicio, fin, velocidad, reversa, volumen, fadeIn, fadeOut, antes, despues]
+  )
+  const baldosas: ReactNode[] = []
+  if (onda && alto)
+    for (let k = primera; k <= ultima; k++)
+      baldosas.push(<BaldosaDeOnda key={k} {...{ onda, tramo, porSeg, ancho, alto }} x0={k * BALDOSA} />)
+  return (
+    <span ref={caja} className="audio-clip-onda">
+      {baldosas}
+    </span>
+  )
+})
+
+/** Lo que mide la onda de un audio de la línea, en px. */
+const anchoDeOnda = (duracion: number, porSeg: number) => Math.max(8, Math.round(duracion * porSeg))
+
+/** El trozo de una onda de `ancho` px que empieza en `x0`. Todo se dibuja con las medidas de la onda entera. */
+const BaldosaDeOnda = memo(function BaldosaDeOnda({
+  onda,
+  tramo,
+  porSeg,
+  ancho,
+  x0,
+  alto
+}: {
+  onda: Onda
+  tramo: TramoDeOnda
+  porSeg: number
+  ancho: number
+  x0: number
+  alto: number
+}) {
+  const lienzo = useRef<HTMLCanvasElement>(null)
+  const x1 = Math.min(ancho, x0 + BALDOSA)
   useLayoutEffect(() => {
     const c = lienzo.current
-    if (!c || !onda) return
+    if (!c) return
     const dpr = devicePixelRatio || 1
-    const alto = altoLienzo || c.clientHeight || 40
-    c.width = Math.round(ancho * dpr)
+    c.width = Math.round((x1 - x0) * dpr)
     c.height = Math.round(alto * dpr)
     const g = c.getContext('2d')!
     g.scale(dpr, dpr)
-    g.clearRect(0, 0, ancho, alto)
+    g.translate(-x0, 0)
     const colores = coloresDeOnda(c)
     // Bajo el nombre y anclada abajo (`cajaDeOnda`): 0 dBFS llega al borde de arriba de la caja.
     const caja = cajaDeOnda(alto)
     const base = caja.y + caja.alto
-    const sonido = sonidoDeTramo({ inicio, fin, velocidad, reversa, volumen, fadeIn, fadeOut, antes, despues })
+    const sonido = sonidoDeTramo(tramo)
     g.globalAlpha = 0.72
     // Cada tramo de columnas del mismo color va con un solo `fillStyle`: cuesta lo mismo que la onda de un color.
     let banda = -1
-    for (let x = 0; x < ancho; x += 2) {
+    for (let x = x0; x < x1; x += 2) {
       // El pico de lo que suena en esta columna y su ganancia: el alto y el color salen del mismo nivel.
       const { pico, ganancia } = nivelEn(onda, sonido, x / porSeg, 2 / porSeg)
       const h = altoDePico(pico, ganancia, caja.alto)
@@ -2382,8 +2429,9 @@ const OndaClip = memo(function OndaClip({
     }
     // Rampa visual de Fade In / Fade Out sobre la onda, en su caja: sube desde el silencio, abajo, hasta el nivel lleno.
     // Va de punta a punta del bloque: en un tramo de dentro cae fuera del lienzo, y una más larga sigue en el siguiente.
-    const x0 = -(antes ?? 0) * porSeg
-    const x1 = ancho + (despues ?? 0) * porSeg
+    const { fadeIn = 0, fadeOut = 0, antes = 0, despues = 0 } = tramo
+    const desde = -antes * porSeg
+    const hasta = ancho + despues * porSeg
     g.fillStyle = colores[BANDA_NORMAL]
     g.globalAlpha = 0.14
     const rampa = (borde: number, dentro: number) => {
@@ -2394,10 +2442,10 @@ const OndaClip = memo(function OndaClip({
       g.closePath()
       g.fill()
     }
-    if (fadeIn > 0.01) rampa(x0, Math.min(x1, x0 + fadeIn * porSeg))
-    if (fadeOut > 0.01) rampa(x1, Math.max(x0, x1 - fadeOut * porSeg))
-  }, [onda, porSeg, ancho, inicio, fin, velocidad, reversa, volumen, fadeIn, fadeOut, antes, despues, altoLienzo])
-  return <canvas ref={lienzo} className="audio-clip-onda" style={{ width: ancho }} />
+    if (fadeIn > 0.01) rampa(desde, Math.min(hasta, desde + fadeIn * porSeg))
+    if (fadeOut > 0.01) rampa(hasta, Math.max(desde, hasta - fadeOut * porSeg))
+  }, [onda, tramo, porSeg, ancho, x0, x1, alto])
+  return <canvas ref={lienzo} style={{ position: 'absolute', top: 0, left: x0, width: x1 - x0, height: '100%' }} />
 })
 
 /**

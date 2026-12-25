@@ -13,9 +13,12 @@ import { rutas } from './almacenamiento.ts'
  */
 
 /** En Mac, Chrome y Edge también se instalan solo para tu usuario, en `~/Applications`. */
-const enMac = (app: string, exe: string) => ['/Applications', join(homedir(), 'Applications')].map((d) => join(d, `${app}.app`, 'Contents', 'MacOS', exe))
+const enMac = (app: string, exe: string) =>
+  ['/Applications', join(homedir(), 'Applications')].map((d) => join(d, `${app}.app`, 'Contents', 'MacOS', exe))
 /** En Windows, en Archivos de programa o, instalado solo para tu usuario, en `%LOCALAPPDATA%`. */
-const programas = [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter((p): p is string => !!p)
+const programas = [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(
+  (p): p is string => !!p
+)
 const enWindows = (...ruta: string[]) => programas.map((p) => join(p, ...ruta, 'Application'))
 /** Los demás Chromium donde también se entra con Google: Chrome antes que Brave y Vivaldi. */
 const CHROME =
@@ -27,13 +30,28 @@ const CHROME =
       ]
     : process.platform === 'darwin'
       ? enMac('Google Chrome', 'Google Chrome')
-      : ['/opt/google/chrome/chrome', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/snap/bin/chromium']
+      : [
+          '/opt/google/chrome/chrome',
+          '/usr/bin/google-chrome',
+          '/usr/bin/google-chrome-stable',
+          '/usr/bin/chromium',
+          '/usr/bin/chromium-browser',
+          '/snap/bin/chromium'
+        ]
 const EDGE =
   process.platform === 'win32'
-    ? ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', ...enWindows('Microsoft', 'Edge').map((d) => join(d, 'msedge.exe'))]
+    ? [
+        'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+        ...enWindows('Microsoft', 'Edge').map((d) => join(d, 'msedge.exe'))
+      ]
     : process.platform === 'darwin'
       ? enMac('Microsoft Edge', 'Microsoft Edge')
-      : ['/opt/microsoft/msedge/msedge', '/usr/bin/microsoft-edge', '/usr/bin/microsoft-edge-stable', '/snap/bin/microsoft-edge']
+      : [
+          '/opt/microsoft/msedge/msedge',
+          '/usr/bin/microsoft-edge',
+          '/usr/bin/microsoft-edge-stable',
+          '/snap/bin/microsoft-edge'
+        ]
 
 /**
  * El primero que haya, Chrome antes que Edge si `chromePrimero`. En Windows, Edge sigue primero (ahí está la sesión de
@@ -98,15 +116,24 @@ function predeterminado(): string | null {
   if (leido !== undefined) return leido
   const reg = (...args: string[]) => {
     try {
-      return execFileSync('reg', ['query', ...args], { encoding: 'utf8', windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] })
+      return execFileSync('reg', ['query', ...args], {
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 3000,
+        stdio: ['ignore', 'pipe', 'ignore']
+      })
     } catch {
       return ''
     }
   }
   // Windows 11 lo guarda en `UserChoiceLatest`; antes, y aún en muchos equipos, en `UserChoice`.
   const clave = 'HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\'
-  const progId = ['UserChoiceLatest', 'UserChoice'].map((k) => /ProgId\s+REG_SZ\s+(\S+)/.exec(reg(clave + k, '/v', 'ProgId'))?.[1]).find(Boolean)
-  const comando = progId ? /REG_(?:EXPAND_)?SZ\s+(.+)/.exec(reg(`HKCR\\${progId}\\shell\\open\\command`, '/ve'))?.[1] : undefined
+  const progId = ['UserChoiceLatest', 'UserChoice']
+    .map((k) => /ProgId\s+REG_SZ\s+(\S+)/.exec(reg(clave + k, '/v', 'ProgId'))?.[1])
+    .find(Boolean)
+  const comando = progId
+    ? /REG_(?:EXPAND_)?SZ\s+(.+)/.exec(reg(`HKCR\\${progId}\\shell\\open\\command`, '/ve'))?.[1]
+    : undefined
   return (leido = comando ? chromiumDeComando(comando) : null)
 }
 
@@ -137,14 +164,18 @@ export const SIN_CHROMIUM =
  *   abre otro aunque ya tengas el tuyo abierto.
  * - En Windows usamos `cmd /c start "" <exe> <args>`: `spawn` con `detached` no crea ventana visible desde el
  *   proceso de Node; `cmd start` sí lo hace correctamente.
+ *
+ * Si no arranca, se avisa a `alFallar`. Quien espera a que el navegador responda no lo necesita: ya dice que no abrió.
  */
-export function lanzarChromium(exe: string, args: string[], ventana: boolean) {
+export function lanzarChromium(exe: string, args: string[], ventana: boolean, alFallar: (e: Error) => void = () => {}) {
   if (ventana && process.platform === 'win32') {
     // `start ""` requiere un título vacío como primer argumento; sin él interpreta el exe como título
-    spawn('cmd.exe', ['/c', 'start', '', exe, ...args], { detached: true, stdio: 'ignore' }).unref()
+    spawn('cmd.exe', ['/c', 'start', '', exe, ...args], { detached: true, stdio: 'ignore' })
+      .on('error', alFallar)
+      .unref()
   } else {
     const [cmd, ...resto] = comoLanzar(exe, args, ventana)
-    spawn(cmd, resto, { detached: true, stdio: 'ignore' }).unref()
+    spawn(cmd, resto, { detached: true, stdio: 'ignore' }).on('error', alFallar).unref()
   }
 }
 
@@ -161,10 +192,25 @@ export function lanzarChromium(exe: string, args: string[], ventana: boolean) {
  * Si algo falla, la página sale como antes.
  */
 export const PANTALLA = { ancho: 1920, alto: 1080 }
-export const SIN_VENTANA = ['--headless=new', '--mute-audio', `--screen-info={${PANTALLA.ancho}x${PANTALLA.alto}}`, '--window-size=800,1100']
+export const SIN_VENTANA = [
+  '--headless=new',
+  '--mute-audio',
+  `--screen-info={${PANTALLA.ancho}x${PANTALLA.alto}}`,
+  '--window-size=800,1100'
+]
 
 type Marca = { brand: string; version: string }
-type Marcas = { brands?: Marca[]; fullVersionList?: Marca[]; platform: string; platformVersion: string; architecture: string; model: string; mobile: boolean; bitness?: string; wow64?: boolean }
+type Marcas = {
+  brands?: Marca[]
+  fullVersionList?: Marca[]
+  platform: string
+  platformVersion: string
+  architecture: string
+  model: string
+  mobile: boolean
+  bitness?: string
+  wow64?: boolean
+}
 type Identidad = { userAgent: string; userAgentMetadata: Marcas }
 const identidades = new WeakMap<Browser, Identidad>()
 const LOCAL = 'http://127.0.0.1/hermit-identidad'
@@ -174,7 +220,14 @@ export async function paginaNueva(b: Browser, vista?: { ancho: number; alto: num
   const cdp = await page.context().newCDPSession(page)
   // Como `setViewportSize`, que pondría la pantalla del tamaño de la vista.
   if (vista)
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: vista.ancho, height: vista.alto, deviceScaleFactor: 1, mobile: false, screenWidth: PANTALLA.ancho, screenHeight: PANTALLA.alto })
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: vista.ancho,
+      height: vista.alto,
+      deviceScaleFactor: 1,
+      mobile: false,
+      screenWidth: PANTALLA.ancho,
+      screenHeight: PANTALLA.alto
+    })
   try {
     let id = identidades.get(b)
     if (!id) {
@@ -184,7 +237,13 @@ export async function paginaNueva(b: Browser, vista?: { ancho: number; alto: num
       await page.goto(LOCAL)
       await page.unroute(LOCAL)
       const altos = ['architecture', 'bitness', 'model', 'platformVersion', 'fullVersionList', 'wow64']
-      const datos = await page.evaluate((h) => (navigator as unknown as { userAgentData: { getHighEntropyValues(h: string[]): Promise<Marcas> } }).userAgentData.getHighEntropyValues(h), altos)
+      const datos = await page.evaluate(
+        (h) =>
+          (
+            navigator as unknown as { userAgentData: { getHighEntropyValues(h: string[]): Promise<Marcas> } }
+          ).userAgentData.getHighEntropyValues(h),
+        altos
+      )
       id = { userAgent: userAgent.replace(/Headless(Chrome)/, '$1'), userAgentMetadata: datos }
       identidades.set(b, id)
     }
@@ -197,7 +256,9 @@ export async function paginaNueva(b: Browser, vista?: { ancho: number; alto: num
 
 /** El comando con que `lanzarChromium` lo abre. */
 export const comoLanzar = (exe: string, args: string[], ventana: boolean, so = process.platform) =>
-  ventana && so === 'darwin' ? ['open', '-n', '-a', exe.replace(/\/Contents\/MacOS\/[^/]+$/, ''), '--args', ...args] : [exe, ...args]
+  ventana && so === 'darwin'
+    ? ['open', '-n', '-a', exe.replace(/\/Contents\/MacOS\/[^/]+$/, ''), '--args', ...args]
+    : [exe, ...args]
 
 /**
  * Mata los procesos del navegador que usan este perfil (`--user-data-dir=`). Hace falta cuando uno quedó zombie —
@@ -212,7 +273,11 @@ export function matarNavegador(perfil: string) {
       const p = perfil.replace(/'/g, "''")
       execFileSync(
         'powershell',
-        ['-NoProfile', '-Command', `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${p}') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`],
+        [
+          '-NoProfile',
+          '-Command',
+          `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${p}') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`
+        ],
         { windowsHide: true, timeout: 15_000, stdio: 'ignore' }
       )
     } else {
