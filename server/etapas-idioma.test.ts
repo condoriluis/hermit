@@ -72,7 +72,7 @@ test('al agente se le dicen las etapas y las fases con su nombre de siempre; a l
     enLosDos(() => FASES.map((f) => f.nombre)),
     [
       ['Idea', 'Guion', 'Sonido y voz', 'Video', 'Entrega'],
-      ['Idea', 'Script', 'Sound and voice', 'Video', 'Delivery']
+      ['Idea', 'Script', 'Audio', 'Video', 'Delivery']
     ]
   )
 
