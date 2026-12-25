@@ -1283,7 +1283,7 @@ def vigilar(procesos: list[subprocess.Popen], salida: Path) -> Iterator[None]:
         raise SystemExit("Otro FFmpeg del export se quedó parado: este también se cierra.")
 
 
-def ffmpeg(*args: str) -> None:
+def ffmpeg_vigilado(*args: str) -> None:
     """Un FFmpeg del export, vigilado (`vigilar`). Lo último de `args` es el archivo que escribe."""
     # -nostdin: dentro de un ciclo de la shell, ffmpeg se come la entrada del ciclo.
     p = subprocess.Popen(["ffmpeg", "-nostdin", "-y", "-v", "error", *args])
@@ -3065,7 +3065,7 @@ def mezclar(audio: tuple[list[str], str, str], carpeta: Path, masterizar: bool, 
     crudo = carpeta / "_crudo.wav"
     # Lo que no se masteriza ni se comprime sale en 24 bits; lo demás, en 16, como siempre.
     pcm = "pcm_s24le" if formato == "wav" and not masterizar else "pcm_s16le"
-    ffmpeg(*entradas, "-filter_complex", grafo, "-map", salida, "-c:a", pcm, str(crudo))
+    ffmpeg_vigilado(*entradas, "-filter_complex", grafo, "-map", salida, "-c:a", pcm, str(crudo))
     sonido = crudo
     if masterizar:
         sonido = carpeta / "_audio.wav"
@@ -3082,7 +3082,7 @@ def mezclar(audio: tuple[list[str], str, str], carpeta: Path, masterizar: bool, 
     if formato == "wav":
         os.replace(sonido, destino)
     else:
-        ffmpeg("-i", str(sonido), "-c:a", "aac", "-b:a", audio_bitrate, "-f", "mp4", str(destino))
+        ffmpeg_vigilado("-i", str(sonido), "-c:a", "aac", "-b:a", audio_bitrate, "-f", "mp4", str(destino))
     crudo.unlink(missing_ok=True)
     sonido.unlink(missing_ok=True)
 
@@ -3143,7 +3143,7 @@ def hacer_portada(imagen: Path, codificar: list[str], ancho: int, alto: int, fps
               f"crop={ancho}:{alto},setsar=1,format=yuv420p")
     # Con un solo cuadro, x265 deja su dts sin iniciar y a veces trae basura (ver `tiempos` en portada.mjs).
     tiempos = ["-bsf:v", "setts=pts=PTS:dts=PTS"] if "libx265" in codificar else []
-    ffmpeg("-framerate", str(fps), "-i", str(imagen), "-vf", escala, "-frames:v", "1", *codificar, *tiempos, "-an", str(tmp))
+    ffmpeg_vigilado("-framerate", str(fps), "-i", str(imagen), "-vf", escala, "-frames:v", "1", *codificar, *tiempos, "-an", str(tmp))
     if _cuadros(tmp) != 1:
         tmp.unlink(missing_ok=True)
         raise SystemExit("La portada no salió con su cuadro: no se guarda.")
@@ -3160,7 +3160,7 @@ def juntar(tramos_: list[Path], audio: Path, etiqueta: list[str], destino: Path,
     corrido = ["-itsoffset", f"{1 / portada_fps:.6f}"] if portada_fps else []
     marca = ["-metadata", f"comment={MARCA_PORTADA}"] if portada_fps else []
     try:
-        ffmpeg("-f", "concat", "-safe", "0", "-i", str(lista), *corrido, "-i", str(audio), "-map", "0:v", "-map", "1:a",
+        ffmpeg_vigilado("-f", "concat", "-safe", "0", "-i", str(lista), *corrido, "-i", str(audio), "-map", "0:v", "-map", "1:a",
                "-c", "copy", *etiqueta, *marca, "-movflags", "+faststart", str(destino))
     finally:
         lista.unlink(missing_ok=True)
