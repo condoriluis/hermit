@@ -30,6 +30,11 @@ def escribe(v: float, t: dict) -> str:
     return f"{menos}{t['antes']}{n}{t['despues']}"
 
 
+def limpio(v: float | None, t: dict) -> dict:
+    """El formato para una cifra que va sola: un valor entero se escribe entero (97, no 97.0)."""
+    return {**t, "decimales": 0} if v is not None and float(v).is_integer() else t
+
+
 def _decimales(v) -> int:
     s = repr(float(v))
     if "e" in s or "E" in s:

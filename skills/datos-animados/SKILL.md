@@ -97,6 +97,8 @@ Sin `periodos`, cada fila lleva `valor`. Opcionales: `decimales`, `antes` (`"$"`
   `hasta` (los datos avanzan), `enfoca` (se acerca a unas filas), `ventana` (`linea`: dos periodos), `ronda` (`duelo`),
   `titulo` y `nota`. En un tramo largo el estilo se acerca y se aleja solo.
 - `resalta`: los protagonistas, hasta tres. Llevan el mismo color en todo el video; los demás van en gris.
+- Una carrera para en cada periodo para que se lea: cuenta al menos 0,6 s de guion por periodo. Con más años de los que
+  caben, deja en la tabla uno de cada dos o de cada cinco.
 - Por forma: `ranking` (`filas`, `cuantas` hasta 10, `orden`), `linea` (`eventos`: `[{"periodo", "texto"}]`, hasta 4),
   `tamanos` (`figura`: `circulo` o `cuadro`), `duelo` (`lados`: dos ids; `rondas`: `[{"tabla", "gana": "menor"}]`),
   `cifra` (`fila`), `partes` (`periodo`), `mapa` (`resalta` hasta cinco: van numerados, con su cifra; `enfoca` se acerca a

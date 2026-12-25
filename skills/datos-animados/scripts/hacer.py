@@ -56,6 +56,8 @@ MUSICA = 0.08
 RESPIRO = 0.8
 # Lo que tarda una voz en decir una palabra, para estimar los tramos antes de que exista.
 POR_PALABRA = 1 / 2.7
+# Lo menos que dura un periodo de una carrera: las filas se mueven 0,4 s y el resto están quietas para leerse.
+POR_PERIODO = 0.6
 MUSICAS = ("public/musica.mp3", "musica.mp3", "public/musica.wav")
 # Cómo se ve cada aspecto, para la portada con IA.
 MUNDO = {"noche": "a deep navy night background with a subtle dot grid, one glowing orange bar among grey-blue ones, bold grotesque lettering",
@@ -64,7 +66,7 @@ MUNDO = {"noche": "a deep navy night background with a subtle dot grid, one glow
 
 
 def quietos(tramos: list, guion: list[str]) -> list[str]:
-    """Las tarjetas y las cifras que, con lo que dice el guion encima, se quedarían en pantalla demasiado."""
+    """Lo que, con lo que dice el guion encima, se quedaría en pantalla demasiado, o pasaría sin dar tiempo a leerlo."""
     momentos = [mo for tr in tramos for mo in tr]
     lugar, va = [], 0
     for mo in momentos:
@@ -73,7 +75,22 @@ def quietos(tramos: list, guion: list[str]) -> list[str]:
             return []
         lugar.append(i)
         va = i + 1
-    fuera = []
+    segundos = lambda k: ((lugar[k + 1] if k + 1 < len(lugar) else len(guion)) - (lugar[k] if k else 0)) * POR_PALABRA
+    fuera, k = [], 0
+    for tr in tramos:
+        g, suyos, k = tr[0]["g"], range(k, k + len(tr)), k + len(tr)
+        if g["forma"] != "ranking" or not g["corre"]:
+            continue
+        # Lo que dura cada periodo de una carrera, contando solo los momentos en que los datos avanzan.
+        p, van, s = g["desde"], 0, 0.0
+        if all(mo.get("meta") is None for mo in tr):
+            van, s = len(g["tabla"]["periodos"]) - 1 - p, sum(map(segundos, suyos))
+        for i, mo in zip(suyos, tr):
+            if mo.get("meta") not in (None, p):
+                van, s, p = van + mo["meta"] - p, s + segundos(i), mo["meta"]
+        if van and s / van < POR_PERIODO:
+            fuera.append(f"momento {suyos[0] + 1} («{tr[0]['palabra']}»): la carrera pasa {van} periodos en unos {s:.0f} s y no da "
+                         f"tiempo a leerla: dale más guion ({POR_PERIODO} s por periodo) o usa una tabla con menos periodos")
     for k, mo in enumerate(momentos):
         fin = lugar[k + 1] if k + 1 < len(lugar) else len(guion)
         s = (fin - (lugar[k] if k else 0)) * POR_PALABRA

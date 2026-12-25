@@ -16,7 +16,9 @@ import {
   type Pais,
   type Partes,
   partes,
-  periodoEn,
+  cercano,
+  nace,
+  posicionConPausas,
   posicion,
   type Ranking,
   ranking,
@@ -73,7 +75,7 @@ const Barra: FC<{ x: number; y: number; w: number; h: number; r: number; izquier
 
 const Rank: FC<Props<Ranking>> = ({ g, f, l, rotulo, textos, recto }) => {
   const r = ranking(g, f, l);
-  const orden = [...r.filas].filter((q) => q.alfa > 0.01).sort((a, b) => a.mueve - b.mueve);
+  const orden = [...r.filas].filter((q) => q.alfa > 0.01).sort((a, b) => a.delante - b.delante);
   const negativos = r.cero > g.zona.x + (g.vertical ? 4 : 404);
   return (
     <>
@@ -84,8 +86,8 @@ const Rank: FC<Props<Ranking>> = ({ g, f, l, rotulo, textos, recto }) => {
         const xP = q.nombre.derecha ? q.nombre.x + q.nombre.w + 62 : q.nombre.x - e.tam * 0.45;
         return (
           <g key={q.id} opacity={q.alfa}>
-            {q.mueve > 0 ? <rect x={g.zona.x - 12} y={q.y} width={g.zona.w + 24} height={q.h} fill="var(--fondo)" opacity={tope(q.mueve)} /> : null}
-            <Barra {...q.barra} r={recto ? 0 : 6} izquierda={(q.valor ?? 0) < 0} fill={tono(q.color)} opacity={q.hay} />
+            <Barra {...q.barra} r={recto ? 0 : 6} izquierda={(q.valor ?? 0) < 0} fill={tono(q.color)} opacity={q.hay * (0.18 + 0.82 * q.rotulo)} />
+            <g opacity={q.rotulo}>
             <T x={xP} y={q.nombre.y + q.nombre.tam * 0.36} tam={q.nombre.tam * 0.86} ancla="end" tenue>
               {q.puesto}
             </T>
@@ -95,11 +97,12 @@ const Rank: FC<Props<Ranking>> = ({ g, f, l, rotulo, textos, recto }) => {
                 {q.cifra.texto}
               </T>
             ) : null}
-            {q.hay < 1 ? (
-              <T x={r.cero + 14} y={q.cifra.y + q.cifra.tam * 0.3} tam={q.cifra.tam * 0.8} alfa={1 - q.hay} tenue>
+            {q.cifra.texto ? null : (
+              <T x={r.cero + 14} y={q.cifra.y + q.cifra.tam * 0.3} tam={q.cifra.tam * 0.8} tenue>
                 {textos.sinDato}
               </T>
-            ) : null}
+            )}
+            </g>
           </g>
         );
       })}
@@ -111,7 +114,7 @@ const Rank: FC<Props<Ranking>> = ({ g, f, l, rotulo, textos, recto }) => {
 
 const Lin: FC<Props<Linea>> = ({ g, f, l, rotulo, textos }) => {
   const r = linea(g, f, l, rotulo);
-  const entra = llega((f - g.f0) / 14);
+  const entra = llega((f - nace(g)) / 14);
   const corta = `corta-${g.id}`;
   const { x, y, w, h } = r.plano;
   const camino = (t: [number, number][]) => t.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join("");
@@ -160,9 +163,11 @@ const Lin: FC<Props<Linea>> = ({ g, f, l, rotulo, textos }) => {
               {/* El tramo sin dato, del color de la línea a la que le falta. */}
               <rect x={q[0]} y={y} width={Math.max(0, ancho)} height={h} fill={tono(color)} opacity={0.13} />
               {dice ? (
-                <T x={(q[0] + q[1]) / 2} y={y + h - 18} tam={24} ancla="middle" tenue>
-                  {dice}
-                </T>
+                <g stroke="var(--fondo)" strokeWidth={9} strokeLinejoin="round" paintOrder="stroke">
+                  <T x={(q[0] + q[1]) / 2} y={y + h - 18} tam={24} ancla="middle" tenue>
+                    {dice}
+                  </T>
+                </g>
               ) : null}
             </g>
           );
@@ -205,7 +210,7 @@ const Lin: FC<Props<Linea>> = ({ g, f, l, rotulo, textos }) => {
 
 const Tam: FC<Props<Tamanos>> = ({ g, f, l, rotulo }) => {
   const r = tamanos(g, f, l, rotulo);
-  const entra = llega((f - g.f0) / 16);
+  const entra = llega((f - nace(g)) / 16);
   return (
     <g opacity={entra}>
       <g>
@@ -244,7 +249,7 @@ const Tam: FC<Props<Tamanos>> = ({ g, f, l, rotulo }) => {
 const Map_: FC<Props<Mapa>> = ({ g, f, l, rotulo, textos, paises }) => {
   const r = mapa(g, f, paises);
   const corta = `corta-${g.id}`;
-  const entra = llega((f - g.f0) / 14);
+  const entra = llega((f - nace(g)) / 14);
   const deClase = new Map(r.paises.map((p) => [p.id, p]));
   const relleno = (c: number) => (c < 0 ? "var(--tierra)" : g.divide ? `var(--div${c})` : `var(--clase${c})`);
   const { plano } = r;
@@ -332,7 +337,7 @@ const Map_: FC<Props<Mapa>> = ({ g, f, l, rotulo, textos, paises }) => {
 
 const Due: FC<Props<Duelo>> = ({ g, f, l, rotulo, textos, recto }) => {
   const r = duelo(g, f, l, rotulo);
-  const entra = llega((f - g.f0) / 14);
+  const entra = llega((f - nace(g)) / 14);
   const tam = g.vertical ? 46 : 50;
   const lados = [0, 1].map((n) => encaja(rotulo(`lado:${n}`), g.zona.w / 2 - 50, tam, 2, l));
   return (
@@ -388,7 +393,7 @@ const Due: FC<Props<Duelo>> = ({ g, f, l, rotulo, textos, recto }) => {
 
 const Par: FC<Props<Partes>> = ({ g, f, l, rotulo }) => {
   const r = partes(g, f, l, rotulo);
-  const entra = llega((f - g.f0) / 20);
+  const entra = llega((f - nace(g)) / 20);
   const c = r.columna;
   return (
     <g>
@@ -422,7 +427,7 @@ const Par: FC<Props<Partes>> = ({ g, f, l, rotulo }) => {
 const Tir: FC<Props<Tira>> = ({ g, f, l, rotulo }) => {
   const r = tira(g, f, l, rotulo);
   return (
-    <g opacity={llega((f - g.f0) / 14)}>
+    <g opacity={llega((f - nace(g)) / 14)}>
       <rect x={r.eje.x0} y={r.eje.y} width={r.eje.x1 - r.eje.x0} height={3} fill="var(--eje)" />
       <rect x={r.eje.cero - 1.5} y={r.eje.y - 12} width={3} height={24} fill="var(--eje)" />
       {[...r.puntos].reverse().map((o) => (
@@ -454,13 +459,13 @@ const FORMAS = { ranking: Rank, linea: Lin, tamanos: Tam, mapa: Map_, duelo: Due
 const Reloj: FC<{ g: Grafico; f: number }> = ({ g, f }) => {
   const r = g.reloj;
   if (!r) return null;
-  const p = posicion(g.marcas, f);
+  const p = posicionConPausas(g.marcas, f);
   const [a, b] = [g.marcas[0].p, g.marcas[g.marcas.length - 1].p];
   const k = b > a ? (p - a) / (b - a) : 1;
   return (
-    <g opacity={llega((f - g.f0) / 12)}>
+    <g opacity={llega((f - nace(g)) / 12)}>
       <text x={r.x} y={r.y} fontSize={r.tam} textAnchor={r.derecha ? "end" : "start"} className="reloj" fill="var(--tinta)">
-        {periodoEn(g, p)}
+        {g.periodos[cercano(p)] ?? ""}
       </text>
       <rect x={r.pista.x} y={r.pista.y} width={r.pista.w} height={6} fill="var(--raya)" />
       <rect x={r.pista.x} y={r.pista.y} width={r.pista.w * k} height={6} fill="var(--c0)" />

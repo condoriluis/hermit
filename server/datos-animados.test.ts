@@ -213,6 +213,12 @@ test('--revisa: cada forma dice por qué no va con sus datos', () => {
       /código de dos letras del país.*null/
     ],
     [
+      'bicicletas',
+      'una carrera demasiado rápida para leerla',
+      (_, m) => (momento(m, 3).palabra = 'Altaluna pierde'),
+      /la carrera pasa 12 periodos en unos 3 s y no da tiempo a leerla/
+    ],
+    [
       'frutas',
       'una palabra que no se dice',
       (_, m) => (momento(m, 1).palabra = 'El kiwi ganó'),
@@ -240,11 +246,15 @@ for (const formato of ['vertical', 'horizontal'])
       const valores = new Set(tablas.flatMap((t) => t.filas.flatMap((f: Suelto) => f.valores ?? [f.valor])))
       const nombres = new Set(tablas.flatMap((t) => t.filas.map((f: Suelto) => f.nombre)))
       for (const g of ed.graficos as Grafico[]) {
+        // Las que se leen en columna llevan todas los mismos decimales; las demás, un valor entero va entero (97, no 97.0).
+        const juntas = ['ranking', 'mapa', 'partes'].includes(g.forma)
         for (const f of g.filas)
           for (const [i, v] of f.valores.entries()) {
+            const vecinas = juntas ? g.filas.map((x) => x.valores[i]) : [v]
+            const dec = vecinas.every((x) => x === null || Number.isInteger(x)) ? 0 : g.formato.dec
             assert.ok(valores.has(v), `${g.forma}: ${v} no está en datos.json`)
             if (v !== null && g.forma !== 'duelo')
-              assert.equal(f.textos[i], escribe(v, g.formato), 'Python y la plantilla escriben igual')
+              assert.equal(f.textos[i], escribe(v, { ...g.formato, dec }), 'Python y la plantilla escriben igual')
           }
         const { x, y, w, h } = g.zona
         assert.ok(
@@ -254,7 +264,11 @@ for (const formato of ['vertical', 'horizontal'])
         // Ningún encuadre pasa de diez segundos sin que algo cambie: una clave, o datos que corren.
         const claves = 'claves' in g ? g.claves.map((c) => c.f) : [g.f0]
         const pasa = 'desliza' in g && g.desliza ? g.desliza : []
-        const cambios = [...claves, ...pasa, ...g.marcas.slice(1).map((m) => m.f), g.f1]
+        // En una carrera, cada periodo al que se llega es un cambio.
+        const llegadas = Array.from({ length: g.f1 - g.f0 }, (_, i) => g.f0 + i).filter(
+          (f) => Math.floor(posicion(g.marcas, f)) !== Math.floor(posicion(g.marcas, f - 1))
+        )
+        const cambios = [...claves, ...pasa, ...g.marcas.slice(1).map((m) => m.f), ...llegadas, g.f1]
           .filter((f) => f <= g.f1)
           .sort((a, b) => a - b)
         // Mientras la lista pasa todo se mueve: ese tramo no cuenta como quieto.
@@ -364,6 +378,28 @@ test('un tramo largo se acerca y se aleja solo, y la línea siempre tiene su pun
   for (let f = g.f0 + 40; f < g.f1; f += 6) {
     const r = linea(g, f, ed.letra, () => 'x')
     assert.ok(r.rotulos.length >= 2, `sin línea a la vista en el cuadro ${f} (va por ${posicion(g.marcas, f)})`)
+  }
+})
+
+test('la pantalla nunca se queda vacía: el gancho está en el primer cuadro, cada forma ya se ve en el suyo y el final no se apaga', () => {
+  for (const [nombre, formato] of [
+    ['bicicletas', 'horizontal'],
+    ['frutas', 'vertical']
+  ]) {
+    const ed = edicion(nombre, formato)
+    const enCuadro = (f: number) => ed.clips.filter((c: Suelto) => c.f0 <= f && f < c.f1 && c.pieza !== 'subtitulo')
+    const abre = enCuadro(0)
+    assert.ok(abre.some((c: Suelto) => /da-tarjeta-1|da-titulo/.test(c.html)))
+    for (const c of abre) assert.doesNotMatch(c.html, /data-entra|data-cuenta/, 'lo que abre ya está puesto')
+    for (const e of ed.escenas) {
+      const entran = enCuadro(e.f0).filter((c: Suelto) => /da-titulo|da-tarjeta-1/.test(c.html))
+      assert.ok(entran.length, `«${e.nombre}» empieza sin su texto`)
+      for (const c of entran)
+        assert.doesNotMatch(c.html.split('</div>')[0], /data-entra="\w+ [1-9]/, 'entra sin esperar')
+    }
+    assert.ok(enCuadro(ed.duracion - 1).some((c: Suelto) => /da-titulo|da-tarjeta-1/.test(c.html)))
+    // Solo se apaga lo que se va sin que nada ocupe su sitio: una nota a mitad de una gráfica.
+    for (const c of ed.clips) if (/data-sale/.test(c.html)) assert.match(c.html, /da-nota/)
   }
 })
 
