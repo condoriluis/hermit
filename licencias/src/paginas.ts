@@ -1,18 +1,20 @@
 /**
  * Las páginas sueltas del Worker, con los colores de Hermit (`pagina`): adonde se vuelve de PayPal (`/gracias`), el
- * enlace para pagar el año siguiente (`/renovar`) y lo que se lee antes de bajar la de Mac (`avisoMac`).
+ * enlace para pagar el año siguiente (`/renovar`) y lo que se lee antes de bajar la de Mac (`avisoMac`). Van en el idioma
+ * de su fila de `licencias`; sin fila, en el de quien pide la página (`idioma`).
  */
 import { deUnaVez, type Env, escapar, type Fila } from './comun.ts'
 import type { Sistema, Ultima } from './descargas.ts'
 import { renovar, REVISAR_PENDIENTE, vigencia } from './licencias.ts'
 import { refrescar } from './paypal.ts'
+import { type Idioma, textos } from './textos.ts'
 
 /**
  * Adonde vuelve el cliente tras pagar en PayPal, o al salir sin pagar (`?s=` es su suscripción, que solo conocen él y PayPal).
  * Mientras no se confirme el pago, se recarga sola y vuelve a preguntar; confirmado, enseña la clave y el instalador de
  * cada sistema. Sin `s` viene de la app de antes, que espera abierta y se desbloquea sola.
  */
-export async function gracias(env: Env, url: URL): Promise<Response> {
+export async function gracias(env: Env, url: URL, idioma?: Idioma): Promise<Response> {
   const id = url.searchParams.get('s') ?? ''
   let fila = /^[\w-]{36}$/.test(id)
     ? await env.DB.prepare('SELECT * FROM licencias WHERE id = ?').bind(id).first<Fila>()
@@ -21,50 +23,46 @@ export async function gracias(env: Env, url: URL): Promise<Response> {
     const vieja = fila
     fila = await refrescar(env, vieja).catch(() => vieja)
   }
-  if (!fila)
-    return pagina(
-      '¡Listo!',
-      `${correoAviso('tu correo')}<p>Tu clave te llega por correo en cuanto se confirme tu pago: pégala en Hermit, en Opciones.</p>`
-    )
+  const suyo = fila ? fila.idioma : idioma
+  const t = textos(suyo).paginas
+  if (!fila) return pagina(t.listo.titulo, `${correoAviso(t.tuCorreo, suyo)}${t.listo.cuerpo}`, undefined, suyo)
   if (vigencia(fila, Date.now()).activa)
     return pagina(
-      '¡Gracias por apoyar a Hermit!',
-      `<p>Esta es tu clave:</p>
-<div class="clave"><code>${fila.clave}</code><button type="button" onclick="navigator.clipboard.writeText('${fila.clave}').then(()=>this.textContent='Copiada')">Copiar</button></div>
-${correoAviso(escapar(fila.email))}
-<a class="boton" href="/descargar">Descargar Hermit para Windows</a>
-<p class="otros">También para <a href="/descargar?so=mac">Mac</a> y <a href="/descargar?so=linux">Linux</a>.</p>
-<ol><li>Instálala. Si Windows dice «Windows protegió tu PC», da clic en <b>Más información</b> y luego en <b>Ejecutar de todas formas</b>.</li>
-<li>Ábrela y pega tu clave en Opciones: deja de salirte el recordatorio. Sirve en dos computadoras a la vez.</li>
-<li>Conecta tu cuenta de Claude, elige un estilo y escribe el tema.</li></ol>`
+      t.gracias.titulo,
+      `${t.gracias.clave}
+<div class="clave"><code>${fila.clave}</code><button type="button" onclick="navigator.clipboard.writeText('${fila.clave}').then(()=>this.textContent='${t.gracias.copiada}')">${t.gracias.copiar}</button></div>
+${correoAviso(escapar(fila.email), suyo)}
+<a class="boton" href="/descargar">${t.gracias.descargar}</a>
+<p class="otros">${t.gracias.otros}</p>
+<ol>${t.gracias.pasos}</ol>`,
+      undefined,
+      suyo
     )
   // Quien sale de PayPal sin pagar también vuelve aquí: puede volver al pago.
   if (fila.estado === 'pending')
     return pagina(
-      'Esperando tu pago…',
-      `<p>En cuanto PayPal lo confirme, aquí aparecen tu clave y el instalador. Suele tardar unos segundos.</p>${correoAviso(escapar(fila.email))}${fila.enlace ? `<p class="otros">¿Saliste sin pagar? <a href="${escapar(fila.enlace)}">Volver al pago</a></p>` : ''}`,
-      5
+      t.esperando.titulo,
+      `${t.esperando.cuerpo}${correoAviso(escapar(fila.email), suyo)}${fila.enlace ? `<p class="otros">${t.esperando.volver(escapar(fila.enlace))}</p>` : ''}`,
+      5,
+      suyo
     )
-  return pagina(
-    'PayPal no confirmó el pago',
-    '<p>Vuelve a <a href="https://myhermit.vercel.app">myhermit.vercel.app</a> e inténtalo otra vez, o escríbenos desde ahí.</p>'
-  )
+  return pagina(t.sinPago.titulo, t.sinPago.cuerpo, undefined, suyo)
 }
 
 /**
  * El enlace del correo de que se acaba el año (`?s=` es la fila, como en `/gracias`): abre el pago del año siguiente,
  * con la misma clave.
  */
-export async function renovacion(env: Env, url: URL): Promise<Response> {
+export async function renovacion(env: Env, url: URL, idioma?: Idioma): Promise<Response> {
   const id = url.searchParams.get('s') ?? ''
   const fila = /^[\w-]{36}$/.test(id)
     ? await env.DB.prepare('SELECT * FROM licencias WHERE id = ?').bind(id).first<Fila>()
     : null
-  if (!fila || !deUnaVez(fila) || fila.estado !== 'pagado')
-    return pagina(
-      'Este enlace ya no sirve',
-      '<p>Para apoyar a Hermit, entra a <a href="https://myhermit.vercel.app">myhermit.vercel.app</a>, o responde al correo y te ayudamos.</p>'
-    )
+  if (!fila || !deUnaVez(fila) || fila.estado !== 'pagado') {
+    const suyo = fila ? fila.idioma : idioma
+    const { titulo, cuerpo } = textos(suyo).paginas.enlaceViejo
+    return pagina(titulo, cuerpo, undefined, suyo)
+  }
   return Response.redirect(await renovar(env, fila), 303)
 }
 
@@ -73,37 +71,36 @@ export async function renovacion(env: Env, url: URL): Promise<Response> {
  * (`intel`), y cómo se abre la primera vez la que aún no lleva la firma de Apple (docs/adr/0006-mac-y-linux.md): sin
  * ella, macOS no la deja abrir a la primera ni se actualiza sola.
  */
-export function avisoMac(intel: Ultima | undefined, arm: Ultima | undefined): Response {
-  const boton = (u: Ultima, so: Sistema, cual: string, principal: boolean) =>
-    `<a class="${principal ? 'boton' : 'boton otro'}" href="/descargar?so=${so}&amp;visto">Descargar Hermit ${u.version} para ${cual}</a>`
+export function avisoMac(intel: Ultima | undefined, arm: Ultima | undefined, idioma?: Idioma): Response {
+  const t = textos(idioma).paginas.mac
+  const boton = (so: Sistema, texto: string, principal: boolean) =>
+    `<a class="${principal ? 'boton' : 'boton otro'}" href="/descargar?so=${so}&amp;visto">${texto}</a>`
   const elegir = intel && arm
   const sinFirma = [intel, arm].some((u) => u && !u.firmada)
-  const pasos = sinFirma
-    ? `<ol><li>Abre el archivo que se baja y arrastra <b>Hermit</b> a <b>Aplicaciones</b>.</li>
-<li>Ábrela. macOS dirá que no puede comprobarla: cierra ese aviso, ve a <b>Configuración del Sistema → Privacidad y seguridad</b> y pulsa <b>«Abrir de todos modos»</b>. Solo la primera vez.</li>
-<li>Cuando salga una versión nueva, Hermit te avisa y la bajas aquí otra vez, encima de la que tienes: tus videos y tus hilos se quedan.</li></ol>`
-    : `<ol><li>Abre el archivo que se baja y arrastra <b>Hermit</b> a <b>Aplicaciones</b>.</li>
-<li>Ábrela. Las versiones nuevas se ponen solas: Hermit te avisa y basta con «Actualizar».</li></ol>`
+  // Con las dos y una sola sin firmar, cuál.
+  const aviso = elegir && intel.firmada ? t.sinFirmaArm : elegir && arm.firmada ? t.sinFirmaIntel : t.sinFirma
   return pagina(
-    'Hermit para Mac',
-    `${elegir ? '<p>Elige la de tu Mac: en el menú de Apple → <b>Acerca de esta Mac</b>, si dice <b>Chip Apple M1</b> o más nuevo, es Apple Silicon; si dice <b>Procesador Intel</b>, es Intel. Las dos piden macOS 13 o más nuevo.</p>' : '<p>Pide macOS 13 o más nuevo.</p>'}
-${sinFirma ? `<p>${elegir && intel?.firmada ? 'La de Apple Silicon' : elegir && arm?.firmada ? 'La de Intel' : 'Hermit para Mac'} todavía no lleva la firma de Apple: macOS pide un paso más la primera vez.</p>` : ''}
-${arm ? boton(arm, 'mac-arm64', elegir ? 'Mac con Apple Silicon (M1 o más nuevo)' : 'Mac', true) : ''}
-${intel ? boton(intel, 'mac', elegir ? 'Mac con Intel (i5, i7 o i9)' : 'Mac', !arm) : ''}
-${pasos}
-${!elegir && intel ? '<p class="otros">Para Mac con Intel. En un Mac con M1 o más nuevo también abre: la primera vez, macOS pide instalar Rosetta.</p>' : ''}`
+    t.titulo,
+    `${elegir ? t.elige : t.pide}
+${sinFirma ? aviso : ''}
+${arm ? boton('mac-arm64', (elegir ? t.descargarArm : t.descargar)(arm.version), true) : ''}
+${intel ? boton('mac', (elegir ? t.descargarIntel : t.descargar)(intel.version), !arm) : ''}
+<ol>${sinFirma ? t.pasosSinFirma : t.pasos}</ol>
+${!elegir && intel ? `<p class="otros">${t.soloIntel}</p>` : ''}`,
+    undefined,
+    idioma
   )
 }
 
 /** Que la clave llega también por correo, bien a la vista: es lo que queda si se cierra la página. */
-function correoAviso(para: string): string {
-  return `<div class="correo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><div><b>Tu clave también te llega a ${para}</b>, con el enlace para descargar Hermit. Puedes cerrar esta página: la tienes ahí. Si no la ves en unos minutos, revisa spam o promociones.</div></div>`
+function correoAviso(para: string, idioma?: string): string {
+  return `<div class="correo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><div>${textos(idioma).paginas.correo(para)}</div></div>`
 }
 
 /** Una página suelta con los colores de Hermit. Con `recargar`, se recarga sola cada tantos segundos. */
-export function pagina(titulo: string, cuerpo: string, recargar?: number): Response {
+export function pagina(titulo: string, cuerpo: string, recargar?: number, idioma?: string): Response {
   return new Response(
-    `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">${recargar ? `<meta http-equiv="refresh" content="${recargar}">` : ''}<title>${titulo} · Hermit</title>
+    `<!doctype html><html lang="${textos(idioma).lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">${recargar ? `<meta http-equiv="refresh" content="${recargar}">` : ''}<title>${titulo} · Hermit</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0e11;color:#e8edf2;font:16px/1.55 system-ui,sans-serif}
 main{max-width:460px;padding:32px}h1{font-size:22px;margin:0 0 10px}p,li{color:#8b97a5}p{margin:0 0 16px}b{color:#e8edf2}a{color:#5eead4}ol{margin:20px 0 0;padding-left:20px}li{margin:6px 0}
 .clave{display:flex;gap:10px;align-items:center;margin:0 0 16px;padding:12px 14px;border:1px solid #232a33;border-radius:10px;background:#12161b}
