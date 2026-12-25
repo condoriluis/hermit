@@ -56,6 +56,17 @@
       "nota": "Menos que la sopa y menos que el pan"
     },
     {
+      "palabra": "Dónde se come",
+      "forma": "mapa",
+      "tabla": "kilos",
+      "titulo": "Brasil come más mango que nadie",
+      "resalta": ["BR", "CO", "VE"]
+    },
+    {
+      "palabra": "Brasil va",
+      "enfoca": ["BR", "CO", "VE"]
+    },
+    {
       "palabra": "La fruta que más",
       "forma": "tarjeta",
       "texto": "La más votada no es la más comida",

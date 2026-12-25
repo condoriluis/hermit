@@ -250,7 +250,7 @@ const Map_: FC<Props<Mapa>> = ({ g, f, l, rotulo, textos, paises }) => {
   const { plano } = r;
   const yL = plano.y + plano.h + (g.vertical ? 34 : 26);
   const wL = Math.min(g.zona.w, g.vertical ? 840 : 940);
-  const clases = [...g.leyenda.map((t, i) => ({ t, c: i })), { t: textos.sinDato, c: -1 }];
+  const clases = [...g.leyenda.map((t, i) => ({ t, c: i })).filter((c) => c.t), { t: textos.sinDato, c: -1 }];
   const paso = wL / clases.length;
   const y0 = yL + 92;
   const altoFila = g.vertical ? Math.min(58, (g.zona.y + g.zona.h - y0) / Math.max(1, r.lista.length)) : 74;
@@ -261,6 +261,15 @@ const Map_: FC<Props<Mapa>> = ({ g, f, l, rotulo, textos, paises }) => {
       <clipPath id={corta}>
         <rect {...{ x: plano.x, y: plano.y, width: plano.w, height: plano.h }} />
       </clipPath>
+      {/* Sin dato no es «poco»: va rayado, para que no dependa solo del color. */}
+      <pattern id={`raya-${g.id}`} width={11} height={11} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width={11} height={11} fill="var(--tierra)" />
+        <rect width={2.5} height={11} fill="var(--eje)" opacity={0.4} />
+      </pattern>
+      <pattern id={`raya-${g.id}-m`} width={11} height={11} patternUnits="userSpaceOnUse" patternTransform={`scale(${1 / r.escala}) rotate(45)`}>
+        <rect width={11} height={11} fill="var(--tierra)" />
+        <rect width={2.5} height={11} fill="var(--eje)" opacity={0.4} />
+      </pattern>
       <g clipPath={`url(#${corta})`}>
         <g transform={`translate(${r.dx} ${r.dy}) scale(${r.escala})`}>
           {Object.entries(paises).map(([id, p]) => {
@@ -270,7 +279,7 @@ const Map_: FC<Props<Mapa>> = ({ g, f, l, rotulo, textos, paises }) => {
             if (!p.d) return q ? <circle key={id} cx={p.c[0]} cy={p.c[1]} r={8 / r.escala} fill={relleno(q.clase)} opacity={q.alfa} {...comun} /> : null;
             return (
               <g key={id}>
-                <path d={p.d} fill="var(--tierra)" {...comun} />
+                <path d={p.d} fill={`url(#raya-${g.id}-m)`} {...comun} />
                 {q && q.clase >= 0 ? <path d={p.d} fill={relleno(q.clase)} opacity={q.alfa} {...comun} /> : null}
               </g>
             );
@@ -289,7 +298,7 @@ const Map_: FC<Props<Mapa>> = ({ g, f, l, rotulo, textos, paises }) => {
         const e = encaja(c.t, paso - 10, 25, 1, l);
         return (
           <g key={c.t}>
-            <rect x={g.zona.x + i * paso} y={yL} width={paso - 4} height={18} fill={relleno(c.c)} stroke="var(--raya)" strokeWidth={c.c < 0 ? 1.5 : 0} />
+            <rect x={g.zona.x + i * paso} y={yL} width={paso - 4} height={18} fill={c.c < 0 ? `url(#raya-${g.id})` : relleno(c.c)} stroke="var(--raya)" strokeWidth={c.c < 0 ? 1.5 : 0} />
             <T x={g.zona.x + i * paso} y={yL + 48} tam={e.tam} tenue>
               {e.renglones[0]}
             </T>

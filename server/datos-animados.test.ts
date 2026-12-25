@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { escribe, type Grafico, linea, posicion } from '../skills/datos-animados/plantilla/src/graficas.ts'
+import { escribe, type Grafico, linea, type Pais, posicion } from '../skills/datos-animados/plantilla/src/graficas.ts'
 import { edicionDePrueba as edicion, PROYECTOS, SKILL, type Suelto } from './datos-animados/proyecto.ts'
 import { pythonDelSistema } from './medios.ts'
 
@@ -202,9 +202,15 @@ test('--revisa: cada forma dice por qué no va con sus datos', () => {
     ['bicicletas', 'una fila que no existe', (_, m) => (momento(m, 1).resalta = ['nadie']), /no tiene la fila «nadie»/],
     [
       'frutas',
-      'el mapa, que aún no tiene contornos',
-      (_, m) => Object.assign(momento(m, 0), { forma: 'mapa' }),
-      /`mapa` todavía no se puede dibujar.*`ranking`/
+      'un país que no existe',
+      (d) => Object.assign(tabla(d, 'kilos').filas[0], { id: 'XX' }),
+      /código de dos letras del país.*XX/
+    ],
+    [
+      'frutas',
+      'un territorio sin código',
+      (d) => Object.assign(tabla(d, 'kilos').filas[0], { id: 'null' }),
+      /código de dos letras del país.*null/
     ],
     [
       'frutas',
@@ -288,6 +294,59 @@ for (const formato of ['vertical', 'horizontal'])
       assert.ok(ed.golpes.length >= ed.graficos.length)
       for (const [, s] of ed.golpes) assert.ok(existsSync(join(SKILL, 'sfx', `${s}.wav`)), s)
     })
+
+test('el mapa: los países caen en su sitio, sin rayas de lado a lado, y los que no tienen código no se emparejan', () => {
+  const r = py([
+    '-c',
+    `
+import json, sys
+sys.path.insert(0, ${JSON.stringify(join(SKILL, 'components'))})
+import mapa
+print(json.dumps([mapa.paises(), mapa.plano(0, 0), mapa.plano(0, 60)]))
+`
+  ])
+  assert.equal(r.status, 0, r.stderr)
+  const [paises, ecuador, norte] = JSON.parse(r.stdout) as [Record<string, Pais>, number[], number[]]
+  assert.ok(Object.keys(paises).length > 230)
+  assert.equal(paises.AQ, undefined)
+  for (const id of ['MX', 'BR', 'FR', 'NO', 'XK', 'SG', 'FJ', 'RU']) assert.ok(paises[id], id)
+  const sinCodigo = Object.keys(paises).filter((k) => !/^[A-Z]{2}$/.test(k))
+  assert.equal(sinCodigo.length, 5)
+  for (const k of sinCodigo) assert.match(k, /^_/, 'una clave que ninguna fila puede llevar')
+  // Quién queda a la izquierda y arriba de quién.
+  const c = (id: string) => paises[id].c
+  assert.ok(c('US')[0] < c('BR')[0] && c('BR')[0] < c('FR')[0] && c('FR')[0] < c('IN')[0] && c('IN')[0] < c('JP')[0])
+  assert.ok(c('NO')[1] < c('ES')[1] && c('ES')[1] < c('BR')[1] && c('BR')[1] < c('NZ')[1] && ecuador[1] > norte[1])
+  assert.ok(c('EC')[1] - ecuador[1] < 20 && c('EC')[1] > ecuador[1] - 5, 'Ecuador, en el ecuador')
+  // Ningún contorno salta de un lado al otro, ni Rusia ni Fiyi, que cruzan los 180 grados.
+  const area = (d: string) =>
+    d
+      .split('M')
+      .filter(Boolean)
+      .reduce((s, anillo) => {
+        const ps = anillo
+          .replace('Z', '')
+          .split('L')
+          .map((p) => p.split(',').map(Number))
+        let a = 0
+        for (const [i, [x, y]] of ps.entries()) {
+          const [u, v] = ps[(i + 1) % ps.length]
+          assert.ok(Math.abs(u - x) < 220, `un salto de ${x} a ${u}`)
+          a += x * v - u * y
+        }
+        return s + Math.abs(a) / 2
+      }, 0)
+  for (const p of Object.values(paises)) if (p.d) area(p.d)
+  // Las áreas guardan la proporción de verdad (en millones de km²): Groenlandia no sale como África.
+  const km = area(paises.BR.d ?? '') / 8.5
+  for (const [id, real] of [
+    ['GL', 2.17],
+    ['AU', 7.69],
+    ['RU', 17.1],
+    ['CD', 2.34]
+  ] as const)
+    assert.ok(Math.abs(area(paises[id].d ?? '') / km / real - 1) < 0.06, `${id}: ${area(paises[id].d ?? '') / km}`)
+})
 
 test('el mismo protagonista lleva el mismo color en todo el video', () => {
   const ed = edicion('bicicletas', 'vertical')

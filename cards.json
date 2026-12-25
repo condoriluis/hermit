@@ -1109,10 +1109,10 @@
   {
     "id": "datos-animados",
     "title": "Datos animados",
-    "description": "Una cifra que sorprende, contada con gráficas que se mueven: barras que se adelantan con los años, tamaños a escala, líneas y duelos. Cada número, con su fuente.",
+    "description": "Una cifra que sorprende, contada con gráficas que se mueven: barras que se adelantan con los años, tamaños a escala, líneas, mapas y duelos. Cada número, con su fuente.",
     "en": {
       "title": "Animated data",
-      "description": "A surprising number told with moving charts: bars that overtake each other over the years, sizes to scale, lines, and head-to-heads. Every number comes with its source.",
+      "description": "A surprising number told with moving charts: bars that overtake each other over the years, sizes to scale, lines, maps, and head-to-heads. Every number comes with its source.",
       "voz": {
         "propia": "Auto-generated voice"
       },
