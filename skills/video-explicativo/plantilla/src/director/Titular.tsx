@@ -4,6 +4,7 @@
 import React from "react";
 import { interpolate, spring, useCurrentFrame } from "remotion";
 import { measureText } from "@remotion/layout-utils";
+import { sinSignos } from "../idioma";
 import { cuadro, PALABRAS } from "../tiempo";
 import { ANCHO, LETRA, PALETA, ZONA } from "../tema";
 import { GUION } from "./guion";
@@ -22,7 +23,7 @@ export const TITULAR = (() => {
     if (n <= 0 || n > 10) return null;
   }
   const palabras = (texto ? texto.split(/\s+/).filter((w) => normal(w)) : PALABRAS.slice(0, n).map((p) => p.w)).map((w, k) => ({
-    t: w.replace(/[.,;:!?¿¡«»"]/g, "").toUpperCase(),
+    t: sinSignos(w).toUpperCase(),
     // Entero en el primer medio segundo, una palabra cada 3 cuadros, aunque la voz vaya más lenta: el revisor a ciegas
     // leyó «ESE TRONIDO NO / ES» en el cuadro del gancho y no supo de qué iba; el que va pasando no espera a la voz.
     desde: Math.min(cuadro(PALABRAS[Math.min(k, PALABRAS.length - 1)].s) - 1, k * 3),

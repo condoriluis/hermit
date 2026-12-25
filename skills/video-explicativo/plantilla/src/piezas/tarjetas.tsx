@@ -3,6 +3,7 @@
 // video, en su red). El texto citado es el original, palabra por palabra; lo que se resalta se marca cuando la voz lo dice.
 import React from "react";
 import { Easing, Img, interpolate, staticFile, useCurrentFrame } from "remotion";
+import { FIJAS } from "../idioma";
 import type { Red } from "../marca";
 import { AZUL, LETRA, MONO } from "../tema";
 import { Glifo, type NombreIcono } from "./iconos";
@@ -31,13 +32,10 @@ const Texto: React.FC<{ partes: Partes }> = ({ partes }) => (
   </>
 );
 
-const MESES = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"];
-const DIAS = ["DOMINGO", "LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO"];
-
 /** Una hoja del calendario de mesa: el mes en rojo con los agujeros de las argollas, el día grande y su nombre. */
 const Hoja: React.FC<{ iso: string; ancho: number; alto: number }> = ({ iso, ancho: W, alto: H }) => {
   const [anio, mes, dia] = iso.split("-").map(Number);
-  const semana = DIAS[new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay()];
+  const semana = FIJAS.dias[new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay()];
   return (
     <div style={{ position: "absolute", inset: 0, borderRadius: W * 0.09, overflow: "hidden", background: "linear-gradient(180deg, #ffffff 0%, #f6f4ef 100%)", fontFamily: LETRA }}>
       <div
@@ -56,7 +54,7 @@ const Hoja: React.FC<{ iso: string; ancho: number; alto: number }> = ({ iso, anc
           boxSizing: "border-box",
         }}
       >
-        {MESES[mes - 1]}
+        {FIJAS.meses[mes - 1]}
         <span style={{ fontWeight: 600, opacity: 0.78 }}>{anio}</span>
       </div>
       {/* Los agujeros de las argollas y la sombra que deja la banda roja sobre el papel. */}
@@ -147,7 +145,7 @@ export const Barras: React.FC<{
           <div key={k} style={{ opacity: Math.min(1, p * 3) }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 38, fontWeight: 700, marginBottom: 12 }}>
               <span style={{ display: "flex", alignItems: "center", gap: 12 }}>{fila.etiqueta}</span>
-              <span style={{ fontFamily: MONO, color: fila.color }}>{fila.texto ? fila.texto(v) : v.toFixed(1)}</span>
+              <span style={{ fontFamily: MONO, color: fila.color }}>{fila.texto ? fila.texto(v) : FIJAS.barra(v)}</span>
             </div>
             <div style={{ height: 76, borderRadius: 14, background: c.tarjeta2, border: `2px solid ${c.borde}`, overflow: "hidden" }}>
               <div style={{ width: `${(v / tope) * 100}%`, height: "100%", background: fila.color, borderRadius: 10 }} />
@@ -185,17 +183,17 @@ export const Cifra: React.FC<{ valor: React.ReactNode; nota?: string; fuente?: s
 };
 
 /**
- * Cómo se ve la tarjeta del cierre en cada red: sus colores, el logo, qué dice debajo del nombre y el botón antes y
- * después de pulsarlo. `web` es una página propia; `ninguna` no tiene tarjeta.
+ * Cómo se ve la tarjeta del cierre en cada red: sus colores y el logo. Lo que dice debajo del nombre y en el botón, antes
+ * y después de pulsarlo, es de `FIJAS.redes` (idioma.ts). `web` es una página propia; `ninguna` no tiene tarjeta.
  */
-const REDES: Record<Exclude<Red, "ninguna">, { logo: NombreIcono; banda: string; fondo: string; tenue: string; sub: string; boton: [string, string]; color: [string, string]; letra?: string }> = {
-  telegram: { logo: "TelegramLogo", banda: "linear-gradient(135deg, #2aabee, #229ed9)", fondo: "#17212b", tenue: "#8ea3b5", sub: "canal de Telegram", boton: ["UNIRME", "TE UNISTE"], color: ["#2aabee", "#1f6f3f"] },
-  whatsapp: { logo: "WhatsappLogo", banda: "linear-gradient(135deg, #25d366, #00a884)", fondo: "#111b21", tenue: "#8696a0", sub: "canal de WhatsApp", boton: ["UNIRME", "TE UNISTE"], color: ["#00a884", "#1f6f3f"] },
-  instagram: { logo: "InstagramLogo", banda: "linear-gradient(135deg, #f58529, #dd2a7b 55%, #8134af)", fondo: "#000000", tenue: "#a8a8a8", sub: "en Instagram", boton: ["SEGUIR", "SIGUIENDO"], color: ["#0095f6", "#363636"] },
-  tiktok: { logo: "TiktokLogo", banda: "linear-gradient(135deg, #25f4ee, #fe2c55)", fondo: "#121212", tenue: "#a0a0a0", sub: "en TikTok", boton: ["SEGUIR", "SIGUIENDO"], color: ["#fe2c55", "#2f2f2f"] },
-  youtube: { logo: "YoutubeLogo", banda: "linear-gradient(135deg, #ff0000, #b80000)", fondo: "#0f0f0f", tenue: "#aaaaaa", sub: "en YouTube", boton: ["SUSCRIBIRME", "SUSCRITO"], color: ["#f1f1f1", "#272727"], letra: "#0f0f0f" },
-  x: { logo: "XLogo", banda: "linear-gradient(135deg, #2f3336, #000000)", fondo: "#000000", tenue: "#71767b", sub: "en X", boton: ["SEGUIR", "SIGUIENDO"], color: ["#eff3f4", "#2f3336"], letra: "#0f1419" },
-  web: { logo: "Globe", banda: `linear-gradient(135deg, ${AZUL}, #1b4f99)`, fondo: "#17181c", tenue: "#9a9da6", sub: "", boton: ["ENTRAR", "LISTO"], color: [AZUL, "#1f6f3f"] },
+const REDES: Record<Exclude<Red, "ninguna">, { logo: NombreIcono; banda: string; fondo: string; tenue: string; color: [string, string]; letra?: string }> = {
+  telegram: { logo: "TelegramLogo", banda: "linear-gradient(135deg, #2aabee, #229ed9)", fondo: "#17212b", tenue: "#8ea3b5", color: ["#2aabee", "#1f6f3f"] },
+  whatsapp: { logo: "WhatsappLogo", banda: "linear-gradient(135deg, #25d366, #00a884)", fondo: "#111b21", tenue: "#8696a0", color: ["#00a884", "#1f6f3f"] },
+  instagram: { logo: "InstagramLogo", banda: "linear-gradient(135deg, #f58529, #dd2a7b 55%, #8134af)", fondo: "#000000", tenue: "#a8a8a8", color: ["#0095f6", "#363636"] },
+  tiktok: { logo: "TiktokLogo", banda: "linear-gradient(135deg, #25f4ee, #fe2c55)", fondo: "#121212", tenue: "#a0a0a0", color: ["#fe2c55", "#2f2f2f"] },
+  youtube: { logo: "YoutubeLogo", banda: "linear-gradient(135deg, #ff0000, #b80000)", fondo: "#0f0f0f", tenue: "#aaaaaa", color: ["#f1f1f1", "#272727"], letra: "#0f0f0f" },
+  x: { logo: "XLogo", banda: "linear-gradient(135deg, #2f3336, #000000)", fondo: "#000000", tenue: "#71767b", color: ["#eff3f4", "#2f3336"], letra: "#0f1419" },
+  web: { logo: "Globe", banda: `linear-gradient(135deg, ${AZUL}, #1b4f99)`, fondo: "#17181c", tenue: "#9a9da6", color: [AZUL, "#1f6f3f"] },
 };
 
 /** El color del botón de la red y el fondo de su tarjeta: para lo que acompaña a la tarjeta (el pulso, la píldora). */
@@ -208,6 +206,7 @@ export const colorDeRed = (red: Exclude<Red, "ninguna">) => ({ color: REDES[red]
 export const TarjetaCierre: React.FC<{ red: Exclude<Red, "ninguna">; clic: number; nombre: string; avatar?: string; sub?: string; ancho?: number }> = ({ red, clic, nombre, avatar, sub, ancho = 760 }) => {
   const f = useCurrentFrame();
   const r = REDES[red];
+  const dice = FIJAS.redes[red];
   const pulsado = interpolate(f, [clic, clic + 3, clic + 7], [1, 0.94, 1], sujeta);
   const cursor = interpolate(f, [clic - 14, clic], [0, 1], { ...sujeta, easing: suave });
   const hecho = f >= clic + 4;
@@ -223,10 +222,10 @@ export const TarjetaCierre: React.FC<{ red: Exclude<Red, "ninguna">; clic: numbe
           </div>
         )}
         <div style={{ fontSize: 50, fontWeight: 800, marginTop: 14, textAlign: "center" }}>{nombre}</div>
-        {(sub ?? r.sub) ? (
+        {(sub ?? dice.sub) ? (
           <div style={{ fontSize: 28, color: r.tenue, fontWeight: 500, marginTop: 4, display: "flex", alignItems: "center", gap: 8 }}>
             <Glifo nombre={r.logo} tam={30} peso="fill" />
-            {sub ?? r.sub}
+            {sub ?? dice.sub}
           </div>
         ) : null}
         <div
@@ -249,7 +248,7 @@ export const TarjetaCierre: React.FC<{ red: Exclude<Red, "ninguna">; clic: numbe
           }}
         >
           {hecho ? <Glifo nombre="Check" tam={38} peso="bold" /> : null}
-          {hecho ? r.boton[1] : r.boton[0]}
+          {hecho ? dice.boton[1] : dice.boton[0]}
         </div>
       </div>
       {cursor > 0 ? (
