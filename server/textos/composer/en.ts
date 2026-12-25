@@ -1,4 +1,6 @@
 import type { Textos } from '../../../shared/textos/diccionarios.ts'
+import { en as agentes } from '../agentes/en.ts'
+import { decirDentro } from '../dentro.ts'
 import type { es } from './es.ts'
 
 export const en: Textos<typeof es> = {
@@ -8,7 +10,7 @@ export const en: Textos<typeof es> = {
   relevoEspera: 'Your next message will open a new session with a summary of the conversation.',
   compactaraLuego: 'The older part of the chat will be summarized when the current work finishes.',
   compactando: (agente) => `${agente} is summarizing the older part of the chat…`,
-  sinCompactar: (error) => `Couldn’t summarize the chat: ${error}`,
+  sinCompactar: (error) => `Couldn’t summarize the chat: ${decirDentro({ composer: en, agentes }, error)}`,
   fondoSigue: 'The background work finished: Hermit is asking the agent to continue.',
   fondoAcabo: 'The background work finished: nothing else is running in this thread.',
   sinAcabarSigue: (falta) =>

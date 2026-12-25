@@ -36,6 +36,7 @@ import { falla } from './http.ts'
 import { skillRef } from './skills.ts'
 import { resumenDelHilo } from './relevo.ts'
 import { type Espera, traeArchivo } from './espera.ts'
+import { dentro } from './textos/dentro.ts'
 import { dicho, enIdioma } from './textos/index.ts'
 
 /**
@@ -1046,7 +1047,7 @@ export class Sessions {
         try {
           this.compactar(id)
         } catch (error) {
-          this.avisar(id, dicho('composer', 'sinCompactar', mensaje(error)))
+          this.avisar(id, dicho('composer', 'sinCompactar', dentro(error)))
         }
       })
     }

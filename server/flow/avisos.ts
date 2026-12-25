@@ -1,7 +1,6 @@
 import { type Dato, type Dicho, ErrorConClave, mensaje } from '../../shared/errores.ts'
 import type { Clave, Datos } from '../../shared/textos/diccionarios.ts'
 import { es } from '../textos/flow/es.ts'
-import type { Dentro } from '../textos/flow/partes.ts'
 import { enIdioma } from '../textos/index.ts'
 
 /**
@@ -11,6 +10,7 @@ import { enIdioma } from '../textos/index.ts'
  * la persona se le dicen con `paraLaPersona`.
  */
 
+export { dentro } from '../textos/dentro.ts'
 export { hora } from '../textos/flow/partes.ts'
 
 /** Lo dicho en español, con lo que hace falta para decirlo en otro idioma. */
@@ -36,12 +36,6 @@ export function fallo<C extends Clave<typeof es>>(clave: C, ...datos: Datos<(typ
 export function fraseDe(e: unknown): Frase {
   const { clave, datos } = e instanceof ErrorConClave ? e : {}
   return { texto: mensaje(e).split('\n')[0], ...(clave ? { clave } : {}), ...(datos ? { datos } : {}) }
-}
-
-/** Lo atrapado, para ir dentro de otra frase. */
-export function dentro(e: unknown): Dentro {
-  const { clave, datos = [] } = e instanceof ErrorConClave ? e : {}
-  return clave ? [mensaje(e), clave, JSON.stringify(datos)] : [mensaje(e)]
 }
 
 /** La frase en el idioma de ahora, en un renglón. Lo guardado antes, sin clave, sale como estaba. */

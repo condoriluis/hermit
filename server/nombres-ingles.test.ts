@@ -11,12 +11,16 @@ import { Readable } from 'node:stream'
 import { after, afterEach, test } from 'node:test'
 import { ErrorConClave } from '../shared/errores.ts'
 import { ponerIdioma } from '../shared/idioma.ts'
-import type { Card, SessionMeta } from '../shared/types.ts'
+import type { AgentEvent, Card, SessionMeta } from '../shared/types.ts'
+import type { AgentOptions } from './agent.ts'
 import { conSkill } from './instrucciones.ts'
 import { usarEnVideoApi } from './recortes/usar-en-video.ts'
 import { despachar } from './rutas.ts'
 import type { Contexto } from './rutas/contexto.ts'
 import { rutasSesionesCrear } from './rutas/sesiones.ts'
+import { Sessions } from './sessions.ts'
+import { fallaAgente } from './textos/agentes/decir.ts'
+import { enIdioma } from './textos/index.ts'
 
 const raiz = mkdtempSync(join(tmpdir(), 'hermit-nombres-ingles-'))
 afterEach(() => ponerIdioma('es-419'))
@@ -99,4 +103,63 @@ test('una skill que falta se dice en el idioma de la app, con su clave', () => {
   assert.throws(mandar, falla('No se encontró la skill no-esta.'))
   ponerIdioma('en')
   assert.throws(mandar, falla('The no-esta skill wasn’t found.'))
+})
+
+/** El aviso que queda en el hilo cuando `/compact` esperó a que acabara el turno y el agente, ya cerrado, no abre. */
+async function sinCompactar(error?: Error): Promise<Extract<AgentEvent, { t: 'info' }>> {
+  const eventos: AgentEvent[] = []
+  let opciones!: AgentOptions
+  let abierto = false
+  const sessions = new Sessions(
+    mkdtempSync(join(raiz, 'hilo-')),
+    (_, __, nuevos) => eventos.push(...nuevos),
+    () => {},
+    () => {},
+    () => {},
+    (opts) => {
+      if (abierto && error) throw error
+      abierto = true
+      opciones = opts
+      return { send() {}, steer() {}, async interrupt() {}, close() {} }
+    }
+  )
+  const hilo = sessions.create({ cardId: 'hermit', cwd: raiz, title: 'Prueba', model: 'codex:gpt-prueba' })
+  sessions.send(hilo.id, 'Trabaja')
+  sessions.compactar(hilo.id)
+  opciones.onEvent({ t: 'turn_end', at: Date.now(), ok: true })
+  if (error) opciones.onExit?.()
+  await new Promise((listo) => setTimeout(listo, 10))
+  sessions.closeAll()
+  const aviso = eventos.findLast((e) => e.t === 'info')
+  assert.ok(aviso?.t === 'info')
+  // Como vuelve del disco.
+  return JSON.parse(JSON.stringify(aviso))
+}
+
+test('por qué no se pudo compactar, guardado en español, se lee entero en inglés', async () => {
+  const casos: [Error | undefined, string, string][] = [
+    [undefined, 'Este agente no admite compactación manual.', 'This agent can’t summarize the chat on request.'],
+    [
+      fallaAgente('esperaParaCompactar', 'Codex'),
+      'Espera a que Codex termine antes de compactar.',
+      'Wait for Codex to finish before summarizing the chat.'
+    ],
+    [new Error('spawn codex ENOENT'), 'spawn codex ENOENT', 'spawn codex ENOENT']
+  ]
+  for (const [error, es, en] of casos) {
+    ponerIdioma('es-419')
+    const aviso = await sinCompactar(error)
+    assert.equal(aviso.text, `No se pudo compactar: ${es}`)
+    assert.equal(enIdioma(aviso.text, aviso), aviso.text)
+    ponerIdioma('en')
+    assert.equal(enIdioma(aviso.text, aviso), `Couldn’t summarize the chat: ${en}`)
+  }
+})
+
+test('un aviso de compactar guardado antes, con el motivo como texto, se sigue leyendo', () => {
+  const texto = 'No se pudo compactar: Este agente no admite compactación manual.'
+  const aviso = { clave: 'composer.sinCompactar', datos: ['Este agente no admite compactación manual.'] }
+  assert.equal(enIdioma(texto, aviso), texto)
+  ponerIdioma('en')
+  assert.equal(enIdioma(texto, aviso), 'Couldn’t summarize the chat: Este agente no admite compactación manual.')
 })
