@@ -12,8 +12,8 @@ vertical (la portada que `portada.mjs` pega de primer cuadro) y 1280×720 en hor
 junto a ella `<salida>.json` con cómo va: `{"estado": "generando" | "lista" | "fallo", "por": …, "gasto": …}`, que lee
 quien la espera. `--idioma` es el del título: `es-419` (sin él, ese) o `en`. Sale con 0 si la dejó y con 1 si no,
 diciendo por qué en una línea: sin cuenta (`codex login status` ≠ 0, o Flow sin cuentas), Flow pide confirmar los
-derechos de las referencias, o el proveedor falló. Quien la lanzó usa entonces su portada de respaldo. No gasta créditos de Flow (las imágenes son gratis); con ChatGPT gasta una imagen de la
-cuota del plan.
+derechos de las referencias, o el proveedor falló. Quien la lanzó usa entonces su portada de respaldo. No gasta créditos
+de Flow (las imágenes son gratis); con ChatGPT gasta una imagen de la cuota del plan.
 
 Lanzarla otra vez con lo mismo (título, idioma, estilo, referencias, proveedor) no la pide de nuevo: si ya está, sale al
 momento, y si otra la está generando, la deja.
