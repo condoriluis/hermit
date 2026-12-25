@@ -99,7 +99,7 @@ function papelera() {
     recibidas,
     async papelera(rutas: string[]) {
       recibidas.push(...rutas.map((r) => r.split(/[\\/]/).pop()!))
-      for (const r of rutas) await rm(r, { force: true })
+      for (const r of rutas) await rm(r, { recursive: true, force: true })
       return []
     }
   }
@@ -1146,9 +1146,9 @@ test('borrar un pedido: en fila o fallido va ya a la papelera; empezado o de una
   m.sueltas[0].fallar(new Error('no'))
   await quieto(s)
   assert.equal(m.llegados.length, 1)
-  // Fallido: igual.
+  // Fallido: igual, con la carpeta de su pedido.
   assert.deepEqual((await borrar(uno))?.datos, { ok: true })
-  assert.deepEqual(p.recibidas, [`${dos}.json`, `${uno}.json`])
+  assert.deepEqual(p.recibidas, [`${dos}.json`, `${uno}.json`, uno])
   assert.deepEqual((await leer(s)).pedidos, [])
   // Una edición que falló no retiene a su original.
   await pedir(s, 'POST', BASE, { ...PEDIDO, origen })
@@ -1280,7 +1280,8 @@ test('mover las imágenes de un chat: se van de la galería, vuelven si algo fal
     const plan = s.archivosDelHilo(a.id)
     assert.equal(plan.ocupado, true)
     assert.throws(() => s.moverImagenesDelHilo(plan), {
-      message: 'Espera a que terminen las imágenes de este chat antes de eliminarlas.'
+      message:
+        'Espera a que terminen las imágenes de este chat, o cancela en Imágenes las que esperan, antes de eliminarlas.'
     })
     assert.equal(s.archivosDelHilo(c.id).ocupado, false)
     assert.ok(existsSync(join(estudio, `${a.id}.jpg`)))

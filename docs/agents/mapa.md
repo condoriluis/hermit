@@ -167,7 +167,9 @@ Este es el mapa:
   créditos. «Ayudar a mejorar Flow» se apaga para todos y se cambia en Opciones → Google Flow. El menú «Imágenes» del compositor manda la línea `Imágenes:` (ChatGPT o un modelo de Flow). ADR 0014 y 0015.
   El estudio de Imágenes (`/api/flow/estudio…`) está en `server/flow/estudio.ts` (sus archivos, su cola y las imágenes de
   un chat), `rutas-estudio.ts` (la galería y los pedidos) y `rutas-imagen.ts` (música, video, subir, borrar y deshacer,
-  renombrar y ver); `index.ts` lo arma y le presta su fila (`pedir`).
+  renombrar y ver); `index.ts` lo arma y le presta su fila (`pedir`, `retirar`). Una imagen que espera ahí a sus cuentas
+  no retiene a las demás, se puede cancelar y no impide reiniciar; al arrancar, `apartarHuerfanas`
+  (`server/papelera-imagenes.ts`) recoge los datos de los pedidos que nunca tuvieron imagen.
 - Cerrar Hermit y poner una versión nueva: las decisiones están en `electron/cierre.ts`, sin Electron (qué se pregunta, los
   límites de cada espera y el orden); `main.ts` les da la ventana y `web/src/CerrarHermit.tsx` enseña la pregunta y guarda
   lo último. Lo que trabaja sale de `trabajos()` en `server/index.ts` (`/api/ocupado`), la misma lista que frena «Reiniciar

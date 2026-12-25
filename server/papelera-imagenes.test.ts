@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import { test } from 'node:test'
 import { setTimeout as esperar } from 'node:timers/promises'
@@ -11,6 +11,7 @@ import type { Card, PiezasDeTodos, SessionMeta } from '../shared/types.ts'
 import { imagenPieza, piezasApi } from './piezas.ts'
 import {
   apartadero,
+  apartarHuerfanas,
   barrerApartadas,
   CARPETA_APARTADAS,
   limpiarNombre,
@@ -108,6 +109,77 @@ test('al arrancar, lo que quedó apartado de antes (un cierre, una caída) va a 
   await barrerApartadas([raiz, join(raiz, 'no-existe')], papelera)
   assert.deepEqual(recibidas.sort(), [join(vieja, 'foto.json'), join(vieja, 'foto.png')])
   assert.equal(existsSync(vieja), false)
+})
+
+test('al arrancar, los datos de un pedido que nunca tuvo imagen se apartan; todo lo demás se queda igual', async (t) => {
+  const dir = await temporal(t)
+  const ahora = Date.now()
+  const hace = (dias: number, n: number) => `${ahora - dias * 86_400_000}-${n.toString(16).padStart(12, '0')}`
+  const datos = (id: string, mas: object = {}) =>
+    JSON.stringify({
+      id,
+      prompt: 'Un árbol',
+      estilo: 'libre',
+      modelo: 'chatgpt',
+      formato: '1:1',
+      creada: Number(id.slice(0, 13)),
+      ...mas
+    })
+  const poner = async (nombre: string, texto: string) => {
+    await mkdir(dirname(join(dir, nombre)), { recursive: true })
+    await writeFile(join(dir, nombre), texto)
+  }
+  // Se van: una sola, una con la referencia que se le quedó y una con su carpeta vacía.
+  const [sola, conReferencia, vacia] = [1, 2, 3].map((n) => hace(3, n))
+  for (const id of [sola, conReferencia, vacia]) await poner(`${id}.json`, datos(id))
+  await poner(`pedidos/${conReferencia}/original.png`, 'referencia')
+  await mkdir(join(dir, 'pedidos', vacia))
+  const seVan = await readdir(dir, { recursive: true })
+
+  // Se quedan: una imagen, su origen y su raíz sin imagen, y el origen que nombra una sin imagen y sin leer del todo.
+  const [imagen, origen, raiz, deDanada, danada] = [10, 11, 12, 13, 14].map((n) => hace(3, n))
+  await poner(`${imagen}.json`, datos(imagen, { origen, raiz }))
+  await poner(`${imagen}.jpg`, 'imagen')
+  await poner(`${imagen}.jpg.huella`, 'chatgpt')
+  for (const id of [origen, raiz, deDanada]) await poner(`${id}.json`, datos(id))
+  await poner(`${danada}.json`, `{"id":"${danada}","origen":"${deDanada}"`)
+  // La que tiene su imagen sin huella, la que tiene algo al lado, y la que dejó algo más en su carpeta.
+  const [sinHuella, conVecino, conAlgoMas] = [20, 21, 22].map((n) => hace(3, n))
+  for (const id of [sinHuella, conVecino, conAlgoMas]) await poner(`${id}.json`, datos(id))
+  await poner(`${sinHuella}.jpg`, 'imagen')
+  await poner(`${conVecino}.png`, 'de alguien')
+  await poner(`pedidos/${conAlgoMas}/dibujo.png`, 'de un motor')
+  // La de hace un rato, que otra Hermit abierta puede tener en su cola; y la de una fecha que aún no llega.
+  for (const id of [hace(0.1, 30), hace(-3, 31)]) await poner(`${id}.json`, datos(id))
+  // Lo que no es de Hermit o no se entiende.
+  const [deOtra, incompleta, carpeta] = [40, 41, 42].map((n) => hace(3, n))
+  await poner(`${deOtra}.json`, datos(hace(3, 60)))
+  await poner(`${incompleta}.json`, JSON.stringify({ id: incompleta }))
+  await mkdir(join(dir, `${carpeta}.json`))
+  await poner('notas.json', '{}')
+  await poner(`pedidos/${hace(3, 50)}/original.png`, 'sin sus datos')
+  const antes = (await readdir(dir, { recursive: true })).filter((n) => !seVan.includes(n) || n === 'pedidos').sort()
+
+  apartarHuerfanas(dir)
+  const quedan = await readdir(dir, { recursive: true })
+  assert.deepEqual(quedan.filter((n) => !n.startsWith(CARPETA_APARTADAS)).sort(), antes)
+  assert.equal(await readFile(join(dir, `${imagen}.jpg`), 'utf8'), 'imagen')
+  // Lo apartado va a la papelera del sistema con el barrido de siempre: nada se borra con `rm`.
+  const recibidas: string[] = []
+  await barrerApartadas([dir], async (rutas) => {
+    recibidas.push(...rutas.map((r) => basename(r)))
+    for (const r of rutas) await rm(r, { recursive: true, force: true })
+    return []
+  })
+  assert.deepEqual(
+    recibidas.sort(),
+    [`${sola}.json`, conReferencia, `${conReferencia}.json`, vacia, `${vacia}.json`].sort()
+  )
+  assert.equal(existsSync(join(dir, CARPETA_APARTADAS)), false)
+  // Otra vez no hay nada que apartar, y sin carpeta tampoco falla.
+  apartarHuerfanas(dir)
+  apartarHuerfanas(join(dir, 'no-existe'))
+  assert.equal(existsSync(join(dir, CARPETA_APARTADAS)), false)
 })
 
 test('deshacer no pisa un archivo que ocupó su sitio: lo apartado sigue apartado', async (t) => {

@@ -89,8 +89,21 @@ export function rutasImagen({
   metadatosEstudio,
   leerImagenEstudio,
   encargos,
+  esperaEnFlow,
+  quitarEncargo,
+  carpetaDePedido,
   apartadas
-}: Pick<EstudioImagenes, 'estudio' | 'minis' | 'metadatosEstudio' | 'leerImagenEstudio' | 'encargos'> & {
+}: Pick<
+  EstudioImagenes,
+  | 'estudio'
+  | 'minis'
+  | 'metadatosEstudio'
+  | 'leerImagenEstudio'
+  | 'encargos'
+  | 'esperaEnFlow'
+  | 'quitarEncargo'
+  | 'carpetaDePedido'
+> & {
   app: string
   apartadas: Apartadero
 }) {
@@ -211,9 +224,10 @@ export function rutasImagen({
       guardar(join(estudio, `${id}.json`), JSON.stringify(imagen))
       return json(res, 200, imagen)
     }
-    // Borrar una del estudio aparta sus archivos (la imagen, su `.huella`, su `.json` y su miniatura) para «Deshacer»
-    // (`server/papelera-imagenes.ts`); su video, si se pasó a video, se queda en «Mis videos». Un pedido sin terminar no
-    // tiene nada que deshacer: lo suyo va a la papelera al momento.
+    // Borrar una del estudio aparta sus archivos (la imagen, su `.huella`, su `.json`, su miniatura y la carpeta de su
+    // pedido) para «Deshacer» (`server/papelera-imagenes.ts`); su video, si se pasó a video, se queda en «Mis videos». Un
+    // pedido sin terminar no tiene nada que deshacer: lo suyo va a la papelera al momento. El que espera en la fila de
+    // Google Flow sale de ella; de mirar si espera a quitarlo no hay ningún `await`: ninguna cuenta lo toma entre medias.
     const borrarImagen = /^\/api\/flow\/estudio\/(\d{13}-[a-f0-9]{12})\/borrar$/.exec(path)
     if (borrarImagen && metodo === 'POST') {
       const id = borrarImagen[1]
@@ -222,7 +236,7 @@ export function rutasImagen({
         return json(res, 409, {
           error: 'Esta imagen se está usando para una edición. Espera a que termine para borrarla.'
         })
-      if (encargo && encargo.estado !== 'en-fila' && encargo.estado !== 'error')
+      if (encargo && encargo.estado !== 'en-fila' && encargo.estado !== 'error' && !esperaEnFlow(id))
         return json(res, 409, { error: 'Este pedido ya empezó. Podrás borrarlo cuando termine.' })
       const imagen = join(estudio, `${id}.jpg`)
       const terminada = existsSync(`${imagen}.huella`)
@@ -231,7 +245,13 @@ export function rutasImagen({
       try {
         token = apartadas.apartar(
           estudio,
-          [imagen, `${imagen}.huella`, join(estudio, `${id}.json`), join(estudio, 'miniaturas', `${id}.webp`)],
+          [
+            imagen,
+            `${imagen}.huella`,
+            join(estudio, `${id}.json`),
+            join(estudio, 'miniaturas', `${id}.webp`),
+            ...carpetaDePedido(id)
+          ],
           () => apartadasPorToken.delete(token)
         )
       } catch {
@@ -239,7 +259,7 @@ export function rutasImagen({
       }
       apartadasPorToken.set(token, id)
       metadatosEstudio.delete(`${id}.json`)
-      encargos.delete(id)
+      quitarEncargo(id)
       if (!terminada) {
         await apartadas.soltar(token)
         return json(res, 200, { ok: true })
