@@ -8,6 +8,7 @@ import { extname, join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
+import { idioma } from '../shared/idioma.ts'
 import { NOMBRE_AGENTE, proveedorDe } from '../shared/providers.ts'
 import type {
   AdjuntoComunidad,
@@ -115,7 +116,10 @@ interface Opciones {
 export function comunidad(app: string, o: Opciones) {
   const adjuntos = resolve(app, 'data', 'attachments')
 
-  /** Una petición al Worker, con quién eres. */
+  /**
+   * Una petición al Worker, con quién eres y el idioma de la app: en él contesta sus errores, las metas y los avisos. Un
+   * Worker de antes no lee `x-hermit-idioma`, y se enseña lo que mande.
+   */
   async function nube(
     ruta: string,
     init: { metodo?: string; cuerpo?: string | Buffer; tipo?: string } = {}
@@ -129,6 +133,7 @@ export function comunidad(app: string, o: Opciones) {
         method: init.metodo ?? (init.cuerpo === undefined ? 'GET' : 'POST'),
         headers: {
           ...quien,
+          'x-hermit-idioma': idioma() === 'en' ? 'en' : 'es-419',
           ...(init.cuerpo !== undefined ? { 'content-type': init.tipo ?? 'application/json' } : {})
         },
         body: typeof init.cuerpo === 'object' ? new Uint8Array(init.cuerpo) : init.cuerpo,

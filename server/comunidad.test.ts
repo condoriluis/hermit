@@ -31,6 +31,8 @@ registerHooks({
 
 /** Lo que recibe el Worker, y lo que contesta a cada ruta; a lo demás, `{ ok: true }`. */
 const recibido: { ruta: string; cuerpo: unknown }[] = []
+/** El idioma que dice cada petición al Worker, también las que solo leen: `GET /comunidad en`. */
+const idiomas: string[] = []
 const contesta: Record<string, { status: number; cuerpo: string }> = {}
 const abiertos: Server[] = []
 const escuchar = async (f: RequestListener) => {
@@ -50,6 +52,7 @@ before(async () => {
     let cuerpo = ''
     for await (const trozo of req) cuerpo += trozo
     const ruta = new URL(req.url!, 'http://x').pathname
+    idiomas.push(`${req.method} ${ruta} ${req.headers['x-hermit-idioma']}`)
     if (req.method === 'POST') recibido.push({ ruta, cuerpo: JSON.parse(cuerpo) })
     const r = contesta[ruta] ?? { status: 200, cuerpo: '{"ok":true}' }
     res.writeHead(r.status, { 'content-type': 'application/json' }).end(r.cuerpo)
@@ -76,6 +79,7 @@ before(async () => {
 afterEach(() => {
   ponerIdioma('es-419')
   recibido.length = 0
+  idiomas.length = 0
 })
 after(() => {
   for (const s of abiertos) {
@@ -154,6 +158,27 @@ test('un error del Worker sale en el idioma de la app con su clave, y como llega
       assert.deepEqual(await post(ruta, { texto: 'hola' }), { status: 429, ...cuerpo, error: en }, ruta)
     }
   delete contesta['/comunidad/publicar']
+})
+
+test('cada petición al Worker dice el idioma de la app, y el español alargado va como español', async () => {
+  for (const [i, dice] of [
+    ['es-419', 'es-419'],
+    ['en', 'en'],
+    ['es-419-x-largo', 'es-419']
+  ] as const) {
+    idiomas.length = 0
+    ponerIdioma(i)
+    await (await fetch(`${base}/api/comunidad`)).text()
+    await post('/api/comunidad/c/c1/reportar', { motivo: 'Otro' })
+    await (await fetch(`${base}/api/comunidad/archivo?tipo=image/png`, { method: 'POST', body: 'x' })).text()
+    await post('/api/mejoras', { texto: 'hola' })
+    assert.deepEqual(idiomas, [
+      `GET /comunidad ${dice}`,
+      `POST /comunidad/c/c1/reportar ${dice}`,
+      `PUT /comunidad/archivo ${dice}`,
+      `POST /comunidad/publicar ${dice}`
+    ])
+  }
 })
 
 const { chromium } = createRequire(import.meta.url)('playwright-core') as typeof import('playwright-core')
