@@ -23,7 +23,9 @@ export async function mantenerVoz(skills: string) {
     if (await vozResponde()) return
     await new Promise((fin) => {
       const script = join(skills, 'video-base', 'scripts', 'hermit.py')
-      spawn(python, [...BANDERAS, script, 'calentar-voz'], { stdio: 'ignore', windowsHide: true }).once('error', fin).once('exit', fin)
+      spawn(python, [...BANDERAS, script, 'calentar-voz'], { stdio: 'ignore', windowsHide: true })
+        .once('error', fin)
+        .once('exit', fin)
     })
   } finally {
     mirando = false
