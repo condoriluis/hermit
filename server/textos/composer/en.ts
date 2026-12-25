@@ -16,7 +16,7 @@ export const en: Textos<typeof es> = {
   sinAcabarTope: (falta, veces) =>
     `The video is still unfinished (missing: ${falta.join(', ')}), and Hermit has already asked the agent to continue ${veces} times in a row. Tell it how to proceed.`,
   pausaDisco: (gb) =>
-    `Only ${gb} GB free on the disk where your videos are, and one render takes up several: free up space and click “Continue”.`,
+    `Only ${gb} GB free on the disk where your videos are, and one render takes up several: free up space and click “Resume”.`,
   pausaError: (titulo, error) => `“${titulo}”: ${error}`,
   pausaDetenido: (titulo) => `“${titulo}”: it stopped`,
   esperaCompactacion: 'Wait for the chat summary to finish.',
