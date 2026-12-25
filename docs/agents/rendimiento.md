@@ -764,12 +764,29 @@ rondas. A 4× sin GPU casi todo es pintar: sirve para comparar, no dice cómo va
 | Acercar y alejar con el zoom |                42 |                           8 |
 
 - Del arrastre del cabezal al cuadro pintado: 50 ms de mediana, 83 de p95 y 100 el peor, en 50 saltos.
-- **La onda de un audio desaparece al acercar el zoom.** `OndaClip` hace un lienzo tan ancho como el clip, y Chromium no
-  dibuja uno de más de 65.535 píxeles de pantalla: la pista queda en una franja blanca. Con el zoom a tope le pasa a todo
-  audio de más de 68 s (34 s en una pantalla al doble). Además pide la onda otra vez cada vez que el clip vuelve a verse:
-  de 81 a 241 peticiones en 24 pasos de zoom, y hasta 56 MB de lienzos (198 a doble densidad).
-- Un prototipo con baldosas de 1.024 px, solo las visibles, y la onda guardada en la página: ni franja ni peticiones
-  repetidas, 2 MB de lienzos en vez de 56, y el zoom de 44 a 47 cuadros/s (3 rondas alternadas). No está en la app.
+- **La onda de un audio desaparecía al acercar el zoom** (#545, ya corregido). `OndaClip` hacía un lienzo tan ancho como el
+  clip, y Chromium no dibuja uno de más de 65.535 píxeles de pantalla: la pista quedaba en una franja blanca. Con el zoom a
+  tope le pasaba a todo audio de más de 68 s (34 s en una pantalla al doble). Además pedía la onda otra vez cada vez que el
+  clip volvía a verse.
+- Ahora la onda va en lienzos de 1.200 px como mucho, solo los que tocan lo visible, y se guarda una vez por página
+  (`web/src/ondas.ts`). 24 pasos de Ctrl+rueda en el Editor entero, con React de producción, 60 clips y 10 audios; mediana y
+  extremos de 5 o 6 rondas alternadas en la misma sesión:
+
+  | Qué                           |              Antes |              Ahora |
+  | ----------------------------- | -----------------: | -----------------: |
+  | Cuadros/s                     | 54,3 (51,9 a 55,3) | 53,7 (51,3 a 55,5) |
+  | Cuadros/s, a densidad 2       | 53,5 (50,6 a 54,1) | 54,4 (49,6 a 56,9) |
+  | Cuadros/s, CPU 4× más lenta   | 11,2 (11,1 a 12,0) | 11,7 (11,3 a 12,2) |
+  | Script de los 24 pasos        | 395 ms (362 a 436) | 346 ms (332 a 353) |
+  | Ondas pedidas en los 24 pasos |    251 (245 a 251) |                  0 |
+  | Lienzos, densidad 1 y 2       |      4,8 y 14,9 MB |       2,0 y 6,6 MB |
+
+  El zoom va igual de fluido, no más: lo que se gana es que la onda se ve siempre y no se vuelve a pedir.
+- La URL de una onda no dice la versión del archivo. El Editor la vuelve a pedir (`revisarOndas`) cuando pudo cambiar: al
+  empezar o acabar un turno del agente, al leer otra vez el proyecto, al deshacer un turno y al volver a la ventana. Quien
+  reemplace un audio por otro camino tiene que llamarla.
+- A densidades fraccionarias (Windows al 125 o 150 %) Chromium dibuja los lienzos chicos corridos medio píxel, algo borrosos.
+  Ya pasaba a poco zoom; ahora pasa a cualquiera, porque ninguno es enorme.
 - El servidor no se detuvo más de 17 ms en 3 vueltas de `npm run medir-editor`, y la tira tras un recorte tardó 5 ms.
 - Nada de esto pide Rust: lo lento del Editor es estilo, composición y pintura del navegador.
 
