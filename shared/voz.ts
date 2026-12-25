@@ -45,9 +45,14 @@ export type EleccionMusica = { tipo: 'auto' } | { tipo: 'pista'; pista: PistaMus
  * con su ruta absoluta y «Sin música» lo dice explícito — hay estilos donde la música va de serie. En las demás,
  * solo cabe «Automática» (la sintetizada del estilo) o ninguna.
  */
-export function lineaMusica(card: Pick<Card, 'musica' | 'musicaPistas'>, musica?: EleccionMusica, carpeta?: string): string {
+export function lineaMusica(
+  card: Pick<Card, 'musica' | 'musicaPistas'>,
+  musica?: EleccionMusica,
+  carpeta?: string
+): string {
   if (!card.musica || !musica) return ''
-  if (!card.musicaPistas) return musica.tipo === 'ninguna' ? '' : 'Música: de fondo, sintetizada y libre de derechos, bajo la voz.'
+  if (!card.musicaPistas)
+    return musica.tipo === 'ninguna' ? '' : 'Música: de fondo, sintetizada y libre de derechos, bajo la voz.'
   if (musica.tipo === 'ninguna') return 'Música: ninguna — el video va sin música de fondo.'
   if (musica.tipo === 'pista') {
     const p = musica.pista
@@ -65,7 +70,9 @@ export function trozosParaVoz(texto: string, max: number): string[] {
     .split(/\n\s*\n/)
     .map((p) => p.trim())
     .filter(Boolean)
-    .flatMap((p) => (p.length <= max ? [p] : (p.match(/[^.!?…]+(?:[.!?…]+["»”)]*\s*|$)/g) ?? [p]).map((f) => f.trim()).filter(Boolean)))
+    .flatMap((p) =>
+      p.length <= max ? [p] : (p.match(/[^.!?…]+(?:[.!?…]+["»”)]*\s*|$)/g) ?? [p]).map((f) => f.trim()).filter(Boolean)
+    )
   const trozos: string[] = []
   for (const p of piezas) {
     const ultimo = trozos.at(-1)
@@ -76,7 +83,9 @@ export function trozosParaVoz(texto: string, max: number): string[] {
 }
 
 /** El audio de un WAV PCM: su formato y sus muestras. Un WAV de una API que se manda a trozos no dice su tamaño: se toma hasta el final. */
-export function pcmDeWav(b: Uint8Array): { frecuencia: number; canales: number; bits: number; datos: Uint8Array } | null {
+export function pcmDeWav(
+  b: Uint8Array
+): { frecuencia: number; canales: number; bits: number; datos: Uint8Array } | null {
   if (b.length < 44) return null
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength)
   const txt = (o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3])
@@ -84,16 +93,30 @@ export function pcmDeWav(b: Uint8Array): { frecuencia: number; canales: number; 
   let formato: { frecuencia: number; canales: number; bits: number } | null = null
   for (let o = 12; o + 8 <= b.length; ) {
     const tam = v.getUint32(o + 4, true)
-    if (txt(o) === 'fmt ') formato = { canales: v.getUint16(o + 10, true), frecuencia: v.getUint32(o + 12, true), bits: v.getUint16(o + 22, true) }
+    if (txt(o) === 'fmt ')
+      formato = {
+        canales: v.getUint16(o + 10, true),
+        frecuencia: v.getUint32(o + 12, true),
+        bits: v.getUint16(o + 22, true)
+      }
     // Uno que se manda a trozos dice 0 o el máximo: se toma hasta el final.
-    if (txt(o) === 'data') return formato && { ...formato, datos: b.subarray(o + 8, tam && o + 8 + tam <= b.length ? o + 8 + tam : b.length) }
+    if (txt(o) === 'data')
+      return (
+        formato && { ...formato, datos: b.subarray(o + 8, tam && o + 8 + tam <= b.length ? o + 8 + tam : b.length) }
+      )
     o += 8 + tam + (tam % 2)
   }
   return null
 }
 
 /** Un WAV PCM con estas muestras seguidas, y `silencio` segundos callados entre una y otra. */
-export function wavDePcm(trozos: Uint8Array[], frecuencia: number, canales = 1, bits = 16, silencio = 0): Uint8Array<ArrayBuffer> {
+export function wavDePcm(
+  trozos: Uint8Array[],
+  frecuencia: number,
+  canales = 1,
+  bits = 16,
+  silencio = 0
+): Uint8Array<ArrayBuffer> {
   const porMuestra = canales * (bits / 8)
   const callado = new Uint8Array(Math.round(silencio * frecuencia) * porMuestra)
   const partes = trozos.flatMap((t, i) => (i ? [callado, t] : [t]))
@@ -125,7 +148,10 @@ export function wavDePcm(trozos: Uint8Array[], frecuencia: number, canales = 1, 
  * lleva «Current» entre los dos. Lo de arriba («Current voice», los filtros) no es de ningún grupo y no cuenta.
  */
 export function vocesDelPanel(texto: string): VozStudio[] {
-  const r = texto.split('\n').map((l) => l.trim()).filter(Boolean)
+  const r = texto
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
   const voces: VozStudio[] = []
   const vistas = new Set<string>()
   let grupo = ''
@@ -150,46 +176,163 @@ export function vocesDelPanel(texto: string): VozStudio[] {
  * voz»). Lo que no está aquí se queda como viene.
  */
 const PALABRAS: Record<string, string> = {
-  quiet: 'tranquila', intimate: 'íntima', warm: 'cálida', approachable: 'cercana', gentle: 'suave', relaxed: 'relajada',
-  direct: 'directa', helpful: 'servicial', cool: 'fresca', confident: 'segura', clear: 'clara', energetic: 'enérgica',
-  colorful: 'colorida', crisp: 'nítida', eager: 'entusiasta', friendly: 'amable', deep: 'profunda', velvety: 'aterciopelada',
-  light: 'ligera', precise: 'precisa', calm: 'calmada', comforting: 'reconfortante', engaging: 'cautivadora',
-  professional: 'profesional', empathetic: 'empática', conversational: 'conversacional', poised: 'serena',
-  resonant: 'resonante', soothing: 'relajante', bright: 'brillante', upbeat: 'alegre', breathy: 'susurrante',
-  firm: 'firme', smooth: 'suave', mature: 'madura', youthful: 'juvenil', casual: 'casual', lively: 'animada',
-  informative: 'informativa', knowledgeable: 'experta', easygoing: 'tranquila', excitable: 'entusiasta', forward: 'directa',
-  even: 'pareja', gravelly: 'rasposa', breezy: 'fresca', 'easy-going': 'tranquila', natural: 'natural', engaged: 'atenta', 'laid-back': 'relajada',
-  chill: 'tranquila', character: 'personaje', 'character-voice': 'personaje', entertainment: 'entretenimiento',
-  'social-media': 'redes', medium: 'media', soft: 'suave', serious: 'seria', authoritative: 'con autoridad', narration: 'narración',
-  narrative: 'narración', storytelling: 'narración', news: 'noticias', calmada: 'calmada', male: 'hombre', female: 'mujer',
-  old: 'mayor', young: 'joven', 'middle-aged': 'edad media', middle_aged: 'edad media', 'middle aged': 'edad media', adult: 'edad media', classy: 'elegante', cute: 'tierna', pleasant: 'agradable',
-  sassy: 'atrevida', australian: 'australiana', hyped: 'emocionada', rough: 'áspera', formal: 'formal', mexico: 'latina',
-  spain: 'de España', colombia: 'colombiana', argentina: 'argentina', chile: 'chilena', peru: 'peruana', venezuela: 'venezolana', senior: 'mayor', child: 'infantil', teen: 'adolescente', neutral: 'neutra', funny: 'graciosa',
-  happy: 'alegre', sad: 'triste', angry: 'enojada', dramatic: 'dramática', emotional: 'emotiva', expressive: 'expresiva',
-  social_media: 'redes', 'social media': 'redes', characters: 'personajes', characters_animation: 'personajes', narrative_story: 'narración',
-  conversational_ai: 'asistente', entertainment_tv: 'televisión', advertisement: 'anuncios', educational: 'educativa',
-  informative_educational: 'educativa', podcast: 'pódcast', audiobook: 'audiolibro', gaming: 'videojuegos', asmr: 'ASMR',
-  spanish: 'español', english: 'inglés', mexican: 'latina', latin: 'latina', american: 'estadounidense', british: 'británica',
-  argentine: 'argentina', colombian: 'colombiana', peninsular: 'de España', castilian: 'de España', 'latin american': 'latina'
+  quiet: 'tranquila',
+  intimate: 'íntima',
+  warm: 'cálida',
+  approachable: 'cercana',
+  gentle: 'suave',
+  relaxed: 'relajada',
+  direct: 'directa',
+  helpful: 'servicial',
+  cool: 'fresca',
+  confident: 'segura',
+  clear: 'clara',
+  energetic: 'enérgica',
+  colorful: 'colorida',
+  crisp: 'nítida',
+  eager: 'entusiasta',
+  friendly: 'amable',
+  deep: 'profunda',
+  velvety: 'aterciopelada',
+  light: 'ligera',
+  precise: 'precisa',
+  calm: 'calmada',
+  comforting: 'reconfortante',
+  engaging: 'cautivadora',
+  professional: 'profesional',
+  empathetic: 'empática',
+  conversational: 'conversacional',
+  poised: 'serena',
+  resonant: 'resonante',
+  soothing: 'relajante',
+  bright: 'brillante',
+  upbeat: 'alegre',
+  breathy: 'susurrante',
+  firm: 'firme',
+  smooth: 'suave',
+  mature: 'madura',
+  youthful: 'juvenil',
+  casual: 'casual',
+  lively: 'animada',
+  informative: 'informativa',
+  knowledgeable: 'experta',
+  easygoing: 'tranquila',
+  excitable: 'entusiasta',
+  forward: 'directa',
+  even: 'pareja',
+  gravelly: 'rasposa',
+  breezy: 'fresca',
+  'easy-going': 'tranquila',
+  natural: 'natural',
+  engaged: 'atenta',
+  'laid-back': 'relajada',
+  chill: 'tranquila',
+  character: 'personaje',
+  'character-voice': 'personaje',
+  entertainment: 'entretenimiento',
+  'social-media': 'redes',
+  medium: 'media',
+  soft: 'suave',
+  serious: 'seria',
+  authoritative: 'con autoridad',
+  narration: 'narración',
+  narrative: 'narración',
+  storytelling: 'narración',
+  news: 'noticias',
+  calmada: 'calmada',
+  male: 'hombre',
+  female: 'mujer',
+  old: 'mayor',
+  young: 'joven',
+  'middle-aged': 'edad media',
+  middle_aged: 'edad media',
+  'middle aged': 'edad media',
+  adult: 'edad media',
+  classy: 'elegante',
+  cute: 'tierna',
+  pleasant: 'agradable',
+  sassy: 'atrevida',
+  australian: 'australiana',
+  hyped: 'emocionada',
+  rough: 'áspera',
+  formal: 'formal',
+  mexico: 'latina',
+  spain: 'de España',
+  colombia: 'colombiana',
+  argentina: 'argentina',
+  chile: 'chilena',
+  peru: 'peruana',
+  venezuela: 'venezolana',
+  senior: 'mayor',
+  child: 'infantil',
+  teen: 'adolescente',
+  neutral: 'neutra',
+  funny: 'graciosa',
+  happy: 'alegre',
+  sad: 'triste',
+  angry: 'enojada',
+  dramatic: 'dramática',
+  emotional: 'emotiva',
+  expressive: 'expresiva',
+  social_media: 'redes',
+  'social media': 'redes',
+  characters: 'personajes',
+  characters_animation: 'personajes',
+  narrative_story: 'narración',
+  conversational_ai: 'asistente',
+  entertainment_tv: 'televisión',
+  advertisement: 'anuncios',
+  educational: 'educativa',
+  informative_educational: 'educativa',
+  podcast: 'pódcast',
+  audiobook: 'audiolibro',
+  gaming: 'videojuegos',
+  asmr: 'ASMR',
+  spanish: 'español',
+  english: 'inglés',
+  mexican: 'latina',
+  latin: 'latina',
+  american: 'estadounidense',
+  british: 'británica',
+  argentine: 'argentina',
+  colombian: 'colombiana',
+  peninsular: 'de España',
+  castilian: 'de España',
+  'latin american': 'latina'
 }
 
 /** Los usos con que AI Studio agrupa sus voces, como sustantivos: valen igual para una voz de hombre que de mujer. */
 const GRUPOS: Record<string, string> = {
-  tutor: 'Tutoría', 'commercial voiceover': 'Locución comercial', instructional: 'Instrucción', podcast: 'Pódcast',
-  storyteller: 'Narración', 'digital assistant': 'Asistente digital', 'call center': 'Centro de llamadas',
-  concierge: 'Recepción', 'tech support': 'Soporte técnico', professional: 'Profesional'
+  tutor: 'Tutoría',
+  'commercial voiceover': 'Locución comercial',
+  instructional: 'Instrucción',
+  podcast: 'Pódcast',
+  storyteller: 'Narración',
+  'digital assistant': 'Asistente digital',
+  'call center': 'Centro de llamadas',
+  concierge: 'Recepción',
+  'tech support': 'Soporte técnico',
+  professional: 'Profesional'
 }
 
 /** El tono de una voz, del más grave al más agudo, como lo dice AI Studio («Medium-low pitch»). */
 export const TONOS = ['grave', 'media', 'aguda'] as const
 export type Tono = (typeof TONOS)[number]
 const TONO: Record<string, { texto: string; tono: Tono }> = {
-  deep: { texto: 'muy grave', tono: 'grave' }, 'very low': { texto: 'muy grave', tono: 'grave' }, low: { texto: 'grave', tono: 'grave' },
-  'medium-low': { texto: 'media grave', tono: 'grave' }, medium: { texto: 'media', tono: 'media' },
-  'medium-high': { texto: 'media aguda', tono: 'aguda' }, high: { texto: 'aguda', tono: 'aguda' }, 'very high': { texto: 'muy aguda', tono: 'aguda' },
+  deep: { texto: 'muy grave', tono: 'grave' },
+  'very low': { texto: 'muy grave', tono: 'grave' },
+  low: { texto: 'grave', tono: 'grave' },
+  'medium-low': { texto: 'media grave', tono: 'grave' },
+  medium: { texto: 'media', tono: 'media' },
+  'medium-high': { texto: 'media aguda', tono: 'aguda' },
+  high: { texto: 'aguda', tono: 'aguda' },
+  'very high': { texto: 'muy aguda', tono: 'aguda' },
   // Las voces de antes lo dicen así: «Soft · Higher pitch».
-  lower: { texto: 'grave', tono: 'grave' }, 'lower middle': { texto: 'media grave', tono: 'grave' }, middle: { texto: 'media', tono: 'media' },
-  'upper middle': { texto: 'media aguda', tono: 'aguda' }, higher: { texto: 'aguda', tono: 'aguda' }
+  lower: { texto: 'grave', tono: 'grave' },
+  'lower middle': { texto: 'media grave', tono: 'grave' },
+  middle: { texto: 'media', tono: 'media' },
+  'upper middle': { texto: 'media aguda', tono: 'aguda' },
+  higher: { texto: 'aguda', tono: 'aguda' }
 }
 
 const primeraMayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -216,10 +359,15 @@ export function comoSuena(descripcion: string): { texto: string; tono?: Tono } {
   const partes = descripcion.split('·').map((parte) => {
     const p = parte.trim().replace(/\.$/, '')
     const t = /^(.+?)\s+pitch$/i.exec(p)
-    if (t && TONO[t[1].toLowerCase()]) return (tono = TONO[t[1].toLowerCase()].tono), TONO[t[1].toLowerCase()].texto
+    if (t && TONO[t[1].toLowerCase()]) return ((tono = TONO[t[1].toLowerCase()].tono), TONO[t[1].toLowerCase()].texto)
     const y = /^([\w-]+) and ([\w-]+)$/i.exec(p)
     if (y) return primeraMayuscula(`${palabraEnEspanol(y[1])} y ${palabraEnEspanol(y[2])}`)
-    return primeraMayuscula(p.split(/\s*,\s*/).map(palabraEnEspanol).join(', '))
+    return primeraMayuscula(
+      p
+        .split(/\s*,\s*/)
+        .map(palabraEnEspanol)
+        .join(', ')
+    )
   })
   tono ??= /\b(deep|low)\b/i.test(descripcion) ? 'grave' : /\bhigh\b/i.test(descripcion) ? 'aguda' : undefined
   return { texto: partes.filter(Boolean).join(' · '), ...(tono ? { tono } : {}) }
@@ -230,10 +378,14 @@ export function comoSuena(descripcion: string): { texto: string; tono?: Tono } {
  * la hay en inglés; en español hay que generarla.
  */
 export const muestraDeStudio = (nombre: string) =>
-  ANTIGUAS.has(nombre.toLowerCase()) ? `https://www.gstatic.com/aistudio/voices/samples/${nombre}.wav` : `https://www.gstatic.com/aistudio/voices/samples/daikon/en-us-${nombre.toLowerCase()}.wav`
+  ANTIGUAS.has(nombre.toLowerCase())
+    ? `https://www.gstatic.com/aistudio/voices/samples/${nombre}.wav`
+    : `https://www.gstatic.com/aistudio/voices/samples/daikon/en-us-${nombre.toLowerCase()}.wav`
 /** Las 30 voces de antes de Gemini 3.8 (Kore, Puck…): su muestra está en otra carpeta. */
 const ANTIGUAS = new Set(
-  'zephyr puck charon kore fenrir leda orus aoede callirrhoe autonoe enceladus iapetus umbriel algieba despina erinome algenib rasalgethi laomedeia achernar alnilam schedar gacrux pulcherrima achird zubenelgenubi vindemiatrix sadachbia sadaltager sulafat'.split(' ')
+  'zephyr puck charon kore fenrir leda orus aoede callirrhoe autonoe enceladus iapetus umbriel algieba despina erinome algenib rasalgethi laomedeia achernar alnilam schedar gacrux pulcherrima achird zubenelgenubi vindemiatrix sadachbia sadaltager sulafat'.split(
+    ' '
+  )
 )
 
 /** Lo que se compara al buscar: sin mayúsculas ni acentos. */
@@ -255,7 +407,10 @@ export function encaja(busqueda: string, textos: string[]): boolean {
  * las 3 por grupo que enseña sin filtro). Cada una es su nombre y debajo cómo suena; la de arriba («Current voice») no.
  */
 export function vocesDeLista(texto: string): { nombre: string; descripcion: string }[] {
-  const r = texto.split('\n').map((l) => l.trim()).filter(Boolean)
+  const r = texto
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
   const voces: { nombre: string; descripcion: string }[] = []
   for (let i = 0; i < r.length; i++) {
     if (r[i] === 'Current' || !/^[\p{L}][\p{L}\p{N}' -]*$/u.test(r[i])) continue
@@ -270,9 +425,13 @@ export function vocesDeLista(texto: string): { nombre: string; descripcion: stri
  * Las voces del menú: las de los grupos (con su uso), con el género que dicen las listas filtradas, y detrás las que
  * solo salen en esas listas, en «Más voces».
  */
-export function juntarVoces(grupos: VozStudio[], porGenero: Partial<Record<'mujer' | 'hombre', { nombre: string; descripcion: string }[]>>): VozStudio[] {
+export function juntarVoces(
+  grupos: VozStudio[],
+  porGenero: Partial<Record<'mujer' | 'hombre', { nombre: string; descripcion: string }[]>>
+): VozStudio[] {
   const genero = new Map<string, 'mujer' | 'hombre'>()
-  for (const [g, voces] of Object.entries(porGenero) as ['mujer' | 'hombre', { nombre: string }[]][]) for (const v of voces) genero.set(v.nombre, g)
+  for (const [g, voces] of Object.entries(porGenero) as ['mujer' | 'hombre', { nombre: string }[]][])
+    for (const v of voces) genero.set(v.nombre, g)
   const conGenero = (v: VozStudio): VozStudio => (genero.has(v.nombre) ? { ...v, genero: genero.get(v.nombre)! } : v)
   const vistas = new Set(grupos.map((v) => v.nombre))
   const mas = (Object.entries(porGenero) as ['mujer' | 'hombre', { nombre: string; descripcion: string }[]][])
