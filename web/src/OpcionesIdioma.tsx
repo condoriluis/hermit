@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import type { Idioma } from '../../shared/idioma.ts'
-import { IDIOMAS_A_ELEGIR } from '../../shared/venta.ts'
+import { IDIOMAS_A_ELEGIR } from '../../shared/idiomas-a-elegir.ts'
 import { api } from './api'
 import { Picker } from './Composer'
 import { Icono } from './Iconos'

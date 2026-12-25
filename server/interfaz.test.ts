@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
+import { build as armar } from 'esbuild'
 import { build, type Rolldown } from 'vite'
 import { ponerIdioma } from '../shared/idioma.ts'
 import { estaticos } from './estaticos.ts'
@@ -155,5 +156,29 @@ test('la página armada no pide nada a otro servidor para dibujarse, y trae la l
   assert.ok(
     output.some((o) => o.fileName === letra),
     `${letra} no va con la página`
+  )
+})
+
+// Como arma el servidor `scripts/compilar.mjs`, que se niega si queda un paquete que no va en la app.
+test('el servidor de la app que se vende no importa Vite', async () => {
+  const { metafile } = await armar({
+    entryPoints: [fileURLToPath(new URL('index.ts', import.meta.url))],
+    outfile: 'sin-escribir.mjs',
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'esm',
+    target: 'node24',
+    packages: 'external',
+    define: { __VENTA__: 'true', __NUBE__: '""' },
+    minifySyntax: true,
+    metafile: true,
+    logLevel: 'silent'
+  })
+  const importa = Object.values(metafile.outputs).flatMap((o) => o.imports.map((i) => i.path))
+  assert.ok(importa.includes('ws'), 'la lista de lo que importa no está vacía')
+  assert.deepEqual(
+    importa.filter((p) => /vite/.test(p)),
+    []
   )
 })

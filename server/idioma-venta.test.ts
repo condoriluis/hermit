@@ -12,7 +12,7 @@ import type { Contexto } from './rutas/contexto.ts'
 test('en la app que se vende, cambiar el idioma es una ruta que no existe, y arranca en español', async (t) => {
   ;(globalThis as { __VENTA__?: boolean }).__VENTA__ = true
   const { idioma } = await import('../shared/idioma.ts')
-  const { IDIOMAS_A_ELEGIR } = await import('../shared/venta.ts')
+  const { IDIOMAS_A_ELEGIR } = await import('../shared/idiomas-a-elegir.ts')
   const { arrancarIdioma } = await import('./idioma.ts')
   const { encontrar } = await import('./rutas.ts')
   const { rutasSistemaOpciones } = await import('./rutas/sistema.ts')
