@@ -40,7 +40,7 @@ export const Carteles = memo(function Carteles({
   acciones: AccionesCartel
 }) {
   const { estante: t } = useTextos('marco')
-  // Al desplazarlas, las que pasan bajo el cursor no arrancan su video.
+  // Al desplazarlas, las que pasan bajo el cursor no arrancan su video; los botones de los grupos sí responden.
   const rejilla = useRef<HTMLDivElement>(null)
   useDesplazando(rejilla)
   // Un grupo por tipo de producción; los grupos sin carteles no salen.
@@ -61,7 +61,7 @@ export const Carteles = memo(function Carteles({
   }, [claveActiva])
   if (!activo) return null
   return (
-    <div className="estantes" ref={rejilla}>
+    <div className="estantes">
       {grupos.length > 1 && (
         <div className="estantes-filtro" role="group" aria-label={t.tipo}>
           {grupos.map(([g, lista]) => {
@@ -81,7 +81,12 @@ export const Carteles = memo(function Carteles({
           })}
         </div>
       )}
-      <div className="cards" role="region" aria-label={t.estilosDe(t.grupos[activo[0].produce ?? 'herramientas'])}>
+      <div
+        className="cards"
+        ref={rejilla}
+        role="region"
+        aria-label={t.estilosDe(t.grupos[activo[0].produce ?? 'herramientas'])}
+      >
         {activo[1].map((c) => (
           <Cartel
             key={c.id}
