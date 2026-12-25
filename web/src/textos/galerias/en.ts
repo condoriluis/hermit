@@ -17,7 +17,7 @@ export const en: Textos<typeof es> = {
       vertical: 'Vertical · TikTok, Reels, and Shorts',
       horizontal: 'Horizontal · YouTube and non-vertical videos'
     },
-    ritmo: 'Posting pace',
+    ritmo: 'Publishing schedule',
     ritmoAyuda: 'How many videos go out and how often, on TikTok, Instagram, and YouTube',
     eliminarProgramados: (n) => `Delete the ones already scheduled (${cifra(n)})`,
     eliminarAyuda: 'Removes them from your disk, not from social media',
