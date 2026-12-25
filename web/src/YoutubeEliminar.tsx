@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { VideoParaYoutube } from '../../shared/youtube'
 import { api } from './api'
 import { Confirm } from './Confirm'
+import { useTextos } from './idioma'
 import { emitir } from './senales'
 
 /** Limpieza local de MP4 terminados en YouTube: confirmación, Papelera y actualización de las galerías. */
@@ -16,6 +17,7 @@ export function YoutubeEliminar({
   disabled?: boolean
   onEliminar(r: { borrados: number; quedan: number; motivo?: string }): void | Promise<void>
 }) {
+  const t = useTextos('youtube')
   const [confirmar, setConfirmar] = useState(false)
   const candidatos = videos.filter((v) => v.eliminable)
   if (!candidatos.length) return null
@@ -24,15 +26,15 @@ export function YoutubeEliminar({
       <button
         className={individual ? 'ghost small' : 'boton'}
         disabled={disabled}
-        title="Envía los archivos locales a la Papelera de reciclaje"
+        title={t.eliminarAyuda}
         onClick={() => setConfirmar(true)}
       >
-        {individual ? 'Eliminar del disco' : `Eliminar subidos del disco (${candidatos.length})`}
+        {individual ? t.eliminarUno : t.eliminarVarios(candidatos.length)}
       </button>
       {confirmar && (
         <Confirm
-          title={`¿Eliminar ${candidatos.length === 1 ? '1 video' : `${candidatos.length} videos`} del disco?`}
-          action="Enviar a la Papelera"
+          title={t.eliminarPregunta(candidatos.length)}
+          action={t.eliminarAccion}
           danger
           onClose={() => setConfirmar(false)}
           onConfirm={async () => {
@@ -43,14 +45,8 @@ export function YoutubeEliminar({
             await onEliminar(r)
           }}
         >
-          <p>
-            Se enviarán a la Papelera de reciclaje los archivos de video que ya se subieron a YouTube, incluidos los
-            programados. La publicación de YouTube conserva su miniatura, descripción y fecha.
-          </p>
-          <p>
-            Se conservan el guion, las miniaturas y los materiales del proyecto. Los archivos con subidas incompletas o
-            trabajos en curso se quedan.
-          </p>
+          <p>{t.eliminarQue}</p>
+          <p>{t.eliminarQueda}</p>
         </Confirm>
       )}
     </>
