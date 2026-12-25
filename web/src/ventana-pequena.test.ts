@@ -2,8 +2,11 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
+import { build } from 'esbuild'
 import { type Browser, chromium, type Page } from 'playwright-core'
 import { chromiumDelSistema } from '../../server/chromium.ts'
+import { IDIOMAS, ponerIdioma } from '../../shared/idioma.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * Lo que no se puede perder en una ventana pequeña: los botones de «Exportar» y los de la ventana. Se mide en un Chromium
@@ -64,6 +67,68 @@ test('«Exportar»: el título y los botones quedan a la vista, y se llega al ú
     // El último campo va al final: para llegar a él, Playwright desplaza los campos.
     for (const s of ['.modal h2', '.modal-actions .ghost', '.modal-actions .primary', '.rec-campo:last-child button'])
       await assert.doesNotReject(alcanzar(s), `${s} en ${ancho}×${alto}`)
+  }
+})
+
+/** El diálogo de verdad, abierto sobre un proyecto, en el idioma de `window.idioma`. */
+const DIALOGO = `
+import { useEffect, useRef } from 'react'
+import { createRoot } from 'react-dom/client'
+import { ponerIdioma } from '../../shared/idioma'
+import { ConExport, DialogoExport } from './ExportarClips'
+ponerIdioma(window.idioma)
+const datos = { proyecto: '/p', modo: 'clips', clips: [], estado: { estado: 'nada' }, audios: [] }
+function Pagina() {
+  const abrir = useRef(null)
+  useEffect(() => abrir.current(), [])
+  return <ConExport donde={{ sesion: 's' }} datos={datos} formato="vertical" estadoGuardado="guardado" onGuardarAhora={async () => true} abrir={abrir}>
+    <DialogoExport />
+  </ConExport>
+}
+createRoot(document.getElementById('root')).render(<Pagina />)
+`
+
+test('el diálogo «Exportar» de verdad: el título, el último campo y los dos botones, al alcance en cada idioma', {
+  skip
+}, async (contexto) => {
+  contexto.after(() => ponerIdioma('es-419'))
+  const { outputFiles } = await build({
+    stdin: { contents: DIALOGO, resolveDir: import.meta.dirname, loader: 'tsx' },
+    bundle: true,
+    write: false,
+    outdir: 'sin-escribir',
+    jsx: 'automatic',
+    logLevel: 'silent',
+    external: ['*.ttf', '*.woff2', '*.svg', '*.png', '*.webp'],
+    define: { 'import.meta.env': '{}' }
+  })
+  const js = outputFiles.find((f) => f.path.endsWith('.js'))!.text
+  for (const idioma of IDIOMAS) {
+    ponerIdioma(idioma)
+    const t = textos('linea').exportar
+    for (const [ancho, alto] of VENTANAS) {
+      const donde = `${idioma} en ${ancho}×${alto}`
+      await dibujar(ancho, alto, `<div id="root"></div><script>window.idioma = '${idioma}'</script>`)
+      await pagina.addScriptTag({ content: js })
+      assert.equal(await pagina.locator('.modal h2').innerText(), t.titulo, donde)
+      assert.equal(await pagina.locator('.modal-actions .primary').innerText(), t.ahora('MP4'), donde)
+      for (const s of [
+        '.modal h2',
+        '.modal-actions .ghost',
+        '.modal-actions .primary',
+        '.rec-campo:last-child button:last-child'
+      ])
+        await assert.doesNotReject(alcanzar(s), `${s} ${donde}`)
+      // Nada se corta: cada texto cabe en su caja y el diálogo no se desplaza de lado.
+      const cortados = await pagina
+        .locator('.modal *')
+        .evaluateAll((l) =>
+          l
+            .filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline')
+            .map((e) => e.textContent)
+        )
+      assert.deepEqual(cortados, [], donde)
+    }
   }
 })
 

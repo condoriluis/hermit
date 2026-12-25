@@ -4,6 +4,7 @@ import { CapaEfectos } from './EfectosEncima'
 import { medidaDeLienzo } from './efectos-encima'
 import { CapaImagenes, MandosImagen, type PropsEncima } from './ImagenesEncima'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import { clamp, mmss } from '../../shared/formato'
 import { crearReloj, type MonitorDeVideo, type Reloj, useTiempo } from './Monitor'
 import { moverBarra } from './barra-progreso'
@@ -228,6 +229,7 @@ export function MonitorRecortes(props: {
   /** La voz generada como está en la edición: sus escenas suenan con el MP4 de su voz, y una línea sin regenerar calla. */
   voces?: VocesProyecto
 }) {
+  const t = useTextos('linea')
   const { datos, ajustes } = props
   const [sonando, setSonando] = useState(false)
   const [termino, setTermino] = useState(false)
@@ -1317,7 +1319,7 @@ export function MonitorRecortes(props: {
       <section
         className="estudio-centro estudio-video estudio-video-clips"
         style={props.visible === false ? { display: 'none' } : undefined}
-        aria-label="El video de los clips"
+        aria-label={t.monitor}
       >
         {props.medios}
         {/* El monitor y el inspector: en una ventana estrecha se apilan; el panel Medios sigue a la izquierda. */}
@@ -1349,7 +1351,7 @@ export function MonitorRecortes(props: {
                             src={f.url}
                             allow="autoplay"
                             sandbox="allow-scripts allow-same-origin"
-                            title="Video en vivo"
+                            title={t.videoEnVivo}
                             className={f === mo.marcos.actual ? undefined : 'monitor-nuevo'}
                           />
                         )
@@ -1527,18 +1529,16 @@ export function MonitorRecortes(props: {
                   )}
                   {enVivo && mo?.motor?.armando && (
                     <span className="monitor-aviso">
-                      <span className="spinner" /> Actualizando
+                      <span className="spinner" /> {t.actualizando}
                     </span>
                   )}
-                  {props.videoOculto && <div className="monitor-vacio">Pista de video oculta</div>}
+                  {props.videoOculto && <div className="monitor-vacio">{t.videoOculto}</div>}
                   {!reproduciendo && !termino && !props.videoOculto && prog.length > 0 && (
                     <span className="monitor-play">
                       <Icono de="play" />
                     </span>
                   )}
-                  {termino && (
-                    <div className="monitor-vacio">Fin del video · «Exportar MP4» genera el archivo final</div>
-                  )}
+                  {termino && <div className="monitor-vacio">{t.finDelVideo}</div>}
                   <VeloExport />
                 </div>
                 {!reproduciendo && !props.videoOculto && tamMonitor.w > 0 && (
@@ -1562,12 +1562,12 @@ export function MonitorRecortes(props: {
               <button
                 className="transporte-play"
                 disabled={!prog.length}
-                title="Reproducir o pausar (clic en el video)"
+                title={t.reproducir}
                 onClick={reproduciendo ? parar : () => empezar(termino ? 0 : relojV.get())}
               >
                 <Icono de={reproduciendo ? 'pausa' : 'play'} />
               </button>
-              <div className="rec-progreso" title="Ir a este segundo" onClick={irAlProgreso}>
+              <div className="rec-progreso" title={t.irAlSegundo} onClick={irAlProgreso}>
                 <div ref={barra} />
               </div>
               <span className="transporte-reloj mono small">
@@ -1587,7 +1587,7 @@ export function MonitorRecortes(props: {
             </div>
           </div>
           {props.inspector && (
-            <aside className="rec-inspector" aria-label="Inspector de propiedades">
+            <aside className="rec-inspector" aria-label={t.inspector}>
               {props.inspector}
             </aside>
           )}

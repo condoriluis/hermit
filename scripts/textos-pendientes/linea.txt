@@ -1,8 +1,0 @@
-web/src/ExportarClips.tsx
-web/src/LineaDeTiempo.tsx
-web/src/PildoraGuardado.tsx
-web/src/PistaVoz.tsx
-web/src/RecortesClip.tsx
-web/src/SelectorDeVideo.tsx
-web/src/guardado.ts
-web/src/recortes-datos.ts

@@ -52,6 +52,9 @@ import { videoPedido } from './biblioteca-imagenes'
 import { fuentesDelDoc } from '../../shared/recortes-acciones'
 import type { EdicionConFuentes } from '../../shared/recortes-juntar'
 import { recordar } from './recordado'
+import { textoDe } from './edicion'
+import { useIdioma } from './idioma'
+import { textos } from './textos/index.ts'
 import type { Tira } from '../../shared/tiras'
 
 /**
@@ -114,8 +117,7 @@ export type SnapshotConFuentes = EdicionConFuentes
 const esAbsoluta = (r: string) => /^([a-zA-Z]:)?[\\/]/.test(r)
 
 /** Las transiciones que el Inspector ofrece: el corte y las del menú. Las que salieron de él conservan su nombre. */
-export const TRANSICIONES: [string, string][] = [['', 'Corte'], ...TRANSICIONES_MENU]
-const NOMBRE = new Map(TRANSICIONES_UI)
+export const TRANSICIONES: [string, string][] = [...TRANSICIONES_UI.filter(([id]) => !id), ...TRANSICIONES_MENU]
 
 const fmt = (n: number) => `${n.toFixed(1)} s`
 
@@ -141,6 +143,8 @@ const leerSnapInicial = () => {
  */
 export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) {
   const clave = params(base)
+  // `errorGuardado` se dice en el idioma de ahora. Nada de lo que guarda o lee depende de él.
+  useIdioma()
   /** La edición que se ve. Vive fuera de React (`guardado.ts`): cerrar el Editor no se lleva lo que falte por guardar. */
   const [primera] = useState(() => nuevaCopia(clave, base, leerSnapInicial()))
   const copiaRef = useRef(primera)
@@ -286,7 +290,14 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
     return () => clearTimeout(id)
   }, [datos, dirty, state.dragBase, saving, state.present, guardarAhora])
 
-  const estadoGuardado: EstadoGuardado = saving ? 'guardando' : saveError ? 'error' : dirty ? 'pendiente' : 'guardado'
+  const errorGuardado = saveError === undefined ? '' : textoDe(saveError)
+  const estadoGuardado: EstadoGuardado = saving
+    ? 'guardando'
+    : errorGuardado
+      ? 'error'
+      : dirty
+        ? 'pendiente'
+        : 'guardado'
 
   /**
    * Cambia a otro video del proyecto. Lee el suyo, guarda lo pendiente del que se ve y solo entonces pasa: si no se pudo
@@ -399,7 +410,7 @@ export function useRecortes(base: Donde, recargarClave = 0, preferido?: string) 
     arrastrando,
     dirty,
     estadoGuardado,
-    errorGuardado: saveError,
+    errorGuardado,
     guardarAhora,
     mutar,
     setAjustes,
@@ -442,10 +453,18 @@ export function posiciones(
     return {
       id: e.id,
       marca: dos(i + 1),
-      nombre: nombreDeClip(e.c.nombre, ajustes),
       desde: S[i],
       hasta: S[i] + e.d,
-      title: `${e.c.nombre} · ${e.c.tipo === 'imagen' ? '' : `${fmt(e.c.duracion)} de clip, `}${fmt(e.d)} en el video\n${e.segs.length > 1 ? `${e.segs.length} tramos\n` : ''}\nClic: marca de corte · Supr: quitar el bloque · ⋮ de la unión: su transición`,
+      // Los dos se arman al leerlos: el Editor recuerda los bloques, y así dicen siempre el idioma de ahora.
+      get nombre() {
+        return nombreDeClip(e.c.nombre, ajustes)
+      },
+      get title() {
+        const t = textos('linea')
+        const { nombre, tipo, duracion } = e.c
+        const mide = tipo === 'imagen' ? t.clipFoto(nombre, fmt(e.d)) : t.clipVideo(nombre, fmt(duracion), fmt(e.d))
+        return `${mide}\n${e.segs.length > 1 ? `${t.clipTramos(e.segs.length)}\n` : ''}\n${t.clipAyuda}`
+      },
       ...(fuente ? { tira: { ...fuente, segs: e.segs, reversa: e.reversa, congelarEn: e.congelarEn } } : {}),
       ...(badges ? { badge: badges } : {}),
       // Una foto se ve en su bloque, repetida a lo largo, como la tira de un video (Spec 15.I).
@@ -460,5 +479,4 @@ export function posiciones(
 }
 
 /** El nombre de la transición de la unión tras el clip `i` (su bloque es el i-ésimo de `escenas`). */
-export const nombreUnion = (transicion: string | undefined) =>
-  transicion ? (NOMBRE.get(transicion) ?? transicion) : 'Corte'
+export const nombreUnion = (transicion = '') => TRANSICIONES_UI.find(([id]) => id === transicion)?.[1] ?? transicion

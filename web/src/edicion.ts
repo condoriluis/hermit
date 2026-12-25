@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { enIdioma } from '../../server/textos/index.ts'
 import type { EstadoGuardado } from '../../shared/editor-clips'
+import { type Dato, mensaje } from '../../shared/errores.ts'
+import { alCambiarIdioma } from '../../shared/idioma.ts'
 import { api, bajarArchivo, ErrorApi } from './api'
 import { urlSesion } from './archivos'
+import { useIdioma } from './idioma'
 import { emitir, escuchar } from './senales'
+import { textos } from './textos/index.ts'
 
 /**
  * La edición a mano de un video (`public/edicion.json`, V8): una sola copia por hilo, de la que salen los paneles que la
@@ -31,6 +36,17 @@ export type Edicion = { subtitulos?: SubEdicion; escenas?: Record<string, { entr
 /** Un cambio parte de la edición que recibe, no de la que se veía: si algo falla, se repite sobre otra más nueva. */
 export type CambioEdicion = (e: Edicion) => Edicion
 
+/**
+ * Lo que dice algo que falló, en el idioma de ahora. Se guarda el error y no su frase, y se lee al enseñarlo: uno del
+ * servidor con su `clave` cambia de idioma con la app, y uno sin ella sale como llegó.
+ */
+export function textoDe(e: unknown): string {
+  if (!(e instanceof ErrorApi)) return mensaje(e)
+  return enIdioma(e.message, { clave: e.clave, datos: e.datos?.datos as Dato[] | undefined })
+}
+/** Por qué no se guardó, dicho al leerlo. Dos motivos son el mismo si son la misma función, no por lo que dicen. */
+type Motivo = () => string
+
 /** Lo que se sabe de la edición de un hilo. */
 type CopiaEdicion = {
   sessionId: string
@@ -53,24 +69,28 @@ type CopiaEdicion = {
   /** El guardado en camino. */
   guardado?: Promise<boolean>
   /** Por qué no se guardó lo último que se intentó. */
-  fallo: string
+  fallo?: Motivo
   /** Por qué el servidor no aceptó un cambio, que ya se quitó: reintentarlo no serviría. Queda hasta que se vea. */
-  rechazo: string
+  rechazo?: Motivo
   /** Lo que dicen los paneles: el fallo o el rechazo, hasta que otro guardado o, si fue al leer, otra lectura valga. */
-  error: string
+  error?: Motivo
   /** Cómo se pone al día cada panel abierto. */
   paneles: Set<() => void>
   /** El panel que cambió algo por última vez: solo él dice el error. Si se cerró, lo dice uno de los que se abran. */
   autor?: () => void
 }
-export const SIN_LEER = 'No se pudo leer la edición guardada.'
-const SIN_GUARDAR = `${SIN_LEER} El cambio no se guardó: inténtalo otra vez.`
+/** Al día con el idioma: `Editor.tsx` la lee al dibujar. */
+export let SIN_LEER = textos('linea').sinLeer
+alCambiarIdioma(() => {
+  SIN_LEER = textos('linea').sinLeer
+})
+const sinGuardar: Motivo = () => textos('linea').sinLeerNiGuardar
 
 const copias = new Map<string, CopiaEdicion>()
 function copiaDe(sessionId: string): CopiaEdicion {
   let c = copias.get(sessionId)
   if (!c) {
-    c = { sessionId, actual: {}, pendientes: [], alDia: false, fallo: '', rechazo: '', error: '', paneles: new Set() }
+    c = { sessionId, actual: {}, pendientes: [], alDia: false, paneles: new Set() }
     copias.set(sessionId, c)
   }
   return c
@@ -113,7 +133,7 @@ function leer(c: CopiaEdicion): Promise<boolean> {
       if (leida === undefined) return false
       c.leida = leida ?? {}
       c.actual = conPendientes(c)
-      if (c.error === SIN_GUARDAR) c.error = ''
+      if (c.error === sinGuardar) c.error = undefined
       return true
     })
   c.lectura = esta
@@ -126,20 +146,20 @@ function alMonitor(c: CopiaEdicion) {
   emitir('edicion-viva', { sessionId: c.sessionId, edicion: c.actual })
 }
 
-function fallar(c: CopiaEdicion, motivo: string): false {
+function fallar(c: CopiaEdicion, motivo: Motivo): false {
   c.fallo = c.error = motivo
   mostrar(c)
   return false
 }
 
 /** Lo que la persona puede hacer con un cambio que el servidor no aceptó (los topes, los de `edicionValida`, etapas.ts). */
-function porQueNo(ed: Edicion, e: ErrorApi): string {
+function porQueNo(ed: Edicion, e: ErrorApi): Motivo {
   const frases = ed.subtitulos?.frases ?? []
   const larga = Math.max(0, ...frases.map((f) => f.palabras.length))
-  if (frases.length > 500) return `Son ${frases.length} líneas y caben 500: junta algunas o importa menos.`
-  if (larga > 60) return `Hay una línea de ${larga} palabras y caben 60: divídela en dos.`
-  if (frases.some((f) => !f.palabras.length)) return 'Una línea no puede quedar sin texto: para quitarla, elimínala.'
-  return /edicion\.json/.test(e.message) ? 'Ese valor no se puede guardar en este video. Prueba con otro.' : e.message
+  if (frases.length > 500) return () => textos('linea').muchasLineas(frases.length)
+  if (larga > 60) return () => textos('linea').lineaLarga(larga)
+  if (frases.some((f) => !f.palabras.length)) return () => textos('linea').lineaVacia
+  return () => (/edicion\.json/.test(e.message) ? textos('linea').valorNoVale : textoDe(e))
 }
 
 /**
@@ -167,7 +187,7 @@ async function mandar(c: CopiaEdicion, cambios: CambioEdicion[]): Promise<void> 
 async function enviar(c: CopiaEdicion): Promise<boolean> {
   // Un reintento lee siempre: desde el fallo, otro pudo guardar lo suyo, aunque un panel ya hubiera releído.
   if (c.fallo) c.alDia = false
-  c.fallo = ''
+  c.fallo = undefined
   let todo = true
   while (c.pendientes.length && c.espera === undefined) {
     // Una lectura en camino puede traer lo que acaba de guardar otro.
@@ -177,7 +197,7 @@ async function enviar(c: CopiaEdicion): Promise<boolean> {
       if (!(await leer(c))) {
         c.apartados = true
         c.actual = conPendientes(c)
-        return fallar(c, SIN_GUARDAR)
+        return fallar(c, sinGuardar)
       }
       mostrar(c)
     }
@@ -187,7 +207,7 @@ async function enviar(c: CopiaEdicion): Promise<boolean> {
     const visto = c.paneles.size && c.error === c.rechazo
     const antes = c.rechazo
     const { leida } = c
-    c.rechazo = ''
+    c.rechazo = undefined
     try {
       await mandar(c, enviados)
     } catch (e) {
@@ -198,7 +218,7 @@ async function enviar(c: CopiaEdicion): Promise<boolean> {
       c.sinVer = true
       // Lo que se cambió mientras y ya tocaba guardar aún no se ha intentado.
       if (c.pendientes.some((p) => !enviados.includes(p)) && c.espera === undefined) continue
-      return fallar(c, String((e instanceof ErrorApi && e.datos?.error) || 'No se pudo guardar'))
+      return fallar(c, () => (e instanceof ErrorApi && e.datos?.error ? textoDe(e) : textos('linea').noSePudoGuardar))
     }
     if (c.rechazo) {
       // Lo rechazado se quita también de la vista en vivo.
@@ -261,7 +281,8 @@ function cambiarEdicion(sessionId: string, fn: CambioEdicion, autor?: () => void
  */
 export function useEdicion(sessionId: string) {
   const [ed, setEd] = useState<Edicion | null>()
-  const [error, setError] = useState('')
+  const [error, setError] = useState<Motivo>()
+  useIdioma()
   const yo = useRef<() => void>(undefined)
 
   useEffect(() => {
@@ -270,7 +291,7 @@ export function useEdicion(sessionId: string) {
     const ver = () => {
       setEd(c.leida ? c.actual : null)
       if (!c.autor || !c.paneles.has(c.autor)) c.autor = ver
-      setError(c.autor === ver ? c.error : '')
+      setError(() => (c.autor === ver ? c.error : undefined))
     }
     yo.current = ver
     c.paneles.add(ver)
@@ -295,14 +316,14 @@ export function useEdicion(sessionId: string) {
   }, [sessionId])
 
   const cambiar = useCallback((fn: CambioEdicion) => setEd(cambiarEdicion(sessionId, fn, yo.current)), [sessionId])
-  return { ed, error, cambiar }
+  return { ed, error: error?.() ?? '', cambiar }
 }
 
 /** La persona ya vio por qué no se aceptó su cambio. */
 export function rechazoVisto(sessionId: string | undefined) {
   const c = sessionId === undefined ? undefined : copias.get(sessionId)
   if (!c) return
-  c.rechazo = ''
+  c.rechazo = undefined
   soltar(c)
   avisar()
 }
@@ -314,6 +335,6 @@ export function useEstadoEdicion(sessionId: string | undefined) {
     const c = copia()
     return c?.guardado ? 'guardando' : c?.fallo ? 'error' : c?.pendientes.length ? 'pendiente' : 'guardado'
   })
-  const fallo = useSyncExternalStore(oir, () => copia()?.fallo ?? '')
-  return { estado, fallo, rechazo: useSyncExternalStore(oir, () => copia()?.rechazo ?? '') }
+  const fallo = useSyncExternalStore(oir, () => copia()?.fallo?.() ?? '')
+  return { estado, fallo, rechazo: useSyncExternalStore(oir, () => copia()?.rechazo?.() ?? '') }
 }
