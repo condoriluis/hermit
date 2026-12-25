@@ -1,3 +1,4 @@
+import type { IdiomaPieza } from '../idioma.ts'
 import { textos } from '../textos/index.ts'
 
 /** Lo que produce una card. Sin `produce` no produce nada: es una herramienta («Nuevo estilo»). */
@@ -66,6 +67,11 @@ export interface Card {
    * archivo, un mundo 3D o imágenes fijas: no hay clips que elegir ni que repartir (`video-base/DURACION.md`).
    */
   clips?: boolean
+  /**
+   * En qué idiomas hace sus piezas. Sin esto, solo en español. Con dos, el compositor deja elegir y el primer mensaje
+   * lleva la línea `Idioma:`; su skill enlaza `video-base/IDIOMA.md` (lo mira `npm run comprobar-skills`).
+   */
+  idiomas?: IdiomaPieza[]
   /**
    * Lo que el agente de Claude de esta card no ve: herramientas (`NotebookEdit`, `mcp__21st__bookmark`) o servidores MCP
    * enteros (`mcp__openseo`), también los del usuario. Sale de lo que sus hilos nunca usaron: menos herramientas

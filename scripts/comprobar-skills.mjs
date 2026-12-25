@@ -87,6 +87,19 @@ for (const c of cards) {
 }
 console.log(`· ${cards.length} estilos de video, con los dos formatos`)
 
+// En qué idiomas hace sus piezas cada card (`idiomas`; sin él, solo en español): los que Hermit conoce (`IDIOMAS_PIEZA`,
+// shared/idioma.ts), y con otro además del español, su skill enlaza video-base/IDIOMA.md, que dice qué cambia.
+const conIdiomas = todas.filter((c) => c.idiomas && (!pedidas.length || pedidas.includes(c.skill)))
+for (const c of conIdiomas) {
+  const raros = c.idiomas.filter((i) => !['es-419', 'en'].includes(i))
+  if (raros.length) fallo(`cards.json: ${c.id}`, `Sus idiomas nombran uno que Hermit no conoce: ${raros.join(', ')}`)
+  if (c.idiomas.every((i) => i === 'es-419')) continue
+  const skill = join(SKILLS, c.skill ?? '', 'SKILL.md')
+  if (!existsSync(skill) || !readFileSync(skill, 'utf8').includes('](../video-base/IDIOMA.md)'))
+    fallo(`skills/${c.skill}/SKILL.md`, 'Su card ofrece otro idioma y no enlaza video-base/IDIOMA.md: qué lo sigue.')
+}
+console.log(`· ${conIdiomas.length} cards con más de un idioma`)
+
 // Toda card que ve la gente está también en inglés (`en`, docs/agents/idiomas.md): su título, su descripción y lo demás que
 // se lee, con cada etapa por su `nombre`. Las `soloCreador` se quedan en español.
 const publicas = todas.filter((c) => !c.soloCreador)

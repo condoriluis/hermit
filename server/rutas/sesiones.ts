@@ -15,9 +15,11 @@ import { leerEstudio } from '../../shared/contexto-estudio.ts'
 import { errorDe, mensaje } from '../../shared/errores.ts'
 import { dos } from '../../shared/formato.ts'
 import { paraMandar, salidaDe, sinSalidasLargas } from '../../shared/historial.ts'
+import { IDIOMAS_PIEZA, idiomaDePieza, lineaIdioma, sinLineaIdioma } from '../../shared/idioma.ts'
 import { avisoDeVideos } from '../../shared/limites.ts'
 import { proveedorDe } from '../../shared/providers.ts'
 import { type Card, esDeVideo } from '../../shared/types.ts'
+import { SE_ELIGE } from '../../shared/venta.ts'
 import { carpetasDelHilo, dentroDe, moverProyectos, rutaReal } from '../borrar-hilo.ts'
 import { carpetaDePieza } from '../carpeta-de-pieza.ts'
 import { cardEnPantalla } from '../cards.ts'
@@ -42,8 +44,19 @@ const Crear = Confirmar.extend({
   model: z.string(),
   effort: z.string().optional(),
   text: z.string(),
-  images: z.array(z.string()).optional()
+  images: z.array(z.string()).optional(),
+  idioma: z.enum(IDIOMAS_PIEZA).optional()
 })
+
+/**
+ * El idioma de la pieza, si se elige y la card lo hace, y el mensaje con su línea `Idioma:`. Una que venga pegada de otro
+ * hilo se quita: vale la elegida. Sin idioma, el mensaje sale tal cual.
+ */
+function conIdiomaDePieza(card: Card, input: z.infer<typeof Crear>) {
+  const idioma = SE_ELIGE && input.idioma ? idiomaDePieza(card.idiomas, input.idioma) : undefined
+  if (!idioma) return { text: input.text }
+  return { idioma, text: [sinLineaIdioma(input.text), lineaIdioma(idioma)].filter(Boolean).join('\n\n') }
+}
 
 /** Un lote (`AppNuevo.tsx`): lo mismo, con un enlace por video. */
 const Lote = Crear.extend({ enlaces: z.array(z.string()) })
@@ -64,27 +77,30 @@ export function rutasSesionesCrear(c: Contexto): Ruta[] {
         mkdirSync(card.cwd, { recursive: true })
         // Uno que sale de Ideas se llama como la idea (su línea `Título:`); los demás, como su primer mensaje, hasta que
         // llegue el título corto.
-        const titulo = /^Título: (.+)$/m.exec(input.text)?.[1].trim()
+        const escrito = sinLineaIdioma(input.text)
+        const titulo = /^Título: (.+)$/m.exec(escrito)?.[1].trim()
         const title =
-          (titulo ?? input.text.split('\n')[0]).slice(0, 80) ||
+          (titulo ?? escrito.split('\n')[0]).slice(0, 80) ||
           (input.images?.length ? textos('composer').imagen : cardEnPantalla(card).title)
         // Cada pieza nueva (un video, un artículo) nace con su carpeta, como las de un lote: la skill la crea con el nombre
         // que trae la línea `Carpeta:`. Una card sin `produce` es una herramienta y trabaja en `cwd`, sin carpeta propia.
         const nueva = card.produce ? carpetaDePieza(c.sessions, card, title) : undefined // panel de etapas
+        const { idioma, text: pide } = conIdiomaDePieza(card, input)
         const meta = c.sessions.create({
           cardId: card.id,
           title,
           model: input.model,
           effort: input.effort,
           cwd: card.cwd,
-          carpeta: nueva
+          carpeta: nueva,
+          ...(idioma && { idioma })
         })
         // La ruta completa, no solo el nombre: la carpeta no depende de dónde esté parado el agente.
-        const text = [input.text, nueva && `Carpeta: ${join(card.cwd, nueva)}`].filter(Boolean).join('\n\n')
+        const text = [pide, nueva && `Carpeta: ${join(card.cwd, nueva)}`].filter(Boolean).join('\n\n')
         c.sessions.send(meta.id, text, card.skill ? skillRef(card.skill) : undefined, input.images)
         // El primer mensaje recortado se cambia por un título corto cuando llega, como un renombrado. Nadie lo espera; si
         // falla, o mientras alguien le puso otro nombre, se queda el que tiene. Sin las líneas que añade la app.
-        const pedido = input.text.replace(/^(Formato|Subagentes): .*$/gm, '').trim()
+        const pedido = escrito.replace(/^(Formato|Subagentes): .*$/gm, '').trim()
         if (!titulo && pedido && proveedorDe(input.model) === 'claude')
           void tituloCorto(pedido)
             .then((corto) => corto && c.sessions.meta(meta.id)?.title === title && c.sessions.rename(meta.id, corto))
@@ -109,11 +125,12 @@ export function rutasSesionesCrear(c: Contexto): Ruta[] {
         // Todos los videos del lote copian a la misma carpeta, cada uno con el nombre de la suya.
         if (pideConfirmar(c.sessions, res, input.masDeDos, n)) return true
         mkdirSync(card.cwd, { recursive: true })
+        const { idioma, text: pide } = conIdiomaDePieza(card, input)
         const videos = carpetasDeLote(c.sessions, card, n).map((carpeta, i) => ({
           carpeta,
           title: `${i + 1}/${n} · ${input.enlaces[i].replace(/^https?:\/\/(www\.)?/, '')}`.slice(0, 80),
           text: [
-            input.text,
+            pide,
             `Enlace: ${input.enlaces[i]}`,
             `Lote: video ${i + 1} de ${n}. Carpeta: ${join(card.cwd, carpeta)}`
           ]
@@ -122,7 +139,7 @@ export function rutasSesionesCrear(c: Contexto): Ruta[] {
         }))
         const { cardId, model, effort } = input
         const metas = c.sessions.crearLote(
-          { cardId, model, effort, cwd: card.cwd },
+          { cardId, model, effort, cwd: card.cwd, ...(idioma && { idioma }) },
           videos,
           card.skill ? skillRef(card.skill) : undefined,
           input.images

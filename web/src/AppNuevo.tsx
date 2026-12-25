@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
+import { idiomaDePieza } from '../../shared/idioma.ts'
 import type { Card, Marcas, Model, PistaMusica, Previa, Serie, SessionMeta, VideoHecho } from '../../shared/types'
 import { esDeVideo } from '../../shared/types'
+import { SE_ELIGE } from '../../shared/venta'
 import { api } from './api'
 import { escuchar } from './senales'
 import { CuentaClaude, Requisitos, sinClaudeDe, useCuentasConectadas } from './Opciones'
@@ -36,7 +38,7 @@ import {
 } from './AppBase'
 import { Carteles, type AccionesCartel } from './AppEstante'
 import { Icono, type NombreIcono } from './Iconos'
-import { rico, useTextos } from './idioma'
+import { rico, useIdioma, useTextos } from './idioma'
 import type { FormatoVideo } from '../../shared/recortes'
 
 /** La card que arma un video a mano (Spec 15.I): no tiene skill; abre un Editor vacío en vez del compositor. */
@@ -285,6 +287,12 @@ export function NewSession(props: {
         : 'vertical'
   const formato = formatoReal(formatoEscrito ?? formatos[card.id] ?? formatoPorDefecto, esImagen)
   const formatoActual = formatoOpciones.find((o) => o.valor === formato) ?? formatoOpciones[0]
+  // El idioma de lo que se crea (`video-base/IDIOMA.md`): sin elegir, el de la app. La card recuerda el último. Su línea
+  // `Idioma:` la pone el servidor (`server/rutas/sesiones.ts`).
+  const [idiomas, setIdiomas] = useStored<Record<string, string>>('idiomaPieza', {})
+  const idiomaApp = useIdioma()
+  const idioma = SE_ELIGE ? idiomaDePieza(card.idiomas, idiomas[card.id]) : undefined
+  const soloEspanol = SE_ELIGE && idiomaApp === 'en' && !!card.skill && !!card.produce && !card.idiomas?.includes('en')
   // Los controles del compositor los decide lo que produce la card (`produce`), no sus etapas: el video lleva
   // formato, duración, voz, música e imágenes; las imágenes y las presentaciones llevan formato e imágenes (la
   // proporción de las diapositivas o de cada imagen); el artículo solo el motor de su portada.
@@ -472,6 +480,21 @@ export function NewSession(props: {
               onChange={(f) => setFormatos({ ...formatos, [card.id]: f })}
             />
           )}
+          {idioma && (
+            <Picker
+              flotante
+              className="idioma-picker"
+              label={p.idioma(p.idiomas[idioma])}
+              value={idioma}
+              groups={[
+                {
+                  label: p.idiomaPieza,
+                  options: (card.idiomas ?? []).map((i) => ({ value: i, label: p.idiomas[i] }))
+                }
+              ]}
+              onChange={(i) => setIdiomas({ ...idiomas, [card.id]: i })}
+            />
+          )}
           {conVideo && (
             <Picker
               flotante
@@ -570,13 +593,20 @@ export function NewSession(props: {
         ]
         text = [text, ...pide].filter(Boolean).join('\n\n')
         if (porEnlace) {
-          const metas = await api<SessionMeta[]>('/api/lotes', { cardId: card.id, text, enlaces, images, ...choice })
+          const metas = await api<SessionMeta[]>('/api/lotes', {
+            cardId: card.id,
+            text,
+            enlaces,
+            images,
+            idioma,
+            ...choice
+          })
           return props.onCreated(
             metas[0].id,
             metas.map((m) => m.id)
           )
         }
-        const meta = await api<SessionMeta>('/api/sessions', { cardId: card.id, text, images, ...choice })
+        const meta = await api<SessionMeta>('/api/sessions', { cardId: card.id, text, images, idioma, ...choice })
         props.onCreated(meta.id)
       }}
     />
@@ -659,6 +689,7 @@ export function NewSession(props: {
           {detalle && (
             <>
               <p>{card.description}</p>
+              {soloEspanol && <p>{t.nuevo.soloEspanol}</p>}
               <TusCambios card={card} clave={hilos.map((s) => s.id + s.updatedAt).join()} />
             </>
           )}

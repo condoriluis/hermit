@@ -148,7 +148,8 @@ export const en: Textos<typeof es> = {
     sinVideos: 'No finished videos in this style yet.',
     ocultarFicha: 'Hide the style details',
     verFicha: 'Show the style details',
-    gastaCreditos: 'Made with Google Flow clips: uses credits from your accounts.'
+    gastaCreditos: 'Made with Google Flow clips: uses credits from your accounts.',
+    soloEspanol: 'Spanish only for now'
   },
   manual: {
     nuevo: 'New manual video',
@@ -174,6 +175,9 @@ export const en: Textos<typeof es> = {
     formatoDeLaIdea: 'Set by the idea',
     formatoImagenes: 'The aspect ratio of each image',
     formatoVideo: 'For TikTok or YouTube',
+    idioma: (cual) => `Language: ${cual}`,
+    idiomaPieza: 'The language of what you create',
+    idiomas: { 'es-419': 'Spanish', en: 'English' },
     duracion: (cuanto) => `Length: ${cuanto}`,
     duracionDelMensaje: 'Length: as the message says',
     laDelMensaje: 'As the message says',
