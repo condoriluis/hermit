@@ -22,6 +22,12 @@ El tiempo: todo se ata a la palabra que lo dispara, nunca a cuadros escritos a m
 - **`fundido`** `(f: number, desde: number, hasta: number)`: 0 → 1 → 0: aparece en 5 cuadros desde `desde` y se va en los 5 antes de `hasta`.
 - **`corre`** `(f: number, desde: number, hasta: number, de: number, a: number)`: Un valor que corre de `de` a `a` entre dos cuadros, frenando al llegar: un número, una escala, una posición.
 
+## `src/idioma.ts`
+
+El idioma del video, que lleva las cifras que escribe una pieza.
+
+- **`numero`** `(v: number, decimales = 0)`: Una cifra como se escribe en el idioma del video (12,500.5), con sus decimales: para la de una pieza propia.
+
 ## `src/mundo/encuadra.ts`
 
 Las tomas: qué tiene que verse en cada idea; la cámara sale sola.
