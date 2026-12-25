@@ -6,11 +6,14 @@
  * editor y las flechas de la rejilla. También lo de borrar con «Deshacer» (las que se ocultan, el aviso que espera y a
  * dónde va el foco) y el nombre nuevo.
  */
+import type { Dicho } from '../../shared/errores'
+import { idioma } from '../../shared/idioma'
 import { nombreDeArchivo } from './archivos'
 import { type FiltroForma, FORMA_INICIAL, textoImagenes } from './estudio-imagenes-cabecera'
 import { recordado, recordar } from './recordado'
 import type { VideoParaImagen } from '../../shared/recortes'
 import type { Forma } from './estudio-imagenes-tamano'
+import { textos } from './textos/index.ts'
 
 export type Origen = 'estudio' | 'chat'
 export type FiltroOrigen = 'todas' | Origen
@@ -89,7 +92,7 @@ export const pedirOtraPagina = (p: { completo: boolean; largo: number; limite: n
 
 /** El total de la cabecera: «79 imágenes», o «12 de 79 imágenes» con un filtro o una búsqueda. */
 export const textoCuenta = (total: number, coinciden?: number) =>
-  coinciden === undefined ? textoImagenes(total) : `${coinciden.toLocaleString('es-419')} de ${textoImagenes(total)}`
+  coinciden === undefined ? textoImagenes(total) : textos('imagenes').imagenesDe(coinciden, total)
 
 /**
  * La vecina en el visor y en el editor (`paso` 1 o -1) sobre la lista filtrada y ordenada: su índice; `'cargar'` si
@@ -174,8 +177,23 @@ export interface Borrado {
 }
 
 /** El texto del aviso: «Imagen borrada» o «N imágenes borradas». */
-export const textoBorradas = (n: number) =>
-  n === 1 ? 'Imagen borrada' : `${n.toLocaleString('es-419')} imágenes borradas`
+export const textoBorradas = (n: number) => textos('imagenes').borradas(n)
+
+/** Las pausas de Google Flow: la del estudio y la de su fila. Su primer dato es hasta cuándo, en milisegundos. */
+const PAUSAS = ['imagenes.pausa', 'flow.frenada']
+
+/**
+ * Si un pedido falló porque Google frenó la cuenta, el aviso corto con su hora; si no, `null`. Los pedidos de antes no
+ * traen `clave`: se reconocen por su frase, y la hora se toma de ella.
+ */
+export function avisoDeImagen({ error = '', clave, datos }: Dicho & { error?: string }): string | null {
+  const t = textos('imagenes')
+  const hasta = datos?.[0]
+  if (clave && PAUSAS.includes(clave)) return typeof hasta === 'number' ? t.pausadaHasta(t.hora(hasta)) : t.pausada
+  if (!/actividad inusual|unusual activity|limitó temporalmente/i.test(error)) return null
+  const hora = /(?:después de las|desde las)\s+(\d{1,2}:\d{2}(?:\s*[ap]\.\s*m\.)?)/i.exec(error)?.[1]
+  return hora ? t.pausadaHasta(hora) : t.pausada
+}
 
 /** La lista sin las borradas (o en camino de borrarse). Sin ninguna, la misma lista. */
 export const sinOcultas = <T extends { clave: string }>(lista: T[], ocultas: ReadonlySet<string>): T[] =>
@@ -252,15 +270,16 @@ export const nombreDeVideo = (v: VideoParaImagen) => v.video ?? v.titulo
 
 /** Lo que distingue a un video de otro con el mismo nombre: su hilo (si es uno de varios), su card y cuándo se usó. */
 export function detalleDeVideo(v: VideoParaImagen, ahora = Date.now()): string {
+  const t = textos('imagenes')
   const hoy = new Date(ahora).setHours(0, 0, 0, 0)
   const dia = new Date(v.t).setHours(0, 0, 0, 0)
   const cuando =
     dia >= hoy
-      ? 'Hoy'
+      ? t.hoy
       : dia >= new Date(hoy).setDate(new Date(hoy).getDate() - 1)
-        ? 'Ayer'
-        : new Date(v.t).toLocaleDateString('es-419', { day: 'numeric', month: 'short', year: 'numeric' })
-  return [v.video && v.titulo, v.estilo, cuando, v.exportando && 'Exportando'].filter(Boolean).join(' · ')
+        ? t.ayer
+        : new Date(v.t).toLocaleDateString(idioma(), { day: 'numeric', month: 'short', year: 'numeric' })
+  return [v.video && v.titulo, v.estilo, cuando, v.exportando && t.exportando].filter(Boolean).join(' · ')
 }
 
 /** Los videos que coinciden con lo que se busca, por su nombre, su hilo o su card. */

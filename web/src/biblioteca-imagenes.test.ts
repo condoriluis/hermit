@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { afterEach, test } from 'node:test'
+import { ESTILOS_IMAGEN } from '../../shared/estilos-imagen.ts'
+import { ponerIdioma } from '../../shared/idioma.ts'
 import {
   alBorrar,
   alDeshacer,
+  avisoDeImagen,
   CLAVE_FILTROS,
   claveChat,
   conNombres,
@@ -32,6 +35,9 @@ import {
   vecino,
   videoPedido
 } from './biblioteca-imagenes.ts'
+import { textos } from './textos/index.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 const estudio = (n: number, fecha: number, extra: Partial<Elemento> = {}): Elemento => ({
   clave: `e${n}`,
@@ -337,4 +343,54 @@ test('los videos de «Usar en video»: su nombre, su detalle, la búsqueda y la 
   assert.equal(videoPedido(`#${enlaceAlEditor(uno)}`), undefined)
   assert.equal(videoPedido('#/s/h1/out%2Fa.mp4'), undefined)
   for (const otro of ['#/s/h1', '#/s/h1/out%2Fa.mp4', '#/imagenes', '']) assert.equal(pideImagenes(otro), false, otro)
+})
+
+test('un pedido en pausa enseña su hora en los dos idiomas: de su clave o, si es de antes, de su frase', () => {
+  const hasta = new Date(2026, 5, 20, 14, 5).getTime()
+  // `error` no trae la hora: sale de `datos`.
+  for (const clave of ['imagenes.pausa', 'flow.frenada']) {
+    const pedido = { error: 'Lo que sea.', clave, datos: [hasta] }
+    ponerIdioma('es-419')
+    assert.match(avisoDeImagen(pedido) ?? '', /^Flow pausó la generación\. .* después de las 0?2:05\sp\.\s?m\.\.$/)
+    ponerIdioma('en')
+    assert.match(avisoDeImagen(pedido) ?? '', /^Flow has paused image generation\. .* after 2:05\sPM\.$/)
+  }
+  const deAntes = [
+    'Google Flow limitó temporalmente la generación. Prueba después de las 02:05 p. m. o elige ChatGPT.',
+    'Google Flow limitó temporalmente la generación. Vuelve a probar después de las 02:05 p. m. o elige ChatGPT.',
+    'Flow detectó actividad inusual: prueba desde las 02:05 p. m.'
+  ]
+  for (const error of deAntes) {
+    ponerIdioma('es-419')
+    assert.equal(
+      avisoDeImagen({ error }),
+      'Flow pausó la generación. Puedes volver a probar después de las 02:05 p. m..'
+    )
+    ponerIdioma('en')
+    assert.equal(avisoDeImagen({ error }), 'Flow has paused image generation. You can try again after 02:05 p. m.')
+  }
+  assert.equal(avisoDeImagen({ error: 'Unusual activity' }), 'Flow has temporarily paused image generation.')
+  assert.equal(avisoDeImagen({ error: 'ChatGPT didn’t finish.', clave: 'imagenes.chatgptSinTerminar' }), null)
+  assert.equal(avisoDeImagen({}), null)
+})
+
+test('la biblioteca cuenta, borra y fecha en inglés; los nombres son los de la persona', () => {
+  ponerIdioma('en')
+  assert.equal(textoCuenta(1), '1 image')
+  assert.equal(textoCuenta(1600, 1200), '1,200 of 1,600 images')
+  assert.equal(textoBorradas(1), 'Image deleted')
+  assert.equal(textoBorradas(3), '3 images deleted')
+  const ahora = new Date(2026, 5, 20, 12).getTime()
+  const video = { sesion: 'h', titulo: 'Clips de julio', video: 'día 2', estilo: 'Manual', t: ahora, exportando: true }
+  assert.equal(nombreDeVideo(video), 'día 2')
+  assert.equal(detalleDeVideo(video, ahora), 'Clips de julio · Manual · Today · Exporting')
+  assert.match(detalleDeVideo({ ...video, t: new Date(2025, 0, 3).getTime() }, ahora), /Jan 3, 2025/)
+})
+
+test('en español, el menú de estilos enseña la misma guía que lee el modelo', () => {
+  const { libre, ...estilos } = textos('imagenes').estilos
+  assert.equal(libre, 'Solo tu descripción')
+  for (const [id, texto] of Object.entries(estilos))
+    assert.equal(texto, ESTILOS_IMAGEN[id as keyof typeof estilos].guia)
+  assert.deepEqual(Object.keys(textos('imagenes').estilos), Object.keys(ESTILOS_IMAGEN))
 })

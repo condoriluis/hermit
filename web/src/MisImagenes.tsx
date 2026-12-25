@@ -52,12 +52,11 @@ import {
   formaDe,
   guardarTamano,
   leerTamano,
-  NOMBRE_FORMA,
-  NOMBRE_TAMANO,
   TAMANOS_CELDA,
   type TamanoCelda
 } from './estudio-imagenes-tamano'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import { MetadatosImagen } from './MetadatosImagen'
 import { PasarVideo } from './PasarVideo'
 import { Galeria, usePiezas } from './Piezas'
@@ -154,16 +153,9 @@ function soltar(tokens: TokenBorrado[]) {
 const columnasDe = (rejilla: HTMLElement | null) =>
   rejilla ? getComputedStyle(rejilla).gridTemplateColumns.split(' ').filter(Boolean).length || 1 : 1
 
-const ORIGENES: [FiltroOrigen, string][] = [
-  ['todas', 'Todas'],
-  ['estudio', 'Estudio'],
-  ['chat', 'De chats']
-]
+const ORIGENES: FiltroOrigen[] = ['todas', 'estudio', 'chat']
 const FORMAS: Forma[] = ['cuadrada', 'vertical', 'horizontal']
-const ORDENES: { value: Orden; label: string }[] = [
-  { value: 'nuevas', label: 'Más nuevas primero' },
-  { value: 'antiguas', label: 'Más antiguas primero' }
-]
+const ORDENES: Orden[] = ['nuevas', 'antiguas']
 
 type OpcionVideo = {
   conMusica: boolean
@@ -196,6 +188,8 @@ export function BibliotecaImagenes({
   /** Cuántas hay de los chats y cuántas coinciden con los filtros (sin filtros, `undefined`), para la cabecera. */
   onCuenta?(cuenta: { chats?: number; coinciden?: number }): void
 }) {
+  const t = useTextos('imagenes')
+  const comunes = useTextos('base')
   const { datos, error } = usePiezas(cards, sessions)
   const [guardados, setGuardados] = useState(leerFiltros)
   // Sin el estudio todas son de los chats: el filtro de origen no se ve ni cuenta.
@@ -213,7 +207,7 @@ export function BibliotecaImagenes({
   const [videosHechos, setVideosHechos] = useState<ReadonlySet<string>>(new Set())
   // Las borradas (o en camino) que no se ven, el aviso que aún puede deshacer y los nombres nuevos de esta visita.
   const [ocultas, setOcultas] = useState<ReadonlySet<string>>(new Set())
-  const [aviso, setAviso] = useState<(Borrado & { texto: string }) | null>(null)
+  const [aviso, setAviso] = useState<Borrado | null>(null)
   const avisoActual = useRef(aviso)
   avisoActual.current = aviso
   const borrados = useRef(0)
@@ -425,9 +419,9 @@ export function BibliotecaImagenes({
         marcar(e.clave, false)
         hechas++
       } catch (err) {
-        const texto = mensaje(err, 'No pude pasar la imagen a video.')
+        const texto = mensaje(err, t.noPaso)
         if (hechas)
-          toast.error(`Se pasaron ${hechas === 1 ? '1 imagen' : `${hechas} imágenes`} y falló una`, {
+          toast.error(t.pasaronYFallo(hechas), {
             descripcion: texto
           })
         else toast.error(texto)
@@ -436,8 +430,8 @@ export function BibliotecaImagenes({
     }
     setPasando(new Set())
     if (hechas === lote.length && hechas)
-      toast.success(hechas === 1 ? 'Imagen pasada a video' : `${hechas} imágenes pasadas a video`, {
-        descripcion: 'Ya están en «Mis videos» para programarlas en tus redes.'
+      toast.success(t.pasadas(hechas), {
+        descripcion: t.pasadasAyuda
       })
     emitir('videos')
   }
@@ -460,21 +454,21 @@ export function BibliotecaImagenes({
     setAbriendo(true)
     try {
       const blob = await bajarArchivo(e.src, 'blob').catch(() => {
-        throw new Error('No pude leer la imagen.')
+        throw new Error(t.noLeida)
       })
       const ruta = await subirRuta(new File([blob], e.archivo, { type: blob.type }), e.archivo)
       const subida = await api<ImagenEstudio>('/api/flow/estudio/subir', { ruta, nombre: e.titulo })
       editar(subida.id, e.clave)
     } catch (err) {
-      toast.error(mensaje(err, 'No pude abrir la imagen en el editor.'))
+      toast.error(mensaje(err, t.noAbrioEditor))
     } finally {
       setAbriendo(false)
     }
   }
   const copiarRuta = (ruta: string) =>
     navigator.clipboard.writeText(ruta).then(
-      () => toast.success('Ruta copiada', { descripcion: 'Pégala en un chat para pedirle algo con esta imagen.' }),
-      () => toast.error('No pude copiar la ruta.')
+      () => toast.success(t.rutaCopiada, { descripcion: t.rutaCopiadaAyuda }),
+      () => toast.error(t.rutaSinCopiar)
     )
   // Ir a otra página: el visor se cierra solo al cambiar la URL, y «atrás» vuelve a él.
   const irA = (hash: string) => {
@@ -486,28 +480,28 @@ export function BibliotecaImagenes({
   /** Lo que se puede hacer con una imagen: lo mismo en el menú de su tarjeta y en el visor. */
   const acciones = (e: ImagenBiblioteca, enVisor = false): AccionImagen[] => {
     const todas: (AccionImagen | false | undefined)[] = [
-      { clave: 'ver', texto: 'Ver en grande', icono: 'ojo', soloMenu: true, hacer: () => abrirVisor(e.clave) },
-      { clave: 'descargar', texto: 'Descargar', icono: 'descargar', href: e.src, descarga: e.archivo },
+      { clave: 'ver', texto: t.verEnGrande, icono: 'ojo', soloMenu: true, hacer: () => abrirVisor(e.clave) },
+      { clave: 'descargar', texto: t.descargar, icono: 'descargar', href: e.src, descarga: e.archivo },
       {
         clave: 'editar',
-        texto: abriendo ? 'Abriendo el editor…' : 'Editar con IA',
+        texto: abriendo ? t.abriendoEditor : t.editarConIA,
         icono: 'lapiz',
         desactivada: abriendo,
         hacer: () => void editarConIA(e)
       },
       hecho(e)
-        ? { clave: 'video', texto: 'Ver en Mis videos', icono: 'video', hacer: () => irA('/mis-videos/imagenes') }
+        ? { clave: 'video', texto: t.verEnMisVideos, icono: 'video', hacer: () => irA('/mis-videos/imagenes') }
         : {
             clave: 'video',
-            texto: pasando.has(e.clave) ? 'Pasando a video…' : 'Pasar a video',
+            texto: pasando.has(e.clave) ? t.pasandoAVideo : t.pasarAVideo,
             icono: 'video',
             desactivada: pasando.size > 0,
             hacer: () => setVideoDe([e])
           },
-      { clave: 'usar', texto: 'Usar en video', icono: 'escena', hacer: () => setUsando(e) },
+      { clave: 'usar', texto: t.usarEnVideo, icono: 'escena', hacer: () => setUsando(e) },
       !hecho(e) && {
         clave: 'marcar',
-        texto: marcadas.has(e.clave) ? 'Quitar la marca' : 'Marcar para pasar a video',
+        texto: marcadas.has(e.clave) ? t.quitarLaMarca : t.marcarParaVideo,
         icono: 'palomita',
         soloMenu: true,
         hacer: () => marcar(e.clave, !marcadas.has(e.clave))
@@ -515,7 +509,7 @@ export function BibliotecaImagenes({
       !!e.estudio &&
         !!estudio?.reutilizar && {
           clave: 'reutilizar',
-          texto: 'Reutilizar prompt',
+          texto: t.reutilizarPrompt,
           icono: 'recargar',
           hacer: () => {
             if (verClave) cerrarVisor(false)
@@ -524,25 +518,25 @@ export function BibliotecaImagenes({
         },
       {
         clave: 'renombrar',
-        texto: 'Renombrar',
+        texto: t.renombrar,
         icono: 'texto',
         hacer: () => (enVisor ? setRenombrandoVisor(true) : setRenombrando(e.clave))
       },
       !!e.chat && {
         clave: 'ruta',
-        texto: 'Copiar ruta',
+        texto: t.copiarRuta,
         icono: 'copiar',
         hacer: () => void copiarRuta(e.chat?.ruta ?? '')
       },
       !!e.chat?.sessionId && {
         clave: 'hilo',
-        texto: 'Abrir su hilo',
+        texto: t.abrirHilo,
         icono: 'hilo',
         hacer: () => irA(`/s/${e.chat?.sessionId}/${encodeURIComponent(e.chat?.archivo ?? '')}`)
       },
       {
         clave: 'borrar',
-        texto: 'Borrar',
+        texto: comunes.borrar,
         icono: 'basura',
         peligro: true,
         hacer: () => void borrar([e])
@@ -600,12 +594,12 @@ export function BibliotecaImagenes({
         const token = e.estudio
           ? await estudio?.borrar(e.estudio)
           : (await api<{ deshacer?: string }>('/api/piezas/borrar', { ruta: e.chat?.ruta })).deshacer
-        if (!token) throw new Error('No pude borrar la imagen. Intenta otra vez.')
+        if (!token) throw new Error(t.noBorradaReintenta)
         hechas.push(e.clave)
         tokens.push({ origen: e.origen, token })
       } catch (err) {
         fallidas.push(e.clave)
-        error ||= mensaje(err, 'No pude borrar la imagen.')
+        error ||= mensaje(err, t.noBorrada)
       }
     }
     if (fallidas.length) {
@@ -614,7 +608,7 @@ export function BibliotecaImagenes({
     }
     if (lote.some((e) => e.chat)) emitir('videos')
     if (tokens.length) {
-      const nuevo = { id: ++borrados.current, claves: hechas, tokens, texto: textoBorradas(tokens.length) }
+      const nuevo = { id: ++borrados.current, claves: hechas, tokens }
       const { soltar: anterior } = alBorrar(avisoActual.current, nuevo)
       if (anterior) soltar(anterior.tokens)
       avisoActual.current = nuevo
@@ -622,9 +616,7 @@ export function BibliotecaImagenes({
     }
     if (error)
       toast.error(
-        fallidas.length === lote.length
-          ? error
-          : `No se borraron ${fallidas.length === 1 ? '1 imagen' : `${fallidas.length} imágenes`}`,
+        fallidas.length === lote.length ? error : t.noBorradas(fallidas.length),
         fallidas.length === lote.length ? undefined : { descripcion: error }
       )
   }
@@ -645,7 +637,7 @@ export function BibliotecaImagenes({
         } else await api('/api/piezas/deshacer', { token })
         vuelven.push(a.claves[i])
       } catch (err) {
-        error ||= mensaje(err, 'No pude devolver la imagen.')
+        error ||= mensaje(err, t.noDevuelta)
       }
     }
     // Todas dejan de ocultarse: las que volvieron, y lo que ocupe el sitio de una que no pudo volver.
@@ -713,7 +705,7 @@ export function BibliotecaImagenes({
         const { [e.clave]: _, ...resto } = r
         return resto
       })
-      toast.error(mensaje(err, 'No pude cambiarle el nombre.'))
+      toast.error(mensaje(err, t.noRenombrada))
     }
   }
 
@@ -762,9 +754,9 @@ export function BibliotecaImagenes({
   }, [editando])
 
   function teclaRejilla(e: KeyboardEvent<HTMLUListElement>) {
-    const t = e.target as HTMLElement
-    if (!t.classList.contains('imagen-celda-ver')) return
-    const i = visibles.findIndex((x) => x.clave === t.dataset.clave)
+    const celda = e.target as HTMLElement
+    if (!celda.classList.contains('imagen-celda-ver')) return
+    const i = visibles.findIndex((x) => x.clave === celda.dataset.clave)
     const actual = visibles[i]
     if (!actual) return
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
@@ -802,11 +794,11 @@ export function BibliotecaImagenes({
     <div className="biblioteca-barra">
       <label className="biblioteca-buscar">
         <Icono de="buscar" />
-        <span className="biblioteca-oculto">Buscar imágenes</span>
+        <span className="biblioteca-oculto">{t.buscarImagenes}</span>
         <input
           ref={buscador}
           type="search"
-          placeholder="Buscar por prompt o título"
+          placeholder={t.buscarPor}
           aria-keyshortcuts="/"
           value={busqueda}
           onChange={(e) => {
@@ -821,49 +813,49 @@ export function BibliotecaImagenes({
           }}
         />
         {!busqueda && (
-          <kbd className="biblioteca-atajo" title="Pulsa / para buscar">
+          <kbd className="biblioteca-atajo" title={t.buscarTecla}>
             /
           </kbd>
         )}
       </label>
       {estudio && (
         <Segmento
-          nombre="Origen"
+          nombre={t.origen}
           valor={filtros.origen}
-          opciones={ORIGENES.map(([v, texto]) => ({ valor: v, texto }))}
+          opciones={ORIGENES.map((valor) => ({ valor, texto: t.origenes[valor] }))}
           onCambio={(origen) => cambiarFiltros({ origen })}
         />
       )}
       <Segmento<FiltroForma>
-        nombre="Forma"
+        nombre={t.forma}
         valor={filtros.forma}
         opciones={[
-          { valor: 'todas', texto: 'Todas' },
-          ...FORMAS.map((f) => ({ valor: f, texto: NOMBRE_FORMA[f], icono: f }))
+          { valor: 'todas', texto: t.todas },
+          ...FORMAS.map((f) => ({ valor: f, texto: t.formas[f], icono: f }))
         ]}
         onCambio={(forma) => cambiarFiltros({ forma })}
       />
       <div className="biblioteca-orden">
         <Picker
           abajo
-          nombre="Orden"
-          titulo="Orden"
+          nombre={t.orden}
+          titulo={t.orden}
           value={filtros.orden}
           label={
             <>
               <Icono de="ordenar" />
-              {filtros.orden === 'nuevas' ? 'Más nuevas' : 'Más antiguas'}
+              {t.ordenesCortos[filtros.orden]}
             </>
           }
-          groups={[{ label: 'Orden', options: ORDENES }]}
+          groups={[{ label: t.orden, options: ORDENES.map((value) => ({ value, label: t.ordenes[value] })) }]}
           onChange={(orden) => cambiarFiltros({ orden: orden as Orden })}
         />
       </div>
       <TamanoCeldas
         tamano={tamano}
-        onCambio={(t) => {
-          setTamano(t)
-          guardarTamano(t)
+        onCambio={(nuevo) => {
+          setTamano(nuevo)
+          guardarTamano(nuevo)
         }}
       />
     </div>
@@ -878,57 +870,55 @@ export function BibliotecaImagenes({
       {barra}
       {seleccion.length > 0 && (
         <div className="biblioteca-seleccion" role="status">
-          <span>{seleccion.length === 1 ? '1 marcada' : `${seleccion.length} marcadas`}</span>
+          <span>{t.marcadas(seleccion.length)}</span>
           {seleccion.length < candidatos.length && (
             <button type="button" className="biblioteca-boton" onClick={() => marcarTodas(true)}>
-              Marcar todas
+              {t.marcarTodas}
             </button>
           )}
           <button type="button" className="biblioteca-boton" onClick={() => marcarTodas(false)}>
-            Quitar marcas
+            {t.quitarMarcas}
           </button>
           <button
             type="button"
             className="biblioteca-boton principal"
             disabled={pasando.size > 0}
-            title="Cada una se vuelve un video con acercamiento suave —de 5 a 20 s, con o sin música— y aparece en «Mis videos»"
+            title={t.pasarVariasAyuda}
             onClick={() => setVideoDe(seleccion)}
           >
             <Icono de="video" />
-            {pasando.size ? 'Pasando a video…' : `Pasar a video (${seleccion.length})`}
+            {pasando.size ? t.pasandoAVideo : t.pasarVarias(seleccion.length)}
           </button>
           <button
             type="button"
             className="biblioteca-boton peligro"
             aria-keyshortcuts="Delete"
-            title="Borrar las marcadas (Supr). Podrás deshacerlo."
+            title={t.borrarVariasAyuda}
             onClick={() => void borrar(seleccion)}
           >
             <Icono de="basura" />
-            {`Borrar (${seleccion.length})`}
+            {t.borrarVarias(seleccion.length)}
           </button>
         </div>
       )}
       {error && <p className="bad small">{error}</p>}
       {filtros.origen !== 'chat' && estudio?.pedidos}
       <p id={idAyuda} className="biblioteca-oculto">
-        Flechas para moverte, Intro para abrirla, Espacio para marcarla, punto o la tecla de menú para sus acciones y
-        Suprimir para borrarla, o borrar las marcadas. Control más Z deshace el último borrado. Al renombrarla, Intro
-        guarda y Escape deja el nombre de antes.
+        {t.teclas}
       </p>
       {esperandoTodo ? (
         <p className="muted biblioteca-aviso" role="status">
-          Cargando toda la biblioteca…
+          {t.cargandoTodo}
         </p>
       ) : !listo ? (
         <p className="muted biblioteca-aviso" role="status">
-          Buscando tus imágenes…
+          {t.buscandoImagenes}
         </p>
       ) : sinNada ? (
-        <p className="muted biblioteca-aviso">Aún no hay imágenes. Cada una sale aquí en cuanto su skill la genera.</p>
+        <p className="muted biblioteca-aviso">{t.sinImagenes}</p>
       ) : !lista.length && unida.length ? (
         <div className="biblioteca-vacia">
-          <p>Ninguna imagen coincide</p>
+          <p>{t.ningunaCoincide}</p>
           <button
             type="button"
             className="biblioteca-boton"
@@ -937,14 +927,14 @@ export function BibliotecaImagenes({
               cambiarFiltros({ origen: FILTROS_INICIALES.origen, forma: FILTROS_INICIALES.forma })
             }}
           >
-            Quitar filtros
+            {t.quitarFiltros}
           </button>
         </div>
       ) : (
         <ul
           ref={rejilla}
           className="imagen-galeria"
-          aria-label={`Imágenes: ${cuantas}`}
+          aria-label={t.rejilla(cuantas)}
           data-marcando={marcadas.size > 0 || undefined}
           onKeyDown={teclaRejilla}
         >
@@ -977,14 +967,17 @@ export function BibliotecaImagenes({
                 setMenu(abrir ? e.clave : null)
               }}
               onMedir={(o) =>
-                e.chat && setOrientadas((t) => (t[e.chat?.ruta ?? ''] === o ? t : { ...t, [e.chat?.ruta ?? '']: o }))
+                e.chat &&
+                setOrientadas((antes) =>
+                  antes[e.chat?.ruta ?? ''] === o ? antes : { ...antes, [e.chat?.ruta ?? '']: o }
+                )
               }
             />
           ))}
         </ul>
       )}
       <AvisoDeshacer
-        aviso={aviso}
+        aviso={aviso && { id: aviso.id, texto: textoBorradas(aviso.tokens.length) }}
         segundos={SEGUNDOS_DESHACER}
         onDeshacer={() => void deshacer()}
         onVencer={vencerAviso}
@@ -996,7 +989,7 @@ export function BibliotecaImagenes({
           disabled={!!estudio?.cargando}
           onClick={() => setLimite((l) => l + MAS)}
         >
-          {estudio?.cargando ? 'Cargando…' : 'Mostrar más imágenes'}
+          {estudio?.cargando ? comunes.cargando : t.mostrarMas}
         </button>
       )}
       {enVisor && (
@@ -1024,7 +1017,7 @@ export function BibliotecaImagenes({
       {videoDe && (
         <PasarVideo
           key={videoDe.map((e) => e.clave).join('|')}
-          titulo={videoDe.length === 1 ? 'Pasar a video' : `Pasar ${videoDe.length} imágenes a video`}
+          titulo={videoDe.length === 1 ? t.pasarAVideo : t.pasarVariasTitulo(videoDe.length)}
           muestra={videoDe.length === 1 ? { src: videoDe[0].src, nombre: videoDe[0].archivo } : undefined}
           muestras={videoDe.length > 1 ? videoDe.map((e) => ({ src: e.src, nombre: e.archivo })) : undefined}
           audio={
@@ -1091,20 +1084,21 @@ function Segmento<T extends string>({
  * marcado (`aria-pressed`) y se recuerda en esta computadora (`estudio-imagenes-tamano.ts`).
  */
 export function TamanoCeldas({ tamano, onCambio }: { tamano: TamanoCelda; onCambio(t: TamanoCelda): void }) {
+  const t = useTextos('imagenes')
   return (
     <fieldset className="mis-formas imagen-tamanos">
-      <legend className="biblioteca-oculto">Tamaño de las miniaturas</legend>
-      {TAMANOS_CELDA.map((t) => (
+      <legend className="biblioteca-oculto">{t.tamanoMiniaturas}</legend>
+      {TAMANOS_CELDA.map((cual) => (
         <button
-          key={t}
+          key={cual}
           type="button"
-          className={tamano === t ? 'on' : ''}
-          aria-pressed={tamano === t}
-          aria-label={NOMBRE_TAMANO[t]}
-          title={NOMBRE_TAMANO[t]}
-          onClick={() => onCambio(t)}
+          className={tamano === cual ? 'on' : ''}
+          aria-pressed={tamano === cual}
+          aria-label={t.tamanos[cual]}
+          title={t.tamanos[cual]}
+          onClick={() => onCambio(cual)}
         >
-          <Icono de="cuadrada" className={`ico imagen-tamano-${t}`} />
+          <Icono de="cuadrada" className={`ico imagen-tamano-${cual}`} />
         </button>
       ))}
     </fieldset>
@@ -1155,6 +1149,7 @@ function CeldaImagen({
   onMenu(abrir: boolean): void
   onMedir(forma: Forma): void
 }) {
+  const t = useTextos('imagenes')
   const [entera, setEntera] = useState(false)
   const [lista, setLista] = useState(false)
   const propio = useRef<HTMLButtonElement | null>(null)
@@ -1180,7 +1175,7 @@ function CeldaImagen({
           className="imagen-celda-ver"
           data-clave={e.clave}
           tabIndex={tab ? 0 : -1}
-          aria-label={`Ver imagen: ${e.titulo}`}
+          aria-label={t.verImagen(e.titulo)}
           aria-describedby={ayuda}
           aria-haspopup="dialog"
           onFocus={onFoco}
@@ -1202,10 +1197,10 @@ function CeldaImagen({
           />
           {!lista && <Icono de="imagen" />}
         </button>
-        {e.forma && <span className="video-forma">{NOMBRE_FORMA[e.forma]}</span>}
+        {e.forma && <span className="video-forma">{t.formas[e.forma]}</span>}
         {pasando && (
           <span className="imagen-celda-estado" role="status">
-            Pasando a video…
+            {t.pasandoAVideo}
           </span>
         )}
         {candidata && (
@@ -1214,8 +1209,8 @@ function CeldaImagen({
             className="imagen-check"
             tabIndex={-1}
             checked={marcada}
-            title="Marcarla para pasarla a video"
-            aria-label={`Marcar «${e.titulo}» para pasarla a video`}
+            title={t.marcarla}
+            aria-label={t.marcarEsta(e.titulo)}
             onChange={(ev) => onMarcar(ev.target.checked)}
           />
         )}
@@ -1225,8 +1220,8 @@ function CeldaImagen({
               href={descargar.href}
               download={descargar.descarga}
               tabIndex={-1}
-              title="Descargar"
-              aria-label="Descargar"
+              title={t.descargar}
+              aria-label={t.descargar}
             >
               <Icono de="descargar" />
             </a>
@@ -1235,8 +1230,8 @@ function CeldaImagen({
             <button
               type="button"
               tabIndex={-1}
-              title="Editar con IA"
-              aria-label="Editar con IA"
+              title={t.editarConIA}
+              aria-label={t.editarConIA}
               disabled={editar.desactivada}
               onClick={editar.hacer}
             >
@@ -1246,8 +1241,8 @@ function CeldaImagen({
           <button
             type="button"
             tabIndex={-1}
-            title="Más acciones (.)"
-            aria-label="Más acciones"
+            title={t.masAccionesTecla}
+            aria-label={t.masAcciones}
             aria-haspopup="menu"
             aria-expanded={menuAbierto}
             onClick={() => onMenu(!menuAbierto)}
@@ -1283,9 +1278,9 @@ function CeldaImagen({
         )}
         <span className="imagen-celda-datos">
           {mostrarOrigen && (
-            <span className="imagen-origen" title={e.origen === 'estudio' ? 'Del estudio' : 'De un chat'}>
+            <span className="imagen-origen" title={e.origen === 'estudio' ? t.delEstudio : t.deUnChat}>
               <Icono de={e.origen === 'estudio' ? 'imagen' : 'hilo'} />
-              <span className="biblioteca-oculto">{e.origen === 'estudio' ? 'Del estudio' : 'De un chat'}</span>
+              <span className="biblioteca-oculto">{e.origen === 'estudio' ? t.delEstudio : t.deUnChat}</span>
             </span>
           )}
           <MetadatosImagen
@@ -1312,6 +1307,7 @@ export function MenuAcciones({
   titulo: string
   onCerrar(volver: boolean): void
 }) {
+  const t = useTextos('imagenes')
   const menu = useRef<HTMLDivElement>(null)
   const cerrar = useRef(onCerrar)
   cerrar.current = onCerrar
@@ -1350,7 +1346,7 @@ export function MenuAcciones({
     a.hacer?.()
   }
   return (
-    <div ref={menu} className="imagen-menu" role="menu" aria-label={`Acciones de «${titulo}»`} onKeyDown={tecla}>
+    <div ref={menu} className="imagen-menu" role="menu" aria-label={t.accionesDe(titulo)} onKeyDown={tecla}>
       {acciones.map((a) =>
         a.href ? (
           <a key={a.clave} role="menuitem" href={a.href} download={a.descarga ?? true} onClick={() => onCerrar(true)}>
@@ -1377,13 +1373,12 @@ export function MenuAcciones({
 
 /** «Mis imágenes» (`#/mis-imagenes`): la biblioteca con las de los chats, en su propia página. */
 export function MisImagenes({ cards, sessions }: { cards: Card[]; sessions: SessionMeta[] }) {
+  const t = useTextos('imagenes')
   const [cuenta, setCuenta] = useState<{ chats?: number; coinciden?: number }>({})
   return (
     <Galeria
-      titulo="Mis imágenes"
-      cuenta={
-        cuenta.chats === undefined ? 'Buscando las imágenes terminadas…' : textoCuenta(cuenta.chats, cuenta.coinciden)
-      }
+      titulo={t.misImagenes}
+      cuenta={cuenta.chats === undefined ? t.buscandoTerminadas : textoCuenta(cuenta.chats, cuenta.coinciden)}
     >
       <BibliotecaImagenes cards={cards} sessions={sessions} onCuenta={setCuenta} />
     </Galeria>
