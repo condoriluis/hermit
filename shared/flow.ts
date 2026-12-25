@@ -4,6 +4,9 @@
  * y el reparto de los pedidos entre las cuentas de Google.
  */
 
+import type { Dicho } from './errores.ts'
+import { textos } from './textos/index.ts'
+
 export const MODELOS_IMAGEN = ['Nano Banana 2.1', 'Nano Banana 3', 'Nano Banana Pro', 'Nano Banana 2 Lite']
 /**
  * Google Vids: Omni en el editor de Vids (`server/flow/vids.ts`), con las mismas cuentas y la misma fila que Flow. No
@@ -77,7 +80,7 @@ export const OPCIONES_CLIPS: Record<string, { modelo: string; resolucion?: strin
 
 /** Lo que cuesta un clip de esa opción, para los menús: créditos de Flow, o el cupo de Vids. */
 export const precioClip = (o: { modelo: string; creditos: number }) =>
-  esVids(o.modelo) ? 'cupo de Vids, sin créditos' : `${o.creditos} créditos`
+  esVids(o.modelo) ? textos('flow').cupoDeVids : textos('flow').creditos(o.creditos)
 
 /**
  * La línea del primer mensaje con lo elegido en el menú «Clips». Lo eligió el usuario, así que el tope es lo que cuesta.
@@ -273,11 +276,17 @@ export function gastoDeRechazo(antes: Saldo | null, despues: Saldo | null): numb
  */
 export type FalloLectura = 'sesion' | 'navegador' | 'flow'
 
-/** Lo que se le dice al usuario de cada fallo de lectura. */
-export const FALLO_LECTURA: Record<FalloLectura, string> = {
-  sesion: 'sin sesión de Google',
-  navegador: 'falló el navegador',
-  flow: 'Flow no mostró los créditos'
+/** Lo que se le dice al usuario de cada fallo de lectura, en el idioma de ahora. */
+export const FALLO_LECTURA: Readonly<Record<FalloLectura, string>> = {
+  get sesion() {
+    return textos('flow').lectura.sesion
+  },
+  get navegador() {
+    return textos('flow').lectura.navegador
+  },
+  get flow() {
+    return textos('flow').lectura.flow
+  }
 }
 
 /** Lo que se espera tras cada lectura fallida: el doble cada vez seguida, hasta `LECTURA_ESPERA_MAX`. */
@@ -338,6 +347,8 @@ export interface Descanso {
   motivo: Motivo
   veces?: number
   dicho?: string
+  /** Con qué se vuelve a decir `dicho` en otro idioma. Falta en lo guardado antes y en lo que dijo la página. */
+  dichoDicho?: Dicho
 }
 
 /**
@@ -448,13 +459,6 @@ export const FALLO_TECNICO =
   /no se pudo generar|couldn'?t generate|failed to generate|something went wrong|error (al|durante) gener/i
 export const PALABRAS_POLITICA = /pol[ií]tica|policy|contenido|derechos|inapropiad|prohibid|violat|guideline/i
 export const esFalloTecnico = (mensaje: string) => FALLO_TECNICO.test(mensaje) && !PALABRAS_POLITICA.test(mensaje)
-
-/**
- * El pedido cuesta más que su `tope` de créditos («Cuesta 100 créditos y el tope es 20»): es cosa del pedido, no de la
- * cuenta — todas fallarían igual—, así que no se marca ninguna como frenada ni se pasa a otra: se devuelve el error.
- */
-export const PASA_TOPE = /cuesta\s+\d[\d.,]*\s*cr[eé]ditos?\s+y\s+el\s+tope\s+es/i
-export const esPasaTope = (mensaje: string) => PASA_TOPE.test(mensaje)
 
 /**
  * Cuántas veces Flow puede rechazar por contenido la misma escena antes de que Hermit la deje por perdida. Son tres

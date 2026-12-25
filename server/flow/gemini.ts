@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser, Page } from 'playwright-core'
 import { paginaNueva } from '../chromium.ts'
+import { fallo, frase } from './avisos.ts'
 import { FalloNavegador, SinEmpezar } from './pagina.ts'
 
 /**
@@ -46,8 +47,7 @@ async function ir(page: Page) {
   for (let i = 0; i < 2; i++) {
     await page.goto(URL_GEMINI, { waitUntil: 'domcontentloaded', timeout: 60_000 })
     await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {})
-    if (page.url().startsWith('https://accounts.google.com/'))
-      throw new SinEmpezar('Gemini ya no tiene la sesión de esta cuenta de Google: vuelve a conectarla.', true)
+    if (page.url().startsWith('https://accounts.google.com/')) throw new SinEmpezar(frase('geminiSinSesion'), true)
     if (!page.url().startsWith('https://consent.google.com/')) return
     await page
       .getByRole('button', { name: /accept|aceptar/i })
@@ -144,19 +144,16 @@ export async function generarImagenGemini(
     if (Date.now() >= revisar) {
       revisar = Date.now() + REVISAR
       const texto = (await textoDe(page)).slice(-3000)
-      if (LIMITE.test(texto))
-        throw new LimiteGemini('Gemini frenó a la cuenta por límite de imágenes. No se generó nada.')
-      if (NEGATIVA.test(texto) && !/Creando|Generando|Creating|Generando tu/i.test(texto))
-        throw new Error('Gemini no quiso generar esa imagen (su contenido). No es de la cuenta: cambia el pedido.')
+      if (LIMITE.test(texto)) throw new LimiteGemini(frase('geminiLimite'))
+      if (NEGATIVA.test(texto) && !/Creando|Generando|Creating|Generando tu/i.test(texto)) throw fallo('geminiNoQuiso')
     }
   }
-  if (!(await descargar.isVisible().catch(() => false)))
-    throw new FalloNavegador('Gemini no terminó la imagen a tiempo. No se generó nada.')
+  if (!(await descargar.isVisible().catch(() => false))) throw new FalloNavegador(frase('geminiTarde'))
 
   mkdirSync(bajada, { recursive: true })
   const [descarga] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), descargar.click()])
   const temporal = await descarga.path()
-  if (!temporal) throw new FalloNavegador('La descarga de Gemini no dejó archivo.')
+  if (!temporal) throw new FalloNavegador(frase('geminiSinArchivo'))
   const archivo = join(bajada, 'imagen.jpg')
   copyFileSync(temporal, archivo)
   return archivo

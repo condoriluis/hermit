@@ -7,7 +7,8 @@ import {
   IMAGEN_GEMINI,
   MODELOS_IMAGEN,
   OPCIONES_CLIPS,
-  PERMISO_CREDITOS
+  PERMISO_CREDITOS,
+  precioClip
 } from '../../shared/flow'
 import type { CuentaEnFlow, EstadoFlow, GastoFlow } from '../../shared/types'
 import { api } from './api'
@@ -20,7 +21,9 @@ import { Logo } from './Logos'
 import { toast } from './Toast'
 import type { UsoVoz } from './Voz'
 import { escuchar } from './senales'
-import { IDIOMA } from '../../shared/idioma'
+import { idioma } from '../../shared/idioma'
+import { rico, useIdioma, useTextos } from './idioma'
+import { textos } from './textos'
 
 /**
  * Google Flow en la interfaz (`server/flow/`). En Opciones: usa la cuenta de la voz y las que agregues, y la primera vez
@@ -33,24 +36,26 @@ const POLITICA = 'https://policies.google.com/terms/generative-ai/use-policy'
 
 /** Lo que el usuario confirma, en sus palabras: es lo mismo que Flow pide aceptar al subir una imagen. */
 function AvisoDerechos({ onHecho, onCerrar }: { onHecho(e: EstadoFlow): void; onCerrar(): void }) {
+  const t = useTextos('flow')
   return (
     <Confirm
-      title="Derechos de tus imágenes"
-      action="Confirmo"
+      title={t.derechosTitulo}
+      action={t.derechosConfirmo}
       onConfirm={() => api<EstadoFlow>('/api/flow/ajustes', { derechos: true }).then(onHecho)}
       onClose={onCerrar}
     >
-      Para que el personaje y el estilo salgan iguales, Hermit sube a Google Flow tus imágenes de referencia, y al
-      subirlas acepta en tu nombre lo que Flow pide. Confirma que:
+      {t.derechosAyuda}
       <ul>
-        <li>Tienes los derechos necesarios de las imágenes que mandas, incluido el contenido de menores.</li>
-        <li>No generas contenido que infrinja los derechos de otras personas, ni que engañe, hostigue o dañe.</li>
+        <li>{t.derechosTienes}</li>
+        <li>{t.derechosNoDanas}</li>
         <li>
-          Cumples la{' '}
-          <a href={POLITICA} target="_blank" rel="noreferrer">
-            Política de Uso Prohibido de Google
-          </a>
-          .
+          {rico(t.derechosPolitica, {
+            enlace: (x) => (
+              <a href={POLITICA} target="_blank" rel="noreferrer">
+                {x}
+              </a>
+            )
+          })}
         </li>
       </ul>
     </Confirm>
@@ -59,6 +64,7 @@ function AvisoDerechos({ onHecho, onCerrar }: { onHecho(e: EstadoFlow): void; on
 
 /** Un video que gasta créditos espera aquí a que el usuario lo autorice; sin eso, no se genera nada. */
 export function AvisoFlow() {
+  const t = useTextos('flow')
   const { estado, recibir } = useFlow()
   const [todos, setTodos] = useState(false)
   const aprobado = useRef(false)
@@ -69,17 +75,16 @@ export function AvisoFlow() {
     if (!p || document.hasFocus()) return
     if (encendido('sonido')) sonar()
     void notificar({
-      titulo: 'Google Flow pide permiso',
-      cuerpo: `Un video quiere generar un clip de 8 s con ${p.modelo}. Espera tu autorización.`,
+      titulo: t.permisoTitulo,
+      cuerpo: t.permisoAviso(p.modelo),
       ids: []
     })
   }, [p?.id])
   if (!p) return null
-  const costo = COSTO_VIDEO[p.modelo]
   return (
     <Confirm
-      title="Google Flow pide permiso"
-      action={todos && p.hilo ? 'Permitir los clips' : 'Generar el clip'}
+      title={t.permisoTitulo}
+      action={todos && p.hilo ? t.permitirClips : t.generarClip}
       onConfirm={async () => {
         aprobado.current = true
         try {
@@ -99,12 +104,11 @@ export function AvisoFlow() {
         aprobado.current = false
       }}
     >
-      Un video quiere generar un clip de 8 s con <b>{p.modelo}</b>. Cuesta {costo ? `${costo} créditos` : 'créditos'} y
-      se descuentan de tus cuentas de Google Flow. No se genera nada hasta que lo autorices.
+      {rico(t.permisoTexto(COSTO_VIDEO[p.modelo] ?? 0), { modelo: () => <b>{p.modelo}</b> })}
       {p.hilo && (
         <label className="con-interruptor">
           <input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} />
-          Permitir los clips de este video por 30 min (hasta {PERMISO_CREDITOS} créditos)
+          {t.permisoTodos(PERMISO_CREDITOS)}
         </label>
       )}
     </Confirm>
@@ -115,12 +119,14 @@ export function AvisoFlow() {
 export function useFlow() {
   const [estado, setEstado] = useState<EstadoFlow>()
   const [error, setError] = useState<string>()
+  // Lo que dijo Flow de cada cuenta lo escribe el servidor: con otro idioma se pide otra vez.
+  const idiomaAhora = useIdioma()
   const recibir = (p: Promise<EstadoFlow>) =>
     p.then(
       (n) => (setEstado(n), setError(undefined)),
       (x: Error) => setError(x.message)
     )
-  useEffect(() => void recibir(api('/api/flow')), [])
+  useEffect(() => void recibir(api('/api/flow')), [idiomaAhora])
   // Ocupado (algo genera o espera) se mira seguido; en vacío, cada medio minuto — y nada con la ventana escondida.
   const cada = estado?.pendientes?.length
     ? 2000
@@ -150,61 +156,56 @@ export function useFlow() {
 
 export type UsoFlow = ReturnType<typeof useFlow>
 
-const POR_QUE: Record<NonNullable<CuentaEnFlow['descansa']>['motivo'], string> = {
-  creditos: 'Sin créditos de video',
-  frenada: 'Flow la frenó',
-  sesion: 'Sin sesión',
-  navegador: 'Fallo del navegador',
-  limite: 'Límite de imágenes'
+const hora = (ms: number) => {
+  const i = idioma()
+  return new Date(ms).toLocaleTimeString(i, { hour: i === 'en' ? 'numeric' : '2-digit', minute: '2-digit' })
 }
-const hora = (ms: number) => new Date(ms).toLocaleTimeString(IDIOMA, { hour: '2-digit', minute: '2-digit' })
-const dia = (ms: number) => new Date(ms).toLocaleDateString(IDIOMA, { day: 'numeric', month: 'short' })
+const dia = (ms: number) => new Date(ms).toLocaleDateString(idioma(), { day: 'numeric', month: 'short' })
 
 /** Las imágenes de un gasto, con su motor: «5 imágenes (2 Gemini)»; vacío si no hubo. */
 const imagenes = (g: GastoFlow) => {
   const n = (g.imagenes ?? 0) + (g.gemini ?? 0)
-  return n ? `${n} ${n === 1 ? 'imagen' : 'imágenes'}${g.gemini ? ` (${g.gemini} Gemini)` : ''}` : ''
+  return n ? textos('flow').imagenes(n, g.gemini ?? 0) : ''
 }
 
-const videos = (g: GastoFlow) =>
-  `${g.videos} ${g.videos === 1 ? 'video' : 'videos'} (${g.creditos} créditos)${imagenes(g) ? ` · ${imagenes(g)}` : ''}`
+const videos = (g: GastoFlow) => {
+  const t = textos('flow')
+  return t.gasto(t.videos(g.videos), g.creditos, imagenes(g))
+}
 
 /**
  * Lo que le queda a una cuenta ahora (`queda`, lo vigente del servidor). Si su número ya venció (`piso`), Flow ya la
  * repuso y, como no acumula, no puede quedar por debajo de lo más que se le vio: se dice ese mínimo, sin inventar,
  * hasta que llegue su relectura y pase a ser el número exacto.
  */
-function cuantoLeQueda(c: CuentaEnFlow): string {
+function cuantoLeQueda(c: CuentaEnFlow): string[] {
+  const t = textos('flow')
   const q = c.queda
   if (!q) {
     const f = c.errorLeer
-    return f
-      ? `sin leer · ${FALLO_LECTURA[f.motivo]}${f.proximo > Date.now() ? ` · reintenta ${hora(f.proximo)}` : ''}`
-      : 'créditos sin leer'
+    if (!f) return [t.sinLeer]
+    return [t.noSeLeyo(FALLO_LECTURA[f.motivo]), ...(f.proximo > Date.now() ? [t.reintenta(hora(f.proximo))] : [])]
   }
-  if (q.piso) return `mínimo ${q.creditos} créditos`
-  const renueva = c.saldo?.renueva
+  if (q.piso) return [t.minimo(q.creditos)]
+  const { renueva = 0, delMes = 0 } = c.saldo ?? {}
   // Una cuenta de pago: los 50 de cada día y los de su plan van en un solo número, y Flow solo dice cuándo vuelven los del plan.
-  const delMes =
-    c.saldo?.delMes && c.saldo.delMes > Date.now() ? ` · los del mes se renuevan el ${dia(c.saldo.delMes)}` : ''
-  return `${q.creditos} créditos${renueva && renueva > Date.now() ? ` · se renuevan a las ${hora(renueva)}` : delMes}`
+  const vuelven =
+    renueva > Date.now() ? [t.seRenuevan(hora(renueva))] : delMes > Date.now() ? [t.losDelMes(dia(delMes))] : []
+  return [t.creditos(q.creditos), ...vuelven]
 }
 
 /** Cómo está una cuenta, y la clase de su punto (`.estado`). */
 function comoEsta(c: CuentaEnFlow): [string, string] {
-  const hoy =
-    c.hoy.videos || c.hoy.imagenes || c.hoy.gemini
-      ? ` · hoy ${[c.hoy.videos ? `${c.hoy.videos} ${c.hoy.videos === 1 ? 'video' : 'videos'}` : '', imagenes(c.hoy)].filter(Boolean).join(' y ')}`
-      : ''
+  const t = textos('flow')
+  const hechos = [c.hoy.videos ? t.videos(c.hoy.videos) : '', imagenes(c.hoy)].filter(Boolean)
+  const hoy = hechos.length ? [t.hoyDeCuenta(hechos)] : []
+  if (c.descansa && !c.generando)
+    return [[t.porQue[c.descansa.motivo], t.vuelveAProbar(hora(c.descansa.hasta)), ...hoy].join(' · '), 'falta']
   // Su cupo de Google Vids va aparte: sin él, la cuenta sigue en Flow.
-  const vids = c.descansaVids
-    ? ` · Google Vids ${c.descansaVids.motivo === 'creditos' ? `sin cupo hasta el ${dia(c.descansaVids.hasta)}` : `la frenó hasta las ${hora(c.descansaVids.hasta)}`}`
-    : ''
-  const extra = ` · ${cuantoLeQueda(c)}${hoy}${vids}`
-  if (c.generando) return [`Generando${extra}`, 'moviendo']
-  if (c.descansa)
-    return [`${POR_QUE[c.descansa.motivo]} · vuelve a probar a las ${hora(c.descansa.hasta)}${hoy}`, 'falta']
-  return [`${c.deLaVoz ? 'Lista · la de la voz' : 'Lista'}${extra}`, '']
+  const v = c.descansaVids
+  const vids = v ? [v.motivo === 'creditos' ? t.vidsSinCupo(dia(v.hasta)) : t.vidsFrenada(hora(v.hasta))] : []
+  const como = c.generando ? t.generando : c.deLaVoz ? t.listaDeLaVoz : t.lista
+  return [[como, ...cuantoLeQueda(c), ...hoy, ...vids].join(' · '), c.generando ? 'moviendo' : '']
 }
 
 /** Si hay una cuenta de ChatGPT conectada, de donde sale `codex exec`. La lectura es la compartida de `cuentas.ts`. */
@@ -239,18 +240,19 @@ export function SelectorImagenes({
   flow: UsoFlow
   onCambio(imagen: string): void
 }) {
+  const t = useTextos('flow')
   // Con un modelo de Flow elegido o puesto solo, sin confirmar los derechos, las referencias no se pueden mandar.
   const [pidiendo, setPidiendo] = useState<string | null>(null)
   const cuenta = voz.estado?.cuenta || flow.estado?.cuentas.length
   const falta = !!valor && valor !== IMAGEN_CHATGPT && flow.estado?.derechos === false
   const nombre = valor === IMAGEN_GEMINI ? 'Gemini' : valor
   const label = voz.estado?.conectando
-    ? `Imágenes: entra con Google en ${voz.estado.navegador}…`
+    ? t.imagenesEntrando(voz.estado.navegador)
     : valor === IMAGEN_CHATGPT
-      ? 'Imágenes: ChatGPT'
+      ? t.imagenesCon('ChatGPT')
       : valor
-        ? `Imágenes: ${nombre}`
-        : 'Imágenes: sin generar'
+        ? t.imagenesCon(nombre)
+        : t.imagenesSin
   return (
     <>
       <Picker
@@ -261,14 +263,12 @@ export function SelectorImagenes({
         disabled={!voz.estado || voz.estado.conectando}
         groups={[
           ...(hayChatGPT ? [{ label: 'ChatGPT', options: [{ value: IMAGEN_CHATGPT, label: 'ChatGPT' }] }] : []),
-          ...(cuenta
-            ? [{ label: 'Google Gemini · gratis', options: [{ value: IMAGEN_GEMINI, label: 'Gemini' }] }]
-            : []),
+          ...(cuenta ? [{ label: t.geminiGratis, options: [{ value: IMAGEN_GEMINI, label: 'Gemini' }] }] : []),
           {
-            label: 'Google Flow · gratis',
+            label: t.flowGratis,
             options: cuenta
               ? MODELOS_IMAGEN.map((m) => ({ value: m, label: m }))
-              : [{ value: CONECTAR, label: 'Conectar tu cuenta de Google (Flow y Gemini)…' }]
+              : [{ value: CONECTAR, label: t.conectarGoogle }]
           }
         ]}
         onChange={(v) => {
@@ -278,12 +278,8 @@ export function SelectorImagenes({
         }}
       />
       {falta && (
-        <button
-          className="picker-trigger"
-          title="Para mandar referencias a Google Flow"
-          onClick={() => setPidiendo(valor)}
-        >
-          Confirmar derechos
+        <button className="picker-trigger" title={t.confirmarDerechosAyuda} onClick={() => setPidiendo(valor)}>
+          {t.confirmarDerechos}
         </button>
       )}
       {pidiendo !== null && (
@@ -304,30 +300,29 @@ export function SelectorImagenes({
  * Sin elegir, manda el estilo (`skills/video-base/FLOW.md`). El costo es el de un clip de 8 s.
  */
 export function SelectorClips({ valor, onCambio }: { valor: string; onCambio(clips: string): void }) {
+  const t = useTextos('flow')
   const opcion = OPCIONES_CLIPS[valor]
   return (
     <Picker
       flotante
       label={
-        opcion
-          ? `Clips: ${opcion.modelo}${opcion.resolucion ? ` · ${opcion.resolucion}` : ''}`
-          : 'Clips: los del estilo'
+        opcion ? t.clipsCon(`${opcion.modelo}${opcion.resolucion ? ` · ${opcion.resolucion}` : ''}`) : t.clipsDelEstilo
       }
       value={opcion ? valor : ''}
       menuWidth={320}
       groups={[
-        { label: 'Lo que diga el estilo', options: [{ value: '', label: 'Los del estilo' }] },
+        { label: t.loDelEstilo, options: [{ value: '', label: t.losDelEstilo }] },
         {
-          label: 'Google Flow · por clip de 8 s',
+          label: t.porClip,
           options: Object.entries(OPCIONES_CLIPS)
             .filter(([, o]) => !esVids(o.modelo))
             .map(([clave, o]) => ({
               value: clave,
-              label: `${o.modelo}${o.resolucion ? ` · ${o.resolucion}` : ''} · ${o.creditos} créditos`
+              label: `${o.modelo}${o.resolucion ? ` · ${o.resolucion}` : ''} · ${precioClip(o)}`
             }))
         },
         {
-          label: 'Google Vids · su propio cupo, sin créditos',
+          label: t.cupoPropio,
           options: Object.entries(OPCIONES_CLIPS)
             .filter(([, o]) => esVids(o.modelo))
             .map(([clave]) => ({ value: clave, label: clave }))
@@ -346,6 +341,7 @@ export function SelectorClips({ valor, onCambio }: { valor: string; onCambio(cli
 const TOPE_INICIAL = 10
 
 export function FlowOpciones({ voz }: { voz: UsoVoz }) {
+  const t = useTextos('flow')
   const { estado: e, error, recibir, poner } = useFlow()
   const [pidiendo, setPidiendo] = useState(false)
   const [quitando, setQuitando] = useState<string>()
@@ -374,9 +370,9 @@ export function FlowOpciones({ voz }: { voz: UsoVoz }) {
         const viejos = prevCuentas.current
         const nueva = e.cuentas.find((c) => !viejos.includes(c.correo))
         if (nueva) {
-          toast.success(`Cuenta ${nueva.correo} conectada con éxito a Google Flow`)
+          toast.success(textos('flow').conectada(nueva.correo))
         } else if (e.cuentas.length > viejos.length) {
-          toast.success('Cuenta de Google conectada con éxito a Google Flow')
+          toast.success(textos('flow').conectadaSinCorreo)
         }
       }
     }
@@ -397,53 +393,38 @@ export function FlowOpciones({ voz }: { voz: UsoVoz }) {
         <Logo de="gemini" />
         <div className="fila-nombre">
           <strong>Google Flow</strong>
-          <span>
-            {n
-              ? `Veo y Nano Banana con ${n === 1 ? 'una cuenta' : `${n} cuentas`} · ${e?.porLeer ? (e?.quedan ? `al menos ${e.quedan}` : 'créditos por leer') : `quedan ${e?.quedan ?? 0}`} créditos${e?.enFila ? ` · generando ${e.enFila}` : ''}`
-              : 'Conecta arriba la cuenta de la voz o agrega aquí una cuenta de Google.'}
-          </span>
+          <span>{n ? t.resumen(n, e?.quedan ?? 0, !!e?.porLeer, e?.enFila ?? 0) : t.sinCuentas}</span>
         </div>
         {e?.agregando ? (
-          <span className="estado moviendo">Entra con Google en la ventana de {e.navegador}…</span>
+          <span className="estado moviendo">{t.entrando(e.navegador)}</span>
         ) : (
           e && (
             <button className={n ? 'boton' : 'primary'} onClick={agregar}>
-              Agregar cuenta
+              {t.agregarCuenta}
             </button>
           )
         )}
       </div>
-      {e?.agregando && (
-        <p className="muted small fila-extra">
-          Al llegar a Flow, acepta su aviso si te lo enseña y cierra la ventana: la cuenta queda en Hermit. Cada cuenta
-          gratis da 50 créditos al día; cuando una se queda sin ellos, Hermit sigue con otra.
-        </p>
-      )}
+      {e?.agregando && <p className="muted small fila-extra">{t.agregandoAyuda}</p>}
       {n > 0 && e && (
         <div className="fila-extra">
           <div className="opcion-fila">
-            <span className="muted small una-linea">
-              Hoy: {videos(e.uso.hoy)} · este mes: {videos(e.uso.mes)}
-            </span>
+            <span className="muted small una-linea">{t.uso(videos(e.uso.hoy), videos(e.uso.mes))}</span>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               {e.cuentas.some((c) => c.descansa) && (
                 <button
                   className="link small"
-                  title="Quita la pausa a todas las cuentas para que puedan generar de inmediato si tienen créditos."
+                  title={t.quitarPausasAyuda}
                   onClick={() => void recibir(api('/api/flow/ajustes', { despertar: true }))}
                 >
-                  Quitar pausas
+                  {t.quitarPausas}
                 </button>
               )}
               {e.leyendo ? (
-                <span className="estado moviendo small">Leyendo créditos…</span>
+                <span className="estado moviendo small">{t.leyendoCreditos}</span>
               ) : (
-                <button
-                  className="link small"
-                  title="Abre el Flow de cada cuenta, sin ventana, y lee cuánto le queda. No gasta."
-                  onClick={() => leer(false)}
-                >
-                  Actualizar créditos
+                <button className="link small" title={t.actualizarCreditosAyuda} onClick={() => leer(false)}>
+                  {t.actualizarCreditos}
                 </button>
               )}
             </div>
@@ -458,25 +439,25 @@ export function FlowOpciones({ voz }: { voz: UsoVoz }) {
                   label={
                     <span className={`estado ${clase}`}>
                       {c.correo}
-                      {esPrioritaria ? ' ★ Prioritaria' : ''}
+                      {esPrioritaria ? ` ${t.prioritaria}` : ''}
                     </span>
                   }
                   value=""
                   groups={[
                     {
-                      label: 'Cuenta',
+                      label: t.cuenta,
                       options: [
-                        { value: 'abrir', label: 'Abrir Flow' },
-                        ...(c.descansa ? [{ value: 'despertar', label: 'Quitar pausa (Reanudar)' }] : []),
+                        { value: 'abrir', label: t.abrirFlow },
+                        ...(c.descansa ? [{ value: 'despertar', label: t.quitarPausa }] : []),
                         {
                           value: esPrioritaria ? 'quitarPrioridad' : 'prioritaria',
-                          label: esPrioritaria ? 'Quitar prioridad' : 'Usar primero (Prioritaria)'
+                          label: esPrioritaria ? t.quitarPrioridad : t.usarPrimero
                         },
                         ...(c.deLaVoz
                           ? []
                           : [
-                              { value: 'conectar', label: 'Volver a conectar' },
-                              { value: 'quitar', label: 'Quitar de Hermit' }
+                              { value: 'conectar', label: t.volverAConectar },
+                              { value: 'quitar', label: t.quitarDeHermit }
                             ])
                       ]
                     }
@@ -497,12 +478,7 @@ export function FlowOpciones({ voz }: { voz: UsoVoz }) {
                 />
                 <span
                   className="muted small una-linea"
-                  title={[
-                    texto,
-                    c.descansa?.dicho,
-                    c.errorLeer?.dicho,
-                    c.saldo && `Leído a las ${hora(c.saldo.leido)}.`
-                  ]
+                  title={[texto, c.descansa?.dicho, c.errorLeer?.dicho, c.saldo && t.leido(hora(c.saldo.leido))]
                     .filter(Boolean)
                     .join(' ')}
                 >
@@ -517,7 +493,7 @@ export function FlowOpciones({ voz }: { voz: UsoVoz }) {
               className={`resumen${expandido ? ' on' : ''}`}
               onClick={() => setExpandido(!expandido)}
             >
-              {expandido ? `Plegar a los primeros ${TOPE_INICIAL}` : `Ver las otras ${n - TOPE_INICIAL} cuentas`}
+              {expandido ? t.plegar(TOPE_INICIAL) : t.verOtras(n - TOPE_INICIAL)}
             </button>
           )}
         </div>
@@ -525,7 +501,7 @@ export function FlowOpciones({ voz }: { voz: UsoVoz }) {
       {e && (
         <div className="fila-extra">
           <label className="con-interruptor">
-            Ayudar a mejorar Flow
+            {t.aportar}
             <button
               role="switch"
               aria-checked={e.aportar}
@@ -535,12 +511,9 @@ export function FlowOpciones({ voz }: { voz: UsoVoz }) {
               <span />
             </button>
           </label>
-          <p className="muted small">
-            Encendido, Google usa lo que generes para mejorar sus productos y su IA, y sus revisores pueden verlo. Se
-            aplica en tu siguiente pedido. La primera vez, abre Flow y acepta su aviso.
-          </p>
+          <p className="muted small">{t.aportarAyuda}</p>
           <label className="con-interruptor">
-            Tengo los derechos de las imágenes que mando
+            {t.tengoDerechos}
             <button
               role="switch"
               aria-checked={e.derechos}
@@ -552,29 +525,26 @@ export function FlowOpciones({ voz }: { voz: UsoVoz }) {
               <span />
             </button>
           </label>
-          <p className="muted small">
-            Sin esto, Flow solo recibe texto: no puede repetir tu personaje ni seguir el estilo de tu video.
-          </p>
+          <p className="muted small">{t.tengoDerechosAyuda}</p>
         </div>
       )}
       {pidiendo && <AvisoDerechos onHecho={poner} onCerrar={() => setPidiendo(false)} />}
       {quitando && (
         <Confirm
-          title="Quitar la cuenta"
-          action="Quitar"
+          title={t.quitarTitulo}
+          action={textos('base').quitar}
           danger
           onConfirm={() =>
             api<EstadoFlow>('/api/flow/cuentas/quitar', { correo: quitando })
               .then((res) => {
                 poner(res)
-                toast.info(`Cuenta ${quitando} desconectada de Google Flow`)
+                toast.info(textos('flow').desconectada(quitando))
               })
               .catch((err: Error) => toast.error(err.message))
           }
           onClose={() => setQuitando(undefined)}
         >
-          Hermit deja de generar con {quitando} y borra su sesión. Lo que ya generó sigue en su Flow. Para volver a
-          usarla, agrégala otra vez.
+          {t.quitarTexto(quitando)}
         </Confirm>
       )}
       {(error ?? e?.error) && !e?.agregando && <p className="bad small fila-extra">{error ?? e?.error}</p>}

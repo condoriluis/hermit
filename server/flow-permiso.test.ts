@@ -4,8 +4,18 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
-import { test } from 'node:test'
+import { afterEach, test } from 'node:test'
+import { setTimeout as esperar } from 'node:timers/promises'
+import { COSTO_VIDEO } from '../shared/flow.ts'
+import { ponerIdioma } from '../shared/idioma.ts'
+import { en as enWeb } from '../web/src/textos/flow/en.ts'
+import { es as esWeb } from '../web/src/textos/flow/es.ts'
+import { dentro, frase } from './flow/avisos.ts'
 import { flow } from './flow/index.ts'
+import { PasaTope } from './flow/pagina.ts'
+import { enIdioma } from './textos/index.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 interface Respuesta {
   status: number
@@ -98,4 +108,81 @@ test('El permiso de todos los clips del hilo deja pasar el siguiente sin pregunt
   })
   assert.notEqual(dos.cuerpo.permiso, 'pendiente')
   assert.equal((await pedir(f, 'GET', '/api/flow')).cuerpo.pendientes.length, 0)
+})
+
+test('un video que pasa del tope lo lee el agente en español y se puede decir en inglés con los mismos créditos', async (t) => {
+  const app = mkdtempSync(join(tmpdir(), 'hermit-flow-'))
+  t.after(() => rmSync(app, { recursive: true, force: true }))
+  const f = flow(app, {
+    cuenta: () => 'yo@gmail.com',
+    enEdge: async () => {
+      throw new Error('no debería abrir Edge')
+    },
+    abrirEnEdge: async () => {}
+  })
+  ponerIdioma('en')
+  const { cuerpo } = await pedir(f, 'POST', '/api/flow/generar', {
+    tipo: 'video',
+    prompt: 'un perezoso',
+    modelo: 'Omni 1.2 Flash',
+    salida: join(app, 'clip.mp4'),
+    tope: 10
+  })
+  assert.equal(cuerpo.estado, 'error')
+  assert.match(cuerpo.error, /^Omni 1\.2 Flash 720p cuesta 24 créditos y el tope es 10: no se pidió nada\./)
+  assert.equal(cuerpo.clave, 'flow.modeloPasaTope')
+  assert.match(enIdioma(cuerpo.error, cuerpo), /^Omni 1\.2 Flash 720p costs 24 credits and the limit is 10,/)
+})
+
+test('una imagen del estudio que pasa del tope se dice en el idioma de la app y no descansa la cuenta', async (t) => {
+  const app = mkdtempSync(join(tmpdir(), 'hermit-flow-'))
+  t.after(() => rmSync(app, { recursive: true, force: true }))
+  const f = flow(app, {
+    cuenta: () => 'yo@gmail.com',
+    enEdge: async () => {
+      const caro = new PasaTope(frase('cuestaMas', 12, 0))
+      throw new PasaTope(frase('noPreparo', dentro(caro), ''))
+    },
+    abrirEnEdge: async () => {}
+  })
+  ponerIdioma('en')
+  await pedir(f, 'POST', '/api/flow/estudio', {
+    prompt: 'un perezoso',
+    estilo: 'libre',
+    modelo: 'Nano Banana 2.1',
+    formato: '1:1'
+  })
+  let error: string | undefined
+  for (let i = 0; i < 100 && !error; i++) {
+    await esperar(50)
+    error = (await pedir(f, 'GET', '/api/flow/estudio')).cuerpo.pedidos[0]?.error
+  }
+  assert.match(error ?? '', /^Flow didn’t set up the request \(It costs 12 credits and the limit is 0\. Nothing/)
+  assert.doesNotMatch(error ?? '', /créditos|tope/)
+  assert.equal((await pedir(f, 'GET', '/api/flow')).cuerpo.cuentas[0].descansa, undefined)
+})
+
+test('con la app en inglés, lo que está mal en un pedido se le sigue diciendo al agente en español', async (t) => {
+  const app = mkdtempSync(join(tmpdir(), 'hermit-flow-'))
+  t.after(() => rmSync(app, { recursive: true, force: true }))
+  const f = flow(app, { cuenta: () => null, enEdge: async () => assert.fail(), abrirEnEdge: async () => {} })
+  ponerIdioma('en')
+  const pedido = { tipo: 'imagen', prompt: 'un perezoso', salida: join(app, 'x.jpg') }
+  const agente = await pedir(f, 'POST', '/api/flow/generar', pedido)
+  assert.equal(agente.status, 409)
+  assert.match(agente.cuerpo.error, /^No hay cuenta de Google conectada/)
+  // Lo que pide la persona desde Opciones, en el suyo.
+  const persona = await pedir(f, 'POST', '/api/flow/abrir', {})
+  assert.equal(persona.status, 409)
+  assert.equal(persona.cuerpo.clave, 'flow.sinCuenta')
+  assert.match(persona.cuerpo.error, /^No Google account is connected/)
+})
+
+test('el aviso del permiso dice el mismo costo en los dos idiomas', () => {
+  const cifras = (texto: string) => texto.match(/\d+/g)
+  for (const creditos of Object.values(COSTO_VIDEO)) {
+    assert.deepEqual(cifras(enWeb.permisoTexto(creditos)), cifras(esWeb.permisoTexto(creditos)))
+    assert.ok(enWeb.permisoTexto(creditos).includes(`${creditos} credits`))
+  }
+  assert.deepEqual(cifras(enWeb.permisoTodos(200)), cifras(esWeb.permisoTodos(200)))
 })

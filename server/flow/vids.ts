@@ -4,6 +4,7 @@ import { extname, join } from 'node:path'
 import type { Browser, Page } from 'playwright-core'
 import { motivoDeVids, tipoDeArchivo } from '../../shared/flow.ts'
 import { paginaNueva } from '../chromium.ts'
+import { fallo, frase } from './avisos.ts'
 import { Rechazado, SinEmpezar } from './pagina.ts'
 
 /**
@@ -48,11 +49,7 @@ async function ir(page: Page, url: string) {
     await page
       .waitForURL((u) => u.hostname !== 'accounts.google.com', { timeout: 12_000, waitUntil: 'domcontentloaded' })
       .catch(() => {})
-  if (page.url().startsWith('https://accounts.google.com/'))
-    throw new SinEmpezar(
-      'Google Vids ya no tiene la sesión de esta cuenta de Google: vuelve a conectarla (la de la voz en Opciones → Voz; las demás, agregándola otra vez en Opciones → Google Flow).',
-      true
-    )
+  if (page.url().startsWith('https://accounts.google.com/')) throw new SinEmpezar(frase('vidsSinSesion'), true)
 }
 
 /** Abre el archivo de Vids de Hermit con su panel; si no hay (o se borró), crea uno. Devuelve su dirección. */
@@ -70,8 +67,7 @@ async function entrar(page: Page, archivo: string | undefined): Promise<string> 
       return archivo
   }
   await ir(page, CREAR)
-  if (!/\/videos\/(u\/\d+\/)?d\//.test(page.url()))
-    throw new Error('Google Vids no dejó crear un archivo con esta cuenta. No se generó nada.')
+  if (!/\/videos\/(u\/\d+\/)?d\//.test(page.url())) throw fallo('vidsSinArchivo')
   const nuevo = page.url().replace(/[?#].*$/, '')
   await ir(page, conPanel(nuevo))
   if (
@@ -82,7 +78,7 @@ async function entrar(page: Page, archivo: string | undefined): Promise<string> 
         () => false
       ))
   )
-    throw new Error('Google Vids no abrió su panel de video con IA. No se generó nada.')
+    throw fallo('vidsSinPanel')
   return nuevo
 }
 
@@ -107,7 +103,7 @@ async function subir(page: Page, ruta: string, n: number) {
   await page.locator('.videoGenCreationViewFileInputsInputSelectButton').first().click({ force: true, timeout: 10_000 })
   await page.waitForTimeout(1200)
   const nuevos = page.locator('button:not([data-hermit]):visible')
-  if ((await nuevos.count()) < 2) throw new Error('Google Vids no enseñó de dónde subir la imagen. No se generó nada.')
+  if ((await nuevos.count()) < 2) throw fallo('vidsSinSubir')
   const eleccion = page.waitForEvent('filechooser', { timeout: 20_000 })
   await nuevos.last().click({ timeout: 10_000 })
   const dialogo = page
@@ -123,7 +119,7 @@ async function subir(page: Page, ruta: string, n: number) {
   )
     await dialogo.locator('button').last().click({ timeout: 5000 })
   const selector = await eleccion.catch(() => {
-    throw new Error(`Google Vids no dejó subir la referencia ${ruta}. No se generó nada.`)
+    throw fallo('vidsNoDejoSubir', ruta)
   })
   const ext = extname(ruta).toLowerCase()
   await selector.setFiles({
@@ -143,7 +139,7 @@ async function subir(page: Page, ruta: string, n: number) {
       () => true,
       () => false
     )
-  if (!entro) throw new Error(`Google Vids no tomó la referencia ${ruta}. No se generó nada.`)
+  if (!entro) throw fallo('vidsSinReferencia', ruta)
   await page.evaluate(() =>
     document.querySelectorAll('[data-hermit]').forEach((b) => delete (b as HTMLElement).dataset.hermit)
   )
@@ -171,11 +167,10 @@ async function ajustar(page: Page, p: PedidoVids) {
   const puesta = Number(await barra.inputValue())
   await page.keyboard.press('Escape')
   await page.waitForTimeout(500)
-  if (puesta !== p.segundos)
-    throw new Error(`No pude poner el video en ${p.segundos} s en Google Vids. No se generó nada.`)
+  if (puesta !== p.segundos) throw fallo('vidsSinSegundos', p.segundos)
   // «Configuración de la generación: Omni, 720p, Vertical, 3 segundos», en el idioma de la cuenta.
   const dice = (await boton.getAttribute('aria-label')) ?? ''
-  if (!/720p/.test(dice)) throw new Error(`Google Vids no está en 720p (dice «${dice}»). No se generó nada.`)
+  if (!/720p/.test(dice)) throw fallo('vidsSinResolucion', dice)
 }
 
 const generados = (page: Page) =>
@@ -226,11 +221,11 @@ async function esperar(page: Page): Promise<string> {
       .join(' · ')
       .slice(0, 300)
     if (aviso) {
-      if (motivoDeVids(aviso)) throw new SinEmpezar(`Google Vids no lo empezó: ${aviso}`, false, aviso)
-      throw new Rechazado(`Google Vids no lo generó: ${aviso}`, aviso)
+      if (motivoDeVids(aviso)) throw new SinEmpezar(frase('vidsNoEmpezo', aviso), false, aviso)
+      throw new Rechazado(frase('vidsNoLoGenero', aviso), aviso)
     }
   }
-  throw new Error(`Google Vids no acabó en ${TERMINA / 60_000} minutos.`)
+  throw fallo('vidsNoAcabo', TERMINA / 60_000)
 }
 
 /**
@@ -257,8 +252,7 @@ export async function generarEnVids(
   const fuente = await esperar(page)
   const r = await page.context().request.get(fuente, { timeout: 120_000 })
   const bytes = r.ok() ? await r.body() : Buffer.alloc(0)
-  if (tipoDeArchivo(bytes) !== 'video')
-    throw new Error(`Lo que bajó de Google Vids no es un video (respondió ${r.status()}).`)
+  if (tipoDeArchivo(bytes) !== 'video') throw fallo('vidsNoEsVideo', r.status())
   mkdirSync(carpeta, { recursive: true })
   const ruta = join(carpeta, 'vids.mp4')
   writeFileSync(ruta, bytes)

@@ -9,6 +9,7 @@ import {
   esFalloDeNavegador,
   esRechazoDeContenido,
   esVids,
+  FALLO_LECTURA,
   espacioEntrePedidos,
   gastoDeRechazo,
   IMAGEN_CHATGPT,
@@ -32,6 +33,7 @@ import {
   tipoDeArchivo,
   type UsoCuenta
 } from './flow.ts'
+import { ponerIdioma } from './idioma.ts'
 
 test('cada pedido va a la cuenta libre que lleva más sin generar', () => {
   const cuentas: UsoCuenta[] = [
@@ -345,12 +347,16 @@ test('un fallo técnico de la generación no es un rechazo por contenido', async
   assert.ok(!esFalloTecnico('locator.click: Timeout 10000ms exceeded.'))
 })
 
-test('un pedido que pasa de su tope de créditos es cosa del pedido, no de la cuenta', async () => {
-  const { esPasaTope } = await import('./flow.ts')
-  assert.ok(esPasaTope('Flow no preparó el pedido (Cuesta 100 créditos y el tope es 20. No se generó nada.).'))
-  assert.ok(esPasaTope('Cuesta 24 créditos y el tope es 20'))
-  assert.ok(!esPasaTope('Flow no preparó el pedido (notamos actividad inusual).'))
-  assert.ok(!esPasaTope('Flow no lo generó: No se pudo generar el audio.'))
+test('por qué no se leyó un saldo y lo que cuesta un clip se dicen en el idioma de ahora', (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  assert.equal(FALLO_LECTURA.flow, 'Flow no mostró los créditos')
+  ponerIdioma('en')
+  assert.equal(FALLO_LECTURA.flow, 'Flow didn’t show the credits')
+  assert.equal(precioClip(OPCIONES_CLIPS['Veo 3.1 - Lite']), '10 credits')
+  // Lo que lee el agente no cambia: la línea del primer mensaje y la nota de la página.
+  assert.match(lineaClips('Veo 3.1 - Lite'), /^Clips: genéralos en Google Flow con Veo 3\.1 - Lite, 10 créditos/)
+  const nav = { motivo: 'navegador' as const }
+  assert.match(notaPagina([nav, nav]), /^ Todas fallaron en la página de Flow/)
 })
 
 test('un fallo del navegador descansa unos minutos y no escala como una frenada', () => {
@@ -381,7 +387,6 @@ test('la espera tras una lectura fallida crece al doble y topa', async () => {
 })
 
 test('cada fallo de lectura tiene su texto para el usuario', async () => {
-  const { FALLO_LECTURA } = await import('./flow.ts')
   assert.deepEqual(Object.keys(FALLO_LECTURA).sort(), ['flow', 'navegador', 'sesion'])
 })
 
