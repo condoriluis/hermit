@@ -459,6 +459,42 @@ test('un video por partes: un clip del usuario que se acabó antes de esta parte
   assert.deepEqual(r, { nombres: ['00060.jpg', '00119.jpg', 60], color: 'azul' })
 })
 
+/** El mismo proyecto con el clip en el sitio del estilo (`src`), sin nada cambiado. */
+function conClipDelEstilo(src: string, args: string[] = []): string {
+  const dir = conClipCorto()
+  escribir(dir, 'public/edicion.json', {})
+  const edicion = JSON.parse(readFileSync(join(dir, 'src', 'edicion.json'), 'utf8'))
+  edicion.videos[0].src = src
+  escribir(dir, 'src/edicion.json', edicion)
+  mkdirSync(join(dir, 'public', 'material'))
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(dir, 'public', MP4), ...args, join(dir, 'public', src)])
+  return dir
+}
+
+test('un video por partes: un clip del estilo que se acabó antes de esta parte deja su último cuadro', {
+  skip: sinFfmpeg
+}, async () => {
+  const dir = conClipDelEstilo('material/b.mp4')
+  // Un segundo de clip en un hueco de cuatro, y la parte empieza en el segundo dos.
+  assert.deepEqual(await sacar('video-base', dir, '60-119'), { nombres: ['00060.jpg', '00119.jpg', 60], color: 'azul' })
+  // Uno con transparencia sale en PNG, también su último cuadro.
+  const alfa = conClipDelEstilo('material/b.webm', ['-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p'])
+  assert.deepEqual(await sacar('video-base', alfa, '60-119'), {
+    nombres: ['00060.png', '00119.png', 60],
+    color: 'azul'
+  })
+})
+
+test('un clip del estilo que no saca nada desde su principio para el render, como siempre', {
+  skip: sinFfmpeg
+}, async () => {
+  const dir = conClipDelEstilo('material/b.mp4')
+  const edicion = JSON.parse(readFileSync(join(dir, 'src', 'edicion.json'), 'utf8'))
+  edicion.videos[0].desde = 150
+  escribir(dir, 'src/edicion.json', edicion)
+  await assert.rejects(sacar('video-base', dir), /no salieron cuadros|ffmpeg/)
+})
+
 for (const estilo of ['publicidad', 'video-reddit', 'video-base']) {
   test(`${estilo}: un clip que ya se acabó deja su último cuadro aunque FFmpeg dé error por no sacar nada`, {
     skip: sinFalso
