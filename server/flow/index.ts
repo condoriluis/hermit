@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { primeraLinea } from '../../shared/errores.ts'
+import { type Dicho, ErrorConClave, primeraLinea } from '../../shared/errores.ts'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
@@ -15,7 +15,6 @@ import {
   esFalloDeNavegador,
   esFalloTecnico,
   esOmni,
-  esPasaTope,
   esRechazoDeContenido,
   espacioEntrePedidos,
   esVids,
@@ -46,9 +45,11 @@ import { VENTA } from '../../shared/venta.ts'
 import { z } from 'zod'
 import { guardar } from '../disco.ts'
 import { type Apartadero, apartadero } from '../papelera-imagenes.ts'
-import { cuerpo, json } from '../http.ts'
+import { cuerpo, ErrorHttp, falla, json, responderError } from '../http.ts'
+import { es } from '../textos/flow/es.ts'
+import { textos } from '../textos/index.ts'
 import { almacenFlow, dia, NADA, sumar } from './almacen.ts'
-import { hora, SIN_CUENTA, SIN_DERECHOS } from './avisos.ts'
+import { dentro, fallo, type Frase, frase, fraseDe, hora, paraLaPersona } from './avisos.ts'
 import { type CuentaFlow, cuentasFlow, nombreNavegador } from './cuentas.ts'
 import {
   FalloNavegador,
@@ -56,6 +57,7 @@ import {
   leerSaldo,
   NoArranco,
   paginaFlow,
+  PasaTope,
   ponerAportar,
   Rechazado,
   saldoEnFlow,
@@ -67,7 +69,6 @@ import { type EncargoImagen, estudioImagenes, type MotoresEstudio } from './estu
 import { rutasEstudio } from './rutas-estudio.ts'
 import { rutasImagen } from './rutas-imagen.ts'
 import { generarEnVids, paginaVids } from './vids.ts'
-import { IDIOMA } from '../../shared/idioma.ts'
 
 /**
  * Las imágenes (Nano Banana) y los videos (Veo) de Google Flow, en las cuentas de Google del usuario, como los generaría
@@ -130,7 +131,7 @@ type Trabajo = TrabajoFlow & {
   /** Las cuentas donde Flow no lo empezó, y lo último que dijo. */
   probadas: string[]
   cuentaPreferida?: string
-  ultimo?: string
+  ultimo?: { correo: string; error: unknown }
   /** Cuándo se pidió: un permiso que nadie contesta vence. */
   creado: number
 }
@@ -144,6 +145,7 @@ export interface Google {
 const ESPERA_MAXIMA = 50_000
 const VENCE_PERMISO = 15 * 60_000
 const IMAGEN = /\.(png|jpe?g|webp)$/i
+// texto-fijo: lo lee el agente (`porQueNinguna`)
 const POR_QUE: Record<Motivo, string> = {
   creditos: 'sin créditos de video',
   frenada: 'Flow la frenó por pedir mucho',
@@ -271,12 +273,19 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
     return true
   }
 
+  /** El pedido acaba sin salir: en español, y con su clave para que el estudio lo diga en el idioma de la app. */
+  function noSalio(t: Trabajo, { texto, ...dicho }: Frase) {
+    t.estado = 'error'
+    t.error = texto
+    t.clave = dicho.clave
+    t.datos = dicho.datos
+  }
+
   /** Un permiso que nadie contestó no deja el pedido colgado para siempre. */
   function vencerPendientes(ahora: number) {
     for (const t of trabajos.values()) {
       if (t.permiso !== 'pendiente' || ahora - t.creado <= VENCE_PERMISO) continue
-      t.estado = 'error'
-      t.error = 'Nadie autorizó el gasto: no se generó nada.'
+      noSalio(t, frase('nadieAutorizo'))
       delete t.permiso
     }
   }
@@ -300,7 +309,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
     return d.length ? Math.min(...d.map((c) => c.descansa!.hasta)) : null
   }
 
-  /** Por qué ninguna cuenta puede con `t` ahora, dicho para el agente. */
+  /** Por qué ninguna cuenta puede con `t` ahora, dicho para el agente: por eso va siempre en español. */
   function porQueNinguna(t: Trabajo): string {
     const ahora = Date.now()
     const vids = esVids(t.modelo)
@@ -312,7 +321,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
           ? 'Google Vids pidió esperar'
           : POR_QUE[m]
     const cuales = reposo.map((c) => `${c.correo} (${motivo(c.descansa!.motivo)})`).join(', ')
-    const antes = t.ultimo ? `${t.ultimo} ` : ''
+    const antes = t.ultimo ? `${t.ultimo.correo}: ${primeraLinea(t.ultimo.error)} ` : ''
     const nota = notaPagina(reposo.map((c) => c.descansa!))
     // El cupo de Vids vuelve el día 1: más allá de hoy, con su fecha.
     const vuelve = reposo.length ? Math.min(...reposo.map((c) => c.descansa!.hasta)) : null
@@ -320,8 +329,8 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       vuelve === null
         ? ''
         : vuelve - ahora > 20 * 60 * 60_000
-          ? ` Vuelven a probar desde el ${new Date(vuelve).toLocaleString(IDIOMA, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.`
-          : ` Vuelven a probar desde las ${hora(vuelve)}.`
+          ? ` Vuelven a probar desde el ${new Date(vuelve).toLocaleString('es-419', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.`
+          : ` Vuelven a probar desde las ${hora(vuelve, 'es-419')}.`
     return `${antes}Ninguna cuenta de Google puede generarlo ahora${cuales ? `: ${cuales}` : ''}.${nota}${cuando} No se gastó nada.`
   }
 
@@ -339,7 +348,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
         if (t.tipo === 'video' && vids) {
           const page = await paginaVids(b)
           try {
-            if ((t.referencias.length || t.cuadros.length) && !ajustes.derechos) throw new Error(SIN_DERECHOS)
+            if ((t.referencias.length || t.cuadros.length) && !ajustes.derechos) throw fallo('sinDerechos')
             const pedido = {
               prompt: t.prompt,
               formato: t.formato,
@@ -351,8 +360,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
               ajustes.proyectosVids = { ...ajustes.proyectosVids, [c.correo]: archivo }
               guardarAjustes()
             })
-            if (tipoDeArchivo(readFileSync(hecho.archivo)) !== 'video')
-              throw new Error('Lo que bajó de Google Vids no es un video (¿se fue la sesión?).')
+            if (tipoDeArchivo(readFileSync(hecho.archivo)) !== 'video') throw fallo('noEsVideoDeVids')
             mkdirSync(dirname(t.salida), { recursive: true })
             copyFileSync(hecho.archivo, t.salida)
             guardar(`${t.salida}.huella`, t.huella)
@@ -373,14 +381,13 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
         if (t.tipo === 'imagen' && t.motor === 'gemini') {
           const page = await paginaGemini(b)
           try {
-            if (t.referencias.length && !ajustes.derechos) throw new Error(SIN_DERECHOS)
+            if (t.referencias.length && !ajustes.derechos) throw fallo('sinDerechos')
             const archivo = await generarImagenGemini(
               page,
               { prompt: t.prompt, formato: t.formato, referencias: t.referencias },
               bajada
             )
-            if (tipoDeArchivo(readFileSync(archivo)) !== 'imagen')
-              throw new Error('Lo que bajó de Gemini no es una imagen (¿se fue la sesión?).')
+            if (tipoDeArchivo(readFileSync(archivo)) !== 'imagen') throw fallo('noEsImagenDeGemini')
             mkdirSync(dirname(t.salida), { recursive: true })
             copyFileSync(archivo, t.salida)
             guardar(`${t.salida}.huella`, t.huella)
@@ -397,7 +404,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
         }
         const page = await paginaFlow(b)
         try {
-          if ((t.referencias.length || t.cuadros.length) && !ajustes.derechos) throw new Error(SIN_DERECHOS)
+          if ((t.referencias.length || t.cuadros.length) && !ajustes.derechos) throw fallo('sinDerechos')
           // Los videos gastan: con el saldo viejo o sin leer no se sabe si le alcanza, y se lee antes de gastar (leer no
           // gasta). Si no le queda ni para el video más barato, el pedido pasa a otra cuenta sin perder el intento.
           let saldoAntes: Saldo | null = null
@@ -405,15 +412,15 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
             const visto = saldoVigente(c.correo, Date.now())
             if (visto && !visto.piso && visto.creditos < VIDEO_MAS_BARATO) {
               descansar(c.correo, 'creditos')
-              throw new SinEmpezar(`${c.correo} ya no tiene créditos para video (le quedan ${visto.creditos}).`)
+              throw new SinEmpezar(frase('sinCreditos', c.correo, visto.creditos))
             }
             // Se lee en el inicio de Flow, antes de preparar: así su menú no queda abierto encima del compositor y el
             // saldo es fresco para medir lo que gaste un rechazo.
             saldoAntes = await saldoEnFlow(page)
             apuntarSaldo(c.correo, saldoAntes)
-            if (!saldoAntes) throw new FalloNavegador(`${c.correo}: no se pudo leer su saldo y no se gasta a ciegas.`)
+            if (!saldoAntes) throw new FalloNavegador(frase('saldoSinLeer', c.correo))
             if (saldoAntes.creditos < VIDEO_MAS_BARATO)
-              throw new SinEmpezar(`${c.correo} ya no tiene créditos para video (le quedan ${saldoAntes.creditos}).`)
+              throw new SinEmpezar(frase('sinCreditos', c.correo, saldoAntes.creditos))
           }
           const aportar = ajustes.aportar === true
           if (aplicado.get(c.correo) !== aportar) {
@@ -448,8 +455,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
             join(carpeta, 'fallos')
           )
           if (t.estudio) t.estudio.paso = 'guardar'
-          if (tipoDeArchivo(readFileSync(hecho.archivo)) !== t.tipo)
-            throw new Error('Lo que bajó de Flow no es lo pedido (¿se fue la sesión?).')
+          if (tipoDeArchivo(readFileSync(hecho.archivo)) !== t.tipo) throw fallo('noEsLoPedido')
           mkdirSync(dirname(t.salida), { recursive: true })
           copyFileSync(hecho.archivo, t.salida)
           guardar(`${t.salida}.huella`, t.huella)
@@ -478,11 +484,12 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       const frenada =
         (e instanceof Rechazado && AVISO_FRENADA.test(e.aviso)) ||
         (e instanceof SinEmpezar && AVISO_FRENADA.test(e.message))
+      const pasaTope = e instanceof PasaTope
       let motivoFrenada = frenada
       if (e instanceof Rechazado) {
         if (e.saldo) apuntarSaldo(c.correo, e.saldo)
         if (e.gasto) apuntarUso(c.correo, { creditos: e.gasto, videos: 0 })
-        if (frenada) descansar(c.correo, 'frenada', e.aviso || primeraLinea(e))
+        if (frenada) descansar(c.correo, 'frenada', e.aviso || fraseDe(e))
       }
       // Un fallo de la página (Playwright: clic tapado, timeout, pestaña cerrada) sin créditos gastados no es una frenada
       // de Google: descansa solo esta cuenta unos minutos ('navegador'), sin calma global, y el pedido sigue con otra.
@@ -491,8 +498,8 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
         !frenada &&
         (e instanceof FalloNavegador || (!(e instanceof Rechazado) && esFalloDeNavegador(primeraLinea(e))))
       if (falloNavegador) {
-        descansar(c.correo, 'navegador', primeraLinea(e))
-      } else if (e instanceof SinEmpezar && !esPasaTope(primeraLinea(e))) {
+        descansar(c.correo, 'navegador', fraseDe(e))
+      } else if (e instanceof SinEmpezar && !pasaTope) {
         // No gastó: la cuenta descansa y el pedido vuelve al frente de la fila, para otra. Si el pedido pasa de su
         // tope de créditos no es de la cuenta: todas fallarían igual, así que no se descansa ninguna.
         // `frenada` solo con evidencia: el aviso de Flow o el pedido que llegó y no arrancó (`NoArranco`). Lo demás que
@@ -503,13 +510,12 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
             : frenada || e instanceof NoArranco
               ? 'frenada'
               : motivoDeDescanso(t.tipo, !!e.sesion, saldoVigente(c.correo, Date.now()))
-        descansar(c.correo, motivo, primeraLinea(e))
+        descansar(c.correo, motivo, fraseDe(e))
         if (t.estudio && motivo === 'frenada') motivoFrenada = true
       }
       // Si no empezó, si falló el navegador antes de generar, o si fue frenada sin gasto confirmado de créditos: se
       // reencola limpiamente para que continúe con la siguiente cuenta. Si pasa de su tope de créditos es del pedido:
       // ninguna cuenta lo salvaría, así que no se reencola ni se descansa a nadie.
-      const pasaTope = esPasaTope(primeraLinea(e))
       const sinGastoConfirmado =
         !pasaTope &&
         (e instanceof SinEmpezar ||
@@ -519,18 +525,15 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       // de la cuenta: no gasta créditos, la escena no pierde vidas y se reintenta con el mismo pedido.
       const falloTecnico = e instanceof Rechazado && e.gasto === 0 && !frenada && esFalloTecnico(primeraLinea(e))
       if (pasaTope) {
-        t.estado = 'error'
-        t.error = `${primeraLinea(e)} El pedido no cabe en su tope de créditos: no es cosa de la cuenta ni se reintenta en otra. Súbelo con \`tope\` si el usuario lo permite, o pide un modelo más barato.`
+        noSalio(t, frase('pasaTope', dentro(e)))
       } else if (falloTecnico) {
-        t.estado = 'error'
-        t.error = `${primeraLinea(e)} Flow no pudo generarlo (falla técnica, no de contenido) y no cobró: reinténtalo; si vuelve a caer, pide el clip más corto o con menos diálogo.`
+        noSalio(t, frase('falloTecnico', dentro(e)))
       } else if (t.estudio && motivoFrenada) {
         // Una imagen del estudio frenada por Google no pasa a otra cuenta: se dice y se reintenta desde la galería.
-        t.estado = 'error'
-        t.error = `Google Flow limitó temporalmente la generación. Vuelve a probar después de las ${hora(ajustes.descansos?.[c.correo]?.hasta ?? Date.now() + CALMA)} o elige ChatGPT.`
+        noSalio(t, frase('frenada', ajustes.descansos?.[c.correo]?.hasta ?? Date.now() + CALMA))
       } else if (sinGastoConfirmado) {
         t.probadas.push(c.correo)
-        t.ultimo = `${c.correo}: ${primeraLinea(e)}`
+        t.ultimo = { correo: c.correo, error: e }
         t.estado = 'en-fila'
         if (t.estudio) t.estudio.paso = 'turno'
         t.cuenta = undefined
@@ -546,8 +549,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
         t.estado = 'bloqueado'
         t.aviso = `Flow rechazó esta escena ${RECHAZOS_PARA_BLOQUEAR} veces por su contenido (derechos o política de Google): ${primeraLinea(e)} Hermit no la vuelve a pedir, ni con otro prompt ni con otro archivo; déjala fuera, sigue con las demás y avisa al final cuál faltó.`
       } else {
-        t.estado = 'error'
-        t.error = e instanceof Rechazado ? `${primeraLinea(e)} ${cuantoGasto(e, frenada)}` : primeraLinea(e)
+        noSalio(t, e instanceof Rechazado ? rechazado(e, frenada) : fraseDe(e))
       }
     } finally {
       acabo.set(c.correo, Date.now())
@@ -567,38 +569,29 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       if (e.sesion) descansarVids(c.correo, 'sesion')
       else if (e.aviso) descansarVids(c.correo, motivoDeVids(e.aviso) ?? 'creditos')
       t.probadas.push(c.correo)
-      t.ultimo = `${c.correo}: ${primeraLinea(e)}`
+      t.ultimo = { correo: c.correo, error: e }
       t.estado = 'en-fila'
       t.cuenta = undefined
       fila.unshift(t)
       return
     }
     if (!(e instanceof Rechazado) && esFalloDeNavegador(primeraLinea(e))) {
-      descansar(c.correo, 'navegador', primeraLinea(e))
+      descansar(c.correo, 'navegador', fraseDe(e))
       t.probadas.push(c.correo)
-      t.ultimo = `${c.correo}: ${primeraLinea(e)}`
+      t.ultimo = { correo: c.correo, error: e }
       t.estado = 'en-fila'
       t.cuenta = undefined
       fila.unshift(t)
       return
     }
-    t.estado = 'error'
-    t.error =
-      e instanceof Rechazado
-        ? `${primeraLinea(e)} No se sabe si gastó el cupo de Vids de la cuenta: no lo pidas otra vez sin decírselo al usuario.`
-        : primeraLinea(e)
+    noSalio(t, e instanceof Rechazado ? frase('rechazadoVids', dentro(e)) : fraseDe(e))
   }
 
-  /** Lo que se le dice al agente de un pedido rechazado: si gastó y si puede pedirlo otra vez. */
-  function cuantoGasto(e: Rechazado, frenada: boolean): string {
-    const descanso = frenada
-      ? ' Flow frenó esa cuenta: descansa un rato y los pedidos siguientes van más despacio.'
-      : ''
-    if (e.gasto === 0)
-      return `Flow no aceptó lo que se le pidió (derechos, política de contenido) y no gastó créditos: cámbialo de verdad y pídelo otra vez —si vuelve a caer, una versión 100 % original (sin personajes, marcas ni personas con derechos) es su último intento—; si cae la tercera, Hermit deja esa escena y sigue con las demás.${descanso}`
-    if (e.gasto)
-      return `Flow cobró ${e.gasto} créditos aunque no lo hizo. No lo pidas otra vez sin decírselo al usuario.${descanso}`
-    return `No se pudo comprobar si gastó créditos. No lo pidas otra vez sin decírselo al usuario.${descanso}`
+  /** Un pedido que Flow rechazó: si gastó y si se puede pedir otra vez. */
+  function rechazado(e: Rechazado, frenada: boolean): Frase {
+    if (e.gasto === 0) return frase('rechazadoSinGasto', dentro(e), frenada)
+    if (e.gasto) return frase('rechazadoConGasto', dentro(e), e.gasto, frenada)
+    return frase('rechazadoSinSaber', dentro(e), frenada)
   }
 
   let leyendo = false
@@ -625,7 +618,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
     const una = async (c: CuentaFlow) => {
       // `diag` recoge en qué paso falló la lectura y deja una captura de la página: sin eso, «Flow no mostró los
       // créditos» no dice si fue el menú, el texto o una bienvenida, y en un equipo lento no hay forma de saberlo.
-      const diag: { dicho?: string; archivo?: string; sinSesion?: boolean } = {
+      const diag: { dicho?: Frase; archivo?: string; sinSesion?: boolean } = {
         archivo: join(carpeta, `saldo-${c.correo.replace(/[^a-z0-9]+/gi, '_')}.png`)
       }
       try {
@@ -649,7 +642,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
           fallarLectura(c.correo, 'flow', diag.dicho)
         }
       } catch (e) {
-        const dicho = primeraLinea(e)
+        const dicho = fraseDe(e)
         if (e instanceof SinEmpezar && e.sesion) {
           descansar(c.correo, 'sesion', dicho)
           fallarLectura(c.correo, 'sesion', dicho)
@@ -727,8 +720,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
         // Sin cuentas descansando no hay a quién esperar: eso sí es un fallo (p. ej. ninguna agregada).
         if (vuelven === null) {
           fila.splice(fila.indexOf(t), 1)
-          t.estado = 'error'
-          t.error = `${porQueNinguna(t)} Para tener más, el usuario puede agregar cuentas en Opciones → Google Flow.`
+          noSalio(t, frase('ningunaPuede', t.ultimo?.correo ?? '', t.ultimo ? dentro(t.ultimo.error) : []))
           continue
         }
         // Ninguna puede ahora: el pedido se queda en fila esperando y Hermit lo reintenta solo cuando vuelvan.
@@ -817,11 +809,11 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       const opcion = Object.values(OPCIONES_CLIPS).find(
         (o) => o.modelo === d.modelo && (o.resolucion ?? '') === (d.resolucion ?? '')
       )
-      if (opcion && opcion.creditos > d.tope)
-        return Object.assign(t, {
-          estado: 'error' as const,
-          error: `${d.modelo}${d.resolucion ? ` ${d.resolucion}` : ''} cuesta ${opcion.creditos} créditos y el tope es ${d.tope}: no se pidió nada. Sube \`tope\` si el usuario lo permite, o usa un modelo más barato.`
-        })
+      if (opcion && opcion.creditos > d.tope) {
+        const modelo = `${d.modelo}${d.resolucion ? ` ${d.resolucion}` : ''}`
+        noSalio(t, frase('modeloPasaTope', modelo, opcion.creditos, d.tope))
+        return t
+      }
     }
     // Una escena que Flow ya rechazó por su contenido las veces que toca no se vuelve a pedir, aunque el agente mande
     // otro prompt ni otro nombre de archivo: así un rechazo de derechos no se convierte en horas de reintentos.
@@ -846,8 +838,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
     const i = fila.indexOf(trabajo as Trabajo)
     if (i < 0) return
     fila.splice(i, 1)
-    trabajo.estado = 'error'
-    trabajo.error = 'Se canceló antes de empezar: no se generó nada.'
+    noSalio(trabajo as Trabajo, frase('cancelado'))
   }
 
   const publico = ({
@@ -865,8 +856,12 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
     estudio: _e,
     ...t
   }: Trabajo): TrabajoFlow => t
+  /** Un descanso o un fallo de lectura, con lo que se dijo en el idioma de la app. */
+  const enSuIdioma = <T extends { dicho?: string; dichoDicho?: Dicho }>({ dichoDicho, ...d }: T) =>
+    d.dicho ? { ...d, dicho: paraLaPersona(d.dicho, dichoDicho).slice(0, 300) } : d
   const estado = (): EstadoFlow => {
     const ahora = Date.now()
+    const suError = otras.error()
     vencerPendientes(ahora)
     const hoy = dia(ahora)
     const deHoy = ajustes.uso?.[hoy] ?? {}
@@ -877,18 +872,18 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
         const dv = ajustes.descansosVids?.[c.correo]
         const saldo = ajustes.saldos?.[c.correo]
         const queda = saldoVigente(c.correo, ahora)
-        const fallo = ajustes.erroresLeer?.[c.correo]
+        const lectura = ajustes.erroresLeer?.[c.correo]
         return {
           correo: c.correo,
           deLaVoz: c.deLaVoz,
           generando: ocupadas.has(c.correo),
-          ...(d && d.hasta > ahora ? { descansa: d } : {}),
+          ...(d && d.hasta > ahora ? { descansa: enSuIdioma(d) } : {}),
           ...(dv && dv.hasta > ahora
             ? { descansaVids: { hasta: dv.hasta, motivo: dv.motivo as 'creditos' | 'frenada' | 'sesion' } }
             : {}),
           ...(saldo ? { saldo } : {}),
           ...(queda ? { queda } : {}),
-          ...(fallo ? { errorLeer: fallo } : {}),
+          ...(lectura ? { errorLeer: enSuIdioma(lectura) } : {}),
           hoy: deHoy[c.correo] ?? NADA
         }
       }),
@@ -906,7 +901,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       aportar: ajustes.aportar === true,
       derechos: !!ajustes.derechos,
       prioritaria: ajustes.prioritaria,
-      error: otras.error()
+      ...(suError ? { error: paraLaPersona(suError.texto, suError), clave: suError.clave, datos: suError.datos } : {})
     }
   }
 
@@ -955,9 +950,15 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
     if (path === '/api/flow/abrir' && metodo === 'POST') {
       const { correo } = await cuerpo(req, DeCuenta)
       const c = cuentas().find((x) => x.correo === correo) ?? cuentas()[0]
-      if (!c) return json(res, 409, { error: SIN_CUENTA })
-      if (ocupadas.has(c.correo)) return json(res, 409, { error: `${c.correo} está generando: ábrela cuando acabe.` })
-      await c.abrir(URL_FLOW)
+      if (!c) return responderError(res, falla(409, 'flow', 'sinCuenta'))
+      if (ocupadas.has(c.correo)) return responderError(res, falla(409, 'flow', 'generandoAbrir', c.correo))
+      try {
+        await c.abrir(URL_FLOW)
+      } catch (e) {
+        // El de `falla` ya viene en el idioma de la app, con su estado; el de `cuentas.ts`, en español.
+        if (!(e instanceof ErrorConClave) || e instanceof ErrorHttp) throw e
+        throw new ErrorConClave(paraLaPersona(e.message, e), e)
+      }
       return json(res, 200, estado())
     }
     if (path === '/api/flow/saldos' && metodo === 'POST') {
@@ -982,8 +983,8 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
     }
     if (path === '/api/flow/cuentas/quitar' && metodo === 'POST') {
       const { correo } = await cuerpo(req, DeCuenta)
-      if (!correo) return json(res, 400, { error: 'Falta el correo.' })
-      if (ocupadas.has(correo)) return json(res, 409, { error: `${correo} está generando: quítala cuando acabe.` })
+      if (!correo) return responderError(res, falla(400, 'flow', 'faltaCorreo'))
+      if (ocupadas.has(correo)) return responderError(res, falla(409, 'flow', 'generandoQuitar', correo))
       await otras.quitar(correo)
       olvidarFallo(correo)
       guardarAjustes()
@@ -991,13 +992,14 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
     }
     if (path === '/api/flow/generar' && metodo === 'POST') {
       const d = await cuerpo(req, PedidoFlow)
-      if (d.tipo !== 'imagen' && d.tipo !== 'video') return json(res, 400, { error: 'El tipo es imagen o video.' })
+      // texto-fijo: lo que está mal en un pedido lo lee el agente (el MCP y `portada_ia.py`), siempre en español
+      const no = (status: number, error: string) => json(res, status, { error })
+      if (d.tipo !== 'imagen' && d.tipo !== 'video') return no(400, 'El tipo es imagen o video.')
       const video = d.tipo === 'video'
       // `motor: 'gemini'` solo existe para imágenes: los videos siguen siendo de Flow. `flow` es el de siempre (el valor
       // por omisión), así que se acepta y no cambia nada.
-      if (d.motor && d.motor !== 'flow' && d.motor !== 'gemini')
-        return json(res, 400, { error: 'El motor es `flow` o `gemini`.' })
-      if (d.motor === 'gemini' && video) return json(res, 400, { error: 'El motor `gemini` es solo para imágenes.' })
+      if (d.motor && d.motor !== 'flow' && d.motor !== 'gemini') return no(400, 'El motor es `flow` o `gemini`.')
+      if (d.motor === 'gemini' && video) return no(400, 'El motor `gemini` es solo para imágenes.')
       const motor = d.motor === 'gemini' ? ('gemini' as const) : undefined
       const modelos = video ? MODELOS_VIDEO : MODELOS_IMAGEN
       const formatos = video ? FORMATOS_VIDEO : FORMATOS_IMAGEN
@@ -1005,49 +1007,42 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       const modelo = motor ? 'Gemini' : d.modelo?.trim() || modelos[0]
       const formato = d.formato?.trim() || '9:16'
       // Con `motor: 'gemini'` el modelo es «Gemini» (no está en la lista de Flow): no se valida contra ella.
-      if (!motor && !modelos.includes(modelo))
-        return json(res, 400, { error: `Flow no tiene ese modelo. Hay: ${modelos.join(', ')}.` })
+      if (!motor && !modelos.includes(modelo)) return no(400, `Flow no tiene ese modelo. Hay: ${modelos.join(', ')}.`)
       const resolucion = esOmni(modelo) ? d.resolucion?.trim() || RESOLUCIONES_OMNI[0] : undefined
       if (resolucion && !RESOLUCIONES_OMNI.includes(resolucion))
-        return json(res, 400, { error: `${modelo} solo va en ${RESOLUCIONES_OMNI.join(' o ')}.` })
-      if (!formatos[formato])
-        return json(res, 400, { error: `Esa proporción no está. Hay: ${Object.keys(formatos).join(', ')}.` })
+        return no(400, `${modelo} solo va en ${RESOLUCIONES_OMNI.join(' o ')}.`)
+      if (!formatos[formato]) return no(400, `Esa proporción no está. Hay: ${Object.keys(formatos).join(', ')}.`)
       if (!d.prompt?.trim() || !d.salida || !isAbsolute(d.salida) || !(video ? /\.mp4$/i : /\.jpe?g$/i).test(d.salida))
-        return json(res, 400, { error: `Pide el prompt y la ruta absoluta del ${video ? '.mp4' : '.jpg'} donde va.` })
-      if (!cuentas().length) return json(res, 409, { error: SIN_CUENTA })
+        return no(400, `Pide el prompt y la ruta absoluta del ${video ? '.mp4' : '.jpg'} donde va.`)
+      if (!cuentas().length) return no(409, es.sinCuenta)
       const referencias = d.referencias ?? []
       const cuadros = video && d.primerCuadro ? [d.primerCuadro, ...(d.ultimoCuadro ? [d.ultimoCuadro] : [])] : []
-      if (!video && (d.primerCuadro || d.ultimoCuadro))
-        return json(res, 400, { error: 'Los fotogramas son para generar_video.' })
-      if (d.ultimoCuadro && !d.primerCuadro)
-        return json(res, 400, { error: 'Para acabar en una imagen, pasa también primerCuadro.' })
+      if (!video && (d.primerCuadro || d.ultimoCuadro)) return no(400, 'Los fotogramas son para generar_video.')
+      if (d.ultimoCuadro && !d.primerCuadro) return no(400, 'Para acabar en una imagen, pasa también primerCuadro.')
       if (cuadros.length && referencias.length)
-        return json(res, 400, {
-          error:
-            'Flow hace un video desde fotogramas o con referencias, no las dos: pon a los personajes en el primer cuadro (generar_imagen con sus referencias) y anímalo.'
-        })
+        return no(
+          400,
+          'Flow hace un video desde fotogramas o con referencias, no las dos: pon a los personajes en el primer cuadro (generar_imagen con sus referencias) y anímalo.'
+        )
       const mala = imagenMala([...referencias, ...cuadros])
-      if (mala)
-        return json(res, 400, {
-          error: `No encuentro la imagen ${mala}: pasa la ruta absoluta de un .png, .jpg o .webp.`
-        })
+      if (mala) return no(400, `No encuentro la imagen ${mala}: pasa la ruta absoluta de un .png, .jpg o .webp.`)
       const vids = esVids(modelo)
       const { min, max, porDefecto } = SEGUNDOS_VIDS
       if (!vids && d.segundos !== undefined && d.segundos !== 8)
-        return json(res, 400, { error: 'Los videos de Flow duran 8 s: elegir la duración es solo de Google Vids.' })
+        return no(400, 'Los videos de Flow duran 8 s: elegir la duración es solo de Google Vids.')
       const segundos = vids ? (d.segundos ?? porDefecto) : undefined
       if (segundos !== undefined && (!Number.isInteger(segundos) || segundos < min || segundos > max))
-        return json(res, 400, { error: `Un video de Google Vids dura de ${min} a ${max} s.` })
+        return no(400, `Un video de Google Vids dura de ${min} a ${max} s.`)
       if (vids && cuadros.length)
-        return json(res, 400, {
-          error:
-            'Google Vids no parte de un primer cuadro: pasa la imagen en referencias y di en el prompt que el video empieza en «Imagen 1».'
-        })
+        return no(
+          400,
+          'Google Vids no parte de un primer cuadro: pasa la imagen en referencias y di en el prompt que el video empieza en «Imagen 1».'
+        )
       if (vids && referencias.length > INGREDIENTES_VIDS)
-        return json(res, 400, { error: `Google Vids toma hasta ${INGREDIENTES_VIDS} referencias.` })
+        return no(400, `Google Vids toma hasta ${INGREDIENTES_VIDS} referencias.`)
       const webp = vids && referencias.find((r) => /\.webp$/i.test(r))
-      if (webp) return json(res, 400, { error: `Google Vids solo toma PNG y JPEG: convierte ${webp}.` })
-      if ((referencias.length || cuadros.length) && !ajustes.derechos) return json(res, 409, { error: SIN_DERECHOS })
+      if (webp) return no(400, `Google Vids solo toma PNG y JPEG: convierte ${webp}.`)
+      if ((referencias.length || cuadros.length) && !ajustes.derechos) return no(409, es.sinDerechos)
       const hilo = d.hilo?.trim() || undefined
       const cuentaPreferida = d.cuenta?.trim() || undefined
       // La escena que esto representa: los rechazos por contenido se cuentan por ella, no por la ruta del archivo.
@@ -1084,10 +1079,9 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       const { permitir, todos } = await cuerpo(req, Permiso)
       const trabajo = trabajos.get(p[1])
       if (!trabajo || trabajo.permiso !== 'pendiente')
-        return json(res, 409, { error: 'Ese pedido ya no espera permiso.' })
+        return responderError(res, falla(409, 'flow', 'yaNoEsperaPermiso'))
       if (permitir !== true) {
-        trabajo.estado = 'error'
-        trabajo.error = 'El usuario no autorizó gastar créditos en este clip.'
+        noSalio(trabajo, frase('noAutorizado'))
         delete trabajo.permiso
         return json(res, 200, estado())
       }
@@ -1111,6 +1105,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       const trabajo = trabajos.get(t[1])
       if (!trabajo)
         return json(res, 404, {
+          // texto-fijo: lo lee el agente
           error:
             'No conozco ese pedido: Hermit se reinició. Vuelve a pedirlo (si ya estaba hecho, sale al momento y sin gastar).'
         })
@@ -1131,11 +1126,11 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
     /** Por qué no se puede reiniciar el servidor: cortaría un pedido ya pagado, el estudio o la ventana donde entras con Google. */
     ocupado: () =>
       taller.estudioOcupado()
-        ? 'Hay un pedido en curso en Imágenes.'
+        ? textos('flow').ocupadoImagenes
         : ocupadas.size || fila.some((t) => t.estado !== 'esperando')
-          ? 'Hermit está generando en Google Flow. Espera a que termine.'
+          ? textos('flow').ocupadoGenerando
           : otras.agregando()
-            ? 'Hay una ventana abierta para entrar con Google en Flow: termina o ciérrala.'
+            ? textos('flow').ocupadoEntrando
             : null
   }
 }
