@@ -19,8 +19,16 @@ test('saber qué computadora es no detiene el arranque, y quien lo necesita espe
   assert.equal(await l.credencial(), undefined)
 })
 
-test('en Windows, el equipo sigue saliendo del MachineGuid: si cambia, ninguna licencia vale', { skip: process.platform !== 'win32' }, async () => {
-  const salida = execFileSync('reg', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'], { encoding: 'utf8', windowsHide: true })
+test('en Windows, el equipo sigue saliendo del MachineGuid: si cambia, ninguna licencia vale', {
+  skip: process.platform !== 'win32'
+}, async () => {
+  const salida = execFileSync('reg', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'], {
+    encoding: 'utf8',
+    windowsHide: true
+  })
   const guid = /MachineGuid\s+REG_SZ\s+(\S+)/.exec(salida)![1]
-  assert.equal(await equipoDeEstaComputadora(), createHash('sha256').update(`hermit:${guid}`).digest('hex').slice(0, 32))
+  assert.equal(
+    await equipoDeEstaComputadora(),
+    createHash('sha256').update(`hermit:${guid}`).digest('hex').slice(0, 32)
+  )
 })

@@ -26,18 +26,20 @@ const leidas = new Map<string, string>()
 let todas = false
 
 /** Las variables de una respuesta de `reg query HKCU\Environment`. Separa con cuatro espacios. */
-export const variablesDeReg = (salida: string) => [...salida.matchAll(/^ {4}(.+?) {4}REG_\w+ {4}(.*?)\s*$/gm)].map((m) => [m[1], m[2]] as const)
+export const variablesDeReg = (salida: string) =>
+  [...salida.matchAll(/^ {4}(.+?) {4}REG_\w+ {4}(.*?)\s*$/gm)].map((m) => [m[1], m[2]] as const)
 
 /** Todas de una vez, sin detener el arranque: lo que corre al abrir Hermit espera a esto antes de `leer`. */
-export const variablesListas: Promise<void> = process.platform !== 'win32'
-  ? Promise.resolve()
-  : preguntarAlRegistro(['query', 'HKCU\\Environment']).then(
-      (salida) => {
-        for (const [nombre, valor] of variablesDeReg(salida)) if (!leidas.has(nombre)) leidas.set(nombre, valor)
-        todas = true
-      },
-      () => {} // Se preguntará una por una.
-    )
+export const variablesListas: Promise<void> =
+  process.platform !== 'win32'
+    ? Promise.resolve()
+    : preguntarAlRegistro(['query', 'HKCU\\Environment']).then(
+        (salida) => {
+          for (const [nombre, valor] of variablesDeReg(salida)) if (!leidas.has(nombre)) leidas.set(nombre, valor)
+          todas = true
+        },
+        () => {} // Se preguntará una por una.
+      )
 
 /**
  * Fuera de Windows no hay variables del usuario que lean todos los programas: van a este archivo, que scripts/start.mjs
@@ -63,7 +65,10 @@ export function leer(nombre: string): string {
   if (todas) return ''
   try {
     // Sin stderr: si no existe, `reg` lo dice ahí, y llenaba la consola del servidor.
-    const salida = execFileSync('reg', ['query', 'HKCU\\Environment', '/v', nombre], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    const salida = execFileSync('reg', ['query', 'HKCU\\Environment', '/v', nombre], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    })
     valor = /REG_\w+\s+(.+)$/m.exec(salida)?.[1].trim() ?? ''
   } catch {
     valor = '' // No existe.
@@ -81,9 +86,13 @@ export function escribir(nombre: string, valor: string | null) {
     // Solo de quien la guardó: son llaves.
     chmodSync(VARIABLES, 0o600)
   } else
-    execFileSync('powershell.exe', ['-NoProfile', '-Command', `[Environment]::SetEnvironmentVariable('${nombre}', $env:HERMIT_VALOR, 'User')`], {
-      env: { ...process.env, HERMIT_VALOR: valor ?? '' }
-    })
+    execFileSync(
+      'powershell.exe',
+      ['-NoProfile', '-Command', `[Environment]::SetEnvironmentVariable('${nombre}', $env:HERMIT_VALOR, 'User')`],
+      {
+        env: { ...process.env, HERMIT_VALOR: valor ?? '' }
+      }
+    )
   leidas.set(nombre, valor ?? '')
   // Los agentes que se lancen desde ahora la heredan sin reiniciar Hermit.
   if (valor) process.env[nombre] = valor
@@ -121,7 +130,11 @@ async function mirarCaduca(token: string) {
   if (caducaMeta?.token === token) return
   caducaMeta = { token }
   const q = new URLSearchParams({ input_token: token, access_token: token })
-  const data = ((await fetch(`${GRAPH}/debug_token?${q}`).then((r) => r.json()).catch(() => null)) as { data?: { expires_at?: number } } | null)?.data
+  const data = (
+    (await fetch(`${GRAPH}/debug_token?${q}`)
+      .then((r) => r.json())
+      .catch(() => null)) as { data?: { expires_at?: number } } | null
+  )?.data
   if (caducaMeta?.token !== token) return // Se cambió mientras tanto.
   if (!data) caducaMeta = null
   else if (data.expires_at) caducaMeta.en = data.expires_at * 1000
@@ -130,10 +143,16 @@ async function mirarCaduca(token: string) {
 /** Prueba la llave de YouTube con un video (1 unidad de las 10 000 del día) antes de guardarla. `null` la quita. */
 export async function guardarYoutube(llave: string | null): Promise<Opciones> {
   if (llave) {
-    const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=id&id=jNQXAC9IVRw&key=${encodeURIComponent(llave)}`)
+    const res = await fetch(
+      `https://www.googleapis.com/youtube/v3/videos?part=id&id=jNQXAC9IVRw&key=${encodeURIComponent(llave)}`
+    )
     if (!res.ok) {
       const motivo = ((await res.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message
-      throw new Error(res.status === 400 || res.status === 403 ? `Google no aceptó esa llave${motivo ? `: ${motivo}` : '.'}` : `Google respondió ${res.status}.`)
+      throw new Error(
+        res.status === 400 || res.status === 403
+          ? `Google no aceptó esa llave${motivo ? `: ${motivo}` : '.'}`
+          : `Google respondió ${res.status}.`
+      )
     }
   }
   escribir(YOUTUBE, llave)
@@ -149,8 +168,16 @@ export async function guardarMeta(token: string | null): Promise<Opciones> {
   if (token) {
     const q = new URLSearchParams({ fields: 'name,instagram_business_account{id,username}', access_token: token })
     const res = await fetch(`${GRAPH}/me/accounts?${q}`)
-    const json = (await res.json().catch(() => null)) as { data?: { instagram_business_account?: unknown }[]; error?: { code?: number; message?: string } } | null
-    if (json?.error) throw new Error(json.error.code === 190 ? 'Meta no aceptó ese token: caducó o no es válido.' : `Meta no aceptó ese token: ${json.error.message}`)
+    const json = (await res.json().catch(() => null)) as {
+      data?: { instagram_business_account?: unknown }[]
+      error?: { code?: number; message?: string }
+    } | null
+    if (json?.error)
+      throw new Error(
+        json.error.code === 190
+          ? 'Meta no aceptó ese token: caducó o no es válido.'
+          : `Meta no aceptó ese token: ${json.error.message}`
+      )
     if (!res.ok) throw new Error(`Meta respondió ${res.status}.`)
     if (!json?.data?.some((p) => p.instagram_business_account))
       throw new Error(

@@ -60,11 +60,22 @@ export function AvisoEquipo() {
   if (e.mejora.estado) return <span className="aviso-version quieto">{e.mejora.paso ?? 'Acelerando tu equipo…'}</span>
   return (
     <>
-      <button className="aviso-version" title={e.mejora.error ? `La última vez falló: ${e.mejora.error}` : 'Transcribir tu voz unas cinco veces más rápido'} onClick={() => setPreguntar(true)}>
+      <button
+        className="aviso-version"
+        title={
+          e.mejora.error ? `La última vez falló: ${e.mejora.error}` : 'Transcribir tu voz unas cinco veces más rápido'
+        }
+        onClick={() => setPreguntar(true)}
+      >
         ↑ Acelerar Hermit en tu equipo
       </button>
       {preguntar && (
-        <Confirm title="¿Acelerar Hermit en tu equipo?" action="Acelerar" onConfirm={mejorar} onClose={() => setPreguntar(false)}>
+        <Confirm
+          title="¿Acelerar Hermit en tu equipo?"
+          action="Acelerar"
+          onConfirm={mejorar}
+          onClose={() => setPreguntar(false)}
+        >
           {POR_QUE}
           {e.mejora.error && <span className="bad small fila-extra">La última vez falló: {e.mejora.error}</span>}
         </Confirm>
@@ -110,13 +121,23 @@ export function TuEquipo() {
           <div className="item fila muted small">{error || 'Mirando tu equipo…'}</div>
         ) : (
           <>
-            <Fila icono="ajustar" nombre={e.procesador || 'Procesador'} detalle={[`${e.hilos} hilos`, `${Math.round(e.memoria / 2 ** 30)} GB de memoria`, e.tarjeta].filter(Boolean).join(' · ')} />
+            <Fila
+              icono="ajustar"
+              nombre={e.procesador || 'Procesador'}
+              detalle={[`${e.hilos} hilos`, `${Math.round(e.memoria / 2 ** 30)} GB de memoria`, e.tarjeta]
+                .filter(Boolean)
+                .join(' · ')}
+            />
             <Fila icono="sonido" nombre={e.motor ? motor(e) : 'Tu voz'} detalle={voz}>
               {e.mejora &&
                 (e.mejora.estado ? (
                   <span className="estado">{e.mejora.paso ?? 'Acelerando…'}</span>
                 ) : (
-                  <button className="primary" title={POR_QUE} onClick={() => mejorar().catch((x) => setError(x.message))}>
+                  <button
+                    className="primary"
+                    title={POR_QUE}
+                    onClick={() => mejorar().catch((x) => setError(x.message))}
+                  >
                     Acelerar
                   </button>
                 ))}
@@ -125,8 +146,11 @@ export function TuEquipo() {
               icono="video"
               nombre="El render"
               detalle={[
-                e.tresD?.software && 'El 3D se dibuja sin tu tarjeta de video, por software, y va muy lento: actualiza su controlador.',
-                e.render ? `Un minuto de video sale en ${tiempo(1800 / e.render.cuadros)}.` : 'Se mide en el primer video que termines.',
+                e.tresD?.software &&
+                  'El 3D se dibuja sin tu tarjeta de video, por software, y va muy lento: actualiza su controlador.',
+                e.render
+                  ? `Un minuto de video sale en ${tiempo(1800 / e.render.cuadros)}.`
+                  : 'Se mide en el primer video que termines.',
                 e.encode &&
                   (e.encode.nombre === 'libx264'
                     ? 'El video se exporta por el procesador.'
@@ -145,7 +169,11 @@ export function TuEquipo() {
                   .join(' · ')}
               />
             ))}
-            <Fila icono="claqueta" nombre={`${e.aLaVez === 1 ? 'Un video' : `${e.aLaVez} videos`} a la vez`} detalle="En un lote: uno por cada 3 hilos del procesador y cada 4 GB de memoria." />
+            <Fila
+              icono="claqueta"
+              nombre={`${e.aLaVez === 1 ? 'Un video' : `${e.aLaVez} videos`} a la vez`}
+              detalle="En un lote: uno por cada 3 hilos del procesador y cada 4 GB de memoria."
+            />
             {e.recursos && e.recursos.nivel !== 'ok' && (
               <Fila
                 icono="fuego"
@@ -161,12 +189,25 @@ export function TuEquipo() {
         )}
       </div>
       {e && error && <p className="bad small fila-extra">{error}</p>}
-      <p className="grupo-nota">Hermit elige solo cómo trabajar en esta computadora. Los tiempos salen de lo que ya hizo aquí, y los scripts los usan para decirte cuánto falta.</p>
+      <p className="grupo-nota">
+        Hermit elige solo cómo trabajar en esta computadora. Los tiempos salen de lo que ya hizo aquí, y los scripts los
+        usan para decirte cuánto falta.
+      </p>
     </section>
   )
 }
 
-function Fila({ icono, nombre, detalle, children }: { icono: NombreIcono; nombre: string; detalle: string; children?: ReactNode }) {
+function Fila({
+  icono,
+  nombre,
+  detalle,
+  children
+}: {
+  icono: NombreIcono
+  nombre: string
+  detalle: string
+  children?: ReactNode
+}) {
   return (
     <div className="item">
       <div className="fila">

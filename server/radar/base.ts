@@ -54,8 +54,10 @@ export function abrirBase(archivo: string): DatabaseSync {
   return db
 }
 
-const VACIAS = new Set(`a al como con de del el en es la las lo los o para por que se su un una y the and for of to in on
-with is are was be by an at as from that this it its how what why who new vs`.split(/\s+/))
+const VACIAS = new Set(
+  `a al como con de del el en es la las lo los o para por que se su un una y the and for of to in on
+with is are was be by an at as from that this it its how what why who new vs`.split(/\s+/)
+)
 
 /**
  * Una consulta en palabras («OpenAI GPT-6 launch pricing») como términos de FTS5: cada palabra, y lo que vaya entre
@@ -78,7 +80,11 @@ export interface Hallado extends Omit<Doc, 'texto'> {
  * Dentro de cada grupo, BM25 (el título pesa seis veces el texto y la fuente, tres), bajado según la edad (a los 10 días
  * vale la mitad). `horas`: solo lo publicado en ese tiempo. `textos`: con el texto entero de las páginas completas.
  */
-export function buscarEn(db: DatabaseSync, consulta: string, { n = 5, horas, textos = false }: { n?: number; horas?: number; textos?: boolean } = {}): Hallado[] {
+export function buscarEn(
+  db: DatabaseSync,
+  consulta: string,
+  { n = 5, horas, textos = false }: { n?: number; horas?: number; textos?: boolean } = {}
+): Hallado[] {
   const ts = terminos(consulta)
   if (!ts.length) return []
   const ahora = Date.now()
@@ -91,13 +97,20 @@ export function buscarEn(db: DatabaseSync, consulta: string, { n = 5, horas, tex
     order by puntos limit ?`)
   const filas: Array<Record<string, string | number | null>> = []
   for (const q of ts.length > 1 ? [ts.join(' AND '), ts.join(' OR ')] : [ts[0]]) {
-    for (const f of consultar.all(ahora, q, horas ? ahora - horas * 3600e3 : 0, n) as Array<Record<string, string | number | null>>)
+    for (const f of consultar.all(ahora, q, horas ? ahora - horas * 3600e3 : 0, n) as Array<
+      Record<string, string | number | null>
+    >)
       if (filas.length < n && !filas.some((g) => g.url === f.url)) filas.push(f)
     if (filas.length >= n) break
   }
   return filas.map((f) => ({
-    url: String(f.url), fuente: String(f.fuente), titulo: f.titulo as string | null, fecha: f.fecha as number | null,
-    visto: Number(f.visto), completo: Boolean(f.completo), extra: f.extra as string | null,
+    url: String(f.url),
+    fuente: String(f.fuente),
+    titulo: f.titulo as string | null,
+    fecha: f.fecha as number | null,
+    visto: Number(f.visto),
+    completo: Boolean(f.completo),
+    extra: f.extra as string | null,
     fragmento: String(f.fragmento).replace(/\s+/g, ' ').trim(),
     ...(textos && f.completo ? { texto: String(f.texto) } : {})
   }))

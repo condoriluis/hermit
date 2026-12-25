@@ -40,17 +40,23 @@ export function Avisos() {
         </div>
         {permiso === 'denied' && <span className="estado falta">Bloqueadas en Edge</span>}
         <Interruptor on={activas} disabled={permiso === 'sin-api'} onCambiar={cambiar} etiqueta="Notificación" />
-        <Interruptor on={sonido} onCambiar={(si) => (encender('sonido', si), setSonido(si), si && sonar())} etiqueta="Sonido" />
+        <Interruptor
+          on={sonido}
+          onCambiar={(si) => (encender('sonido', si), setSonido(si), si && sonar())}
+          etiqueta="Sonido"
+        />
       </div>
       {ayuda === 'permiso' && (
         <p className="small fila-extra">
-          Edge no deja avisar a Hermit. Para permitirlo, escribe <span className="mono">edge://settings/content/notifications</span> en una ventana de Edge,
-          añade <span className="mono">{location.origin}</span> en «Permitir» (o quítalo de «No permitir») y vuelve aquí.
+          Edge no deja avisar a Hermit. Para permitirlo, escribe{' '}
+          <span className="mono">edge://settings/content/notifications</span> en una ventana de Edge, añade{' '}
+          <span className="mono">{location.origin}</span> en «Permitir» (o quítalo de «No permitir») y vuelve aquí.
         </p>
       )}
       {ayuda === 'windows' && (
         <p className="muted small fila-extra">
-          ¿No salió? Mira que Windows deje avisar a {window.hermit ? 'Hermit' : 'Microsoft Edge'} (Configuración → Sistema → Notificaciones) y que «No molestar» esté apagado.
+          ¿No salió? Mira que Windows deje avisar a {window.hermit ? 'Hermit' : 'Microsoft Edge'} (Configuración →
+          Sistema → Notificaciones) y que «No molestar» esté apagado.
         </p>
       )}
     </div>

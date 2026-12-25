@@ -115,7 +115,9 @@ export function Herramientas({ req }: { req: UsoRequisitos }) {
             </span>
             <span className="fila-nombre">
               <strong>Todo listo</strong>
-              <span className="una-linea">{lista.map((r) => (r.detalle ? `${r.nombre} ${r.detalle}` : r.nombre)).join(' · ')}</span>
+              <span className="una-linea">
+                {lista.map((r) => (r.detalle ? `${r.nombre} ${r.detalle}` : r.nombre)).join(' · ')}
+              </span>
             </span>
             <span className="resumen">Ver</span>
           </button>
@@ -154,6 +156,11 @@ function RequisitoFila({ r, onBajar }: { r: Requisito; onBajar?(): void }) {
 function EstadoRequisito({ r }: { r: Requisito }) {
   if (r.listo) return <span className="estado">{r.detalle ?? 'Listo'}</span>
   if (r.opcional) return <span className="estado apagado">Opcional</span>
-  if (r.estado) return <span className="estado moviendo" title={r.detalle}>{r.estado === 'instalando' ? (r.detalle ? `${r.detalle}…` : 'Descargando…') : 'En espera'}</span>
+  if (r.estado)
+    return (
+      <span className="estado moviendo" title={r.detalle}>
+        {r.estado === 'instalando' ? (r.detalle ? `${r.detalle}…` : 'Descargando…') : 'En espera'}
+      </span>
+    )
   return <span className="estado falta">{r.detalle ?? 'Falta'}</span>
 }

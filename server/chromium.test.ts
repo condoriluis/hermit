@@ -18,5 +18,8 @@ test('en Mac, la ventana para entrar con Google se abre con open, que la trae al
 
 test('sin ventana, o fuera de Mac, se lanza directo', () => {
   assert.deepEqual(comoLanzar(CHROME, ['--headless=new'], false, 'darwin'), [CHROME, '--headless=new'])
-  assert.deepEqual(comoLanzar('C:\\Edge\\msedge.exe', ['https://x'], true, 'win32'), ['C:\\Edge\\msedge.exe', 'https://x'])
+  assert.deepEqual(comoLanzar('C:\\Edge\\msedge.exe', ['https://x'], true, 'win32'), [
+    'C:\\Edge\\msedge.exe',
+    'https://x'
+  ])
 })
