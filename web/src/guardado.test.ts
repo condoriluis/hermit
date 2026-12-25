@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { type TestContext, test } from 'node:test'
 import type { SnapshotEdicion } from '../../shared/editor-clips.ts'
+import type { guardarAlCerrar } from './guardado.ts'
 import type { DatosRecortes, useRecortes } from './recortes-datos.ts'
 import { componentes } from './react-de-prueba.ts'
 import type { ToastItem } from './Toast.tsx'
@@ -51,12 +52,14 @@ async function app(t: TestContext) {
   ventana = new EventTarget()
   const m = await componentes<{
     useRecortes: typeof useRecortes
+    guardarAlCerrar: typeof guardarAlCerrar
     toast: {
       agregar(tipo: string, titulo: string, o?: { descripcion?: string; duracion?: number }): string
       quitar(id: string): void
     }
   }>(
     `export { useRecortes } from './recortes-datos'
+     export { guardarAlCerrar } from './guardado'
      export { toast } from './Toast'
      export const pagina = ${++paginas}`,
     /^\.\/Iconos$/
@@ -147,6 +150,7 @@ async function app(t: TestContext) {
     enviados,
     avisos,
     escribir,
+    guardarAlCerrar: m.guardarAlCerrar,
     rec: () => {
       assert.ok(rec)
       return rec
@@ -503,4 +507,65 @@ test('lo que no cabe al cerrar se intenta igual, y al volver a abrir ese video s
   await b.abrir('dos')
   await b.abrir('uno')
   assert.equal(b.avisos.length, 1)
+})
+
+/** Lo que contesta la página al cerrar Hermit (`electron/cierre.ts`), con la hora parada. */
+async function alCerrar(a: { guardarAlCerrar: typeof guardarAlCerrar }) {
+  const dicho = { faltan: undefined as string[] | undefined }
+  void a.guardarAlCerrar().then((f) => (dicho.faltan = f))
+  await asentar()
+  return dicho
+}
+
+test('cerrar Hermit 100 ms después de editar: la edición queda escrita antes de que se cierre, también a medio arrastre', async (t) => {
+  const a = await app(t)
+  await a.abrir('uno')
+  a.rec().mutar(poner(1))
+  await a.pasar(100)
+  assert.equal(a.en('uno'), undefined, 'aún no tocaba guardarla')
+  assert.deepEqual((await alCerrar(a)).faltan, [])
+  assert.equal(a.en('uno'), 1)
+  await a.ver()
+  a.rec().arrastreInicio()
+  a.rec().arrastreMover(poner(2))
+  assert.deepEqual((await alCerrar(a)).faltan, [])
+  assert.equal(a.en('uno'), 2)
+  // Sin nada pendiente, contesta sin pedir nada; y al volver a abrir no se avisa de nada.
+  const antes = a.enviados.length
+  assert.deepEqual((await alCerrar(a)).faltan, [])
+  assert.equal(a.enviados.length, antes)
+  assert.deepEqual(
+    [...almacen.keys()].filter((k) => k.startsWith('recortes-a-medias')),
+    []
+  )
+})
+
+test('cerrar Hermit cuando no se puede guardar dice de qué video, y la edición sigue ahí', async (t) => {
+  for (const mal of [sinDisco, sinRed]) {
+    t.mock.timers.reset()
+    const a = await app(t)
+    await a.abrir('uno')
+    a.servidor.antes = mal
+    a.rec().mutar(poner(3))
+    assert.deepEqual((await alCerrar(a)).faltan, ['Lo último de «mi uno»'])
+    await a.ver()
+    assert.equal(a.rec().audios[0].en, 3)
+    a.servidor.antes = undefined
+    assert.deepEqual((await alCerrar(a)).faltan, [])
+    assert.equal(a.en('uno'), 3)
+  }
+})
+
+test('cerrar Hermit con un servidor que no contesta: a los 3 s dice qué falta; si se corta antes, se dice al volver', async (t) => {
+  const a = await app(t)
+  await a.abrir('uno')
+  const contestar = lento(a.servidor)
+  a.rec().mutar(poner(3))
+  const dicho = await alCerrar(a)
+  assert.equal(almacen.get('recortes-a-medias:sesion=uno'), '1')
+  await a.pasar(2999)
+  assert.equal(dicho.faltan, undefined)
+  await a.pasar(1)
+  assert.deepEqual(dicho.faltan, ['Lo último de «mi uno»'])
+  await contestar()
 })

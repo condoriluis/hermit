@@ -3,7 +3,7 @@
  * aislado de ella.
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { EstadoNavegador, PuenteHermit } from '../shared/types.ts'
+import type { EstadoNavegador, PreguntaCierre, PuenteHermit } from '../shared/types.ts'
 
 const puente: PuenteHermit = {
   actualizacion: () => ipcRenderer.invoke('actualizacion'),
@@ -23,11 +23,16 @@ const puente: PuenteHermit = {
       return () => void ipcRenderer.off('ventana:estado', oir)
     },
     oirCierre: (cb) => {
-      const oir = () => cb()
+      const oir = (_e: IpcRendererEvent, p: PreguntaCierre | null) => cb(p)
       ipcRenderer.on('ventana:preguntar', oir)
       return () => void ipcRenderer.off('ventana:preguntar', oir)
     },
-    responderCierre: (si, sinAviso) => ipcRenderer.send('ventana:responder', si, sinAviso)
+    oirGuardar: (cb) => {
+      const oir = (_e: IpcRendererEvent, id: number) => cb(id)
+      ipcRenderer.on('ventana:guardar', oir)
+      return () => void ipcRenderer.off('ventana:guardar', oir)
+    },
+    responderCierre: (r) => ipcRenderer.send('ventana:responder', r)
   },
   // El navegador integrado (navegador.ts).
   navegador: {

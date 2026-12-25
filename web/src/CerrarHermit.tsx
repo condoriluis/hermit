@@ -1,54 +1,75 @@
 import { useEffect, useState } from 'react'
+import type { PreguntaCierre } from '../../shared/types'
 import { Dialogo } from './Dialogo'
+import { guardarAlCerrar } from './guardado'
 
 /**
- * El diálogo de cierre de Hermit: el proceso principal lo pide al pulsar la X del header o la del sistema
- * (`ventana:preguntar`, en `electron/main.ts`). Responde por `ventana:responder`; si la página no contesta en 4 s,
- * el principal enseña el suyo. En un navegador no hay puente: no se abre nunca.
+ * El cierre de Hermit, del lado de la página. El proceso principal (`electron/cierre.ts`) decide qué se pregunta y con qué
+ * palabras; aquí se enseña y se contesta. Si la página no dice que ya la enseña, sale el diálogo del sistema. En un
+ * navegador no hay puente: no se abre nunca.
  */
+const ventana = typeof window === 'undefined' ? undefined : window.hermit?.ventana
+
+// Fuera del componente: se guarda también en una pantalla que no lo lleve.
+ventana?.oirGuardar?.(async (id) => {
+  // Lo escrito en un campo cuenta al salir de él.
+  const campo = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
+  campo?.blur()
+  const faltan = await guardarAlCerrar()
+  // No se cierra todavía: el foco vuelve a donde estaba.
+  if (faltan.length) campo?.focus()
+  ventana.responderCierre?.({ id, faltan })
+})
+
 export function CerrarHermit() {
-  const [pregunta, setPregunta] = useState(false)
+  const [pregunta, setPregunta] = useState<PreguntaCierre | null>(null)
   const [sinAviso, setSinAviso] = useState(false)
+  const id = pregunta?.id
 
-  const responder = (si: boolean) => {
-    if (!pregunta) return
-    setPregunta(false)
-    window.hermit?.ventana?.responderCierre?.(si, si && sinAviso)
-  }
+  useEffect(() => ventana?.oirCierre?.(setPregunta), [])
 
-  useEffect(
-    () =>
-      window.hermit?.ventana?.oirCierre?.(() => {
-        setSinAviso(false)
-        setPregunta(true)
-      }),
-    []
-  )
+  // Cada pregunta empieza sin marcar.
+  useEffect(() => setSinAviso(false), [id])
+
+  // Ya se ve. Si la vuelven a mandar (otro clic en la X), se contesta otra vez.
+  useEffect(() => {
+    if (pregunta) ventana?.responderCierre?.({ id: pregunta.id, vista: true })
+  }, [pregunta])
 
   if (!pregunta) return null
+  const responder = (si: boolean) => {
+    setPregunta(null)
+    ventana?.responderCierre?.({ id: pregunta.id, si, sinAviso: si && sinAviso })
+  }
   return (
     <Dialogo
-      titulo="¿Cerrar Hermit?"
+      titulo={pregunta.titulo}
       onCerrar={() => responder(false)}
       pie={
         <>
           <button className="ghost" onClick={() => responder(false)} autoFocus>
-            Cancelar
+            {pregunta.no}
           </button>
-          <button className="primary" onClick={() => responder(true)}>
-            Cerrar Hermit
+          <button className={pregunta.casilla ? 'primary' : 'primary danger'} onClick={() => responder(true)}>
+            {pregunta.si}
           </button>
         </>
       }
     >
-      <p>
-        Se cierra por completo, sin quedarse de fondo: se detiene todo lo que esté haciendo, también los videos a
-        medias.
-      </p>
-      <label className="modal-check">
-        <input type="checkbox" checked={sinAviso} onChange={(e) => setSinAviso(e.target.checked)} />
-        No volver a mostrar
-      </label>
+      <p>{pregunta.texto}</p>
+      {pregunta.lista && (
+        <ul>
+          {pregunta.lista.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+      )}
+      {pregunta.casilla && (
+        <label className="modal-check">
+          <input type="checkbox" checked={sinAviso} onChange={(e) => setSinAviso(e.target.checked)} />
+          No volver a mostrar
+        </label>
+      )}
     </Dialogo>
   )
 }

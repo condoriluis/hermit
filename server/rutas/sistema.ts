@@ -188,7 +188,10 @@ export function rutasSistemaRequisitos(c: Contexto): Ruta[] {
 /** Lo que se señala (`Final.tsx`, `EntregaPieza.tsx`, `TusCambios.tsx`, `Timeline.tsx`): solo la ruta. */
 export const CuerpoAbrir = z.object({ path: z.string() })
 
-/** Señalar un archivo en su carpeta y reiniciar el servidor. Van al final de la tabla. */
+/** De un motivo de `ocupado`, lo que trabaja: «Espera a que termine» va en el botón. */
+export const soloQue = (motivo: string) => /^.+?[.…](?=\s|$)/.exec(motivo)?.[0] ?? motivo
+
+/** Señalar un archivo en su carpeta, reiniciar el servidor y cerrarlo. Van al final de la tabla. */
 export function rutasSistemaAbrirReiniciar(c: Contexto): Ruta[] {
   return [
     {
@@ -212,6 +215,30 @@ export function rutasSistemaAbrirReiniciar(c: Contexto): Ruta[] {
         if (c.ocupado()) return (send(res, 409, { error: c.ocupado() }), true)
         send(res, 200, { ok: true })
         setTimeout(c.reiniciar, 100)
+        return true
+      }
+    },
+
+    // Antes de cerrar Hermit o de poner una versión nueva: qué se cortaría.
+    {
+      nombre: 'sistema.ocupado',
+      metodo: 'GET',
+      ruta: '/api/ocupado',
+      manejador: ({ res }) => {
+        send(res, 200, { trabajos: c.trabajos().map(soloQue) })
+        return true
+      }
+    },
+
+    // La ventana de Hermit se cierra, y ya se preguntó: aquí no se mira si algo trabaja.
+    {
+      nombre: 'sistema.cerrar',
+      metodo: 'POST',
+      ruta: '/api/cerrar',
+      manejador: ({ res }) => {
+        res.once('finish', c.esperarCorte)
+        c.cerrar()
+        send(res, 200, { ok: true })
         return true
       }
     }

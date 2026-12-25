@@ -30,14 +30,33 @@ export interface ActualizacionHermit {
   nueva?: string
   /** Lo que trae la nueva, en un renglón: se ve al pasar el cursor sobre «Actualizar». */
   novedad?: string
-  /** De 0 a 1 mientras baja; 1, ya bajó y Hermit se cierra para ponerla. */
+  /** De 0 a 1 mientras baja; 1, ya bajó: Hermit se cierra para ponerla, o espera (`espera`). */
   avance?: number
+  /** Ya bajó y no corta nada: se pone sola al acabar lo que trabaja (`acabar`), o cuando lo digas (`ti`). */
+  espera?: 'acabar' | 'ti'
   /** Bajando, se fue el internet: sigue sola cuando vuelva. */
   sinRed?: boolean
   error?: string
   /** En Mac sin firma de Apple: «Actualizar» abre su descarga en el navegador, y se instala encima. */
   aMano?: boolean
 }
+
+/** Lo que Hermit pregunta antes de cerrarse o de poner la versión nueva (`electron/cierre.ts`), ya con sus palabras. */
+export interface PreguntaCierre {
+  id: number
+  titulo: string
+  texto: string
+  /** Lo que se cortaría, o lo que no se pudo guardar. */
+  lista?: string[]
+  si: string
+  no: string
+  /** La general lleva «No volver a mostrar». */
+  casilla?: boolean
+}
+
+/** Lo que la interfaz contesta al cierre: ya enseña la pregunta, lo que se eligió, o lo que no pudo guardar. */
+export type RespuestaCierre =
+  { id: number; vista: true } | { id: number; si: boolean; sinAviso?: boolean } | { id: number; faltan: string[] }
 
 /** Los controles de ventana del header (`electron/preload.ts` → `ventana:*` en main.ts). */
 export interface PuenteVentana {
@@ -49,16 +68,24 @@ export interface PuenteVentana {
   estado(): Promise<boolean>
   /** Avisa cuando cambia (maximizar, restaurar, doble clic en el borde…). Devuelve la función para dejar de oír. */
   oirEstado(cb: (maximizada: boolean) => void): () => void
-  /** El proceso principal pregunta si se cierra (la X del header o la del sistema): la interfaz muestra su diálogo. Devuelve la función para dejar de oír. No está en una ventana de antes. */
-  oirCierre?(cb: () => void): () => void
-  /** La respuesta del diálogo de cierre: `si` cierra del todo; `sinAviso` guarda «No volver a mostrar». No está en una ventana de antes. */
-  responderCierre?(si: boolean, sinAviso?: boolean): void
+  /**
+   * El proceso principal pregunta (`electron/cierre.ts`) y la interfaz enseña su diálogo; con `null`, lo quita. Devuelve la
+   * función para dejar de oír. No está en una ventana de antes.
+   */
+  oirCierre?(cb: (p: PreguntaCierre | null) => void): () => void
+  /** Se va a cerrar: la interfaz guarda lo último y contesta con ese `id`. */
+  oirGuardar?(cb: (id: number) => void): () => void
+  /** Sin contestar a tiempo, el principal sigue con el diálogo del sistema. No está en una ventana de antes. */
+  responderCierre?(r: RespuestaCierre): void
 }
 
 /** Lo que la ventana de Hermit (electron/preload.ts) le da a la interfaz como `window.hermit`. En un navegador no está. */
 export interface PuenteHermit {
   actualizacion(): Promise<ActualizacionHermit>
-  /** Baja la versión nueva y la pone: Hermit se cierra y se vuelve a abrir. */
+  /**
+   * Baja la versión nueva y la pone: Hermit se cierra y se vuelve a abrir. Si ya está lista y espera, la pone ahora
+   * (antes dice qué se cortaría).
+   */
   actualizar(): Promise<ActualizacionHermit>
   /** La ventana al frente (al pulsar un aviso). */
   traer(): void

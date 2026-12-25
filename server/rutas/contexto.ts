@@ -41,9 +41,15 @@ export type Contexto = {
   conEtapas(id: string): boolean
   credencialDictado: CredencialDictado
   ocupado(): string | null
+  /** Todo lo que trabaja ahora: lo que se cortaría al cerrar Hermit. */
+  trabajos(): string[]
   /** Dónde escribe Hermit ahora mismo sin agente: de ahí no se borra nada (`seEscribe`, `server/carpetas.ts`). */
   escribiendo(): string[]
   reiniciar(): void
+  /** Cierra los agentes, sus registros y los exports, en orden. */
+  cerrar(): void
+  /** Tras `cerrar`, se queda quieto hasta que la ventana lo corte. */
+  esperarCorte(): void
   miniatura: ReturnType<typeof miniaturas>['miniatura']
   cuadro: ReturnType<typeof miniaturas>['cuadro']
   fotoPrevia: ReturnType<typeof miniaturas>['previa']
