@@ -3,32 +3,27 @@ import { NOMBRE_AGENTE, type Proveedor } from '../../shared/providers'
 import { FALLO_LECTURA } from '../../shared/flow'
 import type { CuentaEnFlow, EstadoFlow, GastoFlow, LimitesClaude } from '../../shared/types'
 import { api } from './api'
-import { IDIOMA } from '../../shared/idioma'
+import { idioma } from '../../shared/idioma'
+import { useIdioma, useTextos } from './idioma'
+import { textos } from './textos/index.ts'
 
-/** Cuánto falta para el reinicio. No supone que una ventana vencida tenga ya el 100% disponible. */
+/** Cuánto falta para el reinicio, en su frase. No supone que una ventana vencida tenga ya el 100% disponible. */
 function reinicio(fecha: string, ahora: number): string {
   const minutos = Math.ceil((Date.parse(fecha) - ahora) / 60_000)
-  if (!Number.isFinite(minutos)) return 'Sin fecha de reinicio'
-  if (minutos <= 0) return 'Pendiente de actualizar'
+  const t = textos('composer').plan
+  if (!Number.isFinite(minutos)) return t.sinFecha
+  if (minutos <= 0) return t.porActualizar
   const dias = Math.floor(minutos / 1440)
   const horas = Math.floor((minutos % 1440) / 60)
-  if (dias) return `${dias} d${horas ? ` ${horas} h` : ''}`
-  if (horas) return `${horas} h${minutos % 60 ? ` ${minutos % 60} min` : ''}`
-  return `${minutos} min`
+  if (dias) return t.seRestablece(`${dias} d${horas ? ` ${horas} h` : ''}`)
+  if (horas) return t.seRestablece(`${horas} h${minutos % 60 ? ` ${minutos % 60} min` : ''}`)
+  return t.seRestablece(`${minutos} min`)
 }
 
 /** `sinPlan`: lo que se dice si no da límites. */
-function Cuenta({
-  id,
-  nombre,
-  ahora,
-  sinPlan = 'El proveedor no informa límites del plan.'
-}: {
-  id: string
-  nombre: string
-  ahora: number
-  sinPlan?: string
-}) {
+function Cuenta({ id, nombre, ahora, sinPlan }: { id: string; nombre: string; ahora: number; sinPlan?: string }) {
+  const t = useTextos('composer').plan
+  const suIdioma = useIdioma()
   const [limites, setLimites] = useState<LimitesClaude>()
   const [error, setError] = useState(false)
   useEffect(() => {
@@ -51,33 +46,31 @@ function Cuenta({
       vigente = false
       clearInterval(reloj)
     }
-  }, [id])
+    // El servidor manda el nombre de cada ventana en el idioma de la app.
+  }, [id, suIdioma])
   return (
     <span className="context-provider">
       {error ? (
-        <span className="context-limit-note">No se pudieron consultar los límites.</span>
+        <span className="context-limit-note">{t.fallo}</span>
       ) : !limites ? (
-        <span className="context-limit-note">Consultando límites…</span>
+        <span className="context-limit-note">{t.consultando}</span>
       ) : limites.llave ? (
-        <span className="context-limit-note">
-          Pagas con tu llave de API: se cobra por uso y no hay límites del plan. Para verlos, cambia a «Tu suscripción»
-          en Opciones → Agentes.
-        </span>
+        <span className="context-limit-note">{t.conLlave}</span>
       ) : !limites.ventanas.length ? (
-        <span className="context-limit-note">{sinPlan}</span>
+        <span className="context-limit-note">{sinPlan ?? t.sinLimites}</span>
       ) : (
         limites.ventanas.map((v) => {
           const queda = Math.max(0, Math.min(100, 100 - v.uso))
           return (
             <span className={`context-limit ${queda <= 10 ? 'agotandose' : ''}`} key={v.nombre}>
               <span className="context-limit-heading">
-                <span>{v.nombre.replace('Sesión de 5 horas', 'Sesión')}</span>
-                <b>{Math.round(queda)}% disponible</b>
+                <span>{v.nombre.replace(t.sesionLarga, t.sesion)}</span>
+                <b>{t.disponible(Math.round(queda))}</b>
               </span>
               <span
                 className="context-limit-bar"
                 role="meter"
-                aria-label={`${nombre}: ${v.nombre}, disponible`}
+                aria-label={t.barra(nombre, v.nombre)}
                 aria-valuenow={queda}
                 aria-valuemin={0}
                 aria-valuemax={100}
@@ -85,8 +78,8 @@ function Cuenta({
                 <span style={{ width: `${queda}%` }} />
               </span>
               {v.reinicia && (
-                <span className="context-limit-reset" title={new Date(v.reinicia).toLocaleString(IDIOMA)}>
-                  ↻ Se restablece en {reinicio(v.reinicia, ahora)}
+                <span className="context-limit-reset" title={new Date(v.reinicia).toLocaleString(idioma())}>
+                  {reinicio(v.reinicia, ahora)}
                 </span>
               )}
             </span>
@@ -105,6 +98,7 @@ const CON_PLAN: Proveedor[] = ['claude', 'codex', 'opencode']
  * de Go si la cuenta lo tiene; si no, que su uso gratis tiene un tope que OpenCode no enseña.
  */
 export function LimitesContexto({ proveedor }: { proveedor: Proveedor }) {
+  const t = useTextos('composer').plan
   const [ahora, setAhora] = useState(Date.now)
   useEffect(() => {
     const reloj = setInterval(() => setAhora(Date.now()), 60_000)
@@ -113,16 +107,12 @@ export function LimitesContexto({ proveedor }: { proveedor: Proveedor }) {
   if (!CON_PLAN.includes(proveedor)) return null
   return (
     <span className="context-limits">
-      <span className="picker-label">Tu plan de {NOMBRE_AGENTE[proveedor]}</span>
+      <span className="picker-label">{t.tuPlan(NOMBRE_AGENTE[proveedor])}</span>
       <Cuenta
         id={proveedor}
         nombre={NOMBRE_AGENTE[proveedor]}
         ahora={ahora}
-        sinPlan={
-          proveedor === 'opencode'
-            ? 'Sin OpenCode Go: el uso gratis tiene un tope que OpenCode no publica ni deja ver, y es de tu computadora: cambiar de cuenta no lo repone. Al acabarse, vuelve solo en unas horas o al día siguiente. Los modelos de pago se cobran de tu saldo.'
-            : undefined
-        }
+        sinPlan={proveedor === 'opencode' ? t.sinPlanOpenCode : undefined}
       />
     </span>
   )
@@ -133,40 +123,37 @@ const CUENTAS_A_LA_VISTA = 5
 /** Lo que da al día una cuenta gratis: la barra se mide contra esto, o contra lo más que se le haya leído. */
 const DIARIO_GRATIS = 50
 const LITE = 10
-const horaFlow = (ms: number) => new Date(ms).toLocaleTimeString(IDIOMA, { hour: '2-digit', minute: '2-digit' })
-const MOTIVO: Record<NonNullable<CuentaEnFlow['descansa']>['motivo'], string> = {
-  creditos: 'Sin créditos',
-  frenada: 'Flow la frenó',
-  sesion: 'Sin sesión',
-  navegador: 'Fallo del navegador',
-  limite: 'Límite de imágenes'
-}
+const horaFlow = (ms: number) => new Date(ms).toLocaleTimeString(idioma(), { hour: '2-digit', minute: '2-digit' })
 
 function CuentaFlow({ c }: { c: CuentaEnFlow }) {
+  const t = useTextos('composer').flow
   const s = c.saldo
   const q = c.queda
   const queda = q ? Math.min(100, (q.creditos / Math.max(DIARIO_GRATIS, s?.maximo ?? 0)) * 100) : 0
   const nota = c.generando
-    ? 'Generando'
+    ? t.generando
     : c.descansa
-      ? `${MOTIVO[c.descansa.motivo]} · vuelve a probar a las ${horaFlow(c.descansa.hasta)}`
+      ? t.descansa(t.motivos[c.descansa.motivo], horaFlow(c.descansa.hasta))
       : !q && c.errorLeer
-        ? `Sin leer: ${FALLO_LECTURA[c.errorLeer.motivo]}${c.errorLeer.proximo > Date.now() ? ` · reintenta ${horaFlow(c.errorLeer.proximo)}` : ''}`
+        ? [
+            t.sinLeerPor(FALLO_LECTURA[c.errorLeer.motivo]),
+            ...(c.errorLeer.proximo > Date.now() ? [t.reintenta(horaFlow(c.errorLeer.proximo))] : [])
+          ].join(' · ')
         : q?.piso
-          ? `↻ Se renovaron a las ${horaFlow(s!.renueva!)}: por leer`
+          ? t.porLeerDesde(horaFlow(s!.renueva!))
           : s?.renueva
-            ? `↻ Se renuevan a las ${horaFlow(s.renueva)}`
+            ? t.seRenuevan(horaFlow(s.renueva))
             : ''
   return (
     <span className={`context-limit ${c.descansa || (q && !q.piso && q.creditos < LITE) ? 'agotandose' : ''}`}>
       <span className="context-limit-heading" title={c.correo}>
         <span className="una-linea">{c.correo.replace(/@gmail\.com$/, '')}</span>
-        <b>{!q ? 'sin leer' : q.piso ? `mínimo ${q.creditos}` : `${q.creditos} créditos`}</b>
+        <b>{!q ? t.sinLeer : q.piso ? t.minimo(q.creditos) : t.creditos(q.creditos)}</b>
       </span>
       <span
         className="context-limit-bar"
         role="meter"
-        aria-label={`${c.correo}: créditos de Flow`}
+        aria-label={t.barra(c.correo)}
         aria-valuenow={Math.round(queda)}
         aria-valuemin={0}
         aria-valuemax={100}
@@ -184,6 +171,7 @@ function CuentaFlow({ c }: { c: CuentaEnFlow }) {
  * (`/api/flow/saldos`, abre el Flow de cada cuenta sin ventana) vuelve a preguntar.
  */
 export function FlowEnUso({ delChat }: { delChat?: GastoFlow }) {
+  const t = useTextos('composer').flow
   const [e, setE] = useState<EstadoFlow>()
   const cargado = !!e
   useEffect(() => void api<EstadoFlow>('/api/flow').then(setE, () => {}), [])
@@ -194,8 +182,8 @@ export function FlowEnUso({ delChat }: { delChat?: GastoFlow }) {
   }, [cargado])
   useEffect(() => {
     if (!e?.leyendo) return
-    const t = setTimeout(() => void api<EstadoFlow>('/api/flow').then(setE, () => {}), 3000)
-    return () => clearTimeout(t)
+    const reloj = setTimeout(() => void api<EstadoFlow>('/api/flow').then(setE, () => {}), 3000)
+    return () => clearTimeout(reloj)
   }, [e])
   if (!e?.cuentas.length) return null
   const orden = [...e.cuentas].sort((a, b) => (b.queda?.creditos ?? -1) - (a.queda?.creditos ?? -1))
@@ -206,32 +194,30 @@ export function FlowEnUso({ delChat }: { delChat?: GastoFlow }) {
       <span className="context-flow-cabeza">
         <span className="picker-label">Google Flow</span>
         {e.leyendo ? (
-          <span className="context-limit-note">Leyendo…</span>
+          <span className="context-limit-note">{t.leyendo}</span>
         ) : (
           <button
             className="link small"
-            title="Abre el Flow de cada cuenta, sin ventana, y lee cuánto le queda. No gasta."
+            title={t.actualizarAyuda}
             onClick={() => void api<EstadoFlow>('/api/flow/saldos', { faltan: false }).then(setE, () => {})}
           >
-            Actualizar
+            {t.actualizar}
           </button>
         )}
       </span>
       <span className="context-figure">
-        {e.porLeer && !e.quedan ? 'Créditos por leer' : `${e.porLeer ? 'Al menos ' : 'Quedan '}${e.quedan} créditos`}
+        {e.porLeer && !e.quedan ? t.porLeer : e.porLeer ? t.alMenos(e.quedan) : t.quedan(e.quedan)}
       </span>
       <span className="context-limit-note">
-        {clips
-          ? `${e.porLeer ? 'Al menos' : 'Alcanzan para'} ${clips} ${clips === 1 ? 'clip' : 'clips'} en Lite`
-          : e.porLeer
-            ? 'Créditos por leer'
-            : 'No alcanzan para un clip en Lite'}{' '}
-        · {e.cuentas.length === 1 ? '1 cuenta' : `${e.cuentas.length} cuentas`}
-        {sinLeer ? ` · ${sinLeer} sin leer` : ''}
+        {[
+          clips ? (e.porLeer ? t.alMenosClips : t.alcanzanClips)(clips) : e.porLeer ? t.porLeer : t.noAlcanzan,
+          t.cuentas(e.cuentas.length),
+          ...(sinLeer ? [t.cuentasSinLeer(sinLeer)] : [])
+        ].join(' · ')}
         {delChat?.videos ? (
           <>
             <br />
-            Este chat gastó {delChat.creditos} en {delChat.videos} {delChat.videos === 1 ? 'clip' : 'clips'}
+            {t.gastoDelChat(delChat.creditos, delChat.videos)}
           </>
         ) : null}
       </span>
@@ -239,9 +225,7 @@ export function FlowEnUso({ delChat }: { delChat?: GastoFlow }) {
         <CuentaFlow key={c.correo} c={c} />
       ))}
       {orden.length > CUENTAS_A_LA_VISTA && (
-        <span className="context-limit-note">
-          Y {orden.length - CUENTAS_A_LA_VISTA} cuentas más, en Opciones → Google Flow.
-        </span>
+        <span className="context-limit-note">{t.masCuentas(orden.length - CUENTAS_A_LA_VISTA)}</span>
       )}
     </span>
   )

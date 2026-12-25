@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import type { Archivo, Card, SessionMeta } from '../../shared/types'
 import { api } from './api'
+import { useTextos } from './idioma'
 import { mandar } from './mandar'
 import './Final.css'
+import type { textos } from './textos/index.ts'
 import { urlSesion } from './archivos'
 
 /**
@@ -13,109 +15,35 @@ import { urlSesion } from './archivos'
  */
 
 interface Boton {
-  texto: string
+  baja: keyof ReturnType<typeof textos<'composer'>>['descargar']
   descarga: boolean
   principal?: boolean
 }
-interface Config {
-  /** Por extensión de archivo: qué botón le toca (las que no están, no se entregan). */
-  botones: Record<string, Boton>
-  cambios: { texto: string; pide: string }[]
-  /** Cómo se pide el cierre del cambio, al final del texto que le llega al agente. */
-  cierre: string
-  titulo: (n: number) => string
-}
+/** Lo que se entrega de cada tipo: sus frases, y los cambios que se piden de un clic, están en `entrega` del diccionario. */
+type Tipo = keyof ReturnType<typeof textos<'composer'>>['entrega']
 
-const CAMBIOS_PRESENTACION: Config['cambios'] = [
-  {
-    texto: 'Hazla más corta',
-    pide: 'Hazla más corta: quita las diapositivas que sobren y deja lo esencial, sin perder el mensaje ni el cierre.'
-  },
-  {
-    texto: 'Más visual',
-    pide: 'Hazla más visual: más imágenes y menos texto por diapositiva, con el mismo contenido.'
-  },
-  {
-    texto: 'Cambia el estilo',
-    pide: 'Cambia el estilo visual: otros colores, tipografía y distribución, manteniendo el contenido y las imágenes que sirvan.'
-  }
-]
-
-const CAMBIOS_IMAGEN: Config['cambios'] = [
-  { texto: 'Genera otra', pide: 'Genera otra imagen con el mismo encargo, con una composición o estilo distinto.' },
-  { texto: 'Cambia el estilo', pide: 'Cambia el estilo visual de la imagen, manteniendo el tema y el encargo.' }
-]
-
-const CAMBIOS_ARTICULO: Config['cambios'] = [
-  {
-    texto: 'Reescribe el artículo',
-    pide: 'Reescribe el artículo: mejor estructura y textos más claros y contundentes, sin perder el tema ni las fuentes.'
-  },
-  {
-    texto: 'Cambia el tono',
-    pide: 'Cambia el tono del artículo (más cercano, más técnico o más divulgativo), manteniendo los datos y las fuentes.'
-  },
-  {
-    texto: 'Mejor el SEO',
-    pide: 'Mejora el SEO del artículo: título, extracto, subtítulos y palabras clave, sin perder el contenido.'
-  }
-]
-
+/** Por extensión de archivo: qué botón le toca (las que no están, no se entregan). */
 const BOTONES_PRESENTACION: Record<string, Boton> = {
-  '.pptx': { texto: 'Descargar PowerPoint', descarga: true, principal: true },
-  '.pdf': { texto: 'Descargar PDF', descarga: true }
+  '.pptx': { baja: 'powerpoint', descarga: true, principal: true },
+  '.pdf': { baja: 'pdf', descarga: true }
 }
 
 const BOTONES_IMAGEN: Record<string, Boton> = {
-  '.png': { texto: 'Descargar imagen', descarga: true },
-  '.jpg': { texto: 'Descargar imagen', descarga: true },
-  '.jpeg': { texto: 'Descargar imagen', descarga: true },
-  '.webp': { texto: 'Descargar imagen', descarga: true }
+  '.png': { baja: 'imagen', descarga: true },
+  '.jpg': { baja: 'imagen', descarga: true },
+  '.jpeg': { baja: 'imagen', descarga: true },
+  '.webp': { baja: 'imagen', descarga: true }
 }
 
-const CAMBIOS_PUBLICACION: Config['cambios'] = [
-  {
-    texto: 'Reescribe el texto',
-    pide: 'Reescribe el texto de la publicación: más gancho en la primera línea y un cierre con llamada a la acción, sin perder el tema.'
-  },
-  { texto: 'Cambia la imagen', pide: 'Genera otra imagen para la publicación, con una composición o estilo distinto.' },
-  {
-    texto: 'Cambia el tono',
-    pide: 'Cambia el tono de la publicación (más cercano, más técnico o más directo), manteniendo el tema.'
-  }
-]
-
-const BOTONES_ARTICULO: Record<string, Boton> = {}
+const BOTONES: Record<Tipo, Record<string, Boton>> = {
+  presentacion: BOTONES_PRESENTACION,
+  imagen: BOTONES_IMAGEN,
+  articulo: {},
+  publicacion: BOTONES_IMAGEN
+}
 
 /** No pisa la actual: el servidor pasa el hilo a una carpeta nueva y se lo dice al agente (`otraVersion` en etapas.ts). */
-const VERSION = 'Haz otra versión'
-
-const CONFIG: Record<string, Config> = {
-  presentacion: {
-    botones: BOTONES_PRESENTACION,
-    cambios: CAMBIOS_PRESENTACION,
-    cierre: 'Cuando acabes, vuelve a exportar la presentación.',
-    titulo: () => 'Presentación lista'
-  },
-  imagen: {
-    botones: BOTONES_IMAGEN,
-    cambios: CAMBIOS_IMAGEN,
-    cierre: 'Cuando acabes, deja las imágenes nuevas en la carpeta.',
-    titulo: (n) => (n > 1 ? 'Imágenes listas' : 'Imagen lista')
-  },
-  articulo: {
-    botones: BOTONES_ARTICULO,
-    cambios: CAMBIOS_ARTICULO,
-    cierre: 'Cuando acabes, vuelve a publicar el artículo.',
-    titulo: () => 'Artículo listo'
-  },
-  publicacion: {
-    botones: BOTONES_IMAGEN,
-    cambios: CAMBIOS_PUBLICACION,
-    cierre: 'Cuando acabes, vuelve a programarla en Facebook con programar.mjs.',
-    titulo: () => 'Publicación lista'
-  }
-}
+const VERSION = 'version'
 
 const ext = (ruta: string) => ruta.slice(ruta.lastIndexOf('.')).toLowerCase()
 
@@ -130,7 +58,10 @@ export function EntregaPieza({
   carpeta: string
   archivos: Archivo[]
 }) {
-  const cfg = CONFIG[card.produce ?? ''] ?? CONFIG.presentacion
+  const t = useTextos('composer')
+  const tipo = card.produce && card.produce in BOTONES ? (card.produce as Tipo) : 'presentacion'
+  const botones = BOTONES[tipo]
+  const suyo = t.entrega[tipo]
   const [pedido, setPedido] = useState('')
   const [error, setError] = useState('')
   // La dirección pública del artículo, de su `publicado.json` (la API del blog de Opciones → Artículos + el slug).
@@ -147,8 +78,8 @@ export function EntregaPieza({
     if (trabaja) setPedido('')
   }, [trabaja])
 
-  async function pedir(texto: string, hacer: () => Promise<unknown>) {
-    setPedido(texto)
+  async function pedir(cual: string, hacer: () => Promise<unknown>) {
+    setPedido(cual)
     setError('')
     try {
       await hacer()
@@ -157,30 +88,30 @@ export function EntregaPieza({
       setError(mensaje(e))
     }
   }
-  const pedirCambio = (c: (typeof cfg.cambios)[number]) =>
-    pedir(c.texto, () => mandar(session.id, { text: `${c.pide} ${cfg.cierre}` }, 'fuera'))
+  const pedirCambio = (id: string, pide: string) =>
+    pedir(id, () => mandar(session.id, { text: `${pide} ${suyo.cierre}` }, 'fuera'))
   const src = (a: Archivo) => urlSesion(session.id, a.ruta, { t: Math.round(a.t) })
   const descargar = (a: Archivo) => `${src(a)}&descarga=${encodeURIComponent(a.ruta.split('/').pop() ?? a.ruta)}`
   const abrir = (ruta: string) => api('/api/open', { path: ruta }).catch((e) => setError(e.message))
 
   // Los archivos que se entregan: los que tienen botón, el principal (si lo hay) primero y luego por nombre.
   const entregas = archivos
-    .filter((a) => cfg.botones[ext(a.ruta)])
+    .filter((a) => botones[ext(a.ruta)])
     .sort(
       (a, b) =>
-        Number(!!cfg.botones[ext(b.ruta)].principal) - Number(!!cfg.botones[ext(a.ruta)].principal) ||
+        Number(!!botones[ext(b.ruta)].principal) - Number(!!botones[ext(a.ruta)].principal) ||
         a.ruta.localeCompare(b.ruta)
     )
   if (!entregas.length) return null
   // Con una sola imagen (o un solo formato), esa es la principal.
-  const principal = entregas.findIndex((a) => cfg.botones[ext(a.ruta)].principal)
+  const principal = entregas.findIndex((a) => botones[ext(a.ruta)].principal)
 
   return (
     <section className="final">
-      <div className="final-titulo">{cfg.titulo(entregas.length)}</div>
+      <div className="final-titulo">{suyo.titulo(entregas.length)}</div>
       <div className="final-fila">
         {entregas.map((a, i) => {
-          const b = cfg.botones[ext(a.ruta)]
+          const b = botones[ext(a.ruta)]
           const nombre = a.ruta.split('/').pop() ?? a.ruta
           const esPrincipal = b.principal || (principal === -1 && i === 0)
           return b.descarga ? (
@@ -189,7 +120,7 @@ export function EntregaPieza({
               className={`final-boton ${esPrincipal ? 'principal' : ''}`}
               href={descargar(a)}
               download={nombre}
-              title={`Bajarlo como «${nombre}»`}
+              title={t.bajarloComo(nombre)}
             >
               <svg
                 width="15"
@@ -203,7 +134,7 @@ export function EntregaPieza({
               >
                 <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" />
               </svg>
-              {b.texto}
+              {t.descargar[b.baja]}
             </a>
           ) : null
         })}
@@ -213,7 +144,7 @@ export function EntregaPieza({
             href={publicado}
             target="_blank"
             rel="noreferrer"
-            title="Abrir el artículo en tu blog"
+            title={t.abrirArticulo}
           >
             <svg
               width="15"
@@ -227,7 +158,7 @@ export function EntregaPieza({
             >
               <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3" />
             </svg>
-            Ver en producción ↗
+            {t.verEnProduccion}
           </a>
         )}
         <button className="final-boton" title={carpeta} onClick={() => abrir(carpeta)}>
@@ -243,30 +174,30 @@ export function EntregaPieza({
           >
             <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
           </svg>
-          Ver en la carpeta
+          {t.verEnCarpeta}
         </button>
       </div>
       <div className="final-cambios">
-        <span className="muted small">¿Algún cambio?</span>
-        {cfg.cambios.map((c) => (
+        <span className="muted small">{t.algunCambio}</span>
+        {Object.entries(suyo.cambios).map(([id, { texto, pide }]) => (
           <button
-            key={c.texto}
-            className={pedido === c.texto ? 'on' : ''}
+            key={id}
+            className={pedido === id ? 'on' : ''}
             disabled={trabaja || !!pedido}
-            onClick={() => pedirCambio(c)}
+            onClick={() => pedirCambio(id, pide)}
           >
-            {c.texto}
+            {texto}
           </button>
         ))}
         <button
           className={pedido === VERSION ? 'on' : ''}
           disabled={trabaja || !!pedido}
-          title="La hace en una carpeta nueva junto a esta: la versión de ahora se queda como está"
+          title={t.otraVersionAyuda}
           onClick={() => pedir(VERSION, () => api(`/api/sessions/${session.id}/version`, {}))}
         >
-          {VERSION}
+          {t.otraVersion}
         </button>
-        {trabaja && <span className="muted small">El agente está trabajando: cuando termine, puedes pedir otro.</span>}
+        {trabaja && <span className="muted small">{t.agenteTrabajando}</span>}
       </div>
       {error && <span className="bad small">{error}</span>}
     </section>

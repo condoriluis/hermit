@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { ponerIdioma } from '../../shared/idioma.ts'
 import type { Draft } from './Composer.tsx'
 
 const guardado = new Map<string, string>()
@@ -410,4 +411,14 @@ test('con 100 borradores, una tecla guarda una vez y no vuelve a leer los demás
   leer.mock.restore()
   assert.equal(escrituras, 20)
   assert.equal(enDisco().b5.text.length, 20)
+})
+
+test('en inglés, el aviso de que no se guardan sale en inglés', async (t) => {
+  t.after(() => ((lleno = false), ponerIdioma('es-419')))
+  const error = t.mock.method(toast, 'error', () => {})
+  const b = await abrir('{}')
+  lleno = true
+  ponerIdioma('en')
+  b.crear(campo('a'), 'c')
+  assert.equal(error.mock.calls[0].arguments[0], 'Your drafts aren’t being saved')
 })
