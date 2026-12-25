@@ -13,6 +13,8 @@ TITULAR = {"noche": "archivo-var", "papel": "newsreader", "vivo": "archivo"}
 EM = {"archivo-var": "Archivo mixta", "newsreader": "Newsreader mixta", "archivo": "Archivo Black mixta", "inter-700": "Inter mixta"}
 ARCHIVO = {"archivo-var": "Archivo-Bold.ttf", "newsreader": "Newsreader-Bold.ttf", "archivo": "ArchivoBlack-Regular.ttf",
            "inter-700": "Inter-SemiBold.ttf"}
+# Los titulares van con las letras algo más juntas (`letter-spacing` de tokens.css; aquí, el menor de los suyos).
+JUNTAS = {f: -0.01 for f in TITULAR.values()}
 MINIMA = 0.7
 CIFRA_MINIMA = 0.4
 
@@ -33,7 +35,7 @@ def de_graficas() -> dict:
 
 def mide(texto: str, tam: float, fuente: str) -> float:
     anchos, otro = tabla(fuente)
-    return sum(anchos.get(c, otro) for c in texto) * tam
+    return (sum(anchos.get(c, otro) for c in texto) + JUNTAS.get(fuente, 0) * len(texto)) * tam
 
 
 def parte(texto: str, ancho: float, tam: float, fuente: str) -> list[str]:

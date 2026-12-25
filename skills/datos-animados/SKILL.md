@@ -1,6 +1,6 @@
 ---
 name: datos-animados
-description: Hace un video de datos animados, vertical (TikTok, Reels, Shorts) u horizontal (YouTube): una cifra que sorprende contada con gráficas que se mueven (barras que se adelantan con los años, tamaños a escala, líneas con sus hechos, dos contendientes cara a cara, un total partido), voz y subtítulos. Cada número sale de una tabla con su fuente. Úsala cuando pidan comparar países, ciudades, precios o marcas, ver cómo cambió algo con los años, un ranking animado o un video de estadísticas.
+description: Hace un video de datos animados, vertical (TikTok, Reels, Shorts) u horizontal (YouTube): una cifra que sorprende contada con gráficas que se mueven (barras que se adelantan con los años, tamaños a escala, líneas con sus hechos, mapas por valor, dos contendientes cara a cara, un total partido), voz y subtítulos. Cada número sale de una tabla con su fuente. Úsala cuando pidan comparar países, ciudades, precios o marcas, ver cómo cambió algo con los años, un ranking animado o un video de estadísticas.
 ---
 
 # Datos animados
@@ -45,6 +45,7 @@ que pida ([`DURACION.md`](../video-base/DURACION.md)). Con `Duración: 65 a 90 s
 | ¿Quién tiene más, hoy? | `ranking` con `periodo` (hasta 20 y más filas: la lista pasa de la última a la primera) | Con dos filas: `duelo` o `tamanos` |
 | ¿Cuánto más grande es? | `tamanos`: círculos o cuadros a escala | Si se parecen (menos del doble): el ojo no compara áreas, van barras |
 | ¿Desde cuándo, y qué pasó ahí? | `linea` con `eventos` | Con menos de cuatro periodos |
+| ¿Dónde? | `mapa`: países por su valor, con su leyenda; el que no tiene dato va rayado | Si el lugar no explica nada: un `ranking` se lee mejor |
 | ¿Cuál de estos dos? | `duelo`: una ronda por medida, cada una con su tabla | Con tres: `ranking` |
 | ¿De qué se compone? | `partes`: un total en trozos | Si las filas no suman un total |
 | La cifra sola | `cifra`: enorme, con su sitio entre las demás | Más de una por video le quita fuerza |
@@ -75,7 +76,7 @@ Uno por video, por el tema (`aspecto` en `momentos.json`). Los tres se distingue
 ```
 
 Sin `periodos`, cada fila lleva `valor`. Opcionales: `decimales`, `antes` (`"$"`), `despues` (`" %"`), `total` (para
-`partes`). `fuente` va corta: se ve en pantalla.
+`partes`). En un mapa el `id` es el código de dos letras del país (`MX`). `fuente` va corta: se ve en pantalla.
 `"inventado": true` es solo para una muestra, y el video lo dice todo el tiempo.
 
 `guion.md` es lo que dice la voz. `momentos.json`, lo que se ve en cada palabra:
@@ -98,7 +99,8 @@ Sin `periodos`, cada fila lleva `valor`. Opcionales: `decimales`, `antes` (`"$"`
 - `resalta`: los protagonistas, hasta tres. Llevan el mismo color en todo el video; los demás van en gris.
 - Por forma: `ranking` (`filas`, `cuantas` hasta 10, `orden`), `linea` (`eventos`: `[{"periodo", "texto"}]`, hasta 4),
   `tamanos` (`figura`: `circulo` o `cuadro`), `duelo` (`lados`: dos ids; `rondas`: `[{"tabla", "gana": "menor"}]`),
-  `cifra` (`fila`), `partes` (`periodo`).
+  `cifra` (`fila`), `partes` (`periodo`), `mapa` (`resalta` hasta cinco: van numerados, con su cifra; `enfoca` se acerca a
+  ellos). Las fronteras del mapa son las de hoy: no las cuentes como las de otro siglo.
 - `idioma: "en"` pone en inglés lo que escribe el estilo («Source», «no data») y lee así las cifras del guion.
 
 ## Pasos

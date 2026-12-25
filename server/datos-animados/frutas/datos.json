@@ -216,6 +216,140 @@
       "fuente": "Muestra de Hermit",
       "fecha": "2024",
       "inventado": true
+    },
+    "kilos": {
+      "titulo": "Mango por persona",
+      "unidad": "kilos al año",
+      "filas": [
+        {
+          "id": "MX",
+          "nombre": "México",
+          "valor": 31
+        },
+        {
+          "id": "GT",
+          "nombre": "Guatemala",
+          "valor": 44
+        },
+        {
+          "id": "CO",
+          "nombre": "Colombia",
+          "valor": 52
+        },
+        {
+          "id": "PE",
+          "nombre": "Perú",
+          "valor": 38
+        },
+        {
+          "id": "CL",
+          "nombre": "Chile",
+          "valor": 12
+        },
+        {
+          "id": "AR",
+          "nombre": "Argentina",
+          "valor": 9
+        },
+        {
+          "id": "BR",
+          "nombre": "Brasil",
+          "valor": 61
+        },
+        {
+          "id": "BO",
+          "nombre": "Bolivia",
+          "valor": 27
+        },
+        {
+          "id": "EC",
+          "nombre": "Ecuador",
+          "valor": 47
+        },
+        {
+          "id": "VE",
+          "nombre": "Venezuela",
+          "valor": null
+        },
+        {
+          "id": "PY",
+          "nombre": "Paraguay",
+          "valor": 18
+        },
+        {
+          "id": "UY",
+          "nombre": "Uruguay",
+          "valor": 7
+        },
+        {
+          "id": "CR",
+          "nombre": "Costa Rica",
+          "valor": 49
+        },
+        {
+          "id": "PA",
+          "nombre": "Panamá",
+          "valor": 41
+        },
+        {
+          "id": "HN",
+          "nombre": "Honduras",
+          "valor": 33
+        },
+        {
+          "id": "NI",
+          "nombre": "Nicaragua",
+          "valor": 29
+        },
+        {
+          "id": "SV",
+          "nombre": "El Salvador",
+          "valor": 36
+        },
+        {
+          "id": "CU",
+          "nombre": "Cuba",
+          "valor": 22
+        },
+        {
+          "id": "DO",
+          "nombre": "República Dominicana",
+          "valor": 26
+        },
+        {
+          "id": "US",
+          "nombre": "Estados Unidos",
+          "valor": 15
+        },
+        {
+          "id": "CA",
+          "nombre": "Canadá",
+          "valor": 5
+        },
+        {
+          "id": "ES",
+          "nombre": "España",
+          "valor": 19
+        },
+        {
+          "id": "FR",
+          "nombre": "Francia",
+          "valor": 11
+        },
+        {
+          "id": "IT",
+          "nombre": "Italia",
+          "valor": 14
+        },
+        {
+          "id": "DE",
+          "nombre": "Alemania",
+          "valor": 6
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2024",
+      "inventado": true
     }
   }
 }

@@ -19,8 +19,6 @@ import tablas as T  # noqa: E402
 
 ASPECTOS = ("noche", "papel", "vivo")
 FORMAS = ("ranking", "linea", "tamanos", "mapa", "duelo", "partes", "cifra", "tarjeta")
-# Las que se ofrecen: el mapa espera sus contornos (`mapa.py`).
-OFRECE = tuple(f for f in FORMAS if f != "mapa")
 SIEMPRE = {"palabra", "vez", "titulo", "nota"}
 CAMPOS = {
     "ranking": {"tabla", "filas", "desde", "hasta", "periodo", "resalta", "enfoca", "cuantas", "orden"},
@@ -188,9 +186,6 @@ def _abre(mo: dict, forma: str, tablas: dict, paises: dict, mal) -> dict | None:
         if len(_lista(mo.get("enfoca"))) > 1:
             mal("en partes, `enfoca` es una sola fila")
     elif forma == "mapa":
-        if not paises:
-            mal("la forma `mapa` todavía no se puede dibujar: faltan los contornos de los países. Cuéntalo con un `ranking`")
-            return None
         malos = [f["id"] for f in g["filas"] if f["id"] not in paises]
         if malos:
             mal(f"el `id` de cada fila es el código de dos letras del país (MX, BR): no conozco {', '.join(malos[:6])}")
@@ -254,10 +249,10 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
             mo["vez"] = crudo["vez"]
         forma = crudo.get("forma")
         if forma is None and not tramos:
-            mal(f"el primero lleva `forma`: {', '.join(OFRECE)}")
+            mal(f"el primero lleva `forma`: {', '.join(FORMAS)}")
             continue
         if forma is not None and forma not in FORMAS:
-            mal(f"forma «{forma}»: va {', '.join(OFRECE)}")
+            mal(f"forma «{forma}»: va {', '.join(FORMAS)}")
             continue
         la = forma or tramos[-1][0]["g"]["forma"]
         permite = CAMPOS[la] | {"forma"} if forma else SIGUE[la]
