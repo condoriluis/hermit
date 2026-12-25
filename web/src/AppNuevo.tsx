@@ -42,6 +42,8 @@ import type { FormatoVideo } from '../../shared/recortes'
 
 /** La card que arma un video a mano (Spec 15.I): no tiene skill; abre un Editor vacío en vez del compositor. */
 const VIDEO_MANUAL = 'video-manual'
+/** texto-fijo: la duración «Para monetizar», como se guarda y como la lee la skill (`video-base/DURACION.md`). */
+const MONETIZAR = '65 a 90 s'
 /** Las formas de un video manual (`FormatoVideo`), con su icono; su nombre está en los textos (`formatos`). */
 const FORMAS_MANUAL: { valor: FormatoVideo; detalle: string; icono: NombreIcono }[] = [
   { valor: 'vertical', detalle: '9:16', icono: 'vertical' },
@@ -497,7 +499,7 @@ export function NewSession(props: {
           {conVideo && (
             <Picker
               flotante
-              label={duracion ? p.duracion(duracion) : p.duracionDelMensaje}
+              label={duracion ? p.duracion(duracion === MONETIZAR ? p.de65a90 : duracion) : p.duracionDelMensaje}
               value={duracion}
               groups={[
                 { label: p.laDelMensaje, options: [{ value: '', label: p.laDelMensaje }] },
@@ -509,6 +511,11 @@ export function NewSession(props: {
                     { value: '30 s', label: p.segundos(30) },
                     { value: '45 s', label: p.segundos(45) },
                     { value: '1 min', label: p.minutos(1) },
+                    {
+                      value: MONETIZAR,
+                      label: p.paraMonetizar,
+                      detalle: conClips ? p.clipsPara65a90 : undefined
+                    },
                     { value: '2 min', label: p.minutos(2) },
                     { value: '3 min', label: p.minutos(3) }
                   ]
@@ -581,7 +588,7 @@ export function NewSession(props: {
           conVideo &&
             duracion &&
             (card.clips
-              ? `Duración: ${duracion} (reparte los clips de 8 s y recorta al final; video-base/DURACION.md)`
+              ? `Duración: ${duracion} (${duracion === MONETIZAR ? 'de 9 a 12 clips: ' : ''}reparte los clips de 8 s y recorta al final; video-base/DURACION.md)`
               : `Duración: ${duracion} (la duración total del video; cómo la usa tu estilo, en video-base/DURACION.md)`),
           conVideo && lineaVoz(card, vozElegida, nombreDeVoz(voz.estado, vozElegida)),
           conVideo && lineaMusica(card, pedidoMusica, biblioteca?.carpeta),
