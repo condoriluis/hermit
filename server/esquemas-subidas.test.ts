@@ -9,12 +9,13 @@
  * El tope de 2 GB se prueba con su `content-length`, sin mandar 2 GB.
  */
 import assert from 'node:assert/strict'
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { after, mock, test } from 'node:test'
+import { basename, join } from 'node:path'
+import { after, mock, test, type TestContext } from 'node:test'
 import type { Card } from '../shared/types.ts'
 import { responderError } from './http.ts'
 import { despachar, type Ruta } from './rutas.ts'
@@ -49,6 +50,8 @@ const { comunidad } = await import('./comunidad.ts')
 
 const v = voz(app)
 const card = { id: 'estilo-prueba', title: 'Estilo de prueba', cwd: app } as Card
+/** Una card de «Mis imágenes», de donde se adjunta una imagen ya hecha. */
+const galeria = { id: 'imagenes', title: 'Imágenes', cwd: join(app, 'imagenes'), produce: 'imagen' } as Card
 const r = redes(
   app,
   { list: () => [] } as unknown as Sessions,
@@ -63,7 +66,11 @@ const c = comunidad(app, {
   avisar: () => {}
 })
 const tabla: Ruta[] = [
-  ...rutasArchivos({ ATTACHMENTS: adjuntos } as Contexto),
+  ...rutasArchivos({
+    ATTACHMENTS: adjuntos,
+    cards: () => [galeria],
+    sessions: { list: () => [] } as unknown as Sessions
+  } as unknown as Contexto),
   { nombre: 'voz', delega: (req, res, url) => v.api(req, res, url.pathname) },
   { nombre: 'redes', delega: r.api },
   { nombre: 'comunidad', delega: c.api }
@@ -133,6 +140,77 @@ test('un adjunto se escribe como hoy, y uno de más de 2 GB es 413 sin dejar arc
   assert.equal(grande.status, 413)
   assert.equal(grande.datos.error, 'Es demasiado grande: el límite es de 2 GB.')
   assert.deepEqual(readdirSync(adjuntos), antes, 'no queda nada del adjunto rechazado')
+})
+
+/** Para el reloj: todo lo de la prueba pasa en el mismo milisegundo. */
+const AHORA = 1_800_000_000_000
+const pararReloj = (t: TestContext) => t.mock.method(Date, 'now', () => AHORA)
+
+test('con el reloj parado, dos adjuntos distintos con el mismo nombre se guardan los dos', async (t) => {
+  pararReloj(t)
+  const textos = ['uno', 'el segundo', 'y otro más']
+  const subidos = await Promise.all(textos.map((x) => subir('/api/upload?name=mi%20nota.txt', [Buffer.from(x)])))
+  const rutas = subidos.map((s) => String(s.datos.path))
+  assert.deepEqual(
+    rutas.map((ruta) => readFileSync(ruta, 'utf8')),
+    textos
+  )
+  // El nombre sigue siendo `<hora>-<nombre>`, y el primero lleva la hora de siempre.
+  for (const ruta of rutas) assert.match(basename(ruta), /^\d{13}-mi-nota\.txt$/)
+  assert.ok(rutas.some((ruta) => basename(ruta) === `${AHORA}-mi-nota.txt`))
+})
+
+test('con el reloj parado, dos imágenes de la galería con el mismo nombre se adjuntan las dos', async (t) => {
+  const fotos = ['tanda-01', 'tanda-02'].map((tanda) => {
+    mkdirSync(join(app, 'imagenes', tanda), { recursive: true })
+    const foto = join(app, 'imagenes', tanda, 'foto.png')
+    writeFileSync(foto, `imagen de ${tanda}`)
+    return foto
+  })
+  pararReloj(t)
+  const rutas: string[] = []
+  for (const ruta of fotos) {
+    const { status, datos } = await subir('/api/piezas/adjuntar', [Buffer.from(JSON.stringify({ ruta }))])
+    assert.equal(status, 200, String(datos.error))
+    assert.equal(datos.size, readFileSync(ruta).length)
+    rutas.push(String(datos.path))
+  }
+  assert.deepEqual(
+    rutas.map((ruta) => readFileSync(ruta, 'utf8')),
+    ['imagen de tanda-01', 'imagen de tanda-02']
+  )
+  for (const ruta of rutas) assert.match(basename(ruta), /^\d{13}-foto\.png$/)
+})
+
+test('con el reloj parado, dos grabaciones que se pasan a WAV no comparten el suyo', async (t) => {
+  // El mismo nombre con otra extensión: los originales no chocan, pero sus WAV sí.
+  const grabar = (archivo: string, segundos: number) => {
+    const ruta = join(app, archivo)
+    const tono = ['-f', 'lavfi', '-i', `sine=d=${segundos}`]
+    execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-y', ...tono, ruta])
+    return readFileSync(ruta)
+  }
+  const grabaciones = [
+    { nombre: 'voz.aiff', audio: grabar('voz.aiff', 1) },
+    { nombre: 'voz.flac', audio: grabar('voz.flac', 3) }
+  ]
+  pararReloj(t)
+  const subidas = await Promise.all(grabaciones.map((g) => subir(`/api/upload?name=${g.nombre}&wav`, [g.audio])))
+  const wavs = subidas.map((s) => String(s.datos.path))
+  for (const wav of wavs) assert.match(basename(wav), /^\d{13}-voz\.wav$/)
+  // 16 bits, mono, a 44.100 por segundo: lo que pesa dice cuánto dura.
+  assert.deepEqual(
+    wavs.map((wav) => Math.floor(readFileSync(wav).length / 88_200)),
+    [1, 3]
+  )
+})
+
+test('una grabación que FFmpeg no puede leer va tal cual, sin dejar un WAV vacío', async () => {
+  const antes = readdirSync(adjuntos)
+  const { status, datos } = await subir('/api/upload?name=rota.m4a&wav', [Buffer.from('esto no es audio')])
+  assert.equal(status, 200)
+  assert.match(basename(String(datos.path)), /^\d{13}-rota\.m4a$/)
+  assert.deepEqual(readdirSync(adjuntos).sort(), [...antes, basename(String(datos.path))].sort())
 })
 
 test('la grabación de la voz: hasta 25 MB llega al proveedor; más es 413 con el mensaje de hoy', async () => {

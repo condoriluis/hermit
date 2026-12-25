@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import fsp from 'node:fs/promises'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -123,6 +125,40 @@ test('añadir lo mismo dos veces deja una sola copia, con el nombre de su conten
   assert.deepEqual(readdirSync(join(proyecto, 'audio')), [a.src.slice('audio/'.length)])
   // Solo se copió lo que se usó: la biblioteca tenía dos archivos y el proyecto tiene uno.
   assert.equal(readdirSync(biblio).length, 2)
+})
+
+test('con el reloj parado, añadir la misma imagen dos veces a la vez deja una copia entera y ningún temporal', async (t) => {
+  const proyecto = temporal()
+  const galeria = temporal()
+  writeFileSync(join(galeria, 'gato.png'), 'un gato')
+  t.mock.method(Date, 'now', () => 1_800_000_000_000)
+  // Las dos copias ya están escritas cuando la primera toma su nombre; la segunda va detrás.
+  const { rename } = fsp
+  let listas = () => {}
+  let cuantas = 0
+  let turno: Promise<unknown> = new Promise<void>((ok) => {
+    listas = ok
+  })
+  t.after(() => syncBuiltinESMExports())
+  const espia = t.mock.method(fsp, 'rename', (de: string, a: string) => {
+    if (++cuantas === 2) listas()
+    const mia = turno.then(() => rename(de, a))
+    turno = mia.catch(() => {})
+    return mia
+  })
+  syncBuiltinESMExports()
+  const copiar = () => copiarImagenAlProyecto(proyecto, join(galeria, 'gato.png'), 'Gato')
+  const fines = await Promise.allSettled([copiar(), copiar()])
+  espia.mock.restore()
+  assert.equal(cuantas, 2)
+  assert.deepEqual(
+    fines.map((f) => (f.status === 'rejected' ? String(f.reason) : 'bien')),
+    ['bien', 'bien']
+  )
+  const copias = readdirSync(join(proyecto, 'imagenes'))
+  assert.equal(copias.length, 1)
+  assert.match(copias[0], /^medio-[0-9a-f]{16}\.png$/)
+  assert.equal(readFileSync(join(proyecto, 'imagenes', copias[0]), 'utf8'), 'un gato')
 })
 
 test('al abrir, una copia que nadie usa se borra; clips, archivos del agente e importados no', async () => {
