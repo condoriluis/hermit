@@ -670,9 +670,12 @@ export async function etapasApi(
       r.error = `No se pudo lanzar el render: ${e.message}`
     })
     hijo.on('close', (codigo) => {
-      r.fin = Date.now()
-      r.codigo = codigo ?? 1
-      if (codigo) r.error = r.cola.slice(-3).join(' · ') || `El render salió con código ${codigo}`
+      // El que no arrancó también se cierra: ya se dijo por qué.
+      if (r.fin === undefined) {
+        r.fin = Date.now()
+        r.codigo = codigo ?? 1
+        if (codigo) r.error = r.cola.slice(-3).join(' · ') || `El render salió con código ${codigo}`
+      }
       // El MP4 nuevo lo ve la vigilancia de la carpeta; si falló, el estado queda para quien pregunte.
       avisarCarpeta(folder)
     })

@@ -525,7 +525,8 @@ test('un export que falla dice su código y su motivo, no toca nada y deja hacer
     const { inicio, fin: acabo, log, proyecto, ...como } = fin
     assert.ok(Number(acabo) >= Number(inicio))
     assert.equal(proyecto, dir)
-    assert.match(log, /Traceback: …$/)
+    // En cualquier sitio: stdout y stderr son dos tubos, y a veces este llega antes que el motivo.
+    assert.match(log, /Traceback: …/)
     const esperado = {
       estado: 'error',
       progreso: 40,

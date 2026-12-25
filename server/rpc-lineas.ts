@@ -159,5 +159,12 @@ export function matarArbol(
   if (process.platform !== 'win32') return void proc.kill()
   const args = ['/PID', String(proc.pid), '/T', '/F']
   if (esperar) spawnSync('taskkill', args, { windowsHide: true, stdio: 'ignore', timeout: 5000 })
-  else spawn('taskkill', args, { windowsHide: true, stdio: 'ignore' }).on('error', () => proc.kill())
+  else {
+    // Si `taskkill` no arranca, al menos se termina al padre. Sin memoria, `spawn` no avisa con `error`: falla ahí mismo.
+    try {
+      spawn('taskkill', args, { windowsHide: true, stdio: 'ignore' }).on('error', () => proc.kill())
+    } catch {
+      proc.kill()
+    }
+  }
 }
