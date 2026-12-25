@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { bienvenidaPendiente } from './Bienvenida'
 import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
+import { rico, useIdioma, useTextos } from './idioma'
 import { emitir, escuchar } from './senales'
 import { recordar } from './recordado'
 import './Novedades.css'
@@ -12,9 +13,11 @@ import './Novedades.css'
  * cero tiene la bienvenida y no la ve. La guía avisa que terminó con `postMessage`; también se cierra con la X, Escape o
  * un clic fuera.
  * «Ver novedades» en Opciones la abre de nuevo, también en el navegador de desarrollo.
- * Para la guía de otra versión: su página en `web/public/novedades/` y su número aquí.
+ * Para la guía de otra versión: su página en `web/public/novedades/`, su número aquí y si tiene la inglesa
+ * (`<VERSION>.en.html`); sin ella, en inglés sale la española.
  */
 const VERSION = '0.7.8'
+const EN_INGLES: boolean = false
 const VISTA = 'hermit-novedades-vistas'
 export const abrirNovedades = () => emitir('novedades-abrir')
 
@@ -31,6 +34,10 @@ const marcar = () => recordar(VISTA, VERSION)
 export const novedadesPendiente = () => !!window.hermit && !vista() && !bienvenidaPendiente()
 
 export function Novedades() {
+  const t = useTextos('marco')
+  const base = useTextos('base')
+  const idioma = useIdioma()
+  const pagina = EN_INGLES && idioma === 'en' ? `${VERSION}.en` : VERSION
   const [abierta, setAbierta] = useState(() => {
     if (!window.hermit || vista()) return false
     // Instaló de cero: lo nuevo para ella es todo, y eso lo cuenta la bienvenida.
@@ -59,20 +66,20 @@ export function Novedades() {
 
   if (!abierta) return null
   return (
-    <Dialogo titulo={`Novedades de Hermit ${VERSION}`} clase="novedades" onCerrar={cerrar}>
+    <Dialogo titulo={t.novedades(VERSION)} clase="novedades" onCerrar={cerrar}>
       <span className="nov-sello">
         <img src="/icon.svg" alt="" />
-        Novedades <b>Hermit {VERSION}</b>
+        {rico(t.novedadesSello(VERSION), { b: (x) => <b>{x}</b> })}
       </span>
       <iframe
         ref={marco}
         className="nov-marco"
-        src={`/novedades/${VERSION}.html`}
-        title={`Lo nuevo de la ${VERSION}`}
+        src={`/novedades/${pagina}.html`}
+        title={t.novedadesGuia(VERSION)}
         allow="autoplay"
         onLoad={() => marco.current?.focus()}
       />
-      <button className="nov-cerrar" onClick={cerrar} aria-label="Cerrar" title="Cerrar (Esc)">
+      <button className="nov-cerrar" onClick={cerrar} aria-label={base.cerrar} title={t.cerrarEsc}>
         <Icono de="cerrar" />
       </button>
     </Dialogo>

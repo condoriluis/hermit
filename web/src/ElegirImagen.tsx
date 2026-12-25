@@ -4,6 +4,7 @@ import { deTipo, type ImagenHecha, type PiezasDeTodos } from '../../shared/types
 import { api } from './api'
 import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import { urlPieza } from './archivos'
 
 /**
@@ -19,6 +20,8 @@ export function ElegirImagen({
   onCerrar(): void
   onAdjuntar(p: { path: string; nombre: string; bytes: number }): void
 }) {
+  const { elegirImagen: t, cerrarEsc } = useTextos('marco')
+  const base = useTextos('base')
   const [imagenes, setImagenes] = useState<ImagenHecha[] | null>(null)
   const [error, setError] = useState('')
   const [yendo, setYendo] = useState('')
@@ -45,13 +48,13 @@ export function ElegirImagen({
   const src = (i: ImagenHecha) => urlPieza(i.ruta, { t: Math.round(i.t) })
 
   return (
-    <Dialogo titulo="De Mis imágenes" clase="elegir-img" onCerrar={onCerrar}>
+    <Dialogo titulo={t.titulo} clase="elegir-img" onCerrar={onCerrar}>
       <header className="elegir-img-head">
         <div>
-          <h2>De Mis imágenes</h2>
-          <p className="muted small">La que elijas viaja como imagen adjunta.</p>
+          <h2>{t.titulo}</h2>
+          <p className="muted small">{t.ayuda}</p>
         </div>
-        <button className="elegir-cerrar" title="Cerrar (Esc)" aria-label="Cerrar" onClick={onCerrar}>
+        <button className="elegir-cerrar" title={cerrarEsc} aria-label={base.cerrar} onClick={onCerrar}>
           <Icono de="cerrar" />
         </button>
       </header>
@@ -65,7 +68,7 @@ export function ElegirImagen({
           </div>
         )
       ) : !imagenes.length ? (
-        <p className="elegir-img-vacio">Aún no hay imágenes en «Mis imágenes»: las llena la card «Imágenes con IA».</p>
+        <p className="elegir-img-vacio">{t.vacio}</p>
       ) : (
         <div className="elegir-img-rejilla">
           {imagenes.map((i) => (

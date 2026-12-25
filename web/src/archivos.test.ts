@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
+import { ponerIdioma } from '../../shared/idioma.ts'
 import { subir, subirRuta, urlPieza, urlSesion } from './archivos.ts'
 
 /*
@@ -143,4 +144,16 @@ test('subirRuta lanza si el servidor dice ok pero no manda ruta', async () => {
   await assert.rejects(subirRuta(archivo, 'a.png'), { message: 'No se pudo subir «a.png»: el servidor respondió 200' })
   simular(json({ path: 5 }))
   await assert.rejects(subirRuta(archivo, 'a.png'), /No se pudo subir/)
+})
+
+test('subirRuta lo dice en el idioma de ahora', async () => {
+  ponerIdioma('en')
+  try {
+    simular(new Response('x', { status: 500 }))
+    await assert.rejects(subirRuta(archivo, 'a.png'), {
+      message: 'Couldn’t upload “a.png”: the server responded with 500'
+    })
+  } finally {
+    ponerIdioma('es-419')
+  }
 })

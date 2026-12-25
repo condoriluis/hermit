@@ -6,6 +6,7 @@ import { hace } from '../../shared/formato'
 import { useStored } from './AppBase'
 import { Icono, type NombreIcono } from './Iconos'
 import { Icon } from './Composer'
+import { useTextos } from './idioma'
 
 export type AccionesCartel = { elegir(c: Card): void; duplicar(c: Card): void; borrar(c: Card): void }
 
@@ -15,13 +16,13 @@ export type AccionesCartel = { elegir(c: Card): void; duplicar(c: Card): void; b
  * cuánto se usa. Memorizado: escribir en el compositor de abajo no las vuelve a dibujar (ni a sus videos de fondo).
  */
 /** Los grupos del estante, en orden: lo que produce cada card y, al final, las que no producen nada (herramientas). */
-const GRUPOS: { titulo: string; icono: NombreIcono; produce?: Produce }[] = [
-  { titulo: 'Videos', icono: 'video', produce: 'video' },
-  { titulo: 'Artículos', icono: 'documento', produce: 'articulo' },
-  { titulo: 'Imágenes', icono: 'imagen', produce: 'imagen' },
-  { titulo: 'Presentaciones', icono: 'diapositivas', produce: 'presentacion' },
-  { titulo: 'Publicaciones', icono: 'megafono', produce: 'publicacion' },
-  { titulo: 'Herramientas', icono: 'lapiz' }
+const GRUPOS: { icono: NombreIcono; produce?: Produce }[] = [
+  { icono: 'video', produce: 'video' },
+  { icono: 'documento', produce: 'articulo' },
+  { icono: 'imagen', produce: 'imagen' },
+  { icono: 'diapositivas', produce: 'presentacion' },
+  { icono: 'megafono', produce: 'publicacion' },
+  { icono: 'lapiz' }
 ]
 
 /** El estante: una fila de botones centrada elige el grupo; debajo, solo su parrilla. Se recuerda el último grupo. */
@@ -38,6 +39,7 @@ export const Carteles = memo(function Carteles({
   sessions: SessionMeta[]
   acciones: AccionesCartel
 }) {
+  const { estante: t } = useTextos('marco')
   // Al desplazarlas, las que pasan bajo el cursor no arrancan su video.
   const rejilla = useRef<HTMLDivElement>(null)
   useDesplazando(rejilla)
@@ -61,25 +63,25 @@ export const Carteles = memo(function Carteles({
   return (
     <div className="estantes" ref={rejilla}>
       {grupos.length > 1 && (
-        <div className="estantes-filtro" role="group" aria-label="Tipo de estilo">
+        <div className="estantes-filtro" role="group" aria-label={t.tipo}>
           {grupos.map(([g, lista]) => {
             const clave = g.produce ?? 'herramientas'
             return (
               <button
-                key={g.titulo}
+                key={clave}
                 className={`estante-filtro${clave === claveActiva ? ' on' : ''}`}
                 aria-pressed={clave === claveActiva}
                 onClick={() => setGrupo(clave)}
               >
                 <Icono de={g.icono} />
-                {g.titulo}
+                {t.grupos[clave]}
                 <span className="cuenta">{lista.length}</span>
               </button>
             )
           })}
         </div>
       )}
-      <div className="cards" role="region" aria-label={`Estilos de ${activo[0].titulo}`}>
+      <div className="cards" role="region" aria-label={t.estilosDe(t.grupos[activo[0].produce ?? 'herramientas'])}>
         {activo[1].map((c) => (
           <Cartel
             key={c.id}
@@ -109,6 +111,8 @@ function Cartel({
   hilos: SessionMeta[]
   acciones: AccionesCartel
 }) {
+  const { estante: t } = useTextos('marco')
+  const base = useTextos('base')
   return (
     <button
       className={`card ${activa ? 'active' : ''}`}
@@ -148,8 +152,8 @@ function Cartel({
       )}
       {/* Los estilos que se arman con clips de Flow gastan créditos de Google: se avisa con una cinta en la esquina. */}
       {c.clips && (
-        <span className="card-cinta" title="Se hace con clips de Google Flow: gasta créditos de tus cuentas de Google">
-          <span>Créditos</span>
+        <span className="card-cinta" title={t.creditosAyuda}>
+          <span>{t.creditos}</span>
         </span>
       )}
       {/* En la app que se vende, las cards de Hermit ni se duplican ni se borran; las de tus estilos se borran. */}
@@ -158,7 +162,7 @@ function Cartel({
           {!VENTA && (
             <span
               role="button"
-              title={`Duplicar: sale una card nueva con la misma skill${c.skill ? ` /${c.skill}` : ''}, que puedes cambiar a tu gusto en cards.json`}
+              title={t.duplicar(c.skill ?? '')}
               onClick={(e) => (e.stopPropagation(), acciones.duplicar(c))}
             >
               ⧉
@@ -167,7 +171,7 @@ function Cartel({
           <span
             role="button"
             className="danger"
-            title="Eliminar"
+            title={base.eliminar}
             onClick={(e) => (e.stopPropagation(), acciones.borrar(c))}
           >
             ✕
@@ -184,12 +188,13 @@ function Cartel({
 
 /** Cuánto se usa una skill: los hilos que trabajan ahora, que es lo que más importa, o cuántos hay y cuándo fue el último. */
 function Uso({ hilos }: { hilos: SessionMeta[] }) {
+  const t = useTextos('marco')
   const trabajando = hilos.filter((s) => s.running).length
-  if (trabajando) return <span className="card-uso vivo">● {trabajando} trabajando</span>
-  if (!hilos.length) return <span className="card-uso">Sin hilos aún</span>
+  if (trabajando) return <span className="card-uso vivo">● {t.estante.trabajando(trabajando)}</span>
+  if (!hilos.length) return <span className="card-uso">{t.estante.sinHilos}</span>
   return (
     <span className="card-uso">
-      {hilos.length === 1 ? '1 hilo' : `${hilos.length} hilos`} · {hace(Math.max(...hilos.map((s) => s.updatedAt)))}
+      {t.hilos(hilos.length)} · {hace(Math.max(...hilos.map((s) => s.updatedAt)))}
     </span>
   )
 }

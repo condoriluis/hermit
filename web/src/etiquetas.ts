@@ -1,9 +1,11 @@
 import { emitir, type Senales } from './senales'
+import { textos } from './textos/index.ts'
 
 /** Las etiquetas del compositor y de la burbuja: hilos, enlaces y citas. Viven aparte para que Composer.tsx solo exporte componentes. */
 
 /** La referencia a otro hilo que copia el menú de la barra lateral. Al agente le llega tal cual; a la vista, como etiqueta. */
 export function threadRef(title: string, id: string, app: string): string {
+  // texto-fijo: lo lee el agente, y `THREAD` lo reconoce
   return `Hilo de Hermit «${title}» (id ${id}), su historial está en ${app}\\data\\sessions\\${id}.jsonl`
 }
 export const THREAD = /Hilo de Hermit «(.*?)» \(id \w+\), su historial está en [^\n]*?\.jsonl/
@@ -59,12 +61,16 @@ export function linkParts(url: string): [string, string] {
 export const threadIcons = new Map<string, string>()
 export const threadIconOf = (ref: string) => threadIcons.get(/\(id (\w+)\)/.exec(ref)?.[1] ?? '')
 
-/** Una invocación al inicio del mensaje. Las rutas y los enlaces siguen siendo texto normal. */
+/** Una invocación al inicio del mensaje; `tipo` es su rótulo, en el idioma de ahora. Las rutas y los enlaces siguen siendo texto normal. */
 export function invocacion(text: string): { nombre: string; tipo: string; inicio: number } | undefined {
   const match = /^[ \t]*(\/[a-z][a-z0-9-]*)(?=\s|$)/i.exec(text)
   if (!match) return
   const nombre = match[1]
-  return { nombre, tipo: nombre === '/compact' ? 'Comando' : 'Skill', inicio: match[0].length - nombre.length }
+  return {
+    nombre,
+    tipo: nombre === '/compact' ? textos('marco').comando : 'Skill',
+    inicio: match[0].length - nombre.length
+  }
 }
 
 /** El símbolo del agente de un hilo abre «Pedir una mejora» (`PedirMejora.tsx`) con el hilo y lo que pasó en él. */

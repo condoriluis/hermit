@@ -1,5 +1,6 @@
 import { type DragEvent, useState } from 'react'
 import { desdeFuera, soltado } from './Composer'
+import { useTextos } from './idioma'
 import { emitir } from './senales'
 import './Soltar.css'
 
@@ -9,9 +10,10 @@ import './Soltar.css'
  * cae encima del compositor lo atiende él.
  */
 export function useSoltar() {
+  const t = useTextos('marco')
   const [encima, setEncima] = useState(false)
   const sirve = (e: DragEvent) =>
-    desdeFuera() && ['Files', 'text/uri-list', 'text/plain'].some((t) => e.dataTransfer.types.includes(t))
+    desdeFuera() && ['Files', 'text/uri-list', 'text/plain'].some((tipo) => e.dataTransfer.types.includes(tipo))
   const props = {
     onDragEnter: (e: DragEvent) => sirve(e) && setEncima(true),
     onDragOver: (e: DragEvent) => {
@@ -32,7 +34,7 @@ export function useSoltar() {
   }
   const aviso = encima && (
     <div className="soltar-aviso" aria-hidden="true">
-      <span>Suéltalo y va al mensaje</span>
+      <span>{t.sueltalo}</span>
     </div>
   )
   return { props, aviso }

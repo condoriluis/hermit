@@ -29,6 +29,7 @@ const TAMANOS = [
 const PAGINA = `
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { ponerIdioma } from '../../shared/idioma.ts'
 import { NewSession } from './AppNuevo'
 ${[...readFileSync(join(import.meta.dirname, 'main.tsx'), 'utf8').matchAll(/^import '\.\/[\w-]+\.css'/gm)].map((m) => m[0]).join('\n')}
 const models = [{ id: 'claude-opus-5-5', label: 'Opus 5.5', efforts: ['low', 'high'], defaultEffort: 'high' }]
@@ -37,7 +38,9 @@ const video = Array.from({ length: 12 }, (_, i) => ({
   id: 'v' + i, title: 'Estilo ' + i, description: larga, skill: 'v' + i, produce: 'video', lote: true, musica: true,
   modelos: { principal: { model: 'claude-opus-5-5', effort: 'high' }, tareas: ['guion', 'imagen', 'montaje', 'revisor'].map((nombre) => ({ nombre, para: 'Lo suyo', model: 'opus', effort: 'high' })) }
 }))
-const cards = [...video, { id: 'sin', title: 'Sin campos', description: 'Una línea.' }, { id: 'video-manual', title: 'A mano', description: 'Una línea.' }]
+const todo = { ...video[0], id: 'todo', title: 'Con todo', skill: 'todo', clips: true, musicaPistas: true }
+const cards = [...video, todo, { id: 'sin', title: 'Sin campos', description: 'Una línea.' }, { id: 'video-manual', title: 'A mano', description: 'Una línea.' }]
+window.ponerIdioma = ponerIdioma
 function Pagina() {
   const [card, setCard] = useState(cards[0])
   const [draft, setDraft] = useState()
@@ -104,6 +107,7 @@ async function abrir([width, height]: readonly [number, number], cuenta = true):
       })
     if (pathname === '/api/claude/cuenta') return r.fulfill({ json: { conectada: cuenta } })
     if (pathname.endsWith('/series')) return r.fulfill({ json: [{ id: 's', nombre: 'Una serie', archivo: 's.md' }] })
+    if (pathname.endsWith('/marcas')) return r.fulfill({ json: { base: 'Canal', otras: ['Otra'] } })
     if (pathname in RESPUESTAS) return r.fulfill({ json: RESPUESTAS[pathname] })
     return pathname.startsWith('/api/') ? r.fulfill({ status: 404, json: { error: 'sin servidor' } }) : r.abort()
   })
@@ -275,5 +279,101 @@ test('un texto largo hace scroll dentro del campo y no echa el botón de mandar'
 test('en una ventana ancha la página llega a 1920 px', { skip }, async () => {
   const p = await abrir([2560, 1080])
   assert.equal((await p.locator('.estante').boundingBox())?.width, 1920)
+  await p.context().close()
+})
+
+/** Cambia el idioma con la página abierta, como el aviso del servidor. */
+const enIdioma = (p: Page, idioma: string) =>
+  p.evaluate((i) => (window as unknown as { ponerIdioma(i: string): void }).ponerIdioma(i), idioma)
+
+/** Elige la última opción de un menú del compositor: así no hace falta saber cómo se llama en cada idioma. */
+async function ultima(p: Page, menu: number) {
+  await p.locator('.composer-extra .picker > .picker-trigger').nth(menu).click()
+  await p.locator('.picker-menu .picker-option').last().press('Enter')
+}
+
+/** Lo que sale hacia el agente al mandar el primer mensaje de «Con todo», con la app en ese idioma. */
+async function primerMensaje(idioma: string) {
+  const p = await abrir([1280, 800])
+  await enIdioma(p, idioma)
+  const titulo = await p.locator('.new-session-head h1').textContent()
+  const envio = new Promise<string>((listo) => {
+    void p.route('**/api/sessions', (r) => {
+      listo(r.request().postDataJSON().text)
+      return r.fulfill({ json: { id: 'nuevo' } })
+    })
+  })
+  await elegir(p, 'Con todo')
+  await p.locator(CAMPO).click()
+  await p.keyboard.type('Los faros')
+  await p.waitForSelector('.formato-picker')
+  // La serie, la marca, el formato y la duración: los cuatro primeros menús.
+  for (const menu of [0, 1, 2, 3]) await ultima(p, menu)
+  const etiquetas = await p.locator('.composer-extra .picker > .picker-trigger').allTextContents()
+  await p.locator('.composer .send').click()
+  const texto = await envio
+  await p.context().close()
+  return { titulo, etiquetas: etiquetas.slice(1, 4), texto }
+}
+
+test('con la app en inglés, el primer mensaje le lleva al agente los mismos renglones', { skip }, async () => {
+  const [es, en] = [await primerMensaje('es-419'), await primerMensaje('en')]
+  assert.deepEqual([es.titulo, en.titulo], ['Nuevo chat', 'New chat'])
+  assert.deepEqual(es.etiquetas, ['Marca: Otra', 'Horizontal', 'Duración: 3 min'])
+  assert.deepEqual(en.etiquetas, ['Brand: Otra', 'Horizontal', 'Length: 3 min'])
+  for (const renglon of [
+    'Serie: Una serie (s.md; cómo se usa, en video-base/SERIES.md)',
+    'Marca: Otra',
+    'Formato: horizontal',
+    'Duración: 3 min (reparte los clips de 8 s y recorta al final; video-base/DURACION.md)',
+    'Voz: la manda el usuario; no la generes (video-base/VOZ.md).'
+  ])
+    assert.ok(es.texto.split('\n').includes(renglon), `falta «${renglon}» en:\n${es.texto}`)
+  assert.equal(en.texto, es.texto)
+})
+
+test('cambiar de idioma con un borrador escrito deja el borrador, el estilo, lo elegido y lo adjunto', {
+  skip
+}, async () => {
+  const p = await abrir([1280, 800])
+  await p.route('**/api/upload**', (r) => r.fulfill({ json: { path: '/adjuntos/foto.png' } }))
+  await elegir(p, 'Estilo 3')
+  await p.locator(CAMPO).click()
+  await p.keyboard.type('Los faros de la costa')
+  await p.waitForSelector('.formato-picker')
+  await p.evaluate((campo) => {
+    const dt = new DataTransfer()
+    dt.items.add(new File([new Uint8Array([1])], 'foto.png', { type: 'image/png' }))
+    const pegar = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })
+    document.querySelector(campo)!.dispatchEvent(pegar)
+  }, CAMPO)
+  await p.waitForSelector('.composer .thumb')
+  await p.locator('.formato-picker .picker-trigger').click()
+  await p.locator('.picker-menu .picker-option').last().press('Enter')
+  await p.locator(CAMPO).click()
+  const estado = () =>
+    p.evaluate((campo) => {
+      const c = document.querySelector(campo)
+      return {
+        texto: c?.textContent,
+        foco: document.activeElement === c,
+        estilo: document.querySelector('.new-head h1')?.textContent,
+        adjuntos: [...document.querySelectorAll('.composer .thumb img')].map((i) => i.getAttribute('src')),
+        formato: document.querySelector('.formato-trigger .formato-ico')?.className
+      }
+    }, CAMPO)
+  const antes = await estado()
+  assert.match(antes.texto ?? '', /^Los faros de la costa/)
+  assert.equal(antes.estilo, 'Estilo 3')
+  assert.equal(antes.adjuntos.length, 1)
+  assert.equal(antes.formato, 'formato-ico horizontal')
+  for (const [idioma, titulo] of [
+    ['en', 'New chat'],
+    ['es-419', 'Nuevo chat']
+  ]) {
+    await enIdioma(p, idioma)
+    await p.getByRole('heading', { name: titulo }).waitFor()
+    assert.deepEqual(await estado(), antes, idioma)
+  }
   await p.context().close()
 })

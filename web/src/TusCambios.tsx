@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Card, CambiosCard } from '../../shared/types'
 import { api } from './api'
 import { Confirm } from './Confirm'
+import { rico, useTextos } from './idioma'
 
 /**
  * «Con tus cambios (N)», bajo la card elegida: lo que tú o tu agente cambiaron en su skill (y en video-base, que lee), que
@@ -10,6 +11,8 @@ import { Confirm } from './Confirm'
  * hay original con qué comparar y no sale. Se vuelve a mirar cuando avanza un hilo de la card, que pudo cambiarla.
  */
 export function TusCambios({ card, clave }: { card: Card; clave: string }) {
+  const { cambios: t } = useTextos('marco')
+  const base = useTextos('base')
   const [estado, setEstado] = useState<CambiosCard | null>(null)
   const [abierto, setAbierto] = useState(false)
   const [fallo, setFallo] = useState('')
@@ -19,7 +22,10 @@ export function TusCambios({ card, clave }: { card: Card; clave: string }) {
   useEffect(() => {
     if (!card.skill) return setEstado(null)
     let vivo = true
-    api<CambiosCard | null>(`/api/cards/${card.id}/cambios`).then((e) => vivo && setEstado(e), () => vivo && setEstado(null))
+    api<CambiosCard | null>(`/api/cards/${card.id}/cambios`).then(
+      (e) => vivo && setEstado(e),
+      () => vivo && setEstado(null)
+    )
     return () => {
       vivo = false
     }
@@ -39,41 +45,43 @@ export function TusCambios({ card, clave }: { card: Card; clave: string }) {
   if (!cambios.length) {
     return copia ? (
       <p className="tus-cambios-listo">
-        La skill volvió a la original. Lo tuyo quedó en una copia: <button onClick={() => abrir(copia)}>Verla</button>
+        {rico(t.original, { ver: (x) => <button onClick={() => abrir(copia)}>{x}</button> })}
       </p>
     ) : null
   }
   return (
     <>
-      <button className="tus-cambios" onClick={() => setAbierto(true)} title="Lo que tú o tu agente cambiaron en esta skill">
-        Con tus cambios ({cambios.length})
+      <button className="tus-cambios" onClick={() => setAbierto(true)} title={t.conAyuda}>
+        {t.con(cambios.length)}
       </button>
       {abierto && (
-        <Confirm title={`Tus cambios en «${card.title}»`} action="Volver a la original" onClose={() => setAbierto(false)} onConfirm={() => quitar()}>
-          <p>
-            Esto ya no es como lo trae Hermit: lo cambiaste tú o tu agente al pedirle que guardara algo. Por eso tus videos pueden salir
-            distintos. Lo que quites se guarda antes en una copia.
-          </p>
+        <Confirm
+          title={t.titulo(card.title)}
+          action={t.volver}
+          onClose={() => setAbierto(false)}
+          onConfirm={() => quitar()}
+        >
+          <p>{t.ayuda}</p>
           <ul className="tus-cambios-lista">
             {cambios.map((c) => (
               <li key={`${c.skill}/${c.archivo}`}>
                 <code>
                   {c.skill}/{c.archivo}
                 </code>
-                {c.borrado && <span> (lo quitaste)</span>}
+                {c.borrado && <span> {t.loQuitaste}</span>}
                 <button
-                  onClick={() => (setFallo(''), quitar(c).catch((e: Error) => setFallo(`No se pudo quitar: ${e.message}`)))}
-                  title="Vuelve a dejar solo este archivo como lo trae Hermit"
+                  onClick={() => (setFallo(''), quitar(c).catch((e: Error) => setFallo(e.message)))}
+                  title={t.quitarAyuda}
                 >
-                  Quitar
+                  {base.quitar}
                 </button>
               </li>
             ))}
           </ul>
-          {fallo && <p className="bad small">{fallo}</p>}
+          {fallo && <p className="bad small">{t.noSeQuito(fallo)}</p>}
           {estado?.copia && (
             <button className="tus-cambios-copia" onClick={() => abrir(estado.copia!)}>
-              Ver tu última copia
+              {t.verCopia}
             </button>
           )}
         </Confirm>
