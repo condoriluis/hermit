@@ -12,8 +12,22 @@ function video(t: TestContext, total: number) {
   const dir = mkdtempSync(join(base, 'prueba-youtube-'))
   const ruta = join(dir, 'video.mp4')
   writeFileSync(ruta, Buffer.alloc(total, 7))
-  t.after(() => { assert.ok(dir.startsWith(base + sep)); rmSync(dir, { recursive: true, force: true }) })
-  const subida: SubidaYoutube = { estado: 'subiendo', enviados: 0, total, datos: { titulo: 'Video largo', descripcion: 'Descripción', privacidad: 'private', infantil: false, sintetico: true } }
+  t.after(() => {
+    assert.ok(dir.startsWith(base + sep))
+    rmSync(dir, { recursive: true, force: true })
+  })
+  const subida: SubidaYoutube = {
+    estado: 'subiendo',
+    enviados: 0,
+    total,
+    datos: {
+      titulo: 'Video largo',
+      descripcion: 'Descripción',
+      privacidad: 'private',
+      infantil: false,
+      sintetico: true
+    }
+  }
   return { ruta, subida }
 }
 
@@ -37,9 +51,18 @@ test('sube un archivo grande por bloques y guarda la sesión antes de enviar el 
     const rango = h.get('content-range')!
     rangos.push(rango)
     assert.equal((init.body as Uint8Array).length, Number(h.get('content-length')))
-    return rangos.length === 1 ? new Response(null, { status: 308, headers: { range: 'bytes=0-8388607' } }) : Response.json({ id: 'video-subido' })
+    return rangos.length === 1
+      ? new Response(null, { status: 308, headers: { range: 'bytes=0-8388607' } })
+      : Response.json({ id: 'video-subido' })
   })
-  await subirYoutube(ruta, subida, async () => 'prueba', () => { if (subida.url) guardada = true })
+  await subirYoutube(
+    ruta,
+    subida,
+    async () => 'prueba',
+    () => {
+      if (subida.url) guardada = true
+    }
+  )
   assert.deepEqual(rangos, [`bytes 0-8388607/${total}`, `bytes 8388608-${total - 1}/${total}`])
   assert.equal(subida.estado, 'terminado')
   assert.equal(subida.id, 'video-subido')
@@ -56,7 +79,12 @@ test('si se pierde la respuesta final, comprueba el resultado sin crear otro vid
     if (new Headers(init.headers).get('content-range') === 'bytes */256') return Response.json({ id: 'ya-subido' })
     throw new Error('Respuesta perdida')
   })
-  await subirYoutube(ruta, subida, async () => 'prueba', () => {})
+  await subirYoutube(
+    ruta,
+    subida,
+    async () => 'prueba',
+    () => {}
+  )
   assert.deepEqual(metodos, ['POST', 'PUT', 'PUT'])
   assert.equal(subida.id, 'ya-subido')
 })
@@ -69,9 +97,16 @@ test('al retomar una sesión usa los bytes confirmados por Google', async (t) =>
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
     assert.equal(init.method, 'PUT')
     rangos.push(new Headers(init.headers).get('content-range')!)
-    return rangos.length === 1 ? new Response(null, { status: 308, headers: { range: 'bytes=0-127' } }) : Response.json({ id: 'retomado' })
+    return rangos.length === 1
+      ? new Response(null, { status: 308, headers: { range: 'bytes=0-127' } })
+      : Response.json({ id: 'retomado' })
   })
-  await subirYoutube(ruta, subida, async () => 'prueba', () => {})
+  await subirYoutube(
+    ruta,
+    subida,
+    async () => 'prueba',
+    () => {}
+  )
   assert.deepEqual(rangos, ['bytes */256', 'bytes 128-255/256'])
   assert.equal(subida.estado, 'terminado')
 })
@@ -79,8 +114,18 @@ test('al retomar una sesión usa los bytes confirmados por Google', async (t) =>
 test('una sesión guardada fuera de Google no recibe el token', async (t) => {
   const { ruta, subida } = video(t, 256)
   subida.url = 'https://otro.example/subida'
-  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('No debe llamarse') })
-  await assert.rejects(subirYoutube(ruta, subida, async () => 'prueba', () => {}), /sesión.*no es válida/)
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('No debe llamarse')
+  })
+  await assert.rejects(
+    subirYoutube(
+      ruta,
+      subida,
+      async () => 'prueba',
+      () => {}
+    ),
+    /sesión.*no es válida/
+  )
   assert.equal(fetch.mock.callCount(), 0)
 })
 
@@ -90,6 +135,14 @@ test('un archivo cambiado durante la apertura de la sesión no se envía', async
     writeFileSync(ruta, Buffer.alloc(128))
     return new Response(null, { headers: { location: URL_SUBIDA } })
   })
-  await assert.rejects(subirYoutube(ruta, subida, async () => 'prueba', () => {}), /video cambió/)
+  await assert.rejects(
+    subirYoutube(
+      ruta,
+      subida,
+      async () => 'prueba',
+      () => {}
+    ),
+    /video cambió/
+  )
   assert.equal(fetch.mock.callCount(), 1)
 })
