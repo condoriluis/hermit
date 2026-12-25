@@ -3,7 +3,13 @@ import { test } from 'node:test'
 import { arrastrarBorde, colocarPantalla, limitar } from './navegador-medidas.ts'
 
 test('una pantalla que cabe va centrada y sin escala', () => {
-  assert.deepEqual(colocarPantalla({ ancho: 390, alto: 844 }, { ancho: 790, alto: 1044 }), { x: 200, y: 100, ancho: 390, alto: 844, escala: 1 })
+  assert.deepEqual(colocarPantalla({ ancho: 390, alto: 844 }, { ancho: 790, alto: 1044 }), {
+    x: 200,
+    y: 100,
+    ancho: 390,
+    alto: 844,
+    escala: 1
+  })
 })
 
 test('una pantalla que no cabe se encoge sin deformarse', () => {

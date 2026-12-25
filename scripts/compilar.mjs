@@ -33,11 +33,21 @@ const FRANJA = join(REPO, 'assets', 'instalador.bmp')
 const WINDOWS = process.platform === 'win32'
 const MAC = process.platform === 'darwin'
 // GitHub pasa vacío un secreto que no existe, y electron-builder tomaría ese vacío por un certificado.
-for (const v of ['CSC_LINK', 'CSC_KEY_PASSWORD', 'WIN_CSC_LINK', 'WIN_CSC_KEY_PASSWORD', 'APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID']) if (!process.env[v]) delete process.env[v]
+for (const v of [
+  'CSC_LINK',
+  'CSC_KEY_PASSWORD',
+  'WIN_CSC_LINK',
+  'WIN_CSC_KEY_PASSWORD',
+  'APPLE_ID',
+  'APPLE_APP_SPECIFIC_PASSWORD',
+  'APPLE_TEAM_ID'
+])
+  if (!process.env[v]) delete process.env[v]
 /** El de Windows (WIN_CSC_LINK) y el de Apple (CSC_LINK) son distintos, y electron-builder usaría cualquiera de los dos en
  * cualquier sistema: aquí queda solo el de este (docs/adr/0017). */
 const FIRMA = MAC ? ['CSC_LINK', 'CSC_KEY_PASSWORD'] : WINDOWS ? ['WIN_CSC_LINK', 'WIN_CSC_KEY_PASSWORD'] : []
-for (const v of ['CSC_LINK', 'CSC_KEY_PASSWORD', 'WIN_CSC_LINK', 'WIN_CSC_KEY_PASSWORD']) if (!FIRMA.includes(v)) delete process.env[v]
+for (const v of ['CSC_LINK', 'CSC_KEY_PASSWORD', 'WIN_CSC_LINK', 'WIN_CSC_KEY_PASSWORD'])
+  if (!FIRMA.includes(v)) delete process.env[v]
 /** Con el certificado de Apple (CSC_LINK, ver docs/adr/0006), la de Mac va firmada y notarizada, y se actualiza sola. */
 const MAC_FIRMADA = MAC && !!process.env.CSC_LINK
 /** El cobro de Hermit (`licencias/`): de ahí bajan el instalador y las actualizaciones. */
@@ -55,14 +65,26 @@ const SKILLS_CREADOR = ['ideas-youtube', 'ideas-vertical']
  * Los paquetes que el servidor carga o lanza. Lo demás ya va dentro de server/index.mjs o de la interfaz. De los agentes
  * van solo su SDK y su lanzador: su programa (cientos de MB cada uno) se baja al elegirlo (`server/agentes.ts`).
  */
-const PAQUETES = ['@anthropic-ai/claude-agent-sdk', '@openai/codex', '@opencode/client', '@playwright/mcp', 'playwright-core', 'ws', 'zod']
+const PAQUETES = [
+  '@anthropic-ai/claude-agent-sdk',
+  '@openai/codex',
+  '@opencode/client',
+  '@playwright/mcp',
+  'playwright-core',
+  'ws',
+  'zod'
+]
 /** Lo que no se copia de las skills ni de los procesos de Python. */
 const BASURA = new Set(['__pycache__', 'node_modules', '.git', '.cache'])
 /**
  * Lo tuyo dentro de las skills, que se llena solo con los videos de cada cliente: tus huellas, tus poses y el banco de
  * temas de las series, que cada estilo guarda en su `series/banco`.
  */
-const TUYO = ['video-explicativo/huellas/registro.jsonl', 'video-explicativo/huellas/hojas', 'reel-collage/personaje'].map((r) => join(REPO, 'skills', r))
+const TUYO = [
+  'video-explicativo/huellas/registro.jsonl',
+  'video-explicativo/huellas/hojas',
+  'reel-collage/personaje'
+].map((r) => join(REPO, 'skills', r))
 const esBanco = (ruta) => basename(ruta) === 'banco' && basename(dirname(ruta)) === 'series'
 /**
  * Tus modelos 3D también son tuyos: cada cliente empieza con la biblioteca vacía y hace los suyos. La moneda que trae de
@@ -70,7 +92,8 @@ const esBanco = (ruta) => basename(ruta) === 'banco' && basename(dirname(ruta)) 
  * versiones de antes los quita la app al actualizarse (electron/modelos-viejos.ts).
  */
 const MODELOS = join(REPO, 'skills', 'modelos-3d', 'modelos')
-const limpio = (ruta) => !BASURA.has(basename(ruta)) && !TUYO.includes(ruta) && !esBanco(ruta) && dirname(ruta) !== MODELOS
+const limpio = (ruta) =>
+  !BASURA.has(basename(ruta)) && !TUYO.includes(ruta) && !esBanco(ruta) && dirname(ruta) !== MODELOS
 
 // Ideas sí viaja en la app: solo la abre la copia del creador, por su llave de publicar (`server/permisos.ts`).
 
@@ -104,7 +127,14 @@ await vite({
 
 paso('Armando el servidor')
 // El Worker de `nube/`, que la app monta en la cuenta de Cloudflare de cada quien (`server/redes/cloudflare.ts`).
-const nube = await esbuild({ entryPoints: [join(REPO, 'nube', 'src', 'index.ts')], bundle: true, format: 'esm', target: 'es2022', write: false, logLevel: 'warning' })
+const nube = await esbuild({
+  entryPoints: [join(REPO, 'nube', 'src', 'index.ts')],
+  bundle: true,
+  format: 'esm',
+  target: 'es2022',
+  write: false,
+  logLevel: 'warning'
+})
 const { metafile } = await esbuild({
   entryPoints: {
     'server/index': join(REPO, 'server', 'index.ts'),
@@ -123,14 +153,19 @@ const { metafile } = await esbuild({
   logLevel: 'warning'
 })
 // Un paquete que el servidor importa y no va en `PAQUETES` faltaría en la otra computadora.
-const paquete = (ruta) => ruta.split('/').slice(0, ruta.startsWith('@') ? 2 : 1).join('/')
+const paquete = (ruta) =>
+  ruta
+    .split('/')
+    .slice(0, ruta.startsWith('@') ? 2 : 1)
+    .join('/')
 const faltan = new Set(
   Object.values(metafile.outputs)
     .flatMap((o) => o.imports)
     .filter((i) => i.external && !i.path.startsWith('node:') && !PAQUETES.includes(paquete(i.path)))
     .map((i) => i.path)
 )
-if (faltan.size) throw new Error(`El servidor importa paquetes que no van en la app: ${[...faltan].join(', ')}. Añádelos a PAQUETES.`)
+if (faltan.size)
+  throw new Error(`El servidor importa paquetes que no van en la app: ${[...faltan].join(', ')}. Añádelos a PAQUETES.`)
 // La página del motor en vivo no va dentro del servidor: la arma cada proyecto de video con sus propios paquetes.
 cpSync(join(REPO, 'server', 'motor-pagina.jsx'), join(APP, 'server', 'motor-pagina.jsx'))
 // Los MCP de la voz y de Flow los lanza cada agente con el Node de Hermit: van tal cual, sin paquetes. El bucle que
@@ -150,11 +185,15 @@ cpSync(join(REPO, 'server', 'native', 'hermit_native.node'), join(APP, 'server',
 paso('Instalando los paquetes')
 const instalada = (p) => JSON.parse(readFileSync(join(REPO, 'node_modules', p, 'package.json'), 'utf8')).version
 const dependencias = Object.fromEntries(PAQUETES.map((p) => [p, instalada(p)]))
-writeFileSync(join(APP, 'package.json'), `${JSON.stringify({ name: 'hermit', version: VERSION, private: true, type: 'module', dependencies: dependencias }, null, 2)}\n`)
+writeFileSync(
+  join(APP, 'package.json'),
+  `${JSON.stringify({ name: 'hermit', version: VERSION, private: true, type: 'module', dependencies: dependencias }, null, 2)}\n`
+)
 // Sin los opcionales: son los programas de Claude y Codex para cada sistema, que se bajan al elegirlos.
 execSync('npm install --omit=dev --omit=optional --no-audit --no-fund --prefer-offline', { cwd: APP, stdio: 'inherit' })
 // Lo que corre es el .js: los tipos, las fuentes y sus mapas son la mitad de node_modules.
-for (const f of readdirSync(join(APP, 'node_modules'), { recursive: true, withFileTypes: true })) if (f.isFile() && /\.([cm]?ts|map)$/.test(f.name)) rmSync(join(f.parentPath, f.name))
+for (const f of readdirSync(join(APP, 'node_modules'), { recursive: true, withFileTypes: true }))
+  if (f.isFile() && /\.([cm]?ts|map)$/.test(f.name)) rmSync(join(f.parentPath, f.name))
 
 // Las skills van aparte, en resources: la app las pone en app\skills al estrenar cada versión sin pisar lo que llevan de
 // tus videos (`prepararSkills` en electron/main.ts).
@@ -180,7 +219,10 @@ const hallazgos = [APP, join(SALIDA, 'skills')].flatMap((raiz) =>
       const ruta = join(f.parentPath, f.name)
       const texto = readFileSync(ruta, 'latin1')
       const tuyo = TUYO_EN_TEXTO?.exec(texto)
-      return [...(tuyo ? [`${ruta.slice(DIST.length + 1)}: «${tuyo[0]}»`] : []), ...(REACT_DEV.test(texto) ? [`${ruta.slice(DIST.length + 1)}: React en modo desarrollo`] : [])]
+      return [
+        ...(tuyo ? [`${ruta.slice(DIST.length + 1)}: «${tuyo[0]}»`] : []),
+        ...(REACT_DEV.test(texto) ? [`${ruta.slice(DIST.length + 1)}: React en modo desarrollo`] : [])
+      ]
     })
 )
 if (hallazgos.length) throw new Error(`Lo que se vende lleva algo que no debe:\n${hallazgos.join('\n')}`)
@@ -188,16 +230,26 @@ if (hallazgos.length) throw new Error(`Lo que se vende lleva algo que no debe:\n
 paso('Copiando Node')
 if (WINDOWS) {
   const NODE = dirname(process.execPath)
-  for (const f of ['node.exe', 'npm', 'npm.cmd', 'npm.ps1', 'npx', 'npx.cmd', 'npx.ps1']) cpSync(join(NODE, f), join(SALIDA, 'node', f))
+  for (const f of ['node.exe', 'npm', 'npm.cmd', 'npm.ps1', 'npx', 'npx.cmd', 'npx.ps1'])
+    cpSync(join(NODE, f), join(SALIDA, 'node', f))
   cpSync(join(NODE, 'node_modules', 'npm'), join(SALIDA, 'node', 'node_modules', 'npm'), { recursive: true })
 } else {
   // Como lo instala nodejs.org: bin/node y lib/node_modules/npm. Allí npm y npx son enlaces; aquí, dos guiones, que un
   // enlace no llega igual al empaquetado.
   const NODE = dirname(dirname(process.execPath))
   cpSync(process.execPath, join(SALIDA, 'node', 'bin', 'node'))
-  cpSync(join(NODE, 'lib', 'node_modules', 'npm'), join(SALIDA, 'node', 'lib', 'node_modules', 'npm'), { recursive: true })
-  for (const [f, cli] of [['npm', 'npm-cli.js'], ['npx', 'npx-cli.js']])
-    writeFileSync(join(SALIDA, 'node', 'bin', f), `#!/bin/sh\nd="$(dirname "$0")"\nexec "$d/node" "$d/../lib/node_modules/npm/bin/${cli}" "$@"\n`, { mode: 0o755 })
+  cpSync(join(NODE, 'lib', 'node_modules', 'npm'), join(SALIDA, 'node', 'lib', 'node_modules', 'npm'), {
+    recursive: true
+  })
+  for (const [f, cli] of [
+    ['npm', 'npm-cli.js'],
+    ['npx', 'npx-cli.js']
+  ])
+    writeFileSync(
+      join(SALIDA, 'node', 'bin', f),
+      `#!/bin/sh\nd="$(dirname "$0")"\nexec "$d/node" "$d/../lib/node_modules/npm/bin/${cli}" "$@"\n`,
+      { mode: 0o755 }
+    )
 }
 
 paso('Armando la ventana')
@@ -209,7 +261,14 @@ if (WINDOWS) {
   const AYUDANTE = join(REPO, 'scripts', 'ayudante')
   execFileSync(
     join(process.env.WINDIR ?? 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'),
-    ['-nologo', '-target:winexe', '-platform:x64', `-win32icon:${ICONO}`, `-out:${join(VENTANA, 'ayudante.exe')}`, ...readdirSync(AYUDANTE).map((f) => join(AYUDANTE, f))],
+    [
+      '-nologo',
+      '-target:winexe',
+      '-platform:x64',
+      `-win32icon:${ICONO}`,
+      `-out:${join(VENTANA, 'ayudante.exe')}`,
+      ...readdirSync(AYUDANTE).map((f) => join(AYUDANTE, f))
+    ],
     { stdio: 'inherit' }
   )
 }
@@ -250,7 +309,12 @@ const fuera = WINDOWS
       { from: join(SALIDA, 'node', 'lib', 'node_modules'), to: 'node/lib/node_modules' }
     ]
 /** Hermit.exe es siempre la app: ni un Node (ELECTRON_RUN_AS_NODE) ni otro código fuera de su app.asar. */
-const FUSIBLES = { runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false, onlyLoadAppFromAsar: true }
+const FUSIBLES = {
+  runAsNode: false,
+  enableNodeOptionsEnvironmentVariable: false,
+  enableNodeCliInspectArguments: false,
+  onlyLoadAppFromAsar: true
+}
 
 /**
  * Ubuntu 24.04 (y los que le siguen) no deja a un programa cualquiera crear el espacio aislado de Chromium, y un AppImage
@@ -299,7 +363,9 @@ const hechos = await empaquetar({
     extraResources: [
       ...(WINDOWS ? [] : fuera),
       { from: join(SALIDA, 'skills'), to: 'skills' },
-      ...(WINDOWS ? [{ from: join(VENTANA, 'ayudante.exe'), to: 'ayudante.exe' }] : [{ from: ICONO_PNG, to: 'icon.png' }])
+      ...(WINDOWS
+        ? [{ from: join(VENTANA, 'ayudante.exe'), to: 'ayudante.exe' }]
+        : [{ from: ICONO_PNG, to: 'icon.png' }])
     ],
     // Con el certificado de Windows en WIN_CSC_LINK (docs/adr/0017), electron-builder firma el .exe y el instalador sin
     // más config: deja de salir «editor desconocido» y Windows Defender no lo señala como un troyano. Sin certificado,
@@ -352,7 +418,14 @@ const hechos = await empaquetar({
     // Las actualizaciones (electron-updater): el cobro sirve un pedazo por petición, no varios. La de Mac con Apple
     // Silicon sale en otra máquina y lee su propio latest-arm64-mac.yml; el canal va aquí y no en electron/main.ts, que
     // le dejaría instalar una versión más vieja.
-    publish: [{ provider: 'generic', url: `${COBRO}/actualizaciones`, useMultipleRangeRequest: false, ...(MAC && ARCH === Arch.arm64 ? { channel: 'latest-arm64' } : {}) }],
+    publish: [
+      {
+        provider: 'generic',
+        url: `${COBRO}/actualizaciones`,
+        useMultipleRangeRequest: false,
+        ...(MAC && ARCH === Arch.arm64 ? { channel: 'latest-arm64' } : {})
+      }
+    ],
     releaseInfo: { releaseNotes: NOVEDAD },
     // Los de Linux, en linuxSinAislamiento.
     electronFuses: WINDOWS || MAC ? FUSIBLES : undefined,

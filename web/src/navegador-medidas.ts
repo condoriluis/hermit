@@ -30,7 +30,13 @@ export function colocarPantalla(p: PantallaNavegador, espacio: { ancho: number; 
   const escala = Math.min(1, espacio.ancho / p.ancho, espacio.alto / p.alto)
   const ancho = Math.round(p.ancho * escala)
   const alto = Math.round(p.alto * escala)
-  return { x: Math.max(0, Math.round((espacio.ancho - ancho) / 2)), y: Math.max(0, Math.round((espacio.alto - alto) / 2)), ancho, alto, escala }
+  return {
+    x: Math.max(0, Math.round((espacio.ancho - ancho) / 2)),
+    y: Math.max(0, Math.round((espacio.alto - alto) / 2)),
+    ancho,
+    alto,
+    escala
+  }
 }
 
 /**

@@ -44,8 +44,14 @@ test('lo de la página va a su depurador; lo de sus marcos, con su sesión; lo d
   await mandar({ id: 4, method: 'Runtime.runIfWaitingForDebugger', sessionId: 'MARCO-1' })
   await mandar({ id: 5, method: 'Browser.getVersion' })
   // La página ya corre: su runIfWaitingForDebugger no se manda; el del marco sí, o se quedaría congelado.
-  assert.deepEqual(enviados, [{ metodo: 'Page.enable', sesion: undefined }, { metodo: 'Runtime.runIfWaitingForDebugger', sesion: 'MARCO-1' }])
-  assert.deepEqual(salida.find((m) => m.id === 2), { id: 2, result: { ok: 'Page.enable' }, sessionId: pagina })
+  assert.deepEqual(enviados, [
+    { metodo: 'Page.enable', sesion: undefined },
+    { metodo: 'Runtime.runIfWaitingForDebugger', sesion: 'MARCO-1' }
+  ])
+  assert.deepEqual(
+    salida.find((m) => m.id === 2),
+    { id: 2, result: { ok: 'Page.enable' }, sessionId: pagina }
+  )
   assert.equal((salida.find((m) => m.id === 5)!.result as { product: string }).product, 'Electron')
 })
 
@@ -84,6 +90,10 @@ test('las cookies del navegador van a las del perfil de la página: así funcion
   await mandar({ id: 1, method: 'Storage.getCookies', params: { browserContextId: undefined } })
   await mandar({ id: 2, method: 'Storage.setCookies', params: { cookies: [] } })
   await mandar({ id: 3, method: 'Storage.clearCookies' })
-  assert.deepEqual(enviados, [{ metodo: 'Network.getAllCookies', sesion: undefined }, { metodo: 'Network.setCookies', sesion: undefined }, { metodo: 'Network.clearBrowserCookies', sesion: undefined }])
+  assert.deepEqual(enviados, [
+    { metodo: 'Network.getAllCookies', sesion: undefined },
+    { metodo: 'Network.setCookies', sesion: undefined },
+    { metodo: 'Network.clearBrowserCookies', sesion: undefined }
+  ])
   assert.deepEqual(salida[0], { id: 1, result: { ok: 'Network.getAllCookies' } })
 })

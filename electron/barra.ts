@@ -11,7 +11,14 @@ import { join } from 'node:path'
 import { app, shell } from 'electron'
 
 /** Lo anclado a la barra de tareas es un acceso en esta carpeta. */
-const ANCLADOS = join(process.env.APPDATA ?? '', 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar')
+const ANCLADOS = join(
+  process.env.APPDATA ?? '',
+  'Microsoft',
+  'Internet Explorer',
+  'Quick Launch',
+  'User Pinned',
+  'TaskBar'
+)
 /** ITaskbarManagerDesktopAppSupportStatics: si está, TaskbarManager sirve a las apps de escritorio. */
 const ESCRITORIO = 'CDFEFD63-E879-4134-B9A7-8283F05F9480'
 const ESTATICOS = 'DB32AB74-DE52-4FE6-B7B6-95FF9F8395DF' // ITaskbarManagerStatics
@@ -51,18 +58,26 @@ async function pedir(): Promise<'anclada' | 'no' | 'windows' | 'sin-api'> {
   const combase = k.load('combase.dll')
   const guid = (s: string) => {
     const h = s.replace(/-/g, '')
-    return { a: parseInt(h.slice(0, 8), 16), b: parseInt(h.slice(8, 12), 16), c: parseInt(h.slice(12, 16), 16), d: [...Buffer.from(h.slice(16), 'hex')] }
+    return {
+      a: parseInt(h.slice(0, 8), 16),
+      b: parseInt(h.slice(8, 12), 16),
+      c: parseInt(h.slice(12, 16), 16),
+      d: [...Buffer.from(h.slice(16), 'hex')]
+    }
   }
   const crearTexto = combase.func('int __stdcall WindowsCreateString(str16 texto, uint32 largo, _Out_ void **cadena)')
   const borrarTexto = combase.func('int __stdcall WindowsDeleteString(void *cadena)')
-  const fabrica = combase.func('int __stdcall RoGetActivationFactory(void *clase, const GUID *iid, _Out_ void **fabrica)')
+  const fabrica = combase.func(
+    'int __stdcall RoGetActivationFactory(void *clase, const GUID *iid, _Out_ void **fabrica)'
+  )
   // Los métodos de un objeto de Windows, por su lugar en la tabla: 0 a 2 son los de COM y 3 a 5 los de WinRT.
   const SALIDA = k.proto('int __stdcall Salida(void *yo, _Out_ void **salida)')
   const SI_NO = k.proto('int __stdcall SiNo(void *yo, _Out_ bool *valor)')
   const NUMERO = k.proto('int __stdcall Numero(void *yo, _Out_ int *valor)')
   const PEDIR = k.proto('int __stdcall Pedir(void *yo, const GUID *iid, _Out_ void **salida)')
   const SOLTAR = k.proto('uint32 __stdcall Soltar(void *yo)')
-  const metodo = (yo: unknown, i: number, firma: unknown, ...args: unknown[]): number => k.call(k.decode(k.decode(yo, 'void *'), i * 8, 'void *'), firma as never, yo, ...args)
+  const metodo = (yo: unknown, i: number, firma: unknown, ...args: unknown[]): number =>
+    k.call(k.decode(k.decode(yo, 'void *'), i * 8, 'void *'), firma as never, yo, ...args)
   const ok = (hr: number) => {
     if (hr < 0) throw new Error(`Windows respondió 0x${(hr >>> 0).toString(16)}`)
   }
