@@ -85,7 +85,8 @@ export interface CambiosTurno {
   fondo?: boolean
   /**
    * Lo que se podía hacer con el turno al mandar esto (`POST /api/sessions/:id/deshacer-turno`), o por qué no se puede,
-   * para enseñarlo. Falta en los hilos de antes. La ruta lo vuelve a mirar: desde entonces pudo cambiar algo.
+   * para enseñarlo. Falta en los hilos de antes, y si el turno dejó la edición como estaba: no hay nada que deshacer. La
+   * ruta lo vuelve a mirar: desde entonces pudo cambiar algo.
    */
   deshacer?: { accion: 'deshacer' | 'rehacer' } | { motivo: string }
 }

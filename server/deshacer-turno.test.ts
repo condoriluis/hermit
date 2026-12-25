@@ -341,6 +341,24 @@ for (const [que, pasa, motivo] of DURANTE)
     assert.deepEqual(h.todo(), antes)
   })
 
+test('un turno que dejó la edición igual no deshace el de antes', async (t) => {
+  const h = await hermit(t)
+  // De un archivo grande solo se sabe que se volvió a escribir; uno chico igual ni sale en la lista.
+  const suyo = JSON.stringify({ version: 2, clips: {}, nota: 'x'.repeat(100_000) })
+  const id = h.hilo()
+  const escribe = async () => {
+    await h.empieza(id)
+    writeFileSync(join(h.video, 'recortes.json'), suyo)
+    return h.acaba(id)
+  }
+  const uno = await escribe()
+  assert.deepEqual(uno.deshacer, { accion: 'deshacer' })
+  const dos = await escribe()
+  assert.deepEqual(await h.deshacer(id, dos.turno), { status: 409, datos: { error: MOTIVOS.nada } })
+  assert.deepEqual(await h.deshacer(id, uno.turno), { status: 409, datos: { error: MOTIVOS.noUltimo } })
+  assert.equal(h.leer('recortes.json'), suyo)
+})
+
 test('un turno que no tocó la edición, que la escribió igual o que no se pudo leer lo dice', async (t) => {
   const h = await hermit(t)
   const de = async (hacer: () => void) => {
@@ -353,7 +371,20 @@ test('un turno que no tocó la edición, que la escribió igual o que no se pudo
   // De un archivo grande solo se sabe que se volvió a escribir.
   const grande = JSON.stringify({ version: 2, clips: {}, nota: 'x'.repeat(100_000) })
   h.poner('recortes.json', grande)
-  assert.deepEqual(await de(() => writeFileSync(join(h.video, 'recortes.json'), grande)), { motivo: MOTIVOS.nada })
+  // No hay nada que ofrecer, ni pedírselo al agente: van los cambios solos. La ruta sí dice por qué, y no toca nada.
+  const id = h.hilo()
+  await h.empieza(id)
+  writeFileSync(join(h.video, 'recortes.json'), grande)
+  const sinNada = await h.acaba(id)
+  assert.deepEqual(
+    sinNada.lista.map((c) => c.ruta),
+    ['recortes.json']
+  )
+  assert.equal('deshacer' in sinNada, false)
+  const antes = h.todo()
+  for (const que of ['deshacer', 'rehacer'])
+    assert.deepEqual(await h.deshacer(id, sinNada.turno, que), { status: 409, datos: { error: MOTIVOS.nada } })
+  assert.deepEqual(h.todo(), antes)
   // Una carpeta con ese nombre no es la edición, y tampoco es que no hubiera.
   mkdirSync(join(h.video, 'src', 'edicion.json'), { recursive: true })
   assert.deepEqual(await de(() => writeFileSync(join(h.video, 'recortes.json'), '{}')), { motivo: MOTIVOS.sinCopia })

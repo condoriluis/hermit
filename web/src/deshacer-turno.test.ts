@@ -729,4 +729,22 @@ test('el Editor abierto enseña lo deshecho, y un cambio de la persona sin guard
   await queda(0, ['Mío'])
   const doc = JSON.parse(readFileSync(join(video, 'recortes.json'), 'utf8'))
   assert.deepEqual([doc.clips, doc.textos.map((x: { texto: string }) => x.texto)], [{}, ['Mío']])
+
+  // Un turno que deja la edición como estaba enseña qué tocó, sin botón ni texto: no hay nada que deshacer ni que pedir.
+  const grande = JSON.stringify({ ...doc, nota: 'x'.repeat(100_000) })
+  writeFileSync(join(video, 'recortes.json'), grande)
+  sesiones.send(id, 'Otra vez')
+  assert.equal(await sesiones.cambios.fotografiado(id), true)
+  writeFileSync(join(video, 'recortes.json'), grande)
+  agente!({ t: 'turn_end', at: Date.now(), ok: true })
+  await p.locator('.fin-turno').nth(1).waitFor()
+  // Lo de Hermit lo dice ya de todo `recortes.json`, que también guarda el Editor.
+  assert.equal(await p.locator('.fin-pie').nth(1).innerText(), 'Hermit pudo escribir a la vez\nVer el archivo')
+  assert.equal(
+    await p
+      .locator('.fin-pie')
+      .getByText(/[Dd]esha|Rehacer/)
+      .count(),
+    0
+  )
 })
