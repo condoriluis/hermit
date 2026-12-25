@@ -159,20 +159,22 @@ function Deshacer({
         toast.error(accion === 'deshacer' ? 'No se pudo deshacer el turno' : 'No se pudo rehacer el turno', {
           descripcion: fallo
         })
-      else setDicho({ de: cambios, accion, fallo, negado: e instanceof ErrorApi && e.status === 409 })
+      else setDicho({ ...hecho, de: cambios, accion, fallo, negado: e instanceof ErrorApi && e.status === 409 })
     } finally {
       setEspera(undefined)
     }
   }
 
-  const texto = espera
-    ? ''
-    : (motivo ??
-      (accion === 'rehacer'
-        ? 'Se deshizo: la edición del video está como antes de este turno.'
-        : hecho
-          ? 'Se rehízo: la edición del video está como la dejó este turno.'
-          : ''))
+  const texto =
+    motivo ??
+    (accion === 'rehacer'
+      ? 'Se deshizo: la edición del video está como antes de este turno.'
+      : hecho
+        ? 'Se rehízo: la edición del video está como la dejó este turno.'
+        : '')
+  // Mientras espera se queda lo de antes: si se vaciara, al fallar se oiría otra vez lo que ya se dijo.
+  const visible = useRef('')
+  if (!espera) visible.current = [texto, hecho?.aviso].filter(Boolean).join(' ')
   return (
     <>
       <button
@@ -192,7 +194,7 @@ function Deshacer({
         </button>
       )}
       <span id={idTexto} className="fin-dice" role="status">
-        {[texto, !espera && hecho?.aviso].filter(Boolean).join(' ')}
+        {visible.current}
       </span>
       {suyo?.fallo && (
         <span className="fin-dice bad" role="alert">

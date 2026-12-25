@@ -495,6 +495,88 @@ test('solo con el teclado: se llega, se pulsa, y el foco no se pierde al cambiar
   await h.cerrar()
 })
 
+test('si el botón con el foco se va, el foco pasa a la conversación o al campo, no se pierde', { skip }, async () => {
+  const h = await abrir([...turno(), cambios(DESHACER)])
+  const enfocado = () =>
+    h.p.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent)
+  await h.boton('Deshacer').focus()
+  await h.p.keyboard.press('Enter')
+  await (await h.pedido(1)).contestar(no(MOTIVOS.cambio))
+  await h.boton('Pedir que lo deshaga').waitFor()
+  // Se va el segundo botón: se deshizo desde otra ventana.
+  await h.p.keyboard.press('Tab')
+  assert.equal(await enfocado(), 'Pedir que lo deshaga')
+  await h.llega(cambios(REHACER))
+  await h.boton('Pedir que lo deshaga').waitFor({ state: 'detached' })
+  await assertPronto(async () => (await enfocado()) === 'Conversación', 'el foco en la conversación')
+  // Empieza otro turno, y se va el primero.
+  await h.boton('Rehacer').focus()
+  await h.p.evaluate(() => (window as any).ponerFicha({ running: true }))
+  await h.boton('Rehacer').waitFor({ state: 'detached' })
+  await assertPronto(async () => (await enfocado()) === 'Conversación', 'el foco en la conversación otra vez')
+  await h.p.evaluate(() => (window as any).ponerFicha({ running: false }))
+  // El agente toma el pedido en el campo: ahí queda el foco.
+  await h.llega(cambios({ motivo: MOTIVOS.otros }))
+  await h.boton('Pedir que lo deshaga').focus()
+  await assertPronto(async () => {
+    if (!(await h.campo())) await h.p.keyboard.press('Enter')
+    return !!(await h.campo())
+  }, 'el pedido en el campo')
+  assert.equal(await h.p.locator(CAMPO).evaluate((el) => el === document.activeElement), true)
+  await h.cerrar()
+})
+
+test('lo que pasa se anuncia una sola vez, también si la lista llega antes o el siguiente falla', {
+  skip
+}, async () => {
+  const aviso = 'Lo que sobraba se quedó en revision/deshecho-abc.'
+  const h = await abrir([...turno(), cambios(DESHACER)])
+  // Lo que oiría un lector de pantalla: el texto de cada zona viva, cada vez que cambia.
+  await h.p.evaluate(() => {
+    const dichos: string[] = []
+    Object.assign(window, { dichos })
+    new MutationObserver((ms) => {
+      const zonas = new Set<Element>()
+      for (const m of ms) {
+        const e = m.target instanceof Element ? m.target : m.target.parentElement
+        const z = e?.closest('[aria-live], [role="status"], [role="alert"], [role="log"]')
+        if (z && z.getAttribute('aria-live') !== 'off') zonas.add(z)
+        for (const n of m.addedNodes) if (n instanceof Element && n.matches('[role="alert"]')) zonas.add(n)
+      }
+      for (const z of zonas) if (z.textContent) dichos.push(z.textContent)
+    }).observe(document.body, { subtree: true, childList: true, characterData: true })
+  })
+  const dichos = () => h.p.evaluate(() => (window as any).dichos.splice(0) as string[])
+
+  await h.boton('Deshacer').click()
+  const uno = await h.pedido(1)
+  // La lista llega antes que la respuesta, y otra vez después.
+  await h.llega(cambios(REHACER))
+  await assertPronto(async () => (await h.releidas()).length === 1, 'la lista')
+  await uno.contestar(bien('rehacer', aviso))
+  await h.boton('Rehacer').waitFor()
+  await h.llega(cambios(REHACER))
+  await h.llega(cambios(REHACER, { fondo: true }))
+  await h.tarjeta.locator('.fin-avisos', { hasText: /./ }).waitFor()
+  assert.deepEqual(await dichos(), [`${SE_DESHIZO} ${aviso}`])
+
+  // No se pudo rehacer: se dice por qué, y no otra vez lo que ya se había dicho.
+  await pulsarHasta(h, 'Rehacer', 2)
+  await h.boton('Rehaciendo…').waitFor()
+  await (await h.pedido(2)).contestar(no(MOTIVOS.cambio))
+  await h.tarjeta.getByRole('alert').waitFor()
+  assert.equal(await h.dice(), `${SE_DESHIZO} ${aviso}`)
+  assert.deepEqual(await dichos(), [MOTIVOS.cambio])
+
+  await pulsarHasta(h, 'Rehacer', 3)
+  await (await h.pedido(3)).contestar(bien('deshacer'))
+  await h.boton('Deshacer').waitFor()
+  await h.llega(cambios(DESHACER))
+  await assertPronto(async () => (await h.releidas()).length === 4, 'la lista de rehacer')
+  assert.deepEqual(await dichos(), [SE_REHIZO])
+  await h.cerrar()
+})
+
 test('lo que escribe el agente no dibuja la tarjeta', { skip }, async () => {
   const h = await abrir([...turno(), cambios(DESHACER)], { running: true })
   await h.llega({ t: 'user', text: 'Otra cosa', at: 40_000 }, { t: 'turn_start', at: 40_000 })
