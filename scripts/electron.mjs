@@ -8,15 +8,18 @@ import { build } from 'esbuild'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-/** Deja en `salida` main.cjs y preload.cjs. `macFirmada`: la de Mac va firmada por Apple y se actualiza sola. */
-export async function armarVentana(salida, { macFirmada = false } = {}) {
+/**
+ * Deja en `salida` main.cjs y preload.cjs. `macFirmada`: la de Mac va firmada por Apple y se actualiza sola. `venta`: la que
+ * se vende, donde `VENTA` (`shared/venta.ts`) vale lo mismo que en su servidor y su interfaz.
+ */
+export async function armarVentana(salida, { macFirmada = false, venta = false } = {}) {
   const comun = {
     bundle: true,
     platform: 'node',
     format: 'cjs',
     target: 'node24',
     external: ['electron', 'koffi', 'bufferutil', 'utf-8-validate'],
-    define: { __MAC_FIRMADA__: String(macFirmada) },
+    define: { __MAC_FIRMADA__: String(macFirmada), __VENTA__: String(venta) },
     logLevel: 'warning'
   }
   await build({ ...comun, entryPoints: [join(REPO, 'electron', 'main.ts')], outfile: join(salida, 'main.cjs') })

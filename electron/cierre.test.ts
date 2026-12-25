@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { type TestContext, test } from 'node:test'
+import { afterEach, type TestContext, test } from 'node:test'
+import { ponerIdioma } from '../shared/idioma.ts'
 import type { ActualizacionHermit, PreguntaCierre, RespuestaCierre } from '../shared/tipos/ventana.ts'
 import { type Nodo, componentes } from '../web/src/react-de-prueba.ts'
 import { crearCierre, LIMITES, type Respuesta, trabajosDe } from './cierre.ts'
@@ -15,6 +16,7 @@ const nunca = <T>() => new Promise<T>(() => {})
 const asentar = async () => {
   for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r))
 }
+afterEach(() => ponerIdioma('es-419'))
 const AGENTE = 'Hay un agente trabajando.'
 const EXPORT = 'Se está exportando un video en el Editor.'
 
@@ -120,6 +122,36 @@ test('sin nada trabajando: la pregunta general, o directo con «No volver a most
   callada.sinAviso = true
   await callada.pedir()
   assert.deepEqual([callada.enPagina, callada.pasos], [null, CERRADA])
+})
+
+test('con la app en inglés pregunta en inglés, con los mismos botones en el mismo orden', async (t) => {
+  ponerIdioma('en')
+  const v = ventana(t)
+  v.trabajos = async () => ['An agent is working.']
+  await v.pedir()
+  assert.ok(v.enPagina)
+  const { id, ...p } = v.enPagina
+  assert.deepEqual(p, {
+    titulo: 'Hermit is working',
+    texto: 'If you close now, this will be interrupted:',
+    lista: ['An agent is working.'],
+    si: 'Close anyway',
+    no: 'Wait'
+  })
+  await v.contestar({ si: false })
+  assert.deepEqual([v.pasos, v.cierre.cerrando()], [[], false], '«Wait» no cierra')
+  await v.pedir()
+  await v.contestar({ si: true })
+  assert.deepEqual(v.pasos, CERRADA)
+
+  // Con la página colgada, el diálogo del sistema también, con lo que dice de ella.
+  t.mock.timers.reset()
+  const colgada = ventana(t)
+  colgada.alPreguntar = () => {}
+  await colgada.pedir()
+  await colgada.pasar(LIMITES.pagina)
+  assert.equal(colgada.enSistema?.titulo, 'Close Hermit?')
+  assert.match(colgada.enSistema?.texto ?? '', /^The window isn’t responding: .+ It closes completely/)
 })
 
 test('trabajando: dice qué se corta, también con «No volver a mostrar»; «Esperar» no cambia nada', async (t) => {

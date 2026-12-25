@@ -11,8 +11,9 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Session, WebContents } from 'electron'
 import { WebSocket } from 'ws'
-import { mensaje } from '../shared/errores.ts'
+import { type Dicho, mensaje } from '../shared/errores.ts'
 import { chromiumDelSistema, lanzarChromium, nombreDe, SIN_CHROMIUM } from '../server/chromium.ts'
+import { dicho } from './textos.ts'
 
 /** El de la voz es 9336 y el de las redes 9334. */
 const PUERTO = 9337
@@ -36,10 +37,13 @@ type Cookie = {
   partitionKey?: unknown
 }
 
-/** Qué hacer con una página mientras se entra en Edge: `esperar` la saca de Google; `listo`, al acabar, con el porqué si no entró. */
+/**
+ * Qué hacer con una página mientras se entra en Edge: `esperar` la saca de Google; `listo`, al acabar, con el porqué si no
+ * entró y, para volver a decirlo en otro idioma, su `clave` y sus `datos`.
+ */
 export interface EnGoogle {
   esperar(wc: WebContents, navegador: string): void
-  listo(wc: WebContents, url: string, error?: string): void
+  listo(wc: WebContents, url: string, error?: string, suyo?: Dicho): void
 }
 
 /** Vigila una página del perfil: si va a iniciar sesión con Google y el perfil no la tiene, la manda a Edge. */
@@ -49,8 +53,7 @@ export function vigilarGoogle(perfil: Session, carpeta: string, wc: WebContents,
     if (!rechazo(url) && (await perfil.cookies.get({ domain: 'google.com', name: 'SAPISID' })).length) return
     const vuelta = rechazo(url) ? (ultima.get(wc) ?? ENTRAR) : url
     // Si Google rechaza también la sesión recién pasada, Edge la volvería a pasar sin fin.
-    if (Date.now() - pasada < 60_000)
-      return en.listo(wc, vuelta, 'Google no dejó seguir con tu sesión dentro de la app.')
+    if (Date.now() - pasada < 60_000) return noEntro(en, wc, vuelta, dicho('electron', 'googleNoDejo'))
     entrar(perfil, carpeta, wc, vuelta, en)
   }
   wc.on('did-navigate', (_e, url) => void mirar(url))
@@ -78,7 +81,7 @@ function entrar(perfil: Session, carpeta: string, wc: WebContents, url: string, 
   if (reloj) return
   const dir = join(carpeta, 'data', 'navegador-google')
   mkdirSync(dir, { recursive: true })
-  const noAbrio = (e: unknown) => acabar(`No se pudo abrir ${nombreDe(exe)}: ${mensaje(e)}`)
+  const noAbrio = (e: unknown) => acabar(dicho('electron', 'navegadorNoAbrio', nombreDe(exe), mensaje(e)))
   try {
     lanzarChromium(
       exe,
@@ -107,7 +110,7 @@ function entrar(perfil: Session, carpeta: string, wc: WebContents, url: string, 
       const sesion = cookies?.some((c) => c.name === 'SAPISID')
       // Lo cerraste sin entrar, o pasó el rato.
       if (!sesion && ((abierto && !cookies) || Date.now() - desde > ESPERA))
-        return acabar('No entraste con Google en la ventana que se abrió.')
+        return acabar(dicho('electron', 'noEntraste'))
       if (!sesion) return
       await pasar(perfil, cookies!)
       pasada = Date.now()
@@ -119,10 +122,18 @@ function entrar(perfil: Session, carpeta: string, wc: WebContents, url: string, 
   }, 1500)
 }
 
-function acabar(error?: string) {
+type Fallo = ReturnType<typeof dicho>
+const noEntro = (en: EnGoogle, wc: WebContents, url: string, { texto, ...suyo }: Fallo) =>
+  en.listo(wc, url, texto, suyo)
+
+function acabar(fallo?: Fallo) {
   clearInterval(reloj)
   reloj = undefined
-  for (const [wc, { url, en }] of esperando) if (!wc.isDestroyed()) en.listo(wc, url, error)
+  for (const [wc, { url, en }] of esperando)
+    if (!wc.isDestroyed()) {
+      if (fallo) noEntro(en, wc, url, fallo)
+      else en.listo(wc, url)
+    }
   esperando.clear()
 }
 
@@ -165,6 +176,7 @@ async function alNavegador<T>(metodo: string): Promise<T> {
         if (m.id === 1) m.error ? mal(new Error(m.error.message)) : ok(m.result as T)
       })
       ws.once('error', mal)
+      // texto-fijo: no se enseña, solo dice que ya no está abierto
       ws.once('close', () => mal(new Error('Edge se cerró.')))
     })
   } finally {
