@@ -258,7 +258,7 @@ test('lo que rehace una transcripción dañada está una sola vez, en la base', 
   const { define_en } = python(LECTOR, SKILLS)
   assert.deepEqual(define_en.entera, ['video-base/scripts/disco.py'])
   assert.deepEqual(define_en.segmentos_de, ['video-base/scripts/momentos.py'])
-  for (const estilo of ['publicidad', 'video-crimen', 'video-politica', 'video-top', 'video-reddit'])
+  for (const estilo of ['publicidad', 'video-crimen', 'video-politica', 'video-top', 'video-reddit', 'historia-real'])
     assert.doesNotMatch(readFileSync(join(SKILLS, estilo, 'scripts', 'hacer.py'), 'utf8'), /está dañada/, estilo)
 })
 
