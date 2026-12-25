@@ -890,9 +890,7 @@ export const numeroDeEscena = (clip: string) => /^esc-0*(\d+)$/.exec(clip)?.[1] 
 
 /** El aviso del Editor sobre esas escenas, en una frase que las nombra a todas. */
 export function avisoDeEscenas(escenas: EscenaDistinta[]): string {
-  const n = escenas.map((e) => numeroDeEscena(e.clip))
-  if (n.length === 1) return `La escena ${n[0]} no dice lo que pide su guion`
-  return `Las escenas ${n.slice(0, -1).join(', ')} y ${n[n.length - 1]} no dicen lo que pide su guion`
+  return textos('editor').escenasDistintas(escenas.map((e) => numeroDeEscena(e.clip)))
 }
 
 /**

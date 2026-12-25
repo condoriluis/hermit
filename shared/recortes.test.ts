@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { ponerIdioma } from './idioma.ts'
 import {
   AUDIO_INSERTADO,
   ajustesDeGanancia,
@@ -1806,6 +1807,15 @@ test('el aviso nombra cada escena que no dice lo de su guion', () => {
   assert.equal(con('esc-02'), 'La escena 2 no dice lo que pide su guion')
   assert.equal(con('esc-02', 'esc-11'), 'Las escenas 2 y 11 no dicen lo que pide su guion')
   assert.equal(con('esc-01', 'esc-02', 'esc-11'), 'Las escenas 1, 2 y 11 no dicen lo que pide su guion')
+})
+
+test('el aviso de las escenas, en inglés', (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  ponerIdioma('en')
+  const con = (...clips: string[]) => avisoDeEscenas(clips.map((clip) => ({ clip, guion: 'a', oido: 'b' })))
+  assert.equal(con('esc-02'), 'Scene 2 doesn’t say what its script asks for')
+  assert.equal(con('esc-02', 'esc-11'), 'Scenes 2 and 11 don’t say what their scripts ask for')
+  assert.equal(con('esc-01', 'esc-02', 'esc-11'), 'Scenes 1, 2, and 11 don’t say what their scripts ask for')
 })
 
 /* ---------- Imágenes encima del video (Spec 15.J1) ---------- */

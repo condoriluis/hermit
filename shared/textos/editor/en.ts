@@ -2,6 +2,10 @@ import type { Textos } from '../diccionarios.ts'
 import type { es } from './es.ts'
 
 export const en: Textos<typeof es> = {
+  escenasDistintas: (n) =>
+    n.length === 1
+      ? `Scene ${n[0]} doesn’t say what its script asks for`
+      : `Scenes ${new Intl.ListFormat('en').format(n)} don’t say what their scripts ask for`,
   estilos: {
     nitido: 'Crisp',
     placa: 'Plate',

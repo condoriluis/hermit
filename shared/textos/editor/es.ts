@@ -1,5 +1,10 @@
 /** Los nombres de lo que ofrece el Editor: estilos, animaciones, transiciones, filtros y efectos. Las tablas guardan el id. */
 export const es = {
+  // recortes.ts: el aviso de las escenas que no dicen lo de su guion
+  escenasDistintas: (n: string[]) =>
+    n.length === 1
+      ? `La escena ${n[0]} no dice lo que pide su guion`
+      : `Las escenas ${n.slice(0, -1).join(', ')} y ${n[n.length - 1]} no dicen lo que pide su guion`,
   // recortes.ts: los estilos de subtítulos, por su id
   estilos: {
     nitido: 'Nítido',
