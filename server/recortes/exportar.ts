@@ -5,7 +5,7 @@ import { copyFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { finished } from 'node:stream/promises'
-import { mensaje } from '../../shared/errores.ts'
+import { type Dicho, mensaje } from '../../shared/errores.ts'
 import { dos } from '../../shared/formato.ts'
 import {
   argsSoloAudio,
@@ -22,9 +22,12 @@ import {
 } from '../../shared/recortes.ts'
 import type { Card, ServerPush } from '../../shared/types.ts'
 import { guardar } from '../disco.ts'
+import { type ErrorHttp, falla } from '../http.ts'
 import { rutaPython } from '../medios.ts'
 import { BANDERAS } from '../requisitos.ts'
 import { SKILLS } from '../skills.ts'
+import { dePython, enEspanol } from '../textos/exportar/de-python.ts'
+import { dicho, enIdioma } from '../textos/index.ts'
 import {
   archivosDelVideo,
   esElExportado,
@@ -45,7 +48,12 @@ import { olvidarMedidas } from './proyecto.ts'
  * en curso son de todo el proceso, no de cada `recortes()`. Este archivo nunca importa `server/recortes.ts`.
  */
 
-type Estado = EstadoRearme
+/** Lo guardado: la etapa y el motivo, con lo que dicen (`Dicho`) para decirlos en otro idioma. Lo de antes no lo trae. */
+type Estado = EstadoRearme & { etapaDicho?: Dicho; motivoDicho?: Dicho }
+type Etapa = Pick<Estado, 'etapa' | 'etapaDicho'>
+
+/** Una etapa del servidor, para guardarla. */
+const etapaDe = ({ texto, ...etapaDicho }: ReturnType<typeof dicho>): Etapa => ({ etapa: texto, etapaDicho })
 
 /**
  * Un export en curso: el programa que corre ahora (`final.py` o `unir.py`), si se pidió cancelarlo y si ya acabó
@@ -140,7 +148,7 @@ function registroAVer(log: string): string {
   return lineas.filter((l, i) => i >= lineas.length - 40 || /^\s*aviso:/i.test(l)).join('\n')
 }
 
-export function estadoDe(proyecto: string): Estado {
+function estadoGuardado(proyecto: string): Estado {
   const enMemoria = sinEscribir.get(proyecto)?.estado
   if (enMemoria) return enMemoria
   try {
@@ -150,14 +158,37 @@ export function estadoDe(proyecto: string): Estado {
   }
 }
 
-export function estadoConLog(proyecto: string) {
-  const e = estadoDe(proyecto)
+/** Un estado con su etapa y su motivo dichos por `decir`. */
+const decirEstado = (e: Estado, decir: (texto: string, dicho?: Dicho) => string): Estado => ({
+  ...e,
+  ...(e.etapa === undefined ? {} : { etapa: decir(e.etapa, e.etapaDicho) }),
+  ...(e.motivo === undefined ? {} : { motivo: decir(e.motivo, e.motivoDicho) })
+})
+
+/** Cómo va el export de un proyecto, en el idioma de la app: lo que lee la ventana de Hermit. */
+export const estadoDe = (proyecto: string): Estado => decirEstado(estadoGuardado(proyecto), enIdioma)
+
+/** El estado guardado, «interrumpido» si nadie lo sigue ya, y lo que se ve de su registro. */
+function estadoYLog(proyecto: string) {
+  const e = estadoGuardado(proyecto)
   const estado = e.estado === 'corriendo' && !corriendo.get(proyecto) ? { ...e, estado: 'interrumpido' as const } : e
   let log = sinEscribir.get(proyecto)?.registro ?? ''
   try {
     log ||= readFileSync(join(proyecto, 'revision', 'rearmar.log'), 'utf8')
   } catch {}
   return { estado, log: registroAVer(log) }
+}
+
+export function estadoConLog(proyecto: string) {
+  const { estado, log } = estadoYLog(proyecto)
+  return { estado: decirEstado(estado, enIdioma), log }
+}
+
+/** Lo mismo para el agente: en español, y sin lo que solo le sirve a la ventana. */
+export function estadoParaElAgente(proyecto: string): { estado: EstadoRearme; log: string } {
+  const { estado, log } = estadoYLog(proyecto)
+  const { etapaDicho: _e, motivoDicho: _m, ...suyo } = decirEstado(estado, enEspanol)
+  return { estado: suyo, log }
 }
 
 /** Lanza el export de un proyecto, con lo que le da `recortes()`. */
@@ -184,35 +215,32 @@ export function exportDelEditor({
     proyecto: string,
     cardId: string | undefined,
     opts?: { formato?: unknown; exportar?: unknown; audio?: PedidoAudio }
-  ): Promise<{ ok: true } | { error: string; status: number }> {
+  ): Promise<{ ok: true } | ErrorHttp> {
     const info = await fuentesDeProyecto(proyecto)
     // Las fuentes declaradas las lee `unir.py` de `recortes.json`: aquí solo las descubiertas (las copias `maestro-*`).
     const clips = info.fuentes.filter((f) => !f.tipo)
-    if (!clips.length && !info.declara)
-      return { error: 'Ese proyecto no tiene clips o video para exportar.', status: 404 }
-    if (trabajaEnPieza(join(proyecto, 'clips', 'x.mp4')))
-      return { error: 'Un agente trabaja en su carpeta. Espera a que termine.', status: 409 }
-    if (!existsSync(unir)) return { error: 'No encuentro unir.py en las skills.', status: 500 }
+    if (!clips.length && !info.declara) return falla(404, 'exportar', 'nadaQueExportar')
+    if (trabajaEnPieza(join(proyecto, 'clips', 'x.mp4'))) return falla(409, 'exportar', 'agenteEnSuCarpeta')
+    if (!existsSync(unir)) return falla(500, 'exportar', 'sinUnir')
 
     const plan = await planDelExport(proyecto, cardId, info, opts?.formato)
-    if (!plan.estilo) return { error: 'No sé de qué estilo es este video.', status: 400 }
+    if (!plan.estilo) return falla(400, 'exportar', 'estiloDesconocido')
     const { card, estilo, nombre, formato } = plan
     const exportPreset = normalizarExport(opts?.exportar) ?? plan.exportar
     // Solo el audio (Spec 15.L): el archivo que deja, junto al MP4, y el audio pedido tiene que estar en la línea.
     const audio = opts?.audio
     if (audio?.audioId && !normalizarAudios(recortesCrudos(proyecto)).some((a) => a.id === audio.audioId))
-      return { error: `No hay un audio «${audio.audioId}» en la línea de tiempo.`, status: 400 }
+      return falla(400, 'exportar', 'sinEseAudio', audio.audioId)
     const salidaAudio = audio ? salidaDeAudio(plan.salida, audio) : undefined
     // Aquí, tras lo último que espera (`formaDe`) y antes de marcarlo: dos «Exportar» seguidos no lanzan dos rearmes.
-    if (corriendo.has(proyecto)) return { error: 'Ya se está exportando este video.', status: 409 }
-    if (regenerando.has(proyecto))
-      return { error: 'Se está regenerando una línea de voz: exporta cuando termine.', status: 409 }
+    if (corriendo.has(proyecto)) return falla(409, 'exportar', 'yaSeExporta')
+    if (regenerando.has(proyecto)) return falla(409, 'exportar', 'regenerandoVoz')
     const python = rutaPython()
     const revision = join(proyecto, 'revision')
     mkdirSync(revision, { recursive: true })
     const audiosTraidos = traerAudios(proyecto)
     // Las escenas que no dicen su guion (Spec 15.F): las del MP4 que hay, hasta que este export acabe bien con las suyas.
-    let escenas = estadoDe(proyecto).escenas
+    let escenas = estadoGuardado(proyecto).escenas
     const distintas: EscenaDistinta[] = []
     sinEscribir.delete(proyecto)
     const log = createWriteStream(join(revision, 'rearmar.log'))
@@ -245,7 +273,7 @@ export function exportDelEditor({
     // mata y no llega a borrarla.
     const mascaras = join(tmpdir(), `hermit-efectos-${randomUUID()}`)
     const inicio = Date.now()
-    let ultimaEtapa = 'Iniciando'
+    let ultimaEtapa = etapaDe(dicho('exportar', 'iniciando'))
     // El avance solo sube: el de `final.py` y el de `unir.py` van en tramos distintos de la barra, y nada vuelve atrás.
     let ultimoPct = 0
     let restan: number | undefined
@@ -257,7 +285,7 @@ export function exportDelEditor({
         estado: 'corriendo',
         inicio,
         progreso: ultimoPct,
-        etapa: ultimaEtapa,
+        ...ultimaEtapa,
         etapas,
         ...(restan === undefined ? {} : { restan }),
         ...(salidaAudio ? { salidaAudio } : {}),
@@ -271,7 +299,7 @@ export function exportDelEditor({
       } catch {
         sinEscribir.set(proyecto, { ...sinEscribir.get(proyecto), estado: est })
       }
-      avisar?.({ type: 'recortes', proyecto, evento: 'render', estado: est })
+      avisar?.({ type: 'recortes', proyecto, evento: 'render', estado: decirEstado(est, enIdioma) })
     }
 
     // En los estilos del motor (post con `final.py`) la composición lee `public/edicion.json`: si `src/` o `public/`
@@ -293,7 +321,7 @@ export function exportDelEditor({
       if (exportacion.cerrado) return
       exportacion.cerrado = true
       const como: Partial<Estado> = exportacion.cancelado
-        ? { estado: 'interrumpido', cancelado: true, etapa: 'Cancelado' }
+        ? { estado: 'interrumpido', cancelado: true, ...etapaDe(dicho('exportar', 'cancelado')) }
         : { estado: 'error', codigo: -1, ...final }
       log.end()
       await finished(log).catch((e) => {
@@ -383,7 +411,7 @@ export function exportDelEditor({
         }
       )
       exportacion.proc = proc
-      if (necesitaRender) guardarEstado({ progreso: 66, etapa: 'Rearmando video' })
+      if (necesitaRender) guardarEstado({ progreso: 66, ...etapaDe(dicho('exportar', 'rearmandoVideo')) })
       let bufOut = ''
       let motivo = ''
       proc.stdout?.on('data', (t) => {
@@ -399,9 +427,9 @@ export function exportDelEditor({
             guardarEstado({})
             continue
           }
-          const dicho = leerMotivo(ln)
-          if (dicho) {
-            motivo = dicho
+          const porque = leerMotivo(ln)
+          if (porque) {
+            motivo = porque
             continue
           }
           const distinta = leerEscenaDistinta(ln)
@@ -414,7 +442,7 @@ export function exportDelEditor({
           if ('terminada' in l) etapas.push(l.terminada)
           else {
             ultimoPct = Math.max(ultimoPct, pctUnir(l.progreso))
-            ultimaEtapa = l.etapa
+            ultimaEtapa = { etapa: l.etapa, etapaDicho: dePython(l.etapa) }
           }
           guardarEstado({})
         }
@@ -441,9 +469,9 @@ export function exportDelEditor({
         await acabar({
           estado: codigo === 0 ? 'listo' : 'error',
           codigo: codigo ?? -1,
-          ...(codigo !== 0 && motivo ? { motivo } : {}),
+          ...(codigo !== 0 && motivo ? { motivo, motivoDicho: dePython(motivo) } : {}),
           progreso: codigo === 0 ? 100 : ultimoPct,
-          etapa: codigo === 0 ? 'Completado' : ultimaEtapa
+          ...(codigo === 0 ? etapaDe(dicho('exportar', 'completado')) : ultimaEtapa)
         })
         if (codigo === 0) avisar?.({ type: 'recortes', proyecto, evento: 'timeline' })
       })
@@ -451,7 +479,7 @@ export function exportDelEditor({
     }
 
     const dibujar = (final: string) => {
-      guardarEstado({ progreso: 1, etapa: 'Renderizando video' })
+      guardarEstado({ progreso: 1, ...etapaDe(dicho('exportar', 'renderizandoVideo')) })
       // `HERMIT_RENDER=editor`: el render lo pidió la persona desde el Editor, con sus cambios. Un `final.py` que solo
       // rehace un final ya hecho si se lo piden («El Diff», `--otra-vez`) lo toma como ese pedido
       // (`docs/agents/editor-clips.md`, «Exportar en modo post»).
@@ -480,7 +508,7 @@ export function exportDelEditor({
       p1.stderr?.on('data', anotar)
       p1.on('close', (codigo) => {
         if (exportacion.cerrado || exportacion.cancelado || codigo !== 0) return acabar({ codigo: codigo ?? -1 })
-        ultimaEtapa = 'Rearmando video'
+        ultimaEtapa = etapaDe(dicho('exportar', 'rearmandoVideo'))
         continuar().catch(fallar)
       })
       p1.on('error', fallar)
@@ -489,7 +517,8 @@ export function exportDelEditor({
     try {
       if (necesitaRender && final) dibujar(final)
       else {
-        guardarEstado({ progreso: 2, etapa: info.salidaPost ? 'Preparando exportación' : 'Analizando clips' })
+        const primera = dicho('exportar', info.salidaPost ? 'preparandoExport' : 'analizandoClips')
+        guardarEstado({ progreso: 2, ...etapaDe(primera) })
         await continuar()
       }
     } catch (err) {

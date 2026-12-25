@@ -271,9 +271,12 @@ async function hasta(cumple: () => boolean) {
   for (let i = 0; i < 1200 && !cumple(); i++) await espera(25)
   assert.ok(cumple(), 'no llegó en 30 s')
 }
-const con = (codigo: number, error: string) => ({ status: codigo, data: { error } })
-const YA = con(409, 'Ya se está exportando este video.')
-const NADA = con(409, 'No se está exportando este video.')
+const con = (codigo: number, error: string, clave?: string, ...datos: unknown[]) => ({
+  status: codigo,
+  data: { error, ...(clave ? { clave: `exportar.${clave}` } : {}), ...(datos.length ? { datos } : {}) }
+})
+const YA = con(409, 'Ya se está exportando este video.', 'yaSeExporta')
+const NADA = con(409, 'No se está exportando este video.', 'noSeExporta')
 
 test('dos «Exportar» a la vez lanzan uno solo, también desde otra `recortes()` del mismo proceso', {
   skip: !hay
@@ -325,13 +328,13 @@ test('mientras se regenera una línea de voz no se exporta, y al revés tampoco'
       va = (await e.leer('/voz/estado', dir)).regenerando
     }
     assert.deepEqual(va, { ...LINEA, progreso: 70, etapa: 'Armando la voz' })
-    const ocupado = con(409, 'Se está regenerando una línea de voz: exporta cuando termine.')
+    const ocupado = con(409, 'Se está regenerando una línea de voz: exporta cuando termine.', 'regenerandoVoz')
     assert.deepEqual(await e.mandar('/rearmar', dir), ocupado)
     const accion = await e.mandar('/acciones', dir, { accion: { tipo: 'render' } })
     assert.deepEqual([accion.status, accion.data.error], [409, ocupado.data.error])
     assert.deepEqual(
       await e.mandar('/voz/regenerar', dir, LINEA),
-      con(409, 'Ya se está regenerando una línea de este video.')
+      con(409, 'Ya se está regenerando una línea de este video.', 'yaSeRegenera')
     )
     // La línea en curso es de cada `recortes()`; el export, de todo el proceso.
     assert.equal((await otra.leer('/voz/estado', dir)).regenerando, null)
@@ -345,7 +348,7 @@ test('mientras se regenera una línea de voz no se exporta, y al revés tampoco'
     escribir(dir, 'guion.json', { unir: { espera: true } })
     escribir(dir, 'espera', '')
     assert.equal((await e.mandar('/rearmar', dir)).status, 200)
-    const exportando = con(409, 'Se está exportando el video: regenera la línea cuando termine.')
+    const exportando = con(409, 'Se está exportando el video: regenera la línea cuando termine.', 'vozMientrasExporta')
     for (const x of [e, otra]) assert.deepEqual(await x.mandar('/voz/regenerar', dir, LINEA), exportando)
     seguir(dir)
     assert.equal((await e.estado(dir)).estado, 'listo')
@@ -387,18 +390,21 @@ test('una línea que no sale dice por qué y deja exportar', { skip: !hay }, asy
     })
     assert.deepEqual(await e.mandar('/voz/regenerar', dir, LINEA), con(500, 'Sin cuota de voz.'))
     escribir(dir, 'guion.json', { voz_tts: { dice: ['HERMIT_PROGRESO: 10|Generando la línea'], codigo: 2 } })
-    assert.deepEqual(await e.mandar('/voz/regenerar', dir, LINEA), con(500, 'No pude regenerar la línea (código 2).'))
+    assert.deepEqual(
+      await e.mandar('/voz/regenerar', dir, LINEA),
+      con(500, 'No pude regenerar la línea (código 2).', 'lineaNoSale', 2)
+    )
     assert.equal((await e.leer('/voz/estado', dir)).regenerando, null)
     assert.equal((await e.exportar(dir)).estado, 'listo')
     // Lo que se pide mal no lanza nada.
     const hechas = llamadas(dir).length
-    for (const [pedido, status, error] of [
-      [{ clip: 'esc-02', indice: 0 }, 404, 'La escena «esc-02» no tiene voz generada.'],
-      [{ clip: 7, indice: 0 }, 404, 'La escena «» no tiene voz generada.'],
-      [{ clip: 'esc-01', indice: 1 }, 400, '«esc-01» no tiene la línea 1.'],
-      [{ clip: 'esc-01', indice: '0' }, 400, '«esc-01» no tiene la línea 0.']
+    for (const [pedido, no] of [
+      [{ clip: 'esc-02', indice: 0 }, con(404, 'La escena «esc-02» no tiene voz generada.', 'escenaSinVoz', 'esc-02')],
+      [{ clip: 7, indice: 0 }, con(404, 'La escena «» no tiene voz generada.', 'escenaSinVoz', '')],
+      [{ clip: 'esc-01', indice: 1 }, con(400, '«esc-01» no tiene la línea 1.', 'sinEsaLinea', 'esc-01', '1')],
+      [{ clip: 'esc-01', indice: '0' }, con(400, '«esc-01» no tiene la línea 0.', 'sinEsaLinea', 'esc-01', '0')]
     ] as const)
-      assert.deepEqual(await e.mandar('/voz/regenerar', dir, pedido), con(status, error))
+      assert.deepEqual(await e.mandar('/voz/regenerar', dir, pedido), no)
     assert.equal(llamadas(dir).length, hechas)
   } finally {
     await e.cerrar()
@@ -411,17 +417,17 @@ test('con un agente en la carpeta, o sin sus programas, no se exporta ni se rege
   const [ocupado, vacia] = [await abrir({ trabaja: true }), await abrir({ laApp: sinSkills })]
   try {
     const dir = conVoz('nadie', {})
-    const agente = con(409, 'Un agente trabaja en su carpeta. Espera a que termine.')
+    const agente = con(409, 'Un agente trabaja en su carpeta. Espera a que termine.', 'agenteEnSuCarpeta')
     assert.deepEqual(await ocupado.mandar('/rearmar', dir), agente)
     assert.deepEqual(await ocupado.mandar('/voz/regenerar', dir, LINEA), agente)
-    assert.deepEqual(await vacia.mandar('/rearmar', dir), con(500, 'No encuentro unir.py en las skills.'))
-    const sinVoz = con(500, 'No encuentro voz_tts.py en las skills.')
+    assert.deepEqual(await vacia.mandar('/rearmar', dir), con(500, 'No encuentro unir.py en las skills.', 'sinUnir'))
+    const sinVoz = con(500, 'No encuentro voz_tts.py en las skills.', 'sinVozTts')
     assert.deepEqual(await vacia.mandar('/voz/regenerar', dir, LINEA), sinVoz)
     // Queda la copia, pero ya no el MP4 que sale de ella.
     const sinVideo = nuevo('sin-video', ['revision/maestro-01.mp4'])
     const fuentes = [{ nombre: 'video-01', origen: 'out/a.mp4', maestro: 'revision/maestro-01.mp4' }]
     escribir(sinVideo, 'revision/maestro.json', { modo: 'post', salida: 'out/a.mp4', fuentes })
-    const sinClips = con(404, 'Ese proyecto no tiene clips o video para exportar.')
+    const sinClips = con(404, 'Ese proyecto no tiene clips o video para exportar.', 'nadaQueExportar')
     assert.deepEqual(await vacia.mandar('/rearmar', sinVideo), sinClips)
     assert.ok(!existsSync(join(dir, 'revision')))
     assert.deepEqual(llamadas(dir), [])

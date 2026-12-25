@@ -21,8 +21,8 @@ import {
 } from '../../shared/recortes.ts'
 import type { ServerPush } from '../../shared/types.ts'
 import { guardar } from '../disco.ts'
-import { json } from '../http.ts'
-import { guardarCapasDelEstilo, textosDeclarados } from './declaracion.ts'
+import { falla, json, responderError } from '../http.ts'
+import { guardarCapasDelEstilo, pistasParaGuardar, pistasParaVer, textosDeclarados } from './declaracion.ts'
 import { audiosDelDoc, fuentesDeProyecto, recortesCrudos } from './fuentes.ts'
 import { rutaSegura } from './medios.ts'
 import type { ProyectoPedido } from './peticion.ts'
@@ -43,8 +43,7 @@ export function guardadoDelEditor({ avisar }: { avisar?: (msg: ServerPush) => vo
     const { proyecto } = p
     const info = await fuentesDeProyecto(proyecto)
     const clips = info.fuentes
-    if (!clips.length && !info.declara)
-      return (json(res, 404, { error: 'Ese proyecto no tiene clips para recortar.' }), true)
+    if (!clips.length && !info.declara) return responderError(res, falla(404, 'exportar', 'sinClipsParaRecortar'))
     const payload =
       recs && typeof recs === 'object' && !Array.isArray(recs) && (recs as any).version === 2
         ? recs
@@ -59,7 +58,7 @@ export function guardadoDelEditor({ avisar }: { avisar?: (msg: ServerPush) => vo
     const limpio = normalizarRecortes(payload, nombres, duraciones)
     const permitidos = new Set([...nombres, ...Object.keys(limpio)])
     const orden = normalizarOrden(payload, permitidos)
-    const audios = audiosDelDoc(proyecto, payload)
+    const audios = pistasParaGuardar(audiosDelDoc(proyecto, payload))
     // Las filas de referencia (los textos que la skill ya quemó en el video) se ven en la línea, pero no se guardan:
     // quemarlas otra vez en el export las duplicaría. Vuelven a armarse del `edicion.json` en cada GET. Son de solo
     // lectura: una que llegue cambiada, o sin su marca `ref` pero con el id de una capa declarada, tampoco se guarda.
@@ -96,7 +95,7 @@ export function guardadoDelEditor({ avisar }: { avisar?: (msg: ServerPush) => vo
     const audioPistas = normalizarAudioPistas((payload as any)?.audioPistas)
     for (const a of audios) {
       const fuente = rutaSegura(a.src)
-      if (!fuente) return (json(res, 400, { error: `Ruta de audio no permitida: ${a.src}` }), true)
+      if (!fuente) return responderError(res, falla(400, 'exportar', 'audioNoPermitido', a.src))
     }
     // La carpeta de un video suelto nace con lo primero que se guarda.
     if (p.videos) mkdirSync(proyecto, { recursive: true })
@@ -128,7 +127,7 @@ export function guardadoDelEditor({ avisar }: { avisar?: (msg: ServerPush) => vo
         ok: true,
         huella,
         orden,
-        audios,
+        audios: pistasParaVer(audios),
         formato,
         exportar,
         textos,

@@ -22,7 +22,7 @@ import {
 } from '../../shared/recortes.ts'
 import { esCopia } from '../biblioteca-medios.ts'
 import { guardar } from '../disco.ts'
-import { ErrorHttp } from '../http.ts'
+import { falla } from '../http.ts'
 import { duracionClip } from '../medios.ts'
 import { leerJson } from './voz.ts'
 
@@ -193,6 +193,7 @@ export function leerMaestro(proyecto: string): MaestroDoc | null {
     const suelto = videoDeCarpeta(proyecto)?.video.ruta
     const deAqui = (guardada: string) => {
       const ruta = suelto ?? enEstaCarpeta(proyecto, guardada)
+      // texto-fijo: nadie lo lee, lo atrapa el `catch` de abajo
       if (!ruta) throw new Error(`«${guardada}» no es un MP4 terminado`)
       return ruta
     }
@@ -497,11 +498,7 @@ export async function terminadosSinMedir(
   const outMp4 = mp4DeOut(proyecto)
   const maestro = leerMaestro(proyecto)
   const estanCopias = !!maestro?.fuentes.every((f) => existsSync(join(proyecto, f.maestro)))
-  if (maestro?.limpia && outMp4.length && !estanCopias)
-    throw new ErrorHttp(
-      409,
-      'Falta la copia de este clip sin sus textos, y sobre el MP4 terminado saldrían dos veces. Pídele al agente que lo vuelva a hacer.'
-    )
+  if (maestro?.limpia && outMp4.length && !estanCopias) throw falla(409, 'exportar', 'faltaLaCopia')
   if (maestro?.exportadoMtime && maestro.fuentes.length && estanCopias) {
     if (maestro.limpia ? existsSync(maestro.salida) : await esElExportado(maestro, maestro.salida)) {
       return {

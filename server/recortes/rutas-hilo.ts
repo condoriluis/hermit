@@ -8,9 +8,10 @@ import { carpetaDePieza } from '../carpeta-de-pieza.ts'
 import { guardar } from '../disco.ts'
 import { enPiezas } from '../piezas.ts'
 import { folderOf } from '../carpetas.ts'
-import { cuerpo, json } from '../http.ts'
+import { cuerpo, falla, json, responderError } from '../http.ts'
 import { permite } from '../permisos.ts'
 import type { Sessions } from '../sessions.ts'
+import { textos } from '../textos/index.ts'
 import { proyectoDe } from './peticion.ts'
 
 /**
@@ -40,14 +41,13 @@ export function rutasDeHilo({
   async function crearProyecto(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
     const d = await cuerpo(req, PedidoNuevo)
     const card = cards().find((c) => c.id === d.cardId)
-    if (!card || !esDeVideo(card)) return (json(res, 404, { error: 'Esa card no hace videos.' }), true)
-    if (card.soloCreador && !permite('privadas'))
-      return (json(res, 403, { error: 'Esa card es solo del creador de Hermit.' }), true)
+    if (!card || !esDeVideo(card)) return responderError(res, falla(404, 'exportar', 'cardSinVideos'))
+    if (card.soloCreador && !permite('privadas')) return responderError(res, falla(403, 'exportar', 'cardDelCreador'))
     const nombre = typeof d.nombre === 'string' ? d.nombre.trim().slice(0, 80) : ''
     mkdirSync(card.cwd, { recursive: true })
     // La carpeta, como la de cualquier pieza: las palabras de su nombre o, sin nombre, `video-MMDD-HHMM`.
     const carpeta = carpetaDePieza(sessions, card, nombre)
-    const titulo = nombre || 'Video manual'
+    const titulo = nombre || textos('exportar').videoManual
     const proyecto = join(card.cwd, carpeta)
     mkdirSync(proyecto)
     const doc: RecortesDoc = {
@@ -70,11 +70,11 @@ export function rutasDeHilo({
     const card = cards().find((c) => c.id === d.cardId)
     const video = resolve(d.ruta ?? '')
     if (!card?.etapas?.length || !enPiezas(cards(), video))
-      return (json(res, 404, { error: 'Ese video no tiene clips para recortar.' }), true)
+      return responderError(res, falla(404, 'exportar', 'videoSinClips'))
     const proyecto = proyectoDe(video)
     const rel = relative(card.cwd, proyecto)
     if (!rel || rel === '..' || isAbsolute(rel) || rel.includes(sep))
-      return (json(res, 400, { error: 'Ese proyecto no está en la carpeta de su estilo.' }), true)
+      return responderError(res, falla(400, 'exportar', 'fueraDeSuEstilo'))
     const yaEsta = sessions.list().find((s) => s.cardId === card.id && resolve(folderOf(s)) === resolve(proyecto))
     if (yaEsta) return (json(res, 200, { id: yaEsta.id }), true)
     // El chat que lo hizo desde otra card (una frutinovela pedida en «Nuevo estilo») se adopta: pasa a la card del

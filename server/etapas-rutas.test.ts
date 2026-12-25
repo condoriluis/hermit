@@ -576,7 +576,10 @@ test('un archivo de la carpeta se sirve o se descarga; nada de fuera de ella', a
     'ajena',
     'sin etapas, su carpeta es la de la card'
   )
-  assert.deepEqual(await estadoYCuerpo(`h1/onda?${con('no-esta.wav')}`), [404, { error: 'No existe' }])
+  assert.deepEqual(await estadoYCuerpo(`h1/onda?${con('no-esta.wav')}`), [
+    404,
+    { error: 'No existe', clave: 'exportar.noExiste' }
+  ])
 })
 
 test('una imagen en pequeño; sin miniatura, a medio bajar o si no es imagen, va entera', async (t) => {

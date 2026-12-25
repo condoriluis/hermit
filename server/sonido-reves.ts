@@ -11,7 +11,8 @@
  */
 import { spawn } from 'node:child_process'
 import type { ServerResponse } from 'node:http'
-import { json } from './http.ts'
+import { errorDe } from '../shared/errores.ts'
+import { falla, json, responderError } from './http.ts'
 import { fila, tieneAudio } from './medios.ts'
 
 /** Lo más que dura un bloque, en segundos de salida: los de la vista previa son de 5. */
@@ -24,13 +25,13 @@ const turnos = fila(2)
 export type PedidoReves = { desde: number; hasta: number; velocidad: number }
 
 /** El bloque que pide la dirección, o qué tiene mal. */
-export function leerPedido(q: URLSearchParams): PedidoReves | { error: string } {
+export function leerPedido(q: URLSearchParams): PedidoReves | ReturnType<typeof errorDe> {
   const num = (k: string) => Number(q.get(k) || Number.NaN)
   const [desde, hasta] = [num('desde'), num('hasta')]
   const velocidad = q.has('velocidad') ? num('velocidad') : 1
-  if (!(desde >= 0) || !(hasta > desde) || !Number.isFinite(hasta)) return { error: 'Ese tramo no existe.' }
-  if (!(velocidad >= 0.25 && velocidad <= 4)) return { error: 'La velocidad va de 0,25 a 4.' }
-  if ((hasta - desde) / velocidad > MAX_BLOQUE) return { error: `Un bloque dura ${MAX_BLOQUE} s como mucho.` }
+  if (!(desde >= 0) || !(hasta > desde) || !Number.isFinite(hasta)) return errorDe(falla(400, 'exportar', 'sinTramo'))
+  if (!(velocidad >= 0.25 && velocidad <= 4)) return errorDe(falla(400, 'exportar', 'velocidadFuera'))
+  if ((hasta - desde) / velocidad > MAX_BLOQUE) return errorDe(falla(400, 'exportar', 'bloqueLargo', MAX_BLOQUE))
   return { desde, hasta, velocidad }
 }
 
@@ -86,12 +87,13 @@ function sacar(ruta: string, pedido: PedidoReves, res: ServerResponse): Promise<
 /** Contesta el bloque de `ruta` que piden los parámetros. */
 export async function servirReves(res: ServerResponse, ruta: string, q: URLSearchParams): Promise<true> {
   const pedido = leerPedido(q)
-  if ('error' in pedido) return json(res, 400, { error: pedido.error })
-  if (!(await tieneAudio(ruta).catch(() => false))) return json(res, 404, { error: 'Ese archivo no tiene sonido.' })
+  if ('error' in pedido) return json(res, 400, pedido)
+  if (!(await tieneAudio(ruta).catch(() => false)))
+    return responderError(res, falla(404, 'exportar', 'archivoSinSonido'))
   const wav = await turnos(async () => (res.closed ? null : sacar(ruta, pedido, res)))
   // El navegador se fue: no hay a quién contestar.
   if (res.closed) return true
-  if (!wav) return json(res, 500, { error: 'FFmpeg no pudo leer ese sonido.' })
+  if (!wav) return responderError(res, falla(500, 'exportar', 'sonidoIlegible'))
   res.writeHead(200, { 'content-type': 'audio/wav', 'content-length': wav.length, 'cache-control': 'no-store' })
   res.end(wav)
   return true
