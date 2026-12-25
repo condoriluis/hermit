@@ -637,20 +637,27 @@ function arrancar() {
   // La ventana la pone este proceso, no start.mjs. Fuera de Windows, en su propio grupo, para cerrarlo con lo que lanzó.
   // Con las skills como las trae esta versión, para «Volver a la original» (server/originales.ts).
   const env = { ...process.env, HERMIT_SKILLS_ORIGINALES: join(process.resourcesPath, 'skills') }
-  const s = spawn(node, ['scripts/start.mjs', '--no-open'], {
-    cwd: APP,
-    env,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    windowsHide: true,
-    detached: process.platform !== 'win32'
-  })
+  const noArranco = (e: unknown) => {
+    dialog.showErrorBox('Hermit', `No se pudo abrir Hermit: ${mensaje(e)}`)
+    salir()
+  }
+  let s: ChildProcess
+  try {
+    s = spawn(node, ['scripts/start.mjs', '--no-open'], {
+      cwd: APP,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      detached: process.platform !== 'win32'
+    })
+  } catch (e) {
+    // Sin memoria, o si un antivirus lo para, `spawn` no avisa con `error`: falla ahí mismo.
+    return noArranco(e)
+  }
   servidor = s
   s.stdout!.on('data', escribir)
   s.stderr!.on('data', escribir)
-  s.on('error', (e) => {
-    dialog.showErrorBox('Hermit', `No se pudo abrir Hermit: ${e.message}`)
-    salir()
-  })
+  s.on('error', noArranco)
   s.on('exit', termino)
 }
 

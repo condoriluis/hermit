@@ -33,8 +33,14 @@ import type { PromptPreparado, registroDeImagen } from './hilo-imagen.ts'
  * `data/imagenes/miniaturas`, que se aparta con ella al borrarla). La imagen entera queda para el editor y las
  * descargas. Borrar aparta, con «Deshacer», y renombrar guarda `nombre` en su `.json` (`server/papelera-imagenes.ts`).
  *
- * Aquí está lo que comparten sus rutas: los datos de cada imagen, que se recuerdan; su propia cola (`encargos`, de una en
- * una) y las imágenes de un chat que se borra con ellas. Las rutas, en `rutas-estudio.ts` (la galería y los pedidos) y
+ * Su cola (`encargos`) hace de una en una y en orden lo de ChatGPT, el recorte y lo que lleva una imagen hasta la fila de
+ * Google Flow. Ya en esa fila (`enFlow`), que puede esperar horas a sus cuentas, no retiene a las demás: solo la siguiente
+ * de Flow aguarda a que acabe, para ir en su orden y ver la pausa que deje. Mientras espera se puede cancelar
+ * (`esperaEnFlow`, `quitarEncargo`) y no cuenta como trabajo (`estudioOcupado`): si Hermit se cierra, ese pedido se pierde
+ * sin gastar, y sus datos los recoge `apartarHuerfanas` (`server/papelera-imagenes.ts`).
+ *
+ * Aquí está lo que comparten sus rutas: los datos de cada imagen, que se recuerdan; su cola y las imágenes de un chat que
+ * se borra con ellas. Las rutas, en `rutas-estudio.ts` (la galería y los pedidos) y
  * `rutas-imagen.ts` (lo de cada imagen). De la fila de Google Flow (`index.ts`) recibe sus cuentas, sus ajustes (la pausa)
  * y `pedir`. Todo su estado es de cada llamada a `flow()`: nada de aquí es global.
  */
@@ -62,6 +68,10 @@ export type PedidoDeImagen = {
   cuadros: string[]
   estudio: EncargoImagen
 }
+type EnFila = Pick<TrabajoFlow, 'estado' | 'error'>
+type Registro = ReturnType<NonNullable<MotoresEstudio['registrar']>>
+/** Si la imagen la hace Google Flow, y no ChatGPT ni el recorte local. */
+const esDeFlow = ({ modelo }: ImagenEstudio) => modelo !== 'chatgpt' && modelo !== MODELO_RECORTE
 export const ID_IMAGEN = /^\d{13}-[a-f0-9]{12}$/
 
 function describirMarca(m: MarcaImagen, i: number): string {
@@ -77,7 +87,8 @@ export function estudioImagenes({
   motores,
   ajustes,
   cuentas,
-  pedir
+  pedir,
+  retirar
 }: {
   app: string
   motores?: MotoresEstudio
@@ -85,7 +96,9 @@ export function estudioImagenes({
   /** Las cuentas de Google con que se genera. */
   cuentas(): unknown[]
   /** Pone la imagen en la fila de Google Flow y devuelve su trabajo, que la fila va cambiando. */
-  pedir(d: PedidoDeImagen): Pick<TrabajoFlow, 'estado' | 'error'>
+  pedir(d: PedidoDeImagen): EnFila
+  /** Saca de esa fila un trabajo que aún no empieza: ya no se genera. */
+  retirar(trabajo: EnFila): void
 }) {
   const estudio = join(app, 'data', 'imagenes')
   // Las miniaturas de la galería: no caducan, se borran con su imagen.
@@ -124,12 +137,47 @@ export function estudioImagenes({
   }
   const encargos = new Map<string, EncargoImagen>()
   let procesandoEstudio = false
-  const estudioOcupado = () => procesandoEstudio || [...encargos.values()].some((p) => p.estado === 'en-fila')
+  /** La que está en la fila de Google Flow. Mientras la hay, la siguiente de Flow no se le entrega. */
+  let enFlow: { id: string; trabajo: EnFila; registro: Registro } | undefined
+  /** Si algo trabaja. La que solo espera a sus cuentas no cuenta, como un pedido de un agente en la fila de Flow. */
+  const estudioOcupado = () => procesandoEstudio || (!!enFlow && enFlow.trabajo.estado !== 'esperando')
+  /** Si la imagen está en la fila de Flow sin que ninguna cuenta la haya empezado: se puede cancelar sin gastar. */
+  const esperaEnFlow = (id: string) =>
+    enFlow?.id === id && (enFlow.trabajo.estado === 'en-fila' || enFlow.trabajo.estado === 'esperando')
+
+  /**
+   * Cierra el turno de la imagen en su chat. Si no se puede escribir (el disco lleno, el chat ya no está), se anota y nada
+   * más: ni la imagen ni la cola dependen de eso, y suelto tumbaría el servidor.
+   */
+  function cerrarTurno(registro: Registro, error?: string) {
+    try {
+      registro?.terminar(error)
+    } catch (e) {
+      console.error('imágenes: no se pudo cerrar el turno en su chat', e)
+    }
+  }
+
+  /** Olvida un pedido que no empezó o que falló. Si esperaba en la fila de Flow, sale también de ella y sigue el siguiente. */
+  function quitarEncargo(id: string) {
+    encargos.delete(id)
+    if (!enFlow || !esperaEnFlow(id)) return
+    const { trabajo, registro } = enFlow
+    enFlow = undefined
+    retirar(trabajo)
+    cerrarTurno(registro, 'Cancelaste esta imagen.')
+    void procesarEstudio()
+  }
 
   function pausaEstudio() {
     const calmaHasta = ajustes.calmaHasta ?? 0
     if (!calmaHasta || calmaHasta <= Date.now()) return undefined
     return `Google Flow limitó temporalmente la generación. Prueba después de las ${hora(calmaHasta)} o elige ChatGPT.`
+  }
+
+  /** La carpeta de trabajo de un pedido (`pedidos/<id>`), si `pedidos` es de verdad una carpeta y no un enlace a otra. */
+  function carpetaDePedido(id: string): string[] {
+    const pedidos = join(estudio, 'pedidos')
+    return lstatSync(pedidos, { throwIfNoEntry: false })?.isDirectory() ? [join(pedidos, id)] : []
   }
 
   function archivosDelHilo(raiz: string) {
@@ -149,12 +197,10 @@ export function estudioImagenes({
     for (const imagen of imagenes.sort((a, b) => a.creada - b.creada)) {
       if (imagen.raiz === raiz || (imagen.origen && ids.has(imagen.origen))) ids.add(imagen.id)
     }
-    const pedidos = join(estudio, 'pedidos')
-    const directorioPedidos = lstatSync(pedidos, { throwIfNoEntry: false })?.isDirectory()
     const archivos = [...ids]
       .flatMap((id) => [
         ...['.jpg', '.jpg.huella', '.json'].map((ext) => join(estudio, id + ext)),
-        ...(directorioPedidos ? [join(pedidos, id)] : [])
+        ...carpetaDePedido(id)
       ])
       .filter((ruta) => lstatSync(ruta, { throwIfNoEntry: false }))
     const ocupado = [...encargos.values()].some(
@@ -164,7 +210,10 @@ export function estudioImagenes({
   }
 
   function moverImagenesDelHilo(plan: ReturnType<typeof archivosDelHilo>) {
-    if (plan.ocupado) throw new Error('Espera a que terminen las imágenes de este chat antes de eliminarlas.')
+    if (plan.ocupado)
+      throw new Error(
+        'Espera a que terminen las imágenes de este chat, o cancela en Imágenes las que esperan, antes de eliminarlas.'
+      )
     const movidas = moverProyectos(plan.archivos)
     return {
       restaurar: movidas.restaurar,
@@ -179,16 +228,53 @@ export function estudioImagenes({
     }
   }
 
+  /** Cierra un pedido: hecho, ya es una imagen; con `error`, se queda en la galería diciéndolo. Su referencia se quita. */
+  async function acabar(actual: EncargoImagen, registro: Registro, referencia?: string, error?: unknown) {
+    if (error === undefined) {
+      cerrarTurno(registro)
+      encargos.delete(actual.id)
+    } else {
+      actual.estado = 'error'
+      actual.error = primeraLinea(error)
+      cerrarTurno(registro, actual.error)
+      const errores = [...encargos.values()].filter((p) => p.estado === 'error')
+      for (const anterior of errores.slice(0, -12)) encargos.delete(anterior.id)
+    }
+    if (referencia) await rm(referencia, { force: true }).catch(() => {})
+  }
+
+  /** Sigue la imagen que está en la fila de Flow hasta que acaba, sin retener la cola; luego pasa la siguiente de Flow. */
+  async function seguirEnFlow(actual: EncargoImagen, trabajo: EnFila, registro: Registro, referencia?: string) {
+    enFlow = { id: actual.id, trabajo, registro }
+    while (trabajo.estado === 'en-fila' || trabajo.estado === 'generando' || trabajo.estado === 'esperando')
+      await new Promise((r) => setTimeout(r, 600))
+    // Cancelada: `quitarEncargo` ya cerró lo suyo.
+    if (enFlow?.trabajo !== trabajo) return
+    try {
+      const hecha = trabajo.estado === 'lista'
+      await acabar(
+        actual,
+        registro,
+        referencia,
+        hecha ? undefined : new Error(trabajo.error || 'Google Flow no terminó la imagen.')
+      )
+    } finally {
+      enFlow = undefined
+      void procesarEstudio()
+    }
+  }
+
+  const siguiente = () => [...encargos.values()].find((p) => p.estado === 'en-fila' && !(enFlow && esDeFlow(p)))
+
   async function procesarEstudio() {
     if (procesandoEstudio) return
     procesandoEstudio = true
     try {
-      for (const actual of encargos.values()) {
-        if (actual.estado !== 'en-fila') continue
+      for (let actual = siguiente(); actual; actual = siguiente()) {
         const { id, prompt, estilo, modelo, formato, orquestador, origen, marcas, ajustesEdicion } = actual
         const chatgpt = modelo === 'chatgpt'
         const recorte = modelo === MODELO_RECORTE
-        let registro: ReturnType<NonNullable<MotoresEstudio['registrar']>>
+        let registro: Registro
         let referencia: string | undefined
         try {
           if (origen) {
@@ -214,8 +300,7 @@ export function estudioImagenes({
             actual.paso = 'guardar'
             guardar(salida, bytes)
             guardar(`${salida}.huella`, MODELO_RECORTE)
-            registro?.terminar()
-            encargos.delete(id)
+            await acabar(actual, registro)
             continue
           }
           const carpetaPedido = join(estudio, 'pedidos', id)
@@ -276,21 +361,12 @@ export function estudioImagenes({
               cuadros: [],
               estudio: actual
             })
-            while (trabajo.estado === 'en-fila' || trabajo.estado === 'generando' || trabajo.estado === 'esperando') {
-              await new Promise((r) => setTimeout(r, 600))
-            }
-            if (trabajo.estado !== 'lista') throw new Error(trabajo.error || 'Google Flow no terminó la imagen.')
+            void seguirEnFlow(actual, trabajo, registro, referencia)
+            continue
           }
-          registro?.terminar()
-          encargos.delete(id)
+          await acabar(actual, registro, referencia)
         } catch (e) {
-          actual.estado = 'error'
-          actual.error = primeraLinea(e)
-          registro?.terminar(actual.error)
-          const errores = [...encargos.values()].filter((p) => p.estado === 'error')
-          for (const anterior of errores.slice(0, -12)) encargos.delete(anterior.id)
-        } finally {
-          if (referencia) await rm(referencia, { force: true }).catch(() => {})
+          await acabar(actual, registro, referencia, e)
         }
       }
     } finally {
@@ -305,6 +381,9 @@ export function estudioImagenes({
     leerImagenEstudio,
     encargos,
     estudioOcupado,
+    esperaEnFlow,
+    quitarEncargo,
+    carpetaDePedido,
     pausaEstudio,
     archivosDelHilo,
     moverImagenesDelHilo,

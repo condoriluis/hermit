@@ -18,6 +18,7 @@ export const useState = (v) => [typeof v === 'function' ? v() : v, () => {}]
 export const useRef = (v) => ({ current: v })
 export const useMemo = (f) => f()
 export const useCallback = (f) => f
+export const useSyncExternalStore = (_oir, leer) => leer()
 export const useEffect = () => {}
 export const useLayoutEffect = () => {}
 export const Fragment = 'fragmento'

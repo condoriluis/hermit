@@ -491,6 +491,8 @@ test('renderizar sin agente: uno a la vez, su avance, su final y su fallo', asyn
   assert.equal((await pedir('r1/renderizar')).datos.error, 'El render salió con código 7')
   assert.equal((await pedir('r1/renderizar', {})).estado, 202)
   lanzados[2].hijo.emit('error', new Error('no está'))
+  // Node cierra también el que no arrancó: se queda el primer motivo.
+  lanzados[2].hijo.emit('close', -2)
   const sinPrograma = (await pedir('r1/renderizar')).datos
   assert.deepEqual([sinPrograma.codigo, sinPrograma.error], [1, 'No se pudo lanzar el render: no está'])
   assert.equal((await pedir('r1/renderizar', {})).estado, 202)

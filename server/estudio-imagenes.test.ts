@@ -6,18 +6,20 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable, Writable } from 'node:stream'
-import { test } from 'node:test'
+import { type TestContext, test } from 'node:test'
 import { setTimeout as esperar } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { LIMITE_ESTUDIO, MODELO_RECORTE } from '../shared/estilos-imagen.ts'
+import { estudioImagenes, type PedidoDeImagen } from './flow/estudio.ts'
 import { flow } from './flow/index.ts'
 import { registroDeImagen } from './flow/hilo-imagen.ts'
+import { rutasEstudio } from './flow/rutas-estudio.ts'
 import { Sessions } from './sessions.ts'
 import { piezasApi } from './piezas.ts'
 import { miniaturas } from './miniaturas.ts'
 import { apartadero, CARPETA_APARTADAS } from './papelera-imagenes.ts'
 import { tamImagen } from './tamano-imagen.ts'
-import type { Card } from '../shared/types.ts'
+import type { Card, TrabajoFlow } from '../shared/types.ts'
 
 const execFileP = promisify(execFile)
 
@@ -833,4 +835,340 @@ test('renombrar una imagen del estudio guarda el nombre en su .json, sin tocar l
   } finally {
     await rm(app, { recursive: true, force: true })
   }
+})
+
+// ── Una imagen de Google Flow que espera a sus cuentas ─────────────────────────────────────────────────────────────
+
+const CORREO = 'yo@ejemplo.test'
+const ESTUDIO = '/api/flow/estudio'
+const A_CHATGPT = { prompt: 'Un gato', estilo: 'libre', modelo: 'chatgpt', formato: '1:1' }
+const A_FLOW = { ...A_CHATGPT, prompt: 'Un árbol', modelo: 'Nano Banana 2.1' }
+const PIXEL = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2WQAAAAASUVORK5CYII=',
+  'base64'
+)
+const YA_EMPEZO = 'Este pedido ya empezó. Podrás borrarlo cuando termine.'
+type Api = { api(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> }
+
+async function llamar(s: Api, ruta: string, cuerpo?: object) {
+  const req = Object.assign(Readable.from(cuerpo ? [Buffer.from(JSON.stringify(cuerpo))] : []), {
+    method: cuerpo ? 'POST' : 'GET',
+    url: ruta,
+    headers: {}
+  })
+  const r = { status: 0, datos: undefined as any }
+  const res = {
+    writeHead: (status: number) => {
+      r.status = status
+    },
+    end: (texto: string) => {
+      r.datos = JSON.parse(texto)
+    }
+  }
+  assert.equal(await s.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, ruta), true)
+  return r
+}
+async function hasta(cumple: () => boolean | Promise<boolean>, que: string) {
+  const fin = Date.now() + 5000
+  while (!(await cumple())) {
+    if (Date.now() > fin) assert.fail(`No llegó: ${que}`)
+    await esperar(10)
+  }
+}
+const papeleraFalsa = () =>
+  apartadero({
+    papelera: async (rutas) => {
+      for (const r of rutas) await rm(r, { recursive: true, force: true })
+      return []
+    }
+  })
+
+/** El servicio con su única cuenta de Google descansando una hora: lo que se pida a Flow espera. Nada abre un navegador. */
+async function conCuentaDescansando(t: TestContext) {
+  const app = await mkdtemp(join(tmpdir(), 'hermit-imagenes-espera-'))
+  t.after(() => rm(app, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }))
+  await mkdir(join(app, 'data', 'flow'), { recursive: true })
+  await writeFile(
+    join(app, 'data', 'flow', 'ajustes.json'),
+    JSON.stringify({
+      derechos: '2026-01-01',
+      descansos: { [CORREO]: { hasta: Date.now() + 3600_000, motivo: 'sesion' } }
+    })
+  )
+  const sesiones = new Sessions(
+    join(app, 'hilos'),
+    () => {},
+    () => {},
+    () => {},
+    () => {},
+    () => agenteFalso()
+  )
+  t.after(() => sesiones.closeAll())
+  const estudio = join(app, 'data', 'imagenes')
+  const hechas: string[] = []
+  const abiertas: ((e: Error) => void)[] = []
+  const s = flow(
+    app,
+    {
+      cuenta: () => CORREO,
+      enEdge: () => new Promise<never>((_, fallar) => abiertas.push(fallar)),
+      abrirEnEdge: async () => {}
+    },
+    {
+      registrar: registroDeImagen(sesiones, app),
+      preparar: async () => ({ texto: 'Un árbol al atardecer' }),
+      chatgpt: async (prompt) => {
+        hechas.push(prompt)
+        return PIXEL
+      },
+      quitarFondo: async () => {
+        hechas.push('recorte')
+        return PIXEL
+      }
+    },
+    papeleraFalsa()
+  )
+  const pedidos = async () =>
+    (await llamar(s, ESTUDIO)).datos.pedidos as { id: string; paso?: string; error?: string }[]
+  return {
+    s,
+    sesiones,
+    estudio,
+    hechas,
+    abiertas,
+    pedidos,
+    pedir: async (d: object) => (await llamar(s, ESTUDIO, d)).datos as { id: string },
+    cancelar: (id: string) => llamar(s, `${ESTUDIO}/${id}/borrar`, {}),
+    /** «Reactivar» en Opciones → Google Flow: la cuenta vuelve. */
+    vuelve: () => llamar(s, '/api/flow/ajustes', { despertar: true }),
+    enTurno: (id: string) =>
+      hasta(async () => (await pedidos()).some((p) => p.id === id && p.paso === 'turno'), 'el turno en Flow')
+  }
+}
+
+test('una imagen que espera a sus cuentas de Google no retiene a las de ChatGPT ni al recorte', async (t) => {
+  const { s, pedir, pedidos, hechas, abiertas, cancelar, enTurno } = await conCuentaDescansando(t)
+  const espera = await pedir(A_FLOW)
+  await enTurno(espera.id)
+  const detras = await pedir({ ...A_FLOW, prompt: 'Otro árbol' })
+  const gato = await pedir(A_CHATGPT)
+  await hasta(async () => (await llamar(s, ESTUDIO)).datos.total === 1, 'la de ChatGPT')
+  await pedir({ ...A_CHATGPT, prompt: undefined, modelo: MODELO_RECORTE, origen: gato.id })
+  await hasta(async () => (await llamar(s, ESTUDIO)).datos.total === 2, 'el recorte')
+  assert.deepEqual(hechas, ['Instrucción original del usuario: Un gato', 'recorte'])
+  // Las de Flow siguen de una en una y en su orden: la segunda no llega a su fila hasta que acaba la primera.
+  assert.deepEqual(
+    (await pedidos()).map((p) => [p.id, p.paso]),
+    [
+      [espera.id, 'turno'],
+      [detras.id, undefined]
+    ]
+  )
+  // Solo esperan a sus cuentas: no impiden reiniciar, como el pedido de un agente que espera.
+  assert.equal(s.ocupado(), null)
+  assert.equal(abiertas.length, 0)
+  assert.equal((await cancelar(espera.id)).status, 200)
+  await enTurno(detras.id)
+  assert.equal((await cancelar(detras.id)).status, 200)
+})
+
+test('cancelar una que espera la quita de las dos colas, cierra su turno en el chat y no se genera después', async (t) => {
+  const c = await conCuentaDescansando(t)
+  const { id: origen } = await c.pedir(A_CHATGPT)
+  await hasta(async () => (await llamar(c.s, ESTUDIO)).datos.total === 1, 'la original')
+  const { id } = await c.pedir({ ...A_FLOW, origen, orquestador: 'claude-sonnet' })
+  await c.enTurno(id)
+  assert.ok(existsSync(join(c.estudio, 'pedidos', id, 'original.png')))
+  const [hilo] = c.sesiones.list()
+  assert.equal(hilo.running, true)
+  // Con la imagen esperando, su chat no se elimina ni se lleva nada: el mensaje dice cómo salir.
+  assert.throws(() => c.s.moverImagenesDelHilo(c.s.archivosDelHilo(origen)), /cancela en Imágenes las que esperan/)
+  assert.throws(() => c.sesiones.remove(hilo.id), /sigue trabajando/)
+
+  const [pedido] = (await llamar(c.s, ESTUDIO)).datos.pedidos
+  assert.equal(pedido.cancelable, true, 'la galería sabe que se puede cancelar')
+  assert.deepEqual((await c.cancelar(id)).datos, { ok: true })
+  assert.deepEqual(await c.pedidos(), [])
+  assert.equal(existsSync(join(c.estudio, `${id}.json`)), false)
+  assert.equal(existsSync(join(c.estudio, 'pedidos', id)), false)
+  assert.equal(c.sesiones.list()[0].running, false)
+  assert.equal(c.s.ocupado(), null)
+  await c.vuelve()
+  await esperar(50)
+  assert.equal(c.abiertas.length, 0, 'su cuenta vuelve y nadie la genera')
+  // Ya sin nada esperando, el chat sí se va con sus imágenes.
+  c.sesiones.remove(hilo.id, () => void c.s.moverImagenesDelHilo(c.s.archivosDelHilo(origen)).limpiar())
+  assert.equal((await llamar(c.s, ESTUDIO)).datos.total, 0)
+})
+
+test('si su cuenta vuelve justo antes de cancelar, ya se está generando: 409 como siempre, y no se pide dos veces', async (t) => {
+  const c = await conCuentaDescansando(t)
+  const { id } = await c.pedir(A_FLOW)
+  await c.enTurno(id)
+  await c.vuelve()
+  assert.equal(c.abiertas.length, 1)
+  assert.equal(c.s.ocupado(), 'Hay un pedido en curso en Imágenes.')
+  const [pedido] = (await llamar(c.s, ESTUDIO)).datos.pedidos
+  assert.equal(pedido.cancelable, undefined)
+  assert.deepEqual(await c.cancelar(id), { status: 409, datos: { error: YA_EMPEZO } })
+  c.abiertas[0](new Error('Flow no pudo'))
+  await hasta(async () => (await c.pedidos())[0]?.error === 'Flow no pudo', 'el fallo')
+  assert.equal((await c.cancelar(id)).status, 200)
+  assert.equal(c.abiertas.length, 1)
+})
+
+test('la que esperaba se genera cuando la fila de Flow la acaba: entra en la galería y en su chat, y sigue la de detrás', async (t) => {
+  const app = await mkdtemp(join(tmpdir(), 'hermit-imagenes-vuelve-'))
+  t.after(() => rm(app, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }))
+  const sesiones = new Sessions(
+    join(app, 'hilos'),
+    () => {},
+    () => {},
+    () => {},
+    () => {},
+    () => agenteFalso()
+  )
+  t.after(() => sesiones.closeAll())
+  // Una fila de Flow de mentira: cada pedido espera hasta que la prueba lo da por hecho.
+  const fila: { d: PedidoDeImagen; trabajo: { estado: TrabajoFlow['estado'] } }[] = []
+  const motores = {
+    registrar: registroDeImagen(sesiones, app),
+    preparar: async () => ({ texto: 'Un árbol al atardecer' }),
+    chatgpt: async () => PIXEL
+  }
+  const ajustes = {}
+  const taller = estudioImagenes({
+    app,
+    motores,
+    ajustes,
+    cuentas: () => [CORREO],
+    pedir(d) {
+      const trabajo = { estado: 'esperando' as TrabajoFlow['estado'] }
+      fila.push({ d, trabajo })
+      return trabajo
+    },
+    retirar: () => assert.fail('Nadie canceló')
+  })
+  const s = { api: rutasEstudio({ ...taller, motores, ajustes, cuentas: () => [CORREO] }) }
+  const { id } = (await llamar(s, ESTUDIO, { ...A_FLOW, orquestador: 'claude-sonnet' })).datos
+  const { id: detras } = (await llamar(s, ESTUDIO, { ...A_FLOW, prompt: 'dos' })).datos
+  await hasta(() => fila.length === 1, 'la primera en la fila de Flow')
+  assert.equal(taller.estudioOcupado(), false)
+  const acabar = async ({ d, trabajo }: (typeof fila)[number]) => {
+    await writeFile(d.salida, PIXEL)
+    await writeFile(`${d.salida}.huella`, 'flow')
+    trabajo.estado = 'lista'
+  }
+  await acabar(fila[0])
+  await hasta(() => fila.length === 2, 'la de detrás en la fila de Flow')
+  assert.deepEqual(
+    fila.map(({ d }) => d.estudio.id),
+    [id, detras]
+  )
+  await acabar(fila[1])
+  await hasta(() => !taller.encargos.size, 'las dos')
+  const { imagenes, pedidos } = (await llamar(s, ESTUDIO)).datos
+  assert.deepEqual(
+    imagenes.map((i: { id: string }) => i.id),
+    [detras, id]
+  )
+  assert.deepEqual(pedidos, [])
+  const [hilo] = sesiones.list()
+  assert.deepEqual([hilo.imagenEstudio, hilo.running, hilo.acaboBien], [id, false, true])
+  assert.equal(taller.estudioOcupado(), false)
+})
+
+test('si no se puede escribir en el chat de una imagen, el servidor sigue, la imagen queda y la cola continúa', async (t) => {
+  const app = await mkdtemp(join(tmpdir(), 'hermit-imagenes-sin-chat-'))
+  t.after(() => rm(app, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }))
+  const fallos = t.mock.method(console, 'error', () => {})
+  // Una promesa rechazada que nadie atiende tumbaría el servidor.
+  const sueltas: unknown[] = []
+  const anotar = (e: unknown) => void sueltas.push(e)
+  process.on('unhandledRejection', anotar)
+  t.after(() => process.off('unhandledRejection', anotar))
+  let intentos = 0
+  const motores = {
+    registrar: () => ({
+      promptListo() {},
+      terminar() {
+        intentos++
+        throw new Error('ENOSPC: no queda espacio en el disco')
+      }
+    }),
+    preparar: async () => ({ texto: '' }),
+    chatgpt: async (prompt: string) => {
+      if (prompt.includes('falla')) throw new Error('ChatGPT no pudo')
+      return PIXEL
+    }
+  }
+  const fila: { d: PedidoDeImagen; trabajo: { estado: TrabajoFlow['estado']; error?: string } }[] = []
+  const taller = estudioImagenes({
+    app,
+    motores,
+    ajustes: {},
+    cuentas: () => [CORREO],
+    pedir(d) {
+      const trabajo = { estado: 'esperando' as TrabajoFlow['estado'] }
+      fila.push({ d, trabajo })
+      return trabajo
+    },
+    retirar(trabajo) {
+      trabajo.estado = 'error'
+    }
+  })
+  const s = { api: rutasEstudio({ ...taller, motores, ajustes: {}, cuentas: () => [CORREO] }) }
+  const pedir = async (d: object, prompt: string) => (await llamar(s, ESTUDIO, { ...d, prompt })).datos.id as string
+  const chatgptMal = await pedir(A_CHATGPT, 'esta falla')
+  const chatgptBien = await pedir(A_CHATGPT, 'uno')
+  const flowBien = await pedir(A_FLOW, 'dos')
+  const flowMal = await pedir(A_FLOW, 'tres')
+  const cancelada = await pedir(A_FLOW, 'cuatro')
+  const ultima = await pedir(A_FLOW, 'cinco')
+  const llega = (n: number) => hasta(() => fila.length === n, `la ${n} de Flow`)
+  const acabarBien = async ({ d, trabajo }: (typeof fila)[number]) => {
+    await writeFile(d.salida, PIXEL)
+    await writeFile(`${d.salida}.huella`, 'flow')
+    trabajo.estado = 'lista'
+  }
+  await llega(1)
+  await acabarBien(fila[0])
+  await llega(2)
+  Object.assign(fila[1].trabajo, { estado: 'error', error: 'Flow no pudo' })
+  await llega(3)
+  taller.quitarEncargo(cancelada)
+  await llega(4)
+  await acabarBien(fila[3])
+  await hasta(() => !taller.estudioOcupado(), 'la cola en reposo')
+  const { imagenes } = (await llamar(s, ESTUDIO)).datos
+  assert.deepEqual(imagenes.map((i: { id: string }) => i.id).sort(), [chatgptBien, flowBien, ultima].sort())
+  // Quedan solo los que fallaron, con el motivo del motor y no el del chat.
+  assert.deepEqual(
+    [...taller.encargos.values()].map((p) => [p.id, p.estado, p.error]),
+    [
+      [chatgptMal, 'error', 'ChatGPT no pudo'],
+      [flowMal, 'error', 'Flow no pudo']
+    ]
+  )
+  assert.deepEqual(sueltas, [])
+  assert.equal(intentos, 6, 'cada turno se intenta cerrar una vez')
+  assert.equal(fallos.mock.callCount(), 6)
+})
+
+test('borrar una imagen se lleva su carpeta de `pedidos`, y «Deshacer» la devuelve', async (t) => {
+  const c = await conCuentaDescansando(t)
+  const { id } = await c.pedir(A_CHATGPT)
+  await hasta(async () => (await llamar(c.s, ESTUDIO)).datos.total === 1, 'la imagen')
+  const { id: otra } = await c.pedir(A_CHATGPT)
+  await hasta(async () => (await llamar(c.s, ESTUDIO)).datos.total === 2, 'la otra')
+  const nota = join(c.estudio, 'pedidos', id, 'nota.txt')
+  await writeFile(nota, 'de su pedido')
+  const { deshacer } = (await c.cancelar(id)).datos
+  assert.deepEqual(await readdir(join(c.estudio, 'pedidos')), [otra])
+  assert.equal((await llamar(c.s, `${ESTUDIO}/deshacer`, { token: deshacer })).status, 200)
+  assert.equal(await readFile(nota, 'utf8'), 'de su pedido')
+  const { deshacer: token } = (await c.cancelar(id)).datos
+  await llamar(c.s, `${ESTUDIO}/soltar`, { token })
+  assert.deepEqual(await readdir(join(c.estudio, 'pedidos')), [otra])
+  assert.deepEqual(await readdir(join(c.estudio, CARPETA_APARTADAS)), [])
 })
