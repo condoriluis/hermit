@@ -303,6 +303,30 @@ test('sin cuenta, también con la ficha plegada se dice y no se puede mandar', {
   await p.context().close()
 })
 
+test('a 600×400, el aviso de conectar la cuenta se lee entero encima del compositor, en cada idioma', {
+  skip
+}, async () => {
+  const p = await abrir([600, 400], false)
+  for (const idioma of ['es-419', 'en']) {
+    await enIdioma(p, idioma)
+    const aviso = p.locator('.cuenta-aviso')
+    await aviso.waitFor()
+    // Lo que se ve de él: lo que no recorta la ficha, que hace scroll por dentro.
+    const { falta, tapa } = await aviso.evaluate((e) => {
+      const a = e.getBoundingClientRect()
+      const f = e.closest('.new-ficha')!.getBoundingClientRect()
+      const c = document.querySelector('.composer')!.getBoundingClientRect()
+      return { falta: Math.max(f.top - a.top, a.bottom - f.bottom), tapa: a.bottom - c.top }
+    })
+    assert.ok(falta < 1, `${idioma}: le faltan ${falta} px`)
+    assert.ok(tapa <= 0, `${idioma}: el compositor le tapa ${tapa} px`)
+    for (const boton of await aviso.locator('button').all()) await boton.click({ trial: true })
+    await aLaVista(p, CAMPO, `con el aviso, en ${idioma}`)
+    await aLaVista(p, '.composer .send', `con el aviso, en ${idioma}`)
+  }
+  await p.context().close()
+})
+
 test('un texto largo hace scroll dentro del campo y no echa el botón de mandar', { skip }, async () => {
   const p = await abrir([900, 600])
   await elegir(p, 'Estilo 0')

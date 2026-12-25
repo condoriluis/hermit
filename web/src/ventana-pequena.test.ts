@@ -189,6 +189,28 @@ test('la cabecera: los botones de la ventana quedan en el borde a cualquier anch
   })
 )
 
+test('la cuenta de un botón de la cabecera no toca el de al lado', { skip }, async () => {
+  for (const [ancho, alto] of VENTANAS)
+    for (const cuenta of ['3', '42', '99+']) {
+      const boton = `<button class="topbar-btn"><svg class="ico"></svg><span class="topbar-cuenta">${cuenta}</span></button>`
+      await dibujar(
+        ancho,
+        alto,
+        `<header class="topbar"><div class="topbar-izq"></div><label class="topbar-buscar"><input></label><div class="topbar-der">
+          ${boton}<div class="topbar-campana">${boton}</div><button class="topbar-btn"><svg class="ico"></svg></button></div></header>`
+      )
+      const huecos = await pagina.locator('.topbar-cuenta').evaluateAll((cuentas) => {
+        const botones = [...document.querySelectorAll('.topbar-btn')]
+        return cuentas.map((c) => {
+          const siguiente = botones[botones.indexOf(c.parentElement!) + 1]
+          return siguiente.getBoundingClientRect().left - c.getBoundingClientRect().right
+        })
+      })
+      // Los 2 px del cerco que la separa de lo de debajo.
+      for (const hueco of huecos) assert.ok(hueco >= 2, `«${cuenta}» queda a ${hueco} px en ${ancho}×${alto}`)
+    }
+})
+
 /** Lo que ocupa el texto de `selector`, renglón a renglón, y la caja de `dentro`. */
 const cajas = (selector: string, dentro: string) =>
   pagina.locator(selector).evaluate((el, dentro) => {

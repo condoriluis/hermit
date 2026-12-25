@@ -22,7 +22,7 @@ import type { MotorVoz as Motor, Requisito } from '../shared/types.ts'
 import { llaveEnUso } from './acceso.ts'
 import { rutas } from './almacenamiento.ts'
 import { CFT_VERSION, chromiumDelSistema, cft, nombreDe, navegadorBajado } from './chromium.ts'
-import { correr } from './comando.ts'
+import { alCerrar, correr } from './comando.ts'
 import { dicho, enIdioma, textos } from './textos/index.ts'
 import { error } from './textos/opciones/error.ts'
 import type { es } from './textos/opciones/es.ts'
@@ -596,8 +596,11 @@ async function bajar(url: string, destino: string) {
   await pipeline(Readable.fromWeb(res.body as never), createWriteStream(destino))
 }
 
-/** Como `correr`, sin shell: las rutas con espacios (el nombre del usuario) van tal cual. `alLeer` recibe cada línea. */
-function ejecutar(exe: string, args: string[], cwd: string, alLeer?: (linea: string) => void): Promise<string> {
+/**
+ * Como `correr`, sin shell: las rutas con espacios (el nombre del usuario) van tal cual. `alLeer` recibe cada línea al
+ * acabar en su salto; lo último, si no lo lleva, solo va en la salida (y en el error).
+ */
+export function ejecutar(exe: string, args: string[], cwd: string, alLeer?: (linea: string) => void): Promise<string> {
   return new Promise((ok, falla) => {
     const proc = spawn(exe, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     let salida = ''
@@ -612,7 +615,7 @@ function ejecutar(exe: string, args: string[], cwd: string, alLeer?: (linea: str
     proc.stdout.on('data', leer)
     proc.stderr.on('data', leer)
     proc.on('error', falla)
-    proc.on('exit', (code) =>
+    alCerrar(proc, (code) =>
       code === 0
         ? ok(salida.trim())
         : falla(salida.trim() ? new Error(salida.trim().slice(-600)) : error('salioConCodigo', exe, String(code)))
