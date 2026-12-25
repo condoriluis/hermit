@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import test, { after, before } from 'node:test'
 import { build } from 'esbuild'
 import type { Browser, Page } from 'playwright-core'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
  * «Nuevo chat» de verdad (`NewSession`, con sus hojas) en Chromium, en cada tamaño de ventana: el compositor está siempre
@@ -99,7 +100,7 @@ const RESPUESTAS: Record<string, unknown> = {
 async function abrir([width, height]: readonly [number, number], cuenta = true, venta = false): Promise<Page> {
   const contexto = await navegador.newContext({ viewport: { width: width - 52, height: height - 34 } })
   const p = await contexto.newPage()
-  p.setDefaultTimeout(5000)
+  p.setDefaultTimeout(ESPERA)
   if (venta) await p.addInitScript('window.__VENTA__ = true') // la app que se vende (`shared/venta.ts`)
   await p.route('**/*', (r) => {
     const { pathname } = new URL(r.request().url())

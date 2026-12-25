@@ -7,6 +7,7 @@ import { type Browser, chromium, type Page } from 'playwright-core'
 import { chromiumDelSistema } from '../../server/chromium.ts'
 import type { Idioma } from '../../shared/idioma.ts'
 import { zonaDe } from './portada-titulo.ts'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
  * La vista previa de la portada tiene la forma de la portada, sin que el texto de debajo la ensanche: así el título y la
@@ -67,7 +68,7 @@ after(() => navegador?.close())
 
 async function abrir(vertical: boolean, idioma: Idioma): Promise<Page> {
   const p = await navegador!.newPage({ reducedMotion: 'reduce' })
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   // tsx envuelve con `__name` las funciones con nombre, también las que se mandan a la página.
   await p.addInitScript('globalThis.__name = (f) => f')
   const [w, h] = vertical ? [1080, 1920] : [1280, 720]

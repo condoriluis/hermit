@@ -9,6 +9,7 @@ import { chromiumDelSistema } from '../../server/chromium.ts'
 import type { AgentEvent } from '../../shared/types.ts'
 import { buildTimeline } from './items.ts'
 import { pasoActual } from './paso-actual.ts'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 const USER: AgentEvent = { t: 'user', text: 'Haz el video', at: 1 }
 const TURNO: AgentEvent = { t: 'turn_start', at: 1000 }
@@ -181,7 +182,7 @@ after(() => navegador?.close())
 const AHORA = 1_790_000_000_000
 async function abrir(events: AgentEvent[], ancho = 420): Promise<Page> {
   const p = await (await navegador.newContext({ viewport: { width: ancho, height: 600 } })).newPage()
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   await p.route('**/*', (r) => {
     const { pathname } = new URL(r.request().url())
     if (pathname === '/')

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import test, { after, before } from 'node:test'
 import { build } from 'esbuild'
 import type { Browser, Page } from 'playwright-core'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
  * «Modelos 3D» de verdad (con sus hojas) en Chromium y con el ratón: mientras se desplaza, solo calla la rejilla. El
@@ -62,7 +63,7 @@ after(() => navegador?.close())
 async function abrir(): Promise<Page> {
   const contexto = await navegador.newContext({ viewport: { width: 848, height: 566 } })
   const p = await contexto.newPage()
-  p.setDefaultTimeout(5000)
+  p.setDefaultTimeout(ESPERA)
   let contestar = () => {}
   const yaMontada = new Promise<void>((listo) => (contestar = listo))
   await p.route('**/*', async (r) => {

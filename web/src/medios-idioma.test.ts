@@ -7,6 +7,7 @@ import { build } from 'esbuild'
 import type { Browser, Page } from 'playwright-core'
 import { type Idioma, ponerIdioma } from '../../shared/idioma.ts'
 import { categoriaPorNombre, nombreCategoria, ORDEN_CATEGORIAS, ordenCategoria } from '../../shared/tipos-musica.ts'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
  * El panel Medios, la música y la portada en los dos idiomas: las categorías se ven traducidas y se guardan con su
@@ -128,7 +129,7 @@ after(() => navegador?.close())
 type Abierta = { p: Page; pedidas: { ruta: string; cuerpo?: unknown }[]; poner(i: Idioma): Promise<void> }
 async function abrir(vista: 'opciones' | 'selector' | 'panel' | 'portada', idioma: Idioma): Promise<Abierta> {
   const p = await (await navegador.newContext({ viewport: { width: 900, height: 600 } })).newPage()
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   const pedidas: Abierta['pedidas'] = []
   // tsx envuelve con `__name` las funciones con nombre, también las que se mandan a la página.
   await p.addInitScript('globalThis.__name = (f) => f')

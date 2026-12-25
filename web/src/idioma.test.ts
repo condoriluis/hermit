@@ -20,6 +20,7 @@ import { textos } from '../../server/textos/index.ts'
 import { idioma, ponerIdioma } from '../../shared/idioma.ts'
 import type { Espacio, ServerPush } from '../../shared/types.ts'
 import { rico } from './idioma.tsx'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 test('`rico` pone cada marca, también dentro de otra, y lo que no es suyo sale como texto', () => {
   const html = (texto: string) =>
@@ -140,7 +141,7 @@ after(async () => {
 
 async function ventana(seccion: string): Promise<Page> {
   const p = await (await navegador.newContext({ viewport: { width: 900, height: 600 } })).newPage()
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   await p.addInitScript(() => localStorage.setItem('bienvenida', '1'))
   const fallo = new Promise<never>((_, mal) => p.once('pageerror', mal))
   fallo.catch(() => {})
@@ -153,8 +154,7 @@ test('con Opciones abierta, la sección sigue a la dirección: un enlace, atrás
   skip
 }, async () => {
   const p = await ventana('voz')
-  const abierta = (seccion: string) =>
-    p.locator('.opciones-nav-item.on', { hasText: seccion }).waitFor({ timeout: 3000 })
+  const abierta = (seccion: string) => p.locator('.opciones-nav-item.on', { hasText: seccion }).waitFor()
   const ir = (seccion: string) => p.evaluate((s) => void (location.hash = `#/opciones/${s}`), seccion)
   await abierta('Voz')
   await ir('flow')

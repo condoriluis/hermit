@@ -9,6 +9,7 @@ import { chromiumDelSistema } from '../../server/chromium.ts'
 import { ponerIdioma } from '../../shared/idioma.ts'
 import type { AgentEvent } from '../../shared/types.ts'
 import { archivosProducidos, camposDe, dentroDe, lineaDeError } from './fila-herramienta.ts'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 const P = '/home/ana/videos/marte'
 const hecho = (name: string, input: unknown, output = '', mas: object = {}) => ({
@@ -211,7 +212,7 @@ const PNG = Buffer.from(
 /** Un hilo acabado. `/archivo` solo tiene `foto.png`; `/salida` da la salida entera de una herramienta. */
 async function abrir(events: AgentEvent[], salida = '') {
   const p = await (await navegador.newContext({ viewport: { width: 420, height: 600 } })).newPage()
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   const pedidos: string[] = []
   await p.route('**/*', (r) => {
     const { pathname, searchParams } = new URL(r.request().url())
