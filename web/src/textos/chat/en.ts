@@ -331,7 +331,7 @@ export const en: Textos<typeof es> = {
   subagentes: (n) => `${n} subagents`,
   lleva: '<estado/> · <tiempo/>',
   tardo: '<estado/> in <tiempo/>',
-  porSuCuenta: 'Working on its own',
+  porSuCuenta: 'On its own',
   volverAlHilo: 'Back to the thread',
   copiado: 'Copied',
   sinCopiar: 'Couldn’t copy',
