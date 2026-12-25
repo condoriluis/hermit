@@ -100,7 +100,7 @@ export const es = {
   materialComputadora: 'De la computadora',
   materialMisImagenes: 'De Mis imágenes',
   materialElegirAyuda: 'La que elijas va en lugar de la del estilo.',
-  materialAcercar: 'Acercar',
+  materialAcercar: 'Zoom',
   materialX: 'Horizontal',
   materialY: 'Vertical',
   materialDesde: 'Empieza en el segundo',
