@@ -129,6 +129,13 @@ EM = {
     "Inter Black": 0.68,  # la palabra enorme detrás de quien habla, en mayúsculas con −0,045 em
     "Inter Black ancha": 0.72,  # las palabras de marcador, en mayúsculas con −0,02 em
     "Inter SemiBold": 0.58,  # los subtítulos, en minúsculas y mayúsculas
+    # «Historia real», cada letra en minúsculas y mayúsculas, como van sus títulos y sus textos.
+    "Newsreader": 0.52,
+    "Archivo": 0.53,
+    "Figtree": 0.51,
+    "Bodoni Moda mixta": 0.55,
+    "Archivo Black mixta": 0.62,
+    "JetBrains Mono": 0.6,  # monoespaciada, exacta
 }
 
 
