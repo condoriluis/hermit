@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import test, { after, before } from 'node:test'
 import { build } from 'esbuild'
 import type { Browser, Page } from 'playwright-core'
+import { type Idioma, ponerIdioma } from '../../shared/idioma.ts'
+import { textos } from './textos/index.ts'
 import { IMAGEN_MIN, LINEA_MIN } from './linea-tiempo-alto.ts'
 
 /**
@@ -31,12 +33,14 @@ const CON_ZOOM = [548, 277] as const
 const PAGINA = `
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { ponerIdioma } from '../../shared/idioma'
 import { MonitorRecortes } from './RecortesClip'
 import { PanelMedios } from './PanelMedios'
 import { LineaDeTiempo } from './LineaDeTiempo'
 import { crearReloj } from './Monitor'
 import './Estudio.css'
 ${[...readFileSync(join(import.meta.dirname, 'main.tsx'), 'utf8').matchAll(/^import '\.\/[\w-]+\.css'/gm)].map((m) => m[0]).join('\n')}
+ponerIdioma(window.caso.idioma ?? 'es-419')
 const nada = () => {}
 const { pistas, formato, estado = { estado: 'nada' } } = window.caso
 const clip = (i) => ({ nombre: 'esc-0' + i, ruta: '/p/' + i + '.mp4', duracion: 4, mtime: 1, audio: true })
@@ -86,7 +90,13 @@ before(async () => {
 })
 after(() => navegador?.close())
 
-type Caso = { pistas: number; formato: 'vertical' | 'horizontal' | 'cuadrado'; medios?: boolean; estado?: object }
+type Caso = {
+  pistas: number
+  formato: 'vertical' | 'horizontal' | 'cuadrado'
+  medios?: boolean
+  estado?: object
+  idioma?: Idioma
+}
 async function abrir([width, height]: readonly [number, number], caso: Caso): Promise<Page> {
   const contexto = await navegador.newContext({ viewport: { width, height } })
   const p = await contexto.newPage()
@@ -260,10 +270,77 @@ test('la imagen no cambia de alto a mitad de un gesto: ni con una fila nueva ni 
 })
 
 test('la guía de la línea se abre entera dentro de la ventana, con su botón de cerrar', { skip }, async () => {
-  for (const t of [TAMANOS[0], CON_ZOOM]) {
-    const p = await abrir(t, { pistas: 12, formato: 'vertical' })
-    await p.getByRole('button', { name: 'Guía y atajos de la línea de tiempo' }).click()
-    assert.deepEqual(await tapados(p, '.linea-info, .linea-info-cerrar'), [], t.join('×'))
+  for (const t of [TAMANOS[0], CON_ZOOM])
+    for (const [idioma, boton] of [
+      ['es-419', 'Guía y atajos de la línea de tiempo'],
+      ['en', 'Timeline guide and shortcuts'],
+      ['es-419-x-largo', /^Guía y atajos de la línea de tiempo/]
+    ] as const) {
+      const p = await abrir(t, { pistas: 12, formato: 'vertical', idioma })
+      await p.getByRole('button', { name: boton }).click()
+      const que = `${t.join('×')} ${idioma}`
+      assert.deepEqual(await tapados(p, '.linea-info, .linea-info-cerrar'), [], que)
+      const ancho = await p.locator('.linea-info').evaluate((e) => [e.scrollWidth, e.clientWidth])
+      assert.ok(ancho[0] <= ancho[1], `${que}: ${ancho}`)
+      await p.context().close()
+    }
+})
+
+/** Dónde queda lo que mide la línea: cada fila, cada pieza y la columna de los nombres. */
+const medidas = (p: Page) =>
+  p.evaluate(() =>
+    ['.linea', '.linea-nombres', '.linea-nombres > *', '.escena', '.audio-clip', '.capa', '.regla'].map((s) =>
+      [...document.querySelectorAll(s)].map((e) => {
+        const { x, y, width, height } = e.getBoundingClientRect()
+        return [x, y, width, height].map(Math.round)
+      })
+    )
+  )
+
+test('en inglés la línea mide lo mismo, y con textos un 35 % más largos no se corta ningún botón', {
+  skip
+}, async (contexto) => {
+  contexto.after(() => ponerIdioma('es-419'))
+  for (const t of [CON_ZOOM, TAMANOS[0], TAMANOS[2]])
+    for (const estado of [undefined, { estado: 'corriendo', progreso: 43, etapa: 'Renderizando la escena 5 de 8' }]) {
+      let es: Awaited<ReturnType<typeof medidas>> | undefined
+      for (const idioma of ['es-419', 'en', 'es-419-x-largo'] as const) {
+        const p = await abrir(t, { pistas: 12, formato: 'vertical', idioma, estado })
+        const que = `${t.join('×')} ${idioma} ${estado ? 'exportando' : ''}`
+        ponerIdioma(idioma)
+        assert.equal(await p.locator('.linea-titulo').textContent(), textos('linea').titulo)
+        const m = await medidas(p)
+        es ??= m
+        // Con los textos alargados, los botones del monitor pueden pasar a otra fila y la línea cede alto: lo ancho, igual.
+        const mide = (x: typeof m) => (idioma === 'es-419-x-largo' ? x.map((l) => l.map(([x, , w]) => [x, w])) : x)
+        assert.deepEqual(mide(m), mide(es), que)
+        assert.deepEqual(await tapados(p, '.transporte button, .linea-barra button'), [], que)
+        // En la columna de los nombres, cada botón cabe; el nombre solo se corta con los textos alargados.
+        const [fuera, cortados] = await p.evaluate(() => {
+          const borde = document.querySelector('.linea-nombres')!.getBoundingClientRect().right
+          const todos = (s: string) => [...document.querySelectorAll(s)]
+          return [
+            todos('.linea-nombres button').filter((b) => b.getBoundingClientRect().right > borde),
+            todos('.linea-nombre-pista > span').filter((n) => n.scrollWidth > n.clientWidth)
+          ].map((l) => l.map((e) => e.getAttribute('aria-label') ?? e.textContent))
+        })
+        assert.deepEqual(fuera, [], que)
+        if (idioma !== 'es-419-x-largo') assert.deepEqual(cortados, [], que)
+        await p.context().close()
+      }
+    }
+})
+
+test('la etapa del export se dice en el idioma de la app si trae su clave; sin ella, como se guardó', {
+  skip
+}, async () => {
+  for (const [estado, dice] of [
+    [{ etapa: 'JSON inválido', clave: 'base.jsonInvalido' }, '43% · Invalid JSON'],
+    [{ etapa: 'Renderizando la escena 5 de 8' }, '43% · Renderizando la escena 5 de 8']
+  ] as const) {
+    const caso = { estado: 'corriendo', progreso: 43, ...estado }
+    const p = await abrir(TAMANOS[2], { pistas: 1, formato: 'vertical', idioma: 'en', estado: caso })
+    assert.equal(await p.locator('.rec-estado-txt').textContent(), dice)
     await p.context().close()
   }
 })

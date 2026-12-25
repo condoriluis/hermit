@@ -5,10 +5,13 @@
  * mano: va con su clip. La que se cambió y aún no suena en el MP4 de su voz dice «Sin regenerar».
  */
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { mensaje } from '../../shared/errores'
+import { enIdioma } from '../../server/textos/index.ts'
+import type { Dicho } from '../../shared/errores'
 import { editarLineaVoz, type LineaDeVoz, type VocesProyecto } from '../../shared/recortes'
 import { api } from './api'
+import { textoDe } from './edicion'
 import { Icono } from './Iconos'
+import { useIdioma, useTextos } from './idioma'
 
 export type LineaElegida = { clip: string; indice: number }
 
@@ -30,6 +33,7 @@ export const PistaVoz = memo(function PistaVoz({
   visIni: number
   visFin: number
 }) {
+  const { voz } = useTextos('linea')
   return (
     <div className="pista pista-voz">
       {lineas.flatMap((l) =>
@@ -40,7 +44,7 @@ export const PistaVoz = memo(function PistaVoz({
               key={`${l.clip}-${l.indice}-${t.en}`}
               className={`voz-linea${l.sinRegenerar ? ' sin-regenerar' : ''}${esLa(l, elegida) ? ' elegida' : ''}`}
               style={{ left: t.en * porSeg, width: Math.max(6, (t.fin - t.en) * porSeg) }}
-              title={`${l.quien}: ${l.texto}${l.sinRegenerar ? '\nSin regenerar: aún suena la de antes' : ''}\n\nClic: editarla en el inspector`}
+              title={(l.sinRegenerar ? voz.lineaSinRegenerar : voz.linea)(l.quien, l.texto)}
               onPointerDown={(e) => {
                 if (e.button !== 0) return
                 // Es suya: ni recorre la línea ni marca un corte.
@@ -65,8 +69,9 @@ export const PistaVoz = memo(function PistaVoz({
   )
 })
 
-/** Cómo va la regeneración de una línea en este proyecto (la de `GET /api/recortes/voz/estado`). */
-export type RegenVoz = { clip: string; indice: number; progreso: number; etapa: string }
+/** Cómo va la regeneración de una línea en este proyecto (la de `GET /api/recortes/voz/estado`). Su `clave` y sus `datos`
+ *  son los de `etapa`; sin `etapa`, aún se guarda lo pendiente. */
+export type RegenVoz = Dicho & { clip: string; indice: number; progreso: number; etapa?: string }
 
 /**
  * Regenerar una línea: guarda antes lo pendiente (la línea editada tiene que estar en `voces/`), la pide y, mientras
@@ -74,7 +79,8 @@ export type RegenVoz = { clip: string; indice: number; progreso: number; etapa: 
  */
 export function useRegenerarVoz(sesion: string, guardarAntes: () => Promise<unknown>) {
   const [enCurso, setEnCurso] = useState<RegenVoz | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<unknown>()
+  useIdioma()
   const vivo = useRef(true)
   // En modo estricto React monta, desmonta y vuelve a montar: se marca vivo en cada montaje, no solo al crear la ref.
   useEffect(() => {
@@ -85,8 +91,8 @@ export function useRegenerarVoz(sesion: string, guardarAntes: () => Promise<unkn
   }, [])
   const regenerar = useCallback(
     async (clip: string, indice: number) => {
-      setError('')
-      setEnCurso({ clip, indice, progreso: 0, etapa: 'Guardando' })
+      setError(undefined)
+      setEnCurso({ clip, indice, progreso: 0 })
       const q = new URLSearchParams({ sesion }).toString()
       const sondeo = setInterval(() => {
         void api<{ regenerando: RegenVoz | null }>(`/api/recortes/voz/estado?${q}`)
@@ -100,7 +106,7 @@ export function useRegenerarVoz(sesion: string, guardarAntes: () => Promise<unkn
         await guardarAntes()
         await api('/api/recortes/voz/regenerar', { sesion, clip, indice })
       } catch (e) {
-        if (vivo.current) setError(mensaje(e))
+        if (vivo.current) setError(e)
       } finally {
         clearInterval(sondeo)
         if (vivo.current) setEnCurso(null)
@@ -108,7 +114,7 @@ export function useRegenerarVoz(sesion: string, guardarAntes: () => Promise<unkn
     },
     [sesion, guardarAntes]
   )
-  return { enCurso, error, regenerar }
+  return { enCurso, error: error === undefined ? '' : textoDe(error), regenerar }
 }
 
 /** El inspector de una línea de voz. `conocidas`: las voces que se pueden elegir (`vocesDelElenco`). */
@@ -129,21 +135,22 @@ export function InspectorVoz({
   onRegenerar(): void
   exportando: boolean
 }) {
+  const t = useTextos('linea').voz
   // El texto se escribe aquí y entra a la edición (y a deshacer) al salir del campo o con Ctrl+Enter: una letra no
   // es un paso de deshacer.
   const [texto, setTexto] = useState(linea.texto)
-  const [errorTexto, setErrorTexto] = useState('')
+  const [errorTexto, setErrorTexto] = useState<unknown>()
   useEffect(() => {
     setTexto(linea.texto)
-    setErrorTexto('')
+    setErrorTexto(undefined)
   }, [linea.texto])
   const cambiar = (cambio: { texto?: string; quien?: string; voz?: string }) => {
     try {
       const nuevas = editarLineaVoz(voces, linea.clip, linea.indice, cambio, conocidas)
       if (nuevas !== voces) onCambiar(nuevas)
-      setErrorTexto('')
+      setErrorTexto(undefined)
     } catch (e) {
-      setErrorTexto(mensaje(e))
+      setErrorTexto(e)
     }
   }
   const voz = voces.personajes[linea.quien] ?? ''
@@ -155,19 +162,19 @@ export function InspectorVoz({
   return (
     <>
       <div className="rec-inspector-head">
-        <span className="rec-inspector-tipo">Voz</span>
-        <span className="rec-inspector-nombre" title={`${linea.clip} · línea ${linea.indice + 1}`}>
-          {linea.clip} · línea {linea.indice + 1}
+        <span className="rec-inspector-tipo">{t.tipo}</span>
+        <span className="rec-inspector-nombre" title={t.nombre(linea.clip, linea.indice + 1)}>
+          {t.nombre(linea.clip, linea.indice + 1)}
         </span>
       </div>
       <div className="rec-inspector-cuerpo">
         {linea.sinRegenerar && (
           <span className="voz-estado sin-regenerar">
-            <Icono de="alerta" /> Sin regenerar: en la vista previa calla, y al exportar se genera de nuevo.
+            <Icono de="alerta" /> {t.sinRegenerar}
           </span>
         )}
         <label className="rec-campo">
-          <span className="muted">Texto</span>
+          <span className="muted">{t.texto}</span>
           <textarea
             className="rec-input-txt"
             rows={3}
@@ -185,7 +192,7 @@ export function InspectorVoz({
           />
         </label>
         <label className="rec-campo">
-          <span className="muted">Personaje</span>
+          <span className="muted">{t.personaje}</span>
           <select className="voz-select" value={linea.quien} onChange={(e) => cambiar({ quien: e.target.value })}>
             {Object.keys(voces.personajes).map((p) => (
               <option key={p} value={p}>
@@ -195,43 +202,37 @@ export function InspectorVoz({
           </select>
         </label>
         <label className="rec-campo">
-          <span className="muted">Voz de {linea.quien}</span>
+          <span className="muted">{t.vozDe(linea.quien)}</span>
           <select className="voz-select" value={voz} onChange={(e) => cambiar({ voz: e.target.value })}>
-            {!voz && <option value="">Sin voz</option>}
+            {!voz && <option value="">{t.sinVoz}</option>}
             {conocidas.map((v) => (
               <option key={v} value={v}>
                 {v}
               </option>
             ))}
           </select>
-          <span className="muted small">
-            Cambia la voz de {linea.quien} en todas las escenas ({suyas} {suyas === 1 ? 'línea' : 'líneas'}).
-          </span>
+          <span className="muted small">{t.cambiaEnTodas(linea.quien, suyas)}</span>
         </label>
-        {errorTexto && <span className="voz-estado error">{errorTexto}</span>}
+        {errorTexto !== undefined && <span className="voz-estado error">{textoDe(errorTexto)}</span>}
         <div className="rec-acciones-col">
           <button
             type="button"
             className="ghost small voz-regenerar"
             disabled={!linea.sinRegenerar || !!regen.enCurso || exportando}
-            title={
-              exportando
-                ? 'Se está exportando el video: regenera la línea cuando termine.'
-                : linea.sinRegenerar
-                  ? 'Genera solo esta línea y vuelve a armar la voz de la escena'
-                  : 'Esta línea ya suena así'
-            }
+            title={exportando ? t.exportando : linea.sinRegenerar ? t.regenerarAyuda : t.yaSuena}
             onClick={onRegenerar}
           >
-            <Icono de="recargar" /> {aqui ? 'Regenerando…' : 'Regenerar'}
+            <Icono de="recargar" /> {aqui ? t.regenerando : t.regenerar}
           </button>
           {aqui && regen.enCurso && (
             <div className="voz-progreso" role="progressbar" aria-valuenow={regen.enCurso.progreso}>
               <div style={{ width: `${Math.max(4, regen.enCurso.progreso)}%` }} />
-              <span className="muted small">{regen.enCurso.etapa}</span>
+              <span className="muted small">
+                {regen.enCurso.etapa ? enIdioma(regen.enCurso.etapa, regen.enCurso) : t.guardando}
+              </span>
             </div>
           )}
-          {otra && <span className="muted small">Se está regenerando otra línea.</span>}
+          {otra && <span className="muted small">{t.otra}</span>}
           {regen.error && <span className="voz-estado error">{regen.error}</span>}
         </div>
       </div>

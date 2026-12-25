@@ -1,4 +1,3 @@
-import { mensaje } from '../../shared/errores.ts'
 import {
   type AccionEditorClips,
   claveSnapshot,
@@ -13,11 +12,12 @@ import { type AjusteClip, normalizarImagenes } from '../../shared/recortes'
 import { type EdicionConFuentes, juntarEdiciones } from '../../shared/recortes-juntar'
 import { api, avisarAlSalir, ErrorApi } from './api'
 import { type Donde, params } from './archivos'
-import { guardarEdiciones } from './edicion'
+import { guardarEdiciones, textoDe } from './edicion'
 import { olvidar, recordado, recordar } from './recordado'
 import type { DatosRecortes } from './recortes-datos'
 import { ajusteDeClip } from './reproduccion-clips'
 import { emitir, escuchar } from './senales'
+import { textos } from './textos/index.ts'
 import { toast } from './Toast'
 
 /**
@@ -33,7 +33,8 @@ export type VistaEdicion = {
   datos: DatosRecortes | null
   estado: EstadoEditorClips
   guardando: boolean
-  error: string
+  /** El último guardado no pudo: el error, que se dice con `textoDe` al enseñarlo. */
+  error?: unknown
   /** Guardados que no contestaron: pudieron escribirse o no. Si lo guardado resulta ser uno, no lo cambió otro. */
   dudosas: SnapshotEdicion[]
   /** Otro cambió este video (con su `huella`, si fue la edición) y falta leerlo: entra cuando no haya nada a medias. */
@@ -125,7 +126,7 @@ export function editar(c: CopiaLinea, accion: AccionEditorClips) {
 export const nuevaCopia = (clave: string, donde: Donde, snap: boolean): CopiaLinea => ({
   clave,
   donde,
-  v: { datos: null, estado: estadoInicialEditor(snap), guardando: false, error: '', dudosas: [], aviso: null },
+  v: { datos: null, estado: estadoInicialEditor(snap), guardando: false, dudosas: [], aviso: null },
   voces: 'null',
   cola: crearGuardado()
 })
@@ -154,6 +155,7 @@ export function copiaDe(
  * Lo que cambiaron los dos se queda como lo tiene ella, y se le dice.
  */
 export function juntar(c: CopiaLinea, d: DatosRecortes) {
+  const t = textos('linea')
   const suya = edicionDe(d)
   const sinVoces = (s: SnapshotEdicion) => claveSnapshot({ ...s, voces: undefined })
   const mia = c.v.dudosas.length ? c.v.dudosas.find((s) => sinVoces(s) === sinVoces(suya)) : undefined
@@ -171,8 +173,9 @@ export function juntar(c: CopiaLinea, d: DatosRecortes) {
   const estado = editorClipsReducer(c.v.estado, { type: 'JUNTAR', suya, ...opciones })
   cambiar(c, { datos: { ...d, clips }, estado, dudosas: [], aviso: null })
   if (choques.length)
-    toast.info(`Esto también cambió${c.panel ? '' : ` en «${nombreDe(c)}»`} mientras editabas`, {
-      descripcion: `Se queda lo tuyo: ${choques.slice(0, 3).join(', ')}${choques.length > 3 ? ` y ${choques.length - 3} más` : ''}.`,
+    toast.info(c.panel ? t.tambienCambio : t.tambienCambioEn(nombreDe(c)), {
+      descripcion:
+        choques.length > 3 ? t.quedaLoTuyoYMas(choques.slice(0, 3), choques.length - 3) : t.quedaLoTuyo(choques),
       duracion: 8000
     })
 }
@@ -195,7 +198,7 @@ async function escribir(c: CopiaLinea, snapshot: SnapshotEdicion): Promise<boole
     aplicar(c, { type: 'MARCAR_GUARDADO', snapshot: saved })
   }
   c.sinSitio = false
-  cambiar(c, { guardando: true, error: '' })
+  cambiar(c, { guardando: true, error: undefined })
   try {
     const r = await api<{ edicion?: boolean; huella?: string }>('/api/recortes', pedidoLinea(c, snapshot))
     // Lo cambiado en las capas del estilo fue a `public/edicion.json` (`capas`): los paneles que guardan su copia de la
@@ -227,7 +230,7 @@ async function escribir(c: CopiaLinea, snapshot: SnapshotEdicion): Promise<boole
       c.sinSitio = otro instanceof ErrorApi && (otro.status === 403 || otro.status === 404)
       const { dudosas } = c.v
       const duda = !(e instanceof ErrorApi) && dudosas.at(-1) !== snapshot
-      cambiar(c, { error: mensaje(otro), ...(duda ? { dudosas: [...dudosas, snapshot] } : {}) })
+      cambiar(c, { error: otro, ...(duda ? { dudosas: [...dudosas, snapshot] } : {}) })
       return false
     }
   } finally {
@@ -255,23 +258,24 @@ function quitarAviso(c: CopiaLinea) {
 /** Guarda lo de una cerrada, y la olvida. Si no se puede, lo dice una vez y la conserva, salvo que ya no haya dónde. */
 async function acabar(c: CopiaLinea) {
   const bien = await guardarLinea(c)
+  const t = textos('linea')
   // Se volvió a abrir: lo dice su píldora.
   if (c.panel) return
   if (bien) {
     copias.delete(c)
-    if (c.toast) toast.success(`Ya se guardó lo último de «${nombreDe(c)}»`)
+    if (c.toast) toast.success(t.yaSeGuardo(nombreDe(c)))
     quitarAviso(c)
   } else if (c.sinSitio) {
     // Dos que esperaban al mismo guardado: lo dice una.
     if (!copias.delete(c)) return
     quitarAviso(c)
-    toast.error(`Se perdió lo último de «${nombreDe(c)}»`, {
-      descripcion: 'Su hilo, su carpeta o ese video ya no existe, y no hay dónde guardarlo.',
+    toast.error(t.sePerdio(nombreDe(c)), {
+      descripcion: t.sePerdioAyuda,
       duracion: 0
     })
   } else
-    c.toast ??= toast.error(`No se guardó lo último de «${nombreDe(c)}»`, {
-      descripcion: `${c.v.error} No se ha perdido: se intentará al reconectar o cuando vuelvas a abrirlo.`,
+    c.toast ??= toast.error(t.sinGuardarUltimo(nombreDe(c)), {
+      descripcion: t.sinGuardarUltimoAyuda(c.v.error === undefined ? '' : textoDe(c.v.error)),
       duracion: 0
     })
 }
@@ -329,8 +333,8 @@ export async function guardarAlCerrar(tope = TOPE_GUARDAR): Promise<string[]> {
   // Al cerrarse la página, `alSalir` lo vuelve a apuntar si hace falta.
   for (const c of lineas) olvidar(A_MEDIAS + c.clave)
   return [
-    ...lineas.filter(faltaGuardar).map((c) => `Lo último de «${nombreDe(c)}»`),
-    ...(aMano ? [] : ['Lo último que cambiaste a mano en los subtítulos o las escenas'])
+    ...lineas.filter(faltaGuardar).map((c) => textos('linea').loUltimoDe(nombreDe(c))),
+    ...(aMano ? [] : [textos('linea').loUltimoAMano])
   ]
 }
 
@@ -351,8 +355,8 @@ export function abrirCopia(c: CopiaLinea, panel: (v: VistaEdicion) => void) {
   panel(c.v)
   if (!c.v.datos || recordado(A_MEDIAS + c.clave) === null) return
   olvidar(A_MEDIAS + c.clave)
-  toast.info(`Puede que falte lo último de «${nombreDe(c)}»`, {
-    descripcion: 'Hermit se cerró antes de saber si se había guardado. Revísalo.',
+  toast.info(textos('linea').puedeFaltar(nombreDe(c)), {
+    descripcion: textos('linea').puedeFaltarAyuda,
     duracion: 0
   })
 }

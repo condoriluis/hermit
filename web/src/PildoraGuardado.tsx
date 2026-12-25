@@ -1,4 +1,5 @@
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import { guardarEdicion, rechazoVisto, useEstadoEdicion } from './edicion'
 import { toast } from './Toast'
 import type { EstadoGuardado } from '../../shared/editor-clips'
@@ -23,6 +24,8 @@ const ESTADOS: EstadoGuardado[] = ['error', 'pendiente', 'guardando', 'guardado'
 
 /** La píldora del autoguardado: lo peor de la línea de tiempo y la edición a mano. Esta la oye ella, sin el monitor. */
 export function PildoraGuardado(linea: GuardadoLinea) {
+  const t = useTextos('linea').guardado
+  const base = useTextos('base')
   const edicion = useEstadoEdicion(linea.donde.sesion)
   const estado = ESTADOS.find((e) => e === linea.estadoGuardado || e === edicion.estado)
   const motivo = linea.errorGuardado || edicion.fallo
@@ -34,34 +37,28 @@ export function PildoraGuardado(linea: GuardadoLinea) {
         className="rec-guardado error"
         title={edicion.rechazo}
         onClick={() => {
-          toast.error('Un cambio no se guardó', { descripcion: edicion.rechazo, duracion: 8000 })
+          toast.error(t.unCambioNo, { descripcion: edicion.rechazo, duracion: 8000 })
           rechazoVisto(linea.donde.sesion)
         }}
       >
         <Icono de="alerta" />
-        <span className="rec-guardado-txt">No se guardó · Ver</span>
+        <span className="rec-guardado-txt">{t.noSeGuardo}</span>
       </button>
     )
   return estado === 'error' ? (
     <button
       type="button"
       className="rec-guardado error"
-      title={motivo || 'Error al autoguardar · clic para reintentar'}
+      title={motivo || t.errorAyuda}
       onClick={() => void guardarTodo(linea)}
     >
       <Icono de="alerta" />
-      <span className="rec-guardado-txt">Error · Reintentar</span>
+      <span className="rec-guardado-txt">{t.error}</span>
     </button>
   ) : (
     <span
       className={`rec-guardado ${estado}`}
-      title={
-        estado === 'guardando'
-          ? 'Guardando recortes.json automáticamente…'
-          : estado === 'pendiente'
-            ? 'Cambios pendientes de autoguardado (clic para guardar ya)'
-            : 'Todos los cambios guardados en recortes.json'
-      }
+      title={estado === 'guardando' ? t.guardandoAyuda : estado === 'pendiente' ? t.pendienteAyuda : t.listoAyuda}
       role={estado === 'pendiente' ? 'button' : undefined}
       onClick={estado === 'pendiente' ? () => void guardarTodo(linea) : undefined}
       style={estado === 'pendiente' ? { cursor: 'pointer' } : undefined}
@@ -70,7 +67,7 @@ export function PildoraGuardado(linea: GuardadoLinea) {
       {estado === 'guardado' && <Icono de="palomita" />}
       {estado === 'pendiente' && <Icono de="lapiz" />}
       <span className="rec-guardado-txt">
-        {estado === 'guardando' ? 'Guardando…' : estado === 'pendiente' ? 'Sin guardar' : 'Guardado'}
+        {estado === 'guardando' ? base.guardando : estado === 'pendiente' ? t.pendiente : t.listo}
       </span>
     </span>
   )

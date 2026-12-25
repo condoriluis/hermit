@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { urlPieza } from './archivos'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import type { VideoDelProyecto } from './recortes-datos'
 
 /**
@@ -16,6 +17,7 @@ export function SelectorDeVideo(props: {
   onElegir(nombre: string): Promise<void>
 }) {
   const { videos, actual, ocupado } = props
+  const t = useTextos('linea')
   const id = useId()
   const boton = useRef<HTMLButtonElement>(null)
   const lista = useRef<HTMLDivElement>(null)
@@ -62,8 +64,8 @@ export function SelectorDeVideo(props: {
         popoverTarget={id}
         aria-haspopup="listbox"
         aria-expanded={abierta}
-        aria-label={`Qué video se edita: ${actual}`}
-        title={ocupado ? 'Espera a que termine lo que se está añadiendo a este video' : `Editar otro video · ${actual}`}
+        aria-label={t.queVideo(`${actual}`)}
+        title={ocupado ? t.otroVideoEspera : t.otroVideo(`${actual}`)}
         disabled={ocupado || abriendo}
       >
         {elegido && <Miniatura video={elegido} />}
@@ -79,7 +81,7 @@ export function SelectorDeVideo(props: {
         popover="auto"
         className="menu rec-videos-lista"
         role="listbox"
-        aria-label="Videos de este proyecto"
+        aria-label={t.videosDelProyecto}
         onToggle={alAbrir}
         onKeyDown={teclas}
       >
