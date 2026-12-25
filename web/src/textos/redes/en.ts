@@ -227,13 +227,6 @@ export const en: Textos<typeof es> = {
     escucharMusica: 'Listen to the music',
     seGenera: 'The music is generated for that image and duration. The first time may take a few seconds.',
     biblioteca:
-      'The tracks come from `data/musica/` and are copyright-free. You can add or remove files there. Each one plays the exact part used in the video.',
-    categorias: {
-      Enérgica: 'Energetic',
-      'De fondo': 'Background',
-      Neutra: 'Neutral',
-      Cinemática: 'Cinematic',
-      General: 'General'
-    }
+      'The tracks come from `data/musica/` and are copyright-free. You can add or remove files there. Each one plays the exact part used in the video.'
   }
 }

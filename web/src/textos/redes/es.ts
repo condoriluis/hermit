@@ -245,14 +245,6 @@ export const es = {
     escucharMusica: 'Escuchar la música',
     seGenera: 'La música se genera para esa imagen y esa duración; la primera vez puede tardar unos segundos.',
     biblioteca:
-      'Las pistas son de `data/musica/`, sin copyright; puedes añadir o quitar archivos ahí. Cada una suena el tramo exacto del video.',
-    /** Cómo se enseña cada categoría de `shared/tipos-musica.ts`: su id es la palabra en español, que está guardada. */
-    categorias: {
-      Enérgica: 'Enérgica',
-      'De fondo': 'De fondo',
-      Neutra: 'Neutra',
-      Cinemática: 'Cinemática',
-      General: 'General'
-    }
+      'Las pistas son de `data/musica/`, sin copyright; puedes añadir o quitar archivos ahí. Cada una suena el tramo exacto del video.'
   }
 }

@@ -1,5 +1,6 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { movimientoDeImagenON, NOMBRES_MOVIMIENTO, SEGUNDOS_VIDEO } from '../../shared/imagen-video'
+import { CATEGORIA_GENERAL, nombreCategoria } from '../../shared/tipos-musica'
 import { api } from './api'
 import { Confirm } from './Confirm'
 import { Picker } from './Composer'
@@ -15,11 +16,6 @@ import { Reproductor } from './Reproductor'
  */
 /** La opción de música «al azar»: el servidor sortea una pista distinta para cada imagen (sin repetir la anterior). */
 const AZAR = '__al_azar__'
-/** Las pistas sin categoría, con el id de `shared/tipos-musica.ts`. */
-const GENERAL = 'General'
-/** Cómo se enseña una categoría: las de Hermit, en el idioma de ahora; una que puso la persona, como la escribió. */
-const enseñar = (t: { categorias: Record<string, string> }, categoria: string) =>
-  Object.hasOwn(t.categorias, categoria) ? t.categorias[categoria] : categoria
 
 export function PasarVideo(props: {
   titulo: string
@@ -98,12 +94,12 @@ export function PasarVideo(props: {
   const gruposPistas = (() => {
     const g = new Map<string, { value: string; label: string }[]>()
     for (const p of pistas ?? []) {
-      const cat = p.categoria?.trim() || GENERAL
+      const cat = p.categoria?.trim() || CATEGORIA_GENERAL
       const l = g.get(cat) ?? []
       if (!l.length) g.set(cat, l)
       l.push({ value: p.nombre, label: p.titulo })
     }
-    return [...g].map(([cat, options]) => ({ label: enseñar(t, cat), options }))
+    return [...g].map(([cat, options]) => ({ label: nombreCategoria(cat), options }))
   })()
   const tituloPista = (nombre: string | undefined) => pistas?.find((p) => p.nombre === nombre)?.titulo ?? ''
   const esLote = !props.muestra && !!props.muestras?.length
@@ -413,7 +409,7 @@ function Pistas(props: {
   // Las pistas por categoría, en el orden en que llegan (la primera vez que aparece cada una).
   const grupos = new Map<string, { nombre: string; titulo: string }[]>()
   for (const p of props.pistas) {
-    const cat = p.categoria?.trim() || GENERAL
+    const cat = p.categoria?.trim() || CATEGORIA_GENERAL
     const lista = grupos.get(cat) ?? []
     if (!lista.length) grupos.set(cat, lista)
     lista.push(p)
@@ -453,7 +449,7 @@ function Pistas(props: {
         {props.azar && fila(AZAR, props.azar, true)}
         {[...grupos].map(([cat, lista]) => (
           <div key={cat} className="pista-grupo">
-            {grupos.size > 1 && <p className="pista-cat">{enseñar(t, cat)}</p>}
+            {grupos.size > 1 && <p className="pista-cat">{nombreCategoria(cat)}</p>}
             {lista.map((p) => fila(p.nombre, p.titulo))}
           </div>
         ))}
