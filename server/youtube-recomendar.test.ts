@@ -382,7 +382,7 @@ test('el análisis adjunta fotogramas y miniaturas reales, conserva su resultado
   assert.equal(readFileSync(join(app, 'data', 'youtube.json'), 'utf8'), antes)
   assert.equal(recomendacionesYoutube(app, api).estado(h)?.descripcion?.texto, descrito.descripcion?.texto)
 
-  // Lo guardado en español se lee en inglés, menos lo que escribió el agente; y al agente se le pide lo mismo.
+  // Lo guardado en español se lee en inglés, menos lo que escribió el agente; lo nuevo se pide con lo suyo en inglés.
   assert.equal(descrito.fase, 'Descripción lista')
   assert.match(descrito.resultado!.limites[0], /^Se comparan títulos, miniaturas, fechas y vistas\./)
   ponerIdioma('en')
@@ -412,7 +412,7 @@ test('el análisis adjunta fotogramas y miniaturas reales, conserva su resultado
     assert.equal(otro.estado(h)?.error, undefined)
   }
   const sinHora = (p: string) => p.replace(/"leido":\d+/g, '')
-  assert.deepEqual(enIngles.map(sinHora), pedidos.map(sinHora))
+  assert.deepEqual(enIngles.map(sinHora), conExplicaciones(pedidos, 'en inglés de Estados Unidos').map(sinHora))
 })
 
 /** Lo que se pide para un video en español, letra por letra: se copió del código de antes de que hubiera otro idioma. */
@@ -486,6 +486,33 @@ const PEDIDO_DESCRIPCION = [
   '[{"titulo":"Editor con Claude","url":"https://www.youtube.com/watch?v=referencia1"}]'
 ].join('\n')
 
+/** Lo que se busca en YouTube para ese video. */
+const BUSQUEDA = {
+  part: 'snippet',
+  type: 'video',
+  q: 'editor',
+  maxResults: '12',
+  relevanceLanguage: 'es',
+  order: 'relevance'
+}
+
+/** Los tres pedidos, cada uno con la línea que dice en qué idioma va lo que solo lee la persona, detrás de su formato. */
+function conExplicaciones(pedidos: string[], app: string, pieza = 'en español latino') {
+  const campos = [
+    '«tema»',
+    '«titulo.razon», «miniatura.concepto», «miniatura.composicion», «miniatura.razon», «analisis», «limites» y «referencias.observacion»',
+    '«razon»'
+  ]
+  assert.equal(pedidos.length, campos.length)
+  return pedidos.map((p, i) => {
+    const linea = `Solo lo lee la persona en la app, y va ${app}: ${campos[i]}. Lo demás va ${pieza}.`
+    const salto = i ? '\n\n' : '\n'
+    const nuevo = p.replace(/Responde JSON:? \{.*\}\./, (formato) => `${formato}${salto}${linea}`)
+    assert.notEqual(nuevo, p)
+    return nuevo
+  })
+}
+
 /** Pide el título y luego la descripción de un video, sin agente ni red, y devuelve lo que se mandó y se buscó. */
 async function pedidosDe(t: TestContext, idioma?: IdiomaPieza) {
   const base = resolve('data')
@@ -539,41 +566,111 @@ async function pedidosDe(t: TestContext, idioma?: IdiomaPieza) {
   return { pedidos, busquedas }
 }
 
-test('de una pieza en español, o sin idioma, a YouTube y al agente se les pide lo de siempre letra por letra', async (t) => {
-  for (const app of ['es-419', 'en'] as const) {
+test('con la app y la pieza en español, o una pieza sin idioma, se pide lo de siempre letra por letra', async (t) => {
+  for (const app of ['es-419', 'es-419-x-largo'] as const) {
     ponerIdioma(app)
     for (const idioma of [undefined, 'es-419'] as const) {
       const { pedidos, busquedas } = await pedidosDe(t, idioma)
       assert.deepEqual(pedidos, [PEDIDO_PLAN, PEDIDO_TITULO, PEDIDO_DESCRIPCION])
-      assert.deepEqual(busquedas, [
-        {
-          part: 'snippet',
-          type: 'video',
-          q: 'editor',
-          maxResults: '12',
-          relevanceLanguage: 'es',
-          order: 'relevance'
-        }
-      ])
+      assert.deepEqual(busquedas, [BUSQUEDA])
     }
   }
 })
 
-test('de una pieza en inglés se busca y se pide en inglés de Estados Unidos, esté la app en el que esté', async (t) => {
-  for (const app of ['es-419', 'en'] as const) {
+test('con la app en inglés, de una pieza en español solo cambia lo que lee la persona, que se pide en inglés', async (t) => {
+  ponerIdioma('en')
+  for (const idioma of [undefined, 'es-419'] as const) {
+    const { pedidos, busquedas } = await pedidosDe(t, idioma)
+    assert.deepEqual(
+      pedidos,
+      conExplicaciones([PEDIDO_PLAN, PEDIDO_TITULO, PEDIDO_DESCRIPCION], 'en inglés de Estados Unidos')
+    )
+    assert.deepEqual(busquedas, [BUSQUEDA])
+  }
+})
+
+test('de una pieza en inglés se busca y se publica en inglés, y lo que lee la persona va en el de la app', async (t) => {
+  const ingles = 'en inglés de Estados Unidos'
+  const pieza = [
+    PEDIDO_PLAN.replace('consultas específicas para', `consultas específicas, ${ingles}, para`),
+    PEDIDO_TITULO.replace('en español latino', ingles),
+    PEDIDO_DESCRIPCION.replace('en español latino', ingles)
+  ]
+  for (const [app, suyo] of [
+    ['es-419', 'en español latino'],
+    ['es-419-x-largo', 'en español latino'],
+    ['en', ingles]
+  ] as const) {
     ponerIdioma(app)
     const { pedidos, busquedas } = await pedidosDe(t, 'en')
-    const [plan, titulo, descripcion] = pedidos
-    assert.equal(
-      plan,
-      PEDIDO_PLAN.replace('consultas específicas para', 'consultas específicas, en inglés de Estados Unidos, para')
-    )
-    assert.equal(titulo, PEDIDO_TITULO.replace('en español latino', 'en inglés de Estados Unidos'))
-    assert.equal(descripcion, PEDIDO_DESCRIPCION.replace('en español latino', 'en inglés de Estados Unidos'))
-    for (const p of pedidos) assert.doesNotMatch(p, /español/)
-    assert.deepEqual(
-      busquedas.map((b) => b.relevanceLanguage),
-      ['en']
-    )
+    assert.deepEqual(pedidos, conExplicaciones(pieza, suyo, ingles))
+    assert.deepEqual(busquedas, [{ ...BUSQUEDA, relevanceLanguage: 'en' }])
   }
+})
+
+test('una solicitud en cola guarda el idioma de la app con que se pidió, también al volver a abrir Hermit', async (t) => {
+  const base = resolve('data')
+  mkdirSync(base, { recursive: true })
+  const app = mkdtempSync(join(base, 'prueba-youtube-cola-idioma-'))
+  process.env.HERMIT_TRABAJO = join(app, 'trabajo')
+  t.after(() => {
+    delete process.env.HERMIT_TRABAJO
+    rmSync(app, { recursive: true, force: true })
+  })
+  const videos = [0, 1, 2, 3].map((i) => {
+    const folder = join(app, `episodio-${i}`)
+    mkdirSync(folder)
+    guardar(join(folder, 'video.mp4'), `Archivo de prueba ${i}`)
+    guardar(join(folder, 'guion.md'), '# Un editor\n' + 'Una prueba de montar videos. '.repeat(8))
+    return { cardId: 'prueba', ruta: join(folder, 'video.mp4'), archivo: 'video.mp4', titulo: `${i}`, src: '', t: i }
+  })
+  const card = { id: 'prueba', title: 'Prueba', description: '', cwd: app }
+  const archivo = (raiz: string) => join(raiz, 'data', 'youtube', 'recomendaciones.json')
+  const abrir = (raiz: string, espera = Promise.resolve()) => {
+    const pedidos = new Map<string, string>()
+    const servicio = recomendacionesYoutube(
+      raiz,
+      async () => ({}),
+      async (_model, cwd, prompt) => {
+        pedidos.set(basename(cwd), prompt)
+        await espera
+        return JSON.stringify({ texto: 'Una prueba.', razon: 'Resumen.' })
+      }
+    )
+    const terminar = async () => {
+      const plazo = Date.now() + 10_000
+      while (servicio.ocupado() && Date.now() < plazo) await new Promise((ok) => setTimeout(ok, 20))
+      assert.equal(servicio.ocupado(), null)
+      return videos.map((v) => /Solo lo lee la persona.*/.exec(pedidos.get(huella(v.ruta))!)?.[0])
+    }
+    return { servicio, terminar }
+  }
+  let soltar = () => {}
+  const primera = abrir(app, new Promise<void>((ok) => (soltar = ok)))
+  // Las dos primeras ocupan los dos lugares; las otras esperan, pedidas con la app en cada idioma.
+  for (const [i, v] of videos.entries()) {
+    ponerIdioma(i === 3 ? 'en' : 'es-419')
+    const idioma = i === 2 ? 'en' : 'es-419'
+    primera.servicio.iniciar(v, card, 'sonnet', [], undefined, null, { tipo: 'descripcion' }, idioma)
+  }
+  const enCola = JSON.parse(readFileSync(archivo(app), 'utf8'))
+  const esperadas = [
+    undefined,
+    undefined,
+    'Solo lo lee la persona en la app, y va en español latino: «razon». Lo demás va en inglés de Estados Unidos.',
+    'Solo lo lee la persona en la app, y va en inglés de Estados Unidos: «razon». Lo demás va en español latino.'
+  ]
+  ponerIdioma('en')
+  soltar()
+  assert.deepEqual(await primera.terminar(), esperadas)
+
+  const copia = join(app, 'copia')
+  mkdirSync(join(copia, 'data', 'youtube'), { recursive: true })
+  guardar(archivo(copia), JSON.stringify(enCola))
+  assert.deepEqual(await abrir(copia).terminar(), esperadas)
+
+  // Una de antes de este cambio no dice el de la app: se pide como entonces.
+  for (const r of Object.values<{ pendiente: Record<string, unknown> }>(enCola)) delete r.pendiente.idiomaApp
+  guardar(archivo(copia), JSON.stringify(enCola))
+  assert.deepEqual(await abrir(copia).terminar(), [undefined, undefined, undefined, undefined])
 })

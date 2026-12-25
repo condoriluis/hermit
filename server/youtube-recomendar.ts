@@ -5,7 +5,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { type Dicho, errorDe } from '../shared/errores.ts'
-import type { IdiomaPieza } from '../shared/idioma.ts'
+import { type IdiomaPieza, idioma as idiomaDeLaApp } from '../shared/idioma.ts'
 import type { Card, VideoHecho } from '../shared/types.ts'
 import type {
   CuentaYoutube,
@@ -15,7 +15,7 @@ import type {
 } from '../shared/youtube.ts'
 import { guardar, huella } from './disco.ts'
 import { falla } from './http.ts'
-import { EN_IDIOMA } from './idioma-pieza.ts'
+import { EN_IDIOMA, lineaExplicaciones } from './idioma-pieza.ts'
 import { dicho, enIdioma, textos } from './textos/index.ts'
 import { carpetaYoutube } from './youtube-catalogo.ts'
 import { carpetaTrabajo } from './trabajo.ts'
@@ -29,12 +29,20 @@ import { duracion as duracionDe } from './medios.ts'
  * Investiga el tema del video con su guion y fotogramas, reúne Ideas y datos públicos de YouTube, y adjunta miniaturas
  * reales al agente. Guarda propuestas y evidencia sin cambiar el título elegido ni aprobar una publicación. El mismo
  * análisis sirve para ambos botones; procesa dos videos a la vez y guarda la cola para retomarla al abrir Hermit.
- * Una solicitud conserva el modelo, esfuerzo, idioma y contenido recibidos; no se duplica mientras ese video ya espera o trabaja.
+ * Una solicitud conserva el modelo, esfuerzo, idiomas y contenido recibidos; no se duplica mientras ese video ya espera o trabaja.
+ *
+ * De la respuesta, sigue a la pieza lo que se publica o sirve para hacerlo: `titulo.principal`, `titulo.alternativas`,
+ * `miniatura.texto`, `miniatura.prompt`, `texto` (la descripción), `consultas` y `hechos`. Lo que solo lee la persona
+ * va en el idioma de la app: `tema`, las `razon`, `miniatura.concepto`, `miniatura.composicion`, `analisis`, `limites` y
+ * `referencias.observacion`.
  */
 const execFileP = promisify(execFile)
 type Redactar = typeof redactarYoutube
 type Pedido = { tipo: 'titulo' | 'miniatura' | 'descripcion'; titulo?: string; effort?: string }
-/** `idioma`: el de la pieza. Sin él (una solicitud de antes), español. */
+/**
+ * `idioma`: el de la pieza. Sin él (una solicitud de antes), español. `idiomaApp`: el de la app al pedirlo, para lo que solo
+ * lee la persona. Sin él, no se le dice al agente.
+ */
 type Entrada = {
   v: VideoHecho
   model: string
@@ -42,6 +50,7 @@ type Entrada = {
   tema?: string
   pedido?: Pedido
   idioma?: IdiomaPieza
+  idiomaApp?: IdiomaPieza
 }
 /** Lo que se guarda: `clave` y `datos` son los de `error`; `faseDicho`, los de `fase`. */
 type Trabajo = EstadoRecomendacionYoutube &
@@ -209,7 +218,15 @@ export function recomendacionesYoutube(
       modelo: model,
       firma,
       orden: ++orden,
-      pendiente: { v, model, contexto, tema, pedido, idioma }
+      pendiente: {
+        v,
+        model,
+        contexto,
+        tema,
+        pedido,
+        idioma,
+        idiomaApp: idiomaDeLaApp() === 'en' ? 'en' : 'es-419'
+      }
     }
     try {
       guardarDatos()
@@ -239,17 +256,25 @@ export function recomendacionesYoutube(
     try {
       const entrada = anterior.pendiente
       if (!entrada) throw falla(500, 'youtube', 'faltaSolicitud')
-      const { v, model, contexto, tema, pedido, idioma = 'es-419' } = entrada
+      const { v, model, contexto, tema, pedido, idioma = 'es-419', idiomaApp } = entrada
+      const explicar = (campos: string) => lineaExplicaciones(campos, idioma, idiomaApp)
       if (huella(v.ruta) !== h) throw falla(500, 'youtube', 'cambioEnCola')
       const describiendo = pedido?.tipo === 'descripcion'
       anterior.estado = 'trabajando'
       Object.assign(anterior, fase(describiendo ? 'faseDescripcion' : 'faseGuion'))
       guardarDatos()
       const tarea = describiendo
-        ? describir(v, model, contexto, idioma, pedido?.titulo ?? v.titulo, anterior.resultado, pedido?.effort).then(
-            (descripcion) => ({ resultado: anterior.resultado, descripcion })
-          )
-        : hacer(v, model, contexto, idioma, tema, pedido?.effort).then((resultado) => ({
+        ? describir(
+            v,
+            model,
+            contexto,
+            idioma,
+            explicar,
+            pedido?.titulo ?? v.titulo,
+            anterior.resultado,
+            pedido?.effort
+          ).then((descripcion) => ({ resultado: anterior.resultado, descripcion }))
+        : hacer(v, model, contexto, idioma, explicar, tema, pedido?.effort).then((resultado) => ({
             resultado,
             descripcion: anterior.descripcion
           }))
@@ -277,6 +302,7 @@ export function recomendacionesYoutube(
     model: string,
     contexto: string,
     idioma: IdiomaPieza,
+    explicar: (campos: string) => string,
     titulo: string,
     analisis?: RecomendacionYoutube,
     effort?: string
@@ -298,6 +324,7 @@ export function recomendacionesYoutube(
           'Abre con dos líneas claras sobre lo que encontrará el espectador; sigue con un resumen breve y natural. Atribuye las pruebas de otros creadores cuando el guion las relate. No copies descripciones ajenas.',
           'Puedes incluir las fuentes pertinentes del guion y hasta tres hashtags relevantes. Usa solo enlaces de la lista permitida. No inventes descuentos, enlaces del canal, patrocinios, pruebas propias ni afirmaciones que el contenido no respalde. No incluyas capítulos ni marcas de tiempo: no se verificó su correspondencia con el montaje final.',
           'Texto plano con saltos de línea, sin HTML ni < o >. Máximo 5000 bytes UTF-8; apunta a 1200–2500 bytes. Responde JSON {"texto":"Descripción lista para publicar","razon":"Breve explicación de su enfoque"}.',
+          ...[explicar('«razon»')].filter(Boolean),
           `Enlaces permitidos: ${JSON.stringify(urls)}`,
           evidencia
         ].join('\n\n'),
@@ -313,6 +340,7 @@ export function recomendacionesYoutube(
     model: string,
     contexto: string,
     idioma: IdiomaPieza,
+    explicar: (campos: string) => string,
     tema?: string,
     effort?: string
   ): Promise<RecomendacionYoutube> {
@@ -347,12 +375,13 @@ export function recomendacionesYoutube(
       )
       fotogramas.push(file)
     }
+    const lineaPlan = explicar('«tema»')
     // texto-fijo: el pedido lo lee el agente
     const plan = jsonYoutube(
       await redactar(
         model,
         dir,
-        `Identifica el tema real de este video, sus hechos respaldados y hasta dos consultas específicas${idioma === 'es-419' ? '' : `, ${EN_IDIOMA[idioma]},`} para buscar videos comparables de YouTube. No adoptes el nombre del hilo como título editorial. Las tres imágenes son fotogramas del video local, no evidencia de terceros. ${tema ? `El usuario quiere investigar: ${tema}` : ''}\nResponde JSON: {"tema":"...","consultas":["...","..."],"hechos":["..."]}.\n${contexto}`,
+        `Identifica el tema real de este video, sus hechos respaldados y hasta dos consultas específicas${idioma === 'es-419' ? '' : `, ${EN_IDIOMA[idioma]},`} para buscar videos comparables de YouTube. No adoptes el nombre del hilo como título editorial. Las tres imágenes son fotogramas del video local, no evidencia de terceros. ${tema ? `El usuario quiere investigar: ${tema}` : ''}\nResponde JSON: {"tema":"...","consultas":["...","..."],"hechos":["..."]}.\n${lineaPlan && `${lineaPlan}\n`}${contexto}`,
         fotogramas,
         PLAN_YOUTUBE,
         effort
@@ -436,6 +465,11 @@ export function recomendacionesYoutube(
           'Los múltiplos de vistas son una comparación descriptiva con la muestra de su canal. No prueban que el título o miniatura causaran las vistas. No inventes CTR, porcentajes de mejora ni resultados futuros.',
           'Del video local leíste sus archivos y tres fotogramas. De terceros solo metadatos, las miniaturas adjuntas y extractos de sus transcripciones incluidas, cuando existan. Analiza sus ganchos y la relación del contenido con el título, usando esos extractos y citando IDs. No digas que viste completos sus videos.',
           'Responde JSON: {"titulo":{"principal":"...","alternativas":["...","...","..."],"razon":"..."},"miniatura":{"concepto":"...","texto":"...","composicion":"...","prompt":"...","razon":"..."},"analisis":"...","limites":["..."],"referencias":[{"id":"ID real","observacion":"Lo observado o leído y qué patrón usar"}]}.',
+          ...[
+            explicar(
+              '«titulo.razon», «miniatura.concepto», «miniatura.composicion», «miniatura.razon», «analisis», «limites» y «referencias.observacion»'
+            )
+          ].filter(Boolean),
           `Tema: ${plan.tema}\nHechos extraídos del contenido: ${JSON.stringify(plan.hechos ?? [])}\nOrden de imágenes:\n${orden.join('\n')}`,
           `Referencias verificadas: ${JSON.stringify(referencias.map((r) => ({ ...r, miniatura: !!r.miniatura })))}`,
           contexto
