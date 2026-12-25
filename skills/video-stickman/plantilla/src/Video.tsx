@@ -13,6 +13,7 @@ import { EdicionContexto, entradaEn, leerEdicion, useEdicion, vigilarEdicion, ty
 import { FPS, H, W, clamp } from "./base";
 import { Entorno, ESCENAS, Mundo, PLANOS, TT, camara } from "./mundo";
 import { FICHA } from "./ficha";
+import { LANG, cierraGrupo, sinSignos } from "./idioma";
 import { Revisor } from "./revisor";
 import { crearDibujo } from "./dibujo";
 import { PALABRAS } from "./palabras";
@@ -109,7 +110,7 @@ export const GRUPOS: Grupo[] = (() => {
   let cur: [string, number, number][] = [];
   PALABRAS.forEach((w, i) => {
     cur.push(w);
-    const corta = /[.,:…]$/.test(w[0]) || cur.length >= 3;
+    const corta = cierraGrupo(w[0]) || cur.length >= 3;
     const siguiente = PALABRAS[i + 1];
     if (corta || !siguiente) {
       out.push({ palabras: cur, a: cur[0][1], b: siguiente ? siguiente[1] : cur[cur.length - 1][2] + 0.5 });
@@ -157,7 +158,7 @@ const Subtitulos: React.FC<{ t: number }> = ({ t }) => {
             fontFamily: fuente, fontSize: tam, lineHeight: 1.08, textTransform: "uppercase", color: !hablada ? cInactiva : i === idx ? cActiva : cResto,
             textShadow: "0 0 3px #000, 0 5px 0 #111, 4px 4px 0 #111, -4px 4px 0 #111, 4px -3px 0 #111, -4px -3px 0 #111, 0 10px 24px rgba(0,0,0,0.55)",
           }}>
-            {p.replace(/[.,]$/, "")}
+            {sinSignos(p)}
           </span>
         );
       })}
@@ -218,7 +219,7 @@ export const Video: React.FC<{ limpio?: boolean; revisar?: boolean }> = ({ limpi
   const blur = Math.max(v > 60 ? 0 : clamp((v - 9) * 0.22, 0, 7), entrada?.tipo === "desenfoque" ? (1 - entrada.k) * 8 : 0);
   return (
     <EdicionContexto.Provider value={edicion}>
-    <AbsoluteFill style={{ background: "#111" }}>
+    <AbsoluteFill lang={LANG} style={{ background: "#111" }}>
       <AbsoluteFill style={{ filter: `contrast(1.06) saturate(1.1)${blur > 0.2 ? ` blur(${blur.toFixed(1)}px)` : ""}` }}>
         <ThreeCanvas width={W} height={H} shadows gl={{ antialias: true, alpha: false, preserveDrawingBuffer: true }} camera={{ fov: 40, near: 0.25, far: 120, position: [0, 5, 10] }}>
           {ok ? <Escena t={t} revisar={revisar} subtitulos={!limpio} /> : null}

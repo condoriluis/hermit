@@ -11,7 +11,7 @@ El MP4 de `out/` es la entrega, no la fuente: el Editor arma sus carriles con es
 server/recortes.ts).
 
 Va con la ficha y los sonidos ya cerrados (`npm run sonidos` deja `public/stickman/sonidos/musica.wav`), antes del
-render; no depende del MP4.
+render; no depende del MP4. Con `idioma: "en"` en la ficha, para si queda una palabra fija en español (idioma.py).
 """
 
 import json
@@ -21,6 +21,8 @@ from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+sys.path.insert(0, str(SKILL / "plantilla" / "scripts"))
+from idioma import revisar  # noqa: E402
 from momentos import guardar  # noqa: E402
 
 RAIZ = Path.cwd()
@@ -29,6 +31,7 @@ CUADROS_EFECTO = 60
 
 
 def main() -> None:
+    revisar(RAIZ)
     r = subprocess.run(["node", str(SKILL / "scripts" / "escribir.mjs")], cwd=RAIZ,
                        capture_output=True, text=True, encoding="utf-8")
     if r.returncode or not r.stdout.strip():
