@@ -1,6 +1,0 @@
-server/flow/cuentas.ts
-server/flow/gemini.ts
-server/flow/index.ts
-server/flow/pagina.ts
-server/flow/vids.ts
-web/src/Flow.tsx
