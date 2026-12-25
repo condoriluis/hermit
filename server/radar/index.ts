@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mensaje } from '../../shared/errores.ts'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
@@ -69,11 +69,22 @@ export function radar(app: string) {
     const script = VENTA
       ? join(app, 'server', 'radar', 'rastrear.mjs')
       : join(dirname(fileURLToPath(import.meta.url)), 'rastrear.ts')
-    hijo = spawn(process.execPath, [...process.execArgv, script], {
-      cwd: app,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true
-    })
+    // Sin memoria, o si un antivirus lo para, `spawn` avisa con `error` o falla ahí mismo: se intenta en la pasada siguiente.
+    const noArranco = (e: unknown) => {
+      hijo = null
+      mkdirSync(carpeta, { recursive: true })
+      writeFileSync(join(carpeta, 'ultima-pasada.log'), `(no arrancó: ${mensaje(e)})\n`)
+    }
+    try {
+      hijo = spawn(process.execPath, [...process.execArgv, script], {
+        cwd: app,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true
+      })
+    } catch (e) {
+      return noArranco(e)
+    }
+    hijo.on('error', noArranco)
     let salida = ''
     hijo.stdout?.on('data', (d) => (salida += d))
     hijo.stderr?.on('data', (d) => (salida += d))

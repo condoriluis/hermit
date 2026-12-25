@@ -80,6 +80,7 @@ async function lanzar(app: string) {
   const perfil = join(app, 'data', 'investigacion', 'perfil')
   mkdirSync(perfil, { recursive: true })
   // Sin sincronizar: es un perfil de trabajo, y no tiene por qué traerse tus ajustes ni tus pestañas de otros equipos.
+  let fallo: Error | undefined
   spawn(
     edge,
     [
@@ -92,8 +93,11 @@ async function lanzar(app: string) {
       'about:blank'
     ],
     { detached: true, stdio: 'ignore' }
-  ).unref()
-  for (let i = 0; i < 40 && !(await responde()); i++) await new Promise((r) => setTimeout(r, 500))
+  )
+    .on('error', (e) => (fallo = e))
+    .unref()
+  for (let i = 0; i < 40 && !fallo && !(await responde()); i++) await new Promise((r) => setTimeout(r, 500))
+  if (fallo) throw new Error(`No se pudo abrir Microsoft Edge: ${(fallo as Error).message}`)
   if (!(await responde())) throw new Error('El navegador de las cuentas de investigación no respondió.')
 }
 
