@@ -118,28 +118,41 @@ test('las palabras que pone el exportador van en el idioma de la presentación',
   assert.deepEqual([dicho.html, dicho.exportado, dicho.apuntado], [es.html, es.exportado, es.apuntado])
 })
 
+test('sin la clave, como cualquier proyecto de antes, sale en español, y en inglés solo cambia lo que dice el idioma', (t) => {
+  const { idioma: _, ...antes } = { ...muestra, autor: 'Maple County' }
+  const es = exportar(t, antes)
+  const en = exportar(t, { ...antes, idioma: 'en' })
+  assert.equal(es.estado, 0, es.error)
+  assert.deepEqual(es.apuntado, { ...en.apuntado, lang: [] })
+  assert.equal(es.html, en.html.replace('<html lang="en">', '<html lang="es">'))
+  assert.deepEqual({ idioma: 'en', ...es.exportado }, en.exportado)
+})
+
 test('en inglés no pasa una palabra fija en español, y no se escribe nada', (t) => {
   const cierre = (titulo: string) => ({
     ...muestra,
     slides: [...muestra.slides.slice(0, -1), { tipo: 'cierre', titulo }]
   })
   const punto = (p: string) => ({ ...muestra, slides: [{ titulo: 'Reading is back', puntos: [p] }] })
-  for (const [datos, palabra] of [
-    [cierre('¡Gracias!'), '¡Gracias!'],
-    [cierre('GRACIAS POR SU ATENCIÓN'), 'GRACIAS POR SU ATENCIÓN'],
-    [{ ...muestra, titulo: 'Presentación' }, 'Presentación'],
-    [{ ...muestra, autor: '5 diapositivas' }, '5 diapositivas'],
-    [punto('Fuente: Maple County Library'), 'Fuente: Maple County Library']
+  for (const [datos, donde, palabra, bien] of [
+    [cierre('¡Gracias!'), 'diapositiva 5, titulo', '¡Gracias!', 'la idea con que cierras'],
+    [cierre('GRACIAS POR SU ATENCIÓN'), 'diapositiva 5, titulo', 'GRACIAS POR SU ATENCIÓN', 'la idea'],
+    [{ ...muestra, titulo: 'Presentación' }, 'titulo', 'Presentación', 'Presentation'],
+    [{ ...muestra, autor: '5 diapositivas' }, 'autor', '5 diapositivas', 'N slides'],
+    [punto('Fuente: Maple County Library'), 'diapositiva 1, punto 1', 'Fuente: Maple County Library', 'Source: …']
   ] as const) {
     const r = exportar(t, datos)
     assert.equal(r.estado, 1, `pasó «${palabra}»`)
-    assert.ok(r.error.includes(`«${palabra}»`), r.error)
+    assert.ok(r.error.includes(`${donde}: «${palabra}» -> ${bien}`), r.error)
     assert.ok(!r.html && !r.exportado)
     assert.equal(exportar(t, { ...datos, idioma: 'es-419' }).estado, 0)
   }
   // Un nombre en español dentro de una frase en inglés no es una palabra fija.
   for (const p of ['She wrote “Gracias a la vida” in 1966', 'La Fuente: a town of 900'])
     assert.equal(exportar(t, punto(p)).estado, 0, p)
+  // Ni lo es un título que solo dice el tema.
+  for (const titulo of ['Día de los Muertos', 'Gracias a la vida', 'Machu Picchu'])
+    assert.equal(exportar(t, { ...muestra, titulo, slides: [{ tipo: 'portada', titulo }] }).estado, 0, titulo)
 })
 
 test('un idioma que el exportador no conoce se dice, y no sale en español sin avisar', (t) => {
