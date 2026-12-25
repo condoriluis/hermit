@@ -189,12 +189,24 @@ test('si falta el archivo, o el agente cambió lo que había, se dice, en los do
     assert.equal(await falta.p.innerText('.rec-aviso'), t.materialFalta('yo.jpg'))
     const suelto = await abrir({ idioma, fila: { sinSitio: 'yo.jpg' }, ancho: 200 })
     assert.equal(await suelto.p.innerText('.rec-aviso'), t.materialSinSitio('yo.jpg'))
-    // En un inspector angosto nada se sale.
-    const sobra = await suelto.p.evaluate(() => {
-      const e = document.querySelector('.rec-material')
-      return e ? e.scrollWidth - e.clientWidth : -1
-    })
-    assert.equal(sobra, 0)
     await Promise.all([falta.p.context().close(), suelto.p.context().close()])
+  }
+})
+
+test('en un inspector angosto nada se sale ni se pisa, en los dos idiomas', { skip }, async () => {
+  for (const idioma of ['es-419', 'en'] as const) {
+    const { p } = await abrir({ idioma, ancho: 188, fila: { material: { ...CLIP, x: 0.5, y: 0.5, zoom: 1 } } })
+    const medidas = await p.evaluate(() => {
+      const caja = document.querySelector('.rec-material')
+      const texto = document.createRange()
+      texto.selectNodeContents(document.querySelector('.rec-capa-cambiada > span') as Element)
+      const boton = document.querySelector('.rec-capa-cambiada > button')?.getBoundingClientRect() as DOMRect
+      const pisa = [...texto.getClientRects()].some(
+        (r) => r.right > boton.left && r.left < boton.right && r.bottom > boton.top && r.top < boton.bottom
+      )
+      return { sobra: caja ? caja.scrollWidth - caja.clientWidth : -1, pisa }
+    })
+    assert.deepEqual(medidas, { sobra: 0, pisa: false }, idioma)
+    await p.context().close()
   }
 })
