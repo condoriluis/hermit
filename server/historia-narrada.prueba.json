@@ -1,0 +1,124 @@
+{
+  "vertical": {
+    "guion": "# Cancelé la boda\n\nCancelé la boda de mi hermana dos días antes. Y volvería a hacerlo.\n\nTodo empezó en la cocina de mi madre, un martes por la noche. Buscaba azúcar y encontré un sobre con mi nombre. Dentro había un recibo por casi cinco mil dólares. Era el dinero de la universidad de mi hijo.\n\nLe escribí a Julia esa misma noche. Me dijo que era un préstamo, que no hiciera un drama.\n\nEntonces miré la firma. No era la de mi hermana: era la mía. Alguien la había copiado letra por letra, con paciencia.\n\nLlamé al salón y lo cancelé todo. Julia todavía no me habla. Mi hijo empieza las clases en marzo.\n",
+    "escenas": {
+      "formato": "vertical",
+      "origen": "ficcion",
+      "tono": "hogar",
+      "portada_titulo": "Cancelé su boda",
+      "escenas": [
+        { "palabra": "Cancelé la boda", "trato": "objeto", "dibujo": "anillo" },
+        { "palabra": "Todo empezó", "trato": "lugar", "dibujo": "ventana", "rotulo": "La cocina de mi madre" },
+        { "palabra": "encontré un sobre", "trato": "objeto", "dibujo": "carta", "rotulo": "Llevaba mi nombre" },
+        {
+          "palabra": "recibo",
+          "trato": "cifra",
+          "arriba": "Retiro",
+          "cifra": "$4.800",
+          "pie": "Los ahorros de mi hijo"
+        },
+        {
+          "palabra": "Le escribí",
+          "trato": "mensaje",
+          "con": "Julia",
+          "mensajes": [
+            { "de": "yo", "texto": "Encontré el recibo. ¿Qué hiciste con ese dinero?" },
+            { "de": "otro", "texto": "Es un préstamo", "palabra": "préstamo" },
+            {
+              "de": "otro",
+              "texto": "No hagas un drama, te lo devuelvo después de la boda",
+              "palabra": "que no hiciera"
+            }
+          ]
+        },
+        { "palabra": "Entonces miré", "trato": "giro", "frase": "La firma era la mía" },
+        {
+          "palabra": "Alguien la había",
+          "trato": "persona",
+          "dibujo": "mesa",
+          "personas": [{ "pelo": "recogido", "ropa": "clara" }]
+        },
+        {
+          "palabra": "Llamé al salón",
+          "trato": "lugar",
+          "material": [{ "foto": "fuentes/material/salon.png", "origen": "usuario" }]
+        },
+        {
+          "palabra": "Julia todavía",
+          "trato": "persona",
+          "dibujo": "puerta",
+          "pose": "pie",
+          "personas": [{ "pelo": "largo", "ropa": "acento" }, { "pelo": "corto", "ropa": "oscura" }]
+        }
+      ]
+    }
+  },
+  "horizontal": {
+    "guion": "# El vecino del cuarto piso\n\nMi vecino llevaba once años saludándome y nadie más lo veía. Yo tampoco lo habría creído.\n\nLo conocí en la calle de atrás, cargando una maleta vieja. Siempre a la misma hora, siempre con el mismo abrigo. Una noche la dejó frente a mi puerta y se fue sin decir nada.\n\nLe pregunté a la portera por él. Me contestó que en el cuarto piso no vive nadie desde el incendio.\n\nAbrí la maleta. Dentro estaban mis propias cartas, todas sin abrir. Las que le mandé a mi padre durante once años.\n\nNo era un fantasma. Era él, y no supo cómo decírmelo. Ahora subo cada domingo al cuarto piso y llamo a la puerta.\n",
+    "hilo": "Trabajo de noche y casi no hablo con nadie de mi edificio. Hay un señor que me saluda cada vez que salgo. Hace poco dejó una maleta en mi entrada con todas las cartas que yo le había escrito a mi papá.\n",
+    "post": {
+      "subreddit": "r/HistoriasDePrueba",
+      "autor": "u/cuenta_de_prueba",
+      "tiempo": "hace 3 d",
+      "titulo": "Mi vecino me saludó once años y resultó ser mi padre",
+      "votos": "812",
+      "comentarios": "96",
+      "enlace": "https://example.com/hilo-de-prueba"
+    },
+    "escenas": {
+      "formato": "horizontal",
+      "origen": "hilo",
+      "tono": "frio",
+      "portada_titulo": "El vecino del cuarto",
+      "escenas": [
+        {
+          "palabra": "Mi vecino",
+          "trato": "persona",
+          "dibujo": "puerta",
+          "personas": [{ "pelo": "capucha", "ropa": "oscura" }]
+        },
+        {
+          "palabra": "en la calle",
+          "trato": "lugar",
+          "material": [
+            { "clip": "fuentes/material/calle.mp4", "origen": "usuario" },
+            { "foto": "fuentes/material/salon.png", "origen": "usuario", "foco": [0.7, 0.4] }
+          ],
+          "rotulo": "La calle de atrás"
+        },
+        { "palabra": "misma hora", "trato": "cifra", "cifra": "22:14", "pie": "Todas las noches" },
+        { "palabra": "Una noche", "trato": "objeto", "dibujo": "maleta", "rotulo": "Frente a mi puerta" },
+        {
+          "palabra": "Le pregunté",
+          "trato": "mensaje",
+          "con": "Portera",
+          "mensajes": [
+            { "de": "yo", "texto": "¿Quién vive en el cuarto piso?" },
+            { "de": "otro", "texto": "Nadie, desde el incendio", "palabra": "no vive" }
+          ]
+        },
+        {
+          "palabra": "Abrí la maleta",
+          "trato": "objeto",
+          "material": [{ "foto": "fuentes/material/cartas.png", "origen": "ia" }],
+          "rotulo": "Mis cartas, sin abrir"
+        },
+        {
+          "palabra": "a mi padre",
+          "trato": "cifra",
+          "cifra": "11",
+          "arriba": "Años",
+          "forma": "numero",
+          "pie": "Una carta cada mes"
+        },
+        {
+          "palabra": "No era un fantasma",
+          "trato": "giro",
+          "frase": "Era mi padre",
+          "material": [{ "foto": "fuentes/material/salon.png", "origen": "usuario" }]
+        },
+        { "palabra": "Ahora subo", "trato": "lugar", "dibujo": "camino" }
+      ]
+    }
+  }
+}
