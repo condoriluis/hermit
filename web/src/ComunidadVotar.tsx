@@ -3,10 +3,12 @@ import { mensaje } from '../../shared/errores.ts'
 import type { RoadmapComunidad } from '../../shared/types'
 import { api } from './api'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import './Comunidad.css'
 
 /** Qué sigue en el roadmap de myhermit.vercel.app: un voto por persona, que se puede cambiar. */
 export function Votar({ roadmap, onVoto }: { roadmap: RoadmapComunidad; onVoto(r: RoadmapComunidad): void }) {
+  const t = useTextos('comunidad')
   const [enviando, setEnviando] = useState('')
   const [error, setError] = useState('')
   const mas = Math.max(1, ...roadmap.metas.map((m) => m.votos))
@@ -26,8 +28,8 @@ export function Votar({ roadmap, onVoto }: { roadmap: RoadmapComunidad; onVoto(r
 
   return (
     <div className="com-votar">
-      <h3>Vota qué sigue</h3>
-      <p>Un voto por persona. Puedes cambiarlo cuando quieras.</p>
+      <h3>{t.votaQueSigue}</h3>
+      <p>{t.unVoto}</p>
       <ul>
         {roadmap.metas.map((m) =>
           m.hecha ? (
@@ -37,7 +39,7 @@ export function Votar({ roadmap, onVoto }: { roadmap: RoadmapComunidad; onVoto(r
                   <span>
                     <Icono de="palomita" /> {m.titulo}
                   </span>
-                  <em>Lista</em>
+                  <em>{t.metaLista}</em>
                 </span>
               </div>
             </li>

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { AvisoComunidad } from '../../shared/types'
 import { api } from './api'
 import { Cara, fechaLarga, hace, Icono } from './ComunidadBase'
+import { rico, useTextos } from './idioma'
 import { emitir } from './senales'
+import { textos } from './textos/index.ts'
 import './Comunidad.css'
 
 /** La campana: tus avisos, del más nuevo al más viejo. Al abrirla se marcan leídos; tocar uno abre su publicación. */
@@ -15,6 +17,7 @@ export function Avisos({
   onAbrir(id: string): void
   onLeidos(): void
 }) {
+  const t = useTextos('comunidad')
   const [abierta, setAbierta] = useState(false)
   const [lista, setLista] = useState<AvisoComunidad[] | null>(null)
   const [error, setError] = useState('')
@@ -48,20 +51,16 @@ export function Avisos({
 
   return (
     <div className="com-avisos" ref={caja}>
-      <button className={`com-campana${abierta ? ' on' : ''}`} title="Avisos" onClick={() => setAbierta(!abierta)}>
+      <button className={`com-campana${abierta ? ' on' : ''}`} title={t.avisos} onClick={() => setAbierta(!abierta)}>
         <Icono de="campana" />
         {sinLeer > 0 && <span className="com-campana-cuenta">{sinLeer > 99 ? '99+' : sinLeer}</span>}
       </button>
       {abierta && (
-        <div className="com-avisos-panel" role="dialog" aria-label="Avisos">
-          <div className="com-avisos-titulo">Avisos</div>
+        <div className="com-avisos-panel" role="dialog" aria-label={t.avisos}>
+          <div className="com-avisos-titulo">{t.avisos}</div>
           {error && <p className="com-avisos-nada">{error}</p>}
-          {lista === null && !error && <p className="com-avisos-nada">Cargando…</p>}
-          {lista?.length === 0 && (
-            <p className="com-avisos-nada">
-              Aún no tienes avisos. Te avisamos aquí cuando alguien comente, responda o le guste lo tuyo.
-            </p>
-          )}
+          {lista === null && !error && <p className="com-avisos-nada">{textos('base').cargando}</p>}
+          {lista?.length === 0 && <p className="com-avisos-nada">{t.sinAvisos}</p>}
           {!!lista?.length && (
             <div className="com-avisos-lista">
               {lista.map((a) => (
@@ -90,52 +89,18 @@ export function Avisos({
 
 /** Lo que dice cada aviso. */
 function fraseDe(a: AvisoComunidad) {
-  const quien = <strong>{a.de.nombre || 'Alguien'}</strong>
-  const sobre = <em>«{a.sobre}»</em>
-  if (a.tipo === 'comento')
-    return (
-      <>
-        {quien} comentó en {sobre}
-      </>
-    )
-  if (a.tipo === 'respondio')
-    return (
-      <>
-        {quien} respondió a tu comentario en {sobre}
-      </>
-    )
-  if (a.tipo === 'gusta')
-    return (
-      <>
-        A {quien} le gustó {sobre}
-      </>
-    )
-  if (a.tipo === 'gustaComentario')
-    return (
-      <>
-        A {quien} le gustó tu comentario en {sobre}
-      </>
-    )
-  if (a.tipo === 'estado')
-    return a.texto === 'hecha' ? (
-      <>
-        {quien} marcó hecha tu mejora {sobre}
-      </>
-    ) : (
-      <>
-        {quien} está haciendo tu mejora {sobre}
-      </>
-    )
+  const t = textos('comunidad')
+  const quien = <strong>{a.de.nombre || t.alguien}</strong>
+  const sobre = <em>{t.cita(a.sobre)}</em>
   if (a.tipo === 'reporte')
     return (
       <>
+        {/* texto-fijo: los reportes solo le llegan al creador */}
         {quien} reportó {a.comentario ? 'un comentario en ' : ''}
         {sobre}: {a.texto}
       </>
     )
-  return (
-    <>
-      {quien} publicó un anuncio: {sobre}
-    </>
-  )
+  const cual = a.tipo === 'estado' ? (a.texto === 'hecha' ? 'hecha' : 'haciendo') : a.tipo
+  // Un tipo que esta versión no conoce se dice como un anuncio.
+  return rico(t.aviso[cual] ?? t.aviso.anuncio, { quien: () => quien, sobre: () => sobre })
 }
