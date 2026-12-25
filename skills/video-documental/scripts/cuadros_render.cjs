@@ -9,7 +9,7 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { esAlfa, filtroDe } = require("../../video-base/scripts/con_material.cjs");
+const { clipsDe, conUltimo, esAlfa, filtroDe } = require("../../video-base/scripts/con_material.cjs");
 
 function ffmpeg(args) {
   return new Promise((listo, falla) => {
@@ -24,7 +24,9 @@ function ffmpeg(args) {
 module.exports = async ({ serveUrl, raiz }) => {
   const datos = JSON.parse(fs.readFileSync(path.join(raiz, "src", "edicion.json"), "utf8"));
   const destino = path.join(serveUrl, "public", "_cuadros");
-  const cola = datos.videos.map((v) => async () => {
+  // Los del estilo o, donde el usuario puso el suyo, ese.
+  const clips = clipsDe(raiz, datos);
+  const cola = clips.map((v) => async () => {
     const n = Math.max(1, v.f1 - v.f0);
     const origen = path.join(raiz, "public", v.src.split("?")[0]);
     const carpeta = path.join(destino, v.id);
@@ -32,13 +34,16 @@ module.exports = async ({ serveUrl, raiz }) => {
     const alfa = esAlfa(v);
     const ext = alfa ? "png" : "jpg";
     const color = await filtroDe(v, origen);
-    await ffmpeg([
+    const t = v.desde / datos.fps;
+    // Los del estilo ya vienen a los cuadros por segundo del video; el del usuario, no siempre.
+    const ritmo = v.encuadre ? `setpts=PTS-STARTPTS,fps=${datos.fps}` : "null";
+    await conUltimo(v, { ffmpeg, origen, carpeta, nombre: "00000.jpg", t, color }, () => ffmpeg([
       // El alfa de un VP9 solo sale con libvpx; el decodificador de FFmpeg lo tira.
       ...(alfa ? ["-c:v", "libvpx-vp9"] : []),
-      "-ss", (v.desde / datos.fps).toFixed(4), "-i", origen,
-      "-vf", `null${color}`, "-frames:v", String(n), "-threads", "2",
+      "-ss", t.toFixed(4), "-i", origen,
+      "-vf", `${ritmo}${color}`, "-frames:v", String(n), "-threads", "2",
       ...(alfa ? [] : ["-q:v", "3"]), "-start_number", "0", path.join(carpeta, `%05d.${ext}`),
-    ]);
+    ]));
     // Si el clip se acaba antes que su tramo, su último cuadro se queda (como hacía el video).
     const hechos = fs.readdirSync(carpeta).length;
     if (!hechos) throw new Error(`no salieron cuadros de ${v.src}`);
@@ -50,5 +55,5 @@ module.exports = async ({ serveUrl, raiz }) => {
   await Promise.all(Array.from({ length: hilos }, async () => {
     for (let tarea = cola.shift(); tarea; tarea = cola.shift()) await tarea();
   }));
-  console.log(`Cuadros de ${datos.videos.length} clips en ${((Date.now() - inicio) / 1000).toFixed(0)} s.`);
+  console.log(`Cuadros de ${clips.length} clips en ${((Date.now() - inicio) / 1000).toFixed(0)} s.`);
 };

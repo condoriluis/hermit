@@ -42,6 +42,8 @@ os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "scripts"))
 sys.path.insert(0, str(SKILL / "components"))
+import cambiados  # noqa: E402
+import plantilla  # noqa: E402
 from momentos import Reloj, con_imagenes, errores_mojibake, esperar_portada, hoja, leer, opcion, parar, pedir_portada  # noqa: E402
 
 CAMARA = RAIZ / "public" / "assets" / "media" / "cam_raw.mp4"
@@ -258,7 +260,10 @@ def main() -> None:
         print("  ⚠ " + a, flush=True)
     cama(m, p, reloj)
     reloj.paso("la edición…")
+    plantilla.al_dia(RAIZ, SKILL, "Documental.tsx")
     datos = director.armar(m, words, hecho, p)
+    # Las fotos y los clips que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.
+    cambiados.al_dia(RAIZ)
     # La portada de un render anterior no se pega a este: sale de este video, al final.
     (RAIZ / "portada.png").unlink(missing_ok=True)
     reloj.paso(f"render ({round(p['dur'] * 30)} cuadros)…")

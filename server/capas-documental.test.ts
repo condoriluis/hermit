@@ -779,7 +779,9 @@ test('las líneas medidas que no son capas editables salen como antes, aunque el
 
 test('documental: la composición monta las capas fundidas, corre lo movido y enciende las palabras de más', () => {
   const tsx = readFileSync(join(SKILL, 'plantilla', 'src', 'Documental.tsx'), 'utf8')
-  assert.match(tsx, /conCapas\(datos\.clips, ed, datos\.duracion\)/)
+  // Primero el material que cambió el usuario y, encima, sus palabras y sus tramos.
+  assert.match(tsx, /const \{ clips, videos \} = conTratamiento\(datos, ed\)/)
+  assert.match(tsx, /conCapas\(clips, ed, datos\.duracion\)/)
   assert.match(tsx, /leerEdicion\(staticFile\("edicion\.json"\)\)/)
   assert.match(tsx, /<Capas clips=\{vista\.clips\}/)
   assert.match(tsx, /correr\(tl, raiz\.current!, vista, datos\.fps\)/)

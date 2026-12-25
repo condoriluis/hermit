@@ -162,8 +162,9 @@ con sus palabras y sus tiempos, y las capas con nombre (las palabras grandes com
 páginas y tu cámara como material). Lo declara el director en `src/edicion.json` (`docs/agents/editor-declaracion.md`).
 La palabra grande y cada línea de subtítulos se editan ahí (sus palabras y su tramo): el Editor las guarda en
 `public/edicion.json` (`capas`), la plantilla las dibuja con ellas y `terminar.py` las renderiza; lo que no cabe baja de
-letra hasta el 70 % y, si ni así, se recorta y se avisa. La cita tecleada, el material y lo demás no: para eso, cambia
-`momentos.json` y vuelve a lanzar `hacer.py`.
+letra hasta el 70 % y, si ni así, se recorta y se avisa. También puede poner su foto o su clip en lugar de uno tuyo que
+va a cuadro completo, y sale con el mismo `look` (`material`; regla 5 de [`MATERIAL.md`](../video-base/MATERIAL.md)). La cita
+tecleada, las paredes, las páginas y lo demás no: para eso, cambia `momentos.json` y vuelve a lanzar `hacer.py`.
 
 Si el video necesita de verdad algo que no cabe en `momentos.json`, dilo al usuario: falta en el director.
 
