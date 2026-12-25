@@ -11,44 +11,88 @@ function reinicio(fecha: string, ahora: number): string {
   if (!Number.isFinite(minutos)) return 'Sin fecha de reinicio'
   if (minutos <= 0) return 'Pendiente de actualizar'
   const dias = Math.floor(minutos / 1440)
-  const horas = Math.floor(minutos % 1440 / 60)
+  const horas = Math.floor((minutos % 1440) / 60)
   if (dias) return `${dias} d${horas ? ` ${horas} h` : ''}`
   if (horas) return `${horas} h${minutos % 60 ? ` ${minutos % 60} min` : ''}`
   return `${minutos} min`
 }
 
 /** `sinPlan`: lo que se dice si no da límites. */
-function Cuenta({ id, nombre, ahora, sinPlan = 'El proveedor no informa límites del plan.' }: { id: string; nombre: string; ahora: number; sinPlan?: string }) {
+function Cuenta({
+  id,
+  nombre,
+  ahora,
+  sinPlan = 'El proveedor no informa límites del plan.'
+}: {
+  id: string
+  nombre: string
+  ahora: number
+  sinPlan?: string
+}) {
   const [limites, setLimites] = useState<LimitesClaude>()
   const [error, setError] = useState(false)
   useEffect(() => {
     let vigente = true
-    const leer = () => api<LimitesClaude>(`/api/${id}/limites`).then(
-      (datos) => { if (vigente) { setLimites(datos); setError(false) } },
-      () => { if (vigente) setError(true) },
-    )
+    const leer = () =>
+      api<LimitesClaude>(`/api/${id}/limites`).then(
+        (datos) => {
+          if (vigente) {
+            setLimites(datos)
+            setError(false)
+          }
+        },
+        () => {
+          if (vigente) setError(true)
+        }
+      )
     void leer()
     const reloj = setInterval(leer, 60_000)
-    return () => { vigente = false; clearInterval(reloj) }
+    return () => {
+      vigente = false
+      clearInterval(reloj)
+    }
   }, [id])
   return (
     <span className="context-provider">
-      {error ? <span className="context-limit-note">No se pudieron consultar los límites.</span>
-        : !limites ? <span className="context-limit-note">Consultando límites…</span>
-        : limites.llave ? <span className="context-limit-note">Pagas con tu llave de API: se cobra por uso y no hay límites del plan. Para verlos, cambia a «Tu suscripción» en Opciones → Agentes.</span>
-        : !limites.ventanas.length ? <span className="context-limit-note">{sinPlan}</span>
-        : limites.ventanas.map((v) => {
+      {error ? (
+        <span className="context-limit-note">No se pudieron consultar los límites.</span>
+      ) : !limites ? (
+        <span className="context-limit-note">Consultando límites…</span>
+      ) : limites.llave ? (
+        <span className="context-limit-note">
+          Pagas con tu llave de API: se cobra por uso y no hay límites del plan. Para verlos, cambia a «Tu suscripción»
+          en Opciones → Agentes.
+        </span>
+      ) : !limites.ventanas.length ? (
+        <span className="context-limit-note">{sinPlan}</span>
+      ) : (
+        limites.ventanas.map((v) => {
           const queda = Math.max(0, Math.min(100, 100 - v.uso))
           return (
             <span className={`context-limit ${queda <= 10 ? 'agotandose' : ''}`} key={v.nombre}>
-              <span className="context-limit-heading"><span>{v.nombre.replace('Sesión de 5 horas', 'Sesión')}</span><b>{Math.round(queda)}% disponible</b></span>
-              <span className="context-limit-bar" role="meter" aria-label={`${nombre}: ${v.nombre}, disponible`} aria-valuenow={queda} aria-valuemin={0} aria-valuemax={100}>
+              <span className="context-limit-heading">
+                <span>{v.nombre.replace('Sesión de 5 horas', 'Sesión')}</span>
+                <b>{Math.round(queda)}% disponible</b>
+              </span>
+              <span
+                className="context-limit-bar"
+                role="meter"
+                aria-label={`${nombre}: ${v.nombre}, disponible`}
+                aria-valuenow={queda}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
                 <span style={{ width: `${queda}%` }} />
               </span>
-              {v.reinicia && <span className="context-limit-reset" title={new Date(v.reinicia).toLocaleString(IDIOMA)}>↻ Se restablece en {reinicio(v.reinicia, ahora)}</span>}
+              {v.reinicia && (
+                <span className="context-limit-reset" title={new Date(v.reinicia).toLocaleString(IDIOMA)}>
+                  ↻ Se restablece en {reinicio(v.reinicia, ahora)}
+                </span>
+              )}
             </span>
           )
-        })}
+        })
+      )}
     </span>
   )
 }
@@ -74,7 +118,11 @@ export function LimitesContexto({ proveedor }: { proveedor: Proveedor }) {
         id={proveedor}
         nombre={NOMBRE_AGENTE[proveedor]}
         ahora={ahora}
-        sinPlan={proveedor === 'opencode' ? 'Sin OpenCode Go: el uso gratis tiene un tope que OpenCode no publica ni deja ver, y es de tu computadora: cambiar de cuenta no lo repone. Al acabarse, vuelve solo en unas horas o al día siguiente. Los modelos de pago se cobran de tu saldo.' : undefined}
+        sinPlan={
+          proveedor === 'opencode'
+            ? 'Sin OpenCode Go: el uso gratis tiene un tope que OpenCode no publica ni deja ver, y es de tu computadora: cambiar de cuenta no lo repone. Al acabarse, vuelve solo en unas horas o al día siguiente. Los modelos de pago se cobran de tu saldo.'
+            : undefined
+        }
       />
     </span>
   )
@@ -86,7 +134,13 @@ const CUENTAS_A_LA_VISTA = 5
 const DIARIO_GRATIS = 50
 const LITE = 10
 const horaFlow = (ms: number) => new Date(ms).toLocaleTimeString(IDIOMA, { hour: '2-digit', minute: '2-digit' })
-const MOTIVO: Record<NonNullable<CuentaEnFlow['descansa']>['motivo'], string> = { creditos: 'Sin créditos', frenada: 'Flow la frenó', sesion: 'Sin sesión', navegador: 'Fallo del navegador', limite: 'Límite de imágenes' }
+const MOTIVO: Record<NonNullable<CuentaEnFlow['descansa']>['motivo'], string> = {
+  creditos: 'Sin créditos',
+  frenada: 'Flow la frenó',
+  sesion: 'Sin sesión',
+  navegador: 'Fallo del navegador',
+  limite: 'Límite de imágenes'
+}
 
 function CuentaFlow({ c }: { c: CuentaEnFlow }) {
   const s = c.saldo
@@ -99,17 +153,24 @@ function CuentaFlow({ c }: { c: CuentaEnFlow }) {
       : !q && c.errorLeer
         ? `Sin leer: ${FALLO_LECTURA[c.errorLeer.motivo]}${c.errorLeer.proximo > Date.now() ? ` · reintenta ${horaFlow(c.errorLeer.proximo)}` : ''}`
         : q?.piso
-        ? `↻ Se renovaron a las ${horaFlow(s!.renueva!)}: por leer`
-        : s?.renueva
-          ? `↻ Se renuevan a las ${horaFlow(s.renueva)}`
-          : ''
+          ? `↻ Se renovaron a las ${horaFlow(s!.renueva!)}: por leer`
+          : s?.renueva
+            ? `↻ Se renuevan a las ${horaFlow(s.renueva)}`
+            : ''
   return (
     <span className={`context-limit ${c.descansa || (q && !q.piso && q.creditos < LITE) ? 'agotandose' : ''}`}>
       <span className="context-limit-heading" title={c.correo}>
         <span className="una-linea">{c.correo.replace(/@gmail\.com$/, '')}</span>
         <b>{!q ? 'sin leer' : q.piso ? `mínimo ${q.creditos}` : `${q.creditos} créditos`}</b>
       </span>
-      <span className="context-limit-bar" role="meter" aria-label={`${c.correo}: créditos de Flow`} aria-valuenow={Math.round(queda)} aria-valuemin={0} aria-valuemax={100}>
+      <span
+        className="context-limit-bar"
+        role="meter"
+        aria-label={`${c.correo}: créditos de Flow`}
+        aria-valuenow={Math.round(queda)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
         <span style={{ width: `${queda}%` }} />
       </span>
       {nota && <span className="context-limit-reset">{nota}</span>}
@@ -128,7 +189,8 @@ export function FlowEnUso({ delChat }: { delChat?: GastoFlow }) {
   useEffect(() => void api<EstadoFlow>('/api/flow').then(setE, () => {}), [])
   // Al abrirse se leen las que nunca se leyeron y las que ya se reiniciaron (su número venció), igual que en Opciones.
   useEffect(() => {
-    if (e?.cuentas.some((c) => !c.queda || c.queda.piso)) void api<EstadoFlow>('/api/flow/saldos', { faltan: true }).then(setE, () => {})
+    if (e?.cuentas.some((c) => !c.queda || c.queda.piso))
+      void api<EstadoFlow>('/api/flow/saldos', { faltan: true }).then(setE, () => {})
   }, [cargado])
   useEffect(() => {
     if (!e?.leyendo) return
@@ -146,7 +208,11 @@ export function FlowEnUso({ delChat }: { delChat?: GastoFlow }) {
         {e.leyendo ? (
           <span className="context-limit-note">Leyendo…</span>
         ) : (
-          <button className="link small" title="Abre el Flow de cada cuenta, sin ventana, y lee cuánto le queda. No gasta." onClick={() => void api<EstadoFlow>('/api/flow/saldos', { faltan: false }).then(setE, () => {})}>
+          <button
+            className="link small"
+            title="Abre el Flow de cada cuenta, sin ventana, y lee cuánto le queda. No gasta."
+            onClick={() => void api<EstadoFlow>('/api/flow/saldos', { faltan: false }).then(setE, () => {})}
+          >
             Actualizar
           </button>
         )}
@@ -155,7 +221,12 @@ export function FlowEnUso({ delChat }: { delChat?: GastoFlow }) {
         {e.porLeer && !e.quedan ? 'Créditos por leer' : `${e.porLeer ? 'Al menos ' : 'Quedan '}${e.quedan} créditos`}
       </span>
       <span className="context-limit-note">
-        {clips ? `${e.porLeer ? 'Al menos' : 'Alcanzan para'} ${clips} ${clips === 1 ? 'clip' : 'clips'} en Lite` : e.porLeer ? 'Créditos por leer' : 'No alcanzan para un clip en Lite'} · {e.cuentas.length === 1 ? '1 cuenta' : `${e.cuentas.length} cuentas`}
+        {clips
+          ? `${e.porLeer ? 'Al menos' : 'Alcanzan para'} ${clips} ${clips === 1 ? 'clip' : 'clips'} en Lite`
+          : e.porLeer
+            ? 'Créditos por leer'
+            : 'No alcanzan para un clip en Lite'}{' '}
+        · {e.cuentas.length === 1 ? '1 cuenta' : `${e.cuentas.length} cuentas`}
         {sinLeer ? ` · ${sinLeer} sin leer` : ''}
         {delChat?.videos ? (
           <>
@@ -167,7 +238,11 @@ export function FlowEnUso({ delChat }: { delChat?: GastoFlow }) {
       {orden.slice(0, CUENTAS_A_LA_VISTA).map((c) => (
         <CuentaFlow key={c.correo} c={c} />
       ))}
-      {orden.length > CUENTAS_A_LA_VISTA && <span className="context-limit-note">Y {orden.length - CUENTAS_A_LA_VISTA} cuentas más, en Opciones → Google Flow.</span>}
+      {orden.length > CUENTAS_A_LA_VISTA && (
+        <span className="context-limit-note">
+          Y {orden.length - CUENTAS_A_LA_VISTA} cuentas más, en Opciones → Google Flow.
+        </span>
+      )}
     </span>
   )
 }

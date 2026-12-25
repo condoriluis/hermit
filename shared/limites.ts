@@ -25,12 +25,12 @@ export function avisoDeVideos(trabajando: number, nuevos = 1, ctx: ContextoAviso
   if (total <= VIDEOS_SIN_AVISO) return
 
   const ya =
-    trabajando === 1 ? 'Ya hay 1 video trabajando'
-    : trabajando ? `Ya hay ${trabajando} videos trabajando`
-    : `Son ${total} videos`
-  const conteo = trabajando
-    ? ` y con ${nuevos === 1 ? 'este' : 'estos'} serían ${total}`
-    : ''
+    trabajando === 1
+      ? 'Ya hay 1 video trabajando'
+      : trabajando
+        ? `Ya hay ${trabajando} videos trabajando`
+        : `Son ${total} videos`
+  const conteo = trabajando ? ` y con ${nuevos === 1 ? 'este' : 'estos'} serían ${total}` : ''
 
   const base = `${ya}${conteo}. Con más de ${VIDEOS_SIN_AVISO} a la vez, la computadora puede ir lenta y el audio puede tardar bastante más`
   const { ramLibreMb, ramTotalMb } = ctx
