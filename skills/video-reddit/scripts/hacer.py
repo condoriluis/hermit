@@ -42,6 +42,7 @@ from comp import FPS  # noqa: E402
 import dibujos  # noqa: E402
 import director  # noqa: E402
 import escenas as de_escenas  # noqa: E402
+import monetizar  # noqa: E402
 
 _args = sys.argv[1:]
 _en = _args[_args.index("--en") + 1] if "--en" in _args[:-1] else ""
@@ -546,6 +547,8 @@ def leer_escenas() -> tuple[dict, list[str]]:
     if formato not in FORMATOS:
         return datos, [*errores, f'`formato` «{formato}»: va "vertical" u "horizontal"']
     datos["post"] = leer_post_real(str(datos.get("origen")), errores)
+    if not isinstance(datos.get("monetizar", False), bool):
+        errores.append("`monetizar` es true (el video dura de 65 a 90 s) o se quita")
     forma = de_escenas.revisar(datos, PROYECTO, *FORMATOS[formato], con_post=bool(datos["post"]))
     errores += forma
     if not (PROYECTO / "guion.md").exists():
@@ -650,6 +653,9 @@ def main() -> None:
     if not voz and not revisa:
         errores.append("falta la voz en fuentes/voz/*.wav (VOZ.md de video-base)")
     parar(errores, "Historia narrada")
+    para_monetizar = datos.get("monetizar") is True
+    if para_monetizar:
+        monetizar.antes(len(palabras_de(texto_guion(PROYECTO))), voz, portada=(formato_arg or datos.get("formato", "vertical")) == "vertical")
     if revisa:
         print("✓ revisión: la historia está completa" + ("" if voz else "; falta la voz en fuentes/voz/")
               + ("; ya puedes lanzar hacer.py de fondo" if voz else ""))
@@ -738,6 +744,8 @@ def main() -> None:
         (PROYECTO / "portada.jpg").unlink(missing_ok=True)
     if destino.is_dir() and not any(destino.iterdir()):
         destino.rmdir()
+    if para_monetizar:
+        monetizar.al_final(final)
     reloj.listo(final, [hoja_png])
 
 

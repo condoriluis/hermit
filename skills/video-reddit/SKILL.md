@@ -47,6 +47,9 @@ Alguien cuenta algo que le pasó y uno necesita saber cómo acaba. Lo sostienen 
 - **El final** cierra: qué pasó y qué piensa quien narra. La última frase puede dejar una pregunta de verdad, no un «sígueme».
 - Frases cortas, para oírse. De 65 a 90 s es una buena medida; si el mensaje trae `Duración:`, esa manda
   ([`DURACION.md`](../video-base/DURACION.md)), a unas tres palabras por segundo.
+- **Con `Duración: 65 a 90 s`** (para monetizar), de 200 a 230 palabras y `"monetizar": true` junto a `formato`:
+  `--revisa` avisa si el guion no da para eso antes de pedir la voz, y `hacer.py` para si la voz o el video terminado no
+  duran de 65 a 90 s. Lo que crece es la historia (un hecho, una consecuencia), no las pausas.
 
 ## Las escenas: `escenas.json`
 
