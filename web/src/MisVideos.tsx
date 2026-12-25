@@ -302,10 +302,15 @@ export function VideoDe({
         <span
           className={`video-marco${video.vertical === undefined ? '' : video.vertical ? ' vertical' : ' horizontal'}`}
         >
-          {/* La portada del episodio (en horizontal, la miniatura de YouTube) tapa el video hasta que pasas el ratón;
-              sin ella, su primer cuadro en pequeño (`&cuadro`). Solo entonces se baja el video. */}
+          {/* La portada del episodio (en horizontal, la miniatura de YouTube), en pequeño, tapa el video hasta que pasas
+              el ratón; sin ella, su primer cuadro en pequeño (`&cuadro`). Solo entonces se baja el video. */}
           {video.portada && (
-            <img className="video-portada" src={urlPieza(video.portada, { t: Math.round(video.t) })} alt="" />
+            <img
+              className="video-portada"
+              src={urlPieza(video.portada, { previa: true, t: Math.round(video.t) })}
+              alt=""
+              loading="lazy"
+            />
           )}
           <video
             src={video.src}

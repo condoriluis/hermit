@@ -51,11 +51,11 @@ export function MisPresentaciones({ cards, sessions }: { cards: Card[]; sessions
  */
 function PresentacionDe({ presentacion, onVer }: { presentacion: PresentacionHecha; onVer(src: string): void }) {
   const [borrar, setBorrar] = useState(false)
-  const portada = presentacion.portada ? urlPieza(presentacion.portada, { t: Math.round(presentacion.t) }) : undefined
+  const t = Math.round(presentacion.t)
   const abrir = () => {
     if (presentacion.sessionId)
       location.hash = `/s/${presentacion.sessionId}/${encodeURIComponent(presentacion.archivo)}`
-    else if (portada) onVer(portada)
+    else if (presentacion.portada) onVer(urlPieza(presentacion.portada, { t }))
   }
   return (
     <div className="pieza-card">
@@ -79,7 +79,11 @@ function PresentacionDe({ presentacion, onVer }: { presentacion: PresentacionHec
       )}
       <button className="presentacion-tile" title={presentacion.sessionId ? 'Abrir su hilo' : 'Verla'} onClick={abrir}>
         <span className="presentacion-marco">
-          {portada ? <img src={portada} alt="" loading="lazy" /> : <Icono de="diapositivas" />}
+          {presentacion.portada ? (
+            <img src={urlPieza(presentacion.portada, { previa: true, t })} alt="" loading="lazy" />
+          ) : (
+            <Icono de="diapositivas" />
+          )}
         </span>
         <span className="pieza-titulo">{presentacion.titulo}</span>
         <span className="pieza-dato">{fechaCorta(presentacion.t)}</span>
