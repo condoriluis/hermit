@@ -601,22 +601,36 @@ def enlazar(origen: Path, destino: Path) -> None:
         shutil.copy2(origen, destino)
 
 
-def portada(final: Path, datos: dict, escenas: list[dict], alto: int, ancho: int) -> None:
+def sin_subtitulo(e: dict, subs: list) -> float | None:
+    """Un segundo de la escena, ya entrada, en que nadie habla: el cuadro sale sin subtítulo."""
+    t, fin = e["t0"] + 0.5, e["t1"] - 0.05
+    for g in subs:
+        if g[-1][1] <= t:
+            continue
+        if g[0][0] - t >= 3 / FPS:
+            break
+        t = g[-1][1]
+    else:
+        return t + 2 / FPS if fin - t >= 3 / FPS else None
+    return t + 2 / FPS if t + 3 / FPS <= fin else None
+
+
+def portada(final: Path, datos: dict, escenas: list[dict], subs: list, ancho: int, alto: int) -> None:
     """
     La portada (PORTADA.md): la que dejó el agente o la de respaldo, un cuadro de la escena más fuerte (un lugar, una
-    persona o un objeto sin texto encima, después del arranque) con el título en la letra y el color de su tono. En
-    vertical va de primer fotograma; en horizontal es la miniatura, aparte.
+    persona o un objeto sin texto encima y, si hay una pausa, sin subtítulo) con el título en la letra y el color de su
+    tono. En vertical va de primer fotograma; en horizontal es la miniatura, aparte.
     """
     img = primer("portada.png", "public/portada.png", "portada/portada.png", "portada/portada.jpg")
     if not img:
         img, tono = PROYECTO / "portada.png", datos["tono"]
-        limpias = [e for e in escenas if e["trato"] in ("persona", "lugar", "objeto") and e["t1"] - e["t0"] > 0.8]
         # Con la tarjeta del hilo sobre la primera escena, el cuadro sale de otra. Sin rótulo antes que con él.
-        limpias = sorted(limpias, key=lambda e: (bool(datos.get("post")) and e["t0"] < T_TARJETA, bool(e.get("rotulo")), e["trato"] != "persona"))
-        e = (limpias or escenas)[0]
-        # Pasada la entrada de la escena, y en un cuadro que no es la portada misma.
+        limpias = [e for e in escenas if e["trato"] in ("persona", "lugar", "objeto") and e["t1"] - e["t0"] > 0.8
+                   and not (datos.get("post") and e["t0"] < T_TARJETA)]
+        limpias = sorted(limpias, key=lambda e: (bool(e.get("rotulo")), e["trato"] != "persona")) or escenas
+        t = next((t for e in limpias if not e.get("rotulo") and (t := sin_subtitulo(e, subs))), (limpias[0]["t0"] + limpias[0]["t1"]) / 2)
         subprocess.run(["node", str(BASE / "portada_sin_ia.mjs"), str(final), str(img), "--titulo", datos["portada_titulo"],
-                        "--t", f"{(e['t0'] + e['t1']) / 2:.2f}",
+                        "--t", f"{t:.2f}",
                         "--fuente", str(LETRAS / de_escenas.VOCES[de_escenas.VESTIDO[tono]["voz"]][1]), "--color", dibujos.TONOS[tono]["voz"],
                         *([] if alto > ancho else ["--horizontal"])], cwd=PROYECTO, check=False)
     if alto > ancho and img.exists():
@@ -700,7 +714,7 @@ def main() -> None:
 
     # 6. Portada, comprobación y la hoja para mirarlo de un vistazo
     reloj.paso("portada y revisión…")
-    portada(final, datos, escenas, alto, ancho)
+    portada(final, datos, escenas, subs, ancho, alto)
     r = subprocess.run(["node", str(BASE / "comprobar.mjs"), str(final), "--tamano", f"{ancho}x{alto}", "--negro-ok"],
                        capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
