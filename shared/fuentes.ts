@@ -28,7 +28,7 @@ export const FUENTES: Fuente[] = [
   { id: 'arimo', nombre: 'Arimo', familia: 'Arimo', ass: 'Arimo-Bold.ttf' },
   { id: 'bodoni', nombre: 'Bodoni Moda', familia: 'Bodoni Moda', ass: 'BodoniModa-Bold.ttf' },
   { id: 'caveat', nombre: 'Caveat', familia: 'Caveat', ass: 'Caveat-Bold.ttf' },
-  { id: 'archivo-var', nombre: 'Archivo', familia: 'Archivo', ass: 'Archivo-Bold.ttf' },
+  { id: 'archivo-var', nombre: 'Archivo', familia: 'Archivo', ass: 'Archivo-Bold.ttf' }
 ]
 
 const POR_ID = new Map(FUENTES.map((f) => [f.id, f]))
