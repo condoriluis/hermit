@@ -244,6 +244,7 @@ def lanzar_portada(m: dict, horizontal: bool) -> subprocess.Popen | None:
            f"big and doing what surprises. {adjuntas}")
     salida = RAIZ / "portada" / "ia.png"
     cmd = PY + [str(BASE / "portada_ia.py"), con, str(salida), "--titulo", texto, "--estilo", estilo, "--que", que,
+                "--idioma", idioma_de(m),
                 *[x for r in refs for x in ("--ref", str(r))], *(["--horizontal"] if horizontal else [])]
     salida.parent.mkdir(exist_ok=True)
     log = open(salida.parent / "ia.log", "w", encoding="utf-8")

@@ -5,17 +5,17 @@ fondo desde el principio, mientras se hacen la voz y el render: no mira el video
 referencias (el personaje del canal, el protagonista, las fotos que adjuntó el usuario). El pedido es el de PORTADA.md.
 
     python -B -X utf8 portada_ia.py <con> <salida.png> --titulo "<2 a 5 palabras>" --estilo "<del estilo>" \
-        --que "<qué se ve>" [--ref <imagen>]... [--horizontal]
+        --que "<qué se ve>" [--ref <imagen>]... [--horizontal] [--idioma en]
 
 `<con>`: `chatgpt` o un modelo de imagen de Flow («Nano Banana 2.1»). Deja `<salida>` ya a su tamaño: 1080×1920 en
 vertical (la portada que `portada.mjs` pega de primer cuadro) y 1280×720 en horizontal (la miniatura de YouTube), y
 junto a ella `<salida>.json` con cómo va: `{"estado": "generando" | "lista" | "fallo", "por": …, "gasto": …}`, que lee
-quien la espera. Sale con 0 si la dejó y con 1 si no, diciendo por qué en una línea: sin cuenta (`codex login status`
-≠ 0, o Flow sin cuentas), Flow pide confirmar los derechos de las referencias, o el proveedor falló. Quien la lanzó usa
-entonces su portada de respaldo. No gasta créditos de Flow (las imágenes son gratis); con ChatGPT gasta una imagen de la
+quien la espera. `--idioma` es el del título: `es-419` (sin él, ese) o `en`. Sale con 0 si la dejó y con 1 si no,
+diciendo por qué en una línea: sin cuenta (`codex login status` ≠ 0, o Flow sin cuentas), Flow pide confirmar los
+derechos de las referencias, o el proveedor falló. Quien la lanzó usa entonces su portada de respaldo. No gasta créditos de Flow (las imágenes son gratis); con ChatGPT gasta una imagen de la
 cuota del plan.
 
-Lanzarla otra vez con lo mismo (título, estilo, referencias, proveedor) no la pide de nuevo: si ya está, sale al
+Lanzarla otra vez con lo mismo (título, idioma, estilo, referencias, proveedor) no la pide de nuevo: si ya está, sale al
 momento, y si otra la está generando, la deja.
 """
 
@@ -32,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from disco import guardar_json  # noqa: E402
+from momentos import idioma_portada  # noqa: E402
 
 CHATGPT = "chatgpt"
 URL = os.environ.get("HERMIT_URL", "http://127.0.0.1:4848").rstrip("/")
@@ -39,12 +40,12 @@ URL = os.environ.get("HERMIT_URL", "http://127.0.0.1:4848").rstrip("/")
 TOPE = 8 * 60
 
 VERTICAL = ("a vertical {formato} cover image for a short video on TikTok and Instagram Reels. {estilo} {que} "
-            "Big bold title text in Spanish, exactly: \"{titulo}\" (keep every accent): HUGE condensed bold uppercase letters in two or three lines, filled with a bright saturated color (yellow, orange or red) with a very thick black outline and a hard drop shadow, slight energetic tilt, readable at thumbnail size. Keep the title and the main subject inside the central area: between 20% "
+            "Big bold title text in {idioma}, exactly: \"{titulo}\" (keep every accent): HUGE condensed bold uppercase letters in two or three lines, filled with a bright saturated color (yellow, orange or red) with a very thick black outline and a hard drop shadow, slight energetic tilt, readable at thumbnail size. Keep the title and the main subject inside the central area: between 20% "
             "and 66% of the height and between 20% and 75% of the width. The title in two or three lines, no wider than 55% of "
             "the image. The main subject complete (never cut by a straight edge), not too big: its bottom ends above 66% of "
             "the height. The edges are background only, no text near them. No other text, no logos, no watermarks, no "
             "borders, no UI.")
-HORIZONTAL = ("a horizontal {formato} thumbnail for a YouTube video. {estilo} {que} Big bold title text in Spanish, exactly: "
+HORIZONTAL = ("a horizontal {formato} thumbnail for a YouTube video. {estilo} {que} Big bold title text in {idioma}, exactly: "
               "\"{titulo}\" (keep every accent): HUGE condensed bold uppercase letters in two or three lines, filled with a bright saturated color (yellow, orange or red) with a very thick black outline and a hard drop shadow, slight energetic tilt, readable at thumbnail size. "
               "The title on one side, in two or three lines, no wider than 45% of the image; the main subject on the other "
               "side, complete (never cut by a straight edge). Keep the title and the main subject between 15% and 85% of the "
@@ -159,6 +160,7 @@ def main() -> None:
     args = sys.argv[1:]
     titulo, estilo, que = opcion(args, "--titulo"), opcion(args, "--estilo"), opcion(args, "--que")
     refs = [Path(r).resolve() for r in opcion(args, "--ref", True)]
+    idioma = idioma_portada((opcion(args, "--idioma", True) or ["es-419"])[-1])
     horizontal = "--horizontal" in args
     if horizontal:
         args.remove("--horizontal")
@@ -167,7 +169,11 @@ def main() -> None:
     con, salida = args[0], Path(args[1]).resolve()
     refs = [r for r in refs if r.is_file()]
     estado = salida.with_name(salida.name + ".json")
-    huella = json.dumps([con, titulo, estilo, que, horizontal, [[str(r), r.stat().st_size, int(r.stat().st_mtime)] for r in refs]], ensure_ascii=False)
+    datos = [con, titulo, estilo, que, horizontal, [[str(r), r.stat().st_size, int(r.stat().st_mtime)] for r in refs]]
+    # El español no se apunta: así la clave es la de antes de que hubiera idiomas, y una portada ya hecha no se pide otra vez.
+    if idioma != "Spanish":
+        datos.append(idioma)
+    huella = json.dumps(datos, ensure_ascii=False)
     firma = hashlib.sha1(huella.encode()).hexdigest()
     antes = {}
     try:
@@ -193,7 +199,7 @@ def main() -> None:
             destino = trabajo / f"ref-{k + 1}.png"
             ffmpeg_o_falla("-i", str(r), "-frames:v", "1", "-vf", "scale='min(1024,iw)':-2", str(destino))
             listas.append(destino)
-        cuerpo = (HORIZONTAL if horizontal else VERTICAL).format(formato="{tam}", estilo=estilo.strip(), que=que.strip(), titulo=titulo)
+        cuerpo = (HORIZONTAL if horizontal else VERTICAL).format(formato="{tam}", estilo=estilo.strip(), que=que.strip(), titulo=titulo, idioma=idioma)
         if con == CHATGPT:
             crudo, gasto = con_chatgpt(cuerpo, listas, horizontal, trabajo)
         else:
