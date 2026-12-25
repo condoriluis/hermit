@@ -8,18 +8,18 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
 - `v0.8.0-alpha.4` sobre `123951e` (`desarrollo`), 2026-12-21: Spec 14 completa (#13).
 - En `desarrollo`, con su etiqueta pendiente (las crea el dueño):
 
-  | Etiqueta          | Sobre     | Qué trae                                                                      |
-  | ----------------- | --------- | ----------------------------------------------------------------------------- |
-  | `v0.8.0-alpha.5`  | `62b0a76` | Specs 4, 5, 9, 11, 21, 15 y 22                                                |
-  | `v0.8.0-alpha.6`  | `f5f17e1` | Spec 12: una sola base de Python para los estilos de video                    |
-  | `v0.8.0-alpha.7`  | `6a46d8b` | Spec 7: escrituras seguras y sin ciclos entre módulos                         |
-  | `v0.8.0-alpha.8`  | `add8ea0` | Spec 23: una sola biblioteca de imágenes                                      |
-  | `v0.8.0-alpha.9`  | `fe048c5` | Spec 6: la seguridad                                                          |
-  | `v0.8.0-alpha.10` | `bffc903` | Spec 8: el servidor, en módulos                                               |
-  | `v0.8.0-alpha.11` | `c8cbd55` | Spec 19: las pantallas, desde 900×600                                         |
-  | `v0.8.0-alpha.12` | `3f73d80` | Spec 10: la web, en piezas y sin perder ediciones                             |
-  | `v0.8.0-alpha.13` | `5ee1552` | Spec 17: búsqueda y galerías rápidas; el aviso antes de cerrar (#528)         |
-  | `v0.8.0-alpha.14` | `7cca81b` | Spec 20: el chat del estudio sabe qué miras, y deshace el último turno        |
+  | Etiqueta          | Sobre     | Qué trae                                                               |
+  | ----------------- | --------- | ---------------------------------------------------------------------- |
+  | `v0.8.0-alpha.5`  | `62b0a76` | Specs 4, 5, 9, 11, 21, 15 y 22                                         |
+  | `v0.8.0-alpha.6`  | `f5f17e1` | Spec 12: una sola base de Python para los estilos de video             |
+  | `v0.8.0-alpha.7`  | `6a46d8b` | Spec 7: escrituras seguras y sin ciclos entre módulos                  |
+  | `v0.8.0-alpha.8`  | `add8ea0` | Spec 23: una sola biblioteca de imágenes                               |
+  | `v0.8.0-alpha.9`  | `fe048c5` | Spec 6: la seguridad                                                   |
+  | `v0.8.0-alpha.10` | `bffc903` | Spec 8: el servidor, en módulos                                        |
+  | `v0.8.0-alpha.11` | `c8cbd55` | Spec 19: las pantallas, desde 900×600                                  |
+  | `v0.8.0-alpha.12` | `3f73d80` | Spec 10: la web, en piezas y sin perder ediciones                      |
+  | `v0.8.0-alpha.13` | `5ee1552` | Spec 17: búsqueda y galerías rápidas; el aviso antes de cerrar (#528)  |
+  | `v0.8.0-alpha.14` | `7cca81b` | Spec 20: el chat del estudio sabe qué miras, y deshace el último turno |
 
 ## En curso
 
