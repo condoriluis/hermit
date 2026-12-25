@@ -29,10 +29,11 @@ module.exports = async ({ serveUrl, raiz }) => {
     const ext = alfa ? "png" : "jpg";
     const vel = v.velocidad && v.velocidad !== 1 ? Number(v.velocidad) : 1;
     const t = v.desde / datos.fps;
-    await conUltimo(v, { ffmpeg, origen, carpeta, nombre: "00000.jpg", t }, () => ffmpeg([
+    const color = await filtroDe(v, origen);
+    await conUltimo(v, { ffmpeg, origen, carpeta, nombre: "00000.jpg", t, color }, () => ffmpeg([
       ...(alfa ? ["-c:v", "libvpx-vp9"] : []),
       "-ss", t.toFixed(4), "-i", origen,
-      "-vf", `setpts=(PTS-STARTPTS)/${vel},fps=${datos.fps}${filtroDe(v)}`,
+      "-vf", `setpts=(PTS-STARTPTS)/${vel},fps=${datos.fps}${color}`,
       "-frames:v", String(n), "-threads", "2",
       ...(alfa ? [] : ["-q:v", "3"]), "-start_number", "0", path.join(carpeta, `%05d.${ext}`),
     ]));
