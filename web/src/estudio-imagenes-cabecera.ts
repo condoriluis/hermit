@@ -3,15 +3,15 @@
  * portada con sus dos botones en vez de la fila compacta), la forma con que empieza el filtro de la biblioteca
  * (`biblioteca-imagenes.ts`) y cuándo se pliega el compositor fijo.
  */
-import { IDIOMA } from '../../shared/idioma'
 import type { Forma } from './estudio-imagenes-tamano'
+import { textos } from './textos/index.ts'
 
 export type FiltroForma = 'todas' | Forma
 /** La biblioteca empieza enseñándolas todas, de cualquier forma. */
 export const FORMA_INICIAL: FiltroForma = 'todas'
 
 /** «1 imagen», «4 imágenes». */
-export const textoImagenes = (n: number) => `${n.toLocaleString(IDIOMA)} ${n === 1 ? 'imagen' : 'imágenes'}`
+export const textoImagenes = (n: number) => textos('imagenes').imagenes(n)
 
 /** Las del estudio más las de los chats; `undefined` mientras una de las dos no ha llegado. */
 export const totalBiblioteca = (estudio: number | undefined, chats: number | undefined) =>

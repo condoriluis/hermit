@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { primeraLinea } from '../../shared/errores.ts'
+import { type Dicho, ErrorConClave, errorDe, primeraLinea } from '../../shared/errores.ts'
 import {
   AJUSTES_EDICION_IMAGEN,
   ESTILOS_IMAGEN,
@@ -15,9 +15,9 @@ import { tipoDeArchivo } from '../../shared/flow.ts'
 import type { TrabajoFlow } from '../../shared/types.ts'
 import { moverProyectos } from '../borrar-hilo.ts'
 import { guardar } from '../disco.ts'
+import { falla } from '../http.ts'
 import { miniaturas } from '../miniaturas.ts'
 import type { almacenFlow } from './almacen.ts'
-import { hora, SIN_CUENTA } from './avisos.ts'
 import type { PromptPreparado, registroDeImagen } from './hilo-imagen.ts'
 
 /**
@@ -51,11 +51,12 @@ export interface MotoresEstudio {
   quitarFondo?(referencia: string, marcas: MarcaImagen[]): Promise<Uint8Array>
   registrar?: ReturnType<typeof registroDeImagen>
 }
-export type EncargoImagen = ImagenEstudio & {
-  estado: 'en-fila' | 'preparando' | 'generando' | 'error'
-  error?: string
-  paso?: PasoImagen
-}
+export type EncargoImagen = ImagenEstudio &
+  Dicho & {
+    estado: 'en-fila' | 'preparando' | 'generando' | 'error'
+    error?: string
+    paso?: PasoImagen
+  }
 /** Una imagen que se pide a la fila de Google Flow (`pedir`, en `index.ts`). */
 export type PedidoDeImagen = {
   tipo: 'imagen'
@@ -68,7 +69,7 @@ export type PedidoDeImagen = {
   cuadros: string[]
   estudio: EncargoImagen
 }
-type EnFila = Pick<TrabajoFlow, 'estado' | 'error'>
+type EnFila = Pick<TrabajoFlow, 'estado' | 'error' | 'clave' | 'datos'>
 type Registro = ReturnType<NonNullable<MotoresEstudio['registrar']>>
 /** Si la imagen la hace Google Flow, y no ChatGPT ni el recorte local. */
 const esDeFlow = ({ modelo }: ImagenEstudio) => modelo !== 'chatgpt' && modelo !== MODELO_RECORTE
@@ -116,7 +117,7 @@ export function estudioImagenes({
       return null
     }
   }
-  function guardarMetadatos({ estado, error, paso, ...imagen }: EncargoImagen) {
+  function guardarMetadatos({ estado, error, clave, datos, paso, ...imagen }: EncargoImagen) {
     const nombre = `${imagen.id}.json`
     guardar(join(estudio, nombre), JSON.stringify(imagen))
     metadatosEstudio.delete(nombre)
@@ -149,7 +150,7 @@ export function estudioImagenes({
    * Cierra el turno de la imagen en su chat. Si no se puede escribir (el disco lleno, el chat ya no está), se anota y nada
    * más: ni la imagen ni la cola dependen de eso, y suelto tumbaría el servidor.
    */
-  function cerrarTurno(registro: Registro, error?: string) {
+  function cerrarTurno(registro: Registro, error?: Dicho & { error: string }) {
     try {
       registro?.terminar(error)
     } catch (e) {
@@ -164,14 +165,14 @@ export function estudioImagenes({
     const { trabajo, registro } = enFlow
     enFlow = undefined
     retirar(trabajo)
-    cerrarTurno(registro, 'Cancelaste esta imagen.')
+    cerrarTurno(registro, errorDe(falla(409, 'imagenes', 'cancelada')))
     void procesarEstudio()
   }
 
   function pausaEstudio() {
     const calmaHasta = ajustes.calmaHasta ?? 0
     if (!calmaHasta || calmaHasta <= Date.now()) return undefined
-    return `Google Flow limitó temporalmente la generación. Prueba después de las ${hora(calmaHasta)} o elige ChatGPT.`
+    return falla(429, 'imagenes', 'pausa', calmaHasta)
   }
 
   /** La carpeta de trabajo de un pedido (`pedidos/<id>`), si `pedidos` es de verdad una carpeta y no un enlace a otra. */
@@ -210,10 +211,7 @@ export function estudioImagenes({
   }
 
   function moverImagenesDelHilo(plan: ReturnType<typeof archivosDelHilo>) {
-    if (plan.ocupado)
-      throw new Error(
-        'Espera a que terminen las imágenes de este chat, o cancela en Imágenes las que esperan, antes de eliminarlas.'
-      )
+    if (plan.ocupado) throw falla(409, 'imagenes', 'chatOcupado')
     const movidas = moverProyectos(plan.archivos)
     return {
       restaurar: movidas.restaurar,
@@ -235,8 +233,9 @@ export function estudioImagenes({
       encargos.delete(actual.id)
     } else {
       actual.estado = 'error'
-      actual.error = primeraLinea(error)
-      cerrarTurno(registro, actual.error)
+      const dicho = { ...errorDe(error), error: primeraLinea(error) }
+      Object.assign(actual, dicho)
+      cerrarTurno(registro, dicho)
       const errores = [...encargos.values()].filter((p) => p.estado === 'error')
       for (const anterior of errores.slice(0, -12)) encargos.delete(anterior.id)
     }
@@ -256,7 +255,11 @@ export function estudioImagenes({
         actual,
         registro,
         referencia,
-        hecha ? undefined : new Error(trabajo.error || 'Google Flow no terminó la imagen.')
+        hecha
+          ? undefined
+          : trabajo.error
+            ? new ErrorConClave(trabajo.error, trabajo)
+            : falla(502, 'imagenes', 'flowSinTerminar')
       )
     } finally {
       enFlow = undefined
@@ -288,15 +291,14 @@ export function estudioImagenes({
           }
           registro = motores?.registrar?.(base, actual)
           const pausa = !chatgpt && !recorte && pausaEstudio()
-          if (pausa) throw new Error(pausa)
-          if (!chatgpt && !recorte && !cuentas().length) throw new Error(SIN_CUENTA)
+          if (pausa) throw pausa
+          if (!chatgpt && !recorte && !cuentas().length) throw falla(409, 'imagenes', 'sinCuenta')
           const salida = join(estudio, `${id}.jpg`)
           if (recorte) {
             actual.estado = 'generando'
             actual.paso = 'recortar'
             const bytes = await motores!.quitarFondo!(join(estudio, `${origen}.jpg`), marcas ?? [])
-            if (bytes[0] !== 0x89 || tipoDeArchivo(bytes) !== 'imagen')
-              throw new Error('El recorte no devolvió un PNG válido.')
+            if (bytes[0] !== 0x89 || tipoDeArchivo(bytes) !== 'imagen') throw falla(502, 'imagenes', 'recorteInvalido')
             actual.paso = 'guardar'
             guardar(salida, bytes)
             guardar(`${salida}.huella`, MODELO_RECORTE)
@@ -309,7 +311,7 @@ export function estudioImagenes({
             actual.estado = 'preparando'
             actual.paso = 'referencia'
             const bytes = await readFile(join(estudio, `${origen}.jpg`))
-            if (tipoDeArchivo(bytes) !== 'imagen') throw new Error('La imagen original no está disponible.')
+            if (tipoDeArchivo(bytes) !== 'imagen') throw falla(409, 'imagenes', 'sinOriginal')
             referencia = join(carpetaPedido, bytes[0] === 0x89 ? 'original.png' : 'original.jpg')
             guardar(referencia, bytes)
           }
@@ -342,13 +344,13 @@ export function estudioImagenes({
           if (chatgpt) {
             actual.paso = 'generar'
             const bytes = await motores!.chatgpt(texto, formato, carpetaPedido, referencia)
-            if (tipoDeArchivo(bytes) !== 'imagen') throw new Error('ChatGPT devolvió un archivo de imagen inválido.')
+            if (tipoDeArchivo(bytes) !== 'imagen') throw falla(502, 'imagenes', 'chatgptInvalida')
             actual.paso = 'guardar'
             guardar(salida, bytes)
             guardar(`${salida}.huella`, 'chatgpt')
           } else {
             const pausa = pausaEstudio()
-            if (pausa) throw new Error(pausa)
+            if (pausa) throw pausa
             actual.paso = 'turno'
             const trabajo = pedir({
               tipo: 'imagen',

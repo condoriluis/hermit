@@ -18,9 +18,9 @@ import {
 } from '../../shared/estilos-imagen.ts'
 import { FORMATOS_IMAGEN, MODELOS_IMAGEN } from '../../shared/flow.ts'
 import { guardar } from '../disco.ts'
-import { cuerpo, json } from '../http.ts'
+import { cuerpo, falla, json } from '../http.ts'
+import { enIdioma } from '../textos/index.ts'
 import type { almacenFlow } from './almacen.ts'
-import { SIN_CUENTA, SIN_DERECHOS } from './avisos.ts'
 import { type EncargoImagen, type EstudioImagenes, ID_IMAGEN, type MotoresEstudio } from './estudio.ts'
 
 /**
@@ -102,7 +102,11 @@ export function rutasEstudio({
     const metodo = req.method ?? 'GET'
     if (path === '/api/flow/estudio' && metodo === 'GET') {
       // `cancelable`: empezó, pero solo espera en la fila de Google Flow. La galería deja cancelarla, como una en cola.
-      const pedidos = [...encargos.values()].map((p) => ({ ...p, ...(esperaEnFlow(p.id) ? { cancelable: true } : {}) }))
+      const pedidos = [...encargos.values()].map((p) => ({
+        ...p,
+        ...(p.error === undefined ? {} : { error: enIdioma(p.error, p) }),
+        ...(esperaEnFlow(p.id) ? { cancelable: true } : {})
+      }))
       const nombres = await readdir(estudio).catch((e) => {
         if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []
         throw e
@@ -147,23 +151,20 @@ export function rutasEstudio({
       const chatgpt = modelo === 'chatgpt'
       const recorte = modelo === MODELO_RECORTE
       const prompt = recorte ? PEDIDO_RECORTE : (d.prompt?.trim() ?? '')
-      if (!prompt || prompt.length > 4000)
-        return json(res, 400, { error: 'Escribe una descripción de hasta 4000 caracteres.' })
+      if (!prompt || prompt.length > 4000) throw falla(400, 'imagenes', 'descripcion')
       if (
         !esClave(ESTILOS_IMAGEN, estilo) ||
         !modelo ||
         (!chatgpt && !recorte && !MODELOS_IMAGEN.includes(modelo)) ||
         !Object.hasOwn(FORMATOS_IMAGEN, formato)
       )
-        return json(res, 400, { error: 'Elige un estilo, modelo y formato disponibles.' })
-      if (orquestador !== undefined && orquestador.length > 160)
-        return json(res, 400, { error: 'Elige un orquestador de la lista.' })
-      if ((chatgpt || orquestador) && !motores)
-        return json(res, 409, { error: 'Los agentes del estudio no están disponibles.' })
+        throw falla(400, 'imagenes', 'opciones')
+      if (orquestador !== undefined && orquestador.length > 160) throw falla(400, 'imagenes', 'orquestador')
+      if ((chatgpt || orquestador) && !motores) throw falla(409, 'imagenes', 'sinAgentes')
       if (origen !== undefined && (!ID_IMAGEN.test(origen) || !existsSync(join(estudio, `${origen}.jpg.huella`))))
-        return json(res, 400, { error: 'Elige una imagen de la galería para editar.' })
+        throw falla(400, 'imagenes', 'origen')
       if (marcas !== undefined && (!origen || marcas.length > LIMITE_MARCAS || !marcas.every(marcaValida)))
-        return json(res, 400, { error: 'Las zonas marcadas no son válidas.' })
+        throw falla(400, 'imagenes', 'marcas')
       if (
         ajustesEdicion !== undefined &&
         (!origen ||
@@ -171,16 +172,16 @@ export function rutasEstudio({
           ajustesEdicion.length > Object.keys(AJUSTES_EDICION_IMAGEN).length ||
           !ajustesEdicion.every((id) => esClave(AJUSTES_EDICION_IMAGEN, id)))
       )
-        return json(res, 400, { error: 'Los ajustes de edición no son válidos.' })
+        throw falla(400, 'imagenes', 'ajustes')
       if (recorte && (!origen || orquestador || marcas?.some((m) => m.herramienta !== 'conservar')))
-        return json(res, 400, { error: 'Elige una imagen y usa solo marcas de conservación para el recorte local.' })
-      if (recorte && !motores?.quitarFondo) return json(res, 409, { error: 'El recorte local no está disponible.' })
-      if (origen && !chatgpt && !recorte && !ajustes.derechos) return json(res, 409, { error: SIN_DERECHOS })
-      if (!chatgpt && !recorte && !cuentas().length) return json(res, 409, { error: SIN_CUENTA })
+        throw falla(400, 'imagenes', 'marcasDeRecorte')
+      if (recorte && !motores?.quitarFondo) throw falla(409, 'imagenes', 'sinRecorte')
+      if (origen && !chatgpt && !recorte && !ajustes.derechos) throw falla(409, 'imagenes', 'sinDerechos')
+      if (!chatgpt && !recorte && !cuentas().length) throw falla(409, 'imagenes', 'sinCuenta')
       const pausa = !chatgpt && !recorte && pausaEstudio()
-      if (pausa) return json(res, 429, { error: pausa })
+      if (pausa) throw pausa
       if ([...encargos.values()].filter((p) => p.estado !== 'error').length >= LIMITE_ESTUDIO)
-        return json(res, 409, { error: 'La cola está llena. Espera a que termine alguna imagen.' })
+        throw falla(409, 'imagenes', 'colaLlena')
       const creada = Date.now()
       const id = `${creada}-${randomBytes(6).toString('hex')}`
       const imagen = {

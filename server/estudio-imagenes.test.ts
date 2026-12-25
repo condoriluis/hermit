@@ -9,11 +9,13 @@ import { Readable, Writable } from 'node:stream'
 import { type TestContext, test } from 'node:test'
 import { setTimeout as esperar } from 'node:timers/promises'
 import { promisify } from 'node:util'
+import { ponerIdioma } from '../shared/idioma.ts'
 import { LIMITE_ESTUDIO, MODELO_RECORTE } from '../shared/estilos-imagen.ts'
 import { estudioImagenes, type PedidoDeImagen } from './flow/estudio.ts'
 import { flow } from './flow/index.ts'
 import { registroDeImagen } from './flow/hilo-imagen.ts'
 import { rutasEstudio } from './flow/rutas-estudio.ts'
+import { responderError } from './http.ts'
 import { Sessions } from './sessions.ts'
 import { piezasApi } from './piezas.ts'
 import { miniaturas } from './miniaturas.ts'
@@ -22,6 +24,11 @@ import { tamImagen } from './tamano-imagen.ts'
 import type { Card, TrabajoFlow } from '../shared/types.ts'
 
 const execFileP = promisify(execFile)
+
+type Api = { api(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> }
+/** Como el servidor (`server/index.ts`): el error que lanza una ruta se contesta con su estado. */
+const atender = (s: Api, req: IncomingMessage, res: ServerResponse, ruta: string) =>
+  s.api(req, res, ruta).catch((e) => responderError(res, e))
 
 const agenteFalso = () => ({
   send() {},
@@ -74,7 +81,7 @@ test('el estudio lista solo imágenes terminadas y conserva su tipo al descargar
         }
       )
       assert.equal(
-        await destino.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, ruta.split('?')[0]),
+        await atender(destino, req as unknown as IncomingMessage, res as unknown as ServerResponse, ruta.split('?')[0]),
         true
       )
       return { status, headers, cuerpo: Buffer.concat(partes) }
@@ -294,7 +301,12 @@ test('una imagen subida entra a la galería lista para editarla, con su formato 
         }
       )
       assert.equal(
-        await servicio.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, ruta.split('?')[0]),
+        await atender(
+          servicio,
+          req as unknown as IncomingMessage,
+          res as unknown as ServerResponse,
+          ruta.split('?')[0]
+        ),
         true
       )
       return { status, cuerpo: JSON.parse(Buffer.concat(partes).toString() || 'null') }
@@ -414,7 +426,12 @@ test('la cola del estudio acepta hasta LIMITE_ESTUDIO (10) pedidos activos y rec
         }
       )
       assert.equal(
-        await servicio.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, '/api/flow/estudio'),
+        await atender(
+          servicio,
+          req as unknown as IncomingMessage,
+          res as unknown as ServerResponse,
+          '/api/flow/estudio'
+        ),
         true
       )
       return status
@@ -437,7 +454,7 @@ test('la cola del estudio acepta hasta LIMITE_ESTUDIO (10) pedidos activos y rec
         }),
         { writeHead() {} }
       )
-      await servicio.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, '/api/flow/estudio')
+      await atender(servicio, req as unknown as IncomingMessage, res as unknown as ServerResponse, '/api/flow/estudio')
       const estado = JSON.parse(Buffer.concat(partes).toString()) as { pedidos: unknown[] }
       if (!estado.pedidos.length) break
       await esperar(20)
@@ -533,7 +550,7 @@ test('el estudio pagina por id con su total: 70 imágenes en 2 páginas, sin rep
   const app = await mkdtemp(join(tmpdir(), 'hermit-paginas-'))
   try {
     const servicio = flow(app, sinCuenta())
-    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => servicio.api(req, res, url.pathname)
+    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => atender(servicio, req, res, url.pathname)
     const leer = async (ruta: string) => JSON.parse((await pedirA(api, ruta)).cuerpo.toString())
     const carpeta = join(app, 'data', 'imagenes')
     await mkdir(carpeta, { recursive: true })
@@ -586,7 +603,7 @@ test('la miniatura del estudio: WebP de 480 px en el lado largo con su proporci�
   const app = await mkdtemp(join(tmpdir(), 'hermit-mini-'))
   try {
     const servicio = flow(app, sinCuenta())
-    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => servicio.api(req, res, url.pathname)
+    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => atender(servicio, req, res, url.pathname)
     const carpeta = join(app, 'data', 'imagenes')
     await mkdir(carpeta, { recursive: true })
     const id = await sembrar(carpeta, 1, Buffer.alloc(0))
@@ -681,7 +698,7 @@ test('borrar una imagen del estudio la aparta con su miniatura y sus datos; «De
   try {
     const falsa = papeleraDePrueba()
     const servicio = flow(app, sinCuenta(), undefined, apartadero({ papelera: falsa.papelera, espera: 60_000 }))
-    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => servicio.api(req, res, url.pathname)
+    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => atender(servicio, req, res, url.pathname)
     const leer = async (ruta: string) => JSON.parse((await pedirA(api, ruta)).cuerpo.toString())
     const carpeta = join(app, 'data', 'imagenes')
     await mkdir(join(carpeta, 'miniaturas'), { recursive: true })
@@ -739,7 +756,7 @@ test('una imagen del estudio apartada va sola a la papelera al vencer su espera'
   try {
     const falsa = papeleraDePrueba()
     const servicio = flow(app, sinCuenta(), undefined, apartadero({ papelera: falsa.papelera, espera: 30 }))
-    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => servicio.api(req, res, url.pathname)
+    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => atender(servicio, req, res, url.pathname)
     const carpeta = join(app, 'data', 'imagenes')
     await mkdir(carpeta, { recursive: true })
     const id = await sembrar(carpeta, 1, Buffer.from('x'))
@@ -774,7 +791,7 @@ test('una imagen del estudio que se está editando no se borra (409) y sigue en 
       },
       apartadero({ papelera: falsa.papelera, espera: 60_000 })
     )
-    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => servicio.api(req, res, url.pathname)
+    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => atender(servicio, req, res, url.pathname)
     const carpeta = join(app, 'data', 'imagenes')
     await mkdir(carpeta, { recursive: true })
     const id = await sembrar(carpeta, 1, Buffer.from('x'))
@@ -801,7 +818,7 @@ test('renombrar una imagen del estudio guarda el nombre en su .json, sin tocar l
   const app = await mkdtemp(join(tmpdir(), 'hermit-nombre-'))
   try {
     const servicio = flow(app, sinCuenta())
-    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => servicio.api(req, res, url.pathname)
+    const api = (req: IncomingMessage, res: ServerResponse, url: URL) => atender(servicio, req, res, url.pathname)
     const carpeta = join(app, 'data', 'imagenes')
     await mkdir(carpeta, { recursive: true })
     const id = await sembrar(carpeta, 1, Buffer.from('bytes de la imagen'))
@@ -822,7 +839,7 @@ test('renombrar una imagen del estudio guarda el nombre en su .json, sin tocar l
 
     // Otro servidor lee lo mismo.
     const otro = flow(app, sinCuenta())
-    const api2 = (req: IncomingMessage, res: ServerResponse, url: URL) => otro.api(req, res, url.pathname)
+    const api2 = (req: IncomingMessage, res: ServerResponse, url: URL) => atender(otro, req, res, url.pathname)
     assert.equal(
       JSON.parse((await pedirA(api2, '/api/flow/estudio')).cuerpo.toString()).imagenes[0].nombre,
       'Portada de enero'
@@ -848,8 +865,6 @@ const PIXEL = Buffer.from(
   'base64'
 )
 const YA_EMPEZO = 'Este pedido ya empezó. Podrás borrarlo cuando termine.'
-type Api = { api(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> }
-
 async function llamar(s: Api, ruta: string, cuerpo?: object) {
   const req = Object.assign(Readable.from(cuerpo ? [Buffer.from(JSON.stringify(cuerpo))] : []), {
     method: cuerpo ? 'POST' : 'GET',
@@ -865,7 +880,7 @@ async function llamar(s: Api, ruta: string, cuerpo?: object) {
       r.datos = JSON.parse(texto)
     }
   }
-  assert.equal(await s.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, ruta), true)
+  assert.equal(await atender(s, req as unknown as IncomingMessage, res as unknown as ServerResponse, ruta), true)
   return r
 }
 async function hasta(cumple: () => boolean | Promise<boolean>, que: string) {
@@ -1010,7 +1025,10 @@ test('si su cuenta vuelve justo antes de cancelar, ya se está generando: 409 co
   assert.equal(c.s.ocupado(), 'Hay un pedido en curso en Imágenes.')
   const [pedido] = (await llamar(c.s, ESTUDIO)).datos.pedidos
   assert.equal(pedido.cancelable, undefined)
-  assert.deepEqual(await c.cancelar(id), { status: 409, datos: { error: YA_EMPEZO } })
+  assert.deepEqual(await c.cancelar(id), {
+    status: 409,
+    datos: { error: YA_EMPEZO, clave: 'imagenes.yaEmpezo' }
+  })
   c.abiertas[0](new Error('Flow no pudo'))
   await hasta(async () => (await c.pedidos())[0]?.error === 'Flow no pudo', 'el fallo')
   assert.equal((await c.cancelar(id)).status, 200)
@@ -1102,7 +1120,7 @@ test('si no se puede escribir en el chat de una imagen, el servidor sigue, la im
       return PIXEL
     }
   }
-  const fila: { d: PedidoDeImagen; trabajo: { estado: TrabajoFlow['estado']; error?: string } }[] = []
+  const fila: { d: PedidoDeImagen; trabajo: Pick<TrabajoFlow, 'estado' | 'error'> }[] = []
   const taller = estudioImagenes({
     app,
     motores,
@@ -1153,6 +1171,51 @@ test('si no se puede escribir en el chat de una imagen, el servidor sigue, la im
   assert.deepEqual(sueltas, [])
   assert.equal(intentos, 6, 'cada turno se intenta cerrar una vez')
   assert.equal(fallos.mock.callCount(), 6)
+})
+
+test('la pausa de Google que encuentra un pedido en la cola se dice en los dos idiomas, con su hora, y no toca sus datos', async (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  const app = await mkdtemp(join(tmpdir(), 'hermit-imagenes-pausa-'))
+  t.after(() => rm(app, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }))
+  const hasta14y05 = new Date(new Date().getFullYear() + 1, 0, 5, 14, 5).getTime()
+  const ajustes: { calmaHasta?: number } = {}
+  const cierres: unknown[] = []
+  const motores = {
+    registrar: () => ({ promptListo() {}, terminar: (fallo?: unknown) => void cierres.push(fallo) }),
+    // Mientras el agente escribe el pedido, Google frena la cuenta.
+    preparar: async () => {
+      ajustes.calmaHasta = hasta14y05
+      return { texto: 'Un árbol al atardecer' }
+    },
+    chatgpt: async () => PIXEL
+  }
+  const taller = estudioImagenes({
+    app,
+    motores,
+    ajustes,
+    cuentas: () => [CORREO],
+    pedir: () => assert.fail('no debe llegar a la fila de Flow'),
+    retirar() {}
+  })
+  const s = { api: rutasEstudio({ ...taller, motores, ajustes, cuentas: () => [CORREO] }) }
+  const { id } = (await llamar(s, ESTUDIO, { ...A_FLOW, orquestador: 'claude-x' })).datos
+  const pedido = async () => (await llamar(s, ESTUDIO)).datos.pedidos[0]
+  await hasta(async () => (await pedido())?.estado === 'error', 'la pausa')
+
+  const enEspañol = await pedido()
+  assert.deepEqual([enEspañol.clave, enEspañol.datos], ['imagenes.pausa', [hasta14y05]])
+  assert.match(
+    enEspañol.error,
+    /^Google Flow limitó temporalmente la generación\. Prueba después de las 0?2:05\sp\.\s?m\. o elige ChatGPT\.$/
+  )
+  // Su chat guarda lo mismo: el texto, la clave y los datos.
+  assert.deepEqual(cierres, [{ error: enEspañol.error, clave: enEspañol.clave, datos: enEspañol.datos }])
+  ponerIdioma('en')
+  assert.match((await pedido()).error, /^Google Flow .* after 2:05\sPM or choose ChatGPT\.$/)
+  // Lo que se escribe de la imagen no lleva nada del fallo, ni cambia lo que escribió la persona.
+  const guardado = JSON.parse(await readFile(join(app, 'data', 'imagenes', `${id}.json`), 'utf8'))
+  assert.equal(guardado.prompt, A_FLOW.prompt)
+  for (const campo of ['estado', 'error', 'clave', 'datos', 'paso']) assert.ok(!(campo in guardado), campo)
 })
 
 test('borrar una imagen se lleva su carpeta de `pedidos`, y «Deshacer» la devuelve', async (t) => {

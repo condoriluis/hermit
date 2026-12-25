@@ -5,6 +5,7 @@ import { api } from './api'
 import { detalleDeVideo, enlaceAlEditor, filtrarVideos, nombreDeVideo } from './biblioteca-imagenes'
 import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import './UsarEnVideo.css'
 
 /** Sin nombre puesto, el título es el prompt entero: empujaba fuera de la vista a dónde fue la imagen. */
@@ -29,6 +30,8 @@ export function UsarEnVideo(props: {
   onIr(hash: string): void
   onClose(): void
 }) {
+  const t = useTextos('imagenes')
+  const comunes = useTextos('base')
   const [videos, setVideos] = useState<VideoParaImagen[] | null>(null)
   const [elegido, setElegido] = useState<VideoParaImagen>()
   const [busca, setBusca] = useState('')
@@ -85,7 +88,7 @@ export function UsarEnVideo(props: {
   const visibles = encontrados.slice(0, A_LA_VISTA)
   return (
     <Dialogo
-      titulo={listo ? 'Lista en tu video' : 'Usar en video'}
+      titulo={listo ? t.listaEnTuVideo : t.usarEnVideo}
       clase="usar-video"
       ocupado={copiando}
       onCerrar={props.onClose}
@@ -99,7 +102,7 @@ export function UsarEnVideo(props: {
       pie={
         <>
           <button type="button" className="ghost" disabled={copiando} onClick={props.onClose}>
-            {listo ? 'Cerrar' : 'Cancelar'}
+            {listo ? comunes.cerrar : comunes.cancelar}
           </button>
           <button
             ref={seguir}
@@ -109,12 +112,12 @@ export function UsarEnVideo(props: {
             disabled={copiando || !videos || (!!videos.length && !elegido)}
           >
             {listo
-              ? 'Abrir en el Editor'
+              ? t.abrirEnElEditor
               : videos && !videos.length
-                ? 'Crear un video'
+                ? t.crearUnVideo
                 : copiando
-                  ? 'Copiando…'
-                  : 'Copiar al video'}
+                  ? t.copiando
+                  : t.copiarAlVideo}
           </button>
         </>
       }
@@ -129,25 +132,21 @@ export function UsarEnVideo(props: {
       >
         {listo && elegido ? (
           <p role="status">
-            «{corto(props.imagen.titulo)}» {listo.yaEstaba ? 'ya estaba en' : 'está en'} «{nombreDeVideo(elegido)}»: en
-            el Editor, en Medios › Imágenes, «De este video». Desde ahí la pones donde quieras.
+            {(listo.yaEstaba ? t.yaEstabaEn : t.estaEn)(corto(props.imagen.titulo), nombreDeVideo(elegido))}
           </p>
         ) : !videos ? (
-          !error && <p>Buscando tus videos…</p>
+          !error && <p>{t.buscandoVideos}</p>
         ) : !videos.length ? (
-          <p>
-            Aún no tienes ningún video que se abra en el Editor. Crea uno con «Video manual», o pídeselo a un estilo de
-            video, y vuelve a usar esta imagen.
-          </p>
+          <p>{t.sinVideos}</p>
         ) : (
           <>
-            <p>La imagen se copia al video que elijas. La tuya se queda igual en tu biblioteca.</p>
+            <p>{t.seCopia}</p>
             {videos.length > CON_BUSQUEDA && (
               <input
                 type="search"
                 className="usar-video-busca"
-                placeholder="Buscar video"
-                aria-label="Buscar video"
+                placeholder={t.buscarVideo}
+                aria-label={t.buscarVideo}
                 value={busca}
                 onChange={(e) => {
                   const quedan = filtrarVideos(videos, e.currentTarget.value).slice(0, A_LA_VISTA)
@@ -157,7 +156,7 @@ export function UsarEnVideo(props: {
                 }}
               />
             )}
-            <div className="usar-video-lista" role="radiogroup" aria-label="Videos, del más reciente al más antiguo">
+            <div className="usar-video-lista" role="radiogroup" aria-label={t.videosPorFecha}>
               {visibles.map((v) => (
                 <label key={`${v.sesion}/${v.video ?? ''}`} className={v === elegido ? 'on' : ''}>
                   <input
@@ -174,13 +173,9 @@ export function UsarEnVideo(props: {
                 </label>
               ))}
             </div>
-            {!visibles.length && <p>Ningún video coincide con «{busca.trim()}».</p>}
-            {encontrados.length > visibles.length && (
-              <p>Se ven los {A_LA_VISTA} más recientes: busca los demás por su nombre.</p>
-            )}
-            {elegido?.exportando && (
-              <p>Este video se está exportando: la imagen se copia y no cambia lo que ya se exporta.</p>
-            )}
+            {!visibles.length && <p>{t.ningunVideo(busca.trim())}</p>}
+            {encontrados.length > visibles.length && <p>{t.soloRecientes(A_LA_VISTA)}</p>}
+            {elegido?.exportando && <p>{t.seEstaExportando}</p>}
           </>
         )}
       </form>

@@ -5,11 +5,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
-import { mensaje } from '../../shared/errores.ts'
+import { errorDe, mensaje } from '../../shared/errores.ts'
 import { type EstiloImagen, ESTILOS_IMAGEN, type ImagenEstudio, MODELO_SUBIDA } from '../../shared/estilos-imagen.ts'
 import { FORMATOS_IMAGEN, tipoDeArchivo } from '../../shared/flow.ts'
 import { guardar } from '../disco.ts'
-import { cuerpo, json } from '../http.ts'
+import { cuerpo, falla, json } from '../http.ts'
 import { type Apartadero, limpiarNombre, NOMBRE_MAXIMO, PedidoNombre, PedidoToken } from '../papelera-imagenes.ts'
 import { servir } from '../servir.ts'
 import { imagenAVideo, MODOS_IMAGEN_VIDEO, previaMusica, SEGUNDOS_VIDEO, segundosVideo } from '../video-de-imagen.ts'
@@ -115,12 +115,12 @@ export function rutasImagen({
     // La música que sonaría en su video, para escucharla antes de «Pasar a video».
     if (path === '/api/flow/estudio/musica' && metodo === 'GET') {
       const id = new URL(req.url ?? path, 'http://localhost').searchParams.get('id') ?? ''
-      if (!ID_IMAGEN.test(id)) return json(res, 400, { error: 'Esa imagen no existe.' })
+      if (!ID_IMAGEN.test(id)) throw falla(400, 'imagenes', 'noExiste')
       const fuente = join(estudio, `${id}.jpg`)
-      if (!existsSync(fuente)) return json(res, 404, { error: 'Esa imagen ya no está.' })
+      if (!existsSync(fuente)) throw falla(404, 'imagenes', 'yaNoEsta')
       const seg = new URL(req.url ?? path, 'http://localhost').searchParams.get('seg')
       const wav = await previaMusica(fuente, seg === null ? undefined : Number(seg)).catch(() => undefined)
-      if (!wav) return json(res, 404, { error: 'No pude generar la música.' })
+      if (!wav) throw falla(404, 'imagenes', 'sinMusica')
       const bytes = await readFile(wav)
       res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': bytes.length, 'Cache-Control': 'no-cache' })
       res.end(bytes)
@@ -132,18 +132,18 @@ export function rutasImagen({
     // se rehace en su misma carpeta. `musica: false` lo saca sin sonido.
     if (path === '/api/flow/estudio/video' && metodo === 'POST') {
       const { id, musica, pista, segundos, modo, volumen } = await cuerpo(req, ImagenAVideo)
-      if (!ID_IMAGEN.test(id)) return json(res, 400, { error: 'Esa imagen no existe.' })
+      if (!ID_IMAGEN.test(id)) throw falla(400, 'imagenes', 'noExiste')
       if (segundos !== undefined && (segundos < SEGUNDOS_VIDEO.min || segundos > SEGUNDOS_VIDEO.max)) {
-        return json(res, 400, { error: `La duración va de ${SEGUNDOS_VIDEO.min} a ${SEGUNDOS_VIDEO.max} segundos.` })
+        throw falla(400, 'imagenes', 'duracion', SEGUNDOS_VIDEO.min, SEGUNDOS_VIDEO.max)
       }
       if (modo !== undefined && (!Number.isInteger(modo) || modo < 0 || modo >= MODOS_IMAGEN_VIDEO.length)) {
-        return json(res, 400, { error: 'Ese movimiento no existe.' })
+        throw falla(400, 'imagenes', 'movimiento')
       }
       if (volumen !== undefined && (volumen < 0 || volumen > 100)) {
-        return json(res, 400, { error: 'El volumen va de 0 a 100.' })
+        throw falla(400, 'imagenes', 'volumen')
       }
       const fuente = join(estudio, `${id}.jpg`)
-      if (!existsSync(fuente)) return json(res, 404, { error: 'Esa imagen ya no está.' })
+      if (!existsSync(fuente)) throw falla(404, 'imagenes', 'yaNoEsta')
       const meta = (await leerImagenEstudio(`${id}.json`)) ?? ({} as Partial<ImagenEstudio>)
       const raiz = join(estudio, 'videos')
       mkdirSync(raiz, { recursive: true })
@@ -168,8 +168,9 @@ export function rutasImagen({
       copyFileSync(fuente, join(carpeta, `${slug}.jpg`))
       const estilo =
         typeof meta.estilo === 'string' && Object.hasOwn(ESTILOS_IMAGEN, meta.estilo)
-          ? ESTILOS_IMAGEN[meta.estilo as EstiloImagen].nombre
+          ? ESTILOS_IMAGEN[meta.estilo as EstiloImagen].guardado
           : ''
+      // Lo lee el agente, y su primera línea reconoce la carpeta: siempre en español.
       guardar(
         join(carpeta, `${slug}.txt`),
         `Imagen: ${id}\nPrompt: ${meta.prompt ?? ''}\nEstilo: ${estilo}\nModelo: ${meta.modelo ?? ''}\nFormato: ${meta.formato ?? ''}\n`
@@ -186,9 +187,7 @@ export function rutasImagen({
           })
         })
       } catch (err) {
-        return json(res, 500, {
-          error: `No pude pasar la imagen a video: ${mensaje(err)}`
-        })
+        throw falla(500, 'imagenes', 'sinVideo', mensaje(err))
       }
     }
     // Una imagen que el usuario sube (ya en `data/attachments` por `/api/upload`): entra a la galería como una más, lista
@@ -199,17 +198,16 @@ export function rutasImagen({
       const { ruta, nombre: titulo } = await cuerpo(req, ImagenSubida)
       const archivo = resolve(ruta)
       const relativo = relative(join(app, 'data', 'attachments'), archivo)
-      if (!ruta || relativo.startsWith('..') || isAbsolute(relativo))
-        return json(res, 400, { error: 'Esa imagen no está subida a Hermit.' })
+      if (!ruta || relativo.startsWith('..') || isAbsolute(relativo)) throw falla(400, 'imagenes', 'sinSubir')
       const bytes = await readFile(archivo).catch(() => null)
-      if (!bytes || bytes.length > MAX_SUBIDA)
-        return json(res, 400, { error: 'La imagen no se pudo leer o pesa más de 25 MB.' })
+      if (!bytes || bytes.length > MAX_SUBIDA) throw falla(400, 'imagenes', 'subidaIlegible')
       const tamano = tamanoDeImagen(bytes)
-      if (tipoDeArchivo(bytes) !== 'imagen' || !tamano) return json(res, 400, { error: 'Sube una imagen PNG o JPG.' })
+      if (tipoDeArchivo(bytes) !== 'imagen' || !tamano) throw falla(400, 'imagenes', 'subidaTipo')
       const creada = Date.now()
       const id = `${creada}-${randomBytes(6).toString('hex')}`
       const imagen: ImagenEstudio = {
         id,
+        // Se guarda así en cualquier idioma: `pedidoEnIdioma` lo reconoce al enseñarlo.
         prompt: 'Imagen subida',
         estilo: 'libre',
         modelo: MODELO_SUBIDA,
@@ -233,14 +231,12 @@ export function rutasImagen({
       const id = borrarImagen[1]
       const encargo = encargos.get(id)
       if ([...encargos.values()].some((p) => p.origen === id && p.estado !== 'error'))
-        return json(res, 409, {
-          error: 'Esta imagen se está usando para una edición. Espera a que termine para borrarla.'
-        })
+        throw falla(409, 'imagenes', 'enEdicion')
       if (encargo && encargo.estado !== 'en-fila' && encargo.estado !== 'error' && !esperaEnFlow(id))
-        return json(res, 409, { error: 'Este pedido ya empezó. Podrás borrarlo cuando termine.' })
+        throw falla(409, 'imagenes', 'yaEmpezo')
       const imagen = join(estudio, `${id}.jpg`)
       const terminada = existsSync(`${imagen}.huella`)
-      if (!encargo && !terminada) return json(res, 404, { error: 'El pedido ya no está en la galería.' })
+      if (!encargo && !terminada) throw falla(404, 'imagenes', 'pedidoYaNoEsta')
       let token: string
       try {
         token = apartadas.apartar(
@@ -255,7 +251,7 @@ export function rutasImagen({
           () => apartadasPorToken.delete(token)
         )
       } catch {
-        return json(res, 409, { error: 'No pude moverla: puede que otro programa la tenga abierta.' })
+        throw falla(409, 'imagenes', 'abiertaEnOtro')
       }
       apartadasPorToken.set(token, id)
       metadatosEstudio.delete(`${id}.json`)
@@ -269,11 +265,13 @@ export function rutasImagen({
     // «Deshacer»: la apartada vuelve a su sitio, igual que estaba. 410 si ya se fue a la papelera.
     if (path === '/api/flow/estudio/deshacer' && metodo === 'POST') {
       const { token } = await cuerpo(req, PedidoToken)
+      let devuelta: boolean
       try {
-        if (!apartadas.devolver(token)) return json(res, 410, { error: 'Ya está en la papelera de tu sistema.' })
+        devuelta = apartadas.devolver(token)
       } catch (err) {
-        return json(res, 409, { error: mensaje(err) })
+        return json(res, 409, errorDe(err))
       }
+      if (!devuelta) throw falla(410, 'imagenes', 'enLaPapelera')
       const id = apartadasPorToken.get(token)
       apartadasPorToken.delete(token)
       return json(res, 200, { ok: true, imagen: id ? await leerImagenEstudio(`${id}.json`) : null })
@@ -291,7 +289,7 @@ export function rutasImagen({
       if (typeof nombre !== 'string') return json(res, 400, nombre)
       const datos = `${renombrar[1]}.json`
       const actual = existsSync(join(estudio, `${renombrar[1]}.jpg.huella`)) ? await leerImagenEstudio(datos) : null
-      if (!actual) return json(res, 404, { error: 'Esa imagen ya no está.' })
+      if (!actual) throw falla(404, 'imagenes', 'yaNoEsta')
       const imagen: ImagenEstudio = { ...actual, nombre }
       guardar(join(estudio, datos), JSON.stringify(imagen))
       metadatosEstudio.delete(datos)
@@ -300,7 +298,7 @@ export function rutasImagen({
     const foto = /^\/api\/flow\/estudio\/(\d{13}-[a-f0-9]{12})$/.exec(path)
     if (foto && metodo === 'GET') {
       const ruta = join(estudio, `${foto[1]}.jpg`)
-      if (!existsSync(`${ruta}.huella`)) return json(res, 404, { error: 'No encuentro esta imagen.' })
+      if (!existsSync(`${ruta}.huella`)) throw falla(404, 'imagenes', 'noEncuentro')
       // `?mini`: la de la galería. Se revalida por su huella (`no-cache`), así que una imagen rehecha no se queda vieja.
       // Si FFmpeg falla, va la imagen entera.
       if (new URL(req.url ?? path, 'http://localhost').searchParams.has('mini')) {
@@ -308,12 +306,12 @@ export function rutasImagen({
         if (mini) return servir(req, res, mini, 'private, no-cache')
       }
       const archivo = await open(ruta, 'r').catch(() => null)
-      if (!archivo) return json(res, 404, { error: 'No encuentro esta imagen.' })
+      if (!archivo) throw falla(404, 'imagenes', 'noEncuentro')
       try {
         const { size } = await archivo.stat()
         const firma = Buffer.alloc(8)
         await archivo.read(firma, 0, firma.length, 0)
-        if (tipoDeArchivo(firma) !== 'imagen') return json(res, 404, { error: 'El archivo no es una imagen válida.' })
+        if (tipoDeArchivo(firma) !== 'imagen') throw falla(404, 'imagenes', 'noEsImagen')
         const png = firma[0] === 0x89
         res.writeHead(200, {
           'Content-Type': png ? 'image/png' : 'image/jpeg',
