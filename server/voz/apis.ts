@@ -1,10 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { primeraLinea } from '../../shared/errores.ts'
+import { type Dato, ErrorConClave, errorDe, primeraLinea } from '../../shared/errores.ts'
 import { join } from 'node:path'
+import type { Clave, Datos } from '../../shared/textos/diccionarios.ts'
 import type { EstadoProveedorVoz, PlanVoz, ProveedorVoz, VozApi } from '../../shared/types.ts'
 import { MOTORES, motorDe, pcmDeWav, trozosParaVoz, wavDePcm } from '../../shared/voz.ts'
 import { guardar } from '../disco.ts'
 import { escribir, leer } from '../opciones.ts'
+import { enIdioma } from '../textos/index.ts'
+import { es } from '../textos/voz/es.ts'
 
 /**
  * La voz con Fish Audio y ElevenLabs: dos API con la llave de cada quien, sin navegador. La llave va a las variables del
@@ -27,6 +30,25 @@ const ELEVEN = 'https://api.elevenlabs.io'
 const MODELO_ELEVEN = 'eleven_v3'
 /** Lo que dura el respiro entre dos trozos de un guion, en segundos. */
 const RESPIRO = 0.3
+
+/**
+ * Un error de la voz, que lo mismo le llega al agente (pidió la voz de un video) que a la persona (la prueba en el menú).
+ * Al agente, siempre en español: los scripts de las skills buscan palabras suyas («cuota», «llave»…). Por eso el texto va
+ * en español, esté la app en el idioma que esté, y con su clave `decir` se lo dice a la persona en el suyo.
+ */
+export function fallo<C extends Clave<typeof es>>(clave: C, ...datos: Datos<(typeof es)[C]>): ErrorConClave {
+  const frase = es[clave] as string | ((...datos: Dato[]) => string)
+  return new ErrorConClave(typeof frase === 'function' ? frase(...datos) : frase, {
+    clave: `voz.${clave}`,
+    ...(datos.length ? { datos } : {})
+  })
+}
+
+/** Lo que se atrapó, para contestárselo a la persona: su primer renglón en el idioma de ahora, con su clave. */
+export function decir(e: unknown) {
+  const { error, ...dicho } = errorDe(e)
+  return { error: primeraLinea(enIdioma(error, dicho)), ...dicho }
+}
 
 /** Lo de cada motor: dónde va su llave, cuánto cabe en un pedido y cómo se le habla. */
 interface Motor {
@@ -85,11 +107,14 @@ export function msgpack(v: unknown): Uint8Array {
   }
   if (v instanceof Uint8Array) return juntar(largo(v.length, 0xc4, 0xc5, 0xc6), v)
   if (Array.isArray(v)) {
+    // texto-fijo: un fallo de quien programa
     if (v.length > 15) throw new Error('msgpack: lista demasiado larga')
     return juntar([0x90 | v.length], ...v.map(msgpack))
   }
+  // texto-fijo: un fallo de quien programa
   if (typeof v !== 'object' || v === null) throw new Error(`msgpack: no sé mandar ${v === null ? 'null' : typeof v}`)
   const k = Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== undefined)
+  // texto-fijo: un fallo de quien programa
   if (k.length > 15) throw new Error('msgpack: mapa demasiado grande')
   return juntar([0x80 | k.length], ...k.flatMap(([a, b]) => [msgpack(a), msgpack(b)]))
 }
@@ -158,7 +183,7 @@ const MOTOR: Record<ProveedorVoz, Motor> = {
           })
         : await pedir('/v1/tts', { cabeceras: { model: MODELO_FISH }, json: { ...pedido, reference_id: id } })
       const wav = pcmDeWav(new Uint8Array(await r.arrayBuffer()))
-      if (!wav || wav.bits !== 16) throw new Error('Fish Audio no devolvió un WAV de 16 bits.')
+      if (!wav || wav.bits !== 16) throw fallo('sinWav')
       return { pcm: wav.datos, frecuencia: wav.frecuencia, canales: wav.canales }
     },
     async clonar(pedir, nombre, audio, archivo) {
@@ -220,6 +245,7 @@ const MOTOR: Record<ProveedorVoz, Motor> = {
       // Las de su biblioteca que añadiste a tu lista (`professional`, de otro) no son tuyas, y el plan gratis no deja
       // usarlas por API (402 `paid_plan_required`, visto el 6 de noviembre de 2026): se ven, con su muestra, y se avisa.
       const deOtro = (v: Voz) => v.category === 'professional' && v.is_owner === false
+      // `bloqueo` va en español porque también lo lee el agente; el menú pone sus palabras.
       return voices
         .map((v) => ({
           id: v.voice_id,
@@ -263,7 +289,7 @@ export function vozPorApi(carpeta: string) {
   } catch {
     // Aún no hay ninguna.
   }
-  const errores: Partial<Record<ProveedorVoz, string>> = {}
+  const errores: Partial<Record<ProveedorVoz, unknown>> = {}
   const guardarVoces = () => (
     mkdirSync(carpeta, { recursive: true }), guardar(archivo, JSON.stringify(guardadas, null, 1))
   )
@@ -283,8 +309,7 @@ export function vozPorApi(carpeta: string) {
   /** La grabación de una voz tuya guardada aquí. */
   const leerTuya = (m: ProveedorVoz, id: string) => {
     const ruta = join(tuyas, `${m}-${id.replace(/[^\w-]/g, '')}`)
-    if (!existsSync(ruta))
-      throw new Error('Ya no está la grabación de esa voz tuya en esta computadora: vuelve a clonarla en el menú Voz.')
+    if (!existsSync(ruta)) throw fallo('sinGrabacion')
     return new Uint8Array(readFileSync(ruta))
   }
 
@@ -319,7 +344,7 @@ export function vozPorApi(carpeta: string) {
           await new Promise((ok) => setTimeout(ok, [2000, 5000, 12_000][intento]))
           continue
         }
-        throw new Error(await motivo(m, r))
+        throw await motivo(m, r)
       }
     }
 
@@ -343,7 +368,7 @@ export function vozPorApi(carpeta: string) {
       delete errores[m]
       guardarVoces()
     } catch (e) {
-      errores[m] = primeraLinea(e)
+      errores[m] = e
       throw e
     }
   }
@@ -352,7 +377,8 @@ export function vozPorApi(carpeta: string) {
   for (const m of Object.keys(MOTOR) as ProveedorVoz[]) if (llave(m)) void actualizar(m).catch(() => {})
 
   return {
-    estado: (): Record<ProveedorVoz, EstadoProveedorVoz> =>
+    /** `comoSeDice`: el error de cada motor, para la persona (`decir`) o para el agente. */
+    estado: (comoSeDice: (e: unknown) => { error: string }): Record<ProveedorVoz, EstadoProveedorVoz> =>
       Object.fromEntries(
         (Object.keys(MOTOR) as ProveedorVoz[]).map((m) => {
           const l = llave(m)
@@ -362,7 +388,7 @@ export function vozPorApi(carpeta: string) {
               llave: l ? l.slice(-4) : null,
               voces: l ? todas(m) : [],
               ...(l && guardadas.planes?.[m] ? { plan: guardadas.planes[m] } : {}),
-              ...(errores[m] ? { error: errores[m] } : {})
+              ...(errores[m] ? comoSeDice(errores[m]) : {})
             }
           ]
         })
@@ -423,10 +449,7 @@ export function vozPorApi(carpeta: string) {
       archivoAudio: string
     ): Promise<string> {
       // El plan gratis de ElevenLabs no deja clonar: se dice antes de mandar la grabación.
-      if (m === 'elevenlabs' && guardadas.planes?.[m] && !guardadas.planes[m].clonar)
-        throw new Error(
-          'Tu plan gratis de ElevenLabs no deja clonar voces. Clónala en Fish Audio, o sube de plan en ElevenLabs.'
-        )
+      if (m === 'elevenlabs' && guardadas.planes?.[m] && !guardadas.planes[m].clonar) throw fallo('planSinClonar')
       let id: string
       try {
         id = await MOTOR[m].clonar(
@@ -440,6 +463,7 @@ export function vozPorApi(carpeta: string) {
         id = `${TUYA}${Date.now().toString(36)}`
         mkdirSync(tuyas, { recursive: true })
         guardar(join(tuyas, `${m}-${id}`), audio)
+        // Las descripciones van en español al disco y al agente; el menú las conoce (`comoSuena`, `shared/voz.ts`).
         guardadas.locales = {
           ...guardadas.locales,
           [m]: [
@@ -460,8 +484,7 @@ export function vozPorApi(carpeta: string) {
 
     /** Quita una voz tuya guardada aquí (`tuya-…`): su grabación y su sitio en el menú. Las de tu cuenta no se tocan. */
     quitarTuya(m: ProveedorVoz, id: string) {
-      if (!id.startsWith(TUYA))
-        throw new Error('Solo se quitan desde aquí las voces tuyas guardadas en esta computadora.')
+      if (!id.startsWith(TUYA)) throw fallo('soloTuyas')
       rmSync(join(tuyas, `${m}-${id.replace(/[^\w-]/g, '')}`), { force: true })
       guardadas.locales = { ...guardadas.locales, [m]: (guardadas.locales?.[m] ?? []).filter((v) => v.id !== id) }
       guardarVoces()
@@ -476,8 +499,10 @@ export function vozPorApi(carpeta: string) {
     /** La voz de un guion entero (`voz` con su prefijo), como WAV, y cuánto dura. */
     async generar(voz: string, texto: string): Promise<{ wav: Uint8Array; segundos: number }> {
       const { motor, id } = motorDe(voz)
+      // texto-fijo: lo lee el agente
       if (motor === 'ai-studio') throw new Error(`${voz} no es una voz de Fish Audio ni de ElevenLabs.`)
       if (!llave(motor))
+        // texto-fijo: lo lee el agente
         throw new Error(
           `No hay llave de ${MOTORES[motor]}: que el usuario la ponga en Opciones → Voz. Mientras, pídele la voz.`
         )
@@ -488,7 +513,7 @@ export function vozPorApi(carpeta: string) {
         partes.push(await MOTOR[motor].hablar(pedir, id, trozo, referencia))
       const { frecuencia, canales } = partes[0]
       if (partes.some((p) => p.frecuencia !== frecuencia || p.canales !== canales))
-        throw new Error(`${MOTORES[motor]} devolvió trozos con formatos distintos.`)
+        throw fallo('formatosDistintos', MOTORES[motor])
       const wav = wavDePcm(
         partes.map((p) => p.pcm),
         frecuencia,
@@ -508,7 +533,7 @@ export function vozPorApi(carpeta: string) {
 }
 
 /** Por qué no aceptó un pedido, dicho para quien lo lea. */
-async function motivo(m: ProveedorVoz, r: Response): Promise<string> {
+async function motivo(m: ProveedorVoz, r: Response): Promise<ErrorConClave> {
   const cuerpo = (await r.json().catch(() => null)) as {
     message?: string
     detail?: string | { message?: string; status?: string } | { msg?: string }[]
@@ -519,19 +544,12 @@ async function motivo(m: ProveedorVoz, r: Response): Promise<string> {
   // también con 401: se mira antes que la llave.
   const clave = d && typeof d === 'object' && !Array.isArray(d) ? (d.status ?? '') : ''
   const nombre = MOTORES[m]
-  const extra = dicho ? `: ${dicho}` : '.'
-  if (/paid_plan_required/.test(JSON.stringify(cuerpo ?? '')))
-    return 'Tu plan gratis de ElevenLabs no deja usar por API las voces de su biblioteca: usa una de las de ElevenLabs, una tuya, o sube de plan. Mientras, pide la voz al usuario.'
+  if (/paid_plan_required/.test(JSON.stringify(cuerpo ?? ''))) return fallo('planSinBiblioteca')
   const sinSaldo = r.status === 402 || /quota|credit|balance|payment/i.test(`${clave} ${dicho}`)
   if (!sinSaldo && (r.status === 401 || r.status === 403))
-    return /permission/i.test(clave)
-      ? `A la llave de ${nombre} le falta permiso${extra} Dale los de Text to Speech y Voices, o crea otra.`
-      : `${nombre} no aceptó la llave${extra} Revísala en Opciones → Voz.`
-  if (sinSaldo)
-    return m === 'fish'
-      ? `Fish Audio no tiene saldo para esta llave${extra} Lo gratis de S2.1 Pro era hasta el 30 de noviembre de 2026; después se paga en fish.audio. Mientras, pide la voz al usuario.`
-      : `ElevenLabs se quedó sin créditos este mes, o tu plan no deja hacer esto${extra} Mientras, pide la voz al usuario.`
-  if (r.status === 404) return `${nombre} no tiene esa voz${extra} Mira las que hay con la herramienta voces.`
-  if (r.status === 429) return `${nombre} está saturado o llegaste a su límite${extra} Prueba en un rato.`
-  return `${nombre} respondió ${r.status}${extra}`
+    return fallo(/permission/i.test(clave) ? 'sinPermiso' : 'llaveMala', nombre, dicho)
+  if (sinSaldo) return fallo(m === 'fish' ? 'sinSaldo' : 'sinCreditos', dicho)
+  if (r.status === 404) return fallo('sinEsaVoz', nombre, dicho)
+  if (r.status === 429) return fallo('saturado', nombre, dicho)
+  return fallo('respondio', nombre, r.status, dicho)
 }
