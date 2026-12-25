@@ -465,6 +465,10 @@ def main_de_antes() -> None:
 # ------------------------------------------------------------------ las historias por escenas
 
 CAMPOS_POST = ("subreddit", "autor", "tiempo", "titulo", "votos", "comentarios", "enlace")
+EJEMPLO = """    {"formato": "vertical", "origen": "ficcion", "tono": "hogar", "portada_titulo": "Cancelé su boda", "escenas": [
+      {"palabra": "Cancelé la boda", "trato": "objeto", "dibujo": "anillo"},
+      {"palabra": "Todo empezó", "trato": "lugar", "material": [{"clip": "mixkit:4421"}], "rotulo": "La cocina de mi madre"},
+      {"palabra": "Entonces miré", "trato": "giro", "frase": "La firma era la mía"}]}"""
 SEGUIDAS = 12  # palabras iguales y seguidas con el hilo: de ahí en más es su texto, no el nuestro
 
 
@@ -530,7 +534,7 @@ def leer_escenas() -> tuple[dict, list[str]]:
     if not archivo.exists():
         solo = " Un solo fondo para todo el video ya no se hace:" if primer("material.json", "public/fondo.mp4", "fondo.mp4") else ""
         return {}, [*errores, f"falta escenas.json.{solo} cada parte de la historia lleva su propia escena, con su `palabra`, su "
-                              f"`trato` ({', '.join(de_escenas.TRATOS)}) y lo suyo (SKILL.md)"]
+                              f"`trato` ({', '.join(de_escenas.TRATOS)}) y lo suyo. Escríbelo en la raíz del proyecto, así:\n{EJEMPLO}"]
     try:
         datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
     except ValueError as e:
@@ -649,6 +653,8 @@ def main() -> None:
     if revisa:
         print("✓ revisión: la historia está completa" + ("" if voz else "; falta la voz en fuentes/voz/")
               + ("; ya puedes lanzar hacer.py de fondo" if voz else ""))
+        if datos["origen"] == "ficcion":
+            print("  Es ficción: dilo en la descripción que propongas, sin nombres reales ni pruebas que parezcan de un caso de verdad")
         if iguales := mismo_tono(datos["tono"]):
             print(f"  Ojo: {', '.join(iguales[:3])} ya usa el tono «{datos['tono']}»: si las historias no se parecen, dale otro a esta")
         return

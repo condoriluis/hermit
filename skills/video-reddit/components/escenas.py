@@ -309,6 +309,8 @@ def revisar(datos: dict, proyecto: Path, ancho: int, alto: int, con_post: bool =
     for k in range(len(escenas) - 1):
         if firma(escenas[k]) == firma(escenas[k + 1]):
             errores.append(f"escenas {k + 1} y {k + 2}: se ve lo mismo en las dos: cambia una")
+        elif (sigue := refs(escenas[k])[-1:]) and sigue == refs(escenas[k + 1])[:1]:
+            errores.append(f"escenas {k + 1} y {k + 2}: «{sigue[0]}» sigue de una a la otra: pon otra cosa en medio")
     for k in range(len(escenas) - 2):
         if escenas[k]["trato"] == escenas[k + 1]["trato"] == escenas[k + 2]["trato"]:
             errores.append(f"escenas {k + 1} a {k + 3}: tres seguidas de «{escenas[k]['trato']}»: cambia el tratamiento de una")
@@ -320,6 +322,11 @@ def revisar(datos: dict, proyecto: Path, ancho: int, alto: int, con_post: bool =
     elif len(giros) > 2:
         errores.append(f"tiene {len(giros)} giros: con más de dos, ninguno pesa")
     return errores
+
+
+def refs(e: dict) -> list[str]:
+    """Las fotos y los clips de una escena, en su orden."""
+    return [str(i.get("foto") or i.get("clip")) for i in e.get("material") or []]
 
 
 def firma(e: dict) -> str:

@@ -224,6 +224,7 @@ test('Historia narrada: `--revisa` rechaza un solo fondo y dice lo que falta', (
     'fuentes/voz/voz.wav': ''
   })
   assert.equal(antes.bien, false)
+  assert.match(antes.dicho, /"trato": "giro", "frase": "La firma era la mía"/)
   assert.match(antes.dicho, /falta escenas\.json.*un solo fondo.*su propia escena/i)
   // Todas las escenas sobre lo mismo.
   const uno = rechaza('vertical', (h) => {
@@ -247,14 +248,14 @@ test('Historia narrada: `--revisa` rechaza un solo fondo y dice lo que falta', (
   assert.match(casi, /mismo\.png/)
   // La misma foto detrás de cada chat, cifra y giro también es un solo fondo.
   const detras = rechaza('vertical', (h) => {
-    for (const e of h.escenas.escenas) {
+    for (const k of [0, 2, 4, 6, 8]) {
+      const e = h.escenas.escenas[k]
       delete e.dibujo
       delete (e as { personas?: unknown }).personas
       delete (e as { pose?: unknown }).pose
       e.material = [{ foto: 'fuentes/material/salon.png', origen: 'usuario' }]
-      if (!['mensaje', 'cifra', 'giro'].includes(e.trato))
-        e.material.push({ foto: `fuentes/material/${normal(e.palabra)}.png`, origen: 'usuario' })
     }
+    h.escenas.escenas[7] = { palabra: 'Llamé al salón', trato: 'lugar', dibujo: 'calle' }
   })
   assert.match(detras, /salon\.png» se ve .* es casi un solo fondo/)
 })
