@@ -8,7 +8,7 @@ import type { AgentEvent, Model, Tokens } from '../shared/types.ts'
 import { IMAGE_TYPES, type Adaptador, type AgentOptions, type SkillRef } from './agent.ts'
 import { comandoAgente } from './agentes.ts'
 import { cuentaConVentana } from './cuenta-ventana.ts'
-import { conEstudio, conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
+import { conEstudio, conSkill, instrucciones, mcpHermit } from './instrucciones.ts'
 import { matarArbol } from './rpc-lineas.ts'
 import { aviso, delProveedor, fallaAgente, type Motivo, motivo } from './textos/agentes/decir.ts'
 import { textos } from './textos/index.ts'
@@ -318,7 +318,7 @@ export function startPi(opts: AgentOptions): Adaptador {
     '--extension',
     extension(),
     '--append-system-prompt',
-    conEstudio(INSTRUCCIONES, opts.estudio),
+    conEstudio(instrucciones(), opts.estudio),
     ...(opts.resume ? ['--session', opts.resume] : [])
   ]
   const env = { ...entornoAgente('pi'), HERMIT_MCP: JSON.stringify(mcpHermit(opts.lote, opts.hilo)) }
