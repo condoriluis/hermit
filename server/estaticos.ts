@@ -1,6 +1,7 @@
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { extname, join, normalize, sep } from 'node:path'
+import { direccionDe } from './origen.ts'
 
 const TIPOS: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -19,14 +20,22 @@ const TIPOS: Record<string, string> = {
   '.webm': 'video/webm'
 }
 
+/** La ruta que se pide. Una que no se puede leer (`//`, un `%` suelto) no es de ningún archivo. */
+function rutaDe(req: IncomingMessage): string {
+  try {
+    return decodeURIComponent(direccionDe(req)?.pathname ?? '')
+  } catch {
+    return ''
+  }
+}
+
 /**
  * La interfaz ya armada (`scripts/compilar.mjs`), en la app que se vende: sirve los archivos de `raiz` y, a cualquier
  * otra ruta, `index.html`, que la interfaz enruta con el hash. Lo de `assets/` lleva su huella en el nombre: no cambia.
  */
 export function estaticos(raiz: string) {
   return (req: IncomingMessage, res: ServerResponse) => {
-    const ruta = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname)
-    let archivo = normalize(join(raiz, ruta))
+    let archivo = normalize(join(raiz, rutaDe(req)))
     if (!archivo.startsWith(raiz + sep) || !existsSync(archivo) || !statSync(archivo).isFile())
       archivo = join(raiz, 'index.html')
     res.writeHead(200, {
