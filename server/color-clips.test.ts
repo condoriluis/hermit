@@ -31,7 +31,7 @@ const ESTILOS = [
   'video-top'
 ]
 type Clip = { id: string; src: string; f0: number; f1: number; desde: number; encuadre?: object }
-type Cuadros = (o: { serveUrl: string; raiz: string }) => Promise<void>
+type Cuadros = (o: { serveUrl: string; raiz: string; op?: { frames?: string } }) => Promise<void>
 
 /** De arriba abajo: rojo, verde, piel y gris. */
 const COLORES = [
@@ -99,11 +99,11 @@ before(() => {
 })
 
 /** Los cuadros que saca el script de un estilo: la carpeta de cada clip. */
-async function sacar(estilo: string, videos: Clip[]): Promise<(id: string) => string> {
+async function sacar(estilo: string, videos: Clip[], frames?: string): Promise<(id: string) => string> {
   writeFileSync(join(dir, 'src', 'edicion.json'), JSON.stringify({ fps: 30, duracion: 3, clips: [], videos }))
   const serveUrl = mkdtempSync(join(dir, 'paquete-'))
   const cuadros: Cuadros = requerir(join(RAIZ, 'skills', estilo, 'scripts', 'cuadros_render.cjs'))
-  await cuadros({ serveUrl, raiz: dir })
+  await cuadros({ serveUrl, raiz: dir, op: { frames } })
   return (id) => join(serveUrl, 'public', '_cuadros', id)
 }
 const clip = (id: string, mas = {}): Clip => ({ id, src: archivo(id), f0: 0, f1: 3, desde: 0, ...mas })
@@ -161,6 +161,13 @@ for (const estilo of ['video-base', 'publicidad', 'video-reddit']) {
     assert.ok(lejos(franjas(join(fin('hd-sin-etiquetas'), '00000.jpg')), COLORES) <= 3)
   })
 }
+
+test('un clip HD que se acabó en una parte anterior del video deja su último cuadro con su color', {
+  skip
+}, async () => {
+  const de = await sacar('video-base', [clip('hd-sin-etiquetas', { f1: 120 })], '60-62')
+  assert.ok(lejos(franjas(join(de('hd-sin-etiquetas'), '00060.jpg')), COLORES) <= 3)
+})
 
 test('lo que enseña el navegador de cada clip es lo que sale en su cuadro', { skip: sinNavegador }, async (t) => {
   const nombres = Object.keys(CASOS)

@@ -51,7 +51,7 @@ module.exports = async ({ serveUrl, raiz, op = {} }) => {
     const vel = v.velocidad && v.velocidad !== 1 ? Number(v.velocidad) : 1;
     const t = (v.desde + de * vel) / datos.fps;
     const color = await filtroDe(v, origen);
-    await conUltimo(v, { ffmpeg, origen, carpeta, nombre: `${String(de).padStart(5, "0")}.jpg`, t, color }, () => ffmpeg([
+    await conUltimo(v, { ffmpeg, origen, carpeta, nombre: `${String(de).padStart(5, "0")}.${ext}`, t, color, empezado: de > 0 }, () => ffmpeg([
       // El alfa de un VP9 solo sale con libvpx; el decodificador de FFmpeg lo tira.
       ...(alfa ? ["-c:v", "libvpx-vp9"] : []),
       "-ss", t.toFixed(4), "-i", origen,

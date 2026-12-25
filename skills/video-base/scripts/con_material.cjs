@@ -79,19 +79,21 @@ const duraDe = (origen) =>
  * Saca los cuadros de un clip (`sacar`) y, de uno del usuario que ya se había acabado en el segundo `t`, su último cuadro
  * en `<carpeta>/<nombre>`, con su `color` (`filtroDe`). Si no queda nada que sacar, FFmpeg 6 termina bien y FFmpeg 8 da
  * error: aquí no se mira eso, sino si hay cuadros y si `t` cae en el final del clip (el último segundo, por los de pocos
- * cuadros por segundo). Cualquier otro fallo lo es, con su error de siempre.
+ * cuadros por segundo). Cualquier otro fallo lo es, con su error de siempre. `empezado`: el clip ya venía de
+ * una parte anterior del video (`partes.py`), y entonces vale también para uno del estilo.
  */
-async function conUltimo(v, { ffmpeg, origen, carpeta, nombre, t, color }, sacar) {
+async function conUltimo(v, { ffmpeg, origen, carpeta, nombre, t, color, empezado = false }, sacar) {
   let fallo;
   try {
     await sacar();
   } catch (e) {
     fallo = e;
   }
-  if (v.encuadre && !fs.readdirSync(carpeta).length) {
+  if ((v.encuadre || empezado) && !fs.readdirSync(carpeta).length) {
     const dura = await duraDe(origen);
     if (dura > 0 && t >= dura - 1) {
-      const args = ["-ss", Math.max(0, dura - 3).toFixed(4), "-i", origen, "-vf", `null${color}`, "-q:v", "3", "-update", "1"];
+      const alfa = esAlfa(v) ? ["-c:v", "libvpx-vp9"] : [];
+      const args = [...alfa, "-ss", Math.max(0, dura - 3).toFixed(4), "-i", origen, "-vf", `null${color}`, "-q:v", "3", "-update", "1"];
       try {
         return await ffmpeg([...args, path.join(carpeta, nombre)]);
       } catch (e) {
