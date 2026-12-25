@@ -4,6 +4,7 @@ import {
   MODELO_RECORTE,
   MODELO_SUBIDA,
   PASOS_IMAGEN,
+  pedidoEnIdioma,
   type AjusteEdicionImagen,
   type EstiloImagen,
   type ImagenEstudio,
@@ -12,12 +13,14 @@ import {
 } from '../../shared/estilos-imagen'
 import { FORMATOS_IMAGEN, IMAGEN_CHATGPT, MODELOS_IMAGEN } from '../../shared/flow'
 import { proveedorDe } from '../../shared/providers'
+import type { Dicho } from '../../shared/errores'
 import type { Card, Model, SessionMeta } from '../../shared/types'
 import { api } from './api'
 import { gruposModelos, Picker } from './Composer'
 import { Dictado } from './Dictado'
 import { EditorImagen } from './EditorImagen'
 import { Icono } from './Iconos'
+import { rico, useIdioma, useTextos } from './idioma'
 import { BibliotecaImagenes, type FuenteEstudio, type ImagenBiblioteca, type PuertoEditor } from './MisImagenes'
 import './EstudioImagenes.css'
 
@@ -42,7 +45,8 @@ import './EstudioCreacion.css'
 import { subirRuta } from './archivos'
 import { formaDeFormato } from './estudio-imagenes-tamano'
 import { bibliotecaVacia, plegarCompositor, totalBiblioteca } from './estudio-imagenes-cabecera'
-import { textoCuenta } from './biblioteca-imagenes'
+import { avisoDeImagen, textoCuenta } from './biblioteca-imagenes'
+import { textos } from './textos/index.ts'
 
 const RUTA = '/api/flow/estudio'
 /** Cuántas se piden al servidor de una vez; para tenerlas todas (una búsqueda, un filtro), páginas más grandes. */
@@ -58,7 +62,7 @@ function verDeLaUrl() {
     return null
   }
 }
-type Pedido = ImagenEstudio & { estado: string; error?: string; paso?: PasoImagen; cancelable?: boolean }
+type Pedido = ImagenEstudio & Dicho & { estado: string; error?: string; paso?: PasoImagen; cancelable?: boolean }
 type Estado = {
   /** Las que ya llegaron, página tras página, de la más nueva a la más vieja. */
   imagenes: ImagenEstudio[]
@@ -76,22 +80,21 @@ type Estado = {
 const activo = (p: Pedido) => p.estado === 'en-fila' || p.estado === 'generando' || p.estado === 'preparando'
 /** Los que aún no empiezan: en la cola del estudio, o en la de Google Flow a la espera de una cuenta. */
 const cancelable = (p: Pedido) => p.estado === 'en-fila' || !!p.cancelable
-function avisoDeImagen(error: string) {
-  if (!/actividad inusual|unusual activity|limitó temporalmente/i.test(error)) return null
-  const hora = /(?:después de las|desde las)\s+(\d{1,2}:\d{2}(?:\s*[ap]\.\s*m\.)?)/i.exec(error)?.[1]
-  return hora
-    ? `Flow pausó la generación. Puedes volver a probar después de las ${hora}.`
-    : 'Flow pausó la generación temporalmente.'
-}
 const nombreModelo = (id: string) =>
-  id === IMAGEN_CHATGPT ? 'ChatGPT' : id === MODELO_RECORTE ? 'Recorte local' : id === MODELO_SUBIDA ? 'Subida' : id
+  id === IMAGEN_CHATGPT
+    ? 'ChatGPT'
+    : id === MODELO_RECORTE
+      ? textos('imagenes').recorteLocal
+      : id === MODELO_SUBIDA
+        ? textos('imagenes').subida
+        : id
 /** Una del estudio como imagen de la biblioteca: la misma tarjeta y el mismo visor que las de los chats. */
 const aBiblioteca = (i: ImagenEstudio): ImagenBiblioteca => ({
   clave: i.id,
   origen: 'estudio',
   fecha: i.creada,
-  titulo: i.nombre || i.prompt,
-  prompt: i.prompt,
+  titulo: i.nombre || pedidoEnIdioma(i),
+  prompt: pedidoEnIdioma(i),
   forma: formaDeFormato(i.formato),
   modelo: nombreModelo(i.modelo),
   estilo: ESTILOS_IMAGEN[i.estilo]?.nombre,
@@ -103,13 +106,7 @@ const aBiblioteca = (i: ImagenEstudio): ImagenBiblioteca => ({
 })
 const unirDictado = (base: string, texto: string) =>
   (base.trimEnd() + (base.trim() ? ' ' : '') + texto.trim()).slice(0, 4000)
-const formatos = {
-  '1:1': 'Cuadrado',
-  '9:16': 'Vertical',
-  '16:9': 'Horizontal',
-  '4:3': 'Apaisado',
-  '3:4': 'Retrato'
-}
+const FORMATOS = ['1:1', '9:16', '16:9', '4:3', '3:4'] as const
 
 function VistaFormato({ formato }: { formato: string }) {
   return (
@@ -118,12 +115,6 @@ function VistaFormato({ formato }: { formato: string }) {
     </span>
   )
 }
-const estilos = Object.entries(ESTILOS_IMAGEN).map(([value, estilo]) => ({
-  value,
-  label: estilo.nombre,
-  detalle: estilo.guia || 'Solo tu descripción'
-}))
-
 function hiloDeImagen(imagen: ImagenEstudio, estado: Estado | undefined) {
   const originales = new Map(estado?.imagenes.map((i) => [i.id, i]))
   originales.set(imagen.id, imagen)
@@ -176,6 +167,8 @@ export function EstudioImagenes({
   cards: Card[]
   sessions: SessionMeta[]
 }) {
+  const t = useTextos('imagenes')
+  const idioma = useIdioma()
   const [estado, setEstado] = useState<Estado>()
   const [actualizar, setActualizar] = useState(0)
   const [estilo, setEstilo] = useState<EstiloImagen>('realista')
@@ -259,7 +252,8 @@ export function EstudioImagenes({
       clearTimeout(reloj)
       document.removeEventListener('visibilitychange', alVolver)
     }
-  }, [actualizar, imagenId])
+    // Con otro idioma, los motivos de los pedidos se piden otra vez.
+  }, [actualizar, imagenId, idioma])
 
   useLayoutEffect(() => {
     if (!imagenId) galeria.current?.scrollTo({ top: desplazamiento.current })
@@ -453,7 +447,7 @@ export function EstudioImagenes({
     })
   const reutilizar = (imagen: ImagenEstudio) => {
     if (dictando) return
-    setPrompt(imagen.prompt)
+    setPrompt(pedidoEnIdioma(imagen))
     setEstilo(imagen.estilo)
     if (imagen.modelo !== MODELO_RECORTE && imagen.modelo !== MODELO_SUBIDA) setModelo(imagen.modelo)
     setFormato(imagen.formato)
@@ -463,7 +457,8 @@ export function EstudioImagenes({
     else campo.current?.focus()
   }
   const imagenes = estado?.imagenes
-  const delEstudio = useMemo(() => imagenes?.map(aBiblioteca), [imagenes])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: su título, su modelo y su estilo van en el idioma de ahora.
+  const delEstudio = useMemo(() => imagenes?.map(aBiblioteca), [imagenes, idioma])
 
   const subir = () => entradaSubida.current?.click()
   const abrirEditor = (id: string, como: 'abrir' | 'cambiar' = 'abrir') => {
@@ -494,17 +489,15 @@ export function EstudioImagenes({
     <section className="estudio-imagenes">
       <a className="editor-imagen-volver" href="#/imagenes">
         <Icono de="izquierda" />
-        Volver a Imágenes
+        {t.volver}
       </a>
-      <p role="status">
-        {consulta?.imagenId === imagenId ? consulta.error || 'Esta imagen ya no está disponible.' : 'Abriendo imagen…'}
-      </p>
+      <p role="status">{consulta?.imagenId === imagenId ? consulta.error || t.noDisponible : t.abriendoImagen}</p>
     </section>
   ) : (
     <EditorImagen
       key={enEditor.id}
       imagen={enEditor}
-      titulo={enEditor.nombre || enEditor.prompt}
+      titulo={enEditor.nombre || pedidoEnIdioma(enEditor)}
       url={url}
       models={models}
       {...hiloDeImagen(enEditor, estado)}
@@ -546,21 +539,21 @@ export function EstudioImagenes({
               {activo(imagen) ? <span className="imagen-matriz" aria-hidden="true" /> : <Icono de="imagen" />}
               <span className="imagen-cargando-etapa">
                 {imagen.estado === 'error'
-                  ? 'No se pudo generar'
+                  ? t.noSeGenero
                   : imagen.estado === 'en-fila'
-                    ? 'En cola'
+                    ? t.enCola
                     : imagen.paso
                       ? PASOS_IMAGEN[imagen.paso]
-                      : 'Generando la imagen…'}
+                      : t.generando}
               </span>
               {(imagen.estado === 'error' || cancelable(imagen)) && (
-                <div className="imagen-herramientas fija" role="toolbar" aria-label="Acciones del pedido">
+                <div className="imagen-herramientas fija" role="toolbar" aria-label={t.accionesDelPedido}>
                   {imagen.estado === 'error' && (
                     <button
                       type="button"
                       disabled={dictando}
-                      aria-label="Reutilizar prompt"
-                      title="Reutilizar prompt"
+                      aria-label={t.reutilizarPrompt}
+                      title={t.reutilizarPrompt}
                       onClick={() => reutilizar(imagen)}
                     >
                       <Icono de="recargar" />
@@ -569,8 +562,8 @@ export function EstudioImagenes({
                   <button
                     type="button"
                     disabled={!!borrando}
-                    aria-label={cancelable(imagen) ? 'Cancelar pedido' : 'Quitar aviso'}
-                    title={cancelable(imagen) ? 'Cancelar pedido' : 'Quitar aviso'}
+                    aria-label={cancelable(imagen) ? t.cancelarPedido : t.quitarAviso}
+                    title={cancelable(imagen) ? t.cancelarPedido : t.quitarAviso}
                     onClick={() => void borrar(imagen)}
                   >
                     <Icono de="cerrar" />
@@ -579,16 +572,16 @@ export function EstudioImagenes({
               )}
             </div>
             <div className="imagen-celda-pie">
-              <span className="imagen-celda-titulo" title={imagen.prompt}>
-                {imagen.prompt}
+              <span className="imagen-celda-titulo" title={pedidoEnIdioma(imagen)}>
+                {pedidoEnIdioma(imagen)}
               </span>
               <small className="imagen-metadatos">{nombreModelo(imagen.modelo)}</small>
               {imagen.error &&
-                (avisoDeImagen(imagen.error) ? (
-                  <p className="imagen-error">{avisoDeImagen(imagen.error)}</p>
+                (avisoDeImagen(imagen) ? (
+                  <p className="imagen-error">{avisoDeImagen(imagen)}</p>
                 ) : (
                   <details className="imagen-error-detalle">
-                    <summary>Ver motivo</summary>
+                    <summary>{t.verMotivo}</summary>
                     <p className="imagen-error">{imagen.error}</p>
                   </details>
                 ))}
@@ -607,7 +600,7 @@ export function EstudioImagenes({
           type="file"
           accept="image/png,image/jpeg"
           hidden
-          aria-label="Imagen para editar"
+          aria-label={t.imagenParaEditar}
           onChange={(e) => {
             const archivo = e.currentTarget.files?.[0]
             e.currentTarget.value = ''
@@ -628,26 +621,26 @@ export function EstudioImagenes({
             <span className="creacion-portada-icono" aria-hidden="true">
               <Icono de="imagen" />
             </span>
-            <h1>Imágenes</h1>
-            <p>Describe la imagen que quieres o sube una tuya para editarla.</p>
+            <h1>{t.titulo}</h1>
+            <p>{t.portada}</p>
             <div className="creacion-portada-acciones">
               <button type="button" className="primary" onClick={() => campo.current?.focus()}>
-                Describe una imagen
+                {t.describeUna}
               </button>
               <button type="button" className="imagenes-subir" disabled={subiendo || dictando} onClick={subir}>
                 <Icono de="importar" />
-                {subiendo ? 'Subiendo…' : 'Subir imagen'}
+                {subiendo ? t.subiendo : t.subirImagen}
               </button>
             </div>
           </header>
         ) : (
           <header ref={cabecera} className="imagenes-cabecera">
             <Icono de="imagen" />
-            <h1>Imágenes</h1>
+            <h1>{t.titulo}</h1>
             {total !== undefined && <span className="muted">{textoCuenta(total, cuenta.coinciden)}</span>}
             <button type="button" className="imagenes-subir" disabled={subiendo || dictando} onClick={subir}>
               <Icono de="importar" />
-              {subiendo ? 'Subiendo…' : 'Subir imagen'}
+              {subiendo ? t.subiendo : t.subirImagen}
             </button>
           </header>
         )}
@@ -667,14 +660,14 @@ export function EstudioImagenes({
           >
             <textarea
               ref={campo}
-              aria-label="Describe la imagen"
+              aria-label={t.describeLa}
               required
               maxLength={4000}
               rows={1}
               readOnly={dictando}
               value={parcial ? unirDictado(prompt, parcial) : prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="¿Qué imagen quieres crear?"
+              placeholder={t.queImagen}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
                   e.preventDefault()
@@ -692,11 +685,20 @@ export function EstudioImagenes({
                   onChange={(id) => setEstilo(id as EstiloImagen)}
                   label={
                     <>
-                      <span className="imagen-selector-nombre">Estilo:</span>
+                      <span className="imagen-selector-nombre">{t.estiloDosPuntos}</span>
                       {ESTILOS_IMAGEN[estilo].nombre}
                     </>
                   }
-                  groups={[{ label: 'Estilo visual', options: estilos }]}
+                  groups={[
+                    {
+                      label: t.estiloVisual,
+                      options: Object.entries(ESTILOS_IMAGEN).map(([value, { nombre }]) => ({
+                        value,
+                        label: nombre,
+                        detalle: t.estilos[value as EstiloImagen]
+                      }))
+                    }
+                  ]}
                 />
               </div>
               <div
@@ -707,17 +709,17 @@ export function EstudioImagenes({
                 <Picker
                   flotante
                   buscar
-                  titulo="Con un modelo, un agente escribe el pedido antes de generar; «Directo» manda lo que escribiste"
+                  titulo={t.promptAyuda}
                   value={modeloPrompt?.id ?? ''}
                   onChange={setOrquestador}
                   label={
                     <>
-                      <span className="imagen-selector-nombre">Prompt:</span>
-                      {modeloPrompt?.label ?? 'Directo'}
+                      <span className="imagen-selector-nombre">{t.promptDosPuntos}</span>
+                      {modeloPrompt?.label ?? t.directo}
                     </>
                   }
                   groups={[
-                    { label: 'Directo', options: [{ value: '', label: 'Mi descripción' }] },
+                    { label: t.directo, options: [{ value: '', label: t.miDescripcion }] },
                     ...gruposModelos(models)
                   ]}
                 />
@@ -733,14 +735,14 @@ export function EstudioImagenes({
                   onChange={setModelo}
                   label={
                     <>
-                      <span className="imagen-selector-nombre">Imágenes:</span>
+                      <span className="imagen-selector-nombre">{t.imagenesDosPuntos}</span>
                       {nombreModelo(modelo)}
                     </>
                   }
                   groups={[
                     { label: 'ChatGPT', options: [{ value: IMAGEN_CHATGPT, label: 'ChatGPT', logo: 'codex' }] },
                     {
-                      label: 'Google Flow · 0 créditos',
+                      label: t.flowGratis,
                       options: MODELOS_IMAGEN.map((m) => ({ value: m, label: m, logo: 'flow' }))
                     }
                   ]}
@@ -759,19 +761,17 @@ export function EstudioImagenes({
                   onChange={setFormato}
                   groups={[
                     {
-                      label: 'Formato de imagen',
-                      options: Object.entries(formatos)
-                        .filter(([f]) => Object.hasOwn(FORMATOS_IMAGEN, f))
-                        .map(([f, nombre]) => ({
-                          value: f,
-                          label: (
-                            <span className="imagen-formato-opcion">
-                              <VistaFormato formato={f} />
-                              {nombre}
-                            </span>
-                          ),
-                          detalle: f
-                        }))
+                      label: t.formatoDeImagen,
+                      options: FORMATOS.filter((f) => Object.hasOwn(FORMATOS_IMAGEN, f)).map((f) => ({
+                        value: f,
+                        label: (
+                          <span className="imagen-formato-opcion">
+                            <VistaFormato formato={f} />
+                            {t.formatos[f]}
+                          </span>
+                        ),
+                        detalle: f
+                      }))
                     }
                   ]}
                 />
@@ -779,8 +779,8 @@ export function EstudioImagenes({
               <button
                 type="button"
                 className="imagen-desplegar"
-                aria-label="Elegir estilo, modelo y formato"
-                title="Elegir estilo, modelo y formato"
+                aria-label={t.elegirOpciones}
+                title={t.elegirOpciones}
                 onClick={() => campo.current?.focus({ preventScroll: true })}
               >
                 <Icono de="ajustes" />
@@ -800,8 +800,8 @@ export function EstudioImagenes({
                   className="send"
                   type="submit"
                   disabled={!puedeGenerar}
-                  title="Generar imagen (Ctrl + Enter)"
-                  aria-label="Generar imagen"
+                  title={t.generarImagenTecla}
+                  aria-label={t.generarImagen}
                 >
                   <Icono de="flechaArriba" />
                 </button>
@@ -809,13 +809,8 @@ export function EstudioImagenes({
             </div>
             {(faltaFlow || esChatGPT || error) && (
               <div className="imagen-estado">
-                {faltaFlow && <a href="#/opciones/flow">Conectar Google Flow en Opciones</a>}
-                {esChatGPT && (
-                  <p>
-                    Usa tu cuenta de <a href="#/opciones/agentes">ChatGPT en Hermit</a>. La proporción se pide al modelo
-                    y puede variar.
-                  </p>
-                )}
+                {faltaFlow && <a href="#/opciones/flow">{t.conectarFlow}</a>}
+                {esChatGPT && <p>{rico(t.conChatGPT, { a: (x) => <a href="#/opciones/agentes">{x}</a> })}</p>}
                 {error && (
                   <p className="bad" role="alert">
                     {error}
@@ -825,7 +820,7 @@ export function EstudioImagenes({
             )}
           </form>
         </div>
-        <section aria-label="Biblioteca de imágenes" data-vacia={vacia || undefined}>
+        <section aria-label={t.biblioteca} data-vacia={vacia || undefined}>
           <BibliotecaImagenes
             cards={cards}
             sessions={sessions}

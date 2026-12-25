@@ -7,10 +7,10 @@ import {
   formaDeFormato,
   guardarTamano,
   leerTamano,
-  NOMBRE_FORMA,
   TAMANOS_CELDA,
   tamanoDe
 } from './estudio-imagenes-tamano.ts'
+import { textos } from './textos/index.ts'
 
 /** Un `localStorage` de mentira: un mapa, o uno que falla como el de una ventana sin permiso. */
 const usar = (localStorage: object) =>
@@ -67,7 +67,7 @@ test('la forma del sello es la misma en las dos secciones: Cuadrada, Vertical u 
   // Un par de píxeles de diferencia sigue siendo cuadrada.
   assert.equal(formaDe(1024, 1040), 'cuadrada')
   assert.deepEqual(
-    ['1:1', '9:16', '16:9', '4:3', '3:4'].map((f) => NOMBRE_FORMA[formaDeFormato(f)]),
+    ['1:1', '9:16', '16:9', '4:3', '3:4'].map((f) => textos('imagenes').formas[formaDeFormato(f)]),
     ['Cuadrada', 'Vertical', 'Horizontal', 'Horizontal', 'Vertical']
   )
   // Un formato que no se entiende se dibuja cuadrado, como su marco.

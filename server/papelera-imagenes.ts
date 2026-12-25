@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { z } from 'zod'
+import { type Dicho, errorDe } from '../shared/errores.ts'
 import { aLaPapelera, guardar } from './disco.ts'
 import { ID_IMAGEN } from './flow/estudio.ts'
+import { falla } from './http.ts'
 
 /**
  * Borrar una imagen de la biblioteca con «Deshacer» (`web/src/MisImagenes.tsx`, la del estudio y las de los chats), y el
@@ -44,10 +46,10 @@ const TOKEN = /^[a-f0-9-]{36}$/
 type Papelera = (rutas: string[]) => Promise<string[]>
 
 /** Un nombre sin espacios de más; vacío o de más de `NOMBRE_MAXIMO`, el error que se enseña. */
-export function limpiarNombre(valor: unknown): string | { error: string } {
+export function limpiarNombre(valor: unknown): string | (Dicho & { error: string }) {
   const nombre = typeof valor === 'string' ? valor.replace(/\s+/g, ' ').trim() : ''
-  if (!nombre) return { error: 'Escribe un nombre.' }
-  if (nombre.length > NOMBRE_MAXIMO) return { error: `El nombre puede tener hasta ${NOMBRE_MAXIMO} caracteres.` }
+  if (!nombre) return errorDe(falla(400, 'imagenes', 'sinNombre'))
+  if (nombre.length > NOMBRE_MAXIMO) return errorDe(falla(400, 'imagenes', 'nombreLargo', NOMBRE_MAXIMO))
   return nombre
 }
 
@@ -131,8 +133,7 @@ export function apartadero({
     devolver(token: unknown): boolean {
       const a = typeof token === 'string' && TOKEN.test(token) ? apartados.get(token) : undefined
       if (!a) return false
-      if (a.archivos.some((f) => existsSync(f.desde)))
-        throw new Error('Ya hay otro archivo con su nombre en su carpeta: no la devolví para no pisarlo.')
+      if (a.archivos.some((f) => existsSync(f.desde))) throw falla(409, 'imagenes', 'sitioOcupado')
       apartados.delete(token as string)
       clearTimeout(a.reloj)
       for (const { desde, en } of a.archivos) renameSync(en, desde)
