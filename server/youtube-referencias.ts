@@ -1,11 +1,16 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Dicho } from '../shared/errores.ts'
 import type { Investigacion } from '../shared/types.ts'
 import type { ReferenciaYoutube } from '../shared/youtube.ts'
 import { LARGO, MADURO, MIN_MUESTRA } from '../shared/ideas.ts'
+import { falla } from './http.ts'
+import { dicho } from './textos/index.ts'
 import { carpetaTrabajo } from './trabajo.ts'
 
 /** Reutiliza Ideas y actualiza comparables con YouTube. Las vistas relativas siempre usan una muestra del propio canal. */
+/** Algo que el análisis no pudo comprobar: cómo se dice y con qué se dice en otro idioma. */
+export type LimiteYoutube = Dicho & { texto: string }
 export type ApiPublicaYoutube = (recurso: string, params: Record<string, string>) => Promise<unknown>
 const palabras = (s: string) =>
   new Set(
@@ -97,13 +102,11 @@ export async function buscarReferenciasYoutube(
   app: string,
   consultas: string[],
   api: ApiPublicaYoutube
-): Promise<{ referencias: ReferenciaYoutube[]; limites: string[] }> {
+): Promise<{ referencias: ReferenciaYoutube[]; limites: LimiteYoutube[] }> {
   const guardadas = referenciasGuardadas(app, consultas.join(' '))
   const referencias = new Map(guardadas.map((v) => [v.id, v]))
   const ids = new Set<string>()
-  const limites = [
-    'Se comparan títulos, miniaturas, fechas y vistas. Las vistas no permiten atribuir el resultado al título o miniatura ni conocer su CTR.'
-  ]
+  const limites: LimiteYoutube[] = [dicho('youtube', 'limiteComparacion')]
   for (const q of consultas.slice(0, 2)) {
     try {
       const resultado = (await api('search', {
@@ -117,7 +120,7 @@ export async function buscarReferenciasYoutube(
       for (const r of resultado.items ?? [])
         if (r.id?.videoId && /^[\w-]{11}$/.test(r.id.videoId)) ids.add(r.id.videoId)
     } catch {
-      limites.push(`No se pudo actualizar la búsqueda «${q}». Se conserva la investigación disponible.`)
+      limites.push(dicho('youtube', 'limiteBusqueda', q))
     }
   }
   let actuales: VideoApi[] = []
@@ -148,7 +151,7 @@ export async function buscarReferenciasYoutube(
           url: `https://www.youtube.com/watch?v=${v.id}`
         })
     } catch {
-      limites.push('No se pudieron actualizar las vistas de los resultados de búsqueda.')
+      limites.push(dicho('youtube', 'limiteVistas'))
     }
   }
   const canales = [...new Set(actuales.map((v) => v.snippet.channelId))].slice(0, 3)
@@ -185,22 +188,19 @@ export async function buscarReferenciasYoutube(
               r.x = otros.length >= MIN_MUESTRA && base > 0 ? r.vistas / base : undefined
             }
         } catch {
-          limites.push(`No se pudo medir una muestra del canal ${c.id}; no se presenta como outlier medido.`)
+          limites.push(dicho('youtube', 'limiteCanal', c.id))
         }
       }
     } catch {
-      limites.push('No se pudo obtener una muestra actual de los canales comparables.')
+      limites.push(dicho('youtube', 'limiteCanales'))
     }
   }
-  if (!referencias.size)
-    throw new Error(
-      'No se encontraron videos comparables con datos verificables. Investiga el tema en Ideas o ajusta el tema y reintenta.'
-    )
+  if (!referencias.size) throw falla(500, 'youtube', 'sinComparables')
   const tema = palabras(consultas.join(' '))
   const relevancia = (r: ReferenciaYoutube) =>
     [...palabras(r.titulo)].filter((p) => tema.has(p)).length + (r.origen === 'YouTube' ? 0.1 : 0)
   return {
     referencias: [...referencias.values()].sort((a, b) => relevancia(b) - relevancia(a)).slice(0, 12),
-    limites: [...new Set(limites)]
+    limites: [...new Map(limites.map((l) => [l.texto, l])).values()]
   }
 }

@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
-import test, { type TestContext } from 'node:test'
-import { subirYoutube, type SubidaYoutube } from './youtube-subida.ts'
+import test, { afterEach, type TestContext } from 'node:test'
+import { ponerIdioma } from '../shared/idioma.ts'
+import { enIdioma } from './textos/index.ts'
+import { anotarError, sinError, subirYoutube, type SubidaYoutube } from './youtube-subida.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 const URL_SUBIDA = 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=prueba'
 
@@ -145,4 +149,67 @@ test('un archivo cambiado durante la apertura de la sesión no se envía', async
     /video cambió/
   )
   assert.equal(fetch.mock.callCount(), 1)
+})
+
+test('lo que se sube es lo mismo con la app en español y en inglés', async (t) => {
+  const { ruta, subida } = video(t, 256)
+  const pedidos: unknown[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    pedidos.push([url, init.method, init.headers, init.method === 'POST' ? init.body : null])
+    return init.method === 'POST'
+      ? new Response(null, { headers: { location: URL_SUBIDA } })
+      : Response.json({ id: 'subido' })
+  })
+  const token = async () => 'prueba'
+  await subirYoutube(ruta, { ...subida }, token, () => {})
+  const enEspañol = pedidos.splice(0)
+  ponerIdioma('en')
+  await subirYoutube(ruta, { ...subida }, token, () => {})
+  assert.deepEqual(pedidos, enEspañol)
+  const { snippet } = JSON.parse((pedidos[0] as string[])[3])
+  assert.deepEqual(snippet, {
+    title: 'Video largo',
+    description: 'Descripción',
+    categoryId: '28',
+    defaultLanguage: 'es',
+    defaultAudioLanguage: 'es'
+  })
+})
+
+test('una subida que falló en español se lee en inglés, y la de antes de los idiomas, como se guardó', async (t) => {
+  const { ruta, subida } = video(t, 256)
+  let status = 403
+  let error: object = {}
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ error }, { status }))
+  const fallar = async () => {
+    await subirYoutube(
+      ruta,
+      subida,
+      async () => 'prueba',
+      () => {}
+    ).then(
+      () => assert.fail('tenía que fallar'),
+      (e) => anotarError(subida, e)
+    )
+    // Como sale del disco.
+    return JSON.parse(JSON.stringify(subida)) as SubidaYoutube
+  }
+  const negada = await fallar()
+  assert.match(negada.error ?? '', /^YouTube no permitió la subida\. Revisa los permisos/)
+  status = 400
+  error = { errors: [{ reason: 'invalidTitle' }] }
+  const conMotivo = await fallar()
+  assert.equal(conMotivo.error, 'YouTube respondió 400 (invalidTitle).')
+  assert.equal(conMotivo.datos.titulo, 'Video largo', 'los datos de la publicación siguen ahí')
+
+  ponerIdioma('en')
+  assert.match(enIdioma(negada.error!, negada.errorDicho), /^YouTube didn’t allow the upload\. Check/)
+  assert.equal(enIdioma(conMotivo.error!, conMotivo.errorDicho), 'YouTube responded 400 (invalidTitle).')
+  assert.equal(enIdioma('YouTube respondió 500.', undefined), 'YouTube respondió 500.')
+
+  // Un fallo sin clave (de la red) no se queda con la del anterior.
+  anotarError(subida, new Error('fetch failed'))
+  assert.deepEqual([subida.error, subida.errorDicho], ['fetch failed', undefined])
+  sinError(subida)
+  assert.equal('error' in subida, false)
 })

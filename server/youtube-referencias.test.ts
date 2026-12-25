@@ -51,7 +51,7 @@ test('compara largos con otros videos maduros de su canal, sin filtros de veinte
   assert.equal(resultado.referencias.length, 1)
   assert.equal(resultado.referencias[0].muestra, 8)
   assert.equal(resultado.referencias[0].x, 10)
-  assert.ok(resultado.limites.some((s) => s.includes('CTR')))
+  assert.ok(resultado.limites.some((l) => l.texto.includes('CTR')))
 })
 
 test('no asigna múltiplos con muestras pequeñas y explica búsquedas fallidas', async (t) => {
@@ -84,5 +84,5 @@ test('no asigna múltiplos con muestras pequeñas y explica búsquedas fallidas'
   )
   assert.equal(resultado.referencias[0].x, undefined)
   assert.equal(resultado.referencias[0].muestra, 0)
-  assert.ok(resultado.limites.some((s) => s.includes('Otra consulta')))
+  assert.ok(resultado.limites.some((l) => l.texto.includes('Otra consulta')))
 })

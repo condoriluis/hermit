@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { basename, join, resolve, sep } from 'node:path'
-import test from 'node:test'
+import test, { afterEach } from 'node:test'
+import { ponerIdioma } from '../shared/idioma.ts'
 import type { ReferenciaYoutube } from '../shared/youtube.ts'
 import { guardar, huella } from './disco.ts'
 import {
@@ -11,6 +12,8 @@ import {
   validarDescripcionYoutube,
   validarRecomendacion
 } from './youtube-recomendar.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 test('la descripción respeta los bytes de YouTube y solo enlaza fuentes verificadas', () => {
   const fuente = 'https://www.youtube.com/watch?v=referencia1'
@@ -202,6 +205,9 @@ test('retoma la cola guardada al abrir Hermit y rechaza versiones que cambiaron 
   assert.equal(s.estado(ha)?.descripcion?.texto, 'Descripción recuperada de la solicitud en cola.')
   assert.equal(s.estado(hb)?.estado, 'error')
   assert.match(s.estado(hb)?.error ?? '', /cambió mientras esperaba/)
+  ponerIdioma('en')
+  assert.match(s.estado(hb)?.error ?? '', /changed while it was queued/)
+  assert.equal(s.estado(hb)?.fase, 'Couldn’t complete the analysis')
   assert.equal(llamadas, 1)
 })
 
@@ -287,6 +293,7 @@ test('el análisis adjunta fotogramas y miniaturas reales, conserva su resultado
   let llamadas = 0
   t.mock.method(globalThis, 'fetch', async () => new Response(Buffer.from([0xff, 0xd8, 0xff, 0xd9])))
   let consultasApi = 0
+  const pedidos: string[] = []
   const api = async (recurso: string) => {
     consultasApi++
     return recurso === 'search'
@@ -314,6 +321,7 @@ test('el análisis adjunta fotogramas y miniaturas reales, conserva su resultado
     api,
     async (_model, _cwd, prompt, imagenes = [], esquema, effort) => {
       llamadas++
+      pedidos.push(prompt)
       assert.ok(imagenes.every(existsSync))
       assert.equal(esquema?.additionalProperties, false)
       if (llamadas === 3) {
@@ -373,4 +381,36 @@ test('el análisis adjunta fotogramas y miniaturas reales, conserva su resultado
   assert.equal(llamadas, 3)
   assert.equal(readFileSync(join(app, 'data', 'youtube.json'), 'utf8'), antes)
   assert.equal(recomendacionesYoutube(app, api).estado(h)?.descripcion?.texto, descrito.descripcion?.texto)
+
+  // Lo guardado en español se lee en inglés, menos lo que escribió el agente; y al agente se le pide lo mismo.
+  assert.equal(descrito.fase, 'Descripción lista')
+  assert.match(descrito.resultado!.limites[0], /^Se comparan títulos, miniaturas, fechas y vistas\./)
+  ponerIdioma('en')
+  const enIngles: string[] = []
+  const otro = recomendacionesYoutube(app, api, async (_model, _cwd, prompt, _imagenes, esquema) => {
+    enIngles.push(prompt)
+    const pide = esquema?.properties as Record<string, unknown>
+    if (pide.consultas)
+      return JSON.stringify({
+        tema: 'Editor con Claude',
+        consultas: ['Claude editor'],
+        hechos: ['Una fábrica isométrica']
+      })
+    return JSON.stringify(pide.texto ? { texto: 'Una prueba.', razon: 'Resumen.' } : propuesta())
+  })
+  const leido = otro.estado(h)!
+  assert.equal(leido.fase, 'Description ready')
+  assert.match(leido.resultado!.limites[0], /^Titles, thumbnails, dates and views are compared\./)
+  assert.equal(leido.resultado!.limites.at(-1), propuesta().limites[0])
+  for (const pedido of [
+    { tipo: 'titulo' as const, effort: 'low' },
+    { tipo: 'descripcion' as const, titulo: 'Mi título elegido', effort: 'medium' }
+  ]) {
+    otro.iniciar(v, card, 'sonnet', [], undefined, null, pedido)
+    const plazo = Date.now() + 15000
+    while (otro.ocupado() && Date.now() < plazo) await new Promise((ok) => setTimeout(ok, 50))
+    assert.equal(otro.estado(h)?.error, undefined)
+  }
+  const sinHora = (p: string) => p.replace(/"leido":\d+/g, '')
+  assert.deepEqual(enIngles.map(sinHora), pedidos.map(sinHora))
 })
