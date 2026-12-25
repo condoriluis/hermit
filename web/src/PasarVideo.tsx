@@ -4,6 +4,7 @@ import { api } from './api'
 import { Confirm } from './Confirm'
 import { Picker } from './Composer'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import { Reproductor } from './Reproductor'
 
 /**
@@ -14,6 +15,11 @@ import { Reproductor } from './Reproductor'
  */
 /** La opción de música «al azar»: el servidor sortea una pista distinta para cada imagen (sin repetir la anterior). */
 const AZAR = '__al_azar__'
+/** Las pistas sin categoría, con el id de `shared/tipos-musica.ts`. */
+const GENERAL = 'General'
+/** Cómo se enseña una categoría: las de Hermit, en el idioma de ahora; una que puso la persona, como la escribió. */
+const enseñar = (t: { categorias: Record<string, string> }, categoria: string) =>
+  Object.hasOwn(t.categorias, categoria) ? t.categorias[categoria] : categoria
 
 export function PasarVideo(props: {
   titulo: string
@@ -35,6 +41,7 @@ export function PasarVideo(props: {
   }): Promise<unknown>
   onClose(): void
 }) {
+  const t = useTextos('redes').pasar
   const [segundos, setSegundos] = useState<number>(SEGUNDOS_VIDEO.porDefecto)
   const [volumen, setVolumen] = useState(100)
   const [pistas, setPistas] = useState<{ nombre: string; titulo: string; categoria?: string }[] | null>(null)
@@ -91,12 +98,12 @@ export function PasarVideo(props: {
   const gruposPistas = (() => {
     const g = new Map<string, { value: string; label: string }[]>()
     for (const p of pistas ?? []) {
-      const cat = p.categoria?.trim() || 'General'
+      const cat = p.categoria?.trim() || GENERAL
       const l = g.get(cat) ?? []
       if (!l.length) g.set(cat, l)
       l.push({ value: p.nombre, label: p.titulo })
     }
-    return [...g].map(([label, options]) => ({ label, options }))
+    return [...g].map(([cat, options]) => ({ label: enseñar(t, cat), options }))
   })()
   const tituloPista = (nombre: string | undefined) => pistas?.find((p) => p.nombre === nombre)?.titulo ?? ''
   const esLote = !props.muestra && !!props.muestras?.length
@@ -136,8 +143,8 @@ export function PasarVideo(props: {
     <Confirm
       grande={!!props.muestra || !!props.muestras?.length}
       title={props.titulo}
-      action="Pasar a video"
-      ocupado="Renderizando…"
+      action={t.accion}
+      ocupado={t.renderizando}
       onConfirm={confirmar}
       onClose={props.onClose}
     >
@@ -153,23 +160,19 @@ export function PasarVideo(props: {
                 <div className="previa-modo">
                   <button
                     type="button"
-                    title="Movimiento anterior"
-                    aria-label={`Movimiento anterior de ${m.nombre}`}
+                    title={t.anterior}
+                    aria-label={t.anteriorDe(m.nombre)}
                     onClick={() => ciclar(i, -1)}
                   >
                     ‹
                   </button>
-                  <span
-                    title={
-                      modoDe(i) === undefined ? 'Automático: el que elige su nombre' : NOMBRES_MOVIMIENTO[modoDe(i)!]
-                    }
-                  >
-                    {modoDe(i) === undefined ? 'Auto' : NOMBRES_MOVIMIENTO[modoDe(i)!]}
+                  <span title={modoDe(i) === undefined ? t.autoAyuda : NOMBRES_MOVIMIENTO[modoDe(i)!]}>
+                    {modoDe(i) === undefined ? t.auto : NOMBRES_MOVIMIENTO[modoDe(i)!]}
                   </span>
                   <button
                     type="button"
-                    title="Movimiento siguiente"
-                    aria-label={`Movimiento siguiente de ${m.nombre}`}
+                    title={t.siguiente}
+                    aria-label={t.siguienteDe(m.nombre)}
                     onClick={() => ciclar(i, 1)}
                   >
                     ›
@@ -180,11 +183,7 @@ export function PasarVideo(props: {
                     <button
                       type="button"
                       className="previa-oido"
-                      title={
-                        oyendo === i
-                          ? 'Detener la previa'
-                          : `Escuchar «${pistas?.find((p) => p.nombre === musicas[i])?.titulo ?? ''}» (${segundos} s)`
-                      }
+                      title={oyendo === i ? t.detener : t.escuchar(tituloPista(musicas[i]), segundos)}
                       onClick={() => setOyendo(oyendo === i ? -1 : i)}
                     >
                       <Icono de={oyendo === i ? 'pausa' : 'play'} />
@@ -195,9 +194,9 @@ export function PasarVideo(props: {
                       buscar={pistas!.length > 20}
                       className="previa-pista-pick"
                       menuWidth={230}
-                      etiqueta={`Música de ${m.nombre}`}
-                      nombre="Pista de música"
-                      titulo="La pista de música de este video"
+                      etiqueta={t.musicaDe(m.nombre)}
+                      nombre={t.pista}
+                      titulo={t.pistaAyuda}
                       value={musicas[i] ?? pistas?.[0]?.nombre ?? ''}
                       groups={gruposPistas}
                       label={
@@ -210,50 +209,43 @@ export function PasarVideo(props: {
               </div>
             ))}
           </div>
-          {props.muestras.length > 6 && <p className="muted small">y {props.muestras.length - 6} más…</p>}
-          <p className="muted small">
-            Cada imagen se mueve a su manera: es su propio video. Con ‹ › le cambias el movimiento a una sola.
-          </p>
+          {props.muestras.length > 6 && <p className="muted small">{t.yMas(props.muestras.length - 6)}</p>}
+          <p className="muted small">{t.loteAyuda}</p>
         </>
       )}
       {(props.muestra || props.muestras?.length) && (
         <div className="mov-pick">
-          <span className="mov-pick-t">{esLote ? 'Movimiento para todas' : 'Movimiento'}</span>
-          <div className="mov-opciones" role="radiogroup" aria-label="Movimiento">
+          <span className="mov-pick-t">{esLote ? t.movimientoTodas : t.movimiento}</span>
+          <div className="mov-opciones" role="radiogroup" aria-label={t.movimiento}>
             <button
               type="button"
               role="radio"
               aria-checked={activo(undefined)}
               className={activo(undefined) ? 'on' : ''}
-              title="Cada imagen elige el suyo por su nombre"
+              title={t.automaticoAyuda}
               onClick={() => elegirMovimiento(undefined)}
             >
-              Automático
+              {t.automatico}
             </button>
             {NOMBRES_MOVIMIENTO.map((n, i) => (
               <button
-                key={n}
+                key={i}
                 type="button"
                 role="radio"
                 aria-checked={activo(i)}
                 className={activo(i) ? 'on' : ''}
-                title={`Todos con «${n}»`}
+                title={t.todosCon(n)}
                 onClick={() => elegirMovimiento(i)}
               >
                 {n}
               </button>
             ))}
           </div>
-          {esLote && (
-            <p className="muted small">
-              «Automático» deja que cada una elija el suyo; con ‹ › de cada mini-video le pones uno distinto a esa
-              imagen.
-            </p>
-          )}
+          {esLote && <p className="muted small">{t.automaticoLote}</p>}
         </div>
       )}
       <div className="video-seg">
-        <span>Duración</span>
+        <span>{t.duracion}</span>
         <input
           type="range"
           min={SEGUNDOS_VIDEO.min}
@@ -265,7 +257,7 @@ export function PasarVideo(props: {
               '--relleno': `${((segundos - SEGUNDOS_VIDEO.min) / (SEGUNDOS_VIDEO.max - SEGUNDOS_VIDEO.min)) * 100}%`
             } as CSSProperties
           }
-          aria-label="Duración del video en segundos"
+          aria-label={t.duracionAyuda}
           onChange={(e) => {
             setSegundos(Number(e.target.value))
             setOida(false)
@@ -273,10 +265,10 @@ export function PasarVideo(props: {
         />
         <output>{segundos} s</output>
       </div>
-      <p className="small">El video dura lo que elijas; la música, si la lleva, dura lo mismo.</p>
+      <p className="small">{t.duraLoMismo}</p>
       {musicaOn && (
         <div className="video-seg">
-          <span>Volumen</span>
+          <span>{t.volumen}</span>
           <input
             type="range"
             min={0}
@@ -284,7 +276,7 @@ export function PasarVideo(props: {
             step={5}
             value={volumen}
             style={{ '--relleno': `${volumen}%` } as CSSProperties}
-            aria-label="Volumen de la música"
+            aria-label={t.volumenAyuda}
             onChange={(e) => setVolumen(Number(e.target.value))}
           />
           <output>{volumen}%</output>
@@ -293,7 +285,7 @@ export function PasarVideo(props: {
       {conBiblioteca ? (
         esLote ? (
           <>
-            <div className="musica-video-opciones" role="radiogroup" aria-label="Música de fondo">
+            <div className="musica-video-opciones" role="radiogroup" aria-label={t.musicaDeFondo}>
               <button
                 type="button"
                 role="radio"
@@ -301,7 +293,7 @@ export function PasarVideo(props: {
                 className={loteConMusica ? 'on' : ''}
                 onClick={() => setLoteConMusica(true)}
               >
-                Con música
+                {t.conMusica}
               </button>
               <button
                 type="button"
@@ -313,13 +305,13 @@ export function PasarVideo(props: {
                   setOyendo(-1)
                 }}
               >
-                Sin música
+                {t.sinMusica}
               </button>
             </div>
             {loteConMusica && (
               <>
                 <button type="button" className="ghost musica-repartir" onClick={repartir}>
-                  <Icono de="dado" /> Repartir al azar
+                  <Icono de="dado" /> {t.repartir}
                 </button>
                 {oyendo >= 0 && musicas[oyendo] && (
                   <Reproductor
@@ -343,11 +335,11 @@ export function PasarVideo(props: {
             sonando={sonando}
             onElegir={setPista}
             onOir={setSonando}
-            azar="Al azar"
+            azar={t.alAzar}
           />
         )
       ) : esLote ? (
-        <div className="musica-video-opciones" role="radiogroup" aria-label="Música de fondo">
+        <div className="musica-video-opciones" role="radiogroup" aria-label={t.musicaDeFondo}>
           <button
             type="button"
             role="radio"
@@ -355,7 +347,7 @@ export function PasarVideo(props: {
             className={loteConMusica ? 'on' : ''}
             onClick={() => setLoteConMusica(true)}
           >
-            Con música
+            {t.conMusica}
           </button>
           <button
             type="button"
@@ -364,12 +356,12 @@ export function PasarVideo(props: {
             className={!loteConMusica ? 'on' : ''}
             onClick={() => setLoteConMusica(false)}
           >
-            Sin música
+            {t.sinMusica}
           </button>
         </div>
       ) : (
         <>
-          <div className="musica-video-opciones" role="radiogroup" aria-label="Música de fondo">
+          <div className="musica-video-opciones" role="radiogroup" aria-label={t.musicaDeFondo}>
             <button
               type="button"
               role="radio"
@@ -377,7 +369,7 @@ export function PasarVideo(props: {
               className={loteConMusica ? 'on' : ''}
               onClick={() => setLoteConMusica(true)}
             >
-              Con música
+              {t.conMusica}
             </button>
             <button
               type="button"
@@ -386,7 +378,7 @@ export function PasarVideo(props: {
               className={!loteConMusica ? 'on' : ''}
               onClick={() => setLoteConMusica(false)}
             >
-              Sin música
+              {t.sinMusica}
             </button>
           </div>
           {props.audio &&
@@ -394,22 +386,13 @@ export function PasarVideo(props: {
               <Reproductor key={segundos} src={props.audio(segundos)} />
             ) : (
               <button type="button" className="ghost" onClick={() => setOida(true)}>
-                Escuchar la música
+                {t.escucharMusica}
               </button>
             ))}
-          {props.audio && !oida && (
-            <p className="muted small">
-              La música se genera para esa imagen y esa duración; la primera vez puede tardar unos segundos.
-            </p>
-          )}
+          {props.audio && !oida && <p className="muted small">{t.seGenera}</p>}
         </>
       )}
-      {conBiblioteca && props.muestra && (
-        <p className="muted small">
-          Las pistas son de `data/musica/`, sin copyright; puedes añadir o quitar archivos ahí. Cada una suena el tramo
-          exacto del video.
-        </p>
-      )}
+      {conBiblioteca && props.muestra && <p className="muted small">{t.biblioteca}</p>}
     </Confirm>
   )
 }
@@ -426,10 +409,11 @@ function Pistas(props: {
   /** La fila «al azar» (en lote: una pista distinta por imagen); sin ella no aparece. */
   azar?: string
 }) {
+  const t = useTextos('redes').pasar
   // Las pistas por categoría, en el orden en que llegan (la primera vez que aparece cada una).
   const grupos = new Map<string, { nombre: string; titulo: string }[]>()
   for (const p of props.pistas) {
-    const cat = p.categoria?.trim() || 'General'
+    const cat = p.categoria?.trim() || GENERAL
     const lista = grupos.get(cat) ?? []
     if (!lista.length) grupos.set(cat, lista)
     lista.push(p)
@@ -444,15 +428,7 @@ function Pistas(props: {
         <button
           type="button"
           className="pista-oido"
-          title={
-            azar
-              ? undefined
-              : sonando
-                ? 'Detener la previa'
-                : nombre
-                  ? `Escuchar «${titulo}» (${props.segundos} s)`
-                  : undefined
-          }
+          title={azar ? undefined : sonando ? t.detener : nombre ? t.escuchar(titulo, props.segundos) : undefined}
           disabled={!nombre || azar}
           onClick={() => nombre && !azar && props.onOir(sonando ? '' : nombre)}
         >
@@ -471,13 +447,13 @@ function Pistas(props: {
     )
   }
   return (
-    <div className="pista-lista" role="radiogroup" aria-label="Pista de música">
+    <div className="pista-lista" role="radiogroup" aria-label={t.pista}>
       <div className="pista-scroll">
-        {fila(null, 'Sin música')}
+        {fila(null, t.sinMusica)}
         {props.azar && fila(AZAR, props.azar, true)}
         {[...grupos].map(([cat, lista]) => (
           <div key={cat} className="pista-grupo">
-            {grupos.size > 1 && <p className="pista-cat">{cat}</p>}
+            {grupos.size > 1 && <p className="pista-cat">{enseñar(t, cat)}</p>}
             {lista.map((p) => fila(p.nombre, p.titulo))}
           </div>
         ))}
