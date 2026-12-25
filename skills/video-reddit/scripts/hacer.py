@@ -1,17 +1,20 @@
 """
-El video de historia de Reddit, del proyecto a `out/reddit-<nombre>.mp4`, con el contrato del motor
-(`../video-base/MOTOR.md`):
+La Historia narrada, del proyecto a `out/reddit-<nombre>.mp4`, con el contrato del motor (`../video-base/MOTOR.md`):
 
     python -I -B -X utf8 <skill>/scripts/hacer.py [--en <carpeta>] [--revisa] [--formato vertical|horizontal] [--nombre <n>]
 
 Lo que el agente deja en el proyecto:
-- `post.json` (o `fuentes/tema/post.md`): datos del post (subreddit, autor, tiempo, titulo, votos, comentarios).
-- `guion.md`: relato completo narrado.
-- `material.json` con `{"fondo": "<referencia>"}` o `public/fondo.mp4`.
-- `fuentes/voz/*.wav` (o `public/voz.wav` / `voz.wav`).
-- `public/musica.mp3` (opcional).
+- `fuentes/historia.md`: de dónde sale la historia y sus hechos (y `fuentes/tema/post.md`, el texto de un hilo real).
+- `guion.md`: lo que se narra, escrito de nuevo y con punto de vista.
+- `escenas.json`: qué se ve en cada parte (SKILL.md y `components/escenas.py`): `formato`, `origen`, `tono`,
+  `portada_titulo` y `escenas`, cada una con la `palabra` del guion donde entra, su `trato` y lo suyo.
+- `post.json`: solo si la historia es de un hilo real (`origen: "hilo"`): los datos de su tarjeta, con su `enlace`.
+- `fuentes/voz/*.wav` (o `public/voz.wav` / `voz.wav`) y `public/musica.mp3`, opcional.
 
-`--revisa` valida todo en un segundo y sin red ni voz.
+`--revisa` lo valida todo en un segundo, sin red ni voz, y dice de una vez lo que falta.
+
+Un video de antes (`post.json` y `material.json` con un solo `fondo`, ya montado) se vuelve a hacer igual que siempre:
+`main_de_antes`, con `components/director.py`.
 """
 import json
 import os
@@ -19,6 +22,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -28,14 +32,16 @@ sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
 
-from bancos import Falla, bajar_a, resolver  # noqa: E402
+from bancos import Falla, bajar_a, fuentes_md, resolver, traer_items  # noqa: E402
 from disco import guardar_json  # noqa: E402
-from hermit import duracion, transcribir  # noqa: E402
-from momentos import Reloj, hoja, roto, segmentos_de  # noqa: E402
+from hermit import duracion, ffmpeg, transcribir  # noqa: E402
+from momentos import Reloj, errores_mojibake, hoja, palabras_de, parar, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
 from pistas import a_public, duracion_wav, ganancia_musica  # noqa: E402
 from comp import FPS  # noqa: E402
+import dibujos  # noqa: E402
 import director  # noqa: E402
+import escenas as de_escenas  # noqa: E402
 
 _args = sys.argv[1:]
 _en = _args[_args.index("--en") + 1] if "--en" in _args[:-1] else ""
@@ -50,6 +56,8 @@ FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 REFERENCIAS = ("mixkit:", "archive:", "commons:", "nasa:", "yt:")
 REF_VIDEO = re.compile(r"^https?://\S+\.(mp4|webm|mov|m4v)(\?|$)", re.I)
 SFX = SKILL / "sfx"
+SFX_BASE = SKILL.parent / "video-base" / "assets" / "sfx"
+LETRAS = SKILL.parent / "video-base" / "assets" / "fonts"
 T_TARJETA = 3.0  # segundos que dura la tarjeta de Reddit; los cues de sonido y la tarjeta lo comparten
 
 
@@ -164,7 +172,12 @@ def cues(duracion_total: float, t_tarjeta: float = T_TARJETA) -> list[tuple[floa
     return cues
 
 
-def pistas(voz: Path, duracion_total: float, t_tarjeta: float = T_TARJETA) -> dict | None:
+def efecto(nombre: str) -> Path:
+    """El archivo de un efecto: el del estilo o, si no lo tiene, el de video-base."""
+    return next((p for p in (SFX / f"{nombre}.wav", SFX_BASE / f"{nombre}.wav") if p.exists()), SFX / f"{nombre}.wav")
+
+
+def pistas(voz: Path, duracion_total: float, t_tarjeta: float = T_TARJETA, suyos: list | None = None) -> dict | None:
     """El bloque `sonido` de edicion.json: las pistas del monitor en vivo y de la línea de tiempo —
     la voz, la música en loop a su volumen con el mismo ducking de la mezcla y cada efecto en su
     golpe, cada fuente en `public/sonido/` por `pistas.py` de video-base. El video final no las usa:
@@ -183,8 +196,8 @@ def pistas(voz: Path, duracion_total: float, t_tarjeta: float = T_TARJETA) -> di
                          "ganancia": ganancia_musica(voz_abs, 0.0, dur,
                                                      fundido_in=1.0, fundido_out=1.5)}
     sfx = []
-    for t, s, g in cues(duracion_total, t_tarjeta):
-        src = SFX / f"{s}.wav"
+    for t, s, g in cues(duracion_total, t_tarjeta) if suyos is None else suyos:
+        src = efecto(s)
         if not src.exists():
             continue
         rel_s = a_public(src, s, PROYECTO)
@@ -196,19 +209,20 @@ def pistas(voz: Path, duracion_total: float, t_tarjeta: float = T_TARJETA) -> di
     return out
 
 
-def audio(voz: Path, duracion_total: float, revision: Path, t_tarjeta: float = T_TARJETA) -> Path:
+def audio(voz: Path, duracion_total: float, revision: Path, t_tarjeta: float = T_TARJETA, suyos: list | None = None,
+          pico: tuple[str, ...] = ()) -> Path:
     audio_master = revision / "audio_master.wav"
-    cues_lista = cues(duracion_total, t_tarjeta)
+    cues_lista = cues(duracion_total, t_tarjeta) if suyos is None else suyos
 
     musica = primer("public/musica.mp3", "musica.mp3", "public/musica.wav")
     if not cues_lista and not musica:
-        subprocess.run(["node", str(BASE / "masterizar.mjs"), str(voz), str(audio_master)], check=True)
+        subprocess.run(["node", str(BASE / "masterizar.mjs"), str(voz), str(audio_master), *pico], check=True)
         return audio_master
 
     sonidos: list[str] = []
 
     def indice(sonido: str) -> int:
-        p = SFX / f"{sonido}.wav"
+        p = efecto(sonido)
         ruta = str(p) if p.exists() else str(sonido)
         if ruta not in sonidos:
             sonidos.append(ruta)
@@ -259,11 +273,12 @@ def audio(voz: Path, duracion_total: float, revision: Path, t_tarjeta: float = T
     filtro = ";".join(partes) + f";[{voz_mix}]" + "".join(delays) + f"amix=inputs={len(delays) + 1}:duration=first:normalize=0[a]"
     mezcla = revision / "mezcla.wav"
     subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *entradas, "-filter_complex", filtro, "-map", "[a]", str(mezcla)], check=True)
-    subprocess.run(["node", str(BASE / "masterizar.mjs"), str(mezcla), str(audio_master)], check=True)
+    subprocess.run(["node", str(BASE / "masterizar.mjs"), str(mezcla), str(audio_master), *pico], check=True)
     return audio_master
 
 
-def main() -> None:
+def main_de_antes() -> None:
+    """El video de un solo fondo, tal como se hacía: solo para volver a montar uno que ya existe."""
     revisa = "--revisa" in _args
     formato = formato_arg or "vertical"
     if formato not in FORMATOS:
@@ -443,6 +458,266 @@ def main() -> None:
     if (PROYECTO / "portada.png").exists():
         (PROYECTO / "portada.jpg").unlink(missing_ok=True)
 
+    reloj.listo(final, [hoja_png])
+
+
+
+# ------------------------------------------------------------------ las historias por escenas
+
+CAMPOS_POST = ("subreddit", "autor", "tiempo", "titulo", "votos", "comentarios", "enlace")
+SEGUIDAS = 12  # palabras iguales y seguidas con el hilo: de ahí en más es su texto, no el nuestro
+
+
+def es_de_antes() -> bool:
+    """¿Es un video de un solo fondo ya montado? Lo dice su edición: un clip de fondo por debajo de todo."""
+    if (PROYECTO / "escenas.json").exists() or not (PROYECTO / "src" / "edicion.json").exists():
+        return False
+    try:
+        videos = json.loads((PROYECTO / "src" / "edicion.json").read_text(encoding="utf-8")).get("videos") or []
+    except (ValueError, AttributeError):
+        return False
+    return any(v.get("pieza") == "fondo" or str(v.get("src") or "").startswith("fondo.") for v in videos)
+
+
+def copiadas(guion: list[str], hilo: list[str], n: int = SEGUIDAS) -> str:
+    """Las primeras `n` palabras seguidas del guion que son las del hilo, o vacío."""
+    suyas = {tuple(hilo[i:i + n]) for i in range(len(hilo) - n + 1)}
+    return next((" ".join(guion[i:i + n]) for i in range(len(guion) - n + 1) if tuple(guion[i:i + n]) in suyas), "")
+
+
+def leer(nombre: str, errores: list[str], falta: str) -> str:
+    """Un texto del proyecto; si no está, está vacío o vino con la codificación rota, lo suma a `errores`."""
+    archivo = PROYECTO / nombre
+    texto = archivo.read_text(encoding="utf-8-sig", errors="replace") if archivo.exists() else ""
+    if not texto.strip():
+        errores.append(f"falta {nombre}: {falta}")
+    elif malo := roto(texto):
+        errores.append(f"{nombre} tiene la codificación rota («{malo}»): reescríbelo en UTF-8")
+    return texto
+
+
+def leer_post_real(origen: str, errores: list[str]) -> dict | None:
+    """Los datos de la tarjeta: solo los de un hilo real, completos. Nada se rellena: un dato inventado sería mentira."""
+    archivo = primer("post.json", "fuentes/tema/post.json")
+    if origen != "hilo":
+        if archivo:
+            errores.append("post.json solo va si la historia es de un hilo real que te pasó el usuario (`origen`: \"hilo\"). "
+                           "Una publicación inventada no se enseña como real: bórralo y abre con la escena más fuerte")
+        return None
+    if not archivo:
+        errores.append("falta post.json con los datos del hilo que te pasó el usuario: " + ", ".join(CAMPOS_POST))
+        return None
+    try:
+        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        assert isinstance(datos, dict)
+    except (ValueError, AssertionError):
+        errores.append("post.json no es un objeto JSON válido")
+        return None
+    errores += errores_mojibake(datos, "post.json")
+    if faltan := [c for c in CAMPOS_POST if not str(datos.get(c) or "").strip()]:
+        errores.append(f"post.json: falta {', '.join(faltan)}, tal como está en el hilo real (nada se inventa)")
+    elif not re.match(r"https?://\S+", str(datos["enlace"])):
+        errores.append("post.json: `enlace` es la dirección del hilo real")
+    return datos
+
+
+def leer_escenas() -> tuple[dict, list[str]]:
+    """Todo lo que se puede saber sin red ni voz: escenas.json, el guion, la fuente y el hilo. (datos, lo que falla)."""
+    errores: list[str] = []
+    leer("fuentes/historia.md", errores, "de dónde sale la historia y sus hechos (quién, qué, cuándo, cómo acaba)")
+    leer("guion.md", errores, "lo que se narra")
+    archivo = PROYECTO / "escenas.json"
+    if not archivo.exists():
+        solo = " Un solo fondo para todo el video ya no se hace:" if primer("material.json", "public/fondo.mp4", "fondo.mp4") else ""
+        return {}, [*errores, f"falta escenas.json.{solo} cada parte de la historia lleva su propia escena, con su `palabra`, su "
+                              f"`trato` ({', '.join(de_escenas.TRATOS)}) y lo suyo (SKILL.md)"]
+    try:
+        datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+    except ValueError as e:
+        return {}, [*errores, f"escenas.json no es JSON: {e}"]
+    if not isinstance(datos, dict):
+        return {}, [*errores, "escenas.json no es un objeto: lleva `formato`, `origen`, `tono`, `portada_titulo` y `escenas`"]
+    errores += errores_mojibake(datos, "escenas.json")
+    formato = formato_arg or datos.get("formato", "vertical")
+    if formato not in FORMATOS:
+        return datos, [*errores, f'`formato` «{formato}»: va "vertical" u "horizontal"']
+    datos["post"] = leer_post_real(str(datos.get("origen")), errores)
+    forma = de_escenas.revisar(datos, PROYECTO, *FORMATOS[formato], con_post=bool(datos["post"]))
+    errores += forma
+    if not (PROYECTO / "guion.md").exists():
+        return datos, errores
+    dichas = palabras_de(texto_guion(PROYECTO))
+    if datos.get("origen") == "hilo":
+        hilo = leer("fuentes/tema/post.md", errores, "el texto del hilo real, para contarlo con tus palabras y no leerlo tal cual")
+        if igual := copiadas(dichas, palabras_de(hilo)):
+            errores.append(f"guion.md lee el hilo tal cual («{igual}…»): cuéntalo con tus palabras y con tu punto de vista")
+    escenas = datos.get("escenas")
+    if isinstance(escenas, list) and escenas and all(isinstance(e, dict) for e in escenas):
+        # Los mensajes con su propia `palabra` también se buscan; con la forma rota, ya se dijo arriba.
+        sanas = [{**e, "mensajes": [g for g in e.get("mensajes") or [] if isinstance(g, dict)] if isinstance(e.get("mensajes"), list) else []}
+                 for e in escenas]
+        malas = de_escenas.anclar_escenas(sanas, dichas, "el guion")
+        errores += malas
+        if not malas and not forma:
+            errores += de_escenas.revisar_ritmo(*de_escenas.estimar(escenas, dichas))
+    return datos, errores
+
+
+def buscar_voz() -> Path | None:
+    """La voz: la última de `fuentes/voz/` (VOZ.md) o, si no, las rutas viejas."""
+    carpeta = PROYECTO / "fuentes" / "voz"
+    suyas = [p for p in carpeta.glob("*.wav") if p.is_file()] if carpeta.is_dir() else []
+    return max(suyas, key=lambda p: p.stat().st_mtime) if suyas else primer("public/voz.wav", "voz.wav")
+
+
+def mismo_tono(tono: str) -> list[str]:
+    """Los videos vecinos hechos hace menos de una semana con este tono: dos historias distintas no se ven iguales."""
+    iguales = []
+    for otro in PROYECTO.parent.glob("*/escenas.json"):
+        try:
+            if otro.parent != PROYECTO and time.time() - otro.stat().st_mtime < 7 * 86400 \
+                    and json.loads(otro.read_text(encoding="utf-8-sig")).get("tono") == tono:
+                iguales.append(otro.parent.name)
+        except (OSError, ValueError, AttributeError):
+            continue
+    return sorted(iguales)
+
+
+def anotar_propios(escenas: list[dict], registro: dict) -> None:
+    """En FUENTES.md, también lo que no vino de un banco: lo del usuario y las ilustraciones generadas."""
+    que = {"usuario": "Del usuario", "ia": "Ilustración generada con IA"}
+    for k, e in enumerate(escenas):
+        for j, item in enumerate(e.get("material") or []):
+            if item.get("origen") in que:
+                tipo = "foto" if "foto" in item else "clip"
+                registro[f"e{k + 1}-{j + 1}"] = {"tipo": tipo, "ref": item[tipo], "licencia": que[item["origen"]]}
+
+
+def enlazar(origen: Path, destino: Path) -> None:
+    destino.unlink(missing_ok=True)
+    try:
+        os.link(origen, destino)
+    except OSError:
+        shutil.copy2(origen, destino)
+
+
+def portada(final: Path, datos: dict, escenas: list[dict], alto: int, ancho: int) -> None:
+    """
+    La portada (PORTADA.md): la que dejó el agente o la de respaldo, un cuadro de la escena más fuerte (un lugar, una
+    persona o un objeto sin texto encima, después del arranque) con el título en la letra y el color de su tono. En
+    vertical va de primer fotograma; en horizontal es la miniatura, aparte.
+    """
+    img = primer("portada.png", "public/portada.png", "portada/portada.png", "portada/portada.jpg")
+    if not img:
+        img, tono = PROYECTO / "portada.png", datos["tono"]
+        limpias = [e for e in escenas if e["trato"] in ("persona", "lugar", "objeto") and e["t1"] - e["t0"] > 0.8]
+        # Con la tarjeta del hilo sobre la primera escena, el cuadro sale de otra. Sin rótulo antes que con él.
+        limpias = sorted(limpias, key=lambda e: (bool(datos.get("post")) and e["t0"] < T_TARJETA, bool(e.get("rotulo")), e["trato"] != "persona"))
+        e = (limpias or escenas)[0]
+        # Pasada la entrada de la escena, y en un cuadro que no es la portada misma.
+        subprocess.run(["node", str(BASE / "portada_sin_ia.mjs"), str(final), str(img), "--titulo", datos["portada_titulo"],
+                        "--t", f"{(e['t0'] + e['t1']) / 2:.2f}",
+                        "--fuente", str(LETRAS / de_escenas.VOCES[de_escenas.VESTIDO[tono]["voz"]][1]), "--color", dibujos.TONOS[tono]["voz"],
+                        *([] if alto > ancho else ["--horizontal"])], cwd=PROYECTO, check=False)
+    if alto > ancho and img.exists():
+        subprocess.run(["node", str(BASE / "portada.mjs"), str(final), str(img)], check=False)
+
+
+def main() -> None:
+    if es_de_antes():
+        return main_de_antes()
+    datos, errores = leer_escenas()
+    voz = buscar_voz()
+    revisa = "--revisa" in _args
+    if not voz and not revisa:
+        errores.append("falta la voz en fuentes/voz/*.wav (VOZ.md de video-base)")
+    parar(errores, "Historia narrada")
+    if revisa:
+        print("✓ revisión: la historia está completa" + ("" if voz else "; falta la voz en fuentes/voz/")
+              + ("; ya puedes lanzar hacer.py de fondo" if voz else ""))
+        if iguales := mismo_tono(datos["tono"]):
+            print(f"  Ojo: {', '.join(iguales[:3])} ya usa el tono «{datos['tono']}»: si las historias no se parecen, dale otro a esta")
+        return
+
+    formato = formato_arg or datos.get("formato", "vertical")
+    ancho, alto = FORMATOS[formato]
+    reloj = Reloj(PROYECTO)
+    revision, out_dir, publico = PROYECTO / "revision", PROYECTO / "out", PROYECTO / "public"
+    for carpeta in (revision, out_dir, publico):
+        carpeta.mkdir(exist_ok=True)
+
+    # 1. La voz y lo que dijo: en qué segundo entra cada escena y cada mensaje
+    reloj.paso("voz…")
+    total = duracion(voz)
+    reloj.nota("voz", f"{total:.1f} s")
+    reloj.paso("transcripción…")
+    segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj)
+    reloj.paso("escenas…")
+    lista = datos["escenas"]
+    escenas = de_escenas.con_tiempos(lista, tiempos_de_escenas(de_escenas.anclas(lista), segmentos, total), total)
+    parar(de_escenas.revisar_ritmo(escenas, total, estimado=False), "escenas.json, con los tiempos de la voz")
+
+    # 2. El material de cada escena, una vez por referencia, con su licencia en FUENTES.md
+    reloj.paso("material…")
+    destino = PROYECTO / "fuentes" / "material"
+    destino.mkdir(parents=True, exist_ok=True)
+    registro: dict = {}
+    try:
+        archivos = [traer_items(PROYECTO, e.get("material") or [], k, destino, registro) for k, e in enumerate(escenas)]
+    except Falla as f:
+        sys.exit(f"✗ {f}")
+    anotar_propios(escenas, registro)
+    fuentes_md(PROYECTO, registro)
+
+    # 3. El sonido: la voz, la música debajo y un efecto en cada cambio que lo pide, masterizado
+    reloj.paso("audio…")
+    efectos = de_escenas.cues(escenas, total, con_post=bool(datos.get("post")))
+    enlazar(audio(voz, total, revision, suyos=efectos, pico=("--pico", "-1.4")), publico / "sonido.wav")
+
+    # 4. La edición
+    reloj.paso("edición…")
+    piel = publico / "assets" / "reddit"
+    (piel / "fonts").mkdir(parents=True, exist_ok=True)
+    for src in (SKILL / "assets" / "fonts").iterdir():
+        shutil.copy2(src, piel / "fonts" / src.name)
+    for archivo in de_escenas.fuentes_de(datos["tono"]).values():
+        shutil.copy2(LETRAS / archivo, piel / "fonts" / archivo)
+    estilo, medir = de_escenas.estilo_de_voz(datos["tono"], ancho, alto)
+    subs = grupos_de_lineas([(a, b, t.upper()) for a, b, t in palabras_tiempo(segmentos, 0.0)], estilo, medir, alto)
+    de_escenas.armar(datos, escenas, archivos, PROYECTO, ancho, alto, total, duracion=duracion, post=datos.get("post"), subs=subs,
+                     sonido=pistas(voz, total, suyos=efectos))
+
+    # 5. El render, sin sonido, y el sonido pegado después (como en los demás estilos del motor)
+    reloj.paso("render…")
+    nombre = nombre_arg or re.sub(r"^reddit-", "", PROYECTO.name)
+    mudo, final = out_dir / f"_reddit-{nombre}-video.mp4", out_dir / f"reddit-{nombre}.mp4"
+    subprocess.run(["node", str(BASE / "render.cjs"), str(mudo), "--id=Reddit", "--muted", "--concurrency=66%", "--crf=18",
+                    "--x264-preset=veryfast", "--pixel-format=yuv420p", "--color-space=bt709",
+                    f"--antes={SKILL / 'scripts' / 'cuadros_render.cjs'}", '--props={"cuadros":true}'], cwd=PROYECTO, check=True)
+    ffmpeg("-i", str(mudo), "-i", str(publico / "sonido.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac",
+           "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(final))
+    mudo.unlink()
+
+    # 6. Portada, comprobación y la hoja para mirarlo de un vistazo
+    reloj.paso("portada y revisión…")
+    portada(final, datos, escenas, alto, ancho)
+    r = subprocess.run(["node", str(BASE / "comprobar.mjs"), str(final), "--tamano", f"{ancho}x{alto}", "--negro-ok"],
+                       capture_output=True, text=True, encoding="utf-8")
+    if r.returncode:
+        sys.exit(f"✗ comprobar.mjs encontró problemas en {final}:\n{(r.stdout or r.stderr)[-1500:]}")
+    hoja_png = hoja(final, revision / "hoja.png")
+
+    # 7. El proyecto entregado queda limpio: la voz en su carpeta y nada de lo intermedio
+    carpeta_voz = PROYECTO / "fuentes" / "voz"
+    carpeta_voz.mkdir(parents=True, exist_ok=True)
+    if carpeta_voz not in voz.parents:
+        shutil.move(str(voz), str(carpeta_voz / "voz.wav"))
+    for f in (publico / "voz.wav", PROYECTO / "voz.wav", revision / "mezcla.wav", revision / "audio_master.wav"):
+        f.unlink(missing_ok=True)
+    if (PROYECTO / "portada.png").exists():
+        (PROYECTO / "portada.jpg").unlink(missing_ok=True)
+    if destino.is_dir() and not any(destino.iterdir()):
+        destino.rmdir()
     reloj.listo(final, [hoja_png])
 
 
