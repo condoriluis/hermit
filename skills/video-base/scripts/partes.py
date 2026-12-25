@@ -33,16 +33,18 @@ def tramos(duracion: int, fps: int, segundos: float = PARTE_S) -> list[tuple[int
 
 
 def huella(raiz: Path) -> str:
-    """Lo que decide cómo se ve: la composición, lo cambiado a mano y qué archivos hay en `public/`."""
+    """Lo que decide cómo se ve: la composición, lo cambiado a mano y lo que hay en `public/`. Va por lo que dice cada
+    archivo, no por su fecha: quien sigue un render cortado los vuelve a escribir. El sonido no se dibuja."""
     h = hashlib.sha1()
-    for f in sorted((raiz / "src").rglob("*")):
-        if f.is_file():
-            h.update(f.name.encode() + f.read_bytes())
-    for f in sorted((raiz / "public").rglob("*")):
-        # El sonido no se dibuja; el JSON de la edición a mano, por lo que dice.
+    for f in sorted([*(raiz / "src").rglob("*"), *(raiz / "public").rglob("*")]):
         if f.is_file() and f.suffix != ".wav":
             h.update(f.relative_to(raiz).as_posix().encode())
-            h.update(f.read_bytes() if f.suffix == ".json" else f"{f.stat().st_size}-{f.stat().st_mtime_ns}".encode())
+            if f == raiz / "src" / "edicion.json":
+                # `audio` lleva la fecha del sonido.
+                h.update(json.dumps({**json.loads(f.read_text(encoding="utf-8")), "audio": None, "sonido": None}).encode())
+            else:
+                with f.open("rb") as abierto:
+                    h.update(hashlib.file_digest(abierto, "sha1").digest())
     return h.hexdigest()
 
 
