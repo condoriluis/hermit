@@ -507,7 +507,7 @@ export class Sessions {
     if (skill) meta.skill = skill.name
     const pide = skill ?? (!meta.providerSessionId && meta.skill ? { name: meta.skill } : undefined)
     const partes = [
-      ...(meta.resumir ? [resumenDelHilo(this.load(meta.id), rutaCarpeta(meta), actuales)] : []),
+      ...(meta.resumir ? [resumenDelHilo(this.load(meta.id), rutaCarpeta(meta), actuales, meta.idioma)] : []),
       ...(text ? [conBloque(this.bloqueEstudio(meta, undefined, deHermit), text)] : []),
       ...mensajes.map((m) => conBloque(this.bloqueEstudio(meta, m.estudio), m.text))
     ]

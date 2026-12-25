@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { ponerIdioma } from '../shared/idioma.ts'
 import { leerEntrega, textosDeEntrega } from './youtube-entrega.ts'
 
 test('no confunde ajustes de rótulos ni listas de revisión con la entrega editorial posterior', () => {
@@ -46,5 +47,51 @@ test('recupera la recomendación explícita del chat sin leer usuarios ni subage
   assert.equal(
     leerEntrega('**Título recomendado**: «Una prueba real»\n\n**Miniatura**: PSD roto.').titulo,
     'Una prueba real'
+  )
+})
+
+const LEIDA = {
+  titulo: 'Claude built my editor',
+  alternativas: ['I automated my videos', 'My editor, by AI'],
+  descripcion: 'A real test.\n\nWith its source.',
+  miniatura: 'A crossed-out timeline.\nText: 30 MIN'
+}
+
+test('lee una entrega en inglés como la misma en español, y también mezcladas, esté la app en el que esté', (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  const entrega = (titulo: string, alternativas: string, miniatura: string, descripcion: string) =>
+    `# Entrega\n\n## ${titulo}\n**${LEIDA.titulo}**\n\n## ${alternativas}\n1. **${LEIDA.alternativas[0]}**\n2. “${LEIDA.alternativas[1]}”\n\n${miniatura}\n${LEIDA.miniatura}\n\n## ${descripcion}\n${LEIDA.descripcion}\n`
+  for (const app of ['es-419', 'en'] as const) {
+    ponerIdioma(app)
+    for (const [que, texto] of [
+      ['español', entrega('Título', 'Alternativas', '## Miniatura', 'Descripción')],
+      ['inglés', entrega('Title', 'Alternatives', '## Thumbnail', 'Description')],
+      ['inglés, con otros nombres', entrega('YouTube title', 'Alternative titles', 'Thumbnail:', 'Video description')],
+      ['mezclada', entrega('Título', 'Alternatives', 'Thumbnail:', 'Descripción')],
+      ['mezclada al revés', entrega('Title', 'Alternativas', '**Miniatura:**', 'Description')]
+    ])
+      assert.deepEqual(leerEntrega(texto), LEIDA, que)
+  }
+})
+
+test('recupera en inglés las líneas de un informe, con el título de YouTube antes que el rótulo del montaje', () => {
+  const r = leerEntrega(
+    '## Subtitles\nBurned in.\n\n- **Title:** the opening card\n- **YouTube title (the requested one):** “Claude built my editor”.\n- **First line of the description:** “A skill made the first seconds,\n  no editor”.\n- **Recommended thumbnail:** `portadas/youtube.png`. A factory.\n- **TikTok and Shorts:** n/a.'
+  )
+  assert.equal(r.titulo, 'Claude built my editor')
+  assert.ok(r.descripcion.includes('no editor'))
+  assert.equal(r.miniatura, '`portadas/youtube.png`. A factory.')
+})
+
+test('un mensaje con su título en inglés cuenta como entrega; uno que solo habla de títulos, no', () => {
+  const mensaje = (id: string, delta: string) => ({ t: 'text' as const, id, delta })
+  const entregas = ['## Title\nClaude built my editor', '**Recommended title:** Claude built my editor']
+  assert.deepEqual(
+    textosDeEntrega([
+      mensaje('a', entregas[0]),
+      mensaje('b', 'I will change the title card and the subtitles.'),
+      mensaje('c', entregas[1])
+    ]),
+    entregas
   )
 })

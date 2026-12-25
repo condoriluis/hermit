@@ -99,7 +99,31 @@ Carpeta del trabajo: /t/faro
   assert.equal(resumenDelHilo(encargo('es-419'), '/t/faro'), esperado)
 })
 
-function preparar(t: test.TestContext) {
+test('si el corte se llevó la línea del idioma, vuelve detrás del encargo; si no, el resumen no cambia', () => {
+  for (const idioma of ['es-419', 'en'] as const) {
+    const linea = lineaIdioma(idioma)
+    const lineas = (r: string) => r.match(/^Idioma: .*$/gm)
+    const r = resumenDelHilo(encargo(idioma), '/t/faro', 0, idioma)
+    assert.ok(r.includes(`Usuario: ${'x'.repeat(2000)}…\n\n${linea}\n\nTú: Listo`))
+    assert.deepEqual(lineas(r), [linea])
+    // Lo que sigue no cambia: la línea es la del encargo.
+    const pegada: AgentEvent = { t: 'user', text: `${'y'.repeat(3000)}\n\n${linea}`, at }
+    assert.deepEqual(lineas(resumenDelHilo([...encargo(idioma), pegada], '/t/faro', 0, idioma)), [linea])
+    const corto: AgentEvent[] = [{ t: 'user', text: `Un faro\n\n${linea}`, at }, ...encargo(idioma).slice(1)]
+    assert.equal(resumenDelHilo(corto, '/t/faro', 0, idioma), resumenDelHilo(corto, '/t/faro'))
+  }
+})
+
+test('un hilo relevado con un encargo largo sigue sabiendo el idioma de su pieza', async (t) => {
+  const h = preparar(t, 'en')
+  h.sessions.send(h.meta.id, `${'x'.repeat(3000)}\n\n${lineaIdioma('en')}`)
+  h.sesion('vieja')
+  h.emitir({ t: 'turn_end', at, ok: false, error: 'Se pasó', caida: true, relevo: 'sigue' })
+  await setTimeout(10)
+  assert.match(h.enviados[1], /<historial>[\s\S]*\n\nIdioma: inglés \(en\)\n\n[\s\S]*<\/historial>/)
+})
+
+function preparar(t: test.TestContext, idioma?: IdiomaPieza) {
   const dir = mkdtempSync(join(tmpdir(), 'hermit-relevo-'))
   const eventos: AgentEvent[] = []
   const enviados: string[] = []
@@ -127,7 +151,7 @@ function preparar(t: test.TestContext) {
       }
     }
   )
-  const meta = sessions.create({ cardId: 'hermit', cwd: dir, title: 'Prueba', model: 'antigravity:x' })
+  const meta = sessions.create({ cardId: 'hermit', cwd: dir, title: 'Prueba', model: 'antigravity:x', idioma })
   t.after(() => {
     sessions.closeAll()
     rmSync(dir, { recursive: true, force: true })

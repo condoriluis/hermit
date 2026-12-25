@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join, resolve, sep } from 'node:path'
+import { Readable } from 'node:stream'
 import test, { afterEach, type TestContext } from 'node:test'
 import { type IdiomaPieza, ponerIdioma } from '../shared/idioma.ts'
+import type { Card, Model } from '../shared/types.ts'
+import { huella } from './disco.ts'
+import type { Sessions } from './sessions.ts'
 import { enIdioma } from './textos/index.ts'
+import { youtube } from './youtube.ts'
 import { programarShort, programarYoutube } from './youtube-publicacion.ts'
 import { anotarError, errorYoutube, sinError, subirYoutube, type SubidaYoutube } from './youtube-subida.ts'
 
@@ -262,4 +270,181 @@ test('un video en español, o sin idioma, se sube y se programa con lo de siempr
     for (const idioma of [undefined, 'es-419'] as const)
       assert.deepEqual(await cuerpos(t, idioma), [SUBIR_ES, PROGRAMAR_ES, PROGRAMAR_ES])
   }
+})
+
+test('un video en inglés se sube y se actualiza diciendo que está en inglés, esté la app en el que esté', async (t) => {
+  const enIngles = (s: string) => s.replaceAll('Language":"es"', 'Language":"en"')
+  for (const app of ['es-419', 'en'] as const) {
+    ponerIdioma(app)
+    const [subir, ...actualizar] = await cuerpos(t, 'en')
+    const { snippet } = JSON.parse(subir)
+    assert.deepEqual([snippet.defaultLanguage, snippet.defaultAudioLanguage], ['en', 'en'])
+    assert.equal(subir, enIngles(SUBIR_ES))
+    assert.deepEqual(actualizar, [enIngles(PROGRAMAR_ES), enIngles(PROGRAMAR_ES)])
+  }
+})
+
+test('el idioma sale del hilo de la pieza, se guarda al subirla y no cambia si el hilo se borra', async (t) => {
+  const base = resolve('data')
+  mkdirSync(base, { recursive: true })
+  const app = mkdtempSync(join(base, 'prueba-youtube-hilo-'))
+  const cwd = join(app, 'videos')
+  t.after(() => rmSync(app, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
+  const viejo = new Date(Date.now() - 60_000)
+  const hacer = (nombre: string) => {
+    const dir = join(cwd, nombre)
+    mkdirSync(dir, { recursive: true })
+    const ruta = join(dir, 'video.mp4')
+    const filtro = `color=c=${nombre}:s=320x180:d=1`
+    execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', filtro, '-pix_fmt', 'yuv420p', ruta], {
+      windowsHide: true
+    })
+    utimesSync(ruta, viejo, viejo)
+    writeFileSync(join(dir, 'guion.md'), 'Una prueba de montar videos. '.repeat(8))
+    writeFileSync(join(dir, 'portada.png'), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]))
+    return ruta
+  }
+  const [ingles, espanol, antiguo] = ['red', 'blue', 'green'].map(hacer)
+  const etapas = [{ nombre: 'Video', listo: 'video.mp4', muestra: 'video.mp4' }]
+  const card = { id: 'estilo', title: 'Estilo', description: '', cwd, produce: 'video', etapas } as Card
+  let hilos = [
+    { id: 'h1', cardId: 'estilo', cwd, carpeta: 'red', idioma: 'en', createdAt: 1, updatedAt: 1 },
+    { id: 'h2', cardId: 'estilo', cwd, carpeta: 'blue', createdAt: 1, updatedAt: 1 },
+    { id: 'h3', cardId: 'estilo', cwd, carpeta: 'green', idioma: 'en', createdAt: 1, updatedAt: 1 }
+  ]
+  // Lo que ya esperaba en la cola antes de que se guardara el idioma sale en español, como salía.
+  const total = statSync(antiguo).size
+  const datos = { titulo: 'Antiguo', descripcion: '', privacidad: 'private', infantil: false, sintetico: false }
+  const enCola = { estado: 'cola', enviados: 0, total, ruta: antiguo, cardId: 'estilo', huella: huella(antiguo), datos }
+  mkdirSync(join(app, 'data'))
+  writeFileSync(
+    join(app, 'data', 'youtube.json'),
+    JSON.stringify({ cuenta: { id: 'canal', nombre: 'Canal' }, subidas: { [`canal:${huella(antiguo)}`]: enCola } })
+  )
+  const enviados: { metodo: string; titulo: string; idiomas: string[] }[] = []
+  t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit = {}) => {
+    const url = String(input)
+    if (url.includes('oauth2')) return Response.json({ access_token: 'prueba', expires_in: 3600 })
+    if (url.includes('/thumbnails/set')) return Response.json({})
+    if (init.method === 'PUT' && url.includes('/upload/')) return Response.json({ id: 'subido' })
+    if (!init.method) return Response.json({ items: [{ status: { privacyStatus: 'private' } }] })
+    const cuerpo = JSON.parse(String(init.body))
+    const { title, defaultLanguage, defaultAudioLanguage } = cuerpo.snippet
+    enviados.push({ metodo: init.method, titulo: title, idiomas: [defaultLanguage, defaultAudioLanguage] })
+    if (init.method === 'POST') return new Response(null, { headers: { location: URL_SUBIDA } })
+    return Response.json(cuerpo)
+  })
+  const scope = 'https://www.googleapis.com/auth/youtube.force-ssl'
+  const servicio = youtube(
+    app,
+    { list: () => hilos, historial: async () => null } as unknown as Sessions,
+    () => [card],
+    'http://127.0.0.1/retorno',
+    { leer: (n) => (n === 'YOUTUBE_SCOPES' ? scope : 'prueba'), escribir: () => {} },
+    () => [{ id: 'modelo', efforts: [] } as unknown as Model]
+  )
+  const pedir = async (ruta: string, cuerpo: object) => {
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(cuerpo))]), { method: 'POST', headers: {} })
+    const r = { status: 0, texto: '' }
+    const res = {
+      writeHead: (status: number) => {
+        r.status = status
+        return res
+      },
+      end: (texto: string) => {
+        r.texto = texto
+      }
+    }
+    const url = new URL(`/api/youtube${ruta}`, 'http://127.0.0.1')
+    assert.ok(await servicio.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, url))
+    assert.ok(r.status < 300, r.texto)
+  }
+  const reposo = async () => {
+    const plazo = Date.now() + 15_000
+    while (servicio.ocupado() && Date.now() < plazo) await new Promise((ok) => setTimeout(ok, 10))
+    assert.equal(servicio.ocupado(), null)
+  }
+  const en = ['en', 'en']
+  const es = ['es', 'es']
+
+  await new Promise((ok) => setTimeout(ok, 20))
+  await reposo()
+  assert.deepEqual(enviados.splice(0), [{ metodo: 'POST', titulo: 'Antiguo', idiomas: es }])
+
+  const suyo = (ruta: string, titulo: string) => ({ ...datos, cardId: 'estilo', ruta, titulo })
+  for (const [ruta, titulo] of [
+    [ingles, 'Red'],
+    [espanol, 'Azul']
+  ]) {
+    await pedir('/subida', suyo(ruta, titulo))
+    await reposo()
+  }
+  assert.deepEqual(enviados.splice(0), [
+    { metodo: 'POST', titulo: 'Red', idiomas: en },
+    { metodo: 'POST', titulo: 'Azul', idiomas: es }
+  ])
+
+  // Se borran los hilos, y luego se programa lo que ya está arriba: lo que no se manda se borra en YouTube.
+  hilos = []
+  const dias = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString()
+  const portada = (ruta: string) => join(ruta, '..', 'portada.png')
+  const revisado = (ruta: string, titulo: string, n: number) => ({
+    ...suyo(ruta, titulo),
+    huella: huella(ruta),
+    miniatura: portada(ruta),
+    huellaMiniatura: createHash('sha256')
+      .update(readFileSync(portada(ruta)))
+      .digest('hex'),
+    revisado: true,
+    cuando: dias(n)
+  })
+  await pedir('/programar', { borradores: [revisado(ingles, 'Red', 1), revisado(espanol, 'Azul', 2)] })
+  await reposo()
+  assert.deepEqual(enviados.splice(0), [
+    { metodo: 'PUT', titulo: 'Red', idiomas: en },
+    { metodo: 'PUT', titulo: 'Azul', idiomas: es }
+  ])
+})
+
+test('la recomendación de una pieza se encola con el idioma de su hilo', async (t) => {
+  const base = resolve('data')
+  mkdirSync(base, { recursive: true })
+  const app = mkdtempSync(join(base, 'prueba-youtube-recomendar-'))
+  const cwd = join(app, 'videos')
+  mkdirSync(join(cwd, 'uno'), { recursive: true })
+  const ruta = join(cwd, 'uno', 'video.mp4')
+  // No es un video de verdad: el análisis se para al medirlo, antes de llamar a ningún agente.
+  writeFileSync(ruta, 'no es un video')
+  utimesSync(ruta, new Date(2020, 1, 1), new Date(2020, 1, 1))
+  writeFileSync(join(cwd, 'uno', 'guion.md'), 'Una prueba de montar videos. '.repeat(8))
+  const etapas = [{ nombre: 'Video', listo: 'video.mp4', muestra: 'video.mp4' }]
+  const card = { id: 'estilo', title: 'Estilo', description: '', cwd, produce: 'video', etapas } as Card
+  const hilo = { id: 'h', cardId: 'estilo', cwd, carpeta: 'uno', idioma: 'en', createdAt: 1, updatedAt: 1 }
+  const servicio = youtube(
+    app,
+    { list: () => [hilo], historial: async () => null } as unknown as Sessions,
+    () => [card],
+    'http://127.0.0.1/retorno',
+    { leer: () => '', escribir: () => {} },
+    () => [{ id: 'modelo', efforts: [] } as unknown as Model]
+  )
+  t.after(async () => {
+    const plazo = Date.now() + 15_000
+    while (servicio.ocupado() && Date.now() < plazo) await new Promise((ok) => setTimeout(ok, 10))
+    rmSync(app, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  })
+  const cuerpo = Buffer.from(JSON.stringify({ cardId: 'estilo', ruta, tipo: 'titulo', model: 'modelo' }))
+  const req = Object.assign(Readable.from([cuerpo]), { method: 'POST', headers: {} })
+  let pendiente: { idioma?: string } | undefined
+  const res = {
+    writeHead: () => res,
+    // Lo que quedó guardado al encolarla.
+    end: () => {
+      const guardado = JSON.parse(readFileSync(join(app, 'data', 'youtube', 'recomendaciones.json'), 'utf8'))
+      pendiente = guardado[huella(ruta)].pendiente
+    }
+  }
+  const url = new URL('/api/youtube/recomendar', 'http://127.0.0.1')
+  await servicio.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, url)
+  assert.equal(pendiente?.idioma, 'en')
 })

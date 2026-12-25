@@ -86,3 +86,20 @@ test('no asigna múltiplos con muestras pequeñas y explica búsquedas fallidas'
   assert.equal(resultado.referencias[0].muestra, 0)
   assert.ok(resultado.limites.some((l) => l.texto.includes('Otra consulta')))
 })
+
+test('los comparables se buscan en el idioma de la pieza; sin él, en español', async () => {
+  for (const [idioma, relevanceLanguage] of [
+    [undefined, 'es'],
+    ['es-419', 'es'],
+    ['en', 'en']
+  ] as const) {
+    const busquedas: unknown[] = []
+    const api = async (recurso: string, params: Record<string, string>) => {
+      if (recurso === 'search') busquedas.push(params)
+      return {}
+    }
+    await assert.rejects(buscarReferenciasYoutube(resolve('data/sin-investigacion-prueba'), ['editor'], api, idioma))
+    const siempre = { part: 'snippet', type: 'video', q: 'editor', maxResults: '12', order: 'relevance' }
+    assert.deepEqual(busquedas, [{ ...siempre, relevanceLanguage }])
+  }
+})

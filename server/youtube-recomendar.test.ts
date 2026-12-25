@@ -558,3 +558,22 @@ test('de una pieza en español, o sin idioma, a YouTube y al agente se les pide 
     }
   }
 })
+
+test('de una pieza en inglés se busca y se pide en inglés de Estados Unidos, esté la app en el que esté', async (t) => {
+  for (const app of ['es-419', 'en'] as const) {
+    ponerIdioma(app)
+    const { pedidos, busquedas } = await pedidosDe(t, 'en')
+    const [plan, titulo, descripcion] = pedidos
+    assert.equal(
+      plan,
+      PEDIDO_PLAN.replace('consultas específicas para', 'consultas específicas, en inglés de Estados Unidos, para')
+    )
+    assert.equal(titulo, PEDIDO_TITULO.replace('en español latino', 'en inglés de Estados Unidos'))
+    assert.equal(descripcion, PEDIDO_DESCRIPCION.replace('en español latino', 'en inglés de Estados Unidos'))
+    for (const p of pedidos) assert.doesNotMatch(p, /español/)
+    assert.deepEqual(
+      busquedas.map((b) => b.relevanceLanguage),
+      ['en']
+    )
+  }
+})

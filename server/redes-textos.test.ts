@@ -373,3 +373,20 @@ test('de una pieza en español, o sin idioma, se pide lo de siempre letra por le
     }
   }
 })
+
+test('de una pieza en inglés se pide el texto y sus hashtags en inglés de Estados Unidos, esté la app en el que esté', async (t) => {
+  const enIngles = (p: string) =>
+    p
+      .replace('en español latino, para', 'en inglés de Estados Unidos, para')
+      .replace('hashtags del tema, sin #', 'hashtags del tema, en inglés de Estados Unidos, sin #')
+  for (const app of ['es-419', 'en'] as const) {
+    ponerIdioma(app)
+    const p = await pedidosDe(t, { idioma: 'en' })
+    // Lo demás, que solo lee el agente, sigue en español.
+    assert.equal(p.video, enIngles(PEDIDO_VIDEO))
+    assert.equal(p.imagen, enIngles(PEDIDO_IMAGEN))
+    assert.equal(p.codex, INSTRUCCION_CODEX.replace('en español,', 'en inglés de Estados Unidos,'))
+    assert.equal(p.opencode, INSTRUCCION_OPENCODE)
+    for (const x of [p.video, p.imagen, p.codex]) assert.doesNotMatch(x, /español/)
+  }
+})
