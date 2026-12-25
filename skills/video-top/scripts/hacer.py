@@ -22,6 +22,8 @@ Lo que el agente deja en el proyecto:
   lleva `numero` y/o `titular`. Las referencias son las de ../video-base/MATERIAL.md (`mixkit:`, `archive:`,
   `commons:`, `nasa:` o una URL de video); una ruta es un archivo del proyecto (por ejemplo
   `fuentes/material/05a.jpg`). Se bajan una vez y su licencia queda en `FUENTES.md`.
+  `"monetizar": true`, junto a `formato`, pide un video de 65 a 90 s (DURACION.md de video-base): `--revisa` avisa si
+  el guion no da para eso, y para si la voz o el MP4 terminado miden otra cosa.
 - `portada.png` (en vertical va de primer fotograma, según PORTADA.md de video-base; si no está, hacer.py pone la
   de respaldo: un cuadro del video con el gancho en Anton y #ffe600).
 
@@ -54,6 +56,7 @@ from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
 import director  # noqa: E402
+import monetizar  # noqa: E402
 
 # `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit: el proyecto no depende del directorio donde se
 # corra; sin ella, el directorio actual.
@@ -86,6 +89,8 @@ def leer_top() -> tuple[dict, list[str]]:
     formato = datos.get("formato", "vertical")
     if formato not in FORMATOS:
         errores.append(f'formato «{formato}»: va "vertical" u "horizontal"')
+    if not isinstance(datos.get("monetizar", False), bool):
+        errores.append("`monetizar` es true (el video dura de 65 a 90 s) o se quita")
     escenas = datos.get("escenas")
     if not isinstance(escenas, list) or not escenas:
         errores.append("no tiene escenas: una lista `escenas`, cada una con `palabra`, `titular` y `material`")
@@ -260,6 +265,15 @@ def audio(voz: Path, escenas: list[dict], revision: Path) -> Path:
     return audio_master
 
 
+def buscar_voz() -> Path | None:
+    """La voz vive en fuentes/voz/ (VOZ.md: ahí la deja generar_voz), como en el documental; public/voz.wav y
+    voz.wav son las rutas viejas que aún se aceptan. Si hay varias, la más reciente es la que se produjo última."""
+    carpeta = PROYECTO / "fuentes" / "voz"
+    if candidatos := [p for p in carpeta.glob("*.wav") if p.is_file()]:
+        return max(candidatos, key=lambda p: p.stat().st_mtime)
+    return next((PROYECTO / p for p in ["public/voz.wav", "voz.wav"] if (PROYECTO / p).exists()), None)
+
+
 def main() -> None:
     formato = formato_arg or "vertical"
     if formato not in FORMATOS:
@@ -285,6 +299,9 @@ def main() -> None:
     escenas = [e for e in (datos.get("escenas") or []) if isinstance(e, dict)]
     if malos := anclar(escenas, palabras_de(texto_guion(PROYECTO)), "el guion")[1]:
         sys.exit("✗ top.json:\n  " + "\n  ".join(malos))
+    para_monetizar = datos.get("monetizar") is True
+    if para_monetizar:
+        monetizar.antes(len(palabras_de(texto_guion(PROYECTO))), buscar_voz(), portada=formato == "vertical")
     if revisa:
         print("✓ top.json bien: ya puedes lanzar hacer.py de fondo")
         return
@@ -298,16 +315,8 @@ def main() -> None:
 
     # 1. La voz
     reloj.paso("voz…")
-    # La voz vive en fuentes/voz/ (VOZ.md: ahí la deja generar_voz), como en el documental; public/voz.wav y
-    # voz.wav son las rutas viejas que aún se aceptan. Si hay varias, la más reciente es la que se produjo última.
     carpeta_voz = PROYECTO / "fuentes" / "voz"
-    voz = None
-    if carpeta_voz.is_dir():
-        candidatos = [p for p in carpeta_voz.glob("*.wav") if p.is_file()]
-        if candidatos:
-            voz = max(candidatos, key=lambda p: p.stat().st_mtime)
-    if not voz:
-        voz = next((PROYECTO / p for p in ["public/voz.wav", "voz.wav"] if (PROYECTO / p).exists()), None)
+    voz = buscar_voz()
     if not voz:
         sys.exit("✗ Falta la voz en fuentes/voz/ (VOZ.md de video-base) o en public/voz.wav.")
     total = duracion(voz)
@@ -423,6 +432,8 @@ def main() -> None:
             archivo_huella.unlink(missing_ok=True)
     if (PROYECTO / "portada.png").exists():
         (PROYECTO / "portada.jpg").unlink(missing_ok=True)
+    if para_monetizar:
+        monetizar.al_final(final)
     reloj.listo(final, [hoja_png])
 
 

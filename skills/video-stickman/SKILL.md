@@ -55,6 +55,15 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
   plano que repite el primero (bucle); cierre que se pueda citar.
 - **Ritmo de short**: ~2,6–3 palabras por segundo → ~90–115 palabras para 32–44 s. `TT.FIN` en
   `src/mundo.tsx` = fin de la voz + 0,7 s; `DUR` sale solo.
+- **Con `Duración: 65 a 90 s`** (para monetizar, [`DURACION.md`](../video-base/DURACION.md)), la historia tiene más pasos,
+  no más pausas: 200–230 palabras y 28–36 planos en dos o tres lugares, y ninguno repite sala, sujeto, tipo y ángulo salvo
+  el último, que cierra el bucle. Sin esa línea, lo de arriba. Sobre unos 80 s:
+  - **0–5 s, el gancho**: alguien haciendo algo raro.
+  - **5–20 s, quién y qué quiere**: el sitio, la época y lo que se juega.
+  - **20–38 s, lo intenta**: el primer obstáculo, que se ve.
+  - **38–55 s, se complica**: una consecuencia real que el corto no contaba, mejor en otro lugar.
+  - **55–70 s, el giro**: el dato que no se cree.
+  - **70–80 s, qué quedó de aquello** y el plano que repite el primero.
 - **Un plano por frase o sustantivo**: cuando la voz dice «margarita», hay plano de la margarita.
 - **Formato: solo vertical** 1080×1920 (TikTok, Reels, Shorts). Si el mensaje trae `Formato: horizontal`,
   dilo con claridad y no lo hagas: los subtítulos, las salas, los encuadres y la lectura de los planos
@@ -78,6 +87,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
    `acelerar.py` solo si la voz queda lenta o con pausas largas (los subtítulos y `TT` se miden sobre
    la voz final; si no la corres, `escribir_palabras.py` igual funciona con `src/datos/voz.json` de
    `alinear.py`). `terminos.txt` (uno por renglón) ayuda al transcriptor con nombres propios.
+   Con `Duración: 65 a 90 s`, `python -I -B -X utf8 <base>/scripts/monetizar.py public/voz.wav` dice aquí si la voz da
+   para eso, antes de montar nada.
 5. **La ficha** (`src/ficha.ts`): la escena entera declarada, sin código 3D.
    - `lugar`: un lugar del catálogo (`src/catalogo/`, registrado en `LUGARES` del motor). Si la
      historia pide un lugar que no existe, se crea `src/catalogo/<lugar>.tsx` UNA vez (suelo,
@@ -179,6 +190,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
     el mismo segundo hay que mirarlos en `revision/hoja.html` o extrayendo fotogramas.
 12. **Portada**: la de todo vertical (`PORTADA.md` de video-base): `portada.png`, 2–5 palabras de la
     promesa, protagonista grande; sin cuenta de ChatGPT, `portada_sin_ia.mjs`.
+13. **Con `Duración: 65 a 90 s`**, lo último antes de entregar, con la portada ya puesta:
+    `python -I -B -X utf8 <base>/scripts/monetizar.py out/video.mp4`. Con ✗ no se entrega: dice cuánto dura y qué cambiar.
 
 ## Dirección (cómo se ve bien)
 

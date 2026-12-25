@@ -393,6 +393,61 @@ test('con la app en inglés, el primer mensaje le lleva al agente los mismos ren
   assert.equal(en.texto, es.texto)
 })
 
+/** Elige «Para monetizar» en el menú de duración con la app en ese idioma, y devuelve lo que se ve y lo que se manda. */
+async function paraMonetizar(idioma: string, estilo: string, opcion: RegExp) {
+  const p = await abrir([1280, 800])
+  await enIdioma(p, idioma)
+  const envio = new Promise<string>((listo) => {
+    void p.route('**/api/sessions', (r) => {
+      listo(r.request().postDataJSON().text)
+      return r.fulfill({ json: { id: 'nuevo' } })
+    })
+  })
+  await elegir(p, estilo)
+  await p.locator(CAMPO).click()
+  await p.keyboard.type('Los faros')
+  const menu = p.locator('.composer-extra .picker > .picker-trigger').filter({ hasText: /^(Duración|Length): / })
+  await menu.click()
+  const opciones = await p.locator('.picker-menu .picker-option').allTextContents()
+  await p.locator('.picker-menu .picker-option').filter({ hasText: opcion }).press('Enter')
+  const etiqueta = await menu.textContent()
+  const guardada = await p.evaluate(() => JSON.stringify(Object.values({ ...localStorage })))
+  await p.locator('.composer .send').click()
+  const linea = (await envio).split('\n').filter((l) => l.startsWith('Duración:'))
+  await p.context().close()
+  return { opciones, etiqueta, guardada: guardada.includes('65 a 90 s'), linea }
+}
+
+test('«Para monetizar» manda la misma línea `Duración:` en los dos idiomas, y con clips dice cuántos son', {
+  skip
+}, async () => {
+  const linea = ['Duración: 65 a 90 s (la duración total del video; cómo la usa tu estilo, en video-base/DURACION.md)']
+  const es = await paraMonetizar('es-419', 'Estilo 0', /monetizar/)
+  assert.deepEqual(es, {
+    opciones: [
+      'La que pida el mensaje',
+      ...['10 segundos', '15 segundos', '30 segundos', '45 segundos', '1 minuto'],
+      'Para monetizar (65 a 90 s)',
+      ...['2 minutos', '3 minutos']
+    ],
+    etiqueta: 'Duración: 65 a 90 s',
+    guardada: true,
+    linea
+  })
+  const en = await paraMonetizar('en', 'Estilo 0', /monetize/)
+  assert.equal(en.opciones[6], 'To monetize (65 to 90 s)')
+  assert.equal(en.etiqueta, 'Length: 65 to 90 s')
+  assert.deepEqual([en.guardada, en.linea], [true, linea])
+
+  const conClips = [
+    'Duración: 65 a 90 s (de 9 a 12 clips: reparte los clips de 8 s y recorta al final; video-base/DURACION.md)'
+  ]
+  const esClips = await paraMonetizar('es-419', 'Con todo', /monetizar/)
+  assert.deepEqual([esClips.opciones[6], esClips.linea], ['Para monetizar (65 a 90 s)9 a 12 clips', conClips])
+  const enClips = await paraMonetizar('en', 'Con todo', /monetize/)
+  assert.deepEqual([enClips.opciones[6], enClips.linea], ['To monetize (65 to 90 s)9 to 12 clips', conClips])
+})
+
 test('cambiar de idioma con un borrador escrito deja el borrador, el estilo, lo elegido y lo adjunto', {
   skip
 }, async () => {
