@@ -1,6 +1,7 @@
 import { memo, type ReactNode, useCallback, useMemo, useRef, useState } from 'react'
 import { CANAL_CARD, IDEAS_CARD } from '../../shared/ideas' // ideas
 import type { Card, Model, SessionMeta } from '../../shared/types'
+import { enIdioma } from '../../server/textos/index.ts'
 import { NOMBRE_AGENTE, proveedorDe } from '../../shared/providers'
 import { api } from './api'
 import { mandar } from './mandar'
@@ -78,6 +79,7 @@ export const SessionView = memo(function SessionView({
   )
   const { cwd = '', carpeta: laSuya, lote } = session ?? {}
   const delLote = lote?.carpeta
+  const pausa = lote?.pausa && enIdioma(lote.pausa, lote.pausaDicho)
   const limpiar = useCallback(
     (primero: string) =>
       sinCarpeta(primero, { cwd, carpeta: laSuya, lote: delLote ? ({ carpeta: delLote } as typeof lote) : undefined }),
@@ -138,12 +140,12 @@ export const SessionView = memo(function SessionView({
         {session.pendiente && (
           <div className="queue">
             <div className="queued">
-              <span className="muted small">{session.lote?.pausa ? t.loteEnPausa : enEspera}</span>
-              <span className="queued-text" title={session.lote?.pausa}>
-                {session.lote && (session.lote.pausa ?? t.turno(session.lote.n, session.lote.de))}
+              <span className="muted small">{pausa ? t.loteEnPausa : enEspera}</span>
+              <span className="queued-text" title={pausa}>
+                {lote && (pausa ?? t.turno(lote.n, lote.de))}
               </span>
-              {session.lote?.pausa && (
-                <Pedir ruta={`/api/lotes/${session.lote.id}/seguir`} title={t.seguirLoteAyuda}>
+              {lote && pausa && (
+                <Pedir ruta={`/api/lotes/${lote.id}/seguir`} title={t.seguirLoteAyuda}>
                   {t.seguirLote}
                 </Pedir>
               )}

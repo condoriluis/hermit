@@ -1,6 +1,7 @@
 import { memo, type ReactNode, useEffect, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import type { AvanceCorto, Card, SessionMeta } from '../../shared/types'
+import { enIdioma } from '../../server/textos/index.ts'
 import { api } from './api'
 import { BorrarChats } from './BorrarChats'
 import { threadRef } from './etiquetas'
@@ -395,7 +396,7 @@ export function LoteFila({
         <span className="lote-cuenta">{listos < videos.length ? `${listos}/${videos.length}` : videos.length}</span>
       </button>
       {pausa && (
-        <div className="lote-pausa small" title={pausa.pausa}>
+        <div className="lote-pausa small" title={pausa.pausa && enIdioma(pausa.pausa, pausa.pausaDicho)}>
           <span className="bad">{enPausa}</span>
           <Pedir ruta={`/api/lotes/${pausa.id}/seguir`}>{t.seguir}</Pedir>
         </div>
