@@ -618,7 +618,7 @@ export function publicacionesFacebook<D extends { red: ModuloRed; cuenta?: Cuent
       try {
         const local = fotoLocal(ref) ?? (await bajarFoto(ref))
         if (!local) return json(res, 502, { error: 'La foto ya no está en la nube.' })
-        // `?previa`: la foto con su proporción real, escalada a 400 px de alto, para la previa del post en la tarjeta.
+        // `?previa`: la foto con su proporción real, en pequeño (`ALTO_PREVIA`), para la previa del post en la tarjeta.
         // `?mini`: el recorte 4:3 en WebP, del tamaño que se ve la tarjeta. La foto entera solo se manda al abrirla.
         if (url.searchParams.has('previa') && previa) return servir(req, res, await previa(local).catch(() => local))
         if (url.searchParams.has('mini') && miniatura)

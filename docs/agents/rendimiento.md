@@ -666,6 +666,68 @@ de una Hermit de verdad:
 - El `fsync` de esta máquina virtual no dice lo que cuesta en un disco de verdad: ese número sale de correrlo en la
   computadora del usuario.
 
+## Las galerías abren con la última lista (Spec 17.F, diciembre)
+
+`web/src/piezas-lista.ts` guarda fuera de React la última respuesta de `GET /api/piezas`, una sola para todas las
+galerías: volver a una la dibuja en el acto y la nueva la reemplaza al llegar.
+
+200 videos, 1.000 imágenes, 100 artículos y 100 presentaciones inventados; Linux, Chromium sin GPU, la interfaz con React
+de producción servida por Vite, sin red. De cambiar de página a la primera tarjeta pintada; medianas de 3 primeras visitas
+y 15 siguientes, alternando las dos versiones en la misma sesión:
+
+| Galería            | Primera, antes |  Ahora | Siguientes, antes |            Ahora |
+| ------------------ | -------------: | -----: | ----------------: | ---------------: |
+| Mis videos         |         108 ms | 121 ms |            138 ms |            35 ms |
+| Mis imágenes       |         125 ms | 153 ms |            160 ms | 66 ms (máx. 117) |
+| Mis artículos      |          97 ms |  99 ms |            140 ms |            28 ms |
+| Mis presentaciones |          93 ms |  99 ms |            123 ms |            22 ms |
+
+- **Borrado fuera de la página:** la primera tarjeta, de 118 a 13 ms; la lista ya corregida, de 118 a 128 ms (3 medidas).
+- **Borrado desde la página:** de que contesta el servidor a que la tarjeta sale, de 403 a 14 ms.
+- Los pedidos van numerados: una respuesta tardía no quita la de un pedido posterior. Tras un cambio propio del que no se
+  sabe qué borró («Deshacer», «Eliminar los que ya se programaron»), otra galería no enseña la lista vieja: espera.
+- `enNavegador` (una red está subiendo) no se recuerda: abriría el navegador de una subida que ya acabó.
+
+## Buscar en la barra lateral (Spec 17.E, diciembre, Linux, 4 núcleos, sin GPU)
+
+La interfaz compilada en Chromium sin ventana, con un servidor simulado y los datos de la auditoría: 1.000 hilos, 550 filas
+a la vista y unos 13.000 elementos. Mediana de 5, en dos rondas alternadas; de la tecla al cuadro que la enseña:
+
+| Qué                                         | 1×, antes | 1×, ahora |  4×, antes |  4×, ahora |
+| ------------------------------------------- | --------: | --------: | ---------: | ---------: |
+| La primera letra (la que está en los 1.000) |  82–86 ms |  13–14 ms | 408–444 ms |      48 ms |
+| Las siguientes                              |     12 ms |     15 ms |   52–56 ms |   55–58 ms |
+| Borrar lo buscado                           |  64–65 ms |  22–23 ms | 287–322 ms |   63–65 ms |
+| La peor de cuatro letras, una cada 60 ms    |  82–89 ms |  19–21 ms | 429–441 ms |   47–49 ms |
+| La lista nueva, tras la primera letra       |  82–86 ms | 97–128 ms | 408–444 ms | 475–491 ms |
+
+- La lista va detrás de lo escrito (`useDeferredValue` en `App.tsx`): llega algo después que antes, pero la letra ya no la
+  espera, y otra letra la interrumpe. Todas las filas siguen en la página, y con ellas Mayús, las carpetas, el teclado, el
+  desplazamiento y la búsqueda del navegador.
+- Con la lista a medio dibujar, `App` ya se calculó con la búsqueda nueva y lo que se ve es lo de antes: lo que hacen las
+  filas se cambia al ponerlas en la página (`useLayoutEffect`), no al calcular.
+- A 4× queda el momento de poner la lista en la página: la letra que cae justo ahí tarda hasta unos 110 ms.
+- Probado y no puesto: `content-visibility: auto` en las filas. A 4× baja la tarea más larga de 239 a 128 ms, pero las
+  letras tardan lo mismo.
+
+## Las portadas de las galerías, en pequeño (Spec 17.C, diciembre, Linux, 4 núcleos, sin GPU)
+
+«Mis videos», «Mis artículos» y «Mis presentaciones» piden la portada con `&previa` (`server/miniaturas.ts`): WebP de
+768 px de alto. En grande va la original. Interfaz y servidor compilados, sin red, 90 tarjetas con portadas PNG inventadas
+de unos 2 MB, ventana de 1440×900 a 1×; medianas de 3 rondas alternadas, bajando de principio a fin:
+
+| Galería        | Bajado, antes | Ahora  | Cuadros de más de 50 ms, antes | Ahora | CPU del servidor, 1.ª visita, antes | Ahora  |
+| -------------- | ------------- | ------ | ------------------------------ | ----- | ----------------------------------- | ------ |
+| Videos         | 224 MB        | 1,5 MB | 16 de 233                      | 0     | 0,7 s                               | 14,6 s |
+| Artículos      | 147 MB        | 3,3 MB | 0 de 588                       | 0     | 0,4 s                               | 17,8 s |
+| Presentaciones | 223 MB        | 3,5 MB | 3 de 235                       | 0     | 0,5 s                               | 20,0 s |
+
+- La primera visita hace las miniaturas, de tres en tres: unos 0,2 s de CPU cada una, una sola vez, y lo que se ve al
+  abrir tarda de 0,7 a 1,0 s en vez de 0,3 a 0,4. Desde la segunda, 0,3 s, y el servidor gasta menos que antes (0,2 s).
+- La tarjeta más alta mide 380 px: a 640 px la portada se agrandaba a 2× en ventanas de más de 890 px de alto. A 760, una
+  9:16 daba 427,5 px de ancho, se redondeaba a 428 y Chromium corría el recorte 1 px; a 768 da 432 justos.
+- La ventana de bienvenida tapa la galería en una copia nueva: al medir, pon `bienvenida` en `localStorage`.
+
 ## Lo que ya se mide solo
 
 - **Cuánto tarda cada etapa de un video** (`server/telemetria.ts`): no se instrumenta nada — sale de los `hechaEn` del
