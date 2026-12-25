@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { MarcaImagen } from '../../shared/estilos-imagen.ts'
+import { falla } from '../http.ts'
 import { BANDERAS } from '../requisitos.ts'
 import { SKILLS } from '../skills.ts'
 import { rutaPython } from '../medios.ts'
@@ -35,10 +36,10 @@ export async function quitarFondo(app: string, referencia: string, marcas: Marca
   } catch (error) {
     const fallo = error as NodeJS.ErrnoException & { stderr?: string; killed?: boolean }
     if (fallo.code === 'ENOENT' || /No module named/i.test(fallo.stderr ?? ''))
-      throw new Error('Para quitar el fondo hacen falta Python y rembg: bájalos en Opciones → Herramientas de video.')
-    if (fallo.killed) throw new Error('Quitar el fondo tardó demasiado. Vuelve a intentarlo.')
+      throw falla(503, 'retoque', 'faltaRembg')
+    if (fallo.killed) throw falla(504, 'retoque', 'recorteTardo')
     const detalle = fallo.stderr?.trim().split(/\r?\n/).at(-1)?.slice(0, 240)
-    throw new Error(detalle ? `No se pudo quitar el fondo: ${detalle}` : 'No se pudo quitar el fondo.')
+    throw detalle ? falla(500, 'retoque', 'recorteFalloPor', detalle) : falla(500, 'retoque', 'recorteFallo')
   } finally {
     await rm(carpeta, { recursive: true, force: true }).catch(() => {})
   }

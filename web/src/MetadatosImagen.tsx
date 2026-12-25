@@ -1,8 +1,5 @@
 import type { ImagenEstudio } from '../../shared/estilos-imagen'
-import { IDIOMA } from '../../shared/idioma'
-
-const fechaLarga = new Intl.DateTimeFormat(IDIOMA, { dateStyle: 'medium', timeStyle: 'short' })
-const fechaCorta = new Intl.DateTimeFormat(IDIOMA, { dateStyle: 'medium' })
+import { rico, useIdioma, useTextos } from './idioma'
 
 /**
  * «Creada» o «Editada» y su fecha. Con `quien` (el modelo, o el estilo que la hizo) va delante: «Modelo · Creada 21 nov
@@ -17,13 +14,18 @@ export function MetadatosImagen({
   quien?: string
   corta?: boolean
 }) {
+  const t = useTextos('retoque')
+  const idioma = useIdioma()
   const fecha = new Date(imagen.creada)
   if (!Number.isFinite(fecha.getTime())) return null
-  const accion = imagen.origen ? 'Editada' : 'Creada'
+  const dia = new Intl.DateTimeFormat(idioma, { dateStyle: 'medium' })
+  const conHora = new Intl.DateTimeFormat(idioma, { dateStyle: 'medium', timeStyle: 'short' }).format(fecha)
   return (
-    <small className="imagen-metadatos" title={`${accion} el ${fechaLarga.format(fecha)}`}>
+    <small className="imagen-metadatos" title={imagen.origen ? t.editadaEl(conHora) : t.creadaEl(conHora)}>
       {quien && `${quien} · `}
-      {accion} <time dateTime={fecha.toISOString()}>{(corta ? fechaCorta : fechaLarga).format(fecha)}</time>
+      {rico(imagen.origen ? t.editada : t.creada, {
+        fecha: () => <time dateTime={fecha.toISOString()}>{corta ? dia.format(fecha) : conHora}</time>
+      })}
     </small>
   )
 }
