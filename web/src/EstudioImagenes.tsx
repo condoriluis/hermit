@@ -58,7 +58,7 @@ function verDeLaUrl() {
     return null
   }
 }
-type Pedido = ImagenEstudio & { estado: string; error?: string; paso?: PasoImagen }
+type Pedido = ImagenEstudio & { estado: string; error?: string; paso?: PasoImagen; cancelable?: boolean }
 type Estado = {
   /** Las que ya llegaron, página tras página, de la más nueva a la más vieja. */
   imagenes: ImagenEstudio[]
@@ -74,6 +74,8 @@ type Estado = {
   derechos?: boolean
 }
 const activo = (p: Pedido) => p.estado === 'en-fila' || p.estado === 'generando' || p.estado === 'preparando'
+/** Los que aún no empiezan: en la cola del estudio, o en la de Google Flow a la espera de una cuenta. */
+const cancelable = (p: Pedido) => p.estado === 'en-fila' || !!p.cancelable
 function avisoDeImagen(error: string) {
   if (!/actividad inusual|unusual activity|limitó temporalmente/i.test(error)) return null
   const hora = /(?:después de las|desde las)\s+(\d{1,2}:\d{2}(?:\s*[ap]\.\s*m\.)?)/i.exec(error)?.[1]
@@ -551,7 +553,7 @@ export function EstudioImagenes({
                       ? PASOS_IMAGEN[imagen.paso]
                       : 'Generando la imagen…'}
               </span>
-              {(imagen.estado === 'error' || imagen.estado === 'en-fila') && (
+              {(imagen.estado === 'error' || cancelable(imagen)) && (
                 <div className="imagen-herramientas fija" role="toolbar" aria-label="Acciones del pedido">
                   {imagen.estado === 'error' && (
                     <button
@@ -567,8 +569,8 @@ export function EstudioImagenes({
                   <button
                     type="button"
                     disabled={!!borrando}
-                    aria-label={imagen.estado === 'en-fila' ? 'Cancelar pedido' : 'Quitar aviso'}
-                    title={imagen.estado === 'en-fila' ? 'Cancelar pedido' : 'Quitar aviso'}
+                    aria-label={cancelable(imagen) ? 'Cancelar pedido' : 'Quitar aviso'}
+                    title={cancelable(imagen) ? 'Cancelar pedido' : 'Quitar aviso'}
                     onClick={() => void borrar(imagen)}
                   >
                     <Icono de="cerrar" />

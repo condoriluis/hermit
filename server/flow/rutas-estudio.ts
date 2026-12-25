@@ -84,12 +84,16 @@ export function rutasEstudio({
   estudio,
   leerImagenEstudio,
   encargos,
+  esperaEnFlow,
   procesarEstudio,
   pausaEstudio,
   motores,
   ajustes,
   cuentas
-}: Pick<EstudioImagenes, 'estudio' | 'leerImagenEstudio' | 'encargos' | 'procesarEstudio' | 'pausaEstudio'> & {
+}: Pick<
+  EstudioImagenes,
+  'estudio' | 'leerImagenEstudio' | 'encargos' | 'esperaEnFlow' | 'procesarEstudio' | 'pausaEstudio'
+> & {
   motores?: MotoresEstudio
   ajustes: ReturnType<typeof almacenFlow>['ajustes']
   cuentas(): unknown[]
@@ -97,7 +101,8 @@ export function rutasEstudio({
   return async function estudioApi(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> {
     const metodo = req.method ?? 'GET'
     if (path === '/api/flow/estudio' && metodo === 'GET') {
-      const pedidos = [...encargos.values()].map((p) => ({ ...p }))
+      // `cancelable`: empezó, pero solo espera en la fila de Google Flow. La galería deja cancelarla, como una en cola.
+      const pedidos = [...encargos.values()].map((p) => ({ ...p, ...(esperaEnFlow(p.id) ? { cancelable: true } : {}) }))
       const nombres = await readdir(estudio).catch((e) => {
         if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []
         throw e
