@@ -159,6 +159,38 @@ function read(el: Node): string {
   return out
 }
 
+/**
+ * El foco no se pierde: si lo que lo tenía con el teclado se va o se apaga (el botón que mandó, el de parar, una fila que
+ * se plegó), pasa a `destino`. Con el ratón todo queda igual, y si alguien ya lo tomó, se lo queda.
+ */
+export function useFocoSeguro(caja: RefObject<HTMLElement | null>, destino: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = caja.current
+    if (!el) return
+    let ultimo: Element | null = null
+    const enfocar = ({ target: t }: FocusEvent) => {
+      ultimo = t instanceof Element && t !== destino.current && el.contains(t) && t.matches(':focus-visible') ? t : null
+    }
+    const tocar = () => void (ultimo = null)
+    const mirar = () => {
+      if (!ultimo || (ultimo.isConnected && !ultimo.matches(':disabled'))) return
+      const foco = document.activeElement
+      const suelto = !foco || foco === document.body || foco === ultimo
+      ultimo = null
+      if (suelto) destino.current?.focus({ preventScroll: true })
+    }
+    const cambios = new MutationObserver(mirar)
+    cambios.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] })
+    document.addEventListener('focusin', enfocar)
+    document.addEventListener('pointerdown', tocar, true)
+    return () => {
+      cambios.disconnect()
+      document.removeEventListener('focusin', enfocar)
+      document.removeEventListener('pointerdown', tocar, true)
+    }
+  }, [caja, destino])
+}
+
 /** Lo que hay ahora en el campo. Lo que se escriba detrás queda fuera: el final no se mueve al seguir escribiendo. */
 function loEscrito(campo: HTMLElement): Range {
   const r = document.createRange()
@@ -292,7 +324,7 @@ function threadChip(ref: string, title: string): HTMLElement {
   el.dataset.ref = ref
   el.title = ref
   const icon = threadIconOf(ref)
-  el.innerHTML = `${icon ? '<span class="chip-emoji"></span>' : `<svg class="chip-icon" viewBox="0 0 24 24"><path d="${THREAD_ICON}"/></svg>`}<span class="chip-name"></span>`
+  el.innerHTML = `${icon ? '<span class="chip-emoji"></span>' : `<svg class="chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${THREAD_ICON}"/></svg>`}<span class="chip-name"></span>`
   if (icon?.startsWith('/'))
     el.querySelector('.chip-emoji')!.innerHTML = `<img class="icon-img" src="${icon}" alt="" />`
   else if (icon) el.querySelector('.chip-emoji')!.textContent = icon
@@ -307,7 +339,7 @@ function linkChip(url: string): HTMLElement {
   el.contentEditable = 'false'
   el.dataset.ref = url
   el.title = url
-  el.innerHTML = `<svg class="chip-icon" viewBox="0 0 24 24"><path d="${LINK_ICON}"/></svg><span class="chip-name"><span></span><small></small></span>`
+  el.innerHTML = `<svg class="chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${LINK_ICON}"/></svg><span class="chip-name"><span></span><small></small></span>`
   const [host, rest] = linkParts(url)
   el.querySelector('.chip-name span')!.textContent = host
   el.querySelector('.chip-name small')!.textContent = rest
@@ -321,7 +353,7 @@ function quoteChip(text: string): HTMLElement {
   el.contentEditable = 'false'
   el.dataset.ref = quoteRef(text)
   el.title = text
-  el.innerHTML = `<svg class="chip-icon" viewBox="0 0 24 24"><path d="${QUOTE_ICON}"/></svg><span class="chip-name"></span>`
+  el.innerHTML = `<svg class="chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${QUOTE_ICON}"/></svg><span class="chip-name"></span>`
   el.querySelector('.chip-name')!.textContent = text.trim().replace(/\s+/g, ' ')
   return el
 }
@@ -596,6 +628,7 @@ export function Picker(props: {
       >
         {props.label}
         <svg
+          aria-hidden="true"
           width="12"
           height="12"
           viewBox="0 0 24 24"
@@ -679,6 +712,7 @@ export function Picker(props: {
                     {o.detalle && <span className="picker-detalle">{o.detalle}</span>}
                     {o.value === props.value && (
                       <svg
+                        aria-hidden="true"
                         width="13"
                         height="13"
                         viewBox="0 0 24 24"
@@ -799,6 +833,8 @@ export function Composer(props: {
   /** Cómo quedó el campo al traer un mensaje: si sigue igual, no hay nada escrito que guardar. */
   const traido = useRef<string>(undefined)
   const box = useRef<HTMLDivElement>(null)
+  const caja = useRef<HTMLDivElement>(null)
+  useFocoSeguro(caja, box)
   const picker = useRef<HTMLInputElement>(null)
   const avisarMenu = useCallback((abierto: boolean) => setMenus((n) => Math.max(0, n + (abierto ? 1 : -1))), [])
 
@@ -922,6 +958,7 @@ export function Composer(props: {
   const empty = !props.vacio && !text.trim() && !images.length
   const tieneAlgo = !!text.trim() || images.length > 0
   const trabajando = props.running || props.background
+  const ayuda = props.running ? 'Escribe otro mensaje: no para al agente' : props.placeholder
   // Las opciones del estilo (serie, formato, voz…) se muestran mientras el composer está en uso:
   // con el foco dentro, con un selector abierto o con algo escrito. Lo decide este estado, no el CSS.
   const extraVisible = enfocado || menus > 0 || tieneAlgo
@@ -996,7 +1033,8 @@ export function Composer(props: {
     setAvisado(accion === 'avisar')
     if (accion === 'nada' || (accion === 'traer' && !traerUltimo())) return
     e.preventDefault()
-    if (accion === 'mandar') submit()
+    // Apretado se repite: manda la primera. El que paró al agente con su botón no manda además lo escrito.
+    if (accion === 'mandar' && !e.repeat) submit()
     if (accion === 'parar') stop()
   }
 
@@ -1092,6 +1130,7 @@ export function Composer(props: {
   return (
     <MenusContexto.Provider value={avisarMenu}>
       <div
+        ref={caja}
         className={`composer ${dragging ? 'dragging' : ''}`}
         onFocus={() => setEnfocado(true)}
         onBlur={(e) => {
@@ -1127,8 +1166,8 @@ export function Composer(props: {
         )}
         <div className="editor">
           {!text.trim() && !images.some((i) => i.chip) && (
-            <span className="placeholder">
-              {props.running ? 'Escribe otro mensaje: no para al agente' : props.placeholder}
+            <span className="placeholder" aria-hidden="true">
+              {ayuda}
             </span>
           )}
           <div
@@ -1137,6 +1176,8 @@ export function Composer(props: {
             contentEditable="plaintext-only"
             role="textbox"
             aria-multiline
+            aria-label="Mensaje para el agente"
+            aria-placeholder={ayuda}
             onInput={sync}
             onPaste={(e) => {
               const files = Array.from(e.clipboardData.files)
@@ -1156,8 +1197,14 @@ export function Composer(props: {
         </div>
         <div className="composer-bar">
           <span className="adjuntos">
-            <button className="attach" title="Adjuntar archivos" onClick={() => picker.current?.click()}>
+            <button
+              className="attach"
+              title="Adjuntar archivos"
+              aria-label="Adjuntar archivos"
+              onClick={() => picker.current?.click()}
+            >
               <svg
+                aria-hidden="true"
                 width="16"
                 height="16"
                 viewBox="0 0 24 24"
@@ -1170,7 +1217,12 @@ export function Composer(props: {
                 <path d="m21.4 11.6-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" />
               </svg>
             </button>
-            <button className="attach" title="De Mis imágenes" onClick={() => setElegir(true)}>
+            <button
+              className="attach"
+              title="De Mis imágenes"
+              aria-label="Adjuntar de Mis imágenes"
+              onClick={() => setElegir(true)}
+            >
               <Icono de="imagen" />
             </button>
           </span>
@@ -1188,6 +1240,7 @@ export function Composer(props: {
             <>
               <Picker
                 label={model?.label ?? choice?.model ?? 'Modelo'}
+                nombre={`Modelo: ${model?.label ?? choice?.model ?? 'sin elegir'}`}
                 disabled={props.running || props.lockModel}
                 groups={gruposModelos(props.models)}
                 value={model?.id ?? choice?.model ?? ''}
@@ -1202,6 +1255,7 @@ export function Composer(props: {
               {model && model.efforts.length > 0 && (
                 <Picker
                   label={choice?.effort ?? ''}
+                  nombre={`Esfuerzo: ${choice?.effort ?? 'sin elegir'}`}
                   disabled={props.running || props.lockModel}
                   groups={[{ label: 'Esfuerzo', options: model.efforts.map((e) => ({ value: e, label: e })) }]}
                   value={choice?.effort ?? ''}
@@ -1223,7 +1277,11 @@ export function Composer(props: {
             />
           )}
           {uploading > 0 && <span className="muted small">Subiendo…</span>}
-          {error && <span className="bad small">{error}</span>}
+          {error && (
+            <span className="bad small" role="alert">
+              {error}
+            </span>
+          )}
           {avisado && (
             <span className="muted small" role="status">
               Esc otra vez para parar
@@ -1235,18 +1293,20 @@ export function Composer(props: {
               className="send"
               title={props.bloqueo ?? (props.running ? 'Enviar sin parar al agente (Enter)' : 'Enviar (Enter)')}
               disabled={empty || busy || uploading > 0 || !!props.bloqueo}
+              aria-label="Enviar"
               onClick={() => submit()}
             >
-              ↑
+              <Icono de="flechaArriba" />
             </button>
           )}
           {trabajando && (
             <button
               className="send stop"
               title={props.running ? 'Detener' : 'Detener lo que corre en segundo plano'}
+              aria-label={props.running ? 'Detener' : 'Detener lo que corre en segundo plano'}
               onClick={stop}
             >
-              ■
+              <Icono de="parar" />
             </button>
           )}
         </div>

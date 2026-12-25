@@ -98,7 +98,8 @@ Este es el mapa:
   que hay delante (`contexto-estudio.ts`, fuera de React: solo se lee al mandar) y quita la referencia cuando ya salió.
   En la vista Editor el chat se abre encima, sin cambiarle el ancho (`modoDelChat`, `estudio-reparto.ts`): cerrado al
   principio, con su propia memoria, y se pasa al otro lado o se estrecha para llegar a lo que tapa. Las teclas son de lo
-  último que se tocó: con el chat, ninguna es del Editor (`tecladoEnElChat`, `contexto-estudio.ts`).
+  último que se tocó: con el chat, ninguna es del Editor (`tecladoEnElChat`, `contexto-estudio.ts`). El separador también
+  se mueve con las flechas, Inicio y Fin (`anchoConTecla`, `estudio-reparto.ts`), y con el foco en él las teclas son suyas.
   Los motores y los vigilantes de carpetas se liberan tras cinco minutos sin uso; los hilos a la vista conservan ambos, y
   los que trabajan, sus vigilantes. Las ondas de audio se calculan de una en una y se guardan en bytes, 32 archivos como máximo.
   Una etapa con `espera` bloquea los turnos nuevos hasta que su archivo está (`esperaDe`/`traeArchivo` en
@@ -226,3 +227,6 @@ Este es el mapa:
   pantallas, cada uno con lo que lleva (`emitir`, `escuchar`): un test impide `dispatchEvent` con nombres propios fuera de
   ahí, salvo en los archivos que aún no se han pasado. Todos los colores salen de `tokens.css`;
   `npm run comprobar-colores` impide colores sueltos (salvo los logos de `Logos.tsx` y `Opciones.css`).
+  El chat se usa entero con el teclado y sin verlo (`chat-accesible.test.ts`): todo control lleva `aria-label` (el globo de
+  ayuda se lleva el `title`), la conversación es un `log` callado y lo que pasa lo dice `AvisoDelAgente` (`Timeline.tsx`),
+  dos veces por turno; lo ampliado es `Ampliada` (`Images.tsx`), y `useFocoSeguro` (`Composer.tsx`) recoge el foco de lo que se va.

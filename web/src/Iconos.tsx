@@ -25,6 +25,10 @@ const TRAZOS = {
   ],
   flecha: ['M5 12h14', 'm12 5 7 7-7 7'],
   flechaAbajo: ['M12 5v14', 'm19 12-7 7-7-7'],
+  // Las herramientas del agente en el chat: la consola, lo que para algo y lo que espera su hora.
+  consola: ['m4 17 6-6-6-6', 'M12 19h8'],
+  parar: ['M7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z'],
+  reloj: ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z', 'M12 6v6l4 2'],
   pin: [
     'M12 17v5',
     'M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'

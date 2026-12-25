@@ -58,6 +58,7 @@
 .estudio-separador-resizer:hover {
   background: color-mix(in srgb, var(--accent) 40%, transparent);
 }
+.estudio-separador-resizer:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 body.arrastrando-panel {
   user-select: none;
   cursor: col-resize !important;
