@@ -27,7 +27,10 @@ Alguien cuenta algo que le pasó y uno necesita saber cómo acaba. Lo sostienen 
 - **De dónde sale la historia se dice** en `fuentes/historia.md` y en `origen`: `usuario` (le pasó o te la dio),
   `hilo` (un hilo real que te pasó) o `ficcion`. No busques hilos por tu cuenta.
 - **Nada inventado se enseña como real.** La tarjeta de la publicación solo sale con un hilo real y sus datos de verdad.
-  Sin hilo, el video abre con su escena más fuerte. Si es ficción, dilo en el texto de la publicación.
+  Sin hilo, el video abre con su escena más fuerte.
+- **La ficción no se hace pasar por un caso real.** Con `origen` `ficcion`, la descripción que propongas dice que es una
+  historia de ficción, y el video no lleva nombres de personas reales, lugares con fecha ni pruebas inventadas (un
+  documento, una noticia, una captura con marca).
 - **El hilo se cuenta, no se lee.** Con tus palabras y desde quien narra: `--revisa` rechaza doce palabras seguidas iguales.
 - **Ninguna persona real generada con IA.** Las personas van dibujadas de espaldas, o en material con licencia sin rostro.
   Cambia los nombres y lo que permita reconocer a alguien.
@@ -83,7 +86,7 @@ Cada escena entra en su `palabra` (de una a tres seguidas del guion, en orden; c
   `[x, y]` (de 0 a 1) si lo importante no está en el centro. Las referencias las da `video-documental/scripts/buscar.py`.
   En `mensaje`, `cifra` y `giro`, una sola `foto`, de fondo.
 - **Prefiere material de verdad** para los lugares y los objetos concretos; el dibujo es para lo que no existe en un
-  banco o no conviene enseñar. Lo que ya esté dibujado no lo repitas en dos escenas seguidas.
+  banco o no conviene enseñar. Mejor pocos y bien elegidos: ni el mismo dibujo ni la misma foto en dos escenas seguidas.
 - **Los textos en pantalla son pocos y dicen algo que la voz no dice igual:** un rótulo es un lugar, una hora, un nombre.
 
 ### Que dos historias no se parezcan
