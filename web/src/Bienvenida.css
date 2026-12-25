@@ -35,6 +35,7 @@
 
 /* Columna de pasos: se desplaza sola; el pie con «Empezar» no se mueve. */
 .bien-pasos { overflow-y: auto; padding: 8px 26px 10px; min-height: 0; }
+.bien-pasos > .grupo { padding: 8px 0 14px; }
 .bienvenida .paso {
   display: flex; gap: 14px;
   padding: 16px 14px; margin: 0 -14px;
