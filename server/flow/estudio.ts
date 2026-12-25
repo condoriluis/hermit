@@ -145,6 +145,18 @@ export function estudioImagenes({
   const esperaEnFlow = (id: string) =>
     enFlow?.id === id && (enFlow.trabajo.estado === 'en-fila' || enFlow.trabajo.estado === 'esperando')
 
+  /**
+   * Cierra el turno de la imagen en su chat. Si no se puede escribir (el disco lleno, el chat ya no está), se anota y nada
+   * más: ni la imagen ni la cola dependen de eso, y suelto tumbaría el servidor.
+   */
+  function cerrarTurno(registro: Registro, error?: string) {
+    try {
+      registro?.terminar(error)
+    } catch (e) {
+      console.error('imágenes: no se pudo cerrar el turno en su chat', e)
+    }
+  }
+
   /** Olvida un pedido que no empezó o que falló. Si esperaba en la fila de Flow, sale también de ella y sigue el siguiente. */
   function quitarEncargo(id: string) {
     encargos.delete(id)
@@ -152,7 +164,7 @@ export function estudioImagenes({
     const { trabajo, registro } = enFlow
     enFlow = undefined
     retirar(trabajo)
-    registro?.terminar('Cancelaste esta imagen.')
+    cerrarTurno(registro, 'Cancelaste esta imagen.')
     void procesarEstudio()
   }
 
@@ -219,12 +231,12 @@ export function estudioImagenes({
   /** Cierra un pedido: hecho, ya es una imagen; con `error`, se queda en la galería diciéndolo. Su referencia se quita. */
   async function acabar(actual: EncargoImagen, registro: Registro, referencia?: string, error?: unknown) {
     if (error === undefined) {
-      registro?.terminar()
+      cerrarTurno(registro)
       encargos.delete(actual.id)
     } else {
       actual.estado = 'error'
       actual.error = primeraLinea(error)
-      registro?.terminar(actual.error)
+      cerrarTurno(registro, actual.error)
       const errores = [...encargos.values()].filter((p) => p.estado === 'error')
       for (const anterior of errores.slice(0, -12)) encargos.delete(anterior.id)
     }

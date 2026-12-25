@@ -1078,6 +1078,83 @@ test('la que esperaba se genera cuando la fila de Flow la acaba: entra en la gal
   assert.equal(taller.estudioOcupado(), false)
 })
 
+test('si no se puede escribir en el chat de una imagen, el servidor sigue, la imagen queda y la cola continúa', async (t) => {
+  const app = await mkdtemp(join(tmpdir(), 'hermit-imagenes-sin-chat-'))
+  t.after(() => rm(app, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }))
+  const fallos = t.mock.method(console, 'error', () => {})
+  // Una promesa rechazada que nadie atiende tumbaría el servidor.
+  const sueltas: unknown[] = []
+  const anotar = (e: unknown) => void sueltas.push(e)
+  process.on('unhandledRejection', anotar)
+  t.after(() => process.off('unhandledRejection', anotar))
+  let intentos = 0
+  const motores = {
+    registrar: () => ({
+      promptListo() {},
+      terminar() {
+        intentos++
+        throw new Error('ENOSPC: no queda espacio en el disco')
+      }
+    }),
+    preparar: async () => ({ texto: '' }),
+    chatgpt: async (prompt: string) => {
+      if (prompt.includes('falla')) throw new Error('ChatGPT no pudo')
+      return PIXEL
+    }
+  }
+  const fila: { d: PedidoDeImagen; trabajo: { estado: TrabajoFlow['estado']; error?: string } }[] = []
+  const taller = estudioImagenes({
+    app,
+    motores,
+    ajustes: {},
+    cuentas: () => [CORREO],
+    pedir(d) {
+      const trabajo = { estado: 'esperando' as TrabajoFlow['estado'] }
+      fila.push({ d, trabajo })
+      return trabajo
+    },
+    retirar(trabajo) {
+      trabajo.estado = 'error'
+    }
+  })
+  const s = { api: rutasEstudio({ ...taller, motores, ajustes: {}, cuentas: () => [CORREO] }) }
+  const pedir = async (d: object, prompt: string) => (await llamar(s, ESTUDIO, { ...d, prompt })).datos.id as string
+  const chatgptMal = await pedir(A_CHATGPT, 'esta falla')
+  const chatgptBien = await pedir(A_CHATGPT, 'uno')
+  const flowBien = await pedir(A_FLOW, 'dos')
+  const flowMal = await pedir(A_FLOW, 'tres')
+  const cancelada = await pedir(A_FLOW, 'cuatro')
+  const ultima = await pedir(A_FLOW, 'cinco')
+  const llega = (n: number) => hasta(() => fila.length === n, `la ${n} de Flow`)
+  const acabarBien = async ({ d, trabajo }: (typeof fila)[number]) => {
+    await writeFile(d.salida, PIXEL)
+    await writeFile(`${d.salida}.huella`, 'flow')
+    trabajo.estado = 'lista'
+  }
+  await llega(1)
+  await acabarBien(fila[0])
+  await llega(2)
+  Object.assign(fila[1].trabajo, { estado: 'error', error: 'Flow no pudo' })
+  await llega(3)
+  taller.quitarEncargo(cancelada)
+  await llega(4)
+  await acabarBien(fila[3])
+  await hasta(() => !taller.estudioOcupado(), 'la cola en reposo')
+  const { imagenes } = (await llamar(s, ESTUDIO)).datos
+  assert.deepEqual(imagenes.map((i: { id: string }) => i.id).sort(), [chatgptBien, flowBien, ultima].sort())
+  // Quedan solo los que fallaron, con el motivo del motor y no el del chat.
+  assert.deepEqual(
+    [...taller.encargos.values()].map((p) => [p.id, p.estado, p.error]),
+    [
+      [chatgptMal, 'error', 'ChatGPT no pudo'],
+      [flowMal, 'error', 'Flow no pudo']
+    ]
+  )
+  assert.deepEqual(sueltas, [])
+  assert.equal(intentos, 6, 'cada turno se intenta cerrar una vez')
+  assert.equal(fallos.mock.callCount(), 6)
+})
+
 test('borrar una imagen se lleva su carpeta de `pedidos`, y «Deshacer» la devuelve', async (t) => {
   const c = await conCuentaDescansando(t)
   const { id } = await c.pedir(A_CHATGPT)
