@@ -157,6 +157,7 @@ import {
 } from './imagenes-encima'
 import { usePortada } from './EditorPortada'
 import { fundidosDeTramo } from './onda-clip'
+import { revisarOndas } from './ondas'
 import { type InfoPortada, PortadaClip } from './PortadaClip'
 import { InspectorVoz, useRegenerarVoz } from './PistaVoz'
 import {
@@ -272,6 +273,18 @@ export function Editor(props: PropsDeVideo) {
     m.render?.t ?? 0,
     m.renders.length > 1 && m.render ? nombreDeArchivo(m.render.ruta) : undefined
   )
+  // Un audio se pudo reemplazar en su misma ruta: lo cambió otro y el proyecto se leyó otra vez (`estado` es nuevo en cada
+  // lectura), acabó un turno del agente, se deshizo uno o la persona vuelve de otra ventana. También al cerrar el Editor:
+  // mientras no está, nadie avisa.
+  useEffect(() => revisarOndas, [props.trabaja, rec.datos?.estado])
+  useEffect(() => {
+    const dejar = escuchar('edicion', revisarOndas)
+    addEventListener('focus', revisarOndas)
+    return () => {
+      dejar()
+      removeEventListener('focus', revisarOndas)
+    }
+  }, [])
   // La portada del video (Spec 15.B.1): su miniatura va en la pista de video y su diálogo, encima de todo.
   const portada = usePortada(
     sessionId,
