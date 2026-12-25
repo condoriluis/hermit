@@ -1,9 +1,7 @@
 import { type Dato, type Dicho, ErrorConClave, mensaje } from '../../shared/errores.ts'
-import { alCambiarIdioma } from '../../shared/idioma.ts'
 import type { Clave, Datos } from '../../shared/textos/diccionarios.ts'
 import { es } from '../textos/flow/es.ts'
-import type { Dentro } from '../textos/flow/partes.ts'
-import { enIdioma, textos } from '../textos/index.ts'
+import { enIdioma } from '../textos/index.ts'
 
 /**
  * Las frases de Google Flow. Un pedido que no sale lo cuentan dos lectores: el agente que lo pidió, siempre en español, y
@@ -12,18 +10,8 @@ import { enIdioma, textos } from '../textos/index.ts'
  * la persona se le dicen con `paraLaPersona`.
  */
 
+export { dentro } from '../textos/dentro.ts'
 export { hora } from '../textos/flow/partes.ts'
-
-/** Lo que dicen igual la fila de Google Flow y el estudio de Imágenes (`estudio.ts` y sus rutas), en el idioma de ahora. */
-export let SIN_CUENTA = ''
-export let SIN_DERECHOS = ''
-const leer = () => {
-  const t = textos('flow')
-  SIN_CUENTA = t.sinCuenta
-  SIN_DERECHOS = t.sinDerechos
-}
-leer()
-alCambiarIdioma(leer)
 
 /** Lo dicho en español, con lo que hace falta para decirlo en otro idioma. */
 export type Frase = Dicho & { texto: string }
@@ -48,12 +36,6 @@ export function fallo<C extends Clave<typeof es>>(clave: C, ...datos: Datos<(typ
 export function fraseDe(e: unknown): Frase {
   const { clave, datos } = e instanceof ErrorConClave ? e : {}
   return { texto: mensaje(e).split('\n')[0], ...(clave ? { clave } : {}), ...(datos ? { datos } : {}) }
-}
-
-/** Lo atrapado, para ir dentro de otra frase. */
-export function dentro(e: unknown): Dentro {
-  const { clave, datos = [] } = e instanceof ErrorConClave ? e : {}
-  return clave ? [mensaje(e), clave, JSON.stringify(datos)] : [mensaje(e)]
 }
 
 /** La frase en el idioma de ahora, en un renglón. Lo guardado antes, sin clave, sale como estaba. */

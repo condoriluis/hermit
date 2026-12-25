@@ -7,6 +7,7 @@ import { NOMBRE_MAXIMO } from '../papelera-imagenes.ts'
 import type { VideoParaImagen } from '../../shared/recortes.ts'
 import type { Card, SessionMeta } from '../../shared/types.ts'
 import { copiarImagenAlProyecto, MAX_IMPORTAR, medirImagen } from '../biblioteca-medios.ts'
+import { cardEnPantalla } from '../cards.ts'
 import { imagenPieza } from '../piezas.ts'
 import { folderOf } from '../carpetas.ts'
 import { cuerpo, falla, json } from '../http.ts'
@@ -117,7 +118,9 @@ const fechaDe = (ruta: string) => statSync(ruta, { throwIfNoEntry: false })?.mti
  */
 async function videos(c: Contexto): Promise<VideoParaImagen[]> {
   const conEditor = new Map(
-    c.cards.filter((k) => k.produce === 'video' && k.etapas?.some((e) => e.fase)).map((k) => [k.id, k.title])
+    c.cards
+      .filter((k) => k.produce === 'video' && k.etapas?.some((e) => e.fase))
+      .map((k) => [k.id, cardEnPantalla(k).title])
   )
   const hilos = new Map<string, SessionMeta>()
   for (const meta of c.sessions.list()) {

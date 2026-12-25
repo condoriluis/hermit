@@ -1,3 +1,6 @@
+import { es as agentes } from '../agentes/es.ts'
+import { type Dentro, decirDentro } from '../dentro.ts'
+
 export const es = {
   // server/sessions.ts: avisos que se guardan en el hilo y por qué un lote se detuvo. Con su clave: no cambian de datos.
   /** `voz`: la etapa pide tu voz, y el agente también la puede generar. */
@@ -7,7 +10,8 @@ export const es = {
   relevoEspera: 'Tu próximo mensaje abre una sesión nueva con un resumen de lo hablado.',
   compactaraLuego: 'Se resumirá lo antiguo del chat cuando termine el trabajo en curso.',
   compactando: (agente: string) => `${agente} está resumiendo lo antiguo del chat…`,
-  sinCompactar: (error: string) => `No se pudo compactar: ${error}`,
+  sinCompactar: (error: Dentro | string): string =>
+    `No se pudo compactar: ${decirDentro({ composer: es, agentes }, error)}`,
   fondoSigue: 'Terminó lo que seguía en segundo plano: Hermit le pide al agente que siga.',
   fondoAcabo: 'Terminó lo que seguía en segundo plano: ya no queda nada trabajando en este hilo.',
   sinAcabarSigue: (falta: readonly string[]) =>

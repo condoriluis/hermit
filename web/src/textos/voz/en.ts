@@ -103,7 +103,7 @@ export const en: Textos<typeof es> = {
   queLaGenere:
     'Or have the agent generate it with an AI Studio voice, free with your Google account (or with Fish Audio or ElevenLabs, in Settings → Voice).',
   queLaGenereCon: 'Or have the agent generate it with one of these voices:',
-  entraEnVentana: (navegador) => `Sign in to Google in the ${navegador} window…`,
+  entraEnVentana: (navegador) => `Sign in with Google in the ${navegador} window…`,
   conectarGoogle: 'Connect Google',
   pidiendola: 'Requesting…',
   generarLaVoz: 'Generate voice',
@@ -138,7 +138,7 @@ export const en: Textos<typeof es> = {
   releer: 'Refresh voices',
   cambiarLlave: 'Change key',
   verLlaves: 'View your keys ↗',
-  leyendo: 'Loading…',
+  leyendo: 'Reading…',
   quitando: 'Removing…',
   probando: 'Testing…',
   anadirLlave: 'Add key',

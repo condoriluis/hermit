@@ -15,9 +15,12 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { parseSync } from 'vite'
+import { textos as textosDeElectron } from '../electron/textos.ts'
 import { textos } from '../server/textos/index.ts'
 import { CLAVES_TURNO } from '../shared/errores.ts'
+import { ponerIdioma } from '../shared/idioma.ts'
 
 const RAIZ = join(import.meta.dirname, '..')
 const PENDIENTES = join(RAIZ, 'scripts', 'textos-pendientes')
@@ -208,6 +211,122 @@ test('cada texto lleva las mismas marcas en los dos idiomas', () => {
     const suyas = marcas(en, 'en')
     for (const [clave, m] of marcas(es, 'es')) assert.equal(suyas.get(clave), m, `${en}: las marcas de «${clave}»`)
   }
+})
+
+/**
+ * Una misma frase en español se dice igual en inglés en toda la app. Aquí, las claves que la dicen de otra forma a
+ * propósito, cada una con su porqué: `<carpeta>/<área>.<clave>`, o el grupo donde están. Van por clave y no por texto,
+ * para que corregir el español no obligue a tocar esta lista.
+ */
+const OTRO_INGLES: Record<string, string> = {
+  'web/chat.busca.0': 'va seguido de dónde busca («Search in…»); en los campos, de lo que busca («Search for»)',
+  'web/medios.lista.cuantas': 'las mismas palabras; en inglés, además, pone los miles a las cifras',
+  'server/opciones.paginaEstado': 'va seguido de una dirección («404 at…»), no de dónde se busca («in»)',
+  'web/marco.antes': 'el grupo de los hilos más viejos («Earlier»), no el lado de una comparación («Before»)',
+  'server/redes.nubeNo': 'la nube rechaza la petición («Not authorized»), no contesta que no a una pregunta',
+  'web/opciones.requisitos.listo': 'el programa ya se puede usar («Ready»), no es algo que acabó («Done»)',
+  'web/comunidad.metaLista': 'la meta ya se cumplió («Done»), no es algo que se puede usar («Ready»)',
+  'web/composer.flow.actualizar': 'vuelve a leer los créditos («Refresh»), no baja una versión («Update»)',
+  'web/youtube.publicacion': 'la fecha en que sale («Publish date»), no una publicación de la comunidad («Post»)',
+  'web/opciones.radar.descartar': 'tira las fuentes propuestas («Discard»), no solo cierra un aviso («Dismiss»)',
+  'web/voz.motor': 'la empresa que hace la voz («Provider»), no el programa que renderiza («Engine»)',
+  'web/editor.direcciones': 'hacia dónde se mueve («Up», «Down»), no dónde está («Top», «Bottom»)',
+  'web/linea.activarAudio': 'hace pareja con «Mute audio»; el del Editor, con «Mute»',
+  'server/exportar.sonidos': 'el nombre de cada efecto de sonido, como se conoce en inglés («Riser», «Bass», «Hit»)',
+  'web/youtube.ver': 'el rótulo de un filtro («Show: All»), no un botón que abre algo («View»)',
+  'web/opciones.apoyo.termino': 'se venció el apoyo («Ended»), no es un trabajo que acabó («Finished»)',
+  'web/opciones.radar.volverAccion': 'contesta «Go back to…?»; no es el botón de la pantalla anterior («Back»)'
+}
+
+/** El código de una frase con datos, con cada dato por su orden: `(n) => `Van ${n}`` y `(v) => `Van ${v}`` son la misma. */
+function sinNombres(codigo: string): string {
+  const { program } = parseSync('frase.ts', `(${codigo})`)
+  const nombres = [...codigo.split('=>')[0].matchAll(/[\p{L}_$][\p{L}\p{N}_$]*/gu)].map(([n]) => n)
+  const sitios: Nodo[] = []
+  const andar = (x: unknown): void => {
+    if (!x || typeof x !== 'object') return
+    const n = x as Nodo
+    if (n.type === 'Identifier' && nombres.includes(n.name as string)) sitios.push(n)
+    else for (const k in n) if (typeof n[k] === 'object') andar(n[k])
+  }
+  andar(program)
+  let suyo = `(${codigo})`
+  for (const n of sitios.sort((a, b) => b.start - a.start))
+    suyo = `${suyo.slice(0, n.start)}#${nombres.indexOf(n.name as string)}${suyo.slice(n.end)}`
+  return suyo
+}
+
+/** Los textos de un diccionario por su clave. */
+function frases(o: object, sitio: string, salida = new Map<string, string>()) {
+  for (const [k, v] of Object.entries(o)) {
+    const clave = `${sitio}.${k}`
+    if (typeof v === 'object') frases(v, clave, salida)
+    else salida.set(clave, typeof v === 'function' ? sinNombres(String(v)) : v)
+  }
+  return salida
+}
+
+type Par = [es: Map<string, string>, en: Map<string, string>]
+
+/** Cada frase en español con más de un inglés, con las claves de cada uno. */
+function conVariosIngleses(pares: Par[], permitidas: string[]): string[] {
+  const vistas = new Map<string, Map<string, string[]>>()
+  for (const [es, en] of pares)
+    for (const [clave, texto] of es) {
+      if (permitidas.some((p) => clave === p || clave.startsWith(`${p}.`))) continue
+      const suyas = vistas.get(texto) ?? new Map<string, string[]>()
+      const ingles = en.get(clave) ?? ''
+      vistas.set(texto, suyas.set(ingles, [...(suyas.get(ingles) ?? []), clave]))
+    }
+  return [...vistas]
+    .filter(([, suyas]) => suyas.size > 1)
+    .map(([es, suyas]) => [`«${es}»`, ...[...suyas].map(([en, c]) => `    “${en}”  ${c.join(', ')}`)].join('\n'))
+}
+
+test('una misma frase en español se dice igual en inglés en toda la app', async () => {
+  const pares: Par[] = []
+  for (const carpeta of ['web/src', 'server', 'shared'])
+    for (const d of readdirSync(join(RAIZ, carpeta, 'textos'), { withFileTypes: true })) {
+      if (!d.isDirectory()) continue
+      const leer = async (i: 'es' | 'en') => {
+        const modulo = await import(pathToFileURL(join(RAIZ, carpeta, 'textos', d.name, `${i}.ts`)).href)
+        return frases(modulo[i], `${carpeta.split('/')[0]}/${d.name}`)
+      }
+      pares.push([await leer('es'), await leer('en')])
+    }
+  try {
+    const deElectron = (i: 'es-419' | 'en') => {
+      ponerIdioma(i)
+      return frases(textosDeElectron('electron'), 'electron')
+    }
+    pares.push([deElectron('es-419'), deElectron('en')])
+  } finally {
+    ponerIdioma('es-419')
+  }
+
+  const claves = pares.flatMap(([es]) => [...es.keys()])
+  assert.ok(claves.length > 1000, 'se leen todos los diccionarios')
+  for (const p of Object.keys(OTRO_INGLES))
+    assert.ok(
+      claves.some((c) => c === p || c.startsWith(`${p}.`)),
+      `OTRO_INGLES nombra ${p}, que ya no está: quítalo`
+    )
+  const mal = conVariosIngleses(pares, Object.keys(OTRO_INGLES))
+  assert.ok(
+    !mal.length,
+    `${mal.length} frases con más de un inglés:\n\n${mal.join('\n')}\n
+Di lo mismo en todos los en.ts. Si en uno significa otra cosa, pon su clave y su porqué en OTRO_INGLES, en este archivo.`
+  )
+})
+
+test('dos frases con datos se comparan aunque sus datos se llamen distinto', () => {
+  const par = (es: object, en: object, sitio: string): Par => [frases(es, sitio), frases(en, sitio)]
+  const una = par({ x: (n: number) => `Van ${n}` }, { x: (n: number) => `${n} so far` }, 'una')
+  const igual = par({ x: (v: number) => `Van ${v}` }, { x: (v: number) => `${v} so far` }, 'igual')
+  const otra = par({ g: { x: (v: number) => `Van ${v}` } }, { g: { x: (v: number) => `${v} done` } }, 'otra')
+  assert.deepEqual(conVariosIngleses([una, igual], []), [])
+  assert.equal(conVariosIngleses([una, igual, otra], []).length, 1)
+  assert.deepEqual(conVariosIngleses([una, igual, otra], ['otra.g']), [], 'una clave permitida vale por su grupo')
 })
 
 test('las claves con que el chat explica un turno cortado existen', () => {

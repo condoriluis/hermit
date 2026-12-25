@@ -37,6 +37,7 @@ import { cambioDeIdioma, idiomaDelAgente } from './instrucciones.ts'
 import { skillRef } from './skills.ts'
 import { resumenDelHilo } from './relevo.ts'
 import { type Espera, traeArchivo } from './espera.ts'
+import { dentro } from './textos/dentro.ts'
 import { dicho, enIdioma } from './textos/index.ts'
 
 /**
@@ -113,6 +114,12 @@ function alDia(
 }
 
 type Mensaje = Extract<AgentEvent, { t: 'user' }>
+
+/** Las etapas que le faltan a un video: su nombre de siempre, para el agente, y su rótulo, para la persona. */
+export interface Falta {
+  nombres: string[]
+  rotulos: string[]
+}
 
 /** Una frase para la persona, con lo que hace falta para decirla en otro idioma (`dicho`). */
 type Frase = Dicho & { texto: string }
@@ -268,7 +275,7 @@ export class Sessions {
       return conAgente(p, opts, (o) => start(o))
     },
     /** Lo que le falta al video del hilo, leído de su carpeta (`queFalta`, etapas.ts); nada si no es de un estilo. */
-    private faltaDe: (meta: SessionMeta) => string[] = () => [],
+    private faltaDe: (meta: SessionMeta) => Falta | undefined = () => undefined,
     /** La etapa que espera al usuario y aún no tiene su archivo (`esperaDe`, etapas.ts); nada si no espera. */
     private esperaDe: (meta: SessionMeta) => Espera | undefined = () => undefined
   ) {
@@ -899,22 +906,22 @@ export class Sessions {
         this.aMedias.delete(id)
         if (meta.running || meta.background?.length || !meta.acaboBien || !this.metas.has(id) || !this.runs.has(id))
           return
-        let falta: string[]
+        let falta: Falta | undefined
         try {
           falta = this.faltaDe(meta)
         } catch (error) {
           return console.error(`No se pudo leer qué le falta a ${id}: ${mensaje(error)}`)
         }
-        if (!falta.length) return
+        if (!falta?.nombres.length) return
         const veces = this.despertados.get(id) ?? 0
         if (veces >= DESPERTARES) {
-          return this.avisar(id, dicho('composer', 'sinAcabarTope', falta, veces))
+          return this.avisar(id, dicho('composer', 'sinAcabarTope', falta.rotulos, veces))
         }
         this.despertados.set(id, veces + 1)
-        this.avisar(id, dicho('composer', 'sinAcabarSigue', falta))
+        this.avisar(id, dicho('composer', 'sinAcabarSigue', falta.rotulos))
         this.turno(meta, {
           // texto-fijo: lo lee el agente
-          text: `Cerraste tu turno, pero el video aún no está terminado: en su carpeta falta ${falta.join(', ')}. Sigue sin preguntar hasta terminarlo. Si una comprobación falla, arregla lo que dice y vuelve a probar; no cierres el turno con un borrador. Para solo si necesitas algo que únicamente puede darte el usuario, y entonces pídeselo con una pregunta.`,
+          text: `Cerraste tu turno, pero el video aún no está terminado: en su carpeta falta ${falta.nombres.join(', ')}. Sigue sin preguntar hasta terminarlo. Si una comprobación falla, arregla lo que dice y vuelve a probar; no cierres el turno con un borrador. Para solo si necesitas algo que únicamente puede darte el usuario, y entonces pídeselo con una pregunta.`,
           deHermit: true
         })
       },
@@ -1059,7 +1066,7 @@ export class Sessions {
         try {
           this.compactar(id)
         } catch (error) {
-          this.avisar(id, dicho('composer', 'sinCompactar', mensaje(error)))
+          this.avisar(id, dicho('composer', 'sinCompactar', dentro(error)))
         }
       })
     }

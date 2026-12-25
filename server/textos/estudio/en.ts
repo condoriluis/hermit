@@ -2,7 +2,7 @@ import type { Textos } from '../../../shared/textos/diccionarios.ts'
 import type { es } from './es.ts'
 
 export const en: Textos<typeof es> = {
-  sinHilo: 'It doesn’t exist',
+  sinHilo: 'Not found',
   imagenAjena: 'That image isn’t from where this thread works',
   sinCarpetaDeVideo: 'This thread doesn’t have a video folder',
   sinEsaCarpeta: (carpeta, donde) => `There’s no folder “${carpeta}” in ${donde}`,
@@ -16,7 +16,7 @@ export const en: Textos<typeof es> = {
   renderFallo: (codigo) => `The render exited with code ${codigo}`,
   fueraDeLaCarpeta: 'Outside the folder',
   sinImagen: 'That image is no longer there.',
-  sinAdjunto: 'It doesn’t exist',
+  sinAdjunto: 'Not found',
   sinCard: 'That card doesn’t exist',
   cardDeHermit: 'Hermit’s own cards can’t be duplicated or deleted.',
   estiloTrabajando: 'A thread using this style is working. Wait for it to finish.',
