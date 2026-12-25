@@ -9,6 +9,7 @@ import { chromiumDelSistema } from '../../server/chromium.ts'
 import type { AgentEvent } from '../../shared/types.ts'
 import { alFinal, cuantosNuevos, textoIrAlFinal, ultimoVisto } from './ir-al-final.ts'
 import { buildTimeline } from './items.ts'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 const de = (text: string, mas: object = {}): AgentEvent => ({ t: 'user', text, at: 1, ...mas })
 const texto = (id: string, delta: string, parent?: string): AgentEvent => ({ t: 'text', id, delta, parent })
@@ -113,7 +114,7 @@ after(() => navegador?.close())
 
 async function abrir(events: AgentEvent[], { ancho = 420, como = '' } = {}): Promise<Page> {
   const p = await (await navegador.newContext({ viewport: { width: ancho, height: 600 } })).newPage()
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   await p.route('**/*', (r) => {
     const { pathname } = new URL(r.request().url())
     if (pathname === '/')

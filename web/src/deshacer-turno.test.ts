@@ -25,6 +25,7 @@ import { ponerIdioma } from '../../shared/idioma.ts'
 import type { AgentEvent, CambioArchivo, CambiosTurno, Card, ServerPush } from '../../shared/types.ts'
 import { mensajeParaDeshacer } from './deshacer-turno.ts'
 import { resumirCambios } from './fin-de-turno.ts'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 /*
  * «Deshacer» en la tarjeta del último turno: cada estado, lo que se pide al servidor y lo que se le escribe al agente. En un
@@ -166,7 +167,7 @@ after(() => navegador?.close())
 
 async function pagina(ficha: object, api: (r: Route, ruta: string) => unknown, [width, height] = [1280, 800]) {
   const p = await (await navegador.newContext({ viewport: { width, height } })).newPage()
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   await p.route('**/*', (r) => {
     const { pathname } = new URL(r.request().url())
     if (pathname === '/web/src/')
@@ -186,7 +187,7 @@ async function pagina(ficha: object, api: (r: Route, ruta: string) => unknown, [
 }
 
 async function assertPronto(f: () => boolean | Promise<boolean>, que: string) {
-  const fin = Date.now() + 8000
+  const fin = Date.now() + ESPERA
   while (!(await f())) {
     if (Date.now() > fin) assert.fail(`no llegó: ${que}`)
     await new Promise((r) => setTimeout(r, 10))

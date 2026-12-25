@@ -7,6 +7,7 @@ import { build } from 'esbuild'
 import type { Browser, Locator, Page } from 'playwright-core'
 import { chromiumDelSistema } from '../../server/chromium.ts'
 import type { AgentEvent, Avance } from '../../shared/types.ts'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
  * El chat sin ratón y sin verlo (Spec 20.I): cada control tiene nombre, todo se hace con el teclado, el foco no se pierde
@@ -123,7 +124,7 @@ async function abrir(caso: { editor?: boolean; events?: AgentEvent[]; trabaja?: 
   const mandados: string[] = []
   let paradas = 0
   const p = await (await navegador.newContext({ viewport: { width: caso.ancho ?? 1280, height: 800 } })).newPage()
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   await p.route('**/*', (r) => {
     const { pathname } = new URL(r.request().url())
     const pide = (fin: string) => pathname.endsWith(fin)
@@ -269,8 +270,8 @@ test('con el teclado: escribir, mandar y parar, sin perder el foco', { skip }, a
   await llega({ t: 'user', text: 'hazlo mas corto', at: 20 }, { t: 'turn_start', at: 21 })
   await cambiar({ running: true })
   await tabHasta(chat.getByRole('button', { name: 'Detener', exact: true }))
-  await p.keyboard.press('Enter')
-  await p.waitForResponse((r) => r.url().endsWith('/stop')).catch(() => {})
+  // Se espera desde antes de apretar: la respuesta puede llegar enseguida.
+  await Promise.all([p.waitForResponse((r) => r.url().endsWith('/stop')), p.keyboard.press('Enter')])
   assert.equal(paradas(), 1)
   await llega({ t: 'turn_end', at: 22, ok: false, error: 'lo detuviste' })
   await cambiar({ running: false })

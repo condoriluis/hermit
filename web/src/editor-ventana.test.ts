@@ -8,6 +8,7 @@ import type { Browser, Page } from 'playwright-core'
 import { type Idioma, ponerIdioma } from '../../shared/idioma.ts'
 import { textos } from './textos/index.ts'
 import { IMAGEN_MIN, LINEA_MIN } from './linea-tiempo-alto.ts'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
  * El Editor de verdad (el monitor, el panel Medios y la línea de tiempo, con sus hojas) en Chromium, en cada tamaño de
@@ -100,7 +101,7 @@ type Caso = {
 async function abrir([width, height]: readonly [number, number], caso: Caso): Promise<Page> {
   const contexto = await navegador.newContext({ viewport: { width, height } })
   const p = await contexto.newPage()
-  p.setDefaultTimeout(5000)
+  p.setDefaultTimeout(ESPERA)
   // tsx envuelve con `__name` las funciones con nombre, también las que se mandan a la página.
   await p.addInitScript('globalThis.__name = (f) => f')
   await p.route('**/*', (r) => {

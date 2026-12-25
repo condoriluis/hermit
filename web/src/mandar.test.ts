@@ -11,6 +11,7 @@ import { chromiumDelSistema } from '../../server/chromium.ts'
 import type * as Contexto from './contexto-estudio.ts'
 import type * as Mandar from './mandar.ts'
 import { componentes } from './react-de-prueba'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
  * Un mensaje, su referencia y lo editado no se pierden nunca (issue 499): ni con un 409, ni sin red, ni con dos clics, ni
@@ -277,7 +278,7 @@ type Respuesta = { status?: number; json: object } | 'cortar'
 /** Un hilo abierto. Cada `/send` espera a que la prueba lo conteste. */
 async function abrir(events: object[] = [], extra: object = {}, etapas?: object) {
   const p = await (await navegador.newContext({ viewport: { width: 1280, height: 800 } })).newPage()
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   const envios: { url: string; cuerpo: Pedido['cuerpo']; contestar(r?: Respuesta): Promise<void> }[] = []
   await p.route('**/*', async (r) => {
     const { pathname } = new URL(r.request().url())
@@ -317,7 +318,7 @@ async function abrir(events: object[] = [], extra: object = {}, etapas?: object)
 }
 const CAMPO = '.composer [role="textbox"]'
 async function assertPronto(f: () => boolean | Promise<boolean>, que: string) {
-  const fin = Date.now() + 8000
+  const fin = Date.now() + ESPERA
   while (!(await f())) {
     if (Date.now() > fin) assert.fail(`no llegó: ${que}`)
     await new Promise((r) => setTimeout(r, 10))

@@ -18,6 +18,7 @@ import type { Browser, Page } from 'playwright-core'
 import { type Dicho, ErrorConClave } from '../shared/errores.ts'
 import { type Idioma, ponerIdioma } from '../shared/idioma.ts'
 import type { Autor, ComentarioComunidad, FeedComunidad, PublicacionComunidad } from '../shared/types.ts'
+import { ESPERA } from '../web/src/navegador-de-prueba.ts'
 import { responderError } from './http.ts'
 
 const CODEX = { falla: new Error('sin preparar') as Error, pedidos: [] as unknown[][] }
@@ -275,7 +276,7 @@ async function pantalla(): Promise<Page> {
     navegador = await chromium.launch({ executablePath: CHROME })
   }
   const p = await (await navegador.newContext({ viewport: { width: 900, height: 600 } })).newPage()
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   await p.goto(base)
   return p
 }
