@@ -86,7 +86,14 @@ test('Claude: la compactación avisa cuántos tokens quedaron y vuelve a medir e
       compact_metadata: { trigger: 'manual', pre_tokens: 20017, post_tokens: 1773 }
     })
   )
-  assert.deepEqual(events, [{ t: 'info', text: 'Claude resumió lo antiguo del chat: de 20,017 a 1,773 tokens.' }])
+  assert.deepEqual(events, [
+    {
+      t: 'info',
+      text: 'Claude resumió lo antiguo del chat: de 20,017 a 1,773 tokens.',
+      clave: 'agentes.claudeResumio',
+      datos: [false, 20017, 1773]
+    }
+  ])
   assert.equal(medidas, 1)
 })
 
