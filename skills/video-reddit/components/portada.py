@@ -94,7 +94,8 @@ def pagina(datos: dict, k: int, foto: Path | None, formato: str, letras: Path) -
     tono = datos["tono"]
     lineas, letra = renglones(str(datos["portada_titulo"]).strip(), tono, formato)
     # El último renglón, donde cae la promesa, va en el color de la historia.
-    bloques = "".join(f'<div><span{" class=\"fuerte\"" if j == len(lineas) - 1 else ""}>{esc(t)}</span></div>' for j, t in enumerate(lineas))
+    clases = [""] * (len(lineas) - 1) + [' class="fuerte"']
+    bloques = "".join(f"<div><span{c}>{esc(t)}</span></div>" for c, t in zip(clases, lineas))
     css = de_escenas.css_del_tono(tono) + (AQUI.parent / "assets" / "escenas.css").read_text(encoding="utf-8")
     css = css.replace('url("fonts/', f'url("{letras.resolve().as_uri()}/')
     # Con la letra ya cargada, el título llena su sitio de verdad: `renglones` solo lo estima por carácter.
