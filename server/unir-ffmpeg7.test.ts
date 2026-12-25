@@ -146,6 +146,46 @@ test('tras un clip a otra velocidad con transición, el siguiente suena en su si
   }
 })
 
+// FFmpeg 7.0 y 7.1 pierden la tasa de cuadros tras `setpts`, y sin ella `tpad` no alarga lo que se le pide en segundos y
+// `xfade` se niega; y un `anullsrc` que el grafo tira les hace perder cuadros. Las fotos, las transiciones nuevas y los
+// clips mudos con cortes no se exportaban. Con cualquiera desde el 7, además, un clip con transición hacia otro con cortes
+// se colgaba: la imagen del segundo llevaba su audio solo para que el `concat` lo midiera.
+test('la imagen sale con todos sus cuadros y sin lo que FFmpeg 7 no aguanta', { skip: !hay }, () => {
+  const r = conUnir([
+    'a, b = Path("a.mp4").resolve(), Path("b.mp4").resolve()',
+    'foto = Path("foto.png").resolve()',
+    'subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", str(a), "-frames:v", "1", str(foto)], check=True)',
+    'cortes = [(0.0, 0.51), (1.0, 1.4), (2.0, 2.9)]',
+    'salen = []',
+    'casos = []',
+    'for tipo in ("zoom", "giro", "desenfoque", "latigazo"):',
+    '    borde = (tipo, 0.2, unir.params_transicion(tipo, {}))',
+    '    casos.append((tipo, [a, foto, a, b], [cortes, [(0.0, 1.0)], [(0.0, 2.0)], [(0.0, 1.0)]], [borde] * 3,',
+    '                  [{"silencio": True}, {}, {}, {}], [{"reversa": True}, {"imagen": True}, {"congelarEn": 0.5}, {}]))',
+    'casos.append(("hacia uno con cortes", [b, a], [[(0.0, 1.0)], cortes], [("wipeleft", 0.2, {})], [{}, {}], [{}, {}]))',
+    'for tipo, clips, partes, bordes, audios, metas in casos:',
+    '    m = unir.unir(clips, partes, bordes, 90, 160, audios=audios, piezas_meta=metas)',
+    '    for t in unir.tramos(m):',
+    '        entradas, grafo = unir.grafo_tramo(m, t)',
+    '        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", *[x for e in entradas for x in ("-i", str(e))],',
+    '                            "-filter_complex", grafo, "-map", "[vt]", "-f", "framemd5", "-"],',
+    '                           capture_output=True, text=True, timeout=15)',
+    '        cuadros = sum(1 for x in r.stdout.splitlines() if x[:1] != "#")',
+    '        salen.append([tipo, t.hasta - t.desde, cuadros, r.stderr[-300:], grafo])',
+    'print(json.dumps(salen))'
+  ])
+  assert.equal(r.status, 0, r.stderr)
+  const tramos: [tipo: string, debe: number, salen: number, error: string, grafo: string][] = JSON.parse(r.stdout)
+  assert.ok(tramos.length >= 4)
+  for (const [tipo, debe, salen, error, grafo] of tramos) {
+    assert.equal(salen, debe, `${tipo}: ${error}`)
+    assert.doesNotMatch(grafo, /anull/, `${tipo}: la imagen no lleva audio`)
+    assert.doesNotMatch(grafo, /setpts=[^;]*tpad=[^;]*stop_duration/, `${tipo}: \`tpad\` va antes que \`setpts\``)
+    // Lo que entra en la unión y vuelve a contar sus cuadros lleva su tasa.
+    for (const [cadena] of grafo.matchAll(/\[x\d+[qt]\][^;]*setpts[^;]*/g)) assert.match(cadena, /fps=30\[/, tipo)
+  }
+})
+
 /** Un proceso de Python que hace `cuerpo` y no se cierra con SIGTERM, como el FFmpeg colgado. */
 const TERCO = [
   'PY = getattr(sys, "_base_executable", None) or sys.executable',

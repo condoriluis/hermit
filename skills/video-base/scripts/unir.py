@@ -1742,8 +1742,8 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
 
     Hasta la Spec 21.C era un solo grafo con imagen y audio. Ahora la imagen se hace por tramos y el audio aparte, con
     los mismos filtros: donde un `concat` juntaba imagen y audio (los pedazos de una pieza tras la tijera y, sin
-    transiciones, las piezas), cada lado mide como si llevara al otro. La imagen lleva el audio de verdad de sus pedazos
-    (es barato) y el audio, el silencio que le faltaba para llegar a los cuadros de su imagen (`_hasta`).
+    transiciones, las piezas), cada lado mide como si llevara al otro: la imagen deja el hueco de un audio más largo y el
+    audio, el silencio que le faltaba para llegar a los cuadros de su imagen (`_hasta`).
 
     Una pieza de imagen (`imagen` en su meta, Spec 15.H) es su cuadro quieto el tiempo de sus tramos, con silencio. Sin
     piezas, el montaje es un fondo negro y mudo de `fondo` segundos (`ancho`×`alto`), y los audios extra suenan encima."""
@@ -1826,7 +1826,8 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
         if cong is not None:
             cuadros = fijos
             t_f = max(0.0, min(clip_dur - 0.05, float(cong)))
-            filtros.append(f"[{ENTRADA}:v]trim=start={t_f:.3f}:end={t_f + 0.08:.3f},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={dv:.3f},trim=duration={dv:.3f}[cv{i}]")
+            # `setpts` al final: `tpad` cuenta su duración con la tasa de cuadros, que FFmpeg 7 pierde tras `setpts`.
+            filtros.append(f"[{ENTRADA}:v]trim=start={t_f:.3f}:end={t_f + 0.08:.3f},tpad=stop_mode=clone:stop_duration={dv:.3f},trim=duration={dv:.3f},setpts=PTS-STARTPTS[cv{i}]")
         else:
             # Cada tramo se corta en la rejilla de cuadros de la salida (`fps` antes de `trim`): así da justo los cuadros
             # de su rango, sea cual sea la tasa del clip. Cortado antes de llevarlo a `fps`, uno de 24 o de 60 daba uno
@@ -1848,11 +1849,17 @@ def unir(clips: list[Path], partes: list[list[tuple[float, float]]], bordes: lis
             if k == 1:
                 filtros.append(f"[sv{i}_0]null[cv_raw{i}]")
             else:
-                # Con varios pedazos, el `concat` los junta con su audio: si el audio de uno dura más que su imagen, el
-                # siguiente empieza después (y el `fps` de abajo repite un cuadro). Va su audio de verdad, que se tira.
-                filtros.extend(audio_pedazo(i, j, a, b, ENTRADA) for j, (a, b) in enumerate(segs))
-                filtros.append("".join(f"[sv{i}_{j}][sa{i}_{j}]" for j in range(k)) + f"concat=n={k}:v=1:a=1[cv_raw{i}][ca_tira{i}]")
-                filtros.append(f"[ca_tira{i}]anullsink")
+                # Con varios pedazos, si el audio de uno dura más que su imagen, el siguiente empieza después (y el `fps` de
+                # abajo repite un cuadro): esos huecos, desde el primer cuadro de cada pedazo. Antes iba aquí el audio,
+                # solo para que el `concat` lo midiera; con una pieza muda, FFmpeg 7.0 y 7.1 perdían cuadros (#675).
+                huecos, antes = [], 0
+                for (a, b), cuenta in zip(segs[:-1], pedazos):
+                    antes += cuenta
+                    hueco = max(b - a, 0.01) - cuenta / fps_salida
+                    if hueco > 1e-6:
+                        huecos.append(f"gte(N,{antes})*{hueco:.6f}")
+                corre = f",setpts='PTS+({'+'.join(huecos)})/TB'" if huecos else ""
+                filtros.append("".join(f"[sv{i}_{j}]" for j in range(k)) + f"concat=n={k}:v=1:a=0{corre}[cv_raw{i}]")
             v_chain = f"[cv_raw{i}]"
             if reversa:
                 filtros.append(f"{v_chain}reverse[cv_rev{i}]")
@@ -2209,6 +2216,12 @@ def _curva_expr(curva: str, u: str) -> str:
     return f"(1-pow(1-({u}),3))"
 
 
+def _tiempos(cuales: str, fps: int) -> str:
+    """`setpts` para una imagen que ya va a `fps`, sin que pierda su tasa de cuadros: FFmpeg 7.0 y 7.1 la olvidan ahí, y
+    un `xfade` detrás no sigue sin ella (#675). El `fps` la repone y deja los mismos cuadros."""
+    return f"setpts={cuales},fps={fps}"
+
+
 def _desenfoque(entra: str, sale: str, nombre: str, sigmas: list[float], fps: int) -> list[str]:
     """`gblur` con su σ de cada cuadro, de `[entra]` a `[sale]`: cada cuadro sale por su lado (`split` y `trim`), con su
     propio `gblur`, y `concat` los vuelve a juntar. Así no depende de en qué orden pase FFmpeg los comandos de `sendcmd` y
@@ -2218,7 +2231,7 @@ def _desenfoque(entra: str, sale: str, nombre: str, sigmas: list[float], fps: in
     for k, s in enumerate(sigmas):
         blur = f",gblur=sigma={s:.4f}:sigmaV={s:.4f}" if s > 0 else ""
         filtros.append(f"[{nombre}{k}]trim=start_frame={k}:end_frame={k + 1},setpts=PTS-STARTPTS{blur}[{nombre}{k}t]")
-    filtros.append(f"{''.join(f'[{nombre}{k}t]' for k in range(F))}concat=n={F}:v=1:a=0,settb=1/{fps},setpts=N[{sale}]")
+    filtros.append(f"{''.join(f'[{nombre}{k}t]' for k in range(F))}concat=n={F}:v=1:a=0,settb=1/{fps},{_tiempos('N', fps)}[{sale}]")
     return filtros
 
 
@@ -2280,14 +2293,14 @@ def union_compuesta(m: Montaje, i: int, acc: str, lado: str, k: int, cabeza: boo
         filtros.append(f"[{acc}]split[x{i}p][x{i}q]")
         filtros.append(f"[x{i}p]trim=end_frame={k}[x{i}a]")
         partes.append(f"[x{i}a]")
-        filtros.append(f"[x{i}q]trim=start_frame={k}:end_frame={k + F},setpts=PTS-STARTPTS[x{i}s]")
+        filtros.append(f"[x{i}q]trim=start_frame={k}:end_frame={k + F},{_tiempos('PTS-STARTPTS', m.fps)}[x{i}s]")
     else:
-        filtros.append(f"[{acc}]trim=end_frame={F},setpts=PTS-STARTPTS[x{i}s]")
+        filtros.append(f"[{acc}]trim=end_frame={F},{_tiempos('PTS-STARTPTS', m.fps)}[x{i}s]")
     entra = lado
     if not cabeza:
         filtros.append(f"[{lado}]split[x{i}r][x{i}t]")
         filtros.append(f"[x{i}r]trim=end_frame={F}[x{i}e]")
-        filtros.append(f"[x{i}t]trim=start_frame={F},setpts=PTS-STARTPTS[x{i}d]")
+        filtros.append(f"[x{i}t]trim=start_frame={F},{_tiempos('PTS-STARTPTS', m.fps)}[x{i}d]")
         entra = f"x{i}e"
     filtros.extend(ventana_transicion(tipo, p, F, ancho, alto, m.fps, f"x{i}s", entra, f"x{i}v", i))
     partes.append(f"[x{i}v]")
