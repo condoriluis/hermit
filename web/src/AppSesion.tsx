@@ -13,6 +13,7 @@ import { type Escrito, sinCarpeta, ultimoMensaje } from './composer-teclas'
 import { pedirMejora } from './etiquetas'
 import { GastoDelHilo } from './GastoDelHilo'
 import { NombreDelHilo } from './Renombrar'
+import { rico, useTextos } from './idioma'
 import { MarcaAgente } from './Logos'
 import type { IrAlEstudio } from './FinDeTurno'
 import type { AccionesHilo } from './MensajeUsuario'
@@ -48,6 +49,8 @@ export const SessionView = memo(function SessionView({
   card?: Card
   models: Model[]
 }) {
+  const { sesion: t, mejora, enEspera } = useTextos('marco')
+  const base = useTextos('base')
   // El subagente abierto en el chat, del hilo donde lo abriste. Mientras se ve, su barra va en el sitio del compositor.
   const [abierto, setAbierto] = useState<{ sesion: string; id: string } | null>(null)
   const onSubagente = useCallback((sub: string | null) => setAbierto(sub ? { sesion: id, id: sub } : null), [id])
@@ -81,7 +84,7 @@ export const SessionView = memo(function SessionView({
     [cwd, laSuya, delLote]
   )
   const navegador = useNavegadorAbierto(id)
-  if (!session) return <div className="empty">{fallo ? `No se pudo abrir este hilo: ${fallo}` : 'Cargando…'}</div>
+  if (!session) return <div className="empty">{fallo ? t.noAbre(fallo) : base.cargando}</div>
   const subagente = abierto?.sesion === session.id ? abierto.id : undefined
   const trabaja = session.running || !!session.background?.length
   // Donde deja sus archivos, como `folderOf` en el servidor: la carpeta de su video o, sin etapas, donde trabaja su card.
@@ -98,8 +101,8 @@ export const SessionView = memo(function SessionView({
       {/* El símbolo del agente del hilo: pide una mejora sobre él. Solo el símbolo: el encabezado de un video va justo. */}
       <button
         className="pedir-mejora solo"
-        title={`Pedir una mejora: ¿algo no salió como esperabas? ${NOMBRE_AGENTE[proveedorDe(session.model)]} te ayuda a decirlo`}
-        aria-label="Pedir una mejora"
+        title={t.mejora(NOMBRE_AGENTE[proveedorDe(session.model)])}
+        aria-label={mejora.pedir}
         onClick={() => pedirMejora({ hilo: session.id })}
       >
         <MarcaAgente de={proveedorDe(session.model)} />
@@ -129,28 +132,23 @@ export const SessionView = memo(function SessionView({
       <div className="session-composer" hidden={!!subagente}>
         {deImagen && session.imagenEstudio && (
           <p className="muted small historial-imagen-aviso">
-            Este chat es de una imagen: <a href={rutaEditorImagen(session.imagenEstudio)}>ábrela en el editor</a> para
-            pedirle otro cambio.
+            {rico(t.deImagen, { enlace: (x) => <a href={rutaEditorImagen(session.imagenEstudio!)}>{x}</a> })}
           </p>
         )}
         {session.pendiente && (
           <div className="queue">
             <div className="queued">
-              <span className="muted small">{session.lote?.pausa ? 'Lote en pausa' : 'En espera'}</span>
+              <span className="muted small">{session.lote?.pausa ? t.loteEnPausa : enEspera}</span>
               <span className="queued-text" title={session.lote?.pausa}>
-                {session.lote?.pausa ??
-                  `Video ${session.lote?.n} de ${session.lote?.de}: empieza solo cuando haya sitio en la máquina.`}
+                {session.lote && (session.lote.pausa ?? t.turno(session.lote.n, session.lote.de))}
               </span>
               {session.lote?.pausa && (
-                <Pedir
-                  ruta={`/api/lotes/${session.lote.id}/seguir`}
-                  title="Los que esperan vuelven a arrancar cuando haya sitio"
-                >
-                  Seguir con el lote
+                <Pedir ruta={`/api/lotes/${session.lote.id}/seguir`} title={t.seguirLoteAyuda}>
+                  {t.seguirLote}
                 </Pedir>
               )}
-              <Pedir ruta={`/api/sessions/${session.id}/empezar`} title="Que este empiece ya, sin esperar su turno">
-                Empezar ya
+              <Pedir ruta={`/api/sessions/${session.id}/empezar`} title={t.empezarAyuda}>
+                {t.empezar}
               </Pedir>
             </div>
           </div>
@@ -158,7 +156,7 @@ export const SessionView = memo(function SessionView({
         {bloqueo && (
           <div className="queue">
             <div className="queued">
-              <span className="muted small">Falta un archivo</span>
+              <span className="muted small">{t.faltaArchivo}</span>
               <span className="queued-text" title={bloqueo}>
                 {bloqueo}
               </span>
@@ -179,7 +177,7 @@ export const SessionView = memo(function SessionView({
             context={totals.context}
             flow={{ videos: totals.flowVideos, creditos: totals.flowCreditos }}
             onCompactar={() => api(`/api/sessions/${session.id}/compactar`, {})}
-            placeholder="Responde, pide un cambio, pega una imagen o suelta un archivo…"
+            placeholder={t.responde}
             draft={leerRespuesta(session.id)}
             onDraft={(d) => guardarRespuesta(session.id, d)}
             onChoice={(c) => api(`/api/sessions/${session.id}/model`, c).then(() => elegidoAMano(c))}
@@ -206,7 +204,7 @@ export const SessionView = memo(function SessionView({
       {head(
         canal && (
           <button className="ghost small" onClick={() => go({ kind: 'ideas', canalId: canal })}>
-            Ver en Ideas
+            {t.verIdeas}
           </button>
         )
       )}

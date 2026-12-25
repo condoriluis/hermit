@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { mmss } from '../../shared/formato'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 
 /**
  * El reproductor de Hermit: play/pausa, barra para adelantar y atrasar, y tiempo — sin los controles del navegador.
@@ -13,6 +14,7 @@ export function Reproductor(props: {
   className?: string
   volumen?: number
 }) {
+  const textos = useTextos('marco')
   const audio = useRef<HTMLAudioElement>(null)
   const barra = useRef<HTMLDivElement>(null)
   const [sonando, setSonando] = useState(false)
@@ -66,8 +68,8 @@ export function Reproductor(props: {
         type="button"
         className="reproductor-boton"
         onClick={alternar}
-        aria-label={sonando ? 'Pausar' : 'Reproducir'}
-        title={sonando ? 'Pausar' : 'Reproducir'}
+        aria-label={sonando ? textos.pausar : textos.reproducir}
+        title={sonando ? textos.pausar : textos.reproducir}
       >
         <Icono de={sonando ? 'pausa' : 'play'} />
       </button>
@@ -77,7 +79,7 @@ export function Reproductor(props: {
           ref={barra}
           className="reproductor-barra"
           role="slider"
-          aria-label="Posición"
+          aria-label={textos.posicion}
           aria-valuemin={0}
           aria-valuemax={d || 0}
           aria-valuenow={t}

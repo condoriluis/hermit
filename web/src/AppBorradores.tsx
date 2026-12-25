@@ -3,6 +3,7 @@ import type { Card } from '../../shared/types'
 import { NewSession } from './AppNuevo'
 import { borradores, useBorrador, useCampo, useOrdenBorradores } from './borradores'
 import { Icon } from './Composer'
+import { useTextos } from './idioma'
 
 /**
  * Lo que pinta los borradores (`borradores.ts`): su lista en la barra lateral y el inicio con el suyo. Cada parte oye solo
@@ -24,14 +25,15 @@ function FilaBorrador({
   abrir,
   borrar
 }: AccionesBorrador & { id: string; abierto: boolean }) {
+  const t = useTextos('marco')
   const d = useBorrador(id)
   if (!d) return null
-  const titulo = d.text.trim().split('\n')[0] || 'Imagen'
+  const titulo = d.text.trim().split('\n')[0] || t.imagen
   return (
     <div
       role="button"
       className={`session-row draft-row ${abierto ? 'active' : ''}`}
-      title={plegada ? `Borrador: ${titulo}` : undefined}
+      title={plegada ? t.borradorDe(titulo) : undefined}
       onClick={() => abrir(id)}
     >
       <span className="session-icon">
@@ -39,11 +41,11 @@ function FilaBorrador({
       </span>
       <span className="session-title">{titulo}</span>
       {/* Mientras lo editas no es un borrador todavía: la etiqueta sale al irte a otro hilo. */}
-      {!abierto && <span className="draft-tag">Borrador</span>}
+      {!abierto && <span className="draft-tag">{t.borrador}</span>}
       <button
         type="button"
         className="draft-x"
-        title="Borrar el borrador"
+        title={t.borrarBorrador}
         onClick={(e) => (e.stopPropagation(), borrar(id))}
       >
         ✕
@@ -58,11 +60,12 @@ export function ListaBorradores({
   oculto,
   ...acciones
 }: AccionesBorrador & { abierto: string | null; oculto: string | null }) {
+  const t = useTextos('marco')
   const ids = useOrdenBorradores().filter((id) => id !== oculto)
   if (!ids.length) return null
   return (
     <>
-      <div className="barra-seccion">Borradores</div>
+      <div className="barra-seccion">{t.borradores}</div>
       {ids.map((id) => (
         <FilaBorrador key={id} id={id} abierto={id === abierto} {...acciones} />
       ))}

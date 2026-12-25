@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 
 export type ToastTipo = 'success' | 'error' | 'info'
 
@@ -21,12 +22,15 @@ function emitir() {
 
 export const toast = {
   success(titulo: string, opciones?: { descripcion?: string; duracion?: number }) {
+    // texto-fijo: su tipo, no se ve
     toast.agregar('success', titulo, opciones)
   },
   error(titulo: string, opciones?: { descripcion?: string; duracion?: number }) {
+    // texto-fijo: su tipo, no se ve
     return toast.agregar('error', titulo, opciones)
   },
   info(titulo: string, opciones?: { descripcion?: string; duracion?: number }) {
+    // texto-fijo: su tipo, no se ve
     toast.agregar('info', titulo, opciones)
   },
   /** Devuelve su id, para quitarlo antes de tiempo (`quitar`). */
@@ -62,6 +66,8 @@ export const toast = {
  * Flotante, moderno, con sombra profunda y la paleta de Hermit.
  */
 export function ToastContainer() {
+  const textos = useTextos('marco')
+  const base = useTextos('base')
   const [items, setItems] = useState<ToastItem[]>([])
 
   useEffect(() => {
@@ -72,7 +78,7 @@ export function ToastContainer() {
   if (!items.length) return null
 
   return (
-    <div className="hermit-toast-container" role="region" aria-label="Notificaciones">
+    <div className="hermit-toast-container" role="region" aria-label={textos.notificaciones}>
       {items.map((t, idx) => (
         <div
           key={t.id}
@@ -97,7 +103,7 @@ export function ToastContainer() {
           <button
             className="hermit-toast-cerrar"
             onClick={(e) => (e.stopPropagation(), toast.quitar(t.id))}
-            aria-label="Cerrar"
+            aria-label={base.cerrar}
           >
             <Icono de="cerrar" />
           </button>

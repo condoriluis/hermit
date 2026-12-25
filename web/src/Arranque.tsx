@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTextos } from './idioma'
 
 /**
  * Lo que lleva arrancando un agente que tarda (Antigravity). El programa no dice cómo va: se estima contra lo que tardó la
@@ -8,6 +9,7 @@ export const porcentaje = (desde: number, dura: number, ahora: number) =>
   Math.min(95, Math.max(1, Math.floor(((ahora - desde) / dura) * 100)))
 
 export function Arranque({ texto, desde, dura }: { texto: string; desde: number; dura: number }) {
+  const t = useTextos('marco')
   const [ahora, setAhora] = useState(Date.now)
   useEffect(() => {
     const id = setInterval(() => setAhora(Date.now()), 1000)
@@ -25,7 +27,7 @@ export function Arranque({ texto, desde, dura }: { texto: string; desde: number;
     >
       <span className="arranque-texto">
         {texto}
-        <b>{hecho} %</b>
+        <b>{t.porCiento(hecho)}</b>
       </span>
       <span className="arranque-barra">
         <span style={{ width: `${hecho}%` }} />

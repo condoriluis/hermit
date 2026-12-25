@@ -8,6 +8,7 @@ import { Icon } from './Composer'
 import { TituloDeFila, vistaDeVideo, type Vista } from './Barra'
 import { Renombrar } from './Renombrar'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import { aProyecto, ElegirProyecto } from './Proyectos'
 
 export type AccionesFila = {
@@ -42,6 +43,7 @@ export const FilaHilo = memo(function FilaHilo({
   renombrando: boolean
   acciones: AccionesFila
 }) {
+  const t = useTextos('marco')
   if (renombrando)
     return (
       <div className="session-row renombrando">
@@ -68,20 +70,17 @@ export const FilaHilo = memo(function FilaHilo({
         <Icon icon={icono} />
       </span>
       <TituloDeFila titulo={s.title} vista={vista} />
-      {s.pendiente && <span className="draft-tag">{s.lote?.pausa ? 'En pausa' : 'En espera'}</span>}
+      {s.pendiente && <span className="draft-tag">{s.lote?.pausa ? t.enPausa : t.enEspera}</span>}
       {(s.running || !!s.background?.length) && (
-        <span
-          className="dot running"
-          title={s.running ? 'Trabajando' : `En segundo plano: ${s.background!.join(', ')}`}
-        />
+        <span className="dot running" title={s.running ? t.trabajando : t.segundoPlano(s.background!.join(', '))} />
       )}
-      {terminada && <span className="dot unread" title="Terminó su turno; aún no lo has abierto" />}
+      {terminada && <span className="dot unread" title={t.sinAbrir} />}
       {/* El menú del hilo también con un clic: renombrar, archivar, eliminar… (el clic derecho lo abre igual). */}
       <span
         className="fila-menu"
         role="button"
-        title="Opciones del hilo"
-        aria-label={`Opciones de «${s.title}»`}
+        title={t.opcionesHilo}
+        aria-label={t.opcionesDe(s.title)}
         onClick={(e) => {
           e.stopPropagation()
           acciones.menu(s, e)
@@ -118,6 +117,8 @@ export function SessionMenu({
   onDeleted(id: string): void
   onRename(): void
 }) {
+  const { menu: t } = useTextos('marco')
+  const base = useTextos('base')
   const [error, setError] = useState('')
   const [borrar, setBorrar] = useState(false)
   // «Mover a un proyecto»: el menú cambia a la lista de carpetas.
@@ -164,7 +165,7 @@ export function SessionMenu({
         className="menu"
         style={{
           left: Math.min(x, innerWidth - 230),
-          top: Math.max(8, Math.min(y, innerHeight - (aCarpeta ? 110 + 34 * proyectos.length : 220)))
+          top: Math.max(8, Math.min(y, innerHeight - (aCarpeta ? 110 + 34 * proyectos.length : 240)))
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -177,35 +178,32 @@ export function SessionMenu({
         ) : (
           <>
             <button
-              title="Para dárselo como contexto a otro hilo"
+              title={t.copiarAyuda}
               onClick={() => run(() => navigator.clipboard.writeText(threadRef(session.title, session.id, app)))}
             >
-              Copiar referencia
+              {t.copiarReferencia}
             </button>
-            <button title="También con doble clic en el hilo" onClick={() => run(async () => onRename())}>
-              Renombrar
+            <button title={t.renombrarAyuda} onClick={() => run(async () => onRename())}>
+              {t.renombrar}
             </button>
-            <button title="Lo junta en una carpeta de la barra lateral" onClick={() => setACarpeta(true)}>
-              {session.proyecto ? 'Mover a otro proyecto' : 'Mover a un proyecto'}
+            <button title={t.proyectoAyuda} onClick={() => setACarpeta(true)}>
+              {session.proyecto ? t.otroProyecto : t.unProyecto}
             </button>
-            <button
-              title="Para archivar o eliminar varios a la vez (también con Ctrl+clic)"
-              onClick={() => run(async () => onSelect())}
-            >
-              Seleccionar
+            <button title={t.seleccionarAyuda} onClick={() => run(async () => onSelect())}>
+              {t.seleccionar}
             </button>
             <button
               onClick={() => run(() => api(`/api/sessions/${session.id}/archive`, { archived: !session.archived }))}
             >
-              {session.archived ? 'Desarchivar' : 'Archivar'}
+              {session.archived ? t.desarchivar : t.archivar}
             </button>
             <button
               className="danger"
               disabled={busy}
-              title={busy ? 'El agente sigue trabajando en este hilo' : undefined}
+              title={busy ? t.ocupado : undefined}
               onClick={() => setBorrar(true)}
             >
-              Eliminar
+              {base.eliminar}
             </button>
           </>
         )}
@@ -234,6 +232,8 @@ export function SelectBar({
   onClose(): void
   onDeleted(ids: string[]): void
 }) {
+  const { seleccion: t, menu } = useTextos('marco')
+  const base = useTextos('base')
   const [asking, setAsking] = useState(false)
   const [aCarpeta, setACarpeta] = useState(false)
   // Si todos van en la misma carpeta, se ofrece sacarlos de ella.
@@ -289,27 +289,27 @@ export function SelectBar({
     <div className="select-bar" style={{ top: Math.min(Math.max(y, 80), innerHeight - 32) }}>
       {error && <span className="bad small select-error">{error}</span>}
       <div className="select-pill">
-        <span className="select-count" title="Clic para marcar · Mayús+clic para un tramo">
+        <span className="select-count" title={t.cuenta}>
           {picked.length}
         </span>
-        <button disabled={!picked.length} title="Para dárselos como contexto a otro hilo" onClick={copyRefs}>
-          {copied ? 'Copiado' : 'Copiar referencias'}
+        <button disabled={!picked.length} title={t.copiarAyuda} onClick={copyRefs}>
+          {copied ? t.copiado : t.copiarReferencias}
         </button>
         <button disabled={!picked.length} onClick={archive}>
-          {allArchived ? 'Desarchivar' : 'Archivar'}
+          {allArchived ? menu.desarchivar : menu.archivar}
         </button>
         <button
           disabled={!picked.length}
           aria-expanded={aCarpeta}
-          title="Los junta en una carpeta de la barra lateral"
+          title={t.proyectoAyuda}
           onClick={() => setACarpeta(!aCarpeta)}
         >
-          A un proyecto
+          {t.aProyecto}
         </button>
         <button className="danger" disabled={!free.length} onClick={() => setAsking(true)}>
-          Eliminar
+          {base.eliminar}
         </button>
-        <button className="select-close" title="Dejar de seleccionar (Esc)" onClick={onClose}>
+        <button className="select-close" title={t.dejar} onClick={onClose}>
           ✕
         </button>
       </div>
@@ -372,18 +372,19 @@ export function LoteFila({
   fila(s: SessionMeta): ReactNode
   vista?: Vista
 }) {
+  const { lote: t, enPausa } = useTextos('marco')
   const trabajan = videos.filter((s) => s.running || !!s.background?.length).length
   const esperan = videos.filter((s) => s.pendiente).length
   const listos = videos.length - trabajan - esperan
   const pausa = videos.find((s) => s.lote?.pausa)?.lote
-  const nombre = `Lote de ${videos.length} · ${card?.title}`
+  const nombre = t.nombre(videos.length, card?.title ?? '')
   return (
     <div className="lote">
       {/* Un doble clic lo abre o lo cierra una vez, no dos. */}
       <button
         className={`session-row lote-row ${abierto ? 'abierto' : ''}`}
         onClick={(e) => e.detail < 2 && onToggle()}
-        title={`${nombre}: ${listos} terminaron o esperan tu respuesta · ${trabajan} trabajando · ${esperan} en espera`}
+        title={t.ayuda(nombre, listos, trabajan, esperan)}
       >
         <span className="session-icon">
           <Icon icon={card?.icon ?? '•'} />
@@ -395,8 +396,8 @@ export function LoteFila({
       </button>
       {pausa && (
         <div className="lote-pausa small" title={pausa.pausa}>
-          <span className="bad">En pausa</span>
-          <Pedir ruta={`/api/lotes/${pausa.id}/seguir`}>Seguir</Pedir>
+          <span className="bad">{enPausa}</span>
+          <Pedir ruta={`/api/lotes/${pausa.id}/seguir`}>{t.seguir}</Pedir>
         </div>
       )}
       {abierto && <div className="lote-videos">{videos.map(fila)}</div>}

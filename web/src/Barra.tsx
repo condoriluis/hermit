@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FASES, type AvanceCorto, type Fase, type SessionMeta } from '../../shared/types'
 import { Icono } from './Iconos'
+import { textos } from './textos/index.ts'
 import { alElegir, ESTRECHA, estaPlegada, type Plegado } from './ventana'
 
 /**
@@ -46,7 +47,7 @@ export function useBarraPlegada(elegido: Plegado, guardar: (p: Plegado) => void)
   return [plegada, plegar, asomar] as const
 }
 
-/** Lo que se dibuja bajo el título de una fila: el texto, lo que dice al pasar el ratón y cuánto va de la barra (0 a 1). */
+/** Lo que se dibuja bajo el título de una fila, en el idioma de ahora (se arma al dibujar): el texto, lo que dice al pasar el ratón y cuánto va de la barra (0 a 1). */
 export type Vista = { texto: string; title: string; parte: number; clase?: 'espera' | 'hecho' }
 
 const nombreDe = (fase: Fase) => FASES.find((f) => f.id === fase)?.nombre ?? fase
@@ -56,13 +57,13 @@ const teEspera = (s: SessionMeta, a: AvanceCorto) => !!a.espera && !s.running &&
 /** Un video: en qué fase va (o que terminó) y cuántas etapas lleva. Los que esperan su turno en un lote, nada: ya lo dicen. */
 export function vistaDeVideo(s: SessionMeta, a?: AvanceCorto): Vista | undefined {
   if (!a?.total || s.pendiente) return undefined
-  if (!a.fase)
-    return { texto: 'Terminado', title: `Terminado: sus ${a.total} etapas están hechas`, parte: 1, clase: 'hecho' }
+  const t = textos('marco').avance
+  if (!a.fase) return { texto: t.terminado, title: t.terminadoAyuda(a.total), parte: 1, clase: 'hecho' }
   const fase = nombreDe(a.fase)
   const espera = teEspera(s, a)
   return {
-    texto: espera ? `${fase} · te espera` : fase,
-    title: `${fase}: ${espera ? 'espera de ti' : 'va'} en «${a.etapa}» · ${a.hechas} de ${a.total} etapas`,
+    texto: espera ? t.teEspera(fase) : fase,
+    title: (espera ? t.esperaDeTi : t.va)(fase, a.etapa ?? '', a.hechas, a.total),
     parte: a.hechas / a.total,
     clase: espera ? 'espera' : undefined
   }
@@ -80,19 +81,17 @@ export function vistaDeLote(videos: SessionMeta[], avances: Record<string, Avanc
   const orden = [...FASES.map((f) => f.id), 'fin' as const].filter((k) => cuantos.has(k))
   const mas = orden.reduce((m, k) => (cuantos.get(k)! > cuantos.get(m)! ? k : m))
   const n = cuantos.get(mas)!
-  const nombre = (k: Fase | 'fin') => (k === 'fin' ? 'Terminados' : nombreDe(k))
+  const t = textos('marco').avance
+  const nombre = (k: Fase | 'fin') => (k === 'fin' ? t.terminados : nombreDe(k))
   const todos = mas === 'fin' && n === videos.length
   const esperan = con.filter(({ s, a }) => teEspera(s, a)).length
   return {
     texto: todos
-      ? 'Terminados'
+      ? t.terminados
       : mas === 'fin'
-        ? `${n}/${videos.length} terminados`
-        : `${n}/${videos.length} en ${nombre(mas)}`,
-    title: [
-      ...orden.map((k) => `${nombre(k)}: ${cuantos.get(k)}`),
-      esperan && `${esperan === 1 ? 'uno te espera' : `${esperan} te esperan`}`
-    ]
+        ? t.terminadosDe(n, videos.length)
+        : t.enFase(n, videos.length, nombre(mas)),
+    title: [...orden.map((k) => t.porFase(nombre(k), cuantos.get(k)!)), esperan && t.teEsperan(esperan)]
       .filter(Boolean)
       .join(' · '),
     parte: con.reduce((t, { a }) => t + a.hechas, 0) / con.reduce((t, { a }) => t + a.total, 0),

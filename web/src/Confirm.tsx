@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { Dialogo } from './Dialogo'
+import { useTextos } from './idioma'
 
 /**
  * Un diálogo (`Dialogo.tsx`) que pide confirmación. Enter pulsa el botón que tiene el foco, que al abrir es el de la
@@ -24,6 +25,7 @@ export function Confirm(props: {
   onConfirm(): Promise<unknown>
   onClose(): void
 }) {
+  const base = useTextos('base')
   const [cual, setCual] = useState<'main' | 'otra' | null>(null)
   const busy = cual !== null
   const [error, setError] = useState('')
@@ -58,7 +60,7 @@ export function Confirm(props: {
       pie={
         <>
           <button className="ghost" disabled={busy} onClick={props.onClose} autoFocus={props.enfocarCancelar}>
-            Cancelar
+            {base.cancelar}
           </button>
           {props.otra && (
             <button className="ghost" title={props.otra.title} disabled={busy} onClick={props.otra.onClick}>

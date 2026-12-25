@@ -3,6 +3,7 @@ import { useFlow } from './Flow'
 import { Icono } from './Iconos'
 import { CampanaAvisos, type Terminado } from './BarraEstado'
 import { ActualizarHermit, AvisoAgentes } from './Actualizar'
+import { rico, useTextos } from './idioma'
 import { navegacion, useNavegacion } from './navegacion'
 import './Marco.css'
 
@@ -43,42 +44,49 @@ export function Cabecera({
   setBusca(s: string): void
   campoBusca: RefObject<HTMLInputElement | null>
 }) {
+  const { cabecera: t, comunidad } = useTextos('marco')
   const nav = useNavegacion()
   return (
     <header className={`topbar${ES_MAC ? ' maca' : ''}`}>
       <div className="topbar-izq">
-        <button className="topbar-brand" onClick={onNuevo} title="Hermit · nuevo chat" aria-label="Hermit, nuevo chat">
+        <button className="topbar-brand" onClick={onNuevo} title={t.marca} aria-label={t.marcaNombre}>
           <img src="/icon.svg" alt="" />
           <span>Hermit</span>
         </button>
         <button
           className="topbar-btn"
-          title={plegada ? 'Desplegar la barra (Ctrl+B)' : 'Plegar la barra (Ctrl+B)'}
-          aria-label={plegada ? 'Desplegar la barra lateral' : 'Plegar la barra lateral'}
+          title={plegada ? t.desplegar : t.plegar}
+          aria-label={plegada ? t.desplegarNombre : t.plegarNombre}
           aria-expanded={!plegada}
           onClick={() => plegar(!plegada)}
         >
           <Icono de="panel" />
         </button>
-        <button className="topbar-btn" title="Atrás" aria-label="Atrás" disabled={!nav[0]} onClick={navegacion.atras}>
+        <button
+          className="topbar-btn"
+          title={t.atras}
+          aria-label={t.atras}
+          disabled={!nav[0]}
+          onClick={navegacion.atras}
+        >
           <Icono de="navAtras" />
         </button>
         <button
           className="topbar-btn"
-          title="Adelante"
-          aria-label="Adelante"
+          title={t.adelante}
+          aria-label={t.adelante}
           disabled={!nav[1]}
           onClick={navegacion.adelante}
         >
           <Icono de="navAdelante" />
         </button>
       </div>
-      <label className="topbar-buscar" title="Buscar (Ctrl K)">
+      <label className="topbar-buscar" title={t.buscarAyuda}>
         <Icono de="buscar" />
         <input
           ref={campoBusca}
-          placeholder="Buscar"
-          aria-label="Buscar hilos"
+          placeholder={t.buscar}
+          aria-label={t.buscarHilos}
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           onKeyDown={(e) => e.key === 'Escape' && (setBusca(''), e.currentTarget.blur())}
@@ -86,8 +94,8 @@ export function Cabecera({
         {busca ? (
           <button
             className="buscar-x"
-            title="Borrar la búsqueda"
-            aria-label="Borrar la búsqueda"
+            title={t.borrarBusqueda}
+            aria-label={t.borrarBusqueda}
             onClick={() => setBusca('')}
           >
             ✕
@@ -102,12 +110,8 @@ export function Cabecera({
         <CreditosFlow onOpciones={onOpciones} />
         <button
           className="topbar-btn"
-          title={
-            avisosComunidad
-              ? `Comunidad · ${avisosComunidad} ${avisosComunidad === 1 ? 'aviso' : 'avisos'} sin leer`
-              : 'Comunidad'
-          }
-          aria-label="Comunidad"
+          title={avisosComunidad ? t.comunidadSinLeer(avisosComunidad) : comunidad}
+          aria-label={comunidad}
           onClick={() => (location.hash = '#/comunidad')}
         >
           <Icono de="personas" />
@@ -123,8 +127,8 @@ export function Cabecera({
         />
         <button
           className={`topbar-btn${enOpciones ? ' on' : ''}`}
-          title="Opciones"
-          aria-label="Opciones"
+          title={t.opciones}
+          aria-label={t.opciones}
           aria-current={enOpciones || undefined}
           onClick={() => onOpciones()}
         >
@@ -138,6 +142,8 @@ export function Cabecera({
 
 /** Minimizar, maximizar/restaurar y cerrar: la ventana de Hermit (`window.hermit.ventana`). En un navegador no están. */
 function VentanaControles() {
+  const { cabecera: t } = useTextos('marco')
+  const base = useTextos('base')
   const v = window.hermit?.ventana
   const [max, setMax] = useState(false)
   useEffect(() => {
@@ -148,54 +154,48 @@ function VentanaControles() {
   if (!v) return null
   return (
     <div className="ventana-ctrls">
-      <button title="Minimizar" aria-label="Minimizar" onClick={v.minimizar}>
+      <button title={t.minimizar} aria-label={t.minimizar} onClick={v.minimizar}>
         <Icono de="minimizar" />
       </button>
-      <button title={max ? 'Restaurar' : 'Maximizar'} aria-label={max ? 'Restaurar' : 'Maximizar'} onClick={v.alternar}>
+      <button title={max ? t.restaurar : t.maximizar} aria-label={max ? t.restaurar : t.maximizar} onClick={v.alternar}>
         <Icono de={max ? 'restaurar' : 'maximizar'} />
       </button>
-      <button className="ventana-cerrar" title="Cerrar" aria-label="Cerrar" onClick={v.cerrar}>
+      <button className="ventana-cerrar" title={base.cerrar} aria-label={base.cerrar} onClick={v.cerrar}>
         <Icono de="cerrar" />
       </button>
     </div>
   )
 }
 
-/** Cuánto rinde el saldo de Google Flow en videos (10 créditos por clip de 8 s en Veo Lite). */
-function rindeVideo(creditos: number): { largo: string; corto: string } {
-  if (creditos <= 0) return { largo: 'sin saldo para video', corto: '0 s de video' }
+/** Los créditos de Google Flow y cuánto rinden en videos (10 por clip de 8 s en Veo Lite). */
+function ayudaCreditos(t: ReturnType<typeof useTextos<'marco'>>['cabecera'], creditos: number, cuentas: number) {
+  if (creditos <= 0) return t.sinCreditos(creditos, cuentas)
   const clips = Math.floor(creditos / 10)
-  if (clips === 0) return { largo: 'menos de 1 clip (Veo Lite usa 10)', corto: '<8 s de video' }
+  if (clips === 0) return t.pocosCreditos(creditos, cuentas)
   const seg = clips * 8
   const tiempo = seg >= 60 ? `~${Math.floor(seg / 60)} min${seg % 60 ? ` ${seg % 60} s` : ''}` : `~${seg} s`
-  return {
-    largo: `${tiempo} de video (~${clips} ${clips === 1 ? 'clip' : 'clips'} de 8 s)`,
-    corto: `${tiempo} de video`
-  }
+  return t.creditosRinden(creditos, cuentas, tiempo, clips)
 }
 
 /** Los créditos de Google Flow que quedan, con su punto de color; al pulsarla abre Opciones en Google Flow. */
 function CreditosFlow({ onOpciones }: { onOpciones(seccion?: string): void }) {
+  const { cabecera: t } = useTextos('marco')
   const { estado: flow } = useFlow()
   const nCuentas = flow?.cuentas?.length ?? 0
   if (!nCuentas) return null
   const quedan = flow?.quedan ?? 0
   const punto = quedan > 20 ? 'ok' : quedan > 0 ? 'aviso' : 'vacio'
-  const rinde = rindeVideo(quedan)
   return (
     <button
       type="button"
       className="creditos-pill"
-      title="Google Flow — abrir opciones"
-      aria-label={`Google Flow: ${quedan} créditos en ${nCuentas} ${nCuentas === 1 ? 'cuenta' : 'cuentas'}. Abrir opciones`}
+      title={t.abrirFlow}
+      aria-label={t.creditosNombre(quedan, nCuentas)}
       onClick={() => onOpciones('flow')}
-      data-tooltip={`${quedan} créditos en ${nCuentas} ${nCuentas === 1 ? 'cuenta' : 'cuentas'} de Google Flow · Rinde aprox. ${rinde.largo} con Veo Lite. Las imágenes con Nano Banana son gratis.`}
+      data-tooltip={ayudaCreditos(t, quedan, nCuentas)}
     >
       <span className={`flow-dot ${punto}`} />
-      <span>
-        {quedan}
-        <span className="creditos-palabra"> créditos</span>
-      </span>
+      <span>{rico(t.creditos(quedan), { palabra: (x) => <span className="creditos-palabra">{x}</span> })}</span>
     </button>
   )
 }
