@@ -10,14 +10,20 @@ import type { Modelo3D } from '../../shared/types'
  * descripción.
  */
 
-export const plano = (s: string) => s.normalize('NFD').replace(/\p{Mn}/gu, '').toLowerCase()
+export const plano = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/\p{Mn}/gu, '')
+    .toLowerCase()
 
 type Campo = { palabras: string[]; juntas: string[]; peso: number }
 export type Indice = { modelo: Modelo3D; campos: Campo[] }
 
 export function indexar(m: Modelo3D): Indice {
   const campo = (partes: (string | undefined)[], peso: number): Campo => {
-    const palabras = plano(partes.filter(Boolean).join(' · ')).split(/[^a-z0-9]+/).filter(Boolean)
+    const palabras = plano(partes.filter(Boolean).join(' · '))
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean)
     // Desde cada palabra, ella y las dos siguientes juntas: «caja fuerte» también es «cajafuerte».
     return { palabras, juntas: palabras.map((_, i) => palabras.slice(i, i + 3).join('')), peso }
   }
@@ -28,8 +34,8 @@ export function indexar(m: Modelo3D): Indice {
       campo([m.resumen], 4),
       campo(m.etiquetas, 3),
       campo([m.categoria, ...(m.hace ?? [])], 2),
-      campo([m.descripcion, ...m.exporta], 1),
-    ],
+      campo([m.descripcion, ...m.exporta], 1)
+    ]
   }
 }
 
@@ -96,16 +102,44 @@ function conError(p: string, c: Campo) {
 }
 
 /** Las que no dicen qué modelo es: «el dinosaurio» es «dinosaurio». */
-const SOBRAN = new Set(['el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'de', 'del', 'al', 'a', 'y', 'o', 'con', 'en', 'para', 'por', 'que', 'su', 'sus', 'mi', 'lo'])
+const SOBRAN = new Set([
+  'el',
+  'la',
+  'los',
+  'las',
+  'un',
+  'una',
+  'unos',
+  'unas',
+  'de',
+  'del',
+  'al',
+  'a',
+  'y',
+  'o',
+  'con',
+  'en',
+  'para',
+  'por',
+  'que',
+  'su',
+  'sus',
+  'mi',
+  'lo'
+])
 
 /** Los que tienen todas las palabras de `texto`, con sus puntos (más, más parecido). Sin palabras, todos con 0. */
 export function buscar(indices: Indice[], texto: string): { modelo: Modelo3D; puntos: number }[] {
-  const todas = plano(texto).split(/[^a-z0-9]+/).filter(Boolean)
+  const todas = plano(texto)
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
   const utiles = todas.filter((p) => !SOBRAN.has(p))
   // Si solo hay de esas («de»), se buscan tal cual.
   const palabras = utiles.length ? utiles : todas
   // Por palabra, cómo se compara: bien escrita si así está en algún modelo; si no, con una letra de error.
-  const medidas = palabras.map((p) => (indices.some((ind) => ind.campos.some((c) => parecido(p, c))) ? parecido : conError))
+  const medidas = palabras.map((p) =>
+    indices.some((ind) => ind.campos.some((c) => parecido(p, c))) ? parecido : conError
+  )
   const salen: { modelo: Modelo3D; puntos: number }[] = []
   for (const ind of indices) {
     let puntos = 0

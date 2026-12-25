@@ -4,7 +4,17 @@ import type { Modelo3D } from '../../shared/types'
 import { buscar, casi, indexar } from './buscar3d'
 
 const modelo = (id: string, nombre: string, etiquetas: string[] = [], descripcion = ''): Modelo3D =>
-  ({ id, nombre, resumen: '', categoria: 'Objetos', descripcion, hace: [], etiquetas, exporta: [], usa: [] }) as unknown as Modelo3D
+  ({
+    id,
+    nombre,
+    resumen: '',
+    categoria: 'Objetos',
+    descripcion,
+    hace: [],
+    etiquetas,
+    exporta: [],
+    usa: []
+  }) as unknown as Modelo3D
 
 const lista = [
   modelo('camion-trailer', 'Camión con tráiler', ['transporte']),
@@ -17,7 +27,7 @@ const lista = [
   modelo('carro', 'Carro', ['coche', 'auto']),
   modelo('canal-noche', 'Canal de noche', ['agua']),
   modelo('letrero-led', 'Letrero LED', ['anuncio']),
-  modelo('dino-rex', 'Dino Rex', ['dinosaurio', 't rex']),
+  modelo('dino-rex', 'Dino Rex', ['dinosaurio', 't rex'])
 ]
 const indices = lista.map(indexar)
 const ids = (texto: string) =>
