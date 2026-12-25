@@ -127,7 +127,7 @@ export type Editar = {
     opt?: { porSeg: number; sinSnap: boolean }
   ): void
   onUnion(i: number): void
-  /** Lo que lleva la unión tras la escena `i` (la transición elegida), para su marca. */
+  /** La transición que se exporta en la unión tras la escena `i`, para su marca; vacía si es un corte. */
   union?(i: number): string
   /** Un clic en la línea: `t` es el segundo marcado (el punto de corte) y `pista` sobre cuál cayó
    *  (video o audio: cada una corta lo suyo); sin `t`, el clic soltó la marca. */

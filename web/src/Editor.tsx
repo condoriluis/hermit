@@ -1994,7 +1994,8 @@ export function Editor(props: PropsDeVideo) {
           rec.seleccionar(selUnion === i ? null : { tipo: 'union', index: i })
           rec.marcar(undefined)
         },
-        union: (i) => nombreUnion(recPos?.eff[i]?.transicion),
+        // La que se exporta: ni un corte ni una que no cabe entre sus dos bloques lo son.
+        union: (i) => (recPos?.trans[i] ? nombreUnion(recPos.eff[i].transicion) : ''),
         onMarca: marcar,
         marca,
         marcaPista,
