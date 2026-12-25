@@ -27,8 +27,9 @@ import sys
 import unicodedata
 from pathlib import Path
 
-import cifras_ingles
-from idioma import en_ingles
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cifras_ingles  # noqa: E402
+from idioma import en_ingles  # noqa: E402
 
 LARGO = 34
 # Palabras por segundo de la voz ya acelerada: 3.26 a 3.54 en los cuatro videos con AI Studio del 29 de octubre y el 3
