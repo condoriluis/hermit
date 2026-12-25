@@ -162,8 +162,8 @@ test('con el reloj parado, dos adjuntos distintos con el mismo nombre se guardan
 
 test('con el reloj parado, dos imágenes de la galería con el mismo nombre se adjuntan las dos', async (t) => {
   const fotos = ['tanda-01', 'tanda-02'].map((tanda) => {
-    mkdirSync(join(galeria.cwd, tanda), { recursive: true })
-    const foto = join(galeria.cwd, tanda, 'foto.png')
+    mkdirSync(join(app, 'imagenes', tanda), { recursive: true })
+    const foto = join(app, 'imagenes', tanda, 'foto.png')
     writeFileSync(foto, `imagen de ${tanda}`)
     return foto
   })
@@ -171,7 +171,7 @@ test('con el reloj parado, dos imágenes de la galería con el mismo nombre se a
   const rutas: string[] = []
   for (const ruta of fotos) {
     const { status, datos } = await subir('/api/piezas/adjuntar', [Buffer.from(JSON.stringify({ ruta }))])
-    assert.equal(status, 200, datos.error)
+    assert.equal(status, 200, String(datos.error))
     assert.equal(datos.size, readFileSync(ruta).length)
     rutas.push(String(datos.path))
   }
