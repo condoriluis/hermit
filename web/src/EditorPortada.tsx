@@ -5,6 +5,7 @@ import { api, subirArchivo } from './api'
 import { type Donde, params } from './archivos'
 import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import { mandar } from './mandar'
 import type { InfoPortada } from './PortadaClip'
 import {
@@ -27,6 +28,7 @@ import {
   type Zona,
   zonaDe
 } from './portada-titulo'
+import { textos } from './textos'
 import { toast } from './Toast'
 import './EditorPortada.css'
 
@@ -51,7 +53,10 @@ const ZONA_VERTICAL = { x: 120 / 1080, y: 300 / 1920, w: 740 / 1080, h: 1050 / 1
 /** En la miniatura: nada en el 5 % de cada borde, ni abajo a la derecha, donde YouTube pone la duración. */
 const ZONA_HORIZONTAL = { x: 0.05, y: 0.05, w: 0.9, h: 0.9 }
 
-/** El pedido al agente: una portada nueva, hecha como dice `PORTADA.md`. Con `video`, la de ese video de la carpeta. */
+/**
+ * El pedido al agente: una portada nueva, hecha como dice `PORTADA.md`. Con `video`, la de ese video de la carpeta.
+ * texto-fijo: lo lee el agente
+ */
 const pedidoAlAgente = (vertical: boolean, video?: string) =>
   (vertical
     ? 'Rehaz la portada del video siguiendo skills/video-base/PORTADA.md: un título nuevo de 2 a 5 palabras del gancho, dentro de la zona segura del perfil, y mírala en chico antes de entregarla. Déjala en el mismo archivo de la portada, para que el export la pegue como primer cuadro.'
@@ -70,6 +75,8 @@ export function usePortada(
   formato?: string,
   antesDeAbrir?: () => Promise<unknown>
 ) {
+  const t = useTextos('medios').portada
+  const base = useTextos('base')
   const [guardada, setInfo] = useState<InfoPortada | undefined>(inicial)
   const info = portadaDelFormato(guardada, formato)
   const [abierta, setAbierta] = useState(false)
@@ -91,7 +98,7 @@ export function usePortada(
     async (archivo: File) => {
       const q = params({ ...donde, nombre: archivo.name })
       const r = await subirArchivo<{ portada: InfoPortada }>(`/api/recortes/portada?${q}`, archivo)
-      if (!r.ok || !r.datos?.portada) throw new Error(r.datos?.error ?? `El servidor respondió ${r.status}`)
+      if (!r.ok || !r.datos?.portada) throw new Error(r.datos?.error ?? textos('base').respondio(r.status))
       setInfo(r.datos.portada)
       setDeshacer(true)
     },
@@ -112,9 +119,9 @@ export function usePortada(
     try {
       const d = await api<{ portada: InfoPortada }>('/api/recortes/portada/deshacer', { ...donde })
       setInfo(d.portada)
-      toast.success(d.portada.existe ? 'Volvió la portada de antes' : 'Quitaste la portada nueva')
+      toast.success(textos('medios').portada[d.portada.existe ? 'volvio' : 'quitaste'])
     } catch (e) {
-      toast.error('No pude deshacer el cambio', { descripcion: mensaje(e) })
+      toast.error(textos('medios').portada.noSeDeshizo, { descripcion: mensaje(e) })
     }
   }
 
@@ -134,15 +141,15 @@ export function usePortada(
       {deshacer && (
         <div className="portada-aviso" role="status">
           <Icono de="palomita" />
-          <span>{info?.vertical === false ? 'Miniatura cambiada' : 'Portada cambiada'}</span>
+          <span>{t[info?.vertical === false ? 'horizontal' : 'vertical'].cambiada}</span>
           <button type="button" onClick={volver}>
             <Icono de="deshacer" />
-            Deshacer
+            {base.deshacer}
           </button>
           <button
             type="button"
             className="portada-aviso-cerrar"
-            aria-label="Cerrar aviso"
+            aria-label={t.cerrarAviso}
             onClick={() => setDeshacer(false)}
           >
             <Icono de="cerrar" />
@@ -276,6 +283,7 @@ function useCuadro(donde: Donde, activo: boolean) {
  * cargó su cuadro y su letra (y, sin tamaño, ajustó el título como el script), así recorrer el video no parpadea.
  */
 function VistaPortada(props: { html: string; auto: boolean; horizontal: boolean; onMedida(m: Medida): void }) {
+  const t = useTextos('medios').portada
   const { html, auto } = props
   const { w, h } = tamanoDe(props.horizontal)
   const caja = useRef<HTMLDivElement>(null)
@@ -338,7 +346,7 @@ function VistaPortada(props: { html: string; auto: boolean; horizontal: boolean;
           ref={(el) => {
             marcos.current[k] = el
           }}
-          title="Vista previa de la portada"
+          title={t.vistaPrevia}
           // Sin scripts; Hermit sí lee su documento, para medir el título.
           sandbox="allow-same-origin"
           tabIndex={-1}
@@ -360,6 +368,9 @@ function DialogoPortada(props: {
   onAplicar(ajustes: AjustesPortada): Promise<void>
   onCerrar(): void
 }) {
+  const t = useTextos('medios').portada
+  const comun = useTextos('medios')
+  const base = useTextos('base')
   const { info, trabaja } = props
   const entrada = useRef<HTMLInputElement>(null)
   const [modo, setModo] = useState<'actual' | 'cuadro'>('actual')
@@ -369,7 +380,7 @@ function DialogoPortada(props: {
   const [error, setError] = useState('')
   const cuadro = useCuadro(props.donde, modo === 'cuadro')
   const vertical = info.vertical
-  const nombre = vertical ? 'Portada' : 'Miniatura de YouTube'
+  const suyos = t[vertical ? 'vertical' : 'horizontal']
   const { w, h } = tamanoDe(!vertical)
   // En «Cuadro del video», la zona del título (en horizontal, la mitad izquierda); si no, la que se ve en la miniatura.
   const zt = zonaDe(!vertical)
@@ -423,14 +434,14 @@ function DialogoPortada(props: {
 
   return (
     <Dialogo
-      titulo={nombre}
+      titulo={suyos.nombre}
       clase={`portada-dialogo${modo === 'cuadro' ? ' de-cuadro' : ''}`}
       onTecla={teclas}
       onCerrar={props.onCerrar}
     >
       <div className="portada-cabeza">
-        <h2>{nombre}</h2>
-        <div className="segmento portada-modos" role="tablist" aria-label="De dónde sale">
+        <h2>{suyos.nombre}</h2>
+        <div className="segmento portada-modos" role="tablist" aria-label={t.deDonde}>
           <button
             type="button"
             role="tab"
@@ -438,7 +449,7 @@ function DialogoPortada(props: {
             className={modo === 'actual' ? 'on' : ''}
             onClick={() => setModo('actual')}
           >
-            Actual
+            {t.actual}
           </button>
           <button
             type="button"
@@ -447,10 +458,10 @@ function DialogoPortada(props: {
             className={modo === 'cuadro' ? 'on' : ''}
             onClick={() => setModo('cuadro')}
           >
-            Cuadro del video
+            {t.cuadroDelVideo}
           </button>
         </div>
-        <button type="button" className="portada-cerrar" aria-label="Cerrar" onClick={props.onCerrar}>
+        <button type="button" className="portada-cerrar" aria-label={base.cerrar} onClick={props.onCerrar}>
           <Icono de="cerrar" />
         </button>
       </div>
@@ -471,15 +482,15 @@ function DialogoPortada(props: {
               ) : (
                 <div className="portada-vista-vacia">
                   <Icono de="video" />
-                  <span>{cuadro.error && !cuadro.datos ? cuadro.error : 'Abriendo el video…'}</span>
+                  <span>{cuadro.error && !cuadro.datos ? cuadro.error : t.abriendo}</span>
                 </div>
               )
             ) : info.existe && info.url ? (
-              <img src={info.url} alt={`${nombre} actual`} />
+              <img src={info.url} alt={suyos.alt} />
             ) : (
               <div className="portada-vista-vacia">
                 <Icono de="imagen" />
-                <span>Este video aún no tiene {vertical ? 'portada' : 'miniatura'}</span>
+                <span>{suyos.falta}</span>
               </div>
             )}
             {zona && (
@@ -517,11 +528,7 @@ function DialogoPortada(props: {
               />
             )
           ) : (
-            <p className="portada-dato">
-              {vertical
-                ? '1080 × 1920. Es el primer cuadro del video y lo que se ve en el perfil.'
-                : '1280 × 720. Es la miniatura de YouTube: no entra en el video.'}
-            </p>
+            <p className="portada-dato">{suyos.dato}</p>
           )}
           <button
             type="button"
@@ -530,7 +537,7 @@ function DialogoPortada(props: {
             onClick={() => setZona(!zona)}
           >
             <Icono de={zona ? 'ojo' : 'ojoOff'} />
-            Zona segura
+            {t.zonaSegura}
           </button>
           {modo === 'cuadro' ? (
             <div className="portada-acciones">
@@ -541,17 +548,15 @@ function DialogoPortada(props: {
                 onClick={aplicar}
               >
                 <Icono de="palomita" />
-                {cuadro.aplicando ? 'Aplicando…' : 'Aplicar'}
+                {cuadro.aplicando ? t.aplicando : t.aplicar}
               </button>
               {cuadro.aplicando && (
                 <>
-                  <div className="modal-progreso" role="progressbar" aria-label="Dibujando la portada" />
-                  <p className="portada-nota">Dibujando la portada con su título: tarda unos segundos.</p>
+                  <div className="modal-progreso" role="progressbar" aria-label={t.dibujando} />
+                  <p className="portada-nota">{t.dibujandoNota}</p>
                 </>
               )}
-              {cuadro.ajustes && !cuadro.ajustes.titulo.trim() && (
-                <p className="portada-nota">Escribe el título para aplicarla.</p>
-              )}
+              {cuadro.ajustes && !cuadro.ajustes.titulo.trim() && <p className="portada-nota">{t.faltaTitulo}</p>}
               {cuadro.error && cuadro.datos && (
                 <p className="bad small" role="alert">
                   {cuadro.error}
@@ -560,15 +565,11 @@ function DialogoPortada(props: {
             </div>
           ) : (
             <>
-              <p className="portada-nota">
-                {vertical
-                  ? 'Lo que se lee en la cuadrícula del perfil: el título y el protagonista van dentro del recuadro.'
-                  : 'El título y el protagonista, dentro del recuadro y lejos de la esquina de la duración.'}
-              </p>
+              <p className="portada-nota">{suyos.zona}</p>
               <div className="portada-acciones">
                 <button type="button" className="primary" disabled={!!ocupado} onClick={() => entrada.current?.click()}>
                   <Icono de="importar" />
-                  {ocupado === 'importando' ? 'Importando…' : 'Importar imagen'}
+                  {ocupado === 'importando' ? comun.importando : t.importar}
                 </button>
                 <input
                   ref={entrada}
@@ -579,12 +580,10 @@ function DialogoPortada(props: {
                 />
                 <button type="button" disabled={trabaja || pedido || !!ocupado} onClick={pedir}>
                   <Icono de="recargar" />
-                  {pedido ? 'Pedida al agente' : 'Pedir al agente que la rehaga'}
+                  {pedido ? t.pedida : t.pedir}
                 </button>
-                {trabaja && !pedido && (
-                  <p className="portada-nota">El agente está trabajando: cuando termine, puedes pedírsela.</p>
-                )}
-                {pedido && <p className="portada-nota">El agente la está rehaciendo; aquí la verás al terminar.</p>}
+                {trabaja && !pedido && <p className="portada-nota">{t.agenteTrabaja}</p>}
+                {pedido && <p className="portada-nota">{t.rehaciendo}</p>}
               </div>
               {error && (
                 <p className="bad small" role="alert">
@@ -601,6 +600,7 @@ function DialogoPortada(props: {
 
 /** Arrastrar sobre la vista sube o baja el título, sin salir de la zona (el control con teclado es «Altura»). */
 function Arrastre({ cuadro, alto }: { cuadro: ReturnType<typeof useCuadro>; alto: number }) {
+  const t = useTextos('medios').portada
   const [arrastrando, setArrastrando] = useState(false)
   const mover = (e: React.PointerEvent<HTMLDivElement>) => {
     const caja = e.currentTarget.getBoundingClientRect()
@@ -612,7 +612,7 @@ function Arrastre({ cuadro, alto }: { cuadro: ReturnType<typeof useCuadro>; alto
     <div
       className={`portada-arrastre${arrastrando ? ' activo' : ''}`}
       aria-hidden="true"
-      title="Arrastra para subir o bajar el título"
+      title={t.arrastrar}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId)
         setArrastrando(true)
@@ -627,19 +627,20 @@ function Arrastre({ cuadro, alto }: { cuadro: ReturnType<typeof useCuadro>; alto
 
 /** Recorrer la línea de tiempo cuadro a cuadro: la barra, los pasos y el tiempo. */
 function Recorrido(props: { t: number; datos: DatosCuadro; onT(t: number): void; onMover(n: number): void }) {
+  const t = useTextos('medios').portada
   const { fps, duracion } = props.datos
   const ultimo = Math.max(0, Math.ceil(duracion * fps - 1e-6) - 1)
   const cuadroActual = Math.round(props.t * fps)
   return (
     <div className="portada-recorrido">
       <div className="portada-recorrido-fila">
-        <button type="button" aria-label="Cuadro anterior" onClick={() => props.onMover(-1)}>
+        <button type="button" aria-label={t.cuadroAnterior} onClick={() => props.onMover(-1)}>
           <Icono de="anterior" />
         </button>
         <input
           type="range"
           className="portada-recorrer"
-          aria-label="Cuadro del video"
+          aria-label={t.cuadroDelVideo}
           aria-valuetext={tiempoDe(props.t, fps)}
           min={0}
           max={ultimo}
@@ -647,7 +648,7 @@ function Recorrido(props: { t: number; datos: DatosCuadro; onT(t: number): void;
           value={cuadroActual}
           onChange={(e) => props.onT(Number(e.target.value) / fps)}
         />
-        <button type="button" aria-label="Cuadro siguiente" onClick={() => props.onMover(1)}>
+        <button type="button" aria-label={t.cuadroSiguiente} onClick={() => props.onMover(1)}>
           <Icono de="siguiente" />
         </button>
       </div>
@@ -655,7 +656,7 @@ function Recorrido(props: { t: number; datos: DatosCuadro; onT(t: number): void;
         <span>
           {tiempoDe(props.t, fps)} <span className="muted">/ {tiempoDe(duracion, fps)}</span>
         </span>
-        <span>← → un cuadro · Shift: un segundo</span>
+        <span>{t.teclas}</span>
       </p>
     </div>
   )
@@ -668,6 +669,7 @@ function ControlesTitulo(props: {
   zona: Zona
   onCambio(a: AjustesPortada): void
 }) {
+  const t = useTextos('medios').portada
   const { a, medida, zona, onCambio } = props
   const palabras = palabrasDe(a.titulo)
   const rango = rangoResaltado(a.titulo, a.resaltar)
@@ -679,31 +681,31 @@ function ControlesTitulo(props: {
   return (
     <div className="portada-campos">
       <div className="portada-campo">
-        <label htmlFor="portada-texto">Título</label>
+        <label htmlFor="portada-texto">{t.titulo}</label>
         <div className="portada-titulo-fila">
           <input
             id="portada-texto"
             type="text"
             value={a.titulo}
             maxLength={80}
-            placeholder="De 2 a 5 palabras del gancho"
+            placeholder={t.tituloEjemplo}
             onChange={(e) => onCambio(conTitulo(a, e.target.value))}
           />
           <button
             type="button"
             className="portada-restablecer"
             disabled={!a.propuesto || igualAlAgente}
-            title={a.propuesto ? `Volver a «${a.propuesto}»` : 'El agente no propuso un título'}
+            title={a.propuesto ? t.volverA(a.propuesto) : t.sinPropuesta}
             onClick={() => onCambio(base)}
           >
             <Icono de="deshacer" />
-            Restablecer
+            {t.restablecer}
           </button>
         </div>
       </div>
       {palabras.length > 0 && (
         <fieldset className="portada-campo">
-          <legend>Resaltar</legend>
+          <legend>{t.resaltar}</legend>
           <div className="portada-palabras">
             {palabras.map((p, i) => {
               const dentro = !!rango && i >= rango[0] && i <= rango[1]
@@ -725,16 +727,16 @@ function ControlesTitulo(props: {
       )}
       <div className="portada-campo">
         <div className="portada-campo-cabeza">
-          <label htmlFor="portada-tamano">Tamaño</label>
+          <label htmlFor="portada-tamano">{t.tamaño}</label>
           <span className="portada-valor">{Math.round(tamano)} px</span>
           <button
             type="button"
             className={`portada-auto${a.tamano === null ? ' activo' : ''}`}
             aria-pressed={a.tamano === null}
-            title="El más grande que cabe"
+            title={t.autoAyuda}
             onClick={() => onCambio({ ...a, tamano: a.tamano === null ? Math.round(tamano) : null })}
           >
-            Auto
+            {t.auto}
           </button>
         </div>
         <input
@@ -749,26 +751,26 @@ function ControlesTitulo(props: {
       </div>
       <Deslizador
         id="portada-altura"
-        nombre="Altura"
+        nombre={t.altura}
         valor={a.posicion}
-        texto={a.posicion < 0.34 ? 'Arriba' : a.posicion > 0.66 ? 'Abajo' : 'Al centro'}
+        texto={a.posicion < 0.34 ? t.arriba : a.posicion > 0.66 ? t.abajo : t.alCentro}
         paso={0.01}
         onCambio={(posicion) => onCambio({ ...a, posicion })}
       />
       <Deslizador
         id="portada-contorno"
-        nombre="Contorno"
+        nombre={t.contorno}
         valor={a.contorno}
         maximo={LIMITES.contorno[1]}
-        texto={a.contorno ? `${Math.round(a.contorno * 100)}` : 'Sin contorno'}
+        texto={a.contorno ? `${Math.round(a.contorno * 100)}` : t.sinContorno}
         paso={0.01}
         onCambio={(contorno) => onCambio({ ...a, contorno })}
       />
       <Deslizador
         id="portada-sombra"
-        nombre="Sombra"
+        nombre={t.sombra}
         valor={a.sombra}
-        texto={a.sombra ? `${Math.round(a.sombra * 100)} %` : 'Sin sombra'}
+        texto={a.sombra ? t.porciento(Math.round(a.sombra * 100)) : t.sinSombra}
         paso={0.05}
         onCambio={(sombra) => onCambio({ ...a, sombra })}
       />
