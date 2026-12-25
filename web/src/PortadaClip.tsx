@@ -1,4 +1,5 @@
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 
 /** Lo que el GET del Editor dice de la portada (`server/recortes.ts`): si hay, su dirección con versión y si es vertical. */
 export type InfoPortada = { existe: boolean; url?: string; vertical: boolean }
@@ -9,17 +10,13 @@ export type InfoPortada = { existe: boolean; url?: string; vertical: boolean }
  * que la regla, los imanes, los recortes y el cabezal no cambian. Un clic o Enter abre su diálogo (`EditorPortada.tsx`).
  */
 export function PortadaClip({ portada, onAbrir }: { portada: InfoPortada; onAbrir(): void }) {
-  const nombre = portada.vertical ? 'Portada' : 'Miniatura'
+  const t = useTextos('medios').clip[portada.vertical ? 'vertical' : 'horizontal']
   return (
     <button
       type="button"
       className={`portada-clip${portada.vertical ? '' : ' horizontal'}${portada.existe ? '' : ' vacia'}`}
-      aria-label={portada.existe ? `${nombre}: cambiarla` : `Añadir ${nombre.toLowerCase()}`}
-      title={
-        portada.vertical
-          ? 'La portada: el primer cuadro del video y lo que se ve en el perfil'
-          : 'La miniatura de YouTube: no entra en el video'
-      }
+      aria-label={portada.existe ? t.cambiar : t.añadir}
+      title={t.ayuda}
       onClick={onAbrir}
     >
       {portada.existe && portada.url ? (
@@ -27,10 +24,10 @@ export function PortadaClip({ portada, onAbrir }: { portada: InfoPortada; onAbri
       ) : (
         <span className="portada-clip-vacia">
           <Icono de="imagen" />
-          <span>Añadir {nombre.toLowerCase()}</span>
+          <span>{t.añadir}</span>
         </span>
       )}
-      {portada.existe && <span className="portada-clip-nombre">{nombre}</span>}
+      {portada.existe && <span className="portada-clip-nombre">{t.nombre}</span>}
     </button>
   )
 }

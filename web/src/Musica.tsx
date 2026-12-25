@@ -3,6 +3,7 @@ import { mensaje } from '../../shared/errores.ts'
 import { api, subirArchivo } from './api'
 import { Grupo } from './OpcionesBase'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import {
   BuscaMusica,
   categoriasDe,
@@ -13,21 +14,28 @@ import {
   usePistasMusica
 } from './ListaMusica'
 import { Reproductor } from './Reproductor'
-import { CATEGORIA_GENERAL } from '../../shared/tipos-musica'
+import { textos } from './textos'
+import { CATEGORIA_GENERAL, categoriaPorNombre, nombreCategoria } from '../../shared/tipos-musica'
 
 /**
  * «Biblioteca de música» (Opciones → Música): las pistas de `data/musica/`, sin copyright, agrupadas por categoría,
  * que usa «Pasar a video». «Añadir música» copia el archivo a esa carpeta — también vale arrastrarlo ahí a mano— y la
- * categoría de cada una se cambia escribiendo en su etiqueta (Enter o al salir). La lista, la búsqueda y los grupos son
+ * categoría de cada una se cambia escribiendo en su etiqueta (Enter o al salir): se ve en el idioma de la app y se
+ * guarda siempre con su misma palabra (`categoriaPorNombre`). La lista, la búsqueda y los grupos son
  * los de `ListaMusica.tsx`, los mismos del panel Medios del Editor.
  */
 export function Musica() {
+  const t = useTextos('medios').biblioteca
   const { pistas, error, setError, cargar } = usePistasMusica()
   const [actual, setActual] = useState<Pista | null>(null)
   // Cada clic vuelve a empezar la pista: el reproductor se remonta con una clave nueva.
   const [vez, setVez] = useState(0)
   const [subiendo, setSubiendo] = useState(false)
   const [busca, setBusca] = useState('')
+  // Lo que se está escribiendo en la etiqueta de cada pista, por su archivo; sin nada, se ve su categoría.
+  const [escritas, setEscritas] = useState<Record<string, string>>({})
+  const escribir = (pista: string, texto?: string) =>
+    setEscritas(({ [pista]: _, ...demas }) => (texto === undefined ? demas : { ...demas, [pista]: texto }))
   const entrada = useRef<HTMLInputElement>(null)
   const visibles = useFiltradas(pistas, busca)
   const sugerencias = categoriasDe(pistas)
@@ -35,7 +43,7 @@ export function Musica() {
   const añadir = async (archivo: File) => {
     setError('')
     if (archivo.size > 100_000_000) {
-      setError('«' + (archivo.name || 'La pista') + '» pesa más de 100 MB.')
+      setError(textos('medios').pesaMucho(archivo.name || textos('medios').biblioteca.laPista))
       return
     }
     setSubiendo(true)
@@ -44,48 +52,49 @@ export function Musica() {
         `/api/musica/subir?name=${encodeURIComponent(archivo.name || 'pista.mp3')}`,
         archivo
       )
-      if (!r.ok || !r.datos?.pista) throw new Error(r.datos?.error ?? `El servidor respondió ${r.status}`)
+      if (!r.ok || !r.datos?.pista) throw new Error(r.datos?.error ?? textos('base').respondio(r.status))
       await cargar()
     } catch (e) {
-      setError(mensaje(e, 'No pude subir la pista.'))
+      setError(mensaje(e, textos('medios').biblioteca.noSeSubio))
     } finally {
       setSubiendo(false)
     }
   }
 
-  const categorizar = async (pista: Pista, categoria: string) => {
-    const limpia = categoria.trim()
-    if (limpia === (pista.categoria?.trim() || CATEGORIA_GENERAL)) return
+  const categorizar = async (pista: Pista, escrita: string) => {
+    const limpia = escrita.trim()
+    const suya = pista.categoria?.trim() || CATEGORIA_GENERAL
+    // Lo que se ve es la suya: así una propia que se llame como el nombre traducido de otra no cambia sola.
+    if (limpia === nombreCategoria(suya) || categoriaPorNombre(limpia) === suya) return escribir(pista.nombre)
     setError('')
     try {
-      await api('/api/musica/categoria', { pista: pista.nombre, categoria: limpia })
+      await api('/api/musica/categoria', { pista: pista.nombre, categoria: categoriaPorNombre(limpia) })
       await cargar()
+      escribir(pista.nombre)
     } catch (e) {
-      setError(mensaje(e, 'No pude cambiar la categoría.'))
+      setError(mensaje(e, textos('medios').biblioteca.noSeCambio))
     }
   }
 
   return (
     <Grupo
-      titulo="Biblioteca de música"
+      titulo={t.titulo}
       extra={
         <>
-          {pistas && (
-            <span className="musica-conteo">{pistas.length === 1 ? '1 pista' : `${pistas.length} pistas`}</span>
-          )}
+          {pistas && <span className="musica-conteo">{t.pistas(pistas.length)}</span>}
           <button type="button" className="boton" disabled={subiendo} onClick={() => entrada.current?.click()}>
-            {subiendo ? 'Añadiendo…' : 'Añadir música'}
+            {subiendo ? t.añadiendo : t.añadir}
           </button>
         </>
       }
-      nota="Las pistas de data/musica/, sin copyright: las usa «Pasar a video» y puedes escucharlas aquí. También vale copiar archivos de audio a esa carpeta a mano. La categoría se cambia escribiendo en su etiqueta."
+      nota={t.nota}
     >
       <input
         ref={entrada}
         type="file"
         accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac"
         hidden
-        aria-label="Añadir una pista de música"
+        aria-label={t.añadirPista}
         onChange={(e) => {
           const archivo = e.currentTarget.files?.[0]
           e.currentTarget.value = ''
@@ -94,7 +103,7 @@ export function Musica() {
       />
       <datalist id="musica-categorias">
         {sugerencias.map((c) => (
-          <option key={c} value={c} />
+          <option key={c} value={nombreCategoria(c)} />
         ))}
       </datalist>
       {pistas && pistas.length > 0 && (
@@ -104,11 +113,7 @@ export function Musica() {
       <ListaMusica
         pistas={pistas}
         busca={busca}
-        vacia={
-          <p className="muted small">
-            La biblioteca está vacía: añade tus pistas con «Añadir música» o copiándolas a data/musica/.
-          </p>
-        }
+        vacia={<p className="muted small">{t.vacia}</p>}
         fila={(p) => {
           const sonando = actual?.nombre === p.nombre
           return (
@@ -126,10 +131,10 @@ export function Musica() {
                 <input
                   className="musica-categoria"
                   list="musica-categorias"
-                  defaultValue={p.categoria?.trim() || CATEGORIA_GENERAL}
-                  key={`${p.nombre}-${p.categoria ?? ''}`}
-                  aria-label={`Categoría de «${p.titulo}»`}
-                  title="Categoría: escribe una de la lista o una nueva"
+                  value={escritas[p.nombre] ?? nombreCategoria(p.categoria?.trim() || CATEGORIA_GENERAL)}
+                  aria-label={t.categoriaDe(p.titulo)}
+                  title={t.categoriaAyuda}
+                  onChange={(e) => escribir(p.nombre, e.currentTarget.value)}
                   onBlur={(e) => void categorizar(p, e.currentTarget.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') e.currentTarget.blur()
@@ -138,7 +143,7 @@ export function Musica() {
                 <button
                   type="button"
                   className="boton musica-oido"
-                  title={sonando ? 'Detener — el reproductor de abajo pausa y busca' : `Escuchar «${p.titulo}»`}
+                  title={sonando ? t.detener : t.escuchar(p.titulo)}
                   onClick={() => {
                     if (sonando) setActual(null)
                     else {

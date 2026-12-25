@@ -3,7 +3,8 @@ import type { Card, PistaMusica } from '../../shared/types'
 import { mmss } from '../../shared/formato'
 import { Picker } from './Composer'
 import { Icono } from './Iconos'
-import { CATEGORIA_GENERAL, pesoCategoria } from '../../shared/tipos-musica'
+import { useTextos } from './idioma'
+import { CATEGORIA_GENERAL, nombreCategoria, ordenCategoria } from '../../shared/tipos-musica'
 
 const fmt = (s?: number) => (s ? mmss(Math.round(s)) : '')
 
@@ -24,16 +25,15 @@ export function SelectorMusica({
   valor: string
   onCambio(v: string): void
 }) {
+  const t = useTextos('medios').selector
   const grupos = useMemo(() => {
     const base = {
-      label: 'Música',
+      label: t.grupo,
       options: [
-        { value: '', label: 'Sin música' },
+        { value: '', label: t.sinMusica },
         {
           value: 'auto',
-          label: card.musicaPistas
-            ? 'Automática — la elige el agente según el video'
-            : 'Automática — sintetizada, libre de derechos'
+          label: card.musicaPistas ? t.automaticaAgente : t.automaticaSintetizada
         }
       ]
     }
@@ -46,25 +46,25 @@ export function SelectorMusica({
     return [
       base,
       ...[...por.entries()]
-        .sort(([a], [b]) => pesoCategoria(a) - pesoCategoria(b) || a.localeCompare(b, 'es'))
-        .map(([label, options]) => ({
-          label,
+        .sort(([a], [b]) => ordenCategoria(a, b))
+        .map(([categoria, options]) => ({
+          label: nombreCategoria(categoria),
           options: options.map((p) => ({ value: p.nombre, label: p.titulo, detalle: fmt(p.segundos) }))
         }))
     ]
-  }, [pistas, card.musicaPistas])
+  }, [pistas, card.musicaPistas, t])
 
   const pista = pistas?.find((p) => p.nombre === valor)
-  const texto = valor === '' ? 'Sin música' : valor === 'auto' ? 'Automática' : (pista?.titulo ?? valor)
+  const texto = valor === '' ? t.sinMusica : valor === 'auto' ? t.automatica : (pista?.titulo ?? valor)
   return (
     <span className="musica-eleccion">
       <Picker
         flotante
         buscar
         menuWidth={320}
-        nombre="Música de fondo"
-        titulo="La música que suena debajo de la voz; «Automática» la elige el agente según el tema"
-        label={`Música: ${texto}`}
+        nombre={t.nombre}
+        titulo={t.ayuda}
+        label={t.elegida(texto)}
         value={valor}
         groups={grupos}
         onChange={onCambio}
@@ -76,6 +76,7 @@ export function SelectorMusica({
 
 /** El botón para oír la pista elegida entera, antes de mandarla. Uno a la vez; se calla al cambiar de card o de pista. */
 function OirPista({ pista }: { pista: PistaMusica }) {
+  const t = useTextos('medios').selector
   const [sonando, setSonando] = useState(false)
   const audio = useRef<HTMLAudioElement | null>(null)
   useEffect(
@@ -102,8 +103,8 @@ function OirPista({ pista }: { pista: PistaMusica }) {
     <button
       type="button"
       className="musica-oido"
-      aria-label={sonando ? `Parar ${pista.titulo}` : `Oír ${pista.titulo}`}
-      title={sonando ? 'Parar' : `Oír «${pista.titulo}» entera`}
+      aria-label={sonando ? t.pararPista(pista.titulo) : t.oirPista(pista.titulo)}
+      title={sonando ? t.parar : t.oirEntera(pista.titulo)}
       onClick={alternar}
     >
       <Icono de={sonando ? 'pausa' : 'play'} />
