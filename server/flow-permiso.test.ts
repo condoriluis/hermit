@@ -10,7 +10,7 @@ import { COSTO_VIDEO } from '../shared/flow.ts'
 import { ponerIdioma } from '../shared/idioma.ts'
 import { en as enWeb } from '../web/src/textos/flow/en.ts'
 import { es as esWeb } from '../web/src/textos/flow/es.ts'
-import { dentro, frase, hora } from './flow/avisos.ts'
+import { dentro, type Frase, frase, hora } from './flow/avisos.ts'
 import { flow } from './flow/index.ts'
 import { PasaTope, SinEmpezar } from './flow/pagina.ts'
 import { enIdioma } from './textos/index.ts'
@@ -134,7 +134,7 @@ test('un video que pasa del tope lo lee el agente en español y se puede decir e
   assert.match(enIdioma(cuerpo.error, cuerpo), /^Omni 1\.2 Flash 720p costs 24 credits and the limit is 10,/)
 })
 
-/** El error con que acaba una imagen del estudio, con la app en inglés, si la cuenta falla con `error`. */
+/** Cómo acaba una imagen del estudio si la cuenta falla con `error`: el pedido leído con la app en inglés y en español. */
 async function imagenQueFalla(t: TestContext, error: Error) {
   const app = mkdtempSync(join(tmpdir(), 'hermit-flow-'))
   t.after(() => rmSync(app, { recursive: true, force: true }))
@@ -152,35 +152,48 @@ async function imagenQueFalla(t: TestContext, error: Error) {
     modelo: 'Nano Banana 2.1',
     formato: '1:1'
   })
-  let dicho: string | undefined
-  for (let i = 0; i < 100 && !dicho; i++) {
+  const leer = async () => (await pedir(f, 'GET', '/api/flow/estudio')).cuerpo.pedidos[0]
+  let enIngles = await leer()
+  for (let i = 0; i < 100 && !enIngles?.error; i++) {
     await esperar(50)
-    dicho = (await pedir(f, 'GET', '/api/flow/estudio')).cuerpo.pedidos[0]?.error
+    enIngles = await leer()
   }
-  return { dicho: dicho ?? '', cuenta: (await pedir(f, 'GET', '/api/flow')).cuerpo.cuentas[0] }
+  ponerIdioma('es-419')
+  const enEspanol = await leer()
+  ponerIdioma('en')
+  return { enIngles, enEspanol, cuenta: (await pedir(f, 'GET', '/api/flow')).cuerpo.cuentas[0] }
+}
+
+/** El pedido lleva la clave y los datos del trabajo de Flow, y su error se dice en el idioma con que se lee. */
+function diceLoDeFlow({ enIngles, enEspanol }: Awaited<ReturnType<typeof imagenQueFalla>>, suya: Frase) {
+  for (const pedido of [enIngles, enEspanol]) {
+    assert.equal(pedido.clave, suya.clave)
+    assert.deepEqual(pedido.datos, suya.datos)
+  }
+  assert.equal(enIngles.error, enIdioma(suya.texto, suya))
+  assert.notEqual(enIngles.error, suya.texto)
+  assert.equal(enEspanol.error, suya.texto)
 }
 
 test('una imagen que pasa del tope se dice en inglés con los mismos créditos y no descansa la cuenta', async (t) => {
   const caro = new PasaTope(frase('noPreparo', dentro(new PasaTope(frase('cuestaMas', 12, 0))), ''))
-  const { dicho, cuenta } = await imagenQueFalla(t, caro)
-  // El pedido lo guarda en español; con su clave se dice en el idioma de la app.
-  const suya = frase('pasaTope', dentro(caro))
-  assert.equal(dicho, suya.texto)
-  assert.match(dicho, /12 créditos y el tope es 0/)
+  const pedido = await imagenQueFalla(t, caro)
+  diceLoDeFlow(pedido, frase('pasaTope', dentro(caro)))
+  assert.match(pedido.enEspanol.error, /12 créditos y el tope es 0/)
   assert.match(
-    enIdioma(suya.texto, suya),
+    pedido.enIngles.error,
     /^Flow didn’t set up the request \(It costs 12 credits and the limit is 0\. Nothing/
   )
-  assert.equal(cuenta.descansa, undefined)
+  assert.equal(pedido.cuenta.descansa, undefined)
 })
 
 test('una imagen que Google frena guarda en sus datos el momento en que se puede volver a pedir', async (t) => {
-  const { dicho, cuenta } = await imagenQueFalla(t, new SinEmpezar('unusual activity'))
-  const suya = frase('frenada', cuenta.descansa.hasta)
-  assert.equal(dicho, suya.texto)
-  assert.equal(suya.clave, 'flow.frenada')
-  assert.deepEqual(suya.datos, [cuenta.descansa.hasta])
-  assert.ok(enIdioma(suya.texto, suya).includes(hora(cuenta.descansa.hasta, 'en')))
+  const pedido = await imagenQueFalla(t, new SinEmpezar('unusual activity'))
+  const { hasta } = pedido.cuenta.descansa
+  diceLoDeFlow(pedido, frase('frenada', hasta))
+  assert.equal(pedido.enIngles.clave, 'flow.frenada')
+  assert.deepEqual(pedido.enIngles.datos, [hasta])
+  assert.ok(pedido.enIngles.error.includes(hora(hasta, 'en')))
 })
 
 test('con la app en inglés, lo que está mal en un pedido se le sigue diciendo al agente en español', async (t) => {

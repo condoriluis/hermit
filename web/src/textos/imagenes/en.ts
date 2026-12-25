@@ -40,7 +40,7 @@ export const en: Textos<typeof es> = {
   noDisponible: 'This image is no longer available.',
   abriendoImagen: 'Opening image…',
   noSeGenero: 'Couldn’t generate it',
-  enCola: 'In the queue',
+  enCola: 'Queued',
   generando: 'Generating the image…',
   accionesDelPedido: 'Request actions',
   reutilizarPrompt: 'Reuse prompt',
