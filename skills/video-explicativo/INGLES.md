@@ -72,13 +72,13 @@ que todo lo demás esté en inglés lo miras tú.
 
 ## El cierre
 
-La última frase es `cierre.frase_en` de la marca; si no está, `cierre.frase`. Si la marca solo la tiene en español, propón una
-en inglés, enséñasela al usuario y guárdala, sin tocar la otra:
+La última frase es `cierre.frase_en` de la marca, y sin ella `hacer.py --revisa` para. Propón una en inglés, enséñasela al
+usuario y guárdala, sin tocar `frase`, la de sus videos en español:
 
 ```
 python -B -X utf8 <skill>/scripts/marca.py guardar '{"cierre": {"frase_en": "For more like this, follow me on Instagram."}}'
 ```
 
 Una invitación corta y con el verbo de esa red: «follow me on TikTok», «subscribe on YouTube», «join my Telegram channel».
-El nombre de la cuenta no se traduce. Quien tiene un canal aparte en inglés usa otra marca ([`MARCA.md`](MARCA.md)), con su
-`frase` en inglés.
+El nombre de la cuenta no se traduce. Quien tiene un canal aparte en inglés usa otra marca ([`MARCA.md`](MARCA.md)), con la
+misma en `frase` y en `frase_en`.

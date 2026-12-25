@@ -3,7 +3,7 @@
 // video, en su red). El texto citado es el original, palabra por palabra; lo que se resalta se marca cuando la voz lo dice.
 import React from "react";
 import { Easing, Img, interpolate, staticFile, useCurrentFrame } from "remotion";
-import { FIJAS } from "../idioma";
+import { FIJAS, mesDe, semanaDe } from "../idioma";
 import type { Red } from "../marca";
 import { AZUL, LETRA, MONO } from "../tema";
 import { Glifo, type NombreIcono } from "./iconos";
@@ -35,7 +35,6 @@ const Texto: React.FC<{ partes: Partes }> = ({ partes }) => (
 /** Una hoja del calendario de mesa: el mes en rojo con los agujeros de las argollas, el día grande y su nombre. */
 const Hoja: React.FC<{ iso: string; ancho: number; alto: number }> = ({ iso, ancho: W, alto: H }) => {
   const [anio, mes, dia] = iso.split("-").map(Number);
-  const semana = FIJAS.dias[new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay()];
   return (
     <div style={{ position: "absolute", inset: 0, borderRadius: W * 0.09, overflow: "hidden", background: "linear-gradient(180deg, #ffffff 0%, #f6f4ef 100%)", fontFamily: LETRA }}>
       <div
@@ -54,7 +53,7 @@ const Hoja: React.FC<{ iso: string; ancho: number; alto: number }> = ({ iso, anc
           boxSizing: "border-box",
         }}
       >
-        {FIJAS.meses[mes - 1]}
+        {mesDe(anio, mes)}
         <span style={{ fontWeight: 600, opacity: 0.78 }}>{anio}</span>
       </div>
       {/* Los agujeros de las argollas y la sombra que deja la banda roja sobre el papel. */}
@@ -63,7 +62,7 @@ const Hoja: React.FC<{ iso: string; ancho: number; alto: number }> = ({ iso, anc
       ))}
       <div style={{ height: H * 0.05, background: "linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0))" }} />
       <div style={{ textAlign: "center", color: "#1c1c1e", fontSize: W * 0.44, fontWeight: 800, lineHeight: 1, letterSpacing: "-0.04em", fontVariantNumeric: "tabular-nums", marginTop: H * 0.02 }}>{dia}</div>
-      <div style={{ textAlign: "center", color: "#8e8e93", fontSize: W * 0.07, fontWeight: 700, letterSpacing: "0.12em", marginTop: H * 0.04 }}>{semana}</div>
+      <div style={{ textAlign: "center", color: "#8e8e93", fontSize: W * 0.07, fontWeight: 700, letterSpacing: "0.12em", marginTop: H * 0.04 }}>{semanaDe(anio, mes, dia)}</div>
     </div>
   );
 };

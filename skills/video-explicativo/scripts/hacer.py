@@ -770,12 +770,15 @@ def main() -> None:
     m["titular"] = (m.get("titular") or "").strip() or gancho()
     mc = marca()
     if mc.get("cierre", {}).get("red", "ninguna") != "ninguna":
-        frase = (ingles and mc["cierre"].get("frase_en")) or mc["cierre"].get("frase", "")
+        frase = mc["cierre"].get("frase_en" if ingles else "frase", "")
+        if ingles and not frase:
+            from marca import del_proyecto
+            cual = del_proyecto(RAIZ)
+            sys.exit("✗ La marca no tiene frase de cierre en inglés. Propónsela al usuario, guárdala con marca.py guardar "
+                     "'{\"cierre\": {\"frase_en\": \"…\"}}'" + (f' --marca "{cual}"' if cual else "")
+                     + " desde la carpeta de la card y ponla al final de guion.md (INGLES.md).")
         if busca(palabras_de(texto_del_guion()), frase, 1) < 0:
-            sys.exit(f"✗ El guion no termina con la frase de la marca: «{frase}»"
-                     + (". Si esa es la de sus videos en español, guarda la del inglés con marca.py guardar "
-                        "'{\"cierre\": {\"frase_en\": \"…\"}}' y ponla al final del guion (INGLES.md)"
-                        if ingles and not mc["cierre"].get("frase_en") else ""))
+            sys.exit(f"✗ El guion no termina con la frase de la marca: «{frase}»")
         m["cierre"] = " ".join(frase.split()[:3])
     # Lo largo, antes de pagar la voz: el ajo del 6-nov salió de 37,7 s para 30 y se rehízo (otra voz, otro render, +3 min).
     if dura:

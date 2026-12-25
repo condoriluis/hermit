@@ -184,7 +184,9 @@ function revisa(momentos: Datos, { guion = GUION, cierre = {}, viejo = false } =
   const card = join(raiz, `card-${hechos++}`)
   const proyecto = join(card, 'proyecto')
   const archivos: Record<string, string> = {
-    '../marca.json': JSON.stringify({ cierre: { red: 'instagram', nombre: '@a', frase: CIERRE, ...cierre } }),
+    '../marca.json': JSON.stringify({
+      cierre: { red: 'instagram', nombre: '@a', frase: CIERRE, frase_en: CIERRE, ...cierre }
+    }),
     'remotion.config.ts': '',
     '.listo': '',
     'guion.md': `# The fake text\nCorte de datos: 5 nov 2026\n\n${guion}\n`,
@@ -277,17 +279,35 @@ test('un proyecto de antes del inglés no sigue en inglés con su plantilla en e
   assert.match(revisa(valido(), { viejo: true }).dice, /^✗ Este proyecto es de antes del inglés/)
 })
 
-test('el cierre en inglés es `frase_en` de la marca; sin ella ni la de siempre en el guion, dice cómo guardarla', () => {
+test('el cierre en inglés es `frase_en` de la marca; sin ella para y dice cómo guardarla', () => {
   const enEspanol = 'Si quieres más así, sígueme en Instagram.'
   assert.match(revisa(valido(), { cierre: { frase: enEspanol, frase_en: CIERRE } }).dice, /^✓/)
-  assert.match(
-    revisa(valido(), { cierre: { frase: enEspanol } }).dice,
-    /marca\.py guardar '\{"cierre": \{"frase_en": "…"\}\}'/
-  )
+  // Aunque el guion acabe con la de siempre: no sigue con ella en silencio.
+  for (const [frase, guion] of [
+    ['Mañana te cuento otra.', GUION.replace(CIERRE, 'Mañana te cuento otra.')],
+    [CIERRE, GUION]
+  ])
+    assert.match(
+      revisa(valido(), { guion, cierre: { frase, frase_en: undefined } }).dice,
+      /^✗ La marca no tiene frase de cierre en inglés.*marca\.py guardar '\{"cierre": \{"frase_en": "…"\}\}'/
+    )
   // En español, el aviso de siempre.
   const { idioma: _, ...espanol } = valido()
   const r = revisa(espanol, { cierre: { frase: enEspanol, frase_en: CIERRE } })
   assert.equal(r.dice.trim(), `✗ El guion no termina con la frase de la marca: «${enEspanol}»`)
+})
+
+test('guardar la marca no pierde `frase_en`', () => {
+  const card = join(raiz, 'marca')
+  mkdirSync(card)
+  for (const cierre of [{ red: 'x', frase: 'Sígueme.', frase_en: CIERRE }, { red: 'instagram' }, { nombre: '@b' }])
+    assert.ok(python(card, join(SKILL, 'scripts', 'marca.py'), 'guardar', JSON.stringify({ cierre })).ok)
+  assert.deepEqual(JSON.parse(readFileSync(join(card, 'marca.json'), 'utf8')).cierre, {
+    red: 'instagram',
+    frase: 'Sígueme.',
+    frase_en: CIERRE,
+    nombre: '@b'
+  })
 })
 
 test('los subtítulos en inglés llevan sus cifras y sus comillas; «once» no es un 11', () => {
