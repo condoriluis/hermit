@@ -25,7 +25,7 @@ process.env.APPDATA = CASA
 const { Sessions: Hilos } = await import('./sessions.ts')
 const { rutasSesionesAcciones } = await import('./rutas/sesiones.ts')
 const { despachar } = await import('./rutas.ts')
-const { INSTRUCCIONES } = await import('./instrucciones.ts')
+const { instrucciones } = await import('./instrucciones.ts')
 const { rutaAgente, versionFija } = await import('./agentes.ts')
 const { SKILLS } = await import('./skills.ts')
 // Sin bloquear: los programas de mentira se están cerrando, y Windows no deja borrar su carpeta hasta que acaban.
@@ -413,7 +413,7 @@ interface Recibido {
   visto?: string
 }
 
-const PRIMERO = `<hermit>\n${INSTRUCCIONES}\n</hermit>\n\n`
+const PRIMERO = `<hermit>\n${instrucciones()}\n</hermit>\n\n`
 const DE_SKILL = `Usa la skill prueba de Hermit, la de ${join(SKILLS, 'prueba', 'SKILL.md')} (no otra copia con ese nombre).\n\n`
 const AGENTES = [
   { agente: 'cursor', instalar: instalarCursor, primero: PRIMERO, aMitad: 0 },
