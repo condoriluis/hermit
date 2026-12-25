@@ -4,11 +4,12 @@
 
 ; Las dos preguntas al desinstalar, en el idioma de Windows: 3082 es el español (cualquiera: NSIS busca el más cercano) y
 ; 1033, el inglés, para los demás. Son los de `installerLanguages` (scripts/compilar.mjs), con sus números porque sus
-; nombres aún no existen aquí: electron-builder pone los idiomas después de este archivo.
-LangString hermitBorrarTuyo 3082 "¿Borrar también tus videos y tus hilos?$\n$\nSi dices que no, se quedan en $INSTDIR\app (carpetas «trabajo» y «data»)."
+; nombres aún no existen aquí: electron-builder puede poner los idiomas después de este archivo.
+; 1033 va siempre antes: para los demás idiomas NSIS usa el primero que aparece, y este archivo puede entrar antes que ellos.
 LangString hermitBorrarTuyo 1033 "Delete your videos and threads too?$\n$\nIf you choose No, they stay in $INSTDIR\app (“trabajo” and “data” folders)."
-LangString hermitBorrarIA 3082 "¿Borrar también la IA local que bajó Hermit (unos 5 a 10 GB)?$\n$\nSi vuelves a instalar Hermit, se baja otra vez."
+LangString hermitBorrarTuyo 3082 "¿Borrar también tus videos y tus hilos?$\n$\nSi dices que no, se quedan en $INSTDIR\app (carpetas «trabajo» y «data»)."
 LangString hermitBorrarIA 1033 "Delete the local AI that Hermit downloaded too (about 5 to 10 GB)?$\n$\nIf you install Hermit again, it will be downloaded again."
+LangString hermitBorrarIA 3082 "¿Borrar también la IA local que bajó Hermit (unos 5 a 10 GB)?$\n$\nSi vuelves a instalar Hermit, se baja otra vez."
 
 !macro customInstall
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Hermit"
