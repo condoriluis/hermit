@@ -1145,3 +1145,10 @@ test('historia real: la card es solo del creador, va en los dos idiomas y tiene 
   assert.deepEqual([card.etapas?.at(-1)?.nombre, card.lote], ['Portada', { prefijo: 'historia-' }])
   assert.ok(card.voz)
 })
+
+test('historia real: la caja que mueve la cámara de un clip está desde que se arma la línea, no desde que el clip entra', () => {
+  // Dentro del `Sequence` no existía aún, y el mismo cuadro salía con cámara o sin ella según dónde empezara el render.
+  const tsx = readFileSync(join(SKILL, 'plantilla', 'src', 'Historia.tsx'), 'utf8')
+  const caja = tsx.indexOf('<div className="his-clip">')
+  assert.ok(caja > 0 && caja < tsx.indexOf('<Sequence from={v.f0}'))
+})

@@ -188,25 +188,26 @@ const Capas = memo(({ clips, videos, cuadros }: { clips: Clip[]; videos: Video[]
       const suyo = { filter: v.filtro || undefined, ...v.encuadre };
       return (
         <P key={v.id} id={v.id} className={v.cls} style={estilo(v.style, v.z)} data-f0={v.f0} data-f1={v.f1}>
-          <Sequence from={v.f0} durationInFrames={Math.max(1, v.f1 - v.f0)} premountFor={30} showInTimeline={false} name={v.pieza}>
-            {/* En el render final los cuadros de cada clip ya están sacados en `_cuadros/<id>/` (`cuadros_render.cjs`). */}
-            <div className="his-clip">
-            {v.foto ? (
-              <Img src={ruta(v.src)} style={{ width: "100%", height: "100%", ...suyo }} />
-            ) : cuadros === true ? (
-              <Cuadros id={v.id} n={Math.max(1, v.f1 - v.f0)} alfa={alfa} suyo={suyo} />
-            ) : (
-              <OffthreadVideo
-                src={ruta(v.src)}
-                trimBefore={v.desde > 0 ? v.desde : undefined}
-                playbackRate={v.velocidad && v.velocidad !== 1 ? v.velocidad : undefined}
-                muted
-                transparent={alfa}
-                style={{ width: "100%", height: "100%", objectFit: "cover", ...suyo }}
-              />
-            )}
-            </div>
-          </Sequence>
+          {/* Fuera del `Sequence`, que monta lo suyo al llegar: la cámara la busca al armar la línea, mucho antes. */}
+          <div className="his-clip">
+            <Sequence from={v.f0} durationInFrames={Math.max(1, v.f1 - v.f0)} premountFor={30} showInTimeline={false} name={v.pieza}>
+              {/* En el render final los cuadros de cada clip ya están sacados en `_cuadros/<id>/` (`cuadros_render.cjs`). */}
+              {v.foto ? (
+                <Img src={ruta(v.src)} style={{ width: "100%", height: "100%", ...suyo }} />
+              ) : cuadros === true ? (
+                <Cuadros id={v.id} n={Math.max(1, v.f1 - v.f0)} alfa={alfa} suyo={suyo} />
+              ) : (
+                <OffthreadVideo
+                  src={ruta(v.src)}
+                  trimBefore={v.desde > 0 ? v.desde : undefined}
+                  playbackRate={v.velocidad && v.velocidad !== 1 ? v.velocidad : undefined}
+                  muted
+                  transparent={alfa}
+                  style={{ width: "100%", height: "100%", objectFit: "cover", ...suyo }}
+                />
+              )}
+            </Sequence>
+          </div>
         </P>
       );
     })}
