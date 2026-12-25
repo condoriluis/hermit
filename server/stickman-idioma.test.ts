@@ -95,11 +95,12 @@ test('una palabra fija o una cifra en español no pasa: dice dónde está y qué
     assert.equal(r.dice, `✗ El short va en inglés:\n  ${lineas.join('\n  ')}`)
   }
   falla(
-    { 'guion.md': '# Title\n\nSígueme.\nIt cost 3 mil millones, ¿right?\n' },
+    { 'guion.md': '# Title\n\nSígueme.\nIt cost 3 mil millones, ¿right? It is five por\nciento.\n' },
     '',
+    linea('guion.md:3', '3 mil millones', 'billion'),
+    linea('guion.md:3', 'por ciento', 'percent'),
     linea('guion.md:3', 'sigueme', 'follow me'),
-    linea('guion.md:4', '3 mil millones', 'billion'),
-    linea('guion.md:4', '¿', 'comillas “ ”, y ? y ! solo al final')
+    linea('guion.md:3', '¿', 'comillas “ ”, y ? y ! solo al final')
   )
   falla({}, 'It cost sesenta por ciento more.', linea('src/palabras.ts', 'por ciento', 'percent'))
   for (const [texto, dice, va] of [
@@ -124,7 +125,7 @@ test('solo cuentan palabras fijas enteras: un nombre, una palabra inglesa, un id
 /* fillText("LISTO, 69 %") */
 <Caja nombre="patente" /> // «¡ojo!»
 <Cartel lineas={["Avenida 9 de Julio", "Patented in 1,234 towns", "https://a.b/c"]} />`
-  const guion = 'Domingo ate mayo on 5 de Mayo Street. Millsap drank mil-spec milk.'
+  const guion = 'Domingo ate mayo on 5 de Mayo Street. Millsap drank mil-spec milk, 5 mil thick.\n\nPatente\n\nDomingo'
   assert.equal(
     revisa(proyecto('"en"', { 'guion.md': guion, ...conCartel(tienda) }, guion)).dice,
     '✓ sin palabras fijas en español'
@@ -132,9 +133,21 @@ test('solo cuentan palabras fijas enteras: un nombre, una palabra inglesa, un id
 })
 
 test('un idioma que no hay para y dice qué escribir, en la revisión y en la plantilla', async () => {
-  for (const mal of ['"ingles"', "'fr'", 'IDIOMA']) {
-    const r = revisa(proyecto(mal))
-    assert.ok(!r.ok)
+  // Nunca cae al español en silencio: tampoco si el campo está y no se puede leer.
+  const base = readFileSync(join(PLANTILLA, 'src', 'ficha.ts'), 'utf8')
+  const escrita = (campo: string) =>
+    proyecto(undefined, { 'src/ficha.ts': base.replace(/(FICHA: Ficha = \{)/, `$1 ${campo}`) })
+  for (const bien of [`idioma: 'en', // "es-419"`, '"idioma": /* inglés */ "en",', "idioma:\n 'en',"])
+    assert.equal(revisa(escrita(bien)).dice, '✓ sin palabras fijas en español', bien)
+  for (const [campo, mal] of [
+    ['idioma: "ingles",', '"ingles"'],
+    ["idioma: 'fr',", "'fr'"],
+    ['idioma: IDIOMA,', 'IDIOMA'],
+    ['["idioma"]: "EN",', '"EN"'],
+    ['idioma, ', 'una variable']
+  ]) {
+    const r = revisa(escrita(campo))
+    assert.ok(!r.ok, campo)
     assert.equal(
       r.dice,
       `✗ src/ficha.ts: \`idioma\` es ${mal}: escribe "en" (inglés) o "es-419" (español), o quítalo: sin él va en español.`
@@ -147,6 +160,9 @@ test('un proyecto de antes del inglés no sigue en inglés con su plantilla en e
   const viejo = proyecto('"en"')
   rmSync(join(viejo, 'src', 'idioma.ts'))
   assert.match(revisa(viejo).dice, /^✗ Este proyecto es de antes del inglés/)
+  // En español sigue como estaba, aunque un personaje se llame «idioma».
+  writeFileSync(join(viejo, 'src', 'ficha.ts'), ficha().replaceAll('"protagonista"', '"idioma"'))
+  assert.ok(revisa(viejo).ok)
 })
 
 /** Un paquete de node_modules que solo es el del repo (o este código). */

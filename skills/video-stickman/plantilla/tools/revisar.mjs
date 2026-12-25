@@ -28,7 +28,7 @@ function guardar(archivo, texto) {
 }
 
 // En un short en inglés, antes de renderizar: que no lleve palabras fijas en español. Sin `idioma` en la ficha no corre nada.
-if (fs.existsSync("src/ficha.ts") && /\bidioma["']?\s*:/.test(fs.readFileSync("src/ficha.ts", "utf8"))) {
+if (fs.existsSync("src/ficha.ts") && /\bidioma["'`]?\]?\s*[:=,}]/.test(fs.readFileSync("src/ficha.ts", "utf8"))) {
   const correr = (python) => spawnSync(python, ["-B", "-X", "utf8", "scripts/idioma.py"], { stdio: "inherit" });
   let r = correr("python");
   if (r.error) r = correr("python3");

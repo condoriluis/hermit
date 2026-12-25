@@ -27,13 +27,14 @@ def codigo(archivo: Path) -> str:
 
 
 def idioma_de(raiz: Path) -> str:
-    """El de la ficha; con uno que no hay, para y dice qué escribir. Sin ficha todavía, español."""
+    """El de la ficha; con uno que no hay o que no se puede leer, para y dice qué escribir. Sin ficha todavía, español."""
     ficha = raiz / "src" / "ficha.ts"
-    m = re.search(rf"\bidioma[\"']?\s*:\s*({CADENA}|[^\s,}}]+)", codigo(ficha)) if ficha.exists() else None
+    # `idioma: "en"`, con cualquier comillas; también lo que no se sabe leer aquí: `idioma,`, `["idioma"]: …`, `.idioma = …`.
+    m = re.search(rf"\bidioma[\"'`]?\]?\s*[:=]\s*({CADENA}|[^\s,}}]+)|[{{,]\s*idioma\s*[,}}]", codigo(ficha)) if ficha.exists() else None
     if not m or m[1] == "undefined":
         return "es-419"
-    if m[1][0] not in "\"'`" or m[1][1:-1] not in IDIOMAS:
-        sys.exit(f"✗ src/ficha.ts: `idioma` es {m[1]}: escribe \"en\" (inglés) o \"es-419\" (español), o quítalo: sin él va "
+    if not m[1] or m[1][0] not in "\"'`" or m[1][1:-1] not in IDIOMAS:
+        sys.exit(f"✗ src/ficha.ts: `idioma` es {m[1] or 'una variable'}: escribe \"en\" (inglés) o \"es-419\" (español), o quítalo: sin él va "
                  "en español.")
     return m[1][1:-1]
 
@@ -46,16 +47,18 @@ def en_ingles(raiz: Path) -> bool:
 FIJAS = [(re.compile(rf"(?<!\w)(?:{patron})(?!\w)"), en) for patron, en in (
     (r"\d[\d.,]* mil millones", "billion"),
     (r"\d[\d.,]* millon(?:es)?", "million"),
-    (r"\d[\d.,]* mil", "thousand» o «K"),
+    # Solo al final: «5 mil thick» es un grosor en inglés.
+    (r"\d[\d.,]* mil(?=\W*$)", "thousand» o «K"),
     (r"por ciento", "percent"),
     (r"dolares", "dollars"),
-    (r"patente", "patent"),
     (r"jeringuilla desechable", "disposable syringe"),
     (r"suscribete", "subscribe"),
     (r"sigueme", "follow me"),
     (r"unete", "join"),
     (r"mandaselo", "send this to"),
 )]
+# De una palabra, solo si es todo el texto de un cartel, nunca en el guion: ahí puede ser un nombre.
+SOLAS = {"patente": "patent"}
 MESES = {"enero": "January", "febrero": "February", "marzo": "March", "abril": "April", "mayo": "May", "junio": "June",
          "julio": "July", "agosto": "August", "septiembre": "September", "octubre": "October", "noviembre": "November",
          "diciembre": "December"}
@@ -80,13 +83,17 @@ def _de_texto(texto: str) -> list[tuple[str, str]]:
     for m in FECHA.finditer(plano(texto).strip()):
         dia, mes, anio = m[1] or m[4], m[2] or m[5], m[3]
         malas.append((m[0], MESES[mes] + (f" {dia}" if dia else "") + (f"{',' if dia else ''} {anio}" if anio else "")))
-    if (solo := plano(texto).strip()) in DIAS:
-        malas.append((solo, DIAS[solo]))
     malas += [(m[0], f"{m[1]}%") for m in re.finditer(r"(\d[\d.,]*)\s+%", texto)]
     malas += [(m[0], f"€{m[1]}") for m in re.finditer(r"(?<![\w,.])(\d[\d.,]*)\s*€", texto)]
     if signos := "".join(dict.fromkeys(re.findall("[«»¿¡]", texto))):
         malas.append((signos, "comillas “ ”, y ? y ! solo al final"))
     return malas
+
+
+def _de_una(texto: str) -> list[tuple[str, str]]:
+    """Un cartel que es una sola palabra fija («PATENTE», «Miércoles»)."""
+    solo = re.sub(r"^\W+|\W+$", "", plano(texto))
+    return [(solo, va)] if (va := DIAS.get(solo) or SOLAS.get(solo)) else []
 
 
 def _de_cifra(valor: str) -> list[tuple[str, str]]:
@@ -114,13 +121,15 @@ def _carteles(raiz: Path) -> list[tuple[str, str]]:
 def en_espanol(raiz: Path) -> list[str]:
     """Las palabras fijas y las cifras en español de un short en inglés, con su lugar y lo que va ahí."""
     guion, palabras = raiz / "guion.md", raiz / "src" / "palabras.ts"
-    textos = [(f"guion.md:{n}", renglon) for n, renglon in
-              enumerate(guion.read_text(encoding="utf-8").splitlines() if guion.exists() else [], 1)]
+    # Por párrafos, con el renglón donde empieza cada uno: «por ciento» puede quedar partido en dos renglones.
+    dicho = guion.read_text(encoding="utf-8") if guion.exists() else ""
+    textos = [(f"guion.md:{dicho.count(chr(10), 0, m.start()) + 1}", " ".join(m[0].split()))
+              for m in re.finditer(r"\S.*(?:\n.*\S.*)*", dicho)]
     if palabras.exists():
         textos.append(("src/palabras.ts", " ".join(json.loads(w) for w in re.findall(
             r'\[\s*("(?:\\.|[^"\\])*")\s*,\s*[\d.]', codigo(palabras)))))
     malas = [(donde, mala) for donde, texto in textos for mala in _de_texto(texto)]
-    malas += [(donde, mala) for donde, texto in _carteles(raiz) for mala in _de_texto(texto) + _de_cifra(texto)]
+    malas += [(donde, mala) for donde, texto in _carteles(raiz) for mala in _de_texto(texto) + _de_una(texto) + _de_cifra(texto)]
     return [f"{donde}: «{dice}» está en español y el video va en inglés: escribe «{va}»" for donde, (dice, va) in malas]
 
 
