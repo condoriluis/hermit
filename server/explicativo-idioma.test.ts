@@ -497,8 +497,95 @@ test('sin `idioma`, o con «es-419», la plantilla sigue escribiendo lo mismo qu
   })
   const explicito = await plantilla(conIconos('es-419'), DICE, marca)
   for (let f = 0; f < 300; f += 10) assert.equal(explicito.cuadro(f), v.cuadro(f))
-  // Los miles con espacio, en español, se quedan quietos: nunca han corrido desde cero.
-  const quieta = { momentos: [{ palabra: DICE.split(' ')[0], tarjeta: { tipo: 'cifra', valor: '31 155' } }] }
-  const q = await plantilla(quieta, DICE, marca)
-  for (const f of [2, 10, 20]) assert.match(q.cuadro(f), />31 155</)
+})
+
+/** Lo que se lee en la cifra de esta tarjeta, a tantos cuadros de que entra: al correr, a mitad y ya quieta. */
+async function cifraEn(idioma: string | undefined, tarjeta: Datos, cuadros = [1, 8, 60]) {
+  const v = await plantilla({ idioma, momentos: [{ palabra: 'The', tarjeta: { tipo: 'cifra', ...tarjeta } }] }, DICE)
+  return cuadros.map((f) => textos(v.cuadro(v.desde[0] + f)).split('|')[0])
+}
+
+test('una cifra acaba siempre como se escribió, y a medio camino lleva sus mismos signos', async () => {
+  const casos: [string | undefined, string, string | null][] = [
+    // El idioma, la escrita, y con qué empieza si corre (null: quieta).
+    [undefined, '$12,500', '$0'],
+    [undefined, '1,234,567', '0'],
+    [undefined, '31 155', '0'],
+    [undefined, '31\u00a0155', '0'],
+    [undefined, '$14.5 M', '$0.0 M'],
+    [undefined, '14,5 %', '0,0 %'],
+    [undefined, '$1,234.50', '$0.00'],
+    [undefined, '10 000,5', '0,0'],
+    [undefined, '600+', '0+'],
+    [undefined, '12500', '0'],
+    [undefined, '-40 °C', '-0 °C'],
+    // Un dígito, un año o lo que no es una cifra; y lo que se puede leer de dos maneras.
+    [undefined, '3,5 %', null],
+    [undefined, '1781', null],
+    [undefined, '24/7', null],
+    [undefined, '0,500', null],
+    [undefined, '007', null],
+    [undefined, '0012', null],
+    [undefined, '12.500', null],
+    [undefined, '1.234.567', null],
+    [undefined, '1,234,5', null],
+    ['en', '$12,500', '$0'],
+    ['en', '12500', '0'],
+    ['en', '1984', null],
+    ['en', '0012', null],
+    ['en', '31 155', null]
+  ]
+  for (const [idioma, valor, empieza] of casos) {
+    const [entra, mitad, final] = await cifraEn(idioma, { valor })
+    assert.equal(final, valor)
+    assert.equal(entra, empieza ?? valor)
+    // A medio camino no hay más letras que en la escrita, ni un signo que no traiga.
+    assert.ok(mitad.length <= valor.length, `${valor}: ${mitad}`)
+    assert.deepEqual(
+      [...mitad].filter((c) => /\D/.test(c) && !valor.includes(c)),
+      []
+    )
+    if (empieza) assert.notEqual(mitad, valor)
+  }
+})
+
+test('con `cuenta`, la cifra corre de su primer número a `valor`, y acaba como se escribió', async () => {
+  const casos: [Datos, string, string][] = [
+    // La tarjeta, con qué empieza y en qué acaba.
+    [{ valor: '$200', cuenta: [0, 200] }, '$0', '$200'],
+    [{ valor: '200', cuenta: [0, 200], prefijo: '$', sufijo: ' al mes' }, '$0 al mes', '$200 al mes'],
+    [{ valor: '$200', cuenta: [0, 200], prefijo: '$' }, '$0', '$200'],
+    [{ valor: '0', cuenta: [200, 0] }, '200', '0'],
+    [{ valor: '$12 500', cuenta: [20000, 12500] }, '$20 000', '$12 500'],
+    [{ valor: '3,5 %', cuenta: [9, 3.5] }, '9,0 %', '3,5 %'],
+    [{ valor: '2026', cuenta: [1990, 2026] }, '1990', '2026'],
+    [{ valor: '-40 °C', cuenta: [20, -40] }, '20 °C', '-40 °C'],
+    [{ valor: '−$1,500', cuenta: [0, -1500] }, '$0', '−$1,500'],
+    [{ valor: '5', cuenta: [-10, 5] }, '-10', '5'],
+    // La de `cuenta` es otra, o `valor` no es una cifra: quieta.
+    [{ valor: '$200', cuenta: [0, 300] }, '$200', '$200'],
+    [{ valor: 'Cero', cuenta: [200, 0] }, 'Cero', 'Cero'],
+    // Sin `valor`, la de `cuenta`, con los signos del idioma.
+    [{ valor: '', cuenta: [0, 12500], prefijo: '$' }, '$0', '$12,500']
+  ]
+  for (const [tarjeta, empieza, acaba] of casos) {
+    // Llega en el cuadro 26 y ahí se queda.
+    const [entra, llega, final] = await cifraEn(undefined, tarjeta, [1, 26, 60])
+    assert.deepEqual([entra, llega, final], [empieza, acaba, acaba])
+  }
+})
+
+test('el titular solo pierde los signos de las puntas de cada palabra', async () => {
+  const titular = async (texto: string, idioma?: string) => {
+    const v = await plantilla({ idioma, titular: texto }, 'uno dos tres cuatro cinco seis siete')
+    return textos(v.cuadro(25)).split('|')
+  }
+  const casos: [string, string[]][] = [
+    ['«Perdió $1.5 millones», dijo.', ['PERDIÓ', '$1.5', 'MILLONES', 'DIJO']],
+    ['¿Sube 3,5? ¡Sí: $12,500!', ['SUBE', '3,5', 'SÍ', '$12,500']],
+    ['A las 10:30, .5 más...', ['A', 'LAS', '10:30', '.5', 'MÁS']],
+    ['EE.UU. a las 5 a.m.', ['EE.UU.', 'A', 'LAS', '5', 'A.M.']]
+  ]
+  for (const [texto, palabras] of casos) assert.deepEqual((await titular(texto)).slice(0, palabras.length), palabras)
+  assert.deepEqual((await titular('The U.S. lost “$1.5M”.', 'en')).slice(0, 4), ['THE', 'U.S.', 'LOST', '$1.5M'])
 })
