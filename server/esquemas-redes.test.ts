@@ -272,7 +272,10 @@ function youtubeDePrueba(t: TestContext, conectado = false) {
   return { api: yt.api, valores: c.valores }
 }
 
-const NO_ES_VIDEO = { status: 400, datos: { error: 'Este archivo no es un video terminado de Hermit.' } }
+const NO_ES_VIDEO = {
+  status: 400,
+  datos: { error: 'Este archivo no es un video terminado de Hermit.', clave: 'youtube.noEsVideo' }
+}
 /** Un borrador como lo guarda «Programar en YouTube» (`YoutubeProgramar.tsx`). */
 const BORRADOR_YT = {
   cardId: 'estilo',
@@ -345,7 +348,7 @@ test('youtube: cada ruta recibe lo que manda su pantalla y contesta lo de siempr
   const subida = { ...video, titulo: 'T', descripcion: 'D', privacidad: 'private', infantil: false, sintetico: false }
   assert.deepEqual(await enviar(api, '/api/youtube/subida', subida), {
     status: 404,
-    datos: { error: 'Este archivo no es un video terminado de Hermit.' }
+    datos: { error: 'Este archivo no es un video terminado de Hermit.', clave: 'youtube.noEsVideo' }
   })
 })
 

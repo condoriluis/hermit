@@ -4,7 +4,7 @@ import { join, resolve, sep } from 'node:path'
 import test, { afterEach, type TestContext } from 'node:test'
 import { ponerIdioma } from '../shared/idioma.ts'
 import { enIdioma } from './textos/index.ts'
-import { anotarError, sinError, subirYoutube, type SubidaYoutube } from './youtube-subida.ts'
+import { anotarError, errorYoutube, sinError, subirYoutube, type SubidaYoutube } from './youtube-subida.ts'
 
 afterEach(() => ponerIdioma('es-419'))
 
@@ -212,4 +212,15 @@ test('una subida que falló en español se lee en inglés, y la de antes de los 
   assert.deepEqual([subida.error, subida.errorDicho], ['fetch failed', undefined])
   sinError(subida)
   assert.equal('error' in subida, false)
+})
+
+test('el 401 lleva la clave con la que las redes saben que la sesión se cayó, en cualquier idioma', async () => {
+  const caida = () => errorYoutube(new Response('{}', { status: 401 })) as Promise<Error & { clave?: string }>
+  const es = await caida()
+  assert.equal(es.message, 'La autorización de YouTube caducó. Vuelve a conectar el canal en Opciones.')
+  assert.equal(es.clave, 'youtube.autorizacionCaducada')
+  ponerIdioma('en')
+  const en = await caida()
+  assert.equal(en.clave, 'youtube.autorizacionCaducada')
+  assert.notEqual(en.message, es.message)
 })
