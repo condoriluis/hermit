@@ -134,6 +134,8 @@ los estilos está en [`FORMATO.md`](../video-base/FORMATO.md).
    giro cae cuando se dice.
 7. **Retoques en el Editor.** Los rótulos, el chat, las cifras, la frase del giro, la tarjeta del hilo y cada línea de
    subtítulos salen editables (palabras y tramo); `scripts/final.py` vuelve a dibujar con lo cambiado.
+   También puede poner su foto o su clip en lugar de uno tuyo (`material`; regla 5 de
+   [`MATERIAL.md`](../video-base/MATERIAL.md)).
 
 El proyecto entregado queda limpio: `hacer.py` borra lo intermedio y deja `fuentes/`, `FUENTES.md`, `guion.md`,
 `escenas.json`, `public/`, `revision/`, la portada y `out/`.

@@ -967,7 +967,8 @@ test('un render por partes que se cortó sigue en la que faltaba, y con otra edi
     mkdirSync(join(casa, 'public'))
     mkdirSync(join(casa, 'out'))
     writeFileSync(join(casa, 'src', 'edicion.json'), JSON.stringify({ duracion: 90, fps: 30, audio: 'sonido.wav?v=1' }))
-    // En lugar de Remotion, una parte es un color con sus cuadros; la tercera falla la primera vez.
+    // En lugar de Remotion, una parte es un color con sus cuadros; la tercera falla la primera vez. Con sus fps a la
+    // salida (`-r`): el `setpts` de FFmpeg 7.0 los pierde y codifica a 25, con unos cuadros perdidos y otros de más.
     const programa = `
 import os, partes, subprocess
 foto = Path(sys.argv[1]) / "public" / "foto.jpg"
@@ -978,13 +979,13 @@ def render(raiz, salida, composicion, cuadros, frames=None):
         falla.pop()
         raise RuntimeError("se cortó")
     hechas.append(frames[0])
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x64:r=30", "-vf", f"trim=start_frame={frames[0]},setpts=PTS-STARTPTS", "-frames:v",
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x64:r=30", "-vf", f"trim=start_frame={frames[0]},setpts=PTS-STARTPTS", "-r", "30", "-frames:v",
                     str(frames[1] - frames[0] + 1), "-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv420p", str(salida)], check=True)
 partes._render, partes.comprobar_disco = render, lambda _: None
 def va():
     try:
         partes.dibujar(dir, dir / "out" / "v.mp4", "X", segundos=1)
-        return partes.cuantos(dir / "out" / "v.mp4")
+        return partes.fallo(dir / "out" / "v.mp4", 90, 30)
     except RuntimeError:
         return "cortado"
 r = [va(), va(), (dir / "out" / "partes").exists()]
@@ -1005,11 +1006,74 @@ def cuadros(*entrada):
     return [[c.strip() for c in l.split(",")][i] for l in x.splitlines() if l[:1] != "#" for i in (2, 5)]
 print(json.dumps([r, hechas, cuadros("-i", str(dir / "out" / "v.mp4")), cuadros("-f", "lavfi", "-i", "testsrc=s=64x64:r=30")]))`
     const [pasos, hechas, unidos, seguidos] = python(programa, casa)
-    assert.deepEqual(pasos, ['cortado', 90, false, 'cortado', 90, 'cortado', 90, 90])
+    assert.deepEqual(pasos, ['cortado', '', false, 'cortado', '', 'cortado', '', ''])
     assert.deepEqual(hechas, [0, 30, 60, 0, 30, 60, 0, 30, 0, 30, 60, 0, 30, 60])
     // Los mismos cuadros, en el mismo instante, que si se dibujara de una vez: ninguno falta ni se repite en las uniones.
     assert.equal(unidos.length, 180)
     assert.deepEqual(unidos, seguidos)
+  } finally {
+    rmSync(casa, { recursive: true, force: true })
+  }
+})
+
+/** Un color con los cuadros y los fps que se pidan. Contarlos no dice a qué fps van. */
+const COLOR = `
+import partes, subprocess
+dir = Path(sys.argv[1])
+def color(video, fps, cuadros=30):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=s=64x64:r={fps}", "-frames:v", str(cuadros), "-c:v", "libx264",
+                    "-pix_fmt", "yuv420p", str(video)], check=True)
+`
+
+test('un render por partes no entrega una parte a otros fps: para y dice cuál, y al seguir solo dibuja lo que falta', {
+  skip: falta
+}, () => {
+  const casa = mkdtempSync(join(tmpdir(), 'hermit-partes-'))
+  try {
+    for (const c of ['src', 'public', 'out']) mkdirSync(join(casa, c))
+    writeFileSync(join(casa, 'src', 'edicion.json'), JSON.stringify({ duracion: 90, fps: 30 }))
+    const programa = `${COLOR}
+def va(fps):
+    hechas, salida = [], dir / "out" / "v.mp4"
+    def render(raiz, parte, composicion, cuadros, frames):
+        hechas.append(frames[0])
+        color(parte, fps(frames[0]))
+    partes._render, partes.comprobar_disco = render, lambda _: None
+    try:
+        partes.dibujar(dir, salida, "X", segundos=1)
+        return ["", hechas, salida.exists()]
+    except SystemExit as e:
+        return [str(e), hechas, salida.exists()]
+print(json.dumps([va(lambda desde: 25 if desde == 30 else 30), va(lambda _: 30)]))`
+    const [mala, seguida] = python(programa, casa)
+    assert.match(mala[0], /^✗ La parte 2 de 3 salió mal: el cuadro 1 está en 0\.040 s y va en 0\.033 s/)
+    assert.deepEqual(mala.slice(1), [[0, 30], false])
+    // La primera ya estaba; la mala, aunque está en su carpeta, se vuelve a dibujar.
+    assert.deepEqual(seguida, ['', [30, 60], true])
+  } finally {
+    rmSync(casa, { recursive: true, force: true })
+  }
+})
+
+test('al unir las partes, si un cuadro no queda en su instante no se entrega el video', { skip: falta }, () => {
+  const casa = mkdtempSync(join(tmpdir(), 'hermit-partes-'))
+  try {
+    const programa = `${COLOR}
+archivos, salida = [dir / f"{k}.mp4" for k in range(3)], dir / "v.mp4"
+for video, fps in zip(archivos, (30, 25, 30)):
+    color(video, fps)
+try:
+    partes.unir(archivos, salida, 90, 30)
+    dice = ""
+except SystemExit as e:
+    dice = str(e)
+hay = salida.exists()
+color(salida, 30, 29)
+print(json.dumps([dice, hay, partes.fallo(salida, 30, 30), partes.fallo(dir / "nada.mp4", 30, 30), partes.fallo(salida, 29, 30)]))`
+    const [dice, hay, ...otros] = python(programa, casa)
+    assert.match(dice, /^✗ El video unido salió mal: el cuadro \d+ está en .+ Las partes siguen en /)
+    assert.equal(hay, false)
+    assert.deepEqual(otros, ['salieron 29 cuadros y son 30', 'no se puede leer', ''])
   } finally {
     rmSync(casa, { recursive: true, force: true })
   }
@@ -1144,4 +1208,11 @@ test('historia real: la card es solo del creador, va en los dos idiomas y tiene 
   )
   assert.deepEqual([card.etapas?.at(-1)?.nombre, card.lote], ['Portada', { prefijo: 'historia-' }])
   assert.ok(card.voz)
+})
+
+test('historia real: la caja que mueve la cámara de un clip está desde que se arma la línea, no desde que el clip entra', () => {
+  // Dentro del `Sequence` no existía aún, y el mismo cuadro salía con cámara o sin ella según dónde empezara el render.
+  const tsx = readFileSync(join(SKILL, 'plantilla', 'src', 'Historia.tsx'), 'utf8')
+  const caja = tsx.indexOf('<div className="his-clip">')
+  assert.ok(caja > 0 && caja < tsx.indexOf('<Sequence from={v.f0}'))
 })

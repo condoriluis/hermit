@@ -133,7 +133,9 @@ que se perdió, no el tema.
 
 Cada letra, rótulo, documento y línea de subtítulos es una capa con sus palabras y su tramo; cada foto y clip, su fila de
 material; y la voz, la música y cada efecto, su pista. Lo que cambie el usuario queda en `public/edicion.json`, y su
-«Renderizar» (`scripts/final.py`) vuelve a dibujar con ello. Para cambiar una foto, su ruta en `momentos.json` y `hacer.py`.
+«Renderizar» (`scripts/final.py`) vuelve a dibujar con ello. También puede poner
+su foto o su clip en lugar de uno tuyo (`material`; regla 5 de [`MATERIAL.md`](../video-base/MATERIAL.md)), menos en un
+documento fotografiado: su frase va marcada en ese papel. Tú, para cambiar una foto, su ruta en `momentos.json` y `hacer.py`.
 
 ## Lo que hay dentro
 

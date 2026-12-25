@@ -32,6 +32,8 @@ sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
 
+import cambiados  # noqa: E402
+import plantilla  # noqa: E402
 from bancos import Falla, bajar_a, fuentes_md, resolver, traer_items  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
@@ -699,6 +701,7 @@ def main() -> None:
 
     # 4. La edición
     reloj.paso("edición…")
+    plantilla.al_dia(PROYECTO, SKILL, "Reddit.tsx")
     piel = publico / "assets" / "reddit"
     (piel / "fonts").mkdir(parents=True, exist_ok=True)
     for src in (SKILL / "assets" / "fonts").iterdir():
@@ -709,6 +712,8 @@ def main() -> None:
     subs = grupos_de_lineas([(a, b, t.upper()) for a, b, t in palabras_tiempo(segmentos, 0.0)], estilo, medir, alto)
     de_escenas.armar(datos, escenas, archivos, PROYECTO, ancho, alto, total, duracion=duracion, post=datos.get("post"), subs=subs,
                      sonido=pistas(voz, total, suyos=efectos))
+    # Las fotos y los clips que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.
+    cambiados.al_dia(PROYECTO)
 
     # 5. El render, sin sonido, y el sonido pegado después (como en los demás estilos del motor)
     reloj.paso("render…")

@@ -26,7 +26,8 @@ Cada capa se escribe con el ayudante del contrato (`declaracion.py`): su `pieza`
 
 `editables=True` lo pasa el director de un estilo cuya plantilla lee lo que el Editor cambió en sus capas
 (`public/edicion.json` → `capas`, Spec 15.P): sus textos, tarjetas y subtítulos salen con `editable: true`. Sin él,
-como antes: el Editor las muestra de solo lectura.
+como antes: el Editor las muestra de solo lectura. `hueco` en una capa de material (`declaracion.con_huecos`) deja que el
+Editor cambie su foto o su clip; lo que hay de cada uno va en `Comp.huecos`.
 """
 import html as _html
 import sys
@@ -57,28 +58,30 @@ class Comp:
         self.editables = editables
         self.capa = f"{cid}-layer"
         self.els, self.vids, self.js, self.pre, self.css, self.escenas = [], [], [], [], [], []
+        self.huecos = {}
         self.n = 0
 
     def uid(self, p="e"):
         self.n += 1
         return f"{p}{self.n}"
 
-    def clip(self, t0, t1, inner, z, cls=None, style="", pieza="capa"):
+    def clip(self, t0, t1, inner, z, cls=None, style="", pieza="capa", hueco=None):
         """Una capa de HTML (texto, foto con paneo, tarjeta, subtítulo) visible entre t0 y t1."""
         cid = self.uid("c")
         editable = self.editables and declaracion.tipo_de(pieza) in declaracion.EDITABLES
         self.els.append(declaracion.capa(cid, round(t0 * self.fps), round(t1 * self.fps), inner, pieza=pieza, z=z,
-                                         cls=cls or self.capa, style=style, editable=editable))
+                                         cls=cls or self.capa, style=style, editable=editable, hueco=hueco))
         return cid
 
-    def video(self, t0, t1, src, media_start_s, z, velocidad=1.0, filtro="", style="", pieza="material"):
+    def video(self, t0, t1, src, media_start_s, z, velocidad=1.0, filtro="", style="", pieza="material",
+              hueco=None):
         """Un clip de video: `src` relativo a public/, `media_start_s` el segundo de entrada, `velocidad` su
         cámara lenta/apuro (0.6 = lenta) y `filtro` un filtro CSS que se aplica solo al medio (el `look` de una escena
         de crimen; el grano y la viñeta del ambiente quedan fuera)."""
         vid = self.uid("v")
         self.vids.append(declaracion.material(vid, round(t0 * self.fps), round(t1 * self.fps), src=src,
                                               desde=round(media_start_s * self.fps), velocidad=velocidad,
-                                              filtro=filtro, pieza=pieza, z=z, cls=self.capa, style=style))
+                                              filtro=filtro, pieza=pieza, z=z, cls=self.capa, style=style, hueco=hueco))
         return vid
 
     def escena(self, nombre, t0, t1):
@@ -102,5 +105,7 @@ class Comp:
                "escenas": sorted(self.escenas, key=lambda e: e["f0"]), "audio": audio}
         if sonido:
             doc["sonido"] = sonido
+        if self.huecos:
+            doc["huecos"] = self.huecos
         # Temporal y reemplazo: el motor en vivo relee el archivo en cuanto cambia y no debe verlo a medias.
         declaracion.escribir(path, doc)

@@ -12,6 +12,7 @@ import type { ServerResponse } from 'node:http'
 import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
 import { leerEstudio } from '../../shared/contexto-estudio.ts'
+import { principalDe } from '../../shared/elencos.ts'
 import { errorDe, mensaje } from '../../shared/errores.ts'
 import { dos } from '../../shared/formato.ts'
 import { paraMandar, salidaDe, sinSalidasLargas } from '../../shared/historial.ts'
@@ -57,6 +58,12 @@ function conIdiomaDePieza(card: Card, input: z.infer<typeof Crear>) {
   return { idioma, text: [sinLineaIdioma(input.text), lineaIdioma(idioma)].filter(Boolean).join('\n\n') }
 }
 
+/** La skill de un hilo nuevo: la de la card o, si es la de un elenco, la de su principal (`shared/elencos.ts`). */
+const skillDe = (cards: Card[], card: Card) => {
+  const nombre = principalDe(cards, card.id)?.skill ?? card.skill
+  return nombre ? skillRef(nombre) : undefined
+}
+
 /** Un lote (`AppNuevo.tsx`): lo mismo, con un enlace por video. */
 const Lote = Crear.extend({ enlaces: z.array(z.string()) })
 
@@ -96,10 +103,10 @@ export function rutasSesionesCrear(c: Contexto): Ruta[] {
         })
         // La ruta completa, no solo el nombre: la carpeta no depende de dónde esté parado el agente.
         const text = [pide, nueva && `Carpeta: ${join(card.cwd, nueva)}`].filter(Boolean).join('\n\n')
-        c.sessions.send(meta.id, text, card.skill ? skillRef(card.skill) : undefined, input.images)
+        c.sessions.send(meta.id, text, skillDe(c.cards(), card), input.images)
         // El primer mensaje recortado se cambia por un título corto cuando llega, como un renombrado. Nadie lo espera; si
         // falla, o mientras alguien le puso otro nombre, se queda el que tiene. Sin las líneas que añade la app.
-        const pedido = escrito.replace(/^(Formato|Subagentes): .*$/gm, '').trim()
+        const pedido = escrito.replace(/^(Formato|Subagentes|Elenco): .*$/gm, '').trim()
         if (!titulo && pedido && proveedorDe(input.model) === 'claude')
           void tituloCorto(pedido)
             .then((corto) => corto && c.sessions.meta(meta.id)?.title === title && c.sessions.rename(meta.id, corto))
@@ -140,7 +147,7 @@ export function rutasSesionesCrear(c: Contexto): Ruta[] {
         const metas = c.sessions.crearLote(
           { cardId, model, effort, cwd: card.cwd, ...(idioma && { idioma }) },
           videos,
-          card.skill ? skillRef(card.skill) : undefined,
+          skillDe(c.cards(), card),
           input.images
         )
         send(res, 200, metas)

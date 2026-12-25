@@ -157,6 +157,10 @@ export const es = {
   sinSonido: 'Ese sonido no está.',
   medioNoVale:
     'Sube un video (.mp4, .mov, .webm), una foto (.png, .jpg, .webp) o un audio (.mp3, .wav, .m4a, .ogg, .aac, .flac) de verdad, de menos de 100 MB.',
+  // server/recortes/rutas-medios.ts y exportar.ts: una foto o un clip en lugar de uno del estilo
+  materialNoVale: 'Pon una foto (.png, .jpg, .webp) o un video (.mp4, .mov, .webm) de verdad, de menos de 100 MB.',
+  faltaMaterial: (nombres: string) =>
+    `Falta un archivo que pusiste en el video: ${nombres}. Elige otro en el Editor o restaura el del estilo.`,
   sinEsaImagen: 'Esa imagen ya no está en «Mis imágenes».',
   sinEseMedio: 'Ese medio ya no está en la biblioteca.',
   gruposDeSonido: {

@@ -49,7 +49,7 @@ No llames a `render`: se niega mientras trabajas en la carpeta. Exporta el usuar
 
 ## Lo que el MCP no cambia
 
-**En un video de clips** (`frutinovela`, `devnovela`, `video-clips`) cambia los cortes, el orden, los textos y los
+**En un video de clips** (`novela-clips`, `video-clips`) cambia los cortes, el orden, los textos y los
 subtítulos. No cambia lo que se ve ni lo que se dice dentro de un clip. Las palabras de un texto, solo reemplazándolo
 entero: `addText` con su mismo `id` pierde su `fuente` y su `tamano`.
 

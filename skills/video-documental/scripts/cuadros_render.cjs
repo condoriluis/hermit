@@ -9,6 +9,7 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { esAlfa, filtroDe } = require("../../video-base/scripts/con_material.cjs");
 
 function ffmpeg(args) {
   return new Promise((listo, falla) => {
@@ -28,12 +29,14 @@ module.exports = async ({ serveUrl, raiz }) => {
     const origen = path.join(raiz, "public", v.src.split("?")[0]);
     const carpeta = path.join(destino, v.id);
     fs.mkdirSync(carpeta, { recursive: true });
-    const alfa = /\.webm$/i.test(origen);
+    const alfa = esAlfa(v);
     const ext = alfa ? "png" : "jpg";
+    const color = await filtroDe(v, origen);
     await ffmpeg([
       // El alfa de un VP9 solo sale con libvpx; el decodificador de FFmpeg lo tira.
       ...(alfa ? ["-c:v", "libvpx-vp9"] : []),
-      "-ss", (v.desde / datos.fps).toFixed(4), "-i", origen, "-frames:v", String(n), "-threads", "2",
+      "-ss", (v.desde / datos.fps).toFixed(4), "-i", origen,
+      "-vf", `null${color}`, "-frames:v", String(n), "-threads", "2",
       ...(alfa ? [] : ["-q:v", "3"]), "-start_number", "0", path.join(carpeta, `%05d.${ext}`),
     ]);
     // Si el clip se acaba antes que su tramo, su último cuadro se queda (como hacía el video).

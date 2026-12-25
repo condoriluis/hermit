@@ -353,7 +353,101 @@ export type OverlayTexto = {
   lugar?: string
   /** Lo que el servidor midió al abrir: no cabe ni con la letra mínima (`noCabeLaFila`). */
   noCabe?: boolean
+  /** De un material (`ref`) que se puede cambiar por otro archivo (issue 662): el id de su hueco. Un clip que sale en
+   *  varias tomas son varias filas con el mismo hueco: cambian juntas (`cambiarMaterial`). */
+  hueco?: string
+  /** Ese hueco es de una foto: un clip no vale. */
+  soloFoto?: boolean
+  /** El archivo de la persona que va en su lugar. Sin él, el del estilo. */
+  material?: MaterialCambiado
+  /** El archivo de `material` ya no está: el monitor enseña el del estilo y no se exporta hasta elegir otro. */
+  falta?: boolean
+  /** El nombre de un archivo de la persona que se quedó sin sitio: el agente cambió lo que había aquí. */
+  sinSitio?: string
 }
+
+/**
+ * El archivo que la persona puso en lugar de una foto o un clip del estilo (`public/edicion.json` → `material`, por el id
+ * de su hueco): una copia en `public/tuyo/`, con lo que mide ya girada como se ve. `x` e `y` (0 a 1) dicen qué parte
+ * queda dentro, y `zoom` (1 a 3) la acerca; siempre llena su sitio. `desde` es el segundo en que empieza un clip.
+ * `unico`: el archivo del estilo salía una sola vez, así que el cambio lo sigue si el agente mueve su escena.
+ */
+export type MaterialCambiado = {
+  src: string
+  tipo: 'foto' | 'clip'
+  nombre: string
+  x: number
+  y: number
+  zoom: number
+  desde?: number
+  ancho?: number
+  alto?: number
+  dura?: number
+  unico?: boolean
+}
+/** Un hueco como lo declara el director en `src/edicion.json` → `huecos`. */
+export type HuecoDeclarado = { tipo?: unknown; ref?: unknown; fuente?: unknown }
+
+/** Las copias que hace Hermit en `public/tuyo/`, por el contenido: las únicas que dibuja la plantilla. */
+const FOTO_TUYA = /^tuyo\/medio-[0-9a-f]{16}\.(png|jpe?g|webp)$/
+const CLIP_TUYO = /^tuyo\/medio-[0-9a-f]{16}\.(mp4|mov|webm)$/
+
+/** Un material cambiado, con solo lo que vale. Es la regla de la plantilla (`plantilla/src/material.ts`). */
+export function normalizarMaterial(v: unknown): MaterialCambiado | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined
+  const o = v as Record<string, unknown>
+  const src = typeof o.src === 'string' ? o.src : ''
+  const tipo =
+    o.tipo === 'foto' && FOTO_TUYA.test(src) ? 'foto' : o.tipo === 'clip' && CLIP_TUYO.test(src) ? 'clip' : undefined
+  if (!tipo) return undefined
+  const entre = (k: string, min: number, max: number, si: number) =>
+    typeof o[k] === 'number' && Number.isFinite(o[k]) ? clamp(Math.round((o[k] as number) * 1000) / 1000, min, max) : si
+  const medida = (k: 'ancho' | 'alto' | 'dura') => (entre(k, 0, 86400, 0) > 0 ? { [k]: entre(k, 0, 86400, 0) } : {})
+  return {
+    src,
+    tipo,
+    nombre: (typeof o.nombre === 'string' && o.nombre.trim() ? o.nombre.trim() : src.slice(5)).slice(0, 120),
+    x: entre('x', 0, 1, 0.5),
+    y: entre('y', 0, 1, 0.5),
+    zoom: entre('zoom', 1, 3, 1),
+    ...(tipo === 'clip' ? { desde: entre('desde', 0, 86400, 0) } : {}),
+    ...medida('ancho'),
+    ...medida('alto'),
+    ...(tipo === 'clip' ? medida('dura') : {}),
+    ...(o.unico === true ? { unico: true } : {})
+  }
+}
+
+/** De qué archivo del estilo es un hueco: lo que va antes del guion. Lo de después, de qué momento del video. */
+export const archivoDelHueco = (id: string) => id.split('-')[0]
+
+/**
+ * El cambio de cada hueco de ahora, y con qué `clave` está guardado: la del hueco o, si su archivo sale una sola vez y
+ * el cambio se hizo también así (`unico`), la que tenía antes de que el agente moviera su escena. Uno que no se sabe de
+ * cuál es no se aplica a ninguno. Es la regla de la plantilla (`cambiosDe` de `plantilla/src/material.ts`).
+ */
+export function materialVigente(
+  huecos: Record<string, HuecoDeclarado>,
+  material: Record<string, unknown>
+): Record<string, { clave: string; cambio: MaterialCambiado }> {
+  const ids = Object.keys(huecos)
+  const out: Record<string, { clave: string; cambio: MaterialCambiado }> = {}
+  const delMismo = (lista: string[], id: string) => lista.filter((x) => archivoDelHueco(x) === archivoDelHueco(id))
+  for (const id of ids) {
+    let clave = Object.hasOwn(material, id) ? id : undefined
+    if (!clave && delMismo(ids, id).length === 1) {
+      const suyos = delMismo(Object.keys(material), id).filter((x) => normalizarMaterial(material[x])?.unico)
+      if (suyos.length === 1) clave = suyos[0]
+    }
+    const cambio = clave ? normalizarMaterial(material[clave]) : undefined
+    if (clave && cambio && !(cambio.tipo === 'clip' && huecos[id]?.tipo === 'foto')) out[id] = { clave, cambio }
+  }
+  return out
+}
+
+/** Los segundos que le faltan a un clip de la persona para llenar un hueco de `largo` segundos (0: alcanza). */
+export const leFaltan = (m: MaterialCambiado, largo: number) =>
+  m.tipo === 'clip' && m.dura ? Math.max(0, Math.round((largo - (m.dura - (m.desde ?? 0))) * 10) / 10) : 0
 
 /**
  * Los tipos de capa que entiende el Editor en la declaración de un estilo (`src/edicion.json`, Spec 15.O): el contrato
@@ -400,7 +494,8 @@ export function tipoDePieza(pieza: unknown): TipoCapa | undefined {
 
 /**
  * Las capas que el Editor deja editar (Spec 15.P): sus palabras y su tramo. Una capa lo es si la declaración la marca
- * `editable` —su estilo lee lo cambiado al dibujarla— y es de uno de estos tipos; el material y el adorno, nunca.
+ * `editable` —su estilo lee lo cambiado al dibujarla— y es de uno de estos tipos. El adorno, nunca; de un material no se
+ * edita el texto ni el tramo: se cambia su archivo, si declara un `hueco` (`MaterialCambiado`).
  */
 export const TIPOS_EDITABLES: readonly TipoCapa[] = ['texto', 'tarjeta', 'subtitulo']
 
@@ -630,6 +725,7 @@ export function cambioDeCapa(v: unknown): CambioDeCapa | undefined {
 
 /** Si una fila editable ya no es como la hizo el estilo (sus palabras o su tramo): la marca «cambiada» del Editor. */
 export function capaCambiada(f: OverlayTexto | SubtituloItem | undefined): boolean {
+  if (f && 'hueco' in f && f.hueco) return !!f.material
   if (!f?.editable || !f.estilo) return false
   if ('inicio' in f) {
     const e = f.estilo as NonNullable<SubtituloItem['estilo']>
@@ -1891,6 +1987,19 @@ function editableDe(
   }
 }
 
+/** Lo de un material que se puede cambiar (issue 662) en una fila `ref`: su hueco y el archivo que va en su lugar. */
+function materialDe(o: Record<string, unknown>): Partial<OverlayTexto> {
+  if (o.capa !== 'material' || typeof o.hueco !== 'string' || !o.hueco) return {}
+  const material = normalizarMaterial(o.material)
+  return {
+    hueco: o.hueco,
+    ...(o.soloFoto === true ? { soloFoto: true } : {}),
+    ...(material ? { material } : {}),
+    ...(material && o.falta === true ? { falta: true } : {}),
+    ...(typeof o.sinSitio === 'string' && o.sinSitio ? { sinSitio: o.sinSitio.slice(0, 120) } : {})
+  }
+}
+
 /** Lo de una línea de subtítulos editable (Spec 15.P): su marca y la versión del estilo. */
 function lineaEditable(
   o: Record<string, unknown>
@@ -1986,7 +2095,7 @@ export function normalizarTextos(crudo: unknown): OverlayTexto[] {
       ...(fuente ? { fuente } : {}),
       ...(o.ref === true ? { ref: true } : {}),
       ...(o.ref === true && (o.capa === 'tarjeta' || o.capa === 'material') ? { capa: o.capa } : {}),
-      ...(o.ref === true ? editableDe(o) : {})
+      ...(o.ref === true ? { ...editableDe(o), ...materialDe(o) } : {})
     })
     if (o.ref === true) refs++
     else propios++

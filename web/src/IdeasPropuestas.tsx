@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { deInicio, principalDe } from '../../shared/elencos'
 import { esVertical, IDEAS_CARD, sinInvestigar, TU_CANAL, TU_INSTAGRAM, urlVertical, veces } from '../../shared/ideas'
 import type { Card, CanalCompleto, EnVivo, Idea, IdeaElegida, SessionMeta, VideoYT } from '../../shared/types'
 import { esDeVideo } from '../../shared/types'
@@ -281,7 +282,7 @@ function Anteriores({ d, corriendo, onCambio }: { d: CanalCompleto; corriendo: b
 }
 
 /** Las cards con que se puede hacer una idea: las de video (`produce: 'video'`), que hacen los dos formatos (`Formato:` del brief). */
-const estilos = (cards: Card[]) => cards.filter(esDeVideo)
+const estilos = (cards: Card[]) => deInicio(cards).filter(esDeVideo)
 
 /**
  * Lo que recibe la card al hacer una idea. Sin enlaces: con dos o más, El Diff ofrecería un video por enlace. Por eso la
@@ -339,7 +340,8 @@ function IdeaVista(props: {
   const cardDe = (id?: string) => props.cards.find((c) => c.id === id)
   const vertical = esVertical(d.canal)
   // El estilo que Claude sugiere va primero.
-  const conQue = estilos(props.cards).sort((a, b) => Number(b.id === idea.estilo) - Number(a.id === idea.estilo))
+  const sugerida = principalDe(props.cards, idea.estilo)?.id
+  const conQue = estilos(props.cards).sort((a, b) => Number(b.id === sugerida) - Number(a.id === sugerida))
 
   const elegir = (estado: IdeaElegida['estado'] | null, cardId?: string) =>
     api(`/api/ideas/${d.canal.id}/elegir`, { ideaId: idea.id, estado, cardId })
@@ -498,9 +500,9 @@ function IdeaVista(props: {
             {conQue.map((c) => (
               <button
                 key={c.id}
-                className={c.id === idea.estilo ? 'btn-card sugerido' : 'btn-card'}
+                className={c.id === sugerida ? 'btn-card sugerido' : 'btn-card'}
                 onClick={() => hacerCon(c)}
-                title={`${c.id === idea.estilo ? 'El estilo que sugiere Claude para esta idea. ' : ''}Abre un hilo nuevo de ${c.title} con la idea ya escrita, para revisarla antes de mandarla`}
+                title={`${c.id === sugerida ? 'El estilo que sugiere Claude para esta idea. ' : ''}Abre un hilo nuevo de ${c.title} con la idea ya escrita, para revisarla antes de mandarla`}
               >
                 <Icon icon={c.icon ?? '✦'} /> {c.title}
               </button>

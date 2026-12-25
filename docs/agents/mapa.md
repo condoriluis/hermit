@@ -92,6 +92,11 @@ Este es el mapa:
   `server/reglas-repo.test.ts` comprueba que ningún glob cuente un borrador. Los estilos que cada quien hace con la card
   «Nuevo estilo» (skill `crear-estilo`) van en `data/tus-cards.json` y `skills/<id>`, que ninguna actualización toca. Son
   las únicas que la venta deja borrar (`tuya`); la skill sale a `data/skills-tuyas` (`guardarSkillTuya`).
+- `elencos` de una card (`shared/elencos.ts`): el mismo estilo con personajes de distinta clase, a elegir en el compositor
+  (línea `Elenco:` del mensaje, `<skill>/elencos/<id>.md`). «Novela» (`novela-clips`) tiene tres. Un elenco con `card` trabaja
+  con esa otra card (`frutinovela`, `devnovela`), que sigue entera, con su id, su carpeta y sus videos, pero no sale en las
+  listas: en ellas la representa la principal (`deInicio`, `principalDe`), y su galería, sus redes y su cuenta de hilos van
+  juntas (`familiaDe`). Un elenco nuevo es otro archivo y otra línea en `cards.json`; `card`, solo si ya había una.
 - Lo que el estudio ve en vivo: `server/claude.ts` saca los borradores de lo que escribe el agente (Write y los heredocs
   de Bash), el WebSocket los lleva a `web/src/App.tsx` y `Etapas.tsx` los dibuja.
 - El estudio de video (`web/src/Estudio.tsx`): toda card cuyas etapas tengan `fase` se ve igual, con las cinco fases

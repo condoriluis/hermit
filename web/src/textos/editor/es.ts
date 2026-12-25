@@ -92,6 +92,27 @@ export const es = {
     material: 'Material',
     subtitulo: 'Subtítulo'
   },
+  // Editor.tsx: una foto o un clip del estilo, que se cambia por otro
+  materialDeFoto: 'Es una foto del estilo: puedes poner otra. En este sitio solo va una foto.',
+  materialDeClip: 'Es un clip del estilo: puedes poner otro, o una foto.',
+  materialCambiado: 'Pusiste el tuyo en su lugar.',
+  materialRestaurar: 'Restaurar el del estilo',
+  materialComputadora: 'De la computadora',
+  materialMisImagenes: 'De Mis imágenes',
+  materialElegirAyuda: 'La que elijas va en lugar de la del estilo.',
+  materialAcercar: 'Zoom',
+  materialX: 'Horizontal',
+  materialY: 'Vertical',
+  materialDesde: 'Empieza en el segundo',
+  materialSoloFoto: 'En este sitio solo va una foto.',
+  materialPesaMucho: 'Pesa más de 100 MB.',
+  materialOtroMomento: 'El mismo archivo sale en otro momento del video: ese no cambia.',
+  materialCorto: (s: string) =>
+    `A este clip le faltan ${s} s para llenar su sitio: al final se queda en su último cuadro.`,
+  materialFalta: (nombre: string) =>
+    `Falta el archivo «${nombre}»: el video no se exporta sin él. Elige otro o restaura el del estilo.`,
+  materialSinSitio: (nombre: string) =>
+    `«${nombre}», que habías puesto, ya no se usa aquí: el agente cambió lo que reemplazaba. Ponlo otra vez si lo quieres.`,
   avisoNoCabe: 'Este texto no cabe: acórtalo',
   avisoSeTapa: 'Se tapa con otra capa',
   faltaSuArchivo: 'Falta su archivo',

@@ -13,6 +13,7 @@ de una vez (temporal y reemplazo), porque el motor en vivo relee el archivo en c
     d.material("v2", 30, 96, src="clips/a.mp4", desde=15)
     d.escribir("src/edicion.json", doc)
 """
+import hashlib
 import sys
 from pathlib import Path
 
@@ -60,15 +61,20 @@ def _de_tipo(nombre, tipo):
     return p
 
 
-def capa(id, f0, f1, html, *, pieza, z=0, cls="", style="", editable=False):
+def capa(id, f0, f1, html, *, pieza, z=0, cls="", style="", editable=False, hueco=None):
     """Una capa de HTML visible del cuadro `f0` al `f1`: el tipo sale de su `pieza`. `editable` la marca como editable
-    en el Editor (solo un tipo de `EDITABLES`, y solo si el render del estilo lee `capas`); sin ella, no lleva la clave."""
+    en el Editor (solo un tipo de `EDITABLES`, y solo si el render del estilo lee `capas`); sin ella, no lleva la clave.
+    `hueco`: el de la foto que el Editor puede cambiar (`huecos`), que lleva también su `<img>` (`marca_de`)."""
     p = nombre_de_pieza(pieza)
     c = {"id": id, "f0": int(f0), "f1": int(f1), "z": z, "cls": cls, "style": style, "html": html, "pieza": p}
     if editable:
         if PIEZAS[p] not in EDITABLES:
             raise ValueError(f"una capa de tipo {PIEZAS[p]} no es editable")
         c["editable"] = True
+    if hueco:
+        if PIEZAS[p] != "material" or marca_de(hueco) not in html:
+            raise ValueError(f"el hueco {hueco} va en una capa de material, con su marca en el <img>")
+        c["hueco"] = hueco
     return c
 
 
@@ -93,17 +99,84 @@ def adorno(id, f0, f1, html, *, pieza="adorno", **kw):
 
 
 def material(id, f0, f1, *, html=None, src=None, desde=0, velocidad=None, filtro=None, pieza="material", z=1,
-             cls="", style=""):
+             cls="", style="", hueco=None):
     """Una imagen o un clip. Con `html`, una capa (la imagen va en su `<img src>`); con `src`, un video de `videos[]`
-    (relativo a public/, con su cuadro de entrada `desde`, su `velocidad` y su `filtro` CSS)."""
+    (relativo a public/, con su cuadro de entrada `desde`, su `velocidad` y su `filtro` CSS). `hueco`: el suyo, si el
+    Editor puede cambiarlo; un clip en varias tomas lleva el mismo en todas."""
     p = _de_tipo(pieza, "material")
     if (html is None) == (src is None):
         raise ValueError("un material lleva html (imagen) o src (clip), uno de los dos")
     if html is not None:
-        return capa(id, f0, f1, html, pieza=p, z=z, cls=cls, style=style)
+        return capa(id, f0, f1, html, pieza=p, z=z, cls=cls, style=style, hueco=hueco)
     return {"id": id, "f0": int(f0), "f1": int(f1), "z": z, "cls": cls, "style": style, "src": src,
             "desde": int(desde), "velocidad": velocidad if velocidad and velocidad != 1 else None,
-            "filtro": filtro or None, "pieza": p}
+            "filtro": filtro or None, "pieza": p, **({"hueco": hueco} if hueco else {})}
+
+
+def marca_de(hueco):
+    """El atributo del `<img>` de un hueco, para escribirlo justo tras `<img`; vacío si no lo hay."""
+    return f' data-hueco="{hueco}"' if hueco else ""
+
+
+def _corta(*partes, n):
+    h = hashlib.sha1()
+    for p in partes:
+        h.update(p if isinstance(p, bytes) else str(p).encode("utf-8"))
+        h.update(b"\0")
+    return h.hexdigest()[:n]
+
+
+def huecos(usos):
+    """
+    Los huecos de un video: cada foto y cada clip que el Editor deja cambiar (`public/edicion.json` → `material`). `usos`
+    son sus apariciones, en orden: {"tipo": "foto" | "clip", "ref", "lugar", "fuente", "archivo"}. Devuelve el id de cada
+    uso y lo que va en `huecos` de la declaración.
+
+    El id es `<archivo>-<momento>`: de qué archivo es (su `ref` y, de uno del proyecto, `archivo`, lo que trae dentro) y
+    dónde va (`lugar`: la palabra o el segundo que ancla su escena). Así un cambio del usuario sigue en su sitio aunque el
+    agente ponga o quite otras escenas, y no cae en una foto que el agente cambió después. Si el mismo archivo va dos veces
+    en el mismo momento no se sabe cuál es cuál: su id cuenta también cuántas son, y si eso cambia el del usuario no se
+    aplica a ninguna.
+    """
+    bases = []
+    for u in usos:
+        dentro = b""
+        if u.get("archivo"):
+            h = hashlib.sha1()
+            with open(u["archivo"], "rb") as f:
+                while bloque := f.read(1 << 20):
+                    h.update(bloque)
+            dentro = h.digest()
+        bases.append(f"{_corta(u['tipo'], u['ref'], dentro, n=8)}-{_corta(u['lugar'], n=6)}")
+    ids, doc = [], {}
+    for k, (u, base) in enumerate(zip(usos, bases)):
+        total = bases.count(base)
+        ids.append(base if total == 1 else f"{base}-{bases[:k + 1].count(base)}x{total}")
+        doc[ids[-1]] = {"tipo": u["tipo"], "ref": str(u["ref"]), "fuente": u["fuente"]}
+    return ids, doc
+
+
+def con_huecos(proyecto, escenas, lugar, es_local, archivos):
+    """
+    El `material` de cada escena con el `hueco` de cada cosa, y los `huecos` de la declaración: `({k: [items]}, huecos)`.
+    Sin una plantilla que los lea (`src/material.ts`) no hay ninguno, y el Editor los enseña de solo lectura. `lugar(e)` es
+    el ancla de una escena; `archivos[k]`, sus archivos; la `fuente` es su fila de `FUENTES.md` (`traer_items`).
+    """
+    suyos = {k: [dict(i) for i in e.get("material") or []] for k, e in enumerate(escenas)}
+    if not (Path(proyecto) / "src" / "material.ts").exists():
+        return suyos, {}
+    usos, items = [], []
+    for k, e in enumerate(escenas):
+        for j, (item, archivo) in enumerate(zip(suyos[k], archivos[k] if k < len(archivos) else [])):
+            tipo = "clip" if "clip" in item else "foto"
+            ref = str(item[tipo]).strip()
+            usos.append({"tipo": tipo, "ref": ref, "lugar": lugar(e), "fuente": f"e{k + 1}-{j + 1}",
+                         "archivo": Path(proyecto) / archivo if es_local(ref) else None})
+            items.append(item)
+    ids, doc = huecos(usos)
+    for item, id in zip(items, ids):
+        item["hueco"] = id
+    return suyos, doc
 
 
 # Lo que ocupa cada carácter, en em, con la fuente de cada estilo: un poco más que el promedio de una frase en
