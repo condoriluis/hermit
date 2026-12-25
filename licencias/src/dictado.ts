@@ -22,8 +22,9 @@
  * `DICTADO_MINUTOS` (30 si no se pone) es el tope de cada quien al día (UTC); el creador no tiene. Sin llaves, nadie dicta.
  */
 import type { PanelDictado } from '../../shared/types.ts'
-import { type Env, Rechazo, delCreador, json, type Fila } from './comun.ts'
+import { type Env, Rechazo, delCreador, errorDe, json, rechazo, type Fila } from './comun.ts'
 import { apoya, vigencia, CLAVE, EQUIPO } from './licencias.ts'
+import type { Idioma } from './textos.ts'
 
 const PROYECTOS = 'https://api.deepgram.com/v1/projects'
 const VIVO =
@@ -39,7 +40,6 @@ const DIAS_PANEL = 30
 export const NOMBRE_LLAVE = /^DEEPGRAM_API_KEY(?:_(\d+))?$/
 /** Lo que contesta Deepgram cuando la llave ya no sirve: sin saldo, o revocada o sin permiso. */
 const AGOTADA = new Set([401, 402, 403])
-export const SOLO_APOYO = 'El dictado es para quien apoya a Hermit. Apóyalo en Opciones → Apoyo.'
 
 export const dia = (ahora: number) => new Date(ahora).toISOString().slice(0, 10)
 /** El tope de cada quien al día, en segundos. */
@@ -90,10 +90,9 @@ export interface Uso {
 }
 
 /** Por qué no puede dictar ahora, o nada si puede. */
-export function impedimento(uso: Uso, tope: number, creador: boolean, ahora: number): string | undefined {
-  if (uso.abierto && ahora - uso.abierto < ABIERTO_MS) return 'Ya tienes un dictado en curso.'
-  if (!creador && uso.segundos >= tope)
-    return `Ya dictaste los ${Math.round(tope / 60)} minutos de hoy. Mañana tienes otros ${Math.round(tope / 60)}.`
+export function impedimento(uso: Uso, tope: number, creador: boolean, ahora: number): Rechazo | undefined {
+  if (uso.abierto && ahora - uso.abierto < ABIERTO_MS) return rechazo(429, 'dictadoEnCurso')
+  if (!creador && uso.segundos >= tope) return rechazo(429, 'dictadoTope', Math.round(tope / 60))
 }
 
 /** El proyecto de Deepgram de cada llave (por su id): no cambia, así que se pregunta una vez por Worker. */
@@ -215,12 +214,7 @@ export async function abrirDeepgram(
     const ws = await intentar(l)
     if (ws) return ws
   }
-  throw new Rechazo(
-    503,
-    lleno
-      ? 'El dictado está lleno ahora mismo. Intenta en un momento.'
-      : 'El dictado no está disponible ahora. Intenta más tarde.'
-  )
+  throw rechazo(503, lleno ? 'dictadoLleno' : 'dictadoNoDisponible')
 }
 
 /** Una fila de `dictado_uso` con el correo de quien dictó (ninguno para el creador). */
@@ -306,9 +300,16 @@ export async function panelDictado(
   }
 }
 
-export async function dictado(req: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
+/** `idioma`, si quien pide lo dijo: en él van los errores que salen por el WebSocket ya abierto. */
+export async function dictado(
+  req: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  url: URL,
+  idioma?: Idioma
+): Promise<Response> {
   if (url.pathname !== '/dictado' && url.pathname !== '/dictado/vivo' && url.pathname !== '/dictado/admin')
-    return json({ error: 'No existe' }, 404)
+    throw rechazo(404, 'noExiste')
   // Sin cuenta es lo mismo que sin apoyo: no dicta.
   const q = await quien(req, env).catch((e) => {
     if (e instanceof Rechazo && e.status === 401) return undefined
@@ -316,17 +317,17 @@ export async function dictado(req: Request, env: Env, ctx: ExecutionContext, url
   })
   const llaves = await llavesDe(env)
   if (url.pathname === '/dictado/admin') {
-    if (req.method !== 'GET') return json({ error: 'No existe' }, 404)
-    if (!q?.creador) throw new Rechazo(403, 'Esto solo lo ve el creador de Hermit.')
+    if (req.method !== 'GET') throw rechazo(404, 'noExiste')
+    if (!q?.creador) throw rechazo(403, 'dictadoSoloCreador')
     return json(await panelDictado(env, llaves))
   }
   const deQuienApoya = !!q && (q.creador || (await apoya(req, env)))
   if (url.pathname === '/dictado') {
-    if (req.method !== 'GET') return json({ error: 'No existe' }, 404)
+    if (req.method !== 'GET') throw rechazo(404, 'noExiste')
     if (!q || !llaves.length || !deQuienApoya) return json({ disponible: false, ...(q?.creador ? { llaves: [] } : {}) })
   } else {
-    if (!q || !deQuienApoya) throw new Rechazo(403, SOLO_APOYO)
-    if (!llaves.length) throw new Rechazo(503, 'El dictado aún no está listo.')
+    if (!q || !deQuienApoya) throw rechazo(403, 'dictadoSoloApoyo')
+    if (!llaves.length) throw rechazo(503, 'dictadoSinLlaves')
   }
   const ahora = Date.now()
   const hoy = dia(ahora)
@@ -352,9 +353,9 @@ export async function dictado(req: Request, env: Env, ctx: ExecutionContext, url
           }
         : {})
     })
-  if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') throw new Rechazo(426, 'El dictado va por WebSocket.')
+  if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') throw rechazo(426, 'dictadoWebSocket')
   const no = impedimento(uso, tope, q.creador, ahora)
-  if (no) throw new Rechazo(429, no)
+  if (no) throw no
   const remoto = await abrirDeepgram(env, llaves, agotadas)
   await env.DB.prepare(
     'INSERT INTO dictado_uso (externo, dia, segundos, abierto) VALUES (?, ?, 0, ?) ON CONFLICT (externo, dia) DO UPDATE SET abierto = excluded.abierto'
@@ -364,14 +365,14 @@ export async function dictado(req: Request, env: Env, ctx: ExecutionContext, url
   const [cliente, servidor] = Object.values(new WebSocketPair())
   remoto.accept()
   servidor.accept()
-  puente(servidor, remoto, (segundos) =>
+  const anotar = (segundos: number) =>
     ctx.waitUntil(
       env.DB.prepare('UPDATE dictado_uso SET segundos = segundos + ?, abierto = 0 WHERE externo = ? AND dia = ?')
         .bind(segundos, q.externo, hoy)
         .run()
         .catch((e) => console.error('Dictado: no se anotó el uso', e instanceof Error ? e.message : e))
     )
-  )
+  puente(servidor, remoto, anotar, Date.now, idioma)
   return new Response(null, { status: 101, webSocket: cliente })
 }
 
@@ -387,16 +388,22 @@ export interface Tubo {
 
 /**
  * Pasa el audio de la app a Deepgram y lo que contesta Deepgram a la app. Al cerrarse cualquiera de los dos, cierra el
- * otro y dice cuántos segundos duró (`alTerminar`, una vez).
+ * otro y dice cuántos segundos duró (`alTerminar`, una vez). `idioma`, el que dijo la app para sus errores.
  */
-export function puente(app: Tubo, deepgram: Tubo, alTerminar: (segundos: number) => void, ahora = Date.now) {
+export function puente(
+  app: Tubo,
+  deepgram: Tubo,
+  alTerminar: (segundos: number) => void,
+  ahora = Date.now,
+  idioma?: Idioma
+) {
   // Sin esto, el audio llega como Blob: no se puede contar ni reenviar (Deepgram recibía «[object Blob]»).
   app.binaryType = 'arraybuffer'
   deepgram.binaryType = 'arraybuffer'
   const inicio = ahora()
   let bytes = 0
   let terminado = false
-  const reloj = setTimeout(() => fallar('Se agotó el tiempo del dictado.'), MAX_SEGUNDOS * 1000)
+  const reloj = setTimeout(() => fallar(rechazo(408, 'dictadoTiempo')), MAX_SEGUNDOS * 1000)
   function terminar() {
     if (terminado) return
     terminado = true
@@ -409,9 +416,9 @@ export function puente(app: Tubo, deepgram: Tubo, alTerminar: (segundos: number)
       }
     alTerminar(Math.max(1, Math.ceil((ahora() - inicio) / 1000)))
   }
-  function fallar(error: string) {
+  function fallar(error: Rechazo) {
     try {
-      app.send(JSON.stringify({ error }))
+      app.send(JSON.stringify(errorDe(error, idioma)))
     } catch {
       // La app ya se fue.
     }
@@ -423,9 +430,9 @@ export function puente(app: Tubo, deepgram: Tubo, alTerminar: (segundos: number)
       if (e.data === 'fin') deepgram.send(JSON.stringify({ type: 'CloseStream' }))
       return
     }
-    if (!(e.data instanceof ArrayBuffer)) return fallar('No se pudo dictar. Intenta de nuevo.')
+    if (!(e.data instanceof ArrayBuffer)) return fallar(rechazo(400, 'dictadoFallo'))
     bytes += e.data.byteLength
-    if (bytes > MAX_BYTES) return fallar('El dictado es demasiado largo. Intenta uno más corto.')
+    if (bytes > MAX_BYTES) return fallar(rechazo(413, 'dictadoLargo'))
     deepgram.send(e.data)
   })
   deepgram.addEventListener('message', (e) => {
@@ -434,7 +441,7 @@ export function puente(app: Tubo, deepgram: Tubo, alTerminar: (segundos: number)
   app.addEventListener('close', terminar)
   app.addEventListener('error', terminar)
   deepgram.addEventListener('close', terminar)
-  deepgram.addEventListener('error', () => fallar('Se cortó la conexión con Deepgram.'))
+  deepgram.addEventListener('error', () => fallar(rechazo(502, 'dictadoCortado')))
 }
 
 /** Lo del cron: el uso de más de `GUARDAR_DIAS` días ya no sirve para nada. */
@@ -482,7 +489,6 @@ export async function quien(req: Request, env: Env): Promise<Quien> {
           .bind(clave, equipo)
           .first<Pick<Fila, 'estado' | 'pagado_hasta' | 'email'> & { externo: string }>()
       : null
-  if (!fila || !vigencia(fila, Date.now()).activa)
-    throw new Rechazo(401, 'Para dictar, abre Hermit con tu cuenta o tu apoyo.')
+  if (!fila || !vigencia(fila, Date.now()).activa) throw rechazo(401, 'dictadoSinCuenta')
   return { externo: fila.externo, creador: false, email: fila.email }
 }

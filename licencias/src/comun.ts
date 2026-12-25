@@ -4,6 +4,8 @@
  * los correos y las páginas: si una fila es de un año pagado de una vez (`deUnaVez`) y el texto escapado para HTML
  * (`escapar`). La usan todos los módulos de `src/`; ninguno importa `index.ts`, que los importa a ellos.
  */
+import { type ClaveError, type DatosError, type DichoError, fraseError, type Idioma } from './textos.ts'
+
 export interface Env {
   DB: D1Database
   DESCARGAS: R2Bucket
@@ -84,6 +86,8 @@ export interface Fila {
   paypal: string | null
   /** Un año pagado de una vez con PayPal: la última orden que se abrió para ella. */
   orden: string | null
+  /** El idioma de sus correos y sus páginas (migración 0015): el de quien la creó. */
+  idioma: string
 }
 
 /** Cuántos se han unido: los lugares gratis tomados y las suscripciones pagadas alguna vez (de ellas, las de fundador). */
@@ -96,10 +100,29 @@ export interface Cuenta {
 export const DIA = 24 * 3600_000
 export class Rechazo extends Error {
   status: number
-  constructor(status: number, mensaje: string) {
+  /** Qué error es, para decirlo en otro idioma. Sin él, lo que dijo PayPal: va tal cual. */
+  dicho?: DichoError
+  constructor(status: number, mensaje: string, dicho?: DichoError) {
     super(mensaje)
     this.status = status
+    this.dicho = dicho
   }
+}
+
+/** Un `Rechazo` con uno de los errores de `textos.ts` y sus datos: `throw rechazo(429, 'muchasPublicaciones', 10)`. */
+export function rechazo<C extends ClaveError>(status: number, clave: C, ...datos: DatosError<C>): Rechazo {
+  const dicho = { clave, datos }
+  return new Rechazo(status, fraseError(dicho), dicho)
+}
+
+/**
+ * Lo que se contesta de un rechazo. A quien dijo su idioma, en él y con su `clave` (y sus `datos`, si lleva); a quien no,
+ * como siempre: `{ error }` en español.
+ */
+export function errorDe({ message, dicho }: Rechazo, idioma?: Idioma) {
+  if (!idioma || !dicho) return { error: message }
+  const { clave, datos } = dicho
+  return { error: fraseError(dicho, idioma), clave: `licencias.${clave}`, ...(datos.length ? { datos } : {}) }
 }
 
 /** La llave de publicar: la del creador. Con ella, siempre la última versión. */
@@ -131,7 +154,7 @@ export function iguales(a: string, b: string): boolean {
 
 export async function cuerpo(req: Request): Promise<Record<string, unknown>> {
   const c = await req.json().catch(() => null)
-  if (!c || typeof c !== 'object') throw new Rechazo(400, 'Petición inválida.')
+  if (!c || typeof c !== 'object') throw rechazo(400, 'peticionInvalida')
   return c as Record<string, unknown>
 }
 

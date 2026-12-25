@@ -13,8 +13,9 @@
  *
  * Las cuentas y los planes que abren estos cobros están en `licencias.ts`; el correo con la clave, en `correo.ts`.
  */
-import { deUnaVez, type Env, type Estado, type Fila, Rechazo } from './comun.ts'
+import { deUnaVez, type Env, type Estado, type Fila, Rechazo, rechazo } from './comun.ts'
 import { bienvenida } from './correo.ts'
+import { textos } from './textos.ts'
 
 /** Lo que el cobro guarda de una suscripción o de los pagos del año. `hasta`: su próximo cobro o su fin, si se sabe. */
 export interface Lectura {
@@ -86,17 +87,16 @@ const COBRO_PAYPAL: Record<string, string> = {
  */
 export async function configPaypal(env: Env) {
   const plan = await idPaypal(env, `${env.PAYPAL_MODO}:mensual:${env.MONEDA}:${Number(env.PRECIO_MENSUAL)}`)
-  if (!plan || !env.PAYPAL_CLIENT_ID)
-    throw new Rechazo(503, 'El pago con PayPal no está disponible ahora. Intenta en un rato.')
+  if (!plan || !env.PAYPAL_CLIENT_ID) throw rechazo(503, 'paypalNoDisponible')
   return { client_id: env.PAYPAL_CLIENT_ID, plan }
 }
 
-/** La página de PayPal en español, sin dirección de envío, y de vuelta a `/gracias` al pagar o al salir. */
+/** La página de PayPal en el idioma de la fila, sin dirección de envío, y de vuelta a `/gracias` al pagar o al salir. */
 function experiencia(env: Env, f: Fila, accion: 'PAY_NOW' | 'SUBSCRIBE_NOW') {
   const vuelta = `${env.ORIGEN}/gracias?s=${f.id}`
   return {
     brand_name: 'Hermit',
-    locale: 'es-XL',
+    locale: textos(f.idioma).paypal.locale,
     shipping_preference: 'NO_SHIPPING',
     user_action: accion,
     return_url: vuelta,
@@ -107,7 +107,7 @@ function experiencia(env: Env, f: Fila, accion: 'PAY_NOW' | 'SUBSCRIBE_NOW') {
 /** El enlace `rel` de lo que dio PayPal. */
 export function enlacePaypal(links: { rel: string; href: string }[] | undefined, rel: string): string {
   const href = links?.find((l) => l.rel === rel)?.href
-  if (!href) throw new Rechazo(502, `PayPal no dio el enlace ${rel}`)
+  if (!href) throw rechazo(502, 'paypalSinEnlace', rel)
   return href
 }
 
@@ -129,7 +129,7 @@ export async function ordenPaypal(env: Env, f: Fila): Promise<{ id: string; enla
     purchase_units: [
       {
         custom_id: f.id,
-        description: 'Hermit - plan anual',
+        description: textos(f.idioma).paypal.anual,
         soft_descriptor: 'HERMIT',
         amount: { currency_code: f.moneda, value: f.monto.toFixed(2) }
       }
@@ -160,6 +160,7 @@ export async function planPaypal(env: Env, monto: number, moneda: string): Promi
     ))
   const nuevo = await paypal<{ id: string }>(env, 'POST', '/v1/billing/plans', {
     product_id: producto,
+    // El mismo plan para todos, en los dos idiomas.
     name: 'Hermit - plan mensual',
     status: 'ACTIVE',
     billing_cycles: [
@@ -388,6 +389,7 @@ let accesoPaypal: { token: string; vence: number; modo: string } | undefined
 async function tokenPaypal(env: Env): Promise<string> {
   if (accesoPaypal?.modo === env.PAYPAL_MODO && Date.now() < accesoPaypal.vence) return accesoPaypal.token
   if (!env.PAYPAL_CLIENT_ID || !env.PAYPAL_SECRET)
+    // texto-fijo: va al registro del Worker
     throw new Error(`Faltan las llaves de PayPal del modo ${env.PAYPAL_MODO}.`)
   const r = await fetch(`${PAYPAL[env.PAYPAL_MODO]}/v1/oauth2/token`, {
     method: 'POST',
@@ -398,6 +400,7 @@ async function tokenPaypal(env: Env): Promise<string> {
     body: 'grant_type=client_credentials'
   })
   const j = (await r.json().catch(() => ({}))) as { access_token?: string; expires_in?: number }
+  // texto-fijo: va al registro del Worker
   if (!r.ok || !j.access_token) throw new Error(`PayPal no dio acceso: ${r.status}`)
   accesoPaypal = {
     token: j.access_token,
@@ -436,7 +439,7 @@ export async function paypal<T>(
       datos.name ?? '',
       datos.details?.[0]?.issue ?? ''
     )
-    throw new Rechazo(r.status, datos.message ?? `PayPal respondió ${r.status}`)
+    throw datos.message ? new Rechazo(r.status, datos.message) : rechazo(r.status, 'paypalRespondio', r.status)
   }
   return datos as T
 }

@@ -1,4 +1,0 @@
-licencias/src/correo.ts
-licencias/src/dictado.ts
-licencias/src/paypal.ts
-licencias/src/rutas.ts
