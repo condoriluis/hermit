@@ -1,4 +1,5 @@
 import { idioma } from '../../../shared/idioma.ts'
+import { plural, sinPunto } from '../../../shared/textos/diccionarios.ts'
 
 /** `5 days, 2 hours`, como lo escribe Antigravity, con sus palabras en español. */
 const tiempo = (cuando: string) =>
@@ -30,7 +31,7 @@ export const es = {
   seCerro: (agente: string) => `Se cerró ${agente}.`,
   /** `detalle`: el último renglón de lo que escribió, o vacío. */
   seCerroConCodigo: (agente: string, codigo: string, detalle: string) =>
-    `${agente} se cerró (código ${codigo})${detalle ? `: ${detalle}` : ''}.`,
+    `${agente} se cerró (código ${codigo})${detalle ? `: ${sinPunto(detalle)}` : ''}.`,
   yaCerrado: (agente: string) => `${agente} ya está cerrado.`,
   dejoDeContestar: (agente: string) => `${agente} dejó de contestar.`,
   fallo: (agente: string) => `${agente} falló.`,
@@ -66,7 +67,7 @@ export const es = {
     'Este hilo empezó con tu cuenta de ChatGPT y sigue con ella: conéctala en Opciones → Agentes → Codex para seguirlo, o abre un hilo nuevo con la llave de API.',
   codexSinCuenta: 'Conecta tu cuenta de ChatGPT en Opciones → Agentes → Codex, o usa una llave de API.',
   codexNoRecibio: (motivo: string) =>
-    `Codex no pudo recibir la petición: ${motivo}. El turno sigue trabajando; vuelve a intentarlo.`,
+    `Codex no pudo recibir la petición: ${sinPunto(motivo)}. El turno sigue trabajando; vuelve a intentarlo.`,
 
   // `server/opencode.ts`. `at`: cuándo lo intenta otra vez, en milisegundos
   opencodeSinUsoGratis: (at: number) => `Se acabó tu uso gratis de OpenCode; vuelve a intentarlo ${hora(at)}.`,
@@ -75,7 +76,7 @@ export const es = {
   opencodeNoResumio: 'OpenCode no pudo resumir el chat.',
   opencodeCorto: (motivo: string) => `OpenCode cortó el turno (${motivo}).`,
   opencodeNoRecibio: (motivo: string) =>
-    `OpenCode no pudo recibir el mensaje: ${motivo}. El turno sigue trabajando; vuelve a intentarlo.`,
+    `OpenCode no pudo recibir el mensaje: ${sinPunto(motivo)}. El turno sigue trabajando; vuelve a intentarlo.`,
   opencodeNoArranco: 'OpenCode tardó demasiado en arrancar.',
   opencodeSeCerroAlArrancar: (codigo: string, salida: string) =>
     `OpenCode se cerró al arrancar (código ${codigo}): ${salida}`,
@@ -155,8 +156,8 @@ export const es = {
 
   // Los límites del plan: `server/cuenta.ts`, `cuenta-opencode.ts` y `limites-codex.ts`
   sesion5Horas: 'Sesión de 5 horas',
-  sesionHoras: (horas: number) => `Sesión de ${horas} horas`,
-  sesionMinutos: (minutos: number) => `Sesión de ${minutos} minutos`,
+  sesionHoras: (horas: number) => `Sesión de ${horas} ${plural(horas, 'hora', 'horas')}`,
+  sesionMinutos: (minutos: number) => `Sesión de ${minutos} ${plural(minutos, 'minuto', 'minutos')}`,
   sesion: 'Sesión',
   semana: 'Semana',
   semanaDe: (modelo: string) => `Semana · ${modelo}`,

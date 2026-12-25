@@ -8,7 +8,7 @@ export const es = {
   hombre: 'Hombre',
   tonos: { grave: 'Grave', media: 'Media', aguda: 'Aguda' },
   tuVoz: 'Tu voz',
-  usos: (_n: number, cifra: string) => `${cifra} usos`,
+  usos: (n: number, cifra: string) => `${cifra} ${plural(n, 'uso', 'usos')}`,
   // ElegirVoz.tsx: los títulos de la lista
   pidenPago: (n: number) => `ElevenLabs · ${n} ${plural(n, 'pide', 'piden')} plan de pago · se oye su muestra`,
   conPlanGratis: (n: number, letras: string) =>
@@ -87,7 +87,8 @@ export const es = {
   grabarOtraVez: 'Grabar otra vez',
   grabarAhora: 'Grabar ahora',
   subirGrabacion: 'Subir grabación',
-  leeEnVozAlta: (faltan: number) => `Lee en voz alta, natural, sin ruido de fondo. Unos ${faltan} s más.`,
+  leeEnVozAlta: (faltan: number) =>
+    `Lee en voz alta, natural, sin ruido de fondo. ${plural(faltan, '1 s', `Unos ${faltan} s`)} más.`,
   listoCuandoQuieras: 'Listo cuando quieras: con 30 s a un minuto sale mejor.',
   grabacionEn: (archivo: string, mb: string, motor: string) =>
     `${archivo}, ${mb} MB. Queda privada: en tu cuenta de ${motor}.`,
@@ -116,7 +117,7 @@ export const es = {
   generarLaVoz: 'Generar la voz',
   // Voz.tsx: Opciones → Voz
   studioListo: (voces: number, enFila: number) =>
-    `Gemini 3.8 Flash TTS · ${voces} voces en el menú Voz${enFila ? ` · generando ${enFila}` : ''}`,
+    `Gemini 3.8 Flash TTS · ${voces} ${plural(voces, 'voz', 'voces')} en el menú Voz${enFila ? ` · generando ${enFila}` : ''}`,
   studioPara: (navegador: string) =>
     `Genera la voz de tus videos con Gemini 3.8 Flash TTS, gratis, con tu cuenta de Google. Entras una vez, en ${navegador}; la misma cuenta sirve para las imágenes de Gemini.`,
   cuenta: 'Cuenta',
@@ -138,10 +139,10 @@ export const es = {
     }
   },
   enElMenu: (voces: number, tuyas: number) =>
-    `${voces} voces en el menú Voz${tuyas ? `, ${plural(tuyas, 'una tuya', `${tuyas} tuyas`)}` : ''}`,
+    `${voces} ${plural(voces, 'voz', 'voces')} en el menú Voz${tuyas ? `, ${plural(tuyas, 'una tuya', `${tuyas} tuyas`)}` : ''}`,
   planGratis: 'plan gratis',
   letrasDelMes: (quedan: string, limite: string) => `te quedan ${quedan} de ${limite} letras este mes`,
-  cuantasDePago: (n: number) => `${n} piden plan de pago`,
+  cuantasDePago: (n: number) => `${n} ${plural(n, 'pide', 'piden')} plan de pago`,
   clonarEsDePago: 'clonar pide plan de pago',
   clonarOpcion: 'Clonar tu voz…',
   releer: 'Volver a leer sus voces',

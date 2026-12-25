@@ -5,7 +5,7 @@ export const es = {
   agenteTrabaja: 'Un agente trabaja en su carpeta. Espera a que termine.',
   imagenEnUso: 'No pude moverla: puede que otro programa la tenga abierta.',
   enCola: 'Está en la cola de una red: descártalo ahí (✕ en su insignia) antes de borrarlo.',
-  enUso: 'Windows no lo dejó mover a la Papelera: puede que otro programa lo tenga abierto.',
+  enUso: 'Tu sistema no lo dejó mover a la Papelera: puede que otro programa lo tenga abierto.',
   yaEnPapelera: 'Ya está en la papelera de tu sistema.',
   imagenNoEsta: 'Esa imagen ya no está.',
   pistaNoEsta: 'Esa pista no está.',

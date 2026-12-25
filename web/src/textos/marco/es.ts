@@ -90,7 +90,7 @@ export const es = {
     // También el título de su notificación (avisos.ts).
     nombre: (videos: number, card: string) => `Lote de ${videos}${card ? ` · ${card}` : ''}`,
     ayuda: (nombre: string, listos: number, trabajan: number, esperan: number) =>
-      `${nombre}: ${listos} terminaron o esperan tu respuesta · ${trabajan} trabajando · ${esperan} en espera`,
+      `${nombre}: ${listos} ${plural(listos, 'terminó o espera', 'terminaron o esperan')} tu respuesta · ${trabajan} trabajando · ${esperan} en espera`,
     seguir: 'Seguir'
   },
 
@@ -225,12 +225,13 @@ export const es = {
   // Barra.tsx: el avance de un video o de un lote bajo su título
   avance: {
     terminado: 'Terminado',
-    terminadoAyuda: (etapas: number) => `Terminado: sus ${etapas} etapas están hechas`,
+    terminadoAyuda: (etapas: number) =>
+      `Terminado: ${plural(etapas, 'su etapa está hecha', `sus ${etapas} etapas están hechas`)}`,
     teEspera: (fase: string) => `${fase} · te espera`,
     va: (fase: string, etapa: string, hechas: number, total: number) =>
-      `${fase}: va en «${etapa}» · ${hechas} de ${total} etapas`,
+      `${fase}: va en «${etapa}» · ${hechas} de ${total} ${plural(total, 'etapa', 'etapas')}`,
     esperaDeTi: (fase: string, etapa: string, hechas: number, total: number) =>
-      `${fase}: espera de ti en «${etapa}» · ${hechas} de ${total} etapas`,
+      `${fase}: espera de ti en «${etapa}» · ${hechas} de ${total} ${plural(total, 'etapa', 'etapas')}`,
     terminados: 'Terminados',
     terminadosDe: (n: number, total: number) => `${n}/${total} terminados`,
     enFase: (n: number, total: number, fase: string) => `${n}/${total} en ${fase}`,
@@ -328,15 +329,15 @@ export const es = {
     minimizar: 'Minimizar',
     maximizar: 'Maximizar',
     restaurar: 'Restaurar',
-    creditos: (n: number) => `${n}<palabra> créditos</palabra>`,
+    creditos: (n: number) => `${n}<palabra> ${plural(n, 'crédito', 'créditos')}</palabra>`,
     abrirFlow: 'Google Flow — abrir opciones',
     creditosNombre: (creditos: number, cuentas: number) =>
-      `Google Flow: ${creditos} créditos en ${cuentas} ${plural(cuentas, 'cuenta', 'cuentas')}. Abrir opciones`,
+      `Google Flow: ${creditos} ${plural(creditos, 'crédito', 'créditos')} en ${cuentas} ${plural(cuentas, 'cuenta', 'cuentas')}. Abrir opciones`,
     // Cuánto rinden: nada, menos de un clip, o `tiempo` («~1 min 20 s») en `clips`.
     sinCreditos: (creditos: number, cuentas: number) =>
-      `${creditos} créditos en ${cuentas} ${plural(cuentas, 'cuenta', 'cuentas')} de Google Flow · Rinde aprox. sin saldo para video con Veo Lite. Las imágenes con Nano Banana son gratis.`,
+      `${creditos} créditos en ${cuentas} ${plural(cuentas, 'cuenta', 'cuentas')} de Google Flow · No queda saldo para videos con Veo Lite. Las imágenes con Nano Banana son gratis.`,
     pocosCreditos: (creditos: number, cuentas: number) =>
-      `${creditos} créditos en ${cuentas} ${plural(cuentas, 'cuenta', 'cuentas')} de Google Flow · Rinde aprox. menos de 1 clip (Veo Lite usa 10) con Veo Lite. Las imágenes con Nano Banana son gratis.`,
+      `${creditos} ${plural(creditos, 'crédito', 'créditos')} en ${cuentas} ${plural(cuentas, 'cuenta', 'cuentas')} de Google Flow · No alcanza para un clip con Veo Lite, que usa 10. Las imágenes con Nano Banana son gratis.`,
     creditosRinden: (creditos: number, cuentas: number, tiempo: string, clips: number) =>
       `${creditos} créditos en ${cuentas} ${plural(cuentas, 'cuenta', 'cuentas')} de Google Flow · Rinde aprox. ${tiempo} de video (~${clips} ${plural(clips, 'clip', 'clips')} de 8 s) con Veo Lite. Las imágenes con Nano Banana son gratis.`
   },
@@ -433,7 +434,7 @@ export const es = {
     loteQuieto: (listos: number, fallaron: number, esperan: number) => {
       const partes = [
         listos && !fallaron && !esperan
-          ? `los ${listos} terminaron o te esperan`
+          ? plural(listos, '1 terminó o te espera', `los ${listos} terminaron o te esperan`)
           : listos && `${listos} ${plural(listos, 'terminó o te espera', 'terminaron o te esperan')}`,
         fallaron && `${fallaron} ${plural(fallaron, 'se detuvo con un error', 'se detuvieron con un error')}`,
         esperan && `${esperan} ${plural(esperan, 'espera', 'esperan')} a que sigas el lote`

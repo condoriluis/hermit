@@ -17,9 +17,9 @@ export const es = {
   verMas: 'Ver más',
   nombreComunidad: 'Comunidad Hermit',
   lema: 'Comparte, pregunta y pide lo que le falta.',
-  /** Con la cifra escrita aparte: el español no distingue el uno. */
-  miembros: (_cuantos: number) => '<n/> miembros',
-  activos: (_cuantos: number) => '<n/> activos hoy',
+  /** Con la cifra escrita aparte. */
+  miembros: (cuantos: number) => `<n/> ${plural(cuantos, 'miembro', 'miembros')}`,
+  activos: (cuantos: number) => `<n/> ${plural(cuantos, 'activo', 'activos')} hoy`,
   creadores: '<n/> creador',
   tuPerfil: 'Tu perfil',
   ponteNombre: 'Ponte tu nombre',

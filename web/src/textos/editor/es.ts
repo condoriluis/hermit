@@ -1,3 +1,5 @@
+import { plural } from '../../../../shared/textos/diccionarios.ts'
+
 export const es = {
   // Editor.tsx: los avisos
   noCambieVideo: 'No cambié de video: no pude guardar la edición de este.',
@@ -15,7 +17,7 @@ export const es = {
   mp4Exportado: 'MP4 exportado',
   mp4ExportadoDetalle: 'El video con tus recortes y audio ya está listo.',
   exportFallo: 'El export falló',
-  exportFalloDetalle: 'Revisa la línea de tiempo: el error quedó en el registro del rearme.',
+  exportFalloDetalle: 'Revisa la línea de tiempo: el error quedó en el registro de la exportación.',
   // Editor.tsx: las escenas y lo que se elige para el chat
   escenaN: (n: number | string) => `Escena ${n}`,
   escena: 'Escena',
@@ -60,7 +62,7 @@ export const es = {
   elegirImagenAyuda: 'Elegir una imagen de la computadora',
   // Editor.tsx: el Inspector sin nada elegido
   inspector: 'Inspector',
-  clips: (n: number) => `${n} clips`,
+  clips: (n: number) => `${n} ${plural(n, 'clip', 'clips')}`,
   vacioElegir: 'Selecciona un <b>clip</b>, una <b>pista de audio</b> o una unión <b>⋮</b> para editar sus propiedades.',
   vacioArrastrar:
     'Arrastra un clip para <b>reordenarlo</b>, usa <b>Ctrl+Clic</b> para seleccionar varios o arrastra la línea en <b>Audio</b> para subir/bajar volumen.',
@@ -108,10 +110,10 @@ export const es = {
   nuevoTitulo: 'Nuevo título',
   plantilla: 'Plantilla',
   plantillas: {
-    titulo: 'titulo',
-    etiqueta: 'etiqueta',
-    pill: 'pill',
-    minimal: 'minimal'
+    titulo: 'Título',
+    etiqueta: 'Etiqueta',
+    pill: 'Píldora',
+    minimal: 'Mínimo'
   },
   fuente: 'Fuente',
   fuenteTexto: 'Fuente del texto',
@@ -127,7 +129,7 @@ export const es = {
   eliminarTexto: 'Eliminar texto',
   // Editor.tsx: los subtítulos
   subtitulos: 'Subtítulos',
-  lineas: (n: number) => `${n} líneas`,
+  lineas: (n: number) => `${n} ${plural(n, 'línea', 'líneas')}`,
   estilo: 'Estilo',
   fuenteSubtitulos: 'Fuente de los subtítulos',
   tipografiaSubtitulos: 'Tipografía de los subtítulos',

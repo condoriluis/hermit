@@ -114,8 +114,8 @@ export const es = {
     mirando: 'Mirando tu equipo…',
     segundos: (n: number) => `unos ${n} s`,
     minutos: (n: number) => `unos ${n} min`,
-    horas: (h: number) => `unas ${h} h`,
-    horasYMinutos: (h: number, min: number) => `unas ${h} h ${min} min`,
+    horas: (h: number) => `${plural(h, 'cerca de', 'unas')} ${h} h`,
+    horasYMinutos: (h: number, min: number) => `${plural(h, 'cerca de', 'unas')} ${h} h ${min} min`,
     /** Cada encoder de video en palabras, tras «El video se exporta por». */
     codificadores: {
       h264_nvenc: 'tu tarjeta NVIDIA',
@@ -142,7 +142,7 @@ export const es = {
     sinMedir: (error: string) => `No se pudo medir: ${error}`,
     vozSinMedir: 'Se mide la primera vez que transcribas una voz.',
     procesador: 'Procesador',
-    hilos: (n: number) => `${n} hilos`,
+    hilos: (n: number) => `${n} ${plural(n, 'hilo', 'hilos')}`,
     memoria: (gb: number) => `${gb} GB de memoria`,
     tuVoz: 'Tu voz',
     render: 'El render',
@@ -169,7 +169,7 @@ export const es = {
     recordatorio: 'Apoya a Hermit',
     esGratis: 'Hermit es gratis',
     porQue:
-      'La hace una sola persona. Si te sirve, <b>apóyala al mes</b>: quien apoya recibe lo nuevo antes y decide qué sale primero. Mira lo que viene en myhermit.vercel.app.',
+      'A Hermit la hace una sola persona. Si te sirve, <b>apóyala al mes</b>: quien apoya recibe lo nuevo antes y decide qué sale primero. Mira lo que viene en myhermit.vercel.app.',
     apoyar: 'Apoyar',
     yaApoyo: 'Ya apoyo',
     luego: 'Recordarme más tarde',
@@ -266,7 +266,7 @@ export const es = {
     preguntaVolver: '¿Volver a las fuentes de siempre?',
     volverAccion: 'Volver',
     alVolver: (n: number) =>
-      `Se quitan las ${n} que tienes ahora y vuelven las de IA y tecnología con que viene Hermit. Lo que ya leyeron se queda en el radar.`,
+      `${plural(n, 'Se quita la', `Se quitan las ${n}`)} que tienes ahora y vuelven las de IA y tecnología con que viene Hermit. Lo que ya ${plural(n, 'leyó', 'leyeron')} se queda en el radar.`,
     campo: 'Una web, una @cuenta de X o un tema: Fórmula 1, cripto…',
     probando: 'Probando…',
     buscando: 'Buscando…',
