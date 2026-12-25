@@ -4,7 +4,8 @@
  */
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Idioma, idioma, idiomaInicial, langDe, ponerIdioma, SE_ELIGE } from '../shared/idioma.ts'
+import { type Idioma, idioma, idiomaInicial, langDe, ponerIdioma } from '../shared/idioma.ts'
+import { SE_ELIGE } from '../shared/venta.ts'
 import { guardar } from './disco.ts'
 
 const archivo = (app: string) => join(app, 'data', 'idioma.json')

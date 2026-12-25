@@ -17,7 +17,7 @@ import { ArticulosOpciones } from './Articulos' // el blog de los artículos
 import { DictadoAdmin } from './DictadoAdmin' // el dictado con Deepgram, solo el creador
 import { FlowOpciones } from './Flow' // Google Flow
 import { useVoz, VozOpciones } from './Voz' // voz
-import { VENTA } from '../../shared/venta'
+import { SE_ELIGE, VENTA } from '../../shared/venta'
 import { Musica } from './Musica' // la biblioteca de música de data/musica
 import { Grupo } from './OpcionesBase'
 import { Agentes, CuentaAgente, CuentaCodex, CuentaOpenCode, OTROS_AGENTES } from './OpcionesCuentas'
@@ -26,7 +26,7 @@ import { Avisos } from './OpcionesAvisos'
 import { OpcionesIdioma } from './OpcionesIdioma'
 import { useTextos } from './idioma'
 import './Opciones.css'
-import { IDIOMA, SE_ELIGE } from '../../shared/idioma'
+import { IDIOMA } from '../../shared/idioma'
 
 export {
   CuentaClaude,

@@ -4,7 +4,7 @@ La app está en un solo idioma a la vez, `idioma()` de `shared/idioma.ts`: `es-4
 `data/idioma.json` y avisa a todas las ventanas, que se vuelven a dibujar sin recargar. Quien ya tenía hilos sigue en
 español; quien empieza, en el idioma de su computadora, que Electron le pasa al servidor en `HERMIT_IDIOMA_SISTEMA`
 (`app.getLocale()`; lo añade #572) y que sin él dice Node. Mientras falten pantallas, el inglés solo se elige en Hermit dev
-(Opciones → Idioma): lo decide `SE_ELIGE`, y en la app que se vende todo sigue en español.
+(Opciones → Idioma): lo decide `SE_ELIGE` (`shared/venta.ts`), y en la app que se vende todo sigue en español.
 
 Ningún texto que lee la persona se escribe en el código: va en el diccionario de su área, en los dos idiomas. Los tipos
 comprueban que no falte ni sobre ninguno (`npm run typecheck`) y una guardia, `scripts/textos.test.ts`, que no quede

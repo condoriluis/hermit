@@ -1,5 +1,3 @@
-import { VENTA } from './venta.ts'
-
 /**
  * En qué idioma está la app: español latino o inglés. Es uno por proceso: el servidor lo guarda en `data/idioma.json`
  * (`server/idioma.ts`) y se lo dice a cada ventana, y cada lado lo lee al escribir un texto, una fecha o una cifra
@@ -13,9 +11,6 @@ import { VENTA } from './venta.ts'
  */
 export const IDIOMAS = ['es-419', 'en', 'es-419-x-largo'] as const
 export type Idioma = (typeof IDIOMAS)[number]
-
-/** Si la opción se enseña. En la app que se vende espera a que todo esté en inglés (13.W, #12): hasta ahí, español. */
-export const SE_ELIGE = !VENTA
 
 /**
  * @deprecated Fijo en español: lo de ahora es `idioma()`, leído al escribir. Queda hasta que lo deje la última pantalla.

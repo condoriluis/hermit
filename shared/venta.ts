@@ -6,3 +6,6 @@
  */
 declare const __VENTA__: boolean | undefined
 export const VENTA: boolean = typeof __VENTA__ !== 'undefined' && __VENTA__
+
+/** Si el idioma se elige (Opciones → Idioma). En la que se vende espera a que todo esté en inglés (13.W, #12). */
+export const SE_ELIGE = !VENTA

@@ -1,6 +1,5 @@
 import type { Dato, Dicho } from '../errores.ts'
 import { type Idioma, idioma } from '../idioma.ts'
-import { VENTA } from '../venta.ts'
 
 /**
  * Lo que comparten los diccionarios de `web/src/textos/`, `server/textos/`, `shared/textos/` y `electron/textos.ts`: su
@@ -48,7 +47,7 @@ export function diccionarios<A extends Areas>(areas: A) {
     const i: Idioma = idioma()
     const { es, en } = areas[area]
     let suyos = i === 'en' ? en : es
-    if (!VENTA && i === 'es-419-x-largo') {
+    if (i === 'es-419-x-largo') {
       if (!largos.has(area)) largos.set(area, alargar(es) as object)
       suyos = largos.get(area)!
     }
