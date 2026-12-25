@@ -83,10 +83,11 @@ export const personaGuardo = (carpeta: string, marca: number) =>
 
 /* ---------- El último turno de cada hilo ---------- */
 
-/** El último turno de un hilo. Sin `copia` no se puede deshacer, y `cambios` dice por qué. */
+/** El último turno de un hilo. Sin `copia` no se puede deshacer, y `motivo` dice por qué. */
 interface Ultimo {
   carpeta: string
   cambios: CambiosTurno
+  motivo?: string
   copia?: { desde: number; antes: Edicion; despues: Edicion; deshecho: boolean }
 }
 
@@ -117,14 +118,18 @@ export class DeshacerTurnos {
     this.ultimos.delete(id)
   }
 
-  /** Acabó un turno que cambió algo: sus `cambios`, con `deshacer`. */
+  /**
+   * Acabó un turno que cambió algo: sus `cambios`, con `deshacer`. Si dejó la edición como estaba va sin él: no hay nada que
+   * ofrecer, y el motivo solo lo da la ruta.
+   */
   acaba(id: string, carpeta: string, cambios: CambiosTurno, durante: Durante): CambiosTurno {
     const motivo = motivoDe(durante, cambios.fondo)
     const { desde, antes, despues } = durante
     const u: Ultimo = {
       carpeta,
-      cambios: { ...cambios, deshacer: motivo ? { motivo } : { accion: 'deshacer' } },
-      ...(motivo ? {} : { copia: { desde, antes, despues, deshecho: false } })
+      cambios:
+        motivo === MOTIVOS.nada ? cambios : { ...cambios, deshacer: motivo ? { motivo } : { accion: 'deshacer' } },
+      ...(motivo ? { motivo } : { copia: { desde, antes, despues, deshecho: false } })
     }
     this.ultimos.set(id, u)
     return u.cambios
@@ -146,7 +151,7 @@ export class DeshacerTurnos {
     const u = this.ultimos.get(id)
     if (u?.cambios.turno !== turno) throw new Error(ahora.posterior ? MOTIVOS.noUltimo : MOTIVOS.olvidado)
     const { copia, carpeta } = u
-    if (!copia) throw new Error(motivoGuardado(u.cambios))
+    if (!copia) throw new Error(u.motivo)
     if (copia.deshecho !== (accion === 'rehacer'))
       throw new Error(copia.deshecho ? MOTIVOS.deshecho : MOTIVOS.sinDeshacer)
     if (!mismaCwd(carpeta, ahora.carpeta)) throw new Error(MOTIVOS.carpeta)
@@ -182,9 +187,6 @@ export class DeshacerTurnos {
       } catch {}
   }
 }
-
-const motivoGuardado = ({ deshacer }: CambiosTurno) =>
-  deshacer && 'motivo' in deshacer ? deshacer.motivo : MOTIVOS.sinCopia
 
 /** Cómo está ahora un archivo de la edición: `null` si no está; `undefined` si no se puede leer o es un enlace. */
 function leer(carpeta: string, ruta: string): Uint8Array | null | undefined {

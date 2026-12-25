@@ -20,6 +20,34 @@ export function repartirEstudio(espacio: number, guardado: number): { encima: bo
   return { encima: true, chat: Math.min(espacio, Math.max(CHAT_MIN, Math.min(querido, espacio - ASOMA))) }
 }
 
+/** Entre qué anchos se mueve el chat en ese estudio: los mismos con el ratón y con el teclado. */
+export const limitesDelChat = (espacio: number) => ({
+  min: repartirEstudio(espacio, 0).chat,
+  max: repartirEstudio(espacio, CHAT_MAX).chat
+})
+
+/** Lo que mueve cada flecha del separador, y con Mayús. */
+const PASO = 16
+const PASO_GRANDE = 64
+
+/**
+ * El ancho del chat tras una tecla en su separador, o `undefined` si la tecla no es suya. La flecha lleva el separador
+ * hacia donde apunta: con el chat a la derecha, la izquierda lo ensancha. Inicio y Fin, a sus límites.
+ */
+export function anchoConTecla(
+  { key, shiftKey }: { key: string; shiftKey: boolean },
+  chat: number,
+  espacio: number,
+  lado: LadoChat
+): number | undefined {
+  const { min, max } = limitesDelChat(espacio)
+  if (key === 'Home') return min
+  if (key === 'End') return max
+  if (key !== 'ArrowLeft' && key !== 'ArrowRight') return undefined
+  const ensancha = (key === 'ArrowLeft') === (lado === 'derecha')
+  return repartirEstudio(espacio, chat + (shiftKey ? PASO_GRANDE : PASO) * (ensancha ? 1 : -1)).chat
+}
+
 /** El ancho guardado del chat, tal como está en `localStorage`. */
 export function anchoRecordado(texto: string | null): number {
   const n = Number(texto)

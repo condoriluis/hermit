@@ -98,7 +98,8 @@ Este es el mapa:
   que hay delante (`contexto-estudio.ts`, fuera de React: solo se lee al mandar) y quita la referencia cuando ya salió.
   En la vista Editor el chat se abre encima, sin cambiarle el ancho (`modoDelChat`, `estudio-reparto.ts`): cerrado al
   principio, con su propia memoria, y se pasa al otro lado o se estrecha para llegar a lo que tapa. Las teclas son de lo
-  último que se tocó: con el chat, ninguna es del Editor (`tecladoEnElChat`, `contexto-estudio.ts`).
+  último que se tocó: con el chat, ninguna es del Editor (`tecladoEnElChat`, `contexto-estudio.ts`). El separador también
+  se mueve con las flechas, Inicio y Fin (`anchoConTecla`, `estudio-reparto.ts`), y con el foco en él las teclas son suyas.
   Los motores y los vigilantes de carpetas se liberan tras cinco minutos sin uso; los hilos a la vista conservan ambos, y
   los que trabajan, sus vigilantes. Las ondas de audio se calculan de una en una y se guardan en bytes, 32 archivos como máximo.
   Una etapa con `espera` bloquea los turnos nuevos hasta que su archivo está (`esperaDe`/`traeArchivo` en
@@ -220,8 +221,12 @@ Este es el mapa:
   qué hace el agente ahora (`paso-actual.ts`) y lleva el reloj; `FilaHerramienta.tsx` es la fila de una herramienta (lo
   pedido, en qué falló y lo que produjo salen de `fila-herramienta.ts`); `FinDeTurno.tsx` dice bajo cada turno qué cambió en
   la carpeta (`fin-de-turno.ts`, del evento `cambios`) y lleva a donde se ve: las etapas y la Entrega las sabe `Estudio.tsx`;
-  las escenas y cómo abrir el Editor, `ponerEditor` de `contexto-estudio.ts`. `Composer.tsx` es el campo de texto. `borradores.ts` guarda lo escrito sin
+  las escenas y cómo abrir el Editor, `ponerEditor` de `contexto-estudio.ts`. La del último turno, y ninguna otra, lleva
+  «Deshacer» o, si no se puede, «Pedir que lo deshaga», que lo escribe en el campo sin mandarlo (`deshacer-turno.ts`). `Composer.tsx` es el campo de texto. `borradores.ts` guarda lo escrito sin
   mandar, también fuera de `App`, y `AppBorradores.tsx` lo pinta. `senales.ts` son los avisos entre
   pantallas, cada uno con lo que lleva (`emitir`, `escuchar`): un test impide `dispatchEvent` con nombres propios fuera de
   ahí, salvo en los archivos que aún no se han pasado. Todos los colores salen de `tokens.css`;
   `npm run comprobar-colores` impide colores sueltos (salvo los logos de `Logos.tsx` y `Opciones.css`).
+  El chat se usa entero con el teclado y sin verlo (`chat-accesible.test.ts`): todo control lleva `aria-label` (el globo de
+  ayuda se lleva el `title`), la conversación es un `log` callado y lo que pasa lo dice `AvisoDelAgente` (`Timeline.tsx`),
+  dos veces por turno; lo ampliado es `Ampliada` (`Images.tsx`), y `useFocoSeguro` (`Composer.tsx`) recoge el foco de lo que se va.

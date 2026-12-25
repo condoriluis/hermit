@@ -6,12 +6,11 @@ import { textoParaVoz } from '../../shared/voz'
 import type { AgentEvent, Avance, CarpetaDeVideo, FileDraft } from '../../shared/types'
 import { api, bajarArchivo } from './api'
 import { Picker } from './Composer'
-import { imageUrl } from './Images'
+import { Ampliada, imageUrl } from './Images'
 import { useDeEventos, useEscritos } from './eventos'
 import { buildTimeline } from './items'
 import { mandar } from './mandar'
 import { GenerarVoz } from './Voz' // voz de AI Studio
-import { Icono } from './Iconos'
 import './Etapas.css'
 import { subirRuta, urlSesion } from './archivos'
 import { escuchar } from './senales'
@@ -537,16 +536,13 @@ function Muestra({
         </div>
       )}
       {grande && (
-        <div className="lightbox" onClick={() => setGrande('')}>
+        <Ampliada onCerrar={() => setGrande('')}>
           <img
             src={src({ ruta: grande, t: archivos.find((a) => a.ruta === grande)?.t ?? 0 })}
             alt={grande}
             onClick={(e) => e.stopPropagation()}
           />
-          <button className="lightbox-x" title="Cerrar" aria-label="Cerrar" onClick={() => setGrande('')}>
-            <Icono de="cerrar" />
-          </button>
-        </div>
+        </Ampliada>
       )}
     </>
   )

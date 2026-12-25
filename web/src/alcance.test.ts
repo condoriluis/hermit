@@ -101,6 +101,8 @@ const CHICOS: Record<string, string> = {
     '<div class="fin-turno"><p class="fin-cosas"><span class="fin-cosa"><button data-c>1 clip</button></span></p></div>',
   'los archivos que cambiaron en el turno':
     '<div class="fin-turno"><div class="fin-pie"><button class="link fin-ver" data-c>Ver el archivo</button></div></div>',
+  'deshacer el turno':
+    '<div class="fin-turno"><div class="fin-pie"><span class="fin-avisos"></span><button class="link fin-ver">Ver el archivo</button><button class="link fin-ver" data-c>Deshacer</button><span class="fin-dice">Se deshizo</span></div></div>',
   'editar un mensaje': `<div class="user-msg"><div class="bubble">Hola</div><span class="msg-acciones" ${VISTO}><button></button><button data-c></button><button></button></span></div>`,
   'copiar una respuesta': `<div class="assistant"><div class="md"><p>Hola</p></div><span class="msg-copiar" ${VISTO}><button data-c></button></span></div>`,
   'ir al final': '<div class="ir-al-final" style="height: 40px"><button data-c>Ir al final</button></div>',
@@ -167,6 +169,12 @@ const TEXTOS: Record<string, string> = {
     '<div class="fin-turno"><span class="fin-cosa"><button data-c>1 clip</button></span></div>',
   'quién más pudo tocar la carpeta':
     '<div class="fin-turno"><div class="fin-pie"><span class="fin-avisos" data-c>Algo sigue en marcha</span></div></div>',
+  'deshacer el turno, mientras espera':
+    '<div class="fin-turno"><div class="fin-pie"><button class="link fin-ver" aria-disabled="true" data-c>Deshaciendo…</button></div></div>',
+  'por qué no se deshace un turno':
+    '<div class="fin-turno"><div class="fin-pie"><span class="fin-dice" data-c>El agente dejó algo</span></div></div>',
+  'por qué el servidor no lo deshizo':
+    '<div class="fin-turno"><div class="fin-pie"><span class="fin-dice bad" data-c>Espera a que termine</span></div></div>',
   'el fin de un turno con su tarjeta': '<div class="turn-end" data-c>Turno terminado</div><div class="fin-turno"></div>'
 }
 

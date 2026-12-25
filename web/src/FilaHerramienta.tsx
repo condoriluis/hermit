@@ -1,30 +1,34 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { HERRAMIENTA_FLOW, hechoDeFlow, MODELOS_IMAGEN } from '../../shared/flow'
 import { api } from './api'
 import { urlSesion } from './archivos'
 import { archivosProducidos, camposDe, lineaDeError, textoDeSalida, type Producido } from './fila-herramienta'
-import { Icono } from './Iconos'
+import { Icono, type NombreIcono } from './Iconos'
+import { Ampliada } from './Images'
 import { compact, finDeRuta, toolSummary, type Item } from './items'
 
 /** Las herramientas que de verdad llegan (14.959 llamadas en los hilos de Hermit). Las demás llevan el engranaje. */
-const ICONS: Record<string, string> = {
-  Bash: '›_',
-  PowerShell: '›_',
-  Read: '◔',
-  Write: '✎',
-  Edit: '✎',
-  Grep: '⌕',
-  WebSearch: '◍',
-  WebFetch: '◍',
-  Skill: '✦',
-  Agent: '◈',
-  SendMessage: '◈',
-  TaskStop: '■',
-  Monitor: '◉',
-  ScheduleWakeup: '◷',
-  ToolSearch: '⊕'
+const ICONOS: Record<string, NombreIcono> = {
+  Bash: 'consola',
+  PowerShell: 'consola',
+  Read: 'documento',
+  Write: 'lapiz',
+  Edit: 'lapiz',
+  Grep: 'buscar',
+  WebSearch: 'globo',
+  WebFetch: 'globo',
+  Skill: 'destello',
+  Agent: 'rombo',
+  SendMessage: 'rombo',
+  TaskStop: 'parar',
+  Monitor: 'ojo',
+  ScheduleWakeup: 'reloj',
+  ToolSearch: 'mas'
 }
+
+/** Lo que dice el punto de la fila a quien no ve su color. De una que acabó bien, nada. */
+const ESTADO: Record<string, string | undefined> = { running: 'En marcha', error: 'Falló' }
 
 /** Si algo ya se vio: no se pide nada hasta entonces. Una vez visto, visto queda. */
 function useVisto<T extends Element>(mirar = true) {
@@ -86,16 +90,18 @@ export function Tool({
 
   return (
     <div className={`tool ${state} ${nested}`} ref={fila}>
-      <button className="tool-row" onClick={() => setOpen(!open)}>
-        <span className="tool-icon">{ICONS[item.name] ?? <Icono de="ajustes" />}</span>
+      <button className="tool-row" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="tool-icon">
+          <Icono de={ICONOS[item.name] ?? 'ajustes'} />
+        </span>
         <span className="tool-verb">{verb}</span>
         <span className="tool-detail" title={detail}>
           {corto || detail}
         </span>
         {flow && <FlowHecho h={flow} />}
-        <span className={`dot ${state}`} />
+        <span className={`dot ${state}`} {...(ESTADO[state] && { role: 'img', 'aria-label': ESTADO[state] })} />
       </button>
-      {imagen && <Mirada src={imagen} />}
+      {imagen && <Mirada src={imagen} nombre={finDeRuta(ruta)} />}
       {fallo && <div className="tool-fallo">{fallo}</div>}
       {sessionId && producidos.map((p) => <Previa key={p.ruta} p={p} sessionId={sessionId} t={sello(item.id)} />)}
       {open && (
@@ -155,11 +161,12 @@ function Previa({ p, sessionId, t }: { p: Producido; sessionId: string; t: numbe
     <div className="tool-previa" ref={caja}>
       {!falla &&
         (p.tipo === 'audio' ? (
-          <audio controls preload="metadata" src={visto ? src : undefined} onError={alFallar} />
+          <audio aria-label={p.ruta} controls preload="metadata" src={visto ? src : undefined} onError={alFallar} />
         ) : (
           <button
             className="tool-previa-medio"
             title={p.tipo === 'video' ? 'Ver el video' : 'Ampliar'}
+            aria-label={`${p.tipo === 'video' ? 'Ver el video' : 'Ampliar'} ${p.ruta}`}
             onClick={() => setGrande(true)}
           >
             {visto &&
@@ -174,30 +181,22 @@ function Previa({ p, sessionId, t }: { p: Producido; sessionId: string; t: numbe
         {p.ruta}
       </span>
       {grande && !falla && (
-        <Ampliada onCerrar={() => setGrande(false)}>
+        <Ampliada titulo={p.tipo === 'video' ? 'Video ampliado' : undefined} onCerrar={() => setGrande(false)}>
           {p.tipo === 'video' ? (
-            <video controls playsInline src={src} onClick={(e) => e.stopPropagation()} />
+            // Con `tabIndex`, Tab llega a sus controles desde el botón de cerrar (`capas.ts`).
+            <video
+              tabIndex={0}
+              aria-label={p.ruta}
+              controls
+              playsInline
+              src={src}
+              onClick={(e) => e.stopPropagation()}
+            />
           ) : (
             <img src={src} alt="" />
           )}
         </Ampliada>
       )}
-    </div>
-  )
-}
-
-/** Algo a pantalla completa. Escape o un clic lo cierran. */
-function Ampliada({ onCerrar, children }: { onCerrar(): void; children: ReactNode }) {
-  const cerrar = useRef(onCerrar)
-  cerrar.current = onCerrar
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && cerrar.current()
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  }, [])
-  return (
-    <div className="lightbox" onClick={onCerrar}>
-      {children}
     </div>
   )
 }
@@ -224,13 +223,13 @@ function FlowHecho({ h }: { h: NonNullable<ReturnType<typeof hechoDeFlow>> }) {
 }
 
 /** La imagen que miró el agente, entera y en pequeño; clic la amplía. Si el servidor aún no la sirve, no se ve nada. */
-function Mirada({ src }: { src: string }) {
+function Mirada({ src, nombre }: { src: string; nombre: string }) {
   const [grande, setGrande] = useState(false)
   const [falla, setFalla] = useState(false)
   if (falla) return null
   return (
     <>
-      <button className="tool-mirada" title="Ampliar" onClick={() => setGrande(true)}>
+      <button className="tool-mirada" title="Ampliar" aria-label={`Ampliar ${nombre}`} onClick={() => setGrande(true)}>
         <img src={src} alt="" loading="lazy" onError={() => setFalla(true)} />
       </button>
       {grande && (
