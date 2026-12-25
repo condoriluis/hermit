@@ -23,7 +23,17 @@ const deGoogle = (url?: string) => !!url?.startsWith('https://accounts.google.co
 /** El aviso con que Google rechaza el navegador. */
 const rechazo = (url: string) => /^https:\/\/accounts\.google\.com\/(v3\/)?signin\/rejected/.test(url)
 
-type Cookie = { name: string; value: string; domain: string; path: string; expires: number; httpOnly: boolean; secure: boolean; sameSite?: string; partitionKey?: unknown }
+type Cookie = {
+  name: string
+  value: string
+  domain: string
+  path: string
+  expires: number
+  httpOnly: boolean
+  secure: boolean
+  sameSite?: string
+  partitionKey?: unknown
+}
 
 /** Qué hacer con una página mientras se entra en Edge: `esperar` la saca de Google; `listo`, al acabar, con el porqué si no entró. */
 export interface EnGoogle {
@@ -38,7 +48,8 @@ export function vigilarGoogle(perfil: Session, carpeta: string, wc: WebContents,
     if (!rechazo(url) && (await perfil.cookies.get({ domain: 'google.com', name: 'SAPISID' })).length) return
     const vuelta = rechazo(url) ? (ultima.get(wc) ?? ENTRAR) : url
     // Si Google rechaza también la sesión recién pasada, Edge la volvería a pasar sin fin.
-    if (Date.now() - pasada < 60_000) return en.listo(wc, vuelta, 'Google no dejó seguir con tu sesión dentro de la app.')
+    if (Date.now() - pasada < 60_000)
+      return en.listo(wc, vuelta, 'Google no dejó seguir con tu sesión dentro de la app.')
     entrar(perfil, carpeta, wc, vuelta, en)
   }
   wc.on('did-navigate', (_e, url) => void mirar(url))
@@ -66,7 +77,17 @@ function entrar(perfil: Session, carpeta: string, wc: WebContents, url: string, 
   if (reloj) return
   const dir = join(carpeta, 'data', 'navegador-google')
   mkdirSync(dir, { recursive: true })
-  lanzarChromium(exe, [`--remote-debugging-port=${PUERTO}`, `--user-data-dir=${dir}`, '--no-first-run', '--no-default-browser-check', ENTRAR], true)
+  lanzarChromium(
+    exe,
+    [
+      `--remote-debugging-port=${PUERTO}`,
+      `--user-data-dir=${dir}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      ENTRAR
+    ],
+    true
+  )
   const desde = Date.now()
   let abierto = false
   let mirando = false
@@ -78,7 +99,8 @@ function entrar(perfil: Session, carpeta: string, wc: WebContents, url: string, 
       abierto ||= !!cookies
       const sesion = cookies?.some((c) => c.name === 'SAPISID')
       // Lo cerraste sin entrar, o pasó el rato.
-      if (!sesion && ((abierto && !cookies) || Date.now() - desde > ESPERA)) return acabar('No entraste con Google en la ventana que se abrió.')
+      if (!sesion && ((abierto && !cookies) || Date.now() - desde > ESPERA))
+        return acabar('No entraste con Google en la ventana que se abrió.')
       if (!sesion) return
       await pasar(perfil, cookies!)
       pasada = Date.now()

@@ -4,7 +4,16 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { cpus, totalmem } from 'node:os'
 import { join } from 'node:path'
 import type { Equipo } from '../shared/types.ts'
-import { BANDERAS, instalacionDe, instalarMejora, rutaEquipoJson, rutaModelos, mejoraDelPythonHermit, motorHermit, rutaPythonHermit } from './requisitos.ts'
+import {
+  BANDERAS,
+  instalacionDe,
+  instalarMejora,
+  rutaEquipoJson,
+  rutaModelos,
+  mejoraDelPythonHermit,
+  motorHermit,
+  rutaPythonHermit
+} from './requisitos.ts'
 import { CABEN } from './sessions.ts'
 import { estadoVigilante } from './recursos.ts'
 
@@ -27,26 +36,43 @@ const rutaEquipo = rutaEquipoJson
 
 /** El nombre del procesador, sin las marcas registradas ni la frecuencia: «Intel Core i5-4590». */
 export function nombreProcesador(modelo: string): string {
-  return modelo.replace(/\((R|TM|tm|r)\)/g, '').replace(/\s+(CPU\s*)?@.*$/, '').replace(/\s+\d+-Core Processor\s*$/, '').replace(/\s+/g, ' ').trim()
+  return modelo
+    .replace(/\((R|TM|tm|r)\)/g, '')
+    .replace(/\s+(CPU\s*)?@.*$/, '')
+    .replace(/\s+\d+-Core Processor\s*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 const correr = (exe: string, args: string[]) =>
-  new Promise<string>((ok) => execFile(exe, args, { encoding: 'utf8', windowsHide: true, timeout: 15_000 }, (e, s) => ok(e ? '' : s)))
+  new Promise<string>((ok) =>
+    execFile(exe, args, { encoding: 'utf8', windowsHide: true, timeout: 15_000 }, (e, s) => ok(e ? '' : s))
+  )
 
 /** La tarjeta de video: la NVIDIA con su memoria, o la que diga el sistema. Una sola vez por arranque: no cambia. */
 let tarjeta: Promise<string | undefined> | undefined
 function tarjetaDeVideo(): Promise<string | undefined> {
   tarjeta ??= (async () => {
-    const nvidia = (await correr('nvidia-smi', ['--query-gpu=name,memory.total', '--format=csv,noheader,nounits'])).split(/\r?\n/)[0]
+    const nvidia = (
+      await correr('nvidia-smi', ['--query-gpu=name,memory.total', '--format=csv,noheader,nounits'])
+    ).split(/\r?\n/)[0]
     if (nvidia?.includes(',')) {
       const [nombre, mib] = nvidia.split(',').map((x) => x.trim())
       return /\dGB/i.test(nombre) ? nombre : `${nombre} (${Math.round(Number(mib) / 1024)} GB)`
     }
     if (process.platform === 'win32') {
-      const nombres = await correr('powershell.exe', ['-NoProfile', '-Command', '(Get-CimInstance Win32_VideoController).Name'])
-      return nombres.split(/\r?\n/).map((x) => x.trim()).find((x) => x && !/Basic|Remote|Virtual/i.test(x))
+      const nombres = await correr('powershell.exe', [
+        '-NoProfile',
+        '-Command',
+        '(Get-CimInstance Win32_VideoController).Name'
+      ])
+      return nombres
+        .split(/\r?\n/)
+        .map((x) => x.trim())
+        .find((x) => x && !/Basic|Remote|Virtual/i.test(x))
     }
-    if (process.platform === 'darwin') return /Chipset Model:\s*(.+)/.exec(await correr('system_profiler', ['SPDisplaysDataType']))?.[1].trim()
+    if (process.platform === 'darwin')
+      return /Chipset Model:\s*(.+)/.exec(await correr('system_profiler', ['SPDisplaysDataType']))?.[1].trim()
     return /(?:VGA|3D)[^:]*:\s*(.+)/.exec(await correr('lspci', []))?.[1].trim()
   })()
   return tarjeta
@@ -91,7 +117,11 @@ export function equipo(o: { app: string; ocupado: () => string | null }) {
     if (midiendo) return null
     midiendo = true
     error = undefined
-    const p = spawn(python, [...BANDERAS, 'medir.py'], { cwd: join(o.app, 'python', 'procesos'), windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'] })
+    const p = spawn(python, [...BANDERAS, 'medir.py'], {
+      cwd: join(o.app, 'python', 'procesos'),
+      windowsHide: true,
+      stdio: ['pipe', 'ignore', 'pipe']
+    })
     let errores = ''
     p.stderr.on('data', (d) => (errores += d))
     p.on('error', (e) => ((error = e.message), (midiendo = false)))
@@ -154,16 +184,16 @@ export function equipo(o: { app: string; ocupado: () => string | null }) {
       res.writeHead(codigo, { 'content-type': 'application/json' })
       res.end(JSON.stringify(cuerpo))
     }
-    if (path === '/api/equipo' && req.method === 'GET') return enviar(200, await leer()), true
+    if (path === '/api/equipo' && req.method === 'GET') return (enviar(200, await leer()), true)
     if (path === '/api/equipo/medir' && req.method === 'POST') {
       const no = medir()
-      return no ? enviar(409, { error: no }) : enviar(200, await leer()), true
+      return (no ? enviar(409, { error: no }) : enviar(200, await leer()), true)
     }
     if (path === '/api/equipo/mejorar' && req.method === 'POST') {
       instalarMejora(o.app)
       // Con Parakeet puesto, lo medido con Whisper ya no vale: se vuelve a medir sola.
       probado = false
-      return enviar(200, await leer()), true
+      return (enviar(200, await leer()), true)
     }
     return false
   }

@@ -15,7 +15,10 @@ import { Detenido } from './youtube.ts'
  */
 
 const PUERTO = 9335
-const EDGE = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe']
+const EDGE = [
+  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'
+]
 const PASAPORTE = 'https://www.tiktok.com/passport/web/account/info/?aid=1988'
 /** Lo que pide la página de Instagram al abrir «Editar perfil»: trae el usuario, sin abrir pestaña. */
 const FORMULARIO = 'https://www.instagram.com/api/v1/accounts/edit/web_form_data/'
@@ -50,7 +53,8 @@ let conectando: Promise<Browser> | null = null
 let lanzando: Promise<void> | null = null
 
 async function conectar(): Promise<BrowserContext> {
-  if (!conectado?.isConnected()) conectado = await (conectando ??= conectarCDP(`http://127.0.0.1:${PUERTO}`).finally(() => (conectando = null)))
+  if (!conectado?.isConnected())
+    conectado = await (conectando ??= conectarCDP(`http://127.0.0.1:${PUERTO}`).finally(() => (conectando = null)))
   return conectado.contexts()[0]
 }
 
@@ -71,11 +75,24 @@ function silenciar() {
 /** Lo abre como el de las redes, con su perfil y su puerto. Sin sonido: cada pestaña de la investigación reproduce videos. */
 async function lanzar(app: string) {
   const edge = EDGE.find((e) => existsSync(e))
-  if (!edge) throw new Error('No encontré Microsoft Edge, que es el navegador con el que Hermit investiga TikTok e Instagram.')
+  if (!edge)
+    throw new Error('No encontré Microsoft Edge, que es el navegador con el que Hermit investiga TikTok e Instagram.')
   const perfil = join(app, 'data', 'investigacion', 'perfil')
   mkdirSync(perfil, { recursive: true })
   // Sin sincronizar: es un perfil de trabajo, y no tiene por qué traerse tus ajustes ni tus pestañas de otros equipos.
-  spawn(edge, [`--remote-debugging-port=${PUERTO}`, `--user-data-dir=${perfil}`, '--no-first-run', '--no-default-browser-check', '--mute-audio', '--disable-sync', 'about:blank'], { detached: true, stdio: 'ignore' }).unref()
+  spawn(
+    edge,
+    [
+      `--remote-debugging-port=${PUERTO}`,
+      `--user-data-dir=${perfil}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--mute-audio',
+      '--disable-sync',
+      'about:blank'
+    ],
+    { detached: true, stdio: 'ignore' }
+  ).unref()
   for (let i = 0; i < 40 && !(await responde()); i++) await new Promise((r) => setTimeout(r, 500))
   if (!(await responde())) throw new Error('El navegador de las cuentas de investigación no respondió.')
 }
@@ -117,7 +134,13 @@ async function usuarioInstagram(ctx: BrowserContext): Promise<string | null> {
   if (!(await sesionInstagram(ctx))) return null
   const id = (await ctx.cookies('https://www.instagram.com')).find((c) => c.name === 'ds_user_id')?.value ?? ''
   if (!usuariosInstagram.has(id)) {
-    const r = await ctx.request.get(FORMULARIO, { headers: { 'x-ig-app-id': APP_INSTAGRAM, 'x-requested-with': 'XMLHttpRequest' }, timeout: 15_000, maxRedirects: 0 }).catch(() => null)
+    const r = await ctx.request
+      .get(FORMULARIO, {
+        headers: { 'x-ig-app-id': APP_INSTAGRAM, 'x-requested-with': 'XMLHttpRequest' },
+        timeout: 15_000,
+        maxRedirects: 0
+      })
+      .catch(() => null)
     const d = await r?.json().catch(() => null)
     // La cookie quedó, pero la sesión ya no: Instagram manda a entrar.
     if (r && ((r.status() >= 300 && r.status() < 400) || d?.message === 'login_required')) return null
@@ -152,12 +175,23 @@ export async function abrirInvestigacion(app: string, red: RedVertical = 'tiktok
   const ctx = await navegador(app)
   const pendiente = pendientes.get(red)
   if (pendiente && !pendiente.page.isClosed()) return void (await pendiente.page.bringToFront())
-  const [sitio, entrar] = red === 'instagram' ? ['https://www.instagram.com/', 'https://www.instagram.com/accounts/login/'] : ['https://www.tiktok.com/', 'https://www.tiktok.com/login/qrcode']
+  const [sitio, entrar] =
+    red === 'instagram'
+      ? ['https://www.instagram.com/', 'https://www.instagram.com/accounts/login/']
+      : ['https://www.tiktok.com/', 'https://www.tiktok.com/login/qrcode']
   const conSesion = red === 'instagram' ? await sesionInstagram(ctx) : !!(await sesionTikTok(ctx))
-  const page = ctx.pages().find((p) => !enUso.has(p) && (/^(about:blank|edge:\/\/newtab|chrome:\/\/newtab)/.test(p.url()) || p.url().startsWith(sitio))) ?? (await ctx.newPage())
+  const page =
+    ctx
+      .pages()
+      .find(
+        (p) =>
+          !enUso.has(p) &&
+          (/^(about:blank|edge:\/\/newtab|chrome:\/\/newtab)/.test(p.url()) || p.url().startsWith(sitio))
+      ) ?? (await ctx.newPage())
   const url = page.url()
   if (!conSesion && !url.includes('/login')) await page.goto(entrar, { waitUntil: 'domcontentloaded' }).catch(() => {})
-  else if (conSesion && !url.startsWith(sitio)) await page.goto(sitio, { waitUntil: 'domcontentloaded' }).catch(() => {})
+  else if (conSesion && !url.startsWith(sitio))
+    await page.goto(sitio, { waitUntil: 'domcontentloaded' }).catch(() => {})
   await page.bringToFront()
 }
 
