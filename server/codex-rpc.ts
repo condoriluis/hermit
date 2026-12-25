@@ -3,6 +3,7 @@ import { createInterface } from 'node:readline'
 import { codexConLlave, type CodexLlave } from './acceso.ts'
 import { rutaAgente } from './agentes.ts'
 import { matarArbol } from './rpc-lineas.ts'
+import { fallaAgente } from './textos/agentes/decir.ts'
 
 /** El app-server oficial, por JSON-RPC sobre stdio. No lee ni copia las credenciales de Codex. */
 export class CodexRpc {
@@ -24,7 +25,7 @@ export class CodexRpc {
   ) {
     // El programa, de la app o bajado aparte (`server/agentes.ts`). Quien abre un hilo de Codex lo baja antes (`conAgente`).
     const exe = rutaAgente('codex')
-    if (!exe) throw new Error('Codex aún no está descargado. Elígelo en Opciones → Agentes para descargarlo.')
+    if (!exe) throw fallaAgente('codexSinDescargar')
     // La elección del usuario es su plan de ChatGPT, aunque tenga llaves de API en el entorno o un proveedor personalizado,
     // o la llave que eligió en Opciones (`server/acceso.ts`).
     const env = { ...process.env }
@@ -52,7 +53,7 @@ export class CodexRpc {
       try {
         m = JSON.parse(line)
       } catch {
-        return this.finalizar(new Error('Codex envió una respuesta que no se pudo leer.'))
+        return this.finalizar(fallaAgente('codexIlegible'))
       }
       if (m.method && m.id !== undefined) {
         // Hermit pregunta con mensajes y botones. Una herramienta interactiva desconocida no queda esperando para siempre.
@@ -61,6 +62,7 @@ export class CodexRpc {
             id: m.id,
             error: {
               code: -32601,
+              // texto-fijo: lo lee el agente
               message: 'Hermit no admite esta petición interactiva. Pregunta al usuario con un mensaje.'
             }
           }) + '\n'
@@ -76,7 +78,7 @@ export class CodexRpc {
       }
     })
     this.proc.on('error', (e) => this.finalizar(e))
-    this.proc.on('exit', (code) => this.finalizar(new Error(`El proceso de Codex se cerró (código ${code}).`), false))
+    this.proc.on('exit', (code) => this.finalizar(fallaAgente('codexSeCerro', String(code)), false))
     this.proc.stdin.on('error', (e) => this.finalizar(e))
     this.ready = this.request('initialize', { clientInfo: { name: 'hermit', title: 'Hermit', version: '0.1.0' } }).then(
       () => {
@@ -88,13 +90,13 @@ export class CodexRpc {
   }
 
   request<T = unknown>(method: string, params: unknown = {}): Promise<T> {
-    if (this.terminado) return Promise.reject(new Error('El proceso de Codex ya está cerrado.'))
+    if (this.terminado) return Promise.reject(fallaAgente('codexYaCerrado'))
     const id = ++this.siguiente
     return new Promise<T>((ok, mal) => {
       const reloj = setTimeout(() => {
         this.pendientes.delete(id)
-        mal(new Error(`Codex no contestó a tiempo (${method}).`))
-        this.finalizar(new Error('Codex dejó de responder.'))
+        mal(fallaAgente('noContestoA', 'Codex', method))
+        this.finalizar(fallaAgente('codexSinResponder'))
       }, 60_000)
       this.pendientes.set(id, { ok: (value) => ok(value as T), mal, reloj })
       this.proc.stdin.write(JSON.stringify({ id, method, params }) + '\n')
@@ -106,7 +108,7 @@ export class CodexRpc {
     this.terminado = true
     for (const p of this.pendientes.values()) {
       clearTimeout(p.reloj)
-      p.mal(error ?? new Error('Se cerró Codex.'))
+      p.mal(error ?? fallaAgente('seCerro', 'Codex'))
     }
     this.pendientes.clear()
     if (matar) matarArbol(this.proc)

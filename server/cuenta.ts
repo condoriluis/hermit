@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process'
-import { mensaje } from '../shared/errores.ts'
+import { errorDe, mensaje } from '../shared/errores.ts'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
@@ -8,6 +8,8 @@ import type { CuentaClaude, LimitesClaude } from '../shared/types.ts'
 import { conLlave, entornoSinLlaves, llaveDe, llaveEnUso } from './acceso.ts'
 import { Inbox } from './agent.ts'
 import { asegurarAgente, descartarRoto, programaClaude, rutaAgente } from './agentes.ts'
+import { ahora, fallaAgente, type Motivo, motivo } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * La cuenta de Claude con la que trabaja Hermit. Es la del Claude Code que trae el SDK, que la guarda en `~/.claude`: si ya
@@ -24,18 +26,14 @@ let login = false
  * de sesión.
  */
 export const conectando = () =>
-  login
-    ? 'Se está conectando la cuenta de Claude. Termina de autorizarla primero.'
-    : leyendo
-      ? 'Se están leyendo los límites del plan de Claude. Es un momento.'
-      : null
+  login ? textos('agentes').conectando('Claude') : leyendo ? textos('agentes').leyendoLimitesClaude : null
 /** Por qué falló el último inicio de sesión. */
-let fallo = ''
+let fallo: Motivo | undefined
 /**
  * La cuenta, mientras esté conectada. Preguntarla es lanzar Claude Code, y se preguntaba en cada hilo nuevo: conectada no
  * se vuelve a mirar. Conectar otra y abrir Opciones (`fresco`) miran de nuevo.
  */
-let conectada: CuentaClaude | null = null
+let conectada: (() => CuentaClaude) | null = null
 
 /**
  * `claude auth status` sale con 1 cuando no hay sesión, pero escribe el JSON igual. Sin el programa de Claude Code (aún
@@ -57,9 +55,7 @@ function estado(
       })
     } catch (e) {
       // No arrancó (EFTYPE sale de golpe): si se bajó a medias, se borra y «Conectar con Claude» lo baja otra vez.
-      fallo = descartarRoto('claude', e)
-        ? 'El programa de Claude Code se había bajado a medias. «Conectar con Claude» lo baja otra vez.'
-        : `No se pudo abrir Claude Code (${mensaje(e)}).`
+      fallo = descartarRoto('claude', e) ? motivo('claudeCodeAMedias') : motivo('claudeCodeNoAbre', mensaje(e))
       ok({})
     }
   })
@@ -77,18 +73,18 @@ export function cuentaClaude(app: string, fresco = false): Promise<CuentaClaude>
 
 async function mirar(app: string, fresco = false): Promise<CuentaClaude> {
   if (llaveEnUso('claude')) return conLlave('claude')
-  if (conectada && !fresco && !login) return conectada
+  if (conectada && !fresco && !login) return conectada()
   const s = await estado(app)
-  const cuenta = {
+  const cuenta = () => ({
     conectada: !!s.loggedIn,
-    quien: s.email ?? (s.apiKeySource ? `llave de API (${s.apiKeySource})` : undefined),
+    quien: s.email ?? (s.apiKeySource ? textos('agentes').llaveDeApiDe(s.apiKeySource) : undefined),
     plan: s.subscriptionType,
     conectando: login ? {} : undefined,
-    error: fallo || undefined,
+    ...ahora(fallo),
     llave: llaveDe('claude')
-  }
-  conectada = cuenta.conectada && !login && !fallo ? cuenta : null
-  return cuenta
+  })
+  conectada = s.loggedIn && !login && !fallo ? cuenta : null
+  return cuenta()
 }
 
 /**
@@ -99,7 +95,7 @@ async function mirar(app: string, fresco = false): Promise<CuentaClaude> {
 export function conectarClaude(app: string): Promise<CuentaClaude> {
   if (!login) {
     login = true
-    fallo = ''
+    fallo = undefined
     conectada = null
     // Sin el programa de Claude Code, primero se baja (mientras, Opciones dice que se está conectando).
     const ventana = asegurarAgente('claude').then((exe) => {
@@ -123,7 +119,7 @@ export function conectarClaude(app: string): Promise<CuentaClaude> {
 
 function cerrar(app: string, error?: Error) {
   void estado(app).then((s) => {
-    if (!s.loggedIn) fallo = error?.message ?? 'No se terminó de autorizar la cuenta. Vuelve a intentarlo.'
+    if (!s.loggedIn) fallo = error ? errorDe(error) : motivo('sinAutorizar')
     login = false
   })
 }
@@ -154,7 +150,7 @@ const ESPERA = 15 * 60_000
 export function enVentana(titulo: string, comando: string[], env: Record<string, string> = {}): Promise<void> {
   if (process.platform === 'win32')
     return new Promise<void>((ok, falla) =>
-      spawn('cmd', ['/c', 'start', `Cuenta de ${titulo}`, '/wait', ...comando], {
+      spawn('cmd', ['/c', 'start', textos('agentes').ventanaDeCuenta(titulo), '/wait', ...comando], {
         stdio: 'ignore',
         env: { ...entornoSinLlaves(), ...env }
       })
@@ -183,12 +179,7 @@ function enTerminal(comando: string[], env: Record<string, string> = {}): Promis
   const enElPath = (p: string) => (process.env.PATH ?? '').split(delimiter).some((d) => d && existsSync(join(d, p)))
   const terminal = process.platform === 'darwin' ? ['open', '-a', 'Terminal'] : TERMINALES.find(([t]) => enElPath(t))
   return new Promise<void>((ok, falla) => {
-    if (!terminal)
-      return falla(
-        new Error(
-          `No encontré una terminal donde autorizar la cuenta. Corre «${comando.map((c) => c.split('/').pop()).join(' ')}» en la tuya.`
-        )
-      )
+    if (!terminal) return falla(fallaAgente('sinTerminal', comando.map((c) => c.split('/').pop()).join(' ')))
     const desde = Date.now()
     const reloj = setInterval(() => {
       if (!existsSync(fin) && Date.now() - desde < ESPERA) return
@@ -207,10 +198,10 @@ function enTerminal(comando: string[], env: Record<string, string> = {}): Promis
 
 /** Las ventanas de los límites del plan, con su nombre en Opciones. Las de cada modelo llegan aparte, con el que da Claude. */
 const VENTANAS = {
-  five_hour: 'Sesión de 5 horas',
-  seven_day: 'Semana',
-  seven_day_opus: 'Semana · Opus',
-  seven_day_sonnet: 'Semana · Sonnet'
+  five_hour: () => textos('agentes').sesion5Horas,
+  seven_day: () => textos('agentes').semana,
+  seven_day_opus: () => textos('agentes').semanaDe('Opus'),
+  seven_day_sonnet: () => textos('agentes').semanaDe('Sonnet')
 } as const
 type Ventana = { utilization: number | null; resets_at: string | null } | null | undefined
 
@@ -238,7 +229,7 @@ async function leerLimites(): Promise<LimitesClaude> {
   try {
     q = query({ prompt: new Inbox<SDKUserMessage>(), options: { ...programaClaude(), settingSources: [] } })
     const tarde = new Promise<never>(
-      (_, mal) => (reloj = setTimeout(() => mal(new Error('Claude Code no contestó a tiempo.')), 20_000))
+      (_, mal) => (reloj = setTimeout(() => mal(fallaAgente('noContesto', 'Claude Code')), 20_000))
     )
     const u = await Promise.race([
       q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }),
@@ -246,12 +237,19 @@ async function leerLimites(): Promise<LimitesClaude> {
     ])
     const r = u.rate_limits
     const ventanas: LimitesClaude['ventanas'] = []
-    const poner = (nombre: string, v: Ventana) => {
-      if (typeof v?.utilization === 'number' && !ventanas.some((x) => x.nombre === nombre))
-        ventanas.push({ nombre, uso: v.utilization, reinicia: v.resets_at ?? undefined })
+    // El nombre se lee cada vez: la lectura vale un minuto, y en medio puede cambiar el idioma.
+    const poner = (nombre: () => string, v: Ventana) => {
+      if (typeof v?.utilization === 'number' && !ventanas.some((x) => x.nombre === nombre()))
+        ventanas.push({
+          get nombre() {
+            return nombre()
+          },
+          uso: v.utilization,
+          reinicia: v.resets_at ?? undefined
+        })
     }
     for (const [clave, nombre] of Object.entries(VENTANAS)) poner(nombre, r?.[clave as keyof typeof VENTANAS])
-    for (const m of r?.model_scoped ?? []) poner(`Semana · ${m.display_name}`, m)
+    for (const m of r?.model_scoped ?? []) poner(() => textos('agentes').semanaDe(m.display_name), m)
     return { ventanas }
   } finally {
     clearTimeout(reloj)
