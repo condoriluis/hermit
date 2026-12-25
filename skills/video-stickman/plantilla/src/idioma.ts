@@ -30,8 +30,13 @@ export const FIJAS = INGLES ? EN : ES;
 // En inglés el punto y la coma van dentro de las comillas («“Never,”»), y el de «Dr.» o «U.S.» no acaba nada.
 const ABREVIATURA = /^["“‘(]*(?:Mr|Mrs|Ms|Dr|St|vs|[ap]\.m|[A-HJ-Z]|[A-Z](?:\.[A-Z])+)\.["”’)]*$/;
 
+// En español, tampoco el de «Dr.», «EE. UU.», «p. m.», «a. C.» o una inicial. Sin I, V ni X: «Carlos V.» sí acaba la frase.
+const TRATO = /^["“«(¿¡]*(?:dra?|sra?|srta|sres|dña|uds?|mrs?|profa?|ing|lic|arq|gral|cnel|sgto|st[ao]?|avda|av|núm|pág|ej|vs)\.$/i;
+const LETRAS = /^["“«(¿¡]*(?:EE|UU|EE\.UU|JJ|OO|JJ\.OO|FF|AA|[apdm]|[ap]\.m|[ad]\.C|[A-HJ-UWYZ]|[A-Z](?:\.[A-Z])+)\.$/;
+const cierraEnEspanol = (w: string) => /[.,:…]$|[?!]["”’»)]*$/.test(w) && !TRATO.test(w) && !LETRAS.test(w);
+
 /** Si el grupo de subtítulos se corta después de esta palabra. */
-export const cierraGrupo = (w: string) => (INGLES ? /[.,:;?!…]["”’)]*$/.test(w) && !ABREVIATURA.test(w) : /[.,:…]$/.test(w));
+export const cierraGrupo = (w: string) => (INGLES ? /[.,:;?!…]["”’)]*$/.test(w) && !ABREVIATURA.test(w) : cierraEnEspanol(w));
 
 /** La palabra como se ve en el subtítulo, sin su punto ni su coma. */
 export const sinSignos = (w: string) =>

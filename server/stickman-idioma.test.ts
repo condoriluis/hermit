@@ -272,8 +272,8 @@ export const patente = () => {
 `
 type Video = { cuadro: (f: number) => string; grupos: string[]; inicios: number[]; patente: () => string[] }
 
-/** La plantilla con ese `idioma` y una voz que dice DICE. */
-async function plantilla(idioma?: string): Promise<Video> {
+/** La plantilla con ese `idioma` y una voz que dice eso. */
+async function plantilla(idioma?: string, dice = DICE): Promise<Video> {
   const deMentira: Plugin = {
     name: 'de-mentira',
     setup(b) {
@@ -293,7 +293,7 @@ async function plantilla(idioma?: string): Promise<Video> {
     }
   }
   const r = await build({
-    stdin: { contents: ENTRADA, resolveDir: proyecto(idioma, {}, DICE), loader: 'tsx' },
+    stdin: { contents: ENTRADA, resolveDir: proyecto(idioma, {}, dice), loader: 'tsx' },
     bundle: true,
     write: false,
     format: 'cjs',
@@ -323,12 +323,40 @@ test('en inglés, la plantilla pone `lang`, corta los subtítulos por sus signos
   assert.deepEqual(v.patente(), ['PATENT', 'disposable syringe'])
 })
 
-test('sin `idioma`, o con «es-419», la plantilla sigue escribiendo lo mismo que siempre', async () => {
+test('sin `idioma`, o con «es-419», la plantilla escribe en español', async () => {
   const v = await plantilla()
   assert.doesNotMatch(v.cuadro(0), /lang=/)
-  assert.deepEqual(v.grupos, ['"Fake," said Dr.', 'Smith.', 'What? The U.S.', 'sent leaflets.'])
-  assert.deepEqual(vistos(v), ['&quot;Fake,&quot; said Dr', 'Smith', 'What? The U.S', 'sent leaflets'])
+  assert.deepEqual(v.grupos, ['"Fake," said Dr.', 'Smith.', 'What?', 'The U.S. sent', 'leaflets.'])
+  assert.deepEqual(vistos(v), ['&quot;Fake,&quot; said Dr', 'Smith', 'What?', 'The U.S sent', 'leaflets'])
   assert.deepEqual(v.patente(), ['PATENTE', 'jeringuilla desechable'])
   const explicito = await plantilla('"es-419"')
   for (let f = 0; f < 180; f += 10) assert.equal(explicito.cuadro(f), v.cuadro(f))
+})
+
+test('en español, `?` y `!` cierran un subtítulo y el punto de una abreviatura no', async () => {
+  const grupos = async (dice: string) => (await plantilla(undefined, dice)).grupos
+  for (const [dice, ...van] of [
+    ['¿Qué? ¡Sí! Costó mil.', '¿Qué?', '¡Sí!', 'Costó mil.'],
+    ['Dijo «¡no!» y salió. ¿Y “qué?” Nada.', 'Dijo «¡no!»', 'y salió.', '¿Y “qué?”', 'Nada.'],
+    ['el Dr. García llega.', 'el Dr. García', 'llega.'],
+    ['la Sra. Ruiz, doña de EE. UU. desde 1920.', 'la Sra. Ruiz,', 'doña de EE.', 'UU. desde 1920.'],
+    ['En EE. UU. nadie. En EE.UU. todos.', 'En EE. UU.', 'nadie.', 'En EE.UU. todos.'],
+    ['John F. Kennedy murió a. C. o d. C. nunca.', 'John F. Kennedy', 'murió a. C.', 'o d. C.', 'nunca.'],
+    ['a las 8 p. m. salió.', 'a las 8', 'p. m. salió.'],
+    // Lo que se parece a una abreviatura y no lo es sigue cerrando: un siglo, un rey, unas siglas sin puntos, unos puntos.
+    [
+      'Carlos V. Siglo XX. La TV. No. Hay más... Sí, etc. Fin…',
+      'Carlos V.',
+      'Siglo XX.',
+      'La TV.',
+      'No.',
+      'Hay más...',
+      'Sí,',
+      'etc.',
+      'Fin…'
+    ],
+    // Y lo demás, como siempre: la coma y los dos puntos cierran; el punto y coma y las comillas tras el punto, no.
+    ['Mira: uno, dos; tres «cuatro.» cinco', 'Mira:', 'uno,', 'dos; tres «cuatro.»', 'cinco']
+  ])
+    assert.deepEqual(await grupos(dice), van)
 })
