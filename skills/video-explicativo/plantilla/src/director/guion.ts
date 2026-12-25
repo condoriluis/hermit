@@ -7,6 +7,7 @@
 // queda atrás, gris y medio fundido; si se vuelve a nombrar, la cámara regresa a él. Al cierre, la cámara se aleja y se
 // ve la fila entera: la historia de un vistazo.
 import datos from "../datos/momentos.json";
+import { FIJAS } from "../idioma";
 import { cuadro, DURACION, en, indice, PALABRAS } from "../tiempo";
 import type { V3 } from "../mundo/camara";
 import { planosDe, type Cosa as CosaToma, type Toma } from "../mundo/encuadra";
@@ -535,7 +536,7 @@ export const etiqueta = (t: Tarjeta): string => {
     case "prueba":
       return `${t.antes ?? ""}${t.frase}${t.despues ?? ""}`.trim();
     case "iconos":
-      return `${t.iconos.length} íconos`;
+      return FIJAS.iconos(t.iconos.length);
     case "boton":
       return t.texto;
     case "post":
