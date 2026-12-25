@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
 import type { AgentEvent } from '../shared/types.ts'
@@ -33,7 +34,8 @@ test('cada herramienta guarda cuándo empezó; una de antes, sin su hora, se que
   }
   t.after(() => {
     for (const s of abiertas) s.closeAll()
-    rmSync(dir, { recursive: true, force: true })
+    // Windows no suelta la carpeta hasta que el agente acaba de salir.
+    return rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
   })
   const paso = (events: AgentEvent[], id: string) =>
     events.find((e): e is Extract<AgentEvent, { t: 'tool' }> => e.t === 'tool' && e.id === id)!

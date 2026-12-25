@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { after, before, type TestContext } from 'node:test'
@@ -154,7 +155,8 @@ function hilo(t: TestContext, entrega?: Entrega) {
     nada,
     (o) => ((opts = o), { send: nada, steer: nada, async interrupt() {}, close: nada, entrega })
   )
-  t.after(() => (s.closeAll(), rmSync(dir, { recursive: true, force: true })))
+  // Windows no suelta la carpeta hasta que el agente acaba de salir.
+  t.after(() => (s.closeAll(), rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })))
   const { id } = s.create({ cardId: 'x', title: 'x', model: 'codex:x', cwd: dir })
   const suyas = () => events.flatMap((e) => (e.t === 'user' ? [e.entrega] : []))
   return { s, id, suyas, acaba: () => opts.onEvent({ t: 'turn_end', at: Date.now(), ok: true }) }
@@ -233,7 +235,8 @@ test('lo que Hermit guarda en cola se marca, y se lee de uno en uno y en su orde
     const e = events[Number(k.slice(1))]
     return e.t === 'user' ? `${e.text}: ${e.entrega}` : ''
   }
-  t.after(() => (s.closeAll(), rmSync(dir, { recursive: true, force: true })))
+  // Windows no suelta la carpeta hasta que el agente acaba de salir.
+  t.after(() => (s.closeAll(), rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })))
   const { id } = s.create({ cardId: 'x', title: 'x', model: 'grok:x', cwd: dir })
   s.send(id, 'abre')
   await fin
@@ -456,7 +459,7 @@ test('en la página: ↑ con algo escrito mueve el cursor; vacío y sin mensajes
   await pagina.keyboard.type('X')
   assert.equal(await campoDe().innerText(), 'unoX\ndos')
   // Vaciado a mano sigue contando como vacío.
-  await pagina.keyboard.press('Control+a')
+  await pagina.keyboard.press('ControlOrMeta+a')
   await pagina.keyboard.press('Delete')
   await pagina.keyboard.press('ArrowUp')
   assert.equal(await campoDe().innerText(), 'viejo')
