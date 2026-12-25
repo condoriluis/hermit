@@ -419,7 +419,9 @@ export function CuentaOpenCode({ aviso = false, onFalta }: { aviso?: boolean; on
       </div>
       {espera?.url && (
         <p className="fila-extra small">
-          {rico(t.opencode.confirma, { codigo: () => <b>{espera.codigo}</b>, enlace: enlaceA(espera.url) })}
+          <span>
+            {rico(t.opencode.confirma, { codigo: () => <b>{espera.codigo}</b>, enlace: enlaceA(espera.url) })}
+          </span>
         </p>
       )}
       {!aviso && cuenta?.conectada && <Limites proveedor="opencode" />}
@@ -623,7 +625,9 @@ export function CuentaAgente({
         </div>
       )}
       {espera?.url && (
-        <p className="fila-extra small">{rico(t.autoriza, { b: (x) => <b>{x}</b>, enlace: enlaceA(espera.url) })}</p>
+        <p className="fila-extra small">
+          <span>{rico(t.autoriza, { b: (x) => <b>{x}</b>, enlace: enlaceA(espera.url) })}</span>
+        </p>
       )}
       {!cuenta?.conectada && !espera && !pegando && o.como === 'ventana' && ayuda && !aviso && (
         <p className="fila-extra muted small">
@@ -776,7 +780,11 @@ export function CuentaCodex({ aviso = false, onFalta }: { aviso?: boolean; onFal
       </div>
       {!aviso && cuenta && llave.selector}
       {llave.formulario}
-      {url && <p className="fila-extra small">{rico(t.codex.abrir, { enlace: enlaceA(url) })}</p>}
+      {url && (
+        <p className="fila-extra small">
+          <span>{rico(t.codex.abrir, { enlace: enlaceA(url) })}</span>
+        </p>
+      )}
       {!aviso && cuenta?.conectada && <Limites proveedor="codex" />}
       {c.error && <p className="bad small fila-extra">{c.error}</p>}
       {version.aviso}
