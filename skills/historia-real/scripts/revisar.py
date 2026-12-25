@@ -182,6 +182,7 @@ def _forma(proyecto: Path, que: str, t: str, m: dict, errores: list[str]) -> boo
         else:
             for p in lugares:
                 if not (isinstance(p, dict) and isinstance(p.get("nombre"), str) and 0 < len(p["nombre"]) <= 26
+                        and isinstance(p.get("pais", ""), (str, bool)) and len(str(p.get("pais", ""))) <= 26
                         and es_numero(p.get("lon")) and es_numero(p.get("lat")) and abs(p["lon"]) <= 180 and abs(p["lat"]) <= 84):
                     errores.append(f'{que}: cada lugar es {{"nombre" (hasta 26 letras), "lon", "lat"}}, en grados')
                     break

@@ -449,6 +449,183 @@ for (const formato of ['vertical', 'horizontal'] as const)
     }
   })
 
+type Anima = { sel: string; desde: Record<string, unknown>; vars: Record<string, unknown>; t: number }
+
+/** Las animaciones de la línea de GSAP que escribió el director, sin GSAP. */
+function animaciones(js: string): Anima[] {
+  const tws: Anima[] = []
+  const tl = {
+    set: (sel: string, vars: Record<string, unknown>, t: number) => tws.push({ sel, desde: {}, vars, t }),
+    fromTo: (sel: string, desde: Record<string, unknown>, vars: Record<string, unknown>, t: number) =>
+      tws.push({ sel, desde, vars, t })
+  }
+  new Function('gsap', 'tl', js)({}, tl)
+  return tws
+}
+const idDe = (a: Anima) => a.sel.split(/[\s,.:[]/)[0].slice(1)
+
+test('historia real: tras cada barrido ya se ve lo del momento, y no solo el fondo', () => {
+  for (const [cual, formato] of [
+    ['corta', 'vertical'],
+    ['larga', 'horizontal'],
+    ['larga', 'vertical']
+  ] as const) {
+    const h = historia(cual)
+    try {
+      const { doc, tratamientos, t } = armada(h.dir, formato)
+      const anima = animaciones(doc.js)
+      let barridos = 0
+      for (const [k, que] of tratamientos.entries()) {
+        const suyas = doc.clips.filter((c) => c.z >= 10 + k * 10 && c.z < 20 + k * 10)
+        const panel = suyas.find((c) => c.z === 10 + k * 10)
+        if (!panel) continue
+        barridos++
+        const [t0] = t[k]
+        const fin = t0 + 13 / 30
+        const encima = suyas.filter((c) => c.z > 11 + k * 10)
+        const seVe = (c: Capa) => {
+          const ids = new Set([c.id, ...[...c.html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])])
+          const entran = anima.filter((a) => ids.has(idDe(a)) && a.desde.opacity === 0)
+          // Cuánto lleva cada entrada al acabar el barrido (`power3.out`, la de los textos).
+          const va = entran.map((a) => 1 - (1 - Math.min(1, Math.max(0, (fin - a.t) / Number(a.vars.duration)))) ** 3)
+          return c.f0 / 30 <= fin && Math.max(...va, entran.length ? 0 : 1) >= 0.7
+        }
+        assert.ok(
+          encima.some((c) => ['tarjeta', 'texto', 'material'].includes(c.pieza) && seVe(c)),
+          `${cual} ${formato}: ${que} (momento ${k + 1}) sale vacío`
+        )
+        // Y se descubre con su suelo, ni antes ni después: el mismo recorte, contado desde donde está cada capa.
+        const recorte = (c: Capa) => anima.find((a) => a.sel === `#${c.id}` && a.desde.clipPath)
+        const suelo = suyas.find((c) => c.z === 11 + k * 10)
+        const el = suelo && recorte(suelo)
+        assert.ok(el)
+        for (const c of encima) {
+          const suyo = recorte(c)
+          assert.ok(
+            suyo && suyo.t === el.t && suyo.vars.duration === el.vars.duration,
+            `${que}: ${c.id} no va con el barrido`
+          )
+        }
+      }
+      assert.ok(barridos > 8)
+    } finally {
+      h.borrar()
+    }
+  }
+})
+
+test('historia real: las barras y los puntos de una gráfica crecen desde su sitio, no desde fuera', () => {
+  const h = historia('larga')
+  try {
+    for (const formato of ['vertical', 'horizontal'] as const) {
+      const { doc } = armada(h.dir, formato)
+      const anima = animaciones(doc.js)
+      let barras = 0
+      for (const c of doc.clips) {
+        const eje = Number(/class="his-base" d="M[\d.]+ ([\d.]+)H/.exec(c.html)?.[1])
+        for (const [, id, x, y, alto] of c.html.matchAll(
+          /<rect id="([^"]+)" class="his-barra[^"]*" x="(\d+)" y="(\d+)" width="\d+" height="(\d+)"/g
+        )) {
+          barras++
+          assert.ok(Math.abs(Number(y) + Number(alto) - eje) <= 1, `${id} no se apoya en el eje`)
+          const crece = anima.find((a) => a.sel === `#${id}`)
+          assert.equal(crece?.desde.svgOrigin, `${x} ${eje}`)
+        }
+        // Dentro de un dibujo, GSAP cuenta `transform-origin` desde la pieza, no desde el dibujo.
+        for (const [svg] of c.html.matchAll(/<svg viewBox[\s\S]*?<\/svg>/g))
+          assert.doesNotMatch(svg, /transform-origin/)
+      }
+      assert.ok(barras > 8)
+    }
+  } finally {
+    h.borrar()
+  }
+})
+
+test('historia real: el subtítulo va en letra oscura y sin contorno sobre un fondo claro, y con él sobre una foto', () => {
+  const h = historia('larga')
+  try {
+    const clases = (color: string) => {
+      conDatos(h.dir, (d) => Object.assign(d.aspecto, { color }))
+      const { doc, tratamientos, t } = armada(h.dir, 'horizontal')
+      const cambios = animaciones(doc.js).filter((a) => String(a.vars.className).startsWith('his-subtitulo'))
+      const hay: Record<string, Set<string>> = {}
+      for (const c of doc.clips.filter((x) => x.pieza === 'subtitulo')) {
+        const medio = (c.f0 + c.f1) / 60
+        const k = t.findIndex(([a, b]) => a <= medio && medio < b)
+        if (k < 0 || medio - t[k][0] < 0.4) continue
+        const id = /class="his-subtitulo[^"]*" id="([^"]+)"/.exec(c.html)?.[1]
+        const ultimo = cambios.filter((a) => a.sel === `#${id}` && a.t <= medio).at(-1)
+        const clase = /his-sub-(\w+)/.exec(String(ultimo?.vars.className ?? c.html))?.[1] ?? ''
+        const que =
+          tratamientos[k] === 'frase' &&
+          t[k][1] - t[k][0] &&
+          doc.clips.some((x) => x.z >= 10 + k * 10 && x.z < 20 + k * 10 && /his-idea/.test(x.html))
+            ? 'idea'
+            : tratamientos[k]
+        hay[que] = (hay[que] ?? new Set()).add(clase)
+      }
+      return Object.fromEntries(Object.entries(hay).map(([q, x]) => [q, [...x].sort().join(' ')]))
+    }
+    const oscuro = clases('cobalto')
+    assert.deepEqual(
+      [oscuro.capitulo, oscuro.idea, oscuro.clip, oscuro.cifra, oscuro.documento],
+      ['acento', 'papel', 'foto', 'foto', 'foto']
+    )
+    const claro = clases('arena')
+    assert.deepEqual(
+      [claro.capitulo, claro.idea, claro.clip, claro.cifra, claro.documento],
+      ['acento', 'papel', 'foto', 'claro', 'claro']
+    )
+    const css = readFileSync(join(SKILL, 'assets', 'tokens.css'), 'utf8')
+    for (const c of ['claro', 'papel', 'acento'])
+      assert.doesNotMatch(css, new RegExp(`his-sub-${c} \\{[^}]*(stroke|shadow)`))
+  } finally {
+    h.borrar()
+  }
+})
+
+test('historia real: ninguna letra baja de 40 px, tampoco la fuente ni «Imagen ilustrativa»', () => {
+  const h = historia('larga')
+  try {
+    for (const formato of ['vertical', 'horizontal'] as const)
+      for (const letra of ['prensa', 'cartel', 'maquina', 'titular']) {
+        const { doc } = armada(h.dir, formato, letra)
+        for (const c of doc.clips)
+          for (const [, tam] of c.html.matchAll(/font-size:(\d+)px/g))
+            assert.ok(Number(tam) >= 40, `${letra} ${formato} ${c.id}: ${tam} px`)
+      }
+    assert.match(readFileSync(join(SKILL, 'assets', 'tokens.css'), 'utf8'), /\.his-pista b \{[^}]*400 40px/)
+  } finally {
+    h.borrar()
+  }
+})
+
+test('historia real: un lugar solo en el mapa lleva su país debajo, resaltado, y se puede decir otro o ninguno', () => {
+  const h = historia('larga')
+  try {
+    const nombres = (pais?: string | boolean) => {
+      conDatos(h.dir, (d) => {
+        for (const m of d.momentos) {
+          const lugares = (m.mapa as { lugares: Record<string, unknown>[] } | undefined)?.lugares
+          if (lugares?.length === 1) Object.assign(lugares[0], { pais })
+        }
+      })
+      return armada(h.dir, 'horizontal')
+        .doc.clips.filter((c) => /his-lugar/.test(c.html))
+        .map((c) => piezasDeTexto(c.html).join(' / '))
+    }
+    assert.ok(nombres().includes('Maldonado / Uruguay'), nombres().join(', '))
+    assert.ok(nombres('Banda Oriental').includes('Maldonado / Banda Oriental'))
+    assert.ok(nombres(false).includes('Maldonado'))
+    // En una ruta van solos: dicen de dónde a dónde.
+    assert.ok(nombres().includes('Montevideo'))
+    assert.equal(armada(h.dir, 'horizontal').doc.clips.filter((c) => /his-pais-solo" d="M/.test(c.html)).length, 1)
+  } finally {
+    h.borrar()
+  }
+})
+
 test('historia real: cada formato se compone para sí, no es el otro recortado', () => {
   const h = historia('corta')
   try {

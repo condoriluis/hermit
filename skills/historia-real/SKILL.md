@@ -105,7 +105,7 @@ transcripción oiga mal en los subtítulos.
 |---|---|---|
 | `foto` | `"foto": "<ruta o referencia>", "fecha", "lugar"`; opcionales `forma` (`plena`, `copia`, `partida`), `foco` `[x, y]`, `natural` (sin virar el color) | El archivo. Si no es del hecho, `"ilustra": true` en vez de `fecha` y `lugar` |
 | `clip` | `"clip": "…", "desde", "velocidad"`, y lo mismo que la foto | Archivo en movimiento |
-| `mapa` | `{"titulo", "lugares": [{"nombre", "lon", "lat"}], "ruta"}` | Dónde pasó, o el viaje: la ruta se dibuja en el orden de la lista (de 1 a 6). `"ruta": false`, solo los puntos |
+| `mapa` | `{"titulo", "lugares": [{"nombre", "lon", "lat"}], "ruta"}` | Dónde pasó, o el viaje: la ruta se dibuja en el orden de la lista (de 1 a 6). `"ruta": false`, solo los puntos. Uno solo sale de cerca, con su país debajo: el de hoy, o el que digas en su `"pais"` (`false`, ninguno) |
 | `ano` | `"ano": 1931, "que", "dia"` | El salto en el tiempo: la regla corre desde el año anterior que salió |
 | `documento` | `{"medio", "fecha", "titular", "texto", "marca", "clase"}` | Un periódico, o `"clase": "informe"`. `marca` es la frase que se subraya. Lo escrito va tal cual en una `Cita` de su hecho. Con la imagen del original, `foto` y `zona` `[x, y, ancho, alto]` de la frase, de 0 a 1 |
 | `cifra` | `{"valor", "que", "serie": [["1961", 3200], ["1978", 140]]}` | Lo que subió o cayó. Hasta 5 puntos son barras; con más, una línea |
