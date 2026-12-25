@@ -1,0 +1,73 @@
+{
+  "formato": "vertical",
+  "aspecto": "noche",
+  "portada_titulo": "La ciudad que dejó la bici",
+  "momentos": [
+    {
+      "palabra": "Qué ciudad",
+      "forma": "tarjeta",
+      "texto": "¿Qué ciudad pedalea más?",
+      "sub": "La respuesta cambió en veinte años",
+      "tabla": "viajes",
+      "resalta": ["cumbre"]
+    },
+    {
+      "palabra": "En 2000",
+      "forma": "ranking",
+      "tabla": "viajes",
+      "titulo": "Altaluna iba primera",
+      "desde": "2000",
+      "hasta": "2000",
+      "resalta": ["altaluna", "cumbre"]
+    },
+    {
+      "palabra": "Mira lo que",
+      "titulo": "Una baja y la otra no para",
+      "hasta": "2024"
+    },
+    {
+      "palabra": "Hoy Cumbre",
+      "forma": "cifra",
+      "tabla": "viajes",
+      "fila": "cumbre",
+      "titulo": "Cumbre llega a 97 viajes por habitante"
+    },
+    {
+      "palabra": "Cuándo se cruzaron",
+      "forma": "linea",
+      "tabla": "viajes",
+      "titulo": "El cruce llegó con la red completa",
+      "resalta": ["cumbre", "altaluna", "faro"],
+      "eventos": [
+        {
+          "periodo": "2010",
+          "texto": "Cumbre abre su red completa"
+        },
+        {
+          "periodo": "2014",
+          "texto": "Altaluna sube el pasaje"
+        }
+      ]
+    },
+    {
+      "palabra": "En el último",
+      "titulo": "Y la distancia se hizo enorme",
+      "enfoca": ["cumbre", "altaluna"],
+      "ventana": ["2014", "2024"]
+    },
+    {
+      "palabra": "La diferencia",
+      "forma": "tamanos",
+      "tabla": "gasto",
+      "titulo": "La diferencia está en el suelo",
+      "nota": "El área de cada círculo guarda la proporción de sus kilómetros"
+    },
+    {
+      "palabra": "La gente no",
+      "forma": "tarjeta",
+      "texto": "Se pedalea donde hay por dónde",
+      "sub": "¿Cuántos kilómetros tiene tu ciudad?",
+      "tabla": "gasto"
+    }
+  ]
+}

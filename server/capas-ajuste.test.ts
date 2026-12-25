@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
+import * as datos from '../skills/datos-animados/plantilla/src/edicion.ts'
 import * as publicidad from '../skills/publicidad/plantilla/src/edicion.ts'
 import * as crimen from '../skills/video-crimen/plantilla/src/edicion.ts'
 import * as politica from '../skills/video-politica/plantilla/src/edicion.ts'
@@ -19,8 +20,16 @@ import { cabeEnSuCaja, huellaDeCapa, tamQueCabe } from '../shared/recortes.ts'
  */
 
 const RAIZ = join(import.meta.dirname, '..')
-const CARPETAS = ['publicidad', 'video-crimen', 'video-top', 'video-politica', 'video-reddit', 'video-propio']
-const ESTILOS = { publicidad, crimen, top, politica, relato, propio }
+const CARPETAS = [
+  'publicidad',
+  'video-crimen',
+  'video-top',
+  'video-politica',
+  'video-reddit',
+  'video-propio',
+  'datos-animados'
+]
+const ESTILOS = { publicidad, crimen, top, politica, relato, propio, datos }
 
 const INICIO = '// ---- Lo común de las cinco plantillas con capas editables'
 const FIN = '// ---- Fin de lo común'

@@ -1,0 +1,221 @@
+{
+  "tablas": {
+    "votos": {
+      "titulo": "Fruta favorita",
+      "unidad": "votos",
+      "filas": [
+        {
+          "id": "f0",
+          "nombre": "Mango",
+          "valor": 980
+        },
+        {
+          "id": "f1",
+          "nombre": "Plátano",
+          "valor": 803
+        },
+        {
+          "id": "f2",
+          "nombre": "Papaya",
+          "valor": 681
+        },
+        {
+          "id": "f3",
+          "nombre": "Piña",
+          "valor": 590
+        },
+        {
+          "id": "f4",
+          "nombre": "Guayaba",
+          "valor": 521
+        },
+        {
+          "id": "f5",
+          "nombre": "Sandía",
+          "valor": 467
+        },
+        {
+          "id": "f6",
+          "nombre": "Melón",
+          "valor": 422
+        },
+        {
+          "id": "f7",
+          "nombre": "Uva",
+          "valor": 386
+        },
+        {
+          "id": "f8",
+          "nombre": "Naranja",
+          "valor": 355
+        },
+        {
+          "id": "f9",
+          "nombre": "Mandarina con hoja del mercado viejo",
+          "valor": 329
+        },
+        {
+          "id": "f10",
+          "nombre": "Fresa",
+          "valor": 306
+        },
+        {
+          "id": "f11",
+          "nombre": "Tuna",
+          "valor": 287
+        },
+        {
+          "id": "f12",
+          "nombre": "Zapote",
+          "valor": 269
+        },
+        {
+          "id": "f13",
+          "nombre": "Mamey",
+          "valor": 254
+        },
+        {
+          "id": "f14",
+          "nombre": "Durazno",
+          "valor": 240
+        },
+        {
+          "id": "f15",
+          "nombre": "Ciruela",
+          "valor": 228
+        },
+        {
+          "id": "f16",
+          "nombre": "Higo",
+          "valor": 217
+        },
+        {
+          "id": "f17",
+          "nombre": "Kiwi",
+          "valor": 207
+        },
+        {
+          "id": "f18",
+          "nombre": "Lima",
+          "valor": 198
+        },
+        {
+          "id": "f19",
+          "nombre": "Pitahaya",
+          "valor": 189
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2024",
+      "inventado": true
+    },
+    "precio": {
+      "titulo": "Precio",
+      "unidad": "pesos por kilo",
+      "antes": "$",
+      "filas": [
+        {
+          "id": "mango",
+          "nombre": "Mango",
+          "valor": 42.5
+        },
+        {
+          "id": "papaya",
+          "nombre": "Papaya",
+          "valor": 28.0
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2024",
+      "inventado": true
+    },
+    "agua": {
+      "titulo": "Agua que lleva",
+      "unidad": "litros por kilo",
+      "filas": [
+        {
+          "id": "mango",
+          "nombre": "Mango",
+          "valor": 1800
+        },
+        {
+          "id": "papaya",
+          "nombre": "Papaya",
+          "valor": 460
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2024",
+      "inventado": true
+    },
+    "dias": {
+      "titulo": "Días que aguanta",
+      "unidad": "días",
+      "filas": [
+        {
+          "id": "mango",
+          "nombre": "Mango",
+          "valor": 6
+        },
+        {
+          "id": "papaya",
+          "nombre": "Papaya",
+          "valor": 4
+        }
+      ],
+      "fuente": "Muestra de Hermit",
+      "fecha": "2024",
+      "inventado": true
+    },
+    "comida": {
+      "titulo": "Qué desayuna la gente",
+      "unidad": "de cada 100 personas",
+      "filas": [
+        {
+          "id": "arroz",
+          "nombre": "Arroz con verduras",
+          "valor": 31
+        },
+        {
+          "id": "sopa",
+          "nombre": "Sopa del día",
+          "valor": 22
+        },
+        {
+          "id": "pan",
+          "nombre": "Pan con algo encima",
+          "valor": 17
+        },
+        {
+          "id": "fruta",
+          "nombre": "Fruta",
+          "valor": 9
+        },
+        {
+          "id": "huevo",
+          "nombre": "Huevos",
+          "valor": 8
+        },
+        {
+          "id": "dulce",
+          "nombre": "Algo dulce",
+          "valor": 6
+        },
+        {
+          "id": "cafe",
+          "nombre": "Solo un café",
+          "valor": 5
+        },
+        {
+          "id": "nada",
+          "nombre": "Nada",
+          "valor": 2
+        }
+      ],
+      "total": 100,
+      "fuente": "Muestra de Hermit",
+      "fecha": "2024",
+      "inventado": true
+    }
+  }
+}
