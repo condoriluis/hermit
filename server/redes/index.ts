@@ -33,6 +33,7 @@ import { cardEnPantalla } from '../cards.ts'
 import { aLaPapelera, guardar as guardarArchivo, huella } from '../disco.ts'
 import { escribir as ponerVariable, leer } from '../opciones.ts'
 import { permite } from '../permisos.ts'
+import { idiomaDeVideo } from '../idioma-pieza.ts'
 import { videosDe } from '../piezas.ts'
 import { servir } from '../servir.ts'
 import type { Sessions } from '../sessions.ts'
@@ -723,9 +724,9 @@ export function redes(
 
   /**
    * Pone en la cola de una red un video con su texto, a la hora que le tocó (`enOrden`). Lo que ya estaba en esa red y
-   * falló se cambia por este.
+   * falló se cambia por este. YouTube pide el idioma de la pieza: se decide aquí y se queda.
    */
-  function encolar(card: Card, b: Borrador, d: Destino, cuando: string) {
+  function encolar(card: Card, b: Borrador, d: Destino, cuando: string, video?: VideoHecho) {
     const previa = publicacion(d, b.ruta)
     if (previa) olvidar(previa)
     const tags = unirTags([], b.tags)
@@ -742,6 +743,7 @@ export function redes(
       cuando,
       estado: 'cola',
       t: Date.now(),
+      ...(d.red.id === 'youtube' ? { idioma: previa?.idioma ?? idiomaDeVideo(sessions, video) } : {}),
       ...(previa?.ref ? { ref: previa.ref } : {})
     })
     ;(tanda ??= new Set()).add(h)
@@ -826,7 +828,8 @@ export function redes(
             cuando: p.cuando!,
             ref: p.ref,
             reintento,
-            cuenta: d.cuenta?.id
+            cuenta: d.cuenta?.id,
+            idioma: p.idioma
           })
           if (ya) p.cuando = ya.cuando
           p.estado = 'programado'
@@ -1433,7 +1436,7 @@ export function redes(
       if (!card) return responderError(res, falla(404, 'redes', 'estiloNoExiste'))
       const todos = destinos()
       if (!todos.length) return responderError(res, falla(400, 'redes', 'sinRedes'))
-      const validas = new Set(videosDe(card, sessions).map((v) => v.ruta))
+      const validas = new Map(videosDe(card, sessions).map((v) => [v.ruta, v]))
       const buenos = borradores.filter((b) => validas.has(b.ruta) && b.texto.trim())
       // La forma decide a qué destinos va cada video: el cuadrado solo a Facebook; el horizontal a ninguno.
       const formasDeB = new Map<string, FormaVideo | null>()
@@ -1451,7 +1454,7 @@ export function redes(
           const previa = publicacion(d, b.ruta)
           return !previa || previa.estado === 'error'
         })
-        for (const { b, cuando } of enOrden(d, faltan)) encolar(card, b, d, cuando)
+        for (const { b, cuando } of enOrden(d, faltan)) encolar(card, b, d, cuando, validas.get(b.ruta))
       }
       guardar()
       seguir()

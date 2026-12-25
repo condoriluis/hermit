@@ -1,5 +1,6 @@
 import type { BrowserContext } from 'playwright-core'
 import type { Dicho } from '../../shared/errores.ts'
+import type { IdiomaPieza } from '../../shared/idioma.ts'
 import type { RedId } from '../../shared/types.ts'
 
 /** El navegador de las redes, que se abre al pedirlo: las que van por su API no lo piden, y no se abre una ventana de más. */
@@ -62,6 +63,8 @@ export interface ModuloRed {
       ref: string
       reintento: boolean
       cuenta?: string
+      /** El de la pieza, para la red que lo pide (YouTube). Sin él, español. */
+      idioma?: IdiomaPieza
     }
   ): Promise<void | { cuando: string }>
   /** Quita de la red lo que se dejó con esa `ref`. Si falla, Hermit no la olvida: se puede volver a intentar. */

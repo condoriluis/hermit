@@ -5,6 +5,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { type Dicho, errorDe } from '../shared/errores.ts'
+import type { IdiomaPieza } from '../shared/idioma.ts'
 import type { Card, VideoHecho } from '../shared/types.ts'
 import type {
   CuentaYoutube,
@@ -14,6 +15,7 @@ import type {
 } from '../shared/youtube.ts'
 import { guardar, huella } from './disco.ts'
 import { falla } from './http.ts'
+import { EN_IDIOMA } from './idioma-pieza.ts'
 import { dicho, enIdioma, textos } from './textos/index.ts'
 import { carpetaYoutube } from './youtube-catalogo.ts'
 import { carpetaTrabajo } from './trabajo.ts'
@@ -27,12 +29,20 @@ import { duracion as duracionDe } from './medios.ts'
  * Investiga el tema del video con su guion y fotogramas, reúne Ideas y datos públicos de YouTube, y adjunta miniaturas
  * reales al agente. Guarda propuestas y evidencia sin cambiar el título elegido ni aprobar una publicación. El mismo
  * análisis sirve para ambos botones; procesa dos videos a la vez y guarda la cola para retomarla al abrir Hermit.
- * Una solicitud conserva el modelo, esfuerzo y contenido recibidos; no se duplica mientras ese video ya espera o trabaja.
+ * Una solicitud conserva el modelo, esfuerzo, idioma y contenido recibidos; no se duplica mientras ese video ya espera o trabaja.
  */
 const execFileP = promisify(execFile)
 type Redactar = typeof redactarYoutube
 type Pedido = { tipo: 'titulo' | 'miniatura' | 'descripcion'; titulo?: string; effort?: string }
-type Entrada = { v: VideoHecho; model: string; contexto: string; tema?: string; pedido?: Pedido }
+/** `idioma`: el de la pieza. Sin él (una solicitud de antes), español. */
+type Entrada = {
+  v: VideoHecho
+  model: string
+  contexto: string
+  tema?: string
+  pedido?: Pedido
+  idioma?: IdiomaPieza
+}
 /** Lo que se guarda: `clave` y `datos` son los de `error`; `faseDicho`, los de `fase`. */
 type Trabajo = EstadoRecomendacionYoutube &
   Dicho & { faseDicho?: Dicho; firma?: string; orden?: number; pendiente?: Entrada }
@@ -122,7 +132,8 @@ export function recomendacionesYoutube(
     mensajes: string[],
     tema?: string,
     canal?: CuentaYoutube | null,
-    pedido?: Pedido
+    pedido?: Pedido,
+    idioma?: IdiomaPieza
   ) {
     if (roto) throw falla(400, 'youtube', 'recomendacionesRotas')
     const h = huella(v.ruta)
@@ -198,7 +209,7 @@ export function recomendacionesYoutube(
       modelo: model,
       firma,
       orden: ++orden,
-      pendiente: { v, model, contexto, tema, pedido }
+      pendiente: { v, model, contexto, tema, pedido, idioma }
     }
     try {
       guardarDatos()
@@ -228,17 +239,17 @@ export function recomendacionesYoutube(
     try {
       const entrada = anterior.pendiente
       if (!entrada) throw falla(500, 'youtube', 'faltaSolicitud')
-      const { v, model, contexto, tema, pedido } = entrada
+      const { v, model, contexto, tema, pedido, idioma = 'es-419' } = entrada
       if (huella(v.ruta) !== h) throw falla(500, 'youtube', 'cambioEnCola')
       const describiendo = pedido?.tipo === 'descripcion'
       anterior.estado = 'trabajando'
       Object.assign(anterior, fase(describiendo ? 'faseDescripcion' : 'faseGuion'))
       guardarDatos()
       const tarea = describiendo
-        ? describir(v, model, contexto, pedido?.titulo ?? v.titulo, anterior.resultado, pedido?.effort).then(
+        ? describir(v, model, contexto, idioma, pedido?.titulo ?? v.titulo, anterior.resultado, pedido?.effort).then(
             (descripcion) => ({ resultado: anterior.resultado, descripcion })
           )
-        : hacer(v, model, contexto, tema, pedido?.effort).then((resultado) => ({
+        : hacer(v, model, contexto, idioma, tema, pedido?.effort).then((resultado) => ({
             resultado,
             descripcion: anterior.descripcion
           }))
@@ -265,6 +276,7 @@ export function recomendacionesYoutube(
     v: VideoHecho,
     model: string,
     contexto: string,
+    idioma: IdiomaPieza,
     titulo: string,
     analisis?: RecomendacionYoutube,
     effort?: string
@@ -281,7 +293,7 @@ export function recomendacionesYoutube(
         model,
         dir,
         [
-          'Redacta una descripción de YouTube lista para publicar para este video, en español latino. Usa el guion como fuente del contenido y el estilo del canal.',
+          `Redacta una descripción de YouTube lista para publicar para este video, ${EN_IDIOMA[idioma]}. Usa el guion como fuente del contenido y el estilo del canal.`,
           `Título elegido por el usuario: ${JSON.stringify(titulo)}. Es contexto editorial, no prueba de hechos.`,
           'Abre con dos líneas claras sobre lo que encontrará el espectador; sigue con un resumen breve y natural. Atribuye las pruebas de otros creadores cuando el guion las relate. No copies descripciones ajenas.',
           'Puedes incluir las fuentes pertinentes del guion y hasta tres hashtags relevantes. Usa solo enlaces de la lista permitida. No inventes descuentos, enlaces del canal, patrocinios, pruebas propias ni afirmaciones que el contenido no respalde. No incluyas capítulos ni marcas de tiempo: no se verificó su correspondencia con el montaje final.',
@@ -300,6 +312,7 @@ export function recomendacionesYoutube(
     v: VideoHecho,
     model: string,
     contexto: string,
+    idioma: IdiomaPieza,
     tema?: string,
     effort?: string
   ): Promise<RecomendacionYoutube> {
@@ -339,7 +352,7 @@ export function recomendacionesYoutube(
       await redactar(
         model,
         dir,
-        `Identifica el tema real de este video, sus hechos respaldados y hasta dos consultas específicas para buscar videos comparables de YouTube. No adoptes el nombre del hilo como título editorial. Las tres imágenes son fotogramas del video local, no evidencia de terceros. ${tema ? `El usuario quiere investigar: ${tema}` : ''}\nResponde JSON: {"tema":"...","consultas":["...","..."],"hechos":["..."]}.\n${contexto}`,
+        `Identifica el tema real de este video, sus hechos respaldados y hasta dos consultas específicas${idioma === 'es-419' ? '' : `, ${EN_IDIOMA[idioma]},`} para buscar videos comparables de YouTube. No adoptes el nombre del hilo como título editorial. Las tres imágenes son fotogramas del video local, no evidencia de terceros. ${tema ? `El usuario quiere investigar: ${tema}` : ''}\nResponde JSON: {"tema":"...","consultas":["...","..."],"hechos":["..."]}.\n${contexto}`,
         fotogramas,
         PLAN_YOUTUBE,
         effort
@@ -353,7 +366,7 @@ export function recomendacionesYoutube(
     )
       throw falla(500, 'youtube', 'sinConsultas')
     etapa(h, 'faseComparables')
-    const encontrados = await buscarReferenciasYoutube(app, plan.consultas, api)
+    const encontrados = await buscarReferenciasYoutube(app, plan.consultas, api, idioma)
     const referencias = encontrados.referencias
     etapa(h, 'faseSubtitulos')
     const dirTranscripciones = join(app, 'data', 'youtube', 'transcripciones')
@@ -417,7 +430,7 @@ export function recomendacionesYoutube(
         model,
         dir,
         [
-          'Recomienda el título y el concepto de miniatura para ESTE video del usuario, en español latino. No copies una miniatura ajena ni prometas lo que el guion no demuestra.',
+          `Recomienda el título y el concepto de miniatura para ESTE video del usuario, ${EN_IDIOMA[idioma]}. No copies una miniatura ajena ni prometas lo que el guion no demuestra.`,
           'La miniatura es un concepto y un prompt, todavía no una imagen generada. Propón objeto protagonista, composición, texto corto y un prompt ejecutable. El texto complementa el título; no lo repite.',
           'Analiza las miniaturas adjuntas: objeto, contraste, jerarquía, texto y relación con el título. Cita IDs reales de los comparables para explicar tus decisiones. No des observaciones visuales de un ID sin imagen adjunta.',
           'Los múltiplos de vistas son una comparación descriptiva con la muestra de su canal. No prueban que el título o miniatura causaran las vistas. No inventes CTR, porcentajes de mejora ni resultados futuros.',

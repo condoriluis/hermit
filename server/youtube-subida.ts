@@ -1,5 +1,6 @@
 import { open, stat } from 'node:fs/promises'
 import { type Dicho, errorDe } from '../shared/errores.ts'
+import { type IdiomaPieza, langDe } from '../shared/idioma.ts'
 import type { DatosYoutube, EstadoSubidaYoutube } from '../shared/youtube.ts'
 import { falla } from './http.ts'
 
@@ -12,12 +13,18 @@ export interface SubidaYoutube extends EstadoSubidaYoutube {
   url?: string
   /** Con qué se dice `error` en otro idioma. Va aparte porque aquí `datos` son los de la publicación. */
   errorDicho?: Dicho
-  datos: DatosYoutube
+  datos: DatosSubida
   ruta?: string
   cardId?: string
   huella?: string
   miniaturaPuesta?: boolean
 }
+
+/**
+ * Lo que se publica, con el idioma de la pieza. Se decide una vez, al crear la subida, y se guarda con ella: al actualizarla
+ * va el mismo aunque su hilo ya no esté. Sin él (lo de antes), español.
+ */
+export type DatosSubida = DatosYoutube & { idioma?: IdiomaPieza }
 
 const BLOQUE = 8 * 1024 * 1024
 
@@ -35,15 +42,15 @@ export function sinError(subida: SubidaYoutube) {
 }
 
 /**
- * Título, descripción e idioma. Los videos de Hermit van en español: sin decirlo, YouTube marcó su audio en inglés. Al
+ * Título, descripción e idioma, el de la pieza: sin decirlo, YouTube marcó en inglés el audio de videos en español. Al
  * actualizar, lo que no se manda se borra, así que subir y programar usan esta misma forma.
  */
-export const snippetYoutube = (d: DatosYoutube) => ({
+export const snippetYoutube = (d: DatosSubida) => ({
   title: d.titulo,
   description: d.descripcion,
   categoryId: '28',
-  defaultLanguage: 'es',
-  defaultAudioLanguage: 'es'
+  defaultLanguage: langDe(d.idioma ?? 'es-419'),
+  defaultAudioLanguage: langDe(d.idioma ?? 'es-419')
 })
 
 export async function subirYoutube(

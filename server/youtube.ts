@@ -20,6 +20,7 @@ import { cardEnPantalla } from './cards.ts'
 import { aLaPapelera, guardar, huella } from './disco.ts'
 import { cuerpo, ErrorHttp, falla } from './http.ts'
 import { enIdioma, textos } from './textos/index.ts'
+import { idiomaDeVideo } from './idioma-pieza.ts'
 import { videosDe } from './piezas.ts'
 import { carpetaDeVideo, folderOf, SE_ESCRIBE, seEscribe } from './carpetas.ts'
 import { servir } from './servir.ts'
@@ -656,11 +657,16 @@ export function youtube(
         return json(
           res,
           202,
-          recomendar.iniciar(v, card, elegido.model, await entregas(v), b.tema, datos.cuenta, {
-            tipo: b.tipo,
-            titulo: b.titulo,
-            effort: elegido.effort
-          })
+          recomendar.iniciar(
+            v,
+            card,
+            elegido.model,
+            await entregas(v),
+            b.tema,
+            datos.cuenta,
+            { tipo: b.tipo, titulo: b.titulo, effort: elegido.effort },
+            idiomaDeVideo(sessions, v)
+          )
         )
       }
       if (url.pathname === '/api/youtube/miniatura' && req.method === 'GET') {
@@ -726,7 +732,8 @@ export function youtube(
               estado: 'cola',
               enviados: anterior?.enviados ?? 0,
               total: statSync(v.ruta).size,
-              datos: b,
+              // Lo ya subido no cambia de idioma, aunque su hilo ya no esté.
+              datos: { ...b, idioma: anterior?.datos.idioma ?? idiomaDeVideo(sessions, v) },
               ruta: v.ruta,
               cardId: v.cardId,
               huella: b.huella,
@@ -885,7 +892,13 @@ export function youtube(
         // Con sesión ya creada, conserva los datos que Google recibió antes del corte.
         const total = statSync(video.ruta).size
         if (!total || total > 256 * 1024 ** 3) throw falla(400, 'youtube', 'pesoInvalido')
-        if (!s || !s.url) s = datos.subidas[clave] = { estado: 'subiendo', enviados: 0, total, datos: d }
+        if (!s || !s.url)
+          s = datos.subidas[clave] = {
+            estado: 'subiendo',
+            enviados: 0,
+            total,
+            datos: { ...d, idioma: s?.datos.idioma ?? idiomaDeVideo(sessions, video) }
+          }
         Object.assign(s, { ruta: video.ruta, cardId: video.cardId, huella: huella(video.ruta) })
         s.estado = 'subiendo'
         sinError(s)

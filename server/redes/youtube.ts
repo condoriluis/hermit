@@ -1,12 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { type Dicho, ErrorConClave, errorDe, mensaje } from '../../shared/errores.ts'
 import { dirname, join } from 'node:path'
-import type { DatosYoutube } from '../../shared/youtube.ts'
+import type { IdiomaPieza } from '../../shared/idioma.ts'
 import { guardar } from '../disco.ts'
 import { falla } from '../http.ts'
 import { dicho, enIdioma, textos } from '../textos/index.ts'
 import type { LecturaYoutube } from '../youtube.ts'
-import { errorYoutube, subirYoutube, type SubidaYoutube } from '../youtube-subida.ts'
+import { type DatosSubida, errorYoutube, subirYoutube, type SubidaYoutube } from '../youtube-subida.ts'
 import { programarShort } from '../youtube-publicacion.ts'
 import { SinSesion } from './navegador.ts'
 import type { ModuloRed, Navegador, Sesion } from './modulo.ts'
@@ -50,7 +50,7 @@ const fallo = (clave: 'youtubeNoSalio' | 'youtubeSinFecha' | 'youtubeBorrado') =
 const iso = (cuando: string) => new Date(cuando.replace(' ', 'T')).toISOString()
 
 /** Título (la primera línea del texto, como lo vería quien lo busca) y descripción (texto + hashtags). */
-function datosDe(p: { texto: string; tags: string[] }, cuando: string): DatosYoutube {
+function datosDe(p: { texto: string; tags: string[]; idioma?: IdiomaPieza }, cuando: string): DatosSubida {
   const texto = p.texto.trim().replace(/[<>]/g, '')
   const primera =
     texto
@@ -65,7 +65,15 @@ function datosDe(p: { texto: string; tags: string[] }, cuando: string): DatosYou
   let descripcion = [texto, etiquetas].filter(Boolean).join('\n\n')
   while (Buffer.byteLength(descripcion, 'utf8') > MAX_DESCRIPCION && descripcion.length)
     descripcion = descripcion.slice(0, -50)
-  return { titulo, descripcion: descripcion.trimEnd(), privacidad: 'private', infantil: false, sintetico: true, cuando }
+  return {
+    titulo,
+    descripcion: descripcion.trimEnd(),
+    privacidad: 'private',
+    infantil: false,
+    sintetico: true,
+    cuando,
+    idioma: p.idioma
+  }
 }
 
 export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
@@ -140,6 +148,7 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
         cuando: string
         ref: string
         reintento: boolean
+        idioma?: IdiomaPieza
       }
     ) {
       if (roto) throw new ErrorConClave(enIdioma(roto.texto, roto), roto)
