@@ -69,6 +69,7 @@ const RUTAS: readonly [metodo: string, ruta: string, nombre: string][] = [
   ['POST', '/api/sessions/hilo-1/borrado', 'sesiones.borrado'],
   ['POST', '/api/sessions/hilo-1/delete', 'sesiones.eliminar'],
   ['POST', '/api/sessions/hilo-1/compactar', 'sesiones.compactar'],
+  ['POST', '/api/sessions/hilo-1/deshacer-turno', 'sesiones.deshacer-turno'],
   ['PUT', '/api/sessions/hilo-1/send', 'sesiones.enviar'],
   ['PUT', '/api/sessions/hilo-1/empezar', 'sesiones.empezar'],
   ['PUT', '/api/sessions/hilo-1/stop', 'sesiones.detener'],
@@ -113,6 +114,7 @@ const DE_NADIE: readonly [metodo: string, ruta: string][] = [
   ['PUT', '/api/sessions/hilo-1/borrado'],
   ['GET', '/api/sessions/hilo-1/delete'],
   ['GET', '/api/sessions/hilo-1/compactar'],
+  ['GET', '/api/sessions/hilo-1/deshacer-turno'],
   ['GET', '/api/sessions/hilo-1/accion-rara'],
   ['GET', '/api/piezas/adjuntar'],
   ['GET', '/api/attachments/carpeta/foto.png'],
@@ -183,6 +185,7 @@ const ORDEN = [
   'sesiones.borrado',
   'sesiones.eliminar',
   'sesiones.compactar',
+  'sesiones.deshacer-turno',
   'sesiones.enviar',
   'sesiones.empezar',
   'sesiones.detener',
@@ -205,8 +208,8 @@ const intocable = new Proxy({} as Contexto, {
 const rutas = tabla(intocable)
 
 test('cada ruta de api() la contesta la misma entrada de la tabla', () => {
-  // Las 63 de 4.A, más «Haz otra versión», que solo contesta si hay que confirmar.
-  assert.equal(new Set(RUTAS.map(([m, r]) => `${m} ${r}`)).size, 64)
+  // Las 63 de 4.A, más «Haz otra versión», que solo contesta si hay que confirmar, y «Deshacer» un turno.
+  assert.equal(new Set(RUTAS.map(([m, r]) => `${m} ${r}`)).size, 65)
   for (const [metodo, ruta, nombre] of RUTAS)
     assert.equal(encontrar(rutas, metodo, ruta)?.nombre, nombre, `${metodo} ${ruta}`)
 })

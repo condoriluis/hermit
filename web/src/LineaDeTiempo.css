@@ -44,12 +44,13 @@
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
-.linea-barra > button:last-child[data-tip]::after {
+/* Los dos del final, hacia dentro: centrados, su globo (que ocupa sitio aunque no se vea) se salía del estudio. */
+.linea-barra > button:nth-last-child(-n + 2)[data-tip]::after {
   left: auto;
   right: 0;
   transform: translateY(2px);
 }
-.linea-barra > button:last-child[data-tip]:hover:not(:disabled)::after {
+.linea-barra > button:nth-last-child(-n + 2)[data-tip]:hover:not(:disabled)::after {
   transform: translateY(0);
 }
 .linea-pista-btn { position: relative; }

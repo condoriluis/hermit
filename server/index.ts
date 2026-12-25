@@ -144,8 +144,10 @@ setInterval(() => {
 }, 60_000).unref()
 
 // Dónde escribe Hermit ahora mismo sin agente. Es la única lista: todo lo que borra archivos de los videos pregunta por
-// ella con `seEscribe` (`server/carpetas.ts`), y `ocupado` cuenta lo mismo.
+// ella con `seEscribe` (`server/carpetas.ts`), `ocupado` cuenta lo mismo, y la lista de lo que cambió en un turno dice
+// con ella que Hermit escribía a la vez.
 const escribiendo = () => [...carpetasRenderizando(), ...proyectosExportando(), ...subtitular.subtitulando()]
+sessions.cambios.escribiendo = escribiendo
 
 // Las imágenes que el panel de etapas enseña en rejilla, en pequeño. También las usan las galerías y las tarjetas de
 // «Mis publicaciones», para no bajar una foto de varios MB a un cuadro de 300 px.

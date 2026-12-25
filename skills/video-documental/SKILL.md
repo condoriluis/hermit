@@ -13,6 +13,8 @@ con las medidas de las referencias. Lo tuyo es elegir qué se ve.
 
 `<skill>` es esta carpeta. Los scripts van con `python -I -B -X utf8` (el del sistema).
 
+Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
+
 ## Lo que no se negocia
 
 - **Material real en cada momento**: la página, la foto, el post o la película de lo que se nombra; un clip o una

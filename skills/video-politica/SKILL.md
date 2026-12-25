@@ -8,6 +8,8 @@ description: Hace un video de análisis político y económico incisivo y riguro
 `<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Lee su [`LEEME.md`](../video-base/LEEME.md) (los
 errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md), [`VOZ.md`](../video-base/VOZ.md) y [`PORTADA.md`](../video-base/PORTADA.md) antes de empezar.
 
+Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
+
 ## La esencia
 
 Un formato periodístico incisivo, serio y de alta retención donde se expone la gestión de figuras públicas y gobiernos con datos fríos y pruebas contundentes:

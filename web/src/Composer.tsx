@@ -1,4 +1,14 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState
+} from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import type { GastoFlow, Model } from '../../shared/types'
 import { proveedorDe, type Proveedor } from '../../shared/providers'
@@ -10,19 +20,23 @@ import { VistaAyuda } from './Ayuda'
 import { Dictado } from './Dictado'
 import { FlowEnUso, LimitesContexto } from './LimitesContexto'
 import { useMenuFlotante } from './menu-flotante'
+import { algoEncima, ARCHIVO, type Escrito, ESPERA_ESC, queHace } from './composer-teclas'
 import {
   invocacion,
   LINK,
   LINK_ICON,
   linkParts,
+  QUOTE,
   QUOTE_ICON,
   quoteRef,
+  quoteText,
   THREAD,
   THREAD_ICON,
   threadIconOf
 } from './etiquetas'
 import { subirRuta } from './archivos'
 import { escuchar } from './senales'
+import { toast } from './Toast'
 
 /**
  * El aviso con el que el inicio le pasa al compositor lo que se soltó fuera de él (`Soltar.tsx`): los archivos y el texto
@@ -52,11 +66,15 @@ export function soltado(dt: DataTransfer): Soltado {
   return { files, texto: files.length ? '' : enlaces.join(' ') || dt.getData('text/plain') }
 }
 
-/** Lo escrito en el campo sin mandar: el HTML con sus etiquetas, el texto que saldría y las imágenes subidas. */
+/**
+ * Lo escrito en el campo sin mandar: el HTML con sus etiquetas, el texto que saldría y las imágenes subidas. `aparte` es lo
+ * que se estaba escribiendo cuando un mensaje del chat ocupó el campo para editarlo.
+ */
 export interface Draft {
   html: string
   text: string
   images: (Attached & { chip: boolean })[]
+  aparte?: Draft
 }
 
 export interface Choice {
@@ -139,6 +157,58 @@ function read(el: Node): string {
     }
   })
   return out
+}
+
+/**
+ * El foco no se pierde: si lo que lo tenía con el teclado se va o se apaga (el botón que mandó, el de parar, una fila que
+ * se plegó), pasa a `destino`. Con el ratón todo queda igual, y si alguien ya lo tomó, se lo queda.
+ */
+export function useFocoSeguro(caja: RefObject<HTMLElement | null>, destino: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = caja.current
+    if (!el) return
+    let ultimo: Element | null = null
+    const enfocar = ({ target: t }: FocusEvent) => {
+      ultimo = t instanceof Element && t !== destino.current && el.contains(t) && t.matches(':focus-visible') ? t : null
+    }
+    const tocar = () => void (ultimo = null)
+    const mirar = () => {
+      if (!ultimo || (ultimo.isConnected && !ultimo.matches(':disabled'))) return
+      const foco = document.activeElement
+      const suelto = !foco || foco === document.body || foco === ultimo
+      ultimo = null
+      if (suelto) destino.current?.focus({ preventScroll: true })
+    }
+    const cambios = new MutationObserver(mirar)
+    cambios.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] })
+    document.addEventListener('focusin', enfocar)
+    document.addEventListener('pointerdown', tocar, true)
+    return () => {
+      cambios.disconnect()
+      document.removeEventListener('focusin', enfocar)
+      document.removeEventListener('pointerdown', tocar, true)
+    }
+  }, [caja, destino])
+}
+
+/** Lo que hay ahora en el campo. Lo que se escriba detrás queda fuera: el final no se mueve al seguir escribiendo. */
+function loEscrito(campo: HTMLElement): Range {
+  const r = document.createRange()
+  r.selectNodeContents(campo)
+  const ultimo = campo.lastChild
+  if (ultimo?.nodeType === Node.TEXT_NODE) r.setEnd(ultimo, ultimo.textContent?.length ?? 0)
+  return r
+}
+
+/**
+ * Quita del campo lo que ya se mandó y deja lo que se añadió mientras viajaba, con el cursor donde estaba. Si lo mandado
+ * también se tocó, no se puede separar: se queda todo, y da `false`.
+ */
+function quitarMandado(campo: HTMLElement, mandado: Range, texto: string): boolean {
+  if (read(mandado.cloneContents()).trim() !== texto) return false
+  mandado.deleteContents()
+  if (!read(campo).trim() && !campo.querySelector('[data-src]')) campo.replaceChildren()
+  return true
 }
 
 /** Marca la invocación sin cambiar el texto enviado ni perder el cursor al seguir escribiendo. */
@@ -226,16 +296,23 @@ function chipImagen(nombre: string, detalle: string, src: string): HTMLElement {
 
 /** La etiqueta de cualquier otro archivo: extensión, nombre y peso. Su ruta se pone al terminar de subir. */
 function fileChip(file: File): HTMLElement {
+  const el = chipArchivo(file.name, '')
+  const small = document.createElement('small')
+  small.textContent = size(file.size)
+  el.append(small)
+  return el
+}
+
+/** La misma etiqueta con la ruta ya puesta y sin el peso: la de un archivo de un mensaje que vuelve al campo. */
+function chipArchivo(nombre: string, ruta: string): HTMLElement {
   const el = document.createElement('span')
   el.className = 'chip'
   el.contentEditable = 'false'
-  el.dataset.path = ''
+  el.dataset.path = ruta
   const ext = document.createElement('b')
   ext.className = 'ext'
-  ext.textContent = (/\.(\w{1,5})$/.exec(file.name)?.[1] ?? 'archivo').toUpperCase()
-  const small = document.createElement('small')
-  small.textContent = size(file.size)
-  el.append(ext, file.name, small)
+  ext.textContent = (/\.(\w{1,5})$/.exec(nombre)?.[1] ?? 'archivo').toUpperCase()
+  el.append(ext, nombre)
   return el
 }
 
@@ -247,7 +324,7 @@ function threadChip(ref: string, title: string): HTMLElement {
   el.dataset.ref = ref
   el.title = ref
   const icon = threadIconOf(ref)
-  el.innerHTML = `${icon ? '<span class="chip-emoji"></span>' : `<svg class="chip-icon" viewBox="0 0 24 24"><path d="${THREAD_ICON}"/></svg>`}<span class="chip-name"></span>`
+  el.innerHTML = `${icon ? '<span class="chip-emoji"></span>' : `<svg class="chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${THREAD_ICON}"/></svg>`}<span class="chip-name"></span>`
   if (icon?.startsWith('/'))
     el.querySelector('.chip-emoji')!.innerHTML = `<img class="icon-img" src="${icon}" alt="" />`
   else if (icon) el.querySelector('.chip-emoji')!.textContent = icon
@@ -262,7 +339,7 @@ function linkChip(url: string): HTMLElement {
   el.contentEditable = 'false'
   el.dataset.ref = url
   el.title = url
-  el.innerHTML = `<svg class="chip-icon" viewBox="0 0 24 24"><path d="${LINK_ICON}"/></svg><span class="chip-name"><span></span><small></small></span>`
+  el.innerHTML = `<svg class="chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${LINK_ICON}"/></svg><span class="chip-name"><span></span><small></small></span>`
   const [host, rest] = linkParts(url)
   el.querySelector('.chip-name span')!.textContent = host
   el.querySelector('.chip-name small')!.textContent = rest
@@ -276,7 +353,7 @@ function quoteChip(text: string): HTMLElement {
   el.contentEditable = 'false'
   el.dataset.ref = quoteRef(text)
   el.title = text
-  el.innerHTML = `<svg class="chip-icon" viewBox="0 0 24 24"><path d="${QUOTE_ICON}"/></svg><span class="chip-name"></span>`
+  el.innerHTML = `<svg class="chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${QUOTE_ICON}"/></svg><span class="chip-name"></span>`
   el.querySelector('.chip-name')!.textContent = text.trim().replace(/\s+/g, ' ')
   return el
 }
@@ -301,6 +378,27 @@ function withLinks(text: string): Node[] {
     // Un espacio tras la etiqueta solo si cierra lo pegado: ahí hace falta para que el cursor quede después.
     ...(i < links.length ? [linkChip(links[i]), ...(parts[i + 1] ? [] : [document.createTextNode(' ')])] : [])
   ])
+}
+
+/**
+ * Un mensaje ya mandado, otra vez como estaba en el campo: sus citas, archivos, hilos y enlaces vuelven a ser etiquetas.
+ * Lo que se lee de ellas (`read`) es el mismo texto. Un `split` con grupos deja lo suelto y lo suyo por turnos.
+ */
+function comoEstaba(mensaje: string): Node[] {
+  const suelto = (t: string) =>
+    t.split(new RegExp(ARCHIVO, 'g')).flatMap((parte, i, partes) => {
+      if (i % 3 === 1) return []
+      if (i % 3 === 2) return [chipArchivo(parte, partes[i - 1])]
+      const refs = parte.match(new RegExp(THREAD, 'g')) ?? []
+      return parte
+        .split(new RegExp(THREAD, 'g'))
+        .flatMap((p, k) => (k % 2 === 0 ? withLinks(p) : [threadChip(refs[(k - 1) / 2], p)]))
+    })
+  const nodos = mensaje
+    .split(new RegExp(QUOTE, 'g'))
+    .flatMap((parte, i) => (i % 2 === 0 ? suelto(parte) : [quoteChip(quoteText(parte))]))
+  // Detrás de una etiqueta hace falta texto para que el cursor quede después.
+  return nodos.at(-1) instanceof HTMLElement ? [...nodos, document.createTextNode(' ')] : nodos
 }
 
 /**
@@ -530,6 +628,7 @@ export function Picker(props: {
       >
         {props.label}
         <svg
+          aria-hidden="true"
           width="12"
           height="12"
           viewBox="0 0 24 24"
@@ -613,6 +712,7 @@ export function Picker(props: {
                     {o.detalle && <span className="picker-detalle">{o.detalle}</span>}
                     {o.value === props.value && (
                       <svg
+                        aria-hidden="true"
                         width="13"
                         height="13"
                         viewBox="0 0 24 24"
@@ -670,7 +770,8 @@ export function Picker(props: {
 }
 
 /**
- * El campo de texto y el modelo. Enter manda, Shift+Enter baja de línea. Una imagen pegada o soltada se adjunta (se ve
+ * El campo de texto y el modelo. Enter manda, Shift+Enter baja de línea, Escape dos veces para al agente y ↑ con el campo
+ * vacío trae el último mensaje (`composer-teclas.ts`). Una imagen pegada o soltada se adjunta (se ve
  * en miniatura y, si ya hay texto, como etiqueta donde está el cursor); cualquier otro archivo entra como etiqueta y
  * le llega al agente como su ruta. Un enlace pegado también se ve como etiqueta. El clip abre el explorador y hace lo mismo con lo que elijas.
  */
@@ -704,7 +805,11 @@ export function Composer(props: {
   draft?: Draft
   /** Cada cambio del campo, para guardarlo como borrador. */
   onDraft?(draft: Draft): void
-  /** Con el agente trabajando, le llega ya, en mitad del turno. */
+  /** El último mensaje del hilo, que ↑ vuelve a poner en el campo vacío. */
+  onUltimo?(): Escrito | undefined
+  /** Aquí deja el compositor cómo poner en el campo un mensaje del hilo, para «Editar» (`MensajeUsuario.tsx`). */
+  alCampo?: RefObject<((m: Escrito) => void) | undefined>
+  /** Con el agente trabajando, le llega sin abrir otro turno. Cuándo lo lee lo dice la marca del mensaje. */
   onSend(text: string, choice: Choice, images: string[]): Promise<unknown>
   /** Si falla, el modelo vuelve al de antes y el error sale en la barra, como los de mandar. Lo mismo al detener. */
   onChoice?(choice: Choice): Promise<unknown> | void
@@ -721,7 +826,15 @@ export function Composer(props: {
   const [elegir, setElegir] = useState(false)
   const [enfocado, setEnfocado] = useState(false)
   const [menus, setMenus] = useState(0)
+  /** Tras el primer Escape: el siguiente para al agente. */
+  const [avisado, setAvisado] = useState(false)
+  /** Lo que se escribía al traer un mensaje del chat al campo. No vuelve solo: un Enter de más lo mandaría. */
+  const [aparte, setAparte] = useState(props.draft?.aparte)
+  /** Cómo quedó el campo al traer un mensaje: si sigue igual, no hay nada escrito que guardar. */
+  const traido = useRef<string>(undefined)
   const box = useRef<HTMLDivElement>(null)
+  const caja = useRef<HTMLDivElement>(null)
+  useFocoSeguro(caja, box)
   const picker = useRef<HTMLInputElement>(null)
   const avisarMenu = useCallback((abierto: boolean) => setMenus((n) => Math.max(0, n + (abierto ? 1 : -1))), [])
 
@@ -744,17 +857,23 @@ export function Composer(props: {
     if (props.autoFocus && !props.draft) box.current?.focus()
   }, [props.autoFocus])
 
-  // Las vistas previas `blob:` mueren con la página: el borrador guarda la URL del servidor de cada imagen.
-  useEffect(() => {
-    if (!props.onDraft) return
+  /** Lo que hay en el campo. Las vistas previas `blob:` mueren con la página: guarda la URL del servidor de cada imagen. */
+  function comoBorrador(): Draft {
     let html = box.current!.innerHTML
     const saved = images.map((i) => {
       const src = i.src.startsWith('blob:') ? imageUrl(i.path) : i.src
       html = html.replaceAll(i.src, src)
       return { ...i, src }
     })
-    props.onDraft({ html, text, images: saved })
-  }, [text, images])
+    return { html, text: read(box.current!), images: saved }
+  }
+
+  useEffect(() => {
+    if (!props.onDraft) return
+    // Con el campo vacío, lo que quedó aparte es el borrador: al volver al hilo está en el campo.
+    if (aparte && !text.trim() && !images.length) return props.onDraft(aparte)
+    props.onDraft({ ...comoBorrador(), ...(aparte && { aparte }) })
+  }, [text, images, aparte])
 
   /** Lee el campo tras cada cambio. Borrar una etiqueta quita su imagen. */
   function sync() {
@@ -839,23 +958,105 @@ export function Composer(props: {
   const empty = !props.vacio && !text.trim() && !images.length
   const tieneAlgo = !!text.trim() || images.length > 0
   const trabajando = props.running || props.background
+  const ayuda = props.running ? 'Escribe otro mensaje: no para al agente' : props.placeholder
   // Las opciones del estilo (serie, formato, voz…) se muestran mientras el composer está en uso:
   // con el foco dentro, con un selector abierto o con algo escrito. Lo decide este estado, no el CSS.
   const extraVisible = enfocado || menus > 0 || tieneAlgo
+
+  // El aviso se olvida solo al rato, y también si el agente acaba: el segundo Escape no puede parar otro turno.
+  useEffect(() => {
+    if (!avisado) return
+    if (!trabajando) return setAvisado(false)
+    const reloj = setTimeout(() => setAvisado(false), ESPERA_ESC)
+    return () => clearTimeout(reloj)
+  }, [avisado, trabajando])
+
+  const enCampo = (imagenes: Draft['images']) =>
+    JSON.stringify([read(box.current!).trim(), imagenes.map((i) => i.path)])
+
+  /** Pone algo en el campo, con el cursor al final. Lo que se estuviera escribiendo pasa a estar aparte, sobre `debajo`. */
+  function ocupar(nodos: Node[], imagenes: Draft['images'], debajo?: Draft) {
+    const campo = box.current!
+    const escrito = (!!read(campo).trim() || images.length > 0) && traido.current !== enCampo(images)
+    setAparte(escrito ? { ...comoBorrador(), aparte: debajo } : debajo)
+    dictando.current = null
+    campo.replaceChildren(...nodos)
+    setImages(imagenes)
+    sync()
+    campo.focus()
+    getSelection()?.selectAllChildren(campo)
+    getSelection()?.collapseToEnd()
+    campo.scrollTop = campo.scrollHeight
+  }
+
+  /** Vuelve a poner un mensaje del hilo, con sus imágenes, para mandarlo como uno nuevo: lo usan ↑ y «Editar». */
+  function traer(m: Escrito) {
+    // Lo que viaja o se sube sigue en el campo hasta que acabe: apartarlo dejaría guardado algo ya mandado, o a medias.
+    if (busy || uploading)
+      return toast.info('Espera un momento', {
+        descripcion: busy ? 'Lo que escribiste se está mandando.' : 'Se está subiendo un archivo.'
+      })
+    const imagenes = m.images.map((path) => ({ path, src: imageUrl(path), chip: false }))
+    ocupar(comoEstaba(m.text), imagenes, aparte)
+    traido.current = enCampo(imagenes)
+  }
+  useEffect(() => {
+    const { alCampo } = props
+    if (!alCampo) return
+    alCampo.current = traer
+    return () => void (alCampo.current = undefined)
+  })
+
+  /** Lo que estaba aparte vuelve al campo; lo que se cambió del mensaje traído queda aparte en su lugar. */
+  function recuperar(d: Draft) {
+    const t = document.createElement('template')
+    t.innerHTML = d.html
+    ocupar([...t.content.childNodes], d.images, d.aparte)
+    traido.current = undefined
+  }
+
+  function traerUltimo(): boolean {
+    const ultimo = props.onUltimo?.()
+    if (ultimo) traer(ultimo)
+    return !!ultimo
+  }
+
+  function alTeclear(e: React.KeyboardEvent<HTMLDivElement>) {
+    const accion = queHace(e.nativeEvent, {
+      // Un campo que se vació a mano puede guardar un `<br>`; un salto de línea escrito son dos.
+      vacio: !images.length && !uploading && ['', '\n'].includes(read(e.currentTarget)),
+      trabaja: !!trabajando && !!props.onStop,
+      encima: algoEncima(e.currentTarget),
+      avisado
+    })
+    if (accion === 'igual') return
+    setAvisado(accion === 'avisar')
+    if (accion === 'nada' || (accion === 'traer' && !traerUltimo())) return
+    e.preventDefault()
+    // Apretado se repite: manda la primera. El que paró al agente con su botón no manda además lo escrito.
+    if (accion === 'mandar' && !e.repeat) submit()
+    if (accion === 'parar') stop()
+  }
 
   async function submit() {
     if (empty || !choice || busy || uploading || props.bloqueo) return
     setBusy(true)
     setError('')
+    const texto = text.trim()
+    const mandado = loEscrito(box.current!)
     try {
       await props.onSend(
-        text.trim(),
+        texto,
         choice,
         images.map((i) => i.path)
       )
-      box.current!.replaceChildren()
-      setText('')
-      setImages([])
+      // Se cambió de hilo mientras viajaba: el campo ya no está, y el borrador es de quien manda.
+      const campo = box.current
+      if (!campo) return
+      const quitado = quitarMandado(campo, mandado, texto)
+      // Las que llevan etiqueta se van con ella (`sync`); las que se adjuntaron mientras, se quedan.
+      setImages((list) => list.filter((i) => !images.includes(i) || (i.chip && !quitado)))
+      sync()
     } catch (e) {
       setError(mensaje(e))
     } finally {
@@ -929,6 +1130,7 @@ export function Composer(props: {
   return (
     <MenusContexto.Provider value={avisarMenu}>
       <div
+        ref={caja}
         className={`composer ${dragging ? 'dragging' : ''}`}
         onFocus={() => setEnfocado(true)}
         onBlur={(e) => {
@@ -950,10 +1152,22 @@ export function Composer(props: {
             sync()
           }}
         />
+        {aparte && (
+          <div className="composer-aparte">
+            <span>
+              Lo que escribías:{' '}
+              {aparte.text.trim().replace(/\s+/g, ' ') ||
+                (aparte.images.length === 1 ? '1 imagen' : `${aparte.images.length} imágenes`)}
+            </span>
+            <button type="button" disabled={busy || uploading > 0} onClick={() => recuperar(aparte)}>
+              Recuperarlo
+            </button>
+          </div>
+        )}
         <div className="editor">
           {!text.trim() && !images.some((i) => i.chip) && (
-            <span className="placeholder">
-              {props.running ? 'Enter le llega ya, en mitad del turno' : props.placeholder}
+            <span className="placeholder" aria-hidden="true">
+              {ayuda}
             </span>
           )}
           <div
@@ -962,6 +1176,8 @@ export function Composer(props: {
             contentEditable="plaintext-only"
             role="textbox"
             aria-multiline
+            aria-label="Mensaje para el agente"
+            aria-placeholder={ayuda}
             onInput={sync}
             onPaste={(e) => {
               const files = Array.from(e.clipboardData.files)
@@ -975,18 +1191,20 @@ export function Composer(props: {
               e.preventDefault()
               insert(...nodes)
             }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                submit()
-              }
-            }}
+            onKeyDown={alTeclear}
+            onBlur={() => setAvisado(false)}
           />
         </div>
         <div className="composer-bar">
           <span className="adjuntos">
-            <button className="attach" title="Adjuntar archivos" onClick={() => picker.current?.click()}>
+            <button
+              className="attach"
+              title="Adjuntar archivos"
+              aria-label="Adjuntar archivos"
+              onClick={() => picker.current?.click()}
+            >
               <svg
+                aria-hidden="true"
                 width="16"
                 height="16"
                 viewBox="0 0 24 24"
@@ -999,7 +1217,12 @@ export function Composer(props: {
                 <path d="m21.4 11.6-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" />
               </svg>
             </button>
-            <button className="attach" title="De Mis imágenes" onClick={() => setElegir(true)}>
+            <button
+              className="attach"
+              title="De Mis imágenes"
+              aria-label="Adjuntar de Mis imágenes"
+              onClick={() => setElegir(true)}
+            >
               <Icono de="imagen" />
             </button>
           </span>
@@ -1017,6 +1240,7 @@ export function Composer(props: {
             <>
               <Picker
                 label={model?.label ?? choice?.model ?? 'Modelo'}
+                nombre={`Modelo: ${model?.label ?? choice?.model ?? 'sin elegir'}`}
                 disabled={props.running || props.lockModel}
                 groups={gruposModelos(props.models)}
                 value={model?.id ?? choice?.model ?? ''}
@@ -1031,6 +1255,7 @@ export function Composer(props: {
               {model && model.efforts.length > 0 && (
                 <Picker
                   label={choice?.effort ?? ''}
+                  nombre={`Esfuerzo: ${choice?.effort ?? 'sin elegir'}`}
                   disabled={props.running || props.lockModel}
                   groups={[{ label: 'Esfuerzo', options: model.efforts.map((e) => ({ value: e, label: e })) }]}
                   value={choice?.effort ?? ''}
@@ -1052,25 +1277,36 @@ export function Composer(props: {
             />
           )}
           {uploading > 0 && <span className="muted small">Subiendo…</span>}
-          {error && <span className="bad small">{error}</span>}
+          {error && (
+            <span className="bad small" role="alert">
+              {error}
+            </span>
+          )}
+          {avisado && (
+            <span className="muted small" role="status">
+              Esc otra vez para parar
+            </span>
+          )}
           <Dictado onTexto={textoDictado} onFin={() => (dictando.current = null)} />
           {(!trabajando || !empty) && (
             <button
               className="send"
-              title={props.bloqueo ?? (props.running ? 'Enviar ya, en mitad del turno (Enter)' : 'Enviar (Enter)')}
+              title={props.bloqueo ?? (props.running ? 'Enviar sin parar al agente (Enter)' : 'Enviar (Enter)')}
               disabled={empty || busy || uploading > 0 || !!props.bloqueo}
+              aria-label="Enviar"
               onClick={() => submit()}
             >
-              ↑
+              <Icono de="flechaArriba" />
             </button>
           )}
           {trabajando && (
             <button
               className="send stop"
               title={props.running ? 'Detener' : 'Detener lo que corre en segundo plano'}
+              aria-label={props.running ? 'Detener' : 'Detener lo que corre en segundo plano'}
               onClick={stop}
             >
-              ■
+              <Icono de="parar" />
             </button>
           )}
         </div>

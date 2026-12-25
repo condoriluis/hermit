@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -7,7 +7,7 @@ import test from 'node:test'
 // Las piezas van a una carpeta de prueba: `agentes.ts` la lee al importarse.
 const appdata = mkdtempSync(join(tmpdir(), 'hermit-agentes-'))
 process.env.APPDATA = appdata
-const { cabe, descartarRoto, masNueva, rutaAgente, versionVisible } = await import('./agentes.ts')
+const { cabe, conAgente, descartarRoto, masNueva, rutaAgente, versionVisible } = await import('./agentes.ts')
 test.after(() => rmSync(appdata, { recursive: true, force: true }))
 
 // Grok no viene en la app: solo se busca en lo bajado.
@@ -15,7 +15,14 @@ const plataforma = `${process.platform}-${process.arch}`
 const arm = process.platform === 'darwin' && process.arch === 'arm64'
 const raiz = join(appdata, 'hermit', 'piezas', arm ? 'agentes-arm64' : 'agentes', 'grok')
 const carpeta = join(raiz, '1.0.70')
-const exe = join(carpeta, 'node_modules', '@xai-official', `grok-${plataforma}`, 'bin', process.platform === 'win32' ? 'grok.exe' : 'grok')
+const exe = join(
+  carpeta,
+  'node_modules',
+  '@xai-official',
+  `grok-${plataforma}`,
+  'bin',
+  process.platform === 'win32' ? 'grok.exe' : 'grok'
+)
 
 function bajado() {
   rmSync(raiz, { recursive: true, force: true })
@@ -68,4 +75,37 @@ test('de Claude Code va el más nuevo: el de la app o el que se actualizó', () 
   assert.equal(rutaAgente('claude'), nueva)
   assert.equal(versionVisible('claude'), '2.99.0.0')
   rmSync(versiones, { recursive: true, force: true })
+})
+
+test('el mensaje entero y lo que escribió el usuario (`visto`) llegan al agente que aún se está bajando', async (t) => {
+  assert.equal(rutaAgente('muse'), null)
+  // No se baja nada: el instalador que «contesta» la red no hace nada, y el programa lo deja la prueba.
+  let contestar!: (r: Response) => void
+  t.mock.method(globalThis, 'fetch', () => new Promise<Response>((r) => (contestar = r)))
+  const recibido: unknown[] = []
+  const arrancado = new Promise<void>((listo) => {
+    const run = conAgente('muse', { onEvent() {} } as unknown as Parameters<typeof conAgente>[1], () => {
+      setImmediate(listo)
+      return {
+        send: (...x: unknown[]) => void recibido.push(['send', ...x]),
+        steer: (...x: unknown[]) => void recibido.push(['steer', ...x]),
+        async interrupt() {},
+        close() {}
+      }
+    })
+    run.send('<estudio>…</estudio>\n\nhazlo más corto', undefined, undefined, 'hazlo más corto')
+    run.steer('<estudio>…</estudio>\n\ny sin música', undefined, 'y sin música')
+  })
+  assert.deepEqual(recibido, [])
+  const dir = join(appdata, 'hermit', 'piezas', arm ? 'agentes-arm64' : 'agentes')
+  const suya = readdirSync(dir, { recursive: true, encoding: 'utf8' }).find((f) => f.endsWith('muse') && f !== 'muse')
+  assert.ok(suya)
+  writeFileSync(join(dir, suya, `muse-bin-1.0-R1${process.platform === 'win32' ? '.exe' : ''}`), '')
+  contestar(new Response('exit 0'))
+  await arrancado
+  assert.deepEqual(recibido, [
+    ['send', '<estudio>…</estudio>\n\nhazlo más corto', undefined, undefined, 'hazlo más corto'],
+    ['steer', '<estudio>…</estudio>\n\ny sin música', undefined, 'y sin música']
+  ])
+  rmSync(join(dir, 'muse'), { recursive: true, force: true })
 })

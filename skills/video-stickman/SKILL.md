@@ -26,6 +26,8 @@ revisor) y queda para todos los videos siguientes.
 `<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Los scripts de Python van con el
 `python` del sistema (`-B -X utf8`); dentro del proyecto, `npm`.
 
+Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
+
 ## Las normas que no se rompen
 
 1. **Nunca escribas coordenadas de cámara.** Solo el plano en `PLANOS`: sala, sujeto, tipo, ángulo,

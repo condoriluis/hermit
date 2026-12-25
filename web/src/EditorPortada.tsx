@@ -5,6 +5,7 @@ import { api, subirArchivo } from './api'
 import { type Donde, params } from './archivos'
 import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
+import { mandar } from './mandar'
 import type { InfoPortada } from './PortadaClip'
 import {
   type AjustesPortada,
@@ -406,7 +407,7 @@ function DialogoPortada(props: {
     setOcupado('pidiendo')
     setError('')
     try {
-      await api(`/api/sessions/${props.sesion}/send`, { text: pedidoAlAgente(vertical, props.donde.video) })
+      await mandar(props.sesion, { text: pedidoAlAgente(vertical, props.donde.video) }, 'fuera')
       setPedido(true)
     } catch (e) {
       setError(mensaje(e))

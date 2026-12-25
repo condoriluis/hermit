@@ -1,13 +1,16 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { flushSync } from 'react-dom'
 import { mensaje } from '../../shared/errores.ts'
+import type { AgentEvent } from '../../shared/types'
 import { snapTiempo, type SnapshotEdicion } from '../../shared/editor-clips'
 import { type EfectoEncima, MIN_EFECTO } from '../../shared/efectos'
 import { api, bajarArchivo } from './api'
 import { pideImagenes } from './biblioteca-imagenes'
 import { type Edicion, type EntradaEdicion, type FraseEdicion, SIN_LEER, type SubEdicion, useEdicion } from './edicion'
 import { deshaceElCampo, destinoCabezal } from './editor-teclas'
-import type { Pasos } from './Etapas'
+import { eventos, useDeEventos } from './eventos'
 import { Icono } from './Iconos'
+import { buildTimeline } from './items'
 import { type AudioClip, type Clip, type Editar, LineaDeTiempo, type Pista, type TextoClip } from './LineaDeTiempo'
 import { type ControlMonitor, MonitorRecortes } from './RecortesClip' // videos de clips: recorte manual
 import {
@@ -108,7 +111,22 @@ import { FUENTES as FUENTES_GLOBAL, fuentePorId } from '../../shared/fuentes'
 import { Picker } from './Composer'
 import { clamp, mmss } from '../../shared/formato'
 import { type Elemento, Monitor, type PiezaMotor, type PropsDeVideo, type Reloj, useMonitor } from './Monitor'
-import { ponerReferencia, useReferencia } from './Referencia'
+import {
+  type Elegido,
+  elegidoEnEditor,
+  type EscenaDelContexto,
+  escenaEn,
+  escenasDeClips,
+  etiquetar,
+  nombreElegido,
+  ponerEditor,
+  ponerReferencia,
+  seg,
+  tecladoEnElChat,
+  useParteDelEstudio,
+  useReferencia
+} from './contexto-estudio'
+import { guardarEdicion } from './edicion'
 import {
   ACEPTA_IMPORTAR,
   importarArchivo,
@@ -225,8 +243,6 @@ export function Editor(props: PropsDeVideo) {
           })),
     [tomas, m.escenas, files.cuadros, archivo, pub]
   )
-  const clipsRef = useRef(clips)
-  clipsRef.current = clips
 
   // Las piezas, con su nombre: su texto, o el componente que las dibuja. Una capa que dura casi todo el video (el mundo,
   // los subtítulos) se llama por su componente: su texto cambia a cada rato.
@@ -645,7 +661,7 @@ export function Editor(props: PropsDeVideo) {
     !rec.imagenes.length
   const enVistaEditor = tieneEditorClips && vistaClips === 'editor'
 
-  // El estudio lo sabe para esconder el chat mientras se edita a mano (y soltarlo al volver a las otras vistas).
+  // El estudio lo sabe para abrir el chat encima mientras se edita a mano, sin quitarle ancho al Editor.
   useEffect(() => {
     props.onEditor?.(enVistaEditor)
     return () => props.onEditor?.(false)
@@ -1273,6 +1289,7 @@ export function Editor(props: PropsDeVideo) {
   useEffect(() => {
     if (!enVistaEditor) return
     const h = (e: KeyboardEvent) => {
+      if (tecladoEnElChat(sessionId)) return
       const el = e.target as HTMLElement | null
       const k = e.key.toLowerCase()
       const deshacer = (e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')
@@ -1977,7 +1994,8 @@ export function Editor(props: PropsDeVideo) {
           rec.seleccionar(selUnion === i ? null : { tipo: 'union', index: i })
           rec.marcar(undefined)
         },
-        union: (i) => nombreUnion(recPos?.eff[i]?.transicion),
+        // La que se exporta: ni un corte ni una que no cabe entre sus dos bloques lo son.
+        union: (i) => (recPos?.trans[i] ? nombreUnion(recPos.eff[i].transicion) : ''),
         onMarca: marcar,
         marca,
         marcaPista,
@@ -2091,68 +2109,147 @@ export function Editor(props: PropsDeVideo) {
   const [elegida, setElegida] = useState<string>()
   const [pieza, setPieza] = useState<string>()
   useEffect(() => {
-    if (ref?.tipo !== 'escena') setElegida(undefined)
-    if (ref?.tipo !== 'elemento') {
+    if (ref?.elegido.tipo !== 'escena') setElegida(undefined)
+    if (ref?.elegido.tipo !== 'elemento') {
       m.soltar()
       setPieza(undefined)
     }
-    if (ref?.tipo !== 'tramo') m.setRango(undefined)
+    if (ref?.elegido.tipo !== 'tramo') m.setRango(undefined)
   }, [ref])
+
+  /** Una escena como la lee el agente: su número, la clave con que la nombran los archivos del estilo y su tramo. */
+  function comoEscena(c: Clip, i: number): EscenaDelContexto {
+    const n = i + 1
+    const clave = c.escena ?? (tomas.some((b) => b.id === c.id) ? c.id : undefined)
+    const nombre = c.nombre && c.nombre !== `Escena ${n}` ? { nombre: c.nombre } : {}
+    return { n, ...(clave ? { clave } : {}), ...nombre, desde: seg(c.desde), hasta: seg(c.hasta) }
+  }
+  const escenasDelContexto = () =>
+    enVistaEditor && recPos ? escenasDeClips(recPos.eff, recPos.escenas) : escenasMostradas.map(comoEscena)
+
+  // Lo elegido en el Editor cuenta como «esto», también al salir de su vista: su etiqueta en el chat lo dice y lo quita.
+  const delEditor = (): Elegido | undefined =>
+    elegidoEnEditor(rec.seleccion, {
+      bloques: recPos ?? undefined,
+      audios: audiosMostrados,
+      capas: [...textosMostrados, ...imagenesMostradas, ...efectos.mostrados],
+      voz: lineasVoz,
+      subtitulosPropios: rec.datos?.subtitulosPropios
+    })
+  // Al mandar un mensaje, y solo entonces, se lee lo que hay delante (`mandar.ts`).
+  useParteDelEstudio(sessionId, {
+    leer() {
+      const t = m.reloj.get()
+      const hay = duracionMostrada > 0
+      const deVideo = m.modo === 'render' ? 'exportado' : m.modo === 'vivo' ? 'video' : undefined
+      return {
+        // «Motor» y «En vivo» son el video sin exportar: `video`. En otra fase no se ve ninguno.
+        vista: m.visible ? (enVistaEditor ? 'editor' : deVideo) : undefined,
+        ...(hay ? { t: seg(t), total: seg(duracionMostrada), escena: escenaEn(escenasDelContexto(), t) } : {}),
+        elegido: delEditor()
+      }
+    },
+    // La edición primero: también escribe las capas del estilo en la edición a mano.
+    guardar: async () => (!rec.dirty || (await rec.guardarAhora())) && (await guardarEdicion(sessionId))
+  })
+  // Manda lo último que se eligió: un clip elegido después quita el tramo o el elemento de antes, y la etiqueta lo dice.
+  useEffect(() => {
+    if (enVistaEditor && rec.seleccion) ponerReferencia(sessionId)
+  }, [rec.seleccion])
+  const elegidoAhora = delEditor()
+  const tipoElegido = elegidoAhora?.tipo
+  const nombreDeElegido = elegidoAhora && nombreElegido(elegidoAhora)
+  useEffect(() => {
+    if (!tipoElegido || !nombreDeElegido) return etiquetar(sessionId)
+    etiquetar(sessionId, {
+      tipo: tipoElegido,
+      nombre: nombreDeElegido,
+      quitar: () => recRef.current.seleccionar(null)
+    })
+  }, [sessionId, tipoElegido, nombreDeElegido])
+  useEffect(() => () => etiquetar(sessionId), [sessionId])
+
+  // Lo que cambió en un turno se abre desde el chat (`FinDeTurno.tsx`): la vista Editor y, si se dice, una escena.
+  const abrir = useRef((_?: string) => {})
+  abrir.current = (escena) => {
+    m.pausa()
+    // El cabezal se mueve con la vista ya puesta: fuera de ella, los segundos son los de otro video.
+    flushSync(() => setVistaClips('editor'))
+    const i = escena === undefined ? -1 : (recPos?.eff.findIndex((e) => e.c.nombre === escena) ?? -1)
+    if (i >= 0) irAhora.current(recPos!.S[i], { recorriendo: false })
+  }
+  const irAhora = useRef(irA)
+  irAhora.current = irA
+  const escenasAbribles = tieneEditorClips ? (recPos?.eff ?? []).map((e) => e.c.nombre).join('\n') : undefined
+  useEffect(() => {
+    if (escenasAbribles === undefined) return
+    const escenas = [...new Set(escenasAbribles.split('\n').filter(Boolean))]
+    return ponerEditor(sessionId, { escenas, abrir: (escena) => abrir.current(escena) })
+  }, [sessionId, escenasAbribles])
 
   function elegirEscena(c: Clip) {
     setElegida(c.id)
     ponerReferencia(sessionId, {
-      tipo: 'escena',
       nombre: `Escena ${c.marca} · ${c.nombre}`,
-      texto: `Sobre el video: la escena ${c.marca} «${c.nombre}», de ${mmss(c.desde, true)} a ${mmss(c.hasta, true)}.`
+      elegido: {
+        tipo: 'escena',
+        ...comoEscena(
+          c,
+          escenasMostradas.findIndex((x) => x.id === c.id)
+        )
+      }
     })
   }
 
   function elegirPieza(x: Clip & PiezaMotor) {
-    const c = clips.findLast((y) => y.desde <= x.desde + 0.001)
-    const escena = c ? `, en la escena ${c.marca} «${c.nombre}»` : ''
-    const componentes = x.componentes.length ? ` Sale del componente ${x.componentes.join(', dentro de ')}.` : ''
     setPieza(x.id)
     ponerReferencia(sessionId, {
-      tipo: 'elemento',
       nombre: `${x.nombre} · ${mmss(x.desde)} – ${mmss(x.hasta)}`,
-      texto: `Sobre el video: ${TIPOS[x.tipo] ?? 'la pieza'}${x.texto ? ` ${citar(x.texto)}` : ''}, que se ve de ${mmss(x.desde, true)} a ${mmss(x.hasta, true)}${escena}.${componentes}`
+      elegido: {
+        tipo: 'elemento',
+        ...deQueEs(x),
+        t: seg(x.desde),
+        desde: seg(x.desde),
+        hasta: seg(x.hasta)
+      }
     })
   }
 
   al.current.elegido = (e) => {
-    if (!e) return void (ref?.tipo === 'elemento' && ponerReferencia(sessionId))
+    if (!e) return void (ref?.elegido.tipo === 'elemento' && ponerReferencia(sessionId))
     // Su pieza en la línea de tiempo: la que lo contiene o va dentro de él (los componentes de uno acaban en los del
     // otro) y se ve en ese segundo, o la más cercana.
     const dentro = (a: string, b: string) => a === b || a.endsWith(` › ${b}`)
     const suyas = e.clave ? piezasRef.current.filter((x) => dentro(e.clave!, x.clave) || dentro(x.clave, e.clave!)) : []
     const cerca = (x: Clip) => (e.t < x.desde ? x.desde - e.t : e.t > x.hasta ? e.t - x.hasta : 0)
     const suya = suyas.sort((a, b) => cerca(a) - cerca(b))[0]
-    const c = clipsRef.current.findLast((x) => x.desde <= e.t + 0.001)
-    const tipo = TIPOS[e.tipo] ?? 'el elemento'
-    const escena = c ? `, escena ${c.marca} «${c.nombre}» (de ${mmss(c.desde, true)} a ${mmss(c.hasta, true)})` : ''
-    const componentes = e.componentes.length ? ` Sale del componente ${e.componentes.join(', dentro de ')}.` : ''
-    const tramo = suya && cerca(suya) < 1 ? ` Se ve de ${mmss(suya.desde, true)} a ${mmss(suya.hasta, true)}.` : ''
+    const queEs = deQueEs(e)
     ponerReferencia(sessionId, {
-      tipo: 'elemento',
-      nombre: `${[e.componentes[0], e.texto || tipo].filter(Boolean).join(' · ')} · ${mmss(e.t, true)}`,
-      texto: `Sobre el video, en ${mmss(e.t, true)}${escena}: ${tipo}${e.texto ? ` ${citar(e.texto)}` : ''}, ${lugar(e.caja)}.${tramo}${componentes}`
+      nombre: `${[e.componentes[0], e.texto || queEs.que].filter(Boolean).join(' · ')} · ${mmss(e.t, true)}`,
+      elegido: {
+        tipo: 'elemento',
+        ...queEs,
+        lugar: lugar(e.caja),
+        t: seg(e.t),
+        ...(suya && cerca(suya) < 1 ? { desde: seg(suya.desde), hasta: seg(suya.hasta) } : {})
+      }
     })
     setPieza(suya && cerca(suya) < 1 ? suya.id : undefined)
   }
 
   function rango(r: [number, number] | undefined, fin?: boolean) {
     m.setRango(r)
-    if (!r) return void (ref?.tipo === 'tramo' && ponerReferencia(sessionId))
+    if (!r) return void (ref?.elegido.tipo === 'tramo' && ponerReferencia(sessionId))
     if (!fin) return
-    const dentro = escenasMostradas.filter((c) => c.hasta > r[0] && c.desde < r[1])
-    const escenas = dentro.length
-      ? ` (escena${dentro.length > 1 ? `s ${dentro[0].marca} a ${dentro.at(-1)!.marca}` : ` ${dentro[0].marca}`})`
-      : ''
+    const dentro = escenasDelContexto().filter((e) => e.hasta > r[0] && e.desde < r[1])
     ponerReferencia(sessionId, {
-      tipo: 'tramo',
       nombre: `Tramo ${mmss(r[0], true)} – ${mmss(r[1], true)}`,
-      texto: `Sobre el video: el tramo de ${mmss(r[0], true)} a ${mmss(r[1], true)}${escenas}.`
+      elegido: {
+        tipo: 'tramo',
+        desde: seg(r[0]),
+        hasta: seg(r[1]),
+        escenas: dentro.map((e) => e.clave ?? String(e.n))
+      }
     })
   }
 
@@ -2186,6 +2283,7 @@ export function Editor(props: PropsDeVideo) {
   useEffect(() => {
     if (!m.visible) return
     const onKey = (e: KeyboardEvent) => {
+      if (enVistaEditor && tecladoEnElChat(sessionId)) return
       const t = e.target as HTMLElement
       if (
         !['Space', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(e.code) ||
@@ -2200,7 +2298,7 @@ export function Editor(props: PropsDeVideo) {
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [m.visible, !!ref])
+  }, [m.visible, !!ref, enVistaEditor, sessionId])
 
   // La pieza de subtítulos elegida en la línea de tiempo: solo ese estilo la tiene (video-explicativo), y el panel de
   // edición (`EdicionSubtitulos`) aparece con ella. Y la escena del motor con id (también de ese estilo): el panel de
@@ -2210,7 +2308,7 @@ export function Editor(props: PropsDeVideo) {
   const escenaEdicion = elegida ? clips.find((c) => c.id === elegida)?.escena : undefined
 
   // Donde trabaja el agente (El Diff): se marca su escena, sin mover el cabezal.
-  const foco = useFoco(guion, tomas, p.items)
+  const foco = useFoco(sessionId, guion, tomas, !!card.editor)
   const sinEscenas =
     m.motor?.armando && !m.info
       ? 'Preparando el video en vivo…'
@@ -4100,12 +4198,12 @@ export function Editor(props: PropsDeVideo) {
 const MINIMO: Record<TextoClip['tipo'], number> = { texto: 0.2, sub: 0.2, imagen: MIN_IMAGEN, efecto: MIN_EFECTO }
 
 const TIPOS: Record<string, string> = {
-  texto: 'el texto',
-  imagen: 'la imagen',
-  video: 'el video',
-  '3d': 'el 3D',
-  dibujo: 'el dibujo',
-  forma: 'la forma'
+  texto: 'texto',
+  imagen: 'imagen',
+  video: 'video',
+  '3d': '3D',
+  dibujo: 'dibujo',
+  forma: 'forma'
 }
 const NOMBRES: Record<string, string> = {
   texto: 'Texto',
@@ -4116,8 +4214,15 @@ const NOMBRES: Record<string, string> = {
   forma: 'Forma'
 }
 
-/** Un texto entre comillas, si no las trae ya. */
-const citar = (t: string) => (/^[«"“]/.test(t) ? t : `«${t}»`)
+/**
+ * Qué es algo elegido en el cuadro o en sus piezas, para el agente. Los componentes, del de fuera al de dentro, y solo los
+ * cuatro de más adentro, que son los que lo dibujan.
+ */
+const deQueEs = (x: { tipo: string; texto: string; componentes: string[] }) => ({
+  que: TIPOS[x.tipo] ?? 'elemento',
+  ...(x.texto ? { texto: x.texto } : {}),
+  ...(x.componentes.length ? { componentes: x.componentes.slice(0, 4).reverse().join(' › ') } : {})
+})
 
 /** Dónde está una caja dentro del cuadro, dicho en palabras. */
 /** Los subtítulos que declaró el estilo (`ref`): se quedan cuando se reemplazan los propios (un .srt, los automáticos). */
@@ -4296,12 +4401,14 @@ function useSonido(sessionId: string, pistas: Pista[], silencio: boolean) {
   )
 }
 
+const ultimaHerramienta = (events: AgentEvent[]) => buildTimeline(events).findLast((i) => i.kind === 'tool')
+
 /**
  * La escena en la que trabaja el agente: la que acaba de cambiar en el guion (al volver a correrlo, una tanda nueva o un
  * arreglo), o la que nombra su última herramienta (`b21`, su cuadro de revisión, o una imagen que solo usa ella). Gana
  * la que pasó después.
  */
-function useFoco(guion: Guion | undefined, clips: Toma[], items: Pasos['items']): string | undefined {
+function useFoco(sessionId: string, guion: Guion | undefined, clips: Toma[], conGuion: boolean): string | undefined {
   const [foco, setFoco] = useState<string>()
   const antes = useRef<Map<string, string> | undefined>(undefined)
   useEffect(() => {
@@ -4314,19 +4421,21 @@ function useFoco(guion: Guion | undefined, clips: Toma[], items: Pasos['items'])
     antes.current = ahora
   }, [guion])
 
-  const ultima = items.findLast((i) => i.kind === 'tool')
+  // Solo cambia con otra herramienta, no con lo que esa va contestando. Sin guion no hay escenas que nombrar.
+  const ultima = useDeEventos(sessionId, (events) => (conGuion ? ultimaHerramienta(events)?.key : undefined))
   const textos = useMemo(() => clips.map((c) => [c.id, JSON.stringify(c.v)] as const), [clips])
   useEffect(() => {
-    if (ultima?.kind !== 'tool') return
-    const dicho = JSON.stringify(ultima.input ?? '')
+    const h = ultima && ultimaHerramienta(eventos.lista(sessionId) ?? [])
+    if (!h) return
+    const dicho = JSON.stringify(h.input ?? '')
     const ids = new Set(textos.map(([id]) => id))
     const nombrado = [...dicho.matchAll(/\b(b\d{2,3})\b/g)].map((m) => m[1]).find((id) => ids.has(id))
     // Una imagen de public/ que solo usa una escena: la está preparando.
-    const imagen = /[\w.-]+\.(png|jpe?g|webp|mp4)/i.exec(String(ultima.input?.file_path ?? ''))?.[0]
+    const imagen = /[\w.-]+\.(png|jpe?g|webp|mp4)/i.exec(String(h.input?.file_path ?? ''))?.[0]
     const usan = imagen ? textos.filter(([, v]) => v.includes(imagen)) : []
     const id = nombrado ?? (usan.length === 1 ? usan[0][0] : undefined)
     if (id) setFoco(id)
-  }, [ultima?.key])
+  }, [ultima])
   return foco
 }
 

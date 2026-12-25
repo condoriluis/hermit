@@ -11,6 +11,7 @@ import { mkdirSync, readdirSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
 import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
+import { leerEstudio } from '../../shared/contexto-estudio.ts'
 import { mensaje } from '../../shared/errores.ts'
 import { dos } from '../../shared/formato.ts'
 import { paraMandar, salidaDe, sinSalidasLargas } from '../../shared/historial.ts'
@@ -24,6 +25,7 @@ import { mismaCwd, NO_SE_BORRO, seEscribe } from '../carpetas.ts'
 import { estadoRecursos } from '../gobernador.ts'
 import { cuerpo as body, json as send } from '../http.ts'
 import { permite } from '../permisos.ts'
+import { huellaGuardada, olvidarMedidas } from '../recortes/proyecto.ts'
 import type { Peticion, Ruta } from '../rutas.ts'
 import type { Sessions } from '../sessions.ts'
 import { skillRef } from '../skills.ts'
@@ -167,16 +169,21 @@ const Renombrar = z.object({ title: z.string().optional() })
 
 /**
  * Un mensaje (`AppSesion.tsx`, `Etapas.tsx`, `Final.tsx`…). `Etapas.tsx` manda también `steer`: nadie lo lee y el
- * esquema lo deja fuera.
+ * esquema lo deja fuera. `estudio`, lo que el usuario tiene delante en el estudio: si no tiene la forma se descarta, que
+ * un fallo del contexto no impide escribir.
  */
 const Enviar = Confirmar.extend({
   text: z.string(),
   images: z.array(z.string()).optional(),
-  permitirEspera: z.boolean().optional()
+  permitirEspera: z.boolean().optional(),
+  estudio: z.unknown().optional().transform(leerEstudio)
 })
 
 /** El modelo del hilo (`AppSesion.tsx`, el `Choice` del compositor). */
 const Modelo = z.object({ model: z.string(), effort: z.string().optional() })
+
+/** Deshacer un turno (el `turno` de su evento `cambios`) o rehacerlo. Lo dice quien lo pide: dos clics no lo deshacen y lo rehacen. */
+const DeshacerTurno = z.object({ turno: z.number(), accion: z.enum(['deshacer', 'rehacer']) })
 
 /** Las acciones de un hilo, después de etapas, subtítulos y los demás módulos. */
 export function rutasSesionesAcciones(c: Contexto): Ruta[] {
@@ -273,6 +280,31 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
         } catch (error) {
           send(res, 409, { error: mensaje(error) })
         }
+      }
+    },
+    {
+      nombre: 'sesiones.deshacer-turno',
+      metodo: 'POST',
+      ruta: /^\/api\/sessions\/([\w-]+)\/deshacer-turno$/,
+      manejador: async ({ req, res, p: [id] }) => {
+        const { turno, accion } = await body(req, DeshacerTurno)
+        if (!c.sessions.meta(id)) return (send(res, 404, { error: 'No existe' }), true)
+        let hecho: ReturnType<Sessions['deshacerTurno']>
+        try {
+          hecho = c.sessions.deshacerTurno(id, turno, accion)
+        } catch (error) {
+          return (send(res, 409, { error: mensaje(error) }), true)
+        }
+        // El Editor abierto lo recibe como una edición del agente.
+        const proyecto = hecho.carpeta
+        olvidarMedidas(proyecto)
+        c.broadcast({ type: 'recortes', proyecto, evento: 'timeline', huella: huellaGuardada(proyecto) })
+        const aviso = await hecho.limpio
+        send(res, 200, {
+          ok: true,
+          accion: accion === 'deshacer' ? 'rehacer' : 'deshacer',
+          ...(aviso ? { aviso } : {})
+        })
       }
     },
     {

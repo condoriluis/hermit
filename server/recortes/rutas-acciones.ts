@@ -43,7 +43,10 @@ type Resultado = {
 /** Lo que tiene que salir bien para que una acción esté hecha; una línea de voz es su propio paso. */
 type Paso = 'documento' | 'voces' | 'portada' | 'render' | { clip: string; indice: number }
 
-/** Las llaves ya apuntadas. Una línea a medias (el disco se llenó, el servidor se paró) no tapa las demás. */
+/**
+ * Las llaves ya apuntadas. Una línea a medias (el disco se llenó, el servidor se paró) no tapa las demás. Las de un turno
+ * que la persona deshizo no cuentan, salvo que lo rehiciera (`server/deshacer-turno.ts`): su cambio ya no está.
+ */
 function llavesApuntadas(registro: string): Set<string> {
   const llaves = new Set<string>()
   let texto = ''
@@ -52,7 +55,9 @@ function llavesApuntadas(registro: string): Set<string> {
   } catch {}
   for (const ln of texto.split(/\r?\n/)) {
     try {
-      const llave = JSON.parse(ln).idempotencyKey
+      const { idempotencyKey: llave, tipo, llaves: delTurno } = JSON.parse(ln)
+      if (tipo === 'deshacerTurno') for (const l of delTurno) llaves.delete(l)
+      if (tipo === 'rehacerTurno') for (const l of delTurno) llaves.add(l)
       if (typeof llave === 'string' && llave) llaves.add(llave)
     } catch {}
   }

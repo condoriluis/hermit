@@ -1,23 +1,37 @@
-import { memo, type ReactNode, useCallback, useMemo, useState } from 'react'
+import { memo, type ReactNode, useCallback, useMemo, useRef, useState } from 'react'
 import { CANAL_CARD, IDEAS_CARD } from '../../shared/ideas' // ideas
 import type { Card, Model, SessionMeta } from '../../shared/types'
 import { NOMBRE_AGENTE, proveedorDe } from '../../shared/providers'
 import { api } from './api'
-import { useFallo, useResumen } from './eventos'
+import { mandar } from './mandar'
+import { eventos, useFallo, useResumen } from './eventos'
 import { esDeEstudio, Estudio } from './Estudio' // panel de etapas
 import { BotonNavegador, PanelNavegador, useNavegadorAbierto } from './Navegador' // navegador de cada hilo
-import { conReferencia, ReferenciaVideo } from './Referencia'
+import { ReferenciaVideo } from './Referencia'
 import { Composer, Icon } from './Composer'
+import { type Escrito, sinCarpeta, ultimoMensaje } from './composer-teclas'
 import { pedirMejora } from './etiquetas'
 import { GastoDelHilo } from './GastoDelHilo'
 import { NombreDelHilo } from './Renombrar'
 import { MarcaAgente } from './Logos'
+import type { IrAlEstudio } from './FinDeTurno'
+import type { AccionesHilo } from './MensajeUsuario'
 import { Timeline } from './Timeline'
 import { Pedir } from './AppBarra'
 import { elegidoAMano, go, guardarRespuesta, leerRespuesta } from './AppBase'
 import { rutaEditorImagen } from '../../shared/estilos-imagen'
 
 const SIN_TAREAS: string[] = []
+
+/**
+ * El borrador de un mensaje que ya salió. El campo lo vacía él mismo, salvo si cambiaste de hilo mientras se mandaba: sin
+ * esto, al volver estaría ahí como si no hubiera salido. Si ya dice otra cosa, se queda; y si había algo aparte, vuelve.
+ */
+function olvidarEnviado(id: string, text: string, images: string[]) {
+  const d = leerRespuesta(id)
+  if (d?.text.trim() === text && d.images.map((i) => i.path).join('\n') === images.join('\n'))
+    guardarRespuesta(id, d.aparte ?? { html: '', text: '', images: [] })
+}
 
 /**
  * Un hilo abierto. No lee sus eventos: los lee el chat (y el estudio), que es lo único que cambia con cada trozo del
@@ -47,13 +61,32 @@ export const SessionView = memo(function SessionView({
   // El chat de una imagen del estudio no se escribe: se ve y se abre en el editor.
   const deImagen = !!session?.imagenEstudio
   const onResponder = useMemo(
-    () => (pendiente || deImagen ? undefined : (text: string) => api(`/api/sessions/${id}/send`, { text })),
+    () => (pendiente || deImagen ? undefined : (text: string) => mandar(id, { text }, 'queda')),
     [id, pendiente, deImagen]
+  )
+  // Lo que se hace con un mensaje del chat: vuelve al campo del compositor, o sale otra vez con lo que hay delante ahora.
+  const alCampo = useRef<((m: Escrito) => void) | undefined>(undefined)
+  const acciones = useMemo<AccionesHilo | undefined>(
+    () =>
+      pendiente || deImagen
+        ? undefined
+        : { editar: (m) => alCampo.current?.(m), reenviar: (m) => mandar(id, m, 'queda') },
+    [id, pendiente, deImagen]
+  )
+  const { cwd = '', carpeta: laSuya, lote } = session ?? {}
+  const delLote = lote?.carpeta
+  const limpiar = useCallback(
+    (primero: string) =>
+      sinCarpeta(primero, { cwd, carpeta: laSuya, lote: delLote ? ({ carpeta: delLote } as typeof lote) : undefined }),
+    [cwd, laSuya, delLote]
   )
   const navegador = useNavegadorAbierto(id)
   if (!session) return <div className="empty">{fallo ? `No se pudo abrir este hilo: ${fallo}` : 'Cargando…'}</div>
   const subagente = abierto?.sesion === session.id ? abierto.id : undefined
   const trabaja = session.running || !!session.background?.length
+  // Donde deja sus archivos, como `folderOf` en el servidor: la carpeta de su video o, sin etapas, donde trabaja su card.
+  const suya = card?.etapas?.length ? (session.carpeta ?? session.lote?.carpeta) : undefined
+  const carpeta = suya ? `${session.cwd}/${suya}` : session.cwd
   const head = (extra?: ReactNode) => (
     <header className="session-head">
       <span className="session-icon">
@@ -75,7 +108,7 @@ export const SessionView = memo(function SessionView({
       {!deImagen && <BotonNavegador hilo={session.id} trabajando={trabaja} />}
     </header>
   )
-  const chat = (bloqueo?: string) => (
+  const chat = (bloqueo?: string, etapa?: string, estudio?: IrAlEstudio) => (
     <>
       <Timeline
         key={`timeline:${session.id}`}
@@ -83,9 +116,14 @@ export const SessionView = memo(function SessionView({
         background={session.background ?? SIN_TAREAS}
         sessionId={session.id}
         proveedor={proveedorDe(session.model)}
+        etapa={etapa}
+        carpeta={carpeta}
+        estudio={estudio}
         subagente={subagente}
         onSubagente={onSubagente}
         onResponder={onResponder}
+        acciones={bloqueo ? undefined : acciones}
+        limpiar={limpiar}
       />
       {/* Oculto y no quitado: guarda lo que escribías, y una cita del subagente le llega. */}
       <div className="session-composer" hidden={!!subagente}>
@@ -127,8 +165,8 @@ export const SessionView = memo(function SessionView({
             </div>
           </div>
         )}
-        {/* Lo elegido en el video (un elemento, una escena, un tramo): el mensaje lo lleva delante. */}
-        {esDeEstudio(card) && <ReferenciaVideo sessionId={session.id} />}
+        {/* Lo elegido en el video: el mensaje lo lleva como datos. */}
+        {esDeEstudio(card) && <ReferenciaVideo sessionId={session.id} bloqueo={bloqueo} />}
         {deImagen ? null : (
           <Composer
             key={`composer:${session.id}`}
@@ -145,9 +183,11 @@ export const SessionView = memo(function SessionView({
             draft={leerRespuesta(session.id)}
             onDraft={(d) => guardarRespuesta(session.id, d)}
             onChoice={(c) => api(`/api/sessions/${session.id}/model`, c).then(() => elegidoAMano(c))}
+            onUltimo={() => ultimoMensaje(eventos.lista(session.id), limpiar)}
+            alCampo={alCampo}
             onStop={() => api(`/api/sessions/${session.id}/stop`, {})}
             onSend={(text, _choice, images) =>
-              api(`/api/sessions/${session.id}/send`, { text: conReferencia(session.id, text), images })
+              mandar(session.id, { text, images }).then(() => olvidarEnviado(session.id, text, images))
             }
           />
         )}

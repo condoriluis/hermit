@@ -12,30 +12,68 @@ import { Sessions } from './sessions.ts'
 const at = 1
 
 test('el resumen lleva el encargo, lo último de cada turno y los archivos, y no el error', () => {
-  const r = resumenDelHilo([
-    { t: 'user', text: 'Haz el video', at },
-    { t: 'turn_start', at },
-    { t: 'text', id: '1:0', delta: 'Empiezo' },
-    { t: 'tool', id: 't', name: 'Write', input: { file_path: 'C:/v/guion.md' } },
-    { t: 'text', id: '1:1', delta: 'Guion ' },
-    { t: 'text', id: '1:1', delta: 'listo' },
-    { t: 'turn_end', at, ok: true },
-    { t: 'user', text: 'Sigue', at },
-    { t: 'turn_start', at },
-    { t: 'text', id: '2:0', delta: 'Requested token count exceeds…' },
-    { t: 'turn_end', at, ok: false }
-  ], 'C:/v')
-  assert.match(r, /Usuario: Haz el video\n\nTú: Guion listo\n\nUsuario: Sigue\n\nCarpeta del trabajo: C:\/v\n\nArchivos que tocaste: C:\/v\/guion\.md/)
+  const r = resumenDelHilo(
+    [
+      { t: 'user', text: 'Haz el video', at },
+      { t: 'turn_start', at },
+      { t: 'text', id: '1:0', delta: 'Empiezo' },
+      { t: 'tool', id: 't', name: 'Write', input: { file_path: 'C:/v/guion.md' } },
+      { t: 'text', id: '1:1', delta: 'Guion ' },
+      { t: 'text', id: '1:1', delta: 'listo' },
+      { t: 'turn_end', at, ok: true },
+      { t: 'user', text: 'Sigue', at },
+      { t: 'turn_start', at },
+      { t: 'text', id: '2:0', delta: 'Requested token count exceeds…' },
+      { t: 'turn_end', at, ok: false }
+    ],
+    'C:/v'
+  )
+  assert.match(
+    r,
+    /Usuario: Haz el video\n\nTú: Guion listo\n\nUsuario: Sigue\n\nCarpeta del trabajo: C:\/v\n\nArchivos que tocaste: C:\/v\/guion\.md/
+  )
   assert.doesNotMatch(r, /Empiezo|Requested/)
 })
 
 test('un hilo enorme cabe: se queda con el encargo y lo más reciente', () => {
-  const events: AgentEvent[] = Array.from({ length: 300 }, (_, i) => ({ t: 'user', text: `${i} ${'x'.repeat(5000)}`, at }))
+  const events: AgentEvent[] = Array.from({ length: 300 }, (_, i) => ({
+    t: 'user',
+    text: `${i} ${'x'.repeat(5000)}`,
+    at
+  }))
   const r = resumenDelHilo(events)
   assert.ok(r.length < 26_000)
   assert.match(r, /Usuario: 0 /)
   assert.match(r, /Usuario: 299 /)
   assert.match(r, /mensajes omitidos/)
+})
+
+test('los mensajes que van detrás del resumen no se repiten en él, y de los viejos se dice sobre qué eran', () => {
+  const estudio = { t: 12.4, escena: { n: 3, desde: 10, hasta: 15 } }
+  const eventos: AgentEvent[] = [
+    { t: 'user', text: 'Haz el video', at },
+    { t: 'text', id: '1', delta: 'Listo' },
+    { t: 'turn_end', at, ok: true },
+    { t: 'user', text: 'Quita esto', at, estudio, images: ['/a.png'] },
+    { t: 'text', id: '2', delta: 'Quitado' },
+    { t: 'user', text: 'Más corto', at, estudio },
+    { t: 'user', text: 'Y sin música', at }
+  ]
+  const r = resumenDelHilo(eventos, '/t/el-mango', 2)
+  assert.match(
+    r,
+    /Usuario: Haz el video\n\nTú: Listo\n\nUsuario: Quita esto\n\(sobre: escena 3\)\n\(Adjuntó: \/a\.png\)\n\nTú: Quitado\n\nCarpeta/
+  )
+  assert.doesNotMatch(r, /Más corto|sin música|12\.4/)
+  assert.match(
+    resumenDelHilo(eventos, '/t/el-mango'),
+    /Usuario: Más corto\n\(sobre: escena 3\)\n\nUsuario: Y sin música/
+  )
+})
+
+test('la ruta completa llega aunque el encargo que la nombra se corte', () => {
+  const r = resumenDelHilo([{ t: 'user', text: `${'x'.repeat(3000)} Carpeta: /t/el-mango`, at }], '/t/el-mango')
+  assert.match(r, /\n\nCarpeta del trabajo: \/t\/el-mango\n/)
 })
 
 function preparar(t: test.TestContext) {
@@ -45,14 +83,42 @@ function preparar(t: test.TestContext) {
   const reanudar: (string | undefined)[] = []
   let opciones!: AgentOptions
   let cierres = 0
-  const sessions = new Sessions(dir, (_, __, events) => eventos.push(...events), () => {}, () => {}, () => {}, (opts) => {
-    opciones = opts
-    reanudar.push(opts.resume)
-    return { send(text) { enviados.push(text) }, steer() {}, async interrupt() {}, close() { cierres++ } }
-  })
+  const sessions = new Sessions(
+    dir,
+    (_, __, events) => eventos.push(...events),
+    () => {},
+    () => {},
+    () => {},
+    (opts) => {
+      opciones = opts
+      reanudar.push(opts.resume)
+      return {
+        send(text) {
+          enviados.push(text)
+        },
+        steer() {},
+        async interrupt() {},
+        close() {
+          cierres++
+        }
+      }
+    }
+  )
   const meta = sessions.create({ cardId: 'hermit', cwd: dir, title: 'Prueba', model: 'antigravity:x' })
-  t.after(() => { sessions.closeAll(); rmSync(dir, { recursive: true, force: true }) })
-  return { sessions, meta, eventos, enviados, reanudar, cierres: () => cierres, emitir: (e: AgentEvent) => opciones.onEvent(e), sesion: (id: string) => opciones.onProviderSession(id) }
+  t.after(() => {
+    sessions.closeAll()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  return {
+    sessions,
+    meta,
+    eventos,
+    enviados,
+    reanudar,
+    cierres: () => cierres,
+    emitir: (e: AgentEvent) => opciones.onEvent(e),
+    sesion: (id: string) => opciones.onProviderSession(id)
+  }
 }
 
 test('una sesión agotada se cambia por otra, con el resumen, y el hilo sigue solo', async (t) => {
@@ -64,7 +130,10 @@ test('una sesión agotada se cambia por otra, con el resumen, y el hilo sigue so
   assert.equal(h.cierres(), 1)
   assert.deepEqual(h.reanudar, [undefined, undefined])
   assert.equal(h.meta.running, true)
-  assert.match(h.enviados[1], /<historial>[\s\S]*Usuario: Haz el video[\s\S]*<\/historial>\n\nSigue con lo que estabas haciendo/)
+  assert.match(
+    h.enviados[1],
+    /<historial>[\s\S]*Usuario: Haz el video[\s\S]*<\/historial>\n\nSigue con lo que estabas haciendo/
+  )
   h.sesion('nueva')
   assert.equal(h.meta.resumir, undefined)
   // La siguiente vez ya no lleva resumen.

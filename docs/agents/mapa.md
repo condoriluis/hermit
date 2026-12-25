@@ -47,6 +47,28 @@ Este es el mapa:
   agentes lo conservan hasta comprobar que retoman. `npm run hilo -- <id>` (`scripts/hilo.mjs`) resume un hilo desde esos archivos.
   Una sesión de Antigravity que se desborda o se calla no se recupera, ni retomándola: el turno acaba con `relevo` y el hilo
   sigue en otra, con el resumen que Hermit saca de su historial (`relevar`, `server/relevo.ts`). `/compact` hace lo mismo.
+- `server/cambios-turno.ts`: qué archivos cambiaron en la carpeta del hilo durante un turno, por dos fotos hechas en un
+  hilo de Node aparte (5.000 archivos y 200 ms como mucho; si no, no hay lista). Va en el evento `cambios`, detrás de su
+  `turn_end`, que no la espera (cómo acabó un hilo se lee del `turn_end`, no del último evento). No dice quién:
+  `compartida` si otro hilo trabajaba ahí, `hermit` si Hermit escribió o pudo escribir (la lista `escribiendo` de
+  `server/index.ts`, y lo que guarda el Editor) y `fondo` si algo sigue.
+- `server/deshacer-turno.ts`: «Deshacer» el último turno de un hilo, y «Rehacer»
+  (`POST /api/sessions/:id/deshacer-turno`). Solo si el turno cambió nada más que la edición del video (`recortes.json`,
+  `public/edicion.json`, `src/edicion.json`) y sigue como la dejó; si no, se niega y dice por qué (`MOTIVOS`). Vive en
+  memoria. Lo que guarda la persona en esos archivos se apunta con `guardoPersona`: una ruta nueva que los escriba por
+  ella tiene que llamarlo.
+- Un mensaje a mitad del turno: cada adaptador dice cuándo lo lee su agente (`entrega`, obligatorio en `Adaptador`,
+  `server/agent.ts`), `sessions.ts` lo guarda en el evento `user` y el chat lo enseña debajo (`MensajeUsuario.tsx`) hasta que
+  lo lee o acaba el turno (`marcas`). Si no se sabe, `enviado`. Lo que Hermit guarda en cola (ACP) avisa con `leido` al salir
+  de ella. Las teclas del campo (Enter, Escape dos veces, ↑) se deciden en `web/src/composer-teclas.ts`.
+- Copiar, editar y mandar otra vez un mensaje (`MensajeUsuario.tsx`). Editar y ↑ usan la misma función (`traer`, en
+  `Composer.tsx`): el mensaje vuelve al campo y sale como uno nuevo, y lo que se escribía queda en `Draft.aparte`, con
+  «Recuperarlo». Mandar otra vez es `mandar.ts` con `queda`. `sinCarpeta` quita del primer mensaje la línea que le puso
+  Hermit. `ir-al-final.ts`: con el chat subido, nada mueve la vista; solo baja lo que se manda desde esa ventana (`oirEnvios`).
+- Lo que el usuario tiene delante al escribir desde el estudio (`shared/contexto-estudio.ts`): la interfaz lo manda como
+  datos en `estudio` (`/send`), el evento `user` lo guarda aparte de `text`, que nunca cambia, y `sessions.ts` escribe con
+  ellos el bloque `<estudio>` que solo lee el agente, delante del mensaje. Lo que Hermit escribe por su cuenta en un video
+  lleva solo la carpeta (`deHermit`). Las rutas de las imágenes se ponen ahí una vez (`conRutas`), no en cada adaptador.
 - Lo que aguanta la máquina (ADR 0011): el aviso antes de pasar de dos videos a la vez (`shared/limites.ts`,
   `web/src/AvisoVideos.tsx`), el tope de subagentes de Claude (`server/tope-agentes.ts`), el de navegadores (`turnoNavegador` en `video-base/scripts/chrome.mjs`),
   Whisper cargado mientras trabaja un video (`server/voz-viva.ts`) y la fila de la GPU, con la voz primero (`hermit.py`).
@@ -71,7 +93,13 @@ Este es el mapa:
 - El estudio de video (`web/src/Estudio.tsx`): toda card cuyas etapas tengan `fase` se ve igual, con las cinco fases
   arriba, la elegida al centro, la línea de tiempo abajo y el chat a la derecha. En la fase Video (`Editor.tsx`), el motor
   en vivo (`server/motor.ts`, ADR 0005) reproduce sin renderizar cualquier proyecto de Remotion y se rehace solo con cada
-  cambio; un clic en el cuadro, una escena o un tramo va al chat como referencia (`Referencia.tsx`).
+  cambio; un clic en el cuadro, una escena, un tramo o lo elegido en el Editor va con el mensaje como datos
+  (`Referencia.tsx` lo enseña encima del campo). Todo mensaje sale por `mandar.ts`: guarda lo editado sin guardar, lee lo
+  que hay delante (`contexto-estudio.ts`, fuera de React: solo se lee al mandar) y quita la referencia cuando ya salió.
+  En la vista Editor el chat se abre encima, sin cambiarle el ancho (`modoDelChat`, `estudio-reparto.ts`): cerrado al
+  principio, con su propia memoria, y se pasa al otro lado o se estrecha para llegar a lo que tapa. Las teclas son de lo
+  último que se tocó: con el chat, ninguna es del Editor (`tecladoEnElChat`, `contexto-estudio.ts`). El separador también
+  se mueve con las flechas, Inicio y Fin (`anchoConTecla`, `estudio-reparto.ts`), y con el foco en él las teclas son suyas.
   Los motores y los vigilantes de carpetas se liberan tras cinco minutos sin uso; los hilos a la vista conservan ambos, y
   los que trabajan, sus vigilantes. Las ondas de audio se calculan de una en una y se guardan en bytes, 32 archivos como máximo.
   Una etapa con `espera` bloquea los turnos nuevos hasta que su archivo está (`esperaDe`/`traeArchivo` en
@@ -194,8 +222,16 @@ Este es el mapa:
   `server/acceso.ts`: si Claude y Codex pagan con la suscripción o con una llave de API (Opciones → Agentes), guardada en
   `data/agentes.json`.
 - `web/src`: React. `api.ts` habla con el servidor; `eventos.ts` guarda los eventos fuera de `App`, `items.ts` los junta
-  en bloques y `Timeline.tsx` los dibuja; `Composer.tsx` es el campo de texto. `borradores.ts` guarda lo escrito sin
+  en bloques (`toolSummary` dice cada herramienta en español) y `Timeline.tsx` los dibuja; `PasoActual.tsx` dice al final
+  qué hace el agente ahora (`paso-actual.ts`) y lleva el reloj; `FilaHerramienta.tsx` es la fila de una herramienta (lo
+  pedido, en qué falló y lo que produjo salen de `fila-herramienta.ts`); `FinDeTurno.tsx` dice bajo cada turno qué cambió en
+  la carpeta (`fin-de-turno.ts`, del evento `cambios`) y lleva a donde se ve: las etapas y la Entrega las sabe `Estudio.tsx`;
+  las escenas y cómo abrir el Editor, `ponerEditor` de `contexto-estudio.ts`. La del último turno, y ninguna otra, lleva
+  «Deshacer» o, si no se puede, «Pedir que lo deshaga», que lo escribe en el campo sin mandarlo (`deshacer-turno.ts`). `Composer.tsx` es el campo de texto. `borradores.ts` guarda lo escrito sin
   mandar, también fuera de `App`, y `AppBorradores.tsx` lo pinta. `senales.ts` son los avisos entre
   pantallas, cada uno con lo que lleva (`emitir`, `escuchar`): un test impide `dispatchEvent` con nombres propios fuera de
   ahí, salvo en los archivos que aún no se han pasado. Todos los colores salen de `tokens.css`;
   `npm run comprobar-colores` impide colores sueltos (salvo los logos de `Logos.tsx` y `Opciones.css`).
+  El chat se usa entero con el teclado y sin verlo (`chat-accesible.test.ts`): todo control lleva `aria-label` (el globo de
+  ayuda se lleva el `title`), la conversación es un `log` callado y lo que pasa lo dice `AvisoDelAgente` (`Timeline.tsx`),
+  dos veces por turno; lo ampliado es `Ampliada` (`Images.tsx`), y `useFocoSeguro` (`Composer.tsx`) recoge el foco de lo que se va.

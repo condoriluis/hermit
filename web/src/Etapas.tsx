@@ -6,10 +6,11 @@ import { textoParaVoz } from '../../shared/voz'
 import type { AgentEvent, Avance, CarpetaDeVideo, FileDraft } from '../../shared/types'
 import { api, bajarArchivo } from './api'
 import { Picker } from './Composer'
-import { imageUrl } from './Images'
+import { Ampliada, imageUrl } from './Images'
+import { useDeEventos, useEscritos } from './eventos'
 import { buildTimeline } from './items'
+import { mandar } from './mandar'
 import { GenerarVoz } from './Voz' // voz de AI Studio
-import { Icono } from './Iconos'
 import './Etapas.css'
 import { subirRuta, urlSesion } from './archivos'
 import { escuchar } from './senales'
@@ -71,19 +72,75 @@ export function useAvance(sessionId: string) {
 
 export type Pasos = ReturnType<typeof usePasos>
 
+const SIN_ETAPAS: Avance['etapas'] = []
+
 /**
- * Lo que se sabe de cada etapa: en cuál va, qué está escribiendo el agente y qué entregó ya el usuario. Es lo que enseña
- * el estudio de video (`Estudio.tsx`). Lo que piensa el agente va en el chat, que en el estudio está siempre a la vista.
+ * Lo que se sabe de cada etapa: en cuál va y qué entregó ya el usuario. Es lo que enseña el estudio de video
+ * (`Estudio.tsx`). Es el mismo objeto mientras nada de eso cambie: lo que el agente escribe en el chat no vuelve a dibujar
+ * el estudio ni el Editor. Lo que escribe en un archivo va aparte (`useEscribiendo`).
  */
-export function usePasos(avance: Avance | null, events: AgentEvent[], escritos: FileDraft[], working: boolean) {
-  const etapas = avance?.etapas ?? []
-  // En cuál va y cuáles se saltó: lo mismo que lee la barra lateral (`shared/etapas.ts`).
-  const { current, saltada } = enCurso(etapas)
-  const items = useMemo(() => buildTimeline(events), [events])
-  // Lo que el agente está escribiendo (con `Write` o con un heredoc en la consola) va a la etapa que enseña ese archivo,
-  // hasta que el archivo de verdad lo alcanza. Una ruta relativa es de la carpeta del video, o de la de su card si empieza
-  // por el nombre de esa carpeta. Una herramienta que falló no deja nada.
-  const folder = (avance?.carpeta ?? '').replaceAll('\\', '/').toLowerCase() + '/'
+export function usePasos(sessionId: string, avance: Avance | null, working: boolean) {
+  const etapas = avance?.etapas ?? SIN_ETAPAS
+  // Una ruta por línea, y vacía la de quien no espera o no recibió nada: así solo cambia si cambia alguna.
+  const entregado = useDeEventos(sessionId, (events) => etapas.map((_, i) => loEntregado(etapas, i, events)).join('\n'))
+  return useMemo(() => {
+    // En cuál va y cuáles se saltó: lo mismo que lee la barra lateral (`shared/etapas.ts`).
+    const { current, saltada } = enCurso(etapas)
+    const recibido = entregado.split('\n').map((ruta) => ruta || undefined)
+    const espera = (i: number) => !!etapas[i].espera && !etapas[i].hecha && !recibido[i]
+    const state = (i: number) =>
+      etapas[i].hecha
+        ? 'hecha'
+        : saltada(i)
+          ? 'saltada'
+          : i === current
+            ? espera(i)
+              ? 'espera'
+              : working
+                ? 'en curso'
+                : recibido[i]
+                  ? 'recibido'
+                  : 'en pausa'
+            : 'pendiente'
+    return { etapas, current, recibido, espera, state, saltada, working }
+  }, [etapas, entregado, working])
+}
+
+/**
+ * Lo que el usuario ya entregó a una etapa que lo esperaba: el último archivo con su extensión que mandó por el chat (o
+ * por su zona) desde que acabó la etapa anterior. La etapa no está hecha hasta que el agente lo procesa, pero ya no espera
+ * a nadie.
+ */
+function loEntregado(etapas: Avance['etapas'], i: number, events: AgentEvent[]): string {
+  const e = etapas[i]
+  if (!e.espera || e.hecha) return ''
+  const ext = /\.\w+$/.exec(e.listo)?.[0]
+  const since = etapas[i - 1]?.hechaEn ?? 0
+  const file = new RegExp(
+    `(?:[A-Za-z]:\\\\|(?<![\\w:/])/(?:Users|home|Volumes|media|mnt|tmp)/)[^"\\n]*?${ext ? ext.replace('.', '\\.') : '\\.\\w+'}(?=["\\s]|$)`,
+    'i'
+  )
+  const sent = events.findLast(
+    (ev): ev is Extract<AgentEvent, { t: 'user' }> => ev.t === 'user' && ev.at >= since && file.test(ev.text)
+  )
+  return sent?.text.match(file)?.[0] ?? ''
+}
+
+/**
+ * Lo que el agente está escribiendo (con `Write` o con un heredoc en la consola), por etapa: va a la que enseña ese
+ * archivo, hasta que el archivo de verdad lo alcanza. Una ruta relativa es de la carpeta del video, o de la de su card si
+ * empieza por el nombre de esa carpeta. Una herramienta que falló no deja nada.
+ */
+export function useEscribiendo(sessionId: string, etapas: Avance['etapas'], carpeta: string) {
+  const escritos = useEscritos(sessionId)
+  const herramienta = (d: FileDraft) => `tool:${d.id.split('#')[0]}`
+  const fallidas = useDeEventos(sessionId, (events) =>
+    escritos
+      .map(herramienta)
+      .filter((key) => buildTimeline(events).some((i) => i.kind === 'tool' && i.key === key && i.error))
+      .join('\n')
+  ).split('\n')
+  const folder = carpeta.replaceAll('\\', '/').toLowerCase() + '/'
   const nombre = folder.split('/').at(-2) + '/'
   const writing = etapas.map(() => undefined as { text: string; json: boolean } | undefined)
   for (const d of escritos) {
@@ -92,44 +149,12 @@ export function usePasos(avance: Avance | null, events: AgentEvent[], escritos: 
     const ruta = relativa
       ? path.replace(/^\.\//, '').replace(new RegExp(`^${nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i'), '')
       : path.toLowerCase().startsWith(folder) && path.slice(folder.length)
-    if (!ruta) continue
-    if (items.some((i) => i.kind === 'tool' && i.key === `tool:${d.id.split('#')[0]}` && i.error)) continue
+    if (!ruta || fallidas.includes(herramienta(d))) continue
     const i = etapas.findIndex((e) => e.muestra && globRegex(e.muestra).test(ruta))
     if (i < 0 || etapas[i].archivos.some((a) => a.ruta === ruta && a.t >= d.at)) continue
     writing[i] = { text: d.text, json: /\.json$/i.test(ruta) }
   }
-  // Lo que el usuario ya entregó a una etapa que lo esperaba: el último archivo con su extensión que mandó por el chat
-  // (o por su zona) desde que acabó la etapa anterior. La etapa no está hecha hasta que el agente lo procesa, pero ya no
-  // espera a nadie.
-  const recibido = etapas.map((e, i) => {
-    if (!e.espera || e.hecha) return undefined
-    const ext = /\.\w+$/.exec(e.listo)?.[0]
-    const since = etapas[i - 1]?.hechaEn ?? 0
-    const file = new RegExp(
-      `(?:[A-Za-z]:\\\\|(?<![\\w:/])/(?:Users|home|Volumes|media|mnt|tmp)/)[^"\\n]*?${ext ? ext.replace('.', '\\.') : '\\.\\w+'}(?=["\\s]|$)`,
-      'i'
-    )
-    const sent = events.findLast(
-      (ev): ev is Extract<AgentEvent, { t: 'user' }> => ev.t === 'user' && ev.at >= since && file.test(ev.text)
-    )
-    return sent?.text.match(file)?.[0]
-  })
-  const espera = (i: number) => !!etapas[i].espera && !etapas[i].hecha && !recibido[i]
-  const state = (i: number) =>
-    etapas[i].hecha
-      ? 'hecha'
-      : saltada(i)
-        ? 'saltada'
-        : i === current
-          ? espera(i)
-            ? 'espera'
-            : working
-              ? 'en curso'
-              : recibido[i]
-                ? 'recibido'
-                : 'en pausa'
-          : 'pendiente'
-  return { etapas, current, items, writing, recibido, espera, state, saltada, working }
+  return writing
 }
 
 /** Las carpetas de video como opciones de un `Picker`: el nombre y, si se sabe, el hilo que la tiene. */
@@ -184,7 +209,18 @@ export function CarpetaDelHilo({ sessionId, carpeta }: { sessionId: string; carp
 }
 
 /** Lo que se ve de una etapa: su estado, lo que espera o recibió del usuario y lo que dejó. */
-export function EtapaCuerpo({ sessionId, p, i }: { sessionId: string; p: Pasos; i: number }) {
+export function EtapaCuerpo({
+  sessionId,
+  p,
+  i,
+  writing
+}: {
+  sessionId: string
+  p: Pasos
+  i: number
+  /** Lo que el agente está escribiendo en ella (`useEscribiendo`). */
+  writing?: { text: string; json: boolean }
+}) {
   const etapa = p.etapas[i]
   return (
     <>
@@ -196,8 +232,8 @@ export function EtapaCuerpo({ sessionId, p, i }: { sessionId: string; p: Pasos; 
         </span>
       </div>
       <EtapaEspera sessionId={sessionId} p={p} i={i} />
-      <Muestra sessionId={sessionId} archivos={etapa.archivos} writing={p.writing[i]} copiar={etapa.copiar} />
-      {!etapa.archivos.length && !etapa.espera && p.writing[i] === undefined && (
+      <Muestra sessionId={sessionId} archivos={etapa.archivos} writing={writing} copiar={etapa.copiar} />
+      {!etapa.archivos.length && !etapa.espera && writing === undefined && (
         <div className="muted small">{etapa.hecha ? 'Hecha.' : 'Aún no hay nada que ver.'}</div>
       )}
     </>
@@ -279,10 +315,7 @@ function Entrega({ sessionId, etapa }: { sessionId: string; etapa: Avance['etapa
     try {
       // Sin ruta no se manda nada: el agente recibiría "undefined" como archivo.
       const path = await subirRuta(file, file.name, { wav: voz })
-      await api(`/api/sessions/${sessionId}/send`, {
-        text: `Aquí está lo de «${etapa.nombre}»: "${path}"`,
-        steer: true
-      })
+      await mandar(sessionId, { text: `Aquí está lo de «${etapa.nombre}»: "${path}"`, steer: true }, 'fuera')
       setSent(true)
     } catch (e) {
       setError(mensaje(e))
@@ -329,7 +362,7 @@ function Entrega({ sessionId, etapa }: { sessionId: string; etapa: Avance['etapa
         <GenerarVoz
           onGenerar={async (text) => {
             try {
-              await api(`/api/sessions/${sessionId}/send`, { text, steer: true, permitirEspera: true })
+              await mandar(sessionId, { text, steer: true, permitirEspera: true }, 'fuera')
               setGenerada(true)
             } catch (e) {
               setError(mensaje(e))
@@ -503,16 +536,13 @@ function Muestra({
         </div>
       )}
       {grande && (
-        <div className="lightbox" onClick={() => setGrande('')}>
+        <Ampliada onCerrar={() => setGrande('')}>
           <img
             src={src({ ruta: grande, t: archivos.find((a) => a.ruta === grande)?.t ?? 0 })}
             alt={grande}
             onClick={(e) => e.stopPropagation()}
           />
-          <button className="lightbox-x" title="Cerrar" aria-label="Cerrar" onClick={() => setGrande('')}>
-            <Icono de="cerrar" />
-          </button>
-        </div>
+        </Ampliada>
       )}
     </>
   )

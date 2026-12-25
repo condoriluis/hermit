@@ -12,6 +12,8 @@ código ni abras la plantilla**: todo lo que el video necesita se dice en `momen
 
 `<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Los scripts van con el `python` del sistema.
 
+Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
+
 ## Lo que el usuario pidió y no se negocia
 
 - **Cada dato es verdadero**, de su fuente primaria, con fecha de corte. Al video solo van cifras primarias o de medios

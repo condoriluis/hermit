@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import type { Card, SessionMeta, VideoFinal } from '../../shared/types'
 import { api } from './api'
+import { mandar } from './mandar'
 import { SubtitulosEntrega } from './Subtitulos'
 import { YoutubeBoton } from './Youtube'
 import './Final.css'
@@ -67,11 +68,13 @@ export function Final({
       setError(mensaje(e))
     }
   }
-  const mandar = (c: (typeof CAMBIOS)[number]) =>
+  const pedirCambio = (c: (typeof CAMBIOS)[number]) =>
     pedir(c.texto, () =>
-      api(`/api/sessions/${session.id}/send`, {
-        text: `${c.pide}${narrado ? ' La voz no se toca.' : ''} Cuando acabes, vuelve a renderizar el video final.`
-      })
+      mandar(
+        session.id,
+        { text: `${c.pide}${narrado ? ' La voz no se toca.' : ''} Cuando acabes, vuelve a renderizar el video final.` },
+        'fuera'
+      )
     )
   const src = (f: VideoFinal) => urlSesion(session.id, f.ruta, { t: Math.round(f.t), descarga: f.nombre })
   const abrir = (ruta: string) => api('/api/open', { path: ruta }).catch((e) => setError(e.message))
@@ -125,7 +128,7 @@ export function Final({
             key={c.texto}
             className={pedido === c.texto ? 'on' : ''}
             disabled={trabaja || !!pedido}
-            onClick={() => mandar(c)}
+            onClick={() => pedirCambio(c)}
           >
             {c.texto}
           </button>

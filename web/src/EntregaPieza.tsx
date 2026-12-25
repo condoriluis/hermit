@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import type { Archivo, Card, SessionMeta } from '../../shared/types'
 import { api } from './api'
+import { mandar } from './mandar'
 import './Final.css'
 import { urlSesion } from './archivos'
 
@@ -156,8 +157,8 @@ export function EntregaPieza({
       setError(mensaje(e))
     }
   }
-  const mandar = (c: (typeof cfg.cambios)[number]) =>
-    pedir(c.texto, () => api(`/api/sessions/${session.id}/send`, { text: `${c.pide} ${cfg.cierre}` }))
+  const pedirCambio = (c: (typeof cfg.cambios)[number]) =>
+    pedir(c.texto, () => mandar(session.id, { text: `${c.pide} ${cfg.cierre}` }, 'fuera'))
   const src = (a: Archivo) => urlSesion(session.id, a.ruta, { t: Math.round(a.t) })
   const descargar = (a: Archivo) => `${src(a)}&descarga=${encodeURIComponent(a.ruta.split('/').pop() ?? a.ruta)}`
   const abrir = (ruta: string) => api('/api/open', { path: ruta }).catch((e) => setError(e.message))
@@ -252,7 +253,7 @@ export function EntregaPieza({
             key={c.texto}
             className={pedido === c.texto ? 'on' : ''}
             disabled={trabaja || !!pedido}
-            onClick={() => mandar(c)}
+            onClick={() => pedirCambio(c)}
           >
             {c.texto}
           </button>

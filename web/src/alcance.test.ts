@@ -53,6 +53,9 @@ const dibujar = (html: string) =>
     document.body.innerHTML = `<div style="padding: 60px">${html}</div>`
   }, html)
 
+/** Lo que solo se ve al pasar el ratón, a la vista. */
+const VISTO = 'style="opacity: 1; pointer-events: auto"'
+
 /** Los controles que se dibujan con menos de 24 px, con las clases que les pone la app. El que se mide lleva `data-c`. */
 const CHICOS: Record<string, string> = {
   'el menú de un hilo': '<div class="session-row active"><button class="fila-menu" data-c>⋯</button></div>',
@@ -91,7 +94,20 @@ const CHICOS: Record<string, string> = {
   'la sección de una publicación':
     '<label class="com-elegir">En <select data-c><option>General</option></select></label>',
   'el orden de Modelos 3D': '<label class="m3d-orden"><select data-c><option>Nuevos</option></select></label>',
-  'el post de un comentario': '<a class="comentario-post-texto" href="#" data-c>Un post</a>'
+  'el post de un comentario': '<a class="comentario-post-texto" href="#" data-c>Un post</a>',
+  'todo lo que se le pidió a una herramienta':
+    '<div class="tool-body"><button class="link small tool-todo" data-c>Ver todo</button></div>',
+  'una cosa que cambió en el turno':
+    '<div class="fin-turno"><p class="fin-cosas"><span class="fin-cosa"><button data-c>1 clip</button></span></p></div>',
+  'los archivos que cambiaron en el turno':
+    '<div class="fin-turno"><div class="fin-pie"><button class="link fin-ver" data-c>Ver el archivo</button></div></div>',
+  'deshacer el turno':
+    '<div class="fin-turno"><div class="fin-pie"><span class="fin-avisos"></span><button class="link fin-ver">Ver el archivo</button><button class="link fin-ver" data-c>Deshacer</button><span class="fin-dice">Se deshizo</span></div></div>',
+  'editar un mensaje': `<div class="user-msg"><div class="bubble">Hola</div><span class="msg-acciones" ${VISTO}><button></button><button data-c></button><button></button></span></div>`,
+  'copiar una respuesta': `<div class="assistant"><div class="md"><p>Hola</p></div><span class="msg-copiar" ${VISTO}><button data-c></button></span></div>`,
+  'ir al final': '<div class="ir-al-final" style="height: 40px"><button data-c>Ir al final</button></div>',
+  'recuperar lo que se escribía':
+    '<div class="composer-aparte"><span>Hola</span><button data-c>Recuperarlo</button></div>'
 }
 
 test('un control se pulsa en 24×24, por chico que sea su dibujo', { skip }, async () => {
@@ -127,6 +143,16 @@ const TEXTOS: Record<string, string> = {
   'el título de una publicación': '<input class="esc-titulo" placeholder="Título" data-c>',
   'el compositor':
     '<div class="composer"><div class="editor"><span class="placeholder" data-c>Pide un video</span></div></div>',
+  'el aviso de parar con Escape':
+    '<div class="composer"><div class="composer-bar"><span class="muted small" data-c>Esc otra vez para parar</span></div></div>',
+  'cuándo leerá el agente un mensaje':
+    '<div class="user-msg"><span class="user-marca" data-c>En cola: lo leerá al acabar el turno</span></div>',
+  'el dibujo de un botón de un mensaje': `<div class="user-msg"><span class="msg-acciones" ${VISTO}><button data-c></button></span></div>`,
+  'ir al final': '<div class="ir-al-final" style="height: 40px"><button data-c>Ir al final · 2 nuevos</button></div>',
+  'lo que se escribía antes de editar':
+    '<div class="composer"><div class="composer-aparte"><span data-c>Lo que escribías: hola</span></div></div>',
+  'recuperar lo que se escribía':
+    '<div class="composer"><div class="composer-aparte"><button data-c>Recuperarlo</button></div></div>',
   'el contador de un filtro':
     '<div class="mis-filtros"><button>Todos <span class="cuantos" data-c>7</span></button></div>',
   'el contador del filtro elegido':
@@ -136,7 +162,20 @@ const TEXTOS: Record<string, string> = {
   'el contador de avisos': '<span class="topbar-cuenta" data-c>3</span>',
   'el contador de la comunidad': '<span class="com-campana-cuenta" data-c>12</span>',
   'quitar un hashtag': '<span class="tag">#faros<button data-c>✕</button></span>',
-  'la acción de una insignia': '<span class="insignia mal">Falló <span role="button" data-c>Reintentar</span></span>'
+  'la acción de una insignia': '<span class="insignia mal">Falló <span role="button" data-c>Reintentar</span></span>',
+  'lo que cambió en el turno':
+    '<div class="fin-turno"><span class="fin-titulo" data-c>Cambió en la carpeta:</span></div>',
+  'una cosa que cambió en el turno':
+    '<div class="fin-turno"><span class="fin-cosa"><button data-c>1 clip</button></span></div>',
+  'quién más pudo tocar la carpeta':
+    '<div class="fin-turno"><div class="fin-pie"><span class="fin-avisos" data-c>Algo sigue en marcha</span></div></div>',
+  'deshacer el turno, mientras espera':
+    '<div class="fin-turno"><div class="fin-pie"><button class="link fin-ver" aria-disabled="true" data-c>Deshaciendo…</button></div></div>',
+  'por qué no se deshace un turno':
+    '<div class="fin-turno"><div class="fin-pie"><span class="fin-dice" data-c>El agente dejó algo</span></div></div>',
+  'por qué el servidor no lo deshizo':
+    '<div class="fin-turno"><div class="fin-pie"><span class="fin-dice bad" data-c>Espera a que termine</span></div></div>',
+  'el fin de un turno con su tarjeta': '<div class="turn-end" data-c>Turno terminado</div><div class="fin-turno"></div>'
 }
 
 test('los textos de ayuda y los contadores se leen a 4,5:1', { skip }, async () => {
@@ -218,4 +257,31 @@ test('«Añadir portada» y «Añadir miniatura» se leen enteros en su cuadro',
     })
     assert.ok(ancho <= cabe, `${texto}: ${ancho} px en ${cabe}`)
   }
+})
+
+test('una ruta larga sin espacios no se sale del chat más angosto, ni tuya ni del agente', { skip }, async () => {
+  const ruta = `/Users/alguien/${'carpeta_muy_larga/'.repeat(6)}video.mp4`
+  await pagina.evaluate((ruta) => {
+    document.body.innerHTML = `<div class="estudio-chat" style="width: 320px; height: 500px"><div class="timeline"><div class="timeline-inner">
+      <div class="user-msg"><div class="bubble">Carpeta: ${ruta}</div></div>
+      <div class="assistant"><div class="md"><p>Está en ${ruta}</p><ul><li><code>${ruta}</code></li></ul>
+        <table><tr><th>Palabra</th><th>Otra</th></tr></table><pre><code>${ruta}</code></pre></div></div>
+    </div></div></div>`
+  }, ruta)
+  const m = await pagina.evaluate(() => {
+    const sobra = (sel: string) => {
+      const e = document.querySelector(sel)!
+      return e.scrollWidth - e.clientWidth
+    }
+    return {
+      chat: sobra('.timeline'),
+      globo: sobra('.bubble'),
+      parrafo: sobra('.md p'),
+      lista: sobra('.md ul'),
+      codigo: sobra('.md pre') > 0,
+      // Las palabras de una tabla siguen enteras: la que no cabe se desplaza.
+      tabla: document.querySelector('.md th')!.getBoundingClientRect().height < 40
+    }
+  })
+  assert.deepEqual(m, { chat: 0, globo: 0, parrafo: 0, lista: 0, codigo: true, tabla: true })
 })

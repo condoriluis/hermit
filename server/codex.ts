@@ -4,8 +4,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Model, Tokens } from '../shared/types.ts'
 import { codexConLlave, llaveEnUso, type CodexLlave } from './acceso.ts'
-import type { AgentOptions, AgentRun, SkillRef } from './agent.ts'
-import { OPCIONES } from './claude.ts'
+import type { Adaptador, AgentOptions, SkillRef } from './agent.ts'
+import { conEstudio, OPCIONES } from './instrucciones.ts'
 import { rutaAgente } from './agentes.ts'
 import { CodexRpc } from './codex-rpc.ts'
 import { navegadorAgente, USA_EL_NAVEGADOR } from './navegador-agente.ts'
@@ -19,7 +19,7 @@ export function startCodex(
   opts: AgentOptions,
   connect: Conectar = (notify, exit, config, llave) => new CodexRpc(notify, exit, config, llave),
   precio = costoCodex
-): AgentRun {
+): Adaptador {
   // Con la llave de API o con la cuenta de ChatGPT: un hilo retomado sigue con lo que empezó (`SessionMeta.conLlave`).
   const conLlave = opts.conLlave ?? !!llaveEnUso('codex')
   const llave = conLlave ? (codexConLlave(true) ?? null) : null
@@ -307,8 +307,11 @@ export function startCodex(
       cwd: opts.cwd,
       approvalPolicy: 'never',
       sandbox: 'danger-full-access',
-      developerInstructions: `${OPCIONES}\nLa interfaz y tus respuestas van en español. Haz las preguntas en mensajes normales, sin herramientas de preguntas interactivas. Las skills de Hermit están en ${SKILLS}. La skill invocada es siempre la de esa carpeta: si ves otra con el mismo nombre (en ${join(homedir(), '.codex', 'skills')} u otra), es una copia vieja y no se usa. Respeta la skill invocada y lee sus referencias cuando hagan falta.
-${USA_EL_NAVEGADOR}`
+      developerInstructions: conEstudio(
+        `${OPCIONES}\nLa interfaz y tus respuestas van en español. Haz las preguntas en mensajes normales, sin herramientas de preguntas interactivas. Las skills de Hermit están en ${SKILLS}. La skill invocada es siempre la de esa carpeta: si ves otra con el mismo nombre (en ${join(homedir(), '.codex', 'skills')} u otra), es una copia vieja y no se usa. Respeta la skill invocada y lee sus referencias cuando hagan falta.
+${USA_EL_NAVEGADOR}`,
+        opts.estudio
+      )
     })
     threadId = r.thread.id
     opts.onProviderSession(threadId)
@@ -383,6 +386,8 @@ ${text}`
       busy = true
       enOrden(() => mandar(text, images, skill))
     },
+    // `turn/steer` lo suma al turno: Codex lo lee en su siguiente llamada al modelo.
+    entrega: 'entre-pasos',
     steer(text, images = []) {
       enOrden(() => mandar(text, images, undefined, true), false)
     },

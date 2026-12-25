@@ -1,13 +1,17 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { ContextoEstudio } from '../../shared/contexto-estudio'
 import { mensaje } from '../../shared/errores.ts'
-import { HERRAMIENTA_FLOW, hechoDeFlow, MODELOS_IMAGEN } from '../../shared/flow'
 import { NOMBRE_AGENTE, proveedorDe } from '../../shared/providers'
-import type { AgentEvent } from '../../shared/types'
+import type { AgentEvent, Entrega } from '../../shared/types'
+import { createPortal } from 'react-dom'
 import { api } from './api'
 import { Arranque } from './Arranque'
 import { toast } from './Toast'
-import { useEventos } from './eventos'
-import { Icon } from './Composer'
+import { useDeEventos, useEventos } from './eventos'
+import { Icon, useFocoSeguro } from './Composer'
+import { marcas } from './composer-teclas'
+import { etiquetaDe } from './contexto-estudio'
+import { Icono } from './Iconos'
 import {
   LINK,
   LINK_ICON,
@@ -21,20 +25,16 @@ import {
   threadIconOf
 } from './etiquetas'
 import { MarcaAgente } from './Logos'
-import { imageUrl, Thumbs } from './Images'
-import {
-  buildTimeline,
-  compact,
-  delHilo,
-  duration,
-  errorLlano,
-  finDeRuta,
-  REINTENTAR,
-  toolSummary,
-  type Item,
-  type Subagente
-} from './items'
+import { Ampliada, imageUrl, Thumbs } from './Images'
+import { buildTimeline, delHilo, duration, errorLlano, REINTENTAR, type Item, type Subagente } from './items'
+import { Tool } from './FilaHerramienta'
+import { FinDeTurno, type IrAlEstudio } from './FinDeTurno'
+import { type Arriba, alFinal, cuantosNuevos, textoIrAlFinal, ultimoVisto } from './ir-al-final'
+import { oirEnvios } from './mandar'
 import { bloquesDeMarkdown } from './markdown'
+import { type AccionesHilo, AccionesMensaje, CopiarRespuesta, MarcaMensaje } from './MensajeUsuario'
+import { PasoActual } from './PasoActual'
+import { pasoActual } from './paso-actual'
 import { BarraSubagente, FilaSubagente, GrupoSubagentes } from './Subagentes'
 import { emitir } from './senales'
 
@@ -42,8 +42,7 @@ import { emitir } from './senales'
 const RUTA = /^([A-Za-z]:[\\/]|\/(Users|home|Volumes|media|mnt|tmp)\/)/
 
 /** Clic en «Copiar» copia su bloque; clic en una ruta del disco (en `código`) la abre en el Explorador o el Finder. */
-function onMarkdownClick(e: React.MouseEvent) {
-  const el = e.target as HTMLElement
+function pulsar(el: HTMLElement) {
   if (el.classList.contains('copy')) {
     const code = el.parentElement?.querySelector('code')?.textContent ?? ''
     navigator.clipboard.writeText(code.replace(/\n$/, '')).then(() => {
@@ -56,6 +55,17 @@ function onMarkdownClick(e: React.MouseEvent) {
   const text = el.textContent?.trim() ?? ''
   if (!RUTA.test(text) || text.includes('\n')) return
   api('/api/open', { path: text }).catch((e) => toast.error('No se pudo abrir', { descripcion: mensaje(e) }))
+}
+
+/** Lo que en el texto se pulsa sin ser un botón, una imagen o una ruta, también con el teclado y con su nombre. */
+function conTeclado(bloque: ParentNode) {
+  for (const el of bloque.querySelectorAll<HTMLElement>('img, code')) {
+    const texto = (el instanceof HTMLImageElement ? el.alt : el.textContent)?.trim() ?? ''
+    if (el.closest('a') || (el.tagName === 'CODE' && (el.closest('pre') || !RUTA.test(texto)))) continue
+    el.tabIndex = 0
+    el.role = 'button'
+    el.ariaLabel = el.tagName === 'CODE' ? `Abrir ${texto}` : `Ampliar ${texto || 'la imagen'}`
+  }
 }
 
 /**
@@ -91,6 +101,7 @@ const Markdown = memo(function Markdown({ text, sessionId }: { text: string; ses
       // Como `innerHTML`: lo de un <template> no se ejecuta al ponerlo (y markdown.ts ya no deja pasar HTML crudo).
       const t = document.createElement('template')
       t.innerHTML = html
+      conTeclado(t.content)
       const nodos = [...t.content.childNodes]
       el.append(t.content)
       return { html, nodos }
@@ -102,12 +113,22 @@ const Markdown = memo(function Markdown({ text, sessionId }: { text: string; ses
       <div
         className="md"
         ref={caja}
-        onClick={(e) => (e.target instanceof HTMLImageElement ? setGrande(e.target.src) : onMarkdownClick(e))}
+        onClick={(e) =>
+          e.target instanceof HTMLImageElement ? setGrande(e.target.src) : pulsar(e.target as HTMLElement)
+        }
+        onKeyDown={(e) => {
+          const el = e.target as HTMLElement
+          if (el.role !== 'button' || (e.key !== 'Enter' && e.key !== ' ')) return
+          // La tecla es suya: ni baja el chat ni reproduce el video.
+          e.preventDefault()
+          e.stopPropagation()
+          if (!e.repeat) el.click()
+        }}
       />
       {grande && (
-        <div className="lightbox" onClick={() => setGrande(undefined)}>
+        <Ampliada onCerrar={() => setGrande(undefined)}>
           <img src={grande} alt="" />
-        </div>
+        </Ampliada>
       )}
     </>
   )
@@ -188,27 +209,42 @@ function plegarTrabajo(lista: Item[], acabado: boolean): (Item | Trabajo)[] {
  * `onResponder` le escribe al agente, como el compositor. Sin él (un video del lote que espera su turno), nada de la
  * conversación se contesta con un clic. `subagente` es el que está abierto: el chat enseña solo lo suyo y su barra. Los
  * eventos los lee él mismo (`eventos.ts`): con cada trozo del agente se vuelve a dibujar el chat y nada más, y de él solo
- * la fila que cambió (`Row` va memorizada y `buildTimeline` deja igual lo que no cambió).
+ * la fila que cambió (`Row` va memorizada y `buildTimeline` deja igual lo que no cambió). `etapa`: en cuál va el video,
+ * para la línea del paso actual; memorizado, no se dibuja cuando el estudio lo hace por otra cosa. `carpeta`: donde deja
+ * sus archivos el hilo, los únicos que se enseñan. `estudio`: a dónde llevan las cosas que cambiaron en un turno.
+ * `acciones`: editar un mensaje, mandarlo otra vez y deshacer el último turno; sin ellas, solo se copia. `limpiar` deja el
+ * primer mensaje como se escribió, sin lo que Hermit le puso detrás.
  */
-export function Timeline({
+export const Timeline = memo(function Timeline({
   running,
   background,
   sessionId,
   proveedor = 'claude',
+  etapa,
+  carpeta,
+  estudio,
   subagente,
   onSubagente,
-  onResponder
+  onResponder,
+  acciones,
+  limpiar
 }: {
   running: boolean
   background: string[]
   sessionId: string
   proveedor?: string
+  etapa?: string
+  carpeta?: string
+  estudio?: IrAlEstudio
   subagente?: string
   onSubagente?(id: string | null): void
   onResponder?(text: string): Promise<unknown>
+  acciones?: AccionesHilo
+  limpiar?(primero: string): string
 }) {
   const events = useEventos(sessionId) ?? SIN_EVENTOS
   const items = buildTimeline(events)
+  const sinLeer = useMemo(() => (running ? marcas(events) : undefined), [events, running])
   const lanzador = subagente
     ? items.find((i): i is Extract<Item, { kind: 'tool' }> => i.kind === 'tool' && i.id === subagente && !!i.subagente)
     : undefined
@@ -231,6 +267,9 @@ export function Timeline({
       .filter((n) => n > tuyo)
       .map((n) => lista[n].key)
   )
+  // Solo se deshace el último turno, y ninguno en cuanto empieza otro.
+  const finDelUltimo = running || sub ? -1 : lista.findLastIndex((i) => i.kind === 'turn_end')
+  const deshacible = finDelUltimo > tuyo ? lista[finDelUltimo].key : undefined
   // Los que siguen en segundo plano se abren desde su nombre.
   const porTitulo = useMemo(
     () =>
@@ -238,19 +277,50 @@ export function Timeline({
     [items]
   )
   const scroller = useRef<HTMLDivElement>(null)
+  useFocoSeguro(scroller, scroller)
+  /** El subagente del que se vuelve con el teclado: el foco va a su fila. */
+  const volverA = useRef<string>(undefined)
   const stick = useRef(true)
   const [cita, setCita] = useState<{ text: string; x: number; y: number } | null>(null)
   const [visibles, setVisibles] = useState(60)
   const ancla = useRef<{ alto: number; top: number } | null>(null)
   // Dónde estabas en el hilo al abrir un subagente, para volver ahí.
-  const vuelta = useRef<{ top: number; visibles: number } | null>(null)
+  const vuelta = useRef<{ top: number; visibles: number; arriba: Arriba | null } | null>(null)
   // Los grupos de subagentes que abriste: siguen abiertos al volver de uno.
   const [desplegados, setDesplegados] = useState<ReadonlySet<string>>(new Set())
-  const desde = Math.max(0, filas.length - visibles)
+  /** Se subió a leer: `null`, el chat está al final. Mientras, las primeras filas no se quitan aunque lleguen más. */
+  const [arriba, setArriba] = useState<Arriba | null>(null)
+  const desde = Math.max(0, Math.min(filas.length - visibles, arriba?.desde ?? Infinity))
+  const vista = { lista, enSub: !!sub, desde, filas: filas.length }
+  const ahora = useRef(vista)
+  ahora.current = vista
+  const primero = items.find((i) => i.kind === 'user')?.key
+
+  /** Dónde está el chat, tras moverse. Al volver al final, las filas que se veían siguen puestas. */
+  function medir() {
+    const el = scroller.current
+    if (!el) return
+    const { lista, enSub, desde, filas } = ahora.current
+    stick.current = alFinal(el)
+    if (stick.current && arriba) setVisibles((n) => Math.max(n, filas - desde))
+    setArriba(stick.current ? null : (antes) => antes ?? { visto: ultimoVisto(lista, enSub), desde })
+  }
+
+  function bajar() {
+    const el = scroller.current
+    if (el) el.scrollTop = el.scrollHeight
+    medir()
+  }
+  // Lo que se manda desde aquí se ve: el chat baja, aunque se estuviera leyendo arriba. Con un subagente abierto, el que
+  // baja es el hilo, al volver a él.
+  const alMandar = useRef(bajar)
+  alMandar.current = () => (sub ? void (vuelta.current = null) : bajar())
+  useEffect(() => oirEnvios(sessionId, () => alMandar.current()), [sessionId])
 
   useEffect(() => {
     setVisibles(60)
     stick.current = true
+    setArriba(null)
     setCita(null)
   }, [sessionId])
   // Si el subagente abierto ya no está en el hilo, vuelve el hilo (y con él, el compositor).
@@ -260,10 +330,11 @@ export function Timeline({
 
   function abrir(id: string | null) {
     const el = scroller.current
-    if (id && !sub && el) vuelta.current = { top: el.scrollTop, visibles }
+    if (id && !sub && el) vuelta.current = { top: el.scrollTop, visibles, arriba }
     // Un subagente se abre por el final, donde va; el hilo vuelve a donde estabas.
     stick.current = !!id || !vuelta.current
     setVisibles(id ? 60 : (vuelta.current?.visibles ?? 60))
+    setArriba(id ? null : (vuelta.current?.arriba ?? null))
     setCita(null)
     onSubagente?.(id)
   }
@@ -304,11 +375,19 @@ export function Timeline({
     if (!sub && vuelta.current) {
       el.scrollTop = vuelta.current.top
       vuelta.current = null
+      medir()
     } else if (ancla.current) {
       el.scrollTop = ancla.current.top + el.scrollHeight - ancla.current.alto
       ancla.current = null
     } else if (stick.current) el.scrollTop = el.scrollHeight
   }, [lista, visibles])
+
+  useLayoutEffect(() => {
+    if (!volverA.current) return
+    const fila = scroller.current?.querySelector<HTMLElement>(`[data-sub="${CSS.escape(volverA.current)}"]`)
+    volverA.current = undefined
+    ;(fila ?? scroller.current)?.focus({ preventScroll: true })
+  }, [subagente])
 
   const plegar = (key: string) => (abierto: boolean) =>
     setDesplegados((antes) => {
@@ -344,7 +423,12 @@ export function Timeline({
       <Row
         key={fila.key}
         item={fila.item}
+        marca={sinLeer?.get(fila.key)}
+        escrito={fila.key === primero && fila.item.kind === 'user' ? limpiar?.(fila.item.text) : undefined}
+        acciones={fila.item.kind === 'user' || fila.key === deshacible ? acciones : undefined}
         sessionId={sessionId}
+        carpeta={carpeta}
+        estudio={fila.item.kind === 'turn_end' && fila.item.cambios ? estudio : undefined}
         anidado={!sub && 'parent' in fila.item && !!fila.item.parent}
         proveedor={proveedor}
         onAbrir={onAbrir}
@@ -358,9 +442,14 @@ export function Timeline({
       <div
         className="timeline"
         ref={scroller}
-        onScroll={(e) => {
-          const el = e.currentTarget
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+        // Una conversación, pero callada: leerla a trozos mientras crece no se entiende. Lo que pasa lo dice `AvisoDelAgente`.
+        role="log"
+        aria-live="off"
+        aria-label="Conversación"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: se desplaza, y sin ratón hace falta llegar a ella
+        tabIndex={0}
+        onScroll={() => {
+          medir()
           setCita(null)
         }}
         // Tras un doble o triple clic la selección se asienta un instante después de soltar.
@@ -376,7 +465,7 @@ export function Timeline({
                 const el = scroller.current
                 if (el) ancla.current = { alto: el.scrollHeight, top: el.scrollTop }
                 stick.current = false
-                setVisibles((n) => n + 60)
+                setVisibles(filas.length - desde + 60)
               }}
             >
               Ver mensajes anteriores
@@ -388,7 +477,7 @@ export function Timeline({
               <span className="spinner" /> Empezando…
             </div>
           )}
-          {!sub && running && <Working since={lastTurnStart(events)} />}
+          {!sub && running && <PasoActual {...pasoActual(items)} turno={lastTurnStart(events)} etapa={etapa} />}
           {!sub && !running && background.length > 0 && (
             <div className="working">
               <span className="spinner" />
@@ -410,6 +499,14 @@ export function Timeline({
             </div>
           )}
         </div>
+        {arriba && (
+          <div className="ir-al-final">
+            <button type="button" onClick={bajar}>
+              <Icono de="flechaAbajo" />
+              {textoIrAlFinal(cuantosNuevos(lista, arriba.visto, !!sub))}
+            </button>
+          </div>
+        )}
         {cita && (
           // Que el clic no se lleve la selección antes de leerla.
           <div className="cite-bar" style={{ left: cita.x, top: cita.y }} onPointerDown={(e) => e.preventDefault()}>
@@ -423,7 +520,7 @@ export function Timeline({
                 if (sub) abrir(null)
               }}
             >
-              <svg viewBox="0 0 24 24">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d={QUOTE_ICON} />
               </svg>
               Citar
@@ -445,8 +542,62 @@ export function Timeline({
           </div>
         )}
       </div>
-      {sub && <BarraSubagente s={sub} proveedor={proveedor} onVolver={() => abrir(padre)} />}
+      {sub && (
+        <BarraSubagente
+          s={sub}
+          proveedor={proveedor}
+          onVolver={() => {
+            if (document.activeElement?.matches('.sub-volver:focus-visible')) volverA.current = sub.id
+            abrir(padre)
+          }}
+        />
+      )}
+      <AvisoDelAgente sessionId={sessionId} proveedor={proveedor} />
     </>
+  )
+})
+
+/** Cómo va el último turno, en una frase, con su hora delante: una distinta es otro aviso. Vacío si aún no hubo ninguno. */
+function delTurno(events: AgentEvent[], agente: ReturnType<typeof proveedorDe>): string | undefined {
+  if (!events.length) return undefined
+  const e = events.findLast((e) => e.t === 'turn_start' || e.t === 'turn_end')
+  if (e?.t === 'turn_start') return `${e.at} El agente empezó a trabajar.`
+  if (e?.t !== 'turn_end') return ''
+  if (!e.ok) {
+    const { titulo, tuyo } = errorLlano(e.error, e.caida, agente)
+    return `${e.at} ${tuyo ? 'Detuviste al agente.' : `El agente no pudo terminar: ${titulo}.`}`
+  }
+  // Lo último que dijo antes de acabar: lo que venga detrás (tu respuesta) no cambia el aviso.
+  const items = buildTimeline(events)
+  const ultimo = items
+    .slice(
+      0,
+      items.findLastIndex((i) => i.kind === 'turn_end')
+    )
+    .findLast((i) => i.kind === 'user' || (i.kind === 'text' && !i.parent))
+  const pregunta = ultimo?.kind === 'text' && !!ultimo.opciones?.length
+  return `${e.at} El agente terminó${pregunta ? ' y espera tu respuesta' : ''}.`
+}
+
+/**
+ * Lo que oye quien no ve el chat: cuándo empieza el agente, y cuándo acaba, falla o pregunta. Dos avisos por turno, no uno
+ * por trozo. Va en `body` para que se oiga también con el chat cerrado, como pasa al entrar al Editor. Lo que ya había al
+ * abrir el hilo no se dice.
+ */
+function AvisoDelAgente({ sessionId, proveedor }: { sessionId: string; proveedor: string }) {
+  const agente = proveedorDe(proveedor === 'claude' ? '' : `${proveedor}:`)
+  const ahora = useDeEventos(sessionId, (events) => delTurno(events, agente))
+  const inicial = useRef(ahora)
+  inicial.current ??= ahora
+  // Mientras el historial se vuelve a pedir no se sabe: se queda el de antes, para no repetirlo.
+  const ultimo = useRef(ahora)
+  ultimo.current = ahora ?? ultimo.current
+  const aviso = ultimo.current
+  return createPortal(
+    <div className="solo-lector" role="status">
+      {aviso && aviso !== inicial.current && <span key={aviso}>{aviso.slice(aviso.indexOf(' ') + 1)}</span>}
+    </div>,
+    document.body
   )
 }
 
@@ -469,7 +620,7 @@ function PlegadoTrabajo({
   return (
     <div className="pasos">
       <button className="link pasos-cabeza" aria-expanded={abierto} onClick={() => onPlegar(!abierto)}>
-        <span className="pasos-flecha">›</span>
+        <Icono de="siguiente" className="pasos-flecha" />
         {t.vivo ? n : `Trabajó · ${n}`}
       </button>
       {abierto && <div className="pasos-lista">{filas.map(pintar)}</div>}
@@ -517,19 +668,6 @@ function lastTurnStart(events: AgentEvent[]): number {
   return Date.now()
 }
 
-function Working({ since }: { since: number }) {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [])
-  return (
-    <div className="working">
-      <span className="spinner" /> Trabajando · {duration(now - since)}
-    </div>
-  )
-}
-
 /** Un archivo adjunto viaja como su ruta entre comillas; en la burbuja se ve otra vez como etiqueta. */
 const FILE = /"([^"]*[\\/]data[\\/]attachments[\\/](?:\d+-)?([^"\\/]+))"/
 
@@ -541,7 +679,7 @@ function WithQuotes({ text }: { text: string }) {
     const quote = quoteText(part)
     return (
       <span key={i} className="chip quote-chip" title={quote}>
-        <svg className="chip-icon" viewBox="0 0 24 24">
+        <svg className="chip-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d={QUOTE_ICON} />
         </svg>
         <span className="chip-name">{quote.replace(/\s+/g, ' ')}</span>
@@ -565,7 +703,7 @@ function WithThreads({ text }: { text: string }) {
             <Icon icon={icon} />
           </span>
         ) : (
-          <svg className="chip-icon" viewBox="0 0 24 24">
+          <svg className="chip-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d={THREAD_ICON} />
           </svg>
         )}
@@ -599,7 +737,7 @@ function WithLinks({ text }: { text: string }) {
     return [
       part,
       <a key={i} className="chip link-chip" href={links[i]} target="_blank" rel="noreferrer" title={links[i]}>
-        <svg className="chip-icon" viewBox="0 0 24 24">
+        <svg className="chip-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d={LINK_ICON} />
         </svg>
         <span className="chip-name">
@@ -617,14 +755,25 @@ function WithLinks({ text }: { text: string }) {
  */
 const Row = memo(function Row({
   item,
+  marca,
+  escrito,
+  acciones,
   sessionId,
+  carpeta,
+  estudio,
   anidado,
   proveedor,
   onAbrir,
   onResponder
 }: {
   item: Item
+  marca?: Entrega
+  /** El primer mensaje, como se escribió (`limpiar`). */
+  escrito?: string
+  acciones?: AccionesHilo
   sessionId?: string
+  carpeta?: string
+  estudio?: IrAlEstudio
   anidado: boolean
   proveedor: string
   onAbrir(id: string): void
@@ -634,30 +783,50 @@ const Row = memo(function Row({
   switch (item.kind) {
     case 'user':
       return (
-        <div className="user-msg">
+        <div className="user-msg" role="article" aria-label="Tu mensaje">
           <div className="bubble">
+            {item.estudio && <DeQue estudio={item.estudio} />}
             <Thumbs images={item.images.map((path) => ({ path, src: imageUrl(path) }))} />
             <WithQuotes text={item.text} />
           </div>
+          <AccionesMensaje mensaje={{ text: escrito ?? item.text, images: item.images }} acciones={acciones} />
+          {marca && <MarcaMensaje entrega={marca} />}
         </div>
       )
     case 'text':
       return (
-        <div className={`assistant ${nested}`}>
+        <div className={`assistant ${nested}`} role="article" aria-label={anidado ? 'Un subagente' : 'El agente'}>
           <Markdown text={item.text} sessionId={sessionId} />
           {item.opciones && <Respuestas opciones={item.opciones} onElegir={onResponder} />}
+          {!anidado && !!item.text.trim() && <CopiarRespuesta texto={item.text} opciones={item.opciones} />}
         </div>
       )
     case 'thinking':
       return <Thinking text={item.text} nested={nested} />
     case 'tool':
       if (item.subagente) return <FilaSubagente s={item.subagente} proveedor={proveedor} onAbrir={onAbrir} />
-      return <Tool item={item} nested={nested} sessionId={sessionId} />
+      return <Tool item={item} nested={nested} sessionId={sessionId} carpeta={carpeta} />
     case 'turn_end': {
       const datos = `${item.ms > 0 ? ` · ${duration(item.ms)}` : ''}${item.costUsd ? ` · $${item.costUsd.toFixed(2)}` : ''}`
       // Es lo que se sabe: el agente acabó su turno. El trabajo puede seguir esperando tu voz, una revisión o la exportación.
-      if (item.ok) return <div className="turn-end">Turno terminado{datos}</div>
-      return <Fallo item={item} datos={datos} proveedor={proveedor} sessionId={sessionId} onResponder={onResponder} />
+      const fin = item.ok ? (
+        <div className="turn-end">Turno terminado{datos}</div>
+      ) : (
+        <Fallo item={item} datos={datos} proveedor={proveedor} sessionId={sessionId} onResponder={onResponder} />
+      )
+      if (!item.cambios) return fin
+      return (
+        <>
+          {fin}
+          <FinDeTurno
+            cambios={item.cambios}
+            escenas={item.escenas}
+            sessionId={sessionId}
+            estudio={estudio}
+            acciones={acciones}
+          />
+        </>
+      )
     }
     case 'info':
       return <div className="info">{item.text}</div>
@@ -672,6 +841,18 @@ const Row = memo(function Row({
   }
 })
 
+/** De qué parte del video hablaba el mensaje: lo que el agente recibió con él, sin que el usuario lo escribiera. */
+function DeQue({ estudio }: { estudio: ContextoEstudio }) {
+  const de = etiquetaDe(estudio)
+  if (!de) return null
+  return (
+    <span className="user-de-que" title={`El agente supo de qué hablabas: ${de.texto}`}>
+      <Icono de={de.icono} />
+      <span>{de.texto}</span>
+    </span>
+  )
+}
+
 /**
  * Las respuestas que el agente propuso a su pregunta, un botón por cada una. Pulsar una le manda su texto, como si lo
  * escribieras. Sin `onElegir` (una pregunta que ya pasó, o el agente trabaja) se ven, pero no se pulsan.
@@ -680,7 +861,7 @@ function Respuestas({ opciones, onElegir }: { opciones: string[]; onElegir?(text
   const [elegida, setElegida] = useState<string>()
   const [fallo, setFallo] = useState('')
   return (
-    <div className="respuestas">
+    <div className="respuestas" role="group" aria-label="Respuestas">
       {opciones.map((o, i) => (
         <button
           key={i}
@@ -695,7 +876,11 @@ function Respuestas({ opciones, onElegir }: { opciones: string[]; onElegir?(text
           {o}
         </button>
       ))}
-      {fallo && <span className="bad small">{fallo}</span>}
+      {fallo && (
+        <span className="bad small" role="alert">
+          {fallo}
+        </span>
+      )}
     </div>
   )
 }
@@ -748,7 +933,9 @@ function Fallo({
       </div>
       {onResponder && (
         <div className="turn-ayuda">
-          <span className={fallo ? 'bad' : ''}>{fallo || e.ayuda}</span>
+          <span className={fallo ? 'bad' : ''} role={fallo ? 'alert' : undefined}>
+            {fallo || e.ayuda}
+          </span>
           {e.reintentar && (
             <button
               className="primary"
@@ -773,150 +960,13 @@ export function Thinking({ text, nested = '' }: { text: string; nested?: string 
   if (!text.trim()) return null
   return (
     <div className={`thinking ${nested}`}>
-      <button className="link thinking-row" onClick={() => setOpen(!open)}>
-        <span>{open ? '▾' : '▸'} Pensando</span>
+      <button className="link thinking-row" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>
+          <Icono de="siguiente" className="pasos-flecha" /> Pensando
+        </span>
         {!open && <span className="thinking-peek">{text.trim().split('\n').at(-1)}</span>}
       </button>
       {open && <Markdown text={text} />}
     </div>
-  )
-}
-
-/** Las herramientas que de verdad llegan (14.959 llamadas en los hilos de Hermit). Las demás llevan el engranaje. */
-const ICONS: Record<string, string> = {
-  Bash: '›_',
-  PowerShell: '›_',
-  Read: '◔',
-  Write: '✎',
-  Edit: '✎',
-  Grep: '⌕',
-  WebSearch: '◍',
-  WebFetch: '◍',
-  Skill: '✦',
-  Agent: '◈',
-  SendMessage: '◈',
-  TaskStop: '■',
-  Monitor: '◉',
-  ScheduleWakeup: '◷',
-  ToolSearch: '⊕'
-}
-
-function Tool({
-  item,
-  nested,
-  sessionId
-}: {
-  item: Extract<Item, { kind: 'tool' }>
-  nested: string
-  sessionId?: string
-}) {
-  const [open, setOpen] = useState(false)
-  // Una imagen que el agente lee (una captura, un recorte, una hoja de cuadros) se ve aquí: es lo que está mirando.
-  const ruta = item.name === 'Read' && typeof item.input?.file_path === 'string' ? (item.input.file_path as string) : ''
-  const imagen =
-    sessionId && /\.(png|jpe?g|gif|webp)$/i.test(ruta)
-      ? `/api/sessions/${sessionId}/imagen?ruta=${encodeURIComponent(ruta)}`
-      : ''
-  const flow = HERRAMIENTA_FLOW.test(item.name) && item.output ? hechoDeFlow(item.output) : null
-  // Un pedido que tardó sale hecho en su `estado_flow`: esa fila dice qué clip fue, no el id con que se esperó.
-  const { verb, detail } = flow
-    ? { verb: MODELOS_IMAGEN.includes(flow.modelo) ? 'Imagen' : 'Video', detail: finDeRuta(flow.archivo) }
-    : toolSummary(item.name, item.input)
-  const state = !item.done ? 'running' : item.error ? 'error' : 'ok'
-  // Las salidas largas no vienen con el hilo: se piden al abrir la fila.
-  const [pedida, setPedida] = useState<string>()
-  const falta = open && !item.output && !!item.largo && !!sessionId && pedida === undefined
-  useEffect(() => {
-    if (!falta) return
-    let vivo = true
-    api<{ output: string }>(`/api/sessions/${sessionId}/salida?tool=${encodeURIComponent(item.id)}`).then(
-      (r) => vivo && setPedida(r.output),
-      (e) => vivo && setPedida(`No se pudo leer la salida: ${mensaje(e)}`)
-    )
-    return () => void (vivo = false)
-  }, [falta, sessionId, item.id])
-  const salida = item.output || pedida
-
-  return (
-    <div className={`tool ${state} ${nested}`}>
-      <button className="tool-row" onClick={() => setOpen(!open)}>
-        <span className="tool-icon">{ICONS[item.name] ?? '⚙'}</span>
-        <span className="tool-verb">{verb}</span>
-        <span className="tool-detail">{detail}</span>
-        {flow && <FlowHecho h={flow} />}
-        <span className={`dot ${state}`} />
-      </button>
-      {imagen && <Mirada src={imagen} />}
-      {open && (
-        <div className="tool-body">
-          <pre className="tool-input">
-            {typeof item.input === 'string' ? item.input : JSON.stringify(item.input, null, 2)}
-          </pre>
-          {salida ? <Output text={salida} /> : falta && <pre className="tool-output">Cargando…</pre>}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/**
- * Lo que gastó un pedido de Flow ya hecho y con qué cuenta (`hechoDeFlow`). Lo que les quedó a todas va en su título: el
- * chat es angosto, y el nombre del clip es lo que más importa de la fila.
- */
-function FlowHecho({ h }: { h: NonNullable<ReturnType<typeof hechoDeFlow>> }) {
-  if (MODELOS_IMAGEN.includes(h.modelo)) return <span className="tool-flow gris">gratis</span>
-  if (!h.creditos)
-    return (
-      <span className="tool-flow gris" title="No cambió nada desde la última vez: no se volvió a pedir">
-        sin gastar
-      </span>
-    )
-  const cuenta = h.cuenta?.replace(/@gmail\.com$/, '')
-  const titulo = `${h.modelo}${h.cuenta ? `, con ${h.cuenta}` : ''}${h.quedan === undefined ? '' : `. Les quedaron ${h.quedan} créditos a tus cuentas`}`
-  return (
-    <span className="tool-flow" title={titulo}>
-      {h.creditos} créditos{cuenta ? ` · ${cuenta}` : ''}
-    </span>
-  )
-}
-
-/** La imagen que miró el agente, entera y en pequeño; clic la amplía. Si el servidor aún no la sirve, no se ve nada. */
-function Mirada({ src }: { src: string }) {
-  const [grande, setGrande] = useState(false)
-  const [falla, setFalla] = useState(false)
-  useEffect(() => {
-    if (!grande) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setGrande(false)
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  }, [grande])
-  if (falla) return null
-  return (
-    <>
-      <button className="tool-mirada" title="Ampliar" onClick={() => setGrande(true)}>
-        <img src={src} alt="" loading="lazy" onError={() => setFalla(true)} />
-      </button>
-      {grande && (
-        <div className="lightbox" onClick={() => setGrande(false)}>
-          <img src={src} alt="" />
-        </div>
-      )}
-    </>
-  )
-}
-
-function Output({ text }: { text: string }) {
-  const [all, setAll] = useState(false)
-  const LIMIT = 6000
-  const shown = all || text.length <= LIMIT ? text : text.slice(0, LIMIT)
-  return (
-    <>
-      <pre className="tool-output">{shown}</pre>
-      {shown.length < text.length && (
-        <button className="link small" onClick={() => setAll(true)}>
-          Ver todo ({compact(text.length)} caracteres)
-        </button>
-      )}
-    </>
   )
 }

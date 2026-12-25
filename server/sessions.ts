@@ -13,12 +13,13 @@ import {
 } from 'node:fs'
 import { mensaje } from '../shared/errores.ts'
 import { join } from 'node:path'
+import { type ContextoEstudio, sinCarpeta, textoEstudio } from '../shared/contexto-estudio.ts'
 import { hardware, ramLibreBytes } from './gobernador.ts'
 import { critico, fijarHilos, vigilar } from './recursos.ts'
 import { historialLigero } from '../shared/historial.ts'
 import { partirOpciones } from '../shared/opciones.ts'
 import { leerHistorial, primerUsuario } from './historial.ts'
-import type { AgentEvent, FileDraft, SessionMeta } from '../shared/types.ts'
+import type { AgentEvent, FileDraft, Pendiente, SessionMeta } from '../shared/types.ts'
 import { NOMBRE_AGENTE, programaDe, proveedorDe } from '../shared/providers.ts'
 import { llaveEnUso } from './acceso.ts'
 import { conRutas, type AgentRun, type SkillRef } from './agent.ts'
@@ -27,7 +28,11 @@ import { startClaude } from './claude.ts'
 import { startCodex } from './codex.ts'
 import { startOpenCode } from './opencode.ts'
 import { OTROS } from './proveedores.ts'
+import { CambiosDeTurnos } from './cambios-turno.ts'
+import { type AccionTurno, DeshacerTurnos, MOTIVOS } from './deshacer-turno.ts'
+import { seEscribe, seTocan } from './carpetas.ts'
 import { guardar } from './disco.ts'
+import { skillRef } from './skills.ts'
 import { resumenDelHilo } from './relevo.ts'
 import { type Espera, traeArchivo } from './espera.ts'
 
@@ -106,6 +111,47 @@ function alDia(
 
 type Mensaje = Extract<AgentEvent, { t: 'user' }>
 
+/** Cómo se manda un mensaje. */
+interface Envio {
+  /** Abre el turno aunque la etapa siga esperando su archivo. */
+  permitirEspera?: boolean
+  /** Lo que el usuario tenía delante en el estudio al mandarlo. */
+  estudio?: ContextoEstudio
+  /** Lo escribe Hermit, no el usuario: en un video, el agente recibe con él solo la carpeta. */
+  deHermit?: boolean
+}
+
+/** La ruta completa de la carpeta del hilo, si tiene una suya. */
+function rutaCarpeta(meta: SessionMeta): string | undefined {
+  const carpeta = meta.carpeta ?? meta.lote?.carpeta
+  return carpeta ? join(meta.cwd, carpeta) : undefined
+}
+
+/** El evento de un mensaje: `text` como lo escribió el usuario, y aparte lo que tenía delante, sin la carpeta. */
+function eventoDe(meta: SessionMeta, text: string, images: string[], estudio?: ContextoEstudio): Mensaje {
+  return {
+    t: 'user',
+    text,
+    at: Date.now(),
+    ...(images.length ? { images } : {}),
+    ...(estudio ? { estudio: sinCarpeta(estudio, rutaCarpeta(meta)) } : {})
+  }
+}
+
+/** Un mensaje que empieza por un comando del agente (`/algo …`): solo lo reconoce si es lo primero. Una ruta no lo es. */
+const COMANDO = /^\s*\/([\w:-]+)(?=\s|$)/
+
+/**
+ * El mensaje con el bloque del estudio delante. Detrás de la skill de Hermit que pide el usuario (`/video-explicativo …`); y con
+ * cualquier otro comando no va, que lo leería como sus instrucciones (`/compact …`) o no sabría qué hacer con él.
+ */
+function conBloque(bloque: string, text: string): string {
+  if (!bloque) return text
+  const comando = COMANDO.exec(text)?.[1]
+  if (!comando) return text ? `${bloque}\n\n${text}` : bloque
+  return skillRef(comando) ? `${text}\n\n${bloque}` : text
+}
+
 /** El último mensaje del agente en estos eventos (no el de un subagente), entero. */
 function ultimoTexto(events: AgentEvent[]): string {
   const ultimo = events.findLast((e) => e.t === 'text' && !e.parent)
@@ -137,6 +183,35 @@ function sinLeer(events: AgentEvent[]): Mensaje[] {
 }
 
 /**
+ * Si el historial tiene la aguja fuera de lo que el usuario tenía delante (`estudio`) y de los archivos que cambiaron
+ * (`cambios`), que no son algo que se dijera.
+ */
+function menciona(historial: Buffer, aguja: Buffer): boolean {
+  let i = historial.indexOf(aguja)
+  while (i !== -1) {
+    const salto = historial.indexOf(10, i)
+    const fin = salto === -1 ? historial.length : salto
+    if (!soloEnEstudio(historial.subarray(historial.lastIndexOf(10, i) + 1, fin), aguja)) return true
+    i = historial.indexOf(aguja, fin)
+  }
+  return false
+}
+
+const DE_USUARIO = Buffer.from('{"t":"user"')
+const DE_CAMBIOS = Buffer.from('{"t":"cambios"')
+function soloEnEstudio(linea: Buffer, aguja: Buffer): boolean {
+  // Los archivos que cambiaron en la carpeta tampoco los dijo nadie: pueden ser del video de otro hilo.
+  if (linea.subarray(0, DE_CAMBIOS.length).equals(DE_CAMBIOS)) return true
+  if (!linea.subarray(0, DE_USUARIO.length).equals(DE_USUARIO) || !linea.includes('"estudio":')) return false
+  try {
+    const { estudio, ...resto } = JSON.parse(linea.toString())
+    return !!estudio && !Buffer.from(JSON.stringify(resto)).includes(aguja)
+  } catch {
+    return false // una línea dañada se mira entera, como siempre
+  }
+}
+
+/**
  * El primero de estos hilos cuyo historial tiene alguna de las agujas. Se buscan sus bytes en los del archivo: convertir
  * antes cada historial en texto costaba más que la búsqueda, y el servidor no atiende nada mientras tanto. Va fuera de
  * `Sessions` para que `npm run medir-datos` mida esto mismo: abrir un `Sessions` retoma hilos y escribe en ellos.
@@ -147,7 +222,7 @@ export function primeroQueMenciona(dir: string, ids: Iterable<string>, agujas: s
   for (const id of ids) {
     try {
       const historial = readFileSync(join(dir, `${id}.jsonl`))
-      if (bytes.some((a) => historial.includes(a))) return id
+      if (bytes.some((a) => menciona(historial, a))) return id
     } catch {
       // sin historial legible: no es el que lo hizo
     }
@@ -169,6 +244,11 @@ export class Sessions {
   esVideo: (meta: SessionMeta) => boolean = () => false
   /** Lo que su card no le ofrece al agente (`Card.sinHerramientas`). */
   sinHerramientas: (meta: SessionMeta) => string[] | undefined = () => undefined
+
+  /** Qué cambió en la carpeta de cada hilo durante su turno. */
+  readonly cambios = new CambiosDeTurnos()
+  /** El último turno de cada hilo, mientras se pueda deshacer. */
+  readonly deshacer = new DeshacerTurnos()
 
   constructor(
     private dir: string,
@@ -324,13 +404,7 @@ export class Sessions {
     for (const event of events) this.emit(id, event)
   }
 
-  send(
-    id: string,
-    text: string,
-    skill?: SkillRef,
-    images: string[] = [],
-    opts: { permitirEspera?: boolean } = {}
-  ): void {
+  send(id: string, text: string, skill?: SkillRef, images: string[] = [], opts: Envio = {}): void {
     if (text.trim() === '/compact' && !images.length) return this.compactar(id)
     if (this.compactando.has(id)) throw new Error('Espera a que termine la compactación.')
     const meta = this.metas.get(id)
@@ -343,8 +417,10 @@ export class Sessions {
       this.empezar(meta)
       return this.steer(id, text, images, opts)
     }
-    this.emit(id, { t: 'user', text, at: Date.now(), ...(images.length ? { images } : {}) })
-    this.turno(meta, text, skill, images, opts)
+    const evento = eventoDe(meta, text, images, opts.estudio)
+    this.emit(id, evento)
+    const envio = opts.deHermit ? { text, images, deHermit: true } : { text: '', images, mensajes: [evento] }
+    this.turno(meta, envio, skill, opts, 1)
   }
 
   /**
@@ -392,24 +468,48 @@ export class Sessions {
   /**
    * Abre un turno. La skill del primer mensaje se recuerda en el hilo: mientras el agente no haya respondido no hay sesión
    * que retomar, y lo que se le vuelva a mandar (tras una caída, o un video del lote que empieza) la tiene que pedir.
+   *
+   * El agente recibe, en este orden, el resumen de un relevo, el bloque del estudio y el mensaje; las rutas de las
+   * imágenes, al final. `actuales`: cuántos mensajes del final del historial son los que van aquí, y no se resumen.
    */
   private turno(
     meta: SessionMeta,
-    text: string,
+    envio: Pendiente,
     skill?: SkillRef,
-    images: string[] = [],
-    opts: { permitirEspera?: boolean } = {}
+    opts: Envio = {},
+    actuales = envio.mensajes?.length ?? 0
   ) {
-    const bloqueo = this.bloqueoEspera(meta.id, text, images, opts)
+    const { text, images = [], mensajes = [], deHermit } = envio
+    // Sin el bloque: el archivo de un clip elegido no es el que espera la etapa.
+    const escrito = [text, ...mensajes.map((m) => m.text)].join('\n\n')
+    const bloqueo = this.bloqueoEspera(meta.id, escrito, images, opts)
     if (bloqueo) return this.emit(meta.id, { t: 'info', text: bloqueo })
     if (skill) meta.skill = skill.name
     const pide = skill ?? (!meta.providerSessionId && meta.skill ? { name: meta.skill } : undefined)
-    const antes = meta.resumir ? `${resumenDelHilo(this.load(meta.id), meta.carpeta ?? meta.lote?.carpeta)}\n\n` : ''
+    const partes = [
+      ...(meta.resumir ? [resumenDelHilo(this.load(meta.id), rutaCarpeta(meta), actuales)] : []),
+      ...(text ? [conBloque(this.bloqueEstudio(meta, undefined, deHermit), text)] : []),
+      ...mensajes.map((m) => conBloque(this.bloqueEstudio(meta, m.estudio), m.text))
+    ]
     this.emit(meta.id, { t: 'turn_start', at: Date.now() })
     // Los procesos que nazcan de este agente (y los suyos: FFmpeg, WhisperX, Remotion) heredan el techo de
     // hilos que toca ahora: con varios agentes a la vez se reparten los núcleos en vez de pisarse.
     fijarHilos(this.trabajando())
-    this.runFor(meta).send(antes + conRutas(text, images), pide, images)
+    const visto = mensajes.length ? mensajes.map((m) => m.text).join('\n\n') : text
+    this.runFor(meta).send(conRutas(partes.join('\n\n'), images), pide, images, visto)
+  }
+
+  /**
+   * El bloque del estudio de un mensaje, con la carpeta de ahora; `''` si no lleva. Lo que Hermit escribe por su cuenta
+   * lleva solo la carpeta, y solo en un video. Un fallo aquí no detiene el mensaje: sale sin bloque.
+   */
+  private bloqueEstudio(meta: SessionMeta, estudio?: ContextoEstudio, deHermit?: boolean): string {
+    try {
+      return estudio || (deHermit && this.esVideo(meta)) ? textoEstudio(estudio, rutaCarpeta(meta)) : ''
+    } catch (error) {
+      console.error(`El mensaje de ${meta.id} va sin lo del estudio: ${mensaje(error)}`)
+      return ''
+    }
   }
 
   /**
@@ -456,7 +556,7 @@ export class Sessions {
     if (!p) return
     delete meta.pendiente
     if (meta.lote) delete meta.lote.pausa
-    this.turno(meta, p.text, undefined, p.images)
+    this.turno(meta, p)
   }
 
   /**
@@ -507,9 +607,13 @@ export class Sessions {
   private retomar(meta: SessionMeta, mensajes: Mensaje[], cortado: boolean, tareas: string[]) {
     if ((meta.retomas ?? 0) >= RETOMAS) return
     let text = ''
+    // Cada mensaje va con lo que el usuario tenía delante al escribirlo.
+    const resto: Omit<Pendiente, 'text'> = mensajes.length
+      ? { mensajes: mensajes.map((m) => ({ text: m.text, ...(m.estudio ? { estudio: m.estudio } : {}) })) }
+      : { deHermit: true }
     if (mensajes.length) {
       const varios = mensajes.length > 1
-      text = `(Hermit se cerró antes de que leyeras ${varios ? 'estos mensajes' : 'este mensaje'}. Te ${varios ? 'los' : 'lo'} vuelvo a mandar.)\n\n${mensajes.map((m) => m.text).join('\n\n')}`
+      text = `(Hermit se cerró antes de que leyeras ${varios ? 'estos mensajes' : 'este mensaje'}. Te ${varios ? 'los' : 'lo'} vuelvo a mandar.)`
     } else if (meta.lote && (cortado || tareas.length)) {
       const muerto = tareas.length ? `, y se cortó lo que corría en segundo plano (${tareas.join('; ')})` : ''
       text = `(Hermit se cerró a mitad de tu trabajo${muerto}.) Continúa donde te quedaste. Antes, mira en tu carpeta qué quedó a medias: un render o un subagente cortado no terminó.`
@@ -517,7 +621,7 @@ export class Sessions {
     if (!text) return
     const images = mensajes.flatMap((m) => m.images ?? [])
     meta.retomas = (meta.retomas ?? 0) + 1
-    meta.pendiente = { text, ...(images.length ? { images } : {}) }
+    meta.pendiente = { text, ...resto, ...(images.length ? { images } : {}) }
     this.save(meta)
     setTimeout(() => this.repartir())
   }
@@ -533,7 +637,7 @@ export class Sessions {
     const sola = seguir && (meta.retomas ?? 0) < RETOMAS
     if (sola) {
       meta.retomas = (meta.retomas ?? 0) + 1
-      meta.pendiente = { text: 'Sigue con lo que estabas haciendo, sin preguntar si no hace falta.' }
+      meta.pendiente = { text: 'Sigue con lo que estabas haciendo, sin preguntar si no hace falta.', deHermit: true }
     }
     this.save(meta)
     this.emit(meta.id, {
@@ -557,16 +661,24 @@ export class Sessions {
     }
   }
 
-  /** Le habla al agente sin esperar a que acabe el turno: lo lee entre una herramienta y la siguiente. Sin turno en curso, abre uno. */
-  steer(id: string, text: string, images: string[] = [], opts: { permitirEspera?: boolean } = {}) {
+  /**
+   * Le habla al agente sin esperar a que acabe el turno; el mensaje guarda cuándo lo leerá (`entrega`). Sin turno en curso,
+   * abre uno.
+   */
+  steer(id: string, text: string, images: string[] = [], opts: Envio = {}) {
     if (text.trim() === '/compact' && !images.length) return this.compactar(id)
     if (this.compactando.has(id)) throw new Error('Espera a que termine la compactación.')
     const meta = this.metas.get(id)
     if (!meta) throw new Error('No existe esa sesión')
     if (meta.imagenEstudio) throw new Error('Este chat es de una imagen: pide el cambio desde su editor, en Imágenes.')
     if (!meta.running) return this.send(id, text, undefined, images, opts)
-    this.emit(id, { t: 'user', text, at: Date.now(), ...(images.length ? { images } : {}) })
-    this.runFor(meta).steer(conRutas(text, images), images)
+    // Un comando del agente (`/algo`) no se sabe si lo atiende entre pasos. En la cola de Hermit espera como los demás.
+    const suya = this.runs.get(id)?.entrega
+    const entrega = suya === 'entre-pasos' && COMANDO.test(text) ? 'enviado' : suya
+    const evento: Mensaje = { ...eventoDe(meta, text, images, opts.estudio), ...(entrega ? { entrega } : {}) }
+    this.emit(id, evento)
+    const texto = conBloque(this.bloqueEstudio(meta, evento.estudio, opts.deHermit), text)
+    this.runFor(meta).steer(conRutas(texto, images), images, text)
   }
 
   async interrupt(id: string) {
@@ -656,6 +768,8 @@ export class Sessions {
     if (meta.running || meta.background?.length)
       throw new Error('El agente sigue trabajando en este hilo. Detenlo antes de eliminarlo.')
     this.cerrar(id)
+    this.cambios.olvida(id)
+    this.deshacer.olvida(id)
     this.cerrarRegistro(id)
     borrarArchivos?.()
     this.metas.delete(id)
@@ -717,10 +831,10 @@ export class Sessions {
       ) {
         this.despertados.set(id, veces + 1)
         this.emit(id, { t: 'info', text: 'Terminó lo que seguía en segundo plano: Hermit le pide al agente que siga.' })
-        return this.turno(
-          meta,
-          'Terminó lo que tenías en segundo plano (tus subagentes o comandos). Si lo que pidió el usuario aún no está acabado, sigue con lo que falta sin preguntar; si ya lo está, no hagas nada más.'
-        )
+        return this.turno(meta, {
+          text: 'Terminó lo que tenías en segundo plano (tus subagentes o comandos). Si lo que pidió el usuario aún no está acabado, sigue con lo que falta sin preguntar; si ya lo está, no hagas nada más.',
+          deHermit: true
+        })
       }
       this.emit(id, {
         t: 'info',
@@ -781,10 +895,10 @@ export class Sessions {
           t: 'info',
           text: `El agente cerró su turno con el video sin acabar (falta: ${falta.join(', ')}): Hermit le pide que siga.`
         })
-        this.turno(
-          meta,
-          `Cerraste tu turno, pero el video aún no está terminado: en su carpeta falta ${falta.join(', ')}. Sigue sin preguntar hasta terminarlo. Si una comprobación falla, arregla lo que dice y vuelve a probar; no cierres el turno con un borrador. Para solo si necesitas algo que únicamente puede darte el usuario, y entonces pídeselo con una pregunta.`
-        )
+        this.turno(meta, {
+          text: `Cerraste tu turno, pero el video aún no está terminado: en su carpeta falta ${falta.join(', ')}. Sigue sin preguntar hasta terminarlo. Si una comprobación falla, arregla lo que dice y vuelve a probar; no cierres el turno con un borrador. Para solo si necesitas algo que únicamente puede darte el usuario, y entonces pídeselo con una pregunta.`,
+          deHermit: true
+        })
       },
       espera ? Math.max(CALMA, espera - Date.now()) : CALMA
     )
@@ -840,6 +954,7 @@ export class Sessions {
     for (const reloj of this.relojes.values()) clearTimeout(reloj)
     this.relojes.clear()
     this.despertadores.clear()
+    this.cambios.olvidaTodo()
     this.cerrarRegistros(true)
     for (const id of [...this.runs.keys()]) this.cerrar(id)
     // Si Hermit no se reinicia después (una actualización que falló), el siguiente mensaje retoma la sesión.
@@ -865,6 +980,7 @@ export class Sessions {
       hilo: meta.id,
       conLlave,
       sinHerramientas: this.sinHerramientas(meta),
+      estudio: this.esVideo(meta),
       onEvent: (event) => this.emit(meta.id, event),
       onDraft: (draft) => this.pushDraft(meta.id, draft),
       // Un proceso muerto no recibe nada: se olvida, y el siguiente mensaje abre otro que retoma la sesión. Si se cayó,
@@ -900,7 +1016,8 @@ export class Sessions {
       meta.background = event.tasks
       this.save(meta)
     }
-    if (event.t === 'thinking') event.at ??= Date.now() // panel de etapas
+    // Cuándo empezó: el chat dice cuánto lleva cada paso, también al abrir un hilo que ya trabajaba.
+    if (event.t === 'thinking' || event.t === 'tool') event.at ??= Date.now()
     const list = this.load(id)
     list.push(event)
     this.anotar(id, JSON.stringify(event) + '\n')
@@ -931,6 +1048,7 @@ export class Sessions {
         }
       })
     }
+    this.mirarCambios(id, meta, event)
     // Una caída es de este hilo y se retoma sola; un error del proveedor (un límite de uso) le pasaría a todos.
     if (event.t === 'turn_end' && !event.ok && !event.caida && meta.lote)
       this.pausar(meta.lote.id, `«${meta.title}»: ${event.error ?? 'se detuvo'}`)
@@ -941,6 +1059,64 @@ export class Sessions {
     if (event.t === 'turn_end' && event.relevo) this.relevar(meta, event.relevo === 'sigue')
     // Un agente que deja de trabajar libera sitio.
     if (event.t === 'turn_end' || event.t === 'background') setTimeout(() => this.repartir())
+  }
+
+  /** La lista de lo que cambió en el turno va en su propio evento, detrás del `turn_end`: ni el mensaje ni el fin la esperan. */
+  private mirarCambios(id: string, meta: SessionMeta, event: AgentEvent) {
+    // Resumir lo hablado no toca archivos, y no debe cancelar la lista del turno que acaba de terminar.
+    if (meta.imagenEstudio || this.compactando.has(id)) return
+    const carpeta = rutaCarpeta(meta) ?? meta.cwd
+    if (event.t === 'turn_start' || (event.t === 'background' && event.tasks.length)) this.cambios.trabaja(id, carpeta)
+    if (event.t === 'turn_start') {
+      this.deshacer.olvida(id)
+      this.cambios.empieza(id, carpeta, this.otroEn(id, carpeta))
+    }
+    if (event.t !== 'turn_end') return
+    const fondo = !!meta.background?.length
+    void this.cambios.acaba(id, carpeta).then((c) => {
+      if (!c) return
+      // Claude avisa a veces de lo que dejó de fondo justo después de cerrar el turno.
+      const sigue = fondo || meta.background?.length ? { fondo: true } : {}
+      this.emit(
+        id,
+        this.deshacer.acaba(id, carpeta, { t: 'cambios', turno: event.at, ...c.cambios, ...sigue }, c.durante)
+      )
+    })
+  }
+
+  /** Si otro hilo trabaja ahora en esa carpeta, en su turno o de fondo. */
+  private otroEn(id: string, carpeta: string): boolean {
+    const otros = [...this.metas.values()].filter((m) => m.id !== id && (m.running || m.background?.length))
+    return otros.some((m) => seTocan(carpeta, rutaCarpeta(m) ?? m.cwd))
+  }
+
+  /**
+   * Deshace el último turno del hilo, o lo rehace (`server/deshacer-turno.ts`); si no se puede, lanza el motivo. El hilo
+   * recibe otra vez los `cambios` de ese turno, con lo que se puede hacer ahora: vale el último.
+   */
+  deshacerTurno(
+    id: string,
+    turno: number,
+    accion: AccionTurno
+  ): { carpeta: string; limpio: Promise<string | undefined> } {
+    const meta = this.metas.get(id)
+    if (!meta) throw new Error('No existe esa sesión')
+    const carpeta = rutaCarpeta(meta) ?? meta.cwd
+    const impide = meta.running
+      ? MOTIVOS.trabajando
+      : this.cambios.mirando(id)
+        ? MOTIVOS.mirando
+        : meta.background?.length
+          ? MOTIVOS.enFondo
+          : this.otroEn(id, carpeta)
+            ? MOTIVOS.otroHilo
+            : seEscribe(carpeta, this.cambios.escribiendo?.() ?? [])
+              ? MOTIVOS.escribiendo
+              : undefined
+    const posterior = this.load(id).some((e) => e.t === 'turn_end' && e.at > turno)
+    const { cambios, limpio } = this.deshacer.hacer(id, turno, accion, { carpeta, impide, posterior })
+    this.emit(id, cambios)
+    return { carpeta, limpio }
   }
 
   /**
@@ -993,15 +1169,20 @@ export class Sessions {
 
   /**
    * Suelta los historiales que llevan más tiempo sin leerse, hasta dejar `EN_MEMORIA`, salvo el que se acaba de leer. Los
-   * de los hilos que trabajan o esperan no: les llegan eventos a cada rato. Lo que se suelta ya está en el disco, y se
-   * vuelve a leer de ahí.
+   * de los hilos que trabajan o esperan no: les llegan eventos a cada rato; y al que acaba de terminar le falta el de sus
+   * cambios, que volvería a leer entero el historial. Lo que se suelta ya está en el disco, y se vuelve a leer de ahí.
    */
   private soltar(leido: string) {
     let sobran = this.events.size - EN_MEMORIA
     for (const id of this.events.keys()) {
       if (sobran <= 0) return
       const meta = this.metas.get(id)
-      if (id === leido || (meta && (meta.running || meta.background?.length || meta.pendiente))) continue
+      if (
+        id === leido ||
+        this.cambios.mirando(id) ||
+        (meta && (meta.running || meta.background?.length || meta.pendiente))
+      )
+        continue
       this.events.delete(id)
       sobran--
     }

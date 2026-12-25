@@ -8,6 +8,8 @@ description: Hace un video de misterio, true crime o caso real sin resolver, ver
 `<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Lee su [`LEEME.md`](../video-base/LEEME.md) (los
 errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md), [`VOZ.md`](../video-base/VOZ.md) y [`PORTADA.md`](../video-base/PORTADA.md) antes de empezar.
 
+Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
+
 ## La esencia
 
 El caso real contado como expediente audiovisual: evidencia, cronología y las preguntas que quedan abiertas.

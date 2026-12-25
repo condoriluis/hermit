@@ -14,6 +14,8 @@ plantilla**: lo que el episodio necesita se dice en `momentos.json`. Es el motor
 
 `<skill>` es esta carpeta y los scripts van con el `python` del sistema, desde la raíz del episodio.
 
+Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
+
 ## La marca
 
 El noticiero es del usuario: su nombre, su sello y su despedida viven en `marca.json`, en la carpeta donde trabajas (la

@@ -16,6 +16,8 @@ errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md) y [`PORTADA.md`](..
 empezar. Si el video lleva voz narrada, también [`VOZ.md`](../video-base/VOZ.md). Los scripts van con
 `python -I -B -X utf8` desde la raíz del proyecto (la carpeta de la línea `Carpeta:`).
 
+Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
+
 ## Lo que no se negocia
 
 - **Solo material del usuario.** Nada de stock, nada generado, nada de internet: el video es suyo. Si falta material
