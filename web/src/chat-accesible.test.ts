@@ -187,7 +187,7 @@ async function tabHasta(l: Locator, tecla = 'Tab') {
 
 test('en los archivos del chat no quedan símbolos que hagan de icono', () => {
   // El «✓» de «Anthropic ✓» se lee dentro de un texto, y los «·» separan palabras.
-  const simbolos = /[›‹▸▾▴◂↑↓←→↖↗■□●○◔✎⌕◍✦◈◉◷⊕×✕✖⋯]|›_/
+  const simbolos = /[›‹▸▾▴◂↑↓←→↖↗■□●○◔✎⌕◍✦◈◉◷⊕×✕\u2716⋯]|›_/
   const mal: string[] = []
   for (const f of ['Timeline', 'FilaHerramienta', 'Subagentes', 'Images', 'Composer', 'MensajeUsuario', 'PasoActual'])
     fuente(`${f}.tsx`)
