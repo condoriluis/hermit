@@ -1,9 +1,13 @@
-import { test } from 'node:test'
+import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { WebSocket } from 'ws'
+import { ponerIdioma } from '../shared/idioma.ts'
 import { dictadoVivo } from './dictado-vivo.ts'
 import type { Credencial } from './comunidad.ts'
+import { dicho } from './textos/index.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 class Canal extends EventEmitter {
   readyState: number = WebSocket.OPEN
@@ -102,4 +106,25 @@ test('sin cuenta en esta computadora, dice que es para quien apoya y no conecta 
   assert.equal(llamado, false)
   assert.match(JSON.parse(cliente.enviados[0] as string).error, /quien apoya/)
   assert.equal(cliente.readyState, WebSocket.CLOSED)
+})
+
+test('en inglés habla en inglés; lo del cobro, si trae una clave que se conoce, y si no, tal cual', async () => {
+  const { texto: error, ...suyo } = dicho('composer', 'dictadoTiempo')
+  ponerIdioma('en')
+  const dice = async (cuerpo?: object) => {
+    const cliente = new Canal(),
+      remoto = new Canal()
+    await dictadoVivo(
+      cliente as unknown as WebSocket,
+      () => (cuerpo ? cuenta : undefined),
+      () => remoto as unknown as WebSocket
+    )
+    if (cuerpo) remoto.emit('message', Buffer.from(JSON.stringify(cuerpo)))
+    return JSON.parse(cliente.enviados[0] as string).error
+  }
+  assert.match(await dice(), /^Dictation is for people who support Hermit/)
+  assert.equal(await dice({ type: 'Error' }), 'Deepgram couldn’t process the dictation.')
+  assert.equal(await dice({ error, ...suyo }), 'The dictation ran out of time.')
+  assert.equal(await dice({ error: 'Algo nuevo del cobro.', clave: 'cobro.loNuevo' }), 'Algo nuevo del cobro.')
+  assert.equal(await dice({ error: 'De un cobro de antes.' }), 'De un cobro de antes.')
 })

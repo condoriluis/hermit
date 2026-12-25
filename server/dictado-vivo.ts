@@ -5,14 +5,18 @@
  * Uno a la vez, 12 MB y 80 s como mucho.
  */
 import { WebSocket } from 'ws'
+import type { Dicho } from '../shared/errores.ts'
 import type { Credencial } from './comunidad.ts'
 import { cabecerasDe, NUBE, type CredencialDictado } from './dictado.ts'
+import { enIdioma, textos } from './textos/index.ts'
 
-const SIN_CUENTA = 'El dictado es para quien apoya a Hermit. Apóyalo en Opciones → Apoyo.'
 let activo = false
 
 const conectarA = (c: Credencial) =>
   new WebSocket(`${NUBE.replace(/^http/, 'ws')}/dictado/vivo`, { headers: cabecerasDe(c), handshakeTimeout: 10_000 })
+
+/** Lo que dice el cobro, en el idioma de la app si trae una `clave` que conocemos; si no, tal cual. */
+const delCobro = (d: { error?: unknown } & Dicho) => (typeof d.error === 'string' ? enIdioma(d.error, d) : '')
 
 export async function dictadoVivo(
   cliente: WebSocket,
@@ -23,7 +27,7 @@ export async function dictadoVivo(
     if (cliente.readyState === WebSocket.OPEN) cliente.send(JSON.stringify(dato))
   }
   if (activo) {
-    enviar({ error: 'Ya hay un dictado en curso.' })
+    enviar({ error: textos('composer').dictadoEnCurso })
     cliente.close()
     return
   }
@@ -31,14 +35,14 @@ export async function dictadoVivo(
   const c = await Promise.resolve(credencial()).catch(() => undefined)
   if (!c || cliente.readyState !== WebSocket.OPEN) {
     activo = false
-    if (!c) enviar({ error: SIN_CUENTA })
+    if (!c) enviar({ error: textos('composer').dictadoApoyo })
     cliente.close()
     return
   }
   const remoto = conectar(c)
   let bytes = 0
   let terminado = false
-  const reloj = setTimeout(() => fallar('Se agotó el tiempo del dictado.'), 80_000)
+  const reloj = setTimeout(() => fallar(textos('composer').dictadoTiempo), 80_000)
   function limpiar() {
     if (terminado) return
     terminado = true
@@ -59,39 +63,39 @@ export async function dictadoVivo(
       cuerpo += d
     })
     res.on('end', () => {
-      let error: unknown
+      let dice = ''
       try {
-        error = JSON.parse(cuerpo).error
+        dice = delCobro(JSON.parse(cuerpo))
       } catch {
         /* No era JSON. */
       }
-      fallar(typeof error === 'string' && error ? error : `No se pudo abrir el dictado (${res.statusCode ?? 0}).`)
+      fallar(dice || textos('composer').dictadoNoAbre(res.statusCode ?? 0))
     })
   })
   remoto.on('message', (dato) => {
     try {
       const mensaje = JSON.parse(dato.toString())
-      if (typeof mensaje.error === 'string') return fallar(mensaje.error)
+      if (typeof mensaje.error === 'string') return fallar(delCobro(mensaje))
       if (mensaje.type === 'Results') {
         const texto = mensaje.channel?.alternatives?.[0]?.transcript
         if (typeof texto === 'string') enviar({ tipo: 'texto', texto, final: !!mensaje.is_final })
       }
-      if (mensaje.type === 'Error') fallar('Deepgram no pudo procesar el dictado.')
+      if (mensaje.type === 'Error') fallar(textos('composer').dictadoSinProcesar)
     } catch {
-      fallar('Deepgram contestó algo que no se entiende.')
+      fallar(textos('composer').dictadoRaro)
     }
   })
   remoto.on('close', () => {
     if (!terminado) enviar({ tipo: 'fin' })
     limpiar()
   })
-  remoto.on('error', () => fallar('No se pudo conectar con el dictado de Hermit. Revisa tu internet.'))
+  remoto.on('error', () => fallar(textos('composer').dictadoSinConexion))
   cliente.on('message', (dato, binario) => {
     if (remoto.readyState !== WebSocket.OPEN) return
     if (binario) {
       bytes += Array.isArray(dato) ? dato.reduce((n, parte) => n + parte.byteLength, 0) : dato.byteLength
       if (bytes > 12 * 1024 * 1024 || remoto.bufferedAmount > 2 * 1024 * 1024)
-        return fallar('La conexión va muy lenta. Intenta un dictado más corto.')
+        return fallar(textos('composer').dictadoLento)
       remoto.send(dato)
     } else if (dato.toString() === 'fin') remoto.send('fin')
   })

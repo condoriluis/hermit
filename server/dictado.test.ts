@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { ponerIdioma } from '../shared/idioma.ts'
 import { dictado } from './dictado.ts'
 
 const cuenta = { clave: 'HERMIT-AAAA-BBBB-CCCC-DDDD', equipo: '0123456789abcdef0123456789abcdef' }
@@ -40,4 +41,8 @@ test('GET /api/dictado pregunta al cobro con tu cuenta; sin cuenta, sin apoyo o 
   }) as typeof fetch
   assert.deepEqual(await llamar(() => cuenta), { status: 200, datos: { disponible: false } })
   assert.equal((await llamar(() => cuenta, 'POST')).status, 405)
+  t.after(() => ponerIdioma('es-419'))
+  assert.equal((await llamar(() => cuenta, 'POST')).datos.error, 'El dictado va por /api/dictado/vivo.')
+  ponerIdioma('en')
+  assert.equal((await llamar(() => cuenta, 'POST')).datos.error, 'Dictation uses /api/dictado/vivo.')
 })

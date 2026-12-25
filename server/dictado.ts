@@ -11,7 +11,7 @@
  * llaves de Deepgram (`/dictado/admin` del cobro). Solo con la llave del creador.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { json } from './http.ts'
+import { falla, json, responderError } from './http.ts'
 import { COBRO } from './licencia.ts'
 import type { Credencial } from './comunidad.ts'
 
@@ -23,7 +23,7 @@ export const cabecerasDe = (c: Credencial): Record<string, string> =>
   'llave' in c ? { authorization: `Bearer ${c.llave}` } : { 'x-hermit-clave': c.clave, 'x-hermit-equipo': c.equipo }
 
 export async function dictado(credencial: CredencialDictado, req: IncomingMessage, res: ServerResponse) {
-  if (req.method !== 'GET') return json(res, 405, { error: 'El dictado va por /api/dictado/vivo.' })
+  if (req.method !== 'GET') return responderError(res, falla(405, 'composer', 'dictadoRuta'))
   try {
     const c = await credencial()
     if (!c) return json(res, 200, { disponible: false })
@@ -41,7 +41,9 @@ export async function dictado(credencial: CredencialDictado, req: IncomingMessag
 }
 
 export async function dictadoAdmin(creador: Credencial | undefined, req: IncomingMessage, res: ServerResponse) {
+  // texto-fijo: solo lo ve el creador
   if (!creador) return json(res, 404, { error: 'No existe' })
+  // texto-fijo: solo lo ve el creador
   if (req.method !== 'GET') return json(res, 405, { error: 'Solo se lee.' })
   try {
     const r = await fetch(`${NUBE}/dictado/admin`, {
@@ -51,11 +53,14 @@ export async function dictadoAdmin(creador: Credencial | undefined, req: Incomin
     // Un cobro de antes de esta parte contesta 404.
     if (r.status === 404)
       return json(res, 502, {
+        // texto-fijo: solo lo ve el creador
         error: 'El cobro aún no trae el uso del dictado: despliégalo con npm run licencias -- deploy.'
       })
     const d = (await r.json().catch(() => ({}))) as { error?: string }
+    // texto-fijo: solo lo ve el creador
     return json(res, r.ok ? 200 : r.status, r.ok ? d : { error: d.error ?? `El cobro respondió ${r.status}.` })
   } catch {
+    // texto-fijo: solo lo ve el creador
     return json(res, 502, { error: 'No se pudo leer el cobro. Revisa tu internet e intenta otra vez.' })
   }
 }

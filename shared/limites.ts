@@ -5,6 +5,8 @@
  * memoria de la máquina, el aviso la usa para dar un motivo concreto.
  */
 
+import { textos } from './textos/index.ts'
+
 /** Con cuántos videos trabajando a la vez Hermit deja de arrancar otro sin preguntar.
  *  No es un tope duro: el usuario puede ignorarlo. */
 export const VIDEOS_SIN_AVISO = 2
@@ -24,26 +26,15 @@ export function avisoDeVideos(trabajando: number, nuevos = 1, ctx: ContextoAviso
   const total = trabajando + nuevos
   if (total <= VIDEOS_SIN_AVISO) return
 
-  const ya =
-    trabajando === 1
-      ? 'Ya hay 1 video trabajando'
-      : trabajando
-        ? `Ya hay ${trabajando} videos trabajando`
-        : `Son ${total} videos`
-  const conteo = trabajando ? ` y con ${nuevos === 1 ? 'este' : 'estos'} serían ${total}` : ''
-
-  const base = `${ya}${conteo}. Con más de ${VIDEOS_SIN_AVISO} a la vez, la computadora puede ir lenta y el audio puede tardar bastante más`
+  const t = textos('composer')
+  const cuantos = trabajando ? t.yaHay(trabajando, nuevos, total) : t.son(total)
   const { ramLibreMb, ramTotalMb } = ctx
   if (ramLibreMb === undefined || ramTotalMb === undefined || ramTotalMb <= 0) {
-    return `${base}, sobre todo con poca memoria.`
+    return t.lentoSinDatos(cuantos, VIDEOS_SIN_AVISO)
   }
 
   const porcentaje = Math.round((ramLibreMb / ramTotalMb) * 100)
-  if (ramLibreMb < 1500) {
-    return `${base}: solo quedan ${ramLibreMb} MB libres (${porcentaje} % de ${ramTotalMb} MB).`
-  }
-  if (ramLibreMb < 3000) {
-    return `${base}: quedan ${ramLibreMb} MB libres (${porcentaje} %).`
-  }
-  return `${base}.`
+  if (ramLibreMb < 1500) return t.lentoPoca(cuantos, VIDEOS_SIN_AVISO, ramLibreMb, porcentaje, ramTotalMb)
+  if (ramLibreMb < 3000) return t.lentoJusta(cuantos, VIDEOS_SIN_AVISO, ramLibreMb, porcentaje)
+  return t.lento(cuantos, VIDEOS_SIN_AVISO)
 }
