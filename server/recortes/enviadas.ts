@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ImagenEnviada } from '../../shared/recortes.ts'
 import { guardar } from '../disco.ts'
+import { textos } from '../textos/index.ts'
 
 /**
  * Las imágenes que la persona mandó a un video con «Usar en video», desde la biblioteca de Imágenes: las que el panel
@@ -26,20 +27,24 @@ const listaDe = (proyecto: string) => join(proyecto, CARPETA_IMAGENES, 'enviadas
 export function leerEnviadas(proyecto: string): Apuntadas {
   try {
     const datos: unknown = JSON.parse(readFileSync(listaDe(proyecto), 'utf8'))
+    // texto-fijo: nadie lo lee, lo atrapa el `catch` de abajo
     if (!datos || typeof datos !== 'object' || Array.isArray(datos)) throw new Error('no es una lista')
     return Object.fromEntries(
       Object.entries(datos as Record<string, { nombre?: unknown; t?: unknown } | null>)
         .filter(([archivo]) => PATRON_COPIA_IMAGEN.test(archivo))
         .map(([archivo, v]) => [
           archivo,
-          { nombre: typeof v?.nombre === 'string' ? v.nombre : 'Imagen', t: typeof v?.t === 'number' ? v.t : 0 }
+          {
+            nombre: typeof v?.nombre === 'string' ? v.nombre : textos('exportar').imagen,
+            t: typeof v?.t === 'number' ? v.t : 0
+          }
         ])
     )
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {}
     try {
       const copias = readdirSync(join(proyecto, CARPETA_IMAGENES)).filter((f) => PATRON_COPIA_IMAGEN.test(f))
-      return Object.fromEntries(copias.map((f) => [f, { nombre: 'Imagen', t: 0 }]))
+      return Object.fromEntries(copias.map((f) => [f, { nombre: textos('exportar').imagen, t: 0 }]))
     } catch {
       return {}
     }

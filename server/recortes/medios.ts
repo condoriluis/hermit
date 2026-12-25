@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { type ImagenEncima, rutaDeFuente, videoQueNombra } from '../../shared/recortes.ts'
+import { type ErrorHttp, falla } from '../http.ts'
 import { duracionAudio, duracionClip } from '../medios.ts'
 import { armadoAMano, clipsDe, escenasDe, rutaDeAhora, terminadosSinMedir } from './fuentes.ts'
 
@@ -20,19 +21,16 @@ export function rutaSegura(src: string): string | null {
 }
 
 /** El archivo que pide `src`, del proyecto o de uno de sus clips. */
-export async function archivoPedido(
-  proyecto: string,
-  url: URL
-): Promise<{ ruta: string } | { error: string; status: 400 | 403 }> {
+export async function archivoPedido(proyecto: string, url: URL): Promise<{ ruta: string } | ErrorHttp> {
   const segura = rutaSegura(url.searchParams.get('src') ?? '')
-  if (!segura) return { error: 'Ruta inválida', status: 400 }
+  if (!segura) return falla(400, 'exportar', 'rutaInvalida')
   const pedida = resolve(proyecto, rutaDeAhora(proyecto, segura))
   const videos =
     escenasDe(proyecto).length || armadoAMano(proyecto) ? [] : ((await terminadosSinMedir(proyecto))?.fuentes ?? [])
   const ruta = resolve(videoQueNombra(pedida, videos)?.ruta ?? pedida)
   if (ruta.startsWith(resolve(proyecto) + sep) || (await clipsDe(proyecto)).some((c) => resolve(c.ruta) === ruta))
     return { ruta }
-  return { error: 'Fuera del proyecto', status: 403 }
+  return falla(403, 'exportar', 'fueraDelProyecto')
 }
 
 const AUDIO_EXT = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac'])
@@ -78,7 +76,9 @@ export async function medioDelProyecto(
   const abs = resolve(proyecto, pedida)
   const relativa = relative(resolve(proyecto), abs)
   const ruta = !pedida || isAbsolute(relativa) ? undefined : rutaDeFuente(relativa)
+  // texto-fijo: lo lee el agente, que es quien manda `addMedia`
   if (!ruta) throw new Error(`«${pedida}» no está dentro de la carpeta del proyecto.`)
+  // texto-fijo: lo lee el agente
   if (!statSync(abs, { throwIfNoEntry: false })?.isFile()) throw new Error(`«${ruta}» no está en el proyecto.`)
   if (accion.medio === 'video') largos[ruta] = await duracionClip(abs)
   else if (accion.medio === 'audio') largos[ruta] = await duracionAudio(abs)

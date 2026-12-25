@@ -15,6 +15,8 @@ import {
 } from '../../shared/recortes.ts'
 import { guardar } from '../disco.ts'
 import { duracionAudio } from '../medios.ts'
+import { errorDe } from '../../shared/errores.ts'
+import { falla } from '../http.ts'
 
 /**
  * Lo que se dice en los clips de un proyecto: la voz generada (`voces/` y lo que suena en cada
@@ -221,34 +223,36 @@ export function vocesAGuardar(
   actual: VocesProyecto,
   pedido: unknown,
   enMp4: Record<string, LineaEnMp4[]> = {}
-): VocesProyecto | { error: string } {
+): VocesProyecto | ReturnType<typeof errorDe> {
   const p = pedido as Partial<VocesProyecto> | undefined
-  if (!p || typeof p.personajes !== 'object' || typeof p.escenas !== 'object') return { error: 'Faltan las voces.' }
+  if (!p || typeof p.personajes !== 'object' || typeof p.escenas !== 'object')
+    return errorDe(falla(400, 'exportar', 'faltanVoces'))
   const nombres = Object.keys(actual.personajes)
   const voces = new Set(vocesDelElenco(actual, enMp4))
   const personajes: Record<string, string> = {}
   for (const n of nombres) {
     const v = (p.personajes as Record<string, unknown>)[n]
-    if (typeof v !== 'string' || !voces.has(v)) return { error: `La voz de «${n}» tiene que ser una del elenco.` }
+    if (typeof v !== 'string' || !voces.has(v)) return errorDe(falla(400, 'exportar', 'vozFueraDelElenco', n))
     personajes[n] = v
   }
   if (Object.keys(p.personajes).some((n) => !(n in actual.personajes)))
-    return { error: 'Desde el Editor no se añaden personajes.' }
+    return errorDe(falla(400, 'exportar', 'sinPersonajesNuevos'))
   const escenas: VocesProyecto['escenas'] = {}
   for (const [nombre, lineas] of Object.entries(actual.escenas)) {
     const pedidas = (p.escenas as Record<string, unknown>)[nombre] ?? lineas
     if (!Array.isArray(pedidas) || pedidas.length !== lineas.length)
-      return { error: `«${nombre}» tiene que seguir con ${lineas.length} líneas.` }
+      return errorDe(falla(400, 'exportar', 'mismasLineas', nombre, lineas.length))
     escenas[nombre] = []
     for (const l of pedidas) {
       const quien = typeof l?.quien === 'string' ? l.quien : ''
       const texto = typeof l?.texto === 'string' ? l.texto.trim() : ''
-      if (!(quien in actual.personajes)) return { error: `«${quien}» no está en el elenco.` }
-      if (!texto) return { error: 'El texto de una línea no puede quedar vacío.' }
+      if (!(quien in actual.personajes)) return errorDe(falla(400, 'exportar', 'noEstaEnElElenco', quien))
+      if (!texto) return errorDe(falla(400, 'exportar', 'lineaVacia'))
       escenas[nombre].push({ quien, texto })
     }
   }
-  if (Object.keys(p.escenas).some((n) => !(n in actual.escenas))) return { error: 'Esa escena no tiene voz generada.' }
+  if (Object.keys(p.escenas).some((n) => !(n in actual.escenas)))
+    return errorDe(falla(400, 'exportar', 'esaEscenaSinVoz'))
   return { personajes, escenas }
 }
 

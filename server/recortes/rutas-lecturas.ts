@@ -34,8 +34,8 @@ import {
 } from '../../shared/recortes.ts'
 import { limpiarCopias } from '../biblioteca-medios.ts'
 import { json } from '../http.ts'
-import { declaracionPost, pistasDeclaradas } from './declaracion.ts'
-import { estadoConLog, estadoDe, exportando } from './exportar.ts'
+import { declaracionPost, pistasDeclaradas, pistasParaVer } from './declaracion.ts'
+import { estadoDe, estadoParaElAgente, exportando } from './exportar.ts'
 import { audiosDelDoc } from './fuentes.ts'
 import { conFalta } from './medios.ts'
 import { comoConsulta, type Donde, type ProyectoPedido } from './peticion.ts'
@@ -211,7 +211,7 @@ export function lecturasDelEditor({
         ...(voces ? { voces, vozEnMp4: await vozEnMp4(proyecto, voces) } : {}),
         ...(Object.keys(copias).length ? { copias } : {}),
         ...(orden.length ? { orden } : {}),
-        audios,
+        audios: pistasParaVer(audios),
         textos,
         ...(imagenes.length ? { imagenes: conFalta(proyecto, imagenes) } : {}),
         ...(efectos.length ? { efectos } : {}),
@@ -236,7 +236,7 @@ export function lecturasDelEditor({
     const { modo, clipsBase, doc } = await leerDocumento(proyecto)
     const pos = calcularPosiciones(clipsBase, doc.clips, doc.orden)
     const linea = await subtitulosDeLaLinea(proyecto, modo, clipsBase, doc.subtitulos, pos)
-    const { estado } = estadoConLog(proyecto)
+    const { estado } = estadoParaElAgente(proyecto)
     return (
       json(res, 200, {
         proyecto,

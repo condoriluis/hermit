@@ -315,7 +315,7 @@ test('lo que se guarda de la voz se comprueba entero, y cada error dice cuál es
     [con({ 'esc-01': [{ quien: 'Ana', texto: ' ' }] }), 'El texto de una línea no puede quedar vacío.'],
     [con({ 'esc-09': [{ quien: 'Ana', texto: 'x' }] }), 'Esa escena no tiene voz generada.']
   ] as const)
-    assert.deepEqual(vocesAGuardar(actual, malo), { error })
+    assert.equal((vocesAGuardar(actual, malo) as { error: string }).error, error)
 })
 
 test('el nombre del WAV de una línea es el de `voz_tts.py`, con tildes y comillas', (t) => {

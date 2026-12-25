@@ -1,10 +1,13 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { mensaje } from '../../shared/errores.ts'
+import { type Dicho, mensaje } from '../../shared/errores.ts'
 import type { ServerPush } from '../../shared/types.ts'
+import { type ErrorHttp, falla } from '../http.ts'
 import { rutaPython } from '../medios.ts'
 import { BANDERAS } from '../requisitos.ts'
+import { dePython, errorDePython } from '../textos/exportar/de-python.ts'
+import { dicho } from '../textos/index.ts'
 import { leerVoces } from './voz.ts'
 
 /**
@@ -25,31 +28,26 @@ export function vozDelEditor({
   trabajaEnPieza: (ruta: string) => boolean
   avisar?: (msg: ServerPush) => void
 }) {
-  /** La línea de voz que se está regenerando, por proyecto, y cómo va. Una a la vez por proyecto. */
-  const regenerando = new Map<string, { clip: string; indice: number; progreso: number; etapa: string }>()
+  /** La línea de voz que se está regenerando, por proyecto, y cómo va. Una a la vez. `clave` y `datos` dicen `etapa`. */
+  const regenerando = new Map<string, Dicho & { clip: string; indice: number; progreso: number; etapa: string }>()
 
   /**
    * Regenera la línea `indice` de la escena `clip` con `voz_tts.py linea`: solo su WAV, y el MP4 de la voz de esa
    * escena. Nunca mientras se exporta (el export lee esos archivos), con otra línea en curso o con un agente en la
    * carpeta: 409. Espera a que termine.
    */
-  async function regenerarLinea(
-    proyecto: string,
-    clip: unknown,
-    indice: unknown
-  ): Promise<{ ok: true } | { error: string; status: number }> {
-    if (corriendo.has(proyecto))
-      return { error: 'Se está exportando el video: regenera la línea cuando termine.', status: 409 }
-    if (regenerando.has(proyecto)) return { error: 'Ya se está regenerando una línea de este video.', status: 409 }
-    if (trabajaEnPieza(join(proyecto, 'clips', 'x.mp4')))
-      return { error: 'Un agente trabaja en su carpeta. Espera a que termine.', status: 409 }
+  async function regenerarLinea(proyecto: string, clip: unknown, indice: unknown): Promise<{ ok: true } | ErrorHttp> {
+    if (corriendo.has(proyecto)) return falla(409, 'exportar', 'vozMientrasExporta')
+    if (regenerando.has(proyecto)) return falla(409, 'exportar', 'yaSeRegenera')
+    if (trabajaEnPieza(join(proyecto, 'clips', 'x.mp4'))) return falla(409, 'exportar', 'agenteEnSuCarpeta')
     const nombre = typeof clip === 'string' ? clip : ''
     const lineas = leerVoces(proyecto, [nombre])?.escenas[nombre]
-    if (!lineas) return { error: `La escena «${nombre}» no tiene voz generada.`, status: 404 }
+    if (!lineas) return falla(404, 'exportar', 'escenaSinVoz', nombre)
     if (typeof indice !== 'number' || !Number.isInteger(indice) || !lineas[indice])
-      return { error: `«${nombre}» no tiene la línea ${String(indice)}.`, status: 400 }
-    if (!existsSync(vozTts)) return { error: 'No encuentro voz_tts.py en las skills.', status: 500 }
-    const estado = { clip: nombre, indice, progreso: 0, etapa: 'Empezando' }
+      return falla(400, 'exportar', 'sinEsaLinea', nombre, String(indice))
+    if (!existsSync(vozTts)) return falla(500, 'exportar', 'sinVozTts')
+    const { texto: etapa, ...suDicho } = dicho('exportar', 'empezandoLinea')
+    const estado = { clip: nombre, indice, progreso: 0, etapa, ...suDicho }
     regenerando.set(proyecto, estado)
     try {
       return await new Promise((listo) => {
@@ -66,12 +64,16 @@ export function vozDelEditor({
           buf = lineasSalida.pop() ?? ''
           for (const ln of lineasSalida) {
             const m = /^HERMIT_PROGRESO:\s*(\d{1,3})\|(.+)$/.exec(ln.trim())
-            if (m) Object.assign(estado, { progreso: Math.min(100, Number(m[1])), etapa: m[2].trim() })
+            if (!m) continue
+            const suya = m[2].trim()
+            // `clave` y `datos` van siempre, aunque vacíos: así no se quedan los de la etapa de antes.
+            const { clave, datos } = dePython(suya) ?? {}
+            Object.assign(estado, { progreso: Math.min(100, Number(m[1])), etapa: suya, clave, datos })
           }
         }
         proc.stdout?.on('data', leer)
         proc.stderr?.on('data', leer)
-        proc.on('error', (e) => listo({ error: `No pude regenerar la línea: ${mensaje(e)}`, status: 500 }))
+        proc.on('error', (e) => listo(falla(500, 'exportar', 'lineaNoArranca', mensaje(e))))
         proc.on('close', (codigo) => {
           if (codigo === 0) return listo({ ok: true })
           const ultima = cola
@@ -79,7 +81,7 @@ export function vozDelEditor({
             .split(/\r?\n/)
             .filter((l) => !l.startsWith('HERMIT_PROGRESO'))
             .pop()
-          listo({ error: ultima || `No pude regenerar la línea (código ${codigo ?? -1}).`, status: 500 })
+          listo(ultima ? errorDePython(500, ultima) : falla(500, 'exportar', 'lineaNoSale', codigo ?? -1))
         })
       })
     } finally {

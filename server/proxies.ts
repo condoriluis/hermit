@@ -25,7 +25,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { availableParallelism, constants, setPriority } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { servir } from './servir.ts'
-import { json } from './http.ts'
+import { falla, json, responderError } from './http.ts'
 import { fila } from './medios.ts'
 
 /** Cambia si cambia `argsProxy`: los proxies hechos con la receta anterior se rehacen y los viejos se borran. */
@@ -163,7 +163,7 @@ export async function proxiesApi(
 ): Promise<boolean> {
   if (url.pathname === '/api/recortes/proxy') {
     const v = url.searchParams.get('v') ?? ''
-    if (!/^[0-9a-f]{16}$/.test(v)) return json(res, 400, { error: 'Ese proxy no existe.' })
+    if (!/^[0-9a-f]{16}$/.test(v)) return responderError(res, falla(400, 'exportar', 'sinProxy'))
     // Caché larga: la clave cambia con la fuente, así que la URL de un proxy siempre trae lo mismo.
     return servir(req, res, join(carpetaProxies(proyecto), `${v}.mp4`))
   }
