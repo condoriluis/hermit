@@ -1,3 +1,5 @@
+/* Los menús que abren estos ejemplos: una opción larga pasa al renglón de abajo en vez de cortarse. */
+.editor-imagen-menu-herramientas .picker-option { white-space: normal; }
 .ejemplo-edicion-titulo { font-size: var(--texto-14); }
 .ejemplo-edicion p, .ejemplo-edicion figcaption { color: var(--suave); font-size: var(--texto-12); }
 .ejemplo-edicion p { margin: 5px 0 8px; }
