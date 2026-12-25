@@ -36,19 +36,20 @@ import type {
   PublicacionComunidad,
   RoadmapComunidad
 } from '../../shared/types.ts'
-import { cupo, DIA, type Env, type Fila, Rechazo, cuerpo, iguales, json } from './comun.ts'
+import { cupo, DIA, type Env, type Fila, cuerpo, iguales, json, rechazo } from './comun.ts'
 import { liberar, servir } from './descargas.ts'
 import { CLAVE, EQUIPO, esFundador, letras, vigencia } from './licencias.ts'
+import { type Idioma, textos } from './textos.ts'
 
 export const CATEGORIAS: CategoriaComunidad[] = ['general', 'hice', 'ayuda', 'mejoras', 'anuncios']
 
-/** Las metas del roadmap que se votan: las mismas de myhermit.vercel.app («Lo que viene»). Si cambian allá, cambian aquí. */
-export const METAS: { id: string; titulo: string; hecha?: boolean }[] = [
-  { id: 'firma', titulo: 'Hermit firmada por Apple' },
-  { id: 'youtube', titulo: 'Publicar en YouTube', hecha: true },
-  { id: 'meta', titulo: 'Publicar en Instagram y Facebook' },
-  { id: 'tiktok', titulo: 'Publicar en TikTok', hecha: true },
-  { id: 'tienda', titulo: 'La tienda de estilos' }
+/** Las metas del roadmap que se votan: las mismas de myhermit.vercel.app («Lo que viene»), con su título en `textos.ts`. Si cambian allá, cambian aquí. */
+export const METAS: { id: keyof ReturnType<typeof textos>['metas']; hecha?: boolean }[] = [
+  { id: 'firma' },
+  { id: 'youtube', hecha: true },
+  { id: 'meta' },
+  { id: 'tiktok', hecha: true },
+  { id: 'tienda' }
 ]
 /** La clave del creador en `miembros`. */
 const CREADOR = 'admin'
@@ -125,37 +126,37 @@ interface ComentarioGuardado {
 /** Un adjunto como se guarda: sin URLs, que dependen de `ORIGEN`. */
 type Adjunto = Pick<AdjuntoComunidad, 'tipo' | 'llave' | 'poster' | 'vertical'>
 
-export async function comunidad(req: Request, env: Env, url: URL): Promise<Response> {
+export async function comunidad(req: Request, env: Env, url: URL, idioma?: Idioma): Promise<Response> {
   const ruta = url.pathname
   // Lo único libre: los archivos, que se piden por un nombre que no se adivina.
   const archivo = /^\/comunidad\/archivo\/([^/]+)$/.exec(ruta)
   if (archivo && (req.method === 'GET' || req.method === 'HEAD')) return servirArchivo(req, env, archivo[1])
 
   const yo = await quien(req, env)
-  if (ruta === '/comunidad' && req.method === 'GET') return json(await feed(env, yo, url))
+  if (ruta === '/comunidad' && req.method === 'GET') return json(await feed(env, yo, url, idioma))
   if (ruta === '/comunidad/publicar' && req.method === 'POST') return json(await publicar(env, yo, await cuerpo(req)))
   if (ruta === '/comunidad/perfil' && req.method === 'POST') return json(await perfil(env, yo, await cuerpo(req)))
   if (ruta === '/comunidad/roadmap' && req.method === 'POST') {
     const meta = String((await cuerpo(req)).meta ?? '')
     const elegida = METAS.find((m) => m.id === meta)
-    if (!elegida) throw new Rechazo(400, 'Esa meta no está en el roadmap.')
-    if (elegida.hecha) throw new Rechazo(400, 'Esa meta ya está lista.')
+    if (!elegida) throw rechazo(400, 'comunidad.metaDesconocida')
+    if (elegida.hecha) throw rechazo(400, 'comunidad.metaLista')
     await env.DB.prepare(
       'INSERT INTO votos (miembro, meta, creado) VALUES (?, ?, ?) ON CONFLICT (miembro) DO UPDATE SET meta = excluded.meta, creado = excluded.creado'
     )
       .bind(yo.id, meta, new Date().toISOString())
       .run()
-    return json(await roadmap(env, yo))
+    return json(await roadmap(env, yo, idioma))
   }
   if (ruta === '/comunidad/avisos' && req.method === 'GET')
-    return json(await avisos(env, yo, url.searchParams.has('cuenta')))
+    return json(await avisos(env, yo, url.searchParams.has('cuenta'), idioma))
   if (ruta === '/comunidad/avisos/leidos' && req.method === 'POST') {
     await env.DB.prepare('UPDATE avisos SET leido = 1 WHERE para = ? AND leido = 0').bind(yo.id).run()
     return json({ ok: true })
   }
   if (ruta === '/comunidad/archivo' && req.method === 'PUT') return json(await subir(req, env))
   if (ruta === '/comunidad/liberar' && (req.method === 'GET' || req.method === 'POST')) {
-    if (!esCreador(yo)) throw new Rechazo(403, 'Eso solo lo hace el creador de Hermit.')
+    if (!esCreador(yo)) throw rechazo(403, 'comunidad.soloCreador')
     return json(await liberar(env, req.method === 'POST'))
   }
 
@@ -163,7 +164,7 @@ export async function comunidad(req: Request, env: Env, url: URL): Promise<Respo
   if (p && req.method === 'GET' && !p[2]) return json(await abrir(env, yo, p[1]))
   if (p && req.method === 'POST') {
     const pub = await env.DB.prepare('SELECT * FROM publicaciones WHERE id = ?').bind(p[1]).first<Guardada>()
-    if (!pub || !laVe(pub, yo)) throw new Rechazo(404, 'Esa publicación ya no existe.')
+    if (!pub || !laVe(pub, yo)) throw rechazo(404, 'comunidad.sinPublicacion')
     if (p[2] === 'megusta') return json(await megusta(env, yo, pub))
     if (p[2] === 'comentar') return json(await comentar(env, yo, pub, await cuerpo(req)))
     if (p[2] === 'borrar') return json(await borrar(env, yo, pub))
@@ -174,13 +175,13 @@ export async function comunidad(req: Request, env: Env, url: URL): Promise<Respo
   const c = /^\/comunidad\/c\/([a-z0-9]+)\/(borrar|megusta|reportar|revisada)$/.exec(ruta)
   if (c && req.method === 'POST') {
     const com = await env.DB.prepare('SELECT * FROM comentarios WHERE id = ?').bind(c[1]).first<ComentarioGuardado>()
-    if (!com) throw new Rechazo(404, 'Ese comentario ya no existe.')
+    if (!com) throw rechazo(404, 'comunidad.sinComentario')
     if (c[2] === 'borrar') return json(await borrarComentario(env, yo, com))
     if (c[2] === 'megusta') return json(await megustaComentario(env, yo, com))
     if (c[2] === 'reportar') return json(await reportar(env, yo, 'comentarios', com, await cuerpo(req)))
     return json(await revisada(env, yo, 'comentarios', com.id))
   }
-  throw new Rechazo(404, 'No existe')
+  throw rechazo(404, 'comunidad.noExiste')
 }
 
 /**
@@ -202,8 +203,7 @@ async function quien(req: Request, env: Env): Promise<Miembro> {
             .bind(clave, equipo)
             .first<Pick<Fila, 'estado' | 'pagado_hasta'>>()
         : null
-    if (!fila || !vigencia(fila, ahora).activa)
-      throw new Rechazo(401, 'Para entrar a la comunidad, crea tu cuenta gratis de Hermit.')
+    if (!fila || !vigencia(fila, ahora).activa) throw rechazo(401, 'comunidad.sinCuenta')
   }
   const m =
     (await env.DB.prepare(
@@ -294,13 +294,13 @@ function aviso(
 }
 
 /** La página del feed, con quién eres y los números de la comunidad. */
-async function feed(env: Env, yo: Miembro, url: URL): Promise<FeedComunidad> {
+async function feed(env: Env, yo: Miembro, url: URL, idioma?: Idioma): Promise<FeedComunidad> {
   const categoria = url.searchParams.get('categoria') ?? ''
   const antes = url.searchParams.get('antes') ?? ''
   const donde: string[] = []
   const valores: (string | number)[] = []
   if (categoria) {
-    if (!CATEGORIAS.includes(categoria as CategoriaComunidad)) throw new Rechazo(400, 'Esa sección no existe.')
+    if (!CATEGORIAS.includes(categoria as CategoriaComunidad)) throw rechazo(400, 'comunidad.seccionDesconocida')
     donde.push('categoria = ?')
     valores.push(categoria)
   }
@@ -334,7 +334,7 @@ async function feed(env: Env, yo: Miembro, url: URL): Promise<FeedComunidad> {
     miembros: n.miembros,
     activos: n.activos,
     avisos: n.avisos,
-    roadmap: await roadmap(env, yo),
+    roadmap: await roadmap(env, yo, idioma),
     publicaciones: await armar(env, yo, filas.slice(0, PAGINA)),
     mas: filas.length > PAGINA
   }
@@ -404,7 +404,7 @@ async function abrir(
   id: string
 ): Promise<{ publicacion: PublicacionComunidad; comentarios: ComentarioComunidad[] }> {
   const f = await env.DB.prepare('SELECT * FROM publicaciones WHERE id = ?').bind(id).first<Guardada>()
-  if (!f || !laVe(f, yo)) throw new Rechazo(404, 'Esa publicación ya no existe.')
+  if (!f || !laVe(f, yo)) throw rechazo(404, 'comunidad.sinPublicacion')
   const [todos, gustan] = await env.DB.batch([
     env.DB.prepare(`SELECT * FROM comentarios WHERE publicacion = ? ORDER BY creada LIMIT ${MAX_COMENTARIOS}`).bind(id),
     env.DB.prepare(
@@ -457,8 +457,8 @@ function texto(valor: unknown, max: number): string {
 
 function categoriaDe(valor: unknown, yo: Miembro): CategoriaComunidad {
   const c = String(valor ?? '') as CategoriaComunidad
-  if (!CATEGORIAS.includes(c)) throw new Rechazo(400, 'Elige en qué sección va.')
-  if (c === 'anuncios' && !esCreador(yo)) throw new Rechazo(403, 'En Anuncios solo publica el creador de Hermit.')
+  if (!CATEGORIAS.includes(c)) throw rechazo(400, 'comunidad.eligeSeccion')
+  if (c === 'anuncios' && !esCreador(yo)) throw rechazo(403, 'comunidad.anunciosSoloCreador')
   return c
 }
 
@@ -493,7 +493,7 @@ export const fotosDeComentario = (valor: unknown): Adjunto[] =>
 
 /** Sin nombre no se publica ni se comenta: así nadie es «alguien». */
 function sinNombre(yo: Miembro) {
-  if (!yo.nombre) throw new Rechazo(400, 'Antes, dinos cómo te llamas: así te ven los demás.')
+  if (!yo.nombre) throw rechazo(400, 'comunidad.dinosTuNombre')
 }
 
 async function publicar(env: Env, yo: Miembro, c: Record<string, unknown>): Promise<PublicacionComunidad> {
@@ -502,9 +502,9 @@ async function publicar(env: Env, yo: Miembro, c: Record<string, unknown>): Prom
   const titulo = texto(c.titulo, 140)
   const cuerpoTexto = texto(c.texto, 20_000)
   const adjuntos = adjuntosDe(c.adjuntos)
-  if (!titulo && !cuerpoTexto && !adjuntos.length) throw new Rechazo(400, 'Escribe algo o agrega una imagen.')
+  if (!titulo && !cuerpoTexto && !adjuntos.length) throw rechazo(400, 'comunidad.publicacionVacia')
   if (!esCreador(yo) && !(await cupo(env, yo.id, 'publicaciones', AL_DIA.publicaciones)))
-    throw new Rechazo(429, `Ya publicaste ${AL_DIA.publicaciones} veces hoy. Mañana sigues.`)
+    throw rechazo(429, 'comunidad.topePublicaciones', String(AL_DIA.publicaciones), AL_DIA.publicaciones)
   const ahora = new Date().toISOString()
   const f: Guardada = {
     id: nuevoId(),
@@ -545,16 +545,15 @@ async function cambiar(env: Env, yo: Miembro, f: Guardada, c: Record<string, unk
   const creador = esCreador(yo)
   const contenido =
     c.titulo !== undefined || c.texto !== undefined || c.adjuntos !== undefined || c.categoria !== undefined
-  if (contenido && !suya && !creador) throw new Rechazo(403, 'Solo quien la escribió puede cambiarla.')
-  if ((c.fijada !== undefined || c.estado !== undefined) && !creador)
-    throw new Rechazo(403, 'Eso solo lo hace el creador de Hermit.')
+  if (contenido && !suya && !creador) throw rechazo(403, 'comunidad.soloQuienPublico')
+  if ((c.fijada !== undefined || c.estado !== undefined) && !creador) throw rechazo(403, 'comunidad.soloCreador')
   const nueva: Guardada = { ...f }
   if (c.categoria !== undefined) nueva.categoria = categoriaDe(c.categoria, yo)
   if (c.titulo !== undefined) nueva.titulo = texto(c.titulo, 140)
   if (c.texto !== undefined) nueva.texto = texto(c.texto, 20_000)
   if (c.adjuntos !== undefined) nueva.adjuntos = JSON.stringify(adjuntosDe(c.adjuntos))
   if (contenido && !nueva.titulo && !nueva.texto && nueva.adjuntos === '[]')
-    throw new Rechazo(400, 'No puede quedar vacía: bórrala.')
+    throw rechazo(400, 'comunidad.noQuedaVacia')
   if (contenido) nueva.editada = new Date().toISOString()
   if (c.fijada !== undefined) nueva.fijada = c.fijada ? 1 : 0
   if (c.estado !== undefined) nueva.estado = c.estado === 'haciendo' || c.estado === 'hecha' ? c.estado : null
@@ -576,7 +575,7 @@ async function cambiar(env: Env, yo: Miembro, f: Guardada, c: Record<string, unk
 }
 
 async function borrar(env: Env, yo: Miembro, f: Guardada): Promise<{ ok: true }> {
-  if (f.autor !== yo.id && !esCreador(yo)) throw new Rechazo(403, 'Solo quien la escribió puede borrarla.')
+  if (f.autor !== yo.id && !esCreador(yo)) throw rechazo(403, 'comunidad.soloQuienPublicoBorra')
   const suyos = 'SELECT id FROM comentarios WHERE publicacion = ?'
   const fotos = await llavesDeComentarios(env, 'SELECT adjuntos FROM comentarios WHERE publicacion = ?', f.id)
   await env.DB.batch([
@@ -635,9 +634,9 @@ async function comentar(env: Env, yo: Miembro, f: Guardada, c: Record<string, un
   sinNombre(yo)
   const t = texto(c.texto, 5000)
   const fotos = fotosDeComentario(c.adjuntos)
-  if (!t && !fotos.length) throw new Rechazo(400, 'Escribe tu comentario o agrega una imagen.')
+  if (!t && !fotos.length) throw rechazo(400, 'comunidad.comentarioVacio')
   if (!esCreador(yo) && !(await cupo(env, yo.id, 'comentarios', AL_DIA.comentarios)))
-    throw new Rechazo(429, 'Ya comentaste mucho hoy. Mañana sigues.')
+    throw rechazo(429, 'comunidad.topeComentarios')
   let padre: ComentarioGuardado | null = null
   if (c.responde) {
     padre = ID.test(String(c.responde))
@@ -645,7 +644,7 @@ async function comentar(env: Env, yo: Miembro, f: Guardada, c: Record<string, un
           .bind(String(c.responde), f.id)
           .first<ComentarioGuardado>()
       : null
-    if (!padre) throw new Rechazo(404, 'El comentario al que respondes ya no existe.')
+    if (!padre) throw rechazo(404, 'comunidad.sinRespondido')
   }
   const ahora = new Date().toISOString()
   const id = nuevoId()
@@ -683,7 +682,7 @@ async function llavesDeComentarios(env: Env, sql: string, ...valores: string[]):
 
 /** Un comentario y, si es de primer nivel, sus respuestas, con sus imágenes. */
 async function borrarComentario(env: Env, yo: Miembro, c: ComentarioGuardado): Promise<{ ok: true }> {
-  if (c.autor !== yo.id && !esCreador(yo)) throw new Rechazo(403, 'Solo quien lo escribió puede borrarlo.')
+  if (c.autor !== yo.id && !esCreador(yo)) throw rechazo(403, 'comunidad.soloQuienComentoBorra')
   const ellos = 'SELECT id FROM comentarios WHERE id = ? OR responde = ?'
   const fotos = await llavesDeComentarios(
     env,
@@ -712,11 +711,10 @@ async function reportar(
   x: { id: string; autor: string; publicacion?: string },
   c: Record<string, unknown>
 ): Promise<{ ok: true }> {
-  if (x.autor === yo.id) throw new Rechazo(400, 'No puedes reportar lo tuyo: bórralo.')
+  if (x.autor === yo.id) throw rechazo(400, 'comunidad.reportarLoTuyo')
   const motivo = texto(c.motivo, 300)
-  if (!motivo) throw new Rechazo(400, 'Dinos por qué lo reportas.')
-  if (!(await cupo(env, yo.id, 'reportes', AL_DIA.reportes)))
-    throw new Rechazo(429, 'Ya reportaste mucho hoy. Si algo es grave, escríbele al creador.')
+  if (!motivo) throw rechazo(400, 'comunidad.faltaMotivo')
+  if (!(await cupo(env, yo.id, 'reportes', AL_DIA.reportes))) throw rechazo(429, 'comunidad.topeReportes')
   const puesto = await env.DB.prepare(
     'INSERT INTO reportes (objeto, miembro, motivo, creado) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING'
   )
@@ -752,7 +750,7 @@ async function revisada(
   tabla: 'publicaciones' | 'comentarios',
   id: string
 ): Promise<{ ok: true }> {
-  if (!esCreador(yo)) throw new Rechazo(403, 'Eso solo lo hace el creador de Hermit.')
+  if (!esCreador(yo)) throw rechazo(403, 'comunidad.soloCreador')
   await env.DB.batch([
     env.DB.prepare('DELETE FROM reportes WHERE objeto = ?').bind(id),
     env.DB.prepare(`UPDATE ${tabla} SET reportes = 0 WHERE id = ?`).bind(id)
@@ -764,7 +762,8 @@ async function revisada(
 async function avisos(
   env: Env,
   yo: Miembro,
-  soloCuenta: boolean
+  soloCuenta: boolean,
+  idioma?: Idioma
 ): Promise<{ avisos?: AvisoComunidad[]; sinLeer: number }> {
   const cuenta = env.DB.prepare('SELECT COUNT(*) AS n FROM avisos WHERE para = ? AND leido = 0').bind(yo.id)
   if (soloCuenta) return { sinLeer: (await cuenta.first<{ n: number }>())?.n ?? 0 }
@@ -801,7 +800,7 @@ async function avisos(
       tipo: a.tipo,
       de: autores.get(a.de) ?? { id: a.de, nombre: '' },
       publicacion: a.publicacion,
-      sobre: a.titulo || (a.ptexto ?? '').slice(0, 80) || 'una publicación',
+      sobre: a.titulo || (a.ptexto ?? '').slice(0, 80) || textos(idioma).unaPublicacion,
       ...(a.comentario ? { comentario: a.comentario } : {}),
       ...(a.texto ? { texto: a.texto } : {}),
       creado: a.creado,
@@ -813,14 +812,13 @@ async function avisos(
 
 async function perfil(env: Env, yo: Miembro, c: Record<string, unknown>): Promise<Autor> {
   const nombre = c.nombre === undefined ? yo.nombre : texto(c.nombre, 40).replace(/\s+/g, ' ')
-  if (!nombre) throw new Rechazo(400, 'Escribe tu nombre.')
+  if (!nombre) throw rechazo(400, 'comunidad.escribeTuNombre')
   let foto = yo.foto
   if (c.foto !== undefined) {
     foto = typeof c.foto === 'string' && LLAVE.test(c.foto) && IMAGEN.test(c.foto) ? c.foto : null
-    if (c.foto && !foto) throw new Rechazo(400, 'La foto debe ser una imagen.')
+    if (c.foto && !foto) throw rechazo(400, 'comunidad.fotoNoEsImagen')
   }
-  if (c.creditos === true && yo.insignia !== 'fundador')
-    throw new Rechazo(403, 'Los créditos de la página son de los Fundadores.')
+  if (c.creditos === true && yo.insignia !== 'fundador') throw rechazo(403, 'comunidad.creditosFundadores')
   const creditos = c.creditos === undefined ? yo.creditos : c.creditos === true ? 1 : 0
   await env.DB.prepare('UPDATE miembros SET nombre = ?, foto = ?, creditos = ? WHERE id = ?')
     .bind(nombre, foto, creditos, yo.id)
@@ -830,14 +828,18 @@ async function perfil(env: Env, yo: Miembro, c: Record<string, unknown>): Promis
 }
 
 /** La votación del roadmap, como la ve `yo`: los votos de cada meta (el de un Fundador vale dos) y el suyo. */
-async function roadmap(env: Env, yo: Miembro): Promise<RoadmapComunidad> {
+async function roadmap(env: Env, yo: Miembro, idioma?: Idioma): Promise<RoadmapComunidad> {
   const { results } = await env.DB.prepare(
     `SELECT v.miembro, v.meta, ${INSIGNIA} FROM votos v JOIN miembros m ON m.id = v.miembro`
   ).all<{ miembro: string; meta: string; insignia: string | null }>()
   const votos = new Map<string, number>()
   for (const v of results) votos.set(v.meta, (votos.get(v.meta) ?? 0) + (v.insignia === 'fundador' ? 2 : 1))
   const mio = results.find((v) => v.miembro === yo.id)?.meta
-  return { metas: METAS.map((m) => ({ ...m, votos: votos.get(m.id) ?? 0 })), ...(mio ? { mio } : {}) }
+  const titulos = textos(idioma).metas
+  return {
+    metas: METAS.map(({ id, ...m }) => ({ id, titulo: titulos[id], ...m, votos: votos.get(id) ?? 0 })),
+    ...(mio ? { mio } : {})
+  }
 }
 
 /** Los nombres de los Fundadores que pidieron salir en los créditos de myhermit.vercel.app, del primero al último. */
@@ -852,13 +854,16 @@ export async function creditos(env: Env): Promise<string[]> {
 function aceptar(contentType: string, bytes: number): { tipo: 'imagen' | 'video'; llave: string; contentType: string } {
   const ct = contentType.split(';')[0].trim().toLowerCase()
   const t = TIPOS[ct]
-  if (!t) throw new Rechazo(415, 'Solo se suben imágenes (PNG, JPG, WebP, GIF) y videos (MP4, WebM, MOV).')
-  if (!bytes) throw new Rechazo(411, 'Falta el tamaño del archivo.')
+  if (!t) throw rechazo(415, 'comunidad.tipoDeArchivo')
+  if (!bytes) throw rechazo(411, 'comunidad.faltaTamano')
   if (bytes > PESO[t.tipo])
-    throw new Rechazo(413, `${t.tipo === 'video' ? 'El video' : 'La imagen'} pesa más de ${pesoLegible(PESO[t.tipo])}.`)
+    throw rechazo(
+      413,
+      t.tipo === 'video' ? 'comunidad.videoPesado' : 'comunidad.imagenPesada',
+      `${PESO[t.tipo] / 1024 ** 2} MB`
+    )
   return { tipo: t.tipo, llave: `${letras(20).toLowerCase()}.${t.ext}`, contentType: ct }
 }
-const pesoLegible = (b: number) => `${b / 1024 ** 2} MB`
 const metadatos = (contentType: string) => ({
   httpMetadata: { contentType, cacheControl: 'public, max-age=31536000, immutable' }
 })
@@ -867,14 +872,14 @@ const metadatos = (contentType: string) => ({
 async function subir(req: Request, env: Env): Promise<{ llave: string; url: string }> {
   const bytes = Number(req.headers.get('content-length'))
   const a = aceptar(req.headers.get('content-type') ?? '', bytes)
-  if (!req.body) throw new Rechazo(411, 'Falta el archivo.')
+  if (!req.body) throw rechazo(411, 'comunidad.faltaArchivo')
   await env.DESCARGAS.put(`comunidad/${a.llave}`, req.body, metadatos(a.contentType))
   return { llave: a.llave, url: urlDe(env, a.llave) }
 }
 
 async function servirArchivo(req: Request, env: Env, llave: string): Promise<Response> {
   const cabeza = LLAVE.test(llave) ? await env.DESCARGAS.head(`comunidad/${llave}`) : null
-  if (!cabeza) throw new Rechazo(404, 'No existe')
+  if (!cabeza) throw rechazo(404, 'comunidad.noExiste')
   return servir(req, env, `comunidad/${llave}`, cabeza.size, {
     'content-type': cabeza.httpMetadata?.contentType ?? 'application/octet-stream',
     'cache-control': 'public, max-age=31536000, immutable'

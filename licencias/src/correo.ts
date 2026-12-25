@@ -1,35 +1,36 @@
 /**
  * Los correos del cobro: la clave al confirmarse el primer pago (`bienvenida`), los avisos de cobro, la cuenta gratis y
  * la cancelación. Salen por Resend o, si falla o no hay llave, por la Gmail API de la cuenta de soporte, con la misma
- * plantilla y el pie de quién vende (`PROVEEDOR`). Las fechas y las cifras, en el idioma de la app (`IDIOMA`).
+ * plantilla y el pie de quién vende. Todo, también las fechas y las cifras, en el idioma de la fila (`textos.ts`).
  */
 import { type Env, escapar, type Fila } from './comun.ts'
-
-/** Quién vende, al pie de cada correo (Ley N.º 453, de Bolivia): su nombre, domicilio y contacto están en los términos de la página, no aquí. */
-/** El idioma de las fechas y cifras de los correos: el mismo que la app (`shared/idioma.ts`). */
-export const IDIOMA = 'es-419'
-const PROVEEDOR = 'Hermit, de luchodev · Quién vende, su domicilio y su contacto: https://myhermit.vercel.app/terminos'
+import { textos } from './textos.ts'
 
 /** La clave y cómo empezar, al confirmarse el primer pago. `manual`: cobrado a mano (QR), no por PayPal. */
 export function bienvenida(env: Env, f: Fila, medio: 'paypal' | 'manual' = 'paypal') {
-  return correo(env, f.email, `Tu clave de Hermit: ${f.clave}`, [
-    'Hola:',
-    medio === 'paypal'
-      ? 'PayPal confirmó tu pago: gracias por apoyar a Hermit. Guarda este correo, es donde queda tu clave.'
-      : 'Confirmamos tu pago: gracias por apoyar a Hermit. Guarda este correo, es donde queda tu clave.',
-    `Tu clave: ${f.clave}`,
-    `Pégala en Hermit, en Opciones, y deja de salirte el recordatorio. Si aún no la tienes, descárgala en ${env.ORIGEN}/descargar (Mac: ${env.ORIGEN}/descargar?so=mac; Linux: ${env.ORIGEN}/descargar?so=linux). La clave sirve en dos computadoras a la vez.`,
-    'Hermit trabaja con tu propia cuenta de IA (Claude, ChatGPT, Gemini, Devin y más), que pagas aparte a su proveedor. Si tienes dudas, responde a este correo.'
-  ])
+  const { hola, bienvenida: t, tuCuentaDeIA } = textos(f.idioma).correos
+  return correo(
+    env,
+    f.email,
+    t.asunto(f.clave),
+    [hola, t[medio], t.clave(f.clave), t.pegala(env.ORIGEN), tuCuentaDeIA],
+    f.idioma
+  )
 }
 
 /**
  * Manda un correo. Prueba Resend si hay llave y, si falla o no la hay, la Gmail API de la cuenta de soporte
  * (`correoGmail`): así los correos salen aunque el dominio de Resend no esté verificado. `false` si no hay
- * ninguna de las dos cuentas: se anota y no se marca como enviado.
+ * ninguna de las dos cuentas: se anota y no se marca como enviado. `idioma`, el del pie.
  */
-export async function correo(env: Env, para: string, asunto: string, parrafos: string[]): Promise<boolean> {
-  const metodos: ((env: Env, para: string, asunto: string, parrafos: string[]) => Promise<boolean>)[] = []
+export async function correo(
+  env: Env,
+  para: string,
+  asunto: string,
+  parrafos: string[],
+  idioma?: string
+): Promise<boolean> {
+  const metodos: (typeof correoResend)[] = []
   if (env.RESEND_API_KEY) metodos.push(correoResend)
   if (env.GOOGLE_REFRESH_TOKEN && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_EMAIL_ADDRESS)
     metodos.push(correoGmail)
@@ -40,7 +41,7 @@ export async function correo(env: Env, para: string, asunto: string, parrafos: s
   let ultimo: unknown
   for (const metodo of metodos) {
     try {
-      if (await metodo(env, para, asunto, parrafos)) return true
+      if (await metodo(env, para, asunto, parrafos, idioma)) return true
     } catch (e) {
       ultimo = e
       console.error(`Correo por ${metodo.name} falló:`, e instanceof Error ? e.message : e)
@@ -49,9 +50,12 @@ export async function correo(env: Env, para: string, asunto: string, parrafos: s
   throw ultimo
 }
 
-/** El texto y el HTML del correo: los párrafos y el pie (`PROVEEDOR · correo de respuesta`). */
-export function cuerpoCorreo(env: Env, parrafos: string[]): { texto: string; html: string } {
-  const pie = `${PROVEEDOR} · ${env.CORREO_RESPUESTA}`
+/**
+ * El texto y el HTML del correo: los párrafos y el pie de quién vende, con el correo de respuesta. El pie es de la Ley
+ * N.º 453, de Bolivia: su nombre, domicilio y contacto están en los términos de la página, no aquí.
+ */
+export function cuerpoCorreo(env: Env, parrafos: string[], idioma?: string): { texto: string; html: string } {
+  const pie = `${textos(idioma).correos.pie} · ${env.CORREO_RESPUESTA}`
   const texto = [...parrafos, '', pie].join('\n\n')
   // Tablas e estilos en línea: es lo que entienden todos los clientes de correo. Una columna fluida = responsive.
   const html = `<!doctype html>
@@ -79,8 +83,14 @@ function enlazar(p: string): string {
 }
 
 /** Manda un correo con Resend. */
-async function correoResend(env: Env, para: string, asunto: string, parrafos: string[]): Promise<boolean> {
-  const { texto, html } = cuerpoCorreo(env, parrafos)
+async function correoResend(
+  env: Env,
+  para: string,
+  asunto: string,
+  parrafos: string[],
+  idioma?: string
+): Promise<boolean> {
+  const { texto, html } = cuerpoCorreo(env, parrafos, idioma)
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     // Resend pide un User-Agent, y el fetch de un Worker no manda ninguno.
@@ -98,6 +108,7 @@ async function correoResend(env: Env, para: string, asunto: string, parrafos: st
       html
     })
   })
+  // texto-fijo: va al registro del Worker
   if (!r.ok) throw new Error(`Resend respondió ${r.status}: ${(await r.text()).slice(0, 200)}`)
   return true
 }
@@ -122,6 +133,7 @@ async function accesoGmail(env: Env): Promise<string> {
   try {
     j = JSON.parse(texto)
   } catch {}
+  // texto-fijo: va al registro del Worker
   if (!r.ok || !j.access_token) throw new Error(`Google no dio acceso (${r.status}): ${j.error ?? texto.slice(0, 120)}`)
   tokenGmail = { valor: j.access_token, hasta: Date.now() + ((j.expires_in ?? 3600) - 60) * 1000 }
   return j.access_token
@@ -150,8 +162,14 @@ export function base64Mime(datos: Uint8Array | string): string {
  * Manda un correo con la Gmail API desde la cuenta de soporte (`GOOGLE_EMAIL_ADDRESS`), por OAuth2: no hace falta
  * dominio verificado. Sale como multipart/alternative (texto + HTML), la misma plantilla que Resend.
  */
-async function correoGmail(env: Env, para: string, asunto: string, parrafos: string[]): Promise<boolean> {
-  const { texto, html } = cuerpoCorreo(env, parrafos)
+async function correoGmail(
+  env: Env,
+  para: string,
+  asunto: string,
+  parrafos: string[],
+  idioma?: string
+): Promise<boolean> {
+  const { texto, html } = cuerpoCorreo(env, parrafos, idioma)
   const limite = 'hermit-correo'
   const mime = [
     `From: Hermit <${env.GOOGLE_EMAIL_ADDRESS}>`,
@@ -180,16 +198,22 @@ async function correoGmail(env: Env, para: string, asunto: string, parrafos: str
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ raw: base64Url(mime) })
   })
+  // texto-fijo: va al registro del Worker
   if (!r.ok) throw new Error(`Gmail respondió ${r.status}: ${(await r.text()).slice(0, 200)}`)
   return true
 }
 
-/** «21 de noviembre de 2026», en la hora de La Paz. */
-export function fecha(iso: string): string {
-  return new Date(iso).toLocaleDateString(IDIOMA, {
+/** «21 de noviembre de 2026» o «November 21, 2026», en la hora de La Paz. */
+export function fecha(iso: string, idioma = 'es-419'): string {
+  return new Date(iso).toLocaleDateString(idioma, {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
     timeZone: 'America/La_Paz'
   })
+}
+
+/** «50 USD»: lo que cuesta un apoyo, con su moneda. */
+export function importe(f: Pick<Fila, 'monto' | 'moneda' | 'idioma'>): string {
+  return `${f.monto.toLocaleString(f.idioma ?? 'es-419')} ${f.moneda}`
 }
