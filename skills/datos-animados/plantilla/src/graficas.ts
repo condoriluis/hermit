@@ -524,8 +524,10 @@ export function linea(g: Linea, f: number, l: Letra, rotulo: (k: string) => stri
 
   // El nombre y la cifra de cada protagonista van en la punta de su línea, sin taparse.
   const conPunta = series.filter((s) => s.color >= 0 && s.punta && dentro(s.punta[0]));
-  const altoRotulo = tRotulo * 2.5;
-  const ys = separa(conPunta.map((s) => ({ y: s.punta?.[1] ?? 0, h: altoRotulo })), y0 - 10, y0 + alto + 10);
+  // Un nombre largo va en dos renglones, entero, antes que cortarse.
+  const nombres = conPunta.map((s) => encaja(rotulo(`fila:${s.id}`), der - 22, tRotulo, 2, l));
+  const altos = nombres.map((r) => tRotulo * 2.5 + (r.renglones.length - 1) * r.tam * 1.12);
+  const ys = separa(conPunta.map((s, i) => ({ y: s.punta?.[1] ?? 0, h: altos[i] })), y0 - 10, y0 + alto + 10);
   // Todos a la derecha de la punta más adelantada: el nombre de una línea que se quedó sin dato no pisa a las otras.
   const xR = Math.min(Math.max(x0, ...conPunta.map((s) => s.punta?.[0] ?? 0)) + 20, x0 + w + 20);
   const rotulos = conPunta.map((s, i) => ({
@@ -534,8 +536,11 @@ export function linea(g: Linea, f: number, l: Letra, rotulo: (k: string) => stri
     x: xR,
     y: ys[i],
     w: der - 22,
-    h: altoRotulo,
-    tam: tRotulo,
+    h: altos[i],
+    ...nombres[i],
+    tamCifra: tRotulo * (s.cifra ? 1.15 : 1),
+    yNombre: ys[i] - altos[i] / 2 + tRotulo * 1.07,
+    yCifra: ys[i] + altos[i] / 2 - tRotulo * 0.23,
     alfa: s.alfa,
     cifra: s.cifra,
   }));
