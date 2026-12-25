@@ -162,6 +162,64 @@ momentos = [{**m, "t0": k * 4.0, "t1": k * 4.0 + 4} for k, m in enumerate(moment
 archivos = [[p / (i.get("foto") or i["clip"]) for i in D.archivos_de(m)] for m in momentos]
 D.armar(momentos, archivos, p, "vertical", {"letra": "cartel", "color": "oxido", "trama": "papel"}, {}, 20.0)
 `
+  },
+  'video-top': {
+    archivos: {
+      'material/a.jpg': 'foto a',
+      'material/b.mp4': 'clip b',
+      'material/c.jpg': 'foto c',
+      'public/assets/top/tokens.css': ''
+    },
+    codigo: `
+sys.path.insert(0, sys.argv[1] + "/video-top/components")
+import director
+p = Path(sys.argv[2])
+escenas = [
+  {"palabra": "hola", "material": [{"foto": "material/a.jpg"}, {"clip": "material/b.mp4", "velocidad": 0.6}], "t0": 0.0, "t1": 3.0},
+  {"palabra": "luego", "titular": "Luego", "material": [{"foto": "material/c.jpg"}], "t0": 3.0, "t1": 5.0},
+  {"palabra": "nada", "titular": "Sin foto", "t0": 5.0, "t1": 6.0},
+  {"palabra": "fin", "material": [{"foto": "material/a.jpg"}], "t0": 6.0, "t1": 8.0}]
+archivos = [[p / (i.get("foto") or i["clip"]) for i in e.get("material") or []] for e in escenas]
+director.armar(escenas, archivos, p, 1080, 1920, 8.0, audio=None)
+`
+  },
+  'video-crimen': {
+    archivos: {
+      'material/a.jpg': 'foto a',
+      'material/b.mp4': 'clip b',
+      'material/c.jpg': 'foto c',
+      'public/assets/crimen/tokens.css': ''
+    },
+    codigo: `
+sys.path.insert(0, sys.argv[1] + "/video-crimen/components")
+import director
+p = Path(sys.argv[2])
+escenas = [
+  {"palabra": "hola", "material": [{"foto": "material/a.jpg", "pie": "Lo de antes"}, {"clip": "material/b.mp4", "velocidad": 0.6}], "t0": 0.0, "t1": 3.0},
+  {"palabra": "luego", "titular": "Luego", "material": [{"foto": "material/c.jpg"}], "t0": 3.0, "t1": 5.0},
+  {"palabra": "nada", "titular": "Sin foto", "t0": 5.0, "t1": 6.0},
+  {"palabra": "fin", "material": [{"foto": "material/a.jpg"}], "t0": 6.0, "t1": 8.0}]
+archivos = [[p / (i.get("foto") or i["clip"]) for i in e.get("material") or []] for e in escenas]
+director.armar(escenas, archivos, p, 1080, 1920, 8.0, audio=None)
+`
+  },
+  'video-politica': {
+    archivos: {
+      'material/a.jpg': 'foto a',
+      'material/b.mp4': 'clip b',
+      'material/c.jpg': 'foto c',
+      'public/assets/politica/tokens.css': ''
+    },
+    codigo: `
+sys.path.insert(0, sys.argv[1] + "/video-politica/components")
+import director
+p = Path(sys.argv[2])
+escenas = [
+  {"tipo": "imagen", "palabra": "hola", "imagen": "material/a.jpg", "t0": 0.0, "t1": 3.0},
+  {"tipo": "imagen", "palabra": "luego", "imagen": "material/c.jpg", "t0": 3.0, "t1": 6.0},
+  {"tipo": "imagen", "palabra": "fin", "imagen": "material/a.jpg", "t0": 6.0, "t1": 8.0}]
+director.armar(escenas, p, 1080, 1920, 8.0, audio=None)
+`
   }
 }
 function armar(estilo: string, conRegla: boolean): Edicion {
@@ -189,7 +247,7 @@ for (const estilo of Object.keys(ARMAR)) {
 
   test(`${estilo}: cada foto y cada clip tiene su hueco, y cambiarlo solo cambia eso`, () => {
     const d = armar(estilo, true)
-    const DE = /material\/[em]\d/
+    const DE = /material\/([em]\d|i-)/
     // Un documento fotografiado de la Historia real no se cambia: su frase está marcada en ese papel.
     const fijo = (c: Capa) => /his-original/.test(c.html ?? '')
     const material = [...d.clips, ...d.videos].filter((c) => DE.test(c.html ?? c.src ?? '') && !fijo(c))
@@ -494,7 +552,10 @@ test('un clip del estilo que no saca nada desde su principio para el render, com
   await assert.rejects(sacar('video-base', dir), /no salieron cuadros|ffmpeg/)
 })
 
-for (const estilo of ['publicidad', 'video-reddit', 'video-base']) {
+for (const estilo of [
+  ...['publicidad', 'video-reddit', 'video-base'],
+  ...['video-top', 'video-crimen', 'video-politica', 'video-documental']
+]) {
   test(`${estilo}: un clip que ya se acabó deja su último cuadro aunque FFmpeg dé error por no sacar nada`, {
     skip: sinFalso
   }, async () => {

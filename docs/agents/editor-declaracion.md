@@ -290,11 +290,12 @@ a sus componentes (`textosConCapas`).
   narradas tiene salida (su fundido); Publicidad, Misterio y Crimen, el top y Política no tienen ninguna en sus capas
   editables (sus textos se cortan con su tramo), así que alargarlas o acortarlas no corre nada.
 
-### Cambiar el material (issue 662)
+### Cambiar el material (issues 662 y 667)
 
-En Publicidad, la Historia narrada y la Historia real, la persona pone su foto o su clip donde va uno del estilo, desde
-el inspector. El sitio, el tramo, el filtro y la cámara siguen siendo del estilo; ella elige el archivo, qué parte se ve
-y, en un clip, desde qué segundo. En un sitio de foto solo va una foto; en uno de clip, un clip o una foto.
+En Publicidad, la Historia narrada, la Historia real, Misterio y Crimen, el top, Política, el Documental y «Video con tu
+material», la persona pone su foto o su clip donde va uno del estilo, desde el inspector. El sitio, el tramo, el filtro
+y la cámara siguen siendo del estilo; ella elige el archivo, qué parte se ve y, en un clip, desde qué segundo. En un
+sitio de foto solo va una foto; en uno de clip, un clip o una foto.
 
 - **El hueco.** El director marca con `hueco` la capa que lleva un archivo suyo (y su `<img>`, con `data-hueco`), y
   `src/edicion.json` lleva `huecos`: `{"<id>": {"tipo": "foto"|"clip", "ref", "fuente"}}`. Los arma `con_huecos` de
@@ -331,8 +332,32 @@ y, en un clip, desde qué segundo. En un sitio de foto solo va una foto; en uno 
 
 **Sumar un estilo:** copiar `material.ts` a su plantilla (es la misma en todas; un test lo comprueba), usar
 `conMaterial` y `sinPerdidos` como `Publicidad.tsx`, marcar los huecos en su director, y llamar a `plantilla.al_dia` y
-`cambiados.al_dia`. Faltan los demás estilos del motor (issue 667); El Diff no se toca, y en los de clips cada escena ya se
-cambia entera.
+`cambiados.al_dia`.
+
+Lo propio de cada estilo:
+
+- **Misterio y Crimen:** el pie de la foto va en su capa de `texto`, editable, sobre el grano y la viñeta; dentro de la
+  foto hablaría de la que ya no está. Se declara la última, para que los ids de las demás capas sean los de siempre.
+- **Política:** solo fotos; el estilo no lleva clips.
+- **Documental:** solo lo que va a cuadro completo, solo o en serie. Las paredes, los trípticos, las tarjetas, las ráfagas,
+  las páginas, los posts, los logos y los recortes, no. El color va quemado en el archivo del estilo, así que cada hueco
+  lleva su `look` y la plantilla se lo da al archivo del usuario al dibujarlo (`tratamiento.ts`: filtros SVG con las
+  cuentas de `ev1_treat.py` y `ev1_clip.py`, y la viñeta como máscara). No se copian el grano de `archive`, la trama de
+  puntos ni `recolor`. Las capas que dibujan la entrada llevan `entrada` con su hueco: el mosaico enseña la foto nueva; el
+  glitch, y el mosaico de un clip por otro clip, se quitan, y se entra en corte seco.
+- **«Video con tu material»:** todas las fotos y los videos, también los del collage. Sus capas son componentes de React:
+  `montaje.json` lleva `material` (una fila por sitio) y `huecos`, y `conMaterial` lee esas filas como si fueran clips. El
+  hueco sale del archivo del usuario, no de su copia en `public/media/`. No tiene palabras que anclen: el momento es el
+  título de la escena o, sin él, su lugar en el plan.
+
+Los que no lo tienen, y por qué:
+
+- **Reel de comedia:** la foto y la pose recortada del usuario son una sola escena, compuesta a medida: cada pose se coloca
+  sobre lo que hay en ese fondo, y con otro quedaría en el aire.
+- **Video explicativo y Stickman:** las imágenes son texturas y recortes dentro de un mundo 3D, no una capa con su tramo.
+- **Datos animados:** lo que se ve son gráficas dibujadas de una tabla; no hay una foto ni un clip que cambiar.
+- **Los de clips** (Clips y Frutinovela): cada escena es el clip, y ya se cambia entera en el Editor.
+- **El Diff:** su plantilla la afina el usuario a mano y no se toca desde aquí.
 
 ### Las capas de «Video con tu material» (S-PRO-2)
 
@@ -360,8 +385,8 @@ Su plantilla no monta HTML ni usa GSAP: son componentes de React que leen `src/m
   suya queda en `work/`).
 
 Lo que falta para los demás estilos (S-\*-2): leer `capas` en su plantilla con la misma regla y pasar a su director
-`editables=True`. Lo que falta después: cambiar el material (otra fase) y medir de nuevo el tiempo de cada palabra
-de una línea cambiada (hoy se reparte a partes iguales en el tramo de su pieza).
+`editables=True`. Lo que falta después: medir de nuevo el tiempo de cada palabra de una línea cambiada (hoy se reparte a
+partes iguales en el tramo de su pieza).
 
 ### Modos de proyecto
 
