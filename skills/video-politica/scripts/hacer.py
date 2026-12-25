@@ -43,6 +43,8 @@ BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
+import cambiados  # noqa: E402
+import plantilla  # noqa: E402
 from bancos import Falla, es_local, fuentes_md, traer_items  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
@@ -318,6 +320,7 @@ def main() -> None:
     registro: dict = {}
     try:
         for k, e in enumerate(escenas):
+            e["origen"] = e["imagen"]
             e["imagen"] = str(traer_items(PROYECTO, [{"foto": e["imagen"]}], k, mat_dir, registro)[0].relative_to(PROYECTO))
     except Falla as f:
         sys.exit(f"✗ {f}")
@@ -344,8 +347,11 @@ def main() -> None:
     # tiempos de la misma transcripción—, en src/edicion.json. Sin .ass ni post-pase de ffmpeg: out/ queda
     # solo con el mp4 final.
     reloj.paso("edición…")
+    plantilla.al_dia(PROYECTO, SKILL, "Politica.tsx")
     director.armar(escenas_t, PROYECTO, ancho, alto, total, audio="sonido.wav", segmentos=segmentos,
                    sonido=pistas(voz, escenas_t, total))
+    # Las fotos y los clips que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.
+    cambiados.al_dia(PROYECTO)
 
     # 7. El render de Remotion, sin audio como en los demás estilos: los cuadros de cada clip van ya sacados a
     # imágenes (cuadros_render.cjs, --antes), que es varias veces más rápido que OffthreadVideo cuadro a cuadro.

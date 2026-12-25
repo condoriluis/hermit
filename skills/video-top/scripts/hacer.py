@@ -49,6 +49,8 @@ BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
+import cambiados  # noqa: E402
+import plantilla  # noqa: E402
 from bancos import Falla, fuentes_md, revisar_item, traer_items  # noqa: E402
 from pistas import a_public, duracion_wav  # noqa: E402
 from disco import guardar_json  # noqa: E402
@@ -361,10 +363,13 @@ def main() -> None:
     # vivo y de la línea de tiempo (la voz, la música y cada efecto por separado); el audio del video final
     # es la mezcla de arriba, que entra por ffmpeg en el mux.
     reloj.paso("edición…")
+    plantilla.al_dia(PROYECTO, SKILL, "Top.tsx")
     subs = grupos_de_lineas(palabras_tiempo(segmentos, 0.0), ESTILOS_SUB["top"], ancho, alto)
     edicion = director.armar(escenas_t, archivos, PROYECTO, ancho, alto, total, audio=None, subs=subs)
     edicion["sonido"] = pistas(voz, escenas_t, total)
     guardar_json(PROYECTO / "src" / "edicion.json", edicion, indent=None, salto=False)
+    # Las fotos y los clips que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.
+    cambiados.al_dia(PROYECTO)
 
     # 7. El render de Remotion, sin audio como en el documental: los cuadros de cada clip van ya sacados a imágenes
     # (cuadros_render.cjs, --antes), que es varias veces más rápido que OffthreadVideo cuadro a cuadro. La voz y los

@@ -29,7 +29,8 @@ sys.path.append(str(SKILL.parent / "video-base" / "scripts"))  # al final: hacer
 from comp import Comp, esc, fr  # noqa: E402
 from tramos import desde_de, es_clip, velocidad_de  # noqa: E402
 from subtitulos import linea  # noqa: E402
-from declaracion import caja  # noqa: E402
+from bancos import es_local  # noqa: E402
+from declaracion import EM, caja, con_huecos, marca_de  # noqa: E402
 
 # El `look` de escenas.json como filtro CSS del medio de la capa: el equivalente de los filtros ffmpeg del
 # pipeline viejo. `frio` es el de expediente (el de omisión): colores apagados y fríos —saturación y brillo
@@ -81,31 +82,44 @@ def grano(c: Comp, capa_id: str):
          f'x:()=>gsap.utils.random(-40,40),y:()=>gsap.utils.random(-40,40)}},0);')
 
 
-def foto(c: Comp, t0: float, t1: float, src: str, k_global: int, look: str, pie: str = "", W: int = 1080):
+def foto(c: Comp, t0: float, t1: float, src: str, k_global: int, look: str, hueco: str | None = None):
     """
     Una foto a todo cuadro como pieza del expediente: va dentro del marco de evidencia (borde claro y sombra,
     que no se mueve) con el paneo Ken Burns del estilo en la imagen — origen al centro y zoom lento que entra o
     sale (1.0↔1.12, alternando por tramo como el `k_tramo % 2` de `render_tramo`)—. El `<img>` lleva el `look`
-    como su filtro y, si el item trae `pie`, la leyenda del expediente abajo a la izquierda. GSAP empuja el
-    paneo a 30 fps, suave donde `zoompan` era escalonado.
+    como su filtro; su pie va en otra capa (`leyenda`). GSAP empuja el paneo a 30 fps, suave donde `zoompan` era
+    escalonado.
     """
     iid = c.uid("img")
     s0, s1 = (1.0, 1.12) if k_global % 2 == 0 else (1.12, 1.0)
     filtro = f"filter:{look};" if look else ""
-    leyenda = (f'<div class="cri-pie" style="--cri-pie-escala:{W / 1080:.3f}">{esc(pie)}</div>'
-               if pie else "")
-    inner = (f'<div class="cri-evidencia"><div class="cri-fill"><img id="{iid}" src="{esc(src)}" '
-             f'style="transform-origin:50% 50%;{filtro}"></div>{leyenda}</div>{GRANO}')
-    cid = c.clip(t0, t1, inner, 1, pieza="material")
+    inner = (f'<div class="cri-evidencia"><div class="cri-fill"><img id="{iid}"{marca_de(hueco)} src="{esc(src)}" '
+             f'style="transform-origin:50% 50%;{filtro}"></div></div>{GRANO}')
+    cid = c.clip(t0, t1, inner, 1, pieza="material", hueco=hueco)
     grano(c, cid)
     c.at(f'tl.fromTo("#{iid}",{{scale:{s0}}},{{scale:{s1},duration:{fr(t1) - fr(t0):.4f},ease:"none",immediateRender:false}},'
          f'{fr(t0):.4f});')
     return cid
 
 
-def clip(c: Comp, t0: float, t1: float, src: str, desde: float, velocidad: float, look: str):
+def leyenda(c: Comp, t0: float, t1: float, pie: str, W: int):
+    """
+    El `pie` de una foto del expediente, abajo a la izquierda de su marco, en una capa de texto: si el usuario cambia la
+    foto en el Editor, también puede cambiar lo que dice de ella. Va encima del grano y la viñeta. Su caja (`caja`) es el
+    marco sin sus márgenes; la letra lleva 0,08 em entre caracteres, que `EM` no cuenta.
+    """
+    tam = 20 * W / 1080
+    ancho = (W * 0.91 - 6 - 28 - 27) * EM["Courier Prime"] / (EM["Courier Prime"] + 0.08)
+    # El mismo marco de `.cri-evidencia`, sin dibujar: el pie queda donde iba.
+    marco = "position:absolute;inset:4.5%;border:3px solid transparent"
+    c.clip(t0, t1, f'<div style="{marco}"><div class="cri-pie" style="font-size:{tam:.2f}px"'
+                   f'{caja(ancho, tam, "Courier Prime")}>{esc(pie)}</div></div>', 2, pieza="texto")
+
+
+def clip(c: Comp, t0: float, t1: float, src: str, desde: float, velocidad: float, look: str,
+         hueco: str | None = None):
     """Un clip de video con su segundo de entrada, su velocidad (la cámara lenta de `velocidad`) y su `look` en el medio."""
-    vid = c.video(t0, t1, src, desde, 1, velocidad=velocidad, filtro=look, pieza="material")
+    vid = c.video(t0, t1, src, desde, 1, velocidad=velocidad, filtro=look, pieza="material", hueco=hueco)
     grano(c, vid)
     return vid
 
@@ -192,32 +206,39 @@ def armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: in
 
 def _armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: int, alto: int,
           total: float, audio: str | None, subs: list | None, sonido: dict | None) -> dict:
-    # `editables`: la plantilla funde lo que el Editor cambia en la tarjeta del expediente y en cada línea del karaoke
-    # (`public/edicion.json` → `capas`), así que la edición las declara editables. El material no.
+    # `editables`: la plantilla funde lo que el Editor cambia en la tarjeta del expediente, el pie de una foto y cada
+    # línea del karaoke (`public/edicion.json` → `capas`), así que la edición los declara editables. Del material se
+    # cambia su archivo: cada foto y cada clip lleva su hueco (`material` de ese mismo archivo).
     c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, editables=True, cid="cri")
+    material, c.huecos = con_huecos(proyecto, escenas_t, lambda e: e.get("palabra") or e["t0"], es_local, archivos)
+    pies = []
     k_global = 0
     for k, e in enumerate(escenas_t):
         t0, t1 = e["t0"], e["t1"]
         suyos = archivos[k] if k < len(archivos) else []
         es_cita = not suyos
         c.escena(f"Tarjeta {k + 1}" if es_cita else f"Escena {k + 1}", t0, t1)
-        material = e.get("material") or []
         if not suyos:
             # La tarjeta de expediente sobre fondo negro.
             tarjeta(c, k, e, ancho, alto, z=1)
             continue
         look = LOOKS.get(e.get("look") or LOOK_POR_DEFECTO, "")
         slot = (t1 - t0) / len(suyos)
-        for j, (ruta, item) in enumerate(zip(suyos, material)):
+        for j, (ruta, item) in enumerate(zip(suyos, material[k])):
             a = fr(t0 + j * slot)
             b = fr(t1 if j == len(suyos) - 1 else t0 + (j + 1) * slot)
             src = material_public(proyecto, ruta, k, j)
             if es_clip(item):
-                clip(c, a, b, src, desde_de(item), velocidad_de(item), look)
+                clip(c, a, b, src, desde_de(item), velocidad_de(item), look, hueco=item.get("hueco"))
             else:
-                foto(c, a, b, src, k_global, look, pie=str(item.get("pie") or ""), W=ancho)
+                foto(c, a, b, src, k_global, look, hueco=item.get("hueco"))
+                if str(item.get("pie") or "").strip():
+                    pies.append((a, b, str(item["pie"]).strip()))
             k_global += 1
     subtitulos(c, subs or [], ancho, alto)
+    # Al final: las demás capas conservan el id con que el Editor guardó lo que se les cambió.
+    for a, b, pie in pies:
+        leyenda(c, a, b, pie, ancho)
     c.write("src/edicion.json", tokens="public/assets/crimen/tokens.css", audio=audio,
             title="Crimen", sonido=sonido)
     return json.loads((proyecto / "src" / "edicion.json").read_text(encoding="utf-8"))
