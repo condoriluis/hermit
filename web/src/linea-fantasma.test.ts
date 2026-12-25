@@ -37,6 +37,7 @@ export const useRef = (v) => hueco(() => ({ current: v }))
 export const useMemo = (f) => f()
 export const useCallback = (f) => f
 // Solo los de los componentes que se pintan solos: los de la línea de tiempo miden su caja, que aquí no existe.
+export const useSyncExternalStore = (_oir, leer) => leer()
 export const useEffect = (f) => {
   if (['LineaFantasma', 'GuiaSnap'].includes(actual.tipo.name)) hueco(() => ({ fin: f() }))
 }

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { randomUUID } from 'node:crypto'
+import { mensaje } from '../../shared/errores.ts'
 import { textoAHtml } from '../../shared/html.ts'
 import { fechaRitmo } from '../../shared/ritmo.ts'
 import { huella } from '../disco.ts'
@@ -256,13 +257,16 @@ function esperarCodigo(appId: string, state: string, redirectUri: string): Promi
           : process.platform === 'darwin'
             ? ['open', [url]]
             : ['xdg-open', [url]]
-      spawn(cmd, args, { detached: true, stdio: 'ignore' })
-        .on('error', (e) => {
-          clearTimeout(t)
-          server.close()
-          reject(new Error(`No pude abrir el navegador: ${e.message}`))
-        })
-        .unref()
+      const noAbrio = (e: unknown) => {
+        clearTimeout(t)
+        server.close()
+        reject(new Error(`No pude abrir el navegador: ${mensaje(e)}`))
+      }
+      try {
+        spawn(cmd, args, { detached: true, stdio: 'ignore' }).on('error', noAbrio).unref()
+      } catch (e) {
+        noAbrio(e)
+      }
     })
   })
 }

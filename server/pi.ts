@@ -131,7 +131,8 @@ class Rpc {
     cwd: string,
     env: NodeJS.ProcessEnv,
     oir: (e: any) => void,
-    alCerrar: (code: number | null) => void
+    /** Se cerró, o no llegó a arrancar: `motivo` lo dice. */
+    alCerrar: (motivo: string) => void
   ) {
     const c = comandoAgente('pi')
     if (!c) throw new Error('Pi aún no está descargado.')
@@ -158,12 +159,17 @@ class Rpc {
     })
     this.proc.stderr.setEncoding('utf8')
     this.proc.stderr.on('data', (d: string) => (this.errores = (this.errores + d).slice(-2000)))
-    this.proc.on('exit', (code) => {
-      for (const ok of this.esperas.values()) ok({ success: false, error: 'Se cerró Pi.' })
+    const seFue = (error: string, motivo: string) => {
+      for (const ok of this.esperas.values()) ok({ success: false, error })
       this.esperas.clear()
-      alCerrar(code)
+      alCerrar(motivo)
+    }
+    this.proc.on('exit', (code) => seFue('Se cerró Pi.', `Pi se cerró (código ${code}).`))
+    // Con `pid` sí arrancó, y el error es de otra cosa: si se cierra, lo dice `exit`.
+    this.proc.on('error', (e) => {
+      const motivo = `Pi no pudo arrancar: ${e.message}`
+      if (!this.proc.pid) seFue(motivo, motivo)
     })
-    this.proc.on('error', () => {})
     this.proc.stdin.on('error', () => {})
   }
 
@@ -304,7 +310,7 @@ export function startPi(opts: AgentOptions): Adaptador {
     ...(opts.resume ? ['--session', opts.resume] : [])
   ]
   const env = { ...entornoAgente('pi'), HERMIT_MCP: JSON.stringify(mcpHermit(opts.lote, opts.hilo)) }
-  rpc = new Rpc(args, opts.cwd, env, oir, (code) => {
+  rpc = new Rpc(args, opts.cwd, env, oir, (motivo) => {
     const habia = busy
     if (busy) {
       busy = false
@@ -312,7 +318,7 @@ export function startPi(opts: AgentOptions): Adaptador {
         t: 'turn_end',
         at: Date.now(),
         ok: false,
-        error: detenido ? 'lo detuviste' : `Pi se cerró (código ${code}).`,
+        error: detenido ? 'lo detuviste' : motivo,
         caida: !detenido
       })
     }
@@ -320,7 +326,7 @@ export function startPi(opts: AgentOptions): Adaptador {
       cerrado
         ? undefined
         : {
-            error: `Pi se cerró (código ${code}).${rpc.errores ? ` ${rpc.errores.trim().split('\n').pop()}` : ''}`,
+            error: `${motivo}${rpc.errores ? ` ${rpc.errores.trim().split('\n').pop()}` : ''}`,
             turno: habia
           }
     )

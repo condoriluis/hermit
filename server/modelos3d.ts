@@ -2,6 +2,7 @@ import { existsSync, type FSWatcher, readdirSync, readFileSync, statSync, watch 
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, join, normalize, sep } from 'node:path'
 import type { Biblioteca3D, Modelo3D } from '../shared/types.ts'
+import { mensaje } from '../shared/errores.ts'
 import { largo } from './disco.ts'
 import { servir } from './servir.ts'
 import { ejecutar } from './modelos3d-acciones.ts'
@@ -58,10 +59,12 @@ export function modelos3d(raiz: string, opciones: { python?: () => string } = {}
       raiz,
       { HERMIT_SKILLS: dirname(raiz) },
       5 * 60_000
-    ).finally(() => {
-      armando = false
-      armada = null
-    })
+    )
+      .catch((e) => console.error(`El visor de los modelos 3D no se armó: ${mensaje(e)}`))
+      .finally(() => {
+        armando = false
+        armada = null
+      })
   }
 
   function lista(): Modelo3D[] {
