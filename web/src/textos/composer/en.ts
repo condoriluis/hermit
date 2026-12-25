@@ -121,7 +121,7 @@ export const en: Textos<typeof es> = {
     },
     publicacion: {
       titulo: () => 'Post ready',
-      cierre: 'When you’re done, schedule it on Facebook again with programar.mjs.',
+      cierre: 'When you’re done, save it as a draft again with lista.mjs.',
       cambios: {
         reescribe: {
           texto: 'Rewrite the text',

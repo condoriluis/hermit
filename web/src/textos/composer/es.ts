@@ -127,7 +127,7 @@ export const es = {
     },
     publicacion: {
       titulo: () => 'Publicación lista',
-      cierre: 'Cuando acabes, vuelve a programarla en Facebook con programar.mjs.',
+      cierre: 'Cuando acabes, vuelve a dejarla como borrador con lista.mjs.',
       cambios: {
         reescribe: {
           texto: 'Reescribe el texto',

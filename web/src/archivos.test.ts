@@ -31,7 +31,7 @@ const antes = {
   // Editor, Monitor, Etapas, EntregaPieza
   sesion: (id: string, ruta: string, t: number) =>
     `/api/sessions/${id}/archivo?ruta=${encodeURIComponent(ruta)}&t=${Math.round(t)}`,
-  // Editor (edicion.json), EntregaPieza (publicado.json): sin `t`
+  // Editor (edicion.json): sin `t`
   sesionSinT: (id: string, ruta: string) => `/api/sessions/${id}/archivo?ruta=${encodeURIComponent(ruta)}`,
   // Final
   sesionDescarga: (id: string, ruta: string, t: number, nombre: string) =>
