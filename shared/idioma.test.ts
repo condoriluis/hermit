@@ -105,6 +105,10 @@ test('lo guardado con su `clave` se vuelve a decir en otro idioma; lo de antes s
   assert.equal(enIdioma('Se rompió.'), 'Se rompió.', 'sin clave')
   for (const clave of ['prueba.yaNoEsta', 'otra.guardar', 'prueba.grupo', 'prueba.toString', 'suelta', ''])
     assert.equal(enIdioma('Se rompió.', { clave }), 'Se rompió.', clave)
+  // Otra versión de la app: la frase pide otros datos de los que se guardaron.
+  for (const datos of [undefined, [2], [2, 'D:', 'más'], [null, 'D:', 'más']] as (number[] | undefined)[])
+    assert.equal(enIdioma('Se rompió.', { clave: 'prueba.borrados', datos }), 'Se rompió.', String(datos))
+  assert.equal(enIdioma('Se rompió.', { clave: 'prueba.guardar', datos: [2] }), 'Se rompió.')
 })
 
 test('el español alargado alarga cada texto un tercio, también los de dentro y los que llevan datos', () => {
@@ -114,4 +118,25 @@ test('el español alargado alarga cada texto un tercio, también los de dentro y
   assert.equal(t.grupo.nombre, 'Videos ~~~')
   assert.match(t.borrados(3, 'D:'), /^Se borraron 3 de D:\. ~+( ~+)*$/)
   assert.equal((1234.5).toLocaleString(idioma()), (1234.5).toLocaleString('es-419'), 'las cifras, como en español')
+})
+
+test('una etiqueta con `get` cambia con el idioma, también dentro de una pareja; copiarla la congela', () => {
+  const objeto = {
+    id: 'g',
+    get nombre() {
+      return textos('prueba').guardar
+    }
+  }
+  const pareja = Object.defineProperty(['g', ''], 1, { get: () => textos('prueba').guardar, enumerable: true })
+  const [copia, [...parejaCopia]] = [{ ...objeto }, pareja]
+  const lista = [...[objeto]]
+  ponerIdioma('en')
+  assert.equal(objeto.nombre, 'Save')
+  assert.equal(lista[0].nombre, 'Save', 'copiar la lista no copia sus objetos')
+  assert.deepEqual(
+    [pareja].map(([, nombre]) => nombre),
+    ['Save']
+  )
+  assert.equal(copia.nombre, 'Guardar')
+  assert.equal(parejaCopia[1], 'Guardar')
 })

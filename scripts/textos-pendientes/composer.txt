@@ -1,0 +1,15 @@
+server/dictado-vivo.ts
+server/dictado.ts
+server/rutas/sesiones.ts
+server/sessions.ts
+web/src/Composer.tsx
+web/src/Dictado.tsx
+web/src/EntregaPieza.tsx
+web/src/GastoDelHilo.tsx
+web/src/LimitesContexto.tsx
+web/src/Modelos.tsx
+web/src/Referencia.tsx
+web/src/borradores.ts
+web/src/contexto-estudio.ts
+web/src/gasto-del-hilo.ts
+web/src/mandar.ts

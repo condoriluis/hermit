@@ -1,0 +1,5 @@
+server/flow/recorte.ts
+shared/estilos-imagen.ts
+web/src/EditorImagen.tsx
+web/src/EjemploEdicionImagen.tsx
+web/src/MetadatosImagen.tsx

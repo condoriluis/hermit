@@ -4,6 +4,8 @@ import { en as enBase } from './base/en.ts'
 import { es as esBase } from './base/es.ts'
 import { en as enChat } from './chat/en.ts'
 import { es as esChat } from './chat/es.ts'
+import { en as enComposer } from './composer/en.ts'
+import { es as esComposer } from './composer/es.ts'
 import { en as enComunidad } from './comunidad/en.ts'
 import { es as esComunidad } from './comunidad/es.ts'
 import { en as enEditor } from './editor/en.ts'
@@ -24,10 +26,14 @@ import { en as enLinea } from './linea/en.ts'
 import { es as esLinea } from './linea/es.ts'
 import { en as enMarco } from './marco/en.ts'
 import { es as esMarco } from './marco/es.ts'
+import { en as enMedios } from './medios/en.ts'
+import { es as esMedios } from './medios/es.ts'
 import { en as enOpciones } from './opciones/en.ts'
 import { es as esOpciones } from './opciones/es.ts'
 import { en as enRedes } from './redes/en.ts'
 import { es as esRedes } from './redes/es.ts'
+import { en as enRetoque } from './retoque/en.ts'
+import { es as esRetoque } from './retoque/es.ts'
 import { en as enVoz } from './voz/en.ts'
 import { es as esVoz } from './voz/es.ts'
 import { en as enYoutube } from './youtube/en.ts'
@@ -43,6 +49,7 @@ const areas = {
   agentes: { es: esAgentes, en: enAgentes },
   base: { es: esBase, en: enBase },
   chat: { es: esChat, en: enChat },
+  composer: { es: esComposer, en: enComposer },
   comunidad: { es: esComunidad, en: enComunidad },
   editor: { es: esEditor, en: enEditor },
   electron: { es: esElectron, en: enElectron },
@@ -53,8 +60,10 @@ const areas = {
   imagenes: { es: esImagenes, en: enImagenes },
   linea: { es: esLinea, en: enLinea },
   marco: { es: esMarco, en: enMarco },
+  medios: { es: esMedios, en: enMedios },
   opciones: { es: esOpciones, en: enOpciones },
   redes: { es: esRedes, en: enRedes },
+  retoque: { es: esRetoque, en: enRetoque },
   voz: { es: esVoz, en: enVoz },
   youtube: { es: esYoutube, en: enYoutube }
 }

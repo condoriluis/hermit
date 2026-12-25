@@ -1,16 +1,11 @@
 server/flow/estudio.ts
-server/flow/recorte.ts
 server/flow/rutas-estudio.ts
 server/flow/rutas-imagen.ts
 server/imagen-codex.ts
 server/papelera-imagenes.ts
 server/prompt-imagen.ts
-shared/estilos-imagen.ts
 web/src/AvisoDeshacer.tsx
-web/src/EditorImagen.tsx
-web/src/EjemploEdicionImagen.tsx
 web/src/EstudioImagenes.tsx
-web/src/MetadatosImagen.tsx
 web/src/MisImagenes.tsx
 web/src/UsarEnVideo.tsx
 web/src/VisorImagen.tsx

@@ -8,8 +8,8 @@
  *   (en los Workers vale con su `clave` al lado).
  * No ve lo que pasa por una variable o por una función: para eso están la revisión y el español alargado.
  *
- * Lo que aún no se traduce está en `scripts/textos-pendientes/<area>.txt`, un archivo por renglón. Guía:
- * `docs/agents/idiomas.md`.
+ * Lo que aún no se traduce está en `scripts/textos-pendientes/<area>.txt`, un archivo por renglón. Dos listas no se vacían:
+ * `solo-agente.txt` y `creador.txt`. Guía: `docs/agents/idiomas.md`.
  */
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -47,9 +47,6 @@ const NOMBRES = new Set(
   GB MB KB px fps kbps Hz kHz dB ms s min h x K USD MP4 MP3 WAV PNG JPG WebP GIF PDF HTML GLB SRT
   Ctrl Alt Shift Enter Esc Tab`.split(/\s+/)
 )
-
-/** Lo que solo lee el agente: se queda en español (plan de la Spec 13, #12). */
-const SOLO_AGENTE = new Set(['shared/recortes-acciones.ts', 'server/instrucciones.ts'])
 
 type Nodo = { type: string; start: number; end: number; [k: string]: unknown }
 type Hallazgo = { linea: number; texto: string }
@@ -146,8 +143,7 @@ const archivos = CARPETAS.flatMap((carpeta) =>
     /\.(ts|tsx|jsx)$/.test(f) &&
     !/\.(test|d)\.ts$|-de-prueba\.ts$|^(web\/src|server|shared)\/textos\/|^(electron|licencias\/src)\/textos\.ts$/.test(
       f
-    ) &&
-    !SOLO_AGENTE.has(f)
+    )
 )
 const listas = readdirSync(PENDIENTES).map((lista) => ({
   lista,
@@ -214,10 +210,9 @@ test('cada texto lleva las mismas marcas en los dos idiomas', () => {
   }
 })
 
-test('las claves que explica el chat existen en cuanto su área está traducida', () => {
+test('las claves con que el chat explica un turno cortado existen', () => {
   for (const clave of Object.values(CLAVES_TURNO)) {
     const [area, suya] = clave.split('.') as ['chat' | 'agentes', string]
-    if (existsSync(join(PENDIENTES, `${area}.txt`))) continue
     assert.ok(suya in textos(area), `falta «${suya}» en server/textos/${area}/ (CLAVES_TURNO, shared/errores.ts)`)
   }
 })

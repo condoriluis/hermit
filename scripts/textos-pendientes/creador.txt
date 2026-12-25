@@ -27,6 +27,7 @@ web/src/IdeasBase.tsx
 web/src/IdeasCanal.tsx
 web/src/IdeasInvestigacion.tsx
 web/src/IdeasPropuestas.tsx
+web/src/Liberar.tsx
 web/src/MisArticulos.tsx
 web/src/MisPublicaciones.tsx
 web/src/envivo.ts

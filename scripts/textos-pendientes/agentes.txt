@@ -5,7 +5,6 @@ server/antigravity.ts
 server/claude.ts
 server/codex-rpc.ts
 server/codex.ts
-server/comando.ts
 server/cuenta-opencode.ts
 server/cuenta.ts
 server/cursor.ts

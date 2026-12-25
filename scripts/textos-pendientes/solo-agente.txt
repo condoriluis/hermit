@@ -1,0 +1,12 @@
+# Lo que hay aquí solo lo lee el agente (sus herramientas, sus instrucciones, lo que se le resume): se queda en español. Esta lista no se vacía.
+server/editor/mcp.mjs
+server/flow/mcp.mjs
+server/ideas/mcp.ts
+server/ideas/resumen.ts
+server/instrucciones.ts
+server/mcp.mjs
+server/navegador-mcp.mjs
+server/relevo.ts
+server/voz/mcp.mjs
+shared/contexto-estudio.ts
+shared/recortes-acciones.ts

@@ -2,7 +2,9 @@
 
 La app está en un solo idioma a la vez, `idioma()` de `shared/idioma.ts`: `es-419` o `en`. El servidor lo guarda en
 `data/idioma.json` y avisa a todas las ventanas, que se vuelven a dibujar sin recargar. Quien ya tenía hilos sigue en
-español; quien empieza, en el idioma de su computadora. Mientras falten pantallas, el inglés solo se elige en Hermit dev
+español; quien empieza, en el idioma de su computadora. El de la computadora
+llega en `HERMIT_IDIOMA_SISTEMA`, que Electron le pasa al servidor (`app.getLocale()`, en la issue de Electron); sin él,
+lo dice Node. Mientras falten pantallas, el inglés solo se elige en Hermit dev
 (Opciones → Idioma): lo decide `SE_ELIGE`, y en la app que se vende todo sigue en español.
 
 Ningún texto que lee la persona se escribe en el código: va en el diccionario de su área, en los dos idiomas. Los tipos
@@ -24,10 +26,14 @@ ninguno escrito a mano.
 
 4. Terminas cuando la guardia, `typecheck` y los tests están en verde.
 
+Las carpetas y las listas siguen los **Files** de cada issue. Dos listas no se vacían: `creador.txt` (las pantallas que solo
+abre el creador) y `solo-agente.txt` (lo que solo lee el agente). `server/trabajo.ts`, `server/http.ts` y `web/src/api.ts`
+ya están pasados.
+
 Solo tocas las carpetas de tu área: los `index.ts` y el área `base` son de todos. En `base` está lo que se repite
 (`cancelar`, `guardar`, `borrar`, `cargando`…): léelo, y lo que falte ponlo en tu área aunque otra tenga uno igual. Si la
 tuya no usa una de sus carpetas, se queda vacía. Un archivo a medias puede seguir en la lista mientras trabajas; al final,
-la lista no existe. La de `creador.txt` no se vacía: esas pantallas se quedan en español.
+la lista no existe.
 
 ## Cómo se hace cada cosa
 
@@ -112,9 +118,24 @@ guardar({ ...post, error: texto, ...suyo }) // { error, clave, datos }
 enIdioma(post.error, post) // al mandarlo o al dibujarlo: en el idioma de ahora
 ```
 
+La forma es siempre la misma, y sus tres piezas se llaman así en todos lados:
+
+| Qué                                   | Forma                                                      |
+| ------------------------------------- | ---------------------------------------------------------- |
+| Lo que contesta el servidor al fallar | `{ error: string, clave?: string, datos?: Dato[] }`        |
+| Un error guardado                     | `error` y, a su lado en el mismo objeto, `clave` y `datos` |
+| Otra frase guardada (`paso`, `texto`) | la frase en su campo y su `Dicho` en `<campo>Dicho`        |
+
+Una clave publicada no cambia: el orden y el significado de sus `datos` se quedan, porque están en hilos ya guardados. Si
+la frase necesita otra cosa, es una clave nueva y la de antes sigue en el diccionario. Una frase que se guarda no lleva
+datos opcionales: un dato que puede faltar va como `''`. Con una clave que no conoce o con datos que no son los que pide,
+`enIdioma` deja la frase guardada.
+
 `enIdioma` es el del registro donde está la clave (casi siempre, el del servidor). Lo de antes, sin `clave`, sale como se
 guardó. Los `datos` caben en JSON: textos, cifras, sí o no, y listas de textos. Si el mismo objeto guarda otra frase, su
-`Dicho` va en un campo aparte: `paso` y `pasoDicho`. Las claves de los errores de un turno ya están en `CLAVES_TURNO`.
+`Dicho` va en un campo aparte: `paso` y `pasoDicho`. Las claves de los errores de
+un turno están en `CLAVES_TURNO` (`shared/errores.ts`), y sus frases ya están escritas en `server/textos/chat/` y
+`server/textos/agentes/`: quien lanza el error solo pone la clave.
 
 ### Etiquetas en una constante
 
@@ -124,6 +145,38 @@ Un texto leído al cargar el archivo se queda en el idioma de antes. La constant
 const GRUPOS = { temporales: { seguro: true }, fuentes: { seguro: false } } // server/espacio.ts
 textos('espacio').grupos[id].nombre // al contestar
 ```
+
+Si esa constante es de `shared/` y la leen pantallas de otra issue, la propiedad se queda con su nombre, como un `get`
+que lee el diccionario. Así nadie más cambia su archivo:
+
+```ts
+export const PLANTILLAS_SUB = [
+  {
+    id: 'karaoke',
+    get nombre() {
+      return textos('editor').plantillas.karaoke
+    }
+  }
+]
+// Una pareja [id, nombre]:
+const pareja = (id: string, leer: () => string) =>
+  Object.defineProperty([id, ''], 1, { get: leer, enumerable: true }) as [string, string]
+```
+
+Un `get` se congela, o cambia lo que no debe, si alguien lo lee antes de tiempo. Antes de poner uno, busca quién usa la
+tabla y mira esto:
+
+- **Leído al cargar:** un `.map`, `Object.entries` o `const { nombre } = …` fuera de una función guarda el texto de ese
+  momento. Pasa hoy en `estilos` de `web/src/EstudioImagenes.tsx`: hay que armarlo al dibujar.
+- **Copiado:** `{ ...x }`, `structuredClone` y `JSON.stringify` guardan el texto, no el `get`. Dentro del dibujo da igual
+  (`Editor.tsx`, con `ANIMACIONES_CLIP`); en un estado, un `useMemo` sin el idioma o una constante, no. Copiar solo la lista
+  (`[...TABLA]`) no copia sus objetos.
+- **Guardado o mandado:** al disco va el id. `server/flow/rutas-imagen.ts` escribe el `nombre` del estilo en un `.txt`:
+  ese se queda con su palabra en español.
+- **Comparado:** se compara el id. Las categorías de música (`shared/tipos-musica.ts`) son texto guardado: el id es esa
+  palabra en español, y lo que se traduce es cómo se enseña.
+- **Leído por el agente:** `textoEstudio` (`shared/contexto-estudio.ts`) le dice el `nombre` de `FASES`. Lo del agente no
+  cambia: con un `get` ahí, esa línea necesita su propia palabra fija.
 
 ### Fechas y cifras
 
@@ -183,6 +236,7 @@ arranca el servidor entero fija el de la computadora con `HERMIT_IDIOMA_SISTEMA=
 | Editor                   | Editor                 |
 | línea de tiempo          | timeline               |
 | pista, capa              | track, layer           |
+| retoque                  | retouch                |
 | escena                   | scene                  |
 | recorte                  | cut                    |
 | portada                  | cover                  |

@@ -55,10 +55,12 @@ export function diccionarios<A extends Areas>(areas: A) {
     return suyos as Textos<A[N]['es']>
   }
 
-  /** La frase de `clave` con sus datos; `undefined` si ya no existe. */
+  /** La frase de `clave` con sus datos; `undefined` si ya no existe o si pide otros. */
   function frase(area: string, clave: string, datos: readonly Dato[]): string | undefined {
-    const t = Object.hasOwn(areas, area) ? (textos(area) as Record<string, unknown>) : {}
-    const f = Object.hasOwn(t, clave) ? t[clave] : undefined
+    const es = Object.hasOwn(areas, area) ? (areas[area].es as Record<string, unknown>) : {}
+    const pide = Object.hasOwn(es, clave) ? es[clave] : undefined
+    if (pide === undefined || datos.length !== (typeof pide === 'function' ? pide.length : 0)) return undefined
+    const f = (textos(area) as Record<string, unknown>)[clave]
     return typeof f === 'function' ? f(...datos) : typeof f === 'string' ? f : undefined
   }
 

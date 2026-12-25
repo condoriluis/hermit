@@ -16,7 +16,6 @@ web/src/CerrarHermit.tsx
 web/src/Confirm.tsx
 web/src/ElegirImagen.tsx
 web/src/Images.tsx
-web/src/Liberar.tsx
 web/src/Novedades.tsx
 web/src/PedirMejora.tsx
 web/src/Proyectos.tsx
@@ -27,4 +26,3 @@ web/src/Toast.tsx
 web/src/TusCambios.tsx
 web/src/archivos.ts
 web/src/avisos.ts
-web/src/borradores.ts

@@ -4,6 +4,4 @@ shared/subtitulos.ts
 web/src/Editor.tsx
 web/src/EfectosEncima.tsx
 web/src/ImagenesEncima.tsx
-web/src/PildoraGuardado.tsx
 web/src/Subtitulos.tsx
-web/src/guardado.ts

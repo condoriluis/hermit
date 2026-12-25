@@ -1,5 +1,6 @@
 server/abrir.ts
 server/almacenamiento.ts
+server/comando.ts
 server/opciones.ts
 server/radar/index.ts
 server/radar/leer.ts
