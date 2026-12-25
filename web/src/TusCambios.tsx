@@ -19,7 +19,10 @@ export function TusCambios({ card, clave }: { card: Card; clave: string }) {
   useEffect(() => {
     if (!card.skill) return setEstado(null)
     let vivo = true
-    api<CambiosCard | null>(`/api/cards/${card.id}/cambios`).then((e) => vivo && setEstado(e), () => vivo && setEstado(null))
+    api<CambiosCard | null>(`/api/cards/${card.id}/cambios`).then(
+      (e) => vivo && setEstado(e),
+      () => vivo && setEstado(null)
+    )
     return () => {
       vivo = false
     }
@@ -45,14 +48,23 @@ export function TusCambios({ card, clave }: { card: Card; clave: string }) {
   }
   return (
     <>
-      <button className="tus-cambios" onClick={() => setAbierto(true)} title="Lo que tú o tu agente cambiaron en esta skill">
+      <button
+        className="tus-cambios"
+        onClick={() => setAbierto(true)}
+        title="Lo que tú o tu agente cambiaron en esta skill"
+      >
         Con tus cambios ({cambios.length})
       </button>
       {abierto && (
-        <Confirm title={`Tus cambios en «${card.title}»`} action="Volver a la original" onClose={() => setAbierto(false)} onConfirm={() => quitar()}>
+        <Confirm
+          title={`Tus cambios en «${card.title}»`}
+          action="Volver a la original"
+          onClose={() => setAbierto(false)}
+          onConfirm={() => quitar()}
+        >
           <p>
-            Esto ya no es como lo trae Hermit: lo cambiaste tú o tu agente al pedirle que guardara algo. Por eso tus videos pueden salir
-            distintos. Lo que quites se guarda antes en una copia.
+            Esto ya no es como lo trae Hermit: lo cambiaste tú o tu agente al pedirle que guardara algo. Por eso tus
+            videos pueden salir distintos. Lo que quites se guarda antes en una copia.
           </p>
           <ul className="tus-cambios-lista">
             {cambios.map((c) => (
@@ -62,7 +74,9 @@ export function TusCambios({ card, clave }: { card: Card; clave: string }) {
                 </code>
                 {c.borrado && <span> (lo quitaste)</span>}
                 <button
-                  onClick={() => (setFallo(''), quitar(c).catch((e: Error) => setFallo(`No se pudo quitar: ${e.message}`)))}
+                  onClick={() => (
+                    setFallo(''), quitar(c).catch((e: Error) => setFallo(`No se pudo quitar: ${e.message}`))
+                  )}
                   title="Vuelve a dejar solo este archivo como lo trae Hermit"
                 >
                   Quitar

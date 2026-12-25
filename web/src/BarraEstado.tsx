@@ -83,7 +83,9 @@ export function CampanaAvisos({
                     </span>
                   </button>
                 ))}
-                {terminadas.length > mostradas.length && <p className="notif-mas">y {terminadas.length - mostradas.length} más en la barra lateral</p>}
+                {terminadas.length > mostradas.length && (
+                  <p className="notif-mas">y {terminadas.length - mostradas.length} más en la barra lateral</p>
+                )}
                 {avisosComunidad > 0 && (
                   <button
                     className="notif-item"
@@ -97,7 +99,9 @@ export function CampanaAvisos({
                     </span>
                     <span className="notif-texto">
                       <span className="notif-titulo">Comunidad</span>
-                      <span className="notif-detalle">{avisosComunidad === 1 ? '1 aviso sin leer' : `${avisosComunidad} avisos sin leer`}</span>
+                      <span className="notif-detalle">
+                        {avisosComunidad === 1 ? '1 aviso sin leer' : `${avisosComunidad} avisos sin leer`}
+                      </span>
                     </span>
                   </button>
                 )}
@@ -143,7 +147,11 @@ export function BarraEstado({
           <button
             className="estado-btn"
             disabled={trabajando > 0 || !connected}
-            title={trabajando ? 'Espera a que ningún agente esté trabajando' : 'Aplica los cambios del servidor (la interfaz se actualiza sola)'}
+            title={
+              trabajando
+                ? 'Espera a que ningún agente esté trabajando'
+                : 'Aplica los cambios del servidor (la interfaz se actualiza sola)'
+            }
             onClick={() => api('/api/restart', {}).catch((e) => setError(e.message))}
           >
             Reiniciar backend
