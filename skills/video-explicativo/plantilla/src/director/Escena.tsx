@@ -7,6 +7,7 @@ import { Audio, Freeze, Img, Sequence, interpolate, spring, staticFile, useCurre
 import * as THREE from "three";
 import { temaEn } from "../capitulos";
 import { Boton } from "../escenas/comun";
+import { cuentaDe } from "../idioma";
 import { vistaEn } from "../mundo/camara";
 import { EnMundo } from "../mundo/EnMundo";
 import { encuadra } from "../mundo/encuadra";
@@ -295,19 +296,6 @@ export const Cosas3D: React.FC = () => (
 );
 
 // ——— Lo 2D ———
-
-/**
- * Una cifra que corre desde cero al entrar («600+», «$14.5 M», «31 155»): ver correr un número engancha más que verlo
- * quieto. No las de un dígito, ni un año («1781»), que corriendo no dicen nada.
- */
-const cuentaDe = (valor: string) => {
-  const m = valor.replace(/(\d)\s+(?=\d{3})/g, "$1").match(/^(\D*?)(\d+(?:[.,]\d+)?)(\D*)$/);
-  if (!m) return null;
-  const numero = Number(m[2].replace(",", "."));
-  const anio = !m[1] && !m[3].trim() && numero >= 1000 && numero <= 2100 && Number.isInteger(numero);
-  if (numero < 10 || anio) return null;
-  return { de: 0, a: numero, prefijo: m[1], sufijo: m[3], decimales: (m[2].split(/[.,]/)[1] ?? "").length };
-};
 
 const FichaIcono: React.FC<{ nombre: string; color: string }> = ({ nombre, color }) => {
   const n = icono(nombre);
