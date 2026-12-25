@@ -4,6 +4,7 @@
  */
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { mensaje } from '../shared/errores.ts'
 import { type Idioma, idioma, idiomaInicial, langDe, ponerIdioma } from '../shared/idioma.ts'
 import { SE_ELIGE } from '../shared/venta.ts'
 import { guardar } from './disco.ts'
@@ -29,11 +30,17 @@ export function arrancarIdioma(app: string, hayHilos: boolean, sistema = delSist
   if (!SE_ELIGE) return
   const guardado = leer(app)
   const i = idiomaInicial({ guardado, hayHilos, sistema })
-  if (i === guardado) ponerIdioma(i)
-  else cambiarIdioma(app, i)
+  ponerIdioma(i)
+  if (i === guardado) return
+  try {
+    cambiarIdioma(app, i)
+  } catch (e) {
+    // Sin poder escribir, Hermit abre igual: la próxima vez lo vuelve a intentar.
+    console.error(`idioma: no se pudo guardar. ${mensaje(e)}`)
+  }
 }
 
-/** Lo guarda y lo pone. */
+/** Lo guarda y lo pone. Si no se puede guardar, falla sin cambiarlo. */
 export function cambiarIdioma(app: string, nuevo: Idioma) {
   mkdirSync(join(app, 'data'), { recursive: true })
   guardar(archivo(app), JSON.stringify({ idioma: nuevo }))

@@ -6,8 +6,9 @@
  */
 import { z } from 'zod'
 import { errorDe } from '../../shared/errores.ts'
-import { IDIOMAS, idioma } from '../../shared/idioma.ts'
+import { idioma } from '../../shared/idioma.ts'
 import { proveedorDe } from '../../shared/providers.ts'
+import { IDIOMAS_A_ELEGIR, SE_ELIGE } from '../../shared/venta.ts'
 import { raicesAbrir, revelar } from '../abrir.ts'
 import { rutaAgente } from '../agentes.ts'
 import { llaveDelCreador } from '../comunidad.ts'
@@ -98,7 +99,7 @@ export function rutasSistemaTrabajo(c: Contexto): Ruta[] {
 }
 
 /** El idioma nuevo (`OpcionesIdioma.tsx`). */
-export const CuerpoIdioma = z.object({ idioma: z.enum(IDIOMAS) })
+export const CuerpoIdioma = z.object({ idioma: z.enum(IDIOMAS_A_ELEGIR) })
 
 /** El dictado, Opciones y el idioma. */
 export function rutasSistemaOpciones(c: Contexto): Ruta[] {
@@ -140,6 +141,8 @@ export function rutasSistemaOpciones(c: Contexto): Ruta[] {
       nombre: 'sistema.cambiar-idioma',
       metodo: 'POST',
       ruta: '/api/idioma',
+      // Donde no se elige, no existe.
+      si: () => SE_ELIGE,
       manejador: async ({ req, res }) => {
         const { idioma } = await body(req, CuerpoIdioma)
         cambiarIdioma(c.APP, idioma)

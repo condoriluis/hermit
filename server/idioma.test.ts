@@ -53,6 +53,19 @@ test('un `idioma.json` roto o de otra versión no impide arrancar', (t) => {
   }
 })
 
+test('si no se puede guardar, Hermit arranca igual, en el idioma que toca, y lo guarda la próxima vez', (t) => {
+  const { raiz, leer } = app(t)
+  const data = join(raiz, 'data')
+  writeFileSync(data, 'un archivo donde va la carpeta: ahí no se puede escribir')
+  const avisos = t.mock.method(console, 'error', () => {})
+  arrancarIdioma(raiz, false, 'en-US')
+  assert.equal(idioma(), 'en')
+  assert.equal(avisos.mock.callCount(), 1)
+  rmSync(data)
+  arrancarIdioma(raiz, false, 'en-US')
+  assert.deepEqual(leer(), { idioma: 'en' })
+})
+
 test('/api/idioma dice el de ahora; al cambiarlo lo guarda y avisa a todas las ventanas', async (t) => {
   const { raiz, leer } = app(t)
   const avisos: ServerPush[] = []
@@ -71,6 +84,13 @@ test('/api/idioma dice el de ahora; al cambiarlo lo guarda y avisa a todas las v
   assert.deepEqual(avisos, [{ type: 'idioma', idioma: 'en' }])
 
   assert.equal((await cambiar({ idioma: 'klingon' })).status, 400)
+  assert.equal(idioma(), 'en')
+  assert.equal(avisos.length, 1)
+
+  // Sin poder guardarlo falla, y nadie se queda en un idioma que se perdería al reiniciar.
+  rmSync(join(raiz, 'data'), { recursive: true })
+  writeFileSync(join(raiz, 'data'), '')
+  assert.equal((await cambiar({ idioma: 'es-419' })).status, 500)
   assert.equal(idioma(), 'en')
   assert.equal(avisos.length, 1)
 })

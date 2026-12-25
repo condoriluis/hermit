@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
-import { IDIOMAS, type Idioma } from '../../shared/idioma.ts'
+import type { Idioma } from '../../shared/idioma.ts'
+import { IDIOMAS_A_ELEGIR } from '../../shared/venta.ts'
 import { api } from './api'
 import { Picker } from './Composer'
 import { Icono } from './Iconos'
@@ -42,7 +43,7 @@ export function OpcionesIdioma() {
             nombre={t.idioma}
             label={nombre(actual)}
             value={actual}
-            groups={[{ label: t.idioma, options: IDIOMAS.map((i) => ({ value: i, label: nombre(i) })) }]}
+            groups={[{ label: t.idioma, options: IDIOMAS_A_ELEGIR.map((i) => ({ value: i, label: nombre(i) })) }]}
             onChange={elegir}
           />
         </div>

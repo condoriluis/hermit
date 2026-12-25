@@ -6,6 +6,9 @@ español; quien empieza, en el idioma de su computadora, que Electron le pasa al
 (`app.getLocale()`; lo añade #572) y que sin él dice Node. Mientras falten pantallas, el inglés solo se elige en Hermit dev
 (Opciones → Idioma): lo decide `SE_ELIGE` (`shared/venta.ts`), y en la app que se vende todo sigue en español.
 
+Para abrir el inglés a todos (13.W): hoy «ya usaba Hermit» es solo tener hilos (`arrancarIdioma`), así que quien tiene
+cuentas u opciones guardadas pero ningún hilo contaría como nuevo. Ahí hay que decidirlo por su carpeta de datos.
+
 Ningún texto que lee la persona se escribe en el código: va en el diccionario de su área, en los dos idiomas. Los tipos
 comprueban que no falte ni sobre ninguno (`npm run typecheck`) y una guardia, `scripts/textos.test.ts`, que no quede
 ninguno escrito a mano.

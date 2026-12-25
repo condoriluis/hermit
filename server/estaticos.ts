@@ -22,7 +22,8 @@ const TIPOS: Record<string, string> = {
 
 /**
  * La interfaz ya armada (`scripts/compilar.mjs`), en la app que se vende: sirve los archivos de `raiz` y, a cualquier
- * otra ruta, `index.html`, que la interfaz enruta con el hash y sale con el `lang` del idioma de la app. Lo de `assets/` lleva su huella en el nombre: no cambia.
+ * otra ruta, `index.html`, que la interfaz enruta con el hash y sale con el `lang` del idioma de la app. Lo de `assets/`
+ * lleva su huella en el nombre: no cambia.
  */
 export function estaticos(raiz: string) {
   return (req: IncomingMessage, res: ServerResponse) => {
