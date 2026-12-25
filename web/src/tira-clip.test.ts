@@ -220,3 +220,41 @@ test('los globos de los botones del zoom caben enteros en el estudio', { skip },
   assert.equal(fuera, 0)
   await p.context().close()
 })
+
+/** Cada marca de unión, como se lee y si va encendida (`con`). */
+const marcas = (p: Page) =>
+  p
+    .locator('.clip-union')
+    .evaluateAll((l) => l.map((m) => `${m.getAttribute('aria-label')}${m.classList.contains('con') ? ' (con)' : ''}`))
+
+test('la marca de una unión dice lo que se exporta: un corte se lee como corte', { skip }, async () => {
+  const p = await abrir(
+    [1280, 800],
+    [
+      clip(1, { transicion: undefined }), // nada guardado
+      clip(2), // el corte, elegido
+      clip(3, { transicion: 'fade' }),
+      clip(4, { cortes: [{ t: 2, transicion: 'giro' }], transicion: 'zoom' }), // partido: una dentro y otra después
+      clip(5, { hasta: 0.3 }) // tan corto que la de antes no cabe: `unir.py` la quita
+    ]
+  )
+  const CORTE = 'Elegir transición'
+  assert.deepEqual(await marcas(p), [CORTE, CORTE, 'Transición Fundido (con)', 'Transición Giro (con)', CORTE])
+  // Se ven distintas, no solo se leen.
+  const colores = await p.locator('.clip-union').evaluateAll((l) => l.map((m) => getComputedStyle(m).borderColor))
+  assert.equal(colores[0], colores[1])
+  assert.notEqual(colores[1], colores[2])
+  // Al cambiarla en el inspector, que sigue llamando «Corte» al corte.
+  await p.locator('.clip-union').first().click()
+  const elegir = async (nombre: string) => {
+    await p
+      .getByRole('radiogroup', { name: 'Transición entre bloques' })
+      .getByRole('radio', { name: nombre, exact: true })
+      .click()
+    await p.locator('.rec-trans-head-info b', { hasText: nombre }).waitFor()
+    return (await marcas(p))[0]
+  }
+  assert.equal(await elegir('Empuje'), 'Transición Empuje (con)')
+  assert.equal(await elegir('Corte'), CORTE)
+  await p.context().close()
+})
