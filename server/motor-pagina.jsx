@@ -66,14 +66,14 @@ async function ponerEdicion(m) {
  */
 async function composicion() {
   const Raiz = globalThis.__hermitRaiz
-  if (!Raiz) throw new Error('El proyecto no llama a registerRoot.')
+  if (!Raiz) throw new Error(globalThis.__hermitTextos.sinRegisterRoot)
   globalThis.__hermitComposiciones = []
   const r = createRoot(document.createElement('div'))
   flushSync(() => r.render(<Raiz />))
   r.unmount()
   const todas = globalThis.__hermitComposiciones
   const c = todas.find((x) => !x.still) ?? todas[0]
-  if (!c) throw new Error('El proyecto no registra ningún video (<Composition>).')
+  if (!c) throw new Error(globalThis.__hermitTextos.sinComposicion)
   const props = c.defaultProps ?? {}
   const meta = c.calculateMetadata
     ? ((await c.calculateMetadata({

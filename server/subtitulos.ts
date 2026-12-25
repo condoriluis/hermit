@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { mensaje } from '../shared/errores.ts'
+import { type Dicho, errorDe } from '../shared/errores.ts'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, join, relative, resolve, sep } from 'node:path'
@@ -8,7 +8,9 @@ import { OPCIONES_SUBTITULOS } from '../shared/subtitulos.ts'
 import { dos, tiempoSrt } from '../shared/formato.ts'
 import { guardar } from './disco.ts'
 import { z } from 'zod'
-import { cuerpo, json } from './http.ts'
+import { cuerpo, falla, json, responderError } from './http.ts'
+import { dePython, errorDePython } from './textos/exportar/de-python.ts'
+import { dicho, enIdioma, textos } from './textos/index.ts'
 
 /**
  * Los subtítulos de un video terminado, en la Entrega del hilo (`web/src/Subtitulos.tsx`, dentro de `Final.tsx`): sin
@@ -263,10 +265,10 @@ async function medir(video: string, cwd: string): Promise<Medidas & { duracion: 
     cwd,
     (l) => (salida += l)
   )
-  if (r.codigo !== 0) throw new Error('No pude leer el video: ¿es un archivo de video?')
+  if (r.codigo !== 0) throw falla(400, 'exportar', 'videoIlegible')
   const datos = JSON.parse(salida)
   const s = datos.streams?.[0]
-  if (!s?.width) throw new Error('El archivo no tiene imagen.')
+  if (!s?.width) throw falla(400, 'exportar', 'archivoSinImagen')
   const giro =
     Math.abs(Number(s.side_data_list?.find((d: { rotation?: number }) => d.rotation !== undefined)?.rotation ?? 0)) %
       180 ===
@@ -315,6 +317,9 @@ interface Guardado {
   renglones: Renglon[]
 }
 
+/** Un aviso con lo que dice, para decirlo en otro idioma. */
+type Aviso = Dicho & { texto: string }
+
 export interface Dependencias {
   /** La carpeta del video de un hilo, o undefined si el hilo no tiene. */
   carpeta(sessionId: string): string | undefined
@@ -326,9 +331,9 @@ export interface Dependencias {
 }
 
 export function subtitulos(d: Dependencias) {
-  /** El que trabaja ahora (por la ruta entera del video): su estado va en cada consulta. */
-  let actual: { video: string; estado: 'transcribiendo' | 'grabando'; aviso: string; avance?: number } | null = null
-  const errores = new Map<string, string>()
+  /** El que trabaja ahora (por la ruta entera del video): su estado va en cada consulta, dicho en el idioma de entonces. */
+  let actual: { video: string; estado: 'transcribiendo' | 'grabando'; aviso: Aviso; avance?: number } | null = null
+  const errores = new Map<string, Aviso>()
 
   /** El video pedido y su carpeta de subtítulos, si es un MP4 dentro de la carpeta del hilo. */
   function ubicar(sessionId: string, ruta: string) {
@@ -366,9 +371,16 @@ export function subtitulos(d: Dependencias) {
     const trabaja = actual?.video === l.video ? actual : null
     const hecho = !!g && existsSync(l.mp4)
     const base = { opciones: g?.opciones ?? opcionesValidas(undefined), desactualizado: !!g && g.t !== fecha(l.video) }
-    if (trabaja) return { ...base, estado: trabaja.estado, aviso: trabaja.aviso, avance: trabaja.avance, t: 0 }
-    if (errores.has(l.video))
-      return { ...base, estado: 'error', aviso: errores.get(l.video)!, t: 0, renglones: g?.renglones }
+    if (trabaja)
+      return {
+        ...base,
+        estado: trabaja.estado,
+        aviso: enIdioma(trabaja.aviso.texto, trabaja.aviso),
+        avance: trabaja.avance,
+        t: 0
+      }
+    const error = errores.get(l.video)
+    if (error) return { ...base, estado: 'error', aviso: enIdioma(error.texto, error), t: 0, renglones: g?.renglones }
     if (!hecho) return { ...base, estado: 'nada', aviso: '', t: 0 }
     return {
       ...base,
@@ -389,7 +401,7 @@ export function subtitulos(d: Dependencias) {
     rmSync(fuentes, { recursive: true, force: true })
     mkdirSync(fuentes)
     for (const f of letras(g.opciones.estilo)) copyFileSync(f, join(fuentes, basename(f)))
-    actual = { video: l.video, estado: 'grabando', aviso: 'Grabando los subtítulos en el video…', avance: 0 }
+    actual = { video: l.video, estado: 'grabando', aviso: dicho('exportar', 'grabandoSubtitulos'), avance: 0 }
     const temporal = join(l.dir, `_${basename(l.mp4)}`)
     // El filtro `ass` va con rutas relativas: no se lleva con «C:\» ni con espacios.
     const r = await correr(
@@ -429,12 +441,15 @@ export function subtitulos(d: Dependencias) {
     )
     rmSync(fuentes, { recursive: true, force: true })
     if (r.codigo !== 0)
-      throw new Error(
-        `FFmpeg no pudo grabarlos: ${r.cola
+      throw falla(
+        500,
+        'exportar',
+        'grabarFallo',
+        r.cola
           .split('\n')
           .filter((x) => !x.includes('='))
           .slice(-2)
-          .join(' ')}`
+          .join(' ')
       )
     try {
       renameSync(temporal, l.mp4)
@@ -447,9 +462,8 @@ export function subtitulos(d: Dependencias) {
 
   async function transcribir(l: Lugar, opciones: OpcionesSubtitulos): Promise<Guardado> {
     const python = d.python()
-    if (!python)
-      throw new Error('Falta el transcriptor de Hermit: descárgalo en Opciones → Requisitos («Python de Hermit»).')
-    actual = { video: l.video, estado: 'transcribiendo', aviso: 'Transcribiendo la voz en tu computadora…' }
+    if (!python) throw falla(500, 'exportar', 'faltaTranscriptor')
+    actual = { video: l.video, estado: 'transcribiendo', aviso: dicho('exportar', 'transcribiendoVoz') }
     const t = fecha(l.video)
     const medidas = await medir(l.video, l.dir)
     const salida = join(l.dir, 'palabras.json')
@@ -458,7 +472,7 @@ export function subtitulos(d: Dependencias) {
       [...d.banderas, join(d.scripts, 'palabras.py'), l.video, salida],
       l.dir,
       (linea) => {
-        if (actual && /^(Transcrib|Esperando)/.test(linea)) actual.aviso = linea
+        if (actual && /^(Transcrib|Esperando)/.test(linea)) actual.aviso = { texto: linea, ...dePython(linea) }
       },
       {},
       LIMITE_PYTHON
@@ -469,11 +483,11 @@ export function subtitulos(d: Dependencias) {
         .filter((x) => !/^\s*(File |Traceback|\^)/.test(x))
         .slice(-2)
         .join(' ')
-      throw new Error(motivo || 'No se pudo transcribir.')
+      throw motivo ? errorDePython(500, motivo) : falla(500, 'exportar', 'noSeTranscribio')
     }
     const palabras: Palabra[] = JSON.parse(readFileSync(salida, 'utf8'))
     rmSync(salida, { force: true })
-    if (!palabras.length) throw new Error('No se oye a nadie hablar en el video.')
+    if (!palabras.length) throw falla(422, 'exportar', 'nadieHablaEnElVideo')
     return { t, ...medidas, opciones, renglones: agrupar(palabras, opciones.estilo) }
   }
 
@@ -495,7 +509,8 @@ export function subtitulos(d: Dependencias) {
       guardar(l.json, JSON.stringify(g, null, 2))
       await grabar(l, g)
     } catch (e) {
-      errores.set(l.video, mensaje(e))
+      const { error: texto, ...suyo } = errorDe(e)
+      errores.set(l.video, { texto, ...suyo })
     } finally {
       actual = null
     }
@@ -506,19 +521,19 @@ export function subtitulos(d: Dependencias) {
     if (!m || (req.method !== 'GET' && req.method !== 'POST')) return false
     if (req.method === 'GET') {
       const l = ubicar(m[1], pedido.searchParams.get('ruta') ?? '')
-      return l ? json(res, 200, vista(l)) : json(res, 404, { error: 'No existe ese video.' })
+      return l ? json(res, 200, vista(l)) : responderError(res, falla(404, 'exportar', 'sinVideo'))
     }
     const i = await cuerpo(req, PedidoSubtitulos)
     const l = ubicar(m[1], i.ruta ?? '')
-    if (!l) return json(res, 404, { error: 'No existe ese video.' })
-    if (actual) return json(res, 409, { error: 'Ya se están poniendo subtítulos a otro video. Espera a que terminen.' })
-    actual = { video: l.video, estado: 'grabando', aviso: 'Empezando…' }
+    if (!l) return responderError(res, falla(404, 'exportar', 'sinVideo'))
+    if (actual) return responderError(res, falla(409, 'exportar', 'otroSubtitulando'))
+    actual = { video: l.video, estado: 'grabando', aviso: dicho('exportar', 'empezandoSubtitulos') }
     void trabajar(l, i)
     return json(res, 200, vista(l))
   }
 
   /** Para «Reiniciar backend»: no cortarlo a medias. */
-  const ocupado = () => (actual ? 'Se están poniendo subtítulos a un video. Espera a que terminen.' : null)
+  const ocupado = () => (actual ? textos('exportar').subtitulando : null)
 
   /** El video en el que se trabaja, si hay uno: hasta que acabe, no se puede mover ni borrar. */
   const subtitulando = () => (actual ? [actual.video] : [])

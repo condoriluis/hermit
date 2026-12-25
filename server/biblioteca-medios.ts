@@ -26,12 +26,15 @@ import { copyFile, open, readdir, rename, rm, unlink } from 'node:fs/promises'
 import type { IncomingMessage } from 'node:http'
 import { basename, extname, join, relative, sep } from 'node:path'
 import { promisify } from 'node:util'
+import { idioma, langDe } from '../shared/idioma.ts'
 import type { MedioImportado } from '../shared/recortes.ts'
 import { nombreAdjunto } from './agent.ts'
-import { guardarCuerpo } from './http.ts'
+import { falla, guardarCuerpo } from './http.ts'
 import { duracion } from './medios.ts'
 import { CARPETA_IMAGENES, leerEnviadas, PATRON_COPIA_IMAGEN } from './recortes/enviadas.ts'
 import { SKILLS } from './skills.ts'
+import type { es } from './textos/exportar/es.ts'
+import { textos } from './textos/index.ts'
 import { subirPista } from './video-de-imagen.ts'
 
 /** Las copias del panel en `audio/`: `medio-` y 16 cifras hexadecimales del contenido. */
@@ -54,95 +57,75 @@ export const SIN_LICENCIA = [
 
 export type Sonido = { id: string; nombre: string; grupo: string; ruta: string; segundos: number }
 
-/** El grupo y el nombre de cada tipo de sonido, por cómo empieza su archivo. El orden de la lista es el de los grupos. */
-const TIPOS: { grupo: string; nombres: Record<string, string> }[] = [
-  {
-    grupo: 'Golpes e impactos',
-    nombres: {
-      impact: 'Impacto',
-      hit: 'Golpe seco',
-      golpe: 'Golpe',
-      subboom: 'Sub boom',
-      explosion: 'Explosión',
-      sub: 'Grave',
-      subtone: 'Tono grave',
-      boom_profundo: 'Boom profundo',
-      impacto_madera: 'Impacto de madera'
-    }
-  },
-  {
-    grupo: 'Transiciones',
-    nombres: {
-      whoosh: 'Barrido',
-      swish: 'Silbido',
-      riser: 'Subida',
-      sweepdown: 'Bajada',
-      deslize: 'Deslizar',
-      entra: 'Entrada',
-      sale: 'Salida',
-      whoosh_aire: 'Barrido de aire',
-      whoosh_corto: 'Barrido corto',
-      whoosh_rapido: 'Barrido rápido'
-    }
-  },
-  {
-    grupo: 'Clics e interfaz',
-    nombres: {
-      click: 'Clic',
-      clicktrain: 'Ráfaga de clics',
-      tick: 'Tic',
-      bleep: 'Pitido',
-      pop: 'Pop',
-      ok: 'Confirmar',
-      burbuja: 'Burbuja',
-      mini: 'Toque',
-      enchufe: 'Enchufe',
-      obturador: 'Obturador',
-      reloj: 'Reloj',
-      click_suave: 'Clic suave',
-      interruptor: 'Interruptor',
-      pop_entrada: 'Pop de entrada',
-      pop_gota: 'Gota',
-      tick_cuenta: 'Tic de cuenta',
-      ui_abrir: 'Abrir',
-      ui_activar: 'Activar',
-      ui_cerrar: 'Cerrar',
-      ui_confirmar: 'Confirmar'
-    }
-  },
-  { grupo: 'Glitch', nombres: { glitch: 'Glitch' } },
-  {
-    grupo: 'Cierres y logros',
-    nombres: {
-      outro: 'Cierre',
-      cierre: 'Cierre suave',
-      logro: 'Logro',
-      campana: 'Campana',
-      remate_exito: 'Éxito',
-      remate_gong: 'Gong'
-    }
-  },
-  {
-    grupo: 'Objetos',
-    nombres: {
-      cristal: 'Cristal',
-      papel: 'Papel',
-      pagina: 'Página',
-      brillo_cristal: 'Brillo de cristal',
-      pagina_pasar: 'Pasar página'
-    }
-  }
-]
-const OTROS = 'Otros'
+type NombresSonido = (typeof es)['sonidos']
+type GrupoSonido = keyof (typeof es)['gruposDeSonido']
 
-/** El grupo y el nombre base de un archivo de sonido: `impact_1.wav` → «Golpes e impactos», «Impacto». */
-function tipoDe(archivo: string): { grupo: string; nombre: string } {
+/**
+ * De qué grupo es cada tipo de sonido, por cómo empieza su archivo. El orden de la lista es el de los grupos. Cómo se
+ * llaman, en los textos del área (`gruposDeSonido` y `sonidos`).
+ */
+const TIPOS: { grupo: GrupoSonido; raices: (keyof NombresSonido)[] }[] = [
+  {
+    grupo: 'golpes',
+    raices: ['impact', 'hit', 'golpe', 'subboom', 'explosion', 'sub', 'subtone', 'boom_profundo', 'impacto_madera']
+  },
+  {
+    grupo: 'transiciones',
+    raices: [
+      'whoosh',
+      'swish',
+      'riser',
+      'sweepdown',
+      'deslize',
+      'entra',
+      'sale',
+      'whoosh_aire',
+      'whoosh_corto',
+      'whoosh_rapido'
+    ]
+  },
+  {
+    grupo: 'clics',
+    raices: [
+      'click',
+      'clicktrain',
+      'tick',
+      'bleep',
+      'pop',
+      'ok',
+      'burbuja',
+      'mini',
+      'enchufe',
+      'obturador',
+      'reloj',
+      'click_suave',
+      'interruptor',
+      'pop_entrada',
+      'pop_gota',
+      'tick_cuenta',
+      'ui_abrir',
+      'ui_activar',
+      'ui_cerrar',
+      'ui_confirmar'
+    ]
+  },
+  { grupo: 'glitch', raices: ['glitch'] },
+  { grupo: 'cierres', raices: ['outro', 'cierre', 'logro', 'campana', 'remate_exito', 'remate_gong'] },
+  { grupo: 'objetos', raices: ['cristal', 'papel', 'pagina', 'brillo_cristal', 'pagina_pasar'] },
+  { grupo: 'otros', raices: [] }
+]
+
+/** El grupo y el tipo de un archivo de sonido: `impact_1.wav` → `golpes`, `impact`. Uno sin tipo se llama como él. */
+function tipoDe(archivo: string): { grupo: GrupoSonido; tipo?: keyof NombresSonido; nombre: string } {
   const raiz = basename(archivo, extname(archivo))
     .toLowerCase()
     .replace(/[_-]?\d+$/, '')
-  for (const t of TIPOS) if (t.nombres[raiz]) return { grupo: t.grupo, nombre: t.nombres[raiz] }
+  for (const { grupo, raices } of TIPOS) {
+    const tipo = raices.find((r) => r === raiz)
+    if (tipo) return { grupo, tipo, nombre: raiz }
+  }
   const n = raiz.replace(/[_-]+/g, ' ').trim()
-  return { grupo: OTROS, nombre: n ? n[0].toUpperCase() + n.slice(1) : archivo }
+  return { grupo: 'otros', nombre: n ? n[0].toUpperCase() + n.slice(1) : archivo }
 }
 
 /** El hash del contenido de un archivo (sha256, sin cargarlo entero en memoria). */
@@ -198,23 +181,26 @@ async function wavsDe(raiz: string): Promise<string[]> {
   return salida.sort()
 }
 
-const catalogos = new Map<string, Promise<Sonido[]>>()
+/** Los sonidos de una carpeta de skills, sin decir aún cómo se llaman: eso cambia con el idioma. */
+type SonidoLeido = ReturnType<typeof tipoDe> & Pick<Sonido, 'id' | 'ruta' | 'segundos'>
+const catalogos = new Map<string, Promise<SonidoLeido[]>>()
 
 /**
  * Los sonidos de las skills, uno por contenido, agrupados y en orden de grupo y nombre. De cada contenido queda el
- * archivo de ruta más corta (el de `video-base` antes que sus copias). Se arma una vez por carpeta de skills.
+ * archivo de ruta más corta (el de `video-base` antes que sus copias). Se lee una vez por carpeta de skills, y se nombra
+ * y ordena en el idioma de la app cada vez.
  */
-export function catalogoSonidos(raiz = SKILLS): Promise<Sonido[]> {
+export async function catalogoSonidos(raiz = SKILLS): Promise<Sonido[]> {
   let c = catalogos.get(raiz)
   if (!c) {
     c = armarCatalogo(raiz)
     catalogos.set(raiz, c)
     c.catch(() => catalogos.delete(raiz))
   }
-  return c
+  return nombrar(await c)
 }
 
-async function armarCatalogo(raiz: string): Promise<Sonido[]> {
+async function armarCatalogo(raiz: string): Promise<SonidoLeido[]> {
   const rutas = await wavsDe(raiz)
   const hashes = await Promise.all(rutas.map(async (r) => ({ ruta: r, hash: await hashDe(r) })))
   const fuera = new Set(
@@ -226,7 +212,7 @@ async function armarCatalogo(raiz: string): Promise<Sonido[]> {
     const ya = porHash.get(hash)
     if (!ya || ruta.length < ya.length || (ruta.length === ya.length && ruta < ya)) porHash.set(hash, ruta)
   }
-  const sonidos = await Promise.all(
+  return Promise.all(
     [...porHash].map(async ([hash, ruta]) => ({
       id: hash.slice(0, 16),
       ...tipoDe(ruta),
@@ -234,14 +220,21 @@ async function armarCatalogo(raiz: string): Promise<Sonido[]> {
       segundos: Math.round((await segundosWav(ruta).catch(() => 0)) * 100) / 100
     }))
   )
-  const pesoGrupo = (g: string) => {
-    const i = TIPOS.findIndex((t) => t.grupo === g)
-    return i < 0 ? TIPOS.length : i
-  }
+}
+
+/** Los sonidos con el nombre de su grupo y el suyo en el idioma de la app, en orden. */
+function nombrar(leidos: SonidoLeido[]): Sonido[] {
+  const t = textos('exportar')
+  const grupos = TIPOS.map((x) => t.gruposDeSonido[x.grupo])
+  const sonidos = leidos.map(({ grupo, tipo, nombre, ...s }) => ({
+    ...s,
+    nombre: tipo ? t.sonidos[tipo] : nombre,
+    grupo: t.gruposDeSonido[grupo]
+  }))
   sonidos.sort(
     (a, b) =>
-      pesoGrupo(a.grupo) - pesoGrupo(b.grupo) ||
-      a.nombre.localeCompare(b.nombre, 'es') ||
+      grupos.indexOf(a.grupo) - grupos.indexOf(b.grupo) ||
+      a.nombre.localeCompare(b.nombre, langDe(idioma())) ||
       a.segundos - b.segundos ||
       a.ruta.localeCompare(b.ruta)
   )
@@ -273,13 +266,7 @@ export const esCopia = (nombre: string) => PATRON_COPIA.test(nombre)
  * que se muestra en la línea de tiempo. Escribe a un temporal y lo renombra: nunca queda una copia a medias.
  */
 export async function copiarAlProyecto(proyecto: string, origen: string, nombre: string): Promise<AudioProyecto> {
-  const archivo = await copiaPorContenido(
-    proyecto,
-    CARPETA_AUDIO,
-    origen,
-    PATRON_COPIA,
-    'Formato de audio no admitido.'
-  )
+  const archivo = await copiaPorContenido(proyecto, CARPETA_AUDIO, origen, PATRON_COPIA, 'formatoDeAudio')
   const destino = join(proyecto, CARPETA_AUDIO, archivo)
   const segundos = extname(archivo) === '.wav' ? await segundosWav(destino).catch(() => 0) : 0
   return {
@@ -305,7 +292,7 @@ export async function copiarImagenAlProyecto(
     CARPETA_IMAGENES,
     origen,
     PATRON_COPIA_IMAGEN,
-    'Formato de imagen no admitido.',
+    'formatoDeImagen',
     ext
   )
   return { nombre, src: `${CARPETA_IMAGENES}/${archivo}` }
@@ -320,11 +307,11 @@ async function copiaPorContenido(
   carpeta: string,
   origen: string,
   patron: RegExp,
-  noAdmitido: string,
+  noAdmitido: 'formatoDeAudio' | 'formatoDeImagen',
   ext = extname(origen)
 ): Promise<string> {
   const archivo = `medio-${(await hashDe(origen)).slice(0, 16)}${ext.toLowerCase()}`
-  if (!patron.test(archivo)) throw new Error(noAdmitido)
+  if (!patron.test(archivo)) throw falla(400, 'exportar', noAdmitido)
   const dir = join(proyecto, carpeta)
   mkdirSync(dir, { recursive: true })
   const destino = join(dir, archivo)
