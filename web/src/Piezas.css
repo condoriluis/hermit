@@ -110,6 +110,7 @@ ul.imagen-galeria { margin: 0; padding: 0; list-style: none; }
 .biblioteca-buscar:focus-within { border-color: var(--accent); }
 .biblioteca-buscar > .ico { width: 15px; height: 15px; flex: none; }
 .biblioteca-buscar input { flex: 1; min-width: 0; height: 100%; padding: 0 8px; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--texto-13); }
+.biblioteca-buscar input:placeholder-shown { text-overflow: ellipsis; }
 .biblioteca-atajo { flex: none; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font-family: var(--mono); font-size: var(--texto-11); }
 fieldset.mis-formas { margin: 0; min-width: 0; }
 .biblioteca-orden .picker-trigger { height: 34px; gap: 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--text-2); font-size: var(--texto-13); font-weight: 600; }
