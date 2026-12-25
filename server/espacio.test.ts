@@ -1,9 +1,29 @@
 import assert from 'node:assert/strict'
-import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { adjuntosSueltos, bajados, cachesPython, cachesViejas, compartir, mismoArbol, raizDelEstilo, regenerables } from './espacio.ts'
+import {
+  adjuntosSueltos,
+  bajados,
+  cachesPython,
+  cachesViejas,
+  compartir,
+  mismoArbol,
+  raizDelEstilo,
+  regenerables
+} from './espacio.ts'
 
 function carpeta(t: { after(fn: () => void): void }) {
   const raiz = mkdtempSync(join(tmpdir(), 'hermit-espacio-'))
@@ -15,7 +35,8 @@ function carpeta(t: { after(fn: () => void): void }) {
   return { raiz, poner }
 }
 
-const lock = (paquetes: Record<string, unknown>, nombre = 'video') => JSON.stringify({ name: nombre, lockfileVersion: 3, packages: { '': { name: nombre }, ...paquetes } })
+const lock = (paquetes: Record<string, unknown>, nombre = 'video') =>
+  JSON.stringify({ name: nombre, lockfileVersion: 3, packages: { '': { name: nombre }, ...paquetes } })
 
 test('de out/ solo cuenta lo que un render rehace, nunca el video final', (t) => {
   const { raiz, poner } = carpeta(t)
@@ -27,8 +48,17 @@ test('de out/ solo cuenta lo que un render rehace, nunca el video final', (t) =>
   poner('out/_viejo-1-final.mp4')
   poner('out/video.mp4.remotion-in-progress')
   poner('public/partes/no.mov') // fuera de out/
-  const hallados = regenerables(raiz).map((r) => r.slice(raiz.length + 1).replaceAll('\\', '/')).sort()
-  assert.deepEqual(hallados, ['out/_render-123.mp4', 'out/_viejo-1-final.mp4', 'out/partes', 'out/redes/_bundle_rev', 'out/redes/partes', 'out/video.mp4.remotion-in-progress'])
+  const hallados = regenerables(raiz)
+    .map((r) => r.slice(raiz.length + 1).replaceAll('\\', '/'))
+    .sort()
+  assert.deepEqual(hallados, [
+    'out/_render-123.mp4',
+    'out/_viejo-1-final.mp4',
+    'out/partes',
+    'out/redes/_bundle_rev',
+    'out/redes/partes',
+    'out/video.mp4.remotion-in-progress'
+  ])
 })
 
 test('los videos bajados se cuentan una vez aunque estén enlazados en dos carpetas', (t) => {
@@ -42,14 +72,25 @@ test('los videos bajados se cuentan una vez aunque estén enlazados en dos carpe
   const vistos = new Set<string>()
   const a = bajados(join(raiz, 'a'), vistos)
   const b = bajados(join(raiz, 'b'), vistos)
-  assert.deepEqual(a.map((v) => v.bytes), [10])
-  assert.deepEqual(b.map((v) => v.bytes), [0])
+  assert.deepEqual(
+    a.map((v) => v.bytes),
+    [10]
+  )
+  assert.deepEqual(
+    b.map((v) => v.bytes),
+    [0]
+  )
 })
 
 test('el mismo árbol de paquetes aunque cambie la raíz o el orden', (t) => {
   const { raiz, poner } = carpeta(t)
   poner('a.json', lock({ 'node_modules/remotion': { version: '4.0.532', resolved: 'r' } }, 'uno'))
-  poner('b.json', JSON.stringify({ packages: { 'node_modules/remotion': { resolved: 'r', version: '4.0.532' }, '': { name: 'dos' } } }))
+  poner(
+    'b.json',
+    JSON.stringify({
+      packages: { 'node_modules/remotion': { resolved: 'r', version: '4.0.532' }, '': { name: 'dos' } }
+    })
+  )
   poner('c.json', lock({ 'node_modules/remotion': { version: '4.0.533' } }))
   assert.ok(mismoArbol(join(raiz, 'a.json'), join(raiz, 'b.json')))
   assert.ok(!mismoArbol(join(raiz, 'a.json'), join(raiz, 'c.json')))
@@ -65,7 +106,10 @@ test('de las cachés de webpack quedan las dos más nuevas de cada tipo', (t) =>
     utimesSync(d, new Date(1e12 + i * 1e6), new Date(1e12 + i * 1e6))
   })
   poner('node_modules/.cache/webpack/remotion-development-4.0.532/sola/0.pack')
-  assert.deepEqual(cachesViejas(nm).map((d) => d.split(/[\\/]/).pop()), ['vieja'])
+  assert.deepEqual(
+    cachesViejas(nm).map((d) => d.split(/[\\/]/).pop()),
+    ['vieja']
+  )
 })
 
 test('una copia propia de node_modules pasa a ser la compartida y luego se enlaza', async (t) => {
@@ -82,7 +126,10 @@ test('una copia propia de node_modules pasa a ser la compartida y luego se enlaz
   await compartir(join(raiz, 'dos', 'node_modules'), casa, join(raiz, 'plantilla'))
   for (const v of ['uno', 'dos']) {
     assert.ok(lstatSync(join(raiz, v, 'node_modules')).isSymbolicLink())
-    assert.equal(realpathSync(join(raiz, v, 'node_modules')).toLowerCase(), realpathSync(join(casa, 'node_modules')).toLowerCase())
+    assert.equal(
+      realpathSync(join(raiz, v, 'node_modules')).toLowerCase(),
+      realpathSync(join(casa, 'node_modules')).toLowerCase()
+    )
   }
   assert.equal(readFileSync(join(raiz, 'dos/node_modules/remotion/index.js'), 'utf8'), 'uno')
   assert.ok(existsSync(join(casa, 'package-lock.json')))
@@ -98,7 +145,10 @@ test('la raíz del estilo: lo oculto y vacío se va solo, lo demás a revisión,
   poner('edit_readme_voice.py')
   poner('.env', 'x')
   const { vacios, sueltos } = raizDelEstilo(raiz)
-  assert.deepEqual(vacios.map((r) => r.split(/[\\/]/).pop()), ['.gemini'])
+  assert.deepEqual(
+    vacios.map((r) => r.split(/[\\/]/).pop()),
+    ['.gemini']
+  )
   assert.deepEqual(sueltos.map((r) => r.split(/[\\/]/).pop()).sort(), ['.claude', '.env', 'edit_readme_voice.py'])
 })
 
@@ -110,7 +160,9 @@ test('los __pycache__ y .pyc de un episodio se regeneran solos', (t) => {
   poner('episodio/public/hola.pyc') // .pyc suelto también cuenta
   poner('episodio/node_modules/no-se-baja.pyc') // node_modules no se recorre
   poner('episodio/out/__pycache__/no.pyc') // out tampoco: es del render
-  const hallados = cachesPython(join(raiz, 'episodio')).map((r) => r.slice(raiz.length + 1).replaceAll('\\', '/')).sort()
+  const hallados = cachesPython(join(raiz, 'episodio'))
+    .map((r) => r.slice(raiz.length + 1).replaceAll('\\', '/'))
+    .sort()
   assert.deepEqual(hallados, ['episodio/__pycache__', 'episodio/public/hola.pyc', 'episodio/voz/__pycache__'])
 })
 
@@ -123,7 +175,11 @@ test('los adjuntos viejos que ningún hilo nombra son los sueltos', async (t) =>
   poner('data/sessions/a.jsonl', '{"texto":"C:\\\\app\\\\data\\\\attachments\\\\1700000000001-foto.png"}')
   poner('data/redes.json', '{"miniatura":"1700000000003-portada.png"}')
   const viejo = new Date(1.7e12)
-  for (const n of ['1700000000001-foto.png', '1700000000002-otra foto.png', '1700000000003-portada.png']) utimesSync(join(raiz, 'data/attachments', n), viejo, viejo)
+  for (const n of ['1700000000001-foto.png', '1700000000002-otra foto.png', '1700000000003-portada.png'])
+    utimesSync(join(raiz, 'data/attachments', n), viejo, viejo)
   const sueltos = await adjuntosSueltos(raiz, 1.75e12)
-  assert.deepEqual(sueltos.map((s) => s.split(/[\\/]/).pop()), ['1700000000002-otra foto.png'])
+  assert.deepEqual(
+    sueltos.map((s) => s.split(/[\\/]/).pop()),
+    ['1700000000002-otra foto.png']
+  )
 })

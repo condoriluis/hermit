@@ -26,7 +26,15 @@ import { Avisos } from './OpcionesAvisos'
 import './Opciones.css'
 import { IDIOMA } from '../../shared/idioma'
 
-export { CuentaClaude, CuentaChatGPT, CuentaOpenCode, CuentaAgente, OTROS_AGENTES, useCuentasConectadas, sinClaudeDe } from './OpcionesCuentas'
+export {
+  CuentaClaude,
+  CuentaChatGPT,
+  CuentaOpenCode,
+  CuentaAgente,
+  OTROS_AGENTES,
+  useCuentasConectadas,
+  sinClaudeDe
+} from './OpcionesCuentas'
 export { Requisitos } from './OpcionesRequisitos'
 
 /**
@@ -34,7 +42,15 @@ export { Requisitos } from './OpcionesRequisitos'
  * puesta (a veces se abre para cambiarla); a la derecha su estado, verde si está bien, menta si te toca hacer algo, y
  * lo que se puede hacer con ella, en un botón o en un desplegable.
  */
-export function Opciones({ creador, onDone, seccion: inicial }: { creador: boolean; onDone(): void; seccion?: string }) {
+export function Opciones({
+  creador,
+  onDone,
+  seccion: inicial
+}: {
+  creador: boolean
+  onDone(): void
+  seccion?: string
+}) {
   const [iniciando, setIniciando] = useState(false)
   // El hilo de la página que se conecta (`redes:<cuenta>` en TikTok con varias): el globo abre esa.
   const [hiloIniciando, setHiloIniciando] = useState<string | undefined>()
@@ -43,14 +59,49 @@ export function Opciones({ creador, onDone, seccion: inicial }: { creador: boole
   // TikTok, y el globo del título lo enseña o lo esconde.
   return (
     <ConNavegadorRedes puede={iniciando}>
-      <Ajustes creador={creador} seccion={inicial} onDone={onDone} iniciando={iniciando} hiloIniciando={hiloIniciando} onIniciando={onIniciando} />
+      <Ajustes
+        creador={creador}
+        seccion={inicial}
+        onDone={onDone}
+        iniciando={iniciando}
+        hiloIniciando={hiloIniciando}
+        onIniciando={onIniciando}
+      />
     </ConNavegadorRedes>
   )
 }
 
-type Seccion = 'redes' | 'agentes' | 'voz' | 'flow' | 'articulos' | 'llaves' | 'dictado' | 'musica' | 'radar' | 'avisos' | 'equipo' | 'herramientas' | 'apoyo' | 'ayuda'
+type Seccion =
+  | 'redes'
+  | 'agentes'
+  | 'voz'
+  | 'flow'
+  | 'articulos'
+  | 'llaves'
+  | 'dictado'
+  | 'musica'
+  | 'radar'
+  | 'avisos'
+  | 'equipo'
+  | 'herramientas'
+  | 'apoyo'
+  | 'ayuda'
 
-function Ajustes({ creador, onDone, iniciando, hiloIniciando, onIniciando, seccion: inicial }: { creador: boolean; onDone(): void; iniciando: boolean; hiloIniciando?: string; onIniciando(si: boolean, hilo?: string): void; seccion?: string }) {
+function Ajustes({
+  creador,
+  onDone,
+  iniciando,
+  hiloIniciando,
+  onIniciando,
+  seccion: inicial
+}: {
+  creador: boolean
+  onDone(): void
+  iniciando: boolean
+  hiloIniciando?: string
+  onIniciando(si: boolean, hilo?: string): void
+  seccion?: string
+}) {
   const req = useRequisitos(true)
   // Uno para Voz y Google Flow: la cuenta de la voz también genera en Flow, y quitarla en uno la quita en el otro.
   const voz = useVoz()
@@ -71,7 +122,9 @@ function Ajustes({ creador, onDone, iniciando, hiloIniciando, onIniciando, secci
     { id: 'ayuda', nombre: 'Ayuda', icono: 'pregunta' }
   ]
   // La sección inicial puede venir del enlace (`#/opciones/flow`); si no existe para este usuario, cae en Redes.
-  const [seccion, setSeccion] = useState<Seccion>(secciones.some((s) => s.id === inicial) ? (inicial as Seccion) : 'redes')
+  const [seccion, setSeccion] = useState<Seccion>(
+    secciones.some((s) => s.id === inicial) ? (inicial as Seccion) : 'redes'
+  )
   return (
     <div className="opciones">
       {/* La página scrollea a todo lo ancho (la barra en el borde); el contenido va centrado con tope. */}
@@ -86,7 +139,11 @@ function Ajustes({ creador, onDone, iniciando, hiloIniciando, onIniciando, secci
         <div className="opciones-cuerpo">
           <nav className="opciones-nav" aria-label="Secciones">
             {secciones.map((s) => (
-              <button key={s.id} className={`opciones-nav-item${seccion === s.id ? ' on' : ''}`} onClick={() => setSeccion(s.id)}>
+              <button
+                key={s.id}
+                className={`opciones-nav-item${seccion === s.id ? ' on' : ''}`}
+                onClick={() => setSeccion(s.id)}
+              >
                 <Icono de={s.icono} />
                 <span>{s.nombre}</span>
               </button>
@@ -102,7 +159,11 @@ function Ajustes({ creador, onDone, iniciando, hiloIniciando, onIniciando, secci
                       <h2>Redes</h2>
                       <p>Por donde salen tus videos. Hermit los programa en cada red y te avisa si algo falla.</p>
                     </div>
-                    <a className="boton" href="#/mis-videos" title="Revisa y programa los que faltan, de todos los estilos">
+                    <a
+                      className="boton"
+                      href="#/mis-videos"
+                      title="Revisa y programa los que faltan, de todos los estilos"
+                    >
                       Programar videos
                     </a>
                   </div>
@@ -110,12 +171,19 @@ function Ajustes({ creador, onDone, iniciando, hiloIniciando, onIniciando, secci
                     <RedesOpciones onIniciando={onIniciando} creador={creador} />
                     <YoutubeOpciones />
                   </div>
-                  <p className="grupo-nota">Los verticales salen en TikTok, Instagram y YouTube Shorts; los largos, en tu canal de YouTube. Hermit tiene que estar abierto mientras sube a TikTok y a YouTube; Instagram y YouTube publican aunque la computadora esté apagada.</p>
+                  <p className="grupo-nota">
+                    Los verticales salen en TikTok, Instagram y YouTube Shorts; los largos, en tu canal de YouTube.
+                    Hermit tiene que estar abierto mientras sube a TikTok y a YouTube; Instagram y YouTube publican
+                    aunque la computadora esté apagada.
+                  </p>
                 </section>
               </>
             )}
             {seccion === 'agentes' && (
-              <Grupo titulo="Agentes" nota="Cada agente se descarga la primera vez que lo eliges. Claude necesita plan de pago o llave de API; ChatGPT y OpenCode tienen nivel gratis con límites. Los demás, la cuenta o la llave de cada uno.">
+              <Grupo
+                titulo="Agentes"
+                nota="Cada agente se descarga la primera vez que lo eliges. Claude necesita plan de pago o llave de API; ChatGPT y OpenCode tienen nivel gratis con límites. Los demás, la cuenta o la llave de cada uno."
+              >
                 <Agentes />
                 <CuentaCodex />
                 <CuentaOpenCode />
@@ -125,7 +193,10 @@ function Ajustes({ creador, onDone, iniciando, hiloIniciando, onIniciando, secci
               </Grupo>
             )}
             {seccion === 'voz' && (
-              <Grupo titulo="Voz" nota="Al pedir un video eliges en «Voz» si la mandas tú o si el agente la genera con una de estas. La sesión de Google vive en un perfil aparte del navegador de Hermit, que ningún agente usa; las llaves, en tu usuario de esta computadora.">
+              <Grupo
+                titulo="Voz"
+                nota="Al pedir un video eliges en «Voz» si la mandas tú o si el agente la genera con una de estas. La sesión de Google vive en un perfil aparte del navegador de Hermit, que ningún agente usa; las llaves, en tu usuario de esta computadora."
+              >
                 <VozOpciones voz={voz} />
               </Grupo>
             )}
@@ -139,7 +210,10 @@ function Ajustes({ creador, onDone, iniciando, hiloIniciando, onIniciando, secci
             )}
             {seccion === 'musica' && <Musica />}
             {seccion === 'articulos' && (!VENTA || creador) && (
-              <Grupo titulo="Artículos" nota="La card «Artículo para tu blog» escribe y publica en el blog que conectes aquí: solo pide la dirección y la llave. Las llaves se quedan en tu usuario de esta computadora, no en la app.">
+              <Grupo
+                titulo="Artículos"
+                nota="La card «Artículo para tu blog» escribe y publica en el blog que conectes aquí: solo pide la dirección y la llave. Las llaves se quedan en tu usuario de esta computadora, no en la app."
+              >
                 <ArticulosOpciones />
               </Grupo>
             )}
@@ -151,12 +225,18 @@ function Ajustes({ creador, onDone, iniciando, hiloIniciando, onIniciando, secci
               </Grupo>
             )}
             {seccion === 'dictado' && (!VENTA || creador) && (
-              <Grupo titulo="Dictado" nota="Cuánto se usa Deepgram con las llaves del cobro: lo que dicta cada quien al día y el saldo que queda en cada llave.">
+              <Grupo
+                titulo="Dictado"
+                nota="Cuánto se usa Deepgram con las llaves del cobro: lo que dicta cada quien al día y el saldo que queda en cada llave."
+              >
                 <DictadoAdmin activa={seccion === 'dictado'} />
               </Grupo>
             )}
             {seccion === 'radar' && (
-              <Grupo titulo="Radar" nota="El Diff investiga aquí primero: el radar lee estas fuentes cada 5 minutos y guarda sus noticias, así cada noticiero sale con lo último.">
+              <Grupo
+                titulo="Radar"
+                nota="El Diff investiga aquí primero: el radar lee estas fuentes cada 5 minutos y guarda sus noticias, así cada noticiero sale con lo último."
+              >
                 <RadarOpciones />
               </Grupo>
             )}
@@ -173,7 +253,10 @@ function Ajustes({ creador, onDone, iniciando, hiloIniciando, onIniciando, secci
             )}
             {seccion === 'herramientas' && <Herramientas req={req} />}
             {seccion === 'apoyo' && VENTA && (
-              <Grupo titulo="Apoyo" nota="Hermit es gratis. El apoyo es opcional y se cobra con PayPal; cancelado, lo ya pagado sigue valiendo hasta su fecha.">
+              <Grupo
+                titulo="Apoyo"
+                nota="Hermit es gratis. El apoyo es opcional y se cobra con PayPal; cancelado, lo ya pagado sigue valiendo hasta su fecha."
+              >
                 <SuscripcionOpciones />
               </Grupo>
             )}
@@ -217,7 +300,10 @@ function Ajustes({ creador, onDone, iniciando, hiloIniciando, onIniciando, secci
 }
 
 /** Las llaves de API que usa Hermit: para qué es cada una y dónde se saca. `logo`, si no es el de su id. */
-const LLAVES: Record<'youtube' | 'meta', { nombre: string; para: string; url: string; logo?: string; ayuda: ReactNode }> = {
+const LLAVES: Record<
+  'youtube' | 'meta',
+  { nombre: string; para: string; url: string; logo?: string; ayuda: ReactNode }
+> = {
   youtube: {
     nombre: 'YouTube',
     para: 'Opcional. En Ideas, la fecha y los comentarios de todos los outliers, en segundos',
@@ -228,8 +314,8 @@ const LLAVES: Record<'youtube' | 'meta', { nombre: string; para: string; url: st
         <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noreferrer">
           Google Cloud
         </a>{' '}
-        activa «YouTube Data API v3» y crea una llave en Credenciales. Sin ella, Ideas saca las fechas solo de los 30 mejores outliers, uno por uno.
-        Para subir videos, conecta tu canal en Redes → YouTube; esta llave solo consulta.
+        activa «YouTube Data API v3» y crea una llave en Credenciales. Sin ella, Ideas saca las fechas solo de los 30
+        mejores outliers, uno por uno. Para subir videos, conecta tu canal en Redes → YouTube; esta llave solo consulta.
       </>
     )
   },
@@ -243,7 +329,8 @@ const LLAVES: Record<'youtube' | 'meta', { nombre: string; para: string; url: st
       <>
         Es un token de la API de Meta, distinto del que publica:
         <br />
-        1. Vincula una Página de Facebook a tu cuenta de Instagram, que tiene que ser profesional (en Instagram: Editar perfil → Página).
+        1. Vincula una Página de Facebook a tu cuenta de Instagram, que tiene que ser profesional (en Instagram: Editar
+        perfil → Página).
         <br />
         2. En{' '}
         <a href="https://developers.facebook.com/apps/" target="_blank" rel="noreferrer">
@@ -255,7 +342,8 @@ const LLAVES: Record<'youtube' | 'meta', { nombre: string; para: string; url: st
         <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noreferrer">
           Graph API Explorer
         </a>
-        , elige tu app, marca instagram_basic, instagram_manage_insights, pages_show_list, pages_read_engagement y business_management, y pulsa «Generate Access Token».
+        , elige tu app, marca instagram_basic, instagram_manage_insights, pages_show_list, pages_read_engagement y
+        business_management, y pulsa «Generate Access Token».
         <br />
         4. Alárgalo a 60 días en el{' '}
         <a href="https://developers.facebook.com/tools/debug/accesstoken/" target="_blank" rel="noreferrer">
@@ -326,9 +414,9 @@ function Llave({ id }: { id: keyof typeof LLAVES }) {
                 options: [
                   { value: 'cambiar', label: 'Cambiar de llave' },
                   { value: 'ver', label: 'Ver tus llaves ↗' },
-                  { value: 'quitar', label: 'Quitar' },
-                ],
-              },
+                  { value: 'quitar', label: 'Quitar' }
+                ]
+              }
             ]}
             onChange={elegir}
           />
@@ -343,7 +431,14 @@ function Llave({ id }: { id: keyof typeof LLAVES }) {
       {pegando && (
         <form className="fila-extra" onSubmit={(e) => (e.preventDefault(), llave.trim() && guardar(llave))}>
           <div className="opcion-fila">
-            <input type="password" autoFocus placeholder="Pega tu llave" value={llave} onChange={(e) => setLlave(e.target.value)} autoComplete="off" />
+            <input
+              type="password"
+              autoFocus
+              placeholder="Pega tu llave"
+              value={llave}
+              onChange={(e) => setLlave(e.target.value)}
+              autoComplete="off"
+            />
             <button className="primary" disabled={ocupado || !llave.trim()}>
               {ocupado ? 'Probando…' : 'Guardar'}
             </button>

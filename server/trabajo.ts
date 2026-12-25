@@ -22,7 +22,9 @@ export const TRABAJO_DEV = join(process.env.LOCALAPPDATA || join(homedir(), '.lo
 
 const APPDATA =
   process.env.APPDATA ??
-  (process.platform === 'darwin' ? join(homedir(), 'Library', 'Application Support') : process.env.XDG_CONFIG_HOME || join(homedir(), '.config'))
+  (process.platform === 'darwin'
+    ? join(homedir(), 'Library', 'Application Support')
+    : process.env.XDG_CONFIG_HOME || join(homedir(), '.config'))
 
 /** El archivo que recuerda la carpeta elegida. Vive fuera del repo para no versionarse. */
 const CONFIG_TRABAJO = join(APPDATA, 'hermit', 'trabajo.json')
