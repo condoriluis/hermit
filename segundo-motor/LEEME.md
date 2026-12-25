@@ -12,7 +12,7 @@ Para quitarlo: borra esta carpeta, la línea `medir-motores` de `package.json` y
 npm run medir-motores -- --instalar --vueltas 5
 ```
 
-`--instalar` pone los paquetes aquí dentro (`npm ci --ignore-scripts`, unos 325 MB en disco) y, si no se da `CHROME`, baja
+`--instalar` pone los paquetes aquí dentro (`npm ci --ignore-scripts`, entre 300 y 400 MB en disco) y, si no se da `CHROME`, baja
 un Chrome sin ventana. Sin `--instalar` no baja nada: si faltan, lo dice y sale. Pide FFmpeg en el PATH. Las demás
 opciones están en la cabecera de `medir.ts`. Con la computadora quieta: cualquier otra cosa ensucia los tiempos.
 

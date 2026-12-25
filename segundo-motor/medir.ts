@@ -97,8 +97,12 @@ mkdirSync(CASA, { recursive: true })
 /** El mismo Chrome para los dos: el de CHROME o el que tiene (o baja, con --instalar) HyperFrames. */
 function chrome(): string {
   if (process.env.CHROME) return process.env.CHROME
-  if (op.instalar) execFileSync(process.execPath, [CLI, 'browser', 'ensure'], { env: entorno, stdio: 'inherit' })
-  const r = spawnSync(process.execPath, [CLI, 'browser', 'path'], { env: entorno, encoding: 'utf8' })
+  // Un navegador puesto por otra herramienta no vale: con el Chrome normal se mide otra captura.
+  const env = { ...entorno }
+  for (const v of ['HYPERFRAMES_BROWSER_PATH', 'PRODUCER_HEADLESS_SHELL_PATH', 'PUPPETEER_EXECUTABLE_PATH'])
+    delete env[v]
+  if (op.instalar) execFileSync(process.execPath, [CLI, 'browser', 'ensure'], { env, stdio: 'inherit' })
+  const r = spawnSync(process.execPath, [CLI, 'browser', 'path'], { env, encoding: 'utf8' })
   const ruta = r.stdout?.trim().split(/\r?\n/).at(-1) ?? ''
   if (r.status || !existsSync(ruta))
     throw new Error('No hay un Chrome sin ventana: pon su ruta en CHROME o usa --instalar, que lo baja.')
