@@ -13,7 +13,9 @@ import { textos } from './textos/index.ts'
  */
 export function empezarIdioma(pagina: { lang: string }) {
   ponerIdioma(idiomaDeLang(pagina.lang))
-  return alCambiarIdioma(() => void (pagina.lang = langDe(idioma())))
+  return alCambiarIdioma(() => {
+    pagina.lang = langDe(idioma())
+  })
 }
 
 /** El idioma de ahora. Va en las dependencias de lo que se pide al servidor con texto dentro. */

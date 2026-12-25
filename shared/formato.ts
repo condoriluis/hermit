@@ -23,8 +23,8 @@ export const MESES = meses('long', IDIOMA)
 const relativos = new Map<Idioma, Intl.RelativeTimeFormat>()
 function relativo() {
   const i = idioma()
-  let r = relativos.get(i)
-  if (!r) relativos.set(i, (r = new Intl.RelativeTimeFormat(i, { numeric: 'auto', style: 'short' })))
+  const r = relativos.get(i) ?? new Intl.RelativeTimeFormat(i, { numeric: 'auto', style: 'short' })
+  relativos.set(i, r)
   return r
 }
 

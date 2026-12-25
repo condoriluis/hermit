@@ -15,12 +15,12 @@ ninguno escrito a mano.
 2. `node --import tsx --test scripts/textos.test.ts` dice cada texto que queda, con su archivo y su línea.
 3. Pásalos a las carpetas de tu área, que ya existen y ya están registradas:
 
-| Quién lo dice                       | Dónde va                         | Cómo se lee                       |
-| ----------------------------------- | -------------------------------- | --------------------------------- |
-| Una pantalla (`web/src/`)           | `web/src/textos/<area>/`         | `useTextos('<area>')`             |
-| El servidor (`server/`)             | `server/textos/<area>/`          | `falla(…)` o `textos('<area>')`   |
-| `shared/`, si lo usan los dos lados | `shared/textos/<area>/`          | `textos('<area>')` de `shared/`   |
-| Electron                            | `electron/textos.ts`             | `textos('electron')`              |
+| Quién lo dice                       | Dónde va                 | Cómo se lee                     |
+| ----------------------------------- | ------------------------ | ------------------------------- |
+| Una pantalla (`web/src/`)           | `web/src/textos/<area>/` | `useTextos('<area>')`           |
+| El servidor (`server/`)             | `server/textos/<area>/`  | `falla(…)` o `textos('<area>')` |
+| `shared/`, si lo usan los dos lados | `shared/textos/<area>/`  | `textos('<area>')` de `shared/` |
+| Electron                            | `electron/textos.ts`     | `textos('electron')`            |
 
 4. Terminas cuando la guardia, `typecheck` y los tests están en verde.
 
@@ -75,11 +75,13 @@ los dos idiomas: lo comprueba la guardia.
 ayuda: 'Pulsa <b>Reintentar</b> o abre <enlace>tu cuenta</enlace>.' // es.ts
 ayuda: 'Click <b>Retry</b> or open <enlace>your account</enlace>.' // en.ts
 
-{rico(t.ayuda, { b: (x) => <b>{x}</b>, enlace: (x) => <a href={URL}>{x}</a> })}
+{
+  rico(t.ayuda, { b: (x) => <b>{x}</b>, enlace: (x) => <a href={URL}>{x}</a> })
+}
 ```
 
 Lo que escribió la persona y necesita estilo va como marca vacía: `'Se borró <nombre/>.'` con
-`{ nombre: () => <strong>{video.titulo}</strong> }`. Sin estilo, es un dato normal: `` borrado: (nombre: string) => … ``.
+`{ nombre: () => <strong>{video.titulo}</strong> }`. Sin estilo, es un dato normal: `borrado: (nombre: string) => …`.
 
 ### Un error del servidor
 
@@ -137,8 +139,10 @@ encima. Para todo un objeto o una lista, encima de su `const`.
 ```tsx
 // texto-fijo: lo lee el agente
 throw new Error('Pásame la ruta del video.')
-{/* texto-fijo: nombre propio */}
-<strong>Figtree</strong>
+{
+  /* texto-fijo: nombre propio */
+}
+;<strong>Figtree</strong>
 ```
 
 Las marcas, unidades y teclas de toda la app ya están en `NOMBRES`, en la guardia.
@@ -169,37 +173,37 @@ arranca el servidor entero fija el de la computadora con `HERMIT_IDIOMA_SISTEMA=
 
 ## Glosario
 
-| Español                  | Inglés                          |
-| ------------------------ | ------------------------------- |
-| hilo                     | thread                          |
-| card                     | card                            |
-| estilo (de video)        | style                           |
-| estudio                  | studio                          |
-| etapa                    | stage                           |
-| Editor                   | Editor                          |
-| línea de tiempo          | timeline                        |
-| pista, capa              | track, layer                    |
-| escena                   | scene                           |
-| recorte                  | cut                             |
-| portada                  | cover                           |
-| miniatura                | thumbnail                       |
-| subtítulos               | captions                        |
-| guion                    | script                          |
-| voz                      | voice                           |
-| lote                     | batch                           |
-| entrega                  | delivery                        |
-| exportar, renderizar     | export, render                  |
-| programar (un video)     | schedule                        |
-| redes                    | social media                    |
-| Opciones                 | Settings                        |
-| cuenta, llave            | account, key                    |
-| apoyo, apoyar            | support                         |
-| avisos                   | notifications                   |
-| papelera                 | trash                           |
-| Reiniciar backend        | Restart backend                 |
-| pulsar                   | click                           |
-| borrar, quitar, cancelar | delete, remove, cancel          |
-| Liberar (espacio)        | free up                         |
-| computadora              | computer                        |
+| Español                  | Inglés                 |
+| ------------------------ | ---------------------- |
+| hilo                     | thread                 |
+| card                     | card                   |
+| estilo (de video)        | style                  |
+| estudio                  | studio                 |
+| etapa                    | stage                  |
+| Editor                   | Editor                 |
+| línea de tiempo          | timeline               |
+| pista, capa              | track, layer           |
+| escena                   | scene                  |
+| recorte                  | cut                    |
+| portada                  | cover                  |
+| miniatura                | thumbnail              |
+| subtítulos               | captions               |
+| guion                    | script                 |
+| voz                      | voice                  |
+| lote                     | batch                  |
+| entrega                  | delivery               |
+| exportar, renderizar     | export, render         |
+| programar (un video)     | schedule               |
+| redes                    | social media           |
+| Opciones                 | Settings               |
+| cuenta, llave            | account, key           |
+| apoyo, apoyar            | support                |
+| avisos                   | notifications          |
+| papelera                 | trash                  |
+| Reiniciar backend        | Restart backend        |
+| pulsar                   | click                  |
+| borrar, quitar, cancelar | delete, remove, cancel |
+| Liberar (espacio)        | free up                |
+| computadora              | computer               |
 
 Los nombres de otros servicios se quedan como ellos los escriben.
