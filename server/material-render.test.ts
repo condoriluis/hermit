@@ -300,7 +300,10 @@ test('FUENTES.md: una imagen del proyecto se tacha cuando ya no sale ninguna vez
     })
     const r = alDia(dir)
     assert.ok(r.bien, r.dicho)
-    return readFileSync(join(dir, 'FUENTES.md'), 'utf8').includes(fila)
+    const dice = readFileSync(join(dir, 'FUENTES.md'), 'utf8')
+    // Sin fila en la tabla de los bancos, dice su ruta: es como sale en la otra.
+    assert.match(dice, /yo\.jpg \| `fuentes\/a\.jpg` \| Del usuario \|/)
+    return dice.includes(fila)
   }
   const dos = { [A]: hueco({ fuente: 'e1-1' }), 'aaaaaaaa-2': hueco({ fuente: 'e2-1' }) }
   assert.equal(caso(dos, [A]), true)

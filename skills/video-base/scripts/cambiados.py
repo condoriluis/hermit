@@ -64,13 +64,13 @@ def _fuentes(proyecto: Path, huecos: dict, suyos: dict) -> None:
         lineas = [TITULO, "", "| Material | En lugar de | Licencia |", "|---|---|---|"]
         for id, (_, v) in suyos.items():
             fuente = str(huecos[id].get("fuente") or "")
-            texto = re.sub(rf"^(\| `{re.escape(fuente)}` \([a-z]+\))", lambda m: m[1] + FUERA, texto, count=1, flags=re.M)
+            texto, hay = re.subn(rf"^(\| `{re.escape(fuente)}` \([a-z]+\))", lambda m: m[1] + FUERA, texto, count=1, flags=re.M)
             # Una imagen que ya estaba en el proyecto va por su ruta («Imagen del proyecto»), en una fila para todas las veces
             # que sale: solo se tacha si ya no sale ninguna (`sigue`: también está donde no se cambia).
             ref = str(huecos[id].get("ref") or "")
             if all(x in suyos and not h.get("sigue") for x, h in huecos.items() if h.get("ref") == ref):
                 texto = re.sub(rf"^(\| `{re.escape(ref)}`) \|", lambda m: m[1] + FUERA + " |", texto, count=1, flags=re.M)
-            lineas.append(f"| `public/{v['src']}` ({v['tipo']}): {_nombre(v)} | `{fuente}` | Del usuario |")
+            lineas.append(f"| `public/{v['src']}` ({v['tipo']}): {_nombre(v)} | `{fuente if hay else ref or fuente}` | Del usuario |")
         texto = (texto.rstrip("\n") + "\n\n" if texto.strip() else "# Fuentes\n\n") + "\n".join(lineas) + "\n"
     if texto != antes and (texto.strip() or ruta.exists()):
         ruta.write_text(texto, encoding="utf-8")
