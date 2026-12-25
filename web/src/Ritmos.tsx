@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { horasDelRitmo, resumenRitmo } from '../../shared/ritmo'
+import { horaLegible, horasDelRitmo, resumenRitmo } from '../../shared/ritmo'
 import type { CalendarioRed, EstadoRitmo, RedId, Ritmo } from '../../shared/types'
 import { api } from './api'
 import { Confirm } from './Confirm'
+import { rico, useTextos } from './idioma'
 import { Logo } from './Logos'
 import { claveDestino } from './Redes'
 import { emitir, escuchar } from './senales'
@@ -22,6 +23,7 @@ const NOMBRE: Record<RedId, string> = {
  * confirmación: es una decisión aparte, no un efecto de guardar.
  */
 export function Ritmos() {
+  const t = useTextos('redes').ritmo
   const [hay, setHay] = useState<Record<string, boolean>>({})
   const ver = (base: string) => (si: boolean) => setHay((h) => ({ ...h, [base]: si }))
   return (
@@ -35,9 +37,7 @@ export function Ritmos() {
         onConectada={ver('/api/youtube')}
       />
       {Object.keys(hay).length === 2 && !hay['/api/redes'] && !hay['/api/youtube'] && (
-        <p className="muted small">
-          Conecta TikTok, Instagram o YouTube en Opciones → Redes para elegir a qué ritmo salen.
-        </p>
+        <p className="muted small">{t.conecta}</p>
       )}
     </div>
   )
@@ -45,6 +45,7 @@ export function Ritmos() {
 
 /** Un ritmo por cada destino conectado (cada cuenta de TikTok, Instagram): los de `/api/redes/calendario`. */
 function RitmosRedes({ onAlguna }: { onAlguna(si: boolean): void }) {
+  const t = useTextos('redes')
   const [destinos, setDestinos] = useState<CalendarioRed[] | null>(null)
   const leer = () => api<CalendarioRed[]>('/api/redes/calendario').then(setDestinos, () => setDestinos([]))
   useEffect(() => {
@@ -77,7 +78,7 @@ function RitmosRedes({ onAlguna }: { onAlguna(si: boolean): void }) {
             base="/api/redes"
             d={claveDestino(d)}
             posts
-            titulo={`${d.nombre ?? 'Facebook'} · posts`}
+            titulo={t.dePosts(d.nombre ?? 'Facebook')}
             logos={['facebook']}
             evento="redes-releer"
             onConectada={() => {}}
@@ -99,10 +100,13 @@ function RitmoDe(props: {
   posts?: boolean
   onConectada(si: boolean): void
 }) {
+  const t = useTextos('redes').ritmo
+  const base = useTextos('base')
   const [estado, setEstado] = useState<EstadoRitmo | null>(null)
   const [form, setForm] = useState<Ritmo | null>(null)
   const [error, setError] = useState('')
-  const [hecho, setHecho] = useState('')
+  /** Cuántas cambiaron de hora al pasar al ritmo nuevo. */
+  const [hecho, setHecho] = useState<number | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [confirmar, setConfirmar] = useState(false)
   const d = `${props.d ? `?d=${encodeURIComponent(props.d)}` : ''}${props.posts ? `${props.d ? '&' : '?'}posts=1` : ''}`
@@ -122,7 +126,7 @@ function RitmoDe(props: {
     if (cambio.cadaDias && cambio.cadaDias > 1 && form!.cadaDias === 1) cambio.inicio = hoy()
     setForm({ ...form!, ...cambio })
     setError('')
-    setHecho('')
+    setHecho(null)
   }
   function guardar() {
     setGuardando(true)
@@ -137,13 +141,10 @@ function RitmoDe(props: {
   async function pasar() {
     const r = await api<EstadoRitmo & { movidas: number }>(`${props.base}/reacomodar`, props.d ? { d: props.d } : {})
     recibir(r)
-    setHecho(
-      r.movidas === 1 ? 'Listo: 1 publicación cambió de hora.' : `Listo: ${r.movidas} publicaciones cambiaron de hora.`
-    )
+    setHecho(r.movidas)
     emitir(props.evento)
   }
   const numero = (v: string) => Math.round(Number(v))
-  const horas = horasDelRitmo(form)
 
   return (
     <div className="ritmo">
@@ -152,110 +153,87 @@ function RitmoDe(props: {
           <Logo key={l} de={l} chico />
         ))}
         <strong>{props.titulo}</strong>
-        <span className="muted">· ahora {resumenRitmo(estado.ritmo)}</span>
+        <span className="muted">{t.ahora(resumenRitmo(estado.ritmo))}</span>
       </div>
       <div className="ritmo-campos">
-        <input
-          type="number"
-          min={1}
-          max={24}
-          aria-label="Por día"
-          value={form.porDia}
-          onChange={(e) => poner({ porDia: numero(e.target.value) })}
-        />
-        {form.porDia === 1 ? (props.posts ? 'post' : 'video') : props.posts ? 'posts' : 'videos'} cada
-        <input
-          type="number"
-          min={1}
-          max={30}
-          aria-label="Cada cuántos días"
-          value={form.cadaDias}
-          onChange={(e) => poner({ cadaDias: numero(e.target.value) })}
-        />
-        {form.cadaDias === 1 ? 'día' : 'días'}
-        {form.cadaDias > 1 && (
-          <>
-            , desde el
+        {rico(t.campos(form.porDia, form.cadaDias, !!props.posts), {
+          porDia: () => (
+            <input
+              type="number"
+              min={1}
+              max={24}
+              aria-label={t.porDia}
+              value={form.porDia}
+              onChange={(e) => poner({ porDia: numero(e.target.value) })}
+            />
+          ),
+          cadaDias: () => (
+            <input
+              type="number"
+              min={1}
+              max={30}
+              aria-label={t.cadaDias}
+              value={form.cadaDias}
+              onChange={(e) => poner({ cadaDias: numero(e.target.value) })}
+            />
+          ),
+          inicio: () => (
             <input
               type="date"
-              aria-label="Primer día"
+              aria-label={t.primerDia}
               value={form.inicio}
               onChange={(e) => poner({ inicio: e.target.value })}
             />
-          </>
-        )}
-        , {form.porDia === 1 ? 'a las' : 'el primero a las'}
-        <input
-          type="time"
-          aria-label="Hora del primero"
-          value={form.desde}
-          onChange={(e) => poner({ desde: e.target.value })}
-        />
-        {form.porDia > 1 && (
-          <>
-            y uno cada
+          ),
+          desde: () => (
+            <input
+              type="time"
+              aria-label={t.horaPrimero}
+              value={form.desde}
+              onChange={(e) => poner({ desde: e.target.value })}
+            />
+          ),
+          cadaMin: () => (
             <input
               type="number"
               min={5}
               max={720}
               step={5}
-              aria-label="Minutos entre uno y otro"
+              aria-label={t.minutos}
               value={form.cadaMin}
               onChange={(e) => poner({ cadaMin: numero(e.target.value) })}
             />
-            min
-          </>
-        )}
+          )
+        })}
         {cambiado && (
           <button className="primary" disabled={guardando} onClick={guardar}>
-            Guardar
+            {base.guardar}
           </button>
         )}
       </div>
-      {cambiado && form.porDia > 0 && (
-        <p className="muted small">
-          Salen a las {horas.length > 1 ? `${horas.slice(0, -1).join(', ')} y ${horas.at(-1)}` : horas[0]}. Vale para lo
-          que programes después; lo ya programado no cambia hasta que lo decidas.
-        </p>
-      )}
+      {cambiado && form.porDia > 0 && <p className="muted small">{t.salen(horasDelRitmo(form).map(horaLegible))}</p>}
       {error && <p className="bad small">{error}</p>}
       {!cambiado && estado.cambian > 0 && (
         <div className="ritmo-aviso">
-          <span>
-            {estado.cambian === 1
-              ? '1 publicación que aún no sale va'
-              : `${estado.cambian} publicaciones que aún no salen van`}{' '}
-            con otro ritmo, o dejan huecos.
-          </span>
+          <span>{t.cambian(estado.cambian)}</span>
           <button className="primary" onClick={() => setConfirmar(true)}>
-            Pasar al ritmo nuevo
+            {t.pasar}
           </button>
         </div>
       )}
-      {!cambiado && estado.fijas > 0 && (
-        <p className="muted small">
-          {estado.fijas === 1 ? '1 ya está en TikTok y se queda' : `${estado.fijas} ya están en TikTok y se quedan`} a
-          su hora: TikTok no deja cambiarla desde Hermit. Las que aún esperan en la cola sí se mueven.
-        </p>
-      )}
-      {hecho && <p className="ritmo-hecho small">{hecho}</p>}
+      {!cambiado && estado.fijas > 0 && <p className="muted small">{t.fijas(estado.fijas)}</p>}
+      {hecho !== null && <p className="ritmo-hecho small">{t.movidas(hecho)}</p>}
       {confirmar && (
         <Confirm
-          title={`Pasar ${props.titulo} al ritmo nuevo`}
-          action="Pasar al ritmo nuevo"
+          title={t.pasarTitulo(props.titulo)}
+          action={t.pasar}
           onConfirm={pasar}
           onClose={() => setConfirmar(false)}
         >
-          <p>
-            {estado.cambian === 1
-              ? 'La publicación que aún no sale cambia'
-              : `Las ${estado.cambian} publicaciones que aún no salen cambian`}{' '}
-            de hora: van, en el mismo orden, a los huecos de «{resumenRitmo(estado.ritmo)}», desde el primero libre.
-          </p>
+          <p>{t.pasarAyuda(estado.cambian, resumenRitmo(estado.ritmo))}</p>
           <p className="muted">
-            Lo que ya está en la red no se vuelve a subir: solo cambia su hora.
-            {estado.fijas > 0 &&
-              ` ${estado.fijas === 1 ? 'La que ya está en TikTok se queda' : `Las ${estado.fijas} que ya están en TikTok se quedan`} como están.`}
+            {t.noSeRepite}
+            {estado.fijas > 0 && ` ${t.fijasQuedan(estado.fijas)}`}
           </p>
         </Confirm>
       )}

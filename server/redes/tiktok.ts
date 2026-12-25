@@ -1,7 +1,9 @@
 import type { BrowserContext, Locator, Page } from 'playwright-core'
-import { mensaje } from '../../shared/errores.ts'
+import { ErrorConClave, primeraLinea } from '../../shared/errores.ts'
 import { cerrar, elegirArchivo, liberarContexto, ocuparContexto, pestana, SinSesion } from './navegador.ts'
 import { dos } from '../../shared/formato.ts'
+import { falla } from '../http.ts'
+import { dicho } from '../textos/index.ts'
 import type { ModuloRed } from './modulo.ts'
 
 /**
@@ -9,6 +11,7 @@ import type { ModuloRed } from './modulo.ts'
  * visible para todo el mundo. La API de TikTok publica en privado mientras la app no pase su auditoría.
  */
 
+// texto-fijo: los meses, como los escribe la página de TikTok, que Hermit abre en español
 const MESES = [
   'Enero',
   'Febrero',
@@ -23,7 +26,10 @@ const MESES = [
   'Noviembre',
   'Diciembre'
 ]
-const SESION = 'La sesión de TikTok se cerró: vuelve a conectarla en Opciones.'
+const sinSesion = () => {
+  const { texto, ...suyo } = dicho('redes', 'tiktokSinSesion')
+  return new SinSesion(texto, suyo)
+}
 const MESES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic']
 /** Las publicaciones de la cuenta en TikTok Studio, con su hora. */
 const LISTA = 'https://www.tiktok.com/tiktokstudio/content'
@@ -216,12 +222,12 @@ export const tiktok: ModuloRed = {
     const page = await pestana(ctx)
     await page.addLocatorHandler(page.locator(TOUR), () => cerrarTour(page))
     // Cada error dice en qué paso pasó, y guarda lo que se veía: si TikTok cambia su página, se sabe dónde.
-    let paso = 'Al subir el video'
+    let paso: 'tiktokSubir' | 'tiktokTexto' | 'tiktokHora' | 'tiktokConfirmar' = 'tiktokSubir'
     try {
       // La otra vez pudo quedar sin que Hermit lo viera: si ya está en la lista, no se sube de nuevo, y vale su hora.
       if (p.reintento) {
         await page.goto(LISTA, { waitUntil: 'domcontentloaded' })
-        if (page.url().includes('/login')) throw new SinSesion(SESION)
+        if (page.url().includes('/login')) throw sinSesion()
         const fila = await buscar(page, p.texto, diaDeHoy())
         const cuando = fila && horaDe(fila)
         if (cuando) return { cuando }
@@ -230,9 +236,9 @@ export const tiktok: ModuloRed = {
       // 2026), se recarga su página de subida y se intenta una vez más: es un error suyo, no del video.
       for (let intento = 0; ; intento++) {
         try {
-          paso = 'Al subir el video'
+          paso = 'tiktokSubir'
           await subir(page, p.ruta)
-          paso = 'Al escribir el texto'
+          paso = 'tiktokTexto'
           await cerrarAvisos(page)
           await escribir(page, p.texto, p.tags)
           break
@@ -244,18 +250,20 @@ export const tiktok: ModuloRed = {
           if (intento || !caida) throw e
         }
       }
-      paso = 'Al poner la hora'
+      paso = 'tiktokHora'
       await cerrarAvisos(page)
       await ponerHora(page, p.cuando)
-      paso = 'Al confirmar'
+      paso = 'tiktokConfirmar'
       await cerrarAvisos(page)
       await confirmar(page, p.texto, p.cuando)
     } catch (e) {
       if (e instanceof SinSesion) throw e
       // Sin sesión, TikTok Studio a veces tarda en mandar al login: la subida falla esperando dónde elegir el archivo.
-      if (paso === 'Al subir el video' && page.url().includes('/login')) throw new SinSesion(SESION)
+      if (paso === 'tiktokSubir' && page.url().includes('/login')) throw sinSesion()
       const captura = await page.screenshot().catch(() => undefined)
-      throw Object.assign(new Error(`${paso}: ${mensaje(e)}`), { captura })
+      // Lo que Hermit sabe explicar ya dice su paso; lo demás es lo que dijo el navegador.
+      const error = e instanceof ErrorConClave ? e : falla(500, 'redes', paso, primeraLinea(e))
+      throw Object.assign(error, { captura })
     } finally {
       // TikTok Studio guarda en IndexedDB una copia de cada video que se sube: sin borrarla, el perfil crece sin fin.
       const cdp = await ctx.newCDPSession(page).catch(() => null)
@@ -270,9 +278,9 @@ export const tiktok: ModuloRed = {
 
 async function subir(page: Page, ruta: string) {
   await page.goto('https://www.tiktok.com/tiktokstudio/upload?from=webapp', { waitUntil: 'domcontentloaded' })
-  if (page.url().includes('/login')) throw new SinSesion(SESION)
+  if (page.url().includes('/login')) throw sinSesion()
   await page.locator('input[type=file]').first().waitFor({ state: 'attached', timeout: 60000 })
-  await elegirArchivo(page, 'input[type=file]', ruta)
+  if (!(await elegirArchivo(page, 'input[type=file]', ruta))) throw falla(500, 'redes', 'tiktokSinArchivo')
   await page
     .locator('[data-e2e=upload_status_container]')
     .getByText('Cargado')
@@ -287,7 +295,7 @@ async function subir(page: Page, ruta: string) {
 async function escribir(page: Page, texto: string, tags: string[]) {
   const esperado = [texto, ...tags.map((t) => '#' + t)].join(' ').replace(/\s+/g, ' ').trim().toLowerCase()
   for (let intento = 0; intento < 3; intento++) if ((await escribirUnaVez(page, texto, tags)) === esperado) return
-  throw new Error('El texto no quedó como debía en TikTok.')
+  throw falla(500, 'redes', 'tiktokTextoMal')
 }
 
 /**
@@ -363,7 +371,7 @@ async function ponerHora(page: Page, cuando: string) {
       await page.waitForTimeout(1000)
     }
   }
-  if (!(await programacion.isChecked())) throw new Error('No pude marcar «Programación».')
+  if (!(await programacion.isChecked())) throw falla(500, 'redes', 'tiktokSinProgramacion')
 
   // TikTok alterna dos páginas para lo mismo, sin aviso (el 30 de octubre de 2026 volvió la vieja a media tarde).
   const menus = cont.getByRole('combobox', { name: 'Select date' })
@@ -373,11 +381,11 @@ async function ponerHora(page: Page, cuando: string) {
     .first()
     .waitFor({ timeout: 15000 })
     .catch(() => {
-      throw new Error('No encontré la fecha ni la hora: TikTok cambió su página.')
+      throw falla(500, 'redes', 'tiktokSinFecha')
     })
   await ((await menus.isVisible()) ? ponerEnMenus : ponerEnCampos)(page, cont, fecha, hh, mm)
   const visible = await page.locator('[data-e2e=video_visibility_container]').innerText()
-  if (!visible.includes('Todo el mundo')) throw new Error('La visibilidad no es «Todo el mundo».')
+  if (!visible.includes('Todo el mundo')) throw falla(500, 'redes', 'tiktokVisibilidad')
 }
 
 /** La página del 22 de octubre de 2026: un calendario y dos ruedas, que enseñan lo elegido en `.Picker__value` (`23 oct 2026` y `13:00`). */
@@ -393,7 +401,7 @@ async function ponerEnMenus(page: Page, cont: Locator, fecha: string, hh: string
   const boton = cal.locator('button.DatePicker__day[data-outside=false][data-disabled=false]', {
     hasText: new RegExp(`^${dia}$`)
   })
-  if (!(await boton.count())) throw new Error(`TikTok todavía no deja programar para el ${fecha}.`)
+  if (!(await boton.count())) throw falla(500, 'redes', 'tiktokDiaLejano', fecha)
   await boton.click()
   await page.waitForTimeout(500)
 
@@ -409,7 +417,7 @@ async function ponerEnMenus(page: Page, cont: Locator, fecha: string, hh: string
     await page.waitForTimeout(500)
   }
   const puesto = `${await valor(campoFecha)} ${await valor(campoHora)}`
-  if (puesto !== `${dia} ${MESES3[mes - 1]} ${anio} ${hh}:${mm}`) throw new Error(`La hora no quedó: ${puesto}.`)
+  if (puesto !== `${dia} ${MESES3[mes - 1]} ${anio} ${hh}:${mm}`) throw falla(500, 'redes', 'tiktokHoraMal', puesto)
 }
 
 /** La página de siempre: dos campos, la hora (`14:30`) y la fecha (`2026-10-30`), con un calendario y dos listas. */
@@ -421,7 +429,7 @@ async function ponerEnCampos(page: Page, cont: Locator, fecha: string, hh: strin
   for (let i = 0; i < 2 && (await cal.locator('.month-title').innerText()).trim() !== MESES[mes - 1]; i++)
     await cal.locator('[class*=arrow]').last().click()
   const boton = cal.locator('span.day.valid', { hasText: new RegExp(`^${dia}$`) })
-  if (!(await boton.count())) throw new Error(`TikTok todavía no deja programar para el ${fecha}.`)
+  if (!(await boton.count())) throw falla(500, 'redes', 'tiktokDiaLejano', fecha)
   await boton.click()
   await page.waitForTimeout(500)
 
@@ -437,7 +445,7 @@ async function ponerEnCampos(page: Page, cont: Locator, fecha: string, hh: strin
     await page.waitForTimeout(500)
   }
   const puesto = `${await campoFecha.inputValue()} ${await campoHora.inputValue()}`
-  if (puesto !== `${fecha} ${hh}:${mm}`) throw new Error(`La hora no quedó: ${puesto}.`)
+  if (puesto !== `${fecha} ${hh}:${mm}`) throw falla(500, 'redes', 'tiktokHoraMal', puesto)
 }
 
 /**
@@ -462,7 +470,7 @@ async function confirmar(page: Page, texto: string, cuando: string) {
   await page
     .waitForURL((u) => !u.href.includes('/upload'), { timeout: 60000 })
     .catch(() => {
-      throw new Error('TikTok no confirmó la programación.')
+      throw falla(500, 'redes', 'tiktokSinConfirmar')
     })
 
   const [fecha, hora] = cuando.split(' ')
@@ -472,7 +480,7 @@ async function confirmar(page: Page, texto: string, cuando: string) {
     await page.reload({ waitUntil: 'domcontentloaded' })
     fila = await buscar(page, texto, fecha)
   }
-  if (!fila?.includes(etiqueta)) throw new Error(`En la lista de TikTok no sale programado para el ${etiqueta}.`)
+  if (!fila?.includes(etiqueta)) throw falla(500, 'redes', 'tiktokNoSale', etiqueta)
 }
 
 /**

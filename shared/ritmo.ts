@@ -1,4 +1,6 @@
 import { dos } from './formato.ts'
+import { idioma } from './idioma.ts'
+import { textos } from './textos/index.ts'
 import type { Ritmo } from './types.ts'
 
 /**
@@ -70,32 +72,40 @@ export function huecos(r: Ritmo, n: number, ocupados: Iterable<string>, minimo: 
  * días, se queda el `inicio` de `antes`, para que guardar otra vez no mueva qué días tocan.
  */
 export function validarRitmo(x: Partial<Ritmo>, antes: Ritmo): Ritmo {
-  const entero = (v: unknown, min: number, max: number, que: string) => {
+  const entero = (v: unknown, min: number, max: number, mal: 'porDiaMal' | 'cadaDiasMal' | 'cadaMinMal') => {
     if (!Number.isInteger(v) || (v as number) < min || (v as number) > max)
-      throw new Error(`${que}: un número de ${min} a ${max}.`)
+      throw new Error(textos('redes')[mal](min, max))
     return v as number
   }
-  const porDia = entero(x.porDia, 1, 24, 'Videos por día')
-  const cadaDias = entero(x.cadaDias, 1, 30, 'Cada cuántos días')
+  const porDia = entero(x.porDia, 1, 24, 'porDiaMal')
+  const cadaDias = entero(x.cadaDias, 1, 30, 'cadaDiasMal')
   const cadaMin =
     porDia === 1
       ? Number.isInteger(x.cadaMin) && x.cadaMin! >= 5
         ? x.cadaMin!
         : antes.cadaMin
-      : entero(x.cadaMin, 5, 720, 'Minutos entre uno y otro')
+      : entero(x.cadaMin, 5, 720, 'cadaMinMal')
   if (typeof x.desde !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(x.desde))
-    throw new Error('Elige la hora del primero.')
+    throw new Error(textos('redes').horaPrimero)
   const [h, m] = x.desde.split(':').map(Number)
-  if (h * 60 + m + (porDia - 1) * cadaMin >= 24 * 60)
-    throw new Error('El último saldría después de medianoche: empieza antes, o deja menos minutos entre uno y otro.')
+  if (h * 60 + m + (porDia - 1) * cadaMin >= 24 * 60) throw new Error(textos('redes').medianoche)
   const valido = typeof x.inicio === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.inicio) && Number.isFinite(utc(x.inicio))
   const inicio = valido ? x.inicio! : cadaDias === antes.cadaDias ? antes.inicio : fechaRitmo(new Date()).slice(0, 10)
   return { porDia, cadaDias, inicio, desde: x.desde, cadaMin }
 }
 
+/** Una hora del ritmo (`'16:00'`) como se lee: igual en español; en inglés, `4:00 PM`. */
+export function horaLegible(hora: string): string {
+  if (idioma() !== 'en') return hora
+  const [h, m] = hora.split(':').map(Number)
+  // Intl separa «PM» con un espacio fino, que no todas las letras tienen.
+  return new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' })
+    .format(Date.UTC(2026, 0, 1, h, m))
+    .replace(/\s/g, ' ')
+}
+
 /** `5 al día, de 12:00 a 16:00` · `2 cada 3 días, de 12:00 a 13:00` · `1 al día, a las 12:00`. */
 export function resumenRitmo(r: Ritmo) {
-  const hs = horasDelRitmo(r)
-  const cuando = r.cadaDias === 1 ? 'al día' : `cada ${r.cadaDias} días`
-  return r.porDia === 1 ? `1 ${cuando}, a las ${hs[0]}` : `${r.porDia} ${cuando}, de ${hs[0]} a ${hs[hs.length - 1]}`
+  const hs = horasDelRitmo(r).map(horaLegible)
+  return textos('redes').resumen(r.porDia, r.cadaDias, hs[0], hs[hs.length - 1])
 }

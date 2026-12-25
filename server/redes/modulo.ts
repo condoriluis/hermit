@@ -1,4 +1,5 @@
 import type { BrowserContext } from 'playwright-core'
+import type { Dicho } from '../../shared/errores.ts'
 import type { RedId } from '../../shared/types.ts'
 
 /** El navegador de las redes, que se abre al pedirlo: las que van por su API no lo piden, y no se abre una ventana de más. */
@@ -79,5 +80,5 @@ export interface ModuloRed {
    * Lo que pasó después de programarlo, por `ref`: si ya salió o si falló (con su error). La red lo publica sin Hermit, y
    * Hermit se entera al mirar.
    */
-  estados?(): Promise<Record<string, { estado: 'publicado' } | { estado: 'error'; error: string }>>
+  estados?(): Promise<Record<string, { estado: 'publicado' } | ({ estado: 'error'; error: string } & Dicho)>>
 }
