@@ -3,6 +3,7 @@ import { FICHA } from "./ficha";
 import { montar, Entorno } from "./motor";
 import { camaraPorPlanos } from "./camara";
 import { FPS } from "./base";
+import { FIJAS } from "./idioma";
 
 /**
  * EL MUNDO DEL SHORT — la escena YA NO se escribe aquí.
@@ -47,7 +48,7 @@ export const ESCENAS = PLANOS.map((p, i) => ({
   // `escena` es el id con que el Editor guarda la entrada elegida a mano (`edicion.json`, V8): `plano-N`, el mismo
   // que lee `entradaEn` de Video.tsx con el `indice` que da `camara(t)`.
   escena: `plano-${i + 1}`,
-  nombre: "libre" in p ? "mapa" : `${p.sujeto} · ${p.tipo}`,
+  nombre: "libre" in p ? FIJAS.mapa : `${p.sujeto} · ${FIJAS.plano(p.tipo)}`,
   f0: Math.round(p.t * FPS),
   f1: Math.round((i < PLANOS.length - 1 ? PLANOS[i + 1].t : TT.FIN) * FPS),
 }));
