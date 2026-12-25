@@ -4,7 +4,8 @@
  * también falla. Lo que mira:
  * - en una pantalla, el texto entre etiquetas, el que sale de `{…}` y los atributos que se ven (`ATRIBUTOS`);
  * - en la web, `shared/` y Electron, las propiedades que son un rótulo (`ROTULOS`);
- * - en todas partes, `new Error('…')` y sus parientes, y `{ error: '…' }`.
+ * - en todas partes, `new Error('…')`, `toast.error('…')`, `setError('…')` y sus parientes, y `{ error: '…' }`
+ *   (en los Workers vale con su `clave` al lado).
  * No ve lo que pasa por una variable o por una función: para eso están la revisión y el español alargado.
  *
  * Lo que aún no se traduce está en `scripts/textos-pendientes/<area>.txt`, un archivo por renglón. Guía:
@@ -31,6 +32,10 @@ const ROTULOS = new Set(
   'label title titulo nombre texto descripcion ayuda nota placeholder detalle cuerpo si no message detail'.split(' ')
 )
 
+/** Los errores de la app, con los que no lo dicen en su nombre, y las llamadas que enseñan un texto. */
+const ERRORES = /^((Error|Fallo)\w*|\w+Error|Rechazado|SinEmpezar|Pasajero|LimiteMeta)$/
+const AVISAN = /^(toast\.\w+|set\w*(Error|Fallo|Aviso)\w*|fallar)$/
+
 /**
  * Lo que se escribe igual en los dos idiomas: nombres propios, unidades y teclas. Lo que use un área sola no entra aquí:
  * lleva su `texto-fijo: nombre propio`.
@@ -46,7 +51,7 @@ const NOMBRES = new Set(
 /** Lo que solo lee el agente: se queda en español (plan de la Spec 13, #12). */
 const SOLO_AGENTE = new Set(['shared/recortes-acciones.ts', 'server/instrucciones.ts'])
 
-type Nodo = { type: string; start: number; [k: string]: unknown }
+type Nodo = { type: string; start: number; end: number; [k: string]: unknown }
 type Hallazgo = { linea: number; texto: string }
 
 const esNombre = (texto: string) =>
@@ -95,6 +100,10 @@ function escritos(ruta: string, codigo: string): Hallazgo[] {
   }
 
   const rotulos = /^(web|shared|electron)\//.test(ruta)
+  // Los Workers mandan su error en español con su `clave`, y la app lo dice en su idioma.
+  const conClave = /^(nube|licencias)\//.test(ruta)
+    ? (n: Nodo) => (n.properties as { key?: { name?: string } }[]).some((p) => p.key?.name === 'clave')
+    : () => false
   /** `frase`: la instrucción donde está, que también puede llevar el comentario. */
   const andar = (x: unknown, frase: Nodo[]): void => {
     if (!x || typeof x !== 'object') return
@@ -110,9 +119,13 @@ function escritos(ruta: string, codigo: string): Hallazgo[] {
     } else if (n.type === 'JSXAttribute' && ATRIBUTOS.has((n.name as { name: string }).name)) {
       const v = n.value as Nodo | null
       aLaVista(v?.type === 'JSXExpressionContainer' ? (v.expression as Nodo) : v, [n])
-    } else if (n.type === 'NewExpression' && /^(Error|Fallo)|Error$/.test((n.callee as { name?: string }).name ?? '')) {
+    } else if (
+      (n.type === 'NewExpression' && ERRORES.test(codigo.slice((n.callee as Nodo).start, (n.callee as Nodo).end))) ||
+      (n.type === 'CallExpression' && AVISAN.test(codigo.slice((n.callee as Nodo).start, (n.callee as Nodo).end)))
+    ) {
       for (const a of n.arguments as Nodo[]) aLaVista(a, [n, ...frase])
-    } else if (n.type === 'Property') {
+    } else if (n.type === 'ObjectExpression' && conClave(n)) return
+    else if (n.type === 'Property') {
       const k = n.key as { name?: string; value?: string }
       const clave = k.name ?? k.value ?? ''
       if (clave === 'error' || (rotulos && ROTULOS.has(clave))) aLaVista(n.value as Nodo, [n, ...frase])
@@ -131,7 +144,9 @@ const archivos = CARPETAS.flatMap((carpeta) =>
 ).filter(
   (f) =>
     /\.(ts|tsx|jsx)$/.test(f) &&
-    !/\.(test|d)\.ts$|-de-prueba\.ts$|\/textos\/|\/textos\.ts$/.test(f) &&
+    !/\.(test|d)\.ts$|-de-prueba\.ts$|^(web\/src|server|shared)\/textos\/|^(electron|licencias\/src)\/textos\.ts$/.test(
+      f
+    ) &&
     !SOLO_AGENTE.has(f)
 )
 const listas = readdirSync(PENDIENTES).map((lista) => ({
@@ -170,7 +185,7 @@ function marcas(ruta: string, idioma: 'es' | 'en') {
   const codigo = readFileSync(join(RAIZ, ruta), 'utf8')
   const salida = new Map<string, string>()
   const andar = (o: Nodo, sitio: string) => {
-    for (const p of o.properties as (Nodo & { key: { name?: string; value?: string }; value: Nodo; end: number })[]) {
+    for (const p of o.properties as (Nodo & { key: { name?: string; value?: string }; value: Nodo })[]) {
       const clave = `${sitio}${p.key.name ?? p.key.value}`
       if (p.value.type === 'ObjectExpression') andar(p.value, `${clave}.`)
       else salida.set(clave, [...new Set(codigo.slice(p.start, p.end).match(/<\/?\w+\/?>/g))].sort().join(' '))
@@ -222,5 +237,9 @@ test('la guardia ve un texto escrito a mano, y lo deja con su `texto-fijo`', () 
   assert.deepEqual(ve("export const T = [{ id: 'voz', nombre: 'Voz' }]"), ['Voz'])
   assert.deepEqual(ve("throw new Error('Se rompió')", 'server/x.ts'), ['Se rompió'])
   assert.deepEqual(ve("// texto-fijo: lo lee el agente\nthrow new Error('Se rompió')", 'server/x.ts'), [])
+  assert.deepEqual(ve("toast.error('Se rompió'); setErrorCuenta(x ? '' : 'No se pudo')"), ['Se rompió', 'No se pudo'])
   assert.deepEqual(ve("json(res, 400, { error: 'Falta el video.' })", 'server/x.ts'), ['Falta el video.'])
+  const conClave = "json({ error: 'Falta el video.', clave: 'redes.sinVideo' })"
+  assert.deepEqual(ve(conClave, 'server/x.ts'), ['Falta el video.'])
+  assert.deepEqual(ve(conClave, 'nube/src/x.ts'), [], 'el Worker no sabe el idioma: lo dice la app')
 })

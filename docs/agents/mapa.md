@@ -16,6 +16,9 @@ Este es el mapa:
   CSP sale (`cspAjena`; `nosniff` va en todo, `puerta`). Una página o un SVG del hilo se ve sin scripts. Lo que necesita
   correr (el motor, `vivo/`, el visor 3D) va en su propia dirección, `<hilo>.localhost` (`shared/aparte.ts`), que solo lee
   lo suyo. Los tipos de archivo, en `TYPES` (`server/servir.ts`). Lo prueba un Chromium en `server/aislado.test.ts`.
+- Los idiomas: `shared/idioma.ts` (el de ahora), `server/idioma.ts` (lo guarda y lo pone en la página),
+  `web/src/idioma.tsx` (`useTextos`, `rico`) y los diccionarios por área en `textos/`. Antes de escribir un texto que lee
+  la persona, `docs/agents/idiomas.md`: uno escrito en el código no pasa `scripts/textos.test.ts`.
 - `server/servir.ts`: manda un archivo del disco, por tramos, con su tipo, su huella y su 304. Todo lo que manda archivos pasa
   por ahí.
 - `server/claude.ts`: Claude con `@anthropic-ai/claude-agent-sdk`, en streaming; la sesión sigue viva entre turnos y
