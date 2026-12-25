@@ -108,7 +108,7 @@ import { IDIOMA } from '../../shared/idioma.ts'
  *
  * El estudio de Imágenes (`/api/flow/estudio…`) vive aparte: `estudio.ts` (sus archivos y su cola), `rutas-estudio.ts` (la
  * galería y los pedidos) y `rutas-imagen.ts` (lo de cada imagen). Aquí se arma, y una imagen suya con un modelo de Flow
- * entra en esta misma fila (`pedir`).
+ * entra en esta misma fila (`pedir`) y, si se cancela mientras espera, sale de ella (`retirar`).
  */
 
 type Trabajo = TrabajoFlow & {
@@ -841,6 +841,15 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
     return t
   }
 
+  /** Saca de la fila un trabajo que ninguna cuenta empezó: ya no se genera. */
+  function retirar(trabajo: Pick<Trabajo, 'estado' | 'error'>) {
+    const i = fila.indexOf(trabajo as Trabajo)
+    if (i < 0) return
+    fila.splice(i, 1)
+    trabajo.estado = 'error'
+    trabajo.error = 'Se canceló antes de empezar: no se generó nada.'
+  }
+
   const publico = ({
     prompt: _p,
     salida: _s,
@@ -904,7 +913,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
   /** Una imagen que manda el agente: ruta absoluta de un .png, .jpg o .webp que existe. */
   const imagenMala = (rutas: string[]) => rutas.find((r) => !isAbsolute(r) || !IMAGEN.test(r) || !existsSync(r))
 
-  const taller = estudioImagenes({ app, motores, ajustes, cuentas, pedir })
+  const taller = estudioImagenes({ app, motores, ajustes, cuentas, pedir, retirar })
   const estudioApi = rutasEstudio({ ...taller, motores, ajustes, cuentas })
   const imagenApi = rutasImagen({ ...taller, app, apartadas })
 
