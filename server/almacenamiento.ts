@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { mensaje } from '../shared/errores.ts'
+import { type Dicho, errorDe } from '../shared/errores.ts'
 import {
   accessSync,
   constants,
@@ -17,6 +17,8 @@ import { cp, lstat, readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path'
 import { guardar } from './disco.ts'
+import { enIdioma, textos } from './textos/index.ts'
+import { error } from './textos/opciones/error.ts'
 
 /**
  * Dónde guarda Hermit lo que descarga: FFmpeg, el Python de las skills (y sus paquetes), los agentes, el Python de
@@ -54,7 +56,7 @@ export interface Rutas {
   modelos: string
 }
 
-export interface EstadoAlmacenamiento {
+export interface EstadoAlmacenamiento extends Dicho {
   ruta: string
   porDefecto: boolean
   piezas: string
@@ -91,7 +93,8 @@ function leerRaiz(): string | null {
 
 let actual = rutasDe(leerRaiz())
 let moviendo: { desde: string; hacia: string } | null = null
-let error: string | undefined
+/** Por qué no se pudieron mover la última vez. */
+let fallo: (Dicho & { error: string }) | undefined
 
 /** Las rutas de ahora. Se pregunta cada vez: cambiar de carpeta no reinicia el servidor. */
 export const rutas = () => actual
@@ -130,12 +133,11 @@ export function estadoAlmacenamiento(): EstadoAlmacenamiento {
     libre,
     total,
     moviendo,
-    error
+    ...(fallo && { ...fallo, error: enIdioma(fallo.error, fallo) })
   }
 }
 
-export const ocupadoAlmacenamiento = () =>
-  moviendo ? 'Hermit está moviendo sus descargas. Espera a que termine.' : null
+export const ocupadoAlmacenamiento = () => (moviendo ? textos('opciones').moviendo : null)
 
 /** Los que usan lo descargado (`start.mjs`, los agentes, FFmpeg) lo ven sin reiniciar. */
 let puestos: string[] = []
@@ -167,37 +169,36 @@ const paresDe = (desde: Rutas, hacia: Rutas): Par[] =>
     { nombre: 'modelos', origen: desde.modelos, destino: hacia.modelos }
   ].filter((p) => !igual(p.origen, p.destino))
 
-function carpeta(p: string, que: string) {
+function carpeta(p: string, noEsCarpeta: 'elegidaNoEsCarpeta' | 'descargasNoEsCarpeta') {
   mkdirSync(p, { recursive: true })
-  if (!statSync(p).isDirectory()) throw new Error(`${que} no es una carpeta: ${p}`)
+  if (!statSync(p).isDirectory()) throw error(noEsCarpeta, p)
   try {
     accessSync(p, constants.W_OK)
   } catch {
-    throw new Error(`No se puede escribir en ${p}.`)
+    throw error('sinEscribir', p)
   }
 }
 
 /** Un destino vacío se puede usar; uno con datos no, para no pisar nada. */
 function prepararDestino(d: string) {
   if (!existsSync(d)) return
-  if (!statSync(d).isDirectory()) throw new Error(`${d} ya existe y no es una carpeta.`)
-  if (readdirSync(d).length) throw new Error(`La carpeta ${d} ya tiene datos. Elige una carpeta vacía.`)
+  if (!statSync(d).isDirectory()) throw error('existeYNoEsCarpeta', d)
+  if (readdirSync(d).length) throw error('carpetaConDatos', d)
   rmSync(d, { recursive: false })
 }
 
 /** Lo que hay que comprobar antes de mover nada. */
 function comprobarCambio(nueva: Rutas) {
   if (nueva.raiz) {
-    if (parse(nueva.raiz).root === nueva.raiz) throw new Error('Elige una carpeta, no la raíz del disco.')
-    if (dentro(appDir(), nueva.raiz)) throw new Error('Esa carpeta está dentro de Hermit. Elige otra.')
+    if (parse(nueva.raiz).root === nueva.raiz) throw error('raizDelDisco')
+    if (dentro(appDir(), nueva.raiz)) throw error('dentroDeHermit')
     for (const p of [actual.piezas, actual.pythonHermit, actual.modelos]) {
-      if (existsSync(p) && dentro(p, nueva.raiz))
-        throw new Error('Esa carpeta está dentro de lo que se va a mover. Elige otra.')
+      if (existsSync(p) && dentro(p, nueva.raiz)) throw error('dentroDeLoQueSeMueve')
     }
-    carpeta(nueva.raiz, 'La carpeta elegida')
+    carpeta(nueva.raiz, 'elegidaNoEsCarpeta')
   }
   for (const p of [nueva.piezas, nueva.pythonHermit, nueva.modelos]) {
-    carpeta(dirname(p), 'La carpeta de descargas')
+    carpeta(dirname(p), 'descargasNoEsCarpeta')
     prepararDestino(p)
   }
 }
@@ -223,8 +224,7 @@ async function comprobarEspacio(pares: Par[]) {
   }
   if (!necesita) return
   const { libre } = discoDe(destino)
-  if (libre < necesita + 100e6)
-    throw new Error(`No hay espacio en ${destino}: hacen falta ${legible(necesita)} y quedan ${legible(libre)}.`)
+  if (libre < necesita + 100e6) throw error('sinEspacio', destino, legible(necesita), legible(libre))
 }
 
 /** Borra las carpetas que quedaron vacías al mover, sin tocar nada fuera de los datos de Hermit. */
@@ -248,7 +248,7 @@ export async function moverDatos(desde: Rutas, hacia: Rutas): Promise<{ deshacer
   if (!pares.length) return { deshacer() {}, finalizar() {} }
 
   for (const p of pares) {
-    carpeta(dirname(p.destino), 'La carpeta de descargas')
+    carpeta(dirname(p.destino), 'descargasNoEsCarpeta')
     prepararDestino(p.destino)
   }
 
@@ -352,7 +352,7 @@ function normalizar(entrada: string | null): string | null {
  * escribe la elección hasta que el movimiento salió bien, y si falla deshace lo copiado.
  */
 export async function cambiarAlmacenamiento(entrada: string | null): Promise<EstadoAlmacenamiento> {
-  if (moviendo) throw new Error('Ya se están moviendo las descargas. Espera a que termine.')
+  if (moviendo) throw error('moviendoYa')
   const raiz = normalizar(entrada)
   if ((raiz ?? null) === (actual.raiz ?? null) || (raiz && actual.raiz && igual(raiz, actual.raiz)))
     return estadoAlmacenamiento()
@@ -361,7 +361,7 @@ export async function cambiarAlmacenamiento(entrada: string | null): Promise<Est
   comprobarCambio(nueva)
   const pares = paresDe(actual, nueva)
   const conDatos = pares.filter((p) => existsSync(p.origen))
-  error = undefined
+  fallo = undefined
 
   if (!conDatos.length) {
     escribirRaiz(raiz)
@@ -386,7 +386,7 @@ export async function cambiarAlmacenamiento(entrada: string | null): Promise<Est
       }
       cambio.finalizar()
     } catch (e) {
-      error = mensaje(e)
+      fallo = errorDe(e)
     } finally {
       moviendo = null
     }

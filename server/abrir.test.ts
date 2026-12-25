@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { ponerIdioma } from '../shared/idioma.ts'
 import type { Card, SessionMeta } from '../shared/types.ts'
 import { dentro, raicesAbrir, revelar } from './abrir.ts'
 
@@ -44,6 +45,21 @@ test('fuera de las carpetas de Hermit: 403 y no se lanza nada', (t) => {
   assert.equal(r.status, 403)
   assert.equal(typeof (r.body as { error?: unknown }).error, 'string')
   assert.deepEqual(lanzados, [])
+})
+
+test('en inglés, dice por qué no lo abre, con la misma clave', (t) => {
+  const { pedir, poner, raiz } = montar(t)
+  t.after(() => ponerIdioma('es-419'))
+  const fuera = poner('fuera/secreto.txt')
+  const clave = (r: { body: unknown }) => (r.body as { clave?: string }).clave
+  const enEspanol = pedir(fuera)
+  ponerIdioma('en')
+  const r = pedir(fuera)
+  assert.equal((r.body as { error?: string }).error, 'You can only open what’s in Hermit’s folders.')
+  assert.equal(clave(r), 'opciones.fueraDeHermit')
+  assert.equal(clave(enEspanol), clave(r))
+  assert.equal(clave(pedir('')), 'opciones.faltaRuta')
+  assert.equal(clave(pedir(join(raiz, 'no-esta'))), 'opciones.noExiste')
 })
 
 test('salir con `..` desde la carpeta de trabajo: 403', (t) => {

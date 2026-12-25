@@ -1,5 +1,5 @@
 import { execFile, execFileSync, spawn } from 'node:child_process'
-import { mensaje } from '../shared/errores.ts'
+import { type Dicho, errorDe, mensaje } from '../shared/errores.ts'
 import {
   chmodSync,
   createWriteStream,
@@ -23,6 +23,9 @@ import { llaveEnUso } from './acceso.ts'
 import { rutas } from './almacenamiento.ts'
 import { CFT_VERSION, chromiumDelSistema, cft, nombreDe, navegadorBajado } from './chromium.ts'
 import { correr } from './comando.ts'
+import { dicho, enIdioma, textos } from './textos/index.ts'
+import { error } from './textos/opciones/error.ts'
+import type { es } from './textos/opciones/es.ts'
 
 /**
  * Lo que las skills necesitan fuera de Hermit: FFmpeg, Python y sus paquetes, el Python de Hermit y, opcional, la cuenta de
@@ -37,65 +40,71 @@ import { correr } from './comando.ts'
  */
 
 /**
- * Los paquetes de Python que importan los scripts de las skills: módulo → paquete de pip, su nombre, para qué es y las
- * skills que lo importan. La card de cada estilo pide solo los de su skill; Opciones, todos.
+ * Los paquetes de Python que importan los scripts de las skills: módulo → paquete de pip, su nombre, para qué es (su
+ * clave en `usos`) y las skills que lo importan. La card de cada estilo pide solo los de su skill; Opciones, todos.
  */
-const PAQUETES: Record<string, { pip: string; nombre: string; uso: string; skills: string[]; fueraDeWindows?: true }> =
-  {
-    PIL: {
-      pip: 'pillow',
-      nombre: 'Pillow',
-      uso: 'imágenes',
-      skills: ['video-el-diff', 'video-explicativo', 'reel-collage', 'video-documental', 'presentaciones']
-    },
-    pptx: { pip: 'python-pptx', nombre: 'python-pptx', uso: 'PowerPoint', skills: ['presentaciones'] },
-    fpdf: { pip: 'fpdf2', nombre: 'fpdf2', uso: 'PDF', skills: ['presentaciones'] },
-    numpy: {
-      pip: 'numpy',
-      nombre: 'NumPy',
-      uso: 'sonido',
-      skills: ['video-el-diff', 'video-explicativo', 'reel-collage', 'video-documental']
-    },
-    cv2: {
-      pip: 'opencv-python-headless',
-      nombre: 'OpenCV',
-      uso: 'el color de las imágenes',
-      skills: ['video-documental']
-    },
-    soundfile: { pip: 'soundfile', nombre: 'soundfile', uso: 'sonido', skills: ['video-documental'] },
-    scipy: { pip: 'scipy', nombre: 'SciPy', uso: 'sonido', skills: ['video-el-diff', 'video-explicativo'] },
-    playwright: { pip: 'playwright', nombre: 'Playwright', uso: 'capturas', skills: ['reel-collage'] },
-    // El Diff recorta con `recorte.py` de video-base.
-    rembg: {
-      pip: 'rembg[cpu]',
-      nombre: 'rembg',
-      uso: 'recortes',
-      skills: ['video-el-diff', 'video-explicativo', 'reel-collage']
-    },
-    edge_tts: { pip: 'edge-tts', nombre: 'edge-tts', uso: 'voz', skills: ['reel-collage'] },
-    // El OCR de `ubicar.py` en Mac y Linux (en Windows usa el del sistema). Corre con el onnxruntime que trae rembg[cpu].
-    rapidocr: {
-      pip: 'rapidocr',
-      nombre: 'RapidOCR',
-      uso: 'leer texto en imágenes',
-      skills: ['video-el-diff'],
-      fueraDeWindows: true
-    }
+type Paquete = { pip: string; nombre: string; uso: keyof typeof es.usos; skills: string[]; fueraDeWindows?: true }
+const PAQUETES: Record<string, Paquete> = {
+  PIL: {
+    pip: 'pillow',
+    nombre: 'Pillow',
+    uso: 'imagenes',
+    skills: ['video-el-diff', 'video-explicativo', 'reel-collage', 'video-documental', 'presentaciones']
+  },
+  pptx: { pip: 'python-pptx', nombre: 'python-pptx', uso: 'powerpoint', skills: ['presentaciones'] },
+  fpdf: { pip: 'fpdf2', nombre: 'fpdf2', uso: 'pdf', skills: ['presentaciones'] },
+  numpy: {
+    pip: 'numpy',
+    nombre: 'NumPy',
+    uso: 'sonido',
+    skills: ['video-el-diff', 'video-explicativo', 'reel-collage', 'video-documental']
+  },
+  cv2: {
+    pip: 'opencv-python-headless',
+    nombre: 'OpenCV',
+    uso: 'color',
+    skills: ['video-documental']
+  },
+  soundfile: { pip: 'soundfile', nombre: 'soundfile', uso: 'sonido', skills: ['video-documental'] },
+  scipy: { pip: 'scipy', nombre: 'SciPy', uso: 'sonido', skills: ['video-el-diff', 'video-explicativo'] },
+  playwright: { pip: 'playwright', nombre: 'Playwright', uso: 'capturas', skills: ['reel-collage'] },
+  // El Diff recorta con `recorte.py` de video-base.
+  rembg: {
+    pip: 'rembg[cpu]',
+    nombre: 'rembg',
+    uso: 'recortes',
+    skills: ['video-el-diff', 'video-explicativo', 'reel-collage']
+  },
+  edge_tts: { pip: 'edge-tts', nombre: 'edge-tts', uso: 'voz', skills: ['reel-collage'] },
+  // El OCR de `ubicar.py` en Mac y Linux (en Windows usa el del sistema). Corre con el onnxruntime que trae rembg[cpu].
+  rapidocr: {
+    pip: 'rapidocr',
+    nombre: 'RapidOCR',
+    uso: 'leerTexto',
+    skills: ['video-el-diff'],
+    fueraDeWindows: true
   }
+}
+
+/** Una frase que se queda un rato en memoria: con su clave, para volver a decirla en el idioma de cada consulta. */
+type Frase = Dicho & { texto: string }
+/** Lo que no tiene clave (una versión, lo que dijo pip) sale tal cual. */
+const decir = (f: Frase | undefined) => (f && enIdioma(f.texto, f)) || undefined
+/** Lo que va al lado de su texto: `<campo>Dicho`, como manda `docs/agents/idiomas.md`. */
+const suClave = (f: Frase | undefined): Dicho | undefined => (f?.clave ? { clave: f.clave, datos: f.datos } : undefined)
 
 interface Pieza {
   id: string
-  nombre: string
-  para: string
-  aMano?: string
+  /** Sus textos en el idioma de ahora: nunca copiados, siempre leídos al contestar. */
+  textos(): { nombre: string; para: string; aMano?: string }
   /** Sin ella todo funciona, peor: no avisa como lo que falta. */
   opcional?: boolean
   /** `null` si falta; si no, lo que se encontró (la versión). */
-  mirar(app: string): Promise<string | null>
+  mirar(app: string): Promise<string | Frase | null>
   /** Se vuelve a mirar en cada consulta aunque la lista esté guardada: su `mirar` es barato (un `existsSync`). */
   siempre?: true
   /** Lo que falta, cuando no basta con decir que falta. */
-  falta?(app: string): Promise<string | undefined>
+  falta?(app: string): Promise<Frase | undefined>
   /** El comando que la instala. Sin él, se consigue a mano (`aMano`). */
   instalar?(app: string): Promise<string>
 }
@@ -117,10 +126,8 @@ export function ffmpegAlcanza(version: string): boolean {
 }
 
 /** Lo que se dice de un FFmpeg que no sirve; nada si no hay ninguno o si sirve. */
-export const faltaFfmpeg = (version: string | null): string | undefined =>
-  version && !ffmpegAlcanza(version)
-    ? `Tienes FFmpeg ${version} y hace falta ${FFMPEG_MINIMO}.0 o uno más nuevo: Hermit baja el suyo.`
-    : undefined
+export const faltaFfmpeg = (version: string | null): Frase | undefined =>
+  version && !ffmpegAlcanza(version) ? dicho('opciones', 'ffmpegViejo', version, FFMPEG_MINIMO) : undefined
 
 /** Los de `modulos` que faltan, sin importarlos (rembg tarda segundos en cargar). `null` si no hay Python. */
 async function modulosQueFaltan(app: string, modulos: string[]): Promise<string[] | null> {
@@ -308,9 +315,9 @@ export async function instalarPythonHermit(
   ).then(aguantaCuda, () => false)
   const motor: Motor = cuda ? 'whisper' : SIN_TORCH ? 'parakeet-solo' : 'parakeet'
   const carpeta = join(raiz, `3.12.15-${cuda ? 'cu128' : SIN_TORCH ? 'onnx' : 'cpu'}-hermit`)
-  paso = 'Bajando Python'
+  paso = dicho('opciones', 'bajandoPython')
   const python = await pythonStandalone(carpeta, app)
-  paso = 'Preparando los paquetes'
+  paso = dicho('opciones', 'preparandoPaquetes')
   const pip = (...args: string[]) =>
     ejecutar(
       python,
@@ -383,20 +390,20 @@ let ytDlp = false
  * Lo que va haciendo la instalación en curso, en su fila en vez de «Descargando…»: el Python de Hermit baja gigas durante
  * muchos minutos y, sin decir qué, parece atascado.
  */
-let paso: string | undefined
+let paso: Frase | undefined
 const verPaso = (linea: string) => void (paso = pasoDePip(linea) ?? paso)
 
 /** «Bajando torch (3,4 GB)» de las líneas de pip (y de `BAJAR_MODELOS`) que dicen en qué va; `undefined` de las demás. */
-export function pasoDePip(linea: string): string | undefined {
+export function pasoDePip(linea: string): Frase | undefined {
   const bajando = /^\s*Downloading (?:\S*\/)?([A-Za-z0-9_.]+?)-\d\S*\s+\(([\d.]+) (kB|MB|GB)\)/.exec(linea)
   if (bajando) {
     const [, nombre, cuanto, unidad] = bajando
     const [n, u] = unidad === 'MB' && +cuanto >= 1000 ? [(+cuanto / 1000).toFixed(1), 'GB'] : [cuanto, unidad]
-    return `Bajando ${nombre} (${n.replace('.', ',')} ${u})`
+    return dicho('opciones', 'bajandoPaquete', nombre, n, u)
   }
-  if (/^\s*Installing collected packages/.test(linea)) return 'Instalando los paquetes'
+  if (/^\s*Installing collected packages/.test(linea)) return dicho('opciones', 'instalandoPaquetes')
   const modelo = /^Bajando (\S+)/.exec(linea)
-  if (modelo) return `Bajando el modelo ${modelo[1]}`
+  if (modelo) return dicho('opciones', 'bajandoModelo', modelo[1])
 }
 
 /**
@@ -459,7 +466,7 @@ async function ffmpegDeBtbN(plataforma: string, ext: 'zip' | 'tar.xz'): Promise<
     headers: { 'User-Agent': 'Hermit', Accept: 'application/vnd.github+json' },
     signal: AbortSignal.timeout(60_000)
   })
-  if (!r.ok) throw new Error(`No se pudo leer los envases de FFmpeg (${r.status})`)
+  if (!r.ok) throw error('sinLeerFfmpeg', r.status)
   const { assets } = (await r.json()) as { assets?: { name: string }[] }
   const patron = new RegExp(
     `^ffmpeg-n(\\d+(?:\\.\\d+)*)-latest-${plataforma}-gpl-[\\d.]+\\.${ext === 'zip' ? 'zip' : 'tar\\.xz'}$`
@@ -468,7 +475,7 @@ async function ffmpegDeBtbN(plataforma: string, ext: 'zip' | 'tar.xz'): Promise<
     .map((a) => ({ nombre: a.name, v: patron.exec(a.name)?.[1] }))
     .filter((x): x is { nombre: string; v: string } => !!x.v)
     .sort((x, y) => y.v.localeCompare(x.v, undefined, { numeric: true }))
-  if (!candidatos.length) throw new Error(`La última versión de FFmpeg ya no trae build para ${plataforma}`)
+  if (!candidatos.length) throw error('sinFfmpegPara', plataforma)
   return `https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/${candidatos[0].nombre}`
 }
 
@@ -535,9 +542,9 @@ async function instalarNavegador(app: string) {
   mkdirSync(aparte, { recursive: true })
   try {
     const zip = join(aparte, 'chrome.zip')
-    paso = 'Bajando Chrome'
+    paso = dicho('opciones', 'bajandoChrome')
     await bajar(c.url, zip)
-    paso = 'Instalando Chrome'
+    paso = dicho('opciones', 'instalandoChrome')
     mkdirSync(c.destino, { recursive: true })
     if (WINDOWS) {
       // El `tar` de Windows abre zips; el de Git, si va antes en el PATH, no.
@@ -551,7 +558,7 @@ async function instalarNavegador(app: string) {
         await ejecutar('python3', ['-m', 'zipfile', '-e', zip, c.destino], app)
       }
     }
-    if (!existsSync(c.exe)) throw new Error('Se bajó, pero no apareció el ejecutable de Chrome')
+    if (!existsSync(c.exe)) throw error('sinEjecutableChrome')
     if (!WINDOWS) chmodSync(c.exe, 0o755)
   } finally {
     rmSync(aparte, { recursive: true, force: true, ...REINTENTOS })
@@ -585,7 +592,7 @@ export async function moverPython(de: string, a: string, espera = 500) {
 
 async function bajar(url: string, destino: string) {
   const res = await fetch(url, { signal: AbortSignal.timeout(15 * 60_000) })
-  if (!res.ok || !res.body) throw new Error(`No se pudo bajar ${url} (${res.status})`)
+  if (!res.ok || !res.body) throw error('sinBajar', url, res.status)
   await pipeline(Readable.fromWeb(res.body as never), createWriteStream(destino))
 }
 
@@ -606,7 +613,9 @@ function ejecutar(exe: string, args: string[], cwd: string, alLeer?: (linea: str
     proc.stderr.on('data', leer)
     proc.on('error', falla)
     proc.on('exit', (code) =>
-      code === 0 ? ok(salida.trim()) : falla(new Error(salida.trim().slice(-600) || `${exe} salió con código ${code}`))
+      code === 0
+        ? ok(salida.trim())
+        : falla(salida.trim() ? new Error(salida.trim().slice(-600)) : error('salioConCodigo', exe, String(code)))
     )
   })
 }
@@ -615,8 +624,7 @@ function ejecutar(exe: string, args: string[], cwd: string, alLeer?: (linea: str
 const PIEZAS: Pieza[] = [
   {
     id: 'ffmpeg',
-    nombre: 'FFmpeg',
-    para: 'Arma, mide y comprime los videos. Lo usan todos los estilos.',
+    textos: () => textos('opciones').piezas.ffmpeg,
     // Uno más viejo que `FFMPEG_MINIMO` cuenta como que falta: el que baja Hermit va primero en el PATH.
     mirar: async (app) => {
       const v = await versionFfmpeg(app)
@@ -627,8 +635,7 @@ const PIEZAS: Pieza[] = [
   },
   {
     id: 'python',
-    nombre: 'Python',
-    para: 'Corre los scripts de los estilos de video.',
+    textos: () => textos('opciones').piezas.python,
     // Sin Python, `python` es el atajo de la Microsoft Store, que sale con 9009. Fuera de Windows cuenta solo el propio.
     mirar: async (app) =>
       WINDOWS || existsSync(join(BAJADAS_BIN(), 'python')) ? version('python --version', /Python (3\.\S+)/)(app) : null,
@@ -637,10 +644,8 @@ const PIEZAS: Pieza[] = [
   paquetes(Object.keys(PAQUETES)),
   {
     id: 'navegador',
-    nombre: 'Navegador',
-    para: 'Un Chrome propio para que el agente abra páginas y para entrar con Google (Flow, la voz y las redes) en un equipo sin Chrome ni Edge. Si ya tienes uno, no hace falta.',
+    textos: () => textos('opciones').piezas.navegador,
     opcional: true,
-    aMano: 'Instala Google Chrome o Chromium desde el centro de software o google.com/chrome.',
     // Con Chrome, Edge o cualquier Chromium del sistema ya está: el propio solo hace falta donde no hay ninguno.
     siempre: true,
     mirar: async () => {
@@ -652,29 +657,26 @@ const PIEZAS: Pieza[] = [
   },
   {
     id: 'python-hermit',
-    nombre: 'Python de Hermit',
-    para: 'El transcriptor y yt-dlp, con sus modelos: bajar y transcribir el video del tema y tu voz (con una tarjeta NVIDIA, Whisper; sin ella, Parakeet, rápido en el procesador). Se baja una vez y ocupa unos 6 GB (unos 10 con NVIDIA).',
+    textos: () => textos('opciones').piezas.pythonHermit,
     mirar: async (app) => ((await faltaAlPythonHermit(app))?.length === 0 ? '' : null),
     falta: async (app) => {
       if (!rutaPythonHermit()) return undefined
       const faltan = await faltaAlPythonHermit(app)
-      return faltan ? `Faltan ${faltan.join(', ')}` : 'No se pudo mirar qué tiene'
+      return faltan ? dicho('opciones', 'faltan', faltan) : dicho('opciones', 'sinMirar')
     },
     instalar: (app) => instalarPythonHermit(app)
   },
   {
     id: 'chatgpt',
-    nombre: 'ChatGPT (Codex)',
-    para: 'Opcional. Hace las portadas y las imágenes de los videos; sin él, salen sin imágenes generadas.',
-    aMano: 'Conecta tu cuenta de ChatGPT en Opciones → Agentes → Codex, o usa una llave de API.',
+    textos: () => textos('opciones').piezas.chatgpt,
     opcional: true,
     // `codex` lo pone en el PATH scripts/start.mjs (o `npm start`). Sale con 0 si hay sesión. Con la llave de API
     // (`server/acceso.ts`), `codex exec` la lee de CODEX_API_KEY.
     mirar: (app) =>
       llaveEnUso('codex')
-        ? Promise.resolve('con llave de API')
+        ? Promise.resolve(dicho('opciones', 'conLlave'))
         : correr('codex login status', app).then(
-            () => 'conectado',
+            () => dicho('opciones', 'conectado'),
             () => null
           )
   }
@@ -694,15 +696,29 @@ const SOLO_RUEDAS = WINDOWS ? ':all:' : 'numba,llvmlite'
 
 /** Los paquetes de `modulos` en una sola fila, que los baja todos con pip. */
 function paquetes(modulos: string[]): Pieza {
-  const y = (xs: string[]) => [...new Set(xs)].join(', ').replace(/, ([^,]*)$/, ' y $1')
   return {
     id: 'paquetes',
-    nombre: 'Paquetes de Python',
-    para: `${y(modulos.map((m) => PAQUETES[m].nombre))}: ${y(modulos.map((m) => PAQUETES[m].uso))}.`,
+    textos: () => {
+      const { piezas, usos } = textos('opciones')
+      const { nombre, para } = piezas.paquetes
+      const suyos = modulos.map((m) => PAQUETES[m])
+      return {
+        nombre,
+        para: para(
+          suyos.map((p) => p.nombre),
+          suyos.map((p) => usos[p.uso])
+        )
+      }
+    },
     mirar: async (app) => ((await modulosQueFaltan(app, modulos))?.length === 0 ? '' : null),
     falta: async (app) => {
       const faltan = await modulosQueFaltan(app, modulos)
-      return faltan ? `Faltan ${faltan.map((m) => PAQUETES[m].pip).join(', ')}` : 'Antes hace falta Python'
+      if (!faltan) return dicho('opciones', 'antesPython')
+      return dicho(
+        'opciones',
+        'faltan',
+        faltan.map((m) => PAQUETES[m].pip)
+      )
     },
     instalar: async (app) => {
       const pip = async () => {
@@ -716,9 +732,9 @@ function paquetes(modulos: string[]): Pieza {
         return await pip()
       } catch (e) {
         if (!WINDOWS || existsSync(PYTHON_BAJADO()) || !sinRueda(String(e))) throw e
-        paso = 'Bajando Python'
+        paso = dicho('opciones', 'bajandoPython')
         await instalarPython(app)
-        paso = 'Instalando los paquetes'
+        paso = dicho('opciones', 'instalandoPaquetes')
         return pip()
       }
     }
@@ -744,58 +760,72 @@ let cola: Pieza[] = []
 /** Si se está instalando algo: reiniciar el servidor cortaría una descarga o pip a la mitad. */
 export const instalandoAlgo = () =>
   instalando
-    ? `Se está instalando ${instalando.nombre}. Espera a que termine.`
+    ? textos('opciones').instalando(instalando.textos().nombre)
     : ytDlp
-      ? 'Se está poniendo al día yt-dlp. Espera a que termine.'
+      ? textos('opciones').actualizandoYtDlp
       : null
-const fallos: Record<string, string> = {}
+/** Por qué falló la última vez cada pieza. */
+const fallos: Record<string, Frase> = {}
 /**
  * Por skill, la última vez que no había nada que bajar. Mirarlo son cinco procesos (ffmpeg, python…), y se miraba en
- * cada hilo nuevo: mientras siga así no se vuelve a mirar. Instalar y abrir Opciones (`fresco`) miran de nuevo.
+ * cada hilo nuevo: mientras siga así no se vuelve a mirar. Instalar y abrir Opciones (`fresco`) miran de nuevo. Se guarda
+ * lo hallado, no sus frases: cada consulta sale en el idioma de ese momento.
  */
-const listos = new Map<string, Requisito[]>()
+const listos = new Map<string, Estado[]>()
+
+/** Cómo está una pieza al mirarla. */
+interface Estado {
+  pieza: Pieza
+  listo: boolean
+  detalle?: Frase
+}
 
 export async function requisitos(app: string, fresco = false, skill?: string): Promise<Requisito[]> {
   const ya = listos.get(skill ?? '')
   if (ya && !fresco) {
     // Las piezas `siempre` se miran de nuevo aunque la lista esté guardada: un Chrome recién instalado se nota al momento.
-    const de = piezas(app, skill).filter((p) => p.siempre)
-    if (!de.length) return ya
-    let lista = ya
-    for (const p of de) {
-      const i = lista.findIndex((r) => r.id === p.id)
-      if (i >= 0) lista = [...lista.slice(0, i), await mirarUna(p, app), ...lista.slice(i + 1)]
-    }
-    return lista
+    return Promise.all(ya.map(async (e) => comoRequisito(e.pieza.siempre ? await mirar(e.pieza, app) : e)))
   }
-  const lista = await mirar(app, piezas(app, skill))
+  const estados: Estado[] = []
+  const lista = await Promise.all(
+    piezas(app, skill).map(async (p, i) => {
+      estados[i] = await mirar(p, app)
+      // En cuanto se mira, no al acabar todas: su instalación pudo terminar mientras tanto.
+      return comoRequisito(estados[i])
+    })
+  )
   // Lo que no se puede bajar desde aquí (el Python de Hermit) no se arregla volviendo a mirar.
-  if (lista.every((r) => (r.listo || !r.instalable) && !r.estado && !r.error)) listos.set(skill ?? '', lista)
+  if (lista.every((r) => (r.listo || !r.instalable) && !r.estado && !r.error)) listos.set(skill ?? '', estados)
   else listos.delete(skill ?? '')
   return lista
 }
 
-function mirar(app: string, de: Pieza[]): Promise<Requisito[]> {
-  return Promise.all(de.map((p) => mirarUna(p, app)))
+async function mirar(pieza: Pieza, app: string): Promise<Estado> {
+  const hallado = await pieza.mirar(app)
+  if (hallado === null)
+    return { pieza, listo: false, detalle: instalando?.id === pieza.id ? undefined : await pieza.falta?.(app) }
+  return { pieza, listo: true, detalle: typeof hallado === 'string' ? { texto: hallado } : hallado }
 }
 
-function mirarUna(p: Pieza, app: string): Promise<Requisito> {
-  return (async (): Promise<Requisito> => {
-    const hallado = await p.mirar(app)
-    return {
-      id: p.id,
-      nombre: p.nombre,
-      para: p.para,
-      listo: hallado !== null,
-      // Mientras se instala, en qué va; si no, lo que se encontró o lo que falta.
-      detalle: instalando?.id === p.id ? paso : hallado !== null ? hallado || undefined : await p.falta?.(app),
-      instalable: !!p.instalar,
-      aMano: p.aMano,
-      opcional: p.opcional,
-      estado: instalando?.id === p.id ? 'instalando' : cola.some((c) => c.id === p.id) ? 'esperando' : undefined,
-      error: fallos[p.id]
-    }
-  })()
+/** Lo que se contesta de una pieza, con sus frases en el idioma de ahora. */
+function comoRequisito({ pieza: p, listo, detalle }: Estado): Requisito {
+  const { nombre, para, aMano } = p.textos()
+  // Mientras se instala, en qué va; si no, lo que se encontró o lo que falta.
+  const frase = instalando?.id === p.id ? paso : detalle
+  return {
+    id: p.id,
+    nombre,
+    para,
+    listo,
+    detalle: decir(frase),
+    detalleDicho: suClave(frase),
+    instalable: !!p.instalar,
+    aMano,
+    opcional: p.opcional,
+    estado: instalando?.id === p.id ? 'instalando' : cola.some((c) => c.id === p.id) ? 'esperando' : undefined,
+    error: decir(fallos[p.id]),
+    ...suClave(fallos[p.id])
+  }
 }
 
 /** Pone en la cola las que faltan de `ids` (o todas) de lo que pide `skill`, y responde sin esperar. */
@@ -825,8 +855,7 @@ export function instalarMejora(app: string) {
 /** La mejora va en la cola como una pieza más (pip no puede correr dos veces en el mismo Python), con su id y sus fallos. */
 const MEJORA: Pieza = {
   id: 'mejora',
-  nombre: 'Parakeet',
-  para: 'Transcribe tu voz unas cinco veces más rápido en una computadora sin NVIDIA.',
+  textos: () => textos('opciones').piezas.mejora,
   mirar: async (app) => ((await mejoraDelPythonHermit(app))?.length === 0 ? '' : null),
   instalar: (app) => instalarPythonHermit(app)
 }
@@ -839,8 +868,10 @@ export const instalacionDe = (id: string) => ({
       : cola.some((c) => c.id === id)
         ? ('esperando' as const)
         : undefined,
-  paso: instalando?.id === id ? paso : undefined,
-  error: fallos[id]
+  paso: instalando?.id === id ? decir(paso) : undefined,
+  pasoDicho: instalando?.id === id ? suClave(paso) : undefined,
+  error: decir(fallos[id]),
+  ...suClave(fallos[id])
 })
 
 async function siguiente(app: string) {
@@ -851,13 +882,14 @@ async function siguiente(app: string) {
   try {
     await pieza.instalar!(app)
   } catch (e) {
-    fallos[pieza.id] = mensaje(e)
+    const { error: texto, ...suyo } = errorDe(e)
+    fallos[pieza.id] = { texto, ...suyo }
   }
   paso = undefined
   refrescarPath()
   // Lo que cuenta es si ahora se encuentra: un instalador puede salir con error si ya estaba (fuera del PATH de este proceso).
   if ((await pieza.mirar(app)) !== null) delete fallos[pieza.id]
-  else fallos[pieza.id] ??= 'Se instaló, pero no aparece. Cierra Hermit y vuelve a abrirlo.'
+  else fallos[pieza.id] ??= dicho('opciones', 'instaladoSinAparecer')
   await siguiente(app)
 }
 

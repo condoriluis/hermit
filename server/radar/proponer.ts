@@ -1,8 +1,9 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import { mensaje } from '../../shared/errores.ts'
+import { type Dicho, errorDe, mensaje } from '../../shared/errores.ts'
 import type { FuenteProbada, FuenteRadar } from '../../shared/types.ts'
 import { googleNoticias, probarVarias } from './probar.ts'
 import { programaClaude } from '../agentes.ts'
+import { error } from '../textos/opciones/error.ts'
 
 /**
  * «Proponer fuentes para un tema»: Claude (Sonnet, sin herramientas ni hilo, como el título corto de `claude.ts`) dice
@@ -16,13 +17,13 @@ const SISTEMA = `Eliges las fuentes de un buscador de noticias. Te llega un tema
 Prefiere los feeds oficiales y los medios especializados, y en X las cuentas oficiales y las de quienes dan las noticias primero. Solo direcciones y cuentas que sepas que existen. Si el tema es de tecnología, puedes incluir {"tipo":"hn"} (Hacker News) y {"tipo":"github"} (GitHub Trending).`
 
 /** Lo que propone Claude para `tema`, ya probado. Si Claude no responde, van solo las búsquedas de Google Noticias. */
-export async function proponerFuentes(tema: string): Promise<{ propuestas: FuenteProbada[]; error?: string }> {
+export async function proponerFuentes(tema: string): Promise<Dicho & { propuestas: FuenteProbada[]; error?: string }> {
   let fuentes: FuenteRadar[] = []
-  let error: string | undefined
+  let fallo: (Dicho & { error: string }) | undefined
   try {
     fuentes = await preguntar(tema)
   } catch (e) {
-    error = `Claude no respondió (${mensaje(e)}); van solo las búsquedas de Google Noticias.`
+    fallo = errorDe(error('claudeNoRespondio', mensaje(e)))
   }
   const probadas = await probarVarias([googleNoticias(tema), googleNoticias(tema, true), ...fuentes])
   // Sin repetir, y primero lo que respondió.
@@ -30,7 +31,7 @@ export async function proponerFuentes(tema: string): Promise<{ propuestas: Fuent
   const propuestas = probadas
     .filter((p) => p.id && !vistas.has(p.id) && vistas.add(p.id))
     .sort((a, b) => Number(b.ok) - Number(a.ok))
-  return { propuestas, error }
+  return { propuestas, ...fallo }
 }
 
 async function preguntar(tema: string): Promise<FuenteRadar[]> {
@@ -52,11 +53,11 @@ async function preguntar(tema: string): Promise<FuenteRadar[]> {
       if (m.type !== 'result') continue
       if (m.subtype !== 'success' || m.is_error) throw new Error(m.subtype === 'success' ? m.result : m.subtype)
       const json = /\[[\s\S]*\]/.exec(m.result)?.[0]
-      if (!json) throw new Error('no devolvió una lista')
+      if (!json) throw error('sinLista')
       return (JSON.parse(json) as FuenteRadar[]).slice(0, 25)
     }
   } finally {
     q.close()
   }
-  throw new Error('no devolvió nada')
+  throw error('sinRespuesta')
 }
