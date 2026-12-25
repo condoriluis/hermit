@@ -69,9 +69,11 @@ function proyecto(idioma?: string, archivos: Record<string, string> = {}, dice =
   return carpeta
 }
 
+/** Lo que dijo un programa, con `\n` en todos los sistemas: Python escribe `\r\n` en Windows. */
+const dicho = (r: { stdout: string; stderr: string }) => (r.stdout + r.stderr).replaceAll('\r\n', '\n')
 const python = (cwd: string, ...args: string[]) => {
   const r = spawnSync(pythonDelSistema(), ['-B', '-X', 'utf8', ...args], { cwd, encoding: 'utf8' })
-  return { ok: r.status === 0, dice: (r.stdout + r.stderr).trim() }
+  return { ok: r.status === 0, dice: dicho(r).trim() }
 }
 const revisa = (carpeta: string) => python(carpeta, join(carpeta, 'scripts', 'idioma.py'))
 
@@ -106,6 +108,7 @@ test('una palabra fija o una cifra en español no pasa: dice dónde está y qué
   for (const [texto, dice, va] of [
     ['PATENTE', 'patente', 'patent'],
     ['Jeringuilla desechable', 'jeringuilla desechable', 'disposable syringe'],
+    ['Only 500 mil', '500 mil', 'thousand» o «K'],
     ['69 %', '69 %', '69%'],
     ['8 €', '8 €', '€8'],
     ['3,5', '3,5', '3.5'],
@@ -185,7 +188,7 @@ test('`npm run revisar` no llega a renderizar un short en inglés con palabras f
     paquete(carpeta, '@remotion/bundler', "export const bundle = async () => { throw new Error('a renderizar') }")
     paquete(carpeta, '@remotion/renderer', 'export const renderFrames = 0, selectComposition = 0')
     const r = spawnSync(process.execPath, ['tools/revisar.mjs'], { cwd: carpeta, encoding: 'utf8' })
-    return r.stdout + r.stderr
+    return dicho(r)
   }
   const mala = conCartel('<Cartel lineas={["PATENTE"]} />')
   const parado = corre('"en"', mala)
