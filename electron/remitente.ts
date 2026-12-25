@@ -45,6 +45,7 @@ export function soloHermit<A extends unknown[]>(fn: (e: IpcMainEvent, ...args: A
 /** Para `ipcMain.handle`: lo que no manda Hermit se rechaza. */
 export function soloHermitResponde<A extends unknown[], R>(fn: (e: IpcMainInvokeEvent, ...args: A) => R) {
   return (e: IpcMainInvokeEvent, ...args: A) => {
+    // texto-fijo: solo le llega a quien no es Hermit
     if (!esDeHermit(e)) throw new Error('Solo la ventana de Hermit puede pedir esto.')
     return fn(e, ...args)
   }

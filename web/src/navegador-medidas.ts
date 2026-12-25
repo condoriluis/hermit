@@ -3,12 +3,38 @@
  * (más chica si no cabe, nunca más grande, y centrada), y cuánto crece al arrastrar uno de sus bordes.
  */
 import type { PantallaNavegador } from '../../shared/types'
+import { textos } from './textos/index.ts'
 
-export const PANTALLAS: { nombre: string; pantalla: PantallaNavegador | null }[] = [
-  { nombre: 'Ajustar', pantalla: null },
-  { nombre: 'Escritorio', pantalla: { ancho: 1440, alto: 900 } },
-  { nombre: 'Tablet', pantalla: { ancho: 820, alto: 1180 } },
-  { nombre: 'Móvil', pantalla: { ancho: 390, alto: 844 } }
+/** Los tamaños de siempre. Su nombre se lee al dibujarlo, en el idioma de ahora. */
+export const PANTALLAS: { id: string; readonly nombre: string; pantalla: PantallaNavegador | null }[] = [
+  {
+    id: 'ajustar',
+    get nombre() {
+      return textos('electron').pantallas.ajustar
+    },
+    pantalla: null
+  },
+  {
+    id: 'escritorio',
+    get nombre() {
+      return textos('electron').pantallas.escritorio
+    },
+    pantalla: { ancho: 1440, alto: 900 }
+  },
+  {
+    id: 'tablet',
+    get nombre() {
+      return textos('electron').pantallas.tablet
+    },
+    pantalla: { ancho: 820, alto: 1180 }
+  },
+  {
+    id: 'movil',
+    get nombre() {
+      return textos('electron').pantallas.movil
+    },
+    pantalla: { ancho: 390, alto: 844 }
+  }
 ]
 
 const MINIMO = 240
@@ -30,7 +56,13 @@ export function colocarPantalla(p: PantallaNavegador, espacio: { ancho: number; 
   const escala = Math.min(1, espacio.ancho / p.ancho, espacio.alto / p.alto)
   const ancho = Math.round(p.ancho * escala)
   const alto = Math.round(p.alto * escala)
-  return { x: Math.max(0, Math.round((espacio.ancho - ancho) / 2)), y: Math.max(0, Math.round((espacio.alto - alto) / 2)), ancho, alto, escala }
+  return {
+    x: Math.max(0, Math.round((espacio.ancho - ancho) / 2)),
+    y: Math.max(0, Math.round((espacio.alto - alto) / 2)),
+    ancho,
+    alto,
+    escala
+  }
 }
 
 /**

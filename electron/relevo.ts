@@ -110,6 +110,7 @@ export function crearRelevo(pagina: PaginaDelRelevo, escribir: (texto: string) =
       case 'Target.attachToBrowserTarget':
         return { sessionId: nueva('navegador') }
       case 'Target.attachToTarget':
+        // texto-fijo: lo lee el agente
         if (c.params?.targetId !== (await pagina.id())) throw new Error('Este navegador solo tiene la página del hilo.')
         return { sessionId: nueva('pagina') }
       case 'Target.detachFromTarget': {
@@ -127,6 +128,7 @@ export function crearRelevo(pagina: PaginaDelRelevo, escribir: (texto: string) =
           }
         }
       default:
+        // texto-fijo: lo lee el agente
         throw new Error(`El navegador del hilo no tiene ${c.method}: solo es una página.`)
     }
   }

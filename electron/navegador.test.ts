@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import test from 'node:test'
+import { ponerIdioma } from '../shared/idioma.ts'
+import type { EstadoNavegador } from '../shared/types.ts'
 
 /** Electron simulado: ninguna página real se abre. */
 class Pagina extends EventEmitter {
@@ -115,6 +117,7 @@ test('la página a la vista descansa con Hermit minimizada o escondida y despier
   const ventanaAntes = process.env.HERMIT_VENTANA
   process.env.HERMIT_VENTANA = HERMIT
   const dir = mkdtempSync(join(tmpdir(), 'hermit-navegador-'))
+  const estados: EstadoNavegador[] = []
   const ventana = Object.assign(new EventEmitter(), {
     visible: true,
     minimizada: false,
@@ -126,9 +129,13 @@ test('la página a la vista descansa con Hermit minimizada o escondida y despier
       return this.minimizada
     },
     contentView: { addChildView() {}, removeChildView() {} },
-    webContents: Object.assign(new EventEmitter(), { send() {}, getZoomFactor: () => 1 })
+    webContents: Object.assign(new EventEmitter(), {
+      send: (canal: string, e: EstadoNavegador) => canal === 'navegador:estado' && estados.push(e),
+      getZoomFactor: () => 1
+    })
   })
   t.after(async () => {
+    ponerIdioma('es-419')
     paginas.forEach((p) => p.close())
     await Promise.all(servidores.map((s) => new Promise<void>((ok) => s.close(() => ok()))))
     rmSync(dir, { recursive: true, force: true })
@@ -166,4 +173,14 @@ test('la página a la vista descansa con Hermit minimizada o escondida y despier
   assert.equal(pagina.url, 'https://ejemplo.test/formulario')
   assert.equal(pagina.destruida, false)
   assert.equal(paginas.length, 1)
+
+  // Si cae una y otra vez se dice, y al cambiar de idioma con el aviso a la vista se vuelve a decir.
+  for (let i = 0; i < 4; i++) pagina.emit('render-process-gone', {}, { reason: 'crashed' })
+  const url = 'https://ejemplo.test/formulario'
+  assert.equal(estados.at(-1)?.error, `La página se cerró varias veces seguidas · ${url}`)
+  ponerIdioma('en')
+  assert.equal(estados.at(-1)?.error, `The page crashed several times in a row · ${url}`)
+  // Lo que dice Chromium va tal cual.
+  pagina.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', url, true)
+  assert.equal(estados.at(-1)?.error, `ERR_NAME_NOT_RESOLVED · ${url}`)
 })
