@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { CategoriaComunidad, PublicacionComunidad } from '../../shared/types'
 import { Cara, fechaLarga, hace, Icono, Nombre, SECCIONES, seccionDe, type Yo } from './ComunidadBase'
+import { useTextos } from './idioma'
 import { recordado, recordar } from './recordado'
 import './Comunidad.css'
 
@@ -14,8 +15,9 @@ export function ElegirSeccion({
   creador: boolean
   onCambio(s: CategoriaComunidad): void
 }) {
+  const t = useTextos('comunidad')
   return (
-    <label className="com-elegir" title="La sección donde se publica">
+    <label className="com-elegir" title={t.dondeSePublica}>
       <Icono de={seccionDe(valor).icono} />
       <select value={valor} onChange={(e) => onCambio(e.target.value as CategoriaComunidad)}>
         {SECCIONES.filter((s) => creador || s.id !== 'anuncios').map((s) => (
@@ -30,15 +32,16 @@ export function ElegirSeccion({
 
 /** Cómo va una mejora: lo que dijo el creador. */
 export function EstadoMejora({ p }: { p: PublicacionComunidad }) {
+  const t = useTextos('comunidad')
   if (p.categoria !== 'mejoras') return null
   if (p.estado === 'hecha')
     return (
       <span className="com-estado hecha">
-        <Icono de="palomita" /> Hecha
+        <Icono de="palomita" /> {t.hecha}
       </span>
     )
-  if (p.estado === 'haciendo') return <span className="com-estado haciendo">Se está haciendo</span>
-  return <span className="com-estado">Idea</span>
+  if (p.estado === 'haciendo') return <span className="com-estado haciendo">{t.haciendo}</span>
+  return <span className="com-estado">{t.idea}</span>
 }
 
 /** «Comienza aquí»: lo primero que se hace en la comunidad, hasta hacerlo todo. */
@@ -53,15 +56,17 @@ export function Bienvenida({
   onPresentarse(): void
   onComentar(): void
 }) {
+  const t = useTextos('comunidad')
   const [oculta, setOculta] = useState(() => recordado('comunidad:bienvenida') === 'no')
   const pasos = [
-    { hecho: !!yo.nombre, texto: 'Ponte tu nombre y tu foto', accion: onNombre },
+    { id: 'nombre', hecho: !!yo.nombre, texto: t.pasoNombre, accion: onNombre },
     {
+      id: 'presentarse',
       hecho: yo.publicaciones > 0,
-      texto: 'Preséntate: quién eres y qué quieres hacer con Hermit',
+      texto: t.pasoPresentarse,
       accion: onPresentarse
     },
-    { hecho: yo.comentarios > 0, texto: 'Comenta un video que hizo alguien', accion: onComentar }
+    { id: 'comentar', hecho: yo.comentarios > 0, texto: t.pasoComentar, accion: onComentar }
   ]
   const hechos = pasos.filter((p) => p.hecho).length
   if (oculta || hechos === pasos.length) return null
@@ -70,7 +75,7 @@ export function Bienvenida({
   return (
     <section className="com-bienvenida">
       <header>
-        <svg viewBox="0 0 24 24" className="com-avance" aria-label={`${hechos} de ${pasos.length}`}>
+        <svg viewBox="0 0 24 24" className="com-avance" aria-label={t.avance(hechos, pasos.length)}>
           <circle cx="12" cy="12" r={r} />
           <circle
             cx="12"
@@ -80,17 +85,17 @@ export function Bienvenida({
             strokeDasharray={`${(vuelta * hechos) / pasos.length} ${vuelta}`}
           />
         </svg>
-        <strong>¡Bienvenido! Comienza aquí</strong>
+        <strong>{t.bienvenido}</strong>
         <button
           className="com-icono"
-          title="Ocultar"
+          title={t.ocultar}
           onClick={() => (recordar('comunidad:bienvenida', 'no'), setOculta(true))}
         >
           <Icono de="cerrar" />
         </button>
       </header>
       {pasos.map((p) => (
-        <button key={p.texto} className={`com-paso${p.hecho ? ' hecho' : ''}`} disabled={p.hecho} onClick={p.accion}>
+        <button key={p.id} className={`com-paso${p.hecho ? ' hecho' : ''}`} disabled={p.hecho} onClick={p.accion}>
           <span className="com-paso-marca">{p.hecho && <Icono de="palomita" />}</span>
           {p.texto}
         </button>
@@ -115,6 +120,7 @@ export function Tarjeta({
   onAbrir(): void
   onMegusta(): void
 }) {
+  const t = useTextos('comunidad')
   const portada = p.adjuntos.find((a) => a.tipo === 'video') ?? p.adjuntos[0]
   const imagen = portada && (portada.tipo === 'imagen' ? portada.url : portada.posterUrl)
   // Nuevo: llegó después de la última vez que la abriste, y no lo escribiste tú.
@@ -143,10 +149,11 @@ export function Tarjeta({
           </span>
         </div>
         <EstadoMejora p={p} />
+        {/* texto-fijo: solo lo ve el creador */}
         {!!p.reportes && <span className="com-reportada">Reportada · {p.reportes}</span>}
         {p.fijada && (
           <span className="com-fijada">
-            <Icono de="pin" /> Fijada
+            <Icono de="pin" /> {t.fijada}
           </span>
         )}
       </header>
@@ -170,12 +177,12 @@ export function Tarjeta({
       <footer className="com-post-pie">
         <button
           className={`com-gusta${p.megusta ? ' on' : ''}`}
-          title={p.megusta ? 'Ya no me gusta' : 'Me gusta'}
+          title={p.megusta ? t.yaNoMeGusta : t.meGusta}
           onClick={(e) => (e.stopPropagation(), onMegusta())}
         >
           <Icono de="pulgar" /> {p.likes}
         </button>
-        <span className="com-cuenta" title="Comentarios">
+        <span className="com-cuenta" title={t.comentarios}>
           <Icono de="hilo" /> {p.comentarios}
         </span>
         {p.comentaron.length > 0 && (
@@ -187,7 +194,7 @@ export function Tarjeta({
         )}
         {p.ultimoComentario && (
           <span className={`com-ultimo${nuevoComentario ? ' nuevo' : ''}`} title={fechaLarga(p.ultimoComentario)}>
-            {nuevoComentario ? 'Nuevo comentario' : 'Último comentario'} {hace(p.ultimoComentario)}
+            {(nuevoComentario ? t.nuevoComentario : t.ultimoComentario)(hace(p.ultimoComentario))}
           </span>
         )}
       </footer>
