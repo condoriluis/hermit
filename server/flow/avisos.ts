@@ -1,9 +1,8 @@
 import { type Dato, type Dicho, ErrorConClave, mensaje } from '../../shared/errores.ts'
-import { alCambiarIdioma } from '../../shared/idioma.ts'
 import type { Clave, Datos } from '../../shared/textos/diccionarios.ts'
 import { es } from '../textos/flow/es.ts'
 import type { Dentro } from '../textos/flow/partes.ts'
-import { enIdioma, textos } from '../textos/index.ts'
+import { enIdioma } from '../textos/index.ts'
 
 /**
  * Las frases de Google Flow. Un pedido que no sale lo cuentan dos lectores: el agente que lo pidió, siempre en español, y
@@ -13,17 +12,6 @@ import { enIdioma, textos } from '../textos/index.ts'
  */
 
 export { hora } from '../textos/flow/partes.ts'
-
-/** Lo que dicen igual la fila de Google Flow y el estudio de Imágenes (`estudio.ts` y sus rutas), en el idioma de ahora. */
-export let SIN_CUENTA = ''
-export let SIN_DERECHOS = ''
-const leer = () => {
-  const t = textos('flow')
-  SIN_CUENTA = t.sinCuenta
-  SIN_DERECHOS = t.sinDerechos
-}
-leer()
-alCambiarIdioma(leer)
 
 /** Lo dicho en español, con lo que hace falta para decirlo en otro idioma. */
 export type Frase = Dicho & { texto: string }
