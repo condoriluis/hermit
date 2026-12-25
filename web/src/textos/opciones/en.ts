@@ -268,7 +268,7 @@ export const en: Textos<typeof es> = {
     propuestas: (n, tema) =>
       `${cifra(n)} ${plural(n, 'source', 'sources')} for “${tema}”. The ones that responded are checked.`,
     yaEstaCorto: 'Already in the radar',
-    anadirMarcadas: (n) => (n > 1 ? `Add all ${n}` : n ? 'Add the checked one' : 'Add'),
+    anadirMarcadas: (n) => (n > 1 ? `Add these ${n}` : n ? 'Add the checked one' : 'Add'),
     soloEstas: 'Use only these',
     descartar: 'Discard',
     preguntaSolo: 'Use only these sources?',
