@@ -71,7 +71,7 @@ Una escena narrada dura lo que su frase: acortarla es decir menos, y pide otra v
 | `video-explicativo` | El mundo 3D, la cámara, las tarjetas, la entrada de cada escena, los subtítulos | `momentos.json` y `hacer.py`, sin `--studio` |
 | `video-politica` | Las imágenes, el titular, los subtítulos | `montaje.json` y `hacer.py` |
 | `video-propio` | Las fotos y los videos, su orden y sus `segundos`, los títulos y pies, las tarjetas, los subtítulos | `plan.json` y `hacer.py` |
-| Historia narrada (`video-reddit`) | La tarjeta del post, el fondo, los subtítulos | `post.json`, `material.json` y `hacer.py` |
+| Historia narrada (`video-reddit`) | Las escenas y su material, los mensajes, las cifras, la tarjeta del hilo, los subtítulos | `escenas.json`, `post.json` y `hacer.py` (en uno de un solo fondo, `material.json`) |
 | `video-stickman` | Los personajes, el mundo, la cámara y la entrada de cada plano, los subtítulos | `src/ficha.ts` y los pasos 9 a 11 de su `SKILL.md` |
 | `video-top` | Los puestos y sus titulares, las tarjetas, el material, el karaoke | `top.json` y `hacer.py` |
 
