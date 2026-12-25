@@ -120,7 +120,7 @@ export const es = {
           pide: 'Cambia el tono del artículo (más cercano, más técnico o más divulgativo), manteniendo los datos y las fuentes.'
         },
         seo: {
-          texto: 'Mejor el SEO',
+          texto: 'Mejora el SEO',
           pide: 'Mejora el SEO del artículo: título, extracto, subtítulos y palabras clave, sin perder el contenido.'
         }
       }
@@ -165,13 +165,13 @@ export const es = {
     costo: 'Costo',
     sinCosto: (turnos: number) =>
       `Sin contar ${plural(turnos, 'un turno', `${turnos} turnos`)} sin costo: se cortaron antes de saberlo, fueron el primero tras retomar el hilo o su modelo de Codex no tenía precio`,
-    creditos: (n: number) => `${n} créditos`,
-    creditosDeFlow: (n: number) => `${n} créditos de Flow`,
+    creditos: (n: number) => `${n} ${plural(n, 'crédito', 'créditos')}`,
+    creditosDeFlow: (n: number) => `${n} ${plural(n, 'crédito', 'créditos')} de Flow`,
     videosDeFlow: (n: number) => `${n} ${plural(n, 'video', 'videos')} de Google Flow en este chat`,
     leidos: 'Tokens leídos',
-    tokensLeidos: (cifra: string) => `${cifra} tokens leídos`,
+    tokensLeidos: (cifra: string) => `${cifra} ${cifra === '1' ? 'token leído' : 'tokens leídos'}`,
     escritos: 'Tokens escritos',
-    tokensEscritos: (cifra: string) => `${cifra} tokens escritos`
+    tokensEscritos: (cifra: string) => `${cifra} ${cifra === '1' ? 'token escrito' : 'tokens escritos'}`
   },
   // LimitesContexto.tsx: el plan
   plan: {
@@ -189,8 +189,8 @@ export const es = {
     disponible: (porcentaje: number) => `${porcentaje}% disponible`,
     barra: (agente: string, ventana: string) => `${agente}: ${ventana}, disponible`,
     seRestablece: (cuanto: string) => `↻ Se restablece en ${cuanto}`,
-    sinFecha: '↻ Se restablece en Sin fecha de reinicio',
-    porActualizar: '↻ Se restablece en Pendiente de actualizar'
+    sinFecha: '↻ Sin fecha de reinicio',
+    porActualizar: '↻ Pendiente de actualizar'
   },
   // LimitesContexto.tsx: Google Flow
   flow: {
@@ -209,14 +209,14 @@ export const es = {
     seRenuevan: (hora: string) => `↻ Se renuevan a las ${hora}`,
     sinLeer: 'sin leer',
     minimo: (creditos: number) => `mínimo ${creditos}`,
-    creditos: (n: number) => `${n} créditos`,
+    creditos: (n: number) => `${n} ${plural(n, 'crédito', 'créditos')}`,
     barra: (correo: string) => `${correo}: créditos de Flow`,
     leyendo: 'Leyendo…',
     actualizar: 'Actualizar',
     actualizarAyuda: 'Abre el Flow de cada cuenta, sin ventana, y lee cuánto le queda. No gasta.',
     porLeer: 'Créditos por leer',
-    alMenos: (creditos: number) => `Al menos ${creditos} créditos`,
-    quedan: (creditos: number) => `Quedan ${creditos} créditos`,
+    alMenos: (creditos: number) => `Al menos ${creditos} ${plural(creditos, 'crédito', 'créditos')}`,
+    quedan: (creditos: number) => plural(creditos, 'Queda 1 crédito', `Quedan ${creditos} créditos`),
     alMenosClips: (n: number) => `Al menos ${n} ${plural(n, 'clip', 'clips')} en Lite`,
     alcanzanClips: (n: number) => `Alcanzan para ${n} ${plural(n, 'clip', 'clips')} en Lite`,
     noAlcanzan: 'No alcanzan para un clip en Lite',
@@ -224,7 +224,7 @@ export const es = {
     cuentasSinLeer: (n: number) => `${n} sin leer`,
     gastoDelChat: (creditos: number, clips: number) =>
       `Este chat gastó ${creditos} en ${clips} ${plural(clips, 'clip', 'clips')}`,
-    masCuentas: (n: number) => `Y ${n} cuentas más, en Opciones → Google Flow.`
+    masCuentas: (n: number) => `Y ${n} ${plural(n, 'cuenta', 'cuentas')} más, en Opciones → Google Flow.`
   },
   // Modelos.tsx
   modelos: {

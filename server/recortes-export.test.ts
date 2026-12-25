@@ -646,7 +646,7 @@ test('la barra solo sube: hasta 65 con el video del estilo, y de ahí a 99 con `
         ['corriendo', 33, 'Iniciando', null, 0],
         ['corriendo', 33, 'Iniciando', null, 0],
         ['corriendo', 65, 'Iniciando', null, 0],
-        ['corriendo', 66, 'Rearmando video', null, 0],
+        ['corriendo', 66, 'Armando el video', null, 0],
         ['corriendo', 65, 'Leyendo', null, 0],
         ['corriendo', 83, 'Uniendo', null, 0],
         ['corriendo', 83, 'Uniendo', 12, 0],

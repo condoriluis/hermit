@@ -753,6 +753,6 @@ test('el error de deshacer lleva su clave, y lo que falla al escribir, sus datos
   assert.equal(clave(() => d.hacer('a', 1, 'deshacer', ahora))?.clave, 'chat.turnoOlvidado')
   assert.equal(
     enIdioma('', { clave: 'chat.turnoAMedias', datos: [['a.json', 'b.json'], 'EBUSY'] }),
-    'No se pudo escribir la edición del video, y a.json y b.json quedó a medias: EBUSY'
+    'No se pudo escribir la edición del video, y a.json y b.json quedaron a medias: EBUSY'
   )
 })

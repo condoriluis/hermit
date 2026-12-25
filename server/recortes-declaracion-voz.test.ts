@@ -309,8 +309,8 @@ test('lo que se guarda de la voz se comprueba entero, y cada error dice cuál es
     [vieja, 'La voz de «Ana» tiene que ser una del elenco.'],
     [{ ...actual, personajes: { Ana: 'voz-a' } }, 'La voz de «Beto» tiene que ser una del elenco.'],
     [{ ...actual, personajes: { ...actual.personajes, Eva: 'voz-a' } }, 'Desde el Editor no se añaden personajes.'],
-    [con({ 'esc-01': [] }), '«esc-01» tiene que seguir con 1 líneas.'],
-    [con({ 'esc-01': 'x' }), '«esc-01» tiene que seguir con 1 líneas.'],
+    [con({ 'esc-01': [] }), '«esc-01» tiene que seguir con 1 línea.'],
+    [con({ 'esc-01': 'x' }), '«esc-01» tiene que seguir con 1 línea.'],
     [con({ 'esc-01': [{ quien: 'Eva', texto: 'x' }] }), '«Eva» no está en el elenco.'],
     [con({ 'esc-01': [{ quien: 'Ana', texto: ' ' }] }), 'El texto de una línea no puede quedar vacío.'],
     [con({ 'esc-09': [{ quien: 'Ana', texto: 'x' }] }), 'Esa escena no tiene voz generada.']

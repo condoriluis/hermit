@@ -743,7 +743,10 @@ function RedFila(props: {
         ? t.tokenCaducaPor(caduca, red.renovacion)
         : t.tokenCaduca(caduca)
       : !red.caduca && red.renovacion
-        ? t.tokenSinRenovar(red.renovacion)
+        ? // En YouTube no hay token que renovar: dice qué falta autorizar.
+          red.id === 'youtube'
+          ? red.renovacion
+          : t.tokenSinRenovar(red.renovacion)
         : ''
   const opciones =
     red.id === 'youtube'

@@ -46,6 +46,13 @@ PERMITIDOS = re.compile(r"^(react|react-dom|three|three/.+|@react-three/fiber|re
 ORDEN = ["nombre", "resumen", "categoria", "descripcion", "hace", "etiquetas", "exporta", "usa", "iconos", "cuadro", "caja", "frente", "actua", "origen", "creado", "actualizado"]
 # Los tipos de modelo, en el orden en que Hermit los enseña. Uno nuevo se suma ahí, con su «para».
 CATEGORIAS = [c["nombre"] for c in json.loads((BIBLIOTECA / "categorias.json").read_text("utf-8"))]
+
+
+def tipo(dicho: str) -> str:
+    """El tipo como está en `categorias.json`, dicho con mayúsculas o sin ellas: antes había uno que era «naturaleza»."""
+    return next((c for c in CATEGORIAS if c.lower() == dicho.lower()), dicho)
+
+
 # Lo que la ficha tiene que traer cuando el modelo es nuevo.
 PIDE = {
     "nombre": "su nombre («Caja fuerte»)",
@@ -599,7 +606,7 @@ def main() -> None:
     g = sub.add_parser("guardar")
     g.add_argument("id")
     for campo in PIDE:
-        g.add_argument(f"--{campo}")
+        g.add_argument(f"--{campo}", type=tipo if campo == "categoria" else str)
     g.add_argument("--cuadro", type=int, help="el cuadro de la Muestra que sale en la vista")
     g.add_argument("--sin-vista", action="store_true")
     g.add_argument("--actua", help="la prop que lo hace moverse solo todo el video mientras vale más de 0 (pica, late, respira)")
@@ -615,7 +622,7 @@ def main() -> None:
     im.add_argument("ruta")
     im.add_argument("--nombre", required=True)
     im.add_argument("--proyecto", required=True, help="una carpeta nueva para el proyecto de prueba, que se borra al terminar")
-    im.add_argument("--categoria", default="Objetos")
+    im.add_argument("--categoria", type=tipo, default="Objetos")
     im.add_argument("--licencia")
     im.add_argument("--sin-modulos", action="store_true", help="sin node_modules ni vista (para las pruebas)")
     a = p.parse_args()

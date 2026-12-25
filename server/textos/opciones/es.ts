@@ -90,7 +90,7 @@ export const es = {
   // server/requisitos.ts: lo que se encontró o lo que falta
   ffmpegViejo: (version: string, minimo: number) =>
     `Tienes FFmpeg ${version} y hace falta ${minimo}.0 o uno más nuevo: Hermit baja el suyo.`,
-  faltan: (cuales: readonly string[]) => `Faltan ${cuales.join(', ')}`,
+  faltan: (cuales: readonly string[]) => `${plural(cuales.length, 'Falta', 'Faltan')} ${cuales.join(', ')}`,
   sinMirar: 'No se pudo mirar qué tiene',
   antesPython: 'Antes hace falta Python',
   conLlave: 'con llave de API',
@@ -107,7 +107,7 @@ export const es = {
   instalando: (nombre: string) => `Se está instalando ${nombre}. Espera a que termine.`,
   actualizandoYtDlp: 'Se está poniendo al día yt-dlp. Espera a que termine.',
   // server/requisitos.ts: por qué falló
-  sinLeerFfmpeg: (status: number) => `No se pudo leer los envases de FFmpeg (${status})`,
+  sinLeerFfmpeg: (status: number) => `No se pudieron leer los envases de FFmpeg (${status})`,
   sinFfmpegPara: (plataforma: string) => `La última versión de FFmpeg ya no trae build para ${plataforma}`,
   sinEjecutableChrome: 'Se bajó, pero no apareció el ejecutable de Chrome',
   sinBajar: (url: string, status: number) => `No se pudo bajar ${url} (${status})`,

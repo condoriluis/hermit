@@ -826,9 +826,9 @@ sys.exit(guion.get("codigo", 0))
 test('«Auto»: con un agente dentro, sin video, y lo que contesta el transcriptor', { skip: !hay }, async () => {
   const auto = (proyecto: string) => pedir('POST', `${CAMINO}/subtitulos`, { proyecto })
   trabaja = true
-  assert.deepEqual(await auto(CLIPS), con(409, 'El hilo está editando el vídeo ahora mismo.', 'hiloEditando'))
+  assert.deepEqual(await auto(CLIPS), con(409, 'El hilo está editando el video ahora mismo.', 'hiloEditando'))
   trabaja = false
-  assert.deepEqual(await auto(FOTO), con(404, 'No encontré vídeo o clips para transcribir.', 'nadaQueTranscribir'))
+  assert.deepEqual(await auto(FOTO), con(404, 'No encontré video o clips para transcribir.', 'nadaQueTranscribir'))
   escribir(app, 'skills/video-base/scripts/subtitular.py', SUBTITULAR)
   // Lo que no dura nada no está en la línea: un clip de verdad, de un segundo.
   const escena = join(CLIPS, 'clips', 'esc-01.mp4')

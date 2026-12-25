@@ -1,3 +1,5 @@
+import { plural } from '../../../shared/textos/diccionarios.ts'
+
 const lista = (nombres: readonly string[]) => nombres.map((n) => `«${n}»`).join(', ')
 
 export const es = {
@@ -42,7 +44,7 @@ export const es = {
   preparandoExport: 'Preparando exportación',
   analizandoClips: 'Analizando clips',
   renderizandoVideo: 'Renderizando video',
-  rearmandoVideo: 'Rearmando video',
+  rearmandoVideo: 'Armando el video',
   completado: 'Completado',
   cancelado: 'Cancelado',
   // Lo que dice unir.py mientras exporta (`de-python.ts`)
@@ -91,7 +93,8 @@ export const es = {
   faltanVoces: 'Faltan las voces.',
   vozFueraDelElenco: (quien: string) => `La voz de «${quien}» tiene que ser una del elenco.`,
   sinPersonajesNuevos: 'Desde el Editor no se añaden personajes.',
-  mismasLineas: (escena: string, cuantas: number) => `«${escena}» tiene que seguir con ${cuantas} líneas.`,
+  mismasLineas: (escena: string, cuantas: number) =>
+    `«${escena}» tiene que seguir con ${cuantas} ${plural(cuantas, 'línea', 'líneas')}.`,
   noEstaEnElElenco: (quien: string) => `«${quien}» no está en el elenco.`,
   lineaVacia: 'El texto de una línea no puede quedar vacío.',
   esaEscenaSinVoz: 'Esa escena no tiene voz generada.',
@@ -116,13 +119,13 @@ export const es = {
     `${escena}: «${quien}» no tiene voz en voces/personajes.json (hay: ${hay}).`,
 
   // server/recortes/rutas-subtitulos.ts
-  hiloEditando: 'El hilo está editando el vídeo ahora mismo.',
-  nadaQueTranscribir: 'No encontré vídeo o clips para transcribir.',
+  hiloEditando: 'El hilo está editando el video ahora mismo.',
+  nadaQueTranscribir: 'No encontré video o clips para transcribir.',
   transcribirFallo: (codigo: number) => `Error al transcribir (código ${codigo})`,
   transcribirRespuesta: (porque: string) => `Respuesta inválida al transcribir: ${porque}`,
   nadieHabla: 'No se detectó voz audible para subtitular.',
   // Lo que dice subtitular.py (`de-python.ts`)
-  sinAudioQueTranscribir: 'No encontré vídeo o clips con audio para transcribir.',
+  sinAudioQueTranscribir: 'No encontré video o clips con audio para transcribir.',
 
   // server/subtitulos.ts
   videoIlegible: 'No pude leer el video: ¿es un archivo de video?',
@@ -143,7 +146,7 @@ export const es = {
     `Transcribo ${largo} de voz; en este equipo, unos ${cuanto} ${unidad}.`,
   transcribiendo: (parte: number, faltan: number, unidad: string) =>
     `Transcribiendo: ${parte} % (faltan unos ${faltan} ${unidad}).`,
-  esperandoTurno: 'Esperando: otro vídeo está transcribiendo.',
+  esperandoTurno: 'Esperando: otro video está transcribiendo.',
   videoSinSonido: 'No pude sacar el sonido del video: ¿tiene audio?',
   sinPython: (carpeta: string) => `No encontré el Python de Hermit en ${carpeta}`,
 

@@ -111,7 +111,7 @@ const es = {
       anual: (fecha: string, precio: string) =>
         `El ${fecha} PayPal te cobrará ${precio} (IVA incluido) por tu suscripción anual a Hermit.`,
       cancelar:
-        'Si no quieres que se renueve, cancélala antes de esa fecha en Hermit: Opciones, Suscripción, «Cancelar suscripción». También puedes responder a este correo o escribirnos por WhatsApp. Lo ya pagado sigue valiendo hasta su fecha.'
+        'Si no quieres que se renueve, cancélala antes de esa fecha en Hermit: Opciones, Apoyo, «Cancelar apoyo». También puedes responder a este correo o escribirnos por WhatsApp. Lo ya pagado sigue valiendo hasta su fecha.'
     }
   },
 
@@ -336,7 +336,7 @@ const en: Textos<typeof es> = {
       anual: (fecha, precio) =>
         `On ${fecha}, PayPal will charge you ${precio} (VAT included) for your annual Hermit subscription.`,
       cancelar:
-        'If you don’t want it to renew, cancel it before that date in Hermit: Settings, Subscription, “Cancel subscription”. You can also reply to this email or message us on WhatsApp. What you’ve already paid for stays valid until its end date.'
+        'If you don’t want it to renew, cancel it before that date in Hermit: Settings, Support, “Cancel support”. You can also reply to this email or message us on WhatsApp. What you’ve already paid for stays valid until its end date.'
     }
   },
 

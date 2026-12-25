@@ -30,6 +30,13 @@ const CON_DATOS: [clave: ClaveExportar, patron: RegExp, numeros?: number[]][] = 
   ['sinPython', /^No encontré el Python de Hermit en (.+)$/]
 ]
 
+/** Las que la persona lee corregidas: así las sigue diciendo Python, y así las lee el agente. */
+const COMO_SIEMPRE: { [C in ClaveExportar]?: string } = {
+  rearmandoVideo: 'Rearmando video',
+  sinAudioQueTranscribir: 'No encontré vídeo o clips con audio para transcribir.',
+  esperandoTurno: 'Esperando: otro vídeo está transcribiendo.'
+}
+
 /** Las que son siempre iguales: se reconocen por su texto en español. */
 const FIJAS = new Map(
   (
@@ -52,19 +59,20 @@ const FIJAS = new Map(
       'esperandoTurno',
       'videoSinSonido'
     ] as const
-  ).map((clave) => [es[clave] as string, clave as ClaveExportar])
+  ).map((clave) => [(COMO_SIEMPRE as Record<string, string>)[clave] ?? (es[clave] as string), clave as ClaveExportar])
 )
 
 /** Esa frase en español; `undefined` si no es de esta área. */
 function enEs(clave: string | undefined, datos: readonly Dato[] = []): string | undefined {
   const [area, suya] = clave?.split('.') ?? []
-  const frase = area === 'exportar' && Object.hasOwn(es, suya) ? es[suya as ClaveExportar] : undefined
+  if (area !== 'exportar' || !Object.hasOwn(es, suya)) return undefined
+  const frase = COMO_SIEMPRE[suya as ClaveExportar] ?? es[suya as ClaveExportar]
   return typeof frase === 'function' ? (frase as (...d: readonly Dato[]) => string)(...datos) : frase
 }
 
 /**
  * Qué dijo Python, para guardarlo al lado de su frase; nada si nadie la conoce. Solo cuenta si con esos datos sale la
- * misma frase, letra por letra: en español se ve siempre lo que dijo.
+ * misma frase, letra por letra: en español se ve lo que dijo, menos lo de `COMO_SIEMPRE`.
  */
 export function dePython(frase: string): Dicho | undefined {
   const fija = FIJAS.get(frase)

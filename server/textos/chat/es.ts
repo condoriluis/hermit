@@ -1,3 +1,5 @@
+import { plural } from '../../../shared/textos/diccionarios.ts'
+
 export const es = {
   // server/sessions.ts (`CLAVES_TURNO`)
   caida: 'el servidor se cerró a mitad del turno.',
@@ -24,7 +26,7 @@ export const es = {
   turnoSinLeer: 'No se pudo leer la edición del video, y no se tocó nada.',
   // deshacer-turno.ts: al escribir
   turnoAMedias: (rutas: readonly string[], error: string) =>
-    `No se pudo escribir la edición del video, y ${rutas.join(' y ')} quedó a medias: ${error}`,
+    `No se pudo escribir la edición del video, y ${rutas.join(' y ')} ${plural(rutas.length, 'quedó', 'quedaron')} a medias: ${error}`,
   turnoSinEscribir: (error: string) => `No se pudo escribir la edición del video, y quedó como estaba: ${error}`,
   turnoSobra: (carpeta: string) => `Lo que sobraba no se pudo mandar a la Papelera: se quedó en ${carpeta}.`,
   turnoSinApuntar: (error: string) => `No se pudo apuntar en revision/acciones.jsonl: ${error}`
