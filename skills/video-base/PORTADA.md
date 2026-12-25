@@ -27,9 +27,9 @@ parta de ahí:
   de la serie. Por eso Codex la hace mirando cuadros del propio vídeo (abajo), y lo que la skill del estilo diga de la
   suya (su personaje, su letra, su sello) gana sobre lo de aquí.
 - **Se lee en miniatura.** En la cuadrícula del perfil mide unos 120 px de ancho: de 2 a 5 palabras enormes (la
-  promesa o la pregunta del gancho, no la primera frase del guion), en español con sus acentos, con contraste fuerte
-  (contorno o sombra). Un solo protagonista grande: la cara, el objeto o la escena que cuenta el vídeo. Nada de letra
-  chica, logos sueltos ni marcos.
+  promesa o la pregunta del gancho, no la primera frase del guion), en el idioma de la pieza y con sus acentos, con
+  contraste fuerte (contorno o sombra). Un solo protagonista grande: la cara, el objeto o la escena que cuenta el vídeo.
+  Nada de letra chica, logos sueltos ni marcos.
 - **Dentro de lo que se ve.** En 1080×1920, el texto y el protagonista van entre los 300 y los 1350 px de alto y los
   120 y los 860 de ancho: arriba y abajo la cuadrícula recorta a 3:4, abajo tapan el texto y la música, y a la derecha
   los botones. Fuera de esa caja, solo fondo.
@@ -65,7 +65,8 @@ Mírala (paso 4) y sigue en el paso 5. **Con ella:**
    `ffmpeg -nostdin -v error -ss <s> -i out/<video>.mp4 -frames:v 1 -vf scale=540:-2 portada/ref-1.jpg` (y 2 y 3).
    Si la haces mientras renderiza, aún no hay vídeo: sácalos de los cuadros de la revisión (en El Diff,
    `revision/bNN_95.jpg`) con el mismo comando.
-2. El pedido, en inglés, a `portada/pedido.txt`:
+2. El pedido, en inglés, a `portada/pedido.txt`. `in Spanish` es el idioma del título: en una pieza en inglés
+   ([`IDIOMA.md`](IDIOMA.md)) escribe `in English`, también en el horizontal, y nada más cambia.
 
    ```
    Use your built-in image_gen tool (do not draw with code). Generate one image with image_gen, then copy the PNG from $CODEX_HOME/generated_images/... into this working directory as portada.png. Reply only with the file name.

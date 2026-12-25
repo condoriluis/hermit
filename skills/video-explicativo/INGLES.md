@@ -4,8 +4,9 @@ Se lee cuando el mensaje trae `Idioma: inglés (en)`. Todo lo de [`SKILL.md`](SK
 cambia. Qué parte de una pieza sigue su idioma y cuál no: [`IDIOMA.md`](../video-base/IDIOMA.md).
 
 **Pon `"idioma": "en"` arriba en `momentos.json`.** De ahí lo toman la plantilla (cifras, meses, el botón y la tarjeta del
-cierre), los subtítulos y `hacer.py`. Sin él, todo sale en español. Los nombres de archivos, las claves del JSON y la línea
-`Corte de datos: …` de `guion.md` se quedan en español: los leen los programas.
+cierre), los subtítulos, `hacer.py` y la portada con IA, que pide su título en inglés. Sin él, todo sale en
+español. Los nombres de archivos, las claves del JSON y la línea `Corte de datos: …` de `guion.md` se quedan en español:
+los leen los programas.
 
 **Hoy, solo hasta `hacer.py --revisa`.** La voz en inglés todavía no se puede medir palabra por palabra: no pidas ninguna,
 que se paga, y díselo al usuario.
