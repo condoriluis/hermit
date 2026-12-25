@@ -114,8 +114,8 @@
 .m3d-ficha-escena.se-gira { cursor: grab; }
 .m3d-ficha-escena.se-gira:active { cursor: grabbing; }
 .m3d-ficha-escena video, .m3d-ficha-escena img { position: absolute; inset: 4%; width: 92%; height: 92%; object-fit: contain; pointer-events: none; transition: transform 0.12s; }
-.m3d-arrastra { position: absolute; left: 50%; bottom: 16px; translate: -50% 0; display: inline-flex; align-items: center; gap: 8px; color: var(--suave); font-size: var(--texto-14); white-space: nowrap; pointer-events: none; }
-.m3d-arrastra svg { width: 16px; height: 16px; }
+.m3d-arrastra { position: absolute; left: 50%; bottom: 16px; translate: -50% 0; display: inline-flex; align-items: center; gap: 8px; color: var(--suave); font-size: var(--texto-14); width: max-content; max-width: calc(100% - 32px); pointer-events: none; }
+.m3d-arrastra svg { width: 16px; height: 16px; flex-shrink: 0; }
 .m3d-paso { position: absolute; top: 50%; translate: 0 -50%; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--line); background: var(--scrim); color: var(--suave); transition: color 0.15s, border-color 0.15s; }
 .m3d-paso svg { width: 18px; height: 18px; }
 .m3d-paso.izq { left: 14px; }

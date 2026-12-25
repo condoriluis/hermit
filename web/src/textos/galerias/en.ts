@@ -58,8 +58,8 @@ export const en: Textos<typeof es> = {
   modelos: {
     titulo: '3D models',
     intro:
-      'What’s already made for your videos. Before modeling something, the agent looks here; anything new it makes, it saves here.',
-    teclas: (ultima) => `On the keyboard, / searches and 1 to ${ultima} choose the type.`,
+      'What’s already made for your videos. The agent looks here before modeling something, and saves anything new here.',
+    teclas: (ultima) => `Press / to search and 1 to ${ultima} to choose the type.`,
     teclaBuscar: '/ key',
     buscar: 'Search: box, money, opens…',
     borrarBusqueda: 'Clear search',
