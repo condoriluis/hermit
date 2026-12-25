@@ -1,3 +1,5 @@
+import { textos } from '../textos/index.ts'
+
 /** Lo que produce una card. Sin `produce` no produce nada: es una herramienta («Nuevo estilo»). */
 export type Produce = 'video' | 'articulo' | 'imagen' | 'presentacion' | 'publicacion'
 
@@ -9,6 +11,11 @@ export interface Card {
   id: string
   title: string
   description: string
+  /**
+   * Lo mismo en inglés, que solo lee el servidor: a la ventana la card ya le llega en el idioma de la app
+   * (`cardEnPantalla`, `server/cards.ts`). Lo que falte sale en español, como en una card tuya.
+   */
+  en?: CardEnIngles
   /** Nombre de la carpeta de la skill en `SKILLS` (`server/skills.ts`). */
   skill?: string
   /** Carpeta donde trabaja el agente. `{app}` es la carpeta de Hermit. Si falta, es `<trabajo>/<id>` (`carpetaTrabajo`). */
@@ -72,6 +79,15 @@ export interface Card {
   soloCreador?: boolean
 }
 
+/** Los textos en inglés de una card. Las etapas y las tareas van por su `nombre`, que es su id y no se traduce. */
+export interface CardEnIngles {
+  title?: string
+  description?: string
+  voz?: { propia?: string }
+  etapas?: Record<string, { nombre?: string; espera?: string }>
+  modelos?: { principal?: string; tareas?: Record<string, { nombre?: string; para?: string; medido?: string }> }
+}
+
 /** Un modelo con su esfuerzo. `medido` dice dónde se midió; sin él, es el de por defecto. */
 export interface ModeloTarea {
   model: string
@@ -86,7 +102,8 @@ export interface ModeloTarea {
  */
 export interface ModelosConf {
   principal?: ModeloTarea
-  tareas?: (ModeloTarea & { nombre: string; para: string })[]
+  /** `rotulo`: su nombre en el idioma de la app, que pone el servidor. */
+  tareas?: (ModeloTarea & { nombre: string; rotulo?: string; para: string })[]
 }
 
 /**
@@ -166,7 +183,10 @@ export interface CambiosCard {
 
 /** Panel de etapas: un paso del trabajo de una card. Las rutas son globs relativos a la carpeta de la sesión. */
 export interface Etapa {
+  /** Su id: con él la conocen la skill, el agente y los videos guardados, así que no se traduce. */
   nombre: string
+  /** El nombre que se enseña, en el idioma de la app: lo pone el servidor. Se lee con `rotuloDe` (`shared/etapas.ts`). */
+  rotulo?: string
   /** La etapa está hecha cuando algo coincide con este glob. */
   listo: string
   /** Lo que el estudio enseña de ella: texto, imágenes, video o audio. Si cards.json no lo dice, lo de `listo`. */
@@ -182,13 +202,13 @@ export interface Etapa {
   fase?: Fase
 }
 
-/** Las fases del estudio de video, en su orden. */
-export const FASES = [
-  { id: 'idea', nombre: 'Idea' },
-  { id: 'guion', nombre: 'Guion' },
-  { id: 'sonido', nombre: 'Sonido y voz' },
-  { id: 'video', nombre: 'Video' },
-  { id: 'entrega', nombre: 'Entrega' }
-] as const
+const IDS_FASES = ['idea', 'guion', 'sonido', 'video', 'entrega'] as const
+export type Fase = (typeof IDS_FASES)[number]
 
-export type Fase = (typeof FASES)[number]['id']
+/** Las fases del estudio de video, en su orden. El `nombre` es el del idioma de ahora: se lee al dibujar. */
+export const FASES: readonly { readonly id: Fase; readonly nombre: string }[] = IDS_FASES.map((id) => ({
+  id,
+  get nombre() {
+    return textos('estudio').fases[id]
+  }
+}))

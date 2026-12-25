@@ -5,10 +5,90 @@
 import { existsSync, statSync, watch } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { mensaje } from '../shared/errores.ts'
-import type { Card, ServerPush } from '../shared/types.ts'
+import { alCambiarIdioma } from '../shared/idioma.ts'
+import { diccionarios } from '../shared/textos/diccionarios.ts'
+import type { Card, Etapa, ServerPush } from '../shared/types.ts'
 import { VENTA } from '../shared/venta.ts'
 import { permite } from './permisos.ts'
 import { enlazarSkills, enlazarSkillsCodex, readCards } from './skills.ts'
+
+/**
+ * Lo que se lee de una card, en el idioma de ahora: `cards.json` hace de diccionario, con el español en sus campos de
+ * siempre y el inglés en `en`. Lo que no lo tenga (una card tuya) sale como está escrito.
+ */
+function textosDe({ en, ...c }: Card) {
+  const tareas = c.modelos?.tareas ?? []
+  const es = {
+    title: c.title ?? '',
+    description: c.description ?? '',
+    propia: (c.voz && c.voz.propia) || '',
+    medido: c.modelos?.principal?.medido ?? '',
+    etapas: (c.etapas ?? []).map((e) => ({ rotulo: e.nombre ?? '', espera: e.espera ?? '' })),
+    tareas: tareas.map((t) => ({ rotulo: t.nombre ?? '', para: t.para ?? '', medido: t.medido ?? '' }))
+  }
+  const ingles = {
+    title: en?.title || es.title,
+    description: en?.description || es.description,
+    propia: en?.voz?.propia || es.propia,
+    medido: en?.modelos?.principal || es.medido,
+    etapas: (c.etapas ?? []).map((e, i) => {
+      const suya = en?.etapas?.[e.nombre]
+      return { rotulo: suya?.nombre || es.etapas[i].rotulo, espera: suya?.espera || es.etapas[i].espera }
+    }),
+    tareas: tareas.map((t, i) => {
+      const suya = en?.modelos?.tareas?.[t.nombre]
+      const { rotulo, para, medido } = es.tareas[i]
+      return { rotulo: suya?.nombre || rotulo, para: suya?.para || para, medido: suya?.medido || medido }
+    })
+  }
+  return diccionarios({ card: { es, en: ingles } }).textos('card')
+}
+
+/** Las etapas de una card para enseñarlas: con su `rotulo` y su `espera` en el idioma de ahora. El `nombre` es su id. */
+export function etapasEnPantalla(card: Card): Etapa[] {
+  if (!card.etapas) return []
+  const t = textosDe(card).etapas
+  return card.etapas.map((e, i) => ({
+    ...e,
+    rotulo: t[i].rotulo || undefined,
+    ...(e.espera ? { espera: t[i].espera } : {})
+  }))
+}
+
+/**
+ * La card como le llega a la ventana, en el idioma de ahora. El servidor trabaja con la de siempre (`cards()`), en español:
+ * es la que lee el agente y la que se guarda.
+ */
+export function cardEnPantalla(card: Card): Card {
+  const { en: _, ...c } = card
+  const t = textosDe(card)
+  const { principal, tareas } = c.modelos ?? {}
+  return {
+    ...c,
+    title: t.title || c.title,
+    description: t.description || c.description,
+    ...(c.voz ? { voz: { ...c.voz, propia: t.propia || c.voz.propia } } : {}),
+    ...(c.etapas ? { etapas: etapasEnPantalla(card) } : {}),
+    ...(c.modelos
+      ? {
+          modelos: {
+            ...c.modelos,
+            ...(principal?.medido ? { principal: { ...principal, medido: t.medido } } : {}),
+            ...(tareas
+              ? {
+                  tareas: tareas.map((x, i) => ({
+                    ...x,
+                    rotulo: t.tareas[i].rotulo,
+                    para: t.tareas[i].para,
+                    ...(x.medido ? { medido: t.tareas[i].medido } : {})
+                  }))
+                }
+              : {})
+          }
+        }
+      : {})
+  }
+}
 
 /** Las cards de la app que vive en `APP`. Guarda las leídas: una copia por servidor. */
 export function cardsDe(APP: string) {
@@ -52,9 +132,12 @@ export function cardsDe(APP: string) {
     return leidas?.cards ?? []
   }
 
-  /** Las cards que ve esta copia: las `soloCreador` solo le llegan a la del creador (`server/permisos.ts`). */
+  /**
+   * Las cards que ve esta copia, en el idioma de ahora: las `soloCreador` solo le llegan a la del creador
+   * (`server/permisos.ts`).
+   */
   function cardsVisibles(): Card[] {
-    return permite('privadas') ? cards() : cards().filter((c) => !c.soloCreador)
+    return (permite('privadas') ? cards() : cards().filter((c) => !c.soloCreador)).map(cardEnPantalla)
   }
 
   return {
@@ -67,13 +150,16 @@ export function cardsDe(APP: string) {
       leidas = undefined
     },
     vigilarCards: (broadcast: (msg: ServerPush) => void) => {
+      const mandar = () => broadcast({ type: 'cards', cards: cardsVisibles() })
       // Si el agente (o tú) edita cards.json, las cards se actualizan solas.
-      watch(CARDS, () => broadcast({ type: 'cards', cards: cardsVisibles() }))
+      watch(CARDS, mandar)
+      // Van con sus textos: en otro idioma, otra vez. La barra lateral oye este aviso y relee sus avances (`avances.ts`).
+      alCambiarIdioma(mandar)
       // Y si «Nuevo estilo» hizo uno: su skill se enlaza donde la buscan Claude y Codex antes del primer hilo con su card.
       watch(dirname(CARDS_TUYAS), (_, archivo) => {
         if (archivo !== basename(CARDS_TUYAS)) return
         if (VENTA) enlazarSkills(APP), enlazarSkillsCodex(APP)
-        broadcast({ type: 'cards', cards: cardsVisibles() })
+        mandar()
       })
     }
   }

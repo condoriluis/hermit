@@ -11,7 +11,7 @@
  */
 import { z } from 'zod'
 import { mmss } from './formato.ts'
-import { FASES } from './tipos/cards.ts'
+import { FASES, type Fase } from './tipos/cards.ts'
 
 /** El bloque entero, en letras (unos 500 tokens). */
 const TOPE = 1500
@@ -222,6 +222,15 @@ function lineaElegido(e: Elegido, m: Medida): string {
   }
 }
 
+/** Las fases como se las dice al agente: siempre en español. Las de la pantalla (`FASES`) cambian de idioma. */
+const FASES_DEL_AGENTE: Record<Fase, string> = {
+  idea: 'Idea',
+  guion: 'Guion',
+  sonido: 'Sonido y voz',
+  video: 'Video',
+  entrega: 'Entrega'
+}
+
 /** El bloque con esta medida. Una línea por dato y siempre en este orden; lo que no se sabe no se dice. */
 function escribir(ctx: ContextoEstudio | undefined, carpeta: string | undefined, m: Medida): string {
   const lineas: Trozo[] = [
@@ -233,7 +242,7 @@ function escribir(ctx: ContextoEstudio | undefined, carpeta: string | undefined,
   if (ctx) {
     const { fase, etapa, vista, t, total, escena, elegido } = ctx
     const donde = junta(
-      fase && `fase ${FASES.find((f) => f.id === fase)!.nombre}`,
+      fase && `fase ${FASES_DEL_AGENTE[fase]}`,
       m.textos && etapa && `etapa ${cita(etapa)}`,
       vista && VISTAS[vista]
     )
