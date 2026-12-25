@@ -42,6 +42,7 @@ PY = [sys.executable, "-I", "-B", "-X", "utf8"]
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "scripts"))
+import cambiados  # noqa: E402
 import declaracion  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from formato import formato, tamano  # noqa: E402
@@ -266,7 +267,7 @@ def preparar_video(p: Path, desde: float, hasta: float, salida: Path) -> None:
 
 def preparar(plan: dict) -> dict:
     """Cada archivo del plan a public/media/ con nombre por contenido: lo ya hecho no se rehace. Devuelve el plan
-    con las rutas ya cambiadas a `media/…` (las que entiende staticFile)."""
+    con las rutas ya cambiadas a `media/…` (las que entiende staticFile); la del usuario queda en `origen`."""
     media = RAIZ / "public" / "media"
     media.mkdir(parents=True, exist_ok=True)
     cache: dict[str, str] = {}
@@ -302,14 +303,14 @@ def preparar(plan: dict) -> dict:
         if e.get("tipo") == "collage":
             for fo in e["fotos"]:
                 fo["src"] = foto(str(fo["archivo"]))
-                fo.pop("archivo", None)
+                fo["origen"] = fo.pop("archivo")
         elif e.get("tipo") == "foto":
             e["src"] = foto(str(e["archivo"]))
-            e.pop("archivo", None)
+            e["origen"] = e.pop("archivo")
         elif e.get("tipo") == "video":
             e["src"] = video(str(e["archivo"]), float(e["desde"]), float(e["hasta"]))
             e["video"] = True
-            e.pop("archivo", None)
+            e["origen"] = e.pop("archivo")
     return plan
 
 
@@ -442,7 +443,7 @@ def plantilla_al_dia() -> None:
     cambia por la de ahora, que con el mismo montaje dibuja lo mismo, y la suya queda en `work/`."""
     src, nueva = RAIZ / "src", SKILL / "plantilla" / "src"
     suya = src / "Montaje.tsx"
-    if (src / "edicion.ts").exists() and "D.capas" in suya.read_text(encoding="utf-8"):
+    if (src / "material.ts").exists() and "conMaterial(" in suya.read_text(encoding="utf-8"):
         return
     # Una copia de antes no se pisa: la primera puede ser la que alguien tocó a mano.
     antes, n = RAIZ / "work" / "Montaje-antes.tsx", 1
@@ -451,7 +452,7 @@ def plantilla_al_dia() -> None:
         n += 1
         antes = antes.with_name(f"Montaje-antes-{n}.tsx")
     shutil.copy2(suya, antes)
-    for nombre in ("edicion.ts", "Montaje.tsx"):
+    for nombre in ("edicion.ts", "material.ts", "Montaje.tsx"):
         shutil.copy2(nueva / nombre, src / nombre)
     print("  la plantilla del proyecto era de antes y no leía lo que cambias en el Editor: ya es la de ahora (la suya "
           f"quedó en work/{antes.name})", flush=True)
@@ -686,6 +687,31 @@ def capas_editables(datos: dict) -> list[dict]:
     return capas
 
 
+def con_sus_huecos(preparado: dict, datos: dict) -> None:
+    """Dónde puede el usuario poner otra foto u otro clip desde el Editor (`public/edicion.json` → `material`): en cada
+    foto y cada video del montaje, también en las del collage. Deja en `datos` los `huecos` y el `material` (una fila por
+    sitio, la que lee `conMaterial` de la plantilla), y en cada escena el id de su fila. El hueco sale del archivo del
+    usuario, no de su copia en `public/media/`: recortar un video de otra manera no se lo cambia."""
+    escenas = preparado.get("escenas", [])
+    cosas = [e["fotos"] if e.get("tipo") == "collage" else [e] for e in escenas]
+    usos = [{**e, "n": k + 1, "material": [{"clip" if x.get("video") else "foto": str(x["origen"])} for x in xs]}
+            for k, (e, xs) in enumerate(zip(escenas, cosas))]
+    # El ancla de una escena es lo que dice; sin título, su lugar en el plan.
+    suyos, huecos = declaracion.con_huecos(RAIZ, usos, lambda e: e.get("titulo") or e.get("subtitulo") or e["n"], lambda _: True,
+                                           [[resolver(str(x["origen"])).resolve() for x in xs] for xs in cosas])
+    for h in huecos.values():
+        h["fuente"] = h["ref"]  # aquí no hay FUENTES.md: cada cosa va por su archivo
+    por_id = {f"e{k + 1}": items for k, items in suyos.items()}
+    filas = []
+    for k, e in enumerate(datos["escenas"]):
+        en_collage = e["tipo"] == "collage"
+        for j, (x, item) in enumerate(zip(e["fotos"] if en_collage else [e], por_id.get(e["id"], []))):
+            x["material"] = f"v{k + 1}" if e.get("video") else f"{e['id']}-foto" + (f"-{j + 1}" if en_collage else "")
+            filas.append({"id": x["material"], "f0": e["desde"], "f1": e["hasta"], "src": x["src"], "desde": 0,
+                          "hueco": item.get("hueco")})
+    datos["material"], datos["huecos"] = filas, huecos
+
+
 def declarar(datos: dict) -> None:
     """
     La línea de tiempo del Editor (`src/edicion.json`): las escenas del montaje ya medidas en cuadros, cada tramo de
@@ -700,13 +726,15 @@ def declarar(datos: dict) -> None:
         "duracion": datos["duracion"],
         "escenas": [{"nombre": str(e.get("nombre") or "").strip(), "f0": int(e["desde"]), "f1": int(e["hasta"])}
                     for e in escenas],
-        # La fila de video sale de la declaración (los tramos de video del usuario, cada uno con su archivo en
-        # public/media/); el resto del montaje son fotos, tarjetas y collages, que van en las escenas.
-        "videos": [declaracion.material(f"v{k + 1}", e["desde"], e["hasta"], src=e["src"])
-                   for k, e in enumerate(escenas) if e.get("tipo") == "plano" and e.get("video")],
+        # La fila de video sale de la declaración: los tramos de video del usuario, cada uno con su archivo en
+        # public/media/. Sus fotos van como capas de material.
+        "videos": [declaracion.material(m["id"], m["f0"], m["f1"], src=m["src"], hueco=m["hueco"])
+                   for m in datos["material"] if m["src"].endswith(".mp4")],
+        "clips": [declaracion.material(m["id"], m["f0"], m["f1"], hueco=m["hueco"],
+                                       html=f'<img{declaracion.marca_de(m["hueco"])} src="{m["src"]}">')
+                  for m in datos["material"] if not m["src"].endswith(".mp4")] + datos.get("capas", []),
+        "huecos": datos["huecos"],
     }
-    if datos.get("capas"):
-        edicion["clips"] = datos["capas"]
     if lineas := (datos.get("subtitulos") or {}).get("lineas"):
         edicion["subtitulos"] = lineas
     if datos.get("sonido"):
@@ -722,6 +750,8 @@ def armar(plan: dict, total: float) -> dict:
     # El largo estimado del plan basta para sintetizarla; el -stream_loop de la mezcla la repite si falta.
     musica = musica_de_fondo(plan, total)
     datos = montaje(plan, preparado, batidos_de(musica, total + 1))
+    plantilla_al_dia()
+    con_sus_huecos(preparado, datos)
     # El sonido va dentro de la composición (pistas de música, voz y efectos): el motor en vivo lo oye
     # y la línea de tiempo lo muestra. Se prepara antes de escribir montaje.json para que la primera
     # versión en vivo ya salga con sonido.
@@ -733,9 +763,9 @@ def armar(plan: dict, total: float) -> dict:
     if subs is not None:
         datos["subtitulos"] = subs
     datos["capas"] = capas_editables(datos)
-    plantilla_al_dia()
     guardar_json(RAIZ / "src" / "montaje.json", datos, indent=None, salto=False)
     declarar(datos)  # la línea de tiempo del Editor, del montaje medido (no del MP4)
+    cambiados.al_dia(RAIZ)  # lo que el usuario puso desde el Editor: si falta un archivo, para aquí
     return datos
 
 

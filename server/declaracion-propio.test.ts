@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { conMaterial } from '../skills/video-propio/plantilla/src/material.ts'
 import { finalDe } from './etapas.ts'
 import { json as responder } from './http.ts'
 import { rutaPython } from './medios.ts'
@@ -401,3 +402,88 @@ test('`final.py` es el del estilo: dibuja otra vez con `terminar.py`, y no toca 
     assert.deepEqual([exportar.codigo, exportar.pedido], [0, false])
     assert.equal(readFileSync(join(dir, 'out', 'final.mp4'), 'utf8'), 'el video')
   }))
+
+// ——— Cambiar el material (issue 667)
+
+type ConMaterial = {
+  fps: number
+  escenas: { id: string; material?: string; fotos?: { material?: string }[] }[]
+  material: { id: string; f0: number; src: string; desde: number; hueco: string }[]
+  huecos: Record<string, { tipo: string; ref: string }>
+}
+const JPG = 'tuyo/medio-0123456789abcdef.jpg'
+const MP4 = 'tuyo/medio-fedcba9876543210.mp4'
+
+test('cada foto y cada video del plan se puede cambiar, también los del collage', { skip: falta }, () =>
+  enTrabajo(async (trabajo) => {
+    const dir = await proyecto(trabajo, PLAN)
+    const { montaje, doc } = await armar(dir)
+    const m = montaje as unknown as ConMaterial
+    const { huecos, ...declarado } = doc as Doc & { huecos: ConMaterial['huecos'] }
+    // Una fila por sitio, con el mismo hueco en el montaje (lo que dibuja la plantilla) y en la declaración.
+    assert.deepEqual(
+      m.material.map((x) => [x.id, m.huecos[x.hueco]?.tipo, m.huecos[x.hueco]?.ref]),
+      [
+        ['e1-foto', 'foto', 'fuentes/a.jpg'],
+        ['v3', 'clip', 'fuentes/b.mp4'],
+        ['e3-foto-1', 'foto', 'fuentes/a.jpg'],
+        ['e3-foto-2', 'foto', 'fuentes/a.jpg']
+      ]
+    )
+    assert.deepEqual(huecos, m.huecos)
+    assert.equal(new Set(m.material.map((x) => x.hueco)).size, 4)
+    const filas = [...(declarado.clips ?? []), ...declarado.videos] as (Capa & { hueco?: string })[]
+    for (const x of m.material) assert.equal(filas.find((f) => f.id === x.id)?.hueco, x.hueco, x.id)
+    assert.deepEqual(
+      m.escenas.flatMap((e) => e.fotos?.map((f) => f.material) ?? e.material ?? []),
+      m.material.map((x) => x.id)
+    )
+    // El Editor las da con su hueco, y las deja cambiar.
+    const d = await abrir(trabajo, dir)
+    const material = (d.textos as (Fila & { hueco?: string })[]).filter((t) => t.capa === 'material')
+    assert.deepEqual(material.map((t) => t.id).sort(), ['e1-foto', 'e3-foto-1', 'e3-foto-2', 'v3'])
+
+    // La plantilla las cambia con la regla de todos los estilos.
+    const [una, clip] = m.material.map((x) => x.hueco)
+    const material2 = {
+      [una]: { src: JPG, tipo: 'foto', nombre: 'yo.jpg' },
+      [clip]: { src: MP4, tipo: 'clip', desde: 2, nombre: 'mar.mp4' }
+    }
+    const datos = { fps: m.fps, clips: [], videos: m.material, huecos: m.huecos }
+    const r = conMaterial(datos, { material: material2 }).videos
+    assert.deepEqual(
+      r.map((v) => [v.src === m.material.find((x) => x.id === v.id)?.src, v.desde, !!v.foto]),
+      [
+        [false, 0, true],
+        [false, 60, false],
+        [true, 0, false],
+        [true, 0, false]
+      ]
+    )
+    // Y hacer el video otra vez no se las lleva, aunque el video del plan se recorte de otra manera.
+    mkdirSync(join(dir, 'public', 'tuyo'), { recursive: true })
+    for (const n of [JPG, MP4]) writeFileSync(join(dir, 'public', n), 'x')
+    writeFileSync(join(dir, 'public', 'edicion.json'), JSON.stringify({ material: material2 }))
+    const otro = {
+      ...PLAN,
+      escenas: ESCENAS.map((e) => (e.tipo === 'video' ? { ...e, desde: 0.1, hasta: 1 } : e))
+    }
+    writeFileSync(join(dir, 'plan.json'), JSON.stringify(otro))
+    const n = (await armar(dir)).montaje as unknown as ConMaterial
+    const suyos = conMaterial({ ...datos, videos: n.material, huecos: n.huecos }, { material: material2 }).videos
+    assert.deepEqual(
+      suyos.map((v) => v.src).filter((s) => s.startsWith('tuyo/')),
+      [JPG, MP4]
+    )
+    // Si falta el archivo, se para y dice cuál.
+    rmSync(join(dir, 'public', JPG))
+    await assert.rejects(armar(dir), /Falta un archivo .*«yo\.jpg»/)
+  })
+)
+
+test('un montaje de antes, sin `material`, se dibuja como siempre', () => {
+  const tsx = readFileSync(PLANTILLA, 'utf8')
+  assert.match(tsx, /videos: D\.material \?\? \[\], huecos: D\.huecos/)
+  // Sin nada suyo, cada sitio dibuja lo del plan con el estilo de su sitio.
+  assert.match(tsx, /if \(!suyo\) return video \? <OffthreadVideo src=\{staticFile\(src\)\} muted style=\{estilo\} \/>/)
+})
