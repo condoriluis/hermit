@@ -27,6 +27,9 @@
    270px: el compositor, el nombre del estilo y un trozo legible de su ficha. Nunca más de lo que tiene dentro: un
    estilo sin videos le deja su hueco a la ficha. */
 .new-top { flex: 1 1 min(380px, 50%, 100% - 270px); min-height: 0; max-height: max-content; width: 100%; display: flex; flex-direction: column; justify-content: flex-start; overflow-y: auto; overflow-x: hidden; }
+/* Con la ficha plegada solo queda en ella el aviso de conectar la cuenta, que hay que leer entero: si falta alto, el estante
+   cede antes que ella. */
+.new-top:has(+ .new-bottom > .new-ficha > .cuenta-aviso:first-child) { flex-shrink: 1000000; }
 .new-top > * { width: 100%; max-width: 1920px; margin-left: auto; margin-right: auto; padding-left: 32px; padding-right: 32px; }
 /* Sin caja propia: sus partes se reparten el alto con el estante. El compositor del inicio mide lo mismo que el del chat
    de los hilos (.session-composer: 868 por fuera, 820 la caja) y va centrado; el bloque flota sobre el fondo, sin marco. */
