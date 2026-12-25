@@ -162,7 +162,7 @@ export const en: Textos<typeof es> = {
     porQue:
       'It’s made by just one person. If it’s useful to you, <b>support it monthly</b>: supporters get new things first and decide what comes out next. See what’s coming at myhermit.vercel.app.',
     apoyar: 'Support',
-    yaApoyo: 'I already support',
+    yaApoyo: 'I already support Hermit',
     luego: 'Remind me later',
     planes: {
       gratis: 'Free for life',
