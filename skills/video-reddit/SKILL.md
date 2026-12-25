@@ -128,7 +128,8 @@ los estilos está en [`FORMATO.md`](../video-base/FORMATO.md).
    aparta de la voz.
 5. **Montaje:** el mismo comando sin `--revisa` (`--formato` manda sobre el del archivo). Baja el material, pone cada
    escena en su palabra según la voz, mezcla y masteriza el sonido a −14 LUFS, renderiza `out/reddit-<nombre>.mp4`, pone la portada
-   (la de `portada.png` si la dejaste; si no, una con `portada_titulo` y la letra del tono) y lo comprueba.
+   (la de `portada.png` si la dejaste; si no, la del estilo: la imagen que abre la historia y `portada_titulo` en los
+   bloques de su tono) y lo comprueba.
 6. **Revisión:** mira `revision/hoja.png`. Cada parte enseña lo que se cuenta, los textos se leen, ninguna cara, y el
    giro cae cuando se dice.
 7. **Retoques en el Editor.** Los rótulos, el chat, las cifras, la frase del giro, la tarjeta del hilo y cada línea de

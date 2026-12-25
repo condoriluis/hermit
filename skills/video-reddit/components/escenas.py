@@ -501,6 +501,16 @@ def cues(escenas: list[dict], total: float, con_post: bool = False) -> list[tupl
 ENCUADRES = ((1.02, 1.1, 50, 46), (1.42, 1.5, 50, 40), (1.32, 1.22, 66, 48), (1.6, 1.52, 38, 42))
 
 
+def vestidas(e: dict) -> list[dict]:
+    """Las personas dibujadas de una escena, cada una con su ropa."""
+    return [{**q, "ropa": q.get("ropa") or ("acento", "clara")[i]} for i, q in enumerate(e.get("personas") or [{}])]
+
+
+def semilla_de(datos: dict) -> int:
+    """Lo que varía de una historia a otra en sus dibujos: sale de su título."""
+    return zlib.crc32(str(datos["portada_titulo"]).encode("utf-8")) % 997
+
+
 class Escenas:
     def __init__(self, c: Comp, tono: str, semilla: int):
         self.c, self.tono, self.semilla = c, tono, semilla
@@ -547,7 +557,7 @@ class Escenas:
 
     def dibujo(self, k: int, e: dict, z: int, svg: str, encima: str = "", borroso: bool = False, foco=None) -> None:
         cam = self.c.uid("cam")
-        estilo = ' style="filter:blur(14px) brightness(.6)"' if borroso else ""
+        estilo = ' style="filter:blur(14px) brightness(.5)"' if borroso else ""
         id = self.c.clip(e["t0"], self.cola(e), f'<div class="hn-cam" id="{cam}"{estilo}>{svg}</div>', z, pieza="adorno")
         self.camara(f"#{cam}", tomas(e), k, foco)
         self.entra(id, k, e)
@@ -583,7 +593,7 @@ class Escenas:
         cam, foco = self.c.uid("cam"), item.get("foco")
         estilo = f"--hn-foco:{foco[0] * 100:.0f}% {foco[1] * 100:.0f}%;" if foco else ""
         if borroso:
-            estilo += "filter:blur(16px) brightness(.72);"
+            estilo += "filter:blur(16px) brightness(.45);"
         fin = self.cola(e) if pasos[-1]["t1"] >= e["t1"] - 1 / 60 else pasos[-1]["t1"]
         id = self.c.clip(pasos[0]["t0"], fin, f'<div class="hn-cam" id="{cam}" style="{estilo}"><img src="{esc(src)}"></div>{luz}', z,
                          pieza="material")
@@ -655,7 +665,7 @@ class Escenas:
         if suyos:
             self.material(k, e, z, suyos, '<div class="hn-contraluz"></div>')
         else:
-            quienes = [{**q, "ropa": q.get("ropa") or ("acento", "clara")[i]} for i, q in enumerate(e.get("personas") or [{}])]
+            quienes = vestidas(e)
             pose = e.get("pose") or "espaldas"
             foco = ((0.5, 0.42) if pose == "espaldas" else (0.5, 0.5)) if self.m.v else (0.3, 0.42)
             self.dibujo(k, e, z, dibujos.lugar(e["dibujo"], self.c.ancho, self.c.alto, self.tono, self.semilla + k, f"l{k}"),
@@ -893,7 +903,7 @@ def armar(datos: dict, escenas: list[dict], archivos: list[list[Path]], proyecto
     """
     proyecto, tono = Path(proyecto), datos["tono"]
     c = Comp(total, ancho, alto, editables=True, cid="reddit")
-    d = Escenas(c, tono, zlib.crc32(str(datos["portada_titulo"]).encode("utf-8")) % 997)
+    d = Escenas(c, tono, semilla_de(datos))
     for k, e in enumerate(escenas):
         c.escena(f"{k + 1}. {TRATOS[e['trato']]}", e["t0"], e["t1"])
         suyos = [(a_public(proyecto, Path(a), k, j), item, duracion(a) if es_clip(item) else 0.0)

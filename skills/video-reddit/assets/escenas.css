@@ -32,10 +32,21 @@
 .hn-fondo.t-papel::after { content: ""; position: absolute; inset: 0; opacity: .3; background: repeating-linear-gradient(0deg, transparent 0 74px, var(--hn-media) 74px 76px); }
 .hn-fondo.t-calle::after { content: ""; position: absolute; inset: 0; opacity: .1; background: repeating-linear-gradient(-45deg, transparent 0 90px, var(--hn-acento) 90px 180px); }
 
-/* ---- El rótulo de un lugar, una persona o un objeto ----------------------- */
+/* ---- El título de la portada (components/portada.py): un bloque por renglón, el último en el color de la historia */
+.hn-titular { position: absolute; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; font-family: var(--hn-letra); line-height: 1; white-space: nowrap; }
+.hn-titular span { display: block; padding: .13em var(--hn-lado) .17em; color: #fff; background: var(--hn-tinta); }
+.hn-titular span.fuerte { color: var(--hn-sobre); background: var(--hn-acento); }
+.hn-titular.t-noche span:not(.fuerte) { color: var(--hn-tinta); background: #080b18; }
+.hn-titular.t-hogar span { border-radius: .32em; box-shadow: 0 .06em .2em rgba(60, 26, 16, .3); }
+.hn-titular.t-hogar span:not(.fuerte), .hn-titular.t-papel span:not(.fuerte) { color: var(--hn-tinta); background: var(--hn-papel); }
+.hn-titular.t-papel span { transform: rotate(-1.6deg); box-shadow: 0 .06em .16em rgba(0, 0, 0, .34); }
+.hn-titular.t-calle span { padding-top: .24em; text-transform: uppercase; box-shadow: .08em .08em 0 rgba(0, 0, 0, .55); }
+.hn-titular.t-calle span:not(.fuerte) { background: #06201f; }
+
+/* ---- El rótulo de un lugar, una persona o un objeto: siempre sobre su base entera, para leerse sobre cualquier imagen */
 .hn-rotulo { position: absolute; display: flex; }
 .hn-rotulo > div { font-family: var(--hn-letra); line-height: 1.16; text-wrap: balance; }
-.hn-rotulo.t-noche > div { color: var(--hn-tinta); background: rgba(8, 11, 24, .82); border-left: 10px solid var(--hn-acento); padding: 14px 30px 18px 28px; }
+.hn-rotulo.t-noche > div { color: var(--hn-tinta); background: #080b18; border-left: 10px solid var(--hn-acento); padding: 14px 30px 18px 28px; }
 .hn-rotulo.t-hogar > div { color: var(--hn-tinta); background: var(--hn-papel); padding: 18px 36px 20px; border-radius: 60px; box-shadow: 0 10px 28px rgba(60, 26, 16, .32); }
 .hn-rotulo.t-frio > div { color: #fff; background: var(--hn-tinta); padding: 20px 30px 22px; border-bottom: 10px solid var(--hn-acento); }
 .hn-rotulo.t-papel > div { color: var(--hn-tinta); background: var(--hn-papel); padding: 20px 30px 18px; transform: rotate(-1.6deg); box-shadow: 0 8px 20px rgba(0, 0, 0, .34); }
