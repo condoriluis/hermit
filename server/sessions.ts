@@ -33,6 +33,7 @@ import { type AccionTurno, DeshacerTurnos, MOTIVOS } from './deshacer-turno.ts'
 import { seEscribe, seTocan } from './carpetas.ts'
 import { guardar } from './disco.ts'
 import { falla } from './http.ts'
+import { cambioDeIdioma, idiomaDelAgente } from './instrucciones.ts'
 import { skillRef } from './skills.ts'
 import { resumenDelHilo } from './relevo.ts'
 import { type Espera, traeArchivo } from './espera.ts'
@@ -501,12 +502,30 @@ export class Sessions {
       ...(text ? [conBloque(this.bloqueEstudio(meta, undefined, deHermit), text)] : []),
       ...mensajes.map((m) => conBloque(this.bloqueEstudio(meta, m.estudio), m.text))
     ]
+    // El aviso va con el mensaje, detrás del resumen de un relevo.
+    const suyo = meta.resumir ? 1 : 0
+    if (partes.length > suyo) partes[suyo] = this.conIdioma(meta, partes[suyo])
     this.emit(meta.id, { t: 'turn_start', at: Date.now() })
     // Los procesos que nazcan de este agente (y los suyos: FFmpeg, WhisperX, Remotion) heredan el techo de
     // hilos que toca ahora: con varios agentes a la vez se reparten los núcleos en vez de pisarse.
     fijarHilos(this.trabajando())
     const visto = mensajes.length ? mensajes.map((m) => m.text).join('\n\n') : text
     this.runFor(meta).send(conRutas(partes.join('\n\n'), images), pide, images, visto)
+  }
+
+  /**
+   * El mensaje con el aviso de que cambió el idioma de la app, si el agente aún no lo sabe. Solo lo lee él. Uno que empieza
+   * no lo necesita: lo dicen sus instrucciones. Con un comando del agente, que va solo, espera al siguiente mensaje.
+   */
+  private conIdioma(meta: SessionMeta, text: string): string {
+    const ahora = idiomaDelAgente()
+    if (meta.idiomaRespuesta === ahora) return text
+    const primero = this.esPrimerTurno(meta)
+    const con = primero ? text : conBloque(cambioDeIdioma(), text)
+    if (!primero && con === text) return text
+    meta.idiomaRespuesta = ahora
+    this.save(meta)
+    return con
   }
 
   /**
@@ -687,7 +706,7 @@ export class Sessions {
     const entrega = suya === 'entre-pasos' && COMANDO.test(text) ? 'enviado' : suya
     const evento: Mensaje = { ...eventoDe(meta, text, images, opts.estudio), ...(entrega ? { entrega } : {}) }
     this.emit(id, evento)
-    const texto = conBloque(this.bloqueEstudio(meta, evento.estudio, opts.deHermit), text)
+    const texto = this.conIdioma(meta, conBloque(this.bloqueEstudio(meta, evento.estudio, opts.deHermit), text))
     this.runFor(meta).steer(conRutas(texto, images), images, text)
   }
 

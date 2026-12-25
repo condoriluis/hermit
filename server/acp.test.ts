@@ -9,7 +9,7 @@ import type { AgentEvent } from '../shared/types.ts'
 import { startAcp, type SaborAcp } from './acp.ts'
 import { errorAntigravity } from './antigravity.ts'
 import { errorGemini } from './gemini.ts'
-import { INSTRUCCIONES } from './instrucciones.ts'
+import { instrucciones } from './instrucciones.ts'
 import { fallaAgente } from './textos/agentes/decir.ts'
 import { enIdioma } from './textos/index.ts'
 
@@ -179,7 +179,7 @@ test('ACP: el mensaje llega como lo arma Hermit, con cada imagen nombrada una ve
   await listo
   run.close()
   assert.deepEqual(recibidos, [
-    [`<hermit>\n${INSTRUCCIONES}\n</hermit>\n\n${conFoto}`, 1],
+    [`<hermit>\n${instrucciones()}\n</hermit>\n\n${conFoto}`, 1],
     ['<estudio>\nCarpeta: /w\n</estudio>\n\ny esta', 0],
     ['hola', 0]
   ])

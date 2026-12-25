@@ -303,7 +303,15 @@ test('tras un cierre de Hermit con la app en inglés, el agente recibe el mensaj
   const reabrir = async (hilo: object, lineas: AgentEvent[]) => {
     const dir = mkdtempSync(join(tmpdir(), 'hermit-retomar-idioma-'))
     const eventos: AgentEvent[] = []
-    const base = { id: 'h1', cardId: 'x', title: 'Prueba', cwd: dir, model: 'codex:gpt-prueba', running: true }
+    const base = {
+      id: 'h1',
+      cardId: 'x',
+      title: 'Prueba',
+      cwd: dir,
+      model: 'codex:gpt-prueba',
+      running: true,
+      idiomaRespuesta: 'en'
+    }
     writeFileSync(join(dir, 'h1.json'), JSON.stringify({ ...base, createdAt: 1, updatedAt: 1, ...hilo }))
     writeFileSync(join(dir, 'h1.jsonl'), lineas.map((l) => `${JSON.stringify(l)}\n`).join(''))
     let llego!: (texto: string) => void

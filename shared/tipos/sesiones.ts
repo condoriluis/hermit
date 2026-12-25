@@ -142,6 +142,8 @@ export interface SessionMeta {
   acaboBien?: boolean
   /** La sesión del agente se cambió por otra: la siguiente que se abra empieza con el resumen del hilo (`relevar` en sessions.ts). */
   resumir?: boolean
+  /** En qué idioma se le pidió al agente contestar por última vez, no el de la pieza. Sin él, español. */
+  idiomaRespuesta?: 'en'
   /**
    * La skill que invoca el primer mensaje. Mientras el agente no haya respondido (sin `providerSessionId`), cada turno la
    * vuelve a pedir: un hilo que se cayó antes de la primera respuesta no la olvida al retomarse.
