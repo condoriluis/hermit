@@ -9,7 +9,7 @@ import { sinLineaIdioma } from '../shared/idioma.ts'
 /** El pedido sin lo que añade la app ni rutas ni enlaces, en una línea. */
 export function pedidoParaTitulo(texto: string): string {
   return sinLineaIdioma(texto)
-    .replace(/^(?:Formato|Voz|Imágenes|Imagenes|Carpeta|Subagentes|Marca):.*$/gim, '')
+    .replace(/^(?:Formato|Voz|Imágenes|Imagenes|Carpeta|Subagentes|Marca|Elenco):.*$/gim, '')
     .replace(/"[A-Za-z]:[\\/][^"\r\n]*"|'[A-Za-z]:[\\/][^'\r\n]*'/g, '')
     .replace(/(?:[A-Za-z]:[\\/]|file:\/\/\/)[^\r\n]*/g, '')
     .replace(/https?:\/\/\S+/g, '')

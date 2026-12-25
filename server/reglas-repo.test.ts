@@ -43,7 +43,7 @@ test('solo las cards que se arman con clips de Flow declaran `clips`: las demás
     .map((c) => c.id)
     .sort()
   // Las que generan su video con `generar_video` (sus voces son las de los clips: `voz: false`).
-  assert.deepEqual(conClips, ['devnovela', 'frutinovela'])
+  assert.deepEqual(conClips, ['devnovela', 'frutinovela', 'novela-clips'])
   for (const card of cards.filter((c) => c.clips)) {
     assert.equal(card.produce, 'video', `${card.id}: clips sin produce video`)
     assert.ok(card.etapas?.length, `${card.id}: clips sin etapas`)

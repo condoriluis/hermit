@@ -73,6 +73,12 @@ export interface Card {
    */
   idiomas?: IdiomaPieza[]
   /**
+   * Una misma card con personajes de distinta clase: el compositor deja elegir el elenco y el primer mensaje lleva la línea
+   * `Elenco:` con su archivo (`<skill>/elencos/<id>.md`). Un elenco con `card` trabaja con esa otra card, que entonces no
+   * sale en el inicio (`shared/elencos.ts`); sin ella, con esta.
+   */
+  elencos?: Elenco[]
+  /**
    * Lo que el agente de Claude de esta card no ve: herramientas (`NotebookEdit`, `mcp__21st__bookmark`) o servidores MCP
    * enteros (`mcp__openseo`), también los del usuario. Sale de lo que sus hilos nunca usaron: menos herramientas
    * ofrecidas, menos contexto en cada mensaje.
@@ -85,11 +91,20 @@ export interface Card {
   soloCreador?: boolean
 }
 
+/** Un elenco de una card (`elencos`). Su `id` nombra su archivo y no se traduce. */
+export interface Elenco {
+  id: string
+  nombre: string
+  card?: string
+}
+
 /** Los textos en inglés de una card. Las etapas y las tareas van por su `nombre`, que es su id y no se traduce. */
 export interface CardEnIngles {
   title?: string
   description?: string
   voz?: { propia?: string }
+  /** El nombre de cada elenco, por su id. */
+  elencos?: Record<string, string>
   etapas?: Record<string, { nombre?: string; espera?: string }>
   modelos?: { principal?: string; tareas?: Record<string, { nombre?: string; para?: string; medido?: string }> }
 }

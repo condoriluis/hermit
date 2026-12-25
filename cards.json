@@ -1213,6 +1213,86 @@
     ]
   },
   {
+    "id": "novela-clips",
+    "title": "Novela",
+    "description": "Una telenovela en 3D con el elenco que elijas: frutas, herramientas de programación o tus propios personajes, los mismos en cada escena y con sus propias voces, y un final que pide la siguiente parte. Se hace en Google Flow con tus cuentas de Google.",
+    "en": {
+      "title": "Soap opera",
+      "description": "A 3D soap opera with the cast you choose: fruits, programming tools, or your own characters, the same in every scene and with their own voices, and an ending that begs for the next part. Made in Google Flow with your Google accounts.",
+      "elencos": {
+        "frutas": "Fruits",
+        "herramientas": "Programming tools",
+        "propio": "My own characters"
+      },
+      "etapas": {
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Cuadros": {
+          "nombre": "Frames"
+        },
+        "Clips": {
+          "nombre": "Clips"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
+    "skill": "novela-clips",
+    "produce": "video",
+    "icon": "fruta",
+    "voz": false,
+    "clips": true,
+    "elencos": [
+      {
+        "id": "frutas",
+        "nombre": "Frutas",
+        "card": "frutinovela"
+      },
+      {
+        "id": "herramientas",
+        "nombre": "Herramientas de programación",
+        "card": "devnovela"
+      },
+      {
+        "id": "propio",
+        "nombre": "Mis personajes"
+      }
+    ],
+    "etapas": [
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Cuadros",
+        "listo": "cuadros/esc-*.jpg",
+        "fase": "video"
+      },
+      {
+        "nombre": "Clips",
+        "listo": "clips/esc-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/novela-clips-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "{portada.png,portada/*.png}",
+        "fase": "entrega"
+      }
+    ],
+    "muestra": "estilos/frutinovela.webp"
+  },
+  {
     "id": "frutinovela",
     "title": "Frutinovela",
     "description": "Una telenovela de frutas en 3D que hablan con sus propias voces: los mismos personajes en cada escena, drama de traición o familia y un final que pide la siguiente parte. Se hace en Google Flow con tus cuentas de Google.",

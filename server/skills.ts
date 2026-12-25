@@ -12,6 +12,7 @@ import {
   unlinkSync
 } from 'node:fs'
 import { mensaje } from '../shared/errores.ts'
+import { familiaDe } from '../shared/elencos.ts'
 import { idioma } from '../shared/idioma.ts'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -171,6 +172,7 @@ const ORIGINALES = process.env.HERMIT_SKILLS_ORIGINALES
 /**
  * Las skills de una card que tienen original: la suya y las bases que nombra su SKILL.md (video-base, modelos-3d), que
  * no son de ninguna card. Un cambio en video-base también cambia sus videos.
+ * Con elencos, también las de sus cards: lo que cambiaste en una de antes se copió al actualizar, y la copia se enseña.
  */
 function skillsDeCard(card: Card, todas: Card[]): string[] {
   if (!ORIGINALES || !card.skill || !existsSync(join(ORIGINALES, card.skill))) return []
@@ -184,7 +186,8 @@ function skillsDeCard(card: Card, todas: Card[]): string[] {
   const bases = readdirSync(ORIGINALES, { withFileTypes: true }).filter(
     (d) => d.isDirectory() && !deCards.has(d.name) && texto.includes(d.name)
   )
-  return [card.skill, ...bases.map((d) => d.name)]
+  const elencos = familiaDe(todas, card).flatMap((c) => (c.id !== card.id && c.skill ? [c.skill] : []))
+  return [card.skill, ...elencos, ...bases.map((d) => d.name)]
 }
 
 /** Lo que cambiaste en las skills de una card y tu copia más nueva de ellas. `null` sin original con qué comparar. */
