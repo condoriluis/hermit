@@ -35,7 +35,8 @@ def en_ingles(raiz: Path) -> bool:
 FIJAS = [(re.compile(rf"(?<!\w)(?:{patron})(?!\w)"), en) for patron, en in (
     (r"\d[\d.,]* mil millones", "billion"),
     (r"\d[\d.,]* millon(?:es)?", "million"),
-    (r"\d[\d.,]* mil", "thousand» o «K"),
+    # Solo al final: «5 mil thick» es un grosor en inglés.
+    (r"\d[\d.,]* mil(?=\W*$)", "thousand» o «K"),
     (r"por ciento", "percent"),
     (r"dolares", "dollars"),
     (r"canal de telegram", "Telegram channel"),
@@ -43,17 +44,14 @@ FIJAS = [(re.compile(rf"(?<!\w)(?:{patron})(?!\w)"), en) for patron, en in (
     (r"en (?:instagram|tiktok|youtube)", "on Instagram», «on TikTok» o «on YouTube"),
     (r"en mi perfil", "on my profile"),
     (r"suscribirme|suscribete", "subscribe"),
-    (r"suscrito", "subscribed"),
     (r"sigueme", "follow me"),
-    (r"seguir", "follow"),
-    (r"siguiendo", "following"),
     (r"unirme|unete", "join"),
     (r"te uniste", "joined"),
-    (r"entrar", "visit"),
-    (r"listo", "done"),
     (r"mandaselo", "send this to"),
     (r"fuente(?=:)", "Source"),
 )]
+# Los botones de una palabra, solo si son todo el texto de un campo, nunca en el guion: «Sal's Listo Tacos» es un nombre.
+BOTONES = {"suscrito": "subscribed", "seguir": "follow", "siguiendo": "following", "entrar": "visit", "listo": "done"}
 MESES = {"enero": "January", "febrero": "February", "marzo": "March", "abril": "April", "mayo": "May", "junio": "June",
          "julio": "July", "agosto": "August", "septiembre": "September", "octubre": "October", "noviembre": "November",
          "diciembre": "December"}
@@ -81,8 +79,9 @@ def _de_texto(texto: str) -> list[tuple[str, str]]:
     for m in FECHA.finditer(plano(texto).strip()):
         dia, mes, anio = m[1] or m[4], m[2] or m[5], m[3]
         malas.append((m[0], MESES[mes] + (f" {dia}" if dia else "") + (f"{',' if dia else ''} {anio}" if anio else "")))
-    if (solo := plano(texto).strip()) in DIAS:
-        malas.append((solo, DIAS[solo]))
+    solo = re.sub(r"^\W+|\W+$", "", plano(texto))
+    if va := DIAS.get(solo) or BOTONES.get(solo):
+        malas.append((solo, va))
     for m in re.finditer(r"(\d[\d.,]*)\s+%", texto):
         malas.append((m[0], f"{m[1]}%"))
     for m in re.finditer(r"(?<![\w,.])(\d[\d.,]*)\s*€", texto):

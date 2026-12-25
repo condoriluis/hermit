@@ -184,7 +184,9 @@ function revisa(momentos: Datos, { guion = GUION, cierre = {}, viejo = false } =
   const card = join(raiz, `card-${hechos++}`)
   const proyecto = join(card, 'proyecto')
   const archivos: Record<string, string> = {
-    '../marca.json': JSON.stringify({ cierre: { red: 'instagram', nombre: '@a', frase: CIERRE, ...cierre } }),
+    '../marca.json': JSON.stringify({
+      cierre: { red: 'instagram', nombre: '@a', frase: CIERRE, frase_en: CIERRE, ...cierre }
+    }),
     'remotion.config.ts': '',
     '.listo': '',
     'guion.md': `# The fake text\nCorte de datos: 5 nov 2026\n\n${guion}\n`,
@@ -266,6 +268,25 @@ test('solo cuentan palabras fijas enteras: un nombre propio, una palabra inglesa
   assert.match(r.dice, /^✓/)
 })
 
+test('una palabra de botón solo cuenta si es todo el texto de un campo, y «mil», si acaba en ella', () => {
+  const r = revisa(
+    con((m) => {
+      m.contador.nota = "Sal's Listo Tacos"
+      m.momentos[1].tarjeta = { tipo: 'cifra', valor: '69%', nota: '5 mil thick', fuente: 'Seguir Bank' }
+    }),
+    { guion: GUION.replace("Don't click.", "Don't click at Sal's Listo Tacos. The plastic is 5 mil thick. Entrar.") }
+  )
+  assert.match(r.dice, /^✓/)
+  for (const [texto, va] of [
+    ['¡Listo!', 'done'],
+    ['ENTRAR', 'visit'],
+    ['Seguir', 'follow'],
+    ['siguiendo', 'following'],
+    ['Suscrito', 'subscribed']
+  ])
+    assert.match(revisa(con((m) => (m.contador.nota = texto))).dice, new RegExp(`contador\\.nota: .* escribe «${va}»`))
+})
+
 test('un idioma que no hay para y dice qué escribir, en la revisión y en la plantilla', async () => {
   const r = revisa({ ...valido(), idioma: 'ingles' })
   assert.ok(!r.ok)
@@ -277,17 +298,35 @@ test('un proyecto de antes del inglés no sigue en inglés con su plantilla en e
   assert.match(revisa(valido(), { viejo: true }).dice, /^✗ Este proyecto es de antes del inglés/)
 })
 
-test('el cierre en inglés es `frase_en` de la marca; sin ella ni la de siempre en el guion, dice cómo guardarla', () => {
+test('el cierre en inglés es `frase_en` de la marca; sin ella para y dice cómo guardarla', () => {
   const enEspanol = 'Si quieres más así, sígueme en Instagram.'
   assert.match(revisa(valido(), { cierre: { frase: enEspanol, frase_en: CIERRE } }).dice, /^✓/)
-  assert.match(
-    revisa(valido(), { cierre: { frase: enEspanol } }).dice,
-    /marca\.py guardar '\{"cierre": \{"frase_en": "…"\}\}'/
-  )
+  // Aunque el guion acabe con la de siempre: no sigue con ella en silencio.
+  for (const [frase, guion] of [
+    ['Mañana te cuento otra.', GUION.replace(CIERRE, 'Mañana te cuento otra.')],
+    [CIERRE, GUION]
+  ])
+    assert.match(
+      revisa(valido(), { guion, cierre: { frase, frase_en: undefined } }).dice,
+      /^✗ La marca no tiene frase de cierre en inglés.*marca\.py guardar '\{"cierre": \{"frase_en": "…"\}\}'/
+    )
   // En español, el aviso de siempre.
   const { idioma: _, ...espanol } = valido()
   const r = revisa(espanol, { cierre: { frase: enEspanol, frase_en: CIERRE } })
   assert.equal(r.dice.trim(), `✗ El guion no termina con la frase de la marca: «${enEspanol}»`)
+})
+
+test('guardar la marca no pierde `frase_en`', () => {
+  const card = join(raiz, 'marca')
+  mkdirSync(card)
+  for (const cierre of [{ red: 'x', frase: 'Sígueme.', frase_en: CIERRE }, { red: 'instagram' }, { nombre: '@b' }])
+    assert.ok(python(card, join(SKILL, 'scripts', 'marca.py'), 'guardar', JSON.stringify({ cierre })).ok)
+  assert.deepEqual(JSON.parse(readFileSync(join(card, 'marca.json'), 'utf8')).cierre, {
+    red: 'instagram',
+    frase: 'Sígueme.',
+    frase_en: CIERRE,
+    nombre: '@b'
+  })
 })
 
 test('los subtítulos en inglés llevan sus cifras y sus comillas; «once» no es un 11', () => {
@@ -330,6 +369,35 @@ test('los subtítulos en inglés llevan sus cifras y sus comillas; «once» no e
       'The twenty-first cost $100=a_hundred_dollars.'
     ]
   )
+})
+
+test('una cifra en inglés no se corta por la mitad: una década va entera, y lo que no es un número, en letra', () => {
+  const carpeta = join(raiz, 'decadas')
+  mkdirSync(carpeta)
+  writeFileSync(join(carpeta, 'momentos.json'), '{"idioma": "en"}')
+  // Cada frase cabe en un renglón, así que sale como está escrita aquí.
+  const frases = [
+    'In the 1990s=nineteen_nineties.',
+    "The 1980s=nineteen_eighties' best.",
+    'The 2020s=twenty_twenties, so far.',
+    'The 1800s=eighteen_hundreds.',
+    'Back in the twenties.',
+    "The nineteen ninety's look.",
+    'Fifteen twenties in cash.',
+    'Ten and a half million.',
+    'One hundred and first.',
+    'The twenty first of May.',
+    'Open twenty-four seven.',
+    'Two hundred thousandths.',
+    'Ten point twenty-five.',
+    'About thirty something.',
+    'In 1984=nineteen_eighty-four two left.',
+    'Wait 10=ten seconds.'
+  ]
+  const dichas = frases.map((f) => f.replace(/\S+=(\S+)/g, (_, d) => d.replace(/_/g, ' ')))
+  writeFileSync(join(carpeta, 'guion.md'), `# T\n${dichas.join(' ')}\n`)
+  assert.ok(python(carpeta, join(SKILL, 'scripts', 'subtitulos.py'), '--pisa').ok)
+  assert.deepEqual(readFileSync(join(carpeta, 'subtitulos.txt'), 'utf8').trim().split('\n').slice(1), frases)
 })
 
 // ——— Lo que se ve ———

@@ -2,7 +2,8 @@
 Las cifras dichas en letra de un guion en inglés, como se ven en los subtítulos: lo que `cifras` de subtitulos.py hace en
 español. «sixty-nine percent» → `69%=sixty-nine_percent`, «one point five million dollars» →
 `$1.5_million=one_point_five_million_dollars`, «nineteen eighty-four» → `1984=nineteen_eighty-four`, «at seven forty» →
-`7:40=seven_forty`. Del 0 al 9 sin unidad se quedan en letra.
+`7:40=seven_forty`, «the nineteen nineties» → `1990s=nineteen_nineties`. Del 0 al 9 sin unidad se quedan en letra, y también lo
+que sigue en otra palabra que ya no es ese número («ten and a half», «twenty-four seven»): nunca se corta por la mitad.
 """
 
 import re
@@ -16,12 +17,21 @@ MONEDAS = {"dollar": "$", "dollars": "$", "euro": "€", "euros": "€"}
 # Delante de una hora («at seven forty») y delante de un año («in two thousand fifteen»).
 ANTES_DE_HORA = {"at", "by", "until", "before", "after", "around", "past"}
 ANTES_DE_ANIO = {"in", "since", "from", "until", "before", "after", "by", "of", "year", "early", "late"}
+DECADAS = {"hundreds": 0, "tens": 10} | {p[:-1] + "ies": n for p, n in DECENAS.items()}
+CARDINALES = {*UNIDADES, *DIEZ_A_19, *DECENAS}
+# Detrás de un número, dicen que es otra cosa: un ordinal, una fracción, una década. Sin «second» ni «quarter»: «ten
+# seconds» y «twenty quarters» sí son un número.
+OTRA_COSA = {"half", "halves", "something", "odd", *DECADAS, *(f"{e}s" for e in ESCALAS)} | {
+    o + s for s in ("", "s") for o in (
+        *"first third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth hundredth".split(),
+        *(f"{p}th" for p in (*DIEZ_A_19, *ESCALAS) if p not in ("ten", "eleven", "twelve")),
+        *(f"{p[:-1]}ieth" for p in DECENAS))}
 PUNTAS = re.compile(r"^([\"“(]*)(.*?)([,.;:?!\"”)…]*)$")
 
 
 def _partes(palabra: str) -> list[str]:
     """«Sixty-nine,» → ["sixty", "nine"]."""
-    return PUNTAS.match(palabra)[2].lower().split("-")
+    return [p.strip("'’") for p in PUNTAS.match(palabra)[2].lower().split("-")]
 
 
 def _dos_cifras(p: list[str]) -> int | None:
@@ -81,6 +91,38 @@ def _numero(p: list[str]) -> tuple[int, str, str, int]:
     return (total // tope, "", escala, i) if escala and actual == 0 else (total + actual, "", "", i)
 
 
+def _decada(p: list[str]) -> str:
+    """«nineteen nineties» → 1990s. «Fifteen twenties» son billetes."""
+    siglo = DIEZ_A_19.get(p[0], DECENAS.get(p[0], 0))
+    if len(p) < 2 or p[1] not in DECADAS or not (11 if p[1] == "hundreds" else 17) <= siglo <= (19 if p[1] == "hundreds" else 20):
+        return ""
+    return f"{siglo}{DECADAS[p[1]]:02d}s"
+
+
+def _otra(w: str) -> bool:
+    """Si la palabra dice que el número de delante es otra cosa («hundredths», «ninety's»)."""
+    return w in OTRA_COSA or re.sub(r"['’]s$", "", w) in {*CARDINALES, *ESCALAS, "hundred"} - {w}
+
+
+def _sigue(p: list[str], usa: int, anio: bool) -> int:
+    """Hasta dónde llega lo que empezó como número y sigue siendo otra cosa; `usa` si el número acaba ahí. Un año o una hora
+    ya están completos: «in nineteen eighty-four two people» son dos números."""
+    def engancha(k: int, completo: bool) -> int:
+        w, sig = p[k], k + 1
+        if _otra(w) or w in ESCALAS or w == "hundred" or (w in CARDINALES and not completo):
+            return k + 1
+        if w == "point":
+            return k + 2 if sig < len(p) and p[sig] in CARDINALES else k
+        if w == "and":
+            sig += sig < len(p) and p[sig] in ("a", "an")
+            return sig + 1 if sig < len(p) and _otra(p[sig]) else k
+        return k
+    k = usa
+    while k < len(p) and (hasta := engancha(k, anio and k == usa)) > k:
+        k = hasta
+    return k
+
+
 def cifras(palabras: list[str]) -> list[str]:
     """Junta las cifras dichas en letra en una ficha `visto=dicho_con_guiones`."""
     salida, i = [], 0
@@ -94,16 +136,26 @@ def cifras(palabras: list[str]) -> list[str]:
         p = [w for w, _ in partes]
         entero, decimales, escala, usa = _numero(p)
         antes = _partes(palabras[i - 1])[-1] if i else ""
+        decada = _decada(p)
         # Un año o una hora se dicen en dos números seguidos: «nineteen eighty-four», «seven forty».
         for largo in (3, 2):
             pareja = _pareja(p[:largo], antes) if len(p) >= largo and usa < largo else None
             if pareja is not None:
                 break
-        if pareja is not None:
+        if decada:
+            pareja, usa = decada, 2
+        elif pareja is not None:
             usa = largo
-        if not usa or (usa < len(partes) and partes[usa][1] == partes[usa - 1][1]):
+        if not usa:
             salida.append(palabras[i])
             i += 1
+            continue
+        hasta = _sigue(p, usa, bool(pareja))
+        if hasta > usa or (usa < len(partes) and partes[usa][1] == partes[usa - 1][1]):
+            # No es ese número: entero en letra, hasta la última palabra que toca.
+            fin = partes[max(hasta - 1, usa)][1] + 1
+            salida += palabras[i:fin]
+            i = fin
             continue
         fin = partes[usa - 1][1] + 1
         unidad = p[usa] if usa < len(p) else ""

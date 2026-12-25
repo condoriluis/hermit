@@ -12,13 +12,19 @@ const INGLES = pedido === "en";
 // El `lang` del cuadro. En español no se pone nada, como siempre.
 export const LANG = INGLES ? "en" : undefined;
 
+const LOCAL = INGLES ? "en-US" : "es-419";
+
 /** Una cifra como se escribe en el idioma del video (12,500.5), con sus decimales: para la de una pieza propia. */
-export const numero = (v: number, decimales = 0) => v.toLocaleString(INGLES ? "en-US" : "es-419", { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
+export const numero = (v: number, decimales = 0) => v.toLocaleString(LOCAL, { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
+
+// El mes y el día de la semana de una hoja de calendario («OCTUBRE», «MIÉRCOLES»), del mismo idioma que las cifras. Una
+// fecha sin día («2026-10») no tiene día de la semana.
+const deFecha = (ms: number, parte: Intl.DateTimeFormatOptions) =>
+  Number.isNaN(ms) ? "" : new Date(ms).toLocaleDateString(LOCAL, { ...parte, timeZone: "UTC" }).toLocaleUpperCase(LOCAL);
+export const mesDe = (anio: number, mes: number) => deFecha(Date.UTC(anio, mes - 1, 1), { month: "long" });
+export const semanaDe = (anio: number, mes: number, dia: number) => deFecha(Date.UTC(anio, mes - 1, dia), { weekday: "long" });
 
 type Fijas = {
-  meses: string[];
-  /** Desde el domingo. */
-  dias: string[];
   perfil: string;
   /** Lo que dice la tarjeta del cierre bajo el nombre, y su botón antes y después de pulsarlo. */
   redes: Record<Exclude<Red, "ninguna">, { sub: string; boton: [string, string] }>;
@@ -30,8 +36,6 @@ type Fijas = {
 };
 
 const ES: Fijas = {
-  meses: ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"],
-  dias: ["DOMINGO", "LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO"],
   perfil: "en mi perfil",
   redes: {
     telegram: { sub: "canal de Telegram", boton: ["UNIRME", "TE UNISTE"] },
@@ -48,8 +52,6 @@ const ES: Fijas = {
 };
 
 const EN: Fijas = {
-  meses: ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"],
-  dias: ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"],
   perfil: "on my profile",
   redes: {
     telegram: { sub: "Telegram channel", boton: ["JOIN", "JOINED"] },
