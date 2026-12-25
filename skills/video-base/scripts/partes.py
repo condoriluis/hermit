@@ -50,10 +50,23 @@ def huella(raiz: Path) -> str:
     return h.hexdigest()
 
 
-def cuantos(video: Path) -> int:
-    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets",
-                        "-of", "csv=p=0", str(video)], capture_output=True, text=True)
-    return int(r.stdout.strip().strip(",") or 0) if r.returncode == 0 else 0
+def fallo(video: Path, cuadros: int, fps: int) -> str:
+    """Qué tiene mal `video`, o nada: han de ser `cuadros`, y el k ha de estar en k/fps, desde 0. Contarlos no basta: uno
+    codificado a otros fps trae los mismos, con unos perdidos y otros de más."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0",
+                        str(video)], capture_output=True, text=True)
+    try:
+        # Con cuadros B, los paquetes no vienen en el orden en que se ven.
+        tiempos = sorted(float(t) for x in r.stdout.split() if (t := x.strip(",")))
+    except ValueError:
+        return "hay cuadros sin su tiempo"
+    if r.returncode or not tiempos:
+        return "no se puede leer"
+    if len(tiempos) != cuadros:
+        return f"salieron {len(tiempos)} cuadros y son {cuadros}"
+    # Una décima de cuadro: lo que redondea la base de tiempo del MP4 queda muy por debajo.
+    corrido = next((k for k, t in enumerate(tiempos) if abs(t * fps - k) > 0.1), None)
+    return "" if corrido is None else f"el cuadro {corrido} está en {tiempos[corrido]:.3f} s y va en {corrido / fps:.3f} s"
 
 
 def _render(raiz: Path, salida: Path, composicion: str, cuadros: Path | None, frames: tuple[int, int] | None = None) -> None:
@@ -82,23 +95,26 @@ def dibujar(raiz: Path, salida: Path, composicion: str, cuadros: Path | None = N
     for k, (a, b) in enumerate(partes):
         parte = casa / f"{k + 1:03d}.mp4"
         archivos.append(parte)
-        if parte.exists() and cuantos(parte) == b - a + 1:
+        if parte.exists() and not fallo(parte, b - a + 1, datos["fps"]):
             print(f"parte {k + 1} de {len(partes)}: ya estaba hecha", flush=True)
             continue
         comprobar_disco(raiz)
         print(f"parte {k + 1} de {len(partes)}", flush=True)
         _render(raiz, parte, composicion, cuadros, (a, b))
-    unir(archivos, salida, datos["duracion"])
+        if mal := fallo(parte, b - a + 1, datos["fps"]):
+            raise SystemExit(f"✗ La parte {k + 1} de {len(partes)} salió mal: {mal}. Está en {parte}.")
+    unir(archivos, salida, datos["duracion"], datos["fps"])
     shutil.rmtree(casa, ignore_errors=True)
     return salida
 
 
-def unir(archivos: list[Path], salida: Path, cuadros: int) -> None:
-    """Las partes seguidas, sin recomprimir; falla si el video no trae exactamente sus cuadros."""
+def unir(archivos: list[Path], salida: Path, cuadros: int, fps: int) -> None:
+    """Las partes seguidas, sin recomprimir; falla si el video no trae exactamente sus cuadros, cada uno en su instante."""
     lista = archivos[0].parent / "lista.txt"
     # Nombres sin carpeta: el concat de FFmpeg los busca junto a la lista.
     lista.write_text("".join(f"file '{a.name}'\n" for a in archivos), encoding="utf-8")
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lista), "-c", "copy", str(salida)],
                    check=True)
-    if (hay := cuantos(salida)) != cuadros:
-        raise SystemExit(f"✗ Al unir las partes salieron {hay} cuadros y son {cuadros}: siguen en {lista.parent}.")
+    if mal := fallo(salida, cuadros, fps):
+        salida.unlink(missing_ok=True)
+        raise SystemExit(f"✗ El video unido salió mal: {mal}. Las partes siguen en {lista.parent}.")
