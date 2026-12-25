@@ -1,14 +1,15 @@
 """
-Crea el proyecto de un video de historia de Reddit en `<nombre>`:
+Crea el proyecto de una Historia narrada en `<nombre>`:
 
-    python -I -B -X utf8 <skill>/scripts/nuevo.py <nombre> [--vertical]
+    python -I -B -X utf8 <skill>/scripts/nuevo.py <nombre> [--vertical | --horizontal]
 
 Deja:
   - plantilla Remotion (package.json, src/, remotion.config.ts, tsconfig.json).
   - public/assets/reddit/ con tokens.css y fonts/.
   - node_modules enlazado al compartido.
   - fuentes/, work/, out/, revision/.
-  - post.json, guion.md y material.json iniciales.
+  - fuentes/historia.md, guion.md y escenas.json por llenar (`hacer.py --revisa` dice lo que falta). Sin `post.json`: esa
+    tarjeta es solo de un hilo real que pasó el usuario.
 """
 import json
 import os
@@ -44,33 +45,17 @@ def crear(destino: Path, vertical: bool = True) -> None:
     for sub in ("fuentes/tema", "fuentes/voz", "public", "work", "out", "revision"):
         (destino / sub).mkdir(parents=True, exist_ok=True)
 
-    post_init = {
-        "subreddit": "r/AskReddit",
-        "autor": "u/RedditUser",
-        "tiempo": "hace 4 h",
-        "titulo": "¿Cuál fue el momento en que te diste cuenta de que todo había cambiado?",
-        "votos": "14.2k",
-        "comentarios": "1.8k"
-    }
-    guardar_json(destino / "post.json", post_init, indent=2, salto=False)
-
-    guion_init = (
-        f"# {post_init['titulo']}\n\n"
-        "Esta es la historia de cómo un simple mensaje cambió todo para siempre.\n"
-    )
-    (destino / "guion.md").write_text(guion_init, encoding="utf-8")
-
-    material_init = {
-        "fondo": "mixkit:9024"
-    }
-    guardar_json(destino / "material.json", material_init, indent=2, salto=False)
+    guardar_json(destino / "escenas.json", {"formato": "vertical" if vertical else "horizontal", "origen": "", "tono": "",
+                                           "portada_titulo": "", "escenas": []}, indent=2, salto=True)
+    for nombre in ("guion.md", "fuentes/historia.md"):
+        (destino / nombre).write_text("", encoding="utf-8")
 
     modulos(destino)
 
 
 def main() -> None:
-    args = [a for a in sys.argv[1:] if a != "--vertical"]
-    vertical = "--vertical" in sys.argv or "--horizontal" not in sys.argv
+    args = [a for a in sys.argv[1:] if a not in ("--vertical", "--horizontal")]
+    vertical = "--horizontal" not in sys.argv
     if len(args) != 1 or args[0].startswith("-"):
         sys.exit(__doc__)
     nombre = args[0]
@@ -81,7 +66,7 @@ def main() -> None:
     if destino.exists():
         sys.exit(f"{destino} ya existe: usa otro nombre.")
     crear(destino, vertical)
-    print(f"✓ Listo: {destino}\nSigue: post.json, guion.md, material.json, la voz en fuentes/voz/, y hacer.py")
+    print(f"✓ Listo: {destino}\nSigue: fuentes/historia.md, guion.md, escenas.json, la voz en fuentes/voz/, y hacer.py")
 
 
 if __name__ == "__main__":
