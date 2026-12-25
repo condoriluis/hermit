@@ -547,7 +547,7 @@ function relevar(archivo: string) {
   // `ws` re-emite el error del servidor HTTP: sin este manejador sale como excepción suelta y tumba el proceso.
   wss.on('error', (e) => console.error('El navegador integrado no puede escuchar al agente:', e.message))
   wss.on('connection', (ws, req) => {
-    const [, s, hilo] = new URL(req.url ?? '/', 'http://x').pathname.split('/')
+    const [, s, hilo] = URL.parse(req.url ?? '/', 'http://x')?.pathname.split('/') ?? []
     if (s !== secreto || !hilo || req.headers.origin) return ws.close(1008)
     void conectar(ws, decodeURIComponent(hilo))
   })
