@@ -32,7 +32,7 @@ corre `monetizar.py`.
 
 ## Estilos con clips de Flow (`clips: true` en la card)
 
-Las que se arman con clips de Flow (`clips: true` en la card, como `frutinovela`): todo el video son clips de 8 s de `generar_video`,
+Las que se arman con clips de Flow (`clips: true` en la card, como `novela-clips`): todo el video son clips de 8 s de `generar_video`,
 así que la duración se reparte entre ellos. `Duración: 45 s` son seis clips de 8 s y el último se recorta al final del
 montaje (45 − 5 × 8 = 5 s del sexto). Cada clip dura ~20 palabras por personaje que habla; el guion se corta o se alarga
 para que la suma dé la duración pedida. El tope práctico lo pone el presupuesto de créditos (`FLOW.md`): dilo al usuario
