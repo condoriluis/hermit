@@ -7,7 +7,7 @@ import type { AgentEvent, Model, Tokens } from '../shared/types.ts'
 import { IMAGE_TYPES, type Adaptador, type AgentOptions, type SkillRef } from './agent.ts'
 import { rutaAgente } from './agentes.ts'
 import { cuentaConVentana } from './cuenta-ventana.ts'
-import { conEstudio, conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
+import { conEstudio, conSkill, instrucciones, mcpHermit } from './instrucciones.ts'
 import { RpcLineas } from './rpc-lineas.ts'
 import { aviso, fallaAgente, type Motivo, motivo } from './textos/agentes/decir.ts'
 import { textos } from './textos/index.ts'
@@ -298,7 +298,7 @@ export function startMuse(opts: AgentOptions): Adaptador {
   void ready.catch(() => {})
 
   function partes(text: string, images: string[]) {
-    const texto = primero ? `<hermit>\n${conEstudio(INSTRUCCIONES, opts.estudio)}\n</hermit>\n\n${text}` : text
+    const texto = primero ? `<hermit>\n${conEstudio(instrucciones(), opts.estudio)}\n</hermit>\n\n${text}` : text
     primero = false
     return [
       { type: 'text', text: texto },

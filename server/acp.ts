@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { extname } from 'node:path'
 import type { AgentEvent, Tokens } from '../shared/types.ts'
 import { IMAGE_TYPES, type Adaptador, type AgentOptions, type SkillRef } from './agent.ts'
-import { conEstudio, conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
+import { conEstudio, conSkill, instrucciones, mcpHermit } from './instrucciones.ts'
 import { RpcLineas } from './rpc-lineas.ts'
 import { type Motivo, motivo } from './textos/agentes/decir.ts'
 import { textos } from './textos/index.ts'
@@ -518,7 +518,7 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): Adaptador {
   void ready.catch(() => {})
 
   function bloques(text: string, images: string[]) {
-    const texto = primero ? `<hermit>\n${conEstudio(INSTRUCCIONES, opts.estudio)}\n</hermit>\n\n${text}` : text
+    const texto = primero ? `<hermit>\n${conEstudio(instrucciones(), opts.estudio)}\n</hermit>\n\n${text}` : text
     primero = false
     return [
       { type: 'text', text: texto },

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import type { AgentEvent, CuentaClaude, Model, Tokens } from '../shared/types.ts'
 import { IMAGE_TYPES, type Adaptador, type AgentOptions, type SkillRef } from './agent.ts'
 import { asegurarAgente, rutaAgente } from './agentes.ts'
-import { conEstudio, conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
+import { conEstudio, conSkill, instrucciones, mcpHermit } from './instrucciones.ts'
 import { matarArbol } from './rpc-lineas.ts'
 import { ahora, aviso, fallaAgente, type Motivo, motivo } from './textos/agentes/decir.ts'
 import { textos } from './textos/index.ts'
@@ -276,7 +276,7 @@ export function startCursor(opts: AgentOptions): Adaptador {
     turno++
     parte = 0
     // Cursor no tiene instrucciones de sistema que el SDK deje poner: van al principio del primer mensaje.
-    const text = primero ? `<hermit>\n${conEstudio(INSTRUCCIONES, opts.estudio)}\n</hermit>\n\n${texto}` : texto
+    const text = primero ? `<hermit>\n${conEstudio(instrucciones(), opts.estudio)}\n</hermit>\n\n${texto}` : texto
     primero = false
     const mensaje = images.length
       ? {
