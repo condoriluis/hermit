@@ -4,6 +4,7 @@
  * Simple Icons (simpleicons.org); los de Grok, Antigravity y Pi, de LobeHub Icons (`@lobehub/icons-static-svg`), que no
  * están ahí; el de Hermit, el suyo, y el de OpenCode, el de su marca (como en T3 Code).
  */
+import { useId } from 'react'
 
 /** El de OpenCode: un marco con su hueco más claro, en su viewBox de 32 × 40. */
 const OPENCODE = { marco: 'M24 8H8V32H24V8ZM32 40H0V0H32V40Z', hueco: 'M24 32H8V16H24V32Z' }
@@ -57,6 +58,8 @@ const TRAZOS: Record<string, string> = {
 
 /** `de` es el id de la cosa: `claude`, `tiktok`, `ffmpeg`, `python-hermit`… Si no hay logo, va su inicial. */
 export function Logo({ de, nombre, chico }: { de: string; nombre?: string; chico?: boolean }) {
+  // Uno por dibujo: con el mismo id, el degradado de una copia escondida deja en blanco a las demás.
+  const degradado = useId()
   const clase = `logo logo-${de}${chico ? ' chico' : ''}`
   if (de === 'youtube')
     return (
@@ -99,20 +102,20 @@ export function Logo({ de, nombre, chico }: { de: string; nombre?: string; chico
           </>
         )}
         {de === 'python' && (
-          <linearGradient id="logo-python" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id={degradado} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0.48" stopColor="#3776ab" />
             <stop offset="0.52" stopColor="#ffd43b" />
           </linearGradient>
         )}
         {de === 'gemini' && (
-          <linearGradient id="logo-gemini" x1="0" y1="1" x2="1" y2="0">
+          <linearGradient id={degradado} x1="0" y1="1" x2="1" y2="0">
             <stop offset="0" stopColor="#4285f4" />
             <stop offset="0.6" stopColor="#9b72cb" />
             <stop offset="1" stopColor="#d96570" />
           </linearGradient>
         )}
         {de === 'antigravity' && (
-          <linearGradient id="logo-antigravity" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id={degradado} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor="#ffe432" />
             <stop offset="0.35" stopColor="#fc413d" />
             <stop offset="0.65" stopColor="#3186ff" />
@@ -124,13 +127,11 @@ export function Logo({ de, nombre, chico }: { de: string; nombre?: string; chico
           transform={de === 'devin' ? 'scale(0.0565)' : undefined}
           fillRule={PAR_IMPAR.has(de) ? 'evenodd' : undefined}
           fill={
-            de === 'python'
-              ? 'url(#logo-python)'
-              : de === 'gemini' || de === 'antigravity'
-                ? `url(#logo-${de})`
-                : de === 'kick'
-                  ? '#0d0d0d'
-                  : '#fff'
+            de === 'python' || de === 'gemini' || de === 'antigravity'
+              ? `url(#${degradado})`
+              : de === 'kick'
+                ? '#0d0d0d'
+                : '#fff'
           }
         />
       </svg>
