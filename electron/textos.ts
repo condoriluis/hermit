@@ -1,8 +1,6 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { esIdioma, idiomaInicial, ponerIdioma } from '../shared/idioma.ts'
+import { arrancarIdioma, idiomaGuardado } from '../server/idioma.ts'
+import { esIdioma, ponerIdioma } from '../shared/idioma.ts'
 import { diccionarios, type Textos } from '../shared/textos/diccionarios.ts'
-import { SE_ELIGE } from '../shared/venta.ts'
 
 /** Los textos de Electron (menús, diálogos, clic derecho), en los dos idiomas. Se leen con `textos('electron')`, al usarlos. */
 const es = {
@@ -158,35 +156,17 @@ export const { textos, dicho, enIdioma } = diccionarios({ electron: { es, en } }
 const VUELTA = 1000
 
 /**
- * Pone este proceso en el idioma de la app y lo sigue: el que guarda el servidor en `data/idioma.json` y, mientras no está
- * (la primera vez, o si el servidor no arranca), el que él va a elegir (`arrancarIdioma`, `server/idioma.ts`), con el de la
- * computadora en `sistema`. Al cambiar avisa `alCambiarIdioma`. Se lee cada `vuelta` ms: a
- * `fs.watch` lo despertaría todo lo que se escribe en `data/`, y `watchFile` se pierde un cambio recién empezado. Devuelve
- * cómo dejar de mirar.
+ * Pone este proceso en el idioma de la app y lo sigue. Al abrir lo decide con la función del servidor (`arrancarIdioma`,
+ * `server/idioma.ts`), y lo guarda antes de levantarlo; después lee el que guarda él. `usada`, si ya se usaba Hermit, se
+ * mira antes de que la ventana cree su perfil; `sistema` es el de la computadora. Al cambiar avisa `alCambiarIdioma`. Se
+ * lee cada `vuelta` ms: a `fs.watch` lo despertaría todo lo que se escribe en `data/`, y `watchFile` se pierde un cambio
+ * recién empezado. Devuelve cómo dejar de mirar.
  */
-export function seguirIdioma(app: string, sistema: string, vuelta = VUELTA): () => void {
-  // En la que se vende, mientras no se elige, todo sigue en español.
-  if (!SE_ELIGE) return () => {}
-  const archivo = join(app, 'data', 'idioma.json')
-  const guardado = () => {
-    try {
-      return (JSON.parse(readFileSync(archivo, 'utf8')) as { idioma?: unknown } | null)?.idioma
-    } catch {
-      return undefined
-    }
-  }
-  ponerIdioma(idiomaInicial({ guardado: guardado(), hayHilos: hayHilos(app), sistema }))
+export function seguirIdioma(app: string, o: { usada: boolean; sistema: string }, vuelta = VUELTA): () => void {
+  arrancarIdioma(app, o)
   const reloj = setInterval(() => {
-    const i = guardado()
+    const i = idiomaGuardado(app)
     if (esIdioma(i)) ponerIdioma(i)
   }, vuelta).unref()
   return () => clearInterval(reloj)
-}
-
-function hayHilos(app: string) {
-  try {
-    return readdirSync(join(app, 'data', 'sessions')).some((f) => f.endsWith('.json'))
-  } catch {
-    return false
-  }
 }

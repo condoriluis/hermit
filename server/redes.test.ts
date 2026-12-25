@@ -176,6 +176,20 @@ async function arrancar(t: TestContext, { m = mundo(), datos, app, cards = [], h
   return { dir, m, archivo, avisos, pedir, marcas, reposo, tras, leer, vuelta }
 }
 
+/**
+ * Espera a que no quede nada abierto ni un programa en marcha: Instagram y Facebook pasan el video por ffmpeg, y tras
+ * programar se mira su carpeta. `reposo` no los espera, y Windows no deja borrar una carpeta con un archivo en uso.
+ */
+async function enCalma() {
+  const limite = Date.now() + 30_000
+  for (let quietas = 0; quietas < 30; ) {
+    const enUso = process.getActiveResourcesInfo().filter((r) => /^(FS|CloseReq|Process)/.test(r))
+    assert.ok(Date.now() < limite, `sigue en marcha: ${enUso.join(', ')}`)
+    quietas = enUso.length ? 0 : quietas + 1
+    await (enUso.length ? new Promise((ok) => setTimeout(ok, 5)) : new Promise((ok) => setImmediate(ok)))
+  }
+}
+
 const dentroDe = (ms: number) => fechaRitmo(new Date(Date.now() + ms))
 const DIA = 86_400_000
 
@@ -380,7 +394,7 @@ test('un video fallido que se borra del disco cambia lo que pide atención, y se
 /** Un estilo con un video terminado ayer y, en su carpeta, lo que se rehace solo (`partes`). */
 function estiloConVideo(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'hermit-redes-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }))
   const cwd = join(dir, 'videos')
   const out = join(cwd, 'uno', 'out')
   const partes = join(out, 'partes')
@@ -700,7 +714,7 @@ test('un Short guarda el idioma de su pieza al programarlo, y sale con él aunqu
       }
     })
     await r.pedir('/api/redes/programar', { cardId: 'estilo', borradores: [{ ruta: video, texto: 'Texto', tags: [] }] })
-    await r.reposo()
+    await enCalma()
     return r.leer().publicaciones as Publicacion[]
   }
   const guardadas = await programar('en')
@@ -741,5 +755,6 @@ test('un Short guarda el idioma de su pieza al programarlo, y sale con él aunqu
       ['POST', espero, espero],
       ['PUT', espero, espero]
     ])
+    await enCalma()
   }
 })

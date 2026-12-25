@@ -14,16 +14,14 @@ import { diccionarios, plural, type Textos } from './textos/diccionarios.ts'
 
 afterEach(() => ponerIdioma('es-419'))
 
-test('quien ya tenía hilos sigue en español; quien empieza, en el idioma de su computadora', () => {
-  const nueva = (sistema: string) => idiomaInicial({ hayHilos: false, sistema })
+test('quien ya usaba Hermit sigue en español; quien empieza, en el idioma de su computadora', () => {
+  const nueva = (sistema: string) => idiomaInicial({ usada: false, sistema })
   assert.equal(nueva('es-MX'), 'es-419')
   assert.equal(nueva('es'), 'es-419')
   assert.equal(nueva('en-GB'), 'en')
   assert.equal(nueva('fr'), 'en')
   assert.equal(nueva('est'), 'en', 'el estonio no es español')
-  assert.equal(idiomaInicial({ hayHilos: true, sistema: 'en-US' }), 'es-419')
-  assert.equal(idiomaInicial({ guardado: 'en', hayHilos: true, sistema: 'es-MX' }), 'en', 'manda el guardado')
-  assert.equal(idiomaInicial({ guardado: 'klingon', hayHilos: false, sistema: 'en-US' }), 'en')
+  assert.equal(idiomaInicial({ usada: true, sistema: 'en-US' }), 'es-419')
 })
 
 test('cambiar el idioma avisa una vez, y poner el mismo no avisa', () => {
