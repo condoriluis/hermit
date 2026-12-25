@@ -96,7 +96,6 @@
     <symbol id="i-transicion" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5l8 7-8 7z"/><path d="M20 5l-8 7 8 7z"/></symbol>
     <symbol id="i-destello" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4l1.8 5.2L17 11l-5.2 1.8L10 18l-1.8-5.2L3 11l5.2-1.8z"/><path d="M19 3v4"/><path d="M17 5h4"/><path d="M19 17v4"/><path d="M17 19h4"/></symbol>
     <symbol id="i-sonido" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.8"/></symbol>
-    <symbol id="i-lapiz" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
     <symbol id="i-cuadro" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M4 15l5-5 5 5"/><path d="M13 13l3-3 4 4"/></symbol>
     <symbol id="i-ajustes" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10"/><path d="M18 7h2"/><path d="M4 17h2"/><path d="M10 17h10"/><path d="M16 5v4"/><path d="M8 15v4"/></symbol>
 
@@ -224,25 +223,27 @@
     <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">un cuadro del video y escribe su título.</text></g>
   </g></g>
 
-  <!-- 5 · Exportar: de cinco partes solo se rehace la que cambió -->
+  <!-- 5 · Exportar: solo el audio, y la música cambia sin rehacer el video -->
   <g class="escena" id="e5"><g class="cuerpo">
     <use href="#panel"/>
     <g clip-path="url(#clipPanel)">
-      <g class="opcion"><rect x="130" y="222" width="216" height="62" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><text x="238" y="262" font-size="26" font-weight="700" fill="#5eead4" text-anchor="middle">Video MP4</text></g>
-      <g class="opcion"><rect x="362" y="222" width="216" height="62" rx="14" fill="#181d24" stroke="#323c49" stroke-width="2"/><text x="470" y="262" font-size="26" font-weight="700" fill="#e8edf2" text-anchor="middle">Solo audio</text></g>
-      <g class="parte"><rect x="130" y="322" width="154" height="130" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><use href="#i-palomita" x="181" y="361" width="52" height="52" style="color:#2dd4bf"/></g>
-      <g class="parte"><rect x="296" y="322" width="154" height="130" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><use href="#i-palomita" x="347" y="361" width="52" height="52" style="color:#2dd4bf"/></g>
-      <g class="parte"><rect x="462" y="322" width="154" height="130" rx="14" fill="#fbbf24" fill-opacity=".16" stroke="#fbbf24" stroke-width="2"/><g class="cambio"><use href="#i-lapiz" x="517" y="365" width="44" height="44" style="color:#fbbf24"/></g><g class="hecha a" opacity="0"><use href="#i-palomita" x="513" y="361" width="52" height="52" style="color:#4ade80"/></g></g>
-      <g class="parte"><rect x="628" y="322" width="154" height="130" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><use href="#i-palomita" x="679" y="361" width="52" height="52" style="color:#2dd4bf"/></g>
-      <g class="parte"><rect x="794" y="322" width="154" height="130" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><use href="#i-palomita" x="845" y="361" width="52" height="52" style="color:#2dd4bf"/></g>
-      <g class="llaves"><text x="545" y="494" font-size="24" font-weight="700" fill="#fbbf24" text-anchor="middle">Cambiaste esta</text></g>
-      <rect x="130" y="528" width="818" height="22" rx="11" fill="#232a33"/><rect class="avance izq" x="130" y="528" width="818" height="22" rx="11" fill="#2dd4bf"/>
-      <g class="listo"><use href="#i-palomita" x="130" y="574" width="38" height="38" style="color:#4ade80"/><text x="180" y="603" font-size="28" font-weight="700" fill="#e8edf2">MP4 exportado</text></g>
+      <g class="opcion"><rect x="130" y="222" width="216" height="62" rx="14" fill="#181d24" stroke="#323c49" stroke-width="2"/><text x="238" y="262" font-size="26" font-weight="700" fill="#e8edf2" text-anchor="middle">Video MP4</text></g>
+      <g class="opcion"><rect x="362" y="222" width="216" height="62" rx="14" fill="#181d24" stroke="#323c49" stroke-width="2"/><rect class="marca" x="362" y="222" width="216" height="62" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><text x="470" y="262" font-size="26" font-weight="700" fill="#e8edf2" text-anchor="middle">Solo audio</text></g>
+      <g class="formato a"><rect x="694" y="222" width="122" height="62" rx="14" fill="#181d24" stroke="#fbbf24" stroke-width="2"/><text x="755" y="262" font-size="26" font-weight="700" fill="#fbbf24" text-anchor="middle">WAV</text></g>
+      <g class="formato a"><rect x="826" y="222" width="122" height="62" rx="14" fill="#181d24" stroke="#fbbf24" stroke-width="2"/><text x="887" y="262" font-size="26" font-weight="700" fill="#fbbf24" text-anchor="middle">M4A</text></g>
+      <g class="musica"><rect x="130" y="312" width="818" height="86" rx="14" fill="#fbbf24" fill-opacity=".16" stroke="#fbbf24" stroke-width="2"/><use href="#i-musica" x="152" y="337" width="36" height="36" style="color:#fbbf24"/><g fill="#fbbf24" fill-opacity=".7"><rect class="barra a" x="208" y="346" width="8" height="18" rx="4"/><rect class="barra a" x="226" y="338" width="8" height="34" rx="4"/><rect class="barra a" x="244" y="330" width="8" height="50" rx="4"/><rect class="barra a" x="262" y="341" width="8" height="28" rx="4"/><rect class="barra a" x="280" y="333" width="8" height="44" rx="4"/><rect class="barra a" x="298" y="344" width="8" height="22" rx="4"/><rect class="barra a" x="316" y="335" width="8" height="40" rx="4"/><rect class="barra a" x="334" y="328" width="8" height="54" rx="4"/><rect class="barra a" x="352" y="340" width="8" height="30" rx="4"/><rect class="barra a" x="370" y="347" width="8" height="16" rx="4"/><rect class="barra a" x="388" y="346" width="8" height="18" rx="4"/><rect class="barra a" x="406" y="338" width="8" height="34" rx="4"/><rect class="barra a" x="424" y="330" width="8" height="50" rx="4"/><rect class="barra a" x="442" y="341" width="8" height="28" rx="4"/><rect class="barra a" x="460" y="333" width="8" height="44" rx="4"/><rect class="barra a" x="478" y="344" width="8" height="22" rx="4"/><rect class="barra a" x="496" y="335" width="8" height="40" rx="4"/><rect class="barra a" x="514" y="328" width="8" height="54" rx="4"/><rect class="barra a" x="532" y="340" width="8" height="30" rx="4"/><rect class="barra a" x="550" y="347" width="8" height="16" rx="4"/><rect class="barra a" x="568" y="346" width="8" height="18" rx="4"/><rect class="barra a" x="586" y="338" width="8" height="34" rx="4"/><rect class="barra a" x="604" y="330" width="8" height="50" rx="4"/><rect class="barra a" x="622" y="341" width="8" height="28" rx="4"/><rect class="barra a" x="640" y="333" width="8" height="44" rx="4"/><rect class="barra a" x="658" y="344" width="8" height="22" rx="4"/><rect class="barra a" x="676" y="335" width="8" height="40" rx="4"/><rect class="barra a" x="694" y="328" width="8" height="54" rx="4"/><rect class="barra a" x="712" y="340" width="8" height="30" rx="4"/><rect class="barra a" x="730" y="347" width="8" height="16" rx="4"/><rect class="barra a" x="748" y="346" width="8" height="18" rx="4"/><rect class="barra a" x="766" y="338" width="8" height="34" rx="4"/><rect class="barra a" x="784" y="330" width="8" height="50" rx="4"/><rect class="barra a" x="802" y="341" width="8" height="28" rx="4"/><rect class="barra a" x="820" y="333" width="8" height="44" rx="4"/><rect class="barra a" x="838" y="344" width="8" height="22" rx="4"/><rect class="barra a" x="856" y="335" width="8" height="40" rx="4"/><rect class="barra a" x="874" y="328" width="8" height="54" rx="4"/><rect class="barra a" x="892" y="340" width="8" height="30" rx="4"/><rect class="barra a" x="910" y="347" width="8" height="16" rx="4"/></g></g>
+      <g class="parte"><rect x="130" y="426" width="154" height="86" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><use href="#i-palomita" x="186" y="448" width="42" height="42" style="color:#2dd4bf"/></g>
+      <g class="parte"><rect x="296" y="426" width="154" height="86" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><use href="#i-palomita" x="352" y="448" width="42" height="42" style="color:#2dd4bf"/></g>
+      <g class="parte"><rect x="462" y="426" width="154" height="86" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><use href="#i-palomita" x="518" y="448" width="42" height="42" style="color:#2dd4bf"/></g>
+      <g class="parte"><rect x="628" y="426" width="154" height="86" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><use href="#i-palomita" x="684" y="448" width="42" height="42" style="color:#2dd4bf"/></g>
+      <g class="parte"><rect x="794" y="426" width="154" height="86" rx="14" fill="#2dd4bf" fill-opacity=".16" stroke="#2dd4bf" stroke-width="2"/><use href="#i-palomita" x="850" y="448" width="42" height="42" style="color:#2dd4bf"/></g>
+      <rect x="130" y="540" width="818" height="18" rx="9" fill="#232a33"/><rect class="avance izq" x="130" y="540" width="818" height="18" rx="9" fill="#2dd4bf"/>
+      <g class="listo"><use href="#i-palomita" x="130" y="578" width="36" height="36" style="color:#4ade80"/><text x="178" y="606" font-size="26" font-weight="600" fill="#e8edf2">El video ya estaba listo: solo cambia la música</text></g>
     </g>
     <g class="kicker"><use href="#i-descargar" x="150" y="693" width="32" height="32" style="color:#2dd4bf"/><text x="194" y="720" font-size="30" font-weight="800" fill="#2dd4bf" letter-spacing="4">EXPORTAR</text></g>
-    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Exporta cambios más rápido</text>
-    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">Si cambias una parte, Hermit aprovecha lo que quedó</text></g>
-    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">igual. También puedes exportar solo el audio.</text></g>
+    <text class="partir-palabras" x="150" y="795" font-size="60" font-weight="800" fill="#e8edf2">Exporta solo el audio</text>
+    <g class="linea"><text x="150" y="850" font-size="32" font-weight="500" fill="#8b97a5">Elige «Solo audio» en Exportar: WAV o M4A. Y si solo</text></g>
+    <g class="linea"><text x="150" y="895" font-size="32" font-weight="500" fill="#8b97a5">cambias la música, volver a exportar tarda menos.</text></g>
   </g></g>
 
   <!-- 6 · Chat: un pedido, el cambio y «Deshacer» -->
@@ -449,7 +450,8 @@ function estallido(x, y, c, n = 80, fuerza = 9) {
 }
 function chispa(x, y, c = C.acento2) { P.push({ t: 's', x, y, px: x, py: y, vx: azar(-1.2, 1.2), vy: azar(-1.5, 0.5), c, vida: 0.9, dv: 0.035 }); arrancar(); }
 function cuadro(now) {
-  const dt = Math.min(3, (now - ultimo) / 16.67); ultimo = now;
+  // El primer cuadro puede traer una hora anterior a la de arranque: sin el tope, el radio sale negativo y el confeti se para
+  const dt = Math.max(0, Math.min(3, (now - ultimo) / 16.67)); ultimo = now;
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, cv.width, cv.height);
   cx.setTransform(esc, 0, 0, esc, 0, 0);
   for (let i = P.length - 1; i >= 0; i--) {
@@ -694,17 +696,18 @@ const guiones = [
     await espera(4800); if (!vivo()) return;
     estallido(806, 420, C.acento2, 24, 5);
   },
-  // 5 · Las cuatro partes iguales ya están; se rehace la que cambió
+  // 5 · Se elige «Solo audio»; luego cambia la música y el video, que ya estaba, no se rehace
   async (e, vivo) => {
     textos(e);
     todos(e, '.opcion').forEach((o, k) => aparece(o, { delay: 200 + k * 100 }));
-    todos(e, '.parte').forEach((p, k) => aparece(p, { delay: 450 + k * 120, easing: REBOTE }));
-    aparece(en(e, '.llaves'), { delay: 1300 });
-    A(en(e, '.avance'), [{ transform: 'scaleX(0)' }, { transform: 'scaleX(.8)', offset: 0.2, easing: 'steps(8)' }, { transform: 'scaleX(1)' }], { duration: 2200, delay: 1900 });
-    A(en(e, '.cambio'), [{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: 4000 });
-    salta(en(e, '.hecha'), { delay: 4100 });
-    aparece(en(e, '.listo'), { delay: 4300 });
-    await espera(4500); if (!vivo()) return;
+    aparece(en(e, '.musica'), { delay: 450 });
+    todos(e, '.parte').forEach((p, k) => aparece(p, { delay: 650 + k * 100, easing: REBOTE }));
+    A(en(e, '.marca'), [{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 1500 });
+    todos(e, '.formato').forEach((f, k) => salta(f, { delay: 1750 + k * 150 }));
+    todos(e, '.barra').forEach((b, k) => A(b, [{ transform: 'none' }, { transform: 'scaleY(.3)' }, { transform: 'none' }], { duration: 500, delay: 2700 + k * 25 }));
+    A(en(e, '.avance'), [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 900, delay: 3900 });
+    aparece(en(e, '.listo'), { delay: 4600 });
+    await espera(4900); if (!vivo()) return;
     confeti(540, 420, 40, -90, 115, [6, 14]);
   },
   // 6 · Se pide, el título crece, y «Deshacer» lo devuelve
