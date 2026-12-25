@@ -1,32 +1,43 @@
 import { fechaCorta, hace as haceDesde } from '../../shared/formato'
-import { IDIOMA } from '../../shared/idioma'
+import { idioma } from '../../shared/idioma'
 import type { Autor, CategoriaComunidad, FeedComunidad } from '../../shared/types'
 import { LINK } from './etiquetas'
 import { Icono as IconoBase, type NombreIcono } from './Iconos'
+import { useTextos } from './idioma'
+import { textos } from './textos/index.ts'
 import './Comunidad.css'
 
-/** Las secciones de la comunidad y lo que se invita a escribir en cada una. */
-export const SECCIONES: { id: CategoriaComunidad; nombre: string; icono: NombreIcono; escribe: string }[] = [
-  { id: 'general', nombre: 'General', icono: 'hilo', escribe: 'Preséntate, platica o comparte lo que quieras.' },
-  {
-    id: 'hice',
-    nombre: 'Lo que hice',
-    icono: 'video',
-    escribe: 'Cuenta cómo lo hiciste: el estilo, lo que le pediste a Hermit, lo que aprendiste.'
+interface Seccion {
+  id: CategoriaComunidad
+  nombre: string
+  icono: NombreIcono
+  escribe: string
+}
+const seccion = (id: Exclude<CategoriaComunidad, 'anuncios'>, icono: NombreIcono): Seccion => ({
+  id,
+  icono,
+  get nombre() {
+    return textos('comunidad')[id].nombre
   },
+  get escribe() {
+    return textos('comunidad')[id].escribe
+  }
+})
+/** Las secciones de la comunidad y lo que se invita a escribir en cada una, en el idioma de ahora. */
+export const SECCIONES: Seccion[] = [
+  seccion('general', 'hilo'),
+  seccion('hice', 'video'),
+  seccion('ayuda', 'pregunta'),
+  seccion('mejoras', 'flechaArriba'),
   {
-    id: 'ayuda',
-    nombre: 'Ayuda',
-    icono: 'pregunta',
-    escribe: '¿Qué no te sale? Cuéntalo y, si puedes, pega una captura.'
-  },
-  {
-    id: 'mejoras',
-    nombre: 'Mejoras',
-    icono: 'flechaArriba',
-    escribe: '¿Qué le falta a Hermit o qué debería hacer mejor?'
-  },
-  { id: 'anuncios', nombre: 'Anuncios', icono: 'megafono', escribe: '¿Qué hay de nuevo en Hermit?' }
+    id: 'anuncios',
+    icono: 'megafono',
+    get nombre() {
+      return textos('comunidad').anuncios
+    },
+    // texto-fijo: solo el creador publica anuncios
+    escribe: '¿Qué hay de nuevo en Hermit?'
+  }
 ]
 export const seccionDe = (id: CategoriaComunidad) => SECCIONES.find((s) => s.id === id) ?? SECCIONES[0]
 
@@ -50,7 +61,7 @@ export function hace(iso: string) {
   return Date.now() - ms < 7 * 864e5 ? haceDesde(ms) : fechaCorta(ms)
 }
 export const fechaLarga = (iso: string) =>
-  new Date(iso).toLocaleString(IDIOMA, { dateStyle: 'full', timeStyle: 'short' })
+  new Date(iso).toLocaleString(idioma(), { dateStyle: 'full', timeStyle: 'short' })
 
 /** La cara de alguien: su foto, el logo de Hermit si es el creador sin foto, o su inicial. */
 export function Cara({ autor, tam = '' }: { autor?: Autor; tam?: '' | 'chica' | 'grande' }) {
@@ -65,11 +76,12 @@ export function Cara({ autor, tam = '' }: { autor?: Autor; tam?: '' | 'chica' | 
 }
 
 export function Nombre({ autor }: { autor: Autor }) {
+  const t = useTextos('comunidad')
   return (
     <span className="com-nombre">
-      {autor.nombre || 'Sin nombre'}
-      {autor.creador && <span className="com-creador">Creador</span>}
-      {autor.insignia && <span className="com-creador">{autor.insignia === 'fundador' ? 'Fundador' : 'Apoya'}</span>}
+      {autor.nombre || t.sinNombre}
+      {autor.creador && <span className="com-creador">{t.creador}</span>}
+      {autor.insignia && <span className="com-creador">{autor.insignia === 'fundador' ? t.fundador : t.apoya}</span>}
     </span>
   )
 }

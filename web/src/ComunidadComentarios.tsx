@@ -5,6 +5,8 @@ import { api } from './api'
 import { Confirm } from './Confirm'
 import { subirImagen } from './Escribir'
 import { Cara, fechaLarga, hace, Icono, Nombre, Texto, type Yo } from './ComunidadBase'
+import { useTextos } from './idioma'
+import { textos } from './textos/index.ts'
 import './Comunidad.css'
 
 /**
@@ -23,6 +25,8 @@ export function Comentario(props: {
   onReportar(): void
 }) {
   const { c, yo } = props
+  const t = useTextos('comunidad')
+  const base = useTextos('base')
   const [borrando, setBorrando] = useState(false)
   const [error, setError] = useState('')
   const suyo = c.autor.id === yo.id
@@ -51,15 +55,16 @@ export function Comentario(props: {
             <time dateTime={c.creada} title={fechaLarga(c.creada)}>
               {hace(c.creada)}
             </time>
+            {/* texto-fijo: solo lo ve el creador */}
             {!!c.reportes && <span className="com-reportada">Reportado · {c.reportes}</span>}
             <span className="com-comentario-iconos">
               {!suyo && !yo.creador && (
-                <button className="com-icono" title="Reportar el comentario" onClick={props.onReportar}>
+                <button className="com-icono" title={t.reportarComentario} onClick={props.onReportar}>
                   <Icono de="bandera" />
                 </button>
               )}
               {(suyo || yo.creador) && (
-                <button className="com-icono peligro" title="Borrar el comentario" onClick={() => setBorrando(true)}>
+                <button className="com-icono peligro" title={t.borrarElComentario} onClick={() => setBorrando(true)}>
                   <Icono de="basura" />
                 </button>
               )}
@@ -69,7 +74,7 @@ export function Comentario(props: {
           {!!c.adjuntos?.length && (
             <div className={`com-comentario-fotos n${c.adjuntos.length}`}>
               {c.adjuntos.map((a) => (
-                <button key={a.llave} title="Ampliar" onClick={() => props.onAmpliar(a.url)}>
+                <button key={a.llave} title={t.ampliar} onClick={() => props.onAmpliar(a.url)}>
                   <img src={a.url} alt="" loading="lazy" />
                 </button>
               ))}
@@ -79,17 +84,18 @@ export function Comentario(props: {
         <div className="com-comentario-pie">
           <button
             className={`com-gusta chico${c.megusta ? ' on' : ''}`}
-            title={c.megusta ? 'Ya no me gusta' : 'Me gusta'}
+            title={c.megusta ? t.yaNoMeGusta : t.meGusta}
             onClick={() => props.conNombre(() => void megusta())}
           >
             <Icono de="pulgar" /> {c.likes || ''}
           </button>
           <button className="com-responder" onClick={() => props.conNombre(props.onResponder)}>
-            <Icono de="responder" /> Responder
+            <Icono de="responder" /> {t.responder}
           </button>
           {!!c.reportes && (
             <button
               className="com-responder"
+              // texto-fijo: solo lo ve el creador
               title="Lo revisaste y se queda: se le quitan los reportes"
               onClick={() =>
                 void api(`/api/comunidad/c/${c.id}/revisada`, {}).then(
@@ -98,6 +104,7 @@ export function Comentario(props: {
                 )
               }
             >
+              {/* texto-fijo: solo lo ve el creador */}
               <Icono de="palomita" /> Está bien
             </button>
           )}
@@ -106,20 +113,20 @@ export function Comentario(props: {
       </div>
       {borrando && (
         <Confirm
-          title="¿Borrar este comentario?"
-          action="Borrar"
+          title={t.borrarComentario}
+          action={base.borrar}
           danger
           onConfirm={props.onBorrar}
           onClose={() => setBorrando(false)}
         >
           <p className="com-confirmar">
             {c.texto
-              ? `«${c.texto.slice(0, 140)}${c.texto.length > 140 ? '…' : ''}»`
+              ? t.cita(`${c.texto.slice(0, 140)}${c.texto.length > 140 ? '…' : ''}`)
               : c.adjuntos?.length === 1
-                ? 'Una imagen'
-                : 'Unas imágenes'}
+                ? t.unaImagen
+                : t.unasImagenes}
           </p>
-          {!c.responde && <p className="muted small">Se borran también sus respuestas.</p>}
+          {!c.responde && <p className="muted small">{t.borraRespuestas}</p>}
         </Confirm>
       )}
     </div>
@@ -141,6 +148,7 @@ export function Comentar(props: {
   onListo(texto: string, adjuntos: AdjuntoComunidad[]): Promise<void>
   onCancelar?(): void
 }) {
+  const t = useTextos('comunidad')
   const [texto, setTexto] = useState('')
   const [fotos, setFotos] = useState<AdjuntoComunidad[]>([])
   const [subiendo, setSubiendo] = useState(0)
@@ -161,9 +169,9 @@ export function Comentar(props: {
 
   async function subir(archivos: File[]) {
     const imagenes = archivos.filter((f) => f.type.startsWith('image/'))
-    if (!imagenes.length) return setError(archivos.length ? 'En un comentario solo van imágenes.' : '')
+    if (!imagenes.length) return setError(archivos.length ? t.soloImagenes : '')
     const caben = FOTOS_COMENTARIO - fotos.length - subiendo
-    setError(imagenes.length > caben ? `Un comentario lleva hasta ${FOTOS_COMENTARIO} imágenes.` : '')
+    setError(imagenes.length > caben ? t.hastaImagenes(FOTOS_COMENTARIO) : '')
     const van = imagenes.slice(0, Math.max(0, caben))
     setSubiendo((n) => n + van.length)
     await Promise.all(
@@ -234,7 +242,7 @@ export function Comentar(props: {
         />
         <button
           className="com-adjuntar"
-          title={`Agregar imágenes (también puedes pegarlas o soltarlas), hasta ${FOTOS_COMENTARIO}`}
+          title={t.agregarImagenes(FOTOS_COMENTARIO)}
           disabled={fotos.length + subiendo >= FOTOS_COMENTARIO}
           onClick={() => elegir.current?.click()}
         >
@@ -254,7 +262,7 @@ export function Comentar(props: {
         <button
           className="com-enviar"
           disabled={vacio || subiendo > 0 || ocupado}
-          title={subiendo ? 'Espera a que termine de subir' : 'Comentar (Enter)'}
+          title={subiendo ? t.esperaSubida : t.comentar}
           onClick={mandar}
         >
           <Icono de="flechaArriba" />
@@ -265,13 +273,13 @@ export function Comentar(props: {
           {fotos.map((a) => (
             <div key={a.llave} className="esc-miniatura">
               <img src={a.url} alt="" />
-              <button title="Quitar" onClick={() => setFotos((l) => l.filter((x) => x !== a))}>
+              <button title={textos('base').quitar} onClick={() => setFotos((l) => l.filter((x) => x !== a))}>
                 ×
               </button>
             </div>
           ))}
           {Array.from({ length: subiendo }, (_, i) => (
-            <div key={`subiendo-${i}`} className="esc-miniatura subiendo" title="Subiendo…" />
+            <div key={`subiendo-${i}`} className="esc-miniatura subiendo" title={t.subiendo} />
           ))}
         </div>
       )}
