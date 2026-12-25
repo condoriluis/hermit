@@ -5,7 +5,7 @@ import { cpus, totalmem } from 'node:os'
 import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 import { type Dicho, errorDe } from '../shared/errores.ts'
-import type { Equipo } from '../shared/types.ts'
+import type { Card, Equipo } from '../shared/types.ts'
 import {
   BANDERAS,
   instalacionDe,
@@ -16,6 +16,7 @@ import {
   motorHermit,
   rutaPythonHermit
 } from './requisitos.ts'
+import { cardEnPantalla, cardsDe } from './cards.ts'
 import { CABEN } from './sessions.ts'
 import { estadoVigilante } from './recursos.ts'
 import { enIdioma, textos } from './textos/index.ts'
@@ -91,7 +92,29 @@ function medido(): Pick<Equipo, 'voz' | 'render' | 'tresD' | 'encode' | 'etapas'
   }
 }
 
+/**
+ * Lo que tarda cada etapa, con los nombres de su card en el idioma de ahora. `equipo.json` guarda los de siempre, en
+ * español (`telemetria.ts` promedia por ellos), y así sale lo que ya no esté en las cards.
+ */
+export function etapasEnIdioma(etapas: Equipo['etapas'], cards: Card[]): Equipo['etapas'] {
+  if (!etapas) return etapas
+  return Object.fromEntries(
+    Object.entries(etapas).map(([id, estilo]) => {
+      const card = cards.find((c) => c.id === id)
+      if (!card) return [id, estilo]
+      const vista = cardEnPantalla(card)
+      const suyas: typeof estilo.etapas = {}
+      for (const [nombre, medida] of Object.entries(estilo.etapas)) {
+        const rotulo = vista.etapas?.find((e) => e.nombre === nombre)?.rotulo ?? nombre
+        suyas[Object.hasOwn(suyas, rotulo) ? nombre : rotulo] = medida
+      }
+      return [id, { nombre: vista.title === card.title ? estilo.nombre : vista.title, etapas: suyas }]
+    })
+  )
+}
+
 export function equipo(o: { app: string; ocupado: () => string | null }) {
+  const { cards } = cardsDe(o.app)
   let midiendo = false
   let midiendoEncoder = false
   // La última vez que se intentó medir el encoder: sin FFmpeg no hay medida y no se reintenta cada consulta.
@@ -186,6 +209,7 @@ export function equipo(o: { app: string; ocupado: () => string | null }) {
       motor,
       nvidia: instalado === 'whisper',
       ...lo,
+      etapas: etapasEnIdioma(lo.etapas, cards()),
       aLaVez: CABEN,
       recursos: (() => {
         const v = estadoVigilante()

@@ -33,7 +33,7 @@ export const en: Textos<typeof es> = {
     agentes:
       'Each agent downloads the first time you choose it. Claude needs a paid plan or an API key; ChatGPT and OpenCode have a free tier with limits. The others use their own account or key.',
     voz: 'When you ask for a video, you choose under “Voice” whether you send it yourself or the agent generates it with one of these. The Google session lives in a separate profile of Hermit’s browser that no agent uses; the keys, in your user account on this computer.',
-    flow: 'Agents generate images and videos with your Google accounts: the one for Voice and the ones you add here, up to 50. Images —in Gemini or Flow— are free; videos use Flow credits, and if one account runs out, Hermit continues with another. Only add accounts that are yours: Google can limit or block accounts that are overused.',
+    flow: 'Agents generate images and videos with your Google accounts: the one for Voice and the ones you add here, up to 50. Images (in Gemini or Flow) are free; videos use Flow credits, and if one account runs out, Hermit continues with another. Only add accounts that are yours: Google can limit or block accounts that are overused.',
     articulos:
       'The “Blog article” card writes and publishes on the blog you connect here: it only asks for the address and the key. The keys stay in your user account on this computer, not in the app.',
     dictado:
