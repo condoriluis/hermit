@@ -30,7 +30,8 @@ for y in range(1920):
 bg = Image.alpha_composite(bg.convert("RGBA"), banda).convert("RGB")
 
 # 3 · título enorme, lima con contorno negro
-fuente = ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", 140)
+# Arimo mide lo mismo que Arial y viene con la plantilla: la portada sale igual en Windows, Mac y Linux.
+fuente = ImageFont.truetype(str(Path(__file__).resolve().parent.parent / "public" / "fonts" / "Arimo-Bold.ttf"), 140)
 lineas = [titulo.upper()]
 if len(titulo) > 26:
     corte = titulo.rfind(" ", 0, len(titulo) // 2 + 8)

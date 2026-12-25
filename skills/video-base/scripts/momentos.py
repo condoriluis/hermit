@@ -179,15 +179,26 @@ def _decir(texto: str) -> None:
     print("  " + texto, flush=True)
 
 
+def idioma_portada(pedido: str) -> str:
+    """Cómo se dice en el pedido de la portada el idioma de su título; con uno que no hay, para y dice qué escribir."""
+    idiomas = {"es-419": "Spanish", "en": "English"}
+    if pedido not in idiomas:
+        sys.exit(f"✗ El idioma de la portada es {json.dumps(pedido, ensure_ascii=False)}: escribe \"en\" (inglés) o \"es-419\" "
+                 "(español), o quítalo: sin él va en español.")
+    return idiomas[pedido]
+
+
 def pedir_portada(raiz: Path, con: str, titulo: str, estilo: str, que: str, refs: list[Path] | tuple = (),
-                  horizontal: bool = False, decir=None) -> subprocess.Popen | None:
+                  horizontal: bool = False, decir=None, idioma: str = "es-419") -> subprocess.Popen | None:
     """
     La portada con IA de todo estilo, de fondo desde ya (portada_ia.py), con lo que el usuario eligió en «Imágenes»
     (`con`: `chatgpt` o un modelo de Flow; vacío, nada). No mira el video, que aún no existe: va del `titulo` (de dos a
     cinco palabras), de cómo se ve el estilo (`estilo`, en inglés: su mundo, sus colores, su letra), de lo que cuenta
     este video (`que`) y de las imágenes de referencia que ya haya (`refs`: el personaje, el protagonista, una foto).
+    El título va en el `idioma` de la pieza, `es-419` o `en`: lo lee el estilo y lo pasa.
     Queda en `portada/ia.png`, a 1080×1920 o a 1280×720 con `horizontal`; se recoge con `esperar_portada`.
     """
+    idioma_portada(idioma)
     titulo = re.sub(r"[.,;:]+$", "", " ".join(titulo.split()))
     if not con or not titulo:
         return None
@@ -195,7 +206,7 @@ def pedir_portada(raiz: Path, con: str, titulo: str, estilo: str, que: str, refs
     salida = raiz / "portada" / "ia.png"
     salida.parent.mkdir(parents=True, exist_ok=True)
     cmd = [sys.executable, "-B", "-X", "utf8", str(Path(__file__).with_name("portada_ia.py")), con, str(salida),
-           "--titulo", titulo, "--estilo", estilo, "--que", que,
+           "--titulo", titulo, "--estilo", estilo, "--que", que, "--idioma", idioma,
            *[x for r in refs if Path(r).is_file() for x in ("--ref", str(r))], *(["--horizontal"] if horizontal else [])]
     log = open(salida.parent / "ia.log", "w", encoding="utf-8")
     decir(f"portada con IA ({'ChatGPT' if con == 'chatgpt' else 'Flow, ' + con}), de fondo mientras se hace el video")

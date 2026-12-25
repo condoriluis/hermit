@@ -5,6 +5,7 @@
 // Uso: npm run revisar  (o: node tools/revisar.mjs [carpeta] [cada_n_fotogramas])
 import { bundle } from "@remotion/bundler";
 import { renderFrames, selectComposition } from "@remotion/renderer";
+import { spawnSync } from "child_process";
 import path from "path";
 import fs from "fs";
 
@@ -24,6 +25,15 @@ function guardar(archivo, texto) {
       fs.rmSync(tmp, { force: true });
     } catch {} // Lo tiene abierto otro programa: lo pisa el próximo guardado.
   }
+}
+
+// En un short en inglés, antes de renderizar: que no lleve palabras fijas en español. Sin `idioma` en la ficha no corre nada.
+if (fs.existsSync("src/ficha.ts") && /\bidioma["'`]?\]?\s*[:=,}]/.test(fs.readFileSync("src/ficha.ts", "utf8"))) {
+  const correr = (python) => spawnSync(python, ["-B", "-X", "utf8", "scripts/idioma.py"], { stdio: "inherit" });
+  let r = correr("python");
+  if (r.error) r = correr("python3");
+  if (r.error) console.error(`No pude revisar el idioma con Python: ${r.error.message}`);
+  if (r.status !== 0) process.exit(1);
 }
 
 const ENTRADA = process.env.STICKMAN_ENTRADA ?? "src/index.ts";

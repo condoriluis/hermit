@@ -60,6 +60,8 @@ export type Punto = { p: V3; tam?: number; mira?: number; lugar?: string };
 export type DestelloFicha = { c: V3; en: string; antes?: number; dur?: number; radio?: number; lugar?: string };
 
 export type Ficha = {
+  /** idioma del vídeo; sin declarar, español. En inglés, INGLES.md de la skill */
+  idioma?: "es-419" | "en";
   /** lugar del catálogo (src/catalogo/ + LUGARES en motor.tsx) */
   lugar: string;
   /** más lugares del catálogo, cada uno en su sala (la cámara barre de uno a otro) */

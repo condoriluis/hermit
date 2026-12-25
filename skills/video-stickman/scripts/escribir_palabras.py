@@ -2,14 +2,14 @@
 Escribe src/palabras.ts desde src/datos/voz.json (lo que deja alinear.py/acelerar.py):
 la lista [palabra, inicio, fin] en segundos de la que salen los subtítulos y los tiempos.
 
-    python -B escribir_palabras.py
+    python -B -X utf8 <skill>/scripts/escribir_palabras.py      (desde la raíz del proyecto)
 """
 
 import json
 import sys
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
+RAIZ = Path.cwd()
 ENTRADA = RAIZ / "src" / "datos" / "voz.json"
 SALIDA = RAIZ / "src" / "palabras.ts"
 

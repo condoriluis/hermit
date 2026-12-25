@@ -122,7 +122,8 @@ export function Estudio({
   const deFase = p.etapas.map((e) => e.fase ?? 'idea')
   // Los videos terminados: con ellos, la fase Entrega deja bajarlos, guardarlos en otra carpeta y pedir un cambio.
   const finales = avance?.finales ?? []
-  // Los archivos de la entrega de una pieza que no es video (una presentación, una imagen): lo que se puede bajar.
+  // Los archivos de la entrega de una pieza que no es video (una presentación, una imagen): lo que se puede bajar. Y si su
+  // etapa está hecha: un texto que se ve ahí ya existe desde antes.
   const entrega =
     card.produce === 'presentacion' ||
     card.produce === 'imagen' ||
@@ -130,6 +131,7 @@ export function Estudio({
     card.produce === 'publicacion'
       ? p.etapas.filter((e) => e.fase === 'entrega').flatMap((e) => e.archivos)
       : []
+  const entregada = p.etapas.some((e) => e.fase === 'entrega' && e.hecha)
   const fases = resumir(p, deFase, finales.length > 0)
   const deVideo = useMemo(() => p.etapas.flatMap((e, i) => (e.fase === 'video' ? [i] : [])), [p])
 
@@ -448,7 +450,13 @@ export function Estudio({
                   card.produce === 'imagen' ||
                   card.produce === 'articulo' ||
                   card.produce === 'publicacion' ? (
-                    <EntregaPieza session={session} card={card} carpeta={avance.carpeta} archivos={entrega} />
+                    <EntregaPieza
+                      session={session}
+                      card={card}
+                      carpeta={avance.carpeta}
+                      archivos={entrega}
+                      entregada={entregada}
+                    />
                   ) : (
                     <Final session={session} card={card} carpeta={avance.carpeta} finales={finales} />
                   ))}

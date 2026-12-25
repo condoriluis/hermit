@@ -32,6 +32,7 @@ Hermit manda la línea `Marca: <nombre>` cuando el usuario elige una; con ella, 
 
 `personaje`: `perro` (el de la skill), `ninguno` o el id de uno propio. `cierre.red`: telegram, whatsapp, instagram,
 tiktok, youtube, x, web o ninguna. `cierre.frase` es la última frase de cada guion; con red `ninguna` no hace falta.
+`cierre.frase_en`, si está, es la de sus videos en inglés (INGLES.md).
 """
 
 import json

@@ -15,6 +15,16 @@ necesitar PowerPoint instalado. Todo queda en la carpeta del hilo y la presentac
 - `Formato: horizontal` (siempre): las diapositivas son **16:9** (1920×1080 al generar imágenes). Si el mensaje pide
   otro formato (vertical para historias, cuadrado), esa manda.
 
+## La línea `Idioma:`
+
+`Idioma: español latino (es-419)` o `Idioma: inglés (en)`: el idioma de la presentación, no el de tus respuestas
+([video-base/IDIOMA.md](../video-base/IDIOMA.md)). De esa línea sale la clave `idioma` de
+`presentacion.json`:
+
+- `Idioma: inglés (en)`: escribe `"idioma": "en"` y sigue «En inglés», más abajo.
+- `Idioma: español latino (es-419)`, o sin la línea: español, sin la clave. Solo cambia si el usuario pide inglés en el
+  chat: vale lo último que dijo.
+
 ## Cómo trabajas
 
 1. **Enfoque** (fase Idea). Investiga el tema con las herramientas de búsqueda y guarda `tema.md` en la raíz: de qué
@@ -26,6 +36,7 @@ necesitar PowerPoint instalado. Todo queda en la carpeta del hilo y la presentac
 
      ```json
      {
+       "idioma": "en (solo si la presentación va en inglés)",
        "titulo": "Título de la presentación",
        "subtitulo": "De qué trata, en una línea",
        "autor": "Quién la presenta (opcional)",
@@ -40,6 +51,8 @@ necesitar PowerPoint instalado. Todo queda en la carpeta del hilo y la presentac
      }
      ```
 
+     - `idioma`: `en` si va en inglés; en español no hace falta. De ahí salen el idioma que llevan dentro el `.pptx`, el
+       `.pdf` y la vista previa, y las palabras que pone el script. Las claves y los `tipo` son los mismos en los dos.
      - `tipo`: `portada` (la primera), `seccion` (un divisor de parte), `contenido` (título + `puntos` + `imagen`
        opcional + `notas` para el orador) y `cierre` (la última). Sin `tipo`, es `contenido`.
      - `imagen`: ruta relativa a la diapositiva, dentro de `diapositivas/` (`diapositivas/03.png`). Opcional; las
@@ -122,11 +135,35 @@ Hermit; tu trabajo es que el contenido la acompañe.
 
 **Idioma y codificación**
 
-- El del usuario, siempre con acentos y puntuación correctos (`á`, `é`, `í`, `ó`, `ú`, `ñ`, `¿`, `¡`).
+- El de la presentación (la línea `Idioma:`), siempre con acentos y puntuación correctos (en español, `á`, `é`, `í`, `ó`,
+  `ú`, `ñ`, `¿`, `¡`).
 - **Escribe `presentacion.json` y `diapositivas.md` en UTF-8**: con la herramienta de archivos o con Python
   (`json.dump(..., ensure_ascii=False)`). **Nunca** con `echo`, `Out-File` ni comandos del shell de Windows: corrompen
   los acentos y quedan `?` que ya no se pueden recuperar.
 - Antes de exportar, relee el JSON: ningún `?` entre letras (`según`, no `seg?n`). El exportador avisa si quedan.
+
+## En inglés
+
+Con `Idioma: inglés (en)`, todo lo que se ve y las notas van en inglés de Estados Unidos, pensado en inglés desde el
+guion: una frase traducida se nota y no cabe igual. Las reglas de arriba siguen; esto es lo que cambia:
+
+- **Titulares:** una frase con verbo, mayúscula solo al empezar y sin punto final. De 4 a 9 palabras, para que quepa en
+  un renglón. «Results» no; «Six in ten readers live too far away» sí.
+- **Puntos:** de 3 a 5, de hasta 8 palabras. Empiezan todos igual (todos con verbo, o todos con sujeto): «It carries 2,500
+  books and two laptops», «Each stop lasts 90 minutes».
+- **Subtítulo:** el dato que sitúa el título: «The nearest branch is a 45-minute drive».
+- **Secciones:** «Why the shelves stood still», «What one van can do», no «Part 2» ni «The problem».
+- **Cifras y fechas:** `1,234.5`, `$2.4 million`, `62%` (sin espacio), `March 3, 2025`, y las medidas del público (millas,
+  °F) si es de Estados Unidos. Del uno al nueve, con letras dentro de una frase. Una fuente se nombra `Source: …`.
+- **Puntuación:** comillas “ ” y apóstrofo ’; nunca `¿`, `¡` ni « ».
+- **Notas:** como se habla, con contracciones («I’ll», «don’t»), de 65 a 150 palabras por diapositiva: 30-60 s. Dicen lo que
+  no está escrito: «Pause on the first number. Most people in this room have a branch around the corner.»
+- **Cierre:** lo que el público puede hacer mañana: «Bring the van to your town», con su subtítulo «Pick a stop by June
+  30, 2026». Ni «Thank you» ni «Any questions?».
+
+El exportador no exporta una presentación en inglés con palabras fijas en español (`¡Gracias!`, `Fuente: …`,
+`5 diapositivas`): dice en qué diapositiva y campo están y qué escribir. Lo demás no lo mira: antes de
+exportar, relee tú que no quede ninguna frase ni cifra en español.
 
 ## Si falla
 

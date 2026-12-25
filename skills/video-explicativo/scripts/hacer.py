@@ -13,7 +13,7 @@ rehízo con otra voz y otro render (~2 min).
 
 Desde la raíz del proyecto. En orden, y para en el primer ✗ diciendo qué arreglar:
 1. Comprueba momentos.json contra guion.md (cada palabra en el guion, cada pose, modelo, ícono y logo) en un segundo,
-   antes de pagar la voz.
+   antes de pagar la voz. Con `"idioma": "en"`, también que no traiga palabras fijas ni cifras en español (idioma.py).
 2. Trae los modelos de la biblioteca y los íconos, y escribe lo que el director importa (src/director/modelos.ts).
 3. Los subtítulos (subtitulos.py, con las palabras de cada momento en negrita) y la voz (voz.py), solo si el guion
    cambió desde la última: arreglar un momento no paga otra voz.
@@ -48,6 +48,7 @@ RAIZ = Path.cwd()
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "scripts"))
 from disco import guardar_json  # noqa: E402
+from idioma import en_espanol, idioma_de  # noqa: E402
 from momentos import errores_mojibake, roto, titulo_portada  # noqa: E402
 from pistas import a_public, duracion_wav  # noqa: E402
 PY = [sys.executable, "-B", "-X", "utf8"]
@@ -243,6 +244,7 @@ def lanzar_portada(m: dict, horizontal: bool) -> subprocess.Popen | None:
            f"big and doing what surprises. {adjuntas}")
     salida = RAIZ / "portada" / "ia.png"
     cmd = PY + [str(BASE / "portada_ia.py"), con, str(salida), "--titulo", texto, "--estilo", estilo, "--que", que,
+                "--idioma", idioma_de(m),
                 *[x for r in refs for x in ("--ref", str(r))], *(["--horizontal"] if horizontal else [])]
     salida.parent.mkdir(exist_ok=True)
     log = open(salida.parent / "ia.log", "w", encoding="utf-8")
@@ -398,9 +400,10 @@ def comprobar(m: dict, dichas: list[str], donde: str) -> list[str]:
     fotos = sum(1 for mo in momentos if (mo.get("tarjeta") or {}).get("tipo") == "imagen")
     # Lo que el modelo puede decir y no dice: el SMS falso de la paquetería salió como una alerta roja todo el video, sin el
     # mensaje que explica la estafa; la tía de los dedos salió de persona cualquiera.
+    mensaje = r"\b(messages?|sms|whatsapp|notifications?|texts?|texted)\b" if m.get("idioma") == "en" else r"mensaje|sms|whatsapp|notificaci|texto"
     for nombre, c in cosas.items():
         props = c.get("props") or {}
-        if c.get("modelo") == "celular" and not props.get("mensaje") and not props.get("pantalla") and re.search(r"mensaje|sms|whatsapp|notificaci|texto", " ".join(dichas).lower()):
+        if c.get("modelo") == "celular" and not props.get("mensaje") and not props.get("pantalla") and re.search(mensaje, " ".join(dichas).lower()):
             errores.append(f"cosa «{nombre}»: el guion habla de un mensaje y el celular no lo enseña: escríbelo en `props.mensaje` (y `de`), "
                            "y la `alerta`, si va, después")
         if isinstance(props.get("mensaje"), str) and len(props["mensaje"]) > 14 and " " not in props["mensaje"]:
@@ -758,14 +761,23 @@ def main() -> None:
         m = json.loads((RAIZ / "momentos.json").read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
         sys.exit(f"✗ momentos.json no es JSON: {e}")
+    ingles = idioma_de(m) == "en"
+    if ingles and not (RAIZ / "src" / "idioma.ts").exists():
+        sys.exit("✗ Este proyecto es de antes del inglés y su plantilla escribe en español: haz otro con nuevo.py.")
     if errores := (comprobar(m, palabras_de(texto_del_guion()), "el guion") + sin_titular(m)
-                   + portada_titulo_mal(m)):
+                   + portada_titulo_mal(m) + (en_espanol(m, texto_del_guion()) if ingles else [])):
         sys.exit("✗ momentos.json:\n  " + "\n  ".join(errores))
     # El titular sale del guion, no de dónde haga la pausa la voz (sin_titular).
     m["titular"] = (m.get("titular") or "").strip() or gancho()
     mc = marca()
     if mc.get("cierre", {}).get("red", "ninguna") != "ninguna":
-        frase = mc["cierre"].get("frase", "")
+        frase = mc["cierre"].get("frase_en" if ingles else "frase", "")
+        if ingles and not frase:
+            from marca import del_proyecto
+            cual = del_proyecto(RAIZ)
+            sys.exit("✗ La marca no tiene frase de cierre en inglés. Propónsela al usuario, guárdala con marca.py guardar "
+                     "'{\"cierre\": {\"frase_en\": \"…\"}}'" + (f' --marca "{cual}"' if cual else "")
+                     + " desde la carpeta de la card y ponla al final de guion.md (INGLES.md).")
         if busca(palabras_de(texto_del_guion()), frase, 1) < 0:
             sys.exit(f"✗ El guion no termina con la frase de la marca: «{frase}»")
         m["cierre"] = " ".join(frase.split()[:3])

@@ -2,6 +2,7 @@
 // la flecha. Todas toman los colores del tema del capítulo (TemaContexto, lo pone Video.tsx).
 import React, { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { AbsoluteFill, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { numero } from "../idioma";
 import { ALTO, ANCHO, COLORES, LETRA, ROJO, Tema, ZONA } from "../tema";
 
 export const TemaContexto = createContext<Tema>("oscuro");
@@ -102,7 +103,7 @@ export const Contador: React.FC<{
 }> = ({ de, a, desde, hasta, decimales = 0, prefijo = "", sufijo = "", style }) => {
   const f = useCurrentFrame();
   const v = interpolate(f, [desde, hasta], [de, a], { ...sujeta, easing: Easing.out(Easing.cubic) });
-  const texto = v.toLocaleString("es-419", { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
+  const texto = numero(v, decimales);
   return <span style={{ fontVariantNumeric: "tabular-nums", ...style }}>{prefijo + texto + sufijo}</span>;
 };
 

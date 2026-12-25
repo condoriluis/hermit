@@ -3,6 +3,7 @@
 // cada paso que trae `cuenta`, y entra con el primero.
 import React from "react";
 import { Easing, interpolate, useCurrentFrame } from "remotion";
+import { numero } from "../idioma";
 import { ANCHO, LETRA, MONO, PALETA, SIGNIFICA, ZONA } from "../tema";
 import { CUENTAS, DESDE_CIERRE, enTramos, GUION, TRAMOS_CIFRA } from "./guion";
 import { TITULAR } from "./Titular";
@@ -22,7 +23,7 @@ export const ContadorVivo: React.FC = () => {
   // Con una cifra en pantalla se esconde: dos números a la vez no se leen (guion.ts, `TRAMOS_CIFRA`).
   const entra = interpolate(f, [entraEn, entraEn + 8], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) * (1 - enTramos(TRAMOS_CIFRA, f));
   const color = c.color ? ((SIGNIFICA as Record<string, string>)[c.color] ?? c.color) : PALETA.luz;
-  const texto = valor.toLocaleString("es-419", { minimumFractionDigits: c.decimales ?? 0, maximumFractionDigits: c.decimales ?? 0 });
+  const texto = numero(valor, c.decimales);
   return (
     <div style={{ position: "absolute", left: 0, right: 0, top: ZONA.escena.arriba + 6, textAlign: "center", opacity: entra, marginLeft: 2 * ZONA.texto.x - ANCHO }}>
       <div style={{ fontFamily: LETRA, fontWeight: 800, fontSize: 30, letterSpacing: "0.18em", color: "#ffffff", opacity: 0.7, textTransform: "uppercase" }}>{c.nota}</div>

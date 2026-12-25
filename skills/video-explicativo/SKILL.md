@@ -16,6 +16,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 
 ## Lo que el usuario pidió y no se negocia
 
+- **El idioma del video**: con la línea `Idioma: inglés (en)`, lee antes [`INGLES.md`](INGLES.md) (qué lo sigue, en
+  [`IDIOMA.md`](../video-base/IDIOMA.md)). Sin ella, en español, como todo lo de aquí.
 - **Cada dato es verdadero**, de su fuente primaria, con fecha de corte. Al video solo van cifras primarias o de medios
   serios; una dudosa no se dice.
 - **La voz la graba el usuario**, o la generas tú con el proveedor de la línea `Voz:` si el mensaje la trae (AI Studio,

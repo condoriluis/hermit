@@ -14,6 +14,8 @@ noviembre, tres voces, ~3 min).
   seis por ciento» → `96%=noventa_y_seis_por_ciento`, «dos mil quince» → `2015=dos_mil_quince`, «setecientos mil» →
   `700,000=setecientos_mil`. Del 0 al 9 sin unidad se quedan en letra. Las horas («siete cuarenta») no las toca.
 - Las comillas rectas pasan a «».
+- Con `"idioma": "en"` en momentos.json, lo mismo con las palabras del inglés: las cifras (cifras_ingles.py), dónde se parte
+  un renglón y las comillas “ ”.
 
 No marca nada: las negritas (`*palabra*`), la caja (`[palabra]`, una por frase) y los íconos (`{Icono}palabra`) los
 pone quien lo revisa, y también parte distinto un renglón que quede mal. No pisa un subtitulos.txt que ya existe
@@ -24,6 +26,10 @@ import re
 import sys
 import unicodedata
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cifras_ingles  # noqa: E402
+from idioma import en_ingles  # noqa: E402
 
 LARGO = 34
 # Palabras por segundo de la voz ya acelerada: 3.26 a 3.54 en los cuatro videos con AI Studio del 29 de octubre y el 3
@@ -47,6 +53,14 @@ CORTE_ANTES = {"y", "que", "pero", "para", "porque", "cuando", "como", "con", "e
 # Después de estas no se corta: dejarían colgando lo que sigue («antes se / filtraron», «con tu / compañía»).
 NO_CORTE_DESPUES = {"se", "me", "te", "le", "les", "lo", "la", "los", "las", "nos", "el", "un", "una", "unos", "unas",
                     "su", "sus", "mi", "mis", "tu", "tus", "de", "del", "a", "al", "y", "que", "en", "por", "con", "no"}
+
+CORTE_ANTES_EN = {"and", "that", "but", "for", "because", "when", "as", "with", "in", "without", "until", "since", "where",
+                  "while", "although", "if", "or", "so", "which", "who", "than", "to", "from", "before", "after"}
+NO_CORTE_DESPUES_EN = {"a", "an", "the", "my", "your", "his", "her", "its", "our", "their", "this", "these", "those", "of",
+                       "to", "in", "on", "at", "by", "for", "with", "from", "and", "or", "not", "no", "is", "are", "was",
+                       "were", "i", "you", "he", "she", "it", "we", "they", "very"}
+# Donde acaba una frase en inglés: no en «U.S. law» ni en «Dr. Smith», que llevan punto y mayúscula después.
+FIN_FRASE_EN = re.compile(r"""(?:(?<=[.?!])|(?<=[.?!]”))(?<!\b[A-Z]\.)(?<!\bDr\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bMrs\.)(?<!\bSt\.)\s+(?=[“A-Z0-9$])""")
 
 
 def plano(p: str) -> str:
@@ -157,7 +171,7 @@ def visible(renglon: str) -> int:
     return sum(len(p.split("=")[0].replace("_", " ")) + 1 for p in renglon.split()) - 1
 
 
-def partir(fichas: list[str]) -> list[list[str]]:
+def partir(fichas: list[str], corte_antes: set[str] = CORTE_ANTES, no_corte_despues: set[str] = NO_CORTE_DESPUES) -> list[list[str]]:
     """Parte una frase en renglones de LARGO letras como mucho, por una coma o antes de una palabra de enlace, lo más
     cerca de la mitad."""
     if visible(" ".join(fichas)) <= LARGO or len(fichas) < 2:
@@ -168,15 +182,15 @@ def partir(fichas: list[str]) -> list[list[str]]:
         izq = visible(" ".join(fichas[:k]))
         if fichas[k - 1].endswith((",", ":", ";")):
             peso = 0
-        elif plano(fichas[k - 1]) in NO_CORTE_DESPUES:
+        elif plano(fichas[k - 1]) in no_corte_despues:
             peso = 40
-        elif plano(fichas[k]) in CORTE_ANTES:
+        elif plano(fichas[k]) in corte_antes:
             peso = 6
         else:
             peso = 14
         mejores.append((abs(izq - mitad) + peso, k))
     _, k = min(mejores)
-    return partir(fichas[:k]) + partir(fichas[k:])
+    return partir(fichas[:k], corte_antes, no_corte_despues) + partir(fichas[k:], corte_antes, no_corte_despues)
 
 
 def main() -> None:
@@ -187,7 +201,9 @@ def main() -> None:
     lineas = (raiz / "guion.md").read_text(encoding="utf-8").splitlines()
     texto = " ".join(l.strip() for l in lineas if l.strip() and not l.startswith("#")
                      and not re.match(r"^(Corte de datos|Datos al)", l.strip()))
-    palabras = len(re.findall(r"\w+", texto))
+    ingles = en_ingles(raiz)
+    # «don't» es una palabra, no dos.
+    palabras = len(texto.split() if ingles else re.findall(r"\w+", texto))
     segundos = palabras / POR_SEGUNDO
     print(f"Guion: {palabras} palabras, unos {segundos:.0f} s de voz.")
     if "--dura" in a:
@@ -198,13 +214,13 @@ def main() -> None:
                      "Ajusta guion.md y vuelve a correrlo antes de pedir la voz.")
     if salida.exists() and "--pisa" not in a:
         sys.exit("Ya hay subtitulos.txt: con --pisa lo rehace desde el guion.")
-    # Las comillas rectas, de dos en dos, pasan a «».
-    texto = re.sub(r'"([^"]*)"', r"«\1»", texto)
-    frases = re.findall(r"[^.?!]+[.?!]+»?|[^.?!]+$", texto)
+    # Las comillas rectas, de dos en dos, pasan a «» (o a “ ” en inglés).
+    texto = re.sub(r'"([^"]*)"', r"“\1”" if ingles else r"«\1»", texto)
+    frases = FIN_FRASE_EN.split(texto) if ingles else re.findall(r"[^.?!]+[.?!]+»?|[^.?!]+$", texto)
     renglones = []
     for f in frases:
-        fichas = cifras(f.split())
-        renglones += [" ".join(r) for r in partir(fichas)]
+        partidas = partir(cifras_ingles.cifras(f.split()), CORTE_ANTES_EN, NO_CORTE_DESPUES_EN) if ingles else partir(cifras(f.split()))
+        renglones += [" ".join(r) for r in partidas]
     salida.write_text(CABECERA + "\n" + "\n".join(renglones) + "\n", encoding="utf-8", newline="\n")
     print(f"{len(renglones)} renglones en {salida.name}. Ahora márcalos: *negrita*, [caja] (una por frase) y {{Icono}}.")
 

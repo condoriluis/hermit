@@ -6,6 +6,7 @@ import React, { useEffect, useState } from "react";
 import { AbsoluteFill, Audio, continueRender, delayRender, Easing, interpolate, staticFile, useCurrentFrame } from "remotion";
 import { temaEn } from "./capitulos";
 import { CAPITULOS, PERSONAJE } from "./escenas";
+import { LANG } from "./idioma";
 import { CON_PERSONAJE } from "./marca";
 import { Sonidos } from "./director/Escena";
 import { TRAMOS_ESCENA } from "./director/guion";
@@ -69,7 +70,7 @@ const Cuadro: React.FC = () => {
   const entrada = entradaEn(f, ed);
   const borroso = Math.max(t.borroso, entrada?.tipo === "desenfoque" ? 1 - entrada.k : 0);
   return (
-    <AbsoluteFill style={{ backgroundColor: fondo }}>
+    <AbsoluteFill lang={LANG} style={{ backgroundColor: fondo }}>
       <AbsoluteFill style={{ filter: borroso ? `blur(${borroso * 14}px)` : undefined }}>
         <CamaraContexto.Provider value={camara}>
           <AbsoluteFill style={{ filter: barrido ? `blur(${barrido}px)` : undefined }}>
