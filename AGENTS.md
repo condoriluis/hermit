@@ -49,7 +49,8 @@ Ahí están los repos, los comandos y cómo verificar cada despliegue. Si algo v
   fin va con `steps()`: suave, gasta CPU siempre.
 - La paleta es la de Hermit (variables en `web/src/tokens.css`); no inventes colores. La excepción son los logos de otras
   marcas (`web/src/Logos.tsx`). El logo es `web/public/icon.svg`. Los iconos son de trazo (`web/src/Iconos.tsx`), nunca emojis.
-- La interfaz y los comentarios van en español.
+- La interfaz va en español y en inglés (`docs/agents/idiomas.md`). El código, los comentarios y lo que lee el agente, en
+  español.
 - Las skills viven en `skills/`. Hermit dev las lee de ahí (su Claude usa `data/claude`); `~/.claude/skills` es de la
   Hermit instalada, como en la compu de cualquier cliente. En los scripts, las demás skills se buscan en `HERMIT_SKILLS`.
   Mejorar una skill es editar su carpeta y hacer commit en este repo.

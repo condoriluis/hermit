@@ -1,10 +1,12 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { mmss } from '../../shared/formato'
-import { CATEGORIA_GENERAL, pesoCategoria } from '../../shared/tipos-musica'
+import { CATEGORIA_GENERAL, nombreCategoria, ordenCategoria } from '../../shared/tipos-musica'
 import { api } from './api'
 import { sinTildes } from './AppBase'
 import { Icono } from './Iconos'
+import { useIdioma, useTextos } from './idioma'
+import { textos } from './textos'
 
 /**
  * La biblioteca de música de `data/musica/` como lista: cargarla (`usePistasMusica`), buscar sin importar mayúsculas
@@ -28,7 +30,7 @@ export function usePistasMusica() {
           setPistas(r.pistas)
           setError('')
         })
-        .catch((e) => setError(mensaje(e, 'No pude leer la biblioteca.'))),
+        .catch((e) => setError(mensaje(e, textos('medios').lista.noSeLeyo))),
     []
   )
   useEffect(() => {
@@ -37,10 +39,7 @@ export function usePistasMusica() {
   return { pistas, error, setError, cargar }
 }
 
-/** El orden de las categorías: las de siempre primero, luego por nombre. */
-const ordenCategoria = (a: string, b: string) => pesoCategoria(a) - pesoCategoria(b) || a.localeCompare(b, 'es')
-
-/** Las categorías que ya hay, para sugerirlas al escribir una. */
+/** Las categorías que ya hay (la palabra que se guarda), para sugerirlas al escribir una. */
 export const categoriasDe = (pistas: Pista[] | null): string[] =>
   [...new Set((pistas ?? []).map((p) => p.categoria?.trim() || CATEGORIA_GENERAL))].sort(ordenCategoria)
 
@@ -52,14 +51,15 @@ export function BuscaMusica(props: {
   total: number
   placeholder?: string
 }) {
+  const t = useTextos('medios').lista
   const campo = useRef<HTMLInputElement>(null)
   return (
-    <label className="musica-busca" title="Buscar por nombre, formato o categoría">
+    <label className="musica-busca" title={t.buscaAyuda}>
       <Icono de="buscar" />
       <input
         ref={campo}
-        placeholder={props.placeholder ?? 'Buscar pista'}
-        aria-label={props.placeholder ?? 'Buscar una pista'}
+        placeholder={props.placeholder ?? t.buscarPista}
+        aria-label={props.placeholder ?? t.buscarUnaPista}
         value={props.valor}
         onChange={(e) => props.onCambio(e.target.value)}
         onKeyDown={(e) => {
@@ -73,8 +73,8 @@ export function BuscaMusica(props: {
         <button
           type="button"
           className="musica-busca-x"
-          title="Limpiar la búsqueda"
-          aria-label="Limpiar la búsqueda"
+          title={t.limpiar}
+          aria-label={t.limpiar}
           onClick={() => {
             props.onCambio('')
             campo.current?.focus()
@@ -84,7 +84,7 @@ export function BuscaMusica(props: {
         </button>
       ) : (
         <span className="musica-busca-n">
-          {props.visibles === props.total ? '' : `${props.visibles} de ${props.total}`}
+          {props.visibles === props.total ? '' : t.cuantas(props.visibles, props.total)}
         </span>
       )}
     </label>
@@ -101,7 +101,10 @@ export function ListaMusica(props: {
   fila(p: Pista): ReactNode
   vacia: ReactNode
 }) {
+  const t = useTextos('medios').lista
+  const idioma = useIdioma()
   const visibles = useFiltradas(props.pistas, props.busca)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: el orden es el de los nombres, que cambian con el idioma
   const grupos = useMemo(() => {
     const por = new Map<string, Pista[]>()
     for (const p of visibles) {
@@ -109,19 +112,15 @@ export function ListaMusica(props: {
       por.set(c, [...(por.get(c) ?? []), p])
     }
     return [...por.entries()].sort(([a], [b]) => ordenCategoria(a, b))
-  }, [visibles])
-  if (!props.pistas) return <p className="muted small">Buscando la biblioteca…</p>
+  }, [visibles, idioma])
+  if (!props.pistas) return <p className="muted small">{t.buscando}</p>
   if (!visibles.length)
-    return props.busca.trim() ? (
-      <p className="muted small">Ninguna pista coincide con «{props.busca.trim()}».</p>
-    ) : (
-      props.vacia
-    )
+    return props.busca.trim() ? <p className="muted small">{t.ninguna(props.busca.trim())}</p> : props.vacia
   return (
     <>
       {grupos.map(([categoria, lista]) => (
         <div key={categoria} className="musica-seccion">
-          <div className="musica-cat">{categoria}</div>
+          <div className="musica-cat">{nombreCategoria(categoria)}</div>
           {lista.map((p) => props.fila(p))}
         </div>
       ))}
@@ -129,11 +128,15 @@ export function ListaMusica(props: {
   )
 }
 
-/** Las pistas que coinciden con `busca`, sin importar mayúsculas ni tildes. */
+/** Las pistas que coinciden con `busca`, sin importar mayúsculas ni tildes. La categoría se busca como se ve. */
 export function useFiltradas(pistas: Pista[] | null, busca: string): Pista[] {
+  const idioma = useIdioma()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: el nombre de la categoría cambia con el idioma
   return useMemo(() => {
     const q = sinTildes(busca.trim())
     if (!q) return pistas ?? []
-    return (pistas ?? []).filter((p) => sinTildes(`${p.titulo} ${p.nombre} ${p.categoria ?? ''}`).includes(q))
-  }, [pistas, busca])
+    return (pistas ?? []).filter((p) =>
+      sinTildes(`${p.titulo} ${p.nombre} ${nombreCategoria(p.categoria ?? '')}`).includes(q)
+    )
+  }, [pistas, busca, idioma])
 }

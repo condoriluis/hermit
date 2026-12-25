@@ -6,17 +6,20 @@ import { after, before, beforeEach, test } from 'node:test'
 import { build } from 'esbuild'
 import type { Browser } from 'playwright-core'
 import type { ContextoEstudio } from '../../shared/contexto-estudio.ts'
+import type * as Idiomas from '../../shared/idioma.ts'
 import { chromiumDelSistema } from '../../server/chromium.ts'
 import type * as Contexto from './contexto-estudio.ts'
 import type * as Mandar from './mandar.ts'
 import { componentes } from './react-de-prueba'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
  * Un mensaje, su referencia y lo editado no se pierden nunca (issue 499): ni con un 409, ni sin red, ni con dos clics, ni
  * al cambiar de hilo mientras se manda. Arriba, `mandar.ts` solo; abajo, un hilo del estudio de verdad en Chromium.
  */
-const m = await componentes<typeof Contexto & typeof Mandar>(
-  `export * from './contexto-estudio'
+const m = await componentes<typeof Contexto & typeof Mandar & Pick<typeof Idiomas, 'ponerIdioma'>>(
+  `export { ponerIdioma } from '../../shared/idioma'
+   export * from './contexto-estudio'
    export * from './mandar'`,
   /^\.\/Iconos$/
 )
@@ -148,6 +151,18 @@ test('si no se pudo guardar, no se manda nada, se dice, y la referencia sigue', 
   assert.equal(m.referenciaDe('s'), TRAMO)
 })
 
+test('en inglés, lo que no se pudo guardar se dice en inglés, y al agente le llega lo mismo', async (t) => {
+  t.after(() => m.ponerIdioma('es-419'))
+  let guarda = true
+  estudio({ leer: () => CLIP, guardar: async () => guarda })
+  await m.mandar('s', { text: 'hola' })
+  m.ponerIdioma('en')
+  await m.mandar('s', { text: 'hola' })
+  assert.equal(JSON.stringify(pedidos[1].cuerpo), JSON.stringify(pedidos[0].cuerpo))
+  guarda = false
+  await assert.rejects(m.mandar('s', { text: 'hola' }), /^Error: Couldn’t save your edits to the video/)
+})
+
 test('al cambiar de hilo mientras se guarda, sale con lo que se veía al pulsar y la referencia de ese hilo', async () => {
   const { p, abrir } = puerta<boolean>()
   const salir = estudio({ leer: () => CLIP, guardar: () => p })
@@ -263,7 +278,7 @@ type Respuesta = { status?: number; json: object } | 'cortar'
 /** Un hilo abierto. Cada `/send` espera a que la prueba lo conteste. */
 async function abrir(events: object[] = [], extra: object = {}, etapas?: object) {
   const p = await (await navegador.newContext({ viewport: { width: 1280, height: 800 } })).newPage()
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   const envios: { url: string; cuerpo: Pedido['cuerpo']; contestar(r?: Respuesta): Promise<void> }[] = []
   await p.route('**/*', async (r) => {
     const { pathname } = new URL(r.request().url())
@@ -303,7 +318,7 @@ async function abrir(events: object[] = [], extra: object = {}, etapas?: object)
 }
 const CAMPO = '.composer [role="textbox"]'
 async function assertPronto(f: () => boolean | Promise<boolean>, que: string) {
-  const fin = Date.now() + 8000
+  const fin = Date.now() + ESPERA
   while (!(await f())) {
     if (Date.now() > fin) assert.fail(`no llegó: ${que}`)
     await new Promise((r) => setTimeout(r, 10))

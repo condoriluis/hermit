@@ -196,8 +196,9 @@ test('deshacer no pisa un archivo que ocupó su sitio: lo apartado sigue apartad
 
 test('el nombre: sin espacios de más; vacío o demasiado largo, no', () => {
   assert.equal(limpiarNombre('  Mi   foto  '), 'Mi foto')
-  assert.deepEqual(limpiarNombre('   '), { error: 'Escribe un nombre.' })
-  assert.deepEqual(limpiarNombre(42), { error: 'Escribe un nombre.' })
+  const vacio = { error: 'Escribe un nombre.', clave: 'imagenes.sinNombre' }
+  assert.deepEqual(limpiarNombre('   '), vacio)
+  assert.deepEqual(limpiarNombre(42), vacio)
   assert.equal(limpiarNombre('a'.repeat(NOMBRE_MAXIMO)), 'a'.repeat(NOMBRE_MAXIMO))
   assert.match((limpiarNombre('a'.repeat(NOMBRE_MAXIMO + 1)) as { error: string }).error, /120/)
 })

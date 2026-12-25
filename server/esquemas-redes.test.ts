@@ -201,12 +201,12 @@ test('redes: el estilo, el ritmo y la cola pasan como los mandan «Mis videos» 
   const guardado = await enviar(api, '/api/redes/ritmo', ritmo)
   assert.equal(guardado.status, 200)
   assert.deepEqual(guardado.datos.ritmo, ritmo)
-  const otro = { status: 404, datos: { error: 'Ese destino no existe.' } }
+  const otro = { status: 404, datos: { error: 'Ese destino no existe.', clave: 'redes.destinoNoExiste' } }
   assert.deepEqual(await enviar(api, '/api/redes/ritmo', { ...ritmo, d: 'facebook:9', posts: true }), otro)
   assert.equal((await enviar(api, '/api/redes/reacomodar', {})).datos.movidas, 0)
   assert.deepEqual(await enviar(api, '/api/redes/reacomodar', { d: 'tiktok:c9' }), otro)
 
-  const sinEstilo = { status: 404, datos: { error: 'No existe ese estilo' } }
+  const sinEstilo = { status: 404, datos: { error: 'No existe ese estilo', clave: 'redes.estiloNoExiste' } }
   assert.deepEqual(await enviar(api, '/api/redes/borradores', { cardId: 'otro', rutas: ['/v/a.mp4'] }), sinEstilo)
   const borrador = { ruta: '/v/a.mp4', texto: 'Un texto', tags: ['IA'], destinos: ['tiktok:principal'] }
   assert.deepEqual(await enviar(api, '/api/redes/programar', { cardId: 'otro', borradores: [borrador] }), sinEstilo)
@@ -224,11 +224,11 @@ test('redes: el estilo, el ritmo y la cola pasan como los mandan «Mis videos» 
     for (const orden of ['reintentar', 'quitar'])
       assert.deepEqual(await enviar(api, `/api/redes/${orden}`, cuerpo), {
         status: 404,
-        datos: { error: 'Ese video no está en la cola ni falló' }
+        datos: { error: 'Ese video no está en la cola ni falló', clave: 'redes.noEnCola' }
       })
     assert.deepEqual(await enviar(api, '/api/redes/deshacer', cuerpo), {
       status: 404,
-      datos: { error: 'Ese video no está descartado' }
+      datos: { error: 'Ese video no está descartado', clave: 'redes.noDescartado' }
     })
   }
 })
@@ -272,7 +272,10 @@ function youtubeDePrueba(t: TestContext, conectado = false) {
   return { api: yt.api, valores: c.valores }
 }
 
-const NO_ES_VIDEO = { status: 400, datos: { error: 'Este archivo no es un video terminado de Hermit.' } }
+const NO_ES_VIDEO = {
+  status: 400,
+  datos: { error: 'Este archivo no es un video terminado de Hermit.', clave: 'youtube.noEsVideo' }
+}
 /** Un borrador como lo guarda «Programar en YouTube» (`YoutubeProgramar.tsx`). */
 const BORRADOR_YT = {
   cardId: 'estilo',
@@ -345,7 +348,7 @@ test('youtube: cada ruta recibe lo que manda su pantalla y contesta lo de siempr
   const subida = { ...video, titulo: 'T', descripcion: 'D', privacidad: 'private', infantil: false, sintetico: false }
   assert.deepEqual(await enviar(api, '/api/youtube/subida', subida), {
     status: 404,
-    datos: { error: 'Este archivo no es un video terminado de Hermit.' }
+    datos: { error: 'Este archivo no es un video terminado de Hermit.', clave: 'youtube.noEsVideo' }
   })
 })
 

@@ -1,14 +1,17 @@
+import type { Dicho } from '../errores.ts'
+
 /**
  * `GET /api/requisitos`: algo que las skills necesitan fuera de Hermit (FFmpeg, Python…). `detalle` es la versión que se
  * encontró o lo que falta; `aMano`, cómo conseguirlo cuando Hermit no lo puede instalar.
  */
-export interface Requisito {
+export interface Requisito extends Dicho {
   id: string
   nombre: string
   para: string
   listo: boolean
   /** Lo que se encontró (la versión) o lo que falta; mientras se instala, en qué va («Bajando torch (3,4 GB)»). */
   detalle?: string
+  detalleDicho?: Dicho
   instalable: boolean
   aMano?: string
   /** Sin ella todo funciona, peor (la cuenta de ChatGPT): no cuenta como algo que falta. */
@@ -102,7 +105,7 @@ export interface Espacio {
 export type MotorVoz = 'whisper' | 'parakeet' | 'parakeet-solo'
 
 /** Opciones → Tu equipo (`server/equipo.ts`): qué tiene esta computadora y cuánto tarda cada cosa en ella. */
-export interface Equipo {
+export interface Equipo extends Dicho {
   procesador: string
   hilos: number
   /** Bytes. */
@@ -142,7 +145,7 @@ export interface Equipo {
    * Si hay algo que la haría más rápida: Parakeet en una sin NVIDIA que aún transcribe con Whisper. Lo ofrece el aviso
    * del hilo nuevo; `estado`, `paso` y `error`, mientras se baja y si falló.
    */
-  mejora?: { estado?: 'instalando' | 'esperando'; paso?: string; error?: string }
+  mejora?: Dicho & { estado?: 'instalando' | 'esperando'; paso?: string; pasoDicho?: Dicho; error?: string }
   midiendo: boolean
   /** Por qué no se pudo medir la última vez. */
   error?: string

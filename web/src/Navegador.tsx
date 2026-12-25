@@ -10,8 +10,10 @@ import {
 } from 'react'
 import { type EstadoNavegador, NAVEGADOR_REDES, type PantallaNavegador } from '../../shared/types'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import { arrastrarBorde, colocarPantalla, type Lugar, limitar, PANTALLAS } from './navegador-medidas'
 import { recordado, recordar } from './recordado'
+import { textos } from './textos'
 import './Navegador.css'
 
 /**
@@ -182,6 +184,7 @@ const usePantalla = (id: string) => useSyncExternalStore(suscribir, () => pantal
  * así que solo cuenta como «usándola» mientras trabaja.
  */
 export function BotonNavegador({ hilo, trabajando }: { hilo: string; trabajando: boolean }) {
+  const t = useTextos('electron')
   const abierto = useNavegadorAbierto(hilo)
   const estado = useEstado(hilo)
   const agente = trabajando && estado?.agente
@@ -189,14 +192,8 @@ export function BotonNavegador({ hilo, trabajando }: { hilo: string; trabajando:
   return (
     <button
       className={`boton-navegador${abierto ? ' on' : ''}${agente ? ' agente' : ''}`}
-      title={
-        abierto
-          ? 'Esconder el navegador'
-          : agente
-            ? 'El agente está usando el navegador: míralo'
-            : 'Ver el navegador del hilo'
-      }
-      aria-label="Navegador del hilo"
+      title={abierto ? t.esconder : agente ? t.agenteLoUsa : t.ver}
+      aria-label={t.navegador}
       aria-pressed={abierto}
       onClick={() => abrirNavegador(hilo, !abierto)}
     >
@@ -231,6 +228,7 @@ function tapado(caja: HTMLElement, r: DOMRect) {
 
 /** El panel: sus pestañas, su barra y, debajo, la caja donde la ventana pone la página de la pestaña. */
 export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando: boolean }) {
+  const t = useTextos('electron')
   const { ids, activa } = usePestanas(hilo)
   const redes = esHiloRedes(hilo)
   const e = useEstado(activa)
@@ -392,10 +390,10 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
   return (
     <section
       className={`navegador${e?.cargando ? ' cargando' : ''}${lleno ? ' navegador-lleno' : ''}`}
-      aria-label="Navegador del hilo"
+      aria-label={t.navegador}
       style={anchoPanel ? ({ '--navegador-ancho': `${anchoPanel}px` } as CSSProperties) : undefined}
     >
-      <div className="navegador-borde" title="Arrastra para cambiar el ancho" onPointerDown={tirarPanel} />
+      <div className="navegador-borde" title={t.arrastraAncho} onPointerDown={tirarPanel} />
       {ids.length > 1 && (
         <div className="navegador-pestanas" role="tablist">
           {ids.map((id) => (
@@ -410,16 +408,21 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
         </div>
       )}
       <div className="navegador-barra">
-        <button className="navegador-boton" disabled={!e?.atras} title="Atrás" onClick={() => hacer('atras')}>
+        <button className="navegador-boton" disabled={!e?.atras} title={t.atras} onClick={() => hacer('atras')}>
           <Icono de="izquierda" />
         </button>
-        <button className="navegador-boton" disabled={!e?.adelante} title="Adelante" onClick={() => hacer('adelante')}>
+        <button
+          className="navegador-boton"
+          disabled={!e?.adelante}
+          title={t.adelante}
+          onClick={() => hacer('adelante')}
+        >
           <Icono de="flecha" />
         </button>
         <button
           className="navegador-boton"
           disabled={!e?.url}
-          title={e?.cargando ? 'Detener' : 'Recargar (Mayús+clic: sin caché)'}
+          title={e?.cargando ? t.detener : t.recargar}
           onClick={(ev) => hacer(e?.cargando ? 'parar' : ev.shiftKey ? 'recargarSinCache' : 'recargar')}
         >
           <Icono de={e?.cargando ? 'cerrar' : 'recargar'} />
@@ -428,9 +431,9 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
           <input
             ref={direccionEl}
             value={escrito ?? e?.url ?? ''}
-            placeholder="Escribe una dirección o busca en Google"
+            placeholder={t.escribeDireccion}
             spellCheck={false}
-            aria-label="Dirección"
+            aria-label={t.direccion}
             title={e?.titulo || undefined}
             onChange={(ev) => setEscrito(ev.target.value)}
             onFocus={(ev) => ev.target.select()}
@@ -439,21 +442,18 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
           />
         </form>
         {e?.agente && trabajando && (
-          <span
-            className="navegador-agente"
-            title="El agente está usando esta página. Puedes mirarla y usarla a la vez."
-          >
-            Agente
+          <span className="navegador-agente" title={t.agenteAyuda}>
+            {t.agente}
           </span>
         )}
         {!redes && (
           <>
-            <button className="navegador-boton" title="Nueva pestaña" onClick={() => nuevaPestana(hilo)}>
+            <button className="navegador-boton" title={t.nuevaPestana} onClick={() => nuevaPestana(hilo)}>
               <Icono de="mas" />
             </button>
             <button
               className={`navegador-boton${conFila ? ' on' : ''}`}
-              title={conFila ? 'Volver al tamaño del panel' : 'Tamaño de la página y zoom'}
+              title={conFila ? t.tamanoDelPanel : t.tamanoYZoom}
               aria-pressed={conFila}
               onClick={() => (conFila ? (setFila(false), ponerPantalla(activa, null)) : setFila(true))}
             >
@@ -461,22 +461,17 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
             </button>
           </>
         )}
-        <button
-          className="navegador-boton"
-          disabled={!e?.url}
-          title="Abrir en tu navegador"
-          onClick={() => hacer('fuera')}
-        >
+        <button className="navegador-boton" disabled={!e?.url} title={t.abrirFuera} onClick={() => hacer('fuera')}>
           <Icono de="fuera" />
         </button>
         <button
           className={`navegador-boton${lleno ? ' on' : ''}`}
-          title={lleno ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
+          title={lleno ? t.salirDeCompleta : t.pantallaCompleta}
           onClick={() => setLleno(!lleno)}
         >
           <Icono de={lleno ? 'restaurar' : 'maximizar'} />
         </button>
-        <button className="navegador-boton" title="Esconder el navegador" onClick={() => abrirNavegador(hilo, false)}>
+        <button className="navegador-boton" title={t.esconder} onClick={() => abrirNavegador(hilo, false)}>
           <Icono de="cerrar" />
         </button>
       </div>
@@ -484,7 +479,7 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
         <div className="navegador-fila">
           {PANTALLAS.map((o) => (
             <button
-              key={o.nombre}
+              key={o.id}
               className={`navegador-chip${o.pantalla?.ancho === pantalla?.ancho && o.pantalla?.alto === pantalla?.alto ? ' on' : ''}`}
               onClick={() => ponerPantalla(activa, o.pantalla)}
             >
@@ -492,31 +487,31 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
             </button>
           ))}
           <span className="navegador-medida">
-            <CampoTamano nombre="Ancho" valor={pantalla?.ancho} onCambio={(t) => escribirTamano('ancho', t)} />
+            <CampoTamano nombre={t.ancho} valor={pantalla?.ancho} onCambio={(x) => escribirTamano('ancho', x)} />
             <span className="muted">×</span>
-            <CampoTamano nombre="Alto" valor={pantalla?.alto} onCambio={(t) => escribirTamano('alto', t)} />
+            <CampoTamano nombre={t.alto} valor={pantalla?.alto} onCambio={(x) => escribirTamano('alto', x)} />
             <button
               className="navegador-boton"
               disabled={!pantalla}
-              title="Girar"
+              title={t.girar}
               onClick={() => pantalla && ponerPantalla(activa, { ancho: pantalla.alto, alto: pantalla.ancho })}
             >
               <Icono de="reabrir" />
             </button>
           </span>
           <span className="navegador-zoom">
-            <button className="navegador-boton" disabled={!e?.url} title="Alejar" onClick={() => hacer('alejar')}>
+            <button className="navegador-boton" disabled={!e?.url} title={t.alejar} onClick={() => hacer('alejar')}>
               <Icono de="alejar" />
             </button>
             <button
               className="navegador-chip"
               disabled={!e?.url}
-              title="Volver al 100 %"
+              title={t.zoomNormal}
               onClick={() => hacer('zoomNormal')}
             >
-              {Math.round((e?.zoom ?? 1) * 100)} %
+              {t.porcentaje(Math.round((e?.zoom ?? 1) * 100))}
             </button>
-            <button className="navegador-boton" disabled={!e?.url} title="Acercar" onClick={() => hacer('acercar')}>
+            <button className="navegador-boton" disabled={!e?.url} title={t.acercar} onClick={() => hacer('acercar')}>
               <Icono de="acercar" />
             </button>
           </span>
@@ -541,30 +536,23 @@ export function PanelNavegador({ hilo, trabajando }: { hilo: string; trabajando:
         )}
         {e?.google ? (
           <div className="navegador-vacio">
-            <strong>Entra con Google en {e.google}</strong>
-            <span className="muted small">
-              Google no deja iniciar sesión dentro de una app. Se abrió una ventana de {e.google}: entra ahí con tu
-              cuenta y esta página sigue sola, ya con la sesión.
-            </span>
+            <strong>{t.entraConGoogle(e.google)}</strong>
+            <span className="muted small">{t.entraConGoogleAyuda(e.google)}</span>
           </div>
         ) : e?.error ? (
           <div className="navegador-vacio">
-            <strong>No se pudo abrir la página</strong>
+            <strong>{t.noSeAbrio}</strong>
             <span className="muted small">{e.error}</span>
             <button className="navegador-chip" onClick={() => hacer('recargar')}>
-              Reintentar
+              {textos('base').reintentar}
             </button>
           </div>
         ) : (
           !e?.url && (
             <div className="navegador-vacio">
               <Icono de="globo" />
-              <strong>{activa === hilo ? 'El navegador del hilo' : 'Pestaña nueva'}</strong>
-              <span className="muted small">
-                {activa === hilo
-                  ? 'Aquí se ve lo que abre el agente, mientras lo hace. También puedes escribir una dirección arriba: lo que inicies aquí, el agente lo tiene en todos los hilos.'
-                  : 'Escribe una dirección arriba. El agente trabaja en la primera pestaña; esta es tuya.'}
-              </span>
+              <strong>{activa === hilo ? t.vacio : t.pestanaVacia}</strong>
+              <span className="muted small">{activa === hilo ? t.vacioAyuda : t.pestanaVaciaAyuda}</span>
             </div>
           )
         )}
@@ -585,6 +573,7 @@ function Pestana({
   onElegir(): void
   onCerrar?(): void
 }) {
+  const t = useTextos('electron')
   const e = useEstado(id)
   // Muchos sitios anuncian un icono que no existe.
   const [roto, setRoto] = useState<string>()
@@ -596,10 +585,10 @@ function Pestana({
         ) : (
           <Icono de="globo" />
         )}
-        <span>{e?.titulo || 'Nueva pestaña'}</span>
+        <span>{e?.titulo || t.nuevaPestana}</span>
       </button>
       {onCerrar && (
-        <button className="navegador-pestana-cerrar" title="Cerrar pestaña" onClick={onCerrar}>
+        <button className="navegador-pestana-cerrar" title={t.cerrarPestana} onClick={onCerrar}>
           <Icono de="cerrar" />
         </button>
       )}

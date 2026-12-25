@@ -140,19 +140,24 @@ function pedir(metodo: string, ruta: string, cuerpo?: unknown): Promise<Respuest
     pedido.end(texto)
   })
 }
-const con = (status: number, error: string): Respuesta => ({ status, datos: { error } })
+/** Un error, y con `clave` el de una frase del área `exportar`. Lo que lee el agente va sin ella (`delAgente`). */
+const con = (status: number, error: string, clave?: string, ...datos: unknown[]): Respuesta => ({
+  status,
+  datos: { error, ...(clave ? { clave: `exportar.${clave}` } : {}), ...(datos.length ? { datos } : {}) }
+})
+const delAgente = ({ status, datos }: Respuesta) => con(status, (datos as { error: string }).error)
 const en = (proyecto: string, mas = '') => `?proyecto=${encodeURIComponent(proyecto)}${mas}`
 
 /* ---------- Quién atiende, y cuándo se lee el cuerpo ---------- */
 
-const SIN_CLIPS = con(404, 'Ese proyecto no tiene clips.')
-const HILO_404 = con(404, 'Ese hilo no tiene clips para recortar.')
-const HILO_403 = con(403, 'Ese hilo no tiene clips para recortar.')
-const FUERA_404 = con(404, 'Fuera de las carpetas de tus piezas')
-const FUERA_403 = con(403, 'Fuera de las carpetas de tus piezas')
+const SIN_CLIPS = con(404, 'Ese proyecto no tiene clips.', 'sinClips')
+const HILO_404 = con(404, 'Ese hilo no tiene clips para recortar.', 'hiloSinClips')
+const HILO_403 = con(403, 'Ese hilo no tiene clips para recortar.', 'hiloSinClips')
+const FUERA_404 = con(404, 'Fuera de las carpetas de tus piezas', 'fueraDeTusPiezas')
+const FUERA_403 = con(403, 'Fuera de las carpetas de tus piezas', 'fueraDeTusPiezas')
 const JSON_MAL = con(400, 'JSON inválido')
 const RECORTES_MAL = con(400, 'recortes: Entrada inválida: se esperaba registro, recibido indefinido')
-const VIDEO_404 = con(404, 'Ese video ya no está o no se abre en el Editor.')
+const VIDEO_404 = con(404, 'Ese video ya no está o no se abre en el Editor.', 'videoNoSeAbre')
 const CAMINO = '/api/recortes'
 
 /** Las que leen: su ruta, lo que contestan a un hilo sin video y a una carpeta de fuera. */
@@ -194,24 +199,26 @@ const ALIAS: Record<string, string> = {
   '/estado': '/estado',
   '/acciones': '/timeline/acciones'
 }
+/** Las de otro nombre son las que lee el agente. */
+const segun = (ruta: string, r: Respuesta) => (ALIAS[ruta] ? delAgente(r) : r)
 
 test('sin proyecto, cada lectura contesta lo suyo, también la que solo comparte prefijo', async () => {
   for (const [ruta, hilo, fuera] of LECTURAS)
     for (const camino of [CAMINO + ruta, ...(ALIAS[ruta] ? [ALIAS[ruta]] : [])]) {
       for (const sesion of ['s2', 'no-hay'])
-        assert.deepEqual(await pedir('GET', `${camino}?sesion=${sesion}`), hilo, `${camino} por ${sesion}`)
-      assert.deepEqual(await pedir('GET', camino + en(FUERA)), fuera, `${camino} de fuera`)
+        assert.deepEqual(await pedir('GET', `${camino}?sesion=${sesion}`), segun(ruta, hilo), `${camino} por ${sesion}`)
+      assert.deepEqual(await pedir('GET', camino + en(FUERA)), segun(ruta, fuera), `${camino} de fuera`)
       const mp4 = encodeURIComponent(join(FUERA, 'out', 'a.mp4'))
-      assert.deepEqual(await pedir('GET', `${camino}?ruta=${mp4}`), fuera, `${camino} por un MP4 de fuera`)
-      assert.deepEqual(await pedir('GET', camino), fuera, `${camino} sin decir cuál`)
+      assert.deepEqual(await pedir('GET', `${camino}?ruta=${mp4}`), segun(ruta, fuera), `${camino} por un MP4 de fuera`)
+      assert.deepEqual(await pedir('GET', camino), segun(ruta, fuera), `${camino} sin decir cuál`)
     }
 })
 
 test('las que reciben JSON lo leen y lo comprueban antes de buscar el proyecto', async () => {
   for (const [ruta, cuerpo, hilo, fuera] of ESCRITURAS)
     for (const camino of [CAMINO + ruta, ...(ALIAS[ruta] ? [ALIAS[ruta]] : [])]) {
-      assert.deepEqual(await pedir('POST', camino, { ...cuerpo, sesion: 's2' }), hilo, camino)
-      assert.deepEqual(await pedir('POST', camino, { ...cuerpo, proyecto: FUERA }), fuera, camino)
+      assert.deepEqual(await pedir('POST', camino, { ...cuerpo, sesion: 's2' }), segun(ruta, hilo), camino)
+      assert.deepEqual(await pedir('POST', camino, { ...cuerpo, proyecto: FUERA }), segun(ruta, fuera), camino)
       assert.deepEqual(await pedir('POST', camino, '{"a":'), JSON_MAL, camino)
       const campo = await pedir('POST', camino, { ...cuerpo, sesion: 5 })
       assert.equal(campo.status, 400, camino)
@@ -240,7 +247,7 @@ test('el proyecto lo dice el cuerpo o la dirección en la portada y la voz; en l
     ['/acciones', {}],
     ['/cancelar', {}]
   ] as const)
-    assert.deepEqual(await pedir('POST', `${CAMINO}${ruta}?sesion=s1`, cuerpo), FUERA_403, ruta)
+    assert.deepEqual(await pedir('POST', `${CAMINO}${ruta}?sesion=s1`, cuerpo), segun(ruta, FUERA_403), ruta)
 })
 
 test('lo que ninguna atiende sigue de largo, sin leer su cuerpo', async () => {
@@ -290,15 +297,25 @@ test('lo que ninguna atiende sigue de largo, sin leer su cuerpo', async () => {
 })
 
 test('con varios videos, todas piden decir cuál menos la que abre el Editor; uno que no está es 404', async () => {
-  const cual = con(409, 'Este proyecto tiene 2 videos: di cuál en `video`. Son «1-uno», «2-dos».')
-  const no = con(404, 'Este proyecto no tiene un video «3-tres». Tiene «1-uno», «2-dos».')
+  const cual = con(409, 'Este proyecto tiene 2 videos: di cuál en `video`. Son «1-uno», «2-dos».', 'variosVideos', 2, [
+    '1-uno',
+    '2-dos'
+  ])
+  const no = con(404, 'Este proyecto no tiene un video «3-tres». Tiene «1-uno», «2-dos».', 'sinEseVideo', '3-tres', [
+    '1-uno',
+    '2-dos'
+  ])
   for (const [ruta] of LECTURAS) {
-    if (ruta) assert.deepEqual(await pedir('GET', CAMINO + ruta + en(DOS)), cual, ruta)
-    assert.deepEqual(await pedir('GET', CAMINO + ruta + en(DOS, '&video=3-tres')), no, ruta)
+    if (ruta) assert.deepEqual(await pedir('GET', CAMINO + ruta + en(DOS)), segun(ruta, cual), ruta)
+    assert.deepEqual(await pedir('GET', CAMINO + ruta + en(DOS, '&video=3-tres')), segun(ruta, no), ruta)
   }
   for (const [ruta, cuerpo] of ESCRITURAS) {
-    assert.deepEqual(await pedir('POST', CAMINO + ruta, { ...cuerpo, proyecto: DOS }), cual, ruta)
-    assert.deepEqual(await pedir('POST', CAMINO + ruta, { ...cuerpo, proyecto: DOS, video: '3-tres' }), no, ruta)
+    assert.deepEqual(await pedir('POST', CAMINO + ruta, { ...cuerpo, proyecto: DOS }), segun(ruta, cual), ruta)
+    assert.deepEqual(
+      await pedir('POST', CAMINO + ruta, { ...cuerpo, proyecto: DOS, video: '3-tres' }),
+      segun(ruta, no),
+      ruta
+    )
   }
   for (const ruta of ['/portada', '/importar']) {
     assert.deepEqual(await pedir('POST', CAMINO + ruta + en(DOS), 'x'), cual, ruta)
@@ -318,13 +335,13 @@ test('las lecturas de un proyecto: lo que dan y lo que niegan', async () => {
   const q = en(FOTO)
   assert.deepEqual(await pedir('GET', `${CAMINO}/proxies${q}`), { status: 200, datos: { proxies: {}, faltan: 0 } })
   assert.deepEqual(await pedir('GET', `${CAMINO}/tiras${q}`), { status: 200, datos: { fuentes: {} } })
-  assert.deepEqual(await pedir('GET', `${CAMINO}/tiras/hoja${q}`), con(400, 'Esa hoja no existe.'))
+  assert.deepEqual(await pedir('GET', `${CAMINO}/tiras/hoja${q}`), con(400, 'Esa hoja no existe.', 'sinHoja'))
   assert.deepEqual(await pedir('GET', `${CAMINO}/voz/estado${q}`), { status: 200, datos: { regenerando: null } })
   assert.deepEqual(await pedir('GET', `${CAMINO}/enviadas${q}`), {
     status: 200,
     datos: { proyecto: FOTO, imagenes: [] }
   })
-  assert.deepEqual(await pedir('GET', `${CAMINO}/sonido?id=no-hay`), con(404, 'Ese sonido no está.'))
+  assert.deepEqual(await pedir('GET', `${CAMINO}/sonido?id=no-hay`), con(404, 'Ese sonido no está.', 'sinSonido'))
   const { sonidos } = (await pedir('GET', `${CAMINO}/sonidos`)).datos as { sonidos: { id: string; nombre: string }[] }
   assert.ok(sonidos.length)
   assert.ok(!sonidos.some((s) => 'ruta' in s), 'la ruta del disco no sale')
@@ -332,19 +349,26 @@ test('las lecturas de un proyecto: lo que dan y lo que niegan', async () => {
     .datos as { audio: { nombre: string; src: string } }
   assert.equal(audio.nombre, sonidos[0].nombre)
   assert.ok(existsSync(join(CLIPS, audio.src)))
-  assert.deepEqual(await pedir('POST', `${CAMINO}/portada${q}`), con(400, 'Sube una imagen de menos de 40 MB.'))
+  assert.deepEqual(
+    await pedir('POST', `${CAMINO}/portada${q}`),
+    con(400, 'Sube una imagen de menos de 40 MB.', 'imagenMuyGrande')
+  )
   // El archivo de `src`: uno que no es una ruta, uno de fuera y uno que no está.
   for (const ruta of ['/reves', '/onda']) {
     for (const src of ['', '%20', 'https://otra.parte/a.wav', 'a%0Ab'])
-      assert.deepEqual(await pedir('GET', `${CAMINO}${ruta}${q}&src=${src}`), con(400, 'Ruta inválida'), src)
+      assert.deepEqual(
+        await pedir('GET', `${CAMINO}${ruta}${q}&src=${src}`),
+        con(400, 'Ruta inválida', 'rutaInvalida'),
+        src
+      )
     for (const src of ['../clips/clips/esc-01.mp4', join(FUERA, 'out', 'a.mp4'), '.'])
       assert.deepEqual(
         await pedir('GET', `${CAMINO}${ruta}${q}&src=${encodeURIComponent(src)}`),
-        con(403, 'Fuera del proyecto'),
+        con(403, 'Fuera del proyecto', 'fueraDelProyecto'),
         src
       )
   }
-  assert.deepEqual(await pedir('GET', `${CAMINO}/onda${q}&src=audio/no.wav`), con(404, 'No existe'))
+  assert.deepEqual(await pedir('GET', `${CAMINO}/onda${q}&src=audio/no.wav`), con(404, 'No existe', 'noExiste'))
   assert.equal((await pedir('GET', `${CAMINO}/reves${q}&src=imagenes/foto.png`)).status, 400)
 })
 
@@ -426,7 +450,7 @@ test('guardar: escribe, avisa y dice lo guardado; se niega sin clips, con un aud
   const guardar = (recortes: object, mas: object = {}) => pedir('POST', CAMINO, { sesion: 's1', recortes, ...mas })
   assert.deepEqual(
     await guardar(recs({ audios: [audio('https://otra.parte/a.wav')] })),
-    con(400, 'Ruta de audio no permitida: https://otra.parte/a.wav')
+    con(400, 'Ruta de audio no permitida: https://otra.parte/a.wav', 'audioNoPermitido', 'https://otra.parte/a.wav')
   )
   const cambio = await guardar(recs(), { huella: 'vieja' })
   assert.equal(cambio.status, 409)
@@ -461,7 +485,7 @@ test('guardar: escribe, avisa y dice lo guardado; se niega sin clips, con un aud
   const nada = { proyecto: join(trabajo, 'solo-copia') }
   assert.deepEqual(
     await pedir('POST', CAMINO, { ...nada, recortes: recs() }),
-    con(404, 'Ese proyecto no tiene clips para recortar.')
+    con(404, 'Ese proyecto no tiene clips para recortar.', 'sinClipsParaRecortar')
   )
   assert.deepEqual(
     await pedir('POST', `${CAMINO}/acciones`, { ...nada, accion: { tipo: 'render' } }),
@@ -716,7 +740,7 @@ test('el mismo lote dos veces a la vez se aplica una', { skip: !hay }, async () 
 
 test('un medio de la biblioteca que no está, exportar, cancelar y solo el audio', async () => {
   const medio = (datos: object) => pedir('POST', `${CAMINO}/medio`, { sesion: 's1', ...datos })
-  const no = con(404, 'Ese medio ya no está en la biblioteca.')
+  const no = con(404, 'Ese medio ya no está en la biblioteca.', 'sinEseMedio')
   for (const datos of [
     {},
     { origen: 'otro', id: 'x' },
@@ -724,27 +748,39 @@ test('un medio de la biblioteca que no está, exportar, cancelar y solo el audio
     { origen: 'sonido', id: 'x' }
   ])
     assert.deepEqual(await medio(datos), no, JSON.stringify(datos))
-  assert.deepEqual(await medio({ origen: 'imagen', id: 'x' }), con(404, 'Esa imagen ya no está en «Mis imágenes».'))
+  assert.deepEqual(
+    await medio({ origen: 'imagen', id: 'x' }),
+    con(404, 'Esa imagen ya no está en «Mis imágenes».', 'sinEsaImagen')
+  )
   assert.deepEqual(readdirSync(FOTO).sort(), ['imagenes', 'recortes.json'])
 
   const rearmar = (datos: object) => pedir('POST', `${CAMINO}/rearmar`, { sesion: 's1', ...datos })
   for (const datos of [{ soloAudio: 'mp3' }, { audioId: 'a1' }])
-    assert.deepEqual(await rearmar(datos), con(400, 'Solo el audio sale en WAV o M4A: `soloAudio` es «wav» o «m4a».'))
+    assert.deepEqual(
+      await rearmar(datos),
+      con(400, 'Solo el audio sale en WAV o M4A: `soloAudio` es «wav» o «m4a».', 'formatoDeSoloAudio')
+    )
   trabaja = true
   assert.equal((await rearmar({})).status, 409)
   assert.deepEqual(
     await pedir('POST', `${CAMINO}/cancelar`, { sesion: 's1' }),
-    con(409, 'No se está exportando este video.')
+    con(409, 'No se está exportando este video.', 'noSeExporta')
   )
 })
 
 test('la voz: sin líneas no se guarda, y regenerar dice por qué no', async () => {
   const voz = (ruta: string, datos: object = {}) => pedir('POST', `${CAMINO}/voz${ruta}`, { proyecto: CLIPS, ...datos })
-  assert.deepEqual(await voz(''), con(404, 'Este video no tiene voz generada.'))
-  assert.deepEqual(await voz('/regenerar', { clip: 'esc-01' }), con(404, 'La escena «esc-01» no tiene voz generada.'))
+  assert.deepEqual(await voz(''), con(404, 'Este video no tiene voz generada.', 'sinVoz'))
+  assert.deepEqual(
+    await voz('/regenerar', { clip: 'esc-01' }),
+    con(404, 'La escena «esc-01» no tiene voz generada.', 'escenaSinVoz', 'esc-01')
+  )
   escribir(CLIPS, 'voces/personajes.json', { Ana: 'voz-a' })
   escribir(CLIPS, 'voces/esc-01.json', [{ quien: 'Ana', texto: 'Hola.' }])
-  assert.deepEqual(await voz('/regenerar', { clip: 'esc-01', indice: 3 }), con(400, '«esc-01» no tiene la línea 3.'))
+  assert.deepEqual(
+    await voz('/regenerar', { clip: 'esc-01', indice: 3 }),
+    con(400, '«esc-01» no tiene la línea 3.', 'sinEsaLinea', 'esc-01', '3')
+  )
   const voces = (texto: string) => ({
     personajes: { Ana: 'voz-a' },
     escenas: { 'esc-01': [{ quien: 'Ana', texto }] }
@@ -790,9 +826,9 @@ sys.exit(guion.get("codigo", 0))
 test('«Auto»: con un agente dentro, sin video, y lo que contesta el transcriptor', { skip: !hay }, async () => {
   const auto = (proyecto: string) => pedir('POST', `${CAMINO}/subtitulos`, { proyecto })
   trabaja = true
-  assert.deepEqual(await auto(CLIPS), con(409, 'El hilo está editando el vídeo ahora mismo.'))
+  assert.deepEqual(await auto(CLIPS), con(409, 'El hilo está editando el video ahora mismo.', 'hiloEditando'))
   trabaja = false
-  assert.deepEqual(await auto(FOTO), con(404, 'No encontré vídeo o clips para transcribir.'))
+  assert.deepEqual(await auto(FOTO), con(404, 'No encontré video o clips para transcribir.', 'nadaQueTranscribir'))
   escribir(app, 'skills/video-base/scripts/subtitular.py', SUBTITULAR)
   // Lo que no dura nada no está en la línea: un clip de verdad, de un segundo.
   const escena = join(CLIPS, 'clips', 'esc-01.mp4')
@@ -801,8 +837,8 @@ test('«Auto»: con un agente dentro, sin video, y lo que contesta el transcript
   const casos: [guion: object, contesta: Respuesta][] = [
     [{ codigo: 3, error: 'a\nb\nc\nse cayó' }, con(500, 'b c se cayó')],
     [{ codigo: 3, dice: 'por aquí' }, con(500, 'por aquí')],
-    [{ codigo: 3 }, con(500, 'Error al transcribir (código 3)')],
-    [{ dice: '{"idioma": "es"}' }, con(422, 'No se detectó voz audible para subtitular.')]
+    [{ codigo: 3 }, con(500, 'Error al transcribir (código 3)', 'transcribirFallo', 3)],
+    [{ dice: '{"idioma": "es"}' }, con(422, 'No se detectó voz audible para subtitular.', 'nadieHabla')]
   ]
   for (const [guion, contesta] of casos) {
     escribir(CLIPS, 'guion.json', guion)
@@ -864,12 +900,12 @@ test('mientras se exporta, «Usar en video» lo dice de ese video y de los demá
 
 test('«Abrir su hilo»: el que ya tiene, el que lo hizo o uno nuevo; lo de fuera se niega', async () => {
   const abrir = (ruta: string, cardId = 'estilo') => pedir('POST', `${CAMINO}/hilo`, { ruta, cardId })
-  const no = con(404, 'Ese video no tiene clips para recortar.')
+  const no = con(404, 'Ese video no tiene clips para recortar.', 'videoSinClips')
   const mp4 = join(CLIPS, 'out', 'clips.mp4')
   assert.deepEqual(await abrir(join(FUERA, 'out', 'a.mp4')), no)
   assert.deepEqual(await abrir(mp4, 'herramienta'), no)
   assert.deepEqual(await abrir(mp4, 'no-hay'), no)
-  const lejos = con(400, 'Ese proyecto no está en la carpeta de su estilo.')
+  const lejos = con(400, 'Ese proyecto no está en la carpeta de su estilo.', 'fueraDeSuEstilo')
   assert.deepEqual(await abrir(join(FOTO, 'otro', 'out', 'c.mp4')), lejos)
   assert.deepEqual(await abrir(join(trabajo, 'suelto.mp4')), no)
   assert.equal(hilos.length, 2)
@@ -901,7 +937,7 @@ test('«Abrir su hilo»: el que ya tiene, el que lo hizo o uno nuevo; lo de fuer
 
 test('un proyecto nuevo: solo de una card de video', async () => {
   const nuevo = (datos: object) => pedir('POST', `${CAMINO}/nuevo`, datos)
-  const no = con(404, 'Esa card no hace videos.')
+  const no = con(404, 'Esa card no hace videos.', 'cardSinVideos')
   for (const datos of [{}, { cardId: 'no-hay' }, { cardId: 'herramienta' }]) assert.deepEqual(await nuevo(datos), no)
   assert.deepEqual(await nuevo({ cardId: 'estilo', nombre: ' Pan ', formato: 'raro' }), {
     status: 200,
@@ -941,7 +977,7 @@ test('en la app que se vende, un proyecto nuevo de una card del creador se niega
   const hilo = new Worker(EN_VENTA, { eval: true, env, workerData: { modulo, cwd } })
   try {
     const r = await new Promise((ok, mal) => hilo.once('message', ok).once('error', mal))
-    assert.deepEqual(r, con(403, 'Esa card es solo del creador de Hermit.'))
+    assert.deepEqual(r, con(403, 'Esa card es solo del creador de Hermit.', 'cardDelCreador'))
     assert.equal(existsSync(cwd), false)
   } finally {
     await hilo.terminate()

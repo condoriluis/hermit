@@ -1,3 +1,6 @@
+import type { Dicho } from '../errores.ts'
+import type { IdiomaPieza } from '../idioma.ts'
+
 /** La tarjeta de un enlace pegado en el inicio (`server/enlaces.ts`). Sin título, se enseña solo el sitio, o nada. */
 export interface Enlace {
   url: string
@@ -88,6 +91,7 @@ export interface Red {
   /** Cuándo caduca su token (`Date.now()`), si la red lo dijo; y por qué falló la última renovación, si falló. */
   caduca?: number
   renovacion?: string
+  renovacionDicho?: Dicho
 }
 
 /** Una cuenta de `Red.cuentas`: lo guardado más lo que se sabe ahora de su sesión. */
@@ -114,6 +118,7 @@ export interface Borrador {
   texto: string
   tags: string[]
   aviso?: string
+  avisoDicho?: Dicho
   /** Los destinos a los que va (`DestinoRed` en llave: `'instagram'`, `'tiktok:c2'`); sin ella, a todos los conectados. */
   destinos?: string[]
 }
@@ -126,7 +131,7 @@ export interface Borrador {
  * del video (ver `huella()` en `server/disco.ts`). `captura` es lo que se veía en la página de la red cuando falló
  * (`data/redes/fallos/<captura>`).
  */
-export interface Publicacion extends Borrador {
+export interface Publicacion extends Borrador, Dicho {
   red: RedId
   /** La cuenta de la red a la que va (las `id` de `Red.cuentas`); sin ella, la única o la de antes. */
   cuenta?: string
@@ -134,7 +139,10 @@ export interface Publicacion extends Borrador {
   huella: string
   cuando?: string
   ref?: string
+  /** Solo en YouTube: el idioma de la pieza al programarla, que se queda aunque su hilo se borre. Sin él, español. */
+  idioma?: IdiomaPieza
   estado: 'cola' | 'subiendo' | 'programado' | 'publicado' | 'error' | 'descartado'
+  /** Por qué falló; su `clave` y sus `datos`, al lado. */
   error?: string
   captura?: string
   t: number

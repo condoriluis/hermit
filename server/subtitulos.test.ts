@@ -42,6 +42,8 @@ import {
   unidadSub,
   unidadTexto
 } from '../skills/video-base/overlays/src/estado.mjs'
+import { en } from '../web/src/textos/editor/en.ts'
+import { es } from '../web/src/textos/editor/es.ts'
 import { rutaPython } from './medios.ts'
 import { agrupar, ass, corregir, nombreArchivo, srt, tiempoAss, tiempos, type Palabra } from './subtitulos.ts'
 
@@ -297,7 +299,9 @@ test('un texto de antes sigue con la letra de los subtítulos y sus márgenes', 
 test('el control de tamaño muestra la letra que sale en el MP4', sinPython, () => {
   const editor = readFileSync(join(REPO, 'web', 'src', 'Editor.tsx'), 'utf8')
   assert.doesNotMatch(editor, /est\.tamano \?\? 74/)
-  assert.match(editor, /Tamaño \(\{letraSub\}\)/)
+  assert.match(editor, /\{tx\.tamanoLetra\(letraSub\)\}/)
+  assert.equal(es.tamanoLetra(80), 'Tamaño (80)')
+  assert.equal(en.tamanoLetra(80), 'Size (80)')
   assert.match(editor, /const letraSub = letraSubtitulos\(cuadro, est\.tamano\)/)
   // Sin tamaño guardado, en vertical: el 7,5 % del ancho (81), a pasos de 2,5: 80.
   assert.equal(letraSubtitulos(cuadroVideo('vertical', '1080p')), 80)
@@ -798,7 +802,7 @@ test('el Editor avisa cuando la caja de subtítulos entra en la franja de botone
   assert.equal(entraEnFranjaBotones(largo, { ancho: 1920, alto: 1080 }, {}), false)
   const editor = readFileSync(join(REPO, 'web', 'src', 'Editor.tsx'), 'utf8')
   assert.match(editor, /const enFranja = entraEnFranjaBotones\(/)
-  assert.match(editor, /\{enFranja && \(/)
+  assert.match(editor, /\{enFranja && <span/)
   // Los subtítulos nuevos nacen con el máximo de renglones de la tabla.
   assert.match(editor, /renglones: MEDIDAS_SUB\.renglones/)
 })

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import test, { after, before } from 'node:test'
 import { build } from 'esbuild'
 import type { Browser, Page } from 'playwright-core'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
  * «Nuevo chat» de verdad (`NewSession`, con sus hojas) en Chromium, en cada tamaño de ventana: el compositor está siempre
@@ -29,6 +30,7 @@ const TAMANOS = [
 const PAGINA = `
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { ponerIdioma } from '../../shared/idioma.ts'
 import { NewSession } from './AppNuevo'
 ${[...readFileSync(join(import.meta.dirname, 'main.tsx'), 'utf8').matchAll(/^import '\.\/[\w-]+\.css'/gm)].map((m) => m[0]).join('\n')}
 const models = [{ id: 'claude-opus-5-5', label: 'Opus 5.5', efforts: ['low', 'high'], defaultEffort: 'high' }]
@@ -37,7 +39,11 @@ const video = Array.from({ length: 12 }, (_, i) => ({
   id: 'v' + i, title: 'Estilo ' + i, description: larga, skill: 'v' + i, produce: 'video', lote: true, musica: true,
   modelos: { principal: { model: 'claude-opus-5-5', effort: 'high' }, tareas: ['guion', 'imagen', 'montaje', 'revisor'].map((nombre) => ({ nombre, para: 'Lo suyo', model: 'opus', effort: 'high' })) }
 }))
-const cards = [...video, { id: 'sin', title: 'Sin campos', description: 'Una línea.' }, { id: 'video-manual', title: 'A mano', description: 'Una línea.' }]
+const todo = { ...video[0], id: 'todo', title: 'Con todo', skill: 'todo', clips: true, musicaPistas: true }
+const cards = [...video, todo, { id: 'sin', title: 'Sin campos', description: 'Una línea.' }, { id: 'video-manual', title: 'A mano', description: 'Una línea.' },
+  { id: 'dos', title: 'Dos idiomas', description: 'Una línea.', skill: 'dos', produce: 'imagen', idiomas: ['es-419', 'en'] },
+  { id: 'una', title: 'Un idioma', description: 'Una línea.', skill: 'una', produce: 'imagen' }]
+window.ponerIdioma = ponerIdioma
 function Pagina() {
   const [card, setCard] = useState(cards[0])
   const [draft, setDraft] = useState()
@@ -91,10 +97,11 @@ const RESPUESTAS: Record<string, unknown> = {
   }
 }
 
-async function abrir([width, height]: readonly [number, number], cuenta = true): Promise<Page> {
+async function abrir([width, height]: readonly [number, number], cuenta = true, venta = false): Promise<Page> {
   const contexto = await navegador.newContext({ viewport: { width: width - 52, height: height - 34 } })
   const p = await contexto.newPage()
-  p.setDefaultTimeout(5000)
+  p.setDefaultTimeout(ESPERA)
+  if (venta) await p.addInitScript('window.__VENTA__ = true') // la app que se vende (`shared/venta.ts`)
   await p.route('**/*', (r) => {
     const { pathname } = new URL(r.request().url())
     if (pathname === '/')
@@ -104,6 +111,7 @@ async function abrir([width, height]: readonly [number, number], cuenta = true):
       })
     if (pathname === '/api/claude/cuenta') return r.fulfill({ json: { conectada: cuenta } })
     if (pathname.endsWith('/series')) return r.fulfill({ json: [{ id: 's', nombre: 'Una serie', archivo: 's.md' }] })
+    if (pathname.endsWith('/marcas')) return r.fulfill({ json: { base: 'Canal', otras: ['Otra'] } })
     if (pathname in RESPUESTAS) return r.fulfill({ json: RESPUESTAS[pathname] })
     return pathname.startsWith('/api/') ? r.fulfill({ status: 404, json: { error: 'sin servidor' } }) : r.abort()
   })
@@ -131,6 +139,39 @@ async function aLaVista(p: Page, sel: string, donde: string) {
 /** Con el teclado: mientras el estante se desplaza, sus cards no responden al ratón (`useDesplazando`). */
 const elegir = (p: Page, titulo: string) => p.locator('.card', { hasText: titulo }).first().press('Enter')
 const grupo = (p: Page, titulo: string) => p.locator('.estante-filtro', { hasText: titulo }).click()
+
+test('mientras el estante se desplaza, un clic en un grupo lo cambia y las cards no reciben el ratón', {
+  skip
+}, async () => {
+  const p = await abrir([900, 600])
+  // Se desplaza de verdad y sigue avisando de scroll: la marca no caduca a mitad de la prueba, por lenta que vaya.
+  await p.evaluate(() => {
+    const estante = document.querySelector('.new-top')!
+    estante.scrollTop = 20
+    const w = window as unknown as { sigue: number }
+    w.sigue = window.setInterval(() => estante.dispatchEvent(new Event('scroll')), 20)
+  })
+  await p.locator('.desplazando').waitFor()
+  const centro = async (sel: string, hasText: string) => {
+    const { x, y, width, height } = (await p.locator(sel, { hasText }).first().boundingBox())!
+    return [x + width / 2, y + height / 2] as const
+  }
+  const conRaton = () => p.locator('.card:hover').count()
+
+  await p.mouse.move(...(await centro('.card', 'Estilo 0')))
+  assert.equal(await conRaton(), 0, 'la card bajo el cursor no se entera')
+
+  // Con el ratón y sin las esperas de `click()`, que lo repetiría hasta que el estante parase.
+  await p.mouse.click(...(await centro('.estante-filtro', 'Herramientas')))
+  assert.equal(await p.locator('.desplazando').count(), 1, 'sigue marcado al hacer clic')
+  assert.equal(await p.locator('.estante-filtro.on', { hasText: 'Herramientas' }).count(), 1, 'cambia el grupo')
+
+  await p.evaluate(() => clearInterval((window as unknown as { sigue: number }).sigue))
+  await p.locator('.desplazando').waitFor({ state: 'detached' })
+  await p.mouse.move(...(await centro('.card', 'A mano')))
+  assert.equal(await conRaton(), 1, 'ya quieto, la card responde')
+  await p.context().close()
+})
 
 for (const t of TAMANOS) {
   const donde = t.join('×')
@@ -263,6 +304,30 @@ test('sin cuenta, también con la ficha plegada se dice y no se puede mandar', {
   await p.context().close()
 })
 
+test('a 600×400, el aviso de conectar la cuenta se lee entero encima del compositor, en cada idioma', {
+  skip
+}, async () => {
+  const p = await abrir([600, 400], false)
+  for (const idioma of ['es-419', 'en']) {
+    await enIdioma(p, idioma)
+    const aviso = p.locator('.cuenta-aviso')
+    await aviso.waitFor()
+    // Lo que se ve de él: lo que no recorta la ficha, que hace scroll por dentro.
+    const { falta, tapa } = await aviso.evaluate((e) => {
+      const a = e.getBoundingClientRect()
+      const f = e.closest('.new-ficha')!.getBoundingClientRect()
+      const c = document.querySelector('.composer')!.getBoundingClientRect()
+      return { falta: Math.max(f.top - a.top, a.bottom - f.bottom), tapa: a.bottom - c.top }
+    })
+    assert.ok(falta < 1, `${idioma}: le faltan ${falta} px`)
+    assert.ok(tapa <= 0, `${idioma}: el compositor le tapa ${tapa} px`)
+    for (const boton of await aviso.locator('button').all()) await boton.click({ trial: true })
+    await aLaVista(p, CAMPO, `con el aviso, en ${idioma}`)
+    await aLaVista(p, '.composer .send', `con el aviso, en ${idioma}`)
+  }
+  await p.context().close()
+})
+
 test('un texto largo hace scroll dentro del campo y no echa el botón de mandar', { skip }, async () => {
   const p = await abrir([900, 600])
   await elegir(p, 'Estilo 0')
@@ -275,5 +340,175 @@ test('un texto largo hace scroll dentro del campo y no echa el botón de mandar'
 test('en una ventana ancha la página llega a 1920 px', { skip }, async () => {
   const p = await abrir([2560, 1080])
   assert.equal((await p.locator('.estante').boundingBox())?.width, 1920)
+  await p.context().close()
+})
+
+/** Cambia el idioma con la página abierta, como el aviso del servidor. */
+const enIdioma = (p: Page, idioma: string) =>
+  p.evaluate((i) => (window as unknown as { ponerIdioma(i: string): void }).ponerIdioma(i), idioma)
+
+/** Elige la última opción de un menú del compositor: así no hace falta saber cómo se llama en cada idioma. */
+async function ultima(p: Page, menu: number) {
+  await p.locator('.composer-extra .picker > .picker-trigger').nth(menu).click()
+  await p.locator('.picker-menu .picker-option').last().press('Enter')
+}
+
+/** Lo que sale hacia el agente al mandar el primer mensaje de «Con todo», con la app en ese idioma. */
+async function primerMensaje(idioma: string) {
+  const p = await abrir([1280, 800])
+  await enIdioma(p, idioma)
+  const titulo = await p.locator('.new-session-head h1').textContent()
+  const envio = new Promise<string>((listo) => {
+    void p.route('**/api/sessions', (r) => {
+      listo(r.request().postDataJSON().text)
+      return r.fulfill({ json: { id: 'nuevo' } })
+    })
+  })
+  await elegir(p, 'Con todo')
+  await p.locator(CAMPO).click()
+  await p.keyboard.type('Los faros')
+  await p.waitForSelector('.formato-picker')
+  // La serie, la marca, el formato y la duración: los cuatro primeros menús.
+  for (const menu of [0, 1, 2, 3]) await ultima(p, menu)
+  const etiquetas = await p.locator('.composer-extra .picker > .picker-trigger').allTextContents()
+  await p.locator('.composer .send').click()
+  const texto = await envio
+  await p.context().close()
+  return { titulo, etiquetas: etiquetas.slice(1, 4), texto }
+}
+
+test('con la app en inglés, el primer mensaje le lleva al agente los mismos renglones', { skip }, async () => {
+  const [es, en] = [await primerMensaje('es-419'), await primerMensaje('en')]
+  assert.deepEqual([es.titulo, en.titulo], ['Nuevo chat', 'New chat'])
+  assert.deepEqual(es.etiquetas, ['Marca: Otra', 'Horizontal', 'Duración: 3 min'])
+  assert.deepEqual(en.etiquetas, ['Brand: Otra', 'Horizontal', 'Length: 3 min'])
+  for (const renglon of [
+    'Serie: Una serie (s.md; cómo se usa, en video-base/SERIES.md)',
+    'Marca: Otra',
+    'Formato: horizontal',
+    'Duración: 3 min (reparte los clips de 8 s y recorta al final; video-base/DURACION.md)',
+    'Voz: la manda el usuario; no la generes (video-base/VOZ.md).'
+  ])
+    assert.ok(es.texto.split('\n').includes(renglon), `falta «${renglon}» en:\n${es.texto}`)
+  assert.equal(en.texto, es.texto)
+})
+
+test('cambiar de idioma con un borrador escrito deja el borrador, el estilo, lo elegido y lo adjunto', {
+  skip
+}, async () => {
+  const p = await abrir([1280, 800])
+  await p.route('**/api/upload**', (r) => r.fulfill({ json: { path: '/adjuntos/foto.png' } }))
+  await elegir(p, 'Estilo 3')
+  await p.locator(CAMPO).click()
+  await p.keyboard.type('Los faros de la costa')
+  await p.waitForSelector('.formato-picker')
+  await p.evaluate((campo) => {
+    const dt = new DataTransfer()
+    dt.items.add(new File([new Uint8Array([1])], 'foto.png', { type: 'image/png' }))
+    const pegar = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })
+    document.querySelector(campo)!.dispatchEvent(pegar)
+  }, CAMPO)
+  await p.waitForSelector('.composer .thumb')
+  await p.locator('.formato-picker .picker-trigger').click()
+  await p.locator('.picker-menu .picker-option').last().press('Enter')
+  await p.locator(CAMPO).click()
+  const estado = () =>
+    p.evaluate((campo) => {
+      const c = document.querySelector(campo)
+      return {
+        texto: c?.textContent,
+        foco: document.activeElement === c,
+        estilo: document.querySelector('.new-head h1')?.textContent,
+        adjuntos: [...document.querySelectorAll('.composer .thumb img')].map((i) => i.getAttribute('src')),
+        formato: document.querySelector('.formato-trigger .formato-ico')?.className
+      }
+    }, CAMPO)
+  const antes = await estado()
+  assert.match(antes.texto ?? '', /^Los faros de la costa/)
+  assert.equal(antes.estilo, 'Estilo 3')
+  assert.equal(antes.adjuntos.length, 1)
+  assert.equal(antes.formato, 'formato-ico horizontal')
+  for (const [idioma, titulo] of [
+    ['en', 'New chat'],
+    ['es-419', 'Nuevo chat']
+  ]) {
+    await enIdioma(p, idioma)
+    await p.getByRole('heading', { name: titulo }).waitFor()
+    assert.deepEqual(await estado(), antes, idioma)
+  }
+  await p.context().close()
+})
+
+/** Lo que se manda al crear un hilo con esa card de imágenes. Con `cual`, eligiendo antes esa opción del menú de idioma. */
+async function pedido(p: Page, titulo: string, cual?: number) {
+  const envio = new Promise<{ text: string; idioma?: string }>((listo) => {
+    void p.route('**/api/sessions', (r) => {
+      listo(r.request().postDataJSON())
+      return r.fulfill({ json: { id: 'nuevo' } })
+    })
+  })
+  await p
+    .locator('.estante-filtro')
+    .filter({ hasText: /Imágenes|Images/ })
+    .click()
+  await elegir(p, titulo)
+  await p.locator(CAMPO).click()
+  await p.keyboard.type('Los faros')
+  await p.waitForSelector('.formato-picker')
+  const menu = p.locator('.idioma-picker .picker-trigger')
+  const etiqueta = (await menu.count()) ? await menu.textContent() : undefined
+  if (cual !== undefined) {
+    await menu.click()
+    await p.locator('.picker-menu .picker-option').nth(cual).press('Enter')
+  }
+  await aLaVista(p, CAMPO, titulo)
+  await aLaVista(p, '.composer .send', titulo)
+  await p.locator('.composer .send').click()
+  return { etiqueta, ...(await envio) }
+}
+
+for (const t of [
+  [600, 400],
+  [900, 600],
+  [1280, 800]
+] as const)
+  test(`a ${t.join('×')} el idioma de lo que se crea empieza en el de la app, se elige y se recuerda`, {
+    skip
+  }, async () => {
+    const p = await abrir(t)
+    await enIdioma(p, 'en')
+    const solo = await pedido(p, 'Dos idiomas')
+    assert.deepEqual([solo.etiqueta, solo.idioma], ['Language: English', 'en'])
+    const elegido = await pedido(p, 'Dos idiomas', 0)
+    assert.equal(elegido.idioma, 'es-419')
+    assert.doesNotMatch(elegido.text, /Idioma:/, 'la línea la pone el servidor')
+    const otra = await pedido(p, 'Dos idiomas')
+    assert.deepEqual([otra.etiqueta, otra.idioma], ['Language: Spanish', 'es-419'], 'lo último que se eligió')
+    await p.context().close()
+  })
+
+test('una card solo en español no tiene menú, y con la app en inglés lo dice su ficha', { skip }, async () => {
+  const p = await abrir([1280, 800])
+  const ficha = p.locator('.new-ficha')
+  const es = await pedido(p, 'Un idioma')
+  assert.deepEqual([es.etiqueta, 'idioma' in es], [undefined, false])
+  assert.doesNotMatch((await ficha.textContent()) ?? '', /Solo en español/)
+  await enIdioma(p, 'en')
+  assert.match((await ficha.textContent()) ?? '', /Spanish only for now/)
+  const en = await pedido(p, 'Un idioma')
+  assert.deepEqual([en.etiqueta, 'idioma' in en], [undefined, false])
+  await pedido(p, 'Dos idiomas')
+  assert.doesNotMatch((await ficha.textContent()) ?? '', /Spanish only/)
+  await p.context().close()
+})
+
+test('en la app que se vende también se elige, y lo que solo va en español lo dice', { skip }, async () => {
+  const p = await abrir([1280, 800], true, true)
+  await enIdioma(p, 'en')
+  const dos = await pedido(p, 'Dos idiomas')
+  assert.deepEqual([dos.etiqueta, dos.idioma], ['Language: English', 'en'])
+  const uno = await pedido(p, 'Un idioma')
+  assert.deepEqual([uno.etiqueta, 'idioma' in uno], [undefined, false])
+  assert.match((await p.locator('.new-ficha').textContent()) ?? '', /Spanish only for now/)
   await p.context().close()
 })

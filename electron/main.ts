@@ -43,19 +43,21 @@ import {
   screen,
   session,
   shell,
-  type MenuItemConstructorOptions,
   type MessageBoxOptions,
   type WebContents
 } from 'electron'
 import { autoUpdater, CancellationToken } from 'electron-updater'
 import { guardar } from '../server/disco.ts'
+import { yaSeUsaba } from '../server/idioma.ts'
 import { anclada, anclar } from './barra.ts'
 import { cerrarServidorDe, crearCierre, LIMITES, trabajosDe } from './cierre.ts'
-import { opcionesClicDerecho } from './clic-derecho.ts'
+import { opcionesClicDerecho, opcionesMenu } from './clic-derecho.ts'
 import { archivos, huella, huellas, nombreCopia, quitarViejos, respaldar } from '../server/originales.ts'
 import { MODELOS_VIEJOS } from './modelos-viejos.ts'
 import { iniciarNavegador, ventanaDelNavegador } from './navegador.ts'
 import { soloHermit, soloHermitResponde, urlDeHermit } from './remitente.ts'
+import { seguirIdioma, textos } from './textos.ts'
+import { alCambiarIdioma, idioma } from '../shared/idioma.ts'
 import type { ActualizacionHermit, RespuestaCierre } from '../shared/types.ts'
 
 /** En el repo: la dirección del servidor que ya levantó `npm start`. */
@@ -72,6 +74,8 @@ const DATOS = MAC
 /** La carpeta de Hermit.exe. */
 const RAIZ = dirname(process.execPath)
 const APP = SOLO_VENTANA ? (process.env.HERMIT_APP ?? process.cwd()) : WINDOWS ? join(RAIZ, 'app') : DATOS
+/** Si ya se usaba Hermit, por el idioma: se mira aquí, antes de que `setPath` y lo demás creen algo en `data/`. */
+const USADA = yaSeUsaba(APP)
 /** El cobro de Hermit: de ahí bajan el instalador y las actualizaciones. */
 const COBRO = process.env.HERMIT_COBRO ?? 'https://hermit-licencias.myhermit.workers.dev'
 /**
@@ -120,6 +124,8 @@ let actualizacion: ActualizacionHermit = { actual: app.getVersion(), ...(A_MANO 
 let bajada: CancellationToken | undefined
 let avanzo = 0
 let fallos = 0
+/** Por qué no se pudo bajar la última vez: la frase se arma al darla, en el idioma de ahora. */
+let noBajo: string | undefined
 /** La primera pregunta por la versión nueva: la interfaz la espera, o no la vería hasta su siguiente vuelta. */
 let primera: Promise<unknown> = Promise.resolve()
 /** Se cumple cuando el servidor ya escucha (`marcarListo`): antes no da la clave con que se pregunta por lo nuevo. */
@@ -135,8 +141,8 @@ if (!app.requestSingleInstanceLock()) app.quit()
 else {
   mudarPerfil()
   // Ctrl+Mayús+I (y F12) abren la consola del navegador en que se apoya Hermit. En la que se le instala al cliente no hay
-  // menú que la ofrezca (menu()) y por aquí queda cerrada del todo: es un programa, no un navegador. En el repo siguen
-  // funcionando, para trabajar.
+  // menú que la ofrezca (`opcionesMenu`) y por aquí queda cerrada del todo: es un programa, no un navegador. En el repo
+  // siguen funcionando, para trabajar.
   app.on('web-contents-created', (_e, wc) => {
     if (!app.isPackaged) return
     wc.on('before-input-event', (e, t) => {
@@ -168,7 +174,7 @@ else {
     'actualizacion',
     soloHermitResponde(async () => {
       await primera
-      return actualizacion
+      return estadoActualizacion()
     })
   )
   ipcMain.handle(
@@ -177,11 +183,12 @@ else {
       if (A_MANO) fuera(`${COBRO}/descargar?so=${SO}&visto`)
       else if (actualizacion.avance === 1) void cierre.ponerYa()
       else if (actualizacion.nueva && actualizacion.avance === undefined) {
-        actualizacion = { ...actualizacion, avance: 0, error: undefined }
+        actualizacion = { ...actualizacion, avance: 0 }
+        noBajo = undefined
         fallos = 0
         bajar()
       }
-      return actualizacion
+      return estadoActualizacion()
     })
   )
   ipcMain.handle(
@@ -218,8 +225,13 @@ else {
 }
 
 async function iniciar() {
+  // Lo primero que se guarda. `getLocale` solo se sabe con la app lista.
+  seguirIdioma(APP, { usada: USADA, sistema: app.getLocale() })
   permisos()
-  Menu.setApplicationMenu(menu())
+  const ponerMenu = () =>
+    Menu.setApplicationMenu(Menu.buildFromTemplate(opcionesMenu({ mac: MAC, consola: !app.isPackaged })))
+  ponerMenu()
+  alCambiarIdioma(ponerMenu)
   fichaDelMenu()
   iniciarNavegador(APP)
   abrir()
@@ -260,7 +272,9 @@ function fichaDelMenu() {
         '[Desktop Entry]',
         'Type=Application',
         'Name=Hermit',
-        'Comment=Tu estudio local de inteligencia artificial',
+        // Lo lee el escritorio, en el idioma de la computadora: sin uno suyo toma el primero.
+        'Comment=Your local AI studio',
+        'Comment[es]=Tu estudio local de inteligencia artificial',
         `Exec="${process.env.APPIMAGE}" %U`,
         `Icon=${icono}`,
         'Terminal=false',
@@ -322,11 +336,7 @@ function abrir() {
     if (d.reason === 'clean-exit') return
     caidas = [...caidas.filter((t) => Date.now() - t < 60_000), Date.now()]
     if (caidas.length <= 3) v.reload()
-    else if (caidas.length === 4)
-      dialog.showErrorBox(
-        'Hermit',
-        'La ventana se cerró varias veces seguidas. Recárgala con Ctrl+R: los agentes y tus archivos siguen trabajando.'
-      )
+    else if (caidas.length === 4) dialog.showErrorBox('Hermit', textos('electron').ventanaCaida)
   })
   v.on('close', (e) => {
     if (!cierre.pedir()) return e.preventDefault()
@@ -384,7 +394,7 @@ const cierre = crearCierre({
       cancelId: 1,
       // Botones normales: si no, Windows los pinta como enlaces grandes con flecha.
       noLink: true,
-      ...(p.casilla && { checkboxLabel: 'No volver a mostrar' })
+      ...(p.casilla && { checkboxLabel: textos('electron').noVolverAMostrar })
     }
     if (ventana) traer(ventana)
     const r = await (ventana ? dialog.showMessageBox(ventana, opciones) : dialog.showMessageBox(opciones))
@@ -421,6 +431,10 @@ ipcMain.on(
     else cierre.responder(r.id, r)
   })
 )
+
+/** Lo que se le dice a la interfaz de la versión nueva. */
+const estadoActualizacion = (): ActualizacionHermit =>
+  noBajo === undefined ? actualizacion : { ...actualizacion, error: textos('electron').noSeBajo(noBajo) }
 
 /** Al frente, como estaba antes de minimizarla. */
 function traer(v: BrowserWindow) {
@@ -499,36 +513,6 @@ function permisos() {
     responder(propia(d.requestingUrl))
   )
   session.defaultSession.setPermissionCheckHandler((_wc, _permiso, origen) => propia(origen))
-}
-
-/**
- * Editar y Ver, con sus atajos (recargar, el zoom, la pantalla completa). En Windows no se ve; en Mac es la barra de
- * arriba, con el de la app y el de la ventana.
- */
-function menu() {
-  const mac = process.platform === 'darwin'
-  // «Herramientas de desarrollo» (Ctrl+May+I) solo en el repo: en la que se le instala al cliente le abriría la consola
-  // del navegador, que no es cosa de un programa.
-  const ver: MenuItemConstructorOptions = app.isPackaged
-    ? {
-        label: 'Ver',
-        submenu: [
-          { role: 'reload' },
-          { type: 'separator' },
-          { role: 'resetZoom' },
-          { role: 'zoomIn' },
-          { role: 'zoomOut' },
-          { type: 'separator' },
-          { role: 'togglefullscreen' }
-        ]
-      }
-    : { role: 'viewMenu' }
-  return Menu.buildFromTemplate([
-    ...(mac ? [{ role: 'appMenu' as const }] : []),
-    { role: 'editMenu' },
-    ver,
-    ...(mac ? [{ role: 'windowMenu' as const }] : [])
-  ])
 }
 
 /**
@@ -636,9 +620,14 @@ function arrancar() {
   const node = WINDOWS ? join(RAIZ, 'node', 'node.exe') : join(process.resourcesPath, 'node', 'bin', 'node')
   // La ventana la pone este proceso, no start.mjs. Fuera de Windows, en su propio grupo, para cerrarlo con lo que lanzó.
   // Con las skills como las trae esta versión, para «Volver a la original» (server/originales.ts).
-  const env = { ...process.env, HERMIT_SKILLS_ORIGINALES: join(process.resourcesPath, 'skills') }
+  // Y con el idioma que se decidió al abrir, por si no se pudo guardar (server/idioma.ts).
+  const env = {
+    ...process.env,
+    HERMIT_SKILLS_ORIGINALES: join(process.resourcesPath, 'skills'),
+    HERMIT_IDIOMA: idioma()
+  }
   const noArranco = (e: unknown) => {
-    dialog.showErrorBox('Hermit', `No se pudo abrir Hermit: ${mensaje(e)}`)
+    dialog.showErrorBox('Hermit', textos('electron').noAbrio(mensaje(e)))
     salir()
   }
   let s: ChildProcess
@@ -687,13 +676,14 @@ function termino(codigo: number | null) {
     if (!ventana) app.quit()
     return
   }
+  const t = textos('electron')
   // 76: el puerto está tomado por otra aplicación (server/index.ts lo dice en el registro).
   if (codigo === 76) {
     dialog.showMessageBoxSync({
       type: 'warning',
       title: 'Hermit',
-      message: `El puerto ${process.env.PORT ?? '4848'} está ocupado por otra aplicación.`,
-      detail: 'Ciérrala y vuelve a abrir Hermit.'
+      message: t.puertoOcupado(process.env.PORT ?? '4848'),
+      detail: t.puertoOcupadoAyuda
     })
     salir()
     return
@@ -701,8 +691,8 @@ function termino(codigo: number | null) {
   dialog.showMessageBoxSync({
     type: 'warning',
     title: 'Hermit',
-    message: 'Hermit se cerró.',
-    detail: `Lo que pasó está en el registro:\n${REGISTRO}`
+    message: t.seCerro,
+    detail: t.seCerroAyuda(REGISTRO)
   })
   salir()
 }
@@ -744,12 +734,8 @@ function bajar() {
     const enLinea = net.isOnline()
     if (enLinea && !t.cancelled && ++fallos >= INTENTOS) {
       bajada = undefined
-      actualizacion = {
-        ...actualizacion,
-        avance: undefined,
-        sinRed: undefined,
-        error: `No se pudo bajar la versión nueva: ${e.message}. Intenta otra vez.`
-      }
+      actualizacion = { ...actualizacion, avance: undefined, sinRed: undefined }
+      noBajo = e.message
       return
     }
     actualizacion = { ...actualizacion, avance: 0, sinRed: !enLinea || undefined }

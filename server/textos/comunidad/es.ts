@@ -1,0 +1,56 @@
+/** Los errores de la comunidad: los de esta computadora, los que manda su Worker con su `clave` y los de quien ayuda a escribir. */
+export const es = {
+  // server/comunidad.ts
+  sinConexion: 'No hay conexión con la comunidad. Revisa tu internet e intenta otra vez.',
+  respondio: (status: number) => `La comunidad respondió ${status}.`,
+  recorteFallo: 'No se pudo recortar el video.',
+  videoYaNoEsta: 'Ese video ya no está.',
+  soloImagenes: 'Aquí solo se suben imágenes; un video, elígelo de «Mis videos».',
+  noSeEntiende: (nombre: string) => `${nombre} respondió algo que no se entiende. Intenta otra vez.`,
+  noPuedeAyudar: (nombre: string) => `${nombre} no puede ayudar con esto.`,
+  limiteAyuda: (nombre: string) =>
+    `Llegaste al límite de tu plan de ${nombre}. Escríbela tú, o pide ayuda cuando se reinicie.`,
+  // Los del Worker (`licencias/src/comunidad.ts`), que los manda en español con su `clave` y sus `datos`
+  sinCuenta: 'Para entrar a la comunidad, crea tu cuenta gratis de Hermit.',
+  metaDesconocida: 'Esa meta no está en el roadmap.',
+  metaLista: 'Esa meta ya está lista.',
+  soloCreador: 'Eso solo lo hace el creador de Hermit.',
+  sinPublicacion: 'Esa publicación ya no existe.',
+  sinComentario: 'Ese comentario ya no existe.',
+  noExiste: 'No existe',
+  seccionDesconocida: 'Esa sección no existe.',
+  eligeSeccion: 'Elige en qué sección va.',
+  anunciosSoloCreador: 'En Anuncios solo publica el creador de Hermit.',
+  dinosTuNombre: 'Antes, dinos cómo te llamas: así te ven los demás.',
+  publicacionVacia: 'Escribe algo o agrega una imagen.',
+  topePublicaciones: (cuantas: number) => `Ya publicaste ${cuantas} veces hoy. Mañana sigues.`,
+  soloQuienPublico: 'Solo quien la escribió puede cambiarla.',
+  noQuedaVacia: 'No puede quedar vacía: bórrala.',
+  soloQuienPublicoBorra: 'Solo quien la escribió puede borrarla.',
+  comentarioVacio: 'Escribe tu comentario o agrega una imagen.',
+  topeComentarios: 'Ya comentaste mucho hoy. Mañana sigues.',
+  sinRespondido: 'El comentario al que respondes ya no existe.',
+  soloQuienComentoBorra: 'Solo quien lo escribió puede borrarlo.',
+  reportarLoTuyo: 'No puedes reportar lo tuyo: bórralo.',
+  faltaMotivo: 'Dinos por qué lo reportas.',
+  topeReportes: 'Ya reportaste mucho hoy. Si algo es grave, escríbele al creador.',
+  escribeTuNombre: 'Escribe tu nombre.',
+  fotoNoEsImagen: 'La foto debe ser una imagen.',
+  creditosFundadores: 'Los créditos de la página son de los Fundadores.',
+  tipoDeArchivo: 'Solo se suben imágenes (PNG, JPG, WebP, GIF) y videos (MP4, WebM, MOV).',
+  faltaTamano: 'Falta el tamaño del archivo.',
+  faltaArchivo: 'Falta el archivo.',
+  videoPesado: (peso: string) => `El video pesa más de ${peso}.`,
+  /** También la dice `server/comunidad.ts`, antes de subirla. */
+  imagenPesada: (peso: string) => `La imagen pesa más de ${peso}.`,
+  // server/redactar.ts, y la ayuda de server/comunidad.ts
+  sinAgentes: 'No tienes ningún agente bajado: elige uno en Opciones → Agentes.',
+  sinLlaveDeepSeek: 'Pega tu llave de API de DeepSeek en Opciones.',
+  noPudo: (nombre: string) => `${nombre} no pudo responder. Intenta otra vez.`,
+  tardo: (nombre: string) => `${nombre} no respondió a tiempo. Intenta otra vez.`,
+  seCerro: (nombre: string) => `${nombre} se cerró antes de responder. Intenta otra vez.`,
+  noPuedeEscribir: (nombre: string) => `${nombre} no puede escribir esto.`,
+  limite: (nombre: string) =>
+    `Llegaste al límite de tu plan de ${nombre}. Escríbelo tú, o vuelve a intentarlo cuando se reinicie.`,
+  conecta: (nombre: string) => `Conecta tu cuenta de ${nombre} en Opciones → Agentes → Codex.`
+}

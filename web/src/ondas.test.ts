@@ -7,6 +7,7 @@ import { build } from 'esbuild'
 import type { Browser, Page } from 'playwright-core'
 import { chromiumDelSistema } from '../../server/chromium.ts'
 import { BALDOSA, baldosasEnVista, MAX_PICOS, oirOnda, ondaDe, revisarOndas } from './ondas.ts'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
  * La onda de un audio del Editor (issue 545). Primero, lo que se guarda en la página, sin navegador. Después, el estudio
@@ -197,7 +198,7 @@ async function abrir(t: TestContext, deviceScaleFactor: number) {
   const contexto = await navegador.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor })
   t.after(() => contexto.close())
   const p = await contexto.newPage()
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   const disco = { nivel: 200 }
   const pedidas: string[] = []
   const card = { id: 'c', title: 'Clips', description: '', cwd: '/p', produce: 'video', etapas: ETAPAS }

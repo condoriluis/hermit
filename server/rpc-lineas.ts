@@ -1,5 +1,6 @@
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { mensaje } from '../shared/errores.ts'
+import { fallaAgente } from './textos/agentes/decir.ts'
 
 /**
  * Un agente que habla JSON-RPC 2.0, un mensaje por línea, por su entrada y su salida: los de ACP (Grok, Antigravity) y
@@ -44,15 +45,14 @@ export class RpcLineas {
     })
     this.proc.on('error', (e) => this.finalizar(e))
     this.proc.on('exit', (code) =>
-      this.finalizar(new Error(`${this.nombre} se cerró (código ${code})${this.ultimoError()}.`), false)
+      this.finalizar(fallaAgente('seCerroConCodigo', this.nombre, String(code), this.ultimoError()), false)
     )
     this.proc.stdin.on('error', (e) => this.finalizar(e))
   }
 
   /** La última línea de stderr, para el mensaje de error. */
   private ultimoError() {
-    const linea = this.errores.trim().split('\n').pop()?.trim()
-    return linea ? `: ${linea.slice(0, 300)}` : ''
+    return this.errores.trim().split('\n').pop()?.trim().slice(0, 300) ?? ''
   }
 
   private leer(trozo: string) {
@@ -111,13 +111,13 @@ export class RpcLineas {
 
   /** Sin `espera` (o con 0), espera lo que tarde: un turno puede durar horas. */
   request<T = any>(method: string, params: unknown = {}, espera = 60_000): Promise<T> {
-    if (this.terminado) return Promise.reject(new Error(`${this.nombre} ya está cerrado.`))
+    if (this.terminado) return Promise.reject(fallaAgente('yaCerrado', this.nombre))
     const id = ++this.siguiente
     return new Promise<T>((ok, mal) => {
       const reloj = espera
         ? setTimeout(() => {
             this.pendientes.delete(id)
-            mal(new Error(`${this.nombre} no contestó a tiempo (${method}).`))
+            mal(fallaAgente('noContestoA', this.nombre, method))
           }, espera)
         : undefined
       this.pendientes.set(id, { ok: (value) => ok(value as T), mal, reloj })
@@ -142,7 +142,7 @@ export class RpcLineas {
     this.terminado = true
     for (const p of this.pendientes.values()) {
       clearTimeout(p.reloj)
-      p.mal(error ?? new Error(`Se cerró ${this.nombre}.`))
+      p.mal(error ?? fallaAgente('seCerro', this.nombre))
     }
     this.pendientes.clear()
     if (matar) matarArbol(this.proc, esperar)

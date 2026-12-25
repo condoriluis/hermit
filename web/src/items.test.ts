@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import test from 'node:test'
+import test, { afterEach } from 'node:test'
 import type { AgentEvent } from '../../shared/types.ts'
 import { partirOpciones } from '../../shared/opciones.ts'
 import { TIPOS_ACCION } from '../../shared/recortes-acciones.ts'
 import { porcentaje } from './Arranque.tsx'
 import { buildTimeline, errorLlano, toolSummary, type EstadoSubagente, type Item, type Subagente } from './items.ts'
-import { IDIOMA } from '../../shared/idioma.ts'
+import { IDIOMA, ponerIdioma } from '../../shared/idioma.ts'
+import { CLAVES_TURNO } from '../../shared/errores.ts'
+import { dicho, enIdioma } from '../../server/textos/index.ts'
+import { textos } from './textos/index.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 /** Como se armaba el hilo antes de leerlo por partes: todo de cero cada vez. Es la referencia. */
 function deCero(events: AgentEvent[]): Item[] {
@@ -121,6 +126,7 @@ function deCero(events: AgentEvent[]): Item[] {
     item.subagente = {
       id: item.id,
       titulo,
+      tarea: titulo,
       encargo: String(i.prompt ?? ''),
       modelo: i.model,
       esfuerzo: i.effort,
@@ -358,6 +364,95 @@ test('errorLlano: el límite y la cuenta son los del agente del hilo, y con Chat
     errorLlano('Conecta tu cuenta de OpenCode en Opciones: es gratis.', false, 'opencode').titulo,
     'Falta tu cuenta de OpenCode'
   )
+})
+
+test('errorLlano: con su clave, un error en inglés da el mismo título y el mismo botón que el de siempre en español', () => {
+  const casos = [
+    [CLAVES_TURNO.caida, 'claude', 'Se cortó a mitad del trabajo'],
+    [CLAVES_TURNO.detenido, 'claude', 'Lo detuviste'],
+    [CLAVES_TURNO.sinCuentaOpenCode, 'opencode', 'Falta tu cuenta de OpenCode'],
+    [CLAVES_TURNO.sinUsoGratis, 'opencode', 'Se acabó tu uso gratis de OpenCode'],
+    [CLAVES_TURNO.modeloSaturado, 'opencode', 'El modelo gratis está saturado'],
+    [CLAVES_TURNO.sinCuota, 'antigravity', 'Se acabó tu cuota de Antigravity']
+  ] as const
+  assert.equal(casos.length, Object.keys(CLAVES_TURNO).length)
+  for (const [clave, agente, titulo] of casos) {
+    const suyo = { clave, ...(clave === CLAVES_TURNO.sinCuota ? { datos: ['3 h'] } : {}) }
+    const deAntes = enIdioma('', suyo)
+    ponerIdioma('en')
+    const ingles = enIdioma('', suyo)
+    assert.notEqual(ingles, deAntes)
+    const enIngles = errorLlano(ingles, false, agente, suyo)
+    // El hilo de antes, sin clave y en español, se reconoce también con la app en inglés.
+    assert.deepEqual(errorLlano(deAntes, false, agente).titulo, enIngles.titulo)
+    ponerIdioma('es-419')
+    assert.equal(errorLlano(ingles, false, agente, suyo).titulo, titulo)
+    assert.deepEqual(errorLlano(ingles, false, agente, suyo), errorLlano(deAntes, false, agente))
+  }
+})
+
+test('errorLlano en inglés: cuándo se reinicia, con AM y PM, y lo que dice el proveedor, tal cual', () => {
+  ponerIdioma('en')
+  const limite = errorLlano('usage limit, try again at Oct 27th, 2026 1:12 AM.', false, 'codex')
+  assert.equal(limite.titulo, 'You’ve reached your ChatGPT plan limit')
+  assert.match(limite.ayuda, /^It resets: Tuesday\b.*\b1:12\sAM\. Click “Retry” then\.$/)
+  assert.match(errorLlano('se rompió').ayuda, /^The error says: “se rompió”\./)
+  assert.equal(errorLlano('lo detuviste').tuyo, true)
+})
+
+test('lo guardado con clave llega a su fila con ella, y un subagente sin título se dice en el idioma de ahora', () => {
+  const { texto, ...suyo } = dicho('agentes', 'detenido')
+  const events: AgentEvent[] = [
+    { t: 'turn_start', at: 1 },
+    { t: 'tool', id: 'a', name: 'Agent', input: {} },
+    { t: 'tool', id: 'b', name: 'subAgentActivity', input: { agentThreadId: 'h' } },
+    { t: 'info', text: 'Un aviso', clave: 'composer.x', datos: [1] },
+    { t: 'turn_end', at: 2, ok: false, error: texto, ...suyo },
+    { t: 'background', tasks: ['Subagente de Codex'] }
+  ]
+  const items = buildTimeline(events)
+  assert.deepEqual(
+    items.find((i) => i.kind === 'info'),
+    { kind: 'info', key: 'i3', text: 'Un aviso', clave: 'composer.x', datos: [1] }
+  )
+  assert.equal(items.find((i) => i.kind === 'turn_end')?.clave, CLAVES_TURNO.detenido)
+  const suyos = () =>
+    buildTimeline(events).flatMap((i) => (i.kind === 'tool' ? [[i.subagente?.titulo, i.subagente?.estado]] : []))
+  const enEspanol = [
+    ['Subagente', 'completed'],
+    ['Subagente de Codex', 'running']
+  ]
+  assert.deepEqual(suyos(), enEspanol)
+  ponerIdioma('en')
+  assert.deepEqual(suyos(), [
+    ['Subagent', 'completed'],
+    ['Codex subagent', 'running']
+  ])
+  // Armado de cero en inglés, el segundo plano lo sigue reconociendo.
+  assert.equal(buildTimeline(structuredClone(events)).filter((i) => i.kind === 'tool').length, 2)
+  assert.deepEqual(
+    buildTimeline(structuredClone(events)).flatMap((i) => (i.kind === 'tool' ? [i.subagente?.estado] : [])),
+    ['completed', 'running']
+  )
+})
+
+test('cada herramienta tiene sus dos formas en los dos idiomas', () => {
+  for (const i of ['es-419', 'en'] as const) {
+    ponerIdioma(i)
+    const t = textos('chat')
+    const parejas = [
+      ...Object.values(t).filter((x) => Array.isArray(x)),
+      ...[t.acciones, t.herramientas, t.conSubagentes].flatMap((x) => Object.values(x))
+    ]
+    assert.ok(parejas.length > 80)
+    for (const p of parejas) assert.ok(p.length === 2 && p.every(Boolean), `${i}: ${p}`)
+  }
+  for (const [, ahora] of Object.values(textos('chat').acciones)) assert.match(ahora, /^[A-Z][a-z]+ing\b/)
+  assert.deepEqual(nombre('mcp__editor__timeline_acciones', { accion: { tipo: 'trim', clipId: 'esc-03' } }), [
+    'Trim',
+    'Trimming',
+    'esc-03'
+  ])
 })
 
 const nombre = (name: string, input: object = {}) => {

@@ -1,3 +1,5 @@
+import { textos } from './textos/index.ts'
+
 /** El error de `api`, con el estado HTTP: 401 en la comunidad es que falta la cuenta gratis (`Licencia.tsx`). */
 export class ErrorApi extends Error {
   constructor(
@@ -7,7 +9,15 @@ export class ErrorApi extends Error {
   ) {
     super(mensaje)
   }
+
+  /** Qué error es, para compararlo (`espacio.ocupado`): el texto cambia de idioma. Falta si el servidor no la dio. */
+  get clave() {
+    return typeof this.datos?.clave === 'string' ? this.datos.clave : undefined
+  }
 }
+
+/** La `clave` de `ErrorApi` cuando el servidor, de antes y sin reiniciar, no conoce la ruta. */
+export const RUTA_DESCONOCIDA = 'base.rutaDesconocida'
 
 /** Quien le pregunta al usuario si sigue, cuando el servidor pide confirmar (`AvisoVideos.tsx`). */
 let preguntar: ((aviso: string) => Promise<boolean>) | undefined
@@ -28,10 +38,7 @@ async function pedir(path: string, body?: unknown): Promise<Response> {
           : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
       )
     } catch {
-      if (body !== undefined || i >= 10)
-        throw new Error(
-          'No se pudo hablar con Hermit: puede que se esté reiniciando. Intenta otra vez en unos segundos.'
-        )
+      if (body !== undefined || i >= 10) throw new Error(textos('base').sinHermit)
       await new Promise((r) => setTimeout(r, 1500))
     }
   }
@@ -43,11 +50,8 @@ export async function api<T = unknown>(path: string, body?: unknown): Promise<T>
   // contesta esas rutas con la página (200, HTML) o con un 404.
   const data = await res.json().catch(() => {
     const desconocida = res.status === 404 || res.headers.get('content-type')?.includes('text/html')
-    throw new Error(
-      desconocida
-        ? 'El servidor aún no conoce esta función: pulsa «Reiniciar backend».'
-        : `El servidor respondió ${res.status}`
-    )
+    if (desconocida) throw new ErrorApi(textos('base').rutaDesconocida, res.status, { clave: RUTA_DESCONOCIDA })
+    throw new Error(textos('base').respondio(res.status))
   })
   // Con un error vacío, quien llamó no enseña nada y el texto sigue en el campo: decir que no, no es un fallo.
   if (data.confirmar && preguntar) {
@@ -117,7 +121,7 @@ export async function bajarArchivo(url: string, como: 'buffer', opciones?: Opcio
 export async function bajarArchivo<T>(url: string, como: 'json', opciones?: OpcionesBajada): Promise<T>
 export async function bajarArchivo(url: string, como: 'blob' | 'texto' | 'buffer' | 'json', opciones?: OpcionesBajada) {
   const res = await fetch(url, opciones)
-  if (!res.ok) throw new ErrorApi(`El servidor respondió ${res.status}`, res.status)
+  if (!res.ok) throw new ErrorApi(textos('base').respondio(res.status), res.status)
   if (como === 'json') return res.json()
   if (como === 'buffer') return res.arrayBuffer()
   return como === 'blob' ? res.blob() : res.text()

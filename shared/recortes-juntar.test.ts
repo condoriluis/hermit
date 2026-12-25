@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { claveSnapshot, crearGuardado, editorClipsReducer, estadoInicialEditor } from './editor-clips.ts'
 import type { EfectoEncima } from './efectos.ts'
+import { ponerIdioma } from './idioma.ts'
 import {
   ajusteBase,
   type AjusteClip,
@@ -487,4 +488,18 @@ test('crearGuardado: tras juntar guarda lo que se ve ahora, una vez', async () =
   )
   assert.equal(bien, true)
   assert.deepEqual(escrito, [['mio', 't1', 't2', 'txt-3']])
+})
+
+test('lo que cambiaron los dos se dice en el idioma de la app, y lo que escribió la persona, igual en los dos', (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  const con = (dice: string, volumen: number, formato: 'vertical' | 'horizontal'): EdicionConFuentes => ({
+    ...BASE,
+    ajustes: { ...BASE.ajustes, 'esc-01': ajuste({ volumen }) },
+    textos: [texto('t1', { texto: dice }), texto('t2')],
+    formato
+  })
+  const dicho = () => juntar(con('Mi título', 0.5, 'vertical'), con('Otro', 0.2, 'horizontal')).choques
+  assert.deepEqual(dicho(), ['el clip «esc-01»', 'el texto «Mi título»', 'el formato'])
+  ponerIdioma('en')
+  assert.deepEqual(dicho(), ['the clip “esc-01”', 'the text “Mi título”', 'the format'])
 })

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { ponerIdioma } from '../shared/idioma.ts'
 
 // Las piezas van a una carpeta de prueba (`agentes.ts` la lee al importarse): ahí Devin nunca está bajado.
 const appdata = mkdtempSync(join(tmpdir(), 'hermit-devin-'))
@@ -36,7 +37,13 @@ test('conectar Devin sin red deja el error en la cuenta, sin tumbar el proceso',
     assert.equal(despues.conectando, undefined)
     assert.equal(despues.error, 'No se pudo descargar Devin: fetch failed')
     assert.match(estadoAgente('devin').error ?? '', /No se pudo descargar Devin: fetch failed/)
+    // Con otro idioma, el mismo fallo se vuelve a decir.
+    ponerIdioma('en')
+    assert.equal(cuentaDevin().error, 'Devin couldn’t be downloaded: fetch failed')
+    assert.equal(cuentaDevin().clave, 'agentes.sinBajar')
+    assert.equal(estadoAgente('devin').error, 'Devin couldn’t be downloaded: fetch failed')
   } finally {
+    ponerIdioma('es-419')
     process.off('unhandledRejection', anotar)
   }
 })

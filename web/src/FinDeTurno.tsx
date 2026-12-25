@@ -1,12 +1,15 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { mensaje } from '../../shared/errores.ts'
+import type { Dicho as Frase } from '../../shared/errores.ts'
+import { enIdioma } from '../../server/textos/index.ts'
 import type { CambiosTurno } from '../../shared/types'
 import { ErrorApi } from './api'
 import { useEscenasDelEditor } from './contexto-estudio'
-import { type AccionTurno, mensajeParaDeshacer, pedirAlServidor } from './deshacer-turno'
-import { aDonde, type Cosa, type Lugar, QUE_CAMBIO, type Resumen, resumirCambios, type Sitios } from './fin-de-turno'
+import { type AccionTurno, falloDe, mensajeParaDeshacer, pedirAlServidor } from './deshacer-turno'
+import { aDonde, type Cosa, type Lugar, type Resumen, resumirCambios, type Sitios } from './fin-de-turno'
+import { useIdioma, useTextos } from './idioma'
 import type { AccionesHilo } from './MensajeUsuario'
 import { emitir } from './senales'
+import { textos } from './textos/index'
 import { toast } from './Toast'
 
 /** Lo que el estudio enseña y cómo ir. Las escenas las dice el Editor (`contexto-estudio.ts`). */
@@ -33,25 +36,29 @@ export const FinDeTurno = memo(function FinDeTurno({
   estudio?: IrAlEstudio
   acciones?: AccionesHilo
 }) {
+  const t = useTextos('chat')
+  const idioma = useIdioma()
   const [abierta, setAbierta] = useState(false)
   const delEditor = useEscenasDelEditor(sessionId)
+  // Los nombres van en el idioma en que se armó.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `resumirCambios` lee el idioma
   const r = useMemo(
     () => resumirCambios(cambios, escenas, estudio && { ...estudio, escenas: delEditor }),
-    [cambios, escenas, estudio, delEditor]
+    [cambios, escenas, estudio, delEditor, idioma]
   )
   const n = cambios.lista.length + r.mas
   if (!cambios.lista.length) return null
-  const mas = r.mas > 0 && `y ${r.mas} más`
+  const mas = r.mas > 0 && t.nMas(r.mas)
   return (
-    <section className="fin-turno" aria-label="Lo que cambió en la carpeta">
-      {r.cambio.length > 0 && <Cosas titulo="Cambió en la carpeta" cosas={r.cambio} mas={mas} ir={estudio?.ir} />}
+    <section className="fin-turno" aria-label={t.loQueCambio}>
+      {r.cambio.length > 0 && <Cosas titulo={t.cambioEnCarpeta} cosas={r.cambio} mas={mas} ir={estudio?.ir} />}
       {r.borrado.length > 0 && (
-        <Cosas titulo="Se borró de la carpeta" cosas={r.borrado} mas={!r.cambio.length && mas} ir={estudio?.ir} />
+        <Cosas titulo={t.borradoDeCarpeta} cosas={r.borrado} mas={!r.cambio.length && mas} ir={estudio?.ir} />
       )}
       <div className="fin-pie">
         <span className="fin-avisos">{r.avisos}</span>
         <button className="link fin-ver" aria-expanded={abierta} onClick={() => setAbierta(!abierta)}>
-          {abierta ? 'Ocultar la lista' : n === 1 ? 'Ver el archivo' : `Ver los ${n} archivos`}
+          {abierta ? t.ocultarLista : t.verArchivos(n)}
         </button>
         {acciones && cambios.deshacer && (
           <Deshacer cambios={cambios} resumen={r} sessionId={sessionId} acciones={acciones} />
@@ -61,7 +68,7 @@ export const FinDeTurno = memo(function FinDeTurno({
         <ul className="fin-lista">
           {cambios.lista.map((c) => (
             <li key={c.ruta}>
-              <span>{QUE_CAMBIO[c.que]}</span>
+              <span>{t.queCambio[c.que]}</span>
               <span>{c.ruta}</span>
             </li>
           ))}
@@ -83,7 +90,7 @@ type Dicho = {
   accion: AccionTurno
   hecho?: boolean
   aviso?: string
-  fallo?: string
+  fallo?: Frase & { texto: string }
   /** Contestó que no se puede: queda pedírselo al agente. */
   negado?: boolean
 }
@@ -103,6 +110,8 @@ function Deshacer({
   sessionId: string
   acciones: AccionesHilo
 }) {
+  const t = useTextos('chat')
+  const { deshacer: tDeshacer } = useTextos('base')
   const [espera, setEspera] = useState<AccionTurno>()
   const [dicho, setDicho] = useState<Dicho>()
   const idTexto = useId()
@@ -114,7 +123,7 @@ function Deshacer({
 
   const { deshacer } = cambios
   const delServidor = deshacer && 'accion' in deshacer ? deshacer.accion : undefined
-  const motivo = deshacer && 'motivo' in deshacer ? deshacer.motivo : undefined
+  const motivo = deshacer && 'motivo' in deshacer ? enIdioma(deshacer.motivo, deshacer) : undefined
   // Lo que contestó vale hasta que llega la lista nueva, que viene por otro camino y puede tardar más.
   const suyo = dicho?.de === cambios ? dicho : undefined
   const accion = motivo ? undefined : (suyo?.accion ?? delServidor)
@@ -129,17 +138,19 @@ function Deshacer({
 
   const nombre = espera
     ? espera === 'deshacer'
-      ? 'Deshaciendo…'
-      : 'Rehaciendo…'
+      ? t.deshaciendo
+      : t.rehaciendo
     : accion === 'deshacer'
-      ? 'Deshacer'
+      ? tDeshacer
       : accion
-        ? 'Rehacer'
-        : 'Pedir que lo deshaga'
-  const cambioDeNombre = useRef({ nombre, cuando: -RESPIRO })
+        ? t.rehacer
+        : t.pedirDeshacer
+  // Qué hace el botón, no cómo se dice: cambiar de idioma no lo detiene.
+  const hace = `${espera ? 'espera' : ''} ${espera ?? accion}`
+  const cambioDeNombre = useRef({ hace, cuando: -RESPIRO })
   useLayoutEffect(() => {
-    if (cambioDeNombre.current.nombre !== nombre) cambioDeNombre.current = { nombre, cuando: performance.now() }
-  }, [nombre])
+    if (cambioDeNombre.current.hace !== hace) cambioDeNombre.current = { hace, cuando: performance.now() }
+  }, [hace])
 
   const pedirAlAgente = () => acciones.editar({ text: mensajeParaDeshacer(resumen), images: [] })
 
@@ -151,27 +162,22 @@ function Deshacer({
     try {
       const r = await pedirAlServidor(sessionId, cambios.turno, accion)
       if (puesta.current) setDicho({ de: cambios, accion: r.accion, hecho: true, aviso: r.aviso })
-      else if (r.aviso)
-        toast.info(accion === 'deshacer' ? 'Se deshizo el turno' : 'Se rehízo el turno', { descripcion: r.aviso })
+      else if (r.aviso) {
+        const { turnoDeshecho, turnoRehecho } = textos('chat')
+        toast.info(accion === 'deshacer' ? turnoDeshecho : turnoRehecho, { descripcion: r.aviso })
+      }
     } catch (e) {
-      const fallo = mensaje(e)
-      if (!puesta.current)
-        toast.error(accion === 'deshacer' ? 'No se pudo deshacer el turno' : 'No se pudo rehacer el turno', {
-          descripcion: fallo
-        })
-      else setDicho({ ...hecho, de: cambios, accion, fallo, negado: e instanceof ErrorApi && e.status === 409 })
+      const fallo = falloDe(e)
+      if (!puesta.current) {
+        const { sinDeshacer, sinRehacer } = textos('chat')
+        toast.error(accion === 'deshacer' ? sinDeshacer : sinRehacer, { descripcion: enIdioma(fallo.texto, fallo) })
+      } else setDicho({ ...hecho, de: cambios, accion, fallo, negado: e instanceof ErrorApi && e.status === 409 })
     } finally {
       setEspera(undefined)
     }
   }
 
-  const texto =
-    motivo ??
-    (accion === 'rehacer'
-      ? 'Se deshizo: la edición del video está como antes de este turno.'
-      : hecho
-        ? 'Se rehízo: la edición del video está como la dejó este turno.'
-        : '')
+  const texto = motivo ?? (accion === 'rehacer' ? t.seDeshizo : hecho ? t.seRehizo : '')
   // Mientras espera se queda lo de antes: si se vaciara, al fallar se oiría otra vez lo que ya se dijo.
   const visible = useRef('')
   if (!espera) visible.current = [texto, hecho?.aviso].filter(Boolean).join(' ')
@@ -190,7 +196,7 @@ function Deshacer({
       </button>
       {suyo?.negado && accion === 'deshacer' && (
         <button type="button" className="link fin-ver" onClick={pedirAlAgente}>
-          Pedir que lo deshaga
+          {t.pedirDeshacer}
         </button>
       )}
       <span id={idTexto} className="fin-dice" role="status">
@@ -198,7 +204,7 @@ function Deshacer({
       </span>
       {suyo?.fallo && (
         <span className="fin-dice bad" role="alert">
-          {suyo.fallo}
+          {enIdioma(suyo.fallo.texto, suyo.fallo)}
         </span>
       )}
     </>
@@ -218,7 +224,7 @@ function Cosas({
 }) {
   return (
     <p className="fin-cosas">
-      <span className="fin-titulo">{titulo}:</span>
+      <span className="fin-titulo">{titulo}</span>
       {cosas.map(({ texto, lugar }, i) => (
         <span key={i} className="fin-cosa">
           {lugar && ir ? (

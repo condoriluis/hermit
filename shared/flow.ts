@@ -4,6 +4,9 @@
  * y el reparto de los pedidos entre las cuentas de Google.
  */
 
+import type { Dicho } from './errores.ts'
+import { textos } from './textos/index.ts'
+
 export const MODELOS_IMAGEN = ['Nano Banana 2.1', 'Nano Banana 3', 'Nano Banana Pro', 'Nano Banana 2 Lite']
 /**
  * Google Vids: Omni en el editor de Vids (`server/flow/vids.ts`), con las mismas cuentas y la misma fila que Flow. No
@@ -21,7 +24,12 @@ export const MODELOS_VIDEO = ['Veo 3.1 - Lite', 'Omni 1.2 Flash', MODELO_VIDS]
 
 /** Las proporciones de cada tipo, con el icono de su botón en Flow (el texto cambia con el idioma; el icono, no). */
 export const FORMATOS_VIDEO: Record<string, string> = { '9:16': 'crop_9_16', '16:9': 'crop_16_9' }
-export const FORMATOS_IMAGEN: Record<string, string> = { ...FORMATOS_VIDEO, '1:1': 'crop_square', '4:3': 'crop_landscape', '3:4': 'crop_portrait' }
+export const FORMATOS_IMAGEN: Record<string, string> = {
+  ...FORMATOS_VIDEO,
+  '1:1': 'crop_square',
+  '4:3': 'crop_landscape',
+  '3:4': 'crop_portrait'
+}
 
 /** En el menú «Imágenes», ChatGPT (el `image_gen` de Codex). Lo demás que se elige ahí es un modelo de Flow. */
 export const IMAGEN_CHATGPT = 'chatgpt'
@@ -33,7 +41,14 @@ export const IMAGEN_GEMINI = 'gemini'
  * no hay ninguno.
  */
 export function imagenPosible(elegida: string, hay: { chatgpt: boolean; google: boolean }): string {
-  if (elegida === IMAGEN_CHATGPT ? hay.chatgpt : elegida === IMAGEN_GEMINI ? hay.google : MODELOS_IMAGEN.includes(elegida) && hay.google) return elegida
+  if (
+    elegida === IMAGEN_CHATGPT
+      ? hay.chatgpt
+      : elegida === IMAGEN_GEMINI
+        ? hay.google
+        : MODELOS_IMAGEN.includes(elegida) && hay.google
+  )
+    return elegida
   return hay.chatgpt ? IMAGEN_CHATGPT : hay.google ? MODELOS_IMAGEN[0] : ''
 }
 
@@ -41,7 +56,8 @@ export function imagenPosible(elegida: string, hay: { chatgpt: boolean; google: 
 export function lineaImagenes(imagen: string): string {
   if (!imagen) return ''
   if (imagen === IMAGEN_CHATGPT) return 'Imágenes: con ChatGPT (Codex), no con Google Flow (video-base/FLOW.md).'
-  if (imagen === IMAGEN_GEMINI) return 'Imágenes: genéralas con Gemini (`motor: "gemini"` en generar_imagen), no con Google Flow ni con ChatGPT (cómo, en video-base/FLOW.md).'
+  if (imagen === IMAGEN_GEMINI)
+    return 'Imágenes: genéralas con Gemini (`motor: "gemini"` en generar_imagen), no con Google Flow ni con ChatGPT (cómo, en video-base/FLOW.md).'
   return `Imágenes: genéralas en Google Flow con ${imagen}, no con ChatGPT (cómo, en video-base/FLOW.md).`
 }
 
@@ -63,7 +79,8 @@ export const OPCIONES_CLIPS: Record<string, { modelo: string; resolucion?: strin
 }
 
 /** Lo que cuesta un clip de esa opción, para los menús: créditos de Flow, o el cupo de Vids. */
-export const precioClip = (o: { modelo: string; creditos: number }) => (esVids(o.modelo) ? 'cupo de Vids, sin créditos' : `${o.creditos} créditos`)
+export const precioClip = (o: { modelo: string; creditos: number }) =>
+  esVids(o.modelo) ? textos('flow').cupoDeVids : textos('flow').creditos(o.creditos)
 
 /**
  * La línea del primer mensaje con lo elegido en el menú «Clips». Lo eligió el usuario, así que el tope es lo que cuesta.
@@ -72,7 +89,8 @@ export const precioClip = (o: { modelo: string; creditos: number }) => (esVids(o
 export function lineaClips(opcion: string): string {
   const o = OPCIONES_CLIPS[opcion]
   if (!o) return ''
-  if (esVids(o.modelo)) return `Clips: genéralos en Google Vids (Omni, 720p), que no gasta créditos de Flow (en generar_video, modelo "${MODELO_VIDS}"; video-base/FLOW.md).`
+  if (esVids(o.modelo))
+    return `Clips: genéralos en Google Vids (Omni, 720p), que no gasta créditos de Flow (en generar_video, modelo "${MODELO_VIDS}"; video-base/FLOW.md).`
   const res = o.resolucion ? ` en ${o.resolucion}` : ''
   const params = `modelo "${o.modelo}"${o.resolucion ? `, resolucion "${o.resolucion}"` : ''} y tope ${o.creditos}`
   return `Clips: genéralos en Google Flow con ${o.modelo}${res}, ${o.creditos} créditos cada uno (en generar_video, ${params}; video-base/FLOW.md).`
@@ -99,7 +117,10 @@ export const PALABRA_CREDITOS = /cr[eé]dit|puntos?\b|points?\b/i
  * `null` si no lo dice: sin saber el costo no se genera.
  */
 export function creditosDe(texto: string): number | null {
-  const renglon = texto.split('\n').filter((r) => /\d/.test(r) && PALABRA_CREDITOS.test(r)).at(-1)
+  const renglon = texto
+    .split('\n')
+    .filter((r) => /\d/.test(r) && PALABRA_CREDITOS.test(r))
+    .at(-1)
   const n = renglon?.match(/\d+/)?.[0]
   return n === undefined ? null : Number(n)
 }
@@ -119,7 +140,9 @@ export interface Saldo {
 const HOLGURA = 5 * 60_000
 
 /** Los idiomas en que se busca la fecha de «Se restablece el 24 dic a las 15:55»: Flow la escribe con `Intl`, día y mes corto. */
-const FECHAS = ['es', 'en', 'pt-BR', 'pt-PT', 'fr'].map((l) => new Intl.DateTimeFormat(l, { month: 'short', day: 'numeric' }))
+const FECHAS = ['es', 'en', 'pt-BR', 'pt-PT', 'fr'].map(
+  (l) => new Intl.DateTimeFormat(l, { month: 'short', day: 'numeric' })
+)
 
 /** El día que dice el renglón, de hoy a un año: el primero que, escrito como lo escribe Flow, está en él. */
 function diaDe(renglon: string, ahora: number): Date | null {
@@ -127,7 +150,14 @@ function diaDe(renglon: string, ahora: number): Date | null {
     const d = new Date(ahora)
     d.setDate(d.getDate() + i)
     // Entero: «4 dic» no es el «24 dic».
-    const esta = (f: Intl.DateTimeFormat) => new RegExp(`(?<!\\d)${f.format(d).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?!\\d)`, 'i').test(renglon)
+    const esta = (f: Intl.DateTimeFormat) =>
+      new RegExp(
+        `(?<!\\d)${f
+          .format(d)
+          .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          .replace(/\s+/g, '\\s+')}(?!\\d)`,
+        'i'
+      ).test(renglon)
     if (FECHAS.some(esta)) return d
   }
   return null
@@ -220,7 +250,10 @@ export const VIDEO_MAS_BARATO = 8
  * esa hora Flow ya la repuso y, como repone y no acumula, no puede quedar por debajo de lo más que se le vio (`maximo`).
  * Ese es `piso`, el mínimo probado, mientras llega su relectura; nunca es una suposición. Sin saldo, `null`.
  */
-export function saldoVigente(s: { creditos: number; renueva?: number; maximo?: number } | undefined, ahora: number): { creditos: number; piso: boolean } | null {
+export function saldoVigente(
+  s: { creditos: number; renueva?: number; maximo?: number } | undefined,
+  ahora: number
+): { creditos: number; piso: boolean } | null {
   if (!s) return null
   if (!s.renueva || s.renueva > ahora) return { creditos: s.creditos, piso: false }
   return { creditos: Math.max(s.maximo ?? 0, s.creditos), piso: true }
@@ -243,17 +276,24 @@ export function gastoDeRechazo(antes: Saldo | null, despues: Saldo | null): numb
  */
 export type FalloLectura = 'sesion' | 'navegador' | 'flow'
 
-/** Lo que se le dice al usuario de cada fallo de lectura. */
-export const FALLO_LECTURA: Record<FalloLectura, string> = {
-  sesion: 'sin sesión de Google',
-  navegador: 'falló el navegador',
-  flow: 'Flow no mostró los créditos'
+/** Lo que se le dice al usuario de cada fallo de lectura, en el idioma de ahora. */
+export const FALLO_LECTURA: Readonly<Record<FalloLectura, string>> = {
+  get sesion() {
+    return textos('flow').lectura.sesion
+  },
+  get navegador() {
+    return textos('flow').lectura.navegador
+  },
+  get flow() {
+    return textos('flow').lectura.flow
+  }
 }
 
 /** Lo que se espera tras cada lectura fallida: el doble cada vez seguida, hasta `LECTURA_ESPERA_MAX`. */
 export const LECTURA_ESPERA = 2 * 60_000
 export const LECTURA_ESPERA_MAX = 30 * 60_000
-export const esperaDeLectura = (veces: number) => Math.min(LECTURA_ESPERA_MAX, LECTURA_ESPERA * 2 ** Math.max(0, veces - 1))
+export const esperaDeLectura = (veces: number) =>
+  Math.min(LECTURA_ESPERA_MAX, LECTURA_ESPERA * 2 ** Math.max(0, veces - 1))
 
 /**
  * Cuántas cuentas de Google puede tener Flow en Hermit, y cuántas generan a la vez (cada una abre su Edge). Eran tres, y el
@@ -285,7 +325,13 @@ export const espacioEntrePedidos = (calma: boolean, azar: number) => (calma ? 4 
 export type Motivo = 'creditos' | 'frenada' | 'sesion' | 'navegador' | 'limite'
 
 /** Lo que descansa cada motivo. Volver a probar no gasta (Flow no empezó), solo tarda: por eso no se espera más. */
-export const DESCANSO: Record<Motivo, number> = { creditos: 3 * 60 * 60_000, frenada: 30 * 60_000, sesion: 10 * 60_000, navegador: 5 * 60_000, limite: 60 * 60_000 }
+export const DESCANSO: Record<Motivo, number> = {
+  creditos: 3 * 60 * 60_000,
+  frenada: 30 * 60_000,
+  sesion: 10 * 60_000,
+  navegador: 5 * 60_000,
+  limite: 60 * 60_000
+}
 
 /** Lo más que descansa una cuenta frenada otra vez, y cuánto después de su descanso cuenta como «otra vez». */
 const FRENADA_MAXIMA = 8 * 60 * 60_000
@@ -301,6 +347,8 @@ export interface Descanso {
   motivo: Motivo
   veces?: number
   dicho?: string
+  /** Con qué se vuelve a decir `dicho` en otro idioma. Falta en lo guardado antes y en lo que dijo la página. */
+  dichoDicho?: Dicho
 }
 
 /**
@@ -308,7 +356,13 @@ export interface Descanso {
  * descansa el doble cada vez, hasta 8 h: si Google la sigue viendo rara, probar seguido lo empeora.
  * Fallos de navegador (`'navegador'`) siempre descansan el tiempo fijo sin escalado: son internos de Playwright.
  */
-export function descansoNuevo(motivo: Motivo, ahora: number, previo?: Descanso, renueva?: number, dicho?: string): Descanso {
+export function descansoNuevo(
+  motivo: Motivo,
+  ahora: number,
+  previo?: Descanso,
+  renueva?: number,
+  dicho?: string
+): Descanso {
   const otraVez = motivo === 'frenada' && previo?.motivo === 'frenada' && ahora - previo.hasta < RECUERDA_FRENADA
   const veces = motivo === 'frenada' ? (otraVez ? (previo.veces ?? 1) + 1 : 1) : undefined
   const largo = motivo === 'frenada' ? Math.min(FRENADA_MAXIMA, DESCANSO.frenada * 2 ** (veces! - 1)) : DESCANSO[motivo]
@@ -340,14 +394,16 @@ export function descansoVids(motivo: Motivo, ahora: number): Descanso {
 }
 
 /** Lo que dice Flow cuando frena una cuenta: que pide mucho o que vio «actividad inusual» / «uso inusual» (en el idioma de la cuenta). */
-export const AVISO_FRENADA = /demasiad|too many|m[aá]s tarde|try again later|inusual|unusual|throttl|quickly|rate\s*limit|frecuencia/i
+export const AVISO_FRENADA =
+  /demasiad|too many|m[aá]s tarde|try again later|inusual|unusual|throttl|quickly|rate\s*limit|frecuencia/i
 
 /**
  * Lo que dice Playwright cuando la página de Flow no respondió: un clic que otro panel tapa, un timeout, una pestaña que se
  * cerró o una navegación que falló. Eso no es una frenada de Google: se descansa solo esa cuenta unos minutos
  * (`navegador`) y el pedido pasa a otra, sin activar la calma global.
  */
-export const FALLO_NAVEGADOR = /locator[.(]|Timeout\b|TimeoutError|Timed out|Target page|Protocol error|net::ERR_|has been closed|Navigation failed|Execution context was destroyed|waiting for locator/i
+export const FALLO_NAVEGADOR =
+  /locator[.(]|Timeout\b|TimeoutError|Timed out|Target page|Protocol error|net::ERR_|has been closed|Navigation failed|Execution context was destroyed|waiting for locator/i
 
 /** Si el error es de la página (Playwright), no una respuesta de Flow. */
 export const esFalloDeNavegador = (mensaje: string) => FALLO_NAVEGADOR.test(mensaje)
@@ -363,7 +419,11 @@ export const esFalloDeNavegador = (mensaje: string) => FALLO_NAVEGADOR.test(mens
  *   que llegó y no arrancó, `NoArranco`, y lo decide quien llama—, así que se reintenta en unos minutos sin calma global.
  * Un `piso` es una estimación («al menos esto»), no una lectura: no alcanza para decir que no le quedan.
  */
-export function motivoDeDescanso(tipo: 'imagen' | 'video', sesion: boolean, saldo: { creditos: number; piso: boolean } | null): Motivo {
+export function motivoDeDescanso(
+  tipo: 'imagen' | 'video',
+  sesion: boolean,
+  saldo: { creditos: number; piso: boolean } | null
+): Motivo {
   if (sesion) return 'sesion'
   if (tipo === 'video' && saldo && !saldo.piso && saldo.creditos < VIDEO_MAS_BARATO) return 'creditos'
   return 'navegador'
@@ -395,16 +455,10 @@ export const esRechazoDeContenido = (frenada: boolean, gasto: number | null) => 
  * contenido ni una frenada de la cuenta: no gastan créditos y la escena no pierde vidas; se reintenta con el mismo
  * pedido o más corto. Los de la política de Google hablan de políticas o contenido, no de «no se pudo generar».
  */
-export const FALLO_TECNICO = /no se pudo generar|couldn'?t generate|failed to generate|something went wrong|error (al|durante) gener/i
+export const FALLO_TECNICO =
+  /no se pudo generar|couldn'?t generate|failed to generate|something went wrong|error (al|durante) gener/i
 export const PALABRAS_POLITICA = /pol[ií]tica|policy|contenido|derechos|inapropiad|prohibid|violat|guideline/i
 export const esFalloTecnico = (mensaje: string) => FALLO_TECNICO.test(mensaje) && !PALABRAS_POLITICA.test(mensaje)
-
-/**
- * El pedido cuesta más que su `tope` de créditos («Cuesta 100 créditos y el tope es 20»): es cosa del pedido, no de la
- * cuenta — todas fallarían igual—, así que no se marca ninguna como frenada ni se pasa a otra: se devuelve el error.
- */
-export const PASA_TOPE = /cuesta\s+\d[\d.,]*\s*cr[eé]ditos?\s+y\s+el\s+tope\s+es/i
-export const esPasaTope = (mensaje: string) => PASA_TOPE.test(mensaje)
 
 /**
  * Cuántas veces Flow puede rechazar por contenido la misma escena antes de que Hermit la deje por perdida. Son tres
@@ -425,7 +479,8 @@ export interface UsoCuenta {
 }
 
 /** Si la cuenta puede hacer ese tipo ahora: sin créditos, las imágenes sí, que no gastan. */
-export const puede = (c: UsoCuenta, tipo: 'imagen' | 'video', ahora: number) => !c.descansa || c.descansa.hasta <= ahora || (c.descansa.motivo === 'creditos' && tipo === 'imagen')
+export const puede = (c: UsoCuenta, tipo: 'imagen' | 'video', ahora: number) =>
+  !c.descansa || c.descansa.hasta <= ahora || (c.descansa.motivo === 'creditos' && tipo === 'imagen')
 
 /**
  * A qué cuenta va un pedido: si hay una preferida (o prioritaria) disponible y libre que no haya fallado, va a ella.
@@ -481,12 +536,23 @@ export function hechoDeFlow(salida: string): HechoFlow | null {
   let texto = salida.trim()
   if (texto.startsWith('{')) {
     try {
-      texto = (JSON.parse(texto) as { content?: { text?: string }[] }).content?.map((c) => c.text ?? '').join('\n') ?? ''
+      texto =
+        (JSON.parse(texto) as { content?: { text?: string }[] }).content?.map((c) => c.text ?? '').join('\n') ?? ''
     } catch {
       return null
     }
   }
-  const m = /^Lista: (.+?) \(([^,()]+), (\d+) créditos gastados(?:, con ([^,()]+?))?(?:, pedido (\w+))?\)\.(?: Les quedan (\d+) créditos)?/.exec(texto)
+  const m =
+    /^Lista: (.+?) \(([^,()]+), (\d+) créditos gastados(?:, con ([^,()]+?))?(?:, pedido (\w+))?\)\.(?: Les quedan (\d+) créditos)?/.exec(
+      texto
+    )
   if (!m) return null
-  return { archivo: m[1], modelo: m[2], creditos: Number(m[3]), ...(m[4] ? { cuenta: m[4] } : {}), ...(m[5] ? { pedido: m[5] } : {}), ...(m[6] ? { quedan: Number(m[6]) } : {}) }
+  return {
+    archivo: m[1],
+    modelo: m[2],
+    creditos: Number(m[3]),
+    ...(m[4] ? { cuenta: m[4] } : {}),
+    ...(m[5] ? { pedido: m[5] } : {}),
+    ...(m[6] ? { quedan: Number(m[6]) } : {})
+  }
 }

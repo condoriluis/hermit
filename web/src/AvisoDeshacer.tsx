@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { dejarVivo, devolverFoco } from './capas'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import './AvisoDeshacer.css'
 
 /**
@@ -25,6 +26,8 @@ export function AvisoDeshacer({
   onDeshacer(): void
   onVencer(): void
 }) {
+  const t = useTextos('imagenes')
+  const comunes = useTextos('base')
   const [quieto, setQuieto] = useState(false)
   const conFoco = useRef(false)
   const vencer = useRef(onVencer)
@@ -65,7 +68,7 @@ export function AvisoDeshacer({
   return (
     <>
       <span ref={anuncio} className="aviso-deshacer-oculto" role="status">
-        {aviso ? `${aviso.texto}. Pulsa Control más Z para deshacer.` : ''}
+        {aviso ? t.anuncioDeshacer(aviso.texto) : ''}
       </span>
       {aviso && (
         <fieldset
@@ -84,7 +87,7 @@ export function AvisoDeshacer({
             setQuieto(false)
           }}
         >
-          <legend className="aviso-deshacer-oculto">Deshacer el borrado</legend>
+          <legend className="aviso-deshacer-oculto">{t.deshacerBorrado}</legend>
           <Icono de="basura" className="ico aviso-deshacer-icono" />
           <span className="aviso-deshacer-texto" aria-hidden="true">
             {aviso.texto}
@@ -92,19 +95,20 @@ export function AvisoDeshacer({
           <button
             type="button"
             className="aviso-deshacer-boton"
-            aria-label="Deshacer"
+            aria-label={comunes.deshacer}
             aria-keyshortcuts="Control+Z"
             onClick={onDeshacer}
           >
             <Icono de="deshacer" />
-            Deshacer
+            {comunes.deshacer}
+            {/* texto-fijo: teclas */}
             <kbd>Ctrl+Z</kbd>
           </button>
           <button
             type="button"
             className="aviso-deshacer-cerrar"
-            aria-label="Cerrar el aviso"
-            title="Cerrar"
+            aria-label={t.cerrarAviso}
+            title={comunes.cerrar}
             onClick={onVencer}
           >
             <Icono de="cerrar" />

@@ -11,10 +11,12 @@ import './Youtube.css'
 import { Dialogo } from './Dialogo'
 import { YoutubeRecomendaciones } from './YoutubeRecomendaciones'
 import { YoutubeEliminar } from './YoutubeEliminar'
-import { IDIOMA } from '../../shared/idioma'
+import { idioma } from '../../shared/idioma'
 import { subir } from './archivos'
+import { rico, useIdioma, useTextos } from './idioma'
 import { emitir } from './senales'
 import { recordar } from './recordado'
+import { textos } from './textos'
 
 /** La revisión por lote de YouTube: guarda borradores, exige revisar título y miniatura y confirma las fechas juntas. */
 const enCurso = (v: VideoParaYoutube) => !!v.subida && ['cola', 'subiendo', 'preparando'].includes(v.subida.estado)
@@ -23,24 +25,16 @@ const consulta = (cardId?: string) => `/api/youtube/catalogo${cardId ? `?cardId=
 /** Lo que manda el servidor es JSON: si dos lecturas dicen lo mismo, se queda el objeto de antes y su fila no se dibuja. */
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const fecha = (iso?: string) =>
-  iso ? new Date(iso).toLocaleString(IDIOMA, { dateStyle: 'medium', timeStyle: 'short' }) : ''
-const ESFUERZOS: Record<string, string> = {
-  none: 'Sin razonamiento',
-  minimal: 'Mínimo',
-  low: 'Bajo',
-  medium: 'Medio',
-  high: 'Alto',
-  xhigh: 'Muy alto',
-  max: 'Máximo',
-  ultra: 'Máximo'
-}
+  iso ? new Date(iso).toLocaleString(idioma(), { dateStyle: 'medium', timeStyle: 'short' }) : ''
 const ELECCION_YOUTUBE = 'youtube-agente'
 
 export function YoutubeLote({ videos, cardId }: { videos: VideoHecho[]; cardId?: string }) {
+  const t = useTextos('youtube')
+  const lengua = useIdioma()
   const [datos, setDatos] = useState<CatalogoYoutube | null>(null)
   const [abierto, setAbierto] = useState(false)
   const [error, setError] = useState('')
-  const [aviso, setAviso] = useState('')
+  const [quedaron, setQuedaron] = useState<{ quedan: number; motivo?: string } | null>(null)
   const clave = videos.map((v) => `${v.ruta}|${v.t}`).join()
   const leer = () =>
     api<CatalogoYoutube>(consulta(cardId)).then(
@@ -63,7 +57,8 @@ export function YoutubeLote({ videos, cardId }: { videos: VideoHecho[]; cardId?:
     return () => {
       vivo = false
     }
-  }, [clave, cardId])
+    // El catálogo trae errores y fases ya dichos: al cambiar de idioma se pide otra vez.
+  }, [clave, cardId, lengua])
   const trabajando = datos?.videos.some(enCurso)
   useEffect(() => {
     if (!trabajando) return
@@ -81,9 +76,7 @@ export function YoutubeLote({ videos, cardId }: { videos: VideoHecho[]; cardId?:
         <div>
           <strong>YouTube</strong>
           <span className="muted small">
-            {datos
-              ? `Horizontales · ${pendientes.length} por revisar · ${programados.length} programados${trabajando ? ' · Subiendo el lote…' : ''}`
-              : error || 'Buscando videos largos…'}
+            {datos ? t.lote(pendientes.length, programados.length, !!trabajando) : error || t.buscandoLargos}
           </span>
         </div>
         <div className="youtube-lote-acciones">
@@ -91,21 +84,17 @@ export function YoutubeLote({ videos, cardId }: { videos: VideoHecho[]; cardId?:
             videos={datos?.videos ?? []}
             onEliminar={async (r) => {
               await leer()
-              setAviso(
-                r.quedan
-                  ? `${r.quedan} no se pudieron eliminar: ${r.motivo ?? 'siguen pendientes, en uso o Windows no los dejó mover'}.`
-                  : ''
-              )
+              setQuedaron(r.quedan ? r : null)
             }}
           />
           <button className="primary" onClick={() => setAbierto(true)}>
-            Revisar y programar{pendientes.length ? ` (${pendientes.length})` : ''}
+            {t.revisarYProgramar(pendientes.length)}
           </button>
         </div>
       </section>
-      {aviso && (
+      {quedaron && (
         <p className="bad small" role="status">
-          {aviso}
+          {t.noEliminados(quedaron.quedan, quedaron.motivo)}
         </p>
       )}
       {abierto && (
@@ -133,8 +122,11 @@ export function RevisionYoutube({
   cerrar(): void
   onCambio?(): void
 }) {
+  const t = useTextos('youtube')
+  const lengua = useIdioma()
   const [modelos, setModelos] = useState<Model[]>([])
   const [errorModelos, setErrorModelos] = useState('')
+  const [sinModelos, setSinModelos] = useState(false)
   const [agente, setAgente] = useState<{ model: string; effort?: string }>(() => {
     try {
       const r = JSON.parse(localStorage.getItem(ELECCION_YOUTUBE) ?? 'null')
@@ -149,8 +141,7 @@ export function RevisionYoutube({
       (r) => {
         if (!vivo) return
         setModelos(r.models)
-        if (!r.models.length)
-          setErrorModelos('Los modelos aún se están cargando. Vuelve a abrir la revisión en unos segundos.')
+        setSinModelos(!r.models.length)
         setAgente((a) => {
           const m = r.models.find((m) => m.id === a.model)
           return m
@@ -188,7 +179,8 @@ export function RevisionYoutube({
   const [ocupado, setOcupado] = useState(false)
   const [importando, setImportando] = useState('')
   const [error, setError] = useState('')
-  const [aviso, setAviso] = useState('')
+  /** Cuántos se acaban de poner en cola. */
+  const [encolados, setEncolados] = useState<number | null>(null)
   const [previa, setPrevia] = useState<{ src: string; video?: boolean } | null>(null)
   const guardando = useRef(false)
   const rutaNormal = (s: string) => s.replaceAll('\\', '/').toLowerCase()
@@ -239,6 +231,17 @@ export function RevisionYoutube({
       vivo = false
     }
   }, [cardId, ruta])
+  const ultimo = useRef({ leer, onCambio })
+  useEffect(() => {
+    ultimo.current = { leer, onCambio }
+  })
+  // Los errores y las fases llegan ya dichos: al cambiar de idioma se leen otra vez, sin tocar lo que escribiste.
+  const leido = useRef(lengua)
+  useEffect(() => {
+    if (leido.current === lengua) return
+    leido.current = lengua
+    ultimo.current.leer().catch((e) => setError(e.message))
+  }, [lengua])
   const trabajando = catalogo?.videos.some(enCurso)
   useEffect(() => {
     if (!trabajando) return
@@ -253,7 +256,7 @@ export function RevisionYoutube({
       [v.huella]: { ...bs[v.huella], ...cambios, ...(editorial ? { revisado: false } : {}) }
     }))
     setSucio(true)
-    setAviso('')
+    setEncolados(null)
   }, [])
   const seleccionar = useCallback((v: VideoParaYoutube, si: boolean) => {
     setElegidos((s) => {
@@ -263,10 +266,6 @@ export function RevisionYoutube({
       return nuevo
     })
   }, [])
-  const ultimo = useRef({ leer, onCambio })
-  useEffect(() => {
-    ultimo.current = { leer, onCambio }
-  })
   const releer = useCallback(async () => {
     await ultimo.current.leer()
     ultimo.current.onCambio?.()
@@ -275,15 +274,11 @@ export function RevisionYoutube({
   const seleccionados = pendientes.filter((v) => elegidos.has(v.huella))
   const problema = (v: VideoParaYoutube) => {
     const b = borradores[v.huella]
-    if (!b?.titulo.trim() || [...b.titulo].length > 100 || /[<>]/.test(b.titulo))
-      return 'Revisa el título (1–100 caracteres, sin < ni >).'
-    if (new TextEncoder().encode(b.descripcion).length > 5000 || /[<>]/.test(b.descripcion))
-      return 'Revisa la descripción (hasta 5000 bytes, sin < ni >).'
-    if (!v.miniaturas.some((m) => m.ruta === b.miniatura && m.huella === b.huellaMiniatura))
-      return 'Falta elegir la miniatura actual.'
-    if (!b.revisado) return 'Falta revisar el título y la miniatura.'
-    if (!b.cuando || Date.parse(b.cuando) < Date.now() + 120_000)
-      return 'Falta una fecha futura, con al menos dos minutos de margen.'
+    if (!b?.titulo.trim() || [...b.titulo].length > 100 || /[<>]/.test(b.titulo)) return t.faltaTitulo
+    if (new TextEncoder().encode(b.descripcion).length > 5000 || /[<>]/.test(b.descripcion)) return t.faltaDescripcion
+    if (!v.miniaturas.some((m) => m.ruta === b.miniatura && m.huella === b.huellaMiniatura)) return t.faltaMiniatura
+    if (!b.revisado) return t.faltaRevisar
+    if (!b.cuando || Date.parse(b.cuando) < Date.now() + 120_000) return t.faltaFecha
     return ''
   }
   const listos = seleccionados.filter((v) => !problema(v))
@@ -331,9 +326,7 @@ export function RevisionYoutube({
         borradores: listos.map((v) => borradores[v.huella])
       })
       emitir('youtube')
-      setAviso(
-        `${r.encolados} ${r.encolados === 1 ? 'video en cola' : 'videos en cola'}. Hermit los sube de uno en uno y YouTube los publica a su hora.`
-      )
+      setEncolados(r.encolados)
       setElegidos(new Set())
       await leer()
       onCambio?.()
@@ -371,10 +364,10 @@ export function RevisionYoutube({
       setError('')
       try {
         if (file.size > 50 * 1024 * 1024 || !/\.(png|jpe?g)$/i.test(file.name))
-          throw new Error('Elige una miniatura PNG o JPEG de hasta 50 MB.')
+          throw new Error(textos('youtube').miniaturaInvalida)
         const subida = await subir(file, file.name)
         if (!subida.ok || subida.path === undefined)
-          throw new Error(subida.error ?? 'No se pudo importar la miniatura.')
+          throw new Error(subida.error ?? textos('youtube').miniaturaSinImportar)
         const m = await api<MiniaturaYoutube>('/api/youtube/elegir-miniatura', {
           cardId: v.cardId,
           ruta: v.ruta,
@@ -412,31 +405,25 @@ export function RevisionYoutube({
   const eliminado = useCallback(
     async (r: { quedan: number; motivo?: string }) => {
       await releer()
-      if (r.quedan)
-        setError(
-          `No se eliminó: ${r.motivo ?? 'el archivo sigue en uso o Windows no lo dejó mover'}. Puedes reintentarlo.`
-        )
+      if (r.quedan) setError(textos('youtube').noEliminado(r.motivo))
     },
     [releer]
   )
   return (
     <Dialogo
-      titulo="Revisar y programar YouTube"
+      titulo={t.revision}
       clase="youtube-revision"
       ocupado={ocupado}
       onCerrar={() => (previa ? setPrevia(null) : void cerrarGuardando())}
     >
       <header className="youtube-revision-head">
         <div>
-          <h2>Revisar y programar YouTube</h2>
-          <p className="muted">
-            {catalogo?.conexion.cuenta?.nombre ?? 'Prepara tus publicaciones'} · Revisa el título junto a su miniatura
-            antes de programar.
-          </p>
+          <h2>{t.revision}</h2>
+          <p className="muted">{t.revisionAyuda(catalogo?.conexion.cuenta?.nombre)}</p>
         </div>
         <button
           className="ghost"
-          aria-label="Cerrar revisión"
+          aria-label={t.cerrarRevision}
           disabled={ocupado}
           onClick={() => void cerrarGuardando()}
         >
@@ -446,16 +433,16 @@ export function RevisionYoutube({
       <div className="youtube-revision-controles">
         <div className="youtube-herramientas">
           <label>
-            Agente y modelo para las recomendaciones
+            {t.agenteYModelo}
             <select
-              aria-label="Agente y modelo para YouTube"
+              aria-label={t.agenteYModeloDe}
               value={agente.model}
               disabled={!modelos.length}
               onChange={(e) =>
                 elegirAgente(e.target.value, modelos.find((m) => m.id === e.target.value)?.defaultEffort)
               }
             >
-              <option value="">Elegir agente y modelo…</option>
+              <option value="">{t.elegirAgente}</option>
               {(['claude', 'codex'] as const).map((p) => (
                 <optgroup label={p === 'claude' ? 'Claude' : 'Codex'} key={p}>
                   {modelos
@@ -472,58 +459,58 @@ export function RevisionYoutube({
           </label>
           {!!modelo?.efforts.length && (
             <label>
-              Esfuerzo
+              {t.esfuerzo}
               <select
-                aria-label="Esfuerzo para YouTube"
+                aria-label={t.esfuerzoDe}
                 value={agente.effort ?? ''}
                 onChange={(e) => elegirAgente(agente.model, e.target.value)}
               >
                 {modelo.efforts.map((e) => (
                   <option key={e} value={e}>
-                    {ESFUERZOS[e] ?? e}
+                    {(t.esfuerzos as Record<string, string>)[e] ?? e}
                   </option>
                 ))}
               </select>
             </label>
           )}
-          <span className="muted small">
-            Tu elección se usa para título, miniatura y descripción, y se recuerda para la próxima vez.
-          </span>
-          {errorModelos && <p className="bad small">{errorModelos}</p>}
+          <span className="muted small">{t.eleccionAyuda}</span>
+          {(errorModelos || sinModelos) && <p className="bad small">{errorModelos || t.modelosCargando}</p>}
         </div>
         {!catalogo?.conexion.programar && catalogo && (
           <p className="youtube-nota">
-            Puedes guardar la revisión. Para programar,{' '}
-            <a
-              href="#/opciones"
-              onClick={(e) => {
-                e.preventDefault()
-                void cerrarGuardando(true)
-              }}
-            >
-              vuelve a conectar YouTube en Opciones → Redes
-            </a>{' '}
-            y concede el permiso de editar las publicaciones.
+            {rico(t.sinPermiso, {
+              opciones: (dentro) => (
+                <a
+                  href="#/opciones"
+                  onClick={(e) => {
+                    e.preventDefault()
+                    void cerrarGuardando(true)
+                  }}
+                >
+                  {dentro}
+                </a>
+              )
+            })}
           </p>
         )}
         <div className="youtube-herramientas">
           <label>
-            Buscar
+            {t.buscar}
             <input
-              aria-label="Buscar videos para YouTube"
+              aria-label={t.buscarVideos}
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Título o estilo…"
+              placeholder={t.buscarEjemplo}
             />
           </label>
           <label>
-            Ver
-            <select aria-label="Filtrar publicaciones" value={filtro} onChange={(e) => setFiltro(e.target.value)}>
-              <option value="todos">Todos</option>
-              <option value="pendientes">Pendientes</option>
-              <option value="revisados">Revisados</option>
-              <option value="programados">Programados</option>
-              <option value="errores">Fallaron</option>
+            {t.ver}
+            <select aria-label={t.filtrar} value={filtro} onChange={(e) => setFiltro(e.target.value)}>
+              <option value="todos">{t.filtros.todos}</option>
+              <option value="pendientes">{t.filtros.pendientes}</option>
+              <option value="revisados">{t.filtros.revisados}</option>
+              <option value="programados">{t.filtros.programados}</option>
+              <option value="errores">{t.filtros.errores}</option>
             </select>
           </label>
           <button
@@ -531,18 +518,18 @@ export function RevisionYoutube({
             disabled={ocupado}
             onClick={() => setElegidos(new Set(pendientes.map((v) => v.huella)))}
           >
-            Seleccionar pendientes ({pendientes.length})
+            {t.seleccionarPendientes(pendientes.length)}
           </button>
           <button className="ghost" onClick={() => setElegidos(new Set())}>
-            Quitar selección
+            {t.quitarSeleccion}
           </button>
         </div>
         <div className="youtube-herramientas">
           {ritmo === 'semana' && (
             <label>
-              Primera publicación
+              {t.primeraPublicacion}
               <input
-                aria-label="Primera publicación"
+                aria-label={t.primeraPublicacion}
                 type="datetime-local"
                 value={inicio}
                 onChange={(e) => setInicio(e.target.value)}
@@ -550,15 +537,11 @@ export function RevisionYoutube({
             </label>
           )}
           <label>
-            Ritmo
-            <select
-              aria-label="Ritmo de publicación"
-              value={ritmo}
-              onChange={(e) => setRitmo(e.target.value as RitmoYoutube)}
-            >
-              <option value="tuyo">Tu ritmo{catalogo ? `: ${resumenRitmo(catalogo.ritmo)}` : ''}</option>
-              <option value="semana">Lunes, miércoles y viernes</option>
-              <option value="manual">Fechas a mano</option>
+            {t.ritmo}
+            <select aria-label={t.ritmoDe} value={ritmo} onChange={(e) => setRitmo(e.target.value as RitmoYoutube)}>
+              <option value="tuyo">{t.tuRitmo(catalogo ? resumenRitmo(catalogo.ritmo) : '')}</option>
+              <option value="semana">{t.lunMieVie}</option>
+              <option value="manual">{t.fechasAMano}</option>
             </select>
           </label>
           <button
@@ -566,19 +549,15 @@ export function RevisionYoutube({
             disabled={ritmo === 'manual' || !seleccionados.length || ocupado || (ritmo === 'semana' && !inicio)}
             onClick={distribuir}
           >
-            Asignar fechas a la selección
+            {t.asignarFechas}
           </button>
-          <span className="muted small">Hora local · {Intl.DateTimeFormat().resolvedOptions().timeZone}</span>
+          <span className="muted small">{t.horaLocal(Intl.DateTimeFormat().resolvedOptions().timeZone)}</span>
         </div>
       </div>
       <div className="youtube-revision-lista">
-        {!catalogo && <p className="muted">{error || 'Leyendo los videos y sus propuestas…'}</p>}
+        {!catalogo && <p className="muted">{error || t.leyendoVideos}</p>}
         {catalogo && !visibles.length && (
-          <p className="muted">
-            {catalogo.videos.length
-              ? 'No hay videos con este filtro.'
-              : 'No hay videos largos terminados en esta selección.'}
-          </p>
+          <p className="muted">{catalogo.videos.length ? t.nadaConFiltro : t.sinLargos}</p>
         )}
         {visibles.map((v) => (
           <FilaYoutube
@@ -602,26 +581,21 @@ export function RevisionYoutube({
       </div>
       <footer className="youtube-revision-pie">
         <div>
-          <strong>
-            {listos.length} de {seleccionados.length} seleccionados listos
-          </strong>
-          <span className="muted small">
-            {sucio ? 'Cambios sin guardar.' : 'Puedes cerrar y continuar la revisión después.'} Los videos se suben
-            privados y se publican en las fechas elegidas.
-          </span>
+          <strong>{t.listos(listos.length, seleccionados.length)}</strong>
+          <span className="muted small">{t.pie(sucio)}</span>
           {error && (
             <p className="bad small" role="alert">
               {error}
             </p>
           )}
-          {aviso && (
+          {encolados !== null && (
             <p className="youtube-terminado small" role="status">
-              {aviso}
+              {t.encolados(encolados)}
             </p>
           )}
         </div>
         <button className="ghost" disabled={ocupado || !!importando} onClick={() => void cerrarGuardando()}>
-          Guardar y cerrar
+          {t.guardarYCerrar}
         </button>
         <button
           className="primary"
@@ -634,18 +608,18 @@ export function RevisionYoutube({
           }
           onClick={() => void programar()}
         >
-          {ocupado ? 'Guardando…' : `Programar ${listos.length} ${listos.length === 1 ? 'video' : 'videos'}`}
+          {ocupado ? textos('base').guardando : t.programar(listos.length)}
         </button>
       </footer>
       {previa && (
         <div className="youtube-previa" onClick={() => setPrevia(null)}>
           <button className="primary" onClick={() => setPrevia(null)}>
-            Cerrar vista
+            {t.cerrarVista}
           </button>
           {previa.video ? (
             <video src={previa.src} controls autoPlay onClick={(e) => e.stopPropagation()} />
           ) : (
-            <img src={previa.src} alt="Miniatura completa" />
+            <img src={previa.src} alt={t.miniaturaCompleta} />
           )}
         </div>
       )}
@@ -687,6 +661,7 @@ const FilaYoutube = memo(function FilaYoutube({
   eliminado(r: { quedan: number }): Promise<void>
   ver(previa: { src: string; video?: boolean }): void
 }) {
+  const t = useTextos('youtube')
   const m = v.miniaturas.find((m) => m.ruta === b.miniatura && m.huella === b.huellaMiniatura)
   const cerrado = bloqueado(v) || ocupado
   const s = v.subida
@@ -695,7 +670,7 @@ const FilaYoutube = memo(function FilaYoutube({
       <label className="youtube-seleccion">
         <input
           type="checkbox"
-          aria-label={`Seleccionar ${b.titulo}`}
+          aria-label={t.seleccionar(b.titulo)}
           checked={elegido && !bloqueado(v)}
           disabled={cerrado || v.formato !== 'horizontal'}
           onChange={(e) => seleccionar(v, e.target.checked)}
@@ -703,23 +678,19 @@ const FilaYoutube = memo(function FilaYoutube({
       </label>
       <div className="youtube-portada">
         {m ? (
-          <button
-            className="youtube-portada-imagen"
-            onClick={() => ver({ src: m.src })}
-            title="Ver la miniatura en grande"
-          >
-            <img src={m.src} alt={`Miniatura de ${b.titulo}`} loading="lazy" />
+          <button className="youtube-portada-imagen" onClick={() => ver({ src: m.src })} title={t.verMiniatura}>
+            <img src={m.src} alt={t.miniaturaDe(b.titulo)} loading="lazy" />
           </button>
         ) : (
-          <div className="youtube-sin-miniatura">Sin miniatura elegida</div>
+          <div className="youtube-sin-miniatura">{t.sinMiniatura}</div>
         )}
-        <strong className="youtube-titulo-previa">{b.titulo || 'Título pendiente'}</strong>
+        <strong className="youtube-titulo-previa">{b.titulo || t.tituloPendiente}</strong>
         <span className="muted small">
           {v.estilo} · {mmss(v.duracion)}
         </span>
         <div className="youtube-portada-acciones">
           <label className={`youtube-importar${cerrado ? ' desactivado' : ''}`}>
-            {importando ? 'Importando…' : 'Importar miniatura'}
+            {importando ? t.importando : t.importarMiniatura}
             <input
               type="file"
               accept="image/png,image/jpeg"
@@ -732,12 +703,12 @@ const FilaYoutube = memo(function FilaYoutube({
             />
           </label>
           <button className="ghost" onClick={() => ver({ src: v.src, video: true })}>
-            Ver video
+            {t.verVideo}
           </button>
         </div>
         {v.miniaturas.length > 0 && (
           <select
-            aria-label={`Miniatura para ${b.titulo}`}
+            aria-label={t.miniaturaPara(b.titulo)}
             value={m?.ruta ?? ''}
             disabled={cerrado}
             onChange={(e) => {
@@ -745,7 +716,7 @@ const FilaYoutube = memo(function FilaYoutube({
               cambiar(v, { miniatura: m?.ruta, huellaMiniatura: m?.huella })
             }}
           >
-            <option value="">Elegir miniatura…</option>
+            <option value="">{t.elegirMiniatura}</option>
             {v.miniaturas.map((m) => (
               <option key={m.ruta} value={m.ruta}>
                 {m.nombre}
@@ -756,9 +727,9 @@ const FilaYoutube = memo(function FilaYoutube({
       </div>
       <fieldset className="youtube-publicacion-campos" disabled={cerrado}>
         <label>
-          Título
+          {t.titulo}
           <input
-            aria-label={`Título de ${v.titulo}`}
+            aria-label={t.tituloDe(v.titulo)}
             value={b.titulo}
             maxLength={100}
             onChange={(e) => cambiar(v, { titulo: e.target.value })}
@@ -767,7 +738,7 @@ const FilaYoutube = memo(function FilaYoutube({
         </label>
         {v.alternativas.length > 0 && (
           <details>
-            <summary>Alternativas de título ({v.alternativas.length})</summary>
+            <summary>{t.alternativas(v.alternativas.length)}</summary>
             <div className="youtube-alternativas">
               {v.alternativas.map((titulo) => (
                 <button type="button" key={titulo} onClick={() => cambiar(v, { titulo })}>
@@ -778,9 +749,9 @@ const FilaYoutube = memo(function FilaYoutube({
           </details>
         )}
         <label>
-          Descripción
+          {t.descripcion}
           <textarea
-            aria-label={`Descripción de ${v.titulo}`}
+            aria-label={t.descripcionDe(v.titulo)}
             rows={3}
             value={b.descripcion}
             onChange={(e) => cambiar(v, { descripcion: e.target.value })}
@@ -788,14 +759,14 @@ const FilaYoutube = memo(function FilaYoutube({
         </label>
         {v.propuesta && (
           <details>
-            <summary>Propuesta original de título y miniatura</summary>
+            <summary>{t.propuestaOriginal}</summary>
             <pre className="youtube-propuesta">{v.propuesta}</pre>
           </details>
         )}
         <div className="youtube-audiencia">
           <label>
             <input type="checkbox" checked={b.infantil} onChange={(e) => cambiar(v, { infantil: e.target.checked })} />
-            Creado para niños
+            {t.infantil}
           </label>
           <label>
             <input
@@ -803,15 +774,15 @@ const FilaYoutube = memo(function FilaYoutube({
               checked={b.sintetico}
               onChange={(e) => cambiar(v, { sintetico: e.target.checked })}
             />
-            Material sintético que parece real
+            {t.sintetico}
           </label>
         </div>
       </fieldset>
       <div className="youtube-publicacion-fecha">
         <label>
-          Publicación
+          {t.publicacion}
           <input
-            aria-label={`Fecha de ${v.titulo}`}
+            aria-label={t.fechaDe(v.titulo)}
             type="datetime-local"
             value={fechaLocalYoutube(b.cuando)}
             disabled={cerrado}
@@ -827,30 +798,30 @@ const FilaYoutube = memo(function FilaYoutube({
             disabled={cerrado || !m || !b.titulo.trim() || [...b.titulo].length > 100}
             onChange={(e) => cambiar(v, { revisado: e.target.checked }, false)}
           />
-          Título y miniatura revisados
+          {t.revisados}
         </label>
         <span
           className={`youtube-estado${s?.estado === 'error' ? ' bad' : s?.estado === 'programado' ? ' listo' : ''}`}
         >
           {s?.estado === 'programado'
-            ? `Programado · ${fecha(s.datos?.cuando)}`
+            ? t.programado(fecha(s.datos?.cuando))
             : s?.estado === 'cola'
-              ? 'En cola'
+              ? t.enCola
               : s?.estado === 'subiendo'
-                ? `Subiendo · ${Math.floor((s.enviados / s.total) * 100)} %`
+                ? t.subiendo(Math.floor((s.enviados / s.total) * 100))
                 : s?.estado === 'preparando'
-                  ? 'Aplicando miniatura y fecha…'
+                  ? t.preparando
                   : s?.estado === 'error'
-                    ? 'Falló · Puedes reintentar'
+                    ? t.fallo
                     : s?.id
-                      ? 'Subido · Sin fecha'
+                      ? t.subidoSinFecha
                       : b.revisado
-                        ? 'Revisado'
-                        : 'Pendiente de revisión'}
+                        ? t.revisado
+                        : t.porRevisar}
         </span>
-        {enCurso(v) && <progress aria-label={`Avance de ${b.titulo}`} value={s!.enviados} max={s!.total} />}
+        {enCurso(v) && <progress aria-label={t.avanceDe(b.titulo)} value={s!.enviados} max={s!.total} />}
         {s?.error && <p className="bad small">{s.error}</p>}
-        {v.formato === 'desconocido' && <p className="bad small">No se pudo leer el formato del video.</p>}
+        {v.formato === 'desconocido' && <p className="bad small">{t.formatoDesconocido}</p>}
         {falta && <p className="muted small">{falta}</p>}
         {s?.id && (
           <a
@@ -859,12 +830,12 @@ const FilaYoutube = memo(function FilaYoutube({
             target="_blank"
             rel="noreferrer"
           >
-            Abrir en YouTube Studio
+            {t.abrirStudio}
           </a>
         )}
         {s?.estado === 'cola' && !s.id && (
           <button className="ghost small" onClick={() => void quitar(v)}>
-            Quitar de la cola
+            {t.quitarDeCola}
           </button>
         )}
         <YoutubeEliminar videos={[v]} individual disabled={ocupado || hayImportacion} onEliminar={eliminado} />

@@ -1,11 +1,11 @@
 import { existsSync } from 'node:fs'
-import { mensaje } from '../shared/errores.ts'
+import { errorDe, mensaje } from '../shared/errores.ts'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Model, Tokens } from '../shared/types.ts'
 import { codexConLlave, llaveEnUso, type CodexLlave } from './acceso.ts'
 import type { Adaptador, AgentOptions, SkillRef } from './agent.ts'
-import { conEstudio, OPCIONES } from './instrucciones.ts'
+import { conEstudio, enQueIdioma, OPCIONES } from './instrucciones.ts'
 import { rutaAgente } from './agentes.ts'
 import { CodexRpc } from './codex-rpc.ts'
 import { navegadorAgente, USA_EL_NAVEGADOR } from './navegador-agente.ts'
@@ -13,6 +13,8 @@ import { mcpVoz } from './voz/index.ts'
 import { mcpFlow } from './flow/index.ts'
 import { costoCodex } from './precios.ts'
 import { SKILLS } from './skills.ts'
+import { aviso, delProveedor, fallaAgente, type Motivo, motivo } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /** Codex conserva los hilos en su almacén; Hermit conserva su id y traduce el protocolo al mismo AgentEvent de Claude. */
 export function startCodex(
@@ -99,7 +101,7 @@ export function startCodex(
   const actividad = (a: NonNullable<Notificacion['item']>, parent?: string, emisor = threadId) => {
     const hijo = a.agentThreadId!
     if (deArriba(hijo, emisor)) return
-    const titulo = a.agentPath?.split('/').filter(Boolean).pop() || 'Subagente de Codex'
+    const titulo = a.agentPath?.split('/').filter(Boolean).pop() || textos('agentes').subagente('Codex')
     if (!lanzador.has(hijo)) {
       padreDe.set(hijo, emisor)
       const fila = `subagente:${hijo}`
@@ -130,28 +132,28 @@ export function startCodex(
       usd: deHijos.usd === undefined || c === undefined ? undefined : deHijos.usd + c
     }
   }
-  const terminar = (ok: boolean, error?: string, caida?: boolean) => {
+  const terminar = (ok: boolean, malo?: Motivo, caida?: boolean) => {
     if (!busy) return
     busy = false
     turnId = ''
     const tokens = total && antes ? suma(resta(total, antes), deHijos.tokens) : undefined
     const costUsd = tokens && gastado !== undefined && deHijos.usd !== undefined ? gastado + deHijos.usd : undefined
     deHijos = { tokens: CERO, usd: 0 }
-    emit({ t: 'turn_end', at: Date.now(), ok, error, caida, tokens, costUsd })
+    emit({ t: 'turn_end', at: Date.now(), ok, error: undefined, ...malo, caida, tokens, costUsd })
   }
   /** Lo que hace el agente del hilo o, con `hijo`, un subagente: lo suyo cuelga de su fila y sus ids van por su hilo. */
   function trabajo(method: string, p: Notificacion, hijo?: string) {
-    const { textos, salidas, herramientas } = hijo ? deSubagentes : delTurno
+    const { textos: escrito, salidas, herramientas } = hijo ? deSubagentes : delTurno
     const parent = hijo ? lanzador.get(hijo) : undefined
     const suyo = parent ? { parent } : {}
     const idDe = (id: string) => `${hijo ?? turnId}:${id}`
     const texto = (id: string, delta: string, thinking = false) => {
       const key = idDe(id)
-      textos.set(key, (textos.get(key) ?? '') + delta)
+      escrito.set(key, (escrito.get(key) ?? '') + delta)
       if (delta) emit({ t: thinking ? 'thinking' : 'text', id: key, delta, ...suyo })
     }
     const completo = (id: string, text: string, thinking = false) => {
-      const previo = textos.get(idDe(id)) ?? ''
+      const previo = escrito.get(idDe(id)) ?? ''
       if (text.startsWith(previo)) texto(id, text.slice(previo.length), thinking)
     }
     if (method === 'item/agentMessage/delta') texto(p.itemId!, p.delta!)
@@ -171,8 +173,7 @@ export function startCodex(
     else if (done && item.type === 'agentMessage') completo(item.id, item.text ?? '')
     else if (done && item.type === 'reasoning')
       completo(`${item.id}:pensamiento`, (item.summary ?? []).join('\n'), true)
-    else if (item.type === 'contextCompaction' && done)
-      emit({ t: 'info', text: 'Codex resumió lo antiguo del chat para seguir.' })
+    else if (item.type === 'contextCompaction' && done) emit({ t: 'info', ...aviso('resumio', 'Codex') })
     else if (!['agentMessage', 'reasoning', 'userMessage', 'contextCompaction', 'hookPrompt'].includes(item.type)) {
       if (!herramientas.has(id)) {
         herramientas.add(id)
@@ -225,7 +226,7 @@ export function startCodex(
             lanzador.set(otro, id)
             usoDe.set(otro, CERO)
           }
-          trabaja(otro, item.prompt?.slice(0, 100) || 'Subagente de Codex')
+          trabaja(otro, item.prompt?.slice(0, 100) || textos('agentes').subagente('Codex'))
         } else acaba(otro, state.status)
       }
     }
@@ -260,12 +261,12 @@ export function startCodex(
       if (method === 'turn/completed' && p.turn)
         terminar(
           p.turn.status === 'completed',
-          p.turn.status === 'interrupted' ? 'lo detuviste' : (p.turn.error?.message ?? errorTurno)
+          p.turn.status === 'interrupted' ? motivo('detenido') : delProveedor(p.turn.error?.message ?? errorTurno)
         )
     },
     (error) => {
       const turno = busy
-      terminar(false, error?.message ?? 'Se cerró Codex.', !!error)
+      terminar(false, error ? errorDe(error) : motivo('seCerro', 'Codex'), !!error)
       opts.onExit?.(error && !cerrado ? { error: error.message, turno } : undefined)
       subagentes.clear()
       lanzador.clear()
@@ -286,20 +287,13 @@ export function startCodex(
   )
   const ready = (async () => {
     await rpc.ready
-    if (conLlave && !llave)
-      throw new Error(
-        'Este hilo empezó con tu llave de API de OpenAI, y ya no está en Opciones → Agentes → Codex. Vuelve a ponerla para seguirlo, o abre un hilo nuevo.'
-      )
+    if (conLlave && !llave) throw fallaAgente('codexSinLlave')
     // Con la llave de API no hace falta la cuenta: va por otro proveedor.
     const account = llave
       ? undefined
       : await rpc.request<{ account: { type: string } | null }>('account/read', { refreshToken: false })
     if (account && account.account?.type !== 'chatgpt')
-      throw new Error(
-        opts.resume
-          ? 'Este hilo empezó con tu cuenta de ChatGPT y sigue con ella: conéctala en Opciones → Agentes → Codex para seguirlo, o abre un hilo nuevo con la llave de API.'
-          : 'Conecta tu cuenta de ChatGPT en Opciones → Agentes → Codex, o usa una llave de API.'
-      )
+      throw fallaAgente(opts.resume ? 'codexSinCuentaDelHilo' : 'codexSinCuenta')
     const r = await rpc.request<{ thread: { id: string } }>(opts.resume ? 'thread/resume' : 'thread/start', {
       ...(opts.resume ? { threadId: opts.resume } : {}),
       model: modelo,
@@ -307,8 +301,9 @@ export function startCodex(
       cwd: opts.cwd,
       approvalPolicy: 'never',
       sandbox: 'danger-full-access',
+      // texto-fijo: lo lee el agente
       developerInstructions: conEstudio(
-        `${OPCIONES}\nLa interfaz y tus respuestas van en español. Haz las preguntas en mensajes normales, sin herramientas de preguntas interactivas. Las skills de Hermit están en ${SKILLS}. La skill invocada es siempre la de esa carpeta: si ves otra con el mismo nombre (en ${join(homedir(), '.codex', 'skills')} u otra), es una copia vieja y no se usa. Respeta la skill invocada y lee sus referencias cuando hagan falta.
+        `${OPCIONES}\n${enQueIdioma('La interfaz y tus respuestas van en español.')} Haz las preguntas en mensajes normales, sin herramientas de preguntas interactivas. Las skills de Hermit están en ${SKILLS}. La skill invocada es siempre la de esa carpeta: si ves otra con el mismo nombre (en ${join(homedir(), '.codex', 'skills')} u otra), es una copia vieja y no se usa. Respeta la skill invocada y lee sus referencias cuando hagan falta.
 ${USA_EL_NAVEGADOR}`,
         opts.estudio
       )
@@ -320,13 +315,8 @@ ${USA_EL_NAVEGADOR}`,
 
   const enOrden = (fn: () => Promise<void>, cerrarTurno = true) => {
     serie = serie.then(fn).catch((error) => {
-      const texto = mensaje(error)
-      if (cerrarTurno || !turnId) terminar(false, texto)
-      else
-        emit({
-          t: 'info',
-          text: `Codex no pudo recibir la petición: ${texto}. El turno sigue trabajando; vuelve a intentarlo.`
-        })
+      if (cerrarTurno || !turnId) terminar(false, errorDe(error))
+      else emit({ t: 'info', ...aviso('codexNoRecibio', mensaje(error)) })
       if (!threadId) rpc.close()
     })
   }
@@ -336,11 +326,12 @@ ${USA_EL_NAVEGADOR}`,
    */
   function input(text: string, images: string[], skill?: SkillRef) {
     const path = skill?.path ?? (skill && join(SKILLS, skill.name, 'SKILL.md'))
-    if (path && !existsSync(path)) throw new Error(`No se encontró la skill ${skill!.name}.`)
+    if (path && !existsSync(path)) throw fallaAgente('sinSkill', skill!.name)
     return [
       ...images.map((path) => ({ type: 'localImage', path })),
       {
         type: 'text',
+        // texto-fijo: lo lee el agente
         text: skill
           ? `Usa la skill ${skill.name} de Hermit, la de ${path} (no otra copia con ese nombre).
 
@@ -392,7 +383,7 @@ ${text}`
       enOrden(() => mandar(text, images, undefined, true), false)
     },
     compact() {
-      if (busy || subagentes.size) throw new Error('Espera a que Codex termine antes de compactar.')
+      if (busy || subagentes.size) throw fallaAgente('esperaParaCompactar', 'Codex')
       busy = true
       enOrden(async () => {
         await ready

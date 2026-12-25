@@ -6,8 +6,10 @@ import test, { after, before } from 'node:test'
 import { build } from 'esbuild'
 import type { Browser } from 'playwright-core'
 import { chromiumDelSistema } from '../../server/chromium.ts'
+import { ponerIdioma } from '../../shared/idioma.ts'
 import type { AgentEvent } from '../../shared/types.ts'
 import { archivosProducidos, camposDe, dentroDe, lineaDeError } from './fila-herramienta.ts'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 const P = '/home/ana/videos/marte'
 const hecho = (name: string, input: unknown, output = '', mas: object = {}) => ({
@@ -115,6 +117,17 @@ test('lineaDeError: la última línea que dice en qué falló', () => {
   assert.ok(larga.endsWith('…'))
 })
 
+test('en inglés: los campos con su etiqueta, y lo que dejó una herramienta desconocida se sigue viendo', (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  ponerIdioma('en')
+  assert.deepEqual(camposDe('generar_voz', { texto: 'hola', salida: `${P}/voz.wav`, repetir: true }), [
+    { etiqueta: 'Text', valor: 'hola' },
+    { etiqueta: 'Saves it to', valor: `${P}/voz.wav` }
+  ])
+  assert.deepEqual(camposDe('mcp__x__hacer', { cosa: true }), [{ etiqueta: 'Cosa', valor: 'Yes' }])
+  assert.deepEqual(rutas('mcp__otro__make_image', { output: `${P}/a.png` }), ['a.png'])
+})
+
 test('camposDe: lo que se le pidió, con etiquetas', () => {
   const campos = (name: string, input: unknown) => camposDe(name, input).map((c) => `${c.etiqueta}: ${c.valor}`)
   assert.deepEqual(campos('Bash', { command: 'ls', description: 'Mira la carpeta', timeout: 5 }), [
@@ -199,7 +212,7 @@ const PNG = Buffer.from(
 /** Un hilo acabado. `/archivo` solo tiene `foto.png`; `/salida` da la salida entera de una herramienta. */
 async function abrir(events: AgentEvent[], salida = '') {
   const p = await (await navegador.newContext({ viewport: { width: 420, height: 600 } })).newPage()
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   const pedidos: string[] = []
   await p.route('**/*', (r) => {
     const { pathname, searchParams } = new URL(r.request().url())

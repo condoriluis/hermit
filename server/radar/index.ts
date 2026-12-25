@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mensaje } from '../../shared/errores.ts'
+import { type Dicho, errorDe, mensaje } from '../../shared/errores.ts'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, join } from 'node:path'
@@ -9,6 +9,8 @@ import { z } from 'zod'
 import type { FuentesRadar } from '../../shared/types.ts'
 import { VENTA } from '../../shared/venta.ts'
 import { cuerpo } from '../http.ts'
+import { enIdioma } from '../textos/index.ts'
+import { error } from '../textos/opciones/error.ts'
 import { abrirBase, buscarEn } from './base.ts'
 import { aTexto, guardarFuentes, leerFuentes, nombreDe } from './fuentes.ts'
 import { interpretar, probar } from './probar.ts'
@@ -120,10 +122,11 @@ export function radar(app: string) {
     const d = base()
     const leidas = new Map(
       (
-        d.prepare('select nombre, ultima, error from fuentes').all() as Array<{
+        d.prepare('select nombre, ultima, error, dicho from fuentes').all() as Array<{
           nombre: string
           ultima: number
           error: string | null
+          dicho: string | null
         }>
       ).map((f) => [f.nombre, f])
     )
@@ -149,7 +152,7 @@ export function radar(app: string) {
           ...aTexto(f),
           id,
           ultima: leidas.get(id)?.ultima ?? null,
-          error: leidas.get(id)?.error ?? null,
+          error: errorDeLectura(leidas.get(id)),
           docs: docs.get(id) ?? 0
         }
       })
@@ -171,12 +174,12 @@ export function radar(app: string) {
       try {
         return (enviar(res, await probar(await interpretar(texto))), true)
       } catch (e) {
-        return (enviar(res, { error: mensaje(e) }, 400), true)
+        return (enviar(res, errorDe(e), 400), true)
       }
     }
     if (url.pathname === '/api/radar/proponer' && req.method === 'POST') {
       const { tema = '' } = await cuerpo(req, ProponerFuentes)
-      if (!tema.trim()) return (enviar(res, { error: 'Escribe un tema.' }, 400), true)
+      if (!tema.trim()) return (enviar(res, errorDe(error('escribeTema')), 400), true)
       return (enviar(res, await proponerFuentes(tema.trim())), true)
     }
     if (url.pathname === '/api/radar/buscar' && req.method === 'POST') {
@@ -205,6 +208,12 @@ export function radar(app: string) {
   }
 
   return { api, cerrar }
+}
+
+/** Por qué no respondió una fuente, en el idioma de ahora. Lo de antes, sin `dicho`, sale como se guardó. */
+function errorDeLectura(f: { error: string | null; dicho: string | null } | undefined): string | null {
+  if (!f?.error) return null
+  return enIdioma(f.error, f.dicho ? (JSON.parse(f.dicho) as Dicho) : {})
 }
 
 function enviar(res: ServerResponse, datos: unknown, estado = 200) {

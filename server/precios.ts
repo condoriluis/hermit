@@ -87,9 +87,12 @@ function bajar(): Promise<void> {
     intento = Date.now()
     try {
       const res = await fetch(FUENTE, { signal: AbortSignal.timeout(30_000) })
+      // texto-fijo: solo sale en la consola
       if (!res.ok) throw new Error(`LiteLLM respondió ${res.status}`)
       const modelos = deLitellm(await res.json())
-      if (!Object.keys(modelos).length) throw new Error('la lista de LiteLLM vino sin modelos de OpenAI')
+      if (!Object.keys(modelos).length)
+        // texto-fijo: solo sale en la consola
+        throw new Error('la lista de LiteLLM vino sin modelos de OpenAI')
       tabla = { codex: versionCodex(), fecha: Date.now(), modelos }
       guardar(archivo(), JSON.stringify(tabla))
     } catch (error) {

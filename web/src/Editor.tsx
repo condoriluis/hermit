@@ -3,13 +3,14 @@ import { flushSync } from 'react-dom'
 import { mensaje } from '../../shared/errores.ts'
 import type { AgentEvent } from '../../shared/types'
 import { snapTiempo, type SnapshotEdicion } from '../../shared/editor-clips'
-import { type EfectoEncima, MIN_EFECTO } from '../../shared/efectos'
+import { type EfectoEncima, MIN_EFECTO, NOMBRES_EFECTO_AGENTE } from '../../shared/efectos'
 import { api, bajarArchivo } from './api'
 import { pideImagenes } from './biblioteca-imagenes'
 import { type Edicion, type EntradaEdicion, type FraseEdicion, SIN_LEER, type SubEdicion, useEdicion } from './edicion'
 import { deshaceElCampo, destinoCabezal } from './editor-teclas'
 import { eventos, useDeEventos } from './eventos'
 import { Icono } from './Iconos'
+import { rico, useTextos } from './idioma'
 import { buildTimeline } from './items'
 import { type AudioClip, type Clip, type Editar, LineaDeTiempo, type Pista, type TextoClip } from './LineaDeTiempo'
 import { type ControlMonitor, MonitorRecortes } from './RecortesClip' // videos de clips: recorte manual
@@ -173,6 +174,7 @@ import {
   nombreDeClip
 } from './reproduccion-clips'
 import { useTiras } from './TiraClip'
+import { textos } from './textos'
 import { toast } from './Toast'
 import './Editor.css'
 import { type Donde, nombreDeArchivo, params, urlPieza, urlSesion } from './archivos'
@@ -202,6 +204,7 @@ const PALABRAS_POR_SEGUNDO = 2.6
 
 export function Editor(props: PropsDeVideo) {
   const { sessionId, card, avance, p } = props
+  const tx = useTextos('editor')
   const archivo = useCallback((ruta: string, t = 0) => urlSesion(sessionId, ruta, { t: Math.round(t) }), [sessionId])
   const pub = useCallback((ruta: string) => archivo(`public/${ruta}`), [archivo])
   const files = avance.editor ?? { cuadros: {} }
@@ -226,7 +229,7 @@ export function Editor(props: PropsDeVideo) {
               nombre: b.v?.tipo ?? '',
               desde: b.inicio,
               hasta: b.fin,
-              title: `${b.id} · ${b.v?.tipo ?? ''}\n${b.say}\n\nClic: elegirla para pedir un cambio`,
+              title: `${b.id} · ${b.v?.tipo ?? ''}\n${b.say}\n\n${tx.clicPedir}`,
               cuadro: cuadro ? (
                 <img src={archivo(cuadro.ruta, cuadro.t)} alt="" loading="lazy" />
               ) : (
@@ -237,12 +240,12 @@ export function Editor(props: PropsDeVideo) {
         : m.escenas.map((e, i) => ({
             id: e.escena ?? `${i}:${e.desde}`,
             marca: String(i + 1),
-            nombre: e.nombre || `Escena ${i + 1}`,
+            nombre: e.nombre || tx.escenaN(i + 1),
             escena: e.escena,
             desde: e.desde,
             hasta: e.hasta
           })),
-    [tomas, m.escenas, files.cuadros, archivo, pub]
+    [tomas, m.escenas, files.cuadros, archivo, pub, tx]
   )
 
   // Las piezas, con su nombre: su texto, o el componente que las dibuja. Una capa que dura casi todo el video (el mundo,
@@ -250,17 +253,16 @@ export function Editor(props: PropsDeVideo) {
   const piezas: (Clip & PiezaMotor)[] = useMemo(
     () =>
       m.piezas.map((x) => {
-        const capa = !!m.duracion && x.hasta - x.desde >= m.duracion * 0.9
-        const nombre = (capa ? x.componentes[0] : x.texto || x.componentes[0]) || NOMBRES[x.tipo] || 'Pieza'
+        const nombre = nombreDePieza(x, m.duracion)
         return {
           ...x,
           id: `${x.clave}@${x.desde}`,
           marca: '',
           nombre,
-          title: `${nombre}\n${x.componentes.join(' › ')}\n${mmss(x.desde, true)} – ${mmss(x.hasta, true)}\n\nClic: elegirla para pedir un cambio`
+          title: `${nombre}\n${x.componentes.join(' › ')}\n${mmss(x.desde, true)} – ${mmss(x.hasta, true)}\n\n${tx.clicPedir}`
         }
       }),
-    [m.piezas, m.duracion]
+    [m.piezas, m.duracion, tx]
   )
   const piezasRef = useRef(piezas)
   piezasRef.current = piezas
@@ -376,9 +378,9 @@ export function Editor(props: PropsDeVideo) {
   }, [renderDelVideo])
   async function elegirVideo(nombre: string) {
     try {
-      if (!(await rec.elegirVideo(nombre))) toast.error('No cambié de video: no pude guardar la edición de este.')
+      if (!(await rec.elegirVideo(nombre))) toast.error(tx.noCambieVideo)
     } catch (e) {
-      toast.error(`No pude abrir «${nombre}»`, { descripcion: mensaje(e) })
+      toast.error(tx.noAbri(nombre), { descripcion: mensaje(e) })
     }
   }
 
@@ -425,7 +427,7 @@ export function Editor(props: PropsDeVideo) {
         })
         item = r.audio
       } catch (e) {
-        toast.error('No pude añadir el audio', { descripcion: mensaje(e) })
+        toast.error(tx.noAnadiAudio, { descripcion: mensaje(e) })
         return
       }
     }
@@ -472,7 +474,7 @@ export function Editor(props: PropsDeVideo) {
     const guardado = r.fuentes?.find((f) => f.ruta === pieza.src && f.nombre)?.nombre
     const { fuente, hasta } = fuenteAlInsertar(pieza, usados, nombre ?? guardado)
     if (!hasta) {
-      toast.error('No pude añadir el video', { descripcion: 'No sé cuánto dura.' })
+      toast.error(tx.noAnadiVideo, { descripcion: tx.sinDuracion })
       return t
     }
     if (pieza.tipo === 'video') r.apuntarLargo(pieza.src, pieza.duracion)
@@ -514,7 +516,7 @@ export function Editor(props: PropsDeVideo) {
       })
       return r.imagen
     } catch (e) {
-      toast.error('No pude añadir la imagen', { descripcion: mensaje(e) })
+      toast.error(tx.noAnadiImagen, { descripcion: mensaje(e) })
     }
   }
 
@@ -550,8 +552,7 @@ export function Editor(props: PropsDeVideo) {
       imagenes: cambiarImagen(p.imagenes ?? [], id, (im) => conCambio(im, cambio))
     }))
 
-  const avisarTope = () =>
-    void toast.error('No caben más imágenes', { descripcion: `Hasta ${TOPE_IMAGENES} encima del video.` })
+  const avisarTope = () => void toast.error(tx.noCabenImagenes, { descripcion: tx.hastaEncima(TOPE_IMAGENES) })
 
   /** Pone un archivo del proyecto encima del video en `t` (el cabezal si no se dice) y lo elige. */
   function encimar(archivo: { src: string; nombre: string }, t?: number) {
@@ -589,7 +590,7 @@ export function Editor(props: PropsDeVideo) {
         if (encima && mi.medio === 'imagen') encimar(mi, t)
         else en = ponerImportado(mi, en)
       } catch (e) {
-        toast.error(`No pude importar «${archivo.name}»`, { descripcion: mensaje(e) })
+        toast.error(tx.noImporte(archivo.name), { descripcion: mensaje(e) })
       }
     }
     setImportando(false)
@@ -608,7 +609,7 @@ export function Editor(props: PropsDeVideo) {
       const { src, nombre } = await importarArchivo(rec.donde, archivo)
       cambiarEncima(id, { src, nombre })
     } catch (e) {
-      toast.error(`No pude importar «${archivo.name}»`, { descripcion: mensaje(e) })
+      toast.error(tx.noImporte(archivo.name), { descripcion: mensaje(e) })
     }
     setImportando(false)
   }
@@ -1741,11 +1742,11 @@ export function Editor(props: PropsDeVideo) {
     const tapan = seTapan(filas)
     const avisos = new Map<string, string[]>()
     for (const f of filas) {
-      const a = [...(f.noCabe ? [AVISO_NO_CABE] : []), ...(tapan.has(f.id) ? [AVISO_SE_TAPA] : [])]
+      const a = [...(f.noCabe ? [tx.avisoNoCabe] : []), ...(tapan.has(f.id) ? [tx.avisoSeTapa] : [])]
       if (a.length) avisos.set(f.id, a)
     }
     return avisos
-  }, [rec.textos, rec.subtitulos])
+  }, [rec.textos, rec.subtitulos, tx])
 
   const textosMostrados = useMemo<TextoClip[]>(() => {
     if (!rec.datos?.clips.length) return []
@@ -1784,9 +1785,9 @@ export function Editor(props: PropsDeVideo) {
       desde: im.desde,
       hasta: im.hasta,
       fila: filas[i],
-      ...(archivoEncima(im.src) === 'falta' ? { aviso: 'Falta su archivo' } : { foto: urlEncima(im.src) })
+      ...(archivoEncima(im.src) === 'falta' ? { aviso: tx.faltaSuArchivo } : { foto: urlEncima(im.src) })
     }))
-  }, [rec.imagenes, archivoEncima, urlEncima])
+  }, [rec.imagenes, archivoEncima, urlEncima, tx])
 
   function agregarTexto(plantilla: PlantillaTexto = 'titulo', en?: number) {
     if (!rec.datos) return
@@ -1796,7 +1797,7 @@ export function Editor(props: PropsDeVideo) {
       100
     const nuevo = {
       id: `txt-${Date.now().toString(36)}`,
-      texto: 'Nuevo título',
+      texto: tx.nuevoTitulo,
       desde,
       hasta,
       plantilla,
@@ -1978,7 +1979,7 @@ export function Editor(props: PropsDeVideo) {
     setErrorSubs('')
     try {
       // El servidor pone las líneas sobre el montaje guardado (Spec 15.E): lo que falte por guardar va antes.
-      if (rec.dirty && !(await rec.guardarAhora())) throw new Error('No pude guardar la edición antes de subtitular.')
+      if (rec.dirty && !(await rec.guardarAhora())) throw new Error(tx.noGuardeAntes)
       const r = await api<{ ok: boolean; idioma?: string; subtitulos: SubtituloItem[] }>('/api/recortes/subtitulos', {
         ...rec.donde
       })
@@ -1993,7 +1994,7 @@ export function Editor(props: PropsDeVideo) {
       }
     } catch (e) {
       setErrorSubs(mensaje(e))
-      if (avisar) toast.error('No pude generar los subtítulos', { descripcion: mensaje(e) })
+      if (avisar) toast.error(tx.noGenereSubtitulos, { descripcion: mensaje(e) })
     } finally {
       setGenerandoSubs(false)
     }
@@ -2134,7 +2135,8 @@ export function Editor(props: PropsDeVideo) {
   function comoEscena(c: Clip, i: number): EscenaDelContexto {
     const n = i + 1
     const clave = c.escena ?? (tomas.some((b) => b.id === c.id) ? c.id : undefined)
-    const nombre = c.nombre && c.nombre !== `Escena ${n}` ? { nombre: c.nombre } : {}
+    // Sin nombre propio lleva el de su número, en el idioma de ahora: ese no se manda.
+    const nombre = c.nombre && ![tx.escenaN(n), `Escena ${n}`].includes(c.nombre) ? { nombre: c.nombre } : {}
     return { n, ...(clave ? { clave } : {}), ...nombre, desde: seg(c.desde), hasta: seg(c.hasta) }
   }
   const escenasDelContexto = () =>
@@ -2149,6 +2151,11 @@ export function Editor(props: PropsDeVideo) {
       voz: lineasVoz,
       subtitulosPropios: rec.datos?.subtitulosPropios
     })
+  /** Al agente, un efecto se le nombra siempre igual, no en el idioma de la pantalla. */
+  const paraElAgente = (e?: Elegido): Elegido | undefined => {
+    const efecto = e?.tipo === 'efecto' ? rec.efectos.find((ef) => ef.id === e.id) : undefined
+    return e?.tipo === 'efecto' && efecto ? { ...e, texto: NOMBRES_EFECTO_AGENTE[efecto.tipo] } : e
+  }
   // Al mandar un mensaje, y solo entonces, se lee lo que hay delante (`mandar.ts`).
   useParteDelEstudio(sessionId, {
     leer() {
@@ -2159,7 +2166,7 @@ export function Editor(props: PropsDeVideo) {
         // «Motor» y «En vivo» son el video sin exportar: `video`. En otra fase no se ve ninguno.
         vista: m.visible ? (enVistaEditor ? 'editor' : deVideo) : undefined,
         ...(hay ? { t: seg(t), total: seg(duracionMostrada), escena: escenaEn(escenasDelContexto(), t) } : {}),
-        elegido: delEditor()
+        elegido: paraElAgente(delEditor())
       }
     },
     // La edición primero: también escribe las capas del estilo en la edición a mano.
@@ -2200,10 +2207,15 @@ export function Editor(props: PropsDeVideo) {
     return ponerEditor(sessionId, { escenas, abrir: (escena) => abrir.current(escena) })
   }, [sessionId, escenasAbribles])
 
+  // El nombre de una referencia se lee al dibujarla: si cambia el idioma, cambia con él.
   function elegirEscena(c: Clip) {
     setElegida(c.id)
+    const sinNombre = c.nombre === tx.escenaN(c.marca)
     ponerReferencia(sessionId, {
-      nombre: `Escena ${c.marca} · ${c.nombre}`,
+      get nombre() {
+        const suya = textos('editor').escenaN(c.marca)
+        return `${suya} · ${sinNombre ? suya : c.nombre}`
+      },
       elegido: {
         tipo: 'escena',
         ...comoEscena(
@@ -2217,7 +2229,9 @@ export function Editor(props: PropsDeVideo) {
   function elegirPieza(x: Clip & PiezaMotor) {
     setPieza(x.id)
     ponerReferencia(sessionId, {
-      nombre: `${x.nombre} · ${mmss(x.desde)} – ${mmss(x.hasta)}`,
+      get nombre() {
+        return `${nombreDePieza(x, m.duracion)} · ${mmss(x.desde)} – ${mmss(x.hasta)}`
+      },
       elegido: {
         tipo: 'elemento',
         ...deQueEs(x),
@@ -2238,7 +2252,11 @@ export function Editor(props: PropsDeVideo) {
     const suya = suyas.sort((a, b) => cerca(a) - cerca(b))[0]
     const queEs = deQueEs(e)
     ponerReferencia(sessionId, {
-      nombre: `${[e.componentes[0], e.texto || queEs.que].filter(Boolean).join(' · ')} · ${mmss(e.t, true)}`,
+      get nombre() {
+        const { tipos, elemento } = textos('editor')
+        const que = e.texto || (tipos[e.tipo as keyof typeof tipos] ?? elemento)
+        return `${[e.componentes[0], que].filter(Boolean).join(' · ')} · ${mmss(e.t, true)}`
+      },
       elegido: {
         tipo: 'elemento',
         ...queEs,
@@ -2256,7 +2274,9 @@ export function Editor(props: PropsDeVideo) {
     if (!fin) return
     const dentro = escenasDelContexto().filter((e) => e.hasta > r[0] && e.desde < r[1])
     ponerReferencia(sessionId, {
-      nombre: `Tramo ${mmss(r[0], true)} – ${mmss(r[1], true)}`,
+      get nombre() {
+        return textos('editor').tramo(mmss(r[0], true), mmss(r[1], true))
+      },
       elegido: {
         tipo: 'tramo',
         desde: seg(r[0]),
@@ -2323,11 +2343,7 @@ export function Editor(props: PropsDeVideo) {
   // Donde trabaja el agente (El Diff): se marca su escena, sin mover el cabezal.
   const foco = useFoco(sessionId, guion, tomas, !!card.editor)
   const sinEscenas =
-    m.motor?.armando && !m.info
-      ? 'Preparando el video en vivo…'
-      : m.info && m.modo === 'vivo'
-        ? 'Este video no marca escenas: recórrelo por su audio.'
-        : 'Las escenas aparecen aquí en cuanto el agente las arme.'
+    m.motor?.armando && !m.info ? tx.preparandoVivo : m.info && m.modo === 'vivo' ? tx.sinMarcas : tx.escenasPronto
 
   // «Exportado», en una carpeta con varios MP4: elegir otro allí cambia también el que se edita, y mientras el de este se
   // reescribe no se enseña el de otro en su lugar.
@@ -2343,14 +2359,14 @@ export function Editor(props: PropsDeVideo) {
   }
 
   const opcionesVista = [
-    { id: 'editor' as const, texto: 'Editor', title: 'Editor completo: cortar, audio, texto, color y Exportar MP4' },
+    { id: 'editor' as const, texto: tx.editor, title: tx.editorAyuda },
     // En los estilos de motor (post) la composición en vivo ya vive dentro del editor: la vista Motor sería la misma.
     ...(m.url && !(rec.datos?.modo === 'post' && m.motor)
       ? [
           {
             id: 'motor' as const,
-            texto: m.motor ? 'Motor' : 'En vivo',
-            title: m.motor ? 'Vista previa interactiva de la plantilla Remotion' : 'La página en vivo de la skill'
+            texto: m.motor ? tx.motor : tx.enVivo,
+            title: m.motor ? tx.motorAyuda : tx.enVivoAyuda
           }
         ]
       : []),
@@ -2358,10 +2374,8 @@ export function Editor(props: PropsDeVideo) {
       ? [
           {
             id: 'exportado' as const,
-            texto: 'Exportado',
-            title: exportado.render
-              ? `Ver el MP4 final en disco: ${exportado.render.ruta}`
-              : 'El MP4 final se está reescribiendo: se ve en cuanto quede listo'
+            texto: tx.exportado,
+            title: exportado.render ? tx.exportadoAyuda(exportado.render.ruta) : tx.exportadoPronto
           }
         ]
       : [])
@@ -2369,7 +2383,7 @@ export function Editor(props: PropsDeVideo) {
   const selectorVistaClips =
     tieneEditorClips && opcionesVista.length > 1 ? (
       <Segmento
-        label="Qué se ve"
+        label={tx.queSeVe}
         valor={vistaClips}
         opciones={opcionesVista}
         onCambio={(v) => {
@@ -2396,7 +2410,7 @@ export function Editor(props: PropsDeVideo) {
     <>
       <div className="rec-inspector-head">
         <span className="rec-inspector-tipo">
-          {esSubtitulos ? 'Subtítulos' : escenaEdicion ? 'Escena' : 'Inspector'}
+          {esSubtitulos ? tx.subtitulos : escenaEdicion ? tx.escena : tx.inspector}
         </span>
         <span className="rec-inspector-nombre" title={escenaEdicion ?? card.title}>
           {escenaEdicion ?? card.title}
@@ -2446,13 +2460,13 @@ export function Editor(props: PropsDeVideo) {
           onGuardarAhora={rec.guardarAhora}
           onRearmeFin={(est, salidaAudio, motivo) => {
             if (est === 'listo' && salidaAudio) {
-              toast.success('Audio exportado', { descripcion: salidaAudio, duracion: 6000 })
+              toast.success(tx.audioExportado, { descripcion: salidaAudio, duracion: 6000 })
             } else if (est === 'listo') {
-              toast.success('MP4 exportado', { descripcion: 'El video con tus recortes y audio ya está listo.' })
+              toast.success(tx.mp4Exportado, { descripcion: tx.mp4ExportadoDetalle })
               setVistaClips('exportado')
             } else if (est === 'error') {
-              toast.error('El export falló', {
-                descripcion: motivo ?? 'Revisa la línea de tiempo: el error quedó en el registro del rearme.'
+              toast.error(tx.exportFallo, {
+                descripcion: motivo ?? tx.exportFalloDetalle
               })
             }
           }}
@@ -2529,7 +2543,7 @@ export function Editor(props: PropsDeVideo) {
               return (
                 <>
                   <div className="rec-inspector-head">
-                    <span className="rec-inspector-tipo">Transición</span>
+                    <span className="rec-inspector-tipo">{tx.transicion}</span>
                     <span
                       className="rec-inspector-nombre"
                       title={ui.interna ? ui.nombre : `${eL.c.nombre} → ${eR.c.nombre}`}
@@ -2545,18 +2559,13 @@ export function Editor(props: PropsDeVideo) {
                       />
                       <div className="rec-trans-head-info">
                         <b>{nombreUnion(val)}</b>
-                        <span className="muted small">{val ? `${conComa(durVal)} s` : 'Sin transición'}</span>
+                        <span className="muted small">{val ? `${conComa(durVal)} s` : tx.sinTransicion}</span>
                       </div>
-                      <button
-                        type="button"
-                        className="ghost small"
-                        onClick={probarTransicion}
-                        title="Reproducir esta unión en el monitor"
-                      >
-                        Probar
+                      <button type="button" className="ghost small" onClick={probarTransicion} title={tx.probarAyuda}>
+                        {tx.probar}
                       </button>
                     </div>
-                    <div className="rec-trans-previas" role="radiogroup" aria-label="Transición entre bloques">
+                    <div className="rec-trans-previas" role="radiogroup" aria-label={tx.transicionEntre}>
                       {TRANSICIONES.map(([v, n]) => (
                         <button
                           key={v || 'corte'}
@@ -2591,7 +2600,7 @@ export function Editor(props: PropsDeVideo) {
                     {ui.interna && ui.j !== undefined && (
                       <div className="rec-acciones-col">
                         <button type="button" className="ghost small" onClick={() => quitarCorte(ui.nombre, ui.j!)}>
-                          Juntar mitades del clip
+                          {tx.juntarMitades}
                         </button>
                       </div>
                     )}
@@ -2642,7 +2651,7 @@ export function Editor(props: PropsDeVideo) {
                 // Una por capa: al elegir otra, sus campos nacen de nuevo y el deshacer del navegador no pasa de una a otra.
                 <CapaDelEstilo
                   key={textoObj.id}
-                  tipo={textoObj.capa === 'tarjeta' ? 'Tarjeta' : textoObj.capa === 'material' ? 'Material' : 'Texto'}
+                  capa={textoObj.capa}
                   texto={textoObj.texto}
                   desde={textoObj.desde}
                   hasta={textoObj.hasta}
@@ -2669,15 +2678,15 @@ export function Editor(props: PropsDeVideo) {
               return (
                 <>
                   <div className="rec-inspector-head">
-                    <span className="rec-inspector-tipo">Texto</span>
+                    <span className="rec-inspector-tipo">{tx.texto}</span>
                     <span className="rec-inspector-nombre" title={textoObj.texto}>
-                      {textoObj.texto || 'Título'}
+                      {textoObj.texto || tx.titulo}
                     </span>
                   </div>
                   {/* Uno por texto: al elegir otro, sus campos nacen de nuevo y el deshacer del navegador no pasa de uno a otro. */}
                   <div className="rec-inspector-cuerpo" key={textoObj.id}>
                     <label className="rec-campo">
-                      <span className="muted">Contenido</span>
+                      <span className="muted">{tx.contenido}</span>
                       <textarea
                         className="rec-input-txt"
                         rows={2}
@@ -2686,7 +2695,7 @@ export function Editor(props: PropsDeVideo) {
                       />
                     </label>
                     <div className="rec-campo">
-                      <span className="muted">Plantilla</span>
+                      <span className="muted">{tx.plantilla}</span>
                       <div className="rec-pills">
                         {(['titulo', 'etiqueta', 'pill', 'minimal'] as const).map((pl) => (
                           <button
@@ -2700,7 +2709,7 @@ export function Editor(props: PropsDeVideo) {
                               })
                             }
                           >
-                            {pl}
+                            {tx.plantillas[pl]}
                           </button>
                         ))}
                       </div>
@@ -2711,16 +2720,17 @@ export function Editor(props: PropsDeVideo) {
                       poner={(animacion, anim) => setT({ animacion, anim })}
                     />
                     <div className="rec-campo">
-                      <span className="muted">Fuente</span>
+                      <span className="muted">{tx.fuente}</span>
                       <Picker
                         abajo
-                        nombre="Fuente del texto"
-                        titulo="Tipografía del texto"
+                        nombre={tx.fuenteTexto}
+                        titulo={tx.tipografiaTexto}
+                        // texto-fijo: nombre propio
                         label={FUENTES_TEXTO.find((f) => f.id === (textoObj.fuente ?? 'inter'))?.nombre ?? 'Inter'}
                         value={textoObj.fuente ?? 'inter'}
                         groups={[
                           {
-                            label: 'Tipografía',
+                            label: tx.tipografia,
                             options: FUENTES_TEXTO.map((f) => ({
                               value: f.id,
                               label: (
@@ -2736,7 +2746,7 @@ export function Editor(props: PropsDeVideo) {
                     </div>
                     <div className="rec-grid-2">
                       <label className="rec-campo">
-                        <span className="muted">Inicio (s)</span>
+                        <span className="muted">{tx.inicioS}</span>
                         <input
                           type="number"
                           min={0}
@@ -2749,7 +2759,7 @@ export function Editor(props: PropsDeVideo) {
                         />
                       </label>
                       <label className="rec-campo">
-                        <span className="muted">Fin (s)</span>
+                        <span className="muted">{tx.finS}</span>
                         <input
                           type="number"
                           min={textoObj.desde + 0.2}
@@ -2761,7 +2771,7 @@ export function Editor(props: PropsDeVideo) {
                     </div>
                     <div className="rec-grid-2">
                       <label className="rec-campo">
-                        <span className="muted">X ({Math.round((textoObj.x ?? 0.5) * 100)}%)</span>
+                        <span className="muted">{tx.xPor(Math.round((textoObj.x ?? 0.5) * 100))}</span>
                         <input
                           type="range"
                           min={10}
@@ -2771,7 +2781,7 @@ export function Editor(props: PropsDeVideo) {
                         />
                       </label>
                       <label className="rec-campo">
-                        <span className="muted">Y ({Math.round((textoObj.y ?? 0.22) * 100)}%)</span>
+                        <span className="muted">{tx.yPor(Math.round((textoObj.y ?? 0.22) * 100))}</span>
                         <input
                           type="range"
                           min={10}
@@ -2783,7 +2793,7 @@ export function Editor(props: PropsDeVideo) {
                     </div>
                     <div className="rec-grid-2">
                       <label className="rec-campo">
-                        <span className="muted">Escala ({Math.round((textoObj.escala ?? 1) * 100)}%)</span>
+                        <span className="muted">{tx.escalaPor(Math.round((textoObj.escala ?? 1) * 100))}</span>
                         <input
                           type="range"
                           min={50}
@@ -2794,7 +2804,7 @@ export function Editor(props: PropsDeVideo) {
                         />
                       </label>
                       <label className="rec-campo">
-                        <span className="muted">Color</span>
+                        <span className="muted">{tx.color}</span>
                         <input
                           type="color"
                           value={textoObj.color ?? COLOR_TEXTO_DEFECTO}
@@ -2811,7 +2821,7 @@ export function Editor(props: PropsDeVideo) {
                           rec.seleccionar(null)
                         }}
                       >
-                        Eliminar texto
+                        {tx.eliminarTexto}
                       </button>
                     </div>
                   </div>
@@ -2826,7 +2836,7 @@ export function Editor(props: PropsDeVideo) {
               return (
                 <CapaDelEstilo
                   key={subObj.id}
-                  tipo="Subtítulo"
+                  capa="subtitulo"
                   texto={subObj.texto}
                   desde={subObj.inicio}
                   hasta={subObj.fin}
@@ -2875,8 +2885,8 @@ export function Editor(props: PropsDeVideo) {
                 return (
                   <>
                     <div className="rec-inspector-head">
-                      <span className="rec-inspector-tipo">Subtítulos</span>
-                      <span className="rec-inspector-nombre">{rec.subtitulos.length} líneas</span>
+                      <span className="rec-inspector-tipo">{tx.subtitulos}</span>
+                      <span className="rec-inspector-nombre">{tx.lineas(rec.subtitulos.length)}</span>
                     </div>
                     <EdicionSubtitulos sessionId={sessionId} estilo={est} />
                     <SubtitulosPropiosEditor
@@ -2896,12 +2906,12 @@ export function Editor(props: PropsDeVideo) {
               return (
                 <>
                   <div className="rec-inspector-head">
-                    <span className="rec-inspector-tipo">Subtítulos</span>
-                    <span className="rec-inspector-nombre">{rec.subtitulos.length} líneas</span>
+                    <span className="rec-inspector-tipo">{tx.subtitulos}</span>
+                    <span className="rec-inspector-nombre">{tx.lineas(rec.subtitulos.length)}</span>
                   </div>
                   <div className="rec-inspector-cuerpo">
                     <div className="rec-campo">
-                      <span className="muted">Estilo</span>
+                      <span className="muted">{tx.estilo}</span>
                       <div className="rec-pills">
                         {PLANTILLAS_SUB.map((pl) => (
                           <button
@@ -2937,16 +2947,17 @@ export function Editor(props: PropsDeVideo) {
                       poner={(animacion, anim) => setEst({ animacion, anim })}
                     />
                     <div className="rec-campo">
-                      <span className="muted">Fuente</span>
+                      <span className="muted">{tx.fuente}</span>
                       <Picker
                         abajo
-                        nombre="Fuente de los subtítulos"
-                        titulo="Tipografía de los subtítulos"
+                        nombre={tx.fuenteSubtitulos}
+                        titulo={tx.tipografiaSubtitulos}
+                        // texto-fijo: nombre propio
                         label={FUENTES_TEXTO.find((f) => f.id === e.fuente)?.nombre ?? 'Inter'}
                         value={e.fuente}
                         groups={[
                           {
-                            label: 'Tipografía',
+                            label: tx.tipografia,
                             options: FUENTES_TEXTO.map((f) => ({
                               value: f.id,
                               label: (
@@ -2964,7 +2975,7 @@ export function Editor(props: PropsDeVideo) {
                       <label className="rec-campo">
                         {/* La letra que sale en el MP4 (en px de video, a pasos de 2,5): la de omisión del cuadro
                             mientras no se elija otra. */}
-                        <span className="muted">Tamaño ({letraSub})</span>
+                        <span className="muted">{tx.tamanoLetra(letraSub)}</span>
                         <input
                           type="range"
                           min={40}
@@ -2975,7 +2986,7 @@ export function Editor(props: PropsDeVideo) {
                         />
                       </label>
                       <label className="rec-campo">
-                        <span className="muted">Altura Y ({Math.round((est.posicionY ?? 0.76) * 100)}%)</span>
+                        <span className="muted">{tx.alturaPor(Math.round((est.posicionY ?? 0.76) * 100))}</span>
                         <input
                           type="range"
                           min={15}
@@ -2985,14 +2996,9 @@ export function Editor(props: PropsDeVideo) {
                         />
                       </label>
                     </div>
-                    {enFranja && (
-                      <span className="warn small">
-                        Los subtítulos bajan hasta la franja donde las apps verticales ponen sus botones: súbelos o usa
-                        menos renglones.
-                      </span>
-                    )}
+                    {enFranja && <span className="warn small">{tx.enFranja}</span>}
                     <div className="rec-campo">
-                      <span className="muted">Renglones como máximo</span>
+                      <span className="muted">{tx.renglonesMax}</span>
                       <div className="rec-pills">
                         {([1, 2, 3, undefined] as const).map((n) => (
                           <button
@@ -3001,18 +3007,18 @@ export function Editor(props: PropsDeVideo) {
                             className={`rec-pill${est.renglones === n ? ' activa' : ''}`}
                             onClick={() => setEst({ renglones: n })}
                           >
-                            {n ?? 'Sin límite'}
+                            {n ?? tx.sinLimite}
                           </button>
                         ))}
                       </div>
                     </div>
                     <div className="rec-grid-2">
                       <label className="rec-campo">
-                        <span className="muted">Color</span>
+                        <span className="muted">{tx.color}</span>
                         <input type="color" value={e.color} onChange={(ev) => setEst({ color: ev.target.value })} />
                       </label>
                       <label className="rec-campo">
-                        <span className="muted">Palabra activa</span>
+                        <span className="muted">{tx.palabraActiva}</span>
                         <input type="color" value={e.acento} onChange={(ev) => setEst({ acento: ev.target.value })} />
                       </label>
                     </div>
@@ -3020,7 +3026,7 @@ export function Editor(props: PropsDeVideo) {
                         a cualquier tamaño. */}
                     <div className="rec-grid-2">
                       <label className="rec-campo">
-                        <span className="muted">Trazo ({Math.round(e.trazo * 100)}%)</span>
+                        <span className="muted">{tx.trazoPor(Math.round(e.trazo * 100))}</span>
                         <input
                           type="range"
                           min={rango('trazo')[0]}
@@ -3031,7 +3037,7 @@ export function Editor(props: PropsDeVideo) {
                         />
                       </label>
                       <label className="rec-campo">
-                        <span className="muted">Color del trazo</span>
+                        <span className="muted">{tx.colorTrazo}</span>
                         <input
                           type="color"
                           value={e.trazoColor}
@@ -3041,7 +3047,7 @@ export function Editor(props: PropsDeVideo) {
                     </div>
                     <div className="rec-grid-2">
                       <label className="rec-campo">
-                        <span className="muted">Sombra ({Math.round(e.sombra * 100)}%)</span>
+                        <span className="muted">{tx.sombraPor(Math.round(e.sombra * 100))}</span>
                         <input
                           type="range"
                           min={rango('sombra')[0]}
@@ -3052,7 +3058,7 @@ export function Editor(props: PropsDeVideo) {
                         />
                       </label>
                       <label className="rec-campo">
-                        <span className="muted">Distancia ({Math.round(e.sombraDist * 100)}%)</span>
+                        <span className="muted">{tx.distanciaPor(Math.round(e.sombraDist * 100))}</span>
                         <input
                           type="range"
                           min={rango('sombraDist')[0]}
@@ -3065,7 +3071,7 @@ export function Editor(props: PropsDeVideo) {
                     </div>
                     <div className="rec-grid-2">
                       <label className="rec-campo">
-                        <span className="muted">Fondo ({Math.round(e.fondoOpacidad * 100)}%)</span>
+                        <span className="muted">{tx.fondoPor(Math.round(e.fondoOpacidad * 100))}</span>
                         <input
                           type="range"
                           min={rango('fondoOpacidad')[0]}
@@ -3076,7 +3082,7 @@ export function Editor(props: PropsDeVideo) {
                         />
                       </label>
                       <label className="rec-campo">
-                        <span className="muted">Color del fondo</span>
+                        <span className="muted">{tx.colorFondo}</span>
                         <input
                           type="color"
                           value={e.fondoColor}
@@ -3086,7 +3092,7 @@ export function Editor(props: PropsDeVideo) {
                     </div>
                     <div className="rec-grid-2">
                       <label className="rec-campo">
-                        <span className="muted">Esquinas ({Math.round(e.fondoRadio * 100)}%)</span>
+                        <span className="muted">{tx.esquinasPor(Math.round(e.fondoRadio * 100))}</span>
                         <input
                           type="range"
                           min={rango('fondoRadio')[0]}
@@ -3097,7 +3103,7 @@ export function Editor(props: PropsDeVideo) {
                         />
                       </label>
                       <label className="rec-campo">
-                        <span className="muted">Espaciado ({Math.round(e.espaciado * 1000) / 10}%)</span>
+                        <span className="muted">{tx.espaciadoPor(Math.round(e.espaciado * 1000) / 10)}</span>
                         <input
                           type="range"
                           min={rango('espaciado')[0]}
@@ -3109,7 +3115,7 @@ export function Editor(props: PropsDeVideo) {
                       </label>
                     </div>
                     <div className="rec-campo">
-                      <span className="muted">Letras</span>
+                      <span className="muted">{tx.letras}</span>
                       <div className="rec-pills">
                         {([true, false] as const).map((mayus) => (
                           <button
@@ -3118,7 +3124,7 @@ export function Editor(props: PropsDeVideo) {
                             className={`rec-pill${e.mayusculas === mayus ? ' activa' : ''}`}
                             onClick={() => setEst({ mayusculas: mayus === base.mayusculas ? undefined : mayus })}
                           >
-                            {mayus ? 'MAYÚSCULAS' : 'Como se escribió'}
+                            {mayus ? tx.mayusculas : tx.comoSeEscribio}
                           </button>
                         ))}
                       </div>
@@ -3134,10 +3140,10 @@ export function Editor(props: PropsDeVideo) {
                       >
                         {generandoSubs ? (
                           <>
-                            <span className="btn-spinner" /> Transcribiendo…
+                            <span className="btn-spinner" /> {tx.transcribiendo}
                           </>
                         ) : (
-                          'Auto-subtítulos'
+                          tx.autoSubtitulos
                         )}
                       </button>
                       <button
@@ -3150,8 +3156,8 @@ export function Editor(props: PropsDeVideo) {
                             id: `sub-${Date.now().toString(36)}`,
                             inicio: ini,
                             fin,
-                            texto: 'Nuevo subtítulo',
-                            palabras: repartirPalabras('Nuevo subtítulo', ini, fin)
+                            texto: tx.nuevoSubtitulo,
+                            palabras: repartirPalabras(tx.nuevoSubtitulo, ini, fin)
                           }
                           rec.mutar((p) => ({
                             ...p,
@@ -3161,7 +3167,7 @@ export function Editor(props: PropsDeVideo) {
                           rec.seleccionar({ tipo: 'sub', id: ns.id })
                         }}
                       >
-                        + Añadir línea
+                        {tx.anadirLinea}
                       </button>
                       {rec.subtitulos.length > 0 && (
                         <button
@@ -3178,7 +3184,7 @@ export function Editor(props: PropsDeVideo) {
                             rec.seleccionar({ tipo: 'sub', id: next[0].id })
                           }}
                         >
-                          Agrupar ≤3 pal.
+                          {tx.agrupar}
                         </button>
                       )}
                       <label className="rec-pill" style={{ cursor: 'pointer' }}>
@@ -3191,11 +3197,11 @@ export function Editor(props: PropsDeVideo) {
                             e.target.value = ''
                           }}
                         />
-                        Importar .srt
+                        {tx.importarSrt}
                       </label>
                       {rec.subtitulos.length > 0 && (
                         <button type="button" className="rec-pill" onClick={descargarSrt}>
-                          Exportar .srt
+                          {tx.exportarSrt}
                         </button>
                       )}
                     </div>
@@ -3205,7 +3211,7 @@ export function Editor(props: PropsDeVideo) {
                       // Una por línea, como los textos: el deshacer del navegador no pasa de una a otra.
                       <div className="rec-seccion" key={subObj.id}>
                         <label className="rec-campo">
-                          <span className="muted">Texto de línea</span>
+                          <span className="muted">{tx.textoLinea}</span>
                           <textarea
                             className="rec-input-txt"
                             rows={2}
@@ -3220,7 +3226,7 @@ export function Editor(props: PropsDeVideo) {
                         </label>
                         <div className="rec-grid-2">
                           <label className="rec-campo">
-                            <span className="muted">Inicio (s)</span>
+                            <span className="muted">{tx.inicioS}</span>
                             <input
                               type="number"
                               min={0}
@@ -3233,7 +3239,7 @@ export function Editor(props: PropsDeVideo) {
                             />
                           </label>
                           <label className="rec-campo">
-                            <span className="muted">Fin (s)</span>
+                            <span className="muted">{tx.finS}</span>
                             <input
                               type="number"
                               min={subObj.inicio + 0.1}
@@ -3247,7 +3253,7 @@ export function Editor(props: PropsDeVideo) {
                         </div>
                         <div className="rec-campo">
                           <span className="rec-campo-fila">
-                            <span className="muted">Palabra por palabra</span>
+                            <span className="muted">{tx.palabraPorPalabra}</span>
                             <button
                               type="button"
                               className="ghost small"
@@ -3257,7 +3263,7 @@ export function Editor(props: PropsDeVideo) {
                                 })
                               }
                             >
-                              Auto-repartir
+                              {tx.autoRepartir}
                             </button>
                           </span>
                           <div className="rec-sub-palabras">
@@ -3279,7 +3285,7 @@ export function Editor(props: PropsDeVideo) {
                         {pAct && (
                           <div className="rec-grid-2">
                             <label className="rec-campo">
-                              <span className="muted">Palabra</span>
+                              <span className="muted">{tx.palabra}</span>
                               <input
                                 type="text"
                                 className="rec-input-txt"
@@ -3293,9 +3299,7 @@ export function Editor(props: PropsDeVideo) {
                               />
                             </label>
                             <label className="rec-campo">
-                              <span className="muted">
-                                Tiempo ({pAct.s.toFixed(2)}–{pAct.e.toFixed(2)}s)
-                              </span>
+                              <span className="muted">{tx.tiempo(pAct.s.toFixed(2), pAct.e.toFixed(2))}</span>
                               <div className="rec-grid-2">
                                 <input
                                   type="number"
@@ -3338,7 +3342,7 @@ export function Editor(props: PropsDeVideo) {
                             rec.seleccionar(null)
                           }}
                         >
-                          Eliminar línea
+                          {tx.eliminarLinea}
                         </button>
                       </div>
                     ) : (
@@ -3374,13 +3378,13 @@ export function Editor(props: PropsDeVideo) {
               return (
                 <>
                   <div className="rec-inspector-head">
-                    <span className="rec-inspector-tipo">Audio</span>
-                    <span className="rec-inspector-nombre">{audiosMultiSel.length} seleccionados</span>
+                    <span className="rec-inspector-tipo">{tx.audio}</span>
+                    <span className="rec-inspector-nombre">{tx.seleccionados(audiosMultiSel.length)}</span>
                   </div>
                   <div className="rec-inspector-cuerpo">
                     <label className="rec-campo">
                       <span className="rec-campo-fila">
-                        <span className="muted">Volumen</span>
+                        <span className="muted">{tx.volumen}</span>
                         <b>{Math.round(volBase * 100)}%</b>
                       </span>
                       <input
@@ -3401,7 +3405,7 @@ export function Editor(props: PropsDeVideo) {
                         className="ghost small"
                         onClick={() => setTodos({ silencio: !todosMudados, volumen: todosMudados ? 1 : 0 })}
                       >
-                        {todosMudados ? 'Activar audio' : 'Silenciar'}
+                        {todosMudados ? tx.activarAudio : tx.silenciar}
                       </button>
                       <button
                         type="button"
@@ -3411,7 +3415,7 @@ export function Editor(props: PropsDeVideo) {
                           rec.seleccionar(null)
                         }}
                       >
-                        Quitar de la pista
+                        {tx.quitarDePista}
                       </button>
                     </div>
                   </div>
@@ -3427,7 +3431,7 @@ export function Editor(props: PropsDeVideo) {
               return (
                 <>
                   <div className="rec-inspector-head">
-                    <span className="rec-inspector-tipo">Audio</span>
+                    <span className="rec-inspector-tipo">{tx.audio}</span>
                     <span className="rec-inspector-nombre" title={nombreAudio}>
                       {nombreAudio}
                     </span>
@@ -3435,13 +3439,14 @@ export function Editor(props: PropsDeVideo) {
                   <div className="rec-inspector-cuerpo">
                     {audio.origenClip && (
                       <span className="muted small">
-                        Separado de {nombreDeClip(audio.origenClip, rec.ajustes)}: se edita aparte
-                        {velocidadDe(audio) !== 1 ? `, a ${velocidadDe(audio)}× como su clip` : ''}.
+                        {velocidadDe(audio) !== 1
+                          ? tx.separadoDeVelocidad(nombreDeClip(audio.origenClip, rec.ajustes), velocidadDe(audio))
+                          : tx.separadoDe(nombreDeClip(audio.origenClip, rec.ajustes))}
                       </span>
                     )}
                     <label className="rec-campo">
                       <span className="rec-campo-fila">
-                        <span className="muted">Volumen</span>
+                        <span className="muted">{tx.volumen}</span>
                         <b>{audio.silencio ? '0%' : `${Math.round((audio.volumen ?? 1) * 100)}%`}</b>
                       </span>
                       <input
@@ -3458,7 +3463,7 @@ export function Editor(props: PropsDeVideo) {
                     </label>
                     <div className="rec-grid-2">
                       <label className="rec-campo">
-                        <span className="muted">Fade in (s)</span>
+                        <span className="muted">{tx.fadeIn}</span>
                         <input
                           type="number"
                           min={0}
@@ -3469,7 +3474,7 @@ export function Editor(props: PropsDeVideo) {
                         />
                       </label>
                       <label className="rec-campo">
-                        <span className="muted">Fade out (s)</span>
+                        <span className="muted">{tx.fadeOut}</span>
                         <input
                           type="number"
                           min={0}
@@ -3490,7 +3495,7 @@ export function Editor(props: PropsDeVideo) {
                     />
                     <label className="rec-campo">
                       <span className="rec-campo-fila">
-                        <span className="muted">Entrada en línea (s)</span>
+                        <span className="muted">{tx.entradaEnLinea}</span>
                         <b>{audio.en.toFixed(1)} s</b>
                       </span>
                       <input
@@ -3506,7 +3511,7 @@ export function Editor(props: PropsDeVideo) {
                     {!audio.origenClip && (
                       <label className="rec-campo">
                         <span className="rec-campo-fila">
-                          <span className="muted">Ducking bajo voz</span>
+                          <span className="muted">{tx.ducking}</span>
                           <b>{Math.round((audio.ducking ?? 0) * 100)}%</b>
                         </span>
                         <input
@@ -3530,23 +3535,23 @@ export function Editor(props: PropsDeVideo) {
                           })
                         }
                       >
-                        {audio.silencio || (audio.volumen ?? 1) <= 0.001 ? 'Activar audio' : 'Silenciar'}
+                        {audio.silencio || (audio.volumen ?? 1) <= 0.001 ? tx.activarAudio : tx.silenciar}
                       </button>
                       {audio.origenClip && (
                         <button type="button" className="ghost small" onClick={separarOEnlazarAudio}>
-                          Enlazar al clip
+                          {tx.enlazarAlClip}
                         </button>
                       )}
                       <button type="button" className="ghost small" onClick={duplicarAudioSel}>
-                        Duplicar
+                        {tx.duplicar}
                       </button>
                       <button
                         type="button"
                         className="ghost small"
-                        title="Solo este audio, como suena: WAV o M4A"
+                        title={tx.exportarAudioAyuda}
                         onClick={() => recCtl.current?.exportarAudio({ id: audio.id, nombre: nombreAudio })}
                       >
-                        Exportar este audio
+                        {tx.exportarAudio}
                       </button>
                       <button
                         type="button"
@@ -3556,7 +3561,7 @@ export function Editor(props: PropsDeVideo) {
                           rec.seleccionar(null)
                         }}
                       >
-                        Quitar de la pista
+                        {tx.quitarDePista}
                       </button>
                     </div>
                   </div>
@@ -3605,18 +3610,18 @@ export function Editor(props: PropsDeVideo) {
                 <>
                   <div className="rec-inspector-head">
                     <span className="rec-inspector-tipo">
-                      {ajSel.congelarEn !== undefined ? 'Congelado' : ajSel.fuente ? 'Copia' : 'Clip'}
+                      {ajSel.congelarEn !== undefined ? tx.congelado : ajSel.fuente ? tx.copia : tx.clip}
                     </span>
                     <span className="rec-inspector-nombre" title={nombreDeClip(clipNombreSel, rec.ajustes)}>
                       {selExtra.length > 0
-                        ? `${selExtra.length + 1} seleccionados`
+                        ? tx.seleccionados(selExtra.length + 1)
                         : nombreDeClip(clipNombreSel, rec.ajustes)}
                     </span>
                   </div>
                   <div className="rec-inspector-cuerpo">
                     <div className="rec-campo">
                       <span className="rec-campo-fila">
-                        <span className="muted">Formato salida</span>
+                        <span className="muted">{tx.formatoSalida}</span>
                         <b>{fmtAct === 'vertical' ? '9:16' : fmtAct === 'horizontal' ? '16:9' : '1:1'}</b>
                       </span>
                       <div className="rec-pills iguales">
@@ -3644,7 +3649,7 @@ export function Editor(props: PropsDeVideo) {
                         {controles.velocidad && (
                           <label className="rec-campo">
                             <span className="rec-campo-fila">
-                              <span className="muted">Velocidad</span>
+                              <span className="muted">{tx.velocidad}</span>
                               <b>{(ajSel.velocidad ?? 1).toFixed(2).replace(/\.00$/, '')}×</b>
                             </span>
                             <div className="rec-pills">
@@ -3676,15 +3681,15 @@ export function Editor(props: PropsDeVideo) {
                               className={`rec-pill${ajSel.reversa ? ' activa' : ''}`}
                               onClick={() => setClipAj({ reversa: !ajSel.reversa })}
                             >
-                              <Icono de="reversa" /> Reversa
+                              <Icono de="reversa" /> {tx.reversa}
                             </button>
                           )}
                           <button type="button" className="rec-pill" onClick={duplicarClipSel}>
-                            <Icono de="duplicar" /> Duplicar
+                            <Icono de="duplicar" /> {tx.duplicar}
                           </button>
                           {controles.congelar && (
                             <button type="button" className="rec-pill" onClick={congelarEnCabezal}>
-                              <Icono de="congelar" /> Congelar
+                              <Icono de="congelar" /> {tx.congelar}
                             </button>
                           )}
                         </div>
@@ -3693,7 +3698,7 @@ export function Editor(props: PropsDeVideo) {
 
                     <div className="rec-seccion">
                       <span className="rec-campo-fila">
-                        <span className="muted">Reencuadre / Crop</span>
+                        <span className="muted">{tx.reencuadre}</span>
                         <b>{Math.round(cropAct.w * 100)}%</b>
                       </span>
                       <div className="rec-pills">
@@ -3702,27 +3707,27 @@ export function Editor(props: PropsDeVideo) {
                           className={`rec-pill${!ajSel.crop ? ' activa' : ''}`}
                           onClick={() => setClipAj({ crop: undefined })}
                         >
-                          Original
+                          {tx.original}
                         </button>
                         <button
                           type="button"
                           className={`rec-pill${Math.abs(cropAct.w - 0.85) < 0.02 ? ' activa' : ''}`}
                           onClick={() => setClipAj({ crop: { x: 0.075, y: 0.075, w: 0.85, h: 0.85 } })}
                         >
-                          Zoom 115%
+                          {tx.zoom115}
                         </button>
                         <button
                           type="button"
                           className={`rec-pill${Math.abs(cropAct.w - 0.72) < 0.02 ? ' activa' : ''}`}
                           onClick={() => setClipAj({ crop: { x: 0.14, y: 0.14, w: 0.72, h: 0.72 } })}
                         >
-                          Primer plano
+                          {tx.primerPlano}
                         </button>
                       </div>
                       {ajSel.crop && (
                         <div className="rec-grid-2">
                           <label className="rec-campo">
-                            <span className="muted">Pos X</span>
+                            <span className="muted">{tx.posX}</span>
                             <input
                               type="range"
                               min={0}
@@ -3733,7 +3738,7 @@ export function Editor(props: PropsDeVideo) {
                             />
                           </label>
                           <label className="rec-campo">
-                            <span className="muted">Pos Y</span>
+                            <span className="muted">{tx.posY}</span>
                             <input
                               type="range"
                               min={0}
@@ -3749,10 +3754,10 @@ export function Editor(props: PropsDeVideo) {
 
                     <div className="rec-seccion">
                       <div className="rec-campo-fila">
-                        <span className="muted">Color y filtros</span>
+                        <span className="muted">{tx.colorYFiltros}</span>
                         {ajSel.color && (
                           <button type="button" className="ghost small" onClick={() => setClipAj({ color: undefined })}>
-                            Restablecer
+                            {tx.restablecer}
                           </button>
                         )}
                       </div>
@@ -3787,15 +3792,11 @@ export function Editor(props: PropsDeVideo) {
                                 </button>
                               ))}
                             </div>
-                            {filtroAct === 'vigneta' && (
-                              <span className="muted small">
-                                Solo en este clip. Para todo el cuadro, el efecto «Viñeta» de Medios.
-                              </span>
-                            )}
+                            {filtroAct === 'vigneta' && <span className="muted small">{tx.soloEsteClip}</span>}
                             {filtroAct !== 'ninguno' && (
                               <label className="rec-campo">
                                 <span className="rec-campo-fila">
-                                  <span className="muted">Intensidad</span>
+                                  <span className="muted">{tx.intensidad}</span>
                                   <b>{Math.round((colAct.intensidad ?? 0.7) * 100)}%</b>
                                 </span>
                                 <input
@@ -3810,7 +3811,7 @@ export function Editor(props: PropsDeVideo) {
                             )}
                             <label className="rec-campo">
                               <span className="rec-campo-fila">
-                                <span className="muted">Brillo</span>
+                                <span className="muted">{tx.brillo}</span>
                                 <b>{Math.round((colAct.brillo ?? 0) * 100)}%</b>
                               </span>
                               <input
@@ -3824,7 +3825,9 @@ export function Editor(props: PropsDeVideo) {
                             </label>
                             <div className="rec-grid-2">
                               <label className="rec-campo">
-                                <span className="muted">Contraste {Math.round((colAct.contraste ?? 1) * 100)}%</span>
+                                <span className="muted">
+                                  {tx.contrasteDice(Math.round((colAct.contraste ?? 1) * 100))}
+                                </span>
                                 <input
                                   type="range"
                                   min={50}
@@ -3835,7 +3838,7 @@ export function Editor(props: PropsDeVideo) {
                                 />
                               </label>
                               <label className="rec-campo">
-                                <span className="muted">Sat. {Math.round((colAct.saturacion ?? 1) * 100)}%</span>
+                                <span className="muted">{tx.satDice(Math.round((colAct.saturacion ?? 1) * 100))}</span>
                                 <input
                                   type="range"
                                   min={0}
@@ -3889,7 +3892,7 @@ export function Editor(props: PropsDeVideo) {
                           <div className="rec-grid-2">
                             <label className="rec-campo">
                               <span className="muted">
-                                Brillo ({Math.round((kfAct.brillo ?? ajSel.color?.brillo ?? 0) * 100)}%)
+                                {tx.brilloPor(Math.round((kfAct.brillo ?? ajSel.color?.brillo ?? 0) * 100))}
                               </span>
                               <input
                                 type="range"
@@ -3902,7 +3905,7 @@ export function Editor(props: PropsDeVideo) {
                             </label>
                             <label className="rec-campo">
                               <span className="muted">
-                                Contr ({Math.round((kfAct.contraste ?? ajSel.color?.contraste ?? 1) * 100)}%)
+                                {tx.contrPor(Math.round((kfAct.contraste ?? ajSel.color?.contraste ?? 1) * 100))}
                               </span>
                               <input
                                 type="range"
@@ -3917,7 +3920,7 @@ export function Editor(props: PropsDeVideo) {
                           <div className="rec-grid-2">
                             <label className="rec-campo">
                               <span className="muted">
-                                Sat ({Math.round((kfAct.saturacion ?? ajSel.color?.saturacion ?? 1) * 100)}%)
+                                {tx.satPor(Math.round((kfAct.saturacion ?? ajSel.color?.saturacion ?? 1) * 100))}
                               </span>
                               <input
                                 type="range"
@@ -3931,7 +3934,7 @@ export function Editor(props: PropsDeVideo) {
                             {ajSel.color?.filtro && ajSel.color.filtro !== 'ninguno' && (
                               <label className="rec-campo">
                                 <span className="muted">
-                                  Inten ({Math.round((kfAct.intensidad ?? ajSel.color?.intensidad ?? 0.7) * 100)}%)
+                                  {tx.intenPor(Math.round((kfAct.intensidad ?? ajSel.color?.intensidad ?? 0.7) * 100))}
                                 </span>
                                 <input
                                   type="range"
@@ -3952,7 +3955,7 @@ export function Editor(props: PropsDeVideo) {
                       <div className="rec-seccion">
                         <label className="rec-campo">
                           <span className="rec-campo-fila">
-                            <span className="muted">Volumen</span>
+                            <span className="muted">{tx.volumen}</span>
                             <b>{ajSel.silencio ? '0%' : `${Math.round((ajSel.volumen ?? 1) * 100)}%`}</b>
                           </span>
                           <input
@@ -3970,7 +3973,7 @@ export function Editor(props: PropsDeVideo) {
                         </label>
                         <div className="rec-grid-2">
                           <label className="rec-campo">
-                            <span className="muted">Fade in (s)</span>
+                            <span className="muted">{tx.fadeIn}</span>
                             <input
                               type="number"
                               min={0}
@@ -3984,7 +3987,7 @@ export function Editor(props: PropsDeVideo) {
                             />
                           </label>
                           <label className="rec-campo">
-                            <span className="muted">Fade out (s)</span>
+                            <span className="muted">{tx.fadeOut}</span>
                             <input
                               type="number"
                               min={0}
@@ -4000,7 +4003,7 @@ export function Editor(props: PropsDeVideo) {
                         </div>
                         <label className="rec-campo">
                           <span className="rec-campo-fila">
-                            <span className="muted">Desfase audio</span>
+                            <span className="muted">{tx.desfaseAudio}</span>
                             <b>{(ajSel.audioOffset ?? 0).toFixed(2)} s</b>
                           </span>
                           <input
@@ -4026,20 +4029,21 @@ export function Editor(props: PropsDeVideo) {
                                 })
                               }}
                             >
-                              {ajSel.silencio || (ajSel.volumen ?? 1) <= 0.001 ? 'Activar audio' : 'Silenciar'}
+                              {ajSel.silencio || (ajSel.volumen ?? 1) <= 0.001 ? tx.activarAudio : tx.silenciar}
                             </button>
                           )}
                           <button type="button" className="ghost small" onClick={separarOEnlazarAudio}>
-                            {separado ? 'Enlazar audio al clip' : 'Separar audio'}
+                            {separado ? tx.enlazarAudio : tx.separarAudio}
                           </button>
                         </div>
                       </div>
                     )}
                     {bloqueSel && (
                       <span className="muted small">
-                        En video: {bloqueSel.d.toFixed(1)} s
                         {/* Una foto no tiene un largo propio del que usar una parte. */}
-                        {clipDatos && clipDatos.tipo !== 'imagen' ? ` de ${clipDatos.duracion.toFixed(1)} s` : ''}
+                        {clipDatos && clipDatos.tipo !== 'imagen'
+                          ? tx.enVideoDe(bloqueSel.d.toFixed(1), clipDatos.duracion.toFixed(1))
+                          : tx.enVideo(bloqueSel.d.toFixed(1))}
                       </span>
                     )}
                   </div>
@@ -4051,13 +4055,13 @@ export function Editor(props: PropsDeVideo) {
             return (
               <>
                 <div className="rec-inspector-head">
-                  <span className="rec-inspector-tipo">Inspector</span>
-                  <span className="rec-inspector-nombre">{rec.datos?.clips.length ?? 0} clips</span>
+                  <span className="rec-inspector-tipo">{tx.inspector}</span>
+                  <span className="rec-inspector-nombre">{tx.clips(rec.datos?.clips.length ?? 0)}</span>
                 </div>
                 <div className="rec-inspector-vacio">
                   <div className="rec-campo">
                     <span className="rec-campo-fila">
-                      <span className="muted">Formato salida</span>
+                      <span className="muted">{tx.formatoSalida}</span>
                       <b>{fmtGlobal === 'vertical' ? '9:16' : fmtGlobal === 'horizontal' ? '16:9' : '1:1'}</b>
                     </span>
                     <div className="rec-pills iguales">
@@ -4079,14 +4083,8 @@ export function Editor(props: PropsDeVideo) {
                       ))}
                     </div>
                   </div>
-                  <span>
-                    Selecciona un <b>clip</b>, una <b>pista de audio</b> o una unión <b>⋮</b> para editar sus
-                    propiedades.
-                  </span>
-                  <span>
-                    Arrastra un clip para <b>reordenarlo</b>, usa <b>Ctrl+Clic</b> para seleccionar varios o arrastra la
-                    línea en <b>Audio</b> para subir/bajar volumen.
-                  </span>
+                  <span>{rico(tx.vacioElegir, { b: (x) => <b>{x}</b> })}</span>
+                  <span>{rico(tx.vacioArrastrar, { b: (x) => <b>{x}</b> })}</span>
                 </div>
               </>
             )
@@ -4099,7 +4097,7 @@ export function Editor(props: PropsDeVideo) {
           antes={antes}
           despues={despues}
           vertical={guion?.formato === 'vertical'}
-          label={`El video de ${card.title}`}
+          label={tx.videoDe(card.title)}
           inspector={vistaClips !== 'exportado' && (escenaEdicion || esSubtitulos) ? inspectorMotor : undefined}
           ocultarSelector={!!selectorVistaClips}
         >
@@ -4133,7 +4131,7 @@ export function Editor(props: PropsDeVideo) {
         audioExtras={enVistaEditor ? [...selExtraAudio, ...audiosEnlazadosSel] : selExtraAudio}
         audioPistas={rec.audioPistas}
         agente={p.working ? foco : undefined}
-        sinEscenas={enVistaEditor ? 'Los clips del video, en el tiempo de salida.' : sinEscenas}
+        sinEscenas={enVistaEditor ? tx.clipsDelVideo : sinEscenas}
         onIr={irA}
         onRango={rango}
         onEscena={(c) => (enVistaEditor ? rec.seleccionar({ tipo: 'clip', id: c.id }) : elegirEscena(c))}
@@ -4184,7 +4182,7 @@ export function Editor(props: PropsDeVideo) {
         multiple
         accept={ACEPTA_IMPORTAR}
         hidden
-        aria-label="Importar videos, fotos o música de la computadora"
+        aria-label={tx.importarAyuda}
         onChange={(e) => {
           const f = [...(e.currentTarget.files ?? [])]
           e.currentTarget.value = ''
@@ -4196,7 +4194,7 @@ export function Editor(props: PropsDeVideo) {
         type="file"
         accept={EXT_IMAGEN.join(',')}
         hidden
-        aria-label="Elegir una imagen de la computadora"
+        aria-label={tx.elegirImagenAyuda}
         onChange={(e) => {
           const f = [...(e.currentTarget.files ?? [])]
           e.currentTarget.value = ''
@@ -4210,6 +4208,7 @@ export function Editor(props: PropsDeVideo) {
 /** Lo menos que dura una pieza de la línea al recortarla, en segundos. */
 const MINIMO: Record<TextoClip['tipo'], number> = { texto: 0.2, sub: 0.2, imagen: MIN_IMAGEN, efecto: MIN_EFECTO }
 
+// texto-fijo: lo lee el agente
 const TIPOS: Record<string, string> = {
   texto: 'texto',
   imagen: 'imagen',
@@ -4218,13 +4217,12 @@ const TIPOS: Record<string, string> = {
   dibujo: 'dibujo',
   forma: 'forma'
 }
-const NOMBRES: Record<string, string> = {
-  texto: 'Texto',
-  imagen: 'Imagen',
-  video: 'Video',
-  '3d': 'El 3D',
-  dibujo: 'Dibujo',
-  forma: 'Forma'
+/** El nombre de una pieza. La que dura casi todo el video (el mundo, los subtítulos) se llama por su componente. */
+function nombreDePieza(x: PiezaMotor & { desde: number; hasta: number }, duracion: number) {
+  const { piezas, pieza } = textos('editor')
+  const capa = !!duracion && x.hasta - x.desde >= duracion * 0.9
+  const suyo = capa ? x.componentes[0] : x.texto || x.componentes[0]
+  return suyo || (piezas[x.tipo as keyof typeof piezas] ?? pieza)
 }
 
 /**
@@ -4237,7 +4235,6 @@ const deQueEs = (x: { tipo: string; texto: string; componentes: string[] }) => (
   ...(x.componentes.length ? { componentes: x.componentes.slice(0, 4).reverse().join(' › ') } : {})
 })
 
-/** Dónde está una caja dentro del cuadro, dicho en palabras. */
 /** Los subtítulos que declaró el estilo (`ref`): se quedan cuando se reemplazan los propios (un .srt, los automáticos). */
 function soloDelEstilo(subs: SubtituloItem[] | undefined): SubtituloItem[] {
   return (subs ?? []).filter((x) => x.ref)
@@ -4247,10 +4244,6 @@ function soloDelEstilo(subs: SubtituloItem[] | undefined): SubtituloItem[] {
  * El inspector de una capa que declaró el estilo (Spec 15.O): qué es, qué dice y cuándo sale, sin campos. Guardar no la
  * escribe (el render ya la quemó en el video), así que no se ofrece nada que se perdería; editarla es la 15.P.
  */
-/** Lo que el Editor avisa de una capa del estilo que se edita (issue 186). */
-const AVISO_NO_CABE = 'Este texto no cabe: acórtalo'
-const AVISO_SE_TAPA = 'Se tapa con otra capa'
-
 /**
  * El inspector de una capa que declaró el estilo. De solo lectura (Spec 15.O) salvo con `editar`: una capa que el render
  * del estilo vuelve a dibujar con lo cambiado (Spec 15.P), cuyas palabras se editan aquí —un campo por texto en una
@@ -4259,14 +4252,14 @@ const AVISO_SE_TAPA = 'Se tapa con otra capa'
  * subtítulos, que va en uno, es un espacio. Sus `avisos` (no cabe, se tapa con otra) van arriba.
  */
 function CapaDelEstilo({
-  tipo,
+  capa = 'texto',
   texto,
   desde,
   hasta,
   avisos,
   editar
 }: {
-  tipo: string
+  capa?: 'texto' | 'tarjeta' | 'material' | 'subtitulo'
   texto: string
   desde: number
   hasta: number
@@ -4280,11 +4273,12 @@ function CapaDelEstilo({
     restaurar: () => void
   }
 }) {
-  const textos = editar?.textos
+  const tx = useTextos('editor')
+  const suyos = editar?.textos
   return (
     <>
       <div className="rec-inspector-head">
-        <span className="rec-inspector-tipo">{tipo}</span>
+        <span className="rec-inspector-tipo">{tx.capas[capa]}</span>
         <span className="rec-inspector-nombre" title={texto}>
           {texto}
         </span>
@@ -4299,40 +4293,40 @@ function CapaDelEstilo({
         {!editar ? (
           <p className="rec-solo-lectura">
             <Icono de="candado" />
-            <span>Lo dibujó el estilo en el video: aquí se ve, pero todavía no se edita.</span>
+            <span>{tx.soloLectura}</span>
           </p>
         ) : editar.cambiada ? (
           <div className="rec-capa-cambiada">
             <Icono de="lapiz" />
-            <span>Cambiada: ya no es la del estilo.</span>
+            <span>{tx.cambiada}</span>
             <button type="button" className="ghost small" onClick={editar.restaurar}>
               <Icono de="deshacer" />
-              Restaurar la del estilo
+              {tx.restaurar}
             </button>
           </div>
         ) : (
           <p className="rec-solo-lectura">
             <Icono de="lapiz" />
-            <span>Es del estilo: lo que cambies se dibuja al renderizar.</span>
+            <span>{tx.delEstilo}</span>
           </p>
         )}
-        {editar && textos ? (
-          textos.map((t, i) => (
+        {editar && suyos ? (
+          suyos.map((t, i) => (
             // Los textos de una tarjeta no tienen id: su lugar en la tarjeta es lo que los nombra.
             // biome-ignore lint/suspicious/noArrayIndexKey: el orden de los textos de una tarjeta es fijo
             <label key={i} className="rec-campo">
-              <span className="muted">Texto {i + 1}</span>
+              <span className="muted">{tx.textoN(i + 1)}</span>
               <textarea
                 className="rec-input-txt"
                 rows={2}
                 value={t}
-                onChange={(e) => editar.cambiar({ textos: textos.map((x, k) => (k === i ? e.target.value : x)) })}
+                onChange={(e) => editar.cambiar({ textos: suyos.map((x, k) => (k === i ? e.target.value : x)) })}
               />
             </label>
           ))
         ) : editar ? (
           <label className="rec-campo">
-            <span className="muted">Contenido</span>
+            <span className="muted">{tx.contenido}</span>
             <textarea
               className="rec-input-txt"
               rows={2}
@@ -4344,22 +4338,23 @@ function CapaDelEstilo({
           </label>
         ) : (
           <div className="rec-campo">
-            <span className="muted">{tipo === 'Material' ? 'Archivo' : 'Contenido'}</span>
+            <span className="muted">{capa === 'material' ? tx.archivo : tx.contenido}</span>
             <p className="rec-capa-texto">{texto}</p>
           </div>
         )}
         <div className="rec-campo">
-          <span className="muted">Aparece</span>
+          <span className="muted">{tx.aparece}</span>
           <span className="mono">
             {mmss(desde, true)} – {mmss(hasta, true)}
           </span>
-          {editar && <span className="muted small">Muévela o recórtala en la línea de tiempo.</span>}
+          {editar && <span className="muted small">{tx.mueveEnLinea}</span>}
         </div>
       </div>
     </>
   )
 }
 
+/** Dónde está una caja dentro del cuadro, dicho en palabras para el agente. */
 function lugar({ x, y, w, h }: Elemento['caja']) {
   if (w > 0.85 && h > 0.85) return 'ocupa todo el cuadro'
   const cx = x + w / 2
@@ -4371,11 +4366,12 @@ function lugar({ x, y, w, h }: Elemento['caja']) {
 
 /** La escena que suena, junto al reloj: solo se vuelve a pintar cuando cambia de escena. */
 function EscenaEnCurso({ reloj: r, clips }: { reloj: Reloj; clips: Clip[] }) {
+  const tx = useTextos('editor')
   const i = useSyncExternalStore(r.oir, () => clips.findLastIndex((c) => c.desde <= r.get() + 0.001))
   const c = clips[i]
   return c ? (
     <>
-      Escena {c.marca} · <span className="muted">{c.nombre}</span>
+      {tx.escenaN(c.marca)} · <span className="muted">{c.nombre}</span>
     </>
   ) : null
 }
@@ -4503,7 +4499,8 @@ function Cuadro({ v, pub }: { v: Record<string, any>; pub: (ruta: string) => str
   else if (v?.tipo === 'logo')
     body = (
       <div className="cuadro-titular crema">
-        <span>{v.final ? 'Cierre' : `El Diff\n${v.fecha ?? ''}`}</span>
+        {/* texto-fijo: nombre propio */}
+        <span>{v.final ? textos('editor').cierre : `El Diff\n${v.fecha ?? ''}`}</span>
       </div>
     )
   else
@@ -4558,24 +4555,21 @@ function Recorte({ v, pub }: { v: Record<string, any>; pub: (ruta: string) => st
 }
 
 /** Las entradas de escena editables, con la clase de su vista previa (`.entrada-previa` en Editor.css). */
-const ENTRADAS: { v: EntradaEdicion | ''; nombre: string }[] = [
-  { v: '', nombre: 'Corte' },
-  { v: 'desenfoque', nombre: 'Desenfoque' },
-  { v: 'destello', nombre: 'Destello' },
-  { v: 'fundido', nombre: 'Fundido' }
-]
+const ENTRADAS: (EntradaEdicion | '')[] = ['', 'desenfoque', 'destello', 'fundido']
 
 /** El panel que no pudo leer la edición: sus controles enseñarían lo de omisión como si fuera lo guardado. */
 const EdicionSinLeer = () => (
   <div className="rec-inspector-cuerpo">
-    <span className="bad small">{SIN_LEER} Vuelve a abrir este panel.</span>
+    <span className="bad small">
+      {SIN_LEER} {useTextos('editor').reabrir}
+    </span>
   </div>
 )
 
 /** El panel de la pieza Subtitulos: tamaño, color, fuente y corrimiento. Cuando el estilo declara `colores` del
  *  karaoke (los tres estados palabra a palabra, como el stickman), se editan esos en vez del color y la caja. */
-/** Un número con coma decimal y `d` decimales, para las etiquetas. */
-const conComa = (n: number, d = 2) => n.toFixed(d).replace('.', ',')
+/** Un número con `d` decimales y la coma (o el punto) de cada idioma, para las etiquetas. */
+const conComa = (n: number, d = 2) => n.toFixed(d).replace('.', textos('editor').decimal)
 
 /**
  * Los controles de la animación de un texto o de los subtítulos (Spec 22.C2): cuál, cuánto dura su entrada (y su
@@ -4591,6 +4585,7 @@ function ControlesAnimacion({
   anim?: ParamsAnim
   poner: (animacion: IdAnimacion, anim: ParamsAnim | undefined) => void
 }) {
+  const tx = useTextos('editor')
   const def: Partial<Record<keyof ParamsAnim, unknown>> | undefined =
     animacion === 'ninguna' ? undefined : MEDIDAS_SUB.animaciones[animacion]
   const valor = (k: keyof ParamsAnim) => anim?.[k] ?? def?.[k]
@@ -4634,38 +4629,37 @@ function ControlesAnimacion({
   )
   return (
     <>
-      {pills('Animación', ANIMACIONES_TEXTO, animacion, (id) =>
+      {pills(tx.animacion, ANIMACIONES_TEXTO, animacion, (id) =>
         poner(id, id === 'ninguna' ? undefined : { dur: MEDIDAS_SUB.animaciones[id].dur })
       )}
       {animacion !== 'ninguna' && (
         <>
           <div className="rec-grid-2">
-            {deslizador('dur', `Duración (${conComa(num('dur'))} s)`, 0.01)}
-            {animacion === 'pop' && deslizador('rebote', `Rebote (${Math.round(num('rebote') * 100)}%)`, 0.01)}
-            {animacion === 'zoom' && deslizador('escala', `Escala inicial (${Math.round(num('escala') * 100)}%)`, 0.01)}
-            {animacion === 'maquina' && deslizador('letras', `Letras por segundo (${num('letras')})`, 1)}
+            {deslizador('dur', tx.duracionPor(conComa(num('dur'))), 0.01)}
+            {animacion === 'pop' && deslizador('rebote', tx.rebotePor(Math.round(num('rebote') * 100)), 0.01)}
+            {animacion === 'zoom' && deslizador('escala', tx.escalaInicial(Math.round(num('escala') * 100)), 0.01)}
+            {animacion === 'maquina' && deslizador('letras', tx.letrasPorSegundo(num('letras')), 1)}
             {(animacion === 'slide' || animacion === 'palabras') &&
-              deslizador('recorrido', `Recorrido (${conComa(num('recorrido'))} em)`, 0.05)}
-            {animacion === 'palabras' &&
-              deslizador('porPalabra', `Entre palabras (${conComa(num('porPalabra'))} s)`, 0.01)}
+              deslizador('recorrido', tx.recorrido(conComa(num('recorrido'))), 0.05)}
+            {animacion === 'palabras' && deslizador('porPalabra', tx.entrePalabras(conComa(num('porPalabra'))), 0.01)}
           </div>
-          {pills('Curva', CURVAS_ANIM, valor('curva'), (curva) => cambiar({ curva }))}
+          {pills(tx.curva, CURVAS_ANIM, valor('curva'), (curva) => cambiar({ curva }))}
           {animacion === 'slide' &&
             pills(
-              'Dirección',
+              tx.direccion,
               [
-                { id: 'arriba' as const, nombre: 'Hacia arriba' },
-                { id: 'abajo' as const, nombre: 'Hacia abajo' }
+                { id: 'arriba' as const, nombre: tx.haciaArriba },
+                { id: 'abajo' as const, nombre: tx.haciaAbajo }
               ],
               valor('direccion'),
               (direccion) => cambiar({ direccion })
             )}
           {animacion === 'maquina' &&
             pills(
-              'Cursor',
+              tx.cursor,
               [
-                { id: true, nombre: 'Con cursor' },
-                { id: false, nombre: 'Sin cursor' }
+                { id: true, nombre: tx.conCursor },
+                { id: false, nombre: tx.sinCursor }
               ],
               valor('cursor'),
               (cursor) => cambiar({ cursor })
@@ -4675,15 +4669,6 @@ function ControlesAnimacion({
     </>
   )
 }
-
-/** Las direcciones de una transición, con su nombre en el Editor; en Giro son su sentido. */
-const DIRECCIONES: Record<DirTransicion, string> = {
-  izquierda: 'Izquierda',
-  derecha: 'Derecha',
-  arriba: 'Arriba',
-  abajo: 'Abajo'
-}
-const SENTIDOS: Partial<Record<DirTransicion, string>> = { derecha: 'Horario', izquierda: 'Antihorario' }
 
 const PASO_ANIMACION = 0.05
 
@@ -4705,14 +4690,15 @@ function AnimacionesDeClip({
   alSoltar: () => void
 }) {
   const { arrastrando, agarrar } = useAgarre(alAgarrar, alSoltar)
+  const tx = useTextos('editor')
   const todas = ANIMACIONES_CLIP.map((a) => ({ ...a, puesta: duracionAnimacion(keyframes, a.id, largoDe(a.id)) }))
-  const nombre = (id: GrupoAnimacion) => ANIMACIONES_CLIP.find((a) => a.id === id)?.nombre
+  const nombre = (id: GrupoAnimacion) => ANIMACIONES_CLIP.find((a) => a.id === id)?.nombre ?? id
   const choca = todas.filter((a) => a.puesta !== undefined && animacionesQueChocan(a.id).length)
   return (
     <div className="rec-seccion">
-      <span className="muted">Animación</span>
+      <span className="muted">{tx.animacion}</span>
       {/* biome-ignore lint/a11y/useSemanticElements: la rejilla se ve como los demás campos del Inspector */}
-      <div className="anim-opciones" role="group" aria-label="Animación del clip">
+      <div className="anim-opciones" role="group" aria-label={tx.animacionClip}>
         {todas.map(({ id, nombre: n, puesta }) => (
           <button
             key={id}
@@ -4728,12 +4714,7 @@ function AnimacionesDeClip({
       </div>
       {choca.map(({ id, nombre: n }) => (
         <span key={id} className="muted small">
-          {n} no se suma a{' '}
-          {animacionesQueChocan(id)
-            .map(nombre)
-            .join(', ')
-            .replace(/, ([^,]*)$/, ' ni $1')}
-          : elegir una quita la otra.
+          {tx.noSeSuma(n, animacionesQueChocan(id).map(nombre))}
         </span>
       ))}
       {todas.map(({ id, nombre: n, puesta }) => {
@@ -4743,7 +4724,7 @@ function AnimacionesDeClip({
         return (
           <label key={id} className="rec-campo">
             <span className="rec-campo-fila">
-              <span className="muted">Duración de {n}</span>
+              <span className="muted">{tx.duracionDe(n)}</span>
               <b>{conComa(puesta)} s</b>
             </span>
             <input
@@ -4752,7 +4733,7 @@ function AnimacionesDeClip({
               max={Number((MIN_ANIMACION + pasos * PASO_ANIMACION).toFixed(2))}
               step={PASO_ANIMACION}
               value={puesta}
-              aria-label={`Duración de ${n}`}
+              aria-label={tx.duracionDe(n)}
               aria-valuetext={`${conComa(puesta)} s`}
               onPointerDown={agarrar}
               onChange={(e) => cambiar(id, { dur: Number(e.target.value) }, arrastrando.current)}
@@ -4784,6 +4765,7 @@ function AjustesTransicion({
   alSoltar: () => void
 }) {
   const { arrastrando, agarrar } = useAgarre(alAgarrar, alSoltar)
+  const tx = useTextos('editor')
   const base = PARAMS_TRANSICION[tipo]
   const deslizador = (
     nombre: string,
@@ -4834,21 +4816,27 @@ function AjustesTransicion({
       </div>
     </div>
   )
-  const nombres = tipo === 'giro' ? SENTIDOS : DIRECCIONES
+  /** Las direcciones con su nombre; en Giro son su sentido. */
+  const nombreDir = (id: DirTransicion) =>
+    tipo === 'giro' && id === 'derecha'
+      ? tx.horario
+      : tipo === 'giro' && id === 'izquierda'
+        ? tx.antihorario
+        : tx.direcciones[id]
   const fuerza = params?.fuerza ?? base?.fuerza
   return (
     <>
-      {deslizador('Duración', `${conComa(dur)} s`, dur, [0.15, 2, 0.05], (v) => ({ dur: v }))}
+      {deslizador(tx.duracion, `${conComa(dur)} s`, dur, [0.15, 2, 0.05], (v) => ({ dur: v }))}
       {base?.dirs &&
         pastillas(
-          tipo === 'giro' ? 'Sentido' : 'Dirección',
-          base.dirs.map((id) => ({ id, nombre: nombres[id] ?? id })),
+          tipo === 'giro' ? tx.sentido : tx.direccion,
+          base.dirs.map((id) => ({ id, nombre: nombreDir(id) })),
           params?.dir ?? base.dirs[0],
           (dir) => ({ dir })
         )}
-      {base && pastillas('Curva', CURVAS_ANIM, params?.curva ?? base.curva, (curva) => ({ curva }))}
+      {base && pastillas(tx.curva, CURVAS_ANIM, params?.curva ?? base.curva, (curva) => ({ curva }))}
       {fuerza !== undefined &&
-        deslizador('Fuerza', `${Math.round(fuerza * 100)} %`, fuerza, [0, 1, 0.05], (v) => ({
+        deslizador(tx.fuerza, tx.fuerzaDice(Math.round(fuerza * 100)), fuerza, [0, 1, 0.05], (v) => ({
           params: { fuerza: v }
         }))}
     </>
@@ -4856,6 +4844,7 @@ function AjustesTransicion({
 }
 
 function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: EstiloSubtitulo }) {
+  const tx = useTextos('editor')
   const { ed, error, cambiar } = useEdicion(sessionId)
   if (ed === null) return <EdicionSinLeer />
   if (!ed) return null
@@ -4901,7 +4890,7 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
                 })
               }
             >
-              Restablecer
+              {tx.restablecer}
             </button>
           )}
         </div>
@@ -4912,7 +4901,7 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
     <div className="rec-inspector-cuerpo">
       <label className="rec-campo">
         <span className="rec-campo-fila">
-          <span className="muted">Tamaño</span>
+          <span className="muted">{tx.tamano}</span>
           <b>{tam}</b>
         </span>
         <input
@@ -4926,28 +4915,28 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
       </label>
       {karaoke ? (
         <>
-          {colorKaraoke('activa', 'Palabra que suena')}
-          {colorKaraoke('resto', 'Palabras dichas')}
-          {colorKaraoke('inactiva', 'Palabras por decir')}
+          {colorKaraoke('activa', tx.palabraSuena)}
+          {colorKaraoke('resto', tx.palabrasDichas)}
+          {colorKaraoke('inactiva', tx.palabrasPorDecir)}
         </>
       ) : (
         <>
           <label className="rec-campo">
             <span className="rec-campo-fila">
-              <span className="muted">Color</span>
+              <span className="muted">{tx.color}</span>
             </span>
             <div className="rec-campo-fila">
               <input type="color" value={sub.color ?? colorOmision} onChange={(e) => pon({ color: e.target.value })} />
               {sub.color && (
                 <button type="button" className="ghost small" onClick={() => pon({ color: undefined })}>
-                  Restablecer
+                  {tx.restablecer}
                 </button>
               )}
             </div>
           </label>
           <label className="rec-campo">
             <span className="rec-campo-fila">
-              <span className="muted">Caja de la palabra</span>
+              <span className="muted">{tx.cajaPalabra}</span>
             </span>
             <div className="rec-campo-fila">
               <input
@@ -4957,7 +4946,7 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
               />
               {sub.cajaColor && (
                 <button type="button" className="ghost small" onClick={() => pon({ cajaColor: undefined })}>
-                  Restablecer
+                  {tx.restablecer}
                 </button>
               )}
             </div>
@@ -4965,18 +4954,18 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
         </>
       )}
       <div className="rec-campo">
-        <span className="muted">Fuente</span>
+        <span className="muted">{tx.fuente}</span>
         <Picker
           abajo
-          nombre="Fuente de los subtítulos"
-          titulo="Tipografía de los subtítulos"
-          label={fuentePorId(sub.fuente)?.nombre ?? 'Del video'}
+          nombre={tx.fuenteSubtitulos}
+          titulo={tx.tipografiaSubtitulos}
+          label={fuentePorId(sub.fuente)?.nombre ?? tx.delVideo}
           value={sub.fuente ?? ''}
           groups={[
             {
-              label: 'Tipografía',
+              label: tx.tipografia,
               options: [
-                { value: '', label: 'Del video' },
+                { value: '', label: tx.delVideo },
                 ...FUENTES_GLOBAL.filter((f) => f.familia).map((f) => ({
                   value: f.id,
                   label: <span style={{ fontFamily: `'${f.familia}'` }}>{f.nombre}</span>
@@ -4989,7 +4978,7 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
       </div>
       <label className="rec-campo">
         <span className="rec-campo-fila">
-          <span className="muted">Posición X</span>
+          <span className="muted">{tx.posicionX}</span>
           <b>{num(sub.desplazaX)}</b>
         </span>
         <input
@@ -5003,7 +4992,7 @@ function EdicionSubtitulos({ sessionId, estilo }: { sessionId: string; estilo?: 
       </label>
       <label className="rec-campo">
         <span className="rec-campo-fila">
-          <span className="muted">Posición Y</span>
+          <span className="muted">{tx.posicionY}</span>
           <b>{num(sub.desplazaY)}</b>
         </span>
         <input
@@ -5047,6 +5036,7 @@ function SubtitulosPropiosEditor({
   irA: (s: number, o: { recorriendo: boolean; fin?: boolean }) => void
   ahora: () => number
 }) {
+  const tx = useTextos('editor')
   const { ed, error, cambiar } = useEdicion(sessionId)
   const [errorSubs, setErrorSubs] = useState('')
   const [generandoSubs, setGenerandoSubs] = useState(false)
@@ -5197,10 +5187,10 @@ function SubtitulosPropiosEditor({
         <button type="button" className="rec-pill activa" disabled={generandoSubs} onClick={() => void autoSubs()}>
           {generandoSubs ? (
             <>
-              <span className="btn-spinner" /> Transcribiendo…
+              <span className="btn-spinner" /> {tx.transcribiendo}
             </>
           ) : (
-            'Auto-subtítulos'
+            tx.autoSubtitulos
           )}
         </button>
         <button
@@ -5210,12 +5200,12 @@ function SubtitulosPropiosEditor({
             const ini = Math.round(ahora() * 100) / 100
             const fin2 = Math.round((ini + 1.8) * 100) / 100
             const nueva: FraseEdicion = {
-              palabras: repartirPalabras('Nuevo subtítulo', ini, fin2).map((w) => ({ t: w.t, s: w.s, e: w.e }))
+              palabras: repartirPalabras(tx.nuevoSubtitulo, ini, fin2).map((w) => ({ t: w.t, s: w.s, e: w.e }))
             }
             cambiarFrases((lista) => [...lista, nueva])
           }}
         >
-          + Añadir línea
+          {tx.anadirLinea}
         </button>
         {items.length > 0 && (
           <button
@@ -5238,7 +5228,7 @@ function SubtitulosPropiosEditor({
               )
             }}
           >
-            Agrupar ≤3 pal.
+            {tx.agrupar}
           </button>
         )}
         <label className="rec-pill" style={{ cursor: 'pointer' }}>
@@ -5251,11 +5241,11 @@ function SubtitulosPropiosEditor({
               e.target.value = ''
             }}
           />
-          Importar .srt
+          {tx.importarSrt}
         </label>
         {items.length > 0 && (
           <button type="button" className="rec-pill" onClick={descargarSrt}>
-            Exportar .srt
+            {tx.exportarSrt}
           </button>
         )}
       </div>
@@ -5265,7 +5255,7 @@ function SubtitulosPropiosEditor({
         // Una por línea, como los textos: el deshacer del navegador no pasa de una a otra.
         <div className="rec-seccion" key={idx}>
           <label className="rec-campo">
-            <span className="muted">Texto de línea</span>
+            <span className="muted">{tx.textoLinea}</span>
             <textarea
               className="rec-input-txt"
               rows={2}
@@ -5278,7 +5268,7 @@ function SubtitulosPropiosEditor({
           </label>
           <div className="rec-grid-2">
             <label className="rec-campo">
-              <span className="muted">Inicio (s)</span>
+              <span className="muted">{tx.inicioS}</span>
               <input
                 type="number"
                 min={0}
@@ -5298,7 +5288,7 @@ function SubtitulosPropiosEditor({
               />
             </label>
             <label className="rec-campo">
-              <span className="muted">Fin (s)</span>
+              <span className="muted">{tx.finS}</span>
               <input
                 type="number"
                 min={ini + 0.1}
@@ -5315,7 +5305,7 @@ function SubtitulosPropiosEditor({
           </div>
           <div className="rec-campo">
             <span className="rec-campo-fila">
-              <span className="muted">Palabra por palabra</span>
+              <span className="muted">{tx.palabraPorPalabra}</span>
               <button
                 type="button"
                 className="ghost small"
@@ -5325,7 +5315,7 @@ function SubtitulosPropiosEditor({
                   })
                 }
               >
-                Auto-repartir
+                {tx.autoRepartir}
               </button>
             </span>
             <div className="rec-sub-palabras">
@@ -5347,7 +5337,7 @@ function SubtitulosPropiosEditor({
           {pAct && (
             <div className="rec-grid-2">
               <label className="rec-campo">
-                <span className="muted">Palabra</span>
+                <span className="muted">{tx.palabra}</span>
                 <input
                   type="text"
                   className="rec-input-txt"
@@ -5361,9 +5351,7 @@ function SubtitulosPropiosEditor({
                 />
               </label>
               <label className="rec-campo">
-                <span className="muted">
-                  Tiempo ({pAct.s.toFixed(2)}–{pAct.e.toFixed(2)}s)
-                </span>
+                <span className="muted">{tx.tiempo(pAct.s.toFixed(2), pAct.e.toFixed(2))}</span>
                 <div className="rec-grid-2">
                   <input
                     type="number"
@@ -5399,7 +5387,7 @@ function SubtitulosPropiosEditor({
               seleccionar(null)
             }}
           >
-            Eliminar línea
+            {tx.eliminarLinea}
           </button>
         </div>
       ) : (
@@ -5428,6 +5416,7 @@ function SubtitulosPropiosEditor({
 
 /** El panel de una escena del motor: cómo se entra a ella (corte, desenfoque, destello o fundido). */
 function EdicionEscena({ sessionId, escena }: { sessionId: string; escena: string }) {
+  const tx = useTextos('editor')
   const { ed, error, cambiar } = useEdicion(sessionId)
   if (ed === null) return <EdicionSinLeer />
   if (!ed) return null
@@ -5441,19 +5430,19 @@ function EdicionEscena({ sessionId, escena }: { sessionId: string; escena: strin
     })
   return (
     <div className="rec-inspector-cuerpo">
-      <span className="muted small">Entrada de escena</span>
-      <div className="rec-inspector-trans" role="radiogroup" aria-label={`Cómo se entra a ${escena}`}>
-        {ENTRADAS.map((e) => (
+      <span className="muted small">{tx.entradaEscena}</span>
+      <div className="rec-inspector-trans" role="radiogroup" aria-label={tx.comoSeEntra(escena)}>
+        {ENTRADAS.map((v) => (
           <button
-            key={e.v || 'corte'}
+            key={v || 'corte'}
             type="button"
             role="radio"
-            aria-checked={entrada === e.v}
-            className={`entrada-opcion ${entrada === e.v ? 'activa' : ''}`}
-            onClick={() => elegir(e.v)}
+            aria-checked={entrada === v}
+            className={`entrada-opcion ${entrada === v ? 'activa' : ''}`}
+            onClick={() => elegir(v)}
           >
-            <span className={`entrada-previa previa-${e.v || 'corte'}`} aria-hidden="true" />
-            <span>{e.nombre}</span>
+            <span className={`entrada-previa previa-${v || 'corte'}`} aria-hidden="true" />
+            <span>{tx.entradas[v || 'corte']}</span>
           </button>
         ))}
       </div>
@@ -5514,6 +5503,7 @@ function ControlesKeyframes({
   onIr: (t: number) => void
   color?: (elegido: KeyframeTransform, cambiar: (cambio: Partial<KeyframeTransform>) => void) => ReactNode
 }) {
+  const tx = useTextos('editor')
   const [tElegido, setTElegido] = useState<number | null>(null)
   const es = (k: KeyframeTransform, t: number) => Math.abs(k.t - t) < 0.02
   const kfAct = tElegido === null ? kfs[0] : kfs.find((k) => es(k, tElegido))
@@ -5522,7 +5512,7 @@ function ControlesKeyframes({
   return (
     <div className="rec-seccion">
       <div className="rec-campo-fila">
-        <span className="muted">Keyframes</span>
+        <span className="muted">{tx.keyframes}</span>
         <button
           type="button"
           className="ghost small"
@@ -5532,7 +5522,7 @@ function ControlesKeyframes({
             setTElegido(existe?.t ?? ahora)
           }}
         >
-          ◆ + en {ahora.toFixed(1)}s
+          {tx.masEn(ahora.toFixed(1))}
         </button>
       </div>
       {kfs.length > 0 && (
@@ -5556,7 +5546,7 @@ function ControlesKeyframes({
         <>
           <label className="rec-campo">
             <span className="rec-campo-fila">
-              <span className="muted">Escala</span>
+              <span className="muted">{tx.escala}</span>
               <b>{Math.round((kfAct.escala ?? 1) * 100)}%</b>
             </span>
             <input
@@ -5570,7 +5560,7 @@ function ControlesKeyframes({
           </label>
           <div className="rec-grid-2">
             <label className="rec-campo">
-              <span className="muted">X ({Math.round((kfAct.x ?? 0) * 100)}%)</span>
+              <span className="muted">{tx.xPor(Math.round((kfAct.x ?? 0) * 100))}</span>
               <input
                 type="range"
                 min={-50}
@@ -5581,7 +5571,7 @@ function ControlesKeyframes({
               />
             </label>
             <label className="rec-campo">
-              <span className="muted">Y ({Math.round((kfAct.y ?? 0) * 100)}%)</span>
+              <span className="muted">{tx.yPor(Math.round((kfAct.y ?? 0) * 100))}</span>
               <input
                 type="range"
                 min={-50}
@@ -5594,7 +5584,7 @@ function ControlesKeyframes({
           </div>
           <div className="rec-grid-2">
             <label className="rec-campo">
-              <span className="muted">Rot ({Math.round(kfAct.rotacion ?? 0)}°)</span>
+              <span className="muted">{tx.rot(Math.round(kfAct.rotacion ?? 0))}</span>
               <input
                 type="range"
                 min={-45}
@@ -5605,7 +5595,7 @@ function ControlesKeyframes({
               />
             </label>
             <label className="rec-campo">
-              <span className="muted">Opac ({Math.round((kfAct.opacidad ?? 1) * 100)}%)</span>
+              <span className="muted">{tx.opacPor(Math.round((kfAct.opacidad ?? 1) * 100))}</span>
               <input
                 type="range"
                 min={0}
@@ -5625,7 +5615,7 @@ function ControlesKeyframes({
               setTElegido(null)
             }}
           >
-            Quitar keyframe
+            {tx.quitarKeyframe}
           </button>
         </>
       )}
@@ -5660,6 +5650,7 @@ function InspectorImagen({
   onEliminar(): void
 }) {
   const { arrastrando, agarrar } = useAgarre(alAgarrar, alSoltar)
+  const tx = useTextos('editor')
   const falta = archivo === 'falta'
   // Sin alto propio, el del archivo con ese ancho.
   const alto =
@@ -5668,7 +5659,7 @@ function InspectorImagen({
   const ahora = Math.round(clamp(t - im.desde, 0, largo) * 100) / 100
   const porciento = (k: 'x' | 'y' | 'ancho' | 'alto', nombre: string, valor: number) => (
     <CampoNumero
-      nombre={`${nombre} (%)`}
+      nombre={nombre}
       valor={valor * 100}
       rango={[RANGOS_IMAGEN[k][0] * 100, RANGOS_IMAGEN[k][1] * 100]}
       paso={1}
@@ -5679,7 +5670,7 @@ function InspectorImagen({
   return (
     <>
       <div className="rec-inspector-head">
-        <span className="rec-inspector-tipo">Imagen</span>
+        <span className="rec-inspector-tipo">{tx.imagen}</span>
         <span className="rec-inspector-nombre" title={nombreDeImagen(im)}>
           {nombreDeImagen(im)}
         </span>
@@ -5688,27 +5679,24 @@ function InspectorImagen({
         {falta && (
           <div className="rec-imagen-falta" role="alert">
             <Icono de="alerta" />
-            <span>
-              Falta el archivo «{im.src.slice(im.src.lastIndexOf('/') + 1)}»: el video no se exporta sin él. Elige otra
-              imagen, que se queda en su sitio, o elimínala.
-            </span>
+            <span>{tx.faltaArchivo(im.src.slice(im.src.lastIndexOf('/') + 1))}</span>
           </div>
         )}
         <div className="rec-grid-2">
-          {porciento('x', 'X', im.x)}
-          {porciento('y', 'Y', im.y)}
+          {porciento('x', tx.imagenX, im.x)}
+          {porciento('y', tx.imagenY, im.y)}
         </div>
         <div className="rec-grid-2">
-          {porciento('ancho', 'Ancho', im.ancho)}
-          {alto !== undefined && porciento('alto', 'Alto', alto)}
+          {porciento('ancho', tx.imagenAncho, im.ancho)}
+          {alto !== undefined && porciento('alto', tx.imagenAlto, alto)}
         </div>
         {im.alto !== undefined && (
           <button type="button" className="ghost small" onClick={() => cambiar({ alto: undefined })}>
-            Proporción original
+            {tx.proporcionOriginal}
           </button>
         )}
         <CampoNumero
-          nombre="Rotación (°)"
+          nombre={tx.rotacion}
           valor={im.rotacion ?? 0}
           rango={RANGOS_IMAGEN.rotacion}
           paso={1}
@@ -5716,7 +5704,7 @@ function InspectorImagen({
         />
         <label className="rec-campo">
           <span className="rec-campo-fila">
-            <span className="muted">Opacidad</span>
+            <span className="muted">{tx.opacidad}</span>
             <b>{opacidad}%</b>
           </span>
           <input
@@ -5731,14 +5719,14 @@ function InspectorImagen({
         </label>
         <div className="rec-grid-2">
           <CampoNumero
-            nombre="Inicio (s)"
+            nombre={tx.inicioS}
             valor={im.desde}
             rango={[0, Number.POSITIVE_INFINITY]}
             paso={0.1}
             onCambio={(desde) => cambiar({ desde, hasta: desde + largo })}
           />
           <CampoNumero
-            nombre="Duración (s)"
+            nombre={tx.duracionS}
             valor={largo}
             rango={[MIN_IMAGEN, Number.POSITIVE_INFINITY]}
             paso={0.1}
@@ -5747,14 +5735,14 @@ function InspectorImagen({
         </div>
         <div className="rec-grid-2">
           <CampoNumero
-            nombre="Entrada gradual (s)"
+            nombre={tx.entradaGradual}
             valor={im.fadeIn ?? 0}
             rango={RANGOS_IMAGEN.fadeIn}
             paso={0.1}
             onCambio={(fadeIn) => cambiar({ fadeIn })}
           />
           <CampoNumero
-            nombre="Salida gradual (s)"
+            nombre={tx.salidaGradual}
             valor={im.fadeOut ?? 0}
             rango={RANGOS_IMAGEN.fadeOut}
             paso={0.1}
@@ -5773,10 +5761,10 @@ function InspectorImagen({
         />
         <div className="rec-acciones-col">
           <button type="button" className="ghost small" disabled={importando} onClick={onOtroArchivo}>
-            {importando ? 'Importando…' : 'Elegir otra imagen'}
+            {importando ? tx.importando : tx.otraImagen}
           </button>
           <button type="button" className="ghost small" onClick={onEliminar}>
-            Eliminar imagen
+            {tx.eliminarImagen}
           </button>
         </div>
       </div>
@@ -5799,6 +5787,7 @@ function leerDuracion(texto: string): number | undefined {
  */
 function CampoDuracion(props: { segundos: number; max?: number; onCambio(s: number): void }) {
   const [texto, setTexto] = useState<string | null>(null)
+  const tx = useTextos('editor')
   const actual = mmss(props.segundos, true)
   const aplicar = () => {
     const s = texto === null ? undefined : leerDuracion(texto)
@@ -5810,15 +5799,15 @@ function CampoDuracion(props: { segundos: number; max?: number; onCambio(s: numb
   return (
     <label className="rec-campo">
       <span className="rec-campo-fila">
-        <span className="muted">Duración</span>
-        {props.max !== undefined && <span className="muted small">máx. {mmss(props.max, true)}</span>}
+        <span className="muted">{tx.duracion}</span>
+        {props.max !== undefined && <span className="muted small">{tx.maximo(mmss(props.max, true))}</span>}
       </span>
       <input
         type="text"
         inputMode="decimal"
         className="rec-input-txt mono"
-        aria-label="Duración del audio (minutos:segundos)"
-        title="Escribe la duración: 1:00, 45 o 12.5"
+        aria-label={tx.duracionAudio}
+        title={tx.duracionAyuda}
         value={texto ?? actual}
         onChange={(e) => setTexto(e.target.value)}
         onFocus={(e) => e.currentTarget.select()}

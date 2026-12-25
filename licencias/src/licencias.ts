@@ -34,9 +34,10 @@ import {
   iguales,
   json,
   type Plan,
-  Rechazo
+  Rechazo,
+  rechazo
 } from './comun.ts'
-import { bienvenida, correo, fecha, IDIOMA } from './correo.ts'
+import { bienvenida, correo, fecha, importe } from './correo.ts'
 import {
   cobrarOrden,
   ordenPaypal,
@@ -46,6 +47,7 @@ import {
   type SuscripcionPaypal,
   suscripcionPaypal
 } from './paypal.ts'
+import { type Idioma, idiomaDe, textos } from './textos.ts'
 
 /** Sin internet, Hermit sigue abierta hasta una semana desde la última respuesta. */
 const SIN_CONEXION = 7 * DIA
@@ -136,13 +138,18 @@ export function tarifa(c: Cuenta, env: Tarifas, ahora = Date.now()) {
 /**
  * Crea la suscripción mensual en PayPal, o la orden del año, pendiente de pago, y da el enlace donde el cliente paga. Desde la página, sin `equipo`, nada más: la clave se ve en `/gracias` cuando se confirma el pago, nunca antes, porque cualquiera puede
  * escribir el correo de otro. Desde la app de antes, con su `equipo`, también la clave, que espera el pago. Con `plan`
- * `gratis`, una cuenta gratis (solo desde la app): la clave, ya activa.
+ * `gratis`, una cuenta gratis (solo desde la app): la clave, ya activa. `idioma` queda guardado en la fila que se crea.
  */
-export async function suscribir(env: Env, c: Record<string, unknown>, desde: string): Promise<Response> {
+export async function suscribir(
+  env: Env,
+  c: Record<string, unknown>,
+  desde: string,
+  idioma: Idioma = 'es-419'
+): Promise<Response> {
   const email = String(c.email ?? '')
     .trim()
     .toLowerCase()
-  if (!EMAIL.test(email) || email.length > 254) throw new Rechazo(400, 'Escribe un correo válido.')
+  if (!EMAIL.test(email) || email.length > 254) throw rechazo(400, 'licencias.correoInvalido')
   const plan: Plan = c.plan === 'gratis' ? 'gratis' : c.plan === 'anual' ? 'anual' : 'mensual'
   const equipo = c.equipo === undefined && plan !== 'gratis' ? undefined : equipoDe(c)
   // El consentimiento expreso de los términos y, si se paga, del cobro automático (Ley N.º 453, Bolivia), con la versión aceptada.
@@ -151,15 +158,9 @@ export async function suscribir(env: Env, c: Record<string, unknown>, desde: str
   const acepto = new Date().toISOString()
   const terminos = String(c.terminos ?? '') || acepto.slice(0, 10)
   if (c.acepto !== true || !TERMINOS.test(terminos))
-    throw new Rechazo(
-      400,
-      plan === 'gratis'
-        ? 'Para unirte, acepta los términos.'
-        : 'Para suscribirte, acepta el cobro automático y los términos.'
-    )
-  if (plan === 'gratis') return unirse(env, email, equipo!, acepto, terminos, desde, c.porCorreo === true)
-  if (!(await cupo(env, desde, 'pago', PAGOS_AL_DIA)))
-    throw new Rechazo(429, 'Desde esta conexión ya se hicieron muchos pagos hoy. Prueba mañana.')
+    throw rechazo(400, plan === 'gratis' ? 'licencias.aceptaTerminos' : 'licencias.aceptaCobro')
+  if (plan === 'gratis') return unirse(env, email, equipo!, acepto, terminos, desde, c.porCorreo === true, idioma)
+  if (!(await cupo(env, desde, 'pago', PAGOS_AL_DIA))) throw rechazo(429, 'licencias.muchosPagos')
   // Con una ya pagada, otra cobraría dos veces; con un lugar gratis de por vida, no hace falta. Con una cuenta, sí se apoya.
   await sinOtra(env, email, true)
   const p = await precios(env)
@@ -170,13 +171,13 @@ export async function suscribir(env: Env, c: Record<string, unknown>, desde: str
     .bind(email, plan, p.moneda, new Date(Date.now() - 3600_000).toISOString())
     .first<Fila>()
   if (previa) {
-    await env.DB.prepare('UPDATE licencias SET acepto = ?, terminos = ? WHERE id = ?')
-      .bind(acepto, terminos, previa.id)
+    await env.DB.prepare('UPDATE licencias SET acepto = ?, terminos = ?, idioma = ? WHERE id = ?')
+      .bind(acepto, terminos, idioma, previa.id)
       .run()
     return json(equipo ? { clave: previa.clave, enlace: previa.enlace } : { enlace: previa.enlace })
   }
 
-  const fila = await crearPendiente(env, email, plan, p, acepto, terminos)
+  const fila = await crearPendiente(env, email, plan, p, acepto, terminos, idioma)
   // Dónde se paga y en qué columna queda: la orden del año o la suscripción mensual.
   let abierto: { columna: 'orden' | 'paypal'; id: string; enlace: string }
   try {
@@ -186,9 +187,7 @@ export async function suscribir(env: Env, c: Record<string, unknown>, desde: str
         : { columna: 'paypal', ...(await suscripcionPaypal(env, fila)) }
   } catch (error) {
     await env.DB.prepare('DELETE FROM licencias WHERE id = ?').bind(fila.id).run()
-    throw error instanceof Rechazo
-      ? new Rechazo(502, 'PayPal no pudo abrir el pago. Revisa tu correo e intenta otra vez.')
-      : error
+    throw error instanceof Rechazo ? rechazo(502, 'licencias.paypalNoAbrio') : error
   }
   await env.DB.prepare(`UPDATE licencias SET ${abierto.columna} = ?, enlace = ?, revisada = ? WHERE id = ?`)
     .bind(abierto.id, abierto.enlace ?? null, new Date().toISOString(), fila.id)
@@ -205,7 +204,8 @@ async function crearPendiente(
   plan: 'mensual' | 'anual',
   p: Awaited<ReturnType<typeof precios>>,
   acepto: string,
-  terminos: string
+  terminos: string,
+  idioma: Idioma
 ): Promise<Fila> {
   const fila: Fila = {
     id: crypto.randomUUID(),
@@ -228,10 +228,11 @@ async function crearPendiente(
     avisado_para: null,
     modo: env.PAYPAL_MODO,
     paypal: null,
-    orden: null
+    orden: null,
+    idioma
   }
   await env.DB.prepare(
-    'INSERT INTO licencias (id, clave, email, plan, monto, moneda, fundador, estado, creada, acepto, terminos, modo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO licencias (id, clave, email, plan, monto, moneda, fundador, estado, creada, acepto, terminos, modo, idioma) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   )
     .bind(
       fila.id,
@@ -245,7 +246,8 @@ async function crearPendiente(
       fila.creada,
       acepto,
       terminos,
-      fila.modo
+      fila.modo,
+      fila.idioma
     )
     .run()
   return fila
@@ -256,19 +258,22 @@ async function crearPendiente(
  * clave se da en `/gracias` cuando PayPal la confirme, igual que con el enlace. Antes se comprueba en PayPal que sea
  * nuestro plan y que no esté cancelada ni vencida; si ya estaba registrada (un reintento del botón), la misma fila.
  */
-export async function suscripcion(env: Env, c: Record<string, unknown>, desde: string): Promise<Response> {
+export async function suscripcion(
+  env: Env,
+  c: Record<string, unknown>,
+  desde: string,
+  idioma: Idioma = 'es-419'
+): Promise<Response> {
   const email = String(c.email ?? '')
     .trim()
     .toLowerCase()
-  if (!EMAIL.test(email) || email.length > 254) throw new Rechazo(400, 'Escribe un correo válido.')
+  if (!EMAIL.test(email) || email.length > 254) throw rechazo(400, 'licencias.correoInvalido')
   const acepto = new Date().toISOString()
   const terminos = String(c.terminos ?? '') || acepto.slice(0, 10)
-  if (c.acepto !== true || !TERMINOS.test(terminos))
-    throw new Rechazo(400, 'Para suscribirte, acepta el cobro automático y los términos.')
+  if (c.acepto !== true || !TERMINOS.test(terminos)) throw rechazo(400, 'licencias.aceptaCobro')
   const id = String(c.suscripcion ?? '')
-  if (!/^I-[A-Z0-9]+$/i.test(id)) throw new Rechazo(400, 'Suscripción inválida.')
-  if (!(await cupo(env, desde, 'pago', PAGOS_AL_DIA)))
-    throw new Rechazo(429, 'Desde esta conexión ya se hicieron muchos pagos hoy. Prueba mañana.')
+  if (!/^I-[A-Z0-9]+$/i.test(id)) throw rechazo(400, 'licencias.suscripcionInvalida')
+  if (!(await cupo(env, desde, 'pago', PAGOS_AL_DIA))) throw rechazo(429, 'licencias.muchosPagos')
   const ya = await env.DB.prepare('SELECT id FROM licencias WHERE paypal = ?').bind(id).first<{ id: string }>()
   if (ya) return json({ id: ya.id })
   // Si ya hay un apoyo activo con ese correo no se registra otra: la recién aprobada se cancela en PayPal para que no
@@ -283,13 +288,11 @@ export async function suscripcion(env: Env, c: Record<string, unknown>, desde: s
   }
   const p = await precios(env)
   const s = await paypal<SuscripcionPaypal>(env, 'GET', `/v1/billing/subscriptions/${id}`)
-  if (s.plan_id !== (await planPaypal(env, p.mensual, p.moneda)))
-    throw new Rechazo(400, 'Esa suscripción no es del plan de Hermit.')
-  if (s.status !== 'ACTIVE' && s.status !== 'APPROVAL_PENDING')
-    throw new Rechazo(400, 'Esa suscripción ya no está vigente. Vuelve a pagarla desde la página.')
+  if (s.plan_id !== (await planPaypal(env, p.mensual, p.moneda))) throw rechazo(400, 'licencias.otroPlan')
+  if (s.status !== 'ACTIVE' && s.status !== 'APPROVAL_PENDING') throw rechazo(400, 'licencias.noVigente')
   const pagador = s.subscriber?.email_address?.trim().toLowerCase()
-  if (pagador && pagador !== email) throw new Rechazo(400, 'La suscripción está a nombre de otro correo.')
-  const fila = await crearPendiente(env, email, 'mensual', p, acepto, terminos)
+  if (pagador && pagador !== email) throw rechazo(400, 'licencias.otroCorreo')
+  const fila = await crearPendiente(env, email, 'mensual', p, acepto, terminos, idioma)
   await env.DB.prepare('UPDATE licencias SET paypal = ?, revisada = ? WHERE id = ?')
     .bind(id, new Date().toISOString(), fila.id)
     .run()
@@ -311,7 +314,8 @@ export async function renovar(env: Env, f: Fila): Promise<string> {
  * Una cuenta gratis, para la comunidad, activa desde ya. Su clave solo va al correo: así cada cuenta es de un correo
  * de verdad, y quien escribe uno ajeno no entra. Pedirla otra vez la vuelve a mandar. La misma computadora (reinstaló
  * Hermit) recupera la suya, y también un lugar gratis de por vida que ya tuviera. `desde` (su conexión) pide pocas al
- * día. La app de antes no manda `porCorreo` y espera la clave: se le dice dónde escribirla.
+ * día. La app de antes no manda `porCorreo` y espera la clave: se le dice dónde escribirla. El correo de una cuenta que ya
+ * existía sale en el idioma que guardó, no en el de quien la pide ahora.
  */
 async function unirse(
   env: Env,
@@ -320,7 +324,8 @@ async function unirse(
   acepto: string,
   terminos: string,
   desde: string,
-  porCorreo: boolean
+  porCorreo: boolean,
+  idioma: Idioma
 ): Promise<Response> {
   const suya = await env.DB.prepare(
     "SELECT l.clave FROM licencias l JOIN equipos e ON e.clave = l.clave WHERE e.equipo = ? AND l.estado = 'gratis' LIMIT 1"
@@ -328,37 +333,28 @@ async function unirse(
     .bind(equipo)
     .first<{ clave: string }>()
   if (suya) return json({ clave: suya.clave })
-  if (!(await cupo(env, desde, 'cuenta', CUENTAS_AL_DIA)))
-    throw new Rechazo(429, 'Desde esta conexión ya se pidieron muchas cuentas hoy. Prueba mañana.')
-  let clave = (
-    await env.DB.prepare(
-      "SELECT clave FROM licencias WHERE email = ? AND plan = 'cuenta' AND estado = 'gratis' LIMIT 1"
-    )
-      .bind(email)
-      .first<{ clave: string }>()
-  )?.clave
-  const nueva = !clave
-  if (nueva) {
-    await sinOtra(env, email, false)
-    clave = nuevaClave()
-  }
+  if (!(await cupo(env, desde, 'cuenta', CUENTAS_AL_DIA))) throw rechazo(429, 'licencias.muchasCuentas')
+  const cuenta = await env.DB.prepare(
+    "SELECT clave, idioma FROM licencias WHERE email = ? AND plan = 'cuenta' AND estado = 'gratis' LIMIT 1"
+  )
+    .bind(email)
+    .first<Pick<Fila, 'clave' | 'idioma'>>()
+  if (!cuenta) await sinOtra(env, email, false)
+  const { clave, idioma: suyo } = cuenta ?? { clave: nuevaClave(), idioma }
+  const { hola, cuenta: t, tuCuentaDeIA } = textos(suyo).correos
   // El correo va antes de guardar: si no sale, no queda una cuenta con una clave que nadie recibió.
-  const enviada = await correo(env, email, 'Tu cuenta de Hermit', [
-    'Hola:',
-    'Ya tienes tu cuenta de Hermit: con ella entras a la comunidad. Hermit es gratis y lo seguirá siendo.',
-    `Tu clave es ${clave}. Escríbela en Hermit para entrar, y guárdala: con ella entras desde otra computadora (dos a la vez). También queda en Opciones de Hermit.`,
-    'Hermit trabaja con tu propia cuenta de IA (Claude, ChatGPT, Gemini, Devin y más), que pagas aparte a su proveedor. Si tienes dudas, responde a este correo.'
-  ]).catch((e) => (console.error('Correo de la cuenta', e instanceof Error ? e.message : e), false))
-  if (!enviada) throw new Rechazo(502, 'No pudimos mandarte el correo con tu clave. Prueba en un rato.')
-  if (nueva)
+  const enviada = await correo(env, email, t.asunto, [hola, t.lista, t.clave(clave), tuCuentaDeIA], suyo).catch(
+    (e) => (console.error('Correo de la cuenta', e instanceof Error ? e.message : e), false)
+  )
+  if (!enviada) throw rechazo(502, 'licencias.correoNoSalio')
+  if (!cuenta)
     await env.DB.prepare(
-      `INSERT INTO licencias (id, clave, email, plan, monto, fundador, estado, autorizada, creada, acepto, terminos, modo)
-       VALUES (?, ?, ?, 'cuenta', 0, 0, 'gratis', ?, ?, ?, ?, ?)`
+      `INSERT INTO licencias (id, clave, email, plan, monto, fundador, estado, autorizada, creada, acepto, terminos, modo, idioma)
+       VALUES (?, ?, ?, 'cuenta', 0, 0, 'gratis', ?, ?, ?, ?, ?, ?)`
     )
-      .bind(crypto.randomUUID(), clave, email, acepto, acepto, acepto, terminos, env.PAYPAL_MODO)
+      .bind(crypto.randomUUID(), clave, email, acepto, acepto, acepto, terminos, env.PAYPAL_MODO, suyo)
       .run()
-  if (!porCorreo)
-    throw new Rechazo(409, `Te mandamos tu clave a ${email}. Escríbela en Opciones de Hermit, en «Ya apoyo».`)
+  if (!porCorreo) throw rechazo(409, 'licencias.claveMandada', email)
   return json({ enviada: true })
 }
 
@@ -372,21 +368,9 @@ async function sinOtra(env: Env, email: string, apoyar: boolean) {
   )
     .bind(email)
     .all<Pick<Fila, 'plan' | 'estado'>>()
-  if (results.some((f) => f.plan === 'gratis'))
-    throw new Rechazo(
-      409,
-      'Ese correo ya tiene Hermit gratis de por vida. Usa su clave: está en Opciones de Hermit, en la computadora donde te uniste.'
-    )
-  if (results.some((f) => f.estado === 'authorized' || f.estado === 'pagado'))
-    throw new Rechazo(
-      409,
-      'Ya hay un apoyo activo con ese correo. Usa su clave: te la mandamos por correo y está en Opciones de Hermit.'
-    )
-  if (!apoyar && results.length)
-    throw new Rechazo(
-      409,
-      'Ese correo ya tiene una cuenta de Hermit. Su clave te llegó por correo, en «Tu cuenta de Hermit».'
-    )
+  if (results.some((f) => f.plan === 'gratis')) throw rechazo(409, 'licencias.yaGratis')
+  if (results.some((f) => f.estado === 'authorized' || f.estado === 'pagado')) throw rechazo(409, 'licencias.yaApoya')
+  if (!apoyar && results.length) throw rechazo(409, 'licencias.yaCuenta')
 }
 
 /** Si la clave sigue activa en esta computadora, firmado. Lee la suscripción o los pagos de PayPal si hace rato que no. */
@@ -399,10 +383,7 @@ export async function licencia(env: Env, c: Record<string, unknown>): Promise<Re
   if ((fila.paypal || deUnaVez(fila)) && ahora - revisada > (fila.estado === 'pending' ? REVISAR_PENDIENTE : REVISAR))
     fila = await refrescar(env, fila).catch(() => fila)
   if (!(await recordarEquipo(env, fila.clave, equipo, ahora)))
-    throw new Rechazo(
-      409,
-      `Esta clave ya se usa en ${EQUIPOS} computadoras. Si cambiaste de computadora, escríbenos y la liberamos.`
-    )
+    throw rechazo(409, 'licencias.muchasComputadoras', EQUIPOS)
   return firmada(env, fila, equipo, ahora)
 }
 
@@ -420,24 +401,27 @@ export async function cancelar(env: Env, c: Record<string, unknown>): Promise<Re
       reason: 'Cancelada desde Hermit'
     }).catch(yaEstaba)
     fila = await refrescar(env, fila)
-    if (fila.estado !== 'cancelled')
-      throw new Rechazo(502, 'PayPal no pudo cancelar la suscripción. Intenta otra vez en un momento.')
+    if (fila.estado !== 'cancelled') throw rechazo(502, 'licencias.paypalNoCancelo')
   }
   // El comprobante de la cancelación (Profeco pide dar un folio), una sola vez.
   if (fila.estado === 'cancelled' && !fila.folio) {
-    fila = { ...fila, folio: `C-${letras(8)}`, cancelada: new Date().toISOString() }
+    const folio = `C-${letras(8)}`
+    fila = { ...fila, folio, cancelada: new Date().toISOString() }
     await env.DB.prepare('UPDATE licencias SET folio = ?, cancelada = ? WHERE id = ?')
-      .bind(fila.folio, fila.cancelada, fila.id)
+      .bind(folio, fila.cancelada, fila.id)
       .run()
     const hasta =
       fila.pagado_hasta && Date.parse(fila.pagado_hasta) > Date.now()
-        ? ` Hermit sigue abierta hasta el ${fecha(fila.pagado_hasta)}, lo que ya pagaste.`
-        : ''
-    await correo(env, fila.email, `Cancelaste tu suscripción a Hermit · folio ${fila.folio}`, [
-      'Hola:',
-      `Cancelamos tu suscripción a Hermit. Tu folio de cancelación es ${fila.folio}. PayPal ya no te hará más cobros.${hasta}`,
-      'Si no fuiste tú, responde a este correo.'
-    ]).catch((e) => console.error('Correo de cancelación', e instanceof Error ? e.message : e))
+        ? fecha(fila.pagado_hasta, fila.idioma)
+        : undefined
+    const { hola, cancelada: t } = textos(fila.idioma).correos
+    await correo(
+      env,
+      fila.email,
+      t.asunto(folio),
+      [hola, hasta ? t.folioHasta(folio, hasta) : t.folio(folio), t.noFuiste],
+      fila.idioma
+    ).catch((e) => console.error('Correo de cancelación', e instanceof Error ? e.message : e))
   }
   return firmada(env, fila, equipo, Date.now())
 }
@@ -449,13 +433,9 @@ export async function cancelar(env: Env, c: Record<string, unknown>): Promise<Re
 export async function pago(env: Env, c: Record<string, unknown>): Promise<Response> {
   const equipo = equipoDe(c)
   const fila = await porClave(env, c.clave)
-  if (!deUnaVez(fila) || fila.estado !== 'pagado')
-    throw new Rechazo(400, 'Esta suscripción se paga con PayPal: cambia tu tarjeta desde tu cuenta de PayPal.')
+  if (!deUnaVez(fila) || fila.estado !== 'pagado') throw rechazo(400, 'licencias.tarjetaEnPaypal')
   if (!(await recordarEquipo(env, fila.clave, equipo, Date.now())))
-    throw new Rechazo(
-      409,
-      `Esta clave ya se usa en ${EQUIPOS} computadoras. Si cambiaste de computadora, escríbenos y la liberamos.`
-    )
+    throw rechazo(409, 'licencias.muchasComputadoras', EQUIPOS)
   return json({ enlace: await renovar(env, fila) })
 }
 
@@ -467,13 +447,13 @@ export async function pago(env: Env, c: Record<string, unknown>): Promise<Respon
  */
 export async function apoyoManual(req: Request, env: Env): Promise<Response> {
   if (!env.PUBLICAR || !iguales(req.headers.get('authorization') ?? '', `Bearer ${env.PUBLICAR}`))
-    throw new Rechazo(401, 'No autorizado.')
+    throw rechazo(401, 'licencias.noAutorizado')
   const c = await cuerpo(req)
   const email = String(c.email ?? '')
     .trim()
     .toLowerCase()
-  if (!EMAIL.test(email) || email.length > 254) throw new Rechazo(400, 'Falta un correo válido.')
-  if (c.plan !== 'mensual' && c.plan !== 'anual') throw new Rechazo(400, 'El plan es «mensual» o «anual».')
+  if (!EMAIL.test(email) || email.length > 254) throw rechazo(400, 'licencias.faltaCorreo')
+  if (c.plan !== 'mensual' && c.plan !== 'anual') throw rechazo(400, 'licencias.planDesconocido')
   const plan = c.plan as 'mensual' | 'anual'
   const meses = plan === 'anual' ? 12 : 1
   const suma = (base: Date) => {
@@ -485,12 +465,9 @@ export async function apoyoManual(req: Request, env: Env): Promise<Response> {
   const { results } = await env.DB.prepare('SELECT * FROM licencias WHERE email = ?').bind(email).all<Fila>()
   const pagado = results.find((f) => f.estado === 'pagado')
   const vivo = results.find((f) => f.estado === 'authorized')
-  if (vivo && !pagado)
-    throw new Rechazo(
-      409,
-      'Ese correo ya tiene un apoyo de PayPal que se renueva solo: no se le suma otro pago a mano.'
-    )
+  if (vivo && !pagado) throw rechazo(409, 'licencias.yaSeRenueva')
   const terminos = TERMINOS.test(String(c.terminos ?? '')) ? String(c.terminos) : '2026-11-07'
+  const idioma = idiomaDe(c.idioma) ?? 'es-419'
 
   // Renovar el que ya tiene: el periodo se suma desde donde quedó (o desde hoy si ya venció).
   if (pagado) {
@@ -540,10 +517,11 @@ export async function apoyoManual(req: Request, env: Env): Promise<Response> {
     avisado_para: null,
     modo: env.PAYPAL_MODO,
     paypal: null,
-    orden: null
+    orden: null,
+    idioma
   }
   await env.DB.prepare(
-    'INSERT INTO licencias (id, clave, email, plan, monto, moneda, fundador, estado, pagado_hasta, autorizada, creada, revisada, acepto, terminos, modo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO licencias (id, clave, email, plan, monto, moneda, fundador, estado, pagado_hasta, autorizada, creada, revisada, acepto, terminos, modo, idioma) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   )
     .bind(
       fila.id,
@@ -560,7 +538,8 @@ export async function apoyoManual(req: Request, env: Env): Promise<Response> {
       fila.revisada,
       fila.acepto,
       fila.terminos,
-      fila.modo
+      fila.modo,
+      fila.idioma
     )
     .run()
   const correoOk = await bienvenida(env, fila, 'manual').catch(
@@ -617,13 +596,13 @@ async function porClave(env: Env, valor: unknown): Promise<Fila> {
   const fila = CLAVE.test(clave)
     ? await env.DB.prepare('SELECT * FROM licencias WHERE clave = ?').bind(clave).first<Fila>()
     : null
-  if (!fila) throw new Rechazo(404, 'No encontramos esa clave. Revisa que esté bien escrita.')
+  if (!fila) throw rechazo(404, 'licencias.claveDesconocida')
   return fila
 }
 
 function equipoDe(c: Record<string, unknown>): string {
   const equipo = String(c.equipo ?? '')
-  if (!EQUIPO.test(equipo)) throw new Rechazo(400, 'Falta el identificador de esta computadora.')
+  if (!EQUIPO.test(equipo)) throw rechazo(400, 'licencias.faltaEquipo')
   return equipo
 }
 
@@ -649,20 +628,27 @@ export async function avisarCobros(env: Env, ahora = Date.now()) {
     if (!faltaAvisar(vieja, ahora)) continue
     const f = await refrescar(env, vieja).catch(() => null)
     if (!f || !faltaAvisar(f, ahora)) continue
-    const cada = f.plan === 'anual' ? 'anual' : 'mensual'
-    const enviado = await (f.estado === 'pagado'
-      ? correo(env, f.email, `Tu año de Hermit se acaba el ${fecha(f.pagado_hasta!)}`, [
-          'Hola:',
-          `Tu año de apoyo a Hermit se acaba el ${fecha(f.pagado_hasta!)}. No se renueva solo: no te vamos a cobrar nada.`,
-          `Si quieres seguir apoyando, paga el año siguiente (${f.monto.toLocaleString(IDIOMA)} ${f.moneda}, IVA incluido) con PayPal: ${env.ORIGEN}/renovar?s=${f.id}. Tu clave es la misma y el año nuevo empieza cuando se acabe este.`,
-          'También lo renuevas desde Hermit: Opciones, Apoyo, «Renovar». Si tienes dudas, responde a este correo.'
-        ])
-      : correo(env, f.email, `Tu próximo cobro de Hermit: ${fecha(f.pagado_hasta!)}`, [
-          'Hola:',
-          `El ${fecha(f.pagado_hasta!)} PayPal te cobrará ${f.monto.toLocaleString(IDIOMA)} ${f.moneda} (IVA incluido) por tu suscripción ${cada} a Hermit.`,
-          'Si no quieres que se renueve, cancélala antes de esa fecha en Hermit: Opciones, Suscripción, «Cancelar suscripción». También puedes responder a este correo o escribirnos por WhatsApp. Lo ya pagado sigue valiendo hasta su fecha.'
-        ])
-    ).catch((e) => (console.error('Aviso de cobro', e instanceof Error ? e.message : e), false))
+    const { hola, seAcaba, cobro } = textos(f.idioma).correos
+    const cuando = fecha(f.pagado_hasta!, f.idioma)
+    const precio = importe(f)
+    const [asunto, ...parrafos] =
+      f.estado === 'pagado'
+        ? [
+            seAcaba.asunto(cuando),
+            hola,
+            seAcaba.noSeRenueva(cuando),
+            seAcaba.siguiente(precio, `${env.ORIGEN}/renovar?s=${f.id}`),
+            seAcaba.desdeHermit
+          ]
+        : [
+            cobro.asunto(cuando),
+            hola,
+            f.plan === 'anual' ? cobro.anual(cuando, precio) : cobro.mensual(cuando, precio),
+            cobro.cancelar
+          ]
+    const enviado = await correo(env, f.email, asunto, parrafos, f.idioma).catch(
+      (e) => (console.error('Aviso de cobro', e instanceof Error ? e.message : e), false)
+    )
     if (enviado)
       await env.DB.prepare('UPDATE licencias SET avisado_para = ? WHERE id = ?').bind(f.pagado_hasta, f.id).run()
   }

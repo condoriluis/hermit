@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs'
-import { mensaje } from '../shared/errores.ts'
+import { errorDe, mensaje } from '../shared/errores.ts'
 import { tmpdir } from 'node:os'
 import { extname } from 'node:path'
 import type { AgentEvent, Tokens } from '../shared/types.ts'
 import { IMAGE_TYPES, type Adaptador, type AgentOptions, type SkillRef } from './agent.ts'
-import { conEstudio, conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
+import { conEstudio, conSkill, instrucciones, mcpHermit } from './instrucciones.ts'
 import { RpcLineas } from './rpc-lineas.ts'
+import { type Motivo, motivo } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * Los agentes que hablan ACP (Agent Client Protocol) por stdio: Grok (`grok agent stdio`), Antigravity (el servidor ACP
@@ -42,10 +44,10 @@ export interface SaborAcp {
   sinCompactar?: boolean
   /** Lo que lleva `session/cancel` (Grok: `ctrl_c`, que no deja que las tareas de fondo lo despierten). */
   cancelarMeta?: Record<string, unknown>
-  /** Un error que dice que falta iniciar sesión, en palabras de Hermit. */
-  sinCuenta: string
+  /** Lo que se dice si falta iniciar sesión: el texto, o el error con su `clave`, en el idioma de ahora. */
+  sinCuenta: string | (() => Error)
   /** El error de un turno en palabras de Hermit, si lo reconoce. */
-  traducir?(mensaje: string): string | undefined
+  traducir?(mensaje: string): Motivo | undefined
   /** Los modelos que dio la sesión, para guardarlos (Antigravity no tiene otra forma de listarlos). */
   alVerModelos?(opciones: OpcionAcp[]): void
   /**
@@ -62,7 +64,7 @@ export interface SaborAcp {
   /** Una línea que no es del protocolo. */
   alTexto?(linea: string): void
   /** Un error que llega como si fuera su respuesta (Antigravity: un texto y `end_turn`). `relevo`: esa sesión ya no sirve. */
-  errorDe?(texto: string): { error: string; relevo?: boolean } | undefined
+  errorDe?(texto: string): (Motivo & { relevo?: boolean }) | undefined
   /** Cuánto se le aguanta callado en un turno, en ms, sin herramientas abiertas y con ellas. Sin esto, se le espera siempre. */
   mudo?: { sin: number; con: number }
   /** Ni compacta ni dice de verdad cuánto lleva (Antigravity): sin anillo, y `/compact` lo pasa a otra sesión con un resumen. */
@@ -97,6 +99,8 @@ export interface Conexion {
   usos: number
   reloj?: ReturnType<typeof setTimeout>
 }
+
+const faltaCuenta = ({ sinCuenta }: SaborAcp) => (typeof sinCuenta === 'string' ? new Error(sinCuenta) : sinCuenta())
 
 /** Las de los sabores `compartido`, por su prefijo, mientras vivan. */
 const compartidas = new Map<string, Conexion>()
@@ -183,6 +187,7 @@ async function pedir(sabor: SaborAcp, method: string, params: any) {
   }
   // Las preguntas con formulario: la interfaz no sabe contestarlas, y el turno se quedaría esperando.
   if (/ask_user_question|exit_plan_mode/.test(method)) return { outcome: 'cancelled' }
+  // texto-fijo: lo lee el agente
   throw new Error('Hermit no admite esta petición. Pregunta al usuario con un mensaje normal.')
 }
 
@@ -209,7 +214,7 @@ function herramienta(t: { kind?: string; title?: string; rawInput?: any; locatio
     case 'fetch':
       return { name: 'WebFetch', input: { url: r.url ?? titulo, prompt: titulo } }
   }
-  return { name: titulo || 'Herramienta', input: r }
+  return { name: titulo || textos('agentes').herramienta, input: r }
 }
 
 /** El texto de lo que devolvió una herramienta de ACP. */
@@ -252,11 +257,20 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): Adaptador {
   let ultimo = ''
   let mudez: ReturnType<typeof setTimeout> | undefined
 
-  const terminar = (ok: boolean, error?: string, extra?: { caida?: boolean; relevo?: 'sigue' | 'espera' }) => {
+  const terminar = (ok: boolean, malo?: Motivo, extra?: { caida?: boolean; relevo?: 'sigue' | 'espera' }) => {
     if (!busy) return
     busy = false
     clearTimeout(mudez)
-    emit({ t: 'turn_end', at: Date.now(), ok, error, tokens, ...(costo ? { costUsd: costo } : {}), ...extra })
+    emit({
+      t: 'turn_end',
+      at: Date.now(),
+      ok,
+      error: undefined,
+      ...malo,
+      tokens,
+      ...(costo ? { costUsd: costo } : {}),
+      ...extra
+    })
     tokens = CERO
     costo = 0
   }
@@ -266,7 +280,8 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): Adaptador {
     const malo = sabor.errorDe?.(ultimo)
     if (!malo) return false
     pendiente = []
-    terminar(false, malo.error, malo.relevo ? { caida: true, relevo: 'sigue' } : undefined)
+    const { relevo, ...error } = malo
+    terminar(false, error, relevo ? { caida: true, relevo: 'sigue' } : undefined)
     return true
   }
 
@@ -285,7 +300,7 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): Adaptador {
           sessionId: sesion,
           ...(sabor.cancelarMeta ? { _meta: sabor.cancelarMeta } : {})
         })
-        terminar(false, `${sabor.nombre} dejó de contestar.`, { caida: true, relevo: 'sigue' })
+        terminar(false, motivo('dejoDeContestar', sabor.nombre), { caida: true, relevo: 'sigue' })
       },
       abiertas.size ? sabor.mudo.con : sabor.mudo.sin
     )
@@ -389,7 +404,7 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): Adaptador {
     const fallo = fin === 'error'
     terminar(
       !detenido && !fallo && fin !== 'cancelled',
-      detenido || fin === 'cancelled' ? 'lo detuviste' : fallo ? `${sabor.nombre} falló.` : undefined
+      detenido || fin === 'cancelled' ? motivo('detenido') : fallo ? motivo('fallo', sabor.nombre) : undefined
     )
   }
 
@@ -420,7 +435,7 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): Adaptador {
         t: 'turn_end',
         at: Date.now(),
         ok: false,
-        error: detenido ? 'lo detuviste' : (error?.message ?? `Se cerró ${sabor.nombre}.`),
+        ...(detenido ? motivo('detenido') : error ? errorDe(error) : motivo('seCerro', sabor.nombre)),
         caida: !detenido
       })
     }
@@ -466,7 +481,7 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): Adaptador {
       try {
         abierta = await r.request('session/new', { cwd: opts.cwd, mcpServers }, 120_000)
       } catch (e: any) {
-        throw new Error(e?.code === -32000 ? sabor.sinCuenta : e.message)
+        throw e?.code === -32000 ? faltaCuenta(sabor) : e
       }
     }
     sesion = abierta!.sessionId!
@@ -503,7 +518,7 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): Adaptador {
   void ready.catch(() => {})
 
   function bloques(text: string, images: string[]) {
-    const texto = primero ? `<hermit>\n${conEstudio(INSTRUCCIONES, opts.estudio)}\n</hermit>\n\n${text}` : text
+    const texto = primero ? `<hermit>\n${conEstudio(instrucciones(), opts.estudio)}\n</hermit>\n\n${text}` : text
     primero = false
     return [
       { type: 'text', text: texto },
@@ -524,7 +539,7 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): Adaptador {
       await ready
     } catch (e) {
       busy = true
-      return terminar(false, mensaje(e))
+      return terminar(false, errorDe(e))
     }
     if (cerrado) return
     if (desde) {
@@ -555,21 +570,22 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): Adaptador {
       terminar(
         fin !== 'refusal' && fin !== 'cancelled' && fin !== 'error',
         fin === 'cancelled'
-          ? 'lo detuviste'
+          ? motivo('detenido')
           : fin === 'refusal'
-            ? `${sabor.nombre} se negó a seguir.`
+            ? motivo('seNego', sabor.nombre)
             : fin === 'rate_limit'
-              ? `Llegaste al límite de uso de ${sabor.nombre}. Espera o revisa tu plan.`
+              ? motivo('limiteDeUso', sabor.nombre)
               : undefined
       )
     } catch (e: any) {
       pidiendo = false
       if (turno !== mio) return
       pendiente = []
-      const texto = mensaje(e)
       terminar(
         false,
-        detenido ? 'lo detuviste' : (sabor.traducir?.(texto) ?? (e?.code === -32000 ? sabor.sinCuenta : texto))
+        detenido
+          ? motivo('detenido')
+          : (sabor.traducir?.(mensaje(e)) ?? errorDe(e?.code === -32000 ? faltaCuenta(sabor) : e))
       )
     }
   }
@@ -582,7 +598,7 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): Adaptador {
         texto = conSkill(text, skill)
       } catch (e) {
         busy = true
-        return terminar(false, mensaje(e))
+        return terminar(false, errorDe(e))
       }
       void mandar(texto, images)
     },
@@ -617,7 +633,7 @@ export function startAcp(sabor: SaborAcp, opts: AgentOptions): Adaptador {
       const mio = turno
       setTimeout(() => {
         if (!busy || turno !== mio || cerrado) return
-        if (sabor.compartido) terminar(false, 'lo detuviste', { relevo: 'espera' })
+        if (sabor.compartido) terminar(false, motivo('detenido'), { relevo: 'espera' })
         else c.rpc.close()
       }, 15_000).unref()
     },

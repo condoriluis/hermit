@@ -6,6 +6,8 @@ import {
   MODELO_RECORTE,
   PASOS_IMAGEN,
   PEDIDO_RECORTE,
+  pedidoAutomatico,
+  pedidoEnIdioma,
   type AjusteEdicionImagen,
   type HerramientaImagen,
   type ImagenEstudio,
@@ -14,17 +16,20 @@ import {
   type PuntoImagen
 } from '../../shared/estilos-imagen'
 import { IMAGEN_CHATGPT, MODELOS_IMAGEN } from '../../shared/flow'
+import { textos as textosCompartidos } from '../../shared/textos/index'
 import { proveedorDe } from '../../shared/providers'
 import type { Model } from '../../shared/types'
 import { teclaEditor } from './biblioteca-imagenes'
 import { gruposModelos, Picker } from './Composer'
 import { Dictado, useDictadoEnCampo } from './Dictado'
 import { Icono, type NombreIcono } from './Iconos'
+import { useIdioma, useTextos } from './idioma'
 import { Logo } from './Logos'
 import { MetadatosImagen } from './MetadatosImagen'
 import { EjemploEdicionImagen, nombreDeEjemplo } from './EjemploEdicionImagen'
 import { LienzoZonas, puntosSvg } from './LienzoZonas'
 import { MenuAcciones } from './MisImagenes'
+import { textos } from './textos/index'
 import { type AccionImagen, CampoNombre } from './VisorImagen'
 
 /**
@@ -44,30 +49,31 @@ import { type AccionImagen, CampoNombre } from './VisorImagen'
 type Version = ImagenEstudio & { estado?: string; error?: string; paso?: PasoImagen }
 type TrazoImagen = MarcaImagen & { herramienta: HerramientaImagen; contorno: PuntoImagen[] }
 const herramientas = [
-  { id: 'editar', icono: 'lapiz', ayuda: 'Dibuja alrededor de la zona que quieres cambiar.' },
-  { id: 'quitar', icono: 'basura', ayuda: 'Dibuja alrededor del objeto que quieres quitar.' },
-  { id: 'conservar', icono: 'escudo', ayuda: 'Dibuja alrededor de lo que quieres conservar.' }
-] as const satisfies { id: HerramientaImagen; icono: NombreIcono; ayuda: string }[]
-type AjusteImagen = { id: AjusteEdicionImagen; icono: NombreIcono; nombre: string }
+  { id: 'editar', icono: 'lapiz' },
+  { id: 'quitar', icono: 'basura' },
+  { id: 'conservar', icono: 'escudo' }
+] as const satisfies { id: HerramientaImagen; icono: NombreIcono }[]
+type AjusteImagen = { id: AjusteEdicionImagen; icono: NombreIcono }
+const nombreDeAjuste = (id: AjusteEdicionImagen) => textosCompartidos('retoque').ajustes[id]
 const ajustesRetoque = [
-  { id: 'luz', icono: 'foco', nombre: 'Mejorar iluminación' },
-  { id: 'color', icono: 'paleta', nombre: 'Corregir color' },
-  { id: 'detalle', icono: 'mira', nombre: 'Recuperar detalle' },
-  { id: 'restaurar', icono: 'reabrir', nombre: 'Restaurar fotografía' },
-  { id: 'colorizar', icono: 'pincel', nombre: 'Colorizar foto antigua' },
-  { id: 'retrato', icono: 'personas', nombre: 'Retocar retrato' },
-  { id: 'reflejos', icono: 'atenuar', nombre: 'Reducir reflejos' },
-  { id: 'perspectiva', icono: 'perspectiva', nombre: 'Corregir perspectiva' }
+  { id: 'luz', icono: 'foco' },
+  { id: 'color', icono: 'paleta' },
+  { id: 'detalle', icono: 'mira' },
+  { id: 'restaurar', icono: 'reabrir' },
+  { id: 'colorizar', icono: 'pincel' },
+  { id: 'retrato', icono: 'personas' },
+  { id: 'reflejos', icono: 'atenuar' },
+  { id: 'perspectiva', icono: 'perspectiva' }
 ] as const satisfies readonly AjusteImagen[]
 
 const ajustesComposicion = [
-  { id: 'fondo', icono: 'imagen', nombre: 'Reemplazar fondo' },
-  { id: 'estilo', icono: 'estrella', nombre: 'Cambiar estilo visual' },
-  { id: 'objeto', icono: 'mas', nombre: 'Añadir un elemento' },
-  { id: 'reemplazar', icono: 'girar', nombre: 'Reemplazar un elemento' },
-  { id: 'profundidad', icono: 'mira', nombre: 'Desenfocar fondo' },
-  { id: 'reencuadre', icono: 'ajustar', nombre: 'Reencuadrar imagen' },
-  { id: 'producto', icono: 'cubo', nombre: 'Foto de producto' }
+  { id: 'fondo', icono: 'imagen' },
+  { id: 'estilo', icono: 'estrella' },
+  { id: 'objeto', icono: 'mas' },
+  { id: 'reemplazar', icono: 'girar' },
+  { id: 'profundidad', icono: 'mira' },
+  { id: 'reencuadre', icono: 'ajustar' },
+  { id: 'producto', icono: 'cubo' }
 ] as const satisfies readonly AjusteImagen[]
 
 const ajustesDisponibles = [...ajustesRetoque, ...ajustesComposicion]
@@ -77,10 +83,10 @@ const nivelesVista = [1, 1.25, 1.5, 2, 3] as const
 function menuAjustes(ajustes: readonly AjusteImagen[]) {
   return [
     {
-      label: 'Aplicar ajuste a la edición',
-      options: ajustes.map(({ id, icono, nombre }) => ({
+      label: textos('retoque').aplicarAjuste,
+      options: ajustes.map(({ id, icono }) => ({
         value: id,
-        label: <OpcionEdicion icono={icono} nombre={nombre} />
+        label: <OpcionEdicion icono={icono} nombre={nombreDeAjuste(id)} />
       }))
     }
   ]
@@ -107,7 +113,7 @@ const gruposImagen = [
 function VerPrompt({ texto }: { texto: string }) {
   return (
     <details className="editor-imagen-prompt-listo">
-      <summary>Ver prompt mejorado</summary>
+      <summary>{useTextos('retoque').verPrompt}</summary>
       <p>{texto}</p>
     </details>
   )
@@ -134,20 +140,21 @@ function TurnoEdicion({
   url: string
   abrir(): void
 }) {
+  const t = useTextos('retoque')
   const local = version.modelo === MODELO_RECORTE
   const proveedor = local ? undefined : version.modelo === IMAGEN_CHATGPT ? 'codex' : 'gemini'
   const fallida = version.estado === 'error'
   const estado = fallida
-    ? 'La edición se interrumpió'
+    ? t.interrumpida
     : version.estado === 'en-fila'
-      ? 'En cola'
+      ? t.enCola
       : version.paso
         ? PASOS_IMAGEN[version.paso]
-        : 'Preparando la edición…'
+        : t.preparando
   return (
     <article className="editor-imagen-turno" data-reciente={reciente || undefined}>
       <div className="user-msg">
-        <div className="bubble">{version.prompt}</div>
+        <div className="bubble">{pedidoEnIdioma(version)}</div>
       </div>
       <div
         className="assistant editor-imagen-respuesta"
@@ -155,24 +162,24 @@ function TurnoEdicion({
           version.estado
             ? estado
             : local
-              ? 'Fondo eliminado'
-              : 'Imagen editada con ' + (proveedor === 'codex' ? 'ChatGPT' : version.modelo)
+              ? t.fondoEliminado
+              : t.editadaCon(proveedor === 'codex' ? 'ChatGPT' : version.modelo)
         }
       >
         <div className="editor-imagen-respuesta-modelo">
           {local ? <Icono de="imagen" /> : <Logo de={proveedor === 'codex' ? 'codex' : 'flow'} chico />}
-          <span>{local ? 'Recorte local' : version.modelo === IMAGEN_CHATGPT ? 'ChatGPT' : version.modelo}</span>
+          <span>{local ? t.recorteLocal : version.modelo === IMAGEN_CHATGPT ? 'ChatGPT' : version.modelo}</span>
         </div>
         {version.promptPreparado && <VerPrompt texto={version.promptPreparado} />}
         {version.estado ? (
-          <div key={estado} className="editor-imagen-paso">
+          <div key={fallida ? 'error' : (version.paso ?? version.estado)} className="editor-imagen-paso">
             <div role="status" className={fallida ? 'bad' : undefined}>
               {fallida ? <Icono de="alerta" /> : <span className="spinner" aria-hidden="true" />}
               {estado}
             </div>
             {fallida && version.error && (
               <details className="imagen-error-detalle">
-                <summary>Ver detalles</summary>
+                <summary>{t.verDetalles}</summary>
                 <p>{version.error}</p>
               </details>
             )}
@@ -188,13 +195,13 @@ function TurnoEdicion({
             <img src={url} alt="" loading={reciente ? 'eager' : 'lazy'} decoding="async" />
             <span>
               {actual ? <Icono de="palomita" /> : <Icono de="imagen" />}
-              {actual ? 'En el lienzo' : 'Abrir versión'}
+              {actual ? t.enElLienzo : t.abrirVersion}
               {!actual && <Icono de="flecha" />}
             </span>
           </button>
         )}
       </div>
-      {!version.estado && <div className="turn-end">Edición terminada</div>}
+      {!version.estado && <div className="turn-end">{t.terminada}</div>}
     </article>
   )
 }
@@ -244,6 +251,8 @@ export function EditorImagen({
   /** Cierra el editor; `aLaBiblioteca`, a la biblioteca aunque se abriera desde el visor. */
   onCerrar(aLaBiblioteca?: boolean): void
 }) {
+  const t = useTextos('retoque')
+  const idioma = useIdioma()
   const [marcas, setMarcas] = useState<TrazoImagen[]>([])
   const [ajustes, setAjustes] = useState<AjusteEdicionImagen[]>([])
   const ayudaHerramienta = { etiqueta: nombreDeEjemplo, vista: (id: string) => <EjemploEdicionImagen id={id} /> }
@@ -263,7 +272,8 @@ export function EditorImagen({
     const usable = base === IMAGEN_CHATGPT ? hayChatGPT : hayFlow
     return imagen.modelo === MODELO_RECORTE || !usable ? (hayChatGPT ? IMAGEN_CHATGPT : MODELOS_IMAGEN[0]) : base
   })
-  const [enviando, setEnviando] = useState('')
+  /** Lo que se está mandando, con lo que hace falta para decirlo en el idioma de ahora. */
+  const [enviando, setEnviando] = useState<Parameters<typeof pedidoEnIdioma>[0]>()
   const [error, setError] = useState('')
   const arrastre = useRef<{ x: number; y: number; izquierda: number; arriba: number }>(undefined)
   const titulo = useRef<HTMLHeadingElement>(null)
@@ -276,8 +286,8 @@ export function EditorImagen({
   const seguirChat = useRef(true)
   const modeloPrompt = models.find((m) => m.id === orquestador)
   const gruposPrompt = useMemo(
-    () => [{ label: 'Directo', options: [{ value: '', label: 'Mi descripción' }] }, ...gruposModelos(models)],
-    [models]
+    () => [{ label: t.directo, options: [{ value: '', label: t.miDescripcion }] }, ...gruposModelos(models)],
+    [models, idioma]
   )
   const proveedorImagen = modelo === IMAGEN_CHATGPT ? 'codex' : 'gemini'
   const nombreModeloEdicion = modelo === IMAGEN_CHATGPT ? 'ChatGPT' : modelo
@@ -285,13 +295,7 @@ export function EditorImagen({
   const ocupado = !!enviando
   const bloqueado = ocupado || dictado.activo
   const ajustesElegidos = ajustesDisponibles.filter((ajuste) => ajustes.includes(ajuste.id))
-  const automatico = [
-    marcas.some((m) => m.herramienta === 'quitar') ? 'Quitar los objetos marcados' : '',
-    ...ajustesElegidos.map((ajuste) => ajuste.nombre)
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  const prompt = dictado.texto.trim() || automatico
+  const prompt = dictado.texto.trim() || pedidoAutomatico({ marcas, ajustesEdicion: ajustes })
   const herramientaActiva = herramientas.find((opcion) => opcion.id === herramienta) ?? herramientas[0]
   const puedeEnviar = !!prompt && !ocupado && !dictado.activo && permitido
 
@@ -351,7 +355,9 @@ export function EditorImagen({
   const enviar = async (recorte = false) => {
     if (recorte ? !hayRecorte || ocupado || dictado.activo : !puedeEnviar) return
     seguirChat.current = true
-    setEnviando(recorte ? PEDIDO_RECORTE : prompt)
+    setEnviando(
+      recorte ? { prompt: PEDIDO_RECORTE, modelo: MODELO_RECORTE } : { prompt, modelo, marcas, ajustesEdicion: ajustes }
+    )
     setError('')
     try {
       if (recorte)
@@ -369,7 +375,7 @@ export function EditorImagen({
     } catch (e) {
       setError((e as Error).message)
     } finally {
-      setEnviando('')
+      setEnviando(undefined)
     }
   }
 
@@ -427,15 +433,15 @@ export function EditorImagen({
   }
 
   return (
-    <section ref={seccion} className="editor-imagen" data-proveedor={proveedorImagen} aria-label="Editar imagen">
+    <section ref={seccion} className="editor-imagen" data-proveedor={proveedorImagen} aria-label={t.editarImagen}>
       <header className="editor-imagen-cabecera">
         <div className="editor-imagen-titulo">
           <button
             type="button"
             className="editor-imagen-volver"
-            aria-label="Volver"
+            aria-label={t.volver}
             aria-keyshortcuts="Escape"
-            title="Volver (Esc)"
+            title={t.volverEsc}
             onClick={() => onCerrar()}
           >
             <Icono de="izquierda" />
@@ -465,17 +471,17 @@ export function EditorImagen({
           </div>
         </div>
         <div className="editor-imagen-cabecera-acciones">
-          <a className="boton editor-imagen-boton" href={url(imagen)} download={`${imagen.id}.jpg`} title="Descargar">
+          <a className="boton editor-imagen-boton" href={url(imagen)} download={`${imagen.id}.jpg`} title={t.descargar}>
             <Icono de="descargar" />
-            <span>Descargar</span>
+            <span>{t.descargar}</span>
           </a>
           <div className="editor-imagen-mas">
             <button
               ref={botonMas}
               type="button"
               className="boton editor-imagen-boton"
-              title="Más acciones"
-              aria-label="Más acciones"
+              title={t.masAcciones}
+              aria-label={t.masAcciones}
               aria-haspopup="menu"
               aria-expanded={menu}
               onClick={() => setMenu(!menu)}
@@ -496,14 +502,14 @@ export function EditorImagen({
         </div>
       </header>
       <div className="editor-imagen-paneles">
-        <section className="editor-imagen-visual" aria-label="Vista previa">
-          <div className="editor-imagen-herramientas" aria-label="Herramientas de edición" role="group">
+        <section className="editor-imagen-visual" aria-label={t.vistaPrevia}>
+          <div className="editor-imagen-herramientas" aria-label={t.herramientasDeEdicion} role="group">
             <div className="editor-imagen-grupo">
               <Picker
                 flotante
                 ayuda={ayudaHerramienta}
-                etiqueta={'Herramienta activa: ' + HERRAMIENTAS_IMAGEN[herramienta].nombre}
-                titulo={'Herramienta activa: ' + HERRAMIENTAS_IMAGEN[herramienta].nombre}
+                etiqueta={t.herramientaActiva(HERRAMIENTAS_IMAGEN[herramienta].nombre)}
+                titulo={t.herramientaActiva(HERRAMIENTAS_IMAGEN[herramienta].nombre)}
                 className="editor-imagen-selector-herramientas"
                 menuClassName="editor-imagen-menu-herramientas"
                 menuWidth={248}
@@ -519,7 +525,7 @@ export function EditorImagen({
                 onChange={elegirZona}
                 groups={[
                   {
-                    label: 'Selección de zonas',
+                    label: t.seleccionDeZonas,
                     options: herramientas.map(({ id, icono }) => ({
                       value: id,
                       label: <OpcionEdicion icono={icono} nombre={HERRAMIENTAS_IMAGEN[id].nombre} zona={id} />
@@ -528,11 +534,11 @@ export function EditorImagen({
                   ...(marcas.length
                     ? [
                         {
-                          label: 'Marcas',
+                          label: t.marcas,
                           options: [
                             {
                               value: 'limpiar',
-                              label: <OpcionEdicion icono="basura" nombre="Limpiar todas las marcas" />
+                              label: <OpcionEdicion icono="basura" nombre={t.limpiarMarcas} />
                             }
                           ]
                         }
@@ -543,8 +549,8 @@ export function EditorImagen({
               <button
                 type="button"
                 className="editor-imagen-control"
-                aria-label="Deshacer última marca"
-                title="Deshacer última marca"
+                aria-label={t.deshacerMarca}
+                title={t.deshacerMarca}
                 disabled={!marcas.length || bloqueado || comparar}
                 onClick={() => setMarcas((m) => m.slice(0, -1))}
               >
@@ -555,12 +561,12 @@ export function EditorImagen({
               <Picker
                 flotante
                 ayuda={ayudaHerramienta}
-                etiqueta="Retocar con IA"
-                titulo="Retocar con IA"
+                etiqueta={t.retocarConIA}
+                titulo={t.retocarConIA}
                 className="editor-imagen-selector-herramientas editor-imagen-menu-retoque"
                 menuClassName="editor-imagen-menu-herramientas"
                 menuWidth={248}
-                label={<OpcionEdicion icono="ajustar" nombre="Retocar" />}
+                label={<OpcionEdicion icono="ajustar" nombre={t.retocar} />}
                 value=""
                 disabled={bloqueado}
                 onChange={agregarAjuste}
@@ -569,12 +575,12 @@ export function EditorImagen({
               <Picker
                 flotante
                 ayuda={ayudaHerramienta}
-                etiqueta="Composición con IA"
-                titulo="Composición con IA"
+                etiqueta={t.composicionConIA}
+                titulo={t.composicionConIA}
                 className="editor-imagen-selector-herramientas editor-imagen-menu-composicion"
                 menuClassName="editor-imagen-menu-herramientas"
-                menuWidth={248}
-                label={<OpcionEdicion icono="imagen" nombre="Composición" />}
+                menuWidth={268}
+                label={<OpcionEdicion icono="imagen" nombre={t.composicion} />}
                 value=""
                 disabled={bloqueado}
                 onChange={elegirComposicion}
@@ -583,9 +589,9 @@ export function EditorImagen({
                   ...(hayRecorte
                     ? [
                         {
-                          label: 'Exportar con transparencia',
+                          label: t.exportarTransparente,
                           options: [
-                            { value: 'recorte', label: <OpcionEdicion icono="descargar" nombre="Quitar fondo · PNG" /> }
+                            { value: 'recorte', label: <OpcionEdicion icono="descargar" nombre={t.quitarFondoPng} /> }
                           ]
                         }
                       ]
@@ -597,30 +603,30 @@ export function EditorImagen({
               <Picker
                 flotante
                 ayuda={ayudaHerramienta}
-                etiqueta={zoom === 1 ? 'Vista: ajustar al lienzo' : 'Vista: ' + zoom * 100 + '% del ajuste'}
-                titulo={zoom === 1 ? 'Vista: ajustar al lienzo' : 'Vista: ' + zoom * 100 + '% del ajuste'}
+                etiqueta={zoom === 1 ? t.vistaAjustada : t.vistaAmpliada(zoom * 100)}
+                titulo={zoom === 1 ? t.vistaAjustada : t.vistaAmpliada(zoom * 100)}
                 className="editor-imagen-selector-herramientas editor-imagen-selector-vista"
                 menuClassName="editor-imagen-menu-herramientas"
                 menuWidth={200}
                 value={String(zoom)}
-                label={<OpcionEdicion icono="acercar" nombre={zoom === 1 ? 'Vista' : zoom * 100 + '%'} />}
+                label={<OpcionEdicion icono="acercar" nombre={zoom === 1 ? t.vista : zoom * 100 + '%'} />}
                 onChange={elegirVista}
                 groups={[
                   {
-                    label: 'Zoom respecto al ajuste',
+                    label: t.zoom,
                     options: nivelesVista.map((nivel) => ({
                       value: String(nivel),
-                      label: nivel === 1 ? 'Ajustar al lienzo' : nivel * 100 + '%'
+                      label: nivel === 1 ? t.ajustarAlLienzo : nivel * 100 + '%'
                     }))
                   },
                   ...(zoom > 1
                     ? [
                         {
-                          label: 'Navegación',
+                          label: t.navegacion,
                           options: [
                             {
                               value: 'mover',
-                              label: moverLienzo ? 'Salir del modo desplazar' : 'Desplazar con arrastre'
+                              label: moverLienzo ? t.dejarDeDesplazar : t.desplazar
                             }
                           ]
                         }
@@ -633,8 +639,8 @@ export function EditorImagen({
                   type="button"
                   className="editor-imagen-control"
                   aria-pressed={comparar}
-                  aria-label="Comparar con el original"
-                  title="Comparar con el original"
+                  aria-label={t.compararOriginal}
+                  title={t.compararOriginal}
                   onClick={() => setComparar(!comparar)}
                 >
                   <Icono de="pizarra" />
@@ -672,7 +678,7 @@ export function EditorImagen({
             >
               <img
                 src={url(imagen)}
-                alt={imagen.prompt}
+                alt={pedidoEnIdioma(imagen)}
                 draggable={false}
                 decoding="async"
                 onLoad={({ currentTarget: img }) => {
@@ -683,7 +689,7 @@ export function EditorImagen({
               {comparar && (
                 <div className="editor-imagen-comparacion" style={{ '--division': division + '%' } as CSSProperties}>
                   <div className="editor-imagen-antes">
-                    <img src={url(inicial)} alt="Imagen original" draggable={false} decoding="async" />
+                    <img src={url(inicial)} alt={t.imagenOriginal} draggable={false} decoding="async" />
                   </div>
                   <span className="editor-imagen-guia-comparacion" aria-hidden="true" />
                 </div>
@@ -693,7 +699,7 @@ export function EditorImagen({
                   key={herramienta + imagen.id}
                   className="editor-imagen-capa"
                   herramienta={herramienta}
-                  etiqueta="Dibuja a mano alzada para rodear una zona"
+                  etiqueta={t.dibujaZona}
                   habilitado={marcas.length < LIMITE_MARCAS && !bloqueado && !comparar}
                   onZona={(puntos) =>
                     setMarcas((previas) => [...previas, marcaDeTrazo(puntos, herramienta)].slice(0, LIMITE_MARCAS))
@@ -725,27 +731,23 @@ export function EditorImagen({
           <div className="editor-imagen-zonas">
             {comparar ? (
               <div className="editor-imagen-control-comparacion">
-                <span>Original</span>
+                <span>{t.original}</span>
                 <input
                   type="range"
                   min={0}
                   max={100}
                   value={division}
-                  aria-label="División entre original y edición"
-                  aria-valuetext={division + '% de imagen original'}
+                  aria-label={t.division}
+                  aria-valuetext={t.divisionValor(division)}
                   onChange={(e) => setDivision(e.currentTarget.valueAsNumber)}
                 />
-                <span>Edición</span>
+                <span>{t.edicion}</span>
               </div>
             ) : (
               <>
                 <div className="editor-imagen-estado-zonas">
-                  <span>
-                    {moverLienzo ? 'Arrastra la imagen para moverte por el lienzo.' : herramientaActiva.ayuda}
-                  </span>
-                  <span aria-live="polite">
-                    {marcas.length ? `${marcas.length} de ${LIMITE_MARCAS} zonas marcadas` : ''}
-                  </span>
+                  <span>{moverLienzo ? t.arrastraLienzo : t.ayudas[herramienta]}</span>
+                  <span aria-live="polite">{marcas.length ? t.zonasMarcadas(marcas.length, LIMITE_MARCAS) : ''}</span>
                 </div>
                 {marcas.length > 0 && (
                   <>
@@ -758,7 +760,7 @@ export function EditorImagen({
                           data-herramienta={m.herramienta}
                           disabled={bloqueado}
                           onClick={() => setMarcas((previas) => previas.filter((_, j) => i !== j))}
-                          aria-label={`Eliminar marca ${i + 1} · ${HERRAMIENTAS_IMAGEN[m.herramienta].nombre}`}
+                          aria-label={t.eliminarMarca(i + 1, HERRAMIENTAS_IMAGEN[m.herramienta].nombre)}
                         >
                           {i + 1} · {HERRAMIENTAS_IMAGEN[m.herramienta].nombre}
                           <Icono de="cerrar" />
@@ -771,12 +773,12 @@ export function EditorImagen({
             )}
           </div>
         </section>
-        <section className="editor-imagen-chat estudio-chat" aria-label="Chat de edición">
+        <section className="editor-imagen-chat estudio-chat" aria-label={t.chatDeEdicion}>
           <header className="editor-imagen-chat-cabecera">
             <span className="editor-imagen-chat-icono">
               <Icono de="hilo" />
             </span>
-            <h2>Chat de edición</h2>
+            <h2>{t.chatDeEdicion}</h2>
             <span className="editor-imagen-chat-modelo" title={nombreModeloEdicion}>
               <Logo de={proveedorImagen === 'codex' ? 'codex' : 'flow'} chico />
               <span>{nombreModeloEdicion}</span>
@@ -794,14 +796,14 @@ export function EditorImagen({
               <div className="editor-imagen-origen assistant">
                 <div>
                   <Icono de="imagen" />
-                  <strong>Imagen de partida</strong>
+                  <strong>{t.imagenDePartida}</strong>
                   {inicial.id !== imagen.id && (
                     <button className="ghost" type="button" onClick={() => abrir(inicial)}>
-                      Abrir original
+                      {t.abrirOriginal}
                     </button>
                   )}
                 </div>
-                <p>{inicial.prompt}</p>
+                <p>{pedidoEnIdioma(inicial)}</p>
                 {inicial.promptPreparado && <VerPrompt texto={inicial.promptPreparado} />}
               </div>
               {versiones.map((v, i) => (
@@ -817,12 +819,12 @@ export function EditorImagen({
               {enviando && (
                 <article className="editor-imagen-turno" data-reciente>
                   <div className="user-msg">
-                    <div className="bubble">{enviando}</div>
+                    <div className="bubble">{pedidoEnIdioma(enviando)}</div>
                   </div>
                   <div className="editor-imagen-paso">
                     <div role="status">
                       <span className="spinner" aria-hidden="true" />
-                      Enviando edición…
+                      {t.enviando}
                     </div>
                   </div>
                 </article>
@@ -831,18 +833,18 @@ export function EditorImagen({
           </div>
           <div className="session-composer editor-imagen-compositor">
             {ajustesElegidos.length > 0 && (
-              <div className="editor-imagen-ajustes" aria-label="Ajustes de edición" role="group">
-                {ajustesElegidos.map(({ id, icono, nombre }) => (
+              <div className="editor-imagen-ajustes" aria-label={t.ajustesDeEdicion} role="group">
+                {ajustesElegidos.map(({ id, icono }) => (
                   <button
                     key={id}
                     type="button"
                     className="editor-imagen-referencia"
                     disabled={bloqueado}
-                    aria-label={'Quitar ajuste: ' + nombre}
+                    aria-label={t.quitarAjuste(nombreDeAjuste(id))}
                     onClick={() => setAjustes((actuales) => actuales.filter((ajuste) => ajuste !== id))}
                   >
                     <Icono de={icono} />
-                    {nombre}
+                    {nombreDeAjuste(id)}
                     <Icono de="cerrar" />
                   </button>
                 ))}
@@ -858,7 +860,7 @@ export function EditorImagen({
             >
               <textarea
                 ref={campo}
-                aria-label="Describe el cambio"
+                aria-label={t.describeElCambio}
                 rows={2}
                 value={dictado.visible}
                 readOnly={dictado.activo || ocupado}
@@ -870,7 +872,7 @@ export function EditorImagen({
                     if (puedeEnviar) e.currentTarget.form?.requestSubmit()
                   }
                 }}
-                placeholder="Pide un cambio en la imagen…"
+                placeholder={t.pideUnCambio}
               />
               <div className="composer-bar">
                 <div className="editor-imagen-selectores">
@@ -883,7 +885,7 @@ export function EditorImagen({
                       buscar
                       value={modeloPrompt?.id ?? ''}
                       onChange={setOrquestador}
-                      label={`Prompt: ${modeloPrompt?.label ?? 'Directo'}`}
+                      label={t.promptCon(modeloPrompt?.label ?? t.directo)}
                       groups={gruposPrompt}
                     />
                   </div>
@@ -899,15 +901,13 @@ export function EditorImagen({
                 </div>
                 <div className="imagen-enviar">
                   <Dictado {...dictado.eventos} />
-                  <button className="send" type="submit" aria-label="Enviar edición" disabled={!puedeEnviar}>
+                  <button className="send" type="submit" aria-label={t.enviarEdicion} disabled={!puedeEnviar}>
                     <Icono de="flechaArriba" />
                   </button>
                 </div>
               </div>
             </form>
-            {modelo !== IMAGEN_CHATGPT && hayFlow && !derechos && (
-              <a href="#/opciones/flow">Activa las imágenes de referencia en Opciones</a>
-            )}
+            {modelo !== IMAGEN_CHATGPT && hayFlow && !derechos && <a href="#/opciones/flow">{t.activaReferencias}</a>}
             {error && (
               <p className="bad" role="alert">
                 {error}

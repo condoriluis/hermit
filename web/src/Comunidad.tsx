@@ -11,10 +11,11 @@ import { SECCIONES, Cara, Icono, leerVistas, seccionDe, VISTAS } from './Comunid
 import { Perfil } from './ComunidadPerfil'
 import { Tarjeta, Bienvenida, ElegirSeccion } from './ComunidadTarjetas'
 import { Votar } from './ComunidadVotar'
+import { rico, useTextos } from './idioma'
 import { emitir, escuchar } from './senales'
 import { olvidar, recordado, recordar } from './recordado'
 import './Comunidad.css'
-import { IDIOMA } from '../../shared/idioma'
+import { idioma } from '../../shared/idioma'
 
 export { SECCIONES } from './ComunidadBase'
 
@@ -53,6 +54,8 @@ export function abrirPublicacion(id: string) {
 }
 
 export function Comunidad() {
+  const t = useTextos('comunidad')
+  const base = useTextos('base')
   const [seccion, setSeccion] = useState<CategoriaComunidad | ''>(() => {
     const guardada = recordado('comunidad:seccion')
     return SECCIONES.some((s) => s.id === guardada) ? (guardada as CategoriaComunidad) : ''
@@ -255,7 +258,7 @@ export function Comunidad() {
         <main className="com-centro">
           <header className="com-cabeza">
             <div>
-              <h1>Comunidad</h1>
+              <h1>{t.titulo}</h1>
             </div>
             {feed && (
               <Avisos
@@ -266,6 +269,7 @@ export function Comunidad() {
             )}
           </header>
 
+          {/* texto-fijo: solo el creador anuncia */}
           {yo?.creador && <Liberar onAnunciar={(v) => abrirCompositor('anuncios', `Hermit ${v} ya es para todos`)} />}
 
           {escribiendo && escribe ? (
@@ -273,8 +277,10 @@ export function Comunidad() {
               <div className="com-nueva-cabeza">
                 <Cara autor={yo} />
                 <span>
-                  <strong>{yo?.nombre || 'Tú'}</strong> publica en{' '}
-                  <span className="com-nueva-seccion">{escribe.nombre}</span>
+                  {rico(t.publicaEn, {
+                    quien: () => <strong>{yo?.nombre || t.tu}</strong>,
+                    seccion: () => <span className="com-nueva-seccion">{escribe.nombre}</span>
+                  })}
                 </span>
               </div>
               <Escribir
@@ -285,7 +291,7 @@ export function Comunidad() {
                 inicial={{ titulo: escribiendo.titulo }}
                 videoCompartido={escribiendo.video}
                 placeholder={escribe.escribe}
-                accion="Publicar"
+                accion={t.publicar}
                 autoFocus
                 subir={subirAlCompositor}
                 soltando={arrastrando}
@@ -303,16 +309,16 @@ export function Comunidad() {
           ) : (
             <button className="com-escribe" disabled={!feed} onClick={() => abrirCompositor()}>
               <Cara autor={yo} />
-              <span>Escribe algo</span>
+              <span>{t.escribeAlgo}</span>
             </button>
           )}
 
-          <nav className="com-secciones" aria-label="Secciones">
+          <nav className="com-secciones" aria-label={t.secciones}>
             <button
               className={seccion === '' ? 'on' : ''}
               onClick={() => seccion !== '' && (setLista(null), setSeccion(''))}
             >
-              Todo
+              {t.todo}
             </button>
             {SECCIONES.map((s) => (
               <button
@@ -330,7 +336,7 @@ export function Comunidad() {
             <Bienvenida
               yo={yo}
               onNombre={() => setPerfil({})}
-              onPresentarse={() => abrirCompositor('general', '¡Hola! Soy…')}
+              onPresentarse={() => abrirCompositor('general', t.saludo)}
               onComentar={() => (setLista(null), setSeccion('hice'))}
             />
           )}
@@ -339,21 +345,17 @@ export function Comunidad() {
           {error && !sinCuenta && (
             <div className="com-error">
               {error}
-              <button onClick={() => void cargar()}>Reintentar</button>
+              <button onClick={() => void cargar()}>{base.reintentar}</button>
             </div>
           )}
-          {lista === null && !error && <div className="com-cargando">Cargando…</div>}
+          {lista === null && !error && <div className="com-cargando">{base.cargando}</div>}
           {lista?.length === 0 && (
             <div className="com-vacio">
               <div className="com-vacio-logo">
                 <img src="/icon.svg" alt="" />
               </div>
-              <strong>{seccion ? `Aún no hay nada en ${seccionDe(seccion).nombre}` : 'Aún no hay nada aquí'}</strong>
-              <p>
-                {seccion === 'anuncios'
-                  ? 'Lo nuevo de Hermit saldrá aquí.'
-                  : 'Sé el primero: preséntate o comparte un video que hiciste con Hermit.'}
-              </p>
+              <strong>{seccion ? t.nadaEn(seccionDe(seccion).nombre) : t.nadaAqui}</strong>
+              <p>{seccion === 'anuncios' ? t.nadaAnuncios : t.seElPrimero}</p>
             </div>
           )}
 
@@ -372,7 +374,7 @@ export function Comunidad() {
               ))}
               {mas && (
                 <button className="com-mas" disabled={cargandoMas} onClick={() => void verMas()}>
-                  {cargandoMas ? 'Cargando…' : 'Ver más'}
+                  {cargandoMas ? base.cargando : t.verMas}
                 </button>
               )}
             </div>
@@ -384,21 +386,23 @@ export function Comunidad() {
             <div className="com-comunidad-cabeza">
               <img src="/icon.svg" alt="" />
               <div className="com-comunidad-id">
-                <h2>Comunidad Hermit</h2>
-                <p>Comparte, pregunta y pide lo que le falta.</p>
+                <h2>{t.nombreComunidad}</h2>
+                <p>{t.lema}</p>
               </div>
             </div>
             <div className="com-comunidad-pie">
               <span className="com-stats">
                 <span>
-                  <b>{feed ? feed.miembros.toLocaleString(IDIOMA) : '–'}</b> miembros
+                  {rico(t.miembros(feed?.miembros ?? 0), {
+                    n: () => <b>{feed ? feed.miembros.toLocaleString(idioma()) : '–'}</b>
+                  })}
                 </span>
                 <span>
-                  <b>{feed ? feed.activos.toLocaleString(IDIOMA) : '–'}</b> activos hoy
+                  {rico(t.activos(feed?.activos ?? 0), {
+                    n: () => <b>{feed ? feed.activos.toLocaleString(idioma()) : '–'}</b>
+                  })}
                 </span>
-                <span>
-                  <b>1</b> creador
-                </span>
+                <span>{rico(t.creadores, { n: () => <b>1</b> })}</span>
               </span>
               <span className="com-comunidad-acciones">
                 {caras.length > 0 && (
@@ -410,7 +414,7 @@ export function Comunidad() {
                 )}
                 <button className="com-perfil" disabled={!yo} onClick={() => setPerfil({})}>
                   <Cara autor={yo} tam="chica" />
-                  {yo?.nombre ? 'Tu perfil' : 'Ponte tu nombre'}
+                  {yo?.nombre ? t.tuPerfil : t.ponteNombre}
                 </button>
               </span>
             </div>

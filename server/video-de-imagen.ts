@@ -20,6 +20,7 @@ import { carpetaSkill } from './skills.ts'
 import { BANDERAS, rutaPythonHermit } from './requisitos.ts'
 import { guardar } from './disco.ts'
 import { ErrorHttp, guardarCuerpo } from './http.ts'
+import { textos } from './textos/index.ts'
 import { nombreAdjunto } from './agent.ts'
 import { duracion, tamanoDelVideo, tieneAudio } from './medios.ts'
 
@@ -290,8 +291,6 @@ export async function pistasDeBiblioteca(): Promise<
 
 /** El tope de una pista subida: 100 MB (un mp3 de canción ronda los 10–30). */
 const MAX_PISTA = 100_000_000
-/** Lo que lee la persona cuando su pista no se puede guardar. */
-export const PISTA_NO_VALE = 'Sube un audio de verdad (.mp3, .wav, .m4a, .ogg, .aac o .flac), de menos de 100 MB.'
 
 /**
  * Guarda en `carpeta` (por defecto `data/musica/`; el Editor la usa para `audio/` del proyecto) una pista que sube el
@@ -314,8 +313,9 @@ export async function subirPista(
   let destino = join(carpeta, base + extension)
   for (let n = 2; existsSync(destino); n++) destino = join(carpeta, `${base}-${n}${extension}`)
   try {
-    await guardarCuerpo(req, destino, { max: MAX_PISTA, aviso: PISTA_NO_VALE })
+    await guardarCuerpo(req, destino, { max: MAX_PISTA, aviso: textos('exportar').pistaNoVale })
     // Que sea audio de verdad: un ejecutable o texto renombrado a .mp3 no tiene pista de sonido.
+    // texto-fijo: nadie lo lee, lo atrapa el `catch` de abajo
     if (!(await tieneAudio(destino))) throw new Error('no es audio')
     return basename(destino)
   } catch (error) {

@@ -3,6 +3,7 @@ import { deTipo, type Card, type PresentacionHecha, type SessionMeta } from '../
 import { api } from './api'
 import { Confirm } from './Confirm'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import { Galeria, Rejilla, usePiezas } from './Piezas'
 import { fechaCorta } from '../../shared/formato'
 import { urlPieza } from './archivos'
@@ -16,25 +17,19 @@ import { emitir } from './senales'
 
 export function MisPresentaciones({ cards, sessions }: { cards: Card[]; sessions: SessionMeta[] }) {
   const { datos, error } = usePiezas(cards, sessions)
+  const t = useTextos('galerias').presentaciones
   const [viendo, setViendo] = useState<string | null>(null)
   const presentaciones = datos ? deTipo(datos.piezas, 'presentacion') : []
 
   return (
-    <Galeria
-      titulo="Mis presentaciones"
-      cuenta={
-        datos
-          ? `${presentaciones.length === 1 ? '1 presentación' : `${presentaciones.length} presentaciones`}, de la más nueva a la más vieja.`
-          : !error && 'Buscando las presentaciones terminadas…'
-      }
-    >
+    <Galeria titulo={t.titulo} cuenta={datos ? t.cuenta(presentaciones.length) : !error && t.buscando}>
       {error && <p className="bad small">{error}</p>}
       {!datos ? null : presentaciones.length ? (
         <Rejilla clase="presentaciones" items={presentaciones}>
           {(p) => <PresentacionDe key={p.ruta} presentacion={p} onVer={setViendo} />}
         </Rejilla>
       ) : (
-        <p className="estilo-vacio">Aún no hay presentaciones. Cada una sale aquí en cuanto su skill la termina.</p>
+        <p className="estilo-vacio">{t.vacio}</p>
       )}
       {viendo && (
         <div className="lightbox" onClick={() => setViendo(null)}>
@@ -51,6 +46,8 @@ export function MisPresentaciones({ cards, sessions }: { cards: Card[]; sessions
  */
 function PresentacionDe({ presentacion, onVer }: { presentacion: PresentacionHecha; onVer(src: string): void }) {
   const [borrar, setBorrar] = useState(false)
+  const textos = useTextos('galerias')
+  const base = useTextos('base')
   const t = Math.round(presentacion.t)
   const abrir = () => {
     if (presentacion.sessionId)
@@ -59,13 +56,13 @@ function PresentacionDe({ presentacion, onVer }: { presentacion: PresentacionHec
   }
   return (
     <div className="pieza-card">
-      <button className="pieza-borrar" title="Borrar esta presentación" onClick={() => setBorrar(true)}>
+      <button className="pieza-borrar" title={textos.presentaciones.borrarAyuda} onClick={() => setBorrar(true)}>
         ✕
       </button>
       {borrar && (
         <Confirm
-          title={`¿Borrar «${presentacion.titulo}»?`}
-          action="Borrar"
+          title={textos.borrarTitulo(presentacion.titulo)}
+          action={base.borrar}
           danger
           onClose={() => setBorrar(false)}
           onConfirm={async () => {
@@ -73,11 +70,14 @@ function PresentacionDe({ presentacion, onVer }: { presentacion: PresentacionHec
             emitir('videos', { borrada: presentacion.ruta })
           }}
         >
-          Su carpeta entera (el guion, las imágenes y los archivos exportados) va a la Papelera de reciclaje, de donde
-          puedes recuperarla.
+          {textos.presentaciones.borrarAviso}
         </Confirm>
       )}
-      <button className="presentacion-tile" title={presentacion.sessionId ? 'Abrir su hilo' : 'Verla'} onClick={abrir}>
+      <button
+        className="presentacion-tile"
+        title={presentacion.sessionId ? textos.abrirHilo : textos.presentaciones.ver}
+        onClick={abrir}
+      >
         <span className="presentacion-marco">
           {presentacion.portada ? (
             <img src={urlPieza(presentacion.portada, { previa: true, t })} alt="" loading="lazy" />

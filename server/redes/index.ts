@@ -1,4 +1,4 @@
-import { primeraLinea } from '../../shared/errores.ts'
+import { type Dicho, ErrorConClave, errorDe, primeraLinea } from '../../shared/errores.ts'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -29,13 +29,16 @@ import {
   type TandaRedes,
   type VideoHecho
 } from '../../shared/types.ts'
+import { cardEnPantalla } from '../cards.ts'
 import { aLaPapelera, guardar as guardarArchivo, huella } from '../disco.ts'
 import { escribir as ponerVariable, leer } from '../opciones.ts'
 import { permite } from '../permisos.ts'
+import { idiomaDeVideo } from '../idioma-pieza.ts'
 import { videosDe } from '../piezas.ts'
 import { servir } from '../servir.ts'
 import type { Sessions } from '../sessions.ts'
-import { cuerpo as body, json } from '../http.ts'
+import { cuerpo as body, falla, json, responderError } from '../http.ts'
+import { dicho, enIdioma, textos as diccionario } from '../textos/index.ts'
 import { montarNube, nubeAlDia } from './cloudflare.ts'
 import { hayNube, instagram } from './instagram.ts'
 import { limpiezaDeVideos } from './limpieza.ts'
@@ -126,6 +129,15 @@ function ritmoGuardado(r: Partial<Ritmo> | undefined) {
     return RITMO_VERTICAL
   }
 }
+/** Sin fallo: ni el texto ni lo que lo dice en otro idioma. */
+const SIN_FALLO = { error: undefined, clave: undefined, datos: undefined }
+/**
+ * Lo que falló, para guardarlo o contestarlo: su primer renglón y, si las trae, su `clave` y sus `datos`. Van siempre las
+ * tres, para que no quede nada del fallo de antes.
+ */
+const falloDe = (e: unknown) => ({ ...SIN_FALLO, ...errorDe(e), error: primeraLinea(e) })
+/** Una publicación para la interfaz, con su fallo en el idioma de ahora; el de antes, sin `clave`, como se guardó. */
+const enSuIdioma = (p: Publicacion): Publicacion => (p.error ? { ...p, error: enIdioma(p.error, p) } : p)
 const enFecha = (s: string) => new Date(s.replace(' ', 'T')).getTime()
 const pausa = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -159,7 +171,7 @@ export function redes(
   }
   // Si redes.json no se puede leer, no se sigue en blanco: todo saldría como sin programar, y se programaría otra vez lo
   // que ya estaba. Nada se programa ni se guarda (el archivo queda como está) hasta que se arregle y se reinicie.
-  let roto = ''
+  let roto: (Dicho & { texto: string }) | undefined
   // El texto de redes.json al arrancar, para saber si lo leído ya difiere de lo que hay en el disco (`escrito`).
   let enDisco = ''
   try {
@@ -208,16 +220,12 @@ export function redes(
     }
     delete datos.cuentas.tiktok
   } catch (e) {
-    roto = `data/redes/redes.json está dañado (${primeraLinea(e)}). Arréglalo o bórralo y reinicia; mientras, no se programa nada, para no repetir lo que ya estaba.`
-    console.error(roto)
+    roto = dicho('redes', 'redesRoto', primeraLinea(e))
+    console.error(roto.texto)
   }
   // Una subida que se cortó al reiniciar pudo quedar programada o no: no se repite sola, para no duplicarla.
   for (const p of datos.publicaciones)
-    if (p.estado === 'subiendo')
-      Object.assign(p, {
-        estado: 'error',
-        error: 'Se cortó a la mitad: revisa en la red si quedó antes de reintentar.'
-      })
+    if (p.estado === 'subiendo') Object.assign(p, { estado: 'error', ...falloDe(falla(500, 'redes', 'seCorto')) })
 
   // Tu nube de Cloudflare, con el Worker de esta versión.
   void nubeAlDia()
@@ -386,14 +394,14 @@ export function redes(
       const d = destinoDePub(p)
       if (d && publicacion(d, p.ruta) === p) {
         if (p.estado === 'error') sumar(p.cardId)
-      } else if (sinDisco(p)) sinVideo.push(p)
+      } else if (sinDisco(p)) sinVideo.push(enSuIdioma(p))
     }
-    const titulos = new Map(cards().map((c) => [c.id, c.title]))
+    const titulos = new Map(cards().map((c) => [c.id, cardEnPantalla(c).title]))
     return {
       fallos: [...n].map(([cardId, n]) => ({ cardId, titulo: titulos.get(cardId) ?? cardId, n })),
       sinVideo,
       sinSesion: [...sinSesion].map((k) => destinoPublico(k)).filter((d): d is DestinoRed => !!d),
-      ...(roto ? { roto } : {})
+      ...(roto ? { roto: enIdioma(roto.texto, roto) } : {})
     }
   }
 
@@ -688,7 +696,7 @@ export function redes(
       const ps = destinosPara(v.ruta)
         .map((d) => publicacion(d, v.ruta))
         .filter((p): p is Publicacion => !!p)
-      if (ps.length) publicaciones[v.ruta] = ps
+      if (ps.length) publicaciones[v.ruta] = ps.map(enSuIdioma)
       if (otraVersion(v.ruta)) otra.push(v.ruta)
     }
     return {
@@ -716,9 +724,9 @@ export function redes(
 
   /**
    * Pone en la cola de una red un video con su texto, a la hora que le tocó (`enOrden`). Lo que ya estaba en esa red y
-   * falló se cambia por este.
+   * falló se cambia por este. YouTube pide el idioma de la pieza: se decide aquí y se queda.
    */
-  function encolar(card: Card, b: Borrador, d: Destino, cuando: string) {
+  function encolar(card: Card, b: Borrador, d: Destino, cuando: string, video?: VideoHecho) {
     const previa = publicacion(d, b.ruta)
     if (previa) olvidar(previa)
     const tags = unirTags([], b.tags)
@@ -735,6 +743,7 @@ export function redes(
       cuando,
       estado: 'cola',
       t: Date.now(),
+      ...(d.red.id === 'youtube' ? { idioma: previa?.idioma ?? idiomaDeVideo(sessions, video) } : {}),
       ...(previa?.ref ? { ref: previa.ref } : {})
     })
     ;(tanda ??= new Set()).add(h)
@@ -801,11 +810,7 @@ export function redes(
         // Lo que cambió desde que entró en la cola no se sube: su texto era de la otra versión, y puede estar a medio escribir.
         // Lo que ya está en la nube no necesita el archivo: si hay que subirlo otra vez, lo mira el módulo.
         if (!sinDisco(p) && huella(p.ruta) !== p.huella) {
-          Object.assign(p, {
-            estado: 'error',
-            error: 'El video cambió (o ya no está) después de ponerlo en la cola: no se subió.',
-            t: Date.now()
-          })
+          Object.assign(p, { estado: 'error', ...falloDe(falla(409, 'redes', 'videoCambio')), t: Date.now() })
           guardar()
           continue
         }
@@ -823,11 +828,12 @@ export function redes(
             cuando: p.cuando!,
             ref: p.ref,
             reintento,
-            cuenta: d.cuenta?.id
+            cuenta: d.cuenta?.id,
+            idioma: p.idioma
           })
           if (ya) p.cuando = ya.cuando
           p.estado = 'programado'
-          delete p.error
+          Object.assign(p, SIN_FALLO)
           soltarCaptura(p)
           const card = cards().find((c) => c.id === p!.cardId)
           if (card) limpiar(card)
@@ -838,8 +844,7 @@ export function redes(
             sinSesion.add(k)
             rechazo.set(k, Date.now())
           } else {
-            p.estado = 'error'
-            p.error = primeraLinea(e)
+            Object.assign(p, { estado: 'error', ...falloDe(e) })
             capturar(p, e)
           }
         }
@@ -925,10 +930,10 @@ export function redes(
     const p = datos.publicaciones.find((x) => x.estado === 'subiendo')
     if (p) {
       const d = destinoDePub(p)
-      return `Se está subiendo un video a ${d ? nombreDestino(d) : p.red}. Espera a que termine.`
+      return diccionario('redes').subiendo(d ? nombreDestino(d) : p.red)
     }
-    if (textos.escribiendo()) return 'Un agente está escribiendo el texto de un video para redes. Espera a que termine.'
-    if (enGoogle()) return 'Estás iniciando sesión con Google en Edge. Espera a que termine.'
+    if (textos.escribiendo()) return diccionario('redes').escribiendoTexto
+    if (enGoogle()) return diccionario('redes').entrandoConGoogle
     return null
   }
 
@@ -944,6 +949,7 @@ export function redes(
         path.startsWith('/api/redes/facebook/') ||
         /^\/api\/redes\/cuentas\/facebook(\/|$)/.test(path))
     )
+      // texto-fijo: Facebook es solo del creador
       return json(res, 403, { error: 'Facebook es solo del creador de Hermit.' })
 
     // Lo que pide atención, para la barra lateral. También con redes.json dañado: eso es lo primero que hay que ver.
@@ -956,10 +962,10 @@ export function redes(
     const f = /^\/api\/redes\/fallos\/([\w-]+\.png)$/.exec(path)
     if (f && !post) {
       const file = resolve(fallos, f[1])
-      if (!file.startsWith(resolve(fallos) + sep)) return json(res, 403, { error: 'Fuera de la carpeta' })
+      if (!file.startsWith(resolve(fallos) + sep)) return responderError(res, falla(403, 'redes', 'fueraDeLaCarpeta'))
       return servir(req, res, file)
     }
-    if (roto) return json(res, 500, { error: roto })
+    if (roto) return responderError(res, new ErrorConClave(enIdioma(roto.texto, roto), roto))
     // El calendario de cada red conectada, para Opciones → Redes.
     if (path === '/api/redes/calendario' && !post) return json(res, 200, calendario())
 
@@ -1127,11 +1133,11 @@ export function redes(
     // Montar la nube en tu cuenta de Cloudflare, con un token tuyo.
     if (path === '/api/redes/nube' && post) {
       const { token } = await body(req, z.object({ token: z.string().optional() }))
-      if (!token?.trim()) return json(res, 400, { error: 'Pega el token de Cloudflare.' })
+      if (!token?.trim()) return responderError(res, falla(400, 'redes', 'faltaTokenCloudflare'))
       try {
         return json(res, 200, { url: await montarNube(token) })
       } catch (err) {
-        return json(res, 400, { error: primeraLinea(err) })
+        return json(res, 400, falloDe(err))
       }
     }
 
@@ -1142,6 +1148,7 @@ export function redes(
     }
     if (path === '/api/redes/facebook/app' && post) {
       const { id, secreto } = await body(req, z.object({ id: z.string().optional(), secreto: z.string().optional() }))
+      // texto-fijo: Facebook es solo del creador
       if (!id?.trim() || !secreto?.trim()) return json(res, 400, { error: 'Faltan el App ID o el App Secret.' })
       ponerVariable(FB_APP_ID, id.trim())
       ponerVariable(FB_APP_SECRET, secreto.trim())
@@ -1159,7 +1166,7 @@ export function redes(
         seguir()
         return json(res, 200, { ok: true, externo: true, cuenta: r.cuenta, paginas: r.paginas.length })
       } catch (err) {
-        return json(res, 400, { error: primeraLinea(err) })
+        return json(res, 400, falloDe(err))
       }
     }
     // Desconectar la cuenta de Facebook entera: la nube olvida el usuario y todas sus páginas.
@@ -1167,6 +1174,7 @@ export function redes(
       try {
         await desconectarFacebook()
       } catch (err) {
+        // texto-fijo: Facebook es solo del creador
         return json(res, 502, { error: `No pude desconectarla de la nube: ${primeraLinea(err)}` })
       }
       datos.cuentas.facebook = null
@@ -1184,7 +1192,7 @@ export function redes(
     if (path === '/api/redes/cuentas' && post) {
       const { red: rid } = await body(req, z.object({ red: IdDeRed.optional() }))
       const red = REDES.find((x) => x.id === rid)
-      if (!red?.login) return json(res, 400, { error: 'Esa red no admite varias cuentas.' })
+      if (!red?.login) return responderError(res, falla(400, 'redes', 'unaSolaCuenta'))
       const cuenta: Cuenta = { id: `c${datos.tiktok.proxima++}`, nombre: null }
       datos.tiktok.cuentas.push(cuenta)
       guardar()
@@ -1197,10 +1205,12 @@ export function redes(
       // nube; lo que ya salió se queda en el historial. Para volver a tenerla, se reconecta la cuenta de Facebook.
       if (rid === 'facebook') {
         const pagina = datos.facebook.paginas.find((p) => p.id === cid)
+        // texto-fijo: Facebook es solo del creador
         if (!pagina) return json(res, 404, { error: 'Esa página ya no existe.' })
         try {
           await quitarPaginaFacebook(cid)
         } catch (err) {
+          // texto-fijo: Facebook es solo del creador
           return json(res, 502, { error: `No pude quitarla de la nube: ${primeraLinea(err)}` })
         }
         for (const p of [...datos.publicaciones]) {
@@ -1209,6 +1219,7 @@ export function redes(
           else if (p.estado === 'subiendo')
             Object.assign(p, {
               estado: 'error',
+              // texto-fijo: Facebook es solo del creador
               error: 'Se quitó la página mientras se subía: revisa en Facebook si quedó.',
               t: Date.now()
             })
@@ -1218,7 +1229,7 @@ export function redes(
               estado: 'descartado',
               cuando: undefined,
               ref: undefined,
-              error: undefined,
+              ...SIN_FALLO,
               t: Date.now()
             })
           }
@@ -1232,7 +1243,7 @@ export function redes(
       }
       const red = REDES.find((x) => x.id === rid)
       const cuenta = red?.login && datos.tiktok.cuentas.find((c) => c.id === cid)
-      if (!red?.login || !cuenta) return json(res, 404, { error: 'Esa cuenta no existe.' })
+      if (!red?.login || !cuenta) return responderError(res, falla(404, 'redes', 'cuentaNoExiste'))
       const k = `tiktok:${cuenta.id}`
       // Lo que nunca llegó a la red se olvida; lo que se estaba subiendo queda en error (pudo llegar); lo demás, historial.
       for (const p of [...datos.publicaciones]) {
@@ -1241,7 +1252,7 @@ export function redes(
         else if (p.estado === 'subiendo')
           Object.assign(p, {
             estado: 'error',
-            error: 'Se quitó la cuenta mientras se subía: revisa en TikTok si quedó.',
+            ...falloDe(falla(500, 'redes', 'cuentaQuitada')),
             t: Date.now()
           })
       }
@@ -1266,7 +1277,7 @@ export function redes(
         datos.cuentas[red.id] = cuenta
         if (!cuenta) delete datos.fotos[red.id]
       } catch (err) {
-        return json(res, 400, { error: primeraLinea(err) })
+        return json(res, 400, falloDe(err))
       }
       guardar()
       seguir()
@@ -1324,7 +1335,7 @@ export function redes(
 
     const e = /^\/api\/redes\/estilos\/([\w-]+)$/.exec(path)
     const card = e && cards().find((c) => c.id === e[1])
-    if (e && !card) return json(res, 404, { error: 'No existe ese estilo' })
+    if (e && !card) return responderError(res, falla(404, 'redes', 'estiloNoExiste'))
     if (card && !post)
       return json(res, 200, {
         ajustes: ajustes(card.id),
@@ -1365,8 +1376,9 @@ export function redes(
         })
       )
       const destino = destinoDePeticion(dk)
-      if (dk && !destino) return json(res, 404, { error: 'Ese destino no existe.' })
+      if (dk && !destino) return responderError(res, falla(404, 'redes', 'destinoNoExiste'))
       if (esPostsPost && !destino?.cuenta)
+        // texto-fijo: Facebook es solo del creador
         return json(res, 400, { error: 'El ritmo de posts solo existe en las páginas de Facebook.' })
       try {
         const ritmo = validarRitmo(
@@ -1379,15 +1391,13 @@ export function redes(
         )
         // YouTube no tiene cupo para tanto: la API admite ~6 subidas al día y cada Short es una.
         if (destino?.red.id === 'youtube' && ritmo.porDia > SUBIDAS_POR_DIA)
-          return json(res, 400, {
-            error: `YouTube admite unas ${SUBIDAS_POR_DIA} subidas al día (su API tiene cupo diario). Baja «por día» o pon «cada N días».`
-          })
+          return responderError(res, falla(400, 'redes', 'cupoYoutube', SUBIDAS_POR_DIA))
         if (esPostsPost && destino?.cuenta) destino.cuenta.ritmoPosts = ritmo
         else if (destino?.cuenta) destino.cuenta.ritmo = ritmo
         else if (destino) datos.ritmos[destino.red.id] = ritmo
         else datos.ritmo = ritmo
       } catch (err) {
-        return json(res, 400, { error: primeraLinea(err) })
+        return json(res, 400, falloDe(err))
       }
       guardar()
       return json(res, 200, estadoRitmo(destino, esPostsPost === true))
@@ -1396,7 +1406,7 @@ export function redes(
     if (path === '/api/redes/reacomodar' && post) {
       const { d: dk } = await body(req, z.object({ d: z.string().optional() }))
       const destino = destinoDePeticion(dk)
-      if (dk && !destino) return json(res, 404, { error: 'Ese destino no existe.' })
+      if (dk && !destino) return responderError(res, falla(404, 'redes', 'destinoNoExiste'))
       const { cambios } = reacomodo(destino)
       for (const { p, cuando } of cambios) Object.assign(p, { cuando, estado: 'cola', t: Date.now() })
       guardar()
@@ -1423,10 +1433,10 @@ export function redes(
         })
       )
       const card = cards().find((c) => c.id === cardId)
-      if (!card) return json(res, 404, { error: 'No existe ese estilo' })
+      if (!card) return responderError(res, falla(404, 'redes', 'estiloNoExiste'))
       const todos = destinos()
-      if (!todos.length) return json(res, 400, { error: 'Conecta una red en Opciones antes de programar.' })
-      const validas = new Set(videosDe(card, sessions).map((v) => v.ruta))
+      if (!todos.length) return responderError(res, falla(400, 'redes', 'sinRedes'))
+      const validas = new Map(videosDe(card, sessions).map((v) => [v.ruta, v]))
       const buenos = borradores.filter((b) => validas.has(b.ruta) && b.texto.trim())
       // La forma decide a qué destinos va cada video: el cuadrado solo a Facebook; el horizontal a ninguno.
       const formasDeB = new Map<string, FormaVideo | null>()
@@ -1444,7 +1454,7 @@ export function redes(
           const previa = publicacion(d, b.ruta)
           return !previa || previa.estado === 'error'
         })
-        for (const { b, cuando } of enOrden(d, faltan)) encolar(card, b, d, cuando)
+        for (const { b, cuando } of enOrden(d, faltan)) encolar(card, b, d, cuando, validas.get(b.ruta))
       }
       guardar()
       seguir()
@@ -1491,13 +1501,13 @@ export function redes(
             return h ? datos.publicaciones.find((x) => x.red === red && deLaCuenta(x) && x.huella === h) : undefined
           })()
       if (q[1] === 'deshacer') {
-        if (p?.estado !== 'descartado') return json(res, 404, { error: 'Ese video no está descartado' })
+        if (p?.estado !== 'descartado') return responderError(res, falla(404, 'redes', 'noDescartado'))
         olvidar(p)
         guardar()
         return json(res, 200, { ok: true })
       }
       if (!p || (p.estado !== 'error' && p.estado !== 'cola') || quitando.has(p))
-        return json(res, 404, { error: 'Ese video no está en la cola ni falló' })
+        return responderError(res, falla(404, 'redes', 'noEnCola'))
       if (q[1] === 'quitar') {
         // Lo que ya llegó a la red se quita también de ahí antes de olvidar su `ref`. Si no se puede, se queda para reintentarlo.
         const modulo = REDES.find((x) => x.id === p.red)!
@@ -1506,14 +1516,14 @@ export function redes(
           try {
             await modulo.quitar(p.ref)
           } catch (err) {
-            return json(res, 502, { error: `No pude quitarlo de ${modulo.nombre}: ${primeraLinea(err)}` })
+            return responderError(res, falla(502, 'redes', 'noSeQuito', modulo.nombre, primeraLinea(err)))
           } finally {
             quitando.delete(p)
           }
         }
         // Sin hora, para que su hueco quede libre.
         soltarCaptura(p)
-        Object.assign(p, { estado: 'descartado', cuando: undefined, ref: undefined, error: undefined, t: Date.now() })
+        Object.assign(p, { estado: 'descartado', cuando: undefined, ref: undefined, ...SIN_FALLO, t: Date.now() })
       } else {
         const d = destinoDePub(p)
         // La cuenta pudo quitarse: reintentarla la dejaría en una cola que ya no existe.
@@ -1522,8 +1532,8 @@ export function redes(
           !datos.tiktok.cuentas.some((c) => c.id === d.cuenta!.id) &&
           !(p.red === 'facebook' && datos.facebook.paginas.some((c) => c.id === d.cuenta!.id))
         )
-          return json(res, 404, { error: 'Esa cuenta ya no existe.' })
-        Object.assign(p, { estado: 'cola', cuando: d ? hueco(d) : undefined, error: undefined, t: Date.now() })
+          return responderError(res, falla(404, 'redes', 'cuentaYaNoExiste'))
+        Object.assign(p, { estado: 'cola', cuando: d ? hueco(d) : undefined, ...SIN_FALLO, t: Date.now() })
         ;(tanda ??= new Set()).add(p.huella)
       }
       guardar()

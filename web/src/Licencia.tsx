@@ -5,12 +5,13 @@ import { api } from './api'
 import { Confirm } from './Confirm'
 import { Dialogo } from './Dialogo'
 import { recordado, recordar } from './recordado'
+import { rico, useIdioma, useTextos } from './idioma'
 import './Licencia.css'
-import { IDIOMA } from '../../shared/idioma'
+import { idioma } from '../../shared/idioma'
 
-const dinero = (n: number) => `$${n.toLocaleString(IDIOMA)}`
+const dinero = (n: number) => `$${n.toLocaleString(idioma())}`
 const fecha = (iso?: string) =>
-  iso ? new Date(iso).toLocaleDateString(IDIOMA, { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+  iso ? new Date(iso).toLocaleDateString(idioma(), { day: 'numeric', month: 'long', year: 'numeric' }) : ''
 /** La página de Hermit: ahí se apoya, y tiene los términos y el aviso de privacidad. */
 const PAGINA = 'https://myhermit.vercel.app'
 /** Cada cuántos inicios sale el recordatorio a quien no apoya. */
@@ -19,6 +20,14 @@ const INICIOS = 'hermit:inicios'
 
 /** Si la clave quita el recordatorio: un apoyo vigente o un lugar gratis de por vida (de cuando Hermit se vendía). */
 const apoya = (l?: Licencia) => !!l?.activa && l.plan !== 'cuenta'
+/** «**Te llegó a tu correo**…»: las negritas de los textos. */
+const negrita = { b: (x: ReactNode) => <b>{x}</b> }
+/** Un enlace a la página de Hermit dentro de un texto. */
+const enlace = (ruta: string) => (x: ReactNode) => (
+  <a href={`${PAGINA}/${ruta}`} target="_blank" rel="noreferrer">
+    {x}
+  </a>
+)
 const apoyar = () => window.open(`${PAGINA}/#apoyo`, '_blank')
 
 /**
@@ -26,6 +35,7 @@ const apoyar = () => window.open(`${PAGINA}/#apoyo`, '_blank')
  * bloquear nada: «Recordarme más tarde» vuelve a contar desde cero. Un inicio es una ventana nueva (`sessionStorage`).
  */
 export function Recordatorio() {
+  const t = useTextos('opciones').apoyo
   const [licencia, setLicencia] = useState<Licencia>()
   const [abierto, setAbierto] = useState(false)
   const [clave, setClave] = useState(false)
@@ -50,7 +60,7 @@ export function Recordatorio() {
 
   if (!abierto || !licencia) return null
   return (
-    <Dialogo titulo="Apoya a Hermit" clase="licencia-caja" onCerrar={luego}>
+    <Dialogo titulo={t.recordatorio} clase="licencia-caja" onCerrar={luego}>
       {clave ? (
         <Clave
           licencia={licencia}
@@ -59,19 +69,16 @@ export function Recordatorio() {
         />
       ) : (
         <>
-          <Cabeza titulo="Hermit es gratis">
-            La hace una sola persona. Si te sirve, <b>apóyala al mes</b>: quien apoya recibe lo nuevo antes y decide qué
-            sale primero. Mira lo que viene en myhermit.vercel.app.
-          </Cabeza>
+          <Cabeza titulo={t.esGratis}>{rico(t.porQue, negrita)}</Cabeza>
           <div className="licencia-pie">
             <button className="primary" autoFocus onClick={() => (apoyar(), luego())}>
-              Apoyar
+              {t.apoyar}
             </button>
             <button className="ghost" onClick={() => setClave(true)}>
-              Ya apoyo
+              {t.yaApoyo}
             </button>
             <button className="ghost" onClick={luego}>
-              Recordarme más tarde
+              {t.luego}
             </button>
           </div>
         </>
@@ -92,23 +99,22 @@ function Clave({
   onCambio(l: Licencia): void
   onVolver(): void
 }) {
+  const t = useTextos('opciones').clave
   const [clave, setClave] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState('')
+  /** La clave es buena pero no vale ahora: se dice en el idioma de cada momento. */
+  const [noVale, setNoVale] = useState<'sinConfirmar' | 'yaTermino' | null>(null)
 
   async function usarClave(e: FormEvent) {
     e.preventDefault()
     if (ocupado) return
     setOcupado(true)
     setError('')
+    setNoVale(null)
     try {
       const l = await api<Licencia>('/api/licencia/clave', { clave })
-      if (!l.activa)
-        setError(
-          l.estado === 'pending'
-            ? 'Todavía no se confirma el pago de esa clave.'
-            : 'Ese apoyo ya terminó. Puedes renovarlo en myhermit.vercel.app.'
-        )
+      if (!l.activa) setNoVale(l.estado === 'pending' ? 'sinConfirmar' : 'yaTermino')
       onCambio(l)
     } catch (e) {
       setError(mensaje(e))
@@ -119,22 +125,22 @@ function Clave({
 
   return (
     <>
-      <Cabeza titulo="Escribe tu clave">
+      <Cabeza titulo={t.titulo}>
         {aviso ?? (
           <>
-            <b>Te llegó a tu correo</b> al apoyar en myhermit.vercel.app, en «Tu clave de Hermit» (si no lo ves, revisa
-            spam o promociones).
-            {licencia.plan === 'cuenta' && ' Tu cuenta de la comunidad se queda: es la misma con tu correo.'}
+            {rico(t.llego, negrita)}
+            {licencia.plan === 'cuenta' && ` ${t.seQuedaTuCuenta}`}
           </>
         )}
       </Cabeza>
       <form onSubmit={usarClave}>
         <div className="licencia-campos">
           <label>
-            Tu clave
+            {t.tuClave}
             <input
               className="mono"
               autoFocus
+              // texto-fijo: la forma de una clave, igual en todos los idiomas
               placeholder="HERMIT-XXXX-XXXX-XXXX-XXXX"
               value={clave}
               onChange={(e) => setClave(e.target.value)}
@@ -142,17 +148,15 @@ function Clave({
               spellCheck={false}
             />
           </label>
-          <span className="muted small">
-            Sirve en dos computadoras a la vez. Si ya la usas en otra, también está en sus Opciones.
-          </span>
-          {error && <p className="bad small">{error}</p>}
+          <span className="muted small">{t.sirveEnDos}</span>
+          {(error || noVale) && <p className="bad small">{error || (noVale && t[noVale])}</p>}
         </div>
         <div className="licencia-pie">
           <button className="primary" disabled={ocupado || !clave.trim()}>
-            {ocupado ? 'Revisando…' : 'Usar clave'}
+            {ocupado ? t.revisando : t.usar}
           </button>
           <button type="button" className="ghost" onClick={onVolver}>
-            Volver
+            {t.volver}
           </button>
         </div>
         <Privacidad />
@@ -163,6 +167,7 @@ function Clave({
 
 /** La cuenta gratis, para entrar a la comunidad (`Comunidad.tsx`). */
 export function Unirse({ onListo }: { onListo(): void }) {
+  const t = useTextos('opciones').unirse
   const [email, setEmail] = useState('')
   const [acepto, setAcepto] = useState(false)
   const [ocupado, setOcupado] = useState(false)
@@ -191,12 +196,7 @@ export function Unirse({ onListo }: { onListo(): void }) {
       <div className="licencia-caja licencia-unirse">
         <Clave
           licencia={enviada}
-          aviso={
-            <>
-              <b>Te la mandamos a {email.trim()}</b>, en «Tu cuenta de Hermit» (si no lo ves, revisa spam o
-              promociones).
-            </>
-          }
+          aviso={rico(t.enviada, { ...negrita, correo: () => email.trim() })}
           onCambio={(l) => l.activa && onListo()}
           onVolver={() => setEnviada(undefined)}
         />
@@ -205,29 +205,20 @@ export function Unirse({ onListo }: { onListo(): void }) {
 
   return (
     <div className="licencia-caja licencia-unirse">
-      <Cabeza titulo="Entra a la comunidad">
-        Mira qué hace la gente con Hermit y cómo, y enseña lo tuyo. Crea tu cuenta gratis con tu correo: ahí te llega tu
-        clave.
-      </Cabeza>
+      <Cabeza titulo={t.titulo}>{t.intro}</Cabeza>
       <form onSubmit={unirse}>
         <label>
-          Tu correo
+          {t.correo}
           <input type="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
         </label>
         <label className="licencia-acepto">
           <input type="checkbox" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} />
-          <span>
-            Soy mayor de 18 años y acepto los{' '}
-            <a href={`${PAGINA}/terminos`} target="_blank" rel="noreferrer">
-              términos y condiciones
-            </a>
-            .
-          </span>
+          <span>{rico(t.acepto, { terminos: enlace('terminos') })}</span>
         </label>
         {error && <p className="bad small">{error}</p>}
         <div className="licencia-pie">
           <button className="primary" disabled={ocupado || !email.trim() || !acepto}>
-            {ocupado ? 'Creando…' : 'Crear mi cuenta'}
+            {ocupado ? t.creando : t.crear}
           </button>
         </div>
         <Privacidad />
@@ -237,17 +228,9 @@ export function Unirse({ onListo }: { onListo(): void }) {
 }
 
 function Privacidad() {
+  const t = useTextos('opciones').unirse
   // Quién es el responsable, su domicilio y su correo están en el aviso completo: aquí no se enseñan.
-  return (
-    <span className="muted small licencia-privacidad">
-      Tu correo, tu clave y un identificador de esta computadora solo sirven para tu cuenta, tu apoyo y darte soporte;
-      nunca para publicidad. Todo en el{' '}
-      <a href={`${PAGINA}/privacidad`} target="_blank" rel="noreferrer">
-        aviso de privacidad
-      </a>
-      .
-    </span>
-  )
+  return <span className="muted small licencia-privacidad">{rico(t.privacidad, { aviso: enlace('privacidad') })}</span>
 }
 
 function Cabeza({ titulo, children }: { titulo: string; children: ReactNode }) {
@@ -264,6 +247,10 @@ function Cabeza({ titulo, children }: { titulo: string; children: ReactNode }) {
 
 /** En Opciones: el apoyo (o la cuenta gratis, o el lugar gratis), el próximo cobro, la clave, renovar (un año pagado de una vez) y cancelar. */
 export function SuscripcionOpciones() {
+  const opciones = useTextos('opciones')
+  const base = useTextos('base')
+  const t = opciones.apoyo
+  const ahora = useIdioma()
   const [l, setL] = useState<Licencia>()
   const [error, setError] = useState('')
   const [cancelando, setCancelando] = useState(false)
@@ -271,13 +258,14 @@ export function SuscripcionOpciones() {
   const [clave, setClave] = useState(false)
 
   useEffect(() => {
+    // Su error viene del servidor: al cambiar de idioma se pide otra vez.
     api<Licencia>('/api/licencia?fresco').then(setL, (e) => setError(e.message))
-  }, [])
+  }, [ahora])
 
   if (!l)
     return (
       <div className="fila">
-        <span className="muted small">{error || 'Mirando…'}</span>
+        <span className="muted small">{error || opciones.mirando}</span>
       </div>
     )
   // Un año pagado de una vez: el pago del siguiente.
@@ -286,25 +274,31 @@ export function SuscripcionOpciones() {
       (r) => window.open(r.enlace, '_blank'),
       (e) => setError(e.message)
     )
-  const cada = l.plan === 'anual' ? 'al año' : 'al mes'
   const pagado = l.plan === 'mensual' || l.plan === 'anual'
-  const titulo = `${l.plan === 'gratis' ? 'Gratis de por vida' : pagado ? `Apoyo ${l.plan}` : 'Sin apoyo'}${l.fundador ? ' · Fundador' : ''}`
+  const plan = l.plan === 'gratis' || l.plan === 'mensual' || l.plan === 'anual' ? t.planes[l.plan] : t.planes.ninguno
+  const titulo = l.fundador ? t.fundador(plan) : plan
+  const hasta = fecha(l.pagadaHasta)
+  const pago = l.monto ? (l.plan === 'anual' ? t.alAnio : t.alMes)(dinero(l.monto)) : t.activo
   const resumen =
     l.plan === 'gratis'
       ? l.activa
-        ? 'De las primeras personas: no te sale el recordatorio'
-        : 'Sin acceso'
+        ? t.deLasPrimeras
+        : t.sinAcceso
       : !pagado
         ? l.plan === 'cuenta'
-          ? 'Tienes tu cuenta gratis de la comunidad'
-          : 'Hermit es gratis: si te sirve, apóyala'
+          ? t.conCuenta
+          : t.siTeSirve
         : l.estado === 'authorized'
-          ? `${l.monto ? `${dinero(l.monto)} ${cada}` : 'Activo'}${l.pagadaHasta ? ` · próximo cobro el ${fecha(l.pagadaHasta)}` : ''}`
+          ? l.pagadaHasta
+            ? t.proximoCobro(pago, hasta)
+            : pago
           : l.estado === 'pagado' && l.activa
-            ? `Pagado hasta el ${fecha(l.pagadaHasta)} · no se renueva solo`
+            ? t.pagadoHasta(hasta)
             : l.activa
-              ? `Cancelado: vale hasta el ${fecha(l.pagadaHasta)}${l.folio ? ` · folio ${l.folio}` : ''}`
-              : 'Terminó'
+              ? l.folio
+                ? t.canceladoConFolio(hasta, l.folio)
+                : t.cancelado(hasta)
+              : t.termino
   return (
     <div className="item">
       <div className="fila">
@@ -315,24 +309,24 @@ export function SuscripcionOpciones() {
         {/* Pagado de una vez: se renueva con la misma clave, también cuando ya se acabó. */}
         {l.estado === 'pagado' && (
           <button className={apoya(l) ? 'ghost small' : 'primary small'} onClick={renovar}>
-            Renovar
+            {t.renovar}
           </button>
         )}
         {!apoya(l) && (
           <>
             {l.estado !== 'pagado' && (
               <button className="primary small" onClick={apoyar}>
-                Apoyar
+                {t.apoyar}
               </button>
             )}
             <button className="ghost small" onClick={() => setClave(true)}>
-              Ya apoyo
+              {t.yaApoyo}
             </button>
           </>
         )}
         {l.estado === 'authorized' && (
           <button className="ghost small" onClick={() => setCancelando(true)}>
-            Cancelar apoyo
+            {t.cancelar}
           </button>
         )}
       </div>
@@ -348,24 +342,18 @@ export function SuscripcionOpciones() {
                   .then(() => (setCopiada(true), setTimeout(() => setCopiada(false), 1500)))
               }
             >
-              {copiada ? 'Copiada' : 'Copiar'}
+              {copiada ? t.copiada : base.copiar}
             </button>
           </div>
-          <p className="muted small">Tu clave: con ella entras desde otra computadora (dos a la vez).</p>
+          <p className="muted small">{t.tuClaveSirve}</p>
           <p className="muted small">
-            <a href={`${PAGINA}/terminos`} target="_blank" rel="noreferrer">
-              Términos y condiciones
-            </a>{' '}
-            ·{' '}
-            <a href={`${PAGINA}/privacidad`} target="_blank" rel="noreferrer">
-              Aviso de privacidad
-            </a>
+            {enlace('terminos')(t.terminos)} · {enlace('privacidad')(t.privacidad)}
           </p>
           {(error || l.error) && <p className="bad small">{error || l.error}</p>}
         </div>
       )}
       {clave && (
-        <Dialogo titulo="Tu clave" clase="licencia-caja" onCerrar={() => setClave(false)}>
+        <Dialogo titulo={opciones.clave.tuClave} clase="licencia-caja" onCerrar={() => setClave(false)}>
           <Clave
             licencia={l}
             onCambio={(n) => (setL(n), apoya(n) && setClave(false))}
@@ -375,14 +363,13 @@ export function SuscripcionOpciones() {
       )}
       {cancelando && (
         <Confirm
-          title="¿Cancelar tu apoyo?"
-          action="Cancelar apoyo"
+          title={t.preguntaCancelar}
+          action={t.cancelar}
           danger
           onConfirm={() => api<Licencia>('/api/licencia/cancelar', {}).then(setL)}
           onClose={() => setCancelando(false)}
         >
-          Dejamos de cobrarte desde ahora, sin penalización. Hermit sigue siendo gratis; lo que ya pagaste vale hasta el{' '}
-          {fecha(l.pagadaHasta)}. Te damos un folio de la cancelación.
+          {t.alCancelar(hasta)}
         </Confirm>
       )}
     </div>

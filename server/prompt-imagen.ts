@@ -4,6 +4,7 @@
  * `flow(…)`; la lista de modelos la lee en cada pedido, porque el catálogo cambia mientras el servidor corre.
  */
 import type { Model } from '../shared/types.ts'
+import { falla } from './http.ts'
 import { redactar } from './redactar.ts'
 
 /** Lo que se le pide al agente de «Prompt» en el estudio de Imágenes: un solo pedido para el generador, nada más. */
@@ -13,8 +14,7 @@ const PROMPT_IMAGEN =
 /** `preparar` del estudio de Imágenes. `modelos`: el catálogo de ese momento (`catalogo.modelos()`). */
 export function prepararPrompt(modelos: () => Model[]) {
   return async function preparar(id: string, descripcion: string, formato: string, cwd: string) {
-    if (!modelos().some((m) => m.id === id))
-      throw new Error('Ese modelo ya no está. Elige otro en «Prompt» o usa tu descripción tal cual.')
+    if (!modelos().some((m) => m.id === id)) throw falla(409, 'imagenes', 'modeloYaNoEsta')
     const respuesta = await redactar(
       id,
       cwd,
@@ -28,10 +28,7 @@ export function prepararPrompt(modelos: () => Model[]) {
         (JSON.parse(/\{[\s\S]*\}/.exec(respuesta)?.[0] ?? 'null') as { prompt?: unknown })?.prompt ?? ''
       ).trim()
     } catch {}
-    if (!texto || texto.length > 4000)
-      throw new Error(
-        'El agente no devolvió un prompt de hasta 4000 letras. Vuelve a intentarlo o usa tu descripción tal cual.'
-      )
+    if (!texto || texto.length > 4000) throw falla(502, 'imagenes', 'sinPrompt')
     return { texto, uso: { model: id } }
   }
 }

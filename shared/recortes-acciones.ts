@@ -95,6 +95,7 @@ import {
 } from './efectos.ts'
 import { SEGUNDOS_VIDEO } from './imagen-video.ts'
 import type { ParamsAnim } from './subtitulos.ts'
+import { es } from './textos/editor/es.ts'
 
 export { fuentesDelDoc }
 
@@ -1461,7 +1462,7 @@ export function aplicarAccionTimeline(estado: EstadoTimelineMutable, accion: Acc
       const salen = ANIMACIONES_CLIP.filter((a) => a.id !== id && tiene(ajuste, a.id) && !tiene(nuevo, a.id))
       return emitir(
         nuevo !== ajuste,
-        `Animación en ${accion.clipId}: ${id}${cambio.quitar ? ' quitada' : ''}${salen.length ? ` (sale ${salen.map((a) => a.nombre).join(', ')}, que choca con ella)` : ''}`
+        `Animación en ${accion.clipId}: ${id}${cambio.quitar ? ' quitada' : ''}${salen.length ? ` (sale ${salen.map((a) => es.animacionesClip[a.id]).join(', ')}, que choca con ella)` : ''}`
       )
     }
 

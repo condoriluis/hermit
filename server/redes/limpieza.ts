@@ -6,6 +6,7 @@ import { esDeVideo, type Card, type VideoHecho } from '../../shared/types.ts'
 import { carpetaDeVideo, folderOf, SE_ESCRIBE, seEscribe } from '../carpetas.ts'
 import { videosPorPartes } from '../piezas.ts'
 import type { Sessions } from '../sessions.ts'
+import { textos } from '../textos/index.ts'
 
 /**
  * El espacio que se libera de los videos que ya salieron: borra de su carpeta lo que se rehace solo, nunca el video
@@ -77,7 +78,7 @@ export function limpiezaDeVideos<D>({
   }
   /** Por qué no se puede mover ese video, si algo trabaja en su carpeta. */
   function enUso(ruta: string): string | undefined {
-    if (agenteEn(ruta)) return 'un agente trabaja en su carpeta'
+    if (agenteEn(ruta)) return textos('redes').agenteEnCarpeta
     if (seEscribe(carpetaDeVideo(ruta), escribiendo())) return SE_ESCRIBE
   }
   async function liberar(card: Card) {

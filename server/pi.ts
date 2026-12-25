@@ -1,5 +1,5 @@
 import { entornoAgente, llavesPrestables, llavesPrestadas, prestarLlaves } from './acceso.ts'
-import { mensaje } from '../shared/errores.ts'
+import { errorDe } from '../shared/errores.ts'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
@@ -8,8 +8,10 @@ import type { AgentEvent, Model, Tokens } from '../shared/types.ts'
 import { IMAGE_TYPES, type Adaptador, type AgentOptions, type SkillRef } from './agent.ts'
 import { comandoAgente } from './agentes.ts'
 import { cuentaConVentana } from './cuenta-ventana.ts'
-import { conEstudio, conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
+import { conEstudio, conSkill, instrucciones, mcpHermit } from './instrucciones.ts'
 import { matarArbol } from './rpc-lineas.ts'
+import { aviso, delProveedor, fallaAgente, type Motivo, motivo } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * Pi (`@earendil-works/pi-coding-agent`), en modo RPC (`pi --mode rpc`), como en T3 Code: un proceso por hilo que habla
@@ -122,7 +124,7 @@ const CERO: Tokens = { input: 0, output: 0, cacheRead: 0 }
 class Rpc {
   readonly proc: ChildProcessWithoutNullStreams
   private n = 0
-  private esperas = new Map<string, (r: { success: boolean; data?: any; error?: string }) => void>()
+  private esperas = new Map<string, (r: { success: boolean; data?: any; error?: string | Error }) => void>()
   private resto = ''
   errores = ''
 
@@ -131,11 +133,11 @@ class Rpc {
     cwd: string,
     env: NodeJS.ProcessEnv,
     oir: (e: any) => void,
-    /** Se cerró, o no llegó a arrancar: `motivo` lo dice. */
-    alCerrar: (motivo: string) => void
+    /** Se cerró, o no llegó a arrancar: `porque` lo dice. */
+    alCerrar: (porque: Error) => void
   ) {
     const c = comandoAgente('pi')
-    if (!c) throw new Error('Pi aún no está descargado.')
+    if (!c) throw fallaAgente('sinDescargar', 'Pi')
     this.proc = spawn(c.command, [...c.args, '--mode', 'rpc', ...args], { cwd, env, windowsHide: true, stdio: 'pipe' })
     this.proc.stdout.setEncoding('utf8')
     // Solo en `\n`: readline también parte en U+2028 y U+2029, que llegan dentro del texto (T3 Code).
@@ -159,16 +161,18 @@ class Rpc {
     })
     this.proc.stderr.setEncoding('utf8')
     this.proc.stderr.on('data', (d: string) => (this.errores = (this.errores + d).slice(-2000)))
-    const seFue = (error: string, motivo: string) => {
+    const seFue = (error: Error, porque: Error) => {
       for (const ok of this.esperas.values()) ok({ success: false, error })
       this.esperas.clear()
-      alCerrar(motivo)
+      alCerrar(porque)
     }
-    this.proc.on('exit', (code) => seFue('Se cerró Pi.', `Pi se cerró (código ${code}).`))
+    this.proc.on('exit', (code) =>
+      seFue(fallaAgente('seCerro', 'Pi'), fallaAgente('seCerroConCodigo', 'Pi', String(code), ''))
+    )
     // Con `pid` sí arrancó, y el error es de otra cosa: si se cierra, lo dice `exit`.
     this.proc.on('error', (e) => {
-      const motivo = `Pi no pudo arrancar: ${e.message}`
-      if (!this.proc.pid) seFue(motivo, motivo)
+      const porque = fallaAgente('noPudoArrancar', 'Pi', e.message)
+      if (!this.proc.pid) seFue(porque, porque)
     })
     this.proc.stdin.on('error', () => {})
   }
@@ -177,12 +181,13 @@ class Rpc {
     const id = `hermit-${++this.n}`
     return new Promise((ok, mal) => {
       const reloj = espera
-        ? setTimeout(() => (this.esperas.delete(id), mal(new Error(`Pi no contestó a tiempo (${type}).`))), espera)
+        ? setTimeout(() => (this.esperas.delete(id), mal(fallaAgente('noContestoA', 'Pi', type))), espera)
         : undefined
       this.esperas.set(id, (r) => {
         clearTimeout(reloj)
         if (r.success) ok(r.data)
-        else mal(new Error(r.error ?? `Pi no pudo (${type}).`))
+        else
+          mal(r.error == null ? fallaAgente('piNoPudo', type) : r.error instanceof Error ? r.error : new Error(r.error))
       })
       this.proc.stdin.write(JSON.stringify({ id, type, ...datos }) + '\n')
     })
@@ -196,6 +201,14 @@ class Rpc {
     matarArbol(this.proc)
   }
 }
+
+/** Por qué Pi le vuelve a preguntar al modelo. */
+const porqueReintenta = (error: string) =>
+  /\b503\b|high demand|overloaded/i.test(error)
+    ? 'piSaturado'
+    : /\b429\b|rate.?limit|quota/i.test(error)
+      ? 'piLimite'
+      : 'piSinModelo'
 
 export function startPi(opts: AgentOptions): Adaptador {
   const emit = (e: AgentEvent) => opts.onEvent(e)
@@ -212,10 +225,10 @@ export function startPi(opts: AgentOptions): Adaptador {
   let numMensaje = 0
   let usado = 0
 
-  const terminar = (ok: boolean, error?: string) => {
+  const terminar = (ok: boolean, malo?: Motivo) => {
     if (!busy) return
     busy = false
-    emit({ t: 'turn_end', at: Date.now(), ok, error, tokens, ...(costo ? { costUsd: costo } : {}) })
+    emit({ t: 'turn_end', at: Date.now(), ok, error: undefined, ...malo, tokens, ...(costo ? { costUsd: costo } : {}) })
     tokens = CERO
     costo = 0
     errorTurno = undefined
@@ -271,21 +284,20 @@ export function startPi(opts: AgentOptions): Adaptador {
         emit({ t: 'tool_update', id: e.toolCallId, done: true, error: !!e.isError, output: textoDe(e.result) })
         return
       case 'auto_retry_start':
-        emit({
-          t: 'info',
-          text: `${/\b503\b|high demand|overloaded/i.test(e.errorMessage ?? '') ? 'El modelo está saturado' : /\b429\b|rate.?limit|quota/i.test(e.errorMessage ?? '') ? 'El modelo llegó a su límite por ahora' : 'Pi no pudo hablar con el modelo'}; lo intenta otra vez (${e.attempt} de ${e.maxAttempts}).`
-        })
+        emit({ t: 'info', ...aviso(porqueReintenta(e.errorMessage ?? ''), e.attempt, e.maxAttempts) })
         return
       case 'compaction_end':
         if (compactando) {
           compactando = false
-          terminar(!e.aborted && !e.errorMessage, e.errorMessage)
-        } else if (!e.aborted && !e.errorMessage)
-          emit({ t: 'info', text: 'Pi resumió lo antiguo del chat para seguir.' })
+          terminar(!e.aborted && !e.errorMessage, delProveedor(e.errorMessage))
+        } else if (!e.aborted && !e.errorMessage) emit({ t: 'info', ...aviso('resumio', 'Pi') })
         return
       case 'agent_settled':
         if (!compactando)
-          terminar(!errorTurno && !e.aborted && !detenido, detenido || e.aborted ? 'lo detuviste' : errorTurno)
+          terminar(
+            !errorTurno && !e.aborted && !detenido,
+            detenido || e.aborted ? motivo('detenido') : delProveedor(errorTurno)
+          )
         return
       case 'extension_ui_request':
         // Las extensiones que piden confirmar algo: sí, como los permisos de los demás agentes. Lo que pide elegir o
@@ -306,11 +318,11 @@ export function startPi(opts: AgentOptions): Adaptador {
     '--extension',
     extension(),
     '--append-system-prompt',
-    conEstudio(INSTRUCCIONES, opts.estudio),
+    conEstudio(instrucciones(), opts.estudio),
     ...(opts.resume ? ['--session', opts.resume] : [])
   ]
   const env = { ...entornoAgente('pi'), HERMIT_MCP: JSON.stringify(mcpHermit(opts.lote, opts.hilo)) }
-  rpc = new Rpc(args, opts.cwd, env, oir, (motivo) => {
+  rpc = new Rpc(args, opts.cwd, env, oir, (porque) => {
     const habia = busy
     if (busy) {
       busy = false
@@ -318,7 +330,7 @@ export function startPi(opts: AgentOptions): Adaptador {
         t: 'turn_end',
         at: Date.now(),
         ok: false,
-        error: detenido ? 'lo detuviste' : motivo,
+        ...(detenido ? motivo('detenido') : errorDe(porque)),
         caida: !detenido
       })
     }
@@ -326,7 +338,7 @@ export function startPi(opts: AgentOptions): Adaptador {
       cerrado
         ? undefined
         : {
-            error: `${motivo}${rpc.errores ? ` ${rpc.errores.trim().split('\n').pop()}` : ''}`,
+            error: `${porque.message}${rpc.errores ? ` ${rpc.errores.trim().split('\n').pop()}` : ''}`,
             turno: habia
           }
     )
@@ -370,7 +382,7 @@ export function startPi(opts: AgentOptions): Adaptador {
       if (r?.disposition === 'handled') terminar(true)
     } catch (e) {
       busy = true
-      terminar(false, mensaje(e))
+      terminar(false, errorDe(e))
     }
   }
 
@@ -381,7 +393,7 @@ export function startPi(opts: AgentOptions): Adaptador {
         void mandar(conSkill(text, skill), images)
       } catch (e) {
         busy = true
-        terminar(false, mensaje(e))
+        terminar(false, errorDe(e))
       }
     },
     // `streamingBehavior: 'steer'`, en `mandar`: antes de su siguiente llamada al modelo.
@@ -396,7 +408,7 @@ export function startPi(opts: AgentOptions): Adaptador {
         .then(() => rpc.orden('compact', {}, 0))
         .catch((e) => {
           compactando = false
-          terminar(false, mensaje(e))
+          terminar(false, errorDe(e))
         })
     },
     async interrupt() {
@@ -446,7 +458,9 @@ interface ModeloPi {
 export function precioPi(m: ModeloPi) {
   const { input = 0, output = 0 } = m.cost ?? {}
   if (input || output) return `$${input} / $${output}`
-  return /free/i.test(m.id) || m.provider === 'google' || m.provider === 'opencode' ? undefined : 'precio desconocido'
+  return /free/i.test(m.id) || m.provider === 'google' || m.provider === 'opencode'
+    ? undefined
+    : textos('agentes').precioDesconocido
 }
 
 /** Los niveles de pensamiento de un modelo de Pi: los que su mapa no anula (`xhigh` y `max`, solo si los mapea). */
@@ -468,7 +482,10 @@ export async function modelosPi(): Promise<Model[]> {
       label: `Pi · ${m.name ?? m.id} (${m.provider})`,
       efforts: niveles(m),
       defaultEffort: niveles(m).includes('high') ? 'high' : undefined,
-      precio: precioPi(m)
+      // Se lee cada vez: la lista se guarda, y en medio puede cambiar el idioma.
+      get precio() {
+        return precioPi(m)
+      }
     }))
   } catch {
     return []

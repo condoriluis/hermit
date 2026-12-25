@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
 import { api } from './api'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
+import { textos } from './textos/index.ts'
 
 /**
  * El micrófono del compositor (`server/dictado.ts`): graba solo al pulsarlo, hasta un minuto, y lo que dices entra al
@@ -65,6 +67,7 @@ export function Dictado({
   onFin(): void
   onActivo?(activo: boolean): void
 }) {
+  const t = useTextos('composer').dictado
   const puede = useDisponible()
   const [estado, setEstado] = useState<Estado>('quieto')
   const [error, setError] = useState('')
@@ -136,7 +139,7 @@ export function Dictado({
     setEstado('preparando')
     try {
       if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined')
-        throw new Error('Este navegador no deja grabar audio.')
+        throw new Error(textos('composer').dictado.sinGrabar)
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       const r = recursos.current
       if (!r.vivo) return void stream.getTracks().forEach((t) => t.stop())
@@ -184,18 +187,17 @@ export function Dictado({
             terminar()
           }
         } catch {
-          setError('No se pudo leer lo que contestó el dictado.')
+          setError(textos('composer').dictado.sinLeer)
           terminar()
           socket.close()
         }
       }
       socket.onclose = () => {
-        if (r.vivo && !cierreEsperado)
-          setError('Se cortó el dictado. Si acabas de actualizar Hermit, reinicia el backend.')
+        if (r.vivo && !cierreEsperado) setError(textos('composer').dictado.cortado)
         terminar()
       }
       socket.onerror = () => {
-        if (r.vivo) setError('No se pudo conectar el dictado.')
+        if (r.vivo) setError(textos('composer').dictado.sinConectar)
         terminar()
         socket.close()
       }
@@ -222,7 +224,7 @@ export function Dictado({
         }, 8000)
       }
       r.reloj = setTimeout(() => {
-        if (r.vivo) setError('El dictado tardó demasiado en conectarse.')
+        if (r.vivo) setError(textos('composer').dictado.tardo)
         terminar()
         socket.close()
       }, 12_000)
@@ -231,8 +233,8 @@ export function Dictado({
       setEstado('quieto')
       setError(
         e instanceof DOMException && e.name === 'NotAllowedError'
-          ? 'Deja que Hermit use el micrófono para dictar.'
-          : mensaje(e, 'No se pudo abrir el micrófono.')
+          ? textos('composer').dictado.permiso
+          : mensaje(e, textos('composer').dictado.sinMicrofono)
       )
     } finally {
       pendiente.current = false
@@ -245,11 +247,7 @@ export function Dictado({
     <div className="dictado">
       {estado !== 'quieto' && (
         <span className="muted small" role="status">
-          {grabando
-            ? 'Escuchando · tu voz va a Deepgram'
-            : estado === 'preparando'
-              ? 'Abriendo el micrófono…'
-              : 'Pasando a texto…'}
+          {grabando ? t.escuchando : estado === 'preparando' ? t.abriendo : t.pasando}
         </span>
       )}
       {error && (
@@ -260,14 +258,10 @@ export function Dictado({
       <button
         type="button"
         className={`dictado-boton ${estado}`}
-        aria-label={grabando ? 'Terminar el dictado' : 'Dictar el mensaje'}
+        aria-label={grabando ? t.terminar : t.dictar}
         aria-pressed={grabando}
         disabled={estado === 'transcribiendo' || estado === 'preparando'}
-        title={
-          grabando
-            ? 'Terminar el dictado'
-            : 'Dictar (hasta un minuto). Tu voz se manda a Deepgram para pasarla a texto; no se guarda.'
-        }
+        title={grabando ? t.terminar : t.dictarAyuda}
         onClick={() => (grabando ? recursos.current.grabador?.stop() : void iniciar())}
       >
         {grabando ? (

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { type TestContext, test } from 'node:test'
 import type { SnapshotEdicion } from '../../shared/editor-clips.ts'
+import type { ponerIdioma } from '../../shared/idioma.ts'
 import type { guardarAlCerrar } from './guardado.ts'
 import type { DatosRecortes, useRecortes } from './recortes-datos.ts'
 import { componentes } from './react-de-prueba.ts'
@@ -53,6 +54,7 @@ async function app(t: TestContext) {
   const m = await componentes<{
     useRecortes: typeof useRecortes
     guardarAlCerrar: typeof guardarAlCerrar
+    ponerIdioma: typeof ponerIdioma
     toast: {
       agregar(tipo: string, titulo: string, o?: { descripcion?: string; duracion?: number }): string
       quitar(id: string): void
@@ -61,6 +63,7 @@ async function app(t: TestContext) {
     `export { useRecortes } from './recortes-datos'
      export { guardarAlCerrar } from './guardado'
      export { toast } from './Toast'
+     export { ponerIdioma } from '../../shared/idioma'
      export const pagina = ${++paginas}`,
     /^\.\/Iconos$/
   )
@@ -151,6 +154,7 @@ async function app(t: TestContext) {
     avisos,
     escribir,
     guardarAlCerrar: m.guardarAlCerrar,
+    ponerIdioma: m.ponerIdioma,
     rec: () => {
       assert.ok(rec)
       return rec
@@ -568,4 +572,37 @@ test('cerrar Hermit con un servidor que no contesta: a los 3 s dice qué falta; 
   await a.pasar(1)
   assert.deepEqual(dicho.faltan, ['Lo último de «mi uno»'])
   await contestar()
+})
+
+test('cambiar de idioma con cambios sin guardar no pierde nada, y se guarda una sola vez', async (t) => {
+  const a = await app(t)
+  await a.abrir('uno')
+  a.rec().mutar(poner(3))
+  await a.ver()
+  a.ponerIdioma('en')
+  await a.ver()
+  assert.deepEqual([a.rec().audios[0].en, a.rec().estadoGuardado, a.enviados.length], [3, 'pendiente', 0])
+  await a.pasar(750)
+  await a.pasar(5000)
+  assert.deepEqual([a.mandado(), a.en('uno'), a.rec().estadoGuardado], [[['uno', 3]], 3, 'guardado'])
+})
+
+test('en inglés, lo que no se pudo guardar al irse dice el nombre del video como lo escribió la persona', async (t) => {
+  const a = await app(t)
+  a.ponerIdioma('en')
+  await a.abrir('uno')
+  a.servidor.antes = () => Response.json({ error: 'sin disco' }, { status: 500 })
+  a.rec().mutar(poner(3))
+  await a.ver()
+  a.irse()
+  await a.pasar(5000)
+  assert.deepEqual(
+    a.avisos.map((x) => [x.titulo, x.descripcion]),
+    [
+      [
+        'The latest changes to “mi uno” weren’t saved',
+        'sin disco They aren’t lost: Hermit will try again when it reconnects or when you reopen it.'
+      ]
+    ]
+  )
 })

@@ -6,6 +6,7 @@
  * del deshacer vale lo del otro: volver atrás no se lleva lo que él cambió. Sin React ni disco.
  */
 import { NOMBRES_EFECTO, normalizarEfectos } from './efectos.ts'
+import { textos } from './textos/index.ts'
 import {
   type AjusteClip,
   calcularPosiciones,
@@ -68,7 +69,7 @@ const deAnclada = comparador((x: SubtituloItem) => {
   return s?.ancla ? { id: s.id, ancla: s.ancla, color: s.color, fila: s.fila } : s
 })
 
-/** Los dos cambiaron `que`: `true` si vale lo del otro (en una foto del deshacer) y no lo de la persona. */
+/** Los dos cambiaron `que` (cómo se llama, en el idioma de ahora): `true` si vale lo del otro (en una foto del deshacer) y no lo de la persona. */
 type Choque = (que: string) => boolean
 
 /** De un elemento, el que queda: el de quien lo cambió o, si lo cambiaron los dos, el que diga `choca`. */
@@ -145,9 +146,10 @@ function juntarLista<T extends { id: string; ref?: boolean }>(
   return juntarOrden(Object.keys(b), Object.keys(m), Object.keys(s)).orden.flatMap((id) => quedan[id] ?? [])
 }
 
-const citar = (t: string) => {
+/** Lo que escribió la persona, en un renglón y sin pasar de 40 letras. Las comillas las pone la frase. */
+const corto = (t: string) => {
   const linea = t.replace(/\s+/g, ' ').trim()
-  return `«${linea.length > 40 ? `${linea.slice(0, 39)}…` : linea}»`
+  return linea.length > 40 ? `${linea.slice(0, 39)}…` : linea
 }
 
 function juntarVoces(
@@ -158,7 +160,9 @@ function juntarVoces(
 ): SnapshotEdicion['voces'] {
   if (!base || !mio || !suyo) return suyo
   return {
-    personajes: porClave(base.personajes, mio.personajes, suyo.personajes, estable, (n) => choca(`la voz de «${n}»`)),
+    personajes: porClave(base.personajes, mio.personajes, suyo.personajes, estable, (n) =>
+      choca(textos('linea').vozPersonaje(n))
+    ),
     // Desde el Editor no se añaden ni se quitan líneas ni escenas (`vocesAGuardar`): las que hay son las del archivo.
     escenas: Object.fromEntries(
       Object.entries(suyo.escenas).map(([clip, lineas]) => [
@@ -168,7 +172,7 @@ function juntarVoces(
               const mia = mio.escenas[clip][i]
               return (
                 deTres(base.escenas[clip]?.[i], mia, suya, estable, () =>
-                  choca(`la línea de voz ${citar(mia.texto)}`)
+                  choca(textos('linea').lineaVoz(corto(mia.texto)))
                 ) ?? suya
               )
             })
@@ -186,13 +190,14 @@ function juntarUna(
   clips: ClipRecorte[] | undefined,
   choca: Choque
 ): EdicionConFuentes {
+  const t = textos('linea')
   const suyos = { ...suyo.ajustes }
   /** Una copia de partir un clip que cambiaron los dos, hecha por aquel cuyo cambio no queda: se va con ese cambio. */
   const sinCopia = new Map<string, string>()
   const nombreDe = (id: string) => {
     const f = [...(mio.fuentes ?? []), ...(suyo.fuentes ?? [])].find((x) => x.id === id)
     const { fuente } = mio.ajustes[id] ?? suyos[id] ?? {}
-    return `el clip ${citar(f?.nombre ?? (fuente ? `${fuente} copia` : id))}`
+    return t.clip(corto(f?.nombre ?? (fuente ? t.copia(fuente) : id)))
   }
   const ajustes = porClave(base.ajustes, mio.ajustes, suyos, deClip, (id) => {
     const valeSuyo = choca(nombreDe(id))
@@ -222,7 +227,7 @@ function juntarUna(
     // Sin orden guardado, los clips van como están.
     const [b, m, s] = [base, mio, suyo].map((x) => (x.orden.length ? x.orden : Object.keys(x.ajustes)))
     const junto = juntarOrden(b, m, s)
-    orden = junto.choca && choca('el orden de los clips') ? juntarOrden(b, s, m).orden : junto.orden
+    orden = junto.choca && choca(t.ordenClips) ? juntarOrden(b, s, m).orden : junto.orden
   }
   // Lo que alguno quitó de la línea sale; el clip que sigue, no: sin su lugar, iría al final.
   orden = orden.filter((id) => ajustes[id] || !(base.ajustes[id] || mio.ajustes[id] || suyos[id]))
@@ -240,7 +245,7 @@ function juntarUna(
     enSuFuente(mio.subtitulos),
     enSuFuente(suyo.subtitulos),
     clips ? deAnclada : deSubtitulo,
-    (x) => choca(`el subtítulo ${citar(x.texto)}`)
+    (x) => choca(t.subtitulo(corto(x.texto)))
   )
   if (clips) {
     const enLinea = fuentes ? fuentesDelDoc(clips, { clips: ajustes, fuentes }) : clips
@@ -264,29 +269,25 @@ function juntarUna(
     mio.audioPistas,
     suyo.audioPistas,
     (x) => estable(normalizarAudioPistas({ 0: x })),
-    () => choca('una fila de audio')
+    () => choca(t.filaAudio)
   )
   const junta: TodosLosCampos = {
     ajustes,
     orden,
-    audios: juntarLista(base.audios, mio.audios, suyo.audios, deAudio, (x) => choca(`el audio ${citar(x.nombre)}`)),
-    textos: juntarLista(base.textos, mio.textos, suyo.textos, deTexto, (x) => choca(`el texto ${citar(x.texto)}`)),
+    audios: juntarLista(base.audios, mio.audios, suyo.audios, deAudio, (x) => choca(t.audio(corto(x.nombre)))),
+    textos: juntarLista(base.textos, mio.textos, suyo.textos, deTexto, (x) => choca(t.texto(corto(x.texto)))),
     imagenes: juntarLista(base.imagenes, mio.imagenes, suyo.imagenes, deImagen, (x) =>
-      choca(`la imagen ${citar(x.nombre ?? x.src.slice(x.src.lastIndexOf('/') + 1))}`)
+      choca(t.imagen(corto(x.nombre ?? x.src.slice(x.src.lastIndexOf('/') + 1))))
     ),
     efectos: juntarLista(base.efectos, mio.efectos, suyo.efectos, deEfecto, (x) =>
-      choca(`el efecto ${citar(NOMBRES_EFECTO[x.tipo])}`)
+      choca(t.efecto(corto(NOMBRES_EFECTO[x.tipo])))
     ),
     subtitulos,
-    subEstilo: ajuste(
-      'subEstilo',
-      (subEstilo) => normalizarEstiloSubtitulo({ subEstilo }),
-      'el estilo de los subtítulos'
-    ),
-    formato: ajuste('formato', (x) => x, 'el formato'),
-    exportar: ajuste('exportar', (exportar) => normalizarExport({ exportar }), 'los ajustes de exportar'),
-    pistaVideo: ajuste('pistaVideo', normalizarEstadoPista, 'la pista de video'),
-    pistaAudio: ajuste('pistaAudio', normalizarEstadoPista, 'la pista de audio'),
+    subEstilo: ajuste('subEstilo', (subEstilo) => normalizarEstiloSubtitulo({ subEstilo }), t.estiloSubtitulos),
+    formato: ajuste('formato', (x) => x, t.formato),
+    exportar: ajuste('exportar', (exportar) => normalizarExport({ exportar }), t.exportar),
+    pistaVideo: ajuste('pistaVideo', normalizarEstadoPista, t.pistaVideo),
+    pistaAudio: ajuste('pistaAudio', normalizarEstadoPista, t.pistaAudio),
     audioPistas: Object.keys(audioPistas).length ? audioPistas : undefined,
     voces: juntarVoces(base.voces, mio.voces, suyo.voces, choca),
     fuentes
@@ -363,7 +364,7 @@ function conIdsLibres(
  * fotos del deshacer, donde lo que cambiaron los dos queda como lo dejó el otro: deshacer quita solo pasos de la persona. `base`: lo último que las dos tenían en común.
  * `clips`: las fuentes de la línea que leyó `suya`; `conAnclas`, si sus subtítulos van con su clip (un proyecto de clips).
  * Devuelve las mismas ediciones juntadas, los `clips` (con el id nuevo del que tomó otro) y lo que cambiaron los dos en
- * la que se ve.
+ * la que se ve, dicho en el idioma de ahora: es para enseñarlo, no para comparar.
  */
 export function juntarEdiciones(
   base: EdicionConFuentes,

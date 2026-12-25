@@ -5,9 +5,10 @@ import { join, resolve } from 'node:path'
 import { mensaje } from '../../shared/errores.ts'
 import { calcularPosiciones, subtitulosDeClips } from '../../shared/recortes.ts'
 import { guardar } from '../disco.ts'
-import { json } from '../http.ts'
+import { ErrorHttp, falla, json, responderError } from '../http.ts'
 import { rutaPython } from '../medios.ts'
 import { BANDERAS } from '../requisitos.ts'
+import { errorDePython } from '../textos/exportar/de-python.ts'
 import { leerDocumento } from './proyecto.ts'
 import { leerVoces, transcripcionesDe } from './voz.ts'
 
@@ -26,14 +27,13 @@ export function subtitulosDelEditor({
   const subtitular = join(app, 'skills', 'video-base', 'scripts', 'subtitular.py')
 
   async function autoSubtitulos(res: ServerResponse, proyecto: string): Promise<boolean> {
-    if (trabajaEnPieza(proyecto))
-      return (json(res, 409, { error: 'El hilo está editando el vídeo ahora mismo.' }), true)
+    if (trabajaEnPieza(proyecto)) return responderError(res, falla(409, 'exportar', 'hiloEditando'))
     // «Auto» (Spec 15.E): lo que se dice en cada clip que se ve, en su segundo de salida de la línea guardada, con la
     // regla del export. Lo ya oído (`revision/transcripcion-clips.json`) no se vuelve a transcribir; las escenas con
     // voz generada van con su guion. Solo los clips que faltan pasan por `subtitular.py`, uno por uno.
     const { modo, clipsBase, doc } = await leerDocumento(proyecto)
     if (!clipsBase.some((c) => c.tipo !== 'imagen'))
-      return (json(res, 404, { error: 'No encontré vídeo o clips para transcribir.' }), true)
+      return responderError(res, falla(404, 'exportar', 'nadaQueTranscribir'))
     const voces =
       modo === 'clips'
         ? leerVoces(
@@ -52,7 +52,7 @@ export function subtitulosDelEditor({
       const fuentesJson = join(revDir, 'subs-fuentes.json')
       guardar(fuentesJson, JSON.stringify(faltan.map((f) => ({ id: f.nombre, ruta: resolve(proyecto, f.ruta) }))))
       const python = rutaPython()
-      const resSub = await new Promise<{ ok: true; idioma?: string } | { ok: false; error: string }>((resolveProc) => {
+      const resSub = await new Promise<{ idioma?: string } | ErrorHttp>((resolveProc) => {
         const proc = spawn(python, [...BANDERAS, subtitular, '--en', proyecto, '--fuentes', fuentesJson], {
           cwd: app,
           windowsHide: true
@@ -67,26 +67,24 @@ export function subtitulosDelEditor({
         })
         proc.on('close', (code) => {
           if (code !== 0) {
-            const msg =
-              (err || out).trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 320) ||
-              `Error al transcribir (código ${code ?? -1})`
-            return resolveProc({ ok: false, error: msg })
+            const dijo = (err || out).trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 320)
+            return resolveProc(dijo ? errorDePython(500, dijo) : falla(500, 'exportar', 'transcribirFallo', code ?? -1))
           }
           try {
             const parsed = JSON.parse(out.trim().split(/\r?\n/).filter(Boolean).pop() ?? '{}')
-            resolveProc({ ok: true, idioma: typeof parsed.idioma === 'string' ? parsed.idioma : undefined })
+            resolveProc({ idioma: typeof parsed.idioma === 'string' ? parsed.idioma : undefined })
           } catch (e) {
-            resolveProc({ ok: false, error: `Respuesta inválida al transcribir: ${mensaje(e)}` })
+            resolveProc(falla(500, 'exportar', 'transcribirRespuesta', mensaje(e)))
           }
         })
-        proc.on('error', (e) => resolveProc({ ok: false, error: String(e) }))
+        proc.on('error', (e) => resolveProc(new ErrorHttp(500, String(e))))
       })
-      if (!resSub.ok) return (json(res, 500, { error: resSub.error }), true)
+      if (resSub instanceof ErrorHttp) return responderError(res, resSub)
       idioma = resSub.idioma
       ;({ trans, faltan } = await transcripcionesDe(proyecto, deLaLinea, voces))
     }
     const subtitulos = subtitulosDeClips(pos, trans)
-    if (!subtitulos.length) return (json(res, 422, { error: 'No se detectó voz audible para subtitular.' }), true)
+    if (!subtitulos.length) return responderError(res, falla(422, 'exportar', 'nadieHabla'))
     return (json(res, 200, { ok: true, ...(idioma ? { idioma } : {}), subtitulos }), true)
   }
 

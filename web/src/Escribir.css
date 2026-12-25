@@ -29,14 +29,16 @@
 .esc-miniatura.subiendo img { opacity: 0.45; }
 @keyframes esc-subiendo { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 
-.esc-pie { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+/* Lo que no cabe baja a otra fila; cancelar y publicar bajan juntos, a la derecha. */
+.esc-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.esc-fin { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
 .esc-adjuntar { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 9px; border-radius: 999px; color: var(--muted); font-size: var(--texto-13); font-weight: 600; white-space: nowrap; transition: color 0.15s, background 0.15s; }
 .esc-adjuntar:hover, .esc-adjuntar.on { background: var(--line); color: var(--text); }
 .esc.soltando .esc-adjuntar { color: var(--accent); }
-.esc-pista, .esc-error { flex: 1; min-width: 0; font-size: var(--texto-12); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.esc-pista { opacity: 0; transition: opacity 0.2s; }
+.esc-pista { flex: 1; min-width: 0; font-size: var(--texto-12); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity 0.2s; }
 .esc:focus-within .esc-pista { opacity: 1; }
-.esc-error { color: var(--bad); }
+/* Entero, en su propia fila encima de los botones: a su lado no le queda ancho. */
+.esc-error { order: -1; flex: 1 1 100%; min-width: 0; font-size: var(--texto-12); color: var(--bad); overflow-wrap: anywhere; }
 .esc-cancelar { height: 32px; padding: 0 12px; border-radius: 999px; color: var(--muted); font-size: var(--texto-13); font-weight: 600; transition: color 0.15s, background 0.15s; }
 .esc-cancelar:hover { background: var(--panel-2); color: var(--text); }
 .esc-listo { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 18px; border-radius: 999px; background: var(--accent); color: var(--on-solid); font-size: var(--texto-14); font-weight: 700; white-space: nowrap; transition: background 0.15s, transform 0.15s, box-shadow 0.15s; }

@@ -24,7 +24,8 @@ import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
-import { after, before, mock, type TestContext, test } from 'node:test'
+import { after, afterEach, before, mock, type TestContext, test } from 'node:test'
+import { ponerIdioma } from '../shared/idioma.ts'
 import { fechaRitmo, RITMO_YOUTUBE } from '../shared/ritmo.ts'
 import type { Card, Publicacion, ServerPush, SessionMeta, VideoHecho } from '../shared/types.ts'
 import { huella } from './disco.ts'
@@ -53,6 +54,8 @@ after(() => {
   delete process.env.HERMIT_NUBE
   rmSync(llaves, { recursive: true, force: true })
 })
+
+afterEach(() => ponerIdioma('es-419'))
 
 /** Lo que contestan la nube y YouTube; cada prueba cambia lo suyo. */
 function mundo() {
@@ -171,6 +174,20 @@ async function arrancar(t: TestContext, { m = mundo(), datos, app, cards = [], h
     for (const fn of vueltas) fn()
   }
   return { dir, m, archivo, avisos, pedir, marcas, reposo, tras, leer, vuelta }
+}
+
+/**
+ * Espera a que no quede nada abierto ni un programa en marcha: Instagram y Facebook pasan el video por ffmpeg, y tras
+ * programar se mira su carpeta. `reposo` no los espera, y Windows no deja borrar una carpeta con un archivo en uso.
+ */
+async function enCalma() {
+  const limite = Date.now() + 30_000
+  for (let quietas = 0; quietas < 30; ) {
+    const enUso = process.getActiveResourcesInfo().filter((r) => /^(FS|CloseReq|Process)/.test(r))
+    assert.ok(Date.now() < limite, `sigue en marcha: ${enUso.join(', ')}`)
+    quietas = enUso.length ? 0 : quietas + 1
+    await (enUso.length ? new Promise((ok) => setTimeout(ok, 5)) : new Promise((ok) => setImmediate(ok)))
+  }
 }
 
 const dentroDe = (ms: number) => fechaRitmo(new Date(Date.now() + ms))
@@ -377,7 +394,7 @@ test('un video fallido que se borra del disco cambia lo que pide atención, y se
 /** Un estilo con un video terminado ayer y, en su carpeta, lo que se rehace solo (`partes`). */
 function estiloConVideo(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'hermit-redes-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }))
   const cwd = join(dir, 'videos')
   const out = join(cwd, 'uno', 'out')
   const partes = join(out, 'partes')
@@ -414,6 +431,17 @@ test('cuando todo lo de una carpeta ya salió se borra lo que se rehace solo, y 
   assert.ok(!existsSync(partes), 'no se liberó el espacio')
   assert.ok(existsSync(video))
   assert.equal(r.leer().publicaciones[0].estado, 'programado')
+})
+
+test('lo que falló en un estilo se avisa con su título en el idioma de la app', async (t) => {
+  const { dir, video, card } = estiloConVideo(t)
+  const pub = publicacion({ ruta: video, huella: huella(video), estado: 'error', error: 'Falló' })
+  const suya = { ...card, en: { title: 'Style' } } as Card
+  const r = await arrancar(t, { app: dir, cards: [suya], datos: { publicaciones: [pub] } })
+  const fallos = async () => (await r.pedir('/api/redes/aviso')).datos.fallos
+  assert.deepEqual(await fallos(), [{ cardId: 'estilo', titulo: 'Estilo', n: 1 }])
+  ponerIdioma('en')
+  assert.deepEqual(await fallos(), [{ cardId: 'estilo', titulo: 'Style', n: 1 }])
 })
 
 /** Guarda lo que las redes dejan para después de arrancar: la prueba dice cuándo pasa el minuto. */
@@ -497,4 +525,236 @@ test('la forma sale de la cabecera, sin lanzar ffprobe: cada video, a las redes 
   const m = await r.marcas([video, cuadrado, horizontal].map((ruta) => ({ ruta, t: 1 }) as VideoHecho))
   assert.deepEqual(m?.verticales, [video, cuadrado])
   assert.deepEqual(m?.cuadradas, [cuadrado])
+})
+
+test('un fallo guardado con su clave se lee en el idioma de ahora; uno de antes, sin ella, como se guardó', async (t) => {
+  const { dir, video, hacer, card } = estiloConVideo(t)
+  const otro = hacer('final-2.mp4', '90x162')
+  const sinRepetir = 'Se cortó a la mitad: revisa en la red si quedó antes de reintentar.'
+  const fallo = (cambios: Partial<Publicacion>) => publicacion({ estado: 'error', ...cambios })
+  const r = await arrancar(t, {
+    app: dir,
+    cards: [card],
+    datos: {
+      publicaciones: [
+        // Se corta al arrancar: el fallo se guarda ahora, con su clave.
+        publicacion({ ruta: video, huella: huella(video), estado: 'subiendo', ref: 'r1' }),
+        fallo({ ruta: otro, huella: huella(otro), ref: 'r2', error: sinRepetir }),
+        fallo({ huella: 'h3', ref: 'r3', error: 'Instagram: no', clave: 'redes.instagramDijo', datos: ['no'] }),
+        fallo({ huella: 'h4', ref: 'r4', error: 'De otra versión', clave: 'redes.laQueNoExiste' })
+      ]
+    }
+  })
+  const leidos = async () => {
+    const m = await r.marcas([video, otro].map((ruta) => ({ ruta, t: 1 }) as VideoHecho))
+    const { datos } = await r.pedir('/api/redes/aviso')
+    return [
+      ...[video, otro].map((ruta) => m?.publicaciones[ruta][0].error),
+      ...datos.sinVideo.map((p: Publicacion) => p.error)
+    ]
+  }
+  const enEspanol = [sinRepetir, sinRepetir, 'Instagram: no', 'De otra versión']
+  assert.deepEqual(await leidos(), enEspanol)
+  await r.pedir('/api/redes')
+  assert.equal(r.leer().publicaciones[0].clave, 'redes.seCorto')
+  ponerIdioma('en')
+  assert.deepEqual(await leidos(), [
+    'The upload was cut off halfway. Check the site to see whether it went through before you retry.',
+    sinRepetir,
+    'Instagram: no',
+    'De otra versión'
+  ])
+  ponerIdioma('es-419')
+  assert.deepEqual(await leidos(), enEspanol)
+})
+
+test('lo que falla en la nube se guarda con su clave, y al reintentarlo no queda nada del fallo', async (t) => {
+  const r = await arrancar(t, { datos: { publicaciones: [publicacion()] } })
+  const dicho = { clave: 'redes.instagramNoProceso', datos: ['ERROR'] }
+  r.m.enNube = [{ ref: 'r1', estado: 'error', error: 'Instagram no pudo procesar el video: ERROR', ...dicho }]
+  await r.tras(r.vuelta)
+  const [p] = r.leer().publicaciones
+  assert.deepEqual([p.clave, p.datos], [dicho.clave, dicho.datos])
+  ponerIdioma('en')
+  assert.equal(
+    (await r.pedir('/api/redes/aviso')).datos.sinVideo[0].error,
+    'Instagram couldn’t process the video: ERROR'
+  )
+  // La nube lo toma otra vez: ni el texto, ni la clave, ni los datos.
+  r.m.enNube = []
+  await r.pedir('/api/redes/reintentar', { ruta: '', red: 'instagram', ref: 'r1' })
+  await r.reposo()
+  const [otra] = r.leer().publicaciones
+  assert.equal(otra.estado, 'programado')
+  assert.deepEqual([otra.error, otra.clave, otra.datos], [undefined, undefined, undefined])
+})
+
+test('con redes.json dañado, el aviso y la respuesta van en el idioma de ahora', async (t) => {
+  const app = mkdtempSync(join(tmpdir(), 'hermit-redes-'))
+  t.after(() => rmSync(app, { recursive: true, force: true }))
+  mkdirSync(join(app, 'data', 'redes'), { recursive: true })
+  writeFileSync(join(app, 'data', 'redes', 'redes.json'), '{')
+  t.mock.method(console, 'error', () => {})
+  const r = await arrancar(t, { app })
+  assert.match((await r.pedir('/api/redes/aviso')).datos.roto, /^data\/redes\/redes\.json está dañado/)
+  ponerIdioma('en')
+  assert.match((await r.pedir('/api/redes/aviso')).datos.roto, /^data\/redes\/redes\.json is damaged/)
+  const { status, datos } = await r.pedir('/api/redes')
+  assert.equal(status, 500)
+  assert.match(datos.error, /^data\/redes\/redes\.json is damaged/)
+  assert.equal(datos.clave, 'redes.redesRoto')
+})
+
+/** Una nube de mentira con el código de `nube/src/index.ts` y un R2 en memoria; Instagram contesta lo que diga `instagram`. */
+async function nubeDeVerdad(t: TestContext, instagram: (url: string) => Response) {
+  Object.assign(crypto.subtle, {
+    timingSafeEqual: (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b))
+  })
+  const ruta = '../nube/src/index.ts'
+  const worker = (
+    (await import(ruta)) as { default: Record<'fetch' | 'scheduled', (x: unknown, env: object) => Promise<Response>> }
+  ).default
+  const objetos = new Map<string, { valor: string; customMetadata?: object }>()
+  const leer = (key: string) => {
+    const o = objetos.get(key)
+    return o ? { key, customMetadata: o.customMetadata, json: async () => JSON.parse(o.valor) } : null
+  }
+  const VIDEOS = {
+    get: async (key: string) => leer(key),
+    head: async (key: string) => leer(key),
+    put: async (key: string, valor: string, extra: { customMetadata?: object } = {}) => {
+      objetos.set(key, { valor, ...extra })
+    },
+    delete: async (keys: string | string[]) => {
+      for (const key of [keys].flat()) objetos.delete(key)
+    },
+    list: async ({ prefix }: { prefix: string }) => ({
+      objects: [...objetos.keys()].filter((k) => k.startsWith(prefix)).map(leer)
+    })
+  }
+  const env = { VIDEOS, SECRETO: 's', ORIGEN: 'https://nube.prueba' }
+  t.mock.method(globalThis, 'fetch', async (url: string | URL) => instagram(String(url)))
+  const pedir = async (metodo: string, camino: string, cuerpo?: object, secreto = 's') => {
+    const r = await worker.fetch(
+      new Request(`https://nube.prueba${camino}`, {
+        method: metodo,
+        headers: { authorization: `Bearer ${secreto}` },
+        body: cuerpo && JSON.stringify(cuerpo)
+      }),
+      env
+    )
+    return { status: r.status, datos: await r.json() }
+  }
+  return { VIDEOS, pedir, cron: () => worker.scheduled(undefined, env) }
+}
+
+test('la nube manda su error en español, como siempre, y al lado su clave y sus datos', async (t) => {
+  const contesta = { token: () => Response.json({ error: { message: 'Invalid token' } }, { status: 400 }) }
+  const n = await nubeDeVerdad(t, () => contesta.token())
+  assert.deepEqual(await n.pedir('GET', '/cuenta', undefined, 'otro'), {
+    status: 401,
+    datos: { error: 'No', clave: 'redes.nubeNo' }
+  })
+  assert.deepEqual(await n.pedir('GET', '/nada'), {
+    status: 404,
+    datos: { error: 'No existe', clave: 'redes.nubeNoExiste' }
+  })
+  assert.deepEqual(await n.pedir('PUT', '/token', { token: 'x' }), {
+    status: 400,
+    datos: {
+      error: 'Instagram no aceptó ese token (Instagram: Invalid token). Cópialo entero, sin espacios.',
+      clave: 'redes.instagramDijoToken',
+      datos: ['Invalid token']
+    }
+  })
+  contesta.token = () => new Response('', { status: 400 })
+  assert.deepEqual((await n.pedir('PUT', '/token', { token: 'x' })).datos, {
+    error: 'Instagram no aceptó ese token (Instagram: respondió 400). Cópialo entero, sin espacios.',
+    clave: 'redes.instagramRespondioToken',
+    datos: [400]
+  })
+  // El cron, sin token: el video queda en error, con su clave guardada.
+  const ref = '00000000-0000-4000-8000-000000000001'
+  await n.VIDEOS.put(`videos/${ref}.mp4`, '')
+  await n.pedir('PUT', `/publicaciones/${ref}`, { caption: 'Hola', cuando: Date.now() })
+  await n.cron()
+  const [item] = (await n.pedir('GET', '/publicaciones')).datos
+  assert.equal(item.error, 'Falta el token de Instagram: pégalo en Hermit, en ⚙ Opciones → Redes.')
+  assert.equal(item.clave, 'redes.nubeSinToken')
+})
+
+test('por qué no se renovó el token viaja con su clave', async (t) => {
+  const n = await nubeDeVerdad(t, (url) =>
+    url.includes('refresh_access_token')
+      ? Response.json({ error: { message: 'Expired' } }, { status: 400 })
+      : Response.json({ user_id: '1', username: 'prueba' })
+  )
+  await n.VIDEOS.put('privado/token.json', JSON.stringify({ token: 'x', renovado: 0 }))
+  const { datos } = await n.pedir('GET', '/cuenta')
+  assert.equal(datos.renovacion, 'Instagram no renovó el token: Expired')
+  assert.deepEqual(datos.renovacionDicho, { clave: 'redes.renovarDijo', datos: ['Expired'] })
+})
+
+test('un Short guarda el idioma de su pieza al programarlo, y sale con él aunque su hilo se borre antes', async (t) => {
+  const { cwd, video, card } = estiloConVideo(t)
+  const m = mundo()
+  m.canal = 'Canal'
+  // Sin el permiso de programar, el Short espera en la cola.
+  m.permiso = false
+  // Cada vez, en su propia carpeta de datos: la cola de la anterior aún puede escribir en la suya.
+  const programar = async (idioma?: 'en') => {
+    const hilo = { id: 'h', cardId: 'estilo', cwd, carpeta: 'uno', createdAt: 1, idioma } as SessionMeta
+    const r = await arrancar(t, {
+      m,
+      cards: [card],
+      hilos: [hilo],
+      datos: {
+        cuentas: { youtube: 'Canal', facebook: 'Persona' },
+        facebook: { paginas: [{ id: 'p1', nombre: 'Página uno' }] }
+      }
+    })
+    await r.pedir('/api/redes/programar', { cardId: 'estilo', borradores: [{ ruta: video, texto: 'Texto', tags: [] }] })
+    await enCalma()
+    return r.leer().publicaciones as Publicacion[]
+  }
+  const guardadas = await programar('en')
+  const de = (red: string) => guardadas.find((p) => p.red === red)
+  assert.deepEqual([de('youtube')?.estado, de('youtube')?.idioma], ['cola', 'en'])
+  // A las demás redes no les dice nada: guardan lo de siempre.
+  for (const red of ['instagram', 'facebook']) assert.ok(de(red) && !('idioma' in de(red)!), red)
+  assert.equal((await programar()).find((p) => p.red === 'youtube')?.idioma, 'es-419')
+
+  // Vuelve el permiso, y su hilo ya no está. Una de antes, sin idioma, sale en español.
+  m.permiso = true
+  for (const [idioma, espero] of [
+    ['en', 'en'],
+    [undefined, 'es']
+  ]) {
+    const pub = { ...de('youtube'), ref: undefined, cuando: dentroDe(3_600_000), idioma }
+    const s = await arrancar(t, {
+      m,
+      cards: [card],
+      datos: { cuentas: { youtube: 'Canal' }, publicaciones: [pub] }
+    })
+    const idiomas: string[][] = []
+    t.mock.method(globalThis, 'fetch', async (input: string | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (!url.includes('googleapis.com')) return contestar(m, url, init)
+      if (init?.method === 'PUT' && url.includes('/upload/')) return Response.json({ id: 'subido' })
+      if (!init?.method) return Response.json({ items: [{ status: { privacyStatus: 'private' } }] })
+      const cuerpo = JSON.parse(String(init.body))
+      idiomas.push([init.method, cuerpo.snippet.defaultLanguage, cuerpo.snippet.defaultAudioLanguage])
+      const location = 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=x'
+      return init.method === 'POST' ? new Response(null, { headers: { location } }) : Response.json(cuerpo)
+    })
+    await s.pedir('/api/redes')
+    for (let i = 0; i < 200 && s.leer().publicaciones[0].estado !== 'programado'; i++)
+      await new Promise((ok) => setTimeout(ok, 25))
+    assert.equal(s.leer().publicaciones[0].estado, 'programado')
+    assert.deepEqual(idiomas, [
+      ['POST', espero, espero],
+      ['PUT', espero, espero]
+    ])
+    await enCalma()
+  }
 })

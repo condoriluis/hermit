@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState
 import { mensaje } from '../../shared/errores.ts'
 import { CANAL_CARD, IDEAS_CARD } from '../../shared/ideas' // ideas
 import { MODELO3D_CARD } from '../../shared/modelos3d' // modelos 3D
+import { type Idioma, idioma, ponerIdioma } from '../../shared/idioma.ts'
 import type { AvanceCorto, AvisoComunidad, Card, Model, ServerPush, SessionMeta } from '../../shared/types'
 import { AvisoVideos } from './AvisoVideos'
 import { VENTA } from '../../shared/venta'
@@ -29,6 +30,7 @@ import { Modelos3D } from './Modelos3D' // modelos 3D
 import { abrirPublicacion, Comunidad } from './Comunidad' // comunidad
 import { PedirMejora } from './PedirMejora' // comunidad
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import { Bienvenida } from './Bienvenida'
 import { Novedades } from './Novedades'
 import { CerrarHermit } from './CerrarHermit'
@@ -69,9 +71,12 @@ interface EstadoApp {
   version: string
   avances: Record<string, AvanceCorto>
   creador: boolean
+  idioma: Idioma
 }
 
 export function App() {
+  const t = useTextos('marco')
+  const base = useTextos('base')
   const [view, setView] = useState<View>(readHash)
   const [cards, setCards] = useState<Card[]>([])
   const [models, setModels] = useState<Model[]>([])
@@ -82,6 +87,7 @@ export function App() {
   const abierto = useRef<string | null>(null) // panel de etapas: el hilo abierto, para el WebSocket
   const socket = useRef<WebSocket | null>(null)
   const [connected, setConnected] = useState(false)
+  /** Por qué no se pudo leer el estado; la frase se arma al dibujarla, en el idioma de ese momento. */
   const [falloEstado, setFalloEstado] = useState('')
   const [app, setApp] = useState('')
   const [version, setVersion] = useState('')
@@ -114,6 +120,19 @@ export function App() {
   useEffect(() => {
     let ws: WebSocket
     let retry: ReturnType<typeof setTimeout>
+    const leerEstado = async () => {
+      const state = await api<EstadoApp>('/api/state')
+      setCards(state.cards)
+      // Los modelos pueden llegar después, por el WebSocket: una lista vacía no tapa la que ya llegó.
+      if (state.models.length) setModels(state.models)
+      setApp(state.app)
+      setVersion(state.version)
+      setSessions(state.sessions)
+      setAvances(state.avances) // avance
+      setCreador(state.creador)
+      // Sin él es un servidor de antes, aún sin reiniciar: se queda el de la página.
+      ponerIdioma(state.idioma ?? idioma())
+    }
     const connect = () => {
       ws = new WebSocket(`ws://${location.host}/ws`)
       socket.current = ws
@@ -122,22 +141,14 @@ export function App() {
         socket.send(JSON.stringify({ type: 'subscribe', sessionId: abierto.current }))
         setConnected(true)
         try {
-          const state = await api<EstadoApp>('/api/state')
-          setCards(state.cards)
-          // Los modelos pueden llegar después, por el WebSocket: una lista vacía no tapa la que ya llegó.
-          if (state.models.length) setModels(state.models)
-          setApp(state.app)
-          setVersion(state.version)
-          setSessions(state.sessions)
-          setAvances(state.avances) // avance
-          setCreador(state.creador)
+          await leerEstado()
           eventos.conexion(true)
           setFalloEstado('')
           // Mientras no hubo conexión no llegaron avisos: los paneles de etapas vuelven a leer su avance.
           emitir('etapas') // panel de etapas
         } catch (e) {
           // Sin el estado la app se queda vacía: se dice abajo en la barra y se vuelve a intentar al reconectar.
-          setFalloEstado(`No se pudo leer el estado de Hermit: ${mensaje(e)}`)
+          setFalloEstado(mensaje(e))
           socket.close()
         }
       }
@@ -148,6 +159,11 @@ export function App() {
       }
       ws.onmessage = (msg) => {
         const push = JSON.parse(msg.data) as ServerPush
+        // Las pantallas se vuelven a dibujar solas (`useTextos`); lo que trae texto del servidor se pide otra vez.
+        if (push.type === 'idioma') {
+          ponerIdioma(push.idioma)
+          leerEstado().catch(() => {})
+        }
         if (push.type === 'cards') setCards(push.cards)
         if (push.type === 'models') setModels(push.models)
         // La sección Ideas escucha sus avisos (cada paso de la investigación, lo que escribe Claude) donde esté.
@@ -505,97 +521,97 @@ export function App() {
             <button
               className={`new-chat primario${view.kind === 'new' ? ' active' : ''}`}
               onClick={newChat}
-              title={plegada ? 'Nuevo chat' : undefined}
+              title={plegada ? t.nuevoChat : undefined}
             >
               <span className="new-chat-icon">
                 <Icono de="mas" />
               </span>{' '}
-              Nuevo chat
+              {t.nuevoChat}
             </button>
-            <div className="nav-grupo">Crear</div>
+            <div className="nav-grupo">{t.crear}</div>
             {(!VENTA || creador) && (
               <button
                 className={`new-chat${view.kind === 'ideas' ? ' active' : ''}`}
                 onClick={() => go({ kind: 'ideas' })}
-                title={plegada ? 'Ideas' : undefined}
+                title={plegada ? t.secciones.ideas : undefined}
               >
                 <span className="new-chat-icon">
                   <Icono de="foco" />
                 </span>{' '}
-                Ideas
+                {t.secciones.ideas}
               </button>
             )}
             {(!VENTA || creador) && (
               <button
                 className={`new-chat${view.kind === 'clips' ? ' active' : ''}`}
                 onClick={() => go({ kind: 'clips' })}
-                title={plegada ? 'Clips' : undefined}
+                title={plegada ? t.secciones.clips : undefined}
               >
                 <span className="new-chat-icon">
                   <Icono de="tramo" />
                 </span>{' '}
-                Clips
+                {t.secciones.clips}
               </button>
             )}
             <button
               className={`new-chat${view.kind === 'galeria' && view.tipo === 'video' ? ' active' : ''}`}
               onClick={() => go({ kind: 'galeria', tipo: 'video' })}
-              title={plegada ? 'Mis videos' : undefined}
+              title={plegada ? t.secciones.videos : undefined}
             >
               <span className="new-chat-icon">
                 <Icono de="video" />
               </span>{' '}
-              Mis videos
+              {t.secciones.videos}
             </button>
             <button
               className={`new-chat${view.kind === 'imagenes' ? ' active' : ''}`}
               onClick={() => go({ kind: 'imagenes' })}
-              title={plegada ? 'Imágenes' : undefined}
+              title={plegada ? t.secciones.imagenes : undefined}
             >
               <span className="new-chat-icon">
                 <Icono de="imagen" />
               </span>{' '}
-              Imágenes
+              {t.secciones.imagenes}
             </button>
             {(!VENTA || creador) && (
               <button
                 className={`new-chat${view.kind === 'galeria' && view.tipo === 'articulo' ? ' active' : ''}`}
                 onClick={() => go({ kind: 'galeria', tipo: 'articulo' })}
-                title={plegada ? 'Mis artículos' : undefined}
+                title={plegada ? t.secciones.articulos : undefined}
               >
                 <span className="new-chat-icon">
                   <Icono de="lapiz" />
                 </span>{' '}
-                Mis artículos
+                {t.secciones.articulos}
               </button>
             )}
             <button
               className={`new-chat${view.kind === 'galeria' && view.tipo === 'presentacion' ? ' active' : ''}`}
               onClick={() => go({ kind: 'galeria', tipo: 'presentacion' })}
-              title={plegada ? 'Mis presentaciones' : undefined}
+              title={plegada ? t.secciones.presentaciones : undefined}
             >
               <span className="new-chat-icon">
                 <Icono de="diapositivas" />
               </span>{' '}
-              Mis presentaciones
+              {t.secciones.presentaciones}
             </button>
             {(!VENTA || creador) && (
               <button
                 className={`new-chat${view.kind === 'galeria' && view.tipo === 'publicacion' ? ' active' : ''}`}
                 onClick={() => go({ kind: 'galeria', tipo: 'publicacion' })}
-                title={plegada ? 'Mis publicaciones' : undefined}
+                title={plegada ? t.secciones.publicaciones : undefined}
               >
                 <span className="new-chat-icon">
                   <Icono de="megafono" />
                 </span>{' '}
-                Mis publicaciones
+                {t.secciones.publicaciones}
               </button>
             )}
             {/* modelos 3D */}
             <button
               className={`new-chat${view.kind === 'modelos3d' ? ' active' : ''}`}
               onClick={() => go({ kind: 'modelos3d' })}
-              title={plegada ? 'Modelos 3D' : undefined}
+              title={plegada ? t.secciones.modelos3d : undefined}
             >
               <span className="new-chat-icon">
                 <svg
@@ -611,7 +627,7 @@ export function App() {
                   <path d="M3 7.5 12 12.5l9-5M12 12.5v9" />
                 </svg>
               </span>{' '}
-              Modelos 3D
+              {t.secciones.modelos3d}
             </button>
             {/* La comunidad vive en la cabecera (icono de cuenta), con sus avisos sin leer de cuenta. */}
             {/* Redes: lo que falló o las sesiones que se cerraron, cada aviso con su enlace a donde se arregla. */}
@@ -622,13 +638,11 @@ export function App() {
               {q ? (
                 encontrados.length ? (
                   <>
-                    <div className="barra-seccion">
-                      {encontrados.length === 1 ? '1 hilo' : `${encontrados.length} hilos`}
-                    </div>
+                    <div className="barra-seccion">{t.hilos(encontrados.length)}</div>
                     {encontrados.map(row)}
                   </>
                 ) : (
-                  <p className="barra-vacio">Ningún hilo dice «{buscada}».</p>
+                  <p className="barra-vacio">{t.ningunHilo(buscada)}</p>
                 )
               ) : (
                 <>
@@ -640,7 +654,7 @@ export function App() {
                     abrir={(id) => go({ kind: 'draft', id })}
                     borrar={dropDraft}
                   />
-                  {proyectos.length > 0 && <div className="barra-seccion">Proyectos</div>}
+                  {proyectos.length > 0 && <div className="barra-seccion">{t.proyectos}</div>}
                   {proyectos.map((p) => {
                     const abierto = abiertoProyecto(p)
                     return (
@@ -667,10 +681,10 @@ export function App() {
                   {archived.length > 0 && (
                     <button
                       className={`barra-seccion archivados ${showArchived ? 'on' : ''}`}
-                      title="Los hilos sin estudio que ya viste terminar bien se archivan solos a las 12 h. Desarchívalos con clic derecho."
+                      title={t.archivadosAyuda}
                       onClick={() => setShowArchived(!showArchived)}
                     >
-                      Archivados <span className="cuantos">{archived.length}</span>
+                      {t.archivados} <span className="cuantos">{archived.length}</span>
                     </button>
                   )}
                   {showArchived && archived.map(row)}
@@ -706,7 +720,7 @@ export function App() {
             {/* El estado (En línea, Reiniciar backend) va fijo abajo de la barra lateral, no en un footer. */}
             <BarraEstado
               connected={connected}
-              fallo={falloEstado}
+              fallo={falloEstado && t.sinEstado(falloEstado)}
               trabajando={trabajando.length}
               nombres={trabajando.map((s) => s.title)}
             />
@@ -775,13 +789,9 @@ export function App() {
               <div className="avisos-nuevo">
                 {proyectoNuevo && view.kind === 'new' && (
                   <div className="proyecto-aviso small">
-                    <Icono de="carpeta" /> Este chat nace en el proyecto «{proyectoNuevo}».
-                    <button
-                      className="ghost small"
-                      title="Que vaya a la lista por fechas"
-                      onClick={() => setProyectoNuevo(null)}
-                    >
-                      Quitar
+                    <Icono de="carpeta" /> {t.naceEnProyecto(proyectoNuevo)}
+                    <button className="ghost small" title={t.sinProyecto} onClick={() => setProyectoNuevo(null)}>
+                      {base.quitar}
                     </button>
                   </div>
                 )}

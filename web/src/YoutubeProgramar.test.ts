@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
+import type { Idioma } from '../../shared/idioma'
 import type { BorradorYoutube, CatalogoYoutube, VideoParaYoutube } from '../../shared/youtube'
 import { componentes, type Nodo } from './react-de-prueba'
 
@@ -70,8 +71,12 @@ async function abrir(t: TestContext, n: number) {
       ocupadas: []
     } satisfies CatalogoYoutube)
   })
-  const { montar, jsx, RevisionYoutube } = await componentes<{ RevisionYoutube: unknown }>(
-    `export { RevisionYoutube } from './YoutubeProgramar'`,
+  const { montar, jsx, RevisionYoutube, ponerIdioma } = await componentes<{
+    RevisionYoutube: unknown
+    ponerIdioma(i: Idioma): void
+  }>(
+    `export { RevisionYoutube } from './YoutubeProgramar'
+    export { ponerIdioma } from '../../shared/idioma'`,
     /^\.\/Confirm$/
   )
   let dibujadas: string[] = []
@@ -96,6 +101,7 @@ async function abrir(t: TestContext, n: number) {
   return {
     servidor,
     ver: pantalla.ver,
+    ponerIdioma,
     campo,
     enFila,
     revisado,
@@ -193,4 +199,26 @@ test('se programa lo que se ve, aunque los manejadores de la fila sean de hace r
   ])
   const guardados = p.servidor.posts.find((x) => x.ruta === '/api/youtube/borradores')!.cuerpo.borradores
   assert.deepEqual(guardados, [enviados[0], enviados[1], b(2), enviados[2]], 'y se guarda también lo no elegido')
+})
+
+test('al cambiar de idioma se vuelve a pedir lo que falló y no se pierde lo escrito', async (t) => {
+  const p = await abrir(t, 3)
+  escribir(await p.campo('Título de Video 0'), 'Lo que estoy escribiendo')
+  marcar(await p.campo('Seleccionar Video 1'), false)
+  assert.match((await p.ver()).texto, /0 de 1 seleccionados listos/)
+
+  // El servidor ya contesta en inglés, y con una subida que falló.
+  const { videos } = p.servidor
+  p.servidor.videos = videos.map((v, i) =>
+    i === 1 ? { ...v, subida: { estado: 'error', enviados: 0, total: 1, error: 'YouTube responded 500.' } } : v
+  )
+  p.ponerIdioma('en')
+  const { texto } = await p.ver()
+  assert.match(texto, /Review and schedule YouTube/)
+  assert.match(texto, /Failed · You can retry/)
+  assert.match(texto, /YouTube responded 500\./)
+  assert.match(texto, /0 of 1 selected ready/)
+  assert.equal((await p.campo('Title of Video 0')).props.value, 'Lo que estoy escribiendo')
+  p.ponerIdioma('es-419')
+  assert.match((await p.ver()).texto, /Falló · Puedes reintentar/)
 })

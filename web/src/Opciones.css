@@ -58,6 +58,8 @@
 .fila-nombre strong { font-size: var(--texto-13); font-weight: 600; }
 .beta { margin-left: 8px; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: var(--texto-11); }
 .gratis { margin-left: 8px; padding: 1px 6px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); font-size: var(--texto-11); }
+/* Cada etiqueta, entera: si no cabe junto al nombre, baja ella. */
+:is(.beta, .gratis) { display: inline-block; line-height: normal; white-space: nowrap; }
 .fila-nombre > span { color: var(--muted); font-size: var(--texto-12); }
 .fila-nombre > span.falta { color: var(--warn); }
 .una-linea { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -118,6 +120,8 @@
 .estado { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; color: var(--text); font-size: var(--texto-13); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .estado::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .estado.falta { color: var(--warn); }
+/* Lo que le falta a una herramienta es una frase: si no cabe en su renglón, sigue en otro. */
+.fila > .estado.falta { white-space: normal; }
 .estado.falta::before { background: var(--warn); }
 .estado.moviendo { color: var(--accent); }
 .estado.moviendo::before { background: var(--accent); animation: pulse 1.2s steps(5) infinite; }
@@ -131,11 +135,14 @@
 .grupo-titulo .boton { padding: 3px 10px; font-size: var(--texto-12); }
 .acciones .picker-trigger { height: 30px; padding: 0 8px 0 10px; }
 .acciones .picker-menu { left: auto; right: 0; }
-.acciones .estado { max-width: 200px; }
+/* En `block`, para que lo que no quepa acabe en puntos: dentro de un `flex` se corta a media letra. */
+.acciones .estado { position: relative; display: block; max-width: 200px; padding-left: 15px; }
+.acciones .estado::before { position: absolute; left: 0; top: calc(50% - 3.5px); }
 
 .opcion-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .opcion-fila input { flex: 1 1 200px; min-width: 0; padding: 7px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); outline: none; }
 .opcion-fila input:focus { border-color: var(--accent); }
+.opcion-fila input:placeholder-shown { text-overflow: ellipsis; }
 .opcion-fila .ghost { flex-shrink: 0; }
 .opcion-fila > .una-linea { flex: 1 1 200px; }
 /* En el aviso del hilo nuevo, `.new-head p` pinta todo de gris: el error sigue en rojo. */

@@ -1,11 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { IDIOMA } from '../../shared/idioma'
 import { NOMBRE_MAXIMO } from './biblioteca-imagenes'
 import { abrirCapa } from './capas'
-import { textoImagenes } from './estudio-imagenes-cabecera'
-import { NOMBRE_FORMA } from './estudio-imagenes-tamano'
+import type { Forma } from './estudio-imagenes-tamano'
 import { Icono, type NombreIcono } from './Iconos'
+import { useIdioma, useTextos } from './idioma'
 import './VisorImagen.css'
 
 /**
@@ -46,12 +45,10 @@ export interface DatosVisor {
   editada?: boolean
   modelo?: string
   estilo?: string
-  forma?: keyof typeof NOMBRE_FORMA
+  forma?: Forma
   ancho?: number
   alto?: number
 }
-
-const fecha = new Intl.DateTimeFormat(IDIOMA, { dateStyle: 'long', timeStyle: 'short' })
 
 /**
  * El campo para renombrar una imagen, en su tarjeta o en el visor: empieza con el nombre de ahora, seleccionado. Intro
@@ -67,6 +64,7 @@ export function CampoNombre({
   className: string
   onFin(texto: string | null): void
 }) {
+  const t = useTextos('imagenes')
   const [texto, setTexto] = useState(inicial.slice(0, NOMBRE_MAXIMO))
   const campo = useRef<HTMLInputElement>(null)
   const hecho = useRef(false)
@@ -86,7 +84,7 @@ export function CampoNombre({
       type="text"
       value={texto}
       maxLength={NOMBRE_MAXIMO}
-      aria-label="Nombre de la imagen"
+      aria-label={t.nombreDeLaImagen}
       onChange={(e) => setTexto(e.target.value)}
       onKeyDown={(e) => {
         // Tab sigue su camino (`capas.ts` no lo deja salir del visor); lo demás es del campo.
@@ -135,6 +133,9 @@ export function VisorImagen({
   onTecla?(e: KeyboardEvent): void
   onCerrar(): void
 }) {
+  const t = useTextos('imagenes')
+  const comunes = useTextos('base')
+  const idioma = useIdioma()
   const dialogo = useRef<HTMLDivElement>(null)
   const idTitulo = useId()
   // El tamaño real, si la lista no lo trae: lo mide la imagen entera al llegar.
@@ -181,15 +182,15 @@ export function VisorImagen({
   // Con un nombre puesto, el prompt (o el de su skill) se sigue leyendo debajo.
   const sinNombre = imagen.origen === 'estudio' && imagen.titulo === imagen.prompt
   const prompt = imagen.prompt && imagen.prompt !== imagen.titulo ? imagen.prompt : undefined
-  const nombre =
-    posicion >= 0 && total ? `Imagen ${(posicion + 1).toLocaleString(IDIOMA)} de ${textoImagenes(total)}` : 'Imagen'
+  const nombre = posicion >= 0 && total ? t.imagenDe(posicion + 1, total) : t.imagen
+  const fecha = new Intl.DateTimeFormat(idioma, { dateStyle: 'long', timeStyle: 'short' })
   const datos: [string, string][] = [
-    ...(imagen.modelo ? [['Modelo', imagen.modelo] as [string, string]] : []),
-    ...(imagen.estilo ? [['Estilo', imagen.estilo] as [string, string]] : []),
-    [imagen.editada ? 'Editada' : 'Creada', fecha.format(new Date(imagen.fecha))],
-    ['Tamaño', ancho && alto ? `${ancho} × ${alto} px` : '—'],
-    ['Forma', imagen.forma ? NOMBRE_FORMA[imagen.forma] : '—'],
-    ['Origen', imagen.origen === 'estudio' ? 'Estudio' : 'De un chat']
+    ...(imagen.modelo ? [[t.modelo, imagen.modelo] as [string, string]] : []),
+    ...(imagen.estilo ? [[t.estilo, imagen.estilo] as [string, string]] : []),
+    [imagen.editada ? t.editada : t.creada, fecha.format(new Date(imagen.fecha))],
+    [t.tamano, ancho && alto ? `${ancho} × ${alto} px` : '—'],
+    [t.forma, imagen.forma ? t.formas[imagen.forma] : '—'],
+    [t.origen, imagen.origen === 'estudio' ? t.estudio : t.deUnChat]
   ]
 
   return createPortal(
@@ -204,7 +205,7 @@ export function VisorImagen({
     >
       <div className="visor-escena">
         <span className="visor-contador" aria-hidden="true">
-          {posicion >= 0 && total ? `${(posicion + 1).toLocaleString(IDIOMA)} / ${total.toLocaleString(IDIOMA)}` : ''}
+          {posicion >= 0 && total ? `${(posicion + 1).toLocaleString(idioma)} / ${total.toLocaleString(idioma)}` : ''}
         </span>
         <img className="visor-mini" src={imagen.mini} alt="" aria-hidden="true" key={`m${imagen.clave}`} />
         <img
@@ -224,8 +225,8 @@ export function VisorImagen({
           type="button"
           className="visor-paso visor-anterior"
           disabled={!anterior}
-          aria-label="Imagen anterior"
-          title="Anterior (←)"
+          aria-label={t.imagenAnterior}
+          title={t.anterior}
           onClick={() => onPaso(-1)}
         >
           <Icono de="anterior" />
@@ -234,17 +235,23 @@ export function VisorImagen({
           type="button"
           className="visor-paso visor-siguiente"
           disabled={!siguiente}
-          aria-label="Imagen siguiente"
-          title="Siguiente (→)"
+          aria-label={t.imagenSiguiente}
+          title={t.siguiente}
           onClick={() => onPaso(1)}
         >
           <Icono de="siguiente" />
         </button>
       </div>
-      <aside className="visor-panel" aria-label="Detalles de la imagen">
+      <aside className="visor-panel" aria-label={t.detalles}>
         <div className="visor-panel-cabecera">
-          <span className="visor-panel-rotulo">{sinNombre ? 'Prompt' : 'Nombre'}</span>
-          <button type="button" className="visor-cerrar" aria-label="Cerrar" title="Cerrar (Esc)" onClick={onCerrar}>
+          <span className="visor-panel-rotulo">{sinNombre ? t.prompt : t.nombre}</span>
+          <button
+            type="button"
+            className="visor-cerrar"
+            aria-label={comunes.cerrar}
+            title={t.cerrarEsc}
+            onClick={onCerrar}
+          >
             <Icono de="cerrar" />
           </button>
         </div>
@@ -267,7 +274,7 @@ export function VisorImagen({
         )}
         {prompt && (
           <div className="visor-prompt">
-            <span className="visor-panel-rotulo">Prompt</span>
+            <span className="visor-panel-rotulo">{t.prompt}</span>
             <p>{prompt}</p>
           </div>
         )}

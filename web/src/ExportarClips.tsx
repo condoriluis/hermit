@@ -1,10 +1,14 @@
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
-import { mensaje } from '../../shared/errores.ts'
+import { enIdioma } from '../../server/textos/index.ts'
+import type { Dicho } from '../../shared/errores.ts'
 import { Dialogo } from './Dialogo'
+import { textoDe } from './edicion'
 import { Icono } from './Iconos'
+import { rico, useTextos } from './idioma'
 import { clamp, mmss } from '../../shared/formato'
 import { api } from './api'
 import { emitir, escuchar } from './senales'
+import { textos } from './textos/index.ts'
 import { toast } from './Toast'
 import type { EstadoGuardado } from '../../shared/editor-clips'
 import {
@@ -27,7 +31,12 @@ import { guardarTodo } from './PildoraGuardado'
  * cada pieza en su sitio; cuando llega un sondeo se dibujan solo ellas, no el monitor con sus capas.
  */
 
-type Estado = EstadoRearme
+/**
+ * Su `clave` y sus `datos` dicen `etapa` en el idioma de ahora; los de `motivo`, en `motivoDicho`. Lo de antes, sin ellos,
+ * sale como se guardó. `pidiendo`: se acaba de pedir y el servidor aún no dice en qué va.
+ */
+type Estado = EstadoRearme & Dicho & { motivoDicho?: Dicho; pidiendo?: boolean }
+const motivoDe = (e: Estado) => (e.motivo === undefined ? undefined : enIdioma(e.motivo, e.motivoDicho))
 
 /** El estado que llega, sin que el avance del mismo export vuelva atrás (un sondeo viejo que llega tarde, por ejemplo). */
 function siguienteEstado(antes: Estado, ahora: Estado): Estado {
@@ -42,6 +51,7 @@ function siguienteEstado(antes: Estado, ahora: Estado): Estado {
  * él, Espacio lo abre en vez de reproducir.
  */
 function AvisoGuion({ escenas, altoMonitor }: { escenas: EscenaDistinta[]; altoMonitor: number }) {
+  const t = useTextos('linea').exportar
   const [abierto, setAbierto] = useState(false)
   const linea = useRef<HTMLButtonElement>(null)
   // En la ventana y no en la línea: al hacer clic en el texto de la lista, el foco se va de aquí.
@@ -67,24 +77,21 @@ function AvisoGuion({ escenas, altoMonitor }: { escenas: EscenaDistinta[]; altoM
       >
         <Icono de="alerta" />
         <span>{avisoDeEscenas(escenas)}</span>
-        <span className="muted">{abierto ? 'Ocultar' : 'Ver'}</span>
+        <span className="muted">{abierto ? t.ocultar : t.ver}</span>
       </button>
       {abierto && (
         <section
           className="rec-guion-lista"
-          aria-label="Lo que pide el guion y lo que se oye"
+          aria-label={t.guion}
           style={{ maxHeight: Math.min(altoMonitor, Math.max(altoMonitor * 0.6, 160)) }}
         >
-          <p className="muted">
-            El video se exportó igual. Míralo: si te gusta como quedó, no tienes que hacer nada; si no, pide que repitan
-            esas escenas.
-          </p>
+          <p className="muted">{t.guionAyuda}</p>
           <ul>
             {escenas.map((e) => (
               <li key={e.clip}>
-                <b>Escena {numeroDeEscena(e.clip)}</b>
-                <span>El guion pide: «{e.guion}»</span>
-                <span>{e.oido ? `Se oye: «${e.oido}»` : 'No se oye a nadie hablar'}</span>
+                <b>{t.escena(numeroDeEscena(e.clip))}</b>
+                <span>{t.pide(e.guion)}</span>
+                <span>{e.oido ? t.seOye(e.oido) : t.nadieHabla}</span>
               </li>
             ))}
           </ul>
@@ -122,7 +129,8 @@ type PropsExport = {
 /** El estado del export, su sondeo y sus órdenes: empezar y cancelar. */
 function useExport(props: PropsExport) {
   const { datos } = props
-  const [error, setError] = useState('')
+  const t = useTextos('linea').exportar
+  const [fallo, setFallo] = useState<unknown>()
   const [ocupado, setOcupado] = useState<'rearmar' | null>(null)
   const [cancelando, setCancelando] = useState(false)
   const [exportAbierto, setExportAbierto] = useState(false)
@@ -175,11 +183,11 @@ function useExport(props: PropsExport) {
           if (sondeo.current) clearInterval(sondeo.current)
           sondeo.current = null
           if (e.estado === 'listo') emitir('videos')
-          props.onRearmeFin?.(e.estado, e.salidaAudio, e.motivo)
+          props.onRearmeFin?.(e.estado, e.salidaAudio, motivoDe(e))
           // Al acabar, el Editor pasa a «Exportado», donde el aviso del transporte no se ve.
           if (e.estado === 'listo' && e.escenas?.length)
             toast.info(avisoDeEscenas(e.escenas), {
-              descripcion: 'Mira el video exportado. En la vista Editor ves qué se oye en cada una.',
+              descripcion: textos('linea').exportar.miraEscenas,
               duracion: 9000
             })
         }
@@ -193,19 +201,19 @@ function useExport(props: PropsExport) {
     if (corriendo || ocupado) return
     setExportAbierto(false)
     setOcupado('rearmar')
-    setError('')
+    setFallo(undefined)
     try {
       // Lo que se re-arma es lo guardado: si queda algún cambio pendiente, se vacía el autoguardado antes.
       if (!(await guardarTodo(props))) return
       const audio = soloAudio ? { soloAudio: formatoAudio, ...(audioElegido ? { audioId: audioElegido.id } : {}) } : {}
       await api('/api/recortes/rearmar', { ...props.donde, formato: props.formato, exportar: props.exportar, ...audio })
-      // Si el servidor ya avisó de cómo va, eso manda: no se vuelve a «Analizando clips».
+      // Si el servidor ya avisó de cómo va, eso manda: no se vuelve a empezar.
       setEstado((antes) =>
-        antes.estado === 'corriendo' ? antes : { estado: 'corriendo', progreso: 2, etapa: 'Analizando clips' }
+        antes.estado === 'corriendo' ? antes : { estado: 'corriendo', progreso: 2, pidiendo: true }
       )
       sondear()
     } catch (e) {
-      setError(mensaje(e))
+      setFallo(e)
     } finally {
       setOcupado(null)
     }
@@ -215,12 +223,12 @@ function useExport(props: PropsExport) {
   async function cancelarExport() {
     if (!corriendo || cancelando) return
     setCancelando(true)
-    setError('')
+    setFallo(undefined)
     try {
       await api('/api/recortes/cancelar', { ...props.donde })
       sondear()
     } catch (e) {
-      setError(mensaje(e))
+      setFallo(e)
     } finally {
       setCancelando(false)
     }
@@ -228,20 +236,26 @@ function useExport(props: PropsExport) {
 
   const pctProg = clamp(estado.progreso ?? 0, 0, 100)
   // Lo que falta, solo si `unir.py` ya lo midió: sin datos no se inventa.
-  const restaTxt = corriendo && estado.restan !== undefined ? `quedan ${mmss(estado.restan)}` : ''
+  const restaTxt = corriendo && estado.restan !== undefined ? t.quedan(mmss(estado.restan)) : ''
   // Del último export que salió bien (Spec 15.F): mientras corre otro, no se sabe si sigue siendo cierto.
   const distintas = corriendo ? [] : (estado.escenas ?? [])
+  const motivo = motivoDe(estado)
+  const error = fallo === undefined ? '' : textoDe(fallo)
   const estadoTxt =
     estado.estado === 'corriendo'
-      ? estado.etapa || 'Rearmando…'
+      ? estado.pidiendo
+        ? t.analizando
+        : enIdioma(estado.etapa ?? '', estado) || t.rearmando
       : estado.estado === 'error'
-        ? (estado.motivo ?? `El rearme falló${estado.codigo !== undefined ? ` (${estado.codigo})` : ''}`)
+        ? (motivo ?? (estado.codigo !== undefined ? t.falloCodigo(estado.codigo) : t.fallo))
         : estado.estado === 'interrumpido'
           ? estado.cancelado
-            ? `Exportación cancelada: ${estado.salidaAudio ? 'el audio' : 'el MP4'} de antes sigue igual`
-            : 'Rearme a medias: relánzalo'
+            ? estado.salidaAudio
+              ? t.canceladoAudio
+              : t.canceladoVideo
+            : t.aMedias
           : estado.salidaAudio
-            ? `Audio listo · ${estado.salidaAudio.split(/[\\/]/).pop()}`
+            ? t.audioListo(estado.salidaAudio.split(/[\\/]/).pop() ?? '')
             : ''
   return {
     props,
@@ -250,6 +264,7 @@ function useExport(props: PropsExport) {
     ocupado,
     cancelando,
     error,
+    motivo,
     log,
     pctProg,
     restaTxt,
@@ -271,6 +286,7 @@ function useExport(props: PropsExport) {
 const Export = createContext<ReturnType<typeof useExport> | null>(null)
 function useElExport() {
   const e = useContext(Export)
+  // texto-fijo: solo lo ve quien programa
   if (!e) throw new Error('Las piezas del export van dentro de `ConExport`.')
   return e
 }
@@ -368,13 +384,14 @@ export function GuionExport({ altoMonitor }: { altoMonitor: number }) {
 
 /** Cómo va o cómo acabó, en el transporte. */
 export function EstadoExport() {
-  const { estado, corriendo, error, log, estadoTxt, restaTxt, pctProg } = useElExport()
+  const t = useTextos('linea').exportar
+  const { estado, corriendo, error, motivo, log, estadoTxt, restaTxt, pctProg } = useElExport()
   return (
     <>
       {(estadoTxt || error || log) && (
         <span
           className={`small ${estado.estado === 'error' || error ? 'bad' : 'muted'} rec-estado`}
-          title={error || estado.motivo || estado.salidaAudio || estadoTxt || log}
+          title={error || motivo || estado.salidaAudio || estadoTxt || log}
         >
           {corriendo && (
             <span className="rec-rearmar-prog" aria-hidden="true">
@@ -384,11 +401,11 @@ export function EstadoExport() {
           {!corriendo && (estado.estado === 'error' || estado.estado === 'interrumpido' || error) && (
             <Icono de="alerta" />
           )}
-          <span className="rec-estado-txt">{error || (corriendo ? `${pctProg} % · ${estadoTxt}` : estadoTxt)}</span>
+          <span className="rec-estado-txt">{error || (corriendo ? t.avance(pctProg, estadoTxt) : estadoTxt)}</span>
         </span>
       )}
       {restaTxt && (
-        <span className="small muted mono rec-resta" title="Según la velocidad medida hasta ahora">
+        <span className="small muted mono rec-resta" title={t.quedanAyuda}>
           {restaTxt}
         </span>
       )}
@@ -398,6 +415,8 @@ export function EstadoExport() {
 
 /** Los ajustes, «Exportar» y «Cancelar», al final del transporte. `vacia`: no hay nada en la línea. */
 export function BotonesExport({ vacia }: { vacia: boolean }) {
+  const t = useTextos('linea').exportar
+  const base = useTextos('base')
   const { props, corriendo, ocupado, cancelando, exportAbierto, setExportAbierto, abrirExport, cancelarExport, ...e } =
     useElExport()
   const { estadoTxt, restaTxt, pctProg } = e
@@ -407,33 +426,26 @@ export function BotonesExport({ vacia }: { vacia: boolean }) {
         <button
           type="button"
           className={`ghost small${exportAbierto ? ' activa' : ''}`}
-          title="Ajustar preset de exportación (formato, resolución, fps, bitrate, codec, audio)"
+          title={t.ajustes}
           onClick={() => setExportAbierto((v) => !v)}
         >
+          {/* texto-fijo: medidas y códecs, iguales en todos los idiomas */}
           {props.exportar?.resolucion === '4k' ? '4K' : (props.exportar?.resolucion ?? '1080p')} ·{' '}
+          {/* texto-fijo: lo mismo */}
           {props.exportar?.fps ?? 30}fps{props.exportar?.codec === 'hevc' ? ' · HEVC' : ''}
         </button>
       </div>
       <button
         className="primary small rec-accion"
         disabled={!!ocupado || corriendo || vacia}
-        title={
-          corriendo
-            ? [estadoTxt, restaTxt].filter(Boolean).join(' · ')
-            : vacia
-              ? 'La línea de tiempo está vacía: añade un video, una foto o música'
-              : 'Elegir formato, calidad y exportar el video o solo su audio'
-        }
+        title={corriendo ? [estadoTxt, restaTxt].filter(Boolean).join(' · ') : vacia ? t.vacia : t.botonAyuda}
         onClick={() => abrirExport()}
       >
         {ocupado === 'rearmar' && <span className="btn-spinner" aria-hidden="true" />}
         {corriendo ? (
-          <span>
-            <span className="rec-accion-txt">Exportando </span>
-            {pctProg}%
-          </span>
+          <span>{rico(t.exportando(pctProg), { que: (x) => <span className="rec-accion-txt">{x}</span> })}</span>
         ) : (
-          'Exportar'
+          t.boton
         )}
       </button>
       {/* «Cancelar», el último: al irse no corre otro botón bajo el puntero (y su tooltip no tapa el reloj). */}
@@ -441,14 +453,14 @@ export function BotonesExport({ vacia }: { vacia: boolean }) {
         <button
           type="button"
           className="ghost small rec-cancelar"
-          aria-label="Cancelar el export"
+          aria-label={t.cancelar}
           disabled={cancelando}
-          title="Parar el export: lo exportado antes queda como estaba"
+          title={t.cancelarAyuda}
           onClick={() => void cancelarExport()}
         >
           {cancelando && <span className="btn-spinner" aria-hidden="true" />}
           <Icono de="cerrar" />
-          <span className="rec-cancelar-txt">Cancelar</span>
+          <span className="rec-cancelar-txt">{base.cancelar}</span>
         </button>
       )}
     </>
@@ -457,42 +469,37 @@ export function BotonesExport({ vacia }: { vacia: boolean }) {
 
 /** El diálogo «Exportar»: qué, con qué formato y con qué calidad. */
 export function DialogoExport() {
+  const t = useTextos('linea').exportar
+  const base = useTextos('base')
   const { props, corriendo, ocupado, exportAbierto, setExportAbierto, audioElegido, rearmar, ...e } = useElExport()
   const { soloAudio, setSoloAudio, formatoAudio, elegirFormatoAudio } = e
   if (!exportAbierto) return null
+  const titulo = audioElegido ? t.tituloAudio : t.titulo
   return (
-    <Dialogo
-      titulo={audioElegido ? 'Exportar audio' : 'Exportar'}
-      clase="rec-export-modal"
-      ocupado={corriendo}
-      onCerrar={() => setExportAbierto(false)}
-    >
-      <h2>{audioElegido ? 'Exportar audio' : 'Exportar'}</h2>
+    <Dialogo titulo={titulo} clase="rec-export-modal" ocupado={corriendo} onCerrar={() => setExportAbierto(false)}>
+      <h2>{titulo}</h2>
       <div className="rec-export-campos">
         {audioElegido ? (
-          <p className="small muted">
-            «{audioElegido.nombre}» solo, como suena en la línea: su recorte, su volumen y sus fundidos, sin cambiar su
-            nivel.
-          </p>
+          <p className="small muted">{t.unAudio(audioElegido.nombre)}</p>
         ) : (
           <div className="rec-campo">
-            <span className="muted">Qué exportar</span>
+            <span className="muted">{t.que}</span>
             <div className="rec-pills">
               <button
                 type="button"
                 className={`rec-pill${soloAudio ? '' : ' activa'}`}
                 onClick={() => setSoloAudio(false)}
-                title="El video con su audio, en MP4"
+                title={t.videoAyuda}
               >
-                Video MP4
+                {t.video}
               </button>
               <button
                 type="button"
                 className={`rec-pill${soloAudio ? ' activa' : ''}`}
                 onClick={() => setSoloAudio(true)}
-                title="Solo la mezcla de audio, sin video"
+                title={t.soloAudioAyuda}
               >
-                Solo audio
+                {t.soloAudio}
               </button>
             </div>
           </div>
@@ -500,39 +507,37 @@ export function DialogoExport() {
         {soloAudio ? (
           <>
             <div className="rec-campo">
-              <span className="muted">Formato</span>
+              <span className="muted">{t.formatoAudio}</span>
               <div className="rec-pills">
                 {(
                   [
-                    ['wav', 'WAV · sin pérdida', 'Sin comprimir: para seguir editándolo'],
-                    ['m4a', 'M4A · ligero', 'AAC, el audio del MP4: para enviarlo o publicarlo']
+                    ['wav', t.wav, t.wavAyuda],
+                    ['m4a', t.m4a, t.m4aAyuda]
                   ] as const
-                ).map(([f, l, t]) => (
+                ).map(([f, l, ayuda]) => (
                   <button
                     key={f}
                     type="button"
                     className={`rec-pill${formatoAudio === f ? ' activa' : ''}`}
                     onClick={() => elegirFormatoAudio(f)}
-                    title={t}
+                    title={ayuda}
                   >
                     {l}
                   </button>
                 ))}
               </div>
             </div>
-            {!audioElegido && (
-              <p className="small muted">La mezcla entera, a −14 LUFS como el MP4, en la carpeta del video.</p>
-            )}
+            {!audioElegido && <p className="small muted">{t.mezcla}</p>}
           </>
         ) : (
           <>
             <div className="rec-campo">
-              <span className="muted">Forma del video</span>
+              <span className="muted">{t.forma}</span>
               <div className="rec-pills rec-pills-formato">
                 {[
-                  { v: 'vertical' as const, nombre: 'Vertical', uso: 'TikTok · Reels · Shorts', w: 9, h: 16 },
-                  { v: 'horizontal' as const, nombre: 'Horizontal', uso: 'YouTube', w: 16, h: 9 },
-                  { v: 'cuadrado' as const, nombre: 'Cuadrado', uso: 'Posts', w: 1, h: 1 }
+                  { v: 'vertical' as const, nombre: t.vertical, uso: 'TikTok · Reels · Shorts', w: 9, h: 16 },
+                  { v: 'horizontal' as const, nombre: t.horizontal, uso: 'YouTube', w: 16, h: 9 },
+                  { v: 'cuadrado' as const, nombre: t.cuadrado, uso: t.cuadradoUso, w: 1, h: 1 }
                 ].map((f) => (
                   <button
                     key={f.v}
@@ -550,38 +555,23 @@ export function DialogoExport() {
               </div>
             </div>
             <div className="rec-campo">
-              <span className="muted">Calidad</span>
+              <span className="muted">{t.calidad}</span>
               <div className="rec-pills">
-                {(
-                  [
-                    ['720p', '720p · ligera'],
-                    ['1080p', '1080p · nítida'],
-                    ['1440p', '1440p · muy nítida'],
-                    ['4k', '4K · máxima']
-                  ] as const
-                ).map(([r, l]) => (
+                {(['720p', '1080p', '1440p', '4k'] as const).map((r) => (
                   <button
                     key={r}
                     type="button"
                     className={`rec-pill${(props.exportar?.resolucion ?? '1080p') === r ? ' activa' : ''}`}
                     onClick={() => props.onCambiarExport?.({ ...props.exportar, resolucion: r })}
-                    title={
-                      r === '720p'
-                        ? 'Para WhatsApp y archivos ligeros'
-                        : r === '1440p'
-                          ? 'Entre Full HD y 4K'
-                          : r === '4k'
-                            ? 'El doble de 1080p: archivos grandes'
-                            : 'El estándar para TikTok, Reels y YouTube'
-                    }
+                    title={t.calidadesAyuda[r]}
                   >
-                    {l}
+                    {t.calidades[r]}
                   </button>
                 ))}
               </div>
             </div>
             <div className="rec-campo">
-              <span className="muted">Suavidad</span>
+              <span className="muted">{t.suavidad}</span>
               <div className="rec-pills">
                 {([24, 30, 60] as const).map((f) => (
                   <button
@@ -589,7 +579,7 @@ export function DialogoExport() {
                     type="button"
                     className={`rec-pill${(props.exportar?.fps ?? 30) === f ? ' activa' : ''}`}
                     onClick={() => props.onCambiarExport?.({ ...props.exportar, fps: f })}
-                    title="Fotogramas por segundo: más número = movimiento más suave"
+                    title={t.suavidadAyuda}
                   >
                     {f} fps
                   </button>
@@ -597,55 +587,36 @@ export function DialogoExport() {
               </div>
             </div>
             <div className="rec-campo">
-              <span className="muted">Peso del archivo</span>
+              <span className="muted">{t.peso}</span>
               <div className="rec-pills">
-                {(
-                  [
-                    ['auto', 'Automático'],
-                    ['alta', 'Alta'],
-                    ['media', 'Media'],
-                    ['ligera', 'Baja']
-                  ] as const
-                ).map(([b, l]) => (
+                {(['auto', 'alta', 'media', 'ligera'] as const).map((b) => (
                   <button
                     key={b}
                     type="button"
                     className={`rec-pill${(props.exportar?.bitrate ?? 'auto') === b ? ' activa' : ''}`}
                     onClick={() => props.onCambiarExport?.({ ...props.exportar, bitrate: b })}
-                    title={
-                      b === 'auto'
-                        ? 'Hermit elige la mejor calidad para tu video'
-                        : b === 'alta'
-                          ? 'Máxima calidad: archivo más pesado'
-                          : b === 'media'
-                            ? 'Equilibrio entre calidad y peso'
-                            : 'Archivo pequeño: algo menos de nitidez'
-                    }
+                    title={t.pesosAyuda[b]}
                   >
-                    {l}
+                    {t.pesos[b]}
                   </button>
                 ))}
               </div>
             </div>
             <div className="rec-campo">
-              <span className="muted">Compatibilidad</span>
+              <span className="muted">{t.compatibilidad}</span>
               <div className="rec-pills">
                 {(
                   [
-                    ['h264', 'Universal'],
-                    ['hevc', 'Liviano']
+                    ['h264', t.universal, t.universalAyuda],
+                    ['hevc', t.liviano, t.livianoAyuda]
                   ] as const
-                ).map(([c, l]) => (
+                ).map(([c, l, ayuda]) => (
                   <button
                     key={c}
                     type="button"
                     className={`rec-pill${(props.exportar?.codec ?? 'h264') === c ? ' activa' : ''}`}
                     onClick={() => props.onCambiarExport?.({ ...props.exportar, codec: c })}
-                    title={
-                      c === 'hevc'
-                        ? 'HEVC (H.265): ~40% menos peso, ideal para archivar o enviar'
-                        : 'H.264: se abre en cualquier teléfono, TV o editor'
-                    }
+                    title={ayuda}
                   >
                     {l}
                   </button>
@@ -656,24 +627,17 @@ export function DialogoExport() {
         )}
         {(!soloAudio || formatoAudio === 'm4a') && (
           <div className="rec-campo">
-            <span className="muted">Calidad de audio</span>
+            <span className="muted">{t.calidadAudio}</span>
             <div className="rec-pills">
-              {(
-                [
-                  ['128k', 'Estándar'],
-                  ['192k', 'Buena'],
-                  ['256k', 'Alta'],
-                  ['320k', 'Máxima']
-                ] as const
-              ).map(([a, l]) => (
+              {(['128k', '192k', '256k', '320k'] as const).map((a) => (
                 <button
                   key={a}
                   type="button"
                   className={`rec-pill${(props.exportar?.audioBitrate ?? '192k') === a ? ' activa' : ''}`}
                   onClick={() => props.onCambiarExport?.({ ...props.exportar, audioBitrate: a })}
-                  title={`${a} de bitrate: más número = audio más fiel`}
+                  title={t.calidadAudioAyuda(a)}
                 >
-                  {l}
+                  {t.calidadesAudio[a]}
                 </button>
               ))}
             </div>
@@ -682,7 +646,7 @@ export function DialogoExport() {
       </div>
       <div className="modal-actions">
         <button type="button" className="ghost" disabled={corriendo} onClick={() => setExportAbierto(false)}>
-          Cancelar
+          {base.cancelar}
         </button>
         <button
           type="button"
@@ -694,7 +658,7 @@ export function DialogoExport() {
           }}
         >
           {ocupado === 'rearmar' && <span className="btn-spinner" aria-hidden="true" />}
-          {soloAudio ? `Exportar ${formatoAudio.toUpperCase()} ahora` : 'Exportar MP4 ahora'}
+          {t.ahora(soloAudio ? formatoAudio.toUpperCase() : 'MP4')}
         </button>
       </div>
     </Dialogo>

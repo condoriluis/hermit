@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Env } from './comun.ts'
-import { base64Mime, base64Url, correo, cuerpoCorreo, fecha } from './correo.ts'
+import { base64Mime, base64Url, correo, cuerpoCorreo, fecha, importe } from './correo.ts'
 
 const env = { ORIGEN: 'https://origen.prueba', CORREO_RESPUESTA: 'soporte@correo.prueba' } as Env
 
@@ -62,4 +62,16 @@ test('sin Resend ni Gmail no se manda nada; con Resend, sale por su API', async 
 test('las fechas de los correos, en español y en la hora de La Paz', () => {
   assert.equal(fecha('2026-11-21T12:00:00Z'), '21 de noviembre de 2026')
   assert.equal(fecha('2026-11-22T02:00:00Z'), '21 de noviembre de 2026')
+})
+
+test('en inglés, la fecha, el importe y el pie de quién vende', () => {
+  assert.equal(fecha('2026-11-22T02:00:00Z', 'en'), 'November 21, 2026')
+  assert.equal(importe({ monto: 1250.5, moneda: 'USD', idioma: 'en' }), '1,250.5 USD')
+  const pie = (idioma?: string) => cuerpoCorreo(env, ['Hola:'], idioma).texto.split('\n\n').at(-1)
+  assert.equal(
+    pie(),
+    'Hermit, de luchodev · Quién vende, su domicilio y su contacto: https://myhermit.vercel.app/terminos · soporte@correo.prueba'
+  )
+  assert.ok(pie('en')?.startsWith('Hermit, by luchodev · '))
+  assert.ok(pie('en')?.endsWith(': https://myhermit.vercel.app/terminos · soporte@correo.prueba'))
 })

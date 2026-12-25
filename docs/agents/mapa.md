@@ -16,6 +16,9 @@ Este es el mapa:
   CSP sale (`cspAjena`; `nosniff` va en todo, `puerta`). Una página o un SVG del hilo se ve sin scripts. Lo que necesita
   correr (el motor, `vivo/`, el visor 3D) va en su propia dirección, `<hilo>.localhost` (`shared/aparte.ts`), que solo lee
   lo suyo. Los tipos de archivo, en `TYPES` (`server/servir.ts`). Lo prueba un Chromium en `server/aislado.test.ts`.
+- Los idiomas: `shared/idioma.ts` (el de ahora), `server/idioma.ts` (con cuál empieza, lo guarda y lo pone en la página),
+  `web/src/idioma.tsx` (`useTextos`, `rico`) y los diccionarios por área en `textos/`. Antes de escribir un texto que lee
+  la persona, `docs/agents/idiomas.md`: uno escrito en el código no pasa `scripts/textos.test.ts`.
 - `server/servir.ts`: manda un archivo del disco, por tramos, con su tipo, su huella y su 304. Todo lo que manda archivos pasa
   por ahí.
 - `server/claude.ts`: Claude con `@anthropic-ai/claude-agent-sdk`, en streaming; la sesión sigue viva entre turnos y
@@ -83,7 +86,8 @@ Este es el mapa:
   de la Hermit instalada). Los scripts de las skills la reciben en `HERMIT_SKILLS`. `cwd`, donde trabaja (`{app}` es la
   carpeta de Hermit; sin él, `<trabajo>/<id>`, de `carpetaTrabajo` en `server/trabajo.ts`: fuera del repo en desarrollo).
   `produce` declara qué produce la card (`video`, `articulo`, `imagen`, `presentacion`, `publicacion`; sin él es una herramienta), y es lo que miran la
-  galería, «Mis videos», las redes y el formato (`esDeVideo`). `etapas` es el avance, leído de los archivos del hilo
+  galería, «Mis videos», las redes y el formato (`esDeVideo`). `idiomas`, en cuáles hace sus piezas (sin él, solo español):
+  el elegido va en `idioma` del hilo y en la línea `Idioma:` que pone el servidor (`skills/video-base/IDIOMA.md`). `etapas` es el avance, leído de los archivos del hilo
   (`server/etapas.ts`) con los globs `listo`. Los videos terminados son los de la etapa «Video» (los `_*` son a medias);
   `server/reglas-repo.test.ts` comprueba que ningún glob cuente un borrador. Los estilos que cada quien hace con la card
   «Nuevo estilo» (skill `crear-estilo`) van en `data/tus-cards.json` y `skills/<id>`, que ninguna actualización toca. Son

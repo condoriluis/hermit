@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mensaje } from '../shared/errores.ts'
+import { ErrorConClave, errorDe, mensaje } from '../shared/errores.ts'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -8,11 +8,13 @@ import { OpenCode, type OpenCodeClient, type OpenCodeEvent } from '@opencode/cli
 import type { Model, Tokens } from '../shared/types.ts'
 import type { Adaptador, AgentOptions, SkillRef } from './agent.ts'
 import { asegurarAgente, rutaAgente } from './agentes.ts'
-import { conEstudio, INSTRUCCIONES } from './instrucciones.ts'
+import { conEstudio, instrucciones } from './instrucciones.ts'
 import { navegadorAgente } from './navegador-agente.ts'
 import { mcpVoz } from './voz/index.ts'
 import { mcpFlow } from './flow/index.ts'
 import { SKILLS } from './skills.ts'
+import { aviso, delProveedor, fallaAgente, type Motivo, motivo } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * OpenCode 2 (`opencode serve`), la versión gratis de Hermit: trabaja con la cuenta de OpenCode de cada quien, que se crea
@@ -134,7 +136,7 @@ async function abrir(): Promise<Servidor> {
   try {
     const url = await new Promise<string>((ok, mal) => {
       let salida: string | null = ''
-      const reloj = setTimeout(() => mal(new Error('OpenCode tardó demasiado en arrancar.')), 60_000)
+      const reloj = setTimeout(() => mal(fallaAgente('opencodeNoArranco')), 60_000)
       const leer = (d: Buffer) => {
         // Solo hasta saber la dirección: luego se drena sin guardar, para que no se llenen los tubos.
         if (salida === null) return
@@ -153,7 +155,7 @@ async function abrir(): Promise<Servidor> {
         'exit',
         (code) => (
           clearTimeout(reloj),
-          mal(new Error(`OpenCode se cerró al arrancar (código ${code}): ${salida?.trim().slice(-600) ?? ''}`))
+          mal(fallaAgente('opencodeSeCerroAlArrancar', String(code), salida?.trim().slice(-600) ?? ''))
         )
       )
     })
@@ -262,7 +264,7 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
   /** Lo que gastó el turno, paso a paso, también lo de sus subagentes. */
   let tokens: Tokens = CERO
   let costo = 0
-  let errorTurno: string | undefined
+  let errorTurno: Motivo | undefined
   let detenido = false
   /** Compactando a pedido (`compact`): el turno acaba con la compactación. */
   let compactando = false
@@ -279,7 +281,7 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
   ]
   const emit = opts.onEvent
   // Lo que va llegando a trozos, por id; las herramientas, con su nombre hasta que llega su entrada.
-  const textos = new Map<string, string>()
+  const escrito = new Map<string, string>()
   const nombres = new Map<string, string>()
   const herramientas = new Set<string>()
   /** Los subagentes que trabajan: la herramienta que lo lanzó (su fila), por su sesión, y su título. */
@@ -288,10 +290,10 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
   const sinSesion = new Map<string, string[]>()
 
   const segundoPlano = () => emit({ t: 'background', tasks: [...subagentes.values()].map((s) => s.titulo) })
-  const terminar = (ok: boolean, error?: string, caida?: boolean) => {
+  const terminar = (ok: boolean, malo?: Motivo, caida?: boolean) => {
     if (!busy) return
     busy = false
-    emit({ t: 'turn_end', at: Date.now(), ok, error, caida, tokens, costUsd: costo })
+    emit({ t: 'turn_end', at: Date.now(), ok, error: undefined, ...malo, caida, tokens, costUsd: costo })
     tokens = CERO
     costo = 0
   }
@@ -300,8 +302,9 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
     const d = e.data
     if (e.type === ('hermit.caida' as string)) {
       const turno = busy
-      terminar(false, 'Se cerró OpenCode.', true)
-      opts.onExit?.(cerrado ? undefined : { error: 'Se cerró OpenCode.', turno })
+      const cierre = motivo('seCerro', 'OpenCode')
+      terminar(false, cierre, true)
+      opts.onExit?.(cerrado ? undefined : { error: cierre.error, turno })
       subagentes.clear()
       segundoPlano()
       return
@@ -312,7 +315,7 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
       // Un subagente nuevo: cuelga de la herramienta que lo lanzó en su sesión madre.
       const fila = sinSesion.get(d.parentID)?.shift()
       if (fila) {
-        subagentes.set(d.sessionID, { fila, titulo: d.title ?? 'Subagente de OpenCode' })
+        subagentes.set(d.sessionID, { fila, titulo: d.title ?? textos('agentes').subagente('OpenCode') })
         emit({ t: 'subagent', id: fila, status: 'running', at: Date.now() })
         segundoPlano()
       }
@@ -328,7 +331,7 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
       case 'session.text.delta':
       case 'session.reasoning.delta': {
         const id = delMensaje()
-        textos.set(id, (textos.get(id) ?? '') + d.delta)
+        escrito.set(id, (escrito.get(id) ?? '') + d.delta)
         if (d.delta) emit({ t: e.type === 'session.text.delta' ? 'text' : 'thinking', id, delta: d.delta, ...suyo })
         return
       }
@@ -336,10 +339,10 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
       case 'session.reasoning.ended': {
         // El texto entero: lo que no llegó a trozos (si llegó alguno) se completa.
         const id = delMensaje()
-        const previo = textos.get(id) ?? ''
+        const previo = escrito.get(id) ?? ''
         const falta = typeof d.text === 'string' && d.text.startsWith(previo) ? d.text.slice(previo.length) : ''
         if (falta) emit({ t: e.type === 'session.text.ended' ? 'text' : 'thinking', id, delta: falta, ...suyo })
-        textos.delete(id)
+        escrito.delete(id)
         return
       }
       case 'session.tool.input.started':
@@ -349,7 +352,7 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
         const id = clave(d.id)
         if (herramientas.has(id)) return
         herramientas.add(id)
-        const nombre = nombres.get(id) ?? 'herramienta'
+        const nombre = nombres.get(id) ?? textos('agentes').herramientaSuelta
         const h = herramienta(nombre, d.input ?? {}, mcp)
         emit({ t: 'tool', id, name: h.name, input: h.input, ...suyo })
         if (h.name === 'Agent') sinSesion.set(d.sessionID, [...(sinSesion.get(d.sessionID) ?? []), id])
@@ -386,15 +389,18 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
             emit({ t: 'context', used: t.input + t.cache.read + t.cache.write + t.output, max: ventana })
         }
         costo += d.cost ?? 0
-        if (e.type === 'session.step.failed' && propio) errorTurno = d.error?.message
+        if (e.type === 'session.step.failed' && propio) errorTurno = delProveedor(d.error?.message)
         return
       }
       case 'session.retry.scheduled':
-        if (propio)
-          emit({
-            t: 'info',
-            text: `${sinUsoGratis(d.error) ? 'Se acabó tu uso gratis de OpenCode' : limite(d.error) ? 'El modelo gratis está saturado' : 'OpenCode no pudo hablar con el modelo'}; vuelve a intentarlo ${new Date(d.at).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}.`
-          })
+        if (propio) {
+          const que = sinUsoGratis(d.error)
+            ? 'opencodeSinUsoGratis'
+            : limite(d.error)
+              ? 'opencodeSaturado'
+              : 'opencodeSinModelo'
+          emit({ t: 'info', ...aviso(que, new Date(d.at).getTime()) })
+        }
         return
       case 'session.compaction.ended':
       case 'session.compaction.failed':
@@ -403,10 +409,9 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
           compactando = false
           terminar(
             e.type === 'session.compaction.ended',
-            e.type === 'session.compaction.failed' ? 'OpenCode no pudo resumir el chat.' : undefined
+            e.type === 'session.compaction.failed' ? motivo('opencodeNoResumio') : undefined
           )
-        } else if (e.type === 'session.compaction.ended')
-          emit({ t: 'info', text: 'OpenCode resumió lo antiguo del chat para seguir.' })
+        } else if (e.type === 'session.compaction.ended') emit({ t: 'info', ...aviso('resumio', 'OpenCode') })
         return
       case 'form.created':
         // Un formulario que pide elegir algo (un buscador, una respuesta): la interfaz no sabe contestarlo y el turno se
@@ -415,6 +420,7 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
           .cancel({
             sessionID: d.form.sessionID,
             formID: d.form.id,
+            // texto-fijo: lo lee el agente
             message:
               'Hermit no puede contestar formularios. Sigue sin esto, o pregúntaselo al usuario en un mensaje normal.'
           })
@@ -436,11 +442,14 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
         if (propio) terminar(true)
         return
       case 'session.execution.failed':
-        if (propio) terminar(false, errorDe(d.error, errorTurno))
+        if (propio) terminar(false, enPalabras(d.error, errorTurno))
         return
       case 'session.execution.interrupted':
         if (propio)
-          terminar(false, detenido || d.reason === 'user' ? 'lo detuviste' : `OpenCode cortó el turno (${d.reason}).`)
+          terminar(
+            false,
+            detenido || d.reason === 'user' ? motivo('detenido') : motivo('opencodeCorto', String(d.reason))
+          )
         return
     }
   }
@@ -477,7 +486,7 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
     await c.session.instructions.entry.put({
       sessionID: sesion,
       key: 'hermit',
-      value: conEstudio(INSTRUCCIONES, opts.estudio)
+      value: conEstudio(instrucciones(), opts.estudio)
     })
     // Si el navegador no arranca, el hilo sigue sin él.
     await Promise.all(
@@ -526,13 +535,8 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
 
   const enOrden = (fn: () => Promise<void>, cerrarTurno = true) => {
     serie = serie.then(fn).catch((error) => {
-      const texto = mensaje(error)
-      if (cerrarTurno || !busy) terminar(false, texto)
-      else
-        emit({
-          t: 'info',
-          text: `OpenCode no pudo recibir el mensaje: ${texto}. El turno sigue trabajando; vuelve a intentarlo.`
-        })
+      if (cerrarTurno || !busy) terminar(false, errorDe(error))
+      else emit({ t: 'info', ...aviso('opencodeNoRecibio', mensaje(error)) })
     })
   }
 
@@ -544,15 +548,16 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
     await ready
     if (cerrado) return
     const c = servidorDe!.client
-    if (!steer && !(await conCuenta(c))) throw new Error(SIN_CUENTA)
+    if (!steer && !(await conCuenta(c))) throw fallaAgente('sinCuentaOpenCode')
     const path = skill?.path ?? (skill && join(SKILLS, skill.name, 'SKILL.md'))
-    if (path && !existsSync(path)) throw new Error(`No se encontró la skill ${skill!.name}.`)
+    if (path && !existsSync(path)) throw fallaAgente('sinSkill', skill!.name)
     const conocidas = skill
       ? await c.skill.list({ location: { directory: opts.cwd } }).then(
           (l) => l.data.map((x) => x.id),
           () => [] as string[]
         )
       : []
+    // texto-fijo: lo lee el agente
     const texto = skill
       ? `Usa la skill ${skill.name} de Hermit, la de ${path} (no otra copia con ese nombre).\n\n${text}`
       : text
@@ -580,7 +585,7 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
       enOrden(() => mandar(text, images, undefined, true), false)
     },
     compact() {
-      if (busy || subagentes.size) throw new Error('Espera a que OpenCode termine antes de compactar.')
+      if (busy || subagentes.size) throw fallaAgente('esperaParaCompactar', 'OpenCode')
       busy = true
       compactando = true
       enOrden(async () => {
@@ -618,15 +623,14 @@ const limite = (error?: { status?: number; type?: string; message?: string }) =>
  * OpenCode no publica de cuánto es ni cuándo vuelve (suele ser en horas, a veces al día siguiente).
  */
 const sinUsoGratis = (error?: { message?: string }) => /free usage/i.test(error?.message ?? '')
-const SIN_USO_GRATIS = 'Se acabó tu uso gratis de OpenCode por ahora (OpenCode no dice cuándo vuelve).'
 
 /** El error de un turno o de una respuesta suelta, en palabras de Hermit. */
-const errorDe = (error: { status?: number; message?: string } | undefined, otro: string | undefined) =>
+const enPalabras = (error: { status?: number; message?: string } | undefined, otro: Motivo | undefined) =>
   sinUsoGratis(error)
-    ? SIN_USO_GRATIS
+    ? motivo('sinUsoGratis')
     : limite(error)
-      ? 'El modelo gratis llegó a su límite por ahora. Espera unos minutos o elige otro modelo gratis.'
-      : (error?.message ?? otro)
+      ? motivo('modeloSaturado')
+      : (delProveedor(error?.message) ?? otro)
 
 const CERO: Tokens = { input: 0, output: 0, cacheRead: 0 }
 const suma = (a: Tokens, b: Tokens): Tokens => ({
@@ -680,8 +684,6 @@ export const conCuenta = (client: OpenCodeClient) =>
     () => false
   )
 
-export const SIN_CUENTA = 'Conecta tu cuenta de OpenCode en Opciones: es gratis.'
-
 /**
  * Una respuesta de un solo turno, sin herramientas ni sesión que quede: lo que en Claude es un `query` con `tools: []`
  * («Pedir una mejora», el redactor de YouTube). Sin `model`, el primer modelo gratis del catálogo.
@@ -696,9 +698,9 @@ export async function redactarOpenCode(
   const s = await conexion()
   try {
     const c = s.client
-    if (!(await conCuenta(c))) throw new Error(SIN_CUENTA)
+    if (!(await conCuenta(c))) throw fallaAgente('sinCuentaOpenCode')
     const elegido = model ?? (await opencodeModels())[0]?.id
-    if (!elegido) throw new Error('OpenCode no tiene modelos gratis ahora. Intenta más tarde.')
+    if (!elegido) throw fallaAgente('opencodeSinModelos')
     const { providerID, id } = modeloDe(elegido)
     const sesion = await c.session.create({
       location: { directory: cwd },
@@ -710,7 +712,7 @@ export async function redactarOpenCode(
     let reloj: ReturnType<typeof setTimeout> | undefined
     try {
       const listo = new Promise<string>((ok, mal) => {
-        reloj = setTimeout(() => mal(new Error('OpenCode tardó demasiado en responder. Intenta otra vez.')), 180_000)
+        reloj = setTimeout(() => mal(fallaAgente('opencodeTardo')), 180_000)
         s.oyentes.set(sesion.id, (e) => {
           const d = e.data
           if (e.type === 'session.text.ended') textos.set(`${d.assistantMessageID}:${d.ordinal}`, d.text)
@@ -721,7 +723,8 @@ export async function redactarOpenCode(
             e.type === ('hermit.caida' as string)
           ) {
             clearTimeout(reloj)
-            mal(new Error(errorDe(d.error, 'OpenCode no pudo responder. Intenta otra vez.')))
+            const malo = enPalabras(d.error, undefined) ?? motivo('opencodeNoRespondio')
+            mal(new ErrorConClave(malo.error, malo))
           }
         })
       })

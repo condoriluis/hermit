@@ -13,6 +13,7 @@ import { Comentario, Comentar } from './ComunidadComentarios'
 import { Reportar } from './ComunidadReportar'
 import { Cara, fechaLarga, hace, Icono, Nombre, seccionDe, Texto, type Yo } from './ComunidadBase'
 import { ElegirSeccion, EstadoMejora } from './ComunidadTarjetas'
+import { useTextos } from './idioma'
 import { emitir } from './senales'
 import './Comunidad.css'
 
@@ -32,6 +33,8 @@ export function Abierta(props: {
   onCerrar(): void
 }) {
   const { yo } = props
+  const t = useTextos('comunidad')
+  const base = useTextos('base')
   const [p, setP] = useState(props.previa)
   const [comentarios, setComentarios] = useState<ComentarioComunidad[] | null>(null)
   const [error, setError] = useState('')
@@ -41,7 +44,7 @@ export function Abierta(props: {
   const [ampliada, setAmpliada] = useState<string | null>(null)
   // El comentario de primer nivel al que respondes, y lo que reportas.
   const [respondiendo, setRespondiendo] = useState<string | null>(null)
-  const [reportando, setReportando] = useState<{ que: 'publicación' | 'comentario'; id: string } | null>(null)
+  const [reportando, setReportando] = useState<{ que: 'publicacion' | 'comentario'; id: string } | null>(null)
   const [reportada, setReportada] = useState(false)
 
   useEffect(() => {
@@ -98,11 +101,11 @@ export function Abierta(props: {
 
   return (
     <div className="com-velo" onMouseDown={(e) => e.target === e.currentTarget && !editando && props.onCerrar()}>
-      <div className="com-abierta" role="dialog" aria-modal="true" aria-label={p?.titulo || 'Publicación'}>
-        <button className="com-icono com-cerrar" title="Cerrar (Esc)" onClick={props.onCerrar}>
+      <div className="com-abierta" role="dialog" aria-modal="true" aria-label={p?.titulo || t.publicacion}>
+        <button className="com-icono com-cerrar" title={t.cerrarEsc} onClick={props.onCerrar}>
           <Icono de="cerrar" />
         </button>
-        {!p && !error && <div className="com-cargando">Cargando…</div>}
+        {!p && !error && <div className="com-cargando">{base.cargando}</div>}
         {!p && error && <div className="com-error">{error}</div>}
         {p && (
           <>
@@ -116,10 +119,11 @@ export function Abierta(props: {
                   </time>
                   <span>·</span>
                   <span>{seccionDe(p.categoria).nombre}</span>
-                  {p.editada && <span title={fechaLarga(p.editada)}>· editada</span>}
+                  {p.editada && <span title={fechaLarga(p.editada)}>{t.editada}</span>}
                 </span>
               </div>
               <EstadoMejora p={p} />
+              {/* texto-fijo: solo lo ve el creador */}
               {!!p.reportes && <span className="com-reportada">Reportada · {p.reportes}</span>}
               {!editando && (
                 <div className="com-acciones">
@@ -127,8 +131,8 @@ export function Abierta(props: {
                     <button
                       className="com-icono"
                       disabled={reportada}
-                      title={reportada ? 'Ya la reportaste' : 'Reportar la publicación'}
-                      onClick={() => setReportando({ que: 'publicación', id: p.id })}
+                      title={reportada ? t.yaReportada : t.reportarPublicacion}
+                      onClick={() => setReportando({ que: 'publicacion', id: p.id })}
                     >
                       <Icono de="bandera" />
                     </button>
@@ -136,6 +140,7 @@ export function Abierta(props: {
                   {yo.creador && (
                     <button
                       className={`com-icono${p.fijada ? ' on' : ''}`}
+                      // texto-fijo: solo lo ve el creador
                       title={p.fijada ? 'Desfijar' : 'Fijar arriba, para todos'}
                       onClick={() => void delCreador({ fijada: !p.fijada })}
                     >
@@ -144,10 +149,10 @@ export function Abierta(props: {
                   )}
                   {(suya || yo.creador) && (
                     <>
-                      <button className="com-icono" title="Editar" onClick={() => setEditando(true)}>
+                      <button className="com-icono" title={t.editar} onClick={() => setEditando(true)}>
                         <Icono de="lapiz" />
                       </button>
-                      <button className="com-icono peligro" title="Borrar" onClick={() => setBorrando(true)}>
+                      <button className="com-icono peligro" title={base.borrar} onClick={() => setBorrando(true)}>
                         <Icono de="basura" />
                       </button>
                     </>
@@ -164,7 +169,7 @@ export function Abierta(props: {
                 conVideo
                 inicial={p}
                 placeholder={seccionDe(seccion).escribe}
-                accion="Guardar"
+                accion={base.guardar}
                 autoFocus
                 extra={<ElegirSeccion valor={seccion} creador={!!yo.creador} onCambio={setSeccion} />}
                 onListo={async (e) => {
@@ -191,7 +196,7 @@ export function Abierta(props: {
                 {imagenes.length > 0 && (
                   <div className={`com-fotos n${Math.min(imagenes.length, 3)}`}>
                     {imagenes.map((a) => (
-                      <button key={a.llave} title="Ampliar" onClick={() => setAmpliada(a.url)}>
+                      <button key={a.llave} title={t.ampliar} onClick={() => setAmpliada(a.url)}>
                         <img src={a.url} alt="" loading="lazy" />
                       </button>
                     ))}
@@ -206,6 +211,7 @@ export function Abierta(props: {
                 {!!p.reportes && (
                   <button
                     className="com-boton ok"
+                    // texto-fijo: solo lo ve el creador
                     title="La revisaste y se queda: se le quitan los reportes y todos la vuelven a ver"
                     onClick={() =>
                       void api(`/api/comunidad/p/${p.id}/revisada`, {}).then(
@@ -214,29 +220,35 @@ export function Abierta(props: {
                       )
                     }
                   >
+                    {/* texto-fijo: solo lo ve el creador */}
                     <Icono de="palomita" /> Está bien, se queda
                   </button>
                 )}
                 {p.categoria === 'mejoras' && !p.estado && (
                   <button
                     className="com-boton"
+                    // texto-fijo: solo lo ve el creador
                     title="Todos ven que ya se está haciendo"
                     onClick={() => void delCreador({ estado: 'haciendo' })}
                   >
+                    {/* texto-fijo: solo lo ve el creador */}
                     Se está haciendo
                   </button>
                 )}
                 {p.categoria === 'mejoras' &&
                   (p.estado !== 'hecha' ? (
                     <button className="com-boton ok" onClick={() => void delCreador({ estado: 'hecha' })}>
+                      {/* texto-fijo: solo lo ve el creador */}
                       <Icono de="palomita" /> Marcar hecha
                     </button>
                   ) : (
                     <button
                       className="com-boton"
+                      // texto-fijo: solo lo ve el creador
                       title="Vuelve a ser una idea"
                       onClick={() => void delCreador({ estado: null })}
                     >
+                      {/* texto-fijo: solo lo ve el creador */}
                       <Icono de="reabrir" /> Reabrir
                     </button>
                   ))}
@@ -250,15 +262,15 @@ export function Abierta(props: {
                 className={`com-gusta grande${p.megusta ? ' on' : ''}`}
                 onClick={() => props.conNombre(() => void props.onMegusta(p).then(setP))}
               >
-                <Icono de="pulgar" /> {p.likes ? `${p.likes} me gusta` : 'Me gusta'}
+                <Icono de="pulgar" /> {p.likes ? t.gustas(p.likes) : t.meGusta}
               </button>
               <span className="com-cuenta">
-                <Icono de="hilo" /> {p.comentarios} {p.comentarios === 1 ? 'comentario' : 'comentarios'}
+                <Icono de="hilo" /> {t.cuantosComentarios(p.comentarios)}
               </span>
             </div>
 
             <div className="com-comentarios">
-              {comentarios === null && !error && <div className="com-cargando chico">Cargando comentarios…</div>}
+              {comentarios === null && !error && <div className="com-cargando chico">{t.cargandoComentarios}</div>}
               {comentarios
                 ?.filter((c) => !c.responde)
                 .map((c) => {
@@ -291,7 +303,7 @@ export function Abierta(props: {
                           {respondiendo === c.id && (
                             <Comentar
                               yo={yo}
-                              placeholder={`Responde a ${c.autor.nombre || 'este comentario'}`}
+                              placeholder={t.respondeA(c.autor.nombre || t.esteComentario)}
                               autoFocus
                               conNombre={props.conNombre}
                               onListo={(texto, adjuntos) => comentar(texto, adjuntos, c.id)}
@@ -305,7 +317,7 @@ export function Abierta(props: {
                 })}
               <Comentar
                 yo={yo}
-                placeholder="Escribe un comentario"
+                placeholder={t.escribeComentario}
                 conNombre={props.conNombre}
                 onListo={(texto, adjuntos) => comentar(texto, adjuntos)}
               />
@@ -323,18 +335,18 @@ export function Abierta(props: {
         <Reportar
           que={reportando.que}
           onListo={async (motivo) => {
-            await api(`/api/comunidad/${reportando.que === 'publicación' ? 'p' : 'c'}/${reportando.id}/reportar`, {
+            await api(`/api/comunidad/${reportando.que === 'publicacion' ? 'p' : 'c'}/${reportando.id}/reportar`, {
               motivo
             })
-            if (reportando.que === 'publicación') setReportada(true)
+            if (reportando.que === 'publicacion') setReportada(true)
           }}
           onCerrar={() => setReportando(null)}
         />
       )}
       {borrando && p && (
         <Confirm
-          title="¿Borrar esta publicación?"
-          action="Borrar"
+          title={t.borrarPublicacion}
+          action={base.borrar}
           danger
           onConfirm={async () => {
             await api(`/api/comunidad/p/${p.id}/borrar`, {})
@@ -342,10 +354,13 @@ export function Abierta(props: {
           }}
           onClose={() => setBorrando(false)}
         >
-          <p className="com-confirmar">«{(p.titulo || p.texto || 'Una imagen').slice(0, 140)}»</p>
+          <p className="com-confirmar">{t.cita((p.titulo || p.texto || t.unaImagen).slice(0, 140))}</p>
           <p className="muted small">
-            Se borran también sus comentarios, sus imágenes y su video.{' '}
-            {suya ? '' : 'No es tuya: la escribió ' + (p.autor.nombre || 'alguien') + '.'}
+            {t.borraTambien}{' '}
+            {
+              // texto-fijo: solo el creador borra lo de otros
+              suya ? '' : 'No es tuya: la escribió ' + (p.autor.nombre || 'alguien') + '.'
+            }
           </p>
         </Confirm>
       )}

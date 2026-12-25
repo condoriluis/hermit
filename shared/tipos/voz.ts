@@ -1,3 +1,5 @@
+import type { Dicho } from '../errores.ts'
+
 /** `/api/admin/dictado`, solo del creador: lo que se ha dictado con las llaves de Deepgram del cobro. */
 export interface PanelDictado {
   /** El tope de cada quien al día, en minutos (el creador no tiene). */
@@ -38,7 +40,7 @@ export interface VozStudio {
  * entres en Edge, las voces que ofrece la página y cuántas esperan su turno. `error`: lo último que falló al conectar.
  * `motores`: los proveedores que van con una llave de API (`server/voz/apis.ts`).
  */
-export interface EstadoVoz {
+export interface EstadoVoz extends Dicho {
   cuenta: string | null
   conectando: boolean
   /** Donde se entra con Google: Edge, o Chrome en Mac. */
@@ -81,7 +83,7 @@ export interface PlanVoz {
 }
 
 /** Un proveedor con llave: los cuatro últimos de la llave (`null`: sin poner) y sus voces. `error`: lo último que falló. */
-export interface EstadoProveedorVoz {
+export interface EstadoProveedorVoz extends Dicho {
   llave: string | null
   voces: VozApi[]
   plan?: PlanVoz
@@ -92,7 +94,7 @@ export interface EstadoProveedorVoz {
  * Una voz pedida (`POST /api/voz/generar`). `archivo`: el WAV ya en su sitio; `segundos`, lo que dura. `error`: por qué
  * no salió, dicho para el agente.
  */
-export interface TrabajoVoz {
+export interface TrabajoVoz extends Dicho {
   id: string
   estado: 'en-fila' | 'generando' | 'lista' | 'error'
   voz: string

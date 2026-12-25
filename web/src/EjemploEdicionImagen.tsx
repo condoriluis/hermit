@@ -1,130 +1,44 @@
+import { HERRAMIENTAS_IMAGEN } from '../../shared/estilos-imagen'
+import { textos as textosCompartidos } from '../../shared/textos/index'
+import { useTextos } from './idioma'
+import { textos } from './textos/index'
 import './EjemploEdicionImagen.css'
 
-type Ejemplo = [titulo: string, descripcion: string, ejemplo: string]
+type Ejemplos = ReturnType<typeof textos<'retoque'>>['ejemplos']
 
-/** Los niveles de zoom de «Vista» (más allá de ajustar) se explican igual: una sola vez. */
-const ejemploZoom = (nivel: number): Ejemplo => [
-  `${nivel * 100}%`,
-  'Amplía la vista sin cambiar el archivo ni la posición de las marcas.',
-  'Acércate para revisar el contorno de la casa.'
-]
+/** Los niveles de zoom de «Vista» más allá de ajustar: se explican igual, una sola vez. */
+const ampliados = ['1.25', '1.5', '2', '3']
 
-const ejemplos: Record<string, Ejemplo> = {
-  '1': [
-    'Ajustar al lienzo',
-    'Encaja la imagen completa dentro del área visible.',
-    'Vuelve a la vista completa después de revisar un detalle.'
-  ],
-  ...Object.fromEntries([1.25, 1.5, 2, 3].map((nivel) => [String(nivel), ejemploZoom(nivel)])),
-  editar: [
-    'Cambiar zona',
-    'Rodea la parte que quieres editar y describe únicamente el cambio.',
-    'Vuelve azul la casa marcada.'
-  ],
-  quitar: [
-    'Quitar objeto',
-    'Rodea el objeto para que la IA lo retire y reconstruya el fondo.',
-    'Quita la casa del paisaje.'
-  ],
-  conservar: [
-    'Conservar zona',
-    'Marca lo que debe mantenerse mientras editas el resto de la imagen.',
-    'Cambia el paisaje a un atardecer y conserva la casa.'
-  ],
-  limpiar: [
-    'Limpiar todas las marcas',
-    'Borra las selecciones del lienzo. La imagen y tu descripción se conservan.',
-    'Quita las marcas antes de seleccionar otra zona.'
-  ],
-  luz: [
-    'Mejorar iluminación',
-    'Recupera detalle en sombras y equilibra la exposición.',
-    'Aclara un paisaje que salió demasiado oscuro.'
-  ],
-  color: [
-    'Corregir color',
-    'Ajusta el balance de blancos para recuperar colores naturales.',
-    'Corrige un paisaje con dominante amarilla.'
-  ],
-  detalle: [
-    'Recuperar detalle',
-    'Mejora la definición de bordes y texturas.',
-    'Haz más nítidas las siluetas de las montañas.'
-  ],
-  restaurar: [
-    'Restaurar fotografía',
-    'Reduce manchas y arañazos en una foto deteriorada.',
-    'Limpia una fotografía antigua del campo.'
-  ],
-  colorizar: [
-    'Colorizar foto antigua',
-    'Añade color a una imagen en blanco y negro.',
-    'Devuelve el color al cielo y a las montañas.'
-  ],
-  retrato: [
-    'Retocar retrato',
-    'Suaviza brillos e imperfecciones temporales conservando los rasgos.',
-    'Reduce el brillo de la frente sin alterar la expresión.'
-  ],
-  reflejos: [
-    'Reducir reflejos',
-    'Reduce el brillo superpuesto para recuperar lo que queda detrás.',
-    'Reduce el reflejo de una ventana en el paisaje.'
-  ],
-  perspectiva: [
-    'Corregir perspectiva',
-    'Endereza líneas inclinadas y corrige la caída de las verticales.',
-    'Endereza una foto tomada con la cámara inclinada.'
-  ],
-  fondo: [
-    'Reemplazar fondo',
-    'Cambia el entorno y conserva al sujeto o elemento principal.',
-    'Cambia las montañas por un cielo de atardecer.'
-  ],
-  estilo: [
-    'Cambiar estilo visual',
-    'Da otra apariencia a la escena conservando su composición.',
-    'Convierte el paisaje en una ilustración de tonos pastel.'
-  ],
-  objeto: [
-    'Añadir un elemento',
-    'Añade un elemento en la zona marcada o en el lugar que indiques.',
-    'Agrega rayos y truenos en el cielo.'
-  ],
-  reemplazar: [
-    'Reemplazar un elemento',
-    'Cambia un objeto por otro respetando el entorno.',
-    'Sustituye la casa por un árbol.'
-  ],
-  profundidad: [
-    'Desenfocar fondo',
-    'Suaviza el fondo y conserva el motivo principal nítido.',
-    'Desenfoca las montañas y deja la casa enfocada.'
-  ],
-  reencuadre: [
-    'Reencuadrar imagen',
-    'Acerca o desplaza el motivo dentro de la proporción actual.',
-    'Dale más protagonismo a la casa.'
-  ],
-  producto: [
-    'Foto de producto',
-    'Presenta un producto con luz suave, fondo limpio y sombra de contacto.',
-    'Convierte la foto de un frasco en una imagen de catálogo.'
-  ],
-  recorte: [
-    'Quitar fondo · PNG',
-    'Separa el sujeto del fondo y crea una imagen con transparencia.',
-    'Recorta un frasco para usarlo en otra composición.'
-  ],
-  mover: [
-    'Desplazar con arrastre',
-    'Mueve la vista ampliada arrastrando el lienzo. Los píxeles quedan intactos.',
-    'Desplázate hacia la derecha para revisar un borde.'
-  ]
+/** Qué ejemplo explica cada opción de los menús. */
+function claveDe(id: string): keyof Ejemplos | undefined {
+  if (id === '1') return 'ajustar'
+  if (ampliados.includes(id)) return 'ampliar'
+  return Object.hasOwn(textos('retoque').ejemplos, id) ? (id as keyof Ejemplos) : undefined
 }
 
-export function nombreDeEjemplo(id: string) {
-  return Object.hasOwn(ejemplos, id) ? ejemplos[id][0] : undefined
+export function nombreDeEjemplo(id: string): string | undefined {
+  const t = textos('retoque')
+  const clave = claveDe(id)
+  switch (clave) {
+    case undefined:
+      return undefined
+    case 'ajustar':
+      return t.ajustarAlLienzo
+    case 'ampliar':
+      return `${Number(id) * 100}%`
+    case 'limpiar':
+      return t.limpiarMarcas
+    case 'recorte':
+      return t.quitarFondoPng
+    case 'mover':
+      return t.desplazar
+    case 'editar':
+    case 'quitar':
+    case 'conservar':
+      return HERRAMIENTAS_IMAGEN[clave].nombre
+    default:
+      return textosCompartidos('retoque').ajustes[clave]
+  }
 }
 
 function EscenaEjemplo({ id, despues }: { id: string; despues: boolean }) {
@@ -157,27 +71,28 @@ function EscenaEjemplo({ id, despues }: { id: string; despues: boolean }) {
 }
 
 export function EjemploEdicionImagen({ id }: { id: string }) {
-  const ejemplo = ejemplos[id]
-  if (!ejemplo) return null
-  const [titulo, descripcion, frase] = ejemplo
+  const t = useTextos('retoque')
+  const clave = claveDe(id)
+  if (!clave) return null
+  const { descripcion, ejemplo } = t.ejemplos[clave]
 
   return (
     <div className="ejemplo-edicion">
-      <strong className="ejemplo-edicion-titulo">{titulo}</strong>
+      <strong className="ejemplo-edicion-titulo">{nombreDeEjemplo(id)}</strong>
       <p>{descripcion}</p>
-      <div className="ejemplo-edicion-doble" aria-label="Ilustración de antes y después">
+      <div className="ejemplo-edicion-doble" aria-label={t.ilustracion}>
         <figure>
           <EscenaEjemplo id={id} despues={false} />
-          <figcaption>Antes</figcaption>
+          <figcaption>{t.antes}</figcaption>
         </figure>
         <figure>
           <EscenaEjemplo id={id} despues />
-          <figcaption>Después</figcaption>
+          <figcaption>{t.despues}</figcaption>
         </figure>
       </div>
       <p className="ejemplo-edicion-frase">
-        <strong>Ejemplo de uso</strong>
-        <span>{frase}</span>
+        <strong>{t.ejemploDeUso}</strong>
+        <span>{ejemplo}</span>
       </p>
     </div>
   )

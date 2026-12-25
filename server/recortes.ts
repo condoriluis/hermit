@@ -72,10 +72,10 @@ import { conNombresDeCopias } from './biblioteca-medios.ts'
 import { guardoPersona } from './deshacer-turno.ts'
 import { aLaPapelera } from './disco.ts'
 import { finalDe } from './etapas.ts'
-import { cuerpo, json } from './http.ts'
+import { cuerpo, ErrorHttp, falla, json, responderError } from './http.ts'
 import { servirOnda } from './motor.ts'
 import { proxiesApi } from './proxies.ts'
-import { cancelar, estadoConLog, exportando, exportDelEditor } from './recortes/exportar.ts'
+import { cancelar, estadoConLog, estadoParaElAgente, exportando, exportDelEditor } from './recortes/exportar.ts'
 import {
   carpetaDelVideo,
   clipsDe,
@@ -84,7 +84,7 @@ import {
   videosSueltos
 } from './recortes/fuentes.ts'
 import { archivoPedido, audiosDe } from './recortes/medios.ts'
-import { DONDE, type Donde, dondeDeUrl, proyectosDelEditor } from './recortes/peticion.ts'
+import { DONDE, type Donde, dondeDeUrl, paraElAgente, proyectosDelEditor } from './recortes/peticion.ts'
 import { planDelEditor } from './recortes/plan.ts'
 import { ejecutarNode, portadaDelEditor } from './recortes/portada.ts'
 import { huellaGuardada, leerDocumento } from './recortes/proyecto.ts'
@@ -192,20 +192,20 @@ export function recortes(
   const { guardarProyecto } = guardadoDelEditor({ avisar })
 
   /** El orden en que se miran las rutas decide la respuesta: hay prefijos (`recortes-rutas.test.ts` lo comprueba). */
-  async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
+  async function atender(req: IncomingMessage, res: ServerResponse, url: URL, agente: boolean): Promise<boolean> {
     const dondeDe = dondeDeUrl(url)
     // Los proxies de la vista previa (`server/proxies.ts`): el proyecto se nombra igual que en las demás rutas.
     if (url.pathname.startsWith('/api/recortes/prox') && req.method === 'GET') {
       const p = await proyectoDePeticion(dondeDe())
-      if (!p) return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
+      if (!p) return responderError(res, falla(404, 'exportar', 'sinClips'))
       return proxiesApi(req, res, url, p.proyecto, () => clipsDe(p.proyecto))
     }
     // El sonido de un clip al revés, por bloques, para la vista previa (`server/sonido-reves.ts`).
     if (url.pathname === '/api/recortes/reves' && req.method === 'GET') {
       const p = await proyectoDePeticion(dondeDe())
-      if (!p) return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
+      if (!p) return responderError(res, falla(404, 'exportar', 'sinClips'))
       const src = await archivoPedido(p.proyecto, url)
-      if ('error' in src) return json(res, src.status, { error: src.error })
+      if (src instanceof ErrorHttp) return responderError(res, src)
       return servirReves(res, src.ruta, url.searchParams)
     }
     if (url.pathname === '/api/recortes/sonidos' && req.method === 'GET') return darSonidos(res)
@@ -297,13 +297,14 @@ export function recortes(
     }
 
     const p = await proyectoDePeticion(donde, esGet)
-    if (!p)
-      return (
-        json(res, esGet || esTimelineGet || esAudios || esEstado || esTiras || esHoja || esOnda ? 404 : 403, {
-          error: donde.sesion ? 'Ese hilo no tiene clips para recortar.' : 'Fuera de las carpetas de tus piezas'
-        }),
-        true
+    if (!p) {
+      const error = falla(
+        esGet || esTimelineGet || esAudios || esEstado || esTiras || esHoja || esOnda ? 404 : 403,
+        'exportar',
+        donde.sesion ? 'hiloSinClips' : 'fueraDeTusPiezas'
       )
+      return responderError(res, agente ? paraElAgente(error) : error)
+    }
     const { proyecto } = p
     const cardId = p.cardId ?? cardIdPeticion
     await quitarExportPropio(proyecto)
@@ -317,7 +318,7 @@ export function recortes(
 
     if (esOnda) {
       const src = await archivoPedido(proyecto, url)
-      if ('error' in src) return json(res, src.status, { error: src.error })
+      if (src instanceof ErrorHttp) return responderError(res, src)
       return (servirOnda(res, src.ruta), true)
     }
 
@@ -332,7 +333,7 @@ export function recortes(
     if (esTimelineGet) return leerTimeline(res, proyecto)
 
     if (esEstado) {
-      const { estado, log } = estadoConLog(proyecto)
+      const { estado, log } = agente ? estadoParaElAgente(proyecto) : estadoConLog(proyecto)
       return (json(res, 200, { ...estado, proyecto, log }), true)
     }
 
@@ -343,17 +344,32 @@ export function recortes(
     // Cancelar el export en curso: responde al momento; el estado pasa a «interrumpido» cuando ya no queda nada vivo.
     if (esCancelar) {
       if (cancelar(proyecto)) json(res, 200, { ok: true })
-      else json(res, 409, { error: 'No se está exportando este video.' })
+      else responderError(res, falla(409, 'exportar', 'noSeExporta'))
       return true
     }
 
     // Rearmar: el MP4 o, con `soloAudio`, solo su audio (Spec 15.L).
     const audio = normalizarSoloAudio(audioPeticion)
     if (!audio && (audioPeticion.soloAudio !== undefined || audioPeticion.audioId !== undefined))
-      return (json(res, 400, { error: 'Solo el audio sale en WAV o M4A: `soloAudio` es «wav» o «m4a».' }), true)
+      return responderError(res, falla(400, 'exportar', 'formatoDeSoloAudio'))
     const rr = await lanzarRearme(proyecto, cardId, { formato: formatoPeticion, exportar: exportarPeticion, audio })
-    if ('error' in rr) return (json(res, rr.status, { error: rr.error }), true)
+    if (rr instanceof ErrorHttp) return responderError(res, rr)
     return (json(res, 200, { ok: true }), true)
+  }
+
+  /**
+   * Lo que lee el agente va siempre en español: la línea de tiempo, sus acciones y, si no lo pide la ventana de Hermit
+   * (el navegador manda `Sec-Fetch-Site`, y `curl` no: `server/origen.ts`), cómo va el export.
+   */
+  async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
+    const agente =
+      /^(\/api\/recortes)?\/(timeline|acciones|timeline\/acciones)$/.test(url.pathname) ||
+      (/^(\/api\/recortes)?\/estado$/.test(url.pathname) && !req.headers['sec-fetch-site'])
+    try {
+      return await atender(req, res, url, agente)
+    } catch (e) {
+      throw agente ? paraElAgente(e) : e
+    }
   }
   return { api }
 }

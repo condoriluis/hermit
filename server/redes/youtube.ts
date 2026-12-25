@@ -1,10 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
-import { mensaje } from '../../shared/errores.ts'
+import { type Dicho, ErrorConClave, errorDe, mensaje } from '../../shared/errores.ts'
 import { dirname, join } from 'node:path'
-import type { DatosYoutube } from '../../shared/youtube.ts'
+import type { IdiomaPieza } from '../../shared/idioma.ts'
 import { guardar } from '../disco.ts'
+import { falla } from '../http.ts'
+import { dicho, enIdioma, textos } from '../textos/index.ts'
 import type { LecturaYoutube } from '../youtube.ts'
-import { errorYoutube, subirYoutube, type SubidaYoutube } from '../youtube-subida.ts'
+import { type DatosSubida, errorYoutube, subirYoutube, type SubidaYoutube } from '../youtube-subida.ts'
 import { programarShort } from '../youtube-publicacion.ts'
 import { SinSesion } from './navegador.ts'
 import type { ModuloRed, Navegador, Sesion } from './modulo.ts'
@@ -28,10 +30,27 @@ interface Datos {
   subidas: Record<string, SubidaYoutube>
 }
 
+/** La sesión del canal ya no vale: las claves de `server/youtube-subida.ts` y `server/youtube.ts` o, sin ellas, sus palabras. */
+const SIN_SESION = ['youtube.autorizacionCaducada', 'youtube.permisoRetirado', 'youtube.sinAutorizar']
+const esDeSesion = (e: unknown) =>
+  (e instanceof ErrorConClave && SIN_SESION.includes(e.clave ?? '')) ||
+  (e instanceof Error && /autorización de YouTube caducó|autorizar el canal|retiró el permiso/.test(e.message))
+
+/** El error que pausa la cola hasta que se vuelva a conectar el canal. */
+function sinSesion(clave: 'youtubeSinSesion' | 'youtubeSinPermiso') {
+  const { texto, ...suyo } = dicho('redes', clave)
+  return new SinSesion(texto, suyo)
+}
+
+const fallo = (clave: 'youtubeNoSalio' | 'youtubeSinFecha' | 'youtubeBorrado') => {
+  const { texto, ...suyo } = dicho('redes', clave)
+  return { estado: 'error' as const, error: texto, ...suyo }
+}
+
 const iso = (cuando: string) => new Date(cuando.replace(' ', 'T')).toISOString()
 
 /** Título (la primera línea del texto, como lo vería quien lo busca) y descripción (texto + hashtags). */
-function datosDe(p: { texto: string; tags: string[] }, cuando: string): DatosYoutube {
+function datosDe(p: { texto: string; tags: string[]; idioma?: IdiomaPieza }, cuando: string): DatosSubida {
   const texto = p.texto.trim().replace(/[<>]/g, '')
   const primera =
     texto
@@ -46,23 +65,31 @@ function datosDe(p: { texto: string; tags: string[] }, cuando: string): DatosYou
   let descripcion = [texto, etiquetas].filter(Boolean).join('\n\n')
   while (Buffer.byteLength(descripcion, 'utf8') > MAX_DESCRIPCION && descripcion.length)
     descripcion = descripcion.slice(0, -50)
-  return { titulo, descripcion: descripcion.trimEnd(), privacidad: 'private', infantil: false, sintetico: true, cuando }
+  return {
+    titulo,
+    descripcion: descripcion.trimEnd(),
+    privacidad: 'private',
+    infantil: false,
+    sintetico: true,
+    cuando,
+    idioma: p.idioma
+  }
 }
 
 export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
   const archivo = join(app, 'data', 'redes', 'youtube.json')
   let datos: Datos = { subidas: {} }
-  let roto = ''
+  let roto: (Dicho & { texto: string }) | undefined
   try {
     if (existsSync(archivo)) {
       const d = JSON.parse(readFileSync(archivo, 'utf8')) as Datos
       if (!d || typeof d !== 'object' || !d.subidas || typeof d.subidas !== 'object' || Array.isArray(d.subidas))
-        throw new Error('Datos inválidos')
+        throw new Error(textos('redes').datosInvalidos)
       datos = d
     }
   } catch (e) {
-    roto = `data/redes/youtube.json está dañado (${mensaje(e)}). Arréglalo o bórralo y reinicia; las subidas de Shorts no se repiten solas.`
-    console.error(roto)
+    roto = dicho('redes', 'youtubeRoto', mensaje(e))
+    console.error(roto.texto)
   }
   function guardarDatos() {
     mkdirSync(dirname(archivo), { recursive: true })
@@ -74,13 +101,9 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
     try {
       return await yt.token()
     } catch (e) {
-      throw new SinSesion(
-        mensaje(e, 'La sesión de YouTube se cerró: vuelve a conectar el canal en Opciones → YouTube.')
-      )
+      throw e instanceof Error ? new SinSesion(e.message, errorDe(e)) : sinSesion('youtubeSinSesion')
     }
   }
-  const esDeSesion = (e: unknown) =>
-    e instanceof Error && /autorización de YouTube caducó|autorizar el canal|retiró el permiso/.test(e.message)
   const pedir = async (url: string, init: RequestInit = {}) => {
     const res = await fetch(url, {
       ...init,
@@ -109,10 +132,7 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
         cuenta: c?.nombre ?? null,
         foto: c?.foto,
         // Sin el permiso de programación no se puede soltar a su hora: se avisa en la fila como un token por renovar.
-        renovacion:
-          c && !yt.programar()
-            ? 'Falta autorizar la programación del canal: en «YouTube», abajo, «Autorizar programación».'
-            : undefined
+        renovacion: c && !yt.programar() ? textos('redes').youtubeFaltaAutorizar : undefined
       }
     },
 
@@ -128,22 +148,20 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
         cuando: string
         ref: string
         reintento: boolean
+        idioma?: IdiomaPieza
       }
     ) {
-      if (roto) throw new Error(roto)
-      if (!yt.programar())
-        throw new SinSesion(
-          'El canal no autorizó programar publicaciones. En Opciones → Redes → YouTube, pulsa «Autorizar programación» y la cola sigue sola.'
-        )
+      if (roto) throw new ErrorConClave(enIdioma(roto.texto, roto), roto)
+      if (!yt.programar()) throw sinSesion('youtubeSinPermiso')
       let s = datos.subidas[p.ref]
       if (!s) {
         let total: number
         try {
           total = statSync(p.ruta).size
         } catch {
-          throw new Error('El video ya no está en el disco: no se puede subir a YouTube.')
+          throw falla(500, 'redes', 'youtubeSinArchivo')
         }
-        if (!total) throw new Error('El video está vacío.')
+        if (!total) throw falla(500, 'redes', 'videoVacio')
         s = datos.subidas[p.ref] = { estado: 'subiendo', enviados: 0, total, datos: datosDe(p, iso(p.cuando)) }
       }
       s.datos = datosDe(p, iso(p.cuando))
@@ -152,8 +170,7 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
         await programarShort(s, token, guardarDatos)
       } catch (e) {
         if (e instanceof SinSesion) throw e
-        if (esDeSesion(e))
-          throw new SinSesion('La sesión de YouTube se cerró: vuelve a conectar el canal en Opciones → YouTube.')
+        if (esDeSesion(e)) throw sinSesion('youtubeSinSesion')
         throw e
       }
     },
@@ -182,7 +199,7 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
     async estados() {
       const porId = new Map<string, string>()
       for (const [ref, s] of Object.entries(datos.subidas)) if (s.id) porId.set(s.id, ref)
-      const salida: Record<string, { estado: 'publicado' } | { estado: 'error'; error: string }> = {}
+      const salida: Awaited<ReturnType<NonNullable<ModuloRed['estados']>>> = {}
       const ids = [...porId.keys()]
       for (let i = 0; i < ids.length; i += 50) {
         const tanda = ids.slice(i, i + 50)
@@ -201,18 +218,13 @@ export function youtubeShorts(app: string, yt: LecturaYoutube): ModuloRed {
           if (st.privacyStatus === 'public' || st.privacyStatus === 'unlisted') salida[ref] = { estado: 'publicado' }
           else if (st.privacyStatus === 'private') {
             if (st.publishAt && Date.parse(st.publishAt) < Date.now() - 30 * 60000)
-              salida[ref] = { estado: 'error', error: 'YouTube no lo publicó a su hora. Revísalo en YouTube Studio.' }
-            else if (!st.publishAt)
-              salida[ref] = {
-                estado: 'error',
-                error: 'El video quedó privado sin fecha de publicación. Revísalo en YouTube Studio.'
-              }
+              salida[ref] = fallo('youtubeNoSalio')
+            else if (!st.publishAt) salida[ref] = fallo('youtubeSinFecha')
           }
         }
         for (const id of tanda) {
           const ref = porId.get(id)
-          if (ref && !vistos.has(id))
-            salida[ref] = { estado: 'error', error: 'El video ya no está en YouTube. ¿Lo borraste en Studio?' }
+          if (ref && !vistos.has(id)) salida[ref] = fallo('youtubeBorrado')
         }
       }
       return salida

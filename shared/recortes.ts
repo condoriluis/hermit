@@ -11,6 +11,12 @@ import {
   MEDIDAS_SUB,
   type ParamsAnim
 } from './subtitulos.ts'
+import { es } from './textos/editor/es.ts'
+import { textos } from './textos/index.ts'
+
+/** Una pareja `[id, nombre]` cuyo nombre se lee al usarlo: el del idioma de ahora. */
+const pareja = <T extends string>(id: T, nombre: () => string) =>
+  Object.defineProperty([id, ''], 1, { get: nombre, enumerable: true }) as [T, string]
 
 /** Hacia dónde se va lo que sale en Empuje y Latigazo; en Giro, el sentido («derecha»: el de las agujas del reloj). */
 export type DirTransicion = 'izquierda' | 'derecha' | 'arriba' | 'abajo'
@@ -109,14 +115,54 @@ export type AnclaSub = { clip: string; palabras: PalabraSub[] }
  */
 export type PlantillaSub = IdEstiloSub | IdViejoSub
 export const PLANTILLAS_SUB: { id: IdEstiloSub; nombre: string }[] = [
-  { id: 'nitido', nombre: 'Nítido' },
-  { id: 'placa', nombre: 'Placa' },
-  { id: 'susurro', nombre: 'Susurro' },
-  { id: 'marcador', nombre: 'Marcador' },
-  { id: 'halo', nombre: 'Halo' },
-  { id: 'relieve', nombre: 'Relieve' },
-  { id: 'bloque', nombre: 'Bloque' },
-  { id: 'una-a-una', nombre: 'Una a una' }
+  {
+    id: 'nitido',
+    get nombre() {
+      return textos('editor').estilos.nitido
+    }
+  },
+  {
+    id: 'placa',
+    get nombre() {
+      return textos('editor').estilos.placa
+    }
+  },
+  {
+    id: 'susurro',
+    get nombre() {
+      return textos('editor').estilos.susurro
+    }
+  },
+  {
+    id: 'marcador',
+    get nombre() {
+      return textos('editor').estilos.marcador
+    }
+  },
+  {
+    id: 'halo',
+    get nombre() {
+      return textos('editor').estilos.halo
+    }
+  },
+  {
+    id: 'relieve',
+    get nombre() {
+      return textos('editor').estilos.relieve
+    }
+  },
+  {
+    id: 'bloque',
+    get nombre() {
+      return textos('editor').estilos.bloque
+    }
+  },
+  {
+    id: 'una-a-una',
+    get nombre() {
+      return textos('editor').estilos['una-a-una']
+    }
+  }
 ]
 const PLANTILLAS_SUB_SET = new Set<string>([...PLANTILLAS_SUB.map((p) => p.id), ...Object.keys(IDS_VIEJOS)])
 export type EstiloSubtitulo = {
@@ -163,21 +209,71 @@ export type AnimacionTexto = IdAnimacion
  * hace cada una está en `MEDIDAS_SUB.animaciones`; `fade`, `pop` y `slide` son los ids de antes.
  */
 export const ANIMACIONES_TEXTO: { id: AnimacionTexto; nombre: string }[] = [
-  { id: 'fade', nombre: 'Fundido' },
-  { id: 'pop', nombre: 'Pop' },
-  { id: 'slide', nombre: 'Subir' },
-  { id: 'zoom', nombre: 'Zoom suave' },
-  { id: 'palabras', nombre: 'Palabra a palabra' },
-  { id: 'maquina', nombre: 'Máquina de escribir' },
-  { id: 'ninguna', nombre: 'Ninguna' }
+  {
+    id: 'fade',
+    get nombre() {
+      return textos('editor').animacionesTexto.fade
+    }
+  },
+  {
+    id: 'pop',
+    get nombre() {
+      return textos('editor').animacionesTexto.pop
+    }
+  },
+  {
+    id: 'slide',
+    get nombre() {
+      return textos('editor').animacionesTexto.slide
+    }
+  },
+  {
+    id: 'zoom',
+    get nombre() {
+      return textos('editor').animacionesTexto.zoom
+    }
+  },
+  {
+    id: 'palabras',
+    get nombre() {
+      return textos('editor').animacionesTexto.palabras
+    }
+  },
+  {
+    id: 'maquina',
+    get nombre() {
+      return textos('editor').animacionesTexto.maquina
+    }
+  },
+  {
+    id: 'ninguna',
+    get nombre() {
+      return textos('editor').animacionesTexto.ninguna
+    }
+  }
 ]
 const ANIMACIONES_SET = new Set<string>(ANIMACIONES_TEXTO.map((a) => a.id))
 /** Las curvas de una animación, con su nombre en el Editor. */
 export type CurvaAnim = NonNullable<ParamsAnim['curva']>
 export const CURVAS_ANIM: { id: CurvaAnim; nombre: string }[] = [
-  { id: 'suave', nombre: 'Suave' },
-  { id: 'lineal', nombre: 'Lineal' },
-  { id: 'pausada', nombre: 'Pausada' }
+  {
+    id: 'suave',
+    get nombre() {
+      return textos('editor').curvas.suave
+    }
+  },
+  {
+    id: 'lineal',
+    get nombre() {
+      return textos('editor').curvas.lineal
+    }
+  },
+  {
+    id: 'pausada',
+    get nombre() {
+      return textos('editor').curvas.pausada
+    }
+  }
 ]
 /**
  * El avance con curva (0-1) a un avance de tiempo `u`: `suave` frena al final, `pausada` arranca y frena. La misma cuenta
@@ -195,7 +291,8 @@ export function curvaAnim(curva: CurvaAnim, u: number): number {
   return 1 - y * y * y
 }
 /** Fuentes de los textos overlay y subtítulos: las mismas que quema `unir.py` desde `video-base/assets/fonts`
- *  (el registro completo con su soporte por motor está en `shared/fuentes.ts`). */
+ *  (el registro completo con su soporte por motor está en `shared/fuentes.ts`).
+ *  texto-fijo: nombres propios. */
 export const FUENTES_TEXTO = [
   { id: 'inter', nombre: 'Inter', familia: 'Inter ExtraBold' },
   { id: 'anton', nombre: 'Anton', familia: 'Anton' },
@@ -267,6 +364,7 @@ export type TipoCapa = (typeof TIPOS_CAPA)[number]
 /**
  * Cada nombre de `pieza` que escribe algún estilo, con su tipo. Es la tabla del documento y la de
  * `skills/video-base/scripts/declaracion.py` (`server/declaracion.test.ts` comprueba que son la misma).
+ * texto-fijo: son los ids de la declaración, no se enseñan.
  */
 export const PIEZAS_DECLARADAS: Record<string, TipoCapa> = {
   texto: 'texto',
@@ -792,9 +890,7 @@ export const numeroDeEscena = (clip: string) => /^esc-0*(\d+)$/.exec(clip)?.[1] 
 
 /** El aviso del Editor sobre esas escenas, en una frase que las nombra a todas. */
 export function avisoDeEscenas(escenas: EscenaDistinta[]): string {
-  const n = escenas.map((e) => numeroDeEscena(e.clip))
-  if (n.length === 1) return `La escena ${n[0]} no dice lo que pide su guion`
-  return `Las escenas ${n.slice(0, -1).join(', ')} y ${n[n.length - 1]} no dicen lo que pide su guion`
+  return textos('editor').escenasDistintas(escenas.map((e) => numeroDeEscena(e.clip)))
 }
 
 /**
@@ -818,14 +914,14 @@ export function leerLineaUnir(linea: string): { progreso: number; etapa: string 
 }
 
 export const FILTROS_VISUALES: [FiltroVisual, string][] = [
-  ['ninguno', 'Natural'],
-  ['calido', 'Cálido'],
-  ['frio', 'Frío'],
-  ['vivido', 'Vívido'],
-  ['cinematografico', 'Cine'],
-  ['bn', 'B/N'],
-  ['sepia', 'Sepia'],
-  ['vigneta', 'Viñeta']
+  pareja('ninguno', () => textos('editor').filtros.ninguno),
+  pareja('calido', () => textos('editor').filtros.calido),
+  pareja('frio', () => textos('editor').filtros.frio),
+  pareja('vivido', () => textos('editor').filtros.vivido),
+  pareja('cinematografico', () => textos('editor').filtros.cinematografico),
+  pareja('bn', () => textos('editor').filtros.bn),
+  pareja('sepia', () => textos('editor').filtros.sepia),
+  pareja('vigneta', () => textos('editor').filtros.vigneta)
 ]
 export const FILTROS_SET = new Set<string>(FILTROS_VISUALES.map(([id]) => id))
 
@@ -870,14 +966,14 @@ export const TRANSICIONES = new Set([
 
 /** Las 8 del menú (decisión 2 de la Spec 22.D), con su nombre en el Editor. */
 export const TRANSICIONES_MENU: [string, string][] = [
-  ['fade', 'Fundido'],
-  ['fadeblack', 'Fundido a negro'],
-  ['fadewhite', 'Destello'],
-  ['empuje', 'Empuje'],
-  ['zoom', 'Zoom'],
-  ['desenfoque', 'Desenfoque'],
-  ['giro', 'Giro'],
-  ['latigazo', 'Latigazo']
+  pareja('fade', () => textos('editor').transiciones.fade),
+  pareja('fadeblack', () => textos('editor').transiciones.fadeblack),
+  pareja('fadewhite', () => textos('editor').transiciones.fadewhite),
+  pareja('empuje', () => textos('editor').transiciones.empuje),
+  pareja('zoom', () => textos('editor').transiciones.zoom),
+  pareja('desenfoque', () => textos('editor').transiciones.desenfoque),
+  pareja('giro', () => textos('editor').transiciones.giro),
+  pareja('latigazo', () => textos('editor').transiciones.latigazo)
 ]
 
 /**
@@ -1000,17 +1096,17 @@ export function cuadroTransicion(
 
 /** El nombre de todas: el corte, las del menú y las 9 que salieron de él, que una unión de antes conserva. */
 export const TRANSICIONES_UI: [string, string][] = [
-  ['', 'Corte'],
+  pareja('', () => textos('editor').transiciones.corte),
   ...TRANSICIONES_MENU,
-  ['dissolve', 'Disolver'],
-  ['slideleft', 'Deslizar ←'],
-  ['slideright', 'Deslizar →'],
-  ['slideup', 'Deslizar ↑'],
-  ['slidedown', 'Deslizar ↓'],
-  ['circleopen', 'Círculo abre'],
-  ['circleclose', 'Círculo cierra'],
-  ['pixelize', 'Pixelar'],
-  ['radial', 'Radial']
+  pareja('dissolve', () => textos('editor').transiciones.dissolve),
+  pareja('slideleft', () => textos('editor').transiciones.slideleft),
+  pareja('slideright', () => textos('editor').transiciones.slideright),
+  pareja('slideup', () => textos('editor').transiciones.slideup),
+  pareja('slidedown', () => textos('editor').transiciones.slidedown),
+  pareja('circleopen', () => textos('editor').transiciones.circleopen),
+  pareja('circleclose', () => textos('editor').transiciones.circleclose),
+  pareja('pixelize', () => textos('editor').transiciones.pixelize),
+  pareja('radial', () => textos('editor').transiciones.radial)
 ]
 
 export function ajusteBase(): AjusteClip {
@@ -1568,33 +1664,35 @@ export function vocesDelElenco(voces: VocesProyecto, enMp4: Record<string, Linea
  * Cambia una línea de voz con las reglas de la interfaz y del agente (`setVoiceLine`): su `texto` (sin los espacios de
  * los bordes, nunca vacío), quién la dice (un personaje del elenco) o la `voz` de ese personaje (una de `conocidas`,
  * por defecto las del elenco, `vocesDelElenco`: cambia en todas sus líneas, de todas las escenas). No añade líneas,
- * personajes ni voces nuevas. Sin cambios, devuelve el mismo objeto.
+ * personajes ni voces nuevas. Sin cambios, devuelve el mismo objeto. Lo que no se puede lo dice con `frases`: las del
+ * agente, en español, si no se pasan las del idioma de la persona (`textos('editor').lineaVoz`).
  */
 export function editarLineaVoz(
   voces: VocesProyecto,
   clip: string,
   indice: number,
   cambio: { texto?: string; quien?: string; voz?: string },
-  conocidas: string[] = vocesDelElenco(voces)
+  conocidas: string[] = vocesDelElenco(voces),
+  frases: typeof es.lineaVoz = es.lineaVoz
 ): VocesProyecto {
   const lineas = voces.escenas[clip]
-  if (!lineas) throw new Error(`La escena «${clip}» no tiene voz generada.`)
+  if (!lineas) throw new Error(frases.sinVoz(clip))
   const linea = Number.isInteger(indice) ? lineas[indice] : undefined
-  if (!linea) throw new Error(`«${clip}» no tiene la línea ${indice} (tiene ${lineas.length}).`)
+  if (!linea) throw new Error(frases.sinLinea(clip, indice, lineas.length))
   let nueva = linea
   if (cambio.texto !== undefined) {
     const texto = typeof cambio.texto === 'string' ? cambio.texto.trim() : ''
-    if (!texto) throw new Error('El texto de la línea no puede quedar vacío.')
+    if (!texto) throw new Error(frases.vacia)
     if (texto !== linea.texto) nueva = { ...nueva, texto }
   }
   if (cambio.quien !== undefined && cambio.quien !== linea.quien) {
     if (!(cambio.quien in voces.personajes))
-      throw new Error(`«${cambio.quien}» no está en el elenco (hay: ${Object.keys(voces.personajes).join(', ')}).`)
+      throw new Error(frases.sinPersonaje(cambio.quien, Object.keys(voces.personajes).join(', ')))
     nueva = { ...nueva, quien: cambio.quien }
   }
   let personajes = voces.personajes
   if (cambio.voz !== undefined && cambio.voz !== personajes[nueva.quien]) {
-    if (!conocidas.includes(cambio.voz)) throw new Error(`La voz «${cambio.voz}» no es de ningún personaje del elenco.`)
+    if (!conocidas.includes(cambio.voz)) throw new Error(frases.vozAjena(cambio.voz))
     personajes = { ...personajes, [nueva.quien]: cambio.voz }
   }
   if (nueva === linea && personajes === voces.personajes) return voces
@@ -2878,12 +2976,49 @@ export type GrupoAnimacion = 'acercar' | 'alejar' | 'golpe' | 'temblor' | 'apare
  * se recorta (`anclarKeyframes`); las demás empiezan en su inicio. En un clip partido, `keyframesDeBloque`.
  */
 export const ANIMACIONES_CLIP: { id: GrupoAnimacion; nombre: string; dur: number; salida?: true }[] = [
-  { id: 'acercar', nombre: 'Acercar', dur: 2 },
-  { id: 'alejar', nombre: 'Alejar', dur: 2 },
-  { id: 'golpe', nombre: 'Golpe', dur: 0.4 },
-  { id: 'temblor', nombre: 'Temblor', dur: 0.5 },
-  { id: 'aparecer', nombre: 'Aparecer', dur: 0.5 },
-  { id: 'desvanecer', nombre: 'Desvanecer', dur: 0.6, salida: true }
+  {
+    id: 'acercar',
+    dur: 2,
+    get nombre() {
+      return textos('editor').animacionesClip.acercar
+    }
+  },
+  {
+    id: 'alejar',
+    dur: 2,
+    get nombre() {
+      return textos('editor').animacionesClip.alejar
+    }
+  },
+  {
+    id: 'golpe',
+    dur: 0.4,
+    get nombre() {
+      return textos('editor').animacionesClip.golpe
+    }
+  },
+  {
+    id: 'temblor',
+    dur: 0.5,
+    get nombre() {
+      return textos('editor').animacionesClip.temblor
+    }
+  },
+  {
+    id: 'aparecer',
+    dur: 0.5,
+    get nombre() {
+      return textos('editor').animacionesClip.aparecer
+    }
+  },
+  {
+    id: 'desvanecer',
+    dur: 0.6,
+    salida: true,
+    get nombre() {
+      return textos('editor').animacionesClip.desvanecer
+    }
+  }
 ]
 const GRUPOS_ANIMACION = new Set<string>(ANIMACIONES_CLIP.map((a) => a.id))
 const GRUPOS_SALIDA = new Set<string>(ANIMACIONES_CLIP.filter((a) => a.salida).map((a) => a.id))

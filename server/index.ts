@@ -5,7 +5,9 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { esDeVideo } from '../shared/types.ts'
 import { VENTA } from '../shared/venta.ts'
-import { json as send, responderError } from './http.ts'
+import { falla, responderError } from './http.ts'
+import { arrancarIdioma, decididoPorLaVentana } from './idioma.ts'
+import { textos } from './textos/index.ts'
 import { ideas } from './ideas/index.ts' // ideas
 import { avances } from './avances.ts'
 import { catalogoModelos, TRAS_ABRIR } from './catalogo-modelos.ts' // el catálogo de modelos
@@ -70,6 +72,8 @@ const VERSION = (() => {
     return ''
   }
 })()
+// Lo primero, antes de crear nada en `data/`: por lo que hay en ella se sabe si ya se usaba, y entonces sigue en español.
+arrancarIdioma(APP, { decidido: decididoPorLaVentana() })
 const PORT = Number(process.env.PORT ?? 4848)
 // Las cards de cards.json y las tuyas, leídas una vez y releídas si cambian (`server/cards.ts`).
 const { CARDS, CARDS_TUYAS, cards, cardsVisibles, olvidarCards, vigilarCards } = cardsDe(APP)
@@ -117,7 +121,7 @@ const sessions = new Sessions(
   // Si el agente cierra su turno con el video a medias, Hermit le pide que siga (`sinAcabar`).
   (meta) => {
     const card = cards().find((c) => c.id === meta.cardId)
-    return card ? queFalta(meta, card) : []
+    return card ? queFalta(meta, card) : undefined
   },
   // Lo que espera al usuario (su voz, su grabación): sin eso no se abre un turno nuevo.
   (meta) => {
@@ -275,8 +279,9 @@ function conectandoCuenta() {
 
 /** Lo que trabaja ahora: lo que se dice antes de cerrar Hermit (`electron/cierre.ts`). */
 function trabajos(): string[] {
+  const t = textos('base')
   return [
-    sessions.anyRunning() && 'Hay un agente trabajando. Espera a que termine.',
+    sessions.anyRunning() && t.agenteTrabajando,
     publicar?.ocupado(), // redes: una subida o un texto a medias
     subirLargos?.ocupado(),
     idear?.ocupado(), // ideas: una investigación en curso
@@ -284,8 +289,8 @@ function trabajos(): string[] {
     generarFlow.ocupado(), // Google Flow: un pedido a medias
     acciones3d.ocupado(), // modelos 3D: una importación a medias
     enVivoApi.ocupado(), // clips en vivo: el live grabando o un clip renderizando
-    carpetasRenderizando().length > 0 && 'Se está renderizando un video. Espera a que termine.',
-    proyectosExportando().length > 0 && 'Se está exportando un video en el Editor. Espera a que termine o cancélalo.',
+    carpetasRenderizando().length > 0 && t.renderizando,
+    proyectosExportando().length > 0 && t.exportando,
     subtitular.ocupado(), // subtítulos: uno a medias
     maquina.ocupado(),
     instalandoAlgo(),
@@ -401,9 +406,9 @@ function deConfianza(req: IncomingMessage): boolean {
 }
 
 server.on('request', async (req, res) => {
-  if (!puerta(req, res, PORT)) return send(res, 403, { error: 'Hermit solo atiende a su propia ventana.' })
+  if (!puerta(req, res, PORT)) return responderError(res, falla(403, 'base', 'soloSuVentana'))
   const url = direccionDe(req, `http://${req.headers.host}`)
-  if (!url) return send(res, 400, { error: 'Esta dirección no se puede leer.' })
+  if (!url) return responderError(res, falla(400, 'base', 'direccionIlegible'))
   try {
     if (url.pathname.startsWith('/api/')) {
       if (suscripcion && (await suscripcion.api(req, res, url))) return // suscripción

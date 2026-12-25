@@ -10,15 +10,17 @@
 .navegador-borde { position: absolute; z-index: 1; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; }
 .navegador-borde:hover, .navegador-borde:active { background: linear-gradient(to right, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px); }
 .estudio > .navegador > .navegador-borde { display: none; }
-.navegador-barra { position: relative; display: flex; align-items: center; gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+/* Donde no cabe entera (600 px de ventana), sigue en otro renglón: si no, el botón de esconder quedaba fuera. */
+.navegador-barra { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 /* Mientras carga, una línea menta quieta bajo la barra. */
 .navegador.cargando .navegador-barra::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent); opacity: 0.7; }
 .navegador-boton { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--muted); transition: background 0.15s, color 0.15s; }
 .navegador-boton:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
 .navegador-boton.on { background: var(--accent-soft); color: var(--accent); }
 .navegador-boton .ico { width: 15px; height: 15px; }
-.navegador-direccion { flex: 1; min-width: 0; margin: 0 4px; }
+.navegador-direccion { flex: 1 1 80px; min-width: 0; margin: 0 4px; }
 .navegador-direccion input { width: 100%; height: 28px; padding: 0 10px; border-radius: 7px; background: var(--bg); border: 1px solid var(--line); outline: none; font-size: var(--texto-13); color: var(--muted); }
+.navegador-direccion input:placeholder-shown { text-overflow: ellipsis; }
 .navegador-direccion input:focus { border-color: var(--accent); color: var(--text); }
 .navegador-agente { flex: none; display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: var(--texto-12); font-weight: 650; }
 .navegador-agente::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s steps(5) infinite; }
@@ -41,7 +43,7 @@
 .navegador-chip:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
 .navegador-chip.on { background: var(--accent-soft); color: var(--accent); }
 .navegador-medida { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; font-size: var(--texto-12); }
-.navegador-medida input { width: 56px; height: 26px; padding: 0 6px; border-radius: 7px; background: var(--bg); border: 1px solid var(--line); outline: none; font-size: var(--texto-12); text-align: center; color: var(--text); }
+.navegador-medida input { field-sizing: content; min-width: 56px; max-width: 96px; height: 26px; padding: 0 6px; border-radius: 7px; background: var(--bg); border: 1px solid var(--line); outline: none; font-size: var(--texto-12); text-align: center; color: var(--text); }
 .navegador-medida input:focus { border-color: var(--accent); }
 .navegador-zoom { display: inline-flex; align-items: center; margin-left: auto; }
 .navegador-zoom .navegador-chip { padding: 0 6px; }

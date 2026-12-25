@@ -6,6 +6,7 @@ import test, { after, before } from 'node:test'
 import { build } from 'esbuild'
 import type { Browser, Page } from 'playwright-core'
 import { chromiumDelSistema } from '../../server/chromium.ts'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
  * Nada del Editor se sale de su sitio (issue 534), en Chromium, con el estudio entero dentro de `main` y un servidor de
@@ -89,7 +90,7 @@ const INDICE = { v: 'a', cada: 0.5, n: 9, porHoja: 60, ancho: 46, alto: 80, list
 
 async function abrir([width, height]: readonly [number, number], clips: object[]): Promise<Page> {
   const p = await (await navegador.newContext({ viewport: { width, height } })).newPage()
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   const card = { id: 'c', title: 'Clips', description: '', cwd: '/p', produce: 'video', etapas: ETAPAS }
   const session = { id: 'uno', cardId: 'c', title: 'Mi video', model: 'claude', cwd: '/p', createdAt: 1, updatedAt: 1 }
   // tsx envuelve con `__name` las funciones con nombre, también las que se mandan a la página.

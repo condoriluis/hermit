@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AvisoComunidad, Card, SessionMeta } from '../../shared/types'
 import { recordado, recordar } from './recordado'
+import { textos } from './textos/index.ts'
 
 /**
  * Los avisos: cuando un hilo termina, te espera o se detiene con un error mientras miras otra cosa, una notificación de
@@ -33,8 +34,6 @@ const trabajaEnLote = (s: SessionMeta) => s.running || !!s.background?.length ||
  * retomar, que no es terminar.
  */
 const ESPERA = 3000
-
-const plural = (n: number, uno: string, varios: string) => (n === 1 ? `1 ${uno}` : `${n} ${varios}`)
 
 export function useAvisos(p: {
   sessions: SessionMeta[]
@@ -96,6 +95,7 @@ function repasar(
   }: { sessions: SessionMeta[]; cards: Card[]; openId: string | null; abrir(id: string): void }
 ) {
   const mirando = (ids: string[]) => document.hasFocus() && !!openId && ids.includes(openId)
+  const { aviso: t, lote: tLote } = textos('marco')
   const notas: Nota[] = []
   // Primero los lotes: el aviso de uno que acaba ya cuenta los errores de sus videos.
   const lotes = new Set<string>()
@@ -110,17 +110,10 @@ function repasar(
     const fallaron = videos.filter((s) => !s.pendiente && s.acaboBien === false)
     const esperan = videos.filter((s) => s.pendiente).length
     const listos = videos.length - fallaron.length - esperan
-    const partes = [
-      listos === videos.length
-        ? `los ${listos} terminaron o te esperan`
-        : listos && `${plural(listos, 'terminó o te espera', 'terminaron o te esperan')}`,
-      fallaron.length && plural(fallaron.length, 'se detuvo con un error', 'se detuvieron con un error'),
-      esperan && `${plural(esperan, 'espera', 'esperan')} a que sigas el lote`
-    ].filter(Boolean)
     const card = cards.find((c) => c.id === videos[0].cardId)?.title
     notas.push({
-      titulo: `Lote de ${videos.length}${card ? ` · ${card}` : ''}`,
-      cuerpo: `Ya no trabaja ninguno: ${partes.join(', ').replace(/, ([^,]*)$/, ' y $1')}.`,
+      titulo: tLote.nombre(videos.length, card ?? ''),
+      cuerpo: t.loteQuieto(listos, fallaron.length, esperan),
       abre: (fallaron[0] ?? videos[0]).id,
       ids
     })
@@ -132,10 +125,7 @@ function repasar(
     if (s.lote && (lotes.has(s.lote.id) || s.acaboBien !== false)) continue
     notas.push({
       titulo: s.title,
-      cuerpo:
-        s.acaboBien === false
-          ? `Se detuvo con un error.${s.lote ? ' El lote quedó en pausa.' : ''}`
-          : 'Terminó y te espera.',
+      cuerpo: s.acaboBien === false ? (s.lote ? t.errorEnLote : t.error) : t.termino,
       abre: s.id,
       ids: [s.id]
     })
@@ -147,7 +137,7 @@ function repasar(
     notas.length === 1
       ? notas[0]
       : {
-          titulo: `${notas.length} hilos te esperan`,
+          titulo: t.varios(notas.length),
           cuerpo: notas.map((n) => n.titulo).join('\n'),
           abre: notas[0].abre,
           ids: notas.flatMap((n) => n.ids)
@@ -166,7 +156,7 @@ export function avisarAnuncio(avisos: AvisoComunidad[], abrir: (publicacion: str
   recordar('avisos:anuncio', a.creado)
   if (encendido('sonido')) sonar()
   void notificar(
-    { titulo: `${a.de.nombre || 'Hermit'} publicó un anuncio`, cuerpo: a.sobre, abre: a.publicacion, ids: [] },
+    { titulo: textos('marco').aviso.anuncio(a.de.nombre || 'Hermit'), cuerpo: a.sobre, abre: a.publicacion, ids: [] },
     abrir
   )
 }

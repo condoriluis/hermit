@@ -13,12 +13,15 @@ import {
 } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { join, resolve, sep } from 'node:path'
-import test from 'node:test'
+import test, { afterEach } from 'node:test'
 import { promisify } from 'node:util'
+import { ponerIdioma } from '../shared/idioma.ts'
 import type { Card } from '../shared/types.ts'
 import { Sessions } from './sessions.ts'
 import { clienteYoutube, youtube } from './youtube.ts'
 import { peticionDeConfianza } from './origen.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 test('las credenciales deben ser OAuth de escritorio, nunca la llave de Ideas', () => {
   assert.throws(() => clienteYoutube('llave-de-api'), /Aplicación de escritorio/)
@@ -57,6 +60,7 @@ test('OAuth comprueba el estado y el canal; solo sube finales y evita repetir un
     {
       id: 'prueba',
       title: 'Prueba',
+      en: { title: 'Test style' },
       description: '',
       cwd,
       produce: 'video',
@@ -336,6 +340,7 @@ test('OAuth comprueba el estado y el canal; solo sube finales y evita repetir un
   const largos = catalogo.videos.filter((v: { formato: string }) => v.formato === 'horizontal')
   assert.equal(largos.length, 2)
   assert.equal(largos[0].eliminable, false)
+  assert.equal(largos[0].estilo, 'Prueba')
   const eliminarSinSubir = await pedir('/eliminar', { videos: [largos[0]] })
   assert.deepEqual(JSON.parse(eliminarSinSubir.texto), { borrados: 0, quedan: 1 })
   assert.equal(enviadosPapelera.length, 0)
@@ -368,6 +373,21 @@ test('OAuth comprueba el estado y el canal; solo sube finales y evita repetir un
   const conError = terminado.videos.find((v: { subida?: { estado: string } }) => v.subida?.estado === 'error')
   assert.ok(conError.subida.id)
   assert.equal(conError.eliminable, false)
+  // El fallo se guardó en español y se lee en el idioma de ahora, también al abrir Hermit otra vez.
+  assert.match(conError.subida.error, /^YouTube no permitió la subida\. Revisa los permisos del canal/)
+  servicio = crear()
+  ponerIdioma('en')
+  const enIngles = JSON.parse((await pedir('/catalogo')).texto)
+  const elMismo = enIngles.videos.find((v: { huella: string }) => v.huella === conError.huella)
+  assert.match(elMismo.subida.error, /^YouTube didn’t allow the upload\. Check the channel’s permissions/)
+  assert.equal(elMismo.estilo, 'Test style')
+  assert.deepEqual(elMismo.borrador, conError.borrador, 'lo que se publica no cambia de idioma')
+  const sinModelo = await pedir('/recomendar', { cardId: 'prueba', ruta: conError.ruta, tipo: 'titulo' })
+  assert.deepEqual(JSON.parse(sinModelo.texto), {
+    error: 'Choose the agent and model for the YouTube recommendations.',
+    clave: 'youtube.faltaModelo'
+  })
+  ponerIdioma('es-419')
   assert.deepEqual(JSON.parse((await pedir('/eliminar', { videos: [conError] })).texto), { borrados: 0, quedan: 1 })
   assert.equal(enviadosPapelera.length, 0)
   assert.equal(

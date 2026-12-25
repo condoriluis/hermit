@@ -7,6 +7,7 @@ import { build } from 'esbuild'
 import type { Browser, Page } from 'playwright-core'
 import { chromiumDelSistema } from '../../server/chromium.ts'
 import type { AgentEvent, Avance } from '../../shared/types.ts'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
  * El hilo de un video abierto, entero (el chat, el estudio, el Editor y su línea de tiempo), en Chromium y con un
@@ -131,7 +132,7 @@ async function abrir(caso: Caso) {
   const meta = { id: 'uno', cardId: 'c', title: 'Mi video', model: 'claude', cwd: '/p', createdAt: 1, updatedAt: 1 }
   const session = { ...meta, running: true, ...caso.session }
   const p = await (await navegador.newContext({ viewport: { width: caso.ancho ?? 1500, height: 900 } })).newPage()
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   await p.route('**/*', (r) => {
     const url = new URL(r.request().url())
     const pide = (fin: string) => url.pathname.endsWith(fin)
@@ -632,7 +633,7 @@ for (const ancho of [900, 1024, 1280, 1440, 1920])
     const v = await enElEditor({ ancho })
     const { p, chat } = v
     await v.abrirChat()
-    const alcanza = (l: ReturnType<Page['locator']>) => l.click({ trial: true, timeout: 3000 })
+    const alcanza = (l: ReturnType<Page['locator']>) => l.click({ trial: true })
     const enSuBorde = async (s: string, derecha: boolean) => {
       const b = (await p.locator(s).first().boundingBox())!
       const x = derecha ? b.x + b.width - 6 : b.x + 6

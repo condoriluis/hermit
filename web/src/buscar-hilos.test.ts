@@ -5,6 +5,7 @@ import { after, afterEach, before, beforeEach, test } from 'node:test'
 import { build } from 'esbuild'
 import { type Browser, chromium, type Page } from 'playwright-core'
 import { chromiumDelSistema } from '../../server/chromium.ts'
+import { dicho } from '../../server/textos/index.ts'
 
 /**
  * Buscar hilos (Spec 17.E): la app entera, con React de verdad, en Chromium. Lo escrito se ve antes de que cambie la lista,
@@ -169,4 +170,37 @@ test('la barra plegada se asoma a la vez que sale lo encontrado', { skip }, asyn
       })
   )
   assert.equal(plegada, false)
+})
+
+test('la pausa de un lote, guardada en español, se lee en inglés en el hilo y en la barra; la de antes, como se guardó', {
+  skip
+}, async () => {
+  const { texto, ...suyo } = dicho('base', 'demasiadoGrande', '2 GB')
+  assert.equal(texto, 'Es demasiado grande: el límite es de 2 GB.')
+  const enPausa = (id: string, lote: object) =>
+    [1, 2].map((n) => ({ ...HILOS[0], id: id + n, pendiente: true, lote: { id, n, de: 2, carpeta: '/x', ...lote } }))
+  const sessions = [
+    ...enPausa('nuevo', { pausa: texto, pausaDicho: suyo }),
+    ...enPausa('viejo', { pausa: 'Uno acabó con error' })
+  ]
+  await pagina.route('**/api/state', (r) => r.fulfill({ json: { ...ESTADO, sessions } }))
+  await pagina.route('http://hermit.test/', (r) =>
+    r.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="en"><div id="root"></div>' })
+  )
+  for (const [hilo, motivo] of [
+    ['nuevo1', 'That’s too large: the limit is 2 GB.'],
+    ['viejo1', 'Uno acabó con error']
+  ]) {
+    await pagina.goto('about:blank')
+    await pagina.goto(`http://hermit.test/#/s/${hilo}`)
+    await pagina.addScriptTag({ type: 'module', content: app })
+    const enElHilo = pagina.locator('.queued-text')
+    await enElHilo.waitFor()
+    assert.equal(await enElHilo.textContent(), motivo)
+    assert.equal(await enElHilo.getAttribute('title'), motivo)
+    const enLaBarra = await pagina
+      .locator('.lote-pausa')
+      .evaluateAll((filas) => filas.map((f) => f.getAttribute('title')))
+    assert.deepEqual(enLaBarra.sort(), ['That’s too large: the limit is 2 GB.', 'Uno acabó con error'])
+  }
 })

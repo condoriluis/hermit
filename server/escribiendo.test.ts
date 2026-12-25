@@ -22,6 +22,7 @@ import { despachar } from './rutas.ts'
 import type { Contexto } from './rutas/contexto.ts'
 import { tabla } from './rutas/tabla.ts'
 import type { Sessions } from './sessions.ts'
+import { textos } from './textos/index.ts'
 
 const INDEX = readFileSync(new URL('./index.ts', import.meta.url), 'utf8')
 const POR_QUE = 'se está renderizando, exportando o subtitulando un video de su carpeta'
@@ -129,6 +130,7 @@ function ocupado(trabaja: { renders?: string[]; exports?: string[] } = {}): stri
   const nadie = () => null
   const alcance: Record<string, unknown> = {
     sessions: { anyRunning: () => false },
+    textos,
     carpetasRenderizando: () => trabaja.renders ?? [],
     proyectosExportando: () => trabaja.exports ?? []
   }

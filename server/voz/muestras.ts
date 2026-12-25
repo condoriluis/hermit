@@ -76,12 +76,15 @@ export function muestras(carpeta: string) {
       b = (async () => {
         // Sin seguir redirecciones (no sale de esos sitios) y sin bajar más de `MAXIMO`, lo diga o no la cabecera.
         const r = await fetch(url, { signal: AbortSignal.timeout(30_000), redirect: 'error' })
+        // texto-fijo: no lo lee nadie, la ruta contesta 502 sin texto
         if (!r.ok || !r.body) throw new Error(`La muestra respondió ${r.status}`)
+        // texto-fijo: no lo lee nadie, la ruta contesta 502 sin texto
         if (Number(r.headers.get('content-length')) > MAXIMO) throw new Error('La muestra pesa demasiado.')
         const trozos: Uint8Array[] = []
         let total = 0
         for await (const t of r.body as AsyncIterable<Uint8Array>) {
           total += t.length
+          // texto-fijo: no lo lee nadie, la ruta contesta 502 sin texto
           if (total > MAXIMO) throw new Error('La muestra pesa demasiado.')
           trozos.push(t)
         }

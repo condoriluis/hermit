@@ -18,10 +18,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, parse, resolve } from 'node:path'
 import { z } from 'zod'
-import { esDeVideo, type Card, type Espacio, type GrupoEspacio, type IdEspacio } from '../shared/types.ts'
-import { carpetasDe, folderOf, SE_ESCRIBE, seEscribe, seTocan, terminados } from './carpetas.ts'
-import { cuerpo, ErrorHttp } from './http.ts'
+import { esDeVideo, type Card, type Espacio, type IdEspacio } from '../shared/types.ts'
+import { carpetasDe, folderOf, seEscribe, seTocan, terminados } from './carpetas.ts'
+import { cuerpo, ErrorHttp, falla } from './http.ts'
 import type { Sessions } from './sessions.ts'
+import { textos } from './textos/index.ts'
 import { TRABAJO_DEV, carpetaTrabajo } from './trabajo.ts'
 
 /**
@@ -42,67 +43,28 @@ const CADA = 6 * HORA
 const CACHES_QUE_QUEDAN = 2
 const LOCAL = process.env.LOCALAPPDATA || join(homedir(), '.cache')
 
-const GRUPOS: Record<IdEspacio, Omit<GrupoEspacio, 'id' | 'bytes' | 'cuantos'>> = {
-  temporales: {
-    nombre: 'Temporales de los renders',
-    detalle: 'Lo que Remotion deja en la carpeta temporal al empaquetar y renderizar. Nada lo vuelve a usar.',
-    seguro: true
-  },
-  renders: {
-    nombre: 'Pedazos de render',
-    detalle:
-      'Las partes que se guardan para no renderizar todo otra vez, de videos terminados o que no tocas hace días. Los videos finales se quedan; si cambias uno, su siguiente render tarda más.',
-    seguro: true
-  },
-  modulos: {
-    nombre: 'Dependencias repetidas',
-    detalle: 'Cada video traía su propia copia de lo mismo (cerca de 1 GB). Queda una sola, que comparten todos.',
-    seguro: true
-  },
-  caches: {
-    nombre: 'Cachés viejas del empaquetado',
-    detalle: 'Remotion guarda una nueva cada vez que cambia algo y nunca borra las viejas. Quedan las dos más nuevas.',
-    seguro: true
-  },
-  perfiles: {
-    nombre: 'Perfiles viejos del navegador',
-    detalle: 'Copias de respaldo de perfiles del navegador que ya se cambiaron.',
-    seguro: true
-  },
-  fuentes: {
-    nombre: 'Videos bajados de internet',
-    detalle:
-      'Los originales de videos que terminaste hace más de una semana. El video final no los usa; si lo rehaces, se vuelven a bajar.',
-    seguro: false
-  },
-  python: {
-    nombre: 'Otra copia del Python de Hermit',
-    detalle: 'Una instalación vieja de la IA local (torch, Whisper) que Hermit ya no usa.',
-    seguro: false
-  },
-  adjuntos: {
-    nombre: 'Adjuntos de hilos borrados',
-    detalle: 'Imágenes y audios que pegaste en hilos que ya no existen, de hace más de una semana.',
-    seguro: false
-  },
-  agentes: {
-    nombre: 'Basura de los agentes y de Python',
-    detalle:
-      'Carpetas de configuración vacías que los agentes crean en la carpeta del estilo, y los `__pycache__` de los episodios. Todo se rehace solo.',
-    seguro: true
-  },
-  sueltos: {
-    nombre: 'Archivos sueltos en la carpeta del estilo',
-    detalle:
-      'Lo que quedó en la raíz del estilo en vez de dentro de su episodio: scripts de un solo uso, capturas, restos de agentes. `marca.json` no se toca; revísalos antes de borrar.',
-    seguro: false
-  }
+/** Los grupos, en el orden en que se enseñan, y si son seguros. Sus nombres, en `server/textos/espacio/`. */
+const GRUPOS: Record<IdEspacio, { seguro: boolean }> = {
+  temporales: { seguro: true },
+  renders: { seguro: true },
+  modulos: { seguro: true },
+  caches: { seguro: true },
+  perfiles: { seguro: true },
+  fuentes: { seguro: false },
+  python: { seguro: false },
+  adjuntos: { seguro: false },
+  agentes: { seguro: true },
+  sueltos: { seguro: false }
 }
 
 /** `POST /api/espacio` (`web/src/Espacio.tsx`): los grupos que se borran; sin `grupos`, los seguros. */
 const PedidoLiberar = z.object({
   grupos: z
-    .array(z.enum(Object.keys(GRUPOS) as [IdEspacio, ...IdEspacio[]], { error: 'No conozco ese grupo.' }))
+    .array(
+      z.enum(Object.keys(GRUPOS) as [IdEspacio, ...IdEspacio[]], {
+        error: () => textos('espacio').grupoDesconocido
+      })
+    )
     .optional()
 })
 
@@ -256,9 +218,16 @@ export function espacio(o: OpcionesEspacio) {
   }
 
   function resumen(lista: Candidato[], liberado?: number): Espacio {
+    const t = textos('espacio')
     const grupos = (Object.keys(GRUPOS) as IdEspacio[]).map((id) => {
       const suyos = lista.filter((c) => c.grupo === id)
-      return { id, ...GRUPOS[id], bytes: suyos.reduce((n, c) => n + c.bytes, 0), cuantos: suyos.length }
+      return {
+        id,
+        ...t.grupos[id],
+        ...GRUPOS[id],
+        bytes: suyos.reduce((n, c) => n + c.bytes, 0),
+        cuantos: suyos.length
+      }
     })
     const trabajo = carpetaTrabajo(o.app)
     const rutaMedir = existsSync(trabajo) ? trabajo : o.app
@@ -272,7 +241,7 @@ export function espacio(o: OpcionesEspacio) {
       disco: unidad,
       grupos,
       ...(liberado !== undefined ? { liberado } : {}),
-      ...(seQueda ? { motivo: `Hay una carpeta que no se toca: ${SE_ESCRIBE}.` } : {})
+      ...(seQueda ? { motivo: t.seQueda } : {})
     }
   }
 
@@ -282,7 +251,7 @@ export function espacio(o: OpcionesEspacio) {
 
   /** Borra lo de esos grupos (por defecto, los seguros). Lo que no se pudo borrar (en uso) se queda para la próxima. */
   async function liberar(ids?: IdEspacio[], auto = false): Promise<Espacio> {
-    if (liberando) throw new Error('Ya se está liberando espacio. Espera a que termine.')
+    if (liberando) throw falla(409, 'espacio', 'ocupado')
     liberando = true
     try {
       const quiero = new Set(ids ?? (Object.keys(GRUPOS) as IdEspacio[]).filter((id) => GRUPOS[id].seguro))
@@ -325,7 +294,7 @@ export function espacio(o: OpcionesEspacio) {
       const { grupos } = await cuerpo(req, PedidoLiberar)
       send(200, await liberar(grupos))
     } catch (e) {
-      // Un cuerpo mal escrito o demasiado grande lo contesta `server/index.ts` con su 400 o 413.
+      // Lo que ya trae su estado (un cuerpo mal escrito, lo de `falla`) lo contesta `server/index.ts`.
       if (e instanceof ErrorHttp) throw e
       send(409, { error: mensaje(e) })
     }

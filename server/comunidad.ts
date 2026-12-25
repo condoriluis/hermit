@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mensaje } from '../shared/errores.ts'
+import { type Dato, type Dicho, ErrorConClave, errorDe } from '../shared/errores.ts'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -8,6 +8,7 @@ import { extname, join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
+import { idioma } from '../shared/idioma.ts'
 import { NOMBRE_AGENTE, proveedorDe } from '../shared/providers.ts'
 import type {
   AdjuntoComunidad,
@@ -17,16 +18,18 @@ import type {
   ServerPush,
   VideoHecho
 } from '../shared/types.ts'
-import { bytes, cuerpo, ErrorHttp, json as enviar } from './http.ts'
+import { bytes, cuerpo, ErrorHttp, falla, json as enviar } from './http.ts'
 import { llaveDePublicar } from './permisos.ts'
 import { COBRO } from './licencia.ts'
 import type { Sessions } from './sessions.ts'
 import { redactarCodexYoutube } from './youtube-redactor.ts'
 import { asegurarAgente, conAgente, programaClaude, rutaAgente } from './agentes.ts'
 import { llaveGuardada } from './acceso.ts'
-import { entornoDeepSeek, SIN_LLAVE } from './deepseek.ts'
+import { entornoDeepSeek } from './deepseek.ts'
 import { redactarOpenCode } from './opencode.ts'
 import { OTROS } from './proveedores.ts'
+import { motivoDeCodex, noEscribio } from './redactar.ts'
+import { enIdioma, textos } from './textos/index.ts'
 
 /**
  * La comunidad, vista desde esta computadora. Vive en el Worker del cobro (`licencias/src/comunidad.ts`): todo
@@ -47,8 +50,6 @@ import { OTROS } from './proveedores.ts'
 export type Credencial = { clave: string; equipo: string } | { llave: string }
 
 const NUBE = process.env.HERMIT_COBRO || COBRO
-const SIN_CONEXION = 'No hay conexión con la comunidad. Revisa tu internet e intenta otra vez.'
-const SIN_LICENCIA = 'Para entrar a la comunidad, crea tu cuenta gratis de Hermit.'
 const IMAGENES: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -57,7 +58,7 @@ const IMAGENES: Record<string, string> = {
   '.gif': 'image/gif'
 }
 /** El tope de una imagen, el mismo del Worker (`PESO` en `licencias/src/comunidad.ts`): lo que pasa no sale de aquí. */
-const IMAGEN = { max: 10 * 1024 * 1024, aviso: 'La imagen pesa más de 10 MB.' }
+const IMAGEN_MB = 10
 /** Lo que sube de un video: sus primeros segundos (lo dice también `web/src/Escribir.tsx`). */
 const SEGUNDOS = 5
 const execFileP = promisify(execFile)
@@ -81,11 +82,24 @@ const PedidoMejora = z.object({
 /** Lo que pasa al Worker tal cual: un objeto JSON, que el Worker comprueba ruta por ruta. */
 const Reenvio = z.record(z.string(), z.unknown())
 
-class Rechazo extends Error {
-  status: number
-  constructor(status: number, mensaje: string) {
-    super(mensaje)
-    this.status = status
+/**
+ * Un error del Worker, en el idioma de ahora si trae su `clave` (`server/textos/comunidad/`). Uno de antes, sin ella, o con
+ * una que esta versión no conoce, se queda como llegó.
+ */
+function delWorker<T>(j: T): T {
+  const { error, clave, datos } = (j ?? {}) as { error?: unknown; clave?: unknown; datos?: unknown }
+  if (typeof error !== 'string' || typeof clave !== 'string') return j
+  return { ...j, error: enIdioma(error, { clave, datos: Array.isArray(datos) ? (datos as Dato[]) : undefined }) }
+}
+
+/** Lo mismo con lo que se reenvía sin leer: si no es JSON, tal cual. */
+function traducido(texto: string): string {
+  try {
+    const j: unknown = JSON.parse(texto)
+    const suyo = delWorker(j)
+    return suyo === j ? texto : JSON.stringify(suyo)
+  } catch {
+    return texto
   }
 }
 
@@ -102,13 +116,16 @@ interface Opciones {
 export function comunidad(app: string, o: Opciones) {
   const adjuntos = resolve(app, 'data', 'attachments')
 
-  /** Una petición al Worker, con quién eres. */
+  /**
+   * Una petición al Worker, con quién eres y el idioma de la app: en él contesta sus errores, las metas y los avisos. Un
+   * Worker de antes no lee `x-hermit-idioma`, y se enseña lo que mande.
+   */
   async function nube(
     ruta: string,
     init: { metodo?: string; cuerpo?: string | Buffer; tipo?: string } = {}
   ): Promise<Response> {
     const c = await o.credencial()
-    if (!c) throw new Rechazo(401, SIN_LICENCIA)
+    if (!c) throw falla(401, 'comunidad', 'sinCuenta')
     const quien: Record<string, string> =
       'llave' in c ? { authorization: `Bearer ${c.llave}` } : { 'x-hermit-clave': c.clave, 'x-hermit-equipo': c.equipo }
     try {
@@ -116,6 +133,7 @@ export function comunidad(app: string, o: Opciones) {
         method: init.metodo ?? (init.cuerpo === undefined ? 'GET' : 'POST'),
         headers: {
           ...quien,
+          'x-hermit-idioma': idioma() === 'en' ? 'en' : 'es-419',
           ...(init.cuerpo !== undefined ? { 'content-type': init.tipo ?? 'application/json' } : {})
         },
         body: typeof init.cuerpo === 'object' ? new Uint8Array(init.cuerpo) : init.cuerpo,
@@ -123,15 +141,16 @@ export function comunidad(app: string, o: Opciones) {
         signal: AbortSignal.timeout(typeof init.cuerpo === 'object' ? 120_000 : 30_000)
       })
     } catch {
-      throw new Rechazo(502, SIN_CONEXION)
+      throw falla(502, 'comunidad', 'sinConexion')
     }
   }
 
   async function nubeJson<T>(ruta: string, init?: Parameters<typeof nube>[1]): Promise<T> {
     const r = await nube(ruta, init)
-    const j = (await r.json().catch(() => ({}))) as T & { error?: string }
-    if (!r.ok) throw new Rechazo(r.status, j.error ?? `La comunidad respondió ${r.status}.`)
-    return j
+    const j = (await r.json().catch(() => ({}))) as T & Dicho & { error?: string }
+    if (r.ok) return j
+    const { error, clave, datos } = delWorker(j)
+    throw error ? new ErrorHttp(r.status, error, { clave, datos }) : falla(r.status, 'comunidad', 'respondio', r.status)
   }
 
   const subir = (bytes: Buffer, tipo: string) =>
@@ -178,7 +197,7 @@ export function comunidad(app: string, o: Opciones) {
       )
       return readFileSync(tmp)
     } catch {
-      throw new Rechazo(500, 'No se pudo recortar el video.')
+      throw falla(500, 'comunidad', 'recorteFallo')
     } finally {
       rmSync(tmp, { force: true })
     }
@@ -187,7 +206,7 @@ export function comunidad(app: string, o: Opciones) {
   /** Uno de «Mis videos»: sus primeros segundos, con su portada: el primer cuadro (en un vertical, su portada de verdad). */
   async function subirVideo(ruta: string): Promise<AdjuntoComunidad> {
     const v = o.video(ruta)
-    if (!v || !existsSync(ruta)) throw new Rechazo(404, 'Ese video ya no está.')
+    if (!v || !existsSync(ruta)) throw falla(404, 'comunidad', 'videoYaNoEsta')
     const [video, poster] = await Promise.all([
       recortar(ruta).then((b) => subir(b, 'video/mp4')),
       o
@@ -288,16 +307,16 @@ export function comunidad(app: string, o: Opciones) {
       agente === 'codex'
         ? await redactarConCodex(hilo!.model, hilo!.cwd, prompt, nombre)
         : agente === 'opencode'
-          ? await redactarOpenCode(hilo?.model, hilo?.cwd ?? tmpdir(), conEsquema, [], AYUDA)
+          ? await redactarOpenCode(hilo?.model, hilo?.cwd ?? tmpdir(), conEsquema, [], ayuda())
           : agente === 'claude' || agente === 'deepseek'
             ? await redactarConClaude(prompt, agente === 'deepseek')
             : await redactarConAgente(
                 hilo!.model,
-                `<instrucciones>\n${AYUDA}\n</instrucciones>\n\n${conEsquema}\n\nNo uses herramientas ni abras archivos: contesta con lo que ya tienes aquí.`,
+                `<instrucciones>\n${ayuda()}\n</instrucciones>\n\n${conEsquema}\n\nNo uses herramientas ni abras archivos: contesta con lo que ya tienes aquí.`,
                 nombre
               )
     const r = JSON.parse(/\{[\s\S]*\}/.exec(respuesta)?.[0] ?? 'null') as Partial<AyudaMejora> | null
-    if (!r?.mejora) throw new Error(`${nombre} respondió algo que no se entiende. Intenta otra vez.`)
+    if (!r?.mejora) throw noEscribio('noSeEntiende', nombre)
     return {
       entendi: String(r.entendi ?? ''),
       mejora: String(r.mejora).trim(),
@@ -308,7 +327,7 @@ export function comunidad(app: string, o: Opciones) {
   /** Claude Code sin herramientas; con `deepseek`, contra la API de DeepSeek y su modelo rápido (`server/deepseek.ts`). */
   async function redactarConClaude(prompt: string, deepseek = false): Promise<string> {
     const nombre = deepseek ? 'DeepSeek' : 'Claude'
-    if (deepseek && !llaveGuardada('deepseek')) throw new Error(SIN_LLAVE)
+    if (deepseek && !llaveGuardada('deepseek')) throw noEscribio('sinLlaveDeepSeek')
     // Quien trabaja con otro agente puede no tener aún el programa de Claude: sin él, el SDK solo dice «Native CLI binary
     // for darwin-arm64 not found».
     await asegurarAgente('claude')
@@ -319,7 +338,7 @@ export function comunidad(app: string, o: Opciones) {
         ...(deepseek
           ? { model: 'deepseek-flash', env: entornoDeepSeek('deepseek:deepseek-flash') }
           : { model: 'sonnet' }),
-        systemPrompt: AYUDA,
+        systemPrompt: ayuda(),
         tools: [],
         maxTurns: 1,
         settingSources: [],
@@ -331,10 +350,10 @@ export function comunidad(app: string, o: Opciones) {
     try {
       for await (const m of q) {
         if (m.type !== 'result') continue
-        if (m.subtype !== 'success' || m.is_error) throw new Error(`${nombre} no pudo responder. Intenta otra vez.`)
+        if (m.subtype !== 'success' || m.is_error) throw noEscribio('noPudo', nombre)
         return m.result
       }
-      throw new Error(`${nombre} no respondió a tiempo. Intenta otra vez.`)
+      throw noEscribio('tardo', nombre)
     } finally {
       clearTimeout(plazo)
       q.close()
@@ -348,21 +367,21 @@ export function comunidad(app: string, o: Opciones) {
   function redactarConAgente(model: string, prompt: string, nombre: string): Promise<string> {
     const p = proveedorDe(model)
     const start = OTROS[p]?.start
-    if (!start) return Promise.reject(new Error(`${nombre} no puede ayudar con esto.`))
+    if (!start) return Promise.reject(noEscribio('noPuedeAyudar', nombre))
     const cwd = mkdtempSync(join(tmpdir(), 'hermit-mejora-'))
     return new Promise((ok, mal) => {
       let texto = ''
       let hecho = false
-      const acabar = (error?: string) => {
+      const acabar = (error?: Error) => {
         if (hecho) return
         hecho = true
         clearTimeout(plazo)
         run.close()
         setTimeout(() => rmSync(cwd, { recursive: true, force: true }), 5000).unref()
-        if (error) mal(new Error(error))
+        if (error) mal(error)
         else ok(texto)
       }
-      const plazo = setTimeout(() => acabar(`${nombre} no respondió a tiempo. Intenta otra vez.`), 180_000)
+      const plazo = setTimeout(() => acabar(noEscribio('tardo', nombre)), 180_000)
       const run = conAgente(
         p,
         {
@@ -371,10 +390,10 @@ export function comunidad(app: string, o: Opciones) {
           onEvent(e) {
             if (e.t === 'text' && !e.parent) texto += e.delta
             if (e.t === 'turn_end')
-              acabar(e.ok ? undefined : (e.error ?? `${nombre} no pudo responder. Intenta otra vez.`))
+              acabar(e.ok ? undefined : e.error ? new ErrorConClave(e.error, e) : noEscribio('noPudo', nombre))
           },
           onProviderSession() {},
-          onExit: (caida) => caida && acabar(`${nombre} se cerró antes de responder. Intenta otra vez.`)
+          onExit: (caida) => caida && acabar(noEscribio('seCerro', nombre))
         },
         start
       )
@@ -384,13 +403,11 @@ export function comunidad(app: string, o: Opciones) {
 
   async function redactarConCodex(model: string, cwd: string, prompt: string, nombre: string): Promise<string> {
     try {
-      return await redactarCodexYoutube(model, cwd, prompt, [], ESQUEMA_AYUDA, undefined, 'low', AYUDA)
+      return await redactarCodexYoutube(model, cwd, prompt, [], ESQUEMA_AYUDA, undefined, 'low', ayuda())
     } catch (error) {
-      const detalle = mensaje(error, '')
-      if (/límite/.test(detalle))
-        throw new Error(`Llegaste al límite de tu plan de ${nombre}. Escríbela tú, o pide ayuda cuando se reinicie.`)
-      if (/Conecta/.test(detalle)) throw new Error(`Conecta tu cuenta de ${nombre} en Opciones → Agentes → Codex.`)
-      throw new Error(`${nombre} no pudo responder. Intenta otra vez.`)
+      const motivo = motivoDeCodex(error)
+      if (motivo) throw noEscribio(motivo === 'limite' ? 'limiteAyuda' : motivo, nombre)
+      throw noEscribio('noPudo', nombre)
     }
   }
 
@@ -401,9 +418,9 @@ export function comunidad(app: string, o: Opciones) {
     try {
       if (ruta === '/api/comunidad/archivo' && metodo === 'POST') {
         const tipo = url.searchParams.get('tipo') ?? ''
-        if (!tipo.startsWith('image/'))
-          throw new Rechazo(415, 'Aquí solo se suben imágenes; un video, elígelo de «Mis videos».')
-        return enviar(res, 200, await subir(await bytes(req, IMAGEN), tipo))
+        if (!tipo.startsWith('image/')) throw falla(415, 'comunidad', 'soloImagenes')
+        const tope = { max: IMAGEN_MB * 1024 * 1024, aviso: textos('comunidad').imagenPesada(`${IMAGEN_MB} MB`) }
+        return enviar(res, 200, await subir(await bytes(req, tope), tipo))
       }
       if (ruta === '/api/comunidad/video' && metodo === 'POST')
         return enviar(res, 200, await subirVideo((await cuerpo(req, PedidoVideo)).ruta))
@@ -412,7 +429,8 @@ export function comunidad(app: string, o: Opciones) {
         try {
           return enviar(res, 200, await redactar((texto ?? '').trim(), origenValido(origen)))
         } catch (e) {
-          throw new Rechazo(502, mensaje(e))
+          const { error, ...suyo } = errorDe(e)
+          throw new ErrorHttp(502, error, suyo)
         }
       }
       if (ruta === '/api/mejoras' && metodo === 'POST') {
@@ -433,14 +451,14 @@ export function comunidad(app: string, o: Opciones) {
         `${ruta.replace(/^\/api/, '')}${url.search}`,
         metodo === 'GET' ? {} : { metodo, cuerpo: JSON.stringify(await cuerpo(req, Reenvio)) }
       )
-      const texto = await r.text()
+      const texto = r.ok ? await r.text() : traducido(await r.text())
       res.writeHead(r.status, { 'content-type': 'application/json' })
       res.end(texto || '{}')
       return true
     } catch (e) {
-      // Un cuerpo mal escrito o demasiado grande lo contesta `server/index.ts` con su 400 o 413.
+      // Los de `falla` y un cuerpo mal escrito o demasiado grande los contesta `server/index.ts` con su estado.
       if (e instanceof ErrorHttp) throw e
-      return enviar(res, e instanceof Rechazo ? e.status : 500, { error: mensaje(e) })
+      return enviar(res, 500, errorDe(e))
     }
   }
 
@@ -474,4 +492,8 @@ Te llega, entre etiquetas, lo que escribió la persona (puede ser vago, estar a 
 - mejora: lo que publicará, en primera persona y concreto: qué pasa hoy, qué debería pasar y dónde. Máximo 60 palabras, sin markdown ni comillas. Sin rutas de su computadora ni datos personales: lo leerán otros.
 - preguntas: de 0 a 2 preguntas cortas, solo si sin la respuesta no se podría decir bien.
 
-Español latino, tuteo.`
+`
+
+/** Lo que se le pide, en el idioma de la app: es lo que la persona va a publicar. Lo demás, en español, lo lee el agente. */
+const ayuda = () =>
+  AYUDA + (idioma() === 'en' ? 'Escribe todos los campos en inglés de Estados Unidos.' : 'Español latino, tuteo.')

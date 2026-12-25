@@ -3,6 +3,37 @@
     "id": "video-explicativo",
     "title": "Video explicativo",
     "description": "Un video que explica cualquier tema en el tiempo que necesite: un solo mundo 3D que la cámara recorre sin cortes, el texto palabra por palabra y tu personaje (el perro salchicha, uno tuyo o ninguno). Tú grabas la voz y el cierre lleva a donde quieras.",
+    "en": {
+      "title": "Explainer video",
+      "description": "A video that explains any topic in as much time as it needs: a single 3D world the camera travels through without cuts, word-by-word text, and your character (the dachshund, one of your own, or none). You record the voice, and the ending leads wherever you want.",
+      "etapas": {
+        "Investigación": {
+          "nombre": "Research"
+        },
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Tu voz": {
+          "nombre": "Your voice",
+          "espera": "Record the script (your phone is enough) and upload it here or send it in the chat."
+        },
+        "Voz lista": {
+          "nombre": "Voice ready"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      },
+      "modelos": {
+        "principal": "Nov 5, 2026, tamales, water, and scams with the director: medium 2.9–4.3 min and $0.27–0.38; high 2.9–7.0 min and $0.39–1.08, with scripts just as good. Without this it ran on Opus high."
+      }
+    },
     "skill": "video-explicativo",
     "produce": "video",
     "musica": true,
@@ -60,6 +91,31 @@
     "id": "video-stickman",
     "title": "Stickman dibujado",
     "description": "Un short vertical de historia real con monigotes dibujados a mano dentro de un mundo 3D pintado: la cámara se coloca sola por planos, subtítulos palabra a palabra, la voz del usuario o generada, música y efectos propios. Para TikTok, Reels y Shorts.",
+    "en": {
+      "title": "Hand-drawn stickman",
+      "description": "A vertical short that tells a true story with hand-drawn stick figures in a painted 3D world: the camera frames each shot by itself, with word-by-word captions, your voice or a generated one, and its own music and effects. For TikTok, Reels, and Shorts.",
+      "etapas": {
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Tu voz": {
+          "nombre": "Your voice",
+          "espera": "Record the script (your phone is enough) and upload it here or send it in the chat."
+        },
+        "Voz lista": {
+          "nombre": "Voice ready"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
     "skill": "video-stickman",
     "produce": "video",
     "musica": true,
@@ -104,6 +160,64 @@
     "id": "video-el-diff",
     "title": "El Diff",
     "description": "Tu noticiero para TikTok o YouTube, con tu nombre, tu sello y tu despedida: le das un enlace o un tema, te escribe el guion, grabas tu voz y arma el episodio, o un short.",
+    "en": {
+      "title": "El Diff",
+      "description": "Your own news show for TikTok or YouTube, with your name, your seal, and your sign-off: give it a link or a topic, it writes the script, you record your voice, and it puts together the episode, or a short.",
+      "etapas": {
+        "Fuentes": {
+          "nombre": "Sources"
+        },
+        "Datos": {
+          "nombre": "Facts"
+        },
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Tu voz": {
+          "nombre": "Your voice",
+          "espera": "Record the script (your phone is enough) and upload it here or send it in the chat."
+        },
+        "Material": {
+          "nombre": "Media"
+        },
+        "Escenas": {
+          "nombre": "Scenes"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      },
+      "modelos": {
+        "tareas": {
+          "captura": {
+            "nombre": "capture",
+            "para": "Screenshots of the pages and tweets",
+            "medido": "Run 3: same as high for 40–45% less; low captured the wrong channel"
+          },
+          "pantalla": {
+            "nombre": "screen",
+            "para": "Map of what’s shown in the topic’s video",
+            "medido": "Run 3: the only one that doesn’t miss what’s brief or what can only be read with OCR"
+          },
+          "revisión": {
+            "nombre": "review",
+            "para": "Review of each scene’s sheets",
+            "medido": "Run 3: medium missed a defect in one of three runs"
+          },
+          "escenas": {
+            "nombre": "scenes",
+            "para": "Building the video: scenes, review, and render (phase 2)",
+            "medido": "Not measured in this skill: chosen on October 19 to cut the time (Opus 5.5 on medium performs like Opus 5 on high, according to Anthropic)"
+          }
+        }
+      }
+    },
     "skill": "video-el-diff",
     "produce": "video",
     "icon": "noticiero",
@@ -294,6 +408,36 @@
     "id": "reel-collage",
     "title": "Reel de comedia",
     "description": "Un sketch de comedia sobre cualquier tema o tu propio guion: un experto muy serio enseña a resolver una situación con pasos físicos absurdos, con tus poses recortadas sobre fotos reales y la voz que elijas.",
+    "en": {
+      "title": "Comedy reel",
+      "description": "A comedy sketch about any topic or from your own script: a very serious expert teaches how to handle a situation with absurd physical steps, with your poses cut out over real photos and the voice you choose.",
+      "voz": {
+        "propia": "edge-tts voice"
+      },
+      "etapas": {
+        "Fuentes": {
+          "nombre": "Sources"
+        },
+        "Material": {
+          "nombre": "Media"
+        },
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Voz": {
+          "nombre": "Voice"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
     "skill": "reel-collage",
     "produce": "video",
     "icon": "risa",
@@ -349,6 +493,37 @@
     "id": "video-documental",
     "title": "Documental",
     "description": "Tu grabación hablando a cámara, convertida en un documental para YouTube, TikTok o Reels: cada frase con material real encontrado en internet, recoloreado y animado a golpe de corte, tú recortado delante de un mundo que cambia y un clic en cada imagen.",
+    "en": {
+      "title": "Documentary",
+      "description": "Your recording talking to the camera, turned into a documentary for YouTube, TikTok, or Reels: every line with real footage found online, recolored and animated to the beat of the cuts, you cut out in front of a changing world, and a click on every image.",
+      "etapas": {
+        "Tu grabación": {
+          "nombre": "Your recording",
+          "espera": "Record yourself talking to the camera in the format you chose (horizontal: phone sideways; vertical: phone upright), then upload it here or send it in the chat."
+        },
+        "Transcripción": {
+          "nombre": "Transcript"
+        },
+        "Qué se ve en cada frase": {
+          "nombre": "What each line shows"
+        },
+        "Material": {
+          "nombre": "Media"
+        },
+        "Fuentes y derechos": {
+          "nombre": "Sources and rights"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
     "skill": "video-documental",
     "produce": "video",
     "icon": "claqueta",
@@ -406,6 +581,36 @@
     "id": "video-top",
     "title": "Top curiosidades",
     "description": "Un top de curiosidades, lugares o datos asombrosos: cuenta regresiva, cortes dinámicos con fotos y clips reales, música rítmica y tarjetas numeradas.",
+    "en": {
+      "title": "Top fun facts",
+      "description": "A top list of fun facts, places, or amazing trivia: a countdown, dynamic cuts with real photos and clips, rhythmic music, and numbered cards.",
+      "voz": {
+        "propia": "Auto-generated voice"
+      },
+      "etapas": {
+        "Investigación": {
+          "nombre": "Research"
+        },
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Voz": {
+          "nombre": "Voice"
+        },
+        "Material": {
+          "nombre": "Media"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
     "skill": "video-top",
     "produce": "video",
     "icon": "trofeo",
@@ -459,6 +664,39 @@
     "id": "publicidad",
     "title": "Publicidad",
     "description": "Un anuncio o video publicitario profesional para cualquier empresa o producto: gancho, problema, solución, prueba y tarjeta de marca con el logo oficial, eslogan y llamada a la acción.",
+    "en": {
+      "title": "Commercial",
+      "description": "A professional ad or promo video for any company or product: hook, problem, solution, proof, and a brand card with the official logo, slogan, and call to action.",
+      "voz": {
+        "propia": "Auto-generated voice"
+      },
+      "etapas": {
+        "Marca": {
+          "nombre": "Brand"
+        },
+        "Investigación": {
+          "nombre": "Research"
+        },
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Voz": {
+          "nombre": "Voice"
+        },
+        "Material": {
+          "nombre": "Media"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
     "skill": "publicidad",
     "produce": "video",
     "icon": "megafono",
@@ -518,6 +756,33 @@
     "id": "video-reddit",
     "title": "Historia de Reddit",
     "description": "Una historia viral de Reddit o tuya, narrada con voz IA sobre fondo inmersivo (gameplay o paisaje), subtítulos dinámicos palabra por palabra y la tarjeta del post original al inicio.",
+    "en": {
+      "title": "Reddit story",
+      "description": "A viral story from Reddit or one of your own, narrated by an AI voice over an immersive background (gameplay or scenery), with dynamic word-by-word captions and the original post’s card at the start.",
+      "voz": {
+        "propia": "Auto-generated voice"
+      },
+      "etapas": {
+        "Fuentes": {
+          "nombre": "Sources"
+        },
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Voz": {
+          "nombre": "Voice"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
     "skill": "video-reddit",
     "produce": "video",
     "icon": "reddit",
@@ -567,6 +832,36 @@
     "id": "video-crimen",
     "title": "Misterio y Crimen",
     "description": "Casos reales, desapariciones y misterios sin resolver: narración envolvente, archivo policial o periodístico, efectos de cinta o expediente y ambiente de suspenso.",
+    "en": {
+      "title": "Mystery and crime",
+      "description": "Real cases, disappearances, and unsolved mysteries: gripping narration, police or press archives, tape or case-file effects, and a suspenseful mood.",
+      "voz": {
+        "propia": "Auto-generated voice"
+      },
+      "etapas": {
+        "Investigación": {
+          "nombre": "Research"
+        },
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Voz": {
+          "nombre": "Voice"
+        },
+        "Material": {
+          "nombre": "Media"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
     "skill": "video-crimen",
     "produce": "video",
     "icon": "misterio",
@@ -658,6 +953,39 @@
     "id": "video-politica",
     "title": "Política sin filtro",
     "description": "Análisis político y económico sin concesiones: qué decidieron, cuánto costó y a quién perjudicó. Respaldado con datos duros, documentos oficiales, subtítulos de impacto y remate de debate para TikTok, Shorts y YouTube.",
+    "en": {
+      "title": "Unfiltered politics",
+      "description": "No-holds-barred political and economic analysis: what they decided, what it cost, and who it hurt. Backed by hard data and official documents, with high-impact captions and a closing that sparks debate, for TikTok, Shorts, and YouTube.",
+      "voz": {
+        "propia": "Auto-generated voice"
+      },
+      "etapas": {
+        "Evidencia": {
+          "nombre": "Evidence"
+        },
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Montaje": {
+          "nombre": "Edit plan"
+        },
+        "Voz": {
+          "nombre": "Voice"
+        },
+        "Material": {
+          "nombre": "Media"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
     "skill": "video-politica",
     "produce": "video",
     "icon": "megafono",
@@ -717,6 +1045,30 @@
     "id": "video-propio",
     "title": "Video con tu material",
     "description": "Sube tus fotos y videos —viajes, eventos, familia, producto, lo que sea— y el agente arma un video profesional: collage animado, paneos, clips recortados, títulos cinéticos y música.",
+    "en": {
+      "title": "Video from your media",
+      "description": "Upload your photos and videos (trips, events, family, products, anything) and the agent puts together a professional video: animated collage, pans, cutout clips, kinetic titles, and music.",
+      "voz": {
+        "propia": "No narration"
+      },
+      "etapas": {
+        "Material": {
+          "nombre": "Media"
+        },
+        "Plan": {
+          "nombre": "Plan"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
     "skill": "video-propio",
     "produce": "video",
     "icon": "escena",
@@ -758,6 +1110,15 @@
     "id": "video-manual",
     "title": "Video manual",
     "description": "Arma tú el video, sin agente: suelta tus videos, fotos y música en la línea de tiempo, recorta, añade textos y exporta. Si quieres, el agente edita el mismo proyecto cuando se lo pidas.",
+    "en": {
+      "title": "Manual video",
+      "description": "Build the video yourself, no agent: drop your videos, photos, and music on the timeline, cut, add text, and export. If you want, the agent edits the same project when you ask.",
+      "etapas": {
+        "Video": {
+          "nombre": "Video"
+        }
+      }
+    },
     "produce": "video",
     "icon": "tijera",
     "etapas": [
@@ -772,6 +1133,27 @@
     "id": "frutinovela",
     "title": "Frutinovela",
     "description": "Una telenovela de frutas en 3D que hablan con sus propias voces: los mismos personajes en cada escena, drama de traición o familia y un final que pide la siguiente parte. Se hace en Google Flow con tus cuentas de Google.",
+    "en": {
+      "title": "Frutinovela",
+      "description": "A soap opera of 3D fruits that talk with their own voices: the same characters in every scene, drama about betrayal or family, and an ending that begs for the next part. Made in Google Flow with your Google accounts.",
+      "etapas": {
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Cuadros": {
+          "nombre": "Frames"
+        },
+        "Clips": {
+          "nombre": "Clips"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
     "skill": "frutinovela",
     "produce": "video",
     "icon": "fruta",
@@ -810,6 +1192,27 @@
     "id": "devnovela",
     "title": "Devnovela",
     "description": "Una telenovela cómica de lenguajes y herramientas de programación convertidos en personajes 3D con cabeza de su logo o símbolo reconocible, cara expresiva y cuerpo humano: dramas de oficina, deploys, código legacy y merges imposibles. Se hace en Google Flow con tus cuentas de Google.",
+    "en": {
+      "title": "Devnovela",
+      "description": "A comedy soap opera of programming languages and tools turned into 3D characters, with their logo or a recognizable symbol for a head, an expressive face, and a human body: office drama, deploys, legacy code, and impossible merges. Made in Google Flow with your Google accounts.",
+      "etapas": {
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Cuadros": {
+          "nombre": "Frames"
+        },
+        "Clips": {
+          "nombre": "Clips"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
     "skill": "devnovela",
     "produce": "video",
     "icon": "codigo",
@@ -919,6 +1322,24 @@
     "id": "presentaciones",
     "title": "Presentaciones",
     "description": "Investiga un tema, crea las diapositivas, diseña sus imágenes y redacta el contenido, y lo exporta a PowerPoint y PDF listos para presentar o compartir.",
+    "en": {
+      "title": "Presentations",
+      "description": "Researches a topic, creates the slides, designs their images, and writes the content, then exports it to PowerPoint and PDF, ready to present or share.",
+      "etapas": {
+        "Enfoque": {
+          "nombre": "Angle"
+        },
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Diseño": {
+          "nombre": "Design"
+        },
+        "Exportado": {
+          "nombre": "Exported"
+        }
+      }
+    },
     "skill": "presentaciones",
     "produce": "presentacion",
     "icon": "diapositivas",
@@ -954,8 +1375,21 @@
     "id": "imagenes",
     "title": "Imágenes con IA",
     "description": "Genera hasta 10 imágenes con IA por tanda en el formato que pidas (vertical, cuadrada, horizontal…; también el mismo set para varias redes a la vez); cada una queda en «Mis imágenes», lista para verla o borrarla.",
+    "en": {
+      "title": "AI images",
+      "description": "Generates up to 10 AI images per batch in the format you ask for (vertical, square, horizontal…; also the same set for several social networks at once). Each one lands in “My images,” ready to view or delete.",
+      "etapas": {
+        "Encargo": {
+          "nombre": "Brief"
+        },
+        "Imágenes": {
+          "nombre": "Images"
+        }
+      }
+    },
     "skill": "imagenes",
     "produce": "imagen",
+    "idiomas": ["es-419", "en"],
     "videosExtra": "{app}/data/imagenes/videos",
     "icon": "imagen",
     "voz": false,
@@ -977,6 +1411,10 @@
     "id": "nuevo-estilo",
     "title": "Nuevo estilo",
     "description": "Cuéntale el video que quieres hacer, o pásale ejemplos, y Hermit arma tu propio estilo con su card, listo para usarlo como los demás.",
+    "en": {
+      "title": "New style",
+      "description": "Describe the video you want to make, or give it examples, and Hermit builds your own style with its card, ready to use like the rest."
+    },
     "skill": "crear-estilo",
     "icon": "mas",
     "cwd": "{app}/skills"

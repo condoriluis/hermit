@@ -31,6 +31,7 @@ import {
   subtitulosTrasEdicion
 } from '../../shared/recortes.ts'
 import { editorClipsReducer, estadoInicialEditor, type SnapshotEdicion } from '../../shared/editor-clips.ts'
+import { ponerIdioma } from '../../shared/idioma.ts'
 import { SEGUNDOS_VIDEO } from '../../shared/imagen-video.ts'
 import * as motor from './reproduccion-clips.ts'
 import {
@@ -1224,6 +1225,13 @@ test('el audio de un clip partido se llama como su clip en la fila Video, no por
   const ajustes = { 'video-1': {}, 'video-1~p1': { fuente: 'video-1' } }
   assert.equal(motor.nombreDeClip('video-1', ajustes), 'video-1')
   assert.equal(motor.nombreDeClip('video-1~p1', ajustes), 'video-1 copia')
+  ponerIdioma('en')
+  assert.deepEqual(
+    ['video-1', 'video-1~p1'].map((n) => motor.nombreDeClip(n, ajustes)),
+    ['video-1', 'video-1 copy'],
+    'lo que puso la persona, igual'
+  )
+  ponerIdioma('es-419')
   const nombre = (a: { nombre: string; origenClip?: string }) => motor.nombreDeAudio(a, ajustes)
   // Enlazado, y separado (se guarda como «Audio <clip>»).
   assert.equal(nombre({ nombre: 'video-1~p1', origenClip: 'video-1~p1' }), 'video-1 copia')

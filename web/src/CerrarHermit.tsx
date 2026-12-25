@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { PreguntaCierre } from '../../shared/types'
 import { Dialogo } from './Dialogo'
 import { guardarAlCerrar } from './guardado'
+import { useTextos } from './idioma'
 
 /**
  * El cierre de Hermit, del lado de la página. El proceso principal (`electron/cierre.ts`) decide qué se pregunta y con qué
@@ -22,6 +23,7 @@ ventana?.oirGuardar?.(async (id) => {
 })
 
 export function CerrarHermit() {
+  const t = useTextos('marco')
   const [pregunta, setPregunta] = useState<PreguntaCierre | null>(null)
   const [sinAviso, setSinAviso] = useState(false)
   const id = pregunta?.id
@@ -67,7 +69,7 @@ export function CerrarHermit() {
       {pregunta.casilla && (
         <label className="modal-check">
           <input type="checkbox" checked={sinAviso} onChange={(e) => setSinAviso(e.target.checked)} />
-          No volver a mostrar
+          {t.noVolverAMostrar}
         </label>
       )}
     </Dialogo>

@@ -14,13 +14,21 @@ import {
   VIDEO_MAS_BARATO
 } from '../../shared/flow.ts'
 import type { GastoFlow, SaldoFlow } from '../../shared/types.ts'
+import type { Dicho } from '../../shared/errores.ts'
 import { guardar } from '../disco.ts'
+import type { Frase } from './avisos.ts'
 
 /**
  * Lo que Hermit recuerda de cada cuenta de Google (descansos, saldos, uso, rechazos por contenido y lecturas fallidas) y
  * los ajustes de Flow: `data/flow/ajustes.json`, que solo se escribe con `guardarAjustes`. La fila, el reparto y el
  * navegador están en `index.ts`, que lee y cambia los campos de `ajustes`: ese objeto nunca se reemplaza por otro.
  */
+
+/** Lo que dijo Flow o el error, en español, y con qué se dice en el idioma de la app (falta en lo guardado antes). */
+interface Dijo {
+  dicho?: string
+  dichoDicho?: Dicho
+}
 
 interface Ajustes {
   /** Hasta cuándo se va con calma tras una frenada. */
@@ -40,8 +48,12 @@ interface Ajustes {
   rechazos?: Record<string, { veces: number; ultimo: number }>
   prioritaria?: string
   /** Por cuenta, por qué falló la última lectura de su saldo y cuándo se reintenta (`leerSaldos`). */
-  erroresLeer?: Record<string, { motivo: FalloLectura; veces: number; ultimo: number; proximo: number; dicho?: string }>
+  erroresLeer?: Record<string, { motivo: FalloLectura; veces: number; ultimo: number; proximo: number } & Dijo>
 }
+
+const textoDe = (d?: Frase | string) => (typeof d === 'object' ? d.texto : d)
+const claveDeFrase = (d?: Frase | string): Dijo =>
+  typeof d === 'object' && d.clave ? { dichoDicho: { clave: d.clave, datos: d.datos } } : {}
 
 export const dia = (ms: number) => new Date(ms).toLocaleDateString('sv')
 /** Los días de `uso` que se guardan. */
@@ -67,11 +79,14 @@ export function almacenFlow(carpeta: string) {
   )
 
   /** Sin créditos, descansa hasta que se renueven, si se sabe cuándo. Una frenada (de Google) calma a todas: Google las ve juntas. */
-  function descansar(correo: string, motivo: Motivo, dicho?: string) {
+  function descansar(correo: string, motivo: Motivo, dicho?: Frase | string) {
     const ahora = Date.now()
     ajustes.descansos = {
       ...ajustes.descansos,
-      [correo]: descansoNuevo(motivo, ahora, ajustes.descansos?.[correo], ajustes.saldos?.[correo]?.renueva, dicho)
+      [correo]: {
+        ...descansoNuevo(motivo, ahora, ajustes.descansos?.[correo], ajustes.saldos?.[correo]?.renueva, textoDe(dicho)),
+        ...claveDeFrase(dicho)
+      }
     }
     // Solo las frenadas reales de Google activan la calma global (frenar todas 60 min).
     // Los fallos de navegador ('navegador') son internos de Playwright: no es que Google esté viendo "actividad inusual".
@@ -147,7 +162,7 @@ export function almacenFlow(carpeta: string) {
    * Apunta por qué falló la lectura del saldo de una cuenta y hasta cuándo no reintentarlo (`esperaDeLectura`):
    * reintentarla en cada apertura de Opciones solo martilla Flow sin arreglar nada. Lo que leyó bien la olvida.
    */
-  function fallarLectura(correo: string, motivo: FalloLectura, dicho?: string) {
+  function fallarLectura(correo: string, motivo: FalloLectura, dicho?: Frase | string) {
     const antes = ajustes.erroresLeer?.[correo]
     const veces = (antes?.veces ?? 0) + 1
     const ahora = Date.now()
@@ -158,7 +173,8 @@ export function almacenFlow(carpeta: string) {
         veces,
         ultimo: ahora,
         proximo: ahora + esperaDeLectura(veces),
-        ...(dicho ? { dicho: dicho.slice(0, 300) } : {})
+        ...(textoDe(dicho) ? { dicho: textoDe(dicho)?.slice(0, 300) } : {}),
+        ...claveDeFrase(dicho)
       }
     }
     guardarAjustes()

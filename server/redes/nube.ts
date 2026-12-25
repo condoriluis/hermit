@@ -1,10 +1,13 @@
 import { execFile } from 'node:child_process'
-import { mensaje } from '../../shared/errores.ts'
+import { type Dicho, ErrorConClave, mensaje } from '../../shared/errores.ts'
+import { randomUUID } from 'node:crypto'
 import { closeSync, fstatSync, openAsBlob, openSync, readSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { falla } from '../http.ts'
 import { leer } from '../opciones.ts'
+import { enIdioma } from '../textos/index.ts'
 
 /**
  * El cliente del Worker de la nube de Hermit, compartido por las redes que publican desde ahí (Instagram, Facebook):
@@ -27,28 +30,32 @@ const execFileP = promisify(execFile)
 /** La respuesta cruda del Worker (para lo que no es JSON, como la imagen de un post). */
 export async function nubeRespuesta(ruta: string, init: RequestInit = {}): Promise<Response> {
   const url = leer(NUBE)
-  if (!url) throw new Error('Falta tu nube: móntala en Opciones → Redes → Instagram.')
+  if (!url) throw falla(500, 'redes', 'faltaNube')
   return fetch(`${url}${ruta}`, {
     ...init,
     headers: { authorization: `Bearer ${leer(SECRETO)}`, ...(init.headers as Record<string, string> | undefined) }
   }).catch((e) => {
-    throw new Error(`No llegué a la nube de Hermit: ${mensaje(e)}`)
+    throw falla(500, 'redes', 'nubeSinLlegar', mensaje(e))
   })
 }
 
+/**
+ * La respuesta en JSON. El Worker no sabe el idioma: manda su error en español y, desde la versión que las tiene, su `clave`
+ * y sus `datos`, con los que se dice en el de ahora. Con una nube de antes, o una clave que esta app no conoce, queda el suyo.
+ */
 export async function nube<T = unknown>(ruta: string, init: RequestInit = {}): Promise<T> {
   const res = await nubeRespuesta(ruta, init)
   if (init.method === 'HEAD') {
-    if (!res.ok) throw new Error(`La nube de Hermit respondió ${res.status}`)
+    if (!res.ok) throw falla(500, 'redes', 'nubeRespondio', res.status)
     return null as T
   }
-  const json = await res.json().catch(() => ({}))
+  const json = (await res.json().catch(() => ({}))) as Dicho & { error?: string }
   // Recién montada, Cloudflare responde su página de «aún no hay nada» hasta que estrena la dirección.
-  if (res.status === 404 && !json.error)
-    throw new Error(
-      'Tu nube aún se está estrenando: Cloudflare tarda unos minutos la primera vez. Prueba otra vez en un momento.'
-    )
-  if (!res.ok) throw new Error(json.error ?? `La nube de Hermit respondió ${res.status}`)
+  if (res.status === 404 && !json.error) throw falla(500, 'redes', 'nubeEstrenando')
+  if (!res.ok)
+    throw json.error
+      ? new ErrorConClave(enIdioma(json.error, json), json)
+      : falla(500, 'redes', 'nubeRespondio', res.status)
   return json as T
 }
 
@@ -75,24 +82,33 @@ export async function subir(ref: string, ruta: string) {
   }
 }
 
-/** Instagram pide el índice del MP4 (`moov`) antes de los datos. Si va al final, se sube una copia que lo mueve, sin recodificar. */
+/**
+ * Instagram pide el índice del MP4 (`moov`) antes de los datos. Si va al final, se sube una copia que lo mueve, sin
+ * recodificar. Cada subida hace la suya, con un nombre que no se repite: Instagram y Facebook suben el mismo video a la
+ * vez. La copia hecha la borra `subir`; si FFmpeg falla, la que dejó a medias se borra aquí.
+ */
 async function moovAlPrincipio(ruta: string) {
   const c = cajas(ruta)
   if (!c.includes('moov') || c.indexOf('moov') < c.indexOf('mdat')) return ruta
-  const copia = join(tmpdir(), `hermit-instagram-${Date.now()}.mp4`)
-  await execFileP('ffmpeg', [
-    '-nostdin',
-    '-v',
-    'error',
-    '-y',
-    '-i',
-    ruta,
-    '-c',
-    'copy',
-    '-movflags',
-    '+faststart',
-    copia
-  ])
+  const copia = join(tmpdir(), `hermit-instagram-${randomUUID()}.mp4`)
+  try {
+    await execFileP('ffmpeg', [
+      '-nostdin',
+      '-v',
+      'error',
+      '-y',
+      '-i',
+      ruta,
+      '-c',
+      'copy',
+      '-movflags',
+      '+faststart',
+      copia
+    ])
+  } catch (e) {
+    rmSync(copia, { force: true })
+    throw e
+  }
   return copia
 }
 

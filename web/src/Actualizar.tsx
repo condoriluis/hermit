@@ -3,6 +3,7 @@ import type { ActualizacionHermit, AgentesAlDia } from '../../shared/types'
 import { api } from './api'
 import { Confirm } from './Confirm'
 import { Icono } from './Iconos'
+import { useIdioma, useTextos } from './idioma'
 
 /**
  * Mientras baja, cada cuánto se pregunta cómo va; si no, cada cuánto se mira si la ventana ya sabe de una versión nueva
@@ -30,6 +31,8 @@ const FLECHA = (
  * Si algo trabaja cuando acaba de bajar, no lo corta: queda lista y se pone al acabar, o con «Poner ahora».
  */
 export function ActualizarHermit() {
+  const { actualizar: t } = useTextos('marco')
+  const idioma = useIdioma()
   const hermit = window.hermit
   const [a, setA] = useState<ActualizacionHermit>()
   const [preguntar, setPreguntar] = useState(false)
@@ -41,22 +44,35 @@ export function ActualizarHermit() {
     if (!hermit) return
     const mirar = () => void hermit.actualizacion().then(setA, () => {})
     mirar()
-    const t = setInterval(mirar, bajando ? BAJANDO : CADA)
-    return () => clearInterval(t)
+    const reloj = setInterval(mirar, bajando ? BAJANDO : CADA)
+    return () => clearInterval(reloj)
   }, [hermit, bajando])
+  // Lo que trabaja viene con sus palabras del servidor: en otro idioma se pide otra vez.
+  const mirarTrabajos = preguntar && !a?.aMano
+  useEffect(() => {
+    if (!mirarTrabajos) return setTrabajos([])
+    let vivo = true
+    api<{ trabajos: string[] }>('/api/ocupado').then(
+      (d) => vivo && setTrabajos(d.trabajos),
+      () => {}
+    )
+    return () => {
+      vivo = false
+    }
+  }, [mirarTrabajos, idioma])
 
   if (!hermit || !a?.nueva) return null
   if (a.espera)
     return (
       <>
-        <span className="muted small pie-nota">{a.espera === 'acabar' ? 'Lista: se pone al acabar' : 'Lista'}</span>
+        <span className="muted small pie-nota">{a.espera === 'acabar' ? t.listaAlAcabar : t.lista}</span>
         <button
           className="topbar-update"
-          title={`Poner ahora Hermit ${a.nueva}`}
+          title={t.ponerVersion(a.nueva)}
           onClick={() => void hermit.actualizar().then(setA, () => {})}
         >
           {FLECHA}
-          Poner ahora
+          {t.ponerAhora}
         </button>
       </>
     )
@@ -64,50 +80,38 @@ export function ActualizarHermit() {
     return (
       <span className="muted small pie-nota">
         {a.avance === 1
-          ? 'Poniendo la versión nueva…'
+          ? t.poniendo
           : a.sinRed
-            ? `Sin internet: Hermit ${a.nueva} sigue bajando cuando vuelva`
-            : `Bajando Hermit ${a.nueva}… ${Math.round(a.avance! * 100)} %`}
+            ? t.sinInternet(a.nueva)
+            : t.bajando(a.nueva, Math.round(a.avance! * 100))}
       </span>
     )
-  const abrir = () => {
-    setTrabajos([])
-    setPreguntar(true)
-    if (!a.aMano)
-      void api<{ trabajos: string[] }>('/api/ocupado').then(
-        (d) => setTrabajos(d.trabajos),
-        () => {}
-      )
-  }
   return (
     <>
       <button
         className="topbar-update"
-        title={a.novedad ? `Hermit ${a.nueva}\n${a.novedad}` : `Actualizar a Hermit ${a.nueva}`}
-        onClick={abrir}
+        title={a.novedad ? `Hermit ${a.nueva}\n${a.novedad}` : t.aHermit(a.nueva)}
+        onClick={() => setPreguntar(true)}
       >
         {FLECHA}
-        Nueva versión · {a.nueva}
+        {t.nuevaVersion(a.nueva)}
       </button>
       {a.error && <span className="bad small">{a.error}</span>}
       {preguntar && (
         <Confirm
-          title={`¿Actualizar a Hermit ${a.nueva}?`}
-          action={a.aMano ? 'Descargar' : 'Actualizar'}
+          title={t.preguntaHermit(a.nueva)}
+          action={a.aMano ? t.descargar : t.actualizar}
           onConfirm={() => hermit.actualizar().then(setA)}
           onClose={() => setPreguntar(false)}
         >
           {a.aMano ? (
-            'Se baja en tu navegador. Cierra Hermit y arrastra la nueva a Aplicaciones, encima de esta: tus videos y tus hilos se quedan.'
+            t.aMano
           ) : (
             <>
-              <p>
-                Se baja solo lo que cambió desde tu versión, y puedes seguir trabajando. Después Hermit se cierra y se
-                vuelve a abrir ya actualizada. Tus videos y tus hilos se quedan.
-              </p>
+              <p>{t.comoVa}</p>
               {trabajos.length > 0 && (
                 <>
-                  <p>No se corta nada. Antes de cerrarse, espera a que acabe esto:</p>
+                  <p>{t.espera}</p>
                   <ul>
                     {trabajos.map((x) => (
                       <li key={x}>{x}</li>
@@ -123,19 +127,19 @@ export function ActualizarHermit() {
   )
 }
 
-/** «Claude Code», «Claude Code y Codex», «Claude Code, Codex y OpenCode». */
-const juntar = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}` : xs[0])
-
 /**
  * En el header: si Claude Code, Codex u OpenCode sacaron una versión más nueva que la que tienes (`server/agentes.ts`),
  * el botón que la baja, con sus modelos nuevos — un icono con punto menta y las versiones en el tooltip. Los hilos
  * abiertos siguen con la de antes; los nuevos van con la nueva. Mientras baja, un punto que gira.
  */
 export function AvisoAgentes() {
+  const { actualizar: t } = useTextos('marco')
+  const idioma = useIdioma()
   const [a, setA] = useState<AgentesAlDia>()
   const [preguntar, setPreguntar] = useState(false)
   const leer = () => api<AgentesAlDia>('/api/agentes/al-dia').then(setA, () => {})
-  useEffect(() => void leer(), [])
+  // Su error viene con las palabras del servidor: en otro idioma se pide otra vez.
+  useEffect(() => void leer(), [idioma])
   const actualizando = !!a?.actualizando
   useEffect(() => {
     if (!actualizando) return
@@ -156,7 +160,7 @@ export function AvisoAgentes() {
       </button>
     ) : null
   const nombres = a.nuevos.map((n) => n.nombre)
-  const titulo = nombres.length === 1 ? `Actualizar ${nombres[0]}` : 'Actualizar los agentes'
+  const titulo = nombres.length === 1 ? t.unAgente(nombres[0]) : t.losAgentes
   const versiones = a.nuevos.map((n) => `${n.nombre}: ${n.de} → ${n.a}`).join('\n')
   return (
     <>
@@ -171,15 +175,13 @@ export function AvisoAgentes() {
       </button>
       {preguntar && (
         <Confirm
-          title={`¿${titulo}?`}
-          action="Actualizar"
+          title={nombres.length === 1 ? t.preguntaUnAgente(nombres[0]) : t.preguntaLosAgentes}
+          action={t.actualizar}
           onConfirm={() => api<AgentesAlDia>('/api/agentes/actualizar', {}).then(setA)}
           onClose={() => setPreguntar(false)}
         >
-          Se baja la versión nueva de {juntar(a.nuevos.map((n) => `${n.nombre} (${n.de} → ${n.a}, unos ${n.pesa})`))},
-          con sus modelos nuevos. Puedes seguir trabajando: los chats abiertos siguen con la de antes, y los nuevos ya
-          van con la nueva.
-          {a.error && <span className="bad small fila-extra">La última vez falló: {a.error}</span>}
+          {t.seBajan(a.nuevos.map((n) => t.agente(n.nombre, n.de, n.a, n.pesa)))}
+          {a.error && <span className="bad small fila-extra">{t.fallo(a.error)}</span>}
         </Confirm>
       )}
     </>

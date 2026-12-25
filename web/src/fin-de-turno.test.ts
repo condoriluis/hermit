@@ -6,8 +6,10 @@ import test, { after, before } from 'node:test'
 import { build } from 'esbuild'
 import type { Browser, Page } from 'playwright-core'
 import { chromiumDelSistema } from '../../server/chromium.ts'
+import { ponerIdioma } from '../../shared/idioma.ts'
 import type { AgentEvent, CambioArchivo, CambiosTurno } from '../../shared/types.ts'
 import { aDonde, resumirCambios, type Sitios } from './fin-de-turno.ts'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 type Que = CambioArchivo['que']
 const lista = (que: Que, ...rutas: string[]): CambioArchivo[] => rutas.map((ruta) => ({ ruta, que }))
@@ -50,6 +52,17 @@ test('cada grupo se dice como lo diría quien hace el video, en singular y en pl
     ['2 borradores del video', 'out/borrador.mp4', 'out/_prueba.mp4']
   ])
     assert.equal(dicho('cambiado', ...rutas), frase, rutas.join(', '))
+})
+
+test('en inglés, con sus singulares y plurales', (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  ponerIdioma('en')
+  assert.equal(
+    dicho('cambiado', 'recortes.json', 'voces/esc-03.json', 'a.png', 'out/final.mp4'),
+    'the timeline · the voice for esc-03 · 1 image · the finished video'
+  )
+  assert.equal(dicho('creado', 'uno.ts', 'dos.ts', 'tres.ts'), '3 files')
+  assert.equal(aDonde({ a: 'etapa', etapa: 1, nombre: 'Guion' }), 'Go to the “Guion” stage')
 })
 
 test('lo que nadie conoce va por su nombre, y si son muchos, contado', () => {
@@ -224,7 +237,7 @@ after(() => navegador?.close())
 
 async function abrir(events: AgentEvent[], { ancho = 380, como = '' } = {}): Promise<Page> {
   const p = await (await navegador.newContext({ viewport: { width: ancho, height: 600 } })).newPage()
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(ESPERA)
   await p.route('**/*', (r) => {
     const { pathname } = new URL(r.request().url())
     if (pathname === '/')

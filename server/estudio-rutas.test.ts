@@ -27,6 +27,8 @@ import { Readable, Writable } from 'node:stream'
 import { type TestContext, test } from 'node:test'
 import { setTimeout as esperar } from 'node:timers/promises'
 import type { ImagenEstudio, MarcaImagen } from '../shared/estilos-imagen.ts'
+import { ponerIdioma } from '../shared/idioma.ts'
+import { enIdioma } from './textos/index.ts'
 
 const raiz = mkdtempSync(join(tmpdir(), 'hermit-estudio-rutas-'))
 /** En Windows un archivo recién soltado aún puede estar tomado: se reintenta. */
@@ -151,7 +153,7 @@ async function pedir(s: Servicio, metodo: string, ruta: string, cuerpo?: unknown
 }
 const leer = async (s: Servicio, consulta = '') => (await pedir(s, 'GET', BASE + consulta))!.datos
 
-/** Comprueba el estado y el error de una petición. */
+/** Comprueba el estado y el error de una petición, y que con su `clave` se diga igual en español y de otra forma en inglés. */
 async function falla(
   s: Servicio,
   metodo: string,
@@ -163,8 +165,15 @@ async function falla(
   const r = await pedir(s, metodo, ruta, cuerpo)
   const que = `${metodo} ${ruta} ${JSON.stringify(cuerpo)}`
   assert.equal(r?.status, status, `${que}: ${r?.datos?.error}`)
-  if (typeof error === 'string') assert.deepEqual(r?.datos, { error }, que)
-  else assert.match(r?.datos.error, error, que)
+  const { clave, datos, ...resto } = r?.datos ?? {}
+  if (typeof error === 'string') assert.deepEqual(resto, { error }, que)
+  else assert.match(resto.error, error, que)
+  if (!clave) return
+  assert.equal(enIdioma('', { clave, datos }), resto.error, que)
+  ponerIdioma('en')
+  const enIngles = enIdioma('', { clave, datos })
+  ponerIdioma('es-419')
+  assert.ok(enIngles && enIngles !== resto.error, `${que}: ${enIngles}`)
 }
 
 async function hasta(cumple: () => boolean | Promise<boolean>, que: string) {
@@ -621,8 +630,8 @@ test('un estilo con guía la suma en una imagen nueva; el recorte guarda su PNG 
     undefined,
     undefined,
     undefined,
-    'El recorte no devolvió un PNG válido.',
-    'El recorte no devolvió un PNG válido.'
+    { error: 'El recorte no devolvió un PNG válido.', clave: 'imagenes.recorteInvalido' },
+    { error: 'El recorte no devolvió un PNG válido.', clave: 'imagenes.recorteInvalido' }
   ])
 })
 
@@ -1017,6 +1026,12 @@ test('subir una imagen: el formato por su tamaño, sus archivos, y lo que no se 
     assert.equal(readFileSync(join(estudio, `${id}.jpg.huella`), 'utf8'), 'subida')
     assert.deepEqual(JSON.parse(readFileSync(join(estudio, `${id}.json`), 'utf8')), r.datos)
   }
+  // En inglés se guarda lo mismo: el nombre que se ve lo pone la pantalla al enseñarlo.
+  ponerIdioma('en')
+  t.after(() => ponerIdioma('es-419'))
+  const enIngles = (await pedir(s, 'POST', `${BASE}/subir`, { ruta: poner('a.jpg', jpeg(10, 10)) }))!.datos
+  assert.equal(JSON.parse(readFileSync(join(estudio, `${enIngles.id}.json`), 'utf8')).prompt, 'Imagen subida')
+  ponerIdioma('es-419')
   const antes = readdirSync(estudio)
   const fuera = 'Esa imagen no está subida a Hermit.'
   writeFileSync(join(app, 'secreto.png'), PNG)

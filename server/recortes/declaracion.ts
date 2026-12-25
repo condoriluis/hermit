@@ -27,6 +27,9 @@ import {
 } from '../../shared/recortes.ts'
 import type { AccionTimeline } from '../../shared/recortes-acciones.ts'
 import { guardar } from '../disco.ts'
+import { en } from '../textos/exportar/en.ts'
+import { es } from '../textos/exportar/es.ts'
+import { textos } from '../textos/index.ts'
 
 /**
  * Lo que un estilo declara de su video (`src/edicion.json`) y lo que la persona le cambió encima (`capas` de
@@ -134,8 +137,8 @@ export function leerDeclaracion(
     })
   }
   const sonido = doc.sonido && typeof doc.sonido === 'object' ? doc.sonido : {}
-  pista('dec-voz', 'Voz', sonido.voz, 0, true)
-  pista('dec-musica', 'Música', sonido.musica, 1)
+  pista('dec-voz', es.pistaVoz, sonido.voz, 0, true)
+  pista('dec-musica', es.pistaMusica, sonido.musica, 1)
   // La envolvente de la música (`ganancia`), como los fundidos y el ducking de su pista (15.N).
   const voz = audios.find((a) => a.id === 'dec-voz')
   const musica = audios.find((a) => a.id === 'dec-musica')
@@ -143,7 +146,7 @@ export function leerDeclaracion(
     const rango: RangoVoz | undefined = voz && [voz.en - musica.en, voz.en + voz.fin - musica.en]
     Object.assign(musica, ajustesDeGanancia(sonido.musica.ganancia, musica.fin, rango))
   }
-  if (Array.isArray(sonido.sfx)) sonido.sfx.forEach((e: any, i: number) => pista(`dec-sfx-${i}`, 'Efecto', e, 2))
+  if (Array.isArray(sonido.sfx)) sonido.sfx.forEach((e: any, i: number) => pista(`dec-sfx-${i}`, es.pistaEfecto, e, 2))
   const capas: any[] = [
     ...(Array.isArray(doc.clips) ? doc.clips : []),
     ...(Array.isArray(doc.videos) ? doc.videos : [])
@@ -424,6 +427,31 @@ export function textosDeclarados(proyecto: string): Set<string> {
   return new Set((leerDeclaracion(proyecto)?.textos ?? []).map((x) => x.id))
 }
 
+/** La frase de una pista de sonido que declara el estilo, por su id (`leerDeclaracion`). */
+const claveDePista = (id: string) =>
+  /^dec-voz\b/.test(id)
+    ? 'pistaVoz'
+    : /^dec-musica\b/.test(id)
+      ? 'pistaMusica'
+      : /^dec-sfx\b/.test(id)
+        ? 'pistaEfecto'
+        : undefined
+
+/**
+ * Las pistas de sonido del estilo se llaman en español en el disco y para el agente; el Editor las enseña en el idioma
+ * de la app, y al guardar vuelven a su nombre. Una que la persona o el agente llamó de otra forma no se toca.
+ */
+export const pistasParaVer = (audios: PistaAudio[]): PistaAudio[] =>
+  audios.map((a) => {
+    const clave = claveDePista(a.id)
+    return clave && a.nombre === es[clave] ? { ...a, nombre: textos('exportar')[clave] } : a
+  })
+export const pistasParaGuardar = (audios: PistaAudio[]): PistaAudio[] =>
+  audios.map((a) => {
+    const clave = claveDePista(a.id)
+    return clave && [en[clave], textos('exportar')[clave]].includes(a.nombre) ? { ...a, nombre: es[clave] } : a
+  })
+
 /**
  * Un `addText` (del MCP o de un agente) nunca toma el id de una capa declarada: con ese id se niega —la capa es de
  * solo lectura—, y sin id recibe el primer `txt-N` libre, el que el Editor le habría dado si no lo usa una capa.
@@ -433,6 +461,7 @@ export function conIdPropio(a: AccionTimeline, textos: OverlayTexto[], declarado
   const pedido = typeof a.id === 'string' ? a.id.trim() : ''
   if (pedido) {
     if (declarados.has(pedido))
+      // texto-fijo: lo lee el agente, que es quien manda `addText`
       throw new Error(`«${pedido}» es una capa del estilo: es de solo lectura. Usa otro id para un texto propio.`)
     return a
   }

@@ -76,9 +76,8 @@ for (const kit of de('scripts/kit.py')) {
 
 // Todo estilo de video hace vertical y horizontal (skills/video-base/FORMATO.md): la skill de cada card con etapas dice
 // qué hace con `Formato: horizontal`.
-const cards = JSON.parse(readFileSync(join(REPO, 'cards.json'), 'utf8')).filter(
-  (c) => c.etapas && c.skill && skills.includes(c.skill)
-)
+const todas = JSON.parse(readFileSync(join(REPO, 'cards.json'), 'utf8'))
+const cards = todas.filter((c) => c.etapas && c.skill && skills.includes(c.skill))
 for (const c of cards) {
   if (!readFileSync(join(SKILLS, c.skill, 'SKILL.md'), 'utf8').includes('Formato: horizontal'))
     fallo(
@@ -87,6 +86,50 @@ for (const c of cards) {
     )
 }
 console.log(`· ${cards.length} estilos de video, con los dos formatos`)
+
+// En qué idiomas hace sus piezas cada card (`idiomas`; sin él, solo en español): los que Hermit conoce (`IDIOMAS_PIEZA`,
+// shared/idioma.ts), y con otro además del español, su skill enlaza video-base/IDIOMA.md, que dice qué cambia.
+const conIdiomas = todas.filter((c) => c.idiomas && (!pedidas.length || pedidas.includes(c.skill)))
+for (const c of conIdiomas) {
+  const raros = c.idiomas.filter((i) => !['es-419', 'en'].includes(i))
+  if (raros.length) fallo(`cards.json: ${c.id}`, `Sus idiomas nombran uno que Hermit no conoce: ${raros.join(', ')}`)
+  if (c.idiomas.every((i) => i === 'es-419')) continue
+  const skill = join(SKILLS, c.skill ?? '', 'SKILL.md')
+  if (!existsSync(skill) || !readFileSync(skill, 'utf8').includes('](../video-base/IDIOMA.md)'))
+    fallo(`skills/${c.skill}/SKILL.md`, 'Su card ofrece otro idioma y no enlaza video-base/IDIOMA.md: qué lo sigue.')
+}
+console.log(`· ${conIdiomas.length} cards con más de un idioma`)
+
+// Toda card que ve la gente está también en inglés (`en`, docs/agents/idiomas.md): su título, su descripción y lo demás que
+// se lee, con cada etapa por su `nombre`. Las `soloCreador` se quedan en español.
+const publicas = todas.filter((c) => !c.soloCreador)
+for (const c of publicas) {
+  const en = c.en ?? {}
+  const pares = [
+    ['title', c.title, en.title],
+    ['description', c.description, en.description],
+    ['voz.propia', c.voz && c.voz.propia, en.voz?.propia],
+    ['modelos.principal', c.modelos?.principal?.medido, en.modelos?.principal]
+  ]
+  for (const e of c.etapas ?? []) {
+    const suya = en.etapas?.[e.nombre]
+    pares.push([`etapas.${e.nombre}.nombre`, e.nombre, suya?.nombre])
+    pares.push([`etapas.${e.nombre}.espera`, e.espera, suya?.espera])
+  }
+  for (const t of c.modelos?.tareas ?? []) {
+    const suya = en.modelos?.tareas?.[t.nombre]
+    for (const k of ['nombre', 'para', 'medido']) pares.push([`modelos.tareas.${t.nombre}.${k}`, t[k], suya?.[k]])
+  }
+  const faltan = pares.filter(([, es, ingles]) => es && !ingles?.trim()).map(([que]) => que)
+  if (faltan.length) fallo(`cards.json: ${c.id}`, `Le falta el inglés (en): ${faltan.join(', ')}`)
+  // Una etapa o una tarea que cambió de nombre deja su inglés sin dueño.
+  const conocidas = new Set([...(c.etapas ?? []), ...(c.modelos?.tareas ?? [])].map((x) => x.nombre))
+  const sobran = [...Object.keys(en.etapas ?? {}), ...Object.keys(en.modelos?.tareas ?? {})].filter(
+    (n) => !conocidas.has(n)
+  )
+  if (sobran.length) fallo(`cards.json: ${c.id}`, `Su inglés (en) nombra lo que no tiene: ${sobran.join(', ')}`)
+}
+console.log(`· ${publicas.length} cards, con su inglés`)
 
 // Todo estilo de video dice cómo atender un cambio que piden desde el estudio (skills/video-base/CONVERSAR.md). La base
 // no es una skill: no tiene SKILL.md.

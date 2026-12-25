@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react'
+import { rotuloDe } from '../../shared/etapas'
 import type { Model, ModelosConf, ModeloTarea } from '../../shared/types'
 import { NOMBRE_AGENTE, proveedorDe, type Proveedor } from '../../shared/providers'
 import { gruposModelos, Picker, type Choice } from './Composer'
+import { useTextos } from './idioma'
 import { useMenuFlotante } from './menu-flotante'
 import { Segmento } from './Segmento'
 
@@ -89,6 +91,7 @@ export function elegirModelos(
 }
 
 /** La línea que la skill lee para elegir el modelo de cada subagente. */
+// texto-fijo: lo lee el agente
 export const lineaSubagentes = (tareas: Tarea[]) =>
   tareas.length ? `Subagentes: ${tareas.map((t) => `${t.nombre} = ${t.model} ${t.effort}`).join('; ')}.` : ''
 
@@ -98,6 +101,8 @@ function valido(models: Model[], c: { model: string; effort?: string }): Choice 
   if (!m) return undefined
   return { model: m.id, effort: m.efforts.includes(c.effort ?? '') ? c.effort : m.defaultEffort }
 }
+
+const conMayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 export function Modelos(props: {
   conf?: ModelosConf
@@ -110,6 +115,7 @@ export function Modelos(props: {
   conectados?: Proveedor[]
   onAvanzado(a: Avanzado | undefined): void
 }) {
+  const { modelos: dice, modelo: palabraModelo, esfuerzo } = useTextos('composer')
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -136,13 +142,10 @@ export function Modelos(props: {
 
   return (
     <div ref={root} className={`picker modelos ${open ? 'open' : ''}`}>
-      <button
-        className="picker-trigger"
-        title="Qué modelo hace cada tarea"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        {avanzado ? `Avanzado · ${modelo?.label ?? choice?.model ?? ''} ${choice?.effort ?? ''}` : '✦ Optimizado'}
+      <button className="picker-trigger" title={dice.ayuda} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {avanzado
+          ? dice.botonAvanzado(modelo?.label ?? choice?.model ?? '', choice?.effort ?? '')
+          : dice.botonOptimizado}
         <svg
           width="12"
           height="12"
@@ -164,16 +167,16 @@ export function Modelos(props: {
           style={estilo}
         >
           <Segmento
-            label="Modo"
+            label={dice.modo}
             valor={avanzado ? 'avanzado' : 'optimizado'}
             opciones={[
               {
                 id: 'optimizado',
-                texto: 'Optimizado',
+                texto: dice.optimizado,
                 disabled: !!props.sinClaude,
-                title: props.sinClaude ? 'Va con Claude: conecta tu cuenta en Opciones' : undefined
+                title: props.sinClaude ? dice.vaConClaude : undefined
               },
-              { id: 'avanzado', texto: 'Avanzado' }
+              { id: 'avanzado', texto: dice.avanzado }
             ]}
             onCambio={(modo) =>
               modo === 'optimizado'
@@ -182,18 +185,14 @@ export function Modelos(props: {
             }
           />
           <div className="modelos-filas">
-            <Fila
-              nombre="Hilo principal"
-              para="Lo que escribe, decide y arma"
-              medido={!avanzado ? principalMedido : undefined}
-            >
+            <Fila nombre={dice.principal} para={dice.principalPara} medido={!avanzado ? principalMedido : undefined}>
               {avanzado ? (
                 <>
                   <Picker
                     className="modelos-selector"
                     menuClassName="modelos-lista"
                     flotante
-                    label={modelo?.label ?? choice?.model ?? 'Modelo'}
+                    label={modelo?.label ?? choice?.model ?? palabraModelo}
                     value={choice?.model ?? ''}
                     groups={gruposModelos(models, conectados).map((g) => ({
                       ...g,
@@ -208,11 +207,11 @@ export function Modelos(props: {
                     menuClassName="modelos-lista"
                     menuWidth={160}
                     flotante
-                    label={choice?.effort ?? 'Esfuerzo'}
+                    label={choice?.effort ?? esfuerzo}
                     value={choice?.effort ?? ''}
                     disabled={!modelo?.efforts.length}
                     groups={[
-                      { label: 'Esfuerzo', options: (modelo?.efforts ?? []).map((x) => ({ value: x, label: x })) }
+                      { label: esfuerzo, options: (modelo?.efforts ?? []).map((x) => ({ value: x, label: x })) }
                     ]}
                     onChange={(effort) => cambiarPrincipal({ effort })}
                   />
@@ -226,7 +225,7 @@ export function Modelos(props: {
             {tareas.map((t) => (
               <Fila
                 key={t.nombre}
-                nombre={t.nombre[0].toUpperCase() + t.nombre.slice(1)}
+                nombre={conMayuscula(rotuloDe(t))}
                 para={t.para}
                 medido={!avanzado ? t.medido : undefined}
               >
@@ -246,7 +245,7 @@ export function Modelos(props: {
                       flotante
                       label={t.effort}
                       value={t.effort}
-                      groups={[{ label: 'Esfuerzo', options: ESFUERZOS.map((x) => ({ value: x, label: x })) }]}
+                      groups={[{ label: esfuerzo, options: ESFUERZOS.map((x) => ({ value: x, label: x })) }]}
                       onChange={(effort) => cambiarTarea(t, { effort })}
                     />
                   </>
@@ -260,16 +259,16 @@ export function Modelos(props: {
           </div>
           <p className="modelos-nota muted small">
             {props.sinClaude === 'codex'
-              ? 'Con tu cuenta de ChatGPT, el hilo va en uno de sus modelos: GPT-6.1 Terra, si no eliges otro. «Optimizado» va con Claude: se puede elegir al conectar tu cuenta de Claude en Opciones.'
+              ? dice.notaChatGPT
               : props.sinClaude === 'opencode'
-                ? 'Con tu cuenta de OpenCode, el hilo va en uno de sus modelos gratis: Big Pickle, si no eliges otro. «Optimizado» va con Claude: se puede elegir al conectar tu cuenta de Claude en Opciones.'
+                ? dice.notaOpenCode
                 : props.sinClaude
-                  ? `Sin Claude, el hilo va con ${NOMBRE_AGENTE[props.sinClaude]}, en el modelo que elijas. «Optimizado» va con Claude: se puede elegir al conectar tu cuenta de Claude en Opciones.`
+                  ? dice.notaSinClaude(NOMBRE_AGENTE[props.sinClaude])
                   : avanzado
-                    ? 'Tus elecciones se quedan para esta card. «Optimizado» vuelve a lo medido o, si la skill no se ha medido, a lo último que elegiste.'
+                    ? dice.notaAvanzado
                     : tareas.length || principalMedido
-                      ? 'Lo que medimos como mejor en cada tarea: misma calidad por menos tiempo y dinero. Pasa el ratón por «medido» para ver la prueba.'
-                      : 'Esta skill aún no se ha medido: el hilo va en lo último que elegiste a mano (o en Opus high, si nunca elegiste), y sus subagentes, en lo que diga la skill.'}
+                      ? dice.notaMedido
+                      : dice.notaSinMedir}
           </p>
         </div>
       )}
@@ -288,6 +287,7 @@ export function Fila({
   medido?: string
   children: React.ReactNode
 }) {
+  const dice = useTextos('composer').modelos
   return (
     <div className="modelos-fila">
       <span className="modelos-tarea">
@@ -298,7 +298,7 @@ export function Fila({
         {children}
         {medido && (
           <span className="modelos-medido" title={medido}>
-            medido
+            {dice.medido}
           </span>
         )}
       </span>

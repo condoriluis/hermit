@@ -15,6 +15,7 @@ import { proveedorDe, type Proveedor } from '../../shared/providers'
 import { imageUrl, Thumbs, type Attached } from './Images'
 import { ElegirImagen } from './ElegirImagen'
 import { esIcono, Icono } from './Iconos'
+import { useIdioma, useTextos } from './idioma'
 import { Logo } from './Logos'
 import { VistaAyuda } from './Ayuda'
 import { Dictado } from './Dictado'
@@ -36,6 +37,7 @@ import {
 } from './etiquetas'
 import { subirRuta } from './archivos'
 import { escuchar } from './senales'
+import { textos } from './textos/index.ts'
 import { toast } from './Toast'
 
 /**
@@ -84,20 +86,22 @@ export interface Choice {
 
 /** Los desplegables separan las dos familias para encontrar cada modelo de un vistazo. */
 export function gruposModelos(models: Model[], conectados?: Proveedor[]) {
+  const t = textos('composer')
+  // texto-fijo: nombres propios; lo demás sale del diccionario
   const grupos = [
     { id: 'claude', label: 'Anthropic' },
     { id: 'codex', label: 'OpenAI' },
-    { id: 'opencode', label: 'OpenCode · gratis' },
+    { id: 'opencode', label: t.grupoOpenCodeGratis },
     // Los de pago de OpenCode, debajo de los gratis: se cobran del saldo de la cuenta.
-    { id: 'opencode', label: 'OpenCode · de pago (de tu saldo, por millón de tokens)', pago: true },
+    { id: 'opencode', label: t.grupoOpenCodePago, pago: true },
     { id: 'deepseek', label: 'DeepSeek · beta' },
     { id: 'grok', label: 'Grok · beta' },
     { id: 'antigravity', label: 'Antigravity · beta' },
     { id: 'gemini', label: 'Gemini · beta' },
     { id: 'cursor', label: 'Cursor' },
     { id: 'muse', label: 'Muse Code (Meta)' },
-    { id: 'pi', label: 'Pi · beta · gratis' },
-    { id: 'pi', label: 'Pi · beta · de pago (por millón de tokens)', pago: true },
+    { id: 'pi', label: t.grupoPiGratis },
+    { id: 'pi', label: t.grupoPiPago, pago: true },
     { id: 'devin', label: 'Devin · beta' }
   ]
 
@@ -211,6 +215,15 @@ function quitarMandado(campo: HTMLElement, mandado: Range, texto: string): boole
   return true
 }
 
+/** Qué es la invocación marcada, en el idioma de ahora. El `dataset` se queda con su palabra: va en los borradores. */
+function titularInvocacion(el: HTMLElement) {
+  const etiqueta = el.querySelector<HTMLElement>('.invocacion-chip')
+  if (!etiqueta) return
+  const nombre = etiqueta.textContent ?? ''
+  const t = textos('composer')
+  etiqueta.title = etiqueta.dataset.tipo === 'Comando' ? t.comando(nombre) : t.skill(nombre)
+}
+
 /** Marca la invocación sin cambiar el texto enviado ni perder el cursor al seguir escribiendo. */
 function etiquetarInvocacion(el: HTMLElement) {
   const sel = getSelection()
@@ -247,8 +260,8 @@ function etiquetarInvocacion(el: HTMLElement) {
     const etiqueta = document.createElement('span')
     etiqueta.className = 'chip invocacion-chip'
     etiqueta.dataset.tipo = actual.tipo
-    etiqueta.title = `${actual.tipo}: ${actual.nombre}`
     r.surroundContents(etiqueta)
+    titularInvocacion(el)
     // surroundContents deja un nodo vacío delante si la invocación empieza en el primer carácter.
     if (!el.firstChild?.textContent) el.firstChild?.remove()
   }
@@ -311,7 +324,7 @@ function chipArchivo(nombre: string, ruta: string): HTMLElement {
   el.dataset.path = ruta
   const ext = document.createElement('b')
   ext.className = 'ext'
-  ext.textContent = (/\.(\w{1,5})$/.exec(nombre)?.[1] ?? 'archivo').toUpperCase()
+  ext.textContent = (/\.(\w{1,5})$/.exec(nombre)?.[1] ?? textos('composer').archivo).toUpperCase()
   el.append(ext, nombre)
   return el
 }
@@ -420,6 +433,7 @@ function Uso({
   flow?: GastoFlow
   onCompactar?(): Promise<unknown>
 }) {
+  const t = useTextos('composer')
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
   const boton = useRef<HTMLButtonElement>(null)
@@ -451,11 +465,11 @@ function Uso({
         type="button"
         className="picker-trigger"
         aria-expanded={open}
-        title="Memoria de este chat y tu plan"
+        title={t.usoAyuda}
         onClick={() => (setError(''), setOpen(!open))}
       >
-        {full && <span className="punto" aria-label="Chat casi lleno" />}
-        Uso
+        {full && <span className="punto" aria-label={t.chatCasiLleno} />}
+        {t.uso}
       </button>
       {open && (
         <span
@@ -464,16 +478,14 @@ function Uso({
           className="picker-menu picker-flotante context-card"
           style={estilo}
           role="dialog"
-          aria-label="Uso"
+          aria-label={t.uso}
         >
-          <span className="picker-label">Memoria de este chat</span>
-          <span className="context-figure">{full ? 'Casi llena' : `Queda ${pct} %`}</span>
+          <span className="picker-label">{t.memoria}</span>
+          <span className="context-figure">{full ? t.casiLlena : t.queda(pct)}</span>
           <span className="context-bar">
             <span style={{ width: `${queda * 100}%` }} />
           </span>
-          <span className="context-nota">
-            Es lo que el agente recuerda de esta conversación. Si se llena, resume lo antiguo solo y sigue trabajando.
-          </span>
+          <span className="context-nota">{t.memoriaNota}</span>
           {full && onCompactar && (
             <button
               className="context-resumir"
@@ -484,7 +496,7 @@ function Uso({
                 )
               }
             >
-              Resumir ahora
+              {t.resumirAhora}
             </button>
           )}
           {error && <span className="bad small">{error}</span>}
@@ -538,6 +550,7 @@ export function Picker(props: {
   ayuda?: { etiqueta(value: string): string | undefined; vista(value: string): ReactNode }
   onChange(value: string): void
 }) {
+  const t = useTextos('composer')
   const [open, setOpen] = useState(false)
   const [vista, setVista] = useState<{ valor: string; ancla: HTMLButtonElement }>()
   const esperaVista = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -669,8 +682,8 @@ export function Picker(props: {
           {largo && (
             <input
               className="picker-buscar"
-              placeholder="Buscar"
-              aria-label="Buscar en la lista"
+              placeholder={t.buscar}
+              aria-label={t.buscarEnLista}
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               onKeyDown={(e) =>
@@ -678,9 +691,11 @@ export function Picker(props: {
               }
             />
           )}
-          {largo && !groups.length && <span className="picker-label">Nada con ese nombre</span>}
-          {groups.map((g) => (
-            <div key={g.label} className="picker-group" data-proveedor={g.proveedor}>
+          {largo && !groups.length && <span className="picker-label">{t.nadaConEseNombre}</span>}
+          {groups.map((g, i) => (
+            // Por su lugar: el nombre del grupo cambia con el idioma, y con él se iría el foco.
+            // biome-ignore lint/suspicious/noArrayIndexKey: el grupo no tiene id
+            <div key={i} className="picker-group" data-proveedor={g.proveedor}>
               <span className="picker-label">
                 {g.proveedor && <Logo de={g.proveedor} chico />}
                 {g.label}
@@ -735,7 +750,7 @@ export function Picker(props: {
                     <button
                       type="button"
                       className="picker-info"
-                      aria-label={`Información: ${ayuda}`}
+                      aria-label={t.informacion(ayuda)}
                       aria-describedby={vista?.valor === o.value ? idVista : undefined}
                       onPointerEnter={(e) => e.pointerType !== 'touch' && mostrarVista(o.value, e.currentTarget)}
                       onPointerLeave={ocultarVista}
@@ -815,6 +830,7 @@ export function Composer(props: {
   onChoice?(choice: Choice): Promise<unknown> | void
   onStop?(): Promise<unknown> | void
 }) {
+  const t = useTextos('composer')
   const [text, setText] = useState(props.draft?.text ?? '')
   const [images, setImages] = useState(props.draft?.images ?? [])
   const [uploading, setUploading] = useState(0)
@@ -856,6 +872,15 @@ export function Composer(props: {
   useEffect(() => {
     if (props.autoFocus && !props.draft) box.current?.focus()
   }, [props.autoFocus])
+
+  // Al cambiar de idioma, la etiqueta de la invocación. Al abrirlo no: tocaría el borrador, y mirarlo no lo cambia.
+  const suIdioma = useIdioma()
+  const deEntonces = useRef(suIdioma)
+  useEffect(() => {
+    if (deEntonces.current === suIdioma) return
+    deEntonces.current = suIdioma
+    titularInvocacion(box.current!)
+  }, [suIdioma])
 
   /** Lo que hay en el campo. Las vistas previas `blob:` mueren con la página: guarda la URL del servidor de cada imagen. */
   function comoBorrador(): Draft {
@@ -958,7 +983,7 @@ export function Composer(props: {
   const empty = !props.vacio && !text.trim() && !images.length
   const tieneAlgo = !!text.trim() || images.length > 0
   const trabajando = props.running || props.background
-  const ayuda = props.running ? 'Escribe otro mensaje: no para al agente' : props.placeholder
+  const ayuda = props.running ? t.otroMensaje : props.placeholder
   // Las opciones del estilo (serie, formato, voz…) se muestran mientras el composer está en uso:
   // con el foco dentro, con un selector abierto o con algo escrito. Lo decide este estado, no el CSS.
   const extraVisible = enfocado || menus > 0 || tieneAlgo
@@ -993,8 +1018,8 @@ export function Composer(props: {
   function traer(m: Escrito) {
     // Lo que viaja o se sube sigue en el campo hasta que acabe: apartarlo dejaría guardado algo ya mandado, o a medias.
     if (busy || uploading)
-      return toast.info('Espera un momento', {
-        descripcion: busy ? 'Lo que escribiste se está mandando.' : 'Se está subiendo un archivo.'
+      return toast.info(t.esperaUnMomento, {
+        descripcion: busy ? t.seEstaMandando : t.seEstaSubiendo
       })
     const imagenes = m.images.map((path) => ({ path, src: imageUrl(path), chip: false }))
     ocupar(comoEstaba(m.text), imagenes, aparte)
@@ -1009,9 +1034,9 @@ export function Composer(props: {
 
   /** Lo que estaba aparte vuelve al campo; lo que se cambió del mensaje traído queda aparte en su lugar. */
   function recuperar(d: Draft) {
-    const t = document.createElement('template')
-    t.innerHTML = d.html
-    ocupar([...t.content.childNodes], d.images, d.aparte)
+    const plantilla = document.createElement('template')
+    plantilla.innerHTML = d.html
+    ocupar([...plantilla.content.childNodes], d.images, d.aparte)
     traido.current = undefined
   }
 
@@ -1154,13 +1179,9 @@ export function Composer(props: {
         />
         {aparte && (
           <div className="composer-aparte">
-            <span>
-              Lo que escribías:{' '}
-              {aparte.text.trim().replace(/\s+/g, ' ') ||
-                (aparte.images.length === 1 ? '1 imagen' : `${aparte.images.length} imágenes`)}
-            </span>
+            <span>{t.loQueEscribias(aparte.text.trim().replace(/\s+/g, ' ') || t.imagenes(aparte.images.length))}</span>
             <button type="button" disabled={busy || uploading > 0} onClick={() => recuperar(aparte)}>
-              Recuperarlo
+              {t.recuperarlo}
             </button>
           </div>
         )}
@@ -1176,7 +1197,7 @@ export function Composer(props: {
             contentEditable="plaintext-only"
             role="textbox"
             aria-multiline
-            aria-label="Mensaje para el agente"
+            aria-label={t.mensaje}
             aria-placeholder={ayuda}
             onInput={sync}
             onPaste={(e) => {
@@ -1199,8 +1220,8 @@ export function Composer(props: {
           <span className="adjuntos">
             <button
               className="attach"
-              title="Adjuntar archivos"
-              aria-label="Adjuntar archivos"
+              title={t.adjuntarArchivos}
+              aria-label={t.adjuntarArchivos}
               onClick={() => picker.current?.click()}
             >
               <svg
@@ -1219,8 +1240,8 @@ export function Composer(props: {
             </button>
             <button
               className="attach"
-              title="De Mis imágenes"
-              aria-label="Adjuntar de Mis imágenes"
+              title={t.deMisImagenes}
+              aria-label={t.adjuntarDeMisImagenes}
               onClick={() => setElegir(true)}
             >
               <Icono de="imagen" />
@@ -1239,8 +1260,8 @@ export function Composer(props: {
           {props.modelos ?? (
             <>
               <Picker
-                label={model?.label ?? choice?.model ?? 'Modelo'}
-                nombre={`Modelo: ${model?.label ?? choice?.model ?? 'sin elegir'}`}
+                label={model?.label ?? choice?.model ?? t.modelo}
+                nombre={t.modeloDe(model?.label ?? choice?.model ?? t.sinElegir)}
                 disabled={props.running || props.lockModel}
                 groups={gruposModelos(props.models)}
                 value={model?.id ?? choice?.model ?? ''}
@@ -1255,9 +1276,9 @@ export function Composer(props: {
               {model && model.efforts.length > 0 && (
                 <Picker
                   label={choice?.effort ?? ''}
-                  nombre={`Esfuerzo: ${choice?.effort ?? 'sin elegir'}`}
+                  nombre={t.esfuerzoDe(choice?.effort ?? t.sinElegir)}
                   disabled={props.running || props.lockModel}
-                  groups={[{ label: 'Esfuerzo', options: model.efforts.map((e) => ({ value: e, label: e })) }]}
+                  groups={[{ label: t.esfuerzo, options: model.efforts.map((e) => ({ value: e, label: e })) }]}
                   value={choice?.effort ?? ''}
                   onChange={(effort) => pick({ ...choice!, effort })}
                 />
@@ -1276,7 +1297,7 @@ export function Composer(props: {
               onCompactar={props.onCompactar}
             />
           )}
-          {uploading > 0 && <span className="muted small">Subiendo…</span>}
+          {uploading > 0 && <span className="muted small">{t.subiendo}</span>}
           {error && (
             <span className="bad small" role="alert">
               {error}
@@ -1284,16 +1305,16 @@ export function Composer(props: {
           )}
           {avisado && (
             <span className="muted small" role="status">
-              Esc otra vez para parar
+              {t.escOtraVez}
             </span>
           )}
           <Dictado onTexto={textoDictado} onFin={() => (dictando.current = null)} />
           {(!trabajando || !empty) && (
             <button
               className="send"
-              title={props.bloqueo ?? (props.running ? 'Enviar sin parar al agente (Enter)' : 'Enviar (Enter)')}
+              title={props.bloqueo ?? (props.running ? t.enviarSinParar : t.enviarEnter)}
               disabled={empty || busy || uploading > 0 || !!props.bloqueo}
-              aria-label="Enviar"
+              aria-label={t.enviar}
               onClick={() => submit()}
             >
               <Icono de="flechaArriba" />
@@ -1302,8 +1323,8 @@ export function Composer(props: {
           {trabajando && (
             <button
               className="send stop"
-              title={props.running ? 'Detener' : 'Detener lo que corre en segundo plano'}
-              aria-label={props.running ? 'Detener' : 'Detener lo que corre en segundo plano'}
+              title={props.running ? t.detener : t.detenerFondo}
+              aria-label={props.running ? t.detener : t.detenerFondo}
               onClick={stop}
             >
               <Icono de="parar" />

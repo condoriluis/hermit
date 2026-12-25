@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
+import { idiomaDePieza } from '../../shared/idioma.ts'
 import type { Card, Marcas, Model, PistaMusica, Previa, Serie, SessionMeta, VideoHecho } from '../../shared/types'
 import { esDeVideo } from '../../shared/types'
 import { api } from './api'
@@ -36,15 +37,16 @@ import {
 } from './AppBase'
 import { Carteles, type AccionesCartel } from './AppEstante'
 import { Icono, type NombreIcono } from './Iconos'
+import { rico, useIdioma, useTextos } from './idioma'
 import type { FormatoVideo } from '../../shared/recortes'
 
 /** La card que arma un video a mano (Spec 15.I): no tiene skill; abre un Editor vacío en vez del compositor. */
 const VIDEO_MANUAL = 'video-manual'
-/** Las formas de un video manual, como las nombra el Editor (`FormatoVideo`), con su icono de forma. */
-const FORMAS_MANUAL: { valor: FormatoVideo; nombre: string; detalle: string; icono: NombreIcono }[] = [
-  { valor: 'vertical', nombre: 'Vertical', detalle: '9:16', icono: 'vertical' },
-  { valor: 'horizontal', nombre: 'Horizontal', detalle: '16:9', icono: 'horizontal' },
-  { valor: 'cuadrado', nombre: 'Cuadrado', detalle: '1:1', icono: 'cuadrada' }
+/** Las formas de un video manual (`FormatoVideo`), con su icono; su nombre está en los textos (`formatos`). */
+const FORMAS_MANUAL: { valor: FormatoVideo; detalle: string; icono: NombreIcono }[] = [
+  { valor: 'vertical', detalle: '9:16', icono: 'vertical' },
+  { valor: 'horizontal', detalle: '16:9', icono: 'horizontal' },
+  { valor: 'cuadrado', detalle: '1:1', icono: 'cuadrada' }
 ]
 
 /**
@@ -58,11 +60,12 @@ function DialogoManual(props: {
   onCreated(id: string): void
   onClose(): void
 }) {
+  const { manual: t, formatos } = useTextos('marco')
   const [nombre, setNombre] = useState('')
   return (
     <Confirm
-      title="Nuevo video manual"
-      action="Crear y abrir el editor"
+      title={t.nuevo}
+      action={t.crear}
       onClose={props.onClose}
       onConfirm={async () => {
         const r = await api<{ id: string }>('/api/recortes/nuevo', {
@@ -75,17 +78,17 @@ function DialogoManual(props: {
     >
       <div className="manual-dialogo">
         <label className="manual-campo">
-          <span>Nombre</span>
+          <span>{t.nombre}</span>
           <input
             value={nombre}
             maxLength={80}
-            placeholder="Mi video"
+            placeholder={t.ejemplo}
             onChange={(e) => setNombre(e.currentTarget.value)}
-            aria-label="Nombre del video"
+            aria-label={t.nombreVideo}
           />
         </label>
         <fieldset className="manual-campo">
-          <legend>Formato</legend>
+          <legend>{t.formato}</legend>
           <div className="manual-formas">
             {FORMAS_MANUAL.map((f) => (
               <button
@@ -96,16 +99,13 @@ function DialogoManual(props: {
                 onClick={() => props.onFormato(f.valor)}
               >
                 <Icono de={f.icono} />
-                <b>{f.nombre}</b>
+                <b>{formatos[f.valor].nombre}</b>
                 <small>{f.detalle}</small>
               </button>
             ))}
           </div>
         </fieldset>
-        <p className="muted small">
-          Se abre el editor vacío: arrastra ahí tus videos, fotos y música. Si el primero es un video, el formato sigue
-          al video; se puede cambiar después.
-        </p>
+        <p className="muted small">{t.ayuda}</p>
       </div>
     </Confirm>
   )
@@ -190,6 +190,8 @@ export function NewSession(props: {
   onCreated(id: string, todos?: string[]): void
 }) {
   const { card, models } = props
+  const t = useTextos('marco')
+  const base = useTextos('base')
   // El modelo: «Optimizado» usa lo medido para esta card (el hilo y cada subagente) o, sin medir, lo último que elegiste
   // a mano; «Avanzado», lo que elegiste para ella.
   const [avanzados, setAvanzados] = useStored<Record<string, Avanzado>>('modelos', {})
@@ -219,14 +221,14 @@ export function NewSession(props: {
   }
   const [borrando, setBorrando] = useState<Card | null>(null)
   // Duplicar no pregunta: la copia no rompe nada y se quita con ✕. Si falla, se dice junto a las skills.
-  const [fallo, setFallo] = useState('')
+  const [fallo, setFallo] = useState<{ card: string; error: string }>()
   async function duplicar(c: Card) {
-    setFallo('')
+    setFallo(undefined)
     try {
       const { id } = await api<{ id: string }>(`/api/cards/${c.id}/duplicate`, {})
       props.onPick({ ...c, id })
     } catch (e) {
-      setFallo(`No se pudo duplicar «${c.title}»: ${mensaje(e)}`)
+      setFallo({ card: c.title, error: mensaje(e) })
     }
   }
   // Al elegir un estilo de video, sus videos ocupan el sitio de las cards hasta volver a «Todos los estilos». El aviso de
@@ -284,6 +286,12 @@ export function NewSession(props: {
         : 'vertical'
   const formato = formatoReal(formatoEscrito ?? formatos[card.id] ?? formatoPorDefecto, esImagen)
   const formatoActual = formatoOpciones.find((o) => o.valor === formato) ?? formatoOpciones[0]
+  // El idioma de lo que se crea (`video-base/IDIOMA.md`): sin elegir, el de la app. La card recuerda el último. Su línea
+  // `Idioma:` la pone el servidor (`server/rutas/sesiones.ts`).
+  const [idiomas, setIdiomas] = useStored<Record<string, string>>('idiomaPieza', {})
+  const idiomaApp = useIdioma()
+  const idioma = idiomaDePieza(card.idiomas, idiomas[card.id])
+  const soloEspanol = idiomaApp === 'en' && !!card.skill && !!card.produce && !card.idiomas?.includes('en')
   // Los controles del compositor los decide lo que produce la card (`produce`), no sus etapas: el video lleva
   // formato, duración, voz, música e imágenes; las imágenes y las presentaciones llevan formato e imágenes (la
   // proporción de las diapositivas o de cada imagen); el artículo solo el motor de su portada.
@@ -376,14 +384,15 @@ export function NewSession(props: {
     []
   )
 
+  const p = t.pedido
   const composer = (
     <Composer
       models={models}
       choice={choice}
       draft={props.draft}
       onDraft={props.onDraft}
-      bloqueo={sinCuenta ? 'Primero conecta tu cuenta (arriba)' : undefined}
-      placeholder={card.skill ? `Qué quieres de /${card.skill}…` : 'Qué cambio quieres en Hermit…'}
+      bloqueo={sinCuenta ? t.nuevo.sinCuenta : undefined}
+      placeholder={card.skill ? t.nuevo.quePideSkill(card.skill) : t.nuevo.quePideHermit}
       modelos={
         <Modelos
           conf={card.modelos}
@@ -401,12 +410,12 @@ export function NewSession(props: {
           {series.length > 0 && (
             <Picker
               flotante
-              label={laSerie ? laSerie.nombre : 'Sin serie'}
+              label={laSerie ? laSerie.nombre : p.sinSerie}
               value={serie}
               groups={[
-                { label: 'Tema libre', options: [{ value: '', label: 'Sin serie' }] },
+                { label: p.temaLibre, options: [{ value: '', label: p.sinSerie }] },
                 {
-                  label: 'Serie: elige sola el tema si no escribes uno',
+                  label: p.series,
                   options: series.map((s) => ({ value: s.id, label: s.nombre }))
                 }
               ]}
@@ -416,20 +425,20 @@ export function NewSession(props: {
           {conMarcas && (
             <Picker
               flotante
-              label={`Marca: ${laMarca || (marcas.base !== undefined ? 'la de siempre' : 'sin elegir')}`}
+              label={laMarca ? p.marca(laMarca) : marcas.base !== undefined ? p.marcaDeSiempre : p.marcaSinElegir}
               value={laMarca}
               groups={[
                 {
-                  label: 'El tono, el nicho y el cierre del canal',
+                  label: p.marcas,
                   options: [
                     {
                       value: '',
                       label:
                         marcas.base === undefined
-                          ? 'Sin elegir'
+                          ? p.sinElegir
                           : marcas.base
-                            ? `La de siempre (${marcas.base})`
-                            : 'La de siempre'
+                            ? p.laDeSiempreEs(marcas.base)
+                            : p.laDeSiempre
                     },
                     ...marcas.otras.map((m) => ({ value: m, label: m }))
                   ]
@@ -445,26 +454,22 @@ export function NewSession(props: {
               label={
                 <span className="formato-trigger">
                   <span className={`formato-ico ${formatoActual.ico}`} />
-                  {formatoActual.nombre}
+                  {t.formatos[formatoActual.valor].nombre}
                 </span>
               }
               value={formato}
               disabled={!!formatoEscrito}
               groups={[
                 {
-                  label: formatoEscrito
-                    ? 'Lo trae la idea'
-                    : esImagen
-                      ? 'La proporción de cada imagen'
-                      : 'Para TikTok o para YouTube',
+                  label: formatoEscrito ? p.formatoDeLaIdea : esImagen ? p.formatoImagenes : p.formatoVideo,
                   options: formatoOpciones.map((o) => ({
                     value: o.valor,
                     label: (
                       <span className="formato-op">
                         <span className={`formato-ico ${o.ico}`} />
                         <span className="formato-txt">
-                          <b>{o.nombre}</b>
-                          <small>{o.detalle}</small>
+                          <b>{t.formatos[o.valor].nombre}</b>
+                          <small>{t.formatos[o.valor].detalle}</small>
                         </span>
                       </span>
                     )
@@ -474,23 +479,38 @@ export function NewSession(props: {
               onChange={(f) => setFormatos({ ...formatos, [card.id]: f })}
             />
           )}
+          {idioma && (
+            <Picker
+              flotante
+              className="idioma-picker"
+              label={p.idioma(p.idiomas[idioma])}
+              value={idioma}
+              groups={[
+                {
+                  label: p.idiomaPieza,
+                  options: (card.idiomas ?? []).map((i) => ({ value: i, label: p.idiomas[i] }))
+                }
+              ]}
+              onChange={(i) => setIdiomas({ ...idiomas, [card.id]: i })}
+            />
+          )}
           {conVideo && (
             <Picker
               flotante
-              label={duracion ? `Duración: ${duracion}` : 'Duración: la que pida el mensaje'}
+              label={duracion ? p.duracion(duracion) : p.duracionDelMensaje}
               value={duracion}
               groups={[
-                { label: 'La que pida el mensaje', options: [{ value: '', label: 'La que pida el mensaje' }] },
+                { label: p.laDelMensaje, options: [{ value: '', label: p.laDelMensaje }] },
                 {
-                  label: 'Video',
+                  label: p.video,
                   options: [
-                    { value: '10 s', label: '10 segundos' },
-                    { value: '15 s', label: '15 segundos' },
-                    { value: '30 s', label: '30 segundos' },
-                    { value: '45 s', label: '45 segundos' },
-                    { value: '1 min', label: '1 minuto' },
-                    { value: '2 min', label: '2 minutos' },
-                    { value: '3 min', label: '3 minutos' }
+                    { value: '10 s', label: p.segundos(10) },
+                    { value: '15 s', label: p.segundos(15) },
+                    { value: '30 s', label: p.segundos(30) },
+                    { value: '45 s', label: p.segundos(45) },
+                    { value: '1 min', label: p.minutos(1) },
+                    { value: '2 min', label: p.minutos(2) },
+                    { value: '3 min', label: p.minutos(3) }
                   ]
                 }
               ]}
@@ -525,14 +545,14 @@ export function NewSession(props: {
           {conClips && <SelectorClips valor={clipsElegidos} onCambio={(c) => setClips({ ...clips, [card.id]: c })} />}
           {card.lote && enlaces.length > 1 && (
             <Segmento
-              label="Lote"
+              label={p.lote}
               valor={lote ? 'varios' : 'uno'}
               opciones={[
-                { id: 'uno', texto: '1 video', title: 'Un solo hilo: los enlaces son las fuentes de un mismo video' },
+                { id: 'uno', texto: p.unVideo, title: p.unVideoAyuda },
                 {
                   id: 'varios',
-                  texto: `${enlaces.length} videos`,
-                  title: `Se crean ${enlaces.length} hilos, uno por enlace, cada uno con su carpeta. Arrancan solos, tantos a la vez como aguante la máquina`
+                  texto: p.varios(enlaces.length),
+                  title: p.variosAyuda(enlaces.length)
                 }
               ]}
               onCambio={(n) => setPorEnlace({ ...porEnlace, [card.id]: n === 'varios' })}
@@ -552,7 +572,7 @@ export function NewSession(props: {
             .replace(/[ \t]+\n/g, '\n')
             .replace(/\n{3,}/g, '\n\n')
             .trim()
-        // La skill lo lee en el mensaje, debajo de lo que escribió el usuario.
+        // texto-fijo: la skill lo lee en el mensaje, debajo de lo que escribió el usuario, y no cambia con el idioma.
         const pide = [
           laSerie &&
             `Serie: ${laSerie.nombre} (${laSerie.archivo}; cómo se usa, en video-base/SERIES.md)${text ? '' : '. Elige tú el tema.'}`,
@@ -572,13 +592,20 @@ export function NewSession(props: {
         ]
         text = [text, ...pide].filter(Boolean).join('\n\n')
         if (porEnlace) {
-          const metas = await api<SessionMeta[]>('/api/lotes', { cardId: card.id, text, enlaces, images, ...choice })
+          const metas = await api<SessionMeta[]>('/api/lotes', {
+            cardId: card.id,
+            text,
+            enlaces,
+            images,
+            idioma,
+            ...choice
+          })
           return props.onCreated(
             metas[0].id,
             metas.map((m) => m.id)
           )
         }
-        const meta = await api<SessionMeta>('/api/sessions', { cardId: card.id, text, images, ...choice })
+        const meta = await api<SessionMeta>('/api/sessions', { cardId: card.id, text, images, idioma, ...choice })
         props.onCreated(meta.id)
       }}
     />
@@ -592,8 +619,8 @@ export function NewSession(props: {
       <div className="new-top">
         <header className="new-session-head">
           <div>
-            <h1>Nuevo chat</h1>
-            <p className="muted">Elige un formato para empezar a crear o escribe directamente en el compositor.</p>
+            <h1>{t.nuevoChat}</h1>
+            <p className="muted">{t.nuevo.ayuda}</p>
           </div>
           <div className="new-session-acciones">
             <AvisoEquipo />
@@ -602,7 +629,7 @@ export function NewSession(props: {
         {enEstilo && esDeVideo(card) ? (
           <div className="estilo">
             <button className="estilo-volver" onClick={() => setEnEstilo(false)}>
-              ← Todos los estilos
+              {t.nuevo.todos}
             </button>
             {publicar.barra}
             {videos && <YoutubeLote videos={videos} cardId={card.id} />}
@@ -614,7 +641,7 @@ export function NewSession(props: {
                 )}
               </Rejilla>
             ) : (
-              <p className="estilo-vacio">Aún no hay videos terminados de este estilo.</p>
+              <p className="estilo-vacio">{t.nuevo.sinVideos}</p>
             )}
             {viendo && (
               <div className="lightbox" onClick={() => setViendo(null)}>
@@ -624,7 +651,7 @@ export function NewSession(props: {
           </div>
         ) : (
           <section className="estante">
-            {fallo && <p className="bad small">{fallo}</p>}
+            {fallo && <p className="bad small">{t.nuevo.noDuplicada(fallo.card, fallo.error)}</p>}
             {/* Cada skill es un cartel, agrupado por lo que produce. */}
             <Carteles
               cards={props.cards}
@@ -644,7 +671,7 @@ export function NewSession(props: {
             className="new-antes-cabeza"
             onClick={() => setDetalle(!detalle)}
             aria-expanded={detalle}
-            title={detalle ? 'Ocultar la ficha del estilo' : 'Ver la ficha del estilo'}
+            title={detalle ? t.nuevo.ocultarFicha : t.nuevo.verFicha}
           >
             <span className="new-head-titulo">
               <span className="card-icon big">
@@ -655,12 +682,13 @@ export function NewSession(props: {
             </span>
           </button>
           {/* Lo que gasta se dice siempre: con la ficha plegada también se puede mandar. */}
-          {card.clips && <p className="small warn">Se hace con clips de Google Flow: gasta créditos de tus cuentas.</p>}
+          {card.clips && <p className="small warn">{t.nuevo.gastaCreditos}</p>}
         </div>
         <div className="new-head new-ficha">
           {detalle && (
             <>
               <p>{card.description}</p>
+              {soloEspanol && <p>{t.nuevo.soloEspanol}</p>}
               <TusCambios card={card} clave={hilos.map((s) => s.id + s.updatedAt).join()} />
             </>
           )}
@@ -674,7 +702,7 @@ export function NewSession(props: {
           <div className="manual-empezar">
             <button type="button" className="primary" onClick={() => setNuevoManual(true)}>
               <Icono de="mas" />
-              Nuevo video manual
+              {t.manual.nuevo}
             </button>
           </div>
         ) : (
@@ -693,37 +721,19 @@ export function NewSession(props: {
       )}
       {borrando && (
         <Confirm
-          title={`¿Eliminar «${borrando.title}»?`}
-          action="Eliminar"
+          title={t.borrarCard.pregunta(borrando.title)}
+          action={base.eliminar}
           danger
           onClose={() => setBorrando(null)}
           onConfirm={() => api(`/api/cards/${borrando.id}/delete`, {})}
         >
-          {borrando.tuya ? (
-            <>
-              Se quitan tu estilo y su skill
-              {borrando.skill && (
-                <>
-                  {' '}
-                  <code>/{borrando.skill}</code>
-                </>
-              )}
-              , que se guarda en una copia por si te arrepientes. Los hilos y los videos que hiciste con él se quedan.
-            </>
-          ) : (
-            <>
-              Se quita de las cards.
-              {borrando.skill ? (
-                <>
-                  {' '}
-                  La skill <code>/{borrando.skill}</code> sigue instalada
-                </>
-              ) : (
-                ' Su carpeta de trabajo sigue ahí'
-              )}{' '}
-              y los hilos que hiciste con ella se quedan.
-            </>
-          )}
+          {borrando.skill
+            ? rico(borrando.tuya ? t.borrarCard.tuyaConSkill : t.borrarCard.deHermitConSkill, {
+                skill: () => <code>/{borrando.skill}</code>
+              })
+            : borrando.tuya
+              ? t.borrarCard.tuya
+              : t.borrarCard.deHermit}
         </Confirm>
       )}
     </div>

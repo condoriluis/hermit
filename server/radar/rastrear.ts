@@ -6,12 +6,13 @@
  * En otro proceso porque leer cientos de páginas no debe frenar al servidor, y uno que se trabe se corta solo.
  */
 import { existsSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { mensaje } from '../../shared/errores.ts'
+import { errorDe } from '../../shared/errores.ts'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { abrirBase, type Doc } from './base.ts'
 import { CADA, leerFuentes, nombreDe, type Fuente } from './fuentes.ts'
 import { canonica, entidades, traer } from './leer.ts'
+import { error } from '../textos/opciones/error.ts'
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const CARPETA = join(APP, 'data', 'radar')
@@ -205,7 +206,7 @@ const etiqueta = (item: string, ...nombres: string[]) => {
 async function rss(f: Extract<Fuente, { tipo: 'rss' }>): Promise<number> {
   const xml = await traer(f.url)
   const items = xml.match(/<(item|entry)\b[\s\S]*?<\/\1>/g) ?? []
-  if (!items.length) throw new Error('el feed no trae entradas')
+  if (!items.length) throw error('feedVacio')
   const nuevos: Pendiente[] = []
   for (const item of items) {
     const href =
@@ -281,7 +282,7 @@ async function x(f: Extract<Fuente, { tipo: 'x' }>): Promise<number> {
       fallo = e
     }
   }
-  if (!posts.length) throw fallo ?? new Error('FxTwitter no trajo posts')
+  if (!posts.length) throw fallo ?? error('xSinPosts')
   let nuevos = 0
   const enlaces: Pendiente[] = []
   for (const p of posts) {
@@ -344,7 +345,7 @@ async function hn(): Promise<number> {
 async function github(): Promise<number> {
   const html = await traer('https://github.com/trending?since=daily')
   const filas = html.match(/<article class="Box-row[\s\S]*?<\/article>/g) ?? []
-  if (!filas.length) throw new Error('GitHub Trending cambió: no hay filas')
+  if (!filas.length) throw error('trendingCambio')
   return enParalelo(filas, 4, async (fila) => {
     const repo = /<h2[\s\S]*?href="\/([^"/]+\/[^"/]+)"/.exec(fila)?.[1]
     if (!repo) return 0
@@ -385,8 +386,9 @@ const ultimas = new Map(
 // Las que eligió el usuario (`data/radar/fuentes.json`) o las de siempre. Lo que ya leyó una fuente que quitó se queda en
 // la base hasta que se borra por viejo.
 const toca = leerFuentes(APP).fuentes.filter((f) => (ultimas.get(nombreDe(f)) ?? 0) + CADA[f.tipo] <= ahora)
-const marcar = db.prepare(`insert into fuentes (nombre, ultima, error, nuevos) values (?, ?, ?, ?)
-  on conflict (nombre) do update set ultima = excluded.ultima, error = excluded.error, nuevos = excluded.nuevos`)
+const marcar = db.prepare(`insert into fuentes (nombre, ultima, error, nuevos, dicho) values (?, ?, ?, ?, ?)
+  on conflict (nombre) do update set ultima = excluded.ultima, error = excluded.error, nuevos = excluded.nuevos,
+  dicho = excluded.dicho`)
 const resumen: string[] = []
 // Cualquier pasada que se trabe más de 8 minutos se corta: la siguiente sigue donde quedó.
 const corte = setTimeout(() => {
@@ -396,13 +398,14 @@ const corte = setTimeout(() => {
 await enParalelo(toca, 6, async (f) => {
   try {
     const n = await (LEER[f.tipo] as (f: Fuente) => Promise<number>)(f)
-    marcar.run(nombreDe(f), Date.now(), null, n)
+    marcar.run(nombreDe(f), Date.now(), null, n, null)
     if (n) resumen.push(`${nombreDe(f)}: ${n}`)
     return n
   } catch (e) {
-    const error = mensaje(e)
-    marcar.run(nombreDe(f), Date.now(), error.slice(0, 300), 0)
-    resumen.push(`${nombreDe(f)}: ERROR ${error.slice(0, 120)}`)
+    // Esta pasada no sabe el idioma de la app: escribe en español, y el servidor lo dice en el de ahora con su clave.
+    const { error: texto, ...suyo } = errorDe(e)
+    marcar.run(nombreDe(f), Date.now(), texto.slice(0, 300), 0, suyo.clave ? JSON.stringify(suyo) : null)
+    resumen.push(`${nombreDe(f)}: ERROR ${texto.slice(0, 120)}`)
     return 0
   }
 })

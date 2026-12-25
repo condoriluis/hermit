@@ -12,11 +12,12 @@ import {
 } from '../../shared/recortes-acciones.ts'
 import type { ServerPush } from '../../shared/types.ts'
 import { guardar } from '../disco.ts'
-import { ErrorHttp, json } from '../http.ts'
+import { ErrorHttp, falla, json, responderError } from '../http.ts'
 import { conIdPropio, textosDeclarados } from './declaracion.ts'
 import type { exportDelEditor } from './exportar.ts'
 import { videoDeCarpeta } from './fuentes.ts'
 import { medioDelProyecto } from './medios.ts'
+import { paraElAgente } from './peticion.ts'
 import type { portadaDelEditor } from './portada.ts'
 import { huellaGuardada, leerDocumento, olvidarMedidas } from './proyecto.ts'
 import type { vozDelEditor } from './regenerar.ts'
@@ -90,6 +91,7 @@ export function accionesDelEditor({
       : accionesBody?.accion
         ? [accionesBody.accion]
         : []
+    // texto-fijo: lo lee el agente
     if (!lista.length) return (json(res, 400, { error: 'Envía `accion` o `acciones`.' }), true)
 
     const registro = join(proyecto, 'revision', 'acciones.jsonl')
@@ -105,14 +107,14 @@ export function accionesDelEditor({
         if (a?.tipo === 'addMedia' && !antes.has(String(a.idempotencyKey ?? '').trim()))
           rutas.set(a, await medioDelProyecto(proyecto, a, largos))
     } catch (e) {
-      return (json(res, 400, { error: mensaje(e) }), true)
+      return (json(res, 400, { error: mensaje(paraElAgente(e)) }), true)
     }
     let leido: { huella: string; documento: Awaited<ReturnType<typeof leerDocumento>> }
     do leido = { huella: huellaGuardada(proyecto), documento: await leerDocumento(proyecto) }
     while (leido.huella !== huellaGuardada(proyecto))
     const { clipsBase, doc: inicial } = leido.documento
     if (!clipsBase.length && !inicial.fuentes)
-      return (json(res, 404, { error: 'Ese proyecto no tiene clips para recortar.' }), true)
+      return responderError(res, paraElAgente(falla(404, 'exportar', 'sinClipsParaRecortar')))
     // Otra vez, ya sin esperas: lo que otro lote con las mismas llaves hizo mientras tanto no se repite.
     const llaves = llavesApuntadas(registro)
 
@@ -159,6 +161,7 @@ export function accionesDelEditor({
             .map((c) => resolve(c, r.portada as string))
             .find((f) => statSync(f, { throwIfNoEntry: false })?.isFile())
           if (!abs || !carpetas.some((c) => abs.startsWith(c + sep)))
+            // texto-fijo: lo lee el agente
             throw new Error(`La portada tiene que ser una imagen dentro del proyecto: «${r.portada}» no lo es.`)
           portadaPedida = abs
         }
@@ -180,7 +183,7 @@ export function accionesDelEditor({
         pendientes.push({ paso, accion: a, resultado })
       }
     } catch (e) {
-      return (json(res, 400, { error: mensaje(e) }), true)
+      return (json(res, 400, { error: mensaje(paraElAgente(e)) }), true)
     }
 
     let sinApuntar = ''
@@ -210,14 +213,15 @@ export function accionesDelEditor({
       }
     }
     /** Algo se negó con el lote ya guardado: `pendiente` marca lo que falta, también en una llave repetida. */
-    const negar = (status: number, error: string) => {
+    const negar = (e: unknown) => {
       const quedan = resultados.map((r) => {
         const falta = pendientes.find(
           ({ resultado: p }) => p === r || (r.idempotencyKey && p.idempotencyKey === r.idempotencyKey)
         )
         return falta ? { ...falta.resultado, pendiente: true } : r
       })
-      return json(res, status, { error, resultados: quedan, ...(aviso ? { aviso } : {}) })
+      const status = e instanceof ErrorHttp ? e.status : 500
+      return json(res, status, { error: mensaje(paraElAgente(e)), resultados: quedan, ...(aviso ? { aviso } : {}) })
     }
 
     if (docCambiado) {
@@ -243,26 +247,26 @@ export function accionesDelEditor({
       for (const { paso } of [...pendientes]) {
         if (typeof paso === 'string') continue
         const rr = await regenerarLinea(proyecto, paso.clip, paso.indice)
-        if ('error' in rr) return negar(rr.status, rr.error)
+        if (rr instanceof ErrorHttp) return negar(rr)
         apuntar(paso)
       }
 
       // La portada antes que el render: un `setCover` y un `render` en el mismo lote exportan ya con la nueva.
       if (portadaPedida) {
         const rp = await cambiarPortada(proyecto, cardId, await readFile(portadaPedida))
-        if ('error' in rp) return negar(rp.status, rp.error)
+        if (rp instanceof ErrorHttp) return negar(rp)
         apuntar('portada')
       }
 
       // El render está hecho cuando arranca; cómo acaba lo dice su estado (`/estado`).
       if (renderPedido) {
         const rr = await lanzarRearme(proyecto, cardId, { ...renderPedido, audio: normalizarSoloAudio(renderPedido) })
-        if ('error' in rr) return negar(rr.status, rr.error)
+        if (rr instanceof ErrorHttp) return negar(rr)
         apuntar('render')
         renderResp = { ok: true }
       }
     } catch (e) {
-      return negar(e instanceof ErrorHttp ? e.status : 500, mensaje(e))
+      return negar(e)
     }
 
     const pos = calcularPosiciones(fuentesDelDoc(clipsBase, docActual, largos), docActual.clips, docActual.orden)

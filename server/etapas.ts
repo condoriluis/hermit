@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process'
-import { mensaje } from '../shared/errores.ts'
+import { type Dicho, errorDe, mensaje } from '../shared/errores.ts'
 import { existsSync, globSync, mkdirSync, readFileSync, readdirSync, statSync, watch } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, extname, join, matchesGlob, resolve, sep } from 'node:path'
-import { enCurso, tiemposDe } from '../shared/etapas.ts'
+import { enCurso, rotuloDe, tiemposDe } from '../shared/etapas.ts'
 import {
   type Archivo,
   type Avance,
@@ -16,7 +16,9 @@ import {
   type VideoFinal
 } from '../shared/types.ts'
 import { z } from 'zod'
-import { cuerpo, json } from './http.ts'
+import { cuerpo, falla, json } from './http.ts'
+import { etapasEnPantalla } from './cards.ts'
+import { enIdioma } from './textos/index.ts'
 import { IMAGE_TYPES } from './agent.ts'
 import { guardar } from './disco.ts'
 import {
@@ -39,7 +41,7 @@ import type { Espera } from './espera.ts'
 import { servir } from './servir.ts'
 import { edicionEscrita, motorDe, servirMotor, servirOnda } from './motor.ts'
 import { carpetaSkill, SKILLS } from './skills.ts'
-import type { Sessions } from './sessions.ts'
+import type { Falta, Sessions } from './sessions.ts'
 import { anotar } from './telemetria.ts'
 import { rutaPython } from './medios.ts'
 
@@ -234,13 +236,13 @@ function rendersDe(etapas: Avance['etapas'], folder: string): Render[] {
 export function avanceCorto(meta: SessionMeta, card: Card): { avance: AvanceCorto; fresco?: number } {
   const folder = folderOf(meta)
   olvidarFresco()
-  const etapas = (card.etapas ?? []).map((e) => ({ ...e, hecha: listos(folder, e.listo).length > 0 }))
+  const etapas = etapasEnPantalla(card).map((e) => ({ ...e, hecha: listos(folder, e.listo).length > 0 }))
   const { current, saltada } = enCurso(etapas)
   const va = etapas[current]
   const avance: AvanceCorto = {
     // Como en el estudio, una etapa sin fase va en Idea.
     fase: va && (va.fase ?? 'idea'),
-    etapa: va?.nombre,
+    etapa: va && rotuloDe(va),
     espera: va?.espera ? true : undefined,
     hechas: etapas.filter((e, i) => e.hecha || saltada(i)).length,
     total: etapas.length
@@ -249,16 +251,18 @@ export function avanceCorto(meta: SessionMeta, card: Card): { avance: AvanceCort
 }
 
 /**
- * Lo que le falta al video de un hilo para estar terminado, los nombres de sus etapas, con lo mismo que lee el estudio.
+ * Lo que le falta al video de un hilo para estar terminado, con lo mismo que lee el estudio: sus etapas por su `nombre`,
+ * siempre en español, que es lo que lee el agente, y por su rótulo, en el idioma de la app, para la persona.
  * Nada si ya está o si lo que sigue lo tiene que dar el usuario (una etapa con `espera`, como su voz). Para que Hermit le
  * pida al agente que siga si cerró su turno a medias (`Sessions`).
  */
-export function queFalta(meta: SessionMeta, card: Card): string[] {
+export function queFalta(meta: SessionMeta, card: Card): Falta {
   const folder = folderOf(meta)
-  const etapas = (card.etapas ?? []).map((e) => ({ ...e, hecha: listos(folder, e.listo).length > 0 }))
+  const etapas = etapasEnPantalla(card).map((e) => ({ ...e, hecha: listos(folder, e.listo).length > 0 }))
   const { current, saltada } = enCurso(etapas)
-  if (current < 0 || etapas[current].espera) return []
-  return etapas.filter((e, i) => i >= current && !e.hecha && !saltada(i)).map((e) => e.nombre)
+  const faltan =
+    current < 0 || etapas[current].espera ? [] : etapas.filter((e, i) => i >= current && !e.hecha && !saltada(i))
+  return { nombres: faltan.map((e) => e.nombre), rotulos: faltan.map(rotuloDe) }
 }
 
 /**
@@ -267,13 +271,13 @@ export function queFalta(meta: SessionMeta, card: Card): string[] {
  */
 export function esperaDe(meta: SessionMeta, card: Card): Espera | undefined {
   const folder = folderOf(meta)
-  const etapas = (card.etapas ?? []).map((e) => ({ ...e, hecha: listos(folder, e.listo).length > 0 }))
+  const etapas = etapasEnPantalla(card).map((e) => ({ ...e, hecha: listos(folder, e.listo).length > 0 }))
   const { current } = enCurso(etapas)
   const e = etapas[current]
   if (current < 0 || !e?.espera || e.hecha) return undefined
   // Un MP4 recién copiado aún no cuenta para `listos` (se está escribiendo), pero para la espera ya está entregado.
   if (globSync(e.listo, { cwd: folder }).some((ruta) => existsSync(join(folder, ruta)))) return undefined
-  return { etapa: e.nombre, archivo: e.listo, voz: /\.wav$/i.test(e.listo) }
+  return { etapa: rotuloDe(e), archivo: e.listo, voz: /\.wav$/i.test(e.listo) }
 }
 
 /** Los `cwd` que se vigilan, con los globs de su card. */
@@ -373,7 +377,7 @@ const PedidoEdicion = z.looseObject({
 const MAX_EDICION = 16 * 1024 * 1024
 
 /** Un render final pedido desde el editor (`final.py` de la skill): corre en segundo plano y se sigue por GET. */
-type RenderVivo = {
+type RenderVivo = Dicho & {
   /** Donde escribe. Al hilo le pueden cambiar la suya mientras tanto. */
   carpeta: string
   inicio: number
@@ -464,15 +468,14 @@ export async function etapasApi(
   const ruta = m?.[2] === 'vivo' ? !!m[3] : m?.[2] === 'motor' || !m?.[3]
   if (!m || !ruta || !metodos.includes(req.method ?? '')) return false
   const meta = sessions.meta(m[1])
-  if (!meta) return json(res, 404, { error: 'No existe' })
+  if (!meta) throw falla(404, 'estudio', 'sinHilo')
   const card = cards.find((c) => c.id === meta.cardId)
   // Lo que el agente está mirando: una imagen que leyó, para enseñarla en el chat. Puede estar fuera de la carpeta del
   // hilo (una de otro video de su card), pero no fuera de donde trabaja su card. Sin caché: una hoja se rehace en el sitio.
   if (m[2] === 'imagen') {
     const file = resolve(url.searchParams.get('ruta') ?? '')
     const dentro = file.toLowerCase().startsWith(resolve(meta.cwd).toLowerCase() + sep)
-    if (!dentro || !IMAGE_TYPES[extname(file).toLowerCase()])
-      return json(res, 403, { error: 'No es una imagen de donde trabaja este hilo' })
+    if (!dentro || !IMAGE_TYPES[extname(file).toLowerCase()]) throw falla(403, 'estudio', 'imagenAjena')
     return servir(req, res, file, 'no-cache')
   }
 
@@ -497,7 +500,7 @@ export async function etapasApi(
           cuadros[a.ruta.slice(pre.length, a.ruta.length - post.length)] = a
       editor = { guion: one(folder, ed.guion), linea: one(folder, ed.linea), cuadros }
     }
-    const etapas: Avance['etapas'] = (card?.etapas ?? []).map((e) => {
+    const etapas: Avance['etapas'] = (card ? etapasEnPantalla(card) : []).map((e) => {
       // El nacimiento y no la última edición: rehacer un archivo no mueve la etapa en el tiempo.
       const born = listos(folder, e.listo).map(({ st }) => st.birthtimeMs)
       return {
@@ -554,22 +557,20 @@ export async function etapasApi(
   // La carpeta del hilo, y cambiarla por otra que ya existe en `cwd`: un hilo que sigue el video de otro, uno que trabajó
   // en otra, o uno de antes de que Hermit nombrara la suya.
   if (m[2] === 'carpeta') {
-    if (!card?.etapas?.length) return json(res, 400, { error: 'Este hilo no tiene carpeta de video' })
+    if (!card?.etapas?.length) throw falla(400, 'estudio', 'sinCarpetaDeVideo')
     if (req.method === 'GET')
       return json(res, 200, { actual: carpetaDe(meta), carpetas: carpetasDeVideo(meta.cwd, sessions) })
     const { carpeta: pide = '' } = await cuerpo(req, PedidoCarpeta)
     const carpeta = carpetaValida(meta.cwd, pide)
-    if (!carpeta) return json(res, 400, { error: `No hay una carpeta «${pide}» en ${meta.cwd}` })
+    if (!carpeta) throw falla(400, 'estudio', 'sinEsaCarpeta', pide, meta.cwd)
     sessions.setCarpeta(meta.id, carpeta)
     avisar({ type: 'etapas', sessionId: meta.id })
     return json(res, 200, { actual: carpeta })
   }
 
   if (m[2] === 'version') {
-    if (!card?.etapas?.length || !carpetaDe(meta))
-      return json(res, 400, { error: 'Este hilo no tiene una carpeta de video propia' })
-    if (meta.running || meta.background?.length || meta.pendiente)
-      return json(res, 409, { error: 'El agente sigue con este video: espera a que termine.' })
+    if (!card?.etapas?.length || !carpetaDe(meta)) throw falla(400, 'estudio', 'sinCarpetaPropia')
+    if (meta.running || meta.background?.length || meta.pendiente) throw falla(409, 'estudio', 'agenteSigue')
     const bloqueo = sessions.bloqueoEspera(meta.id, '')
     if (bloqueo) return json(res, 409, { error: bloqueo })
     const { antes, nueva } = otraVersion(meta, sessions)
@@ -589,10 +590,9 @@ export async function etapasApi(
   // `public/`: el motor la relee sin recompilar y, si no existe (videos de antes), todo queda por omisión. El agente la
   // lee como cualquier archivo de la carpeta.
   if (m[2] === 'edicion') {
-    if (!card?.etapas?.length || !carpetaDe(meta))
-      return json(res, 400, { error: 'Este hilo no tiene una carpeta de video propia' })
+    if (!card?.etapas?.length || !carpetaDe(meta)) throw falla(400, 'estudio', 'sinCarpetaPropia')
     const edicion = edicionValida(await cuerpo(req, PedidoEdicion, { max: MAX_EDICION }))
-    if (!edicion) return json(res, 400, { error: 'edicion.json no tiene la forma esperada' })
+    if (!edicion) throw falla(400, 'estudio', 'edicionMala')
     const destino = join(folder, 'public', 'edicion.json')
     mkdirSync(join(folder, 'public'), { recursive: true })
     // Lo cambiado en las capas del estilo (`capas`, Spec 15.P) lo escribe solo el guardado del Editor
@@ -617,8 +617,7 @@ export async function etapasApi(
   // agente trabajando (los dos escribirían el mismo `out/`).
   if (m[2] === 'renderizar') {
     const final = finalDe(card)
-    if (!card?.etapas?.length || !carpetaDe(meta) || !final)
-      return json(res, 400, { error: 'Este video no se puede renderizar desde aquí' })
+    if (!card?.etapas?.length || !carpetaDe(meta) || !final) throw falla(400, 'estudio', 'sinRenderizar')
     if (req.method === 'GET') {
       const r = rendersVivos.get(meta.id)
       const corriendo = !!r && r.fin === undefined
@@ -630,20 +629,20 @@ export async function etapasApi(
         desde: r?.inicio,
         fin: r?.fin,
         codigo: r?.codigo,
-        error: r?.error,
+        error: r?.error && enIdioma(r.error, r),
+        clave: r?.clave,
+        datos: r?.datos,
         progreso: r?.progreso,
         al_dia: !estado.sinVideo && !estado.entrada,
         sin_video: estado.sinVideo,
         entrada: estado.entrada
       })
     }
-    if (meta.running || meta.background?.length || meta.pendiente)
-      return json(res, 409, { error: 'El agente sigue con este video: espera a que termine.' })
+    if (meta.running || meta.background?.length || meta.pendiente) throw falla(409, 'estudio', 'agenteSigue')
     const previo = rendersVivos.get(meta.id)
-    if (previo && previo.fin === undefined) return json(res, 409, { error: 'Ya hay un render en curso.' })
+    if (previo && previo.fin === undefined) throw falla(409, 'estudio', 'yaRenderiza')
     const estado = renderEstado(folder)
-    if (!estado.sinVideo && !estado.entrada)
-      return json(res, 409, { error: 'El video ya está renderizado con lo último: edita algo para que cambie.' })
+    if (!estado.sinVideo && !estado.entrada) throw falla(409, 'estudio', 'renderAlDia')
     const r: RenderVivo = { carpeta: folder, inicio: Date.now(), cola: [] }
     const hijo = spawn(rutaPython(), ['-B', '-X', 'utf8', final], {
       cwd: folder,
@@ -667,14 +666,18 @@ export async function etapasApi(
     hijo.on('error', (e) => {
       r.fin = Date.now()
       r.codigo = 1
-      r.error = `No se pudo lanzar el render: ${e.message}`
+      Object.assign(r, errorDe(falla(500, 'estudio', 'renderNoArranco', e.message)))
     })
     hijo.on('close', (codigo) => {
       // El que no arrancó también se cierra: ya se dijo por qué.
       if (r.fin === undefined) {
         r.fin = Date.now()
         r.codigo = codigo ?? 1
-        if (codigo) r.error = r.cola.slice(-3).join(' · ') || `El render salió con código ${codigo}`
+        // Lo último que dijo el render va tal cual; si no dijo nada, el código con que salió.
+        if (codigo) {
+          const dijo = r.cola.slice(-3).join(' · ')
+          Object.assign(r, dijo ? { error: dijo } : errorDe(falla(500, 'estudio', 'renderFallo', codigo)))
+        }
       }
       // El MP4 nuevo lo ve la vigilancia de la carpeta; si falló, el estado queda para quien pregunte.
       avisarCarpeta(folder)
@@ -689,7 +692,7 @@ export async function etapasApi(
   // pide su script y los archivos de `public/` con rutas relativas, que no llevan `?t=`, así que no se guardan.
   const vivo = m[2] === 'vivo'
   const file = resolve(folder, vivo ? decodeURIComponent(m[3]) : (url.searchParams.get('ruta') ?? ''))
-  if (!file.startsWith(resolve(folder) + sep)) return json(res, 403, { error: 'Fuera de la carpeta' })
+  if (!file.startsWith(resolve(folder) + sep)) throw falla(403, 'estudio', 'fueraDeLaCarpeta')
   if (m[2] === 'onda') return servirOnda(res, file)
   if (url.searchParams.has('mini') && IMAGE_TYPES[extname(file).toLowerCase()]) {
     // Los `_` son temporales de descarga en curso (el nombre final llega al terminar): su miniatura fallaría

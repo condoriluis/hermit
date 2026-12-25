@@ -1,3 +1,5 @@
+import type { Dicho } from '../errores.ts'
+import type { Idioma } from '../idioma.ts'
 import type { Model } from './agentes.ts'
 import type { Card } from './cards.ts'
 import type { VivoEstado, VivoSegmento } from './clips-vivo.ts'
@@ -13,6 +15,8 @@ export type ServerPush =
   | { type: 'session'; session: SessionMeta }
   | { type: 'removed'; sessionId: string }
   | { type: 'cards'; cards: Card[] }
+  /** La app cambió de idioma, en esta ventana o en otra: cada pantalla se vuelve a dibujar y pide otra vez lo suyo. */
+  | { type: 'idioma'; idioma: Idioma }
   /** El catálogo de modelos, cuando llega: `/api/state` no lo espera. */
   | { type: 'models'; models: Model[] }
   /** Panel de etapas: cambió algo de la carpeta de un hilo, y su avance se vuelve a pedir. */
@@ -42,5 +46,6 @@ export type ServerPush =
       evento: 'timeline' | 'render'
       /** La marca de lo guardado, si lo que cambió fue la edición: quien la guardó la reconoce y no vuelve a leer. */
       huella?: string
-      estado?: { estado: string; progreso?: number; etapa?: string; codigo?: number }
+      /** Su `clave` y sus `datos` dicen `etapa` en otro idioma. */
+      estado?: Dicho & { estado: string; progreso?: number; etapa?: string; codigo?: number }
     }

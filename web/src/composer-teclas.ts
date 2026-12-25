@@ -1,4 +1,5 @@
 import type { AgentEvent, Entrega, SessionMeta } from '../../shared/types'
+import { textos } from './textos/index.ts'
 
 /**
  * Las teclas del campo del chat y la marca de un mensaje mandado a mitad del turno. Sin React ni página, probado en
@@ -90,9 +91,15 @@ export const ARCHIVO = /"([^"]*[\\/]data[\\/]attachments[\\/](?:\d+-)?([^"\\/]+)
 
 /** Lo que dice la marca de un mensaje. Solo lo que se sabe de ese agente (`Entrega`). */
 export const TEXTO_MARCA: Record<Entrega, string> = {
-  'entre-pasos': 'Lo leerá entre pasos',
-  'al-acabar': 'En cola: lo leerá al acabar el turno',
-  enviado: 'Enviado'
+  get 'entre-pasos'() {
+    return textos('composer').marcas.entrePasos
+  },
+  get 'al-acabar'() {
+    return textos('composer').marcas.alAcabar
+  },
+  get enviado() {
+    return textos('composer').marcas.enviado
+  }
 }
 
 /**

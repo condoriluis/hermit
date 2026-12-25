@@ -471,7 +471,7 @@ span.sub-avatar > .logo.chico svg { width: 13px; height: 13px; }
 /* El agente que tarda en arrancar (`Arranque.tsx`): la barra crece a saltos, una vez por segundo. */
 .arranque { display: flex; flex-direction: column; gap: 6px; max-width: 420px; }
 .arranque-texto { display: flex; justify-content: space-between; gap: 12px; font-size: var(--texto-13); }
-.arranque-texto b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.arranque-texto b { flex: none; color: var(--accent); font-variant-numeric: tabular-nums; }
 .arranque-barra { display: block; height: 5px; border-radius: 99px; background: var(--line); overflow: hidden; }
 .arranque-barra span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .working { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--texto-13); margin-top: 10px; }

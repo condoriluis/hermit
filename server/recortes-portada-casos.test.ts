@@ -143,9 +143,12 @@ const aplicar = (proyecto: string, ajustes: object) => pedir('/portada/aplicar',
 test('con un export en curso no se cambia la portada, ni importada ni desde un cuadro', { skip: !hay }, async () => {
   const proyecto = nuevoProyecto('exportando')
   assert.equal((await pedir('/rearmar', { proyecto })).status, 200)
-  const error = 'Se está exportando el video: cambia la portada cuando termine.'
-  assert.deepEqual(await importar(proyecto, imagen('a.png', 'green')), { status: 409, cuerpo: { error } })
-  assert.deepEqual(await aplicar(proyecto, { titulo: 'Hola', t: 0 }), { status: 409, cuerpo: { error } })
+  const cuerpo = {
+    error: 'Se está exportando el video: cambia la portada cuando termine.',
+    clave: 'exportar.portadaMientrasExporta'
+  }
+  assert.deepEqual(await importar(proyecto, imagen('a.png', 'green')), { status: 409, cuerpo })
+  assert.deepEqual(await aplicar(proyecto, { titulo: 'Hola', t: 0 }), { status: 409, cuerpo })
   assert.equal(existsSync(join(proyecto, 'portada.png')), false)
   writeFileSync(join(carpeta, 'suelta'), '')
   for (let i = 0; i < 300; i++) {
@@ -185,10 +188,16 @@ test('una portada que cambió por fuera ya no se deshace', { skip: !hay }, async
   writeFileSync(portada, 'la del agente')
   assert.deepEqual(await deshacer(proyecto), {
     status: 409,
-    cuerpo: { error: 'La portada cambió después: ese cambio ya no se puede deshacer.' }
+    cuerpo: {
+      error: 'La portada cambió después: ese cambio ya no se puede deshacer.',
+      clave: 'exportar.portadaCambioDespues'
+    }
   })
   assert.equal(readFileSync(portada, 'utf8'), 'la del agente')
-  assert.deepEqual((await deshacer(proyecto)).cuerpo, { error: 'No hay un cambio de portada que deshacer.' })
+  assert.deepEqual((await deshacer(proyecto)).cuerpo, {
+    error: 'No hay un cambio de portada que deshacer.',
+    clave: 'exportar.sinCambioDePortada'
+  })
 })
 
 test('dos imágenes a la vez entran de una en una, y «Deshacer» vuelve a la primera', { skip: !hay }, async () => {
@@ -238,11 +247,15 @@ test('la portada desde un cuadro la dibuja Node, y si falla dice sus tres últim
   assert.equal(JSON.parse(readFileSync(join(proyecto, 'portada.json'), 'utf8')).t, 0.4)
   assert.deepEqual(await aplicar(proyecto, { titulo: 'falla', t: 0 }), {
     status: 500,
-    cuerpo: { error: 'No pude dibujar la portada: tres cuatro cinco' }
+    cuerpo: {
+      error: 'No pude dibujar la portada: tres cuatro cinco',
+      clave: 'exportar.portadaNoSale',
+      datos: ['tres cuatro cinco']
+    }
   })
   assert.deepEqual(await aplicar(proyecto, { titulo: 'vacia', t: 0 }), {
     status: 500,
-    cuerpo: { error: 'No pude dibujar la portada: el navegador no dejó la imagen.' }
+    cuerpo: { error: 'No pude dibujar la portada: el navegador no dejó la imagen.', clave: 'exportar.portadaSinImagen' }
   })
   // Cada una se dibujó en su carpeta temporal, que ya no está.
   const dibujos = readFileSync(join(carpeta, 'dibujos.txt'), 'utf8').trim().split('\n')
@@ -259,8 +272,14 @@ test('sin portada o sin letra propia, sus direcciones son 404', { skip: !hay }, 
     const r = await fetch(`${base}/api/recortes/portada${sub}?${q(proyecto)}`)
     return { status: r.status, cuerpo: await r.json() }
   }
-  assert.deepEqual(await ver(''), { status: 404, cuerpo: { error: 'El proyecto aún no tiene portada.' } })
-  assert.deepEqual(await ver('/fuente'), { status: 404, cuerpo: { error: 'La portada no tiene letra propia.' } })
+  assert.deepEqual(await ver(''), {
+    status: 404,
+    cuerpo: { error: 'El proyecto aún no tiene portada.', clave: 'exportar.sinPortada' }
+  })
+  assert.deepEqual(await ver('/fuente'), {
+    status: 404,
+    cuerpo: { error: 'La portada no tiene letra propia.', clave: 'exportar.portadaSinLetra' }
+  })
   // Un archivo que no es una letra no se sirve, aunque lo diga `portada.json`.
   writeFileSync(join(proyecto, 'portada.json'), JSON.stringify({ fuente: 'recortes.json' }))
   writeFileSync(join(proyecto, 'recortes.json'), '{}')
