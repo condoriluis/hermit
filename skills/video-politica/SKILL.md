@@ -21,6 +21,13 @@ Un formato periodístico incisivo, serio y de alta retención donde se expone la
   - **20–40 s (El Impacto Real):** Qué consecuencias trajo al país o la población: inflación, desempleo, a qué sector benefició y cómo afectó al bolsillo común.
   - **40–55 s (Las Pruebas):** Recortes de auditorías oficiales, contratos, leyes en gaceta o declaraciones grabadas con efecto de resaltador.
   - **55–60 s (Cierre crítico + Pregunta):** Conclusión frontal y pregunta abierta para detonar el debate en los comentarios (*«Los números están ahí. La pregunta es: ¿negligencia o beneficio propio? Te leo en los comentarios»*).
+- **Estructura de 65 a 90 segundos** (solo con `Duración: 65 a 90 s`, para monetizar: [`DURACION.md`](../video-base/DURACION.md)). Más hechos y más pruebas, nunca la misma idea dicha dos veces: 200–230 palabras en 6 bloques, contados sobre unos 80 s:
+  - **0–5 s (El Gancho):** el mismo de arriba.
+  - **5–20 s (La Decisión):** qué hizo, en qué fecha y qué prometió al anunciarlo.
+  - **20–40 s (El Impacto Real):** dos consecuencias medidas, cada una con su cifra y a quién le tocó.
+  - **40–60 s (Las Pruebas):** dos documentos distintos, cada uno con lo que demuestra.
+  - **60–72 s (La Otra Versión):** qué respondió el político o el gobierno y qué dicen los datos de esa respuesta. Si no respondió, se dice.
+  - **72–80 s (Cierre crítico + Pregunta):** la conclusión y la pregunta abierta.
 - **Subtítulos de impacto visual:** En **Archivo Black** (la ancha del mitin), bloques de 3 palabras con colores de choque: **amarillo fluorescente** `#ffff00` para cifras, dinero y fechas; **rojo alarma** `#ff3333` para palabras de conflicto y tensión; **blanco puro** con contorno negro profundo de fondo.
 - **Material híbrido (Fotos reales + IA):**
   - Si el video habla de una **persona real identificable** (presidente, ministro, candidato, figura pública), su foto real es obligatoria: se busca en Wikimedia Commons u otro banco con licencia — `buscar.py` con `foto:` la encuentra y `montaje.json` la declara como referencia (`commons:File:…`, `nasa:…` o la URL de la imagen); `hacer.py` la baja a `fuentes/material/` y anota su licencia en `FUENTES.md`. Las fotos que suba el usuario a `fuentes/material/` tienen prioridad sobre las del banco.
@@ -45,11 +52,12 @@ El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vert
 
 1. **Crear el proyecto:** `python -I -B -X utf8 <skill>/scripts/nuevo.py <carpeta> [--vertical]`
    Crea la estructura con plantilla Remotion, enlaza `node_modules` compartido y copia los tokens del estilo (`public/assets/politica/`).
-2. **Investigación y guion:** En `fuentes/caso.md` los hechos, cifras oficiales y citas que respaldan el análisis. En `guion.md`: estructurado en los 5 bloques exactos (0–5s, 5–20s, 20–40s, 40–55s, 55–60s) con los textos de los titulares y llamadas de atención (en negrita `**Titular:**`, que no se narran).
+2. **Investigación y guion:** En `fuentes/caso.md` los hechos, cifras oficiales y citas que respaldan el análisis. En `guion.md`: estructurado en los 5 bloques exactos (0–5s, 5–20s, 20–40s, 40–55s, 55–60s) con los textos de los titulares y llamadas de atención (en negrita `**Titular:**`, que no se narran). Con `Duración: 65 a 90 s`, los 6 bloques de esa estructura.
 3. **Voz:** La voz se genera en `fuentes/voz/` (o `public/voz.wav`/`voz.wav` como rutas viejas) con `generar_voz` de AI Studio o TTS, masterizada a −14 LUFS (`masterizar.mjs` de video-base). Una voz firme y autoritaria sienta el análisis.
 4. **Escenas:** En `montaje.json`: `formato` y `escenas` — cada escena con la `palabra` del guion donde entra (una a tres palabras seguidas, en orden), su `imagen` y su `titular` opcional (el banner de alerta arriba, hasta 90 caracteres):
    - `imagen`: la ruta de un archivo del proyecto (lo que subió el usuario o se generó, en `fuentes/material/`) **o una referencia de foto con licencia** que `hacer.py` baja solo y anota en `FUENTES.md`: `commons:File:Nombre.jpg`, `nasa:<id>` o la URL de la imagen. Las de Commons se buscan con `buscar.py` (`foto:`). Cada imagen entra con su paneo Ken Burns (zoom 1,0↔1,15 alternando por escena) y su fundido de entrada y salida de 0,18 s — la transición editorial del estilo—, limpia y a pantalla completa.
    - `titular`: el banner superior en Archivo Black blanco con contorno negro, centrado arriba; vive lo que dura su escena. Las cifras y fechas del titular no se colorean: el color de choque es solo de los subtítulos.
+   - `"monetizar": true`, junto a `formato`, solo con `Duración: 65 a 90 s`: `--revisa` avisa si el guion no da para eso antes de pedir la voz, y `hacer.py` para si la voz o el MP4 terminado no duran de 65 a 90 s.
    - `palabra`/`vez` como en `momentos.json`: una a tres palabras seguidas del guion.
 5. **Música:** Si el video lleva cama de tensión con licencia, va en `public/musica.mp3` (o `musica.mp3`, `public/musica.wav`): suena a bajo volumen debajo de la voz, con entrada y salida en fundido y ducking real.
 6. **Montaje y render:** `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta del proyecto> [--formato vertical|horizontal] [--revisa]`.
