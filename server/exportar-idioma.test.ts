@@ -115,7 +115,8 @@ test('un export que empezó en español dice su etapa y su motivo en inglés, y 
   assert.equal(antes.etapa, 'Mezclando el audio')
 
   ponerIdioma('en')
-  assert.equal((await leer('/api/recortes/estado', proyecto)).etapa, 'Mixing the audio')
+  const enIngles = await leer('/api/recortes/estado', proyecto)
+  assert.deepEqual([enIngles.etapa, enIngles.clave], ['Mixing the audio', dePython('Mezclando el audio')?.clave])
   assert.equal((await leer('/api/recortes', proyecto)).estado.etapa, 'Mixing the audio')
   for (const agente of [
     await leer('/api/recortes/estado', proyecto, {}),
@@ -123,7 +124,7 @@ test('un export que empezó en español dice su etapa y su motivo en inglés, y 
     (await leer('/api/recortes/timeline', proyecto, {})).estado
   ]) {
     assert.equal(agente.etapa, 'Mezclando el audio')
-    assert.equal(agente.etapaDicho, undefined)
+    assert.equal(agente.clave, undefined)
   }
   const otra = await mandar('/api/recortes/rearmar', { proyecto })
   assert.deepEqual(otra, {
@@ -137,6 +138,7 @@ test('un export que empezó en español dice su etapa y su motivo en inglés, y 
   assert.equal(fin.motivo, 'There’s no sound: add music or a voice, or turn up the volume.')
   // Una etapa que nadie conoce se enseña como llega, y no se queda con la de antes.
   assert.equal(fin.etapa, 'Una etapa que nadie conoce')
+  assert.equal((fin as { clave?: string }).clave, undefined)
   // El registro es lo que dijo Python, tal cual.
   assert.match(readFileSync(join(proyecto, 'revision', 'rearmar.log'), 'utf8'), /40\|Mezclando el audio/)
   const ultimo = avisos.findLast((a) => a.type === 'recortes' && a.evento === 'render')
