@@ -176,6 +176,20 @@ async function arrancar(t: TestContext, { m = mundo(), datos, app, cards = [], h
   return { dir, m, archivo, avisos, pedir, marcas, reposo, tras, leer, vuelta }
 }
 
+/**
+ * Espera a que no quede nada abierto ni un programa en marcha: Instagram y Facebook pasan el video por ffmpeg, y tras
+ * programar se mira su carpeta. `reposo` no los espera, y Windows no deja borrar una carpeta con un archivo en uso.
+ */
+async function enCalma() {
+  const limite = Date.now() + 30_000
+  for (let quietas = 0; quietas < 30; ) {
+    const enUso = process.getActiveResourcesInfo().filter((r) => /^(FS|CloseReq|Process)/.test(r))
+    assert.ok(Date.now() < limite, `sigue en marcha: ${enUso.join(', ')}`)
+    quietas = enUso.length ? 0 : quietas + 1
+    await (enUso.length ? new Promise((ok) => setTimeout(ok, 5)) : new Promise((ok) => setImmediate(ok)))
+  }
+}
+
 const dentroDe = (ms: number) => fechaRitmo(new Date(Date.now() + ms))
 const DIA = 86_400_000
 
@@ -380,7 +394,7 @@ test('un video fallido que se borra del disco cambia lo que pide atención, y se
 /** Un estilo con un video terminado ayer y, en su carpeta, lo que se rehace solo (`partes`). */
 function estiloConVideo(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'hermit-redes-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }))
   const cwd = join(dir, 'videos')
   const out = join(cwd, 'uno', 'out')
   const partes = join(out, 'partes')
@@ -679,4 +693,68 @@ test('por qué no se renovó el token viaja con su clave', async (t) => {
   const { datos } = await n.pedir('GET', '/cuenta')
   assert.equal(datos.renovacion, 'Instagram no renovó el token: Expired')
   assert.deepEqual(datos.renovacionDicho, { clave: 'redes.renovarDijo', datos: ['Expired'] })
+})
+
+test('un Short guarda el idioma de su pieza al programarlo, y sale con él aunque su hilo se borre antes', async (t) => {
+  const { cwd, video, card } = estiloConVideo(t)
+  const m = mundo()
+  m.canal = 'Canal'
+  // Sin el permiso de programar, el Short espera en la cola.
+  m.permiso = false
+  // Cada vez, en su propia carpeta de datos: la cola de la anterior aún puede escribir en la suya.
+  const programar = async (idioma?: 'en') => {
+    const hilo = { id: 'h', cardId: 'estilo', cwd, carpeta: 'uno', createdAt: 1, idioma } as SessionMeta
+    const r = await arrancar(t, {
+      m,
+      cards: [card],
+      hilos: [hilo],
+      datos: {
+        cuentas: { youtube: 'Canal', facebook: 'Persona' },
+        facebook: { paginas: [{ id: 'p1', nombre: 'Página uno' }] }
+      }
+    })
+    await r.pedir('/api/redes/programar', { cardId: 'estilo', borradores: [{ ruta: video, texto: 'Texto', tags: [] }] })
+    await enCalma()
+    return r.leer().publicaciones as Publicacion[]
+  }
+  const guardadas = await programar('en')
+  const de = (red: string) => guardadas.find((p) => p.red === red)
+  assert.deepEqual([de('youtube')?.estado, de('youtube')?.idioma], ['cola', 'en'])
+  // A las demás redes no les dice nada: guardan lo de siempre.
+  for (const red of ['instagram', 'facebook']) assert.ok(de(red) && !('idioma' in de(red)!), red)
+  assert.equal((await programar()).find((p) => p.red === 'youtube')?.idioma, 'es-419')
+
+  // Vuelve el permiso, y su hilo ya no está. Una de antes, sin idioma, sale en español.
+  m.permiso = true
+  for (const [idioma, espero] of [
+    ['en', 'en'],
+    [undefined, 'es']
+  ]) {
+    const pub = { ...de('youtube'), ref: undefined, cuando: dentroDe(3_600_000), idioma }
+    const s = await arrancar(t, {
+      m,
+      cards: [card],
+      datos: { cuentas: { youtube: 'Canal' }, publicaciones: [pub] }
+    })
+    const idiomas: string[][] = []
+    t.mock.method(globalThis, 'fetch', async (input: string | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (!url.includes('googleapis.com')) return contestar(m, url, init)
+      if (init?.method === 'PUT' && url.includes('/upload/')) return Response.json({ id: 'subido' })
+      if (!init?.method) return Response.json({ items: [{ status: { privacyStatus: 'private' } }] })
+      const cuerpo = JSON.parse(String(init.body))
+      idiomas.push([init.method, cuerpo.snippet.defaultLanguage, cuerpo.snippet.defaultAudioLanguage])
+      const location = 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=x'
+      return init.method === 'POST' ? new Response(null, { headers: { location } }) : Response.json(cuerpo)
+    })
+    await s.pedir('/api/redes')
+    for (let i = 0; i < 200 && s.leer().publicaciones[0].estado !== 'programado'; i++)
+      await new Promise((ok) => setTimeout(ok, 25))
+    assert.equal(s.leer().publicaciones[0].estado, 'programado')
+    assert.deepEqual(idiomas, [
+      ['POST', espero, espero],
+      ['PUT', espero, espero]
+    ])
+    await enCalma()
+  }
 })

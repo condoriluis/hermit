@@ -1,9 +1,9 @@
 /**
  * El idioma de lo que se crea (`idioma` de `SessionMeta`): la línea `Idioma:` del primer mensaje, que sigue tras reiniciar
- * y no entra en el título ni en la carpeta. El agente va simulado: no arranca ninguno.
+ * y no entra en el título ni en la carpeta, y el idioma con que se publica su video (`idiomaDeVideo`). El agente va simulado: no arranca ninguno.
  */
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,6 +11,8 @@ import { Readable } from 'node:stream'
 import { after, afterEach, test } from 'node:test'
 import { ponerIdioma } from '../shared/idioma.ts'
 import type { Card, SessionMeta } from '../shared/types.ts'
+import { idiomaDeVideo } from './idioma-pieza.ts'
+import { videosDe } from './piezas.ts'
 import { despachar } from './rutas.ts'
 import type { Contexto } from './rutas/contexto.ts'
 import { rutasSesionesCrear } from './rutas/sesiones.ts'
@@ -131,4 +133,40 @@ test('cada hilo de un lote lleva el idioma', async () => {
     assert.equal(m.idioma, 'en')
     assert.ok(primero(sessions, m.id)?.startsWith(`Faros\n\n${INGLES}\n\nEnlace: https://a.test/${i + 1}\n\nLote: `))
   }
+})
+
+test('el idioma con que se publica un video es el de su hilo; sin hilo, español', () => {
+  const card = { id: 'videos', title: 'Videos', description: '', cwd: join(raiz, 'videos') } as Card
+  card.produce = 'video'
+  card.etapas = [{ nombre: 'Video', listo: 'video.mp4', muestra: 'video.mp4' }]
+  for (const [i, carpeta] of ['uno', 'dos', 'tres', 'movida'].entries()) {
+    mkdirSync(join(card.cwd, carpeta), { recursive: true })
+    const ruta = join(card.cwd, carpeta, 'video.mp4')
+    writeFileSync(ruta, `video ${i}`)
+    utimesSync(ruta, new Date(2020, 1, 1), new Date(2020, 1, 1))
+  }
+  const hilo = (id: string, carpeta: string, createdAt: number, idioma?: 'es-419' | 'en') =>
+    ({ id, cardId: 'videos', cwd: card.cwd, carpeta, createdAt, idioma }) as SessionMeta
+  const sessions = {
+    // El de «dos» lo hizo el primero; otro hilo siguió en su carpeta. El de «movida» ya no está donde lo dejó su hilo.
+    list: () => [
+      hilo('d', 'dos', 2, 'es-419'),
+      hilo('b', 'dos', 1, 'en'),
+      hilo('a', 'uno', 1),
+      hilo('c', 'antes', 1, 'en')
+    ]
+  } as unknown as Sessions
+  const videos = videosDe(card, sessions)
+  const de = (carpeta: string) =>
+    idiomaDeVideo(
+      sessions,
+      videos.find((v) => v.ruta === join(card.cwd, carpeta, 'video.mp4'))
+    )
+  for (const app of ['es-419', 'en'] as const) {
+    ponerIdioma(app)
+    assert.deepEqual(['uno', 'dos', 'tres', 'movida'].map(de), ['es-419', 'en', 'es-419', 'es-419'])
+  }
+  // Borrado después de leer los videos, y un video que no se encontró.
+  assert.equal(idiomaDeVideo({ list: () => [] }, { sessionId: 'b' }), 'es-419')
+  assert.equal(idiomaDeVideo(sessions, undefined), 'es-419')
 })

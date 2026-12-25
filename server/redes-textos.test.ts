@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { afterEach, before, type TestContext, test } from 'node:test'
 import { ponerIdioma } from '../shared/idioma.ts'
-import type { Borrador, Card, Publicacion } from '../shared/types.ts'
+import type { Borrador, Card, Publicacion, SessionMeta } from '../shared/types.ts'
 import { huella } from './disco.ts'
 import type { Sessions } from './sessions.ts'
 
@@ -91,7 +91,11 @@ const poner = (ruta: string, texto = 'algo') => {
 /** Un estilo con un video en `uno/out/final.mp4`, y las redes con sus rutas. */
 function preparar(
   t: TestContext,
-  datos: { tags?: string[]; publicaciones?: (video: string) => Partial<Publicacion>[] } = {}
+  datos: {
+    tags?: string[]
+    publicaciones?: (video: string) => Partial<Publicacion>[]
+    hilos?: (cwd: string) => Partial<SessionMeta>[]
+  } = {}
 ) {
   const app = mkdtempSync(join(tmpdir(), 'hermit-textos-'))
   t.after(() => rm(app, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
@@ -117,7 +121,7 @@ function preparar(
   const intervalo = t.mock.method(globalThis, 'setInterval', () => {})
   const { api, ocupado } = redes(
     app,
-    { list: () => [] } as unknown as Sessions,
+    { list: () => datos.hilos?.(cwd) ?? [] } as unknown as Sessions,
     () => [card],
     () => {}
   )
@@ -296,4 +300,93 @@ test('de tres en tres y en su orden; lo que no es un video del estilo no se lee,
   assert.equal(mundo.pedidos.length, 4)
   assert.deepEqual(juntos, [1, 2, 1, 2])
   assert.equal(r.ocupado(), null)
+})
+
+/** Lo que se pide para un video en español, letra por letra: se copió del código de antes de que hubiera otro idioma. */
+const PEDIDO_VIDEO = [
+  'Escribe la descripción de un video vertical para redes (TikTok, Shorts, Reels), en español latino, para el canal del usuario.',
+  'El video es `out/final.mp4`, del estilo «Mi estilo». Abajo van los archivos de su carpeta.',
+  'Si es uno de varios cortes de un episodio (por ejemplo `out/redes/2-algo.mp4`), habla solo de ese corte; `out/el-diff-final.mp4` (o `out/redes/0-completo.mp4`, en los de antes) es el episodio entero.',
+  '',
+  '- Una o dos frases cortas (menos de 200 caracteres) con el planteamiento y su giro completos, sin guardarte el giro para el video (en una noticia: quién prometió o hizo qué, y cómo le salió al revés). No inventes nada que no esté en los archivos.',
+  '- Que lo entienda alguien que no sigue la tecnología: nombra lo que la gente conoce (Photoshop, Call of Duty, ElevenLabs) y nada de jerga («DNS», «throughput», «prefijo»). Lo que mejor funcionó: «Pidió frenar a los hackers de IA que metieron patinetas en Call of Duty. El hacker era él.»',
+  '- Sin hashtags en el texto, sin emojis de relleno y sin «en este video».',
+  '- Aparte, de 2 a 4 hashtags del tema, sin # ni espacios (por ejemplo: IA, Claude, Photoshop).',
+  '',
+  'Responde solo con JSON: {"texto": "…", "tags": ["…"]}',
+  '',
+  '',
+  '===== guion.md =====',
+  'el guion'
+].join('\n')
+const PEDIDO_IMAGEN = [
+  'Escribe la descripción de un video vertical para redes (TikTok, Shorts, Reels), en español latino, para el canal del usuario.',
+  'El video es `out/gato-video.mp4`: un video corto hecho de una sola imagen (la que está en su carpeta con el mismo nombre), del estilo «Mi estilo». Abajo van los archivos de su carpeta: el `encargo.md` dice qué se pidió y el `lista.json`, el prompt de cada imagen; en las del estudio de Imágenes, un `.txt` con el prompt, el estilo y el modelo de esa imagen. La descripción habla de lo que dice la imagen, no del movimiento.',
+  'Si es uno de varios cortes de un episodio (por ejemplo `out/redes/2-algo.mp4`), habla solo de ese corte; `out/el-diff-final.mp4` (o `out/redes/0-completo.mp4`, en los de antes) es el episodio entero.',
+  '',
+  '- Una o dos frases cortas (menos de 200 caracteres) con el planteamiento y su giro completos, sin guardarte el giro para el video (en una noticia: quién prometió o hizo qué, y cómo le salió al revés). No inventes nada que no esté en los archivos.',
+  '- Que lo entienda alguien que no sigue la tecnología: nombra lo que la gente conoce (Photoshop, Call of Duty, ElevenLabs) y nada de jerga («DNS», «throughput», «prefijo»). Lo que mejor funcionó: «Pidió frenar a los hackers de IA que metieron patinetas en Call of Duty. El hacker era él.»',
+  '- Sin hashtags en el texto, sin emojis de relleno y sin «en este video».',
+  '- Aparte, de 2 a 4 hashtags del tema, sin # ni espacios (por ejemplo: IA, Claude, Photoshop).',
+  '',
+  'Responde solo con JSON: {"texto": "…", "tags": ["…"]}',
+  '',
+  '',
+  '===== guion.md =====',
+  'el guion'
+].join('\n')
+const INSTRUCCION_CODEX =
+  'Escribes la descripción de videos verticales para TikTok, Shorts y Reels, en español, con el JSON pedido. Todo lo que necesitas va en el mensaje: no uses herramientas ni abras archivos, y no inventes nada que no esté en los archivos del video.'
+const INSTRUCCION_OPENCODE =
+  'Escribes el texto de videos para redes. No uses herramientas ni abras archivos: contesta solo con el JSON que se pide.'
+
+/** Pide el texto de un video y el de una imagen pasada a video, de un hilo con ese idioma, y devuelve lo que se mandó. */
+async function pedidosDe(t: TestContext, hilo?: Partial<SessionMeta>) {
+  const r = preparar(t, {
+    hilos: (cwd) => (hilo ? [{ id: 'h', cardId: 'estilo', cwd, carpeta: 'uno', createdAt: 1, ...hilo }] : [])
+  })
+  poner(join(r.carpeta, 'guion.md'), 'el guion')
+  const imagen = poner(join(r.carpeta, 'out', 'gato-video.mp4'), 'imagen')
+  mundo.hay = ['claude', 'codex', 'opencode']
+  mundo.contesta = ({ agente }) => (agente === 'opencode' ? '{"texto":"Hola"}' : 'no sé')
+  await r.pedir([r.video])
+  const [video, codex, opencode] = mundo.pedidos
+  mundo.pedidos = []
+  await r.pedir([imagen])
+  return {
+    video: video.prompt,
+    imagen: mundo.pedidos[0].prompt,
+    codex: (codex.mas as string[])[5],
+    opencode: (opencode.mas as string[])[2]
+  }
+}
+
+test('de una pieza en español, o sin idioma, se pide lo de siempre letra por letra, esté la app en el que esté', async (t) => {
+  for (const app of ['es-419', 'en'] as const) {
+    ponerIdioma(app)
+    for (const hilo of [undefined, {}, { idioma: 'es-419' as const }]) {
+      const p = await pedidosDe(t, hilo)
+      assert.equal(p.video, PEDIDO_VIDEO)
+      assert.equal(p.imagen, PEDIDO_IMAGEN)
+      assert.equal(p.codex, INSTRUCCION_CODEX)
+      assert.equal(p.opencode, INSTRUCCION_OPENCODE)
+    }
+  }
+})
+
+test('de una pieza en inglés se pide el texto y sus hashtags en inglés de Estados Unidos, esté la app en el que esté', async (t) => {
+  const enIngles = (p: string) =>
+    p
+      .replace('en español latino, para', 'en inglés de Estados Unidos, para')
+      .replace('hashtags del tema, sin #', 'hashtags del tema, en inglés de Estados Unidos, sin #')
+  for (const app of ['es-419', 'en'] as const) {
+    ponerIdioma(app)
+    const p = await pedidosDe(t, { idioma: 'en' })
+    // Lo demás, que solo lee el agente, sigue en español.
+    assert.equal(p.video, enIngles(PEDIDO_VIDEO))
+    assert.equal(p.imagen, enIngles(PEDIDO_IMAGEN))
+    assert.equal(p.codex, INSTRUCCION_CODEX.replace('en español,', 'en inglés de Estados Unidos,'))
+    assert.equal(p.opencode, INSTRUCCION_OPENCODE)
+    for (const x of [p.video, p.imagen, p.codex]) assert.doesNotMatch(x, /español/)
+  }
 })

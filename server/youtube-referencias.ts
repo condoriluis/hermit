@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Dicho } from '../shared/errores.ts'
+import { type IdiomaPieza, langDe } from '../shared/idioma.ts'
 import type { Investigacion } from '../shared/types.ts'
 import type { ReferenciaYoutube } from '../shared/youtube.ts'
 import { LARGO, MADURO, MIN_MUESTRA } from '../shared/ideas.ts'
@@ -101,7 +102,8 @@ export function referenciasGuardadas(app: string, tema: string): ReferenciaYoutu
 export async function buscarReferenciasYoutube(
   app: string,
   consultas: string[],
-  api: ApiPublicaYoutube
+  api: ApiPublicaYoutube,
+  idioma: IdiomaPieza = 'es-419'
 ): Promise<{ referencias: ReferenciaYoutube[]; limites: LimiteYoutube[] }> {
   const guardadas = referenciasGuardadas(app, consultas.join(' '))
   const referencias = new Map(guardadas.map((v) => [v.id, v]))
@@ -114,7 +116,7 @@ export async function buscarReferenciasYoutube(
         type: 'video',
         q,
         maxResults: '12',
-        relevanceLanguage: 'es',
+        relevanceLanguage: langDe(idioma),
         order: 'relevance'
       })) as { items?: { id?: { videoId?: string } }[] }
       for (const r of resultado.items ?? [])

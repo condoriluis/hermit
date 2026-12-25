@@ -1,4 +1,5 @@
 import type { Dicho } from '../errores.ts'
+import type { IdiomaPieza } from '../idioma.ts'
 
 /** La tarjeta de un enlace pegado en el inicio (`server/enlaces.ts`). Sin título, se enseña solo el sitio, o nada. */
 export interface Enlace {
@@ -138,6 +139,8 @@ export interface Publicacion extends Borrador, Dicho {
   huella: string
   cuando?: string
   ref?: string
+  /** Solo en YouTube: el idioma de la pieza al programarla, que se queda aunque su hilo se borre. Sin él, español. */
+  idioma?: IdiomaPieza
   estado: 'cola' | 'subiendo' | 'programado' | 'publicado' | 'error' | 'descartado'
   /** Por qué falló; su `clave` y sus `datos`, al lado. */
   error?: string
