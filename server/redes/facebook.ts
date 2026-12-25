@@ -6,6 +6,7 @@ import { textoAHtml } from '../../shared/html.ts'
 import { fechaRitmo } from '../../shared/ritmo.ts'
 import { huella } from '../disco.ts'
 import { leer } from '../opciones.ts'
+import { direccionDe } from '../origen.ts'
 import type { ModuloRed, Sesion } from './modulo.ts'
 import { hayNube, NUBE, nube, subir } from './nube.ts'
 
@@ -204,7 +205,9 @@ function paginaVuelta(res: ServerResponse, titulo: string, detalle: string) {
  */
 export function servidorVuelta(state: string, alVolver: (vuelta: string | Error) => void): Server {
   const server = createServer((req, res) => {
-    const u = new URL(req.url ?? '/', `http://localhost:${PUERTO_VUELTA}`)
+    const u = direccionDe(req)
+    // Una dirección que no se lee no es la vuelta de Facebook: se la sigue esperando.
+    if (!u) return void res.writeHead(400).end()
     const done = (vuelta: string | Error, titulo: string, detalle: string) => {
       server.close()
       paginaVuelta(res, titulo, detalle)

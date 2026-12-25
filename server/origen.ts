@@ -19,7 +19,7 @@ export function peticionDeConfianza(req: Peticion, puerto: number | string): boo
     // En la dirección propia de un hilo (o del visor 3D) solo se lee lo suyo, nunca la API ni el WebSocket. Lo pide su
     // misma página, o la abre como marco la ventana de Hermit: lo dice su `Referer`.
     const nombre = host.endsWith(`:${puerto}`) ? APARTE.exec(host)?.[1] : undefined
-    const ruta = URL.parse(req.url ?? '', 'http://x')?.pathname ?? ''
+    const ruta = direccionDe(req)?.pathname ?? ''
     if (!nombre || !['GET', 'HEAD'].includes(req.method ?? '') || nombreAparte(ruta) !== nombre) return false
     const marcoDeHermit =
       req.headers['sec-fetch-dest'] === 'iframe' &&
@@ -37,6 +37,13 @@ export function peticionDeConfianza(req: Peticion, puerto: number | string): boo
   if (sitio && sitio !== 'same-origin' && sitio !== 'none') return false
   return propio
 }
+
+/**
+ * La dirección que se pide, o nada si no se puede leer (`//`). Con `new URL`, fuera de un `try`, esa petición cerraba el
+ * servidor entero.
+ */
+export const direccionDe = (req: Pick<IncomingMessage, 'url'>, base = 'http://x'): URL | null =>
+  URL.parse(req.url ?? '/', base)
 
 /**
  * La puerta del servidor: si atiende la petición. Toda respuesta sale con `nosniff`: el navegador usa el tipo que se le
