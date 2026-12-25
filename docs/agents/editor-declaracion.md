@@ -180,8 +180,8 @@ por el canal V8, en su panel. Las filas `editable` se editan como se dice abajo.
 
 Decisiones del dueño en #164: lo editado va a la edición a mano (`public/edicion.json`) y el `final.py` del estilo
 vuelve a dibujar con ello (D1 a); se editan **las palabras y los tiempos** de los textos, las tarjetas y las líneas de
-subtítulos (una línea como un título: sus palabras, su inicio y su fin). El material y los adornos, no. Piloto:
-Publicidad.
+subtítulos (una línea como un título: sus palabras, su inicio y su fin). Los adornos, no. Piloto: Publicidad. Una foto o
+un clip del estilo se cambia por otro, en el mismo sitio: ver «Cambiar el material», abajo.
 
 ### Cómo lo dice un estilo
 
@@ -289,6 +289,50 @@ a sus componentes (`textosConCapas`).
   que lleva la opacidad a 0, `esSalida`) con el fin, lo demás con el inicio. Hoy solo la tarjeta de las historias
   narradas tiene salida (su fundido); Publicidad, Misterio y Crimen, el top y Política no tienen ninguna en sus capas
   editables (sus textos se cortan con su tramo), así que alargarlas o acortarlas no corre nada.
+
+### Cambiar el material (issue 662)
+
+En Publicidad, la Historia narrada y la Historia real, la persona pone su foto o su clip donde va uno del estilo, desde
+el inspector. El sitio, el tramo, el filtro y la cámara siguen siendo del estilo; ella elige el archivo, qué parte se ve
+y, en un clip, desde qué segundo. En un sitio de foto solo va una foto; en uno de clip, un clip o una foto.
+
+- **El hueco.** El director marca con `hueco` la capa que lleva un archivo suyo (y su `<img>`, con `data-hueco`), y
+  `src/edicion.json` lleva `huecos`: `{"<id>": {"tipo": "foto"|"clip", "ref", "fuente"}}`. Los arma `con_huecos` de
+  `declaracion.py`. El id es `<archivo>-<momento>`: de qué material sale (su referencia y, si es un archivo local, su
+  contenido) y en qué palabra del guion entra. Así, una escena más o una foto repetida antes no mueve el cambio a otra. El
+  logo no es un hueco, ni el documento fotografiado de la Historia real: su frase está marcada en ese papel.
+  Sin `src/material.ts` en el proyecto no se declara ninguno: su plantilla no los dibujaría.
+- **El cambio.** `public/edicion.json` → `material`:
+
+  ```jsonc
+  "material": {
+    "<hueco>": {
+      "src": "tuyo/medio-<16 hex>.jpg", "tipo": "foto", "nombre": "playa.jpg",
+      "x": 0.5, "y": 0.5, "zoom": 1,     // qué parte se ve: 0–1, 0–1 y 1–3; siempre llena su sitio
+      "desde": 1.2, "dura": 8,           // solo un clip
+      "ancho": 1080, "alto": 1920,       // ya girado, como se ve
+      "unico": true                      // el archivo del estilo salía una sola vez en el video
+    }
+  }
+  ```
+
+- **Cuándo vale.** Si el hueco sigue ahí. Si cambió solo su momento, lo sigue cuando el archivo salía una vez y sigue
+  saliendo una. En lo demás (el agente puso otra foto, o no se sabe cuál de dos iguales es) no se aplica, no se borra y se
+  dice: en el inspector y al hacer el video. La regla está en `materialVigente` (`shared/recortes.ts`), `cambiosDe`
+  (`material.ts` de la plantilla) y `vigentes` (`cambiados.py`); los tests comprueban que dan lo mismo.
+- **Los archivos.** Una copia en `public/tuyo/`, con el nombre de su contenido (`importarMaterial` de
+  `server/biblioteca-medios.ts`); un clip que el navegador no abre siempre, como los de muchos celulares, se pasa a H.264.
+  Los que nadie nombra se borran al importar otro, pasado un día: «Deshacer» los encuentra.
+- **El render.** `cambiados.al_dia` (en `hacer.py` y en `remate.py`) para si falta un archivo y dice cuál, como el
+  export; nunca sale el del estilo en su lugar sin decirlo. Y deja `FUENTES.md` con lo que sale en pantalla. Los cuadros de
+  los clips los saca `cuadros_render.cjs` con `con_material.cjs`. Un clip corto se queda en su último cuadro.
+- **Un proyecto de antes** se abre de solo lectura hasta que se vuelve a hacer: `plantilla.al_dia` cambia entonces su
+  plantilla por la de ahora y guarda la suya en `work/plantilla-antes/`.
+
+**Sumar un estilo:** copiar `material.ts` a su plantilla (es la misma en todas; un test lo comprueba), usar
+`conMaterial` y `sinPerdidos` como `Publicidad.tsx`, marcar los huecos en su director, y llamar a `plantilla.al_dia` y
+`cambiados.al_dia`. Faltan los demás estilos del motor (issue 667); El Diff no se toca, y en los de clips cada escena ya se
+cambia entera.
 
 ### Las capas de «Video con tu material» (S-PRO-2)
 

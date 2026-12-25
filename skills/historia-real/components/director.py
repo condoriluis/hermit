@@ -24,8 +24,9 @@ sys.path.append(str(AQUI))  # al final: hacer.py importa este
 sys.path.append(str(SKILL / "scripts"))
 sys.path.append(str(SKILL.parent / "video-base" / "scripts"))
 import aspecto  # noqa: E402
+from bancos import es_local  # noqa: E402
 from comp import FPS, Comp, esc, fr  # noqa: E402
-from declaracion import EM, caja  # noqa: E402
+from declaracion import EM, caja, con_huecos, marca_de  # noqa: E402
 from hechos import contiene  # noqa: E402
 from mapa import Mapa, curva  # noqa: E402
 from revisar import FORMATOS, archivos_de, partes_de, tratamiento_de  # noqa: E402
@@ -88,8 +89,11 @@ def anio_de(texto) -> int | None:
 class Toma:
     """Un momento mientras se arma: su tramo, su altura en la pila y lo que se repite en todos los tratamientos."""
 
-    def __init__(self, c: Comp, a: dict, formato: str, k: int, m: dict, t0: float, t1: float, sale: float, hechos: dict):
+    def __init__(self, c: Comp, a: dict, formato: str, k: int, m: dict, t0: float, t1: float, sale: float, hechos: dict,
+                 huecos: list | None = None):
         self.c, self.k, self.m, self.d, self.hechos = c, k, m, partes_de(m), hechos
+        # El hueco de cada foto o clip del momento, en su orden: el Editor puede poner otro ahí (`declaracion.con_huecos`).
+        self.huecos = huecos or [None, None]
         self.ancho, self.alto = FORMATOS[formato]
         self.v = formato == "vertical"
         self.a, self.letra = a, aspecto.LETRAS[a["letra"]]
@@ -128,8 +132,8 @@ class Toma:
         return self.capa(f'<div class="his-columna {clase}" style="align-items:{lado};justify-content:{justo};text-align:{texto}">{html}</div>',
                          z, pieza, f"left:{round(x)}px;top:{round(y)}px;width:{round(w)}px;height:{round(h)}px")
 
-    def capa(self, html: str, z: int, pieza: str = "adorno", estilo: str = "inset:0") -> str:
-        capa = self.c.clip(self.t0, self.sale, html, self.z + z, pieza=pieza, style=estilo)
+    def capa(self, html: str, z: int, pieza: str = "adorno", estilo: str = "inset:0", hueco: str | None = None) -> str:
+        capa = self.c.clip(self.t0, self.sale, html, self.z + z, pieza=pieza, style=estilo, hueco=hueco)
         if self.barre is not None:
             self.a_(f"#{capa}", *self.barrido(estilo), SIGUE, BARRE, "power2.inOut")
         return capa
@@ -160,13 +164,16 @@ class Toma:
 
     # ---- el suelo y el paso
 
-    def suelo(self, tono: str = "fondo", detras: str | None = None) -> str:
-        """El color de la historia y, `detras`, la imagen más cercana, borrosa y muy apagada (`borrosa`): da fondo sin contar nada."""
+    def suelo(self, tono: str = "fondo", detras: tuple | None = None) -> str:
+        """El color de la historia y, `detras`, la imagen más cercana, borrosa y muy apagada (`borrosa`): da fondo sin contar nada.
+        Va con el hueco de esa imagen: si el usuario la cambia, la plantilla desenfoca la suya."""
         trama = "" if tono == "acento" else f' his-trama-{self.a["trama"]}'
         atras = ""
         if detras:
             i = self.c.uid("detras")
-            atras = f'<div class="his-detras"><img id="{i}" src="{esc(detras)}"></div>'
+            src, hueco = detras
+            de = f' data-fondo="{hueco}"' if hueco else ""
+            atras = f'<div class="his-detras"><img id="{i}"{de} src="{esc(src)}"></div>'
         capa = self.capa(f'<div class="his-suelo his-suelo-{tono}{trama}">{atras}</div>', 1)
         if detras:
             self.camara(f"#{i}", 1.1, 1.3, 24, 16)
@@ -199,10 +206,10 @@ class Toma:
             return ("saturate(0.72) contrast(1.12) brightness(0.88)" if duro else "saturate(0.9) contrast(1.05)"), "his-velo-natural"
         return f"grayscale(1) contrast({1.22 if duro else 1.1}) brightness({0.88 if duro else 1.0})", "his-velo-tinta"
 
-    def imagen(self, src: str, filtro: str, foco=None) -> tuple[str, str]:
+    def imagen(self, src: str, filtro: str, foco=None, hueco: str | None = None) -> tuple[str, str]:
         x, y = foco or (0.5, 0.42)
         i = self.c.uid("img")
-        return (f'<img id="{i}" src="{esc(src)}" style="object-position:{x * 100:.0f}% {y * 100:.0f}%;'
+        return (f'<img id="{i}"{marca_de(hueco)} src="{esc(src)}" style="object-position:{x * 100:.0f}% {y * 100:.0f}%;'
                 f'transform-origin:{x * 100:.0f}% {y * 100:.0f}%;filter:{filtro}">', i)
 
     def fuente(self) -> str:
@@ -469,16 +476,16 @@ def _rotulo(o: Toma, en_foto: bool, x: float, y: float, w: float, h: float, gran
 
 
 def foto(o: Toma, srcs: list[str], extra: dict) -> None:
-    d, src = o.d, srcs[0]
+    d, src, hueco = o.d, srcs[0], o.huecos[0]
     filtro, velo = o.tono(d.get("fecha"))
     forma = d.get("forma") or o.letra["fotos"][extra["fotos"] % 3]
     if forma == "partida" and d.get("ilustra"):
         forma = "plena"  # al lado va la fecha en grande, y no hay
-    img, i = o.imagen(src, filtro, d.get("foco"))
+    img, i = o.imagen(src, filtro, d.get("foco"), hueco)
     ida = 1 if extra["fotos"] % 2 else -1
     if forma == "plena":
         o.sub = "foto"
-        capa = o.capa(f'<div class="his-lleno">{img}<div class="{velo}"></div><div class="his-grano"></div><div class="his-vineta"></div></div>', 3, "material")
+        capa = o.capa(f'<div class="his-lleno">{img}<div class="{velo}"></div><div class="his-grano"></div><div class="his-vineta"></div></div>', 3, "material", hueco=hueco)
         o.entra(capa, media=True)
         o.camara(f"#{i}", *((1.04, 1.16) if ida > 0 else (1.16, 1.05)), x=14 * ida)
         if o.v:
@@ -486,7 +493,8 @@ def foto(o: Toma, srcs: list[str], extra: dict) -> None:
         else:
             _rotulo(o, True, 96, 480, 1100, 400, 104, True, "flex-start")
         return
-    o.suelo(detras=extra["borrosa"](src))
+    fondo = extra["borrosa"](src)
+    o.suelo(detras=(fondo, hueco) if fondo else None)
     if forma == "copia":
         prop = extra["proporcion"](src)
         if d.get("ilustra"):  # sola, en el medio
@@ -497,7 +505,7 @@ def foto(o: Toma, srcs: list[str], extra: dict) -> None:
         left, top = x + (w - aw) / 2, y + (h - ah) / 2
         ic = o.c.uid("copia")
         capa = o.capa(f'<div class="his-copia" id="{ic}" style="left:{left:.0f}px;top:{top:.0f}px;width:{aw:.0f}px;height:{ah:.0f}px">'
-                      f'<div class="his-dentro">{img}<div class="{velo}"></div></div></div>', 4, "material")
+                      f'<div class="his-dentro">{img}<div class="{velo}"></div></div></div>', 4, "material", hueco=hueco)
         o.a_(f"#{ic}", f"y:-140,rotation:{7 * ida},scale:1.18,opacity:0", f"y:0,rotation:{1.6 * ida},scale:1,opacity:1", 0, 0.6)
         o.camara(f"#{i}", 1.03, 1.12)
         o.a_(f"#{capa}", "scale:1", "scale:1.035", 0, o.sale - o.t0, "none")
@@ -514,7 +522,7 @@ def foto(o: Toma, srcs: list[str], extra: dict) -> None:
     else:
         marco = f"left:{0 if ida < 0 else 760}px;top:0;width:1160px;height:1080px"
         o.sub = "halo" if o.sub == "claro" else o.sub  # el subtítulo cae entre la foto y el suelo
-    o.capa(f'<div class="his-mitad" style="{marco}">{img}<div class="{velo}"></div><div class="his-grano"></div></div>', 4, "material")
+    o.capa(f'<div class="his-mitad" style="{marco}">{img}<div class="{velo}"></div><div class="his-grano"></div></div>', 4, "material", hueco=hueco)
     o.camara(f"#{i}", 1.14, 1.04, y=8)
     if o.v:
         _rotulo(o, False, 80, 1050, 840, 270, 140, False)
@@ -526,7 +534,7 @@ def clip(o: Toma, srcs: list[str], extra: dict) -> None:
     o.sub = "foto"
     filtro, velo = o.tono(o.d.get("fecha"))
     vid = o.c.video(o.t0, o.sale, srcs[0], float(o.d.get("desde") or 0), o.z + 3, velocidad=float(o.d.get("velocidad") or 1),
-                    filtro=filtro, style="inset:0")
+                    filtro=filtro, style="inset:0", hueco=o.huecos[0])
     o.entra(vid, media=True)
     o.capa(f'<div class="{velo}"></div><div class="his-grano"></div><div class="his-vineta"></div>', 4)
     o.camara(f"#{vid} .his-clip", 1.0, 1.06)
@@ -615,13 +623,14 @@ def comparacion(o: Toma, srcs: list[str], extra: dict) -> None:
     for n, (k, src) in enumerate(zip(("antes", "ahora"), srcs)):
         lado = o.d[k]
         filtro, velo = o.tono(lado["rotulo"]) if n == 0 else ("saturate(0.95) contrast(1.05)", "his-velo-natural")
-        img, i = o.imagen(src, filtro)
+        img, i = o.imagen(src, filtro, hueco=o.huecos[n])
         im = o.c.uid("lado")
         if o.v:
             marco = f"left:0;top:{n * 660}px;width:1080px;height:{660 if n == 0 else 1260}px"
         else:
             marco = f"left:{n * 960}px;top:0;width:960px;height:1080px"
-        capa = o.capa(f'<div class="his-mitad" id="{im}" style="{marco}">{img}<div class="{velo}"></div><div class="his-grano"></div></div>', 3 + n, "material")
+        capa = o.capa(f'<div class="his-mitad" id="{im}" style="{marco}">{img}<div class="{velo}"></div><div class="his-grano"></div></div>', 3 + n, "material",
+                      hueco=o.huecos[n])
         if n == 0:
             o.entra(capa, media=True)
             entero = f"width:{o.ancho},height:{o.alto}"
@@ -795,6 +804,14 @@ def armar(momentos_t: list[dict], archivos: list[list], proyecto: Path, formato:
     van = {"fotos": 0, "capitulo": 0, "ano_antes": None}
     materiales = [[material_public(proyecto, f, k, j) for j, f in enumerate(archivos[k] if k < len(archivos) else [])]
                   for k in range(len(momentos_t))]
+    # La foto de un documento no: su frase está marcada en un sitio de ese papel, y en otro señalaría lo que no es.
+    sueltos = [{**m, "material": [] if tratamiento_de(m) == "documento" else archivos_de(m)} for m in momentos_t]
+    con, c.huecos = con_huecos(proyecto, sueltos, lambda m: m.get("palabra") or m.get("t") or 0, es_local, archivos)
+    en_documento = {i["foto"] for m in momentos_t if tratamiento_de(m) == "documento" for i in archivos_de(m)}
+    for h in c.huecos.values():
+        if h["ref"] in en_documento:
+            h["sigue"] = True
+    huecos = [[i.get("hueco") for i in con[k]] for k in range(len(momentos_t))]
     fondos: dict[str, str | None] = {}
     tras_subtitulo: list[tuple[float, str]] = []
     for k, m in enumerate(momentos_t):
@@ -804,15 +821,17 @@ def armar(momentos_t: list[dict], archivos: list[list], proyecto: Path, formato:
         sale = c.dur if ultimo else min(c.dur, m["t1"] + BARRE + SIGUE + 2 * CUADRO)
         srcs = materiales[k]
         # La imagen más cercana, antes o después: la del fondo de un dibujo.
-        detras = next((materiales[j][0] for j in sorted(range(len(momentos_t)), key=lambda j: (abs(j - k), j))
+        cual = next((j for j in sorted(range(len(momentos_t)), key=lambda j: (abs(j - k), j))
                        if j != k and materiales[j] and "foto" in momentos_t[j]), None)
+        detras = None if cual is None else materiales[cual][0]
         if detras not in fondos:
             fondos[detras] = borrosa(proyecto, detras, formato) if detras else None
-        o = Toma(c, a, formato, k, m, m["t0"], m["t1"], sale, hechos)
+        o = Toma(c, a, formato, k, m, m["t0"], m["t1"], sale, hechos, huecos[k])
         if t == "capitulo":
             van["capitulo"] += 1
         c.escena(f"{k + 1} · {NOMBRES[t]}", m["t0"], m["t1"])
-        DIBUJA[t](o, srcs, {**van, "capitulos": capitulos, "detras": fondos[detras], "proporcion": lambda s: proporcion(proyecto, s),
+        DIBUJA[t](o, srcs, {**van, "capitulos": capitulos, "detras": (fondos[detras], huecos[cual][0]) if fondos[detras] else None,
+                           "proporcion": lambda s: proporcion(proyecto, s),
                            "borrosa": lambda s: borrosa(proyecto, s, formato)})
         # Con el suelo ya a media pasada, que es cuando llega al subtítulo.
         tras_subtitulo.append((m["t0"] + (SIGUE + BARRE / 2 if o.barre is not None else 0), o.sub))

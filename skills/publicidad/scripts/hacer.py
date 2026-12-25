@@ -68,6 +68,8 @@ SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
+import cambiados  # noqa: E402
+import plantilla  # noqa: E402
 from bancos import Falla, fuentes_md, revisar_item, traer_items  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
@@ -491,6 +493,8 @@ def main() -> None:
                                 or (fuentes_dst / f.name).read_bytes() != f.read_bytes()):
                 shutil.copy2(f, fuentes_dst / f.name)
 
+    plantilla.al_dia(PROYECTO, SKILL, "Publicidad.tsx")
+
     # 6. La edición: el director pone cada tramo de material (foto con paneo, clip con su velocidad), los
     # textos del anuncio que entran en cada corte, la tarjeta de marca del cierre con sus entradas
     # escalonadas, las escenas y —con voz— los subtítulos karaoke (capas dentro del video, con los tiempos
@@ -506,6 +510,8 @@ def main() -> None:
         subs = grupos_de_lineas(palabras, ESTILOS_SUB["top"], ancho, alto)
     director.armar(escenas_t, archivos, PROYECTO, ancho, alto, total, marca=marca,
                    audio="sonido.wav", subs=subs, sonido=pistas(voz, pista, escenas_t, total, sonido))
+    # Las fotos y los clips que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.
+    cambiados.al_dia(PROYECTO)
 
     # 7. El render de Remotion, sin audio como en el top y el documental: los cuadros de cada clip van ya
     # sacados a imágenes (cuadros_render.cjs, --antes), que es varias veces más rápido que OffthreadVideo

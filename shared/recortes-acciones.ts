@@ -11,6 +11,7 @@ import {
   ajusteDe,
   animacionesQueChocan,
   aplicarAnimacion,
+  archivoDelHueco,
   calcularPosiciones,
   clipsActivos,
   CURVAS_ANIM,
@@ -30,6 +31,7 @@ import {
   normalizarFuentes,
   normalizarImagenes,
   normalizarKeyframesImagen,
+  normalizarMaterial,
   RANGOS_IMAGEN,
   RANGOS_KEYFRAME,
   rutaDeFuente,
@@ -68,6 +70,7 @@ import {
   type FuenteDeclarada,
   type GrupoAnimacion,
   type KeyframeTransform,
+  type MaterialCambiado,
   type OverlayTexto,
   type ParamsTransicion,
   type PedidoAudio,
@@ -466,9 +469,32 @@ export function editarCapa<T extends ConCapas>(p: T, id: string, c: EdicionDeCap
   return p
 }
 
-/** Devuelve una capa editable a la versión del estilo: al guardarla, su cambio sale de `capas`. */
+/**
+ * Pone el archivo de la persona en un hueco del estilo (issue 662), cambia su encuadre o, sin `material`, lo quita y vuelve
+ * el del estilo. Van todas las filas del hueco: un clip que sale en varias tomas es uno solo. `unico` dice si el archivo del
+ * estilo sale una sola vez en el video. Un clip en un hueco de foto no cambia nada.
+ */
+export function cambiarMaterial<T extends ConCapas>(p: T, hueco: string, material?: MaterialCambiado): T {
+  const suyas = p.textos?.filter((x) => x.ref && x.hueco === hueco) ?? []
+  if (!suyas.length || (material?.tipo === 'clip' && suyas.some((x) => x.soloFoto))) return p
+  const huecos = new Set(p.textos?.flatMap((x) => (x.hueco ? [x.hueco] : [])))
+  const unico = [...huecos].filter((h) => archivoDelHueco(h) === archivoDelHueco(hueco)).length === 1
+  const nuevo = normalizarMaterial(material && { ...material, unico })
+  return {
+    ...p,
+    textos: p.textos?.map((x) => {
+      if (!suyas.includes(x)) return x
+      const { material: antes, falta, sinSitio: _, ...fila } = x
+      if (!nuevo) return fila
+      return { ...fila, material: nuevo, ...(falta && antes?.src === nuevo.src ? { falta } : {}) }
+    })
+  }
+}
+
+/** Devuelve una capa a la versión del estilo: al guardarla, su cambio sale de `capas`, o de `material` si es un archivo. */
 export function restaurarCapa<T extends ConCapas>(p: T, id: string): T {
   const t = p.textos?.find((x) => x.id === id)
+  if (t?.hueco) return t.material ? cambiarMaterial(p, t.hueco) : p
   if (t?.ref && t.editable && t.estilo) {
     const { textos, ...e } = t.estilo
     const n: OverlayTexto = { ...t, ...e, ...(textos ? { textos: [...textos] } : {}) }

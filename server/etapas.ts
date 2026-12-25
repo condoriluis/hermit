@@ -595,13 +595,15 @@ export async function etapasApi(
     if (!edicion) throw falla(400, 'estudio', 'edicionMala')
     const destino = join(folder, 'public', 'edicion.json')
     mkdirSync(join(folder, 'public'), { recursive: true })
-    // Lo cambiado en las capas del estilo (`capas`, Spec 15.P) lo escribe solo el guardado del Editor
-    // (`guardarCapasDelEstilo` de `server/recortes.ts`): aquí se queda el del disco, llegue lo que llegue.
-    let capas: unknown
+    // Lo cambiado en las capas del estilo (`capas`, Spec 15.P) y sus fotos y clips (`material`, issue 662) lo escribe solo
+    // el guardado del Editor (`guardarCapasDelEstilo` de `server/recortes.ts`): aquí se queda el del disco, llegue lo que
+    // llegue.
+    let deLasCapas: { capas?: unknown; material?: unknown } = {}
     try {
-      capas = JSON.parse(readFileSync(destino, 'utf8'))?.capas
+      const { capas, material } = JSON.parse(readFileSync(destino, 'utf8'))
+      deLasCapas = { ...(capas === undefined ? {} : { capas }), ...(material === undefined ? {} : { material }) }
     } catch {}
-    const texto = `${JSON.stringify(capas === undefined ? edicion : { ...edicion, capas }, null, 2)}\n`
+    const texto = `${JSON.stringify({ ...edicion, ...deLasCapas }, null, 2)}\n`
     // La vista previa ya la tiene: el Inspector se la mandó al monitor al cambiarla. El motor no la hace releer.
     edicionEscrita(folder, texto)
     guardar(destino, texto)

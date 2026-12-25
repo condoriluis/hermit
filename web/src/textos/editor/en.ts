@@ -87,6 +87,26 @@ export const en: Textos<typeof es> = {
     material: 'Media',
     subtitulo: 'Caption'
   },
+  // Editor.tsx: una foto o un clip del estilo, que se cambia por otro
+  materialDeFoto: 'This photo belongs to the style: you can replace it. Only a photo fits here.',
+  materialDeClip: 'This clip belongs to the style: you can replace it with another clip or a photo.',
+  materialCambiado: 'You replaced the original.',
+  materialRestaurar: 'Restore original',
+  materialComputadora: 'From your computer',
+  materialMisImagenes: 'From My images',
+  materialElegirAyuda: 'The one you choose replaces the style’s image.',
+  materialAcercar: 'Zoom',
+  materialX: 'Horizontal',
+  materialY: 'Vertical',
+  materialDesde: 'Starts at second',
+  materialSoloFoto: 'Only a photo fits here.',
+  materialPesaMucho: 'It’s larger than 100 MB.',
+  materialOtroMomento: 'The same file appears at another moment in the video: that one doesn’t change.',
+  materialCorto: (s) => `This clip is ${s} s too short for its spot: it will hold on its last frame.`,
+  materialFalta: (nombre) =>
+    `The file “${nombre}” is missing: the video can’t be exported without it. Choose another one or restore the original.`,
+  materialSinSitio: (nombre) =>
+    `“${nombre}”, which you added, is no longer used here: the agent changed what it replaced. Add it again if you want it.`,
   avisoNoCabe: 'This text doesn’t fit: shorten it',
   avisoSeTapa: 'It overlaps another layer',
   faltaSuArchivo: 'Its file is missing',

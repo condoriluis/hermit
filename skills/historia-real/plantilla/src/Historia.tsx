@@ -11,19 +11,20 @@
  */
 import gsap from "gsap";
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FC, type HTMLAttributes } from "react";
-import { AbsoluteFill, Audio, Easing, Img, OffthreadVideo, Sequence, continueRender, delayRender, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Audio, Easing, Img, OffthreadVideo, Sequence, continueRender, delayRender, getRemotionEnvironment, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import json from "./edicion.json";
+import { cambiosDe, conMaterial, sinPerdidos, type ConEncuadre } from "./material";
 import { conCapas, corrimiento, entradaEn, leerEdicion, type Edicion } from "./edicion";
 
 /** El cuadro que toca de un clip, como imagen: su tramo empieza en el cuadro 0 de su `Sequence`. */
-const Cuadros: FC<{ id: string; n: number; alfa: boolean; filtro?: string | null }> = ({ id, n, alfa, filtro }) => {
+const Cuadros: FC<{ id: string; n: number; alfa: boolean; suyo?: CSSProperties }> = ({ id, n, alfa, suyo }) => {
   const f = Math.min(n - 1, Math.max(0, useCurrentFrame()));
-  return <Img src={staticFile(`_cuadros/${id}/${String(f).padStart(5, "0")}.${alfa ? "png" : "jpg"}`)} style={{ width: "100%", height: "100%", objectFit: "cover", filter: filtro || undefined }} />;
+  return <Img src={staticFile(`_cuadros/${id}/${String(f).padStart(5, "0")}.${alfa ? "png" : "jpg"}`)} style={{ width: "100%", height: "100%", objectFit: "cover", ...suyo }} />;
 };
 
 type Capa = { id: string; f0: number; f1: number; z: number; cls: string; style: string; pieza: string };
-type Clip = Capa & { html: string; editable?: boolean };
-type Video = Capa & { src: string; desde: number; velocidad?: number; filtro?: string | null };
+type Clip = Capa & { html: string; editable?: boolean; hueco?: string };
+type Video = Capa & { src: string; desde: number; velocidad?: number; filtro?: string | null; hueco?: string } & ConEncuadre;
 type Escena = { nombre: string; f0: number; f1: number };
 /** Las pistas del monitor en vivo y de la línea de tiempo (`sonido` de edicion.json, lo escribe hacer.py):
  *  la voz, la música en loop con su ducking bajo la voz y cada efecto en su golpe. El video final no las
@@ -42,6 +43,7 @@ type Datos = {
   css: string;
   clips: Clip[];
   videos: Video[];
+  huecos?: unknown;
   pre: string;
   js: string;
   escenas: Escena[];
@@ -80,6 +82,46 @@ const conRutas = (html: string) => html.replace(/(\ssrc=")([^"]+)"/g, (_, a: str
 
 /** Las fuentes del estilo viven en public/assets/historia/fonts. */
 const css = datos.css.replace(/url\("fonts\/([^"]+)"\)/g, (_, f: string) => `url("${staticFile(`assets/historia/fonts/${f}`)}")`);
+
+/** En el monitor, un archivo del usuario que ya no está deja ver el del estilo. En el render no: ahí falta de verdad. */
+const enVivo = async (ed: Edicion) =>
+  getRemotionEnvironment().isRendering
+    ? ed
+    : sinPerdidos(ed, async (src) => {
+        const r = await fetch(staticFile(src));
+        void r.body?.cancel();
+        return r.ok;
+      });
+
+/** Una foto del usuario desenfocada, a un octavo del cuadro, como hace `borrosa` del director con las del estilo. */
+async function borrosa(src: string) {
+  const img = new Image();
+  img.src = ruta(src);
+  await img.decode();
+  const lienzo = document.createElement("canvas");
+  const [w, h] = [Math.round(datos.ancho / 8), Math.round(datos.alto / 8)];
+  [lienzo.width, lienzo.height] = [w, h];
+  const c = lienzo.getContext("2d")!;
+  // Con margen: el desenfoque aclara los bordes de lo que dibuja.
+  const k = Math.max((w + 24) / img.naturalWidth, (h + 24) / img.naturalHeight);
+  const [a, b] = [img.naturalWidth * k, img.naturalHeight * k];
+  c.filter = "blur(4px) saturate(0.4)";
+  c.drawImage(img, (w - a) / 2, (h - b) / 2, a, b);
+  return lienzo.toDataURL("image/jpeg", 0.9);
+}
+
+/** Detrás de un dibujo va la foto más cercana, borrosa (`data-fondo`, su hueco). Si el usuario la cambió, la suya. */
+async function conFondos(clips: Clip[], ed: Edicion): Promise<Clip[]> {
+  const fondos = new Map<string, string>();
+  for (const [id, o] of Object.entries(cambiosDe(datos.huecos, ed)))
+    if (o.tipo === "foto" && clips.some((c) => c.html.includes(`data-fondo="${id}"`))) fondos.set(id, await borrosa(o.src));
+  if (!fondos.size) return clips;
+  return clips.map((c) => {
+    const id = /data-fondo="([^"]+)"/.exec(c.html)?.[1];
+    const src = id && fondos.get(id);
+    return src ? { ...c, html: c.html.replace(/(data-fondo="[^"]+" src=")[^"]+/, (_, a: string) => a + src) } : c;
+  });
+}
 
 /** El `style` de una capa, de texto CSS al objeto de React, con su z-index. */
 function estilo(texto: string, z: number): CSSProperties {
@@ -141,25 +183,31 @@ const Capas = memo(({ clips, videos, cuadros }: { clips: Clip[]; videos: Video[]
     })}
     {videos.map((v) => {
       const P = pieza(v.pieza);
+      // Un .webm del estilo puede llevar transparencia; uno del usuario va opaco (`con_material.cjs`).
+      const alfa = /\.webm$/i.test(v.src) && !v.encuadre;
+      const suyo = { filter: v.filtro || undefined, ...v.encuadre };
       return (
         <P key={v.id} id={v.id} className={v.cls} style={estilo(v.style, v.z)} data-f0={v.f0} data-f1={v.f1}>
-          <Sequence from={v.f0} durationInFrames={Math.max(1, v.f1 - v.f0)} premountFor={30} showInTimeline={false} name={v.pieza}>
-            {/* En el render final los cuadros de cada clip ya están sacados en `_cuadros/<id>/` (`cuadros_render.cjs`). */}
-            <div className="his-clip">
-            {cuadros === true ? (
-              <Cuadros id={v.id} n={Math.max(1, v.f1 - v.f0)} alfa={/\.webm$/i.test(v.src)} filtro={v.filtro} />
-            ) : (
-              <OffthreadVideo
-                src={ruta(v.src)}
-                trimBefore={v.desde > 0 ? v.desde : undefined}
-                playbackRate={v.velocidad && v.velocidad !== 1 ? v.velocidad : undefined}
-                muted
-                transparent={/\.webm$/i.test(v.src)}
-                style={{ width: "100%", height: "100%", objectFit: "cover", filter: v.filtro || undefined }}
-              />
-            )}
-            </div>
-          </Sequence>
+          {/* Fuera del `Sequence`, que monta lo suyo al llegar: la cámara la busca al armar la línea, mucho antes. */}
+          <div className="his-clip">
+            <Sequence from={v.f0} durationInFrames={Math.max(1, v.f1 - v.f0)} premountFor={30} showInTimeline={false} name={v.pieza}>
+              {/* En el render final los cuadros de cada clip ya están sacados en `_cuadros/<id>/` (`cuadros_render.cjs`). */}
+              {v.foto ? (
+                <Img src={ruta(v.src)} style={{ width: "100%", height: "100%", ...suyo }} />
+              ) : cuadros === true ? (
+                <Cuadros id={v.id} n={Math.max(1, v.f1 - v.f0)} alfa={alfa} suyo={suyo} />
+              ) : (
+                <OffthreadVideo
+                  src={ruta(v.src)}
+                  trimBefore={v.desde > 0 ? v.desde : undefined}
+                  playbackRate={v.velocidad && v.velocidad !== 1 ? v.velocidad : undefined}
+                  muted
+                  transparent={alfa}
+                  style={{ width: "100%", height: "100%", objectFit: "cover", ...suyo }}
+                />
+              )}
+            </Sequence>
+          </div>
         </P>
       );
     })}
@@ -177,19 +225,23 @@ export const Historia: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   const [vista, setVista] = useState<{
     edicion: Edicion;
     clips: Clip[];
+    videos: Video[];
     corridas: Record<string, number>;
     finales: Record<string, number>;
   } | null>(null);
   const bloque = Math.floor(frame / BLOQUE);
   const clips = useMemo(() => (vista ? deCerca(vista.clips, bloque) : []), [vista, bloque]);
-  const videos = useMemo(() => deCerca(datos.videos, bloque), [bloque]);
+  const videos = useMemo(() => (vista ? deCerca(vista.videos, bloque) : []), [vista, bloque]);
 
   // Las fuentes y la edición a mano se leen antes de soltar el cuadro: la entrada de escena elegida y las capas
   // cambiadas ya están en el primer fotograma. Si el archivo no está, todo queda por omisión.
   useLayoutEffect(() => {
     const caras = [...document.fonts].filter((f) => f.family.replace(/["']/g, "").startsWith("His"));
-    void Promise.all([Promise.all(caras.map((f) => f.load())).catch(() => {}), leerEdicion(staticFile("edicion.json"))]).then(
-      ([, ed]) => setVista({ edicion: ed, ...conCapas(datos.clips, ed, datos.duracion) }),
+    void Promise.all([Promise.all(caras.map((f) => f.load())).catch(() => {}), leerEdicion(staticFile("edicion.json")).then(enVivo)]).then(
+      async ([, ed]) => {
+        const { clips, videos } = conMaterial(datos, ed);
+        setVista({ edicion: ed, ...conCapas(await conFondos(clips, ed), ed, datos.duracion), videos });
+      },
     );
   }, []);
 

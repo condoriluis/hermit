@@ -103,3 +103,11 @@
 .rec-inspector .rec-inspector-trans { display: flex; flex-wrap: wrap; }
 .rec-inspector-trans > .entrada-opcion { flex: 1 1 calc(50% - 3px); min-width: min-content; }
 .rec-inspector .rec-campo-fila b { white-space: nowrap; }
+
+/* Cambiar una foto o un clip del estilo (issue 662): de dónde sale el nuevo. En un inspector angosto, uno por renglón. */
+.rec-material-elegir { display: flex; flex-wrap: wrap; gap: 6px; }
+.rec-material-elegir > button { flex: 1 1 130px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.rec-material-elegir .ico { width: 13px; height: 13px; flex: none; }
+/* Los deslizadores, uno por renglón si no caben de a dos; y el texto, sin que lo pise el botón de restaurar. */
+.rec-material .rec-grid-2 { grid-template-columns: repeat(auto-fit, minmax(106px, 1fr)); }
+.rec-material .rec-capa-cambiada > span { flex: 1 1 96px; }

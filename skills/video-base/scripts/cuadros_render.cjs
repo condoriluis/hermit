@@ -14,6 +14,7 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { clipsDe, conUltimo, esAlfa, filtroDe } = require("./con_material.cjs");
 
 function ffmpeg(args) {
   return new Promise((listo, falla) => {
@@ -39,22 +40,24 @@ module.exports = async ({ serveUrl, raiz, op = {} }) => {
   const datos = JSON.parse(fs.readFileSync(path.join(raiz, "src", "edicion.json"), "utf8"));
   const destino = path.join(serveUrl, "public", "_cuadros");
   const [desde, hasta] = op.frames ? op.frames.split("-").map(Number) : [0, datos.duracion - 1];
-  const suyos = datos.videos.map((v) => ({ v, t: tramo(v, desde, hasta) })).filter((x) => x.t);
+  // Los del estilo o, donde el usuario puso el suyo, ese.
+  const suyos = clipsDe(raiz, datos).map((v) => ({ v, t: tramo(v, desde, hasta) })).filter((x) => x.t);
   const cola = suyos.map(({ v, t: [de, a] }) => async () => {
     const origen = path.join(raiz, "public", v.src.split("?")[0]);
     const carpeta = path.join(destino, v.id);
     fs.mkdirSync(carpeta, { recursive: true });
-    const alfa = /\.webm$/i.test(origen);
+    const alfa = esAlfa(v);
     const ext = alfa ? "png" : "jpg";
     const vel = v.velocidad && v.velocidad !== 1 ? Number(v.velocidad) : 1;
-    await ffmpeg([
+    const t = (v.desde + de * vel) / datos.fps;
+    await conUltimo(v, { ffmpeg, origen, carpeta, nombre: `${String(de).padStart(5, "0")}.${ext}`, t, empezado: de > 0 }, () => ffmpeg([
       // El alfa de un VP9 solo sale con libvpx; el decodificador de FFmpeg lo tira.
       ...(alfa ? ["-c:v", "libvpx-vp9"] : []),
-      "-ss", ((v.desde + de * vel) / datos.fps).toFixed(4), "-i", origen,
-      "-vf", `setpts=(PTS-STARTPTS)/${vel},fps=${datos.fps}`,
+      "-ss", t.toFixed(4), "-i", origen,
+      "-vf", `setpts=(PTS-STARTPTS)/${vel},fps=${datos.fps}${filtroDe(v)}`,
       "-frames:v", String(a - de), "-threads", "2",
       ...(alfa ? [] : ["-q:v", "3"]), "-start_number", String(de), path.join(carpeta, `%05d.${ext}`),
-    ]);
+    ]));
     // Si el clip se acaba antes que su tramo, su último cuadro se queda (como hacía el video).
     const hechos = de + fs.readdirSync(carpeta).length;
     if (hechos === de) throw new Error(`no salieron cuadros de ${v.src}`);

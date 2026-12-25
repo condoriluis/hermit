@@ -84,6 +84,8 @@ export type TextoClip = {
   capa?: 'tarjeta' | 'material'
   /** Una capa del estilo que se edita (Spec 15.P): se mueve y se recorta como un texto propio. */
   delEstilo?: boolean
+  /** Una foto o un clip del estilo (`fija`): su tramo no se mueve, pero en el inspector se pone otro en su lugar. */
+  seCambia?: boolean
   /** Esa capa ya no es como la hizo el estilo: lleva la marca «cambiada». */
   cambiada?: boolean
   /** Lo que el Editor avisa de ella (no cabe, se tapa con otra, falta su archivo): lleva la marca de aviso (issue 186). */
@@ -1649,7 +1651,7 @@ const PistaTextos = memo(function PistaTextos({
             style={{ left: t.desde * porSeg, width: w, top: 4 + (carriles[i] ?? 0) * ALTO_TEXTO }}
             title={
               t.fija
-                ? tx.capaFija(t.texto)
+                ? conAviso(t.seCambia ? tx.capaSeCambia(t.texto) : tx.capaFija(t.texto), t.aviso)
                 : t.delEstilo
                   ? conAviso(t.cambiada ? tx.capaCambiada(t.texto) : tx.capaDelEstilo(t.texto), t.aviso)
                   : pieza

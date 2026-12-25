@@ -30,7 +30,8 @@ sys.path.append(str(SKILL.parent / "video-base" / "scripts"))  # al final: hacer
 from comp import Comp, esc, fr  # noqa: E402
 from tramos import desde_de, es_clip, velocidad_de  # noqa: E402
 from subtitulos import linea  # noqa: E402
-from declaracion import caja  # noqa: E402
+from bancos import es_local  # noqa: E402
+from declaracion import caja, con_huecos, marca_de  # noqa: E402
 
 # El paneo de cada foto: alterna sentido (como el k_global % 2 de hacer.py) y origen, para que dos fotos
 # seguidas no se muevan igual. El zoom es el mismo lento de siempre.
@@ -92,23 +93,24 @@ def logo_public(proyecto: Path, logo: str) -> str | None:
     return _enlace_public(proyecto, p, "marca", "logo")
 
 
-def foto(c: Comp, t0: float, t1: float, src: str, k_global: int, z: int = 1):
+def foto(c: Comp, t0: float, t1: float, src: str, k_global: int, z: int = 1, hueco: str | None = None):
     """Una foto a todo cuadro con paneo lento: el `<img>` crece de más (un 8 % de margen) y GSAP lo empuja o
     lo recoge durante su tramo, a 30 fps y sin cortes — lo que `zoompan` hacía escalonado."""
     iid = c.uid("img")
     s0, s1 = DIRECCION[k_global % 2]
     origen = ORIGENES[k_global % len(ORIGENES)]
-    inner = (f'<div class="pub-fill"><img id="{iid}" src="{esc(src)}" '
+    inner = (f'<div class="pub-fill"><img id="{iid}"{marca_de(hueco)} src="{esc(src)}" '
              f'style="left:-8%;top:-8%;width:116%;height:116%;transform-origin:{origen}"></div>')
-    cid = c.clip(t0, t1, inner, z, pieza="material")
+    cid = c.clip(t0, t1, inner, z, pieza="material", hueco=hueco)
     c.at(f'tl.fromTo("#{iid}",{{scale:{s0}}},{{scale:{s1},duration:{fr(t1) - fr(t0):.4f},ease:"none",immediateRender:false}},'
          f'{fr(t0):.4f});')
     return cid
 
 
-def clip(c: Comp, t0: float, t1: float, src: str, desde: float, velocidad: float, z: int = 1):
+def clip(c: Comp, t0: float, t1: float, src: str, desde: float, velocidad: float, z: int = 1,
+         hueco: str | None = None):
     """Un clip de video con su segundo de entrada y su velocidad (la cámara lenta de `velocidad`)."""
-    return c.video(t0, t1, src, desde, z, velocidad=velocidad, pieza="material")
+    return c.video(t0, t1, src, desde, z, velocidad=velocidad, pieza="material", hueco=hueco)
 
 
 def punch(c: Comp, cid: str, t0: float):
@@ -456,6 +458,9 @@ def _armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: i
     c.css.append(f":root{{--pub-color:{color};--pub-fondo:{marca.get('fondo') or '#0b0e11'};"
                  f"--pub-acento:{color if marca.get('color') else '#ffe600'};--pub-tinta:{_tinta_hex(color)}}}")
     barra_progreso(c, max(e["t1"] for e in escenas_t))
+    # Cada foto y cada clip con su hueco: el Editor puede poner otro en su lugar. El logo no: es la marca.
+    material, c.huecos = con_huecos(proyecto, escenas_t, lambda e: e.get("palabra") or e.get("t") or e.get("tipo"), es_local,
+                                    archivos)
     k_global = 0
     hasta = None
     for k, e in enumerate(escenas_t):
@@ -487,14 +492,15 @@ def _armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: i
         # El velo de lectura sobre el material: el degradado que deja leer el texto blanco sobre
         # material claro — va sobre el material (z=2) y debajo de textos y karaoke.
         c.clip(t0, t1, '<div class="pub-velo"></div>', 2, pieza="velo")
-        for j, (ruta, item) in enumerate(zip(suyos, e.get("material") or [])):
+        for j, (ruta, item) in enumerate(zip(suyos, material[k])):
             a = fr(t0 + j * slot)
             b = fr(t1 if j == len(suyos) - 1 else t0 + (j + 1) * slot)
             src = material_public(proyecto, ruta, k, j)
             if es_clip(item):
-                cid = clip(c, a, b, src, desde_de(item), velocidad_de(item), z=1)
+                cid = clip(c, a, b, src, desde_de(item), velocidad_de(item), z=1,
+                           hueco=item.get("hueco"))
             else:
-                cid = foto(c, a, b, src, k_global, z=1)
+                cid = foto(c, a, b, src, k_global, z=1, hueco=item.get("hueco"))
             punch(c, cid, a)
             # Los textos entran con su fundido y subida en cada tramo: con varios materiales «rebota»
             # en cada corte, como el golpe cinético del anuncio.

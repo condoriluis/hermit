@@ -32,7 +32,7 @@ import {
   type SubtituloItem,
   subtitulosGuardados
 } from '../../shared/recortes.ts'
-import { capasDe, declaracionPost, pistasDeclaradas } from './declaracion.ts'
+import { capasDe, declaracionPost, materialDe, pistasDeclaradas } from './declaracion.ts'
 import { audiosDelDoc, conBarras, fuentesDeProyecto, type ModoProyecto, recortesCrudos } from './fuentes.ts'
 import { finAutoDe, TRANSCRIPCIONES } from './voz.ts'
 import { errorDe } from '../../shared/errores.ts'
@@ -86,6 +86,8 @@ export function huellaGuardada(proyecto: string): string {
   // Las capas del estilo: lo declarado, y lo cambiado encima (`guardarCapasDelEstilo`).
   archivo(join('src', 'edicion.json'))
   h.update(JSON.stringify(capasDe(proyecto)))
+  const material = materialDe(proyecto)
+  if (Object.keys(material).length) h.update(JSON.stringify(material))
   try {
     for (const f of readdirSync(join(proyecto, 'voces')).sort()) if (f.endsWith('.json')) archivo(join('voces', f))
   } catch {}

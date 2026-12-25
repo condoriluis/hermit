@@ -134,6 +134,10 @@ export const en: Textos<typeof es> = {
   sinSonido: 'That sound isn’t there.',
   medioNoVale:
     'Upload a real video (.mp4, .mov, .webm), photo (.png, .jpg, .webp), or audio file (.mp3, .wav, .m4a, .ogg, .aac, .flac) under 100 MB.',
+  // server/recortes/rutas-medios.ts y exportar.ts: una foto o un clip en lugar de uno del estilo
+  materialNoVale: 'Use a real photo (.png, .jpg, .webp) or video (.mp4, .mov, .webm) under 100 MB.',
+  faltaMaterial: (nombres) =>
+    `A file you put in the video is missing: ${nombres}. Choose another one in the Editor or restore the original.`,
   sinEsaImagen: 'That image is no longer in “My images”.',
   sinEseMedio: 'That item is no longer in the library.',
   gruposDeSonido: {
