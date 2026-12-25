@@ -17,6 +17,7 @@ import { type ContextoEstudio, sinCarpeta, textoEstudio } from '../shared/contex
 import { hardware, ramLibreBytes } from './gobernador.ts'
 import { critico, fijarHilos, vigilar } from './recursos.ts'
 import { historialLigero } from '../shared/historial.ts'
+import type { IdiomaPieza } from '../shared/idioma.ts'
 import { partirOpciones } from '../shared/opciones.ts'
 import { leerHistorial, primerUsuario } from './historial.ts'
 import type { AgentEvent, FileDraft, Pendiente, SessionMeta } from '../shared/types.ts'
@@ -392,6 +393,7 @@ export class Sessions {
     cwd: string
     carpeta?: string
     imagenEstudio?: string
+    idioma?: IdiomaPieza
   }): SessionMeta {
     const now = Date.now()
     const meta: SessionMeta = {
@@ -553,7 +555,7 @@ export class Sessions {
    * mientras quepan en la máquina.
    */
   crearLote(
-    input: { cardId: string; model: string; effort?: string; cwd: string },
+    input: { cardId: string; model: string; effort?: string; cwd: string; idioma?: IdiomaPieza },
     videos: { title: string; text: string; carpeta: string }[],
     skill?: SkillRef,
     images: string[] = []

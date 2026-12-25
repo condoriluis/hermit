@@ -36,6 +36,16 @@ Las imágenes no gastan créditos, ni en Flow ni en ChatGPT. No pidas permiso de
   completo con sus propios prompts — una tanda por formato, en subcarpeta (`fb/`, `tiktok/`) o con sufijo en el
   nombre. Nunca adaptes ni recortes una imagen de otra proporción.
 
+## La línea `Idioma:`
+
+`Idioma: español latino (es-419)` o `Idioma: inglés (en)`: el idioma de las imágenes, no el de tus respuestas
+([video-base/IDIOMA.md](../video-base/IDIOMA.md)). Sin la línea, español, como siempre. En una imagen es:
+
+- **El texto dibujado dentro:** la frase va en ese idioma, entre comillas en el prompt, y el prompt sigue en inglés. Una
+  imagen sin texto no lleva texto por esto. Al mirarlas, comprueba también que la frase salió en su idioma.
+- **El título en «Mis imágenes»:** es el del hilo; si el hilo ya no está, el nombre del archivo. Por eso el `<nombre>` de
+  cada imagen va en ese idioma (`gato-neon.png`, `neon-cat.png`).
+
 ## Cómo trabajas
 
 1. **Encargo** (`encargo.md`, fase Idea). Si el usuario pide **más de 10 imágenes**, detente antes de generar nada,

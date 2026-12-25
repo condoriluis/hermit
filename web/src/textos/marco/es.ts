@@ -150,7 +150,8 @@ export const es = {
     sinVideos: 'Aún no hay videos terminados de este estilo.',
     ocultarFicha: 'Ocultar la ficha del estilo',
     verFicha: 'Ver la ficha del estilo',
-    gastaCreditos: 'Se hace con clips de Google Flow: gasta créditos de tus cuentas.'
+    gastaCreditos: 'Se hace con clips de Google Flow: gasta créditos de tus cuentas.',
+    soloEspanol: 'Solo en español por ahora'
   },
   manual: {
     nuevo: 'Nuevo video manual',
@@ -176,6 +177,9 @@ export const es = {
     formatoDeLaIdea: 'Lo trae la idea',
     formatoImagenes: 'La proporción de cada imagen',
     formatoVideo: 'Para TikTok o para YouTube',
+    idioma: (cual: string) => `Idioma: ${cual}`,
+    idiomaPieza: 'El idioma de lo que se crea',
+    idiomas: { 'es-419': 'Español', en: 'Inglés' },
     duracion: (cuanto: string) => `Duración: ${cuanto}`,
     duracionDelMensaje: 'Duración: la que pida el mensaje',
     laDelMensaje: 'La que pida el mensaje',

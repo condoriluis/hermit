@@ -17,6 +17,7 @@ Lo que comparten los estilos de vídeo: el lote, los errores ya vistos y los scr
 | Archivo | Qué es |
 |---|---|
 | [FORMATO.md](FORMATO.md) | Vertical u horizontal: todo estilo hace los dos, y qué cambia de uno a otro (`Formato:` del mensaje) |
+| [IDIOMA.md](IDIOMA.md) | En qué idioma va la pieza y qué lo sigue: guion, texto en pantalla, título, subtítulos, portada y cifras (`Idioma:` del mensaje, solo en las cards con más de uno) |
 | [LOTE.md](LOTE.md) | Lo que cambia cuando el vídeo es uno de un lote; solo se lee si el mensaje trae `Lote:` |
 | [PORTADA.md](PORTADA.md) | La portada que todo vídeo vertical lleva de primer fotograma, en el estilo de su vídeo, y la miniatura de YouTube del horizontal |
 | [VOZ.md](VOZ.md) | La voz que el usuario elige al pedir el vídeo (`Voz:` del mensaje): mandarla él o generarla tú en AI Studio con el MCP `voz` |

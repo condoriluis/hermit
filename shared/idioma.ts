@@ -44,6 +44,31 @@ export const langDe = (i: Idioma) => (i === 'es-419' ? 'es' : i)
 export const idiomaDeLang = (lang: string): Idioma => (esIdioma(lang) ? lang : 'es-419')
 
 /**
+ * Los de lo que se crea (un video, una imagen), que se eligen en cada pieza y no dependen del de la app. Cada card dice
+ * cuáles hace (`idiomas` de `Card`); qué cambia en la pieza lo dice `skills/video-base/IDIOMA.md`.
+ */
+export const IDIOMAS_PIEZA = ['es-419', 'en'] as const
+export type IdiomaPieza = (typeof IDIOMAS_PIEZA)[number]
+
+/** El de una pieza: el elegido, si la card lo hace; si no, el de la app o el primero. Con uno solo no hay qué elegir. */
+export function idiomaDePieza(idiomas: readonly IdiomaPieza[] = [], elegido?: string): IdiomaPieza | undefined {
+  if (idiomas.length < 2) return undefined
+  return idiomas.find((i) => i === elegido) ?? idiomas.find((i) => i === actual) ?? idiomas[0]
+}
+
+const LINEAS: Record<IdiomaPieza, string> = {
+  'es-419': 'Idioma: español latino (es-419)',
+  en: 'Idioma: inglés (en)'
+}
+/** La línea que el servidor añade al primer mensaje. La lee la skill: no cambia con el idioma de la app. */
+export const lineaIdioma = (i: IdiomaPieza) => LINEAS[i]
+/** Un mensaje sin esa línea, que vuelve en uno copiado de otro hilo. Otra `Idioma: …`, de la persona, se queda. */
+export function sinLineaIdioma(texto: string): string {
+  const sin = texto.replace(/(?:^|\n+)Idioma: (?:español latino \(es-419\)|inglés \(en\))[ \t\r]*(?=\n|$)/g, '')
+  return sin === texto ? texto : sin.replace(/^\n+/, '')
+}
+
+/**
  * Con cuál empieza: el guardado; si no hay, español para quien ya tenía hilos (una actualización no le cambia el idioma a
  * nadie) y el de la computadora para quien empieza: cualquier español da español, y lo demás, inglés.
  */

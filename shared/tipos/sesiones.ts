@@ -1,5 +1,6 @@
 import type { ContextoEstudio } from '../contexto-estudio.ts'
 import type { Dicho } from '../errores.ts'
+import type { IdiomaPieza } from '../idioma.ts'
 
 /**
  * Cuándo lee el agente un mensaje que le llega a mitad del turno. Lo dice cada adaptador (`Adaptador`, server/agent.ts):
@@ -142,6 +143,8 @@ export interface SessionMeta {
   acaboBien?: boolean
   /** La sesión del agente se cambió por otra: la siguiente que se abra empieza con el resumen del hilo (`relevar` en sessions.ts). */
   resumir?: boolean
+  /** El idioma de lo que crea el hilo, el de la línea `Idioma:` de su primer mensaje. Sin él, el de siempre: español. */
+  idioma?: IdiomaPieza
   /** En qué idioma se le pidió al agente contestar por última vez, no el de la pieza. Sin él, español. */
   idiomaRespuesta?: 'en'
   /**

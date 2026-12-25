@@ -1389,6 +1389,7 @@
     },
     "skill": "imagenes",
     "produce": "imagen",
+    "idiomas": ["es-419", "en"],
     "videosExtra": "{app}/data/imagenes/videos",
     "icon": "imagen",
     "voz": false,

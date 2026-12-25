@@ -4,10 +4,11 @@
  * corto: el de Claude lo pone Haiku aparte (`tituloCorto` en `claude.ts`); los demás agentes lo escriben en su mismo
  * primer turno en `.hermit-titulo-<id>.txt` (`Sessions`), que `tituloGenerado` revisa. Renombrarlo a mano gana siempre.
  */
+import { sinLineaIdioma } from '../shared/idioma.ts'
 
 /** El pedido sin lo que añade la app ni rutas ni enlaces, en una línea. */
 export function pedidoParaTitulo(texto: string): string {
-  return texto
+  return sinLineaIdioma(texto)
     .replace(/^(?:Formato|Voz|Imágenes|Imagenes|Carpeta|Subagentes|Marca):.*$/gim, '')
     .replace(/"[A-Za-z]:[\\/][^"\r\n]*"|'[A-Za-z]:[\\/][^'\r\n]*'/g, '')
     .replace(/(?:[A-Za-z]:[\\/]|file:\/\/\/)[^\r\n]*/g, '')

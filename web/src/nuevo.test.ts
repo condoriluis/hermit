@@ -39,7 +39,9 @@ const video = Array.from({ length: 12 }, (_, i) => ({
   modelos: { principal: { model: 'claude-opus-5-5', effort: 'high' }, tareas: ['guion', 'imagen', 'montaje', 'revisor'].map((nombre) => ({ nombre, para: 'Lo suyo', model: 'opus', effort: 'high' })) }
 }))
 const todo = { ...video[0], id: 'todo', title: 'Con todo', skill: 'todo', clips: true, musicaPistas: true }
-const cards = [...video, todo, { id: 'sin', title: 'Sin campos', description: 'Una línea.' }, { id: 'video-manual', title: 'A mano', description: 'Una línea.' }]
+const cards = [...video, todo, { id: 'sin', title: 'Sin campos', description: 'Una línea.' }, { id: 'video-manual', title: 'A mano', description: 'Una línea.' },
+  { id: 'dos', title: 'Dos idiomas', description: 'Una línea.', skill: 'dos', produce: 'imagen', idiomas: ['es-419', 'en'] },
+  { id: 'una', title: 'Un idioma', description: 'Una línea.', skill: 'una', produce: 'imagen' }]
 window.ponerIdioma = ponerIdioma
 function Pagina() {
   const [card, setCard] = useState(cards[0])
@@ -94,10 +96,11 @@ const RESPUESTAS: Record<string, unknown> = {
   }
 }
 
-async function abrir([width, height]: readonly [number, number], cuenta = true): Promise<Page> {
+async function abrir([width, height]: readonly [number, number], cuenta = true, venta = false): Promise<Page> {
   const contexto = await navegador.newContext({ viewport: { width: width - 52, height: height - 34 } })
   const p = await contexto.newPage()
   p.setDefaultTimeout(5000)
+  if (venta) await p.addInitScript('window.__VENTA__ = true') // la app que se vende (`shared/venta.ts`)
   await p.route('**/*', (r) => {
     const { pathname } = new URL(r.request().url())
     if (pathname === '/')
@@ -374,6 +377,80 @@ test('cambiar de idioma con un borrador escrito deja el borrador, el estilo, lo 
     await enIdioma(p, idioma)
     await p.getByRole('heading', { name: titulo }).waitFor()
     assert.deepEqual(await estado(), antes, idioma)
+  }
+  await p.context().close()
+})
+
+/** Lo que se manda al crear un hilo con esa card de imágenes. Con `cual`, eligiendo antes esa opción del menú de idioma. */
+async function pedido(p: Page, titulo: string, cual?: number) {
+  const envio = new Promise<{ text: string; idioma?: string }>((listo) => {
+    void p.route('**/api/sessions', (r) => {
+      listo(r.request().postDataJSON())
+      return r.fulfill({ json: { id: 'nuevo' } })
+    })
+  })
+  await p
+    .locator('.estante-filtro')
+    .filter({ hasText: /Imágenes|Images/ })
+    .click()
+  await elegir(p, titulo)
+  await p.locator(CAMPO).click()
+  await p.keyboard.type('Los faros')
+  await p.waitForSelector('.formato-picker')
+  const menu = p.locator('.idioma-picker .picker-trigger')
+  const etiqueta = (await menu.count()) ? await menu.textContent() : undefined
+  if (cual !== undefined) {
+    await menu.click()
+    await p.locator('.picker-menu .picker-option').nth(cual).press('Enter')
+  }
+  await aLaVista(p, CAMPO, titulo)
+  await aLaVista(p, '.composer .send', titulo)
+  await p.locator('.composer .send').click()
+  return { etiqueta, ...(await envio) }
+}
+
+for (const t of [
+  [600, 400],
+  [900, 600],
+  [1280, 800]
+] as const)
+  test(`a ${t.join('×')} el idioma de lo que se crea empieza en el de la app, se elige y se recuerda`, {
+    skip
+  }, async () => {
+    const p = await abrir(t)
+    await enIdioma(p, 'en')
+    const solo = await pedido(p, 'Dos idiomas')
+    assert.deepEqual([solo.etiqueta, solo.idioma], ['Language: English', 'en'])
+    const elegido = await pedido(p, 'Dos idiomas', 0)
+    assert.equal(elegido.idioma, 'es-419')
+    assert.doesNotMatch(elegido.text, /Idioma:/, 'la línea la pone el servidor')
+    const otra = await pedido(p, 'Dos idiomas')
+    assert.deepEqual([otra.etiqueta, otra.idioma], ['Language: Spanish', 'es-419'], 'lo último que se eligió')
+    await p.context().close()
+  })
+
+test('una card solo en español no tiene menú, y con la app en inglés lo dice su ficha', { skip }, async () => {
+  const p = await abrir([1280, 800])
+  const ficha = p.locator('.new-ficha')
+  const es = await pedido(p, 'Un idioma')
+  assert.deepEqual([es.etiqueta, 'idioma' in es], [undefined, false])
+  assert.doesNotMatch((await ficha.textContent()) ?? '', /Solo en español/)
+  await enIdioma(p, 'en')
+  assert.match((await ficha.textContent()) ?? '', /Spanish only for now/)
+  const en = await pedido(p, 'Un idioma')
+  assert.deepEqual([en.etiqueta, 'idioma' in en], [undefined, false])
+  await pedido(p, 'Dos idiomas')
+  assert.doesNotMatch((await ficha.textContent()) ?? '', /Spanish only/)
+  await p.context().close()
+})
+
+test('mientras el idioma no se elige, ni menú, ni aviso, ni idioma en el pedido', { skip }, async () => {
+  const p = await abrir([1280, 800], true, true)
+  await enIdioma(p, 'en')
+  for (const card of ['Dos idiomas', 'Un idioma']) {
+    const r = await pedido(p, card)
+    assert.deepEqual([r.etiqueta, 'idioma' in r], [undefined, false], card)
+    assert.doesNotMatch((await p.locator('.new-ficha').textContent()) ?? '', /Spanish only/)
   }
   await p.context().close()
 })

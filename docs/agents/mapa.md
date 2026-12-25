@@ -86,7 +86,8 @@ Este es el mapa:
   de la Hermit instalada). Los scripts de las skills la reciben en `HERMIT_SKILLS`. `cwd`, donde trabaja (`{app}` es la
   carpeta de Hermit; sin él, `<trabajo>/<id>`, de `carpetaTrabajo` en `server/trabajo.ts`: fuera del repo en desarrollo).
   `produce` declara qué produce la card (`video`, `articulo`, `imagen`, `presentacion`, `publicacion`; sin él es una herramienta), y es lo que miran la
-  galería, «Mis videos», las redes y el formato (`esDeVideo`). `etapas` es el avance, leído de los archivos del hilo
+  galería, «Mis videos», las redes y el formato (`esDeVideo`). `idiomas`, en cuáles hace sus piezas (sin él, solo español):
+  el elegido va en `idioma` del hilo y en la línea `Idioma:` que pone el servidor (`skills/video-base/IDIOMA.md`). `etapas` es el avance, leído de los archivos del hilo
   (`server/etapas.ts`) con los globs `listo`. Los videos terminados son los de la etapa «Video» (los `_*` son a medias);
   `server/reglas-repo.test.ts` comprueba que ningún glob cuente un borrador. Los estilos que cada quien hace con la card
   «Nuevo estilo» (skill `crear-estilo`) van en `data/tus-cards.json` y `skills/<id>`, que ninguna actualización toca. Son
