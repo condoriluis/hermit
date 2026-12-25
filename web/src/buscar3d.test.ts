@@ -1,10 +1,23 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { ponerIdioma } from '../../shared/idioma'
 import type { Modelo3D } from '../../shared/types'
-import { buscar, casi, indexar } from './buscar3d'
+import { buscar, casi, indexar, nombreDeTipo, paraDeTipo } from './buscar3d'
 
 const modelo = (id: string, nombre: string, etiquetas: string[] = [], descripcion = ''): Modelo3D =>
-  ({ id, nombre, resumen: '', categoria: 'Objetos', descripcion, hace: [], etiquetas, exporta: [], usa: [] }) as unknown as Modelo3D
+  ({
+    id,
+    nombre,
+    resumen: '',
+    categoria: 'Objetos',
+    descripcion,
+    hace: [],
+    etiquetas,
+    exporta: [],
+    usa: []
+  }) as unknown as Modelo3D
 
 const lista = [
   modelo('camion-trailer', 'Camión con tráiler', ['transporte']),
@@ -17,7 +30,7 @@ const lista = [
   modelo('carro', 'Carro', ['coche', 'auto']),
   modelo('canal-noche', 'Canal de noche', ['agua']),
   modelo('letrero-led', 'Letrero LED', ['anuncio']),
-  modelo('dino-rex', 'Dino Rex', ['dinosaurio', 't rex']),
+  modelo('dino-rex', 'Dino Rex', ['dinosaurio', 't rex'])
 ]
 const indices = lista.map(indexar)
 const ids = (texto: string) =>
@@ -67,4 +80,51 @@ test('casi: una letra de más, de menos o cambiada', () => {
   assert.ok(casi('pulmon', 'pulmn'))
   assert.ok(casi('reloj', 'relij'))
   assert.ok(!casi('carro', 'carta'))
+})
+
+test('el plural en inglés da el que lo dice en singular', () => {
+  const ingles = [
+    modelo('caja', 'Caja', ['box']),
+    modelo('auto', 'Auto', ['car']),
+    modelo('pila', 'Pila', ['battery']),
+    modelo('navaja', 'Navaja', ['knife', 'cutlass'])
+  ].map(indexar)
+  const da = (texto: string) => buscar(ingles, texto).map((r) => r.modelo.id)
+  assert.deepEqual(da('boxes'), ['caja'])
+  assert.deepEqual(da('box'), ['caja'])
+  assert.deepEqual(da('cars'), ['auto'])
+  assert.deepEqual(da('batteries'), ['pila'])
+  assert.deepEqual(da('knives'), ['navaja'])
+  assert.deepEqual(da('cutlasses'), ['navaja'])
+})
+
+test('lo que se busca en español da lo mismo: un singular corto no se adivina ni vale su principio', () => {
+  const cortos = [
+    modelo('ojo', 'Ojo'),
+    modelo('oro', 'Oro'),
+    modelo('mes', 'Mes'),
+    modelo('red', 'Red'),
+    modelo('tren', 'Tren')
+  ].map(indexar)
+  for (const p of ['ojos', 'oros', 'meses', 'redes', 'tres'])
+    assert.deepEqual(
+      buscar(cortos, p).map((r) => r.modelo.id),
+      [],
+      p
+    )
+})
+
+test('los tipos de la biblioteca se enseñan en el idioma de ahora, y los de otro, como están', (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  const categorias: { nombre: string; para: string }[] = JSON.parse(
+    readFileSync(join(import.meta.dirname, '..', '..', 'skills', 'modelos-3d', 'categorias.json'), 'utf8')
+  )
+  for (const { nombre, para } of categorias)
+    assert.deepEqual([nombreDeTipo(nombre), paraDeTipo(para)], [nombre, para], 'en español, lo guardado')
+  ponerIdioma('en')
+  for (const { nombre, para } of categorias) {
+    assert.notEqual(nombreDeTipo(nombre), nombre, `falta «${nombre}» en los tipos de textos/galerias`)
+    assert.notEqual(paraDeTipo(para), para, `falta el «para» de «${nombre}»`)
+  }
+  assert.deepEqual([nombreDeTipo('Otros'), nombreDeTipo('Mis cosas'), paraDeTipo('')], ['Other', 'Mis cosas', ''])
 })

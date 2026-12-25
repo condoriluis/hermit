@@ -27,10 +27,12 @@ type Modulo = {
   Mirar: unknown
   vistas: { datos: PiezasDeTodos | null; error: string }[]
   emitir(nombre: string, dato?: unknown): void
+  ponerIdioma(idioma: string): void
 }
 const codigo = `
 export { MisArticulos } from './MisArticulos'
 export { emitir } from './senales'
+export { ponerIdioma } from '../../shared/idioma'
 import { usePiezas } from './Piezas'
 export const vistas = []
 /** Una galería que solo apunta lo que recibe en cada dibujo. */
@@ -305,4 +307,21 @@ test('si el servidor no la borró, se queda', async (t) => {
   a.noBorra = true
   await assert.rejects(borrar(g, 1), /Un agente trabaja/)
   assert.match((await g.ver()).texto, /2 artículos,.*A.*B/)
+})
+
+test('al cambiar de idioma la galería sigue ahí, el aviso se traduce y la lista se pide otra vez', async (t) => {
+  const a = await app(t)
+  await yaVista(a)
+  const g = a.abrir(a.Mirar)
+  await g.ver()
+  a.fallar(1)
+  await g.ver()
+  const ultima = () => a.vistas[a.vistas.length - 1]
+  assert.equal(ultima().error, 'No se pudo actualizar; ves la última lista. se rompió')
+  a.ponerIdioma('en')
+  await g.ver()
+  assert.equal(ultima().error, 'Couldn’t refresh; you’re seeing the last list. se rompió')
+  assert.equal(ultima().datos?.piezas.length, 2)
+  a.luego()
+  assert.equal(a.pedidos.length, 3)
 })

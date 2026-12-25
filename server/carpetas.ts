@@ -10,9 +10,11 @@ import {
   statSync
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
+import { alCambiarIdioma } from '../shared/idioma.ts'
 import type { Archivo, Card, SessionMeta } from '../shared/types.ts'
 import { largo } from './disco.ts'
 import { porVersion } from './tamano-imagen.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * Las carpetas donde trabajan los hilos: cuál es la de cada uno, las de una card, y qué hay en ellas (los archivos de un
@@ -70,10 +72,14 @@ export function seTocan(a: string, b: string): boolean {
  */
 export const seEscribe = (carpeta: string, escribiendo: string[]) => escribiendo.some((r) => seTocan(r, carpeta))
 
-/** Por qué no se borra algo de una carpeta donde `seEscribe`. */
-export const SE_ESCRIBE = 'se está renderizando, exportando o subtitulando un video de su carpeta'
-/** Lo mismo, entero, para la respuesta de lo que se pidió borrar. */
-export const NO_SE_BORRO = `No se borró: ${SE_ESCRIBE}. Espera a que termine.`
+/** Por qué no se borra algo de una carpeta donde `seEscribe`. Quien lo importa lee siempre el del idioma de ahora. */
+export let SE_ESCRIBE = textos('galerias').seEscribe
+/** Lo mismo, entero, para la respuesta de lo que se pidió borrar. Con su clave: `falla(409, 'galerias', 'noSeBorro')`. */
+export let NO_SE_BORRO = textos('galerias').noSeBorro
+alCambiarIdioma(() => {
+  SE_ESCRIBE = textos('galerias').seEscribe
+  NO_SE_BORRO = textos('galerias').noSeBorro
+})
 
 /** La carpeta del video al que pertenece un archivo terminado: la de antes de su `out/` o, sin él, donde está. */
 export const carpetaDeVideo = (ruta: string) => /^(.+)[\\/]out[\\/]/.exec(ruta)?.[1] ?? dirname(ruta)
