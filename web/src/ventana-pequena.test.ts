@@ -7,6 +7,7 @@ import { type Browser, chromium, type Page } from 'playwright-core'
 import { chromiumDelSistema } from '../../server/chromium.ts'
 import { IDIOMAS, type Idioma, ponerIdioma } from '../../shared/idioma.ts'
 import { textos as textosCompartidos } from '../../shared/textos/index.ts'
+import { ESPERA } from './navegador-de-prueba.ts'
 import { textos } from './textos/index.ts'
 
 /**
@@ -76,7 +77,7 @@ async function dibujar(ancho: number, alto: number, html: string) {
  * Falla si el ratón no llega a lo que nombra `selector`: lo prueba Playwright sin pulsar. Espera a que esté quieto, porque
  * medir una sola vez justo después de cambiar la ventana falló una vez en el CI, y si no llega dice qué lo impide.
  */
-const alcanzar = (selector: string) => pagina.locator(selector).click({ trial: true, timeout: 10_000 })
+const alcanzar = (selector: string) => pagina.locator(selector).click({ trial: true, timeout: ESPERA })
 
 const exportar = () => {
   const { exportar: t } = textos('linea')
