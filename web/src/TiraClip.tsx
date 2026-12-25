@@ -55,8 +55,9 @@ export const TiraClip = memo(function TiraClip(props: { tira: Tira; ancho: numbe
         <span
           key={c.x}
           style={{
-            left: c.x,
-            width: c.w,
+            // La última celda acaba donde su clip, con su cuadro del mismo tamaño.
+            left: `min(${c.x}px, 100%)`,
+            width: `min(${c.w}px, 100% - ${c.x}px)`,
             backgroundImage: `url(${props.tira.url(c.hoja)})`,
             backgroundSize: `${c.m * c.w}px 100%`,
             backgroundPosition: `-${c.k * c.w}px 0`

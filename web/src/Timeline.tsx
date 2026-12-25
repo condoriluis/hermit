@@ -212,8 +212,8 @@ function plegarTrabajo(lista: Item[], acabado: boolean): (Item | Trabajo)[] {
  * la fila que cambió (`Row` va memorizada y `buildTimeline` deja igual lo que no cambió). `etapa`: en cuál va el video,
  * para la línea del paso actual; memorizado, no se dibuja cuando el estudio lo hace por otra cosa. `carpeta`: donde deja
  * sus archivos el hilo, los únicos que se enseñan. `estudio`: a dónde llevan las cosas que cambiaron en un turno.
- * `acciones`: editar un mensaje y mandarlo otra vez; sin ellas, solo se copia. `limpiar` deja el primer mensaje como se
- * escribió, sin lo que Hermit le puso detrás.
+ * `acciones`: editar un mensaje, mandarlo otra vez y deshacer el último turno; sin ellas, solo se copia. `limpiar` deja el
+ * primer mensaje como se escribió, sin lo que Hermit le puso detrás.
  */
 export const Timeline = memo(function Timeline({
   running,
@@ -267,6 +267,9 @@ export const Timeline = memo(function Timeline({
       .filter((n) => n > tuyo)
       .map((n) => lista[n].key)
   )
+  // Solo se deshace el último turno, y ninguno en cuanto empieza otro.
+  const finDelUltimo = running || sub ? -1 : lista.findLastIndex((i) => i.kind === 'turn_end')
+  const deshacible = finDelUltimo > tuyo ? lista[finDelUltimo].key : undefined
   // Los que siguen en segundo plano se abren desde su nombre.
   const porTitulo = useMemo(
     () =>
@@ -422,7 +425,7 @@ export const Timeline = memo(function Timeline({
         item={fila.item}
         marca={sinLeer?.get(fila.key)}
         escrito={fila.key === primero && fila.item.kind === 'user' ? limpiar?.(fila.item.text) : undefined}
-        acciones={fila.item.kind === 'user' ? acciones : undefined}
+        acciones={fila.item.kind === 'user' || fila.key === deshacible ? acciones : undefined}
         sessionId={sessionId}
         carpeta={carpeta}
         estudio={fila.item.kind === 'turn_end' && fila.item.cambios ? estudio : undefined}
@@ -815,7 +818,13 @@ const Row = memo(function Row({
       return (
         <>
           {fin}
-          <FinDeTurno cambios={item.cambios} escenas={item.escenas} sessionId={sessionId} estudio={estudio} />
+          <FinDeTurno
+            cambios={item.cambios}
+            escenas={item.escenas}
+            sessionId={sessionId}
+            estudio={estudio}
+            acciones={acciones}
+          />
         </>
       )
     }
