@@ -18,6 +18,21 @@ test('el cuerpo del correo escapa el texto, enlaza las direcciones y lleva el pi
   assert.ok(html.includes('src="https://origen.prueba/correo-logo.png"'))
 })
 
+test('un enlace del correo no se lleva la puntuación que lo sigue', () => {
+  const { html } = cuerpoCorreo(env, [
+    'Bájala (Mac: https://origen.prueba/descargar?so=mac; Linux: https://origen.prueba/descargar?so=linux).',
+    'Renueva: https://origen.prueba/renovar?s=1-a. Tu clave es la misma.'
+  ])
+  assert.deepEqual(
+    [...html.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>(.)/g)].map((m) => m.slice(1)),
+    [
+      ['https://origen.prueba/descargar?so=mac', ';'],
+      ['https://origen.prueba/descargar?so=linux', ')'],
+      ['https://origen.prueba/renovar?s=1-a', '.']
+    ].map(([enlace, sigue]) => [enlace, enlace, sigue])
+  )
+})
+
 test('base64url para la Gmail API y base64 de MIME envuelto a 76 columnas', () => {
   const texto = 'Tu clave de Hermit: ¿llegó? >>> ~~~'
   assert.equal(base64Url(texto), Buffer.from(texto).toString('base64url'))
