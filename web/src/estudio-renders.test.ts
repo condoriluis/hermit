@@ -384,14 +384,15 @@ async function enElEditor(caso: Partial<Caso> = {}) {
   /** El reloj de la vista previa, si está en pausa, cuántos clips hay, si la línea se pega y cuánto mide el Editor. */
   const editor = () =>
     p.evaluate(() => {
-      const caja = document.querySelector('.estudio-video-clips')!.getBoundingClientRect()
+      // Lo que ocupa, sin la animación con que entra: a mitad de ella, `getBoundingClientRect` da menos.
+      const caja = document.querySelector<HTMLElement>('.estudio-video-clips')!
       return {
         reloj: document.querySelector('.transporte-reloj')!.textContent,
         enPausa: !!document.querySelector('.monitor-play'),
         clips: document.querySelectorAll('.pista-escenas .clip').length,
         iman: localStorage.getItem('linea-snap'),
-        ancho: caja.width,
-        alto: caja.height
+        ancho: caja.offsetWidth,
+        alto: caja.offsetHeight
       }
     })
   return { ...v, clips, boton, chat, campo, abrirChat, elegir, editor }
