@@ -4,6 +4,7 @@ import { NOMBRES_EFECTO, NOMBRES_EFECTO_AGENTE } from '../../shared/efectos.ts'
 import { type Idioma, ponerIdioma } from '../../shared/idioma.ts'
 import { NOMBRES_MOVIMIENTO } from '../../shared/imagen-video.ts'
 import {
+  ajusteBase,
   ANIMACIONES_CLIP,
   ANIMACIONES_TEXTO,
   CURVAS_ANIM,
@@ -12,6 +13,7 @@ import {
   PLANTILLAS_SUB,
   TRANSICIONES_UI
 } from '../../shared/recortes.ts'
+import { aplicarAccionTimeline } from '../../shared/recortes-acciones.ts'
 import { OPCIONES_SUBTITULOS } from '../../shared/subtitulos.ts'
 import { componentes, type Nodo } from './react-de-prueba'
 
@@ -258,4 +260,15 @@ test('lo que lee el agente se queda en español', () => {
     enIngles,
     error(() => editarLineaVoz(voces, 'a', 0, {}))
   )
+})
+
+test('la respuesta de una acción del agente nombra en español la animación que sale', () => {
+  const clipsBase = [{ ...ajusteBase(), nombre: 'a', ruta: '/a.mp4', duracion: 10 }]
+  const poner = (doc: Parameters<typeof aplicarAccionTimeline>[0]['doc'], animacion: 'acercar' | 'alejar') =>
+    aplicarAccionTimeline({ clipsBase, doc }, { tipo: 'setAnimation', clipId: 'a', animacion })
+  const { doc } = poner({ version: 2, clips: {} }, 'acercar')
+  const { detalle } = poner(doc, 'alejar')
+  assert.match(detalle, /sale Acercar, que choca con ella/)
+  enIdioma('en')
+  assert.equal(poner(doc, 'alejar').detalle, detalle)
 })
