@@ -20,7 +20,7 @@
  *   (`server/recortes/enviadas.ts`).
  */
 import { execFile } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { copyFile, open, readdir, rename, rm, unlink } from 'node:fs/promises'
 import type { IncomingMessage } from 'node:http'
@@ -316,7 +316,7 @@ async function copiaPorContenido(
   mkdirSync(dir, { recursive: true })
   const destino = join(dir, archivo)
   if (!existsSync(destino)) {
-    const temporal = `${destino}.${process.pid}.${Date.now()}.tmp`
+    const temporal = `${destino}.${randomUUID()}.tmp`
     try {
       await copyFile(origen, temporal)
       await rename(temporal, destino)

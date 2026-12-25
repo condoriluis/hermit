@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { type Dicho, ErrorConClave, mensaje } from '../../shared/errores.ts'
+import { randomUUID } from 'node:crypto'
 import { closeSync, fstatSync, openAsBlob, openSync, readSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -81,24 +82,33 @@ export async function subir(ref: string, ruta: string) {
   }
 }
 
-/** Instagram pide el índice del MP4 (`moov`) antes de los datos. Si va al final, se sube una copia que lo mueve, sin recodificar. */
+/**
+ * Instagram pide el índice del MP4 (`moov`) antes de los datos. Si va al final, se sube una copia que lo mueve, sin
+ * recodificar. Cada subida hace la suya, con un nombre que no se repite: Instagram y Facebook suben el mismo video a la
+ * vez. La copia hecha la borra `subir`; si FFmpeg falla, la que dejó a medias se borra aquí.
+ */
 async function moovAlPrincipio(ruta: string) {
   const c = cajas(ruta)
   if (!c.includes('moov') || c.indexOf('moov') < c.indexOf('mdat')) return ruta
-  const copia = join(tmpdir(), `hermit-instagram-${Date.now()}.mp4`)
-  await execFileP('ffmpeg', [
-    '-nostdin',
-    '-v',
-    'error',
-    '-y',
-    '-i',
-    ruta,
-    '-c',
-    'copy',
-    '-movflags',
-    '+faststart',
-    copia
-  ])
+  const copia = join(tmpdir(), `hermit-instagram-${randomUUID()}.mp4`)
+  try {
+    await execFileP('ffmpeg', [
+      '-nostdin',
+      '-v',
+      'error',
+      '-y',
+      '-i',
+      ruta,
+      '-c',
+      'copy',
+      '-movflags',
+      '+faststart',
+      copia
+    ])
+  } catch (e) {
+    rmSync(copia, { force: true })
+    throw e
+  }
   return copia
 }
 
