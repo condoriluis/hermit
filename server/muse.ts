@@ -1,5 +1,5 @@
 import { entornoSinLlaves } from './acceso.ts'
-import { mensaje } from '../shared/errores.ts'
+import { errorDe, mensaje } from '../shared/errores.ts'
 import { randomBytes } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
 import { extname } from 'node:path'
@@ -9,6 +9,8 @@ import { rutaAgente } from './agentes.ts'
 import { cuentaConVentana } from './cuenta-ventana.ts'
 import { conEstudio, conSkill, INSTRUCCIONES, mcpHermit } from './instrucciones.ts'
 import { RpcLineas } from './rpc-lineas.ts'
+import { aviso, fallaAgente, type Motivo, motivo } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * Muse Code, el agente de Meta, por su protocolo (MSP: JSON-RPC por líneas, `muse serve`), como en T3 Code. Lo instala
@@ -41,7 +43,7 @@ function raiz(cwd: string) {
 /** Abre `muse serve` y se presenta. */
 async function abrir(args: string[], cwd: string, eventos: Partial<ConstructorParameters<typeof RpcLineas>[4]>) {
   const exe = rutaAgente('muse')
-  if (!exe) throw new Error('Muse Code aún no está descargado.')
+  if (!exe) throw fallaAgente('sinDescargar', 'Muse Code')
   const r = new RpcLineas(
     'Muse Code',
     exe,
@@ -102,11 +104,11 @@ export function startMuse(opts: AgentOptions): Adaptador {
   /** Los elementos que se ven: su tipo, por su id (las herramientas ya dibujadas, para no repetirlas). */
   const vistos = new Map<string, string>()
 
-  const terminar = (ok: boolean, error?: string) => {
+  const terminar = (ok: boolean, malo?: Motivo) => {
     if (!busy) return
     busy = false
     turnoId = ''
-    emit({ t: 'turn_end', at: Date.now(), ok, error, tokens })
+    emit({ t: 'turn_end', at: Date.now(), ok, error: undefined, ...malo, tokens })
     tokens = CERO
   }
 
@@ -120,7 +122,7 @@ export function startMuse(opts: AgentOptions): Adaptador {
       try {
         args = typeof item.args === 'string' ? JSON.parse(item.args) : (item.args ?? {})
       } catch {}
-      const h = herramienta(item.tool ?? 'herramienta', args)
+      const h = herramienta(item.tool ?? textos('agentes').herramientaSuelta, args)
       emit({ t: 'tool', id: item.id, name: h.name, input: h.input })
     }
     if (item.kind === 'subagent' && !vistos.has(item.id)) {
@@ -129,7 +131,7 @@ export function startMuse(opts: AgentOptions): Adaptador {
         t: 'tool',
         id: item.id,
         name: 'Agent',
-        input: { description: item.objective ?? item.role ?? 'Subagente de Muse' }
+        input: { description: item.objective ?? item.role ?? textos('agentes').subagente('Muse') }
       })
       emit({ t: 'subagent', id: item.id, status: 'running', at: Date.now() })
     }
@@ -190,20 +192,17 @@ export function startMuse(opts: AgentOptions): Adaptador {
         return
       }
       case 'turn/retryScheduled':
-        emit({
-          t: 'info',
-          text: `Muse no pudo hablar con el modelo; lo intenta otra vez (${p.nextAttempt} de ${p.maxAttempts}).`
-        })
+        emit({ t: 'info', ...aviso('museReintenta', p.nextAttempt, p.maxAttempts) })
         return
       case 'turn/completed':
         if (p.turnId !== turnoId && turnoId) return
         return terminar(
           p.terminal === 'completed',
           p.terminal === 'cancelled' || detenido
-            ? 'lo detuviste'
+            ? motivo('detenido')
             : p.terminal === 'completed'
               ? undefined
-              : errorDe(p.error?.message ?? p.reason, p.error?.kind)
+              : enPalabras(p.error?.message ?? p.reason ?? '', p.error?.kind)
         )
       case 'approval/requested': {
         // Con `allowAll` no pregunta; los subagentes y los flujos sí (T3 Code): se aceptan una vez.
@@ -225,6 +224,7 @@ export function startMuse(opts: AgentOptions): Adaptador {
           ?.request('userInput/cancel', {
             commandId: uuid7(),
             userInputId: p.userInputId,
+            // texto-fijo: lo lee el agente
             reason: 'Hermit no puede contestar formularios. Pregunta al usuario en un mensaje normal.'
           })
           .catch(() => {})
@@ -243,7 +243,7 @@ export function startMuse(opts: AgentOptions): Adaptador {
             t: 'turn_end',
             at: Date.now(),
             ok: false,
-            error: detenido ? 'lo detuviste' : (error?.message ?? 'Se cerró Muse Code.'),
+            ...(detenido ? motivo('detenido') : error ? errorDe(error) : motivo('seCerro', 'Muse Code')),
             caida: !detenido
           })
         }
@@ -331,6 +331,7 @@ export function startMuse(opts: AgentOptions): Adaptador {
         sessionId: sesion,
         input: partes(text, images),
         // Lo que enseña Muse en su lado: sin el bloque del estudio, el resumen de un relevo ni las rutas.
+        // texto-fijo: se le manda a Muse
         displayText: visto.trim() || 'Imagen',
         workspaceRoots: [raiz(opts.cwd)],
         ifBusy: 'queue',
@@ -338,7 +339,7 @@ export function startMuse(opts: AgentOptions): Adaptador {
       })
     } catch (e) {
       busy = true
-      terminar(false, errorDe(mensaje(e)))
+      terminar(false, enPalabras(mensaje(e), undefined, e))
     }
   }
 
@@ -349,7 +350,7 @@ export function startMuse(opts: AgentOptions): Adaptador {
         void mandar(conSkill(text, skill), images, visto)
       } catch (e) {
         busy = true
-        terminar(false, mensaje(e))
+        terminar(false, errorDe(e))
       }
     },
     // `turn/steer` lo mete en el turno, pero su protocolo no nos dice cuándo lo lee.
@@ -362,7 +363,7 @@ export function startMuse(opts: AgentOptions): Adaptador {
       void ready
         .then(() => rpc!.request('session/compact', { commandId: uuid7(), sessionId: sesion }))
         .then((r) => r?.status === 'noop' && terminar(true))
-        .catch((e) => terminar(false, mensaje(e)))
+        .catch((e) => terminar(false, errorDe(e)))
     },
     async interrupt() {
       detenido = true
@@ -382,15 +383,13 @@ export function startMuse(opts: AgentOptions): Adaptador {
   }
 }
 
-/** Los errores de Muse, en palabras de Hermit. */
-function errorDe(error = '', tipo?: string): string {
+/** Los errores de Muse, en palabras de Hermit. `e`: el que se atrapó, por si ya era de Hermit y trae su `clave`. */
+function enPalabras(error: string, tipo?: string, e?: unknown): Motivo {
   if (tipo === 'authRequired' || /not logged in|login required|unauthenticated/i.test(error))
-    return 'Conecta tu cuenta de Meta en Opciones → Muse Code.'
-  if (/quota|usage limit|\b429\b/i.test(error))
-    return 'Llegaste al límite de uso de Muse Code. Espera a que se reinicie.'
-  if (/lack access|does not exist/i.test(error))
-    return 'Tu cuenta de Meta no tiene ese modelo. Elige otro de Muse Code.'
-  return error || 'Muse Code falló.'
+    return motivo('museSinCuenta')
+  if (/quota|usage limit|\b429\b/i.test(error)) return motivo('museLimite')
+  if (/lack access|does not exist/i.test(error)) return motivo('museSinModelo')
+  return error ? (e ? errorDe(e) : { error }) : motivo('fallo', 'Muse Code')
 }
 
 interface ModeloMuse {

@@ -3,11 +3,19 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { CLAVES_TURNO } from '../shared/errores.ts'
+import { ponerIdioma } from '../shared/idioma.ts'
+import { PROVEEDORES } from '../shared/providers.ts'
+import type { AgentEvent } from '../shared/types.ts'
+import { errorLlano } from '../web/src/items.ts'
+import { en } from './textos/agentes/en.ts'
+import { es } from './textos/agentes/es.ts'
 
 // Las piezas van a una carpeta de prueba: `agentes.ts` la lee al importarse.
 const appdata = mkdtempSync(join(tmpdir(), 'hermit-agentes-'))
 process.env.APPDATA = appdata
-const { cabe, conAgente, descartarRoto, masNueva, rutaAgente, versionVisible } = await import('./agentes.ts')
+const { bajandoAgente, cabe, conAgente, descartarRoto, estadoAgente, masNueva, rutaAgente, versionVisible } =
+  await import('./agentes.ts')
 test.after(() => rmSync(appdata, { recursive: true, force: true }))
 
 // Grok no viene en la app: solo se busca en lo bajado.
@@ -108,4 +116,49 @@ test('el mensaje entero y lo que escribió el usuario (`visto`) llegan al agente
     ['steer', '<estudio>…</estudio>\n\ny sin música', undefined, 'y sin música']
   ])
   rmSync(join(dir, 'muse'), { recursive: true, force: true })
+})
+
+test('una descarga que falla acaba el turno con su clave, y Opciones la dice en el idioma de ahora', async (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 503 }))
+  const eventos: AgentEvent[] = []
+  await new Promise<void>((listo) => {
+    const opts = { onEvent: (e: AgentEvent) => eventos.push(e), onExit: listo }
+    const run = conAgente('muse', opts as unknown as Parameters<typeof conAgente>[1], () => assert.fail('no arranca'))
+    run.send('hola')
+    assert.equal(bajandoAgente(), 'Se está descargando Muse Code. Espera a que termine.')
+  })
+  const [aviso, fin] = eventos as [Extract<AgentEvent, { t: 'info' }>, Extract<AgentEvent, { t: 'turn_end' }>]
+  assert.deepEqual(aviso, {
+    t: 'info',
+    text: 'Descargando Muse Code (420 MB). Solo pasa la primera vez.',
+    clave: 'agentes.descargando',
+    datos: ['Muse Code', '420 MB']
+  })
+  assert.equal(fin.error, 'No se pudo descargar Muse Code: Meta respondió 503 al pedir su instalador.')
+  assert.equal(fin.clave, 'agentes.sinBajar')
+  assert.equal(estadoAgente('muse').error, fin.error)
+  // También el motivo de dentro.
+  ponerIdioma('en')
+  assert.equal(
+    estadoAgente('muse').error,
+    'Muse Code couldn’t be downloaded: Meta responded with 503 when asked for its installer.'
+  )
+})
+
+test('un error de Hermit sale en el chat con el mismo título en los dos idiomas', () => {
+  // Las de `CLAVES_TURNO` las reconoce el chat por su clave; las demás, por sus palabras.
+  const suyas = Object.values(CLAVES_TURNO).map((c) => c.replace('agentes.', ''))
+  // Estas no acaban un turno: avisan de que el agente lo intenta otra vez.
+  const avisos = ['opencodeSinUsoGratis', 'opencodeSaturado', 'piSaturado']
+  const decir = (x: unknown) => (typeof x === 'function' ? x(...Array(x.length).fill('x')) : x) as string
+  for (const [clave, texto] of Object.entries(es)) {
+    if (suyas.includes(clave) || avisos.includes(clave)) continue
+    for (const p of PROVEEDORES)
+      assert.equal(
+        errorLlano(decir(en[clave as keyof typeof en]), false, p).titulo,
+        errorLlano(decir(texto), false, p).titulo,
+        clave
+      )
+  }
 })

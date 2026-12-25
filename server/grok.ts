@@ -6,6 +6,7 @@ import { startAcp, type SaborAcp } from './acp.ts'
 import { rutaAgente } from './agentes.ts'
 import { cuentaConVentana } from './cuenta-ventana.ts'
 import { RpcLineas } from './rpc-lineas.ts'
+import { fallaAgente } from './textos/agentes/decir.ts'
 
 /**
  * Grok, el agente de xAI (`@xai-official/grok`), por ACP (`server/acp.ts`), como en T3 Code. Trabaja con la cuenta de
@@ -21,12 +22,12 @@ const SABOR: SaborAcp = {
   prefijo: 'grok',
   lanzar() {
     const exe = rutaAgente('grok')
-    if (!exe) throw new Error('Grok aún no está descargado.')
+    if (!exe) throw fallaAgente('sinDescargar', 'Grok')
     return { command: exe, args: ['agent', '--always-approve', 'stdio'], env: entorno() }
   },
   // Ctrl+C: que lo que termine de fondo no lo despierte hasta el siguiente mensaje.
   cancelarMeta: { cancelTrigger: 'ctrl_c' },
-  sinCuenta: 'Conecta tu cuenta de Grok en Opciones.'
+  sinCuenta: () => fallaAgente('conectaCuenta', 'Grok')
 }
 
 export const startGrok = (opts: AgentOptions): Adaptador => startAcp(SABOR, opts)

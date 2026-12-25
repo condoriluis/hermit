@@ -1,25 +1,23 @@
 import type { CuentaClaude, LimitesClaude } from '../shared/types.ts'
-import { mensaje } from '../shared/errores.ts'
+import { errorDe } from '../shared/errores.ts'
 import { conLlave, llaveDe, llaveEnUso } from './acceso.ts'
 import { asegurarAgente, rutaAgente } from './agentes.ts'
 import { CodexRpc } from './codex-rpc.ts'
 import { ventanasCodex, type LimitesCodexRpc } from './limites-codex.ts'
+import { ahora, type Motivo, motivo } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /** La cuenta se autoriza y renueva en Codex; Hermit solo ve su correo, plan y enlace de inicio de sesión. */
 let rpc: CodexRpc | undefined
 let login: { id: string; url: string } | undefined
-let fallo: string | undefined
+let fallo: Motivo | undefined
 let reloj: ReturnType<typeof setTimeout> | undefined
 let lectura: Promise<CuentaClaude> | undefined
 let limites: { leido: number; valor: Promise<LimitesClaude> } | undefined
 let leyendoLimites = 0
 
 export const conectandoCodex = () =>
-  login
-    ? 'Se está conectando la cuenta de ChatGPT. Termina de autorizarla primero.'
-    : leyendoLimites
-      ? 'Se están leyendo los límites de Codex.'
-      : null
+  login ? textos('agentes').conectando('ChatGPT') : leyendoLimites ? textos('agentes').leyendoLimitesCodex : null
 
 function cliente() {
   clearTimeout(reloj)
@@ -31,13 +29,13 @@ function cliente() {
         if (p.loginId !== login?.id) return
         login = undefined
         limites = undefined
-        fallo = p.success ? undefined : (p.error ?? 'No se pudo conectar la cuenta de ChatGPT.')
+        fallo = p.success ? undefined : p.error ? { error: p.error } : motivo('chatgptSinConectar')
         descansar()
       },
       (error) => {
         if (rpc !== nuevo) return
         rpc = undefined
-        if (login) fallo = error?.message ?? 'Se cerró el inicio de sesión. Vuelve a intentarlo.'
+        if (login) fallo = error ? errorDe(error) : motivo('chatgptSeCerro')
         login = undefined
       }
     )
@@ -69,11 +67,11 @@ export function cuentaCodex(): Promise<CuentaClaude> {
         quien: r.account?.email,
         plan: r.account?.planType,
         conectando: login && { url: login.url },
-        error: fallo,
+        ...ahora(fallo),
         llave: llaveDe('codex')
       }
     } catch (error) {
-      return { conectada: false, error: mensaje(error) }
+      return { conectada: false, ...errorDe(error) }
     } finally {
       lectura = undefined
       descansar()

@@ -1,7 +1,9 @@
 import type { CuentaClaude, LimitesClaude } from '../shared/types.ts'
-import { mensaje } from '../shared/errores.ts'
+import { errorDe } from '../shared/errores.ts'
 import { asegurarAgente, rutaAgente } from './agentes.ts'
 import { CONSOLA, conexion, soltarConexion } from './opencode.ts'
+import { ahora, fallaAgente, type Motivo, motivo } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * La cuenta de OpenCode con la que trabaja Hermit: sin ella no hay OpenCode (sin cuenta, el uso gratis es de toda la
@@ -17,14 +19,13 @@ const SERVIDOR = 'https://opencode.ai/console'
 
 /** El inicio de sesión que espera al navegador. */
 let intento: { id: string; url: string; codigo?: string; soltar(): void } | undefined
-let fallo: string | undefined
+let fallo: Motivo | undefined
 let iniciando: Promise<Cuenta> | undefined
 
 /** `cambio`: la cuenta se conectó en esta lectura, y hay que volver a pedir los modelos. */
 type Cuenta = CuentaClaude & { cambio?: boolean }
 
-export const conectandoOpenCode = () =>
-  intento || iniciando ? 'Se está conectando la cuenta de OpenCode. Termina de autorizarla primero.' : null
+export const conectandoOpenCode = () => (intento || iniciando ? textos('agentes').conectando('OpenCode') : null)
 
 /** Las lecturas simultáneas comparten un viaje: cada una abriría (o despertaría) el `opencode serve` para lo mismo. */
 let lectura: Promise<Cuenta> | undefined
@@ -55,9 +56,9 @@ async function leer(): Promise<Cuenta> {
         cambio = estado?.status === 'complete'
         fallo =
           estado?.status === 'failed'
-            ? estado.message
+            ? { error: estado.message }
             : estado?.status === 'expired' || !estado
-              ? 'El código venció antes de autorizarlo. Vuelve a conectar.'
+              ? motivo('codigoVencido')
               : undefined
       }
     }
@@ -79,13 +80,13 @@ async function leer(): Promise<Cuenta> {
       conectada: !!activa,
       quien: activa && quien(activa),
       conectando: intento && { url: intento.url, codigo: intento.codigo },
-      error: fallo,
+      ...ahora(fallo),
       cuentas: cuentas.map((c) => ({ id: c.id, quien: quien(c), activa: c.active })),
       uso,
       cambio
     }
   } catch (error) {
-    return { conectada: false, error: mensaje(error) }
+    return { conectada: false, ...errorDe(error) }
   } finally {
     if (s) soltarConexion(s)
   }
@@ -112,8 +113,7 @@ async function iniciarCuenta(): Promise<Cuenta> {
     for (const fin = Date.now() + 15_000; ; await new Promise((r) => setTimeout(r, 250))) {
       const i = await client.integration.get({ integrationID: CONSOLA }).catch(() => null)
       if (i?.data.methods.some((m) => 'id' in m && m.id === 'device')) break
-      if (Date.now() > fin)
-        throw new Error('OpenCode no ofrece conectar la cuenta ahora. Intenta otra vez en un momento.')
+      if (Date.now() > fin) throw fallaAgente('opencodeNoConecta')
     }
     const r = await client.integration.oauth.connect({
       integrationID: CONSOLA,
@@ -198,11 +198,30 @@ export function limitesOpenCode(): Promise<LimitesClaude> {
           if (!go) return { ventanas: [] }
           // `resetsAt` llega en segundos o en milisegundos según la versión.
           const fecha = (n: number) => new Date(n < 1e12 ? n * 1000 : n).toISOString()
+          // El nombre se lee cada vez: la lectura vale un minuto, y en medio puede cambiar el idioma.
           return {
             ventanas: [
-              { nombre: 'Sesión de 5 horas', uso: go.rolling.percent, reinicia: fecha(go.rolling.resetsAt) },
-              { nombre: 'Semana', uso: go.weekly.percent, reinicia: fecha(go.weekly.resetsAt) },
-              { nombre: 'Mes', uso: go.monthly.percent, reinicia: fecha(go.monthly.resetsAt) }
+              {
+                get nombre() {
+                  return textos('agentes').sesion5Horas
+                },
+                uso: go.rolling.percent,
+                reinicia: fecha(go.rolling.resetsAt)
+              },
+              {
+                get nombre() {
+                  return textos('agentes').semana
+                },
+                uso: go.weekly.percent,
+                reinicia: fecha(go.weekly.resetsAt)
+              },
+              {
+                get nombre() {
+                  return textos('agentes').mes
+                },
+                uso: go.monthly.percent,
+                reinicia: fecha(go.monthly.resetsAt)
+              }
             ]
           }
         } finally {

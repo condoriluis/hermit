@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
-import test from 'node:test'
+import test, { afterEach } from 'node:test'
+import { CLAVES_TURNO } from '../shared/errores.ts'
+import { ponerIdioma } from '../shared/idioma.ts'
 import type { AgentEvent } from '../shared/types.ts'
 import { startCodex } from './codex.ts'
 import { buildTimeline } from '../web/src/items.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 /** Prueba el protocolo y las carreras entre turnos, sin gastar el plan ni tocar las credenciales del usuario. */
 function preparar(resume?: string, precio: Parameters<typeof startCodex>[2] = () => undefined, cuenta = 'chatgpt') {
@@ -474,4 +478,22 @@ test('con el protocolo de ahora, cada subagente es una fila con su trabajo, su e
   assert.deepEqual([fin.costUsd, fin.tokens?.input], [130, 130])
   assert.equal(h.events.filter((e) => e.t === 'context').length, 1)
   h.run.close()
+})
+
+test('lo que dice Hermit al acabar un turno lleva su clave, en el idioma de la app', async () => {
+  ponerIdioma('en')
+  const h = preparar()
+  h.run.send('Hola', undefined, [])
+  await setImmediate()
+  await setImmediate()
+  await h.run.interrupt()
+  const detenido = h.events.at(-1) as Extract<AgentEvent, { t: 'turn_end' }>
+  assert.deepEqual([detenido.t, detenido.error, detenido.clave], ['turn_end', 'you stopped it', CLAVES_TURNO.detenido])
+
+  const sin = preparar(undefined, undefined, '')
+  sin.run.send('Hola', undefined, [])
+  for (let i = 0; i < 5; i++) await setImmediate()
+  const fin = sin.events.find((e) => e.t === 'turn_end') as Extract<AgentEvent, { t: 'turn_end' }>
+  assert.equal(fin.clave, 'agentes.codexSinCuenta')
+  assert.equal(fin.error, 'Connect your ChatGPT account in Settings → Agents → Codex, or use an API key.')
 })

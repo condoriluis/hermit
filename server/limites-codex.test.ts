@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { afterEach } from 'node:test'
+import { ponerIdioma } from '../shared/idioma.ts'
 import { ventanasCodex } from './limites-codex.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 test('Codex conserva el porcentaje usado y convierte segundos a fecha ISO', () => {
   const r = ventanasCodex({
@@ -59,4 +62,18 @@ test('no inventa límites ausentes ni fechas inválidas, y acota porcentajes', (
       [100, undefined]
     ]
   )
+})
+
+test('los nombres siguen al idioma de la app, también los de una lectura que ya se hizo', () => {
+  const ventana = (windowDurationMins: number) => ({ usedPercent: 1, windowDurationMins })
+  const r = ventanasCodex({
+    rateLimitsByLimitId: {
+      codex: { primary: ventana(300), secondary: ventana(43200) },
+      a: { limitName: 'Spark', primary: ventana(120), secondary: ventana(10080) }
+    }
+  })
+  const nombres = () => JSON.parse(JSON.stringify(r)).ventanas.map((v: { nombre: string }) => v.nombre)
+  assert.deepEqual(nombres(), ['Sesión de 5 horas', 'Mes', 'Sesión de 2 horas · Spark', 'Semana · Spark'])
+  ponerIdioma('en')
+  assert.deepEqual(nombres(), ['5-hour session', 'Month', '2-hour session · Spark', 'Week · Spark'])
 })

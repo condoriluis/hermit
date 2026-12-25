@@ -1,10 +1,13 @@
 import type { Proveedor } from '../shared/providers.ts'
 import { NOMBRE_AGENTE } from '../shared/providers.ts'
+import { errorDe } from '../shared/errores.ts'
 import type { CuentaClaude } from '../shared/types.ts'
 import { execFile } from 'node:child_process'
 import { entornoSinLlaves } from './acceso.ts'
 import { asegurarAgente, rutaAgente } from './agentes.ts'
 import { enVentana } from './cuenta.ts'
+import { ahora, type Motivo, motivo } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * La cuenta de un agente que inicia sesión en su propio programa (`grok login`, `muse login`, `/login` de Pi), como la de
@@ -25,15 +28,15 @@ export function cuentaConVentana(
   }
 ) {
   let login = false
-  let fallo = ''
+  let fallo: Motivo | undefined
   let conocida: CuentaClaude | null = null
 
   async function cuenta(fresco = false): Promise<CuentaClaude> {
     // Sin el programa no hay sesión: mirarla no lo baja; conectarla, sí.
-    if (!rutaAgente(p)) return { conectada: false, conectando: login ? {} : undefined, error: fallo || undefined }
-    if (conocida && !fresco && !login) return conocida
+    if (!rutaAgente(p)) return { conectada: false, conectando: login ? {} : undefined, ...ahora(fallo) }
+    if (conocida && !fresco && !login) return { ...conocida, ...ahora(fallo) }
     const s = await o.estado().catch((): Estado => ({ conectada: false }))
-    const c: CuentaClaude = { ...s, conectando: login ? {} : undefined, error: fallo || undefined }
+    const c: CuentaClaude = { ...s, conectando: login ? {} : undefined, ...ahora(fallo) }
     conocida = s.conectada && !login ? c : null
     return c
   }
@@ -41,7 +44,7 @@ export function cuentaConVentana(
   function conectar(): Promise<CuentaClaude> {
     if (!login) {
       login = true
-      fallo = ''
+      fallo = undefined
       conocida = null
       void asegurarAgente(p)
         .then((exe) => {
@@ -50,10 +53,9 @@ export function cuentaConVentana(
         })
         .then(
           async () => {
-            if (!(await o.estado().catch(() => ({ conectada: false }))).conectada)
-              fallo = 'No se terminó de iniciar sesión. Vuelve a intentarlo.'
+            if (!(await o.estado().catch(() => ({ conectada: false }))).conectada) fallo = motivo('sinIniciarSesion')
           },
-          (e: Error) => (fallo = e.message)
+          (e: Error) => (fallo = errorDe(e))
         )
         .finally(() => (login = false))
     }
@@ -84,7 +86,6 @@ export function cuentaConVentana(
     cuenta,
     conectar,
     ...(salir ? { salir } : {}),
-    conectando: () =>
-      login ? `Se está conectando la cuenta de ${NOMBRE_AGENTE[p]}. Termina de autorizarla primero.` : null
+    conectando: () => (login ? textos('agentes').conectando(NOMBRE_AGENTE[p]) : null)
   }
 }

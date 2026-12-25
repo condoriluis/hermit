@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url'
 import type { Proveedor } from '../shared/providers.ts'
 import type { LlaveAgente } from '../shared/types.ts'
 import { guardar } from './disco.ts'
+import { fallaAgente } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * Cómo paga cada agente: con su cuenta (la suscripción de Claude o de ChatGPT) o con una llave de API, que se cobra por
@@ -132,7 +134,7 @@ export function llaveDe(p: Proveedor): LlaveAgente | undefined {
 /** Cómo se dice la cuenta cuando se paga con la llave. */
 export const conLlave = (p: Proveedor) => ({
   conectada: true,
-  quien: `Llave de API …${datos[p]!.llave!.slice(-4)}`,
+  quien: textos('agentes').llaveDeApi(datos[p]!.llave!.slice(-4)),
   llave: llaveDe(p)
 })
 
@@ -168,7 +170,7 @@ export type CodexLlave = NonNullable<ReturnType<typeof codexConLlave>>
  */
 export async function cambiarAcceso(p: Proveedor, api: boolean, llave?: string | null) {
   const nueva = llave === undefined ? datos[p]?.llave : llave?.trim() || undefined
-  if (api && !nueva) throw new Error('Pega primero tu llave de API.')
+  if (api && !nueva) throw fallaAgente('pegaLlave')
   if (llave && nueva) await probar(p, nueva)
   datos = { ...datos, [p]: { ...(nueva ? { llave: nueva, api } : {}), prestar: datos[p]?.prestar } }
   escribir()
@@ -193,6 +195,6 @@ async function probar(p: Proveedor, llave: string) {
   const marca = p === 'claude' ? 'Anthropic' : p === 'deepseek' ? 'DeepSeek' : p === 'gemini' ? 'Google' : 'OpenAI'
   // Google contesta 400 a una llave que no vale.
   if (res.status === 401 || res.status === 403 || (p === 'gemini' && res.status === 400))
-    throw new Error(`${marca} no aceptó esa llave. Revísala y vuelve a pegarla.`)
-  throw new Error(`${marca} respondió ${res.status}. Vuelve a intentarlo en un momento.`)
+    throw fallaAgente('llaveRechazada', marca)
+  throw fallaAgente('llaveSinProbar', marca, res.status)
 }

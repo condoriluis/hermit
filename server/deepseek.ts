@@ -1,5 +1,8 @@
+import { alCambiarIdioma } from '../shared/idioma.ts'
 import type { CuentaClaude, Model } from '../shared/types.ts'
 import { llaveDe, llaveGuardada } from './acceso.ts'
+import { fallaAgente } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * DeepSeek con el mismo Claude Code de Hermit: DeepSeek tiene una API compatible con la de Anthropic
@@ -25,7 +28,7 @@ export const modeloDeepSeek = (model: string) => model.replace(/^deepseek:/, '')
  */
 export function entornoDeepSeek(model: string, effort?: string): Record<string, string> {
   const llave = llaveGuardada('deepseek')
-  if (!llave) throw new Error(SIN_LLAVE)
+  if (!llave) throw fallaAgente('deepseekSinLlave')
   const { ANTHROPIC_API_KEY: _, CLAUDE_CODE_OAUTH_TOKEN: __, ...env } = process.env as Record<string, string>
   const elegido = `${modeloDeepSeek(model)}[1m]`
   return {
@@ -41,7 +44,9 @@ export function entornoDeepSeek(model: string, effort?: string): Record<string, 
   }
 }
 
-export const SIN_LLAVE = 'Pega tu llave de API de DeepSeek en Opciones.'
+/** Para quien solo lee el texto (`redactar.ts`, `comunidad.ts`): sigue al idioma de la app. */
+export let SIN_LLAVE = textos('agentes').deepseekSinLlave
+alCambiarIdioma(() => (SIN_LLAVE = textos('agentes').deepseekSinLlave))
 
 /**
  * Dólares por millón de tokens en hora valle, de api-docs.deepseek.com/quick_start/pricing (29-oct-2026): entrada en caché,
@@ -115,7 +120,9 @@ export async function cuentaDeepSeek(): Promise<CuentaClaude> {
   const saldo = await saldoDeepSeek(llave).catch(() => undefined)
   return {
     conectada: true,
-    quien: `Llave de API …${llave.slice(-4)}${saldo ? ` · saldo ${saldo}` : ''}`,
+    quien: saldo
+      ? textos('agentes').llaveDeApiConSaldo(llave.slice(-4), saldo)
+      : textos('agentes').llaveDeApi(llave.slice(-4)),
     llave: llaveDe('deepseek'),
     uso: SALDO_DEEPSEEK
   }

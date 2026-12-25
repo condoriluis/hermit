@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { setImmediate } from 'node:timers/promises'
-import test from 'node:test'
+import test, { afterEach } from 'node:test'
+import { CLAVES_TURNO } from '../shared/errores.ts'
+import { ponerIdioma } from '../shared/idioma.ts'
 import type { AgentEvent } from '../shared/types.ts'
 import { startOpenCode } from './opencode.ts'
+import { enIdioma } from './textos/index.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 /**
  * Como en T3 Code, el adaptador se prueba con lo que de verdad manda OpenCode: `opencode.grabacion.json` es un turno de
@@ -183,6 +188,7 @@ test('detenerlo acaba el turno con «lo detuviste», y si se cae OpenCode el tur
   assert.ok(h.pedidos.some((p) => p.metodo === 'session.interrupt'))
   h.oir({ type: 'session.execution.interrupted', data: { sessionID: SESION, reason: 'user' } })
   assert.deepEqual((h.events.at(-1) as any).error, 'lo detuviste')
+  assert.equal((h.events.at(-1) as any).clave, CLAVES_TURNO.detenido)
 
   h.run.send('Otra vez', undefined, [])
   await setImmediate()
@@ -251,4 +257,57 @@ test('sin cuenta de OpenCode no se manda nada: el turno acaba pidiendo conectarl
   const fin = h.events.at(-1) as Extract<AgentEvent, { t: 'turn_end' }>
   assert.equal(fin.t, 'turn_end')
   assert.match(fin.error ?? '', /^Conecta tu cuenta de OpenCode/)
+  assert.equal(fin.clave, CLAVES_TURNO.sinCuentaOpenCode)
+})
+
+test('un turno que llega a un límite acaba con su clave, y se dice en el idioma de la app', async () => {
+  const limites = [
+    [
+      'Too Many Requests',
+      CLAVES_TURNO.modeloSaturado,
+      /^El modelo gratis llegó a su límite/,
+      /^The free model has reached/
+    ],
+    ['Free usage limit reached.', CLAVES_TURNO.sinUsoGratis, /^Se acabó tu uso gratis/, /^You’ve used up your free/]
+  ] as const
+  for (const idioma of ['es-419', 'en'] as const)
+    for (const [message, clave, es, en] of limites) {
+      ponerIdioma(idioma)
+      const h = preparar()
+      h.run.send('Hola', undefined, [])
+      await setImmediate()
+      await setImmediate()
+      h.oir({ type: 'session.execution.failed', data: { sessionID: SESION, error: { status: 429, message } } })
+      const fin = h.events.at(-1) as Extract<AgentEvent, { t: 'turn_end' }>
+      assert.equal(fin.clave, clave)
+      assert.match(fin.error ?? '', idioma === 'en' ? en : es)
+      // Guardado en un idioma, se lee en el otro.
+      ponerIdioma(idioma === 'en' ? 'es-419' : 'en')
+      assert.match(enIdioma(fin.error!, fin), idioma === 'en' ? es : en)
+    }
+})
+
+test('lo que dice el proveedor se queda como llegó, sin clave', async () => {
+  ponerIdioma('en')
+  const h = preparar()
+  h.run.send('Hola', undefined, [])
+  await setImmediate()
+  await setImmediate()
+  h.oir({ type: 'session.execution.failed', data: { sessionID: SESION, error: { message: 'Bad gateway' } } })
+  const fin = h.events.at(-1) as Extract<AgentEvent, { t: 'turn_end' }>
+  assert.deepEqual([fin.error, fin.clave, fin.datos], ['Bad gateway', undefined, undefined])
+})
+
+test('el aviso de que lo intenta otra vez dice la hora como se escribe en cada idioma', async () => {
+  const h = preparar()
+  h.run.send('Hola', undefined, [])
+  await setImmediate()
+  await setImmediate()
+  const at = new Date(2026, 10, 9, 14, 5, 3).getTime()
+  h.oir({ type: 'session.retry.scheduled', data: { sessionID: SESION, at, error: { status: 429, message: '' } } })
+  const aviso = h.events.at(-1) as Extract<AgentEvent, { t: 'info' }>
+  assert.equal(aviso.text, 'El modelo gratis está saturado; vuelve a intentarlo 14:05:03.')
+  ponerIdioma('en')
+  // Entre la hora y PM, el espacio puede ser uno estrecho.
+  assert.match(enIdioma(aviso.text, aviso), /^The free model is overloaded; it tries again at 02:05:03\sPM\.$/)
 })

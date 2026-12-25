@@ -1,5 +1,5 @@
 import { execFile, type ExecFileException } from 'node:child_process'
-import { mensaje } from '../shared/errores.ts'
+import { errorDe, mensaje } from '../shared/errores.ts'
 import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join, resolve } from 'node:path'
@@ -9,6 +9,8 @@ import { programaDe, type Programa, type Proveedor } from '../shared/providers.t
 import type { AgentesAlDia, EstadoAgente } from '../shared/types.ts'
 import type { AgentOptions, AgentRun } from './agent.ts'
 import { correr } from './comando.ts'
+import { ahora, aviso, fallaAgente, type Motivo, motivo } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * El programa de cada agente (Claude Code, Codex, OpenCode, Grok…) pesa entre 40 y 460 MB, y casi nadie usa todos: no
@@ -158,7 +160,7 @@ const AGENTES: Record<Programa, Agente> = {
     async instalar(dir) {
       await npm(dir, `@xai-official/grok-${plataforma}@${this.version}`)
       const exe = join(dir, GROK)
-      if (!existsSync(`${exe}.br`)) throw new Error(`Grok no trae un programa para esta computadora (${plataforma}).`)
+      if (!existsSync(`${exe}.br`)) throw fallaAgente('sinPrograma', 'Grok', plataforma)
       writeFileSync(exe, brotliDecompressSync(readFileSync(`${exe}.br`)))
       if (!WINDOWS) chmodSync(exe, 0o755)
       rmSync(`${exe}.br`)
@@ -203,7 +205,7 @@ const AGENTES: Record<Programa, Agente> = {
       mkdirSync(dir, { recursive: true })
       const env = { MUSE_INSTALL_DIR: dir, MUSE_NO_MODIFY_PATH: '1' }
       const res = await fetch(WINDOWS ? 'https://dev.meta.ai/install.ps1' : 'https://dev.meta.ai/install.sh')
-      if (!res.ok) throw new Error(`Meta respondió ${res.status} al pedir su instalador.`)
+      if (!res.ok) throw fallaAgente('metaRespondio', res.status)
       const guion = join(dir, WINDOWS ? 'instalar.ps1' : 'instalar.sh')
       writeFileSync(guion, await res.text())
       await correr(
@@ -229,12 +231,12 @@ const AGENTES: Record<Programa, Agente> = {
     version: '1.4.1',
     async instalar(dir) {
       const a = ANTIGRAVITY[plataforma]
-      if (!a) throw new Error(`Antigravity no trae un programa para esta computadora (${plataforma}).`)
+      if (!a) throw fallaAgente('sinPrograma', 'Antigravity', plataforma)
       const res = await fetch(`https://dl.google.com/agy-extensions/releases/${a.url}`)
-      if (!res.ok) throw new Error(`Google respondió ${res.status} al pedir Antigravity.`)
+      if (!res.ok) throw fallaAgente('googleRespondio', res.status)
       const zip = Buffer.from(await res.arrayBuffer())
       if (createHash('sha256').update(zip).digest('hex') !== a.sha256)
-        throw new Error('El archivo de Antigravity no es el que publica Google. Vuelve a intentarlo.')
+        throw fallaAgente('archivoAjeno', 'Antigravity', 'Google')
       const archivo = join(dir, 'antigravity.zip')
       writeFileSync(archivo, zip)
       // El `tar` de Windows y el de Mac abren zips; el de Linux (y el de Git, si va antes en el PATH), no.
@@ -257,17 +259,17 @@ const AGENTES: Record<Programa, Agente> = {
     // (/cli/<versión>/manifest.json) los quitan del CDN y devuelven 403.
     async instalar(dir) {
       const triple = DEVIN_PLATAFORMA[plataforma]
-      if (!triple) throw new Error(`Devin no trae un programa para esta computadora (${plataforma}).`)
+      if (!triple) throw fallaAgente('sinPrograma', 'Devin', plataforma)
       const res = await fetch('https://static.devin.ai/cli/current/manifest.json')
-      if (!res.ok) throw new Error(`Devin respondió ${res.status} al pedir su manifiesto.`)
+      if (!res.ok) throw fallaAgente('devinSinManifiesto', res.status)
       const manifiesto = await res.json()
       const info = manifiesto?.platforms?.[triple]
-      if (!info?.url || !info?.sha256) throw new Error(`El manifiesto de Devin no trae paquete para ${triple}.`)
+      if (!info?.url || !info?.sha256) throw fallaAgente('devinSinPaquete', triple)
       const paquete = await fetch(info.url)
-      if (!paquete.ok) throw new Error(`Devin respondió ${paquete.status} al pedir su programa.`)
+      if (!paquete.ok) throw fallaAgente('devinRespondio', paquete.status)
       const blob = Buffer.from(await paquete.arrayBuffer())
       if (createHash('sha256').update(blob).digest('hex') !== info.sha256)
-        throw new Error('El archivo de Devin no es el que publica Cognition. Vuelve a intentarlo.')
+        throw fallaAgente('archivoAjeno', 'Devin', 'Cognition')
       const archivo = join(dir, info.url.endsWith('.zip') ? 'devin.zip' : 'devin.tar.gz')
       writeFileSync(archivo, blob)
       mkdirSync(dir, { recursive: true })
@@ -406,10 +408,17 @@ export function caminoDeAgentes() {
 caminoDeAgentes()
 
 const instalando = new Map<Programa, Promise<string>>()
-const errores = new Map<Programa, string>()
+/** Por qué no se pudo bajar cada uno. */
+const errores = new Map<Programa, Motivo>()
 /** Lo que se hace cada vez que un agente termina de bajarse, lo haya pedido quien sea: pedir su catálogo de modelos. */
 const alBajarse: (() => void)[] = []
 export const alBajarAgente = (fn: () => void) => void alBajarse.push(fn)
+
+/** Lo que falló al bajar uno, en el idioma de ahora, también su motivo. */
+function noSeBajo(p: Programa): Partial<Motivo> {
+  const porque = ahora(errores.get(p)).error
+  return porque === undefined ? { error: undefined } : motivo('sinBajar', AGENTES[p].nombre, porque)
+}
 
 export function estadoAgente(p: Proveedor): EstadoAgente {
   const g = programaDe(p)
@@ -417,7 +426,7 @@ export function estadoAgente(p: Proveedor): EstadoAgente {
     nombre: AGENTES[g].nombre,
     instalado: !!rutaAgente(g),
     instalando: instalando.has(g),
-    error: errores.get(g),
+    ...noSeBajo(g),
     pesa: AGENTES[g].pesa
   }
 }
@@ -438,9 +447,8 @@ export const estadoAgentes = () =>
 /** Qué agente se está bajando o actualizando: reiniciar el servidor cortaría la descarga. */
 export const bajandoAgente = () => {
   const p = [...instalando.keys()][0]
-  return p
-    ? `Se está descargando ${AGENTES[p].nombre}. Espera a que termine.`
-    : actualizando && `${actualizando} Espera a que termine.`
+  const t = textos('agentes')
+  return p ? t.descargandoEspera(AGENTES[p].nombre) : actualizando && t.actualizandoEspera(actualizando)
 }
 
 /**
@@ -472,7 +480,7 @@ export function asegurarAgente(proveedor: Proveedor): Promise<string> {
       exe = buscar(p)
       if (exe) await arranca(exe)
     }
-    if (!exe) throw new Error(`${a.nombre} no trae un programa para esta computadora (${plataforma}).`)
+    if (!exe) throw fallaAgente('sinPrograma', a.nombre, plataforma)
     if (p === 'codex') caminoDeAgentes()
     return exe
   })()
@@ -484,7 +492,7 @@ export function asegurarAgente(proveedor: Proveedor): Promise<string> {
     },
     (e) => {
       instalando.delete(p)
-      errores.set(p, `No se pudo descargar ${a.nombre}: ${mensaje(e)}`)
+      errores.set(p, errorDe(e))
     }
   )
   return descarga
@@ -510,8 +518,10 @@ const CADA_HORA = 60 * 60_000
 
 type Publicada = { version: string; claudeCodeVersion?: string }
 let publicadas: { t: number; de: Promise<Partial<Record<Programa, Publicada>>> } | undefined
+/** El nombre del que se está actualizando. */
 let actualizando: string | null = null
-let errorAlDia: string | undefined
+/** Los que no se pudieron actualizar la última vez, y por qué. */
+let sinActualizar: { nombre: string; porque: Motivo }[] = []
 
 function preguntarANpm() {
   if (publicadas && Date.now() - publicadas.t < CADA_HORA) return publicadas.de
@@ -572,7 +582,12 @@ export async function agentesAlDia(): Promise<AgentesAlDia> {
       pesa: AGENTES[p].pesa
     })
   }
-  return { nuevos, actualizando: actualizando ?? undefined, error: errorAlDia }
+  const cuales = sinActualizar.map((x) => `${x.nombre}: ${ahora(x.porque).error}`).join('; ')
+  return {
+    nuevos,
+    actualizando: actualizando ? textos('agentes').actualizando(actualizando) : undefined,
+    ...(cuales ? motivo('sinActualizar', cuales) : { error: undefined })
+  }
 }
 
 /** Baja la versión nueva de cada agente que la tiene, de uno en uno. No espera: `agentesAlDia` dice cómo va. */
@@ -580,21 +595,21 @@ export async function actualizarAgentes(): Promise<AgentesAlDia> {
   if (actualizando) return agentesAlDia()
   const { nuevos } = await agentesAlDia()
   if (!nuevos.length) return agentesAlDia()
-  errorAlDia = undefined
-  actualizando = `Actualizando ${nuevos[0].nombre}…`
+  sinActualizar = []
+  actualizando = nuevos[0].nombre
   void (async () => {
     const de = await preguntarANpm()
-    const fallos: string[] = []
+    const fallos: typeof sinActualizar = []
     for (const { id, nombre } of nuevos) {
-      actualizando = `Actualizando ${nombre}…`
+      actualizando = nombre
       try {
         await bajarVersion(id as Programa, de[id as Programa]!)
       } catch (e) {
-        fallos.push(`${nombre}: ${mensaje(e)}`)
+        fallos.push({ nombre, porque: errorDe(e) })
       }
     }
     actualizando = null
-    if (fallos.length) errorAlDia = `No se pudo actualizar ${fallos.join('; ')}`
+    sinActualizar = fallos
     for (const fn of alBajarse) fn()
   })()
   return agentesAlDia()
@@ -613,10 +628,9 @@ async function bajarVersion(p: Programa, n: Publicada) {
       rmSync(join(dir, 'node_modules', OPENCODE), { recursive: true, force: true })
       await npm(dir, AGENTES[p].paquete!(n.version).replace(OPENCODE, `${OPENCODE}-baseline`))
       exe = AGENTES[p].exe(dir)
-      if (!exe || !existsSync(exe) || !(await arranca(exe)))
-        throw new Error('la versión nueva no arranca en esta computadora')
+      if (!exe || !existsSync(exe) || !(await arranca(exe))) throw fallaAgente('versionNoArranca')
     }
-    if (!exe || !existsSync(exe)) throw new Error(`no trae un programa para esta computadora (${plataforma})`)
+    if (!exe || !existsSync(exe)) throw fallaAgente('versionSinPrograma', plataforma)
     writeFileSync(join(dir, MOSTRAR), n.claudeCodeVersion ?? n.version)
     rmSync(join(dir, BAJANDO))
   } catch (e) {
@@ -664,10 +678,8 @@ export function conAgente(p: Proveedor, opts: AgentOptions, arrancar: (opts: Age
   let turno = false
   const pendientes: ((r: AgentRun) => void)[] = []
   const cuando = (f: (r: AgentRun) => void) => (run ? f(run) : pendientes.push(f))
-  opts.onEvent({
-    t: 'info',
-    text: `Descargando ${AGENTES[programaDe(p)].nombre} (${AGENTES[programaDe(p)].pesa}). Solo pasa la primera vez.`
-  })
+  const { nombre, pesa } = AGENTES[programaDe(p)]
+  opts.onEvent({ t: 'info', ...aviso('descargando', nombre, pesa) })
   asegurarAgente(p).then(
     () => {
       if (cerrado) return
@@ -676,15 +688,8 @@ export function conAgente(p: Proveedor, opts: AgentOptions, arrancar: (opts: Age
     },
     (e) => {
       if (cerrado) return
-      const error = mensaje(e)
-      if (turno)
-        opts.onEvent({
-          t: 'turn_end',
-          at: Date.now(),
-          ok: false,
-          error: `No se pudo descargar ${AGENTES[programaDe(p)].nombre}: ${error}`
-        })
-      else opts.onEvent({ t: 'info', text: `No se pudo descargar ${AGENTES[programaDe(p)].nombre}: ${error}` })
+      if (turno) opts.onEvent({ t: 'turn_end', at: Date.now(), ok: false, ...motivo('sinBajar', nombre, mensaje(e)) })
+      else opts.onEvent({ t: 'info', ...aviso('sinBajar', nombre, mensaje(e)) })
       opts.onExit?.()
     }
   )
@@ -706,7 +711,7 @@ export function conAgente(p: Proveedor, opts: AgentOptions, arrancar: (opts: Age
       if (run) return run.interrupt()
       // Aún bajando: el turno no empezó en el agente; se cierra aquí y la descarga sigue para la próxima vez.
       cerrado = true
-      if (turno) opts.onEvent({ t: 'turn_end', at: Date.now(), ok: false, error: 'lo detuviste' })
+      if (turno) opts.onEvent({ t: 'turn_end', at: Date.now(), ok: false, ...motivo('detenido') })
       opts.onExit?.()
     },
     close() {
