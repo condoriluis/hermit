@@ -77,9 +77,12 @@ ${escapar(pie)}
   return { texto, html }
 }
 
-/** El párrafo escapado, con sus enlaces (http/https) convertidos en <a> del mismo color de acento. */
+/** El párrafo escapado, con sus enlaces (http/https) convertidos en <a> del mismo color de acento. La puntuación que sigue a uno no es suya. */
 function enlazar(p: string): string {
-  return escapar(p).replace(/https?:\/\/[^\s<]+/g, (url) => `<a href="${url}" style="color:#0d9488">${url}</a>`)
+  return escapar(p).replace(
+    /https?:\/\/[^\s<]*[^\s<.,;:!?)]/g,
+    (url) => `<a href="${url}" style="color:#0d9488">${url}</a>`
+  )
 }
 
 /** Manda un correo con Resend. */
