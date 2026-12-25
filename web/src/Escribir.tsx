@@ -376,19 +376,21 @@ export function Escribir(props: {
           <span className="esc-pista">{t.pista(props.accion)}</span>
         )}
         {props.extra}
-        {props.onCancelar && (
-          <button className="esc-cancelar" onClick={props.onCancelar}>
-            {base.cancelar}
+        <span className="esc-fin">
+          {props.onCancelar && (
+            <button className="esc-cancelar" onClick={props.onCancelar}>
+              {base.cancelar}
+            </button>
+          )}
+          <button
+            className="esc-listo"
+            disabled={vacio || subiendo.length > 0 || ocupado}
+            title={subiendo.length ? t.esperaSubida : undefined}
+            onClick={() => void listo()}
+          >
+            {props.accion}
           </button>
-        )}
-        <button
-          className="esc-listo"
-          disabled={vacio || subiendo.length > 0 || ocupado}
-          title={subiendo.length ? t.esperaSubida : undefined}
-          onClick={() => void listo()}
-        >
-          {props.accion}
-        </button>
+        </span>
       </div>
     </div>
   )
