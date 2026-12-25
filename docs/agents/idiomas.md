@@ -2,9 +2,8 @@
 
 La app está en un solo idioma a la vez, `idioma()` de `shared/idioma.ts`: `es-419` o `en`. El servidor lo guarda en
 `data/idioma.json` y avisa a todas las ventanas, que se vuelven a dibujar sin recargar. Quien ya tenía hilos sigue en
-español; quien empieza, en el idioma de su computadora. El de la computadora
-llega en `HERMIT_IDIOMA_SISTEMA`, que Electron le pasa al servidor (`app.getLocale()`, en la issue de Electron); sin él,
-lo dice Node. Mientras falten pantallas, el inglés solo se elige en Hermit dev
+español; quien empieza, en el idioma de su computadora, que Electron le pasa al servidor en `HERMIT_IDIOMA_SISTEMA`
+(`app.getLocale()`; lo añade #572) y que sin él dice Node. Mientras falten pantallas, el inglés solo se elige en Hermit dev
 (Opciones → Idioma): lo decide `SE_ELIGE`, y en la app que se vende todo sigue en español.
 
 Ningún texto que lee la persona se escribe en el código: va en el diccionario de su área, en los dos idiomas. Los tipos
@@ -132,9 +131,8 @@ datos opcionales: un dato que puede faltar va como `''`. Con una clave que no co
 `enIdioma` deja la frase guardada.
 
 `enIdioma` es el del registro donde está la clave (casi siempre, el del servidor). Lo de antes, sin `clave`, sale como se
-guardó. Los `datos` caben en JSON: textos, cifras, sí o no, y listas de textos. Si el mismo objeto guarda otra frase, su
-`Dicho` va en un campo aparte: `paso` y `pasoDicho`. Las claves de los errores de
-un turno están en `CLAVES_TURNO` (`shared/errores.ts`), y sus frases ya están escritas en `server/textos/chat/` y
+guardó. Los `datos` caben en JSON: textos, cifras, sí o no, y listas de textos. Las claves de los errores de un
+turno están en `CLAVES_TURNO` (`shared/errores.ts`), y sus frases ya están escritas en `server/textos/chat/` y
 `server/textos/agentes/`: quien lanza el error solo pone la clave.
 
 ### Etiquetas en una constante
@@ -192,10 +190,12 @@ encima. Para todo un objeto o una lista, encima de su `const`.
 ```tsx
 // texto-fijo: lo lee el agente
 throw new Error('Pásame la ruta del video.')
-{
-  /* texto-fijo: nombre propio */
-}
-;<strong>Figtree</strong>
+return (
+  <p>
+    {/* texto-fijo: nombre propio */}
+    <strong>Figtree</strong>
+  </p>
+)
 ```
 
 Las marcas, unidades y teclas de toda la app ya están en `NOMBRES`, en la guardia.
