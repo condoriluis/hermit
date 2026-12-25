@@ -1,0 +1,25 @@
+{
+  "formato": "vertical",
+  "titulo": "Radio Albor: la fábrica que no abrió una carta",
+  "portada_titulo": "La fábrica que se apagó",
+  "aspecto": { "letra": "cartel", "color": "oxido", "trama": "papel" },
+  "momentos": [
+    { "palabra": "En marzo de 1978", "foto": "fuentes/imagenes/fabrica.jpg", "fecha": "Marzo de 1978", "lugar": "Valparaíso, calle Sol", "hecho": "H1" },
+    { "palabra": "De 3,200 empleados", "cifra": { "valor": "De 3,200 a 140", "que": "empleados en 17 años", "serie": [["1961", 3200], ["1978", 140]] }, "hecho": "H1" },
+    { "palabra": "Un periódico", "documento": { "medio": "El Puerto", "fecha": "Marzo de 1978", "titular": "Se apagó la fábrica de Radio Albor", "texto": "Ayer paró la última línea. Los 140 obreros que quedaban salieron juntos, por la puerta de la calle Sol.", "marca": "Se apagó la fábrica" }, "hecho": "H1" },
+    { "palabra": "Todo empezó", "ano": 1931, "que": "Elena Albor abre un taller en su cocina", "hecho": "H2" },
+    { "palabra": "Elena reparaba", "foto": "fuentes/imagenes/taller.jpg", "fecha": "1931", "lugar": "El taller de la calle Sol", "hecho": "H2" },
+    { "palabra": "Decía que", "frase": "Una radio tiene que caber debajo del brazo", "de": "Elena Albor, Revista Onda, 1934", "hecho": "H2" },
+    { "palabra": "Su modelo", "mapa": { "titulo": "La radio que se fue en barco", "lugares": [{ "nombre": "Valparaíso", "lon": -71.6, "lat": -33.0 }, { "nombre": "Lima", "lon": -77.0, "lat": -12.0 }, { "nombre": "Cádiz", "lon": -6.3, "lat": 36.5 }] }, "hecho": "H3" },
+    { "palabra": "En 1950", "foto": "fuentes/imagenes/planta.jpg", "fecha": "1950", "lugar": "Una manzana entera", "forma": "partida", "hecho": "H4" },
+    { "palabra": "En 1961", "cifra": { "valor": "410 mil", "que": "radios vendidas en un año", "serie": [["1940", 22], ["1945", 60], ["1950", 150], ["1955", 290], ["1961", 410]] }, "hecho": "H4" },
+    { "palabra": "La marca sonaba", "clip": "fuentes/imagenes/sala.mp4", "ilustra": true },
+    { "palabra": "Ese mismo año", "documento": { "clase": "informe", "medio": "Informe interno", "fecha": "Mayo de 1961", "texto": "El transistor cuesta hoy el doble que la válvula. En cinco años nadie comprará una radio de válvulas, tampoco las nuestras.", "marca": "nadie comprará una radio de válvulas" }, "hecho": "H5" },
+    { "palabra": "La dirección guardó", "foto": "fuentes/imagenes/oficina.jpg", "ilustra": true, "forma": "copia" },
+    { "palabra": "En 1966", "ano": 1966, "que": "Llegan las portátiles importadas, a mitad de precio", "hecho": "H6" },
+    { "palabra": "Las vitrinas", "comparacion": { "antes": { "foto": "fuentes/imagenes/vitrina.jpg", "rotulo": "1950" }, "ahora": { "foto": "fuentes/imagenes/bodega.jpg", "rotulo": "1966" } }, "hecho": ["H4", "H6"] },
+    { "palabra": "Según la fiscalía", "documento": { "medio": "Diario Sur", "fecha": "Agosto de 1979", "titular": "La fiscalía acusa a los directivos de Radio Albor de ocultar pérdidas", "marca": "ocultar pérdidas" }, "hecho": "H7" },
+    { "palabra": "El juicio nunca", "foto": "fuentes/imagenes/vacia.jpg", "fecha": "Marzo de 1978", "lugar": "La planta, ya cerrada", "forma": "plena", "hecho": "H1" },
+    { "palabra": "No la mató", "frase": "La mató un informe sin abrir" }
+  ]
+}
