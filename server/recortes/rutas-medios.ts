@@ -6,6 +6,8 @@ import {
   catalogoSonidos,
   copiarAlProyecto,
   copiarImagenAlProyecto,
+  copiarMaterial,
+  importarMaterial,
   importarMedio
 } from '../biblioteca-medios.ts'
 import { imagenPieza } from '../piezas.ts'
@@ -49,6 +51,13 @@ export function rutasDeMedios({
       responderError(res, falla(404, 'exportar', 'hiloSinClips'))
       return true
     }
+    // Con `para=material`, una foto o un clip para ponerlo en lugar de uno del estilo (issue 662): a `public/tuyo/`.
+    if (url.searchParams.get('para') === 'material') {
+      const material = await importarMaterial(req, p.proyecto, url.searchParams.get('nombre') ?? '')
+      if (material) json(res, 200, { ok: true, material })
+      else responderError(res, falla(400, 'exportar', 'materialNoVale'))
+      return true
+    }
     const medio = await importarMedio(req, p.proyecto, url.searchParams.get('nombre') ?? '')
     if (medio) json(res, 200, { ok: true, ...medio })
     else responderError(res, falla(400, 'exportar', 'medioNoVale'))
@@ -56,17 +65,22 @@ export function rutasDeMedios({
   }
 
   // Música de `data/musica` o un sonido del catálogo, copiado al proyecto (una copia por contenido). Una foto de «Mis
-  // imágenes», igual, a `imagenes/`: solo la que la galería lista como imagen terminada.
+  // imágenes», igual, a `imagenes/`: solo la que la galería lista como imagen terminada. Con el origen `imagen-material`,
+  // esa foto va en lugar de una del estilo: a `public/tuyo/`.
   async function copiarMedio(
     res: ServerResponse,
     proyecto: string,
     medio: { origen?: unknown; id?: unknown }
   ): Promise<boolean> {
     const id = typeof medio.id === 'string' ? medio.id : ''
-    if (medio.origen === 'imagen') {
+    if (medio.origen === 'imagen' || medio.origen === 'imagen-material') {
       const pieza = imagenPieza(cards(), sessions, id)
       if (!pieza) responderError(res, falla(404, 'exportar', 'sinEsaImagen'))
-      else json(res, 200, { ok: true, imagen: await copiarImagenAlProyecto(proyecto, pieza.ruta, pieza.titulo) })
+      else if (medio.origen === 'imagen-material') {
+        const material = await copiarMaterial(proyecto, pieza.ruta, pieza.titulo)
+        if (material) json(res, 200, { ok: true, material })
+        else responderError(res, falla(400, 'exportar', 'materialNoVale'))
+      } else json(res, 200, { ok: true, imagen: await copiarImagenAlProyecto(proyecto, pieza.ruta, pieza.titulo) })
       return true
     }
     let origen: string | undefined

@@ -39,6 +39,7 @@ import {
   traerAudios,
   videoDeCarpeta
 } from './fuentes.ts'
+import { materialQueFalta } from './declaracion.ts'
 import { limpiarRestosPost, type planDelEditor, renderViejo, traerPortada } from './plan.ts'
 import { olvidarMedidas } from './proyecto.ts'
 
@@ -238,6 +239,9 @@ export function exportDelEditor({
     // Aquí, tras lo último que espera (`formaDe`) y antes de marcarlo: dos «Exportar» seguidos no lanzan dos rearmes.
     if (corriendo.has(proyecto)) return falla(409, 'exportar', 'yaSeExporta')
     if (regenerando.has(proyecto)) return falla(409, 'exportar', 'regenerandoVoz')
+    // Una foto o un clip de la persona que ya no está: se dice cuál, y no sale el video con el del estilo en su lugar.
+    const falta = materialQueFalta(proyecto)
+    if (falta.length) return falla(409, 'exportar', 'faltaMaterial', falta.join(', '))
     const python = rutaPython()
     const revision = join(proyecto, 'revision')
     mkdirSync(revision, { recursive: true })

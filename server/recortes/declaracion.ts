@@ -8,9 +8,14 @@ import {
   cambioDeCapa,
   type ClipRecorte,
   type EstiloSubtitulo,
+  archivoDelHueco,
+  type HuecoDeclarado,
   huellaDeCapa,
   lugarDe,
+  type MaterialCambiado,
+  materialVigente,
   noCabeLaFila,
+  normalizarMaterial,
   normalizarEstiloSubtitulo,
   normalizarSubtitulos,
   normalizarTextos,
@@ -154,6 +159,8 @@ export function leerDeclaracion(
   const idDe = (c: { id?: unknown }, i: number) => (typeof c.id === 'string' && c.id ? c.id : `dec-capa-${i + 1}`)
   // Lo que el Editor cambió de las capas editables: solo se lee si alguna lo es (un proyecto de antes no lo toca).
   const cambios = capas.some((c) => esEditable(c)) ? capasDe(proyecto) : {}
+  // Lo mismo con el material: solo si el estilo declara huecos (uno de antes se queda de solo lectura).
+  const deMaterial = materialDeLasFilas(proyecto, doc)
   // Los textos van al Editor con sus saltos de línea (`piezasConSaltos`); una línea de subtítulos, en un renglón.
   const editable = (c: CapaDeclarada, id: string) => {
     const piezas = tipoDePieza(c.pieza) === 'subtitulo' ? piezasDeTexto(c.html) : piezasConSaltos(c.html)
@@ -223,7 +230,8 @@ export function leerDeclaracion(
           desde: seg(Number(c.f0) || 0),
           hasta: seg(Number(c.f1) || 0),
           ref: true,
-          ...(tipo === 'texto' ? {} : { capa: tipo })
+          ...(tipo === 'texto' ? {} : { capa: tipo }),
+          ...(tipo === 'material' ? deMaterial(c.hueco) : {})
         }
       ]
     })
@@ -317,7 +325,15 @@ export function pistasDeclaradas<T extends Clip>(
 }
 
 /** Una capa de `clips[]` tal como llega del archivo: cada campo se comprueba al usarlo. */
-type CapaDeclarada = { id?: unknown; f0?: unknown; f1?: unknown; html?: unknown; pieza?: unknown; editable?: unknown }
+type CapaDeclarada = {
+  id?: unknown
+  f0?: unknown
+  f1?: unknown
+  html?: unknown
+  pieza?: unknown
+  editable?: unknown
+  hueco?: unknown
+}
 
 /** Una capa que su estilo vuelve a dibujar con lo cambiado (`editable: true`) y de un tipo que el Editor edita. */
 const esEditable = (c: CapaDeclarada) =>
@@ -351,15 +367,88 @@ export function capasDe(proyecto: string): Record<string, unknown> {
   return c && typeof c === 'object' && !Array.isArray(c) ? (c as Record<string, unknown>) : {}
 }
 
+/** El material que la persona cambió (`material` de `public/edicion.json`), por el id de su hueco. */
+export function materialDe(proyecto: string): Record<string, unknown> {
+  const m = edicionDe(proyecto).material
+  return m && typeof m === 'object' && !Array.isArray(m) ? (m as Record<string, unknown>) : {}
+}
+
+/** Los huecos que declara un estilo: las fotos y los clips que se pueden cambiar (issue 662). */
+const huecosDe = (doc: { huecos?: unknown } | null): Record<string, HuecoDeclarado> =>
+  doc?.huecos && typeof doc.huecos === 'object' && !Array.isArray(doc.huecos)
+    ? Object.fromEntries(Object.entries(doc.huecos).filter(([, h]) => h && typeof h === 'object'))
+    : {}
+
+/** Lo que la fila de un material dice de su hueco: el archivo de la persona que va en él, si falta, o si uno se quedó sin sitio. */
+function materialDeLasFilas(proyecto: string, doc: { huecos?: unknown }): (hueco: unknown) => Partial<OverlayTexto> {
+  const huecos = huecosDe(doc)
+  if (!Object.keys(huecos).length) return () => ({})
+  const material = materialDe(proyecto)
+  const vigentes = materialVigente(huecos, material)
+  const usadas = new Set(Object.values(vigentes).map((v) => v.clave))
+  // Lo que ya no se aplica se dice donde iba: donde sigue su archivo, o donde el agente puso otro.
+  const sueltos = Object.entries(material).flatMap(([clave, v]) => {
+    const m = usadas.has(clave) ? undefined : normalizarMaterial(v)
+    return m ? [{ archivo: archivoDelHueco(clave), momento: clave.split('-')[1], nombre: m.nombre }] : []
+  })
+  return (hueco) => {
+    if (typeof hueco !== 'string' || !Object.hasOwn(huecos, hueco)) return {}
+    const cambio = vigentes[hueco]?.cambio
+    const [archivo, momento] = hueco.split('-')
+    const suelto = cambio ? undefined : sueltos.find((s) => s.archivo === archivo || s.momento === momento)
+    return {
+      hueco,
+      ...(huecos[hueco].tipo === 'foto' ? { soloFoto: true } : {}),
+      ...(cambio ? { material: cambio } : {}),
+      ...(cambio && !existsSync(join(proyecto, 'public', cambio.src)) ? { falta: true } : {}),
+      ...(suelto ? { sinSitio: suelto.nombre } : {})
+    }
+  }
+}
+
+/** Los archivos de la persona que el video usa y ya no están: con uno solo no se exporta. */
+export function materialQueFalta(proyecto: string): string[] {
+  try {
+    const doc = JSON.parse(readFileSync(join(proyecto, 'src', 'edicion.json'), 'utf8'))
+    return Object.values(materialVigente(huecosDe(doc), materialDe(proyecto)))
+      .filter(({ cambio }) => !existsSync(join(proyecto, 'public', cambio.src)))
+      .map(({ cambio }) => cambio.nombre)
+  } catch {
+    return []
+  }
+}
+
+/**
+ * El `material` que queda al guardar las filas del Editor. Solo cambian los huecos que llegan: el cambio de cada uno va con
+ * su clave de ahora, y una fila sin él quita el suyo. Lo que no se aplica a ninguno (el agente puso otra foto) se queda.
+ */
+function materialNuevo(proyecto: string, doc: { huecos?: unknown } | null, textos: unknown): Record<string, unknown> {
+  const huecos = huecosDe(doc)
+  const material = materialDe(proyecto)
+  if (!Object.keys(huecos).length) return material
+  const vigentes = materialVigente(huecos, material)
+  const llegan = new Map<string, MaterialCambiado | undefined>()
+  for (const t of normalizarTextos(textos))
+    if (t.ref && t.hueco && Object.hasOwn(huecos, t.hueco) && !llegan.get(t.hueco)) llegan.set(t.hueco, t.material)
+  const nuevo = { ...material }
+  for (const [hueco, m] of llegan) {
+    if (JSON.stringify(m) === JSON.stringify(vigentes[hueco]?.cambio)) continue
+    if (vigentes[hueco]) delete nuevo[vigentes[hueco].clave]
+    if (m && !(m.tipo === 'clip' && huecos[hueco].tipo === 'foto')) nuevo[hueco] = m
+  }
+  return nuevo
+}
+
 /**
  * Guarda lo que el Editor cambió de las capas editables del estilo (Spec 15.P) en `public/edicion.json` → `capas`: por
  * el id de cada capa, solo lo que difiere de la declaración (el `texto`, los `textos` de una tarjeta, `f0` y `f1` en
  * cuadros). Una fila igual a la del estilo (restaurada) quita su cambio; una capa que no es editable, o un estilo cuyo
- * render no las lee, no recibe nada (X6). Lo demás de la edición (las escenas, los subtítulos V8) se queda. La
+ * render no las lee, no recibe nada (X6). El archivo que puso en lugar de una foto o un clip (issue 662) va igual, en
+ * `material`, por el id de su hueco. Lo demás de la edición (las escenas, los subtítulos V8) se queda. La
  * declaración (`src/edicion.json`) no se escribe nunca. Dice si cambió el archivo. Lo llama el guardado del Editor.
  */
 export function guardarCapasDelEstilo(proyecto: string, textos: unknown, subtitulos: unknown): boolean {
-  let doc: { fps?: unknown; clips?: unknown } | null
+  let doc: { fps?: unknown; clips?: unknown; huecos?: unknown } | null
   try {
     doc = JSON.parse(readFileSync(join(proyecto, 'src', 'edicion.json'), 'utf8'))
   } catch {
@@ -369,7 +458,7 @@ export function guardarCapasDelEstilo(proyecto: string, textos: unknown, subtitu
   const declaradas = new Map<string, CapaDeclarada>()
   for (const c of Array.isArray(doc?.clips) ? (doc.clips as CapaDeclarada[]) : [])
     if (c && typeof c === 'object' && typeof c.id === 'string' && esEditable(c)) declaradas.set(c.id, c)
-  if (!declaradas.size) return false
+  if (!declaradas.size && !Object.keys(huecosDe(doc)).length) return false
   const ed = edicionDe(proyecto)
   const capas: Record<string, CambioDeCapa> = {}
   // Lo guardado de una capa que sigue siendo editable se queda si su fila no llega (un texto vaciado no es fila); el
@@ -410,8 +499,15 @@ export function guardarCapasDelEstilo(proyecto: string, textos: unknown, subtitu
     if (t.ref && declaradas.has(t.id) && !esLinea(t.id)) cambio(t.id, t.texto, t.textos, t.desde, t.hasta)
   for (const s of normalizarSubtitulos(subtitulos))
     if (s.ref && esLinea(s.id)) cambio(s.id, s.texto, undefined, s.inicio, s.fin)
-  const { capas: _, ...resto } = ed
-  const nuevo = Object.keys(capas).length ? { ...resto, capas } : resto
+  const { capas: _, material: _m, ...resto } = ed
+  const material = materialNuevo(proyecto, doc, textos)
+  // Un estilo sin capas editables no toca las que haya: no las lee.
+  const quedan = declaradas.size ? capas : capasDe(proyecto)
+  const nuevo = {
+    ...resto,
+    ...(Object.keys(quedan).length ? { capas: quedan } : {}),
+    ...(Object.keys(material).length ? { material } : {})
+  }
   if (JSON.stringify(nuevo) === JSON.stringify(ed)) return false
   mkdirSync(join(proyecto, 'public'), { recursive: true })
   guardar(join(proyecto, 'public', 'edicion.json'), `${JSON.stringify(nuevo, null, 2)}\n`)
