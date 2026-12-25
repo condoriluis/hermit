@@ -176,7 +176,8 @@ type Momentos = ReturnType<typeof valido>
 
 const python = (cwd: string, ...args: string[]) => {
   const r = spawnSync(pythonDelSistema(), ['-B', '-X', 'utf8', ...args], { cwd, encoding: 'utf8' })
-  return { ok: r.status === 0, dice: r.stdout + r.stderr }
+  // En Windows, Python imprime \r\n.
+  return { ok: r.status === 0, dice: (r.stdout + r.stderr).replaceAll('\r\n', '\n') }
 }
 
 /** `hacer.py --revisa` en un proyecto con esto: lo que contesta, sin voz ni render. */
