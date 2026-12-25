@@ -61,15 +61,28 @@ PALABRAS = {
 }
 P = PALABRAS['es-419']
 
-# Lo que delata una presentación en inglés a medio pasar: las palabras fijas en español, las de arriba y las que se
-# repiten en cualquiera. Cuentan solas en su texto o como etiqueta («Fuente: …»), no dentro de una frase: ahí pueden ser
-# un nombre.
-_ETIQUETA = r'(?:fuentes?|notas?|diapositiva \d+)'
-_FIJAS_ES = re.compile(
-    rf'{_ETIQUETA}\s*:.*|(?:{_ETIQUETA}|presentaci[oó]n|\d+ diapositivas?|(?:muchas )?gracias(?: por (?:su|tu) atenci[oó]n)?'
-    r'|preguntas|introducción|conclusión|conclusiones|primera parte|el problema|la soluci[oó]n|los n[uú]meros|empieza hoy)',
-    re.IGNORECASE | re.DOTALL,
-)
+# Las palabras fijas en español que no pueden quedar en una presentación en inglés, y qué escribir: las de arriba y las
+# que enseña la guía. Cuentan solas en su texto o como etiqueta («Fuente: …»), nunca dentro de una frase: ahí pueden ser un
+# nombre. No es una lista de palabras en español: un título que solo es el tema pasa.
+_FIJAS_ES = [
+    (r'(fuentes?)(\s*:.*)?', 'Source: …'),
+    (r'(notas?)(\s*:.*)?', 'Note: …'),
+    (r'(diapositiva \d+)(\s*:.*)?', 'Slide N'),
+    (r'\d+ diapositivas?', 'N slides'),
+    (r'presentación', 'Presentation, o mejor un título que diga algo'),
+    (r'(muchas )?gracias( por (su|tu) atención)?', 'la idea con que cierras, o Thank you'),
+    (r'primera parte', 'un título propio, p. ej. What one van can do'),
+    (r'el problema', 'un título propio, o The problem'),
+    (r'la solución', 'un título propio, o The solution'),
+    (r'los números', 'un título propio, o The numbers'),
+    (r'empieza hoy', 'Start today'),
+]
+
+
+def _en_ingles(texto):
+    """Qué escribir en lugar de `texto` si es una palabra fija en español; '' si no lo es."""
+    solo = str(texto).strip(' \t\n¡!¿?.…')
+    return next((bien for malo, bien in _FIJAS_ES if re.fullmatch(malo, solo, re.IGNORECASE | re.DOTALL)), '')
 
 
 def _hex(rgb):
@@ -140,9 +153,12 @@ def revisar_ingles(datos):
     for i, s in enumerate(datos['slides'], 1):
         textos += [(f'diapositiva {i}, {k}', s.get(k)) for k in ('titulo', 'subtitulo', 'notas')]
         textos += [(f'diapositiva {i}, punto {j}', p) for j, p in enumerate(s.get('puntos') or [], 1)]
-    malos = [f'  {donde}: «{t}»' for donde, t in textos if t and _FIJAS_ES.fullmatch(str(t).strip(' \t\n¡!¿?.…'))]
+    malos = [f'  {donde}: «{t}» -> {_en_ingles(t)}' for donde, t in textos if t and _en_ingles(t)]
     if malos:
-        sys.exit('presentacion.json está en inglés ("idioma": "en") y trae palabras en español:\n' + '\n'.join(malos))
+        sys.exit(
+            'presentacion.json está en inglés ("idioma": "en") y trae palabras fijas en español. No se exportó nada: '
+            'cámbialas y vuelve a correrlo.\n' + '\n'.join(malos)
+        )
 
 
 def leer_json():

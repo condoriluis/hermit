@@ -18,8 +18,12 @@ necesitar PowerPoint instalado. Todo queda en la carpeta del hilo y la presentac
 ## La línea `Idioma:`
 
 `Idioma: español latino (es-419)` o `Idioma: inglés (en)`: el idioma de la presentación, no el de tus respuestas
-([video-base/IDIOMA.md](../video-base/IDIOMA.md)). Sin la línea, español, salvo que el pedido diga otra cosa. En inglés,
-`presentacion.json` lleva `"idioma": "en"`, y lo demás está en «En inglés».
+([video-base/IDIOMA.md](../video-base/IDIOMA.md)). De esa línea sale la clave `idioma` de
+`presentacion.json`:
+
+- `Idioma: inglés (en)`: escribe `"idioma": "en"` y sigue «En inglés», más abajo.
+- `Idioma: español latino (es-419)`, o sin la línea: español, sin la clave. Solo cambia si el usuario pide inglés en el
+  chat: vale lo último que dijo.
 
 ## Cómo trabajas
 
@@ -158,7 +162,7 @@ guion: una frase traducida se nota y no cabe igual. Las reglas de arriba siguen;
   30, 2026». Ni «Thank you» ni «Any questions?».
 
 El exportador no exporta una presentación en inglés con palabras fijas en español (`¡Gracias!`, `Fuente: …`,
-`5 diapositivas`): dice cuáles son y dónde están. Escríbelas en inglés y vuelve a correrlo. Lo demás no lo mira: antes de
+`5 diapositivas`): dice en qué diapositiva y campo están y qué escribir. Lo demás no lo mira: antes de
 exportar, relee tú que no quede ninguna frase ni cifra en español.
 
 ## Si falla
