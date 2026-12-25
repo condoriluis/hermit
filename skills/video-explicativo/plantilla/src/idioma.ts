@@ -70,25 +70,67 @@ const EN: Fijas = {
 
 export const FIJAS = INGLES ? EN : ES;
 
-// Una palabra del titular sin sus signos. En inglés solo los de las puntas: quitados todos, «$1.5» salía «$15».
-export const sinSignos = (w: string) => (INGLES ? w.replace(/^[.,;:!?"“”()]+|[.,;:!?"“”()]+$/g, "") : w.replace(/[.,;:!?¿¡«»"]/g, ""));
+// Una palabra del titular sin los signos de sus puntas. Los de dentro se quedan, y el punto de «.5» también: quitados
+// todos, «$1.5» salía «$15». Una sigla con puntos («EE.UU.», «a.m.») se queda entera.
+const PUNTAS = INGLES ? ';:!?"“”()' : ';:!?¿¡«»"';
+const AL_EMPEZAR = new RegExp(`^(?:[,${PUNTAS}]|\\.(?!\\d))+`);
+const AL_ACABAR = new RegExp(`[.,${PUNTAS}]+$`);
+const SIGLA = /^(?:\p{L}\.)+\p{L}$|^(?:\p{Lu}{1,2}\.)+\p{Lu}{1,2}$/u;
+export const sinSignos = (w: string) => {
+  const limpia = w.replace(AL_EMPEZAR, "").replace(AL_ACABAR, "");
+  return SIGLA.test(limpia) && w.includes(`${limpia}.`) ? `${limpia}.` : limpia;
+};
 
-// Una cifra que corre desde cero al entrar («600+», «$14.5 M»): ver correr un número engancha más que verlo quieto. No
-// las de un dígito, ni un año («1781»), que corriendo no dicen nada, ni en español los miles con espacio («31 155»). En
-// inglés la coma separa los miles («$12,500») y «1980s» también es un año.
-export const cuentaDe = (valor: string) => {
-  if (INGLES) {
-    const m = valor.match(/^(\D*?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(\D*)$/);
-    if (!m) return null;
-    const [, prefijo, entero, decimal = "", sufijo] = m;
-    const a = Number(`${entero.replace(/,/g, "")}.${decimal || 0}`);
-    const anio = !prefijo && /^s?$/.test(sufijo.trim()) && /^\d{4}$/.test(entero) && !decimal && a >= 1000 && a <= 2100;
-    return a < 10 || anio ? null : { de: 0, a, prefijo, sufijo, decimales: decimal.length };
-  }
-  const m = valor.match(/^(\D*?)(\d+(?:[.,]\d+)?)(\D*)$/);
+// Lo que se puede leer como una sola cifra: lo de delante, el entero (con sus miles separados o seguido), sus decimales y
+// lo de detrás. En inglés los miles van con coma y los decimales con punto. En español también vale el espacio para los
+// miles («31 155») y la coma para los decimales («3,5»), y una coma con grupos de tres dígitos son miles («$12,500»).
+const CIFRA = INGLES
+  ? /^(\D*?)([1-9]\d{0,2}(?:(,)\d{3})+|\d+)(?:(\.)(\d+))?(\D*)$/
+  : /^(\D*?)([1-9]\d{0,2}(?:([,\s])\d{3})(?:\3\d{3})*|\d+)(?:([.,])(\d+))?(\D*)$/;
+
+const leeCifra = (texto: string) => {
+  const m = texto.match(CIFRA);
   if (!m) return null;
-  const n = Number(m[2].replace(",", "."));
-  const anio = !m[1] && !m[3].trim() && n >= 1000 && n <= 2100 && Number.isInteger(n);
-  if (n < 10 || anio) return null;
-  return { de: 0, a: n, prefijo: m[1], sufijo: m[3], decimales: (m[2].split(/[.,]/)[1] ?? "").length };
+  const [, prefijo, entero, miles = "", coma = "", decimal = "", sufijo] = m;
+  // «12.500» en español son doce mil quinientos o doce y medio, y «1,234,5» no se sabe qué es.
+  if (coma && (coma === miles || (!INGLES && coma === "." && !miles && /^[1-9]\d{0,2}$/.test(entero) && decimal.length === 3))) return null;
+  const a = Number(`${miles ? entero.split(miles).join("") : entero}.${decimal || 0}`);
+  /** `v` con los signos de la escrita. */
+  const escribe = (v: number, delante = prefijo) => {
+    const [e, d] = v.toLocaleString("en-US", { useGrouping: false, minimumFractionDigits: decimal.length, maximumFractionDigits: decimal.length }).split(".");
+    return delante + (miles ? e.replace(/\B(?=(\d{3})+$)/g, miles) : e) + (d ? coma + d : "") + sufijo;
+  };
+  // A medio camino tiene que verse como la escrita: si ni al final sale igual («007»), no corre.
+  if (escribe(a) !== texto) return null;
+  const anio = !prefijo && /^\d{4}$/.test(entero) && Number.isInteger(a) && a >= 1000 && a <= 2100 && (INGLES ? /^s?$/ : /^$/).test(sufijo.trim());
+  return { a, anio, prefijo, decimales: decimal.length, escribe };
+};
+
+// Lo que dice una tarjeta `cifra`, y, si corre, de dónde a dónde y cómo se escribe a medio camino.
+export type CifraLeida = { texto: string; corre: { de: number; a: number; escribe: (v: number) => string } | null };
+
+// Una cifra corre al entrar («600+» y «$14.5 M», desde cero; con `cuenta`, desde donde diga) y acaba en `texto`, la que
+// escribió el agente: ver correr un número engancha más que verlo quieto. Se quedan quietas las de un dígito y los años
+// («1781», «1980s»), que corriendo no dicen nada, la que se puede leer de dos maneras y la que no es la de su `cuenta`.
+export const cifraDe = ({ valor, cuenta, prefijo = "", sufijo = "" }: { valor?: string; cuenta?: [number, number]; prefijo?: string; sufijo?: string }): CifraLeida => {
+  if (!cuenta) {
+    const texto = valor ?? "";
+    const c = leeCifra(texto);
+    return { texto, corre: c && c.a >= 10 && !c.anio ? { de: 0, a: c.a, escribe: c.escribe } : null };
+  }
+  const [de, a] = cuenta;
+  if (!valor) {
+    const escribe = (v: number) => prefijo + numero(v) + sufijo;
+    return { texto: escribe(a), corre: { de, a, escribe } };
+  }
+  // `prefijo` y `sufijo` solo si `valor` no los trae ya.
+  const texto = (valor.includes(prefijo.trim()) ? "" : prefijo) + valor + (valor.includes(sufijo.trim()) ? "" : sufijo);
+  const c = leeCifra(texto);
+  if (c?.a === a) return { texto, corre: { de, a, escribe: c.escribe } };
+  // Bajo cero, el menos va donde lo puso el agente («-$40», «−5 °C») y solo mientras el número es negativo.
+  if (c && -c.a === a && /[-−]/.test(c.prefijo)) {
+    const sinMenos = c.prefijo.replace(/[-−]/, "");
+    return { texto, corre: { de, a, escribe: (v) => c.escribe(Math.abs(v), Number(v.toFixed(c.decimales)) < 0 ? c.prefijo : sinMenos) } };
+  }
+  return { texto, corre: null };
 };

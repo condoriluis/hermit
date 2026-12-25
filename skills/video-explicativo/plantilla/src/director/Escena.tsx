@@ -7,7 +7,7 @@ import { Audio, Freeze, Img, Sequence, interpolate, spring, staticFile, useCurre
 import * as THREE from "three";
 import { temaEn } from "../capitulos";
 import { Boton } from "../escenas/comun";
-import { cuentaDe } from "../idioma";
+import { cifraDe, type CifraLeida } from "../idioma";
 import { vistaEn } from "../mundo/camara";
 import { EnMundo } from "../mundo/EnMundo";
 import { encuadra } from "../mundo/encuadra";
@@ -17,9 +17,9 @@ import { Insignia } from "../piezas/diagrama";
 import { esIcono, Glifo, Icono, type NombreIcono } from "../piezas/iconos";
 import { Post } from "../piezas/reddit";
 import { Cifra, Prueba } from "../piezas/tarjetas";
-import { Contador, useColores } from "../piezas/ui";
+import { useColores } from "../piezas/ui";
 import { FPS, LETRA, PALETA, SIGNIFICA } from "../tema";
-import { en } from "../tiempo";
+import { corre, en } from "../tiempo";
 import { ANCHO_TARJETA, alzaDe, conTarjeta, enTramos, GUION, PASOS, saleTarjeta, SONIDOS, tamDe, tarjetaEn, tamCifra, tamImagen, tamVersus, PLANOS, TOMAS, TRAMOS_FOTO, tramosDe, VISITAS, type Paso, type Tarjeta, type Visita } from "./guion";
 import { FRENTES, MODELOS, PIEZAS } from "./modelos";
 
@@ -302,13 +302,19 @@ const FichaIcono: React.FC<{ nombre: string; color: string }> = ({ nombre, color
   return n ? <Icono nombre={n} color={color} tam={230} /> : null;
 };
 
+/** La cifra que corre hasta la que escribió el agente: al llegar se ve esa, letra por letra. */
+const CifraQueCorre: React.FC<{ cifra: CifraLeida; desde: number; hasta: number }> = ({ cifra: { texto, corre: c }, desde, hasta }) => {
+  const f = useCurrentFrame();
+  if (!c) return <>{texto}</>;
+  return <span style={{ fontVariantNumeric: "tabular-nums" }}>{f >= hasta ? texto : c.escribe(corre(f, desde, hasta, c.de, c.a))}</span>;
+};
+
 const DibujaTarjeta: React.FC<{ t: Tarjeta; p: Paso }> = ({ t, p }) => {
   const c = useColores();
   const desde = p.desde;
   switch (t.tipo) {
     case "cifra": {
-      const corre = t.cuenta ? { de: t.cuenta[0], a: t.cuenta[1], prefijo: t.prefijo ?? "", sufijo: t.sufijo ?? "", decimales: 0 } : cuentaDe(t.valor);
-      const valor = corre ? <Contador de={corre.de} a={corre.a} desde={desde + 2} hasta={desde + 26} prefijo={corre.prefijo} sufijo={corre.sufijo} decimales={corre.decimales} /> : t.valor;
+      const valor = <CifraQueCorre cifra={cifraDe(t)} desde={desde + 2} hasta={desde + 26} />;
       return <Cifra valor={valor} nota={t.nota} fuente={t.fuente} icono={icono(t.icono)} color={colorDe(t.color, c.texto)} tam={tamCifra(t)} />;
     }
     case "prueba": {
