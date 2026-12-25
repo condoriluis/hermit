@@ -16,6 +16,9 @@ ARCHIVO = {"archivo-var": "Archivo-Bold.ttf", "newsreader": "Newsreader-Bold.ttf
 # Los titulares van con las letras algo más juntas (`letter-spacing` de tokens.css; aquí, el menor de los suyos).
 JUNTAS = {f: -0.01 for f in TITULAR.values()}
 MINIMA = 0.7
+# Lo más chico de la pantalla (la unidad, la nota, la fuente) no baja de su letra: en un teléfono dejaría de leerse. Lo que no
+# cabe así, `--revisa` lo dice. Los mismos mínimos, en las gráficas: `CHICA` de `graficas.ts`.
+FIJA = 1.0
 CIFRA_MINIMA = 0.4
 
 
@@ -66,11 +69,15 @@ def hueco_titulo(vertical: bool, reloj: bool) -> tuple[int, int, int]:
 
 
 def hueco_nota(vertical: bool) -> tuple[int, int, int]:
-    return (840, 32, 2) if vertical else (500, 34, 3)
+    return (840, 36, 2) if vertical else (500, 32, 3)
 
 
 def hueco_fuente(vertical: bool) -> tuple[int, int, int]:
-    return (840, 25, 2) if vertical else (500, 25, 3)
+    return (840, 36, 2) if vertical else (500, 28, 3)
+
+
+def hueco_unidad(vertical: bool) -> tuple[int, int, int]:
+    return (840, 36, 2) if vertical else (500, 30, 3)
 
 
 def hueco_tarjeta(vertical: bool) -> tuple[int, int, int]:

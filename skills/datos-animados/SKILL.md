@@ -99,8 +99,8 @@ Sin `periodos`, cada fila lleva `valor`. Opcionales: `decimales`, `antes` (`"$"`
 - `resalta`: los protagonistas, hasta tres. Llevan el mismo color en todo el video; los demás van en gris.
 - Una carrera para en cada periodo para que se lea: cuenta al menos 0,6 s de guion por periodo. Con más años de los que
   caben, deja en la tabla uno de cada dos o de cada cinco.
-- Por forma: `ranking` (`filas`, `cuantas` hasta 10, `orden`), `linea` (`eventos`: `[{"periodo", "texto"}]`, hasta 4),
-  `tamanos` (`figura`: `circulo` o `cuadro`), `duelo` (`lados`: dos ids; `rondas`: `[{"tabla", "gana": "menor"}]`),
+- Por forma: `ranking` (`filas`, `cuantas` hasta 10, `orden`), `linea` (`eventos`: `[{"periodo", "texto"}]`, hasta 4; 3 en vertical),
+  `tamanos` (`figura`: `circulo` o `cuadro`), `duelo` (`lados`: dos ids; `rondas`: `[{"tabla", "gana": "menor"}]`, hasta 6; 4 en vertical),
   `cifra` (`fila`), `partes` (`periodo`), `mapa` (`resalta` hasta cinco: van numerados, con su cifra; `enfoca` se acerca a
   ellos). Las fronteras del mapa son las de hoy: no las cuentes como las de otro siglo.
 - `idioma: "en"` pone en inglés lo que escribe el estilo («Source», «no data») y lee así las cifras del guion.

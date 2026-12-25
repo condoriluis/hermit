@@ -58,8 +58,8 @@
 .da-titulo, .da-unidad, .da-nota, .da-fuente, .da-cifra, .da-tarjeta-1, .da-tarjeta-2 { position: absolute; }
 .da-titulo, .da-cifra, .da-tarjeta-1, .da-portada, .da-karaoke { font-family: var(--titular); font-weight: var(--peso); }
 .da-titulo { line-height: 1.06; letter-spacing: -0.01em; text-wrap: balance; }
-.da-unidad { line-height: 1.2; color: var(--tinta2); }
-.da-nota { line-height: 1.22; }
+.da-unidad { line-height: 1.2; color: var(--tinta2); text-wrap: balance; }
+.da-nota { line-height: 1.2; text-wrap: balance; }
 .da-fuente { line-height: 1.2; color: var(--tinta2); text-wrap: balance; }
 .da-cifra { line-height: 1; letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .da-tarjeta-1 { line-height: 1.04; letter-spacing: -0.015em; text-wrap: balance; }

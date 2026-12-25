@@ -50,7 +50,7 @@ const l = {
   ) as Record<string, number>
 }
 const FORMATOS: [string, boolean, Zona][] = [
-  ['vertical', true, { x: 80, y: 478, w: 840, h: 700 }],
+  ['vertical', true, { x: 80, y: 520, w: 840, h: 654 }],
   ['horizontal', false, { x: 668, y: 96, w: 1156, h: 790 }]
 ]
 const F: Formato = { dec: 1, miles: ',', coma: '.', antes: '', despues: '' }
@@ -505,8 +505,8 @@ for (const [formato, vertical, zona] of FORMATOS) {
         { f: 100, caja: [400, 330, 600, 470], resalta: ['BB', 'AA'] }
       ]
     }
-    const lejos = mapa(g, 90, paises)
-    const cerca = mapa(g, 200, paises)
+    const lejos = mapa(g, 90, paises, l, 'sin dato')
+    const cerca = mapa(g, 200, paises, l, 'sin dato')
     assert.ok(cerca.escala > lejos.escala * 3)
     for (const r of [lejos, cerca])
       for (const [i, a] of r.lista.entries())
@@ -521,6 +521,63 @@ for (const [formato, vertical, zona] of FORMATOS) {
       ]
     )
     assert.ok(lejos.plano.h < alto)
+  })
+
+  test(`${formato}: ninguna letra baja de lo que se lee en un teléfono, y en el duelo el eje no toca el texto`, () => {
+    const [nota, eje, nombre] = vertical ? [36, 32, 28] : [28, 28, 28]
+    for (const proyecto of ['bicicletas', 'frutas']) {
+      const ed = edicionDePrueba(proyecto, formato)
+      for (const g of ed.graficos) {
+        const sinTocarse = (xs: { x: number; w: number; y?: number }[], que: string) => {
+          for (const [i, p] of xs.entries())
+            for (const q of xs.slice(i + 1))
+              if (p.y === q.y) assert.ok(p.x + p.w <= q.x || q.x + q.w <= p.x, `${g.id}: ${que} se tocan`)
+        }
+        for (let f = g.f0; f < g.f1; f += 15) {
+          if (g.forma === 'ranking')
+            for (const q of ranking(g, f, l).filas) assert.ok(Math.min(q.nombre.tam, q.cifra.tam) >= nombre)
+          if (g.forma === 'linea') {
+            const r = linea(g, f, l, rotulo)
+            assert.ok(r.tEje >= eje && r.eventos.every((e) => e.tam >= nota) && r.rotulos.every((q) => q.tam >= nombre))
+            const fechas = r.tiempos.map((t, i) => {
+              const w = mide(t.texto, r.tEje, l)
+              return { x: i ? t.x - w / 2 : t.x, w }
+            })
+            sinTocarse(fechas, 'los periodos')
+          }
+          if (g.forma === 'mapa') {
+            const r = mapa(g, f, ed.paises, l, 'sin dato')
+            assert.ok(r.leyenda.every((q) => q.tam >= nota))
+            const textos = r.leyenda.map((q) => ({ x: q.x, w: mide(q.t, q.tam, l), y: q.yTexto }))
+            sinTocarse(textos, 'la leyenda')
+            for (const q of textos) dentro(zona, q.x, q.x + q.w, q.y - nota, q.y, 'la leyenda')
+            assert.ok(Math.max(...textos.map((q) => q.y)) + 8 <= r.yLista, 'la leyenda pisa la lista')
+            const filas = vertical ? Math.max(...g.claves.map((c: { resalta: string[] }) => c.resalta.length)) : 1
+            assert.ok(r.yLista + r.altoFila * filas <= zona.y + zona.h + 1, 'la lista se sale')
+          }
+          if (g.forma === 'partes') assert.ok(partes(g, f, l, rotulo).rotulos.every((q) => q.tam >= nombre * 0.95))
+        }
+      }
+    }
+    // Con las rondas que admite cada formato y nombres en dos renglones, los textos no tocan el eje ni la barra de arriba.
+    const largas = Array.from({ length: vertical ? 4 : 6 }, (_, i) => fila(`largo`, [1800 + i, 460]))
+    const g: Duelo = {
+      ...base(zona, vertical, largas),
+      forma: 'duelo',
+      gana: largas.map(() => 0),
+      claves: largas.map((_, ronda) => ({ f: ronda * 40, ronda }))
+    }
+    for (let f = 0; f < 300; f += 5) {
+      const { rondas } = duelo(g, f, l, () => 'Agua que lleva cada una, litros por kilo')
+      for (const [i, q] of rondas.entries()) {
+        assert.ok(q.nombre.tam >= nota)
+        const { y } = q.lados[0].barra
+        assert.ok(q.yTexto + q.nombre.tam * 0.24 <= y, 'el eje toca el texto')
+        const arriba = q.yTexto - (q.nombre.renglones.length - 1) * q.nombre.tam * 1.12 - q.nombre.tam * 0.74
+        if (i)
+          assert.ok(rondas[i - 1].lados[0].barra.y + rondas[i - 1].lados[0].barra.h + 6 <= arriba, `ronda ${i} en ${f}`)
+      }
+    }
   })
 
   test(`${formato}, tira y silueta: cada punto en su valor y cada columna con su alto`, () => {

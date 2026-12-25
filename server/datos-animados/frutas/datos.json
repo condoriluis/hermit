@@ -315,36 +315,6 @@
           "id": "DO",
           "nombre": "República Dominicana",
           "valor": 26
-        },
-        {
-          "id": "US",
-          "nombre": "Estados Unidos",
-          "valor": 15
-        },
-        {
-          "id": "CA",
-          "nombre": "Canadá",
-          "valor": 5
-        },
-        {
-          "id": "ES",
-          "nombre": "España",
-          "valor": 19
-        },
-        {
-          "id": "FR",
-          "nombre": "Francia",
-          "valor": 11
-        },
-        {
-          "id": "IT",
-          "nombre": "Italia",
-          "valor": 14
-        },
-        {
-          "id": "DE",
-          "nombre": "Alemania",
-          "valor": 6
         }
       ],
       "fuente": "Muestra de Hermit",
