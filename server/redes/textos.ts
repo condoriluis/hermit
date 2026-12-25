@@ -3,14 +3,14 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { z } from 'zod'
-import { primeraLinea } from '../../shared/errores.ts'
+import { errorDe, primeraLinea } from '../../shared/errores.ts'
 import { NOMBRE_AGENTE } from '../../shared/providers.ts'
 import type { Borrador, Card, Publicacion, RedesDelEstilo } from '../../shared/types.ts'
 import { programaClaude, rutaAgente } from '../agentes.ts'
 import { codexModels } from '../codex.ts'
 import { huella } from '../disco.ts'
 import { videosDe } from '../piezas.ts'
-import { cuerpo as body, json } from '../http.ts'
+import { cuerpo as body, falla, json } from '../http.ts'
 import { redactarOpenCode } from '../opencode.ts'
 import type { Sessions } from '../sessions.ts'
 import { redactarCodexYoutube } from '../youtube-redactor.ts'
@@ -41,8 +41,7 @@ const INSTRUCCION_REDES =
  */
 async function escribir(prompt: string, carpeta: string): Promise<{ texto: string; tags?: string[] }> {
   const agentes = (['claude', 'codex', 'opencode'] as const).filter((p) => rutaAgente(p))
-  if (!agentes.length)
-    throw new Error('Hermit escribe estos textos con Claude, Codex u OpenCode, y no tienes ninguno en Opciones')
+  if (!agentes.length) throw falla(500, 'redes', 'sinQuienEscriba')
   let error: unknown
   for (const p of agentes) {
     try {
@@ -57,7 +56,7 @@ async function escribir(prompt: string, carpeta: string): Promise<{ texto: strin
         )
       else if (p === 'codex') {
         const modelo = (await codexModels())[0]?.id
-        if (!modelo) throw new Error('Codex no tiene modelos ahora')
+        if (!modelo) throw falla(500, 'redes', 'codexSinModelos')
         salida = await redactarCodexYoutube(
           modelo,
           carpeta,
@@ -84,7 +83,7 @@ async function escribir(prompt: string, carpeta: string): Promise<{ texto: strin
           if (m.type === 'result' && m.subtype === 'success' && !m.is_error) salida = m.result
       const json = JSON.parse(/\{[\s\S]*\}/.exec(salida)?.[0] ?? 'null') as { texto?: string; tags?: string[] } | null
       if (json?.texto) return { texto: json.texto, tags: json.tags }
-      error = new Error(`${NOMBRE_AGENTE[p]} no devolvió el texto`)
+      error = falla(500, 'redes', 'sinTexto', NOMBRE_AGENTE[p])
     } catch (e) {
       error = e
     }
@@ -168,7 +167,7 @@ export function textosDeVideo({ datos, sessions, cards, ajustes }: Redes) {
     if (path === '/api/redes/borradores' && post) {
       const { cardId, rutas } = await body(req, z.object({ cardId: z.string(), rutas: z.array(z.string()) }))
       const card = cards().find((c) => c.id === cardId)
-      if (!card) return json(res, 404, { error: 'No existe ese estilo' })
+      if (!card) throw falla(404, 'redes', 'estiloNoExiste')
       const validas = new Set(videosDe(card, sessions).map((v) => v.ruta))
       const salida: (Borrador | { ruta: string; error: string })[] = []
       // De tres en tres, para no tardar uno por uno.
@@ -178,10 +177,9 @@ export function textosDeVideo({ datos, sessions, cards, ajustes }: Redes) {
             rutas
               .slice(i, i + 3)
               .map((ruta) =>
-                (validas.has(ruta)
-                  ? borrador(card, ruta)
-                  : Promise.reject(new Error('No es un video de este estilo'))
-                ).catch((err) => ({ ruta, error: primeraLinea(err) }))
+                (validas.has(ruta) ? borrador(card, ruta) : Promise.reject(falla(400, 'redes', 'noEsDelEstilo'))).catch(
+                  (err) => ({ ruta, ...errorDe(err), error: primeraLinea(err) })
+                )
               )
           ))
         )

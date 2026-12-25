@@ -1,10 +1,12 @@
 import { execFile } from 'node:child_process'
-import { mensaje } from '../../shared/errores.ts'
+import { type Dicho, ErrorConClave, mensaje } from '../../shared/errores.ts'
 import { closeSync, fstatSync, openAsBlob, openSync, readSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { falla } from '../http.ts'
 import { leer } from '../opciones.ts'
+import { enIdioma } from '../textos/index.ts'
 
 /**
  * El cliente del Worker de la nube de Hermit, compartido por las redes que publican desde ahí (Instagram, Facebook):
@@ -27,28 +29,32 @@ const execFileP = promisify(execFile)
 /** La respuesta cruda del Worker (para lo que no es JSON, como la imagen de un post). */
 export async function nubeRespuesta(ruta: string, init: RequestInit = {}): Promise<Response> {
   const url = leer(NUBE)
-  if (!url) throw new Error('Falta tu nube: móntala en Opciones → Redes → Instagram.')
+  if (!url) throw falla(500, 'redes', 'faltaNube')
   return fetch(`${url}${ruta}`, {
     ...init,
     headers: { authorization: `Bearer ${leer(SECRETO)}`, ...(init.headers as Record<string, string> | undefined) }
   }).catch((e) => {
-    throw new Error(`No llegué a la nube de Hermit: ${mensaje(e)}`)
+    throw falla(500, 'redes', 'nubeSinLlegar', mensaje(e))
   })
 }
 
+/**
+ * La respuesta en JSON. El Worker no sabe el idioma: manda su error en español y, desde la versión que las tiene, su `clave`
+ * y sus `datos`, con los que se dice en el de ahora. Con una nube de antes, o una clave que esta app no conoce, queda el suyo.
+ */
 export async function nube<T = unknown>(ruta: string, init: RequestInit = {}): Promise<T> {
   const res = await nubeRespuesta(ruta, init)
   if (init.method === 'HEAD') {
-    if (!res.ok) throw new Error(`La nube de Hermit respondió ${res.status}`)
+    if (!res.ok) throw falla(500, 'redes', 'nubeRespondio', res.status)
     return null as T
   }
-  const json = await res.json().catch(() => ({}))
+  const json = (await res.json().catch(() => ({}))) as Dicho & { error?: string }
   // Recién montada, Cloudflare responde su página de «aún no hay nada» hasta que estrena la dirección.
-  if (res.status === 404 && !json.error)
-    throw new Error(
-      'Tu nube aún se está estrenando: Cloudflare tarda unos minutos la primera vez. Prueba otra vez en un momento.'
-    )
-  if (!res.ok) throw new Error(json.error ?? `La nube de Hermit respondió ${res.status}`)
+  if (res.status === 404 && !json.error) throw falla(500, 'redes', 'nubeEstrenando')
+  if (!res.ok)
+    throw json.error
+      ? new ErrorConClave(enIdioma(json.error, json), json)
+      : falla(500, 'redes', 'nubeRespondio', res.status)
   return json as T
 }
 

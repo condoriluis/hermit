@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
-import test, { type TestContext } from 'node:test'
+import test, { afterEach, type TestContext } from 'node:test'
+import { ErrorConClave } from '../shared/errores.ts'
+import { ponerIdioma } from '../shared/idioma.ts'
 import { fechaRitmo } from '../shared/ritmo.ts'
 import type { LecturaYoutube } from './youtube.ts'
 import type { Navegador } from './redes/modulo.ts'
+import { SinSesion } from './redes/navegador.ts'
 import { youtubeShorts } from './redes/youtube.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 const nav: Navegador = async () => {
   throw new Error('YouTube no usa navegador')
@@ -157,4 +162,64 @@ test('quitar borra el video del canal y olvida la subida', async (t) => {
   await m.quitar!('ref-2')
   assert.ok(borrado.includes('vid-2'))
   assert.equal(m.tiene!('ref-2'), false)
+})
+
+test('la sesión caducada se reconoce por su clave en cualquier idioma y, sin ella, por sus palabras', async (t) => {
+  const { app, yt } = preparar(t)
+  const video = join(app, 'short.mp4')
+  writeFileSync(video, 'video')
+  const con = (error: Error) => {
+    t.mock.method(globalThis, 'fetch', async () => {
+      throw error
+    })
+    return youtubeShorts(app, yt).programar(nav, publicacion(video))
+  }
+  ponerIdioma('en')
+  const suya = (e: unknown) => {
+    assert.ok(e instanceof SinSesion)
+    assert.equal(e.clave, 'redes.youtubeSinSesion')
+    assert.match(e.message, /^You were signed out of YouTube\./)
+    return true
+  }
+  for (const clave of ['autorizacionCaducada', 'permisoRetirado', 'sinAutorizar'])
+    await assert.rejects(con(new ErrorConClave('Sign in again', { clave: `youtube.${clave}` })), suya)
+  for (const texto of ['La autorización de YouTube caducó.', 'Falta autorizar el canal.', 'Se retiró el permiso.'])
+    await assert.rejects(con(new Error(texto)), suya)
+  await assert.rejects(con(new ErrorConClave('Otra cosa', { clave: 'youtube.otra' })), (e) => !(e instanceof SinSesion))
+})
+
+test('lo que YouTube no publicó dice por qué en el idioma de ahora, y con su clave', async (t) => {
+  const { app, yt } = preparar(t)
+  const subida = (id: string) => ({ id, estado: 'programado', enviados: 1, total: 1, datos: {} })
+  mkdirSync(join(app, 'data', 'redes'), { recursive: true })
+  writeFileSync(
+    join(app, 'data', 'redes', 'youtube.json'),
+    JSON.stringify({ subidas: { tarde: subida('v1'), sinFecha: subida('v2'), borrado: subida('v3') } })
+  )
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({
+      items: [
+        { id: 'v1', status: { privacyStatus: 'private', publishAt: '2020-01-01T00:00:00Z' } },
+        { id: 'v2', status: { privacyStatus: 'private' } }
+      ]
+    })
+  )
+  const m = youtubeShorts(app, yt)
+  assert.deepEqual(await m.estados!(), {
+    tarde: {
+      estado: 'error',
+      error: 'YouTube no lo publicó a su hora. Revísalo en YouTube Studio.',
+      clave: 'redes.youtubeNoSalio'
+    },
+    sinFecha: {
+      estado: 'error',
+      error: 'El video quedó privado sin fecha de publicación. Revísalo en YouTube Studio.',
+      clave: 'redes.youtubeSinFecha'
+    },
+    borrado: {
+      estado: 'error',
+      error: 'El video ya no está en YouTube. ¿Lo borraste en Studio?',
+      clave: 'redes.youtubeBorrado'
+    }
+  })
 })

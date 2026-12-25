@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { mensaje } from '../../shared/errores.ts'
 import { join } from 'node:path'
+import { falla } from '../http.ts'
 import { escribir, leer, variablesListas } from '../opciones.ts'
+import { textos } from '../textos/index.ts'
 import { NUBE, SECRETO } from './instagram.ts'
 
 /**
@@ -53,7 +55,7 @@ async function cf<T>(token: string, metodo: string, ruta: string, cuerpo?: unkno
     },
     body: cuerpo instanceof FormData ? cuerpo : cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined
   }).catch((e) => {
-    throw new Error(`No llegué a Cloudflare: ${mensaje(e)}`)
+    throw falla(500, 'redes', 'cloudflareSinLlegar', mensaje(e))
   })
   const j = (await res.json().catch(() => ({}))) as {
     success?: boolean
@@ -63,7 +65,7 @@ async function cf<T>(token: string, metodo: string, ruta: string, cuerpo?: unkno
   if (!res.ok || j.success === false) {
     const errores = j.errors ?? []
     throw new Cloudflare(
-      errores.map((e) => e.message).join(' · ') || `Cloudflare respondió ${res.status}`,
+      errores.map((e) => e.message).join(' · ') || textos('redes').cloudflareRespondio(res.status),
       errores.map((e) => e.code)
     )
   }
@@ -93,22 +95,17 @@ export async function montarNube(token: string): Promise<string> {
 /** Sube el Worker `nombre`, con su bucket del mismo nombre, a la cuenta del token. No guarda nada en esta computadora. */
 export async function desplegar(token: string, nombre: string, secreto: string): Promise<{ url: string; js: string }> {
   const cuentas = await cf<{ id: string }[]>(token, 'GET', '/accounts').catch((e) => {
-    throw new Error(
-      e instanceof Cloudflare
-        ? 'Cloudflare no aceptó ese token. Créalo con el enlace de Hermit y cópialo entero.'
-        : e.message
-    )
+    throw e instanceof Cloudflare ? falla(500, 'redes', 'cloudflareNoAcepto') : e
   })
-  if (!cuentas.length)
-    throw new Error('Ese token no tiene permiso sobre ninguna cuenta. Créalo otra vez con el enlace de Hermit.')
+  if (!cuentas.length) throw falla(500, 'redes', 'cloudflareSinCuenta')
   const cuenta = `/accounts/${cuentas[0].id}`
 
   // El bucket: si ya existe (la montaste antes), sirve el mismo. Sin R2 activado, Cloudflare no deja crearlo.
   await cf(token, 'POST', `${cuenta}/r2/buckets`, { name: nombre }).catch((e) => {
     if (e instanceof Cloudflare && e.codigos.includes(10004)) return
     if (e instanceof Cloudflare && (e.codigos.includes(10042) || /enable r2/i.test(e.message)))
-      throw new Error('Falta activar R2 en tu cuenta de Cloudflare (el paso 2). Actívalo y vuelve a pulsar «Montar».')
-    throw new Error(`No pude crear el bucket R2: ${e.message}`)
+      throw falla(500, 'redes', 'faltaR2')
+    throw falla(500, 'redes', 'sinBucket', e.message)
   })
 
   // La dirección de la cuenta en workers.dev. Una cuenta nueva no la tiene: se le pone una al azar.

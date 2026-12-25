@@ -12,7 +12,8 @@ import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
-import { before, type TestContext, test } from 'node:test'
+import { afterEach, before, type TestContext, test } from 'node:test'
+import { ponerIdioma } from '../shared/idioma.ts'
 import type { Borrador, Card, Publicacion } from '../shared/types.ts'
 import { huella } from './disco.ts'
 import type { Sessions } from './sessions.ts'
@@ -76,6 +77,8 @@ let redes: typeof import('./redes/index.ts').redes
 before(async () => {
   redes = (await import('./redes/index.ts')).redes
 })
+
+afterEach(() => ponerIdioma('es-419'))
 
 const poner = (ruta: string, texto = 'algo') => {
   mkdirSync(dirname(ruta), { recursive: true })
@@ -200,6 +203,9 @@ test('sin quien lo escriba, el video va con el texto vacío, sus hashtags y el m
   mundo.contesta = () => '{"tags":["x"]}'
   assert.deepEqual(await r.pedir([r.video]), vacio('ChatGPT no devolvió el texto'))
   const { modelos } = mundo
+  ponerIdioma('en')
+  assert.deepEqual(await r.pedir([r.video]), vacio('ChatGPT didn’t return a caption'))
+  ponerIdioma('es-419')
   mundo.modelos = []
   t.after(() => {
     mundo.modelos = modelos
@@ -283,7 +289,7 @@ test('de tres en tres y en su orden; lo que no es un video del estilo no se lee,
     await r.pedir(rutas),
     rutas.map((ruta) =>
       ruta === ajeno
-        ? { ruta, error: 'No es un video de este estilo' }
+        ? { ruta, clave: 'redes.noEsDelEstilo', error: 'No es un video de este estilo' }
         : { ruta, texto: dirname(dirname(ruta)), tags: [] }
     )
   )

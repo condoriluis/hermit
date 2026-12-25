@@ -18,20 +18,21 @@ import {
   type TandaRedes,
   type VideoHecho
 } from '../../shared/types'
-import { MESES_CORTOS } from '../../shared/formato'
-import { horasDelRitmo, resumenRitmo } from '../../shared/ritmo'
+import { idioma } from '../../shared/idioma'
+import { horaLegible, horasDelRitmo, resumenRitmo } from '../../shared/ritmo'
 import { api } from './api'
 import { encendido, notificar, sonar } from './avisos'
 import { Confirm } from './Confirm'
 import { Dialogo } from './Dialogo'
 import { GuiaFacebook } from './GuiaFacebook'
+import { rico, useIdioma, useTextos } from './idioma'
 import { Picker } from './Composer'
 import { Logo } from './Logos'
 import { abrirNavegador, PanelNavegador, useHiloRedes, useNavegadorAbierto } from './Navegador'
 import { escuchar } from './senales'
 import { olvidar, recordado } from './recordado'
+import { textos } from './textos'
 import './Redes.css'
-import { IDIOMA } from '../../shared/idioma'
 
 /**
  * Publicar en redes (`server/redes/`): la cuenta y el ritmo de cada red en Opciones, en los videos de cada estilo una
@@ -50,17 +51,11 @@ const enFecha = (s: string) => new Date(s.replace(' ', 'T')).getTime()
 /** La llave de un destino (`'instagram'`, `'tiktok:c2'`): la que viaja en `borrador.destinos` y en `?d=` del ritmo. */
 export const claveDestino = (d: { red: RedId; cuenta?: string }) => (d.cuenta ? `${d.red}:${d.cuenta}` : d.red)
 /** `['tiktok', 'instagram']` → `TikTok e Instagram`. */
-const nombres = (redes: RedId[]) =>
-  redes
-    .map((r) => NOMBRE[r])
-    .join(', ')
-    .replace(/, ([^,]+)$/, (_, u: string) => (/^[iI]/.test(u) ? ` e ${u}` : ` y ${u}`))
-/** Los destinos con nombre: `TikTok @cuenta`, `Instagram @cuenta`. */
-const nombresDestino = (ds: DestinoRed[]) =>
-  ds
-    .map((d) => (d.nombre ? `${NOMBRE[d.red]} ${d.nombre}` : NOMBRE[d.red]))
-    .join(', ')
-    .replace(/, ([^,]+)$/, (_, u: string) => (/^[iI@]/.test(u) ? ` e ${u}` : ` y ${u}`))
+const nombres = (redes: RedId[]) => textos('redes').lista(redes.map((r) => NOMBRE[r]))
+/** Un destino con su cuenta: `TikTok @cuenta`. */
+const nombreDe = (d: { red: RedId; nombre?: string }) => (d.nombre ? `${NOMBRE[d.red]} ${d.nombre}` : NOMBRE[d.red])
+/** Los destinos con nombre: `TikTok @cuenta e Instagram @cuenta`. */
+const nombresDestino = (ds: DestinoRed[]) => textos('redes').lista(ds.map(nombreDe))
 /**
  * Los destinos a los que puede ir un video según su forma: el vertical a todos; el cuadrado solo a Facebook (las demás
  * redes lo verían con bandas o recortado). Sin marcas todavía, todos: es lo que había antes de saber la forma.
@@ -69,9 +64,13 @@ export const elegiblesDe = (marcas: MarcasDeRedes | null | undefined, ruta: stri
   marcas?.cuadradas?.includes(ruta)
     ? (marcas.destinos ?? []).filter((d) => d.red === 'facebook')
     : (marcas?.destinos ?? [])
-/** `'2026-10-12 16:00'` → `12 oct, 16:00`. */
-const corta = (cuando: string) =>
-  `${Number(cuando.slice(8, 10))} ${MESES_CORTOS[Number(cuando.slice(5, 7)) - 1]}, ${cuando.slice(11)}`
+/** `'2026-10-16'` → `16 oct`; en inglés, `Oct 16`. */
+const diaCorto = (dia: string) =>
+  new Date(`${dia}T12:00`).toLocaleDateString(idioma(), { day: 'numeric', month: 'short' })
+/** `'2026-10-12 16:00'` → `12 oct, 16:00`; en inglés, `Oct 12, 4:00 PM`. */
+const corta = (cuando: string) => `${diaCorto(cuando.slice(0, 10))}, ${horaLegible(cuando.slice(11))}`
+/** Las negritas de una frase (`rico`). */
+const NEGRITA = { b: (x: ReactNode) => <strong>{x}</strong> }
 const limpiarTag = (t: string) => t.replace(/[^\p{L}\p{N}_]/gu, '')
 /** Si ya salió: de Instagram lo dice la nube (`publicado`); TikTok no avisa, y pasada su hora se da por publicado. */
 const salio = (red: RedId, p: Pick<Publicacion, 'estado' | 'cuando'>, ahora = Date.now()) =>
@@ -116,6 +115,9 @@ export function RedesOpciones({
   const antes = useRef<string | null>(null)
   const [error, setError] = useState('')
   const ahora = useAhora()
+  const t = useTextos('redes')
+  // Lo que falló y por qué no se renueva un token llegan dichos por el servidor: al cambiar de idioma se piden otra vez.
+  const enIdioma = useIdioma()
 
   // Lo programado va después de las redes, que dicen cuáles están conectadas; luego, cada minuto (con la hora): lo que
   // sale o se programa en otro sitio se ve aquí.
@@ -125,7 +127,7 @@ export function RedesOpciones({
       (r) => (setRedes(r), leerCalendario()),
       (e) => setError(e.message)
     )
-  }, [])
+  }, [enIdioma])
   useEffect(() => {
     if (redes) leerCalendario()
   }, [ahora])
@@ -146,7 +148,7 @@ export function RedesOpciones({
       )
     })
     return () => (dejarRedes(), dejarFoto())
-  }, [])
+  }, [enIdioma])
 
   // Mientras inicias sesión (en el navegador de la app, o en la ventana de Edge), se mira cada pocos segundos si ya entraste.
   useEffect(() => {
@@ -229,7 +231,7 @@ export function RedesOpciones({
     abrirNavegador(hiloDe(conectando?.cuenta), false)
   }
 
-  if (!redes) return <div className="item fila muted small">{error || 'Mirando…'}</div>
+  if (!redes) return <div className="item fila muted small">{error || t.mirando}</div>
   return (
     <>
       {redes.map((r) =>
@@ -335,6 +337,8 @@ function CuentasRed(props: {
   const [guiaFb, setGuiaFb] = useState(false)
   const [descFb, setDescFb] = useState(false)
   const [errorFb, setErrorFb] = useState('')
+  const t = useTextos('redes')
+  const n = (red.cuentas ?? []).length
   // La fila de la red va primero y sus cuentas (o las páginas de Facebook) cuelgan de ella, plegadas con un toque.
   const principal = (
     <div className="item red">
@@ -343,33 +347,40 @@ function CuentasRed(props: {
         <div className="fila-nombre">
           <strong>{fb ? 'Facebook' : red.nombre}</strong>
           <span>
+            {/* texto-fijo: Facebook es solo del creador */}
             {fb
               ? red.cuenta
                 ? `Conectada como ${red.cuenta}: cada página tiene su cola y su ritmo. «Reconectar» renueva el acceso y trae páginas nuevas.`
                 : 'Entra con tu Facebook: Hermit trae las páginas que administras para publicar en ellas.'
-              : (red.cuentas ?? []).length
-                ? `${(red.cuentas ?? []).length} ${(red.cuentas ?? []).length === 1 ? 'cuenta' : 'cuentas'} · cada una con su sesión, su cola y su ritmo.`
-                : 'Conecta tu primera cuenta.'}
+              : n
+                ? t.cuentasDe(n)
+                : t.primeraCuenta}
           </span>
         </div>
         {props.conectandoRed ? (
-          <span className="estado moviendo">Abriendo Facebook…</span>
+          <span className="estado moviendo">
+            {/* texto-fijo: Facebook es solo del creador */}
+            Abriendo Facebook…
+          </span>
         ) : (
           <>
             {fb && (
               <>
                 <button className="ghost small" onClick={() => setGuiaFb(true)}>
+                  {/* texto-fijo: Facebook es solo del creador */}
                   Guía
                 </button>
                 {red.cuenta && (
                   <button className="ghost small" onClick={() => setDescFb(true)}>
+                    {/* texto-fijo: Facebook es solo del creador */}
                     Desconectar
                   </button>
                 )}
               </>
             )}
             <button className="primary" disabled={fb && (!!red.sinApp || !!red.sinNube)} onClick={props.onAgregar}>
-              {fb ? (red.cuenta ? 'Reconectar' : 'Conectar') : 'Añadir cuenta'}
+              {/* texto-fijo: Facebook es solo del creador */}
+              {fb ? (red.cuenta ? 'Reconectar' : 'Conectar') : t.anadirCuenta}
             </button>
           </>
         )}
@@ -391,8 +402,6 @@ function CuentasRed(props: {
       ahora={props.ahora}
     />
   ))
-  const n = (red.cuentas ?? []).length
-  const unidad = fb ? 'página' : 'cuenta'
   return (
     <div className="cuentas-red">
       {principal}
@@ -405,6 +414,7 @@ function CuentasRed(props: {
         ) : (
           <div className="item fila">
             <button className="ghost small" onClick={() => setVerNube(true)}>
+              {/* texto-fijo: Facebook es solo del creador */}
               Mostrar cómo montar la nube
             </button>
           </div>
@@ -419,11 +429,14 @@ function CuentasRed(props: {
           >
             <span className="fila-nombre">
               <span className="muted small">
-                {n} {unidad}
-                {n === 1 ? '' : 's'}
+                {/* texto-fijo: Facebook es solo del creador */}
+                {fb ? `${n} ${n === 1 ? 'página' : 'páginas'}` : t.cuentas(n)}
               </span>
             </span>
-            <span className={`resumen${abiertas ? ' on' : ''}`}>{abiertas ? 'Plegar' : `Ver ${unidad}s`}</span>
+            <span className={`resumen${abiertas ? ' on' : ''}`}>
+              {/* texto-fijo: Facebook es solo del creador */}
+              {abiertas ? t.plegar : fb ? 'Ver páginas' : t.verCuentas}
+            </span>
           </button>
         </div>
       )}
@@ -431,7 +444,9 @@ function CuentasRed(props: {
       {fb && <GuiaFacebook open={guiaFb} onClose={() => setGuiaFb(false)} />}
       {descFb && (
         <Confirm
+          // texto-fijo: Facebook es solo del creador
           title="¿Desconectar Facebook?"
+          // texto-fijo: Facebook es solo del creador
           action="Desconectar"
           danger
           onClose={() => setDescFb(false)}
@@ -447,6 +462,7 @@ function CuentasRed(props: {
           }}
         >
           <p>
+            {/* texto-fijo: Facebook es solo del creador */}
             Se olvida la cuenta y todas sus páginas en la nube: los tokens se borran y lo que aún no salió se descarta.
             Para volver, hay que conectar de nuevo. La app de Meta (App ID y Secret) se queda guardada.
           </p>
@@ -485,25 +501,32 @@ function AppMeta(props: { onLista(): void }) {
   return (
     <form className="item fila-extra" onSubmit={(e) => (e.preventDefault(), id.trim() && secreto.trim() && guardar())}>
       <p className="small">
+        {/* texto-fijo: Facebook es solo del creador */}
         <strong>Tu app de Meta.</strong> Publicas con tu propia app de Facebook: sin revisión de Meta. Se crea una vez
         en{' '}
         <a href="https://developers.facebook.com/apps/creation/" target="_blank" rel="noreferrer">
+          {/* texto-fijo: nombre propio */}
           developers.facebook.com
         </a>
         .
       </p>
       <ol className="guia small">
+        {/* texto-fijo: Facebook es solo del creador */}
         <li>Crea la app (tipo «Otro» → «Empresa») y añádele el producto «Facebook Login» → «Configuración».</li>
         <li>
+          {/* texto-fijo: Facebook es solo del creador */}
           En «Configuración», en «URI de redireccionamiento de OAuth válidos» pega{' '}
+          {/* texto-fijo: Facebook es solo del creador */}
           {redirect ? <code>{redirect}</code> : <code>la dirección de tu nube + /fb/oauth</code>} y guarda.
         </li>
+        {/* texto-fijo: Facebook es solo del creador */}
         <li>Copia el «App ID» y el «App Secret» (este último con «Mostrar») y pégalos aquí.</li>
       </ol>
       <div className="opcion-fila">
         <input
           type="text"
           autoFocus
+          // texto-fijo: Facebook es solo del creador
           placeholder="App ID"
           value={id}
           onChange={(e) => setId(e.target.value)}
@@ -511,12 +534,14 @@ function AppMeta(props: { onLista(): void }) {
         />
         <input
           type="password"
+          // texto-fijo: Facebook es solo del creador
           placeholder="App Secret"
           value={secreto}
           onChange={(e) => setSecreto(e.target.value)}
           autoComplete="off"
         />
         <button className="primary" disabled={ocupado || !id.trim() || !secreto.trim()}>
+          {/* texto-fijo: Facebook es solo del creador */}
           {ocupado ? 'Guardando…' : 'Guardar'}
         </button>
       </div>
@@ -579,6 +604,7 @@ function FacebookVivo({ onIniciando }: { onIniciando?(si: boolean, hilo?: string
   useEffect(() => {
     if (!recordado('hermit-fb-login', 'sessionStorage')) return
     olvidar('hermit-fb-login', 'sessionStorage')
+    // texto-fijo: «Clips en vivo» es solo del creador
     setAviso(
       'Para leer lives de Facebook, entra una vez con tu cuenta: se queda guardada y los siguientes entran solos.'
     )
@@ -591,19 +617,25 @@ function FacebookVivo({ onIniciando }: { onIniciando?(si: boolean, hilo?: string
       <div className="fila">
         <Logo de="facebook" />
         <div className="fila-nombre">
+          {/* texto-fijo: Facebook es solo del creador */}
           <strong>Facebook · Lives</strong>
+          {/* texto-fijo: Facebook es solo del creador */}
           <span>Para leer directos de Meta en «Clips en vivo»: pide sesión para verlos. No publica nada.</span>
         </div>
         {iniciando ? (
           <span className="estado moviendo">
+            {/* texto-fijo: Facebook es solo del creador */}
             {donde === 'app' ? 'Inicia sesión en el navegador…' : 'Inicia sesión en la ventana de Edge…'}
           </span>
         ) : sesion === null ? (
+          // texto-fijo: Facebook es solo del creador
           <span className="muted small">Mirando…</span>
         ) : sesion ? (
+          // texto-fijo: Facebook es solo del creador
           <span className="estado">Conectada</span>
         ) : (
           <button className="primary" onClick={conectar}>
+            {/* texto-fijo: Facebook es solo del creador */}
             Conectar
           </button>
         )}
@@ -683,6 +715,8 @@ function RedFila(props: {
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState('')
   const [quitar, setQuitar] = useState(false)
+  const t = useTextos('redes')
+  const base = useTextos('base')
 
   function guardar(valor: string | null) {
     setOcupado(true)
@@ -702,28 +736,30 @@ function RedFila(props: {
     return red.token ? setPegando(true) : props.onConectar()
   }
   // Un token que caduca: se avisa una semana antes, o si no se sabe cuándo y la renovación está fallando.
-  const caduca = red.caduca && new Date(red.caduca).toLocaleDateString(IDIOMA, { day: 'numeric', month: 'long' })
+  const caduca = !red.caduca ? '' : new Date(red.caduca).toLocaleDateString(idioma(), { day: 'numeric', month: 'long' })
   const vence =
     red.caduca && red.caduca - Date.now() < 7 * DIA
-      ? `El token caduca el ${caduca}${red.renovacion ? ` (${red.renovacion})` : ''}. Genera otro y pégalo con «Cambiar de cuenta».`
+      ? red.renovacion
+        ? t.tokenCaducaPor(caduca, red.renovacion)
+        : t.tokenCaduca(caduca)
       : !red.caduca && red.renovacion
-        ? `${red.renovacion}. Se vuelve a intentar sola; si sigue fallando, genera otro token y pégalo con «Cambiar de cuenta».`
+        ? t.tokenSinRenovar(red.renovacion)
         : ''
   const opciones =
     red.id === 'youtube'
       ? [
-          ...(red.pagina ? [{ value: 'abrir', label: `Abrir ${red.pagina}` }] : []),
-          { value: 'canal', label: sesion ? 'Cambiar de canal' : 'Conectar canal' }
+          ...(red.pagina ? [{ value: 'abrir', label: t.abrir(red.pagina) }] : []),
+          { value: 'canal', label: sesion ? t.cambiarCanal : t.conectarCanal }
         ]
       : [
-          ...(sesion && PERFIL[red.id] ? [{ value: 'perfil', label: 'Ver perfil ↗' }] : []),
-          ...(red.pagina ? [{ value: 'abrir', label: `Abrir ${red.pagina}` }] : []),
+          ...(sesion && PERFIL[red.id] ? [{ value: 'perfil', label: t.verPerfil }] : []),
+          ...(red.pagina ? [{ value: 'abrir', label: t.abrir(red.pagina) }] : []),
           // En Facebook se reconecta la cuenta entera (desde la fila de abajo), no cada página.
-          ...(red.id === 'facebook' ? [] : [{ value: 'cambiar', label: sesion ? 'Cambiar de cuenta' : 'Conectar' }]),
+          ...(red.id === 'facebook' ? [] : [{ value: 'cambiar', label: sesion ? t.cambiarCuenta : t.conectar }]),
           ...(props.onQuitar
-            ? [{ value: 'quitarCuenta', label: 'Quitar cuenta' }]
+            ? [{ value: 'quitarCuenta', label: t.quitarCuenta }]
             : red.token
-              ? [{ value: 'quitar', label: 'Quitar' }]
+              ? [{ value: 'quitar', label: base.quitar }]
               : [])
         ]
   function elegir(que: string) {
@@ -773,22 +809,18 @@ function RedFila(props: {
           <Logo de={red.id} />
         )}
         <div className="fila-nombre">
-          <strong>{props.cuenta ? (sesion ?? `${red.nombre} (sin entrar)`) : red.nombre}</strong>
-          <span
-            title={`Salen a las ${horasDelRitmo(ritmo).join(', ')}. Se cambia en «Mis videos» → Ritmo de publicación.`}
-          >
-            {resumenRitmo(ritmo)}
-          </span>
+          <strong>{props.cuenta ? (sesion ?? t.sinEntrar(red.nombre)) : red.nombre}</strong>
+          <span title={t.salenYDonde(horasDelRitmo(ritmo).map(horaLegible))}>{resumenRitmo(ritmo)}</span>
         </div>
         {props.conectando ? (
           <span className="estado moviendo">
             {enEdge
-              ? 'Entra con Google en la ventana de Edge…'
+              ? t.entraConGoogle
               : props.conectando === 'app'
-                ? 'Inicia sesión en el navegador…'
+                ? t.entraEnNavegador
                 : props.conectando === 'edge'
-                  ? 'Inicia sesión en la ventana de Edge…'
-                  : 'Abriendo…'}
+                  ? t.entraEnEdge
+                  : t.abriendo}
           </span>
         ) : sesion && !sinSesion ? (
           <Picker
@@ -796,19 +828,19 @@ function RedFila(props: {
             label={<span className="estado">{sesion}</span>}
             value=""
             disabled={ocupado}
-            groups={[{ label: 'Cuenta', options: opciones }]}
+            groups={[{ label: t.cuenta, options: opciones }]}
             onChange={elegir}
           />
         ) : (
           !pegando && (
             <>
               <button className="primary" onClick={conectar}>
-                {sesion ? 'Conectar otra vez' : red.id === 'youtube' ? 'Conectar canal' : 'Conectar'}
+                {sesion ? t.conectarOtraVez : red.id === 'youtube' ? t.conectarCanal : t.conectar}
               </button>
               {/* Una cuenta sin sesión no tiene menú donde quitarla: el botón va al lado de «Conectar». */}
               {props.onQuitar && (
                 <button className="ghost" onClick={() => setQuitar(true)}>
-                  Quitar
+                  {base.quitar}
                 </button>
               )}
             </>
@@ -817,11 +849,7 @@ function RedFila(props: {
       </div>
       {/* Google no deja entrar dentro de la app: si vas a Google, Hermit abre Edge para ese paso (`server/redes/navegador.ts`). */}
       {props.conectando === 'app' && (
-        <p className="muted small fila-extra">
-          {enEdge
-            ? 'Google no deja entrar desde una app. Al terminar en Edge, la ventana se cierra y la sesión pasa sola a Hermit.'
-            : `Lo más rápido: «Usar código QR» con la app de ${red.nombre} en tu teléfono. Si entras con Google, se abre Edge para ese paso.`}
-        </p>
+        <p className="muted small fila-extra">{enEdge ? t.googleAyuda : t.qrAyuda(red.nombre)}</p>
       )}
       {!!props.calendario?.length && sesion && !sinSesion && (
         <div className="fila-extra">
@@ -831,16 +859,12 @@ function RedFila(props: {
         </div>
       )}
       {sinSesion && !props.conectando && (
-        <p className="bad small fila-extra">
-          Se cerró la sesión{sesion ? ` de ${sesion}` : ''}: conéctala otra vez. Lo que espera en su cola sigue solo.
-        </p>
+        <p className="bad small fila-extra">{sesion ? t.seCerroDe(sesion) : t.seCerro}</p>
       )}
       {vence && <p className="bad small fila-extra">{vence}</p>}
       {props.sinVideo.length > 0 && (
         <div className="fila-extra">
-          <p className="muted small">
-            Su archivo ya no está en el disco, pero el video ya está en la red: se reintenta o se quita desde aquí.
-          </p>
+          <p className="muted small">{t.sinArchivo}</p>
           {props.sinVideo.map((p) => (
             <div className="sin-video" key={p.ref} title={`${p.ruta}\n${p.texto}`}>
               <span>{p.ruta.split(/[\\/]/).pop()}</span>
@@ -854,64 +878,49 @@ function RedFila(props: {
       )}
       {pegando && !red.sinNube && !props.cuenta && (
         <form className="fila-extra" onSubmit={(e) => (e.preventDefault(), token.trim() && guardar(token))}>
-          <p className="small">
-            <strong>{red.cuenta ? 'Otra cuenta' : 'Paso 2 de 2'} · Tu app de Instagram.</strong> Publicas con tu propia
-            app de Meta: sin revisión de Meta y en público, porque es tuya.
-          </p>
+          <p className="small">{rico(red.cuenta ? t.appOtra : t.appPaso, NEGRITA)}</p>
           <ol className="guia small">
+            <li>{t.appProfesional}</li>
             <li>
-              Tu cuenta de Instagram tiene que ser profesional: en Instagram, Configuración → Tipo de cuenta y
-              herramientas → Cambiar a cuenta profesional (de creador o de empresa). Es gratis.
+              {rico(t.appCrear, {
+                meta: () => (
+                  <a href="https://developers.facebook.com/apps/creation/" target="_blank" rel="noreferrer">
+                    {/* texto-fijo: nombre propio */}
+                    developers.facebook.com
+                  </a>
+                )
+              })}
             </li>
-            <li>
-              Entra a{' '}
-              <a href="https://developers.facebook.com/apps/creation/" target="_blank" rel="noreferrer">
-                developers.facebook.com
-              </a>{' '}
-              con tu Facebook y crea una app (por ejemplo, «Hermit») con el caso de uso «Administrar mensajes y
-              contenido en Instagram», sin portafolio comercial.
-            </li>
-            <li>
-              En ese caso de uso, abre «Configuración de la API con el inicio de sesión de Instagram» → «Generar tokens
-              de acceso» → «Agregar cuenta», y entra con tu Instagram. Si te pide un rol: en Roles de la app, añade tu
-              cuenta como evaluador de Instagram y acepta la invitación en Instagram (Configuración → Apps y sitios
-              web).
-            </li>
-            <li>
-              Pulsa «Generar token», cópialo y pégalo aquí. Hermit lo prueba al momento y lo renueva solo cada día: no
-              caduca.
-            </li>
+            <li>{t.appCuenta}</li>
+            <li>{t.appToken}</li>
           </ol>
           <div className="opcion-fila">
             <input
               type="password"
               autoFocus
-              placeholder="Pega el token de Instagram"
+              placeholder={t.pegaInstagram}
               value={token}
               onChange={(e) => setToken(e.target.value)}
               autoComplete="off"
             />
             <button className="primary" disabled={ocupado || !token.trim()}>
-              {ocupado ? 'Probando…' : 'Guardar'}
+              {ocupado ? t.probando : base.guardar}
             </button>
             <button type="button" className="ghost" onClick={() => (setPegando(false), setToken(''))}>
-              Cancelar
+              {base.cancelar}
             </button>
           </div>
         </form>
       )}
       {quitar && props.onQuitar && (
         <Confirm
-          title={`¿Quitar la cuenta ${sesion ?? ''} de ${red.nombre}?`}
-          action="Quitar cuenta"
+          title={t.quitarTitulo(sesion ?? '', red.nombre)}
+          action={t.quitarCuenta}
           danger
           onClose={() => setQuitar(false)}
           onConfirm={async () => (setQuitar(false), props.onQuitar!())}
         >
-          <p>
-            Su sesión se borra y lo que espera en su cola se olvida; lo que ya salió se queda en el historial. Para
-            volver a usarla, añádela otra vez y entra con ella.
-          </p>
+          <p>{t.quitarAyuda}</p>
         </Confirm>
       )}
       {error && <p className="bad small fila-extra">{error}</p>}
@@ -941,6 +950,8 @@ function MontarNube(props: { onLista(): void; onCancelar(): void }) {
   const [token, setToken] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState('')
+  const t = useTextos('redes')
+  const base = useTextos('base')
   function montar() {
     setOcupado(true)
     setError('')
@@ -951,50 +962,52 @@ function MontarNube(props: { onLista(): void; onCancelar(): void }) {
   }
   return (
     <form className="fila-extra" onSubmit={(e) => (e.preventDefault(), token.trim() && montar())}>
-      <p className="small">
-        <strong>Paso 1 de 2 · Tu nube.</strong> Instagram no programa ni recibe el archivo: baja el video de una
-        dirección pública a su hora. Esa dirección es tu nube, en tu cuenta de Cloudflare: publica aunque tu computadora
-        esté apagada, y cada video se borra al salir.
-      </p>
+      <p className="small">{rico(t.nubePaso, NEGRITA)}</p>
       <ol className="guia small">
         <li>
-          Crea tu cuenta gratis en{' '}
-          <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noreferrer">
-            Cloudflare
-          </a>{' '}
-          y confirma tu correo.
+          {rico(t.nubeCuenta, {
+            cloudflare: () => (
+              <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noreferrer">
+                Cloudflare
+              </a>
+            )
+          })}
         </li>
         <li>
-          Activa{' '}
-          <a href="https://dash.cloudflare.com/?to=/:account/r2/overview" target="_blank" rel="noreferrer">
-            R2
-          </a>
-          , donde esperan los videos. Pide una tarjeta, pero no cobra hasta pasar de 10 GB, y Hermit borra cada video al
-          publicarlo.
+          {rico(t.nubeR2, {
+            r2: () => (
+              <a href="https://dash.cloudflare.com/?to=/:account/r2/overview" target="_blank" rel="noreferrer">
+                {/* texto-fijo: nombre propio */}
+                R2
+              </a>
+            )
+          })}
         </li>
         <li>
-          Abre{' '}
-          <a href={TOKEN_CLOUDFLARE} target="_blank" rel="noreferrer">
-            este enlace
-          </a>
-          , que ya trae los permisos. Baja hasta «Continuar», pulsa «Crear token» y cópialo.
+          {rico(t.nubeToken, {
+            enlace: (x) => (
+              <a href={TOKEN_CLOUDFLARE} target="_blank" rel="noreferrer">
+                {x}
+              </a>
+            )
+          })}
         </li>
-        <li>Pégalo aquí. Hermit monta tu nube en menos de un minuto y la pone al día con cada versión.</li>
+        <li>{t.nubePegar}</li>
       </ol>
       <div className="opcion-fila">
         <input
           type="password"
           autoFocus
-          placeholder="Pega el token de Cloudflare"
+          placeholder={t.pegaCloudflare}
           value={token}
           onChange={(e) => setToken(e.target.value)}
           autoComplete="off"
         />
         <button className="primary" disabled={ocupado || !token.trim()}>
-          {ocupado ? 'Montando…' : 'Montar mi nube'}
+          {ocupado ? t.montando : t.montar}
         </button>
         <button type="button" className="ghost" onClick={props.onCancelar}>
-          Cancelar
+          {base.cancelar}
         </button>
       </div>
       {error && <p className="bad small">{error}</p>}
@@ -1013,14 +1026,19 @@ export function usePublicar(
   const [estado, setEstado] = useState<RedesEstilo | null>(null)
   const [revisar, setRevisar] = useState<VideoHecho[] | null>(null)
   const [error, setError] = useState('')
+  const t = useTextos('redes')
+  // Por qué falló cada video lo dice el servidor: al cambiar de idioma se pide otra vez, sin cerrar lo abierto.
+  const enIdioma = useIdioma()
 
   const leer = () =>
     card && api<RedesEstilo>(`/api/redes/estilos/${card.id}`).then(setEstado, (e) => setError(e.message))
   useEffect(() => {
     setEstado(null)
     setError('')
-    leer()
   }, [card?.id, videos?.length])
+  useEffect(() => {
+    leer()
+  }, [card?.id, videos?.length, enIdioma])
   // Cada cambio en lo programado (subir, programar, fallar) llega por el WebSocket: entonces se vuelve a mirar.
   useEffect(() => {
     if (!card) return
@@ -1050,23 +1068,21 @@ export function usePublicar(
   const barra = (
     <div className="publicar">
       {!estado || !a ? (
-        <span className="muted small">{error || 'Mirando qué hay en redes…'}</span>
+        <span className="muted small">{error || t.mirandoRedes}</span>
       ) : !destinos.length ? (
-        <span className="muted small">
-          Para programar estos videos en TikTok o Instagram, conecta tu cuenta en ⚙ Opciones → Redes.
-        </span>
+        <span className="muted small">{t.sinRedes}</span>
       ) : (
         <>
           <div className="publicar-fila">
             <strong>{nombresDestino(destinos)}</strong>
             <span className="spacer" />
             <button className="primary" disabled={!faltan.length} onClick={() => setRevisar(faltan)}>
-              {faltan.length ? `Programar los que faltan (${faltan.length})` : 'No falta ninguno'}
+              {faltan.length ? t.programarFaltan(faltan.length) : t.noFalta}
             </button>
           </div>
           <div className="publicar-fila">
-            <span className="muted small">Hashtags fijos</span>
-            <Tags tags={a.tags} onCambio={(tags) => cambiar({ tags })} placeholder="Añadir…" />
+            <span className="muted small">{t.hashtagsFijos}</span>
+            <Tags tags={a.tags} onCambio={(tags) => cambiar({ tags })} placeholder={t.anadir} />
           </div>
           {error && <p className="bad small">{error}</p>}
         </>
@@ -1104,24 +1120,22 @@ export function Marcas({
   onCambio(): void
   onError(error: string): void
 }) {
+  const t = useTextos('redes')
   if (!marcas?.verticales.includes(ruta)) return null
   const ps = marcas.publicaciones[ruta] ?? []
   if (!ps.length) {
     if (marcas.otraVersion?.includes(ruta))
       return (
-        <span
-          className="insignia falta"
-          title="Este archivo cambió después de programarlo, y la versión de antes sigue en la red. Si quieres esta también, va con «Programar los que faltan»."
-        >
-          Versión nueva, sin programar
+        <span className="insignia falta" title={t.versionNuevaAyuda}>
+          {t.versionNueva}
         </span>
       )
-    return <span className="insignia falta">Sin programar</span>
+    return <span className="insignia falta">{t.sinProgramar}</span>
   }
   return (
     <>
       {estadoEnRedes(marcas, ruta) === 'listos' && (
-        <span className="video-listo" title="Listo: no le falta nada en tus redes">
+        <span className="video-listo" title={t.listoAyuda}>
           ✓
         </span>
       )}
@@ -1138,7 +1152,7 @@ export function Marcas({
         .filter((d) => !ps.some((p) => p.red === d.red && (p.cuenta ?? null) === (d.cuenta ?? null)))
         .map((d) => (
           <span className="insignia falta" key={claveDestino(d)}>
-            Falta en {d.nombre ? `${NOMBRE[d.red]} ${d.nombre}` : NOMBRE[d.red]}
+            {t.faltaEn(nombreDe(d))}
           </span>
         ))}
     </>
@@ -1162,12 +1176,7 @@ export function estadoEnRedes(marcas: MarcasDeRedes, ruta: string): EstadoRedes 
     : 'faltan'
 }
 
-const ESTADOS: { id: EstadoRedes; uno: string; varios: string }[] = [
-  { id: 'fallaron', uno: 'falló', varios: 'fallaron' },
-  { id: 'faltan', uno: 'falta', varios: 'faltan' },
-  { id: 'enCola', uno: 'en cola', varios: 'en cola' },
-  { id: 'listos', uno: 'listo', varios: 'listos' }
-]
+const ESTADOS: EstadoRedes[] = ['fallaron', 'faltan', 'enCola', 'listos']
 
 /**
  * En «Mis videos», arriba de la rejilla: cómo van en redes los verticales que se ven. Si no falta nada, lo dice en verde;
@@ -1182,6 +1191,7 @@ export function ResumenRedes(props: {
   onCambio(): void
 }) {
   const { marcas, videos } = props
+  const t = useTextos('redes')
   const [revisar, setRevisar] = useState<VideoHecho[] | null>(null)
   if (!marcas) return null
   const de = new Map(videos.map((v) => [v.ruta, estadoEnRedes(marcas, v.ruta)]))
@@ -1199,9 +1209,12 @@ export function ResumenRedes(props: {
       <div className="resumen-redes todo-bien">
         <span className="resumen-check">✓</span>
         <span>
-          <strong>Todo programado.</strong> {total === 1 ? 'El video ya está' : `Los ${total} videos ya están`} en{' '}
-          {nombresDestino(marcas.destinos)}
-          {ultimo ? `; el último sale el ${corta(ultimo)}.` : ', y ya salieron.'}
+          {rico(
+            ultimo
+              ? t.todoProgramado(total, nombresDestino(marcas.destinos), corta(ultimo))
+              : t.todoSalio(total, nombresDestino(marcas.destinos)),
+            NEGRITA
+          )}
         </span>
       </div>
     )
@@ -1211,8 +1224,8 @@ export function ResumenRedes(props: {
   return (
     <section className="resumen-redes lote">
       <strong>{nombresDestino(marcas.destinos)}</strong>
-      <span className="muted small">Videos ·</span>
-      {ESTADOS.map(({ id, uno, varios }) => {
+      <span className="muted small">{t.videos}</span>
+      {ESTADOS.map((id) => {
         const n = cuenta(id)
         if (!n) return null
         const on = props.estado === id
@@ -1220,21 +1233,17 @@ export function ResumenRedes(props: {
           <button
             key={id}
             className={`resumen-estado ${id}${on ? ' on' : ''}`}
-            title={on ? 'Ver todos' : 'Ver solo estos'}
+            title={on ? t.verTodos : t.verEstos}
             onClick={() => props.onEstado(on ? null : id)}
           >
-            {n} {n === 1 ? uno : varios}
+            {t.estados[id](n)}
           </button>
         )
       })}
-      {cuenta('enCola') > 0 && <span className="muted small">Los de la cola los sube Hermit solo.</span>}
+      {cuenta('enCola') > 0 && <span className="muted small">{t.colaSola}</span>}
       {faltan.length > 0 && (
-        <button
-          className="primary"
-          title="Eliges cuáles van ahora; cada uno, al siguiente hueco libre"
-          onClick={() => setRevisar(faltan)}
-        >
-          Revisar y programar ({faltan.length})
+        <button className="primary" title={t.revisarAyuda} onClick={() => setRevisar(faltan)}>
+          {t.revisar(faltan.length)}
         </button>
       )}
       {revisar && (
@@ -1251,9 +1260,9 @@ export function ResumenRedes(props: {
   )
 }
 
-const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
-/** `'2026-10-16'` → `16 oct`. */
-const diaCorto = (dia: string) => `${Number(dia.slice(8, 10))} ${MESES_CORTOS[Number(dia.slice(5, 7)) - 1]}`
+/** `'2026-10-16'` → `vie 16`. */
+const diaSemana = (dia: string) =>
+  `${new Date(`${dia}T12:00`).toLocaleDateString(idioma(), { weekday: 'short' })} ${Number(dia.slice(8))}`
 
 /** La hora, cada minuto: lo que ya salió se mira otra vez. */
 function useAhora() {
@@ -1286,11 +1295,13 @@ export function CalendarioRedes({ marcas, posts = false }: { marcas?: MarcasDeRe
 
 /** El calendario de una red: con `logo`, el de la red delante (en Opciones ya va en su fila). */
 function CalendarioRed({ c, ahora, logo }: { c: CalendarioRedTipo; ahora: number; logo?: boolean }) {
+  const t = useTextos('redes')
   const hoy = new Date(ahora).toLocaleDateString('sv')
   const ultimo = c.dias.at(-1)?.dia
   const sinHuecos = !ultimo || c.siguiente.slice(0, 10) > ultimo
   const deHoy = c.dias.find((d) => d.dia === hoy)?.videos ?? []
   const salieron = deHoy.filter((v) => salio(c.red, v, ahora)).length
+  const suya = `${c.red === 'youtube' ? 'YouTube Shorts' : NOMBRE[c.red]}${c.nombre ? ` ${c.nombre}` : ''}`
   return (
     <div className="calendario-red">
       {logo && <Logo de={c.red} chico />}
@@ -1301,18 +1312,16 @@ function CalendarioRed({ c, ahora, logo }: { c: CalendarioRedTipo; ahora: number
             const horas = videos
               .map(
                 (v, i) => `
-${v.cuando.slice(11)} · ${ya[i] ? 'salió' : 'programado'}`
+${(ya[i] ? t.horaSalio : t.horaProgramado)(horaLegible(v.cuando.slice(11)))}`
               )
               .join('')
             return (
               <span
                 key={dia}
                 className={`calendario-dia${videos.length >= c.porDia ? ' lleno' : ''}`}
-                title={`${diaCorto(dia)}: ${videos.length} de ${c.porDia} ${c.posts ? 'posts' : 'videos'}${horas}`}
+                title={`${t.diaAyuda(diaCorto(dia), videos.length, c.porDia, !!c.posts)}${horas}`}
               >
-                <span>
-                  {dia === hoy ? 'hoy' : `${DIAS[new Date(`${dia}T12:00`).getDay()]} ${Number(dia.slice(8))}`}
-                </span>
+                <span>{dia === hoy ? t.hoy : diaSemana(dia)}</span>
                 <span className="puntos">
                   {Array.from({ length: Math.max(c.porDia, videos.length) }, (_, i) => (
                     <i key={i} className={ya[i] ? 'salio' : i < videos.length ? 'si' : ''} />
@@ -1326,40 +1335,17 @@ ${v.cuando.slice(11)} · ${ya[i] ? 'salió' : 'programado'}`
       <span className="calendario-texto">
         {logo && (
           <>
-            <strong>
-              {c.red === 'youtube' ? 'YouTube Shorts' : NOMBRE[c.red]}
-              {c.nombre ? ` ${c.nombre}` : ''}
-              {c.posts ? ' · posts' : ''}
-            </strong>
-            :{' '}
+            <strong>{c.posts ? t.dePosts(suya) : suya}</strong>:{' '}
           </>
         )}
-        {deHoy.length > 0 && (
-          <span className="calendario-hoy">
-            hoy{' '}
-            {salieron === deHoy.length
-              ? deHoy.length === 1
-                ? 'ya salió'
-                : `ya salieron los ${deHoy.length}`
-              : `salieron ${salieron} de ${deHoy.length}`}
-            .
-          </span>
-        )}{' '}
-        {!ultimo ? (
-          <>
-            nada programado. El siguiente {c.posts ? 'post' : 'video'} sale el {corta(c.siguiente)}.
-          </>
-        ) : sinHuecos ? (
-          <>
-            {c.porDia} {c.posts ? 'posts' : 'videos'} al día hasta el <strong>{diaCorto(ultimo)}</strong>. El siguiente
-            sale el {corta(c.siguiente)}.
-          </>
-        ) : (
-          <>
-            primer hueco el <strong className="hueco">{corta(c.siguiente)}</strong>, ahí va el siguiente. Hay{' '}
-            {c.posts ? 'posts' : 'videos'} hasta el {diaCorto(ultimo)}.
-          </>
-        )}
+        {deHoy.length > 0 && <span className="calendario-hoy">{t.hoySalieron(salieron, deHoy.length)}</span>}{' '}
+        {!ultimo
+          ? t.nadaProgramado(corta(c.siguiente), !!c.posts)
+          : sinHuecos
+            ? rico(t.sinHuecos(c.porDia, !!c.posts, diaCorto(ultimo), corta(c.siguiente)), NEGRITA)
+            : rico(t.primerHueco(corta(c.siguiente), !!c.posts, diaCorto(ultimo)), {
+                hueco: (x) => <strong className="hueco">{x}</strong>
+              })}
       </span>
     </div>
   )
@@ -1377,23 +1363,17 @@ function irAVideos(cardId: string) {
  * videos», donde se ve cada uno.
  */
 export function avisarTanda({ bien, fallaron, esperan, redes }: TandaRedes) {
-  const videos = (n: number) => (n === 1 ? '1 video' : `${n} videos`)
+  const t = textos('redes')
   const todoBien = !fallaron && !esperan
   const partes = [
-    bien &&
-      (todoBien
-        ? `${bien === 1 ? 'El video quedó programado' : `Los ${bien} videos quedaron programados`} en ${nombres(redes)}. Todo bien.`
-        : `${videos(bien)} ya en ${nombres(redes)}.`),
-    fallaron && `${fallaron === 1 ? '1 falló' : `${fallaron} fallaron`}: en «Mis videos» está «Reintentar».`,
-    esperan &&
-      (esperan === 1
-        ? '1 sigue en la cola: sale solo cuando entre en el calendario de su red, o al volver a conectarla.'
-        : `${esperan} siguen en la cola: salen solos cuando entren en el calendario de su red, o al volver a conectarla.`)
+    bien && (todoBien ? t.tandaTodos(bien, nombres(redes)) : t.tandaAlgunos(bien, nombres(redes))),
+    fallaron && t.tandaFallaron(fallaron),
+    esperan && t.tandaEsperan(esperan)
   ].filter(Boolean)
   if (encendido('sonido')) sonar()
   void notificar(
     {
-      titulo: todoBien ? 'Redes: todo programado ✓' : 'Redes: terminó de programar',
+      titulo: todoBien ? t.tandaBien : t.tandaAcabo,
       cuerpo: partes.join(' '),
       abre: 'mis-videos',
       ids: []
@@ -1417,6 +1397,8 @@ function Insignia({
   onCambio(): void
   onError(error: string): void
 }) {
+  const t = useTextos('redes')
+  const base = useTextos('base')
   const accion = (que: 'reintentar' | 'quitar' | 'deshacer') => (e: MouseEvent) => {
     e.stopPropagation()
     onError('')
@@ -1426,50 +1408,42 @@ function Insignia({
   }
   // Lo que se veía en la página de la red cuando falló.
   const captura = (e: MouseEvent) => (e.stopPropagation(), window.open(`/api/redes/fallos/${p.captura}`, '_blank'))
-  const red = nombre ? `${NOMBRE[p.red]} ${nombre}` : NOMBRE[p.red]
+  const red = nombreDe({ red: p.red, nombre })
   // Lo que espera o falló se puede descartar: queda «Descartado», y «Programar los que faltan» no lo vuelve a proponer.
   const descartar = (
-    <span
-      role="button"
-      title={`Descartar: no se sube a ${red}, y «Programar los que faltan» no lo vuelve a proponer`}
-      onClick={accion('quitar')}
-    >
+    <span role="button" title={t.descartarAyuda(red)} onClick={accion('quitar')}>
       ✕
     </span>
   )
-  if (p.estado === 'subiendo') return <span className="insignia moviendo">Subiendo a {red}…</span>
+  if (p.estado === 'subiendo') return <span className="insignia moviendo">{t.subiendoA(red)}</span>
   if (p.estado === 'cola')
     return (
       <span className="insignia moviendo" title={p.texto}>
-        {red}, en cola{p.cuando && ` · ${corta(p.cuando)}`}
+        {p.cuando ? t.enColaPara(red, corta(p.cuando)) : t.enCola(red)}
         {descartar}
       </span>
     )
   if (p.estado === 'error')
     return (
       <span className="insignia mal" title={p.error}>
-        Falló en {red}
+        {t.falloEn(red)}
         {p.captura && (
-          <span role="button" title="Lo que se veía en la página al fallar" onClick={captura}>
-            Ver
+          <span role="button" title={t.verCapturaAyuda} onClick={captura}>
+            {t.verCaptura}
           </span>
         )}
-        <span role="button" title={`${p.error}\nVolver a intentarlo`} onClick={accion('reintentar')}>
-          Reintentar
+        <span role="button" title={t.reintentarAyuda(String(p.error))} onClick={accion('reintentar')}>
+          {base.reintentar}
         </span>
         {descartar}
       </span>
     )
   if (p.estado === 'descartado')
     return (
-      <span className="insignia" title={`Lo descartaste: no se sube a ${red}.`}>
-        Descartado en {red}
-        <span
-          role="button"
-          title={`Vuelve a faltar en ${red}: va con «Programar los que faltan»`}
-          onClick={accion('deshacer')}
-        >
-          Deshacer
+      <span className="insignia" title={t.descartadoAyuda(red)}>
+        {t.descartadoEn(red)}
+        <span role="button" title={t.deshacerAyuda(red)} onClick={accion('deshacer')}>
+          {base.deshacer}
         </span>
       </span>
     )
@@ -1477,9 +1451,9 @@ function Insignia({
   return (
     <span
       className="insignia hecho"
-      title={`${p.cuando ? `${ya ? 'Salió' : 'Sale'} el ${corta(p.cuando)}\n` : ''}${p.texto} ${p.tags.map((t) => '#' + t).join(' ')}`}
+      title={`${p.cuando ? `${(ya ? t.salioEl : t.saleEl)(corta(p.cuando))}\n` : ''}${p.texto} ${p.tags.map((t) => '#' + t).join(' ')}`}
     >
-      {red} · {ya || !p.cuando ? 'publicado' : corta(p.cuando)}
+      {ya || !p.cuando ? t.publicadoEn(red) : t.programadoEn(red, corta(p.cuando))}
     </span>
   )
 }
@@ -1490,9 +1464,11 @@ function Insignia({
  */
 export function AvisoRedes({ connected }: { connected: boolean }) {
   const [aviso, setAviso] = useState<Aviso | null>(null)
+  const t = useTextos('redes')
+  const enIdioma = useIdioma()
   useEffect(() => {
     if (connected) api<Aviso>('/api/redes/aviso').then(setAviso, () => {})
-  }, [connected])
+  }, [connected, enIdioma])
   useEffect(() => {
     // Solo `redes`, que trae el aviso: `redes-releer` no lo trae.
     return escuchar('redes', setAviso)
@@ -1505,40 +1481,27 @@ export function AvisoRedes({ connected }: { connected: boolean }) {
     <>
       {aviso.roto && (
         <div className="aviso-redes" title={aviso.roto}>
-          <span>Redes en pausa: redes.json dañado</span>
+          <span>{t.enPausa}</span>
         </div>
       )}
       {aviso.sinSesion.map((d) => (
-        <button
-          key={claveDestino(d)}
-          className="aviso-redes"
-          title="Conéctala otra vez en Opciones → Redes. Lo que espera en su cola sigue solo."
-          onClick={opciones}
-        >
-          <span>{d.nombre ? `${NOMBRE[d.red]} ${d.nombre}` : NOMBRE[d.red]}: se cerró la sesión</span>
+        <button key={claveDestino(d)} className="aviso-redes" title={t.sesionCerradaAyuda} onClick={opciones}>
+          <span>{t.sesionCerrada(nombreDe(d))}</span>
         </button>
       ))}
       {aviso.fallos.map((f) => (
         <button
           key={f.cardId}
           className="aviso-redes"
-          title={`En los videos de ${f.titulo} está qué falló y «Reintentar»`}
+          title={t.fallaronAyuda(f.titulo)}
           onClick={() => irAVideos(f.cardId)}
         >
-          <span>
-            {f.n} {f.n === 1 ? 'falló' : 'fallaron'} en redes · {f.titulo}
-          </span>
+          <span>{t.fallaron(f.n, f.titulo)}</span>
         </button>
       ))}
       {sinVideo > 0 && (
-        <button
-          className="aviso-redes"
-          title="Su archivo ya no está en el disco, pero el video ya está en la red: en Opciones → Redes está qué falló, «Reintentar» y la ✕"
-          onClick={opciones}
-        >
-          <span>
-            {sinVideo} {sinVideo === 1 ? 'falló' : 'fallaron'} en redes · sin archivo
-          </span>
+        <button className="aviso-redes" title={t.fallaronSinArchivoAyuda} onClick={opciones}>
+          <span>{t.fallaronSinArchivo(sinVideo)}</span>
         </button>
       )}
     </>
@@ -1548,6 +1511,7 @@ export function AvisoRedes({ connected }: { connected: boolean }) {
 /** Hashtags como fichas: se quitan con ✕ y se añaden escribiendo (Enter, coma o espacio). */
 function Tags({ tags, onCambio, placeholder }: { tags: string[]; onCambio(t: string[]): void; placeholder: string }) {
   const [nuevo, setNuevo] = useState('')
+  const base = useTextos('base')
   function agregar() {
     const t = limpiarTag(nuevo)
     if (t && !tags.some((x) => x.toLowerCase() === t.toLowerCase())) onCambio([...tags, t])
@@ -1558,7 +1522,7 @@ function Tags({ tags, onCambio, placeholder }: { tags: string[]; onCambio(t: str
       {tags.map((t) => (
         <span className="tag" key={t}>
           #{t}
-          <button title="Quitar" onClick={() => onCambio(tags.filter((x) => x !== t))}>
+          <button title={base.quitar} onClick={() => onCambio(tags.filter((x) => x !== t))}>
             ✕
           </button>
         </span>
@@ -1616,6 +1580,8 @@ function Programar({
   )
   const [escribiendo, setEscribiendo] = useState(false)
   const [enviando, setEnviando] = useState(false)
+  const t = useTextos('redes')
+  const base = useTextos('base')
   const [error, setError] = useState('')
   const marcados = filas.filter((f) => f.incluir)
   const listos = marcados.filter((f) => f.borrador).length
@@ -1678,18 +1644,15 @@ function Programar({
     )
   }
 
-  const titulo = `Programar en ${nombresDestino(destinos)}`
+  const titulo = t.programarEn(nombresDestino(destinos))
   return (
     <Dialogo titulo={titulo} clase="programar" onCerrar={onClose}>
       <h2>{titulo}</h2>
       <p className="modal-body">
-        {marcados.length > 0 && listos < marcados.length
-          ? `El agente escribe los textos… ${listos} de ${marcados.length}. `
-          : ''}
-        {sinTexto ? `${sinTexto} quedaron sin texto: escríbelos a mano. ` : ''}
-        Elige qué videos subir ahora: los que no marques siguen esperando. En cada uno eliges a qué cuentas va y cae en
-        el siguiente hueco libre de su calendario; si ya va a otro destino, lleva su mismo texto.
-        {fijos.length > 0 && ` Los hashtags fijos del estilo ya van puestos.`}
+        {marcados.length > 0 && listos < marcados.length ? `${t.escribiendoTextos(listos, marcados.length)} ` : ''}
+        {sinTexto ? `${t.quedaronSinTexto(sinTexto)} ` : ''}
+        {t.programarAyuda}
+        {fijos.length > 0 && ` ${t.fijosPuestos}`}
       </p>
       <label className="programar-todos">
         <input
@@ -1697,9 +1660,7 @@ function Programar({
           checked={todos}
           onChange={(e) => setFilas((fs) => fs.map((f) => (f.error ? f : { ...f, incluir: e.target.checked })))}
         />
-        <span>
-          {marcados.length} de {filas.length} marcados
-        </span>
+        <span>{t.marcados(marcados.length, filas.length)}</span>
       </label>
       <div className="programar-lista">
         {filas.map((f) => (
@@ -1730,31 +1691,27 @@ function Programar({
               {f.error ? (
                 <p className="bad small">{f.error}</p>
               ) : !f.borrador ? (
-                <p className="muted small">{f.incluir ? 'Escribiendo…' : 'Márcalo y el agente escribe su texto.'}</p>
+                <p className="muted small">{f.incluir ? t.escribiendo : t.marcalo}</p>
               ) : (
                 <>
-                  {f.borrador.aviso && (
-                    <p className="bad small">No se pudo escribir solo ({f.borrador.aviso}). Escríbelo tú:</p>
-                  )}
-                  {!f.borrador.aviso && !f.borrador.texto.trim() && (
-                    <p className="bad small">Este video quedó sin texto: escríbelo tú.</p>
-                  )}
+                  {f.borrador.aviso && <p className="bad small">{t.noSeEscribio(f.borrador.aviso)}</p>}
+                  {!f.borrador.aviso && !f.borrador.texto.trim() && <p className="bad small">{t.sinTexto}</p>}
                   <textarea
                     rows={6}
                     value={f.borrador.texto}
-                    placeholder="El texto del video"
+                    placeholder={t.textoDelVideo}
                     onChange={(e) => cambiar(f.video.ruta, { texto: e.target.value })}
                   />
                   <Tags
                     tags={f.borrador.tags}
                     onCambio={(tags) => cambiar(f.video.ruta, { tags })}
-                    placeholder="Añadir hashtag…"
+                    placeholder={t.anadirHashtag}
                   />
                 </>
               )}
               {destinosDe(f.video).length > 1 && (
                 <div className="programar-destinos">
-                  <span className="muted small">Va a:</span>
+                  <span className="muted small">{t.vaA}</span>
                   {destinosDe(f.video).map((d) => {
                     const k = claveDestino(d)
                     const on = f.destinos.includes(k)
@@ -1762,7 +1719,7 @@ function Programar({
                       <button
                         key={k}
                         className={`chip destino${on ? ' on' : ''}`}
-                        title={on ? 'Quitar este destino' : 'Añadir este destino'}
+                        title={on ? t.quitarDestino : t.anadirDestino}
                         onClick={() =>
                           setFilas((fs) =>
                             fs.map((x) =>
@@ -1773,11 +1730,11 @@ function Programar({
                           )
                         }
                       >
-                        {d.nombre ? `${NOMBRE[d.red]} ${d.nombre}` : NOMBRE[d.red]}
+                        {nombreDe(d)}
                       </button>
                     )
                   })}
-                  {!f.destinos.length && <span className="muted small">Sin destino: este no se programa.</span>}
+                  {!f.destinos.length && <span className="muted small">{t.sinDestino}</span>}
                 </div>
               )}
             </div>
@@ -1787,10 +1744,10 @@ function Programar({
       {error && <p className="bad small">{error}</p>}
       <div className="modal-actions">
         <button className="ghost" onClick={onClose}>
-          Cancelar
+          {base.cancelar}
         </button>
         <button className="primary" disabled={enviando || !elegidos.length} onClick={programar}>
-          {enviando ? 'Programando…' : `Programar ${elegidos.length}`}
+          {enviando ? t.programando : t.programar(elegidos.length)}
         </button>
       </div>
     </Dialogo>
