@@ -29,9 +29,9 @@ SKILL = AQUI.parent
 sys.path.append(str(AQUI))  # los dos al final: hacer.py importa este
 sys.path.append(str(SKILL.parent / "video-base" / "scripts"))
 import dibujos  # noqa: E402
-from bancos import revisar_item  # noqa: E402
+from bancos import es_local, revisar_item  # noqa: E402
 from comp import Comp, esc, fr  # noqa: E402
-from declaracion import EM, caja  # noqa: E402
+from declaracion import EM, caja, con_huecos, marca_de  # noqa: E402
 from director import tarjeta_reddit  # noqa: E402
 from subtitulos import linea  # noqa: E402
 from momentos import anclar  # noqa: E402
@@ -595,8 +595,8 @@ class Escenas:
         if borroso:
             estilo += "filter:blur(16px) brightness(.45);"
         fin = self.cola(e) if pasos[-1]["t1"] >= e["t1"] - 1 / 60 else pasos[-1]["t1"]
-        id = self.c.clip(pasos[0]["t0"], fin, f'<div class="hn-cam" id="{cam}" style="{estilo}"><img src="{esc(src)}"></div>{luz}', z,
-                         pieza="material")
+        id = self.c.clip(pasos[0]["t0"], fin, f'<div class="hn-cam" id="{cam}" style="{estilo}"><img{marca_de(item.get("hueco"))} src="{esc(src)}"></div>{luz}', z,
+                         pieza="material", hueco=item.get("hueco"))
         self.camara(f"#{cam}", pasos, k + pasos[0]["j"], foco)
         if entra:
             self.entra(id, k, e)
@@ -613,7 +613,7 @@ class Escenas:
                 va = desde
             fin = self.cola(e) if p["t1"] >= e["t1"] - 1 / 60 else p["t1"]
             x, y = (foco[0] * 100, foco[1] * 100) if foco else ENCUADRES[p["n"] % len(ENCUADRES)][2:]
-            id = self.c.video(p["t0"], fin, src, va, z, velocidad=v, pieza="material",
+            id = self.c.video(p["t0"], fin, src, va, z, velocidad=v, pieza="material", hueco=item.get("hueco"),
                               style=f"--hn-zoom:1;--hn-foco:{x:.0f}% {y:.0f}%;{caja_css}")
             self.camara(f"#{id}", [p], k + p["j"], foco, var=True)
             if entra and p["t0"] <= e["t0"] + 1 / 60:
@@ -741,7 +741,7 @@ class Escenas:
                     foco = item.get("foco")
                     c.clip(pasos[0]["t0"], fin, f'<div class="hn-marco t-{self.tono}" style="{lugar}"><div class="hn-cam" id="{cam}"'
                            + (f' style="--hn-foco:{foco[0] * 100:.0f}% {foco[1] * 100:.0f}%"' if foco else "")
-                           + f'><img src="{esc(src)}"></div></div>', z + 2 + j, pieza="material")
+                           + f'><img{marca_de(item.get("hueco"))} src="{esc(src)}"></div></div>', z + 2 + j, pieza="material", hueco=item.get("hueco"))
                     self.camara(f"#{cam}", pasos, k + j, foco)
             pie = y + al + 70 * u
         else:
@@ -803,9 +803,10 @@ class Escenas:
     def giro(self, k, e, z, suyos):
         c, m = self.c, self.m
         cam = c.uid("cam")
-        foto = f'<img src="{esc(suyos[0][0])}">' if suyos else ""
+        hueco = suyos[0][1].get("hueco") if suyos else None
+        foto = f'<img{marca_de(hueco)} src="{esc(suyos[0][0])}">' if suyos else ""
         id = c.clip(e["t0"], self.cola(e), f'<div class="hn-cam" id="{cam}"><div class="hn-giro-fondo t-{self.tono}">{foto}</div></div>', z,
-                    pieza="material" if foto else "adorno")
+                    pieza="material" if foto else "adorno", hueco=hueco)
         self.camara(f"#{cam}", tomas(e), 0)
         # Entra de golpe, con un destello: es el único corte sin transición de la historia.
         c.at(f'tl.fromTo("#{id}",{{filter:"brightness(2.6)"}},{{filter:"brightness(1)",duration:0.35,ease:"power2.out",immediateRender:false}},{fr(e["t0"]):.4f});')
@@ -904,10 +905,12 @@ def armar(datos: dict, escenas: list[dict], archivos: list[list[Path]], proyecto
     proyecto, tono = Path(proyecto), datos["tono"]
     c = Comp(total, ancho, alto, editables=True, cid="reddit")
     d = Escenas(c, tono, semilla_de(datos))
+    # Cada foto y cada clip con su hueco: el Editor puede poner otro en su lugar.
+    material, c.huecos = con_huecos(proyecto, escenas, lambda e: e.get("palabra") or "", es_local, archivos)
     for k, e in enumerate(escenas):
         c.escena(f"{k + 1}. {TRATOS[e['trato']]}", e["t0"], e["t1"])
         suyos = [(a_public(proyecto, Path(a), k, j), item, duracion(a) if es_clip(item) else 0.0)
-                 for j, (a, item) in enumerate(zip(archivos[k], e.get("material") or []))]
+                 for j, (a, item) in enumerate(zip(archivos[k], material[k]))]
         getattr(d, e["trato"])(k, e, 10 + k * 20, suyos)
     c.clip(0, total, '<div class="hn-velo"></div>', 1500, pieza="velo")
     if post:

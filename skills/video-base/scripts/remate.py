@@ -22,6 +22,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 sys.path.append(str(BASE))  # al final: esto lo importan los estilos
+import cambiados  # noqa: E402
 import candado  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 
@@ -62,6 +63,8 @@ def rematar(proyecto: Path, composicion: str, prefijo: str, cuadros: Path | None
     sonido = raiz / "public" / "sonido.wav"
     if not sonido.exists():
         sys.exit("remate: falta public/sonido.wav (lo deja hacer.py): no hay sonido que pegarle al video.")
+    # Lo que el usuario puso desde el Editor en lugar de una foto o un clip: si falta un archivo, no hay video nuevo.
+    cambiados.al_dia(raiz)
     nombre = raiz.name[len(prefijo):] if raiz.name.startswith(prefijo) else raiz.name
     salida = raiz / "out" / f"{prefijo}{nombre}.mp4"
     candado.tomar(raiz)
