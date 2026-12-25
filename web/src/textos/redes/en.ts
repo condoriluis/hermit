@@ -14,7 +14,7 @@ export const en: Textos<typeof es> = {
   verCuentas: 'Show accounts',
   tokenCaduca: (dia) => `The token expires on ${dia}. Generate a new one and paste it with “Switch accounts”.`,
   tokenCaducaPor: (dia, causa) =>
-    `The token expires on ${dia} (${causa}). Generate a new one and paste it with “Switch accounts”.`,
+    `The token expires on ${dia} (${causa.replace(/\.$/, '')}). Generate a new one and paste it with “Switch accounts”.`,
   tokenSinRenovar: (causa) =>
     `${causa}. Hermit will try again on its own. If it keeps failing, generate a new token and paste it with “Switch accounts”.`,
   abrir: (pagina) => `Open ${pagina}`,
@@ -117,8 +117,8 @@ export const en: Textos<typeof es> = {
   dePosts: (red) => `${red} · posts`,
   hoySalieron: (salieron, n) =>
     salieron === n
-      ? `${plural(n, 'today’s is out', `all ${n} of today’s are out`)}.`
-      : `${salieron} of today’s ${n} ${plural(salieron, 'is', 'are')} out.`,
+      ? `${plural(n, 'today’s is out', `all ${n} of today’s are out`)};`
+      : `${salieron} of today’s ${n} ${plural(salieron, 'is', 'are')} out;`,
   nadaProgramado: (cuando, posts) => `nothing scheduled. The next ${posts ? 'post' : 'video'} goes out ${cuando}.`,
   sinHuecos: (porDia, posts, dia, cuando) =>
     `${porDia} ${posts ? plural(porDia, 'post', 'posts') : plural(porDia, 'video', 'videos')} a day through <b>${dia}</b>. The next one goes out ${cuando}.`,

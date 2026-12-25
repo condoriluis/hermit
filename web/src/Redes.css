@@ -2,13 +2,13 @@
 
 .publicar { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border-radius: var(--radio); background: var(--panel-2); border: 1px solid var(--line); }
 .publicar-fila { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
-.publicar-fila .primary { padding: 6px 14px; }
+.publicar-fila .primary { margin-left: auto; padding: 6px 14px; }
 
 .tags { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: var(--texto-12); font-weight: 600; }
 .tag button { padding: 0 4px; color: var(--accent); opacity: 0.8; font-size: var(--texto-11); }
 .tag button:hover { opacity: 1; }
-.tags input { width: 110px; padding: 3px 8px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); outline: none; font-size: var(--texto-12); }
+.tags input { field-sizing: content; min-width: 110px; max-width: 100%; padding: 3px 8px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); outline: none; font-size: var(--texto-12); }
 .tags input:focus { border-color: var(--accent); }
 
 /* El estado de cada video: en verde lo que ya está, en menta lo que falta, en rojo lo que falló. */
@@ -190,3 +190,5 @@
   .guia-fb-rail { display: none; }
   .guia-fb-pagina { padding: 18px 18px 14px; }
 }
+/* Un aviso de redes de la barra lateral se lee entero: con la cuenta delante, lo que se cortaba era qué pasó. */
+.sidebar .avisos-redes .aviso-redes span { white-space: normal; overflow-wrap: anywhere; }
