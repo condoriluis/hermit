@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { SE_ELIGE } from '../../shared/venta'
 import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
 import { rico, useTextos } from './idioma'
@@ -109,7 +108,7 @@ export function Bienvenida({ version = '' }: { version?: string }) {
 
         <div className="bien-pasos">
           {/* Lo primero: quien no entiende este idioma lo cambia antes de leer lo demás. */}
-          {SE_ELIGE && <OpcionesIdioma />}
+          <OpcionesIdioma />
           {/* Con uno basta. Con ChatGPT, además, hace las imágenes de los videos. */}
           <Paso n={1} titulo={t.agente} hecho={claude || chatgpt || opencode}>
             {t.agenteAyuda}

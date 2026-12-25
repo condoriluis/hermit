@@ -1,4 +1,4 @@
-import { type Idioma, IDIOMA, idioma } from './idioma.ts'
+import { type Idioma, idioma } from './idioma.ts'
 
 /**
  * Cómo se escriben fechas, horas, duraciones y cifras en Hermit. Lo que depende del idioma sale de
@@ -14,10 +14,8 @@ export const clamp = (v: number, min: number, max: number) => Math.min(Math.max(
 /** Los meses de enero a diciembre, en el idioma de ahora: `ene`… `sept`… `dic` (`short`) o `enero`… `diciembre` (`long`). */
 export const meses = (month: 'short' | 'long', i: Idioma = idioma()) =>
   Array.from({ length: 12 }, (_, m) => new Intl.DateTimeFormat(i, { month }).format(new Date(2026, m, 1)))
-/** @deprecated Fijos en español, como `IDIOMA`: `meses('short')`. */
-export const MESES_CORTOS = meses('short', IDIOMA)
-/** @deprecated Fijos en español, como `IDIOMA`: `meses('long')`. */
-export const MESES = meses('long', IDIOMA)
+/** Fijos en español, como `IDIOMA`: solo para las pantallas del creador. En lo demás, `meses('short')`. */
+export const MESES_CORTOS = meses('short', 'es-419')
 
 /** Uno por idioma: armarlo cuesta más que usarlo, y una lista de hilos lo usa en cada fila. */
 const relativos = new Map<Idioma, Intl.RelativeTimeFormat>()

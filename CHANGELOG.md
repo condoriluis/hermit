@@ -4,6 +4,15 @@ Versiones con [SemVer](https://semver.org/lang/es/). `package.json` lleva la ver
 terminado se marca con un tag de git `v0.8.0-alpha.N`. Lo que se publica a los usuarios sale de la rama `venta` como
 `0.8.0`, mayor que la `0.7.8` instalada.
 
+## Sin publicar
+
+### Spec 13: español latino e inglés
+
+- Hermit se puede usar en inglés: el idioma se elige en la bienvenida y en Opciones → Idioma, también en la app que se
+  vende.
+- Una instalación nueva empieza en el idioma de la computadora. Quien ya usaba Hermit sigue en español al actualizar, aunque
+  no tenga ningún hilo.
+
 ## v0.8.0-alpha.2
 
 ### Spec 2: red de seguridad del código

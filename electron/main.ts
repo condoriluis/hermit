@@ -48,6 +48,7 @@ import {
 } from 'electron'
 import { autoUpdater, CancellationToken } from 'electron-updater'
 import { guardar } from '../server/disco.ts'
+import { yaSeUsaba } from '../server/idioma.ts'
 import { anclada, anclar } from './barra.ts'
 import { cerrarServidorDe, crearCierre, LIMITES, trabajosDe } from './cierre.ts'
 import { opcionesClicDerecho, opcionesMenu } from './clic-derecho.ts'
@@ -56,7 +57,7 @@ import { MODELOS_VIEJOS } from './modelos-viejos.ts'
 import { iniciarNavegador, ventanaDelNavegador } from './navegador.ts'
 import { soloHermit, soloHermitResponde, urlDeHermit } from './remitente.ts'
 import { seguirIdioma, textos } from './textos.ts'
-import { alCambiarIdioma } from '../shared/idioma.ts'
+import { alCambiarIdioma, idioma } from '../shared/idioma.ts'
 import type { ActualizacionHermit, RespuestaCierre } from '../shared/types.ts'
 
 /** En el repo: la dirección del servidor que ya levantó `npm start`. */
@@ -73,6 +74,8 @@ const DATOS = MAC
 /** La carpeta de Hermit.exe. */
 const RAIZ = dirname(process.execPath)
 const APP = SOLO_VENTANA ? (process.env.HERMIT_APP ?? process.cwd()) : WINDOWS ? join(RAIZ, 'app') : DATOS
+/** Si ya se usaba Hermit, por el idioma: se mira aquí, antes de que `setPath` y lo demás creen algo en `data/`. */
+const USADA = yaSeUsaba(APP)
 /** El cobro de Hermit: de ahí bajan el instalador y las actualizaciones. */
 const COBRO = process.env.HERMIT_COBRO ?? 'https://hermit-licencias.myhermit.workers.dev'
 /**
@@ -222,7 +225,8 @@ else {
 }
 
 async function iniciar() {
-  seguirIdioma(APP, app.getLocale())
+  // Lo primero que se guarda. `getLocale` solo se sabe con la app lista.
+  seguirIdioma(APP, { usada: USADA, sistema: app.getLocale() })
   permisos()
   const ponerMenu = () =>
     Menu.setApplicationMenu(Menu.buildFromTemplate(opcionesMenu({ mac: MAC, consola: !app.isPackaged })))
@@ -616,11 +620,11 @@ function arrancar() {
   const node = WINDOWS ? join(RAIZ, 'node', 'node.exe') : join(process.resourcesPath, 'node', 'bin', 'node')
   // La ventana la pone este proceso, no start.mjs. Fuera de Windows, en su propio grupo, para cerrarlo con lo que lanzó.
   // Con las skills como las trae esta versión, para «Volver a la original» (server/originales.ts).
-  // Y con el idioma de la computadora, para la primera vez (server/idioma.ts): abierto desde el Finder, Node no lo sabe.
+  // Y con el idioma que se decidió al abrir, por si no se pudo guardar (server/idioma.ts).
   const env = {
     ...process.env,
     HERMIT_SKILLS_ORIGINALES: join(process.resourcesPath, 'skills'),
-    HERMIT_IDIOMA_SISTEMA: app.getLocale()
+    HERMIT_IDIOMA: idioma()
   }
   const noArranco = (e: unknown) => {
     dialog.showErrorBox('Hermit', textos('electron').noAbrio(mensaje(e)))

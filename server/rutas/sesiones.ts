@@ -19,7 +19,6 @@ import { IDIOMAS_PIEZA, idiomaDePieza, lineaIdioma, sinLineaIdioma } from '../..
 import { avisoDeVideos } from '../../shared/limites.ts'
 import { proveedorDe } from '../../shared/providers.ts'
 import { type Card, esDeVideo } from '../../shared/types.ts'
-import { SE_ELIGE } from '../../shared/venta.ts'
 import { carpetasDelHilo, dentroDe, moverProyectos, rutaReal } from '../borrar-hilo.ts'
 import { carpetaDePieza } from '../carpeta-de-pieza.ts'
 import { cardEnPantalla } from '../cards.ts'
@@ -53,7 +52,7 @@ const Crear = Confirmar.extend({
  * hilo se quita: vale la elegida. Sin idioma, el mensaje sale tal cual.
  */
 function conIdiomaDePieza(card: Card, input: z.infer<typeof Crear>) {
-  const idioma = SE_ELIGE && input.idioma ? idiomaDePieza(card.idiomas, input.idioma) : undefined
+  const idioma = input.idioma ? idiomaDePieza(card.idiomas, input.idioma) : undefined
   if (!idioma) return { text: input.text }
   return { idioma, text: [sinLineaIdioma(input.text), lineaIdioma(idioma)].filter(Boolean).join('\n\n') }
 }

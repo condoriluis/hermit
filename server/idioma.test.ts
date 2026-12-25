@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import test, { afterEach, type TestContext } from 'node:test'
 import { idioma, ponerIdioma } from '../shared/idioma.ts'
 import type { ServerPush } from '../shared/types.ts'
 import { responderError } from './http.ts'
-import { arrancarIdioma } from './idioma.ts'
+import { arrancarIdioma, cambiarIdioma, decididoPorLaVentana, yaSeUsaba } from './idioma.ts'
 import type { Contexto } from './rutas/contexto.ts'
 import { rutasSistemaOpciones } from './rutas/sistema.ts'
 import { despachar } from './rutas.ts'
@@ -26,44 +26,125 @@ function app(t: TestContext, guardado?: string) {
   return { raiz, leer: () => JSON.parse(readFileSync(archivo, 'utf8')) }
 }
 
-test('una instalación con hilos arranca en español; una nueva, en el idioma del sistema, y se guarda', (t) => {
-  for (const [hayHilos, sistema, espero] of [
-    [true, 'en-US', 'es-419'],
-    [false, 'es-MX', 'es-419'],
-    [false, 'en-GB', 'en'],
-    [false, 'fr', 'en']
-  ] as const) {
-    const { raiz, leer } = app(t)
-    arrancarIdioma(raiz, hayHilos, sistema)
-    assert.equal(idioma(), espero, `${sistema}, ${hayHilos ? 'con' : 'sin'} hilos`)
-    assert.deepEqual(leer(), { idioma: espero })
-    // Al volver a abrir ya hay hilos, y no cambia solo.
-    ponerIdioma('es-419')
-    arrancarIdioma(raiz, true, 'de-DE')
-    assert.equal(idioma(), espero)
-  }
-})
-
-test('un `idioma.json` roto o de otra versión no impide arrancar', (t) => {
-  for (const roto of ['', '{', 'null', '{"idioma":"klingon"}']) {
-    const { raiz, leer } = app(t, roto)
-    arrancarIdioma(raiz, false, 'en-US')
-    assert.equal(idioma(), 'en', roto)
-    assert.deepEqual(leer(), { idioma: 'en' })
-  }
-})
-
-test('si no se puede guardar, Hermit arranca igual, en el idioma que toca, y lo guarda la próxima vez', (t) => {
+/** Una carpeta de Hermit con esos archivos; el nombre que acaba en `/` es una carpeta vacía. */
+function conDatos(t: TestContext, ...cosas: string[]) {
   const { raiz, leer } = app(t)
-  const data = join(raiz, 'data')
-  writeFileSync(data, 'un archivo donde va la carpeta: ahí no se puede escribir')
+  for (const cosa of cosas) {
+    mkdirSync(join(raiz, cosa.endsWith('/') ? cosa : dirname(cosa)), { recursive: true })
+    if (!cosa.endsWith('/')) writeFileSync(join(raiz, cosa), '{}')
+  }
+  return { raiz, leer }
+}
+
+test('una carpeta nueva arranca en el idioma de la computadora: español con cualquier español, y si no, inglés', (t) => {
+  for (const [sistema, espero] of [
+    ['en-US', 'en'],
+    ['en-GB', 'en'],
+    ['fr', 'en'],
+    ['pt-BR', 'en'],
+    ['es', 'es-419'],
+    ['es-ES', 'es-419'],
+    ['es-MX', 'es-419'],
+    ['es-419', 'es-419']
+  ] as const)
+    for (const cosas of [[], ['data/'], ['data/', 'trabajo/']]) {
+      const { raiz, leer } = conDatos(t, ...cosas)
+      arrancarIdioma(raiz, { sistema })
+      assert.equal(idioma(), espero, `${sistema} con ${cosas.join(' ') || 'nada'}`)
+      assert.deepEqual(leer(), { idioma: espero })
+      // Al volver a abrir ya hay cosas, y no cambia solo.
+      writeFileSync(join(raiz, 'data', 'agentes.json'), '{}')
+      ponerIdioma('es-419')
+      arrancarIdioma(raiz, { sistema: 'de-DE' })
+      assert.equal(idioma(), espero)
+    }
+})
+
+test('quien ya usaba Hermit sigue en español en una computadora en inglés, aunque no tenga ningún hilo', (t) => {
+  for (const cosas of [
+    ['data/sessions/uno.json'],
+    ['data/agentes.json'],
+    ['data/licencia.json'],
+    ['data/opencode/auth.json'],
+    ['data/redes/redes.json'],
+    ['data/tus-cards.json'],
+    ['data/sessions/'],
+    ['data/algo-que-aun-no-existe'],
+    // Cortado a medias al guardarse la primera vez.
+    ['data/idioma.json.tmp'],
+    ['trabajo/un-video/guion.md']
+  ]) {
+    const { raiz, leer } = conDatos(t, ...cosas)
+    arrancarIdioma(raiz, { sistema: 'en-US' })
+    assert.equal(idioma(), 'es-419', cosas[0])
+    assert.deepEqual(leer(), { idioma: 'es-419' })
+    // El idioma se puede cambiar, y se queda.
+    cambiarIdioma(raiz, 'en')
+    ponerIdioma('es-419')
+    arrancarIdioma(raiz, { sistema: 'es-MX' })
+    assert.equal(idioma(), 'en')
+  }
+})
+
+test('un `idioma.json` roto o de otra versión no impide arrancar, y va en español', (t) => {
+  for (const roto of ['', '{', 'null', '[]', '{"idioma":"klingon"}', '{"idioma":["en"]}']) {
+    const { raiz, leer } = app(t, roto)
+    // Tampoco vale lo que decidió la ventana antes de romperse.
+    arrancarIdioma(raiz, { sistema: 'en-US', decidido: 'en' })
+    assert.equal(idioma(), 'es-419', roto)
+    assert.deepEqual(leer(), { idioma: 'es-419' })
+    ponerIdioma('en')
+  }
+})
+
+test('en duda, español: una carpeta de datos que no se puede leer', (t) => {
   const avisos = t.mock.method(console, 'error', () => {})
-  arrancarIdioma(raiz, false, 'en-US')
+  const { raiz } = app(t)
+  writeFileSync(join(raiz, 'data'), 'un archivo donde va la carpeta: ni se lee ni se escribe')
+  ponerIdioma('en')
+  arrancarIdioma(raiz, { sistema: 'en-US' })
+  assert.equal(idioma(), 'es-419')
+
+  // Un `idioma.json` que está y no se deja leer no se pisa: puede decir el que se eligió.
+  const ilegible = conDatos(t, 'data/idioma.json/').raiz
+  ponerIdioma('en')
+  arrancarIdioma(ilegible, { sistema: 'en-US' })
+  assert.equal(idioma(), 'es-419')
+  assert.equal(avisos.mock.callCount(), 0, 'ni se intenta')
+
+  // Un enlace a un disco que no está: la carpeta parece faltar.
+  const otra = app(t).raiz
+  symlinkSync(join(otra, 'disco-que-no-esta'), join(otra, 'data'), 'junction')
+  assert.equal(yaSeUsaba(otra), true)
+})
+
+test('si no se puede guardar, Hermit arranca igual, y el servidor se queda con lo que decidió la ventana', (t) => {
+  const { raiz } = conDatos(t, 'data/idioma.json.tmp/')
+  const avisos = t.mock.method(console, 'error', () => {})
+  arrancarIdioma(raiz, { usada: false, sistema: 'en-US' })
   assert.equal(idioma(), 'en')
   assert.equal(avisos.mock.callCount(), 1)
-  rmSync(data)
-  arrancarIdioma(raiz, false, 'en-US')
-  assert.deepEqual(leer(), { idioma: 'en' })
+  // Para el servidor, la carpeta ya no está vacía.
+  ponerIdioma('es-419')
+  arrancarIdioma(raiz, { sistema: 'en-US', decidido: 'en' })
+  assert.equal(idioma(), 'en')
+})
+
+test('lo que decidió la ventana no pasa a lo que lanza el servidor ni le gana a lo que se elige después', (t) => {
+  t.after(() => void delete process.env.HERMIT_IDIOMA)
+  process.env.HERMIT_IDIOMA = 'en'
+  assert.equal(decididoPorLaVentana(), 'en')
+  assert.equal('HERMIT_IDIOMA' in process.env, false)
+  assert.equal(decididoPorLaVentana(), undefined)
+  process.env.HERMIT_IDIOMA = 'klingon'
+  assert.equal(decididoPorLaVentana(), undefined)
+
+  // «Reiniciar backend»: `start.mjs` vuelve a pasar lo de cuando se abrió Hermit.
+  const { raiz } = app(t)
+  arrancarIdioma(raiz, { decidido: 'en' })
+  cambiarIdioma(raiz, 'es-419')
+  arrancarIdioma(raiz, { decidido: 'en' })
+  assert.equal(idioma(), 'es-419')
 })
 
 test('/api/idioma dice el de ahora; al cambiarlo lo guarda y avisa a todas las ventanas', async (t) => {

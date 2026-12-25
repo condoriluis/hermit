@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { clamp, dos, fechaCorta, hace, MESES, MESES_CORTOS, meses, mmss, tiempoSrt } from './formato.ts'
+import { clamp, dos, fechaCorta, hace, MESES_CORTOS, meses, mmss, tiempoSrt } from './formato.ts'
 import { IDIOMA, ponerIdioma } from './idioma.ts'
 
 afterEach(() => ponerIdioma('es-419'))
@@ -98,9 +98,9 @@ test('dos y clamp escriben lo mismo que las copias', () => {
   assert.equal(clamp(5, 8, 3), 3, 'sin espacio gana el máximo, como en el Editor')
 })
 
-test('los meses salen de IDIOMA y son los que estaban escritos a mano', () => {
+test('los meses en español son los que estaban escritos a mano', () => {
   assert.deepEqual(MESES_CORTOS, antes.mesesCortos)
-  assert.deepEqual(MESES, antes.meses)
+  assert.deepEqual(meses('long', IDIOMA), antes.meses)
 })
 
 test('fechaCorta escribe lo mismo que las copias, con el año solo si no es este', () => {

@@ -477,13 +477,13 @@ test('una card solo en español no tiene menú, y con la app en inglés lo dice 
   await p.context().close()
 })
 
-test('mientras el idioma no se elige, ni menú, ni aviso, ni idioma en el pedido', { skip }, async () => {
+test('en la app que se vende también se elige, y lo que solo va en español lo dice', { skip }, async () => {
   const p = await abrir([1280, 800], true, true)
   await enIdioma(p, 'en')
-  for (const card of ['Dos idiomas', 'Un idioma']) {
-    const r = await pedido(p, card)
-    assert.deepEqual([r.etiqueta, 'idioma' in r], [undefined, false], card)
-    assert.doesNotMatch((await p.locator('.new-ficha').textContent()) ?? '', /Spanish only/)
-  }
+  const dos = await pedido(p, 'Dos idiomas')
+  assert.deepEqual([dos.etiqueta, dos.idioma], ['Language: English', 'en'])
+  const uno = await pedido(p, 'Un idioma')
+  assert.deepEqual([uno.etiqueta, 'idioma' in uno], [undefined, false])
+  assert.match((await p.locator('.new-ficha').textContent()) ?? '', /Spanish only for now/)
   await p.context().close()
 })

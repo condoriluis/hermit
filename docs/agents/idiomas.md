@@ -1,13 +1,18 @@
 # Idiomas: español latino e inglés
 
 La app está en un solo idioma a la vez, `idioma()` de `shared/idioma.ts`: `es-419` o `en`. El servidor lo guarda en
-`data/idioma.json` y avisa a todas las ventanas, que se vuelven a dibujar sin recargar. Quien ya tenía hilos sigue en
-español; quien empieza, en el idioma de su computadora, que Electron le pasa al servidor en `HERMIT_IDIOMA_SISTEMA`
-(`app.getLocale()`; lo añade #572) y que sin él dice Node. Mientras falten pantallas, el inglés solo se elige en Hermit dev
-(Opciones → Idioma): lo decide `SE_ELIGE` (`shared/venta.ts`), y en la app que se vende todo sigue en español.
+`data/idioma.json` y avisa a todas las ventanas, que se vuelven a dibujar sin recargar. Se elige en la bienvenida y en
+Opciones → Idioma, también en la app que se vende; el español alargado, solo en Hermit dev (`shared/idiomas-a-elegir.ts`).
 
-Para abrir el inglés a todos (13.W): hoy «ya usaba Hermit» es solo tener hilos (`arrancarIdioma`), así que quien tiene
-cuentas u opciones guardadas pero ningún hilo contaría como nuevo. Ahí hay que decidirlo por su carpeta de datos.
+La primera vez lo decide `arrancarIdioma` (`server/idioma.ts`): quien empieza, el de su computadora (cualquier español da
+español; lo demás, inglés); quien ya usaba Hermit, español, para que una actualización no se lo cambie. «Ya la usaba» es que
+haya cualquier cosa en `data/` o en `trabajo/`, o que no se puedan leer (`yaSeUsaba`). Se mira **antes de crear nada en
+ellas**, porque abrirla una vez deja lo mismo que un primer arranque: lo que escriba en `data/` al abrir va después. En
+duda (un `idioma.json` roto o de un idioma que no se elige), español.
+
+La ventana y el servidor usan esa misma función. En la que se vende abre antes la ventana (`electron/main.ts`): decide,
+guarda y le pasa lo decidido al servidor en `HERMIT_IDIOMA`, que solo cuenta si no hay `idioma.json` y que el servidor
+quita de su entorno, para que no llegue a los agentes. Con `npm start` decide el servidor.
 
 Ningún texto que lee la persona se escribe en el código: va en el diccionario de su área, en los dos idiomas. Los tipos
 comprueban que no falte ni sobre ninguno (`npm run typecheck`) y una guardia, `scripts/textos.test.ts`, que no quede
@@ -180,8 +185,8 @@ tabla y mira esto:
 ### Fechas y cifras
 
 `n.toLocaleString(idioma())`, `new Intl.DateTimeFormat(idioma(), …)` dentro de la función, y lo de `shared/formato.ts`
-(`hace`, `fechaCorta`, `meses`), que ya va en el idioma de ahora. Nunca `IDIOMA`, `MESES` ni `MESES_CORTOS`: están fijos en
-español hasta que los deje la última pantalla.
+(`hace`, `fechaCorta`, `meses`), que ya va en el idioma de ahora. Nunca `IDIOMA` ni `MESES_CORTOS`: están fijos en español
+para las pantallas del creador, y la guardia no deja usarlos en otra.
 
 ### Lo que se queda en español
 
