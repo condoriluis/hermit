@@ -17,7 +17,7 @@ export const en: Textos<typeof es> = {
   mp4Exportado: 'MP4 exported',
   mp4ExportadoDetalle: 'The video with your cuts and audio is ready.',
   exportFallo: 'Export failed',
-  exportFalloDetalle: 'Check the timeline: the error is in the rebuild log.',
+  exportFalloDetalle: 'Check the timeline: the error is in the export log.',
   escenaN: (n) => `Scene ${n}`,
   escena: 'Scene',
   clicPedir: 'Click: select it to ask for a change',

@@ -37,7 +37,7 @@ export const en: Textos<typeof es> = {
   preparandoExport: 'Preparing the export',
   analizandoClips: 'Analyzing clips',
   renderizandoVideo: 'Rendering the video',
-  rearmandoVideo: 'Rebuilding the video',
+  rearmandoVideo: 'Putting the video together',
   completado: 'Done',
   cancelado: 'Canceled',
   leyendoClips: 'Reading clips',

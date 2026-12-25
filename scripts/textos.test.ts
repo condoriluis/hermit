@@ -235,7 +235,12 @@ const OTRO_INGLES: Record<string, string> = {
   'server/exportar.sonidos': 'el nombre de cada efecto de sonido, como se conoce en inglés («Riser», «Bass», «Hit»)',
   'web/youtube.ver': 'el rótulo de un filtro («Show: All»), no un botón que abre algo («View»)',
   'web/opciones.apoyo.termino': 'se venció el apoyo («Ended»), no es un trabajo que acabó («Finished»)',
-  'web/opciones.radar.volverAccion': 'contesta «Go back to…?»; no es el botón de la pantalla anterior («Back»)'
+  'web/opciones.radar.volverAccion': 'contesta «Go back to…?»; no es el botón de la pantalla anterior («Back»)',
+  'server/exportar.rearmandoVideo':
+    'la segunda mitad de la exportación, después de renderizar; en el chat es todo el render',
+  'electron.menu.voz': 'el menú de Mac que lee en voz alta («Speech»), no la voz de un video («Voice»)',
+  'web/electron.direccion': 'la dirección de una página («Address»), no hacia dónde va una animación («Direction»)',
+  'web/youtube.esfuerzos': 'cuánto piensa el modelo («High»), no el alto de una página («Height»)'
 }
 
 /** El código de una frase con datos, con cada dato por su orden: `(n) => `Van ${n}`` y `(v) => `Van ${v}`` son la misma. */
