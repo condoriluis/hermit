@@ -18,6 +18,8 @@ import {
   valeParam
 } from '../skills/video-base/fx/src/mascaras.mjs'
 import { clamp } from './formato.ts'
+import { es } from './textos/editor/es.ts'
+import { textos } from './textos/index.ts'
 
 export {
   colorDeEfecto,
@@ -44,13 +46,23 @@ export type EfectoEncima = {
 
 /** Los efectos, como los nombra la documentación del agente; los ids son los de `recortes.json`. */
 export const TIPOS_EFECTO = Object.keys(PARAMS_EFECTO) as TipoEfecto[]
-/** Cómo se llama cada uno en la interfaz. */
-export const NOMBRES_EFECTO: Record<TipoEfecto, string> = {
-  vineta: 'Viñeta',
-  cine: 'Barras de cine',
-  estelas: 'Estelas',
-  barrido: 'Barrido de luz'
+/** Cómo se llama cada uno en la interfaz, en el idioma de ahora. */
+export const NOMBRES_EFECTO: Readonly<Record<TipoEfecto, string>> = {
+  get vineta() {
+    return textos('editor').efectos.vineta
+  },
+  get cine() {
+    return textos('editor').efectos.cine
+  },
+  get estelas() {
+    return textos('editor').efectos.estelas
+  },
+  get barrido() {
+    return textos('editor').efectos.barrido
+  }
 }
+/** Cómo se lo nombra al agente: siempre igual, en español. */
+export const NOMBRES_EFECTO_AGENTE: Readonly<Record<TipoEfecto, string>> = es.efectos
 /** Lo que dura cada uno si no se dice, en segundos: los de corte, lo que sus piezas del kit. */
 export const DURACION_EFECTO: Record<TipoEfecto, number> = { vineta: 5, cine: 5, estelas: 0.3, barrido: 0.33 }
 /** Lo menos que se ve un efecto, en segundos, cuántos caben y la última fila. */

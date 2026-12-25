@@ -6,6 +6,7 @@ import { mmss } from '../../shared/formato'
 import { api } from './api'
 import { Picker } from './Composer'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import './Subtitulos.css'
 import { urlSesion } from './archivos'
 
@@ -21,9 +22,10 @@ const textoDe = (r: { palabras: { text: string }[] }) => r.palabras.map((p) => p
 const trabajando = (s?: TrabajoSubtitulos | null) => s?.estado === 'transcribiendo' || s?.estado === 'grabando'
 
 function Opciones({ valor, onCambio }: { valor: OpcionesSubtitulos; onCambio(o: OpcionesSubtitulos): void }) {
+  const tx = useTextos('editor')
   const elegir = <K extends keyof OpcionesSubtitulos>(k: K, titulo: string) => (
     <Picker
-      label={k === 'estilo' ? nombreDe(k, valor[k]) : `${titulo}: ${nombreDe(k, valor[k]).toLowerCase()}`}
+      label={k === 'estilo' ? nombreDe(k, valor[k]) : tx.opcionDicha(titulo, nombreDe(k, valor[k]).toLowerCase())}
       value={valor[k]}
       groups={[
         {
@@ -40,14 +42,15 @@ function Opciones({ valor, onCambio }: { valor: OpcionesSubtitulos; onCambio(o: 
   )
   return (
     <>
-      {elegir('estilo', 'Estilo')}
-      {elegir('tamano', 'Tamaño')}
-      {elegir('posicion', 'Posición')}
+      {elegir('estilo', tx.estilo)}
+      {elegir('tamano', tx.tamano)}
+      {elegir('posicion', tx.posicion)}
     </>
   )
 }
 
 export function SubtitulosEntrega({ sessionId, finales }: { sessionId: string; finales: VideoFinal[] }) {
+  const tx = useTextos('editor')
   const [elegido, setElegido] = useState(finales[0].ruta)
   const final = finales.find((f) => f.ruta === elegido) ?? finales[0]
   const [estado, setEstado] = useState<TrabajoSubtitulos | null>(null)
@@ -113,7 +116,7 @@ export function SubtitulosEntrega({ sessionId, finales }: { sessionId: string; f
     <div className="subt">
       <div className="subt-fila">
         <span className="subt-titulo">
-          <Icono de="subtitulos" /> Subtítulos
+          <Icono de="subtitulos" /> {tx.subtitulos}
         </span>
         {finales.length > 1 && (
           <Picker
@@ -121,7 +124,7 @@ export function SubtitulosEntrega({ sessionId, finales }: { sessionId: string; f
             value={final.ruta}
             groups={[
               {
-                label: 'De qué video',
+                label: tx.deQueVideo,
                 options: finales.map((f) => ({ value: f.ruta, label: f.ruta.split('/').pop() ?? f.ruta }))
               }
             ]}
@@ -136,19 +139,13 @@ export function SubtitulosEntrega({ sessionId, finales }: { sessionId: string; f
           {estado.estado === 'error' ? (
             <span className="bad small">{estado.aviso}</span>
           ) : estado.desactualizado ? (
-            <span className="muted small">
-              El video cambió después de ponerle subtítulos: los de abajo son del de antes.
-            </span>
+            <span className="muted small">{tx.subtitulosDeAntes}</span>
           ) : (
-            estado.estado === 'nada' && (
-              <span className="muted small">
-                Gratis: Hermit oye la voz en tu computadora, sin agente ni créditos. Por ahora, en español.
-              </span>
-            )
+            estado.estado === 'nada' && <span className="muted small">{tx.subtitulosGratis}</span>
           )}
           {(!listo || estado.desactualizado) && (
             <button className="final-boton principal" onClick={() => void poner(false)}>
-              {estado.estado === 'error' ? 'Intentar otra vez' : listo ? 'Ponérselos de nuevo' : 'Ponerle subtítulos'}
+              {estado.estado === 'error' ? tx.intentarOtraVez : listo ? tx.ponerDeNuevo : tx.ponerSubtitulos}
             </button>
           )}
         </div>
@@ -179,20 +176,20 @@ export function SubtitulosEntrega({ sessionId, finales }: { sessionId: string; f
           />
           <div className="subt-acciones">
             <a className="final-boton" href={archivo(estado.video, `${base} - subtítulos.mp4`)} download>
-              <Icono de="descargar" /> Descargar con subtítulos
+              <Icono de="descargar" /> {tx.descargarConSubtitulos}
             </a>
             <a className="final-boton" href={archivo(estado.srt, `${base}.srt`)} download>
-              <Icono de="descargar" /> Descargar el .srt
+              <Icono de="descargar" /> {tx.descargarSrt}
             </a>
             <button
               className={`final-boton${corrigiendo ? ' activa' : ''}`}
               onClick={() => setCorrigiendo(!corrigiendo)}
             >
-              <Icono de="lapiz" /> Corregir el texto
+              <Icono de="lapiz" /> {tx.corregirTexto}
             </button>
             {!estado.desactualizado && (otrasOpciones || textoCambiado) && (
               <button className="final-boton principal" onClick={() => void poner(textoCambiado)}>
-                Volver a grabar
+                {tx.volverAGrabar}
               </button>
             )}
           </div>
@@ -205,7 +202,7 @@ export function SubtitulosEntrega({ sessionId, finales }: { sessionId: string; f
             <li key={i}>
               <button
                 className="subt-tiempo"
-                title="Ver este momento"
+                title={tx.verMomento}
                 onClick={() => {
                   if (reproductor.current) reproductor.current.currentTime = r.palabras[0].start
                 }}

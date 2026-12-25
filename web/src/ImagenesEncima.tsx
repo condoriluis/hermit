@@ -1,6 +1,7 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import { type CajaDeImagen, cajaDeImagen, enOrdenDeDibujo, type ImagenEncima } from '../../shared/recortes'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import {
   conCaja,
   empujar,
@@ -84,6 +85,7 @@ export function CapaImagenes({
   marco,
   t
 }: Pick<PropsEncima, 'imagenes' | 'archivoDe' | 'url'> & { marco: Medida; t: number }) {
+  const tx = useTextos('editor')
   return enOrdenDeDibujo(imagenes).map((im) => {
     const archivo = archivoDe(im.src)
     if (!archivo) return null
@@ -93,7 +95,7 @@ export function CapaImagenes({
         caja && (
           <div key={im.id} className="monitor-imagen falta" style={estiloDe(caja)}>
             <Icono de="alerta" />
-            <span>Falta «{nombreDeImagen(im)}»</span>
+            <span>{tx.falta(nombreDeImagen(im))}</span>
           </div>
         )
       )
@@ -151,6 +153,7 @@ export function MandosImagen({
   video,
   t
 }: PropsEncima & { marco: Medida; video: Medida; t: number }) {
+  const tx = useTextos('editor')
   const capa = useRef<HTMLDivElement>(null)
   const [guias, setGuias] = useState<Guias | null>(null)
   const conFlechas = useRef(false)
@@ -242,7 +245,7 @@ export function MandosImagen({
           data-id={v.im.id}
           className="caja-imagen"
           aria-pressed={v === suya}
-          aria-label={`Imagen «${nombreDeImagen(v.im)}» en el monitor: las flechas la mueven`}
+          aria-label={tx.imagenEnMonitor(nombreDeImagen(v.im))}
           style={estiloDe(v.caja)}
           onPointerDown={(e) => arrastrar(e, v, (d, o) => mover(v.caja, d, marco, o.iman))}
           onClick={() => onElegir(v.im.id)}
@@ -298,11 +301,12 @@ function MandoGirar({
   lugar: Punto
   onPointerDown(e: React.PointerEvent<HTMLElement>): void
 }) {
+  const tx = useTextos('editor')
   return (
     <i
       className="mando-girar"
       style={{ left: `calc(50% + ${lugar.x}px)`, top: `calc(50% + ${lugar.y}px)` }}
-      title="Girar · con Shift, de 15° en 15°"
+      title={tx.girar}
       onPointerDown={onPointerDown}
     >
       <Icono de="recargar" />

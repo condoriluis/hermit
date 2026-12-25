@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { clamp } from '../../shared/formato'
+import { textos } from './textos'
 
 /** Los campos que comparten los paneles del Inspector del Editor. */
 
@@ -126,9 +127,11 @@ export function CampoNumero({
   paso: number
   onCambio(n: number): void
 }) {
+  // Sin hook: lo dibuja el Editor, que ya oye el cambio de idioma.
+  const { decimal } = textos('editor')
   const [texto, setTexto] = useState<string | null>(null)
   const redondo = (n: number) => Math.round(n * 100) / 100
-  const actual = String(redondo(valor)).replace('.', ',')
+  const actual = String(redondo(valor)).replace('.', decimal)
   const poner = (n: number) => {
     setTexto(null)
     if (Number.isFinite(n) && redondo(n) !== redondo(valor)) onCambio(redondo(clamp(n, min, max)))
