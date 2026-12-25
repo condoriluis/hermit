@@ -11,6 +11,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Session, WebContents } from 'electron'
 import { WebSocket } from 'ws'
+import { mensaje } from '../shared/errores.ts'
 import { chromiumDelSistema, lanzarChromium, nombreDe, SIN_CHROMIUM } from '../server/chromium.ts'
 
 /** El de la voz es 9336 y el de las redes 9334. */
@@ -77,17 +78,23 @@ function entrar(perfil: Session, carpeta: string, wc: WebContents, url: string, 
   if (reloj) return
   const dir = join(carpeta, 'data', 'navegador-google')
   mkdirSync(dir, { recursive: true })
-  lanzarChromium(
-    exe,
-    [
-      `--remote-debugging-port=${PUERTO}`,
-      `--user-data-dir=${dir}`,
-      '--no-first-run',
-      '--no-default-browser-check',
-      ENTRAR
-    ],
-    true
-  )
+  const noAbrio = (e: unknown) => acabar(`No se pudo abrir ${nombreDe(exe)}: ${mensaje(e)}`)
+  try {
+    lanzarChromium(
+      exe,
+      [
+        `--remote-debugging-port=${PUERTO}`,
+        `--user-data-dir=${dir}`,
+        '--no-first-run',
+        '--no-default-browser-check',
+        ENTRAR
+      ],
+      true,
+      noAbrio
+    )
+  } catch (e) {
+    return noAbrio(e)
+  }
   const desde = Date.now()
   let abierto = false
   let mirando = false

@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { codexConLlave, type CodexLlave } from './acceso.ts'
 import { rutaAgente } from './agentes.ts'
+import { matarArbol } from './rpc-lineas.ts'
 
 /** El app-server oficial, por JSON-RPC sobre stdio. No lee ni copia las credenciales de Codex. */
 export class CodexRpc {
@@ -108,15 +109,7 @@ export class CodexRpc {
       p.mal(error ?? new Error('Se cerró Codex.'))
     }
     this.pendientes.clear()
-    // En Windows, kill() deja vivos los MCP y comandos hijos. Solo se termina el árbol de este app-server.
-    if (matar && this.proc.pid && this.proc.exitCode === null && this.proc.signalCode === null) {
-      if (process.platform === 'win32')
-        spawn('taskkill', ['/PID', String(this.proc.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on(
-          'error',
-          () => this.proc.kill()
-        )
-      else this.proc.kill()
-    }
+    if (matar) matarArbol(this.proc)
     this.onExit(error)
   }
 

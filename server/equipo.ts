@@ -1,8 +1,10 @@
-import { execFile, spawn } from 'node:child_process'
+import { type ChildProcessByStdio, execFile, spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { cpus, totalmem } from 'node:os'
 import { join } from 'node:path'
+import type { Readable, Writable } from 'node:stream'
+import { mensaje } from '../shared/errores.ts'
 import type { Equipo } from '../shared/types.ts'
 import {
   BANDERAS,
@@ -117,14 +119,21 @@ export function equipo(o: { app: string; ocupado: () => string | null }) {
     if (midiendo) return null
     midiendo = true
     error = undefined
-    const p = spawn(python, [...BANDERAS, 'medir.py'], {
-      cwd: join(o.app, 'python', 'procesos'),
-      windowsHide: true,
-      stdio: ['pipe', 'ignore', 'pipe']
-    })
+    const noArranco = (e: unknown) => ((error = mensaje(e)), (midiendo = false))
+    let p: ChildProcessByStdio<Writable, null, Readable>
+    try {
+      p = spawn(python, [...BANDERAS, 'medir.py'], {
+        cwd: join(o.app, 'python', 'procesos'),
+        windowsHide: true,
+        stdio: ['pipe', 'ignore', 'pipe']
+      })
+    } catch (e) {
+      noArranco(e)
+      return null
+    }
     let errores = ''
     p.stderr.on('data', (d) => (errores += d))
-    p.on('error', (e) => ((error = e.message), (midiendo = false)))
+    p.on('error', noArranco)
     p.on('exit', (codigo) => {
       midiendo = false
       if (codigo) error = errores.trim().split(/\r?\n/).pop() || `medir.py salió con ${codigo}`
@@ -152,13 +161,18 @@ export function equipo(o: { app: string; ocupado: () => string | null }) {
       encodeIntentado = Date.now()
       midiendoEncoder = true
       const equipoCjs = join(o.app, 'skills', 'video-base', 'scripts', 'equipo.cjs')
-      const p = spawn(process.execPath, ['-e', `require(${JSON.stringify(equipoCjs)}).medirEncoder()`], {
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-        windowsHide: true,
-        stdio: 'ignore'
-      })
-      p.on('exit', () => (midiendoEncoder = false))
-      p.on('error', () => (midiendoEncoder = false))
+      const fin = () => (midiendoEncoder = false)
+      try {
+        spawn(process.execPath, ['-e', `require(${JSON.stringify(equipoCjs)}).medirEncoder()`], {
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+          windowsHide: true,
+          stdio: 'ignore'
+        })
+          .on('exit', fin)
+          .on('error', fin)
+      } catch {
+        fin()
+      }
     }
     return {
       procesador: nombreProcesador(cpus()[0]?.model ?? ''),

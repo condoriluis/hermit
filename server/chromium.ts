@@ -164,14 +164,18 @@ export const SIN_CHROMIUM =
  *   abre otro aunque ya tengas el tuyo abierto.
  * - En Windows usamos `cmd /c start "" <exe> <args>`: `spawn` con `detached` no crea ventana visible desde el
  *   proceso de Node; `cmd start` sí lo hace correctamente.
+ *
+ * Si no arranca, se avisa a `alFallar`. Quien espera a que el navegador responda no lo necesita: ya dice que no abrió.
  */
-export function lanzarChromium(exe: string, args: string[], ventana: boolean) {
+export function lanzarChromium(exe: string, args: string[], ventana: boolean, alFallar: (e: Error) => void = () => {}) {
   if (ventana && process.platform === 'win32') {
     // `start ""` requiere un título vacío como primer argumento; sin él interpreta el exe como título
-    spawn('cmd.exe', ['/c', 'start', '', exe, ...args], { detached: true, stdio: 'ignore' }).unref()
+    spawn('cmd.exe', ['/c', 'start', '', exe, ...args], { detached: true, stdio: 'ignore' })
+      .on('error', alFallar)
+      .unref()
   } else {
     const [cmd, ...resto] = comoLanzar(exe, args, ventana)
-    spawn(cmd, resto, { detached: true, stdio: 'ignore' }).unref()
+    spawn(cmd, resto, { detached: true, stdio: 'ignore' }).on('error', alFallar).unref()
   }
 }
 

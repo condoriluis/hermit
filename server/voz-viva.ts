@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { mensaje } from '../shared/errores.ts'
 import { BANDERAS, motorHermit, rutaPythonHermit } from './requisitos.ts'
 
 /** Lo más que se espera la respuesta: si está transcribiendo, contesta al acabar, y conectar ya dice que está vivo. */
@@ -27,6 +28,9 @@ export async function mantenerVoz(skills: string) {
         .once('error', fin)
         .once('exit', fin)
     })
+  } catch (e) {
+    // Se intenta otra vez en el turno siguiente, mientras trabaje algún video.
+    console.error(`La voz no se pudo cargar: ${mensaje(e)}`)
   } finally {
     mirando = false
   }
