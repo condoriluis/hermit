@@ -16,8 +16,8 @@ import './Novedades.css'
  * Para la guía de otra versión: su página en `web/public/novedades/`, su número aquí y si tiene la inglesa
  * (`<VERSION>.en.html`); sin ella, en inglés sale la española.
  */
-const VERSION = '0.7.8'
-const EN_INGLES: boolean = false
+const VERSION = '0.8.0'
+const EN_INGLES: boolean = true
 const VISTA = 'hermit-novedades-vistas'
 export const abrirNovedades = () => emitir('novedades-abrir')
 
