@@ -1107,6 +1107,89 @@
     "muestra": "estilos/video-propio.webp"
   },
   {
+    "id": "datos-animados",
+    "title": "Datos animados",
+    "description": "Una cifra que sorprende, contada con gráficas que se mueven: barras que se adelantan con los años, tamaños a escala, líneas y duelos. Cada número, con su fuente.",
+    "en": {
+      "title": "Animated data",
+      "description": "A surprising number told with moving charts: bars that overtake each other over the years, sizes to scale, lines, and head-to-heads. Every number comes with its source.",
+      "voz": {
+        "propia": "Auto-generated voice"
+      },
+      "etapas": {
+        "Datos": {
+          "nombre": "Data"
+        },
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Escenas": {
+          "nombre": "Scenes"
+        },
+        "Voz": {
+          "nombre": "Voice"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
+    "skill": "datos-animados",
+    "produce": "video",
+    "icon": "barras",
+    "soloCreador": true,
+    "voz": {
+      "propia": "Voz generada automáticamente"
+    },
+    "lote": {
+      "prefijo": "datos-"
+    },
+    "etapas": [
+      {
+        "nombre": "Datos",
+        "listo": "datos.json",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Escenas",
+        "listo": "momentos.json",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Voz",
+        "listo": "fuentes/voz/*.wav",
+        "muestra": "fuentes/voz/*.wav",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/datos-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "portada.png",
+        "fase": "entrega"
+      }
+    ]
+  },
+  {
     "id": "video-manual",
     "title": "Video manual",
     "description": "Arma tú el video, sin agente: suelta tus videos, fotos y música en la línea de tiempo, recorta, añade textos y exporta. Si quieres, el agente edita el mismo proyecto cuando se lo pidas.",

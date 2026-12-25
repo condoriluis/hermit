@@ -152,6 +152,10 @@ video-propio declara editables los textos de su montaje y sus líneas de subtít
 dibuja su plantilla) y, las mismas, en la declaración. Los ids salen del de su escena (`intro`, `cierre` y `e<n>`, su
 lugar en el plan): `e2-titulo`, `e2-subtitulo`, `e2-pie-1`, `intro-tarjeta`; cada texto dura lo que su escena. Las líneas
 son `sub-<n>`, con los cuadros en que se ven. Ver «Las capas de «Video con tu material»», abajo.
+datos-animados declara editables todos sus textos y, por cada gráfica, una `tarjeta` que no se ve con los nombres de sus
+filas y sus eventos (`da-rotulos`, cada uno en su `<span data-k>`): la gráfica los lee de ahí (`rotulosDe` de su
+`edicion.ts`), así que un nombre cambiado sigue pegado a su barra mientras se mueve. Las cifras no se editan: salen de los
+datos. La prueba es `server/datos-animados-capas.test.ts`.
 Los demás estilos no declaran capas: video-stickman declara escenas, audio y `subtitulos[]`; video-clips y frutinovela
 no tienen declaración (F6).
 
@@ -371,6 +375,7 @@ Esto es para el **monitor en vivo**, no para la declaración del Editor: son dos
 | video-explicativo | B               | Sí (`escribir.mjs` + `hacer.py`)                                    | Sí (propio)                 | Sí                |
 | video-el-diff     | B               | Sí (`hacer.py`)                                                     | Sí (propio)                 | Sí                |
 | reel-collage      | B               | Sí (`escribir.mjs` + `declarar.py`, que llama `final.py`)           | Sí (propio)                 | Sí                |
+| datos-animados    | B               | Sí (`declaracion.escribir` + `hacer.py`)                            | Sí (`remate.py`)            | Sí                |
 | video-propio      | B               | Sí (`hacer.py`)                                                     | Sí (`terminar.py`)          | Sí                |
 | video-stickman    | B               | Sí (`escribir.mjs` + `declarar.py`)                                 | No (usa `npm run render`)   | Sí                |
 | video-clips       | clips           | No aplica (sin plantilla; sus filas: `editor/<clip>/recortes.json`) | No aplica (solo `hacer.py`) | No aplica         |
