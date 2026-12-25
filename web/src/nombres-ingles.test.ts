@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import test, { after, before } from 'node:test'
 import { build } from 'esbuild'
 import type { Browser, Page } from 'playwright-core'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
  * El menú de modelos y la barra de un agente que arranca, de verdad en Chromium: cada tarea se llama como en el idioma de
@@ -55,7 +56,7 @@ before(async () => {
   })
   navegador = await chromium.launch({ executablePath: CHROME })
   pagina = await navegador.newPage({ viewport: { width: 600, height: 400 } })
-  pagina.setDefaultTimeout(8000)
+  pagina.setDefaultTimeout(ESPERA)
   await pagina.setContent(`<style>${CSS}</style><main></main>`)
   await pagina.addScriptTag({ content: armada.outputFiles.find((f) => f.path.endsWith('.js'))!.text })
 })
