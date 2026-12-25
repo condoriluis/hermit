@@ -541,6 +541,8 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
       }
     })
     p.on('error', noArranco)
+    // Si se muere a medias, escribirle falla: ya lo dice `close`.
+    p.stdin.on('error', () => {})
     p.on('close', () => {
       if (v.transcriptor === p) v.transcriptor = undefined
       if (v.estado === 'en-vivo' || v.estado === 'conectando') {
@@ -839,6 +841,8 @@ export function enVivo(app: string, broadcast: (msg: ServerPush) => void) {
     proc.stderr.on('data', (d) => (errout = (errout + d).slice(-2000)))
     proc.on('error', noArranco)
     proc.on('close', (c) => {
+      // El que no arrancó también se cierra: `noArranco` ya dijo por qué.
+      if (clip.estado === 'error') return
       if (c === 0) {
         const esperado = join(v.proyecto, 'out', 'redes', `1-${clip.nombre}.mp4`)
         if (existsSync(esperado)) {

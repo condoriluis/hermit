@@ -93,6 +93,23 @@ async function conRadar(como: Salida) {
   r.cerrar()
 }
 
+/** Una carpeta donde va el registro: escribirlo falla, como con el disco lleno. */
+async function conRegistroRoto(como: Salida) {
+  sale = () => como
+  const { radar } = await import('./radar/index.ts')
+  mock.timers.enable({ apis: ['setInterval'] })
+  mkdirSync(join(CASA, 'data', 'radar', 'ultima-pasada.log'), { recursive: true })
+  const r = radar(CASA)
+  mock.timers.tick(5 * 60_000)
+  assert.equal(pedidos.length, 1)
+  const api: Api = (req, res, u) => r.api(req, res, new URL(u, 'http://x'))
+  await hasta('que deje de leer', async () => !(await pedir(api, '/api/radar')).rastreando)
+  mock.timers.tick(5 * 60_000)
+  assert.equal(pedidos.length, 2, 'lo intenta en la pasada siguiente')
+  await hasta('que deje de leer', async () => !(await pedir(api, '/api/radar')).rastreando)
+  r.cerrar()
+}
+
 /** Las carpetas de los agentes que se bajan, con su archivo en su sitio: el programa «está», pero no arranca. */
 async function conAgente(p: 'cursor' | 'pi') {
   const { rutaAgente, versionFija } = await import('./agentes.ts')
@@ -146,6 +163,12 @@ const LIVE = {
 /** Un live conectado: yt-dlp contesta, y lo demás sale como diga `resto`. */
 async function conLive(resto: (programa: string, args: string[]) => Salida) {
   await conPython()
+  // FFprobe dice que cada archivo dura 20 s y tiene sonido.
+  const medida = JSON.stringify({ format: { duration: '20', start_time: '0' }, streams: ['audio'] })
+  proceso.execFile = Object.assign((() => {}) as unknown as typeof proceso.execFile, {
+    [promisify.custom]: async () => ({ stdout: medida, stderr: '' })
+  }) as typeof proceso.execFile
+  syncBuiltinESMExports()
   escribir(join(CASA, 'skills', 'video-base', 'scripts', 'en_vivo.py'))
   sale = (programa, args) =>
     args.includes('yt_dlp') ? ['-e', `console.log(${JSON.stringify(JSON.stringify(LIVE))})`] : resto(programa, args)
@@ -161,6 +184,9 @@ const QUIETO = ['-e', 'setTimeout(() => {}, 20_000)']
 const CASOS: Record<string, () => Promise<void>> = {
   'radar: un programa que no existe': () => conRadar('noExiste'),
   'radar: sin memoria': () => conRadar('deGolpe'),
+
+  'radar: no arranca y el registro no se puede escribir': () => conRegistroRoto('deGolpe'),
+  'radar: acaba y el registro no se puede escribir': () => conRegistroRoto(['-e', 'console.log(1)']),
 
   async 'cursor: un hilo'() {
     await conAgente('cursor')
@@ -234,35 +260,24 @@ const CASOS: Record<string, () => Promise<void>> = {
     assert.equal((await estado()).voz, false)
     v.cerrar()
   },
-  async 'en vivo: el render de un clip, sin memoria'() {
-    // FFmpeg solo copia un archivo a su último argumento cuando junta la fuente del clip.
-    // Y FFprobe dice que cada archivo dura 20 s y tiene sonido.
-    const medida = JSON.stringify({ format: { duration: '20', start_time: '0' }, streams: ['audio'] })
-    proceso.execFile = Object.assign((() => {}) as unknown as typeof proceso.execFile, {
-      [promisify.custom]: async () => ({ stdout: medida, stderr: '' })
-    }) as typeof proceso.execFile
-    syncBuiltinESMExports()
+  async 'en vivo: un transcriptor que deja de leer a medias'() {
+    // Cierra su entrada y sigue abierto: escribirle da EPIPE, como si se muriera justo antes.
     const { v, estado } = await conLive((_, args) =>
-      args.includes('concat')
-        ? ['-e', `require('fs').writeFileSync(${JSON.stringify(args.at(-1))}, 'x')`]
-        : args.some((a) => a.endsWith('hacer.py'))
-          ? 'deGolpe'
-          : QUIETO
+      args.some((a) => a.endsWith('en_vivo.py'))
+        ? ['-e', "require('fs').closeSync(0); console.log('sin entrada'); setTimeout(() => {}, 20_000)"]
+        : QUIETO
     )
     const { carpetaTrabajo } = await import('./trabajo.ts')
     const clips = join(carpetaTrabajo(CASA), 'video-clips')
-    const buffer = join(clips, readdirSync(clips)[0], 'buffer')
-    for (const f of ['seg-00000.ts', 'seg-00001.ts', 'seg-00002.ts']) {
-      writeFileSync(join(buffer, f), f)
-      utimesSync(join(buffer, f), 1, 1)
-    }
-    await hasta('los segmentos', async () => (await estado()).estado === 'en-vivo')
-    assert.deepEqual(await pedir(v.api, '/api/en-vivo/clip', 'POST', { segundos: 15 }), { ok: true })
-    await hasta('el fallo del clip', async () => (await estado()).clips[0].estado === 'error')
-    assert.match((await estado()).clips[0].error, /No pude lanzar el render: spawn ENOMEM/)
-    assert.doesNotMatch(v.ocupado() ?? '', /renderizando/)
+    const wav = join(clips, readdirSync(clips)[0], 'voz', 'voz-00000.wav')
+    writeFileSync(wav, 'x')
+    utimesSync(wav, 1, 1)
+    await hasta('que se le mande el trozo', async () => (await estado()).vozPendientes === 1)
+    await dormir(300)
     v.cerrar()
   },
+  'en vivo: el render de un clip con un programa que no existe': () => conRender('noExiste', /ENOENT/),
+  'en vivo: el render de un clip, sin memoria': () => conRender('deGolpe', /ENOMEM/),
 
   async 'conectar Facebook, sin memoria'() {
     sale = () => 'deGolpe'
@@ -320,6 +335,33 @@ const CASOS: Record<string, () => Promise<void>> = {
     await dormir(50)
     assert.equal(pedidos.length, 2, 'lo vuelve a intentar en su turno')
   }
+}
+
+async function conRender(como: Salida, motivo: RegExp) {
+  // FFmpeg solo copia un archivo a su último argumento cuando junta la fuente del clip.
+  const { v, estado } = await conLive((_, args) =>
+    args.includes('concat')
+      ? ['-e', `require('fs').writeFileSync(${JSON.stringify(args.at(-1))}, 'x')`]
+      : args.some((a) => a.endsWith('hacer.py'))
+        ? como
+        : QUIETO
+  )
+  const { carpetaTrabajo } = await import('./trabajo.ts')
+  const clips = join(carpetaTrabajo(CASA), 'video-clips')
+  const buffer = join(clips, readdirSync(clips)[0], 'buffer')
+  for (const f of ['seg-00000.ts', 'seg-00001.ts', 'seg-00002.ts']) {
+    writeFileSync(join(buffer, f), f)
+    utimesSync(join(buffer, f), 1, 1)
+  }
+  await hasta('los segmentos', async () => (await estado()).estado === 'en-vivo')
+  assert.deepEqual(await pedir(v.api, '/api/en-vivo/clip', 'POST', { segundos: 15 }), { ok: true })
+  await hasta('el fallo del clip', async () => (await estado()).clips[0].estado === 'error')
+  assert.match((await estado()).clips[0].error, /No pude lanzar el render: spawn/)
+  // Y se queda ese motivo cuando el proceso termina de cerrarse.
+  await dormir(200)
+  assert.match((await estado()).clips[0].error, motivo)
+  assert.doesNotMatch(v.ocupado() ?? '', /renderizando/)
+  v.cerrar()
 }
 
 async function conMedida() {
