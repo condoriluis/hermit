@@ -393,18 +393,23 @@ def _original(o: Toma, src: str, extra: dict) -> None:
     d = o.d
     x, y, w, h = d["zona"]
     prop = extra["proporcion"](src)
+    # Una ventana a todo lo ancho: el papel llega hasta los bordes y la cámara se acerca a la frase sin sacarla de ella.
     cx, cy, cw, ch = (90, 200, 900, 690) if o.v else (96, 60, 1000, 830)
-    aw, ah = (cw, cw / prop) if cw / prop <= ch else (ch * prop, ch)
-    left, top = cx + (cw - aw) / 2, cy + (ch - ah) / 2
-    marco = f"left:{left:.0f}px;top:{top:.0f}px;width:{aw:.0f}px;height:{ah:.0f}px;transform-origin:{(x + w / 2) * 100:.0f}% {(y + h / 2) * 100:.0f}%"
+    papel = cw / prop
+    alto = min(ch, papel)
+    mx, my = x + w / 2, y + h / 2
+    sube = min(0, max(alto - papel, alto / 2 - my * papel))
+    cerca = max(1.04, min(1.7, 1.88 * min(mx, 1 - mx) / w))
+    marco = f"left:{cx}px;top:{cy + (ch - alto) / 2:.0f}px;width:{cw}px;height:{alto:.0f}px"
+    dentro = f"top:{sube:.0f}px;height:{papel:.0f}px;transform-origin:{mx * 100:.1f}% {my * 100:.1f}%"
     img, _ = o.imagen(src, "contrast(1.05)", (0.5, 0.5))
-    foto = o.capa(f'<div class="his-original" style="{marco}">{img}</div>', 4, "material")
+    foto = o.capa(f'<div class="his-original" style="{marco}"><div class="his-pagina" style="{dentro}">{img}</div></div>', 4, "material")
     im = o.c.uid("m")
-    resalte = o.capa(f'<div class="his-original his-sobre-original" style="{marco}"><i id="{im}" style="left:{x * 100:.1f}%;top:{y * 100:.1f}%;'
-                     f'width:{w * 100:.1f}%;height:{h * 100:.1f}%"></i></div>', 5)
+    resalte = o.capa(f'<div class="his-original his-sobre-original" style="{marco}"><div class="his-pagina" style="{dentro}"><i id="{im}" '
+                     f'style="left:{x * 100:.1f}%;top:{y * 100:.1f}%;width:{w * 100:.1f}%;height:{h * 100:.1f}%"></i></div></div>', 5)
     for capa in (foto, resalte):
-        o.a_(f"#{capa} .his-original", "scale:1,opacity:0", "scale:1.02,opacity:1", 0.05, 0.4)
-        o.a_(f"#{capa}", "scale:1", "scale:1.07", 0, o.sale - o.t0, "none")
+        o.a_(f"#{capa} .his-original", "y:60,opacity:0", "y:0,opacity:1", 0.05, 0.45)
+        o.a_(f"#{capa} .his-pagina", "scale:1", f"scale:{cerca:.3f}", 0.2, min(1.6, o.dura * 0.45), "power2.inOut")
     o.a_(f"#{im}", 'scaleX:0,transformOrigin:"0% 50%"', "scaleX:1", min(1.0, o.dura * 0.3), 0.6, "power2.inOut")
     ancho = 860 if o.v else 640
     marca, i1 = o.el("his-cita-original", d["marca"], 68 if o.v else 62, ancho, 4 if o.v else 6)
@@ -425,8 +430,8 @@ def _rotulo(o: Toma, en_foto: bool, x: float, y: float, w: float, h: float, gran
         o.suben([i], 0.25, y=14)
         return
     clase = f"his-rotulo-{o.letra['rotulo']}" if en_foto else "his-rotulo-suelo"
-    fecha, i1 = o.el("his-fecha", d["fecha"], grande, w - 60, 1 if en_foto else 2, titulo=True)
-    lugar, i2 = o.el("his-sitio", d["lugar"], 44 if en_foto else 48, w - 60, 1 if en_foto else 2)
+    fecha, i1 = o.el("his-fecha", d["fecha"], grande, w - 60, 1 if en_foto or o.v else 2, titulo=True)
+    lugar, i2 = o.el("his-sitio", d["lugar"], 44 if en_foto else 48, w - 60, 1 if en_foto or o.v else 2)
     o.bloque(f'<div class="his-rotulo {clase}">{fecha}{lugar}</div>', x, y, w, h, 7, abajo=abajo, alinea=alinea, medio=not abajo and not en_foto)
     o.suben([i1, i2], 0.28, 0.14, 30)
 
