@@ -1,0 +1,771 @@
+// Dónde va cada cosa de una gráfica en un cuadro: funciones puras de los datos y del cuadro, sin React ni navegador. El
+// director (`components/director.py`) deja en `src/edicion.json` las filas tal como están en `datos.json` y cuándo pasa
+// cada cosa; aquí se vuelve posiciones, largos y áreas, y `Graficas.tsx` solo las pinta. Por eso
+// `server/datos-animados-graficas.test.ts` puede comparar cada barra y cada área con su dato sin renderizar.
+//
+// Lo que no cambia: las barras salen de cero, las áreas guardan la proporción de sus valores, lo que falta se dice
+// («sin dato») y no se une con nada, y una cifra que corre acaba tal como la escribió el director.
+
+export type Zona = { x: number; y: number; w: number; h: number };
+/** Cómo se escribe una cifra de la tabla: sus decimales, sus separadores y lo que lleva delante y detrás. */
+export type Formato = { dec: number; miles: string; coma: string; antes: string; despues: string };
+/** El ancho de cada letra, en em, con la fuente de los rótulos (de `anchos.json` de video-base); `otro`, lo demás. */
+export type Letra = { otro: number; anchos: Record<string, number> };
+export type Fila = { id: string; color: number; valores: (number | null)[]; textos: (string | null)[] };
+/** En el cuadro `f`, los datos van por la posición `p` de `periodos` (2.5: a medio camino entre el tercero y el cuarto). */
+export type Marca = { f: number; p: number };
+
+type Base = {
+  id: string;
+  f0: number;
+  f1: number;
+  zona: Zona;
+  vertical: boolean;
+  /** La capa con los nombres de esta gráfica, que el Editor cambia: cada uno con su `data-k`. */
+  rotulos: string;
+  formato: Formato;
+  filas: Fila[];
+  periodos: string[];
+  marcas: Marca[];
+  /** El periodo en grande mientras corre, y su pista: de dónde a dónde va el tiempo. */
+  reloj?: { x: number; y: number; tam: number; derecha: boolean; pista: { x: number; y: number; w: number } };
+};
+export type Ranking = Base & {
+  forma: "ranking";
+  /** Cuántas filas se ven a la vez. */
+  visibles: number;
+  orden: "mayor" | "menor";
+  /** Si las filas no caben, la ventana las recorre de la última a la primera entre estos dos cuadros. */
+  desliza?: [number, number];
+  claves: { f: number; foco?: string[] }[];
+};
+export type Linea = Base & {
+  forma: "linea";
+  /** Dónde cae cada periodo: su año, o su lugar en la lista si no es un número. */
+  xs: number[];
+  eventos: { p: number }[];
+  claves: { f: number; d: [number, number]; foco?: string[] }[];
+};
+export type Tamanos = Base & {
+  forma: "tamanos";
+  figura: "circulo" | "cuadro";
+  /** Cuántas figuras van a la vista desde cada cuadro, de la más chica a la más grande. */
+  claves: { f: number; n: number }[];
+};
+export type Mapa = Base & {
+  forma: "mapa";
+  /** La clase de color de cada fila (-1: sin dato) y lo que abarca cada clase, ya escrito. */
+  clases: number[];
+  leyenda: string[];
+  divide: boolean;
+  claves: { f: number; caja: [number, number, number, number]; resalta: string[] }[];
+};
+export type Duelo = Base & {
+  forma: "duelo";
+  /** Las filas son las rondas: `valores` y `textos` llevan los de los dos lados. `gana`: 0, 1 o -1 (empate). */
+  gana: number[];
+  claves: { f: number; ronda: number }[];
+};
+export type Partes = Base & {
+  forma: "partes";
+  total: { valor: number; texto: string };
+  porcientos: string[];
+  /** Cuándo se parte el total. */
+  parte: number;
+  claves: { f: number; foco?: string }[];
+};
+export type Tira = Base & { forma: "tira" };
+export type Silueta = Base & { forma: "silueta" };
+export type Grafico = Ranking | Linea | Tamanos | Mapa | Duelo | Partes | Tira | Silueta;
+
+// ---- Lo de todas
+
+export const tope = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+export const mezcla = (a: number, b: number, k: number) => a + (b - a) * k;
+/** De 0 a 1 con salida y llegada suaves. */
+export const suave = (k: number) => {
+  const t = tope(k);
+  return t * t * t * (t * (t * 6 - 15) + 10);
+};
+/** De 0 a 1 llegando despacio. */
+export const llega = (k: number) => 1 - (1 - tope(k)) ** 3;
+
+/** Una cifra con el formato de su tabla. */
+export function escribe(v: number, f: Formato): string {
+  const [e, d] = Math.abs(v).toFixed(f.dec).split(".");
+  const cero = Number(Math.abs(v).toFixed(f.dec)) === 0;
+  return `${v < 0 && !cero ? "−" : ""}${f.antes}${e.replace(/\B(?=(\d{3})+$)/g, f.miles)}${d ? f.coma + d : ""}${f.despues}`;
+}
+
+export const mide = (texto: string, tam: number, l: Letra) =>
+  [...texto].reduce((s, c) => s + (l.anchos[c] ?? l.otro), 0) * tam;
+
+/** El texto en renglones de hasta `ancho` px, por palabras; una palabra más ancha que él va sola. */
+export function parte(texto: string, ancho: number, tam: number, l: Letra): string[] {
+  const fuera: string[] = [];
+  for (const linea of texto.split("\n")) {
+    let va = "";
+    for (const w of linea.split(/\s+/).filter(Boolean)) {
+      if (va && mide(`${va} ${w}`, tam, l) > ancho) {
+        fuera.push(va);
+        va = w;
+      } else va = va ? `${va} ${w}` : w;
+    }
+    fuera.push(va);
+  }
+  return fuera;
+}
+
+/** El texto en su hueco: baja de letra hasta el 70 % y, si ni así, se corta con puntos. Nunca pasa de `ancho`. */
+export function encaja(texto: string, ancho: number, tam: number, renglones: number, l: Letra) {
+  const cabe = (t: number) => {
+    const r = parte(texto, ancho, t, l);
+    return r.length <= renglones && r.every((x) => mide(x, t, l) <= ancho) ? r : null;
+  };
+  let t = tam;
+  for (; t > tam * 0.7; t -= 1) {
+    const r = cabe(t);
+    if (r) return { tam: t, renglones: r };
+  }
+  t = tam * 0.7;
+  const r = parte(texto, ancho, t, l);
+  const quedan = r.slice(0, renglones);
+  if (r.length > renglones) quedan[renglones - 1] = r.slice(renglones - 1).join(" ");
+  return {
+    tam: t,
+    renglones: quedan.map((x) => {
+      if (mide(x, t, l) <= ancho) return x;
+      let c = [...x];
+      while (c.length > 1 && mide(`${c.join("")}…`, t, l) > ancho) c = c.slice(0, -1);
+      return `${c.join("").trimEnd()}…`;
+    }),
+  };
+}
+
+/** Bloques de alto `h` centrados en su `y`, separados lo justo para no taparse, dentro de `lo`–`hi`. */
+export function separa(bloques: { y: number; h: number }[], lo: number, hi: number): number[] {
+  const orden = bloques.map((b, i) => ({ ...b, i })).sort((a, b) => a.y - b.y || a.i - b.i);
+  const arriba = orden.map((b) => b.y - b.h / 2);
+  let va = lo;
+  for (const [k, b] of orden.entries()) {
+    arriba[k] = Math.max(arriba[k], va);
+    va = arriba[k] + b.h;
+  }
+  va = hi;
+  for (let k = orden.length - 1; k >= 0; k--) {
+    arriba[k] = Math.min(arriba[k], va - orden[k].h);
+    va = arriba[k];
+  }
+  const fuera: number[] = [];
+  for (const [k, b] of orden.entries()) fuera[b.i] = arriba[k] + b.h / 2;
+  return fuera;
+}
+
+/** Por dónde van los datos en el cuadro `f`. */
+export function posicion(marcas: Marca[], f: number): number {
+  if (!marcas.length) return 0;
+  if (f <= marcas[0].f) return marcas[0].p;
+  for (let i = 1; i < marcas.length; i++) {
+    const [a, b] = [marcas[i - 1], marcas[i]];
+    if (f <= b.f) return b.f === a.f ? b.p : mezcla(a.p, b.p, (f - a.f) / (b.f - a.f));
+  }
+  return marcas[marcas.length - 1].p;
+}
+
+/**
+ * El valor de una fila en la posición `p`. En un periodo, el de los datos y su texto tal como se escribió. Entre dos,
+ * a medio camino. `hay` va a 0 donde falta el dato: se apaga al salir del último que hay y se enciende al llegar al
+ * siguiente; entre medias no hay valor.
+ */
+export function valorEn(fila: Fila, p: number, formato: Formato): { v: number | null; texto: string | null; hay: number } {
+  const k = Math.min(fila.valores.length - 1, Math.max(0, Math.floor(p + 1e-6)));
+  const t = Math.max(0, p - k);
+  const a = fila.valores[k];
+  if (t < 1e-4 || k + 1 >= fila.valores.length) return { v: a, texto: fila.textos[k], hay: a === null ? 0 : 1 };
+  const b = fila.valores[k + 1];
+  if (a !== null && b !== null) {
+    const v = mezcla(a, b, t);
+    return { v, texto: a === b ? fila.textos[k] : escribe(v, formato), hay: 1 };
+  }
+  if (a !== null && t < 0.34) return { v: a, texto: fila.textos[k], hay: 1 - t / 0.34 };
+  if (b !== null && t > 0.66) return { v: b, texto: fila.textos[k + 1], hay: (t - 0.66) / 0.34 };
+  return { v: null, texto: null, hay: 0 };
+}
+
+/** Cuánto dura el paso de un encuadre al siguiente, en cuadros. */
+export const PASO = 20;
+/** La clave que manda en el cuadro `f`, la de antes y cuánto va del paso entre las dos (1: ya llegó). */
+export function claveEn<C extends { f: number }>(claves: C[], f: number): { a: C; b: C; k: number } {
+  let i = 0;
+  while (i + 1 < claves.length && claves[i + 1].f <= f) i++;
+  return { a: claves[Math.max(0, i - 1)], b: claves[i], k: i ? suave((f - claves[i].f) / PASO) : 1 };
+}
+
+// ---- El ranking: barras desde cero, que se adelantan cuando un valor pasa a otro
+
+export type BarraFila = {
+  id: string;
+  color: number;
+  /** El recuadro de la fila y, dentro, la barra, el nombre y la cifra. */
+  y: number;
+  h: number;
+  barra: Zona;
+  nombre: { x: number; y: number; w: number; tam: number; renglones: number; derecha: boolean };
+  cifra: { x: number; y: number; w: number; tam: number; texto: string; izquierda: boolean };
+  puesto: string;
+  valor: number | null;
+  hay: number;
+  alfa: number;
+  /** Cuánto se está moviendo de puesto: la que sube pasa por encima, con su fondo. */
+  mueve: number;
+};
+
+const antes = (a: number | null, b: number | null, orden: Ranking["orden"]) =>
+  a === null ? (b === null ? 0 : 1) : b === null ? -1 : orden === "menor" ? a - b : b - a;
+
+/** El lugar de cada fila de `quienes` (0, la primera) en la posición `p`; las iguales, en el orden de la tabla. */
+export function lugares(g: Ranking, quienes: number[], p: number): Map<number, number> {
+  const vs = new Map(quienes.map((i) => [i, valorEn(g.filas[i], p, g.formato).v]));
+  const orden = [...quienes].sort((x, y) => antes(vs.get(x) ?? null, vs.get(y) ?? null, g.orden) || x - y);
+  return new Map(orden.map((i, k) => [i, k]));
+}
+
+const VENTANA = 7;
+/** Los lugares, suavizados: cada fila se corre en los cuadros de alrededor del cruce, no de golpe. */
+function lugaresSuaves(g: Ranking, quienes: number[], f: number): Map<number, number> {
+  const suma = new Map(quienes.map((i) => [i, 0]));
+  let pesos = 0;
+  const quieto = posicion(g.marcas, f - VENTANA) === posicion(g.marcas, f + VENTANA);
+  for (let d = quieto ? 0 : -VENTANA; d <= (quieto ? 0 : VENTANA); d++) {
+    const w = VENTANA + 1 - Math.abs(d);
+    pesos += w;
+    for (const [i, r] of lugares(g, quienes, posicion(g.marcas, f + d))) suma.set(i, (suma.get(i) ?? 0) + r * w);
+  }
+  return new Map([...suma].map(([i, s]) => [i, s / pesos]));
+}
+
+/** El tamaño de la cifra y del nombre para una fila de alto `h`. */
+const letrasDeFila = (g: Ranking, h: number) =>
+  g.vertical
+    ? { nombre: tope(h * 0.38, 25, 44), cifra: tope(h * 0.42, 28, 56) }
+    : { nombre: tope(h * 0.4, 24, 40), cifra: tope(h * 0.46, 28, 52) };
+
+function planoRanking(g: Ranking, foco: string[] | undefined, f: number, l: Letra) {
+  const quienes = g.filas.map((_, i) => i).filter((i) => !foco || foco.includes(g.filas[i].id));
+  const n = foco ? quienes.length : Math.min(g.visibles, quienes.length);
+  const h = Math.min(g.vertical ? 190 : 170, g.zona.h / n);
+  const arriba = g.zona.y + (g.zona.h - n * h) / 2;
+  const sobran = quienes.length - n;
+  const corre = !foco && g.desliza && sobran > 0 ? sobran * (1 - suave((f - g.desliza[0]) / (g.desliza[1] - g.desliza[0]))) : 0;
+  const p = posicion(g.marcas, f);
+  const rs = lugaresSuaves(g, quienes, f);
+  const filas = new Map<number, { y: number; alfa: number }>();
+  let lo = 0;
+  let hi = 0;
+  for (const i of quienes) {
+    const r = (rs.get(i) ?? 0) - corre;
+    // Se apaga antes de salir: por arriba está la unidad y por abajo la fuente.
+    const alfa = tope(r * 4 + 1) * tope((n - 0.75 - r) * 4);
+    filas.set(i, { y: arriba + r * h, alfa });
+    const v = valorEn(g.filas[i], p, g.formato).v;
+    // Al recorrer una lista larga la escala es una sola, la de todas: si no, cada barra cambiaría de largo al pasar.
+    const pesa = g.desliza && !foco ? 1 : alfa;
+    if (v !== null) {
+      hi = Math.max(hi, v * pesa);
+      lo = Math.min(lo, v * pesa);
+    }
+  }
+  const { cifra } = letrasDeFila(g, h);
+  const anchoDe = (neg: boolean) =>
+    Math.max(0, ...quienes.flatMap((i) => g.filas[i].textos.filter((t, k) => t && (g.filas[i].valores[k] ?? 0) < 0 === neg).map((t) => mide(t ?? "", cifra, l))));
+  return { h, lo, hi, filas, der: anchoDe(false) + 18, izq: lo < 0 ? anchoDe(true) + 18 : 0 };
+}
+
+export function ranking(g: Ranking, f: number, l: Letra) {
+  const { a, b, k } = claveEn(g.claves, f);
+  const A = planoRanking(g, a.foco, f, l);
+  const B = a === b ? A : planoRanking(g, b.foco, f, l);
+  const h = mezcla(A.h, B.h, k);
+  const lo = mezcla(A.lo, B.lo, k);
+  const hi = mezcla(A.hi, B.hi, k);
+  const columna = g.vertical ? 0 : 400;
+  const x = g.zona.x + columna + mezcla(A.izq, B.izq, k);
+  const w = g.zona.x + g.zona.w - mezcla(A.der, B.der, k) - x;
+  const px = (v: number) => (hi === lo ? 0 : ((v - lo) / (hi - lo)) * w);
+  const cero = x + px(0);
+  const p = posicion(g.marcas, f);
+  const { nombre: tn, cifra: tc } = letrasDeFila(g, h);
+  const vs = g.filas.map((q) => valorEn(q, p, g.formato));
+  const antesDe = lugares(g, g.filas.map((_, i) => i), posicion(g.marcas, f - VENTANA));
+  const luego = lugares(g, g.filas.map((_, i) => i), posicion(g.marcas, f + VENTANA));
+  const filas: BarraFila[] = g.filas.map((q, i) => {
+    const [ya, yb] = [A.filas.get(i), B.filas.get(i)];
+    const y = mezcla(ya?.y ?? yb?.y ?? g.zona.y, yb?.y ?? ya?.y ?? g.zona.y, k);
+    const alfa = mezcla(ya?.alfa ?? 0, yb?.alfa ?? 0, k);
+    const { v, texto, hay } = vs[i];
+    const entra = llega((f - g.f0 - 4 - 1.5 * tope((y - g.zona.y) / h, 0, 12)) / 22);
+    const largo = Math.abs(px(v ?? 0) - px(0)) * entra;
+    const neg = (v ?? 0) < 0;
+    const grueso = g.vertical ? h * 0.38 : h * 0.6;
+    const by = g.vertical ? y + h * 0.52 : y + (h - grueso) / 2;
+    const barra = { x: neg ? cero - largo : cero, y: by, w: largo, h: grueso };
+    const cy = by + grueso / 2;
+    const mayores = vs.filter((o) => o.v !== null && v !== null && antes(o.v, v, g.orden) < 0).length;
+    const wc = mide(texto ?? "", tc, l);
+    return {
+      id: q.id,
+      color: q.color,
+      y,
+      h,
+      barra,
+      nombre: g.vertical
+        ? { x: g.zona.x + tn * 1.75, y: y + h * 0.28, w: g.zona.w - tn * 1.75, tam: tn, renglones: 1, derecha: false }
+        : { x: g.zona.x, y: cy, w: columna - 74, tam: tn, renglones: h >= 60 ? 2 : 1, derecha: true },
+      cifra: { x: neg ? barra.x - 14 - wc : barra.x + barra.w + 14, y: cy, w: wc, tam: tc, texto: texto ?? "", izquierda: neg },
+      puesto: v === null ? "–" : String(mayores + 1),
+      valor: v,
+      hay,
+      alfa,
+      mueve: (antesDe.get(i) ?? 0) - (luego.get(i) ?? 0),
+    };
+  });
+  return { filas, cero, escala: hi === lo ? 0 : w / (hi - lo), periodo: periodoEn(g, p), p };
+}
+
+/** El periodo que se lee en la posición `p`: el último al que ya se llegó. */
+export const periodoEn = (g: { periodos: string[] }, p: number) => g.periodos[Math.floor(p + 1e-6)] ?? "";
+
+// ---- La línea: el tiempo de izquierda a derecha, con sus eventos y con sus huecos a la vista
+
+/** De `lo` a `hi` en pasos redondos (1, 2, 2.5 o 5 por una potencia de diez). */
+export function pasos(lo: number, hi: number, cuantos: number): number[] {
+  const bruto = (hi - lo) / cuantos || 1;
+  const pot = 10 ** Math.floor(Math.log10(bruto));
+  const paso = [1, 2, 2.5, 5, 10].map((m) => m * pot).find((m) => m >= bruto - 1e-12) ?? bruto;
+  const fuera: number[] = [];
+  for (let i = Math.floor(lo / paso + 1e-9); i * paso < hi + paso * 0.999; i++) fuera.push(Number((i * paso).toPrecision(12)));
+  return fuera;
+}
+
+/** Lo que abarca el eje de los valores: desde cero, salvo que todo quede tan arriba que la línea se vería plana. */
+export function ejeDe(g: Linea, c: Linea["claves"][number]): number[] {
+  const vs = g.filas
+    .filter((q) => !c.foco || c.foco.includes(q.id))
+    .flatMap((q) => q.valores.slice(c.d[0], c.d[1] + 1))
+    .filter((v): v is number => v !== null);
+  let lo = Math.min(...vs);
+  let hi = Math.max(...vs);
+  if (lo > 0 && lo < hi * 0.6) lo = 0;
+  if (hi < 0 && hi > lo * 0.6) hi = 0;
+  if (lo === hi) [lo, hi] = lo === 0 ? [0, 1] : lo > 0 ? [0, hi] : [lo, 0];
+  return pasos(lo, hi, 4);
+}
+
+export type Punto = [number, number];
+
+export function linea(g: Linea, f: number, l: Letra, rotulo: (k: string) => string) {
+  const { a, b, k } = claveEn(g.claves, f);
+  const [ea, eb] = [ejeDe(g, a), ejeDe(g, b)];
+  const lo = mezcla(ea[0], eb[0], k);
+  const hi = mezcla(ea[ea.length - 1], eb[eb.length - 1], k);
+  const tEje = 26;
+  const tRotulo = g.vertical ? 30 : 32;
+  const suyas = g.filas.filter((q) => q.color >= 0);
+  const eje = (v: number) => escribe(v, { ...g.formato, dec: Number.isInteger(v) ? 0 : Math.max(1, g.formato.dec) });
+  const izq = Math.max(...[...ea, ...eb].map((v) => mide(eje(v), tEje, l))) + 16;
+  const der = Math.min(
+    g.vertical ? 250 : 300,
+    Math.max(...suyas.flatMap((q) => [mide(rotulo(`fila:${q.id}`), tRotulo, l), ...q.textos.map((t) => mide(t ?? "", tRotulo * 1.15, l))]), 60) + 30,
+  );
+  const tEvento = 27;
+  const wEvento = g.vertical ? 270 : 300;
+  const altoEvento = tEvento * 1.2 * 2 + 14;
+  const p = posicion(g.marcas, f);
+  const x0 = g.zona.x + izq;
+  const w = g.zona.w - izq - der;
+  const d0 = mezcla(g.xs[a.d[0]], g.xs[b.d[0]], k);
+  const d1 = mezcla(g.xs[a.d[1]], g.xs[b.d[1]], k);
+  const px = (v: number) => x0 + ((v - d0) / (d1 - d0 || 1)) * w;
+  const xEn = (q: number) => {
+    const i = Math.min(g.xs.length - 1, Math.max(0, Math.floor(q)));
+    return px(mezcla(g.xs[i], g.xs[Math.min(g.xs.length - 1, i + 1)], q - i));
+  };
+  // Los eventos, cada uno en un renglón donde no tape a otro.
+  const finCarril: number[] = [];
+  const cajas = g.eventos.map((e, i) => {
+    const r = encaja(rotulo(`evento:${i}`), wEvento, tEvento, 2, l);
+    const ancho = Math.max(...r.renglones.map((t) => mide(t, r.tam, l)));
+    const xe = xEn(e.p);
+    const x = tope(xe + 12, x0, x0 + w + der - ancho);
+    let c = finCarril.findIndex((fin) => fin + 16 <= x);
+    if (c < 0) c = finCarril.length;
+    finCarril[c] = x + ancho;
+    return { ...r, xe, x, ancho, carril: c, p: e.p };
+  });
+  const banda = finCarril.length * altoEvento;
+  const y0 = g.zona.y + banda + 10;
+  const alto = g.zona.h - banda - 10 - 48;
+  const py = (v: number) => y0 + alto - ((v - lo) / (hi - lo || 1)) * alto;
+  const dentro = (x: number) => x >= x0 - 1 && x <= x0 + w + 1;
+
+  const series = g.filas.map((q) => {
+    const trozos: Punto[][] = [];
+    const huecos: [number, number][] = [];
+    const puntos: Punto[] = [];
+    let va: Punto[] = [];
+    let ultimo: { i: number; v: number } | null = null;
+    for (let i = 0; i <= p + 1e-6 && i < q.valores.length; i++) {
+      const v = q.valores[i];
+      if (v === null) {
+        if (va.length) trozos.push(va);
+        va = [];
+        continue;
+      }
+      if (ultimo && ultimo.i < i - 1) huecos.push([ultimo.i, i]);
+      va.push([px(g.xs[i]), py(v)]);
+      puntos.push([px(g.xs[i]), py(v)]);
+      ultimo = { i, v };
+    }
+    // La punta, a medio camino del siguiente dato si lo hay: la línea se dibuja sola entre dos puntos de verdad.
+    const i = Math.floor(p + 1e-6);
+    const t = p - i;
+    const [v, sig] = [q.valores[i], q.valores[i + 1]];
+    if (va.length && t > 1e-4 && v !== null && sig !== null && sig !== undefined) va.push([xEn(p), py(mezcla(v, sig, t))]);
+    if (va.length) trozos.push(va);
+    if (ultimo && p - ultimo.i > 0.99) huecos.push([ultimo.i, p]);
+    const punta = va.length ? va[va.length - 1] : ultimo ? ([px(g.xs[ultimo.i]), py(ultimo.v)] as Punto) : null;
+    const falta = !(v !== null && (t < 1e-4 || (sig !== null && sig !== undefined)));
+    const dim = (c: Linea["claves"][number]) => (!c.foco || c.foco.includes(q.id) ? 1 : 0.25);
+    return {
+      id: q.id,
+      color: q.color,
+      trozos,
+      puntos,
+      huecos: huecos.map(([m, n]) => [xEn(m), xEn(n)] as [number, number]),
+      punta,
+      falta: falta && !!ultimo && i !== ultimo.i,
+      valor: valorEn(q, p, g.formato),
+      alfa: mezcla(dim(a), dim(b), k),
+    };
+  });
+
+  // El nombre y la cifra de cada protagonista van en la punta de su línea, sin taparse.
+  const conPunta = series.filter((s) => s.color >= 0 && s.punta && dentro(s.punta[0]));
+  const altoRotulo = tRotulo * 2.5;
+  const ys = separa(conPunta.map((s) => ({ y: s.punta?.[1] ?? 0, h: altoRotulo })), y0 - 10, y0 + alto + 10);
+  // Todos a la derecha de la punta más adelantada: el nombre de una línea que se quedó sin dato no pisa a las otras.
+  const xR = Math.min(Math.max(x0, ...conPunta.map((s) => s.punta?.[0] ?? 0)) + 20, x0 + w + 20);
+  const rotulos = conPunta.map((s, i) => ({
+    id: s.id,
+    color: s.color,
+    x: xR,
+    y: ys[i],
+    w: der - 22,
+    h: altoRotulo,
+    tam: tRotulo,
+    alfa: s.alfa,
+    cifra: s.falta ? null : s.valor.texto,
+  }));
+
+  // Los periodos del eje, los que caben sin tocarse: siempre el primero y el último.
+  const anchoP = Math.max(...g.periodos.map((t) => mide(t, tEje, l))) + 34;
+  const tiempos: { x: number; texto: string }[] = [];
+  const [i0, i1] = b.d;
+  for (let i = i0; i <= i1; i++) {
+    const x = px(g.xs[i]);
+    if (i !== i0 && i !== i1 && (x - px(g.xs[i0]) < anchoP * 1.45 || px(g.xs[i1]) - x < anchoP)) continue;
+    const ant = tiempos[tiempos.length - 1];
+    if (ant && x - ant.x < anchoP && i !== i1) continue;
+    if (dentro(x)) tiempos.push({ x, texto: g.periodos[i] });
+  }
+  const ticks = [
+    ...(a === b || k >= 1 ? [] : ea.map((v) => ({ v, alfa: 1 - k }))),
+    ...eb.map((v) => ({ v, alfa: a === b ? 1 : k })),
+  ]
+    .map(({ v, alfa }) => ({ y: py(v), texto: eje(v), alfa, cero: v === 0 }))
+    .filter((t) => t.y >= y0 - 1 && t.y <= y0 + alto + 1);
+  return {
+    plano: { x: x0, y: y0, w, h: alto },
+    series,
+    rotulos,
+    tiempos,
+    ticks,
+    tEje,
+    // El eje que no empieza en cero lo dice.
+    desde: eb[0] > 0 || eb[eb.length - 1] < 0 ? eje(eb[0]) : null,
+    eventos: cajas.map((c) => ({
+      ...c,
+      y: g.zona.y + c.carril * altoEvento + tEvento,
+      alfa: dentro(c.xe) ? tope((p - c.p) * 4 + (p >= c.p ? 0.25 : 0)) : 0,
+    })),
+    py,
+    px,
+  };
+}
+
+// ---- Los tamaños: figuras con el área de su valor, todas a la misma escala en cada cuadro
+
+/** El lado de un cuadro o el diámetro de un círculo cuya área es `v`. */
+export const lado = (v: number, figura: Tamanos["figura"]) => (figura === "cuadro" ? Math.sqrt(v) : 2 * Math.sqrt(v / Math.PI));
+
+export function tamanos(g: Tamanos, f: number, l: Letra, rotulo: (k: string) => string) {
+  const valores = g.filas.map((q) => q.valores[0] ?? 0);
+  const { a, b, k } = claveEn(g.claves, f);
+  const columna = g.vertical ? 300 : 440;
+  const D = Math.min(g.zona.w - columna, g.zona.h);
+  const fit = (n: number) => {
+    const m = lado(Math.max(...valores.slice(0, n)), g.figura);
+    return m > 0 ? D / m : 1;
+  };
+  // La cámara se aleja por igual en cada instante: se mezcla el logaritmo de la escala, no la escala.
+  const escala = Math.exp(mezcla(Math.log(fit(a.n)), Math.log(fit(b.n)), k));
+  const libre = g.zona.w - columna - D;
+  const cx = g.zona.x + libre / 2 + D / 2;
+  const base = g.zona.y + (g.zona.h + D) / 2;
+  const tam = g.vertical ? 32 : 38;
+  const wR = columna - 40;
+  // La que llega aparece cuando ya cabe entera (con lo que sobra alrededor): nunca se ve cortada.
+  const aire = Math.min(60, Math.max(8, (g.zona.h - D) / 2));
+  const figuras = g.filas.map((q, i) => {
+    const d = lado(valores[i], g.figura) * escala;
+    const x = g.figura === "cuadro" ? cx - D / 2 : cx - d / 2;
+    const alfa = i < a.n ? 1 : i < b.n ? Math.min(tope(k * 2.2), tope((D + aire - d) / aire)) : 0;
+    return { id: q.id, color: q.color, d, x, y: base - d, alfa, valor: valores[i], texto: q.textos[0] ?? "" };
+  });
+  const vivas = figuras.filter((o) => o.alfa > 0);
+  const nombres = vivas.map((o) => encaja(rotulo(`fila:${o.id}`), wR, tam, 2, l));
+  const altos = nombres.map((r) => r.renglones.length * r.tam * 1.12 + tam * 1.35 + 14);
+  const ys = separa(
+    vivas.map((o, i) => ({ y: Math.max(g.zona.y, o.y), h: altos[i] })),
+    g.zona.y,
+    g.zona.y + g.zona.h,
+  );
+  const xR = g.zona.x + g.zona.w - wR;
+  return {
+    escala,
+    D,
+    base,
+    cx,
+    figuras,
+    rotulos: vivas.map((o, i) => ({
+      ...nombres[i],
+      id: o.id,
+      color: o.color,
+      cifra: o.texto,
+      tamCifra: tam * 1.2,
+      alfa: o.alfa,
+      x: xR,
+      y: ys[i],
+      w: wR,
+      h: altos[i],
+      // De dónde sale su guía: lo más alto de la figura.
+      desde: [g.figura === "cuadro" ? o.x + o.d : cx, Math.max(g.zona.y, o.y)] as Punto,
+    })),
+  };
+}
+
+// ---- El mapa: cada país con el color de su clase, y los que se nombran en una lista con su número
+
+export type Pais = { d?: string; c: Punto; b: [number, number, number, number] };
+
+export function mapa(g: Mapa, f: number, paises: Record<string, Pais>) {
+  const { a, b, k } = claveEn(g.claves, f);
+  const alto = Math.round(g.zona.h * (g.vertical ? 0.58 : 0.72));
+  const plano = { x: g.zona.x, y: g.zona.y, w: g.zona.w, h: alto };
+  const ajusta = ([x0, y0, x1, y1]: [number, number, number, number]) => {
+    const kx = Math.min(plano.w / (x1 - x0), plano.h / (y1 - y0));
+    return { log: Math.log(kx), cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+  };
+  const [ca, cb] = [ajusta(a.caja), ajusta(b.caja)];
+  const escala = Math.exp(mezcla(ca.log, cb.log, k));
+  const cx = mezcla(ca.cx, cb.cx, k);
+  const cy = mezcla(ca.cy, cb.cy, k);
+  const px = ([x, y]: Punto): Punto => [plano.x + plano.w / 2 + (x - cx) * escala, plano.y + plano.h / 2 + (y - cy) * escala];
+  const orden = g.filas.map((q, i) => ({ i, v: q.valores[0] })).sort((p, q) => (p.v ?? -Infinity) - (q.v ?? -Infinity));
+  const paso = Math.min(3, 45 / Math.max(1, g.filas.length));
+  const llegada = new Map(orden.map(({ i }, n) => [i, tope((f - g.f0 - 8 - n * paso) / 10)]));
+  const lista = b.resalta.map((id, n) => {
+    const i = g.filas.findIndex((q) => q.id === id);
+    const q = g.filas[i];
+    return { id, n: n + 1, color: q.color, clase: g.clases[i], texto: q.textos[0], pin: px(paises[id].c) };
+  });
+  const entraLista = tope((f - Math.max(b.f, g.f0 + 30)) / 12);
+  // Dos países vecinos no encajan un número sobre otro: se separan lo justo.
+  const r = 19;
+  for (let v = 0; v < 24; v++)
+    for (const [i, p] of lista.entries())
+      for (const q of lista.slice(i + 1)) {
+        const [dx, dy] = [q.pin[0] - p.pin[0], q.pin[1] - p.pin[1]];
+        const d = Math.hypot(dx, dy);
+        if (d >= 2 * r + 3) continue;
+        const [ux, uy] = d > 0.01 ? [dx / d, dy / d] : [1, 0];
+        const m = (2 * r + 3.5 - d) / 2;
+        p.pin = [p.pin[0] - ux * m, p.pin[1] - uy * m];
+        q.pin = [q.pin[0] + ux * m, q.pin[1] + uy * m];
+      }
+  return {
+    plano,
+    escala,
+    dx: plano.x + plano.w / 2 - cx * escala,
+    dy: plano.y + plano.h / 2 - cy * escala,
+    paises: g.filas.map((q, i) => ({ id: q.id, clase: g.clases[i], alfa: llegada.get(i) ?? 1 })),
+    lista,
+    entraLista,
+    r,
+  };
+}
+
+// ---- El duelo: los dos lados crecen desde el centro, y cada ronda tiene su medida
+
+export function duelo(g: Duelo, f: number, l: Letra, rotulo: (k: string) => string) {
+  const { a, b, k } = claveEn(g.claves, f);
+  const cabeza = g.vertical ? 130 : 120;
+  const peso = (c: { ronda: number }, i: number) => (i === c.ronda ? 1.5 : 1);
+  const suma = (c: { ronda: number }) => g.filas.reduce((s, _, i) => s + peso(c, i), 0);
+  const alto = g.zona.h - cabeza;
+  const tope1 = 210;
+  const medio = g.zona.x + g.zona.w / 2;
+  const mitad = g.zona.w / 2 - 3;
+  let y = 0;
+  const alturas = g.filas.map((_, i) => Math.min(tope1 * mezcla(peso(a, i), peso(b, i), k), (alto * mezcla(peso(a, i), peso(b, i), k)) / mezcla(suma(a), suma(b), k)));
+  const sobra = alto - alturas.reduce((s, h) => s + h, 0);
+  y = g.zona.y + cabeza + sobra / 2;
+  const rondas = g.filas.map((q, i) => {
+    const h = alturas[i];
+    const c = g.claves.find((x) => x.ronda === i);
+    const va = c ? f - c.f : -1;
+    const alfa = tope(va / 8);
+    const crece = llega((va - 5) / 24);
+    const mayor = Math.max(...q.valores.map((v) => v ?? 0));
+    const tam = tope(h * 0.21, 26, 42);
+    const grueso = tope(h * 0.34, 18, 84);
+    const yBarra = y + h - grueso - h * 0.14;
+    const lados = [0, 1].map((n) => {
+      const v = q.valores[n];
+      const largo = v !== null && mayor > 0 ? (v / mayor) * mitad * crece : 0;
+      return {
+        valor: v,
+        texto: q.textos[n],
+        gana: g.gana[i] === n || (g.gana[i] === -1 && v !== null),
+        barra: { x: n ? medio + 3 : medio - 3 - largo, y: yBarra, w: largo, h: grueso },
+      };
+    });
+    // La cifra, su marca de ganadora y aire: el nombre de la ronda va entre las dos sin tocarlas.
+    const anchoCifra = Math.max(...q.textos.map((t) => mide(t ?? "", tam * 1.25, l)), 70) + tam * 1.25 + 24;
+    // En un renglón si cabe achicándola un poco; si no, en dos.
+    const [dice, hueco] = [rotulo(`fila:${q.id}`), g.zona.w - anchoCifra * 2];
+    const uno = encaja(dice, hueco, tam, 1, l);
+    const nombre = uno.tam > tam * 0.78 ? uno : encaja(dice, hueco, tam, 2, l);
+    const fila = { id: q.id, y, h, alfa, tam, nombre, yTexto: yBarra - 12, lados, actual: mezcla(i === a.ronda ? 1 : 0, i === b.ronda ? 1 : 0, k), va };
+    y += h;
+    return fila;
+  });
+  return { medio, mitad, cabeza, rondas };
+}
+
+// ---- Las partes: un total que se abre, cada trozo con el alto de lo suyo
+
+export function partes(g: Partes, f: number, l: Letra, rotulo: (k: string) => string) {
+  const abre = suave((f - g.parte) / 22);
+  const { a, b, k } = claveEn(g.claves, f);
+  const tTotal = g.vertical ? 40 : 46;
+  const arriba = g.zona.y + tTotal * 1.6;
+  const alto = g.zona.h - tTotal * 1.6;
+  const hueco = 6 * abre;
+  const util = alto - hueco * (g.filas.length - 1);
+  const w = g.vertical ? 300 : 380;
+  const x = g.zona.x;
+  const xR = x + w + (g.vertical ? 96 : 130);
+  const wR = g.zona.x + g.zona.w - xR;
+  let y = arriba;
+  const trozos = g.filas.map((q, i) => {
+    const v = q.valores[0] ?? 0;
+    const h = (v / g.total.valor) * util;
+    const foco = mezcla(a.foco === q.id ? 1 : 0, b.foco === q.id ? 1 : 0, k);
+    const hay = mezcla(a.foco ? 1 : 0, b.foco ? 1 : 0, k);
+    const t = { id: q.id, color: q.color, valor: v, x: x + foco * 34, y, w, h, foco, alfa: 1 - 0.5 * hay * (1 - foco), entra: tope((f - g.parte - 14 - i * 5) / 10) };
+    y += h + hueco;
+    return t;
+  });
+  const tam = g.filas.length > 6 ? (g.vertical ? 28 : 32) : g.vertical ? 32 : 38;
+  const nombres = g.filas.map((q) => encaja(rotulo(`fila:${q.id}`), wR, tam, 2, l));
+  const altos = nombres.map((r) => r.renglones.length * r.tam * 1.12 + tam * 1.3 + 10);
+  // Si no caben todos con su letra, encogen a la vez (nunca bajo el 70 %).
+  const falta = tope((alto + 20) / altos.reduce((s, h) => s + h, 0), 0.7, 1);
+  const ys = separa(
+    trozos.map((t, i) => ({ y: t.y + t.h / 2, h: altos[i] * falta })),
+    arriba - 10,
+    arriba + alto + 10,
+  );
+  return {
+    abre,
+    trozos,
+    total: { x, y: g.zona.y + tTotal, tam: tTotal, texto: g.total.texto },
+    columna: { x, y: arriba, w, h: alto },
+    rotulos: trozos.map((t, i) => ({
+      id: t.id,
+      color: t.color,
+      renglones: nombres[i].renglones,
+      tam: nombres[i].tam * falta,
+      tamCifra: tam * 1.12 * falta,
+      cifra: g.filas[i].textos[0] ?? "",
+      por: g.porcientos[i],
+      x: xR,
+      y: ys[i],
+      w: wR,
+      h: altos[i] * falta,
+      alfa: t.alfa * t.entra,
+      desde: [t.x + t.w, t.y + t.h / 2] as Punto,
+    })),
+  };
+}
+
+// ---- La tira de una cifra: dónde cae entre las demás de su tabla
+
+export function tira(g: Tira, f: number, l: Letra, rotulo: (k: string) => string) {
+  const vs = g.filas.map((q) => q.valores[0]).filter((v): v is number => v !== null);
+  const lo = Math.min(0, ...vs);
+  const hi = Math.max(0, ...vs);
+  const r = g.vertical ? 15 : 14;
+  const px = (v: number) => g.zona.x + r + (hi === lo ? 0 : (v - lo) / (hi - lo)) * (g.zona.w - 2 * r);
+  const y = g.zona.y + g.zona.h * 0.5;
+  const puestos: { x: number; y: number }[] = [];
+  const puntos = g.filas
+    .map((q, i) => ({ q, i }))
+    .filter(({ q }) => q.valores[0] !== null)
+    .sort((p, q) => q.q.color - p.q.color || p.i - q.i)
+    .map(({ q }, n) => {
+      const x = px(q.valores[0] ?? 0);
+      // Los que caen en el mismo sitio se apilan hacia arriba.
+      let yy = y;
+      while (puestos.some((o) => Math.hypot(o.x - x, o.y - yy) < 2 * r + 2)) yy -= 4;
+      puestos.push({ x, y: yy });
+      return { id: q.id, color: q.color, valor: q.valores[0] ?? 0, x, y: yy, r, alfa: llega((f - g.f0 - 10 - n * 1.5) / 14) };
+    });
+  const tam = g.vertical ? 30 : 32;
+  const orden = [...puntos].sort((p, q) => p.valor - q.valor);
+  const extremos = orden.length > 1 ? [orden[0], orden[orden.length - 1]] : orden;
+  const mitad = g.zona.w / 2 - 20;
+  const rotulos = extremos.map((o, i) => {
+    const e = encaja(rotulo(`fila:${o.id}`), mitad, tam, 2, l);
+    const ancho = Math.max(...e.renglones.map((t) => mide(t, e.tam, l)), mide(g.filas.find((q) => q.id === o.id)?.textos[0] ?? "", tam, l));
+    const medio = g.zona.x + g.zona.w / 2;
+    // Cada extremo en su mitad: aunque los dos valores caigan juntos, sus nombres no se tocan.
+    const x = i ? tope(o.x - ancho / 2, medio + 10, g.zona.x + g.zona.w - ancho) : tope(o.x - ancho / 2, g.zona.x, medio - 10 - ancho);
+    return { ...e, id: o.id, color: o.color, x, y: y + r + 22, ancho, cifra: g.filas.find((q) => q.id === o.id)?.textos[0] ?? "", alfa: o.alfa };
+  });
+  return { puntos, rotulos, eje: { x0: g.zona.x, x1: g.zona.x + g.zona.w, y: y + r + 6, cero: px(0) }, tam };
+}
+
+// ---- La silueta de una tabla: sus columnas de fondo en una tarjeta y en la portada, sin nombres
+
+export function silueta(g: Silueta, f: number) {
+  const vs = g.filas.map((q) => Math.max(0, q.valores[0] ?? 0));
+  const hi = Math.max(...vs, 0);
+  const hueco = Math.max(6, g.zona.w * 0.012);
+  const w = (g.zona.w - hueco * (vs.length - 1)) / vs.length;
+  return g.filas.map((q, i) => {
+    const h = hi > 0 ? (vs[i] / hi) * g.zona.h * llega((f - g.f0 - 2 - i * 2) / 26) : 0;
+    return { id: q.id, color: q.color, x: g.zona.x + i * (w + hueco), y: g.zona.y + g.zona.h - h, w, h };
+  });
+}
