@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import test from 'node:test'
+import { type IdiomaPieza, lineaIdioma } from '../shared/idioma.ts'
 import type { AgentEvent } from '../shared/types.ts'
 import type { AgentOptions } from './agent.ts'
 import { resumenDelHilo } from './relevo.ts'
@@ -74,6 +75,28 @@ test('los mensajes que van detrás del resumen no se repiten en él, y de los vi
 test('la ruta completa llega aunque el encargo que la nombra se corte', () => {
   const r = resumenDelHilo([{ t: 'user', text: `${'x'.repeat(3000)} Carpeta: /t/el-mango`, at }], '/t/el-mango')
   assert.match(r, /\n\nCarpeta del trabajo: \/t\/el-mango\n/)
+})
+
+/** Un encargo largo, con lo que Hermit le pone detrás: la línea del idioma se va en el corte. */
+const encargo = (idioma: IdiomaPieza): AgentEvent[] => [
+  { t: 'user', text: `${'x'.repeat(3000)}\n\n${lineaIdioma(idioma)}\n\nCarpeta: /t/faro`, at },
+  { t: 'text', id: '1', delta: 'Listo' },
+  { t: 'turn_end', at, ok: true }
+]
+
+test('el resumen de un hilo sin idioma es el de siempre, letra por letra', () => {
+  const esperado = `(Tu sesión anterior ya no daba más y Hermit te abrió esta. Abajo está lo que se habló, resumido. Lo que hiciste sigue en los archivos: revísalos antes de rehacer nada.)
+
+<historial>
+
+Usuario: ${'x'.repeat(2000)}…
+
+Tú: Listo
+
+Carpeta del trabajo: /t/faro
+
+</historial>`
+  assert.equal(resumenDelHilo(encargo('es-419'), '/t/faro'), esperado)
 })
 
 function preparar(t: test.TestContext) {

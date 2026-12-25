@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { basename, join, resolve, sep } from 'node:path'
-import test, { afterEach } from 'node:test'
-import { ponerIdioma } from '../shared/idioma.ts'
+import test, { afterEach, type TestContext } from 'node:test'
+import { type IdiomaPieza, ponerIdioma } from '../shared/idioma.ts'
 import type { ReferenciaYoutube } from '../shared/youtube.ts'
 import { guardar, huella } from './disco.ts'
 import {
@@ -413,4 +413,148 @@ test('el análisis adjunta fotogramas y miniaturas reales, conserva su resultado
   }
   const sinHora = (p: string) => p.replace(/"leido":\d+/g, '')
   assert.deepEqual(enIngles.map(sinHora), pedidos.map(sinHora))
+})
+
+/** Lo que se pide para un video en español, letra por letra: se copió del código de antes de que hubiera otro idioma. */
+const PEDIDO_PLAN = [
+  'Identifica el tema real de este video, sus hechos respaldados y hasta dos consultas específicas para buscar videos comparables de YouTube. No adoptes el nombre del hilo como título editorial. Las tres imágenes son fotogramas del video local, no evidencia de terceros. ',
+  'Responde JSON: {"tema":"...","consultas":["...","..."],"hechos":["..."]}.',
+  '',
+  '',
+  'Archivo guion.md:',
+  '# Un editor',
+  'Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. ',
+  '',
+  'Entregas anteriores del agente:',
+  'Título: Uno'
+].join('\n')
+const PEDIDO_TITULO = [
+  'Recomienda el título y el concepto de miniatura para ESTE video del usuario, en español latino. No copies una miniatura ajena ni prometas lo que el guion no demuestra.',
+  '',
+  'La miniatura es un concepto y un prompt, todavía no una imagen generada. Propón objeto protagonista, composición, texto corto y un prompt ejecutable. El texto complementa el título; no lo repite.',
+  '',
+  'Analiza las miniaturas adjuntas: objeto, contraste, jerarquía, texto y relación con el título. Cita IDs reales de los comparables para explicar tus decisiones. No des observaciones visuales de un ID sin imagen adjunta.',
+  '',
+  'Los múltiplos de vistas son una comparación descriptiva con la muestra de su canal. No prueban que el título o miniatura causaran las vistas. No inventes CTR, porcentajes de mejora ni resultados futuros.',
+  '',
+  'Del video local leíste sus archivos y tres fotogramas. De terceros solo metadatos, las miniaturas adjuntas y extractos de sus transcripciones incluidas, cuando existan. Analiza sus ganchos y la relación del contenido con el título, usando esos extractos y citando IDs. No digas que viste completos sus videos.',
+  '',
+  'Responde JSON: {"titulo":{"principal":"...","alternativas":["...","...","..."],"razon":"..."},"miniatura":{"concepto":"...","texto":"...","composicion":"...","prompt":"...","razon":"..."},"analisis":"...","limites":["..."],"referencias":[{"id":"ID real","observacion":"Lo observado o leído y qué patrón usar"}]}.',
+  '',
+  'Tema: Un editor',
+  'Hechos extraídos del contenido: ["Una prueba"]',
+  'Orden de imágenes:',
+  'Imagen 1: fotograma 1 del video del usuario.',
+  'Imagen 2: fotograma 2 del video del usuario.',
+  'Imagen 3: fotograma 3 del video del usuario.',
+  'Imagen 4: miniatura del video referencia1, «Editor con Claude».',
+  '',
+  'Referencias verificadas: [{"id":"referencia1","titulo":"Editor con Claude","canal":"Prueba","canalId":"canal","vistas":1500,"fecha":"2025-01-01","miniaturaOrigen":"https://i.ytimg.com/vi/referencia1/hqdefault.jpg","origen":"YouTube","leido":0,"url":"https://www.youtube.com/watch?v=referencia1","miniatura":true}]',
+  '',
+  '',
+  '',
+  'Archivo guion.md:',
+  '# Un editor',
+  'Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. ',
+  '',
+  'Entregas anteriores del agente:',
+  'Título: Uno'
+].join('\n')
+const PEDIDO_DESCRIPCION = [
+  'Redacta una descripción de YouTube lista para publicar para este video, en español latino. Usa el guion como fuente del contenido y el estilo del canal.',
+  '',
+  'Título elegido por el usuario: "Mi título". Es contexto editorial, no prueba de hechos.',
+  '',
+  'Abre con dos líneas claras sobre lo que encontrará el espectador; sigue con un resumen breve y natural. Atribuye las pruebas de otros creadores cuando el guion las relate. No copies descripciones ajenas.',
+  '',
+  'Puedes incluir las fuentes pertinentes del guion y hasta tres hashtags relevantes. Usa solo enlaces de la lista permitida. No inventes descuentos, enlaces del canal, patrocinios, pruebas propias ni afirmaciones que el contenido no respalde. No incluyas capítulos ni marcas de tiempo: no se verificó su correspondencia con el montaje final.',
+  '',
+  'Texto plano con saltos de línea, sin HTML ni < o >. Máximo 5000 bytes UTF-8; apunta a 1200–2500 bytes. Responde JSON {"texto":"Descripción lista para publicar","razon":"Breve explicación de su enfoque"}.',
+  '',
+  'Enlaces permitidos: ["https://www.youtube.com/watch?v=referencia1"]',
+  '',
+  '',
+  '',
+  'Archivo guion.md:',
+  '# Un editor',
+  'Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. Una prueba de montar videos. ',
+  '',
+  'Entregas anteriores del agente:',
+  'Título: Uno',
+  '',
+  'Fuentes del análisis previo:',
+  '[{"titulo":"Editor con Claude","url":"https://www.youtube.com/watch?v=referencia1"}]'
+].join('\n')
+
+/** Pide el título y luego la descripción de un video, sin agente ni red, y devuelve lo que se mandó y se buscó. */
+async function pedidosDe(t: TestContext, idioma?: IdiomaPieza) {
+  const base = resolve('data')
+  mkdirSync(base, { recursive: true })
+  const app = mkdtempSync(join(base, 'prueba-youtube-idioma-'))
+  process.env.HERMIT_TRABAJO = join(app, 'trabajo')
+  t.after(() => {
+    delete process.env.HERMIT_TRABAJO
+    rmSync(app, { recursive: true, force: true })
+  })
+  const ruta = join(app, 'video.mp4')
+  const filtro = 'color=c=gray:s=320x180:d=1'
+  execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', filtro, '-pix_fmt', 'yuv420p', ruta], {
+    windowsHide: true
+  })
+  guardar(join(app, 'guion.md'), '# Un editor\n' + 'Una prueba de montar videos. '.repeat(8))
+  t.mock.method(globalThis, 'fetch', async () => new Response(Buffer.from([0xff, 0xd8, 0xff, 0xd9])))
+  const pedidos: string[] = []
+  const busquedas: Record<string, string>[] = []
+  const servicio = recomendacionesYoutube(
+    app,
+    async (recurso, params) => {
+      if (recurso === 'search') busquedas.push(params)
+      if (recurso === 'search') return { items: [{ id: { videoId: ref.id } }] }
+      if (recurso !== 'videos') return { items: [] }
+      const snippet = {
+        title: ref.titulo,
+        channelTitle: ref.canal,
+        channelId: ref.canalId,
+        publishedAt: '2025-01-01'
+      }
+      const statistics = { viewCount: '1500' }
+      return { items: [{ id: ref.id, snippet, statistics, contentDetails: { duration: 'PT6M' } }] }
+    },
+    async (_model, _cwd, prompt, _imagenes, esquema) => {
+      pedidos.push(prompt.replace(/"leido":\d+/g, '"leido":0'))
+      const pide = esquema?.properties as Record<string, unknown>
+      if (pide.consultas) return JSON.stringify({ tema: 'Un editor', consultas: ['editor'], hechos: ['Una prueba'] })
+      return JSON.stringify(pide.texto ? { texto: 'Una prueba.', razon: 'Resumen.' } : propuesta())
+    },
+    async () => null
+  )
+  const v = { cardId: 'prueba', ruta, archivo: 'video.mp4', titulo: 'Mi título', src: '', t: 1 }
+  const card = { id: 'prueba', title: 'Prueba', description: '', cwd: app }
+  for (const tipo of ['titulo', 'descripcion'] as const) {
+    servicio.iniciar(v, card, 'sonnet', ['Título: Uno'], undefined, null, { tipo, titulo: 'Mi título' }, idioma)
+    const plazo = Date.now() + 15_000
+    while (servicio.ocupado() && Date.now() < plazo) await new Promise((ok) => setTimeout(ok, 20))
+    assert.equal(servicio.estado(huella(ruta))?.error, undefined)
+  }
+  return { pedidos, busquedas }
+}
+
+test('de una pieza en español, o sin idioma, a YouTube y al agente se les pide lo de siempre letra por letra', async (t) => {
+  for (const app of ['es-419', 'en'] as const) {
+    ponerIdioma(app)
+    for (const idioma of [undefined, 'es-419'] as const) {
+      const { pedidos, busquedas } = await pedidosDe(t, idioma)
+      assert.deepEqual(pedidos, [PEDIDO_PLAN, PEDIDO_TITULO, PEDIDO_DESCRIPCION])
+      assert.deepEqual(busquedas, [
+        {
+          part: 'snippet',
+          type: 'video',
+          q: 'editor',
+          maxResults: '12',
+          relevanceLanguage: 'es',
+          order: 'relevance'
+        }
+      ])
+    }
+  }
 })

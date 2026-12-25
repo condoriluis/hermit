@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import test, { afterEach, type TestContext } from 'node:test'
-import { ponerIdioma } from '../shared/idioma.ts'
+import { type IdiomaPieza, ponerIdioma } from '../shared/idioma.ts'
 import { enIdioma } from './textos/index.ts'
+import { programarShort, programarYoutube } from './youtube-publicacion.ts'
 import { anotarError, errorYoutube, sinError, subirYoutube, type SubidaYoutube } from './youtube-subida.ts'
 
 afterEach(() => ponerIdioma('es-419'))
@@ -223,4 +224,42 @@ test('el 401 lleva la clave con la que las redes saben que la sesión se cayó, 
   const en = await caida()
   assert.equal(en.clave, 'youtube.autorizacionCaducada')
   assert.notEqual(en.message, es.message)
+})
+
+/** Lo que recibe YouTube de un video en español, letra por letra: se copió del código de antes de que hubiera otro idioma. */
+const SUBIR_ES =
+  '{"snippet":{"title":"Video largo","description":"Descripción","categoryId":"28","defaultLanguage":"es","defaultAudioLanguage":"es"},"status":{"privacyStatus":"private","selfDeclaredMadeForKids":false,"containsSyntheticMedia":true}}'
+const PROGRAMAR_ES =
+  '{"id":"subido","snippet":{"title":"Video largo","description":"Descripción","categoryId":"28","defaultLanguage":"es","defaultAudioLanguage":"es"},"status":{"privacyStatus":"private","publishAt":"2030-01-02T18:00:00.000Z","selfDeclaredMadeForKids":false,"containsSyntheticMedia":true}}'
+
+/** Sube un video y lo programa, como largo y como Short, con YouTube simulado: devuelve los cuerpos que recibió. */
+async function cuerpos(t: TestContext, idioma?: IdiomaPieza) {
+  const { ruta, subida } = video(t, 256)
+  if (idioma) subida.datos.idioma = idioma
+  const escritos: string[] = []
+  t.mock.method(Date, 'now', () => Date.parse('2030-01-01T00:00:00.000Z'))
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit = {}) => {
+    if (url.includes('/upload/') && init.method === 'PUT') return Response.json({ id: 'subido' })
+    if (!init.method) return Response.json({ items: [{ status: { privacyStatus: 'private' } }] })
+    escritos.push(String(init.body))
+    if (init.method === 'POST') return new Response(null, { headers: { location: URL_SUBIDA } })
+    return Response.json(JSON.parse(String(init.body)))
+  })
+  const token = async () => 'prueba'
+  const guardar = () => {}
+  await subirYoutube(ruta, subida, token, guardar)
+  Object.assign(subida.datos, { cuando: '2030-01-02T18:00:00.000Z', miniatura: ruta })
+  // Como si se retomara al otro día, leído del disco.
+  const otroDia = (): SubidaYoutube => ({ ...JSON.parse(JSON.stringify(subida)), miniaturaPuesta: true })
+  await programarYoutube(otroDia(), token, guardar)
+  await programarShort(otroDia(), token, guardar)
+  return escritos
+}
+
+test('un video en español, o sin idioma, se sube y se programa con lo de siempre letra por letra', async (t) => {
+  for (const app of ['es-419', 'en'] as const) {
+    ponerIdioma(app)
+    for (const idioma of [undefined, 'es-419'] as const)
+      assert.deepEqual(await cuerpos(t, idioma), [SUBIR_ES, PROGRAMAR_ES, PROGRAMAR_ES])
+  }
 })
