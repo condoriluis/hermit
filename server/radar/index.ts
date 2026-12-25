@@ -63,6 +63,16 @@ export function radar(app: string) {
   const base = () => (db ??= abrirBase(join(carpeta, 'radar.db')))
   let hijo: ChildProcess | null = null
 
+  /** El registro de la última pasada. Si no se puede escribir (disco lleno), el radar sigue sin él. */
+  function anotar(texto: string) {
+    try {
+      mkdirSync(carpeta, { recursive: true })
+      writeFileSync(join(carpeta, 'ultima-pasada.log'), texto)
+    } catch (e) {
+      console.error(`El registro del radar no se pudo escribir: ${mensaje(e)}`)
+    }
+  }
+
   function rastrear() {
     if (hijo) return
     // Compilada (`scripts/compilar.mjs`), el rastreo va armado aparte; aquí es el .ts, que corre con tsx (`execArgv`).
@@ -72,8 +82,7 @@ export function radar(app: string) {
     // Sin memoria, o si un antivirus lo para, `spawn` avisa con `error` o falla ahí mismo: se intenta en la pasada siguiente.
     const noArranco = (e: unknown) => {
       hijo = null
-      mkdirSync(carpeta, { recursive: true })
-      writeFileSync(join(carpeta, 'ultima-pasada.log'), `(no arrancó: ${mensaje(e)})\n`)
+      anotar(`(no arrancó: ${mensaje(e)})\n`)
     }
     try {
       hijo = spawn(process.execPath, [...process.execArgv, script], {
@@ -90,7 +99,7 @@ export function radar(app: string) {
     hijo.stderr?.on('data', (d) => (salida += d))
     hijo.on('exit', (codigo) => {
       hijo = null
-      if (salida.trim()) writeFileSync(join(carpeta, 'ultima-pasada.log'), `${salida.trim()}\n(salió con ${codigo})\n`)
+      if (salida.trim()) anotar(`${salida.trim()}\n(salió con ${codigo})\n`)
     })
   }
   // El primero, un minuto después de arrancar: no compite con lo que hace Hermit al abrir.
