@@ -1,5 +1,5 @@
 """revisar.py — todo lo que se comprueba de una historia antes de gastar voz y render: la forma de `momentos.json`, los
-hechos, la historia y el ritmo. `revisar(proyecto)` devuelve lo leído y **todos** los errores de una vez; `ritmo_de_la_voz` y
+hechos, la historia y el ritmo. `revisar(proyecto)` devuelve lo leído (con sus `avisos`, que no paran) y **todos** los errores de una vez; `ritmo_de_la_voz` y
 `capitulos` miden lo mismo con los segundos de la voz de verdad.
 
 Qué se ve en cada momento, uno de `TRATAMIENTOS`:
@@ -327,7 +327,7 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
     if errores:
         return {}, errores
     errores += errores_mojibake(datos)
-    if sobran := set(datos) - {"formato", "version", "dura", "titulo", "portada_titulo", "aspecto", "corrige", "momentos"}:
+    if sobran := set(datos) - {"formato", "version", "dura", "titulo", "portada_titulo", "aspecto", "corrige", "monetizar", "momentos"}:
         errores.append(f"clave(s) que no van: {', '.join(sorted(sobran))}")
     formato = formato or datos.get("formato", "vertical")
     if formato not in FORMATOS:
@@ -340,7 +340,11 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
     if not isinstance(datos.get("corrige", {}), dict) or not all(isinstance(v, str) and k.strip() and v.strip() for k, v in datos.get("corrige", {}).items()):
         errores.append('`corrige` es {"lo que se oyó": "como se escribe"}')
     version = version_de(datos, formato)
-    regla = VERSIONES[version]
+    regla, avisos = VERSIONES[version], []
+    if not isinstance(datos.get("monetizar", False), bool):
+        errores.append("`monetizar` es true (el video dura de 65 a 90 s) o se quita")
+    elif datos.get("monetizar") and version == "larga":
+        errores.append("`monetizar` es para la corta: la larga dura lo suyo, quítalo")
     for k in ("titulo", "portada_titulo"):
         if not isinstance(datos.get(k), str) or not datos[k].strip():
             errores.append(f"falta `{k}`" + (" (de 2 a 5 palabras)" if k == "portada_titulo" else ""))
@@ -349,7 +353,7 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
     malos = aspecto.errores(datos.get("aspecto"))
     errores += malos
     if not malos and (otra := aspecto.repetido(proyecto, datos["aspecto"])):
-        errores.append(f"aspecto: «{otra}» ya usa esa letra con ese color: cambia una de las dos, que no parezcan el mismo video")
+        avisos.append(f"aspecto: «{otra}» ya usa esa letra con ese color: si no es una serie, cambia una de las dos")
 
     partes, raros = leer_guion((proyecto / "guion.md").read_text(encoding="utf-8-sig"))
     errores += _historia(partes, raros)
@@ -413,7 +417,7 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
         errores += _ritmo([(k, str(m.get("palabra", "")), (b - a) / VOZ) for k, (m, a, b) in enumerate(zip(momentos, inicios, inicios[1:]))],
                           regla, "(estimados)")
         errores += _capitulos(leidos, inicios, dichas, version)
-    return {"formato": formato, "version": version, "datos": datos, "momentos": leidos, "hechos": hechos, "partes": partes, "imagenes": imagenes}, errores
+    return {"formato": formato, "version": version, "datos": datos, "momentos": leidos, "hechos": hechos, "partes": partes, "imagenes": imagenes, "avisos": avisos}, errores
 
 
 def _capitulos(momentos: list[dict], inicios: list[int], dichas: list[str], version: str) -> list[str]:
