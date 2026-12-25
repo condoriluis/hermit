@@ -1,3 +1,4 @@
+import { textos } from './textos/index'
 import { accionesDe, deAccion, enPalabras, rutasDeCambio, sinMcp, toolSummary, type Item } from './items'
 
 /**
@@ -9,87 +10,9 @@ import { accionesDe, deAccion, enPalabras, rutasDeCambio, sinMcp, toolSummary, t
 
 export type Campo = { etiqueta: string; valor: string }
 
-/** Los campos que se entienden solos, de las herramientas de los agentes y de las de Hermit. Los demás, en «Ver todo». */
-const ETIQUETAS: Record<string, string> = {
-  command: 'Comando',
-  description: 'Para qué',
-  file_path: 'Archivo',
-  notebook_path: 'Archivo',
-  path: 'Dónde',
-  pattern: 'Busca',
-  query: 'Busca',
-  glob: 'En archivos',
-  url: 'Página',
-  prompt: 'Pedido',
-  old_string: 'Antes',
-  new_string: 'Ahora',
-  content: 'Contenido',
-  offset: 'Desde la línea',
-  limit: 'Líneas',
-  skill: 'Skill',
-  args: 'Con',
-  message: 'Mensaje',
-  subject: 'Tarea',
-  reason: 'Por qué',
-  model: 'Modelo',
-  effort: 'Esfuerzo',
-  // El navegador
-  element: 'En',
-  text: 'Texto',
-  key: 'Tecla',
-  // La voz, Flow, Ideas y el Editor
-  voz: 'Voz',
-  texto: 'Texto',
-  archivo: 'Archivo',
-  salida: 'Lo deja en',
-  buscar: 'Busca',
-  termino: 'Busca',
-  usuario: 'Cuenta',
-  cuenta: 'Cuenta',
-  escena: 'Escena',
-  formato: 'Formato',
-  modelo: 'Modelo',
-  motor: 'Con',
-  resolucion: 'Resolución',
-  segundos: 'Segundos',
-  primerCuadro: 'Empieza en',
-  ultimoCuadro: 'Acaba en',
-  referencias: 'Referencias',
-  tope: 'Tope de créditos',
-  proyecto: 'Proyecto',
-  ruta: 'Video',
-  video: 'Video'
-}
-
-/** Lo que cambia una acción del Editor, dicho detrás de su clip. */
-const DE_ACCION: Record<string, string> = {
-  desde: 'desde',
-  hasta: 'hasta',
-  t: 'en',
-  en: 'en',
-  inicio: 'desde',
-  fin: 'hasta',
-  indice: 'puesto',
-  volumen: 'volumen',
-  velocidad: 'velocidad',
-  transicion: 'transición',
-  transicionDur: 'dura',
-  animacion: 'animación',
-  dur: 'dura',
-  duracion: 'dura',
-  efecto: 'efecto',
-  fadeIn: 'entrada',
-  fadeOut: 'salida',
-  formato: 'formato',
-  texto: 'texto'
-}
-
-const DE_TAREA: Record<string, string> = { completed: 'Hecha', in_progress: 'En curso', pending: 'Pendiente' }
-const DE_CAMBIO: Record<string, string> = { add: 'Crea', delete: 'Borra', update: 'Cambia' }
-
 /** Un valor que se lee tal cual. Lo que lleva más cosas dentro, no: está en «Ver todo». */
 function legible(v: unknown): string {
-  if (typeof v === 'boolean') return v ? 'Sí' : 'No'
+  if (typeof v === 'boolean') return v ? textos('chat').si : textos('chat').no
   if (typeof v === 'number') return String(v)
   if (Array.isArray(v)) return v.every((x) => typeof x === 'string' || typeof x === 'number') ? v.join('\n') : ''
   return typeof v === 'string' ? v.trim() : ''
@@ -102,9 +25,10 @@ const corto = (t: string) => (t.length > TOPE_VALOR ? `${t.slice(0, TOPE_VALOR).
 export function camposDe(name: string, input: unknown, carpeta = ''): Campo[] {
   if (!input || typeof input !== 'object') return []
   const i = input as Record<string, unknown>
+  const t = textos('chat')
   const decir = (v: unknown) => {
-    const t = legible(v)
-    return /^([a-z]:)?[\\/][^\n]+$/i.test(t) ? (dentroDe(t, carpeta) ?? t) : t
+    const dicho = legible(v)
+    return /^([a-z]:)?[\\/][^\n]+$/i.test(dicho) ? (dentroDe(dicho, carpeta) ?? dicho) : dicho
   }
   const lista = (v: unknown): Record<string, any>[] =>
     Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []
@@ -113,28 +37,30 @@ export function camposDe(name: string, input: unknown, carpeta = ''): Campo[] {
   if (acciones.length)
     return acciones.map((a) => {
       const { nombre, que } = deAccion(a)
-      const cambia = Object.entries(DE_ACCION).flatMap(([campo, dicho]) => {
+      const cambia = Object.entries(t.deAccion).flatMap(([campo, dicho]) => {
         const v = legible(a[campo])
         return v && v !== que ? [`${dicho} ${v}`] : []
       })
       return { etiqueta: nombre[0], valor: corto([que, ...cambia].filter(Boolean).join(' · ')) }
     })
   if (name === 'TodoWrite')
-    return lista(i.todos).map((t) => ({
-      etiqueta: DE_TAREA[t.status] ?? 'Pendiente',
-      valor: corto(legible(t.content))
+    return lista(i.todos).map((x) => ({
+      etiqueta: t.tareas[x.status as keyof typeof t.tareas] ?? t.tareas.pending,
+      valor: corto(legible(x.content))
     }))
   // Codex: cada archivo que cambia, y qué le hace.
   if (name === 'Edit' && Array.isArray(i.changes))
     return lista(i.changes).map((c) => ({
-      etiqueta: DE_CAMBIO[c.kind?.type ?? c.kind] ?? 'Cambia',
+      etiqueta: t.deCambio[(c.kind?.type ?? c.kind) as keyof typeof t.deCambio] ?? t.deCambio.update,
       valor: decir(c.path)
     }))
 
   const desconocida = esDesconocida(name)
   const campos: Campo[] = []
+  // Los que se entienden solos, de las herramientas de los agentes y de las de Hermit. Los demás, en «Ver todo».
+  const etiquetas: Record<string, string> = t.campos
   for (const [campo, v] of Object.entries(i)) {
-    const nombre = Object.hasOwn(ETIQUETAS, campo) ? ETIQUETAS[campo] : desconocida ? enPalabras(campo) : ''
+    const nombre = Object.hasOwn(etiquetas, campo) ? etiquetas[campo] : desconocida ? enPalabras(campo) : ''
     const valor = decir(v)
     // Los adaptadores ponen la ruta también como `file_path`: se dice una vez.
     if (!nombre || !valor || campos.some((c) => c.valor === corto(valor))) continue
@@ -144,7 +70,7 @@ export function camposDe(name: string, input: unknown, carpeta = ''): Campo[] {
 }
 
 /** Una de otro MCP, o una nueva de un agente. */
-const esDesconocida = (name: string) => toolSummary(name, {}).verb === 'Usa una herramienta'
+const esDesconocida = (name: string) => !!toolSummary(name, {}).desconocida
 
 /** El texto que devolvió una herramienta. Codex da lo de un MCP como su JSON (`{"content":[…]}`), y los demás, como texto. */
 export function textoDeSalida(salida: string): string {

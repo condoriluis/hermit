@@ -6,6 +6,7 @@ import test, { after, before } from 'node:test'
 import { build } from 'esbuild'
 import type { Browser } from 'playwright-core'
 import { chromiumDelSistema } from '../../server/chromium.ts'
+import { ponerIdioma } from '../../shared/idioma.ts'
 import type { AgentEvent } from '../../shared/types.ts'
 import { archivosProducidos, camposDe, dentroDe, lineaDeError } from './fila-herramienta.ts'
 
@@ -113,6 +114,17 @@ test('lineaDeError: la última línea que dice en qué falló', () => {
   const larga = lineaDeError('x'.repeat(500))
   assert.equal(larga.length, 160)
   assert.ok(larga.endsWith('…'))
+})
+
+test('en inglés: los campos con su etiqueta, y lo que dejó una herramienta desconocida se sigue viendo', (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  ponerIdioma('en')
+  assert.deepEqual(camposDe('generar_voz', { texto: 'hola', salida: `${P}/voz.wav`, repetir: true }), [
+    { etiqueta: 'Text', valor: 'hola' },
+    { etiqueta: 'Saves it to', valor: `${P}/voz.wav` }
+  ])
+  assert.deepEqual(camposDe('mcp__x__hacer', { cosa: true }), [{ etiqueta: 'Cosa', valor: 'Yes' }])
+  assert.deepEqual(rutas('mcp__otro__make_image', { output: `${P}/a.png` }), ['a.png'])
 })
 
 test('camposDe: lo que se le pidió, con etiquetas', () => {

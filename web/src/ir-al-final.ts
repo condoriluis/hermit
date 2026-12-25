@@ -1,4 +1,5 @@
 import type { Item } from './items'
+import { textos } from './textos/index'
 
 /**
  * «Ir al final»: cuándo el chat está al final y cuántos mensajes llegaron desde que se subió a leer. Sin React ni página,
@@ -28,4 +29,4 @@ export function cuantosNuevos(lista: Item[], visto: string | undefined, enSubage
   return lista.slice(donde + 1).filter((i) => esMensaje(i, enSubagente)).length
 }
 
-export const textoIrAlFinal = (n: number) => `Ir al final${n ? ` · ${n} ${n === 1 ? 'nuevo' : 'nuevos'}` : ''}`
+export const textoIrAlFinal = (n: number) => (n ? textos('chat').irAlFinalNuevos(n) : textos('chat').irAlFinal)

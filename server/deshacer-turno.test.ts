@@ -23,7 +23,10 @@ import { componentes } from '../web/src/react-de-prueba.ts'
 import type { DatosRecortes } from '../web/src/recortes-datos.ts'
 import type { AgentOptions } from './agent.ts'
 import { CambiosDeTurnos, TOPES } from './cambios-turno.ts'
-import { DeshacerTurnos, MOTIVOS } from './deshacer-turno.ts'
+import { errorDe } from '../shared/errores.ts'
+import { ponerIdioma } from '../shared/idioma.ts'
+import { enIdioma, textos as textosServidor } from './textos/index.ts'
+import { DeshacerTurnos, MOTIVOS as CLAVES } from './deshacer-turno.ts'
 import { etapasApi } from './etapas.ts'
 import { json, responderError } from './http.ts'
 import { recortes } from './recortes.ts'
@@ -185,8 +188,12 @@ async function hermit(t: TestContext) {
     })
     assert.equal(r.status, 200, JSON.stringify(r.datos))
   }
-  const deshacer = (id: string, turno: number, que = 'deshacer') =>
-    pedir(`/api/sessions/${id}/deshacer-turno`, { turno, accion: que })
+  /** Lo que contesta, sin la `clave` ni los `datos` del error: su frase es la misma los traiga o no. */
+  const deshacer = async (id: string, turno: number, que = 'deshacer'): Promise<Respuesta> => {
+    const { status, datos } = await pedir(`/api/sessions/${id}/deshacer-turno`, { turno, accion: que })
+    const { clave: _, datos: __, ...resto } = datos
+    return { status, datos: resto }
+  }
   const leer = (ruta: string) => readFileSync(join(video, ruta), 'utf8')
   /** Todo lo que hay en el video, para saber que no se tocó nada. */
   const todo = () =>
@@ -271,6 +278,16 @@ test('las ediciones a mano vuelven igual, aunque el agente las escribiera sin de
   assert.deepEqual(h.papelera.hay, ['{"fps":30}'])
 })
 
+/** Cada motivo, como se lee en español. */
+const MOTIVOS = Object.fromEntries(
+  Object.entries(CLAVES).map(([motivo, clave]) => [motivo, textosServidor('chat')[clave]])
+) as Record<keyof typeof CLAVES, string>
+/** El motivo como se guarda en el hilo: con la clave que lo dice en otro idioma. */
+const conClave = (motivo: string) => {
+  const suyo = Object.values(CLAVES).find((c) => textosServidor('chat')[c] === motivo)
+  return { motivo, clave: `chat.${suyo}` }
+}
+
 /** Lo que pasa mientras el agente recorta, y por qué entonces no se puede deshacer. */
 const DURANTE: [que: string, pasa: (h: Hermit, id: string) => unknown, motivo: string][] = [
   ['la persona guarda en el Editor antes que el agente', (h) => h.guardaPersona(), MOTIVOS.persona],
@@ -334,7 +351,7 @@ for (const [que, pasa, motivo] of DURANTE)
     await pasa(h, id)
     await h.recorta()
     const { turno, deshacer } = await h.acaba(id)
-    assert.deepEqual(deshacer, { motivo })
+    assert.deepEqual(deshacer, conClave(motivo))
     h.emitir(id, { t: 'background', tasks: [] })
     const antes = h.todo()
     assert.deepEqual(await h.deshacer(id, turno), { status: 409, datos: { error: motivo } })
@@ -367,7 +384,7 @@ test('un turno que no tocó la edición, que la escribió igual o que no se pudo
     hacer()
     return (await h.acaba(id)).deshacer
   }
-  assert.deepEqual(await de(() => writeFileSync(join(h.video, 'guion.md'), 'x')), { motivo: MOTIVOS.otros })
+  assert.deepEqual(await de(() => writeFileSync(join(h.video, 'guion.md'), 'x')), conClave(MOTIVOS.otros))
   // De un archivo grande solo se sabe que se volvió a escribir.
   const grande = JSON.stringify({ version: 2, clips: {}, nota: 'x'.repeat(100_000) })
   h.poner('recortes.json', grande)
@@ -387,7 +404,7 @@ test('un turno que no tocó la edición, que la escribió igual o que no se pudo
   assert.deepEqual(h.todo(), antes)
   // Una carpeta con ese nombre no es la edición, y tampoco es que no hubiera.
   mkdirSync(join(h.video, 'src', 'edicion.json'), { recursive: true })
-  assert.deepEqual(await de(() => writeFileSync(join(h.video, 'recortes.json'), '{}')), { motivo: MOTIVOS.sinCopia })
+  assert.deepEqual(await de(() => writeFileSync(join(h.video, 'recortes.json'), '{}')), conClave(MOTIVOS.sinCopia))
 })
 
 /** Lo que pasa después del turno y antes de pulsar «Deshacer». */
@@ -692,4 +709,50 @@ test('la vista en vivo relee lo deshecho, aunque sea justo lo último que guard�
   assert.equal((await h.deshacer(id, turno)).status, 200)
   assert.equal(h.leer('public/edicion.json'), suya)
   await relee(antes + 2)
+})
+
+test('en inglés: el motivo se guarda con su clave y se dice en los dos idiomas, y el registro del agente no cambia', async (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  const h = await hermit(t)
+  const id = h.hilo()
+  await h.empieza(id)
+  await h.recorta()
+  ponerIdioma('en')
+  const { turno } = await h.acaba(id)
+  assert.equal((await h.deshacer(id, turno)).status, 200)
+  assert.equal((await h.deshacer(id, turno)).datos.error, 'This turn is already undone.')
+  assert.match(
+    h.leer('revision/acciones.jsonl'),
+    /"detalle":"La persona deshizo lo que el turno cambió en recortes\.json\."/
+  )
+
+  const otro = h.hilo()
+  await h.empieza(otro)
+  writeFileSync(join(h.video, 'guion.md'), 'x')
+  const { deshacer } = await h.acaba(otro)
+  assert.ok(deshacer && 'motivo' in deshacer)
+  assert.equal(deshacer.motivo, 'This turn changed more than the video edit, and that can’t be undone.')
+  ponerIdioma('es-419')
+  assert.equal(enIdioma(deshacer.motivo, deshacer), MOTIVOS.otros)
+})
+
+test('el error de deshacer lleva su clave, y lo que falla al escribir, sus datos', () => {
+  const d = new DeshacerTurnos(async () => [])
+  const ahora = { carpeta: 'x', posterior: false }
+  const clave = (f: () => unknown) => {
+    try {
+      f()
+    } catch (e) {
+      return errorDe(e)
+    }
+  }
+  assert.deepEqual(
+    clave(() => d.hacer('a', 1, 'deshacer', { ...ahora, impide: CLAVES.trabajando })),
+    { error: MOTIVOS.trabajando, clave: 'chat.turnoTrabajando' }
+  )
+  assert.equal(clave(() => d.hacer('a', 1, 'deshacer', ahora))?.clave, 'chat.turnoOlvidado')
+  assert.equal(
+    enIdioma('', { clave: 'chat.turnoAMedias', datos: [['a.json', 'b.json'], 'EBUSY'] }),
+    'No se pudo escribir la edición del video, y a.json y b.json quedó a medias: EBUSY'
+  )
 })

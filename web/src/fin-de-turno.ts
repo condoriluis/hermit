@@ -1,5 +1,6 @@
 import type { CambioArchivo, CambiosTurno } from '../../shared/types'
 import { finDeRuta } from './items'
+import { textos } from './textos/index'
 
 /**
  * Qué cambió en el video durante un turno, dicho para quien hace videos (`FinDeTurno.tsx`): «la línea de tiempo · 2
@@ -23,38 +24,29 @@ export interface Sitios {
 
 export type Cosa = { texto: string; lugar?: Lugar }
 
-type Grupo =
-  | 'linea'
-  | 'guion'
-  | 'estilo'
-  | 'voz'
-  | 'subtitulos'
-  | 'portada'
-  | 'imagenes'
-  | 'clips'
-  | 'audios'
-  | 'video'
-  | 'borrador'
-  | 'otros'
-
-/** En el orden en que se dicen. Los que se cuentan, con su singular y su plural; los demás son una sola cosa. */
-const GRUPOS: Record<Grupo, string | readonly [uno: string, varios: string]> = {
-  linea: 'la línea de tiempo',
-  guion: 'el guion',
-  estilo: 'los textos y los tiempos',
-  voz: 'la voz',
-  subtitulos: 'los subtítulos',
-  portada: 'la portada',
-  imagenes: ['1 imagen', 'imágenes'],
-  clips: ['1 clip', 'clips'],
-  audios: ['1 audio', 'audios'],
-  video: ['1 video terminado', 'videos terminados'],
-  borrador: ['1 borrador del video', 'borradores del video'],
-  otros: ['1 archivo', 'archivos']
-}
+/** En el orden en que se dicen. Cada uno se llama igual en `textos/chat/`: los que se cuentan piden cuántos. */
+const GRUPOS = [
+  'linea',
+  'guion',
+  'estilo',
+  'voz',
+  'subtitulos',
+  'portada',
+  'imagenes',
+  'clips',
+  'audios',
+  'videos',
+  'borradores',
+  'otros'
+] as const
+type Grupo = (typeof GRUPOS)[number]
 
 /** Los que se dicen por su escena, si cada archivo es de una y no son más de dos. */
-const DE_ESCENA: Partial<Record<Grupo, string>> = { voz: 'la voz de', imagenes: 'la imagen de', clips: 'el clip' }
+const DE_ESCENA: Partial<Record<Grupo, 'vozDe' | 'imagenDe' | 'clipDe'>> = {
+  voz: 'vozDe',
+  imagenes: 'imagenDe',
+  clips: 'clipDe'
+}
 
 const IMAGEN = /\.(png|jpe?g|webp|gif|avif|bmp|heic|svg)$/i
 const VIDEO = /\.(mp4|mov|webm|mkv|m4v|avi)$/i
@@ -72,7 +64,8 @@ function grupoDe({ ruta, que }: CambioArchivo): Grupo {
   const borrado = que === 'borrado'
   if (/(^|\/)recortes\.json$/i.test(ruta)) return 'linea'
   if (/(^|\/)guion\.(md|json)$/i.test(ruta)) return 'guion'
-  if (/^out\//i.test(ruta) && VIDEO.test(ruta)) return /\/(_|borrador|render)[^/]*$/i.test(ruta) ? 'borrador' : 'video'
+  if (/^out\//i.test(ruta) && VIDEO.test(ruta))
+    return /\/(_|borrador|render)[^/]*$/i.test(ruta) ? 'borradores' : 'videos'
   if (/^voces\/[^/]+\.json$/i.test(ruta) && (!borrado || DE_UNA.test(ruta))) return 'voz'
   if (/^(public\/)?portada\.(png|jpe?g|webp)$/i.test(ruta)) return 'portada'
   if (!borrado) {
@@ -90,7 +83,7 @@ function lugarDe(ruta: string, grupo: Grupo, sitios?: Sitios): Lugar | undefined
   if (escena && sitios.escenas?.includes(escena)) return { a: 'escena', escena }
   // La línea de tiempo y los textos del estilo se ven en el Editor; los de otra carpeta son de otro video.
   if (sitios.escenas && /^(recortes\.json|(public|src)\/edicion\.json)$/i.test(ruta)) return { a: 'editor' }
-  if (grupo === 'video' && sitios.finales.has(ruta)) return { a: 'entrega' }
+  if (grupo === 'videos' && sitios.finales.has(ruta)) return { a: 'entrega' }
   const etapa = sitios.etapas.get(ruta)
   return etapa && { a: 'etapa', ...etapa }
 }
@@ -107,12 +100,13 @@ function comun(lugares: (Lugar | undefined)[]): Lugar | undefined {
 
 /** Lo borrado no tiene sitio al que ir, ni la línea de tiempo borrada, escenas tocadas. */
 function cosasDe(lista: CambioArchivo[], escenas: string[], sitios?: Sitios): Cosa[] {
+  const t = textos('chat')
   const grupos = new Map<Grupo, string[]>()
   for (const c of lista) {
     const g = grupoDe(c)
     grupos.set(g, [...(grupos.get(g) ?? []), c.ruta])
   }
-  return (Object.keys(GRUPOS) as Grupo[]).flatMap((g): Cosa[] => {
+  return GRUPOS.flatMap((g): Cosa[] => {
     const rutas = grupos.get(g)
     if (!rutas) return []
     const lugares = rutas.map((r) => lugarDe(r, g, sitios))
@@ -122,25 +116,23 @@ function cosasDe(lista: CambioArchivo[], escenas: string[], sitios?: Sitios): Co
     if (deQue && suyas.every((e) => e)) {
       const distintas = [...new Set(suyas)]
       if (distintas.length <= 2)
-        return distintas.map((e) => ({ texto: `${deQue} ${e}`, lugar: lugares[suyas.indexOf(e)] }))
-      if (g === 'voz') return [{ texto: `${deQue} ${distintas.length} escenas`, lugar }]
+        return distintas.map((e) => ({ texto: t[deQue](e!), lugar: lugares[suyas.indexOf(e)] }))
+      if (g === 'voz') return [{ texto: t.vozDeEscenas(distintas.length), lugar }]
     }
     if (g === 'otros' && rutas.length <= 2) return rutas.map((r, i) => ({ texto: finDeRuta(r), lugar: lugares[i] }))
-    const nombre = GRUPOS[g]
+    const nombre = t[g]
     // Puede quedar otro: de uno borrado solo se dice que era uno.
-    if (g === 'video' && rutas.length === 1 && lista[0].que !== 'borrado')
-      return [{ texto: 'el video terminado', lugar }]
-    if (typeof nombre !== 'string')
-      return [{ texto: rutas.length === 1 ? nombre[0] : `${rutas.length} ${nombre[1]}`, lugar }]
+    if (g === 'videos' && rutas.length === 1 && lista[0].que !== 'borrado') return [{ texto: t.elVideo, lugar }]
+    if (typeof nombre !== 'string') return [{ texto: nombre(rutas.length), lugar }]
     if (g !== 'linea') return [{ texto: nombre, lugar }]
     const tocadas = escenas.filter((e) => ESCENA.test(e))
     const una = (e: string): Cosa => ({
-      texto: `la escena ${e}`,
+      texto: t.escena(e),
       lugar: sitios?.escenas?.includes(e) ? { a: 'escena', escena: e } : undefined
     })
     return [
       { texto: nombre, lugar },
-      ...(tocadas.length <= 2 ? tocadas.map(una) : [{ texto: `${tocadas.length} escenas`, lugar }])
+      ...(tocadas.length <= 2 ? tocadas.map(una) : [{ texto: t.escenas(tocadas.length), lugar }])
     ]
   })
 }
@@ -156,6 +148,7 @@ export type Resumen = {
 
 /** `escenas`: las que nombró en ese turno el montaje (`timeline_acciones`). */
 export function resumirCambios(c: CambiosTurno, escenas: string[] = [], sitios?: Sitios): Resumen {
+  const t = textos('chat')
   const cambio = cosasDe(
     c.lista.filter((x) => x.que !== 'borrado'),
     escenas,
@@ -171,10 +164,10 @@ export function resumirCambios(c: CambiosTurno, escenas: string[] = [], sitios?:
     ).filter((x) => /^\d/.test(x.texto) || !nombrado.has(x.texto)),
     mas: c.mas ?? 0,
     avisos: [
-      c.compartida && 'también trabajaba otro hilo',
+      c.compartida && t.tambienOtroHilo,
       // La marca es también de lo que Hermit pudo escribir (`DEL_EDITOR`), así que no se da por hecho.
-      c.hermit && 'Hermit pudo escribir a la vez',
-      c.fondo && 'algo sigue en marcha'
+      c.hermit && t.pudoHermit,
+      c.fondo && t.sigueEnMarcha
     ]
       .filter(Boolean)
       .join(' · ')
@@ -182,15 +175,10 @@ export function resumirCambios(c: CambiosTurno, escenas: string[] = [], sitios?:
   }
 }
 
-export const QUE_CAMBIO: Record<CambioArchivo['que'], string> = {
-  creado: 'Creado',
-  cambiado: 'Cambiado',
-  borrado: 'Borrado'
-}
-
 /** Qué pasa al pulsar una cosa. */
 export function aDonde(l: Lugar): string {
-  if (l.a === 'escena') return `Ver ${l.escena} en el Editor`
-  if (l.a === 'editor') return 'Abrir el Editor'
-  return l.a === 'entrega' ? 'Ir a la Entrega' : `Ir a la etapa «${l.nombre}»`
+  const t = textos('chat')
+  if (l.a === 'escena') return t.verEscena(l.escena)
+  if (l.a === 'editor') return t.abrirEditor
+  return l.a === 'entrega' ? t.irEntrega : t.irEtapa(l.nombre)
 }

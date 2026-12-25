@@ -3,10 +3,13 @@ import { mensaje as porQue } from '../../shared/errores.ts'
 import type { Entrega } from '../../shared/types'
 import { type Escrito, TEXTO_MARCA } from './composer-teclas'
 import { Icono, type NombreIcono } from './Iconos'
+import { useIdioma, useTextos } from './idioma'
+import { textos } from './textos/index'
 import { toast } from './Toast'
 
 /** Debajo de un mensaje mandado a mitad del turno: cuándo lo leerá el agente, mientras no lo haya leído (`marcas`). */
 export function MarcaMensaje({ entrega }: { entrega: Entrega }) {
+  useIdioma()
   return (
     <span className="user-marca">
       <Icono de={entrega === 'enviado' ? 'palomita' : 'hilo'} />
@@ -42,6 +45,8 @@ function Boton(props: { icono: NombreIcono; nombre: string; titulo?: string; onC
 }
 
 function Copiar({ texto }: { texto: string }) {
+  const t = useTextos('chat')
+  const { copiar: nombre } = useTextos('base')
   const [copiado, setCopiado] = useState(false)
   useEffect(() => {
     if (!copiado) return
@@ -54,18 +59,18 @@ function Copiar({ texto }: { texto: string }) {
       await navigator.clipboard.writeText(texto)
       setCopiado(true)
     } catch {
-      toast.error('No se pudo copiar', { descripcion: 'Selecciona el texto y cópialo a mano.' })
+      toast.error(textos('chat').sinCopiar, { descripcion: textos('chat').sinCopiarAyuda })
     }
   }
   return (
     <Boton
       icono={copiado ? 'palomita' : 'copiar'}
-      nombre="Copiar"
-      titulo={copiado ? 'Copiado' : 'Copiar'}
+      nombre={nombre}
+      titulo={copiado ? t.copiado : nombre}
       onClick={copiar}
     >
       <span className="solo-lector" role="status">
-        {copiado && 'Copiado'}
+        {copiado && t.copiado}
       </span>
     </Boton>
   )
@@ -73,6 +78,7 @@ function Copiar({ texto }: { texto: string }) {
 
 /** Copiar, editar y mandar otra vez un mensaje tuyo. Sin `acciones`, solo copiar. */
 export function AccionesMensaje({ mensaje, acciones }: { mensaje: Escrito; acciones?: AccionesHilo }) {
+  const t = useTextos('chat')
   const [fallo, setFallo] = useState('')
   const hayTexto = !!mensaje.text.trim()
   if (!hayTexto && !(acciones && mensaje.images.length)) return null
@@ -82,15 +88,10 @@ export function AccionesMensaje({ mensaje, acciones }: { mensaje: Escrito; accio
         {hayTexto && <Copiar texto={mensaje.text} />}
         {acciones && (
           <>
-            <Boton
-              icono="lapiz"
-              nombre="Editar"
-              titulo="Editar: vuelve al campo y sale como un mensaje nuevo"
-              onClick={() => acciones.editar(mensaje)}
-            />
+            <Boton icono="lapiz" nombre={t.editar} titulo={t.editarAyuda} onClick={() => acciones.editar(mensaje)} />
             <Boton
               icono="recargar"
-              nombre="Mandar otra vez"
+              nombre={t.mandarOtraVez}
               onClick={() => {
                 setFallo('')
                 acciones.reenviar(mensaje).catch((e) => setFallo(porQue(e)))

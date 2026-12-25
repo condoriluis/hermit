@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from 'react'
-import { mensaje } from '../../shared/errores.ts'
+import type { Dicho } from '../../shared/errores.ts'
 import type { AgentEvent, FileDraft, SessionMeta } from '../../shared/types'
 import { HERRAMIENTA_FLOW, hechoDeFlow, MODELOS_IMAGEN } from '../../shared/flow'
 import { historialLigero, rellenar } from '../../shared/historial'
-import { api } from './api'
+import { enIdioma } from '../../server/textos/index.ts'
+import { api, ErrorApi, RUTA_DESCONOCIDA } from './api'
+import { falloDe } from './deshacer-turno'
 
 /**
  * Los eventos de cada hilo, fuera del estado de React. Mientras el agente escribe llegan por el WebSocket hasta veinte
@@ -21,7 +23,7 @@ const listas = new Map<string, AgentEvent[]>()
 /** Los hilos cuyo historial se está pidiendo, con lo que llega mientras tanto, para juntarlo con la respuesta. */
 const cargando = new Map<string, Trozo[]>()
 /** Por qué no se pudo abrir un hilo (no existe, o el servidor falló): si no, se quedaba en «Cargando…» para siempre. */
-const fallos = new Map<string, string>()
+const fallos = new Map<string, Dicho & { texto: string }>()
 /**
  * Lo que se ve de un hilo mientras se vuelve a pedir tras reconectar: va atrasado, pero vaciar el chat hasta que llegue lo
  * nuevo lo hacía parpadear cada vez que el servidor se reiniciaba. Lo que llega mientras tanto espera a lo nuevo.
@@ -56,7 +58,7 @@ function cargar(id: string) {
   api<{ events: (AgentEvent | null)[] }>(`/api/sessions/${id}/historial`)
     .catch((e) => {
       // Un servidor de antes, aún sin reiniciar, no conoce esta función: se pide como antes.
-      if (e instanceof Error && e.message.includes('aún no conoce esta función'))
+      if (e instanceof ErrorApi && e.clave === RUTA_DESCONOCIDA)
         return api<{ meta: SessionMeta; events: AgentEvent[] }>(`/api/sessions/${id}`).then((s) => ({
           ...s,
           events: historialLigero(s.events)
@@ -78,7 +80,7 @@ function cargar(id: string) {
       },
       (e) => {
         if (!vigente()) return
-        fallos.set(id, mensaje(e))
+        fallos.set(id, falloDe(e))
         avisar(id)
       }
     )
@@ -203,7 +205,10 @@ export function useDeEventos<T>(id: string, leer: (events: AgentEvent[]) => T): 
 export function useFallo(id: string): string | undefined {
   return useSyncExternalStore(
     (f) => oir(id, f),
-    () => fallos.get(id)
+    () => {
+      const fallo = fallos.get(id)
+      return fallo && enIdioma(fallo.texto, fallo)
+    }
   )
 }
 
