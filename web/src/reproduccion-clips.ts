@@ -49,6 +49,7 @@ import {
   velocidadDe,
   largoDelProyecto
 } from '../../shared/recortes'
+import { textos } from '../../shared/textos/index.ts'
 
 /** Un tramo del programa: lo que suena de un clip entre dos cortes, con su velocidad, su imagen y su unión de salida. */
 export type SegProg = {
@@ -1207,10 +1208,10 @@ export function controlesDeClip(tipo: TipoFuente | undefined) {
 }
 
 /** El nombre de un clip en la línea: una copia (duplicado, congelado o la segunda mitad de un corte) se llama como su
- *  fuente, no por su id (`video-1~p1`). */
+ *  fuente, no por su id (`video-1~p1`). Solo para enseñarlo: cambia con el idioma. */
 export function nombreDeClip(nombre: string, ajustes: Record<string, Pick<AjusteClip, 'fuente'>>): string {
   const fuente = ajustes[nombre]?.fuente
-  return fuente ? `${fuente} copia` : nombre
+  return fuente ? textos('linea').copia(fuente) : nombre
 }
 
 /** El nombre de un audio en la línea: el de un clip, enlazado o separado («Audio <clip>»), dice el que lleva su clip en la

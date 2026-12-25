@@ -453,10 +453,12 @@ export function posiciones(
     return {
       id: e.id,
       marca: dos(i + 1),
-      nombre: nombreDeClip(e.c.nombre, ajustes),
       desde: S[i],
       hasta: S[i] + e.d,
-      // Se arma al leerlo: el Editor recuerda los bloques, y así dice siempre el idioma de ahora.
+      // Los dos se arman al leerlos: el Editor recuerda los bloques, y así dicen siempre el idioma de ahora.
+      get nombre() {
+        return nombreDeClip(e.c.nombre, ajustes)
+      },
       get title() {
         const t = textos('linea')
         const { nombre, tipo, duracion } = e.c
