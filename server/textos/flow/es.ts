@@ -47,7 +47,7 @@ export const es = {
     `${renglon(es, error)} El pedido no cabe en su tope de créditos: no es cosa de la cuenta ni se reintenta en otra. Súbelo con \`tope\` si el usuario lo permite, o pide un modelo más barato.`,
   falloTecnico: (error: Dentro): string =>
     `${renglon(es, error)} Flow no pudo generarlo (falla técnica, no de contenido) y no cobró: reinténtalo; si vuelve a caer, pide el clip más corto o con menos diálogo.`,
-  limitada: (hasta: number) =>
+  frenada: (hasta: number) =>
     `Google Flow limitó temporalmente la generación. Vuelve a probar después de las ${enEspanol(hasta)} o elige ChatGPT.`,
   rechazadoSinGasto: (error: Dentro, frenada: boolean): string =>
     `${renglon(es, error)} Flow no aceptó lo que se le pidió (derechos, política de contenido) y no gastó créditos: cámbialo de verdad y pídelo otra vez —si vuelve a caer, una versión 100 % original (sin personajes, marcas ni personas con derechos) es su último intento—; si cae la tercera, Hermit deja esa escena y sigue con las demás.${descanso(frenada)}`,

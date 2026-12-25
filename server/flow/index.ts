@@ -273,10 +273,10 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
     return true
   }
 
-  /** El pedido acaba sin salir. El agente lo lee en español; la persona, si es una imagen del estudio, en su idioma. */
+  /** El pedido acaba sin salir: en español, y con su clave para que el estudio lo diga en el idioma de la app. */
   function noSalio(t: Trabajo, { texto, ...dicho }: Frase) {
     t.estado = 'error'
-    t.error = t.estudio ? paraLaPersona(texto, dicho) : texto
+    t.error = texto
     t.clave = dicho.clave
     t.datos = dicho.datos
   }
@@ -530,7 +530,7 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
         noSalio(t, frase('falloTecnico', dentro(e)))
       } else if (t.estudio && motivoFrenada) {
         // Una imagen del estudio frenada por Google no pasa a otra cuenta: se dice y se reintenta desde la galería.
-        noSalio(t, frase('limitada', ajustes.descansos?.[c.correo]?.hasta ?? Date.now() + CALMA))
+        noSalio(t, frase('frenada', ajustes.descansos?.[c.correo]?.hasta ?? Date.now() + CALMA))
       } else if (sinGastoConfirmado) {
         t.probadas.push(c.correo)
         t.ultimo = { correo: c.correo, error: e }

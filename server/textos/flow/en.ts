@@ -42,7 +42,7 @@ export const en: Textos<typeof es> = {
     `${renglon(en, error)} The request doesn’t fit within its credit limit. It isn’t about the account, so it won’t be retried with another one. Raise the limit, or choose a cheaper model.`,
   falloTecnico: (error) =>
     `${renglon(en, error)} Flow couldn’t generate it (a technical failure, not the content) and didn’t charge for it. Try again; if it fails again, ask for something shorter or with less dialogue.`,
-  limitada: (hasta) =>
+  frenada: (hasta) =>
     `Google Flow temporarily limited generation. Try again after ${hora(hasta, 'en')}, or choose ChatGPT.`,
   rechazadoSinGasto: (error, frenada) =>
     `${renglon(en, error)} Flow didn’t accept the request (rights, content policy) and didn’t spend credits. Make a real change and try again. If it’s rejected again, a 100% original version (with no protected characters, brands or people) is the last attempt; after the third rejection, Hermit skips that scene and goes on with the rest.${descanso(frenada)}`,

@@ -7,7 +7,7 @@ import { enIdioma, textos } from '../textos/index.ts'
 
 /**
  * Las frases de Google Flow. Un pedido que no sale lo cuentan dos lectores: el agente que lo pidió, siempre en español, y
- * la persona (una imagen del estudio, las cuentas en Opciones), en el idioma de la app. Por eso los errores de esta carpeta
+ * la persona (sus cuentas en Opciones, una imagen del estudio), en el idioma de la app. Por eso los errores de esta carpeta
  * llevan su texto en español, que es también el que miran los patrones de `shared/flow.ts`, con su `clave` y sus `datos`; a
  * la persona se le dicen con `paraLaPersona`.
  */
