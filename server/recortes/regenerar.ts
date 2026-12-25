@@ -28,11 +28,8 @@ export function vozDelEditor({
   trabajaEnPieza: (ruta: string) => boolean
   avisar?: (msg: ServerPush) => void
 }) {
-  /** La línea de voz que se está regenerando, por proyecto, y cómo va. Una a la vez por proyecto. */
-  const regenerando = new Map<
-    string,
-    { clip: string; indice: number; progreso: number; etapa: string; etapaDicho?: Dicho }
-  >()
+  /** La línea de voz que se está regenerando, por proyecto, y cómo va. Una a la vez. `clave` y `datos` dicen `etapa`. */
+  const regenerando = new Map<string, Dicho & { clip: string; indice: number; progreso: number; etapa: string }>()
 
   /**
    * Regenera la línea `indice` de la escena `clip` con `voz_tts.py linea`: solo su WAV, y el MP4 de la voz de esa
@@ -49,8 +46,8 @@ export function vozDelEditor({
     if (typeof indice !== 'number' || !Number.isInteger(indice) || !lineas[indice])
       return falla(400, 'exportar', 'sinEsaLinea', nombre, String(indice))
     if (!existsSync(vozTts)) return falla(500, 'exportar', 'sinVozTts')
-    const { texto: etapa, ...etapaDicho } = dicho('exportar', 'empezandoLinea')
-    const estado = { clip: nombre, indice, progreso: 0, etapa, etapaDicho }
+    const { texto: etapa, ...suDicho } = dicho('exportar', 'empezandoLinea')
+    const estado = { clip: nombre, indice, progreso: 0, etapa, ...suDicho }
     regenerando.set(proyecto, estado)
     try {
       return await new Promise((listo) => {
@@ -69,11 +66,9 @@ export function vozDelEditor({
             const m = /^HERMIT_PROGRESO:\s*(\d{1,3})\|(.+)$/.exec(ln.trim())
             if (!m) continue
             const suya = m[2].trim()
-            Object.assign(estado, {
-              progreso: Math.min(100, Number(m[1])),
-              etapa: suya,
-              etapaDicho: dePython(suya)
-            })
+            // `clave` y `datos` van siempre, aunque vacíos: así no se quedan los de la etapa de antes.
+            const { clave, datos } = dePython(suya) ?? {}
+            Object.assign(estado, { progreso: Math.min(100, Number(m[1])), etapa: suya, clave, datos })
           }
         }
         proc.stdout?.on('data', leer)

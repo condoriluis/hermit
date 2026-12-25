@@ -41,7 +41,7 @@ export function rutasDeVoz({
     if (!p) return responderError(res, falla(404, 'exportar', 'sinClips'))
     if (esEstadoVoz) {
       const r = regenerando.get(p.proyecto)
-      return json(res, 200, { regenerando: r ? { ...r, etapa: enIdioma(r.etapa, r.etapaDicho) } : null })
+      return json(res, 200, { regenerando: r ? { ...r, etapa: enIdioma(r.etapa, r) } : null })
     }
     if (esRegenerar) {
       const r = await regenerarLinea(p.proyecto, d.clip, d.indice)

@@ -48,12 +48,15 @@ import { olvidarMedidas } from './proyecto.ts'
  * en curso son de todo el proceso, no de cada `recortes()`. Este archivo nunca importa `server/recortes.ts`.
  */
 
-/** Lo guardado: la etapa y el motivo, con lo que dicen (`Dicho`) para decirlos en otro idioma. Lo de antes no lo trae. */
-type Estado = EstadoRearme & { etapaDicho?: Dicho; motivoDicho?: Dicho }
-type Etapa = Pick<Estado, 'etapa' | 'etapaDicho'>
+/**
+ * Lo guardado: `clave` y `datos` dicen la etapa en otro idioma (como en `ServerPush`), y `motivoDicho`, el motivo. Lo de
+ * antes no los trae.
+ */
+type Estado = EstadoRearme & Dicho & { motivoDicho?: Dicho }
+type Etapa = Pick<Estado, 'etapa' | 'clave' | 'datos'>
 
-/** Una etapa del servidor, para guardarla. */
-const etapaDe = ({ texto, ...etapaDicho }: ReturnType<typeof dicho>): Etapa => ({ etapa: texto, etapaDicho })
+/** Una etapa para guardarla. Siempre trae `clave` y `datos`, aunque vacíos: así no se queda con los de la de antes. */
+const etapaDe = ({ texto, clave, datos }: Dicho & { texto: string }): Etapa => ({ etapa: texto, clave, datos })
 
 /**
  * Un export en curso: el programa que corre ahora (`final.py` o `unir.py`), si se pidió cancelarlo y si ya acabó
@@ -161,7 +164,7 @@ function estadoGuardado(proyecto: string): Estado {
 /** Un estado con su etapa y su motivo dichos por `decir`. */
 const decirEstado = (e: Estado, decir: (texto: string, dicho?: Dicho) => string): Estado => ({
   ...e,
-  ...(e.etapa === undefined ? {} : { etapa: decir(e.etapa, e.etapaDicho) }),
+  ...(e.etapa === undefined ? {} : { etapa: decir(e.etapa, { clave: e.clave, datos: e.datos }) }),
   ...(e.motivo === undefined ? {} : { motivo: decir(e.motivo, e.motivoDicho) })
 })
 
@@ -187,7 +190,7 @@ export function estadoConLog(proyecto: string) {
 /** Lo mismo para el agente: en español, y sin lo que solo le sirve a la ventana. */
 export function estadoParaElAgente(proyecto: string): { estado: EstadoRearme; log: string } {
   const { estado, log } = estadoYLog(proyecto)
-  const { etapaDicho: _e, motivoDicho: _m, ...suyo } = decirEstado(estado, enEspanol)
+  const { clave: _c, datos: _d, motivoDicho: _m, ...suyo } = decirEstado(estado, enEspanol)
   return { estado: suyo, log }
 }
 
@@ -442,7 +445,7 @@ export function exportDelEditor({
           if ('terminada' in l) etapas.push(l.terminada)
           else {
             ultimoPct = Math.max(ultimoPct, pctUnir(l.progreso))
-            ultimaEtapa = { etapa: l.etapa, etapaDicho: dePython(l.etapa) }
+            ultimaEtapa = etapaDe({ texto: l.etapa, ...dePython(l.etapa) })
           }
           guardarEstado({})
         }
