@@ -3,6 +3,7 @@
  * a mano 5 y 15 archivos de `web/src/` (Spec 3); aquí queda una sola vez, con las mismas URL de siempre.
  */
 import { subirArchivo } from './api'
+import { textos } from './textos/index.ts'
 
 /**
  * Cómo contestó el servidor a una subida: `path` es dónde quedó el archivo (sin él, no hay nada que mandarle al agente)
@@ -31,8 +32,10 @@ export async function subir(archivo: File, nombre: string, opciones: { wav?: boo
  */
 export async function subirRuta(archivo: File, nombre: string, opciones: { wav?: boolean } = {}): Promise<string> {
   const r = await subir(archivo, nombre, opciones)
-  if (!r.ok || r.path === undefined)
-    throw new Error(`No se pudo subir «${nombre}»: ${r.error ?? `el servidor respondió ${r.status}`}`)
+  if (!r.ok || r.path === undefined) {
+    const t = textos('marco')
+    throw new Error(r.error === undefined ? t.noSubidoEstado(nombre, r.status) : t.noSubido(nombre, r.error))
+  }
   return r.path
 }
 

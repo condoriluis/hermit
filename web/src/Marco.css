@@ -110,6 +110,8 @@
   .topbar-buscar:not(:focus-within, :has(input:not(:placeholder-shown))):hover { background: var(--panel-2); color: var(--text); }
   .topbar-buscar:not(:focus-within, :has(input:not(:placeholder-shown))) kbd { display: none; }
   .creditos-palabra { display: none; }
+  /* Mientras se busca, la versión nueva se queda en su icono: con textos largos, la caja no tendría dónde abrirse. */
+  .topbar:has(.topbar-buscar:focus-within, .topbar-buscar input:not(:placeholder-shown)) .topbar-update { gap: 0; padding: 0 6px; font-size: 0; }
   .topbar-der > .small { max-width: 240px; }
 }
 /* Y con menos aún (mucho zoom), también los textos de los lados. */

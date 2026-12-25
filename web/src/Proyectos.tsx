@@ -3,6 +3,7 @@ import { mensaje } from '../../shared/errores.ts'
 import type { SessionMeta } from '../../shared/types'
 import { api } from './api'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 
 /**
  * Las carpetas de «Proyectos» de la barra lateral: los hilos que juntas a mano, para seguir un proyecto sin buscarlo
@@ -40,6 +41,7 @@ export function ElegirProyecto({
   actual?: string
   onElegir(proyecto: string): void
 }) {
+  const { proyecto: t } = useTextos('marco')
   const [nuevo, setNuevo] = useState('')
   const crear = () => nuevo.trim() && onElegir(nuevo.trim())
   return (
@@ -56,8 +58,8 @@ export function ElegirProyecto({
         <Icono de="mas" />
         <input
           autoFocus
-          placeholder="Nuevo proyecto"
-          aria-label="Nombre del proyecto nuevo"
+          placeholder={t.nuevo}
+          aria-label={t.nombreNuevo}
           maxLength={40}
           value={nuevo}
           onChange={(e) => setNuevo(e.target.value)}
@@ -65,13 +67,13 @@ export function ElegirProyecto({
         />
         {nuevo.trim() && (
           <button className="proyecto-crear" onClick={crear}>
-            Crear
+            {t.crear}
           </button>
         )}
       </div>
       {actual && (
         <button className="proyecto-sacar" onClick={() => onElegir('')}>
-          Sacar de «{actual}»
+          {t.sacar(actual)}
         </button>
       )}
     </div>
@@ -99,6 +101,7 @@ export function ProyectoFila({
   onNuevo(): void
   children: ReactNode
 }) {
+  const { proyecto: t, comoSeGuarda, menu: textosMenu } = useTextos('marco')
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [renombrando, setRenombrando] = useState(false)
   const [error, setError] = useState('')
@@ -122,8 +125,8 @@ export function ProyectoFila({
           </span>
           <input
             className="renombrar"
-            aria-label="Nombre del proyecto"
-            title="Enter lo guarda · Esc lo deja como estaba"
+            aria-label={t.nombre}
+            title={comoSeGuarda}
             autoFocus
             maxLength={40}
             defaultValue={nombre}
@@ -144,11 +147,7 @@ export function ProyectoFila({
           role="button"
           tabIndex={0}
           className={`session-row proyecto-row ${abierto ? 'abierto' : ''}`}
-          title={
-            plegada
-              ? `${nombre} · ${hilos.length} ${hilos.length === 1 ? 'hilo' : 'hilos'}`
-              : `${hilos.length} ${hilos.length === 1 ? 'hilo' : 'hilos'} · clic derecho para renombrarlo`
-          }
+          title={plegada ? t.plegado(nombre, hilos.length) : t.ayuda(hilos.length)}
           // Un doble clic lo abre o lo cierra una vez, no dos.
           onClick={(e) => e.detail < 2 && onToggle()}
           onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onToggle())}
@@ -162,8 +161,8 @@ export function ProyectoFila({
           {trabajan && <span className="dot running" />}
           <button
             className="proyecto-nuevo"
-            title="Nuevo chat en este proyecto"
-            aria-label={`Nuevo chat en ${nombre}`}
+            title={t.chatNuevo}
+            aria-label={t.chatNuevoEn(nombre)}
             onClick={(e) => (e.stopPropagation(), onNuevo())}
           >
             <Icono de="mas" />
@@ -184,15 +183,12 @@ export function ProyectoFila({
             style={{ left: Math.min(menu.x, innerWidth - 230), top: Math.min(menu.y, innerHeight - 140) }}
             onClick={(e) => e.stopPropagation()}
           >
-            <button onClick={() => (setMenu(null), onNuevo())}>Nuevo chat aquí</button>
-            <button title="También con doble clic" onClick={() => (setMenu(null), setRenombrando(true))}>
-              Renombrar
+            <button onClick={() => (setMenu(null), onNuevo())}>{t.chatAqui}</button>
+            <button title={t.dobleClic} onClick={() => (setMenu(null), setRenombrando(true))}>
+              {textosMenu.renombrar}
             </button>
-            <button
-              title="Sus hilos vuelven a la lista por fechas; no se borra ninguno"
-              onClick={() => hacer(() => aProyecto(ids, ''))}
-            >
-              Deshacer la carpeta
+            <button title={t.deshacerAyuda} onClick={() => hacer(() => aProyecto(ids, ''))}>
+              {t.deshacer}
             </button>
           </div>
         </div>

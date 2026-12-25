@@ -3,6 +3,7 @@ import { mensaje } from '../../shared/errores.ts'
 import type { SessionMeta } from '../../shared/types'
 import { api } from './api'
 import { Confirm } from './Confirm'
+import { useTextos } from './idioma'
 
 /**
  * Eliminar uno o varios hilos, desde su menú o desde la selección de la barra lateral. Si alguno tiene archivos propios (la
@@ -20,6 +21,8 @@ export function BorrarChats({
   onClose(): void
   onDeleted(ids: string[]): void
 }) {
+  const { borrarHilos: t } = useTextos('marco')
+  const base = useTextos('base')
   // Solo se pregunta por los que pueden tener archivos: los de un video o de Imágenes.
   const clave = hilos
     .map((h) => (h.imagenEstudio || h.carpeta || h.lote || h.carpetasGeneradas?.length ? h.id : ''))
@@ -43,7 +46,7 @@ export function BorrarChats({
   const actual = plan?.clave === clave ? plan : undefined
   const videos = !!actual?.tipos.includes('video')
   const imagenes = !!actual?.tipos.includes('imagen')
-  const archivos = videos && imagenes ? 'sus videos e imágenes' : videos ? 'sus videos' : 'sus imágenes'
+  const archivos = videos && imagenes ? 'todo' : videos ? 'videos' : imagenes ? 'imagenes' : undefined
   const varios = hilos.length > 1
 
   async function borrar(conArchivos: boolean) {
@@ -67,25 +70,17 @@ export function BorrarChats({
 
   return (
     <Confirm
-      title={varios ? `¿Eliminar ${hilos.length} hilos?` : `¿Eliminar «${hilos[0]?.title}»?`}
-      action={videos || imagenes ? (varios ? 'Eliminar solo los hilos' : 'Eliminar solo el hilo') : 'Eliminar'}
+      title={varios ? t.varios(hilos.length) : t.uno(hilos[0]?.title ?? '')}
+      action={archivos ? (varios ? t.soloLosHilos : t.soloElHilo) : base.eliminar}
       danger
       onClose={onClose}
       onConfirm={() => borrar(false)}
-      otraAccion={
-        videos || imagenes ? { etiqueta: `Eliminar también ${archivos}`, ejecutar: () => borrar(true) } : undefined
-      }
+      otraAccion={archivos && { etiqueta: t.tambien[archivos], ejecutar: () => borrar(true) }}
     >
-      Se borra su historial y no se puede deshacer.
-      {ocupados > 0 &&
-        ` ${ocupados === 1 ? 'Uno sigue trabajando y se queda' : `${ocupados} siguen trabajando y se quedan`}.`}
+      {t.seBorra}
+      {ocupados > 0 && ` ${t.ocupados(ocupados)}`}
       {actual?.error && <p className="bad">{actual.error}</p>}
-      {(videos || imagenes) && (
-        <p>
-          Con «Eliminar también», se borran {archivos} y sus archivos de trabajo. Lo que comparte con otro hilo se
-          queda.
-        </p>
-      )}
+      {archivos && <p>{t.queSeBorra[archivos]}</p>}
     </Confirm>
   )
 }

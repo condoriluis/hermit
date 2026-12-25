@@ -17,10 +17,11 @@
 /* Columna de marca: fondo propio, con el símbolo, el nombre y en qué consiste Hermit. */
 .bien-marca {
   display: flex; flex-direction: column; gap: 14px;
-  padding: 30px 26px;
+  padding: 30px 26px; min-height: 0; overflow-y: auto;
   background: linear-gradient(180deg, var(--panel-2), var(--panel));
   border-right: 1px solid var(--line);
 }
+.bien-marca > * { flex-shrink: 0; }
 .bien-marca img { width: 52px; height: 52px; }
 .bien-marca h2 { margin: 0; font-size: var(--texto-20); letter-spacing: -0.01em; }
 .bien-marca > p { margin: 0; color: var(--muted); font-size: var(--texto-14); line-height: 1.55; }
@@ -35,6 +36,7 @@
 
 /* Columna de pasos: se desplaza sola; el pie con «Empezar» no se mueve. */
 .bien-pasos { overflow-y: auto; padding: 8px 26px 10px; min-height: 0; }
+.bien-pasos > .grupo { padding: 8px 0 14px; }
 .bienvenida .paso {
   display: flex; gap: 14px;
   padding: 16px 14px; margin: 0 -14px;

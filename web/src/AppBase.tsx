@@ -3,6 +3,7 @@ import type { Choice, Draft } from './Composer'
 import type { Model, TipoPieza } from '../../shared/types'
 import { LINK } from './etiquetas'
 import { olvidar, recordar } from './recordado'
+import { textos } from './textos/index.ts'
 import { toast } from './Toast'
 
 /** El inicio es siempre un hilo nuevo; sin card en el hash, toma la última que se usó. Un borrador es un inicio a medias. */
@@ -27,20 +28,26 @@ export const RUTA_GALERIA: Record<TipoPieza, string> = {
   publicacion: 'mis-publicaciones'
 }
 
-/** Una opción del selector de formato: lo que se guarda, cómo se nombra y su icono (clase de `.formato-ico`). */
-export type FormatoOpcion = { valor: string; nombre: string; detalle: string; ico: string }
+/**
+ * Una opción del selector de formato: lo que se guarda y su icono (clase de `.formato-ico`). Cómo se nombra está en los
+ * textos (`formatos`), por su `valor`.
+ */
+export type FormatoOpcion = {
+  valor: 'vertical' | 'horizontal' | '9:16' | '16:9' | '1:1' | '4:3' | '3:4'
+  ico: string
+}
 /** Video y presentaciones: solo los dos encuadres que sus pipelines componen (`FORMATOS_VIDEO` en shared/flow.ts). */
 export const FORMATOS_ENCUEADRE: FormatoOpcion[] = [
-  { valor: 'vertical', nombre: 'Vertical', detalle: '9:16 · TikTok, Shorts', ico: 'vertical' },
-  { valor: 'horizontal', nombre: 'Horizontal', detalle: '16:9 · YouTube', ico: 'horizontal' }
+  { valor: 'vertical', ico: 'vertical' },
+  { valor: 'horizontal', ico: 'horizontal' }
 ]
 /** Imágenes: las cinco proporciones que `generar_imagen` compone nativas (`FORMATOS_IMAGEN` en shared/flow.ts). */
 export const FORMATOS_IMAGEN: FormatoOpcion[] = [
-  { valor: '9:16', nombre: 'Vertical', detalle: '9:16 · TikTok, Shorts', ico: 'vertical' },
-  { valor: '16:9', nombre: 'Horizontal', detalle: '16:9 · YouTube', ico: 'horizontal' },
-  { valor: '1:1', nombre: 'Cuadrada', detalle: '1:1 · feed, posts', ico: 'cuadrada' },
-  { valor: '4:3', nombre: '4:3', detalle: '4:3 · foto clásica', ico: 'cuatro-tres' },
-  { valor: '3:4', nombre: '3:4', detalle: '3:4 · retrato', ico: 'tres-cuartos' }
+  { valor: '9:16', ico: 'vertical' },
+  { valor: '16:9', ico: 'horizontal' },
+  { valor: '1:1', ico: 'cuadrada' },
+  { valor: '4:3', ico: 'cuatro-tres' },
+  { valor: '3:4', ico: 'tres-cuartos' }
 ]
 /** Los nombres de antes y los de la idea escrita (`Formato: vertical`, `cuadrada`) en la proporción que equivalen. */
 export const formatoReal = (f: string, imagen: boolean) =>
@@ -119,10 +126,8 @@ export function guardarRespuesta(id: string, d: Draft) {
   // Como los borradores (`borradores.ts`): se dice una vez, y se queda hasta cerrarlo.
   if (avisado) return
   avisado = true
-  toast.error('Lo que escribes en este hilo no se está guardando', {
-    descripcion: 'No queda espacio para guardarlo. Mándalo o cópialo antes de cerrar Hermit.',
-    duracion: 0
-  })
+  const t = textos('marco')
+  toast.error(t.sinGuardar, { descripcion: t.sinGuardarAyuda, duracion: 0 })
 }
 export const newId = () => Math.random().toString(36).slice(2, 10)
 
@@ -160,7 +165,8 @@ export const enlacesDe = (text: string) => [...new Set(text.match(new RegExp(LIN
 export function cuando(t: number) {
   const hoy = new Date().setHours(0, 0, 0, 0)
   const dia = 86400000
-  return t >= hoy ? 'Hoy' : t >= hoy - dia ? 'Ayer' : t >= hoy - 6 * dia ? 'Esta semana' : 'Antes'
+  const { hoy: deHoy, ayer, estaSemana, antes } = textos('marco')
+  return t >= hoy ? deHoy : t >= hoy - dia ? ayer : t >= hoy - 6 * dia ? estaSemana : antes
 }
 
 /** Para buscar sin que importen mayúsculas ni tildes. */

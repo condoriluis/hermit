@@ -4,6 +4,9 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import test, { after, before } from 'node:test'
 import type { Browser, Page } from 'playwright-core'
+import { ponerIdioma } from '../../shared/idioma.ts'
+import type { AvanceCorto, SessionMeta } from '../../shared/types.ts'
+import { vistaDeLote, vistaDeVideo } from './Barra.tsx'
 
 /**
  * El marco (cabecera y barra lateral) medido en Chromium con las hojas de verdad, en cada tamaño de ventana. El HTML es el
@@ -119,4 +122,42 @@ test('en una ventana baja la navegación se va con los hilos; «Nuevo chat» y e
 test('en una ventana baja, lo encontrado al buscar sale a la vista', { skip }, async () => {
   await poner(cabecera(false, '') + barra(true), 1280, 600)
   assert.ok((await caja('.session-row')).y < 120)
+})
+
+test('el avance de un video y el de un lote, en cada idioma', () => {
+  const hilo = (id: string) => ({ id, running: false }) as SessionMeta
+  const va = { total: 5, hechas: 2, fase: 'video', etapa: 'Montaje' } as AvanceCorto
+  const avances = { a: va, b: { ...va, espera: true } as AvanceCorto, c: { total: 5, hechas: 5 } as AvanceCorto }
+  const ver = () => {
+    const [a, b, c] = ['a', 'b', 'c'].map((id) => vistaDeVideo(hilo(id), avances[id as 'a']))
+    const lote = vistaDeLote(['a', 'b', 'c'].map(hilo), avances)
+    return [a?.title, b?.texto, c?.title, lote?.texto, lote?.title]
+  }
+  try {
+    assert.deepEqual(ver(), [
+      'Video: va en «Montaje» · 2 de 5 etapas',
+      'Video · te espera',
+      'Terminado: sus 5 etapas están hechas',
+      '2/3 en Video',
+      'Video: 2 · Terminados: 1 · uno te espera'
+    ])
+    ponerIdioma('en')
+    assert.deepEqual(ver(), [
+      'Video: working on “Montaje” · 2 of 5 stages',
+      'Video · waiting for you',
+      'Finished: all 5 stages are done',
+      '2/3 in Video',
+      'Video: 2 · Finished: 1 · one is waiting for you'
+    ])
+  } finally {
+    ponerIdioma('es-419')
+  }
+})
+
+test('la guía de novedades de esta versión está, y la inglesa solo si `Novedades.tsx` la ofrece', () => {
+  const codigo = readFileSync(join(import.meta.dirname, 'Novedades.tsx'), 'utf8')
+  const version = /VERSION = '(.+)'/.exec(codigo)?.[1]
+  const pagina = (fin: string) => existsSync(join(import.meta.dirname, '..', 'public', 'novedades', version + fin))
+  assert.ok(pagina('.html'))
+  assert.equal(pagina('.en.html'), /EN_INGLES: boolean = true/.test(codigo))
 })

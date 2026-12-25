@@ -42,6 +42,9 @@
 .pm-caja .esc { margin-top: 12px; }
 /* Sin la pista de Enter: no cabe junto a los botones, y el de anotar ya lo dice. */
 .pm-caja .esc-pista { visibility: hidden; }
+/* En una ventana chica, los botones que no caben bajan a otra línea, a la derecha. */
+.pm-caja .esc-pie { flex-wrap: wrap; }
+.pm-caja .esc-pie > :last-child { margin-left: auto; }
 
 /* El aviso de que quedó anotada, abajo a la derecha. */
 .pm-aviso { position: fixed; right: 24px; bottom: 24px; z-index: 70; display: inline-flex; align-items: center; gap: 8px; padding: 7px 7px 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); box-shadow: 0 12px 32px var(--shadow); color: var(--ok); font-size: var(--texto-13); font-weight: 600; animation: pm-entra 0.25s ease-out; }

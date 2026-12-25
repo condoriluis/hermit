@@ -1,7 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { SE_ELIGE } from '../../shared/venta'
 import { Dialogo } from './Dialogo'
 import { Icono } from './Iconos'
+import { rico, useTextos } from './idioma'
 import { Logo } from './Logos'
+import { OpcionesIdioma } from './OpcionesIdioma'
 import { CuentaChatGPT, CuentaClaude, CuentaOpenCode, Requisitos } from './Opciones'
 import { emitir, escuchar } from './senales'
 import { recordado, recordar } from './recordado'
@@ -12,7 +15,7 @@ const VISTA = 'bienvenida'
 /** Todos los agentes, según haya que pagar para usarlos. Los del rango gratis no son gratis: su uso gratis tiene límites. */
 const OPCIONES = [
   {
-    titulo: 'De paga',
+    id: 'dePaga',
     agentes: [
       ['claude', 'Claude'],
       ['codex', 'ChatGPT'],
@@ -24,8 +27,7 @@ const OPCIONES = [
     ]
   },
   {
-    titulo: 'Rango gratis',
-    nota: 'Su uso gratis tiene límites, y esos límites varían.',
+    id: 'gratis',
     agentes: [
       ['opencode', 'OpenCode'],
       ['antigravity', 'Antigravity'],
@@ -33,7 +35,7 @@ const OPCIONES = [
       ['devin', 'Devin']
     ]
   }
-]
+] as const
 
 /** Opciones la vuelve a abrir. */
 export const abrirBienvenida = () => emitir('bienvenida')
@@ -51,6 +53,7 @@ export const bienvenidaPendiente = () => {
  * que falta a la vista, para hacerlo ahí mismo), cómo va un video, cuánto tarda y qué cuesta.
  */
 export function Bienvenida({ version = '' }: { version?: string }) {
+  const { bienvenida: t } = useTextos('marco')
   const [abierta, setAbierta] = useState(() => !recordado(VISTA))
   const [claude, setClaude] = useState<boolean>()
   const [chatgpt, setChatgpt] = useState<boolean>()
@@ -84,33 +87,35 @@ export function Bienvenida({ version = '' }: { version?: string }) {
 
   if (!abierta) return null
   return (
-    <Dialogo titulo="Bienvenida" clase="bienvenida" onCerrar={cerrar}>
+    <Dialogo titulo={t.titulo} clase="bienvenida" onCerrar={cerrar}>
       <div className="bien-grid">
         <aside className="bien-marca">
           <img src="/icon.svg" alt="" />
-          <h2>Te damos la bienvenida a Hermit</h2>
-          <p>Hermit hace videos con agentes de IA: eliges un estilo, le das un tema y lo ves trabajar paso a paso.</p>
+          <h2>{t.saludo}</h2>
+          <p>{t.que}</p>
           {version && <span className="bien-version">Hermit {version}</span>}
           <div className="bien-puntos">
             <span className="bien-punto">
-              <Icono de="play" /> Eliges el estilo y el tema; el agente hace el resto a la vista.
+              <Icono de="play" /> {t.puntoEstilo}
             </span>
             <span className="bien-punto">
-              <Icono de="microfono" /> Grabas tu voz una vez y la reutilizas en todos tus videos.
+              <Icono de="microfono" /> {t.puntoVoz}
             </span>
             <span className="bien-punto">
-              <Icono de="usuario" /> Hermit no te cobra aparte: usa los límites de tu plan.
+              <Icono de="usuario" /> {t.puntoPlan}
             </span>
           </div>
         </aside>
 
         <div className="bien-pasos">
+          {/* Lo primero: quien no entiende este idioma lo cambia antes de leer lo demás. */}
+          {SE_ELIGE && <OpcionesIdioma />}
           {/* Con uno basta. Con ChatGPT, además, hace las imágenes de los videos. */}
-          <Paso n={1} titulo="Elige con qué trabaja" hecho={claude || chatgpt || opencode}>
-            Conecta al menos un agente; Hermit no te cobra aparte. Todos se conectan en Opciones → Agentes.
-            {OPCIONES.map(({ titulo, nota, agentes }) => (
-              <div className="opcion" key={titulo}>
-                <b>{titulo}</b>
+          <Paso n={1} titulo={t.agente} hecho={claude || chatgpt || opencode}>
+            {t.agenteAyuda}
+            {OPCIONES.map(({ id: grupo, agentes }) => (
+              <div className="opcion" key={grupo}>
+                <b>{t[grupo]}</b>
                 <div>
                   <ul>
                     {agentes.map(([id, nombre]) => (
@@ -120,7 +125,7 @@ export function Bienvenida({ version = '' }: { version?: string }) {
                       </li>
                     ))}
                   </ul>
-                  {nota && <p>{nota}</p>}
+                  {grupo === 'gratis' && <p>{t.gratisAyuda}</p>}
                 </div>
               </div>
             ))}
@@ -128,46 +133,35 @@ export function Bienvenida({ version = '' }: { version?: string }) {
             <CuentaChatGPT onFalta={(falta) => setChatgpt(falta === undefined ? undefined : !falta)} />
             <CuentaOpenCode aviso onFalta={(falta) => setOpencode(falta === undefined ? undefined : !falta)} />
           </Paso>
-          <Paso n={2} titulo="Prepara tu computadora" hecho={listo}>
-            Los estilos usan unas herramientas (FFmpeg, Python…). Si falta alguna, descárgala aquí; se hace una sola
-            vez.
+          <Paso n={2} titulo={t.computadora} hecho={listo}>
+            {t.computadoraAyuda}
             <Requisitos onListo={setListo} />
           </Paso>
           {anclada !== null && (
-            <Paso n={3} titulo="Ten Hermit a mano (opcional)" hecho={anclada}>
-              {anclada
-                ? 'Hermit está anclada a la barra de tareas.'
-                : 'Ánclala a la barra de tareas para abrirla con un clic.'}
+            <Paso n={3} titulo={t.aMano} hecho={anclada}>
+              {anclada ? t.anclada : t.sinAnclar}
               {!anclada && (
                 <div className="anclar">
                   <button className="boton" disabled={anclando} onClick={() => void anclar()}>
-                    {anclando ? 'Windows te pregunta…' : 'Anclar a la barra de tareas'}
+                    {anclando ? t.anclando : t.anclar}
                   </button>
-                  {sinPermiso && (
-                    <p className="small">
-                      Windows no dejó anclarla desde aquí. Haz clic derecho en el icono de Hermit en la barra de tareas
-                      y elige «Anclar a la barra de tareas».
-                    </p>
-                  )}
+                  {sinPermiso && <p className="small">{t.sinPermiso}</p>}
                 </div>
               )}
             </Paso>
           )}
-          <Paso n={anclada === null ? 3 : 4} titulo="Haz tu primer video">
-            Elige un estilo, escribe el tema o pega un enlace y pulsa <b>↑</b>. Cuando el guion está listo, te pide tu
-            voz: grábala con el celular y súbela en «Tu voz». Al acabar, el video queda en «Mis videos».
+          <Paso n={anclada === null ? 3 : 4} titulo={t.primerVideo}>
+            {rico(t.primerVideoAyuda, { b: (x) => <b>{x}</b> })}
           </Paso>
-          <Paso n={anclada === null ? 4 : 5} titulo="Lo que gasta">
-            Cada video usa parte de los límites de tu plan, que ves en Opciones. Las cifras en dólares son lo que
-            costaría pagado aparte, no lo que se te cobra. Con una llave de API no hay límites: ahí esas cifras son lo
-            que pagas. Los modelos gratis de OpenCode tienen tope, y vuelven solos en unas horas.
+          <Paso n={anclada === null ? 4 : 5} titulo={t.gasto}>
+            {t.gastoAyuda}
           </Paso>
         </div>
       </div>
 
       <div className="modal-actions">
         <button className="primary" autoFocus onClick={cerrar}>
-          Empezar
+          {t.empezar}
         </button>
       </div>
     </Dialogo>
