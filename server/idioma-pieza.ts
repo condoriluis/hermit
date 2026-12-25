@@ -20,3 +20,13 @@ export const EN_IDIOMA: Record<IdiomaPieza, string> = {
   'es-419': 'en español latino',
   en: 'en inglés de Estados Unidos'
 }
+
+/**
+ * La línea que pide `campos`, lo de una respuesta que solo lee la persona, en el idioma de la app, y lo demás en el de la
+ * pieza. Vacía si los dos son español, que se pide como siempre, o sin `app` (una solicitud de antes).
+ */
+// texto-fijo: lo lee el agente
+export const lineaExplicaciones = (campos: string, pieza: IdiomaPieza, app?: IdiomaPieza): string =>
+  !app || (app === 'es-419' && pieza === 'es-419')
+    ? ''
+    : `Solo lo lee la persona en la app, y va ${EN_IDIOMA[app]}: ${campos}. Lo demás va ${EN_IDIOMA[pieza]}.`
