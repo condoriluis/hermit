@@ -42,6 +42,7 @@ Mayúscula.
 
 - De 90 a 115 palabras para 32–44 s, como en español; «don't» cuenta como una. En inglés no está medido: al entregar el
   primero, compara lo que duró con lo pedido y díselo al usuario.
+- Con `Duración: 65 a 90 s`, de 200 a 230 palabras y la estructura larga de [`SKILL.md`](SKILL.md).
 - Los subtítulos van de tres en tres palabras, en mayúsculas y enormes: prefiere la palabra corta («fake», no
   «counterfeit»). Se cortan solos en la coma y al final de la frase, no en «Dr.» ni en «U.S.».
 
