@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { ponerIdioma } from '../shared/idioma.ts'
 import { rutas } from './almacenamiento.ts'
-import { equipo, nombreProcesador } from './equipo.ts'
+import type { Card } from '../shared/types.ts'
+import { equipo, etapasEnIdioma, nombreProcesador } from './equipo.ts'
 
 test('Tu equipo: el procesador sin marcas registradas ni frecuencia', () => {
   assert.equal(nombreProcesador('Intel(R) Core(TM) i5-4590 CPU @ 3.30GHz'), 'Intel Core i5-4590')
@@ -38,4 +39,42 @@ test('Tu equipo: sin el Python de Hermit no mide, y dice por qué en el idioma d
     error: 'First you need to download Hermit’s Python (Video tools).',
     clave
   })
+})
+
+test('Tu equipo: lo que tarda cada etapa sale con los nombres del idioma de ahora, y lo guardado no cambia', (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  const m = (seg: number) => ({ seg, n: 1, fecha: '2026-12-20' })
+  const guardado = {
+    docu: {
+      nombre: 'Documental de antes',
+      etapas: { Guion: m(60), 'Sonido y voz': m(90), 'Una que ya no está': m(30) }
+    },
+    quitado: { nombre: 'Un estilo quitado', etapas: { Guion: m(10) } }
+  }
+  const antes = structuredClone(guardado)
+  const cards = [
+    {
+      id: 'docu',
+      title: 'Documental',
+      etapas: [{ nombre: 'Guion' }, { nombre: 'Sonido y voz' }],
+      en: { title: 'Documentary', etapas: { Guion: { nombre: 'Script' }, 'Sonido y voz': { nombre: 'Audio' } } }
+    }
+  ] as unknown as Card[]
+  assert.deepEqual(etapasEnIdioma(guardado, cards), antes, 'en español, lo guardado tal cual')
+  ponerIdioma('en')
+  const en = etapasEnIdioma(guardado, cards)
+  assert.deepEqual(en, {
+    docu: { nombre: 'Documentary', etapas: { Script: m(60), Audio: m(90), 'Una que ya no está': m(30) } },
+    quitado: antes.quitado
+  })
+  assert.deepEqual(Object.keys(en?.docu.etapas ?? {}), ['Script', 'Audio', 'Una que ya no está'], 'en su orden')
+  assert.deepEqual(guardado, antes)
+  // Dos etapas con el mismo nombre en inglés siguen siendo dos.
+  Object.assign(cards[0].en?.etapas?.['Sonido y voz'] ?? {}, { nombre: 'Script' })
+  assert.deepEqual(Object.keys(etapasEnIdioma(guardado, cards)?.docu.etapas ?? {}), [
+    'Script',
+    'Sonido y voz',
+    'Una que ya no está'
+  ])
+  assert.equal(etapasEnIdioma(undefined, cards), undefined)
 })

@@ -98,7 +98,7 @@ export const en: Textos<typeof es> = {
     max: 'Maximum',
     ultra: 'Maximum'
   },
-  eleccionAyuda: 'Your choice is used for the title, thumbnail and description, and remembered for next time.',
+  eleccionAyuda: 'Your choice is used for the title, thumbnail, and description, and remembered for next time.',
   sinPermiso:
     'You can save the review. To schedule, <opciones>connect YouTube again in Settings → Social media</opciones> and allow editing posts.',
   buscar: 'Search',

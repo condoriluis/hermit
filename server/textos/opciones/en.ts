@@ -43,7 +43,7 @@ export const en: Textos<typeof es> = {
   tokenSinPagina:
     'The token works, but it can’t see any Facebook Page linked to a professional Instagram account. Link a Page to your Instagram and generate the token with the permissions instagram_basic, instagram_manage_insights, pages_show_list, pages_read_engagement, and business_management.',
   piezas: {
-    ffmpeg: { nombre: 'FFmpeg', para: 'Assembles, measures, and compresses the videos. Every style uses it.' },
+    ffmpeg: { nombre: 'FFmpeg', para: 'Builds, measures, and compresses videos for every style.' },
     python: { nombre: 'Python', para: 'Runs the scripts of the video styles.' },
     paquetes: {
       nombre: 'Python packages',

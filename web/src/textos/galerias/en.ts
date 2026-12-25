@@ -131,7 +131,7 @@ export const en: Textos<typeof es> = {
     logos: { nombre: 'Logos and icons', para: 'Who’s who, without writing their name.' },
     medidores: { nombre: 'Gauges', para: 'An amount that goes up and down.' },
     flujos: { nombre: 'Flows', para: 'Something that moves from one place to another.' },
-    escenarios: { nombre: 'Settings', para: 'Where the story happens; it stays in the background.' },
+    escenarios: { nombre: 'Locations', para: 'Where the story happens; it stays in the background.' },
     senales: { nombre: 'Markers', para: 'For grouping, marking, or pointing things out.' },
     naturaleza: { nombre: 'Nature', para: 'Living things and nature: plants, animals, the weather.' },
     otros: { nombre: 'Other', para: '' }

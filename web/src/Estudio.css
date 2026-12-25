@@ -161,6 +161,9 @@ body.arrastrando-panel * {
 /* La versión nueva carga detrás de la que se ve, y la reemplaza ya pintada. */
 .monitor > iframe.monitor-nuevo { opacity: 0; pointer-events: none; }
 .monitor-vacio { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; font-size: var(--texto-13); pointer-events: none; }
+/* En una ventana baja el cuadro es diminuto y el texto no cabe: el suyo lo tapa y toma el sitio que sobra a los lados. */
+.monitor:has(> .monitor-vacio) { overflow: visible; }
+.monitor-vacio { inset: -1px -100cqw; margin-inline: auto; width: max(100% + 2px, 100cqw - 200cqh); border: 1px solid var(--line); border-radius: 8px; background: var(--media-bg); }
 .monitor-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 54px; height: 54px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--text); opacity: 0; transition: opacity 0.15s; pointer-events: none; }
 .monitor-play .ico { width: 22px; height: 22px; margin-left: 3px; }
 .monitor:hover .monitor-play { opacity: 1; }
