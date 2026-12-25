@@ -73,6 +73,7 @@ Una escena narrada dura lo que su frase: acortarla es decir menos, y pide otra v
 | `video-politica` | Las imágenes, el titular, los subtítulos | `montaje.json` y `hacer.py` |
 | `video-propio` | Las fotos y los videos, su orden y sus `segundos`, los títulos y pies, las tarjetas, los subtítulos | `plan.json` y `hacer.py` |
 | Historia narrada (`video-reddit`) | Las escenas y su material, los mensajes, las cifras, la tarjeta del hilo, los subtítulos | `escenas.json`, `post.json` y `hacer.py` (en uno de un solo fondo, `material.json`) |
+| `historia-real` | Los nueve tratamientos y sus textos, las fotos, el mapa, las gráficas, los subtítulos | `momentos.json` (lo que dicen, también en `fuentes/investigacion.md`) y `hacer.py` |
 | `video-stickman` | Los personajes, el mundo, la cámara y la entrada de cada plano, los subtítulos | `src/ficha.ts` y los pasos 9 a 11 de su `SKILL.md` |
 | `video-top` | Los puestos y sus titulares, las tarjetas, el material, el karaoke | `top.json` y `hacer.py` |
 

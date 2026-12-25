@@ -912,6 +912,88 @@
     "muestra": "estilos/video-crimen.webp"
   },
   {
+    "id": "historia-real",
+    "title": "Historia real",
+    "description": "El ascenso y la caída de una empresa, una persona o un invento, contados como un documental: mapas, años, documentos, fotos de archivo y cifras, cada dato con su fuente. Largo para YouTube, con capítulos, o corto para redes.",
+    "en": {
+      "title": "True story",
+      "description": "The rise and fall of a company, a person, or an invention, told as a documentary: maps, years, documents, archive photos, and figures, every fact with its source. Long for YouTube, with chapters, or short for social media.",
+      "voz": {
+        "propia": "Auto-generated voice"
+      },
+      "etapas": {
+        "Investigación": {
+          "nombre": "Research"
+        },
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Momentos": {
+          "nombre": "Moments"
+        },
+        "Voz": {
+          "nombre": "Voice"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
+    "skill": "historia-real",
+    "produce": "video",
+    "soloCreador": true,
+    "icon": "reloj",
+    "voz": {
+      "propia": "Voz generada automáticamente"
+    },
+    "lote": {
+      "prefijo": "historia-"
+    },
+    "etapas": [
+      {
+        "nombre": "Investigación",
+        "listo": "fuentes/investigacion.md",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Momentos",
+        "listo": "momentos.json",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Voz",
+        "listo": "fuentes/voz/*.wav",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/historia-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "portada.png",
+        "fase": "entrega"
+      }
+    ]
+  },
+  {
     "id": "video-clips",
     "title": "Clips",
     "soloCreador": true,
