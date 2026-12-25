@@ -27,7 +27,8 @@ export function estaticos(raiz: string) {
   return (req: IncomingMessage, res: ServerResponse) => {
     const ruta = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname)
     let archivo = normalize(join(raiz, ruta))
-    if (!archivo.startsWith(raiz + sep) || !existsSync(archivo) || !statSync(archivo).isFile()) archivo = join(raiz, 'index.html')
+    if (!archivo.startsWith(raiz + sep) || !existsSync(archivo) || !statSync(archivo).isFile())
+      archivo = join(raiz, 'index.html')
     res.writeHead(200, {
       'content-type': TIPOS[extname(archivo).toLowerCase()] ?? 'application/octet-stream',
       'cache-control': archivo.includes(`${sep}assets${sep}`) ? 'max-age=31536000, immutable' : 'no-cache'
