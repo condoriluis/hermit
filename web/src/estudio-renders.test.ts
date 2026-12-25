@@ -12,6 +12,8 @@ import type { AgentEvent, Avance } from '../../shared/types.ts'
  * El hilo de un video abierto, entero (el chat, el estudio, el Editor y su línea de tiempo), en Chromium y con un
  * servidor de mentira: lo que el agente escribe en el chat no dibuja el estudio ni el Editor, y nada de lo que se ve en
  * ellos se queda atrás. Se cuentan dibujos, nunca milisegundos. Sin Chromium se salta, como `paso-actual.test.ts`.
+ *
+ * Al final, el chat abierto encima del Editor (Spec 20.J): de quién es cada tecla, qué se recuerda y a qué se llega.
  */
 const { chromium } = createRequire(import.meta.url)('playwright-core') as typeof import('playwright-core')
 const CHROME = [process.env.HERMIT_CHROME, chromium.executablePath(), chromiumDelSistema(true)].find(
@@ -101,12 +103,22 @@ const HISTORIAL: AgentEvent[] = [
 ]
 const clip = (i: number) => ({ nombre: `esc-0${i}`, ruta: `/p/${i}.mp4`, duracion: 4, mtime: 1, audio: true })
 
-type Caso = { avance: Partial<Avance>; card?: object; session?: object; archivos?: Record<string, unknown> }
+type Caso = {
+  avance: Partial<Avance>
+  card?: object
+  session?: object
+  archivos?: Record<string, unknown>
+  ancho?: number
+  /** Lo que ya había en `localStorage`. */
+  recordado?: Record<string, string>
+}
 async function abrir(caso: Caso) {
   const avance: Avance = { carpeta: '/p', etapas: EN_VIDEO, monitor: { renders: [] }, ...caso.avance }
   const datos = { proyecto: '/p', modo: 'clips', clips: [1, 2, 3].map(clip), estado: { estado: 'listo' }, huella: 'h1' }
   /** Lo que se mandó a guardar. */
   const guardados: { clips: Record<string, { quita: unknown }> }[] = []
+  /** Lo que se le mandó al agente. */
+  const mandados: { text: string; estudio?: { elegido?: { clipId?: string } } }[] = []
   const card = {
     id: 'c',
     title: 'Clips',
@@ -118,7 +130,7 @@ async function abrir(caso: Caso) {
   }
   const meta = { id: 'uno', cardId: 'c', title: 'Mi video', model: 'claude', cwd: '/p', createdAt: 1, updatedAt: 1 }
   const session = { ...meta, running: true, ...caso.session }
-  const p = await (await navegador.newContext({ viewport: { width: 1500, height: 900 } })).newPage()
+  const p = await (await navegador.newContext({ viewport: { width: caso.ancho ?? 1500, height: 900 } })).newPage()
   p.setDefaultTimeout(8000)
   await p.route('**/*', (r) => {
     const url = new URL(r.request().url())
@@ -135,11 +147,18 @@ async function abrir(caso: Caso) {
       return r.fulfill({ json: { huella: `g${guardados.length}` } })
     }
     if (pide('/api/recortes') && !caso.card) return r.fulfill({ json: datos })
+    if (pide('/send')) {
+      mandados.push(r.request().postDataJSON())
+      return r.fulfill({ json: {} })
+    }
     const archivo = caso.archivos?.[url.searchParams.get('ruta') ?? '']
     if (archivo) return r.fulfill({ json: archivo })
     return url.pathname.startsWith('/api/') ? r.fulfill({ status: 404, json: { error: 'no está' } }) : r.abort()
   })
   await p.addInitScript(CONTADOR)
+  await p.addInitScript((r) => {
+    for (const [k, v] of Object.entries(r)) if (localStorage.getItem(k) === null) localStorage.setItem(k, v)
+  }, caso.recordado ?? {})
   await p.goto('http://hermit.test/')
   await p.addScriptTag({ content: js })
   await p.locator('.fase.vista').waitFor()
@@ -156,7 +175,7 @@ async function abrir(caso: Caso) {
     return p.evaluate(() => (window as any).emitir('etapas', 'uno'))
   }
   const contexto = () => p.evaluate(() => (window as any).leerContexto('uno'))
-  return { p, llega, cambiaLaCarpeta, contexto, guardados }
+  return { p, llega, cambiaLaCarpeta, contexto, guardados, mandados, datos }
 }
 
 /** 60 trozos de texto, cada uno pintado antes del siguiente, como llegan. Da lo que se dibujó. */
@@ -358,3 +377,279 @@ test('la línea marca la escena que nombra la herramienta del agente, y al acaba
   await marcada.waitFor({ state: 'detached' })
   await p.context().close()
 })
+
+/** El Editor con sus tres clips, y lo que se mira de él y del chat. */
+async function enElEditor(caso: Partial<Caso> = {}) {
+  const v = await abrir({ avance: {}, ...caso })
+  const { p } = v
+  const clips = p.locator('.pista-escenas .clip')
+  await clips.nth(2).waitFor()
+  await p.waitForLoadState('networkidle')
+  const boton = p.locator('.estudio-toggle-chat[aria-expanded]')
+  const chat = p.locator('.estudio-chat')
+  const campo = chat.locator('[role="textbox"]')
+  const abrirChat = async () => {
+    await boton.click()
+    await campo.waitFor()
+  }
+  const elegir = async (i: number) => {
+    await clips.nth(i).click({ position: { x: 12, y: 12 } })
+    await p.locator('.pista-escenas .clip.elegida').waitFor()
+  }
+  /** El reloj de la vista previa, si está en pausa, cuántos clips hay, si la línea se pega y cuánto mide el Editor. */
+  const editor = () =>
+    p.evaluate(() => {
+      const caja = document.querySelector('.estudio-video-clips')!.getBoundingClientRect()
+      return {
+        reloj: document.querySelector('.transporte-reloj')!.textContent,
+        enPausa: !!document.querySelector('.monitor-play'),
+        clips: document.querySelectorAll('.pista-escenas .clip').length,
+        iman: localStorage.getItem('linea-snap'),
+        ancho: caja.width,
+        alto: caja.height
+      }
+    })
+  return { ...v, clips, boton, chat, campo, abrirChat, elegir, editor }
+}
+const TECLAS_DEL_EDITOR = [
+  'Delete',
+  'Backspace',
+  'Space',
+  's',
+  'ArrowRight',
+  'Shift+ArrowRight',
+  'ArrowLeft',
+  'Control+z',
+  'Control+y',
+  'Control+b',
+  'Control+d'
+]
+
+test('el chat se abre encima del Editor sin cambiarle el ancho, y recuerda su propia elección', { skip }, async () => {
+  const v = await enElEditor()
+  const { p, boton, chat, campo } = v
+  assert.equal(await chat.isVisible(), false, 'empieza cerrado')
+  const antes = await v.editor()
+  await v.abrirChat()
+  assert.equal(await campo.evaluate((e) => e === document.activeElement), true, 'se abre para escribir')
+  const { ancho, alto } = await v.editor()
+  assert.deepEqual([ancho, alto], [antes.ancho, antes.alto])
+  // En otra fase el chat va como siempre, y al volver sigue abierto.
+  await p.locator('.fase', { hasText: 'Guion' }).click()
+  await p.locator('.estudio[data-chat="al-lado"]').waitFor()
+  await p.locator('.fase', { hasText: 'Video' }).click()
+  await p.locator('.estudio[data-chat="encima"]').waitFor()
+  await p.reload()
+  await p.addScriptTag({ content: js })
+  await p.locator('.estudio[data-chat="encima"]').waitFor()
+  await boton.click()
+  await chat.waitFor({ state: 'hidden' })
+  await p.locator('.fase', { hasText: 'Guion' }).click()
+  await p.locator('.estudio[data-chat="al-lado"]').waitFor()
+  await p.locator('.fase', { hasText: 'Video' }).click()
+  await chat.waitFor({ state: 'hidden' })
+  await p.context().close()
+})
+
+test('el chat cerrado en las demás vistas no cambia por abrirlo en el Editor, ni al revés', { skip }, async () => {
+  const v = await enElEditor({ recordado: { 'hermit-estudio-chat-colapsado': 'true' } })
+  const { p, boton, chat } = v
+  await v.abrirChat()
+  await p.locator('.fase', { hasText: 'Guion' }).click()
+  await chat.waitFor({ state: 'hidden' })
+  await boton.click()
+  await chat.waitFor()
+  await boton.click()
+  await p.locator('.fase', { hasText: 'Video' }).click()
+  await p.locator('.estudio[data-chat="encima"]').waitFor()
+  await p.context().close()
+})
+
+test('con el foco en el chat, ninguna tecla es del Editor: ni en el campo ni en un botón suyo', { skip }, async () => {
+  const v = await enElEditor()
+  const { p, campo, chat } = v
+  await v.elegir(1)
+  await v.abrirChat()
+  await p.keyboard.type('hazlo mas cortos')
+  const antes = await v.editor()
+  await p.keyboard.press('Backspace')
+  await p.keyboard.press('Space')
+  assert.equal((await campo.innerText()).replaceAll('\u00a0', ' '), 'hazlo mas corto ')
+  for (const t of TECLAS_DEL_EDITOR) await p.keyboard.press(t)
+  assert.deepEqual(await v.editor(), antes)
+  await chat.locator('button[title="Adjuntar archivos"]').focus()
+  for (const t of TECLAS_DEL_EDITOR.filter((t) => t !== 'Space')) await p.keyboard.press(t)
+  assert.deepEqual(await v.editor(), antes)
+  // El chat tocado en un sitio sin nada que enfocar.
+  await chat.locator('.timeline').click({ position: { x: 5, y: 5 } })
+  for (const t of TECLAS_DEL_EDITOR) await p.keyboard.press(t)
+  assert.deepEqual(await v.editor(), antes)
+  assert.equal(v.guardados.length, 0)
+  await p.context().close()
+})
+
+test('mandar con el botón, o quitar la etiqueta, no le deja las teclas al Editor', { skip }, async () => {
+  const v = await enElEditor()
+  const { p, campo, chat, mandados } = v
+  await v.elegir(1)
+  await v.abrirChat()
+  await p.keyboard.type('hazlo mas corto')
+  await chat.locator('button.send:not(.stop)').click()
+  await p.waitForFunction(() => !document.querySelector('.estudio-chat [role="textbox"]')!.textContent)
+  assert.equal(mandados[0].text, 'hazlo mas corto')
+  assert.equal(mandados[0].estudio?.elegido?.clipId, 'esc-02')
+  await chat.locator('.referencia', { hasText: 'Clip esc-02' }).waitFor()
+  for (const t of TECLAS_DEL_EDITOR) await p.keyboard.press(t)
+  assert.equal(await v.clips.count(), 3)
+  assert.equal((await v.contexto()).elegido?.clipId, 'esc-02')
+  assert.equal(await p.locator('.monitor-play').count(), 1, 'sigue en pausa')
+  await chat.getByLabel('Quitar lo elegido').click()
+  await chat.locator('.referencia').waitFor({ state: 'detached' })
+  assert.equal(await campo.evaluate((e) => e === document.activeElement), true)
+  await p.context().close()
+})
+
+test('un clic en un clip con el chat abierto lo elige, cambia la etiqueta y devuelve las teclas al Editor', {
+  skip
+}, async () => {
+  const v = await enElEditor()
+  const { p, chat, clips } = v
+  await v.elegir(0)
+  await v.abrirChat()
+  await chat.locator('.referencia', { hasText: 'Clip esc-01' }).waitFor()
+  await v.elegir(1)
+  await chat.locator('.referencia', { hasText: 'Clip esc-02' }).waitFor()
+  assert.equal(await chat.isVisible(), true)
+  // El Escape del Editor (soltar un arrastre) no cierra el chat.
+  await p.keyboard.press('Escape')
+  assert.equal(await chat.isVisible(), true)
+  await p.keyboard.press('Delete')
+  await clips.nth(2).waitFor({ state: 'detached' })
+  assert.equal(await chat.isVisible(), true)
+  await p.context().close()
+})
+
+test('la etiqueta dice lo último que se eligió: un clip después de un tramo lo quita', { skip }, async () => {
+  const v = await enElEditor()
+  const { p, chat } = v
+  await v.elegir(0)
+  await v.abrirChat()
+  const regla = (await p.locator('.regla').boundingBox())!
+  await p.keyboard.down('Shift')
+  await p.mouse.move(regla.x + 40, regla.y + 5)
+  await p.mouse.down()
+  await p.mouse.move(regla.x + 160, regla.y + 5, { steps: 4 })
+  await p.mouse.up()
+  await p.keyboard.up('Shift')
+  await chat.locator('.referencia', { hasText: 'Tramo' }).waitFor()
+  await v.elegir(0)
+  await chat.locator('.referencia', { hasText: 'Clip esc-01' }).waitFor()
+  await p.context().close()
+})
+
+test('Escape en el chat lo cierra sin parar al agente, y las teclas vuelven al Editor', { skip }, async () => {
+  const v = await enElEditor()
+  const { p, chat, clips } = v
+  let paradas = 0
+  p.on('request', (r) => void (r.url().endsWith('/stop') && paradas++))
+  await v.elegir(1)
+  for (const cerrar of [() => p.keyboard.press('Escape'), () => v.boton.click()]) {
+    await v.abrirChat()
+    await cerrar()
+    await chat.waitFor({ state: 'hidden' })
+    assert.equal(await p.evaluate(() => document.activeElement === document.body), true)
+  }
+  await p.keyboard.press('Space')
+  await p.locator('.monitor-play').waitFor({ state: 'detached' })
+  await p.keyboard.press('Space')
+  await p.keyboard.press('Delete')
+  await clips.nth(2).waitFor({ state: 'detached' })
+  assert.equal(paradas, 0)
+  await p.context().close()
+})
+
+test('si se entra al Editor mientras escribes, el chat sigue abierto y con el foco', { skip }, async () => {
+  const etapas = [etapa('Guion', 'guion', false), EN_VIDEO[1], EN_VIDEO[2]]
+  const { p, cambiaLaCarpeta } = await abrir({ avance: { etapas } })
+  const campo = p.locator('.estudio-chat [role="textbox"]')
+  await campo.click()
+  await p.keyboard.type('una idea')
+  await cambiaLaCarpeta({ etapas: EN_VIDEO })
+  await p.locator('.estudio[data-chat="encima"]').waitFor()
+  await p.keyboard.type(' mas')
+  assert.equal(await campo.innerText(), 'una idea mas')
+  assert.equal(await p.evaluate(() => localStorage.getItem('hermit-estudio-chat-editor')), null)
+  await p.context().close()
+})
+
+test('con el chat abierto encima, lo que escribe el agente tampoco dibuja el Editor', { skip }, async () => {
+  const v = await enElEditor()
+  await v.abrirChat()
+  await v.p.waitForLoadState('networkidle')
+  assert.deepEqual(delEstudio(await escribe(v.p)), [0, 0, 0])
+  await v.p.context().close()
+})
+
+test('lo que cambia el agente en la línea se ve detrás, con el chat abierto y lo escrito en su sitio', {
+  skip
+}, async () => {
+  const v = await enElEditor()
+  const { p, campo, datos, clips } = v
+  await v.elegir(1)
+  await v.abrirChat()
+  await p.keyboard.type('y ahora')
+  Object.assign(datos, { huella: 'h2', clips: datos.clips.slice(0, 2) })
+  await p.evaluate(() => (window as any).emitir('recortes', { proyecto: '/p', evento: 'timeline', huella: 'h2' }))
+  await clips.nth(2).waitFor({ state: 'detached' })
+  await p.keyboard.type(' otro')
+  assert.equal(await campo.innerText(), 'y ahora otro')
+  await p.context().close()
+})
+
+test('lo que cambió en el turno lleva a su escena sin cerrar el chat abierto en el Editor', { skip }, async () => {
+  const v = await enElEditor()
+  const { p, llega, chat } = v
+  await v.abrirChat()
+  await llega(
+    { t: 'turn_end', at: 9, ok: true },
+    { t: 'cambios', turno: 9, lista: [{ ruta: 'clips/esc-03.mp4', que: 'cambiado' }] }
+  )
+  await chat.locator('.fin-cosa button').click()
+  await p.waitForFunction(() => document.querySelector('.transporte-reloj')!.textContent!.startsWith('0:08'))
+  assert.equal(await chat.isVisible(), true)
+  await p.context().close()
+})
+
+for (const ancho of [900, 1024, 1280, 1440, 1920])
+  test(`a ${ancho} px se llega a todo el Editor con el chat abierto, pasándolo de lado`, { skip }, async () => {
+    const v = await enElEditor({ ancho })
+    const { p, chat } = v
+    await v.abrirChat()
+    const alcanza = (l: ReturnType<Page['locator']>) => l.click({ trial: true, timeout: 3000 })
+    const enSuBorde = async (s: string, derecha: boolean) => {
+      const b = (await p.locator(s).first().boundingBox())!
+      const x = derecha ? b.x + b.width - 6 : b.x + 6
+      return p.evaluate(
+        ([x, y, s]) => !!document.elementFromPoint(x as number, y as number)?.closest(s as string),
+        [x, b.y + 30, s]
+      )
+    }
+    // A la derecha: los Medios y el principio de la línea. Las fases, siempre.
+    await alcanza(p.locator('.fase').last())
+    assert.ok(await enSuBorde('.medios', false))
+    assert.ok(await enSuBorde('.estudio > .linea', false))
+    await p.getByLabel('Pasar el chat a la izquierda').click()
+    assert.equal(await v.campo.evaluate((e) => e === document.activeElement), true, 'se sigue escribiendo')
+    assert.ok(await enSuBorde('.estudio > .linea', true), 'el final de la línea')
+    assert.ok(await enSuBorde('.rec-inspector', true), 'el Inspector')
+    await alcanza(p.locator('.transporte .primary', { hasText: 'Exportar' }))
+    await alcanza(p.locator('.fase').first())
+    // Se estrecha desde el borde que da al Editor, y nunca se sale.
+    const asa = (await p.locator('.estudio-separador-resizer').boundingBox())!
+    await p.mouse.move(asa.x + 4, asa.y + 60)
+    await p.mouse.down()
+    await p.mouse.move(asa.x - 300, asa.y + 60, { steps: 3 })
+    await p.mouse.up()
+    assert.equal((await chat.boundingBox())!.width, 320)
+    await p.context().close()
+  })

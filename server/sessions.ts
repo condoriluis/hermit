@@ -29,7 +29,8 @@ import { startCodex } from './codex.ts'
 import { startOpenCode } from './opencode.ts'
 import { OTROS } from './proveedores.ts'
 import { CambiosDeTurnos } from './cambios-turno.ts'
-import { seTocan } from './carpetas.ts'
+import { type AccionTurno, DeshacerTurnos, MOTIVOS } from './deshacer-turno.ts'
+import { seEscribe, seTocan } from './carpetas.ts'
 import { guardar } from './disco.ts'
 import { skillRef } from './skills.ts'
 import { resumenDelHilo } from './relevo.ts'
@@ -246,6 +247,8 @@ export class Sessions {
 
   /** Qué cambió en la carpeta de cada hilo durante su turno. */
   readonly cambios = new CambiosDeTurnos()
+  /** El último turno de cada hilo, mientras se pueda deshacer. */
+  readonly deshacer = new DeshacerTurnos()
 
   constructor(
     private dir: string,
@@ -766,6 +769,7 @@ export class Sessions {
       throw new Error('El agente sigue trabajando en este hilo. Detenlo antes de eliminarlo.')
     this.cerrar(id)
     this.cambios.olvida(id)
+    this.deshacer.olvida(id)
     this.cerrarRegistro(id)
     borrarArchivos?.()
     this.metas.delete(id)
@@ -1061,29 +1065,58 @@ export class Sessions {
   private mirarCambios(id: string, meta: SessionMeta, event: AgentEvent) {
     // Resumir lo hablado no toca archivos, y no debe cancelar la lista del turno que acaba de terminar.
     if (meta.imagenEstudio || this.compactando.has(id)) return
-    const carpetaDe = (m: SessionMeta) => rutaCarpeta(m) ?? m.cwd
-    const carpeta = carpetaDe(meta)
+    const carpeta = rutaCarpeta(meta) ?? meta.cwd
     if (event.t === 'turn_start' || (event.t === 'background' && event.tasks.length)) this.cambios.trabaja(id, carpeta)
     if (event.t === 'turn_start') {
-      const otros = [...this.metas.values()].filter((m) => m.id !== id && (m.running || m.background?.length))
-      this.cambios.empieza(
-        id,
-        carpeta,
-        otros.some((m) => seTocan(carpeta, carpetaDe(m)))
-      )
+      this.deshacer.olvida(id)
+      this.cambios.empieza(id, carpeta, this.otroEn(id, carpeta))
     }
     if (event.t !== 'turn_end') return
     const fondo = !!meta.background?.length
     void this.cambios.acaba(id, carpeta).then((c) => {
+      if (!c) return
       // Claude avisa a veces de lo que dejó de fondo justo después de cerrar el turno.
-      if (c)
-        this.emit(id, {
-          t: 'cambios',
-          turno: event.at,
-          ...c,
-          ...(fondo || meta.background?.length ? { fondo: true } : {})
-        })
+      const sigue = fondo || meta.background?.length ? { fondo: true } : {}
+      this.emit(
+        id,
+        this.deshacer.acaba(id, carpeta, { t: 'cambios', turno: event.at, ...c.cambios, ...sigue }, c.durante)
+      )
     })
+  }
+
+  /** Si otro hilo trabaja ahora en esa carpeta, en su turno o de fondo. */
+  private otroEn(id: string, carpeta: string): boolean {
+    const otros = [...this.metas.values()].filter((m) => m.id !== id && (m.running || m.background?.length))
+    return otros.some((m) => seTocan(carpeta, rutaCarpeta(m) ?? m.cwd))
+  }
+
+  /**
+   * Deshace el último turno del hilo, o lo rehace (`server/deshacer-turno.ts`); si no se puede, lanza el motivo. El hilo
+   * recibe otra vez los `cambios` de ese turno, con lo que se puede hacer ahora: vale el último.
+   */
+  deshacerTurno(
+    id: string,
+    turno: number,
+    accion: AccionTurno
+  ): { carpeta: string; limpio: Promise<string | undefined> } {
+    const meta = this.metas.get(id)
+    if (!meta) throw new Error('No existe esa sesión')
+    const carpeta = rutaCarpeta(meta) ?? meta.cwd
+    const impide = meta.running
+      ? MOTIVOS.trabajando
+      : this.cambios.mirando(id)
+        ? MOTIVOS.mirando
+        : meta.background?.length
+          ? MOTIVOS.enFondo
+          : this.otroEn(id, carpeta)
+            ? MOTIVOS.otroHilo
+            : seEscribe(carpeta, this.cambios.escribiendo?.() ?? [])
+              ? MOTIVOS.escribiendo
+              : undefined
+    const posterior = this.load(id).some((e) => e.t === 'turn_end' && e.at > turno)
+    const { cambios, limpio } = this.deshacer.hacer(id, turno, accion, { carpeta, impide, posterior })
+    this.emit(id, cambios)
+    return { carpeta, limpio }
   }
 
   /**

@@ -33,6 +33,7 @@ import {
   suyaDe,
   terminados
 } from './carpetas.ts'
+import { guardoPersona } from './deshacer-turno.ts'
 import { edicionValida } from './edicion-manual.ts'
 import type { Espera } from './espera.ts'
 import { servir } from './servir.ts'
@@ -604,6 +605,7 @@ export async function etapasApi(
     // La vista previa ya la tiene: el Inspector se la mandó al monitor al cambiarla. El motor no la hace releer.
     edicionEscrita(folder, texto)
     guardar(destino, texto)
+    guardoPersona(folder)
     // Las frases de subtítulos editadas a mano viven aquí (`subtitulos.frases`): el GET de recortes las fusiona con
     // la declaración, así que se reavisa para que la línea de tiempo y el inspector muestren el contenido nuevo ya.
     avisar({ type: 'recortes', proyecto: folder, evento: 'timeline' })

@@ -50,7 +50,8 @@ const sessions = {
   bloqueoEspera: () => null,
   steer: () => {},
   empezarYa: () => {},
-  setModel: () => {}
+  setModel: () => {},
+  deshacerTurno: () => ({ carpeta: join(APP, 'nota'), limpio: Promise.resolve(undefined) })
 } as unknown as Sessions
 
 const c = {
@@ -58,7 +59,8 @@ const c = {
   ATTACHMENTS: join(APP, 'data', 'attachments'),
   sessions,
   cards: () => CARDS,
-  pedirModelos: () => {}
+  pedirModelos: () => {},
+  broadcast: () => {}
 } as unknown as Contexto
 
 const rutas: Ruta[] = [
@@ -132,6 +134,9 @@ const CLIENTES: [ruta: string, cuerpo: object, status: number][] = [
   ['/api/sessions/hilo-1/send', { text: 'La voz', steer: true, permitirEspera: true }, 200],
   ['/api/sessions/hilo-1/send', { text: 'Sigue', masDeDos: true }, 200],
   ['/api/sessions/hilo-1/empezar', {}, 200],
+  // El fin de un turno: su `turno` y lo que se pide.
+  ['/api/sessions/hilo-1/deshacer-turno', { turno: 5, accion: 'deshacer' }, 200],
+  ['/api/sessions/hilo-1/deshacer-turno', { turno: 5, accion: 'rehacer' }, 200],
   ['/api/sessions/hilo-1/model', MODELO, 200],
   ['/api/sessions/hilo-1/model', { model: 'claude-opus-5-5' }, 200],
   // `TusCambios.tsx`: toda la card o un archivo.
@@ -186,6 +191,8 @@ const MAL: [ruta: string, cuerpo: unknown, campo: string][] = [
   ['/api/sessions/hilo-1/send', { text: 'Mira', images: [1] }, 'images.0'],
   ['/api/sessions/hilo-1/empezar', { masDeDos: 1 }, 'masDeDos'],
   ['/api/sessions/hilo-1/model', { model: 3 }, 'model'],
+  ['/api/sessions/hilo-1/deshacer-turno', { turno: '5', accion: 'deshacer' }, 'turno'],
+  ['/api/sessions/hilo-1/deshacer-turno', { turno: 5, accion: 'borrar' }, 'accion'],
   ['/api/cards/nota/original', { skill: 3, archivo: 'SKILL.md' }, 'skill'],
   ['/api/piezas/adjuntar', { ruta: 3 }, 'ruta'],
   ['/api/trabajo', { ruta: 3 }, 'ruta'],
