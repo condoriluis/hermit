@@ -18,9 +18,10 @@
 .portada-cuerpo.horizontal { grid-template-columns: minmax(0, 1fr); }
 .de-cuadro .portada-cuerpo.horizontal { grid-template-columns: minmax(0, 1fr) minmax(230px, 280px); }
 .portada-columna { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-/* La vista a su proporción real: 9:16 tan alta como quepa, 16:9 a lo ancho. */
-.portada-vista { position: relative; flex: none; height: min(62vh, 560px); aspect-ratio: 9 / 16; overflow: hidden; border-radius: 10px; border: 1px solid var(--line); background: var(--media-bg); }
-.portada-vista.horizontal { height: auto; width: min(100%, calc(48vh * 16 / 9)); align-self: center; aspect-ratio: 16 / 9; }
+/* La vista a su proporción real: 9:16 tan alta como quepa, 16:9 a lo ancho. Centrada: estirada, tomaría el ancho del
+   texto de debajo. */
+.portada-vista { position: relative; flex: none; align-self: center; height: min(62vh, 560px); aspect-ratio: 9 / 16; overflow: hidden; border-radius: 10px; border: 1px solid var(--line); background: var(--media-bg); }
+.portada-vista.horizontal { height: auto; width: min(100%, calc(48vh * 16 / 9)); aspect-ratio: 16 / 9; }
 /* La página de la portada a su tamaño real (1080×1920 o 1280×720), reducida a la vista. El de detrás se arma sin verse. */
 .portada-iframes { position: absolute; inset: 0; overflow: hidden; }
 .portada-iframes iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; transform: scale(var(--escala)); visibility: hidden; pointer-events: none; }
@@ -90,5 +91,5 @@
 
 @container (width < 720px) {
   .portada-cuerpo { grid-template-columns: minmax(0, 1fr); }
-  .portada-vista { height: min(50vh, 420px); align-self: center; }
+  .portada-vista { height: min(50vh, 420px); }
 }
