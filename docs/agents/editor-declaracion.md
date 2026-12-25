@@ -356,7 +356,7 @@ Los que no lo tienen, y por qué:
   sobre lo que hay en ese fondo, y con otro quedaría en el aire.
 - **Video explicativo y Stickman:** las imágenes son texturas y recortes dentro de un mundo 3D, no una capa con su tramo.
 - **Datos animados:** lo que se ve son gráficas dibujadas de una tabla; no hay una foto ni un clip que cambiar.
-- **Los de clips** (Clips y Frutinovela): cada escena es el clip, y ya se cambia entera en el Editor.
+- **Los de clips** (Clips y Novela): cada escena es el clip, y ya se cambia entera en el Editor.
 - **El Diff:** su plantilla la afina el usuario a mano y no se toca desde aquí.
 
 ### Las capas de «Video con tu material» (S-PRO-2)
