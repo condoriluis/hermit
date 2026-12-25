@@ -18,7 +18,9 @@ import { mensaje } from '../shared/errores.ts'
 import type { CambiosTurno } from '../shared/types.ts'
 import { mismaCwd, seTocan } from './carpetas.ts'
 import { aLaPapelera, guardar } from './disco.ts'
+import { falla } from './http.ts'
 import { edicionEscrita } from './motor.ts'
+import { dicho, textos } from './textos/index.ts'
 
 /** Lo que se devuelve, por su ruta en la carpeta del hilo. */
 export const EDICION = ['recortes.json', 'public/edicion.json', 'src/edicion.json']
@@ -43,30 +45,34 @@ export interface Durante {
   hermit: boolean
 }
 
-/** Por qué no se puede, como lo lee la persona. */
+/** Por qué no se puede: la clave de su frase en `server/textos/chat/`, que se dice al contestarla o al guardarla. */
 export const MOTIVOS = {
   // Al acabar el turno:
-  otros: 'Este turno cambió algo más que la edición del video, y eso no se puede deshacer.',
-  persona: 'También guardaste cambios tuyos durante este turno, y deshacerlo se los llevaría.',
-  compartida: 'Otro hilo trabajó en esta carpeta durante el turno, y deshacerlo se llevaría lo suyo.',
-  hermit: 'Durante el turno se renderizaba, exportaba o subtitulaba un video de esta carpeta.',
-  fondo: 'El agente dejó algo trabajando en segundo plano, que pudo seguir cambiando el video.',
-  sinCopia: 'No se pudo leer cómo estaba la edición del video en este turno.',
-  nada: 'La edición del video quedó como estaba: no hay nada que deshacer.',
+  otros: 'turnoOtros',
+  persona: 'turnoPersona',
+  compartida: 'turnoCompartida',
+  hermit: 'turnoHermit',
+  fondo: 'turnoFondo',
+  sinCopia: 'turnoSinCopia',
+  nada: 'turnoNada',
   // Al pedirlo:
-  trabajando: 'El agente está trabajando. Espera a que termine.',
-  mirando: 'Aún se está mirando qué cambió en este turno. Prueba otra vez en un momento.',
-  enFondo: 'El agente sigue trabajando en segundo plano. Espera a que termine.',
-  otroHilo: 'Otro hilo está trabajando en esta carpeta. Espera a que termine.',
-  escribiendo: 'Se está renderizando, exportando o subtitulando un video de esta carpeta. Espera a que termine.',
-  noUltimo: 'Solo se puede deshacer el último turno.',
-  olvidado: 'Hermit se reinició después de este turno y ya no guarda cómo estaba el video antes.',
-  carpeta: 'Este hilo ya trabaja en otra carpeta.',
-  deshecho: 'Este turno ya está deshecho.',
-  sinDeshacer: 'Este turno no está deshecho.',
-  cambio: 'La edición del video cambió después, y seguir se llevaría esos cambios.',
-  sinLeer: 'No se pudo leer la edición del video, y no se tocó nada.'
-}
+  trabajando: 'turnoTrabajando',
+  mirando: 'turnoMirando',
+  enFondo: 'turnoEnFondo',
+  otroHilo: 'turnoOtroHilo',
+  escribiendo: 'turnoEscribiendo',
+  noUltimo: 'turnoNoUltimo',
+  olvidado: 'turnoOlvidado',
+  carpeta: 'turnoCarpeta',
+  deshecho: 'turnoDeshecho',
+  sinDeshacer: 'turnoSinDeshacer',
+  cambio: 'turnoCambio',
+  sinLeer: 'turnoSinLeer'
+} as const
+export type Motivo = (typeof MOTIVOS)[keyof typeof MOTIVOS]
+
+/** Con el estado que contesta su ruta. */
+const noSePuede = (motivo: Motivo) => falla(409, 'chat', motivo)
 
 /* ---------- Dónde guarda la persona ---------- */
 
@@ -87,14 +93,14 @@ export const personaGuardo = (carpeta: string, marca: number) =>
 interface Ultimo {
   carpeta: string
   cambios: CambiosTurno
-  motivo?: string
+  motivo?: Motivo
   copia?: { desde: number; antes: Edicion; despues: Edicion; deshecho: boolean }
 }
 
 const igual = (a: Uint8Array | null | undefined, b: Uint8Array | null | undefined) =>
   a && b ? Buffer.compare(a, b) === 0 : a === b
 
-function motivoDe(d: Durante, fondo?: boolean): string | undefined {
+function motivoDe(d: Durante, fondo?: boolean): Motivo | undefined {
   if (d.otros) return MOTIVOS.otros
   if (d.persona) return MOTIVOS.persona
   if (d.compartida) return MOTIVOS.compartida
@@ -102,6 +108,12 @@ function motivoDe(d: Durante, fondo?: boolean): string | undefined {
   if (fondo) return MOTIVOS.fondo
   if (EDICION.some((r) => d.antes[r] === undefined || d.despues[r] === undefined)) return MOTIVOS.sinCopia
   if (EDICION.every((r) => igual(d.antes[r], d.despues[r]))) return MOTIVOS.nada
+}
+
+/** El motivo como se guarda en el hilo: su frase de ahora y su `clave`, con la que se dice en otro idioma. */
+function porQue(motivo: Motivo) {
+  const { texto, ...suyo } = dicho('chat', motivo)
+  return { motivo: texto, ...suyo }
 }
 
 export class DeshacerTurnos {
@@ -128,7 +140,7 @@ export class DeshacerTurnos {
     const u: Ultimo = {
       carpeta,
       cambios:
-        motivo === MOTIVOS.nada ? cambios : { ...cambios, deshacer: motivo ? { motivo } : { accion: 'deshacer' } },
+        motivo === MOTIVOS.nada ? cambios : { ...cambios, deshacer: motivo ? porQue(motivo) : { accion: 'deshacer' } },
       ...(motivo ? { motivo } : { copia: { desde, antes, despues, deshecho: false } })
     }
     this.ultimos.set(id, u)
@@ -145,20 +157,20 @@ export class DeshacerTurnos {
     id: string,
     turno: number,
     accion: AccionTurno,
-    ahora: { carpeta: string; impide?: string; posterior: boolean }
+    ahora: { carpeta: string; impide?: Motivo; posterior: boolean }
   ): { cambios: CambiosTurno; limpio: Promise<string | undefined> } {
-    if (ahora.impide) throw new Error(ahora.impide)
+    if (ahora.impide) throw noSePuede(ahora.impide)
     const u = this.ultimos.get(id)
-    if (u?.cambios.turno !== turno) throw new Error(ahora.posterior ? MOTIVOS.noUltimo : MOTIVOS.olvidado)
+    if (u?.cambios.turno !== turno) throw noSePuede(ahora.posterior ? MOTIVOS.noUltimo : MOTIVOS.olvidado)
     const { copia, carpeta } = u
-    if (!copia) throw new Error(u.motivo)
+    if (!copia) throw noSePuede(u.motivo ?? MOTIVOS.sinCopia)
     if (copia.deshecho !== (accion === 'rehacer'))
-      throw new Error(copia.deshecho ? MOTIVOS.deshecho : MOTIVOS.sinDeshacer)
-    if (!mismaCwd(carpeta, ahora.carpeta)) throw new Error(MOTIVOS.carpeta)
+      throw noSePuede(copia.deshecho ? MOTIVOS.deshecho : MOTIVOS.sinDeshacer)
+    if (!mismaCwd(carpeta, ahora.carpeta)) throw noSePuede(MOTIVOS.carpeta)
     const [desde, hacia] = copia.deshecho ? [copia.antes, copia.despues] : [copia.despues, copia.antes]
     const disco = EDICION.map((r) => leer(carpeta, r))
-    if (disco.includes(undefined)) throw new Error(MOTIVOS.sinLeer)
-    if (EDICION.some((r, i) => !igual(disco[i], desde[r]))) throw new Error(MOTIVOS.cambio)
+    if (disco.includes(undefined)) throw noSePuede(MOTIVOS.sinLeer)
+    if (EDICION.some((r, i) => !igual(disco[i], desde[r]))) throw noSePuede(MOTIVOS.cambio)
     const archivos = EDICION.filter((r) => !igual(desde[r], hacia[r]))
     const apartado = cambiarPor(carpeta, archivos, desde, hacia)
     copia.deshecho = !copia.deshecho
@@ -178,8 +190,7 @@ export class DeshacerTurnos {
     } catch (error) {
       console.error(`papelera: ${mensaje(error)}`)
     }
-    if (quedan.length)
-      return `Lo que sobraba no se pudo mandar a la Papelera: se quedó en revision/${basename(apartado)}.`
+    if (quedan.length) return textos('chat').turnoSobra(`revision/${basename(apartado)}`)
     // Solo se van vacías.
     for (const c of [...new Set(rutas.map((r) => dirname(r))), apartado])
       try {
@@ -243,11 +254,9 @@ function cambiarPor(carpeta: string, archivos: string[], desde: Edicion, hacia: 
     })
     // Lo apartado ya volvió a su sitio, salvo que algo quedara a medias.
     if (apartado && !aMedias.length) rmSync(apartado, { recursive: true, force: true })
-    throw new Error(
-      aMedias.length
-        ? `No se pudo escribir la edición del video, y ${aMedias.join(' y ')} quedó a medias: ${mensaje(error)}`
-        : `No se pudo escribir la edición del video, y quedó como estaba: ${mensaje(error)}`
-    )
+    throw aMedias.length
+      ? falla(409, 'chat', 'turnoAMedias', aMedias, mensaje(error))
+      : falla(409, 'chat', 'turnoSinEscribir', mensaje(error))
   }
 }
 
@@ -264,6 +273,7 @@ function apuntar(
   archivos: string[]
 ): string | undefined {
   const registro = join(carpeta, 'revision', 'acciones.jsonl')
+  // En español siempre: el registro lo lee el agente.
   const detalle = `La persona ${accion === 'deshacer' ? 'deshizo' : 'rehízo'} lo que el turno cambió en ${archivos.join(' y ')}.`
   try {
     mkdirSync(dirname(registro), { recursive: true })
@@ -283,6 +293,6 @@ function apuntar(
     const aMedias = !/(^|\n)$/.test(hay)
     appendFileSync(registro, `${aMedias ? '\n' : ''}${JSON.stringify(renglon)}\n`)
   } catch (error) {
-    return `No se pudo apuntar en revision/acciones.jsonl: ${mensaje(error)}`
+    return textos('chat').turnoSinApuntar(mensaje(error))
   }
 }
