@@ -1,5 +1,5 @@
 import { arrancarIdioma, idiomaGuardado } from '../server/idioma.ts'
-import { ponerIdioma } from '../shared/idioma.ts'
+import { esIdioma, ponerIdioma } from '../shared/idioma.ts'
 import { diccionarios, type Textos } from '../shared/textos/diccionarios.ts'
 
 /** Los textos de Electron (menús, diálogos, clic derecho), en los dos idiomas. Se leen con `textos('electron')`, al usarlos. */
@@ -166,7 +166,7 @@ export function seguirIdioma(app: string, o: { usada: boolean; sistema: string }
   arrancarIdioma(app, o)
   const reloj = setInterval(() => {
     const i = idiomaGuardado(app)
-    if (i && i !== 'roto') ponerIdioma(i)
+    if (esIdioma(i)) ponerIdioma(i)
   }, vuelta).unref()
   return () => clearInterval(reloj)
 }

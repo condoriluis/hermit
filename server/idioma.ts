@@ -6,7 +6,7 @@
 import { lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { mensaje } from '../shared/errores.ts'
-import { type Idioma, idioma, idiomaInicial, langDe, ponerIdioma } from '../shared/idioma.ts'
+import { esIdioma, type Idioma, idioma, idiomaInicial, langDe, ponerIdioma } from '../shared/idioma.ts'
 import { IDIOMAS_A_ELEGIR } from '../shared/idiomas-a-elegir.ts'
 import { guardar } from './disco.ts'
 
@@ -14,12 +14,16 @@ const archivo = (app: string) => join(app, 'data', 'idioma.json')
 const seElige = (x: unknown) => IDIOMAS_A_ELEGIR.find((i) => i === x)
 const codigo = (e: unknown) => (e as NodeJS.ErrnoException).code
 
-/** El guardado. `undefined` si no hay ninguno; `roto` si hay algo que no se entiende o no se puede elegir. */
-export function idiomaGuardado(app: string): Idioma | 'roto' | undefined {
+/**
+ * El guardado. `undefined` si no hay ninguno; `roto` si dice algo que no se entiende o no se puede elegir; `ilegible` si
+ * está y no se deja leer (otro programa lo tiene abierto): puede decir uno bueno.
+ */
+export function idiomaGuardado(app: string): Idioma | 'roto' | 'ilegible' | undefined {
   try {
     return seElige(JSON.parse(readFileSync(archivo(app), 'utf8'))?.idioma) ?? 'roto'
   } catch (e) {
-    return codigo(e) === 'ENOENT' ? undefined : 'roto'
+    if (e instanceof SyntaxError) return 'roto'
+    return codigo(e) === 'ENOENT' ? undefined : 'ilegible'
   }
 }
 
@@ -59,10 +63,12 @@ export function decididoPorLaVentana(): Idioma | undefined {
  */
 export function arrancarIdioma(app: string, o: { usada?: boolean; sistema?: string; decidido?: Idioma } = {}): void {
   const guardado = idiomaGuardado(app)
-  if (guardado && guardado !== 'roto') return ponerIdioma(guardado)
-  const usada = guardado === 'roto' || (o.usada ?? yaSeUsaba(app))
+  if (esIdioma(guardado)) return ponerIdioma(guardado)
+  const usada = !!guardado || (o.usada ?? yaSeUsaba(app))
   const i = (!guardado && o.decidido) || idiomaInicial({ usada, sistema: o.sistema ?? delSistema() })
   ponerIdioma(i)
+  // El que no se dejó leer no se pisa: la próxima vez puede leerse.
+  if (guardado === 'ilegible') return
   try {
     cambiarIdioma(app, i)
   } catch (e) {

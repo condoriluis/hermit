@@ -98,13 +98,19 @@ test('un `idioma.json` roto o de otra versión no impide arrancar, y va en espa�
 })
 
 test('en duda, español: una carpeta de datos que no se puede leer', (t) => {
+  const avisos = t.mock.method(console, 'error', () => {})
   const { raiz } = app(t)
   writeFileSync(join(raiz, 'data'), 'un archivo donde va la carpeta: ni se lee ni se escribe')
-  const avisos = t.mock.method(console, 'error', () => {})
   ponerIdioma('en')
   arrancarIdioma(raiz, { sistema: 'en-US' })
   assert.equal(idioma(), 'es-419')
-  assert.equal(avisos.mock.callCount(), 1)
+
+  // Un `idioma.json` que está y no se deja leer no se pisa: puede decir el que se eligió.
+  const ilegible = conDatos(t, 'data/idioma.json/').raiz
+  ponerIdioma('en')
+  arrancarIdioma(ilegible, { sistema: 'en-US' })
+  assert.equal(idioma(), 'es-419')
+  assert.equal(avisos.mock.callCount(), 0, 'ni se intenta')
 
   // Un enlace a un disco que no está: la carpeta parece faltar.
   const otra = app(t).raiz
