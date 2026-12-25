@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { type Browser, chromium, type Page } from 'playwright-core'
 import { chromiumDelSistema } from '../../server/chromium.ts'
+import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
  * Imágenes en una ventana pequeña: «Deshacer» queda a mano encima del visor y de los diálogos sin tapar sus botones, y
@@ -42,7 +43,7 @@ async function dibujar(ancho: number, alto: number, html: string) {
   await pagina.setContent(`<style>${css}</style>${html}`)
 }
 /** Falla si el ratón no llega a lo que nombra `selector`: lo prueba Playwright sin pulsar. */
-const alcanzar = (selector: string) => pagina.locator(selector).click({ trial: true, timeout: 5_000 })
+const alcanzar = (selector: string) => pagina.locator(selector).click({ trial: true, timeout: ESPERA })
 
 const AVISO = `<div id="root"><fieldset class="aviso-deshacer"><span class="aviso-deshacer-texto">Imagen borrada</span>
   <button class="aviso-deshacer-boton">Deshacer <kbd>Ctrl Z</kbd></button><button class="aviso-deshacer-cerrar">×</button></fieldset></div>`
