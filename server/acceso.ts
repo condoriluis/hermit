@@ -62,12 +62,17 @@ export function llaveEnUso(p: Proveedor) {
  */
 export function entornoSinLlaves(): NodeJS.ProcessEnv {
   const env = { ...process.env }
-  for (const p of ['claude', 'codex'] as const) if (llaveEnUso(p) && env[ENTORNO[p]] === llaveEnUso(p)) delete env[ENTORNO[p]]
+  for (const p of ['claude', 'codex'] as const)
+    if (llaveEnUso(p) && env[ENTORNO[p]] === llaveEnUso(p)) delete env[ENTORNO[p]]
   return env
 }
 
 /** Las llaves que se le pueden prestar a un agente, con la variable donde Pi (y casi todos) las busca. */
-const PRESTABLES = { claude: ['Claude', 'ANTHROPIC_API_KEY'], codex: ['ChatGPT', 'OPENAI_API_KEY'], deepseek: ['DeepSeek', 'DEEPSEEK_API_KEY'] } as const
+const PRESTABLES = {
+  claude: ['Claude', 'ANTHROPIC_API_KEY'],
+  codex: ['ChatGPT', 'OPENAI_API_KEY'],
+  deepseek: ['DeepSeek', 'DEEPSEEK_API_KEY']
+} as const
 
 /** Las llaves que elegiste prestarle en Opciones (`prestarLlaves`): van todas las guardadas, se pague o no con ellas en su agente. */
 export function llavesPrestadas(p: Proveedor) {
@@ -125,7 +130,11 @@ export function llaveDe(p: Proveedor): LlaveAgente | undefined {
 }
 
 /** Cómo se dice la cuenta cuando se paga con la llave. */
-export const conLlave = (p: Proveedor) => ({ conectada: true, quien: `Llave de API …${datos[p]!.llave!.slice(-4)}`, llave: llaveDe(p) })
+export const conLlave = (p: Proveedor) => ({
+  conectada: true,
+  quien: `Llave de API …${datos[p]!.llave!.slice(-4)}`,
+  llave: llaveDe(p)
+})
 
 /**
  * Lo que el app-server de Codex necesita para trabajar con la llave, o nada si va con la cuenta de ChatGPT. Con `guardada`,
@@ -139,7 +148,14 @@ export function codexConLlave(guardada = false) {
     env: { [CODEX_ENV]: llave },
     config: {
       model_provider: CODEX_API,
-      model_providers: { [CODEX_API]: { name: 'OpenAI', base_url: 'https://api.openai.com/v1', env_key: CODEX_ENV, wire_api: 'responses' } }
+      model_providers: {
+        [CODEX_API]: {
+          name: 'OpenAI',
+          base_url: 'https://api.openai.com/v1',
+          env_key: CODEX_ENV,
+          wire_api: 'responses'
+        }
+      }
     }
   }
 }
@@ -163,13 +179,20 @@ export async function cambiarAcceso(p: Proveedor, api: boolean, llave?: string |
 async function probar(p: Proveedor, llave: string) {
   const res =
     p === 'claude'
-      ? await fetch('https://api.anthropic.com/v1/models', { headers: { 'x-api-key': llave, 'anthropic-version': '2023-06-01' } })
+      ? await fetch('https://api.anthropic.com/v1/models', {
+          headers: { 'x-api-key': llave, 'anthropic-version': '2023-06-01' }
+        })
       : p === 'gemini'
-        ? await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': llave } })
-        : await fetch(p === 'deepseek' ? 'https://api.deepseek.com/models' : 'https://api.openai.com/v1/models', { headers: { authorization: `Bearer ${llave}` } })
+        ? await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', {
+            headers: { 'x-goog-api-key': llave }
+          })
+        : await fetch(p === 'deepseek' ? 'https://api.deepseek.com/models' : 'https://api.openai.com/v1/models', {
+            headers: { authorization: `Bearer ${llave}` }
+          })
   if (res.ok) return
   const marca = p === 'claude' ? 'Anthropic' : p === 'deepseek' ? 'DeepSeek' : p === 'gemini' ? 'Google' : 'OpenAI'
   // Google contesta 400 a una llave que no vale.
-  if (res.status === 401 || res.status === 403 || (p === 'gemini' && res.status === 400)) throw new Error(`${marca} no aceptó esa llave. Revísala y vuelve a pegarla.`)
+  if (res.status === 401 || res.status === 403 || (p === 'gemini' && res.status === 400))
+    throw new Error(`${marca} no aceptó esa llave. Revísala y vuelve a pegarla.`)
   throw new Error(`${marca} respondió ${res.status}. Vuelve a intentarlo en un momento.`)
 }

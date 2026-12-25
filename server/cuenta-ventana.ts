@@ -50,7 +50,8 @@ export function cuentaConVentana(
         })
         .then(
           async () => {
-            if (!(await o.estado().catch(() => ({ conectada: false }))).conectada) fallo = 'No se terminó de iniciar sesión. Vuelve a intentarlo.'
+            if (!(await o.estado().catch(() => ({ conectada: false }))).conectada)
+              fallo = 'No se terminó de iniciar sesión. Vuelve a intentarlo.'
           },
           (e: Error) => (fallo = e.message)
         )
@@ -60,20 +61,30 @@ export function cuentaConVentana(
   }
 
   /** Cierra la sesión con el comando del agente, que borra sus credenciales, y mira cómo quedó. */
-  const salir = o.salir && (async () => {
-    const exe = rutaAgente(p)
-    if (exe) {
-      const [command, ...args] = o.salir!(exe).command
-      await new Promise<void>((ok) => execFile(command, args, { timeout: 30_000, windowsHide: true, env: { ...entornoSinLlaves(), ...o.salir!(exe).env } }, () => ok()))
-    }
-    conocida = null
-    return cuenta(true)
-  })
+  const salir =
+    o.salir &&
+    (async () => {
+      const exe = rutaAgente(p)
+      if (exe) {
+        const [command, ...args] = o.salir!(exe).command
+        await new Promise<void>((ok) =>
+          execFile(
+            command,
+            args,
+            { timeout: 30_000, windowsHide: true, env: { ...entornoSinLlaves(), ...o.salir!(exe).env } },
+            () => ok()
+          )
+        )
+      }
+      conocida = null
+      return cuenta(true)
+    })
 
   return {
     cuenta,
     conectar,
     ...(salir ? { salir } : {}),
-    conectando: () => (login ? `Se está conectando la cuenta de ${NOMBRE_AGENTE[p]}. Termina de autorizarla primero.` : null)
+    conectando: () =>
+      login ? `Se está conectando la cuenta de ${NOMBRE_AGENTE[p]}. Termina de autorizarla primero.` : null
   }
 }

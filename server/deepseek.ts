@@ -63,12 +63,22 @@ export function tarifaDeepSeek(cuando = new Date()) {
  * Lo que cuesta en hora valle lo que Claude Code cuenta por modelo (`modelUsage`, con el `[1m]` que le pone Hermit). La
  * escritura en caché DeepSeek la cobra como entrada sin caché. Un modelo sin precio conocido no suma.
  */
-export function dolaresDeepSeek(modelos: Record<string, { inputTokens: number; outputTokens: number; cacheReadInputTokens: number; cacheCreationInputTokens: number }>): number {
+export function dolaresDeepSeek(
+  modelos: Record<
+    string,
+    { inputTokens: number; outputTokens: number; cacheReadInputTokens: number; cacheCreationInputTokens: number }
+  >
+): number {
   let total = 0
   for (const [modelo, u] of Object.entries(modelos)) {
     // Los nombres viejos (`deepseek-v4-flash`) los cobra al precio de Flash.
     const precio = PRECIOS[modelo.replace(/\[1m\]$/, '').replace(/^deepseek-v4-flash.*/, 'deepseek-flash')]
-    if (precio) total += ((u.cacheReadInputTokens ?? 0) * precio[0] + ((u.inputTokens ?? 0) + (u.cacheCreationInputTokens ?? 0)) * precio[1] + (u.outputTokens ?? 0) * precio[2]) / 1e6
+    if (precio)
+      total +=
+        ((u.cacheReadInputTokens ?? 0) * precio[0] +
+          ((u.inputTokens ?? 0) + (u.cacheCreationInputTokens ?? 0)) * precio[1] +
+          (u.outputTokens ?? 0) * precio[2]) /
+        1e6
   }
   return total
 }
@@ -103,7 +113,12 @@ export async function cuentaDeepSeek(): Promise<CuentaClaude> {
   const llave = llaveGuardada('deepseek')
   if (!llave) return { conectada: false }
   const saldo = await saldoDeepSeek(llave).catch(() => undefined)
-  return { conectada: true, quien: `Llave de API …${llave.slice(-4)}${saldo ? ` · saldo ${saldo}` : ''}`, llave: llaveDe('deepseek'), uso: SALDO_DEEPSEEK }
+  return {
+    conectada: true,
+    quien: `Llave de API …${llave.slice(-4)}${saldo ? ` · saldo ${saldo}` : ''}`,
+    llave: llaveDe('deepseek'),
+    uso: SALDO_DEEPSEEK
+  }
 }
 
 /** «12.40 USD», o el de la primera moneda si hay varias. Sin saldo, DeepSeek responde 402 a cada mensaje. */

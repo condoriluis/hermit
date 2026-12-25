@@ -15,34 +15,57 @@ function preparar(resume?: string, precio: Parameters<typeof startCodex>[2] = ()
   let turno = 0
   let fallo: string | undefined
   const llaves: unknown[] = []
-  const run = startCodex({
-    cwd: process.cwd(), model: 'codex:gpt-prueba', effort: 'high', resume, conLlave: false,
-    onEvent: (e) => events.push(e), onProviderSession: (id) => sesiones.push(id)
-  }, (n, e, _config, llave) => {
-    notify = n
-    exit = e
-    llaves.push(llave)
-    return {
-      ready: Promise.resolve(),
-      async request<T>(method: string, params: unknown = {}): Promise<T> {
-        const p = params as Record<string, unknown>
-        pedidos.push({ method, params: p })
-        if (fallo === method) throw new Error('Falló la petición')
-        let result: unknown = {}
-        if (method === 'account/read') result = { account: cuenta ? { type: cuenta } : null }
-        if (method === 'thread/start' || method === 'thread/resume') result = { thread: { id: 'hilo' } }
-        if (method === 'turn/start') {
-          const turn = { id: `turno-${++turno}`, status: 'inProgress' }
-          notify('turn/started', { threadId: 'hilo', turn })
-          result = { turn }
+  const run = startCodex(
+    {
+      cwd: process.cwd(),
+      model: 'codex:gpt-prueba',
+      effort: 'high',
+      resume,
+      conLlave: false,
+      onEvent: (e) => events.push(e),
+      onProviderSession: (id) => sesiones.push(id)
+    },
+    (n, e, _config, llave) => {
+      notify = n
+      exit = e
+      llaves.push(llave)
+      return {
+        ready: Promise.resolve(),
+        async request<T>(method: string, params: unknown = {}): Promise<T> {
+          const p = params as Record<string, unknown>
+          pedidos.push({ method, params: p })
+          if (fallo === method) throw new Error('Falló la petición')
+          let result: unknown = {}
+          if (method === 'account/read') result = { account: cuenta ? { type: cuenta } : null }
+          if (method === 'thread/start' || method === 'thread/resume') result = { thread: { id: 'hilo' } }
+          if (method === 'turn/start') {
+            const turn = { id: `turno-${++turno}`, status: 'inProgress' }
+            notify('turn/started', { threadId: 'hilo', turn })
+            result = { turn }
+          }
+          if (method === 'turn/interrupt')
+            notify('turn/completed', { threadId: 'hilo', turn: { id: `turno-${turno}`, status: 'interrupted' } })
+          return result as T
+        },
+        close() {
+          exit()
         }
-        if (method === 'turn/interrupt') notify('turn/completed', { threadId: 'hilo', turn: { id: `turno-${turno}`, status: 'interrupted' } })
-        return result as T
-      },
-      close() { exit() }
+      }
+    },
+    precio
+  )
+  return {
+    run,
+    events,
+    pedidos,
+    sesiones,
+    llaves,
+    notify: (method: string, params: unknown) => notify(method, params),
+    caer: () => exit(new Error('Se cayó Codex')),
+    fallar: (method: string) => {
+      fallo = method
     }
-  }, precio)
-  return { run, events, pedidos, sesiones, llaves, notify: (method: string, params: unknown) => notify(method, params), caer: () => exit(new Error('Se cayó Codex')), fallar: (method: string) => { fallo = method } }
+  }
 }
 
 test('retoma el id de Codex y envía modelo, esfuerzo e imágenes al proveedor correcto', async () => {
@@ -80,7 +103,13 @@ test('texto por trozos y mensaje completo no duplican la respuesta; cada turno t
   h.notify('item/agentMessage/delta', { threadId: 'hilo', turnId: 'turno-1', itemId: 'a', delta: 'Ho' })
   h.notify('item/completed', { threadId: 'hilo', item: { id: 'a', type: 'agentMessage', text: 'Hola' } })
   h.notify('turn/completed', { threadId: 'hilo', turn: { id: 'turno-1', status: 'completed' } })
-  assert.equal(h.events.filter((e) => e.t === 'text').map((e) => e.delta).join(''), 'Hola')
+  assert.equal(
+    h.events
+      .filter((e) => e.t === 'text')
+      .map((e) => e.delta)
+      .join(''),
+    'Hola'
+  )
   h.run.send('Otra')
   await setImmediate()
   h.notify('item/completed', { threadId: 'hilo', item: { id: 'a', type: 'agentMessage', text: 'Segunda' } })
@@ -110,7 +139,10 @@ test('Detener termina una sola vez y los errores de la API cierran el turno', as
   h.run.send('Trabaja')
   await setImmediate()
   await h.run.interrupt()
-  assert.deepEqual(h.events.filter((e) => e.t === 'turn_end').map((e) => [e.ok, e.error]), [[false, 'lo detuviste']])
+  assert.deepEqual(
+    h.events.filter((e) => e.t === 'turn_end').map((e) => [e.ok, e.error]),
+    [[false, 'lo detuviste']]
+  )
   h.fallar('turn/start')
   h.run.send('Otra')
   await setImmediate()
@@ -134,8 +166,17 @@ test('rechazar un mensaje durante el turno no marca como detenido al agente que 
 
 test('la salida de comandos se acumula y el uso de tokens cuenta solo el turno', async () => {
   const h = preparar()
-  const uso = (inputTokens: number, outputTokens: number, cachedInputTokens: number) => ({ inputTokens, outputTokens, cachedInputTokens, totalTokens: inputTokens + outputTokens })
-  const medir = (total: ReturnType<typeof uso>) => h.notify('thread/tokenUsage/updated', { threadId: 'hilo', tokenUsage: { total, last: total, modelContextWindow: 1000 } })
+  const uso = (inputTokens: number, outputTokens: number, cachedInputTokens: number) => ({
+    inputTokens,
+    outputTokens,
+    cachedInputTokens,
+    totalTokens: inputTokens + outputTokens
+  })
+  const medir = (total: ReturnType<typeof uso>) =>
+    h.notify('thread/tokenUsage/updated', {
+      threadId: 'hilo',
+      tokenUsage: { total, last: total, modelContextWindow: 1000 }
+    })
   h.run.send('Prueba')
   await setImmediate()
   h.notify('item/started', { threadId: 'hilo', item: { id: 'c', type: 'commandExecution', command: 'dir' } })
@@ -143,7 +184,10 @@ test('la salida de comandos se acumula y el uso de tokens cuenta solo el turno',
   h.notify('item/commandExecution/outputDelta', { threadId: 'hilo', itemId: 'c', delta: 'dos\n' })
   const salida = buildTimeline(h.events).find((i) => i.kind === 'tool')
   assert.equal(salida?.kind === 'tool' && salida.output, 'uno\ndos\n')
-  assert.deepEqual(h.events.filter((e) => e.t === 'tool_update').map((e) => e.delta), ['uno\n', 'dos\n'])
+  assert.deepEqual(
+    h.events.filter((e) => e.t === 'tool_update').map((e) => e.delta),
+    ['uno\n', 'dos\n']
+  )
   h.notify('item/completed', { threadId: 'hilo', item: { id: 'c', type: 'commandExecution' } })
   assert.equal(h.events.filter((e) => e.t === 'tool_update').at(-1)!.output, 'uno\ndos\n')
   medir(uso(100, 20, 40))
@@ -163,19 +207,38 @@ test('el costo del turno suma cada petición a precio de la API, con la tarifa d
     pedidas.push([modelo, uso.input + uso.cacheRead + uso.output, leidos])
     return (uso.input + uso.cacheRead + uso.output) * (leidos > 1000 ? 10 : 1)
   })
-  const medir = (inputTokens: number, outputTokens: number, ultima: number) => h.notify('thread/tokenUsage/updated', { threadId: 'hilo', tokenUsage: { total: { inputTokens, outputTokens, cachedInputTokens: 0, totalTokens: 0 }, last: { inputTokens: ultima, outputTokens: 0, cachedInputTokens: 0, totalTokens: 0 }, modelContextWindow: null } })
+  const medir = (inputTokens: number, outputTokens: number, ultima: number) =>
+    h.notify('thread/tokenUsage/updated', {
+      threadId: 'hilo',
+      tokenUsage: {
+        total: { inputTokens, outputTokens, cachedInputTokens: 0, totalTokens: 0 },
+        last: { inputTokens: ultima, outputTokens: 0, cachedInputTokens: 0, totalTokens: 0 },
+        modelContextWindow: null
+      }
+    })
   h.run.send('Prueba')
   await setImmediate()
   medir(100, 10, 100)
   medir(1500, 20, 1400)
   h.notify('turn/completed', { threadId: 'hilo', turn: { id: 'turno-1', status: 'completed' } })
-  assert.deepEqual(pedidas, [['gpt-prueba', 110, 100], ['gpt-prueba', 1410, 1400]])
+  assert.deepEqual(pedidas, [
+    ['gpt-prueba', 110, 100],
+    ['gpt-prueba', 1410, 1400]
+  ])
   assert.equal(h.events.filter((e) => e.t === 'turn_end').at(-1)!.costUsd, 110 + 14100)
   h.run.close()
 })
 
 test('sin precio del modelo, o sin saber desde dónde contó, el turno va sin costo', async () => {
-  const medir = (h: ReturnType<typeof preparar>, inputTokens: number) => h.notify('thread/tokenUsage/updated', { threadId: 'hilo', tokenUsage: { total: { inputTokens, outputTokens: 0, cachedInputTokens: 0, totalTokens: 0 }, last: { inputTokens, outputTokens: 0, cachedInputTokens: 0, totalTokens: 0 }, modelContextWindow: null } })
+  const medir = (h: ReturnType<typeof preparar>, inputTokens: number) =>
+    h.notify('thread/tokenUsage/updated', {
+      threadId: 'hilo',
+      tokenUsage: {
+        total: { inputTokens, outputTokens: 0, cachedInputTokens: 0, totalTokens: 0 },
+        last: { inputTokens, outputTokens: 0, cachedInputTokens: 0, totalTokens: 0 },
+        modelContextWindow: null
+      }
+    })
   const sinPrecio = preparar()
   sinPrecio.run.send('Prueba')
   await setImmediate()
@@ -207,14 +270,26 @@ test('compactar usa el comando nativo, espera su fin y muestra el contexto medid
   h.run.compact!()
   await setImmediate()
   assert.deepEqual(h.pedidos.find((p) => p.method === 'thread/compact/start')?.params, { threadId: 'hilo' })
-  assert.equal(h.pedidos.some((p) => p.method === 'turn/start' || p.method === 'turn/steer'), false)
-  assert.equal(h.events.some((e) => e.t === 'turn_end'), false)
+  assert.equal(
+    h.pedidos.some((p) => p.method === 'turn/start' || p.method === 'turn/steer'),
+    false
+  )
+  assert.equal(
+    h.events.some((e) => e.t === 'turn_end'),
+    false
+  )
   h.notify('turn/started', { threadId: 'hilo', turn: { id: 'compactar-1', status: 'inProgress' } })
   h.notify('item/completed', { threadId: 'hilo', item: { id: 'c', type: 'contextCompaction' } })
   const uso = { inputTokens: 100, outputTokens: 10, cachedInputTokens: 0, totalTokens: 110 }
-  h.notify('thread/tokenUsage/updated', { threadId: 'hilo', tokenUsage: { total: uso, last: uso, modelContextWindow: 1000 } })
+  h.notify('thread/tokenUsage/updated', {
+    threadId: 'hilo',
+    tokenUsage: { total: uso, last: uso, modelContextWindow: 1000 }
+  })
   h.notify('turn/completed', { threadId: 'hilo', turn: { id: 'compactar-1', status: 'completed' } })
-  assert.deepEqual(h.events.find((e) => e.t === 'context'), { t: 'context', used: 110, max: 1000 })
+  assert.deepEqual(
+    h.events.find((e) => e.t === 'context'),
+    { t: 'context', used: 110, max: 1000 }
+  )
   assert.equal(h.events.filter((e) => e.t === 'turn_end').length, 1)
   assert.equal(h.events.find((e) => e.t === 'turn_end')!.ok, true)
   h.run.send('Seguimos')
@@ -229,7 +304,10 @@ test('un fallo al compactar cierra la operación sin afirmar que se resumió', a
   h.run.compact!()
   await setImmediate()
   assert.equal(h.events.find((e) => e.t === 'turn_end')!.ok, false)
-  assert.equal(h.events.some((e) => e.t === 'info' && e.text.includes('resumió')), false)
+  assert.equal(
+    h.events.some((e) => e.t === 'info' && e.text.includes('resumió')),
+    false
+  )
   h.run.close()
 })
 
@@ -237,18 +315,36 @@ test('la fila de los subagentes sabe cuándo empezaron y cómo acabó el último
   const h = preparar()
   h.run.send('Prueba')
   await setImmediate()
-  const lanza = { id: 'a', type: 'collabAgentToolCall', tool: 'spawnAgent', prompt: 'Revisar material', agentsStates: { uno: { status: 'running' }, dos: { status: 'pendingInit' } } }
+  const lanza = {
+    id: 'a',
+    type: 'collabAgentToolCall',
+    tool: 'spawnAgent',
+    prompt: 'Revisar material',
+    agentsStates: { uno: { status: 'running' }, dos: { status: 'pendingInit' } }
+  }
   h.notify('item/started', { threadId: 'hilo', item: lanza })
   h.notify('item/completed', { threadId: 'hilo', item: lanza })
   const avisos = () => h.events.filter((e) => e.t === 'subagent').map((e) => [e.id, e.status])
   assert.deepEqual(avisos(), [['turno-1:a', 'running']])
   h.notify('turn/completed', { threadId: 'uno', turn: { id: 'uno-1', status: 'completed' } })
   assert.equal(avisos().length, 1)
-  h.notify('item/completed', { threadId: 'hilo', item: { id: 'w', type: 'collabAgentToolCall', tool: 'wait', agentsStates: { dos: { status: 'shutdown' } } } })
-  assert.deepEqual(avisos(), [['turno-1:a', 'running'], ['turno-1:a', 'stopped']])
+  h.notify('item/completed', {
+    threadId: 'hilo',
+    item: { id: 'w', type: 'collabAgentToolCall', tool: 'wait', agentsStates: { dos: { status: 'shutdown' } } }
+  })
+  assert.deepEqual(avisos(), [
+    ['turno-1:a', 'running'],
+    ['turno-1:a', 'stopped']
+  ])
   // La espera no es otro subagente: su herramienta se ve como siempre.
   const items = buildTimeline(h.events)
-  assert.deepEqual(items.flatMap((i) => (i.kind === 'tool' ? [[i.id, i.subagente?.estado]] : [])), [['turno-1:a', 'stopped'], ['turno-1:w', undefined]])
+  assert.deepEqual(
+    items.flatMap((i) => (i.kind === 'tool' ? [[i.id, i.subagente?.estado]] : [])),
+    [
+      ['turno-1:a', 'stopped'],
+      ['turno-1:w', undefined]
+    ]
+  )
   h.run.close()
 })
 
@@ -256,12 +352,23 @@ test('un subagente mantiene ocupado el hilo hasta terminar, y Detener limpia el 
   const h = preparar()
   h.run.send('Prueba')
   await setImmediate()
-  h.notify('item/completed', { threadId: 'hilo', item: { id: 'a', type: 'collabAgentToolCall', prompt: 'Revisar material', agentsStates: { hijo: { status: 'running' } } } })
+  h.notify('item/completed', {
+    threadId: 'hilo',
+    item: {
+      id: 'a',
+      type: 'collabAgentToolCall',
+      prompt: 'Revisar material',
+      agentsStates: { hijo: { status: 'running' } }
+    }
+  })
   h.notify('turn/completed', { threadId: 'hilo', turn: { id: 'turno-1', status: 'completed' } })
   assert.deepEqual(h.events.filter((e) => e.t === 'background').at(-1)!.tasks, ['Revisar material'])
   h.notify('turn/completed', { threadId: 'hijo', turn: { id: 'hijo-1', status: 'completed' } })
   assert.deepEqual(h.events.filter((e) => e.t === 'background').at(-1)!.tasks, [])
-  h.notify('item/completed', { threadId: 'hilo', item: { id: 'b', type: 'collabAgentToolCall', agentsStates: { otro: { status: 'running' } } } })
+  h.notify('item/completed', {
+    threadId: 'hilo',
+    item: { id: 'b', type: 'collabAgentToolCall', agentsStates: { otro: { status: 'running' } } }
+  })
   await h.run.interrupt()
   assert.deepEqual(h.events.filter((e) => e.t === 'background').at(-1)!.tasks, [])
 })
@@ -283,8 +390,16 @@ test('el informe que un subagente le entrega al que lo lanzó no deja a nadie en
   actividad('hijo', 'd', 'hilo', '/root', 'interacted')
   h.notify('turn/completed', { threadId: 'hijo', turn: { id: 'h1', status: 'completed' } })
   h.notify('turn/completed', { threadId: 'hilo', turn: { id: 'turno-1', status: 'completed' } })
-  assert.deepEqual(h.events.filter((e) => e.t === 'background').map((e) => e.tasks), [['material'], ['material', 'fotos'], ['material'], []])
-  assert.deepEqual(h.events.flatMap((e) => (e.t === 'tool' && e.name === 'Agent' ? [(e.input as { description: string }).description] : [])), ['material', 'fotos'])
+  assert.deepEqual(
+    h.events.filter((e) => e.t === 'background').map((e) => e.tasks),
+    [['material'], ['material', 'fotos'], ['material'], []]
+  )
+  assert.deepEqual(
+    h.events.flatMap((e) =>
+      e.t === 'tool' && e.name === 'Agent' ? [(e.input as { description: string }).description] : []
+    ),
+    ['material', 'fotos']
+  )
   h.run.close()
 })
 
@@ -292,31 +407,67 @@ test('con el protocolo de ahora, cada subagente es una fila con su trabajo, su e
   const pedidas: string[] = []
   const h = preparar(undefined, (modelo, uso) => (pedidas.push(modelo), uso.input + uso.cacheRead + uso.output))
   const actividad = (id: string, kind: string, model: string | null = null) => {
-    const item = { id, type: 'subAgentActivity', kind, model, reasoningEffort: model && 'high', agentThreadId: 'hijo', agentPath: '/root/capturas' }
+    const item = {
+      id,
+      type: 'subAgentActivity',
+      kind,
+      model,
+      reasoningEffort: model && 'high',
+      agentThreadId: 'hijo',
+      agentPath: '/root/capturas'
+    }
     h.notify('item/started', { threadId: 'hilo', item })
     h.notify('item/completed', { threadId: 'hilo', item })
   }
-  const uso = (threadId: string, inputTokens: number) => h.notify('thread/tokenUsage/updated', { threadId, tokenUsage: { total: { inputTokens, outputTokens: 0, cachedInputTokens: 0, totalTokens: 0 }, last: { inputTokens, outputTokens: 0, cachedInputTokens: 0, totalTokens: 0 }, modelContextWindow: 1000 } })
+  const uso = (threadId: string, inputTokens: number) =>
+    h.notify('thread/tokenUsage/updated', {
+      threadId,
+      tokenUsage: {
+        total: { inputTokens, outputTokens: 0, cachedInputTokens: 0, totalTokens: 0 },
+        last: { inputTokens, outputTokens: 0, cachedInputTokens: 0, totalTokens: 0 },
+        modelContextWindow: 1000
+      }
+    })
   h.run.send('Prueba')
   await setImmediate()
   actividad('a', 'started', 'gpt-hijo')
   h.notify('item/agentMessage/delta', { threadId: 'hijo', turnId: 'otro', itemId: 'm', delta: 'Listas ' })
-  h.notify('item/completed', { threadId: 'hijo', turnId: 'otro', item: { id: 'm', type: 'agentMessage', text: 'Listas las capturas' } })
-  h.notify('item/started', { threadId: 'hijo', turnId: 'otro', item: { id: 'c', type: 'commandExecution', command: 'dir' } })
+  h.notify('item/completed', {
+    threadId: 'hijo',
+    turnId: 'otro',
+    item: { id: 'm', type: 'agentMessage', text: 'Listas las capturas' }
+  })
+  h.notify('item/started', {
+    threadId: 'hijo',
+    turnId: 'otro',
+    item: { id: 'c', type: 'commandExecution', command: 'dir' }
+  })
   uso('hijo', 30)
   uso('hilo', 100)
   actividad('b', 'completed')
   h.notify('turn/completed', { threadId: 'hijo', turn: { id: 'otro', status: 'completed' } })
   // Le vuelve a escribir: trabaja otra vez, en la misma fila.
   actividad('c', 'interacted')
-  assert.deepEqual(h.events.filter((e) => e.t === 'background').map((e) => e.tasks), [['capturas'], [], ['capturas']])
+  assert.deepEqual(
+    h.events.filter((e) => e.t === 'background').map((e) => e.tasks),
+    [['capturas'], [], ['capturas']]
+  )
   h.notify('turn/completed', { threadId: 'hilo', turn: { id: 'turno-1', status: 'completed' } })
   assert.equal(h.events.filter((e) => e.t === 'tool' && e.name === 'Agent').length, 1)
-  assert.deepEqual(h.events.filter((e) => e.t === 'subagent').map((e) => e.status), ['running', 'completed', 'running'])
+  assert.deepEqual(
+    h.events.filter((e) => e.t === 'subagent').map((e) => e.status),
+    ['running', 'completed', 'running']
+  )
   const fila = buildTimeline(h.events).find((i) => i.kind === 'tool')
   assert.ok(fila?.kind === 'tool' && fila.subagente)
-  assert.deepEqual([fila.subagente.titulo, fila.subagente.modelo, fila.subagente.esfuerzo, fila.subagente.estado], ['capturas', 'gpt-hijo', 'high', 'running'])
-  assert.deepEqual(fila.subagente.items.map((i) => i.kind === 'text' ? i.text : i.kind), ['Listas las capturas', 'tool'])
+  assert.deepEqual(
+    [fila.subagente.titulo, fila.subagente.modelo, fila.subagente.esfuerzo, fila.subagente.estado],
+    ['capturas', 'gpt-hijo', 'high', 'running']
+  )
+  assert.deepEqual(
+    fila.subagente.items.map((i) => (i.kind === 'text' ? i.text : i.kind)),
+    ['Listas las capturas', 'tool']
+  )
   // El gasto del subagente, con su modelo, va en el turno; su contexto no es el del hilo.
   assert.deepEqual(pedidas, ['gpt-hijo', 'gpt-prueba'])
   const fin = h.events.find((e) => e.t === 'turn_end')!
