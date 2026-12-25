@@ -1,9 +1,10 @@
 # El video de clips: el proceso común
 
-Los estilos que se arman con clips de Flow —la `frutinovela` y cualquier otro con `clips: true`— se hacen igual: historia, guion en
+Los estilos que se arman con clips de Flow —`novela-clips` y cualquier otro con `clips: true`— se hacen igual: historia, guion en
 tabla, personajes y lugares con Nano Banana, el primer cuadro de cada escena, los clips de 8 s con Veo en Google
 Flow y `unir.py`, que los une, los compara con el guion y los subtitula. Lo que cambia de un estilo a otro es el
-reparto y el mundo: eso va en la `SKILL.md` de cada uno. El proceso es este.
+reparto y el mundo: eso va en la `SKILL.md` de cada uno, y en `novela-clips`, en el archivo del elenco elegido
+(`elencos/`): donde aquí dice «la `SKILL.md`» del estilo, es ese. El proceso es este.
 
 Lee además [`LEEME.md`](LEEME.md) (los errores ya vistos), [`FORMATO.md`](FORMATO.md),
 [`FLOW.md`](FLOW.md) (las herramientas `generar_imagen` y `generar_video`, lo que gastan y qué hacer si fallan) y
@@ -37,8 +38,8 @@ segundo ya es el conflicto, sin presentación, y el último clip deja la pregunt
 
 ## Elenco
 
-Los personajes viven en `personajes/`, en la carpeta donde arrancas (la de todos los videos del estilo). Así se
-usan otra vez en la parte 2 sin rehacerlos. Cada uno lleva su hoja `personajes/<nombre>.jpg` y su renglón en
+Los personajes viven en `personajes/`, en la carpeta donde arrancas (la de todos los videos del estilo); en
+`novela-clips`, en la del elenco, que dice su `SKILL.md`. Así se usan otra vez en la parte 2 sin rehacerlos. Cada uno lleva su hoja `personajes/<nombre>.jpg` y su renglón en
 `personajes/ELENCO.md`: qué representa, **cómo es exactamente** (la regla de cada estilo), su **aspecto** (cómo lo
 nombra el prompt, abajo), su voz (la ficha literal en inglés de [`FLOW.md`](FLOW.md), «La voz de cada personaje») y
 en qué capítulos sale. Antes de inventar a uno, mira si ya está y conserva su diseño. La ficha describe la voz

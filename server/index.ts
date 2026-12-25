@@ -174,7 +174,7 @@ const publicar = redes(APP, sessions, cards, broadcast, miniatura, fotoPrevia, s
 const previa = previas(join(APP, 'data', 'previas'), cards, sessions) // previas de las cards
 // Ideas para YouTube: investigar el nicho de un canal y que Claude proponga videos con evidencia. Solo la copia
 // del creador la tiene en la app que se vende (`server/permisos.ts`); en desarrollo, siempre.
-const idear = permite('ideas') ? ideas(APP, sessions, broadcast, subirLargos?.lectura) : undefined // ideas
+const idear = permite('ideas') ? ideas(APP, sessions, broadcast, subirLargos?.lectura, cards) : undefined // ideas
 // La biblioteca de modelos 3D que llenan los videos, para verla: la de la skill que usan los agentes, que es donde guardan.
 const biblioteca3d = modelos3d(carpetaSkill('modelos-3d') ?? join(APP, 'skills', 'modelos-3d'), {
   python: rutaPython

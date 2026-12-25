@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { principalDe } from '../shared/elencos.ts'
 import { type Dicho, errorDe } from '../shared/errores.ts'
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -294,10 +295,11 @@ export function youtube(
     error: s.error && enIdioma(s.error, s.errorDicho),
     datos: s.datos
   })
+  /** Los de un estilo, con los de sus elencos; sin `cardId`, todos. */
   function todos(cardId?: string) {
     const unicos = new Map<string, VideoHecho>()
     for (const c of cards())
-      if (esDeVideo(c) && (!cardId || c.id === cardId))
+      if (esDeVideo(c) && (!cardId || c.id === cardId || principalDe(cards(), c.id)?.id === cardId))
         for (const v of videosDe(c, sessions)) if (!unicos.has(huella(v.ruta))) unicos.set(huella(v.ruta), v)
     return [...unicos.values()]
   }
@@ -352,7 +354,7 @@ export function youtube(
           const guardado = datos.borradores[h]
           const imagenes = miniaturasYoutube(app, v, guardado?.miniatura ?? subida?.datos.miniatura)
           const inicial = imagenes[0]
-          const card = cards().find((c) => c.id === v.cardId)
+          const card = principalDe(cards(), v.cardId)
           const borrador: BorradorYoutube = {
             cardId: v.cardId,
             ruta: v.ruta,

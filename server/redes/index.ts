@@ -1,3 +1,4 @@
+import { familiaDe, principalDe } from '../../shared/elencos.ts'
 import { type Dicho, ErrorConClave, errorDe, primeraLinea } from '../../shared/errores.ts'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -393,7 +394,7 @@ export function redes(
       // arreglar, salvo si su video sigue en la nube: eso va a Opciones → Redes.
       const d = destinoDePub(p)
       if (d && publicacion(d, p.ruta) === p) {
-        if (p.estado === 'error') sumar(p.cardId)
+        if (p.estado === 'error') sumar(principalDe(cards(), p.cardId)?.id ?? p.cardId)
       } else if (sinDisco(p)) sinVideo.push(enSuIdioma(p))
     }
     const titulos = new Map(cards().map((c) => [c.id, cardEnPantalla(c).title]))
@@ -413,6 +414,9 @@ export function redes(
   }
   // Lo de cada estilo, sin lo que dejaron el automático (`auto`, `autoDesde`).
   const ajustes = (cardId: string): RedesDelEstilo => ({ tags: datos.estilos[cardId]?.tags ?? [] })
+  /** Los hashtags fijos que enseña un estilo: los suyos y los de sus elencos. Cada video se publica con los de su card. */
+  const tagsDe = (card: Card) =>
+    familiaDe(cards(), card).reduce<string[]>((tags, c) => unirTags(tags, ajustes(c.id).tags), [])
   /** La publicación es de ese destino: su red y, si la admite, su cuenta. */
   const esDel = (p: Publicacion, d: Destino) => p.red === d.red.id && (p.cuenta ?? null) === (d.cuenta?.id ?? null)
   /** El destino al que pertenece una publicación guardada (aunque su cuenta ya no exista). */
@@ -1338,15 +1342,25 @@ export function redes(
     if (e && !card) return responderError(res, falla(404, 'redes', 'estiloNoExiste'))
     if (card && !post)
       return json(res, 200, {
-        ajustes: ajustes(card.id),
-        ...(await marcas(videosDe(card, sessions)))
+        ajustes: { tags: tagsDe(card) },
+        ...(await marcas(familiaDe(cards(), card).flatMap((c) => videosDe(c, sessions))))
       } satisfies RedesEstilo)
     if (card && post) {
       const cambio = await body(req, z.object({ tags: z.array(z.string()).optional() }))
-      const a = ajustes(card.id)
-      datos.estilos[card.id] = { tags: cambio.tags ? unirTags(cambio.tags, []) : a.tags }
-      guardar()
-      return json(res, 200, datos.estilos[card.id])
+      if (cambio.tags) {
+        const ahora = unirTags(cambio.tags, [])
+        const familia = familiaDe(cards(), card)
+        const esta = (tags: string[], t: string) => tags.some((x) => x.toLowerCase() === t.toLowerCase())
+        // Con elencos, en cada uno cambia solo lo que se puso o se quitó: lo demás se queda como estaba.
+        const antes = tagsDe(card)
+        const nuevos = ahora.filter((t) => !esta(antes, t))
+        for (const c of familia) {
+          const siguen = ajustes(c.id).tags.filter((t) => esta(ahora, t))
+          datos.estilos[c.id] = { tags: familia.length > 1 ? unirTags(siguen, nuevos) : ahora }
+        }
+        guardar()
+      }
+      return json(res, 200, { tags: tagsDe(card) })
     }
 
     // El ritmo, en «Mis videos»: el de la red (`datos.ritmo`) o el de una cuenta (`?d=tiktok:c2`). Guardarlo vale para lo

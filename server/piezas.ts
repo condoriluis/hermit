@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
+import { familiaDe } from '../shared/elencos.ts'
 import { errorDe, mensaje } from '../shared/errores.ts'
 import {
   type Archivo,
@@ -86,7 +87,7 @@ const PedidoVideo = z.object({
  * primera. `GET /api/piezas/archivo?ruta=…` sirve su archivo (el video, la portada de un artículo, una imagen), en
  * pequeño si se pide `&cuadro` (video), `&previa` (una foto con su proporción real) o `&mini` (imagen recortada).
  * `POST /api/piezas/borrar` manda una a la Papelera.
- * `GET /api/cards/<id>/videos`: los videos terminados de un estilo, para la galería de su card. Devuelve si atendió la
+ * `GET /api/cards/<id>/videos`: los videos terminados de un estilo, con los de sus elencos, para la galería de su card. Devuelve si atendió la
  * petición.
  */
 export async function piezasApi(
@@ -269,7 +270,13 @@ export async function piezasApi(
   if (!m || req.method !== 'GET') return false
   const card = cards.find((c) => c.id === m[1])
   if (!card) return responderError(res, falla(404, 'galerias', 'noExiste'))
-  return json(res, 200, await videosPorPartes(card, sessions))
+  const videos: VideoHecho[] = []
+  for (const c of familiaDe(cards, card)) videos.push(...(await videosPorPartes(c, sessions)))
+  return json(
+    res,
+    200,
+    videos.sort((a, b) => b.t - a.t)
+  )
 }
 
 /**
