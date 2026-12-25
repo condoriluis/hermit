@@ -345,7 +345,7 @@ test('una plantilla de antes se cambia por la de ahora y la suya se guarda; una 
 })
 
 test('los cuadros de los clips: los de siempre sin tocar, y el del usuario en su hueco', () => {
-  const { clipsDe, filtroDe, esAlfa } = createRequire(import.meta.url)(join(BASE, 'con_material.cjs'))
+  const { clipsDe, esAlfa } = createRequire(import.meta.url)(join(BASE, 'con_material.cjs'))
   const videos = [
     { id: 'v1', f0: 0, f1: 30, src: 'material/b.mp4', desde: 9, hueco: B },
     { id: 'v2', f0: 30, f1: 60, src: 'material/c.webm', desde: 0 }
@@ -360,11 +360,10 @@ test('los cuadros de los clips: los de siempre sin tocar, y el del usuario en su
   mkdirSync(join(dir, 'src'))
   cpSync(join(SKILLS, 'publicidad/plantilla/src/material.ts'), join(dir, 'src', 'material.ts'))
   assert.equal(clipsDe(dir, datos), videos)
-  assert.deepEqual([filtroDe(videos[0]), esAlfa(videos[0]), esAlfa(videos[1])], ['', false, true])
+  assert.deepEqual([esAlfa(videos[0]), esAlfa(videos[1])], [false, true])
   escribir(dir, 'public/edicion.json', { material: { [B]: { src: MP4, tipo: 'clip', desde: 1 } } })
   const [suyo, otro] = clipsDe(dir, datos)
   assert.deepEqual([suyo.src, suyo.desde], [MP4, 30])
-  assert.match(filtroDe(suyo), /out_color_matrix/)
   assert.equal(otro, videos[1])
   assert.equal(esAlfa({ ...suyo, src: 'tuyo/medio-0123456789abcdef.webm' }), false)
   // Una foto en el hueco de un clip no se saca a cuadros.

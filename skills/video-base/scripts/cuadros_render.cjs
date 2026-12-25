@@ -49,18 +49,19 @@ module.exports = async ({ serveUrl, raiz, op = {} }) => {
     const alfa = esAlfa(v);
     const ext = alfa ? "png" : "jpg";
     const vel = v.velocidad && v.velocidad !== 1 ? Number(v.velocidad) : 1;
+    const color = await filtroDe(v, origen);
     await ffmpeg([
       // El alfa de un VP9 solo sale con libvpx; el decodificador de FFmpeg lo tira.
       ...(alfa ? ["-c:v", "libvpx-vp9"] : []),
       "-ss", ((v.desde + de * vel) / datos.fps).toFixed(4), "-i", origen,
-      "-vf", `setpts=(PTS-STARTPTS)/${vel},fps=${datos.fps}${filtroDe(v)}`,
+      "-vf", `setpts=(PTS-STARTPTS)/${vel},fps=${datos.fps}${color}`,
       "-frames:v", String(a - de), "-threads", "2",
       ...(alfa ? [] : ["-q:v", "3"]), "-start_number", String(de), path.join(carpeta, `%05d.${ext}`),
     ]);
     // Si el clip se acaba antes que su tramo, su último cuadro se queda (como hacía el video).
     // Uno del usuario que ya se había acabado al empezar este tramo (o esta parte): su último cuadro.
     if (v.encuadre && !fs.readdirSync(carpeta).length)
-      await ffmpeg(["-sseof", "-3", "-i", origen, "-vf", `null${filtroDe(v)}`, "-q:v", "3", "-update", "1", path.join(carpeta, `${String(de).padStart(5, "0")}.jpg`)]);
+      await ffmpeg(["-sseof", "-3", "-i", origen, "-vf", `null${color}`, "-q:v", "3", "-update", "1", path.join(carpeta, `${String(de).padStart(5, "0")}.jpg`)]);
     const hechos = de + fs.readdirSync(carpeta).length;
     if (hechos === de) throw new Error(`no salieron cuadros de ${v.src}`);
     const ultimo = path.join(carpeta, `${String(hechos - 1).padStart(5, "0")}.${ext}`);
