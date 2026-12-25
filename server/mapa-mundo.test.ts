@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import test from 'node:test'
 import { gunzipSync } from 'node:zlib'
+import { rutaPython } from './medios.ts'
 
 /* El mapa del mundo que comparten los estilos (`skills/video-base/assets/mapa/LEEME.md`): su forma, que dibujan varios. */
 
@@ -81,4 +83,22 @@ test('el mapa: una ciudad cae en su país', () => {
       pais(lon, lat).map((p) => p.iso),
       [iso]
     )
+})
+
+test('el mapa: mundo.py da los países en grados, y a un anillo que cruza los 180 le quita el salto', () => {
+  const base = join(import.meta.dirname, '..', 'skills', 'video-base', 'scripts')
+  const programa = [
+    'import json, sys',
+    'sys.path.insert(0, sys.argv[1])',
+    'from mundo import pais_de, paises, seguido',
+    'salto = lambda r: max(abs(b[0] - a[0]) for a, b in zip(r, r[1:]))',
+    'fiyi = next(p for p in paises() if p.iso == "FJ")',
+    'print(json.dumps([len(paises()), pais_de(-66.16, -17.39).es, pais_de(2.35, 48.85).en, pais_de(-30, 0),',
+    '                  max(salto(seguido(q[0])) for q in fiyi.poligonos)]))'
+  ].join('\n')
+  const r = JSON.parse(
+    execFileSync(rutaPython(), ['-I', '-B', '-X', 'utf8', '-c', programa, base], { encoding: 'utf8' })
+  )
+  assert.deepEqual(r.slice(0, 4), [mundo.paises.length, 'Bolivia', 'France', null])
+  assert.ok(r[4] < 5)
 })
