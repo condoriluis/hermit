@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1080, height=1920">
+<title>Barras</title>
+<style>
+@font-face { font-family: "Inter"; src: url("assets/Inter-SemiBold.ttf") }
+@font-face { font-family: "Archivo Black"; src: url("assets/ArchivoBlack-Regular.ttf") }
+@font-face { font-family: "JetBrains Mono"; src: url("assets/JetBrainsMono-Bold.ttf") }
+html, body { margin: 0; background: #0b0e11 }
+#raiz { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: #0b0e11; color: #e8edf2; font-family: "Archivo Black" }
+#titulo { position: absolute; top: 260px; width: 100%; text-align: center; font-size: 84px }
+.columna { position: absolute; bottom: 380px; width: 180px; text-align: center }
+.barra { border-radius: 20px 20px 0 0; background: #323c49 }
+.numero { font-family: "JetBrains Mono"; font-size: 60px; margin-bottom: 16px }
+.dia { position: absolute; top: 100%; width: 100%; padding-top: 20px; font-size: 48px; color: #8b97a5 }
+</style>
+</head>
+<body>
+<div id="raiz" data-composition-id="escena-2" data-no-timeline data-start="0" data-duration="5" data-width="1080" data-height="1920" data-fps="30">
+<div id="titulo">Vistas por día</div>
+<div class="columna" style="left:110px"><div class="numero" id="n0">0</div><div class="barra" id="b0"></div><div class="dia">Lun</div></div>
+<div class="columna" style="left:335px"><div class="numero" id="n1">0</div><div class="barra" id="b1"></div><div class="dia">Mar</div></div>
+<div class="columna" style="left:560px"><div class="numero" id="n2">0</div><div class="barra" id="b2"></div><div class="dia">Mié</div></div>
+<div class="columna" style="left:785px"><div class="numero" id="n3">0</div><div class="barra" id="b3" style="background:#2dd4bf"></div><div class="dia">Jue</div></div>
+</div>
+<script>
+const SALE = 'cubic-bezier(0.16, 1, 0.3, 1)'
+const VAIVEN = 'cubic-bezier(0.65, 0, 0.35, 1)'
+// Cada movimiento, quieto: el motor lo lleva al segundo de cada cuadro.
+const mover = (id, cuadros, desde, dura, easing = SALE) =>
+  document.getElementById(id).animate(cuadros, { delay: desde * 1000, duration: dura * 1000, easing, fill: 'both' }).pause()
+const DATOS = [120, 340, 280, 560]
+DATOS.forEach((n, i) => mover(`b${i}`, [{ height: '0px' }, { height: `${(n / 560) * 900}px` }], 0.5 + i * 0.4, 1))
+// El número sale de la altura que ya tiene su barra: así cuentan a la vez.
+const contar = () => {
+  DATOS.forEach((n, i) => {
+    document.getElementById(`n${i}`).textContent = Math.round((document.getElementById(`b${i}`).offsetHeight / 900) * 560)
+  })
+}
+addEventListener('hf-seek', contar)
+</script>
+</body>
+</html>

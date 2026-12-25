@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1080, height=1920">
+<title>Chat</title>
+<style>
+@font-face { font-family: "Inter"; src: url("assets/Inter-SemiBold.ttf") }
+@font-face { font-family: "Archivo Black"; src: url("assets/ArchivoBlack-Regular.ttf") }
+@font-face { font-family: "JetBrains Mono"; src: url("assets/JetBrainsMono-Bold.ttf") }
+html, body { margin: 0; background: #0b0e11 }
+#raiz { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: #0b0e11; color: #e8edf2; font-family: "Archivo Black" }
+.fila { position: absolute; left: 80px; right: 80px; display: flex; font-family: "Inter" }
+.fila.mio { justify-content: flex-end }
+.burbuja { position: absolute; background: #181d24; border-radius: 44px; padding: 36px 48px; font-size: 58px }
+.mio .burbuja { background: #2dd4bf; color: #04201c }
+.puntos { display: flex; gap: 14px; height: 70px; align-items: center }
+.puntos i { width: 22px; height: 22px; border-radius: 11px; background: currentColor }
+</style>
+</head>
+<body>
+<div id="raiz" data-composition-id="escena-3" data-no-timeline data-start="0" data-duration="5" data-width="1080" data-height="1920" data-fps="30">
+<div class="fila" style="top:600px"><div id="e0" class="clip burbuja puntos" data-start="0.2" data-duration="0.7"><i id="e00"></i><i id="e01"></i><i id="e02"></i></div><div id="m0" class="clip burbuja" data-start="0.9" data-duration="4.1"><span id="t0">¿Ya está el video?</span></div></div>
+<div class="fila mio" style="top:790px"><div id="e1" class="clip burbuja puntos" data-start="1.4" data-duration="0.7"><i id="e10"></i><i id="e11"></i><i id="e12"></i></div><div id="m1" class="clip burbuja" data-start="2.1" data-duration="2.9"><span id="t1">Casi, falta la portada</span></div></div>
+<div class="fila" style="top:980px"><div id="e2" class="clip burbuja puntos" data-start="2.6" data-duration="0.7"><i id="e20"></i><i id="e21"></i><i id="e22"></i></div><div id="m2" class="clip burbuja" data-start="3.3" data-duration="1.7"><span id="t2">¡Quedó buenísimo!</span></div></div>
+</div>
+<script>
+const SALE = 'cubic-bezier(0.16, 1, 0.3, 1)'
+const VAIVEN = 'cubic-bezier(0.65, 0, 0.35, 1)'
+// Cada movimiento, quieto: el motor lo lleva al segundo de cada cuadro.
+const mover = (id, cuadros, desde, dura, easing = SALE) =>
+  document.getElementById(id).animate(cuadros, { delay: desde * 1000, duration: dura * 1000, easing, fill: 'both' }).pause()
+for (let i = 0; i < 3; i++) {
+  const desde = 0.2 + i * 1.2
+  for (let p = 0; p < 3; p++)
+    mover(`e${i}${p}`, [{ translate: '0 0' }, { translate: '0 -14px' }, { translate: '0 0' }, { translate: '0 -14px' }, { translate: '0 0' }], desde + p * 0.08, 0.6, 'linear')
+  mover(`m${i}`, [{ opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1 }], desde + 0.7, 0.4)
+}
+</script>
+</body>
+</html>

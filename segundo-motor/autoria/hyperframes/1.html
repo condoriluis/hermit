@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1080, height=1920">
+<title>Título</title>
+<style>
+@font-face { font-family: "Inter"; src: url("assets/Inter-SemiBold.ttf") }
+@font-face { font-family: "Archivo Black"; src: url("assets/ArchivoBlack-Regular.ttf") }
+@font-face { font-family: "JetBrains Mono"; src: url("assets/JetBrainsMono-Bold.ttf") }
+html, body { margin: 0; background: #0b0e11 }
+#raiz { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: #0b0e11; color: #e8edf2; font-family: "Archivo Black" }
+#frase { position: absolute; top: 700px; left: 90px; right: 90px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 36px; font-size: 140px; line-height: 1.15 }
+#linea { position: absolute; top: 1220px; left: 190px; width: 700px; height: 18px; border-radius: 9px; background: #2dd4bf; transform-origin: left }
+</style>
+</head>
+<body>
+<div id="raiz" data-composition-id="escena-1" data-no-timeline data-start="0" data-duration="5" data-width="1080" data-height="1920" data-fps="30">
+<div id="frase">
+<span id="p0">Tu</span>
+<span id="p1">idea</span>
+<span id="p2">ya</span>
+<span id="p3">es</span>
+<span id="p4">un</span>
+<span id="p5">video</span>
+</div>
+<div id="linea"></div>
+</div>
+<script>
+const SALE = 'cubic-bezier(0.16, 1, 0.3, 1)'
+const VAIVEN = 'cubic-bezier(0.65, 0, 0.35, 1)'
+// Cada movimiento, quieto: el motor lo lleva al segundo de cada cuadro.
+const mover = (id, cuadros, desde, dura, easing = SALE) =>
+  document.getElementById(id).animate(cuadros, { delay: desde * 1000, duration: dura * 1000, easing, fill: 'both' }).pause()
+for (let i = 0; i < 6; i++)
+  mover(`p${i}`, [
+    { translate: '0 -260px', opacity: 0, easing: 'cubic-bezier(0.33, 1, 0.68, 1)' },
+    { translate: '0 26px', opacity: 1, offset: 0.45, easing: 'ease-in-out' },
+    { translate: '0 -10px', opacity: 1, offset: 0.72, easing: 'ease-in-out' },
+    { translate: '0 0', opacity: 1 }
+  ], 0.2 + i * 0.23, 0.8, 'linear')
+mover('linea', [{ scale: '0 1' }, { scale: '1 1' }], 2.3, 0.8)
+</script>
+</body>
+</html>

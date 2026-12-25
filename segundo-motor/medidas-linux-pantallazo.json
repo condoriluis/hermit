@@ -1,0 +1,313 @@
+{
+  "equipo": "linux 6.18.44-fc-v5705, Intel(R) Xeon(R) Processor @ 2.10GHz × 4, 16 GB",
+  "aLaVez": 2,
+  "medidas": [
+    {
+      "video": "A",
+      "motor": "remotion",
+      "tipo": "frio",
+      "segundos": 57.942101812000004,
+      "rss": 2260389888,
+      "pss": 1784178688,
+      "bytes": 3464506,
+      "imagen": "5388c88c6aca",
+      "sonido": ""
+    },
+    {
+      "video": "A",
+      "motor": "hyperframes",
+      "tipo": "frio",
+      "segundos": 44.364108317,
+      "rss": 1824825344,
+      "pss": 1018045440,
+      "bytes": 7420196,
+      "imagen": "f6226aedc3f6",
+      "sonido": ""
+    },
+    {
+      "video": "B",
+      "motor": "remotion",
+      "tipo": "frio",
+      "segundos": 224.48471030000002,
+      "rss": 2208153600,
+      "pss": 1750947840,
+      "bytes": 21699176,
+      "imagen": "d041d35fd43d",
+      "sonido": ""
+    },
+    {
+      "video": "B",
+      "motor": "hyperframes",
+      "tipo": "frio",
+      "segundos": 163.414892711,
+      "rss": 2563289088,
+      "pss": 1513056256,
+      "bytes": 15583321,
+      "imagen": "c6ef09f8ced5",
+      "sonido": ""
+    },
+    {
+      "video": "C",
+      "motor": "remotion",
+      "tipo": "frio",
+      "segundos": 108.55643607400003,
+      "rss": 2511364096,
+      "pss": 2044872704,
+      "bytes": 7034444,
+      "imagen": "8203bdcf6089",
+      "sonido": "d0f7baa2f408"
+    },
+    {
+      "video": "C",
+      "motor": "hyperframes",
+      "tipo": "frio",
+      "segundos": 87.32579906799994,
+      "rss": 2131369984,
+      "pss": 1281890304,
+      "bytes": 12218078,
+      "imagen": "b1ceca0ca21d",
+      "sonido": "cfbd6b80c8e0"
+    },
+    {
+      "video": "A",
+      "motor": "remotion",
+      "tipo": "caliente",
+      "segundos": 57.730259657000076,
+      "rss": 2458206208,
+      "pss": 1966705664,
+      "bytes": 3464506,
+      "imagen": "5388c88c6aca",
+      "sonido": ""
+    },
+    {
+      "video": "A",
+      "motor": "hyperframes",
+      "tipo": "caliente",
+      "segundos": 42.00925355899997,
+      "rss": 1802936320,
+      "pss": 997534720,
+      "bytes": 7420196,
+      "imagen": "f6226aedc3f6",
+      "sonido": ""
+    },
+    {
+      "video": "B",
+      "motor": "remotion",
+      "tipo": "caliente",
+      "segundos": 230.96429238600004,
+      "rss": 1738297344,
+      "pss": 1258436608,
+      "bytes": 21699176,
+      "imagen": "d041d35fd43d",
+      "sonido": ""
+    },
+    {
+      "video": "B",
+      "motor": "hyperframes",
+      "tipo": "caliente",
+      "segundos": 168.25350443099998,
+      "rss": 2554015744,
+      "pss": 1494290432,
+      "bytes": 15581845,
+      "imagen": "fe8dd89f0a11",
+      "sonido": ""
+    },
+    {
+      "video": "C",
+      "motor": "remotion",
+      "tipo": "caliente",
+      "segundos": 91.54957681400003,
+      "rss": 1875906560,
+      "pss": 1381602304,
+      "bytes": 7034444,
+      "imagen": "8203bdcf6089",
+      "sonido": "d0f7baa2f408"
+    },
+    {
+      "video": "C",
+      "motor": "hyperframes",
+      "tipo": "caliente",
+      "segundos": 82.70742827200004,
+      "rss": 2139451392,
+      "pss": 1278660608,
+      "bytes": 12218078,
+      "imagen": "b1ceca0ca21d",
+      "sonido": "cfbd6b80c8e0"
+    },
+    {
+      "video": "A",
+      "motor": "hyperframes",
+      "tipo": "caliente",
+      "segundos": 41.913105284000046,
+      "rss": 1830158336,
+      "pss": 1003338752,
+      "bytes": 7420196,
+      "imagen": "f6226aedc3f6",
+      "sonido": ""
+    },
+    {
+      "video": "A",
+      "motor": "remotion",
+      "tipo": "caliente",
+      "segundos": 44.76889639499993,
+      "rss": 1828089856,
+      "pss": 1339206656,
+      "bytes": 3464506,
+      "imagen": "5388c88c6aca",
+      "sonido": ""
+    },
+    {
+      "video": "B",
+      "motor": "hyperframes",
+      "tipo": "caliente",
+      "segundos": 170.11989304700006,
+      "rss": 2575749120,
+      "pss": 1499599872,
+      "bytes": 15585288,
+      "imagen": "1c07b3a52f21",
+      "sonido": ""
+    },
+    {
+      "video": "B",
+      "motor": "remotion",
+      "tipo": "caliente",
+      "segundos": 242.23795186599995,
+      "rss": 1727614976,
+      "pss": 1244721152,
+      "bytes": 21699176,
+      "imagen": "d041d35fd43d",
+      "sonido": ""
+    },
+    {
+      "video": "C",
+      "motor": "hyperframes",
+      "tipo": "caliente",
+      "segundos": 93.50236069800006,
+      "rss": 2149048320,
+      "pss": 1278435328,
+      "bytes": 12218078,
+      "imagen": "b1ceca0ca21d",
+      "sonido": "cfbd6b80c8e0"
+    },
+    {
+      "video": "C",
+      "motor": "remotion",
+      "tipo": "caliente",
+      "segundos": 98.66193936499977,
+      "rss": 1852747776,
+      "pss": 1370132480,
+      "bytes": 7034444,
+      "imagen": "8203bdcf6089",
+      "sonido": "d0f7baa2f408"
+    },
+    {
+      "video": "A",
+      "motor": "remotion",
+      "tipo": "caliente",
+      "segundos": 48.23467922799988,
+      "rss": 1869914112,
+      "pss": 1385840640,
+      "bytes": 3464506,
+      "imagen": "5388c88c6aca",
+      "sonido": ""
+    },
+    {
+      "video": "A",
+      "motor": "hyperframes",
+      "tipo": "caliente",
+      "segundos": 45.93789972800016,
+      "rss": 1833664512,
+      "pss": 1005316096,
+      "bytes": 7420196,
+      "imagen": "f6226aedc3f6",
+      "sonido": ""
+    },
+    {
+      "video": "B",
+      "motor": "remotion",
+      "tipo": "caliente",
+      "segundos": 234.116970795,
+      "rss": 1745567744,
+      "pss": 1252866048,
+      "bytes": 21699176,
+      "imagen": "d041d35fd43d",
+      "sonido": ""
+    },
+    {
+      "video": "B",
+      "motor": "hyperframes",
+      "tipo": "caliente",
+      "segundos": 185.12135888099996,
+      "rss": 2596749312,
+      "pss": 1507214336,
+      "bytes": 15586775,
+      "imagen": "e9fa569a41ac",
+      "sonido": ""
+    },
+    {
+      "video": "C",
+      "motor": "remotion",
+      "tipo": "caliente",
+      "segundos": 100.64410672000004,
+      "rss": 1870835712,
+      "pss": 1379899392,
+      "bytes": 7034444,
+      "imagen": "8203bdcf6089",
+      "sonido": "d0f7baa2f408"
+    },
+    {
+      "video": "C",
+      "motor": "hyperframes",
+      "tipo": "caliente",
+      "segundos": 91.03054485599976,
+      "rss": 2150813696,
+      "pss": 1296287744,
+      "bytes": 12218078,
+      "imagen": "b1ceca0ca21d",
+      "sonido": "cfbd6b80c8e0"
+    }
+  ],
+  "calidad": [
+    {
+      "video": "A",
+      "motor": "remotion",
+      "ssim": 0.996766,
+      "psnr": 48.242872
+    },
+    {
+      "video": "A",
+      "motor": "hyperframes",
+      "ssim": 0.997529,
+      "psnr": 51.49187
+    },
+    {
+      "video": "B",
+      "motor": "remotion",
+      "ssim": 0.99284,
+      "psnr": 46.302155
+    },
+    {
+      "video": "B",
+      "motor": "hyperframes",
+      "ssim": 0.995154,
+      "psnr": 49.055686
+    },
+    {
+      "video": "C",
+      "motor": "remotion",
+      "ssim": 0.996757,
+      "psnr": 48.483842
+    },
+    {
+      "video": "C",
+      "motor": "hyperframes",
+      "ssim": 0.997724,
+      "psnr": 52.400461
+    }
+  ],
+  "entreMotores": {
+    "A": 0.998896,
+    "B": 0.994011,
+    "C": 0.996715
+  }
+}
