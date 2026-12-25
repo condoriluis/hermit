@@ -3,7 +3,9 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, win32 } from 'node:path'
 import type { Browser, Page } from 'playwright-core'
+import { alCambiarIdioma } from '../shared/idioma.ts'
 import { rutas } from './almacenamiento.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * Chrome, Edge u otro Chromium del sistema, con un perfil de Hermit y CDP, donde se entra con Google (la voz y Flow,
@@ -151,12 +153,19 @@ export function nombreDe(exe: string | undefined) {
 }
 
 /** Lo que se dice si no hay ninguno: en Mac casi siempre es que solo hay Safari, y en Windows, Firefox. */
-export const SIN_CHROMIUM =
-  process.platform === 'win32'
-    ? 'Para entrar con Google hace falta Chrome, Edge o Brave: Firefox no deja pasar la sesión a Hermit. Instala Chrome desde google.com/chrome o bájalo desde Herramientas de Hermit, y vuelve a intentarlo.'
-    : process.platform === 'darwin'
-      ? 'Para entrar con Google hace falta Google Chrome (o Microsoft Edge): Safari no deja pasar la sesión a Hermit. Instálalo desde google.com/chrome o bájalo desde Herramientas de Hermit, y vuelve a intentarlo.'
-      : 'No encontré Google Chrome ni Microsoft Edge: instala uno para entrar con Google, o bájalo desde Herramientas de Hermit.'
+function sinChromium() {
+  const t = textos('opciones')
+  if (process.platform === 'win32') return t.sinChromiumWindows
+  return process.platform === 'darwin' ? t.sinChromiumMac : t.sinChromiumLinux
+}
+/**
+ * `sinChromium()`, siempre en el idioma de ahora: quien lo importa ve el valor nuevo, porque un `export let` está vivo.
+ * Se lee al usarlo; copiado en otra constante, se quedaría en el de antes.
+ */
+export let SIN_CHROMIUM = sinChromium()
+alCambiarIdioma(() => {
+  SIN_CHROMIUM = sinChromium()
+})
 
 /**
  * Lo abre con `args`. Con `ventana`:

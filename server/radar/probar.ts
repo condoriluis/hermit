@@ -1,7 +1,9 @@
 import type { FuenteProbada, FuenteRadar } from '../../shared/types.ts'
-import { mensaje } from '../../shared/errores.ts'
+import { ErrorConClave, mensaje } from '../../shared/errores.ts'
 import { aTexto, nombreDe, validar } from './fuentes.ts'
 import { canonica, entidades, traer } from './leer.ts'
+import { textos } from '../textos/index.ts'
+import { error } from '../textos/opciones/error.ts'
 
 /**
  * Antes de añadir una fuente al radar se prueba: un feed que no responde o una cuenta que no existe no entra. También
@@ -73,14 +75,13 @@ export async function interpretar(texto: string): Promise<FuenteRadar> {
   const sub = /^(?:https?:\/\/)?(?:www\.|old\.)?reddit\.com\/r\/(\w+)/i.exec(t)?.[1] ?? /^r\/(\w+)$/i.exec(t)?.[1]
   if (sub) return { tipo: 'rss', nombre: `r/${sub}`, url: `https://www.reddit.com/r/${sub}/.rss` }
   if (!/^https?:\/\/|^[\w-]+(\.[\w-]+)+(\/|$)/i.test(t)) {
-    if (t.length < 2 || t.length > 80)
-      throw new Error('Escribe la dirección de una página, una cuenta de X (@cuenta) o unas palabras para buscar.')
+    if (t.length < 2 || t.length > 80) throw error('noEsFuente')
     return googleNoticias(t)
   }
   const url = canonica(/^https?:\/\//i.test(t) ? t : `https://${t}`)
-  if (!url) throw new Error('Esa dirección no es válida.')
+  if (!url) throw error('direccionInvalida')
   const contenido = await traer(url, 'texto', ESPERA).catch((e) => {
-    throw new Error(`La página no respondió (${mensaje(e)}).`)
+    throw error('paginaNoRespondio', mensaje(e))
   })
   if (esFeed(contenido)) return { tipo: 'rss', nombre: titulo(contenido, url), url }
   // La página anuncia su feed: se lee ese, que trae cada noticia con su fecha.
@@ -96,12 +97,15 @@ export async function interpretar(texto: string): Promise<FuenteRadar> {
   return { tipo: 'pagina', nombre: titulo(contenido, url), url, enlaces: patronDe(url) }
 }
 
-const plural = (n: number, una: string, varias: string) => `${n} ${n === 1 ? una : varias}`
+/** Por qué no respondió, sin repetir la dirección: `404`. */
+const motivo = (e: unknown) =>
+  e instanceof ErrorConClave && e.clave === 'opciones.paginaEstado' ? String(e.datos?.[0]) : mensaje(e)
 
 /** Prueba una fuente: si responde y qué trae. No guarda nada. */
 export async function probar(f: FuenteRadar): Promise<FuenteProbada> {
+  const t = textos('opciones')
   const lista = validar(f)
-  if (!lista) return { fuente: f, id: '', ok: false, detalle: 'Le faltan datos o no tiene una dirección válida.' }
+  if (!lista) return { fuente: f, id: '', ok: false, detalle: t.fuenteIncompleta }
   const id = nombreDe(lista)
   const fuente = aTexto(lista)
   const bien = (detalle: string): FuenteProbada => ({ fuente, id, ok: true, detalle })
@@ -109,14 +113,14 @@ export async function probar(f: FuenteRadar): Promise<FuenteProbada> {
   try {
     switch (lista.tipo) {
       case 'hn':
-        return bien('Lo más votado de Hacker News')
+        return bien(t.traeHackerNews)
       case 'github':
-        return bien('Los proyectos del día en GitHub')
+        return bien(t.traeGithub)
       case 'rss': {
         const xml = await traer(lista.url, 'texto', ESPERA)
-        if (!esFeed(xml)) return mal('No es un feed: pega la dirección de la página y lo busco.')
+        if (!esFeed(xml)) return mal(t.noEsFeed)
         const n = entradas(xml)
-        return n ? bien(plural(n, 'noticia', 'noticias')) : mal('El feed responde, pero no trae noticias.')
+        return n ? bien(t.noticias(n)) : mal(t.feedSinNoticias)
       }
       case 'pagina': {
         const html = await traer(lista.url, 'texto', ESPERA)
@@ -125,24 +129,22 @@ export async function probar(f: FuenteRadar): Promise<FuenteProbada> {
             .map((m) => canonica(m[1], lista.url))
             .filter((u) => u && lista.enlaces.test(u))
         ).size
-        return n
-          ? bien(plural(n, 'artículo enlazado', 'artículos enlazados'))
-          : mal('La página responde, pero no se ven artículos en ella.')
+        return n ? bien(t.articulosEnlazados(n)) : mal(t.paginaSinArticulos)
       }
       case 'x': {
         // FxTwitter a veces responde vacío a una cuenta que existe: un segundo intento.
         for (let intento = 0; intento < 2; intento++) {
           const j = await traer(`https://api.fxtwitter.com/2/profile/${lista.cuenta}/statuses`, 'json', ESPERA).then(
-            (t) => JSON.parse(t) as { results?: unknown[] },
+            (x) => JSON.parse(x) as { results?: unknown[] },
             () => null
           )
-          if (j?.results?.length) return bien(plural(j.results.length, 'post reciente', 'posts recientes'))
+          if (j?.results?.length) return bien(t.postsRecientes(j.results.length))
         }
-        return mal('No se encontraron posts de esa cuenta.')
+        return mal(t.cuentaSinPosts)
       }
     }
   } catch (e) {
-    return mal(`No respondió (${(mensaje(e)).replace(/ en https?:\/\/\S+/, '')}).`)
+    return mal(t.noRespondio(motivo(e)))
   }
 }
 

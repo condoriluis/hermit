@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { cpus, totalmem } from 'node:os'
 import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
-import { mensaje } from '../shared/errores.ts'
+import { type Dicho, errorDe } from '../shared/errores.ts'
 import type { Equipo } from '../shared/types.ts'
 import {
   BANDERAS,
@@ -18,6 +18,8 @@ import {
 } from './requisitos.ts'
 import { CABEN } from './sessions.ts'
 import { estadoVigilante } from './recursos.ts'
+import { enIdioma, textos } from './textos/index.ts'
+import { error } from './textos/opciones/error.ts'
 
 /**
  * Opciones → Tu equipo: qué tiene esta computadora y cómo trabaja Hermit en ella. Nadie tiene que elegir nada para que
@@ -94,7 +96,8 @@ export function equipo(o: { app: string; ocupado: () => string | null }) {
   let midiendoEncoder = false
   // La última vez que se intentó medir el encoder: sin FFmpeg no hay medida y no se reintenta cada consulta.
   let encodeIntentado = 0
-  let error: string | undefined
+  /** Por qué no se pudo medir la última vez. */
+  let fallo: (Dicho & { error: string }) | undefined
   let probado = false
   // Mirar la mejora es lanzar el Python de Hermit (~1 s) y el hilo nuevo la pide cada vez: se recuerda un minuto, y se
   // vuelve a mirar en cuanto termina de instalarse.
@@ -110,16 +113,16 @@ export function equipo(o: { app: string; ocupado: () => string | null }) {
     return mejora.hay || instala ? { ...estado } : undefined
   }
 
-  /** Mide la voz con `medir.py`. Sin Python de Hermit o con algo trabajando, no. */
-  function medir(): string | null {
+  /** Mide la voz con `medir.py`. Sin Python de Hermit o con algo trabajando, no, y dice por qué. */
+  function medir(): (Dicho & { error: string }) | null {
     const python = rutaPythonHermit()
-    if (!python) return 'Antes hay que descargar el Python de Hermit (Herramientas de video).'
+    if (!python) return errorDe(error('faltaPythonHermit'))
     const ocupado = o.ocupado()
-    if (ocupado) return ocupado
+    if (ocupado) return { error: ocupado }
     if (midiendo) return null
     midiendo = true
-    error = undefined
-    const noArranco = (e: unknown) => ((error = mensaje(e)), (midiendo = false))
+    fallo = undefined
+    const noArranco = (e: unknown) => ((fallo = errorDe(e)), (midiendo = false))
     let p: ChildProcessByStdio<Writable, null, Readable>
     try {
       p = spawn(python, [...BANDERAS, 'medir.py'], {
@@ -136,7 +139,8 @@ export function equipo(o: { app: string; ocupado: () => string | null }) {
     p.on('error', noArranco)
     p.on('exit', (codigo) => {
       midiendo = false
-      if (codigo) error = errores.trim().split(/\r?\n/).pop() || `medir.py salió con ${codigo}`
+      const ultima = errores.trim().split(/\r?\n/).pop()
+      if (codigo) fallo = ultima ? { error: ultima } : errorDe(error('medirSalio', codigo))
     })
     p.stdin.end(JSON.stringify({ files: [], options: { modelos: rutaModelos() } }))
     return null
@@ -189,7 +193,7 @@ export function equipo(o: { app: string; ocupado: () => string | null }) {
       })(),
       mejora: falta,
       midiendo,
-      error
+      ...(fallo && { ...fallo, error: enIdioma(fallo.error, fallo) })
     }
   }
 
@@ -201,7 +205,7 @@ export function equipo(o: { app: string; ocupado: () => string | null }) {
     if (path === '/api/equipo' && req.method === 'GET') return (enviar(200, await leer()), true)
     if (path === '/api/equipo/medir' && req.method === 'POST') {
       const no = medir()
-      return (no ? enviar(409, { error: no }) : enviar(200, await leer()), true)
+      return (no ? enviar(409, no) : enviar(200, await leer()), true)
     }
     if (path === '/api/equipo/mejorar' && req.method === 'POST') {
       instalarMejora(o.app)
@@ -212,5 +216,5 @@ export function equipo(o: { app: string; ocupado: () => string | null }) {
     return false
   }
 
-  return { api, ocupado: () => (midiendo ? 'Hermit está midiendo tu equipo. Espera unos segundos.' : null) }
+  return { api, ocupado: () => (midiendo ? textos('opciones').midiendo : null) }
 }

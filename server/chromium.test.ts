@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { comoLanzar } from './chromium.ts'
+import { ponerIdioma } from '../shared/idioma.ts'
+import { comoLanzar, SIN_CHROMIUM } from './chromium.ts'
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
@@ -22,4 +23,14 @@ test('sin ventana, o fuera de Mac, se lanza directo', () => {
     'C:\\Edge\\msedge.exe',
     'https://x'
   ])
+})
+
+test('lo que se dice sin Chrome va en el idioma de cada momento', (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  assert.match(SIN_CHROMIUM, /Google/)
+  const antes = SIN_CHROMIUM
+  ponerIdioma('en')
+  assert.match(SIN_CHROMIUM, /sign in with Google/)
+  ponerIdioma('es-419')
+  assert.equal(SIN_CHROMIUM, antes)
 })

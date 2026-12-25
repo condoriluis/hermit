@@ -1,3 +1,5 @@
+import { error } from '../textos/opciones/error.ts'
+
 /**
  * Traer una página o un feed como lo haría Edge, y lo que se repite al leerlos: las entidades de HTML y la URL canónica.
  * Lo usan la pasada del radar (`rastrear.ts`) y la prueba de una fuente nueva (`probar.ts`).
@@ -16,9 +18,9 @@ export async function traer(url: string, tipo: 'texto' | 'json' = 'texto', ms = 
     signal: AbortSignal.timeout(ms),
     redirect: 'follow'
   })
-  if (!r.ok) throw new Error(`${r.status} en ${url}`)
+  if (!r.ok) throw error('paginaEstado', r.status, url)
   const tipoDe = r.headers.get('content-type') ?? ''
-  if (tipo === 'texto' && !/html|xml|text|rss|atom/.test(tipoDe)) throw new Error(`no es una página (${tipoDe})`)
+  if (tipo === 'texto' && !/html|xml|text|rss|atom/.test(tipoDe)) throw error('noEsPagina', tipoDe)
   const texto = await r.text()
   return texto.length > 5_000_000 ? texto.slice(0, 5_000_000) : texto
 }

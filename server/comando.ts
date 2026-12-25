@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { error } from './textos/opciones/error.ts'
 
 /** Corre un comando y devuelve lo que escribió. Si falla, el error lleva el final de la salida. */
 export function correr(comando: string, cwd: string, env?: Record<string, string>): Promise<string> {
@@ -16,7 +17,7 @@ export function correr(comando: string, cwd: string, env?: Record<string, string
     proc.on('exit', (code) =>
       code === 0
         ? ok(salida.trim())
-        : falla(new Error(salida.trim().slice(-600) || `${comando} salió con código ${code}`))
+        : falla(salida.trim() ? new Error(salida.trim().slice(-600)) : error('salioConCodigo', comando, String(code)))
     )
   })
 }

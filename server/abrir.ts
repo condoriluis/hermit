@@ -8,9 +8,11 @@ import { execFile } from 'node:child_process'
 import { realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, posix, resolve, win32 } from 'node:path'
+import { type Dicho, errorDe } from '../shared/errores.ts'
 import type { Card, SessionMeta } from '../shared/types.ts'
 import { folderOf } from './carpetas.ts'
 import { SKILLS } from './skills.ts'
+import { error } from './textos/opciones/error.ts'
 import { carpetaTrabajo } from './trabajo.ts'
 
 /** Lanza un programa sin shell. `literal`: en Windows, los argumentos van tal cual, sin que Node los vuelva a entrecomillar. */
@@ -58,7 +60,7 @@ export function dentro(raiz: string, ruta: string, plataforma: NodeJS.Platform =
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${rutas.sep}`) && !rutas.isAbsolute(rel))
 }
 
-type Respuesta = { status: number; body: { ok: true } | { error: string } }
+type Respuesta = { status: number; body: { ok: true } | (Dicho & { error: string }) }
 
 /**
  * Señala `ruta` en su carpeta si está dentro de alguna de `raices`. Se comparan las rutas reales, así que un enlace que
@@ -71,13 +73,12 @@ export function revelar(
   plataforma: NodeJS.Platform = process.platform,
   lanzar: Lanzar = lanzarSinShell
 ): Respuesta {
-  if (typeof ruta !== 'string' || !ruta) return { status: 400, body: { error: 'Falta la ruta que abrir.' } }
+  if (typeof ruta !== 'string' || !ruta) return { status: 400, body: errorDe(error('faltaRuta')) }
   const p = real(ruta)
-  if (!p) return { status: 404, body: { error: `No existe: ${ruta}` } }
+  if (!p) return { status: 404, body: errorDe(error('noExiste', ruta)) }
   const reales = raices.map(real).filter((r): r is string => !!r)
   // Las rutas reales son las de este disco: se comparan con sus reglas. `plataforma` solo elige el programa que la señala.
-  if (!reales.some((r) => dentro(r, p)))
-    return { status: 403, body: { error: 'Solo se puede abrir lo que está en las carpetas de Hermit.' } }
+  if (!reales.some((r) => dentro(r, p))) return { status: 403, body: errorDe(error('fueraDeHermit')) }
   if (plataforma === 'win32') lanzar('explorer.exe', [`/select,"${p}"`], true)
   else if (plataforma === 'darwin') lanzar('open', ['-R', p], false)
   else lanzar('xdg-open', [statSync(p).isDirectory() ? p : dirname(p)], false)

@@ -3,12 +3,14 @@ import { type Requisito } from '../../shared/types'
 import { api } from './api'
 import { Grupo } from './OpcionesBase'
 import { Logo } from './Logos'
+import { useIdioma, useTextos } from './idioma'
 
 /**
  * Lo que las skills necesitan fuera de Hermit (FFmpeg, Python…), y el botón que baja lo que falta. Con `skill`, solo lo
  * que pide esa skill; sin ella (Opciones), todo.
  */
 export function useRequisitos(fresco = false, skill?: string) {
+  const idioma = useIdioma()
   const [lista, setLista] = useState<Requisito[] | null>(null)
   const [error, setError] = useState('')
 
@@ -19,7 +21,8 @@ export function useRequisitos(fresco = false, skill?: string) {
     if (fresco) q.set('fresco', '')
     return api<Requisito[]>(`/api/requisitos?${q}`).then(setLista, (e) => setError(e.message))
   }
-  useEffect(() => void leer(fresco), [skill])
+  // Sus frases vienen del servidor: al cambiar de idioma se piden otra vez.
+  useEffect(() => void leer(fresco), [skill, idioma])
 
   // Mientras se instala, se mira cada tres segundos cómo va.
   const trabajando = !!lista?.some((r) => r.estado)
@@ -44,6 +47,7 @@ type UsoRequisitos = ReturnType<typeof useRequisitos>
  * de la card, con un botón que lo baja todo. En Opciones está la lista entera, cada uno con su botón.
  */
 export function Requisitos({ skill, onListo }: { skill?: string; onListo?(listo?: boolean): void }) {
+  const t = useTextos('opciones').requisitos
   const { lista, error, trabajando, bajar } = useRequisitos(false, skill)
   const bajables = lista?.filter((r) => !r.listo && r.instalable && !r.estado) ?? []
   // Si ya está todo (la bienvenida lo marca); `undefined` mientras no se sabe. Lo opcional (ChatGPT) no cuenta.
@@ -55,12 +59,12 @@ export function Requisitos({ skill, onListo }: { skill?: string; onListo?(listo?
       <div className="item">
         <div className="fila">
           <div className="fila-nombre">
-            <strong>Falta descargar algunas cosas</strong>
-            <span>Los estilos de video las usan para armar, transcribir y revisar. Puede tardar unos minutos.</span>
+            <strong>{t.falta}</strong>
+            <span>{t.faltaDetalle}</span>
           </div>
           {bajables.length > 0 && (
             <button className="primary" onClick={() => bajar()}>
-              Descargar todo lo que falta
+              {t.descargarTodo}
             </button>
           )}
         </div>
@@ -80,6 +84,9 @@ export function Requisitos({ skill, onListo }: { skill?: string; onListo?(listo?
  * con un clic, y solas en cuanto falta algo.
  */
 export function Herramientas({ req }: { req: UsoRequisitos }) {
+  const opciones = useTextos('opciones')
+  const base = useTextos('base')
+  const t = opciones.requisitos
   const [abierta, setAbierta] = useState(true)
   const lista = req.lista ?? []
   const bajables = lista.filter((r) => !r.listo && r.instalable && !r.estado)
@@ -87,24 +94,24 @@ export function Herramientas({ req }: { req: UsoRequisitos }) {
   const plegada = todoListo && !abierta
   return (
     <Grupo
-      titulo="Herramientas de video"
+      titulo={t.titulo}
       extra={
         bajables.length > 1 ? (
           <button className="boton" onClick={() => req.bajar()}>
-            Descargar todo lo que falta
+            {t.descargarTodo}
           </button>
         ) : (
           todoListo &&
           abierta && (
             <button className="resumen on" onClick={() => setAbierta(false)}>
-              Cerrar
+              {base.cerrar}
             </button>
           )
         )
       }
     >
       {!req.lista ? (
-        <div className="item fila muted small">{req.error || 'Mirando…'}</div>
+        <div className="item fila muted small">{req.error || opciones.mirando}</div>
       ) : plegada ? (
         <div className="item">
           <button className="fila fila-boton" onClick={() => setAbierta(true)}>
@@ -114,12 +121,12 @@ export function Herramientas({ req }: { req: UsoRequisitos }) {
               ))}
             </span>
             <span className="fila-nombre">
-              <strong>Todo listo</strong>
+              <strong>{t.todoListo}</strong>
               <span className="una-linea">
                 {lista.map((r) => (r.detalle ? `${r.nombre} ${r.detalle}` : r.nombre)).join(' · ')}
               </span>
             </span>
-            <span className="resumen">Ver</span>
+            <span className="resumen">{t.ver}</span>
           </button>
         </div>
       ) : (
@@ -132,6 +139,7 @@ export function Herramientas({ req }: { req: UsoRequisitos }) {
 
 /** Una herramienta: para qué sirve, su versión si está, y si no, cómo conseguirla. Sin `onBajar` no lleva botón. */
 function RequisitoFila({ r, onBajar }: { r: Requisito; onBajar?(): void }) {
+  const t = useTextos('opciones').requisitos
   return (
     <div className="item">
       <div className="fila">
@@ -144,7 +152,7 @@ function RequisitoFila({ r, onBajar }: { r: Requisito; onBajar?(): void }) {
         <EstadoRequisito r={r} />
         {onBajar && r.instalable && !r.listo && !r.estado && (
           <button className="primary" onClick={onBajar}>
-            Descargar
+            {t.descargar}
           </button>
         )}
       </div>
@@ -154,13 +162,14 @@ function RequisitoFila({ r, onBajar }: { r: Requisito; onBajar?(): void }) {
 }
 
 function EstadoRequisito({ r }: { r: Requisito }) {
-  if (r.listo) return <span className="estado">{r.detalle ?? 'Listo'}</span>
-  if (r.opcional) return <span className="estado apagado">Opcional</span>
+  const t = useTextos('opciones').requisitos
+  if (r.listo) return <span className="estado">{r.detalle ?? t.listo}</span>
+  if (r.opcional) return <span className="estado apagado">{t.opcional}</span>
   if (r.estado)
     return (
       <span className="estado moviendo" title={r.detalle}>
-        {r.estado === 'instalando' ? (r.detalle ? `${r.detalle}…` : 'Descargando…') : 'En espera'}
+        {r.estado === 'instalando' ? (r.detalle ? `${r.detalle}…` : t.descargando) : t.enEspera}
       </span>
     )
-  return <span className="estado falta">{r.detalle ?? 'Falta'}</span>
+  return <span className="estado falta">{r.detalle ?? t.noEsta}</span>
 }

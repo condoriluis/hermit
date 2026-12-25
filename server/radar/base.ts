@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { mensaje } from '../../shared/errores.ts'
 
 /**
  * La base del radar (`data/radar/radar.db`, SQLite): un documento por URL, con su texto, y un índice de texto completo
@@ -51,6 +52,12 @@ export function abrirBase(archivo: string): DatabaseSync {
     end;
     create table if not exists fuentes (nombre text primary key, ultima integer not null, error text, nuevos integer not null default 0);
   `)
+  // La clave del error y sus datos (`Dicho`, en JSON), para decirlo en el idioma de ahora. Las bases de antes no la tienen.
+  try {
+    db.exec('alter table fuentes add column dicho text')
+  } catch (e) {
+    if (!/duplicate column/i.test(mensaje(e))) throw e
+  }
   return db
 }
 
