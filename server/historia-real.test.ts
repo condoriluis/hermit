@@ -966,10 +966,12 @@ test('un render por partes que se cortó sigue en la que faltaba, y con otra edi
     mkdirSync(join(casa, 'src'))
     mkdirSync(join(casa, 'public'))
     mkdirSync(join(casa, 'out'))
-    writeFileSync(join(casa, 'src', 'edicion.json'), JSON.stringify({ duracion: 90, fps: 30 }))
+    writeFileSync(join(casa, 'src', 'edicion.json'), JSON.stringify({ duracion: 90, fps: 30, audio: 'sonido.wav?v=1' }))
     // En lugar de Remotion, una parte es un color con sus cuadros; la tercera falla la primera vez.
     const programa = `
-import partes, subprocess
+import os, partes, subprocess
+foto = Path(sys.argv[1]) / "public" / "foto.jpg"
+foto.write_bytes(b"foto")
 dir, hechas, falla = Path(sys.argv[1]), [], [True]
 def render(raiz, salida, composicion, cuadros, frames=None):
     if frames[0] == 60 and falla:
@@ -988,6 +990,14 @@ def va():
 r = [va(), va(), (dir / "out" / "partes").exists()]
 falla.append(True)
 r.append(va())
+# Al seguir, quien lo llama vuelve a escribir lo mismo: el sonido y los fondos, con otra fecha.
+foto.write_bytes(b"foto"); os.utime(foto, (5, 5))
+(dir / "src" / "edicion.json").write_text(json.dumps({"duracion": 90, "fps": 30, "audio": "sonido.wav?v=2"}))
+r.append(va())
+falla.append(True)
+r.append(va())
+foto.write_bytes(b"otra")
+r.append(va())
 (dir / "src" / "edicion.json").write_text(json.dumps({"duracion": 90, "fps": 30, "titulo": "otro"}))
 r.append(va())
 def cuadros(*entrada):
@@ -995,13 +1005,31 @@ def cuadros(*entrada):
     return [[c.strip() for c in l.split(",")][i] for l in x.splitlines() if l[:1] != "#" for i in (2, 5)]
 print(json.dumps([r, hechas, cuadros("-i", str(dir / "out" / "v.mp4")), cuadros("-f", "lavfi", "-i", "testsrc=s=64x64:r=30")]))`
     const [pasos, hechas, unidos, seguidos] = python(programa, casa)
-    assert.deepEqual(pasos, ['cortado', 90, false, 'cortado', 90])
-    assert.deepEqual(hechas, [0, 30, 60, 0, 30, 0, 30, 60])
+    assert.deepEqual(pasos, ['cortado', 90, false, 'cortado', 90, 'cortado', 90, 90])
+    assert.deepEqual(hechas, [0, 30, 60, 0, 30, 60, 0, 30, 0, 30, 60, 0, 30, 60])
     // Los mismos cuadros, en el mismo instante, que si se dibujara de una vez: ninguno falta ni se repite en las uniones.
     assert.equal(unidos.length, 180)
     assert.deepEqual(unidos, seguidos)
   } finally {
     rmSync(casa, { recursive: true, force: true })
+  }
+})
+
+test('historia real: armar dos veces lo mismo deja la misma firma, y un render cortado sigue', { skip: falta }, () => {
+  const h = historia('larga')
+  try {
+    const firma = () => python('import partes\nprint(json.dumps(partes.huella(Path(sys.argv[1]))))', h.dir)
+    armada(h.dir, 'horizontal')
+    const antes = firma()
+    rmSync(join(h.dir, 'public', 'material'), { recursive: true, force: true })
+    writeFileSync(join(h.dir, 'public', 'sonido.wav'), 'x')
+    armada(h.dir, 'horizontal')
+    assert.equal(firma(), antes)
+    conDatos(h.dir, (d) => Object.assign(d.aspecto, { color: 'arena' }))
+    armada(h.dir, 'horizontal')
+    assert.notEqual(firma(), antes)
+  } finally {
+    h.borrar()
   }
 })
 
