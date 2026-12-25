@@ -27,6 +27,7 @@ opciones están en la cabecera de `medir.ts`. Con la computadora quieta: cualqui
 | `motor.ts`                                 | El campo `motor` y la bandera `VENTA`                                                   |
 | `hyperframes/previa.mjs`                   | La vista previa con los mensajes de `server/motor-pagina.jsx`, y su prueba              |
 | `autoria/`                                 | Los cinco encargos y sus diez escenas; `ver.mjs` las dibuja                             |
+| `medidas-linux*.json`                      | Los datos crudos del ADR: con el atajo de Linux y con pantallazos                       |
 
 ## Diseño: un motor por estilo
 
