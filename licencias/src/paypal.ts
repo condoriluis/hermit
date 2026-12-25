@@ -87,7 +87,7 @@ const COBRO_PAYPAL: Record<string, string> = {
  */
 export async function configPaypal(env: Env) {
   const plan = await idPaypal(env, `${env.PAYPAL_MODO}:mensual:${env.MONEDA}:${Number(env.PRECIO_MENSUAL)}`)
-  if (!plan || !env.PAYPAL_CLIENT_ID) throw rechazo(503, 'paypalNoDisponible')
+  if (!plan || !env.PAYPAL_CLIENT_ID) throw rechazo(503, 'licencias.paypalNoDisponible')
   return { client_id: env.PAYPAL_CLIENT_ID, plan }
 }
 
@@ -107,7 +107,7 @@ function experiencia(env: Env, f: Fila, accion: 'PAY_NOW' | 'SUBSCRIBE_NOW') {
 /** El enlace `rel` de lo que dio PayPal. */
 export function enlacePaypal(links: { rel: string; href: string }[] | undefined, rel: string): string {
   const href = links?.find((l) => l.rel === rel)?.href
-  if (!href) throw rechazo(502, 'paypalSinEnlace', rel)
+  if (!href) throw rechazo(502, 'licencias.paypalSinEnlace', rel)
   return href
 }
 
@@ -439,7 +439,9 @@ export async function paypal<T>(
       datos.name ?? '',
       datos.details?.[0]?.issue ?? ''
     )
-    throw datos.message ? new Rechazo(r.status, datos.message) : rechazo(r.status, 'paypalRespondio', r.status)
+    throw datos.message
+      ? new Rechazo(r.status, datos.message)
+      : rechazo(r.status, 'licencias.paypalRespondio', r.status)
   }
   return datos as T
 }

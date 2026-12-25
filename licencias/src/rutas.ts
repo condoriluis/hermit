@@ -79,11 +79,11 @@ export async function atender(req: Request, env: Env, ctx: ExecutionContext, url
     if (req.method === 'POST' && url.pathname === '/mide') return await visita(req, env)
     if (req.method === 'GET' && url.pathname === '/panel') return await panel(req, env, url)
     if (req.method === 'GET' && url.pathname === '/estadisticas/datos') return await datos(req, env, url)
-    throw rechazo(404, 'noExiste')
+    throw rechazo(404, 'licencias.noExiste')
   } catch (error) {
     if (error instanceof Rechazo) return json(errorDe(error, idioma), error.status)
     console.error(url.pathname, error instanceof Error ? error.message : error)
-    return json(errorDe(rechazo(500, 'fallo'), idioma), 500)
+    return json(errorDe(rechazo(500, 'licencias.fallo'), idioma), 500)
   }
 }
 

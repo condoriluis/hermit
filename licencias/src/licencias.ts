@@ -149,7 +149,7 @@ export async function suscribir(
   const email = String(c.email ?? '')
     .trim()
     .toLowerCase()
-  if (!EMAIL.test(email) || email.length > 254) throw rechazo(400, 'correoInvalido')
+  if (!EMAIL.test(email) || email.length > 254) throw rechazo(400, 'licencias.correoInvalido')
   const plan: Plan = c.plan === 'gratis' ? 'gratis' : c.plan === 'anual' ? 'anual' : 'mensual'
   const equipo = c.equipo === undefined && plan !== 'gratis' ? undefined : equipoDe(c)
   // El consentimiento expreso de los términos y, si se paga, del cobro automático (Ley N.º 453, Bolivia), con la versión aceptada.
@@ -158,9 +158,9 @@ export async function suscribir(
   const acepto = new Date().toISOString()
   const terminos = String(c.terminos ?? '') || acepto.slice(0, 10)
   if (c.acepto !== true || !TERMINOS.test(terminos))
-    throw rechazo(400, plan === 'gratis' ? 'aceptaTerminos' : 'aceptaCobro')
+    throw rechazo(400, plan === 'gratis' ? 'licencias.aceptaTerminos' : 'licencias.aceptaCobro')
   if (plan === 'gratis') return unirse(env, email, equipo!, acepto, terminos, desde, c.porCorreo === true, idioma)
-  if (!(await cupo(env, desde, 'pago', PAGOS_AL_DIA))) throw rechazo(429, 'muchosPagos')
+  if (!(await cupo(env, desde, 'pago', PAGOS_AL_DIA))) throw rechazo(429, 'licencias.muchosPagos')
   // Con una ya pagada, otra cobraría dos veces; con un lugar gratis de por vida, no hace falta. Con una cuenta, sí se apoya.
   await sinOtra(env, email, true)
   const p = await precios(env)
@@ -187,7 +187,7 @@ export async function suscribir(
         : { columna: 'paypal', ...(await suscripcionPaypal(env, fila)) }
   } catch (error) {
     await env.DB.prepare('DELETE FROM licencias WHERE id = ?').bind(fila.id).run()
-    throw error instanceof Rechazo ? rechazo(502, 'paypalNoAbrio') : error
+    throw error instanceof Rechazo ? rechazo(502, 'licencias.paypalNoAbrio') : error
   }
   await env.DB.prepare(`UPDATE licencias SET ${abierto.columna} = ?, enlace = ?, revisada = ? WHERE id = ?`)
     .bind(abierto.id, abierto.enlace ?? null, new Date().toISOString(), fila.id)
@@ -267,13 +267,13 @@ export async function suscripcion(
   const email = String(c.email ?? '')
     .trim()
     .toLowerCase()
-  if (!EMAIL.test(email) || email.length > 254) throw rechazo(400, 'correoInvalido')
+  if (!EMAIL.test(email) || email.length > 254) throw rechazo(400, 'licencias.correoInvalido')
   const acepto = new Date().toISOString()
   const terminos = String(c.terminos ?? '') || acepto.slice(0, 10)
-  if (c.acepto !== true || !TERMINOS.test(terminos)) throw rechazo(400, 'aceptaCobro')
+  if (c.acepto !== true || !TERMINOS.test(terminos)) throw rechazo(400, 'licencias.aceptaCobro')
   const id = String(c.suscripcion ?? '')
-  if (!/^I-[A-Z0-9]+$/i.test(id)) throw rechazo(400, 'suscripcionInvalida')
-  if (!(await cupo(env, desde, 'pago', PAGOS_AL_DIA))) throw rechazo(429, 'muchosPagos')
+  if (!/^I-[A-Z0-9]+$/i.test(id)) throw rechazo(400, 'licencias.suscripcionInvalida')
+  if (!(await cupo(env, desde, 'pago', PAGOS_AL_DIA))) throw rechazo(429, 'licencias.muchosPagos')
   const ya = await env.DB.prepare('SELECT id FROM licencias WHERE paypal = ?').bind(id).first<{ id: string }>()
   if (ya) return json({ id: ya.id })
   // Si ya hay un apoyo activo con ese correo no se registra otra: la recién aprobada se cancela en PayPal para que no
@@ -288,10 +288,10 @@ export async function suscripcion(
   }
   const p = await precios(env)
   const s = await paypal<SuscripcionPaypal>(env, 'GET', `/v1/billing/subscriptions/${id}`)
-  if (s.plan_id !== (await planPaypal(env, p.mensual, p.moneda))) throw rechazo(400, 'otroPlan')
-  if (s.status !== 'ACTIVE' && s.status !== 'APPROVAL_PENDING') throw rechazo(400, 'noVigente')
+  if (s.plan_id !== (await planPaypal(env, p.mensual, p.moneda))) throw rechazo(400, 'licencias.otroPlan')
+  if (s.status !== 'ACTIVE' && s.status !== 'APPROVAL_PENDING') throw rechazo(400, 'licencias.noVigente')
   const pagador = s.subscriber?.email_address?.trim().toLowerCase()
-  if (pagador && pagador !== email) throw rechazo(400, 'otroCorreo')
+  if (pagador && pagador !== email) throw rechazo(400, 'licencias.otroCorreo')
   const fila = await crearPendiente(env, email, 'mensual', p, acepto, terminos, idioma)
   await env.DB.prepare('UPDATE licencias SET paypal = ?, revisada = ? WHERE id = ?')
     .bind(id, new Date().toISOString(), fila.id)
@@ -333,7 +333,7 @@ async function unirse(
     .bind(equipo)
     .first<{ clave: string }>()
   if (suya) return json({ clave: suya.clave })
-  if (!(await cupo(env, desde, 'cuenta', CUENTAS_AL_DIA))) throw rechazo(429, 'muchasCuentas')
+  if (!(await cupo(env, desde, 'cuenta', CUENTAS_AL_DIA))) throw rechazo(429, 'licencias.muchasCuentas')
   const cuenta = await env.DB.prepare(
     "SELECT clave, idioma FROM licencias WHERE email = ? AND plan = 'cuenta' AND estado = 'gratis' LIMIT 1"
   )
@@ -346,7 +346,7 @@ async function unirse(
   const enviada = await correo(env, email, t.asunto, [hola, t.lista, t.clave(clave), tuCuentaDeIA], suyo).catch(
     (e) => (console.error('Correo de la cuenta', e instanceof Error ? e.message : e), false)
   )
-  if (!enviada) throw rechazo(502, 'correoNoSalio')
+  if (!enviada) throw rechazo(502, 'licencias.correoNoSalio')
   if (!cuenta)
     await env.DB.prepare(
       `INSERT INTO licencias (id, clave, email, plan, monto, fundador, estado, autorizada, creada, acepto, terminos, modo, idioma)
@@ -354,7 +354,7 @@ async function unirse(
     )
       .bind(crypto.randomUUID(), clave, email, acepto, acepto, acepto, terminos, env.PAYPAL_MODO, suyo)
       .run()
-  if (!porCorreo) throw rechazo(409, 'claveMandada', email)
+  if (!porCorreo) throw rechazo(409, 'licencias.claveMandada', email)
   return json({ enviada: true })
 }
 
@@ -368,9 +368,9 @@ async function sinOtra(env: Env, email: string, apoyar: boolean) {
   )
     .bind(email)
     .all<Pick<Fila, 'plan' | 'estado'>>()
-  if (results.some((f) => f.plan === 'gratis')) throw rechazo(409, 'yaGratis')
-  if (results.some((f) => f.estado === 'authorized' || f.estado === 'pagado')) throw rechazo(409, 'yaApoya')
-  if (!apoyar && results.length) throw rechazo(409, 'yaCuenta')
+  if (results.some((f) => f.plan === 'gratis')) throw rechazo(409, 'licencias.yaGratis')
+  if (results.some((f) => f.estado === 'authorized' || f.estado === 'pagado')) throw rechazo(409, 'licencias.yaApoya')
+  if (!apoyar && results.length) throw rechazo(409, 'licencias.yaCuenta')
 }
 
 /** Si la clave sigue activa en esta computadora, firmado. Lee la suscripción o los pagos de PayPal si hace rato que no. */
@@ -382,7 +382,8 @@ export async function licencia(env: Env, c: Record<string, unknown>): Promise<Re
   // Si PayPal no contesta, vale lo último que dijo.
   if ((fila.paypal || deUnaVez(fila)) && ahora - revisada > (fila.estado === 'pending' ? REVISAR_PENDIENTE : REVISAR))
     fila = await refrescar(env, fila).catch(() => fila)
-  if (!(await recordarEquipo(env, fila.clave, equipo, ahora))) throw rechazo(409, 'muchasComputadoras', EQUIPOS)
+  if (!(await recordarEquipo(env, fila.clave, equipo, ahora)))
+    throw rechazo(409, 'licencias.muchasComputadoras', EQUIPOS)
   return firmada(env, fila, equipo, ahora)
 }
 
@@ -400,7 +401,7 @@ export async function cancelar(env: Env, c: Record<string, unknown>): Promise<Re
       reason: 'Cancelada desde Hermit'
     }).catch(yaEstaba)
     fila = await refrescar(env, fila)
-    if (fila.estado !== 'cancelled') throw rechazo(502, 'paypalNoCancelo')
+    if (fila.estado !== 'cancelled') throw rechazo(502, 'licencias.paypalNoCancelo')
   }
   // El comprobante de la cancelación (Profeco pide dar un folio), una sola vez.
   if (fila.estado === 'cancelled' && !fila.folio) {
@@ -432,8 +433,9 @@ export async function cancelar(env: Env, c: Record<string, unknown>): Promise<Re
 export async function pago(env: Env, c: Record<string, unknown>): Promise<Response> {
   const equipo = equipoDe(c)
   const fila = await porClave(env, c.clave)
-  if (!deUnaVez(fila) || fila.estado !== 'pagado') throw rechazo(400, 'tarjetaEnPaypal')
-  if (!(await recordarEquipo(env, fila.clave, equipo, Date.now()))) throw rechazo(409, 'muchasComputadoras', EQUIPOS)
+  if (!deUnaVez(fila) || fila.estado !== 'pagado') throw rechazo(400, 'licencias.tarjetaEnPaypal')
+  if (!(await recordarEquipo(env, fila.clave, equipo, Date.now())))
+    throw rechazo(409, 'licencias.muchasComputadoras', EQUIPOS)
   return json({ enlace: await renovar(env, fila) })
 }
 
@@ -445,13 +447,13 @@ export async function pago(env: Env, c: Record<string, unknown>): Promise<Respon
  */
 export async function apoyoManual(req: Request, env: Env): Promise<Response> {
   if (!env.PUBLICAR || !iguales(req.headers.get('authorization') ?? '', `Bearer ${env.PUBLICAR}`))
-    throw rechazo(401, 'noAutorizado')
+    throw rechazo(401, 'licencias.noAutorizado')
   const c = await cuerpo(req)
   const email = String(c.email ?? '')
     .trim()
     .toLowerCase()
-  if (!EMAIL.test(email) || email.length > 254) throw rechazo(400, 'faltaCorreo')
-  if (c.plan !== 'mensual' && c.plan !== 'anual') throw rechazo(400, 'planDesconocido')
+  if (!EMAIL.test(email) || email.length > 254) throw rechazo(400, 'licencias.faltaCorreo')
+  if (c.plan !== 'mensual' && c.plan !== 'anual') throw rechazo(400, 'licencias.planDesconocido')
   const plan = c.plan as 'mensual' | 'anual'
   const meses = plan === 'anual' ? 12 : 1
   const suma = (base: Date) => {
@@ -463,7 +465,7 @@ export async function apoyoManual(req: Request, env: Env): Promise<Response> {
   const { results } = await env.DB.prepare('SELECT * FROM licencias WHERE email = ?').bind(email).all<Fila>()
   const pagado = results.find((f) => f.estado === 'pagado')
   const vivo = results.find((f) => f.estado === 'authorized')
-  if (vivo && !pagado) throw rechazo(409, 'yaSeRenueva')
+  if (vivo && !pagado) throw rechazo(409, 'licencias.yaSeRenueva')
   const terminos = TERMINOS.test(String(c.terminos ?? '')) ? String(c.terminos) : '2026-11-07'
   const idioma = idiomaDe(c.idioma) ?? 'es-419'
 
@@ -594,13 +596,13 @@ async function porClave(env: Env, valor: unknown): Promise<Fila> {
   const fila = CLAVE.test(clave)
     ? await env.DB.prepare('SELECT * FROM licencias WHERE clave = ?').bind(clave).first<Fila>()
     : null
-  if (!fila) throw rechazo(404, 'claveDesconocida')
+  if (!fila) throw rechazo(404, 'licencias.claveDesconocida')
   return fila
 }
 
 function equipoDe(c: Record<string, unknown>): string {
   const equipo = String(c.equipo ?? '')
-  if (!EQUIPO.test(equipo)) throw rechazo(400, 'faltaEquipo')
+  if (!EQUIPO.test(equipo)) throw rechazo(400, 'licencias.faltaEquipo')
   return equipo
 }
 

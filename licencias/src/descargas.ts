@@ -108,7 +108,8 @@ export interface Ultima {
 
 async function ultima(env: Env, so: Sistema = 'windows'): Promise<Ultima> {
   const u = await env.DESCARGAS.get(ULTIMAS[so])
-  if (!u) throw so === 'windows' ? rechazo(404, 'sinVersionWindows') : rechazo(404, 'sinVersion', so)
+  if (!u)
+    throw so === 'windows' ? rechazo(404, 'licencias.sinVersionWindows') : rechazo(404, 'licencias.sinVersion', so)
   return u.json<Ultima>()
 }
 
@@ -189,18 +190,18 @@ async function anteriorDe(env: Env, so: Sistema): Promise<Ultima | undefined> {
  */
 export async function actualizaciones(req: Request, env: Env, url: URL): Promise<Response> {
   const archivo = decodeURIComponent(url.pathname.slice('/actualizaciones/'.length))
-  if (!publicable(archivo)) throw rechazo(404, 'noExiste')
+  if (!publicable(archivo)) throw rechazo(404, 'licencias.noExiste')
   const yml = AL_DIA.test(archivo)
   let llave = archivo
   const so = yml ? sistemaDelYml(archivo) : sistemaDelBinario(archivo)
   const u = so && (await (await env.DESCARGAS.get(ULTIMAS[so]))?.json<Ultima>())
   const deQuienApoya = !!u && !deTodos(u) && (yml || versionDe(archivo) === u.version)
   if (so && deQuienApoya && !delCreador(req, env) && !(await apoya(req, env)) && (await anteriorDe(env, so))) {
-    if (!yml) throw rechazo(404, 'noExiste')
+    if (!yml) throw rechazo(404, 'licencias.noExiste')
     if (await env.DESCARGAS.head(`anterior/${archivo}`)) llave = `anterior/${archivo}`
   }
   const cabeza = await env.DESCARGAS.head(llave)
-  if (!cabeza) throw rechazo(404, 'noExiste')
+  if (!cabeza) throw rechazo(404, 'licencias.noExiste')
   return servir(
     req,
     env,
@@ -229,7 +230,7 @@ export async function servir(
   const status = rango ? 206 : 200
   if (req.method === 'HEAD') return new Response(null, { status, headers: cabeceras })
   const obj = await env.DESCARGAS.get(archivo, rango ? { range: rango } : undefined)
-  if (!obj) throw rechazo(404, 'sinArchivo')
+  if (!obj) throw rechazo(404, 'licencias.sinArchivo')
   cabeceras.set('etag', obj.httpEtag)
   return new Response(obj.body, { status, headers: cabeceras })
 }
@@ -251,9 +252,9 @@ export function rangoDe(cabecera: string | null, bytes: number): { offset: numbe
  * Las subidas que no terminan, R2 las borra solas a la semana.
  */
 export async function publicar(req: Request, env: Env, url: URL): Promise<Response> {
-  if (!conLlave(req, env)) throw rechazo(401, 'noAutorizado')
+  if (!conLlave(req, env)) throw rechazo(401, 'licencias.noAutorizado')
   const archivo = url.searchParams.get('archivo') ?? ''
-  if (!publicable(archivo)) throw rechazo(400, 'noPublicable')
+  if (!publicable(archivo)) throw rechazo(400, 'licencias.noPublicable')
   if (req.method === 'POST' && url.pathname === '/publicar/inicio')
     return json({
       upload: (
@@ -265,7 +266,7 @@ export async function publicar(req: Request, env: Env, url: URL): Promise<Respon
   const subida = env.DESCARGAS.resumeMultipartUpload(archivo, url.searchParams.get('upload') ?? '')
   if (req.method === 'PUT' && url.pathname === '/publicar/parte') {
     const n = Number(url.searchParams.get('n'))
-    if (!Number.isInteger(n) || n < 1 || !req.body) throw rechazo(400, 'parteInvalida')
+    if (!Number.isInteger(n) || n < 1 || !req.body) throw rechazo(400, 'licencias.parteInvalida')
     return json(await subida.uploadPart(n, req.body))
   }
   if (req.method === 'POST' && url.pathname === '/publicar/fin') {
@@ -278,7 +279,7 @@ export async function publicar(req: Request, env: Env, url: URL): Promise<Respon
     const so = instaladorDe(archivo)
     const previa = so ? await (await env.DESCARGAS.get(ULTIMAS[so]))?.json<Ultima>() : undefined
     // macOS solo pone encima una versión firmada por el mismo equipo de Apple: una sin firma dejaría a todos sin actualizar.
-    if (previa?.firmada && !firmada) throw rechazo(409, 'sinFirma', so!)
+    if (previa?.firmada && !firmada) throw rechazo(409, 'licencias.sinFirma', so!)
     if (so && previa && previa.version !== String(version) && (deTodos(previa) || !(await anteriorDe(env, so)))) {
       const yml = YML[so]
       const actual = await env.DESCARGAS.get(yml)
@@ -329,7 +330,7 @@ export async function publicar(req: Request, env: Env, url: URL): Promise<Respon
     await env.DESCARGAS.put(ULTIMAS[so], JSON.stringify(u), { httpMetadata: { contentType: 'application/json' } })
     return json(u)
   }
-  throw rechazo(404, 'noExiste')
+  throw rechazo(404, 'licencias.noExiste')
 }
 
 /**
@@ -339,7 +340,7 @@ export async function publicar(req: Request, env: Env, url: URL): Promise<Respon
  * versión, pero deja el bucket en lo justo.
  */
 export async function podar(req: Request, env: Env, seco: boolean): Promise<Response> {
-  if (!conLlave(req, env)) throw rechazo(401, 'noAutorizado')
+  if (!conLlave(req, env)) throw rechazo(401, 'licencias.noAutorizado')
   const conservar = new Set<string>()
   for (const so of Object.keys(ULTIMAS) as Sistema[]) {
     const u = await (await env.DESCARGAS.get(ULTIMAS[so]))?.json<Ultima>()
@@ -347,7 +348,7 @@ export async function podar(req: Request, env: Env, seco: boolean): Promise<Resp
     if (u?.version) conservar.add(u.version)
     if (a?.version) conservar.add(a.version)
   }
-  if (!conservar.size) throw rechazo(409, 'nadaQuePodar')
+  if (!conservar.size) throw rechazo(409, 'licencias.nadaQuePodar')
   const tamaños = new Map<string, number>()
   let cursor: string | undefined
   do {

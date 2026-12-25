@@ -109,20 +109,20 @@ export class Rechazo extends Error {
   }
 }
 
-/** Un `Rechazo` con uno de los errores de `textos.ts` y sus datos: `throw rechazo(429, 'muchasPublicaciones', 10)`. */
+/** Un `Rechazo` con uno de los errores de `textos.ts` y sus datos: `throw rechazo(409, 'licencias.muchasComputadoras', 2)`. */
 export function rechazo<C extends ClaveError>(status: number, clave: C, ...datos: DatosError<C>): Rechazo {
   const dicho = { clave, datos }
   return new Rechazo(status, fraseError(dicho), dicho)
 }
 
 /**
- * Lo que se contesta de un rechazo. A quien dijo su idioma, en él y con su `clave` (y sus `datos`, si lleva); a quien no,
- * como siempre: `{ error }` en español.
+ * Lo que se contesta de un rechazo: su frase, en el idioma que dijo quien pide o, si no lo dijo, en español, y siempre su
+ * `clave` (y sus `datos`, si lleva). Una app de antes solo lee `error`.
  */
 export function errorDe({ message, dicho }: Rechazo, idioma?: Idioma) {
-  if (!idioma || !dicho) return { error: message }
+  if (!dicho) return { error: message }
   const { clave, datos } = dicho
-  return { error: fraseError(dicho, idioma), clave: `licencias.${clave}`, ...(datos.length ? { datos } : {}) }
+  return { error: fraseError(dicho, idioma), clave, ...(datos.length ? { datos } : {}) }
 }
 
 /** La llave de publicar: la del creador. Con ella, siempre la última versión. */
@@ -154,7 +154,7 @@ export function iguales(a: string, b: string): boolean {
 
 export async function cuerpo(req: Request): Promise<Record<string, unknown>> {
   const c = await req.json().catch(() => null)
-  if (!c || typeof c !== 'object') throw rechazo(400, 'peticionInvalida')
+  if (!c || typeof c !== 'object') throw rechazo(400, 'licencias.peticionInvalida')
   return c as Record<string, unknown>
 }
 

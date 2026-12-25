@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
-import type { Env, Fila } from './comun.ts'
+import { type Env, errorDe, type Fila, rechazo } from './comun.ts'
 import { puente, type Tubo } from './dictado.ts'
 import { avisarCobros } from './licencias.ts'
 import { atender, PUBLICAS } from './rutas.ts'
@@ -18,10 +18,10 @@ const pedir = (ruta: string, init?: RequestInit) => {
 test('una ruta que no existe da 404, y un cuerpo que no es JSON, 400 con su mensaje', async () => {
   const nada = await pedir('/nada')
   assert.equal(nada.status, 404)
-  assert.deepEqual(await nada.json(), { error: 'No existe' })
+  assert.deepEqual(await nada.json(), { error: 'No existe', clave: 'licencias.noExiste' })
   const roto = await pedir('/suscribir', { method: 'POST', body: 'no es json' })
   assert.equal(roto.status, 400)
-  assert.deepEqual(await roto.json(), { error: 'Petición inválida.' })
+  assert.deepEqual(await roto.json(), { error: 'Petición inválida.', clave: 'licencias.peticionInvalida' })
 })
 
 test('solo lo que llama la página desde el navegador es público', () => {
@@ -187,13 +187,14 @@ test('una cuenta nueva guarda el idioma que dice la app; una app de antes, que n
   )
 })
 
-test('un error sale en el idioma que dijo quien pide, con su clave; a quien no lo dice, como siempre', async (t) => {
+test('un error sale en el idioma que dijo quien pide, con su clave; a quien no lo dice, en español', async (t) => {
   const c = cobro(t)
   const mal = { clave: 'HERMIT-AAAA-BBBB-CCCC-DDDD', equipo: 'equipo-de-prueba' }
   const es = 'No encontramos esa clave. Revisa que esté bien escrita.'
-  assert.deepEqual(await (await c.ir('/licencia', mal)).json(), { error: es })
-  assert.deepEqual(await (await c.ir('/licencia', mal, INGLES)).json(), { error: es })
   const clave = 'licencias.claveDesconocida'
+  assert.deepEqual(await (await c.ir('/licencia', mal)).json(), { error: es, clave })
+  // El idioma del navegador no cuenta: una app de antes en una computadora en inglés sigue en español.
+  assert.deepEqual(await (await c.ir('/licencia', mal, INGLES)).json(), { error: es, clave })
   assert.deepEqual(await (await c.ir('/licencia', mal, { 'x-hermit-idioma': 'es-419' })).json(), { error: es, clave })
   const en = await c.ir('/licencia', mal, { 'x-hermit-idioma': 'en' })
   assert.equal(en.status, 404)
@@ -256,7 +257,34 @@ test('las metas del roadmap, en el idioma que dijo la app: cambia el título, no
   assert.deepEqual(en[4], { id: 'tienda', titulo: 'The style store', votos: 1 })
 })
 
-test('el error de un dictado ya abierto: solo su frase para una app de antes, y en su idioma si lo dijo', () => {
+test('los errores de la comunidad llevan la clave y los datos con que los conoce la app', async (t) => {
+  const c = cobro(t)
+  const env = { ...c.env, PUBLICAR: 'llave' } as Env
+  const pedir = async (ruta: string, init: RequestInit) => {
+    const headers = { authorization: 'Bearer llave', 'x-hermit-idioma': 'en', ...(init.headers as object) }
+    const req = new Request(`https://cobro.prueba${ruta}`, { ...init, headers })
+    return (await atender(req, env, ctx, new URL(req.url))).json()
+  }
+  assert.deepEqual(await (await c.ir('/comunidad')).json(), {
+    error: 'Para entrar a la comunidad, crea tu cuenta gratis de Hermit.',
+    clave: 'comunidad.sinCuenta'
+  })
+  assert.deepEqual(await pedir('/comunidad/nada', {}), { error: 'Not found', clave: 'comunidad.noExiste' })
+  const pesado = { method: 'PUT', headers: { 'content-type': 'video/mp4', 'content-length': '99999999' } }
+  assert.deepEqual(await pedir('/comunidad/archivo', pesado), {
+    error: 'The video is larger than 50 MB.',
+    clave: 'comunidad.videoPesado',
+    datos: ['50 MB']
+  })
+  const tope = rechazo(429, 'comunidad.topePublicaciones', '10', 10)
+  assert.deepEqual(errorDe(tope), {
+    error: 'Ya publicaste 10 veces hoy. Mañana sigues.',
+    clave: 'comunidad.topePublicaciones',
+    datos: ['10', 10]
+  })
+})
+
+test('el error de un dictado ya abierto va con su clave, y en inglés si la app lo dijo', () => {
   const cortar = (idioma?: 'en') => {
     const enviados: string[] = []
     const oye = new Map<string, () => void>()
@@ -269,9 +297,7 @@ test('el error de un dictado ya abierto: solo su frase para una app de antes, y 
     oye.get('error')?.()
     return JSON.parse(enviados[0])
   }
-  assert.deepEqual(cortar(), { error: 'Se cortó la conexión con Deepgram.' })
-  assert.deepEqual(cortar('en'), {
-    error: 'The connection to Deepgram was lost.',
-    clave: 'licencias.dictadoCortado'
-  })
+  const clave = 'licencias.dictadoCortado'
+  assert.deepEqual(cortar(), { error: 'Se cortó la conexión con Deepgram.', clave })
+  assert.deepEqual(cortar('en'), { error: 'The connection to Deepgram was lost.', clave })
 })

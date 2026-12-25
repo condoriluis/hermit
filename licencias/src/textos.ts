@@ -4,12 +4,12 @@
  *
  * De dónde sale:
  * - La app o la página lo dicen (`idiomaDicho`): la cabecera `x-hermit-idioma`, `?idioma=` en un enlace o, en `/suscribir`
- *   y `/suscripcion`, `idioma` en el cuerpo. Solo entonces un error sale en ese idioma y con su `clave`. Quien no lo dice
- *   (toda app de antes) recibe lo de siempre: `{ error }`, en español.
+ *   y `/suscripcion`, `idioma` en el cuerpo. Solo entonces un error sale en ese idioma; a quien no lo dice (toda app de
+ *   antes), en español. Su `clave` va siempre.
  * - El navegador (`idiomaDelNavegador`), en las páginas sueltas y al pagar desde la página.
  * - La fila de `licencias` (`idioma`, migración 0015): el de sus correos y sus páginas, guardado al crearla.
  *
- * `es` manda y `en` lo copia, con el mismo orden y las mismas etiquetas. La clave de un error (`licencias.<clave>`) y el
+ * `es` manda y `en` lo copia, con el mismo orden y las mismas etiquetas. La clave de un error (`licencias.fallo`) y el
  * orden de sus datos no cambian una vez publicados: la app puede tener su propia frase para ellos.
  */
 import type { Textos } from '../../shared/textos/diccionarios.ts'
@@ -184,102 +184,108 @@ const es = {
   unaPublicacion: 'una publicación',
 
   errores: {
-    // comun.ts y rutas.ts
-    peticionInvalida: 'Petición inválida.',
-    noExiste: 'No existe',
-    noAutorizado: 'No autorizado.',
-    fallo: 'Algo falló en el cobro de Hermit. Intenta otra vez en un momento.',
+    licencias: {
+      // comun.ts y rutas.ts
+      peticionInvalida: 'Petición inválida.',
+      noExiste: 'No existe',
+      noAutorizado: 'No autorizado.',
+      fallo: 'Algo falló en el cobro de Hermit. Intenta otra vez en un momento.',
 
-    // licencias.ts
-    correoInvalido: 'Escribe un correo válido.',
-    aceptaTerminos: 'Para unirte, acepta los términos.',
-    aceptaCobro: 'Para suscribirte, acepta el cobro automático y los términos.',
-    muchosPagos: 'Desde esta conexión ya se hicieron muchos pagos hoy. Prueba mañana.',
-    paypalNoAbrio: 'PayPal no pudo abrir el pago. Revisa tu correo e intenta otra vez.',
-    suscripcionInvalida: 'Suscripción inválida.',
-    otroPlan: 'Esa suscripción no es del plan de Hermit.',
-    noVigente: 'Esa suscripción ya no está vigente. Vuelve a pagarla desde la página.',
-    otroCorreo: 'La suscripción está a nombre de otro correo.',
-    muchasCuentas: 'Desde esta conexión ya se pidieron muchas cuentas hoy. Prueba mañana.',
-    correoNoSalio: 'No pudimos mandarte el correo con tu clave. Prueba en un rato.',
-    claveMandada: (email: string) => `Te mandamos tu clave a ${email}. Escríbela en Opciones de Hermit, en «Ya apoyo».`,
-    yaGratis:
-      'Ese correo ya tiene Hermit gratis de por vida. Usa su clave: está en Opciones de Hermit, en la computadora donde te uniste.',
-    yaApoya:
-      'Ya hay un apoyo activo con ese correo. Usa su clave: te la mandamos por correo y está en Opciones de Hermit.',
-    yaCuenta: 'Ese correo ya tiene una cuenta de Hermit. Su clave te llegó por correo, en «Tu cuenta de Hermit».',
-    muchasComputadoras: (max: number) =>
-      `Esta clave ya se usa en ${max} computadoras. Si cambiaste de computadora, escríbenos y la liberamos.`,
-    paypalNoCancelo: 'PayPal no pudo cancelar la suscripción. Intenta otra vez en un momento.',
-    tarjetaEnPaypal: 'Esta suscripción se paga con PayPal: cambia tu tarjeta desde tu cuenta de PayPal.',
-    faltaCorreo: 'Falta un correo válido.',
-    planDesconocido: 'El plan es «mensual» o «anual».',
-    yaSeRenueva: 'Ese correo ya tiene un apoyo de PayPal que se renueva solo: no se le suma otro pago a mano.',
-    claveDesconocida: 'No encontramos esa clave. Revisa que esté bien escrita.',
-    faltaEquipo: 'Falta el identificador de esta computadora.',
+      // licencias.ts
+      correoInvalido: 'Escribe un correo válido.',
+      aceptaTerminos: 'Para unirte, acepta los términos.',
+      aceptaCobro: 'Para suscribirte, acepta el cobro automático y los términos.',
+      muchosPagos: 'Desde esta conexión ya se hicieron muchos pagos hoy. Prueba mañana.',
+      paypalNoAbrio: 'PayPal no pudo abrir el pago. Revisa tu correo e intenta otra vez.',
+      suscripcionInvalida: 'Suscripción inválida.',
+      otroPlan: 'Esa suscripción no es del plan de Hermit.',
+      noVigente: 'Esa suscripción ya no está vigente. Vuelve a pagarla desde la página.',
+      otroCorreo: 'La suscripción está a nombre de otro correo.',
+      muchasCuentas: 'Desde esta conexión ya se pidieron muchas cuentas hoy. Prueba mañana.',
+      correoNoSalio: 'No pudimos mandarte el correo con tu clave. Prueba en un rato.',
+      claveMandada: (email: string) =>
+        `Te mandamos tu clave a ${email}. Escríbela en Opciones de Hermit, en «Ya apoyo».`,
+      yaGratis:
+        'Ese correo ya tiene Hermit gratis de por vida. Usa su clave: está en Opciones de Hermit, en la computadora donde te uniste.',
+      yaApoya:
+        'Ya hay un apoyo activo con ese correo. Usa su clave: te la mandamos por correo y está en Opciones de Hermit.',
+      yaCuenta: 'Ese correo ya tiene una cuenta de Hermit. Su clave te llegó por correo, en «Tu cuenta de Hermit».',
+      muchasComputadoras: (max: number) =>
+        `Esta clave ya se usa en ${max} computadoras. Si cambiaste de computadora, escríbenos y la liberamos.`,
+      paypalNoCancelo: 'PayPal no pudo cancelar la suscripción. Intenta otra vez en un momento.',
+      tarjetaEnPaypal: 'Esta suscripción se paga con PayPal: cambia tu tarjeta desde tu cuenta de PayPal.',
+      faltaCorreo: 'Falta un correo válido.',
+      planDesconocido: 'El plan es «mensual» o «anual».',
+      yaSeRenueva: 'Ese correo ya tiene un apoyo de PayPal que se renueva solo: no se le suma otro pago a mano.',
+      claveDesconocida: 'No encontramos esa clave. Revisa que esté bien escrita.',
+      faltaEquipo: 'Falta el identificador de esta computadora.',
 
-    // paypal.ts
-    paypalNoDisponible: 'El pago con PayPal no está disponible ahora. Intenta en un rato.',
-    paypalSinEnlace: (rel: string) => `PayPal no dio el enlace ${rel}`,
-    paypalRespondio: (estado: number) => `PayPal respondió ${estado}`,
+      // paypal.ts
+      paypalNoDisponible: 'El pago con PayPal no está disponible ahora. Intenta en un rato.',
+      paypalSinEnlace: (rel: string) => `PayPal no dio el enlace ${rel}`,
+      paypalRespondio: (estado: number) => `PayPal respondió ${estado}`,
 
-    // descargas.ts
-    sinVersionWindows: 'Todavía no hay una versión de Hermit para descargar.',
-    sinVersion: (so: string) => `Todavía no hay una versión de Hermit para ${SISTEMAS[so] ?? so}.`,
-    sinArchivo: 'No se encontró el archivo.',
-    noPublicable:
-      'El archivo debe ser un instalador de Hermit (.exe, .dmg, .zip de Mac o .AppImage), su .blockmap o latest.yml.',
-    parteInvalida: 'Parte inválida.',
-    sinFirma: (so: string) =>
-      `La última de ${SISTEMAS[so] ?? so} va firmada por Apple: una sin firma no se podría poner encima. Faltan los secretos de Apple en GitHub.`,
-    nadaQuePodar: 'No hay versiones registradas: no se poda un bucket vacío.',
+      // descargas.ts
+      sinVersionWindows: 'Todavía no hay una versión de Hermit para descargar.',
+      sinVersion: (so: string) => `Todavía no hay una versión de Hermit para ${SISTEMAS[so] ?? so}.`,
+      sinArchivo: 'No se encontró el archivo.',
+      noPublicable:
+        'El archivo debe ser un instalador de Hermit (.exe, .dmg, .zip de Mac o .AppImage), su .blockmap o latest.yml.',
+      parteInvalida: 'Parte inválida.',
+      sinFirma: (so: string) =>
+        `La última de ${SISTEMAS[so] ?? so} va firmada por Apple: una sin firma no se podría poner encima. Faltan los secretos de Apple en GitHub.`,
+      nadaQuePodar: 'No hay versiones registradas: no se poda un bucket vacío.',
 
-    // dictado.ts
-    dictadoSoloApoyo: 'El dictado es para quien apoya a Hermit. Apóyalo en Opciones → Apoyo.',
-    dictadoEnCurso: 'Ya tienes un dictado en curso.',
-    dictadoTope: (minutos: number) => `Ya dictaste los ${minutos} minutos de hoy. Mañana tienes otros ${minutos}.`,
-    dictadoLleno: 'El dictado está lleno ahora mismo. Intenta en un momento.',
-    dictadoNoDisponible: 'El dictado no está disponible ahora. Intenta más tarde.',
-    dictadoSoloCreador: 'Esto solo lo ve el creador de Hermit.',
-    dictadoSinLlaves: 'El dictado aún no está listo.',
-    dictadoWebSocket: 'El dictado va por WebSocket.',
-    dictadoTiempo: 'Se agotó el tiempo del dictado.',
-    dictadoFallo: 'No se pudo dictar. Intenta de nuevo.',
-    dictadoLargo: 'El dictado es demasiado largo. Intenta uno más corto.',
-    dictadoCortado: 'Se cortó la conexión con Deepgram.',
-    dictadoSinCuenta: 'Para dictar, abre Hermit con tu cuenta o tu apoyo.',
+      // dictado.ts
+      dictadoSoloApoyo: 'El dictado es para quien apoya a Hermit. Apóyalo en Opciones → Apoyo.',
+      dictadoEnCurso: 'Ya tienes un dictado en curso.',
+      dictadoTope: (minutos: number) => `Ya dictaste los ${minutos} minutos de hoy. Mañana tienes otros ${minutos}.`,
+      dictadoLleno: 'El dictado está lleno ahora mismo. Intenta en un momento.',
+      dictadoNoDisponible: 'El dictado no está disponible ahora. Intenta más tarde.',
+      dictadoSoloCreador: 'Esto solo lo ve el creador de Hermit.',
+      dictadoSinLlaves: 'El dictado aún no está listo.',
+      dictadoWebSocket: 'El dictado va por WebSocket.',
+      dictadoTiempo: 'Se agotó el tiempo del dictado.',
+      dictadoFallo: 'No se pudo dictar. Intenta de nuevo.',
+      dictadoLargo: 'El dictado es demasiado largo. Intenta uno más corto.',
+      dictadoCortado: 'Se cortó la conexión con Deepgram.',
+      dictadoSinCuenta: 'Para dictar, abre Hermit con tu cuenta o tu apoyo.'
+    },
 
-    // comunidad.ts
-    metaDesconocida: 'Esa meta no está en el roadmap.',
-    metaHecha: 'Esa meta ya está lista.',
-    soloCreador: 'Eso solo lo hace el creador de Hermit.',
-    publicacionBorrada: 'Esa publicación ya no existe.',
-    comentarioBorrado: 'Ese comentario ya no existe.',
-    comunidadSinCuenta: 'Para entrar a la comunidad, crea tu cuenta gratis de Hermit.',
-    seccionDesconocida: 'Esa sección no existe.',
-    eligeSeccion: 'Elige en qué sección va.',
-    anunciosSoloCreador: 'En Anuncios solo publica el creador de Hermit.',
-    faltaTuNombre: 'Antes, dinos cómo te llamas: así te ven los demás.',
-    publicacionVacia: 'Escribe algo o agrega una imagen.',
-    muchasPublicaciones: (max: number) => `Ya publicaste ${max} veces hoy. Mañana sigues.`,
-    soloSuAutorCambia: 'Solo quien la escribió puede cambiarla.',
-    quedariaVacia: 'No puede quedar vacía: bórrala.',
-    soloSuAutorBorra: 'Solo quien la escribió puede borrarla.',
-    comentarioVacio: 'Escribe tu comentario o agrega una imagen.',
-    muchosComentarios: 'Ya comentaste mucho hoy. Mañana sigues.',
-    respondesABorrado: 'El comentario al que respondes ya no existe.',
-    soloSuAutorBorraComentario: 'Solo quien lo escribió puede borrarlo.',
-    reportasLoTuyo: 'No puedes reportar lo tuyo: bórralo.',
-    faltaMotivo: 'Dinos por qué lo reportas.',
-    muchosReportes: 'Ya reportaste mucho hoy. Si algo es grave, escríbele al creador.',
-    nombreVacio: 'Escribe tu nombre.',
-    fotoNoEsImagen: 'La foto debe ser una imagen.',
-    creditosDeFundadores: 'Los créditos de la página son de los Fundadores.',
-    tipoNoAceptado: 'Solo se suben imágenes (PNG, JPG, WebP, GIF) y videos (MP4, WebM, MOV).',
-    faltaTamano: 'Falta el tamaño del archivo.',
-    videoPesado: (mb: number) => `El video pesa más de ${mb} MB.`,
-    imagenPesada: (mb: number) => `La imagen pesa más de ${mb} MB.`,
-    faltaArchivo: 'Falta el archivo.'
+    comunidad: {
+      metaDesconocida: 'Esa meta no está en el roadmap.',
+      metaLista: 'Esa meta ya está lista.',
+      soloCreador: 'Eso solo lo hace el creador de Hermit.',
+      sinPublicacion: 'Esa publicación ya no existe.',
+      sinComentario: 'Ese comentario ya no existe.',
+      sinCuenta: 'Para entrar a la comunidad, crea tu cuenta gratis de Hermit.',
+      noExiste: 'No existe',
+      seccionDesconocida: 'Esa sección no existe.',
+      eligeSeccion: 'Elige en qué sección va.',
+      anunciosSoloCreador: 'En Anuncios solo publica el creador de Hermit.',
+      dinosTuNombre: 'Antes, dinos cómo te llamas: así te ven los demás.',
+      publicacionVacia: 'Escribe algo o agrega una imagen.',
+      topePublicaciones: (cuantas: string, n: number) =>
+        `Ya publicaste ${cuantas} ${n === 1 ? 'vez' : 'veces'} hoy. Mañana sigues.`,
+      soloQuienPublico: 'Solo quien la escribió puede cambiarla.',
+      noQuedaVacia: 'No puede quedar vacía: bórrala.',
+      soloQuienPublicoBorra: 'Solo quien la escribió puede borrarla.',
+      comentarioVacio: 'Escribe tu comentario o agrega una imagen.',
+      topeComentarios: 'Ya comentaste mucho hoy. Mañana sigues.',
+      sinRespondido: 'El comentario al que respondes ya no existe.',
+      soloQuienComentoBorra: 'Solo quien lo escribió puede borrarlo.',
+      reportarLoTuyo: 'No puedes reportar lo tuyo: bórralo.',
+      faltaMotivo: 'Dinos por qué lo reportas.',
+      topeReportes: 'Ya reportaste mucho hoy. Si algo es grave, escríbele al creador.',
+      escribeTuNombre: 'Escribe tu nombre.',
+      fotoNoEsImagen: 'La foto debe ser una imagen.',
+      creditosFundadores: 'Los créditos de la página son de los Fundadores.',
+      tipoDeArchivo: 'Solo se suben imágenes (PNG, JPG, WebP, GIF) y videos (MP4, WebM, MOV).',
+      faltaTamano: 'Falta el tamaño del archivo.',
+      videoPesado: (peso: string) => `El video pesa más de ${peso}.`,
+      imagenPesada: (peso: string) => `La imagen pesa más de ${peso}.`,
+      faltaArchivo: 'Falta el archivo.'
+    }
   }
 }
 
@@ -402,97 +408,105 @@ const en: Textos<typeof es> = {
   unaPublicacion: 'a post',
 
   errores: {
-    peticionInvalida: 'Invalid request.',
-    noExiste: 'Not found',
-    noAutorizado: 'Not authorized.',
-    fallo: 'Something went wrong with Hermit’s billing service. Try again in a moment.',
+    licencias: {
+      peticionInvalida: 'Invalid request.',
+      noExiste: 'Not found',
+      noAutorizado: 'Not authorized.',
+      fallo: 'Something went wrong with Hermit’s billing service. Try again in a moment.',
 
-    correoInvalido: 'Enter a valid email.',
-    aceptaTerminos: 'To join, accept the terms.',
-    aceptaCobro: 'To subscribe, accept the automatic payments and the terms.',
-    muchosPagos: 'There have been too many payments from this connection today. Try again tomorrow.',
-    paypalNoAbrio: 'PayPal couldn’t open the payment. Check your email address and try again.',
-    suscripcionInvalida: 'Invalid subscription.',
-    otroPlan: 'That subscription isn’t for the Hermit plan.',
-    noVigente: 'That subscription is no longer active. Pay for it again from the website.',
-    otroCorreo: 'The subscription is under a different email.',
-    muchasCuentas: 'Too many accounts have been requested from this connection today. Try again tomorrow.',
-    correoNoSalio: 'We couldn’t send you the email with your key. Try again in a while.',
-    claveMandada: (email) =>
-      `We sent your key to ${email}. Type it in Hermit’s Settings, under “I already support Hermit”.`,
-    yaGratis:
-      'That email already has Hermit free for life. Use its key: it’s in Hermit’s Settings, on the computer where you joined.',
-    yaApoya: 'That email is already supporting Hermit. Use its key: we sent it by email and it’s in Hermit’s Settings.',
-    yaCuenta: 'That email already has a Hermit account. We sent you its key by email, in “Your Hermit account”.',
-    muchasComputadoras: (max) =>
-      `This key is already in use on ${max} computers. If you changed computers, write to us and we’ll free it up.`,
-    paypalNoCancelo: 'PayPal couldn’t cancel the subscription. Try again in a moment.',
-    tarjetaEnPaypal: 'This subscription is paid through PayPal: change your card in your PayPal account.',
-    faltaCorreo: 'A valid email is missing.',
-    planDesconocido: 'The plan is “mensual” or “anual”.',
-    yaSeRenueva: 'That email already has PayPal support that renews on its own: a manual payment can’t be added to it.',
-    claveDesconocida: 'We couldn’t find that key. Check that it’s typed correctly.',
-    faltaEquipo: 'This computer’s identifier is missing.',
+      correoInvalido: 'Enter a valid email.',
+      aceptaTerminos: 'To join, accept the terms.',
+      aceptaCobro: 'To subscribe, accept the automatic payments and the terms.',
+      muchosPagos: 'There have been too many payments from this connection today. Try again tomorrow.',
+      paypalNoAbrio: 'PayPal couldn’t open the payment. Check your email address and try again.',
+      suscripcionInvalida: 'Invalid subscription.',
+      otroPlan: 'That subscription isn’t for the Hermit plan.',
+      noVigente: 'That subscription is no longer active. Pay for it again from the website.',
+      otroCorreo: 'The subscription is under a different email.',
+      muchasCuentas: 'Too many accounts have been requested from this connection today. Try again tomorrow.',
+      correoNoSalio: 'We couldn’t send you the email with your key. Try again in a while.',
+      claveMandada: (email) =>
+        `We sent your key to ${email}. Type it in Hermit’s Settings, under “I already support Hermit”.`,
+      yaGratis:
+        'That email already has Hermit free for life. Use its key: it’s in Hermit’s Settings, on the computer where you joined.',
+      yaApoya:
+        'That email is already supporting Hermit. Use its key: we sent it by email and it’s in Hermit’s Settings.',
+      yaCuenta: 'That email already has a Hermit account. We sent you its key by email, in “Your Hermit account”.',
+      muchasComputadoras: (max) =>
+        `This key is already in use on ${max} computers. If you changed computers, write to us and we’ll free it up.`,
+      paypalNoCancelo: 'PayPal couldn’t cancel the subscription. Try again in a moment.',
+      tarjetaEnPaypal: 'This subscription is paid through PayPal: change your card in your PayPal account.',
+      faltaCorreo: 'A valid email is missing.',
+      planDesconocido: 'The plan is “mensual” or “anual”.',
+      yaSeRenueva:
+        'That email already has PayPal support that renews on its own: a manual payment can’t be added to it.',
+      claveDesconocida: 'We couldn’t find that key. Check that it’s typed correctly.',
+      faltaEquipo: 'This computer’s identifier is missing.',
 
-    paypalNoDisponible: 'Paying with PayPal isn’t available right now. Try again in a while.',
-    paypalSinEnlace: (rel) => `PayPal didn’t provide the ${rel} link`,
-    paypalRespondio: (estado) => `PayPal responded ${estado}`,
+      paypalNoDisponible: 'Paying with PayPal isn’t available right now. Try again in a while.',
+      paypalSinEnlace: (rel) => `PayPal didn’t provide the ${rel} link`,
+      paypalRespondio: (estado) => `PayPal responded ${estado}`,
 
-    sinVersionWindows: 'There’s no version of Hermit to download yet.',
-    sinVersion: (so) => `There’s no version of Hermit for ${SYSTEMS[so] ?? so} yet.`,
-    sinArchivo: 'The file wasn’t found.',
-    noPublicable:
-      'The file must be a Hermit installer (.exe, .dmg, .zip for Mac or .AppImage), its .blockmap or latest.yml.',
-    parteInvalida: 'Invalid part.',
-    sinFirma: (so) =>
-      `The latest version for ${SYSTEMS[so] ?? so} is signed by Apple: an unsigned one couldn’t be installed over it. The Apple secrets are missing in GitHub.`,
-    nadaQuePodar: 'There are no registered versions: an empty bucket isn’t pruned.',
+      sinVersionWindows: 'There’s no version of Hermit to download yet.',
+      sinVersion: (so) => `There’s no version of Hermit for ${SYSTEMS[so] ?? so} yet.`,
+      sinArchivo: 'The file wasn’t found.',
+      noPublicable:
+        'The file must be a Hermit installer (.exe, .dmg, .zip for Mac or .AppImage), its .blockmap or latest.yml.',
+      parteInvalida: 'Invalid part.',
+      sinFirma: (so) =>
+        `The latest version for ${SYSTEMS[so] ?? so} is signed by Apple: an unsigned one couldn’t be installed over it. The Apple secrets are missing in GitHub.`,
+      nadaQuePodar: 'There are no registered versions: an empty bucket isn’t pruned.',
 
-    dictadoSoloApoyo: 'Dictation is for people who support Hermit. Support it in Settings → Support.',
-    dictadoEnCurso: 'You already have a dictation in progress.',
-    dictadoTope: (minutos) =>
-      `You’ve used today’s ${minutos} minutes of dictation. You get another ${minutos} tomorrow.`,
-    dictadoLleno: 'Dictation is full right now. Try again in a moment.',
-    dictadoNoDisponible: 'Dictation isn’t available right now. Try again later.',
-    dictadoSoloCreador: 'Only Hermit’s creator can see this.',
-    dictadoSinLlaves: 'Dictation isn’t ready yet.',
-    dictadoWebSocket: 'Dictation works over WebSocket.',
-    dictadoTiempo: 'The dictation ran out of time.',
-    dictadoFallo: 'Dictation failed. Try again.',
-    dictadoLargo: 'The dictation is too long. Try a shorter one.',
-    dictadoCortado: 'The connection to Deepgram was lost.',
-    dictadoSinCuenta: 'To dictate, open Hermit with your account or your support key.',
+      dictadoSoloApoyo: 'Dictation is for people who support Hermit. Support it in Settings → Support.',
+      dictadoEnCurso: 'You already have a dictation in progress.',
+      dictadoTope: (minutos) =>
+        `You’ve used today’s ${minutos} minutes of dictation. You get another ${minutos} tomorrow.`,
+      dictadoLleno: 'Dictation is full right now. Try again in a moment.',
+      dictadoNoDisponible: 'Dictation isn’t available right now. Try again later.',
+      dictadoSoloCreador: 'Only Hermit’s creator can see this.',
+      dictadoSinLlaves: 'Dictation isn’t ready yet.',
+      dictadoWebSocket: 'Dictation works over WebSocket.',
+      dictadoTiempo: 'The dictation ran out of time.',
+      dictadoFallo: 'Dictation failed. Try again.',
+      dictadoLargo: 'The dictation is too long. Try a shorter one.',
+      dictadoCortado: 'The connection to Deepgram was lost.',
+      dictadoSinCuenta: 'To dictate, open Hermit with your account or your support key.'
+    },
 
-    metaDesconocida: 'That goal isn’t on the roadmap.',
-    metaHecha: 'That goal is already done.',
-    soloCreador: 'Only Hermit’s creator can do that.',
-    publicacionBorrada: 'That post no longer exists.',
-    comentarioBorrado: 'That comment no longer exists.',
-    comunidadSinCuenta: 'To join the community, create your free Hermit account.',
-    seccionDesconocida: 'That section doesn’t exist.',
-    eligeSeccion: 'Choose a section for it.',
-    anunciosSoloCreador: 'Only Hermit’s creator posts in Announcements.',
-    faltaTuNombre: 'First, tell us your name: it’s how others will see you.',
-    publicacionVacia: 'Write something or add an image.',
-    muchasPublicaciones: (max) => `You’ve already posted ${max} times today. You can post again tomorrow.`,
-    soloSuAutorCambia: 'Only the person who wrote it can change it.',
-    quedariaVacia: 'It can’t be left empty: delete it instead.',
-    soloSuAutorBorra: 'Only the person who wrote it can delete it.',
-    comentarioVacio: 'Write your comment or add an image.',
-    muchosComentarios: 'You’ve commented a lot today. You can comment again tomorrow.',
-    respondesABorrado: 'The comment you’re replying to no longer exists.',
-    soloSuAutorBorraComentario: 'Only the person who wrote it can delete it.',
-    reportasLoTuyo: 'You can’t report your own: delete it instead.',
-    faltaMotivo: 'Tell us why you’re reporting it.',
-    muchosReportes: 'You’ve reported a lot today. If something is serious, write to the creator.',
-    nombreVacio: 'Enter your name.',
-    fotoNoEsImagen: 'The photo must be an image.',
-    creditosDeFundadores: 'The credits on the website are for Founders.',
-    tipoNoAceptado: 'You can only upload images (PNG, JPG, WebP, GIF) and videos (MP4, WebM, MOV).',
-    faltaTamano: 'The file size is missing.',
-    videoPesado: (mb) => `The video is larger than ${mb} MB.`,
-    imagenPesada: (mb) => `The image is larger than ${mb} MB.`,
-    faltaArchivo: 'The file is missing.'
+    comunidad: {
+      metaDesconocida: 'That goal isn’t on the roadmap.',
+      metaLista: 'That goal is already done.',
+      soloCreador: 'Only Hermit’s creator can do that.',
+      sinPublicacion: 'That post no longer exists.',
+      sinComentario: 'That comment no longer exists.',
+      sinCuenta: 'To join the community, create your free Hermit account.',
+      noExiste: 'Not found',
+      seccionDesconocida: 'That section doesn’t exist.',
+      eligeSeccion: 'Choose a section for it.',
+      anunciosSoloCreador: 'Only Hermit’s creator posts in Announcements.',
+      dinosTuNombre: 'First, tell us your name: it’s how others will see you.',
+      publicacionVacia: 'Write something or add an image.',
+      topePublicaciones: (cuantas, n) =>
+        `You’ve already posted ${cuantas} ${n === 1 ? 'time' : 'times'} today. You can post again tomorrow.`,
+      soloQuienPublico: 'Only the person who wrote it can change it.',
+      noQuedaVacia: 'It can’t be left empty: delete it instead.',
+      soloQuienPublicoBorra: 'Only the person who wrote it can delete it.',
+      comentarioVacio: 'Write your comment or add an image.',
+      topeComentarios: 'You’ve commented a lot today. You can comment again tomorrow.',
+      sinRespondido: 'The comment you’re replying to no longer exists.',
+      soloQuienComentoBorra: 'Only the person who wrote it can delete it.',
+      reportarLoTuyo: 'You can’t report your own: delete it instead.',
+      faltaMotivo: 'Tell us why you’re reporting it.',
+      topeReportes: 'You’ve reported a lot today. If something is serious, write to the creator.',
+      escribeTuNombre: 'Enter your name.',
+      fotoNoEsImagen: 'The photo must be an image.',
+      creditosFundadores: 'The credits on the website are for Founders.',
+      tipoDeArchivo: 'You can only upload images (PNG, JPG, WebP, GIF) and videos (MP4, WebM, MOV).',
+      faltaTamano: 'The file size is missing.',
+      videoPesado: (peso) => `The video is larger than ${peso}.`,
+      imagenPesada: (peso) => `The image is larger than ${peso}.`,
+      faltaArchivo: 'The file is missing.'
+    }
   }
 }
 
@@ -503,14 +517,13 @@ export const DICCIONARIOS = { es, en }
 export const textos = (idioma?: string): Textos<typeof es> => (idioma === 'en' ? en : es)
 
 type Errores = (typeof es)['errores']
-export type ClaveError = keyof Errores
-export type DatosError<C extends ClaveError> = Errores[C] extends (
-  ...datos: infer D extends (string | number)[]
-) => string
-  ? D
-  : []
+/** `licencias.fallo`, `comunidad.sinCuenta`: así se manda. Las de `comunidad` se llaman igual en el diccionario de la app. */
+export type ClaveError = { [A in keyof Errores]: `${A}.${keyof Errores[A] & string}` }[keyof Errores]
+type FraseDe<C> = C extends `${infer A extends keyof Errores}.${infer K}` ? Errores[A][K & keyof Errores[A]] : never
+export type DatosError<C extends ClaveError> =
+  FraseDe<C> extends (...datos: infer D extends (string | number)[]) => string ? D : []
 
-/** Qué error es, aparte de cómo se dice: su clave en `errores` y los datos de la frase, en orden. */
+/** Qué error es, aparte de cómo se dice: su clave y los datos de la frase, en orden. */
 export interface DichoError {
   clave: ClaveError
   datos: readonly (string | number)[]
@@ -518,6 +531,7 @@ export interface DichoError {
 
 /** La frase de un error en un idioma. */
 export function fraseError({ clave, datos }: DichoError, idioma?: string): string {
-  const f: unknown = textos(idioma).errores[clave]
+  const [area, suya] = clave.split('.') as [keyof Errores, string]
+  const f: unknown = (textos(idioma).errores[area] as Record<string, unknown>)[suya]
   return typeof f === 'function' ? f(...datos) : (f as string)
 }
