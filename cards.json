@@ -754,11 +754,11 @@
   },
   {
     "id": "video-reddit",
-    "title": "Historia de Reddit",
-    "description": "Una historia viral de Reddit o tuya, narrada con voz IA sobre fondo inmersivo (gameplay o paisaje), subtítulos dinámicos palabra por palabra y la tarjeta del post original al inicio.",
+    "title": "Historia narrada",
+    "description": "Una historia tuya, inventada o de un hilo real, contada con voz IA. Cada parte tiene su propia escena: lugares, personas sin rostro, chats, objetos, cifras y el giro, con subtítulos palabra por palabra.",
     "en": {
-      "title": "Reddit story",
-      "description": "A viral story from Reddit or one of your own, narrated by an AI voice over an immersive background (gameplay or scenery), with dynamic word-by-word captions and the original post’s card at the start.",
+      "title": "Narrated story",
+      "description": "A story of your own, a made-up one or one from a real thread, told by an AI voice. Each part gets its own scene: places, faceless people, chats, objects, figures and the twist, with word-by-word captions.",
       "voz": {
         "propia": "Auto-generated voice"
       },
@@ -785,7 +785,7 @@
     },
     "skill": "video-reddit",
     "produce": "video",
-    "icon": "reddit",
+    "icon": "teatro",
     "voz": {
       "propia": "Voz generada automáticamente"
     },
@@ -795,8 +795,8 @@
     "etapas": [
       {
         "nombre": "Fuentes",
-        "listo": "{fuentes/tema/post.md,fuentes/tema/post.json}",
-        "muestra": "{fuentes/tema/post.md,fuentes/tema/post.json}",
+        "listo": "{fuentes/historia.md,fuentes/tema/post.md,fuentes/tema/post.json}",
+        "muestra": "{fuentes/historia.md,fuentes/tema/post.md,fuentes/tema/post.json}",
         "fase": "idea"
       },
       {
