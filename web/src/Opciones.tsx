@@ -96,7 +96,7 @@ function Ajustes({
   iniciando,
   hiloIniciando,
   onIniciando,
-  seccion: inicial
+  seccion: pedida
 }: {
   creador: boolean
   onDone(): void
@@ -131,10 +131,8 @@ function Ajustes({
     ...(VENTA ? [{ id: 'apoyo' as const, nombre: t.secciones.apoyo, icono: 'estrella' as const }] : []),
     { id: 'ayuda', nombre: t.secciones.ayuda, icono: 'pregunta' }
   ]
-  // La sección inicial puede venir del enlace (`#/opciones/flow`); si no existe para este usuario, cae en Redes.
-  const [seccion, setSeccion] = useState<Seccion>(
-    secciones.some((s) => s.id === inicial) ? (inicial as Seccion) : 'redes'
-  )
+  // La sección es la de la dirección (`#/opciones/flow`), también al pulsar el menú; si no existe para este usuario, Redes.
+  const seccion = secciones.find((s) => s.id === pedida)?.id ?? 'redes'
   return (
     <div className="opciones">
       {/* La página scrollea a todo lo ancho (la barra en el borde); el contenido va centrado con tope. */}
@@ -152,7 +150,7 @@ function Ajustes({
               <button
                 key={s.id}
                 className={`opciones-nav-item${seccion === s.id ? ' on' : ''}`}
-                onClick={() => setSeccion(s.id)}
+                onClick={() => (location.hash = `/opciones/${s.id}`)}
               >
                 <Icono de={s.icono} />
                 <span>{s.nombre}</span>

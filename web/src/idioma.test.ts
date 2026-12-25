@@ -149,6 +149,30 @@ async function ventana(seccion: string): Promise<Page> {
   return p
 }
 
+test('con Opciones abierta, la sección sigue a la dirección: un enlace, atrás, adelante y el menú', {
+  skip
+}, async () => {
+  const p = await ventana('voz')
+  const abierta = (seccion: string) =>
+    p.locator('.opciones-nav-item.on', { hasText: seccion }).waitFor({ timeout: 3000 })
+  const ir = (seccion: string) => p.evaluate((s) => void (location.hash = `#/opciones/${s}`), seccion)
+  await abierta('Voz')
+  await ir('flow')
+  await abierta('Google Flow')
+  await p.goBack()
+  await abierta('Voz')
+  await p.goForward()
+  await abierta('Google Flow')
+  // Después de elegir otra en el menú, el mismo enlace vuelve a llevar a la suya.
+  await p.locator('.opciones-nav-item', { hasText: 'Radar' }).click()
+  await abierta('Radar')
+  await ir('flow')
+  await abierta('Google Flow')
+  await ir('no-existe')
+  await abierta('Redes')
+  await p.context().close()
+})
+
 test('cambiar el idioma en una ventana cambia las dos, sin recargar ni perder lo escrito', { skip }, async () => {
   const una = await ventana('equipo')
   const otra = await ventana('idioma')
