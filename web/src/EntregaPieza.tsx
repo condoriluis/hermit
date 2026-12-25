@@ -51,12 +51,15 @@ export function EntregaPieza({
   session,
   card,
   carpeta,
-  archivos
+  archivos,
+  entregada
 }: {
   session: SessionMeta
   card: Card
   carpeta: string
   archivos: Archivo[]
+  /** Su etapa Entrega está hecha. */
+  entregada: boolean
 }) {
   const t = useTextos('composer')
   const tipo = card.produce && card.produce in BOTONES ? (card.produce as Tipo) : 'presentacion'
@@ -113,7 +116,9 @@ export function EntregaPieza({
         Number(!!botones[ext(b.ruta)].principal) - Number(!!botones[ext(a.ruta)].principal) ||
         a.ruta.localeCompare(b.ruta)
     )
-  if (!(esArticulo ? archivos : entregas).length) return null
+  // Un artículo y una publicación pueden no traer nada que bajar: su caja sale al acabar la Entrega.
+  const sale = esArticulo || tipo === 'publicacion' ? entregada : entregas.length > 0
+  if (!sale) return null
   // Con una sola imagen (o un solo formato), esa es la principal.
   const principal = entregas.findIndex((a) => botones[ext(a.ruta)].principal)
 

@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import type { Archivo } from '../../shared/types'
+import { files, listos } from '../../server/carpetas.ts'
+import { etapasEnPantalla } from '../../server/cards.ts'
+import { readCards } from '../../server/skills.ts'
+import type { Archivo, Avance, Card } from '../../shared/types'
 import { componentes, type Nodo } from './react-de-prueba'
 
 /*
@@ -8,17 +14,35 @@ import { componentes, type Nodo } from './react-de-prueba'
  * de dónde saca un artículo su dirección pública.
  */
 
-const { montar, jsx, EntregaPieza, ponerIdioma } = await componentes<{
+// Lo que el estudio pide al navegador al montarse.
+Object.assign(globalThis, {
+  window: globalThis,
+  addEventListener() {},
+  removeEventListener() {},
+  location: { hash: '', search: '', pathname: '/', port: '4848', origin: 'http://localhost:4848' },
+  localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+})
+
+const { montar, jsx, EntregaPieza, Estudio, textos, ponerIdioma } = await componentes<{
   EntregaPieza: unknown
+  Estudio: unknown
+  textos: typeof import('./textos/index.ts').textos
   ponerIdioma: typeof import('../../shared/idioma').ponerIdioma
-}>(`export { EntregaPieza } from './EntregaPieza'\nexport { ponerIdioma } from '../../shared/idioma'`, /^$/)
+}>(
+  `export { EntregaPieza } from './EntregaPieza'
+   export { Estudio } from './Estudio'
+   export { textos } from './textos/index.ts'
+   export { ponerIdioma } from '../../shared/idioma'`,
+  /^\.\/Editor$/
+)
 
 const VISTA = 'vista-previa.html'
 const sinArchivo = () => Response.json({ error: 'No existe' }, { status: 404 })
 const enDisco = (url: unknown) => () => Response.json({ id: 7, estado: 'PUBLISHED', url })
 
 /**
- * La caja de una card que hace `produce`. `poner` cambia lo que recibe, y `registro.contesta`, su `publicado.json`.
+ * La caja de una card que hace `produce`, con su Entrega hecha si trae algo. `poner` cambia lo que recibe, y
+ * `registro.contesta`, su `publicado.json`.
  * `ver` da `undefined` si no hay caja.
  */
 function caja(t: TestContext, produce: string, rutas: string[], contesta: () => Response | Promise<Response>) {
@@ -35,12 +59,21 @@ function caja(t: TestContext, produce: string, rutas: string[], contesta: () => 
     return res
   })
   const archivos = (nuevas: string[], sello = 1): Archivo[] => nuevas.map((ruta) => ({ ruta, t: sello }))
-  const props = { session: { id: 's', running: false }, card: { produce }, carpeta: '/c', archivos: archivos(rutas) }
+  const props = {
+    session: { id: 's', running: false },
+    card: { produce },
+    carpeta: '/c',
+    archivos: archivos(rutas),
+    entregada: !!rutas.length
+  }
   const pantalla = montar(jsx(EntregaPieza, props))
   t.after(pantalla.quitar)
   return {
     registro,
-    poner: (nuevas: string[], sello: number) => (props.archivos = archivos(nuevas, sello)),
+    poner(nuevas: string[], sello: number, entregada = !!nuevas.length) {
+      props.archivos = archivos(nuevas, sello)
+      props.entregada = entregada
+    },
     trabaja: (running: boolean) => (props.session = { ...props.session, running }),
     async ver() {
       const { texto, nodos } = await pantalla.ver()
@@ -94,9 +127,13 @@ test('publicado otra vez en otra dirección, el enlace es el nuevo', async (t) =
   c.trabaja(false)
   assert.deepEqual((await c.ver())?.enlaces, [vivo('https://blog.test/blog/tres')])
   // Sin la dirección, tampoco se queda la de antes.
-  c.registro.contesta = sinArchivo
+  c.registro.contesta = enDisco(undefined)
   c.poner([VISTA], 3)
   assert.deepEqual((await c.ver())?.enlaces, [])
+  // Sin `publicado.json`, la Entrega ya no está hecha: no hay caja.
+  c.registro.contesta = sinArchivo
+  c.poner([VISTA], 3, false)
+  assert.equal(await c.ver(), undefined)
 })
 
 test('lo que contesta tarde no pisa la dirección nueva', async (t) => {
@@ -194,8 +231,107 @@ test('la publicación baja su imagen', async (t) => {
   assert.equal(c.registro.pedidos, 0)
 })
 
-test('las otras tres, sin nada que bajar, no tienen caja', async (t) => {
-  for (const produce of ['presentacion', 'imagen', 'publicacion'])
+test('la presentación y la imagen, sin nada que bajar, no tienen caja', async (t) => {
+  for (const produce of ['presentacion', 'imagen'])
     for (const rutas of [[], [VISTA]])
       assert.equal(await caja(t, produce, rutas, sinArchivo).ver(), undefined, `${produce} ${rutas}`)
+})
+
+/*
+ * El estudio entero de una publicación, con las etapas de su card de verdad (`cards.json`) y los archivos que deja su
+ * skill en una carpeta: lo mismo que contesta el servidor en `/etapas`.
+ */
+const APP = join(import.meta.dirname, '..', '..')
+const FACEBOOK = readCards(join(APP, 'cards.json'), APP).find((c) => c.id === 'facebook-posts') as Card
+
+function publicacion(t: TestContext, rutas: string[]) {
+  const carpeta = mkdtempSync(join(tmpdir(), 'hermit-entrega-'))
+  t.after(() => rmSync(carpeta, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
+  const escribir = (nuevas: string[]) => {
+    for (const ruta of nuevas) writeFileSync(join(carpeta, ruta), 'algo')
+  }
+  escribir(rutas)
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (!url.endsWith('/etapas')) return new Response('algo', { headers: { 'content-type': 'text/plain' } })
+    const etapas = etapasEnPantalla(FACEBOOK).map((e) => ({
+      ...e,
+      hecha: listos(carpeta, e.listo).length > 0,
+      archivos: files(carpeta, e.muestra ?? '')
+    }))
+    return Response.json({ carpeta, etapas } satisfies Partial<Avance>)
+  })
+  /** El estudio recién abierto. `imagenes`: las que enseña la fase que se ve. */
+  const ver = async (session: object = {}) => {
+    const pantalla = montar(
+      jsx(Estudio, {
+        session: { id: 's', running: false, ...session },
+        card: FACEBOOK,
+        head: () => null,
+        chat: () => null
+      })
+    )
+    const { nodos } = await pantalla.ver()
+    pantalla.quitar()
+    const cajas = nodos.filter((n) => n.props.className === 'final')
+    const dentro = nodos.filter((n) => cajas.some((c) => n.sitio.startsWith(`${c.sitio}/`)))
+    return {
+      cajas: cajas.length,
+      baja: dentro.filter((n) => n.type === 'a').map((n) => n.props.download),
+      botones: dentro
+        .filter((n) => n.type === 'button')
+        .map((n) => ({
+          texto: [n.props.children].flat().filter((x) => typeof x === 'string')[0],
+          apagado: !!n.props.disabled
+        })),
+      imagenes: nodos.filter((n) => n.type === 'img').map((n) => n.props.alt)
+    }
+  }
+  return { escribir, ver }
+}
+const BOTONES = ['Ver en la carpeta', 'Reescribe el texto', 'Cambia la imagen', 'Cambia el tono', 'Haz otra versión']
+const encendidos = BOTONES.map((texto) => ({ texto, apagado: false }))
+const ESCRITA = ['encargo.md', 'publicacion.md', 'publicacion.json']
+
+test('una publicación con imagen, terminada: su caja la baja, y la imagen se ve una vez', async (t) => {
+  const p = publicacion(t, [...ESCRITA, 'portada.png', 'imagen-prompt.md', 'lista.json'])
+  assert.deepEqual(await p.ver(), {
+    cajas: 1,
+    baja: ['portada.png'],
+    botones: encendidos,
+    imagenes: ['portada.png']
+  })
+})
+
+test('una publicación de solo texto, terminada: su carpeta y sus cambios, sin nada que bajar', async (t) => {
+  const p = publicacion(t, [...ESCRITA, 'lista.json'])
+  assert.deepEqual(await p.ver(), { cajas: 1, baja: [], botones: encendidos, imagenes: [] })
+})
+
+test('una publicación a medias no dice que está lista, y con un cambio pedido la caja se queda', async (t) => {
+  const p = publicacion(t, ESCRITA)
+  assert.equal((await p.ver()).cajas, 0, 'solo el texto')
+  p.escribir(['portada.png'])
+  assert.equal((await p.ver()).cajas, 0, 'con su imagen, sin dejarla lista')
+  p.escribir(['lista.json'])
+  assert.equal((await p.ver()).cajas, 1)
+  // El agente rehace el texto: `lista.json` sigue ahí.
+  p.escribir(['publicacion.md'])
+  const cambiando = await p.ver({ running: true })
+  assert.equal(cambiando.cajas, 1)
+  assert.deepEqual(
+    cambiando.botones.map((b) => b.apagado),
+    [false, true, true, true, true]
+  )
+})
+
+test('ningún cambio de un clic pide programar la publicación: queda como borrador', (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  for (const idioma of ['es-419', 'en'] as const) {
+    ponerIdioma(idioma)
+    const { entrega } = textos('composer')
+    for (const [tipo, { cierre, cambios }] of Object.entries(entrega))
+      for (const pide of [cierre, ...Object.values(cambios).map((c) => c.pide)])
+        assert.doesNotMatch(pide, /programar\.mjs/, `${idioma} ${tipo}`)
+    assert.match(entrega.publicacion.cierre, /lista\.mjs/, idioma)
+  }
 })

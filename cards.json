@@ -1274,7 +1274,7 @@
       {
         "nombre": "Lista",
         "listo": "lista.json",
-        "muestra": "publicacion.md",
+        "muestra": "{publicacion.md,portada.png}",
         "fase": "entrega"
       }
     ]
