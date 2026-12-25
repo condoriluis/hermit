@@ -1,14 +1,33 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { correr } from './comando.ts'
+import { ejecutar } from './requisitos.ts'
 
 const raiz = mkdtempSync(join(tmpdir(), 'hermit-comando-'))
-after(() => rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }))
+after(async () => {
+  // Windows no borra una carpeta con un programa dentro: primero acaban los que se dejaron, y luego se borra.
+  for (const pid of readdirSync(raiz).filter((f) => f.endsWith('.pid')))
+    await acabar(Number(readFileSync(join(raiz, pid), 'utf8')))
+  rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+})
 
-/** El comando de un programa que deja a otro, con `codigo`, escribiendo en su misma salida, y sale enseguida con `sale`. */
+/** Cierra ese proceso, si sigue, y espera a que haya salido. */
+async function acabar(pid: number) {
+  try {
+    process.kill(pid)
+    for (let i = 0; i < 100; i++) {
+      await new Promise((r) => setTimeout(r, 50))
+      process.kill(pid, 0)
+    }
+  } catch {
+    // Ya no está.
+  }
+}
+
+/** Un programa que deja a otro, con `codigo`, escribiendo en su misma salida, y sale enseguida con `sale`. */
 function dejaOtro(nombre: string, codigo: string, sale = 0) {
   const otro = join(raiz, `${nombre}-otro.mjs`)
   const listo = join(raiz, `${nombre}.pid`)
@@ -26,23 +45,40 @@ spawn(process.execPath, [${JSON.stringify(otro)}], { stdio: ['ignore', 'inherit'
 // Sale con el otro ya en marcha: lo que tarde Node en arrancar no cuenta.
 const espera = setInterval(() => existsSync(${JSON.stringify(listo)}) && (clearInterval(espera), (process.exitCode = ${sale})), 20)`
   )
-  return `"${process.execPath}" "${programa}"`
+  return programa
 }
 
-test('lo que se escribe después de salir el programa también cuenta', async () => {
-  const comando = dejaOtro('tarde', `setTimeout(() => console.log('después'), 300)`)
-  assert.equal((await correr(comando, raiz)).replace(/\r/g, ''), 'antes\ndespués')
-})
+const corredores = [
+  ['correr', (programa: string) => correr(`"${process.execPath}" "${programa}"`, raiz)],
+  ['ejecutar', (programa: string) => ejecutar(process.execPath, [programa], raiz)]
+] as const
 
-test('si falla, el error también lleva lo que se escribió después', async () => {
-  const comando = dejaOtro('falla', `setTimeout(() => console.error('el motivo'), 300)`, 3)
-  await assert.rejects(correr(comando, raiz), /antes\s+el motivo/)
-})
+for (const [nombre, lanzar] of corredores) {
+  test(`${nombre}: lo que se escribe después de salir el programa también cuenta`, async () => {
+    const programa = dejaOtro(`${nombre}-tarde`, `setTimeout(() => console.log('después'), 300)`)
+    assert.equal((await lanzar(programa)).replace(/\r/g, ''), 'antes\ndespués')
+  })
 
-test('un programa que deja a otro con la salida abierta no se queda esperando', async (t) => {
-  const comando = dejaOtro('abierta', `console.log('listo')\nsetTimeout(() => {}, 60_000)`)
-  t.after(() => process.kill(Number(readFileSync(join(raiz, 'abierta.pid'), 'utf8'))))
-  const desde = Date.now()
-  assert.equal((await correr(comando, raiz)).replace(/\r/g, ''), 'antes\nlisto')
-  assert.ok(Date.now() - desde < 30_000, 'contesta sin esperar a que cierre el otro')
+  test(`${nombre}: si falla, el error también lleva lo que se escribió después`, async () => {
+    const programa = dejaOtro(`${nombre}-falla`, `setTimeout(() => console.error('el motivo'), 300)`, 3)
+    await assert.rejects(lanzar(programa), /antes\s+el motivo/)
+  })
+
+  test(`${nombre}: un programa que deja a otro con la salida abierta no se queda esperando`, async () => {
+    const programa = dejaOtro(`${nombre}-abierta`, `console.log('listo')\nsetTimeout(() => {}, 60_000)`)
+    const desde = Date.now()
+    assert.equal((await lanzar(programa)).replace(/\r/g, ''), 'antes\nlisto')
+    assert.ok(Date.now() - desde < 30_000, 'contesta sin esperar a que cierre el otro')
+  })
+}
+
+test('ejecutar: da cada línea entera, también las de después de salir; la última sin salto, solo en la salida', async () => {
+  const programa = dejaOtro(
+    'lineas',
+    `process.stdout.write('una\\nd')\nsetTimeout(() => process.stdout.write('os\\nsin salto'), 300)`
+  )
+  const lineas: string[] = []
+  const salida = await ejecutar(process.execPath, [programa], raiz, (l) => lineas.push(l))
+  assert.deepEqual(lineas, ['antes', 'una', 'dos'])
+  assert.match(salida, /sin salto$/)
 })
