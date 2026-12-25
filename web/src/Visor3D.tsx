@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { direccionAparte } from '../../shared/aparte'
 import type { Modelo3D } from '../../shared/types'
+import { useTextos } from './idioma'
 
 /**
  * El visor 3D de «Modelos 3D» (`skills/modelos-3d/visor.tsx`): uno solo mientras la sección está abierta, en un iframe
@@ -64,6 +65,7 @@ export function useVisor3D(modelos: Modelo3D[]): { visor: Visor3D; listo: ListoV
     u.searchParams.delete('id')
     return direccionAparte(`${u.pathname}${u.search}`, location.port)
   }, [modelos])
+  const t = useTextos('galerias').modelos
   const marco = useRef<HTMLIFrameElement>(null)
   const bordes = useRef<(HTMLSpanElement | null)[]>([])
   const [montado, setMontado] = useState(false)
@@ -218,7 +220,7 @@ export function useVisor3D(modelos: Modelo3D[]): { visor: Visor3D; listo: ListoV
           ref={marco}
           className="m3d-visor oculto"
           src={src}
-          title="Modelo en 3D"
+          title={t.visor}
           tabIndex={-1}
           sandbox="allow-scripts allow-same-origin"
         />

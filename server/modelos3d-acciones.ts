@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process'
-import { mensaje } from '../shared/errores.ts'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmdirSync, rmSync, unlinkSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, extname, join, resolve, sep } from 'node:path'
@@ -7,7 +6,8 @@ import { z } from 'zod'
 import { MODELO3D_CARD } from '../shared/modelos3d.ts'
 import type { SessionMeta } from '../shared/types.ts'
 import type { SkillRef } from './agent.ts'
-import { cuerpo, ErrorHttp, guardarCuerpo, json } from './http.ts'
+import { cuerpo, ErrorHttp, falla, guardarCuerpo, json, responderError } from './http.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * Lo que se hace desde «Modelos 3D» además de mirar (`web/src/Modelos3DAcciones.tsx`):
@@ -124,16 +124,15 @@ export function modelos3dAcciones(d: Dependencias) {
     const nombre = (pedido.searchParams.get('nombre') ?? '').trim()
     const categoria = (pedido.searchParams.get('categoria') ?? 'Objetos').trim()
     const licencia = (pedido.searchParams.get('licencia') ?? '').trim()
-    if (!nombre) return json(res, 400, { error: 'Ponle nombre al modelo.' })
-    if (importando) return json(res, 409, { error: 'Ya se está importando un modelo. Espera a que termine.' })
-    if (existe(idDe(nombre)))
-      return json(res, 409, { error: `Ya hay un modelo «${idDe(nombre)}» en la biblioteca: ponle otro nombre.` })
+    if (!nombre) return responderError(res, falla(400, 'galerias', 'modeloSinNombre'))
+    if (importando) return responderError(res, falla(409, 'galerias', 'importandoOtro'))
+    if (existe(idDe(nombre))) return responderError(res, falla(409, 'galerias', 'modeloRepetido', idDe(nombre)))
     importando = true
     mkdirSync(d.trabajo, { recursive: true })
     const tmp = mkdtempSync(join(d.trabajo, '.importar-'))
     try {
       const archivo = join(tmp, 'modelo.glb')
-      await guardarCuerpo(req, archivo, { max: TOPE_GLB, aviso: 'El archivo pasa de 300 MB.' })
+      await guardarCuerpo(req, archivo, { max: TOPE_GLB, aviso: textos('galerias').modeloPesado })
       const args = [
         '-B',
         '-X',
@@ -151,11 +150,14 @@ export function modelos3dAcciones(d: Dependencias) {
       if (licencia) args.push('--licencia', licencia)
       const r = await run(d.python(), args, tmp, { HERMIT_SKILLS: dirname(d.biblioteca) })
       const id = /^importado: (\S+)$/m.exec(r.salida)?.[1]
-      if (r.codigo !== 0 || !id) return json(res, 500, { error: cola(r.salida) || 'No se pudo importar el modelo.' })
+      if (r.codigo !== 0 || !id) {
+        const dice = cola(r.salida)
+        return dice ? json(res, 500, { error: dice }) : responderError(res, falla(500, 'galerias', 'noImportado'))
+      }
       return json(res, 200, { id })
     } catch (error) {
       if (error instanceof ErrorHttp) throw error
-      return json(res, 500, { error: mensaje(error) })
+      return responderError(res, error)
     } finally {
       borrar(tmp)
       importando = false
@@ -165,7 +167,7 @@ export function modelos3dAcciones(d: Dependencias) {
   async function nuevo(req: IncomingMessage, res: ServerResponse) {
     const i = await cuerpo(req, PedidoNuevo)
     const descripcion = i.descripcion.trim()
-    if (!descripcion) return json(res, 400, { error: 'Describe el objeto que quieres.' })
+    if (!descripcion) return responderError(res, falla(400, 'galerias', 'sinDescripcion'))
     const referencia = i.referencia ? resolve(i.referencia) : undefined
     if (
       referencia &&
@@ -173,17 +175,15 @@ export function modelos3dAcciones(d: Dependencias) {
         !IMAGENES.has(extname(referencia).toLowerCase()) ||
         !existsSync(referencia))
     )
-      return json(res, 400, {
-        error: 'La imagen de referencia tiene que ser una PNG, JPG, WebP o GIF subida desde Hermit.'
-      })
+      return responderError(res, falla(400, 'galerias', 'referenciaNoVale'))
     const modelo = d.modelo(i)
-    if (!modelo) return json(res, 409, { error: 'Todavía no hay ningún agente con que hacerlo.' })
+    if (!modelo) return responderError(res, falla(409, 'galerias', 'sinAgente'))
     // Su carpeta, con las primeras palabras de lo pedido: una nueva por hilo, aunque se pida lo mismo dos veces.
     const base = idDe(descripcion.split(/\s+/).slice(0, 4).join(' ')).slice(0, 40).replace(/-+$/, '')
     let cwd = join(d.trabajo, base)
     for (let n = 2; existsSync(cwd); n++) cwd = join(d.trabajo, `${base}-${n}`)
     mkdirSync(cwd, { recursive: true })
-    const title = `Modelo 3D: ${descripcion.split('\n')[0]}`.slice(0, 80)
+    const title = textos('galerias').tituloHilo(descripcion.split('\n')[0]).slice(0, 80)
     const meta = d.sessions.create({ cardId: MODELO3D_CARD.id, title, model: modelo.model, effort: modelo.effort, cwd })
     d.sessions.send(meta.id, mensajeNuevo(descripcion, !!referencia), d.skillRef(SKILL), referencia ? [referencia] : [])
     return json(res, 200, meta)
@@ -197,7 +197,7 @@ export function modelos3dAcciones(d: Dependencias) {
   }
 
   /** Para «Reiniciar backend»: no cortar una importación a medias. */
-  const ocupado = () => (importando ? 'Se está importando un modelo 3D. Espera a que termine.' : null)
+  const ocupado = () => (importando ? textos('galerias').importando : null)
 
   return { api, ocupado }
 }

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
-import { mensaje } from '../shared/errores.ts'
+import { errorDe, mensaje } from '../shared/errores.ts'
 import {
   type Archivo,
   type ArticuloHecho,
@@ -24,14 +24,13 @@ import {
   esVertical,
   files,
   folderOf,
-  NO_SE_BORRO,
   one,
   seEscribe,
   suyaDe,
   terminados
 } from './carpetas.ts'
 import { aLaPapelera, huella } from './disco.ts'
-import { cuerpo, json } from './http.ts'
+import { cuerpo, falla, json, responderError } from './http.ts'
 import {
   type Apartadero,
   deChats,
@@ -49,7 +48,6 @@ import {
   imagenAVideo,
   imagenDe,
   MODOS_IMAGEN_VIDEO,
-  PISTA_NO_VALE,
   pistasDeBiblioteca,
   ponerCategoria,
   previaMusica,
@@ -120,7 +118,7 @@ export async function piezasApi(
   // cualquier ruta del disco.
   if (url.pathname === '/api/piezas/archivo' && req.method === 'GET') {
     const file = resolve(url.searchParams.get('ruta') ?? '')
-    if (!enPiezas(cards, file)) return json(res, 403, { error: 'Fuera de las carpetas de tus piezas' })
+    if (!enPiezas(cards, file)) return responderError(res, falla(403, 'galerias', 'fueraDePiezas'))
     // `&cuadro`: el primer cuadro de un video, en pequeño, para su tarjeta (`server/miniaturas.ts`). Si FFmpeg falla, no
     // hay imagen y la tarjeta se ve al reproducirlo.
     // Estas piezas las reescribe el render (`out/*.mp4`, `edicion.json`…): `no-cache` las revalida por etag en cada
@@ -142,29 +140,23 @@ export async function piezasApi(
   if (url.pathname === '/api/piezas/borrar' && req.method === 'POST') {
     const { ruta = '' } = await cuerpo(req, PedidoBorrar)
     const pieza = cards.flatMap((c) => piezasDe(c, sessions)).find((p) => p.ruta === ruta)
-    if (!pieza) return json(res, 404, { error: 'Esa pieza ya no está.' })
+    if (!pieza) return responderError(res, falla(404, 'galerias', 'piezaNoEsta'))
     // Lo único que se espera va antes de mirar quién trabaja: así nada empieza entre medias.
     const ps = pieza.tipo === 'video' ? ((await marcas?.([pieza]))?.publicaciones[ruta] ?? []) : []
-    if (trabajaEnPieza(cards, sessions, ruta))
-      return json(res, 409, { error: 'Un agente trabaja en su carpeta. Espera a que termine.' })
-    if (seEscribe(carpetaDeVideo(ruta), escribiendo())) return json(res, 409, { error: NO_SE_BORRO })
+    if (trabajaEnPieza(cards, sessions, ruta)) return responderError(res, falla(409, 'galerias', 'agenteTrabaja'))
+    if (seEscribe(carpetaDeVideo(ruta), escribiendo())) return responderError(res, falla(409, 'galerias', 'noSeBorro'))
     if (pieza.tipo === 'imagen') {
       const raiz = cards.find((c) => c.id === pieza.cardId)?.cwd ?? dirname(ruta)
       try {
         const token = imagenes.apartadas.apartar(raiz, [ruta], () => imagenes.nombres.quitar(ruta))
         return json(res, 200, { ok: true, deshacer: token })
       } catch {
-        return json(res, 409, { error: 'No pude moverla: puede que otro programa la tenga abierta.' })
+        return responderError(res, falla(409, 'galerias', 'imagenEnUso'))
       }
     }
     if (ps.some((p) => p.estado === 'cola' || p.estado === 'subiendo'))
-      return json(res, 409, {
-        error: 'Está en la cola de una red: descártalo ahí (✕ en su insignia) antes de borrarlo.'
-      })
-    if ((await aLaPapelera([ruta])).length)
-      return json(res, 409, {
-        error: 'Windows no lo dejó mover a la Papelera: puede que otro programa lo tenga abierto.'
-      })
+      return responderError(res, falla(409, 'galerias', 'enCola'))
+    if ((await aLaPapelera([ruta])).length) return responderError(res, falla(409, 'galerias', 'enUso'))
     // El contexto y la copia de la imagen de un video del estudio (`videosExtra`, p. ej. `data/imagenes/videos/<slug>/`)
     // se van con él: son suyos, no piezas aparte.
     const dir = dirname(ruta)
@@ -182,9 +174,9 @@ export async function piezasApi(
   if (url.pathname === '/api/piezas/deshacer' && req.method === 'POST') {
     const { token } = await cuerpo(req, PedidoToken)
     try {
-      if (!imagenes.apartadas.devolver(token)) return json(res, 410, { error: 'Ya está en la papelera de tu sistema.' })
+      if (!imagenes.apartadas.devolver(token)) return responderError(res, falla(410, 'galerias', 'yaEnPapelera'))
     } catch (err) {
-      return json(res, 409, { error: mensaje(err) })
+      return json(res, 409, errorDe(err))
     }
     return json(res, 200, { ok: true })
   }
@@ -198,7 +190,7 @@ export async function piezasApi(
     const d = await cuerpo(req, PedidoNombreDeChat)
     const nombre = limpiarNombre(d.nombre)
     if (typeof nombre !== 'string') return json(res, 400, nombre)
-    if (!imagenPieza(cards, sessions, d.ruta)) return json(res, 404, { error: 'Esa imagen ya no está.' })
+    if (!imagenPieza(cards, sessions, d.ruta)) return responderError(res, falla(404, 'galerias', 'imagenNoEsta'))
     imagenes.nombres.poner(d.ruta, nombre)
     return json(res, 200, { ok: true, nombre })
   }
@@ -210,34 +202,34 @@ export async function piezasApi(
     const wav = await previaPista(url.searchParams.get('pista') ?? '', Number(url.searchParams.get('seg') ?? '')).catch(
       () => undefined
     )
-    if (!wav) return json(res, 404, { error: 'Esa pista no está.' })
+    if (!wav) return responderError(res, falla(404, 'galerias', 'pistaNoEsta'))
     return servir(req, res, wav, 'no-cache')
   }
   // El archivo entero de una pista, para la página «Música».
   if (url.pathname === '/api/musica/sonido' && req.method === 'GET') {
     const ruta = archivoDePista(url.searchParams.get('pista') ?? '')
-    if (!ruta) return json(res, 404, { error: 'Esa pista no está.' })
+    if (!ruta) return responderError(res, falla(404, 'galerias', 'pistaNoEsta'))
     return servir(req, res, ruta, 'no-cache')
   }
   // «Añadir música» en Opciones → Música: el archivo (cuerpo crudo, como `/api/upload`) cae en `data/musica/`.
   if (url.pathname === '/api/musica/subir' && req.method === 'POST') {
     const guardada = await subirPista(req, url.searchParams.get('name') ?? '')
-    if (!guardada) return json(res, 400, { error: PISTA_NO_VALE })
+    if (!guardada) return responderError(res, falla(400, 'exportar', 'pistaNoVale'))
     return json(res, 200, { ok: true, pista: guardada })
   }
   // La categoría de una pista en Opciones → Música (`data/musica/categorias.json`).
   if (url.pathname === '/api/musica/categoria' && req.method === 'POST') {
     const { pista, categoria } = await cuerpo(req, PedidoCategoria)
-    if (!ponerCategoria(pista, categoria)) return json(res, 404, { error: 'Esa pista no está.' })
+    if (!ponerCategoria(pista, categoria)) return responderError(res, falla(404, 'galerias', 'pistaNoEsta'))
     return json(res, 200, { ok: true })
   }
   // La música que sonaría en el video de esa imagen, para escucharla antes de «Pasar a video».
   if (url.pathname === '/api/piezas/musica' && req.method === 'GET') {
     const ruta = url.searchParams.get('ruta') ?? ''
-    if (!imagenPieza(cards, sessions, ruta)) return json(res, 404, { error: 'Esa imagen ya no está.' })
+    if (!imagenPieza(cards, sessions, ruta)) return responderError(res, falla(404, 'galerias', 'imagenNoEsta'))
     const seg = url.searchParams.get('seg')
     const wav = await previaMusica(ruta, seg === null ? undefined : Number(seg)).catch(() => undefined)
-    if (!wav) return json(res, 404, { error: 'No pude generar la música.' })
+    if (!wav) return responderError(res, falla(404, 'galerias', 'sinMusica'))
     return servir(req, res, wav, 'no-cache')
   }
   // «Pasar a video» en «Mis imágenes»: la imagen se convierte en `<nombre>-video.mp4` (de 5 a 20 s, 6 por defecto,
@@ -245,18 +237,18 @@ export async function piezasApi(
   // había uno. `musica: false` lo saca sin sonido; `segundos` elige la duración.
   if (url.pathname === '/api/piezas/video' && req.method === 'POST') {
     const { ruta = '', musica, pista, segundos, modo, volumen } = await cuerpo(req, PedidoVideo)
-    if (!imagenPieza(cards, sessions, ruta)) return json(res, 404, { error: 'Esa imagen ya no está.' })
+    if (!imagenPieza(cards, sessions, ruta)) return responderError(res, falla(404, 'galerias', 'imagenNoEsta'))
     if (
       segundos !== undefined &&
       (!Number.isFinite(segundos) || segundos < SEGUNDOS_VIDEO.min || segundos > SEGUNDOS_VIDEO.max)
     ) {
-      return json(res, 400, { error: `La duración va de ${SEGUNDOS_VIDEO.min} a ${SEGUNDOS_VIDEO.max} segundos.` })
+      return responderError(res, falla(400, 'galerias', 'duracion', SEGUNDOS_VIDEO.min, SEGUNDOS_VIDEO.max))
     }
     if (modo !== undefined && (!Number.isInteger(modo) || modo < 0 || modo >= MODOS_IMAGEN_VIDEO.length)) {
-      return json(res, 400, { error: 'Ese movimiento no existe.' })
+      return responderError(res, falla(400, 'galerias', 'movimientoNoExiste'))
     }
     if (volumen !== undefined && (!Number.isFinite(volumen) || volumen < 0 || volumen > 100)) {
-      return json(res, 400, { error: 'El volumen va de 0 a 100.' })
+      return responderError(res, falla(400, 'galerias', 'volumen'))
     }
     try {
       return json(res, 200, {
@@ -270,15 +262,13 @@ export async function piezasApi(
         })
       })
     } catch (err) {
-      return json(res, 500, {
-        error: `No pude pasar la imagen a video: ${mensaje(err)}`
-      })
+      return responderError(res, falla(500, 'galerias', 'noPasoAVideo', mensaje(err)))
     }
   }
   const m = /^\/api\/cards\/([\w-]+)\/videos$/.exec(url.pathname)
   if (!m || req.method !== 'GET') return false
   const card = cards.find((c) => c.id === m[1])
-  if (!card) return json(res, 404, { error: 'No existe' })
+  if (!card) return responderError(res, falla(404, 'galerias', 'noExiste'))
   return json(res, 200, await videosPorPartes(card, sessions))
 }
 
