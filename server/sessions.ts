@@ -11,7 +11,7 @@ import {
   statSync,
   writeSync
 } from 'node:fs'
-import { mensaje } from '../shared/errores.ts'
+import { type Dicho, errorDe, mensaje } from '../shared/errores.ts'
 import { join } from 'node:path'
 import { type ContextoEstudio, sinCarpeta, textoEstudio } from '../shared/contexto-estudio.ts'
 import { hardware, ramLibreBytes } from './gobernador.ts'
@@ -32,9 +32,11 @@ import { CambiosDeTurnos } from './cambios-turno.ts'
 import { type AccionTurno, DeshacerTurnos, MOTIVOS } from './deshacer-turno.ts'
 import { seEscribe, seTocan } from './carpetas.ts'
 import { guardar } from './disco.ts'
+import { falla } from './http.ts'
 import { skillRef } from './skills.ts'
 import { resumenDelHilo } from './relevo.ts'
 import { type Espera, traeArchivo } from './espera.ts'
+import { dicho, enIdioma } from './textos/index.ts'
 
 /**
  * Cuántos agentes trabajan a la vez mientras un lote espera: uno por cada 3 hilos de CPU (un render ya abre un Chrome por
@@ -110,6 +112,9 @@ function alDia(
 }
 
 type Mensaje = Extract<AgentEvent, { t: 'user' }>
+
+/** Una frase para la persona, con lo que hace falta para decirla en otro idioma (`dicho`). */
+type Frase = Dicho & { texto: string }
 
 /** Cómo se manda un mensaje. */
 interface Envio {
@@ -286,14 +291,10 @@ export class Sessions {
       const tareas = meta.background ?? []
       const mensajes = cortado ? sinLeer(this.load(meta.id)) : []
       // Un turno que seguía abierto cuando el servidor se cayó ya no va a terminar: se cierra a la vista.
-      if (cortado)
-        this.emit(meta.id, {
-          t: 'turn_end',
-          at: Date.now(),
-          ok: false,
-          error: 'el servidor se cerró a mitad del turno.',
-          caida: true
-        })
+      if (cortado) {
+        const { texto, ...suyo } = dicho('chat', 'caida')
+        this.emit(meta.id, { t: 'turn_end', at: Date.now(), ok: false, error: texto, ...suyo, caida: true })
+      }
       // Lo que corría en segundo plano murió con el servidor.
       if (tareas.length) this.emit(meta.id, { t: 'background', tasks: [] })
       // El chat de una imagen del estudio no tiene agente que retomar: lo escribe el estudio (`hilo-imagen.ts`).
@@ -406,12 +407,12 @@ export class Sessions {
 
   send(id: string, text: string, skill?: SkillRef, images: string[] = [], opts: Envio = {}): void {
     if (text.trim() === '/compact' && !images.length) return this.compactar(id)
-    if (this.compactando.has(id)) throw new Error('Espera a que termine la compactación.')
+    if (this.compactando.has(id)) throw falla(409, 'composer', 'esperaCompactacion')
     const meta = this.metas.get(id)
-    if (!meta) throw new Error('No existe esa sesión')
-    if (meta.imagenEstudio) throw new Error('Este chat es de una imagen: pide el cambio desde su editor, en Imágenes.')
-    const bloqueo = this.bloqueoEspera(id, text, images, opts)
-    if (bloqueo) return this.emit(id, { t: 'info', text: bloqueo })
+    if (!meta) throw falla(404, 'composer', 'sinSesion')
+    if (meta.imagenEstudio) throw falla(409, 'composer', 'chatDeImagen')
+    const falta = this.faltaArchivo(id, text, images, opts)
+    if (falta) return this.avisar(id, falta)
     // Escribirle a un video que esperaba lo arranca ya, y lo que escribiste le llega en ese primer turno.
     if (meta.pendiente) {
       this.empezar(meta)
@@ -428,19 +429,28 @@ export class Sessions {
    * si ya lo entregó en el mensaje, si el turno es el primero (el agente tiene que pedirlo) o si se pide seguir igual.
    * El primer turno se deja pasar para que el agente pueda preguntar por él; después, sin el archivo no se gasta nada.
    */
-  bloqueoEspera(
+  bloqueoEspera(...mensaje: Parameters<Sessions['faltaArchivo']>): string | undefined {
+    return this.faltaArchivo(...mensaje)?.texto
+  }
+
+  /** Lo mismo con su clave, para guardarlo en el hilo o contestarlo. */
+  faltaArchivo(
     id: string,
     text: string,
     images: string[] = [],
     opts: { permitirEspera?: boolean } = {}
-  ): string | undefined {
+  ): Frase | undefined {
     const meta = this.metas.get(id)
     if (!meta || meta.running || opts.permitirEspera) return undefined
     const espera = this.esperaDe(meta)
     if (!espera || this.esPrimerTurno(meta)) return undefined
     if (traeArchivo([text, ...images].join('\n'), espera)) return undefined
-    const salida = espera.voz ? ' o pide que la genere' : ''
-    return `Falta «${espera.etapa}» (${espera.archivo}): entrégalo en su etapa${salida}; el agente no sigue sin eso.`
+    return dicho('composer', 'faltaArchivo', espera.etapa, espera.archivo, espera.voz)
+  }
+
+  /** Un aviso para la persona, que se guarda en el hilo y se vuelve a decir en el idioma de quien lo lea. */
+  private avisar(id: string, { texto, ...suyo }: Frase) {
+    this.emit(id, { t: 'info', text: texto, ...suyo })
   }
 
   /** Si el agente no ha abierto ningún turno todavía: el primero siempre pasa, aunque falte lo que pide su etapa. */
@@ -482,8 +492,8 @@ export class Sessions {
     const { text, images = [], mensajes = [], deHermit } = envio
     // Sin el bloque: el archivo de un clip elegido no es el que espera la etapa.
     const escrito = [text, ...mensajes.map((m) => m.text)].join('\n\n')
-    const bloqueo = this.bloqueoEspera(meta.id, escrito, images, opts)
-    if (bloqueo) return this.emit(meta.id, { t: 'info', text: bloqueo })
+    const falta = this.faltaArchivo(meta.id, escrito, images, opts)
+    if (falta) return this.avisar(meta.id, falta)
     if (skill) meta.skill = skill.name
     const pide = skill ?? (!meta.providerSessionId && meta.skill ? { name: meta.skill } : undefined)
     const partes = [
@@ -546,6 +556,7 @@ export class Sessions {
     for (const meta of this.metas.values()) {
       if (meta.lote?.id !== lote || !meta.lote.pausa) continue
       delete meta.lote.pausa
+      delete meta.lote.pausaDicho
       this.save(meta)
     }
     this.repartir()
@@ -555,7 +566,10 @@ export class Sessions {
     const p = meta.pendiente
     if (!p) return
     delete meta.pendiente
-    if (meta.lote) delete meta.lote.pausa
+    if (meta.lote) {
+      delete meta.lote.pausa
+      delete meta.lote.pausaDicho
+    }
     this.turno(meta, p)
   }
 
@@ -588,10 +602,7 @@ export class Sessions {
       if (ahogado || videos >= CABEN || (total > 0 && ramLibreBytes() < LIBRE)) return
       const libre = libreEn(meta.cwd)
       if (libre !== null && libre < DISCO) {
-        return this.pausar(
-          meta.lote!.id,
-          `Quedan ${(libre / 1e9).toFixed(1)} GB libres en el disco de los videos, y un render llena varios: libera espacio y dale «Seguir».`
-        )
+        return this.pausar(meta.lote!.id, dicho('composer', 'pausaDisco', (libre / 1e9).toFixed(1)))
       }
       videos++
       total++
@@ -613,8 +624,10 @@ export class Sessions {
       : { deHermit: true }
     if (mensajes.length) {
       const varios = mensajes.length > 1
+      // texto-fijo: lo lee el agente
       text = `(Hermit se cerró antes de que leyeras ${varios ? 'estos mensajes' : 'este mensaje'}. Te ${varios ? 'los' : 'lo'} vuelvo a mandar.)`
     } else if (meta.lote && (cortado || tareas.length)) {
+      // texto-fijo: lo lee el agente
       const muerto = tareas.length ? `, y se cortó lo que corría en segundo plano (${tareas.join('; ')})` : ''
       text = `(Hermit se cerró a mitad de tu trabajo${muerto}.) Continúa donde te quedaste. Antes, mira en tu carpeta qué quedó a medias: un render o un subagente cortado no terminó.`
     }
@@ -637,15 +650,11 @@ export class Sessions {
     const sola = seguir && (meta.retomas ?? 0) < RETOMAS
     if (sola) {
       meta.retomas = (meta.retomas ?? 0) + 1
+      // texto-fijo: lo lee el agente
       meta.pendiente = { text: 'Sigue con lo que estabas haciendo, sin preguntar si no hace falta.', deHermit: true }
     }
     this.save(meta)
-    this.emit(meta.id, {
-      t: 'info',
-      text: sola
-        ? 'Hermit abrió una sesión nueva con un resumen de lo hablado, y sigue desde ahí.'
-        : 'Tu próximo mensaje abre una sesión nueva con un resumen de lo hablado.'
-    })
+    this.avisar(meta.id, dicho('composer', sola ? 'relevoSigue' : 'relevoEspera'))
     if (sola) setTimeout(() => this.repartir())
   }
 
@@ -653,10 +662,11 @@ export class Sessions {
    * Un video que acaba con error (se cortó, el proveedor falló, llegaste al límite) para el lote: los que esperan no
    * arrancan hasta que digas «Seguir». Así un límite de uso no quema la cola entera en errores.
    */
-  private pausar(lote: string, motivo: string) {
+  private pausar(lote: string, { texto, ...suyo }: Frase) {
     for (const meta of this.metas.values()) {
       if (!meta.pendiente || meta.lote?.id !== lote || meta.lote.pausa) continue
-      meta.lote.pausa = motivo
+      meta.lote.pausa = texto
+      meta.lote.pausaDicho = suyo
       this.save(meta)
     }
   }
@@ -667,10 +677,10 @@ export class Sessions {
    */
   steer(id: string, text: string, images: string[] = [], opts: Envio = {}) {
     if (text.trim() === '/compact' && !images.length) return this.compactar(id)
-    if (this.compactando.has(id)) throw new Error('Espera a que termine la compactación.')
+    if (this.compactando.has(id)) throw falla(409, 'composer', 'esperaCompactacion')
     const meta = this.metas.get(id)
-    if (!meta) throw new Error('No existe esa sesión')
-    if (meta.imagenEstudio) throw new Error('Este chat es de una imagen: pide el cambio desde su editor, en Imágenes.')
+    if (!meta) throw falla(404, 'composer', 'sinSesion')
+    if (meta.imagenEstudio) throw falla(409, 'composer', 'chatDeImagen')
     if (!meta.running) return this.send(id, text, undefined, images, opts)
     // Un comando del agente (`/algo`) no se sabe si lo atiende entre pasos. En la cola de Hermit espera como los demás.
     const suya = this.runs.get(id)?.entrega
@@ -689,31 +699,24 @@ export class Sessions {
   /** /compact es una operación del proveedor. Si está trabajando, se ejecuta al quedar libre. */
   compactar(id: string) {
     const meta = this.metas.get(id)
-    if (!meta) throw new Error('No existe esa sesión')
-    if (meta.imagenEstudio) throw new Error('Este chat guarda el historial de una imagen.')
+    if (!meta) throw falla(404, 'composer', 'sinSesion')
+    if (meta.imagenEstudio) throw falla(409, 'composer', 'historialDeImagen')
     if (this.compactando.has(id) || this.compactarPendiente.has(id)) return
     if (meta.running || meta.background?.length) {
       this.compactarPendiente.add(id)
-      this.emit(id, { t: 'info', text: 'Se resumirá lo antiguo del chat cuando termine el trabajo en curso.' })
+      this.avisar(id, dicho('composer', 'compactaraLuego'))
       return
     }
     const run = this.runFor(meta)
-    if (!run.compact) throw new Error('Este agente no admite compactación manual.')
+    if (!run.compact) throw falla(409, 'composer', 'noCompacta')
     this.compactando.add(id)
-    this.emit(id, {
-      t: 'info',
-      text: `${proveedorDe(meta.model) === 'codex' ? 'Codex' : NOMBRE_AGENTE[proveedorDe(meta.model)]} está resumiendo lo antiguo del chat…`
-    })
+    const agente = proveedorDe(meta.model) === 'codex' ? 'Codex' : NOMBRE_AGENTE[proveedorDe(meta.model)]
+    this.avisar(id, dicho('composer', 'compactando', agente))
     this.emit(id, { t: 'turn_start', at: Date.now() })
     try {
       run.compact()
     } catch (error) {
-      this.emit(id, {
-        t: 'turn_end',
-        at: Date.now(),
-        ok: false,
-        error: mensaje(error)
-      })
+      this.emit(id, { t: 'turn_end', at: Date.now(), ok: false, ...errorDe(error) })
     }
   }
 
@@ -723,8 +726,12 @@ export class Sessions {
     // Cerrar el agente mataría lo que corre en segundo plano.
     if (!meta || meta.running || meta.background?.length) return
     if (proveedorDe(meta.model) !== proveedorDe(model))
-      throw new Error(
-        `Para cambiar de ${NOMBRE_AGENTE[proveedorDe(meta.model)]} a ${NOMBRE_AGENTE[proveedorDe(model)]}, abre un hilo nuevo. Cada proveedor conserva su propia conversación.`
+      throw falla(
+        400,
+        'composer',
+        'otroProveedor',
+        NOMBRE_AGENTE[proveedorDe(meta.model)],
+        NOMBRE_AGENTE[proveedorDe(model)]
       )
     meta.model = model
     meta.effort = effort
@@ -765,8 +772,7 @@ export class Sessions {
   remove(id: string, borrarArchivos?: () => void) {
     const meta = this.metas.get(id)
     if (!meta) return
-    if (meta.running || meta.background?.length)
-      throw new Error('El agente sigue trabajando en este hilo. Detenlo antes de eliminarlo.')
+    if (meta.running || meta.background?.length) throw falla(409, 'composer', 'sigueTrabajando')
     this.cerrar(id)
     this.cambios.olvida(id)
     this.deshacer.olvida(id)
@@ -830,16 +836,14 @@ export class Sessions {
         this.runs.has(id)
       ) {
         this.despertados.set(id, veces + 1)
-        this.emit(id, { t: 'info', text: 'Terminó lo que seguía en segundo plano: Hermit le pide al agente que siga.' })
+        this.avisar(id, dicho('composer', 'fondoSigue'))
         return this.turno(meta, {
+          // texto-fijo: lo lee el agente
           text: 'Terminó lo que tenías en segundo plano (tus subagentes o comandos). Si lo que pidió el usuario aún no está acabado, sigue con lo que falta sin preguntar; si ya lo está, no hagas nada más.',
           deHermit: true
         })
       }
-      this.emit(id, {
-        t: 'info',
-        text: 'Terminó lo que seguía en segundo plano: ya no queda nada trabajando en este hilo.'
-      })
+      this.avisar(id, dicho('composer', 'fondoAcabo'))
     }, CALMA)
     reloj.unref()
     this.fondoVacio.set(id, reloj)
@@ -885,17 +889,12 @@ export class Sessions {
         if (!falta.length) return
         const veces = this.despertados.get(id) ?? 0
         if (veces >= DESPERTARES) {
-          return this.emit(id, {
-            t: 'info',
-            text: `El video sigue sin acabar (falta: ${falta.join(', ')}) y Hermit ya le pidió ${veces} veces seguidas que siguiera. Dile tú cómo seguir.`
-          })
+          return this.avisar(id, dicho('composer', 'sinAcabarTope', falta, veces))
         }
         this.despertados.set(id, veces + 1)
-        this.emit(id, {
-          t: 'info',
-          text: `El agente cerró su turno con el video sin acabar (falta: ${falta.join(', ')}): Hermit le pide que siga.`
-        })
+        this.avisar(id, dicho('composer', 'sinAcabarSigue', falta))
         this.turno(meta, {
+          // texto-fijo: lo lee el agente
           text: `Cerraste tu turno, pero el video aún no está terminado: en su carpeta falta ${falta.join(', ')}. Sigue sin preguntar hasta terminarlo. Si una comprobación falla, arregla lo que dice y vuelve a probar; no cierres el turno con un borrador. Para solo si necesitas algo que únicamente puede darte el usuario, y entonces pídeselo con una pregunta.`,
           deHermit: true
         })
@@ -1041,17 +1040,19 @@ export class Sessions {
         try {
           this.compactar(id)
         } catch (error) {
-          this.emit(id, {
-            t: 'info',
-            text: `No se pudo compactar: ${mensaje(error)}`
-          })
+          this.avisar(id, dicho('composer', 'sinCompactar', mensaje(error)))
         }
       })
     }
     this.mirarCambios(id, meta, event)
     // Una caída es de este hilo y se retoma sola; un error del proveedor (un límite de uso) le pasaría a todos.
     if (event.t === 'turn_end' && !event.ok && !event.caida && meta.lote)
-      this.pausar(meta.lote.id, `«${meta.title}»: ${event.error ?? 'se detuvo'}`)
+      this.pausar(
+        meta.lote.id,
+        event.error === undefined
+          ? dicho('composer', 'pausaDetenido', meta.title)
+          : dicho('composer', 'pausaError', meta.title, enIdioma(event.error, event))
+      )
     // Los lotes liberan pronto su proceso; un chat lo conserva para volver y se cierra tras un reposo más largo.
     this.ocioso(id, meta, event)
     this.avisarFondo(id, meta, event, habia)
@@ -1100,7 +1101,7 @@ export class Sessions {
     accion: AccionTurno
   ): { carpeta: string; limpio: Promise<string | undefined> } {
     const meta = this.metas.get(id)
-    if (!meta) throw new Error('No existe esa sesión')
+    if (!meta) throw falla(404, 'composer', 'sinSesion')
     const carpeta = rutaCarpeta(meta) ?? meta.cwd
     const impide = meta.running
       ? MOTIVOS.trabajando

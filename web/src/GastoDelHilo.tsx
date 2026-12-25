@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Resumen } from './eventos'
 import { gastoDelHilo } from './gasto-del-hilo'
+import { useTextos } from './idioma'
 import { useMenuFlotante } from './menu-flotante'
 
 /**
@@ -8,6 +9,7 @@ import { useMenuFlotante } from './menu-flotante'
  * abre los demás, y el sitio es para el título. Cuál de los dos se ve lo decide el ancho de la cabecera (Hilo.css).
  */
 export function GastoDelHilo({ totals }: { totals: Resumen }) {
+  const t = useTextos('composer').gasto
   const [abierto, setAbierto] = useState(false)
   const boton = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLSpanElement>(null)
@@ -33,7 +35,7 @@ export function GastoDelHilo({ totals }: { totals: Resumen }) {
   return (
     <>
       {datos.map((d) => (
-        <span key={d.nombre} className="muted small gasto-suelto" title={d.nota}>
+        <span key={d.id} className="muted small gasto-suelto" title={d.nota}>
           {d.suelto ?? d.valor}
         </span>
       ))}
@@ -43,7 +45,7 @@ export function GastoDelHilo({ totals }: { totals: Resumen }) {
           ref={boton}
           className="picker-trigger"
           aria-expanded={abierto}
-          aria-label={`Tiempo, costo y tokens. ${delBoton.nombre}: ${delBoton.valor}`}
+          aria-label={t.boton(delBoton.nombre, delBoton.valor)}
           onClick={() => setAbierto(!abierto)}
         >
           {delBoton.valor}
@@ -55,10 +57,10 @@ export function GastoDelHilo({ totals }: { totals: Resumen }) {
             className={`picker-menu picker-flotante gasto-menu${abajo ? ' down' : ''}`}
             style={estilo}
             role="dialog"
-            aria-label="Tiempo, costo y tokens"
+            aria-label={t.todo}
           >
             {datos.map((d) => (
-              <span key={d.nombre} className="gasto-dato">
+              <span key={d.id} className="gasto-dato">
                 <span className="muted">{d.nombre}</span>
                 <span>{d.valor}</span>
                 {d.nota && <span className="context-nota">{d.nota}</span>}

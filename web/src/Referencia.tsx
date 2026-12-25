@@ -1,21 +1,10 @@
 import { useRef, useState } from 'react'
 import { mensaje } from '../../shared/errores.ts'
-import { ICONO_ELEGIDO, ponerReferencia, type Referencia, useEtiqueta, useReferencia } from './contexto-estudio'
+import { ICONO_ELEGIDO, ponerReferencia, useEtiqueta, useReferencia } from './contexto-estudio'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import { mandar } from './mandar'
 import './Referencia.css'
-
-/** Lo que más se pide de lo elegido: un clic lo manda ya. */
-const SUGERENCIAS: Record<Referencia['elegido']['tipo'], string[]> = {
-  elemento: [
-    'Hazlo más grande',
-    'Muévelo para que no tape nada importante',
-    'Que aparezca un poco después',
-    'Cámbiale el color para que combine con la escena'
-  ],
-  escena: ['Hazla más corta', 'Dale más movimiento', 'Cambia cómo entra'],
-  tramo: ['Quita este tramo', 'Dale más ritmo', 'Baja la música aquí']
-}
 
 /**
  * La etiqueta de lo elegido, encima del campo del chat, como en un editor: un elemento del cuadro (clic en el monitor),
@@ -24,6 +13,8 @@ const SUGERENCIAS: Record<Referencia['elegido']['tipo'], string[]> = {
  * acepta mensajes ahora, y las sugerencias tampoco.
  */
 export function ReferenciaVideo({ sessionId, bloqueo }: { sessionId: string; bloqueo?: string }) {
+  const t = useTextos('composer')
+  const { quitar } = useTextos('base')
   const r = useReferencia(sessionId)
   const delEditor = useEtiqueta(sessionId)
   const [enviando, setEnviando] = useState(false)
@@ -55,8 +46,8 @@ export function ReferenciaVideo({ sessionId, bloqueo }: { sessionId: string; blo
           <span className="referencia-nombre">{nombre}</span>
           <button
             type="button"
-            title="Quitar"
-            aria-label="Quitar lo elegido"
+            title={quitar}
+            aria-label={t.quitarElegido}
             onClick={() => {
               alCampo()
               if (r) ponerReferencia(sessionId)
@@ -66,14 +57,15 @@ export function ReferenciaVideo({ sessionId, bloqueo }: { sessionId: string; blo
             <Icono de="cerrar" />
           </button>
         </span>
-        <span className="muted small">Escribe qué cambiar: el agente sabrá de qué hablas.</span>
+        <span className="muted small">{t.escribeQueCambiar}</span>
       </div>
       {r && (
         <div className="referencia-fila">
-          {SUGERENCIAS[r.elegido.tipo].map((s) => (
+          {/* Lo que más se pide de lo elegido: un clic lo manda ya. */}
+          {Object.entries(t.sugerencias[r.elegido.tipo]).map(([id, s]) => (
             <button
               type="button"
-              key={s}
+              key={id}
               className="referencia-sugerencia"
               disabled={enviando || !!bloqueo}
               title={bloqueo}

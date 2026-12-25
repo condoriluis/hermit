@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { type TestContext, test } from 'node:test'
 import { type ContextoEstudio, leerEstudio, textoEstudio } from '../../shared/contexto-estudio.ts'
+import type * as Idiomas from '../../shared/idioma.ts'
 import type * as Contexto from './contexto-estudio.ts'
 import type * as Mandar from './mandar.ts'
 import { componentes, type Nodo } from './react-de-prueba'
@@ -61,7 +62,8 @@ type Linea = {
 type Elemento = { type: unknown; props: { children?: unknown } }
 const m = await componentes<
   typeof Contexto &
-    typeof Mandar & {
+    typeof Mandar &
+    Pick<typeof Idiomas, 'ponerIdioma'> & {
       Editor(p: object): Elemento
       LineaDeTiempo: unknown
       Etiqueta: unknown
@@ -73,6 +75,7 @@ const m = await componentes<
    export { LineaDeTiempo } from './LineaDeTiempo'
    export * from './contexto-estudio'
    export * from './mandar'
+   export { ponerIdioma } from '../../shared/idioma'
    export const Etiqueta = memo(ReferenciaVideo)`,
   /^\.\/(Iconos)$/
 )
@@ -452,4 +455,22 @@ test('las sugerencias siguen el bloqueo del chat, y la escena y el tramo tienen 
   )
   const bloqueadas = await ver({ tipo: 'tramo', desde: 0, hasta: 2, escenas: [] }, 'Falta «Voz»')
   assert.ok(bloqueadas.length && bloqueadas.every((b) => b.disabled && b.title === 'Falta «Voz»'))
+})
+
+test('en inglés, la etiqueta y las sugerencias van en inglés, y lo que lee el agente no cambia', async (t) => {
+  t.after(() => (m.ponerReferencia('b'), m.ponerIdioma('es-419')))
+  const voz: ContextoEstudio = { elegido: { tipo: 'elemento', que: 'línea de voz', texto: 'No abras', t: 11 } }
+  const agente = textoEstudio(voz)
+  m.ponerIdioma('en')
+  assert.equal(textoEstudio(voz), agente)
+  assert.equal(m.etiquetaDe(voz)?.texto, 'Voice line “No abras” · 0:11')
+  assert.equal(
+    m.nombreElegido({ tipo: 'clip', clipId: 'esc-02', desde: 5, hasta: 10, mas: ['a', 'b'] }),
+    'Clip esc-02 and 2 more'
+  )
+  m.ponerReferencia('b', { nombre: 'x', elegido: { tipo: 'tramo', desde: 0, hasta: 2, escenas: [] } })
+  const app = m.montar(m.jsx(m.Etiqueta, { sessionId: 'b' }))
+  const { texto } = await app.ver()
+  app.quitar()
+  assert.match(texto, /Remove this section/)
 })

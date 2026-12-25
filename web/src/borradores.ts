@@ -3,6 +3,7 @@ import { filled, newId, type Saved } from './AppBase'
 import type { Draft } from './Composer'
 import { textoAHtml } from './markdown'
 import { recordado, recordar } from './recordado'
+import { textos } from './textos/index.ts'
 import { toast } from './Toast'
 
 /**
@@ -81,8 +82,9 @@ function guardar() {
   }
   if (avisado) return
   avisado = true
-  toast.error('Tus borradores no se están guardando', {
-    descripcion: 'No queda espacio para guardarlos. Manda o copia lo que escribiste antes de cerrar Hermit.',
+  const t = textos('composer')
+  toast.error(t.borradoresSinGuardar, {
+    descripcion: t.borradoresSinSitio,
     duracion: 0
   })
 }
