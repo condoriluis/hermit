@@ -38,8 +38,9 @@
 .topbar-btn.mal { color: var(--bad); }
 /* El punto que avisa: hay una versión nueva de los agentes. */
 .topbar-btn .punto-aviso { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px var(--panel); }
-/* La cuenta de avisos sin leer sobre el botón de la comunidad. */
-.topbar-cuenta { position: absolute; top: -2px; right: -4px; min-width: 15px; height: 15px; padding: 0 4px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: var(--on-solid); font-size: var(--texto-11); font-weight: 750; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--panel); }
+/* La cuenta de avisos sin leer sobre el botón de la comunidad y la campana. No sale de su botón: su cerco de 2px ocupa el
+   hueco que hay hasta el de al lado. */
+.topbar-cuenta { position: absolute; top: -2px; right: 0; min-width: 15px; height: 15px; padding: 0 4px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: var(--on-solid); font-size: var(--texto-11); font-weight: 750; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--panel); }
 
 /* Buscar, en el centro: una caja compacta con su atajo. */
 .topbar-buscar { justify-self: center; display: flex; align-items: center; gap: 8px; width: 100%; height: 26px; padding: 0 6px 0 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); cursor: text; transition: border-color 0.15s, color 0.15s; }
