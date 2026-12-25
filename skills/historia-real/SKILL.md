@@ -33,6 +33,8 @@ El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vert
 - **`Formato: horizontal`** (1920×1080, YouTube): la larga, 8 a 12 min, en capítulos de 1 a 2 minutos. La imagen cambia
   cada 4 a 8 s. `portada.png` es la miniatura, y `capitulos.txt`, los tiempos para la descripción.
 
+Con `Duración: 65 a 90 s` (para monetizar, [`DURACION.md`](../video-base/DURACION.md)), la corta lleva `"monetizar": true` en
+momentos.json y de 200 a 230 palabras: `hacer.py` para si la voz o el video terminado miden otra cosa. A la larga no le toca.
 Si el usuario pide otra cosa, `"version": "larga"` o `"corta"`, y con `Duración:`, `"dura": <segundos>` en momentos.json.
 
 ## Pasos
@@ -115,8 +117,8 @@ transcripción oiga mal en los subtítulos.
 Pon lo que se dice en ese segundo: el año cuando se dice el año, el mapa cuando alguien viaja. Primero el archivo de verdad;
 el dibujo, donde aclara algo.
 
-**El aspecto se elige para la historia**, no por costumbre: una acería no se ve como una casa de modas. `--revisa` no deja
-repetir la letra con el color de una de las últimas seis.
+**El aspecto se elige para la historia**, no por costumbre: una acería no se ve como una casa de modas. `--revisa`
+avisa si repites la letra y el color de una de las últimas seis: está bien en una serie, y si no, cambia una de las dos.
 
 - `letra`: `prensa` (diario clásico), `cartel` (condensada, grande), `fabrica` (industrial), `maquina` (de escribir),
   `gala` (moda y lujo), `titular` (portada de hoy), `tecnica` (inventos y software). Cada una trae su alineación, su manera
@@ -137,5 +139,5 @@ material; y la voz, la música y cada efecto, su pista. Lo que cambie el usuario
 
 `scripts/`: `nuevo.py`, `hacer.py`, `final.py`, `revisar.py` (lo que `--revisa` comprueba) y `hechos.py` (las fuentes).
 `components/`: `director.py` (los tratamientos, en los dos formatos), `aspecto.py` (letras y colores) y `mapa.py`.
-`assets/mapa/` son las costas y fronteras de Natural Earth, de dominio público (`assets/licenses/mundo.txt`): muestran
-fronteras de hoy, así que en una historia de otro siglo no hables de ellas como si fueran las de entonces.
+Las costas y las fronteras del mapa son de Natural Earth ([de dónde salen](../video-base/assets/mapa/LEEME.md)) y son las de
+hoy: en una historia de otro siglo no hables de ellas como si fueran las de entonces.

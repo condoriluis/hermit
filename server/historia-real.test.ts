@@ -227,16 +227,6 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
     (d) => conDatos(d, (x) => delete (x as Partial<Datos>).aspecto),
     /falta `aspecto`/
   ],
-  [
-    'el aspecto de la historia de al lado',
-    'corta',
-    (d) => {
-      const otra = join(dirname(d), 'historia-otra')
-      mkdirSync(otra)
-      writeFileSync(join(otra, 'momentos.json'), leer(d, 'momentos.json'))
-    },
-    /«historia-otra» ya usa esa letra con ese color/
-  ],
   ['la historia sin su error', 'corta', (d) => cambiar(d, 'guion.md', '## Error\n', ''), /en sus seis partes/],
   [
     'una pregunta de capítulo que nadie dice',
@@ -279,6 +269,53 @@ for (const [que, cual, rompe, dice] of RECHAZA)
       h.borrar()
     }
   })
+
+test('historia real: el aspecto de una historia de al lado se avisa, y no para: puede ser una serie', () => {
+  const h = historia('corta', (d) => {
+    mkdirSync(join(dirname(d), 'historia-otra'))
+    writeFileSync(join(dirname(d), 'historia-otra', 'momentos.json'), leer(d, 'momentos.json'))
+  })
+  try {
+    const r = revisa(h.dir)
+    assert.ok(r.bien, r.dice)
+    assert.match(r.dice, /Aviso: aspecto: «historia-otra» ya usa esa letra con ese color/)
+  } finally {
+    h.borrar()
+  }
+})
+
+test('historia real: con `monetizar`, avisa del guion corto y para si la voz no dura de 65 a 90 s; a la larga no le toca', {
+  skip: falta
+}, () => {
+  const h = historia('corta', (d) => conDatos(d, (x) => Object.assign(x, { monetizar: true })))
+  const larga = historia('larga', (d) => conDatos(d, (x) => Object.assign(x, { monetizar: true })))
+  const voz = (s: number) => {
+    mkdirSync(join(h.dir, 'fuentes', 'voz'), { recursive: true })
+    const args = [
+      '-v',
+      'error',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      `sine=r=8000:d=${s}`,
+      join(h.dir, 'fuentes', 'voz', 'voz.wav')
+    ]
+    execFileSync('ffmpeg', args)
+    return revisa(h.dir)
+  }
+  try {
+    assert.match(revisa(h.dir).dice, /Aviso: el guion narra \d+ palabras/)
+    const corta = voz(61)
+    assert.ok(!corta.bien)
+    assert.match(corta.dice, /dura 61\.03 s y para monetizar va de 65 a 90 s/)
+    assert.ok(voz(71).bien)
+    assert.match(revisa(larga.dir).dice, /`monetizar` es para la corta/)
+  } finally {
+    h.borrar()
+    larga.borrar()
+  }
+})
 
 test('historia real: las cifras se comparan por lo que valen, no por cómo se escriben', () => {
   const casos: [string, string, string[]][] = [
@@ -762,8 +799,8 @@ def render(raiz, salida, composicion, cuadros, frames=None):
         falla.pop()
         raise RuntimeError("se cortó")
     hechas.append(frames[0])
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x64:r=30", "-frames:v", str(frames[1] - frames[0] + 1),
-                    "-pix_fmt", "yuv420p", str(salida)], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x64:r=30", "-vf", f"trim=start_frame={frames[0]},setpts=PTS-STARTPTS", "-frames:v",
+                    str(frames[1] - frames[0] + 1), "-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv420p", str(salida)], check=True)
 partes._render, partes.comprobar_disco = render, lambda _: None
 def va():
     try:
@@ -776,10 +813,59 @@ falla.append(True)
 r.append(va())
 (dir / "src" / "edicion.json").write_text(json.dumps({"duracion": 90, "fps": 30, "titulo": "otro"}))
 r.append(va())
-print(json.dumps([r, hechas]))`
-    const [pasos, hechas] = python(programa, casa)
+def cuadros(*entrada):
+    x = subprocess.run(["ffmpeg", "-v", "error", *entrada, "-frames:v", "90", "-pix_fmt", "yuv420p", "-f", "framemd5", "-"], capture_output=True, text=True, check=True).stdout
+    return [[c.strip() for c in l.split(",")][i] for l in x.splitlines() if l[:1] != "#" for i in (2, 5)]
+print(json.dumps([r, hechas, cuadros("-i", str(dir / "out" / "v.mp4")), cuadros("-f", "lavfi", "-i", "testsrc=s=64x64:r=30")]))`
+    const [pasos, hechas, unidos, seguidos] = python(programa, casa)
     assert.deepEqual(pasos, ['cortado', 90, false, 'cortado', 90])
     assert.deepEqual(hechas, [0, 30, 60, 0, 30, 0, 30, 60])
+    // Los mismos cuadros, en el mismo instante, que si se dibujara de una vez: ninguno falta ni se repite en las uniones.
+    assert.equal(unidos.length, 180)
+    assert.deepEqual(unidos, seguidos)
+  } finally {
+    rmSync(casa, { recursive: true, force: true })
+  }
+})
+
+test('el «Renderizar» de los demás estilos corre lo mismo de siempre: por partes solo va quien lo pide', () => {
+  const casa = mkdtempSync(join(tmpdir(), 'hermit-remate-'))
+  try {
+    for (const f of ['src/edicion.json', 'public/sonido.wav', 'out/x']) {
+      mkdirSync(dirname(join(casa, f)), { recursive: true })
+      writeFileSync(join(casa, f), '{"ancho": 1920, "alto": 1080}')
+    }
+    const r = python(
+      `
+import remate, types, contextlib, io
+dir, corridos, partes = Path(sys.argv[1]).resolve(), [], []
+def correr(*orden, cwd=None, **_):
+    corridos.append([str(x).replace(str(dir), "<raiz>").replace(str(remate.BASE), "<base>").replace("\\\\", "/") for x in orden])
+    for x in orden:
+        if str(x).endswith(".mp4"): Path(x).write_bytes(b"x")
+def dibujar(raiz, salida, composicion, cuadros=None):
+    partes.append(composicion); Path(salida).write_bytes(b"x")
+remate.correr, remate.dibujar, remate.comprobar_disco = correr, dibujar, lambda _: None
+remate.subprocess = types.SimpleNamespace(run=lambda *_, **__: types.SimpleNamespace(returncode=0, stdout="", stderr=""))
+with contextlib.redirect_stdout(io.StringIO()):
+    remate.rematar(dir, "Crimen", "crimen-")
+    remate.rematar(dir, "Crimen", "crimen-", cuadros=Path("cuadros.cjs"))
+    antes = len(partes)
+    remate.rematar(dir, "Historia", "historia-", cuadros=Path("cuadros.cjs"), por_partes=True)
+print(json.dumps([[c for c in corridos if c[0] == "node" and "render.cjs" in c[1]], antes, partes]))`,
+      casa
+    )
+    const siempre = [
+      ...[
+        'node',
+        '<base>/render.cjs',
+        `<raiz>/out/_crimen-${casa.split(/[\\/]/).at(-1)}-video.mp4`,
+        '--id=Crimen',
+        '--muted'
+      ],
+      ...['--concurrency=66%', '--crf=18', '--x264-preset=veryfast', '--pixel-format=yuv420p', '--color-space=bt709']
+    ]
+    assert.deepEqual(r, [[siempre, [...siempre, '--antes=cuadros.cjs', '--props={"cuadros":true}']], 0, ['Historia']])
   } finally {
     rmSync(casa, { recursive: true, force: true })
   }

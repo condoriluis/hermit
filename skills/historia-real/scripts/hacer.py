@@ -33,6 +33,7 @@ sys.path.insert(0, str(SKILL / "scripts"))
 import aspecto  # noqa: E402
 import candado  # noqa: E402
 import director  # noqa: E402
+import monetizar  # noqa: E402
 from bancos import Falla, fuentes_md, traer_items  # noqa: E402
 from comp import FPS  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
@@ -188,6 +189,12 @@ def main() -> None:
     leido, errores = revisar(proyecto, op.get("formato"))
     if errores:
         sys.exit("✗ La historia:\n  " + "\n  ".join(errores))
+    for aviso in leido["avisos"]:
+        print(f"· Aviso: {aviso}")
+    if para_monetizar := leido["datos"].get("monetizar") is True:
+        voces = sorted((proyecto / "fuentes" / "voz").glob("*.wav"), key=lambda p: p.stat().st_mtime)
+        monetizar.antes(sum(len(p["texto"].split()) for p in leido["partes"]), voces[-1] if voces else None,
+                        portada=leido["formato"] == "vertical")
     if op["revisa"]:
         print("✓ la historia está bien: ya puedes pedir la voz y lanzar hacer.py de fondo")
         return
@@ -267,6 +274,8 @@ def main() -> None:
     limpiar(proyecto)
     if r.returncode or "✘" in r.stdout:
         sys.exit("✗ El video no pasa la comprobación: arregla lo que dice arriba y vuelve a correr hacer.py.")
+    if para_monetizar:
+        monetizar.al_final(final)
     if registro and any(v.get("revisar") for v in registro.values()):
         print("  Derechos por revisar (FUENTES.md): díselo al usuario.", flush=True)
     if version == "larga":
