@@ -48,6 +48,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 
 ## Lo que el usuario pidió y no se negocia
 
+- **El idioma del video**: con la línea `Idioma: inglés (en)`, lee antes [`INGLES.md`](INGLES.md) (qué lo sigue, en
+  [`IDIOMA.md`](../video-base/IDIOMA.md)). Sin ella, en español, como todo lo de aquí.
 - **Historia real con giro**: de las 30 comprobadas del kit o una nueva verificada. La primera frase
   dice a alguien haciendo algo en menos de 15 palabras; máximo 3 cifras en todo el short; último
   plano que repite el primero (bucle); cierre que se pueda citar.
@@ -104,6 +106,7 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
      palabra a palabra (la palabra hablada, las demás activas y las que faltan). Sin declararlo
      quedan los de siempre (verde lima / blanco / blanco 55 %); si el usuario pide otro color,
      se declara aquí, no se toca `Video.tsx`.
+   - `idioma`: solo en un short en inglés (`"en"`); sin él, español.
    - `TT` en `src/mundo.tsx`: un tiempo por momento clave de la voz (sale de `palabras.ts`).
    - Referencia completa de una ficha terminada: `src/ficha.ts` del proyecto
      «short-stickman-historia-real» (tres lugares, decorado animado con `momentos`); para una sola
