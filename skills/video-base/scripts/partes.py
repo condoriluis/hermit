@@ -43,8 +43,10 @@ def huella(raiz: Path) -> str:
                 # `audio` lleva la fecha del sonido.
                 h.update(json.dumps({**json.loads(f.read_text(encoding="utf-8")), "audio": None, "sonido": None}).encode())
             else:
+                h.update(str(f.stat().st_size).encode())
                 with f.open("rb") as abierto:
-                    h.update(hashlib.file_digest(abierto, "sha1").digest())
+                    while bloque := abierto.read(1 << 20):
+                        h.update(bloque)
     return h.hexdigest()
 
 
