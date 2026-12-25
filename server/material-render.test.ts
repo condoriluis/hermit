@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { conCapas } from '../skills/publicidad/plantilla/src/edicion.ts'
 import { cambiosDe, conMaterial } from '../skills/publicidad/plantilla/src/material.ts'
@@ -388,9 +388,8 @@ test('historia real: detrás de un dibujo, la foto borrosa lleva el hueco de la 
   )
 })
 
-test('un video por partes: un clip del usuario que se acabó antes de esta parte deja su último cuadro', {
-  skip: sinFfmpeg
-}, async () => {
+/** Un proyecto con un clip del usuario de un segundo (rojo y, al final, azul) en un hueco de cuatro. */
+function conClipCorto(cambio: object = {}): string {
   const dir = proyecto({
     'package.json': {},
     'node_modules/@remotion/bundler/package.json': { main: 'i.js' },
@@ -403,45 +402,83 @@ test('un video por partes: un clip del usuario que se acabó antes de esta parte
       huecos: HUECOS,
       videos: [{ id: 'v1', f0: 0, f1: 120, src: 'material/b.mp4', desde: 0, hueco: B }]
     },
-    'public/edicion.json': { material: { [B]: { src: MP4, tipo: 'clip', dura: 1 } } },
+    'public/edicion.json': { material: { [B]: { src: MP4, tipo: 'clip', ...cambio } } },
     'public/tuyo/x.txt': ''
   })
   cpSync(join(SKILLS, 'publicidad/plantilla/src/material.ts'), join(dir, 'src', 'material.ts'))
-  // Un segundo: rojo y, al final, azul.
-  const colores = ['color=red:s=64x64:r=30:d=0.5', 'color=blue:s=64x64:r=30:d=0.5'].flatMap((c) => [
-    '-f',
-    'lavfi',
-    '-i',
-    c
-  ])
-  execFileSync('ffmpeg', [
-    '-v',
-    'error',
-    '-y',
-    ...colores,
-    '-filter_complex',
-    'concat=n=2',
-    '-pix_fmt',
-    'yuv420p',
-    join(dir, 'public', MP4)
-  ])
-  const cuadros = createRequire(import.meta.url)(join(BASE, 'cuadros_render.cjs'))
+  const colores = ['red', 'blue'].flatMap((c) => ['-f', 'lavfi', '-i', `color=${c}:s=64x64:r=30:d=0.5`])
+  const union = ['-filter_complex', 'concat=n=2', '-pix_fmt', 'yuv420p']
+  execFileSync('ffmpeg', ['-v', 'error', '-y', ...colores, ...union, join(dir, 'public', MP4)])
+  return dir
+}
+/** Los cuadros que saca el script de un estilo: sus nombres y el color del primero. */
+async function sacar(estilo: string, dir: string, frames?: string) {
   const serveUrl = join(dir, 'paquete')
-  await cuadros({ serveUrl, raiz: dir, op: { frames: '60-119' } })
-  const hechos = readdirSync(join(serveUrl, 'public', '_cuadros', 'v1')).sort()
-  assert.deepEqual([hechos[0], hechos.at(-1), hechos.length], ['00060.jpg', '00119.jpg', 60])
-  const punto = execFileSync('ffmpeg', [
-    '-v',
-    'error',
-    '-i',
-    join(serveUrl, 'public', '_cuadros', 'v1', '00060.jpg'),
-    '-vf',
-    'scale=1:1',
-    '-f',
-    'rawvideo',
-    '-pix_fmt',
-    'rgb24',
-    '-'
-  ])
-  assert.ok(punto[2] > 200 && punto[0] < 40, [...punto].join())
+  const cuadros = createRequire(import.meta.url)(join(SKILLS, estilo, 'scripts', 'cuadros_render.cjs'))
+  await cuadros({ serveUrl, raiz: dir, op: frames ? { frames } : {} })
+  const carpeta = join(serveUrl, 'public', '_cuadros', 'v1')
+  const hechos = readdirSync(carpeta).sort()
+  const aUno = ['-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
+  const [r, g, b] = execFileSync('ffmpeg', ['-v', 'error', '-i', join(carpeta, hechos[0]), ...aUno])
+  return { nombres: [hechos[0], hechos.at(-1), hechos.length], color: b > 200 && r < 40 ? 'azul' : `${r},${g},${b}` }
+}
+/**
+ * Un `ffmpeg` delante del de verdad en el PATH. `vacio`: si no deja ningún cuadro termina mal, como FFmpeg 8 (el 6 termina
+ * bien). `roto`: al sacar cuadros falla siempre.
+ */
+async function conFfmpeg(modo: 'vacio' | 'roto', hacer: () => Promise<void>) {
+  const antes = process.env.PATH ?? ''
+  const dir = proyecto()
+  const codigo = `#!${process.execPath}
+const { spawnSync } = require('node:child_process')
+const { existsSync, readdirSync } = require('node:fs')
+const { dirname } = require('node:path')
+const args = process.argv.slice(2), salida = args.at(-1), cuadros = salida.includes('%05d')
+if (cuadros && ${modo === 'roto'}) { console.error('No space left on device'); process.exit(1) }
+const r = spawnSync('ffmpeg', args, { stdio: 'inherit', env: { ...process.env, PATH: ${JSON.stringify(antes)} } })
+if (!r.status && (cuadros ? !readdirSync(dirname(salida)).length : salida.endsWith('.jpg') && !existsSync(salida))) {
+  console.error('Could not open encoder before EOF')
+  process.exit(234)
+}
+process.exit(r.status ?? 1)
+`
+  writeFileSync(join(dir, 'ffmpeg'), codigo, { mode: 0o755 })
+  process.env.PATH = `${dir}${delimiter}${antes}`
+  try {
+    await hacer()
+  } finally {
+    process.env.PATH = antes
+  }
+}
+const sinFalso = sinFfmpeg || (process.platform === 'win32' ? 'Windows no corre un script como ffmpeg.exe' : false)
+
+test('un video por partes: un clip del usuario que se acabó antes de esta parte deja su último cuadro', {
+  skip: sinFfmpeg
+}, async () => {
+  const r = await sacar('video-base', conClipCorto({ dura: 1 }), '60-119')
+  assert.deepEqual(r, { nombres: ['00060.jpg', '00119.jpg', 60], color: 'azul' })
 })
+
+for (const estilo of ['publicidad', 'video-reddit', 'video-base']) {
+  test(`${estilo}: un clip que ya se acabó deja su último cuadro aunque FFmpeg dé error por no sacar nada`, {
+    skip: sinFalso
+  }, async () => {
+    await conFfmpeg('vacio', async () => {
+      const r = await sacar(estilo, conClipCorto({ desde: 5 }))
+      assert.deepEqual(r, { nombres: ['00000.jpg', '00119.jpg', 120], color: 'azul' })
+    })
+  })
+
+  test(`${estilo}: un clip dañado, o un fallo que no es el final del clip, para el render y dice cuál`, {
+    skip: sinFalso
+  }, async () => {
+    const danado = conClipCorto({ desde: 5 })
+    writeFileSync(join(danado, 'public', MP4), 'esto no es un video')
+    await assert.rejects(sacar(estilo, danado), /Invalid data|moov/)
+    // Con el clip entero por delante no se deja un cuadro quieto en su lugar.
+    const largo = conClipCorto()
+    const seis = ['-f', 'lavfi', '-i', 'color=red:s=64x64:r=30:d=6', '-pix_fmt', 'yuv420p']
+    execFileSync('ffmpeg', ['-v', 'error', '-y', ...seis, join(largo, 'public', MP4)])
+    await conFfmpeg('roto', () => assert.rejects(sacar(estilo, largo), /No space left/) as Promise<void>)
+  })
+}

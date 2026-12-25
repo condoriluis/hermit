@@ -2,7 +2,8 @@
 // (`cuadros_render.cjs` de cada estilo). La regla es la de la plantilla del proyecto (`src/material.ts`), la misma que
 // dibuja: aquí solo se lee. Sin cambios devuelve los clips de siempre, sin tocarlos.
 //
-//   const { clipsDe, filtroDe, esAlfa } = require("…/video-base/scripts/con_material.cjs");
+//   const { clipsDe, filtroDe, esAlfa, conUltimo } = require("…/video-base/scripts/con_material.cjs");
+const { execFile } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createRequire } = require("node:module");
@@ -36,4 +37,45 @@ const esAlfa = (v) => /\.webm$/i.test(v.src.split("?")[0]) && !v.encuadre;
  *  o saldría de otro tono que en el monitor. Solo los del usuario: los del estilo salen como siempre. */
 const filtroDe = (v) => (v.encuadre ? ",scale=out_color_matrix=bt601:out_range=pc" : "");
 
-module.exports = { clipsDe, filtroDe, esAlfa };
+/** Lo que dura la imagen de un clip, en segundos (su sonido puede durar más); 0 si no se puede leer. */
+const duraDe = (origen) =>
+  new Promise((listo) => {
+    const args = ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=duration:format=duration", "-of", "json", origen];
+    execFile("ffprobe", args, { windowsHide: true }, (_, salida) => {
+      try {
+        const d = JSON.parse(salida);
+        listo(Number(d.streams[0].duration) || Number(d.format.duration) || 0);
+      } catch {
+        listo(0);
+      }
+    });
+  });
+
+/**
+ * Saca los cuadros de un clip (`sacar`) y, de uno del usuario que ya se había acabado en el segundo `t`, su último cuadro
+ * en `<carpeta>/<nombre>`. Si no queda nada que sacar, FFmpeg 6 termina bien y FFmpeg 8 da error: aquí no se mira eso,
+ * sino si hay cuadros y si `t` cae en el final del clip (el último segundo, por los de pocos cuadros por segundo).
+ * Cualquier otro fallo lo es, con su error de siempre.
+ */
+async function conUltimo(v, { ffmpeg, origen, carpeta, nombre, t }, sacar) {
+  let fallo;
+  try {
+    await sacar();
+  } catch (e) {
+    fallo = e;
+  }
+  if (v.encuadre && !fs.readdirSync(carpeta).length) {
+    const dura = await duraDe(origen);
+    if (dura > 0 && t >= dura - 1) {
+      const args = ["-ss", Math.max(0, dura - 3).toFixed(4), "-i", origen, "-vf", `null${filtroDe(v)}`, "-q:v", "3", "-update", "1"];
+      try {
+        return await ffmpeg([...args, path.join(carpeta, nombre)]);
+      } catch (e) {
+        throw fallo ?? e;
+      }
+    }
+  }
+  if (fallo) throw fallo;
+}
+
+module.exports = { clipsDe, filtroDe, esAlfa, conUltimo };
