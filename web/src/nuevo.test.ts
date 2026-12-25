@@ -136,6 +136,39 @@ async function aLaVista(p: Page, sel: string, donde: string) {
 const elegir = (p: Page, titulo: string) => p.locator('.card', { hasText: titulo }).first().press('Enter')
 const grupo = (p: Page, titulo: string) => p.locator('.estante-filtro', { hasText: titulo }).click()
 
+test('mientras el estante se desplaza, un clic en un grupo lo cambia y las cards no reciben el ratón', {
+  skip
+}, async () => {
+  const p = await abrir([900, 600])
+  // Se desplaza de verdad y sigue avisando de scroll: la marca no caduca a mitad de la prueba, por lenta que vaya.
+  await p.evaluate(() => {
+    const estante = document.querySelector('.new-top')!
+    estante.scrollTop = 20
+    const w = window as unknown as { sigue: number }
+    w.sigue = window.setInterval(() => estante.dispatchEvent(new Event('scroll')), 20)
+  })
+  await p.locator('.desplazando').waitFor()
+  const centro = async (sel: string, hasText: string) => {
+    const { x, y, width, height } = (await p.locator(sel, { hasText }).first().boundingBox())!
+    return [x + width / 2, y + height / 2] as const
+  }
+  const conRaton = () => p.locator('.card:hover').count()
+
+  await p.mouse.move(...(await centro('.card', 'Estilo 0')))
+  assert.equal(await conRaton(), 0, 'la card bajo el cursor no se entera')
+
+  // Con el ratón y sin las esperas de `click()`, que lo repetiría hasta que el estante parase.
+  await p.mouse.click(...(await centro('.estante-filtro', 'Herramientas')))
+  assert.equal(await p.locator('.desplazando').count(), 1, 'sigue marcado al hacer clic')
+  assert.equal(await p.locator('.estante-filtro.on', { hasText: 'Herramientas' }).count(), 1, 'cambia el grupo')
+
+  await p.evaluate(() => clearInterval((window as unknown as { sigue: number }).sigue))
+  await p.locator('.desplazando').waitFor({ state: 'detached' })
+  await p.mouse.move(...(await centro('.card', 'A mano')))
+  assert.equal(await conRaton(), 1, 'ya quieto, la card responde')
+  await p.context().close()
+})
+
 for (const t of TAMANOS) {
   const donde = t.join('×')
 
