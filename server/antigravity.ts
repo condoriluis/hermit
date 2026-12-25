@@ -1,5 +1,5 @@
 import { entornoSinLlaves } from './acceso.ts'
-import { mensaje } from '../shared/errores.ts'
+import { ErrorConClave, errorDe, mensaje } from '../shared/errores.ts'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -20,6 +20,8 @@ import {
 } from './acp.ts'
 import { asegurarAgente, rutaAgente } from './agentes.ts'
 import { guardar } from './disco.ts'
+import { ahora, fallaAgente, type Motivo, motivo } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * Antigravity, el agente de Google, por su servidor ACP (`server/acp.ts`), como en T3 Code: el zip que publica Google
@@ -119,25 +121,16 @@ const MUDO = { sin: 10 * 60_000, con: 60 * 60_000 }
  * Antigravity convierte en texto los errores del modelo y cierra el turno con `end_turn`, como si fueran su respuesta.
  * Se conoce por ser todo su último mensaje y empezar así. La cuota es semanal y por grupo: los Gemini, y Claude con GPT.
  */
-export function errorAntigravity(texto: string): { error: string; relevo?: boolean } | undefined {
+export function errorAntigravity(texto: string): (Motivo & { relevo?: boolean }) | undefined {
   const t = texto.trim()
   if (t.length > 2000) return
-  if (/^Usage Limit Reached\b/i.test(t)) {
-    const cuando = /reset in ([^.\n]+)/i
-      .exec(t)?.[1]
-      .replace(/\bdays?\b/g, (d) => (d === 'day' ? 'día' : 'días'))
-      .replace(/\bhours?\b/g, (h) => (h === 'hour' ? 'hora' : 'horas'))
-      .replace(/\bminutes?\b/g, (m) => (m === 'minute' ? 'minuto' : 'minutos'))
-    return {
-      error: `Se acabó tu cuota de este grupo de modelos.${cuando ? ` Se renueva en ${cuando}.` : ''} Mientras, elige abajo un modelo del otro grupo (Gemini, o Claude y GPT) y pulsa «Reintentar».`
-    }
-  }
+  if (/^Usage Limit Reached\b/i.test(t)) return motivo('sinCuota', /reset in ([^.\n]+)/i.exec(t)?.[1] ?? '')
   if (
     /^(?:Error:?\s*)?(?:Requested token count|The input\b|Prompt is too long|Input length)/i.test(t) &&
     /\btokens?\b/i.test(t) &&
     /exceed|too long|maximum/i.test(t)
   ) {
-    return { error: 'La conversación se pasó del tamaño que aguanta el modelo.', relevo: true }
+    return { ...motivo('antigravityMuyLarga'), relevo: true }
   }
 }
 
@@ -169,13 +162,15 @@ const dura = (que: keyof typeof TARDA) => leerTardanzas()[que] ?? TARDA[que]
 const medido = (que: keyof typeof TARDA, ms: number) =>
   guardar(ARRANQUE, JSON.stringify({ ...leerTardanzas(), [que]: ms }))
 
+const sinCuenta = () => fallaAgente('antigravitySinCuenta')
+
 const SABOR: SaborAcp = {
   nombre: 'Antigravity',
   prefijo: 'antigravity',
   lanzar() {
     const exe = rutaAgente('antigravity')
-    if (!exe) throw new Error('Antigravity aún no está descargado.')
-    if (!existsSync(TOKEN) && !login) throw new Error(SIN_CUENTA)
+    if (!exe) throw fallaAgente('sinDescargar', 'Antigravity')
+    if (!existsSync(TOKEN) && !login) throw sinCuenta()
     return lanzar(exe)
   },
   alTexto(linea) {
@@ -193,15 +188,13 @@ const SABOR: SaborAcp = {
   leeArchivos: true,
   autenticar: METODO,
   modo: 'yolo',
-  sinCuenta: 'Conecta tu cuenta de Google en Opciones → Antigravity.',
+  sinCuenta,
   alVerModelos: guardarModelos,
   compartido: true,
   errorDe: errorAntigravity,
   mudo: MUDO,
   contextoOpaco: true
 }
-
-const SIN_CUENTA = SABOR.sinCuenta
 
 export const startAntigravity = (opts: AgentOptions): Adaptador => startAcp(SABOR, opts)
 
@@ -215,24 +208,27 @@ export async function modelosAntigravity(): Promise<Model[]> {
   }
 }
 
+/** Si el error es que no contestó a su primera petición: se le acabó el tiempo desempacando (`DESEMPACAR`). */
+const sinArrancar = (e: unknown) =>
+  e instanceof ErrorConClave && e.clave === 'agentes.noContestoA' && e.datos?.[1] === 'initialize'
+
 /** Mientras se inicia sesión: el enlace de Google, si ya lo dio, el proceso que espera y lo que va escribiendo. */
 type Login = { url?: string; c?: Conexion; lineas: string[] }
 let login: Login | undefined
-let fallo = ''
+let fallo: Motivo | undefined
 
 export function cuentaAntigravity(): CuentaClaude {
   const conectada = !!rutaAgente('antigravity') && existsSync(TOKEN) && !login
   const arranque = login?.c && !login.url ? { desde: login.c.desde, dura: dura('login') } : undefined
   return {
     conectada,
-    quien: conectada ? 'Cuenta de Google' : undefined,
+    quien: conectada ? textos('agentes').cuentaDeGoogle : undefined,
     conectando: login && { url: login.url, arranque },
-    error: fallo || undefined
+    ...ahora(fallo)
   }
 }
 
-export const conectandoAntigravity = () =>
-  login ? 'Se está conectando la cuenta de Google de Antigravity. Termina de autorizarla primero.' : null
+export const conectandoAntigravity = () => (login ? textos('agentes').antigravityConectando : null)
 
 /**
  * Inicia sesión: el servidor ACP tarda en arrancar y luego abre él mismo el navegador en la página de Google, y espera en
@@ -242,7 +238,7 @@ export const conectandoAntigravity = () =>
 export async function conectarAntigravity(): Promise<CuentaClaude> {
   if (login) return cuentaAntigravity()
   const este: Login = (login = { lineas: [] })
-  fallo = ''
+  fallo = undefined
   void (async () => {
     await asegurarAgente('antigravity')
     cerrarCompartida(SABOR)
@@ -261,11 +257,11 @@ export async function conectarAntigravity(): Promise<CuentaClaude> {
       if (login !== este) return
       const porque = mensaje(e)
       fallo =
-        !arranco && porque.includes('(initialize)')
-          ? 'Antigravity no terminó de arrancar en 10 minutos. Cada vez que se abre desempaca 335 MB en la carpeta temporal, y en esta computadora no le alcanzó el tiempo: suele ser el antivirus revisando cada archivo, o el disco casi lleno. Vuelve a intentarlo con menos programas abiertos.'
+        !arranco && sinArrancar(e)
+          ? motivo('antigravityNoArranco')
           : este.c?.rpc.terminado && !existsSync(TOKEN)
-            ? `No se terminó de iniciar sesión (${porque}). Vuelve a intentarlo.`
-            : porque
+            ? motivo('antigravitySinTerminar', porque)
+            : errorDe(e)
       try {
         mkdirSync(DATOS, { recursive: true })
         guardar(REGISTRO, [new Date().toISOString(), porque, '', ...este.lineas].join('\n'))

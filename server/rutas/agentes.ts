@@ -5,7 +5,7 @@
  * cambia. Lo que cambia la cuenta vuelve a pedir los modelos (`c.pedirModelos()`, `server/catalogo-modelos.ts`).
  */
 import { z } from 'zod'
-import { mensaje } from '../../shared/errores.ts'
+import { errorDe } from '../../shared/errores.ts'
 import { PROVEEDORES, type Proveedor } from '../../shared/providers.ts'
 import { cambiarAcceso } from '../acceso.ts'
 import { actualizarAgentes, agentesAlDia, asegurarAgente, estadoAgentes } from '../agentes.ts'
@@ -22,6 +22,7 @@ import { conectarClaude, cuentaClaude, limitesClaude } from '../cuenta.ts'
 import { cuerpo as body, json as send } from '../http.ts'
 import { OTROS, sinLimites } from '../proveedores.ts'
 import type { Peticion, Ruta } from '../rutas.ts'
+import { fallaAgente } from '../textos/agentes/decir.ts'
 import { type Agente, version } from '../version.ts'
 import type { Contexto } from './contexto.ts'
 
@@ -101,7 +102,7 @@ export function rutasAgentesCuentas(c: Contexto): Ruta[] {
       send(res, 200, cuenta)
       if (cambio || id) c.pedirModelos()
     } catch (error) {
-      send(res, 400, { error: mensaje(error) })
+      send(res, 400, errorDe(error))
     }
     return true
   }
@@ -119,11 +120,11 @@ export function rutasAgentesCuentas(c: Contexto): Ruta[] {
         salir: o.salir,
         llaves: llaves && (() => llaves(usar))
       }[otro[1] as 'cuenta']
-      if (!hacer) throw new Error('Este agente no admite eso.')
+      if (!hacer) throw fallaAgente('noAdmite')
       send(res, 200, await hacer())
       if (otro[1] !== 'cuenta' || url.searchParams.has('fresco')) c.pedirModelos()
     } catch (error) {
-      send(res, 400, { error: mensaje(error) })
+      send(res, 400, errorDe(error))
     }
     return true
   }
@@ -174,7 +175,7 @@ export function rutasAgentesAcceso(c: Contexto): Ruta[] {
           )
           if (soloLlave) c.pedirModelos()
         } catch (error) {
-          send(res, 400, { error: mensaje(error) })
+          send(res, 400, errorDe(error))
         }
         return true
       }
@@ -200,7 +201,7 @@ export function rutasAgentesAcceso(c: Contexto): Ruta[] {
                   : sinLimites())
           )
         } catch (error) {
-          send(res, 500, { error: mensaje(error) })
+          send(res, 500, errorDe(error))
         }
         return true
       }

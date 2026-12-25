@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { mensaje } from '../shared/errores.ts'
+import { errorDe, mensaje } from '../shared/errores.ts'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,6 +18,8 @@ import {
 } from './acp.ts'
 import { asegurarAgente, rutaAgente } from './agentes.ts'
 import { guardar } from './disco.ts'
+import { ahora, fallaAgente, type Motivo, motivo } from './textos/agentes/decir.ts'
+import { textos } from './textos/index.ts'
 
 /**
  * Devin, el agente de Cognition (`devin acp`), por ACP (`server/acp.ts`), como en Zed o JetBrains. Trabaja con la cuenta
@@ -43,7 +45,7 @@ const CUENTA = join(DATOS, 'cuenta.json')
 const SALIO = join(DATOS, 'salio')
 /** Marca persistente: si existe, la próxima conexión fuerza el navegador (el usuario cerró sesión). */
 const FORZAR = join(DATOS, 'forzar')
-const SIN_CUENTA = 'Conecta tu cuenta de Devin en Opciones.'
+const sinCuenta = () => fallaAgente('conectaCuenta', 'Devin')
 /** El enlace que imprime mientras espera el navegador, si lo da. */
 const ENLACE = /https?:\/\/\S+/i
 
@@ -121,9 +123,9 @@ const SABOR: SaborAcp = {
   nombre: 'Devin',
   prefijo: 'devin',
   lanzar() {
-    if (existsSync(SALIO)) throw new Error(SIN_CUENTA)
+    if (existsSync(SALIO)) throw sinCuenta()
     const exe = rutaAgente('devin')
-    if (!exe) throw new Error('Devin aún no está descargado.')
+    if (!exe) throw fallaAgente('sinDescargar', 'Devin')
     return { command: exe, args: ['acp'], env: entornoSinLlaves() }
   },
   alTexto(linea) {
@@ -155,7 +157,7 @@ const SABOR: SaborAcp = {
     return key ? { api_key: key } : undefined
   },
   modo: 'bypass',
-  sinCuenta: SIN_CUENTA,
+  sinCuenta,
   alVerModelos: guardarModelos,
   compartido: true,
   esperaInicio: () => 60_000 // 60 segundos para el authenticate con navegador
@@ -201,19 +203,18 @@ export function cuentaDevin(): CuentaClaude {
     !!rutaAgente('devin') && !existsSync(SALIO) && !existsSync(FORZAR) && (existsSync(CUENTA) || !!apiKey()) && !login
   return {
     conectada,
-    quien: conectada ? 'Cuenta de Devin' : undefined,
+    quien: conectada ? textos('agentes').cuentaDeDevin : undefined,
     conectando: login && { url: login.url },
-    error: fallo || undefined
+    ...ahora(fallo)
   }
 }
 
-export const conectandoDevin = () =>
-  login ? 'Se está conectando la cuenta de Devin. Termina de autorizarla en el navegador.' : null
+export const conectandoDevin = () => (login ? textos('agentes').devinConectando : null)
 
 /** Mientras se conecta: el enlace si el agente lo da y el proceso que espera. */
 type Login = { url?: string; c?: Conexion }
 let login: Login | undefined
-let fallo = ''
+let fallo: Motivo | undefined
 
 /**
  * Conecta la cuenta: abre `devin acp` y hace `authenticate`; el propio Devin abre el navegador (o termina solo si ya
@@ -222,7 +223,7 @@ let fallo = ''
 export async function conectarDevin(): Promise<CuentaClaude> {
   if (login) return cuentaDevin()
   const este: Login = (login = {})
-  fallo = ''
+  fallo = undefined
   // Todo va dentro del `try`, también la descarga: lo que falle llega a `fallo` (Opciones lo enseña). Fuera, el rechazo
   // pasaba por el `finally` de abajo a una promesa que nadie atiende, y Node cerraba el servidor entero.
   let bajado = false
@@ -250,13 +251,12 @@ export async function conectarDevin(): Promise<CuentaClaude> {
       }
     } catch (e) {
       if (login === este) {
-        const texto = mensaje(e)
         // Mensaje más claro si el usuario cerró la pestaña antes de tiempo; si no se pudo bajar, como lo dice `agentes.ts`.
         fallo = !bajado
-          ? `No se pudo descargar Devin: ${texto}`
-          : /timeout|cancel/i.test(texto)
-            ? 'No se terminó de autorizar la cuenta. Probablemente cerraste la pestaña del navegador antes de tiempo. Vuelve a conectar y espera a que aparezca «Cuenta conectada» antes de cerrar la pestaña.'
-            : texto
+          ? motivo('sinBajar', 'Devin', mensaje(e))
+          : /timeout|cancel/i.test(mensaje(e))
+            ? motivo('devinSinTerminar')
+            : errorDe(e)
       }
     }
   })().finally(() => {
