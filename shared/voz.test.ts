@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Readable } from 'node:stream'
+import { afterEach, test } from 'node:test'
+import { ponerIdioma } from './idioma.ts'
 import {
   comoSuena,
   encaja,
@@ -9,14 +15,19 @@ import {
   lineaVoz,
   motorDe,
   muestraDeStudio,
+  paraEncontrar,
+  paraEncontrarGrupo,
   pcmDeWav,
   segundosWav,
   textoParaVoz,
   trozosParaVoz,
+  usoDeGrupo,
   vocesDeLista,
   vocesDelPanel,
   wavDePcm
 } from './voz.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 // El principio del panel de voces de AI Studio, como lo dio su `innerText` el 29 de octubre de 2026.
 const PANEL = `Speaker settings
@@ -253,4 +264,107 @@ test('filtrado por género, el panel da todas; se juntan con las de los grupos y
   // Sin listas (la página cambió), quedan las de los grupos tal cual.
   assert.deepEqual(juntarVoces(grupos, {}), grupos)
   assert.deepEqual(comoSuena('Firm · Middle pitch'), { texto: 'Firme · media', tono: 'media' })
+})
+
+test('en inglés, cómo suena y el uso salen como los escribió el proveedor, y con el mismo tono', () => {
+  ponerIdioma('en')
+  assert.deepEqual(comoSuena('Warm and approachable · Low pitch'), {
+    texto: 'Warm and approachable · Low pitch',
+    tono: 'grave'
+  })
+  assert.equal(
+    comoSuena('male, adult, es-latin-american, narrative_story').texto,
+    'Male, adult, Latin American, narrative story'
+  )
+  assert.equal(usoDeGrupo('Call Center'), 'Call Center')
+  // Lo que Hermit guarda con sus palabras, en español en el disco.
+  assert.equal(comoSuena('Tu voz, guardada en esta computadora').texto, 'Your voice, saved on this computer')
+  assert.equal(usoDeGrupo('Más voces'), 'More voices')
+  ponerIdioma('es-419')
+  assert.equal(comoSuena('Tu voz, guardada en esta computadora').texto, 'Tu voz, guardada en esta computadora')
+  assert.equal(usoDeGrupo('Más voces'), 'Más voces')
+  assert.equal(usoDeGrupo('Call Center'), 'Centro de llamadas')
+})
+
+test('se busca con palabras de los dos idiomas, esté la app en el que esté', () => {
+  const voces = {
+    lumi: [...paraEncontrar('Warm and approachable · Low pitch'), ...paraEncontrarGrupo('Storyteller')],
+    // Una etiqueta que ya venía en español, y una voz de las de antes.
+    ana: [...paraEncontrar('cálida, female'), 'mujer female woman'],
+    kore: paraEncontrar('Firm · Upper middle pitch'),
+    luis: paraEncontrar('male, young')
+  }
+  const salen = (q: string) =>
+    Object.entries(voces)
+      .filter(([, textos]) => encaja(q, textos))
+      .map(([nombre]) => nombre)
+  for (const i of ['es-419', 'en'] as const) {
+    ponerIdioma(i)
+    for (const [espanol, ingles, quienes] of [
+      ['cálida', 'warm', ['lumi', 'ana']],
+      ['narración', 'narration', ['lumi']],
+      ['grave', 'low', ['lumi']],
+      ['media aguda', 'medium high', ['kore']],
+      ['hombre', 'male', ['luis']],
+      ['mujer calida', 'warm female', ['ana']]
+    ] as const) {
+      assert.deepEqual(salen(espanol), quienes, `${espanol} (${i})`)
+      assert.deepEqual(salen(ingles), quienes, `${ingles} (${i})`)
+    }
+  }
+})
+
+test('en inglés, el agente sigue leyendo los errores de la voz en español, y la persona, en inglés', async (t) => {
+  const app = mkdtempSync(join(tmpdir(), 'hermit-voz-'))
+  const antes = { fetch: globalThis.fetch, fish: process.env.FISH_API_KEY, eleven: process.env.ELEVENLABS_API_KEY }
+  t.after(() => {
+    globalThis.fetch = antes.fetch
+    for (const [k, v] of [
+      ['FISH_API_KEY', antes.fish],
+      ['ELEVENLABS_API_KEY', antes.eleven]
+    ] as const)
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    rmSync(app, { recursive: true, force: true })
+  })
+  // Los proveedores, de mentira: niegan la llave a todo, y nada sale de esta computadora.
+  globalThis.fetch = async () => Response.json({ message: 'Invalid token' }, { status: 401 })
+  process.env.FISH_API_KEY = 'de-mentira'
+  process.env.ELEVENLABS_API_KEY = 'de-mentira'
+  ponerIdioma('en')
+  const { voz } = await import('../server/voz/index.ts')
+  const v = voz(app)
+  const pedir = async (url: string, datos?: unknown) => {
+    const req = Object.assign(Readable.from(datos ? [Buffer.from(JSON.stringify(datos))] : []), {
+      url,
+      method: datos ? 'POST' : 'GET',
+      headers: {}
+    })
+    let status = 0
+    let texto = ''
+    const res = { req, writeHead: (s: number) => void (status = s), end: (x: string) => void (texto = x) }
+    await v.api(req as unknown as IncomingMessage, res as unknown as ServerResponse, url.split('?')[0])
+    return { status, ...JSON.parse(texto) }
+  }
+
+  const ESPANOL = 'Fish Audio no aceptó la llave: Invalid token Revísala en Opciones → Voz.'
+  const INGLES = 'Fish Audio didn’t accept the key: Invalid token. Check it in Settings → Voice.'
+  const { id } = await pedir('/api/voz/generar', { texto: 'Hola', voz: 'fish:x', salida: join(app, 'x.wav') })
+  const trabajo = await pedir(`/api/voz/trabajos/${id}?esperar=5`)
+  assert.equal(trabajo.error, ESPANOL)
+  assert.deepEqual(Object.keys(trabajo).sort(), ['error', 'estado', 'id', 'palabras', 'status', 'voz'])
+  const prueba = await pedir('/api/voz/probar', { texto: 'Hola', voz: 'fish:x' })
+  assert.deepEqual(prueba, {
+    status: 500,
+    error: INGLES,
+    clave: 'voz.llaveMala',
+    datos: ['Fish Audio', 'Invalid token']
+  })
+
+  // Lo mismo en el estado: el MCP lo pide tal cual, y la app, para la persona.
+  assert.equal((await pedir('/api/voz')).motores.fish.error, ESPANOL)
+  assert.equal((await pedir('/api/voz?para=persona')).motores.fish.error, INGLES)
+  // Y al volver al español, el mismo error se dice en español.
+  ponerIdioma('es-419')
+  assert.equal((await pedir('/api/voz?para=persona')).motores.fish.error, ESPANOL)
 })

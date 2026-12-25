@@ -1,3 +1,5 @@
+import { idioma } from './idioma.ts'
+import { textos } from './textos/index.ts'
 import type { Card, PistaMusica, ProveedorVoz, VozStudio } from './types.ts'
 
 /**
@@ -173,7 +175,8 @@ export function vocesDelPanel(texto: string): VozStudio[] {
 
 /**
  * Las palabras con que AI Studio, Fish Audio y ElevenLabs dicen cómo suena una voz, en español y en femenino (es «la
- * voz»). Lo que no está aquí se queda como viene.
+ * voz»). Lo que no está aquí se queda como viene. No va en el diccionario: en inglés se enseña lo que escribió el
+ * proveedor, y con esta tabla se busca en los dos idiomas a la vez, esté la app en el que esté (`paraEncontrar`).
  */
 const PALABRAS: Record<string, string> = {
   quiet: 'tranquila',
@@ -318,21 +321,21 @@ const GRUPOS: Record<string, string> = {
 /** El tono de una voz, del más grave al más agudo, como lo dice AI Studio («Medium-low pitch»). */
 export const TONOS = ['grave', 'media', 'aguda'] as const
 export type Tono = (typeof TONOS)[number]
-const TONO: Record<string, { texto: string; tono: Tono }> = {
-  deep: { texto: 'muy grave', tono: 'grave' },
-  'very low': { texto: 'muy grave', tono: 'grave' },
-  low: { texto: 'grave', tono: 'grave' },
-  'medium-low': { texto: 'media grave', tono: 'grave' },
-  medium: { texto: 'media', tono: 'media' },
-  'medium-high': { texto: 'media aguda', tono: 'aguda' },
-  high: { texto: 'aguda', tono: 'aguda' },
-  'very high': { texto: 'muy aguda', tono: 'aguda' },
+const TONO: Record<string, { dicho: string; tono: Tono }> = {
+  deep: { dicho: 'muy grave', tono: 'grave' },
+  'very low': { dicho: 'muy grave', tono: 'grave' },
+  low: { dicho: 'grave', tono: 'grave' },
+  'medium-low': { dicho: 'media grave', tono: 'grave' },
+  medium: { dicho: 'media', tono: 'media' },
+  'medium-high': { dicho: 'media aguda', tono: 'aguda' },
+  high: { dicho: 'aguda', tono: 'aguda' },
+  'very high': { dicho: 'muy aguda', tono: 'aguda' },
   // Las voces de antes lo dicen así: «Soft · Higher pitch».
-  lower: { texto: 'grave', tono: 'grave' },
-  'lower middle': { texto: 'media grave', tono: 'grave' },
-  middle: { texto: 'media', tono: 'media' },
-  'upper middle': { texto: 'media aguda', tono: 'aguda' },
-  higher: { texto: 'aguda', tono: 'aguda' }
+  lower: { dicho: 'grave', tono: 'grave' },
+  'lower middle': { dicho: 'media grave', tono: 'grave' },
+  middle: { dicho: 'media', tono: 'media' },
+  'upper middle': { dicho: 'media aguda', tono: 'aguda' },
+  higher: { dicho: 'aguda', tono: 'aguda' }
 }
 
 const primeraMayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -350,27 +353,82 @@ export function grupoEnEspanol(g: string): string {
   return GRUPOS[g.trim().toLowerCase()] ?? g
 }
 
+/** El grupo de las que solo salen al filtrar por género. Está guardado así y así lo lee el agente (`juntarVoces`). */
+const MAS_VOCES = 'Más voces'
+
+/** El uso de un grupo en el idioma de ahora: en inglés, como lo escribe AI Studio. */
+export function usoDeGrupo(g: string): string {
+  if (g === MAS_VOCES) return textos('voz').masVoces
+  return idioma() === 'en' ? g : grupoEnEspanol(g)
+}
+
+/** De dónde es una voz se escribe con mayúscula en inglés, y las etiquetas vienen en minúsculas («male, american»). */
+const LUGARES =
+  /^(american|argentin[ae]|argentinian|australian|british|castilian|chile(an)?|colombian?|english|latin( american)?|mexic(o|an)|peninsular|peru(vian)?|spain|spanish|venezuelan?)$/
+
+/** Una palabra o etiqueta como la escribió el proveedor, sin sus guiones: «es-latin-american» → «Latin American». */
+function palabraEnIngles(p: string): string {
+  const w = p
+    .trim()
+    .replace(/^es[-_](.+)/i, (_, resto: string) => resto.replaceAll('-', ' '))
+    .replaceAll('_', ' ')
+    .replace(/\b(tv|ai|asmr)$/, (x) => x.toUpperCase())
+  return LUGARES.test(w) ? w.split(' ').map(primeraMayuscula).join(' ') : w
+}
+
+/** Cada parte de cómo suena una voz, con las palabras de un idioma. `tono`: el de la tabla y como venía. */
+interface Lengua {
+  palabra(p: string): string
+  y: string
+  tono(dicho: string, original: string): string
+}
+const EN_ESPANOL: Lengua = { palabra: palabraEnEspanol, y: 'y', tono: (dicho) => dicho }
+const EN_INGLES: Lengua = { palabra: palabraEnIngles, y: 'and', tono: (_, original) => original }
+
+function describir(descripcion: string, { palabra, y, tono }: Lengua): string {
+  return descripcion
+    .split('·')
+    .map((parte) => {
+      const p = parte.trim().replace(/\.$/, '')
+      const t = tonoDicho(p)
+      if (t) return tono(t.dicho, p)
+      const dos = /^([\w-]+) and ([\w-]+)$/i.exec(p)
+      if (dos) return primeraMayuscula(`${palabra(dos[1])} ${y} ${palabra(dos[2])}`)
+      return primeraMayuscula(
+        p
+          .split(/\s*,\s*/)
+          .map(palabra)
+          .join(', ')
+      )
+    })
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** «Low pitch», en la tabla de los tonos. */
+const tonoDicho = (parte: string) => TONO[/^(.+?)\s+pitch$/i.exec(parte)?.[1].toLowerCase() ?? '']
+
+/** Las descripciones que pone Hermit (`server/voz/apis.ts`): se guardan en español, y así se reconocen. */
+const NUESTRAS = { 'Tu voz': 'tuVoz', 'Tu voz, guardada en esta computadora': 'tuVozAqui' } as const
+
 /**
- * Cómo suena una voz, dicho en español: «Warm and approachable · Low pitch» → «Cálida y cercana · grave»; unas
- * etiquetas sueltas («male, calm, narration») → «Hombre, calmada, narración». Y su tono, si lo dice.
+ * Cómo suena una voz, en el idioma de ahora, y su tono, si lo dice. En español, «Warm and approachable · Low pitch» →
+ * «Cálida y cercana · grave», y unas etiquetas sueltas («male, calm, narration») → «Hombre, calmada, narración». En
+ * inglés, como lo escribió el proveedor.
  */
 export function comoSuena(descripcion: string): { texto: string; tono?: Tono } {
-  let tono: Tono | undefined
-  const partes = descripcion.split('·').map((parte) => {
-    const p = parte.trim().replace(/\.$/, '')
-    const t = /^(.+?)\s+pitch$/i.exec(p)
-    if (t && TONO[t[1].toLowerCase()]) return ((tono = TONO[t[1].toLowerCase()].tono), TONO[t[1].toLowerCase()].texto)
-    const y = /^([\w-]+) and ([\w-]+)$/i.exec(p)
-    if (y) return primeraMayuscula(`${palabraEnEspanol(y[1])} y ${palabraEnEspanol(y[2])}`)
-    return primeraMayuscula(
-      p
-        .split(/\s*,\s*/)
-        .map(palabraEnEspanol)
-        .join(', ')
-    )
-  })
-  tono ??= /\b(deep|low)\b/i.test(descripcion) ? 'grave' : /\bhigh\b/i.test(descripcion) ? 'aguda' : undefined
-  return { texto: partes.filter(Boolean).join(' · '), ...(tono ? { tono } : {}) }
+  if (Object.hasOwn(NUESTRAS, descripcion))
+    return { texto: textos('voz')[NUESTRAS[descripcion as keyof typeof NUESTRAS]] }
+  const tono =
+    descripcion
+      .split('·')
+      .map((p) => tonoDicho(p.trim().replace(/\.$/, ''))?.tono)
+      .findLast(Boolean) ??
+    (/\b(deep|low)\b/i.test(descripcion) ? 'grave' : /\bhigh\b/i.test(descripcion) ? 'aguda' : undefined)
+  return {
+    texto: describir(descripcion, idioma() === 'en' ? EN_INGLES : EN_ESPANOL),
+    ...(tono ? { tono } : {})
+  }
 }
 
 /**
@@ -399,8 +457,46 @@ export function encaja(busqueda: string, textos: string[]): boolean {
   const palabras = paraBuscar(busqueda).split(/\s+/).filter(Boolean)
   if (!palabras.length) return true
   const todo = paraBuscar(textos.join(' '))
-  return palabras.every((p) => todo.includes(p))
+  // «female» lleva dentro «male», y «woman», «man»: a quien busca una voz de hombre no le salen las de mujer.
+  const sinMujer = todo.replace(/\b(female|woman)\b/g, ' ')
+  return palabras.every((p) => (p === 'male' || p === 'man' ? sinMujer : todo).includes(p))
 }
+
+/** Las tablas de arriba al revés: lo que en inglés se diría de una palabra en español («calida» → «warm»). */
+const EN_LA_OTRA = new Map<string, string>([[paraBuscar(MAS_VOCES), 'more voices']])
+for (const [ingles, espanol] of [...Object.entries(PALABRAS), ...Object.entries(GRUPOS)]) {
+  const clave = paraBuscar(espanol)
+  if (ingles !== clave) EN_LA_OTRA.set(clave, `${EN_LA_OTRA.get(clave) ?? ''} ${ingles.replaceAll('_', ' ')}`.trim())
+}
+/** Los tonos, palabra por palabra: las voces de antes dicen «Higher» y «Middle» donde las de ahora, «High» y «Medium». */
+const TONO_EN_INGLES: Record<string, string> = { muy: 'very', grave: 'low', media: 'medium', aguda: 'high' }
+
+/**
+ * Con qué se encuentra una voz por cómo suena, en los dos idiomas y esté la app en el que esté: lo que escribió el
+ * proveedor, dicho en español y, si ya venía en español («cálida»), dicho en inglés.
+ */
+export function paraEncontrar(descripcion: string): string[] {
+  const partes = descripcion.split(/[·,]/).map((p) => p.trim().replace(/\.$/, ''))
+  return [
+    descripcion,
+    describir(descripcion, EN_INGLES),
+    describir(descripcion, EN_ESPANOL),
+    ...partes.flatMap((p) => EN_LA_OTRA.get(paraBuscar(p)) ?? []),
+    ...partes.flatMap(
+      (p) =>
+        tonoDicho(p)
+          ?.dicho.split(' ')
+          .map((w) => TONO_EN_INGLES[w]) ?? []
+    )
+  ]
+}
+
+/** Lo mismo para el uso de una voz de AI Studio: «Storyteller», «Narración» y «narration». */
+export const paraEncontrarGrupo = (g: string): string[] => [
+  g,
+  grupoEnEspanol(g),
+  EN_LA_OTRA.get(paraBuscar(grupoEnEspanol(g))) ?? ''
+]
 
 /**
  * Las voces del panel filtrado por género: entonces AI Studio las da todas en una lista, sin grupos (unas 70, contra
@@ -423,7 +519,7 @@ export function vocesDeLista(texto: string): { nombre: string; descripcion: stri
 
 /**
  * Las voces del menú: las de los grupos (con su uso), con el género que dicen las listas filtradas, y detrás las que
- * solo salen en esas listas, en «Más voces».
+ * solo salen en esas listas, en «Más voces» (`usoDeGrupo` lo dice en el idioma de ahora).
  */
 export function juntarVoces(
   grupos: VozStudio[],
@@ -435,7 +531,7 @@ export function juntarVoces(
   const conGenero = (v: VozStudio): VozStudio => (genero.has(v.nombre) ? { ...v, genero: genero.get(v.nombre)! } : v)
   const vistas = new Set(grupos.map((v) => v.nombre))
   const mas = (Object.entries(porGenero) as ['mujer' | 'hombre', { nombre: string; descripcion: string }[]][])
-    .flatMap(([g, voces]) => voces.map((v) => ({ ...v, grupo: 'Más voces', genero: g })))
+    .flatMap(([g, voces]) => voces.map((v) => ({ ...v, grupo: MAS_VOCES, genero: g })))
     .filter((v) => !vistas.has(v.nombre) && (vistas.add(v.nombre), true))
     .sort((a, b) => a.nombre.localeCompare(b.nombre))
   return [...grupos.map(conGenero), ...mas]
