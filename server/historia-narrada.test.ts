@@ -113,7 +113,7 @@ from subtitulos import grupos_de_lineas, palabras_tiempo
 p = Path(sys.argv[2])
 datos = json.loads((p / "escenas.json").read_text(encoding="utf-8"))
 ancho, alto = (1080, 1920) if datos["formato"] == "vertical" else (1920, 1080)
-segmentos, t = [], 0.2
+segmentos, t = [], float(sys.argv[3])
 for frase in texto_guion(p).replace(". ", ".|").split("|"):
     n = len(frase.split())
     segmentos.append({"start": t, "end": t + n / 3, "text": frase})
@@ -133,9 +133,9 @@ E.armar(datos, escenas, [[p / (i.get("foto") or i["clip"]) for i in e.get("mater
 print(json.dumps({"edicion": json.loads((p / "src" / "edicion.json").read_text(encoding="utf-8")), "t0": [e["t0"] for e in escenas],
                   "cambios": E.cambios(escenas), "total": t, "dichas": dichas}))
 `
-const armar = (h: Historia): Armada =>
+const armar = (h: Historia, silencio = 0.2): Armada =>
   enProyecto({ ...archivosDe(h), 'armar.py': ARMAR }, (p) => {
-    const r = python(join(p, 'armar.py'), SKILL, p)
+    const r = python(join(p, 'armar.py'), SKILL, p, String(silencio))
     assert.ok(r.bien, r.dicho)
     return JSON.parse(r.salida)
   })
@@ -214,6 +214,105 @@ for (const formato of ['vertical', 'horizontal'] as const) {
     assert.deepEqual(sinCaja, [])
   })
 }
+
+/** Las capas de encima de una escena, con el cuadro en que su fondo termina de tapar a la anterior. */
+function encimas(edicion: Edicion) {
+  const entradas = new Map(
+    [
+      ...edicion.js.matchAll(
+        /fromTo\("#([\w-]+)",\{(?:clipPath|opacity)[^}]*\},\{[^}]*duration:([\d.]+),ease:"power2\.inOut"[^}]*\},([\d.]+)\)/g
+      )
+    ].map((m) => [m[1], Math.round((Number(m[2]) + Number(m[3])) * 30)])
+  )
+  return edicion.clips
+    .filter((c) => c.z >= 10 && c.z < 1500 && !entradas.has(c.id))
+    .map((c) => {
+      const k = Math.floor((c.z - 10) / 20)
+      const fondo = [...edicion.clips, ...edicion.videos].find(
+        (f) => entradas.has(f.id) && f.f0 === edicion.escenas[k].f0
+      )
+      return { ...c, k, tapado: fondo ? (entradas.get(fondo.id) as number) : edicion.escenas[k].f0 }
+    })
+}
+
+test('Historia narrada: nada de una escena se ve antes de que su fondo tape a la anterior, en ningún tono', () => {
+  for (const formato of ['vertical', 'horizontal'] as const)
+    for (const tono of ['noche', 'hogar', 'frio', 'papel', 'calle']) {
+      const h = historias()[formato]
+      h.escenas.tono = tono
+      const { edicion } = armar(h)
+      const sueltas = encimas(edicion)
+      assert.ok(sueltas.filter((c) => c.tapado > edicion.escenas[c.k].f0).length >= 5, `${formato} ${tono}`)
+      for (const c of sueltas)
+        assert.ok(c.f0 >= c.tapado, `${formato} ${tono}: ${c.f0} < ${c.tapado} ${c.html.slice(0, 90)}`)
+    }
+})
+
+test('Historia narrada: mientras entra una escena, debajo sigue la anterior y no un hueco', () => {
+  // Con varios silencios al empezar: el corte cae en distinta parte del cuadro y el redondeo no abre un hueco.
+  for (const [formato, silencio] of [0.2, 0.21, 0.22, 0.25].flatMap(
+    (s) =>
+      [
+        ['vertical', s],
+        ['horizontal', s]
+      ] as const
+  )) {
+    const { edicion } = armar(historias()[formato], silencio)
+    const fondos = [
+      ...edicion.clips.filter((c) => ['adorno', 'material'].includes(c.pieza)),
+      ...edicion.videos.map((v) => ({ ...v, html: v.src }))
+    ]
+    for (const [k, e] of edicion.escenas.entries())
+      if (k)
+        assert.ok(
+          fondos.some((c) => c.f0 < e.f0 && c.f1 >= e.f0 + 9),
+          `${formato}: nada bajo la entrada de la escena ${k + 1}`
+        )
+  }
+})
+
+test('Historia narrada: el primer cuadro ya trae su imagen, sea lo que sea lo que abre', () => {
+  for (const formato of ['vertical', 'horizontal'] as const)
+    for (const e of historias()[formato].escenas.escenas) {
+      if (e.trato === 'giro') continue
+      const h = historias()[formato]
+      delete h.post
+      h.escenas.origen = 'ficcion'
+      h.escenas.escenas[0] = { ...e, palabra: h.escenas.escenas[0].palabra }
+      h.escenas.escenas[0].mensajes = e.mensajes?.map(({ de, texto }) => ({ de, texto }))
+      const { edicion } = armar(h)
+      const primera = edicion.clips.filter((c) => c.z >= 10 && c.z < 30)
+      assert.ok(primera.length + edicion.videos.length > 0)
+      for (const c of primera.filter((c) => c.pieza !== 'velo' && c.f0 < 9)) assert.equal(c.f0, 0, c.html.slice(0, 90))
+      // Ni aparece de la nada: ninguna de sus piezas arranca invisible.
+      for (const m of edicion.js.matchAll(/fromTo\("#([\w-]+)[^"]*",\{[^}]*opacity:0[^}]*\}.*,([\d.]+)\);$/gm))
+        if (Number(m[2]) < 0.1) assert.ok(!primera.some((c) => c.html.includes(`"${m[1]}"`)), `${e.trato}: ${m[0]}`)
+    }
+})
+
+test('Historia narrada: el chat crece con sus mensajes, y mientras llega la respuesta se está escribiendo', () => {
+  const { edicion } = armar(historias().vertical)
+  const chat = edicion.clips.find((c) => c.html.includes('hn-chat-lista'))
+  assert.ok(chat)
+  const globos = [...chat.html.matchAll(/<div class="hn-b [^>]*>/g)].map((m) => m[0])
+  // Ninguno ocupa sitio hasta que llega.
+  for (const g of globos) {
+    assert.match(g, /display:none/)
+    const id = /id="([^"]+)"/.exec(g)?.[1]
+    assert.match(edicion.js, new RegExp(`tl\\.set\\("#${id}",\\{display:"(block|flex)"\\}`))
+  }
+  assert.ok(globos.some((g) => g.includes('hn-escribe')))
+})
+
+test('Historia narrada: con `monetizar`, un guion corto avisa y un valor raro no pasa', () => {
+  const h = historias().vertical
+  Object.assign(h.escenas, { monetizar: true })
+  const aviso = revisar(archivosDe(h))
+  assert.ok(aviso.bien, aviso.dicho)
+  assert.match(aviso.dicho, /Aviso: el guion narra \d+ palabras; para durar de 65 a 90 s/)
+  Object.assign(h.escenas, { monetizar: 'sí' })
+  assert.match(revisar(archivosDe(h)).dicho, /`monetizar` es true/)
+})
 
 test('Historia narrada: `--revisa` rechaza un solo fondo y dice lo que falta', () => {
   // El proyecto que antes pasaba: una voz sobre un clip en bucle y una publicación inventada.

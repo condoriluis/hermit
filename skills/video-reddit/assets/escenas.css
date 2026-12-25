@@ -47,8 +47,14 @@
 .hn-chat-cab svg { width: 74px; height: 74px; flex: none; }
 .hn-chat-cab > div { font-weight: 700; line-height: 1.2; }
 .hn-chat-lista { display: flex; flex-direction: column; gap: 20px; padding: 32px 30px 38px; }
-.hn-b { max-width: 82%; padding: 20px 30px 23px; line-height: 1.26; font-weight: 600; border-radius: 34px; align-self: flex-start; border-bottom-left-radius: 8px; background: var(--hn-chat-otro); color: var(--hn-chat-tinta); transform-origin: 0 100%; }
+.hn-b { max-width: 88%; padding: 20px 30px 23px; line-height: 1.26; font-weight: 600; border-radius: 34px; align-self: flex-start; border-bottom-left-radius: 8px; background: var(--hn-chat-otro); color: var(--hn-chat-tinta); transform-origin: 0 100%; }
 .hn-b.yo { align-self: flex-end; border-radius: 34px 34px 8px 34px; background: var(--hn-chat-yo); color: var(--hn-chat-yo-tinta); transform-origin: 100% 100%; }
+
+.hn-escribe { gap: 14px; padding: 30px 34px; }
+.hn-escribe i { width: 18px; height: 18px; border-radius: 50%; background: currentColor; opacity: .35; }
+
+/* ---- La tarjeta del hilo: el autor, más claro que en tokens.css, para que se lea en un teléfono */
+.reddit-card:not(.claro) .reddit-card-author { color: #b4b8bb; }
 
 /* ---- El objeto que importa ------------------------------------------------ */
 .hn-marco { position: absolute; overflow: hidden; }
