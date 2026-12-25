@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
-import { clamp, dos, fechaCorta, hace, MESES, MESES_CORTOS, mmss, tiempoSrt } from './formato.ts'
-import { IDIOMA } from './idioma.ts'
+import { afterEach, test } from 'node:test'
+import { clamp, dos, fechaCorta, hace, MESES, MESES_CORTOS, meses, mmss, tiempoSrt } from './formato.ts'
+import { IDIOMA, ponerIdioma } from './idioma.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 /*
  * Las copias que había antes de `formato.ts` (Spec 3), tal cual, para comprobar que lo nuevo escribe lo mismo. Donde
@@ -150,4 +152,18 @@ test('hace lo dice corto y en el idioma de la app', () => {
   assert.equal(hace(ahora - 3 * 60 * min, ahora), 'hace 3 h')
   assert.equal(hace(ahora - 24 * 60 * min, ahora), 'ayer')
   assert.equal(hace(ahora - 4 * 24 * 60 * min, ahora), 'hace 4 días')
+})
+
+test('con la app en inglés, las fechas y los meses salen en inglés', () => {
+  assert.deepEqual([meses('long'), meses('short')], [antes.meses, antes.mesesCortos])
+  ponerIdioma('en')
+  const ahora = new Date(2026, 11, 21, 12).getTime()
+  const min = 60_000
+  assert.equal(hace(ahora, ahora), 'now')
+  assert.equal(hace(ahora - 5 * min, ahora), '5 min. ago')
+  assert.equal(hace(ahora - 24 * 60 * min, ahora), 'yesterday')
+  assert.equal(hace(ahora - 4 * 24 * 60 * min, ahora), '4 days ago')
+  assert.equal(fechaCorta(new Date(2020, 2, 5).getTime()), 'Mar 5, 2020')
+  assert.equal(meses('long')[0], 'January')
+  assert.equal(meses('short')[8], 'Sep')
 })

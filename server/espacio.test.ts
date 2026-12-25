@@ -11,19 +11,29 @@ import {
   utimesSync,
   writeFileSync
 } from 'node:fs'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { test } from 'node:test'
+import { join, parse } from 'node:path'
+import { Readable } from 'node:stream'
+import { afterEach, test } from 'node:test'
+import { ponerIdioma } from '../shared/idioma.ts'
+import type { Espacio } from '../shared/types.ts'
 import {
   adjuntosSueltos,
   bajados,
   cachesPython,
   cachesViejas,
   compartir,
+  espacio,
   mismoArbol,
   raizDelEstilo,
   regenerables
 } from './espacio.ts'
+import { responderError } from './http.ts'
+import type { Sessions } from './sessions.ts'
+import { cambiarTrabajo } from './trabajo.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 function carpeta(t: { after(fn: () => void): void }) {
   const raiz = mkdtempSync(join(tmpdir(), 'hermit-espacio-'))
@@ -182,4 +192,75 @@ test('los adjuntos viejos que ningún hilo nombra son los sueltos', async (t) =>
     sueltos.map((s) => s.split(/[\\/]/).pop()),
     ['1700000000002-otra foto.png']
   )
+})
+
+/** Pide a `/api/espacio` como `server/index.ts`: lo que lanza la ruta lo contesta `responderError`. */
+function rutas(app: string) {
+  const { api } = espacio({
+    app,
+    sessions: { list: () => [] } as unknown as Sessions,
+    cards: () => [],
+    ocupado: () => null,
+    escribiendo: () => [],
+    python: async () => null
+  })
+  return async (metodo: string, cuerpo?: unknown) => {
+    const r = { status: 0, texto: '' }
+    const res = {
+      writeHead(n: number) {
+        r.status = n
+        return res
+      },
+      end(x: string) {
+        r.texto = x
+      }
+    } as unknown as ServerResponse
+    const trozos = cuerpo === undefined ? [] : [Buffer.from(JSON.stringify(cuerpo))]
+    const req = Object.assign(Readable.from(trozos), { method: metodo, headers: {} }) as unknown as IncomingMessage
+    await api(req, res, '/api/espacio').catch((e) => responderError(res, e))
+    return { status: r.status, datos: JSON.parse(r.texto) }
+  }
+}
+
+test('un error de «Espacio en disco» sale en el idioma de la app, con su `clave` y el mismo estado', async (t) => {
+  const { raiz } = carpeta(t)
+  const pedir = rutas(raiz)
+  for (const [idioma, ocupado, grupo] of [
+    ['es-419', 'Ya se está liberando espacio. Espera a que termine.', 'No conozco ese grupo.'],
+    ['en', 'Space is already being freed up. Wait for it to finish.', 'I don’t know that group.']
+  ] as const) {
+    ponerIdioma(idioma)
+    // Dos a la vez: la segunda llega mientras la primera borra.
+    const [uno, dos] = await Promise.all([pedir('POST', { grupos: [] }), pedir('POST', { grupos: [] })])
+    assert.equal(uno.status, 200)
+    assert.deepEqual(dos, { status: 409, datos: { error: ocupado, clave: 'espacio.ocupado' } })
+    assert.deepEqual(await pedir('POST', { grupos: ['x'] }), { status: 400, datos: { error: `grupos.0: ${grupo}` } })
+  }
+})
+
+test('los nombres de lo que se borra salen en el idioma de la app; qué es seguro no cambia', async (t) => {
+  const { raiz } = carpeta(t)
+  const pedir = rutas(raiz)
+  const leer = async () => ((await pedir('GET')).datos as Espacio).grupos
+  const es = await leer()
+  ponerIdioma('en')
+  const en = await leer()
+  assert.equal(es[0].nombre, 'Temporales de los renders')
+  assert.equal(en[0].nombre, 'Temporary render files')
+  const sinTexto = (grupos: Espacio['grupos']) => grupos.map(({ id, seguro }) => ({ id, seguro }))
+  assert.deepEqual(sinTexto(en), sinTexto(es))
+  assert.deepEqual(
+    es.filter((g) => g.seguro).map((g) => g.id),
+    ['temporales', 'renders', 'modulos', 'caches', 'perfiles', 'agentes']
+  )
+})
+
+test('la carpeta de trabajo que no puede ser dice por qué, en el idioma de la app', (t) => {
+  const { raiz } = carpeta(t)
+  const disco = parse(raiz).root
+  const malo = (texto: string) =>
+    assert.throws(() => cambiarTrabajo(raiz, disco), { message: texto, clave: 'espacio.raizDelDisco', status: 400 })
+  malo('Elige una carpeta, no la raíz del disco.')
+  ponerIdioma('en')
+  malo('Choose a folder, not the root of the disk.')
 })

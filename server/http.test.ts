@@ -5,11 +5,14 @@ import { type AddressInfo, connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
-import { test } from 'node:test'
+import { afterEach, test } from 'node:test'
 import { setTimeout as esperar } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
-import { bytes, cuerpo, ErrorHttp, guardarCuerpo, json, responderError } from './http.ts'
+import { ponerIdioma } from '../shared/idioma.ts'
+import { bytes, cuerpo, ErrorHttp, falla as fallaDe, guardarCuerpo, json, responderError } from './http.ts'
+
+afterEach(() => ponerIdioma('es-419'))
 
 /** Una petición de prueba: sus trozos y, si se da, su `content-length`. */
 const peticion = (trozos: Buffer[], largo?: number) =>
@@ -259,6 +262,36 @@ test('responderError contesta ErrorHttp con su estado y lo demás con 500', () =
     assert.equal(r.status, status)
     assert.deepEqual(JSON.parse(r.texto), { error: texto })
   }
+})
+
+test('un error hecho con `falla` se contesta con su texto primero, y luego su clave y sus datos', () => {
+  const contestado = (error: unknown) => {
+    const { res, r } = respuesta()
+    responderError(res, error)
+    return [r.status, r.texto]
+  }
+  const hecho = () => fallaDe(400, 'espacio', 'noEsCarpeta', '/x')
+  assert.deepEqual(contestado(hecho()), [
+    400,
+    '{"error":"/x no es una carpeta.","clave":"espacio.noEsCarpeta","datos":["/x"]}'
+  ])
+  ponerIdioma('en')
+  assert.deepEqual(contestado(hecho()), [
+    400,
+    '{"error":"/x isn’t a folder.","clave":"espacio.noEsCarpeta","datos":["/x"]}'
+  ])
+  assert.deepEqual(contestado(fallaDe(409, 'espacio', 'ocupado')), [
+    409,
+    '{"error":"Space is already being freed up. Wait for it to finish.","clave":"espacio.ocupado"}'
+  ])
+})
+
+test('con la app en inglés, un cuerpo mal escrito o demasiado grande lo dice en inglés', async () => {
+  ponerIdioma('en')
+  assert.equal(await falla(cuerpo(de('{mal'), Tarea), 400), 'Invalid JSON')
+  assert.match(await falla(cuerpo(de('{"titulo":3}'), Tarea), 400), /^titulo: Invalid input: expected string/)
+  assert.match(await falla(cuerpo(de('[]'), Tarea), 400), /^body: /)
+  assert.equal(await falla(cuerpo(de('"12345"'), Tarea, { max: 5 }), 413), 'That’s too large: the limit is 5 bytes.')
 })
 
 test('server/index.ts contesta sus errores con responderError', () => {

@@ -1,5 +1,6 @@
 server/modelos3d-acciones.ts
 server/piezas.ts
+shared/modelos3d.ts
 web/src/MisPresentaciones.tsx
 web/src/MisVideos.tsx
 web/src/Modelos3D.tsx

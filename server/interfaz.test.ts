@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { build, type Rolldown } from 'vite'
+import { ponerIdioma } from '../shared/idioma.ts'
+import { estaticos } from './estaticos.ts'
+import { conIdioma } from './idioma.ts'
 import { conCsp } from './interfaz.ts'
 import { COBRO } from './licencia.ts'
 
@@ -75,6 +80,35 @@ test('la lista en reporte trae cada fuente que la interfaz de verdad carga, leí
   for (const archivo of ['Monitor.tsx', 'Visor3D.tsx'])
     assert.match(web(`src/${archivo}`), /direccionAparte\([^\n]*, location\.port\)/, archivo)
   tiene('frame-src', `http://*.localhost:${port}`)
+})
+
+test('la página compilada llega con el `lang` del idioma de la app, en cualquier ruta y con la misma CSP', async (t) => {
+  const raiz = mkdtempSync(join(tmpdir(), 'hermit-pagina-'))
+  writeFileSync(join(raiz, 'index.html'), web('index.html'))
+  writeFileSync(join(raiz, 'icon.svg'), web('public/icon.svg'))
+  const server = createServer(conCsp(estaticos(raiz)))
+  await new Promise<void>((listo) => server.listen(0, '127.0.0.1', listo))
+  t.after(() => {
+    ponerIdioma('es-419')
+    server.close()
+    rmSync(raiz, { recursive: true, force: true })
+  })
+  const pedir = (ruta: string) => fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${ruta}`)
+  const csp = async () => {
+    const { headers } = await pedir('/')
+    return [headers.get('content-security-policy'), headers.get('content-security-policy-report-only')]
+  }
+
+  assert.equal(await (await pedir('/')).text(), web('index.html'), 'en español, la de siempre')
+  const antes = await csp()
+  assert.ok(antes[0] && antes[1])
+  ponerIdioma('en')
+  for (const ruta of ['/', '/index.html', '/lo/que/sea'])
+    assert.match(await (await pedir(ruta)).text(), /<html lang="en">/, ruta)
+  assert.deepEqual(await csp(), antes)
+  assert.equal(await (await pedir('/icon.svg')).text(), web('public/icon.svg'))
+  // La de Vite pasa por la misma función, con la misma página.
+  assert.match(conIdioma(web('index.html')), /<html lang="en">/)
 })
 
 test('las respuestas de /api no llevan ninguna de las dos CSP', async () => {

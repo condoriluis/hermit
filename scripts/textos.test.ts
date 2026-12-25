@@ -97,8 +97,11 @@ function escritos(ruta: string, codigo: string): Hallazgo[] {
   const rotulos = /^(web|shared|electron)\//.test(ruta)
   /** `frase`: la instrucción donde está, que también puede llevar el comentario. */
   const andar = (x: unknown, frase: Nodo[]): void => {
-    if (Array.isArray(x)) return x.forEach((y) => andar(y, frase))
     if (!x || typeof x !== 'object') return
+    if (Array.isArray(x)) {
+      for (const y of x) andar(y, frase)
+      return
+    }
     const n = x as Nodo
     if (/^(Variable|Expression|Throw|Return|Property)\w*(Declaration|Statement|Definition)$/.test(n.type)) frase = [n]
     if (n.type === 'JSXText') anotar(n.value as string, n, [])
@@ -174,7 +177,6 @@ function marcas(ruta: string, idioma: 'es' | 'en') {
     }
   }
   const visitar = (x: unknown): void => {
-    if (Array.isArray(x)) return x.forEach(visitar)
     if (!x || typeof x !== 'object') return
     const n = x as Nodo
     if (n.type === 'VariableDeclarator' && (n.id as { name?: string }).name === idioma) andar(n.init as Nodo, '')
@@ -215,7 +217,7 @@ test('la guardia ve un texto escrito a mano, y lo deja con su `texto-fijo`', () 
   assert.deepEqual(ve(jsx('    {/* texto-fijo: */}\n    <b>Guardar</b>')), ['Guardar'], 'sin decir por qué, no vale')
   assert.deepEqual(ve(jsx("    {va ? 'Guardando…' : 'Guardar'}")), ['Guardando…', 'Guardar'])
   assert.deepEqual(ve(jsx("    {estado === 'listo' && ver('listo')}")), [], 'lo que se compara o se pasa no se ve')
-  assert.deepEqual(ve(jsx('    <input placeholder={`Busca en ${x}`} className="campo ancho" />')), ['Busca en …'])
+  assert.deepEqual(ve(jsx(`    <input placeholder={\`Busca en \${x}\`} className="campo ancho" />`)), ['Busca en …'])
   assert.deepEqual(ve(jsx('    <b>Hermit · {n} GB</b>')), [], 'nombres propios y unidades')
   assert.deepEqual(ve("export const T = [{ id: 'voz', nombre: 'Voz' }]"), ['Voz'])
   assert.deepEqual(ve("throw new Error('Se rompió')", 'server/x.ts'), ['Se rompió'])

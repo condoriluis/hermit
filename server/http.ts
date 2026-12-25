@@ -72,8 +72,9 @@ function legible(max: number): string {
 /** El tope de una lectura y, si la ruta lo quiere, el texto de su 413 en vez del de siempre. */
 type Tope = { max: number; aviso?: string }
 
+// Los de un cuerpo mal hecho van sin `clave`: nadie los guarda ni los compara, y se contestan como siempre.
 const demasiadoGrande = ({ max, aviso }: Tope) =>
-  aviso ? new ErrorHttp(413, aviso) : falla(413, 'base', 'demasiadoGrande', legible(max))
+  new ErrorHttp(413, aviso ?? textos('base').demasiadoGrande(legible(max)))
 
 /**
  * Los trozos del cuerpo, contados al llegar. Si pasan del tope, o lo anuncia `content-length`, corta con 413. Al cortar
@@ -129,7 +130,7 @@ export async function cuerpo<E extends z.ZodType>(
   try {
     datos = texto ? JSON.parse(texto) : {}
   } catch {
-    throw falla(400, 'base', 'jsonInvalido')
+    throw new ErrorHttp(400, textos('base').jsonInvalido)
   }
   const leido = esquema.safeParse(datos, { error: idioma() === 'en' ? DE_ZOD.en : DE_ZOD.es })
   if (leido.success) return leido.data
