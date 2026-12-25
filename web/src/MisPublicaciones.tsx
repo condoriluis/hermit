@@ -495,7 +495,7 @@ function PostSuelto({
   const [quitando, setQuitando] = useState(false)
   const [fallo, setFallo] = useState('')
   const imagen = post.foto ? `/api/redes/facebook/fotos/${post.foto}?previa` : undefined
-  // La tarjeta usa la versión de 400px (`?previa`); la vista previa completa del ojo pide la foto entera.
+  // La tarjeta usa la versión pequeña (`?previa`); la vista previa completa del ojo pide la foto entera.
   const imagenFull = post.foto ? `/api/redes/facebook/fotos/${post.foto}` : undefined
   const enlace = enlaceFacebook(post)
   const insignia = post.estado === 'publicado' ? 'hecho' : post.estado === 'error' ? 'mal' : 'falta'
@@ -699,7 +699,7 @@ function PublicacionDe({
     : publicacion.portada
       ? urlPieza(publicacion.portada, { previa: true, t: Math.round(publicacion.t) })
       : undefined
-  // La tarjeta usa la versión de 400px (`?previa`); la vista previa completa del ojo pide la imagen entera.
+  // La tarjeta usa la versión pequeña (`?previa`); la vista previa completa del ojo pide la imagen entera.
   const imagenFull = post?.foto
     ? `/api/redes/facebook/fotos/${post.foto}`
     : publicacion.portada
@@ -730,7 +730,7 @@ function PublicacionDe({
       // Si sigue en la cola de la nube, sale de ahí primero; la que ya salió no se puede quitar.
       if (publicacion.ref && post?.estado === 'espera') await api(`/api/redes/facebook/posts/${publicacion.ref}`, {})
       await api('/api/piezas/borrar', { ruta: publicacion.ruta })
-      emitir('videos')
+      emitir('videos', { borrada: publicacion.ruta })
       onCambio()
     } catch (e) {
       setFallo(mensaje(e))

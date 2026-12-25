@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createServer, type IncomingMessage, request, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import test from 'node:test'
+import { puerta } from './origen.ts'
 import { despachar, encontrar, type Ruta } from './rutas.ts'
 import type { Contexto } from './rutas/contexto.ts'
+import { soloQue } from './rutas/sistema.ts'
 import { tabla } from './rutas/tabla.ts'
 
 /**
@@ -191,7 +194,9 @@ const ORDEN = [
   'archivos.subir',
   'archivos.adjunto',
   'sistema.abrir',
-  'sistema.reiniciar'
+  'sistema.reiniciar',
+  'sistema.ocupado',
+  'sistema.cerrar'
 ]
 
 /** Armar la tabla no toca nada de `index.ts`: cualquier cosa que se lea de este contexto lanza. */
@@ -273,4 +278,73 @@ test('despachar: la primera que contesta gana; `false` sigue buscando; una deleg
   visto.length = 0
   assert.equal(await despachar(prueba, peticion('POST'), respuesta, new URL('http://h/api/y')), false)
   assert.deepEqual(visto, ['modulo'])
+})
+
+test('cerrar y preguntar qué trabaja, como el servidor de verdad: otra página no puede, y se cierra antes de contestar', async (t) => {
+  const pasos: string[] = []
+  const motivos = ['Hay un agente trabajando. Espera a que termine.']
+  // Los enrutadores de los módulos no contestan: aquí solo cuentan las rutas propias.
+  const contexto = new Proxy({} as Record<string, unknown>, {
+    get: (_, clave) =>
+      ({
+        ocupado: () => motivos[0] ?? null,
+        trabajos: () => motivos,
+        cerrar: () => pasos.push('cerrar'),
+        esperarCorte: () => pasos.push('quieto'),
+        reiniciar: () => pasos.push('reiniciar')
+      })[String(clave)]
+  }) as unknown as Contexto
+  const propias = tabla(contexto).filter((r) => !('delega' in r))
+  let puerto = 0
+  // La misma puerta que `server/index.ts`.
+  const servidor = createServer((req, res) => {
+    if (!puerta(req, res, puerto)) return void res.writeHead(403).end('{}')
+    void despachar(propias, req, res, new URL(req.url ?? '/', 'http://h'))
+  })
+  await new Promise<void>((ok) => servidor.listen(0, '127.0.0.1', ok))
+  t.after(() => (servidor.closeAllConnections(), servidor.close()))
+  puerto = (servidor.address() as AddressInfo).port
+  const pedir = (method: string, path: string, headers: Record<string, string> = {}) =>
+    new Promise<[number | undefined, unknown]>((ok, mal) =>
+      request({ port: puerto, host: '127.0.0.1', method, path, headers }, (r) => {
+        let texto = ''
+        r.on('data', (d) => (texto += d)).on('end', () => ok([r.statusCode, JSON.parse(texto)]))
+      })
+        .on('error', mal)
+        .end()
+    )
+  for (const ajena of [
+    { origin: 'https://ejemplo.test' },
+    { 'sec-fetch-site': 'cross-site' },
+    { 'sec-fetch-site': 'same-site' },
+    { host: `ejemplo.test:${puerto}` },
+    { host: `hilo-1.localhost:${puerto}` }
+  ] as Record<string, string>[])
+    for (const [metodo, ruta] of [
+      ['POST', '/api/cerrar'],
+      ['GET', '/api/ocupado'],
+      ['POST', '/api/restart']
+    ])
+      assert.equal((await pedir(metodo, ruta, ajena))[0], 403, `${ruta} ${JSON.stringify(ajena)}`)
+  assert.deepEqual(pasos, [])
+  assert.deepEqual(await pedir('GET', '/api/ocupado'), [200, { trabajos: ['Hay un agente trabajando.'] }])
+  // «Reiniciar backend» sigue sin poder con algo trabajando; cerrar ya lo preguntó la ventana.
+  assert.deepEqual(await pedir('POST', '/api/restart'), [409, { error: motivos[0] }])
+  assert.deepEqual(await pedir('POST', '/api/cerrar'), [200, { ok: true }])
+  assert.deepEqual(pasos, ['cerrar', 'quieto'])
+  assert.equal(encontrar(rutas, 'GET', '/api/cerrar'), undefined, 'un enlace no la cierra')
+})
+
+test('de cada motivo queda lo que trabaja, sin decir qué hacer', () => {
+  for (const [motivo, dicho] of [
+    [
+      'Se está exportando un video en el Editor. Espera a que termine o cancélalo.',
+      'Se está exportando un video en el Editor.'
+    ],
+    ['Hay un live de Clips grabando. Ciérralo antes de reiniciar.', 'Hay un live de Clips grabando.'],
+    ['Se está instalando Node.js. Espera a que termine.', 'Se está instalando Node.js.'],
+    ['Actualizando Codex… Espera a que termine.', 'Actualizando Codex…'],
+    ['Hay algo sin punto', 'Hay algo sin punto']
+  ])
+    assert.equal(soloQue(motivo), dicho)
 })

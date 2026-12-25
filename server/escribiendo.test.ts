@@ -116,10 +116,15 @@ test('la carpeta de un video es la de antes de su `out/`, aunque más arriba hay
 
 // ——— Reiniciar, limpiar solo, «Tu equipo» y yt-dlp ———
 
-/** `ocupado()` de `server/index.ts`, con todo quieto salvo lo que se diga. */
+/** `ocupado()` de `server/index.ts`, con la lista de la que sale y todo quieto salvo lo que se diga. */
 function ocupado(trabaja: { renders?: string[]; exports?: string[] } = {}): string | null {
-  const codigo = /^function ocupado\(\)[\s\S]*?^\}/m.exec(INDEX)?.[0]
-  assert.ok(codigo, 'no encuentro ocupado() en server/index.ts')
+  const codigo = ['conectandoCuenta', 'trabajos', 'ocupado']
+    .map((f) => {
+      const suya = new RegExp(`^function ${f}\\(\\)[\\s\\S]*?^\\}`, 'm').exec(INDEX)?.[0]
+      assert.ok(suya, `no encuentro ${f}() en server/index.ts`)
+      return suya
+    })
+    .join('\n')
   const quieto = { ocupado: () => null }
   const nadie = () => null
   const alcance: Record<string, unknown> = {

@@ -17,7 +17,7 @@ import { conectando } from './cuenta.ts'
 import { conectandoOpenCode } from './cuenta-opencode.ts'
 import { articulos } from './articulos.ts' // dónde publica la card de artículos
 import { recortes } from './recortes.ts' // recortar los clips de un video y rearmarlo
-import { proyectosExportando } from './recortes/exportar.ts'
+import { cancelar, proyectosExportando } from './recortes/exportar.ts'
 import { carpetasRenderizando, cerrarVigilantesOciosos, esperaDe, queFalta } from './etapas.ts' // panel de etapas
 import { trabajaEnPieza, videosDe } from './piezas.ts' // de comunidad y recortes
 import { folderOf } from './carpetas.ts'
@@ -268,28 +268,34 @@ void iniciarImagenes(APP, [
 // Si el agente (o tú) edita cards.json o «Nuevo estilo» hizo uno, las cards se actualizan solas.
 vigilarCards(broadcast)
 
+/** Las cuentas que se están conectando: reiniciar lo cortaría, pero no es trabajo que se pierda al cerrar Hermit. */
+function conectandoCuenta() {
+  return conectando() ?? conectandoCodex() ?? conectandoOpenCode() ?? conectandoOtro()
+}
+
+/** Lo que trabaja ahora: lo que se dice antes de cerrar Hermit (`electron/cierre.ts`). */
+function trabajos(): string[] {
+  return [
+    sessions.anyRunning() && 'Hay un agente trabajando. Espera a que termine.',
+    publicar?.ocupado(), // redes: una subida o un texto a medias
+    subirLargos?.ocupado(),
+    idear?.ocupado(), // ideas: una investigación en curso
+    narrar.ocupado(), // voz de AI Studio: una a medias
+    generarFlow.ocupado(), // Google Flow: un pedido a medias
+    acciones3d.ocupado(), // modelos 3D: una importación a medias
+    enVivoApi.ocupado(), // clips en vivo: el live grabando o un clip renderizando
+    carpetasRenderizando().length > 0 && 'Se está renderizando un video. Espera a que termine.',
+    proyectosExportando().length > 0 && 'Se está exportando un video en el Editor. Espera a que termine o cancélalo.',
+    subtitular.ocupado(), // subtítulos: uno a medias
+    maquina.ocupado(),
+    instalandoAlgo(),
+    bajandoAgente()
+  ].filter((x): x is string => !!x)
+}
+
 /** Por qué ahora no se puede reiniciar el servidor: lo cortaría a medias. `null` si nada trabaja. */
 function ocupado(): string | null {
-  if (sessions.anyRunning()) return 'Hay un agente trabajando. Espera a que termine.'
-  if (publicar?.ocupado()) return publicar.ocupado() // redes: una subida o un texto a medias
-  if (subirLargos?.ocupado()) return subirLargos.ocupado()
-  if (idear?.ocupado()) return idear.ocupado() // ideas: una investigación en curso
-  if (narrar.ocupado()) return narrar.ocupado() // voz de AI Studio: una a medias
-  if (generarFlow.ocupado()) return generarFlow.ocupado() // Google Flow: un pedido a medias
-  if (acciones3d.ocupado()) return acciones3d.ocupado() // modelos 3D: una importación a medias
-  if (enVivoApi.ocupado()) return enVivoApi.ocupado() // clips en vivo: el live grabando o un clip renderizando
-  if (carpetasRenderizando().length) return 'Se está renderizando un video. Espera a que termine.'
-  if (proyectosExportando().length) return 'Se está exportando un video en el Editor. Espera a que termine o cancélalo.'
-  if (subtitular.ocupado()) return subtitular.ocupado() // subtítulos: uno a medias
-  return (
-    maquina.ocupado() ??
-    instalandoAlgo() ??
-    bajandoAgente() ??
-    conectando() ??
-    conectandoCodex() ??
-    conectandoOpenCode() ??
-    conectandoOtro()
-  )
+  return trabajos()[0] ?? conectandoCuenta()
 }
 
 /** Vuelve a levantar el servidor (lo hace scripts/start.mjs), con lo que haya cambiado. Los agentes se retoman al volver. */
@@ -297,6 +303,26 @@ function reiniciar() {
   sessions.closeAll()
   enVivoApi.cerrar() // el live de Clips: su ffmpeg y su transcriptor no quedan huérfanos
   process.exit(RESTART)
+}
+
+/** Hermit se cierra: lo mismo que al reiniciar, y los exports, que fuera de Windows corren en su propio grupo. */
+function cerrar() {
+  sessions.closeAll()
+  enVivoApi.cerrar()
+  for (const proyecto of proyectosExportando()) cancelar(proyecto)
+  // Quien atienda la señal desde JavaScript (Vite lo hace) no podrá en `esperarCorte`, y la ventana corta en cuanto se le
+  // contesta: sin él, la señal corta en el acto.
+  for (const senal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.removeAllListeners(senal)
+}
+
+/**
+ * Ya cerrado, no atiende nada más: la ventana corta el servidor con todo lo que lanzó (`detener` de `electron/main.ts`; en
+ * Windows, solo se puede con el servidor aún vivo). Quieto, porque un agente que se apaga anotaría su turno como acabado
+ * y su hilo no seguiría al volver a abrir. Si nadie lo corta, sale solo.
+ */
+function esperarCorte() {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000)
+  process.exit(0)
 }
 
 // Los modelos de cada agente (`server/catalogo-modelos.ts`): se piden `TRAS_ABRIR` después de escuchar.
@@ -332,8 +358,11 @@ const contexto: Contexto = {
   conEtapas,
   credencialDictado,
   ocupado,
+  trabajos,
   escribiendo,
   reiniciar,
+  cerrar,
+  esperarCorte,
   miniatura,
   cuadro,
   fotoPrevia,

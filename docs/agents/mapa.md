@@ -132,7 +132,7 @@ Este es el mapa:
 - Los videos de clips (los estilos con `clips`, como las novelas): en la pestaña Video del hilo, la línea de tiempo
   muestra cada `clips/esc-NN.mp4` en el tiempo de salida y se recorta a mano (`web/src/RecortesClip.tsx`, el
   monitor; `recortes-datos.ts`, lo que se lee; `guardado.ts`, la edición de cada video y su guardado, fuera de React:
-  sigue al cerrar el Editor, y al cerrar la ventana lo último solo llega si el servidor sigue vivo; `ExportarClips.tsx`,
+  sigue al cerrar el Editor, y antes de cerrarse Hermit se guarda lo último (`guardarAlCerrar`); `ExportarClips.tsx`,
   el export; `PildoraGuardado.tsx`; y el modo `editar` de `LineaDeTiempo.tsx`): bordes arrastrables (`desde`/`hasta`) y transición por unión en `recortes.json`;
   «Rearmar» corre `unir.py` en segundo plano (`server/recortes.ts`, `/api/recortes*`, por `?sesion=` o `?ruta=`), que
   rehace subtítulos, TTS y portada con los tiempos nuevos. La portada del Editor: `server/recortes/portada.ts`;
@@ -168,6 +168,11 @@ Este es el mapa:
   El estudio de Imágenes (`/api/flow/estudio…`) está en `server/flow/estudio.ts` (sus archivos, su cola y las imágenes de
   un chat), `rutas-estudio.ts` (la galería y los pedidos) y `rutas-imagen.ts` (música, video, subir, borrar y deshacer,
   renombrar y ver); `index.ts` lo arma y le presta su fila (`pedir`).
+- Cerrar Hermit y poner una versión nueva: las decisiones están en `electron/cierre.ts`, sin Electron (qué se pregunta, los
+  límites de cada espera y el orden); `main.ts` les da la ventana y `web/src/CerrarHermit.tsx` enseña la pregunta y guarda
+  lo último. Lo que trabaja sale de `trabajos()` en `server/index.ts` (`/api/ocupado`), la misma lista que frena «Reiniciar
+  backend»: algo nuevo que tarde se anota ahí. `/api/cerrar` cierra los agentes y deja el servidor quieto hasta que la
+  ventana lo corta con lo que lanzó.
 - El navegador de cada hilo (`electron/navegador.ts`, el globo de `web/src/Navegador.tsx`): el Playwright MCP del agente
   (`server/navegador-agente.ts`, lanzado a demanda por `server/navegador-mcp.mjs`) entra en él por CDP. Sin ventana, un Chrome con `data/navegador`; en lotes, uno limpio.
   Sus capturas y los logs de consola quedan en `data/navegador-capturas/`. Copia lo mejor del de T3 Code (`C:\dev\t3code`):

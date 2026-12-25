@@ -49,10 +49,10 @@ export function MisArticulos({ cards, sessions }: { cards: Card[]; sessions: Ses
  */
 function ArticuloDe({ articulo, onVer }: { articulo: ArticuloHecho; onVer(src: string): void }) {
   const [borrar, setBorrar] = useState(false)
-  const portada = articulo.portada ? urlPieza(articulo.portada, { t: Math.round(articulo.t) }) : undefined
+  const t = Math.round(articulo.t)
   const abrir = () => {
     if (articulo.sessionId) location.hash = `/s/${articulo.sessionId}/${encodeURIComponent(articulo.archivo)}`
-    else if (portada) onVer(portada)
+    else if (articulo.portada) onVer(urlPieza(articulo.portada, { t }))
   }
   return (
     <div className="pieza-card">
@@ -67,7 +67,7 @@ function ArticuloDe({ articulo, onVer }: { articulo: ArticuloHecho; onVer(src: s
           onClose={() => setBorrar(false)}
           onConfirm={async () => {
             await api('/api/piezas/borrar', { ruta: articulo.ruta })
-            emitir('videos')
+            emitir('videos', { borrada: articulo.ruta })
           }}
         >
           Su carpeta entera (el artículo, su portada y lo publicado) va a la Papelera de reciclaje, de donde puedes
@@ -76,7 +76,11 @@ function ArticuloDe({ articulo, onVer }: { articulo: ArticuloHecho; onVer(src: s
       )}
       <button className="articulo-tile" title={articulo.sessionId ? 'Abrir su hilo' : 'Verlo'} onClick={abrir}>
         <span className="articulo-marco">
-          {portada ? <img src={portada} alt="" loading="lazy" /> : <Icono de="lapiz" />}
+          {articulo.portada ? (
+            <img src={urlPieza(articulo.portada, { previa: true, t })} alt="" loading="lazy" />
+          ) : (
+            <Icono de="lapiz" />
+          )}
         </span>
         <span className="pieza-titulo">{articulo.titulo}</span>
         <span className="pieza-dato">{fechaCorta(articulo.t)}</span>

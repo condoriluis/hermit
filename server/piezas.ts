@@ -127,8 +127,8 @@ export async function piezasApi(
     // carga —304 si no cambiaron, el archivo nuevo si sí—; con `immutable` el navegador serviría el render viejo.
     const nocache = 'no-cache'
     if (url.searchParams.has('cuadro') && cuadro) return servir(req, res, await cuadro(file).catch(() => ''), nocache)
-    // `&previa`: una foto con su proporción real, escalada a 400 px de alto, para la previa de un post de Facebook. La
-    // tarjeta enseña el post como se verá en el feed, no un recorte 4:3.
+    // `&previa`: una imagen entera y con su proporción, en pequeño, para su tarjeta: las portadas de las galerías y las
+    // fotos de los posts. Si FFmpeg falla, va la original.
     if (url.searchParams.has('previa') && previa) return servir(req, res, await previa(file).catch(() => file), nocache)
     // `&mini`: la portada de una publicación, recortada 4:3 y en WebP. Una foto de celular tarda segundos en bajar y
     // decodificar entera para un cuadro de 300 px; la miniatura se hace una vez y la tarjeta abre al instante.

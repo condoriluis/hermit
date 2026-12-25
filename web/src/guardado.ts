@@ -13,6 +13,7 @@ import { type AjusteClip, normalizarImagenes } from '../../shared/recortes'
 import { type EdicionConFuentes, juntarEdiciones } from '../../shared/recortes-juntar'
 import { api, avisarAlSalir, ErrorApi } from './api'
 import { type Donde, params } from './archivos'
+import { guardarEdiciones } from './edicion'
 import { olvidar, recordado, recordar } from './recordado'
 import type { DatosRecortes } from './recortes-datos'
 import { ajusteDeClip } from './reproduccion-clips'
@@ -23,7 +24,8 @@ import { toast } from './Toast'
  * La edición de la línea de tiempo (`recortes.json`) de cada video abierto y cómo se guarda, fuera de React, como la
  * edición a mano (`edicion.ts`): al cerrarse el Editor, lo que falte se guarda desde aquí, siempre en su hilo y su video.
  * Lo que no se pudo guardar se dice, con el nombre del video, y se queda: se intenta otra vez al volver el servidor, y al
- * volver a abrirlo está como se dejó. Sin Editor ni nada pendiente, se olvida.
+ * volver a abrirlo está como se dejó. Sin Editor ni nada pendiente, se olvida. Antes de cerrarse, la ventana de Hermit pide
+ * acabar de guardar (`guardarAlCerrar`).
  */
 
 /** Lo que se ve de una edición: cambia entero, para que el Editor se dibuje solo si cambió algo. */
@@ -294,6 +296,42 @@ function alSalir() {
     // La línea y la voz son dos pedidos, y el segundo necesita la huella que conteste el primero.
     if (!cabe || (linea && conVoz) || guardando || dudosas.length || error || aviso) recordar(A_MEDIAS + c.clave, '1')
   }
+}
+
+/** Cuánto se espera a guardar antes de cerrar Hermit: menos que `LIMITES.guardar` de `electron/cierre.ts`. */
+export const TOPE_GUARDAR = 3000
+
+/**
+ * Hermit se va a cerrar (`electron/cierre.ts`): acaba de guardar todo lo que se edita, y dice qué no se pudo, como lo ve la
+ * persona. Lo que el servidor no conteste a tiempo cuenta como sin guardar. Los borradores no esperan a nadie: se guardan
+ * con cada tecla (`borradores.ts`).
+ */
+export async function guardarAlCerrar(tope = TOPE_GUARDAR): Promise<string[]> {
+  // Un gesto a medias acaba donde iba, como al cerrar el Editor.
+  for (const c of copias) aplicar(c, { type: 'ARRASTRE_FIN' })
+  const lineas = [...copias].filter(faltaGuardar)
+  // Si el equipo se apaga antes de acabar, al volver se dice.
+  for (const c of lineas) recordar(A_MEDIAS + c.clave, '1')
+  let aMano = false
+  let reloj: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    Promise.all([
+      ...lineas.map(guardarLinea),
+      guardarEdiciones().then((bien) => {
+        aMano = bien
+      })
+    ]),
+    new Promise((ok) => {
+      reloj = setTimeout(ok, tope)
+    })
+  ])
+  clearTimeout(reloj)
+  // Al cerrarse la página, `alSalir` lo vuelve a apuntar si hace falta.
+  for (const c of lineas) olvidar(A_MEDIAS + c.clave)
+  return [
+    ...lineas.filter(faltaGuardar).map((c) => `Lo último de «${nombreDe(c)}»`),
+    ...(aMano ? [] : ['Lo último que cambiaste a mano en los subtítulos o las escenas'])
+  ]
 }
 
 let oyendo = false
