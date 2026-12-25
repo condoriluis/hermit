@@ -8,11 +8,12 @@ import { useIdioma, useTextos } from './idioma'
 type Textos = ReturnType<typeof useTextos<'opciones'>>['equipo']
 
 /** «unos 40 s», «unos 3 min», «unas 2 h 10 min». */
-function tiempo(t: Textos, s: number) {
+export function tiempo(t: Textos, s: number) {
   if (s < 90) return t.segundos(Math.max(5, Math.round(s / 5) * 5))
-  if (s < 3600) return t.minutos(Math.round(s / 60))
-  const h = Math.floor(s / 3600)
-  const min = Math.round((s % 3600) / 60)
+  const total = Math.round(s / 60)
+  if (total < 60) return t.minutos(total)
+  const h = Math.floor(total / 60)
+  const min = total % 60
   return min ? t.horasYMinutos(h, min) : t.horas(h)
 }
 
