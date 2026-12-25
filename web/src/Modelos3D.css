@@ -44,11 +44,10 @@
 .m3d-busca button svg { width: 14px; height: 14px; }
 .m3d-busca button:hover { background: var(--line); color: var(--text); }
 
-/* La rejilla de carteles. Mientras se desplaza (`desplazando`, ver Modelos3D.tsx) no responde al ratón. Al pasarlo, solo
+/* La rejilla de carteles. Mientras se desplaza (`useDesplazando`) no responde al ratón. Al pasarlo, solo
    cambia lo que la tarjeta gráfica anima sola (posición, opacidad) y el borde: una sombra animada se repintaba en cada
    cuadro, y sobre este fondo casi no se veía. */
 .m3d-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; padding-bottom: 40px; }
-.m3d.desplazando .m3d-rejilla { pointer-events: none; }
 .m3d-cartel { position: relative; aspect-ratio: 4 / 5; overflow: hidden; isolation: isolate; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); text-align: left; transition: border-color 0.2s, transform 0.2s; }
 .m3d-cartel:hover { border-color: var(--line-fuerte); transform: translateY(-3px); }
 .m3d-cartel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-color: var(--accent); }
