@@ -80,9 +80,7 @@ los dos idiomas: lo comprueba la guardia.
 ayuda: 'Pulsa <b>Reintentar</b> o abre <enlace>tu cuenta</enlace>.' // es.ts
 ayuda: 'Click <b>Retry</b> or open <enlace>your account</enlace>.' // en.ts
 
-{
-  rico(t.ayuda, { b: (x) => <b>{x}</b>, enlace: (x) => <a href={URL}>{x}</a> })
-}
+return <p>{rico(t.ayuda, { b: (x) => <b>{x}</b>, enlace: (x) => <a href={URL}>{x}</a> })}</p>
 ```
 
 Lo que escribió la persona y necesita estilo va como marca vacía: `'Se borró <nombre/>.'` con
