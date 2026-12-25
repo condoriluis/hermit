@@ -1,7 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
 import type { ServerPush } from '../../shared/types.ts'
-import { cuerpo, json } from '../http.ts'
+import { enIdioma } from '../textos/index.ts'
+import { cuerpo, ErrorHttp, falla, json, responderError } from '../http.ts'
 import { DONDE, dondeDeUrl, type proyectosDelEditor } from './peticion.ts'
 import { cambioEnMedio, clipsMedidos, huellaGuardada } from './proyecto.ts'
 import type { vozDelEditor } from './regenerar.ts'
@@ -37,22 +38,25 @@ export function rutasDeVoz({
     if (!esEstadoVoz && !esRegenerar && !esGuardarVoz) return false
     const d: z.output<typeof PedidoVoz> = esEstadoVoz ? {} : await cuerpo(req, PedidoVoz)
     const p = await proyectoDePeticion(dondeDe(d))
-    if (!p) return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
-    if (esEstadoVoz) return json(res, 200, { regenerando: regenerando.get(p.proyecto) ?? null })
+    if (!p) return responderError(res, falla(404, 'exportar', 'sinClips'))
+    if (esEstadoVoz) {
+      const r = regenerando.get(p.proyecto)
+      return json(res, 200, { regenerando: r ? { ...r, etapa: enIdioma(r.etapa, r) } : null })
+    }
     if (esRegenerar) {
       const r = await regenerarLinea(p.proyecto, d.clip, d.indice)
-      return 'error' in r ? json(res, r.status, { error: r.error }) : json(res, 200, { ok: true })
+      return r instanceof ErrorHttp ? responderError(res, r) : json(res, 200, { ok: true })
     }
     const { clips } = await clipsMedidos(p.proyecto)
     const actual = leerVoces(
       p.proyecto,
       clips.map((c) => c.nombre)
     )
-    if (!actual) return json(res, 404, { error: 'Este video no tiene voz generada.' })
+    if (!actual) return responderError(res, falla(404, 'exportar', 'sinVoz'))
     const nuevas = vocesAGuardar(actual, d.voces, await vozEnMp4(p.proyecto, actual))
     const cambio = cambioEnMedio(p.proyecto, d.huella)
     if (cambio) return json(res, 409, cambio)
-    if ('error' in nuevas) return json(res, 400, { error: nuevas.error })
+    if ('error' in nuevas) return json(res, 400, nuevas)
     const escrito = escribirVoces(p.proyecto, actual, nuevas)
     const huella = huellaGuardada(p.proyecto)
     if (escrito) avisar?.({ type: 'recortes', proyecto: p.proyecto, evento: 'timeline', huella })

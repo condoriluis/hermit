@@ -10,7 +10,7 @@ import {
 } from '../biblioteca-medios.ts'
 import { imagenPieza } from '../piezas.ts'
 import { servir } from '../servir.ts'
-import { json } from '../http.ts'
+import { falla, json, responderError } from '../http.ts'
 import type { Sessions } from '../sessions.ts'
 import { archivoDePista, listaPistas } from '../video-de-imagen.ts'
 import { dondeDeUrl, type proyectosDelEditor } from './peticion.ts'
@@ -33,7 +33,7 @@ export function rutasDeMedios({
   async function darSonido(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const ruta = await archivoDeSonido(url.searchParams.get('id') ?? '')
     if (!ruta) {
-      json(res, 404, { error: 'Ese sonido no está.' })
+      responderError(res, falla(404, 'exportar', 'sinSonido'))
       return true
     }
     servir(req, res, ruta, 'no-cache')
@@ -46,16 +46,12 @@ export function rutasDeMedios({
     const dondeDe = dondeDeUrl(url)
     const p = await proyectoDePeticion(dondeDe())
     if (!p) {
-      json(res, 404, { error: 'Ese hilo no tiene clips para recortar.' })
+      responderError(res, falla(404, 'exportar', 'hiloSinClips'))
       return true
     }
     const medio = await importarMedio(req, p.proyecto, url.searchParams.get('nombre') ?? '')
     if (medio) json(res, 200, { ok: true, ...medio })
-    else
-      json(res, 400, {
-        error:
-          'Sube un video (.mp4, .mov, .webm), una foto (.png, .jpg, .webp) o un audio (.mp3, .wav, .m4a, .ogg, .aac, .flac) de verdad, de menos de 100 MB.'
-      })
+    else responderError(res, falla(400, 'exportar', 'medioNoVale'))
     return true
   }
 
@@ -69,7 +65,7 @@ export function rutasDeMedios({
     const id = typeof medio.id === 'string' ? medio.id : ''
     if (medio.origen === 'imagen') {
       const pieza = imagenPieza(cards(), sessions, id)
-      if (!pieza) json(res, 404, { error: 'Esa imagen ya no está en «Mis imágenes».' })
+      if (!pieza) responderError(res, falla(404, 'exportar', 'sinEsaImagen'))
       else json(res, 200, { ok: true, imagen: await copiarImagenAlProyecto(proyecto, pieza.ruta, pieza.titulo) })
       return true
     }
@@ -84,7 +80,7 @@ export function rutasDeMedios({
       nombre = s?.nombre ?? ''
     }
     if (!origen) {
-      json(res, 404, { error: 'Ese medio ya no está en la biblioteca.' })
+      responderError(res, falla(404, 'exportar', 'sinEseMedio'))
       return true
     }
     json(res, 200, { ok: true, audio: await copiarAlProyecto(proyecto, origen, nombre) })

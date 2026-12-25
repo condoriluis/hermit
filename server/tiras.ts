@@ -6,7 +6,7 @@ import type { ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { IndiceTira } from '../shared/tiras.ts'
-import { json } from './http.ts'
+import { falla, responderError } from './http.ts'
 import { fila } from './medios.ts'
 
 /**
@@ -221,10 +221,11 @@ export async function indicesDe(proyecto: string, fuentes: Fuente[]): Promise<Re
 
 /** Una hoja ya hecha. Su URL lleva la versión, así que no cambia nunca: el navegador no la vuelve a pedir. */
 export async function servirHoja(res: ServerResponse, proyecto: string, v: string, hoja: string): Promise<void> {
-  if (!/^[0-9a-f]{12}$/.test(v) || !/^\d{1,4}$/.test(hoja)) return void json(res, 400, { error: 'Esa hoja no existe.' })
+  if (!/^[0-9a-f]{12}$/.test(v) || !/^\d{1,4}$/.test(hoja))
+    return void responderError(res, falla(400, 'exportar', 'sinHoja'))
   const archivo = join(carpetaDe(proyecto), v, `${Number(hoja)}.jpg`)
   const st = await stat(archivo).catch(() => undefined)
-  if (!st?.isFile()) return void json(res, 404, { error: 'Esa hoja aún no está.' })
+  if (!st?.isFile()) return void responderError(res, falla(404, 'exportar', 'hojaPendiente'))
   res.writeHead(200, {
     'content-type': 'image/jpeg',
     'content-length': st.size,

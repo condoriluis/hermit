@@ -14,6 +14,7 @@ import {
   type ResultadoPosiciones
 } from '../../shared/recortes.ts'
 import type { ServerPush } from '../../shared/types.ts'
+import { type ErrorHttp, falla } from '../http.ts'
 // @ts-expect-error: un script de la skill, sin tipos (los de abajo, `ModuloPortada`)
 import * as moduloPortada from '../../skills/video-base/scripts/portada_html.mjs'
 import { guardar } from '../disco.ts'
@@ -173,7 +174,10 @@ export function ejecutarNode(args: string[]): Promise<void> {
     proc.on('close', (codigo) => {
       clearTimeout(tope)
       if (codigo === 0) listo()
-      else mal(new Error(errores.trim().split('\n').slice(-3).join(' ') || `Node salió con ${codigo}`))
+      else {
+        const dijo = errores.trim().split('\n').slice(-3).join(' ')
+        mal(dijo ? new Error(dijo) : falla(500, 'exportar', 'nodeSalio', String(codigo)))
+      }
     })
   })
 }
@@ -255,8 +259,6 @@ export function portadaDelEditor({
     { ruta: string; escrita: string; previa: Buffer | null; ajustes?: { ruta: string; previa: Buffer | null } }
   >()
 
-  type Fallo = { error: string; status: number }
-
   /**
    * Cambia la portada por `imagen`, escalada y recortada a su tamaño; la de antes va a la Papelera. Con `ajustes` (una
    * hecha desde un cuadro), escribe también su `portada.json`, y «Deshacer» devuelve el de antes.
@@ -267,20 +269,15 @@ export function portadaDelEditor({
     imagen: Buffer,
     ajustes?: (destino: string) => AjustesPortada
   ) {
-    return colaPortada(async (): Promise<Fallo | { actual: string; vertical: boolean }> => {
-      if (corriendo.has(proyecto))
-        return { error: 'Se está exportando el video: cambia la portada cuando termine.', status: 409 }
+    return colaPortada(async (): Promise<ErrorHttp | { actual: string; vertical: boolean }> => {
+      if (corriendo.has(proyecto)) return falla(409, 'exportar', 'portadaMientrasExporta')
       const p = await portadaDelExport(proyecto, cardId)
       const nueva = await escalarPortada(imagen, p.vertical, extname(p.destino).toLowerCase() === '.jpg')
-      if (!nueva) return { error: 'No pude abrir esa imagen: usa un PNG, un JPG o un WebP.', status: 400 }
+      if (!nueva) return falla(400, 'exportar', 'imagenNoAbre')
       // La que se reemplaza, si la hay: la de todos los videos de la carpeta no es la de este.
       const anterior = p.actual === p.destino ? p.actual : null
       const previa = anterior ? await readFile(anterior) : null
-      if (anterior && (await papelera([anterior])).length)
-        return {
-          error: 'No pude mandar la portada de antes a la Papelera: puede que otro programa la tenga abierta.',
-          status: 409
-        }
+      if (anterior && (await papelera([anterior])).length) return falla(409, 'exportar', 'portadaDeAntesAbierta')
       mkdirSync(dirname(p.destino), { recursive: true })
       guardar(p.destino, nueva)
       let deAjustes: { ruta: string; previa: Buffer | null } | undefined
@@ -297,18 +294,14 @@ export function portadaDelEditor({
 
   /** «Deshacer»: la portada nueva va a la Papelera y vuelve la de antes (o ninguna, si no había). */
   function deshacerPortada(proyecto: string) {
-    return colaPortada(async (): Promise<Fallo | { ok: true }> => {
+    return colaPortada(async (): Promise<ErrorHttp | { ok: true }> => {
       const u = portadasPrevias.get(proyecto)
-      if (!u) return { error: 'No hay un cambio de portada que deshacer.', status: 409 }
+      if (!u) return falla(409, 'exportar', 'sinCambioDePortada')
       if (firma(u.ruta) !== u.escrita) {
         portadasPrevias.delete(proyecto)
-        return { error: 'La portada cambió después: ese cambio ya no se puede deshacer.', status: 409 }
+        return falla(409, 'exportar', 'portadaCambioDespues')
       }
-      if ((await papelera([u.ruta])).length)
-        return {
-          error: 'No pude mandar la portada a la Papelera: puede que otro programa la tenga abierta.',
-          status: 409
-        }
+      if ((await papelera([u.ruta])).length) return falla(409, 'exportar', 'portadaAbierta')
       if (u.previa) guardar(u.ruta, u.previa)
       // Su `portada.json` vuelve con ella; si no había, el que escribió el Editor se quita (es suyo, sin copia que guardar).
       if (u.ajustes?.previa) guardar(u.ajustes.ruta, u.ajustes.previa)
@@ -359,11 +352,10 @@ export function portadaDelEditor({
     proyecto: string,
     cardId: string | undefined,
     crudo: unknown
-  ): Promise<Fallo | { actual: string; vertical: boolean }> {
+  ): Promise<ErrorHttp | { actual: string; vertical: boolean }> {
     const pedidos: AjustesPortada | null = moduloPortada.normalizarAjustes(crudo)
-    if (!pedidos?.titulo.trim()) return { error: 'Escribe el título de la portada.', status: 400 }
-    if (corriendo.has(proyecto))
-      return { error: 'Se está exportando el video: cambia la portada cuando termine.', status: 409 }
+    if (!pedidos?.titulo.trim()) return falla(400, 'exportar', 'portadaSinTitulo')
+    if (corriendo.has(proyecto)) return falla(409, 'exportar', 'portadaMientrasExporta')
     const p = await portadaDelExport(proyecto, cardId)
     const ruta = jsonDePortada(p.destino)
     const guardados = leerAjustes(ruta)
@@ -376,11 +368,11 @@ export function portadaDelEditor({
       color: guardados?.color ?? null
     }
     const cuadro = cuadroEn(pos, ajustes.t as number)
-    if (!cuadro) return { error: 'Este video no tiene clips de donde sacar un cuadro.', status: 404 }
+    if (!cuadro) return falla(404, 'exportar', 'sinClipsParaCuadro')
     const temporal = mkdtempSync(join(tmpdir(), 'hermit-portada-'))
     try {
       const jpg = await sacarCuadro(cuadro, p.vertical)
-      if (!jpg) return { error: 'No pude sacar ese cuadro del video.', status: 500 }
+      if (!jpg) return falla(500, 'exportar', 'cuadroNoSale')
       const fondo = join(temporal, 'cuadro.jpg')
       const salida = join(temporal, 'portada.png')
       writeFileSync(fondo, jpg)
@@ -395,10 +387,10 @@ export function portadaDelEditor({
           ...(p.vertical ? [] : ['--horizontal'])
         ])
       } catch (e) {
-        return { error: `No pude dibujar la portada: ${mensaje(e)}`, status: 500 }
+        return falla(500, 'exportar', 'portadaNoSale', mensaje(e))
       }
       const png = existsSync(salida) ? readFileSync(salida) : null
-      if (!png?.length) return { error: 'No pude dibujar la portada: el navegador no dejó la imagen.', status: 500 }
+      if (!png?.length) return falla(500, 'exportar', 'portadaSinImagen')
       return await cambiarPortada(proyecto, cardId, png, () => ajustes)
     } finally {
       rmSync(temporal, { recursive: true, force: true })

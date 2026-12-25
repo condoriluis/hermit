@@ -9,8 +9,9 @@ import type { Card, SessionMeta } from '../../shared/types.ts'
 import { copiarImagenAlProyecto, MAX_IMPORTAR, medirImagen } from '../biblioteca-medios.ts'
 import { imagenPieza } from '../piezas.ts'
 import { folderOf } from '../carpetas.ts'
-import { cuerpo, ErrorHttp, json } from '../http.ts'
+import { cuerpo, falla, json } from '../http.ts'
 import type { Sessions } from '../sessions.ts'
+import { textos } from '../textos/index.ts'
 import { apuntarEnviada, imagenesEnviadas, quitarEnviada } from './enviadas.ts'
 
 /**
@@ -54,7 +55,7 @@ export type Contexto = {
   avisar(proyecto: string): void
 }
 
-const YA_NO = 'Esa imagen ya no está en tu biblioteca.'
+const yaNo = () => falla(404, 'exportar', 'imagenNoEsta')
 
 /** La extensión de una imagen por sus primeros bytes: las del estudio se llaman todas `.jpg`, también un PNG. */
 async function extensionReal(ruta: string): Promise<string> {
@@ -78,7 +79,7 @@ function deLaBiblioteca(c: Contexto, origen: 'estudio' | 'chat', id: string) {
   if (!existsSync(`${base}.jpg.huella`) || !existsSync(`${base}.jpg`)) return undefined
   try {
     const d = JSON.parse(readFileSync(`${base}.json`, 'utf8')) as { nombre?: string; prompt?: string }
-    return { ruta: `${base}.jpg`, nombre: d.nombre || d.prompt || 'Imagen' }
+    return { ruta: `${base}.jpg`, nombre: d.nombre || d.prompt || textos('exportar').imagen }
   } catch {
     return undefined
   }
@@ -86,13 +87,13 @@ function deLaBiblioteca(c: Contexto, origen: 'estudio' | 'chat', id: string) {
 
 async function enviar(c: Contexto, proyecto: string, origen: 'estudio' | 'chat', id: string) {
   const imagen = deLaBiblioteca(c, origen, id)
-  if (!imagen) throw new ErrorHttp(404, YA_NO)
+  if (!imagen) throw yaNo()
   const nombre = imagen.nombre.replace(/\s+/g, ' ').trim().slice(0, NOMBRE_MAXIMO)
   try {
-    if (statSync(imagen.ruta).size > MAX_IMPORTAR) throw new ErrorHttp(413, 'Esa imagen pesa más de 100 MB.')
+    if (statSync(imagen.ruta).size > MAX_IMPORTAR) throw falla(413, 'exportar', 'imagenPesada')
     if (!(await medirImagen(imagen.ruta))) {
-      if (!existsSync(imagen.ruta)) throw new ErrorHttp(404, YA_NO)
-      throw new ErrorHttp(400, 'Esa imagen está dañada: no se puede usar en un video.')
+      if (!existsSync(imagen.ruta)) throw yaNo()
+      throw falla(400, 'exportar', 'imagenDanada')
     }
     const ext = origen === 'estudio' ? await extensionReal(imagen.ruta) : undefined
     const copiar = () => copiarImagenAlProyecto(proyecto, imagen.ruta, nombre, ext)
@@ -103,7 +104,7 @@ async function enviar(c: Contexto, proyecto: string, origen: 'estudio' | 'chat',
     return { imagen: copia, yaEstaba: !nueva }
   } catch (e) {
     // La borraron mientras se copiaba.
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT' && !existsSync(imagen.ruta)) throw new ErrorHttp(404, YA_NO)
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT' && !existsSync(imagen.ruta)) throw yaNo()
     throw e
   }
 }
@@ -165,7 +166,7 @@ export async function usarEnVideoApi(
   const sub = url.pathname.startsWith(RUTA) ? url.pathname.slice(RUTA.length) : undefined
   const proyectoDe = async (donde: Donde) => {
     const p = await c.proyectoDe(donde)
-    if (!p) throw new ErrorHttp(404, 'Ese video ya no está o no se abre en el Editor.')
+    if (!p) throw falla(404, 'exportar', 'videoNoSeAbre')
     return p.proyecto
   }
   if (sub === '/videos' && req.method === 'GET') return json(res, 200, { videos: await videos(c) })
@@ -189,7 +190,7 @@ export async function usarEnVideoApi(
   if (sub === '/quitar' && req.method === 'POST') {
     const d = await cuerpo(req, PedidoQuitar)
     const proyecto = await proyectoDe(d)
-    if (!quitarEnviada(proyecto, d.src)) throw new ErrorHttp(404, 'Esa imagen ya no está en este video.')
+    if (!quitarEnviada(proyecto, d.src)) throw falla(404, 'exportar', 'imagenNoEnviada')
     c.avisar(proyecto)
     return json(res, 200, { ok: true })
   }

@@ -1,7 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
 import { servir } from '../servir.ts'
-import { bytes, cuerpo, json } from '../http.ts'
+import { bytes, cuerpo, ErrorHttp, falla, json, responderError } from '../http.ts'
+import { textos } from '../textos/index.ts'
 import { comoConsulta, DONDE, dondeDeUrl, type proyectosDelEditor } from './peticion.ts'
 import type { planDelEditor } from './plan.ts'
 import {
@@ -42,20 +43,20 @@ export function rutasDePortada({
     const donde = dondeDe(d)
     const p = await proyectoDePeticion(donde)
     if (!p) {
-      return json(res, 404, { error: 'Ese proyecto no tiene clips.' })
+      return responderError(res, falla(404, 'exportar', 'sinClips'))
     }
     const consulta = comoConsulta(donde)
     if (sub === '/ajustes') return json(res, 200, await ajustesDelDialogo(p.proyecto, p.cardId, consulta))
     if (sub === '/cuadro') {
       const t = Number(url.searchParams.get('t') ?? Number.NaN)
-      if (!Number.isFinite(t)) return json(res, 400, { error: 'Falta el segundo del cuadro.' })
+      if (!Number.isFinite(t)) return responderError(res, falla(400, 'exportar', 'faltaElSegundo'))
       const [{ pos }, { vertical }] = await Promise.all([
         lineaDelProyecto(p.proyecto),
         portadaDelExport(p.proyecto, p.cardId)
       ])
       const cuadro = cuadroEn(pos, t)
       const jpg = cuadro && (await sacarCuadro(cuadro, vertical))
-      if (!jpg) return json(res, 404, { error: 'No hay un cuadro en ese segundo.' })
+      if (!jpg) return responderError(res, falla(404, 'exportar', 'sinCuadroAhi'))
       // La dirección lleva la versión de la línea de tiempo: el mismo segundo de la misma edición es el mismo cuadro.
       res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600' })
       res.end(jpg)
@@ -64,31 +65,31 @@ export function rutasDePortada({
     if (sub === '/fuente') {
       const ruta = jsonDePortada((await portadaDelExport(p.proyecto, p.cardId)).destino)
       const letra = letraDe(ruta, leerAjustes(ruta)?.fuente ?? null)
-      if (!letra) return json(res, 404, { error: 'La portada no tiene letra propia.' })
+      if (!letra) return responderError(res, falla(404, 'exportar', 'portadaSinLetra'))
       return servir(req, res, letra, 'no-cache')
     }
     if (esAplicar) {
       const r = await aplicarPortada(p.proyecto, p.cardId, d.ajustes)
-      if ('error' in r) return json(res, r.status, { error: r.error })
+      if (r instanceof ErrorHttp) return responderError(res, r)
       return json(res, 200, { ok: true, portada: infoPortada(r, consulta) })
     }
     if (req.method === 'GET') {
       const { actual } = await portadaDelExport(p.proyecto, p.cardId)
-      if (!actual) return json(res, 404, { error: 'El proyecto aún no tiene portada.' })
+      if (!actual) return responderError(res, falla(404, 'exportar', 'sinPortada'))
       return servir(req, res, actual, 'no-cache')
     }
     if (esDeshacer) {
       const r = await deshacerPortada(p.proyecto)
-      if ('error' in r) return json(res, r.status, { error: r.error })
+      if (r instanceof ErrorHttp) return responderError(res, r)
       return json(res, 200, {
         ok: true,
         portada: infoPortada(await portadaDelExport(p.proyecto, p.cardId), consulta)
       })
     }
-    const imagen = await bytes(req, { max: MAX_IMAGEN, aviso: 'Sube una imagen de menos de 40 MB.' })
-    if (!imagen.length) return json(res, 400, { error: 'Sube una imagen de menos de 40 MB.' })
+    const imagen = await bytes(req, { max: MAX_IMAGEN, aviso: textos('exportar').imagenMuyGrande })
+    if (!imagen.length) return responderError(res, falla(400, 'exportar', 'imagenMuyGrande'))
     const r = await cambiarPortada(p.proyecto, p.cardId, imagen)
-    if ('error' in r) return json(res, r.status, { error: r.error })
+    if (r instanceof ErrorHttp) return responderError(res, r)
     return json(res, 200, { ok: true, portada: infoPortada(r, consulta) })
   }
 

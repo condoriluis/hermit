@@ -1,5 +1,8 @@
 import { spawn } from 'node:child_process'
-import { mensaje } from '../shared/errores.ts'
+import { errorDe } from '../shared/errores.ts'
+import { idioma, langDe } from '../shared/idioma.ts'
+import { falla } from './http.ts'
+import { textos } from './textos/index.ts'
 import { existsSync, readFileSync, statSync, watch } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import type { ServerResponse } from 'node:http'
@@ -389,7 +392,7 @@ export function servirMotor(res: ServerResponse, folder: string, sub: string | u
       nombre = decodeURIComponent(sub)
     } catch {}
     const s = m?.salidas.get(nombre) ?? m?.anteriores.get(nombre)
-    if (!s) return texto(res, 404, 'text/plain', 'Aún no está armado')
+    if (!s) return texto(res, 404, 'text/plain; charset=utf-8', textos('exportar').sinArmar)
     res.writeHead(200, {
       'content-type': s.tipo,
       'cache-control': 'public, max-age=31536000, immutable',
@@ -398,10 +401,11 @@ export function servirMotor(res: ServerResponse, folder: string, sub: string | u
     res.end(s.datos)
     return true
   }
+  const t = textos('exportar')
   const html = `<!doctype html>
-<html lang="es">
+<html lang="${langDe(idioma())}">
 <meta charset="utf-8" />
-<title>Hermit · en vivo</title>
+<title>${t.enVivo}</title>
 <style>html, body, #raiz { margin: 0; height: 100%; background: #000; overflow: hidden; }</style>
 <div id="raiz"></div>
 <script>
@@ -411,6 +415,8 @@ export function servirMotor(res: ServerResponse, folder: string, sub: string | u
   window.__hermitEdicion = new Set()
   // La dirección de la ventana de Hermit que la enmarca: solo a ella se le habla y se le oye.
   window.__hermitVentana = document.referrer ? new URL(document.referrer).origin : '*'
+  // Lo que dice \`motor-pagina.jsx\` si no hay video, en el idioma de la app.
+  window.__hermitTextos = ${enPagina({ sinRegisterRoot: t.sinRegisterRoot, sinComposicion: t.sinComposicion })}
   // Antes que nada: si el video falla al cargar (el código del proyecto corre antes que el de la página), el monitor se
   // entera y se queda con la versión anterior.
   const fallo = (e) => { const m = String(e?.message ?? e ?? 'Error'); if (!/ResizeObserver/.test(m)) parent.postMessage({ vivo: 'error', mensaje: m.slice(0, 400) }, window.__hermitVentana) }
@@ -421,6 +427,9 @@ ${m?.js ? `<script src="motor/${m.js}"></script>` : ''}
 `
   return texto(res, 200, 'text/html; charset=utf-8', html)
 }
+
+/** Unos textos dentro de un `<script>`: con `<` escapado, ninguno lo cierra. */
+const enPagina = (suyos: Record<string, string>) => JSON.stringify(suyos).replaceAll('<', '\\u003c')
 
 function texto(res: ServerResponse, status: number, tipo: string, cuerpo: string): true {
   res.writeHead(status, {
@@ -487,7 +496,8 @@ function ondaDe(file: string, marca: string, res: ServerResponse): Promise<Uint8
  */
 export async function servirOnda(res: ServerResponse, file: string): Promise<true> {
   const st = statSync(file, { throwIfNoEntry: false })
-  if (!st?.isFile()) return texto(res, 404, 'application/json', JSON.stringify({ error: 'No existe' }))
+  if (!st?.isFile())
+    return texto(res, 404, 'application/json', JSON.stringify(errorDe(falla(404, 'exportar', 'noExiste'))))
   try {
     const p = await ondaDe(file, `${st.mtimeMs}|${st.size}`, res)
     if (!p || res.destroyed) return true
@@ -495,7 +505,7 @@ export async function servirOnda(res: ServerResponse, file: string): Promise<tru
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' })
     res.end(JSON.stringify({ porSegundo: POR_SEGUNDO, picos: Array.from(p) }))
   } catch (e) {
-    texto(res, 500, 'application/json', JSON.stringify({ error: mensaje(e) }))
+    texto(res, 500, 'application/json', JSON.stringify(errorDe(e)))
   }
   return true
 }
@@ -534,6 +544,8 @@ function picosFFmpeg(file: string): Promise<Uint8Array> {
       resto = par < b.length ? b.subarray(par) : undefined
     })
     p.on('error', mal)
-    p.on('close', (code) => (code === 0 ? ok(Uint8Array.from(out)) : mal(new Error(`ffmpeg salió con ${code}`))))
+    p.on('close', (code) =>
+      code === 0 ? ok(Uint8Array.from(out)) : mal(falla(500, 'exportar', 'ffmpegSalio', String(code)))
+    )
   })
 }

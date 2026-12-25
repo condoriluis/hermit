@@ -35,6 +35,8 @@ import {
 import { capasDe, declaracionPost, pistasDeclaradas } from './declaracion.ts'
 import { audiosDelDoc, conBarras, fuentesDeProyecto, type ModoProyecto, recortesCrudos } from './fuentes.ts'
 import { finAutoDe, TRANSCRIPCIONES } from './voz.ts'
+import { errorDe } from '../../shared/errores.ts'
+import { falla } from '../http.ts'
 
 /**
  * El documento que abre el Editor: los clips medidos con lo guardado encima (`clipsMedidos`), el `recortes.json` entero y
@@ -97,7 +99,7 @@ export function huellaGuardada(proyecto: string): string {
  */
 export const cambioEnMedio = (proyecto: string, huella: string | undefined) => {
   const ahora = huella === undefined ? huella : huellaGuardada(proyecto)
-  return ahora === huella ? undefined : { error: 'La edición cambió mientras tanto.', huella: ahora }
+  return ahora === huella ? undefined : { ...errorDe(falla(409, 'exportar', 'edicionCambio')), huella: ahora }
 }
 
 /** El GET medido hace un momento sigue valiendo: los clips no cambiaron ni los ajustes. */

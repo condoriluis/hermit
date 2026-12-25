@@ -3,8 +3,9 @@ import { z } from 'zod'
 import type { Card } from '../../shared/types.ts'
 import { enPiezas } from '../piezas.ts'
 import { folderOf } from '../carpetas.ts'
-import { ErrorHttp } from '../http.ts'
+import { ErrorHttp, falla } from '../http.ts'
 import type { Sessions } from '../sessions.ts'
+import { enEspanol } from '../textos/exportar/de-python.ts'
 import { carpetaDelVideo, tieneFuentesProyecto, type VideoTerminado, videosSueltos } from './fuentes.ts'
 
 /**
@@ -20,6 +21,13 @@ export const DONDE = {
   video: z.string().optional()
 }
 export type Donde = z.output<z.ZodObject<typeof DONDE>>
+
+/**
+ * El error como lo lee el agente: en español, sea cual sea el idioma de la app, y sin `clave`, que es de la ventana. Lo
+ * que no es de esta área se queda como está.
+ */
+export const paraElAgente = (e: unknown): unknown =>
+  e instanceof ErrorHttp && e.clave ? new ErrorHttp(e.status, enEspanol(e.message, e)) : e
 
 /** La carpeta del proyecto de un video: la de `out/` un nivel arriba, o la del propio video. */
 export const proyectoDe = (video: string) => {
@@ -110,17 +118,13 @@ export function proyectosDelEditor({
       (deUno ? basename(p.proyecto) : undefined) ||
       videos.find((v) => porRuta && resolve(v.ruta) === porRuta)?.nombre
     if (!videos.length && !pedido) return p
-    const nombres = videos.map((v) => `«${v.nombre}»`).join(', ')
-    if (!pedido && videos.length > 1 && !elPrimero)
-      throw new ErrorHttp(409, `Este proyecto tiene ${videos.length} videos: di cuál en \`video\`. Son ${nombres}.`)
+    const nombres = videos.map((v) => v.nombre)
+    if (!pedido && videos.length > 1 && !elPrimero) throw falla(409, 'exportar', 'variosVideos', videos.length, nombres)
     const video = pedido ? videos.find((v) => v.nombre === pedido) : videos[0]
     if (!video)
-      throw new ErrorHttp(
-        404,
-        videos.length
-          ? `Este proyecto no tiene un video «${pedido}». Tiene ${nombres}.`
-          : `Este proyecto no tiene varios videos: «${pedido}» sobra en \`video\`.`
-      )
+      throw videos.length
+        ? falla(404, 'exportar', 'sinEseVideo', String(pedido), nombres)
+        : falla(404, 'exportar', 'videoSobra', String(pedido))
     await repartirEdicion(padre, videos)
     return { proyecto: carpetaDelVideo(padre, video.nombre), cardId: p.cardId, video: video.nombre, videos }
   }
