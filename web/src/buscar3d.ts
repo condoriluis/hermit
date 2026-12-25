@@ -14,13 +14,15 @@ import { textos } from './textos/index.ts'
 
 /** Los tipos que trae Hermit (`categorias.json`). Lo guardado está en español, y así se compara; esto es para enseñarlo. */
 const TIPOS = Object.keys(es.tipos) as (keyof typeof es.tipos)[]
+/** El nombre de un tipo como lo trae hoy `categorias.json`: los modelos de antes se guardaron con «naturaleza». */
+export const tipoGuardado = (guardado: string) => (guardado === 'naturaleza' ? 'Naturaleza' : guardado)
 /** Lo guardado, si es de los de Hermit, en el idioma de ahora; uno de otro (o cambiado a mano) sale como está. */
 function deTipo(guardado: string, que: 'nombre' | 'para') {
   const id = TIPOS.find((t) => es.tipos[t][que] === guardado)
   return id ? textos('galerias').tipos[id][que] : guardado
 }
 /** El nombre de un tipo de modelo, para enseñarlo. */
-export const nombreDeTipo = (guardado: string) => deTipo(guardado, 'nombre')
+export const nombreDeTipo = (guardado: string) => deTipo(tipoGuardado(guardado), 'nombre')
 /** Para qué es un tipo, para enseñarlo. */
 export const paraDeTipo = (guardado: string) => deTipo(guardado, 'para')
 

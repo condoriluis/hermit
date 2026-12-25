@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { ponerIdioma } from '../../shared/idioma'
 import type { Modelo3D } from '../../shared/types'
-import { buscar, casi, indexar, nombreDeTipo, paraDeTipo } from './buscar3d'
+import { buscar, casi, indexar, nombreDeTipo, paraDeTipo, tipoGuardado } from './buscar3d'
 
 const modelo = (id: string, nombre: string, etiquetas: string[] = [], descripcion = ''): Modelo3D =>
   ({
@@ -127,4 +127,14 @@ test('los tipos de la biblioteca se enseñan en el idioma de ahora, y los de otr
     assert.notEqual(paraDeTipo(para), para, `falta el «para» de «${nombre}»`)
   }
   assert.deepEqual([nombreDeTipo('Otros'), nombreDeTipo('Mis cosas'), paraDeTipo('')], ['Other', 'Mis cosas', ''])
+})
+
+test('un modelo guardado con «naturaleza» sigue en su tipo, que ahora se enseña «Naturaleza»', () => {
+  for (const guardado of ['naturaleza', 'Naturaleza']) {
+    assert.equal(tipoGuardado(guardado), 'Naturaleza')
+    assert.equal(nombreDeTipo(tipoGuardado(guardado)), 'Naturaleza')
+  }
+  assert.equal(nombreDeTipo('naturaleza'), 'Naturaleza')
+  assert.equal(tipoGuardado('Objetos'), 'Objetos')
+  assert.equal(tipoGuardado('mis cosas'), 'mis cosas')
 })

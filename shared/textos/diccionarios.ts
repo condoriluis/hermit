@@ -19,6 +19,9 @@ export type Textos<T> = {
 /** `1 video`, `3 videos`. Vale para los dos idiomas: en los dos solo el uno va en singular. */
 export const plural = (n: number, uno: string, varios: string) => (n === 1 ? uno : varios)
 
+/** Lo que va delante de un punto y puede traer el suyo: «2:05 p. m.», un motivo. Así la frase no acaba en dos. */
+export const sinPunto = (texto: string) => texto.replace(/\.$/, '')
+
 /** Los textos de cada área en los dos idiomas. */
 type Areas = Record<string, { es: object; en: object }>
 /** Las claves de un área que son un texto suelto o una frase con datos, sin contar las que agrupan otras. */
