@@ -23,6 +23,7 @@ function textosDe({ en, ...c }: Card) {
     description: c.description ?? '',
     propia: (c.voz && c.voz.propia) || '',
     medido: c.modelos?.principal?.medido ?? '',
+    elencos: (c.elencos ?? []).map((e) => e.nombre ?? ''),
     etapas: (c.etapas ?? []).map((e) => ({ rotulo: e.nombre ?? '', espera: e.espera ?? '' })),
     tareas: tareas.map((t) => ({ rotulo: t.nombre ?? '', para: t.para ?? '', medido: t.medido ?? '' }))
   }
@@ -31,6 +32,7 @@ function textosDe({ en, ...c }: Card) {
     description: en?.description || es.description,
     propia: en?.voz?.propia || es.propia,
     medido: en?.modelos?.principal || es.medido,
+    elencos: (c.elencos ?? []).map((e, i) => en?.elencos?.[e.id] || es.elencos[i]),
     etapas: (c.etapas ?? []).map((e, i) => {
       const suya = en?.etapas?.[e.nombre]
       return { rotulo: suya?.nombre || es.etapas[i].rotulo, espera: suya?.espera || es.etapas[i].espera }
@@ -68,6 +70,7 @@ export function cardEnPantalla(card: Card): Card {
     title: t.title || c.title,
     description: t.description || c.description,
     ...(c.voz ? { voz: { ...c.voz, propia: t.propia || c.voz.propia } } : {}),
+    ...(c.elencos ? { elencos: c.elencos.map((e, i) => ({ ...e, nombre: t.elencos[i] })) } : {}),
     ...(c.etapas ? { etapas: etapasEnPantalla(card) } : {}),
     ...(c.modelos
       ? {

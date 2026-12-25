@@ -1,4 +1,5 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { deInicio, elencoDe, principalDe } from '../../shared/elencos'
 import { mensaje } from '../../shared/errores.ts'
 import { CANAL_CARD, IDEAS_CARD } from '../../shared/ideas' // ideas
 import { MODELO3D_CARD } from '../../shared/modelos3d' // modelos 3D
@@ -473,13 +474,14 @@ export function App() {
       />
     )
   }
-  const lastCard = () => cardOf(recordado('card') ?? '') ?? cards[0]
-  const newCard =
-    view.kind === 'new'
-      ? (cardOf(view.cardId ?? '') ?? lastCard())
-      : view.kind === 'draft'
-        ? (cardOf(cardDelBorrador ?? '') ?? lastCard())
-        : undefined
+  // La card de un elenco abre su principal con ese elenco puesto: un enlace, un borrador o la última card de antes.
+  const lastCard = () => recordado('card') ?? undefined
+  const pedida =
+    view.kind === 'new' || view.kind === 'draft'
+      ? [view.kind === 'new' ? view.cardId : cardDelBorrador, lastCard()].find((id) => principalDe(cards, id))
+      : undefined
+  const conNuevo = view.kind === 'new' || view.kind === 'draft'
+  const newCard = conNuevo ? (principalDe(cards, pedida) ?? deInicio(cards)[0]) : undefined
 
   const trabajando = sessions.filter((s) => !s.archived && (s.running || !!s.background?.length))
   // Lo que terminó o espera sin verse: la campana de la cabecera.
@@ -802,6 +804,7 @@ export function App() {
                 key={draftId}
                 id={draftId}
                 card={newCard}
+                elenco={elencoDe(cards, pedida)}
                 cards={cards}
                 sessions={sessions}
                 models={models}

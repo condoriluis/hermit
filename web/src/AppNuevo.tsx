@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { cardDelElenco, elencoEscrito, lineaElenco, mismaFamilia } from '../../shared/elencos'
 import { mensaje } from '../../shared/errores.ts'
 import { idiomaDePieza } from '../../shared/idioma.ts'
 import type { Card, Marcas, Model, PistaMusica, Previa, Serie, SessionMeta, VideoHecho } from '../../shared/types'
@@ -183,6 +184,8 @@ function usePrevias(cards: Card[], sessions: SessionMeta[]) {
 /** El único inicio: la card elegida arriba, el compositor y debajo las cards para cambiar de skill. */
 export function NewSession(props: {
   card: Card
+  /** El elenco que pide lo que se abrió (el enlace o el borrador de una card de elenco): queda elegido. */
+  elenco?: string
   cards: Card[]
   sessions: SessionMeta[]
   models: Model[]
@@ -241,7 +244,9 @@ export function NewSession(props: {
     addEventListener('hashchange', ver)
     return () => removeEventListener('hashchange', ver)
   }, []) // redes
-  const hilos = props.sessions.filter((s) => s.cardId === card.id).sort((a, b) => b.createdAt - a.createdAt)
+  const hilos = props.sessions
+    .filter((s) => mismaFamilia(props.cards, s.cardId, card.id))
+    .sort((a, b) => b.createdAt - a.createdAt)
   const videos = useTerminados(enEstilo && esDeVideo(card) ? card : null, hilos)
   const previas = usePrevias(props.cards, props.sessions) // previas de las cards
   const publicar = usePublicar(enEstilo && esDeVideo(card) ? card : null, videos) // redes
@@ -294,6 +299,15 @@ export function NewSession(props: {
   const idiomaApp = useIdioma()
   const idioma = idiomaDePieza(card.idiomas, idiomas[card.id])
   const soloEspanol = idiomaApp === 'en' && !!card.skill && !!card.produce && !card.idiomas?.includes('en')
+  // El elenco (`elencos` de la card, `shared/elencos.ts`): sin elegir, lo pregunta la skill. La card recuerda el último, y
+  // el que ya diga el mensaje manda.
+  const [elencos, setElencos] = useStored<Record<string, string>>('elenco', {})
+  const pideElenco = props.elenco
+  useEffect(() => {
+    if (pideElenco) setElencos({ ...elencos, [card.id]: pideElenco })
+  }, [pideElenco, card.id])
+  const elencoDelMensaje = elencoEscrito(card, props.draft?.text)
+  const elElenco = card.elencos?.find((e) => e.id === (elencoDelMensaje ?? elencos[card.id]))
   // Los controles del compositor los decide lo que produce la card (`produce`), no sus etapas: el video lleva
   // formato, duración, voz, música e imágenes; las imágenes y las presentaciones llevan formato e imágenes (la
   // proporción de las diapositivas o de cada imagen); el artículo solo el motor de su portada.
@@ -449,6 +463,29 @@ export function NewSession(props: {
               onChange={setMarca}
             />
           )}
+          {card.elencos && (
+            <Picker
+              flotante
+              className="elenco-picker"
+              label={elElenco ? p.elenco(elElenco.nombre) : p.elencoSinElegir}
+              value={elElenco?.id ?? ''}
+              disabled={!!elencoDelMensaje}
+              groups={[
+                {
+                  label: p.elencos,
+                  options: [
+                    { value: '', label: p.preguntaElenco },
+                    ...card.elencos.map((e) => ({ value: e.id, label: e.nombre }))
+                  ]
+                }
+              ]}
+              onChange={(e) => {
+                setElencos({ ...elencos, [card.id]: e })
+                // Lo elegido a mano manda sobre el enlace o el borrador que traía otro.
+                if (pideElenco) props.onPick(card)
+              }}
+            />
+          )}
           {conFormato && (
             <Picker
               flotante
@@ -571,6 +608,8 @@ export function NewSession(props: {
       onSend={async (text, choice, images) => {
         const enlaces = enlacesDe(text)
         const porEnlace = lote && enlaces.length > 1
+        // El hilo nace con la card de su elenco: sigue en su carpeta, con sus personajes de siempre.
+        const cardId = cardDelElenco(props.cards, card, elencoEscrito(card, text) ?? elElenco?.id).id
         recordar('card', card.id)
         // Cada video lleva lo que escribiste sin los enlaces: el suyo se lo pone el servidor, con su carpeta.
         if (porEnlace)
@@ -584,6 +623,7 @@ export function NewSession(props: {
           laSerie &&
             `Serie: ${laSerie.nombre} (${laSerie.archivo}; cómo se usa, en video-base/SERIES.md)${text ? '' : '. Elige tú el tema.'}`,
           laMarca && `Marca: ${laMarca}`,
+          !elencoDelMensaje && lineaElenco(card, elElenco?.id),
           conFormato && !formatoEscrito && `Formato: ${formato}`,
           conVideo &&
             duracion &&
@@ -600,7 +640,7 @@ export function NewSession(props: {
         text = [text, ...pide].filter(Boolean).join('\n\n')
         if (porEnlace) {
           const metas = await api<SessionMeta[]>('/api/lotes', {
-            cardId: card.id,
+            cardId,
             text,
             enlaces,
             images,
@@ -612,7 +652,7 @@ export function NewSession(props: {
             metas.map((m) => m.id)
           )
         }
-        const meta = await api<SessionMeta>('/api/sessions', { cardId: card.id, text, images, idioma, ...choice })
+        const meta = await api<SessionMeta>('/api/sessions', { cardId, text, images, idioma, ...choice })
         props.onCreated(meta.id)
       }}
     />
