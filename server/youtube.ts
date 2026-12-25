@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { mensaje } from '../shared/errores.ts'
+import { type Dicho, errorDe } from '../shared/errores.ts'
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join, relative, resolve, isAbsolute } from 'node:path'
@@ -17,13 +17,14 @@ import type {
   VideoParaYoutube
 } from '../shared/youtube.ts'
 import { aLaPapelera, guardar, huella } from './disco.ts'
-import { cuerpo, ErrorHttp } from './http.ts'
+import { cuerpo, ErrorHttp, falla } from './http.ts'
+import { enIdioma, textos } from './textos/index.ts'
 import { videosDe } from './piezas.ts'
 import { carpetaDeVideo, folderOf, SE_ESCRIBE, seEscribe } from './carpetas.ts'
 import { servir } from './servir.ts'
 import { leer, escribir } from './opciones.ts'
 import type { Sessions } from './sessions.ts'
-import { errorYoutube, subirYoutube, type SubidaYoutube } from './youtube-subida.ts'
+import { anotarError, errorYoutube, sinError, subirYoutube, type SubidaYoutube } from './youtube-subida.ts'
 import {
   carpetaYoutube,
   formaYoutube,
@@ -77,7 +78,7 @@ const MAX_LOTE = 6 * 1024 * 1024
 /** Un video de Hermit: `buscar` comprueba que sea un video terminado de ese estilo. */
 const Video = z.object({ cardId: z.string(), ruta: z.string() })
 /** Una lista de 1 a 200 `item`; si no, el error es `texto`. */
-const Lote = <T extends z.ZodType>(item: T, texto: string) =>
+const Lote = <T extends z.ZodType>(item: T, texto: () => string) =>
   z.array(item).min(1, { error: texto }).max(200, { error: texto })
 
 export function youtube(
@@ -101,12 +102,13 @@ export function youtube(
     if (existsSync(archivo)) {
       datos = JSON.parse(readFileSync(archivo, 'utf8')) as Datos
       if (!datos || !datos.subidas || typeof datos.subidas !== 'object' || Array.isArray(datos.subidas))
+        // texto-fijo: nadie lo lee, sale como `archivoRoto`
         throw new Error('Datos inválidos')
       datos.borradores ??= {}
       for (const subida of Object.values(datos.subidas))
         if (subida.estado === 'subiendo' || subida.estado === 'preparando') {
           subida.estado = subida.datos.cuando ? 'cola' : 'error'
-          subida.error = 'Hermit se cerró durante la subida. Pulsa «Reintentar» para retomarla.'
+          anotarError(subida, falla(500, 'youtube', 'cerradoSubiendo'))
         }
     }
   } catch {
@@ -164,7 +166,8 @@ export function youtube(
     guardar(archivo, JSON.stringify(datos, null, 2))
   }
   let permiso: { state: string; verifier: string; hasta: number } | null = null
-  let error: string | undefined
+  /** Lo último que falló de la conexión o de la cola; se dice en el idioma de quien lo lee. */
+  let error: (Dicho & { error: string }) | undefined
   let acceso: { token: string; hasta: number } | null = null
   let renovando: Promise<string> | null = null
   let autorizando = false
@@ -179,7 +182,7 @@ export function youtube(
   function estado(): ConexionYoutube {
     if (permiso && permiso.hasta < Date.now()) {
       permiso = null
-      error = 'La conexión con Google venció. Pulsa «Conectar canal» para intentarlo otra vez.'
+      error = errorDe(falla(400, 'youtube', 'conexionVencida'))
     }
     // Canales conectados antes de que se guardara la foto: se pide una vez al canal y se guarda; la web lo ve en su próxima lectura.
     if (conectado() && datos.cuenta && !datos.cuenta.foto && Date.now() - fotoPedida > 60000) {
@@ -197,7 +200,7 @@ export function youtube(
       cliente: !!credenciales.leer(CLIENTE),
       cuenta: conectado() ? datos.cuenta : null,
       conectando: !!permiso || autorizando,
-      error,
+      error: error && enIdioma(error.error, error),
       programar: puedeProgramar()
     }
   }
@@ -211,10 +214,8 @@ export function youtube(
       scope?: string
     }
     if (!res.ok || !j.access_token) {
-      if (j.error === 'invalid_grant') error = 'Google retiró el permiso o caducó. Vuelve a conectar el canal.'
-      throw new Error(
-        error ?? 'Google no pudo autorizar el canal. Revisa las credenciales OAuth de escritorio y vuelve a conectarlo.'
-      )
+      if (j.error === 'invalid_grant') error = errorDe(falla(400, 'youtube', 'permisoRetirado'))
+      throw error ? new ErrorHttp(500, enIdioma(error.error, error), error) : falla(500, 'youtube', 'sinAutorizar')
     }
     acceso = { token: j.access_token, hasta: Date.now() + (j.expires_in ?? 3600) * 1000 }
     return j
@@ -223,7 +224,7 @@ export function youtube(
     if (acceso && acceso.hasta > Date.now() + 60_000) return acceso.token
     if (renovando) return renovando
     const refresh = credenciales.leer(REFRESH)
-    if (!refresh) throw new Error('Conecta tu canal de YouTube en Opciones antes de subir un video.')
+    if (!refresh) throw falla(500, 'youtube', 'sinCanalConectado')
     renovando = canjear(
       new URLSearchParams({
         client_id: credenciales.leer(CLIENTE),
@@ -248,7 +249,7 @@ export function youtube(
       items?: { id: string; snippet: { title: string; thumbnails?: Record<string, { url?: string }> } }[]
     }
     const canal = j.items?.[0]
-    if (!canal) throw new Error('La cuenta elegida no tiene un canal de YouTube. Conecta la cuenta que lo administra.')
+    if (!canal) throw falla(500, 'youtube', 'cuentaSinCanal')
     const t = canal.snippet.thumbnails
     return { id: canal.id, nombre: canal.snippet.title, foto: t?.high?.url ?? t?.medium?.url ?? t?.default?.url }
   }
@@ -262,10 +263,7 @@ export function youtube(
       headers,
       signal: AbortSignal.timeout(30_000)
     })
-    if (!res.ok)
-      throw new Error(
-        `YouTube no permitió consultar ${recurso} (${res.status}). Revisa la llave de Ideas o la conexión del canal.`
-      )
+    if (!res.ok) throw falla(500, 'youtube', 'sinConsultar', recurso, res.status)
     return res.json()
   })
   const entregasLeidas = new Map<string, { fecha: number; textos: string[] }>()
@@ -291,7 +289,7 @@ export function youtube(
     enviados: s.enviados,
     total: s.total,
     id: s.id,
-    error: s.error,
+    error: s.error && enIdioma(s.error, s.errorDicho),
     datos: s.datos
   })
   function todos(cardId?: string) {
@@ -308,7 +306,7 @@ export function youtube(
       esDeVideo(card) &&
       typeof ruta === 'string' &&
       videosDe(card, sessions).find((v) => v.ruta.toLowerCase() === resolve(ruta).toLowerCase())
-    if (!v) throw new Error('Este archivo no es un video terminado de Hermit.')
+    if (!v) throw falla(400, 'youtube', 'noEsVideo')
     return v
   }
   const claveDe = (v: VideoHecho) => `${datos.cuenta!.id}:${huella(v.ruta)}`
@@ -321,7 +319,7 @@ export function youtube(
   }
   /** Por qué no se puede mover ese video a la Papelera, si algo trabaja en su carpeta. */
   function trabajaEn(v: VideoHecho): string | undefined {
-    if (enUso(v)) return 'un agente trabaja en su carpeta'
+    if (enUso(v)) return textos('youtube').trabajaAgente
     if (seEscribe(carpetaDeVideo(v.ruta), escribiendo())) return SE_ESCRIBE
   }
   function puedeEliminar(v: VideoHecho, h: string): boolean {
@@ -400,9 +398,8 @@ export function youtube(
   }
   function fallo(subida: SubidaYoutube, e: unknown) {
     subida.estado = subida.id && !subida.datos.cuando ? 'terminado' : 'error'
-    subida.error = mensaje(e, 'No se pudo completar la publicación.')
-    if (/https?:\/\//i.test(subida.error))
-      subida.error = 'Se cortó la conexión con YouTube. Pulsa «Reintentar» para comprobar y retomar la publicación.'
+    const conocido = e instanceof Error ? e : falla(500, 'youtube', 'sinCompletar')
+    anotarError(subida, /https?:\/\//i.test(conocido.message) ? falla(500, 'youtube', 'conexionCortada') : conocido)
     guardarDatos()
   }
   async function ejecutar(clave: string) {
@@ -411,14 +408,10 @@ export function youtube(
     try {
       // Ya subido, solo falta (o cambia) su fecha: no hace falta el archivo, que pudo irse a la Papelera.
       const v = s.id ? undefined : buscar(s.cardId, s.ruta)
-      if (v && s.huella !== huella(v.ruta))
-        throw new Error(
-          'El video cambió después de revisarlo. Esta versión no se subió: revisa la nueva antes de programar.'
-        )
-      if (v && enUso(v))
-        throw new Error('El agente todavía trabaja en la carpeta de este video. Reintenta cuando termine.')
+      if (v && s.huella !== huella(v.ruta)) throw falla(400, 'youtube', 'videoCambioRevisado')
+      if (v && enUso(v)) throw falla(400, 'youtube', 'agenteEnCarpeta')
       s.estado = s.id ? 'preparando' : 'subiendo'
-      delete s.error
+      sinError(s)
       guardarDatos()
       if (v) await subirYoutube(v.ruta, s, token, guardarDatos)
       if (s.datos.cuando) {
@@ -447,7 +440,7 @@ export function youtube(
       )
         await ejecutar(siguiente)
     } catch {
-      error = 'No se pudo guardar la cola de YouTube. Revisa el espacio libre en disco.'
+      error = errorDe(falla(500, 'youtube', 'colaSinGuardar'))
     } finally {
       procesando = false
     }
@@ -458,21 +451,19 @@ export function youtube(
   ): Promise<{ v: VideoHecho; b: BorradorYoutube }> {
     const v = buscar(input.cardId, input.ruta)
     const h = huella(v.ruta)
-    if (input.huella !== h)
-      throw new Error('El video cambió desde que abriste la revisión. Vuelve a abrirla para revisar la nueva versión.')
+    if (input.huella !== h) throw falla(400, 'youtube', 'videoCambioAbierto')
     if (
       typeof input.titulo !== 'string' ||
       typeof input.descripcion !== 'string' ||
       typeof input.infantil !== 'boolean' ||
       typeof input.sintetico !== 'boolean'
     )
-      throw new Error('Revisa los datos de la publicación.')
-    if (input.titulo.length > 500 || input.descripcion.length > 10_000)
-      throw new Error('El título o la descripción son demasiado largos.')
+      throw falla(400, 'youtube', 'datosInvalidos')
+    if (input.titulo.length > 500 || input.descripcion.length > 10_000) throw falla(400, 'youtube', 'textoLargo')
     let miniatura: ReturnType<typeof validarMiniatura> | undefined
     if (typeof input.miniatura === 'string' && input.miniatura) miniatura = validarMiniatura(app, v, input.miniatura)
     if (input.revisado === true && (!miniatura || input.huellaMiniatura !== miniatura.huella))
-      throw new Error('Elige y revisa la miniatura actual antes de marcar esta publicación como revisada.')
+      throw falla(400, 'youtube', 'miniaturaSinRevisar')
     const b: BorradorYoutube = {
       cardId: v.cardId,
       ruta: v.ruta,
@@ -489,23 +480,19 @@ export function youtube(
     }
     if (paraProgramar) {
       const peso = statSync(v.ruta).size
-      if (!peso || peso > 256 * 1024 ** 3)
-        throw new Error('El video está vacío o supera los 256 GB que acepta YouTube.')
+      if (!peso || peso > 256 * 1024 ** 3) throw falla(400, 'youtube', 'pesoInvalido')
       datosYoutube(b as unknown as Record<string, unknown>)
-      if (!b.revisado || !b.miniatura)
-        throw new Error('Marca «Título y miniatura revisados» en cada video seleccionado.')
-      if ((await formaYoutube(v)).formato !== 'horizontal')
-        throw new Error('Este video no se pudo identificar como horizontal. Revisa su archivo antes de programar.')
+      if (!b.revisado || !b.miniatura) throw falla(400, 'youtube', 'faltaRevisado')
+      if ((await formaYoutube(v)).formato !== 'horizontal') throw falla(400, 'youtube', 'noHorizontal')
       if (
         !b.cuando ||
         !/(Z|[+-]\d{2}:\d{2})$/.test(b.cuando) ||
         !Number.isFinite(Date.parse(b.cuando)) ||
         Date.parse(b.cuando) < Date.now() + 120_000
       )
-        throw new Error('Elige una fecha futura, al menos dos minutos después de ahora, para cada video seleccionado.')
+        throw falla(400, 'youtube', 'faltaFecha')
       b.cuando = new Date(b.cuando).toISOString()
-      if (enUso(v))
-        throw new Error('Un agente todavía trabaja en uno de los videos seleccionados. Reintenta cuando termine.')
+      if (enUso(v)) throw falla(400, 'youtube', 'agenteEnSeleccion')
     }
     return { v, b }
   }
@@ -516,18 +503,15 @@ export function youtube(
   }
   async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     if (!url.pathname.startsWith('/api/youtube')) return false
-    if (roto)
-      return json(res, 500, {
-        error: 'data/youtube.json no se pudo leer. Recupéralo antes de subir, para no repetir videos.'
-      })
+    if (roto) return json(res, 500, errorDe(falla(500, 'youtube', 'archivoRoto')))
     const post = req.method === 'POST'
     if (
       post &&
       req.headers.origin &&
       ![new URL(retorno).origin, new URL(retorno).origin.replace('127.0.0.1', 'localhost')].includes(req.headers.origin)
     )
-      return json(res, 403, { error: 'La petición tiene que venir de Hermit.' })
-    if (post && eliminando) return json(res, 409, { error: 'Espera a que termine de enviar los videos a la Papelera.' })
+      return json(res, 403, errorDe(falla(403, 'youtube', 'soloHermit')))
+    if (post && eliminando) return json(res, 409, errorDe(falla(409, 'youtube', 'esperaPapelera')))
     try {
       if (url.pathname === '/api/youtube' && req.method === 'GET') return json(res, 200, estado())
       // El calendario sale del registro de YouTube, incluso cuando el MP4 local ya fue enviado a la Papelera.
@@ -581,10 +565,7 @@ export function youtube(
         return json(res, 200, estadoRitmo())
       }
       if (url.pathname === '/api/youtube/reacomodar' && post) {
-        if (!puedeProgramar())
-          return json(res, 400, {
-            error: 'Vuelve a conectar YouTube en Opciones para conceder el permiso de programar publicaciones.'
-          })
+        if (!puedeProgramar()) throw falla(400, 'youtube', 'faltaPermisoProgramar')
         const cambios = reacomodo()
         for (const { k, s, cuando } of cambios) {
           s.datos.cuando = cuando
@@ -608,10 +589,10 @@ export function youtube(
               videos: Lote(
                 Video.extend({
                   huella: z.string().regex(/^[a-f0-9]{64}$/, {
-                    error: 'Falta la versión del archivo que quieres eliminar. Vuelve a abrir la galería.'
+                    error: () => textos('youtube').faltaVersion
                   })
                 }),
-                'Selecciona entre 1 y 200 videos subidos.'
+                () => textos('youtube').entreSubidos
               )
             })
           )
@@ -620,7 +601,7 @@ export function youtube(
           for (const item of lista) {
             const v = buscar(item.cardId, item.ruta)
             const ruta = resolve(v.ruta).toLowerCase()
-            if (rutas.has(ruta)) throw new Error('Un video aparece dos veces en la selección.')
+            if (rutas.has(ruta)) throw falla(400, 'youtube', 'repetido')
             rutas.add(ruta)
             seleccionados.push({ v, h: item.huella })
           }
@@ -651,7 +632,9 @@ export function youtube(
         const b = await cuerpo(
           req,
           Video.extend({
-            tipo: z.enum(['titulo', 'miniatura', 'descripcion'], { error: 'Elige título, miniatura o descripción.' }),
+            tipo: z.enum(['titulo', 'miniatura', 'descripcion'], {
+              error: () => textos('youtube').faltaTipo
+            }),
             model: z.string().optional(),
             effort: z.string().optional(),
             titulo: z.string().optional(),
@@ -661,13 +644,12 @@ export function youtube(
         const v = buscar(b.cardId, b.ruta)
         const card = cards().find((c) => c.id === v.cardId)!
         if (b.titulo !== undefined && (!b.titulo.trim() || [...b.titulo].length > 100 || /[<>]/.test(b.titulo)))
-          throw new Error('El título debe tener entre 1 y 100 caracteres, sin < ni >.')
-        if (b.tema !== undefined && b.tema.length > 200)
-          throw new Error('El tema debe ser un texto de hasta 200 caracteres.')
-        if (enUso(v)) throw new Error('Espera a que el agente termine de trabajar en este video antes de analizarlo.')
+          throw falla(400, 'youtube', 'tituloInvalido')
+        if (b.tema !== undefined && b.tema.length > 200) throw falla(400, 'youtube', 'temaLargo')
+        if (enUso(v)) throw falla(400, 'youtube', 'esperaAgente')
         const s = datos.cuenta && datos.subidas[claveDe(v)]
         if (s && ['cola', 'subiendo', 'preparando', 'programado'].includes(s.estado))
-          throw new Error('Este video ya está en cola o programado. Revisa sus datos en YouTube Studio.')
+          throw falla(400, 'youtube', 'yaProgramado')
         const elegido = modeloYoutube(b, modelos())
         return json(
           res,
@@ -696,15 +678,12 @@ export function youtube(
       }
       if ((url.pathname === '/api/youtube/borradores' || url.pathname === '/api/youtube/programar') && post) {
         const programar = url.pathname.endsWith('/programar')
-        if (programar && (!datos.cuenta || !puedeProgramar()))
-          return json(res, 400, {
-            error: 'Vuelve a conectar YouTube en Opciones para conceder el permiso de programar publicaciones.'
-          })
+        if (programar && (!datos.cuenta || !puedeProgramar())) throw falla(400, 'youtube', 'faltaPermisoProgramar')
         // Cada borrador lo comprueba `leerBorrador`, campo por campo.
         const { borradores: lista } = await cuerpo(
           req,
           z.object({
-            borradores: Lote(z.record(z.string(), z.unknown()), 'Selecciona entre 1 y 200 publicaciones.')
+            borradores: Lote(z.record(z.string(), z.unknown()), () => textos('youtube').entrePublicaciones)
           }),
           { max: MAX_LOTE }
         )
@@ -714,18 +693,13 @@ export function youtube(
         const huellas = new Set<string>()
         if (programar)
           for (const { v, b } of revisados) {
-            if (huellas.has(b.huella))
-              throw new Error('Un video aparece dos veces en la selección. Revisa el lote antes de programar.')
+            if (huellas.has(b.huella)) throw falla(400, 'youtube', 'repetidoEnLote')
             huellas.add(b.huella)
             const previa = datos.subidas[claveDe(v)]
             if (previa && ['cola', 'subiendo', 'preparando', 'programado'].includes(previa.estado))
-              throw new Error(
-                'Uno de estos videos ya está en cola o programado. Actualiza la revisión antes de confirmar.'
-              )
+              throw falla(400, 'youtube', 'yaEnCola')
             if (previa?.id && !previa.datos.cuando && previa.datos.privacidad !== 'private')
-              throw new Error(
-                'Uno de estos videos ya se subió como público o no listado. Revisa su fecha en YouTube Studio.'
-              )
+              throw falla(400, 'youtube', 'yaPublico')
             if (
               fechas.has(b.cuando!) ||
               Object.entries(datos.subidas).some(
@@ -736,9 +710,7 @@ export function youtube(
                   s.estado !== 'error'
               )
             )
-              throw new Error(
-                'Dos publicaciones tienen la misma fecha y hora. Ajusta sus fechas antes de programarlas.'
-              )
+              throw falla(400, 'youtube', 'mismaFecha')
             fechas.add(b.cuando!)
           }
         const anteriores = { borradores: { ...datos.borradores }, subidas: { ...datos.subidas } }
@@ -757,7 +729,8 @@ export function youtube(
               cardId: v.cardId,
               huella: b.huella,
               miniaturaPuesta: anterior?.datos.huellaMiniatura === b.huellaMiniatura && anterior?.miniaturaPuesta,
-              error: undefined
+              error: undefined,
+              errorDicho: undefined
             }
           }
         }
@@ -773,18 +746,16 @@ export function youtube(
       if (url.pathname === '/api/youtube/quitar' && post) {
         const b = await cuerpo(req, Video)
         const v = buscar(b.cardId, b.ruta)
-        if (!datos.cuenta) throw new Error('Conecta el canal para ver su cola.')
+        if (!datos.cuenta) throw falla(400, 'youtube', 'sinCanalParaCola')
         const clave = claveDe(v)
         const s = datos.subidas[clave]
-        if (s?.estado !== 'cola' || s.id)
-          throw new Error('Solo se pueden quitar los videos que esperan y todavía no llegaron a YouTube.')
+        if (s?.estado !== 'cola' || s.id) throw falla(400, 'youtube', 'soloQuitarEnCola')
         delete datos.subidas[clave]
         guardarDatos()
         return json(res, 200, { ok: true })
       }
       if (url.pathname === '/api/youtube/cliente' && post) {
-        if (activa || autorizando || recomendar.ocupado())
-          return json(res, 409, { error: 'Espera a que termine la subida, el análisis o la conexión.' })
+        if (activa || autorizando || recomendar.ocupado()) throw falla(409, 'youtube', 'esperaConexion')
         // El JSON de credenciales tal como lo baja Google Cloud: lo comprueba `clienteYoutube`.
         const cliente = clienteYoutube((await cuerpo(req, z.object({ cliente: z.unknown() }))).cliente)
         credenciales.escribir(CLIENTE, cliente.id)
@@ -799,13 +770,9 @@ export function youtube(
         return json(res, 200, estado())
       }
       if (url.pathname === '/api/youtube/conectar' && post) {
-        if (activa || autorizando || recomendar.ocupado())
-          return json(res, 409, { error: 'Espera a que termine la subida, el análisis o la conexión.' })
+        if (activa || autorizando || recomendar.ocupado()) throw falla(409, 'youtube', 'esperaConexion')
         const id = credenciales.leer(CLIENTE)
-        if (!id)
-          return json(res, 400, {
-            error: 'Importa primero el JSON de las credenciales OAuth de escritorio de Google Cloud.'
-          })
+        if (!id) throw falla(400, 'youtube', 'faltaCliente')
         permiso = {
           state: randomBytes(32).toString('base64url'),
           verifier: randomBytes(32).toString('base64url'),
@@ -828,14 +795,13 @@ export function youtube(
       if (url.pathname === '/api/youtube/oauth' && req.method === 'GET') {
         const p = permiso
         if (!p || p.hasta < Date.now() || url.searchParams.get('state') !== p.state)
-          return json(res, 400, { error: 'La conexión no es válida o venció. Vuelve a iniciarla desde Hermit.' })
+          throw falla(400, 'youtube', 'retornoInvalido')
         permiso = null
         autorizando = true
         try {
-          if (url.searchParams.has('error'))
-            throw new Error('No se concedió el permiso a Hermit. Puedes conectar el canal de nuevo.')
+          if (url.searchParams.has('error')) throw falla(400, 'youtube', 'permisoNegado')
           const code = url.searchParams.get('code')
-          if (!code) throw new Error('Google no devolvió la autorización del canal.')
+          if (!code) throw falla(400, 'youtube', 'sinCodigo')
           const j = await canjear(
             new URLSearchParams({
               client_id: credenciales.leer(CLIENTE),
@@ -846,8 +812,7 @@ export function youtube(
               grant_type: 'authorization_code'
             })
           )
-          if (!j.refresh_token)
-            throw new Error('Google no devolvió el permiso para futuras subidas. Vuelve a conectar el canal.')
+          if (!j.refresh_token) throw falla(400, 'youtube', 'sinPermisoFuturo')
           const canal = await cuenta()
           credenciales.escribir(REFRESH, j.refresh_token)
           credenciales.escribir(PERMISOS, j.scope ?? SCOPES)
@@ -856,20 +821,19 @@ export function youtube(
           error = undefined
           void seguir()
           res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
-          res.end('Canal de YouTube conectado. Puedes cerrar esta pestaña y volver a Hermit.')
+          res.end(textos('youtube').canalConectado)
           return true
         } catch (e) {
           acceso = null
-          error = mensaje(e, 'No se pudo conectar YouTube.')
-          return json(res, 400, { error })
+          error = errorDe(e instanceof Error ? e : falla(400, 'youtube', 'sinConectar'))
+          return json(res, 400, error)
         } finally {
           autorizando = false
           void seguir()
         }
       }
       if (url.pathname === '/api/youtube/desconectar' && post) {
-        if (activa || autorizando || recomendar.ocupado())
-          return json(res, 409, { error: 'Espera a que termine la subida, el análisis o la conexión.' })
+        if (activa || autorizando || recomendar.ocupado()) throw falla(409, 'youtube', 'esperaConexion')
         credenciales.escribir(REFRESH, null)
         credenciales.escribir(PERMISOS, null)
         datos.cuenta = null
@@ -902,52 +866,48 @@ export function youtube(
           esDeVideo(card) &&
           typeof ruta === 'string' &&
           videosDe(card, sessions).find((v) => v.ruta.toLowerCase() === resolve(ruta).toLowerCase())
-        if (!video) return json(res, 404, { error: 'Este archivo no es un video terminado de Hermit.' })
-        if (!conectado() || !datos.cuenta)
-          return post
-            ? json(res, 400, { error: 'Conecta tu canal de YouTube en Opciones antes de subir.' })
-            : json(res, 200, null)
+        if (!video) throw falla(404, 'youtube', 'noEsVideo')
+        if (!conectado() || !datos.cuenta) {
+          if (post) throw falla(400, 'youtube', 'conectaParaSubir')
+          return json(res, 200, null)
+        }
         const clave = `${datos.cuenta.id}:${huella(video.ruta)}`
         let s = datos.subidas[clave]
         if (!post) return json(res, 200, s ? publico(s) : null)
         if (s && ['terminado', 'programado', 'subiendo', 'cola', 'preparando'].includes(s.estado))
           return json(res, 200, publico(s))
-        if (activa || procesando || permiso || autorizando)
-          return json(res, 409, { error: 'Espera a que termine la otra subida o la conexión del canal.' })
+        if (activa || procesando || permiso || autorizando) throw falla(409, 'youtube', 'esperaOtraSubida')
         if (sessions.list().some((m) => m.cardId === card!.id && (m.running || m.background?.length || m.pendiente)))
-          return json(res, 409, {
-            error: 'Espera a que el agente termine de trabajar en este estilo antes de subir el video.'
-          })
+          throw falla(409, 'youtube', 'agenteEnEstilo')
         const d = datosYoutube(b)
         // Con sesión ya creada, conserva los datos que Google recibió antes del corte.
         const total = statSync(video.ruta).size
-        if (!total || total > 256 * 1024 ** 3)
-          return json(res, 400, { error: 'El video está vacío o supera los 256 GB que acepta YouTube.' })
+        if (!total || total > 256 * 1024 ** 3) throw falla(400, 'youtube', 'pesoInvalido')
         if (!s || !s.url) s = datos.subidas[clave] = { estado: 'subiendo', enviados: 0, total, datos: d }
         Object.assign(s, { ruta: video.ruta, cardId: video.cardId, huella: huella(video.ruta) })
         s.estado = 'subiendo'
-        delete s.error
+        sinError(s)
         activa = clave
         try {
           guardarDatos()
         } catch (e) {
           activa = null
           s.estado = 'error'
-          s.error = 'No se pudo guardar la subida. Revisa el espacio libre en disco.'
+          anotarError(s, falla(500, 'youtube', 'subidaSinGuardar'))
           throw e
         }
         void ejecutar(clave)
           .then(seguir)
           .catch(() => {
-            error = 'No se pudo guardar el avance de la subida. Revisa el espacio libre en disco.'
+            error = errorDe(falla(500, 'youtube', 'avanceSinGuardar'))
           })
         return json(res, 202, publico(s))
       }
-      return json(res, 404, { error: 'No existe esta función de YouTube.' })
+      throw falla(404, 'youtube', 'noExiste')
     } catch (e) {
       // Un cuerpo demasiado grande sigue siendo 413; lo demás que falla aquí es un pedido que no se puede hacer.
       const status = e instanceof ErrorHttp ? e.status : 400
-      return json(res, status, { error: mensaje(e, 'No se pudo completar la petición de YouTube.') })
+      return json(res, status, errorDe(e instanceof Error ? e : falla(400, 'youtube', 'peticionFallida')))
     }
   }
   setTimeout(() => {
@@ -981,11 +941,11 @@ export function youtube(
         .flatMap((s) => (s.ruta ? [s.ruta] : [])),
     ocupado: () =>
       eliminando
-        ? 'Se están enviando videos de YouTube a la Papelera.'
+        ? textos('youtube').enviandoPapelera
         : activa || procesando
-          ? 'Se está preparando una publicación de YouTube. Espera a que termine.'
+          ? textos('youtube').preparandoPublicacion
           : (recomendar.ocupado() ??
-            (autorizando || (permiso && permiso.hasta > Date.now()) ? 'Se está conectando el canal de YouTube.' : null))
+            (autorizando || (permiso && permiso.hasta > Date.now()) ? textos('youtube').conectandoCanal : null))
   }
 }
 
@@ -999,21 +959,17 @@ export function clienteYoutube(input: unknown): { id: string; secreto: string } 
     typeof c.client_secret !== 'string' ||
     !c.client_secret.trim()
   )
-    throw new Error(
-      'Elige el JSON de un cliente OAuth de tipo «Aplicación de escritorio» en Google Cloud. La llave de API de Ideas no sirve para subir videos.'
-    )
+    throw falla(400, 'youtube', 'clienteInvalido')
   return { id: c.client_id, secreto: c.client_secret }
 }
 
 function datosYoutube(b: Record<string, unknown>): DatosYoutube {
   if (typeof b.titulo !== 'string' || !b.titulo.trim() || [...b.titulo.trim()].length > 100 || /[<>]/.test(b.titulo))
-    throw new Error('El título debe tener entre 1 y 100 caracteres, sin < ni >.')
+    throw falla(400, 'youtube', 'tituloInvalido')
   if (typeof b.descripcion !== 'string' || Buffer.byteLength(b.descripcion) > 5000 || /[<>]/.test(b.descripcion))
-    throw new Error('La descripción debe ocupar como máximo 5000 bytes, sin < ni >.')
-  if (!['private', 'unlisted', 'public'].includes(String(b.privacidad)))
-    throw new Error('Elige la privacidad del video.')
-  if (typeof b.infantil !== 'boolean' || typeof b.sintetico !== 'boolean')
-    throw new Error('Indica si el video es infantil y si contiene material sintético realista.')
+    throw falla(400, 'youtube', 'descripcionInvalida')
+  if (!['private', 'unlisted', 'public'].includes(String(b.privacidad))) throw falla(400, 'youtube', 'faltaPrivacidad')
+  if (typeof b.infantil !== 'boolean' || typeof b.sintetico !== 'boolean') throw falla(400, 'youtube', 'faltaAudiencia')
   return {
     titulo: b.titulo.trim(),
     descripcion: b.descripcion,

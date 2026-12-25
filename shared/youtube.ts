@@ -1,3 +1,4 @@
+import type { Dicho } from './errores.ts'
 import type { Ritmo } from './types.ts'
 
 /** La conexión del canal y la subida de un video largo. Nunca se mandan tokens al navegador. */
@@ -97,6 +98,8 @@ export interface RecomendacionYoutube {
   miniatura: { concepto: string; texto: string; composicion: string; prompt: string; razon: string }
   analisis: string
   limites: string[]
+  /** Con qué se dicen en otro idioma los primeros `limites`, los de Hermit. Detrás van los del agente, sin nada aquí. */
+  limitesDicho?: Dicho[]
   referencias: ReferenciaYoutube[]
   fotogramas: string[]
   fecha: number

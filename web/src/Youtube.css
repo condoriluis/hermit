@@ -71,7 +71,7 @@
 .youtube-recomendar-acciones { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .youtube-recomendar-acciones .boton { padding: 7px 12px; font-size: var(--texto-12); }
 .youtube-recomendar-acciones details { min-width: 0; max-width: 100%; }
-.youtube-recomendar-acciones label { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.youtube-recomendar-acciones label { display: flex; width: 420px; max-width: 100%; flex-direction: column; gap: 6px; margin-top: 8px; }
 .youtube-sugerencia-anterior { display: flex; flex-direction: column; gap: 6px; padding: 12px; background: var(--bg); border-radius: 8px; }
 .youtube-titulo-sugerido { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
 .youtube-titulo-sugerido span { color: var(--accent); overflow-wrap: anywhere; }

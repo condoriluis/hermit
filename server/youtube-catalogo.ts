@@ -3,6 +3,8 @@ import { existsSync, globSync, readFileSync, realpathSync, statSync } from 'node
 import { basename, dirname, join, resolve } from 'node:path'
 import type { VideoHecho } from '../shared/types.ts'
 import type { MiniaturaYoutube } from '../shared/youtube.ts'
+import { falla } from './http.ts'
+import { textos } from './textos/index.ts'
 import { leerEntrega } from './youtube-entrega.ts'
 import { tamanoYDuracion } from './medios.ts'
 
@@ -58,19 +60,16 @@ export function validarMiniatura(app: string, v: VideoHecho, ruta: string): { ru
   const esCandidata = candidatas(v).some(
     (p) => p.toLowerCase() === file.toLowerCase() && realpathSync(p).toLowerCase() === file.toLowerCase()
   )
-  if (!esAdjunto && !esCandidata)
-    throw new Error('Elige una miniatura de este video o importa una imagen desde la revisión.')
+  if (!esAdjunto && !esCandidata) throw falla(400, 'youtube', 'miniaturaAjena')
   const st = statSync(file)
-  if (!st.isFile() || !st.size || st.size > LIMITE_MINIATURA)
-    throw new Error('La miniatura debe ser una imagen PNG o JPEG de hasta 50 MB.')
+  if (!st.isFile() || !st.size || st.size > LIMITE_MINIATURA) throw falla(400, 'youtube', 'miniaturaPesada')
   const clave = `${file}|${st.size}|${st.mtimeMs}`
   let vista = imagenes.get(clave)
   if (!vista) {
     const bytes = readFileSync(file)
     const png = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
     const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
-    if ((!png && !jpeg) || !/\.(png|jpe?g)$/i.test(file))
-      throw new Error('YouTube necesita una miniatura PNG o JPEG válida.')
+    if ((!png && !jpeg) || !/\.(png|jpe?g)$/i.test(file)) throw falla(400, 'youtube', 'miniaturaInvalida')
     vista = { huella: createHash('sha256').update(bytes).digest('hex') }
     imagenes.set(clave, vista)
   }
@@ -107,7 +106,8 @@ export function propuestaYoutube(
   miniaturaPropuesta?: string
   propuestaFuente?: string
 } {
-  const fuentes = [...mensajes].reverse().map((texto) => ({ nombre: 'Recomendación del hilo del video', texto }))
+  const t = textos('youtube')
+  const fuentes = [...mensajes].reverse().map((texto) => ({ nombre: t.fuenteHilo, texto }))
   for (const nombre of ['publicacion.md', 'youtube.md', 'entrega.md', 'informe.md']) {
     const file = join(carpeta(v), nombre)
     if (!existsSync(file) || statSync(file).size > 100_000) continue
@@ -125,7 +125,7 @@ export function propuestaYoutube(
     propuesta:
       [titulo, miniatura]
         .filter((f, n, fs) => f && fs.indexOf(f) === n)
-        .map((f) => `Fuente: ${f!.nombre}\n\n${f!.texto}`)
+        .map((f) => `${t.fuente(f!.nombre)}\n\n${f!.texto}`)
         .join('\n\n') || undefined,
     miniaturaPropuesta: miniatura?.miniatura,
     propuestaFuente: titulo?.nombre ?? miniatura?.nombre
