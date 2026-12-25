@@ -298,11 +298,12 @@ y la cámara siguen siendo del estilo; ella elige el archivo, qué parte se ve y
 sitio de foto solo va una foto; en uno de clip, un clip o una foto.
 
 - **El hueco.** El director marca con `hueco` la capa que lleva un archivo suyo (y su `<img>`, con `data-hueco`), y
-  `src/edicion.json` lleva `huecos`: `{"<id>": {"tipo": "foto"|"clip", "ref", "fuente"}}`. Los arma `con_huecos` de
-  `declaracion.py`. El id es `<archivo>-<momento>`: de qué material sale (su referencia y, si es un archivo local, su
-  contenido) y en qué palabra del guion entra. Así, una escena más o una foto repetida antes no mueve el cambio a otra. El
-  logo no es un hueco, ni el documento fotografiado de la Historia real: su frase está marcada en ese papel.
-  Sin `src/material.ts` en el proyecto no se declara ninguno: su plantilla no los dibujaría.
+  `src/edicion.json` lleva `huecos`: `{"<id>": {"tipo": "foto"|"clip", "ref", "fuente", "nombre"?}}`; el Editor enseña
+  `nombre` o, sin él, el del archivo. Los arma `con_huecos` de `declaracion.py`. El id es `<archivo>-<momento>`: de qué
+  material sale (su referencia y, si es un archivo local, su contenido) y en qué palabra del guion entra. Así, una
+  escena más o una foto repetida antes no mueve el cambio a otra. El logo no es un hueco, ni el documento fotografiado
+  de la Historia real: su frase está marcada en ese papel. Sin `src/material.ts` en el proyecto no se declara ninguno:
+  su plantilla no los dibujaría.
 - **El cambio.** `public/edicion.json` → `material`:
 
   ```jsonc

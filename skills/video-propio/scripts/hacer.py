@@ -687,9 +687,9 @@ def capas_editables(datos: dict) -> list[dict]:
     return capas
 
 
-def con_sus_huecos(preparado: dict, datos: dict) -> None:
+def con_sus_huecos(preparado: dict, datos: dict) -> dict:
     """Dónde puede el usuario poner otra foto u otro clip desde el Editor (`public/edicion.json` → `material`): en cada
-    foto y cada video del montaje, también en las del collage. Deja en `datos` los `huecos` y el `material` (una fila por
+    foto y cada video del montaje, también en las del collage. Deja en `datos` el `material` (una fila por
     sitio, la que lee `conMaterial` de la plantilla), y en cada escena el id de su fila. El hueco sale del archivo del
     usuario, no de su copia en `public/media/`: recortar un video de otra manera no se lo cambia."""
     escenas = preparado.get("escenas", [])
@@ -699,8 +699,10 @@ def con_sus_huecos(preparado: dict, datos: dict) -> None:
     # El ancla de una escena es lo que dice; sin título, su lugar en el plan.
     suyos, huecos = declaracion.con_huecos(RAIZ, usos, lambda e: e.get("titulo") or e.get("subtitulo") or e["n"], lambda _: True,
                                            [[resolver(str(x["origen"])).resolve() for x in xs] for xs in cosas])
+    # Cada cosa va por el nombre de su archivo, también en el Editor: su ruta no sale de `plan.json`. Dos que se llaman igual
+    # no se confunden, porque su id ya cuenta la ruta y lo que traen dentro.
     for h in huecos.values():
-        h["fuente"] = h["ref"]  # aquí no hay FUENTES.md: cada cosa va por su archivo
+        h["ref"] = h["fuente"] = h["nombre"] = h["ref"].replace("\\", "/").rsplit("/", 1)[-1]
     por_id = {f"e{k + 1}": items for k, items in suyos.items()}
     filas = []
     for k, e in enumerate(datos["escenas"]):
@@ -709,10 +711,11 @@ def con_sus_huecos(preparado: dict, datos: dict) -> None:
             x["material"] = f"v{k + 1}" if e.get("video") else f"{e['id']}-foto" + (f"-{j + 1}" if en_collage else "")
             filas.append({"id": x["material"], "f0": e["desde"], "f1": e["hasta"], "src": x["src"], "desde": 0,
                           "hueco": item.get("hueco")})
-    datos["material"], datos["huecos"] = filas, huecos
+    datos["material"], datos["huecos"] = filas, {id: {"tipo": h["tipo"]} for id, h in huecos.items()}
+    return huecos
 
 
-def declarar(datos: dict) -> None:
+def declarar(datos: dict, huecos: dict) -> None:
     """
     La línea de tiempo del Editor (`src/edicion.json`): las escenas del montaje ya medidas en cuadros, cada tramo de
     video con su archivo propio, los textos y los subtítulos que dibuja la plantilla, y el audio (voz, música y efectos,
@@ -733,7 +736,7 @@ def declarar(datos: dict) -> None:
         "clips": [declaracion.material(m["id"], m["f0"], m["f1"], hueco=m["hueco"],
                                        html=f'<img{declaracion.marca_de(m["hueco"])} src="{m["src"]}">')
                   for m in datos["material"] if not m["src"].endswith(".mp4")] + datos.get("capas", []),
-        "huecos": datos["huecos"],
+        "huecos": huecos,
     }
     if lineas := (datos.get("subtitulos") or {}).get("lineas"):
         edicion["subtitulos"] = lineas
@@ -751,7 +754,7 @@ def armar(plan: dict, total: float) -> dict:
     musica = musica_de_fondo(plan, total)
     datos = montaje(plan, preparado, batidos_de(musica, total + 1))
     plantilla_al_dia()
-    con_sus_huecos(preparado, datos)
+    huecos = con_sus_huecos(preparado, datos)
     # El sonido va dentro de la composición (pistas de música, voz y efectos): el motor en vivo lo oye
     # y la línea de tiempo lo muestra. Se prepara antes de escribir montaje.json para que la primera
     # versión en vivo ya salga con sonido.
@@ -764,7 +767,7 @@ def armar(plan: dict, total: float) -> dict:
         datos["subtitulos"] = subs
     datos["capas"] = capas_editables(datos)
     guardar_json(RAIZ / "src" / "montaje.json", datos, indent=None, salto=False)
-    declarar(datos)  # la línea de tiempo del Editor, del montaje medido (no del MP4)
+    declarar(datos, huecos)  # la línea de tiempo del Editor, del montaje medido (no del MP4)
     cambiados.al_dia(RAIZ)  # lo que el usuario puso desde el Editor: si falta un archivo, para aquí
     return datos
 
