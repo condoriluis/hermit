@@ -43,6 +43,7 @@ import dibujos  # noqa: E402
 import director  # noqa: E402
 import escenas as de_escenas  # noqa: E402
 import monetizar  # noqa: E402
+import portada as de_portada  # noqa: E402
 
 _args = sys.argv[1:]
 _en = _args[_args.index("--en") + 1] if "--en" in _args[:-1] else ""
@@ -608,39 +609,35 @@ def enlazar(origen: Path, destino: Path) -> None:
         shutil.copy2(origen, destino)
 
 
-def sin_subtitulo(e: dict, subs: list) -> float | None:
-    """Un segundo de la escena, ya entrada, en que nadie habla: el cuadro sale sin subtítulo."""
-    t, fin = e["t0"] + 0.5, e["t1"] - 0.05
-    for g in subs:
-        if g[-1][1] <= t:
-            continue
-        if g[0][0] - t >= 3 / FPS:
-            break
-        t = g[-1][1]
-    else:
-        return t + 2 / FPS if fin - t >= 3 / FPS else None
-    return t + 2 / FPS if t + 3 / FPS <= fin else None
-
-
-def portada(final: Path, datos: dict, escenas: list[dict], subs: list, ancho: int, alto: int) -> None:
+def portada(final: Path, datos: dict, escenas: list[dict], archivos: list[list[Path]], formato: str) -> None:
     """
-    La portada (PORTADA.md): la que dejó el agente o la de respaldo, un cuadro de la escena más fuerte (un lugar, una
-    persona o un objeto sin texto encima y, si hay una pausa, sin subtítulo) con el título en la letra y el color de su
-    tono. En vertical va de primer fotograma; en horizontal es la miniatura, aparte.
+    La portada (PORTADA.md): la que dejó el agente o la del estilo, dibujada con la imagen que abre la historia (o la de
+    su giro) y el título en los bloques de su tono (components/portada.py). En vertical va de primer fotograma; en
+    horizontal es la miniatura, aparte.
     """
     img = primer("portada.png", "public/portada.png", "portada/portada.png", "portada/portada.jpg")
     if not img:
-        img, tono = PROYECTO / "portada.png", datos["tono"]
-        # Con la tarjeta del hilo sobre la primera escena, el cuadro sale de otra. Sin rótulo antes que con él.
-        limpias = [e for e in escenas if e["trato"] in ("persona", "lugar", "objeto") and e["t1"] - e["t0"] > 0.8
-                   and not (datos.get("post") and e["t0"] < T_TARJETA)]
-        limpias = sorted(limpias, key=lambda e: (bool(e.get("rotulo")), e["trato"] != "persona")) or escenas
-        t = next((t for e in limpias if not e.get("rotulo") and (t := sin_subtitulo(e, subs))), (limpias[0]["t0"] + limpias[0]["t1"]) / 2)
-        subprocess.run(["node", str(BASE / "portada_sin_ia.mjs"), str(final), str(img), "--titulo", datos["portada_titulo"],
-                        "--t", f"{t:.2f}",
-                        "--fuente", str(LETRAS / de_escenas.VOCES[de_escenas.VESTIDO[tono]["voz"]][1]), "--color", dibujos.TONOS[tono]["voz"],
-                        *([] if alto > ancho else ["--horizontal"])], cwd=PROYECTO, check=False)
-    if alto > ancho and img.exists():
+        img, tono, temporal = PROYECTO / "portada.png", datos["tono"], PROYECTO / "revision" / "_portada"
+        k = de_portada.elegir(escenas)
+        temporal.mkdir(parents=True, exist_ok=True)
+        try:
+            foto = Path(archivos[k][0]).resolve() if archivos[k] else None
+            if foto and de_escenas.es_clip(escenas[k]["material"][0]):
+                cuadro = temporal / "cuadro.jpg"
+                desde = de_escenas.desde_de(escenas[k]["material"][0])
+                ffmpeg("-ss", f"{desde + min(1.0, max(0.0, (duracion(foto) - desde) / 2)):.2f}", "-i", str(foto), "-frames:v", "1", "-q:v", "2", str(cuadro))
+                foto = cuadro
+            (temporal / "portada.html").write_text(de_portada.pagina(datos, k, foto, formato, LETRAS), encoding="utf-8")
+            subprocess.run(["node", str(SKILL / "scripts" / "pagina.mjs"), str(temporal / "portada.html"), str(img),
+                            *map(str, de_portada.MEDIDAS[formato])], check=True)
+        finally:
+            shutil.rmtree(temporal, ignore_errors=True)
+        # Para que el Editor parta de este título, con la letra del tono y sin contorno.
+        guardar_json(img.with_suffix(".json"), {
+            "version": 1, "propuesto": datos["portada_titulo"], "t": round((escenas[k]["t0"] + escenas[k]["t1"]) / 2, 2), "contorno": 0,
+            "fuente": (LETRAS / de_escenas.VESTIDO[tono]["letra"][1]).as_posix(), "color": dibujos.TONOS[tono]["voz"],
+            "resaltar": de_portada.renglones(datos["portada_titulo"], tono, formato)[0][-1]})
+    if formato == "vertical" and img.exists():
         subprocess.run(["node", str(BASE / "portada.mjs"), str(final), str(img)], check=False)
 
 
@@ -726,7 +723,7 @@ def main() -> None:
 
     # 6. Portada, comprobación y la hoja para mirarlo de un vistazo
     reloj.paso("portada y revisión…")
-    portada(final, datos, escenas, subs, ancho, alto)
+    portada(final, datos, escenas, archivos, formato)
     r = subprocess.run(["node", str(BASE / "comprobar.mjs"), str(final), "--tamano", f"{ancho}x{alto}", "--negro-ok"],
                        capture_output=True, text=True, encoding="utf-8")
     if r.returncode:

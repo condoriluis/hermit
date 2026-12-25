@@ -304,6 +304,83 @@ test('Historia narrada: el chat crece con sus mensajes, y mientras llega la resp
   assert.ok(globos.some((g) => g.includes('hn-escribe')))
 })
 
+/** El contraste de dos colores `#rrggbb` (WCAG). */
+function contraste(a: string, b: string): number {
+  const luz = (c: string) => {
+    const [r, g, z] = [1, 3, 5]
+      .map((i) => Number.parseInt(c.slice(i, i + 2), 16) / 255)
+      .map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * z
+  }
+  const [x, y] = [luz(a), luz(b)].sort((p, q) => q - p)
+  return (x + 0.05) / (y + 0.05)
+}
+
+test('Historia narrada: los rótulos y la portada se leen sobre cualquier imagen, en los cinco tonos', () => {
+  for (const tono of ['noche', 'hogar', 'frio', 'papel', 'calle']) {
+    const h = historias().vertical
+    h.escenas.tono = tono
+    const { css } = armar(h).edicion
+    const valor = (v: string): string => {
+      const nombre = /^var\((--[\w-]+)\)$/.exec(v)?.[1]
+      if (nombre) return valor(new RegExp(`${nombre}:([^;}]+)`).exec(css)?.[1] ?? '')
+      return v === '#fff' ? '#ffffff' : v
+    }
+    // El color y la base de un selector, con lo último que se escribió sobre él.
+    const de = (selectores: string[], que: string) =>
+      valor(
+        [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+          .filter((m) => m[1].split(',').some((s) => selectores.includes(s.trim())))
+          .map((m) => new RegExp(`(?:^|[\\s;])${que}: ([^;]+);`).exec(m[2])?.[1])
+          .filter((x) => x)
+          .at(-1) ?? ''
+      )
+    const grupos = [
+      [`.hn-rotulo.t-${tono} > div`],
+      ['.hn-titular span', `.hn-titular.t-${tono} span:not(.fuerte)`],
+      ['.hn-titular span.fuerte']
+    ]
+    for (const g of grupos) {
+      const [letra, base] = [de(g, 'color'), de(g, 'background')]
+      // Una base entera (`#rrggbb`), no un velo: lo de detrás no cambia el contraste.
+      assert.match(base, /^#[0-9a-f]{6}$/i, `${tono} ${g.at(-1)}: ${base}`)
+      assert.ok(contraste(letra, base) >= 4, `${tono} ${g.at(-1)}: ${letra} sobre ${base}, ${contraste(letra, base)}`)
+    }
+  }
+})
+
+test('Historia narrada: la portada sale del gancho o del giro, con el título en su sitio y no de letra chica', () => {
+  const codigo = `
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1] + "/components")
+import portada as P
+h = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+v = h["vertical"]["escenas"]["escenas"]
+sin_gancho = [{"trato": "mensaje"}, {"trato": "lugar", "dibujo": "calle"}, {"trato": "giro"}, {"trato": "persona", "dibujo": "mesa"}]
+fuera = {"elige": [P.elegir(v), P.elegir(sin_gancho), P.elegir([*sin_gancho[:2], {"trato": "giro", "material": [{"foto": "x"}]}])], "titulos": []}
+for f in P.TITULO:
+    for tono in ("noche", "hogar", "frio", "papel", "calle"):
+        for t in ("Cancelé su boda", "El vecino del cuarto", "Nadie me creyó nunca más"):
+            fuera["titulos"].append([f, tono, t, *P.renglones(t, tono, f)])
+datos = h["vertical"]["escenas"]
+fuera["pagina"] = P.pagina(datos, 0, None, "vertical", Path(sys.argv[1]) / "../video-base/assets/fonts")
+print(json.dumps(fuera))
+`
+  const r = enProyecto({ 'portada.py': codigo }, (p) =>
+    python(join(p, 'portada.py'), SKILL, join(import.meta.dirname, 'historia-narrada.prueba.json'))
+  )
+  assert.ok(r.bien, r.dicho)
+  const { elige, titulos, pagina } = JSON.parse(r.salida)
+  // El gancho; sin imagen en él, lo que se ve tras el giro; y el giro mismo si trae su foto.
+  assert.deepEqual(elige, [0, 3, 2])
+  for (const [f, tono, t, lineas, letra] of titulos as [string, string, string, string[], number][]) {
+    assert.equal(lineas.join(' '), t)
+    assert.ok(letra >= (f === 'vertical' ? 70 : 55), `${f} ${tono} «${t}»: ${letra} px`)
+  }
+  assert.match(pagina, /hn-titular t-hogar" style="left:120px;top:310px/)
+})
+
 test('Historia narrada: con `monetizar`, un guion corto avisa y un valor raro no pasa', () => {
   const h = historias().vertical
   Object.assign(h.escenas, { monetizar: true })
