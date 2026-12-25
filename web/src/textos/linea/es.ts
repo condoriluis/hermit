@@ -226,7 +226,7 @@ export const es = {
     falloCodigo: (codigo: number) => `La exportación falló (${codigo})`,
     canceladoVideo: 'Exportación cancelada: el MP4 de antes sigue igual',
     canceladoAudio: 'Exportación cancelada: el audio de antes sigue igual',
-    aMedias: 'La exportación quedó a medias: vuelve a exportar',
+    aMedias: 'Exportación a medias: repítela',
     audioListo: (archivo: string) => `Audio listo · ${archivo}`,
     quedan: (tiempo: string) => `quedan ${tiempo}`,
     quedanAyuda: 'Según la velocidad medida hasta ahora',
