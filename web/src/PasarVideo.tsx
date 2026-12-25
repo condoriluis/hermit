@@ -24,7 +24,15 @@ export function PasarVideo(props: {
   /** La URL del audio sintetizado de muestra para una duración (solo si `data/musica/` está vacía); sin ella no hay «Escuchar». */
   audio?(segundos: number): string
   /** `conMusica`, `segundos`, la `pista`/`pistas` por imagen (`undefined` = al azar) y el `modo`/`modos` de movimiento. Lanza si falla: el modal se queda abierto. */
-  onConfirm(opcion: { conMusica: boolean; segundos: number; volumen?: number; pista?: string; pistas?: (string | undefined)[]; modo?: number; modos?: (number | undefined)[] }): Promise<unknown>
+  onConfirm(opcion: {
+    conMusica: boolean
+    segundos: number
+    volumen?: number
+    pista?: string
+    pistas?: (string | undefined)[]
+    modo?: number
+    modos?: (number | undefined)[]
+  }): Promise<unknown>
   onClose(): void
 }) {
   const [segundos, setSegundos] = useState<number>(SEGUNDOS_VIDEO.porDefecto)
@@ -42,7 +50,8 @@ export function PasarVideo(props: {
   // En lote con biblioteca: la pista de cada imagen, a la vista y cambiable — «Repartir» las sortea sin repetir.
   const [musicas, setMusicas] = useState<(string | undefined)[]>([])
   const [oyendo, setOyendo] = useState(-1)
-  const ponerMusica = (i: number, pista: string) => setMusicas(Array.from({ length: props.muestras?.length ?? 0 }, (_, k) => (k === i ? pista : musicas[k])))
+  const ponerMusica = (i: number, pista: string) =>
+    setMusicas(Array.from({ length: props.muestras?.length ?? 0 }, (_, k) => (k === i ? pista : musicas[k])))
   const barajar = <T,>(lista: T[]): T[] => {
     const b = [...lista]
     for (let i = b.length - 1; i > 0; i--) {
@@ -69,7 +78,7 @@ export function PasarVideo(props: {
   // Cicla el movimiento de una imagen del lote: Automático → los 10 → Automático, en ambos sentidos.
   const TOTAL_MOVIMIENTOS = NOMBRES_MOVIMIENTO.length + 1
   const ciclar = (i: number, paso: number) => {
-    const pos = (((modoDe(i) ?? -1) + 1 + paso) % TOTAL_MOVIMIENTOS + TOTAL_MOVIMIENTOS) % TOTAL_MOVIMIENTOS
+    const pos = ((((modoDe(i) ?? -1) + 1 + paso) % TOTAL_MOVIMIENTOS) + TOTAL_MOVIMIENTOS) % TOTAL_MOVIMIENTOS
     ponerModo(i, pos === 0 ? undefined : pos - 1)
   }
   useEffect(() => {
@@ -104,18 +113,37 @@ export function PasarVideo(props: {
   const confirmar = () => {
     if (props.muestra) {
       const comun = conBiblioteca
-        ? { conMusica: elegida !== null, segundos, volumen, pista: elegida === AZAR ? undefined : (elegida ?? undefined) }
+        ? {
+            conMusica: elegida !== null,
+            segundos,
+            volumen,
+            pista: elegida === AZAR ? undefined : (elegida ?? undefined)
+          }
         : { conMusica: loteConMusica, segundos, volumen }
       return props.onConfirm({ ...comun, modo })
     }
     const comun = conBiblioteca
-      ? { conMusica: loteConMusica, segundos, volumen, pistas: loteConMusica ? Array.from({ length: total }, (_, i) => musicas[i]) : undefined }
+      ? {
+          conMusica: loteConMusica,
+          segundos,
+          volumen,
+          pistas: loteConMusica ? Array.from({ length: total }, (_, i) => musicas[i]) : undefined
+        }
       : { conMusica: loteConMusica, segundos, volumen }
     return props.onConfirm({ ...comun, modos: Array.from({ length: total }, (_, i) => modoDe(i)) })
   }
   return (
-    <Confirm grande={!!props.muestra || !!props.muestras?.length} title={props.titulo} action="Pasar a video" ocupado="Renderizando…" onConfirm={confirmar} onClose={props.onClose}>
-      {props.muestra && <Movimiento src={props.muestra.src} nombre={props.muestra.nombre} segundos={segundos} modoIdx={modo} />}
+    <Confirm
+      grande={!!props.muestra || !!props.muestras?.length}
+      title={props.titulo}
+      action="Pasar a video"
+      ocupado="Renderizando…"
+      onConfirm={confirmar}
+      onClose={props.onClose}
+    >
+      {props.muestra && (
+        <Movimiento src={props.muestra.src} nombre={props.muestra.nombre} segundos={segundos} modoIdx={modo} />
+      )}
       {props.muestras && props.muestras.length > 0 && (
         <>
           <div className="video-previa-lote">
@@ -123,13 +151,27 @@ export function PasarVideo(props: {
               <div key={m.nombre} className="previa-pieza">
                 <Movimiento src={m.src} nombre={m.nombre} segundos={segundos} modoIdx={modoDe(i)} pieza />
                 <div className="previa-modo">
-                  <button type="button" title="Movimiento anterior" aria-label={`Movimiento anterior de ${m.nombre}`} onClick={() => ciclar(i, -1)}>
+                  <button
+                    type="button"
+                    title="Movimiento anterior"
+                    aria-label={`Movimiento anterior de ${m.nombre}`}
+                    onClick={() => ciclar(i, -1)}
+                  >
                     ‹
                   </button>
-                  <span title={modoDe(i) === undefined ? 'Automático: el que elige su nombre' : NOMBRES_MOVIMIENTO[modoDe(i)!]}>
+                  <span
+                    title={
+                      modoDe(i) === undefined ? 'Automático: el que elige su nombre' : NOMBRES_MOVIMIENTO[modoDe(i)!]
+                    }
+                  >
                     {modoDe(i) === undefined ? 'Auto' : NOMBRES_MOVIMIENTO[modoDe(i)!]}
                   </span>
-                  <button type="button" title="Movimiento siguiente" aria-label={`Movimiento siguiente de ${m.nombre}`} onClick={() => ciclar(i, 1)}>
+                  <button
+                    type="button"
+                    title="Movimiento siguiente"
+                    aria-label={`Movimiento siguiente de ${m.nombre}`}
+                    onClick={() => ciclar(i, 1)}
+                  >
                     ›
                   </button>
                 </div>
@@ -138,7 +180,11 @@ export function PasarVideo(props: {
                     <button
                       type="button"
                       className="previa-oido"
-                      title={oyendo === i ? 'Detener la previa' : `Escuchar «${pistas?.find((p) => p.nombre === musicas[i])?.titulo ?? ''}» (${segundos} s)`}
+                      title={
+                        oyendo === i
+                          ? 'Detener la previa'
+                          : `Escuchar «${pistas?.find((p) => p.nombre === musicas[i])?.titulo ?? ''}» (${segundos} s)`
+                      }
                       onClick={() => setOyendo(oyendo === i ? -1 : i)}
                     >
                       <Icono de={oyendo === i ? 'pausa' : 'play'} />
@@ -154,7 +200,9 @@ export function PasarVideo(props: {
                       titulo="La pista de música de este video"
                       value={musicas[i] ?? pistas?.[0]?.nombre ?? ''}
                       groups={gruposPistas}
-                      label={<span className="previa-pista-nombre">{tituloPista(musicas[i] ?? pistas?.[0]?.nombre)}</span>}
+                      label={
+                        <span className="previa-pista-nombre">{tituloPista(musicas[i] ?? pistas?.[0]?.nombre)}</span>
+                      }
                       onChange={(v) => ponerMusica(i, v)}
                     />
                   </div>
@@ -163,23 +211,45 @@ export function PasarVideo(props: {
             ))}
           </div>
           {props.muestras.length > 6 && <p className="muted small">y {props.muestras.length - 6} más…</p>}
-          <p className="muted small">Cada imagen se mueve a su manera: es su propio video. Con ‹ › le cambias el movimiento a una sola.</p>
+          <p className="muted small">
+            Cada imagen se mueve a su manera: es su propio video. Con ‹ › le cambias el movimiento a una sola.
+          </p>
         </>
       )}
       {(props.muestra || props.muestras?.length) && (
         <div className="mov-pick">
           <span className="mov-pick-t">{esLote ? 'Movimiento para todas' : 'Movimiento'}</span>
           <div className="mov-opciones" role="radiogroup" aria-label="Movimiento">
-            <button type="button" role="radio" aria-checked={activo(undefined)} className={activo(undefined) ? 'on' : ''} title="Cada imagen elige el suyo por su nombre" onClick={() => elegirMovimiento(undefined)}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={activo(undefined)}
+              className={activo(undefined) ? 'on' : ''}
+              title="Cada imagen elige el suyo por su nombre"
+              onClick={() => elegirMovimiento(undefined)}
+            >
               Automático
             </button>
             {NOMBRES_MOVIMIENTO.map((n, i) => (
-              <button key={n} type="button" role="radio" aria-checked={activo(i)} className={activo(i) ? 'on' : ''} title={`Todos con «${n}»`} onClick={() => elegirMovimiento(i)}>
+              <button
+                key={n}
+                type="button"
+                role="radio"
+                aria-checked={activo(i)}
+                className={activo(i) ? 'on' : ''}
+                title={`Todos con «${n}»`}
+                onClick={() => elegirMovimiento(i)}
+              >
                 {n}
               </button>
             ))}
           </div>
-          {esLote && <p className="muted small">«Automático» deja que cada una elija el suyo; con ‹ › de cada mini-video le pones uno distinto a esa imagen.</p>}
+          {esLote && (
+            <p className="muted small">
+              «Automático» deja que cada una elija el suyo; con ‹ › de cada mini-video le pones uno distinto a esa
+              imagen.
+            </p>
+          )}
         </div>
       )}
       <div className="video-seg">
@@ -190,7 +260,11 @@ export function PasarVideo(props: {
           max={SEGUNDOS_VIDEO.max}
           step={1}
           value={segundos}
-          style={{ '--relleno': `${((segundos - SEGUNDOS_VIDEO.min) / (SEGUNDOS_VIDEO.max - SEGUNDOS_VIDEO.min)) * 100}%` } as CSSProperties}
+          style={
+            {
+              '--relleno': `${((segundos - SEGUNDOS_VIDEO.min) / (SEGUNDOS_VIDEO.max - SEGUNDOS_VIDEO.min)) * 100}%`
+            } as CSSProperties
+          }
           aria-label="Duración del video en segundos"
           onChange={(e) => {
             setSegundos(Number(e.target.value))
@@ -203,7 +277,16 @@ export function PasarVideo(props: {
       {musicaOn && (
         <div className="video-seg">
           <span>Volumen</span>
-          <input type="range" min={0} max={100} step={5} value={volumen} style={{ '--relleno': `${volumen}%` } as CSSProperties} aria-label="Volumen de la música" onChange={(e) => setVolumen(Number(e.target.value))} />
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={volumen}
+            style={{ '--relleno': `${volumen}%` } as CSSProperties}
+            aria-label="Volumen de la música"
+            onChange={(e) => setVolumen(Number(e.target.value))}
+          />
           <output>{volumen}%</output>
         </div>
       )}
@@ -211,7 +294,13 @@ export function PasarVideo(props: {
         esLote ? (
           <>
             <div className="musica-video-opciones" role="radiogroup" aria-label="Música de fondo">
-              <button type="button" role="radio" aria-checked={loteConMusica} className={loteConMusica ? 'on' : ''} onClick={() => setLoteConMusica(true)}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={loteConMusica}
+                className={loteConMusica ? 'on' : ''}
+                onClick={() => setLoteConMusica(true)}
+              >
                 Con música
               </button>
               <button
@@ -246,24 +335,57 @@ export function PasarVideo(props: {
             )}
           </>
         ) : (
-          <Pistas pistas={pistas!} elegida={elegida} segundos={segundos} volumen={volumenFrac} sonando={sonando} onElegir={setPista} onOir={setSonando} azar="Al azar" />
+          <Pistas
+            pistas={pistas!}
+            elegida={elegida}
+            segundos={segundos}
+            volumen={volumenFrac}
+            sonando={sonando}
+            onElegir={setPista}
+            onOir={setSonando}
+            azar="Al azar"
+          />
         )
       ) : esLote ? (
         <div className="musica-video-opciones" role="radiogroup" aria-label="Música de fondo">
-          <button type="button" role="radio" aria-checked={loteConMusica} className={loteConMusica ? 'on' : ''} onClick={() => setLoteConMusica(true)}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={loteConMusica}
+            className={loteConMusica ? 'on' : ''}
+            onClick={() => setLoteConMusica(true)}
+          >
             Con música
           </button>
-          <button type="button" role="radio" aria-checked={!loteConMusica} className={!loteConMusica ? 'on' : ''} onClick={() => setLoteConMusica(false)}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!loteConMusica}
+            className={!loteConMusica ? 'on' : ''}
+            onClick={() => setLoteConMusica(false)}
+          >
             Sin música
           </button>
         </div>
       ) : (
         <>
           <div className="musica-video-opciones" role="radiogroup" aria-label="Música de fondo">
-            <button type="button" role="radio" aria-checked={loteConMusica} className={loteConMusica ? 'on' : ''} onClick={() => setLoteConMusica(true)}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={loteConMusica}
+              className={loteConMusica ? 'on' : ''}
+              onClick={() => setLoteConMusica(true)}
+            >
               Con música
             </button>
-            <button type="button" role="radio" aria-checked={!loteConMusica} className={!loteConMusica ? 'on' : ''} onClick={() => setLoteConMusica(false)}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={!loteConMusica}
+              className={!loteConMusica ? 'on' : ''}
+              onClick={() => setLoteConMusica(false)}
+            >
               Sin música
             </button>
           </div>
@@ -275,10 +397,19 @@ export function PasarVideo(props: {
                 Escuchar la música
               </button>
             ))}
-          {props.audio && !oida && <p className="muted small">La música se genera para esa imagen y esa duración; la primera vez puede tardar unos segundos.</p>}
+          {props.audio && !oida && (
+            <p className="muted small">
+              La música se genera para esa imagen y esa duración; la primera vez puede tardar unos segundos.
+            </p>
+          )}
         </>
       )}
-      {conBiblioteca && props.muestra && <p className="muted small">Las pistas son de `data/musica/`, sin copyright; puedes añadir o quitar archivos ahí. Cada una suena el tramo exacto del video.</p>}
+      {conBiblioteca && props.muestra && (
+        <p className="muted small">
+          Las pistas son de `data/musica/`, sin copyright; puedes añadir o quitar archivos ahí. Cada una suena el tramo
+          exacto del video.
+        </p>
+      )}
     </Confirm>
   )
 }
@@ -306,17 +437,34 @@ function Pistas(props: {
   const fila = (nombre: string | null, titulo: string, azar = false) => {
     const sonando = !!nombre && props.sonando === nombre
     return (
-      <div key={nombre ?? 'sin'} className={`pista-fila${props.elegida === nombre ? ' on' : ''}${sonando ? ' sonando' : ''}`}>
+      <div
+        key={nombre ?? 'sin'}
+        className={`pista-fila${props.elegida === nombre ? ' on' : ''}${sonando ? ' sonando' : ''}`}
+      >
         <button
           type="button"
           className="pista-oido"
-          title={azar ? undefined : sonando ? 'Detener la previa' : nombre ? `Escuchar «${titulo}» (${props.segundos} s)` : undefined}
+          title={
+            azar
+              ? undefined
+              : sonando
+                ? 'Detener la previa'
+                : nombre
+                  ? `Escuchar «${titulo}» (${props.segundos} s)`
+                  : undefined
+          }
           disabled={!nombre || azar}
           onClick={() => nombre && !azar && props.onOir(sonando ? '' : nombre)}
         >
           {azar ? <Icono de="dado" /> : sonando ? <Icono de="pausa" /> : <Icono de="play" />}
         </button>
-        <button type="button" className="pista-elegir" role="radio" aria-checked={props.elegida === nombre} onClick={() => props.onElegir(nombre)}>
+        <button
+          type="button"
+          className="pista-elegir"
+          role="radio"
+          aria-checked={props.elegida === nombre}
+          onClick={() => props.onElegir(nombre)}
+        >
           {titulo}
         </button>
       </div>
@@ -353,7 +501,19 @@ function Pistas(props: {
  * nombre del archivo (`movimientoDeImagen`), con el mismo easing (smoothstep) y el mismo paneo sobre el espacio libre.
  * No es una aproximación: es la fórmula del filtro zoompan, cuadro a cuadro.
  */
-function Movimiento({ src, nombre, segundos, modoIdx, pieza }: { src: string; nombre: string; segundos: number; modoIdx?: number; pieza?: boolean }) {
+function Movimiento({
+  src,
+  nombre,
+  segundos,
+  modoIdx,
+  pieza
+}: {
+  src: string
+  nombre: string
+  segundos: number
+  modoIdx?: number
+  pieza?: boolean
+}) {
   const caja = useRef<HTMLDivElement>(null)
   const foto = useRef<HTMLImageElement>(null)
   const [tam, setTam] = useState<{ w: number; h: number }>()
@@ -368,7 +528,11 @@ function Movimiento({ src, nombre, segundos, modoIdx, pieza }: { src: string; no
         const t = transcurrido / segundos
         const suave = t * t * (3 - 2 * t)
         const golpe = Math.sin(2 * Math.PI * t * (modo.latido ?? 0))
-        const z = modo.latido ? 1.09 + 0.06 * golpe * golpe * golpe : modo.onda ? 1.1 + 0.035 * Math.sin(2 * Math.PI * t * modo.onda) : modo.z0 + (modo.z1 - modo.z0) * suave
+        const z = modo.latido
+          ? 1.09 + 0.06 * golpe * golpe * golpe
+          : modo.onda
+            ? 1.1 + 0.035 * Math.sin(2 * Math.PI * t * modo.onda)
+            : modo.z0 + (modo.z1 - modo.z0) * suave
         const r = el.getBoundingClientRect()
         // El paneo del zoompan: la ventana se corre sobre la imagen; aquí la imagen se corre al revés, en píxeles.
         const dx = -r.width * (z - 1) * modo.px * (suave - 0.5)

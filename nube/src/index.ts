@@ -48,7 +48,8 @@ export default {
     if (que === 'v' && (req.method === 'GET' || req.method === 'HEAD')) return servir(env, ref, req)
     // La vuelta del inicio de sesión de Facebook: con la app de Meta publicada solo valen direcciones https,
     // así que el redirect_uri es esta del Worker y aquí se devuelve al servidor local de Hermit con su consulta.
-    if (que === 'fb' && ref === 'oauth' && req.method === 'GET') return Response.redirect(`http://localhost:4815/${url.search}`, 302)
+    if (que === 'fb' && ref === 'oauth' && req.method === 'GET')
+      return Response.redirect(`http://localhost:4815/${url.search}`, 302)
     if (!(await esHermit(req, env))) return json({ error: 'No' }, 401)
 
     // Facebook: las páginas conectadas y sus videos programados (ver el resto del archivo, `facebook`).
@@ -59,7 +60,12 @@ export default {
       if (que === 'cuenta' && req.method === 'GET') {
         const t = await vigente(env)
         const y = t ? await yo(t.token) : null
-        return json({ cuenta: y ? `@${y.username}` : null, foto: y?.profile_picture_url, caduca: t?.caduca, renovacion: t?.error })
+        return json({
+          cuenta: y ? `@${y.username}` : null,
+          foto: y?.profile_picture_url,
+          caduca: t?.caduca,
+          renovacion: t?.error
+        })
       }
       if (que === 'token' && req.method === 'PUT') {
         const { token } = await req.json<{ token: string }>()
@@ -68,7 +74,9 @@ export default {
         })
         // Pedir el límite de publicaciones necesita el mismo permiso que publicar: así se sabe antes de la primera.
         await ig(`/${cuenta.user_id}/content_publishing_limit`, token).catch(() => {
-          throw new Error('Ese token no tiene permiso para publicar. Genéralo con instagram_business_content_publish marcado.')
+          throw new Error(
+            'Ese token no tiene permiso para publicar. Genéralo con instagram_business_content_publish marcado.'
+          )
         })
         await env.VIDEOS.put('privado/token.json', JSON.stringify({ token, renovado: Date.now() } satisfies Token))
         return json({ cuenta: `@${cuenta.username}` })
@@ -83,9 +91,16 @@ export default {
         const key = `videos/${ref}.mp4`
         const subida = url.searchParams.get('subida')
         if (req.method === 'HEAD') return new Response(null, { status: (await env.VIDEOS.head(key)) ? 200 : 404 })
-        if (req.method === 'POST' && !subida) return json({ subida: (await env.VIDEOS.createMultipartUpload(key, { httpMetadata: { contentType: 'video/mp4' } })).uploadId })
+        if (req.method === 'POST' && !subida)
+          return json({
+            subida: (await env.VIDEOS.createMultipartUpload(key, { httpMetadata: { contentType: 'video/mp4' } }))
+              .uploadId
+          })
         if (req.method === 'PUT' && subida && req.body) {
-          const parte = await env.VIDEOS.resumeMultipartUpload(key, subida).uploadPart(Number(url.searchParams.get('parte')), req.body)
+          const parte = await env.VIDEOS.resumeMultipartUpload(key, subida).uploadPart(
+            Number(url.searchParams.get('parte')),
+            req.body
+          )
           return json(parte)
         }
         if (req.method === 'POST' && subida) {
@@ -100,7 +115,8 @@ export default {
       if (que === 'publicaciones' && REF.test(ref) && req.method === 'PUT') {
         const { caption, cuando } = await req.json<{ caption: string; cuando: number }>()
         const previo = await (await env.VIDEOS.get(`cola/${ref}.json`))?.json<Item>()
-        if (previo?.media || previo?.estado === 'publicado' || (await env.VIDEOS.head(`hechas/${ref}.json`))) return json({ publicado: true })
+        if (previo?.media || previo?.estado === 'publicado' || (await env.VIDEOS.head(`hechas/${ref}.json`)))
+          return json({ publicado: true })
         if (!(await env.VIDEOS.head(`videos/${ref}.mp4`))) return json({ error: 'Ese video no está en la nube.' }, 409)
         await guardar(env, { ref, caption, cuando, estado: 'espera' })
         return json({ ok: true })
@@ -132,7 +148,12 @@ export default {
       const m = o.customMetadata ?? {}
       const cuando = Number(m.cuando)
       // Sin abrirlo: lo que ya falló, lo que aún no toca, y lo que Instagram procesa pero aún no es su hora.
-      if (m.estado === 'error' || (m.estado === 'espera' && cuando - ANTES > ahora) || (m.estado === 'procesando' && cuando > ahora)) continue
+      if (
+        m.estado === 'error' ||
+        (m.estado === 'espera' && cuando - ANTES > ahora) ||
+        (m.estado === 'procesando' && cuando > ahora)
+      )
+        continue
       const item = await (await env.VIDEOS.get(o.key))?.json<Item>()
       if (!item) continue
       // Lo `publicado` que sigue en la cola ya salió y falta borrar su video: eso lo hace `guardar`, sin tocar Instagram.
@@ -143,7 +164,8 @@ export default {
           delete item.intentos
         } catch (e) {
           item.intentos = (item.intentos ?? 0) + 1
-          if (!(e instanceof Pasajero) || item.intentos >= INTENTOS) Object.assign(item, { estado: 'error', error: mensaje(e) })
+          if (!(e instanceof Pasajero) || item.intentos >= INTENTOS)
+            Object.assign(item, { estado: 'error', error: mensaje(e) })
         }
       await guardar(env, item)
     }
@@ -164,7 +186,8 @@ export default {
             delete item.intentos
           } catch (e) {
             item.intentos = (item.intentos ?? 0) + 1
-            if (!(e instanceof Pasajero) || item.intentos >= INTENTOS) Object.assign(item, { estado: 'error', error: mensaje(e) })
+            if (!(e instanceof Pasajero) || item.intentos >= INTENTOS)
+              Object.assign(item, { estado: 'error', error: mensaje(e) })
           }
         await fbGuardar(env, item)
       }
@@ -182,7 +205,8 @@ export default {
             delete post.intentos
           } catch (e) {
             post.intentos = (post.intentos ?? 0) + 1
-            if (!(e instanceof Pasajero) || post.intentos >= INTENTOS) Object.assign(post, { estado: 'error', error: mensaje(e) })
+            if (!(e instanceof Pasajero) || post.intentos >= INTENTOS)
+              Object.assign(post, { estado: 'error', error: mensaje(e) })
           }
         await fbGuardarPost(env, post)
       }
@@ -208,9 +232,11 @@ async function avanzar(env: Env, t: string, item: Item) {
   if (item.estado !== 'procesando' || item.cuando > Date.now()) return
   const c = await ig<{ status_code: string; status?: string }>(`/${item.contenedor}?fields=status_code,status`, t)
   if (c.status_code === 'IN_PROGRESS') return
-  if (c.status_code === 'ERROR' || c.status_code === 'EXPIRED') throw new Error(`Instagram no pudo procesar el video: ${c.status ?? c.status_code}`)
+  if (c.status_code === 'ERROR' || c.status_code === 'EXPIRED')
+    throw new Error(`Instagram no pudo procesar el video: ${c.status ?? c.status_code}`)
   // Si ya salió (un minuto anterior publicó y no alcanzó a guardarlo), no se publica otra vez.
-  if (c.status_code !== 'PUBLISHED') item.media = (await ig<{ id: string }>(`/${cuenta.user_id}/media_publish`, t, { creation_id: item.contenedor! })).id
+  if (c.status_code !== 'PUBLISHED')
+    item.media = (await ig<{ id: string }>(`/${cuenta.user_id}/media_publish`, t, { creation_id: item.contenedor! })).id
   item.estado = 'publicado'
 }
 
@@ -220,7 +246,12 @@ async function avanzar(env: Env, t: string, item: Item) {
  * minuto siguiente lo vuelve a intentar.
  */
 async function guardar(env: Env, item: Item) {
-  const hecho = item.estado === 'publicado' && (await env.VIDEOS.delete(`videos/${item.ref}.mp4`).then(() => true, () => false))
+  const hecho =
+    item.estado === 'publicado' &&
+    (await env.VIDEOS.delete(`videos/${item.ref}.mp4`).then(
+      () => true,
+      () => false
+    ))
   await env.VIDEOS.put(`${hecho ? 'hechas' : 'cola'}/${item.ref}.json`, JSON.stringify(item), {
     customMetadata: { cuando: String(item.cuando), estado: item.estado }
   })
@@ -270,7 +301,9 @@ async function vigente(env: Env): Promise<Token | null> {
   const ahora = Date.now()
   if (!guardado || ahora - guardado.renovado < DIA || (guardado.reintento ?? 0) > ahora) return guardado ?? null
   type Respuesta = { access_token?: string; expires_in?: number; error?: { message?: string } }
-  const r: Respuesta = await fetch(`https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(guardado.token)}`).then(
+  const r: Respuesta = await fetch(
+    `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(guardado.token)}`
+  ).then(
     (x) => x.json<Respuesta>().catch(() => ({ error: { message: `respondió ${x.status}` } })),
     (e) => ({ error: { message: `no llegué (${mensaje(e)})` } })
   )
@@ -280,20 +313,34 @@ async function vigente(env: Env): Promise<Token | null> {
   } else {
     const fallos = (guardado.fallos ?? 0) + 1
     const espera = Math.min(6 * 3600000, 5 * 60000 * 2 ** (fallos - 1))
-    nuevo = { ...guardado, fallos, error: `Instagram no renovó el token: ${r.error?.message ?? 'respondió sin token'}`, reintento: ahora + espera }
+    nuevo = {
+      ...guardado,
+      fallos,
+      error: `Instagram no renovó el token: ${r.error?.message ?? 'respondió sin token'}`,
+      reintento: ahora + espera
+    }
   }
   await env.VIDEOS.put('privado/token.json', JSON.stringify(nuevo))
   return nuevo
 }
 
-const yo = (t: string) => ig<{ user_id: string; username: string; profile_picture_url?: string }>('/me?fields=user_id,username,profile_picture_url', t)
+const yo = (t: string) =>
+  ig<{ user_id: string; username: string; profile_picture_url?: string }>(
+    '/me?fields=user_id,username,profile_picture_url',
+    t
+  )
 
 async function ig<T = unknown>(ruta: string, token: string, datos?: Record<string, string>): Promise<T> {
   const headers = { authorization: `Bearer ${token}` }
-  const res = await fetch(`${API}${ruta}`, datos ? { method: 'POST', headers, body: new URLSearchParams(datos) } : { headers }).catch((e) => {
+  const res = await fetch(
+    `${API}${ruta}`,
+    datos ? { method: 'POST', headers, body: new URLSearchParams(datos) } : { headers }
+  ).catch((e) => {
     throw new Pasajero(`No llegué a Instagram: ${mensaje(e)}`)
   })
-  const json = await res.json<{ error?: { message?: string; error_user_msg?: string; is_transient?: boolean } }>().catch(() => ({ error: undefined }))
+  const json = await res
+    .json<{ error?: { message?: string; error_user_msg?: string; is_transient?: boolean } }>()
+    .catch(() => ({ error: undefined }))
   if (res.ok && !json.error) return json as T
   const texto = `Instagram: ${json.error?.error_user_msg ?? json.error?.message ?? `respondió ${res.status}`}`
   throw res.status >= 500 || json.error?.is_transient ? new Pasajero(texto) : new Error(texto)
@@ -390,7 +437,14 @@ interface FbFeedPost {
 
 /** Una página de `/{post}/comments` de la Graph API (los comentarios no caben en el feed: Meta no deja pedir el edge `comments` dos veces). */
 interface FbCommentsPage {
-  data?: { id: string; message?: string; created_time?: string; is_hidden?: boolean; from?: { id?: string; name?: string }; parent?: { id?: string } }[]
+  data?: {
+    id: string
+    message?: string
+    created_time?: string
+    is_hidden?: boolean
+    from?: { id?: string; name?: string }
+    parent?: { id?: string }
+  }[]
 }
 
 const FB_API = 'https://graph.facebook.com/v25.0'
@@ -413,8 +467,13 @@ async function facebook(req: Request, env: Env, url: URL): Promise<Response> {
   try {
     // La conexión la hace Hermit (canjea el código de OAuth con la app de Meta): aquí solo se guarda lo que trajo.
     if (ruta === '/token' && req.method === 'PUT') {
-      const datos = await req.json<{ user: { id: string; nombre: string }; paginas: { id: string; nombre: string; token: string }[]; caduca?: number }>()
-      if (!datos.user?.nombre || !datos.paginas?.length) return json({ error: 'Facebook no devolvió páginas a las que publicar.' }, 400)
+      const datos = await req.json<{
+        user: { id: string; nombre: string }
+        paginas: { id: string; nombre: string; token: string }[]
+        caduca?: number
+      }>()
+      if (!datos.user?.nombre || !datos.paginas?.length)
+        return json({ error: 'Facebook no devolvió páginas a las que publicar.' }, 400)
       await env.VIDEOS.put(FB_JSON, JSON.stringify({ ...datos, renovado: Date.now() } satisfies FbCuenta))
       return json({ cuenta: datos.user.nombre, paginas: datos.paginas.map(({ id, nombre }) => ({ id, nombre })) })
     }
@@ -441,9 +500,9 @@ async function facebook(req: Request, env: Env, url: URL): Promise<Response> {
       // La URL firmada de Meta dura semanas y la foto casi no cambia: se resuelve una vez al día.
       const guardada = fotosPagina.get(p.id)
       if (guardada && Date.now() - guardada.t < 86400000) return json({ url: guardada.url })
-      const r = await fetch(`${FB_API}/${p.id}/picture?redirect=false&type=large&access_token=${encodeURIComponent(p.token)}`).then((x) =>
-        x.json<{ data?: { url?: string } }>()
-      )
+      const r = await fetch(
+        `${FB_API}/${p.id}/picture?redirect=false&type=large&access_token=${encodeURIComponent(p.token)}`
+      ).then((x) => x.json<{ data?: { url?: string } }>())
       const url = r.data?.url
       if (!url) return json({ error: 'Facebook no devolvió la foto de esa página.' }, 400)
       fotosPagina.set(p.id, { t: Date.now(), url })
@@ -465,16 +524,22 @@ async function facebook(req: Request, env: Env, url: URL): Promise<Response> {
       const { caption, cuando, pagina: pid } = await req.json<{ caption: string; cuando: number; pagina: string }>()
       const ref = publicacion[1]
       const previo = await (await env.VIDEOS.get(`fb/cola/${ref}.json`))?.json<FbItem>()
-      if (previo?.media || previo?.estado === 'publicado' || (await env.VIDEOS.head(`fb/hechas/${ref}.json`))) return json({ publicado: true })
+      if (previo?.media || previo?.estado === 'publicado' || (await env.VIDEOS.head(`fb/hechas/${ref}.json`)))
+        return json({ publicado: true })
       if (!(await env.VIDEOS.head(`videos/${ref}.mp4`))) return json({ error: 'Ese video no está en la nube.' }, 409)
       const fb = await facebookGuardada(env)
-      if (!fb?.paginas.some((p) => p.id === pid)) return json({ error: 'Esa página ya no está conectada a Facebook.' }, 400)
+      if (!fb?.paginas.some((p) => p.id === pid))
+        return json({ error: 'Esa página ya no está conectada a Facebook.' }, 400)
       await fbGuardar(env, { ref, caption, cuando, pagina: pid, estado: 'espera' })
       return json({ ok: true })
     }
     // Quitar uno que aún no sale: su video se borra con él.
     if (publicacion && req.method === 'DELETE') {
-      await env.VIDEOS.delete([`fb/cola/${publicacion[1]}.json`, `fb/hechas/${publicacion[1]}.json`, `videos/${publicacion[1]}.mp4`])
+      await env.VIDEOS.delete([
+        `fb/cola/${publicacion[1]}.json`,
+        `fb/hechas/${publicacion[1]}.json`,
+        `videos/${publicacion[1]}.mp4`
+      ])
       return json({ ok: true })
     }
     if (ruta === '/publicaciones' && req.method === 'GET') {
@@ -496,7 +561,8 @@ async function facebook(req: Request, env: Env, url: URL): Promise<Response> {
       if (!tipo.startsWith('image/')) return json({ error: 'Eso no es una imagen.' }, 400)
       if (!req.body) return json({ error: 'La imagen llegó vacía.' }, 400)
       const bytes = await new Response(req.body).arrayBuffer()
-      if (bytes.byteLength > 8 * 1024 * 1024) return json({ error: 'La imagen pasa de 8 MB: Facebook no la acepta.' }, 400)
+      if (bytes.byteLength > 8 * 1024 * 1024)
+        return json({ error: 'La imagen pasa de 8 MB: Facebook no la acepta.' }, 400)
       await env.VIDEOS.put(`fb/fotos/${foto[1]}`, bytes, { httpMetadata: { contentType: tipo } })
       return json({ ok: true })
     }
@@ -504,32 +570,56 @@ async function facebook(req: Request, env: Env, url: URL): Promise<Response> {
     if (foto && req.method === 'GET') {
       const objeto = await env.VIDEOS.get(`fb/fotos/${foto[1]}`)
       if (!objeto) return json({ error: 'La foto ya no está en la nube.' }, 404)
-      return new Response(objeto.body, { headers: { 'content-type': objeto.httpMetadata?.contentType ?? 'image/jpeg', 'cache-control': 'private, max-age=3600' } })
+      return new Response(objeto.body, {
+        headers: {
+          'content-type': objeto.httpMetadata?.contentType ?? 'image/jpeg',
+          'cache-control': 'private, max-age=3600'
+        }
+      })
     }
     // Dejar (o volver a dejar) una publicación con su página y su hora.
     const post = /^\/posts\/([0-9a-f-]{36})$/.exec(ruta)
     if (post && req.method === 'PUT') {
       const { tipo, texto, link, foto: fid, cuando, pagina: pid } = await req.json<Partial<FbPost>>()
-      if (!['texto', 'foto', 'enlace'].includes(tipo ?? '')) return json({ error: 'El tipo tiene que ser texto, foto o enlace.' }, 400)
-      if (typeof cuando !== 'number' || !Number.isFinite(cuando)) return json({ error: 'Falta la hora de publicación.' }, 400)
+      if (!['texto', 'foto', 'enlace'].includes(tipo ?? ''))
+        return json({ error: 'El tipo tiene que ser texto, foto o enlace.' }, 400)
+      if (typeof cuando !== 'number' || !Number.isFinite(cuando))
+        return json({ error: 'Falta la hora de publicación.' }, 400)
       const fb = await facebookGuardada(env)
       const pagina = fb?.paginas.find((p) => p.id === pid)
       if (!pagina) return json({ error: 'Esa página ya no está conectada a Facebook.' }, 400)
       if (tipo === 'texto' && !texto?.trim()) return json({ error: 'La publicación no tiene texto.' }, 400)
-      if (tipo === 'enlace' && !/^https?:\/\//.test(link ?? '')) return json({ error: 'El enlace tiene que empezar por http:// o https://.' }, 400)
+      if (tipo === 'enlace' && !/^https?:\/\//.test(link ?? ''))
+        return json({ error: 'El enlace tiene que empezar por http:// o https://.' }, 400)
       if (tipo === 'foto') {
-        if (typeof fid !== 'string' || !(await env.VIDEOS.head(`fb/fotos/${fid}`))) return json({ error: 'Falta la foto: súbela primero.' }, 400)
+        if (typeof fid !== 'string' || !(await env.VIDEOS.head(`fb/fotos/${fid}`)))
+          return json({ error: 'Falta la foto: súbela primero.' }, 400)
       }
       const previo = await (await env.VIDEOS.get(`fb/posts/cola/${post[1]}.json`))?.json<FbPost>()
-      if (previo?.media || previo?.estado === 'publicado' || (await env.VIDEOS.head(`fb/posts/hechas/${post[1]}.json`))) return json({ publicado: true })
-      const item: FbPost = { ref: post[1], tipo: tipo as FbPost['tipo'], texto: texto ?? '', ...(link ? { link } : {}), ...(fid ? { foto: fid } : {}), cuando, creado: previo?.creado ?? Date.now(), pagina: pid!, estado: 'espera' }
+      if (previo?.media || previo?.estado === 'publicado' || (await env.VIDEOS.head(`fb/posts/hechas/${post[1]}.json`)))
+        return json({ publicado: true })
+      const item: FbPost = {
+        ref: post[1],
+        tipo: tipo as FbPost['tipo'],
+        texto: texto ?? '',
+        ...(link ? { link } : {}),
+        ...(fid ? { foto: fid } : {}),
+        cuando,
+        creado: previo?.creado ?? Date.now(),
+        pagina: pid!,
+        estado: 'espera'
+      }
       await fbGuardarPost(env, item)
       return json({ ok: true })
     }
     // Quitar una que aún no sale: su foto se borra con ella.
     if (post && req.method === 'DELETE') {
       const viejo = await (await env.VIDEOS.get(`fb/posts/cola/${post[1]}.json`))?.json<FbPost>()
-      await env.VIDEOS.delete([`fb/posts/cola/${post[1]}.json`, `fb/posts/hechas/${post[1]}.json`, ...(viejo?.foto ? [`fb/fotos/${viejo.foto}`] : [])])
+      await env.VIDEOS.delete([
+        `fb/posts/cola/${post[1]}.json`,
+        `fb/posts/hechas/${post[1]}.json`,
+        ...(viejo?.foto ? [`fb/fotos/${viejo.foto}`] : [])
+      ])
       return json({ ok: true })
     }
     if (ruta === '/posts' && req.method === 'GET') {
@@ -580,12 +670,23 @@ async function facebook(req: Request, env: Env, url: URL): Promise<Response> {
     // Pedir un sondeo ya, sin esperar al cron: tras publicar o para mirar la bandeja al momento. `?pagina=<id>`
     // limita el sondeo a una sola página. Devuelve los errores por página para que se vean en vez de quedar en silencio.
     if (ruta === '/comentarios/sondear' && req.method === 'POST') {
-      return json(await sondearComentarios(env, true, url.searchParams.get('pagina') ?? undefined, url.searchParams.get('fresco') === '1'))
+      return json(
+        await sondearComentarios(
+          env,
+          true,
+          url.searchParams.get('pagina') ?? undefined,
+          url.searchParams.get('fresco') === '1'
+        )
+      )
     }
     // Actuar sobre un comentario: responder, ocultar/mostrar o borrar. El token es el de su página.
     const comentario = /^\/comentarios\/(responder|ocultar|borrar)$/.exec(ruta)
     if (comentario && req.method === 'POST') {
-      const { comentario: cid, mensaje, oculto } = await req.json<{ comentario?: string; mensaje?: string; oculto?: boolean }>()
+      const {
+        comentario: cid,
+        mensaje,
+        oculto
+      } = await req.json<{ comentario?: string; mensaje?: string; oculto?: boolean }>()
       if (!cid || !/^[\w]+$/.test(cid)) return json({ error: 'Falta el comentario.' }, 400)
       const fb = await facebookGuardada(env)
       const dueno = (await (await env.VIDEOS.get(FB_INDICE))?.json<Record<string, { p: string; m: string }>>())?.[cid]
@@ -625,7 +726,12 @@ async function avanzarFb(env: Env, fb: FbCuenta, item: FbItem) {
 
 /** Como `guardar`, pero en `fb/`: lo que salió pasa a `fb/hechas/` con su video ya borrado. */
 async function fbGuardar(env: Env, item: FbItem) {
-  const hecho = item.estado === 'publicado' && (await env.VIDEOS.delete(`videos/${item.ref}.mp4`).then(() => true, () => false))
+  const hecho =
+    item.estado === 'publicado' &&
+    (await env.VIDEOS.delete(`videos/${item.ref}.mp4`).then(
+      () => true,
+      () => false
+    ))
   await env.VIDEOS.put(`${hecho ? 'fb/hechas' : 'fb/cola'}/${item.ref}.json`, JSON.stringify(item), {
     customMetadata: { cuando: String(item.cuando), estado: item.estado }
   })
@@ -639,7 +745,8 @@ async function avanzarPost(env: Env, fb: FbCuenta, post: FbPost) {
   if (post.tipo === 'foto') {
     const objeto = await env.VIDEOS.get(`fb/fotos/${post.foto}`)
     if (!objeto) throw new Error('La foto ya no está en la nube: programa la publicación otra vez.')
-    const ext = { 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[objeto.httpMetadata?.contentType ?? ''] ?? 'jpg'
+    const ext =
+      { 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[objeto.httpMetadata?.contentType ?? ''] ?? 'jpg'
     const form = new FormData()
     form.set('source', await objeto.blob(), `foto.${ext}`)
     if (post.texto.trim()) form.set('caption', post.texto)
@@ -650,9 +757,14 @@ async function avanzarPost(env: Env, fb: FbCuenta, post: FbPost) {
     let media = post_id
     if (!media) media = (await fbGraph<{ post_id?: string }>(`/${id}`, pagina.token, { fields: 'post_id' })).post_id
     if (!media) {
-      const feed = await fbGraph<{ data?: { id: string; message?: string }[] }>(`/${pagina.id}/feed?fields=id,message&limit=5`, pagina.token)
+      const feed = await fbGraph<{ data?: { id: string; message?: string }[] }>(
+        `/${pagina.id}/feed?fields=id,message&limit=5`,
+        pagina.token
+      )
       const postsDelFeed = feed.data ?? []
-      media = postsDelFeed.find((p) => post.texto.trim() && (p.message ?? '').includes(post.texto.trim().slice(0, 40)))?.id ?? postsDelFeed[0]?.id
+      media =
+        postsDelFeed.find((p) => post.texto.trim() && (p.message ?? '').includes(post.texto.trim().slice(0, 40)))?.id ??
+        postsDelFeed[0]?.id
     }
     Object.assign(post, { estado: 'publicado', media: media ?? id })
     return
@@ -666,7 +778,14 @@ async function avanzarPost(env: Env, fb: FbCuenta, post: FbPost) {
 
 /** Como `fbGuardar`, pero en `fb/posts/` y borrando la foto cuando la publicación ya salió. */
 async function fbGuardarPost(env: Env, post: FbPost) {
-  const hecho = post.estado === 'publicado' && (post.foto ? await env.VIDEOS.delete(`fb/fotos/${post.foto}`).then(() => true, () => false) : true)
+  const hecho =
+    post.estado === 'publicado' &&
+    (post.foto
+      ? await env.VIDEOS.delete(`fb/fotos/${post.foto}`).then(
+          () => true,
+          () => false
+        )
+      : true)
   await env.VIDEOS.put(`${hecho ? 'fb/posts/hechas' : 'fb/posts/cola'}/${post.ref}.json`, JSON.stringify(post), {
     // Lo que enseña la tarjeta, para que `GET /posts` arme la lista sin bajar cada objeto. Se recorta para no pasar el
     // límite de 2 KB de los metadatos de R2.
@@ -694,7 +813,12 @@ async function fbGuardarPost(env: Env, post: FbPost) {
  * producción). Corre en el cron pero solo actúa cada `SONDEO_CADA`; `forzar` lo pide ya (Hermit, tras publicar o al
  * abrir la bandeja). Un fallo de una página no frena a las demás.
  */
-async function sondearComentarios(env: Env, forzar = false, soloPagina?: string, fresco = false): Promise<{ errores: string[] }> {
+async function sondearComentarios(
+  env: Env,
+  forzar = false,
+  soloPagina?: string,
+  fresco = false
+): Promise<{ errores: string[] }> {
   const errores: string[] = []
   const ahora = Date.now()
   const marca = await (await env.VIDEOS.get(FB_SONDEO))?.json<{ ultima: number }>()
@@ -705,73 +829,92 @@ async function sondearComentarios(env: Env, forzar = false, soloPagina?: string,
   if (!fb) return { errores }
   // `soloPagina` viene de «Sondear ahora» con una página elegida: solo esa gasta llamadas a Meta.
   const paginas = soloPagina ? fb.paginas.filter((p) => p.id === soloPagina) : fb.paginas
-  const indice: Record<string, { p: string; m: string }> = (await (await env.VIDEOS.get(FB_INDICE))?.json<Record<string, { p: string; m: string }>>()) ?? {}
+  const indice: Record<string, { p: string; m: string }> =
+    (await (await env.VIDEOS.get(FB_INDICE))?.json<Record<string, { p: string; m: string }>>()) ?? {}
   // Las páginas y los posts son independientes: todo en paralelo para que el sondeo tarde lo que tarda la llamada
   // más lenta a Meta, no la suma de todas.
-  const porPagina = await Promise.all(paginas.map(async (pagina) => {
-    try {
-      const r = await fbGraph<{ data?: FbFeedPost[] }>(
-        `/${pagina.id}/feed?fields=id,message,created_time,likes.summary(true),shares,comments.summary(true)&limit=${SONDEO_POSTS}`,
-        pagina.token
-      )
-      return await Promise.all((r.data ?? []).map(async (p) => {
-        // Los comentarios se piden aparte: la Graph API no permite expandir `comments` con datos y con summary
-        // en la misma consulta del feed. Si el contador no cambió desde el último sondeo se reusan los guardados
-        // y no se gasta la llamada a Meta — así «Actualizar» solo trabaja donde hubo movimiento.
-        const totalComentarios = p.comments?.summary?.total_count ?? 0
-        let comentarios: FbComentario[] | null = null
-        // `filter=stream` trae también las respuestas (con su `parent`): sin él la API solo devuelve los
-        // comentarios de primer nivel y las contestaciones de la página nunca aparecerían en la bandeja.
-        // `fresco` (tras responder desde la app) fuerza el refetch aunque el contador no se haya movido aún.
-        if (totalComentarios > 0) {
-          const viejo = fresco ? null : await (await env.VIDEOS.get(`fb/comentarios/${pagina.id}/${p.id}.json`))?.json<FbPostComentarios>()
-          if (viejo?.total === totalComentarios) comentarios = viejo.comentarios
-        }
-        if (comentarios === null && totalComentarios > 0) {
-          try {
-            const c = await fbGraph<FbCommentsPage>(
-              `/${p.id}/comments?fields=id,message,created_time,is_hidden,from,parent{id}&filter=stream&limit=100`,
-              pagina.token
-            )
-            comentarios = (c.data ?? []).map((x) => ({
-              id: x.id,
-              de: x.from?.name ?? 'Alguien',
-              mensaje: x.message ?? '',
-              creado: x.created_time ? Date.parse(x.created_time) : ahora,
-              oculto: !!x.is_hidden,
-              mio: x.from?.id === pagina.id,
-              ...(x.parent?.id ? { padre: x.parent.id } : {})
-            }))
-          } catch (e) {
-            // Si los comentarios de un post fallan no se pisa lo guardado: se conserva lo anterior y se reporta.
-            errores.push(`${pagina.nombre} · ${p.id}: ${mensaje(e)}`)
-            return null
-          }
-        }
-        return { pagina, p, comentarios: comentarios ?? [], total: totalComentarios }
-      }))
-    } catch (e) {
-      // Una página que falla (permisos, rate limit de Meta) no frena el sondeo de las demás, pero el error se reporta.
-      errores.push(`${pagina.nombre}: ${mensaje(e)}`)
-      return [] as ({ pagina: (typeof fb.paginas)[number]; p: FbFeedPost; comentarios: FbComentario[]; total: number } | null)[]
-    }
-  }))
-  const guardados = porPagina.flat().filter((x): x is { pagina: (typeof fb.paginas)[number]; p: FbFeedPost; comentarios: FbComentario[]; total: number } => !!x)
-  await Promise.all(guardados.map(async ({ pagina, p, comentarios, total }) => {
-    const datos: FbPostComentarios = {
-      post: p.id,
-      pagina: pagina.id,
-      texto: (p.message ?? '').replace(/\s+/g, ' ').slice(0, 300),
-      cuando: p.created_time ? Date.parse(p.created_time) : ahora,
-      actualizado: ahora,
-      likes: p.likes?.summary?.total_count ?? 0,
-      shares: typeof p.shares === 'number' ? p.shares : (p.shares?.count ?? 0),
-      total,
-      comentarios
-    }
-    await env.VIDEOS.put(`fb/comentarios/${pagina.id}/${p.id}.json`, JSON.stringify(datos))
-    for (const c of comentarios) indice[c.id] = { p: pagina.id, m: p.id }
-  }))
+  const porPagina = await Promise.all(
+    paginas.map(async (pagina) => {
+      try {
+        const r = await fbGraph<{ data?: FbFeedPost[] }>(
+          `/${pagina.id}/feed?fields=id,message,created_time,likes.summary(true),shares,comments.summary(true)&limit=${SONDEO_POSTS}`,
+          pagina.token
+        )
+        return await Promise.all(
+          (r.data ?? []).map(async (p) => {
+            // Los comentarios se piden aparte: la Graph API no permite expandir `comments` con datos y con summary
+            // en la misma consulta del feed. Si el contador no cambió desde el último sondeo se reusan los guardados
+            // y no se gasta la llamada a Meta — así «Actualizar» solo trabaja donde hubo movimiento.
+            const totalComentarios = p.comments?.summary?.total_count ?? 0
+            let comentarios: FbComentario[] | null = null
+            // `filter=stream` trae también las respuestas (con su `parent`): sin él la API solo devuelve los
+            // comentarios de primer nivel y las contestaciones de la página nunca aparecerían en la bandeja.
+            // `fresco` (tras responder desde la app) fuerza el refetch aunque el contador no se haya movido aún.
+            if (totalComentarios > 0) {
+              const viejo = fresco
+                ? null
+                : await (await env.VIDEOS.get(`fb/comentarios/${pagina.id}/${p.id}.json`))?.json<FbPostComentarios>()
+              if (viejo?.total === totalComentarios) comentarios = viejo.comentarios
+            }
+            if (comentarios === null && totalComentarios > 0) {
+              try {
+                const c = await fbGraph<FbCommentsPage>(
+                  `/${p.id}/comments?fields=id,message,created_time,is_hidden,from,parent{id}&filter=stream&limit=100`,
+                  pagina.token
+                )
+                comentarios = (c.data ?? []).map((x) => ({
+                  id: x.id,
+                  de: x.from?.name ?? 'Alguien',
+                  mensaje: x.message ?? '',
+                  creado: x.created_time ? Date.parse(x.created_time) : ahora,
+                  oculto: !!x.is_hidden,
+                  mio: x.from?.id === pagina.id,
+                  ...(x.parent?.id ? { padre: x.parent.id } : {})
+                }))
+              } catch (e) {
+                // Si los comentarios de un post fallan no se pisa lo guardado: se conserva lo anterior y se reporta.
+                errores.push(`${pagina.nombre} · ${p.id}: ${mensaje(e)}`)
+                return null
+              }
+            }
+            return { pagina, p, comentarios: comentarios ?? [], total: totalComentarios }
+          })
+        )
+      } catch (e) {
+        // Una página que falla (permisos, rate limit de Meta) no frena el sondeo de las demás, pero el error se reporta.
+        errores.push(`${pagina.nombre}: ${mensaje(e)}`)
+        return [] as ({
+          pagina: (typeof fb.paginas)[number]
+          p: FbFeedPost
+          comentarios: FbComentario[]
+          total: number
+        } | null)[]
+      }
+    })
+  )
+  const guardados = porPagina
+    .flat()
+    .filter(
+      (x): x is { pagina: (typeof fb.paginas)[number]; p: FbFeedPost; comentarios: FbComentario[]; total: number } =>
+        !!x
+    )
+  await Promise.all(
+    guardados.map(async ({ pagina, p, comentarios, total }) => {
+      const datos: FbPostComentarios = {
+        post: p.id,
+        pagina: pagina.id,
+        texto: (p.message ?? '').replace(/\s+/g, ' ').slice(0, 300),
+        cuando: p.created_time ? Date.parse(p.created_time) : ahora,
+        actualizado: ahora,
+        likes: p.likes?.summary?.total_count ?? 0,
+        shares: typeof p.shares === 'number' ? p.shares : (p.shares?.count ?? 0),
+        total,
+        comentarios
+      }
+      await env.VIDEOS.put(`fb/comentarios/${pagina.id}/${p.id}.json`, JSON.stringify(datos))
+      for (const c of comentarios) indice[c.id] = { p: pagina.id, m: p.id }
+    })
+  )
   // Las fotos publicadas antes de guardar el id del post conservaban el de la foto (sin `pagina_` delante): si el
   // feed trae un post con el mismo texto y página, se les corrige `media` para que comentarios y contadores hagan match.
   const norm = (s: string) => s.replace(/\s+/g, ' ').trim()
@@ -781,7 +924,13 @@ async function sondearComentarios(env: Env, forzar = false, soloPagina?: string,
     if (!textoFeed) continue
     const candidato = hechas.find((o) => {
       const m = o.customMetadata ?? {}
-      return m.pagina === pagina.id && m.estado === 'publicado' && typeof m.media === 'string' && !m.media.includes('_') && norm(m.texto ?? '').slice(0, 50) === textoFeed
+      return (
+        m.pagina === pagina.id &&
+        m.estado === 'publicado' &&
+        typeof m.media === 'string' &&
+        !m.media.includes('_') &&
+        norm(m.texto ?? '').slice(0, 50) === textoFeed
+      )
     })
     if (!candidato) continue
     const post = await (await env.VIDEOS.get(candidato.key))?.json<FbPost>()
@@ -794,7 +943,13 @@ async function sondearComentarios(env: Env, forzar = false, soloPagina?: string,
 }
 
 /** Marca un comentario en su JSON guardado (oculto o borrado) sin esperar al próximo sondeo. */
-async function marcarComentario(env: Env, pagina: string, post: string, cid: string, cambio: { oculto?: boolean; borrado?: boolean }) {
+async function marcarComentario(
+  env: Env,
+  pagina: string,
+  post: string,
+  cid: string,
+  cambio: { oculto?: boolean; borrado?: boolean }
+) {
   const objeto = await env.VIDEOS.get(`fb/comentarios/${pagina}/${post}.json`)
   const datos = await objeto?.json<FbPostComentarios>()
   if (!datos) return
@@ -807,7 +962,12 @@ async function marcarComentario(env: Env, pagina: string, post: string, cid: str
   await env.VIDEOS.put(`fb/comentarios/${pagina}/${post}.json`, JSON.stringify(datos))
 }
 
-async function fbGraph<T = unknown>(ruta: string, token: string, datos?: Record<string, string> | FormData, metodo?: string): Promise<T> {
+async function fbGraph<T = unknown>(
+  ruta: string,
+  token: string,
+  datos?: Record<string, string> | FormData,
+  metodo?: string
+): Promise<T> {
   const res = await fetch(`${FB_API}${ruta}`, {
     method: metodo ?? (datos ? 'POST' : 'GET'),
     headers: { authorization: `Bearer ${token}` },
@@ -815,7 +975,9 @@ async function fbGraph<T = unknown>(ruta: string, token: string, datos?: Record<
   }).catch((e) => {
     throw new Pasajero(`No llegué a Facebook: ${mensaje(e)}`)
   })
-  const json = await res.json<{ error?: { message?: string; is_transient?: boolean } }>().catch(() => ({ error: undefined }))
+  const json = await res
+    .json<{ error?: { message?: string; is_transient?: boolean } }>()
+    .catch(() => ({ error: undefined }))
   if (res.ok && !json.error) return json as T
   const texto = `Facebook: ${json.error?.message ?? `respondió ${res.status}`}`
   throw res.status >= 500 || json.error?.is_transient ? new Pasajero(texto) : new Error(texto)

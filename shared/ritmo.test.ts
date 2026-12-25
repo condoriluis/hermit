@@ -7,9 +7,16 @@ const cinco: Ritmo = { porDia: 5, cadaDias: 1, inicio: '2026-10-01', desde: '12:
 const manana = new Date('2026-10-27T09:00').getTime()
 
 test('llena el día por orden y no deja un hueco vacío por delante', () => {
-  assert.deepEqual(huecos(cinco, 3, ['2026-10-27 13:00'], manana), ['2026-10-27 12:00', '2026-10-27 14:00', '2026-10-27 15:00'])
+  assert.deepEqual(huecos(cinco, 3, ['2026-10-27 13:00'], manana), [
+    '2026-10-27 12:00',
+    '2026-10-27 14:00',
+    '2026-10-27 15:00'
+  ])
   // Lo que ya pasó de hoy no cuenta como hueco.
-  assert.deepEqual(huecos(cinco, 2, [], new Date('2026-10-27T15:30').getTime()), ['2026-10-27 16:00', '2026-10-28 12:00'])
+  assert.deepEqual(huecos(cinco, 2, [], new Date('2026-10-27T15:30').getTime()), [
+    '2026-10-27 16:00',
+    '2026-10-28 12:00'
+  ])
 })
 
 test('cada cuántos días cuenta desde el inicio', () => {
@@ -33,6 +40,9 @@ test('lo que se guarda se revisa', () => {
   assert.throws(() => validarRitmo({ ...cinco, desde: '25:00' }, cinco), /hora/)
   // Sin `inicio`, se queda el de antes si no cambian los días.
   assert.equal(validarRitmo({ ...cinco, inicio: undefined, porDia: 2 }, cinco).inicio, '2026-10-01')
-  assert.equal(resumenRitmo(validarRitmo({ ...cinco, porDia: 2, cadaDias: 3, cadaMin: 360 }, cinco)), '2 cada 3 días, de 12:00 a 18:00')
+  assert.equal(
+    resumenRitmo(validarRitmo({ ...cinco, porDia: 2, cadaDias: 3, cadaMin: 360 }, cinco)),
+    '2 cada 3 días, de 12:00 a 18:00'
+  )
   assert.equal(resumenRitmo({ ...cinco, porDia: 1 }), '1 al día, a las 12:00')
 })
