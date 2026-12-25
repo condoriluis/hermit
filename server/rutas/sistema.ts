@@ -5,13 +5,15 @@
  * (`server/rutas/agentes.ts`), las cards, los hilos y los adjuntos, y el orden no cambia.
  */
 import { z } from 'zod'
-import { mensaje } from '../../shared/errores.ts'
+import { errorDe } from '../../shared/errores.ts'
+import { IDIOMAS, idioma } from '../../shared/idioma.ts'
 import { proveedorDe } from '../../shared/providers.ts'
 import { raicesAbrir, revelar } from '../abrir.ts'
 import { rutaAgente } from '../agentes.ts'
 import { llaveDelCreador } from '../comunidad.ts'
 import { dictado, dictadoAdmin } from '../dictado.ts'
 import { cuerpo as body, json as send } from '../http.ts'
+import { cambiarIdioma } from '../idioma.ts'
 import { guardarMeta, guardarYoutube, opciones } from '../opciones.ts'
 import { esCreador } from '../permisos.ts'
 import { instalar, requisitos } from '../requisitos.ts'
@@ -41,7 +43,8 @@ export function rutasSistemaEstado(c: Contexto): Ruta[] {
           app: c.APP,
           version: c.VERSION,
           avances: c.avance?.todos() ?? {},
-          creador: esCreador()
+          creador: esCreador(),
+          idioma: idioma()
         })
         return true
       }
@@ -76,7 +79,7 @@ export function rutasSistemaTrabajo(c: Contexto): Ruta[] {
           c.olvidarCards()
           send(res, 200, estado)
         } catch (e) {
-          send(res, 400, { error: mensaje(e) })
+          send(res, 400, errorDe(e))
         }
         return true
       }
@@ -94,7 +97,10 @@ export function rutasSistemaTrabajo(c: Contexto): Ruta[] {
   ]
 }
 
-/** El dictado y Opciones. */
+/** El idioma nuevo (`OpcionesIdioma.tsx`). */
+export const CuerpoIdioma = z.object({ idioma: z.enum(IDIOMAS) })
+
+/** El dictado, Opciones y el idioma. */
 export function rutasSistemaOpciones(c: Contexto): Ruta[] {
   return [
     // El dictado (`server/dictado.ts`): si puedes dictar, y para el creador, Opciones → Dictado (`/api/admin/dictado`).
@@ -117,6 +123,28 @@ export function rutasSistemaOpciones(c: Contexto): Ruta[] {
       ruta: '/api/opciones',
       manejador: ({ res }) => {
         send(res, 200, opciones())
+        return true
+      }
+    },
+    {
+      nombre: 'sistema.idioma',
+      metodo: 'GET',
+      ruta: '/api/idioma',
+      manejador: ({ res }) => {
+        send(res, 200, { idioma: idioma() })
+        return true
+      }
+    },
+    // Guardado antes de avisar: lo que cada ventana vuelve a pedir ya sale en el nuevo.
+    {
+      nombre: 'sistema.cambiar-idioma',
+      metodo: 'POST',
+      ruta: '/api/idioma',
+      manejador: async ({ req, res }) => {
+        const { idioma } = await body(req, CuerpoIdioma)
+        cambiarIdioma(c.APP, idioma)
+        c.broadcast({ type: 'idioma', idioma })
+        send(res, 200, { idioma })
         return true
       }
     }
@@ -143,7 +171,7 @@ export function rutasSistemaLlaves(): Ruta[] {
             await { youtube: guardarYoutube, meta: guardarMeta }[op[0] as 'youtube' | 'meta'](llave?.trim() || null)
           )
         } catch (error) {
-          send(res, 400, { error: mensaje(error) })
+          send(res, 400, errorDe(error))
         }
         return true
       }

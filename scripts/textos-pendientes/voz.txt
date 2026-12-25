@@ -1,0 +1,6 @@
+server/voz/apis.ts
+server/voz/index.ts
+server/voz/muestras.ts
+shared/voz.ts
+web/src/ElegirVoz.tsx
+web/src/Voz.tsx

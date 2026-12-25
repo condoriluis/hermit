@@ -1,0 +1,12 @@
+server/comunidad.ts
+server/redactar.ts
+web/src/Comunidad.tsx
+web/src/ComunidadAbierta.tsx
+web/src/ComunidadAvisos.tsx
+web/src/ComunidadBase.tsx
+web/src/ComunidadComentarios.tsx
+web/src/ComunidadPerfil.tsx
+web/src/ComunidadReportar.tsx
+web/src/ComunidadTarjetas.tsx
+web/src/ComunidadVotar.tsx
+web/src/Escribir.tsx

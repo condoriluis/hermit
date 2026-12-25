@@ -4,6 +4,7 @@ import { dirname, join, parse, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { EstadoTrabajo } from '../shared/types.ts'
 import { guardar } from './disco.ts'
+import { falla } from './http.ts'
 import { VENTA } from '../shared/venta.ts'
 
 /** Este repo, cuando Hermit corre desde aquí. */
@@ -73,10 +74,10 @@ export function cambiarTrabajo(app: string, entrada: string | null): EstadoTraba
   }
 
   if (nueva) {
-    if (parse(nueva).root === nueva) throw new Error('Elige una carpeta, no la raíz del disco.')
-    if (resolve(nueva) === resolve(REPO)) throw new Error('Esa carpeta es el repo de Hermit. Elige otra.')
+    if (parse(nueva).root === nueva) throw falla(400, 'espacio', 'raizDelDisco')
+    if (resolve(nueva) === resolve(REPO)) throw falla(400, 'espacio', 'elRepo')
     mkdirSync(nueva, { recursive: true })
-    if (!statSync(nueva).isDirectory()) throw new Error(`${nueva} no es una carpeta.`)
+    if (!statSync(nueva).isDirectory()) throw falla(400, 'espacio', 'noEsCarpeta', nueva)
   }
 
   raizElegida = nueva

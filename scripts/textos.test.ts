@@ -1,0 +1,224 @@
+/**
+ * La guardia de los idiomas: ningún texto que lee la persona se escribe en el código, va en el diccionario de su área.
+ * Lee cada archivo como árbol, con el analizador de Vite, y mira dónde está el texto, no en qué idioma: uno en inglés
+ * también falla. Lo que mira:
+ * - en una pantalla, el texto entre etiquetas, el que sale de `{…}` y los atributos que se ven (`ATRIBUTOS`);
+ * - en la web, `shared/` y Electron, las propiedades que son un rótulo (`ROTULOS`);
+ * - en todas partes, `new Error('…')` y sus parientes, y `{ error: '…' }`.
+ * No ve lo que pasa por una variable o por una función: para eso están la revisión y el español alargado.
+ *
+ * Lo que aún no se traduce está en `scripts/textos-pendientes/<area>.txt`, un archivo por renglón. Guía:
+ * `docs/agents/idiomas.md`.
+ */
+import assert from 'node:assert/strict'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { parseSync } from 'vite'
+import { textos } from '../server/textos/index.ts'
+import { CLAVES_TURNO } from '../shared/errores.ts'
+
+const RAIZ = join(import.meta.dirname, '..')
+const PENDIENTES = join(RAIZ, 'scripts', 'textos-pendientes')
+const CARPETAS = ['web/src', 'server', 'shared', 'electron', 'licencias/src', 'nube/src']
+
+const ATRIBUTOS = new Set(
+  'title placeholder alt label aria-label aria-description aria-placeholder aria-roledescription aria-valuetext data-tip accion action cuando cuenta detalle etiqueta nombre nota ocupado para texto tipo titulo'.split(
+    ' '
+  )
+)
+const ROTULOS = new Set(
+  'label title titulo nombre texto descripcion ayuda nota placeholder detalle cuerpo si no message detail'.split(' ')
+)
+
+/**
+ * Lo que se escribe igual en los dos idiomas: nombres propios, unidades y teclas. Lo que use un área sola no entra aquí:
+ * lleva su `texto-fijo: nombre propio`.
+ */
+const NOMBRES = new Set(
+  `Hermit Claude Code Codex ChatGPT OpenAI OpenCode Anthropic DeepSeek Grok Antigravity Gemini Cursor Muse Pi Devin
+  Google Flow Vids Studio AI Edge Chrome Windows Mac macOS Linux Meta Facebook Instagram TikTok YouTube Shorts Reels
+  Cloudflare PayPal Deepgram ElevenLabs Fish Audio Python FFmpeg Whisper Parakeet Remotion NVIDIA GitHub Reddit API
+  GB MB KB px fps kbps Hz kHz dB ms s min h x K USD MP4 MP3 WAV PNG JPG WebP GIF PDF HTML GLB SRT
+  Ctrl Alt Shift Enter Esc Tab`.split(/\s+/)
+)
+
+/** Lo que solo lee el agente: se queda en español (plan de la Spec 13, #12). */
+const SOLO_AGENTE = new Set(['shared/recortes-acciones.ts', 'server/instrucciones.ts'])
+
+type Nodo = { type: string; start: number; [k: string]: unknown }
+type Hallazgo = { linea: number; texto: string }
+
+const esNombre = (texto: string) =>
+  (texto.match(/[\p{L}\p{N}]+/gu) ?? []).every((p) => /^\d+$/.test(p) || NOMBRES.has(p))
+
+/** Los textos escritos a mano en un archivo, sin los que llevan `texto-fijo: <por qué>` en el renglón de encima. */
+function escritos(ruta: string, codigo: string): Hallazgo[] {
+  const { program, errors } = parseSync(ruta, codigo)
+  assert.deepEqual(
+    errors.map((e) => e.message),
+    [],
+    ruta
+  )
+  const hallazgos: Hallazgo[] = []
+  const renglones = codigo.split('\n')
+  const lineaDe = (pos: number) => codigo.slice(0, pos).split('\n').length
+  /** Si encima de ese renglón, en su comentario, dice por qué se queda. */
+  const fijo = (linea: number) => {
+    for (let i = linea - 2; i >= 0 && /^\s*(\/\/|\/?\*|\{\/\*)/.test(renglones[i]); i--)
+      if (/texto-fijo: *[^\s*]/.test(renglones[i])) return true
+    return false
+  }
+  const anotar = (texto: string, nodo: Nodo, dueños: Nodo[]) => {
+    if (!/\p{L}/u.test(texto) || esNombre(texto)) return
+    const lineas = [nodo, ...dueños].map((n) => lineaDe(n.start))
+    // Un texto entre etiquetas empieza en el salto de renglón de antes: cuenta donde se ve la primera letra.
+    if (nodo.type === 'JSXText') lineas[0] = lineaDe(nodo.start + texto.search(/\S/))
+    if (!lineas.some(fijo)) hallazgos.push({ linea: lineas[0], texto: texto.replace(/\s+/g, ' ').trim() })
+  }
+
+  /** Lo que una expresión puede dejar a la vista: no lo que solo compara o pasa a una función. */
+  const aLaVista = (e: Nodo | null | undefined, dueños: Nodo[]): void => {
+    if (!e) return
+    const ver = (...claves: string[]) => {
+      for (const k of claves) aLaVista(e[k] as Nodo, dueños)
+    }
+    if (e.type === 'Literal' && typeof e.value === 'string') anotar(e.value, e, dueños)
+    else if (e.type === 'TemplateLiteral') {
+      const texto = (e.quasis as { value: { cooked: string } }[]).map((q) => q.value.cooked).join('…')
+      if (/\p{L}/u.test(texto) && !esNombre(texto)) anotar(texto, e, dueños)
+      else for (const x of e.expressions as Nodo[]) aLaVista(x, dueños)
+    } else if (e.type === 'ConditionalExpression') ver('consequent', 'alternate')
+    else if (e.type === 'LogicalExpression') ver(...(e.operator === '&&' ? ['right'] : ['left', 'right']))
+    else if (e.type === 'BinaryExpression' && e.operator === '+') ver('left', 'right')
+    else if (e.type === 'ParenthesizedExpression' || /^TS\w+Expression$/.test(e.type)) ver('expression')
+  }
+
+  const rotulos = /^(web|shared|electron)\//.test(ruta)
+  /** `frase`: la instrucción donde está, que también puede llevar el comentario. */
+  const andar = (x: unknown, frase: Nodo[]): void => {
+    if (Array.isArray(x)) return x.forEach((y) => andar(y, frase))
+    if (!x || typeof x !== 'object') return
+    const n = x as Nodo
+    if (/^(Variable|Expression|Throw|Return|Property)\w*(Declaration|Statement|Definition)$/.test(n.type)) frase = [n]
+    if (n.type === 'JSXText') anotar(n.value as string, n, [])
+    else if (n.type === 'JSXElement' || n.type === 'JSXFragment') {
+      for (const h of n.children as Nodo[]) if (h.type === 'JSXExpressionContainer') aLaVista(h.expression as Nodo, [h])
+    } else if (n.type === 'JSXAttribute' && ATRIBUTOS.has((n.name as { name: string }).name)) {
+      const v = n.value as Nodo | null
+      aLaVista(v?.type === 'JSXExpressionContainer' ? (v.expression as Nodo) : v, [n])
+    } else if (n.type === 'NewExpression' && /^(Error|Fallo)|Error$/.test((n.callee as { name?: string }).name ?? '')) {
+      for (const a of n.arguments as Nodo[]) aLaVista(a, [n, ...frase])
+    } else if (n.type === 'Property') {
+      const k = n.key as { name?: string; value?: string }
+      const clave = k.name ?? k.value ?? ''
+      if (clave === 'error' || (rotulos && ROTULOS.has(clave))) aLaVista(n.value as Nodo, [n, ...frase])
+    }
+    for (const k in n) if (typeof n[k] === 'object') andar(n[k], frase)
+  }
+  andar(program, [])
+  return hallazgos
+}
+
+/** Los archivos que lee la guardia, por su ruta desde la raíz y con `/`. */
+const archivos = CARPETAS.flatMap((carpeta) =>
+  readdirSync(join(RAIZ, carpeta), { recursive: true, encoding: 'utf8' }).map(
+    (f) => `${carpeta}/${f.replaceAll('\\', '/')}`
+  )
+).filter(
+  (f) =>
+    /\.(ts|tsx|jsx)$/.test(f) &&
+    !/\.(test|d)\.ts$|-de-prueba\.ts$|\/textos\/|\/textos\.ts$/.test(f) &&
+    !SOLO_AGENTE.has(f)
+)
+const listas = readdirSync(PENDIENTES).map((lista) => ({
+  lista,
+  suyos: readFileSync(join(PENDIENTES, lista), 'utf8')
+    .split(/\r?\n/)
+    .filter((l) => l && !l.startsWith('#'))
+}))
+
+test('ningún texto que lee la persona está escrito en el código', () => {
+  const pendientes = new Set(listas.flatMap((l) => l.suyos))
+  const mal = archivos
+    .filter((f) => !pendientes.has(f))
+    .flatMap((f) => escritos(f, readFileSync(join(RAIZ, f), 'utf8')).map((h) => `${f}:${h.linea}  «${h.texto}»`))
+  assert.ok(
+    !mal.length,
+    `${mal.length} textos escritos en el código:\n\n${mal.join('\n')}\n
+Pásalos a es.ts y en.ts de su área (<carpeta>/textos/<area>/) y léelos con useTextos, textos o falla.
+Si es para el agente o un nombre propio, pon en el renglón de encima: // texto-fijo: <por qué>
+Ejemplos: docs/agents/idiomas.md`
+  )
+})
+
+test('las listas de pendientes solo nombran archivos que existen, cada uno en una', () => {
+  const vistos = new Map<string, string>()
+  for (const { lista, suyos } of listas)
+    for (const f of suyos) {
+      assert.ok(existsSync(join(RAIZ, f)), `scripts/textos-pendientes/${lista} nombra ${f}, que ya no está: quítalo`)
+      assert.equal(vistos.get(f), undefined, `${f} está en ${lista} y en ${vistos.get(f)}`)
+      vistos.set(f, lista)
+    }
+})
+
+/** Las marcas (`<b>`, `<nombre/>`) de cada texto de un diccionario, por su clave: `grupos.python.nombre` → `<b>`. */
+function marcas(ruta: string, idioma: 'es' | 'en') {
+  const codigo = readFileSync(join(RAIZ, ruta), 'utf8')
+  const salida = new Map<string, string>()
+  const andar = (o: Nodo, sitio: string) => {
+    for (const p of o.properties as (Nodo & { key: { name?: string; value?: string }; value: Nodo; end: number })[]) {
+      const clave = `${sitio}${p.key.name ?? p.key.value}`
+      if (p.value.type === 'ObjectExpression') andar(p.value, `${clave}.`)
+      else salida.set(clave, [...new Set(codigo.slice(p.start, p.end).match(/<\/?\w+\/?>/g))].sort().join(' '))
+    }
+  }
+  const visitar = (x: unknown): void => {
+    if (Array.isArray(x)) return x.forEach(visitar)
+    if (!x || typeof x !== 'object') return
+    const n = x as Nodo
+    if (n.type === 'VariableDeclarator' && (n.id as { name?: string }).name === idioma) andar(n.init as Nodo, '')
+    else for (const k in n) if (typeof n[k] === 'object') visitar(n[k])
+  }
+  visitar(parseSync(ruta, codigo).program)
+  return salida
+}
+
+test('cada texto lleva las mismas marcas en los dos idiomas', () => {
+  const pares = ['web/src', 'server', 'shared'].flatMap((c) =>
+    readdirSync(join(RAIZ, c, 'textos'), { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => [`${c}/textos/${d.name}/es.ts`, `${c}/textos/${d.name}/en.ts`])
+  )
+  pares.push(['electron/textos.ts', 'electron/textos.ts'])
+  for (const [es, en] of pares) {
+    const suyas = marcas(en, 'en')
+    for (const [clave, m] of marcas(es, 'es')) assert.equal(suyas.get(clave), m, `${en}: las marcas de «${clave}»`)
+  }
+})
+
+test('las claves que explica el chat existen en cuanto su área está traducida', () => {
+  for (const clave of Object.values(CLAVES_TURNO)) {
+    const [area, suya] = clave.split('.') as ['chat' | 'agentes', string]
+    if (existsSync(join(PENDIENTES, `${area}.txt`))) continue
+    assert.ok(suya in textos(area), `falta «${suya}» en server/textos/${area}/ (CLAVES_TURNO, shared/errores.ts)`)
+  }
+})
+
+test('la guardia ve un texto escrito a mano, y lo deja con su `texto-fijo`', () => {
+  const ve = (codigo: string, ruta = 'web/src/Prueba.tsx') => escritos(ruta, codigo).map((h) => h.texto)
+  const jsx = (dentro: string) => `export const X = () => (\n  <div>\n${dentro}\n  </div>\n)`
+
+  assert.deepEqual(ve(jsx('    <b>Guardar</b>')), ['Guardar'])
+  assert.deepEqual(ve(jsx('    <b>Save</b>')), ['Save'], 'en cualquier idioma')
+  assert.deepEqual(ve(jsx('    {/* texto-fijo: nombre propio */}\n    <b>Guardar</b>')), [])
+  assert.deepEqual(ve(jsx('    {/* texto-fijo: */}\n    <b>Guardar</b>')), ['Guardar'], 'sin decir por qué, no vale')
+  assert.deepEqual(ve(jsx("    {va ? 'Guardando…' : 'Guardar'}")), ['Guardando…', 'Guardar'])
+  assert.deepEqual(ve(jsx("    {estado === 'listo' && ver('listo')}")), [], 'lo que se compara o se pasa no se ve')
+  assert.deepEqual(ve(jsx('    <input placeholder={`Busca en ${x}`} className="campo ancho" />')), ['Busca en …'])
+  assert.deepEqual(ve(jsx('    <b>Hermit · {n} GB</b>')), [], 'nombres propios y unidades')
+  assert.deepEqual(ve("export const T = [{ id: 'voz', nombre: 'Voz' }]"), ['Voz'])
+  assert.deepEqual(ve("throw new Error('Se rompió')", 'server/x.ts'), ['Se rompió'])
+  assert.deepEqual(ve("// texto-fijo: lo lee el agente\nthrow new Error('Se rompió')", 'server/x.ts'), [])
+  assert.deepEqual(ve("json(res, 400, { error: 'Falta el video.' })", 'server/x.ts'), ['Falta el video.'])
+})

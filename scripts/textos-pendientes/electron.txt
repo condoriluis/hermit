@@ -1,0 +1,9 @@
+electron/barra.ts
+electron/cierre.ts
+electron/clic-derecho.ts
+electron/google.ts
+electron/main.ts
+electron/relevo.ts
+electron/remitente.ts
+web/src/Navegador.tsx
+web/src/navegador-medidas.ts

@@ -1,0 +1,12 @@
+web/src/EditorPortada.tsx
+web/src/ExportarClips.tsx
+web/src/LineaDeTiempo.tsx
+web/src/ListaMusica.tsx
+web/src/Musica.tsx
+web/src/MusicaSelector.tsx
+web/src/PanelMedios.tsx
+web/src/PistaVoz.tsx
+web/src/PortadaClip.tsx
+web/src/RecortesClip.tsx
+web/src/SelectorDeVideo.tsx
+web/src/recortes-datos.ts

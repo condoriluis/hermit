@@ -1,3 +1,5 @@
+import type { Dicho } from '../errores.ts'
+
 /** Un modelo del catálogo de Claude Code o Codex. Los ids de Codex llevan `codex:`. */
 export interface Model {
   id: string
@@ -17,7 +19,7 @@ export interface VersionClaude {
  * `GET /api/agentes/al-dia`: los agentes ya bajados que tienen versión nueva (`de` → `a`), mientras se ponen al día, en
  * cuál va (`actualizando`), y lo que falló la última vez. Lo enseña «Actualizar los agentes», arriba del hilo nuevo.
  */
-export interface AgentesAlDia {
+export interface AgentesAlDia extends Dicho {
   nuevos: { id: string; nombre: string; de: string; a: string; pesa: string }[]
   actualizando?: string
   error?: string
@@ -27,7 +29,7 @@ export interface AgentesAlDia {
  * `GET /api/agentes`: si el programa de un agente ya se bajó (`server/agentes.ts`). Se baja la primera vez que alguien
  * lo elige; `pesa` lo dice antes.
  */
-export interface EstadoAgente {
+export interface EstadoAgente extends Dicho {
   nombre: string
   instalado: boolean
   instalando: boolean
@@ -39,7 +41,7 @@ export interface EstadoAgente {
  * `GET /api/claude/cuenta`: con qué cuenta trabaja Claude Code en esta computadora. `conectando` es el inicio de sesión en
  * curso, con el enlace de respaldo por si el navegador no se abrió; `error`, por qué falló el último.
  */
-export interface CuentaClaude {
+export interface CuentaClaude extends Dicho {
   conectada: boolean
   /** El correo de la cuenta, o de dónde sale la llave de API. */
   quien?: string

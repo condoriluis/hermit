@@ -1,4 +1,5 @@
 import type { Etapa, Fase } from './cards.ts'
+import type { Dicho } from '../errores.ts'
 
 /** Una pista de la biblioteca de música (`GET /api/musica`): `archivo` es su ruta absoluta, para que el agente la use. */
 export interface PistaMusica {
@@ -42,7 +43,7 @@ export interface Avance {
    * `pausa`). `renders`: los videos renderizados de la fase Video, del más avanzado al primero.
    */
   monitor?: {
-    motor?: { url: string; v: number; armando: boolean; error?: string; edicion: number }
+    motor?: Dicho & { url: string; v: number; armando: boolean; error?: string; edicion: number }
     vivo?: { url: string; t: number }
     renders: Render[]
   }

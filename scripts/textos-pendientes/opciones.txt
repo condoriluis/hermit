@@ -1,0 +1,15 @@
+server/abrir.ts
+server/almacenamiento.ts
+server/opciones.ts
+server/radar/index.ts
+server/radar/leer.ts
+server/radar/probar.ts
+server/radar/proponer.ts
+server/radar/rastrear.ts
+server/requisitos.ts
+web/src/Equipo.tsx
+web/src/Licencia.tsx
+web/src/Opciones.tsx
+web/src/OpcionesAvisos.tsx
+web/src/OpcionesRequisitos.tsx
+web/src/RadarOpciones.tsx

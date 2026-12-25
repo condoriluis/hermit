@@ -9,34 +9,53 @@
  * Lo que pasa del tope es `ErrorHttp(413)`, con el texto de siempre o el `aviso` que pide la ruta; un JSON mal escrito
  * o con otra forma, `ErrorHttp(400)`. La ruta no los atrapa: `responderError`, en `server/index.ts`, los contesta con
  * su estado, y cualquier otro error sigue en 500.
+ *
+ * Un error que lee la persona se lanza con `falla(409, 'espacio', 'ocupado')`: sale en el idioma de la app y con su `clave`.
  */
 import { createWriteStream, rmSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
-import { mensaje } from '../shared/errores.ts'
+import { type Dicho, ErrorConClave, errorDe } from '../shared/errores.ts'
+import { idioma } from '../shared/idioma.ts'
+import type { Clave, Datos } from '../shared/textos/diccionarios.ts'
+import { type Areas, dicho, textos } from './textos/index.ts'
 
 /** El tope de un cuerpo JSON cuando la ruta no pide otro. */
 export const MAX_JSON = 1024 * 1024
 
 /** Un error que se contesta con su estado HTTP en vez de 500. */
-export class ErrorHttp extends Error {
+export class ErrorHttp extends ErrorConClave {
   readonly status: number
-  constructor(status: number, texto: string) {
-    super(texto)
+  constructor(status: number, texto: string, dicho?: Dicho) {
+    super(texto, dicho)
     this.name = 'ErrorHttp'
     this.status = status
   }
 }
 
-/** Contesta el error de una ruta: `ErrorHttp` con su estado, lo demás con 500. Siempre `{ error }`. */
-export function responderError(res: ServerResponse, error: unknown): true {
-  const status = error instanceof ErrorHttp ? error.status : 500
-  return json(res, status, { error: mensaje(error) })
+/**
+ * El error de un área (`server/textos/<area>/`), con los datos que pide su frase: `throw falla(409, 'espacio', 'ocupado')`.
+ * Un área, una clave o un dato que no son los suyos no pasan `npm run typecheck`.
+ */
+export function falla<A extends keyof Areas, C extends Clave<Areas[A]['es']>>(
+  status: number,
+  area: A,
+  clave: C,
+  ...datos: Datos<Areas[A]['es'][C]>
+): ErrorHttp {
+  const { texto, ...suyo } = dicho(area, clave, ...datos)
+  return new ErrorHttp(status, texto, suyo)
 }
 
-/** Los mensajes de zod en español, salvo los que el esquema ya trae escritos. */
-const EN_ESPANOL = z.locales.es().localeError
+/** Contesta el error de una ruta: `ErrorHttp` con su estado, lo demás con 500. `{ error }`, con `clave` y `datos` si los trae. */
+export function responderError(res: ServerResponse, error: unknown): true {
+  const status = error instanceof ErrorHttp ? error.status : 500
+  return json(res, status, errorDe(error))
+}
+
+/** Los mensajes de zod, salvo los que el esquema ya trae: esos van como función (`{ error: () => textos(…).x }`). */
+const DE_ZOD = { es: z.locales.es().localeError, en: z.locales.en().localeError }
 
 const UNIDADES = [
   ['GB', 1024 ** 3],
@@ -54,7 +73,7 @@ function legible(max: number): string {
 type Tope = { max: number; aviso?: string }
 
 const demasiadoGrande = ({ max, aviso }: Tope) =>
-  new ErrorHttp(413, aviso ?? `Es demasiado grande: el límite es de ${legible(max)}.`)
+  aviso ? new ErrorHttp(413, aviso) : falla(413, 'base', 'demasiadoGrande', legible(max))
 
 /**
  * Los trozos del cuerpo, contados al llegar. Si pasan del tope, o lo anuncia `content-length`, corta con 413. Al cortar
@@ -110,12 +129,12 @@ export async function cuerpo<E extends z.ZodType>(
   try {
     datos = texto ? JSON.parse(texto) : {}
   } catch {
-    throw new ErrorHttp(400, 'JSON inválido')
+    throw falla(400, 'base', 'jsonInvalido')
   }
-  const leido = esquema.safeParse(datos, { error: EN_ESPANOL })
+  const leido = esquema.safeParse(datos, { error: idioma() === 'en' ? DE_ZOD.en : DE_ZOD.es })
   if (leido.success) return leido.data
   const [fallo] = leido.error.issues
-  throw new ErrorHttp(400, `${fallo.path.join('.') || 'cuerpo'}: ${fallo.message}`)
+  throw new ErrorHttp(400, `${fallo.path.join('.') || textos('base').cuerpo}: ${fallo.message}`)
 }
 
 /** Si la petición trae un cuerpo que todavía está llegando. */

@@ -1,0 +1,13 @@
+server/youtube-catalogo.ts
+server/youtube-modelo.ts
+server/youtube-publicacion.ts
+server/youtube-recomendar.ts
+server/youtube-redactor.ts
+server/youtube-referencias.ts
+server/youtube-subida.ts
+server/youtube.ts
+web/src/Youtube.tsx
+web/src/YoutubeCalendario.tsx
+web/src/YoutubeEliminar.tsx
+web/src/YoutubeProgramar.tsx
+web/src/YoutubeRecomendaciones.tsx

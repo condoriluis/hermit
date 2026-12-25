@@ -23,8 +23,10 @@ import { Grupo } from './OpcionesBase'
 import { Agentes, CuentaAgente, CuentaCodex, CuentaOpenCode, OTROS_AGENTES } from './OpcionesCuentas'
 import { useRequisitos, Herramientas } from './OpcionesRequisitos'
 import { Avisos } from './OpcionesAvisos'
+import { OpcionesIdioma } from './OpcionesIdioma'
+import { useTextos } from './idioma'
 import './Opciones.css'
-import { IDIOMA } from '../../shared/idioma'
+import { IDIOMA, SE_ELIGE } from '../../shared/idioma'
 
 export {
   CuentaClaude,
@@ -82,6 +84,7 @@ type Seccion =
   | 'musica'
   | 'radar'
   | 'avisos'
+  | 'idioma'
   | 'equipo'
   | 'herramientas'
   | 'apoyo'
@@ -102,6 +105,7 @@ function Ajustes({
   onIniciando(si: boolean, hilo?: string): void
   seccion?: string
 }) {
+  const t = useTextos('base')
   const req = useRequisitos(true)
   // Uno para Voz y Google Flow: la cuenta de la voz también genera en Flow, y quitarla en uno la quita en el otro.
   const voz = useVoz()
@@ -116,6 +120,7 @@ function Ajustes({
     ...(!VENTA || creador ? [{ id: 'dictado' as const, nombre: 'Dictado', icono: 'microfono' as const }] : []),
     { id: 'radar', nombre: 'Radar', icono: 'radar' },
     { id: 'avisos', nombre: 'Avisos', icono: 'campana' },
+    ...(SE_ELIGE ? [{ id: 'idioma' as const, nombre: t.idioma, icono: 'globo' as const }] : []),
     { id: 'equipo', nombre: 'Equipo', icono: 'personas' },
     { id: 'herramientas', nombre: 'Herramientas', icono: 'ajustes' },
     ...(VENTA ? [{ id: 'apoyo' as const, nombre: 'Apoyo', icono: 'estrella' as const }] : []),
@@ -245,6 +250,7 @@ function Ajustes({
                 <Avisos />
               </Grupo>
             )}
+            {seccion === 'idioma' && SE_ELIGE && <OpcionesIdioma />}
             {seccion === 'equipo' && (
               <>
                 <TuEquipo />

@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState
 import { mensaje } from '../../shared/errores.ts'
 import { CANAL_CARD, IDEAS_CARD } from '../../shared/ideas' // ideas
 import { MODELO3D_CARD } from '../../shared/modelos3d' // modelos 3D
+import { type Idioma, idioma, ponerIdioma } from '../../shared/idioma.ts'
 import type { AvanceCorto, AvisoComunidad, Card, Model, ServerPush, SessionMeta } from '../../shared/types'
 import { AvisoVideos } from './AvisoVideos'
 import { VENTA } from '../../shared/venta'
@@ -69,6 +70,7 @@ interface EstadoApp {
   version: string
   avances: Record<string, AvanceCorto>
   creador: boolean
+  idioma: Idioma
 }
 
 export function App() {
@@ -114,6 +116,19 @@ export function App() {
   useEffect(() => {
     let ws: WebSocket
     let retry: ReturnType<typeof setTimeout>
+    const leerEstado = async () => {
+      const state = await api<EstadoApp>('/api/state')
+      setCards(state.cards)
+      // Los modelos pueden llegar después, por el WebSocket: una lista vacía no tapa la que ya llegó.
+      if (state.models.length) setModels(state.models)
+      setApp(state.app)
+      setVersion(state.version)
+      setSessions(state.sessions)
+      setAvances(state.avances) // avance
+      setCreador(state.creador)
+      // Sin él es un servidor de antes, aún sin reiniciar: se queda el de la página.
+      ponerIdioma(state.idioma ?? idioma())
+    }
     const connect = () => {
       ws = new WebSocket(`ws://${location.host}/ws`)
       socket.current = ws
@@ -122,15 +137,7 @@ export function App() {
         socket.send(JSON.stringify({ type: 'subscribe', sessionId: abierto.current }))
         setConnected(true)
         try {
-          const state = await api<EstadoApp>('/api/state')
-          setCards(state.cards)
-          // Los modelos pueden llegar después, por el WebSocket: una lista vacía no tapa la que ya llegó.
-          if (state.models.length) setModels(state.models)
-          setApp(state.app)
-          setVersion(state.version)
-          setSessions(state.sessions)
-          setAvances(state.avances) // avance
-          setCreador(state.creador)
+          await leerEstado()
           eventos.conexion(true)
           setFalloEstado('')
           // Mientras no hubo conexión no llegaron avisos: los paneles de etapas vuelven a leer su avance.
@@ -148,6 +155,11 @@ export function App() {
       }
       ws.onmessage = (msg) => {
         const push = JSON.parse(msg.data) as ServerPush
+        // Las pantallas se vuelven a dibujar solas (`useTextos`); lo que trae texto del servidor se pide otra vez.
+        if (push.type === 'idioma') {
+          ponerIdioma(push.idioma)
+          leerEstado().catch(() => {})
+        }
         if (push.type === 'cards') setCards(push.cards)
         if (push.type === 'models') setModels(push.models)
         // La sección Ideas escucha sus avisos (cada paso de la investigación, lo que escribe Claude) donde esté.

@@ -1,0 +1,7 @@
+server/modelos3d-acciones.ts
+server/piezas.ts
+web/src/MisPresentaciones.tsx
+web/src/MisVideos.tsx
+web/src/Modelos3D.tsx
+web/src/Modelos3DAcciones.tsx
+web/src/Visor3D.tsx
