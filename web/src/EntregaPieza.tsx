@@ -16,7 +16,6 @@ import { urlSesion } from './archivos'
 
 interface Boton {
   baja: keyof ReturnType<typeof textos<'composer'>>['descargar']
-  descarga: boolean
   principal?: boolean
 }
 /** Lo que se entrega de cada tipo: sus frases, y los cambios que se piden de un clic, están en `entrega` del diccionario. */
@@ -24,17 +23,18 @@ type Tipo = keyof ReturnType<typeof textos<'composer'>>['entrega']
 
 /** Por extensión de archivo: qué botón le toca (las que no están, no se entregan). */
 const BOTONES_PRESENTACION: Record<string, Boton> = {
-  '.pptx': { baja: 'powerpoint', descarga: true, principal: true },
-  '.pdf': { baja: 'pdf', descarga: true }
+  '.pptx': { baja: 'powerpoint', principal: true },
+  '.pdf': { baja: 'pdf' }
 }
 
 const BOTONES_IMAGEN: Record<string, Boton> = {
-  '.png': { baja: 'imagen', descarga: true },
-  '.jpg': { baja: 'imagen', descarga: true },
-  '.jpeg': { baja: 'imagen', descarga: true },
-  '.webp': { baja: 'imagen', descarga: true }
+  '.png': { baja: 'imagen' },
+  '.jpg': { baja: 'imagen' },
+  '.jpeg': { baja: 'imagen' },
+  '.webp': { baja: 'imagen' }
 }
 
+/** Un artículo no se baja: se ve publicado, en su dirección (`publicado.json`). */
 const BOTONES: Record<Tipo, Record<string, Boton>> = {
   presentacion: BOTONES_PRESENTACION,
   imagen: BOTONES_IMAGEN,
@@ -62,17 +62,28 @@ export function EntregaPieza({
   const tipo = card.produce && card.produce in BOTONES ? (card.produce as Tipo) : 'presentacion'
   const botones = BOTONES[tipo]
   const suyo = t.entrega[tipo]
+  const esArticulo = tipo === 'articulo'
   const [pedido, setPedido] = useState('')
   const [error, setError] = useState('')
-  // La dirección pública del artículo, de su `publicado.json` (la API del blog de Opciones → Artículos + el slug).
+  // La dirección pública del artículo, de su `publicado.json` (la API del blog de Opciones → Artículos + el slug). Lo
+  // escribe el agente: solo se enlaza si es una dirección web.
   const [publicado, setPublicado] = useState<string>()
   const trabaja = session.running || !!session.background?.length || !!session.pendiente
+  // Se vuelve a leer al publicarlo otra vez (cambia su vista previa) y al acabar el turno. Con la hora en la dirección:
+  // el navegador guarda los archivos para siempre, y daría la de antes.
+  const entregado = archivos.map((a) => `${a.ruta} ${a.t}`).join('\n')
   useEffect(() => {
-    if (card.produce !== 'articulo') return
-    api<{ url?: string }>(urlSesion(session.id, 'publicado.json'))
-      .then((p) => setPublicado(p.url))
-      .catch(() => {})
-  }, [card.produce, session.id])
+    if (!esArticulo) return
+    let vigente = true
+    const poner = (url?: unknown) =>
+      vigente && setPublicado(typeof url === 'string' && /^https?:\/\//i.test(url) ? url : undefined)
+    api<{ url?: unknown }>(urlSesion(session.id, 'publicado.json', { t: Date.now() }))
+      .then((p) => poner(p.url))
+      .catch(() => poner())
+    return () => {
+      vigente = false
+    }
+  }, [esArticulo, session.id, entregado, trabaja])
   // El pedido se queda marcado hasta que el agente se pone a trabajar en él.
   useEffect(() => {
     if (trabaja) setPedido('')
@@ -102,7 +113,7 @@ export function EntregaPieza({
         Number(!!botones[ext(b.ruta)].principal) - Number(!!botones[ext(a.ruta)].principal) ||
         a.ruta.localeCompare(b.ruta)
     )
-  if (!entregas.length) return null
+  if (!(esArticulo ? archivos : entregas).length) return null
   // Con una sola imagen (o un solo formato), esa es la principal.
   const principal = entregas.findIndex((a) => botones[ext(a.ruta)].principal)
 
@@ -114,7 +125,7 @@ export function EntregaPieza({
           const b = botones[ext(a.ruta)]
           const nombre = a.ruta.split('/').pop() ?? a.ruta
           const esPrincipal = b.principal || (principal === -1 && i === 0)
-          return b.descarga ? (
+          return (
             <a
               key={a.ruta}
               className={`final-boton ${esPrincipal ? 'principal' : ''}`}
@@ -136,9 +147,9 @@ export function EntregaPieza({
               </svg>
               {t.descargar[b.baja]}
             </a>
-          ) : null
+          )
         })}
-        {card.produce === 'articulo' && publicado && (
+        {publicado && (
           <a
             className="final-boton principal"
             href={publicado}
