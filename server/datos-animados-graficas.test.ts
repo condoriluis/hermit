@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import {
+  cercano,
   claveEn,
   type Duelo,
   duelo,
@@ -20,6 +21,7 @@ import {
   type Partes,
   partes,
   posicion,
+  posicionConPausas,
   type Ranking,
   ranking,
   type Silueta,
@@ -281,15 +283,18 @@ for (const [formato, vertical, zona] of FORMATOS) {
       }
     }
     const lin: Linea = ed.graficos.find((x: Linea) => x.forma === 'linea')
+    let quieta = 0
     for (let f = lin.f0; f < lin.f1; f++) {
-      const k = Math.floor(posicion(lin.marcas, f) + 1e-6)
-      for (const q of linea(lin, f, l, rotulo).rotulos)
-        assert.equal(
-          q.cifra ?? null,
-          lin.filas.find((x) => x.id === q.id)?.textos[k] ?? null,
-          `${q.id} en ${lin.periodos[k]}`
-        )
+      if (Number.isInteger(posicionConPausas(lin.marcas, f))) quieta++
+      const k = cercano(posicionConPausas(lin.marcas, f))
+      const i = Math.floor(posicionConPausas(lin.marcas, f) + 1e-6)
+      for (const q of linea(lin, f, l, rotulo).rotulos) {
+        // La del dato más cercano; al volver de un hueco, cuando la línea llega.
+        const textos = lin.filas.find((x) => x.id === q.id)?.textos ?? []
+        assert.equal(q.cifra, textos[i] === null ? null : textos[k], `${q.id} en ${lin.periodos[k]}`)
+      }
     }
+    assert.ok(quieta / (lin.f1 - lin.f0) > 0.4, 'la punta para en cada dato')
   })
 
   test(`${formato}, línea: cada punto en su valor, y lo que falta no se une ni se inventa`, () => {

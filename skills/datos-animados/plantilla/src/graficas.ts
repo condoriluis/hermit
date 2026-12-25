@@ -177,13 +177,14 @@ export const cercano = (p: number) => Math.floor(p + 0.5 + 1e-6);
 
 /** Cuánto tardan los datos en ir de un periodo al siguiente, en cuadros, si hay tiempo; lo demás, están quietos en él. */
 const ANDA = 12;
-/** Como `posicion`, pero parando en cada periodo: así quien pausa lee cifras que están en la tabla. */
+/** Como `posicion`, pero parando en cada periodo, en la carrera y en la línea: así quien pausa lee cifras que están en la tabla. */
 export function posicionConPausas(marcas: Marca[], f: number): number {
   const p = posicion(marcas, f);
   const i = marcas.findIndex((m, k) => k > 0 && f <= m.f);
   if (i < 0 || p === marcas[i].p || p === marcas[i - 1].p) return p;
   const [a, b] = [marcas[i - 1], marcas[i]];
   const cada = (b.f - a.f) / Math.abs(b.p - a.p);
+  if (cada < ANDA) return p; // Van tan seguidos que parar en cada uno sería temblar.
   const anda = Math.min(1, Math.max(0.5, ANDA / cada));
   const k = Math.floor(p + 1e-9);
   return k + suave((p - k - (1 - anda)) / anda);
@@ -444,7 +445,7 @@ export function linea(g: Linea, f: number, l: Letra, rotulo: (k: string) => stri
   const tEvento = 27;
   const wEvento = g.vertical ? 270 : 300;
   const altoEvento = tEvento * 1.2 * 2 + 14;
-  const p = posicion(g.marcas, f);
+  const p = posicionConPausas(g.marcas, f);
   const x0 = g.zona.x + izq;
   const w = g.zona.w - izq - der;
   const d0 = mezcla(g.xs[a.d[0]], g.xs[b.d[0]], k);
@@ -508,8 +509,8 @@ export function linea(g: Linea, f: number, l: Letra, rotulo: (k: string) => stri
       huecos: huecos.map(([m, n]) => [xEn(m), xEn(n)] as [number, number]),
       punta,
       falta: falta && !!ultimo && i !== ultimo.i,
-      // La cifra de la punta es la del último dato al que llegó la línea: entre dos no se inventa ninguna.
-      cifra: q.textos[i] ?? null,
+      // La cifra de la punta es la del dato más cercano: entre dos no se inventa ninguna.
+      cifra: v === null ? null : (q.textos[cercano(p)] ?? null),
       alfa: mezcla(dim(a), dim(b), k),
     };
   });
@@ -529,7 +530,7 @@ export function linea(g: Linea, f: number, l: Letra, rotulo: (k: string) => stri
     h: altoRotulo,
     tam: tRotulo,
     alfa: s.alfa,
-    cifra: s.falta ? null : s.cifra,
+    cifra: s.cifra,
   }));
 
   // Los periodos del eje, los que caben sin tocarse: siempre el primero y el último.

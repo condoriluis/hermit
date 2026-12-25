@@ -284,7 +284,7 @@ const Map_: FC<Props<Mapa>> = ({ g, f, l, rotulo, textos, paises }) => {
             if (!p.d) return q ? <circle key={id} cx={p.c[0]} cy={p.c[1]} r={8 / r.escala} fill={relleno(q.clase)} opacity={q.alfa} {...comun} /> : null;
             return (
               <g key={id}>
-                <path d={p.d} fill={`url(#raya-${g.id}-m)`} {...comun} />
+                <path d={p.d} fill={q && q.clase >= 0 ? "var(--tierra)" : `url(#raya-${g.id}-m)`} {...comun} />
                 {q && q.clase >= 0 ? <path d={p.d} fill={relleno(q.clase)} opacity={q.alfa} {...comun} /> : null}
               </g>
             );
