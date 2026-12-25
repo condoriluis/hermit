@@ -15,7 +15,8 @@ import { registerHooks } from 'node:module'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { after, beforeEach, test } from 'node:test'
+import { after, afterEach, beforeEach, test } from 'node:test'
+import { ponerIdioma } from '../shared/idioma.ts'
 import type { Avance, Card, ServerPush, SessionMeta } from '../shared/types.ts'
 import type { Sessions } from './sessions.ts'
 
@@ -150,6 +151,8 @@ beforeEach(async () => {
   miniatura = async (f) => f
 })
 
+afterEach(() => ponerIdioma('es-419'))
+
 async function pedir(ruta: string, cuerpo?: unknown, method = cuerpo === undefined ? 'GET' : 'POST') {
   const r = await fetch(`${base}/api/sessions/${ruta}`, {
     method,
@@ -168,8 +171,14 @@ const estadoYCuerpo = async (...pedido: Parameters<typeof pedir>) => {
   return [estado, datos]
 }
 const con = (ruta: string) => `ruta=${encodeURIComponent(ruta)}`
-const FUERA = [403, { error: 'Fuera de la carpeta' }]
-const SIN_CARPETA = [400, { error: 'Este hilo no tiene una carpeta de video propia' }]
+/** Un error del estudio: su frase, su clave y sus datos. */
+const no = (estado: number, error: string, clave: string, ...datos: unknown[]) => [
+  estado,
+  { error, clave: `estudio.${clave}`, ...(datos.length ? { datos } : {}) }
+]
+const FUERA = no(403, 'Fuera de la carpeta', 'fueraDeLaCarpeta')
+const SIN_CARPETA = no(400, 'Este hilo no tiene una carpeta de video propia', 'sinCarpetaPropia')
+const SIGUE = no(409, 'El agente sigue con este video: espera a que termine.', 'agenteSigue')
 
 test('cada ruta contesta solo a su dirección y a su método; de un hilo que no existe, 404', async () => {
   const NADIE = 418
@@ -199,7 +208,7 @@ test('cada ruta contesta solo a su dirección y a su método; de un hilo que no 
   ])
     assert.deepEqual(
       await estadoYCuerpo(`no-esta/${ruta}`, metodo === 'POST' ? {} : undefined),
-      [404, { error: 'No existe' }],
+      no(404, 'No existe', 'sinHilo'),
       `${metodo} ${ruta}`
     )
 })
@@ -260,6 +269,42 @@ test('el avance de un hilo con editor, entero', { timeout: 20_000 }, async () =>
   await aviso
 })
 
+test('en inglés, el mismo avance: cambian el nombre que se enseña y lo que se espera, no los videos ni los ids', async (t) => {
+  const bilingue = {
+    ...estilo,
+    id: 'bilingue',
+    etapas: [estilo.etapas![0], { ...estilo.etapas![1], espera: 'Mira la hoja.' }, estilo.etapas![2]],
+    en: { etapas: { Guion: { nombre: 'Script' }, Revisión: { nombre: 'Review', espera: 'Check the sheet.' } } }
+  } as Card
+  CARDS.push(bilingue)
+  t.after(() => CARDS.pop())
+  hilos.push(hilo('b', { cardId: 'bilingue' }))
+  poner('guion.json', '{}', 300)
+  poner('out/final.mp4', 'x', 200)
+  const leer = async () => (await pedir('b/etapas')).datos as Avance
+  const vistas = (a: Avance) => a.etapas.map((e) => [e.nombre, e.rotulo, e.espera])
+  const es = await leer()
+  ponerIdioma('en')
+  const en = await leer()
+  assert.deepEqual(vistas(es), [
+    ['Guion', 'Guion', undefined],
+    ['Revisión', 'Revisión', 'Mira la hoja.'],
+    ['Video', 'Video', undefined]
+  ])
+  assert.deepEqual(vistas(en), [
+    ['Guion', 'Script', undefined],
+    ['Revisión', 'Review', 'Check the sheet.'],
+    ['Video', 'Video', undefined]
+  ])
+  const sinTextos = (a: Avance) => ({ ...a, etapas: a.etapas.map(({ rotulo: _r, espera: _e, ...e }) => e) })
+  assert.deepEqual(sinTextos(en), sinTextos(es))
+  assert.deepEqual(
+    en.finales?.map((f) => f.ruta),
+    ['out/final.mp4']
+  )
+  assert.equal((await pedir('no-esta/etapas')).datos.error, 'It doesn’t exist')
+})
+
 test('el avance sin editor, sin etapas y sin nada hecho', async () => {
   hilos.push(hilo('s', { cardId: 'sencillo' }))
   poner('out/uno.mp4')
@@ -317,26 +362,25 @@ test('la carpeta del hilo: cuál es, las que hay y cambiarla solo por una que ex
     { actual: 'caso', carpetas: [{ nombre: 'Nueva' }, { nombre: 'caso', hilo: 'h1' }, { nombre: 'vieja' }] }
   ])
   for (const carpeta of ['no-esta', '..', '../trabajo', 'caso/..', '.oculta', 'node_modules', 'archivo', ''])
-    assert.deepEqual(await estadoYCuerpo('h1/carpeta', { carpeta }), [
-      400,
-      { error: `No hay una carpeta «${carpeta}» en ${trabajo}` }
-    ])
+    assert.deepEqual(
+      await estadoYCuerpo('h1/carpeta', { carpeta }),
+      no(400, `No hay una carpeta «${carpeta}» en ${trabajo}`, 'sinEsaCarpeta', carpeta, trabajo)
+    )
   assert.equal(hilos[0].carpeta, 'caso')
   assert.deepEqual(avisos, [])
   assert.deepEqual(await estadoYCuerpo('h1/carpeta', { carpeta: 'nueva' }), [200, { actual: 'Nueva' }])
   assert.equal(hilos[0].carpeta, 'Nueva', 'con el nombre del disco')
   assert.deepEqual(avisos, [{ type: 'etapas', sessionId: 'h1' }])
   for (const cuerpo of [undefined, { carpeta: 'caso' }])
-    assert.deepEqual(await estadoYCuerpo('libre/carpeta', cuerpo), [
-      400,
-      { error: 'Este hilo no tiene carpeta de video' }
-    ])
+    assert.deepEqual(
+      await estadoYCuerpo('libre/carpeta', cuerpo),
+      no(400, 'Este hilo no tiene carpeta de video', 'sinCarpetaDeVideo')
+    )
 })
 
 test('otra versión: cuándo no, y la carpeta nueva que se le da al agente', async () => {
   assert.deepEqual(await estadoYCuerpo('libre/version', {}), SIN_CARPETA)
   assert.deepEqual(await estadoYCuerpo('sin-carpeta/version', {}), SIN_CARPETA)
-  const SIGUE = [409, { error: 'El agente sigue con este video: espera a que termine.' }]
   for (const mas of [{ running: true }, { background: [{}] }, { pendiente: {} }]) {
     hilos[0] = hilo('h1', mas as Partial<SessionMeta>)
     assert.deepEqual(await estadoYCuerpo('h1/version', {}), SIGUE)
@@ -424,7 +468,7 @@ test('la edición a mano con algo que no vale es 400 y no escribe nada', async (
   for (const mala of malas)
     assert.deepEqual(
       await estadoYCuerpo('h1/edicion', mala),
-      [400, { error: 'edicion.json no tiene la forma esperada' }],
+      no(400, 'edicion.json no tiene la forma esperada', 'edicionMala'),
       JSON.stringify(mala).slice(0, 200)
     )
   assert.equal(existsSync(join(caso, 'public')), false)
@@ -433,15 +477,12 @@ test('la edición a mano con algo que no vale es 400 y no escribe nada', async (
 
 test('renderizar sin agente: cuándo no se puede', async () => {
   hilos.push(hilo('s', { cardId: 'sencillo' }))
-  const NO = [400, { error: 'Este video no se puede renderizar desde aquí' }]
+  const NO = no(400, 'Este video no se puede renderizar desde aquí', 'sinRenderizar')
   for (const id of ['libre', 'sin-carpeta', 's'])
     for (const cuerpo of [undefined, {}]) assert.deepEqual(await estadoYCuerpo(`${id}/renderizar`, cuerpo), NO, id)
   for (const mas of [{ running: true }, { background: [{}] }, { pendiente: {} }]) {
     hilos[0] = hilo('h1', mas as Partial<SessionMeta>)
-    assert.deepEqual(await estadoYCuerpo('h1/renderizar', {}), [
-      409,
-      { error: 'El agente sigue con este video: espera a que termine.' }
-    ])
+    assert.deepEqual(await estadoYCuerpo('h1/renderizar', {}), SIGUE)
   }
   hilos[0] = hilo('h1')
   poner('src/Escena.tsx', 'x', 60)
@@ -450,10 +491,10 @@ test('renderizar sin agente: cuándo no se puede', async () => {
     200,
     { disponible: true, corriendo: false, al_dia: true, sin_video: false }
   ])
-  assert.deepEqual(await estadoYCuerpo('h1/renderizar', {}), [
-    409,
-    { error: 'El video ya está renderizado con lo último: edita algo para que cambie.' }
-  ])
+  assert.deepEqual(
+    await estadoYCuerpo('h1/renderizar', {}),
+    no(409, 'El video ya está renderizado con lo último: edita algo para que cambie.', 'renderAlDia')
+  )
   assert.equal(lanzados.length, 0)
   poner('src/Escena.tsx', 'x', 10)
   assert.equal((await pedir('h1/renderizar')).datos.entrada, 'src/Escena.tsx')
@@ -468,7 +509,7 @@ test('renderizar sin agente: uno a la vez, su avance, su final y su fallo', asyn
   assert.deepEqual(args, ['-B', '-X', 'utf8', finalDe(estilo)])
   assert.equal(opciones.cwd, caso)
   assert.ok(opciones.env.HERMIT_SKILLS)
-  assert.deepEqual(await estadoYCuerpo('r1/renderizar', {}), [409, { error: 'Ya hay un render en curso.' }])
+  assert.deepEqual(await estadoYCuerpo('r1/renderizar', {}), no(409, 'Ya hay un render en curso.', 'yaRenderiza'))
 
   hijo.stdout.emit('data', Buffer.from('empieza\n30 % (faltan 1 min)\n\n'))
   const corre = (await pedir('r1/renderizar')).datos
@@ -488,7 +529,18 @@ test('renderizar sin agente: uno a la vez, su avance, su final y su fallo', asyn
 
   assert.equal((await pedir('r1/renderizar', {})).estado, 202, 'tras un fallo se puede repetir')
   lanzados[1].hijo.emit('close', 7)
-  assert.equal((await pedir('r1/renderizar')).datos.error, 'El render salió con código 7')
+  const alSalir = async () => {
+    const { error, clave, datos } = (await pedir('r1/renderizar')).datos
+    return [error, clave, datos]
+  }
+  assert.deepEqual(await alSalir(), ['El render salió con código 7', 'estudio.renderFallo', [7]])
+  ponerIdioma('en')
+  assert.deepEqual(
+    await alSalir(),
+    ['The render exited with code 7', 'estudio.renderFallo', [7]],
+    'el mismo, en inglés'
+  )
+  ponerIdioma('es-419')
   assert.equal((await pedir('r1/renderizar', {})).estado, 202)
   lanzados[2].hijo.emit('error', new Error('no está'))
   // Node cierra también el que no arrancó: se queda el primer motivo.
@@ -545,7 +597,7 @@ test('la imagen que mira el agente: solo una imagen, y de donde trabaja su card'
   const deOtro = poner('foto.png', 'foto', 60, join(trabajo, 'otro'))
   const r = await pedir(`h1/imagen?${con(deOtro)}`)
   assert.deepEqual([r.estado, r.texto, r.cabeceras.get('cache-control')], [200, 'foto', 'no-cache'])
-  const NO = [403, { error: 'No es una imagen de donde trabaja este hilo' }]
+  const NO = no(403, 'No es una imagen de donde trabaja este hilo', 'imagenAjena')
   for (const ruta of [
     poner('foto.png', 'foto', 60, raiz),
     poner('foto.png', 'foto', 60, `${trabajo}-2`),

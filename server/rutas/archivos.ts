@@ -8,7 +8,7 @@ import { basename, extname, join } from 'node:path'
 import { z } from 'zod'
 import { nombreAdjunto } from '../agent.ts'
 import { imagenPieza } from '../piezas.ts'
-import { cuerpo as body, guardarCuerpo, json as send } from '../http.ts'
+import { cuerpo as body, falla, guardarCuerpo, json as send } from '../http.ts'
 import type { Ruta } from '../rutas.ts'
 import { TYPES } from '../servir.ts'
 import type { Contexto } from './contexto.ts'
@@ -46,7 +46,7 @@ export function rutasArchivos(c: Contexto): Ruta[] {
       manejador: async ({ req, res }) => {
         const { ruta } = await body(req, Pieza)
         const pieza = imagenPieza(c.cards(), c.sessions, ruta ?? '')
-        if (!pieza) return send(res, 404, { error: 'Esa imagen ya no está.' })
+        if (!pieza) throw falla(404, 'estudio', 'sinImagen')
         mkdirSync(c.ATTACHMENTS, { recursive: true })
         const file = join(
           c.ATTACHMENTS,
@@ -84,7 +84,7 @@ export function rutasArchivos(c: Contexto): Ruta[] {
       ruta: /^\/api\/attachments\/([^/]+)$/,
       manejador: ({ res, p: a }) => {
         const file = join(c.ATTACHMENTS, basename(decodeURIComponent(a[0])))
-        if (!existsSync(file)) return (send(res, 404, { error: 'No existe' }), true)
+        if (!existsSync(file)) throw falla(404, 'estudio', 'sinAdjunto')
         const tipo = TYPES[extname(file).toLowerCase()] ?? ''
         res.writeHead(200, {
           'content-type': SE_ENSENA.test(tipo) ? tipo : 'application/octet-stream',

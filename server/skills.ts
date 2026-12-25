@@ -12,6 +12,7 @@ import {
   unlinkSync
 } from 'node:fs'
 import { mensaje } from '../shared/errores.ts'
+import { idioma } from '../shared/idioma.ts'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -19,8 +20,11 @@ import type { Card, CambiosCard, Marcas, Serie } from '../shared/types.ts'
 import { VENTA } from '../shared/venta.ts'
 import type { SkillRef } from './agent.ts'
 import { guardar } from './disco.ts'
+import { falla } from './http.ts'
 import { carpetaTrabajo } from './trabajo.ts'
 import { cambiosDe, nombreCopia, respaldar, restaurar } from './originales.ts'
+import { en } from './textos/estudio/en.ts'
+import { es } from './textos/estudio/es.ts'
 
 /**
  * Donde los agentes buscan las skills. En la app que se vende, ~/.claude/skills, donde las enlaza `enlazarSkills`. Desde
@@ -133,9 +137,7 @@ export function guardarSkillTuya(
     renameSync(dir, join(copia, skill))
   } catch (error) {
     rmdirSync(copia)
-    throw new Error(
-      `No se pudo quitar su skill: algo tiene abierto un archivo de ${dir}. Ciérralo y vuelve a intentarlo. (${mensaje(error)})`
-    )
+    throw falla(500, 'estudio', 'skillAbierta', dir, mensaje(error))
   }
   for (const carpeta of enlaces) {
     const enlace = join(carpeta, skill)
@@ -270,6 +272,7 @@ export function marcasDe(cwd: string): Marcas {
 
 export function readCards(file: string, appDir: string): Card[] {
   const cards = JSON.parse(readFileSync(file, 'utf8')) as Partial<Card>[]
+  // texto-fijo: solo va a la consola (`cardsDe`)
   if (!Array.isArray(cards)) throw new Error(`${file} no es una lista de cards`)
   // Sin `cwd`, la card trabaja en su propia carpeta de `carpetaTrabajo`. Una etapa sin `muestra` enseña lo de `listo`.
   // Una sin `id` (a medio escribir por un agente) no cuenta.
@@ -290,10 +293,17 @@ export function readCards(file: string, appDir: string): Card[] {
 export function duplicateCard(file: string, id: string): string {
   const cards = JSON.parse(readFileSync(file, 'utf8')) as Partial<Card>[]
   const i = cards.findIndex((c) => c.id === id)
-  if (i < 0) throw new Error('No existe esa card')
+  if (i < 0) throw falla(500, 'estudio', 'sinCard')
   let n = 2
   while (cards.some((c) => c.id === `${id}-${n}`)) n++
-  const copy = { ...cards[i], id: `${id}-${n}`, title: `${cards[i].title} (copia)` }
+  const { title = '', en: ingles } = cards[i]
+  // Con los dos idiomas, cada título dice «copia» en el suyo; con uno (una card tuya), en el de la app.
+  const copy = {
+    ...cards[i],
+    id: `${id}-${n}`,
+    title: (ingles || idioma() !== 'en' ? es : en).copia(title),
+    ...(ingles?.title ? { en: { ...ingles, title: en.copia(ingles.title) } } : {})
+  }
   cards.splice(i + 1, 0, copy)
   guardar(file, JSON.stringify(cards, null, 2) + '\n')
   return copy.id
@@ -302,7 +312,7 @@ export function duplicateCard(file: string, id: string): string {
 /** Quita la card de su archivo (cards.json o tus-cards.json). La skill y los hilos que se hicieron con ella se quedan. */
 export function removeCard(file: string, id: string) {
   const cards = JSON.parse(readFileSync(file, 'utf8')) as Partial<Card>[]
-  if (!cards.some((c) => c.id === id)) throw new Error('No existe esa card')
+  if (!cards.some((c) => c.id === id)) throw falla(500, 'estudio', 'sinCard')
   guardar(
     file,
     JSON.stringify(
