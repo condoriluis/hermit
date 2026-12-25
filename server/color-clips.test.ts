@@ -196,7 +196,8 @@ test('lo que enseña el navegador de cada clip es lo que sale en su cuadro', { s
       for (const n of nombres) {
         const v = Object.assign(document.createElement('video'), { muted: true, src: `/clip/${n}` })
         await new Promise((listo, falla) => {
-          v.onloadeddata = listo
+          // Con `loadeddata` el cuadro a veces aún no está y se lee en negro.
+          v.requestVideoFrameCallback(listo)
           v.onerror = () => falla(new Error(`no abre ${n}`))
         })
         const i = Object.assign(new Image(), { src: `/cuadro/${n}` })
