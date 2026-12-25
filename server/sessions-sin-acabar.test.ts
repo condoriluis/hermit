@@ -19,7 +19,7 @@ function preparar(t: test.TestContext, model = 'codex:gpt-prueba') {
   const dir = mkdtempSync(join(tmpdir(), 'hermit-sin-acabar-'))
   const eventos: AgentEvent[] = []
   const mandados: string[] = []
-  const h = { falta: ['Video', 'Portada'] }
+  const h = { falta: ['Video', 'Portada'], rotulos: undefined as string[] | undefined }
   let emitir!: AgentOptions['onEvent']
   const sessions = new Sessions(
     dir,
@@ -37,7 +37,7 @@ function preparar(t: test.TestContext, model = 'codex:gpt-prueba') {
         close() {}
       }
     },
-    () => h.falta
+    () => ({ nombres: h.falta, rotulos: h.rotulos ?? h.falta })
   )
   const meta = sessions.create({ cardId: 'video-explicativo', cwd: dir, title: 'Prueba', model })
   t.after(() => {
@@ -152,18 +152,18 @@ test('queFalta lee lo que falta de las etapas de la card, salvo lo que espera al
   )
   poner('guion.md')
   // Espera tu voz: no le falta nada que pueda hacer el agente.
-  assert.deepEqual(queFalta(meta, card), [])
+  assert.deepEqual(queFalta(meta, card).nombres, [])
   // Con la voz generada (sin la grabada, que se saltó) y solo un borrador, le faltan el video y la portada.
   poner('voz/rapida.wav')
   poner('out/borrador.mp4')
-  assert.deepEqual(queFalta(meta, card), ['Video', 'Portada'])
+  assert.deepEqual(queFalta(meta, card).nombres, ['Video', 'Portada'])
   poner('portada.png')
-  assert.deepEqual(queFalta(meta, card), ['Video'])
+  assert.deepEqual(queFalta(meta, card).nombres, ['Video'])
   // Un MP4 recién escrito aún no cuenta (se está renderizando); lo de esta prueba ya no se mueve.
   writeFileSync(join(dir, 'out', 'video.mp4'), 'x')
   const viejo = new Date(Date.now() - 60_000)
   utimesSync(join(dir, 'out', 'video.mp4'), viejo, viejo)
-  assert.deepEqual(queFalta(meta, card), [])
+  assert.deepEqual(queFalta(meta, card).nombres, [])
 })
 
 test('esperaDe dice qué espera el usuario y traeArchivo si su mensaje ya lo trae', (t) => {
@@ -225,7 +225,7 @@ test('sin el archivo que espera su etapa no abre un turno nuevo; sí con la ruta
         close() {}
       }
     },
-    () => [],
+    () => ({ nombres: [], rotulos: [] }),
     () => espera
   )
   const meta = sessions.create({ cardId: 'video-explicativo', cwd: dir, title: 'Prueba', model: 'codex:gpt-prueba' })
@@ -274,6 +274,18 @@ test('un aviso guardado con la app en español lleva su clave, y en inglés se l
   assert.match(enIdioma(aviso.text, aviso), /^The agent ended its turn .*missing: Video, Portada/)
   // Uno de antes, sin clave, se lee como se guardó.
   assert.equal(enIdioma(texto, {}), texto)
+})
+
+test('el aviso de lo que falta dice las etapas en el idioma de la app; al agente, con su nombre de siempre', (t) => {
+  ponerIdioma('en')
+  const h = preparar(t)
+  h.rotulos = ['Video', 'Cover']
+  h.sessions.send(h.meta.id, 'Make the video')
+  for (let i = 0; i < 4; i++) h.turno()
+  const [sigue, , , tope] = h.avisos()
+  assert.match(sigue, /unfinished \(missing: Video, Cover\)/)
+  assert.match(tope, /still unfinished \(missing: Video, Cover\)/)
+  assert.match(h.pedidos()[0], /falta Video, Portada/)
 })
 
 test('con la app en inglés, lo que Hermit le escribe al agente es lo mismo, byte a byte', (t) => {

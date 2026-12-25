@@ -5,6 +5,7 @@
  * Chromium se salta, como `web/src/marco.test.ts`.
  */
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type RequestListener, type Server } from 'node:http'
 import { createRequire, registerHooks } from 'node:module'
@@ -19,10 +20,10 @@ import { type Idioma, ponerIdioma } from '../shared/idioma.ts'
 import type { Autor, ComentarioComunidad, FeedComunidad, PublicacionComunidad } from '../shared/types.ts'
 import { responderError } from './http.ts'
 
-const CODEX = { falla: new Error('sin preparar') as Error }
+const CODEX = { falla: new Error('sin preparar') as Error, pedidos: [] as unknown[][] }
 ;(globalThis as unknown as { __CODEX__: typeof CODEX }).__CODEX__ = CODEX
 const REDACTOR = `data:text/javascript,${encodeURIComponent(
-  'export const redactarCodexYoutube = async () => { throw globalThis.__CODEX__.falla }'
+  'export const redactarCodexYoutube = async (...a) => { globalThis.__CODEX__.pedidos.push(a); throw globalThis.__CODEX__.falla }'
 )}`
 registerHooks({
   resolve: (nombre, contexto, seguir) =>
@@ -135,6 +136,24 @@ test('el límite y la cuenta de Codex se reconocen por su clave, y sin ella por 
     assert.match(en.error!, CONSEJOS[enComunidad][1])
     await assert.rejects(redactar('codex:gpt', app, '', '', {}), { message: CONSEJOS[enLoDemas][1], clave: enLoDemas })
   }
+})
+
+/** La huella de lo que se le pide al agente en español: no cambia ni una letra. */
+const AYUDA_DE_SIEMPRE = '9f869999b2a1bb94aead5ed1ba14262d08b67f68db9f8fb7e1f10f18a1cb69a8'
+test('la ayuda para escribir pide el idioma de la app; en español, lo mismo que siempre', async () => {
+  CODEX.falla = new Error('Se rompió.')
+  const pedida = async (i: Idioma) => {
+    ponerIdioma(i)
+    CODEX.pedidos.length = 0
+    await post('/api/comunidad/redactar', { texto: 'hola', origen: { hilo: 'h1' } })
+    return String(CODEX.pedidos[0][7])
+  }
+  const es = await pedida('es-419')
+  assert.equal(createHash('sha256').update(es).digest('hex'), AYUDA_DE_SIEMPRE)
+  const en = await pedida('en')
+  assert.ok(!en.includes('Español latino'), 'no pide español')
+  assert.match(en, /en inglés/)
+  assert.equal(en.split('\n').slice(0, -1).join('\n'), es.split('\n').slice(0, -1).join('\n'), 'solo cambia el idioma')
 })
 
 test('un error del Worker sale en el idioma de la app con su clave, y como llega sin ella', async () => {

@@ -62,8 +62,13 @@ test('en inglés, los videos terminados son los mismos y la etapa se llama «Scr
 test('al agente se le dicen las etapas y las fases con su nombre de siempre; a la persona, en su idioma', (t) => {
   const explicativo = card('video-explicativo')
   const { meta } = carpeta(t, ['fuentes/investigacion.md'])
-  for (const falta of enLosDos(() => queFalta(meta, explicativo)))
-    assert.deepEqual(falta, ['Guion', 'Tu voz', 'Voz lista', 'Revisión', 'Video', 'Portada'])
+  const [enEspanol, enIngles] = enLosDos(() => queFalta(meta, explicativo))
+  const suyos = ['Guion', 'Tu voz', 'Voz lista', 'Revisión', 'Video', 'Portada']
+  assert.deepEqual(enEspanol, { nombres: suyos, rotulos: suyos })
+  assert.deepEqual(enIngles, {
+    nombres: suyos,
+    rotulos: ['Script', 'Your voice', 'Voice ready', 'Review', 'Video', 'Cover']
+  })
 
   const [es, en] = enLosDos(() => textoEstudio({ fase: 'sonido', etapa: 'Tu voz' }))
   assert.match(es, /fase Sonido y voz.*«Tu voz»/)

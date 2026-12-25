@@ -119,7 +119,7 @@ const sessions = new Sessions(
   // Si el agente cierra su turno con el video a medias, Hermit le pide que siga (`sinAcabar`).
   (meta) => {
     const card = cards().find((c) => c.id === meta.cardId)
-    return card ? queFalta(meta, card) : []
+    return card ? queFalta(meta, card) : undefined
   },
   // Lo que espera al usuario (su voz, su grabación): sin eso no se abre un turno nuevo.
   (meta) => {

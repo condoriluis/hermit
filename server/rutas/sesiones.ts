@@ -20,6 +20,7 @@ import { proveedorDe } from '../../shared/providers.ts'
 import { type Card, esDeVideo } from '../../shared/types.ts'
 import { carpetasDelHilo, dentroDe, moverProyectos, rutaReal } from '../borrar-hilo.ts'
 import { carpetaDePieza } from '../carpeta-de-pieza.ts'
+import { cardEnPantalla } from '../cards.ts'
 import { tituloCorto } from '../claude.ts'
 import { mismaCwd, seEscribe } from '../carpetas.ts'
 import { estadoRecursos } from '../gobernador.ts'
@@ -66,7 +67,7 @@ export function rutasSesionesCrear(c: Contexto): Ruta[] {
         const titulo = /^Título: (.+)$/m.exec(input.text)?.[1].trim()
         const title =
           (titulo ?? input.text.split('\n')[0]).slice(0, 80) ||
-          (input.images?.length ? textos('composer').imagen : card.title)
+          (input.images?.length ? textos('composer').imagen : cardEnPantalla(card).title)
         // Cada pieza nueva (un video, un artículo) nace con su carpeta, como las de un lote: la skill la crea con el nombre
         // que trae la línea `Carpeta:`. Una card sin `produce` es una herramienta y trabaja en `cwd`, sin carpeta propia.
         const nueva = card.produce ? carpetaDePieza(c.sessions, card, title) : undefined // panel de etapas

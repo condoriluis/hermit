@@ -41,7 +41,7 @@ import type { Espera } from './espera.ts'
 import { servir } from './servir.ts'
 import { edicionEscrita, motorDe, servirMotor, servirOnda } from './motor.ts'
 import { carpetaSkill, SKILLS } from './skills.ts'
-import type { Sessions } from './sessions.ts'
+import type { Falta, Sessions } from './sessions.ts'
 import { anotar } from './telemetria.ts'
 import { rutaPython } from './medios.ts'
 
@@ -251,17 +251,18 @@ export function avanceCorto(meta: SessionMeta, card: Card): { avance: AvanceCort
 }
 
 /**
- * Lo que le falta al video de un hilo para estar terminado, los nombres de sus etapas, con lo mismo que lee el estudio. En
- * español siempre: se los lee el agente.
+ * Lo que le falta al video de un hilo para estar terminado, con lo mismo que lee el estudio: sus etapas por su `nombre`,
+ * siempre en español, que es lo que lee el agente, y por su rótulo, en el idioma de la app, para la persona.
  * Nada si ya está o si lo que sigue lo tiene que dar el usuario (una etapa con `espera`, como su voz). Para que Hermit le
  * pida al agente que siga si cerró su turno a medias (`Sessions`).
  */
-export function queFalta(meta: SessionMeta, card: Card): string[] {
+export function queFalta(meta: SessionMeta, card: Card): Falta {
   const folder = folderOf(meta)
-  const etapas = (card.etapas ?? []).map((e) => ({ ...e, hecha: listos(folder, e.listo).length > 0 }))
+  const etapas = etapasEnPantalla(card).map((e) => ({ ...e, hecha: listos(folder, e.listo).length > 0 }))
   const { current, saltada } = enCurso(etapas)
-  if (current < 0 || etapas[current].espera) return []
-  return etapas.filter((e, i) => i >= current && !e.hecha && !saltada(i)).map((e) => e.nombre)
+  const faltan =
+    current < 0 || etapas[current].espera ? [] : etapas.filter((e, i) => i >= current && !e.hecha && !saltada(i))
+  return { nombres: faltan.map((e) => e.nombre), rotulos: faltan.map(rotuloDe) }
 }
 
 /**

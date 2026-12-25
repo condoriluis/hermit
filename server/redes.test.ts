@@ -419,6 +419,17 @@ test('cuando todo lo de una carpeta ya salió se borra lo que se rehace solo, y 
   assert.equal(r.leer().publicaciones[0].estado, 'programado')
 })
 
+test('lo que falló en un estilo se avisa con su título en el idioma de la app', async (t) => {
+  const { dir, video, card } = estiloConVideo(t)
+  const pub = publicacion({ ruta: video, huella: huella(video), estado: 'error', error: 'Falló' })
+  const suya = { ...card, en: { title: 'Style' } } as Card
+  const r = await arrancar(t, { app: dir, cards: [suya], datos: { publicaciones: [pub] } })
+  const fallos = async () => (await r.pedir('/api/redes/aviso')).datos.fallos
+  assert.deepEqual(await fallos(), [{ cardId: 'estilo', titulo: 'Estilo', n: 1 }])
+  ponerIdioma('en')
+  assert.deepEqual(await fallos(), [{ cardId: 'estilo', titulo: 'Style', n: 1 }])
+})
+
 /** Guarda lo que las redes dejan para después de arrancar: la prueba dice cuándo pasa el minuto. */
 function minuto(t: TestContext) {
   const esperan: { fn: () => void; suelto: boolean }[] = []
