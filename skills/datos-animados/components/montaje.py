@@ -315,8 +315,18 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
         ts = [r["tabla"] for r in g["rondas"]] if g["forma"] == "duelo" else [g["tabla"]] if g.get("tabla") else []
         linea = director.fuentes(ts, director.FIJOS.get(doc.get("idioma", "es-419"), director.FIJOS["es-419"]))
         ancho, tam, renglones = letras.hueco_fuente(vertical)
-        if ts and not letras.cabe(linea, ancho, tam, "inter-700", renglones, 0.88)[2]:
+        if ts and not letras.cabe(linea, ancho, tam, "inter-700", renglones, letras.FIJA)[2]:
             tramo[0]["mal"](f"la línea de la fuente no cabe («{linea[:60]}…»): acorta `fuente` en datos.json (las siglas, el nombre corto)")
+        for t in ts if g["forma"] not in ("duelo", "tarjeta") else []:
+            dice = director._medida(t) + (f" ({max(t['periodos'], key=len)})" if t["periodos"] and not g.get("corre") else "")
+            ancho, tam, renglones = letras.hueco_unidad(vertical)
+            if not letras.cabe(dice, ancho, tam, "inter-700", renglones, letras.FIJA)[2]:
+                tramo[0]["mal"](f"no cabe lo que se mide («{dice[:60]}…»): acorta `titulo` o `unidad` en datos.json")
+        # En vertical la letra es más grande y hay menos sitio.
+        if vertical and len(g.get("rondas") or []) > 4:
+            tramo[0]["mal"]("en vertical el duelo lleva hasta 4 rondas: con más no se leen")
+        if vertical and len(g.get("eventos") or []) > 3:
+            tramo[0]["mal"]("en vertical la línea lleva hasta 3 eventos: con más se comen la gráfica")
         _metas(tramo, "ronda" if g["forma"] == "duelo" else "hasta", lambda mo: mo["mal"])
         if g["forma"] == "ranking":
             _se_ven(tramo, g)
@@ -332,7 +342,7 @@ def _textos(mo: dict, forma: str, aspecto: str, vertical: bool, mal) -> None:
             ("texto", letras.hueco_tarjeta(vertical) if forma == "tarjeta" else letras.hueco_cifra(vertical), fuente),
             ("sub", letras.hueco_sub(vertical), "inter-700")):
         t = mo.get(campo) or ""
-        minima = letras.CIFRA_MINIMA if campo == "texto" and forma == "cifra" else letras.MINIMA
+        minima = letras.CIFRA_MINIMA if campo == "texto" and forma == "cifra" else letras.FIJA if campo == "nota" else letras.MINIMA
         if t and not letras.cabe(t, ancho, tam, f, renglones, minima)[2]:
             mal(f"`{campo}` no cabe («{t[:40]}…», {len(t)} letras): acórtalo")
 

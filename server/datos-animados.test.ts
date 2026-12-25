@@ -214,6 +214,32 @@ test('--revisa: cada forma dice por qué no va con sus datos', () => {
     ],
     [
       'bicicletas',
+      'una unidad que no cabe a un tamaño legible',
+      (d) =>
+        (tabla(d, 'viajes').unidad = 'viajes completos de ida y vuelta al año por cada habitante mayor de quince años'),
+      /no cabe lo que se mide .*acorta `titulo` o `unidad`/
+    ],
+    [
+      'bicicletas',
+      'demasiados eventos en vertical',
+      (_, m) =>
+        (momento(m, 4).eventos = ['2004', '2008', '2012', '2016'].map((periodo) => ({
+          periodo,
+          texto: `Pasó en ${periodo}`
+        }))),
+      /en vertical la línea lleva hasta 3 eventos/
+    ],
+    [
+      'frutas',
+      'demasiadas rondas en vertical',
+      (_, m) => {
+        const duelo = (m.momentos as Suelto[]).find((x: Suelto) => x.forma === 'duelo')
+        duelo.rondas = [...duelo.rondas, ...duelo.rondas].slice(0, 5)
+      },
+      /en vertical el duelo lleva hasta 4 rondas/
+    ],
+    [
+      'bicicletas',
       'una carrera demasiado rápida para leerla',
       (_, m) => (momento(m, 3).palabra = 'Altaluna pierde'),
       /la carrera pasa 12 periodos en unos 3 s y no da tiempo a leerla/
@@ -295,7 +321,7 @@ for (const formato of ['vertical', 'horizontal'])
             ? [ed.alto - piso - renglones * tam * 1.1, ed.alto - piso]
             : [y, y + (c.pieza === 'subtitulo' ? 1.2 : 1) * tam]
           assert.ok(arriba >= caja.y0 - 2 && abajo <= caja.y1, `«${div.slice(-40)}» va de ${arriba} a ${abajo}`)
-          assert.ok(tam >= 22, `letra de ${tam}: ${div.slice(-40)}`)
+          assert.ok(tam >= (vertical ? 36 : 28), `letra de ${tam}: ${div.slice(-40)}`)
         }
       }
       // La fuente está a la vista en cada gráfica, y dice que los datos son inventados.
@@ -379,6 +405,42 @@ test('un tramo largo se acerca y se aleja solo, y la línea siempre tiene su pun
     const r = linea(g, f, ed.letra, () => 'x')
     assert.ok(r.rotulos.length >= 2, `sin línea a la vista en el cuadro ${f} (va por ${posicion(g.marcas, f)})`)
   }
+})
+
+test('el dinero nunca se escribe con un decimal, y el mapa se abre sobre los países con dato', () => {
+  const ed = edicion('frutas', 'vertical')
+  const de = (forma: string) => ed.graficos.find((g: Grafico) => g.forma === forma)
+  assert.deepEqual(de('duelo').filas[0].textos, ['$42.50', '$28.00'])
+  assert.deepEqual(de('duelo').filas[1].textos, ['1,800', '460'])
+  const como = (tabla: object) => {
+    const r = py([
+      '-c',
+      `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import tablas as T
+t = {**json.loads(sys.argv[2])}
+for v in (12.5, 12):
+    print(T.escribe(v, T.limpio(v, {"antes": "", "despues": "", **t, "decimales": T.decimales_de(t, [12.5, 12])})))
+`,
+      join(SKILL, 'components'),
+      JSON.stringify(tabla)
+    ])
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout.trim().split(/\r?\n/)
+  }
+  assert.deepEqual(como({ unidad: 'pesos por kilo' }), ['12.50', '12'])
+  assert.deepEqual(como({ unidad: 'por kilo', antes: '€' }), ['€12.50', '€12'])
+  assert.deepEqual(como({ unidad: 'peso en kilos' }), ['12.5', '12'])
+  assert.deepEqual(como({ unidad: 'millones de dólares' }), ['12.5', '12'])
+  // El primer encuadre: todos los países con dato, y poco más.
+  const [x0, y0, x1, y1] = de('mapa').claves[0].caja
+  const con = de('mapa')
+    .filas.filter((f: Suelto) => f.valores[0] !== null)
+    .map((f: Suelto) => ed.paises[f.id].b)
+  const [a0, b0, a1, b1] = [0, 1, 2, 3].map((k) => (k < 2 ? Math.min : Math.max)(...con.map((b: number[]) => b[k])))
+  assert.ok(x0 <= a0 && y0 <= b0 && x1 >= a1 && y1 >= b1, 'caben todos')
+  assert.ok((x1 - x0) * (y1 - y0) < 1.6 * (a1 - a0) * (b1 - b0), 'sin medio mundo alrededor')
 })
 
 test('la pantalla nunca se queda vacía: el gancho está en el primer cuadro, cada forma ya se ve en el suyo y el final no se apaga', () => {

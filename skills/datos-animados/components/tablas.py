@@ -30,9 +30,23 @@ def escribe(v: float, t: dict) -> str:
     return f"{menos}{t['antes']}{n}{t['despues']}"
 
 
+def decimales_de(t: dict, dichos: list) -> int:
+    """Con cuántos decimales se escribe una tabla: los que traen sus cifras. El dinero, con dos o ninguno: 42.50, nunca 42.5."""
+    dec = max(_decimales(v) for v in dichos)
+    dinero = any(DINERO.search(str(t.get(k) or "")) for k in ("antes", "despues", "unidad"))
+    return 2 if dec == 1 and dinero and not GRANDE.search(str(t["unidad"])) else dec
+
+
 def limpio(v: float | None, t: dict) -> dict:
     """El formato para una cifra que va sola: un valor entero se escribe entero (97, no 97.0)."""
     return {**t, "decimales": 0} if v is not None and float(v).is_integer() else t
+
+
+# Los millones de pesos sí van con un decimal: 1.2 millones.
+GRANDE = re.compile(r"mill|miles|billo|billion|thousand", re.I)
+# Una cantidad de dinero: por el signo que lleva o por su unidad.
+DINERO = re.compile(r"[$€£¥₡₲₱₹]|\b(S/|Bs|USD|EUR|MXN|COP|ARS|CLP|PEN|BOB)|\b(pesos|d[oó]lares|euros|soles|bolivianos|bol[ií]vares|quetzales|"
+                    r"lempiras|colones|guaran[ií]es|c[oó]rdobas|reales|yenes|dollars|pounds)\b", re.I)
 
 
 def _decimales(v) -> int:
@@ -149,7 +163,7 @@ def _tabla(tid: str, t: dict, errores: list[str]) -> dict | None:
         return None
     dec = t.get("decimales")
     if dec is None:
-        dec = max(_decimales(v) for v in dichos)
+        dec = decimales_de(t, dichos)
         if dec > DECIMALES_MAX:
             mal(f"hay cifras con {dec} decimales: redondéalas o pon `decimales`")
             return None

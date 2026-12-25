@@ -17,6 +17,7 @@ import {
   type Partes,
   partes,
   cercano,
+  chica,
   nace,
   posicionConPausas,
   posicion,
@@ -88,7 +89,7 @@ const Rank: FC<Props<Ranking>> = ({ g, f, l, rotulo, textos, recto }) => {
           <g key={q.id} opacity={q.alfa}>
             <Barra {...q.barra} r={recto ? 0 : 6} izquierda={(q.valor ?? 0) < 0} fill={tono(q.color)} opacity={q.hay * (0.18 + 0.82 * q.rotulo)} />
             <g opacity={q.rotulo}>
-            <T x={xP} y={q.nombre.y + q.nombre.tam * 0.36} tam={q.nombre.tam * 0.86} ancla="end" tenue>
+            <T x={xP} y={q.nombre.y + q.nombre.tam * 0.36} tam={q.nombre.tam * 0.9} ancla="end" tenue>
               {q.puesto}
             </T>
             <Renglones x={xN} y={yN} tam={e.tam} r={e.renglones} ancla={q.nombre.derecha ? "end" : "start"} />
@@ -120,6 +121,7 @@ const Lin: FC<Props<Linea>> = ({ g, f, l, rotulo, textos }) => {
   const camino = (t: [number, number][]) => t.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join("");
   const huecos = r.series.filter((s) => s.color >= 0).flatMap((s) => s.huecos.map((q) => ({ q, id: s.id, color: s.color })));
   const vistos = new Set<string>();
+  const dichos: [number, number][] = [];
   return (
     <g opacity={entra}>
       <clipPath id={corta}>
@@ -134,12 +136,12 @@ const Lin: FC<Props<Linea>> = ({ g, f, l, rotulo, textos }) => {
         </g>
       ))}
       {r.tiempos.map((t, i) => (
-        <T key={t.texto} x={t.x} y={y + h + 40} tam={r.tEje} ancla={i ? "middle" : "start"} tenue>
+        <T key={t.texto} x={t.x} y={y + h + 42} tam={r.tEje} ancla={i ? "middle" : "start"} tenue>
           {t.texto}
         </T>
       ))}
       {r.desde ? (
-        <T x={x + 10} y={y + h - 12} tam={24} tenue>
+        <T x={x + 10} y={y + h - 12} tam={r.tEje} tenue>
           {`${textos.ejeDesde} ${r.desde}`}
         </T>
       ) : null}
@@ -152,19 +154,26 @@ const Lin: FC<Props<Linea>> = ({ g, f, l, rotulo, textos }) => {
         ) : null,
       )}
       <g clipPath={`url(#${corta})`}>
-        {huecos.map(({ q, id, color }) => {
+        {huecos.map(({ q: [q0, q1], id, color }) => {
+          const q = [tope(q0, x, x + w), tope(q1, x, x + w)]; // lo que se ve de él en esta ventana
           const k = `${q[0].toFixed(0)}-${q[1].toFixed(0)}`;
           if (vistos.has(k)) return null;
           vistos.add(k);
           const ancho = q[1] - q[0];
-          const dice = [`${rotulo(`fila:${id}`)}: ${textos.sinDato}`, textos.sinDato].find((t) => mide(t, 24, l) < ancho - 12);
+          const tH = chica(g).nota;
+          const cabe = [`${rotulo(`fila:${id}`)}: ${textos.sinDato}`, textos.sinDato].find((t) => mide(t, tH, l) < ancho - 12);
+          // En un hueco angosto se dice igual, asomando por los lados, si no pisa a lo que dijo otro hueco.
+          const [dice, medio] = [cabe ?? textos.sinDato, tope((q[0] + q[1]) / 2, x + mide(textos.sinDato, tH, l) / 2, x + w)];
+          const desde = medio - mide(dice, tH, l) / 2;
+          const libre = !dichos.some(([m, n]) => desde < n + 12 && desde + mide(dice, tH, l) > m - 12);
+          if (libre && ancho > 40) dichos.push([desde, desde + mide(dice, tH, l)]);
           return (
             <g key={`${id}-${k}`}>
               {/* El tramo sin dato, del color de la línea a la que le falta. */}
               <rect x={q[0]} y={y} width={Math.max(0, ancho)} height={h} fill={tono(color)} opacity={0.13} />
-              {dice ? (
+              {libre && ancho > 40 ? (
                 <g stroke="var(--fondo)" strokeWidth={9} strokeLinejoin="round" paintOrder="stroke">
-                  <T x={(q[0] + q[1]) / 2} y={y + h - 18} tam={24} ancla="middle" tenue>
+                  <T x={medio} y={y + h - 18} tam={tH} ancla="middle" tenue>
                     {dice}
                   </T>
                 </g>
@@ -198,7 +207,7 @@ const Lin: FC<Props<Linea>> = ({ g, f, l, rotulo, textos }) => {
             <T x={q.x} y={q.y - q.tam * 0.18} tam={e.tam}>
               {e.renglones[0]}
             </T>
-            <T x={q.x} y={q.y + q.tam * 1.02} tam={q.cifra ? q.tam * 1.15 : q.tam * 0.9} tenue={!q.cifra} clase="cifra">
+            <T x={q.x} y={q.y + q.tam * 1.02} tam={q.cifra ? q.tam * 1.15 : q.tam} tenue={!q.cifra} clase="cifra">
               {q.cifra ?? textos.sinDato}
             </T>
           </g>
@@ -247,18 +256,13 @@ const Tam: FC<Props<Tamanos>> = ({ g, f, l, rotulo }) => {
 };
 
 const Map_: FC<Props<Mapa>> = ({ g, f, l, rotulo, textos, paises }) => {
-  const r = mapa(g, f, paises);
+  const r = mapa(g, f, paises, l, textos.sinDato);
   const corta = `corta-${g.id}`;
   const entra = llega((f - nace(g)) / 14);
   const deClase = new Map(r.paises.map((p) => [p.id, p]));
   const relleno = (c: number) => (c < 0 ? "var(--tierra)" : g.divide ? `var(--div${c})` : `var(--clase${c})`);
   const { plano } = r;
-  const yL = plano.y + plano.h + (g.vertical ? 34 : 26);
-  const wL = Math.min(g.zona.w, g.vertical ? 840 : 940);
-  const clases = [...g.leyenda.map((t, i) => ({ t, c: i })).filter((c) => c.t), { t: textos.sinDato, c: -1 }];
-  const paso = wL / clases.length;
-  const y0 = yL + 92;
-  const altoFila = g.vertical ? Math.min(58, (g.zona.y + g.zona.h - y0) / Math.max(1, r.lista.length)) : 74;
+  const { yLista: y0, altoFila } = r;
   const columnas = g.vertical ? 1 : Math.max(1, r.lista.length);
   const wC = g.zona.w / columnas;
   return (
@@ -293,39 +297,36 @@ const Map_: FC<Props<Mapa>> = ({ g, f, l, rotulo, textos, paises }) => {
         {r.lista.map((p) => (
           <g key={p.id} opacity={r.entraLista}>
             <circle cx={p.pin[0]} cy={p.pin[1]} r={r.r} fill="var(--tinta)" stroke="var(--fondo)" strokeWidth={3} />
-            <text x={p.pin[0]} y={p.pin[1] + 9} fontSize={25} textAnchor="middle" fill="var(--fondo)">
+            <text x={p.pin[0]} y={p.pin[1] + 10} fontSize={29} textAnchor="middle" fill="var(--fondo)">
               {p.n}
             </text>
           </g>
         ))}
       </g>
-      {clases.map((c, i) => {
-        const e = encaja(c.t, paso - 10, 25, 1, l);
-        return (
-          <g key={c.t}>
-            <rect x={g.zona.x + i * paso} y={yL} width={paso - 4} height={18} fill={c.c < 0 ? `url(#raya-${g.id})` : relleno(c.c)} stroke="var(--raya)" strokeWidth={c.c < 0 ? 1.5 : 0} />
-            <T x={g.zona.x + i * paso} y={yL + 48} tam={e.tam} tenue>
-              {e.renglones[0]}
-            </T>
-          </g>
-        );
-      })}
+      {r.leyenda.map((c) => (
+        <g key={c.t}>
+          <rect x={c.x} y={c.y} width={c.w} height={18} fill={c.c < 0 ? `url(#raya-${g.id})` : relleno(c.c)} stroke="var(--raya)" strokeWidth={c.c < 0 ? 1.5 : 0} />
+          <T x={c.x} y={c.yTexto} tam={c.tam} tenue>
+            {c.t}
+          </T>
+        </g>
+      ))}
       {r.lista.map((p, i) => {
         const x = g.zona.x + (g.vertical ? 0 : i * wC);
         const y = y0 + (g.vertical ? i * altoFila + altoFila * 0.5 : 26);
-        const tam = g.vertical ? Math.min(36, altoFila * 0.62) : 30;
+        const tam = g.vertical ? 36 : 30;
         const wCifra = 260;
-        const e = encaja(rotulo(`fila:${p.id}`), g.vertical ? g.zona.w - 60 - wCifra : wC - 66, tam, 1, l);
+        const e = encaja(rotulo(`fila:${p.id}`), g.vertical ? g.zona.w - 60 - wCifra : wC - 70, tam, 1, l);
         return (
           <g key={p.id} opacity={r.entraLista}>
-            <circle cx={x + 19} cy={y} r={19} fill="var(--tinta)" />
-            <text x={x + 19} y={y + 9} fontSize={25} textAnchor="middle" fill="var(--fondo)">
+            <circle cx={x + 22} cy={y} r={22} fill="var(--tinta)" />
+            <text x={x + 22} y={y + 10} fontSize={29} textAnchor="middle" fill="var(--fondo)">
               {p.n}
             </text>
-            <T x={x + 54} y={y + tam * 0.36} tam={e.tam}>
+            <T x={x + 58} y={y + tam * 0.36} tam={e.tam}>
               {e.renglones[0]}
             </T>
-            <T x={g.vertical ? g.zona.x + g.zona.w : x + 54} y={g.vertical ? y + tam * 0.36 : y + tam * 1.6} tam={tam * 1.12} ancla={g.vertical ? "end" : "start"} clase="cifra" tenue={p.texto === null}>
+            <T x={g.vertical ? g.zona.x + g.zona.w : x + 58} y={g.vertical ? y + tam * 0.36 : y + tam * 1.6} tam={tam * 1.12} ancla={g.vertical ? "end" : "start"} clase="cifra" tenue={p.texto === null}>
               {p.texto ?? textos.sinDato}
             </T>
           </g>
@@ -357,7 +358,7 @@ const Due: FC<Props<Duelo>> = ({ g, f, l, rotulo, textos, recto }) => {
           <g key={q.id}>
             {/* Las rondas que faltan se anuncian apagadas; el centro de todas está a la vista. */}
             <Renglones x={r.medio} y={q.yTexto - (q.nombre.renglones.length - 1) * q.nombre.tam * 1.12} tam={q.nombre.tam} r={q.nombre.renglones} ancla="middle" tenue alfa={0.5 + 0.5 * q.alfa} />
-            <rect x={r.medio - 1.5} y={y - 5} width={3} height={h + 10} fill="var(--eje)" opacity={0.4 + 0.6 * q.alfa} />
+            <rect x={r.medio - 1.5} y={y} width={3} height={h + 6} fill="var(--eje)" opacity={0.4 + 0.6 * q.alfa} />
             {(q.alfa > 0 ? q.lados : []).map((s, n) => {
               const x = n ? g.zona.x + g.zona.w : g.zona.x;
               const t = q.tam * 1.25;
