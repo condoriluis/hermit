@@ -345,6 +345,10 @@ Para publicidad, video-crimen, video-top, video-politica, video-reddit y video-d
 
 Ejemplo mínimo de `final.py`: `skills/publicidad/scripts/final.py`.
 
+La Historia narrada (`video-reddit`) tiene dos directores con la misma declaración: `components/escenas.py` (una escena por
+parte: rótulos y giro como `texto`, chat y cifra como `tarjeta`, dibujos como `adorno`, fotos y clips como `material`) y
+`components/director.py`, el de los videos de un solo fondo, que solo vuelve a montar los que ya existen.
+
 ### Publicar las escenas al motor en vivo
 
 La plantilla puede exponer sus escenas reales al monitor con `window.__hermitEscenas`; `leer()` de
