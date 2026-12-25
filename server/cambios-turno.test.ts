@@ -22,6 +22,7 @@ import type { AgentOptions } from './agent.ts'
 import { avances } from './avances.ts'
 import { CambiosDeTurnos, TOPES } from './cambios-turno.ts'
 import { MOTIVOS } from './deshacer-turno.ts'
+import { textos } from './textos/index.ts'
 import { resumenDelHilo } from './relevo.ts'
 import { Sessions } from './sessions.ts'
 import { textosDeEntrega } from './youtube-entrega.ts'
@@ -140,7 +141,7 @@ fs.rmSync('fuentes/sobra.txt')`
       { ruta: 'fuentes/sobra.txt', que: 'borrado' },
       { ruta: 'fuentes/voz/uno.txt', que: 'creado' }
     ],
-    deshacer: { motivo: MOTIVOS.otros }
+    deshacer: { motivo: textos('chat')[MOTIVOS.otros], clave: 'chat.turnoOtros' }
   })
   assert.deepEqual(
     h

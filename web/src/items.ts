@@ -2,8 +2,12 @@ import { NOMBRE_AGENTE, type Proveedor } from '../../shared/providers'
 import { partirOpciones } from '../../shared/opciones'
 import type { ContextoEstudio } from '../../shared/contexto-estudio'
 import type { AgentEvent, CambiosTurno } from '../../shared/types'
-import { IDIOMA } from '../../shared/idioma'
+import { CLAVES_TURNO, type Dicho } from '../../shared/errores'
+import { idioma } from '../../shared/idioma'
 import type { AccionTimeline } from '../../shared/recortes-acciones'
+// Las frases guardadas en un hilo las escribió el servidor: su `clave` es de su diccionario.
+import { enIdioma } from '../../server/textos/index'
+import { textos } from './textos/index'
 
 /** Lo que se dibuja: los eventos de la sesión juntados en bloques. */
 export type Item =
@@ -25,10 +29,11 @@ export type Item =
       /** Cuándo empezó. Los hilos de antes no lo guardaban. */
       at?: number
     }
-  | {
+  | (Dicho & {
       kind: 'turn_end'
       key: string
       ok: boolean
+      /** Con su `clave` y sus `datos`, si los trae. */
       error?: string
       caida?: boolean
       costUsd?: number
@@ -36,8 +41,8 @@ export type Item =
       /** Lo que cambió en la carpeta durante el turno, si se sabe, y las escenas que tocó su montaje (`timeline_acciones`). */
       cambios?: CambiosTurno
       escenas?: string[]
-    }
-  | { kind: 'info'; key: string; text: string }
+    })
+  | (Dicho & { kind: 'info'; key: string; text: string })
   | { kind: 'arranque'; key: string; nombre: string; desde: number; dura: number; acabado?: boolean }
 
 export type EstadoSubagente = Extract<AgentEvent, { t: 'subagent' }>['status']
@@ -48,7 +53,10 @@ export type EstadoSubagente = Extract<AgentEvent, { t: 'subagent' }>['status']
  */
 export interface Subagente {
   id: string
-  titulo: string
+  /** En el idioma de ahora si no lo tituló nadie. */
+  readonly titulo: string
+  /** Como lo llama la lista de lo que sigue en segundo plano. */
+  tarea: string
   encargo: string
   modelo?: string
   esfuerzo?: string
@@ -62,6 +70,12 @@ export interface Subagente {
 /** La herramienta que lanza un subagente: `Agent` (antes `Task`) en Claude; en Codex, la que lo crea. */
 const lanzaSubagente = (name: string, input: any) =>
   (name === 'Agent' || name === 'Task') && (input?.tool === undefined || input.tool === 'spawnAgent')
+
+/** Cómo se guarda en el hilo uno de Codex sin título. Es un dato, no un texto: se compara, y al enseñarlo se traduce. */
+const SIN_TITULO_CODEX = 'Subagente de Codex'
+
+/** `clave` y `datos` de un evento, si los trae. */
+const suDicho = ({ clave, datos }: Dicho): Dicho => ({ ...(clave ? { clave } : {}), ...(datos ? { datos } : {}) })
 
 /** Lo que se sabe de un subagente por sus avisos. `cortado`: el segundo plano se vació sin que avisara de su fin. */
 type Aviso = { status: EstadoSubagente; desde?: number; hasta?: number; cortado?: boolean }
@@ -194,7 +208,7 @@ function leer(a: Armado, e: AgentEvent, i: number) {
         if (donde.has(`tool:${id}`)) break
         name = 'Agent'
         input = {
-          description: s.agentPath?.split('/').filter(Boolean).pop() || 'Subagente de Codex',
+          description: s.agentPath?.split('/').filter(Boolean).pop() || SIN_TITULO_CODEX,
           model: s.model ?? undefined,
           effort: s.reasoningEffort ?? undefined
         }
@@ -240,6 +254,7 @@ function leer(a: Armado, e: AgentEvent, i: number) {
         key: `end${i}`,
         ok: e.ok,
         error: e.error,
+        ...suDicho(e),
         caida: e.caida,
         costUsd: e.costUsd,
         ms: a.turnStart ? e.at - a.turnStart : 0
@@ -260,7 +275,7 @@ function leer(a: Armado, e: AgentEvent, i: number) {
       break
     }
     case 'info':
-      poner({ kind: 'info', key: `i${i}`, text: e.text })
+      poner({ kind: 'info', key: `i${i}`, text: e.text, ...suDicho(e) })
       break
     case 'arranque':
       if (e.listo) acabarArranque(a)
@@ -334,13 +349,15 @@ function colgarSubagentes(a: Armado, items: Item[]): Item[] {
     const item = items[k]
     if (item.kind !== 'tool') continue
     const i = item.input ?? {}
-    const titulo = toolSummary(item.name, i).detail || 'Subagente'
+    const dado = toolSummary(item.name, i).detail
+    // Lo que se compara no cambia de idioma, y así se guardó en los hilos de antes.
+    const tarea = dado || 'Subagente'
     const aviso = a.avisos.get(item.id)
     const estado: EstadoSubagente = aviso
       ? aviso.cortado && aviso.status === 'running'
         ? 'stopped'
         : aviso.status
-      : !item.done || a.fondo.includes(titulo)
+      : !item.done || a.fondo.includes(tarea)
         ? 'running'
         : item.error
           ? 'failed'
@@ -368,7 +385,11 @@ function colgarSubagentes(a: Armado, items: Item[]): Item[] {
     }
     const sub: Subagente = {
       id: item.id,
-      titulo,
+      // Lo armado se guarda (`armados`): se lee al dibujarlo.
+      get titulo() {
+        return dado === SIN_TITULO_CODEX ? textos('chat').subagenteCodex : dado || textos('chat').subagente
+      },
+      tarea,
       encargo: String(i.prompt ?? ''),
       modelo: i.model,
       esfuerzo: i.effort,
@@ -390,13 +411,6 @@ const mismos = (x: Item[], y: Item[]) => x.length === y.length && x.every((item,
 export function delHilo(items: Item[]): Item[] {
   const lanzados = new Set(items.flatMap((i) => (i.kind === 'tool' && i.subagente ? [i.id] : [])))
   return items.filter((i) => !('parent' in i && i.parent && lanzados.has(i.parent)))
-}
-
-export const ESTADO_SUBAGENTE: Record<EstadoSubagente, string> = {
-  running: 'Trabajando',
-  completed: 'Listo',
-  failed: 'Falló',
-  stopped: 'Detenido'
 }
 
 /**
@@ -421,7 +435,7 @@ export function lineaDeSubagente(s: Subagente): string {
     const { verb, detail } = toolSummary(ultimo.name, ultimo.input)
     return detail ? `${verb} · ${detail}` : verb
   }
-  if (ultimo?.kind === 'thinking') return 'Pensando…'
+  if (ultimo?.kind === 'thinking') return textos('chat').pensandoAhora
   return ultimo?.kind === 'text' ? llano(ultimo.text) : ''
 }
 
@@ -434,109 +448,104 @@ const nombreDeModelo = (m: string) => {
   return gpt ? [`GPT-${gpt[1]}`, ...(gpt[2]?.split('-') ?? []).map(mayuscula)].join(' ') : mayuscula(m)
 }
 
-/** Lo que se le manda al agente al pulsar «Reintentar». */
-export const REINTENTAR = 'Sigue donde te quedaste.'
+/** Qué le pasó a un turno que acabó mal. */
+type Motivo =
+  | 'cortado'
+  | 'detenido'
+  | 'sinCuentaOpenCode'
+  | 'sinUsoGratis'
+  | 'modeloSaturado'
+  | 'sinCuota'
+  | 'limite'
+  | 'desconectada'
+  | 'sinInternet'
+  | 'noRespondio'
+  | 'demasiadoLarga'
+  | 'discoLleno'
+  | 'sinTerminar'
+  | 'otroError'
+
+/** Lo que dice la `clave` de un error de Hermit, sea cual sea su idioma. */
+const POR_CLAVE: Record<string, Motivo> = {
+  [CLAVES_TURNO.caida]: 'cortado',
+  [CLAVES_TURNO.detenido]: 'detenido',
+  [CLAVES_TURNO.sinCuentaOpenCode]: 'sinCuentaOpenCode',
+  [CLAVES_TURNO.sinUsoGratis]: 'sinUsoGratis',
+  [CLAVES_TURNO.modeloSaturado]: 'modeloSaturado',
+  [CLAVES_TURNO.sinCuota]: 'sinCuota'
+}
+
+/** Por las palabras del error: lo que dice el proveedor, y los hilos de antes de la `clave`, que están en español. */
+function motivoPorTexto(error: string, agente: Proveedor): Motivo {
+  // La caída la marca el servidor. Los hilos de antes de la marca traen la frase con que sessions.ts cierra el turno.
+  if (/^el servidor se cerró a mitad del turno/.test(error)) return 'cortado'
+  if (/^lo detuviste/i.test(error)) return 'detenido'
+  if (agente === 'opencode') {
+    if (/^Conecta tu cuenta de OpenCode/.test(error)) return 'sinCuentaOpenCode'
+    // El uso gratis se acaba en todos los modelos gratis a la vez: cambiar a otro gratis no sirve.
+    if (/uso gratis|free usage/i.test(error)) return 'sinUsoGratis'
+    if (/modelo gratis|rate.?limit|too many requests|\b429\b/i.test(error)) return 'modeloSaturado'
+  }
+  if (agente === 'antigravity' && /^Se acabó tu cuota/.test(error)) return 'sinCuota'
+  if (/hit your .*limit|usage limit|rate.?limit|out of usage|spend limit|credit balance|\b429\b/i.test(error))
+    return 'limite'
+  if (/\/login|not logged in|authenticat|oauth|\b401\b|invalid api key|credential/i.test(error)) return 'desconectada'
+  if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|network|fetch failed|connection error|socket hang up/i.test(error))
+    return 'sinInternet'
+  if (
+    /overload|API Error:? 5\d\d|ETIMEDOUT|timed? ?out|service unavailable|internal server error|bad gateway/i.test(
+      error
+    )
+  )
+    return 'noRespondio'
+  if (/prompt is too long|too many tokens|context (window|length)/i.test(error)) return 'demasiadoLarga'
+  if (/ENOSPC|no space left/i.test(error)) return 'discoLleno'
+  // Casi siempre es que lo detuviste, en los hilos de antes de que el servidor lo dijera.
+  return error === 'error_during_execution' ? 'sinTerminar' : 'otroError'
+}
 
 /**
  * Un turno que acabó mal, en palabras de todos los días: qué pasó y qué hacer. `reintentar`: pedirle que siga puede
  * bastar. `tuyo`: lo detuviste tú, no es un fallo. El error tal cual se ve al pasar el ratón. `agente`: el del hilo, que
  * nombra el plan y la cuenta (con Codex, los de ChatGPT). Con OpenCode, sus modelos gratis se saturan o se acaba el uso gratis.
+ * `suyo`: la `clave` y los `datos` del error, que mandan sobre sus palabras.
  */
 export function errorLlano(
   error = '',
   caida = false,
-  agente: Proveedor = 'claude'
+  agente: Proveedor = 'claude',
+  suyo: Dicho = {}
 ): { titulo: string; ayuda: string; reintentar: boolean; tuyo?: boolean } {
+  const t = textos('chat')
   const nombre = NOMBRE_AGENTE[agente]
-  // La caída la marca el servidor. Los hilos de antes de la marca traen la frase con que sessions.ts cierra el turno.
-  if (caida || /^el servidor se cerró a mitad del turno/.test(error)) {
-    return {
-      titulo: 'Se cortó a mitad del trabajo',
-      ayuda: 'Lo que ya hizo sigue en su carpeta. Pulsa «Reintentar» y sigue desde ahí.',
-      reintentar: true
+  const clave = suyo.clave ?? ''
+  const motivo = caida ? 'cortado' : Object.hasOwn(POR_CLAVE, clave) ? POR_CLAVE[clave] : motivoPorTexto(error, agente)
+  switch (motivo) {
+    case 'detenido':
+      return { ...t.detenido, reintentar: true, tuyo: true }
+    case 'sinCuota':
+      return { titulo: t.sinCuotaAntigravity, ayuda: enIdioma(error, suyo), reintentar: true }
+    case 'limite': {
+      const cuando = reinicio(error)
+      return {
+        titulo: t.limite.titulo(nombre),
+        ayuda: cuando ? t.limite.ayudaCuando(cuando) : t.limite.ayuda,
+        reintentar: true
+      }
     }
-  }
-  if (/^lo detuviste/i.test(error))
-    return {
-      titulo: 'Lo detuviste',
-      ayuda: 'Dile qué cambiar, o pulsa «Reintentar» para que siga.',
-      reintentar: true,
-      tuyo: true
-    }
-  if (agente === 'opencode' && /^Conecta tu cuenta de OpenCode/.test(error)) {
-    return {
-      titulo: 'Falta tu cuenta de OpenCode',
-      ayuda: 'Conéctala en Opciones: es gratis. Luego pulsa «Reintentar».',
-      reintentar: true
-    }
-  }
-  // El uso gratis se acaba en todos los modelos gratis a la vez: cambiar a otro gratis no sirve.
-  if (agente === 'opencode' && /uso gratis|free usage/i.test(error)) {
-    return {
-      titulo: 'Se acabó tu uso gratis de OpenCode',
-      ayuda:
-        'Vuelve solo, en unas horas o al día siguiente: OpenCode no dice cuándo. Es de tu computadora: cambiar de cuenta no lo repone. Mientras, elige abajo un modelo de pago de OpenCode, Claude o ChatGPT, y pulsa «Reintentar».',
-      reintentar: true
-    }
-  }
-  if (agente === 'opencode' && /modelo gratis|rate.?limit|too many requests|\b429\b/i.test(error)) {
-    return {
-      titulo: 'El modelo gratis está saturado',
-      ayuda: 'Espera unos minutos y pulsa «Reintentar», o elige otro modelo gratis.',
-      reintentar: true
-    }
-  }
-  if (agente === 'antigravity' && /^Se acabó tu cuota/.test(error))
-    return { titulo: 'Se acabó tu cuota de Antigravity', ayuda: error, reintentar: true }
-  if (/hit your .*limit|usage limit|rate.?limit|out of usage|spend limit|credit balance|\b429\b/i.test(error)) {
-    const cuando = reinicio(error)
-    return {
-      titulo: `Llegaste al límite de tu plan de ${nombre}`,
-      ayuda: `${cuando ? `Se reinicia: ${cuando}.` : 'En Opciones ves cuándo se reinicia.'} Entonces pulsa «Reintentar».`,
-      reintentar: true
-    }
-  }
-  if (/\/login|not logged in|authenticat|oauth|\b401\b|invalid api key|credential/i.test(error)) {
-    return {
-      titulo: `Tu cuenta de ${nombre} se desconectó`,
-      ayuda: 'Vuelve a conectarla en Opciones y pulsa «Reintentar».',
-      reintentar: true
-    }
-  }
-  if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|network|fetch failed|connection error|socket hang up/i.test(error)) {
-    return { titulo: 'No hay conexión a internet', ayuda: 'Revisa la conexión y pulsa «Reintentar».', reintentar: true }
-  }
-  if (
-    /overload|API Error:? 5\d\d|ETIMEDOUT|timed? ?out|service unavailable|internal server error|bad gateway/i.test(
-      error
-    )
-  ) {
-    return {
-      titulo: `${nombre} no respondió`,
-      ayuda: 'Suele ser pasajero: espera un momento y pulsa «Reintentar».',
-      reintentar: true
-    }
-  }
-  if (/prompt is too long|too many tokens|context (window|length)/i.test(error)) {
-    return {
-      titulo: 'La conversación ya es demasiado larga',
-      ayuda: 'Abre un hilo nuevo y cuéntale dónde se quedó este.',
-      reintentar: false
-    }
-  }
-  if (/ENOSPC|no space left/i.test(error))
-    return { titulo: 'El disco está lleno', ayuda: 'Libera espacio y pulsa «Reintentar».', reintentar: true }
-  // Casi siempre es que lo detuviste, en los hilos de antes de que el servidor lo dijera.
-  if (error === 'error_during_execution')
-    return {
-      titulo: 'Se detuvo antes de terminar',
-      ayuda: 'Si lo detuviste tú, dile qué cambiar. Si no, pulsa «Reintentar».',
-      reintentar: true
-    }
-  return {
-    titulo: 'Se detuvo por un error',
-    ayuda: `${error ? `El error dice: «${error.slice(0, 160)}». ` : ''}Pulsa «Reintentar» o cuéntale qué pasó.`,
-    reintentar: true
+    case 'desconectada':
+    case 'noRespondio':
+      return { titulo: t[motivo].titulo(nombre), ayuda: t[motivo].ayuda, reintentar: true }
+    case 'demasiadoLarga':
+      return { ...t.demasiadoLarga, reintentar: false }
+    case 'otroError':
+      return {
+        titulo: t.otroError.titulo,
+        ayuda: error ? t.otroError.ayudaDice(enIdioma(error, suyo).slice(0, 160)) : t.otroError.ayuda,
+        reintentar: true
+      }
+    default:
+      return { ...t[motivo], reintentar: true }
   }
 }
 
@@ -545,8 +554,10 @@ export function errorLlano(
  * «|<segundos>». ChatGPT: «try again at Oct 27th, 2026 1:12 AM.», en la hora de esta computadora.
  */
 function reinicio(error: string): string | undefined {
+  // En inglés, con AM y PM.
+  const reloj = idioma() === 'en' ? { hour: 'numeric' } : { hour: '2-digit', hourCycle: 'h23' }
   const fecha = (d: Date) =>
-    d.toLocaleString(IDIOMA, { weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    d.toLocaleString(idioma(), { weekday: 'long', minute: '2-digit', ...reloj } as Intl.DateTimeFormatOptions)
   const segundos = /\|(\d{10})\b/.exec(error)?.[1]
   if (segundos) return fecha(new Date(Number(segundos) * 1000))
   const chatgpt = /try again at (.+?)\.?\s*$/i.exec(error)?.[1]
@@ -558,94 +569,35 @@ function reinicio(error: string): string | undefined {
 }
 
 /** Lo que se lee de una herramienta: qué hace, dicho en su fila («Lee») y mientras trabaja («Leyendo»). */
-type Nombre = readonly [verb: string, ahora: string]
-
-/** Lo que hace Codex con sus subagentes, aparte de lanzarlos. */
-const CON_SUBAGENTES: Record<string, Nombre> = {
-  wait: ['Espera a sus subagentes', 'Esperando a sus subagentes'],
-  sendInput: ['Escribe al subagente', 'Escribiendo al subagente'],
-  sendMessage: ['Escribe al subagente', 'Escribiendo al subagente'],
-  followupTask: ['Le encarga más al subagente', 'Encargando más al subagente'],
-  resumeAgent: ['Retoma un subagente', 'Retomando un subagente'],
-  closeAgent: ['Cierra un subagente', 'Cerrando un subagente'],
-  interruptAgent: ['Detiene un subagente', 'Deteniendo un subagente'],
-  listAgents: ['Mira sus subagentes', 'Mirando sus subagentes']
-}
-
-/** Cada acción del Editor (`timeline_acciones`). Una nueva en `AccionTimeline` no compila hasta tener aquí su nombre. */
-const ACCIONES: Record<AccionTimeline['tipo'], Nombre> = {
-  split: ['Corta', 'Cortando'],
-  trim: ['Recorta', 'Recortando'],
-  move: ['Mueve', 'Moviendo'],
-  delete: ['Quita', 'Quitando'],
-  duplicate: ['Duplica', 'Duplicando'],
-  reorder: ['Cambia el orden', 'Cambiando el orden'],
-  detachAudio: ['Separa el audio', 'Separando el audio'],
-  setVolume: ['Cambia el volumen', 'Cambiando el volumen'],
-  setFade: ['Suaviza el sonido', 'Suavizando el sonido'],
-  setTransition: ['Cambia la transición', 'Cambiando la transición'],
-  setSpeed: ['Cambia la velocidad', 'Cambiando la velocidad'],
-  addText: ['Pone un texto', 'Poniendo un texto'],
-  setKeyframes: ['Pone movimiento', 'Poniendo movimiento'],
-  setAnimation: ['Pone una animación', 'Poniendo una animación'],
-  render: ['Arma el video', 'Armando el video'],
-  setCover: ['Cambia la portada', 'Cambiando la portada'],
-  setVoiceLine: ['Cambia la voz', 'Cambiando la voz'],
-  regenVoiceLine: ['Repite la voz', 'Repitiendo la voz'],
-  addMedia: ['Añade un archivo', 'Añadiendo un archivo'],
-  setSubtitles: ['Cambia los subtítulos', 'Cambiando los subtítulos'],
-  setSubtitleStyle: ['Cambia el estilo de los subtítulos', 'Cambiando el estilo de los subtítulos'],
-  setImage: ['Ajusta una imagen', 'Ajustando una imagen'],
-  addEffect: ['Pone un efecto', 'Poniendo un efecto'],
-  setEffect: ['Ajusta un efecto', 'Ajustando un efecto']
-}
+type Nombre = readonly string[]
 
 /**
- * Las herramientas que no llevan nada más que decir que su nombre y un campo: las de los MCP de Hermit (voz, Ideas y el
- * navegador), las demás de Claude y las de Codex que no son un comando ni un cambio.
+ * Las herramientas que no llevan nada más que decir que su nombre y un campo son las de los MCP de Hermit (voz, Ideas y el
+ * navegador), las demás de Claude y las de Codex que no son un comando ni un cambio. Su nombre está en `herramientas`
+ * (`textos/chat/es.ts`), y aquí, de qué campo sale lo demás. Las que no están, sin campo.
  */
-const HERRAMIENTAS: Record<string, readonly [...Nombre, campo?: string]> = {
-  voces: ['Busca una voz', 'Buscando una voz', 'buscar'],
-  generar_voz: ['Genera la voz', 'Generando la voz', 'salida'],
-  estado_voz: ['Espera la voz', 'Esperando la voz'],
-  parecidos: ['Busca videos parecidos', 'Buscando videos parecidos', 'texto'],
-  buscar_tiktok: ['Busca en TikTok', 'Buscando en TikTok', 'termino'],
-  buscar_instagram: ['Busca en Instagram', 'Buscando en Instagram', 'termino'],
-  cuenta_tiktok: ['Mira una cuenta de TikTok', 'Mirando una cuenta de TikTok', 'usuario'],
-  comentarios_tiktok: ['Lee comentarios de TikTok', 'Leyendo comentarios de TikTok', 'usuario'],
-  cuenta_instagram: ['Mira una cuenta de Instagram', 'Mirando una cuenta de Instagram', 'usuario'],
-  browser_navigate: ['Abre una página', 'Abriendo una página', 'url'],
-  browser_navigate_back: ['Vuelve a la página anterior', 'Volviendo a la página anterior'],
-  browser_reload: ['Recarga la página', 'Recargando la página'],
-  browser_snapshot: ['Mira la página', 'Mirando la página'],
-  browser_take_screenshot: ['Captura la página', 'Capturando la página'],
-  browser_find: ['Busca en la página', 'Buscando en la página'],
-  browser_click: ['Pulsa', 'Pulsando', 'element'],
-  browser_hover: ['Señala', 'Señalando', 'element'],
-  browser_type: ['Escribe en la página', 'Escribiendo en la página', 'element'],
-  browser_fill_form: ['Rellena un formulario', 'Rellenando un formulario'],
-  browser_select_option: ['Elige una opción', 'Eligiendo una opción', 'element'],
-  browser_press_key: ['Pulsa una tecla', 'Pulsando una tecla', 'key'],
-  browser_file_upload: ['Sube un archivo', 'Subiendo un archivo'],
-  browser_wait_for: ['Espera a la página', 'Esperando a la página', 'text'],
-  browser_tabs: ['Cambia de pestaña', 'Cambiando de pestaña'],
-  browser_close: ['Cierra el navegador', 'Cerrando el navegador'],
-  Glob: ['Busca archivos', 'Buscando archivos', 'pattern'],
-  LS: ['Mira una carpeta', 'Mirando una carpeta', 'path'],
-  NotebookEdit: ['Edita', 'Editando', 'notebook_path'],
-  TaskCreate: ['Apunta una tarea', 'Apuntando una tarea', 'subject'],
-  TaskUpdate: ['Pone al día una tarea', 'Poniendo al día una tarea', 'subject'],
-  TaskList: ['Mira sus tareas', 'Mirando sus tareas'],
-  TaskGet: ['Mira sus tareas', 'Mirando sus tareas'],
-  TaskOutput: ['Mira cómo va una tarea', 'Mirando cómo va una tarea'],
-  BashOutput: ['Mira cómo va un comando', 'Mirando cómo va un comando'],
-  KillShell: ['Detiene un comando', 'Deteniendo un comando'],
-  AskUserQuestion: ['Te pregunta', 'Preparando una pregunta'],
-  EnterPlanMode: ['Prepara un plan', 'Preparando un plan'],
-  ExitPlanMode: ['Presenta su plan', 'Presentando su plan'],
-  imageView: ['Mira una imagen', 'Mirando una imagen', 'path'],
-  imageGeneration: ['Genera una imagen', 'Generando una imagen'],
-  plan: ['Prepara un plan', 'Preparando un plan']
+const CAMPO: Record<string, string | undefined> = {
+  voces: 'buscar',
+  generar_voz: 'salida',
+  parecidos: 'texto',
+  buscar_tiktok: 'termino',
+  buscar_instagram: 'termino',
+  cuenta_tiktok: 'usuario',
+  comentarios_tiktok: 'usuario',
+  cuenta_instagram: 'usuario',
+  browser_navigate: 'url',
+  browser_click: 'element',
+  browser_hover: 'element',
+  browser_type: 'element',
+  browser_select_option: 'element',
+  browser_press_key: 'key',
+  browser_wait_for: 'text',
+  Glob: 'pattern',
+  LS: 'path',
+  NotebookEdit: 'notebook_path',
+  TaskCreate: 'subject',
+  TaskUpdate: 'subject',
+  imageView: 'path'
 }
 
 /** El final de una ruta, que es lo que cambia de un clip a otro (`clips/esc-03.mp4`). */
@@ -682,20 +634,22 @@ export const rutasDeCambio = (input: any): string[] =>
 export const accionesDe = (input: any): Record<string, any>[] =>
   (Array.isArray(input?.acciones) ? input.acciones : [input?.accion]).filter((a: any) => a && typeof a === 'object')
 
-/** Una acción del Editor dicha en llano: qué hace y a qué. */
+/** Una acción del Editor dicha en llano: qué hace y a qué. Una nueva en `AccionTimeline` no compila hasta tener su nombre. */
 export function deAccion(a: Record<string, any>): { nombre: Nombre; que: string } {
-  const nombre = a.tipo === 'render' && a.soloAudio ? (['Exporta el audio', 'Exportando el audio'] as const) : undefined
+  const t = textos('chat')
+  // Copias: solo dos acciones con su propio nombre cuentan como iguales (`timeline_acciones`).
+  const nombre = a.tipo === 'render' && a.soloAudio ? [...t.exportaAudio] : undefined
   const id = a.clipId ?? a.clip ?? a.imagenId ?? a.textoId ?? a.efectoId ?? a.audioId
   const archivo = a.ruta ?? a.archivo
   return {
-    nombre: nombre ?? ACCIONES[a.tipo as AccionTimeline['tipo']] ?? ['Edita el video', 'Editando el video'],
+    nombre: nombre ?? t.acciones[a.tipo as AccionTimeline['tipo']] ?? [...t.editaVideo],
     que: String(id ?? (archivo ? finDeRuta(String(archivo)) : (a.texto ?? '')))
   }
 }
 
 /** Los primeros de una lista: «esc-01, esc-02 y 3 más». */
 const primeros = (cosas: string[], n = 2) =>
-  cosas.length > n + 1 ? `${cosas.slice(0, n).join(', ')} y ${cosas.length - n} más` : cosas.join(', ')
+  cosas.length > n + 1 ? textos('chat').yMas(cosas.slice(0, n).join(', '), cosas.length - n) : cosas.join(', ')
 
 /** El archivo que corre un comando (`python skills/x/unir.py …` → `unir.py`): lo único suyo que dice algo sin saber de comandos. */
 const programa = (comando: unknown) =>
@@ -703,9 +657,14 @@ const programa = (comando: unknown) =>
 
 /**
  * Una línea que dice qué hizo la herramienta, como en T3 Code: el verbo y su objeto. `ahora` es el verbo mientras trabaja
- * (`paso-actual.ts`), con `corto` si su objeto se dice con menos: ahí y en su fila.
+ * (`paso-actual.ts`), con `corto` si su objeto se dice con menos: ahí y en su fila. `desconocida`: una de otro MCP, o una
+ * nueva de un agente.
  */
-export function toolSummary(name: string, input: any): { verb: string; ahora: string; detail: string; corto?: string } {
+export function toolSummary(
+  name: string,
+  input: any
+): { verb: string; ahora: string; detail: string; corto?: string; desconocida?: true } {
+  const t = textos('chat')
   const i = input ?? {}
   const short = (p: unknown) => String(p ?? '').replace(/^[A-Z]:\\Users\\[^\\]+/i, '~')
   const con = ([verb, ahora]: Nombre, detail: unknown = '', corto?: string) => ({
@@ -720,51 +679,51 @@ export function toolSummary(name: string, input: any): { verb: string; ahora: st
       // Un agente que no describe sus comandos repite el comando donde iría.
       const que = i.description && i.description !== i.command ? String(i.description) : ''
       return con(
-        [name === 'Bash' ? 'Comando' : 'PowerShell', 'Ejecutando un comando'],
+        [name === 'Bash' ? t.comando[0] : 'PowerShell', t.comando[1]],
         que ? `${que} · ${i.command}` : i.command,
         que || programa(i.command)
       )
     }
     case 'Read':
-      return con(['Lee', 'Leyendo'], short(i.file_path), finDeRuta(String(i.file_path ?? '')))
+      return con(t.lee, short(i.file_path), finDeRuta(String(i.file_path ?? '')))
     case 'Write':
-      return con(['Escribe', 'Escribiendo'], short(i.file_path), finDeRuta(String(i.file_path ?? '')))
+      return con(t.escribe, short(i.file_path), finDeRuta(String(i.file_path ?? '')))
     case 'Edit':
     case 'MultiEdit': {
       const rutas = rutasDeCambio(i)
-      return con(['Edita', 'Editando'], primeros(rutas.map(short)), primeros(rutas.map(finDeRuta)))
+      return con(t.edita, primeros(rutas.map(short)), primeros(rutas.map(finDeRuta)))
     }
     case 'Grep':
-      return con(['Busca', 'Buscando'], `${i.pattern ?? i.query ?? ''}${i.path ? ` en ${short(i.path)}` : ''}`)
+      return con(
+        t.busca,
+        i.path ? t.buscaEn(i.pattern ?? i.query ?? '', short(i.path)) : `${i.pattern ?? i.query ?? ''}`
+      )
     case 'WebSearch':
-      return con(['Busca en la web', 'Buscando en la web'], i.query)
+      return con(t.buscaWeb, i.query)
     case 'WebFetch':
-      return con(['Lee la web', 'Leyendo una página'], i.url)
+      return con(t.leeWeb, i.url)
     case 'Skill':
-      return con(['Skill', 'Usando la skill'], i.skill ?? i.name)
+      return con(t.skill, i.skill ?? i.name)
     case 'Agent':
       // En Codex, `tool` dice qué hace con sus subagentes: solo `spawnAgent` lanza uno.
       if (i.tool && i.tool !== 'spawnAgent')
-        return con(CON_SUBAGENTES[i.tool] ?? ['Subagentes', 'Con sus subagentes'], i.prompt?.slice(0, 120))
-      return con(['Subagente', 'Esperando al subagente'], i.description ?? i.prompt?.slice(0, 120))
+        return con(t.conSubagentes[i.tool as keyof typeof t.conSubagentes] ?? t.susSubagentes, i.prompt?.slice(0, 120))
+      return con(t.unSubagente, i.description ?? i.prompt?.slice(0, 120))
     case 'SendMessage':
-      return con(['Escribe al subagente', 'Escribiendo al subagente'], i.summary ?? i.message)
+      return con(t.escribeSubagente, i.summary ?? i.message)
     case 'TaskStop':
-      return con(['Detiene la tarea', 'Deteniendo la tarea'], i.task_id, '')
+      return con(t.detieneTarea, i.task_id, '')
     case 'Monitor':
-      return con(['Vigila', 'Vigilando'], i.description ?? i.command, String(i.description ?? ''))
+      return con(t.vigila, i.description ?? i.command, String(i.description ?? ''))
     case 'ScheduleWakeup': {
-      if (i.stop) return con(['Ya no vuelve', 'Cancelando su aviso'], 'cancela su aviso', '')
+      if (i.stop) return con(t.yaNoVuelve, t.cancelaAviso, '')
       const s = Number(i.delaySeconds) || 0
-      return con(
-        ['Vuelve en', 'Programando su vuelta'],
-        `${s < 60 ? `${s} s` : `${Math.round(s / 60)} min`}${i.reason ? ` · ${i.reason}` : ''}`
-      )
+      return con(t.vuelveEn, `${s < 60 ? `${s} s` : `${Math.round(s / 60)} min`}${i.reason ? ` · ${i.reason}` : ''}`)
     }
     case 'ToolSearch':
       // `select:WebSearch,WebFetch` dice qué herramientas carga.
       return con(
-        ['Carga herramientas', 'Cargando herramientas'],
+        t.cargaHerramientas,
         String(i.query ?? '')
           .replace(/^select:/, '')
           .replaceAll(',', ', '),
@@ -772,50 +731,47 @@ export function toolSummary(name: string, input: any): { verb: string; ahora: st
       )
     case 'TodoWrite': {
       const tareas: any[] = Array.isArray(i.todos) ? i.todos : []
-      const hechas = tareas.filter((t) => t?.status === 'completed').length
-      const una = tareas.find((t) => t?.status === 'in_progress')?.content
+      const hechas = tareas.filter((x) => x?.status === 'completed').length
+      const una = tareas.find((x) => x?.status === 'in_progress')?.content
       return con(
-        ['Lista de tareas', 'Organizando sus tareas'],
-        tareas.length ? `${hechas} de ${tareas.length}${una ? ` · ${una}` : ''}` : ''
+        t.listaTareas,
+        tareas.length ? `${t.tareasHechas(hechas, tareas.length)}${una ? ` · ${una}` : ''}` : ''
       )
     }
   }
   const suya = sinMcp(name)
   switch (suya) {
     case 'generar_video':
-      return con(['Video', 'Generando el video'], finDeRuta(String(i.salida ?? '')))
+      return con(t.video, finDeRuta(String(i.salida ?? '')))
     case 'generar_imagen':
-      return con(['Imagen', 'Generando la imagen'], finDeRuta(String(i.salida ?? '')))
+      return con(t.imagen, finDeRuta(String(i.salida ?? '')))
     case 'estado_flow':
-      return i.id
-        ? con(['Espera en Flow', 'Esperando a Flow'], `pedido ${i.id}`, '')
-        : con(['Créditos de Flow', 'Mirando los créditos de Flow'], 'lo que les queda a tus cuentas', '')
+      return i.id ? con(t.esperaFlow, t.pedidoFlow(i.id), '') : con(t.creditosFlow, t.creditosQueQuedan, '')
     case 'timeline_leer':
-      return con(['Mira la línea de tiempo', 'Mirando la línea de tiempo'], i.video)
+      return con(t.leeLinea, i.video)
     case 'timeline_estado':
-      return con(['Mira cómo va el video', 'Mirando cómo va el video'], i.video)
+      return con(t.estadoVideo, i.video)
     case 'timeline_acciones': {
       const acciones = accionesDe(i).map(deAccion)
       const iguales = acciones.length > 0 && acciones.every((a) => a.nombre === acciones[0].nombre)
       if (iguales) return con(acciones[0].nombre, primeros([...new Set(acciones.map((a) => a.que).filter(Boolean))]))
-      return con(['Edita el video', 'Editando el video'], acciones.length ? `${acciones.length} cambios` : '')
+      return con(t.editaVideo, acciones.length ? t.cambios(acciones.length) : '')
     }
   }
-  const conocida = Object.hasOwn(HERRAMIENTAS, suya) ? HERRAMIENTAS[suya] : undefined
-  if (conocida) {
-    const [verb, ahora, campo] = conocida
-    const valor = campo && typeof i[campo] === 'string' ? (i[campo] as string) : ''
-    return con([verb, ahora], valor, /^(salida|path|notebook_path)$/.test(campo ?? '') ? finDeRuta(valor) : undefined)
+  if (Object.hasOwn(t.herramientas, suya)) {
+    const campo = CAMPO[suya] ?? ''
+    const valor = typeof i[campo] === 'string' ? (i[campo] as string) : ''
+    const nombre = t.herramientas[suya as keyof typeof t.herramientas]
+    return con(nombre, valor, /^(salida|path|notebook_path)$/.test(campo) ? finDeRuta(valor) : undefined)
   }
-  if (suya.startsWith('browser_')) return con(['Usa el navegador', 'Usando el navegador'])
+  if (suya.startsWith('browser_')) return con(t.usaNavegador)
   // Las demás (las de otro MCP, una nueva de un agente): cómo se llama, en palabras, y el primer texto que lleva.
   const primero = typeof input === 'object' ? Object.values(i).find((v) => typeof v === 'string') : String(input ?? '')
   const palabras = enPalabras(suya)
-  return con(
-    ['Usa una herramienta', 'Usando una herramienta'],
-    [palabras, primero].filter(Boolean).join(' · '),
-    palabras
-  )
+  return {
+    ...con(t.usaHerramienta, [palabras, primero].filter(Boolean).join(' · '), palabras),
+    desconocida: true
+  }
 }
 
 export function duration(ms: number): string {

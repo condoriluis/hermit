@@ -1,4 +1,5 @@
 import { memo, useEffect, useState } from 'react'
+import { useTextos } from './idioma'
 import { duration } from './items'
 
 /**
@@ -24,10 +25,11 @@ export const PasoActual = memo(function PasoActual({
   /** «Etapa 3 de 6», en un hilo de video. */
   etapa?: string
 }) {
+  const t = useTextos('chat')
   const [ahora, setAhora] = useState(Date.now)
   useEffect(() => {
-    const t = setInterval(() => setAhora(Date.now()), 1000)
-    return () => clearInterval(t)
+    const reloj = setInterval(() => setAhora(Date.now()), 1000)
+    return () => clearInterval(reloj)
   }, [])
   // El reloj va a un segundo: un paso que acaba de empezar puede ser más nuevo que su última vuelta.
   const lleva = (inicio: number) => duration(Math.max(0, ahora - inicio))
@@ -50,8 +52,8 @@ export const PasoActual = memo(function PasoActual({
         </div>
         <div className="paso-grupo paso-turno">
           {etapa && <span className="paso-dato">{etapa}</span>}
-          <span className="paso-dato" title="Lo que lleva trabajando en este turno">
-            {lleva(turno)} en total
+          <span className="paso-dato" title={t.enTotalAyuda}>
+            {t.enTotal(lleva(turno))}
           </span>
         </div>
       </div>

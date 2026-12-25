@@ -1,6 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ContextoEstudio } from '../../shared/contexto-estudio'
-import { mensaje } from '../../shared/errores.ts'
+import { type Dicho, mensaje } from '../../shared/errores.ts'
+import { enIdioma } from '../../server/textos/index.ts'
 import { NOMBRE_AGENTE, proveedorDe } from '../../shared/providers'
 import type { AgentEvent, Entrega } from '../../shared/types'
 import { createPortal } from 'react-dom'
@@ -12,6 +13,7 @@ import { Icon, useFocoSeguro } from './Composer'
 import { marcas } from './composer-teclas'
 import { etiquetaDe } from './contexto-estudio'
 import { Icono } from './Iconos'
+import { rico, useIdioma, useTextos } from './idioma'
 import {
   LINK,
   LINK_ICON,
@@ -26,7 +28,7 @@ import {
 } from './etiquetas'
 import { MarcaAgente } from './Logos'
 import { Ampliada, imageUrl, Thumbs } from './Images'
-import { buildTimeline, delHilo, duration, errorLlano, REINTENTAR, type Item, type Subagente } from './items'
+import { buildTimeline, delHilo, duration, errorLlano, type Item, type Subagente } from './items'
 import { Tool } from './FilaHerramienta'
 import { FinDeTurno, type IrAlEstudio } from './FinDeTurno'
 import { type Arriba, alFinal, cuantosNuevos, textoIrAlFinal, ultimoVisto } from './ir-al-final'
@@ -37,6 +39,7 @@ import { PasoActual } from './PasoActual'
 import { pasoActual } from './paso-actual'
 import { BarraSubagente, FilaSubagente, GrupoSubagentes } from './Subagentes'
 import { emitir } from './senales'
+import { textos } from './textos/index'
 
 /** Una ruta del disco: `C:\…` en Windows; en Mac y Linux, de las carpetas de la gente (no `/api/…` y parecidas). */
 const RUTA = /^([A-Za-z]:[\\/]|\/(Users|home|Volumes|media|mnt|tmp)\/)/
@@ -46,25 +49,30 @@ function pulsar(el: HTMLElement) {
   if (el.classList.contains('copy')) {
     const code = el.parentElement?.querySelector('code')?.textContent ?? ''
     navigator.clipboard.writeText(code.replace(/\n$/, '')).then(() => {
-      el.textContent = 'Copiado'
-      setTimeout(() => (el.textContent = 'Copiar'), 1500)
+      el.textContent = textos('chat').copiado
+      setTimeout(() => (el.textContent = textos('base').copiar), 1500)
     })
     return
   }
   if (el.tagName !== 'CODE') return
   const text = el.textContent?.trim() ?? ''
   if (!RUTA.test(text) || text.includes('\n')) return
-  api('/api/open', { path: text }).catch((e) => toast.error('No se pudo abrir', { descripcion: mensaje(e) }))
+  api('/api/open', { path: text }).catch((e) => toast.error(textos('chat').sinAbrir, { descripcion: mensaje(e) }))
 }
 
-/** Lo que en el texto se pulsa sin ser un botón, una imagen o una ruta, también con el teclado y con su nombre. */
-function conTeclado(bloque: ParentNode) {
+/**
+ * Lo que en el texto se pulsa: cada «Copiar» con su texto y, también con el teclado y con su nombre, lo que no es un botón,
+ * una imagen o una ruta. Al cambiar de idioma se vuelven a nombrar sin tocar el texto.
+ */
+function nombrar(bloque: ParentNode) {
+  const t = textos('chat')
+  for (const el of bloque.querySelectorAll('button.copy')) el.textContent = textos('base').copiar
   for (const el of bloque.querySelectorAll<HTMLElement>('img, code')) {
     const texto = (el instanceof HTMLImageElement ? el.alt : el.textContent)?.trim() ?? ''
     if (el.closest('a') || (el.tagName === 'CODE' && (el.closest('pre') || !RUTA.test(texto)))) continue
     el.tabIndex = 0
     el.role = 'button'
-    el.ariaLabel = el.tagName === 'CODE' ? `Abrir ${texto}` : `Ampliar ${texto || 'la imagen'}`
+    el.ariaLabel = el.tagName === 'CODE' ? t.abrirRuta(texto) : t.ampliarA(texto || t.laImagen)
   }
 }
 
@@ -74,6 +82,7 @@ function conTeclado(bloque: ParentNode) {
  * Van sin envoltorio, como si fueran un solo HTML (el CSS mira a los hijos de `.md`).
  */
 const Markdown = memo(function Markdown({ text, sessionId }: { text: string; sessionId?: string }) {
+  const idioma = useIdioma()
   const caja = useRef<HTMLDivElement>(null)
   const [grande, setGrande] = useState<string>()
   const pintados = useRef<{ html: string; nodos: ChildNode[] }[]>([])
@@ -86,7 +95,7 @@ const Markdown = memo(function Markdown({ text, sessionId }: { text: string; ses
         sessionId ? (ruta) => `/api/sessions/${sessionId}/imagen?ruta=${encodeURIComponent(ruta)}` : undefined
       ).map((html) =>
         html
-          .replaceAll('<pre>', '<div class="code-block"><button class="copy" type="button">Copiar</button><pre>')
+          .replaceAll('<pre>', '<div class="code-block"><button class="copy" type="button"></button><pre>')
           .replaceAll('</pre>', '</pre></div>')
       ),
     [text, sessionId]
@@ -101,13 +110,18 @@ const Markdown = memo(function Markdown({ text, sessionId }: { text: string; ses
       // Como `innerHTML`: lo de un <template> no se ejecuta al ponerlo (y markdown.ts ya no deja pasar HTML crudo).
       const t = document.createElement('template')
       t.innerHTML = html
-      conTeclado(t.content)
+      nombrar(t.content)
       const nodos = [...t.content.childNodes]
       el.append(t.content)
       return { html, nodos }
     })
     pintados.current = [...antes.slice(0, k), ...nuevos]
   }, [bloques])
+  const nombrado = useRef(idioma)
+  useLayoutEffect(() => {
+    if (nombrado.current !== idioma && caja.current) nombrar(caja.current)
+    nombrado.current = idioma
+  }, [idioma])
   return (
     <>
       <div
@@ -242,6 +256,8 @@ export const Timeline = memo(function Timeline({
   acciones?: AccionesHilo
   limpiar?(primero: string): string
 }) {
+  const t = useTextos('chat')
+  const idioma = useIdioma()
   const events = useEventos(sessionId) ?? SIN_EVENTOS
   const items = buildTimeline(events)
   const sinLeer = useMemo(() => (running ? marcas(events) : undefined), [events, running])
@@ -271,9 +287,8 @@ export const Timeline = memo(function Timeline({
   const finDelUltimo = running || sub ? -1 : lista.findLastIndex((i) => i.kind === 'turn_end')
   const deshacible = finDelUltimo > tuyo ? lista[finDelUltimo].key : undefined
   // Los que siguen en segundo plano se abren desde su nombre.
-  const porTitulo = useMemo(
-    () =>
-      new Map(items.flatMap((i) => (i.kind === 'tool' && i.subagente ? [[i.subagente.titulo, i.id] as const] : []))),
+  const porTarea = useMemo(
+    () => new Map(items.flatMap((i) => (i.kind === 'tool' && i.subagente ? [[i.subagente.tarea, i.subagente]] : []))),
     [items]
   )
   const scroller = useRef<HTMLDivElement>(null)
@@ -380,7 +395,8 @@ export const Timeline = memo(function Timeline({
       el.scrollTop = ancla.current.top + el.scrollHeight - ancla.current.alto
       ancla.current = null
     } else if (stick.current) el.scrollTop = el.scrollHeight
-  }, [lista, visibles])
+    // Con otro idioma cambian los altos: si estaba al final, sigue ahí; si no, donde estabas.
+  }, [lista, visibles, idioma])
 
   useLayoutEffect(() => {
     if (!volverA.current) return
@@ -445,7 +461,7 @@ export const Timeline = memo(function Timeline({
         // Una conversación, pero callada: leerla a trozos mientras crece no se entiende. Lo que pasa lo dice `AvisoDelAgente`.
         role="log"
         aria-live="off"
-        aria-label="Conversación"
+        aria-label={t.conversacion}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: se desplaza, y sin ratón hace falta llegar a ella
         tabIndex={0}
         onScroll={() => {
@@ -468,13 +484,13 @@ export const Timeline = memo(function Timeline({
                 setVisibles(filas.length - desde + 60)
               }}
             >
-              Ver mensajes anteriores
+              {t.verAnteriores}
             </button>
           )}
           {filas.slice(desde).map(pintar)}
           {sub?.estado === 'running' && !lista.length && (
             <div className="working">
-              <span className="spinner" /> Empezando…
+              <span className="spinner" /> {t.empezando}
             </div>
           )}
           {!sub && running && <PasoActual {...pasoActual(items)} turno={lastTurnStart(events)} etapa={etapa} />}
@@ -482,19 +498,24 @@ export const Timeline = memo(function Timeline({
             <div className="working">
               <span className="spinner" />
               <span>
-                En segundo plano ·{' '}
-                {background.map((tarea, i) => (
-                  <Fragment key={i}>
-                    {i > 0 && ' · '}
-                    {porTitulo.has(tarea) ? (
-                      <button className="link" onClick={() => abrir(porTitulo.get(tarea)!)}>
-                        {tarea}
-                      </button>
-                    ) : (
-                      tarea
-                    )}
-                  </Fragment>
-                ))}
+                {rico(t.enSegundoPlano, {
+                  tareas: () =>
+                    background.map((tarea, i) => {
+                      const suyo = porTarea.get(tarea)
+                      return (
+                        <Fragment key={i}>
+                          {i > 0 && ' · '}
+                          {suyo ? (
+                            <button className="link" onClick={() => abrir(suyo.id)}>
+                              {suyo.titulo}
+                            </button>
+                          ) : (
+                            tarea
+                          )}
+                        </Fragment>
+                      )
+                    })
+                })}
               </span>
             </div>
           )}
@@ -523,12 +544,12 @@ export const Timeline = memo(function Timeline({
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d={QUOTE_ICON} />
               </svg>
-              Citar
+              {t.citar}
             </button>
             {sessionId && (
               <button
                 className="cite-btn"
-                title={`Pide una mejora a Hermit sobre esto; ${NOMBRE_AGENTE[proveedorDe(proveedor === 'claude' ? '' : `${proveedor}:`)]} te ayuda a decirla`}
+                title={t.mejoraDeCita(NOMBRE_AGENTE[proveedorDe(proveedor === 'claude' ? '' : `${proveedor}:`)])}
                 onClick={() => {
                   getSelection()?.removeAllRanges()
                   setCita(null)
@@ -536,7 +557,7 @@ export const Timeline = memo(function Timeline({
                 }}
               >
                 <MarcaAgente de={proveedor} />
-                Pedir mejora
+                {t.pedirMejora}
               </button>
             )}
           </div>
@@ -557,16 +578,26 @@ export const Timeline = memo(function Timeline({
   )
 })
 
-/** Cómo va el último turno, en una frase, con su hora delante: una distinta es otro aviso. Vacío si aún no hubo ninguno. */
-function delTurno(events: AgentEvent[], agente: ReturnType<typeof proveedorDe>): string | undefined {
+/** Cómo va el último turno. `at`, su hora: una distinta es otro aviso. */
+type Aviso = Dicho & {
+  at: number
+  que: 'empezo' | 'termino' | 'pregunta' | 'fallo'
+  /** Los de un turno que falló. */
+  error?: string
+  caida?: boolean
+}
+
+/**
+ * El último aviso, en JSON y sin decirlo aún: así no es otro aviso si solo cambia el idioma. Vacío si aún no hubo ningún
+ * turno.
+ */
+function delTurno(events: AgentEvent[]): string | undefined {
+  const decir = (a: Aviso) => JSON.stringify(a)
   if (!events.length) return undefined
   const e = events.findLast((e) => e.t === 'turn_start' || e.t === 'turn_end')
-  if (e?.t === 'turn_start') return `${e.at} El agente empezó a trabajar.`
+  if (e?.t === 'turn_start') return decir({ at: e.at, que: 'empezo' })
   if (e?.t !== 'turn_end') return ''
-  if (!e.ok) {
-    const { titulo, tuyo } = errorLlano(e.error, e.caida, agente)
-    return `${e.at} ${tuyo ? 'Detuviste al agente.' : `El agente no pudo terminar: ${titulo}.`}`
-  }
+  if (!e.ok) return decir({ at: e.at, que: 'fallo', error: e.error, caida: e.caida, clave: e.clave, datos: e.datos })
   // Lo último que dijo antes de acabar: lo que venga detrás (tu respuesta) no cambia el aviso.
   const items = buildTimeline(events)
   const ultimo = items
@@ -575,8 +606,18 @@ function delTurno(events: AgentEvent[], agente: ReturnType<typeof proveedorDe>):
       items.findLastIndex((i) => i.kind === 'turn_end')
     )
     .findLast((i) => i.kind === 'user' || (i.kind === 'text' && !i.parent))
-  const pregunta = ultimo?.kind === 'text' && !!ultimo.opciones?.length
-  return `${e.at} El agente terminó${pregunta ? ' y espera tu respuesta' : ''}.`
+  return decir({ at: e.at, que: ultimo?.kind === 'text' && ultimo.opciones?.length ? 'pregunta' : 'termino' })
+}
+
+/** Un aviso, en una frase. */
+function fraseDe(aviso: string, agente: ReturnType<typeof proveedorDe>): string {
+  const t = textos('chat')
+  const a = JSON.parse(aviso) as Aviso
+  if (a.que === 'empezo') return t.avisoEmpezo
+  if (a.que === 'termino') return t.avisoTermino
+  if (a.que === 'pregunta') return t.avisoPregunta
+  const { titulo, tuyo } = errorLlano(a.error, a.caida, agente, a)
+  return tuyo ? t.avisoDetenido : t.avisoFallo(titulo)
 }
 
 /**
@@ -585,8 +626,9 @@ function delTurno(events: AgentEvent[], agente: ReturnType<typeof proveedorDe>):
  * abrir el hilo no se dice.
  */
 function AvisoDelAgente({ sessionId, proveedor }: { sessionId: string; proveedor: string }) {
+  useIdioma()
   const agente = proveedorDe(proveedor === 'claude' ? '' : `${proveedor}:`)
-  const ahora = useDeEventos(sessionId, (events) => delTurno(events, agente))
+  const ahora = useDeEventos(sessionId, delTurno)
   const inicial = useRef(ahora)
   inicial.current ??= ahora
   // Mientras el historial se vuelve a pedir no se sabe: se queda el de antes, para no repetirlo.
@@ -595,7 +637,7 @@ function AvisoDelAgente({ sessionId, proveedor }: { sessionId: string; proveedor
   const aviso = ultimo.current
   return createPortal(
     <div className="solo-lector" role="status">
-      {aviso && aviso !== inicial.current && <span key={aviso}>{aviso.slice(aviso.indexOf(' ') + 1)}</span>}
+      {aviso && aviso !== inicial.current && <span key={aviso}>{fraseDe(aviso, agente)}</span>}
     </div>,
     document.body
   )
@@ -613,15 +655,15 @@ function PlegadoTrabajo({
   onPlegar(abierto: boolean): void
   pintar(fila: Fila): React.ReactNode
 }) {
+  const { pasos: cuantos, trabajoPasos } = useTextos('chat')
   const pasos = t.items.filter((i) => i.kind !== 'thinking' || i.text.trim())
   if (!pasos.length) return null
   const filas = enFilas(pasos)
-  const n = `${pasos.length} ${pasos.length === 1 ? 'paso' : 'pasos'}`
   return (
     <div className="pasos">
       <button className="link pasos-cabeza" aria-expanded={abierto} onClick={() => onPlegar(!abierto)}>
         <Icono de="siguiente" className="pasos-flecha" />
-        {t.vivo ? n : `Trabajó · ${n}`}
+        {(t.vivo ? cuantos : trabajoPasos)(pasos.length)}
       </button>
       {abierto && <div className="pasos-lista">{filas.map(pintar)}</div>}
     </div>
@@ -633,23 +675,24 @@ function PlegadoTrabajo({
  * encargo largo se ve plegado.
  */
 function Encargo({ s }: { s: Subagente }) {
+  const t = useTextos('chat')
   const [todo, setTodo] = useState(false)
   const largo = s.encargo.length > 600
   return (
     <>
       <div className="sub-cabeza">
         <b>{s.titulo}</b>
-        <span className="muted small">Subagente</span>
+        <span className="muted small">{t.subagente}</span>
       </div>
       {s.encargo && (
         <div className="user-msg">
-          <span className="muted small">Lo que le encargó el agente</span>
+          <span className="muted small">{t.suEncargo}</span>
           <div className={`bubble sub-encargo ${largo && !todo ? 'plegado' : ''}`}>
             <Markdown text={s.encargo} />
           </div>
           {largo && (
             <button className="link small" onClick={() => setTodo(!todo)}>
-              {todo ? 'Ver menos' : 'Ver todo el encargo'}
+              {todo ? t.verMenos : t.verEncargo}
             </button>
           )}
         </div>
@@ -715,13 +758,14 @@ function WithThreads({ text }: { text: string }) {
 
 function WithFiles({ text }: { text: string }) {
   // `split` con dos grupos deja: texto, ruta, nombre, texto, ruta, nombre…
+  const t = useTextos('chat')
   const parts = text.split(new RegExp(FILE, 'g'))
   return parts.map((part, i) =>
     i % 3 === 0 ? (
       <WithLinks key={i} text={part} />
     ) : i % 3 === 2 ? (
       <span key={i} className="chip" title={parts[i - 1]}>
-        <b className="ext">{/\.(\w{1,5})$/.exec(part)?.[1]?.toUpperCase() ?? 'ARCHIVO'}</b>
+        <b className="ext">{/\.(\w{1,5})$/.exec(part)?.[1]?.toUpperCase() ?? t.archivo}</b>
         <span className="chip-name">{part}</span>
       </span>
     ) : null
@@ -779,11 +823,12 @@ const Row = memo(function Row({
   onAbrir(id: string): void
   onResponder?(text: string): Promise<unknown>
 }) {
+  const t = useTextos('chat')
   const nested = anidado ? 'nested' : ''
   switch (item.kind) {
     case 'user':
       return (
-        <div className="user-msg" role="article" aria-label="Tu mensaje">
+        <div className="user-msg" role="article" aria-label={t.tuMensaje}>
           <div className="bubble">
             {item.estudio && <DeQue estudio={item.estudio} />}
             <Thumbs images={item.images.map((path) => ({ path, src: imageUrl(path) }))} />
@@ -795,7 +840,7 @@ const Row = memo(function Row({
       )
     case 'text':
       return (
-        <div className={`assistant ${nested}`} role="article" aria-label={anidado ? 'Un subagente' : 'El agente'}>
+        <div className={`assistant ${nested}`} role="article" aria-label={anidado ? t.deSubagente : t.elAgente}>
           <Markdown text={item.text} sessionId={sessionId} />
           {item.opciones && <Respuestas opciones={item.opciones} onElegir={onResponder} />}
           {!anidado && !!item.text.trim() && <CopiarRespuesta texto={item.text} opciones={item.opciones} />}
@@ -810,7 +855,10 @@ const Row = memo(function Row({
       const datos = `${item.ms > 0 ? ` · ${duration(item.ms)}` : ''}${item.costUsd ? ` · $${item.costUsd.toFixed(2)}` : ''}`
       // Es lo que se sabe: el agente acabó su turno. El trabajo puede seguir esperando tu voz, una revisión o la exportación.
       const fin = item.ok ? (
-        <div className="turn-end">Turno terminado{datos}</div>
+        <div className="turn-end">
+          {t.turnoTerminado}
+          {datos}
+        </div>
       ) : (
         <Fallo item={item} datos={datos} proveedor={proveedor} sessionId={sessionId} onResponder={onResponder} />
       )
@@ -829,24 +877,19 @@ const Row = memo(function Row({
       )
     }
     case 'info':
-      return <div className="info">{item.text}</div>
+      return <div className="info">{enIdioma(item.text, item)}</div>
     case 'arranque':
-      return (
-        <Arranque
-          texto={`${item.nombre} está arrancando: la primera vez tarda cerca de un minuto`}
-          desde={item.desde}
-          dura={item.dura}
-        />
-      )
+      return <Arranque texto={t.arrancandoAgente(item.nombre)} desde={item.desde} dura={item.dura} />
   }
 })
 
 /** De qué parte del video hablaba el mensaje: lo que el agente recibió con él, sin que el usuario lo escribiera. */
 function DeQue({ estudio }: { estudio: ContextoEstudio }) {
+  const t = useTextos('chat')
   const de = etiquetaDe(estudio)
   if (!de) return null
   return (
-    <span className="user-de-que" title={`El agente supo de qué hablabas: ${de.texto}`}>
+    <span className="user-de-que" title={t.supoDeQue(de.texto)}>
       <Icono de={de.icono} />
       <span>{de.texto}</span>
     </span>
@@ -858,10 +901,11 @@ function DeQue({ estudio }: { estudio: ContextoEstudio }) {
  * escribieras. Sin `onElegir` (una pregunta que ya pasó, o el agente trabaja) se ven, pero no se pulsan.
  */
 function Respuestas({ opciones, onElegir }: { opciones: string[]; onElegir?(text: string): Promise<unknown> }) {
+  const t = useTextos('chat')
   const [elegida, setElegida] = useState<string>()
   const [fallo, setFallo] = useState('')
   return (
-    <div className="respuestas" role="group" aria-label="Respuestas">
+    <div className="respuestas" role="group" aria-label={t.respuestas}>
       {opciones.map((o, i) => (
         <button
           key={i}
@@ -905,29 +949,32 @@ function Fallo({
   onResponder?(text: string): Promise<unknown>
 }) {
   const agente = proveedorDe(proveedor === 'claude' ? '' : `${proveedor}:`)
-  const e = errorLlano(item.error, item.caida, agente)
+  const t = useTextos('chat')
+  const { reintentar } = useTextos('base')
+  const e = errorLlano(item.error, item.caida, agente, item)
+  const error = item.error && enIdioma(item.error, item)
   const [enviando, setEnviando] = useState(false)
   const [fallo, setFallo] = useState('')
   return (
     <>
-      <div className={`turn-end ${e.tuyo ? '' : 'bad'}`} title={item.error}>
+      <div className={`turn-end ${e.tuyo ? '' : 'bad'}`} title={error}>
         {e.titulo}
         {datos}
         {sessionId && (
           <button
             className="pedir-mejora"
-            title={`Pide una mejora para que esto no vuelva a pasar; ${NOMBRE_AGENTE[agente]} te ayuda a decirla`}
+            title={t.mejoraDeFallo(NOMBRE_AGENTE[agente])}
             onClick={() =>
               pedirMejora({
                 hilo: sessionId,
-                cita: [e.titulo, item.error]
+                cita: [e.titulo, error]
                   .filter((t, i): t is string => !!t && (i === 0 || !e.titulo.toLowerCase().includes(t.toLowerCase())))
                   .join('\n')
               })
             }
           >
             <MarcaAgente de={agente} />
-            Pedir mejora
+            {t.pedirMejora}
           </button>
         )}
       </div>
@@ -943,10 +990,10 @@ function Fallo({
               onClick={() => {
                 setEnviando(true)
                 setFallo('')
-                onResponder(REINTENTAR).catch((err) => (setEnviando(false), setFallo(mensaje(err))))
+                onResponder(textos('chat').sigue).catch((err) => (setEnviando(false), setFallo(mensaje(err))))
               }}
             >
-              Reintentar
+              {reintentar}
             </button>
           )}
         </div>
@@ -956,13 +1003,14 @@ function Fallo({
 }
 
 export function Thinking({ text, nested = '' }: { text: string; nested?: string }) {
+  const { pensando } = useTextos('chat')
   const [open, setOpen] = useState(false)
   if (!text.trim()) return null
   return (
     <div className={`thinking ${nested}`}>
       <button className="link thinking-row" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span>
-          <Icono de="siguiente" className="pasos-flecha" /> Pensando
+          <Icono de="siguiente" className="pasos-flecha" /> {pensando}
         </span>
         {!open && <span className="thinking-peek">{text.trim().split('\n').at(-1)}</span>}
       </button>

@@ -1,4 +1,5 @@
 import { toolSummary, type Item } from './items'
+import { textos } from './textos/index'
 
 /**
  * Qué hace el agente ahora, para la línea del final del chat (`PasoActual.tsx`): lo que hace («Recortando»), a qué
@@ -42,8 +43,8 @@ export function pasoActual(items: Item[]): Paso {
     else if (!item.subagente && espera(de)) return deHerramienta(item, de.subagente!.titulo)
   }
   if (esperado) return deHerramienta(esperado)
-  if (ultimo?.kind === 'arranque') return { hace: 'Arrancando', que: '' }
-  return { hace: ultimo?.kind === 'text' ? 'Escribiendo' : 'Pensando', que: '' }
+  if (ultimo?.kind === 'arranque') return { hace: textos('chat').arrancando, que: '' }
+  return { hace: ultimo?.kind === 'text' ? textos('chat').escribiendo : textos('chat').pensando, que: '' }
 }
 
 function deHerramienta(item: Herramienta, subagente?: string): Paso {
