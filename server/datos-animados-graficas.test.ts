@@ -30,6 +30,7 @@ import {
   tira,
   type Zona
 } from '../skills/datos-animados/plantilla/src/graficas.ts'
+import { edicionDePrueba } from './datos-animados/proyecto.ts'
 
 /*
  * Las gráficas de «Datos animados» contra sus datos: cada barra, cada punto y cada área se compara con el valor que
@@ -196,18 +197,99 @@ for (const [formato, vertical, zona] of FORMATOS) {
         if (filas[i].valores[p] === null) assert.deepEqual([q.valor, q.hay, q.puesto], [null, 0, '–'])
       }
     }
-    // De un cuadro al siguiente ninguna fila salta más del 40 % de su alto, y ninguna cifra sale de entre sus datos.
+    // De un cuadro al siguiente ninguna fila salta más de un quinto de lo que tiene que correr, y ninguna cifra sale de entre sus datos.
     let antes = ranking(g, 0, l)
     for (let f = 1; f <= 300; f++) {
       const r = ranking(g, f, l)
       for (const [i, q] of r.filas.entries()) {
-        assert.ok(Math.abs(q.y - antes.filas[i].y) <= q.h * 0.4, `${q.id} salta en el cuadro ${f}`)
+        assert.ok(Math.abs(q.y - antes.filas[i].y) <= q.h * 3 * 0.2, `${q.id} salta en el cuadro ${f}`)
         const vs = filas[i].valores.filter((v) => v !== null)
         if (q.valor !== null) assert.ok(q.valor >= Math.min(...vs) && q.valor <= Math.max(...vs))
       }
       antes = r
     }
     separados(ranking(g, 300, l).filas, 'al final')
+  })
+
+  test(`${formato}, ranking que corre: ningún rótulo queda cortado, los protagonistas van delante y casi siempre están quietas`, () => {
+    // La carrera de la muestra de bicicletas, con sus tiempos, y otra inventada para que casi todas se crucen a la vez.
+    const deLaMuestra = edicionDePrueba('bicicletas', formato).graficos.find((x: Ranking) => x.forma === 'ranking')
+    const revuelta = [3, 7, 1, 9, 5, 2, 8, 6, 4, 10].map((v, i) =>
+      fila(`r${i}`, [v, 11 - v, v, (v * 7) % 11], [0, 1][i] ?? -1)
+    )
+    const inventada = rank(zona, vertical, revuelta, {
+      ...base(zona, vertical, revuelta, ['1', '2', '3', '4']),
+      visibles: 7,
+      claves: [{ f: 0 }, { f: 150, foco: ['r0', 'r1', 'r3', 'r4'] }]
+    })
+    for (const [g, quietas] of [
+      [deLaMuestra, 0.75],
+      [inventada, 0.55]
+    ] as [Ranking, number][]) {
+      let [reposo, todas] = [0, 0]
+      let antes = ranking(g, g.f0, l)
+      const [desde, hasta] = [g.marcas.findLast((m) => m.p === g.marcas[0].p)?.f ?? 0, g.marcas[g.marcas.length - 1].f]
+      for (let f = g.f0; f < g.f1; f++) {
+        const r = ranking(g, f, l)
+        const vistas = r.filas.filter((q) => q.alfa * q.rotulo > 0.05).sort((a, b) => a.y - b.y)
+        // Lo que ocupa el nombre con su barra: la fila sin el aire de arriba y de abajo.
+        for (let i = 1; i < vistas.length; i++)
+          assert.ok(
+            vistas[i].y - vistas[i - 1].y >= vistas[i].h * (vertical ? 0.82 : 0.89),
+            `${g.id}, cuadro ${f}: ${vistas[i - 1].id} y ${vistas[i].id} se tapan`
+          )
+        for (const [i, q] of r.filas.entries()) {
+          if (f > desde && f <= hasta && q.alfa > 0.5) {
+            todas++
+            if (Math.abs(q.y - antes.filas[i].y) < 0.5) reposo++
+          }
+          if (g.filas[i].color < 0) continue
+          // Un protagonista siempre está a la vista, delante, y solo cede su rótulo a otro protagonista.
+          assert.ok(q.alfa > 0.99, `${q.id} no se ve en el cuadro ${f}`)
+          const encima = r.filas.filter(
+            (o) => o !== q && o.alfa > 0.05 && o.delante >= q.delante && Math.abs(o.y - q.y) < q.h * 0.8
+          )
+          assert.ok(
+            encima.every((o) => o.color >= 0),
+            `algo tapa a ${q.id} en el cuadro ${f}`
+          )
+          if (q.rotulo < 1) {
+            const [a, b] = [ranking(g, f - 12, l), ranking(g, f + 12, l)]
+            const cruzados = g.filas.filter(
+              (o, k) => o.color >= 0 && a.filas[k].y < a.filas[i].y !== b.filas[k].y < b.filas[i].y
+            )
+            assert.ok(cruzados.length, `${q.id} se apaga sin cruzarse con otro protagonista`)
+          }
+        }
+        antes = r
+      }
+      assert.ok(reposo / todas > quietas, `quietas ${Math.round((reposo / todas) * 100)} % del tiempo`)
+    }
+  })
+
+  test(`${formato}: el periodo, las cifras y los puestos que se leen son siempre de la misma columna de la tabla`, () => {
+    const ed = edicionDePrueba('bicicletas', formato)
+    const carrera: Ranking = ed.graficos.find((x: Ranking) => x.forma === 'ranking')
+    for (let f = carrera.f0; f < carrera.f1; f++) {
+      const r = ranking(carrera, f, l)
+      const k = carrera.periodos.indexOf(r.periodo)
+      for (const [i, q] of r.filas.entries()) {
+        const suyo = carrera.filas[i].valores[k]
+        if (q.hay > 0) assert.equal(q.cifra.texto, carrera.filas[i].textos[k], `${q.id} en ${r.periodo}`)
+        const mejores = carrera.filas.filter((o) => suyo !== null && (o.valores[k] ?? -1) > suyo).length
+        assert.equal(q.puesto, suyo === null ? '–' : String(mejores + 1))
+      }
+    }
+    const lin: Linea = ed.graficos.find((x: Linea) => x.forma === 'linea')
+    for (let f = lin.f0; f < lin.f1; f++) {
+      const k = Math.floor(posicion(lin.marcas, f) + 1e-6)
+      for (const q of linea(lin, f, l, rotulo).rotulos)
+        assert.equal(
+          q.cifra ?? null,
+          lin.filas.find((x) => x.id === q.id)?.textos[k] ?? null,
+          `${q.id} en ${lin.periodos[k]}`
+        )
+    }
   })
 
   test(`${formato}, línea: cada punto en su valor, y lo que falta no se une ni se inventa`, () => {

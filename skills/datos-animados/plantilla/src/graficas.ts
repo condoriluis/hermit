@@ -172,25 +172,43 @@ export function posicion(marcas: Marca[], f: number): number {
   return marcas[marcas.length - 1].p;
 }
 
+/** El periodo que se enseña en la posición `p`: el más cercano. Su nombre, las cifras y los puestos cambian juntos. */
+export const cercano = (p: number) => Math.floor(p + 0.5 + 1e-6);
+
+/** Cuánto tardan los datos en ir de un periodo al siguiente, en cuadros, si hay tiempo; lo demás, están quietos en él. */
+const ANDA = 12;
+/** Como `posicion`, pero parando en cada periodo: así quien pausa lee cifras que están en la tabla. */
+export function posicionConPausas(marcas: Marca[], f: number): number {
+  const p = posicion(marcas, f);
+  const i = marcas.findIndex((m, k) => k > 0 && f <= m.f);
+  if (i < 0 || p === marcas[i].p || p === marcas[i - 1].p) return p;
+  const [a, b] = [marcas[i - 1], marcas[i]];
+  const cada = (b.f - a.f) / Math.abs(b.p - a.p);
+  const anda = Math.min(1, Math.max(0.5, ANDA / cada));
+  const k = Math.floor(p + 1e-9);
+  return k + suave((p - k - (1 - anda)) / anda);
+}
+
 /**
- * El valor de una fila en la posición `p`. En un periodo, el de los datos y su texto tal como se escribió. Entre dos,
- * a medio camino. `hay` va a 0 donde falta el dato: se apaga al salir del último que hay y se enciende al llegar al
- * siguiente; entre medias no hay valor.
+ * El valor de una fila en la posición `p`. En un periodo, el de los datos. Entre dos, `v` (el largo de la barra) va a medio
+ * camino, pero `texto` es siempre una cifra de la tabla: la del periodo que se enseña (`cercano`). `hay` va a 0 donde
+ * falta el dato: se apaga al salir del último que hay y se enciende al llegar al siguiente.
  */
-export function valorEn(fila: Fila, p: number, formato: Formato): { v: number | null; texto: string | null; hay: number } {
+export function valorEn(fila: Fila, p: number): { v: number | null; texto: string | null; hay: number } {
   const k = Math.min(fila.valores.length - 1, Math.max(0, Math.floor(p + 1e-6)));
   const t = Math.max(0, p - k);
   const a = fila.valores[k];
   if (t < 1e-4 || k + 1 >= fila.valores.length) return { v: a, texto: fila.textos[k], hay: a === null ? 0 : 1 };
   const b = fila.valores[k + 1];
-  if (a !== null && b !== null) {
-    const v = mezcla(a, b, t);
-    return { v, texto: a === b ? fila.textos[k] : escribe(v, formato), hay: 1 };
-  }
-  if (a !== null && t < 0.34) return { v: a, texto: fila.textos[k], hay: 1 - t / 0.34 };
-  if (b !== null && t > 0.66) return { v: b, texto: fila.textos[k + 1], hay: (t - 0.66) / 0.34 };
+  const texto = fila.textos[cercano(p)];
+  if (a !== null && b !== null) return { v: mezcla(a, b, t), texto, hay: 1 };
+  if (a !== null && t < 0.5) return { v: a, texto, hay: 1 - t * 2 };
+  if (b !== null && t >= 0.5) return { v: b, texto, hay: t * 2 - 1 };
   return { v: null, texto: null, hay: 0 };
 }
+
+/** Desde cuándo se cuenta la entrada de una gráfica. La que abre el video ya está puesta en el primer cuadro. */
+export const nace = (g: { f0: number }) => (g.f0 > 0 ? g.f0 : -60);
 
 /** Cuánto dura el paso de un encuadre al siguiente, en cuadros. */
 export const PASO = 20;
@@ -216,32 +234,74 @@ export type BarraFila = {
   valor: number | null;
   hay: number;
   alfa: number;
-  /** Cuánto se está moviendo de puesto: la que sube pasa por encima, con su fondo. */
-  mueve: number;
+  /** Cuánto se ve lo que no es la barra: a la que adelantan se le apaga entero, nunca queda cortado. */
+  rotulo: number;
+  /** La que va delante cuando dos se cruzan. */
+  delante: number;
 };
 
 const antes = (a: number | null, b: number | null, orden: Ranking["orden"]) =>
   a === null ? (b === null ? 0 : 1) : b === null ? -1 : orden === "menor" ? a - b : b - a;
 
-/** El lugar de cada fila de `quienes` (0, la primera) en la posición `p`; las iguales, en el orden de la tabla. */
-export function lugares(g: Ranking, quienes: number[], p: number): Map<number, number> {
-  const vs = new Map(quienes.map((i) => [i, valorEn(g.filas[i], p, g.formato).v]));
-  const orden = [...quienes].sort((x, y) => antes(vs.get(x) ?? null, vs.get(y) ?? null, g.orden) || x - y);
-  return new Map(orden.map((i, k) => [i, k]));
+/**
+ * El lugar de cada fila de `quienes` (0, la primera) en el periodo `k`; las iguales, en el orden de la tabla. Si solo se ven
+ * `n`, un protagonista que cayó más abajo ocupa el último sitio a la vista, con su puesto de verdad.
+ */
+export function lugares(g: Ranking, quienes: number[], k: number, n: number): Map<number, number> {
+  const orden = [...quienes].sort((x, y) => antes(g.filas[x].valores[k] ?? null, g.filas[y].valores[k] ?? null, g.orden) || x - y);
+  if (!g.desliza) {
+    const abajo = orden.slice(n).filter((i) => g.filas[i].color >= 0);
+    for (const i of abajo) orden.splice(orden.indexOf(i), 1);
+    orden.splice(n - abajo.length, 0, ...abajo);
+  }
+  return new Map(orden.map((i, q) => [i, q]));
 }
 
-const VENTANA = 7;
-/** Los lugares, suavizados: cada fila se corre en los cuadros de alrededor del cruce, no de golpe. */
-function lugaresSuaves(g: Ranking, quienes: number[], f: number): Map<number, number> {
-  const suma = new Map(quienes.map((i) => [i, 0]));
+/** Medio cruce, en cuadros: las filas cambian de puesto en 11 (0,37 s) y el resto del tiempo están quietas. */
+const CRUCE = 5;
+/** El rótulo de la que adelantan se apaga y vuelve en estos cuadros, antes y después del cruce. */
+const APAGA = 5;
+/** Quién va delante: primero los protagonistas y, entre iguales, la que sube. */
+const pasaDelante = (g: Ranking, i: number, j: number, sube: boolean) => {
+  const [a, b] = [g.filas[i].color, g.filas[j].color];
+  return a >= 0 && b >= 0 ? sube : a >= 0 || b >= 0 ? a >= 0 : sube;
+};
+
+/** Los lugares y los rótulos en el cuadro `f`: cada fila se corre en los cuadros de alrededor del cambio de periodo. */
+function carrera(g: Ranking, quienes: number[], f: number, n: number): Map<number, { r: number; rotulo: number; sube: number }> {
+  const kEn = (d: number) => cercano(posicionConPausas(g.marcas, f + d));
+  const guarda = new Map<number, Map<number, number>>();
+  const de = (k: number) => {
+    const ya = guarda.get(k) ?? lugares(g, quienes, k, n);
+    guarda.set(k, ya);
+    return ya;
+  };
+  const fuera = new Map(quienes.map((i) => [i, { r: 0, rotulo: 1, sube: 0 }]));
   let pesos = 0;
-  const quieto = posicion(g.marcas, f - VENTANA) === posicion(g.marcas, f + VENTANA);
-  for (let d = quieto ? 0 : -VENTANA; d <= (quieto ? 0 : VENTANA); d++) {
-    const w = VENTANA + 1 - Math.abs(d);
+  for (let d = -CRUCE; d <= CRUCE; d++) {
+    const w = CRUCE + 1 - Math.abs(d);
     pesos += w;
-    for (const [i, r] of lugares(g, quienes, posicion(g.marcas, f + d))) suma.set(i, (suma.get(i) ?? 0) + r * w);
+    for (const [i, r] of de(kEn(d))) (fuera.get(i) as { r: number }).r += r * w;
   }
-  return new Map([...suma].map(([i, s]) => [i, s / pesos]));
+  for (const q of fuera.values()) q.r /= pesos;
+  for (let d = 1 - CRUCE - APAGA; d <= CRUCE + APAGA; d++) {
+    const [k0, k1] = [kEn(d - 1), kEn(d)];
+    if (k0 === k1) continue;
+    const [a, b] = [de(k0), de(k1)];
+    const luz = tope((Math.abs(d - 0.5) - CRUCE + 0.5) / APAGA);
+    for (const i of quienes) {
+      const [ia, ib] = [a.get(i) ?? 0, b.get(i) ?? 0];
+      const q = fuera.get(i) as { r: number; rotulo: number; sube: number };
+      q.sube += ia - ib;
+      if (Math.min(ia, ib) > n) continue;
+      const tapada = quienes.some((j) => {
+        const [ja, jb] = [a.get(j) ?? 0, b.get(j) ?? 0];
+        return ia < ja !== ib < jb && i !== j && !pasaDelante(g, i, j, ib < jb);
+      });
+      if (tapada) q.rotulo = Math.min(q.rotulo, luz);
+    }
+  }
+  return fuera;
 }
 
 /** El tamaño de la cifra y del nombre para una fila de alto `h`. */
@@ -257,17 +317,18 @@ function planoRanking(g: Ranking, foco: string[] | undefined, f: number, l: Letr
   const arriba = g.zona.y + (g.zona.h - n * h) / 2;
   const sobran = quienes.length - n;
   const corre = !foco && g.desliza && sobran > 0 ? sobran * (1 - suave((f - g.desliza[0]) / (g.desliza[1] - g.desliza[0]))) : 0;
-  const p = posicion(g.marcas, f);
-  const rs = lugaresSuaves(g, quienes, f);
-  const filas = new Map<number, { y: number; alfa: number }>();
+  const p = posicionConPausas(g.marcas, f);
+  const rs = carrera(g, quienes, f, n);
+  const filas = new Map<number, { y: number; alfa: number; rotulo: number; sube: number }>();
   let lo = 0;
   let hi = 0;
   for (const i of quienes) {
-    const r = (rs.get(i) ?? 0) - corre;
+    const suyo = rs.get(i) ?? { r: 0, rotulo: 1, sube: 0 };
+    const r = suyo.r - corre;
     // Se apaga antes de salir: por arriba está la unidad y por abajo la fuente.
     const alfa = tope(r * 4 + 1) * tope((n - 0.75 - r) * 4);
-    filas.set(i, { y: arriba + r * h, alfa });
-    const v = valorEn(g.filas[i], p, g.formato).v;
+    filas.set(i, { y: arriba + r * h, alfa, rotulo: suyo.rotulo, sube: suyo.sube });
+    const v = valorEn(g.filas[i], p).v;
     // Al recorrer una lista larga la escala es una sola, la de todas: si no, cada barra cambiaría de largo al pasar.
     const pesa = g.desliza && !foco ? 1 : alfa;
     if (v !== null) {
@@ -282,7 +343,10 @@ function planoRanking(g: Ranking, foco: string[] | undefined, f: number, l: Letr
 }
 
 export function ranking(g: Ranking, f: number, l: Letra) {
-  const { a, b, k } = claveEn(g.claves, f);
+  const { a, b } = claveEn(g.claves, f);
+  // De un encuadre a otro: primero se van las que sobran, luego se mueven las que quedan y al final entran las nuevas.
+  const va = a === b ? 1 : (f - b.f) / PASO;
+  const k = suave((va - 0.2) / 0.6);
   const A = planoRanking(g, a.foco, f, l);
   const B = a === b ? A : planoRanking(g, b.foco, f, l);
   const h = mezcla(A.h, B.h, k);
@@ -293,24 +357,26 @@ export function ranking(g: Ranking, f: number, l: Letra) {
   const w = g.zona.x + g.zona.w - mezcla(A.der, B.der, k) - x;
   const px = (v: number) => (hi === lo ? 0 : ((v - lo) / (hi - lo)) * w);
   const cero = x + px(0);
-  const p = posicion(g.marcas, f);
+  const p = posicionConPausas(g.marcas, f);
   const { nombre: tn, cifra: tc } = letrasDeFila(g, h);
-  const vs = g.filas.map((q) => valorEn(q, p, g.formato));
-  const antesDe = lugares(g, g.filas.map((_, i) => i), posicion(g.marcas, f - VENTANA));
-  const luego = lugares(g, g.filas.map((_, i) => i), posicion(g.marcas, f + VENTANA));
+  const vs = g.filas.map((q) => valorEn(q, p));
+  // Los puestos, con los valores del periodo que se enseña: los mismos que se leen en las cifras.
+  const deAhora = g.filas.map((q) => q.valores[Math.min(q.valores.length - 1, cercano(p))]);
   const filas: BarraFila[] = g.filas.map((q, i) => {
     const [ya, yb] = [A.filas.get(i), B.filas.get(i)];
     const y = mezcla(ya?.y ?? yb?.y ?? g.zona.y, yb?.y ?? ya?.y ?? g.zona.y, k);
-    const alfa = mezcla(ya?.alfa ?? 0, yb?.alfa ?? 0, k);
+    const alfa = Math.max((ya?.alfa ?? 0) * (yb?.alfa ? 1 : 1 - tope(va / 0.2)), (yb?.alfa ?? 0) * (ya?.alfa ? 1 : tope((va - 0.8) / 0.2)));
+    const cruza = (k < 0.5 ? ya : yb) ?? ya ?? yb;
     const { v, texto, hay } = vs[i];
-    const entra = llega((f - g.f0 - 4 - 1.5 * tope((y - g.zona.y) / h, 0, 12)) / 22);
+    const entra = llega((f - nace(g) - 4 - 1.5 * tope((y - g.zona.y) / h, 0, 12)) / 22);
     const largo = Math.abs(px(v ?? 0) - px(0)) * entra;
     const neg = (v ?? 0) < 0;
     const grueso = g.vertical ? h * 0.38 : h * 0.6;
     const by = g.vertical ? y + h * 0.52 : y + (h - grueso) / 2;
     const barra = { x: neg ? cero - largo : cero, y: by, w: largo, h: grueso };
     const cy = by + grueso / 2;
-    const mayores = vs.filter((o) => o.v !== null && v !== null && antes(o.v, v, g.orden) < 0).length;
+    const mio = deAhora[i];
+    const mayores = deAhora.filter((o) => o !== null && mio !== null && antes(o, mio, g.orden) < 0).length;
     const wc = mide(texto ?? "", tc, l);
     return {
       id: q.id,
@@ -322,18 +388,16 @@ export function ranking(g: Ranking, f: number, l: Letra) {
         ? { x: g.zona.x + tn * 1.75, y: y + h * 0.28, w: g.zona.w - tn * 1.75, tam: tn, renglones: 1, derecha: false }
         : { x: g.zona.x, y: cy, w: columna - 74, tam: tn, renglones: h >= 60 ? 2 : 1, derecha: true },
       cifra: { x: neg ? barra.x - 14 - wc : barra.x + barra.w + 14, y: cy, w: wc, tam: tc, texto: texto ?? "", izquierda: neg },
-      puesto: v === null ? "–" : String(mayores + 1),
+      puesto: mio === null ? "–" : String(mayores + 1),
       valor: v,
       hay,
       alfa,
-      mueve: (antesDe.get(i) ?? 0) - (luego.get(i) ?? 0),
+      rotulo: cruza?.rotulo ?? 1,
+      delante: (q.color >= 0 ? 1000 : 0) + (cruza?.sube ?? 0),
     };
   });
-  return { filas, cero, escala: hi === lo ? 0 : w / (hi - lo), periodo: periodoEn(g, p), p };
+  return { filas, cero, escala: hi === lo ? 0 : w / (hi - lo), periodo: g.periodos[cercano(p)] ?? "", p };
 }
-
-/** El periodo que se lee en la posición `p`: el último al que ya se llegó. */
-export const periodoEn = (g: { periodos: string[] }, p: number) => g.periodos[Math.floor(p + 1e-6)] ?? "";
 
 // ---- La línea: el tiempo de izquierda a derecha, con sus eventos y con sus huecos a la vista
 
@@ -444,7 +508,8 @@ export function linea(g: Linea, f: number, l: Letra, rotulo: (k: string) => stri
       huecos: huecos.map(([m, n]) => [xEn(m), xEn(n)] as [number, number]),
       punta,
       falta: falta && !!ultimo && i !== ultimo.i,
-      valor: valorEn(q, p, g.formato),
+      // La cifra de la punta es la del último dato al que llegó la línea: entre dos no se inventa ninguna.
+      cifra: q.textos[i] ?? null,
       alfa: mezcla(dim(a), dim(b), k),
     };
   });
@@ -464,7 +529,7 @@ export function linea(g: Linea, f: number, l: Letra, rotulo: (k: string) => stri
     h: altoRotulo,
     tam: tRotulo,
     alfa: s.alfa,
-    cifra: s.falta ? null : s.valor.texto,
+    cifra: s.falta ? null : s.cifra,
   }));
 
   // Los periodos del eje, los que caben sin tocarse: siempre el primero y el último.
@@ -583,13 +648,13 @@ export function mapa(g: Mapa, f: number, paises: Record<string, Pais>) {
   const px = ([x, y]: Punto): Punto => [plano.x + plano.w / 2 + (x - cx) * escala, plano.y + plano.h / 2 + (y - cy) * escala];
   const orden = g.filas.map((q, i) => ({ i, v: q.valores[0] })).sort((p, q) => (p.v ?? -Infinity) - (q.v ?? -Infinity));
   const paso = Math.min(3, 45 / Math.max(1, g.filas.length));
-  const llegada = new Map(orden.map(({ i }, n) => [i, tope((f - g.f0 - 8 - n * paso) / 10)]));
+  const llegada = new Map(orden.map(({ i }, n) => [i, tope((f - nace(g) - 8 - n * paso) / 10)]));
   const lista = b.resalta.map((id, n) => {
     const i = g.filas.findIndex((q) => q.id === id);
     const q = g.filas[i];
     return { id, n: n + 1, color: q.color, clase: g.clases[i], texto: q.textos[0], pin: px(paises[id].c) };
   });
-  const entraLista = tope((f - Math.max(b.f, g.f0 + 30)) / 12);
+  const entraLista = tope((f - Math.max(b.f || nace(g), nace(g) + 30)) / 12);
   // Dos países vecinos no encajan un número sobre otro: se separan lo justo.
   const r = 19;
   for (let v = 0; v < 24; v++)
@@ -740,7 +805,7 @@ export function tira(g: Tira, f: number, l: Letra, rotulo: (k: string) => string
       let yy = y;
       while (puestos.some((o) => Math.hypot(o.x - x, o.y - yy) < 2 * r + 2)) yy -= 4;
       puestos.push({ x, y: yy });
-      return { id: q.id, color: q.color, valor: q.valores[0] ?? 0, x, y: yy, r, alfa: llega((f - g.f0 - 10 - n * 1.5) / 14) };
+      return { id: q.id, color: q.color, valor: q.valores[0] ?? 0, x, y: yy, r, alfa: llega((f - nace(g) - 10 - n * 1.5) / 14) };
     });
   const tam = g.vertical ? 30 : 32;
   const orden = [...puntos].sort((p, q) => p.valor - q.valor);
@@ -765,7 +830,7 @@ export function silueta(g: Silueta, f: number) {
   const hueco = Math.max(6, g.zona.w * 0.012);
   const w = (g.zona.w - hueco * (vs.length - 1)) / vs.length;
   return g.filas.map((q, i) => {
-    const h = hi > 0 ? (vs[i] / hi) * g.zona.h * llega((f - g.f0 - 2 - i * 2) / 26) : 0;
+    const h = hi > 0 ? (vs[i] / hi) * g.zona.h * llega((f - nace(g) - 2 - i * 2) / 26) : 0;
     return { id: q.id, color: q.color, x: g.zona.x + i * (w + hueco), y: g.zona.y + g.zona.h - h, w, h };
   });
 }

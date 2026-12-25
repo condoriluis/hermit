@@ -1,6 +1,6 @@
 # La ciudad que se bajó de la bicicleta
 
-¿Qué ciudad pedalea más? Hace años la respuesta era fácil. En 2000, Altaluna iba primera, con 96 viajes por habitante, y Cumbre no salía de los últimos puestos. Mira lo que pasa cuando corre el tiempo: una baja y la otra sube sin parar.
+¿Qué ciudad pedalea más? Hace años la respuesta era fácil. En 2000, Altaluna iba primera, con 96 viajes por habitante, y Cumbre no salía de los últimos puestos. Mira lo que pasa cuando corre el tiempo. Altaluna pierde viajes en cada conteo. Brisas del Norte se queda con el primer puesto, pero no le dura. Y Cumbre sube desde abajo, pasa a una ciudad tras otra, hasta que ya no queda nadie delante.
 
 Hoy Cumbre llega a 97 viajes. Es la cifra más alta de toda la tabla.
 

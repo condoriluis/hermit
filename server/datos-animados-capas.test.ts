@@ -174,7 +174,7 @@ test('en el Editor todo texto se cambia, y el nombre de una fila sigue pegado a 
       return {
         puesto: Number(q.puesto),
         y: q.y,
-        dy: q.nombre.y - q.barra.y,
+        dy: (q.nombre.y - q.barra.y) / q.h,
         nombre: new Map(Object.entries(ahora)).get(`fila:${q.id}`)
       }
     }
@@ -182,7 +182,7 @@ test('en el Editor todo texto se cambia, y el nombre de una fila sigue pegado a 
     assert.ok(al.puesto > 5 && fin.puesto === 1 && fin.y < al.y, `${al.puesto} → ${fin.puesto}`)
     for (let f = carrera.f0; f < carrera.f1; f += 3) {
       assert.equal(de(f).nombre, 'Villa <Nueva> & Cía.')
-      assert.ok(Math.abs(de(f).dy - al.dy) < 1, 'a la misma distancia de su barra')
+      assert.ok(Math.abs(de(f).dy - al.dy) < 0.01, 'a la misma distancia de su barra')
     }
   } finally {
     await p.cerrar()

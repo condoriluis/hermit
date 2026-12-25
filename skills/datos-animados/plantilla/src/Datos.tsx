@@ -13,7 +13,7 @@ import { AbsoluteFill, Audio, Easing, Sequence, continueRender, delayRender, int
 import json from "./edicion.json";
 import { conCapas, cuentaEn, entradaDe, entradaEn, leerEdicion, palabraEn, rotulosDe, type Edicion } from "./edicion";
 import { Grafica, type Textos } from "./Graficas";
-import { llega, suave, tope, type Grafico, type Letra, type Pais } from "./graficas";
+import { llega, nace, suave, tope, type Grafico, type Letra, type Pais } from "./graficas";
 
 type Clip = { id: string; f0: number; f1: number; z: number; cls: string; style: string; pieza: string; html: string; editable?: boolean };
 /** Las pistas del monitor en vivo y de la línea de tiempo. El video final no las usa: su audio es la mezcla de ffmpeg. */
@@ -111,8 +111,9 @@ function mover(el: HTMLElement, d: number, quedan: number) {
   for (const x of el.querySelectorAll<HTMLElement>("[data-entra]")) {
     const [tipo, retraso, dura] = (x.dataset.entra ?? "").split(" ");
     const k = entradaDe(d, Number(retraso) || 0, Number(dura) || 12);
-    x.style.opacity = String(Math.min(k, x.dataset.sale ? tope(quedan / Number(x.dataset.sale)) : 1));
-    x.style.transform = k >= 1 || tipo === "aparece" ? "" : tipo === "crece" ? `scale(${0.86 + 0.14 * k})` : `translateY(${(1 - k) * 30}px)`;
+    // Lo que entra ya se ve en su primer cuadro: el de antes acaba de irse y la pantalla no se queda vacía.
+    x.style.opacity = String(Math.min(d < (Number(retraso) || 0) ? 0 : 0.5 + 0.5 * k, x.dataset.sale ? tope(quedan / Number(x.dataset.sale)) : 1));
+    x.style.transform = k >= 1 || tipo === "aparece" ? "" : tipo === "crece" ? `scale(${0.86 + 0.14 * k})` : `translateY(${(1 - k) * 12}px)`;
   }
   for (const x of el.querySelectorAll<HTMLElement>("[data-cuenta]")) {
     x.dataset.fin ??= x.textContent ?? "";
@@ -131,13 +132,26 @@ function mover(el: HTMLElement, d: number, quedan: number) {
   }
 }
 
-/** Cómo entra y sale una gráfica en cada aspecto; en `vivo` la tapa el barrido del cambio, y entra ya puesta. */
+/** Los cuadros en que una gráfica descubre a la de antes; en `vivo` el cambio lo tapa el barrido. */
+const CAMBIA = { noche: 10, papel: 16, vivo: 0 }[datos.aspecto];
+
+/** Cuánto sigue una gráfica tras su último cuadro. Si detrás viene un texto enorme (una cifra, una tarjeta), nada: ese
+ *  texto ya llena el cuadro, y las dos cosas a la vez no se leerían. */
+const sigue = new Map(datos.graficos.map((g) => {
+  const despues = datos.graficos.find((x) => x.f0 === g.f1);
+  return [g.id, despues && despues.forma !== "tira" && despues.forma !== "silueta" ? CAMBIA : 0];
+}));
+
+/** Cómo entra y sale una gráfica: un borde pasa por el cuadro y a un lado queda la nueva y al otro la que se va. Así nunca
+ *  hay un cuadro vacío ni dos gráficas encimadas. En `noche` baja; en `papel` va hacia la derecha. */
 function paso(g: Grafico, f: number): CSSProperties {
-  const [d, quedan] = [f - g.f0, g.f1 - f];
-  if (g.forma === "silueta") return { opacity: tope(quedan / 6) };
-  if (datos.aspecto === "noche") return { opacity: Math.min(llega(d / 8), tope(quedan / 5)), transform: `translateY(${(1 - llega(d / 14)) * 36}px)` };
-  if (datos.aspecto === "papel") return { clipPath: d < 16 ? `inset(0 ${(1 - suave(d / 16)) * 100}% 0 0)` : undefined, opacity: tope(quedan / 4) };
-  return {};
+  const seVa = f >= g.f1;
+  const d = f - (seVa ? g.f1 : nace(g));
+  if (d >= CAMBIA) return {};
+  const k = suave((d + 1) / (CAMBIA + 1)) * 100;
+  const [ido, falta] = [`${k.toFixed(2)}%`, `${(100 - k).toFixed(2)}%`];
+  if (datos.aspecto === "noche") return { clipPath: seVa ? `inset(${ido} 0 0 0)` : `inset(0 0 ${falta} 0)` };
+  return { clipPath: seVa ? `inset(0 0 0 ${ido})` : `inset(0 ${falta} 0 0)` };
 }
 
 /** El barrido de color de `vivo`: cruza el cuadro en el cambio de una gráfica a otra. */
@@ -166,7 +180,7 @@ export const Datos: FC = () => {
   const rotulos = useMemo(() => new Map((vista?.clips ?? []).filter((c) => c.cls.includes("da-rotulos")).map((c) => [c.id, { ...c, t: rotulosDe(c.html) }])), [vista]);
   const deGrafica = (g: Grafico) => (k: string) => {
     const c = rotulos.get(g.rotulos);
-    return c && frame >= c.f0 && frame < c.f1 ? (c.t[k] ?? "") : "";
+    return c && frame >= c.f0 && (frame < c.f1 || c.f1 >= g.f1) ? (c.t[k] ?? "") : "";
   };
 
   useLayoutEffect(() => {
@@ -188,10 +202,10 @@ export const Datos: FC = () => {
           <div className="da-fondo" />
           {vista
             ? datos.graficos
-                .filter((g) => frame >= g.f0 && frame < g.f1)
+                .filter((g) => frame >= g.f0 && frame < g.f1 + (sigue.get(g.id) ?? 0))
                 .map((g) => (
                   <div key={g.id} className={`da-hoja da-${g.forma}`} style={paso(g, frame)}>
-                    <Grafica g={g} f={frame} l={datos.letra} rotulo={deGrafica(g)} textos={datos.textos} paises={datos.paises} recto={datos.aspecto !== "noche"} ancho={datos.ancho} alto={datos.alto} />
+                    <Grafica g={g} f={Math.min(frame, g.f1 - 1)} l={datos.letra} rotulo={deGrafica(g)} textos={datos.textos} paises={datos.paises} recto={datos.aspecto !== "noche"} ancho={datos.ancho} alto={datos.alto} />
                   </div>
                 ))
             : null}
