@@ -152,7 +152,7 @@ export const en: Textos<typeof es> = {
     dibujandoNota: 'Drawing the cover with its title: this takes a few seconds.',
     faltaTitulo: 'Type a title to apply it.',
     importar: 'Import image',
-    pedida: 'Agent asked',
+    pedida: 'Asked the agent',
     pedir: 'Ask the agent to redo it',
     agenteTrabaja: 'The agent is working: you can ask when it’s done.',
     rehaciendo: 'The agent is redoing it; you’ll see it here when it’s done.',
