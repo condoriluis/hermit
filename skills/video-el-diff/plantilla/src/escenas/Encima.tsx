@@ -54,23 +54,27 @@ const CORRE = 22; // cuadros que tarda la cifra en llegar
 /**
  * El número que corre: con `corre` (desde qué número), la primera cifra del rótulo cuenta hasta la suya al entrar, con
  * sus mismos separadores («$6,300 M» pasa por «$1,240 M», «27,5 %» por «9,8 %»). En los Code Report la cifra es un objeto
- * que se mueve, no un texto que aparece (REFERENCIAS.md).
+ * que se mueve, no un texto que aparece (REFERENCIAS.md). Acaba en el texto tal como se escribió. Lo que no es una sola
+ * cantidad («007», «25.12.2026», «1.2.3», «12,34,567») se queda quieto desde el primer cuadro.
  */
 export const corrido = (texto: string, desde: number, avance: number): string => {
   const m = /\d[\d.,]*\d|\d/.exec(texto);
-  if (!m) return texto;
+  if (!m || avance >= 1) return texto;
   const crudo = m[0];
-  const miles = /^\d{1,3}([.,])\d{3}(\1\d{3})*$/.exec(crudo)?.[1];
-  const decimal = miles ? undefined : /^\d+([.,])(\d{1,2})$/.exec(crudo);
-  const final = Number(miles ? crudo.split(miles).join("") : decimal ? crudo.replace(decimal[1], ".") : crudo.replace(/[.,]/g, ""));
-  if (!Number.isFinite(final)) return texto;
-  const p = 1 - Math.pow(1 - Math.min(1, Math.max(0, avance)), 3);
-  const ahora = desde + (final - desde) * p;
-  const nd = decimal ? decimal[2].length : 0;
-  let s = ahora.toFixed(nd);
-  if (decimal) s = s.replace(".", decimal[1]);
-  if (miles) s = s.replace(/\B(?=(\d{3})+(?!\d))/g, miles);
-  return texto.slice(0, m.index) + s + texto.slice(m.index + crudo.length);
+  // El entero, con sus miles separados o seguido, y sus decimales. Un solo grupo de tres («12.500») son miles.
+  const c = /^([1-9]\d{0,2}([.,])\d{3}(?:\2\d{3})*|\d+)(?:([.,])(\d{1,100}))?$/.exec(crudo);
+  if (!c) return texto;
+  const [, entero, miles = "", coma = "", decimales = ""] = c;
+  if (coma && coma === miles) return texto;
+  const final = Number((miles ? entero.split(miles).join("") : entero) + "." + decimales);
+  const escribe = (v: number) => {
+    const [e, d] = v.toFixed(decimales.length).split(".");
+    return (miles ? e.replace(/\B(?=(\d{3})+$)/g, miles) : e) + (d ? coma + d : "");
+  };
+  // Si ni la cifra final sale como la escrita («007»), a medio camino tampoco: no corre.
+  if (escribe(final) !== crudo) return texto;
+  const p = 1 - Math.pow(1 - Math.max(0, avance), 3);
+  return texto.slice(0, m.index) + escribe(desde + (final - desde) * p) + texto.slice(m.index + crudo.length);
 };
 
 const Rotulo: React.FC<{ e: any }> = ({ e }) => {
