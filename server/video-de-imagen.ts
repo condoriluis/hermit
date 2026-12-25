@@ -20,7 +20,6 @@ import { carpetaSkill } from './skills.ts'
 import { BANDERAS, rutaPythonHermit } from './requisitos.ts'
 import { guardar } from './disco.ts'
 import { ErrorHttp, guardarCuerpo } from './http.ts'
-import { es } from './textos/exportar/es.ts'
 import { textos } from './textos/index.ts'
 import { nombreAdjunto } from './agent.ts'
 import { duracion, tamanoDelVideo, tieneAudio } from './medios.ts'
@@ -292,8 +291,6 @@ export async function pistasDeBiblioteca(): Promise<
 
 /** El tope de una pista subida: 100 MB (un mp3 de canción ronda los 10–30). */
 const MAX_PISTA = 100_000_000
-/** Lo que lee la persona cuando su pista no se puede guardar. */
-export const PISTA_NO_VALE = es.pistaNoVale
 
 /**
  * Guarda en `carpeta` (por defecto `data/musica/`; el Editor la usa para `audio/` del proyecto) una pista que sube el

@@ -307,12 +307,12 @@ export function comunidad(app: string, o: Opciones) {
       agente === 'codex'
         ? await redactarConCodex(hilo!.model, hilo!.cwd, prompt, nombre)
         : agente === 'opencode'
-          ? await redactarOpenCode(hilo?.model, hilo?.cwd ?? tmpdir(), conEsquema, [], AYUDA)
+          ? await redactarOpenCode(hilo?.model, hilo?.cwd ?? tmpdir(), conEsquema, [], ayuda())
           : agente === 'claude' || agente === 'deepseek'
             ? await redactarConClaude(prompt, agente === 'deepseek')
             : await redactarConAgente(
                 hilo!.model,
-                `<instrucciones>\n${AYUDA}\n</instrucciones>\n\n${conEsquema}\n\nNo uses herramientas ni abras archivos: contesta con lo que ya tienes aquí.`,
+                `<instrucciones>\n${ayuda()}\n</instrucciones>\n\n${conEsquema}\n\nNo uses herramientas ni abras archivos: contesta con lo que ya tienes aquí.`,
                 nombre
               )
     const r = JSON.parse(/\{[\s\S]*\}/.exec(respuesta)?.[0] ?? 'null') as Partial<AyudaMejora> | null
@@ -338,7 +338,7 @@ export function comunidad(app: string, o: Opciones) {
         ...(deepseek
           ? { model: 'deepseek-flash', env: entornoDeepSeek('deepseek:deepseek-flash') }
           : { model: 'sonnet' }),
-        systemPrompt: AYUDA,
+        systemPrompt: ayuda(),
         tools: [],
         maxTurns: 1,
         settingSources: [],
@@ -403,7 +403,7 @@ export function comunidad(app: string, o: Opciones) {
 
   async function redactarConCodex(model: string, cwd: string, prompt: string, nombre: string): Promise<string> {
     try {
-      return await redactarCodexYoutube(model, cwd, prompt, [], ESQUEMA_AYUDA, undefined, 'low', AYUDA)
+      return await redactarCodexYoutube(model, cwd, prompt, [], ESQUEMA_AYUDA, undefined, 'low', ayuda())
     } catch (error) {
       const motivo = motivoDeCodex(error)
       if (motivo) throw noEscribio(motivo === 'limite' ? 'limiteAyuda' : motivo, nombre)
@@ -492,4 +492,8 @@ Te llega, entre etiquetas, lo que escribió la persona (puede ser vago, estar a 
 - mejora: lo que publicará, en primera persona y concreto: qué pasa hoy, qué debería pasar y dónde. Máximo 60 palabras, sin markdown ni comillas. Sin rutas de su computadora ni datos personales: lo leerán otros.
 - preguntas: de 0 a 2 preguntas cortas, solo si sin la respuesta no se podría decir bien.
 
-Español latino, tuteo.`
+`
+
+/** Lo que se le pide, en el idioma de la app: es lo que la persona va a publicar. Lo demás, en español, lo lee el agente. */
+const ayuda = () =>
+  AYUDA + (idioma() === 'en' ? 'Escribe todos los campos en inglés de Estados Unidos.' : 'Español latino, tuteo.')

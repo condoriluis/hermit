@@ -105,7 +105,7 @@ export const en: Textos<typeof es> = {
   todoSalio: (n, donde) =>
     `<b>Everything is scheduled.</b> ${plural(n, 'The video is on', `All ${n} videos are on`)} ${donde}, and already published.`,
   videos: 'Videos ·',
-  verTodos: 'Show all',
+  verTodos: 'View all',
   verEstos: 'Show only these',
   colaSola: 'Hermit uploads the queued ones on its own.',
   revisar: (n) => `Review and schedule (${n})`,

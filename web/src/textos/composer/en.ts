@@ -149,8 +149,8 @@ export const en: Textos<typeof es> = {
   verEnCarpeta: 'Show in folder',
   algunCambio: 'Any changes?',
   otraVersion: 'Make another version',
-  otraVersionAyuda: 'It’s made in a new folder next to this one: the current version stays as it is',
-  agenteTrabajando: 'The agent is working: when it finishes, you can ask for another change.',
+  otraVersionAyuda: 'It’s made in a new folder next to this one; the current version stays as it is',
+  agenteTrabajando: 'The agent is working. When it finishes, you can ask for another change.',
   gasto: {
     todo: 'Time, cost, and tokens',
     boton: (nombre, valor) => `Time, cost, and tokens. ${nombre}: ${valor}`,
@@ -186,7 +186,7 @@ export const en: Textos<typeof es> = {
   flow: {
     motivos: {
       creditos: 'Out of credits',
-      frenada: 'Slowed down by Flow',
+      frenada: 'Throttled by Flow',
       sesion: 'Signed out',
       navegador: 'Browser error',
       limite: 'Image limit reached'
@@ -204,7 +204,7 @@ export const en: Textos<typeof es> = {
     leyendo: 'Reading…',
     actualizar: 'Refresh',
     actualizarAyuda:
-      'Opens Flow for each account, without a window, and reads what’s left. It doesn’t use any credits.',
+      'Opens each account’s Flow, with no window, and reads how much is left. It doesn’t spend anything.',
     porLeer: 'Credits not read yet',
     alMenos: (creditos) => `At least ${creditos} ${plural(creditos, 'credit', 'credits')}`,
     quedan: (creditos) => `${creditos} ${plural(creditos, 'credit', 'credits')} left`,

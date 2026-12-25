@@ -16,6 +16,7 @@ import type {
   EstadoSubidaYoutube,
   VideoParaYoutube
 } from '../shared/youtube.ts'
+import { cardEnPantalla } from './cards.ts'
 import { aLaPapelera, guardar, huella } from './disco.ts'
 import { cuerpo, ErrorHttp, falla } from './http.ts'
 import { enIdioma, textos } from './textos/index.ts'
@@ -350,6 +351,7 @@ export function youtube(
           const guardado = datos.borradores[h]
           const imagenes = miniaturasYoutube(app, v, guardado?.miniatura ?? subida?.datos.miniatura)
           const inicial = imagenes[0]
+          const card = cards().find((c) => c.id === v.cardId)
           const borrador: BorradorYoutube = {
             cardId: v.cardId,
             ruta: v.ruta,
@@ -372,7 +374,7 @@ export function youtube(
             huella: h,
             src: v.src,
             titulo: v.titulo,
-            estilo: cards().find((c) => c.id === v.cardId)?.title ?? v.cardId,
+            estilo: card ? cardEnPantalla(card).title : v.cardId,
             miniaturas: imagenes,
             borrador,
             alternativas: propuesta.alternativas,

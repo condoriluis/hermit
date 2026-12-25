@@ -7,6 +7,7 @@ import { mcpFlow } from './flow/index.ts'
 import { mcpEditor } from './editor/index.ts'
 import { navegadorAgente, USA_EL_NAVEGADOR } from './navegador-agente.ts'
 import { SKILLS } from './skills.ts'
+import { fallaAgente } from './textos/agentes/decir.ts'
 
 /**
  * Hermit dibuja como botones las respuestas de una pregunta cerrada (`partirOpciones`, en shared/opciones.ts). Así se lo
@@ -62,7 +63,7 @@ ${USA_EL_NAVEGADOR}`
 /** La ruta del SKILL.md de la skill que invoca el mensaje. Falla si no está. */
 function rutaSkill(skill: SkillRef): string {
   const path = skill.path ?? join(SKILLS, skill.name, 'SKILL.md')
-  if (!existsSync(path)) throw new Error(`No se encontró la skill ${skill.name}.`)
+  if (!existsSync(path)) throw fallaAgente('sinSkill', skill.name)
   return path
 }
 

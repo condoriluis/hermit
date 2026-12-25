@@ -452,7 +452,7 @@ test('en inglés, lo que se niega se dice en inglés, con la misma clave y el mi
   assert.match(datos.error, /^Not deleted: .+rendered, exported, or captioned/)
   assert.deepEqual(await estadoYCuerpo('/api/piezas/video', { ruta: FOTO, segundos: 4 }), [
     400,
-    dice('duracion', 'The length can be from 5 to 20 seconds.', 5, 20)
+    dice('duracion', 'The length must be between 5 and 20 seconds.', 5, 20)
   ])
   assert.deepEqual(deMentira.papelera, [])
 })

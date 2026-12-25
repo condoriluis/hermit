@@ -89,7 +89,7 @@ export const en: Textos<typeof es> = {
     chico: 'Small',
     grande: 'Large',
     abajo: 'Bottom',
-    centro: 'Center',
+    centro: 'Middle',
     arriba: 'Top'
   }
 }

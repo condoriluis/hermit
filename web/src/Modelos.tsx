@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { rotuloDe } from '../../shared/etapas'
 import type { Model, ModelosConf, ModeloTarea } from '../../shared/types'
 import { NOMBRE_AGENTE, proveedorDe, type Proveedor } from '../../shared/providers'
 import { gruposModelos, Picker, type Choice } from './Composer'
@@ -100,6 +101,8 @@ function valido(models: Model[], c: { model: string; effort?: string }): Choice 
   if (!m) return undefined
   return { model: m.id, effort: m.efforts.includes(c.effort ?? '') ? c.effort : m.defaultEffort }
 }
+
+const conMayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 export function Modelos(props: {
   conf?: ModelosConf
@@ -222,7 +225,7 @@ export function Modelos(props: {
             {tareas.map((t) => (
               <Fila
                 key={t.nombre}
-                nombre={t.nombre[0].toUpperCase() + t.nombre.slice(1)}
+                nombre={conMayuscula(rotuloDe(t))}
                 para={t.para}
                 medido={!avanzado ? t.medido : undefined}
               >

@@ -29,6 +29,7 @@ import {
   type TandaRedes,
   type VideoHecho
 } from '../../shared/types.ts'
+import { cardEnPantalla } from '../cards.ts'
 import { aLaPapelera, guardar as guardarArchivo, huella } from '../disco.ts'
 import { escribir as ponerVariable, leer } from '../opciones.ts'
 import { permite } from '../permisos.ts'
@@ -394,7 +395,7 @@ export function redes(
         if (p.estado === 'error') sumar(p.cardId)
       } else if (sinDisco(p)) sinVideo.push(enSuIdioma(p))
     }
-    const titulos = new Map(cards().map((c) => [c.id, c.title]))
+    const titulos = new Map(cards().map((c) => [c.id, cardEnPantalla(c).title]))
     return {
       fallos: [...n].map(([cardId, n]) => ({ cardId, titulo: titulos.get(cardId) ?? cardId, n })),
       sinVideo,

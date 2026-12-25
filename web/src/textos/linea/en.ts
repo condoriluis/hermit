@@ -116,7 +116,7 @@ export const en: Textos<typeof es> = {
   capaFija: (texto) => `${texto} · from the style, not editable yet`,
   capaDelEstilo: (texto) => `${texto} · from the style`,
   capaCambiada: (texto) => `${texto} · from the style, changed`,
-  escenaAyuda: 'Click: pick it to ask for a change',
+  escenaAyuda: 'Click: select it to ask for a change',
   transicion: (nombre) => `Transition ${nombre}`,
   elegirTransicion: 'Choose a transition',
   audioSeparado: 'Detached audio: edited on its own',
@@ -146,7 +146,7 @@ export const en: Textos<typeof es> = {
     regenerando: 'Regenerating…',
     regenerarAyuda: 'Generates only this line and rebuilds the scene’s voice',
     yaSuena: 'This line already sounds like this',
-    exportando: 'The video is exporting: regenerate the line when it’s done.',
+    exportando: 'The video is being exported: regenerate the line when it’s done.',
     otra: 'Another line is being regenerated.'
   },
   monitor: 'The video made from the clips',

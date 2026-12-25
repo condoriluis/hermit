@@ -84,7 +84,7 @@ export const en: Textos<typeof es> = {
   quitarPausa: 'Resume',
   usarPrimero: 'Use first (priority)',
   quitarPrioridad: 'Remove priority',
-  volverAConectar: 'Connect again',
+  volverAConectar: 'Reconnect',
   quitarDeHermit: 'Remove from Hermit',
   plegar: (n) => `Show only the first ${n}`,
   verOtras: (n) => `Show the other ${plural(n, 'account', `${n} accounts`)}`,

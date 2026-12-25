@@ -31,7 +31,7 @@ export const en: Textos<typeof es> = {
   limiteDeUso: (agente) => `You’ve reached your ${agente} limit. Wait, or check your plan.`,
   conectaCuenta: (agente) => `Connect your ${agente} account in Settings.`,
   resumio: (agente) => `${agente} summarized the older part of the chat to keep going.`,
-  esperaParaCompactar: (agente) => `Wait for ${agente} to finish before compacting.`,
+  esperaParaCompactar: (agente) => `Wait for ${agente} to finish before summarizing the chat.`,
   sinSkill: (nombre) => `The ${nombre} skill wasn’t found.`,
   herramienta: 'Tool',
   herramientaSuelta: 'tool',

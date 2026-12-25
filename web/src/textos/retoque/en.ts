@@ -49,7 +49,7 @@ export const en: Textos<typeof es> = {
   abrirOriginal: 'Open original',
   verPrompt: 'See the improved prompt',
   interrumpida: 'The edit was interrupted',
-  enCola: 'In line',
+  enCola: 'Queued',
   preparando: 'Preparing the edit…',
   fondoEliminado: 'Background removed',
   editadaCon: (modelo) => `Image edited with ${modelo}`,
