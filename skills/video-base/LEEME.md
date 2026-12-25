@@ -6,7 +6,7 @@ Lo que comparten los estilos de vídeo: el lote, los errores ya vistos y los scr
 - **La usan:** `reel-collage` y `video-explicativo` (sus scripts, `LOTE.md` y este archivo; `video-explicativo`, también
   las huellas), `video-documental` (el motor, `hermit.py`, `chrome.mjs`, el render, masterizar y comprobar), los estilos de clips de
   Flow —`frutinovela` y los que lleven `clips: true`— (`NOVELA.md`, `FLOW.md`, `hermit.py`, `sonido.py`, `unir.py`,
-  la hoja, masterizar, comprobar y la portada), `video-crimen`, `video-top`, `publicidad`, `video-politica` `historia-real` y el de
+  la hoja, masterizar, comprobar y la portada), `video-crimen`, `video-top`, `publicidad`, `video-politica`, `historia-real` y el de
   historias narradas (`subtitulos.py` y el motor declarativo, con su `comp.py`), los estilos que hace
   cada quien con `crear-estilo` y los procesos de Python de Hermit (`hermit.py`).
 - **`video-el-diff`** se hace con el motor común ([`MOTOR.md`](MOTOR.md), `scripts/momentos.py`), pero su plantilla y
