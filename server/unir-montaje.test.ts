@@ -3,8 +3,8 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { after, before, test } from 'node:test'
+import { delimiter, join } from 'node:path'
+import { after, afterEach, before, test } from 'node:test'
 import { colorDeEfecto, type EfectoEncima, mascaraDeEfecto, normalizarEfectos } from '../shared/efectos.ts'
 import {
   ANIMACIONES_CLIP,
@@ -77,9 +77,42 @@ const ffmpeg = (...args: string[]) => {
   assert.equal(r.status, 0, r.stderr)
 }
 
+/**
+ * Ningún export de aquí instala nada (#613): delante de los de verdad en el PATH van un `npm` y un `npx` que solo anotan
+ * con qué los llamaron y desde dónde, y salen con error. Tras cada test se mira lo anotado (`afterEach`).
+ */
+let anotado = ''
+function sinNpm(dir: string) {
+  mkdirSync(dir)
+  anotado = join(dir, 'llamadas.txt')
+  writeFileSync(anotado, '')
+  // La ruta va en el entorno: un `.cmd` no se lee en UTF-8 y la carpeta temporal puede llevar tildes.
+  process.env.HERMIT_NPM_ANOTADO = anotado
+  process.env.PATH = `${dir}${delimiter}${process.env.PATH}`
+  for (const n of ['npm', 'npx']) {
+    writeFileSync(join(dir, n), `#!/bin/sh\necho "${n} $* en $PWD" >> "$HERMIT_NPM_ANOTADO"\nexit 1\n`, { mode: 0o755 })
+    writeFileSync(join(dir, `${n}.cmd`), `@echo ${n} %* en "%CD%">>"%HERMIT_NPM_ANOTADO%"\r\n@exit /b 1\r\n`)
+    // Con `shell`, como los llama `render.mjs`: si aquí contestara el de verdad, la comprobación no valdría.
+    spawnSync(`${n} --version`, { shell: true })
+    assert.match(llamadasANpm(), new RegExp(`^${n} --version en `), `el ${n} de mentira no va delante del de verdad`)
+  }
+}
+
+/** Lo anotado desde la última vez, que se vacía. */
+function llamadasANpm(): string {
+  const llamadas = readFileSync(anotado, 'utf8').trim()
+  writeFileSync(anotado, '')
+  return llamadas
+}
+
+afterEach(() => {
+  if (anotado) assert.equal(llamadasANpm(), '', 'este test llamó a npm o a npx')
+})
+
 before(() => {
   if (!hay) return
   carpeta = mkdtempSync(join(tmpdir(), 'hermit-unir-montaje-'))
+  sinNpm(join(carpeta, 'sin-npm'))
   // La app de prueba: los scripts de video-base y el código de su capa (sin dependencias: no se dibuja).
   const base = join(carpeta, 'app', 'skills', 'video-base')
   cpSync(join(VIDEO_BASE, 'scripts'), join(base, 'scripts'), {
@@ -88,6 +121,9 @@ before(() => {
   })
   for (const n of ['src', 'render.mjs', 'clave.mjs', 'package.json', 'remotion.config.ts'])
     cpSync(join(VIDEO_BASE, 'overlays', n), join(base, 'overlays', n), { recursive: true })
+  // Una carpeta de Remotion vacía: `render.mjs` no lo instala, no puede dibujar y el export quema el ASS. La clave de la
+  // capa es la misma que sin ella («sin instalar»).
+  mkdirSync(join(base, 'overlays', 'node_modules', 'remotion'), { recursive: true })
   // Lo que dibujan los efectos encima del video (Spec 15.K1).
   cpSync(join(VIDEO_BASE, 'fx', 'src', 'mascaras.mjs'), join(base, 'fx', 'src', 'mascaras.mjs'))
   unir = join(base, 'scripts', 'unir.py')
