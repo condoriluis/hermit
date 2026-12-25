@@ -105,6 +105,9 @@ test('en duda, español: una carpeta de datos que no se puede leer', (t) => {
   arrancarIdioma(raiz, { sistema: 'en-US' })
   assert.equal(idioma(), 'es-419')
 
+  // Hasta aquí, Windows intenta guardarlo y avisa (dice que `idioma.json` no está), y los demás ni lo intentan.
+  avisos.mock.resetCalls()
+
   // Un `idioma.json` que está y no se deja leer no se pisa: puede decir el que se eligió.
   const ilegible = conDatos(t, 'data/idioma.json/').raiz
   ponerIdioma('en')
