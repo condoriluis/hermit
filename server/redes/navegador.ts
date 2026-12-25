@@ -2,6 +2,8 @@ import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser, BrowserContext, Page } from 'playwright-core'
 import { chromiumParaGoogle, lanzarChromium, SIN_CHROMIUM } from '../chromium.ts'
+import { ErrorConClave } from '../../shared/errores.ts'
+import { falla } from '../http.ts'
 import { conectarCDP } from '../playwright.ts'
 import { NAVEGADOR_REDES } from '../../shared/types.ts'
 import { integrado } from '../navegador-agente.ts'
@@ -28,7 +30,7 @@ import { integrado } from '../navegador-agente.ts'
  * La red cerró la sesión. No es un fallo del video: lo que espera en la cola de esa red se queda ahí hasta que se vuelva a
  * conectar, y la barra lateral lo avisa.
  */
-export class SinSesion extends Error {}
+export class SinSesion extends ErrorConClave {}
 
 /** La sesión de cada cuenta: su navegador (Edge o la página de la app), si esta es la de la app y su perfil de Edge. */
 interface Conexion {
@@ -130,12 +132,7 @@ async function abrirEdge(app: string, url: string, cuenta?: string): Promise<Bro
   if (puerto === null) {
     // Edge si está y, si no (lo normal en Mac y Linux), Chrome: Google deja entrar en los dos.
     const edge = chromiumParaGoogle(false)
-    if (!edge)
-      throw new Error(
-        process.platform === 'win32'
-          ? 'No encontré Microsoft Edge ni Chrome: son los navegadores con los que Hermit publica. Instala uno o bájalo desde Herramientas de Hermit.'
-          : SIN_CHROMIUM
-      )
+    if (!edge) throw process.platform === 'win32' ? falla(500, 'redes', 'sinNavegador') : new Error(SIN_CHROMIUM)
     mkdirSync(perfil, { recursive: true })
     // `--disable-sync` evita el diálogo «Se están sincronizando los datos» de Edge, que bloquea la ventana visible.
     // Puerto 0: el que elija Edge va a `DevToolsActivePort` del perfil, así dos cuentas no se pelean por el 9334.
@@ -153,7 +150,7 @@ async function abrirEdge(app: string, url: string, cuenta?: string): Promise<Bro
     )
     for (let i = 0; i < 40 && (puerto = await puertoDe(perfil)) === null; i++)
       await new Promise((r) => setTimeout(r, 500))
-    if (puerto === null) throw new Error('Edge no abrió su depuración: no pude conectar con él.')
+    if (puerto === null) throw falla(500, 'redes', 'edgeSinDepuracion')
   }
   return conectarCDP(`http://127.0.0.1:${puerto}`)
 }
@@ -300,14 +297,15 @@ export async function cerrar(page: Page) {
 
 /**
  * Elige un archivo en un `<input type=file>` pasándole la ruta por CDP. Playwright, conectado a un navegador que no
- * lanzó él, no manda archivos de más de 50 MB.
+ * lanzó él, no manda archivos de más de 50 MB. Dice si encontró dónde elegirlo.
  */
 export async function elegirArchivo(page: Page, selector: string, archivo: string) {
   const cdp = await page.context().newCDPSession(page)
   const { result } = await cdp.send('Runtime.evaluate', {
     expression: `document.querySelector(${JSON.stringify(selector)})`
   })
-  if (!result.objectId) throw new Error('No encontré dónde elegir el archivo.')
+  if (!result.objectId) return false
   await cdp.send('DOM.setFileInputFiles', { files: [archivo], objectId: result.objectId })
   await cdp.detach()
+  return true
 }

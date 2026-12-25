@@ -1,5 +1,8 @@
+import type { Dicho } from '../../shared/errores.ts'
 import { fechaRitmo } from '../../shared/ritmo.ts'
 import { huella } from '../disco.ts'
+import { falla } from '../http.ts'
+import { dicho, enIdioma } from '../textos/index.ts'
 import type { ModuloRed } from './modulo.ts'
 import { hayNube, NUBE, nube, SECRETO, subir } from './nube.ts'
 
@@ -22,8 +25,15 @@ export const instagram: ModuloRed = {
 
   // `caduca` y `renovacion` llegan solo desde la versión de la nube que los da (ver nube/src/index.ts).
   async cuenta() {
-    const r = await nube<{ cuenta: string | null; caduca?: number; renovacion?: string; foto?: string }>('/cuenta')
-    return { cuenta: r.cuenta, caduca: r.caduca, renovacion: r.renovacion, foto: r.foto }
+    const r = await nube<{
+      cuenta: string | null
+      caduca?: number
+      renovacion?: string
+      renovacionDicho?: Dicho
+      foto?: string
+    }>('/cuenta')
+    const renovacion = r.renovacion && enIdioma(r.renovacion, r.renovacionDicho)
+    return { cuenta: r.cuenta, caduca: r.caduca, renovacion, foto: r.foto }
   },
 
   async token(nuevo) {
@@ -62,8 +72,7 @@ export const instagram: ModuloRed = {
         () => true,
         () => false
       ))
-    if (!arriba && huella(p.ruta) !== p.huella)
-      throw new Error('La nube no tiene el video, y en el disco ya no está (o cambió): no se puede reintentar.')
+    if (!arriba && huella(p.ruta) !== p.huella) throw falla(500, 'redes', 'sinVideoEnNingunLado')
     if (!arriba) await subir(p.ref, p.ruta)
     await nube(`/publicaciones/${p.ref}`, {
       method: 'PUT',
@@ -77,12 +86,19 @@ export const instagram: ModuloRed = {
   },
 
   async estados() {
-    const items = await nube<{ ref: string; estado: string; error?: string; media?: string }[]>('/publicaciones')
+    const items =
+      await nube<({ ref: string; estado: string; error?: string; media?: string } & Dicho)[]>('/publicaciones')
     const estados: Awaited<ReturnType<NonNullable<ModuloRed['estados']>>> = {}
     // Con `media` ya salió: una nube de antes lo dejaba en `error` si después no podía borrar el video.
     for (const i of items)
       if (i.estado === 'publicado' || i.media) estados[i.ref] = { estado: 'publicado' }
-      else if (i.estado === 'error') estados[i.ref] = { estado: 'error', error: i.error ?? 'Falló en la nube' }
+      else if (i.estado === 'error') {
+        // Tal como lo mandó la nube, con su clave si la trae: se dice en el idioma de la app al enseñarlo.
+        const { texto, ...suyo } = i.error
+          ? { texto: i.error, clave: i.clave, datos: i.datos }
+          : dicho('redes', 'falloEnLaNube')
+        estados[i.ref] = { estado: 'error', error: texto, ...suyo }
+      }
     return estados
   }
 }
