@@ -1,3 +1,5 @@
+import type { Dicho } from '../errores.ts'
+
 /**
  * `GET /api/flow`: la cuenta de Google con que Hermit genera en Google Flow (la de la voz), cuántos pedidos esperan y si
  * deja que Google use lo generado («Ayudar a mejorar Flow», apagado salvo que lo enciendas). `derechos`: si confirmó que
@@ -10,7 +12,7 @@
  * `CuentaEnFlow.queda`). `porLeer`: cuántas hay que leer (nunca leídas o ya reiniciadas). `leyendo`: si se está leyendo el
  * saldo de las cuentas (`POST /api/flow/saldos`).
  */
-export interface EstadoFlow {
+export interface EstadoFlow extends Dicho {
   cuentas: CuentaEnFlow[]
   uso: { hoy: GastoFlow; mes: GastoFlow }
   quedan: number
@@ -94,8 +96,9 @@ export interface GastoFlow {
  *
  * `bloqueado` sí es un fallo terminal: Flow rechazó esa escena por su contenido (derechos, política) dos veces, así que
  * Hermit no la vuelve a pedir —ni con otro prompt— y el agente la da por perdida y sigue con las demás. `aviso` lo explica.
+ * `clave` y `datos` son los de `error`; los de `aviso`, en `avisoDicho`.
  */
-export interface TrabajoFlow {
+export interface TrabajoFlow extends Dicho {
   id: string
   estado: 'en-fila' | 'generando' | 'lista' | 'error' | 'esperando' | 'bloqueado'
   tipo: 'imagen' | 'video'
@@ -117,6 +120,7 @@ export interface TrabajoFlow {
   espera?: number
   /** Con `esperando` o `bloqueado`: qué pasa, dicho para el agente. */
   aviso?: string
+  avisoDicho?: Dicho
   /** El hilo que lo pidió: el permiso para gastar se da por hilo. */
   hilo?: string
   /** Un video que aún no se genera porque espera que el usuario autorice el gasto. */

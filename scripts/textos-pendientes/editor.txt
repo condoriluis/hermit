@@ -1,0 +1,7 @@
+shared/fuentes.ts
+shared/recortes.ts
+shared/subtitulos.ts
+web/src/Editor.tsx
+web/src/EfectosEncima.tsx
+web/src/ImagenesEncima.tsx
+web/src/Subtitulos.tsx

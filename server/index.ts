@@ -5,7 +5,9 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { esDeVideo } from '../shared/types.ts'
 import { VENTA } from '../shared/venta.ts'
-import { json as send, responderError } from './http.ts'
+import { falla, responderError } from './http.ts'
+import { arrancarIdioma } from './idioma.ts'
+import { textos } from './textos/index.ts'
 import { ideas } from './ideas/index.ts' // ideas
 import { avances } from './avances.ts'
 import { catalogoModelos, TRAS_ABRIR } from './catalogo-modelos.ts' // el catálogo de modelos
@@ -125,6 +127,9 @@ const sessions = new Sessions(
     return card ? esperaDe(meta, card) : undefined
   }
 )
+
+// Antes de escribir nada para la persona. Quien ya tenía hilos sigue en español.
+arrancarIdioma(APP, sessions.list().length > 0)
 
 /** Si el hilo tiene estudio (su card declara `etapas`): solo ahí se enseña lo que va escribiendo. */
 const conEtapas = (id: string) => !!cards().find((c) => c.id === sessions.meta(id)?.cardId)?.etapas?.length
@@ -275,8 +280,9 @@ function conectandoCuenta() {
 
 /** Lo que trabaja ahora: lo que se dice antes de cerrar Hermit (`electron/cierre.ts`). */
 function trabajos(): string[] {
+  const t = textos('base')
   return [
-    sessions.anyRunning() && 'Hay un agente trabajando. Espera a que termine.',
+    sessions.anyRunning() && t.agenteTrabajando,
     publicar?.ocupado(), // redes: una subida o un texto a medias
     subirLargos?.ocupado(),
     idear?.ocupado(), // ideas: una investigación en curso
@@ -284,8 +290,8 @@ function trabajos(): string[] {
     generarFlow.ocupado(), // Google Flow: un pedido a medias
     acciones3d.ocupado(), // modelos 3D: una importación a medias
     enVivoApi.ocupado(), // clips en vivo: el live grabando o un clip renderizando
-    carpetasRenderizando().length > 0 && 'Se está renderizando un video. Espera a que termine.',
-    proyectosExportando().length > 0 && 'Se está exportando un video en el Editor. Espera a que termine o cancélalo.',
+    carpetasRenderizando().length > 0 && t.renderizando,
+    proyectosExportando().length > 0 && t.exportando,
     subtitular.ocupado(), // subtítulos: uno a medias
     maquina.ocupado(),
     instalandoAlgo(),
@@ -401,7 +407,7 @@ function deConfianza(req: IncomingMessage): boolean {
 }
 
 server.on('request', async (req, res) => {
-  if (!puerta(req, res, PORT)) return send(res, 403, { error: 'Hermit solo atiende a su propia ventana.' })
+  if (!puerta(req, res, PORT)) return responderError(res, falla(403, 'base', 'soloSuVentana'))
   const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
   try {
     if (url.pathname.startsWith('/api/')) {

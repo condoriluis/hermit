@@ -1,4 +1,5 @@
 import type { ContextoEstudio } from '../contexto-estudio.ts'
+import type { Dicho } from '../errores.ts'
 
 /**
  * Cuándo lee el agente un mensaje que le llega a mitad del turno. Lo dice cada adaptador (`Adaptador`, server/agent.ts):
@@ -29,7 +30,8 @@ export type AgentEvent =
    * sabe (se cortó antes de que el SDK lo diera, es el primer turno tras retomar la sesión o el modelo no tiene precio).
    */
   /** `relevo`: la sesión del agente ya no sirve; el hilo sigue en otra con un resumen, sola (`sigue`) o con el siguiente mensaje. */
-  | {
+  /** Su `clave` y sus `datos` son los de `error` (`CLAVES_TURNO`, `shared/errores.ts`). */
+  | (Dicho & {
       t: 'turn_end'
       at: number
       ok: boolean
@@ -39,9 +41,10 @@ export type AgentEvent =
       caida?: boolean
       relevo?: 'sigue' | 'espera'
       model?: string
-    }
+    })
   | CambiosTurno
-  | { t: 'info'; text: string }
+  /** `clave` y `datos` dicen `text` en otro idioma. */
+  | (Dicho & { t: 'info'; text: string })
   /** El agente tarda en arrancar: `dura`, lo que se espera en ms, desde `desde`. `listo`: ya arrancó. El fin del turno también lo acaba. */
   | { t: 'arranque'; nombre: string; desde: number; dura: number; listo?: boolean }
   /** Cuánto ocupa la conversación en la ventana del modelo, en tokens. Reemplaza al anterior. */
@@ -88,7 +91,7 @@ export interface CambiosTurno {
    * para enseñarlo. Falta en los hilos de antes, y si el turno dejó la edición como estaba: no hay nada que deshacer. La
    * ruta lo vuelve a mirar: desde entonces pudo cambiar algo.
    */
-  deshacer?: { accion: 'deshacer' | 'rehacer' } | { motivo: string }
+  deshacer?: { accion: 'deshacer' | 'rehacer' } | (Dicho & { motivo: string })
 }
 
 export interface Tokens {
@@ -164,6 +167,7 @@ export interface Lote {
   carpeta: string
   /** Por qué el lote dejó de lanzar videos (uno acabó con error). Solo lo llevan los que esperan. */
   pausa?: string
+  pausaDicho?: Dicho
 }
 
 /** Lo que enseña la pantalla de Opciones. De una llave solo viaja el final, para reconocerla. */

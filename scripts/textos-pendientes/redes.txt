@@ -1,0 +1,13 @@
+nube/src/index.ts
+server/redes/cloudflare.ts
+server/redes/index.ts
+server/redes/instagram.ts
+server/redes/navegador.ts
+server/redes/nube.ts
+server/redes/textos.ts
+server/redes/tiktok.ts
+server/redes/youtube.ts
+shared/ritmo.ts
+web/src/PasarVideo.tsx
+web/src/Redes.tsx
+web/src/Ritmos.tsx

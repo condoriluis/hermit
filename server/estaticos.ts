@@ -1,6 +1,7 @@
-import { createReadStream, existsSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { extname, join, normalize, sep } from 'node:path'
+import { conIdioma } from './idioma.ts'
 
 const TIPOS: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -21,17 +22,20 @@ const TIPOS: Record<string, string> = {
 
 /**
  * La interfaz ya armada (`scripts/compilar.mjs`), en la app que se vende: sirve los archivos de `raiz` y, a cualquier
- * otra ruta, `index.html`, que la interfaz enruta con el hash. Lo de `assets/` lleva su huella en el nombre: no cambia.
+ * otra ruta, `index.html`, que la interfaz enruta con el hash y sale con el `lang` del idioma de la app. Lo de `assets/`
+ * lleva su huella en el nombre: no cambia.
  */
 export function estaticos(raiz: string) {
   return (req: IncomingMessage, res: ServerResponse) => {
     const ruta = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname)
     let archivo = normalize(join(raiz, ruta))
-    if (!archivo.startsWith(raiz + sep) || !existsSync(archivo) || !statSync(archivo).isFile()) archivo = join(raiz, 'index.html')
+    if (!archivo.startsWith(raiz + sep) || !existsSync(archivo) || !statSync(archivo).isFile())
+      archivo = join(raiz, 'index.html')
     res.writeHead(200, {
       'content-type': TIPOS[extname(archivo).toLowerCase()] ?? 'application/octet-stream',
       'cache-control': archivo.includes(`${sep}assets${sep}`) ? 'max-age=31536000, immutable' : 'no-cache'
     })
-    createReadStream(archivo).pipe(res)
+    if (archivo === join(raiz, 'index.html')) res.end(conIdioma(readFileSync(archivo, 'utf8')))
+    else createReadStream(archivo).pipe(res)
   }
 }

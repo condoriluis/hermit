@@ -7,6 +7,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { VENTA } from '../shared/venta.ts'
 import { estaticos } from './estaticos.ts'
+import { conIdioma } from './idioma.ts'
 import { COBRO } from './licencia.ts'
 
 /**
@@ -82,7 +83,8 @@ async function interfazDelRepo(
     const servidor = await vite.createServer({
       root: join(app, 'web'),
       configFile: false,
-      plugins: [react()],
+      // El `lang` de la página, en cada petición: `estaticos` hace lo mismo en la compilada.
+      plugins: [react(), { name: 'hermit-idioma', transformIndexHtml: conIdioma }],
       define: produccion,
       // Las dependencias (React) también, aunque Vite las vuelva a armar más tarde, con `NODE_ENV` ya devuelto. Sin
       // `keepProcessEnv`, la huella de las dependencias armadas incluye `NODE_ENV`, que cambia al devolverlo: Vite las volvía

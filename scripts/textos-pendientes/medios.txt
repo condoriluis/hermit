@@ -1,0 +1,6 @@
+web/src/EditorPortada.tsx
+web/src/ListaMusica.tsx
+web/src/Musica.tsx
+web/src/MusicaSelector.tsx
+web/src/PanelMedios.tsx
+web/src/PortadaClip.tsx

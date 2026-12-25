@@ -3,12 +3,14 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test, { afterEach, type TestContext } from 'node:test'
 import { transformSync } from 'esbuild'
-import { avisarAlSalir, bajarArchivo, ErrorApi, subirArchivo } from './api.ts'
+import { ponerIdioma } from '../../shared/idioma.ts'
+import { api, avisarAlSalir, bajarArchivo, ErrorApi, RUTA_DESCONOCIDA, subirArchivo } from './api.ts'
 import { componentes } from './react-de-prueba.ts'
 
 const fetchReal = globalThis.fetch
 afterEach(() => {
   globalThis.fetch = fetchReal
+  ponerIdioma('es-419')
 })
 
 /** Un servidor de mentira que contesta siempre lo mismo, y lo que se le pidió. */
@@ -52,6 +54,34 @@ test('subirArchivo no lanza por una respuesta mala: con JSON trae su error y sin
     assert.deepEqual(await subirArchivo('/api/x', archivo), { ok: status === 200, status, datos: undefined })
     assert.equal(sinJson.length, 1)
   }
+})
+
+/** El error con que falla la promesa. */
+const fallo = async (p: Promise<unknown>) =>
+  p.then(
+    () => assert.fail('debía fallar'),
+    (e: ErrorApi) => e
+  )
+
+test('el error de `api` trae el texto del servidor, su estado y su clave, si la dio', async () => {
+  simular(json({ error: 'Ya se está liberando espacio.', clave: 'espacio.ocupado' }, 409))
+  const e = await fallo(api('/api/espacio', {}))
+  assert.deepEqual([e.message, e.status, e.clave], ['Ya se está liberando espacio.', 409, 'espacio.ocupado'])
+  simular(json({ error: 'Se rompió.' }, 500))
+  assert.equal((await fallo(api('/api/x', {}))).clave, undefined)
+})
+
+test('una ruta que el servidor aún no conoce se reconoce por su clave, en los dos idiomas', async () => {
+  const pagina = () => new Response('<html>', { headers: { 'content-type': 'text/html' } })
+  simular(pagina())
+  let e = await fallo(api('/api/x', {}))
+  assert.equal(e.message, 'El servidor aún no conoce esta función: pulsa «Reiniciar backend».')
+  assert.equal(e.clave, RUTA_DESCONOCIDA)
+  ponerIdioma('en')
+  simular(pagina())
+  e = await fallo(api('/api/x', {}))
+  assert.equal(e.message, 'The server doesn’t know this feature yet: click “Restart backend”.')
+  assert.equal(e.clave, RUTA_DESCONOCIDA)
 })
 
 test('avisarAlSalir manda su JSON una vez, aunque la página se cierre, y un fallo no molesta a nadie', async () => {

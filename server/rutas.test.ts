@@ -137,6 +137,8 @@ const ORDEN = [
   'sistema.dictado',
   'sistema.dictado-admin',
   'sistema.opciones',
+  'sistema.idioma',
+  'sistema.cambiar-idioma',
   'agentes.codex-cuenta',
   'agentes.codex-conectar',
   'agentes.opencode-cuenta',

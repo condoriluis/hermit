@@ -5,4 +5,8 @@
  * por su llave de publicar (`server/permisos.ts`).
  */
 declare const __VENTA__: boolean | undefined
+// Este archivo no importa nada: con un import, el compilador deja de quitar lo que esconde `VENTA` (Vite, por ejemplo).
 export const VENTA: boolean = typeof __VENTA__ !== 'undefined' && __VENTA__
+
+/** Si el idioma se elige (Opciones → Idioma). En la que se vende espera a que todo esté en inglés (13.W, #12). */
+export const SE_ELIGE = !VENTA
