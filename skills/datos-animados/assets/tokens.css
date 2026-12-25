@@ -63,7 +63,7 @@
 .da-fuente { line-height: 1.2; color: var(--tinta2); text-wrap: balance; }
 .da-cifra { line-height: 1; letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .da-tarjeta-1 { line-height: 1.04; letter-spacing: -0.015em; text-wrap: balance; }
-.da-tarjeta-2 { line-height: 1.25; color: var(--tinta2); }
+.da-tarjeta-2 { line-height: 1.25; color: var(--tinta2); text-wrap: balance; }
 
 .da-karaoke { position: absolute; text-align: center; white-space: nowrap; line-height: 1.2; }
 .da-karaoke .w { display: inline-block; }

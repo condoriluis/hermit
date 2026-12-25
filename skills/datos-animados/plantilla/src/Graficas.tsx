@@ -200,19 +200,14 @@ const Lin: FC<Props<Linea>> = ({ g, f, l, rotulo, textos }) => {
             </g>
           ))}
       </g>
-      {r.rotulos.map((q) => {
-        const e = encaja(rotulo(`fila:${q.id}`), q.w, q.tam, 1, l);
-        return (
-          <g key={q.id} opacity={q.alfa}>
-            <T x={q.x} y={q.y - q.tam * 0.18} tam={e.tam}>
-              {e.renglones[0]}
-            </T>
-            <T x={q.x} y={q.y + q.tam * 1.02} tam={q.cifra ? q.tam * 1.15 : q.tam} tenue={!q.cifra} clase="cifra">
-              {q.cifra ?? textos.sinDato}
-            </T>
-          </g>
-        );
-      })}
+      {r.rotulos.map((q) => (
+        <g key={q.id} opacity={q.alfa}>
+          <Renglones x={q.x} y={q.yNombre} tam={q.tam} r={q.renglones} />
+          <T x={q.x} y={q.yCifra} tam={q.tamCifra} tenue={!q.cifra} clase="cifra">
+            {q.cifra ?? textos.sinDato}
+          </T>
+        </g>
+      ))}
     </g>
   );
 };

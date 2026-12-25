@@ -523,6 +523,24 @@ for (const [formato, vertical, zona] of FORMATOS) {
     assert.ok(lejos.plano.h < alto)
   })
 
+  test(`${formato}, línea: un nombre largo va en dos renglones, entero y sin pisar a los demás`, () => {
+    const ed = edicionDePrueba('bicicletas', formato)
+    const g = ed.graficos.find((x: { forma: string }) => x.forma === 'linea')
+    const largo = (k: string) => (k.startsWith('fila:') ? 'Great Lighthouse' : 'Un hecho')
+    for (let f = g.f0; f < g.f1; f += 10) {
+      const r = linea(g, f, l, largo)
+      for (const q of r.rotulos) {
+        assert.equal(q.renglones.join(' '), 'Great Lighthouse')
+        for (const t of q.renglones) assert.ok(mide(t, q.tam, l) <= q.w + 0.01)
+        dentro(zona, q.x, q.x + q.w, q.y - q.h / 2, q.y + q.h / 2, 'un nombre', 16)
+      }
+      separados(
+        r.rotulos.map((q) => ({ y: q.y - q.h / 2, h: q.h })),
+        `línea ${f}`
+      )
+    }
+  })
+
   test(`${formato}: ninguna letra baja de lo que se lee en un teléfono, y en el duelo el eje no toca el texto`, () => {
     const [nota, eje, nombre] = vertical ? [36, 32, 28] : [28, 28, 28]
     for (const proyecto of ['bicicletas', 'frutas']) {
