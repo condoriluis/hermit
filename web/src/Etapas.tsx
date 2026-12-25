@@ -1,13 +1,14 @@
 import { markdown } from './markdown'
 import { mensaje } from '../../shared/errores.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { enCurso } from '../../shared/etapas'
+import { enCurso, rotuloDe } from '../../shared/etapas'
 import { textoParaVoz } from '../../shared/voz'
 import type { AgentEvent, Avance, CarpetaDeVideo, FileDraft } from '../../shared/types'
 import { api, bajarArchivo } from './api'
 import { Picker } from './Composer'
 import { Ampliada, imageUrl } from './Images'
 import { useDeEventos, useEscritos } from './eventos'
+import { useIdioma, useTextos } from './idioma'
 import { buildTimeline } from './items'
 import { mandar } from './mandar'
 import { GenerarVoz } from './Voz' // voz de AI Studio
@@ -21,12 +22,14 @@ const duracion = (s: number) =>
 
 /**
  * El avance de la sesión, leído de sus archivos al abrirla y cada vez que el servidor avisa de que cambió su carpeta
- * (el aviso `etapas`, que App reparte desde el WebSocket; sin hilo, al reconectar, es para todos).
+ * (el aviso `etapas`, que App reparte desde el WebSocket; sin hilo, al reconectar, es para todos). También al cambiar de
+ * idioma: los nombres de las etapas llegan ya traducidos.
  */
 export function useAvance(sessionId: string) {
   const [avance, setAvance] = useState<Avance | null>(null)
   const [error, setError] = useState('')
   const last = useRef('')
+  const idioma = useIdioma()
 
   useEffect(() => {
     let alive = true
@@ -60,7 +63,7 @@ export function useAvance(sessionId: string) {
       removeEventListener('focus', alVolver)
       removeEventListener('visibilitychange', alVolver)
     }
-  }, [sessionId])
+  }, [sessionId, idioma])
 
   useEffect(() => {
     last.current = ''
@@ -172,6 +175,7 @@ function opcionesDeCarpetas(carpetas: CarpetaDeVideo[]) {
  * chat. `carpeta` es la del avance: cuando cambia, se vuelve a pedir.
  */
 export function CarpetaDelHilo({ sessionId, carpeta }: { sessionId: string; carpeta: string }) {
+  const t = useTextos('estudio')
   const [datos, setDatos] = useState<{ actual: string; carpetas: CarpetaDeVideo[] } | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -192,15 +196,15 @@ export function CarpetaDelHilo({ sessionId, carpeta }: { sessionId: string; carp
   if (!datos) return null
   return (
     <div className="etapas-carpeta">
-      <span className="muted small">Carpeta</span>
+      <span className="muted small">{t.carpeta}</span>
       <Picker
         label={
-          <span className="carpeta-nombre" title={datos.actual || 'la de la card'}>
-            {datos.actual || 'la de la card'}
+          <span className="carpeta-nombre" title={datos.actual || t.carpetaDeLaCard}>
+            {datos.actual || t.carpetaDeLaCard}
           </span>
         }
         value={datos.actual}
-        groups={[{ label: 'Leer el avance de otra', options: opcionesDeCarpetas(datos.carpetas) }]}
+        groups={[{ label: t.otraCarpeta, options: opcionesDeCarpetas(datos.carpetas) }]}
         onChange={cambiar}
       />
       {error && <span className="bad small">{error}</span>}
@@ -221,20 +225,21 @@ export function EtapaCuerpo({
   /** Lo que el agente está escribiendo en ella (`useEscribiendo`). */
   writing?: { text: string; json: boolean }
 }) {
+  const t = useTextos('estudio')
   const etapa = p.etapas[i]
   return (
     <>
       <div className="etapa-titulo">
-        <span>{etapa.nombre}</span>
+        <span>{rotuloDe(etapa)}</span>
         <span className={`muted small ${p.state(i) === 'en curso' ? 'etapa-viva' : etapa.hecha ? 'etapa-hecha' : ''}`}>
-          {i + 1} de {p.etapas.length} · {p.state(i)}
+          {t.deCuantas(i + 1, p.etapas.length)} · {t.estados[p.state(i)]}
           {etapa.hecha && etapa.dura !== undefined && ` · ${duracion(etapa.dura)}`}
         </span>
       </div>
       <EtapaEspera sessionId={sessionId} p={p} i={i} />
       <Muestra sessionId={sessionId} archivos={etapa.archivos} writing={writing} copiar={etapa.copiar} />
       {!etapa.archivos.length && !etapa.espera && writing === undefined && (
-        <div className="muted small">{etapa.hecha ? 'Hecha.' : 'Aún no hay nada que ver.'}</div>
+        <div className="muted small">{etapa.hecha ? t.hecha : t.nadaQueVer}</div>
       )}
     </>
   )
@@ -248,6 +253,7 @@ function EtapaEspera({ sessionId, p, i }: { sessionId: string; p: Pasos; i: numb
 
 /** La confirmación de lo que el usuario ya entregó, con el archivo para oírlo o verlo, mientras el agente lo procesa. */
 function Recibido({ path, working }: { path: string; working: boolean }) {
+  const t = useTextos('estudio')
   const name = (path.split(/[\\/]/).pop() ?? path).replace(/^\d{10,}-/, '')
   const src = imageUrl(path)
   return (
@@ -265,15 +271,13 @@ function Recibido({ path, working }: { path: string; working: boolean }) {
         >
           <path d="M20 6 9 17l-5-5" />
         </svg>
-        <span>Recibido</span>
+        <span>{t.recibido}</span>
       </div>
       <span className="recibido-nombre">{name}</span>
       {kind(name) === 'audio' && <audio src={src} controls preload="metadata" />}
       {kind(name) === 'video' && <video src={src} controls preload="metadata" />}
       {kind(name) === 'imagen' && <img src={src} alt={name} />}
-      <span className="muted small">
-        {working ? 'El agente ya está trabajando con él.' : 'El agente lo usará en cuanto siga.'}
-      </span>
+      <span className="muted small">{working ? t.yaTrabajaConEl : t.loUsara}</span>
     </div>
   )
 }
@@ -284,12 +288,16 @@ function Recibido({ path, working }: { path: string; working: boolean }) {
  * voz, también se puede pedir que el agente la genere en AI Studio (`GenerarVoz`).
  */
 function Entrega({ sessionId, etapa }: { sessionId: string; etapa: Avance['etapas'][number] }) {
+  const t = useTextos('estudio')
+  const base = useTextos('base')
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState('')
   const [over, setOver] = useState(false)
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState(false)
   const [generada, setGenerada] = useState(false)
+  /** Lo que se eligió no es lo que pide la etapa. */
+  const [noVale, setNoVale] = useState(false)
   const [error, setError] = useState('')
   const picker = useRef<HTMLInputElement>(null)
   // La extensión que pide la etapa (`.wav`), si su glob la dice sin ambigüedad. Un WAV es la voz: vale cualquier audio,
@@ -301,9 +309,10 @@ function Entrega({ sessionId, etapa }: { sessionId: string; etapa: Avance['etapa
 
   function take(f?: File) {
     if (!f) return
-    if (voz ? !AUDIO.test(f.name) : ext && !f.name.toLowerCase().endsWith(ext))
-      return setError(voz ? 'Hace falta un audio (M4A, MP3, WAV…).' : `Hace falta un ${ext}.`)
     setError('')
+    const mal = voz ? !AUDIO.test(f.name) : !!ext && !f.name.toLowerCase().endsWith(ext)
+    setNoVale(mal)
+    if (mal) return
     setFile(f)
     setPreview(URL.createObjectURL(f))
   }
@@ -324,9 +333,8 @@ function Entrega({ sessionId, etapa }: { sessionId: string; etapa: Avance['etapa
     }
   }
 
-  if (sent) return <div className="etapa-espera">Enviado. El agente sigue con {file?.name}.</div>
-  if (generada)
-    return <div className="etapa-espera">Pedido. El agente genera la voz en AI Studio y sigue con ella.</div>
+  if (sent) return <div className="etapa-espera">{t.enviado(file?.name ?? '')}</div>
+  if (generada) return <div className="etapa-espera">{t.vozPedida}</div>
   return (
     <div className="etapa-espera">
       {etapa.espera}
@@ -336,10 +344,10 @@ function Entrega({ sessionId, etapa }: { sessionId: string; etapa: Avance['etapa
           {kind(file.name) === 'audio' && <audio src={preview} controls preload="metadata" />}
           <div className="entrega-botones">
             <button className="ghost small" disabled={busy} onClick={() => (setFile(null), setPreview(''))}>
-              Cancelar
+              {base.cancelar}
             </button>
             <button className="primary small" disabled={busy} onClick={confirm}>
-              {busy ? 'Subiendo…' : 'Confirmar'}
+              {busy ? t.subiendo : t.confirmar}
             </button>
           </div>
         </div>
@@ -355,7 +363,7 @@ function Entrega({ sessionId, etapa }: { sessionId: string; etapa: Avance['etapa
             take(e.dataTransfer.files[0])
           }}
         >
-          Suelta aquí el archivo o haz clic para elegirlo
+          {t.suelta}
         </button>
       )}
       {voz && !file && (
@@ -380,7 +388,9 @@ function Entrega({ sessionId, etapa }: { sessionId: string; etapa: Avance['etapa
           e.target.value = ''
         }}
       />
-      {error && <div className="bad small">{error}</div>}
+      {(noVale || error) && (
+        <div className="bad small">{!noVale ? error : voz ? t.haceFaltaAudio : t.haceFalta(ext ?? '')}</div>
+      )}
     </div>
   )
 }
@@ -417,6 +427,7 @@ const kind = (ruta: string) => {
  */
 async function leerTexto(url: string): Promise<string> {
   const archivo = await bajarArchivo(url, 'blob')
+  // texto-fijo: no se enseña; quien lo lee solo sabe que falló
   if (archivo.type.startsWith('text/html')) throw new Error('El servidor contestó una página, no el archivo')
   return archivo.text()
 }
@@ -433,6 +444,7 @@ function Muestra({
   writing?: { text: string; json: boolean }
   copiar?: boolean
 }) {
+  const t = useTextos('estudio')
   const src = (a: { ruta: string; t: number }) => urlSesion(sessionId, a.ruta, { t: Math.round(a.t) })
   const images = archivos.filter((a) => kind(a.ruta) === 'imagen')
   const videos = archivos.filter((a) => kind(a.ruta) === 'video')
@@ -447,7 +459,7 @@ function Muestra({
     if (!promptUrl) return void setPromptTexto('')
     let alive = true
     leerTexto(promptUrl).then(
-      (t) => alive && setPromptTexto(t.trim()),
+      (prompt) => alive && setPromptTexto(prompt.trim()),
       () => alive && setPromptTexto('')
     )
     return () => {
@@ -469,7 +481,7 @@ function Muestra({
         text && (
           <>
             {textos.length > 1 && (
-              <div className="etapa-textos" role="group" aria-label="Qué texto de la etapa ver">
+              <div className="etapa-textos" role="group" aria-label={t.queTexto}>
                 {textos.map((a) => {
                   const nombre = a.ruta.split('/').pop() ?? a.ruta
                   return (
@@ -492,13 +504,13 @@ function Muestra({
       {html && (
         <div className="etapa-html">
           <div className="etapa-html-barra">
-            <span className="etapa-html-titulo">Vista previa</span>
+            <span className="etapa-html-titulo">{t.vistaPrevia}</span>
           </div>
           {/* Lo hizo un agente: sin scripts ni el origen de Hermit (como su CSP, `cspAjena`); sus enlaces abren otra pestaña. */}
           <iframe
             className="etapa-html-iframe"
             src={src(html)}
-            title="Vista previa"
+            title={t.vistaPrevia}
             sandbox="allow-popups allow-popups-to-escape-sandbox"
           />
         </div>
@@ -531,7 +543,7 @@ function Muestra({
       )}
       {promptTexto && (
         <div className="etapa-prompt-imagen">
-          <span className="etapa-prompt-rotulo">Prompt de imagen</span>
+          <span className="etapa-prompt-rotulo">{t.promptDeImagen}</span>
           <span className="etapa-prompt-texto">{promptTexto}</span>
         </div>
       )}
@@ -553,6 +565,8 @@ function Muestra({
  * mientras bajas y copia el texto entero. No se parte en el primer `##`: en El Diff, antes va la intro, que también se lee.
  */
 function Texto({ url, esJson, copiar }: { url: string; esJson?: boolean; copiar?: boolean }) {
+  const t = useTextos('estudio')
+  const base = useTextos('base')
   const [text, setText] = useState('')
   const [fallo, setFallo] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -573,7 +587,7 @@ function Texto({ url, esJson, copiar }: { url: string; esJson?: boolean; copiar?
       setTimeout(() => setCopied(false), 1600)
     })
   }
-  if (fallo) return <div className="bad small">No se pudo leer este texto.</div>
+  if (fallo) return <div className="bad small">{t.textoIlegible}</div>
   // Un JSON se ve formateado, no como Markdown: es datos para la API, y así se revisa de un vistazo.
   if (esJson) {
     let bonito = text
@@ -587,12 +601,7 @@ function Texto({ url, esJson, copiar }: { url: string; esJson?: boolean; copiar?
   if (!copiar || !text) return <div className="md etapa-texto" dangerouslySetInnerHTML={{ __html: body }} />
   return (
     <div className="etapa-lectura">
-      <button
-        className={`etapa-copiar ${copied ? 'copiado' : ''}`}
-        type="button"
-        title="Copia el guion entero, sin los encabezados ni el corte de datos"
-        onClick={copy}
-      >
+      <button className={`etapa-copiar ${copied ? 'copiado' : ''}`} type="button" title={t.copiarGuion} onClick={copy}>
         <svg
           width="13"
           height="13"
@@ -612,7 +621,7 @@ function Texto({ url, esJson, copiar }: { url: string; esJson?: boolean; copiar?
             </>
           )}
         </svg>
-        {copied ? 'Copiado' : 'Copiar'}
+        {copied ? t.copiado : base.copiar}
       </button>
       <div className="md etapa-texto" dangerouslySetInnerHTML={{ __html: body }} />
     </div>

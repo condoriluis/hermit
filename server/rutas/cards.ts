@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { esDeVideo } from '../../shared/types.ts'
 import { VENTA } from '../../shared/venta.ts'
-import { cuerpo as body, json as send } from '../http.ts'
+import { cuerpo as body, falla, json as send } from '../http.ts'
 import type { Ruta } from '../rutas.ts'
 import {
   cambiosDeCard,
@@ -58,7 +58,7 @@ export function rutasCards(c: Contexto): Ruta[] {
       manejador: async ({ req, res, p: cam, metodo: method }) => {
         const todas = c.cards()
         const card = todas.find((t) => t.id === cam[0])
-        if (!card) return (send(res, 404, { error: 'No existe esa card' }), true)
+        if (!card) throw falla(404, 'estudio', 'sinCard')
         if (cam[1] === 'cambios' && method === 'GET')
           return (send(res, 200, await cambiosDeCard(card, todas, join(c.APP, 'data'))), true)
         if (cam[1] === 'original' && method === 'POST') {
@@ -79,14 +79,13 @@ export function rutasCards(c: Contexto): Ruta[] {
       manejador: ({ res, p: [id, action] }) => {
         const todas = c.cards()
         const card = todas.find((t) => t.id === id)
-        if (!card) return (send(res, 404, { error: 'No existe esa card' }), true)
-        if (VENTA && !card.tuya)
-          return (send(res, 403, { error: 'Las cards de Hermit no se duplican ni se borran.' }), true)
+        if (!card) throw falla(404, 'estudio', 'sinCard')
+        if (VENTA && !card.tuya) throw falla(403, 'estudio', 'cardDeHermit')
         const archivo = card.tuya ? c.CARDS_TUYAS : c.CARDS
         if (action === 'duplicate') return (send(res, 200, { id: duplicateCard(archivo, id) }), true)
         if (card.tuya) {
           if (c.sessions.list().some((s) => s.cardId === id && (s.running || s.background?.length))) {
-            return (send(res, 409, { error: 'Un hilo de este estilo está trabajando. Espera a que termine.' }), true)
+            throw falla(409, 'estudio', 'estiloTrabajando')
           }
           if (card.skill && !todas.some((t) => t.id !== id && t.skill === card.skill))
             guardarSkillTuya(c.APP, card.skill, join(c.APP, 'data'))
