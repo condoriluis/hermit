@@ -2,7 +2,7 @@ import { createReadStream, statSync, type Stats } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, extname } from 'node:path'
 import { IMAGE_TYPES } from './agent.ts'
-import { json } from './http.ts'
+import { falla, responderError } from './http.ts'
 import { cspAjena } from './origen.ts'
 
 /** El tipo de cada archivo que se manda, por su extensión. */
@@ -50,7 +50,7 @@ export function servir(
   try {
     st = statSync(file)
   } catch {
-    return json(res, 404, { error: 'No existe' })
+    return responderError(res, falla(404, 'galerias', 'noExiste'))
   }
   const { size } = st
   const etag = `"${size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`

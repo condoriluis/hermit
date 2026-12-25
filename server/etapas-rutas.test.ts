@@ -562,9 +562,10 @@ test('un archivo de la carpeta se sirve o se descarga; nada de fuera de ella', a
   assert.deepEqual([r.estado, r.texto], [200, 'hola'])
   assert.equal(r.cabeceras.get('cache-control'), 'max-age=31536000, immutable')
   assert.equal(r.cabeceras.get('content-disposition'), null)
+  const NO_ESTA = [404, { error: 'No existe', clave: 'galerias.noExiste' }]
   const baja = await pedir(`h1/archivo?${con('nota.md')}&descarga=mi.md`)
   assert.match(baja.cabeceras.get('content-disposition') ?? '', /^attachment; filename="mi\.md"/)
-  assert.deepEqual(await estadoYCuerpo(`h1/archivo?${con('no-esta.md')}`), [404, { error: 'No existe' }])
+  assert.deepEqual(await estadoYCuerpo(`h1/archivo?${con('no-esta.md')}`), NO_ESTA)
 
   poner('nota.md', 'ajena', 60, trabajo)
   poner('nota.md', 'ajena', 60, `${caso}-2`)
@@ -600,7 +601,7 @@ test('una imagen en pequeño; sin miniatura, a medio bajar o si no es imagen, va
   const errores = t.mock.method(console, 'error', () => {})
   assert.equal(await mini('foto.png'), 'grande')
   assert.equal(errores.mock.callCount(), 1)
-  assert.equal(await mini('no-esta.png'), '{"error":"No existe"}')
+  assert.equal(await mini('no-esta.png'), '{"error":"No existe","clave":"galerias.noExiste"}')
   assert.equal(errores.mock.callCount(), 1, 'de una que ya no está no se dice nada')
 })
 

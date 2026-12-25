@@ -15,6 +15,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { after, beforeEach, test } from 'node:test'
+import { ponerIdioma } from '../shared/idioma.ts'
 import type { Card, PiezasDeTodos, SessionMeta, VideoHecho } from '../shared/types.ts'
 import type { Sessions } from './sessions.ts'
 
@@ -178,6 +179,12 @@ const estadoYCuerpo = async (...pedido: Parameters<typeof pedir>) => {
   const { estado, datos } = await pedir(...pedido)
   return [estado, datos]
 }
+/** El error que contestan las galerías: su frase, su clave y los datos de la frase. */
+const dice = (clave: string, error: string, ...datos: number[] | string[]) => ({
+  error,
+  clave: `galerias.${clave}`,
+  ...(datos.length ? { datos } : {})
+})
 const archivo = (ruta: string, mas = '') => `/api/piezas/archivo?ruta=${encodeURIComponent(ruta)}${mas}`
 
 test('cada ruta contesta solo a su dirección y a su método', async () => {
@@ -336,7 +343,7 @@ test('el archivo de una pieza se sirve, y nada de fuera de las carpetas de las c
   assert.equal((await pedir(archivo(EXTRA))).texto, 'video de un perro', 'lo de `videosExtra` también')
   assert.equal((await pedir(archivo(join(videos.cwd, 'uno', 'no-esta.mp4')))).estado, 404)
 
-  const FUERA = [403, { error: 'Fuera de las carpetas de tus piezas' }]
+  const FUERA = [403, dice('fueraDePiezas', 'Fuera de las carpetas de tus piezas')]
   for (const ruta of [
     escribir(join(raiz, 'suelto.png')),
     escribir(join(videos.cwd, 'suelto.png')),
@@ -359,7 +366,7 @@ test('en pequeño: el cuadro, la previa y la miniatura; si fallan, un video no d
     assert.deepEqual([r.estado, r.texto, r.cabeceras.get('cache-control')], [200, 'en pequeño', 'no-cache'], modo)
   }
   pequeno = undefined
-  assert.deepEqual(await estadoYCuerpo(archivo(VIDEO_UNO, '&cuadro')), [404, { error: 'No existe' }])
+  assert.deepEqual(await estadoYCuerpo(archivo(VIDEO_UNO, '&cuadro')), [404, dice('noExiste', 'No existe')])
   assert.equal((await pedir(archivo(FOTO, '&previa'))).texto, 'una foto')
   assert.equal((await pedir(archivo(FOTO, '&mini'))).texto, 'una foto')
 })
@@ -380,12 +387,12 @@ test('el ✕ de un video de `videosExtra` se lleva su contexto y la copia de su 
 
 test('el ✕ se niega: la pieza no está, un agente trabaja en ella, espera en una cola o está en uso', async () => {
   const borrar = (ruta: string) => estadoYCuerpo('/api/piezas/borrar', { ruta })
-  const NO_ESTA = [404, { error: 'Esa pieza ya no está.' }]
+  const NO_ESTA = [404, dice('piezaNoEsta', 'Esa pieza ya no está.')]
   assert.deepEqual(await borrar(escribir(join(videos.cwd, 'uno', 'guion.md'))), NO_ESTA)
   assert.deepEqual(await borrar(escribir(join(raiz, 'suelto.mp4'))), NO_ESTA)
   assert.deepEqual(await estadoYCuerpo('/api/piezas/borrar', {}), NO_ESTA)
 
-  const TRABAJA = [409, { error: 'Un agente trabaja en su carpeta. Espera a que termine.' }]
+  const TRABAJA = [409, dice('agenteTrabaja', 'Un agente trabaja en su carpeta. Espera a que termine.')]
   hilos = [hilo({ running: true })]
   assert.deepEqual(await borrar(VIDEO_UNO), TRABAJA)
   hilos = [hilo({ background: [{}] as never })]
@@ -396,7 +403,7 @@ test('el ✕ se niega: la pieza no está, un agente trabaja en ella, espera en u
     estados = { [VIDEO_UNO]: [{ estado: 'publicado' }, { estado }] }
     assert.deepEqual(await borrar(VIDEO_UNO), [
       409,
-      { error: 'Está en la cola de una red: descártalo ahí (✕ en su insignia) antes de borrarlo.' }
+      dice('enCola', 'Está en la cola de una red: descártalo ahí (✕ en su insignia) antes de borrarlo.')
     ])
   }
   estados = { [VIDEO_UNO]: [{ estado: 'publicado' }] }
@@ -404,7 +411,7 @@ test('el ✕ se niega: la pieza no está, un agente trabaja en ella, espera en u
   deMentira.enUso = [VIDEO_UNO]
   assert.deepEqual(await borrar(VIDEO_UNO), [
     409,
-    { error: 'Windows no lo dejó mover a la Papelera: puede que otro programa lo tenga abierto.' }
+    dice('enUso', 'Windows no lo dejó mover a la Papelera: puede que otro programa lo tenga abierto.')
   ])
   assert.deepEqual(deMentira.papelera, [[VIDEO_UNO]])
 })
@@ -416,10 +423,10 @@ test('el ✕ se niega mientras en su carpeta se renderiza, se exporta o se subti
     escribiendo = [donde]
     assert.deepEqual(await estadoYCuerpo('/api/piezas/borrar', { ruta: VIDEO_UNO }), [
       409,
-      {
-        error:
-          'No se borró: se está renderizando, exportando o subtitulando un video de su carpeta. Espera a que termine.'
-      }
+      dice(
+        'noSeBorro',
+        'No se borró: se está renderizando, exportando o subtitulando un video de su carpeta. Espera a que termine.'
+      )
     ])
   }
   assert.deepEqual(deMentira.papelera, [])
@@ -427,6 +434,27 @@ test('el ✕ se niega mientras en su carpeta se renderiza, se exporta o se subti
   escribiendo = []
   assert.deepEqual(await estadoYCuerpo('/api/piezas/borrar', { ruta: VIDEO_UNO }), [200, { ok: true }])
   assert.deepEqual(deMentira.papelera, [[vecino], [VIDEO_UNO]])
+})
+
+test('en inglés, lo que se niega se dice en inglés, con la misma clave y el mismo estado', async (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  ponerIdioma('en')
+  const borrar = () => estadoYCuerpo('/api/piezas/borrar', { ruta: VIDEO_UNO })
+  hilos = [hilo({ running: true })]
+  assert.deepEqual(await borrar(), [
+    409,
+    dice('agenteTrabaja', 'An agent is working in its folder. Wait for it to finish.')
+  ])
+  hilos = []
+  escribiendo = [VIDEO_UNO]
+  const [estado, datos] = await borrar()
+  assert.deepEqual([estado, datos.clave], [409, 'galerias.noSeBorro'])
+  assert.match(datos.error, /^Not deleted: .+rendered, exported, or captioned/)
+  assert.deepEqual(await estadoYCuerpo('/api/piezas/video', { ruta: FOTO, segundos: 4 }), [
+    400,
+    dice('duracion', 'The length can be from 5 to 20 seconds.', 5, 20)
+  ])
+  assert.deepEqual(deMentira.papelera, [])
 })
 
 test('el ✕ se niega si el render empieza mientras se miraban las redes', async () => {
@@ -441,12 +469,12 @@ test('el ✕ se niega si el render empieza mientras se miraban las redes', async
 test('deshacer o soltar algo que ya no está apartado, y un nombre que no vale', async () => {
   assert.deepEqual(await estadoYCuerpo('/api/piezas/deshacer', { token: 'x' }), [
     410,
-    { error: 'Ya está en la papelera de tu sistema.' }
+    dice('yaEnPapelera', 'Ya está en la papelera de tu sistema.')
   ])
   assert.deepEqual(await estadoYCuerpo('/api/piezas/soltar', { token: 'x' }), [200, { ok: true }])
   assert.deepEqual(await estadoYCuerpo('/api/piezas/nombre', { ruta: VIDEO_UNO, nombre: 'Hola' }), [
     404,
-    { error: 'Esa imagen ya no está.' }
+    dice('imagenNoEsta', 'Esa imagen ya no está.')
   ])
 })
 
@@ -455,7 +483,7 @@ test('la biblioteca de música: la lista, la previa, el archivo, subir una y su 
     200,
     { pistas: [{ nombre: 'a.mp3', titulo: 'A', categoria: 'General' }], carpeta: '/la/musica' }
   ])
-  const NO_ESTA = [404, { error: 'Esa pista no está.' }]
+  const NO_ESTA = [404, dice('pistaNoEsta', 'Esa pista no está.')]
   assert.deepEqual(await estadoYCuerpo('/api/musica/previa?pista=a.mp3&seg=7'), NO_ESTA)
   assert.deepEqual(await estadoYCuerpo('/api/musica/sonido?pista=a.mp3'), NO_ESTA)
   assert.deepEqual(await estadoYCuerpo('/api/musica/categoria', { pista: 'a.mp3', categoria: 'Épica' }), NO_ESTA)
@@ -492,9 +520,9 @@ test('la biblioteca de música: la lista, la previa, el archivo, subir una y su 
 
 test('la música que sonaría en el video de una imagen', async () => {
   const pide = (ruta: string, mas = '') => estadoYCuerpo(`/api/piezas/musica?ruta=${encodeURIComponent(ruta)}${mas}`)
-  assert.deepEqual(await pide(VIDEO_UNO), [404, { error: 'Esa imagen ya no está.' }])
+  assert.deepEqual(await pide(VIDEO_UNO), [404, dice('imagenNoEsta', 'Esa imagen ya no está.')])
   assert.deepEqual(deMentira.pedidos, [])
-  const SIN_MUSICA = [404, { error: 'No pude generar la música.' }]
+  const SIN_MUSICA = [404, dice('sinMusica', 'No pude generar la música.')]
   assert.deepEqual(await pide(FOTO), SIN_MUSICA)
   deMentira.falla = true
   assert.deepEqual(await pide(FOTO, '&seg=9'), SIN_MUSICA)
@@ -508,13 +536,13 @@ test('la música que sonaría en el video de una imagen', async () => {
 
 test('«Pasar a video»: lo que se niega antes de empezar, lo que se le pide y su fallo', async () => {
   const pide = (mas: object) => estadoYCuerpo('/api/piezas/video', { ruta: FOTO, ...mas })
-  assert.deepEqual(await pide({ ruta: VIDEO_UNO }), [404, { error: 'Esa imagen ya no está.' }])
+  assert.deepEqual(await pide({ ruta: VIDEO_UNO }), [404, dice('imagenNoEsta', 'Esa imagen ya no está.')])
   for (const segundos of [4, 21])
-    assert.deepEqual(await pide({ segundos }), [400, { error: 'La duración va de 5 a 20 segundos.' }])
+    assert.deepEqual(await pide({ segundos }), [400, dice('duracion', 'La duración va de 5 a 20 segundos.', 5, 20)])
   for (const modo of [-1, 1.5, 999])
-    assert.deepEqual(await pide({ modo }), [400, { error: 'Ese movimiento no existe.' }])
+    assert.deepEqual(await pide({ modo }), [400, dice('movimientoNoExiste', 'Ese movimiento no existe.')])
   for (const volumen of [-1, 101])
-    assert.deepEqual(await pide({ volumen }), [400, { error: 'El volumen va de 0 a 100.' }])
+    assert.deepEqual(await pide({ volumen }), [400, dice('volumen', 'El volumen va de 0 a 100.')])
   assert.deepEqual(deMentira.pedidos, [], 'nada de eso llega a hacerse')
 
   deMentira.sonido = '/el/video.mp4'
@@ -530,7 +558,10 @@ test('«Pasar a video»: lo que se niega antes de empezar, lo que se le pide y s
     ['imagenAVideo', FOTO, undefined, { conMusica: false, pista: 'a.mp3', segundos: 9, modo: 0, volumen: 50 }]
   ])
   deMentira.falla = true
-  assert.deepEqual(await pide({}), [500, { error: 'No pude pasar la imagen a video: no se pudo' }])
+  assert.deepEqual(await pide({}), [
+    500,
+    dice('noPasoAVideo', 'No pude pasar la imagen a video: no se pudo', 'no se pudo')
+  ])
 })
 
 test('los videos de un estilo, por el id de su card', async () => {
@@ -540,7 +571,7 @@ test('los videos de un estilo, por el id de su card', async () => {
     (datos as VideoHecho[]).map((v) => [v.ruta, v.titulo]),
     [[VIDEO_UNO, 'uno']]
   )
-  assert.deepEqual(await estadoYCuerpo('/api/cards/no-esta/videos'), [404, { error: 'No existe' }])
+  assert.deepEqual(await estadoYCuerpo('/api/cards/no-esta/videos'), [404, dice('noExiste', 'No existe')])
 })
 
 test('de quién es un archivo: si es pieza, si es una imagen de la galería y si un agente trabaja en él', () => {

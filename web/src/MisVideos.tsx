@@ -6,6 +6,7 @@ import { Icon } from './Composer'
 import { compartirVideo } from './Comunidad'
 import { Confirm } from './Confirm'
 import { Icono } from './Iconos'
+import { useTextos } from './idioma'
 import { Galeria, Rejilla, usePiezas } from './Piezas'
 import { Ritmos } from './Ritmos'
 import { abrirNavegador, BotonNavegador } from './Navegador'
@@ -33,6 +34,7 @@ export function MisVideos({
   onEstilo(id?: string): void
 }) {
   const { datos, error, otraVuelta } = usePiezas(cards, sessions)
+  const t = useTextos('galerias').videos
   // Lo que falló al tocar una marca de redes (reintentar, descartar).
   const [fallo, setFallo] = useState('')
   // El video de una carpeta de fuera, sin hilo que abrir, se ve en grande.
@@ -80,44 +82,35 @@ export function MisVideos({
       return void abrirNavegador(hiloRedes, true)
     }
     if (!abrio.current) return
-    const t = setTimeout(() => ((abrio.current = false), abrirNavegador(hiloRedes, false)), 5000)
-    return () => clearTimeout(t)
+    const espera = setTimeout(() => ((abrio.current = false), abrirNavegador(hiloRedes, false)), 5000)
+    return () => clearTimeout(espera)
   }, [enNavegador, hiloRedes])
 
   return (
     <Galeria
-      titulo="Mis videos"
-      cuenta={
-        datos
-          ? `${videos.length === 1 ? '1 video terminado' : `${videos.length} videos terminados`} de todos tus estilos, del más nuevo al más viejo.`
-          : !error && 'Buscando los videos terminados…'
-      }
+      titulo={t.titulo}
+      cuenta={datos ? t.cuenta(videos.length) : !error && t.buscando}
       acciones={
         <>
           {videos.length > 0 && (
-            <div className="mis-formas" role="group" aria-label="Forma del video">
+            <div className="mis-formas" role="group" aria-label={t.forma}>
               <button
                 className={`todas${forma === 'todas' ? ' on' : ''}`}
                 aria-pressed={forma === 'todas'}
-                title="Todos los videos"
+                title={t.formas.todasAyuda}
                 onClick={() => setForma('todas')}
               >
-                Todas
+                {t.formas.todas}
               </button>
-              {(
-                [
-                  ['vertical', 'Verticales', 'vertical', 'TikTok, Reels y Shorts'],
-                  ['horizontal', 'Horizontales', 'horizontal', 'YouTube y videos no verticales']
-                ] as const
-              ).map(([f, nombre, icono, donde]) => (
+              {(['vertical', 'horizontal'] as const).map((f) => (
                 <button
                   key={f}
                   className={forma === f ? 'on' : ''}
                   aria-pressed={forma === f}
-                  title={`${nombre} · ${donde}`}
+                  title={t.formas[f]}
                   onClick={() => setForma(f)}
                 >
-                  <Icono de={icono} />
+                  <Icono de={f} />
                 </button>
               ))}
             </div>
@@ -125,18 +118,14 @@ export function MisVideos({
           <button
             className={`mis-ritmo${ritmo ? ' on' : ''}`}
             aria-expanded={ritmo}
-            title="Cuántos videos salen y cada cuántos días, en TikTok, Instagram y YouTube"
+            title={t.ritmoAyuda}
             onClick={() => setRitmo(!ritmo)}
           >
-            <Icono de="calendario" /> Ritmo de publicación
+            <Icono de="calendario" /> {t.ritmo}
           </button>
           {programados.length > 0 && (
-            <button
-              className="mis-eliminar"
-              title="Los quita de tu disco, no de las redes"
-              onClick={() => setEliminar(true)}
-            >
-              Eliminar los que ya se programaron ({programados.length})
+            <button className="mis-eliminar" title={t.eliminarAyuda} onClick={() => setEliminar(true)}>
+              {t.eliminarProgramados(programados.length)}
             </button>
           )}
           <BotonNavegador hilo={hiloRedes} trabajando={enNavegador} /> {/* redes */}
@@ -146,7 +135,7 @@ export function MisVideos({
       {conVideos.length > 1 && (
         <div className="mis-filtros">
           <button className={filtro ? '' : 'on'} onClick={() => onEstilo()}>
-            Todos <span className="cuantos">{videos.length}</span>
+            {t.todos} <span className="cuantos">{videos.length}</span>
           </button>
           {conVideos.map((c) => (
             <button key={c.id} className={filtro === c.id ? 'on' : ''} onClick={() => onEstilo(c.id)}>
@@ -191,9 +180,7 @@ export function MisVideos({
         </Rejilla>
       ) : (
         <p className="estilo-vacio">
-          {vistos.length
-            ? `Aún no hay videos ${forma === 'horizontal' ? 'horizontales' : 'verticales'}.`
-            : 'Aún no hay videos terminados. Cada uno sale aquí en cuanto su estilo lo termina.'}
+          {vistos.length ? (forma === 'horizontal' ? t.sinHorizontales : t.sinVerticales) : t.vacio}
         </p>
       )}
       {viendo && (
@@ -203,8 +190,8 @@ export function MisVideos({
       )}
       {eliminar && (
         <Confirm
-          title={`¿Eliminar ${programados.length === 1 ? '1 video' : `${programados.length} videos`} de tu disco?`}
-          action="Eliminar del disco"
+          title={t.eliminarTitulo(programados.length)}
+          action={t.eliminarDelDisco}
           danger
           onClose={() => setEliminar(false)}
           onConfirm={async () => {
@@ -212,16 +199,11 @@ export function MisVideos({
             const r = await api<{ borrados: number; quedan: number; motivo?: string }>('/api/redes/eliminar', {
               rutas: programados.map((v) => v.ruta)
             })
-            if (r.quedan)
-              setFallo(
-                `${r.quedan === 1 ? 'Uno no se borró' : `${r.quedan} no se borraron`}: ${r.motivo ?? 'un agente trabaja en su carpeta, o Windows no lo dejó mover'}.`
-              )
+            if (r.quedan) setFallo(t.quedan(r.quedan, r.motivo ?? t.quedanSinMotivo))
             otraVuelta()
           }}
         >
-          Van a la Papelera de reciclaje{filtro ? ` los de ${cards.find((c) => c.id === filtro)?.title}` : ''} que ya
-          están programados o publicados en todas tus redes. En las redes no cambia nada: siguen saliendo a su hora. Los
-          que están en cola o fallaron se quedan.
+          {t.eliminarAviso(filtro ? `${cards.find((c) => c.id === filtro)?.title}` : '')}
         </Confirm>
       )}
     </Galeria>
@@ -247,6 +229,9 @@ export function VideoDe({
   estilo?: Card
 }) {
   const { sessionId } = video
+  const textos = useTextos('galerias')
+  const t = textos.videos
+  const base = useTextos('base')
   const [borrar, setBorrar] = useState(false)
   const [abriendo, setAbriendo] = useState(false)
   const [falloRecorte, setFalloRecorte] = useState('')
@@ -266,17 +251,17 @@ export function VideoDe({
   }
   return (
     <div className="pieza-card">
-      <button className="pieza-borrar" title="Borrar este video" onClick={() => setBorrar(true)}>
+      <button className="pieza-borrar" title={t.borrarAyuda} onClick={() => setBorrar(true)}>
         ✕
       </button>
       {/* comunidad: lo publica en «Lo que hice», con su portada. */}
-      <button className="pieza-compartir" title="Compartir en la comunidad" onClick={() => compartirVideo(video)}>
+      <button className="pieza-compartir" title={t.compartir} onClick={() => compartirVideo(video)}>
         <Icono de="compartir" className="pieza-compartir-ico" />
       </button>
       {borrar && (
         <Confirm
-          title={`¿Borrar «${video.titulo}»?`}
-          action="Borrar"
+          title={textos.borrarTitulo(video.titulo)}
+          action={base.borrar}
           danger
           onClose={() => setBorrar(false)}
           onConfirm={async () => {
@@ -284,15 +269,14 @@ export function VideoDe({
             emitir('videos', { borrada: video.ruta })
           }}
         >
-          El archivo del video va a la Papelera de reciclaje, de donde puedes recuperarlo. Lo demás de su carpeta se
-          queda, y lo que ya está programado o subido en tus redes sigue igual.
+          {t.borrarAviso}
         </Confirm>
       )}
       {/* El hilo se abre con este video en el monitor: un hilo puede tener varios (el episodio en las dos formas, los cortes).
           Los de una imagen (`preview`) no: su hilo es el de la imagen, así que un clic lo reproduce en grande. */}
       <button
         className={`video-tile${video.vertical === false ? ' ancha' : ''}`}
-        title={sessionId && !video.preview ? 'Abrir su hilo' : 'Verlo'}
+        title={sessionId && !video.preview ? textos.abrirHilo : t.ver}
         onClick={() =>
           sessionId && !video.preview
             ? void (location.hash = `/s/${sessionId}/${encodeURIComponent(video.archivo)}`)
@@ -327,7 +311,7 @@ export function VideoDe({
             }}
           />
           {video.vertical !== undefined && (
-            <span className="video-forma">{video.vertical ? 'Vertical' : 'Horizontal'}</span>
+            <span className="video-forma">{video.vertical ? t.vertical : t.horizontal}</span>
           )}
         </span>
         <span className="pieza-titulo">{video.titulo}</span>
@@ -348,10 +332,10 @@ export function VideoDe({
         <button
           className="ghost small recortar-btn"
           disabled={abriendo}
-          title="Quitar el ruido de cada clip y elegir transiciones, en la línea de tiempo de su hilo"
+          title={t.recortarAyuda}
           onClick={() => void abrirRecortes()}
         >
-          {abriendo ? 'Abriendo…' : 'Recortar'}
+          {abriendo ? textos.abriendo : t.recortar}
         </button>
       )}
       {falloRecorte && <p className="bad small recortar-btn">{falloRecorte}</p>}

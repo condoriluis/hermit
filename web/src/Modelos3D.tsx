@@ -10,11 +10,12 @@ import {
   useState
 } from 'react'
 import type { Biblioteca3D, Modelo3D } from '../../shared/types'
-import { IDIOMA } from '../../shared/idioma'
+import { idioma } from '../../shared/idioma'
 import { api } from './api'
-import { buscar, indexar } from './buscar3d'
+import { buscar, indexar, nombreDeTipo, paraDeTipo } from './buscar3d'
 import { useDesplazando } from './desplazando'
 import { Icono } from './Iconos'
+import { rico, useTextos } from './idioma'
 import { Acciones3D } from './Modelos3DAcciones'
 import { ANGOSTO, useVisor3D, type ListoVisor, type Visor3D } from './Visor3D'
 import './Modelos3D.css'
@@ -34,19 +35,15 @@ import './Modelos3D.css'
  * se mira, y lo que redibuja la app (los avisos de los hilos) no redibuja los carteles.
  */
 
-type Orden = 'tipo' | 'recientes' | 'nombre'
-const ORDENES: [Orden, string][] = [
-  ['tipo', 'Por tipo'],
-  ['recientes', 'Recientes'],
-  ['nombre', 'A–Z']
-]
-/** Lo que no dice su tipo, o dice uno que ya no está en `categorias.json`. */
+const ORDENES = ['tipo', 'recientes', 'nombre'] as const
+type Orden = (typeof ORDENES)[number]
+/** Lo que no dice su tipo, o dice uno que ya no está en `categorias.json`. Se compara; se enseña con `nombreDeTipo`. */
 const SIN_TIPO = 'Otros'
 /** Los carteles que se ven al entrar: su foto se pide ya, sin esperar a que el navegador vea que están a la vista. */
 const PRIMEROS = 12
 
 const fecha = (iso?: string) =>
-  iso ? new Date(`${iso}T12:00`).toLocaleDateString(IDIOMA, { day: 'numeric', month: 'short', year: 'numeric' }) : ''
+  iso ? new Date(`${iso}T12:00`).toLocaleDateString(idioma(), { day: 'numeric', month: 'short', year: 'numeric' }) : ''
 const porNombre = (a: Modelo3D, b: Modelo3D) => a.nombre.localeCompare(b.nombre, 'es')
 /** ¿Hay una ventana a la vista (la ficha, «Nuevo modelo», «Importar .glb» o un aviso de la app)? Menos `salvo`. */
 const hayVentana = (salvo?: Element | null) =>
@@ -65,6 +62,7 @@ let pedida: Promise<Biblioteca3D> | null =
     : null
 
 export const Modelos3D = memo(function Modelos3D() {
+  const t = useTextos('galerias').modelos
   const [biblioteca, setBiblioteca] = useState<Biblioteca3D | null>(guardada)
   const [error, setError] = useState('')
   const [busca, setBusca] = useState('')
@@ -230,23 +228,17 @@ export const Modelos3D = memo(function Modelos3D() {
     <div className="m3d" ref={raiz}>
       <header className="m3d-cabeza">
         <div>
-          <h1>Modelos 3D</h1>
+          <h1>{t.titulo}</h1>
           <p>
-            Lo que ya está hecho para tus videos. Antes de modelar algo, el agente busca aquí; lo nuevo que hace, lo
-            guarda aquí.
-            {modelos.length > 0 && (
-              <span className="m3d-teclas">
-                {' '}
-                Con el teclado, / busca y del 1 al {tipos.length + 1} se elige el tipo.
-              </span>
-            )}
+            {t.intro}
+            {modelos.length > 0 && <span className="m3d-teclas"> {t.teclas(tipos.length + 1)}</span>}
           </p>
         </div>
-        <label className="m3d-busca" title="Tecla /">
+        <label className="m3d-busca" title={t.teclaBuscar}>
           <Icono de="buscar" />
           <input
             ref={campo}
-            placeholder="Buscar: caja, dinero, se abre…"
+            placeholder={t.buscar}
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
             onKeyDown={(e) => {
@@ -262,8 +254,8 @@ export const Modelos3D = memo(function Modelos3D() {
           />
           {busca && (
             <button
-              title="Borrar la búsqueda"
-              aria-label="Borrar la búsqueda"
+              title={t.borrarBusqueda}
+              aria-label={t.borrarBusqueda}
               onClick={() => (setBusca(''), campo.current?.focus())}
             >
               <Icono de="cerrar" />
@@ -275,27 +267,27 @@ export const Modelos3D = memo(function Modelos3D() {
 
       {biblioteca && modelos.length > 0 && (
         <div className="m3d-barra">
-          <div className="m3d-tipos" role="tablist" aria-label="Tipos" onKeyDown={entrePestanas}>
-            {[{ nombre: null, para: '', cuantos: modelos.length }, ...tipos].map((t, i) => (
+          <div className="m3d-tipos" role="tablist" aria-label={t.tipos} onKeyDown={entrePestanas}>
+            {[{ nombre: null, para: '', cuantos: modelos.length }, ...tipos].map((x, i) => (
               <button
-                key={t.nombre ?? ''}
+                key={x.nombre ?? ''}
                 role="tab"
-                aria-selected={tipo === t.nombre}
-                tabIndex={tipo === t.nombre || (!tipoExiste && !t.nombre) ? 0 : -1}
-                className={tipo === t.nombre ? 'on' : ''}
-                title={`${t.para ? `${t.para} ` : ''}(tecla ${i + 1})`}
-                onClick={() => setTipo(t.nombre)}
+                aria-selected={tipo === x.nombre}
+                tabIndex={tipo === x.nombre || (!tipoExiste && !x.nombre) ? 0 : -1}
+                className={tipo === x.nombre ? 'on' : ''}
+                title={t.tipoAyuda(paraDeTipo(x.para), i + 1)}
+                onClick={() => setTipo(x.nombre)}
               >
-                {t.nombre ?? 'Todos'} <span>{t.cuantos}</span>
+                {x.nombre ? nombreDeTipo(x.nombre) : t.todos} <span>{x.cuantos}</span>
               </button>
             ))}
           </div>
-          <label className="m3d-orden" title="Ordenar">
+          <label className="m3d-orden" title={t.ordenar}>
             <Icono de="ordenar" />
-            <select value={orden} onChange={(e) => setOrden(e.target.value as Orden)} aria-label="Ordenar">
-              {ORDENES.map(([o, texto]) => (
+            <select value={orden} onChange={(e) => setOrden(e.target.value as Orden)} aria-label={t.ordenar}>
+              {ORDENES.map((o) => (
                 <option key={o} value={o}>
-                  {texto}
+                  {t.orden[o]}
                 </option>
               ))}
             </select>
@@ -304,11 +296,13 @@ export const Modelos3D = memo(function Modelos3D() {
       )}
       {biblioteca && (hayBusqueda || elegido) && enOrden.length > 0 && (
         <div className="m3d-cuenta">
-          <strong>{enOrden.length === 1 ? '1 modelo' : `${enOrden.length} modelos`}</strong>
-          {elegido && ` de ${elegido.nombre}`}
-          {hayBusqueda && ` con «${busca.trim()}»`}
-          {elegido?.para && !hayBusqueda && <span> · {elegido.para}</span>}
-          {hayBusqueda && <span className="m3d-pista"> · Enter abre el primero</span>}
+          {rico(t.cuenta(enOrden.length, !!elegido, hayBusqueda), {
+            b: (x) => <strong>{x}</strong>,
+            tipo: () => elegido && nombreDeTipo(elegido.nombre),
+            busca: () => busca.trim()
+          })}
+          {elegido?.para && !hayBusqueda && <span> · {paraDeTipo(elegido.para)}</span>}
+          {hayBusqueda && <span className="m3d-pista"> · {t.enter}</span>}
         </div>
       )}
       {error && <p className="bad small">{error}</p>}
@@ -320,17 +314,11 @@ export const Modelos3D = memo(function Modelos3D() {
           ))}
         </div>
       ) : biblioteca && !modelos.length ? (
-        <Vacio
-          titulo="La biblioteca está vacía"
-          texto="Cada video que haga un modelo 3D lo deja aquí, con su foto y para qué sirve."
-        />
+        <Vacio titulo={t.vacia} texto={t.vaciaTexto} />
       ) : biblioteca && !enOrden.length ? (
-        <Vacio
-          titulo={`Ningún modelo${tipo ? ` de ${tipo}` : ''}${hayBusqueda ? ` con «${busca.trim()}»` : ''}`}
-          texto="El siguiente video que lo necesite lo hará y lo guardará aquí."
-        >
+        <Vacio titulo={t.ninguno(tipo ? nombreDeTipo(tipo) : '', busca.trim())} texto={t.ningunoTexto}>
           <button className="m3d-boton" onClick={() => (setBusca(''), setTipo(null))}>
-            Ver todos
+            {t.verTodos}
           </button>
         </Vacio>
       ) : (
@@ -426,6 +414,7 @@ const Cartel = memo(function Cartel({
   onAbrir(id: string): void
   onPreparar(id: string): void
 }) {
+  const t = useTextos('galerias').modelos
   const video = useRef<HTMLVideoElement>(null)
   const [vivo, setVivo] = useState(false)
   const [girando, setGirando] = useState(false)
@@ -486,7 +475,7 @@ const Cartel = memo(function Cartel({
           draggable={false}
         />
       ) : (
-        <span className="m3d-sin">Sin foto</span>
+        <span className="m3d-sin">{t.sinFoto}</span>
       )}
       {vivo && (
         <video
@@ -502,19 +491,19 @@ const Cartel = memo(function Cartel({
           onPlaying={() => setGirando(true)}
         />
       )}
-      {tipo && <span className="m3d-tipo">{tipo}</span>}
+      {tipo && <span className="m3d-tipo">{nombreDeTipo(tipo)}</span>}
       {/* Para el ratón; con el teclado es la tecla C, o «Copiar» en la ficha. */}
       <span
         aria-hidden="true"
         className={`m3d-copiar${copiado ? ' hecho' : ''}`}
-        title={`Copiar su nombre («${modelo.id}») para pedírselo al agente (tecla C)`}
+        title={t.copiarAyuda(modelo.id)}
         onClick={(e) => {
           e.stopPropagation()
           copiar(modelo.id)
         }}
       >
         <Icono de={copiado ? 'palomita' : 'copiar'} />
-        <span>{copiado ? 'Copiado' : modelo.id}</span>
+        <span>{copiado ? t.copiado : modelo.id}</span>
       </span>
       <span className="m3d-pie">
         <strong>{modelo.nombre}</strong>
@@ -575,6 +564,7 @@ function Escena({
   onPaso(paso: number): void
   onTecla(tecla: string): void
 }) {
+  const t = useTextos('galerias').modelos
   const entera = !!modelo.vuelta
   const conVisor = visor.hay && !!modelo.visor
   const [visorListo, setVisorListo] = useState(false)
@@ -817,17 +807,13 @@ function Escena({
       {sola && !aMano && cerca === 1 && (
         <span className="m3d-arrastra">
           <Icono de="girar" />
-          {visorListo || entera
-            ? matchMedia(ANGOSTO).matches
-              ? 'Arrastra para verlo por todos lados'
-              : 'Arrastra para verlo por todos lados; la rueda lo acerca'
-            : 'Arrastra para girarlo'}
+          {visorListo || entera ? (matchMedia(ANGOSTO).matches ? t.arrastra : t.arrastraYRueda) : t.arrastraGirar}
         </span>
       )}
-      <button className="m3d-paso izq" title="El anterior (←)" aria-label="El anterior" onClick={() => onPaso(-1)}>
+      <button className="m3d-paso izq" title={t.anteriorTecla} aria-label={t.anterior} onClick={() => onPaso(-1)}>
         <Icono de="anterior" />
       </button>
-      <button className="m3d-paso der" title="El siguiente (→)" aria-label="El siguiente" onClick={() => onPaso(1)}>
+      <button className="m3d-paso der" title={t.siguienteTecla} aria-label={t.siguiente} onClick={() => onPaso(1)}>
         <Icono de="siguiente" />
       </button>
     </div>
@@ -858,6 +844,8 @@ function Ficha({
   onBuscar(texto: string): void
   onTipo(tipo: string): void
 }) {
+  const t = useTextos('galerias').modelos
+  const base = useTextos('base')
   const [copiado, copiar] = useCopiar()
   const dialogo = useRef<HTMLDivElement>(null)
   // Al abrir, el foco entra a la ficha: lo que se teclea ya no va al buscador ni a la rejilla de atrás.
@@ -933,11 +921,11 @@ function Ficha({
           }}
         />
         <div className="m3d-ficha-texto">
-          <button className="m3d-cerrar" title="Cerrar (Esc)" aria-label="Cerrar" onClick={onCerrar}>
+          <button className="m3d-cerrar" title={t.cerrarTecla} aria-label={base.cerrar} onClick={onCerrar}>
             <Icono de="cerrar" />
           </button>
-          <button className="m3d-ficha-tipo" title={`Ver los de ${tipo}`} onClick={() => onTipo(tipo)}>
-            {tipo}
+          <button className="m3d-ficha-tipo" title={t.verTipo(nombreDeTipo(tipo))} onClick={() => onTipo(tipo)}>
+            {nombreDeTipo(tipo)}
           </button>
           <div>
             <h2>{modelo.nombre}</h2>
@@ -947,7 +935,7 @@ function Ficha({
 
           {modelo.hace?.length ? (
             <div className="m3d-bloque">
-              <h3>Qué puede hacer</h3>
+              <h3>{t.puede}</h3>
               <ul className="m3d-puede">
                 {modelo.hace.map((h) => (
                   <li key={h}>
@@ -960,10 +948,10 @@ function Ficha({
           ) : null}
 
           <div className="m3d-bloque">
-            <h3>Se encuentra por</h3>
+            <h3>{t.seEncuentra}</h3>
             <p className="m3d-etiquetas">
               {modelo.etiquetas.map((e) => (
-                <button key={e} title={`Buscar «${e}»`} onClick={() => onBuscar(e)}>
+                <button key={e} title={t.buscarEtiqueta(e)} onClick={() => onBuscar(e)}>
                   {e}
                 </button>
               ))}
@@ -971,7 +959,7 @@ function Ficha({
           </div>
 
           <dl className="m3d-datos">
-            <dt>En el código</dt>
+            <dt>{t.codigo}</dt>
             <dd>
               {modelo.exporta.map((n) => (
                 <code key={n}>{n}</code>
@@ -979,12 +967,12 @@ function Ficha({
             </dd>
             {necesita.length > 0 && (
               <>
-                <dt>Necesita</dt>
+                <dt>{t.necesita}</dt>
                 <dd>
                   {/* Los de la plantilla (como icono-3d) no se enseñan aquí: van de nombre, sin enlace. */}
                   {necesita.map((m) =>
                     'fuera' in m ? (
-                      <code key={m.id} title="Viene con la plantilla de los videos">
+                      <code key={m.id} title={t.deLaPlantilla}>
                         {m.nombre}
                       </code>
                     ) : (
@@ -996,26 +984,24 @@ function Ficha({
                 </dd>
               </>
             )}
-            <dt>Salió de</dt>
+            <dt>{t.salio}</dt>
             <dd>
               {modelo.origen ?? '—'}
               {modelo.creado && <span className="m3d-suave"> · {fecha(modelo.creado)}</span>}
             </dd>
             {modelo.actualizado && modelo.actualizado !== modelo.creado && (
               <>
-                <dt>Mejorado</dt>
+                <dt>{t.mejorado}</dt>
                 <dd>{fecha(modelo.actualizado)}</dd>
               </>
             )}
           </dl>
 
           <div className="m3d-usar">
-            <span>
-              Para usarlo, pídeselo al agente por su nombre: <code>{modelo.id}</code>
-            </span>
+            <span>{rico(t.usar, { id: () => <code>{modelo.id}</code> })}</span>
             <button className="m3d-boton" onClick={() => copiar(modelo.id)}>
               <Icono de={copiado ? 'palomita' : 'copiar'} />
-              {copiado ? 'Copiado' : 'Copiar'}
+              {copiado ? t.copiado : base.copiar}
             </button>
           </div>
         </div>

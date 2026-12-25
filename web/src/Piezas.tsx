@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Card, PiezasDeTodos, SessionMeta } from '../../shared/types'
 import { useDesplazando } from './desplazando'
+import { useIdioma, useTextos } from './idioma'
 import { cambioPropio, estadoLista, oirLista, pedirLista, pedirListaLuego } from './piezas-lista'
 import { escuchar } from './senales'
 import './Piezas.css'
@@ -21,7 +22,7 @@ const AVISOS = ['redes', 'redes-releer', 'etapas'] as const
  * Las piezas terminadas de todas las cards, del más nuevo al más viejo, con las marcas de redes de los videos. Al abrir se
  * ve la última lista (`piezas-lista.ts`) mientras llega la nueva. Se vuelve a pedir cuando un hilo empieza o acaba un
  * turno, cuando cambia un archivo de su carpeta (el servidor lo avisa con `etapas`, el mismo aviso del panel de etapas) y
- * cuando cambia algo en redes. `datos` es `null` mientras no hay ninguna; con un `error` se queda la última.
+ * cuando cambia algo en redes, o el idioma: las marcas de las redes traen texto. `datos` es `null` mientras no hay ninguna; con un `error` se queda la última.
  */
 export function usePiezas(cards: Card[], sessions: SessionMeta[]) {
   const ahora = useSyncExternalStore(oirLista, estadoLista)
@@ -47,13 +48,15 @@ export function usePiezas(cards: Card[], sessions: SessionMeta[]) {
     productoras.join() +
     '|' +
     sessions.flatMap((s) => (productoras.includes(s.cardId) ? [s.id + s.updatedAt] : [])).join()
+  const idioma = useIdioma()
+  const t = useTextos('galerias')
   const abierta = useRef(false)
   useEffect(() => {
     if (abierta.current) pedirListaLuego()
     else pedirLista()
     abierta.current = true
-  }, [clave])
-  const error = ahora.error && datos ? `No se pudo actualizar; ves la última lista. ${ahora.error}` : ahora.error
+  }, [clave, idioma])
+  const error = ahora.error && datos ? t.sinActualizar(ahora.error) : ahora.error
   return { datos, error, otraVuelta }
 }
 /** La página cambió algo (sus redes, lo que hay en disco): se vuelve a pedir la lista. */

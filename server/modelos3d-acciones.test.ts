@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import test from 'node:test'
+import { ponerIdioma } from '../shared/idioma.ts'
 import { MODELO3D_CARD } from '../shared/modelos3d.ts'
 import type { SessionMeta } from '../shared/types.ts'
 import { responderError } from './http.ts'
@@ -186,6 +187,33 @@ test('POST /importar de más de 300 MB es 413 con su mensaje, no deja nada y se 
     assert.equal(m.corridas.length, 0)
     assert.deepEqual(existsSync(m.trabajo) ? readdirSync(m.trabajo) : [], [])
     assert.equal((await subir(url, [Buffer.from('glTF')])).status, 200)
+  } finally {
+    await m.cerrar()
+  }
+})
+
+test('en inglés, la card, el hilo y los errores van en inglés; lo que lee el agente no cambia', async (t) => {
+  t.after(() => ponerIdioma('es-419'))
+  assert.equal(MODELO3D_CARD.title, 'Modelo 3D')
+  const m = await montar()
+  try {
+    const nuevo = () => post(`${m.base}/api/modelos3d/nuevo`, { descripcion: 'A safe' })
+    await nuevo()
+    ponerIdioma('en')
+    await nuevo()
+    assert.equal(MODELO3D_CARD.title, '3D model')
+    assert.deepEqual(
+      m.hilos.map((h) => h.meta.title),
+      ['Modelo 3D: A safe', '3D model: A safe']
+    )
+    assert.equal(m.hilos[1].texto, m.hilos[0].texto)
+    const repetido = await fetch(`${m.base}/api/modelos3d/importar?nombre=Moneda`, { method: 'POST', body: 'glTF' })
+    assert.equal(repetido.status, 409)
+    assert.deepEqual(await repetido.json(), {
+      error: 'There’s already a model called “moneda” in the library: give this one another name.',
+      clave: 'galerias.modeloRepetido',
+      datos: ['moneda']
+    })
   } finally {
     await m.cerrar()
   }
