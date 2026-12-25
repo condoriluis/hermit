@@ -1,4 +1,4 @@
-import { plural } from '../../../../shared/textos/diccionarios.ts'
+import { plural, sinPunto } from '../../../../shared/textos/diccionarios.ts'
 
 export const es = {
   // MisVideos.tsx
@@ -25,9 +25,10 @@ export const es = {
     eliminarTitulo: (n: number) => `¿Eliminar ${plural(n, '1 video', `${n} videos`)} de tu disco?`,
     eliminarDelDisco: 'Eliminar del disco',
     eliminarAviso: (estilo: string) =>
-      `Van a la Papelera de reciclaje${estilo ? ` los de ${estilo}` : ''} que ya están programados o publicados en todas tus redes. En las redes no cambia nada: siguen saliendo a su hora. Los que están en cola o fallaron se quedan.`,
-    quedan: (n: number, motivo: string) => `${plural(n, 'Uno no se borró', `${n} no se borraron`)}: ${motivo}.`,
-    quedanSinMotivo: 'un agente trabaja en su carpeta, o Windows no lo dejó mover',
+      `Van a la Papelera de reciclaje los${estilo ? ` de ${estilo}` : ''} que ya están programados o publicados en todas tus redes. En las redes no cambia nada: siguen saliendo a su hora. Los que están en cola o fallaron se quedan.`,
+    quedan: (n: number, motivo: string) =>
+      `${plural(n, 'Uno no se borró', `${n} no se borraron`)}: ${sinPunto(motivo)}.`,
+    quedanSinMotivo: 'un agente trabaja en su carpeta, o tu sistema no lo dejó mover',
     borrarAyuda: 'Borrar este video',
     compartir: 'Compartir en la comunidad',
     borrarAviso:
@@ -139,7 +140,7 @@ export const es = {
     escenarios: { nombre: 'Escenarios', para: 'Dónde pasa la historia; se queda de fondo.' },
     senales: { nombre: 'Señales', para: 'Para agrupar, marcar o señalar.' },
     naturaleza: {
-      nombre: 'naturaleza',
+      nombre: 'Naturaleza',
       para: 'Seres y cosas vivas de la naturaleza: plantas, animales, el clima.'
     },
     otros: { nombre: 'Otros', para: '' }

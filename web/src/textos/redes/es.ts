@@ -1,4 +1,4 @@
-import { plural } from '../../../../shared/textos/diccionarios.ts'
+import { plural, sinPunto } from '../../../../shared/textos/diccionarios.ts'
 
 export const es = {
   // Redes.tsx: lo que se repite
@@ -17,9 +17,9 @@ export const es = {
   // Redes.tsx: Opciones → Redes, la fila de una cuenta
   tokenCaduca: (dia: string) => `El token caduca el ${dia}. Genera otro y pégalo con «Cambiar de cuenta».`,
   tokenCaducaPor: (dia: string, causa: string) =>
-    `El token caduca el ${dia} (${causa}). Genera otro y pégalo con «Cambiar de cuenta».`,
+    `El token caduca el ${dia} (${sinPunto(causa)}). Genera otro y pégalo con «Cambiar de cuenta».`,
   tokenSinRenovar: (causa: string) =>
-    `${causa}. Se vuelve a intentar sola; si sigue fallando, genera otro token y pégalo con «Cambiar de cuenta».`,
+    `${sinPunto(causa)}. Se vuelve a intentar sola; si sigue fallando, genera otro token y pégalo con «Cambiar de cuenta».`,
   abrir: (pagina: string) => `Abrir ${pagina}`,
   cambiarCanal: 'Cambiar de canal',
   conectarCanal: 'Conectar canal',
@@ -126,12 +126,15 @@ export const es = {
   diaAyuda: (dia: string, n: number, porDia: number, posts: boolean) =>
     `${dia}: ${n} de ${porDia} ${posts ? 'posts' : 'videos'}`,
   dePosts: (red: string) => `${red} · posts`,
+  // Acaba en «;» porque sigue otra frase, en minúscula.
   hoySalieron: (salieron: number, n: number) =>
-    salieron === n ? `hoy ${plural(n, 'ya salió', `ya salieron los ${n}`)}.` : `hoy salieron ${salieron} de ${n}.`,
+    salieron === n
+      ? `hoy ${plural(n, 'ya salió', `ya salieron los ${n}`)};`
+      : `hoy ${plural(salieron, 'salió', 'salieron')} ${salieron} de ${n};`,
   nadaProgramado: (cuando: string, posts: boolean) =>
     `nada programado. El siguiente ${posts ? 'post' : 'video'} sale el ${cuando}.`,
   sinHuecos: (porDia: number, posts: boolean, dia: string, cuando: string) =>
-    `${porDia} ${posts ? 'posts' : 'videos'} al día hasta el <b>${dia}</b>. El siguiente sale el ${cuando}.`,
+    `${porDia} ${posts ? plural(porDia, 'post', 'posts') : plural(porDia, 'video', 'videos')} al día hasta el <b>${dia}</b>. El siguiente sale el ${cuando}.`,
   primerHueco: (cuando: string, posts: boolean, dia: string) =>
     `primer hueco el <hueco>${cuando}</hueco>, ahí va el siguiente. Hay ${posts ? 'posts' : 'videos'} hasta el ${dia}.`,
   // Redes.tsx: la notificación al acabar una tanda
@@ -159,7 +162,8 @@ export const es = {
   // Redes.tsx: elegir los que van y su texto
   programarEn: (redes: string) => `Programar en ${redes}`,
   escribiendoTextos: (listos: number, n: number) => `El agente escribe los textos… ${listos} de ${n}.`,
-  quedaronSinTexto: (n: number) => `${n} quedaron sin texto: escríbelos a mano.`,
+  quedaronSinTexto: (n: number) =>
+    `${n} ${plural(n, 'quedó sin texto: escríbelo', 'quedaron sin texto: escríbelos')} a mano.`,
   programarAyuda:
     'Elige qué videos subir ahora: los que no marques siguen esperando. En cada uno eliges a qué cuentas va y cae en el siguiente hueco libre de su calendario; si ya va a otro destino, lleva su mismo texto.',
   fijosPuestos: 'Los hashtags fijos del estilo ya van puestos.',

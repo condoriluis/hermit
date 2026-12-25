@@ -1,5 +1,5 @@
 import { idioma } from '../../../../shared/idioma.ts'
-import { plural } from '../../../../shared/textos/diccionarios.ts'
+import { plural, sinPunto } from '../../../../shared/textos/diccionarios.ts'
 
 /** YouTube: la conexión en Opciones, el calendario, la revisión de los videos largos y sus recomendaciones. */
 export const es = {
@@ -42,14 +42,17 @@ export const es = {
   videosDelDia: (n: number) =>
     n ? `${n} ${plural(n, 'video programado', 'videos programados')}` : 'sin videos programados',
   videoDelDia: (hora: string, titulo: string, salio: boolean) => `${hora} · ${salio ? 'salió · ' : ''}${titulo}`,
+  // Acaba en «;» porque sigue otra frase, en minúscula.
   salieronHoy: (n: number, total: number) =>
-    n === total ? plural(total, 'hoy ya salió.', `hoy ya salieron los ${total}.`) : `hoy salieron ${n} de ${total}.`,
+    n === total
+      ? plural(total, 'hoy ya salió;', `hoy ya salieron los ${total};`)
+      : `hoy ${plural(n, 'salió', 'salieron')} ${n} de ${total};`,
   programadosHasta: (n: number, dia: string) =>
     `${n} ${plural(n, 'video programado', 'videos programados')} hasta el <b>${dia}</b>.`,
   sinProgramados: 'sin videos programados.',
   siguiente: (dia: string, hora: string) => `El siguiente va el <hueco>${dia}, a las ${hora}</hueco>.`,
   diaLibre: (dia: string) => `Próximo día libre (desde mañana): <hueco>${dia}</hueco>.`,
-  porSubir: (n: number) => `${n} pendientes de subir.`,
+  porSubir: (n: number) => `${n} ${plural(n, 'pendiente', 'pendientes')} de subir.`,
   // YoutubeEliminar.tsx
   eliminarAyuda: 'Envía los archivos locales a la Papelera de reciclaje',
   eliminarUno: 'Eliminar del disco',
@@ -62,10 +65,10 @@ export const es = {
     'Se conservan el guion, las miniaturas y los materiales del proyecto. Los archivos con subidas incompletas o trabajos en curso se quedan.',
   // YoutubeProgramar.tsx: la barra del lote
   lote: (porRevisar: number, programados: number, subiendo: boolean) =>
-    `Horizontales · ${porRevisar} por revisar · ${programados} programados${subiendo ? ' · Subiendo el lote…' : ''}`,
+    `Horizontales · ${porRevisar} por revisar · ${programados} ${plural(programados, 'programado', 'programados')}${subiendo ? ' · Subiendo el lote…' : ''}`,
   buscandoLargos: 'Buscando videos largos…',
   noEliminados: (n: number, motivo: string | undefined) =>
-    `${n} no se pudieron eliminar: ${motivo ?? 'siguen pendientes, en uso o Windows no los dejó mover'}.`,
+    `${n} ${plural(n, 'no se pudo', 'no se pudieron')} eliminar: ${sinPunto(motivo ?? plural(n, 'sigue pendiente, en uso o tu sistema no lo dejó mover', 'siguen pendientes, en uso o tu sistema no los dejó mover'))}.`,
   revisarYProgramar: (n: number) => `Revisar y programar${n ? ` (${n})` : ''}`,
   // YoutubeProgramar.tsx: la revisión
   modelosCargando: 'Los modelos aún se están cargando. Vuelve a abrir la revisión en unos segundos.',
@@ -75,11 +78,15 @@ export const es = {
   faltaRevisar: 'Falta revisar el título y la miniatura.',
   faltaFecha: 'Falta una fecha futura, con al menos dos minutos de margen.',
   encolados: (n: number) =>
-    `${n} ${plural(n, 'video en cola', 'videos en cola')}. Hermit los sube de uno en uno y YouTube los publica a su hora.`,
+    plural(
+      n,
+      '1 video en cola. Hermit lo sube y YouTube lo publica a su hora.',
+      `${n} videos en cola. Hermit los sube de uno en uno y YouTube los publica a su hora.`
+    ),
   miniaturaInvalida: 'Elige una miniatura PNG o JPEG de hasta 50 MB.',
   miniaturaSinImportar: 'No se pudo importar la miniatura.',
   noEliminado: (motivo: string | undefined) =>
-    `No se eliminó: ${motivo ?? 'el archivo sigue en uso o Windows no lo dejó mover'}. Puedes reintentarlo.`,
+    `No se eliminó: ${sinPunto(motivo ?? 'el archivo sigue en uso o tu sistema no lo dejó mover')}. Puedes reintentarlo.`,
   revision: 'Revisar y programar YouTube',
   revisionAyuda: (canal: string | undefined) =>
     `${canal ?? 'Prepara tus publicaciones'} · Revisa el título junto a su miniatura antes de programar.`,
@@ -199,8 +206,9 @@ export const es = {
   analisisY: (tema: string) => `Análisis y referencias · ${tema}`,
   ampliarMiniatura: (titulo: string) => `Ampliar miniatura de ${titulo}`,
   referencia: (titulo: string) => `Referencia: ${titulo}`,
-  vistas: (n: number) => `${n.toLocaleString(idioma())} vistas`,
-  sobreMediana: (veces: string, videos: number | undefined) => `${veces}× la mediana de ${videos} videos de su canal`,
+  vistas: (n: number) => `${n.toLocaleString(idioma())} ${plural(n, 'vista', 'vistas')}`,
+  sobreMediana: (veces: string, videos: number | undefined) =>
+    `${veces}× la mediana de ${videos} ${videos === 1 ? 'video' : 'videos'} de su canal`,
   sinComparacion: 'Sin comparación suficiente con su canal',
   conTranscripcion: 'Extracto de transcripción analizado',
   sinTranscripcion: 'Contenido: título y descripción',
@@ -210,5 +218,5 @@ export const es = {
   contenidoYLimites: 'Contenido analizado y límites',
   fotograma: (n: number) => `Fotograma ${n} analizado del video`,
   analisisDel: (fecha: string) =>
-    `Análisis del ${fecha}. Se leen extractos de subtítulos cuando existen; no se ven completos los videos de referencia.`
+    `Análisis del ${sinPunto(fecha)}. Se leen extractos de subtítulos cuando existen; no se ven completos los videos de referencia.`
 }

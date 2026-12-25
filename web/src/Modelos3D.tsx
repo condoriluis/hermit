@@ -12,7 +12,7 @@ import {
 import type { Biblioteca3D, Modelo3D } from '../../shared/types'
 import { idioma } from '../../shared/idioma'
 import { api } from './api'
-import { buscar, indexar, nombreDeTipo, paraDeTipo } from './buscar3d'
+import { buscar, indexar, nombreDeTipo, paraDeTipo, tipoGuardado } from './buscar3d'
 import { useDesplazando } from './desplazando'
 import { Icono } from './Iconos'
 import { rico, useTextos } from './idioma'
@@ -136,12 +136,15 @@ export const Modelos3D = memo(function Modelos3D() {
     },
     [visor]
   )
-  const nombres = biblioteca?.categorias.map((c) => c.nombre) ?? []
-  const tipoDe = (m: Modelo3D) => (m.categoria && nombres.includes(m.categoria) ? m.categoria : SIN_TIPO)
+  const nombres = biblioteca?.categorias.map((c) => tipoGuardado(c.nombre)) ?? []
+  const tipoDe = (m: Modelo3D) => {
+    const suyo = tipoGuardado(m.categoria ?? '')
+    return nombres.includes(suyo) ? suyo : SIN_TIPO
+  }
   const tipos = [...nombres, SIN_TIPO]
     .map((nombre) => ({
       nombre,
-      para: biblioteca?.categorias.find((c) => c.nombre === nombre)?.para ?? '',
+      para: biblioteca?.categorias.find((c) => tipoGuardado(c.nombre) === nombre)?.para ?? '',
       cuantos: modelos.filter((m) => tipoDe(m) === nombre).length
     }))
     .filter((t) => t.cuantos)
@@ -231,7 +234,7 @@ export const Modelos3D = memo(function Modelos3D() {
           <h1>{t.titulo}</h1>
           <p>
             {t.intro}
-            {modelos.length > 0 && <span className="m3d-teclas"> {t.teclas(tipos.length + 1)}</span>}
+            {modelos.length > 0 && <span className="m3d-teclas"> {t.teclas(Math.min(tipos.length + 1, 9))}</span>}
           </p>
         </div>
         <label className="m3d-busca" title={t.teclaBuscar}>
@@ -275,7 +278,7 @@ export const Modelos3D = memo(function Modelos3D() {
                 aria-selected={tipo === x.nombre}
                 tabIndex={tipo === x.nombre || (!tipoExiste && !x.nombre) ? 0 : -1}
                 className={tipo === x.nombre ? 'on' : ''}
-                title={t.tipoAyuda(paraDeTipo(x.para), i + 1)}
+                title={i < 9 ? t.tipoAyuda(paraDeTipo(x.para), i + 1) : paraDeTipo(x.para)}
                 onClick={() => setTipo(x.nombre)}
               >
                 {x.nombre ? nombreDeTipo(x.nombre) : t.todos} <span>{x.cuantos}</span>

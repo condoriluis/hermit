@@ -1,3 +1,7 @@
+import { plural, sinPunto } from '../../../../shared/textos/diccionarios.ts'
+
+const cuantos = (creditos: number) => `${creditos} ${plural(creditos, 'crédito', 'créditos')}`
+
 export const es = {
   // Flow.tsx: los derechos de las imágenes
   derechosTitulo: 'Derechos de tus imágenes',
@@ -12,8 +16,8 @@ export const es = {
   permisoTitulo: 'Google Flow pide permiso',
   permisoAviso: (modelo: string) => `Un video quiere generar un clip de 8 s con ${modelo}. Espera tu autorización.`,
   permisoTexto: (creditos: number) =>
-    `Un video quiere generar un clip de 8 s con <modelo/>. Cuesta ${creditos ? `${creditos} créditos` : 'créditos'} y se descuentan de tus cuentas de Google Flow. No se genera nada hasta que lo autorices.`,
-  permisoTodos: (creditos: number) => `Permitir los clips de este video por 30 min (hasta ${creditos} créditos)`,
+    `Un video quiere generar un clip de 8 s con <modelo/>. Cuesta ${creditos ? cuantos(creditos) : 'créditos'} y se ${plural(creditos, 'descuenta', 'descuentan')} de tus cuentas de Google Flow. No se genera nada hasta que lo autorices.`,
+  permisoTodos: (creditos: number) => `Permitir los clips de este video por 30 min (hasta ${cuantos(creditos)})`,
   permitirClips: 'Permitir los clips',
   generarClip: 'Generar el clip',
 
@@ -30,13 +34,13 @@ export const es = {
     `${n} ${n === 1 ? 'imagen' : 'imágenes'}${deGemini ? ` (${deGemini} Gemini)` : ''}`,
   videos: (n: number) => `${n} ${n === 1 ? 'video' : 'videos'}`,
   gasto: (videos: string, creditos: number, imagenes: string) =>
-    `${videos} (${creditos} créditos)${imagenes ? ` · ${imagenes}` : ''}`,
+    `${videos} (${cuantos(creditos)})${imagenes ? ` · ${imagenes}` : ''}`,
   hoyDeCuenta: (hechos: string[]) => `hoy ${hechos.join(' y ')}`,
   sinLeer: 'créditos sin leer',
   noSeLeyo: (motivo: string) => `sin leer · ${motivo}`,
   reintenta: (hora: string) => `reintenta ${hora}`,
-  minimo: (creditos: number) => `mínimo ${creditos} créditos`,
-  creditos: (n: number) => `${n} créditos`,
+  minimo: (creditos: number) => `mínimo ${cuantos(creditos)}`,
+  creditos: (n: number) => cuantos(n),
   seRenuevan: (hora: string) => `se renuevan a las ${hora}`,
   losDelMes: (dia: string) => `los del mes se renuevan el ${dia}`,
   vidsSinCupo: (dia: string) => `Google Vids sin cupo hasta el ${dia}`,
@@ -45,7 +49,7 @@ export const es = {
   generando: 'Generando',
   lista: 'Lista',
   listaDeLaVoz: 'Lista · la de la voz',
-  leido: (hora: string) => `Leído a las ${hora}.`,
+  leido: (hora: string) => `Leído a las ${sinPunto(hora)}.`,
 
   // Flow.tsx: los menús del compositor
   imagenesCon: (modelo: string) => `Imágenes: ${modelo}`,
@@ -68,7 +72,7 @@ export const es = {
   conectadaSinCorreo: 'Cuenta de Google conectada con éxito a Google Flow',
   /** `porLeer`: si falta leer alguna, lo que queda es un mínimo. */
   resumen: (cuentas: number, quedan: number, porLeer: boolean, enFila: number) =>
-    `Veo y Nano Banana con ${cuentas === 1 ? 'una cuenta' : `${cuentas} cuentas`} · ${porLeer ? (quedan ? `al menos ${quedan}` : 'créditos por leer') : `quedan ${quedan}`} créditos${enFila ? ` · generando ${enFila}` : ''}`,
+    `Veo y Nano Banana con ${cuentas === 1 ? 'una cuenta' : `${cuentas} cuentas`} · ${porLeer ? (quedan ? `al menos ${cuantos(quedan)}` : 'créditos por leer') : `${plural(quedan, 'queda', 'quedan')} ${cuantos(quedan)}`}${enFila ? ` · generando ${enFila}` : ''}`,
   sinCuentas: 'Conecta arriba la cuenta de la voz o agrega aquí una cuenta de Google.',
   entrando: (navegador: string) => `Entra con Google en la ventana de ${navegador}…`,
   agregarCuenta: 'Agregar cuenta',
@@ -89,7 +93,7 @@ export const es = {
   volverAConectar: 'Volver a conectar',
   quitarDeHermit: 'Quitar de Hermit',
   plegar: (n: number) => `Plegar a los primeros ${n}`,
-  verOtras: (n: number) => `Ver las otras ${n} cuentas`,
+  verOtras: (n: number) => plural(n, 'Ver la otra cuenta', `Ver las otras ${n} cuentas`),
   aportar: 'Ayudar a mejorar Flow',
   aportarAyuda:
     'Encendido, Google usa lo que generes para mejorar sus productos y su IA, y sus revisores pueden verlo. Se aplica en tu siguiente pedido. La primera vez, abre Flow y acepta su aviso.',

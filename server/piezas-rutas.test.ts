@@ -411,7 +411,7 @@ test('el ✕ se niega: la pieza no está, un agente trabaja en ella, espera en u
   deMentira.enUso = [VIDEO_UNO]
   assert.deepEqual(await borrar(VIDEO_UNO), [
     409,
-    dice('enUso', 'Windows no lo dejó mover a la Papelera: puede que otro programa lo tenga abierto.')
+    dice('enUso', 'Tu sistema no lo dejó mover a la Papelera: puede que otro programa lo tenga abierto.')
   ])
   assert.deepEqual(deMentira.papelera, [[VIDEO_UNO]])
 })

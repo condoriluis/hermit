@@ -351,7 +351,7 @@ test('un pedido en pausa enseña su hora en los dos idiomas: de su clave o, si e
   for (const clave of ['imagenes.pausa', 'flow.frenada']) {
     const pedido = { error: 'Lo que sea.', clave, datos: [hasta] }
     ponerIdioma('es-419')
-    assert.match(avisoDeImagen(pedido) ?? '', /^Flow pausó la generación\. .* después de las 0?2:05\sp\.\s?m\.\.$/)
+    assert.match(avisoDeImagen(pedido) ?? '', /^Flow pausó la generación\. .* después de las 0?2:05\sp\.\s?m\.$/)
     ponerIdioma('en')
     assert.match(avisoDeImagen(pedido) ?? '', /^Flow has paused image generation\. .* after 2:05\sPM\.$/)
   }
@@ -364,7 +364,7 @@ test('un pedido en pausa enseña su hora en los dos idiomas: de su clave o, si e
     ponerIdioma('es-419')
     assert.equal(
       avisoDeImagen({ error }),
-      'Flow pausó la generación. Puedes volver a probar después de las 02:05 p. m..'
+      'Flow pausó la generación. Puedes volver a probar después de las 02:05 p. m.'
     )
     ponerIdioma('en')
     assert.equal(avisoDeImagen({ error }), 'Flow has paused image generation. You can try again after 02:05 p. m.')

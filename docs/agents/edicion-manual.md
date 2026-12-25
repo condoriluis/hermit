@@ -95,7 +95,7 @@ con un `<video>`.
 2. Después `unir.py --post` siempre: rearma con audio declarado, textos, preset de exportación
    (resolución/fps/bitrate/codec) y portada. Las copias `maestro-*` se arman **después** del render
    y re-stat el origen, para no servir píxeles viejos.
-3. Progreso unificado: «Renderizando video» (0–65 %) → «Rearmando video» (65–100 %).
+3. Progreso unificado: «Renderizando video» (0–65 %) → «Armando el video» (65–100 %).
 
 Si nada cambió en la composición, solo corre el paso 2 (rearme rápido: cambiar la resolución no
 gasta un render).

@@ -1,3 +1,5 @@
+import { plural } from '../../../../shared/textos/diccionarios.ts'
+
 /** Lo de una herramienta va en parejas: qué hace, dicho en su fila («Lee»), y mientras trabaja («Leyendo»). */
 export const es = {
   // items.ts: los subagentes
@@ -176,7 +178,7 @@ export const es = {
   creditosQueQuedan: 'lo que les queda a tus cuentas',
   leeLinea: ['Mira la línea de tiempo', 'Mirando la línea de tiempo'],
   estadoVideo: ['Mira cómo va el video', 'Mirando cómo va el video'],
-  cambios: (n: number) => `${n} cambios`,
+  cambios: (n: number) => `${n} ${plural(n, 'cambio', 'cambios')}`,
   usaNavegador: ['Usa el navegador', 'Usando el navegador'],
   usaHerramienta: ['Usa una herramienta', 'Usando una herramienta'],
   /** `lista`, los primeros: «esc-01, esc-02 y 3 más». */
@@ -273,9 +275,10 @@ export const es = {
   gratis: 'gratis',
   sinGastar: 'sin gastar',
   sinGastarAyuda: 'No cambió nada desde la última vez: no se volvió a pedir',
-  creditos: (n: number) => `${n} créditos`,
+  creditos: (n: number) => `${n} ${plural(n, 'crédito', 'créditos')}`,
   conCuenta: (modelo: string, cuenta: string) => `${modelo}, con ${cuenta}`,
-  lesQuedaron: (hecho: string, creditos: number) => `${hecho}. Les quedaron ${creditos} créditos a tus cuentas`,
+  lesQuedaron: (hecho: string, creditos: number) =>
+    `${hecho}. Les ${plural(creditos, 'quedó 1 crédito', `quedaron ${creditos} créditos`)} a tus cuentas`,
   // fin-de-turno.ts: qué cambió en el video
   linea: 'la línea de tiempo',
   guion: 'el guion',
@@ -293,9 +296,9 @@ export const es = {
   vozDe: (escena: string) => `la voz de ${escena}`,
   imagenDe: (escena: string) => `la imagen de ${escena}`,
   clipDe: (escena: string) => `el clip ${escena}`,
-  vozDeEscenas: (n: number) => `la voz de ${n} escenas`,
+  vozDeEscenas: (n: number) => `la voz de ${n} ${plural(n, 'escena', 'escenas')}`,
   escena: (escena: string) => `la escena ${escena}`,
-  escenas: (n: number) => `${n} escenas`,
+  escenas: (n: number) => `${n} ${plural(n, 'escena', 'escenas')}`,
   // fin-de-turno.ts: quién más pudo tocar la carpeta. Van juntos, separados por un punto
   tambienOtroHilo: 'también trabajaba otro hilo',
   pudoHermit: 'Hermit pudo escribir a la vez',
@@ -345,7 +348,7 @@ export const es = {
     failed: (n: number) => `${n} ${n === 1 ? 'falló' : 'fallaron'}`,
     stopped: (n: number) => `${n} ${n === 1 ? 'detenido' : 'detenidos'}`
   },
-  subagentes: (n: number) => `${n} subagentes`,
+  subagentes: (n: number) => `${n} ${plural(n, 'subagente', 'subagentes')}`,
   lleva: '<estado/> · <tiempo/>',
   tardo: '<estado/> en <tiempo/>',
   porSuCuenta: 'Va por su cuenta',

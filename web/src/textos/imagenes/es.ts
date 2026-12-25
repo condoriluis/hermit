@@ -1,5 +1,5 @@
 import { idioma } from '../../../../shared/idioma.ts'
-import { plural } from '../../../../shared/textos/diccionarios.ts'
+import { plural, sinPunto } from '../../../../shared/textos/diccionarios.ts'
 
 const cifra = (n: number) => n.toLocaleString(idioma())
 const imagenes = (n: number) => `${cifra(n)} ${plural(n, 'imagen', 'imágenes')}`
@@ -13,7 +13,7 @@ export const es = {
   imagenesDe: (coinciden: number, total: number) => `${cifra(coinciden)} de ${imagenes(total)}`,
   borradas: (n: number) => plural(n, 'Imagen borrada', `${cifra(n)} imágenes borradas`),
   pausada: 'Flow pausó la generación temporalmente.',
-  pausadaHasta: (hora: string) => `Flow pausó la generación. Puedes volver a probar después de las ${hora}.`,
+  pausadaHasta: (hora: string) => `Flow pausó la generación. Puedes volver a probar después de las ${sinPunto(hora)}.`,
   hoy: 'Hoy',
   ayer: 'Ayer',
   exportando: 'Exportando',
