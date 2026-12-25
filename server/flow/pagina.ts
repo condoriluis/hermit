@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mensaje } from '../../shared/errores.ts'
+import { ErrorConClave, mensaje } from '../../shared/errores.ts'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import type { Browser, Locator, Page } from 'playwright-core'
@@ -16,6 +16,8 @@ import {
   saldoDe,
   saldoDeRpc
 } from '../../shared/flow.ts'
+import type { Dentro } from '../textos/flow/partes.ts'
+import { dentro, fallo, type Frase, frase } from './avisos.ts'
 
 /**
  * Lo que se hace en la página de Google Flow. Se usan los iconos (el nombre de cada `mat-icon`), no los textos: Flow sale
@@ -32,15 +34,17 @@ import {
  * proyecto, y cada pedido lo recarga.
  */
 
+const partes = (dicho: string | Frase): [string, Frase?] => (typeof dicho === 'string' ? [dicho] : [dicho.texto, dicho])
+
 /** Flow no empezó a generar, así que no gastó: el pedido puede ir a otra cuenta. `sesion` es si acabó en la de entrar. */
-export class SinEmpezar extends Error {
+export class SinEmpezar extends ErrorConClave {
   constructor(
-    mensaje: string,
+    dicho: string | Frase,
     readonly sesion = false,
     /** Lo que dijo la página al no empezar (el aviso de Vids, por ejemplo): no decide el motivo, lo matiza. */
     readonly aviso = ''
   ) {
-    super(mensaje)
+    super(...partes(dicho))
   }
 }
 
@@ -56,18 +60,21 @@ export class FalloNavegador extends SinEmpezar {}
  */
 export class NoArranco extends SinEmpezar {}
 
+/** El pedido cuesta más que su `tope`: no es de la cuenta (todas fallarían igual), así que no va a otra ni descansa nadie. */
+export class PasaTope extends SinEmpezar {}
+
 /**
  * Flow empezó el pedido y lo rechazó en su tarjeta (por ejemplo, «Notamos actividad inusual»). `aviso` es lo que dice la
  * tarjeta; `gasto`, lo que bajó el saldo de la cuenta (0 si nada), o `null` si no se supo; `saldo`, el de después.
  */
-export class Rechazado extends Error {
+export class Rechazado extends ErrorConClave {
   constructor(
-    mensaje: string,
+    dicho: string | Frase,
     readonly aviso: string,
     readonly gasto: number | null = null,
     readonly saldo: Saldo | null = null
   ) {
-    super(mensaje)
+    super(...partes(dicho))
   }
 }
 
@@ -101,11 +108,7 @@ async function ir(page: Page, url: string) {
   for (let i = 0; i < 2; i++) {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 })
     await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {})
-    if (page.url().startsWith('https://accounts.google.com/'))
-      throw new SinEmpezar(
-        'Flow ya no tiene la sesión de esta cuenta de Google: vuelve a conectarla (la de la voz en Opciones → Voz; las demás, agregándola otra vez en Opciones → Google Flow).',
-        true
-      )
+    if (page.url().startsWith('https://accounts.google.com/')) throw new SinEmpezar(frase('sinSesion'), true)
     // En un perfil nuevo Google puede intercalar su página de consentimiento antes de Flow: se acepta y se reintenta.
     if (!page.url().startsWith('https://consent.google.com/')) return
     await page
@@ -221,7 +224,7 @@ export async function ponerAportar(page: Page, quiere: boolean) {
   const confirmar = page.locator('[role=dialog] button, [role=alertdialog] button, mat-dialog-container button').last()
   await confirmar.click({ timeout: 4000 }).catch(() => {})
   await page.waitForTimeout(3000)
-  if ((await leer()).puesto !== quiere) throw new Error('No pude cambiar «Ayudar a mejorar Flow». No se generó nada.')
+  if ((await leer()).puesto !== quiere) throw fallo('sinAportar')
   await page.keyboard.press('Escape')
 }
 
@@ -229,7 +232,7 @@ export async function ponerAportar(page: Page, quiere: boolean) {
  * Un intento de leer el saldo: abre el menú de la cuenta y devuelve lo que dijo. `fallo` es en qué paso se quedó si no
  * salió; `texto`, lo que enseñó el menú cuando sí abrió (para ver por qué `saldoDe` no lo entendió).
  */
-async function intentoSaldo(page: Page): Promise<{ saldo: Saldo | null; texto?: string; fallo?: string }> {
+async function intentoSaldo(page: Page): Promise<{ saldo: Saldo | null; texto?: string; fallo?: Dentro }> {
   await despejar(page)
   // En equipos justos la página tarda en pintar el botón: se espera a que exista antes de clicar, así el error dice
   // si nunca llegó a aparecer o si estaba y no se pudo clicar.
@@ -246,7 +249,7 @@ async function intentoSaldo(page: Page): Promise<{ saldo: Saldo | null; texto?: 
     ))
   ) {
     await cerrarDialogoUsuario(page)
-    return { saldo: null, fallo: 'el menú de la cuenta no llegó a abrirse' }
+    return { saldo: null, fallo: dentro(fallo('menuCerrado')) }
   }
   const texto = await suyo.evaluate((d) => {
     // Los iconos del mismo menú, y de cada uno su renglón: sube hasta dar con el número.
@@ -273,8 +276,8 @@ async function intentoSaldo(page: Page): Promise<{ saldo: Saldo | null; texto?: 
  * en `dicho` en qué paso falló o qué texto no se pudo leer, para que el error diga la causa y no un «sin leer» mudo.
  * Un menú que no abrió se intenta otra vez (un aviso o un clic tapado son pasajero); uno que abrió y no se entendió, no.
  */
-export async function leerSaldo(page: Page, diag?: { dicho?: string; archivo?: string }): Promise<Saldo | null> {
-  let ultimo: { saldo: Saldo | null; texto?: string; fallo?: string } = { saldo: null }
+export async function leerSaldo(page: Page, diag?: { dicho?: Frase; archivo?: string }): Promise<Saldo | null> {
+  let ultimo: { saldo: Saldo | null; texto?: string; fallo?: Dentro } = { saldo: null }
   for (let intento = 0; intento < 2 && !ultimo.saldo; intento++) {
     try {
       if (intento) await page.waitForTimeout(2000)
@@ -284,7 +287,7 @@ export async function leerSaldo(page: Page, diag?: { dicho?: string; archivo?: s
     } catch (e) {
       ultimo = {
         saldo: null,
-        fallo: String(mensaje(e)).split('\n')[0].slice(0, 160)
+        fallo: [mensaje(e).split('\n')[0].slice(0, 160)]
       }
       await cerrarDialogoUsuario(page).catch(() => {})
     }
@@ -292,17 +295,13 @@ export async function leerSaldo(page: Page, diag?: { dicho?: string; archivo?: s
   if (diag && !ultimo.saldo) {
     // Qué se veía al fallar: el texto de la página dice si fue una bienvenida de Flow, un error o una página en blanco,
     // y la captura lo enseña tal cual. Sin esto, «sin leer» no distingue una laptop lenta de una página distinta.
-    const partes = [ultimo.fallo]
     const pantalla = await page
       .evaluate(() => (document.body?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 140))
       .catch(() => '')
-    if (pantalla) partes.push(`pantalla: «${pantalla}»`)
-    if (ultimo.texto) partes.push(`menú: «${ultimo.texto.replace(/\s+/g, ' ').trim().slice(0, 140)}»`)
-    if (diag.archivo) {
-      await page.screenshot({ path: diag.archivo }).catch(() => {})
-      partes.push(`captura: ${diag.archivo}`)
-    }
-    diag.dicho = partes.filter(Boolean).join(' · ').slice(0, 290) || undefined
+    const menu = (ultimo.texto ?? '').replace(/\s+/g, ' ').trim().slice(0, 140)
+    if (diag.archivo) await page.screenshot({ path: diag.archivo }).catch(() => {})
+    const dicho = frase('sinSaldo', ultimo.fallo ?? [], pantalla, menu, diag.archivo ?? '')
+    diag.dicho = dicho.texto ? dicho : undefined
   }
   return ultimo.saldo
 }
@@ -315,7 +314,7 @@ export async function leerSaldo(page: Page, diag?: { dicho?: string; archivo?: s
  */
 export async function saldoEnFlow(
   page: Page,
-  diag?: { dicho?: string; archivo?: string; sinSesion?: boolean }
+  diag?: { dicho?: Frase; archivo?: string; sinSesion?: boolean }
 ): Promise<Saldo | null> {
   const respuesta = page
     .waitForResponse(
@@ -370,9 +369,7 @@ async function entrar(page: Page, proyecto: string | undefined): Promise<string>
     .last()
     .click({ timeout: 20_000 })
     .catch(() => {
-      throw new Error(
-        'Flow no dejó crear un proyecto. Si es la primera vez, ábrelo una vez con esta cuenta (Opciones → Google Flow → Abrir Flow) y acepta su aviso.'
-      )
+      throw fallo('sinProyecto')
     })
   await page.waitForURL(/\/project\//, { timeout: 30_000 })
   await caja.waitFor({ timeout: 30_000 })
@@ -401,7 +398,7 @@ async function ponerSegundos(page: Page, segundos: number) {
     await page.keyboard.press(ahora < segundos ? 'ArrowRight' : 'ArrowLeft')
     await page.waitForTimeout(150)
   }
-  throw new Error(`No pude poner el video en ${segundos} s en Flow. No se generó nada.`)
+  throw fallo('sinSegundos', segundos)
 }
 
 /**
@@ -422,7 +419,7 @@ export async function elegirModelo(page: Page, modelo: string) {
       .trim()
   )
   await page.keyboard.press('Escape')
-  throw new Error(`Flow ya no tiene ${modelo}. Hoy tiene: ${hay.join(', ')}. No se generó nada.`)
+  throw fallo('sinModelo', modelo, hay.join(', '))
 }
 
 /** Elige en el panel del compositor lo pedido y devuelve lo que cuesta. Cierra el panel. */
@@ -489,7 +486,7 @@ async function elegir(page: Page, p: PedidoFlow): Promise<number> {
   }
   await page.keyboard.press('Escape')
   await page.waitForTimeout(500)
-  if (costo === null) throw new Error('Flow no dijo cuánto cuesta. No se generó nada.')
+  if (costo === null) throw fallo('sinCosto')
   return costo
 }
 
@@ -562,7 +559,7 @@ async function adjuntar(page: Page, rutas: string[]) {
           () => false
         ))
     )
-      throw new Error(`Flow no tomó la referencia ${ruta}${await avisos(page)}.`)
+      throw fallo('sinReferencia', ruta, await avisos(page))
   }
 }
 
@@ -572,7 +569,7 @@ async function adjuntar(page: Page, rutas: string[]) {
  */
 async function ponerCuadros(page: Page, rutas: string[]) {
   const vacios = page.locator('.base-prompt-box button.empty-chip')
-  if ((await vacios.count()) !== 2) throw new Error('Flow no enseñó los huecos de los fotogramas. No se generó nada.')
+  if ((await vacios.count()) !== 2) throw fallo('sinHuecos')
   for (const [i, ruta] of rutas.entries()) {
     const subida = await subir(page, vacios.first(), ruta)
     const puesta =
@@ -585,7 +582,7 @@ async function ponerCuadros(page: Page, rutas: string[]) {
           () => true,
           () => false
         ))
-    if (!puesta) throw new Error(`Flow no tomó el ${i ? 'último' : 'primer'} fotograma, ${ruta}${await avisos(page)}.`)
+    if (!puesta) throw fallo(i ? 'sinUltimoFotograma' : 'sinPrimerFotograma', ruta, await avisos(page))
   }
 }
 
@@ -597,10 +594,10 @@ async function esperar(page: Page, tarjeta: Locator, tipo: PedidoFlow['tipo'], a
   while ((await firma()) === antes) {
     const aviso = await avisos(page)
     if (aviso && AVISO_FRENADA.test(aviso)) {
-      throw new Rechazado(`Flow rechazó el pedido${aviso}`, aviso, 0)
+      throw new Rechazado(frase('rechazo', aviso), aviso, 0)
     }
     if (Date.now() > salio) {
-      throw new NoArranco(`Flow no empezó a generar${aviso}.`)
+      throw new NoArranco(frase('noEmpezo', aviso))
     }
     await page.waitForTimeout(1000)
   }
@@ -625,18 +622,18 @@ async function esperar(page: Page, tarjeta: Locator, tipo: PedidoFlow['tipo'], a
     else {
       if (AVISO_FRENADA.test(e.texto)) {
         const dicho = e.texto.replace(/\s+/g, ' ').slice(0, 200)
-        throw new Rechazado(`Flow no lo generó: ${dicho}`, dicho, 0)
+        throw new Rechazado(frase('noLoGenero', dicho), dicho, 0)
       }
       if (Date.now() - sinAvance > 60_000) {
         // Sin % y sin resultado: Flow lo rechazó y deja la tarjeta con su motivo. Casi siempre dice que no cobró, pero se
         // compara el saldo para saberlo: si cobró, no se puede reintentar en otra cuenta sin avisar.
         const dicho = e.texto.replace(/\s+/g, ' ').slice(0, 200)
-        throw new Rechazado(`Flow no lo generó: ${dicho}`, dicho)
+        throw new Rechazado(frase('noLoGenero', dicho), dicho)
       }
     }
     await page.waitForTimeout(2000)
   }
-  throw new Error(`Flow no acabó en ${TERMINA / 60_000} minutos.`)
+  throw fallo('noAcabo', TERMINA / 60_000)
 }
 
 /**
@@ -679,7 +676,7 @@ async function bajar(page: Page, b: Browser, tarjeta: Locator, carpeta: string):
     cdp.on('Browser.downloadProgress', (e) => {
       if (e.guid !== guid) return
       if (e.state === 'completed') ok(join(carpeta, guid))
-      if (e.state === 'canceled') mal(new Error('Edge canceló la descarga.'))
+      if (e.state === 'canceled') mal(fallo('descargaCancelada'))
     })
   })
   await tarjeta.click({ button: 'right', timeout: 15_000 })
@@ -702,9 +699,7 @@ async function bajar(page: Page, b: Browser, tarjeta: Locator, carpeta: string):
     await calidad.click({ timeout: 5000 }).catch(() => {})
   return Promise.race([
     bajada,
-    new Promise<string>((_, mal) =>
-      setTimeout(() => mal(new Error('Lo generado no bajó en 2 minutos.')), 120_000).unref()
-    )
+    new Promise<string>((_, mal) => setTimeout(() => mal(fallo('noBajo')), 120_000).unref())
   ])
 }
 
@@ -720,7 +715,7 @@ export async function prepararEnFlow(
 ): Promise<number> {
   alEntrar(await entrar(page, proyecto))
   const creditos = await elegir(page, p)
-  if (creditos > p.tope) throw new Error(`Cuesta ${creditos} créditos y el tope es ${p.tope}. No se generó nada.`)
+  if (creditos > p.tope) throw new PasaTope(frase('cuestaMas', creditos, p.tope))
   if (p.cuadros?.length) await ponerCuadros(page, p.cuadros)
   else await adjuntar(page, p.referencias ?? [])
   return creditos
@@ -751,11 +746,12 @@ export async function generarEnFlow(
     const aviso = await avisos(page).catch(() => '')
     const msg = mensaje(e)
     if (AVISO_FRENADA.test(aviso) || AVISO_FRENADA.test(msg)) {
-      throw new Rechazado(`Flow frenó la cuenta al preparar: ${msg}${aviso}`, aviso || msg, 0)
+      throw new Rechazado(frase('frenoAlPreparar', dentro(e), aviso), aviso || msg, 0)
     }
-    if (esFalloDeNavegador(msg)) throw new FalloNavegador(`Flow no preparó el pedido (${msg})${aviso}.`)
+    if (esFalloDeNavegador(msg)) throw new FalloNavegador(frase('noPreparo', dentro(e), aviso))
+    if (e instanceof PasaTope) throw new PasaTope(frase('noPreparo', dentro(e), aviso))
     if (e instanceof SinEmpezar) throw e
-    throw new SinEmpezar(`Flow no preparó el pedido (${msg})${aviso}.`)
+    throw new SinEmpezar(frase('noPreparo', dentro(e), aviso))
   }
   // Después de preparar: cada imagen subida también es una tarjeta del proyecto.
   const tarjeta = page.locator('flow-tile-container').first()
@@ -769,7 +765,7 @@ export async function generarEnFlow(
     // Si un panel quedó abierto (el de la cuenta tras leer el saldo, un modal), tapa la caja: no se clickea a ciegas.
     if (await panelAbierto(page)) {
       await cerrarDialogoUsuario(page)
-      if (await panelAbierto(page)) throw new FalloNavegador('Flow dejó un panel abierto encima del compositor.')
+      if (await panelAbierto(page)) throw new FalloNavegador(frase('panelEncima'))
     }
     await caja.click({ timeout: 10_000 })
     await page.keyboard.insertText(p.prompt.split(/\s+/).join(' '))
@@ -779,11 +775,11 @@ export async function generarEnFlow(
     const aviso = await avisos(page).catch(() => '')
     const msg = mensaje(e)
     if (AVISO_FRENADA.test(aviso) || AVISO_FRENADA.test(msg)) {
-      throw new Rechazado(`Flow frenó la cuenta al enviar el prompt: ${msg}${aviso}`, aviso || msg, 0)
+      throw new Rechazado(frase('frenoAlEnviar', dentro(e), aviso), aviso || msg, 0)
     }
-    if (esFalloDeNavegador(msg)) throw new FalloNavegador(`Flow no envió el prompt (${msg})${aviso}.`)
+    if (esFalloDeNavegador(msg)) throw new FalloNavegador(frase('noEnvio', dentro(e), aviso))
     if (e instanceof SinEmpezar) throw e
-    throw new SinEmpezar(`Flow no envió el prompt (${msg})${aviso}.`)
+    throw new SinEmpezar(frase('noEnvio', dentro(e), aviso))
   }
   alAvanzar?.('generar')
   try {
@@ -792,7 +788,12 @@ export async function generarEnFlow(
     await evidencia(page, tarjeta, diag, 'esperar')
     if (!(e instanceof Rechazado)) throw e
     const saldo = await leerSaldo(page).catch(() => null)
-    throw new Rechazado(e.message, e.aviso, gastoDeRechazo(saldoAntes, saldo), saldo)
+    throw new Rechazado(
+      { texto: e.message, clave: e.clave, datos: e.datos },
+      e.aviso,
+      gastoDeRechazo(saldoAntes, saldo),
+      saldo
+    )
   }
   alAvanzar?.('descargar')
   try {

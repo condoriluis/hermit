@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto'
-import { primeraLinea } from '../../shared/errores.ts'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { type AddressInfo, createServer } from 'node:net'
@@ -18,6 +17,7 @@ import {
 } from '../chromium.ts'
 import { guardar } from '../disco.ts'
 import { conectarCDP } from '../playwright.ts'
+import { fallo, type Frase, frase, fraseDe } from './avisos.ts'
 import { URL_FLOW } from './pagina.ts'
 
 /**
@@ -82,9 +82,11 @@ function edgeDe(perfil: string) {
         res.setEncoding('utf8')
         res.on('data', (d) => (texto += d))
         res.on('end', () =>
+          // texto-fijo: no sale de aquí, solo dice que ese Edge no está
           res.statusCode === 200 ? ok(texto) : mal(new Error(`El CDP respondió ${res.statusCode}.`))
         )
       })
+      // texto-fijo: no sale de aquí, solo dice que ese Edge no está
       req.once('timeout', () => req.destroy(new Error('El CDP no respondió.')))
       req.once('error', mal)
       req.end()
@@ -115,6 +117,7 @@ function edgeDe(perfil: string) {
         // Sin respuesta en 10 s el comando se da por fallido: un Edge colgado no puede dejarnos esperando siempre.
         const limite = setTimeout(() => {
           ws.close()
+          // texto-fijo: no sale de aquí, quien manda el comando sigue sin él
           mal(new Error('Edge no respondió al comando.'))
         }, 10_000)
         ws.once('open', () => ws.send(JSON.stringify({ id: 1, method: metodo })))
@@ -126,6 +129,7 @@ function edgeDe(perfil: string) {
           }
         })
         ws.once('error', (e) => (clearTimeout(limite), mal(e)))
+        // texto-fijo: no sale de aquí, quien manda el comando sigue sin él
         ws.once('close', () => (clearTimeout(limite), mal(new Error('Edge se cerró.'))))
       })
     } finally {
@@ -188,7 +192,7 @@ function edgeDe(perfil: string) {
     if (await intentar()) return
     if (viejo && viejo !== puerto() && (await responde(viejo))) writeFileSync(archivoPuerto, String(viejo))
     else rmSync(archivoPuerto, { force: true })
-    throw new Error(`${nombreNavegador()} no abrió.`)
+    throw fallo('noAbrio', nombreNavegador())
   }
 
   let turno: Promise<unknown> = Promise.resolve()
@@ -269,7 +273,7 @@ export function cuentasFlow(carpeta: string) {
   const edges = new Map<string, ReturnType<typeof edgeDe>>()
   const edge = (id: string) => edges.get(id) ?? edges.set(id, edgeDe(perfil(id))).get(id)!
   let agregando = false
-  let error: string | undefined
+  let error: Frase | undefined
 
   async function borrarPerfil(id: string) {
     await edge(id).cerrar()
@@ -308,17 +312,11 @@ export function cuentasFlow(carpeta: string) {
         }
       }
       await e.cerrar()
-      if (!google)
-        throw new Error(
-          `No entraste con Google en ${nombreNavegador()}, o cerraste la ventana antes de llegar a Flow. Vuelve a intentarlo.`
-        )
-      if (!flow)
-        throw new Error(
-          'Cerraste la ventana antes de que Flow abriera con tu cuenta. Vuelve a intentarlo y ciérrala cuando veas tu foto arriba a la derecha de Flow.'
-        )
+      if (!google) throw fallo('noEntraste', nombreNavegador())
+      if (!flow) throw fallo('cerrasteAntes')
       const correo = await e.enEdge((b) => correoEnFlow(b, join(carpeta, 'error.png')))
-      if (!correo) throw new Error('Entraste, pero Flow no dijo con qué cuenta. Vuelve a intentarlo.')
-      if (correo === deLaVoz) throw new Error(`${correo} es la cuenta de la voz: ya genera en Flow.`)
+      if (!correo) throw fallo('sinCorreo')
+      if (correo === deLaVoz) throw fallo('esLaDeLaVoz', correo)
       const vieja = lista.find((c) => c.correo === correo)
       if (vieja) await borrarPerfil(vieja.id)
       lista = [...lista.filter((c) => c !== vieja), { id, correo }]
@@ -334,18 +332,19 @@ export function cuentasFlow(carpeta: string) {
     lista: (): CuentaFlow[] =>
       lista.map((c) => ({ correo: c.correo, deLaVoz: false, enEdge: edge(c.id).enEdge, abrir: edge(c.id).abrir })),
     agregando: () => agregando,
+    /** Por qué no se agregó la última. */
     error: () => error,
     /** Empieza a agregar una cuenta; acaba cuando cierras la ventana. */
     agregar(deLaVoz: string | null, alAgregar: (correo: string) => void) {
       if (agregando) return
       if (lista.length + 1 >= MAX_CUENTAS) {
-        error = `Ya tienes ${MAX_CUENTAS} cuentas en Flow, contando la de la voz: quita una para agregar otra.`
+        error = frase('maximoDeCuentas', MAX_CUENTAS)
         return
       }
       agregando = true
       error = undefined
       void agregar(deLaVoz, alAgregar)
-        .catch((x) => void (error = primeraLinea(x)))
+        .catch((x) => void (error = fraseDe(x)))
         .finally(() => void (agregando = false))
     },
     /** Quita la cuenta y borra su perfil (su sesión). Quien llama ya comprobó que no está generando. */
