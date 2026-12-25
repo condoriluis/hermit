@@ -11,7 +11,7 @@
 .radar-chip button:hover { color: var(--text); background: var(--panel-2); }
 .radar-chip .ico { width: 10px; height: 10px; }
 /* Debajo de las fichas: las que no respondieron, para quitarlas de una vez, y volver a las de siempre. */
-.radar-pie { display: flex; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.radar-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 .radar-pie .estado { max-width: none; font-size: var(--texto-12); }
 .radar-pie .boton { padding: 3px 10px; font-size: var(--texto-12); }
 

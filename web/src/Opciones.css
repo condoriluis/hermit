@@ -118,6 +118,8 @@
 .estado { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; color: var(--text); font-size: var(--texto-13); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .estado::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .estado.falta { color: var(--warn); }
+/* Lo que le falta a una herramienta es una frase: si no cabe en su renglón, sigue en otro. */
+.fila > .estado.falta { white-space: normal; }
 .estado.falta::before { background: var(--warn); }
 .estado.moviendo { color: var(--accent); }
 .estado.moviendo::before { background: var(--accent); animation: pulse 1.2s steps(5) infinite; }
