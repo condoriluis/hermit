@@ -64,6 +64,7 @@
 /* ---- la fecha y el lugar ----------------------------------------------------- */
 .his-rotulo { display: flex; flex-direction: column; align-items: inherit; gap: 10px; }
 .his-rotulo-bloque { gap: 0; }
+.his-rotulo-bloque > * { box-sizing: content-box; }
 .his-rotulo-bloque .his-fecha { background: var(--his-acento); color: var(--his-sobre); padding: 10px 26px 8px; }
 .his-rotulo-bloque .his-sitio { background: var(--his-fondo); color: var(--his-letra); padding: 12px 26px; }
 .his-rotulo-regla { border-left: 10px solid var(--his-acento); padding: 4px 0 4px 30px; color: #fff; text-shadow: 0 3px 22px rgba(0, 0, 0, 0.75); }
@@ -119,8 +120,9 @@
 .his-parrafo { line-height: 1.4; }
 .his-pie-doc { margin-top: 28px; opacity: 0.6; }
 .his-marca { background: linear-gradient(color-mix(in srgb, var(--his-acento) 46%, transparent), color-mix(in srgb, var(--his-acento) 46%, transparent)) no-repeat 0 50% / 0% 100%; box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 0 0.08em; margin: 0 -0.08em; }
-.his-original { position: absolute; background: #fff; box-shadow: 0 34px 80px rgba(0, 0, 0, 0.45); }
-.his-original > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.his-original { position: absolute; overflow: hidden; background: #fff; box-shadow: 0 34px 80px rgba(0, 0, 0, 0.45); }
+.his-pagina { position: absolute; left: 0; width: 100%; }
+.his-pagina > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .his-sobre-original { background: none; box-shadow: none; }
 .his-sobre-original i { position: absolute; background: var(--his-acento); opacity: 0.5; mix-blend-mode: multiply; }
 .his-cita-original { color: var(--his-letra); }

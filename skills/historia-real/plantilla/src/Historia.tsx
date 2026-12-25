@@ -112,6 +112,8 @@ function pieza(nombre: string) {
 /** Los cuadros que se montan juntos, y los que se adelantan y se quedan a cada lado (lo que tarda en cargar una foto). */
 const BLOQUE = 300;
 const MARGEN = 45;
+/** Lo que se le deja a Chrome para pintar una capa nueva antes de la captura. */
+const PINTA_MS = 100;
 
 /** Las capas que se ven en el tramo `bloque`, con su margen. */
 const deCerca = <C extends { f0: number; f1: number }>(capas: C[], bloque: number) =>
@@ -169,6 +171,7 @@ export const Historia: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   const { fps } = useVideoConfig();
   const raiz = useRef<HTMLDivElement>(null);
   const linea = useRef<gsap.core.Timeline | null>(null);
+  const montado = useRef<Clip[]>([]);
   const [fuentes] = useState(() => delayRender("Las fuentes del estilo y la edición a mano"));
   // La edición a mano (`public/edicion.json`, V8) con las capas que salen de ella; hasta leerla, nada se monta.
   const [vista, setVista] = useState<{
@@ -219,19 +222,32 @@ export const Historia: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
     raiz.current!.style.setProperty("--his-gx", `${((paso * 37) % 110) - 55}px`);
     raiz.current!.style.setProperty("--his-gy", `${((paso * 53) % 110) - 55}px`);
     const pendientes: HTMLImageElement[] = [];
+    // Todo lo recién montado cuenta como nuevo, también lo que ya se veía.
+    let nuevas = montado.current !== clips;
+    montado.current = clips;
     for (const el of raiz.current!.querySelectorAll<HTMLElement>(":scope > [data-f0]")) {
       const dentro = frame >= Number(el.dataset.f0) && frame < Number(el.dataset.f1);
+      if (dentro && el.style.display === "none") nuevas = true;
       el.style.display = dentro ? "" : "none";
       if (dentro) for (const img of el.querySelectorAll("img")) if (!img.complete) pendientes.push(img);
     }
-    if (!pendientes.length) return;
+    if (!nuevas && !pendientes.length) return;
     const espera = delayRender("Las imágenes del cuadro");
     const cargada = (img: HTMLImageElement) =>
       new Promise((listo) => {
         img.addEventListener("load", listo, { once: true });
         img.addEventListener("error", listo, { once: true });
       });
-    void Promise.all(pendientes.map(cargada)).then(() => continueRender(espera));
+    // Con una capa recién puesta, Chrome puede dar la captura con parte del cuadro aún sin pintar: con la máquina ocupada
+    // salía en blanco 1 de cada 5. Se cuenta desde que empieza a dibujarla; si una pestaña no dibuja, no se queda esperando.
+    const pintado = () =>
+      new Promise((listo) => {
+        requestAnimationFrame(() => setTimeout(listo, PINTA_MS));
+        setTimeout(listo, 1000);
+      });
+    void Promise.all(pendientes.map(cargada))
+      .then(pintado)
+      .then(() => continueRender(espera));
   }, [frame, fps, vista, clips, videos]);
 
   // La entrada elegida a mano para la escena que toca (`public/edicion.json`): el desenfoque, el destello o el
