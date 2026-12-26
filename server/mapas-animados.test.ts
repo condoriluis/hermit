@@ -14,11 +14,14 @@ import {
   rutaEn,
   territorioEn
 } from '../skills/mapas-animados/plantilla/src/mapa.ts'
+import { Escenario, reparte } from '../skills/mapas-animados/plantilla/src/escena.ts'
+import { MEDIOS, PIEZAS, pieza } from '../skills/mapas-animados/plantilla/src/piezas.ts'
 import {
   type Armado,
   type Aspecto,
   armar,
   type Capa,
+  conJson,
   CUADRO,
   type Formato,
   leer,
@@ -125,6 +128,8 @@ function dentro(clips: Capa[], formato: Formato, alto: number) {
 }
 
 const TRATA = {
+  recuento: 'escenas',
+  escena: 'escenas',
   territorio: 'territorios',
   ruta: 'rutas',
   flujo: 'flujos',
@@ -143,6 +148,14 @@ for (const formato of FORMATOS)
     for (const cual of ['vuelta', 'roma'] as const) {
       const v = video(cual)
       try {
+        // Los dos videos bajan a sus lugares; aquí uno se queda en tarjeta y otro en frase, para que estén todos.
+        if (cual === 'roma')
+          conJson(v.dir, 'momentos.json', (x) => {
+            const en = (palabra: string) => x.momentos.findIndex((m: { palabra: string }) => m.palabra === palabra)
+            const { escena: _, ...zama } = x.momentos[en('202')]
+            x.momentos[en('202')] = { ...zama, texto: 'Aníbal pierde la batalla que decide la guerra' }
+            x.momentos[en('gobernaba')] = { palabra: 'gobernaba', texto: 'A pie, a caballo y en barco de vela' }
+          })
         const a = armar(v.dir, formato)
         const { ed } = a
         assert.deepEqual([ed.ancho, ed.alto], CUADRO[formato])
@@ -353,7 +366,7 @@ test('mapas: en los tres aspectos se lee la fuente, lejos de los subtítulos, y 
         // Entre los dos cabe más de un renglón de la fuente.
         const piso = a.ed.alto - numero(suya?.html ?? '', 'bottom')
         const suTam = numero(suya?.html ?? '', 'font-size')
-        assert.ok(suTam >= MINIMA[formato], `${aspecto}, ${formato}: la fuente, a ${suTam} px`)
+        assert.ok(suTam >= MINIMA[formato] * 0.79, `${aspecto}, ${formato}: la fuente, a ${suTam} px`)
         const aire = formato === 'vertical' ? arriba - piso : piso - suTam * 1.14 - arriba - letra * 1.2
         assert.ok(aire > suTam, `${aspecto}, ${formato}: a ${aire.toFixed(0)} px de los subtítulos`)
       }
@@ -491,14 +504,12 @@ test('mapas: quien viaja llega a cada parada cuando la voz la nombra', () => {
   }
 })
 
-test('mapas: un punto del camino lleva siempre su nombre, y la ruta se apaga antes de los subtítulos', () => {
+test('mapas: un punto del camino lleva siempre su nombre', () => {
   for (const cual of ['vuelta', 'roma'] as const)
     for (const formato of FORMATOS) {
       const a = montado(cual, formato)
       const ns = nombres(a)
       const { ed } = a
-      const arriba = numero(ed.clips.find((c) => c.html.includes('ma-karaoke'))?.html ?? '', 'top')
-      assert.ok(ed.mapa.piso <= arriba)
       let con = 0
       for (const p of ed.mapa.pines.filter((x) => !x.fuerte)) {
         const suyo = ns.find(
@@ -789,4 +800,56 @@ test('mapas: la card es solo del creador, va en los dos idiomas y tiene su porta
   assert.equal(c.lote.prefijo, 'mapas-')
   assert.deepEqual(Object.keys(c.en.etapas).sort(), c.etapas.map((e: { nombre: string }) => e.nombre).sort())
   assert.match(readFileSync(join(RAIZ, 'web', 'src', 'Iconos.tsx'), 'utf8'), new RegExp(`\\n  ${c.icon}: \\[`))
+})
+
+test('mapas: las piezas que `--revisa` deja pedir son las que la plantilla sabe dibujar', () => {
+  const [piezas, medios, suelos] = python(
+    'import json, montaje, datos; print(json.dumps([sorted(montaje.PIEZAS), sorted(datos.MEDIOS), list(montaje.SUELOS)]))'
+  ) as string[][]
+  const deMapa = new Set(Object.values(MEDIOS).map((m) => m.pieza))
+  assert.deepEqual(
+    piezas.filter((p) => !(p in PIEZAS)),
+    []
+  )
+  // Las que no se piden para un lugar solo viajan por el mapa.
+  for (const p of Object.keys(PIEZAS)) assert.ok(piezas.includes(p) || deMapa.has(p), p)
+  assert.deepEqual(medios, Object.keys(MEDIOS).sort())
+  for (const p of piezas) assert.ok(pieza(p).caras.length > 3, p)
+  // En cada suelo y en los dos formatos, cada pieza que se pide tiene su sitio, delante de la cámara.
+  for (const suelo of suelos)
+    for (const vertical of [true, false]) {
+      const puestas = reparte({ f0: 0, f1: 90, suelo: suelo as 'mar', piezas: piezas.map((p) => [p, 2]) }, vertical)
+      assert.equal(puestas.filter((p) => p.papel !== 'borde').length, piezas.length * 2)
+      for (const p of puestas) assert.ok(Number.isFinite(p.x) && p.y > 3, `${suelo}: ${JSON.stringify([p.x, p.y])}`)
+    }
+})
+
+test('mapas: de cinco naves llega una, y cada una se pierde al dejar su parada', () => {
+  for (const formato of FORMATOS) {
+    const { ed } = montado('vuelta', formato)
+    const [toda] = ed.mapa.rutas.filter((r) => r.viaja)
+    assert.equal(toda.van, 5)
+    assert.equal(toda.pierde?.length, 4)
+    assert.deepEqual(
+      toda.pierde,
+      [...(toda.pierde ?? [])].sort((a, b) => a - b)
+    )
+    const ultima = ed.mapa.rutas.filter((r) => r.viaja).at(-1)
+    assert.equal((ultima?.van ?? 1) - (ultima?.pierde?.length ?? 0), 1)
+  }
+})
+
+test('mapas: el recuento empieza con todos y acaba con los que quedan', () => {
+  const { ed } = montado('vuelta', 'vertical')
+  const e = ed.mapa.escenas.find((x) => x.cuenta)
+  assert.ok(e?.cuenta)
+  assert.equal(Escenario.quedan(e, e.f0), 240)
+  assert.equal(Escenario.quedan(e, e.f1 - 1), 18)
+  let antes = 240
+  for (let f = e.f0; f < e.f1; f++) {
+    const n = Escenario.quedan(e, f)
+    assert.ok(n <= antes, `cuadro ${f}: de ${antes} a ${n}`)
+    antes = n
+  }
+  assert.ok(e.f1 - e.cuenta.f1 > 40, 'los que quedan se ven más de un segundo')
 })

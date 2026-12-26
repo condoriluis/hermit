@@ -37,10 +37,12 @@ FIJOS = {
            "mas": "and {n} more", "inventado": "Sample data", "disputa": "disputed", "rayado": "Hatched: disputed area", "escala": "Width to scale", "real": "{este} at its true size over {sobre}", "era": ["BC", "AD"]},
 }
 # Lo que se inclina el mapa en reposo, por aspecto: el cartel es papel recortado y se ve casi de frente.
-REPOSO = {"atlas": 0.3, "noche": 0.5, "cartel": 0.14}
+REPOSO = {"atlas": 0.46, "noche": 0.56, "cartel": 0.24}
 # Lo más cerca que se mira: con menos de 14 grados de ancho las costas ya se ven a pedazos.
 TOPE = {True: 76.0, False: 118.0}
 SUELO = {True: 3.4, False: 5.4}
+# Lo cerca que se abre el video cuando empieza con un viaje, en píxeles por grado.
+CERCA = {True: 34.0, False: 46.0}
 LEE = 24  # los cuadros que pide leer un tramo de fechas
 # Lo más que corre el mapa detrás de quien viaja, en anchos de pantalla por segundo: con más, marea.
 CORRE = 0.46
@@ -80,7 +82,7 @@ class _Director:
         self.formas = G.Formas()
         self.doc = {"clips": [], "videos": []}
         self.golpes: list = [(0.0, "impact_1", 0.07)]
-        self.pinta: dict = {k: [] for k in ("territorios", "rutas", "flujos", "frentes", "comparaciones", "pines", "relojes", "velos", "techos", "hoy", "guias")}
+        self.pinta: dict = {k: [] for k in ("territorios", "rutas", "flujos", "frentes", "comparaciones", "pines", "relojes", "velos", "hoy", "guias", "escenas")}
         self.rotulos: list[dict] = []
         self.fijas: list[tuple[int, int, tuple]] = []
         # Por dónde va quien viaja en cada ruta: un nombre no se pone en su camino.
@@ -139,7 +141,7 @@ class _Director:
         izq = hueco[0] if x is None and len(hueco) == 4 else x or 0
         donde = f"top:{round(y)}px" if y is not None else f"bottom:{round(self.alto - piso)}px"
         # Con placa detrás (el título, la nota), la caja mide lo que su texto.
-        largo = "max-width" if cls in ("ma-titulo", "ma-nota") else "width"
+        largo = "max-width" if cls in ("ma-titulo", "ma-nota", "ma-fuente") else "width"
         html = (f'<div class="{cls}"{f" data-entra={chr(34)}{entra}{chr(34)}" if entra else ""} style="left:{round(izq)}px;{largo}:{ancho}px;{donde};'
                 f'font-size:{t}px"{d.caja(ancho, tam, letras.EM[fuente], renglones)}>{esc(texto)}</div>')
         return html, alto, max((letras.mide(x_, t, fuente) for x_ in r), default=0)
@@ -276,13 +278,13 @@ class _Director:
     def en(self, id_: str, cerca: float | None = None) -> tuple:
         return plano.punto(*self.mapa["lugares"][id_]["p"], cerca=cerca)
 
-    def encuadra(self, ps: list, caja: tuple, aire: float = 0.0) -> tuple:
+    def encuadra(self, ps: list, caja: tuple, aire: float = 0.0, tope: float = 1.0) -> tuple:
         """La cámara de un momento. De muy lejos no se inclina: arriba se vería el mundo dos veces."""
         t = REPOSO[self.nombre]
         self.sur = min(self.sur, *(plano.latitud(max(p[1], -300)) for p in ps))
-        cam = plano.encuadra(ps, caja, self.ancho, self.alto, 0.0, TOPE[self.v], SUELO[self.v])
+        cam = plano.encuadra(ps, caja, self.ancho, self.alto, 0.0, TOPE[self.v] * tope, SUELO[self.v])
         t *= min(1.0, max(0.0, (cam[2] / SUELO[self.v] - 1.15) / 1.2))
-        cam = plano.encuadra(ps, caja, self.ancho, self.alto, t, TOPE[self.v], SUELO[self.v]) if t else cam
+        cam = plano.encuadra(ps, caja, self.ancho, self.alto, t, TOPE[self.v] * tope, SUELO[self.v]) if t else cam
         return cam
 
     def clavada(self, p: tuple, pin: tuple, s: float) -> tuple:
@@ -470,7 +472,7 @@ class _Director:
             cortes.append(plano.largos(ps)[-1])
         ls = plano.largos(ps)
         ua, ub = cortes[g["a"]], cortes[g["b"]]
-        n0 = a + min(30, (b - a) // 5) if k else 14
+        n0 = a + min(30, (b - a) // 5) if k else 44  # al abrir, primero se ve quién sale
         if k:
             # Se sale cuando la cámara ya casi llegó: una salida que nadie ve deja al viajero entrando a medio camino.
             sale = self.encuadra([self._punto(ps, ls, ua + (ub - ua) * i / 60) for i in range(16)], caja)
@@ -492,7 +494,7 @@ class _Director:
                 f += espera
                 marcas.append({"f": f, "u": u})
             salidas.append(f if i < len(pesos) - 1 else b)
-        self.pinta["rutas"].append({"f0": a, "f1": b, "ps": [round(v, 4) for p in ps for v in p], "marcas": marcas, "medio": r["medio"], "color": 0, "viaja": True})
+        self.pinta["rutas"].append({"f0": a, "f1": b, "ps": [round(v, 4) for p in ps for v in p], "marcas": marcas, "medio": r["medio"], "color": 0, "viaja": True, **self.convoy(r, g, salidas, b)})
         en_u = lambda u: self._punto(ps, ls, u)
 
         def u_en(f: float) -> float:
@@ -529,10 +531,10 @@ class _Director:
             # Una vuelta al mundo no tiene centro: se ve entera desde el lado donde están sus paradas.
             xs = sorted({round(en_u(cortes[g["a"] + i])[0] % 360, 2) for i in range(len(paradas))})
             hueco, desde = max(((xs[(i + 1) % len(xs)] - x) % 360 or 360, xs[(i + 1) % len(xs)]) for i, x in enumerate(xs))
-            todo = (desde + (360 - hueco) / 2, *todo[1:])
+            todo = (desde + (360 - hueco) / 2, todo[1] + (70 if self.v else 20) / todo[2], *todo[2:])
         # La cámara sigue a quien viaja, a la distancia en que se ve lo que acaba de pasar y lo que viene, sin que el mapa corra.
         lejos = max(todo[2], CORRE * self.ancho * (fin - n0) / FPS / max(ub - ua, 1e-6))
-        ventana = max(24, round((fin - n0) / (2.8 * len(mios))))
+        ventana = max(24, round((fin - n0) / (6 * len(mios))))
         cerca = []
         for f in range(n0, fin + 1, 4):
             trozo = [en_u(u_en(f + (j - 3) / 5 * ventana)) for j in range(9)]
@@ -544,6 +546,11 @@ class _Director:
         largo, abre = plano.vuelo(sigue[-1][1], todo, self.ancho)
         # Si no queda tiempo de abrirse entera sin correr, se abre hasta donde da.
         hasta = min(1.0, (b - fin) / max(1.0, largo * C.MAS_LEJOS * FPS * 0.85))
+        # El mundo entero, solo para lo que le da la vuelta; lo demás se queda en su zona, con lo recorrido asomando.
+        vuelta = max(p[0] for p in camino) - min(p[0] for p in camino) > 300
+        hasta = hasta if vuelta else min(hasta, 0.4)
+        # El video abre junto a quien viaja, y de ahí se aleja: lo primero que se ve es grande.
+        junto = CERCA[self.v] if not k else 0.0
 
         def meta(f: float):
             if f >= fin:
@@ -552,8 +559,22 @@ class _Director:
             j = min(len(sigue) - 2, max(0, int((f - n0) / 4)))
             (fa, x), (fb, y) = sigue[j], sigue[j + 1]
             q = min(1.0, max(0.0, (f - fa) / (fb - fa)))
-            return tuple(u + (v - u) * q for u, v in zip(x, y))
+            c = tuple(u + (v - u) * q for u, v in zip(x, y))
+            if junto > c[2] and (q := C.calma((f - 2) / 56)) < 1:
+                c = plano.vuelo((*en_u(ua), junto, REPOSO[self.nombre]), c, self.ancho)[1](q)
+            return c
         return {"meta": self.sin_perder(meta, lambda f: en_u(u_en(f)), caja, 0.24 if abs(en_u(ub)[0] - en_u(ua)[0]) > 300 else 0.06)}
+
+    def convoy(self, r: dict, g: dict, salidas: list[int], b: int) -> dict:
+        """Cuántos salen y en qué cuadro se pierde cada uno: al dejar la parada desde la que ya no siguen."""
+        ps = r["paradas"][g["a"]:g["b"] + 1]
+        van = ps[0]["quedan"] if g["a"] else r["van"]
+        pierde, va = [], van
+        for i, p in enumerate(ps[:-1]):
+            n = va - p["quedan"]
+            pierde += [min(b - 20, salidas[i] + 14 + 16 * j) for j in range(n)]
+            va = p["quedan"]
+        return {"van": van, "pierde": pierde} if van > 1 else {}
 
     def con_la_voz(self, paradas: list[dict], pesos: list[float], a: int, b: int, n0: int, fin: int) -> tuple[list[int], int]:
         """En qué cuadro se llega a cada parada, y cuándo acaba el viaje. A la que la voz nombra se llega cuando la nombra, sin
@@ -665,6 +686,10 @@ class _Director:
             return (x1 - x0) * (p[1] - y0) - (y1 - y0) * (p[0] - x0)
         if lado(bandos[0]) * lado(bandos[1]) > 0:
             self.fallos.append(f"frentes.{fr['id']}: los dos `en` caen del mismo lado del frente")
+        # Los nombres, en su lado pero cerca de la línea: la cámara se queda con el frente y no con el país.
+        for j, p in enumerate(bandos):
+            q = min((p1 for l in ls for p1 in l), key=lambda p1: math.dist(p1, p))
+            bandos[j] = (q[0] + (p[0] - q[0]) * 0.36, q[1] + (p[1] - q[1]) * 0.36)
         marcas = [{"f": n0, "i": 0}]
         n = len(ls) - 1
         for i in range(1, n + 1):
@@ -672,7 +697,7 @@ class _Director:
             antes = marcas[-1]["f"]
             marcas += [{"f": round(antes + (f1 - antes) * 0.4), "i": i - 1}, {"f": f1, "i": i}]
             self.golpes.append((marcas[-2]["f"] / FPS, "subtone_1", 0.08))
-        self.pinta["frentes"].append({"f0": a, "f1": b, "lineas": [[round(v, 4) for p in l for v in p] for l in ls], "marcas": marcas, "lado": 1 if lado(bandos[0]) > 0 else -1})
+        self.pinta["frentes"].append({"f0": a, "f1": b, "lineas": [[round(v, 4) for p in l for v in p] for l in ls], "marcas": marcas, "lado": 1 if lado(bandos[0]) > 0 else -1, "muro": fr["muro"]})
         for i, (x, p) in enumerate(zip(fr["bandos"], bandos)):
             self.rotulo(n0, b, x["nombre"], p, "territorio", pesa=3, puesto=not k, color=i)
         for x in fr["batallas"]:
@@ -680,10 +705,12 @@ class _Director:
         # Se llega a cada línea en una marca y se sale de ella en la que sigue.
         self.reloj_fechas(a, b, [(marcas[2 * i]["f"] if i else a, marcas[2 * i + 1]["f"] if i < n else b, l["fecha"]) for i, l in enumerate(lineas)])
         batallas = [self.en(x, ref) for x in fr["batallas"]]
-        return {"meta": C.quieta(self.encuadra([*(p for l in ls for p in l), *bandos, *batallas, *self.extra], caja), a, b)}
+        return {"meta": C.quieta(self.encuadra([*(p for l in ls for p in l), *bandos, *batallas, *self.extra], caja, tope=2.0 if fr["muro"] else 1.0), a, b)}
 
     def lugar(self, k: int, mo: dict, a: int, b: int, caja: tuple, foto: str | None) -> dict:
         l = mo["g"]["lugar"]
+        if "escena" in mo["g"]:
+            return self.escena(k, mo, a, b, self.en(l["id"]))
         c = self.m.tarjeta(bool(mo.get("foto")))
         p = self.en(l["id"])
         s = TOPE[self.v] * (0.42 if self.v else 0.4)
@@ -715,6 +742,34 @@ class _Director:
         self.guia(n0 + 4, b, p, caja_t, c["pin"])
         self.golpes.append((n0 / FPS, "click_1", 0.1))
         return {"meta": C.quieta(cam, a, b)}
+
+    def escena(self, k: int, mo: dict, a: int, b: int, p: tuple) -> dict:
+        """El lugar por dentro: la cámara baja hasta él. De texto, solo cómo se llama y cuándo."""
+        g = mo["g"]
+        e = {"f0": a, "f1": b, "suelo": g["escena"]["suelo"], "piezas": g["escena"]["piezas"]}
+        if "recuento" in g:
+            r = g["recuento"]
+            # Se van cuando la voz ya dijo cuántos eran, y quedan los que quedan cuando dice cuántos.
+            f0 = max(a + 24, (self.oye_cifra(r["de"], a, b) or a) + 10)
+            f1 = max(f0 + 30, min(b - 45, max(f0 + 54, (self.oye_cifra(r["quedan"], f0, b) or round(a + (b - a) * 0.6)) + 12)))
+            e |= {"suelo": "recuento", "cuenta": {"de": r["de"], "a": r["quedan"], "f0": f0, "f1": f1}, "que": str(r["que"]).strip()}
+            self.golpes += [(f0 / FPS, "swish_1", 0.1), (f1 / FPS, "subtone_1", 0.16)]
+        else:
+            x, w = self.m.titulo[:2]
+            nombre, h, ancho = self.bloque(g["lugar"]["nombre"], "ma-lugar", (x, w, 104 if self.v else 96, 2), "titulo", y=self.m.y_titulo, entra="sube 6 14" if a else "", minima=0.6)
+            self.capa(a, b, nombre, "titular", 30)
+            alto = h
+            cuando = " · ".join(filter(None, [mo.get("cuando"), self.fijos["disputa"] if g["lugar"]["disputa"] else ""]))
+            if cuando:
+                html, h2, _ = self.bloque(cuando, "ma-cuando", (x, w, 48 if self.v else 44, 1), "texto", y=self.m.y_titulo + h + 10, entra="sube 12 14" if a else "", minima=0.8)
+                self.capa(a, b, html, "texto", 30)
+                alto += h2 + 10
+            self.fijas.append((a, b, (x - 20, self.m.y_titulo - 12, ancho + 40, alto + 24)))
+            self.golpes.append((a / FPS, "impact_1", 0.08))
+        self.pinta["escenas"].append(e)
+        self.sur = min(self.sur, plano.latitud(p[1]))
+        # El mapa sigue debajo, ya encima del lugar: al salir de la escena se sube desde ahí.
+        return {"meta": lambda f: (p[0], p[1], TOPE[self.v] * 1.5, 0.0)}
 
     def guia(self, f0: int, f1: int, p: tuple, c: tuple, pin: tuple) -> None:
         """La línea del lugar a su tarjeta."""
@@ -911,12 +966,16 @@ class _Director:
             tiene_reloj = "desde" in g or tipo == "frente" or tipo == "ruta" and any(p["fecha"] for p in g["ruta"]["paradas"][g["a"]:g["b"] + 1]) or tipo == "flujo" and isinstance(g["flujo"]["fecha"], int)
             caja = self.m.foco(tiene_reloj, con_titulo[k])
             self.extra = [plano.punto(*p) for p in g["vista"]]
-            self.con(k, mo, a, b)
+            if "escena" not in g:
+                self.con(k, mo, a, b)
             self.antes = metas[-1]["meta"](a) if metas else None
             if tipo in ("territorio", "ruta", "flujo", "frente", "comparacion"):
                 meta = getattr(self, tipo)(k, mo, a, b, caja)
             elif tipo == "lugar":
                 meta = self.lugar(k, mo, a, b, caja, fotos.get(k))
+            elif tipo == "recuento":
+                antes = metas[-1]["meta"](a) if metas else (0, 20, 0, 0)
+                meta = self.escena(k, mo, a, b, antes[:2])
             elif tipo == "foto":
                 meta = self.lamina(k, mo, a, b, fotos.get(k))
             elif tipo == "lugares":
@@ -1009,10 +1068,6 @@ class _Director:
             q = self.m.reloj
             w = max(q["pista"][2], r.pop("ancho", 0))
             self.fijas.append((r["f0"], r["f1"], (q["x"] - w if q["derecha"] else q["x"], q["y"] - q["tam"], w, q["pista"][1] - q["y"] + q["tam"] + 26)))
-        # Hasta dónde baja el velo de arriba en cada momento: lo que ocupan su título y su año.
-        for a, b in self.tramos:
-            pie = max((c[1] + c[3] for f0, f1, c in self.fijas if f0 <= a < f1 and c[1] < self.m.y_titulo + 330 and c[3] < 330), default=0)
-            self.pinta["techos"].append({"f": a, "y": round(pie)})
         # Un nombre entra cuando la cámara ya llegó: en pleno vuelo no se lee y se cruza con los demás.
         for r in self.rotulos:
             k = max(i for i, (a, _) in enumerate(self.tramos) if a <= r["f0"])
@@ -1033,12 +1088,12 @@ class _Director:
         titulo = titulo_portada(self.l["doc"]["portada_titulo"])
         edicion = {"titulo": titulo, "fps": FPS, "ancho": self.ancho, "alto": self.alto, "duracion": self.fin,
                    "css": (SKILL / "assets" / "tokens.css").read_text(encoding="utf-8"), "clips": self.doc["clips"], "videos": [], "escenas": escenas, "audio": None,
-                   "aspecto": self.nombre, "idioma": self.idioma, "mapa": {**self.pinta, "reloj": self.m.reloj, "era": self.fijos["era"], "piso": self.m.piso_mapa}, "portada": self.portada(titulo, cams)}
+                   "aspecto": self.nombre, "idioma": self.idioma, "mapa": {**self.pinta, "reloj": self.m.reloj, "era": self.fijos["era"]}, "portada": self.portada(titulo, cams)}
         return Hecho(edicion, geometria, sorted(self.golpes), self.fallos)
 
     def portada(self, titulo: str, cams: list) -> dict:
         """La portada: el mapa del momento que mejor cuenta el video (un territorio, una ruta…), encuadrado bajo el título."""
-        orden = ("territorio", "frente", "ruta", "flujo", "comparacion", "lugares", "lugar")
+        orden = ("ruta", "territorio", "frente", "flujo", "comparacion", "lugares", "lugar")
         k = min(range(len(self.mos)), key=lambda i: (orden.index(self.mos[i]["tipo"]) if self.mos[i]["tipo"] in orden else 99, i > 0, -(self.tramos[i][1] - self.tramos[i][0])))
         a, b = self.tramos[k]
         f = max(a, b - 8)

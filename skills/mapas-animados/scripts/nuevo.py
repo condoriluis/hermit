@@ -35,10 +35,13 @@ from espacio import enlazar_modulos  # noqa: E402
 
 
 def piezas(destino: Path) -> None:
-    """tokens.css y las fuentes del estilo, en `public/assets/mapas/`: hacer.py las pone al día en cada corrida."""
+    """tokens.css, el relieve y las fuentes del estilo, en `public/assets/mapas/`: hacer.py las pone al día en cada corrida."""
     casa = destino / "public" / "assets" / "mapas"
     (casa / "fonts").mkdir(parents=True, exist_ok=True)
     shutil.copy2(SKILL / "assets" / "tokens.css", casa)
+    for archivo in ("relieve.webp", "tinte.webp"):
+        if not (casa / archivo).exists():
+            shutil.copy2(SKILL / "assets" / "relieve" / archivo, casa)
     for archivo in letras.ARCHIVO.values():
         if not (casa / "fonts" / archivo).exists():
             shutil.copy2(letras.FUENTES / archivo, casa / "fonts")
