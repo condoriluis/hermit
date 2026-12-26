@@ -1,6 +1,8 @@
 // Lo 2D del video (las tarjetas de momentos.json, clavadas sobre sus cosas, y el cierre de la marca) y las poses del
 // personaje, atadas a las palabras de la voz. Lo arma el director (src/director): no se escribe a mano.
 import React from "react";
+import { ASPECTO } from "../aspecto";
+import { CierreAspecto } from "../director/TarjetaAspecto";
 import { CANAL, POSES, TEMAS } from "../director/guion";
 import { Tarjetas } from "../director/Escena";
 import type { Tramo } from "../piezas/Personaje";
@@ -10,7 +12,7 @@ import { Canal, PantallaCanal } from "./comun";
 const Capa: React.FC = () => (
   <>
     <Tarjetas />
-    {CANAL ? <Canal pero={CANAL.pero} unete={CANAL.unete} enlace={CANAL.enlace} /> : null}
+    {CANAL && ASPECTO ? <CierreAspecto {...CANAL} /> : CANAL ? <Canal pero={CANAL.pero} unete={CANAL.unete} enlace={CANAL.enlace} /> : null}
   </>
 );
 

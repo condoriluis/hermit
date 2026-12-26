@@ -5,10 +5,12 @@
 import React, { useLayoutEffect, useRef } from "react";
 import { Audio, Freeze, Img, Sequence, interpolate, spring, staticFile, useCurrentFrame } from "remotion";
 import * as THREE from "three";
+import { ASPECTO } from "../aspecto";
 import { temaEn } from "../capitulos";
+import { useCapas } from "../edicion-viva";
 import { Boton } from "../escenas/comun";
 import { cifraDe, type CifraLeida } from "../idioma";
-import { vistaEn } from "../mundo/camara";
+import { proyectar, useCamara, vistaEn } from "../mundo/camara";
 import { EnMundo } from "../mundo/EnMundo";
 import { encuadra } from "../mundo/encuadra";
 import { EnEscena } from "../modelos/comun";
@@ -18,10 +20,13 @@ import { esIcono, Glifo, Icono, type NombreIcono } from "../piezas/iconos";
 import { Post } from "../piezas/reddit";
 import { Cifra, Prueba } from "../piezas/tarjetas";
 import { useColores } from "../piezas/ui";
-import { FPS, LETRA, PALETA, SIGNIFICA } from "../tema";
+import { ANCHO, FPS, HORIZONTAL, LETRA, PALETA, SIGNIFICA, ZONA } from "../tema";
 import { corre, en } from "../tiempo";
-import { ANCHO_TARJETA, alzaDe, conTarjeta, enTramos, GUION, PASOS, saleTarjeta, SONIDOS, tamDe, tarjetaEn, tamCifra, tamImagen, tamVersus, PLANOS, TOMAS, TRAMOS_FOTO, tramosDe, VISITAS, type Paso, type Tarjeta, type Visita } from "./guion";
+import { ANCHO_TARJETA, alzaDe, CAPITULOS_V, LARGA_V, conTarjeta, enTramos, GUION, PASOS, saleTarjeta, SONIDOS, tamDe, tarjetaEn, tamCifra, tamImagen, tamVersus, PLANOS, TOMAS, TRAMOS_FOTO, tramosDe, VISITAS, type Paso, type Tarjeta, type Visita } from "./guion";
+import { medidaDe } from "./medidas";
 import { FRENTES, MODELOS, PIEZAS } from "./modelos";
+import { EFECTOS } from "./sonidos";
+import { Letrero, TarjetaAspecto } from "./TarjetaAspecto";
 
 /** Un color por su significado (`pierde`, `dinero`, `regla`, `protagonista`…) o en #rrggbb. */
 export const colorDe = (c?: string, otro: string = SIGNIFICA.protagonista) => (c ? (SIGNIFICA as Record<string, string>)[c] ?? c : otro);
@@ -276,7 +281,7 @@ const PasoCosa: React.FC<{ id: string }> = ({ id }) => {
       <Medida clave={id} alto={tamDe(c)}>
         {Modelo ? <Modelo {...c.props} /> : <Icono3D icono={kebab(c.icono!)} />}
       </Medida>
-      {visitas.map((v, j) => (
+      {visitas.map((v, j) => LARGA_V && (f < v.desde - 60 || f > (v.sale ?? v.hasta) + 60) ? null : (
         // Un modelo se queda de fondo hasta que vuelve a entrar en otro hueco; un ícono se va con su tramo.
         <EnSuHueco key={j} id={id} v={v} sale={v.sale ?? (c.modelo ? (visitas[j + 1]?.desde ?? 999999) : v.hasta)}>
           {dibuja}
@@ -287,13 +292,18 @@ const PasoCosa: React.FC<{ id: string }> = ({ id }) => {
 };
 
 /** Lo 3D del video: cada cosa en sus huecos de la fila. */
-export const Cosas3D: React.FC = () => (
-  <>
-    {Object.keys(VISITAS).map((id) => (
-      <PasoCosa key={id} id={id} />
-    ))}
-  </>
-);
+export const Cosas3D: React.FC = () => {
+  const f = useCurrentFrame();
+  // En la larga, solo lo que está cerca en el tiempo: con ocho zonas armadas a la vez, cada cuadro dibujaría lo que nadie ve.
+  const ids = Object.keys(VISITAS).filter((id) => !LARGA_V || VISITAS[id].some((v) => f >= v.desde - 60 && f <= (v.sale ?? v.hasta) + 60));
+  return (
+    <>
+      {ids.map((id) => (
+        <PasoCosa key={id} id={id} />
+      ))}
+    </>
+  );
+};
 
 // ——— Lo 2D ———
 
@@ -407,8 +417,62 @@ const d0De = (p: Paso) => {
   return distancias.get(p.i)!;
 };
 
+/** Lo que una tarjeta no pasa: los subtítulos (arriba en vertical, con dos renglones; abajo en horizontal) y los bordes del cuadro. */
+const LIMITE = { arriba: HORIZONTAL ? 64 : ZONA.escena.arriba + 36, abajo: HORIZONTAL ? ZONA.texto.centro - 76 : ZONA.escena.abajo, lado: 44 };
+
+/** Una tarjeta en su punto del mundo que nunca se mete bajo los subtítulos ni sale del cuadro, aunque la cámara se acerque. */
+const TarjetaEnMundo: React.FC<{ p: Paso; en: number; sale: number; children: React.ReactNode }> = ({ p, en: entra, sale, children }) => {
+  const { p: punto, origen } = tarjetaEn(p);
+  const { x, y, prof } = proyectar(useCamara(), punto);
+  const { w, h } = medidaDe(p.tarjeta!, p.tarjeta!.tipo === "imagen" ? tamImagen(p.tarjeta!) : { w: 0, h: 0 });
+  // Cerca del final de un acercamiento crece: hasta llenar el ancho, no más.
+  const d0 = Math.min(d0De(p), (prof * (ANCHO - 2 * LIMITE.lado)) / w);
+  const k = prof > 0.4 ? d0 / prof : 1;
+  const izquierda = x - origen[0] * w * k;
+  const dx = Math.max(0, LIMITE.lado - izquierda) - Math.max(0, izquierda + w * k - (ANCHO - LIMITE.lado));
+  const arriba = y - origen[1] * h * k;
+  // Si no cabe entre los dos, manda el de arriba.
+  const dy = Math.max(LIMITE.arriba - arriba, Math.min(0, LIMITE.abajo - (arriba + h * k)));
+  return (
+    <EnMundo p={punto} origen={origen} desplaza={[dx, dy]} d0={d0} en={entra} sale={sale}>
+      {children}
+    </EnMundo>
+  );
+};
+
+/** Las tarjetas y los letreros de un video con `aspecto`: en su material, con lo que el Editor les cambió. */
+const TarjetasAspecto: React.FC = () => {
+  const f = useCurrentFrame();
+  const capas = useCapas();
+  return (
+    <>
+      {CAPITULOS_V.map((c) => {
+        const capa = capas.get(`capitulo-${c.n}`);
+        // La cámara tarda en irse: el letrero se queda plantado hasta que sale del cuadro.
+        if (!c.p || !capa?.textos.titulo || f < capa.f0 || f >= capa.f1) return null;
+        const t = TOMAS.find((x) => x.n === `letrero${c.n}`)!;
+        return (
+          <EnMundo key={c.n} p={c.p} origen={[0.5, 1]} d0={encuadra(t).d}>
+            <Letrero n={c.n} desde={capa.f0} x={capa.textos.titulo} />
+          </EnMundo>
+        );
+      })}
+      {PASOS.filter(conTarjeta).map((p) => {
+        const capa = capas.get(`txt-${p.i + 1}`);
+        if (!capa || f < capa.f0 - 2 || f > capa.f1 + 8) return null;
+        return (
+          <TarjetaEnMundo key={p.i} p={p} en={capa.f0} sale={capa.f1}>
+            <TarjetaAspecto t={p.tarjeta!} p={p} desde={capa.f0} hasta={capa.f1} textos={capa.textos} />
+          </TarjetaEnMundo>
+        );
+      })}
+    </>
+  );
+};
+
 /** Las tarjetas de todos los pasos, cada una sobre su cosa, entrando en su palabra. */
-export const Tarjetas: React.FC = () => (
+export const Tarjetas: React.FC = () => (ASPECTO ? <TarjetasAspecto /> : <TarjetasDeSiempre />);
+const TarjetasDeSiempre: React.FC = () => (
   <>
     {PASOS.filter(conTarjeta).map((p) => {
       const { p: punto, origen } = tarjetaEn(p);
@@ -427,7 +491,16 @@ const ARCHIVO = { pop: "sfx/pop.wav", clic: "sfx/clic.wav", barrido: "sfx/barrid
 const VOLUMEN = { pop: 0.32, clic: 0.22, barrido: 0.16 };
 
 /** Debajo de la voz, bajitos: el golpe de lo que entra, el clic de cada tarjeta y el barrido de la cámara. */
-export const Sonidos: React.FC = () => (
+export const Sonidos: React.FC = () =>
+  ASPECTO ? (
+    <>
+      {EFECTOS.map((s, i) => (
+        <Sequence key={i} from={s.f} durationInFrames={90} layout="none">
+          <Audio src={staticFile(`sfx/${s.s}.wav`)} volume={s.volumen} />
+        </Sequence>
+      ))}
+    </>
+  ) : (
   <>
     {SONIDOS.map((s, i) => (
       <Sequence key={i} from={Math.max(0, s.f - (s.s === "barrido" ? 4 : 0))} durationInFrames={45} layout="none">
