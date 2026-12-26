@@ -22,7 +22,7 @@ import { Cifra, Prueba } from "../piezas/tarjetas";
 import { useColores } from "../piezas/ui";
 import { ANCHO, FPS, HORIZONTAL, LETRA, PALETA, SIGNIFICA, ZONA } from "../tema";
 import { corre, en } from "../tiempo";
-import { ANCHO_TARJETA, alzaDe, CAPITULOS_V, LARGA_V, conTarjeta, enTramos, GUION, PASOS, saleTarjeta, SONIDOS, tamDe, tarjetaEn, tamCifra, tamImagen, tamVersus, PLANOS, TOMAS, TRAMOS_FOTO, tramosDe, VISITAS, type Paso, type Tarjeta, type Visita } from "./guion";
+import { ANCHO_TARJETA, alzaDe, CAPITULOS_V, LARGA_V, conTarjeta, enTramos, GUION, PASOS, saleTarjeta, seVeLetrero, SONIDOS, tamDe, tarjetaEn, tamCifra, tamImagen, tamVersus, PLANOS, TOMAS, TRAMOS_FOTO, tramosDe, VISITAS, type Paso, type Tarjeta, type Visita } from "./guion";
 import { medidaDe } from "./medidas";
 import { FRENTES, MODELOS, PIEZAS } from "./modelos";
 import { EFECTOS } from "./sonidos";
@@ -454,11 +454,11 @@ const TarjetasAspecto: React.FC = () => {
     <>
       {CAPITULOS_V.map((c) => {
         const capa = capas.get(`capitulo-${c.n}`);
-        // La cámara tarda en irse: el letrero se queda plantado hasta que sale del cuadro.
+        // La cámara tarda en irse: el letrero se queda plantado y se desvanece al pasar a su lado.
         if (!c.p || !capa?.textos.titulo || f < capa.f0 || f >= capa.f1) return null;
         const t = TOMAS.find((x) => x.n === `letrero${c.n}`)!;
         return (
-          <EnMundo key={c.n} p={c.p} origen={[0.5, 1]} d0={encuadra(t).d}>
+          <EnMundo key={c.n} p={c.p} origen={[0.5, 1]} d0={encuadra(t).d} style={{ opacity: seVeLetrero(f, capa.f1) }}>
             <Letrero n={c.n} desde={capa.f0} x={capa.textos.titulo} />
           </EnMundo>
         );

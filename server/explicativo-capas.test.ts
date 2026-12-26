@@ -372,3 +372,16 @@ test('ninguna toma sostiene más de cinco segundos, por largo que sea su momento
     assert.deepEqual(largas, [], `${historia} ${formato}`)
   }
 })
+
+test('un letrero se desvanece al pasar a su lado: no desaparece de un cuadro al siguiente', () => {
+  const dir = proyecto('letreros', 'larga', { formato: 'horizontal' })
+  linea(dir)
+  const { letreros } = mirada(dir)
+  assert.equal(letreros.length, 7)
+  for (const se of letreros) {
+    assert.ok(se.at(-1)! < 0.2, `acaba viéndose ${se.at(-1)}`)
+    assert.ok(se.filter((x) => x === 1).length > 70, 'se lee poco')
+  }
+  const escena = readFileSync(join(SKILL, 'plantilla', 'src', 'director', 'Escena.tsx'), 'utf8')
+  assert.match(escena, /opacity: seVeLetrero\(f, capa\.f1\)/)
+})

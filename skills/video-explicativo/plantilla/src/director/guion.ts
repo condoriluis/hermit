@@ -498,6 +498,11 @@ const conCamara = (p: Paso, cosas: CosaToma[], k: number): { cosas: CosaToma[]; 
 /** Lo que mide un letrero de capítulo: su título, en la letra del video, y su tablón. */
 export const letreroDe = (titulo: string) => campo("titulo", titulo, { ancho: 700, max: 104, min: 60, em: LETRAS_DE.em, renglones: 3 });
 export const ANCHO_LETRERO = 800;
+/**
+ * Cuánto se ve un letrero que acaba en `f1`: se desvanece mientras la cámara pasa a su lado. En horizontal todavía llena
+ * media pantalla al acabar, y su poste desaparecía de un cuadro al siguiente.
+ */
+export const seVeLetrero = (f: number, f1: number) => Math.min(1, Math.max(0, (f1 - f) / 9));
 export const ALTO_LETRERO = 640;
 
 /** Lo que se sostiene una toma con su movimiento antes de cambiar de encuadre (cuadros). */

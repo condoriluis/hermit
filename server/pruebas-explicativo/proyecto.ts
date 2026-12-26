@@ -107,6 +107,9 @@ export function reglas(dir: string): [string[], string[]] {
 const DENTRO = `
   cierre: CANAL?.pero ?? DURACION,
   tomas: TOMAS.map(({ n, en }) => ({ n, en })),
+  letreros: CAPAS.filter((c) => c.id.startsWith("capitulo-")).map(({ f0, f1 }) =>
+    Array.from({ length: f1 - f0 }, (_, i) => seVeLetrero(f0 + i, f1))
+  ),
   dentro: (() => {
     const fuera = [];
     for (let f = 0; f < DURACION; f += 5) {
@@ -126,15 +129,16 @@ const DENTRO = `
   })(),
   clips: textos,`
 
-type Mirada = { dentro: string[]; tomas: { n: string; en: number }[]; cierre: number }
-/** La cámara del director del proyecto: sus tomas, y dónde se mete en una cosa que se ve («14250: torre»). */
+type Mirada = { dentro: string[]; tomas: { n: string; en: number }[]; cierre: number; letreros: number[][] }
+/** La cámara del director del proyecto: sus tomas, dónde se mete en una cosa que se ve («14250: torre»)
+ * y cuánto se ve cada letrero, cuadro a cuadro. */
 export function mirada(dir: string): Mirada {
   const guion = readFileSync(join(SKILL, 'scripts', 'escribir.mjs'), 'utf8')
   const con = guion
     .replace('  clips: textos,', () => DENTRO)
     .replace(
       'export const edicion',
-      'import { CANAL, centroDe, GUION, PLANOS, radioDe, TOMAS, VISITAS } from "./src/director/guion";\n' +
+      'import { CANAL, centroDe, GUION, PLANOS, radioDe, seVeLetrero, TOMAS, VISITAS } from "./src/director/guion";\n' +
         'import { vistaEn } from "./src/mundo/camara";\nexport const edicion'
     )
   if (!con.includes('dentro:') || !con.includes('vistaEn'))
