@@ -20,7 +20,7 @@ sys.path.append(str(Path(__file__).resolve().parents[2] / 'video-base' / 'script
 import declaracion  # noqa: E402
 import ev1_devices as ev1  # noqa: E402
 from ev1_devices import FPS, H, VERTICAL, W, esc, fr  # noqa: E402
-from medidas import mide  # noqa: E402
+from medidas import mide, parte  # noqa: E402
 import dibujos  # noqa: E402
 
 MIRADAS = ('pantalla', 'microfilm', 'proyector', 'luz')
@@ -119,6 +119,14 @@ class Camara:
         """La capa `id_` (de w × h, con su centro en (x, y) del plano), del segundo `t0` al `t1`. `prof`: 1, en el plano."""
         self.cosas.append((id_, x, y, w, h, fr(t0), fr(t1), rot, prof))
 
+    def donde_esta(self, t):
+        """El estado de la cámara en el segundo `t` (entre un tramo y otro, a partes iguales: basta para saber qué tapa una letra)."""
+        for a, b, _, e0, e1 in self.tramos:
+            if a - 1e-6 <= t < b:
+                k = (t - a) / (b - a)
+                return tuple(u + (v - u) * k for u, v in zip(e0, e1))
+        return self.e
+
     @staticmethod
     def _en(estado, x, y, w, h, rot, prof):
         import math
@@ -192,29 +200,69 @@ def persona(c, t0, t1, src, desde, z, filtro, escala=(1.0, 1.0), sombra=None, or
     return ids[-1]
 
 
+UNE = set('el la los las un una unos unas de del a al en con por para sin sobre y e o u ni que se me te le lo nos les su sus mi mis tu tus no muy más como si cuando '
+          'the a an of to in on at for with by and or but that is are was were not my your his her its our their this'.split())
+SOLO_Y = ('.', '?', '!', '…')
+
+
+def grupos_mirada(palabras, corte=()):
+    """Los subtítulos de un momento, de dos a cuatro palabras juntas por sentido: se parte en la puntuación, donde cambia la imagen si
+    cae bien, y nunca detrás de un artículo o de una preposición. Una palabra sola, únicamente si el momento no tiene más."""
+    tope = 22 if VERTICAL else 32
+    n = len(palabras)
+    if not n:
+        return []
+    texto = [str(p[0]) for p in palabras]
+
+    def cuesta(i, j):
+        g = texto[i:j]
+        letras = len(' '.join(g))
+        q = {1: 9.0, 2: 1.2, 3: 0.0, 4: 0.6}[j - i] + (0 if letras <= tope else 3.0 + (letras - tope) * .8)
+        for w in g[:-1]:
+            q += 9.5 if w.rstrip().endswith(SOLO_Y) else 2.0 if w.rstrip().endswith((',', ';', ':')) else 0
+        if j < n:
+            fin = g[-1].rstrip()
+            q += -1.0 if not fin[-1:].isalnum() else 3.0 if fin.lower() in UNE else 0.8
+            q -= .7 if any(palabras[j - 1][1] < k <= palabras[j][1] + 1e-6 for k in corte) else 0
+        return q
+
+    mejor = [(0.0, 0)] + [None] * n
+    for j in range(1, n + 1):
+        mejor[j] = min((mejor[i][0] + cuesta(i, j), i) for i in range(max(0, j - 4), j))
+    fuera, j = [], n
+    while j:
+        i = mejor[j][1]
+        fuera.insert(0, list(palabras[i:j]))
+        j = i
+    return fuera
+
+
 def subtitulo_mirada(c, palabras, t_fin, y, z=60, quieta=False):
-    """Una línea: cada palabra en su inicio, en su sitio desde el principio, con la letra de la mirada."""
+    """Una línea, entera desde su primera palabra: se lee de un golpe. Con la letra de la mirada."""
     t0 = fr(palabras[0][1])
     ids = []
-    for w, t in palabras:
+    for _ in palabras:
         ids.append(c.uid('w'))
-        c.at(f'tl.set("#{ids[-1]}",{{opacity:1}},{max(t0, fr(t)):.4f});')
+        c.at(f'tl.set("#{ids[-1]}",{{opacity:1}},{t0:.4f});')
     dentro = ''.join(f'<span id="{i}" class="w">{esc(w)}</span>' for i, (w, _) in zip(ids, palabras))
     c.clip(t0, t_fin, f'<div class="ev1-cap mir{" quieta" if quieta else ""}" style="top:calc({y} - 36px);">{dentro}</div>', z, cls='', style=ev1.FULL)
     return c.els[-1]['id']
 
 
-def rotulo(c, t0, t1, texto, x, y, z, familia, fuente, em, tam, color, ancho, centro=True, estilo='', entra='sube', mayus=False):
+def rotulo(c, t0, t1, texto, x, y, z, familia, fuente, em, tam, color, ancho, centro=True, estilo='', entra='sube', mayus=False, renglones=1):
     """La palabra grande de la mirada: un texto editable, con su caja. Se achica hasta caber en `ancho`."""
     texto = texto.upper() if mayus else texto
     pide = tam
-    while tam > 40 and mide(texto, tam, fuente) > ancho:
+    while tam > 40 and (max(mide(r, tam, fuente) for r in (parte(texto, ancho, tam, fuente) if renglones > 1 else [texto])) > ancho
+                        or (renglones > 1 and len(parte(texto, ancho, tam, fuente)) > renglones)):
         tam -= 2
+    # Con más de un renglón, el texto sigue siendo uno solo: se parte por el ancho de su caja.
+    parrafo = f'white-space:normal;text-align:center;width:{ancho}px;' if renglones > 1 else 'white-space:nowrap;'
     kid = c.uid('k')
     caja = declaracion.caja(ancho, max(pide, tam), em) if c.editables else ''
     lado = 'transform:translate(-50%,-50%);' if centro else 'transform:translateY(-50%);'
-    dentro = (f'<div style="position:absolute;left:{x}px;top:{y}px;{lado}white-space:nowrap"><div id="{kid}" '
-              f'style="font:700 {tam}px/1.04 \'{familia}\',serif;font-size:{tam}px;color:{color};white-space:nowrap;{estilo}"{caja}>{esc(texto)}</div></div>')
+    dentro = (f'<div style="position:absolute;left:{x}px;top:{y}px;{lado}{parrafo}"><div id="{kid}" '
+              f'style="font:700 {tam}px/1.04 \'{familia}\',serif;font-size:{tam}px;color:{color};{parrafo}{estilo}"{caja}>{esc(texto)}</div></div>')
     c.clip(t0, t1, dentro, z, cls='', style=ev1.FULL)
     t = fr(t0)
     if entra == 'sube':
@@ -234,16 +282,35 @@ for _que, _pieza in {'placa': 'material', 'placa_clip': 'material', 'persona': '
 
 
 # ------------------------------------------------------------------ lo que se dibuja en cada placa
-def calma(ruta):
-    """Dónde hay menos que ver en una foto, arriba o abajo: ahí va la palabra grande. 0 a 1, desde arriba."""
+N = 240
+
+
+def ocupado(ruta, w, h):
+    """Qué partes de una foto se pueden tapar, en una cuadrícula de N de ancho: 0 el cielo o la pared de detrás (lo liso que llega al
+    borde de arriba), 0.3 el suelo liso de abajo y 1 lo demás, que es lo que hay que ver. Una frente es lisa, pero no llega al borde."""
     import cv2
+    import numpy as np
     im = cv2.imread(os.path.join('public', ruta), cv2.IMREAD_GRAYSCALE)
     if im is None:
-        return 0.16
-    im = cv2.resize(im, (96, 128), interpolation=cv2.INTER_AREA)
-    g = cv2.Laplacian(cv2.GaussianBlur(im, (3, 3), 0), cv2.CV_32F)
-    ruido = lambda a, b: float(abs(g[int(128 * a):int(128 * b)]).mean())
-    return 0.15 if ruido(0.05, 0.26) <= ruido(0.5, 0.71) * 1.25 else 0.6
+        return None
+    # Recortada como la placa.
+    alto, ancho = im.shape
+    k = max(w / ancho, h / alto)
+    rw, rh = w / k, h / k
+    im = im[int((alto - rh) / 2):int((alto + rh) / 2), int((ancho - rw) / 2):int((ancho + rw) / 2)]
+    im = cv2.medianBlur(cv2.resize(im, (N, round(N * h / w)), interpolation=cv2.INTER_AREA), 5)
+    borde = cv2.morphologyEx(im, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
+    # Lo que es borde depende de la foto: una torre clara en un cielo claro se separa por poco.
+    calma = (borde < max(6, min(14, float(np.percentile(borde, 88)) * .5))).astype(np.uint8)
+    cuantas, zonas = cv2.connectedComponents(calma, connectivity=4)
+    fuera = np.ones(im.shape, np.float32)
+    abajo = [z for z in np.unique(zonas[-1]) if z]
+    fuera[np.isin(zonas, abajo)] = .3
+    # El fondo: lo liso que toca el borde de arriba, y lo que en la mitad de arriba cruza casi todo el ancho (una pared detrás).
+    medio = zonas[:zonas.shape[0] // 2]
+    pared = [z for z in range(1, cuantas) if (medio == z).any(0).mean() > .85 and (medio == z).mean() > .08]
+    fuera[np.isin(zonas, [*(z for z in np.unique(zonas[0]) if z), *pared])] = 0
+    return fuera
 
 
 class Lugar:
@@ -255,8 +322,9 @@ class Lugar:
     EASE = 'power3.inOut'
     SOMBRA = (46, 26, 22, .55)   # la que deja quien habla: x, y, desenfoque, cuánto
 
-    def __init__(self, c, dur, idioma='es'):
+    def __init__(self, c, dur, idioma='es', cifras=None):
         self.c, self.dur, self.idioma, d = c, dur, idioma, DE[self.nombre]
+        self.cifras = cifras or idioma   # cómo se escriben los miles: el idioma entero («es-ES»)
         self.w, self.h = d['placa']
         self.d, self.tema = d, d['tema']
         self.k = -1                      # la placa que se mira
@@ -333,6 +401,21 @@ class Lugar:
         self.cam.hasta(b, self.estado(self.sitio(self.k), 1.03))
         self.placas[-1]['llega'] = self.t_llega = fin
 
+    def tras_palabra(self, a, b):
+        """Detrás de la palabra roja el lugar se corre y se acerca hasta que una sola imagen llena el ancho: la palabra cae entera en él."""
+        if self.k < 0 or self.w == W:
+            return
+        x, y, _ = self.sitio(self.k)
+        s = W * .94 / self.w
+        alto = self.h * s
+        cy = H * .028 + alto / 2 if VERTICAL else H / 2
+        en = lambda k: (x, y - (cy - H / 2) / (s * k), s * k)
+        self.cam.tramos = [(t0, min(t1, a), ease, e0, e1) for t0, t1, ease, e0, e1 in self.cam.tramos if t0 < a - 1e-6]
+        self.cam.t = min(self.cam.t, fr(a))
+        self.cam.hasta(a)
+        self.cam.e = en(1.0)
+        self.cam.hasta(fr(b - self.ANTES), en(1.03))
+
     def tras_persona(self, a, b):
         """Detrás de quien habla recortado: el lugar sigue, más oscuro, para que se lea la palabra."""
         adorno(self.c, a, b, '', 14, estilo='background:rgba(8,8,9,.46)')
@@ -398,7 +481,7 @@ class Lugar:
 
     def dibujo(self, cosa, palabras, a, b):
         """Una lámina dibujada con lo que se dice (dibujos.py), en el material de la mirada."""
-        html, js, pre = dibujos.lamina(self.c.uid, cosa, self.w, self.h, round(self.h * self.UTIL), self.tema, self.d, palabras, a, b, self.nombre)
+        html, js, pre = dibujos.lamina(self.c.uid, cosa, self.w, self.h, round(self.h * self.UTIL), self.tema, self.d, palabras, a, b, self.nombre, self.cifras)
         self.c.at(js)
         self.c.pre.append(pre)
 
@@ -490,8 +573,61 @@ class Lugar:
         return '50%'
 
     # -- la palabra grande y el capítulo, en el cuadro (no en el plano)
-    def grande(self, texto, tipo, t, b, arriba):
+    def sitio_libre(self, texto, tam, foto, t, b, sitio=None, encima=0):
+        """Dónde se escribe algo grande sobre una foto sin tapar lo que enseña: prueba anchos, renglones y lugares, y se queda con el
+        que menos tapa y más grande deja la letra. `encima`: lo que se guarda arriba para el número del capítulo, en letras."""
+        mapa = ocupado(foto, self.w, self.h) if foto else None
+        if mapa is None:
+            return None
+        import numpy as np
+        _, _, fuente, _ = self.d['grande']
+        x0, y0, _ = self.placas[-1]['sitio']
+        estados = [self.cam.donde_esta(fr(t + (min(b, self.dur) - t) * k)) for k in (.1, .5, .85)]
+        for fx, fy, r in self.placas[-1].get('encima', []):
+            jj, ii = np.ogrid[:mapa.shape[0], :N]
+            k = N / self.w
+            mapa[(ii - fx * k) ** 2 + (jj - fy * k) ** 2 < ((r + 24) * k) ** 2] = 1
+        alto, mayus = mapa.shape[0], bool(self.manera('titulo').get('mayus'))
+        texto = texto.upper() if mayus else texto
+        techo, suelo = (.075, .69) if VERTICAL else (.07, .76)
+        # Los bordes de la foto en el cuadro, que es donde se arrima la letra; nunca fuera del margen.
+        ve = [((x0 - self.w / 2 - ex) * s + W / 2, (x0 + self.w / 2 - ex) * s + W / 2) for ex, _, s in estados]
+        izq, der = max(W * .06, max(v[0] for v in ve) + 24), min(W * .94, min(v[1] for v in ve) - 24)
+        mejor = None
+        for parte_w in ((.84, .62, .46, .37) if VERTICAL else (.56, .4, .28, .22)):
+            ancho, cuerpo = round(W * parte_w), tam
+            while cuerpo > 40 and (len(r := parte(texto, ancho, cuerpo, fuente)) > 3 or max(mide(x, cuerpo, fuente) for x in r) > ancho * .97):
+                cuerpo -= 4
+            n = len(r)
+            real = max(mide(x, cuerpo, fuente) for x in r) + cuerpo * .3
+            borde = cuerpo * .4
+            bw, bh = real + borde, cuerpo * (1.06 * n + encima + .4)
+            for cx in sorted({round(izq + bw / 2), round((izq + der) / 2), round(der - bw / 2)}):
+                for paso in range(56):
+                    cy = H * techo + bh / 2 + paso * H * .012
+                    if cy + bh / 2 > H * suelo or (sitio == 'arriba' and cy > H * .4) or (sitio == 'abajo' and cy < H * .5):
+                        continue
+                    tapa = 0.0
+                    for ex, ey, s in estados:
+                        # La caja, en la cuadrícula de la foto; lo que cae fuera de la placa también cuenta: ahí no hay foto.
+                        a_x = lambda q: ((q - W / 2) / s + ex - x0 + self.w / 2) / self.w * N
+                        a_y = lambda q: ((q - H / 2) / s + ey - y0 + self.h / 2) / self.h * alto
+                        i0, i1, j0, j1 = a_x(cx - bw / 2), a_x(cx + bw / 2), a_y(cy - bh / 2), a_y(cy + bh / 2)
+                        dentro = mapa[max(0, int(j0)):max(0, int(j1) + 1), max(0, int(i0)):max(0, int(i1) + 1)]
+                        area = max(1.0, (i1 - i0) * (j1 - j0))
+                        tapa += (float(dentro.sum()) + 1.6 * max(0.0, area - max(0.0, min(i1, N) - max(i0, 0)) * max(0.0, min(j1, alto) - max(j0, 0)))) / area / len(estados)
+                    nota = 22 * max(0.0, min(tapa, .28) - .02) + .9 * (1 - cuerpo / tam) + (1.0 if cuerpo < 1.4 * self.d['cap'][1] else 0) + .1 * abs(cx - (izq + der) / 2) / W + .5 * paso / 56 + .05 * (n - 1)
+                    if mejor is None or nota < mejor[0]:
+                        mejor = (nota, cx, round(cy), cuerpo, round(max(real, 40) if n > 1 else ancho), n, tapa)
+        return mejor and mejor[1:]
+
+    def grande(self, texto, tipo, t, b, arriba, foto=None, sitio=None):
         fam, _, fuente, em = self.d['grande']
+        if libre := self.sitio_libre(texto, {'clave': 190, 'titulo': 150, 'choque': 230}[tipo], foto, t, b, sitio):
+            x, y, tam, ancho, n, _ = libre
+            self.bajo_letra(t, b, y + round(tam * .5 * (n - 1)))
+            rotulo(self.c, t, b, texto, x, y, 42, fam, fuente, em, tam, ROJO if tipo == 'choque' else self.tinta(), ancho, renglones=n, **self.manera(tipo))
+            return
         y = round(H * (0.205 if arriba else 0.60)) if VERTICAL else round(H * (0.2 if arriba else 0.66))
         ancho = round(W * 0.84) if VERTICAL else round(W * 0.56)
         tam = {'clave': 190, 'titulo': 150, 'choque': 230}[tipo]
@@ -517,16 +653,20 @@ class Lugar:
         adorno(self.c, t, b, f'<div id="{i}" style="position:absolute;left:0;width:{W}px;{caja};background:linear-gradient(180deg,{tono})"></div>', 38)
         self.c.at(f'tl.fromTo("#{i}",{{opacity:0}},{{opacity:1,duration:.2,ease:"none",immediateRender:false}},{fr(t):.4f});')
 
-    def capitulo(self, n, titulo, t, b):
+    def capitulo(self, n, titulo, t, b, foto=None):
         """El capítulo entra encima de su primera imagen, con su número: nunca una lámina de solo letras."""
         fam, _, fuente, em = self.d['grande']
         fin = min(b, t + 2.6)
         y = round(H * (0.215 if VERTICAL else 0.19))
-        self.bajo_letra(t, fin, y)
-        tam = rotulo(self.c, t, fin, titulo, *self.donde(y), 43, fam, fuente, em, 104, self.tinta(), round(W * (0.84 if VERTICAL else 0.6)), **self.manera('titulo'))
+        x, y = self.donde(y)
+        tam, ancho, renglones = 104, round(W * (0.84 if VERTICAL else 0.6)), 1
+        if libre := self.sitio_libre(titulo, tam, foto, t, fin, encima=.95):
+            x, y, tam, ancho, renglones, _ = libre
+            y += round(tam * .47)
+        self.bajo_letra(t, fin, y + round(tam * .5 * (renglones - 1)))
+        tam = rotulo(self.c, t, fin, titulo, x, y, 43, fam, fuente, em, tam, self.tinta(), ancho, renglones=renglones, **self.manera('titulo'))
         f2 = self.d['texto']
-        x, _ = self.donde(y)
-        rotulo(self.c, t, fin, f'{dibujos.FIJOS["capitulo"][self.idioma]} {n}', x, y - round(tam * 1.0), 43, f2[0], f2[2], f2[3], 50, self.tinta(), 500, **self.manera('numero'))
+        rotulo(self.c, t, fin, f'{dibujos.FIJOS["capitulo"][self.idioma]} {n}', x, y - round(tam * (.53 * renglones + .47)), 43, f2[0], f2[2], f2[3], 50, self.tinta(), 500, **self.manera('numero'))
 
     def roja(self, texto, t, b, y=None):
         """La palabra roja enorme, detrás de la cabeza: la marca del estilo, en la letra del lugar."""
@@ -794,6 +934,7 @@ class Luz(Lugar):
         de = (fx + (520 if foco[0] < .55 else -520), fy + 620)
         lid, iid = self.c.uid('lu'), self.c.uid('li')
         self.planos.append(a)
+        p['encima'] = [(fx, fy, r)]
         dentro = (f'<div style="position:absolute;inset:0;border-radius:50%;overflow:hidden;background:#111"><img id="{iid}" src="{h["lleno"]}" style="position:absolute;left:0;top:0;'
                   f'width:{self.w * z:.0f}px;height:{self.h * z:.0f}px;object-fit:cover"></div>'
                   '<div style="position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 16px #15191b,inset 0 0 0 19px #5b676b,inset 0 18px 46px 10px rgba(0,0,0,.42);'
@@ -824,7 +965,7 @@ class Luz(Lugar):
                 'box-shadow:0 4px 6px rgba(16,28,34,.35),0 22px 40px rgba(16,28,34,.34);letter-spacing:-.02em'}
 
     def apagado(self, a, b):
-        adorno(self.c, a, b, '', 50, estilo='background:rgba(9,14,17,.92)')
+        adorno(self.c, a, b, '', 50, estilo='background:rgba(9,14,17,.985)')
 
     def acabado(self):
         adorno(self.c, 0, self.dur, '', 83, estilo='background:radial-gradient(ellipse 85% 80% at 50% 46%,rgba(0,0,0,0) 62%,rgba(18,34,40,.30) 100%)')
@@ -833,7 +974,7 @@ class Luz(Lugar):
         return 'text-shadow:0 5px 6px rgba(60,0,2,.35),0 24px 44px rgba(16,28,34,.35)'
 
     def sub_y(self, suelo):
-        return {'negro': '50%'}.get(suelo, '77.5%' if VERTICAL else '90.5%')
+        return {'negro': '50%'}.get(suelo, '79.5%' if VERTICAL else '93.5%')
 
 
 LUGARES = {'pantalla': Pantalla, 'microfilm': Microfilm, 'proyector': Proyector, 'luz': Luz}

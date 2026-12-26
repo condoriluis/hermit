@@ -14,6 +14,7 @@ material de la mirada (el negativo de la película, la diapositiva, la lámina d
 """
 import html as _html
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -80,10 +81,10 @@ def _cabe(texto, ancho, tam, fuente, renglones=1, minima=30):
     return tam, parte(texto, ancho, tam, fuente)
 
 
-def lamina(uid, d, w, entera, h, tema, de, palabras, a, b, mirada):
+def lamina(uid, d, w, entera, h, tema, de, palabras, a, b, mirada, idioma='es'):
     """(html, líneas de la línea de tiempo, preámbulo). La placa mide w × `entera`; se dibuja en w × h. Empieza ya dibujada a medias: nunca un cuadro vacío."""
     t = tipo_de(d)
-    ids = {'uid': uid, 'w': w, 'h': h - (64 if d.get('fuente') else 0), 'tema': tema, 'g': de['grande'], 't': de['texto'], 'a': a, 'b': b, 'mirada': mirada, 'palabras': palabras}
+    ids = {'uid': uid, 'w': w, 'h': h - (64 if d.get('fuente') else 0), 'tema': tema, 'g': de['grande'], 't': de['texto'], 'a': a, 'b': b, 'mirada': mirada, 'idioma': idioma, 'palabras': palabras}
     fondo = _fondo(tema, mirada)
     dentro, js, pre = {'cuenta': _cuenta, 'trayecto': _trayecto, 'barras': _barras, 'fechas': _fechas, 'frase': _frase, 'mapa': _mapa}[t](d, ids)
     pie = ''
@@ -111,9 +112,21 @@ def _texto(x, y, texto, fam, tam, color, ancla='middle', op=1, id_=''):
             f'text-anchor="{ancla}" opacity="{op}">{esc(texto)}</text>')
 
 
-def _lee(k):
-    """Una cantidad como se escribe aquí: 1,200 y 0.4."""
-    return f'{int(k):,}' if k == int(k) else f'{k:g}'
+# Donde los miles llevan punto y los decimales coma. En lo demás (Latinoamérica con «es» o «es-419», e inglés): 12,500 y 0.4.
+PUNTO = ('es-es', 'es-ar', 'es-cl', 'es-co', 'es-uy', 'es-py', 'es-ec', 'es-bo', 'es-ve')
+
+
+def llano(texto, idioma):
+    """Las cifras de un texto, escritas como las lee `numeros.py`: «12.500,5» de España es «12,500.5»."""
+    if str(idioma or '').lower() not in PUNTO:
+        return texto
+    return re.sub(r'\d[\d.,]*\d', lambda m: m[0].translate(str.maketrans('.,', ',.')), texto)
+
+
+def lee(k, idioma='es'):
+    """Una cantidad como se escribe en el idioma del guion: 12,500 y 0.4, o 12.500 y 0,4."""
+    dice = f'{int(k):,}' if k == int(k) else f'{k:,g}' if abs(k) < 1e6 else f'{k:,.1f}'
+    return dice.translate(str.maketrans('.,', ',.')) if str(idioma or '').lower() in PUNTO else dice
 
 
 def _cuenta(d, o):
@@ -141,7 +154,7 @@ def _cuenta(d, o):
             js.append(f'tl.to("#{i}",{{opacity:1,duration:.06,ease:"none"}},{o["a"] + .1 + k * pasa:.4f});')
     fam, _, fuente, _ = o['g']
     f2, _, fu2, _ = o['t']
-    num = _lee(n)
+    num = lee(n, o['idioma'])
     tam = h * .22
     ancho = mide(num, tam, fuente)
     x = 70
@@ -161,7 +174,7 @@ def _trayecto(d, o):
     marca = ''.join(f'<path d="M{x0 + (x1 - x0) * k / 40:.1f} {y + 16:.0f}v{34 if k % 10 == 0 else 18}" stroke="{tema["tinta"]}" stroke-width="{5 if k % 10 == 0 else 3}" opacity=".75"/>' for k in range(41))
     linea, punto = o['uid']('l'), o['uid']('p')
     n = d['trayecto']
-    num = _lee(n)
+    num = lee(n, o['idioma'])
     tam, _ = _cabe(num, w - 180, h * .40, fuente, 1, 120)
     cuerpo = (f'<path d="M{x0} {y}H{x1}" stroke="{tema["suave"]}" stroke-width="16" stroke-linecap="round"/>'
               f'<path id="{linea}" d="M{x0} {y}H{x1}" stroke="{tema["acento"]}" stroke-width="16" stroke-linecap="round" stroke-dasharray="{x1 - x0}" stroke-dashoffset="{(x1 - x0) * .9:.0f}"/>{marca}'
@@ -196,7 +209,7 @@ def _barras(d, o):
         fuera.append(f'<rect id="{i}" x="{x + ancho * .1:.0f}" y="{base - al:.0f}" width="{ancho * .8:.0f}" height="{al:.0f}" fill="{color}" opacity="{1 if k == n - 1 else .82}"/>')
         t2, r2 = _cabe(str(nombre), ancho * .9, 56, fu2, 1, 28)
         fuera.append(_texto(x + ancho / 2, base + 70, r2[0], f2, t2, tema['tinta']))
-        tam, r = _cabe(_lee(v) + str(d.get('de', '')), ancho * .86, 150, fuente, 1, 48)
+        tam, r = _cabe(lee(v, o['idioma']) + str(d.get('de', '')), ancho * .86, 150, fuente, 1, 48)
         fuera.append(_texto(x + ancho / 2, base - al - 26, r[0], fam, tam, tema['tinta']))
         t = o['a'] + (0 if k == 0 else (o['b'] - o['a']) * .45 * k / (n - 1))
         pre.append(f'gsap.set("#{i}",{{scaleY:{.72 if k == 0 else .3},transformOrigin:"50% 100%"}});')

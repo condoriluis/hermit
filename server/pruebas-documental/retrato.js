@@ -289,8 +289,8 @@ export class Retrato {
     gl.useProgram(this.p)
     const u = (n) => gl.getUniformLocation(this.p, n)
     const vertical = h > w,
-      alto = vertical ? 6.3 : 5.0,
-      centro = vertical ? -0.92 : -0.88,
+      alto = vertical ? 6.3 : 5.5,
+      centro = vertical ? -0.92 : -0.84,
       lejos = 10.5
     const f = lejos / (alto / 2),
       ojo = [0, centro + 0.25, lejos],

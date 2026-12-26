@@ -145,8 +145,9 @@ def directas(material, momentos):
 
 def en_cifras(texto, words, idioma=None):
     """Si un texto con cifras («312 metros») es lo que se dice con letra: sus números y sus demás palabras están en la toma."""
+    suyo = dibujos.llano(texto, idioma)
     idioma = 'en' if str(idioma or 'es').startswith('en') else 'es-419'
-    suyos = numeros_de(texto, idioma)
+    suyos = numeros_de(suyo, idioma)
     if not suyos or not re.search(r'\d', texto):
         return False
     dichos = numeros_de(' '.join(w['w'] for w in words), idioma)
@@ -244,6 +245,8 @@ def plan(m, words):
             errores.append(f"{que}: `mega` es la palabra roja detrás de tu cabeza: va en un momento `cara`")
         if ve[0] == 'dibujo' and lugar:
             errores += [f'{que}: {mal}' for mal in dibujos.revisar(x.get('dibujo'), ' '.join(w['w'] for w in words), m.get('idioma') or 'es')]
+        if lugar and g and ve[0] in ('cara', 'dibujo'):
+            errores.append(f"{que}: `grande` va sobre una foto o un clip: " + ('a cámara te taparía la cara; ahí va `mega`, detrás de tu cabeza' if ve[0] == 'cara' else 'la lámina ya lleva su propia letra'))
         if lugar and x.get('capitulo') and (ve[0] in especiales or any(t in (material.get(ve[0]) or {}) for t in ('pagina', 'post'))):
             errores.append(f"{que}: el título de `capitulo` se lee sobre una foto o un clip: ponlo en un momento con uno (no en `{ve[0]}`)")
         if x['i0'] is None:
@@ -302,8 +305,8 @@ def plan(m, words):
         if total > 25 and grandes < 3:
             errores.append(f"solo {grandes} momento(s) llevan palabra grande: además de `mega`, pon `grande` en dos o más palabras que "
                            "importan (una cifra, el nombre, el remate), con su `tipo`")
-        if lugar and not (validos[0].get('mega') or validos[0].get('grande')):
-            errores.append("el primer momento lleva `grande` o `mega`: el primer segundo ya dice de qué va el video")
+        if lugar and not (validos[0].get('mega') or validos[0].get('grande') or validos[0].get('dibujo')):
+            errores.append("el primer momento lleva `grande` o `mega`, o es un `dibujo`: el primer segundo ya dice de qué va el video")
         if total > 25 and not any(len(lista_ve(x)) > 1 for x in validos):
             errores.append("ningún momento enseña varias cosas a la vez: pon unas `tarjetas` (una lista que se nombra), una `rafaga` "
                            "(una cantidad o una palabra abstracta: de cuatro a seis imágenes de la misma forma) o un `muro` («todas», «en todas partes»)")
@@ -869,10 +872,11 @@ def momento_de(x, texto):
 def armar_mirada(c, e, m, p, cosas):
     """Lo que se ve, en el lugar de la mirada (miradas.py). Devuelve lo que pide de subtítulos cada momento."""
     idioma = 'en' if str(m.get('idioma') or 'es').startswith('en') else 'es'
-    L = miradas.LUGARES[m['aspecto']](c, p['dur'], idioma)
+    L = miradas.LUGARES[m['aspecto']](c, p['dur'], idioma, m.get('idioma'))
     luces = miradas.DE[m['aspecto']]
     L.lugar()
-    planos = ((1.0, 1.04), (1.16, 1.2), (1.05, 1.0), (1.32, 1.37))
+    # En vertical la cara no baja hasta el subtítulo: el plano más cerrado es menos cerrado.
+    planos = ((1.0, 1.04), (1.12, 1.16), (1.05, 1.0), (1.19, 1.23)) if VERTICAL else ((1.0, 1.04), (1.16, 1.2), (1.05, 1.0), (1.32, 1.37))
     caras = capitulos = 0
     faltan = []
     calla = {}
@@ -898,13 +902,13 @@ def armar_mirada(c, e, m, p, cosas):
             con = x.get('recorte_archivo') if (mega or x.get('forma') == 'mundo') else None
             if con:
                 de, a_, corte = 1.0, 1.045, sale
-            origen = '50% 9%'      # el plano se cierra hacia abajo: la cabeza no la corta el cuadro
+            origen = '50% 0%'      # el plano se cierra hacia abajo: la cabeza no la corta el cuadro
             if corte > a:
                 # Una frase larga a cámara cambia de plano en una palabra: se acerca de golpe, o se abre.
                 medio = partes(x, 2)[1] if not con and dura > 2.8 else corte
                 miradas.persona(c, a, medio, 'assets/media/cam_raw.mp4', a, 20, luces['camara'], (de, a_ if not con else 1.0), origen=origen)
                 if medio < corte:
-                    otro = 1.0 if de > 1.1 else 1.24
+                    otro = 1.0 if de > 1.1 else 1.18 if VERTICAL else 1.24
                     miradas.persona(c, medio, corte, 'assets/media/cam_raw.mp4', medio, 20, luces['camara'], (otro, otro + .04), origen=origen)
                     L.planos.append(medio)
             if con and not hs and L.k < 0:
@@ -915,6 +919,8 @@ def armar_mirada(c, e, m, p, cosas):
                 if hs:
                     for h, t, f in zip(hs, *tramos_de(cortes_en_palabras({**x, 't0': sale}, len(hs), minimo=0.4), b)):
                         L.nueva(t, f, L.imagen(h), corta=True)
+                if mega:
+                    L.tras_palabra(sale, b)
                 L.tras_persona(sale, b)
                 baja = round(H * min(0.2, max(0.0, (0.2 if VERTICAL else 0.23) - miradas.cabeza(con)))) if mega else 0
                 miradas.persona(c, sale, b, con, 0.0, 26, luces['camara'], (1.0, a_), sombra=L.SOMBRA, origen=origen, baja=baja)
@@ -961,19 +967,18 @@ def armar_mirada(c, e, m, p, cosas):
             e.tramo(a, b, 0.3)
         if x.get('capitulo'):
             capitulos += 1
-            L.capitulo(capitulos, str(x['capitulo']), a, b)
+            L.capitulo(capitulos, str(x['capitulo']), a, b, hs[0].get('lleno') if hs else None)
         g = x.get('grande')
         if g:
             g = {'texto': g} if isinstance(g, str) else g
             t = momento_de(x, (g.get('en') or g['texto']).split()[0])
             t = t if b - t >= 0.6 else fr(max(a, b - 0.9))
-            arriba = g.get('sitio') == 'arriba' if g.get('sitio') else (miradas.calma(hs[-1]['lleno']) < 0.4 if hs else True)
-            L.grande(str(g['texto']), g.get('tipo') or 'clave', t, b, arriba)
+            L.grande(str(g['texto']), g.get('tipo') or 'clave', t, b, g.get('sitio') != 'abajo', hs[-1].get('lleno') if hs else None, g.get('sitio'))
             cambia(t, 'letra')
             calla[x['k']] = {normal(w) for w in str(g['texto']).split()}
             # «312 metros» ya se lee: «trescientos doce» no se escribe otra vez debajo.
             for num in numeros_de(' '.join(w for w, _, _ in x['palabras']), 'en' if idioma == 'en' else 'es-419'):
-                if any(iguales(v['valor'], num) for v in numeros_de(str(g['texto']))) and re.search(r'\d', str(g['texto'])):
+                if any(iguales(v['valor'], num) for v in numeros_de(dibujos.llano(str(g['texto']), m.get('idioma')))) and re.search(r'\d', str(g['texto'])):
                     calla[x['k']] |= {normal(w) for w in num['dicho'].split()}
             e.portada_2 = e.portada_2 or round(t + (b - t) * 0.6, 3)
         if x.get('mega'):
@@ -1022,11 +1027,26 @@ def subtitulos_mirada(e, L, momentos, corrige, calla):
         if x.get('sin_subtitulos') or lista_ve(x)[0] == 'maquina':
             continue
         quita = calla.get(x['k'], set())
-        gs = grupos(x['palabras'], x['t1'], [t for t in e.cortes if x['t0'] < t < x['t1']] if (x.get('forma') or 'serie') == 'serie' else [])
+        dichas = [w for w in x['palabras'] if w[1] < x['t1']]
+        # Lo que se lee enorme parte la línea: antes y después de ello se agrupa aparte.
+        # Si dejara una palabra suelta («La» de «La movieron»), esa línea se escribe entera, con lo enorme también.
+        van = [normal(w[0]) not in quita for w in dichas]
+        for k, va in enumerate(van):
+            if va and (k == 0 or not van[k - 1] or dichas[k - 1][0].rstrip().endswith(miradas.SOLO_Y)) and (k + 1 == len(van) or not van[k + 1]):
+                j = k + 1
+                while j < len(van) and j < k + 4 and normal(dichas[j][0]) in quita:
+                    van[j] = True
+                    j += 1
+        gs, tramo = [], []
+        for w, va in [*zip(dichas, van), (None, False)]:
+            if va:
+                tramo.append(w)
+            else:
+                gs += miradas.grupos_mirada(tramo, [t for t in e.cortes if x['t0'] < t < x['t1']])
+                tramo = []
         for n, g in enumerate(gs):
             a, b = g[0][1], gs[n + 1][0][1] if n + 1 < len(gs) else x['t1']
-            g = [w for w in g if normal(w[0]) not in quita]
-            if b - a < 1 / FPS or not g:
+            if b - a < 1 / FPS:
                 continue
             suelo = next((t[3] for t in e.tramos if t[0] <= a + 1e-6 < t[1]), 'imagen')
             # Una línea no se queda más de 1,1 s después de su última palabra: en un silencio, la imagen sola.

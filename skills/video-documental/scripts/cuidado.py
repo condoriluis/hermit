@@ -89,7 +89,8 @@ def largo(words: list[dict], vertical: bool = True) -> list[str]:
 # ---------- Lo que se dice contra lo que se ve ----------
 def cifras(p: dict, hecho: dict, idioma: str = "es") -> list[str]:
     """Cada número que se dice mientras se ve una página, contra los números de esa página. Un aviso por cifra que no está."""
-    idioma = "en" if str(idioma or "es").startswith("en") else "es-419"
+    from dibujos import llano
+    suyo, idioma = idioma, "en" if str(idioma or "es").startswith("en") else "es-419"
     fuera = []
     for x in p["momentos"]:
         ve = x.get("ve")
@@ -98,7 +99,7 @@ def cifras(p: dict, hecho: dict, idioma: str = "es") -> list[str]:
             texto = h.get("texto")
             if h.get("tipo") not in ("pagina", "post") or not texto:
                 continue
-            hay = numeros_de(re.sub(r"[%°]", " ", texto), idioma)
+            hay = numeros_de(re.sub(r"[%°]", " ", llano(texto, suyo)), idioma)
             for n in numeros_de(" ".join(w for w, _, _ in x["palabras"]), idioma):
                 if n["valor"] < 10 and not n["medida"] or any(iguales(v["valor"], n) for v in hay):
                     continue

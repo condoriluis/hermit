@@ -61,7 +61,10 @@ de la misma carpeta llevan el mismo; si el usuario lo pidió o es una serie, `"a
 
 Con `aspecto`, además de todo lo de abajo (la cámara pone las entradas: `entra`, `golpe` y `enfasis` son de los proyectos de antes):
 
-- El primer momento lleva `grande` o `mega`: el primer segundo ya dice de qué va.
+- El primer momento lleva `grande` o `mega`, o es un `dibujo`: el primer segundo ya dice de qué va.
+- `grande` va sobre una foto o un clip y busca sola el sitio que no tapa lo que se enseña (`"sitio": "arriba"` o `"abajo"` se lo
+  fija). A cámara, la palabra es `mega`; un `dibujo` ya lleva su letra.
+- **`idioma`**, si no es español de Latinoamérica: `en`, o `es-ES` para escribir 12.500 y 0,4 en vez de 12,500 y 0.4.
 - **`"ve": "dibujo"`** con `dibujo`, cuando no hay archivo que enseñar. Una sola de estas:
   `{"cuenta": 42, "de": "ruedas"}` · `{"trayecto": 312, "de": "metros", "desde": "la plaza", "hasta": "la loma"}` ·
   `{"barras": [["2020", 100], ["2026", 67]], "de": "%"}` · `{"fechas": ["1952", "1953"], "marca": "1952"}` ·

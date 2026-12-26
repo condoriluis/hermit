@@ -73,10 +73,10 @@ print(json.dumps([f[0] for k in miradas.LUGARES for f in (miradas.DE[k]["grande"
 
 const GUION = `
 TEXTO = "PRUEBA la torre pesa trescientos doce kilos y nadie la vio moverse pero yo encontré el plano"
-M = {"aspecto": "microfilm", "sin_paginas": "prueba", "sin_clips": "prueba", "cara_libre": "prueba", "momentos": [
-  {"palabra": "PRUEBA", "ve": "dibujo", "dibujo": {"cuenta": 312, "de": "kilos"}, "grande": "312 kilos"},
+M = {"aspecto": "microfilm", "sin_paginas": "prueba", "sin_clips": "prueba", "cara_libre": "prueba", "material": {"torre": {"archivo": "torre.jpg"}}, "momentos": [
+  {"palabra": "PRUEBA", "ve": "torre", "grande": "312 kilos"},
   {"palabra": "nadie", "ve": "negro"},
-  {"palabra": "vio", "ve": "dibujo", "dibujo": {"frase": "nadie la vio", "autor": "PRUEBA"}},
+  {"palabra": "vio", "ve": "dibujo", "dibujo": {"cuenta": 312, "de": "kilos"}},
   {"palabra": "pero yo", "ve": "cara", "mega": "encontré"}]}
 `
 
@@ -84,16 +84,21 @@ test('un lugar admite dibujos y la cifra en números de lo que se dijo; lo que n
   const r = py(`${dichas}${GUION}
 import copy, director
 bien = director.plan(copy.deepcopy(M), dichas(TEXTO))["errores"]
-otra = copy.deepcopy(M); otra["momentos"][0]["grande"] = "321 kilos"; otra["momentos"][0]["dibujo"]["cuenta"] = 321
+otra = copy.deepcopy(M); otra["momentos"][0]["grande"] = "321 kilos"; otra["momentos"][2]["dibujo"]["cuenta"] = 321
 sin = copy.deepcopy(M); del sin["momentos"][0]["grande"]
 mal = copy.deepcopy(M); mal["aspecto"] = "sepia"
-cap = copy.deepcopy(M); cap["momentos"][0]["capitulo"] = "Uno"
-print(json.dumps({k: director.plan(v, dichas(TEXTO))["errores"] if k != "bien" else bien for k, v in {"bien": M, "otra": otra, "sin": sin, "mal": mal, "cap": cap}.items()}))`)
+cap = copy.deepcopy(M); cap["momentos"][2]["capitulo"] = "Uno"
+tapa = copy.deepcopy(M); tapa["momentos"][3]["grande"] = "plano"; tapa["momentos"][2]["grande"] = "vio"
+lam = copy.deepcopy(M); lam["momentos"][0] = {"palabra": "PRUEBA", "ve": "dibujo", "dibujo": {"cuenta": 312}}
+print(json.dumps({k: director.plan(v, dichas(TEXTO))["errores"] if k != "bien" else bien for k, v in {"bien": M, "otra": otra, "sin": sin, "mal": mal, "cap": cap, "tapa": tapa, "lam": lam}.items()}))`)
   assert.deepEqual(r.bien, [])
   assert.match(r.otra.join('\n'), /321 kilos.*no se dice/)
   assert.match(r.otra.join('\n'), /el dibujo enseña 321 y no se dice/)
   assert.match(r.sin.join('\n'), /el primer segundo ya dice de qué va/)
   assert.match(r.cap.join('\n'), /se lee sobre una foto o un clip/)
+  assert.match(r.tapa.join('\n'), /te taparía la cara/)
+  assert.equal(r.tapa.filter((e: string) => e.includes('va sobre una foto o un clip')).length, 2)
+  assert.deepEqual(r.lam, [], 'una lámina ya dice de qué va')
   assert.match(r.mal.join('\n'), /`microfilm`.*no hay «sepia»/)
 })
 
@@ -220,4 +225,88 @@ test('la guía nombra lo que el código dibuja: los cuatro aspectos y cada dibuj
   )
   for (const m of miradas) assert.match(guia, new RegExp(`\\| \`${m}\` +\\|`))
   for (const t of tipos) assert.match(guia, new RegExp(`\\{"${t}"`))
+})
+
+// ---------- Lo que pidió la revisión de los cuadros ----------
+
+test('un subtítulo junta de dos a cuatro palabras por sentido: ni una suelta ni un artículo al final', () => {
+  const g = py(
+    `${dichas}
+import miradas
+caben = lambda t: [" ".join(w for w, _, _ in g) for g in miradas.grupos_mirada([(w["w"], w["s"], w["e"]) for w in dichas(t)])]
+print(json.dumps([caben(t) for t in ("Debajo, dos rieles.", "Cuando el lago se congela de golpe canta con una voz muy aguda", "La torre, no.", "Nadie.", "They moved it by hand, one turn at a time.")]))`,
+    true
+  )
+  assert.deepEqual(g[0], ['Debajo, dos rieles.'])
+  assert.deepEqual(g[2], ['La torre, no.'])
+  assert.deepEqual(g[3], ['Nadie.'], 'sola, porque el momento no dice más')
+  for (const linea of [...g[1], ...g[4]]) {
+    const palabras = linea.split(' ').length
+    assert.ok(palabras >= 2 && palabras <= 4, linea)
+    assert.doesNotMatch(linea, / (el|la|una|de|con|se|by|a|at)$/i)
+  }
+})
+
+test('los miles y los decimales se escriben como en el idioma del guion, y así se leen', () => {
+  const n = py(`
+import dibujos
+print(json.dumps({k: [dibujos.lee(v, k) for v in (312, 12500, 0.4, 1234.5)] for k in ("es", "es-419", "en", "es-ES")} | {
+  "lee": [dibujos.llano("12.500,5 m", "es-ES"), dibujos.llano("12,500.5 m", "es")],
+  "lamina": ["12.500" in dibujos.lamina(lambda p: p, {"trayecto": 12500}, 900, 1200, 1000, miradas.DE["luz"]["tema"], miradas.DE["luz"], [], 0, 2, "luz", "es-ES")[0] for miradas in [__import__("miradas")]]}))`)
+  assert.deepEqual(n.es, ['312', '12,500', '0.4', '1,234.5'])
+  assert.deepEqual(n['es-419'], n.es)
+  assert.deepEqual(n.en, n.es)
+  assert.deepEqual(n['es-ES'], ['312', '12.500', '0,4', '1.234,5'])
+  assert.deepEqual(n.lee, ['12,500.5 m', '12,500.5 m'])
+  assert.deepEqual(n.lamina, [true])
+})
+
+const conCv2 = spawnSync(PYTHON, ['-I', '-c', 'import numpy, cv2']).status === 0
+test('una palabra grande va al cielo de la foto, no encima de lo que enseña', {
+  skip: !conCv2 && 'sin Python con numpy y OpenCV (mide la foto)'
+}, () => {
+  const s = py(
+    `
+import cv2, numpy as np, os, miradas
+os.makedirs("public", exist_ok=True)
+im = np.full((1240, 944, 3), 190, np.uint8)
+im[60:900, 240:430] = 60          # la torre, a la izquierda del centro
+im[60:900:40, 240:430] = 200
+im[900:, :] = 90
+cv2.imwrite("public/torre.png", im)
+class C:
+    editables = False
+    def __init__(s): s.css, s.pre, s.n = [], [], 0
+    def uid(s, p): s.n += 1; return p + str(s.n)
+L = miradas.Microfilm(C(), 10.0)
+L.nueva(0.0, 3.0, lambda *a: None)
+x, y, tam, ancho, n, tapa = L.sitio_libre("312 metros", 190, "torre.png", 0.5, 3.0)
+print(json.dumps([x, y, tam, ancho, n, tapa]))`,
+    true
+  )
+  const [x, y, tam, ancho, , tapa] = s
+  assert.ok(x - ancho / 2 > 480, `empieza a la derecha de la torre: ${s}`)
+  assert.ok(y < 1100 && tam >= 90, `arriba y grande: ${s}`)
+  assert.ok(tapa < 0.1, `no tapa nada: ${s}`)
+})
+
+test('detrás de la palabra roja un solo cuadro de la tira llena el ancho, y la palabra cae dentro', () => {
+  for (const vertical of [true, false]) {
+    const [arriba, izquierda, derecha] = py(
+      `
+import miradas
+class C:
+    def __init__(s): s.css, s.pre = [], []
+L = miradas.Microfilm(C(), 10.0)
+L.nueva(0.0, 3.0, lambda *a: None)
+L.tras_palabra(3.0, 5.0)
+x, y, s = L.cam.donde_esta(3.2)
+px, py_, _ = L.sitio(L.k)
+print(json.dumps([miradas.H / 2 + s * (py_ - L.h / 2 - y), miradas.W / 2 + s * (px - L.w / 2 - x), miradas.W / 2 + s * (px + L.w / 2 - x)]))`,
+      vertical
+    )
+    const w = vertical ? 1080 : 1920
+    assert.ok(arriba < 70, `el cuadro empieza por encima de la palabra: ${arriba}`)
+    assert.ok(izquierda < w * 0.06 && derecha > w * 0.94, `${izquierda} a ${derecha}`)
+  }
 })
