@@ -65,7 +65,7 @@ además, `"monetizar": true`: `hacer.py` para si la voz o el video miden otra co
 En la larga son las mismas seis partes, de 1.300 a 1.950 palabras: el primer capítulo abre la decisión, y «La otra versión»
 lleva su propio desarrollo, no una frase.
 
-**Subtítulos de impacto**: en una letra del mismo diseño, de una a tres palabras en vertical y una línea en horizontal. Las cifras y las
+**Subtítulos de impacto**, sin comillas: en una letra del mismo diseño, de una a tres palabras en vertical y una línea en horizontal. Las cifras y las
 fechas van en el color vivo del análisis. Las palabras de conflicto, no: eso ya es opinar.
 
 ## Pasos
@@ -97,7 +97,7 @@ fechas van en el color vivo del análisis. Las palabras de conflicto, no: eso ya
    «el pleno aprobó», no «se aprobó».
 4. **Lo que se ve**, en `montaje.json` (abajo).
 5. **La revisión:** `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta> --revisa`. Tarda un segundo y dice todo lo que
-   falla de una vez. No pidas la voz hasta que pase.
+   falla de una vez. No pidas la voz hasta que pase. Si avisa de una tarjeta cortada o debajo del subtítulo, acorta su texto.
 6. **La voz**, en `fuentes/voz/`, según la línea `Voz:` ([`VOZ.md`](../video-base/VOZ.md)): firme y tranquila, sin ironía.
    **La música**, según la línea `Música:`, en `public/musica.mp3`: `hacer.py` la nivela y la baja mientras se habla.
 7. **El video:** `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta>`, de fondo. Con `Imágenes: con ChatGPT…`,
