@@ -38,7 +38,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import unicodedata
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
@@ -51,6 +50,7 @@ from disco import guardar_json  # noqa: E402
 import capitulos  # noqa: E402
 import monetizar  # noqa: E402
 import reglas  # noqa: E402
+from frases import busca, normal, palabras_de  # noqa: E402
 from hablado import hablar  # noqa: E402
 from idioma import en_espanol, idioma_de  # noqa: E402
 from momentos import errores_mojibake, roto, titulo_portada  # noqa: E402
@@ -72,27 +72,6 @@ COLORES = {"protagonista", "segundo", "ajeno", "dinero", "pierde", "regla", "apa
 
 def paso(texto: str) -> None:
     print(f"[{time.time() - INICIO:5.0f} s] {texto}", flush=True)
-
-
-def normal(s: str) -> str:
-    s = unicodedata.normalize("NFD", s.lower())
-    return re.sub(r"[^a-z0-9ñ%$]", "", "".join(c for c in s if unicodedata.category(c) != "Mn"))
-
-
-def palabras_de(texto: str) -> list[str]:
-    return [w for w in (normal(p) for p in texto.split()) if w]
-
-
-def busca(lista: list[str], frase: str, vez: int) -> int:
-    """Dónde empieza `frase` (la vez `vez`) en la lista de palabras, o -1."""
-    b = palabras_de(frase)
-    vistas = 0
-    for i in range(len(lista) - len(b) + 1):
-        if lista[i:i + len(b)] == b:
-            vistas += 1
-            if vistas == vez:
-                return i
-    return -1
 
 
 def a_la_voz(m: dict, guion: list[str], dichas: list[str]) -> None:

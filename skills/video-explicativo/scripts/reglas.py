@@ -12,12 +12,14 @@ import sys
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent.parent / "video-base" / "scripts"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.append(str(BASE))
 import aspecto  # noqa: E402
 import capitulos  # noqa: E402
 import hechos  # noqa: E402
 import monetizar  # noqa: E402
 import variedad  # noqa: E402
+from frases import busca, normal, palabras_de  # noqa: E402
 from hablado import dudas, fichas, hablar  # noqa: E402
 
 POR_SEGUNDO = 3.4
@@ -26,11 +28,6 @@ PALABRAS_AL_ABRIR = 14
 # Lo que puede durar un momento de la larga, en palabras (~12 s): después, el plano se cansa.
 PALABRAS_POR_MOMENTO = 40
 LETRAS_DE_CAPITULO = 42
-
-
-def normales(texto: str) -> list[str]:
-    from hacer import palabras_de
-    return palabras_de(texto)
 
 
 def es_larga(m: dict) -> bool:
@@ -58,8 +55,8 @@ def dichas_de(texto: str, ingles: bool) -> tuple[list[str], list[int], list[str]
     vistas, empieza, dichas = [], [], []
     for visto, dicho in fichas(texto, ingles):
         en = len(dichas)
-        dichas += normales(dicho or visto)
-        for w in normales(visto):
+        dichas += palabras_de(dicho or visto)
+        for w in palabras_de(visto):
             vistas.append(w)
             empieza.append(en)
     empieza.append(len(dichas))
@@ -72,7 +69,7 @@ def a_lo_dicho(m: dict, texto: str) -> None:
     vistas, empieza, dichas = dichas_de(texto, ingles)
 
     def cambia(frase: str, vez: int = 1) -> tuple[str, int]:
-        b = normales(frase)
+        b = palabras_de(frase)
         if not b or not any(ch.isdigit() for ch in frase) and vez == 1:
             return frase, vez
         van = [i for i in range(len(vistas) - len(b) + 1) if vistas[i:i + len(b)] == b]
@@ -96,7 +93,7 @@ def a_lo_dicho(m: dict, texto: str) -> None:
 
 
 def palabras_dichas(texto: str, m: dict) -> int:
-    return len(normales(hablar(texto, m.get("idioma") == "en")))
+    return len(palabras_de(hablar(texto, m.get("idioma") == "en")))
 
 
 # ---------- Los hechos ----------
@@ -184,8 +181,8 @@ def _larga(m: dict, texto: str) -> list[str]:
     # Antes de la voz, el guion con cifras; con la voz, `palabra` ya va como se dice.
     donde = []
     for mo in momentos:
-        i = _busca(vistas, mo.get("palabra", ""), int(mo.get("vez", 1)))
-        donde.append(empieza[i] if i >= 0 else _busca(dichas, mo.get("palabra", ""), int(mo.get("vez", 1))))
+        i = busca(vistas, mo.get("palabra", ""), int(mo.get("vez", 1)))
+        donde.append(empieza[i] if i >= 0 else busca(dichas, mo.get("palabra", ""), int(mo.get("vez", 1))))
     if min(donde, default=-1) < 0:
         return errores  # `comprobar` ya dice cuál no está.
     donde[0] = 0
@@ -217,11 +214,6 @@ def _larga(m: dict, texto: str) -> list[str]:
     else:
         errores += capitulos.capitulos_mal(inicios, len(dichas) / POR_SEGUNDO)
     return errores + capitulos.guion_mal(len(dichas), capitulos.rango(m, "larga"), "la larga", POR_SEGUNDO)
-
-
-def _busca(lista: list[str], frase: str, vez: int) -> int:
-    from hacer import busca
-    return busca(lista, frase, vez)
 
 
 # ---------- Todo ----------
@@ -256,11 +248,10 @@ def todo(raiz: Path, m: dict, texto: str) -> tuple[list[str], list[str]]:
 
 def entradas(m: dict, palabras: list[dict]) -> list[tuple[float, str]]:
     """En qué segundo de la voz entra cada capítulo, y su título (`palabras`, las de voz.json)."""
-    from hacer import normal
     con = [(n, float(p["s"])) for p in palabras if (n := normal(p["w"]))]
     fuera = []
     for k, mo in enumerate(m["momentos"]):
         if mo.get("capitulo"):
-            i = _busca([w for w, _ in con], mo["palabra"], int(mo.get("vez", 1)))
+            i = busca([w for w, _ in con], mo["palabra"], int(mo.get("vez", 1)))
             fuera.append((0.0 if k == 0 else con[i][1], mo["capitulo"].strip()))
     return fuera
