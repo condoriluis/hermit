@@ -3,7 +3,7 @@
  * 1), y cada pieza las sigue por la relación que tiene de verdad: los dientes de su engranaje, el radio de su manivela, la
  * forma de su leva, el perfil de la llave que la empuja. Son funciones puras: lo mismo de entrada da la misma postura.
  */
-import { alzada, dibujo, type Contorno, type Forma, type V2, type V3 } from "./formas";
+import { alzada, dibujo, type Contorno, type Forma, type V2, type V3 } from "./formas.ts";
 
 /** `con`: la variable que la mueve; `por`, cuánto; `mas`, desde dónde. `tabla` son pares [variable, valor]. */
 type Segun = { con: string; por?: number; mas?: number; tabla?: [number, number][]; vuelve?: boolean };
@@ -32,6 +32,8 @@ export type Pieza = {
   mueve?: Mueve[];
   /** Cuánto se aparta al abrir el objeto, y en qué turno (de 0 a 1). */
   estalla?: V3;
+  /** Otro sitio donde ponerla al abrir en horizontal, que tiene más ancho que alto. */
+  estalla_h?: V3;
   turno?: number;
   /** Un muelle: va de su sitio hasta el final de otra pieza (`largo` es lo que mide esa), y se comprime con ella. */
   estira?: { hasta: string; largo: number; eje: "x" | "y" | "z"; mide: number } | ({ leva: { alza: number; abre: number; punta: number }; mide: number } & Segun);
@@ -39,6 +41,8 @@ export type Pieza = {
   cadena?: { ruedas: string[]; paso: number; n: number };
   /** Con `false`, el corte la deja entera: ejes, pernos, muelles y tornillos no se cortan en un plano. */
   corta?: boolean;
+  /** Lo abierta que está una pieza que cambia de forma (las hojas de una válvula), de 0 a 1. */
+  morfa?: Segun;
   /** La cáscara: lo que se ve de fantasma cuando se mira dentro. */
   cascara?: boolean;
   fuente?: string;
@@ -47,8 +51,21 @@ export type Objeto = {
   nombre: string;
   variables: Record<string, number>;
   piezas: Record<string, Pieza>;
+  /** Por dónde se abre: lo que hay delante de `pantalla` se va hacia `sale`. `deja`, las piezas que no se cortan; `lleva`, las que se van
+   *  enteras con lo de delante. */
+  cortes?: Record<string, { pantalla: Forma; sale?: V3; deja?: string[]; lleva?: string[] }>;
+  /** Lo que se encoge vivo: un volumen que se cierra hacia su eje con esa variable. */
+  late?: Latido[];
+  /** Variables que salen de otras: la presión, las válvulas y la fuerza siguen todas al latido. */
+  deriva?: Record<string, Segun>;
+  /** Por dónde corre lo que se mueve dentro. */
+  caminos?: Record<string, Camino>;
   [otro: string]: unknown;
 };
+
+export type Latido = { en: V3; radios: V3; gira?: V3; encoge: V3 } & Segun;
+/** `por`, sus puntos con el radio que tiene ahí; `tabla`, por dónde va (0 a 1) lo que entró hace tantas vueltas de su variable. */
+export type Camino = { por: [number, number, number, number][]; tabla: [number, number][]; con: string; cuantas?: number; color: string; que: "celula" | "gota"; tam?: number };
 
 export type M4 = number[]; // por columnas, como three
 export const UNO: M4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -83,6 +100,13 @@ export function vale(s: Segun, v: Record<string, number>): number {
     }
   }
   return x * (s.por ?? 1) + (s.mas ?? 0);
+}
+
+/** Todas las variables: las de reposo, las de ahora y las que salen de ellas. */
+export function todas(o: Objeto, ahora: Record<string, number>): Record<string, number> {
+  const v = { ...o.variables, ...ahora };
+  for (const [k, s] of Object.entries(o.deriva ?? {})) if (!(k in ahora)) v[k] = vale(s, v);
+  return v;
 }
 
 const contornoDe = (f: Forma): Contorno | null => (f.forma === "prisma" ? f.contorno : null);
@@ -259,12 +283,89 @@ export function postura(o: Objeto, variables: Record<string, number>): Record<st
   return hechas;
 }
 
+/** Un punto del objeto, con lo que el latido lo mueve. El sombreador del estudio hace esta misma cuenta. */
+export function latido(o: Objeto, v: Record<string, number>, [x, y, z]: V3): V3 {
+  for (const l of o.late ?? []) {
+    const m = por(por(gira("z", l.gira?.[2] ?? 0), gira("y", l.gira?.[1] ?? 0)), gira("x", l.gira?.[0] ?? 0));
+    const d = [x - l.en[0], y - l.en[1], z - l.en[2]];
+    const q = [0, 1, 2].map((e) => m[e * 4] * d[0] + m[e * 4 + 1] * d[1] + m[e * 4 + 2] * d[2]);
+    const lejos = Math.hypot(q[0] / l.radios[0], q[1] / l.radios[1], q[2] / l.radios[2]);
+    const w = Math.exp(-(lejos ** 2.4)) * vale(l, v);
+    const r = [0, 1, 2].map((e) => -q[e] * l.encoge[e] * w);
+    [x, y, z] = [0, 1, 2].map((e) => [x, y, z][e] + m[e] * r[0] + m[4 + e] * r[1] + m[8 + e] * r[2]) as V3;
+  }
+  return [x, y, z];
+}
+
+/** Dónde va cada cosa que corre por un camino: su sitio, hacia dónde mira y si se ve (al entrar y al salir se apaga). */
+export function corriente(c: Camino, v: Record<string, number>): { p: V3; rumbo: V3; ve: number; azar: number }[] {
+  const n = c.cuantas ?? 60;
+  const pasos = suaves(c.por);
+  const fin = c.tabla[c.tabla.length - 1][0];
+  const t = v[c.con] ?? 0;
+  const az = (k: number, s: number) => {
+    const x = Math.sin(k * 127.1 + s * 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  return Array.from({ length: n }, (_, k) => {
+    // Cada una entró en una vuelta distinta, y vuelve a entrar al acabar: siempre hay las mismas.
+    const vuelta = Math.floor(az(k, 1) * fin);
+    const lleva_ = (((t + vuelta) % fin) + fin) % fin;
+    const u = Math.min(1, Math.max(0, vale({ con: "u", tabla: c.tabla }, { u: lleva_ }) + (az(k, 2) - 0.5) * 0.13));
+    const x = u * (pasos.length - 1);
+    const i = Math.min(pasos.length - 2, Math.floor(x));
+    const [a, b] = [pasos[i], pasos[i + 1]];
+    const f = x - i;
+    const rumbo = [0, 1, 2].map((e) => b[e] - a[e]) as V3;
+    const l = Math.hypot(...rumbo) || 1;
+    const r = (a[3] + (b[3] - a[3]) * f) * 0.86;
+    // Repartidas en una bola del radio del camino.
+    const [g, s] = [az(k, 3) * 2 * Math.PI + t * 0.6, az(k, 4) * 2 - 1];
+    const rr = r * Math.cbrt(az(k, 5));
+    const q = Math.sqrt(1 - s * s);
+    return {
+      p: [a[0] + rumbo[0] * f + Math.cos(g) * q * rr, a[1] + rumbo[1] * f + Math.sin(g) * q * rr, a[2] + rumbo[2] * f + s * rr],
+      rumbo: [rumbo[0] / l, rumbo[1] / l, rumbo[2] / l],
+      ve: Math.min(1, u / 0.05, (1 - u) / 0.05),
+      azar: az(k, 6),
+    };
+  });
+}
+function suaves(ps: [number, number, number, number][]): [number, number, number, number][] {
+  const en = (i: number) => ps[Math.min(ps.length - 1, Math.max(0, i))];
+  const fuera: [number, number, number, number][] = [];
+  for (let i = 0; i < ps.length - 1; i++)
+    for (let k = 0; k < 10; k++) {
+      const [t, a, b, c, d] = [k / 10, en(i - 1), en(i), en(i + 1), en(i + 2)];
+      fuera.push([0, 1, 2, 3].map((e) => 0.5 * (2 * b[e] + (c[e] - a[e]) * t + (2 * a[e] - 5 * b[e] + 4 * c[e] - d[e]) * t * t + (3 * b[e] - a[e] - 3 * c[e] + d[e]) * t ** 3)) as [number, number, number, number]);
+    }
+  fuera.push(ps[ps.length - 1]);
+  return fuera;
+}
+
+/** Los puntos más salidos de lo que se ve, ya en su sitio: lo que la cámara tiene que encuadrar. */
+export function esquinas(o: Objeto, cajas: Record<string, { min: V3; max: V3; cerco?: V3[] }>, posturas: Record<string, M4>, abre: number, ancho: boolean, ids = Object.keys(posturas)): V3[] {
+  const ps: V3[] = [];
+  for (const id of ids) {
+    const suya = id.split("#")[0];
+    if (o.piezas[id]?.cadena || !cajas[suya]) continue;
+    const { min, max } = cajas[suya];
+    const [dx, dy, dz] = apartada(o.piezas[suya], abre, ancho);
+    const suyos = cajas[suya].cerco ?? Array.from({ length: 8 }, (_, k): V3 => [k & 1 ? max[0] : min[0], k & 2 ? max[1] : min[1], k & 4 ? max[2] : min[2]]);
+    for (const s of suyos) {
+      const q = punto(posturas[id], s);
+      ps.push([q[0] + dx, q[1] + dy, q[2] + dz]);
+    }
+  }
+  return ps;
+}
+
 /** Cuánto se ha apartado cada pieza con el objeto abierto a `k` (0 a 1): salen por turnos, no todas a la vez. */
-export function apartada(p: Pieza, k: number): V3 {
+export function apartada(p: Pieza, k: number, ancho = false): V3 {
   const t = p.turno ?? 0;
   const largo = 0.55;
   const x = Math.min(1, Math.max(0, (k - t * (1 - largo)) / largo));
   const s = x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2;
-  const [a, b, c] = p.estalla ?? [0, 0, 0];
+  const [a, b, c] = (ancho ? p.estalla_h : undefined) ?? p.estalla ?? [0, 0, 0];
   return [a * s, b * s, c * s];
 }

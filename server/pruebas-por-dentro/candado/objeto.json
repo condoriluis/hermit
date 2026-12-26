@@ -14,7 +14,7 @@
       "nombre": "Cuerpo",
       "material": "laton",
       "cascara": true,
-      "estalla": [0, 0, 0],
+      "estalla": [0.3, 0, -1.7],
       "solido": {
         "forma": "prisma",
         "contorno": {
@@ -82,6 +82,91 @@
             "en": [1.02, 0.28, 0]
           },
           {
+            "forma": "tubo",
+            "r": 0.045,
+            "por": [[0.49, -1.2, 0.955], [0.49, -0.7, 0.955]]
+          },
+          {
+            "forma": "tubo",
+            "r": 0.045,
+            "por": [[0.49, -0.7, 0.955], [0.18, -1.05, 0.955]]
+          },
+          {
+            "forma": "tubo",
+            "r": 0.045,
+            "por": [[0.18, -1.05, 0.955], [0.605, -1.05, 0.955]]
+          },
+          {
+            "forma": "tubo",
+            "r": 0.045,
+            "por": [[0.78, -1.1, 0.955], [0.78, -0.8, 0.955]]
+          },
+          {
+            "forma": "tubo",
+            "r": 0.045,
+            "por": [[0.78, -0.8, 0.955], [0.895, -0.7, 0.955]]
+          },
+          {
+            "forma": "tubo",
+            "r": 0.045,
+            "por": [[0.895, -0.7, 0.955], [1.01, -0.8, 0.955]]
+          },
+          {
+            "forma": "tubo",
+            "r": 0.045,
+            "por": [[1.01, -0.8, 0.955], [1.01, -1.1, 0.955]]
+          },
+          {
+            "forma": "tubo",
+            "r": 0.045,
+            "por": [[1.01, -1.1, 0.955], [0.895, -1.2, 0.955]]
+          },
+          {
+            "forma": "tubo",
+            "r": 0.045,
+            "por": [[0.895, -1.2, 0.955], [0.78, -1.1, 0.955]]
+          },
+          {
+            "forma": "torno",
+            "perfil": [[0.17, -0.05], [0.2, -0.05], [0.2, 0.05], [0.17, 0.05]],
+            "eje": "x",
+            "en": [2.0, -1.32, 0]
+          },
+          {
+            "forma": "torno",
+            "perfil": [[0.17, -0.05], [0.2, -0.05], [0.2, 0.05], [0.17, 0.05]],
+            "eje": "x",
+            "en": [2.0, -0.92, 0]
+          },
+          {
+            "forma": "torno",
+            "perfil": [[0.17, -0.05], [0.2, -0.05], [0.2, 0.05], [0.17, 0.05]],
+            "eje": "x",
+            "en": [2.0, -0.52, 0]
+          },
+          {
+            "forma": "torno",
+            "perfil": [[0.17, -0.05], [0.2, -0.05], [0.2, 0.05], [0.17, 0.05]],
+            "eje": "x",
+            "en": [2.0, -0.12, 0]
+          },
+          {
+            "forma": "torno",
+            "perfil": [[0.17, -0.05], [0.2, -0.05], [0.2, 0.05], [0.17, 0.05]],
+            "eje": "x",
+            "en": [2.0, 0.28, 0]
+          },
+          {
+            "forma": "torno",
+            "perfil": [[0.11, -0.04], [0.145, -0.04], [0.145, 0.04], [0.11, 0.04]],
+            "en": [-1.4, 1.27, 0.95]
+          },
+          {
+            "forma": "torno",
+            "perfil": [[0.11, -0.04], [0.145, -0.04], [0.145, 0.04], [0.11, 0.04]],
+            "en": [1.4, 1.27, 0.95]
+          },
+          {
             "forma": "cilindro",
             "r": 0.375,
             "alto": 2.6,
@@ -133,13 +218,14 @@
             "en": [0, 0, -0.95]
           }
         ]
-      }
+      },
+      "estalla_h": [-4.3, -0.3, -1]
     },
     "arco": {
       "nombre": "Arco",
       "material": "cromo",
       "corta": false,
-      "estalla": [0, 2.1, 0],
+      "estalla": [0.3, 1.7, -1.7],
       "turno": 0,
       "en": [0, 0, 0],
       "mueve": [
@@ -172,12 +258,13 @@
             "en": [-1.33, -0.36, 0]
           }
         ]
-      }
+      },
+      "estalla_h": [-4.3, 0.55, -1]
     },
     "tambor": {
       "nombre": "Tambor",
       "material": "acero-cepillado",
-      "estalla": [0, -2.5, 0],
+      "estalla": [-0.9, -0.7, 1.7],
       "turno": 0.5,
       "en": [0, -0.6, 0],
       "mueve": [
@@ -247,12 +334,13 @@
             "en": [0, 1.2, 0]
           }
         ]
-      }
+      },
+      "estalla_h": [1.5, -0.1, 1]
     },
     "leva": {
       "nombre": "Leva",
       "material": "bronce",
-      "estalla": [0, 0.75, 0],
+      "estalla": [-0.9, 0.15, 1.7],
       "turno": 0.25,
       "en": [0, 1.15, 0],
       "mueve": [
@@ -295,13 +383,14 @@
             "en": [0, 0, -0.62]
           }
         ]
-      }
+      },
+      "estalla_h": [1.5, 1.0, 1]
     },
     "bola-izquierda": {
       "nombre": "Bola izquierda",
       "material": "cromo",
       "corta": false,
-      "estalla": [-1.9, 0.75, 0],
+      "estalla": [-1.35, 0.15, 1.7],
       "turno": 0.2,
       "en": [-0.86, 1.15, 0],
       "mueve": [
@@ -314,13 +403,14 @@
       "solido": {
         "forma": "esfera",
         "r": 0.3
-      }
+      },
+      "estalla_h": [0.75, 1.0, 1]
     },
     "bola-derecha": {
       "nombre": "Bola derecha",
       "material": "cromo",
       "corta": false,
-      "estalla": [1.9, 0.75, 0],
+      "estalla": [-0.45, 0.15, 1.7],
       "turno": 0.2,
       "en": [0.86, 1.15, 0],
       "mueve": [
@@ -333,13 +423,14 @@
       "solido": {
         "forma": "esfera",
         "r": 0.3
-      }
+      },
+      "estalla_h": [2.25, 1.0, 1]
     },
     "perno-1": {
       "nombre": "Perno de la llave",
       "material": "laton-pulido",
       "corta": false,
-      "estalla": [1.5, 0, 0],
+      "estalla": [0.25, -0.7, 1.7],
       "turno": 0.72,
       "padre": "tambor",
       "en": [0, -0.72, 0],
@@ -357,13 +448,14 @@
         "forma": "torno",
         "perfil": [[0, 0], [0.03, 0], [0.148, 0.118], [0.148, 0.49], [0.12, 0.52], [0, 0.52]],
         "eje": "x"
-      }
+      },
+      "estalla_h": [3.4, -0.1, 1]
     },
     "contra-1": {
       "nombre": "Contraperno",
       "material": "acero",
       "corta": false,
-      "estalla": [2.7, 0, 0],
+      "estalla": [0.6, -0.7, 1.7],
       "turno": 0.6,
       "en": [0.52, -1.32, 0],
       "mueve": [
@@ -380,13 +472,14 @@
         "forma": "torno",
         "perfil": [[0, 0], [0.12, 0], [0.148, 0.03], [0.148, 0.39], [0.12, 0.42], [0, 0.42]],
         "eje": "x"
-      }
+      },
+      "estalla_h": [4.3, -0.1, 1]
     },
     "muelle-1": {
       "nombre": "Muelle",
       "material": "acero",
       "corta": false,
-      "estalla": [3.7, 0, 0],
+      "estalla": [0.8, -0.7, 1.7],
       "turno": 0.5,
       "en": [1.72, -1.32, 0],
       "estira": {
@@ -403,13 +496,14 @@
         "vueltas": 8.5,
         "eje": "x",
         "en": [-0.5, 0, 0]
-      }
+      },
+      "estalla_h": [4.9, -0.1, 1]
     },
     "perno-2": {
       "nombre": "Perno de la llave",
       "material": "laton-pulido",
       "corta": false,
-      "estalla": [1.5, 0, 0],
+      "estalla": [0.25, -0.7, 1.7],
       "turno": 0.72,
       "padre": "tambor",
       "en": [0, -0.32, 0],
@@ -427,13 +521,14 @@
         "forma": "torno",
         "perfil": [[0, 0], [0.03, 0], [0.148, 0.118], [0.148, 0.65], [0.12, 0.68], [0, 0.68]],
         "eje": "x"
-      }
+      },
+      "estalla_h": [3.4, -0.1, 1]
     },
     "contra-2": {
       "nombre": "Contraperno",
       "material": "acero",
       "corta": false,
-      "estalla": [2.7, 0, 0],
+      "estalla": [0.6, -0.7, 1.7],
       "turno": 0.6,
       "en": [0.68, -0.92, 0],
       "mueve": [
@@ -450,13 +545,14 @@
         "forma": "torno",
         "perfil": [[0, 0], [0.12, 0], [0.148, 0.03], [0.148, 0.39], [0.12, 0.42], [0, 0.42]],
         "eje": "x"
-      }
+      },
+      "estalla_h": [4.3, -0.1, 1]
     },
     "muelle-2": {
       "nombre": "Muelle",
       "material": "acero",
       "corta": false,
-      "estalla": [3.7, 0, 0],
+      "estalla": [0.8, -0.7, 1.7],
       "turno": 0.5,
       "en": [1.72, -0.92, 0],
       "estira": {
@@ -473,13 +569,14 @@
         "vueltas": 8.5,
         "eje": "x",
         "en": [-0.5, 0, 0]
-      }
+      },
+      "estalla_h": [4.9, -0.1, 1]
     },
     "perno-3": {
       "nombre": "Perno de la llave",
       "material": "laton-pulido",
       "corta": false,
-      "estalla": [1.5, 0, 0],
+      "estalla": [0.25, -0.7, 1.7],
       "turno": 0.72,
       "padre": "tambor",
       "en": [0, 0.08, 0],
@@ -497,13 +594,14 @@
         "forma": "torno",
         "perfil": [[0, 0], [0.03, 0], [0.148, 0.118], [0.148, 0.44999999999999996], [0.12, 0.48], [0, 0.48]],
         "eje": "x"
-      }
+      },
+      "estalla_h": [3.4, -0.1, 1]
     },
     "contra-3": {
       "nombre": "Contraperno",
       "material": "acero",
       "corta": false,
-      "estalla": [2.7, 0, 0],
+      "estalla": [0.6, -0.7, 1.7],
       "turno": 0.6,
       "en": [0.48, -0.52, 0],
       "mueve": [
@@ -520,13 +618,14 @@
         "forma": "torno",
         "perfil": [[0, 0], [0.12, 0], [0.148, 0.03], [0.148, 0.39], [0.12, 0.42], [0, 0.42]],
         "eje": "x"
-      }
+      },
+      "estalla_h": [4.3, -0.1, 1]
     },
     "muelle-3": {
       "nombre": "Muelle",
       "material": "acero",
       "corta": false,
-      "estalla": [3.7, 0, 0],
+      "estalla": [0.8, -0.7, 1.7],
       "turno": 0.5,
       "en": [1.72, -0.52, 0],
       "estira": {
@@ -543,13 +642,14 @@
         "vueltas": 8.5,
         "eje": "x",
         "en": [-0.5, 0, 0]
-      }
+      },
+      "estalla_h": [4.9, -0.1, 1]
     },
     "perno-4": {
       "nombre": "Perno de la llave",
       "material": "laton-pulido",
       "corta": false,
-      "estalla": [1.5, 0, 0],
+      "estalla": [0.25, -0.7, 1.7],
       "turno": 0.72,
       "padre": "tambor",
       "en": [0, 0.48, 0],
@@ -567,13 +667,14 @@
         "forma": "torno",
         "perfil": [[0, 0], [0.03, 0], [0.148, 0.118], [0.148, 0.59], [0.12, 0.62], [0, 0.62]],
         "eje": "x"
-      }
+      },
+      "estalla_h": [3.4, -0.1, 1]
     },
     "contra-4": {
       "nombre": "Contraperno",
       "material": "acero",
       "corta": false,
-      "estalla": [2.7, 0, 0],
+      "estalla": [0.6, -0.7, 1.7],
       "turno": 0.6,
       "en": [0.62, -0.12, 0],
       "mueve": [
@@ -590,13 +691,14 @@
         "forma": "torno",
         "perfil": [[0, 0], [0.12, 0], [0.148, 0.03], [0.148, 0.39], [0.12, 0.42], [0, 0.42]],
         "eje": "x"
-      }
+      },
+      "estalla_h": [4.3, -0.1, 1]
     },
     "muelle-4": {
       "nombre": "Muelle",
       "material": "acero",
       "corta": false,
-      "estalla": [3.7, 0, 0],
+      "estalla": [0.8, -0.7, 1.7],
       "turno": 0.5,
       "en": [1.72, -0.12, 0],
       "estira": {
@@ -613,13 +715,14 @@
         "vueltas": 8.5,
         "eje": "x",
         "en": [-0.5, 0, 0]
-      }
+      },
+      "estalla_h": [4.9, -0.1, 1]
     },
     "perno-5": {
       "nombre": "Perno de la llave",
       "material": "laton-pulido",
       "corta": false,
-      "estalla": [1.5, 0, 0],
+      "estalla": [0.25, -0.7, 1.7],
       "turno": 0.72,
       "padre": "tambor",
       "en": [0, 0.88, 0],
@@ -637,13 +740,14 @@
         "forma": "torno",
         "perfil": [[0, 0], [0.03, 0], [0.148, 0.118], [0.148, 0.52], [0.12, 0.55], [0, 0.55]],
         "eje": "x"
-      }
+      },
+      "estalla_h": [3.4, -0.1, 1]
     },
     "contra-5": {
       "nombre": "Contraperno",
       "material": "acero",
       "corta": false,
-      "estalla": [2.7, 0, 0],
+      "estalla": [0.6, -0.7, 1.7],
       "turno": 0.6,
       "en": [0.55, 0.28, 0],
       "mueve": [
@@ -660,13 +764,14 @@
         "forma": "torno",
         "perfil": [[0, 0], [0.12, 0], [0.148, 0.03], [0.148, 0.39], [0.12, 0.42], [0, 0.42]],
         "eje": "x"
-      }
+      },
+      "estalla_h": [4.3, -0.1, 1]
     },
     "muelle-5": {
       "nombre": "Muelle",
       "material": "acero",
       "corta": false,
-      "estalla": [3.7, 0, 0],
+      "estalla": [0.8, -0.7, 1.7],
       "turno": 0.5,
       "en": [1.72, 0.28, 0],
       "estira": {
@@ -683,13 +788,14 @@
         "vueltas": 8.5,
         "eje": "x",
         "en": [-0.5, 0, 0]
-      }
+      },
+      "estalla_h": [4.9, -0.1, 1]
     },
     "llave": {
       "nombre": "Llave",
       "material": "cromo",
       "corta": false,
-      "estalla": [0, -4.7, 0],
+      "estalla": [-2.9, -0.9, 1.7],
       "turno": 0.9,
       "padre": "tambor",
       "en": [0, 0.6, 0],
@@ -794,7 +900,8 @@
             "en": [-0.06, -2.75, 0.13]
           }
         ]
-      }
+      },
+      "estalla_h": [-0.85, 0.75, 1.2]
     }
   },
   "banco": {
@@ -807,15 +914,22 @@
       }
     },
     "abierto": {
-      "az": 30,
-      "el": 16,
+      "az": 12,
+      "el": 10,
+      "abre": 1,
       "vars": {
         "fuera": 0
       }
     },
     "corte": {
       "az": 17,
-      "el": 9
+      "el": 9,
+      "planos": [
+        {
+          "n": [0, 0, 1],
+          "d": 0
+        }
+      ]
     },
     "vida": {
       "fuera": [[0, 1.15], [0.4, 1.15], [1.6, 0]],

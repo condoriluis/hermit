@@ -1,46 +1,27 @@
-/** Carga el objeto del video: su receta, las cuentas de sólidos y las mallas de cada pieza, una sola vez por pestaña. */
-import type { ManifoldToplevel } from "manifold-3d";
-import { staticFile } from "remotion";
-import { Taller, type Malla, type V3 } from "./formas";
-import { apartada, postura, punto, type M4, type Objeto } from "./mecanismo";
+/** Carga el objeto del video: su receta y las mallas que dejó hechas `scripts/mallar.mjs`, una sola vez por pestaña. */
+import type { Malla, V3 } from "./formas.ts";
+import type { Objeto } from "./mecanismo.ts";
 
-let cuentas: Promise<ManifoldToplevel> | null = null;
-/** Manifold se sirve aparte, sin pasar por el empaquetador: trae su WebAssembly al lado. */
-const manifold = () =>
-  (cuentas ??= import(/* webpackIgnore: true */ staticFile("assets/dentro/manifold.js")).then(async (m) => {
-    const w = (await m.default()) as ManifoldToplevel;
-    w.setup();
-    return w;
-  }));
+export type Partida = { atras?: Malla; frente?: Malla };
+export type MallaPieza = Malla & { cerco?: V3[]; cortes: Record<string, Partida> };
+export type Cargado = { objeto: Objeto; mallas: Record<string, MallaPieza> };
 
-export type Cargado = { objeto: Objeto; mallas: Record<string, Malla> };
-const cargados = new Map<string, Promise<Cargado>>();
-export const cargarObjeto = (archivo: string): Promise<Cargado> => {
-  let p = cargados.get(archivo);
-  if (!p) {
-    p = Promise.all([manifold(), fetch(staticFile(archivo)).then((r) => r.json() as Promise<Objeto>)]).then(([w, objeto]) => {
-      const organos = Object.fromEntries(Object.entries(objeto.piezas).flatMap(([id, q]) => (q.solido.forma === "organo" ? [[id, q.solido]] : [])));
-      const t = new Taller(w, organos);
-      return { objeto, mallas: Object.fromEntries(Object.entries(objeto.piezas).map(([id, q]) => [id, t.malla(q.solido)])) };
-    });
-    cargados.set(archivo, p);
-  }
-  return p;
-};
+type Ficha = { min: V3; max: V3; cerco?: V3[]; capa?: number; cortes?: Record<string, { atras?: Ficha; frente?: Ficha }> } & Partial<Record<"pos" | "nor" | "pos2" | "nor2" | "idx", [number, number]>>;
 
-/** Las esquinas de lo que se ve, ya en su sitio: lo que la cámara tiene que encuadrar. */
-export function esquinas(c: Cargado, posturas: Record<string, M4>, abre: number, ids = Object.keys(posturas)): V3[] {
-  const ps: V3[] = [];
-  for (const id of ids) {
-    const suya = id.split("#")[0];
-    if (c.objeto.piezas[id]?.cadena) continue;
-    const { min, max } = c.mallas[suya];
-    const [dx, dy, dz] = apartada(c.objeto.piezas[suya], abre);
-    for (let k = 0; k < 8; k++) {
-      const q = punto(posturas[id], [k & 1 ? max[0] : min[0], k & 2 ? max[1] : min[1], k & 4 ? max[2] : min[2]]);
-      ps.push([q[0] + dx, q[1] + dy, q[2] + dz]);
-    }
-  }
-  return ps;
+export function leerMallas(indice: Record<string, Ficha>, bin: ArrayBuffer, desde = 0): Record<string, MallaPieza> {
+  const f = (x?: [number, number]) => (x ? new Float32Array(bin, desde + x[0], x[1]) : undefined);
+  const una = (q?: Ficha): Malla | undefined =>
+    q && { pos: f(q.pos)!, nor: f(q.nor)!, pos2: f(q.pos2), nor2: f(q.nor2), idx: new Uint32Array(bin, desde + q.idx![0], q.idx![1]), min: q.min, max: q.max, capa: q.capa };
+  return Object.fromEntries(
+    Object.entries(indice).map(([id, q]) => [id, { ...una(q)!, cerco: q.cerco, cortes: Object.fromEntries(Object.entries(q.cortes ?? {}).map(([c, r]) => [c, { atras: una(r.atras), frente: una(r.frente) }])) }]),
+  );
 }
-export { apartada, postura };
+
+let cargado: Promise<Cargado> | null = null;
+/** `sirve` da la dirección de un archivo de `public/` (`staticFile`). */
+export const cargarObjeto = (sirve: (archivo: string) => string): Promise<Cargado> =>
+  (cargado ??= Promise.all([
+    fetch(sirve("objeto.json")).then((r) => r.json() as Promise<Objeto>),
+    fetch(sirve("mallas.json")).then((r) => r.json()),
+    fetch(sirve("mallas.bin")).then((r) => r.arrayBuffer()),
+  ]).then(([objeto, indice, bin]) => ({ objeto, mallas: leerMallas(indice, bin) })));

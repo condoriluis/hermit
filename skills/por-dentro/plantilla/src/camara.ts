@@ -1,5 +1,5 @@
 /** La cámara: gira alrededor del objeto y se acerca lo justo para que lo que cuenta llene su hueco del cuadro. */
-import type { V3 } from "./formas";
+import type { V3 } from "./formas.ts";
 
 /** `az` y `el`, los grados con que se mira (0, 0 es de frente); `fov`, el alto del campo; `hueco`, dónde cae lo encuadrado. */
 export type Mira = { az: number; el: number; fov: number };

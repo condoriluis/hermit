@@ -43,8 +43,8 @@ function uno(v: Volumen): Uno {
       const q: typeof ps = [];
       const en = (i: number) => ps[Math.min(ps.length - 1, Math.max(0, i))];
       for (let i = 0; i < ps.length - 1; i++)
-        for (let k = 0; k < 6; k++) {
-          const t = k / 6;
+        for (let k = 0; k < 12; k++) {
+          const t = k / 12;
           const [a, b, c, d] = [en(i - 1), en(i), en(i + 1), en(i + 2)];
           q.push([0, 1, 2, 3].map((e) => 0.5 * (2 * b[e] + (c[e] - a[e]) * t + (2 * a[e] - 5 * b[e] + 4 * c[e] - d[e]) * t * t + (3 * b[e] - a[e] - 3 * c[e] + d[e]) * t ** 3)) as (typeof ps)[number]);
         }

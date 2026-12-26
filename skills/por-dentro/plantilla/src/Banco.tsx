@@ -1,51 +1,57 @@
 /**
  * El banco de pruebas: el objeto solo, sin guion ni voz, para mirar su modelo antes de contar nada. `scripts/cuadro.py`
- * saca de aquí un cuadro: entero, abierto o en corte, en el segundo que se le pida de su `vida`.
+ * saca de aquí un cuadro: una de las vistas de `banco` del objeto, en el segundo que se le pida de su `vida`.
  */
 import { useEffect, useRef, useState } from "react";
-import { AbsoluteFill, continueRender, delayRender, useCurrentFrame, useVideoConfig } from "remotion";
-import { encuadra } from "./camara";
-import { ASPECTOS, Estudio } from "./estudio";
-import type { V3 } from "./formas";
-import { vale } from "./mecanismo";
-import { apartada, cargarObjeto, esquinas, postura, type Cargado } from "./objeto";
+import { AbsoluteFill, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { encuadra } from "./camara.ts";
+import type { Aspecto } from "./escenarios.ts";
+import { Estudio } from "./estudio.ts";
+import type { V3 } from "./formas.ts";
+import { apartada, esquinas, postura, todas, vale } from "./mecanismo.ts";
+import { cargarObjeto, type Cargado } from "./objeto.ts";
 
-export type Estado = "entero" | "abierto" | "corte";
-type Vista = { az?: number; el?: number; fov?: number; vars?: Record<string, number>; planos?: { n: V3; d: number }[]; abre?: number; quita?: string[] };
-export type Props = { archivo: string; estado: Estado; aspecto: string };
+type Vista = { az?: number; el?: number; fov?: number; vars?: Record<string, number>; planos?: { n: V3; d: number }[]; tajo?: string; sale?: number; abre?: number; quita?: string[]; mira?: string[]; fantasma?: string[]; caminos?: string[] };
+export type Props = { estado: string; aspecto: Aspecto; escenario: string };
 
-export const Banco: React.FC<Props> = ({ archivo, estado, aspecto }) => {
+export const Banco: React.FC<Props> = ({ estado, aspecto, escenario }) => {
   const f = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
   const lienzo = useRef<HTMLCanvasElement>(null);
   const estudio = useRef<Estudio | null>(null);
   const [c, pon] = useState<Cargado | null>(null);
   const [espera] = useState(() => delayRender("El objeto", { timeoutInMilliseconds: 110000 }));
-  useEffect(() => void cargarObjeto(archivo).then(pon), [archivo]);
+  useEffect(() => void cargarObjeto(staticFile).then(pon), []);
   useEffect(() => {
     if (!c || !lienzo.current) return;
-    estudio.current ??= new Estudio(lienzo.current, c.objeto, c.mallas, width, height, ASPECTOS[aspecto]);
-    const banco = (c.objeto.banco ?? {}) as Partial<Record<Estado, Vista>> & { vida?: Record<string, [number, number][]> };
+    estudio.current ??= new Estudio(lienzo.current, c.objeto, c.mallas, width, height, aspecto, escenario);
+    const banco = (c.objeto.banco ?? {}) as Record<string, Vista> & { vida?: Record<string, [number, number][]> };
     const vista = banco[estado] ?? {};
-    const vars: Record<string, number> = { ...vista.vars };
-    for (const [k, tabla] of Object.entries(banco.vida ?? {})) if (!(k in vars)) vars[k] = vale({ con: "t", tabla }, { t: f / fps });
-    const abre = vista.abre ?? (estado === "abierto" ? 1 : 0);
+    const sueltas: Record<string, number> = { ...vista.vars };
+    for (const [k, tabla] of Object.entries(banco.vida ?? {})) if (!(k in sueltas)) sueltas[k] = vale({ con: "t", tabla }, { t: f / fps });
+    const vars = todas(c.objeto, sueltas);
+    const alto = height > width;
+    const abre = vista.abre ?? 0;
     const posturas = postura(c.objeto, vars);
     const ids = Object.keys(posturas).filter((id) => !vista.quita?.includes(id));
-    const ps = esquinas(c, posturas, abre, ids);
-    const alto = height > width;
-    const camara = encuadra(ps, { az: vista.az ?? 28, el: vista.el ?? 14, fov: vista.fov ?? 24 }, alto ? { x: 0.08, y: 0.12, w: 0.84, h: 0.72 } : { x: 0.14, y: 0.09, w: 0.72, h: 0.8 }, width / height);
-    const piso = Math.min(...ps.map((p) => p[1]));
+    const ps = esquinas(c.objeto, c.mallas, posturas, abre, !alto, vista.mira ?? ids);
+    const camara = encuadra(ps, { az: vista.az ?? 28, el: vista.el ?? 14, fov: vista.fov ?? 24 }, alto ? { x: 0.06, y: 0.13, w: 0.88, h: 0.6 } : { x: 0.1, y: 0.07, w: 0.8, h: 0.8 }, width / height);
+    const piso = Math.min(...esquinas(c.objeto, c.mallas, posturas, abre, !alto).map((p) => p[1]));
+    const uno = (xs?: string[]) => Object.fromEntries((xs ?? []).map((id) => [id, 1]));
     estudio.current.dibuja({
       camara,
+      vars,
       posturas,
-      aparta: Object.fromEntries(ids.filter((id) => !id.includes("#")).map((id) => [id, apartada(c.objeto.piezas[id], abre)])),
-      corte: vista.planos ?? (estado === "corte" ? [{ n: [0, 0, 1], d: 0 }] : []),
+      aparta: Object.fromEntries(Object.keys(c.objeto.piezas).map((id) => [id, apartada(c.objeto.piezas[id], abre, !alto)])),
+      corte: vista.planos ?? [],
+      tajo: vista.tajo ? { id: vista.tajo, sale: vista.sale ?? 1 } : undefined,
       ve: Object.fromEntries((vista.quita ?? []).map((id) => [id, 0])),
+      fantasma: uno(vista.fantasma),
+      caminos: uno(vista.caminos),
       piso: piso - (abre ? 0.25 : 0),
     });
     continueRender(espera);
-  }, [c, f, estado, aspecto, width, height, fps, espera]);
+  }, [c, f, estado, aspecto, escenario, width, height, fps, espera]);
   return (
     <AbsoluteFill style={{ background: "#000" }}>
       <canvas ref={lienzo} width={width} height={height} />

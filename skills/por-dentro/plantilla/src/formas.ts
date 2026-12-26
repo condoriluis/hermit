@@ -6,7 +6,8 @@
  * que llega de fuera (`crear`): así este archivo se prueba también sin navegador.
  */
 import type { Manifold, ManifoldToplevel, Mesh } from "manifold-3d";
-import { campo, type Organo } from "./organo";
+import { campo, type Organo } from "./organo.ts";
+import { cuerdas, hojas, type Valvula } from "./valvulas.ts";
 
 export type V2 = [number, number];
 export type V3 = [number, number, number];
@@ -47,11 +48,27 @@ export type Forma = Puesto &
     | ({ forma: "organo" } & Organo)
     /** Vasos que corren pegados a la piel de un `organo`: cada rama son puntos `[x, y, z, radio]`. */
     | { forma: "vasos"; sobre: string; ramas: [number, number, number, number][][]; asoma?: number }
+    /** Las hojas de una válvula, o sus cuerdas (`cuerdas`, con la receta de su válvula). */
+    | ({ forma: "valvula" } & Valvula)
+    | ({ forma: "cuerdas" } & Valvula)
+    /** Todo lo que queda delante de una superficie que pasa por esos puntos: con él se corta por donde interesa. */
+    | { forma: "pantalla"; puntos: V3[]; lado: number }
     | { forma: "grupo" }
   );
 
 /** Lo que la tarjeta de video dibuja: posiciones, normales y triángulos, y la caja. */
-export type Malla = { pos: Float32Array; nor: Float32Array; idx: Uint32Array; min: V3; max: V3; volumen: number };
+export type Malla = {
+  pos: Float32Array;
+  nor: Float32Array;
+  idx: Uint32Array;
+  min: V3;
+  max: V3;
+  /** La otra postura de lo que cambia de forma (una válvula abierta), con los mismos triángulos. */
+  pos2?: Float32Array;
+  nor2?: Float32Array;
+  /** Desde qué índice los triángulos son la cara que dejó un corte. */
+  capa?: number;
+};
 
 const RAD = Math.PI / 180;
 
@@ -317,11 +334,13 @@ function piel(camino: V3[], radio: (t: number) => number, cerrado: boolean, lado
 }
 
 export class Taller {
+  private w: ManifoldToplevel;
+  private organos: Record<string, Organo>;
   /** `organos`: las demás piezas vivas del objeto, para lo que va pegado a ellas. */
-  constructor(
-    private w: ManifoldToplevel,
-    private organos: Record<string, Organo> = {},
-  ) {}
+  constructor(w: ManifoldToplevel, organos: Record<string, Organo> = {}) {
+    this.w = w;
+    this.organos = organos;
+  }
 
   private solido(pos: number[], tri: number[]): Manifold {
     const { Manifold: M, Mesh: Me } = this.w;
@@ -486,6 +505,35 @@ export class Taller {
         });
         return M.union(ramas);
       }
+      case "pantalla": {
+        // La superficie más lisa que pasa por sus puntos (la de una lámina fina doblada), sobre una rejilla.
+        const z = lamina(f.puntos);
+        const [n, L] = [56, f.lado];
+        const pos: number[] = [];
+        const tri: number[] = [];
+        for (const fondo of [false, true]) for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
+          const [x, y] = [-L + (2 * L * i) / n, -L + (2 * L * j) / n];
+          pos.push(x, y, fondo ? L * 2 : Math.max(-L, Math.min(L, z(x, y))));
+        }
+        const m = (n + 1) ** 2;
+        const en = (i: number, j: number) => i * (n + 1) + j;
+        for (let i = 0; i < n; i++)
+          for (let j = 0; j < n; j++) {
+            const [a, b, c, d] = [en(i, j), en(i + 1, j), en(i + 1, j + 1), en(i, j + 1)];
+            tri.push(a, c, b, a, d, c, a + m, b + m, c + m, a + m, c + m, d + m);
+          }
+        const canto = (a: number, b: number) => tri.push(a, b, b + m, a, b + m, a + m);
+        for (let k = 0; k < n; k++) {
+          canto(en(k, 0), en(k + 1, 0));
+          canto(en(n, k), en(n, k + 1));
+          canto(en(n - k, n), en(n - k - 1, n));
+          canto(en(0, n - k), en(0, n - k - 1));
+        }
+        return this.solido(pos, tri);
+      }
+      case "valvula":
+      case "cuerdas":
+        throw new Error("una válvula va sola en su pieza: no se funde ni se resta con otras formas");
       case "grupo":
         return M.union([]);
     }
@@ -522,11 +570,81 @@ export class Taller {
   }
 
   /** La pieza lista para dibujar. Una arista de más de `duro` grados se ve viva; las demás, lisas. */
-  malla(f: Forma, duro = f.forma === "organo" ? 80 : 32): Malla {
-    const m = this.hacer(f);
-    const { min, max } = m.boundingBox();
-    return { ...normales(m.getMesh(), duro), min: [...min] as V3, max: [...max] as V3, volumen: m.volume() };
+  malla(f: Forma): Malla {
+    if (f.forma === "valvula" || f.forma === "cuerdas") {
+      const d = f.forma === "valvula" ? hojas(f) : cuerdas(f);
+      const [pos, pos2, idx] = [new Float32Array(d.pos), new Float32Array(d.pos2), new Uint32Array(d.idx)];
+      return { pos, nor: lisas(pos, idx), pos2, nor2: lisas(pos2, idx), idx, ...caja([pos, pos2]) };
+    }
+    return this.deSolido(this.hacer(f), durezaDe(f));
   }
+
+  private deSolido(m: Manifold, duro: number, tajo = -1): Malla {
+    const malla = m.getMesh();
+    // Los triángulos que puso la pantalla del corte van al final: se pintan como la cara cortada.
+    const [suyos, capa]: number[][] = [[], []];
+    for (let r = 0; r < malla.runOriginalID.length; r++)
+      for (let k = malla.runIndex[r]; k < malla.runIndex[r + 1]; k++) (malla.runOriginalID[r] === tajo ? capa : suyos).push(malla.triVerts[k]);
+    const n = normales({ vertProperties: malla.vertProperties, numProp: malla.numProp, triVerts: new Uint32Array([...suyos, ...capa]) }, duro);
+    return { ...n, ...caja([n.pos]), ...(capa.length ? { capa: suyos.length } : {}) };
+  }
+
+  /** La pieza partida por una pantalla: lo que queda detrás y lo que sale por delante. Nada si no la toca. */
+  parte(f: Forma, pantalla: Forma): { atras?: Malla; frente?: Malla } | null {
+    if (f.forma === "valvula" || f.forma === "cuerdas") return null;
+    const corta = this.hacer(pantalla).asOriginal();
+    const [frente, atras] = this.hacer(f).asOriginal().split(corta);
+    if (frente.isEmpty()) return null;
+    const de = (m: Manifold) => (m.isEmpty() ? undefined : this.deSolido(m, durezaDe(f), corta.originalID()));
+    return { atras: de(atras), frente: de(frente) };
+  }
+}
+
+const durezaDe = (f: Forma) => (f.forma === "organo" || f.forma === "vasos" ? 60 : 32);
+function caja(ps: Float32Array[]): { min: V3; max: V3 } {
+  const [min, max]: V3[] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+  for (const p of ps)
+    for (let i = 0; i < p.length; i++) {
+      min[i % 3] = Math.min(min[i % 3], p[i]);
+      max[i % 3] = Math.max(max[i % 3], p[i]);
+    }
+  return { min, max };
+}
+function lisas(pos: Float32Array, idx: Uint32Array): Float32Array {
+  const nor = new Float32Array(pos.length);
+  for (let i = 0; i < idx.length; i += 3) {
+    const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3];
+    const u = [0, 1, 2].map((e) => pos[b + e] - pos[a + e]);
+    const v = [0, 1, 2].map((e) => pos[c + e] - pos[a + e]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    for (const p of [a, b, c]) for (let e = 0; e < 3; e++) nor[p + e] += n[e];
+  }
+  for (let i = 0; i < nor.length; i += 3) {
+    const l = Math.hypot(nor[i], nor[i + 1], nor[i + 2]) || 1;
+    for (let e = 0; e < 3; e++) nor[i + e] /= l;
+  }
+  return nor;
+}
+
+/** La lámina fina que pasa por esos puntos (`z` según `x`, `y`): la forma que toma una placa que se dobla lo menos posible. */
+export function lamina(ps: V3[]): (x: number, y: number) => number {
+  const n = ps.length;
+  const U = (d2: number) => (d2 > 1e-12 ? d2 * Math.log(d2) : 0);
+  const a: number[][] = ps.map((p, i) => [...ps.map((q, j) => U((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) + (i === j ? 0.02 : 0)), 1, p[0], p[1], p[2]]);
+  for (const f of [() => 1, (p: V3) => p[0], (p: V3) => p[1]]) a.push([...ps.map((p) => f(p)), 0, 0, 0, 0]);
+  const m = n + 3;
+  for (let c = 0; c < m; c++) {
+    let mejor = c;
+    for (let r = c + 1; r < m; r++) if (Math.abs(a[r][c]) > Math.abs(a[mejor][c])) mejor = r;
+    [a[c], a[mejor]] = [a[mejor], a[c]];
+    for (let r = 0; r < m; r++) {
+      if (r === c) continue;
+      const k = a[r][c] / a[c][c];
+      if (k) for (let q = c; q <= m; q++) a[r][q] -= k * a[c][q];
+    }
+  }
+  const w = a.map((f, i) => f[m] / f[i]);
+  return (x, y) => ps.reduce((s, p, i) => s + w[i] * U((x - p[0]) ** 2 + (y - p[1]) ** 2), 0) + w[n] + w[n + 1] * x + w[n + 2] * y;
 }
 
 /** Las normales de cada esquina, pesadas por el área de sus caras: una cara grande junto a un bisel se queda plana. */

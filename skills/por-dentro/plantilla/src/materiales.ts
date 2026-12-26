@@ -7,6 +7,8 @@ export type Material = {
   acabado: "liso" | "cepillado" | "fundido" | "carne" | "veta" | "torneado";
   /** Cuánto se nota el acabado. */
   grano: number;
+  /** Los cantos, gastados por el uso: más claros y pulidos (de 0 a 1). */
+  gasto?: number;
   /** El color de su corte, si por dentro es de otro. */
   dentro?: string;
   barniz?: number;
@@ -14,7 +16,7 @@ export type Material = {
   claro?: number;
 };
 export const MATERIALES: Record<string, Material> = {
-  laton: { color: "#d9a441", metal: 1, aspero: 0.27, acabado: "cepillado", grano: 0.5 },
+  laton: { color: "#d9a441", metal: 1, aspero: 0.27, acabado: "cepillado", grano: 0.5, gasto: 0.8 },
   "laton-pulido": { color: "#e3b04b", metal: 1, aspero: 0.14, acabado: "torneado", grano: 0.25 },
   bronce: { color: "#b0713a", metal: 1, aspero: 0.3, acabado: "fundido", grano: 0.3 },
   cobre: { color: "#d87a52", metal: 1, aspero: 0.22, acabado: "torneado", grano: 0.3 },
@@ -23,7 +25,7 @@ export const MATERIALES: Record<string, Material> = {
   cromo: { color: "#dfe3e8", metal: 1, aspero: 0.08, acabado: "liso", grano: 0 },
   "acero-azulado": { color: "#3e5f93", metal: 1, aspero: 0.2, acabado: "liso", grano: 0.1 },
   hierro: { color: "#54585f", metal: 0.55, aspero: 0.52, acabado: "fundido", grano: 0.9, dentro: "#a4a9b0" },
-  aluminio: { color: "#a9adb3", metal: 0.95, aspero: 0.44, acabado: "fundido", grano: 0.6, dentro: "#c3c7cc" },
+  aluminio: { color: "#8d9299", metal: 0.95, aspero: 0.44, acabado: "fundido", grano: 0.6, dentro: "#c3c7cc" },
   "acero-oscuro": { color: "#565b63", metal: 1, aspero: 0.3, acabado: "torneado", grano: 0.3 },
   oro: { color: "#f0bb4e", metal: 1, aspero: 0.2, acabado: "liso", grano: 0.1 },
   esmalte: { color: "#a31a14", metal: 0, aspero: 0.32, acabado: "liso", grano: 0.1, dentro: "#a9adb3", barniz: 0.6 },
