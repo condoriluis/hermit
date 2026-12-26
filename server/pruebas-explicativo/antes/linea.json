@@ -1,0 +1,1024 @@
+{
+  "fps": 30,
+  "ancho": 1080,
+  "alto": 1920,
+  "duracion": 1336,
+  "escenas": [
+    {
+      "nombre": "noche",
+      "f0": 0,
+      "f1": 263
+    },
+    {
+      "nombre": "torre",
+      "f0": 263,
+      "f1": 833
+    },
+    {
+      "nombre": "puerto",
+      "f0": 833,
+      "f1": 1256
+    }
+  ],
+  "sonidos": [
+    {
+      "f": 0,
+      "s": "pop"
+    },
+    {
+      "f": 155,
+      "s": "clic"
+    },
+    {
+      "f": 232,
+      "s": "barrido"
+    },
+    {
+      "f": 238,
+      "s": "pop"
+    },
+    {
+      "f": 263,
+      "s": "pop"
+    },
+    {
+      "f": 263,
+      "s": "barrido"
+    },
+    {
+      "f": 355,
+      "s": "clic"
+    },
+    {
+      "f": 457,
+      "s": "barrido"
+    },
+    {
+      "f": 463,
+      "s": "pop"
+    },
+    {
+      "f": 619,
+      "s": "barrido"
+    },
+    {
+      "f": 711,
+      "s": "clic"
+    },
+    {
+      "f": 833,
+      "s": "pop"
+    },
+    {
+      "f": 833,
+      "s": "barrido"
+    },
+    {
+      "f": 998,
+      "s": "clic"
+    },
+    {
+      "f": 1139,
+      "s": "barrido"
+    },
+    {
+      "f": 1145,
+      "s": "pop"
+    },
+    {
+      "f": 1248,
+      "s": "barrido"
+    }
+  ],
+  "subtitulos": [
+    {
+      "id": "sub-1",
+      "texto": "El faro de Punta Quisnal",
+      "inicio": 0.15,
+      "fin": 1.73,
+      "palabras": [
+        {
+          "t": "El",
+          "s": 0.15,
+          "e": 0.44
+        },
+        {
+          "t": "faro",
+          "s": 0.473,
+          "e": 0.763,
+          "clave": true,
+          "caja": true
+        },
+        {
+          "t": "de",
+          "s": 0.795,
+          "e": 1.085
+        },
+        {
+          "t": "Punta",
+          "s": 1.118,
+          "e": 1.408
+        },
+        {
+          "t": "Quisnal",
+          "s": 1.44,
+          "e": 1.731
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-2",
+      "texto": "se apagaba solo.",
+      "inicio": 1.76,
+      "fin": 2.7,
+      "palabras": [
+        {
+          "t": "se",
+          "s": 1.763,
+          "e": 2.053
+        },
+        {
+          "t": "apagaba",
+          "s": 2.085,
+          "e": 2.376
+        },
+        {
+          "t": "solo.",
+          "s": 2.408,
+          "e": 2.698
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-3",
+      "texto": "Cada noche la luz moría",
+      "inicio": 2.91,
+      "fin": 4.49,
+      "palabras": [
+        {
+          "t": "Cada",
+          "s": 2.911,
+          "e": 3.201
+        },
+        {
+          "t": "noche",
+          "s": 3.233,
+          "e": 3.524
+        },
+        {
+          "t": "la",
+          "s": 3.556,
+          "e": 3.846
+        },
+        {
+          "t": "luz",
+          "s": 3.878,
+          "e": 4.169
+        },
+        {
+          "t": "moría",
+          "s": 4.201,
+          "e": 4.491
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-4",
+      "texto": "y volvía 40 segundos después.",
+      "inicio": 4.52,
+      "fin": 6.1,
+      "palabras": [
+        {
+          "t": "y",
+          "s": 4.524,
+          "e": 4.814
+        },
+        {
+          "t": "volvía",
+          "s": 4.846,
+          "e": 5.136
+        },
+        {
+          "t": "40",
+          "s": 5.169,
+          "e": 5.459,
+          "clave": true
+        },
+        {
+          "t": "segundos",
+          "s": 5.491,
+          "e": 5.782,
+          "clave": true,
+          "caja": true
+        },
+        {
+          "t": "después.",
+          "s": 5.814,
+          "e": 6.104
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-5",
+      "texto": "El pueblo decidió",
+      "inicio": 6.32,
+      "fin": 7.25,
+      "palabras": [
+        {
+          "t": "El",
+          "s": 6.316,
+          "e": 6.607
+        },
+        {
+          "t": "pueblo",
+          "s": 6.639,
+          "e": 6.929
+        },
+        {
+          "t": "decidió",
+          "s": 6.962,
+          "e": 7.252
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-6",
+      "texto": "que era un fantasma.",
+      "inicio": 7.28,
+      "fin": 8.54,
+      "palabras": [
+        {
+          "t": "que",
+          "s": 7.284,
+          "e": 7.575
+        },
+        {
+          "t": "era",
+          "s": 7.607,
+          "e": 7.897
+        },
+        {
+          "t": "un",
+          "s": 7.929,
+          "e": 8.22
+        },
+        {
+          "t": "fantasma.",
+          "s": 8.252,
+          "e": 8.542,
+          "clave": true,
+          "caja": true
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-7",
+      "texto": "El farero juró que no tocaba nada.",
+      "inicio": 8.76,
+      "fin": 10.98,
+      "palabras": [
+        {
+          "t": "El",
+          "s": 8.755,
+          "e": 9.045
+        },
+        {
+          "t": "farero",
+          "s": 9.077,
+          "e": 9.367,
+          "clave": true,
+          "caja": true
+        },
+        {
+          "t": "juró",
+          "s": 9.4,
+          "e": 9.69
+        },
+        {
+          "t": "que",
+          "s": 9.722,
+          "e": 10.013
+        },
+        {
+          "t": "no",
+          "s": 10.045,
+          "e": 10.335
+        },
+        {
+          "t": "tocaba",
+          "s": 10.367,
+          "e": 10.658
+        },
+        {
+          "t": "nada.",
+          "s": 10.69,
+          "e": 10.98
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-8",
+      "texto": "Le quitaron 12 días de sueldo.",
+      "inicio": 11.19,
+      "fin": 13.1,
+      "palabras": [
+        {
+          "t": "Le",
+          "s": 11.193,
+          "e": 11.483
+        },
+        {
+          "t": "quitaron",
+          "s": 11.515,
+          "e": 11.805
+        },
+        {
+          "t": "12",
+          "s": 11.838,
+          "e": 12.128,
+          "clave": true
+        },
+        {
+          "t": "días",
+          "s": 12.16,
+          "e": 12.451,
+          "clave": true,
+          "caja": true
+        },
+        {
+          "t": "de",
+          "s": 12.483,
+          "e": 12.773
+        },
+        {
+          "t": "sueldo.",
+          "s": 12.805,
+          "e": 13.096
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-9",
+      "texto": "Entonces se sentó a mirar.",
+      "inicio": 13.31,
+      "fin": 14.89,
+      "palabras": [
+        {
+          "t": "Entonces",
+          "s": 13.308,
+          "e": 13.598
+        },
+        {
+          "t": "se",
+          "s": 13.631,
+          "e": 13.921
+        },
+        {
+          "t": "sentó",
+          "s": 13.953,
+          "e": 14.244
+        },
+        {
+          "t": "a",
+          "s": 14.276,
+          "e": 14.566
+        },
+        {
+          "t": "mirar.",
+          "s": 14.598,
+          "e": 14.889
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-10",
+      "texto": "Miró 63 noches y lo anotó todo",
+      "inicio": 15.1,
+      "fin": 17.97,
+      "palabras": [
+        {
+          "t": "Miró",
+          "s": 15.101,
+          "e": 15.391
+        },
+        {
+          "t": "63",
+          "s": 15.424,
+          "e": 15.714,
+          "clave": true
+        },
+        {
+          "t": "noches",
+          "s": 16.391,
+          "e": 16.682,
+          "clave": true,
+          "caja": true
+        },
+        {
+          "t": "y",
+          "s": 16.714,
+          "e": 17.004
+        },
+        {
+          "t": "lo",
+          "s": 17.036,
+          "e": 17.327
+        },
+        {
+          "t": "anotó",
+          "s": 17.359,
+          "e": 17.649
+        },
+        {
+          "t": "todo",
+          "s": 17.682,
+          "e": 17.972
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-11",
+      "texto": "en su cuaderno de guardia.",
+      "inicio": 18,
+      "fin": 19.59,
+      "palabras": [
+        {
+          "t": "en",
+          "s": 18.004,
+          "e": 18.295
+        },
+        {
+          "t": "su",
+          "s": 18.327,
+          "e": 18.617
+        },
+        {
+          "t": "cuaderno",
+          "s": 18.649,
+          "e": 18.94
+        },
+        {
+          "t": "de",
+          "s": 18.972,
+          "e": 19.262
+        },
+        {
+          "t": "guardia.",
+          "s": 19.295,
+          "e": 19.585
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-12",
+      "texto": "Ahí estaba.",
+      "inicio": 19.8,
+      "fin": 20.41,
+      "palabras": [
+        {
+          "t": "Ahí",
+          "s": 19.797,
+          "e": 20.087
+        },
+        {
+          "t": "estaba.",
+          "s": 20.12,
+          "e": 20.41
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-13",
+      "texto": "Un nido con tres ratones",
+      "inicio": 20.62,
+      "fin": 22.2,
+      "palabras": [
+        {
+          "t": "Un",
+          "s": 20.622,
+          "e": 20.913
+        },
+        {
+          "t": "nido",
+          "s": 20.945,
+          "e": 21.235,
+          "clave": true,
+          "caja": true
+        },
+        {
+          "t": "con",
+          "s": 21.267,
+          "e": 21.558
+        },
+        {
+          "t": "tres",
+          "s": 21.59,
+          "e": 21.88,
+          "clave": true
+        },
+        {
+          "t": "ratones",
+          "s": 21.913,
+          "e": 22.203
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-14",
+      "texto": "encima de la cadena.",
+      "inicio": 22.24,
+      "fin": 23.49,
+      "palabras": [
+        {
+          "t": "encima",
+          "s": 22.235,
+          "e": 22.525
+        },
+        {
+          "t": "de",
+          "s": 22.558,
+          "e": 22.848
+        },
+        {
+          "t": "la",
+          "s": 22.88,
+          "e": 23.171
+        },
+        {
+          "t": "cadena.",
+          "s": 23.203,
+          "e": 23.493
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-15",
+      "texto": "La luz nunca se apagaba:",
+      "inicio": 23.71,
+      "fin": 25.29,
+      "palabras": [
+        {
+          "t": "La",
+          "s": 23.705,
+          "e": 23.996
+        },
+        {
+          "t": "luz",
+          "s": 24.028,
+          "e": 24.318
+        },
+        {
+          "t": "nunca",
+          "s": 24.351,
+          "e": 24.641,
+          "clave": true,
+          "caja": true
+        },
+        {
+          "t": "se",
+          "s": 24.673,
+          "e": 24.964
+        },
+        {
+          "t": "apagaba:",
+          "s": 24.996,
+          "e": 25.286
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-16",
+      "texto": "se quedaba mirando",
+      "inicio": 25.32,
+      "fin": 26.25,
+      "palabras": [
+        {
+          "t": "se",
+          "s": 25.318,
+          "e": 25.609
+        },
+        {
+          "t": "quedaba",
+          "s": 25.641,
+          "e": 25.931
+        },
+        {
+          "t": "mirando",
+          "s": 25.964,
+          "e": 26.254
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-17",
+      "texto": "hacia el otro lado.",
+      "inicio": 26.29,
+      "fin": 27.54,
+      "palabras": [
+        {
+          "t": "hacia",
+          "s": 26.286,
+          "e": 26.576
+        },
+        {
+          "t": "el",
+          "s": 26.609,
+          "e": 26.899
+        },
+        {
+          "t": "otro",
+          "s": 26.931,
+          "e": 27.222
+        },
+        {
+          "t": "lado.",
+          "s": 27.254,
+          "e": 27.544
+        }
+      ],
+      "color": "#ffffff"
+    },
+    {
+      "id": "sub-18",
+      "texto": "El informe del puerto lo dice",
+      "inicio": 27.76,
+      "fin": 29.66,
+      "palabras": [
+        {
+          "t": "El",
+          "s": 27.756,
+          "e": 28.047
+        },
+        {
+          "t": "informe",
+          "s": 28.079,
+          "e": 28.369,
+          "clave": true,
+          "caja": true
+        },
+        {
+          "t": "del",
+          "s": 28.402,
+          "e": 28.692
+        },
+        {
+          "t": "puerto",
+          "s": 28.724,
+          "e": 29.015
+        },
+        {
+          "t": "lo",
+          "s": 29.047,
+          "e": 29.337
+        },
+        {
+          "t": "dice",
+          "s": 29.369,
+          "e": 29.66
+        }
+      ],
+      "color": "#111111"
+    },
+    {
+      "id": "sub-19",
+      "texto": "sin pena: no falló ni una noche.",
+      "inicio": 29.69,
+      "fin": 31.92,
+      "palabras": [
+        {
+          "t": "sin",
+          "s": 29.692,
+          "e": 29.982
+        },
+        {
+          "t": "pena:",
+          "s": 30.015,
+          "e": 30.305
+        },
+        {
+          "t": "no",
+          "s": 30.337,
+          "e": 30.627
+        },
+        {
+          "t": "falló",
+          "s": 30.66,
+          "e": 30.95
+        },
+        {
+          "t": "ni",
+          "s": 30.982,
+          "e": 31.273
+        },
+        {
+          "t": "una",
+          "s": 31.305,
+          "e": 31.595
+        },
+        {
+          "t": "noche.",
+          "s": 31.627,
+          "e": 31.918
+        }
+      ],
+      "color": "#111111"
+    },
+    {
+      "id": "sub-20",
+      "texto": "¿Y el arreglo?",
+      "inicio": 32.13,
+      "fin": 33.07,
+      "palabras": [
+        {
+          "t": "¿Y",
+          "s": 32.13,
+          "e": 32.42
+        },
+        {
+          "t": "el",
+          "s": 32.453,
+          "e": 32.743
+        },
+        {
+          "t": "arreglo?",
+          "s": 32.775,
+          "e": 33.065
+        }
+      ],
+      "color": "#111111"
+    },
+    {
+      "id": "sub-21",
+      "texto": "Una tapa de lata de $2",
+      "inicio": 33.28,
+      "fin": 35.18,
+      "palabras": [
+        {
+          "t": "Una",
+          "s": 33.278,
+          "e": 33.568
+        },
+        {
+          "t": "tapa",
+          "s": 33.6,
+          "e": 33.891,
+          "clave": true,
+          "caja": true
+        },
+        {
+          "t": "de",
+          "s": 33.923,
+          "e": 34.213
+        },
+        {
+          "t": "lata",
+          "s": 34.245,
+          "e": 34.536
+        },
+        {
+          "t": "de",
+          "s": 34.568,
+          "e": 34.858
+        },
+        {
+          "t": "$2",
+          "s": 34.891,
+          "e": 35.181,
+          "clave": true
+        }
+      ],
+      "color": "#111111"
+    },
+    {
+      "id": "sub-22",
+      "texto": "Así que el faro nunca se apagó.",
+      "inicio": 35.72,
+      "fin": 37.94,
+      "palabras": [
+        {
+          "t": "Así",
+          "s": 35.716,
+          "e": 36.006
+        },
+        {
+          "t": "que",
+          "s": 36.038,
+          "e": 36.329
+        },
+        {
+          "t": "el",
+          "s": 36.361,
+          "e": 36.651
+        },
+        {
+          "t": "faro",
+          "s": 36.684,
+          "e": 36.974,
+          "clave": true,
+          "caja": true
+        },
+        {
+          "t": "nunca",
+          "s": 37.006,
+          "e": 37.296,
+          "clave": true
+        },
+        {
+          "t": "se",
+          "s": 37.329,
+          "e": 37.619
+        },
+        {
+          "t": "apagó.",
+          "s": 37.651,
+          "e": 37.942
+        }
+      ],
+      "color": "#111111"
+    },
+    {
+      "id": "sub-23",
+      "texto": "Mándaselo a quien siempre",
+      "inicio": 38.15,
+      "fin": 39.41,
+      "palabras": [
+        {
+          "t": "Mándaselo",
+          "s": 38.154,
+          "e": 38.444,
+          "clave": true,
+          "caja": true
+        },
+        {
+          "t": "a",
+          "s": 38.476,
+          "e": 38.767
+        },
+        {
+          "t": "quien",
+          "s": 38.799,
+          "e": 39.089,
+          "clave": true
+        },
+        {
+          "t": "siempre",
+          "s": 39.122,
+          "e": 39.412
+        }
+      ],
+      "color": "#111111"
+    },
+    {
+      "id": "sub-24",
+      "texto": "le echa la culpa a un fantasma.",
+      "inicio": 39.44,
+      "fin": 41.67,
+      "palabras": [
+        {
+          "t": "le",
+          "s": 39.444,
+          "e": 39.735
+        },
+        {
+          "t": "echa",
+          "s": 39.767,
+          "e": 40.057
+        },
+        {
+          "t": "la",
+          "s": 40.089,
+          "e": 40.38
+        },
+        {
+          "t": "culpa",
+          "s": 40.412,
+          "e": 40.702
+        },
+        {
+          "t": "a",
+          "s": 40.735,
+          "e": 41.025
+        },
+        {
+          "t": "un",
+          "s": 41.057,
+          "e": 41.347
+        },
+        {
+          "t": "fantasma.",
+          "s": 41.38,
+          "e": 41.67,
+          "clave": true,
+          "caja": true
+        }
+      ],
+      "color": "#111111"
+    },
+    {
+      "id": "sub-25",
+      "texto": "Suscríbete al Canal de Prueba.",
+      "inicio": 41.88,
+      "fin": 43.46,
+      "palabras": [
+        {
+          "t": "Suscríbete",
+          "s": 41.882,
+          "e": 42.173
+        },
+        {
+          "t": "al",
+          "s": 42.205,
+          "e": 42.495
+        },
+        {
+          "t": "Canal",
+          "s": 42.527,
+          "e": 42.818
+        },
+        {
+          "t": "de",
+          "s": 42.85,
+          "e": 43.14
+        },
+        {
+          "t": "Prueba.",
+          "s": 43.173,
+          "e": 43.463
+        }
+      ],
+      "color": "#111111"
+    }
+  ],
+  "estiloSubtitulos": {
+    "posicionY": 0.172,
+    "tamano": 74,
+    "cajaColor": "#2f80ed"
+  },
+  "clips": [
+    {
+      "id": "txt-2",
+      "f0": 155,
+      "f1": 238,
+      "pieza": "textos",
+      "html": "40 s — cada noche"
+    },
+    {
+      "id": "txt-5",
+      "f0": 355,
+      "f1": 463,
+      "pieza": "textos",
+      "html": "Culpable vs Ofendido"
+    },
+    {
+      "id": "txt-6",
+      "f0": 463,
+      "f1": 619,
+      "pieza": "textos",
+      "html": "Cada noche"
+    },
+    {
+      "id": "txt-8",
+      "f0": 711,
+      "f1": 833,
+      "pieza": "textos",
+      "html": "La cadena"
+    },
+    {
+      "id": "txt-9",
+      "f0": 833,
+      "f1": 998,
+      "pieza": "textos",
+      "html": "La lámpara no falló ni una noche"
+    },
+    {
+      "id": "txt-10",
+      "f0": 998,
+      "f1": 1145,
+      "pieza": "textos",
+      "html": "2 íconos"
+    },
+    {
+      "id": "txt-11",
+      "f0": 1145,
+      "f1": 1256,
+      "pieza": "textos",
+      "html": "Fue un fantasma"
+    }
+  ]
+}

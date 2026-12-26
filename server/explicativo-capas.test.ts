@@ -1,0 +1,275 @@
+/**
+ * El explicativo con `aspecto`, su versión larga y sus reglas (issue 721), leídos de proyectos de verdad con las historias
+ * inventadas de `pruebas-explicativo/`: sin dibujar, sin voz y sin red.
+ */
+import assert from 'node:assert/strict'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test, { after } from 'node:test'
+import * as plantilla from '../skills/video-explicativo/plantilla/src/edicion.ts'
+import { huellaDeCapa } from '../shared/recortes.ts'
+import {
+  type Datos,
+  lee,
+  linea,
+  proyecto as enCarpeta,
+  python,
+  reglas,
+  REPO,
+  SKILL
+} from './pruebas-explicativo/proyecto.ts'
+
+const raiz = mkdtempSync(join(tmpdir(), 'hermit-explicativo-capas-'))
+after(() => rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
+// Cada uno en su card, para que no se vean entre ellos (`variedad.avisos`).
+const proyecto = (
+  nombre: string,
+  ...a: Parameters<typeof enCarpeta> extends [string, string, ...infer R] ? R : never
+) => enCarpeta(join(raiz, nombre), 'video', ...a)
+type Momento = Datos & { palabra: string; tarjeta?: Datos; capitulo?: string }
+const momentos = (m: Datos) => m.momentos as Momento[]
+
+test('un proyecto de antes da la misma línea de tiempo que antes de este cambio, dato por dato', () => {
+  const dir = proyecto('antes', 'antes')
+  const l = linea(dir)
+  assert.deepEqual(l, lee(join(REPO, 'server', 'pruebas-explicativo', 'antes', 'linea.json')))
+})
+
+test('y no se le exige nada de lo nuevo, aunque su copia de la plantilla sea la vieja', () => {
+  const dir = proyecto('antes-2', 'antes')
+  const l = linea(dir)
+  assert.equal(l.efectos, undefined)
+  assert.ok(l.clips.every((c) => !c.editable))
+  // Ni aspecto ni hechos: nada de lo nuevo lo para. Su copia de la plantilla puede ser la vieja.
+  assert.deepEqual(reglas(dir), [[], []])
+  rmSync(join(dir, 'src', 'director', 'capas.ts'))
+  rmSync(join(dir, 'src', 'director', 'sonidos.ts'))
+  assert.deepEqual(linea(dir), l)
+})
+
+test('una copia vieja de la plantilla no acepta en silencio lo que no sabe dibujar', () => {
+  const dir = proyecto('vieja', 'antes', {
+    cambia: (m) => (m.aspecto = { letras: 'prensa', tarjetas: 'papel', cierre: 'placa' })
+  })
+  rmSync(join(dir, 'src', 'aspecto.ts'))
+  assert.match(reglas(dir)[0].join('\n'), /su copia de la plantilla no tiene `aspecto` ni la versión larga/)
+})
+
+for (const formato of ['vertical', 'horizontal'] as const)
+  test(`corta, ${formato}: cada texto es una capa que se edita, y cada escena suena a lo que pasa en ella`, () => {
+    const dir = proyecto(`corta-${formato}`, 'corta', { formato })
+    assert.deepEqual(reglas(dir), [[], []])
+    const l = linea(dir)
+    const s = l.duracion / 30
+    assert.ok(s >= 65 && s <= 90, `dura ${s} s`)
+    const ids = l.clips.map((c) => c.id)
+    assert.equal(ids[0], 'titular')
+    assert.equal(ids.at(-1), 'cierre')
+    for (const c of l.clips) {
+      assert.ok(c.f1 > c.f0 && c.f1 <= l.duracion, c.id)
+      assert.ok(c.editable, `${c.id} no se edita`)
+      // Nada que se lea queda por debajo de 30 px en 1080: es lo que se ve en un teléfono.
+      for (const [, tam] of c.html.matchAll(/font-size:(\d+)px/g)) assert.ok(Number(tam) >= 30, `${c.id}: ${tam} px`)
+    }
+    const efectos = l.efectos ?? []
+    assert.ok(new Set(efectos.map((e) => e.s)).size >= 12, 'pocos sonidos distintos')
+    const hay = new Set(readdirSync(join(SKILL, 'plantilla', 'public', 'sfx')))
+    for (const [k, e] of efectos.entries()) {
+      assert.ok(hay.has(`${e.s}.wav`), `falta ${e.s}.wav`)
+      if (k && /-\d$/.test(e.s)) assert.notEqual(e.s, efectos[k - 1].s, `${e.s} dos veces seguidas en el cuadro ${e.f}`)
+    }
+  })
+
+test('un texto cambiado en el Editor llega a su sitio, y uno más largo achica su letra sin pasar del mínimo', () => {
+  const l = linea(proyecto('editada', 'corta'))
+  const cifra = l.clips.find((c) => c.id === 'txt-2') ?? assert.fail('sin txt-2')
+  const antes = plantilla.textosDeCapa(cifra.html)
+  assert.deepEqual([antes.valor.t, antes.nota.t], ['2:17', 'cada noche'])
+  const cambio = (texto: string, nota: string) =>
+    plantilla.textosDeCapa(
+      plantilla.conCapas(
+        [cifra],
+        {
+          capas: {
+            'txt-2': { textos: [texto, nota], huella: huellaDeCapa(cifra.pieza, cifra.html, cifra.f0, cifra.f1) }
+          }
+        },
+        l.duracion
+      ).clips[0].html
+    )
+  const corta = cambio('3:05', 'en punto')
+  assert.deepEqual([corta.valor.t, corta.nota.t], ['3:05', 'en punto'])
+  assert.equal(corta.valor.tam, antes.valor.tam)
+  const larga = cambio('3 horas y 5 minutos', 'en punto')
+  assert.ok(larga.valor.tam < antes.valor.tam)
+  assert.ok(larga.valor.tam >= antes.valor.tam * 0.7 - 1)
+})
+
+for (const formato of ['vertical', 'horizontal'] as const)
+  test(`larga, ${formato}: de 8 a 12 minutos en un solo mundo, con un letrero por capítulo`, () => {
+    const dir = proyecto(`larga-${formato}`, 'larga', { formato })
+    assert.deepEqual(reglas(dir), [[], []])
+    const l = linea(dir)
+    assert.ok(l.duracion / 30 >= 480 && l.duracion / 30 <= 720, `dura ${l.duracion / 30} s`)
+    const letreros = l.clips.filter((c) => c.id.startsWith('capitulo-'))
+    assert.deepEqual(
+      letreros.map((c) => c.id),
+      [2, 3, 4, 5, 6, 7, 8].map((n) => `capitulo-${n}`)
+    )
+    const efectos = l.efectos ?? []
+    for (const c of letreros) {
+      const x = plantilla.textosDeCapa(c.html).titulo
+      assert.ok(!x.corta, `${c.id} no cabe`)
+      assert.ok(
+        efectos.some((e) => e.s === 'capitulo' && Math.abs(e.f - c.f0) < 45),
+        `${c.id} no suena`
+      )
+      // Mientras se ve el letrero, ninguna tarjeta encima.
+      assert.ok(!l.clips.some((t) => t.id.startsWith('txt-') && t.f0 < c.f1 - 14 && t.f1 > c.f0 + 12), c.id)
+    }
+  })
+
+test('la larga: lo que no va, se dice de una vez y con su arreglo', () => {
+  const dir = proyecto('larga-mal', 'larga', {
+    cambia: (m) => {
+      const todos = momentos(m)
+      const abre = todos.filter((x) => x.capitulo)
+      m.monetizar = true
+      delete abre[1].escena
+      abre[2].tarjeta = { tipo: 'boton', texto: 'Hola' }
+      abre[3].capitulo = 'Un título de capítulo tan largo que no cabe en su letrero'
+      todos[3].camara = { plano: 'medio', corte: true }
+      delete todos[0].capitulo
+    }
+  })
+  const dice = reglas(dir)[0].join('\n')
+  for (const va of [
+    /`monetizar` es para la corta/,
+    /momento 1: en la larga abre el primer capítulo/,
+    /dice su `escena`/,
+    /no lleva tarjeta: primero se ve su letrero/,
+    /tiene \d+ letras y su letrero lleva 42/,
+    /recorrido sin cortes: quita `corte`/
+  ])
+    assert.match(dice, va)
+})
+
+test('la larga que no llega a ocho minutos para antes de pagar la voz', () => {
+  const dir = proyecto('larga-breve', 'larga', {
+    cambia: (m) => (m.momentos = momentos(m).slice(0, 36))
+  })
+  const guion = readFileSync(join(dir, 'guion.md'), 'utf8')
+  writeFileSync(join(dir, 'guion.md'), guion.slice(0, guion.indexOf('La maestra se llamaba')))
+  assert.match(reglas(dir)[0].join('\n'), /la larga/)
+})
+
+test('un video nuevo no sale sin aspecto ni con una cifra, una cita o una acusación sin su fuente', () => {
+  const mal = (cambia: (m: Datos) => void, nombre: string) =>
+    reglas(proyecto(nombre, 'corta', { cambia }))[0].join('\n')
+  assert.match(
+    mal((m) => delete m.aspecto, 'sin-aspecto'),
+    /falta `aspecto`: \{"letras", "tarjetas", "cierre"\}/
+  )
+  assert.match(
+    mal((m) => (m.aspecto = { letras: 'gotica', tarjetas: 'papel', cierre: 'placa' }), 'aspecto-mal'),
+    /`letras` es redonda, cartel, prensa, maquina, pincel, no «gotica»/
+  )
+  assert.match(
+    mal((m) => ((momentos(m)[1].tarjeta as Datos).valor = '3:40'), 'cifra-sin'),
+    /momento 2 .*la tarjeta `cifra`: no está en H1: «3»/
+  )
+  assert.match(
+    mal((m) => delete momentos(m)[1].hecho, 'sin-hecho'),
+    /momento 2 .*`hecho`/
+  )
+  assert.match(
+    mal((m) => (m.portada_titulo = 'Se apagó 900 veces'), 'portada-sin'),
+    /la portada.*900/
+  )
+  const sin = proyecto('sin-hechos', 'corta')
+  rmSync(join(sin, 'fuentes', 'investigacion.md'))
+  assert.match(reglas(sin)[0].join('\n'), /falta fuentes\/investigacion\.md/)
+})
+
+test('un vecino con el mismo aspecto se avisa, sin parar, y dice cuáles están libres', () => {
+  const card = join(raiz, 'vecinos')
+  enCarpeta(card, 'uno', 'corta')
+  const [errores, avisos] = reglas(enCarpeta(card, 'dos', 'corta'))
+  assert.deepEqual(errores, [])
+  assert.match(
+    avisos.join('\n'),
+    /«uno» ya lleva letras cartel con tarjetas papel con cierre boleto\. Cámbialo \(libres: /
+  )
+  const fijo = enCarpeta(card, 'tres', 'corta', { cambia: (m) => (m.aspecto_fijo = true) })
+  assert.doesNotMatch(reglas(fijo)[1].join('\n'), /^aspecto:/m)
+})
+
+test('nuevo.py deja la marca de los hechos en el proyecto', () => {
+  // Sin instalar nada: hasta la marca, que va justo después de copiar la plantilla.
+  const pedido = `
+import runpy, sys
+nuevo, base, destino = sys.argv[1:]
+sys.path.append(base)
+import hermit
+def para(*a, **k): raise SystemExit(0)
+hermit.calentar_vectores = para
+sys.argv = ["nuevo.py", destino]
+runpy.run_path(nuevo, run_name="__main__")`
+  const destino = join(raiz, 'recien')
+  const r = python(
+    raiz,
+    '-c',
+    pedido,
+    join(SKILL, 'scripts', 'nuevo.py'),
+    join(REPO, 'skills', 'video-base', 'scripts'),
+    destino
+  )
+  assert.ok(r.ok, r.dice)
+  assert.deepEqual((lee(join(destino, 'package.json')).hermit as Datos).hechos, true)
+})
+
+test('las cifras del guion van con números: se ven así y se dicen en palabras', () => {
+  const pedido = `import json, sys; sys.path.insert(0, sys.argv[1]); from hablado import hablar; print(json.dumps([hablar(t, i) for t, i in json.loads(sys.argv[2])]))`
+  const casos: [string, boolean, string][] = [
+    ['A las 2:17 pagó $2.', false, 'A las dos diecisiete pagó dos dólares.'],
+    ['En 1931, 63 noches', false, 'En mil novecientos treinta y uno, sesenta y tres noches'],
+    ['El 69 % cae', false, 'El sesenta y nueve por ciento cae'],
+    [
+      '69% lost $1.5 million in 1984',
+      true,
+      'sixty-nine percent lost one point five million dollars in nineteen eighty-four'
+    ],
+    ['Sin cifras, igual.', false, 'Sin cifras, igual.']
+  ]
+  const r = python(raiz, '-c', pedido, join(SKILL, 'scripts'), JSON.stringify(casos.map(([t, i]) => [t, i])))
+  assert.deepEqual(
+    JSON.parse(r.dice),
+    casos.map(([, , va]) => va)
+  )
+  const subtitulos = readFileSync(join(proyecto('cifras', 'corta'), 'subtitulos.txt'), 'utf8')
+  assert.match(subtitulos, /2:17=dos_diecisiete/)
+  assert.match(subtitulos, /1931=mil_novecientos_treinta_y_uno/)
+  assert.doesNotMatch(subtitulos, /=\S*\d/)
+})
+
+test('cada momento se busca en la voz como se dice, también si la palabra sale dos veces', () => {
+  const pedido = `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import reglas
+m = {"momentos": [{"palabra": "2 gatos"}, {"palabra": "12 días", "tarjeta": {"no": "2 gatos"}}, {"palabra": "gatos", "vez": 2}]}
+reglas.a_lo_dicho(m, "Hay 2 gatos. Son 12 días y otros 22 gatos.")
+print(json.dumps(m["momentos"]))`
+  const r = python(raiz, '-c', pedido, join(SKILL, 'scripts'))
+  assert.deepEqual(JSON.parse(r.dice), [
+    { palabra: 'dos gatos' },
+    { palabra: 'doce dias', tarjeta: { no: 'dos gatos' } },
+    { palabra: 'gatos', vez: 2 }
+  ])
+})
+
+test('las guías no nombran otros canales', () => {
+  for (const f of ['SKILL.md', 'CINE.md', 'INGLES.md', 'REFERENCIAS.md'])
+    assert.doesNotMatch(readFileSync(join(SKILL, f), 'utf8'), /(^|\s)@[a-z][\w.]{3,}/m, f)
+})

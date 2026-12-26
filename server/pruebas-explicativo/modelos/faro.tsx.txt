@@ -1,0 +1,103 @@
+// Faro: un faro de juguete, inventado para los proyectos de prueba. Mide 2 de alto y se apoya en y = 0.
+// `luz` (0 a 1) enciende la lámpara y su haz; `gira` (0 a 1) lo da vueltas solo; `nido` (0 a 1) asoma el nido de la cadena;
+// `tapa` (0 a 1) pone la tapa de lata.
+import React, { useMemo } from "react";
+import { useCurrentFrame } from "remotion";
+import * as THREE from "three";
+import { conGris } from "./comun";
+
+const pinta = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => conGris(new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...extra }));
+
+export const Faro: React.FC<{ luz?: number; gira?: number; nido?: number; tapa?: number; gris?: number; apaga?: number; fondo?: string }> = ({ luz = 1, gira = 0, nido = 0, tapa = 0, gris = 0, apaga = 0, fondo = "#0f0f0f" }) => {
+  const f = useCurrentFrame();
+  const m = useMemo(
+    () => ({ blanco: pinta("#f4efe4"), rojo: pinta("#d8412f"), negro: pinta("#23262d", { roughness: 0.35 }), roca: pinta("#6b625a", { roughness: 0.95, flatShading: true }), paja: pinta("#c99a4b", { roughness: 1 }), raton: pinta("#8d8a92"), lata: pinta("#c9ced6", { metalness: 0.9, roughness: 0.25 }) }),
+    [],
+  );
+  for (const x of Object.values(m)) {
+    x.gris.value = gris;
+    x.apaga.value = apaga;
+    x.fondo.value.set(fondo);
+  }
+  const vuelta = gira * f * 0.07;
+  const franjas = [0, 1, 2, 3, 4];
+  const radio = (k: number) => 0.4 - 0.036 * k;
+  return (
+    <group>
+      <mesh material={m.roca.m} position={[0, 0.09, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.55, 0.72, 0.18, 9]} />
+      </mesh>
+      {franjas.map((k) => (
+        <mesh key={k} material={(k % 2 ? m.rojo : m.blanco).m} position={[0, 0.18 + 0.12 + k * 0.24, 0]} castShadow receiveShadow>
+          <cylinderGeometry args={[radio(k + 1), radio(k), 0.24, 40]} />
+        </mesh>
+      ))}
+      <mesh material={m.negro.m} position={[0, 0.36, 0.385]}>
+        <boxGeometry args={[0.16, 0.28, 0.04]} />
+      </mesh>
+      <mesh material={m.negro.m} position={[0, 1.41, 0]} castShadow>
+        <cylinderGeometry args={[0.36, 0.3, 0.06, 40]} />
+      </mesh>
+      {Array.from({ length: 12 }, (_, k) => (
+        <mesh key={k} material={m.negro.m} position={[Math.sin((k * Math.PI) / 6) * 0.33, 1.5, Math.cos((k * Math.PI) / 6) * 0.33]}>
+          <cylinderGeometry args={[0.009, 0.009, 0.14, 6]} />
+        </mesh>
+      ))}
+      <mesh material={m.negro.m} position={[0, 1.57, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.33, 0.012, 8, 48]} />
+      </mesh>
+      <mesh position={[0, 1.6, 0]}>
+        <cylinderGeometry args={[0.17, 0.17, 0.3, 24]} />
+        <meshStandardMaterial color="#ffe9b0" emissive="#ffc24a" emissiveIntensity={(0.15 + 2.2 * luz) * (1 - apaga)} transparent opacity={0.92} />
+      </mesh>
+      <mesh material={m.rojo.m} position={[0, 1.86, 0]} castShadow>
+        <coneGeometry args={[0.27, 0.24, 32]} />
+      </mesh>
+      <group position={[0, 1.6, 0]} rotation={[0, vuelta + 0.5, 0]}>
+        {luz > 0.02 && apaga < 0.05
+          ? [0, 1].map((k) => (
+              <mesh key={k} rotation={[0, k * Math.PI, 0]} position={[0, 0, 0]}>
+                <group />
+                <Haz luz={luz} />
+              </mesh>
+            ))
+          : null}
+      </group>
+      {nido > 0.02 ? (
+        <group position={[0.42, 0.95, 0.32]} scale={nido}>
+          <mesh material={m.paja.m} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <torusGeometry args={[0.15, 0.07, 10, 24]} />
+          </mesh>
+          {[-0.08, 0.02, 0.1].map((x, k) => (
+            <group key={k} position={[x, 0.07 + Math.abs(Math.sin(f / 6 + k * 1.7)) * 0.04, k * 0.05 - 0.04]}>
+              <mesh material={m.raton.m} castShadow>
+                <sphereGeometry args={[0.062, 16, 12]} />
+              </mesh>
+              {[-1, 1].map((s) => (
+                <mesh key={s} material={m.raton.m} position={[s * 0.042, 0.052, 0]}>
+                  <sphereGeometry args={[0.026, 10, 8]} />
+                </mesh>
+              ))}
+            </group>
+          ))}
+        </group>
+      ) : null}
+      {tapa > 0.02 ? (
+        <mesh material={m.lata.m} position={[0.42, 1.18 + (1 - tapa) * 0.5, 0.32]} rotation={[0.25, 0, 0]} scale={tapa} castShadow>
+          <cylinderGeometry args={[0.24, 0.24, 0.035, 32]} />
+        </mesh>
+      ) : null}
+    </group>
+  );
+};
+
+/** El haz: un cono sin tapas que se apaga con la lámpara. */
+const Haz: React.FC<{ luz: number }> = ({ luz }) => (
+  <group position={[0, 0, 0.62]} rotation={[Math.PI / 2, 0, 0]}>
+    <mesh rotation={[Math.PI, 0, 0]}>
+      <cylinderGeometry args={[0.08, 0.26, 0.9, 32, 1, true]} />
+      {/* Se apaga hacia la punta: con un color parejo se veía de vidrio. */}
+      <shaderMaterial transparent depthWrite={false} side={THREE.DoubleSide} uniforms={{ luz: { value: luz } }} vertexShader="varying float v; void main(){ v=uv.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }" fragmentShader="varying float v; uniform float luz; void main(){ gl_FragColor=vec4(1.0,0.85,0.5,0.5*luz*v*v); }" />
+    </mesh>
+  </group>
+);
