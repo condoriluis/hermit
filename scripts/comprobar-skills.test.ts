@@ -108,13 +108,13 @@ test('cada línea que puede mandar una card está dicha en su skill o en una gu�
   assert.doesNotMatch(media.salida, /«Voz:|«Música: de fondo»|ChatGPT»/)
 })
 
-test('una card sin voz no manda la línea «Voz:» ni tiene que decirla; la de Clips es una', () => {
+test('una card sin voz no manda la línea «Voz:» ni tiene que decirla; la de Clips, solo si se elige una', () => {
   const skill = { 'top/SKILL.md': `\`Formato: horizontal\`, \`Duración: 45 s\`, \`Serie: x\`. ${IMAGENES}` }
   assert.match(correr([{ id: 'top', produce: 'video' }], skill).salida, /«Voz: la manda el usuario»/)
   const sin = correr([{ id: 'top', produce: 'video', voz: false }], skill)
   assert.equal(sin.status, 0, sin.salida)
   const cards = JSON.parse(readFileSync(join(REPO, 'cards.json'), 'utf8')) as Card[]
-  // Un clip suena con la voz de su video: el compositor no ofrece otra.
+  // Un clip suena con la voz de su video; la que se elige es la de lo que se narra encima.
   assert.equal(lineaVoz(cards.find((c) => c.id === 'video-clips')!, ''), '')
 })
 

@@ -43,6 +43,7 @@ sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "scripts"))
 sys.path.insert(0, str(SKILL / "components"))
 import cambiados  # noqa: E402
+import hermit  # noqa: E402,F401 — dice qué paquete falta
 import plantilla  # noqa: E402
 from momentos import Reloj, con_imagenes, errores_mojibake, esperar_portada, hoja, leer, opcion, parar, pedir_portada  # noqa: E402
 

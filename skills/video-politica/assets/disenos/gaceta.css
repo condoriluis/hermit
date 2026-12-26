@@ -1,0 +1,5 @@
+/* Gaceta: el archivo del diario oficial. Papel crema con doble filete. */
+.po-sello { background: none; color: var(--po-aire-vivo); border-right: 3px solid currentColor; }
+.po-acusa .po-sello { box-shadow: none; color: inherit; text-decoration: underline 4px; text-underline-offset: 10px; }
+.po-cuenta i { height: 4px; }
+.po-papel:not(.po-debajo) { outline: 3px solid color-mix(in srgb, var(--po-tinta) 30%, transparent); outline-offset: -14px; }

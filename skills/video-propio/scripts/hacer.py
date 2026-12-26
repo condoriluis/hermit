@@ -3,7 +3,11 @@ El video entero en un comando, de fondo: de `plan.json` (lo único que escribe e
 usuario va en cada momento, en qué orden y con qué título) a `out/final.mp4`, medido y con su hoja para mirarlo.
 
     python -I -B -X utf8 <skill>/scripts/hacer.py --revisa     solo revisa plan.json y el material (un segundo)
+    python -I -B -X utf8 <skill>/scripts/hacer.py --arma       todo menos el render: para mirar cuadros con cuadros.cjs
     python -I -B -X utf8 <skill>/scripts/hacer.py              todo: media, sonido, render, medida y hoja
+
+Un plan con `tema` (viaje, familia, evento, producto o deporte) lo arma `components/director.py`, con su música y sus
+composiciones, y lo dibuja `src/Tema.tsx`. Uno sin `tema`, el de los proyectos de antes, sigue como lo que sigue aquí.
 
 Desde la raíz del proyecto (la carpeta que dejó `nuevo.py`). En orden, y para en el primer ✗ diciendo todo lo que
 hay que arreglar de una vez:
@@ -42,6 +46,7 @@ PY = [sys.executable, "-I", "-B", "-X", "utf8"]
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "scripts"))
+sys.path.append(str(SKILL / "components"))
 import cambiados  # noqa: E402
 import declaracion  # noqa: E402
 from disco import guardar_json  # noqa: E402
@@ -458,6 +463,21 @@ def plantilla_al_dia() -> None:
           f"quedó en work/{antes.name})", flush=True)
 
 
+def plantilla_con_tema(tema: str) -> None:
+    """Lo que un proyecto necesita para dibujar un tema: su plantilla, si es de antes, y sus dos letras."""
+    import temas
+    src, nueva = RAIZ / "src", SKILL / "plantilla" / "src"
+    if not (src / "Tema.tsx").exists():
+        plantilla_al_dia()
+        for nombre in ("Tema.tsx", "Root.tsx"):
+            shutil.copy2(nueva / nombre, src / nombre)
+    fonts = RAIZ / "public" / "assets" / "fonts"
+    fonts.mkdir(parents=True, exist_ok=True)
+    for letra in temas.LETRAS[tema].values():
+        if not (fonts / letra["archivo"]).exists():
+            shutil.copy2(BASE.parent / "assets" / "fonts" / letra["archivo"], fonts / letra["archivo"])
+
+
 def musica_de_fondo(plan: dict, dur: float) -> Path | None:
     """La cama: la canción del usuario o, sin ella, una sintetizada del largo pedido
     (musica.py de video-base, 92 BPM con batería marcada). `musica: false` en el plan es
@@ -772,14 +792,74 @@ def armar(plan: dict, total: float) -> dict:
     return datos
 
 
+def leer_json() -> dict:
+    """plan.json tal cual, para saber si es de un tema. Lo que falle de su forma lo dice quien lo revisa."""
+    try:
+        plan = json.loads((RAIZ / "plan.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    return plan if isinstance(plan, dict) else {}
+
+
+def con_tema(plan: dict, revisa: bool, solo_arma: bool) -> None:
+    """El video de un plan con `tema`, de principio a fin."""
+    import director
+    import temas
+    h = sys.modules[__name__]
+    if errores := director.errores_de(plan, h):
+        sys.exit("✗ plan.json:\n  " + "\n  ".join(errores))
+    if revisa:
+        datos = director.montar(plan, h, borrador=True)
+        director.resumen(plan, datos, h)
+    else:
+        print("plan.json bien. Preparando el material, la música y las escenas…", flush=True)
+        datos = director.armar(plan, h)
+    dur = datos["duracion"] / datos["fps"]
+    for aviso in director.avisos(plan, datos, h):
+        print(f"· Aviso: {aviso}")
+    print(f"{plan['tema']}, {plan['luz']}: {len(datos['escenas'])} escenas, {dur:.1f} s, formato {formato(RAIZ)}.", flush=True)
+    if revisa:
+        print("plan.json bien. Ya puedes lanzar hacer.py de fondo")
+        return
+    if solo_arma:
+        print("Armado sin render: mira cuadros con cuadros.cjs")
+        return
+    print(f"  render ({datos['duracion']} cuadros)…", flush=True)
+    correr(PY + [str(SKILL / "scripts" / "terminar.py"), ".", "--sin-portada"], "el render")
+    portada = RAIZ / "portada.png"
+    portada.unlink(missing_ok=True)
+    portada.with_suffix(".json").unlink(missing_ok=True)  # cómo se hizo la de antes, que ya no es esta
+    if datos["alto"] > datos["ancho"]:
+        # De respaldo, hasta la etapa Portada: la apertura ya compuesta, con su título puesto. Es el mismo cuadro con que sigue el
+        # video, así que no se ve un destello al empezar.
+        asentada = min(1.6, datos["escenas"][0]["hasta"] / datos["fps"] - 0.6)
+        correr(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{max(0, asentada):.2f}", "-i", "out/final.mp4", "-frames:v", "1", str(portada)], "la portada")
+        correr(["node", str(BASE / "portada.mjs"), "out/final.mp4", str(portada)], "la portada")
+    if plan.get("version") == "historia" or plan.get("monetizar"):
+        import monetizar
+        monetizar.al_final(RAIZ / "out" / "final.mp4")
+    print("  la hoja de contacto…", flush=True)
+    correr(["node", str(BASE / "hoja.mjs"), "out/final.mp4", "revision/hoja.png", "--cada", "1.5"], "la hoja")
+    print(f"✓ listo: out/final.mp4 ({dur:.0f} s). Mira revision/hoja.png entera: cada foto en su momento, los títulos leídos, "
+          "nadie cortado ni tapado. El audio se comprobó por cifras, no se oyó.")
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     args = sys.argv[1:]
     revisa = "--revisa" in args
-    if [a for a in args if a != "--revisa"]:
+    solo_arma = "--arma" in args
+    if [a for a in args if a not in ("--revisa", "--arma")]:
         sys.exit(__doc__)
     if not (RAIZ / "remotion.config.ts").exists():
         sys.exit("Córrelo desde la raíz del proyecto (la carpeta que dejó nuevo.py, donde está remotion.config.ts).")
+    crudo = leer_json()
+    if "tema" in crudo:
+        return con_tema(crudo, revisa, solo_arma)
+    if (RAIZ / "tema.pide").exists():
+        import temas
+        sys.exit(f"✗ plan.json: falta `tema` ({', '.join(temas.TEMAS)}) y `luz` ({', '.join(temas.LUCES)}): elígelos por el "
+                 "material y dilo en la respuesta")
     plan, errores = leer_plan()
     if errores:
         sys.exit("✗ plan.json:\n  " + "\n  ".join(errores))
@@ -796,6 +876,8 @@ def main() -> None:
         return
     print(" Preparando…", flush=True)
     datos = armar(plan, total)
+    if solo_arma:
+        return
     dur = datos["duracion"] / datos["fps"]
     print(f"  render ({datos['duracion']} cuadros)…", flush=True)
     correr(PY + [str(SKILL / "scripts" / "terminar.py"), ".", "--sin-portada"], "el render")

@@ -1,0 +1,10 @@
+/* Barrio: el corcho de la calle, con sol. Papeles con su chincheta y esquinas redondas. */
+.po-franja { border-radius: 56px; overflow: hidden; }
+.po-sello { border-radius: 56px; }
+.po-cuenta { justify-content: center; gap: 12px; }
+.po-cuenta i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.po-papel, .po-placa, .po-nota, .po-tira { border-radius: 18px; box-shadow: 0 2px 3px rgba(70, 40, 10, 0.4), 10px 20px 26px rgba(70, 40, 10, 0.38); }
+.po-papel:not(.po-debajo):not(.po-pliego)::after, .po-copia::after { content: ""; position: absolute; left: 50%; top: -16px; width: 40px; height: 40px; margin-left: -20px; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #ffb9a9, #d1483a 42%, #8d2418); box-shadow: 6px 12px 8px rgba(0, 0, 0, 0.35); }
+.po-papel.po-ficha-cierre::after { left: calc(100% - 44px); }
+.po-pliego { border-radius: 0 0 18px 18px; }
+.po-chapa { border-radius: 60px; }
