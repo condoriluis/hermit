@@ -35,6 +35,7 @@ sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
 
+import hermit  # noqa: E402,F401 — dice qué paquete falta
 import cambiados  # noqa: E402
 import plantilla  # noqa: E402
 from bancos import Falla, bajar_a, fuentes_md, resolver, traer_items  # noqa: E402
