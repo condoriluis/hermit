@@ -28,8 +28,9 @@ import sys
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
-for carpeta in (SKILL.parent / "video-base" / "scripts", SKILL / "scripts", SKILL / "plantilla" / "tools"):
-    sys.path.insert(0, str(carpeta))
+sys.path.insert(0, str(SKILL / "plantilla" / "tools"))
+sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+sys.path.insert(0, str(SKILL / "scripts"))
 import hechos  # noqa: E402
 import monetizar  # noqa: E402
 import variedad  # noqa: E402
