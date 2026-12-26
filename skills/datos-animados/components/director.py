@@ -308,7 +308,7 @@ def _grafica(tramo, momentos, n, m: Mesa, de, fijos, rotulos: dict, paises: dict
             va = mo.get("enfoca") or va
             claves.append({"f": ini, "caja": _caja(mo["enfoca"], paises) if mo.get("enfoca") else mundo, "resalta": va})
         base["claves"] = _reencuadra(claves, f1, lambda c, f, fin: {**c, "caja": mundo if c["caja"] != mundo else _caja(c["resalta"], paises)} if c["resalta"] else None)
-        for x in {x for c in claves for x in c["resalta"]}:
+        for x in sorted({x for c in claves for x in c["resalta"]}):
             rotulos[f"fila:{x}"] = nombres[f"fila:{x}"]
 
     elif forma == "duelo":
