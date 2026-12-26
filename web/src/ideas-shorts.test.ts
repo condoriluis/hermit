@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Canal, Investigacion, RedVertical } from '../../shared/types.ts'
 import { redesDe } from './IdeasBase.tsx'
-import { Busquedas, Canales, SinBuscar } from './IdeasInvestigacion.tsx'
+import { Busquedas, Canales, MalLeidas, SinBuscar } from './IdeasInvestigacion.tsx'
 
 /** Los Shorts en la página de un canal vertical de Ideas, con datos inventados: su logo, su enlace y lo que falta por buscar. */
 const canal: Canal = {
@@ -62,6 +62,16 @@ test('la página dice qué redes faltan por buscar y cómo conectarlas', () => {
   assert.doesNotMatch(soloShorts, /YouTube Shorts/)
   assert.match(con(inv('tiktok', 'instagram'), true), /Aún sin buscar en YouTube Shorts: no necesita cuenta/)
   assert.equal(con(inv('tiktok', 'instagram', 'youtube'), true), '')
+})
+
+test('un canal de videos largos avisa de las vistas mal leídas, y deja de avisar cuando se leen bien', () => {
+  const largo = (completas?: boolean): Investigacion => ({
+    terminos: [],
+    canales: [{ id: 'UC1', nombre: 'Uno', url: '', mediana: 12, videos: 9, de: 'x', visto: 1, completas }],
+    videos: [{ id: 'a', titulo: '', canal: 'Uno', canalId: 'UC1', vistas: 12, segundos: 600, de: ['x'], visto: 1 }]
+  })
+  assert.match(dibujar(createElement(MalLeidas, { inv: largo() })), /Las vistas de 1 canal pueden estar mal/)
+  assert.equal(dibujar(createElement(MalLeidas, { inv: largo(true) })), '')
 })
 
 test('una idea dice en qué redes publicarla', () => {

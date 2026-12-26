@@ -7,6 +7,7 @@ import {
   guardadosPorMil,
   LARGO,
   MADURO,
+  malLeidas,
   medible,
   MIN_MUESTRA,
   MIN_VISTAS,
@@ -259,7 +260,7 @@ const linea = (v: VideoYT) =>
   [
     `«${v.titulo}»`,
     v.canal,
-    `${mil(v.vistas)} vistas`,
+    v.vistas ? `${mil(v.vistas)} vistas` : 'sin vistas',
     v.x !== undefined ? veces(v.x) : 'sin medir',
     v.fecha?.slice(0, 7)
   ]
@@ -301,6 +302,8 @@ export function resumir(toda: Investigacion, canal: Canal, hoy = Date.now(), ext
   const faltan = sinInvestigar(toda, canal)
   const videos = new Map(inv.videos.map((v) => [v.id, v]))
   const canales = new Map(inv.canales.map((c) => [c.id, c]))
+  const mal = malLeidas(inv)
+  const malLeidos = [...inv.canales.filter((c) => mal.canales.has(c.id)).map((c) => c.nombre), ...mal.terminos]
   const propio = inv.canales.find((c) => c.propio)
   const porX = (a: VideoYT, b: VideoYT) => (b.x ?? 0) - (a.x ?? 0)
   const medidos = inv.videos.filter((v) => v.x !== undefined)
@@ -335,11 +338,16 @@ export function resumir(toda: Investigacion, canal: Canal, hoy = Date.now(), ext
       viejo: 'viejo: de hace más de 12 meses, contados desde el día de este resumen. Sin fecha, no se sabe.',
       formulas:
         'Candidatos por patrón de título, en los videos medidos de los demás canales con mediana de 100 vistas o más. pasan: x > 1. El patrón es tosco: revisa los títulos antes de citar una tasa.',
+      ...(malLeidos.length && {
+        malLeidos:
+          'muestra.malLeidos: canales y búsquedas de una vuelta de antes con las vistas mal leídas («12 mil» guardado como 12), que aún no se pudieron leer otra vez. No cites sus vistas, su x ni su mediana.'
+      }),
       ...CRITERIOS_LO_DICHO
     },
     muestra: {
       // Lo del perfil que no se pudo investigar: de eso no hay evidencia, ni a favor ni en contra.
       sinInvestigar: faltan.length ? faltan : undefined,
+      malLeidos: malLeidos.length ? malLeidos : undefined,
       busquedas: inv.terminos.length,
       canales: inv.canales.length,
       canalesMedidos: inv.canales.filter((c) => medible(c) && c.mediana > 0).length,

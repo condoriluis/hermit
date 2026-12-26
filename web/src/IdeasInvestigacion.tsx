@@ -4,6 +4,7 @@ import {
   esOutlier,
   esVertical,
   guardadosPorMil,
+  malLeidas,
   medible,
   MIN_MUESTRA,
   MIN_VISTAS,
@@ -188,6 +189,22 @@ export function SinBuscar({ canal, inv, meta }: { canal: Canal; inv: Investigaci
   )
 }
 
+/** Lo que una vuelta de antes guardó con las vistas mal leídas, hasta que se lea otra vez. */
+export function MalLeidas({ inv }: { inv: Investigacion }) {
+  const mal = useMemo(() => malLeidas(inv), [inv])
+  const cuantos = [
+    mal.canales.size && `${mal.canales.size} ${mal.canales.size === 1 ? 'canal' : 'canales'}`,
+    mal.terminos.size && `${mal.terminos.size} ${mal.terminos.size === 1 ? 'búsqueda' : 'búsquedas'}`
+  ].filter(Boolean)
+  if (!cuantos.length) return null
+  return (
+    <p className="warn small">
+      Las vistas de {cuantos.join(' y ')} pueden estar mal: YouTube las abrevia («12 mil») y antes se leían como 12. Al
+      investigar otra vez se leen de nuevo; mientras, no te fíes de esas cifras.
+    </p>
+  )
+}
+
 export function Investigacion({
   d,
   vista,
@@ -276,6 +293,7 @@ export function Investigacion({
       )}
       {vertical && <CuentasInvestigacion canal={d.canal} trabajando={trabajando} />}
       {vertical && !trabajando && <SinBuscar canal={d.canal} inv={inv} meta={d.meta} />}
+      {!vertical && inv && <MalLeidas inv={inv} />}
       {vertical && !d.meta && (
         <p className="muted small">
           Sin el token de Meta, las cuentas de Instagram no se miden: sus Reels no tienen vistas ni salen como outliers.
