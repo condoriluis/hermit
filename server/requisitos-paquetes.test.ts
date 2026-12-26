@@ -263,27 +263,43 @@ main()
 
 // ---------- Lo que dicen los scripts cuando falta uno ----------
 
-/** Corre un script como si no estuvieran `faltan`. */
+/** Corre un script, en un proceso de verdad, como si no estuvieran `faltan`; y sin red: conectar falla al instante. */
 function sin(faltan: string[], guion: string, ...args: string[]) {
-  const codigo = `import sys, runpy
+  const codigo = `import sys, runpy, socket, time
+def sin_red(*a, **k): raise OSError('sin red')
+socket.socket.connect = socket.getaddrinfo = sin_red
+time.sleep = lambda s: None
 for m in ${JSON.stringify(faltan)}: sys.modules[m] = None
 sys.argv = sys.argv[1:]
 runpy.run_path(sys.argv[0], run_name='__main__')`
-  return spawnSync(python, ['-I', '-B', '-X', 'utf8', '-c', codigo, guion, ...args], { encoding: 'utf8' })
+  return spawnSync(python, ['-I', '-B', '-X', 'utf8', '-c', codigo, guion, ...args], { encoding: 'utf8', cwd: raiz })
 }
 
-test('sin un paquete, los scripts de la base dicen cuál y dónde se instala, sin traza', opciones, () => {
+test('sin un paquete, los scripts dicen cuál y dónde se instala, sin traza', opciones, () => {
   const casos: [string, string, string, ...string[]][] = [
-    ['huellas.py', 'numpy', 'NumPy'],
-    ['comprobar_voz.py', 'numpy', 'NumPy'],
-    ['synth-golpe.py', 'numpy', 'NumPy'],
-    ['recorte.py', 'PIL', 'Pillow'],
-    ['dividir_contacto.py', 'PIL', 'Pillow'],
-    ['detectar.py', 'cv2', 'OpenCV', 'nada.mp4'],
-    ['musica.py', 'numpy', 'NumPy', '3', join(raiz, 'nada.wav')]
+    ['video-base/scripts/huellas.py', 'numpy', 'NumPy'],
+    ['video-base/scripts/comprobar_voz.py', 'numpy', 'NumPy'],
+    ['video-base/scripts/synth-golpe.py', 'numpy', 'NumPy'],
+    ['video-base/scripts/recorte.py', 'PIL', 'Pillow'],
+    ['video-base/scripts/dividir_contacto.py', 'PIL', 'Pillow'],
+    ['video-base/scripts/detectar.py', 'cv2', 'OpenCV', 'nada.mp4'],
+    ['video-base/scripts/musica.py', 'numpy', 'NumPy', '3', join(raiz, 'nada.wav')],
+    // Lo importa al dibujar la hoja, cuando los bancos ya contestaron (aquí, nada).
+    ['video-documental/scripts/buscar.py', 'PIL', 'Pillow', 'foto:un faro'],
+    ['video-documental/scripts/material.py', 'cv2', 'OpenCV'],
+    ['video-documental/scripts/matte.py', 'numpy', 'NumPy'],
+    ['video-documental/scripts/bed-mix.py', 'numpy', 'NumPy'],
+    ['video-documental/scripts/prueba.py', 'numpy', 'NumPy'],
+    ['video-documental/scripts/transcribir.py', 'numpy', 'NumPy'],
+    ['imagenes/scripts/marca.py', 'PIL', 'Pillow'],
+    ['presentaciones/scripts/exportar.py', 'PIL', 'Pillow'],
+    ['video-el-diff/scripts/final.py', 'PIL', 'Pillow'],
+    ['video-el-diff/scripts/imagen.py', 'PIL', 'Pillow'],
+    ['video-el-diff/scripts/cuadros.py', 'PIL', 'Pillow'],
+    ['video-el-diff/scripts/sincronia.py', 'numpy', 'NumPy']
   ]
   for (const [guion, modulo, nombre, ...args] of casos) {
-    const r = sin([modulo], join(SKILLS, 'video-base', 'scripts', guion), ...args)
+    const r = sin([modulo], join(SKILLS, guion), ...args)
     assert.match(r.stderr, new RegExp(`^✗ Falta ${nombre}\\b.*Opciones → Tu equipo`, 'm'), `${guion}: ${r.stderr}`)
     assert.doesNotMatch(r.stderr, /Traceback/, guion)
     assert.equal(r.status, 69, guion)

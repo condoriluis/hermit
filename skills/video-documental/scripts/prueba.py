@@ -19,7 +19,9 @@ if VERTICAL:
     os.environ['EV1_FORMATO'] = 'vertical'
     sys.argv.remove('--vertical')
 
-import numpy as np, cv2
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+import numpy as np, cv2  # noqa: E402
 
 SK = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SK / 'components')); sys.path.insert(0, str(SK / 'scripts'))

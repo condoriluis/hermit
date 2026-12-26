@@ -16,7 +16,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+from PIL import Image, ImageDraw  # noqa: E402
 
 
 def cuadro(video: str, t: float, destino: Path, ancho: int | None = None) -> None:
