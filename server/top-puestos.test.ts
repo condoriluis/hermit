@@ -639,7 +639,7 @@ test('top: lo que se nombra entra con su palabra, algo se ve en el primer cuadro
     const cuando = (palabra: string) => dichas.find(([, , w]) => w.toLowerCase().startsWith(palabra))?.[0] ?? Number.NaN
     // «20 kilómetros en 1950, 45 en 1980 y 60 hoy»: cada escalón, con su cifra.
     const [ini] = t.at(-2) as [number, number]
-    const deEscalon = [...doc.js.matchAll(/"#(\w+)",\{scaleY:0.*\},([\d.]+)\);/g)]
+    const deEscalon = [...doc.js.matchAll(/"#(u\d+)",\{scaleY:0.*\},([\d.]+)\);/g)]
       .filter((m) => Number(m[2]) > ini)
       .map((m) => m[1])
     const entra = (id: string) => Number(new RegExp(`"#${id}",\\{scaleY:0.*\\},([\\d.]+)\\);`).exec(doc.js)?.[1])
@@ -836,6 +836,33 @@ print(json.dumps({"van": van, "dura": len(x) / ritmo, "salto": salto, "callado":
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('top: dos movimientos de una misma cosa no se pisan', () => {
+  // Con dos a la vez, el video entero pierde el dibujo aunque un cuadro suelto salga bien.
+  for (const cual of ['corta', 'larga'] as const)
+    conTop(cual, (dir) => {
+      for (const formato of ['vertical', 'horizontal'] as const) {
+        const hasta = new Map<string, number>()
+        const van = [...armada(dir, formato).doc.js.matchAll(/^tl\.fromTo\("([^"]+)",(.*),([\d.]+)\);$/gm)]
+          .flatMap(([, quien, que, t]) =>
+            [...new Set([...que.matchAll(/\b(scale|scaleX|scaleY|x|y|rotation):/g)].map((m) => m[1]))].map((cual) => ({
+              quien: `${quien} (${cual})`,
+              t: Number(t),
+              dura: Number(/duration:([\d.]+)/.exec(que)?.[1])
+            }))
+          )
+          .sort((a, b) => a.t - b.t)
+        assert.ok(van.length > 100)
+        for (const { quien, t, dura } of van) {
+          assert.ok(
+            t >= (hasta.get(quien) ?? 0) - 0.002,
+            `${cual} ${formato}: ${quien} se mueve dos veces en el segundo ${t}`
+          )
+          hasta.set(quien, Math.max(hasta.get(quien) ?? 0, t + dura))
+        }
+      }
+    })
 })
 
 test('top: el lugar sigue detrás de cada gráfica y cambia con la foto de su tarjeta; los tres duelos no son el mismo', () => {

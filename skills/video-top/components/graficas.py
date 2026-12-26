@@ -261,15 +261,21 @@ def _de_pie(o, d: dict, cosas: list[dict], caja: Caja) -> None:
     o.pinta(t, dib, dentro_)
     curva = "steps(12)" if o.nombre_mundo == "arcade" else "power3.inOut"
     cerca = [max(1.0, min(40.0, (piso - techo) * 0.8 / (c["mide"] * k))) for c in cosas[:-1]] + [1.0]
-    for n in range(1, len(cosas)):
-        a, b = cerca[n - 1], cerca[n]
-        # Se queda mirando a la cosa n-1 y se aleja hasta que entra la n; la última toma es la de todas.
-        (ox, _), (fx, _) = sitios[n - 1], sitios[n] if n < len(cosas) - 1 else (0.0, 0.0)
+    n = 0
+    while n < len(cosas) - 1:
+        # Dos que se nombran casi a la vez van en el mismo viaje: dos seguidos se pisarían y la cámara se pierde.
+        va, n = n, n + 1
+        sale_ = entran[n]
+        while n < len(cosas) - 1 and entran[n + 1] - entran[n] < aleja + 0.1:
+            n += 1
+        a, b = cerca[va], cerca[n]
+        # Se queda mirando a una y se aleja hasta que entra la siguiente; la última toma es la de todas.
+        (ox, _), (fx, _) = sitios[va], sitios[n] if n < len(cosas) - 1 else (0.0, 0.0)
         de, a_ = (ox * (1 - a), piso * (1 - a)), (fx * (1 - b), piso * (1 - b))
-        cuando = o.t0 + o.entra + entran[n] - 0.15
+        cuando = o.t0 + o.entra + sale_ - 0.15
         o.c.at(f'tl.fromTo("#{g}",{{scale:{a:.3f},x:{de[0]:.1f},y:{de[1]:.1f},svgOrigin:"0 0"}},{{scale:{b:.3f},x:{a_[0]:.1f},y:{a_[1]:.1f},'
-               f'duration:{aleja:.4f},ease:"{curva}"{"" if n == 1 else ",immediateRender:false"}}},{fr(cuando):.4f});')
-        o.suena(entran[n] - 0.15, "riser_1", 0.10)
+               f'duration:{aleja:.4f},ease:"{curva}"{",immediateRender:false" if va else ""}}},{fr(cuando):.4f});')
+        o.suena(sale_ - 0.15, "riser_1", 0.10)
     o.traza(ic, entran[-1] + aleja * 0.8, 0.5)
     _rotulos(o, rot, tam=44)
 
@@ -350,6 +356,8 @@ def _cuenta(o, d: dict, caja: Caja) -> None:
         dib += pieza_
     if d.get("forma") in LLEGAN:
         dib = "".join(f'<path class="pst-piso" d="M{x0 - 30:.0f} {una(0, oy + py * (m + 0.5))[1] + lado * 0.9 + 3:.0f}H{x0 + ww + 30:.0f}"/>' for m in range(filas)) + dib
+        orilla = o.c.uid("orilla")
+        dib = f'<clipPath id="{orilla}"><rect x="-40" y="-40" width="{w + 80:.0f}" height="{h + 80:.0f}"/></clipPath><g clip-path="url(#{orilla})">{dib}</g>'
     o.pinta(t, dib, caja)
 
 
@@ -362,11 +370,15 @@ def _serie(o, d: dict, caja: Caja) -> None:
     piso, techo = h - 74 * o.rot, 72 * o.rot
     ancho = paso * 0.8
     dib, rot = "", []
-    entran = o.compas([numero(v) for _, v in serie], 0.15, min(1.6, o.dura * 0.45) / len(serie), orden=True)
+    entran = o.compas([numero(v) for _, v in serie], 0.15, min(1.6, o.dura * 0.45) / len(serie), orden=True, espera=True)
+    # Mientras no se dice la primera, suben los contornos, de a uno.
+    antes = min(max(0.5, entran[0] - 0.2), 2.4) / len(serie)
     for j, (e, v) in enumerate(serie):
         alto, x, i = max(8.0, (piso - techo) * v / tope), paso * j + paso * 0.1, o.c.uid("u")
         f, sitio = Forma(ancho, alto, f"M0 0H{ancho:.1f}V{alto:.1f}H0Z"), (x, piso - alto, ancho, alto)
-        dib += _espera(o, t, f, sitio) + t.pieza(f, sitio, "acento" if j == len(serie) - 1 else "otro", i)
+        sube = o.c.uid("sube")
+        o.crece(sube, x, piso, antes * j, 0.5, "scaleY")
+        dib += f'<g id="{sube}">{_espera(o, t, f, sitio)}</g>' + t.pieza(f, sitio, "acento" if j == len(serie) - 1 else "otro", i)
         o.crece(i, x, piso, entran[j], 0.55, "scaleY")
         for texto_, clase_, y, t_ in ((numero(v), "pst-medida", piso - alto - 70 * o.rot, entran[j] + 0.25), (e, "pst-rotulo", piso + 12, 0.1)):
             html, i2 = o.el(clase_, texto_, round(50 * o.rot), paso - 8, 1)

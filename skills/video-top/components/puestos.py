@@ -117,14 +117,15 @@ class Cuadro:
         t = defecto if oido is None else oido - self.entra - 0.12
         return max(0.05, min(t, self.dura - self.entra - 0.9))
 
-    def compas(self, textos: list[str], desde: float = 0.1, paso: float = 0.35, orden: bool = False, suena: bool = True) -> list[float]:
-        """Cuándo entra cada cosa de una serie: con su palabra. La primera no espera, que el recuadro no quede vacío; con `orden`,
-        ninguna se adelanta a la de antes."""
+    def compas(self, textos: list[str], desde: float = 0.1, paso: float = 0.35, orden: bool = False, suena: bool = True, espera: bool = False) -> list[float]:
+        """Cuándo entra cada cosa de una serie: con su palabra. La primera no espera, que el recuadro no quede vacío, salvo con
+        `espera`; con `orden`, ninguna se adelanta a la de antes."""
         todas = [_raices(x) for x in textos]
         propias = [[r for r in rs if not any(r in otras for j, otras in enumerate(todas) if j != k)] or rs for k, rs in enumerate(todas)]
         fuera = [self.dicho(rs, desde + paso * j) if rs else desde + paso * j for j, rs in enumerate(propias)]
         primera = min(range(len(fuera)), key=fuera.__getitem__)
-        fuera[0 if orden else primera] = min(fuera[0 if orden else primera], 0.6)
+        if not espera:
+            fuera[0 if orden else primera] = min(fuera[0 if orden else primera], 0.6)
         for j in range(1, len(fuera)) if orden else ():
             fuera[j] = max(fuera[j], fuera[j - 1] + 0.18)
         ultima = max(0.05, self.dura - self.entra - 0.7)
