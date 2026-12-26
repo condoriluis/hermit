@@ -98,7 +98,7 @@ Uno de cada uno por video, por el tema. Que dos videos no se parezcan empieza aq
 Dentro de un momento, **`pasos`** cambia lo que se ve en cada palabra. En el momento o en un paso:
 
 - **La cámara**: `mira` (piezas, o `"todo"`), `az` y `el` (grados: 0 es de frente; `el` sube), `fov`, y `entra`: `"corta"` para un corte
-  seco; si no, vuela. El encuadre se calcula solo, en cada formato.
+  seco; si no, vuela. De un `corte` a otro distinto va siempre en seco. El encuadre se calcula solo, en cada formato.
 - **El objeto**: `vars` (`{"giro": 0.25}` va hasta ahí; `[0, 1]`, a paso parejo; `"+1.2/s"`, sin parar), `abre` (de 0 a 1), `corte` (o
   `null`), `fuera` (piezas que no se ven), `solo` (nada más que esas), `fantasma` (de vidrio; `true`, todas las `cascara`), `brilla`, `caminos`.
 - **Los rótulos**: `nombres`, ids de pieza o de `puntos` del objeto, o `{"perno-2": "Sube de más"}`. Se colocan solos, sin tapar nada, y se

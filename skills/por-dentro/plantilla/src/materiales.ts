@@ -42,3 +42,9 @@ export const MATERIALES: Record<string, Material> = {
   grasa: { color: "#e3b566", metal: 0, aspero: 0.4, acabado: "fundido", grano: 0.6, barniz: 0.7 },
   hueso: { color: "#eadfc8", metal: 0, aspero: 0.5, acabado: "fundido", grano: 0.6 },
 };
+
+/** Hasta qué altura se ve una pieza que aparece en la lámina: el borde sube desde abajo. */
+export const barrido = (min: number, max: number, ve: number) => {
+  const aire = 0.1 + (max - min) * 0.04;
+  return min - aire + (max - min + 2 * aire) * ve;
+};

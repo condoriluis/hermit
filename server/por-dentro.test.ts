@@ -5,7 +5,7 @@ import test from 'node:test'
 import { proyecta } from '../skills/por-dentro/plantilla/src/camara.ts'
 import { ESCENARIOS } from '../skills/por-dentro/plantilla/src/escenarios.ts'
 import type { V3 } from '../skills/por-dentro/plantilla/src/formas.ts'
-import { MATERIALES } from '../skills/por-dentro/plantilla/src/materiales.ts'
+import { barrido, MATERIALES } from '../skills/por-dentro/plantilla/src/materiales.ts'
 import {
   conTodas,
   conVariante,
@@ -153,6 +153,34 @@ test('por dentro: nada se queda quieto, ni la cámara', () => {
       const [p, q] = [g.camara(f - 1), g.camara(f)]
       assert.ok(Math.hypot(...p.ade.map((x, e) => x - q.ade[e])) < 0.35, `${cual}, cuadro ${f}: la cámara salta`)
     }
+  }
+})
+
+test('por dentro: de un corte a otro no se cierra el objeto delante de la cámara: se pasa a la toma ya abierta', () => {
+  for (const formato of FORMATOS) {
+    const a = montado('corazon', formato)
+    const g = guion(a)
+    const { cortes, planos } = a.ed.dentro
+    const cambios = cortes.slice(1).filter((c, i) => cortes[i].f1 === c.f0)
+    assert.ok(cambios.length >= 4, 'el corazón pasa de un corte a otro')
+    for (const { f0, tajo } of cambios) {
+      const q = `${formato}, cuadro ${f0}`
+      assert.equal(planos.find((x) => x.f0 === f0)?.corta, true, `${q}: es un corte seco`)
+      for (const f of [f0 - 1, f0, f0 + 5]) assert.equal(g.en(f).tajo?.sale, 1, `${q}: abierto en ${f}`)
+      assert.equal(g.en(f0).tajo?.id, tajo, q)
+    }
+  }
+})
+
+test('por dentro: en la lámina, lo que aparece se descubre de abajo arriba con un borde, sin grano que la tinta vuelva negro', () => {
+  const [min, max] = [-2, 3]
+  assert.ok(barrido(min, max, 0) <= min, 'al empezar no se ve nada')
+  assert.ok(barrido(min, max, 1) > max, 'al acabar se ve entera')
+  let antes = Number.NEGATIVE_INFINITY
+  for (let ve = 0; ve <= 1; ve += 0.1) {
+    const y = barrido(min, max, ve)
+    assert.ok(y > antes)
+    antes = y
   }
 })
 

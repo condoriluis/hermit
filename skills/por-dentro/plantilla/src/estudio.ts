@@ -10,7 +10,7 @@ import * as THREE from "three";
 import type { Camara } from "./camara.ts";
 import { ESCENARIOS, PAPEL, type Aspecto, type Escenario } from "./escenarios.ts";
 import type { Malla, V3 } from "./formas.ts";
-import { MATERIALES, type Material } from "./materiales.ts";
+import { barrido, MATERIALES, type Material } from "./materiales.ts";
 import { corriente, gira, latido, por, vale, type M4, type Objeto } from "./mecanismo.ts";
 import type { MallaPieza } from "./objeto.ts";
 
@@ -413,6 +413,7 @@ export class Estudio {
       uAcento: { value: new THREE.Color("#ffa11a") },
       uCual: { value: 0 },
       uVe: { value: 1 },
+      uBarre: { value: 1e6 },
       uMorfa: { value: 0 },
       ...this.late,
     };
@@ -425,14 +426,14 @@ export class Estudio {
         "#include <project_vertex>\nvSuyo = position; vSuNormal = normal; vMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;",
       );
       s.fragmentShader = `varying vec3 vMundo; varying vec3 vSuyo; varying vec3 vSuNormal;
-        uniform sampler2D uRuido; uniform float uGrano, uGasto, uBrilla, uVe; uniform vec3 uAcento; uniform int uCual;
+        uniform sampler2D uRuido; uniform float uGrano, uGasto, uBrilla, uVe, uBarre; uniform vec3 uAcento; uniform int uCual;
         ${CORTE}
         ${s.fragmentShader}`
         .replace(
           "#include <clipping_planes_fragment>",
           tapa
             ? "if (uPlanos == 2 && dot(uPlano[1 - uCual].xyz, vMundo) - uPlano[1 - uCual].w <= 0.0) discard;"
-            : `if (quitado(vMundo)) discard; ${DESHACE}`,
+            : `if (quitado(vMundo)) discard; ${this.lamina ? BARRE : DESHACE}`,
         )
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n${tapa ? GRANO_TAPA : GRANO[acabado] + (m.gasto ? GASTO : "")}`)
         .replace("#include <emissivemap_fragment>", "diffuseColor.rgb = mix(diffuseColor.rgb, uAcento, uBrilla * 0.5);\n#include <emissivemap_fragment>\n totalEmissiveRadiance += uAcento * uBrilla * (0.12 + 0.5 * pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.0));");
@@ -485,9 +486,9 @@ export class Estudio {
     // La sombra también sabe del corte: lo que se quitó no tapa la luz.
     const sombra = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
     sombra.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, corta ? this.planos : sinCorte, this.late, { uMorfa: u.uMorfa, uVe: u.uVe });
+      Object.assign(s.uniforms, corta ? this.planos : sinCorte, this.late, { uMorfa: u.uMorfa, uVe: u.uVe, uBarre: u.uBarre });
       s.vertexShader = `${this.glsl} varying vec3 vMundo;\n${this.vivo(s.vertexShader)}`.replace("#include <project_vertex>", "#include <project_vertex>\nvMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-      s.fragmentShader = `varying vec3 vMundo; uniform float uVe;\n${CORTE}\n${s.fragmentShader}`.replace("#include <clipping_planes_fragment>", `if (quitado(vMundo)) discard; ${DESHACE}`);
+      s.fragmentShader = `varying vec3 vMundo; uniform float uVe, uBarre;\n${CORTE}\n${s.fragmentShader}`.replace("#include <clipping_planes_fragment>", `if (quitado(vMundo)) discard; ${this.lamina ? BARRE : DESHACE}`);
     };
     const grupo = new THREE.Group();
     grupo.matrixAutoUpdate = false;
@@ -569,7 +570,7 @@ export class Estudio {
   /** La cara que deja un corte por una superficie: el material de dentro, que se mueve con la pieza. */
   private caraDeTajo(m: Material, u: Record<string, THREE.IUniform>) {
     const c = this.material({ ...m, color: m.dentro ?? m.color, metal: m.metal * 0.55, aspero: 0.5, barniz: 0 }, false);
-    Object.assign(c.u, { uBrilla: u.uBrilla, uVe: u.uVe, uMorfa: u.uMorfa });
+    Object.assign(c.u, { uBrilla: u.uBrilla, uVe: u.uVe, uBarre: u.uBarre, uMorfa: u.uMorfa });
     return c.mat;
   }
 
@@ -616,6 +617,7 @@ export class Estudio {
         caja.union(p.caja.clone().applyMatrix4(e.matrix.clone().premultiply(p.grupo.matrix)));
       }
       if (p.grupo.visible) todo.union(caja);
+      p.u.uBarre.value = ve < 0.999 ? barrido(caja.min.y, caja.max.y, ve) : 1e6;
       if (!p.corta) continue;
       for (const i of [0, 1]) {
         const plano = t.corte[i];
@@ -731,6 +733,8 @@ const RESPLANDOR = `{ vec3 s = vec3(0.0); for (int i = 0; i < 40; i++) { float a
 
 /** Una pieza que aparece o se va se deshace en grano fino. */
 const DESHACE = "if (uVe < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= uVe) discard;";
+/** En la lámina no: cada grano sería una línea de tinta y la pieza se vería negra. Ahí la descubre un borde que sube. */
+const BARRE = "if (vMundo.y > uBarre) discard;";
 
 /**
  * La lámina: el mismo cuadro, en tinta y aguada sobre papel. La línea sale de donde la profundidad se quiebra; la sombra, de

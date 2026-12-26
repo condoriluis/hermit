@@ -154,7 +154,9 @@ class _Director:
             mo, g, f0, f1 = self.l["momentos"][p["momento"]], p["g"], p["f0"], p["f1"]
             nuevo = p["paso"] == 0
             tarda = max(1, min(F(g.get("tarda", TARDA)), round((f1 - f0) * 0.8)))
-            corta = g.get("entra") == "corta" or n == 0
+            # De un corte a otro se pasa con la toma ya abierta: cerrarlo delante de la cámara llena el cuadro de pared.
+            otro = bool(ya["corte"] and g.get("corte") and g["corte"] != ya["corte"])
+            corta = g.get("entra") == "corta" or n == 0 or otro
             sin = {**ya}
             if nuevo:
                 az, el = MIRADA[mo["tipo"]]
@@ -168,11 +170,9 @@ class _Director:
                 if sin["corte"] and self.cortes:
                     self.cortes[-1]["f1"] = f0 + (0 if ya["corte"] else t)
                 if ya["corte"]:
-                    if sin["corte"]:
-                        self.clave("corte", f0, 0, 0)
                     self.cortes.append({"f0": f0, "f1": self.fin + 99, **ya["corte"]})
                 # El corte se ve entrar aunque el plano sea nuevo: es lo que se cuenta.
-                self.clave("corte", f0, 1 if ya["corte"] else 0, tarda if ya["corte"] and n else t)
+                self.clave("corte", f0, 1 if ya["corte"] else 0, tarda if ya["corte"] and n and not otro else t)
                 if ya["corte"]:
                     self.golpes.append((f0 / FPS, "corte_1", 0.12))
             for canal, antes, ahora in (("fantasma", sin["fantasma"], ya["fantasma"]), ("camino", sin["caminos"], ya["caminos"]), ("brilla", sin["brilla"], ya["brilla"])):
