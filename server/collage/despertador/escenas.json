@@ -187,7 +187,15 @@
       "letrero": "A la sala",
       "golpe": "a dormir"
     },
-    { "palabra": "Y yo", "lugar": "recamara", "accion": "cuenta", "quien": "yo", "valor": "11:00", "golpe": "once" },
+    {
+      "palabra": "Y yo",
+      "lugar": "recamara",
+      "accion": "cuenta",
+      "quien": "yo",
+      "valor": "11:00",
+      "que": "cama",
+      "golpe": "once"
+    },
     {
       "palabra": "Llegué tardísimo",
       "lugar": "oficina",

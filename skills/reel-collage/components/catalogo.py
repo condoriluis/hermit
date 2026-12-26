@@ -66,10 +66,10 @@ LUGARES = {
 }
 # Lo que puede asomar delante en cada lugar: cada vez que el video cambia de sitio salen dos que hace rato no se ven.
 DELANTE = {
-    "cocina": ("platos", "sarten", "taza", "recibo", "telefono"), "sala": ("planta", "caja", "telefono", "megafono", "trofeo"),
-    "recamara": ("buro", "lupa", "taza", "campana", "planta"), "calle": ("arbusto", "caja", "silla", "megafono"),
-    "parque": ("arbusto", "planta", "caja", "campana"), "cielo": ("nube", "nube"), "oficina": ("telefono", "recibo", "engrane", "taza", "megafono"),
-    "tribunal": ("mazo", "balanza", "recibo", "campana", "lupa"), "ring": ("campana", "trofeo", "silla", "megafono"),
+    "cocina": ("platos", "sarten", "taza", "recibo", "telefono"), "sala": ("planta", "caja", "telefono", "trofeo"),
+    "recamara": ("buro", "lupa", "taza", "campana", "planta"), "calle": ("arbusto", "caja", "silla"),
+    "parque": ("arbusto", "planta", "caja", "campana"), "cielo": ("nube", "nube"), "oficina": ("telefono", "recibo", "engrane", "taza"),
+    "tribunal": ("mazo", "balanza", "recibo", "campana", "lupa"), "ring": ("campana", "trofeo", "silla"),
     "taller": ("martillo", "caja", "engrane", "lupa"), "mesa": ("lupa", "taza", "telefono", "recibo"),
 }
 

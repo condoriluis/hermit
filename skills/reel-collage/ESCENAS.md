@@ -48,7 +48,7 @@ Una escena dura de 1.2 a 6.5 s; el arranque, hasta 4.5. Los planos cambian solos
 | `discute` | `quien`, `a` | `que` | Se gritan por turnos, con garabatos |
 | `muestra` | `que` | `quien`, `foto` | Una mano enseña la cosa, o una `foto` con su licencia |
 | `crece` | `quien`, `que` | `cuantos` | Caen de 4 a 26 iguales hasta taparlo |
-| `cuenta` | `quien`, `valor` | `que` | Una cifra o una hora, en tarjetas que caen juntas con el golpe: que sea la palabra de la cifra |
+| `cuenta` | `quien`, `valor` | `que` | Una cifra o una hora, en tarjetas que caen juntas con el golpe: que sea la palabra de la cifra. Con `"que": "cama"`, duerme hasta que cae |
 | `arma` | `partes` | `quien` | De 2 a 5 cosas llegan en la mano y encajan, de abajo arriba |
 | `sella` | `a`, `letrero` | `quien` | Un sello cae sobre el otro con su palabra |
 | `celebra` | `quien` | `que`, `a` | Salta con los brazos arriba, entre confeti |
