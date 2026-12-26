@@ -14,14 +14,14 @@ from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
-for carpeta in (BASE, SKILL / "components", SKILL / "scripts"):
-    sys.path.append(str(carpeta))
+sys.path.append(str(SKILL / "scripts"))
+sys.path.append(str(SKILL / "components"))
+sys.path.append(str(BASE))
 
 import cambiados  # noqa: E402
 import candado  # noqa: E402
 import dibujos  # noqa: E402
 import escenas as antes  # noqa: E402
-import hacer as de_siempre  # noqa: E402
 import monetizar  # noqa: E402
 import narracion  # noqa: E402
 import plantilla  # noqa: E402
@@ -40,8 +40,8 @@ from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, parar, 
 from partes import dibujar  # noqa: E402
 from subtitulos import grupos_de_lineas, palabras_tiempo  # noqa: E402
 
-FORMATOS = de_siempre.FORMATOS
-LETRAS = de_siempre.LETRAS
+FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
+LETRAS = SKILL.parent / "video-base" / "assets" / "fonts"
 
 EJEMPLO = """{
   "mundo": { "personajes": { "Marta": { "pelo": "melena", "color_pelo": "castano", "prenda": "abrigo", "color": "verde" } } },
@@ -75,7 +75,7 @@ def _cual(a: dict) -> str:
     return f"escena {a['_k'] + 1}{extra}"
 
 
-def leer(proyecto: Path, formato_pedido: str | None) -> tuple[dict, str, relato.Plan | None, list[str]]:
+def leer(de_siempre, proyecto: Path, formato_pedido: str | None) -> tuple[dict, str, relato.Plan | None, list[str]]:
     """Todo lo que se sabe sin red ni voz: (escenas.json, formato, el plan estimado, lo que falla)."""
     errores: list[str] = []
     de_siempre.leer("fuentes/historia.md", errores, "de dónde sale la historia y sus hechos (quién, qué, cuándo, cómo acaba)")
@@ -113,7 +113,7 @@ def leer(proyecto: Path, formato_pedido: str | None) -> tuple[dict, str, relato.
     return datos, formato, plan, errores + malos + (revisa.ritmo(plan, version) if plan else [])
 
 
-def avisar(proyecto: Path, datos: dict) -> None:
+def avisar(de_siempre, proyecto: Path, datos: dict) -> None:
     """Lo que no para el video y conviene saber: en qué se parece a los de al lado, y qué tiene que decir la descripción."""
     for aviso in variedad.avisos(proyecto, "escenas.json", revisa.huella, revisa.EJES):
         print(f"· Aviso: {aviso}")
@@ -129,7 +129,7 @@ def describir(proyecto: Path, datos: dict, entradas: list[tuple[float, str]], to
     (proyecto / "descripcion.txt").write_text(revisa.descripcion(datos, capitulos), encoding="utf-8", newline="\n")
 
 
-def poner_portada(proyecto: Path, final: Path, datos: dict, plan: relato.Plan, formato: str) -> Path:
+def poner_portada(de_siempre, proyecto: Path, final: Path, datos: dict, plan: relato.Plan, formato: str) -> Path:
     """La que dejó el agente o la del estilo. En vertical va de primer cuadro; en horizontal es la miniatura, aparte."""
     img = de_siempre.primer("portada.png", "public/portada.png", "portada/portada.png", "portada/portada.jpg")
     suya = img is None or (img == proyecto / "portada.png" and img.with_suffix(".json").exists()
@@ -154,8 +154,9 @@ def poner_portada(proyecto: Path, final: Path, datos: dict, plan: relato.Plan, f
     return img
 
 
-def hacer(proyecto: Path, formato_pedido: str | None, nombre: str | None, solo_revisa: bool) -> None:
-    datos, formato, plan, errores = leer(proyecto, formato_pedido)
+def hacer(de_siempre, proyecto: Path, formato_pedido: str | None, nombre: str | None, solo_revisa: bool) -> None:
+    """`de_siempre` es el módulo `hacer`, que se pasa él mismo: si este lo importara, se llamarían en círculo."""
+    datos, formato, plan, errores = leer(de_siempre, proyecto, formato_pedido)
     voz = de_siempre.buscar_voz()
     if not voz and not solo_revisa:
         errores.append("falta la voz en fuentes/voz/*.wav (VOZ.md de video-base)")
@@ -163,7 +164,7 @@ def hacer(proyecto: Path, formato_pedido: str | None, nombre: str | None, solo_r
     version, vertical = version_de(datos), formato == "vertical"
     if version == "corta":
         monetizar.comprobar(proyecto, datos, vertical, voz=voz, palabras=len(palabras_de(texto_guion(proyecto))), respiro=relato.COLA)
-    avisar(proyecto, datos)
+    avisar(de_siempre, proyecto, datos)
     if solo_revisa:
         entradas = [(e["t0"], e["titulo"]) for e in plan.escenas if e["trato"] == "capitulo"]
         describir(proyecto, datos, entradas, plan.dur)
@@ -246,7 +247,7 @@ def hacer(proyecto: Path, formato_pedido: str | None, nombre: str | None, solo_r
 
     # 6. Portada, comprobación y la hoja para mirarlo de un vistazo
     reloj.paso("portada y revisión…")
-    portada = poner_portada(proyecto, final, datos, plan, formato)
+    portada = poner_portada(de_siempre, proyecto, final, datos, plan, formato)
     r = subprocess.run(["node", str(BASE / "comprobar.mjs"), str(final), "--tamano", f"{ancho}x{alto}", "--negro-ok"], capture_output=True, text=True, encoding="utf-8")
     if r.returncode or "✘" in r.stdout:
         sys.exit(f"✗ comprobar.mjs encontró problemas en {final}:\n{(r.stdout or r.stderr)[-1500:]}")

@@ -132,6 +132,43 @@ function de(cual: Cual, formato: string): Armada {
 }
 const TODAS = (['corta', 'larga'] as const).flatMap((c) => ['vertical', 'horizontal'].map((f) => [c, f] as const))
 
+test('en el primer cuadro de cada escenario la cámara y la gente ya están en su sitio', () => {
+  for (const [cual, formato] of TODAS) {
+    const { edicion } = de(cual, formato)
+    const planos = [...edicion.js.matchAll(/tl\.(?:fromTo|set)\("#(m\d+)(?:p\d+|g\d+-pos)",.*?,([\d.]+)\);/g)]
+    const primero = new Map<string, number>()
+    for (const [, m, t] of planos) primero.set(m, Math.min(primero.get(m) ?? 1e9, Number(t)))
+    assert.ok(primero.size > 5)
+    for (const c of edicion.clips) {
+      const m = /id="(m\d+)"/.exec(c.html)?.[1]
+      const t = m && primero.get(m)
+      if (t !== undefined && t !== '')
+        assert.ok(t <= c.f0 / 30, `${cual} ${formato}: ${m} entra en ${c.f0 / 30} y se coloca en ${t}`)
+    }
+  }
+})
+
+test('ningún sonido se lleva a otro por el nombre al copiarse al proyecto', () => {
+  enCarpeta((c) => {
+    writeFileSync(
+      join(c, 'suena.py'),
+      ARMAR.replace(
+        /subs = [\s\S]*/,
+        "cues, _ = sonidos.de(plan, Path(sys.argv[2]) / 'kit', False)\nprint(json.dumps(sorted({Path(a).stem for _, a, _ in cues})))"
+      )
+    )
+    const r = python(join(c, 'suena.py'), SKILL, poner(c, 'larga'), 'horizontal')
+    assert.ok(r.bien, r.dicho)
+    const nombres = JSON.parse(r.salida) as string[]
+    assert.ok(nombres.length > 60)
+    // `a_public` borra las copias viejas con `<nombre>-*.wav`.
+    assert.deepEqual(
+      nombres.filter((n) => nombres.some((m) => n !== m && n.startsWith(`${m}-`))),
+      []
+    )
+  })
+})
+
 for (const [cual, formato] of TODAS) {
   test(`historia ${cual} en ${formato}: pasa la revisión y algo cambia a la vista cada pocos segundos`, () => {
     enCarpeta((c) => {

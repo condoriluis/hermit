@@ -5,9 +5,12 @@ Cada articulación es un grupo con su `id` (`<id>-<junta>`), y una postura (`POS
 otra es mover sus ángulos, y andar (`paso`), repetir un ciclo de ellos. También se dibuja de espaldas (`espalda`), quieto.
 """
 import math
+import sys
+from pathlib import Path
 
-from paleta import mezcla, tintar
-from trazos import circ, elip, forma, grupo, linea, n, rect
+sys.path.append(str(Path(__file__).resolve().parent))
+from paleta import mezcla, tintar  # noqa: E402
+from trazos import circ, elip, forma, grupo, linea, n, rect  # noqa: E402
 
 PELOS = ("corto", "largo", "recogido", "rizado", "melena", "calvo", "gorra")
 COLOR_PELO = {"negro": "#231d22", "castano": "#5b3a28", "rubio": "#c8964e", "canoso": "#cfcbc6", "rojo": "#a2482a"}

@@ -223,10 +223,10 @@ class Plan:
         mejor = None
         for abre in (1, 1.1, .92, .85, .78, .72, .66):
             z = max(z0 * abre, menor)
-            for paso in range(-8, 9):
+            for paso in range(-6, 7):
                 x, y = self.cabe(c["p"][0] + paso * .035 * self.w / z, c["p"][1], z, c["foco"])
                 x0, x1 = x - fx / z, x + (self.w - fx) / z
-                pena = abs(paso) * .1 + abs(math.log(abre)) * 6
+                pena = abs(paso) * .35 + abs(math.log(abre)) * 6
                 for quien, (gx, medio) in gente_.items():
                     dentro = min(gx + medio, x1) - max(gx - medio, x0)
                     if quien in suyos:
@@ -468,7 +468,16 @@ def con_tiempos(escenas: list[dict], anclados: list[dict], total: float) -> list
     for a in anclados:
         if "_p" in a:
             copia[a["_k"]]["planos"][a["_p"]]["t"] = a["t0"]
-    return antes.con_tiempos(copia, [a for a in anclados if "_p" not in a], total)
+    fuera = antes.con_tiempos(copia, [a for a in anclados if "_p" not in a], total)
+    for e in fuera:
+        for x in (e, *(e.get("planos") or [])):
+            x |= {c: en_cuadro(x[c]) for c in ("t0", "t1", "t") if c in x}
+    return fuera
+
+
+def en_cuadro(t: float) -> float:
+    """El segundo del cuadro en que algo empieza, un pelo antes: así, en ese cuadro, la cámara y la gente ya están en su sitio."""
+    return max(0.0, fr(t) - .0008)
 
 
 def frases_de(palabras: list[tuple[float, str]]) -> list[float]:
