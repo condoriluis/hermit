@@ -2,7 +2,7 @@
 // escena del montaje y lo que cambió de las capas del estilo (`capas`: sus palabras y sus tramos, Spec 15.P). Lo demás
 // del estilo no se toca aquí. Si el archivo no está (un video de antes), todo queda por omisión. La composición la lee
 // una vez al abrir; en el render la sirve `staticFile` igual. Este archivo no importa nada: sus funciones son puras y
-// `server/capas-crimen.test.ts` las prueba tal cual en su estilo y `server/historia-real.test.ts`, en este.
+// `server/capas-crimen.test.ts` las prueba tal cual en su estilo y `server/reel-collage.test.ts`, en este.
 
 // ---- Lo común de las cinco plantillas con capas editables (Publicidad, Misterio y Crimen, el top, Política y las
 // historias narradas): esta parte es la misma, letra por letra, en el `edicion.ts` de las cinco, y
