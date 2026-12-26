@@ -211,10 +211,11 @@ class _Director:
             largo = math.hypot(cx, cy)
             hilo = (f'<i class="ma-hilo" style="width:{largo - r["radio"] - 6:.0f}px;transform:rotate({math.degrees(math.atan2(cy, cx)):.1f}deg) translateX({r["radio"] + 2}px)"></i>'
                     if largo > r["radio"] + 30 and not r["centrado"] else "")
-            entra = "aparece" if r.get("puesto") else "sube"
+            # Lo del primer cuadro del video ya está puesto.
+            entra = ("aparece" if r.get("puesto") else "sube") + " 0 10" if r["f0"] else ""
             color = f";color:var(--n{r['color']})" if "color" in r else ""
             html = (f'<div class="ma-ancla" data-ancla="{r["p"][0]:.4f} {r["p"][1]:.4f}" data-corre="{r["dx"]} {r["dy"]} {r["w"]} {r["h"]}">{hilo}'
-                    f'<div class="ma-rotulo ma-{r["clase"]}" data-entra="{entra} 0 10" data-sale="6" style="width:{r["w"]}px;font-size:{r["tam"]}px{color}"{caja}>{esc(r["texto"])}</div>')
+                    f'<div class="ma-rotulo ma-{r["clase"]}" data-entra="{entra}" data-sale="6" style="width:{r["w"]}px;font-size:{r["tam"]}px{color}"{caja}>{esc(r["texto"])}</div>')
             if r["sub"]:
                 html += (f'<div class="ma-sub" data-entra="aparece 4 10" data-sale="6" style="width:{r["w"]}px;font-size:{r["tsub"]}px"'
                          f'{d.caja(r["w"], r["tsub"], letras.EM[self.aspecto["texto"]])}>{esc(r["sub"])}</div>')
@@ -278,7 +279,7 @@ class _Director:
             ini = n0
             if not seguido:
                 x = G.cambio(None, self.formas.lista[ns[0]])
-                t["etapas"].append({"a": 0 if k == 0 else n0, "b": 1 if k == 0 else n0 + entra, "forma": ns[0], "sube": x["sube"], "baja": x["baja"]})
+                t["etapas"].append({"a": 0 if k == 0 else n0, "b": 0 if k == 0 else n0 + entra, "forma": ns[0], "sube": x["sube"], "baja": x["baja"]})
                 ini = 6 if k == 0 else n0 + entra
             else:
                 t["etapas"].append({"a": a, "b": a, "forma": ns[0], "sube": {"semillas": [], "r": 0}, "baja": {"semillas": [], "r": 0}})

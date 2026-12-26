@@ -272,6 +272,21 @@ test('mapas: el año del reloj es siempre el de las fronteras que se ven', () =>
   }
 })
 
+test('mapas: el video arranca con el mapa ya puesto, y su primera forma no se enseña como recién ganada', () => {
+  const v = video('roma')
+  try {
+    const { ed } = armar(v.dir, 'horizontal')
+    const primero = ed.mapa.territorios.find((t) => t.f0 === 0)
+    assert.ok(primero)
+    const e = territorioEn(primero, 0)
+    assert.deepEqual([e?.k, e?.antes], [1, -1])
+    for (const c of ed.clips.filter((x) => x.f0 === 0 && x.html.includes('data-ancla')))
+      assert.match(c.html, /data-entra=""/)
+  } finally {
+    v.borrar()
+  }
+})
+
 test('mapas: no hubo año cero, y un año de los primeros siglos dice su era', () => {
   const r = {
     f0: 0,

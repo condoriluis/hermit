@@ -346,16 +346,17 @@ export class Pintor {
   private territorio(x: Ctx, c: Camara, tierra: Ctx, t: Territorio, f: number) {
     const e = territorioEn(t, f);
     if (!e) return;
-    const alfa = presencia(f, t.f0, t.f1, 10, t.sigue ? 0 : 9, true) * (t.apagado && !t.viene ? tope((f - t.f0 + 1) / 12) : 1);
-    if (alfa <= 0) return;
     const { antes, etapa, k } = e;
+    // La primera forma ya estaba ahí: aparece entera. Crecer desde un punto diría que la acaba de ganar.
+    const alfa = presencia(f, t.f0, t.f1, 10, t.sigue ? 0 : 9, true) * (t.apagado && !t.viene ? tope((f - t.f0 + 1) / 12) : 1) * (antes < 0 ? k : 1);
+    if (alfa <= 0) return;
     const m = this.lienzo("mancha");
-    if (k >= 1) {
+    if (k >= 1 || antes < 0) {
       this.forma(m, c, etapa.forma);
       m.fill("evenodd");
     } else {
       this.ensancha(m, c, etapa.forma, antes, etapa.sube.r * k, etapa.sube.semillas);
-      if (antes >= 0 && etapa.baja.r) this.ensancha(m, c, antes, etapa.forma, etapa.baja.r * (1 - k), etapa.baja.semillas);
+      if (etapa.baja.r) this.ensancha(m, c, antes, etapa.forma, etapa.baja.r * (1 - k), etapa.baja.semillas);
     }
     this.aLaCosta(m, c, tierra);
     // Lo que se perdió queda un momento marcado, y se va.
@@ -377,21 +378,19 @@ export class Pintor {
     }
     this.vestir(x, c, m, t.color, alfa, !!t.apagado);
     // Lo ganado brilla mientras llega.
-    const nuevo = etapa.sube.r ? (k < 1 ? 1 : tope(1 - (f - etapa.b) / 18)) : 0;
-    if (nuevo > 0 && etapa.b > 1) {
-      if (antes >= 0) {
-        const q = this.lienzo("viejo");
-        this.forma(q, c, antes);
-        q.fill("evenodd");
-        m.globalCompositeOperation = "destination-out";
-        m.drawImage(q.canvas, 0, 0);
-        m.globalCompositeOperation = "source-over";
-      }
-      x.globalAlpha = nuevo * alfa * (antes >= 0 ? 0.42 : 0.22);
+    const nuevo = antes >= 0 && etapa.sube.r ? (k < 1 ? 1 : tope(1 - (f - etapa.b) / 18)) : 0;
+    if (nuevo > 0) {
+      const q = this.lienzo("viejo");
+      this.forma(q, c, antes);
+      q.fill("evenodd");
+      m.globalCompositeOperation = "destination-out";
+      m.drawImage(q.canvas, 0, 0);
+      m.globalCompositeOperation = "source-over";
+      x.globalAlpha = nuevo * alfa * 0.42;
       x.drawImage(this.copia("nuevo", m, this.p.luz).canvas, 0, 0);
       x.globalAlpha = 1;
     }
-    this.aro(x, c, etapa.forma, alfa * k, f);
+    this.aro(x, c, etapa.forma, antes < 0 ? alfa : alfa * k, f);
   }
 
   /** Un territorio que apenas se ve lleva un aro alrededor. */

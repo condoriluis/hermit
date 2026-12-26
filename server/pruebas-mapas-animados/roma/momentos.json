@@ -25,8 +25,7 @@
       "territorio": "republica",
       "desde": -500,
       "hasta": -264,
-      "titulo": "Primero, las ciudades de al lado",
-      "vista": ["roma", "cannas", "trebia"]
+      "titulo": "Primero, las ciudades de al lado"
     },
     {
       "palabra": "encuentra",
