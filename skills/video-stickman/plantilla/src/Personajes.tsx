@@ -5,7 +5,9 @@ import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { Entorno } from "./mundo";
 import { Efectos } from "./Video";
-import { ASPECTO, Animal, Cara, PoseAnimal, Stickman, Tipo, vivo, vivoAnimal } from "./personaje";
+import type { V3 } from "./base";
+import { ASPECTO, Cara, Stickman, Tipo, vivo } from "./personaje";
+import { Animal, vivoAnimal } from "./animal";
 import type { Aspecto } from "./dibujoPersonaje";
 
 /**
@@ -43,9 +45,9 @@ const Escena: React.FC<{ f: number }> = ({ f }) => {
         <meshStandardMaterial color={0x9fb3a8} roughness={0.9} />
       </mesh>
       {tipos.map((tipo, i) => {
-        const p: PoseAnimal = { pos: [(i - (tipos.length - 1) / 2) * 0.85, 0, 0], giro, cara: f === 4 ? GESTOS[i % GESTOS.length] : "normal" };
+        const p = { pos: [(i - (tipos.length - 1) / 2) * 0.85, 0, 0] as V3, giro, cara: f === 4 ? GESTOS[i % GESTOS.length] : ("normal" as Cara) };
         return (ASPECTO[tipo] as Aspecto).animal
-          ? <Animal key={tipo} id={tipo} tipo={tipo} pose={vivoAnimal(p, 0.5, i)} />
+          ? <Animal key={tipo} id={tipo} tipo={tipo} pose={vivoAnimal(tipo, p, 0.5, i)} />
           : <Stickman key={tipo} id={tipo} tipo={tipo} pose={vivo(p, 0.5, i)} />;
       })}
       <Efectos t={0} mira={new THREE.Vector3(0, 1.05, 0)} />
