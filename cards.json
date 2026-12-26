@@ -1437,10 +1437,10 @@
   {
     "id": "devnovela",
     "title": "Devnovela",
-    "description": "Una telenovela cómica de lenguajes y herramientas de programación convertidos en personajes 3D con cabeza de su logo o símbolo reconocible, cara expresiva y cuerpo humano: dramas de oficina, deploys, código legacy y merges imposibles. Se hace en Google Flow con tus cuentas de Google.",
+    "description": "Una telenovela cómica de lenguajes y herramientas de programación convertidos en personajes 3D de diseño propio, con una cabeza que recuerda a cada una, un signo en la frente que dice cuál es y cuerpo humano: dramas de oficina, deploys, código legacy y merges imposibles. Se hace en Google Flow con tus cuentas de Google.",
     "en": {
       "title": "Devnovela",
-      "description": "A comedy soap opera of programming languages and tools turned into 3D characters, with their logo or a recognizable symbol for a head, an expressive face, and a human body: office drama, deploys, legacy code, and impossible merges. Made in Google Flow with your Google accounts.",
+      "description": "A comedy soap opera of programming languages and tools turned into 3D characters of our own design, each with a head that recalls the tool, a sign on the forehead that says which one it is, and a human body: office drama, deploys, legacy code, and impossible merges. Made in Google Flow with your Google accounts.",
       "etapas": {
         "Guion": {
           "nombre": "Script"
