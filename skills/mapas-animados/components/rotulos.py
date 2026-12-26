@@ -50,6 +50,34 @@ def _cerca(r: dict, p: tuple, puntos: list) -> list:
     return [q for q in puntos if abs(q[0] - p[0]) < lx and abs(q[1] - p[1]) < ly]
 
 
+def _elige(r: dict, puestos: list[dict], donde, libre: Caja, quietos: dict, pisa: dict) -> tuple[float, float] | None:
+    """El sitio de un rótulo: el más cercano que no pisa una línea; si todos la pisan, el que menos la tapa sin irse lejos."""
+    otros = {f: [(donde(f, o["p"]), o) for o in puestos if o["f0"] <= f < o["f1"]] for f in r["cuadros"]}
+    otros = {f: [(x + o["dx"], y + o["dy"], o["w"], o["h"]) for (x, y), o in v] for f, v in otros.items()}
+
+    def cabe(dx: float, dy: float) -> bool:
+        for f in r["cuadros"]:
+            x, y = r["pixeles"][f]
+            c = (x + dx, y + dy, r["w"], r["h"])
+            if not dentro(c, libre) or any(chocan(c, e, 4) for e in quietos[f]) or any(chocan(c, o) for o in otros[f]):
+                return False
+        return True
+
+    def tapa(dx: float, dy: float) -> int:
+        n = 0
+        for f, puntos in pisa.items():
+            x, y = r["pixeles"][f][0] + dx - 4, r["pixeles"][f][1] + dy - 4
+            n += sum(x < px < x + r["w"] + 8 and y < py < y + r["h"] + 8 for px, py in puntos)
+        return n
+
+    if not any(pisa.values()):
+        return next((q for q in _sitios(r) if cabe(*q)), None)
+    cerca = [(tapa(*q), i, q) for i, q in enumerate(_sitios(r, SUAVE)) if cabe(*q)]
+    if cerca:
+        return min(cerca)[2]
+    return next((q for q in _sitios(r) if cabe(*q)), None)
+
+
 def coloca(rotulos: list[dict], donde, libre: Caja, fijos: list[tuple[int, int, Caja]], pasan=lambda f: [], rayas=lambda f: [], vueltas: int = 14) -> list[dict]:
     """Le pone `dx` y `dy` a cada rótulo y devuelve los que no caben. Un rótulo: `{f0, f1, p, w, h, radio}`; `donde(f, p)`
     es el píxel de un punto del plano en un cuadro; `fijos`, las cajas de la pantalla con su tramo; `pasan`, las de quien viaja; `rayas`, los puntos de las líneas del mapa en un
@@ -76,29 +104,10 @@ def coloca(rotulos: list[dict], donde, libre: Caja, fijos: list[tuple[int, int, 
         puestos: list[dict] = []
         fallan = []
         for r in orden:
-            for dx, dy, suave in [*((*q, True) for q in _sitios(r, SUAVE) if any(pisa.get(id(r), {}).values())), *((*q, False) for q in _sitios(r))]:
-                bien = True
-                for f in r["cuadros"]:
-                    x, y = r["pixeles"][f]
-                    c = (x + dx, y + dy, r["w"], r["h"])
-                    if suave and any(c[0] - 4 < px < c[0] + c[2] + 4 and c[1] - 4 < py < c[1] + c[3] + 4 for px, py in pisa[id(r)][f]):
-                        bien = False
-                        break
-                    if not dentro(c, libre) or any(chocan(c, e, 4) for e in quietos[id(r)][f]):
-                        bien = False
-                        break
-                    for o in puestos:
-                        if o["f0"] <= f < o["f1"]:
-                            ox, oy = donde(f, o["p"])
-                            if chocan(c, (ox + o["dx"], oy + o["dy"], o["w"], o["h"])):
-                                bien = False
-                                break
-                    if not bien:
-                        break
-                if bien:
-                    r["dx"], r["dy"] = round(dx, 1), round(dy, 1)
-                    puestos.append(r)
-                    break
+            sitio = _elige(r, puestos, donde, libre, quietos[id(r)], pisa.get(id(r), {}))
+            if sitio:
+                r["dx"], r["dy"] = round(sitio[0], 1), round(sitio[1], 1)
+                puestos.append(r)
             else:
                 fallan.append(r)
         obligados = [r for r in fallan if not r.get("opcional")]

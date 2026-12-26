@@ -266,6 +266,25 @@ test('mapas: quien viaja no se sale de lo que se ve, tampoco al dar la vuelta al
   }
 })
 
+test('mapas: una vuelta al mundo acaba con todas sus paradas a la vista, dure lo que dure', () => {
+  const v = video('vuelta')
+  try {
+    const { lugares, rutas } = JSON.parse(leer(v.dir, 'mapa.json'))
+    for (const formato of FORMATOS)
+      for (const cola of [1.8, 2.8]) {
+        const { ed } = armar(v.dir, formato, undefined, cola)
+        const cam = camaraEn(ed.mapa.camara, ed.duracion - 1)
+        for (const { lugar } of rutas.vuelta.paradas) {
+          const { lon, lat } = lugares[lugar]
+          const x = proyecta(cam, ed.ancho, ed.alto, lon + 360 * Math.round((cam.x - lon) / 360), mercator(lat))[0]
+          assert.ok(x > 0 && x < ed.ancho, `${formato}, ${cola} s: ${lugar} en ${Math.round(x)}`)
+        }
+      }
+  } finally {
+    v.borrar()
+  }
+})
+
 test('mapas: de camino, el reloj dice de cuándo a cuándo; la fecha exacta, solo parado en ella', () => {
   for (const [cual, formato] of [
     ['vuelta', 'vertical'],

@@ -511,7 +511,13 @@ class _Director:
             if not paradas[-1]["fecha"] and (luego := next((p["fecha"] for p in r["paradas"][g["b"] + 1:] if p["fecha"]), None)):
                 fechas.append((b, b, luego))
             self.reloj_fechas(a if fechas[0][0] <= a else fechas[0][0], b, fechas)
-        todo = self.encuadra([en_u(ua + (ub - ua) * i / 60) for i in range(61)], caja)
+        camino = [en_u(ua + (ub - ua) * i / 60) for i in range(61)]
+        todo = self.encuadra(camino, caja)
+        if max(p[0] for p in camino) - min(p[0] for p in camino) > 300:
+            # Una vuelta al mundo no tiene centro: se ve entera desde el lado donde están sus paradas.
+            xs = sorted({round(en_u(cortes[g["a"] + i])[0] % 360, 2) for i in range(len(paradas))})
+            hueco, desde = max(((xs[(i + 1) % len(xs)] - x) % 360 or 360, xs[(i + 1) % len(xs)]) for i, x in enumerate(xs))
+            todo = (desde + (360 - hueco) / 2, *todo[1:])
         # La cámara sigue a quien viaja, a la distancia en que se ve lo que acaba de pasar y lo que viene, sin que el mapa corra.
         lejos = max(todo[2], CORRE * self.ancho * (fin - n0) / FPS / max(ub - ua, 1e-6))
         ventana = max(24, round((fin - n0) / (2.8 * len(mios))))
