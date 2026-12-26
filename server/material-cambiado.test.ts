@@ -13,7 +13,7 @@ import { cambiosDe, conMaterial, encuadre, sinPerdidos } from '../skills/publici
 const RAIZ = join(import.meta.dirname, '..')
 /** Los estilos cuyo material se cambia desde el Editor. */
 const ESTILOS = [
-  ...['publicidad', 'video-reddit', 'historia-real'],
+  ...['publicidad', 'video-reddit', 'historia-real', 'mapas-animados'],
   ...['video-crimen', 'video-top', 'video-politica', 'video-documental', 'video-propio']
 ]
 

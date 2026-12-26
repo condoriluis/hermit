@@ -110,6 +110,8 @@ const EXCEPCIONES: Record<string, number> = {
   // JSON por líneas, no un JSON.
   'video-base/scripts/banco.py': 1,
   'video-base/scripts/huellas.py': 2,
+  // Un .json.gz, que guardar_json no escribe: se corre a mano al traer datos nuevos, y el de antes está en git.
+  'mapas-animados/assets/fronteras/convertir.py': 1,
   // La plantilla de El Diff la afina el usuario a mano y no se toca.
   'video-el-diff/plantilla/voz/adaptar.py': 1,
   // Una ruta entre comillas dentro de un atajo de Node.

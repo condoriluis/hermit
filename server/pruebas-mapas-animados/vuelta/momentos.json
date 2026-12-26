@@ -1,0 +1,101 @@
+{
+  "formato": "vertical",
+  "version": "corta",
+  "aspecto": "atlas",
+  "portada_titulo": "No fue Magallanes",
+  "momentos": [
+    {
+      "palabra": "quién",
+      "ruta": "vuelta",
+      "desde": "sanlucar",
+      "hasta": "sanlucar",
+      "titulo": "¿Quién dio la primera vuelta al mundo?"
+    },
+    {
+      "palabra": "viaje",
+      "lugar": "tidore",
+      "cuando": "La isla del clavo",
+      "escena": {
+        "suelo": "isla",
+        "piezas": { "volcan": 1, "clavero": 12, "marinero": 3, "balangay": 2, "saco": 4, "clavo": 2 }
+      }
+    },
+    {
+      "palabra": "Portugal",
+      "ruta": "gama",
+      "titulo": "Portugal tenía el camino por África"
+    },
+    {
+      "palabra": "cinco",
+      "ruta": "vuelta",
+      "desde": "sanlucar",
+      "hasta": "santa_cruz",
+      "titulo": "Cinco naves, hacia el oeste"
+    },
+    {
+      "palabra": "encuentran",
+      "lugar": "estrecho",
+      "cuando": "Noviembre de 1520",
+      "escena": { "suelo": "estrecho", "piezas": { "hielo": 12, "montana": 5, "nao": 4 } }
+    },
+    {
+      "palabra": "Pacífico",
+      "ruta": "vuelta",
+      "desde": "estrecho",
+      "hasta": "guam",
+      "titulo": "El Pacífico, más de tres meses"
+    },
+    {
+      "palabra": "Filipinas",
+      "lugar": "mactan",
+      "cuando": "Abril de 1521",
+      "escena": {
+        "suelo": "playa",
+        "piezas": {
+          "palmera": 6,
+          "guerrero": 30,
+          "arquero": 6,
+          "soldado": 9,
+          "capitan": 1,
+          "bote": 2,
+          "nao": 3,
+          "cerro": 3
+        }
+      }
+    },
+    {
+      "palabra": "sin",
+      "vez": 2,
+      "ruta": "vuelta",
+      "desde": "mactan",
+      "hasta": "tidore",
+      "titulo": "Llegan sin él a las Molucas"
+    },
+    {
+      "palabra": "Victoria",
+      "foto": "fuentes/imagenes/nao.jpg",
+      "en": "tidore",
+      "pie": "La Victoria, al mando de Elcano"
+    },
+    {
+      "palabra": "Índico",
+      "ruta": "vuelta",
+      "desde": "tidore",
+      "hasta": "sanlucar",
+      "titulo": "La vuelta, lejos de los portugueses"
+    },
+    {
+      "palabra": "mismo",
+      "recuento": { "de": 240, "quedan": 18, "que": "hombres" },
+      "escena": { "suelo": "puerto", "piezas": { "nao": 1 } },
+      "hecho": ["h1", "h4"]
+    },
+    {
+      "palabra": "prueba",
+      "ruta": "vuelta",
+      "desde": "sanlucar",
+      "hasta": "sanlucar",
+      "titulo": "Un solo mar alrededor del mundo"
+    }
+  ]
+}
