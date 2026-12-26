@@ -34,7 +34,7 @@ def abierta(foto: dict, caja) -> tuple[float, float]:
 
 def ventana(foto: dict, caja, cerca: float = 1.0) -> list[float]:
     """Lo que se ve de la foto en esa caja, centrado en su `foco` y sin cortar lo que `cuida`. Si a esa distancia no entra lo
-    que cuida, se abre hasta que entre; si ni así, queda abierta y `entera` lo dice."""
+    que cuida, se abre hasta que entre; si ni así, queda abierta y `se_ve_entera` lo dice."""
     w0, h0 = abierta(foto, caja)
     tope = max(1.0, w0 * foto["ancho"] * ESTIRA / caja[2])
     cerca = min(cerca, tope)
@@ -51,7 +51,7 @@ def ventana(foto: dict, caja, cerca: float = 1.0) -> list[float]:
     return [round(min(max(x, 0), 1 - w), 5), round(min(max(y, 0), 1 - h), 5), round(w, 5), round(h, 5)]
 
 
-def entera(foto: dict, v) -> bool:
+def se_ve_entera(foto: dict, v) -> bool:
     """Si lo que la foto `cuida` se ve entero en la ventana."""
     c = foto.get("cuida")
     e = 0.004
@@ -190,7 +190,7 @@ def _reparto(fotos: list[dict], planta: dict) -> tuple[float, list[dict]] | None
         escalas = []
         for j, (f, c) in enumerate(zip(orden, cajas)):
             v = ventana(f, c, acercamientos(planta)[j] if planta.get("misma") else 1.0)
-            if not entera(f, v):
+            if not se_ve_entera(f, v):
                 break
             if planta.get("misma"):
                 # Dos veces casi lo mismo no es un detalle: cada una se ve de otro tamaño que las demás.
