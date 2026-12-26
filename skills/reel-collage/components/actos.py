@@ -251,7 +251,7 @@ def vuela(o):
     salto = q == "trampolin"
     bx = 0 if salto else (0.06 if o.v else -0.05)
     b = o.cosa(q, x=bx, alto=1.15 if not salto else 1.3, z=22 if not salto else 15)
-    yo = o.figura(o.e["quien"], [("vuela" if salto else "corre", o.t0), ("vuela", o.g)], x=bx, z=26)
+    yo = o.figura(o.e["quien"], [("vuela" if salto else "corre", o.t0), ("vuela", o.g)], x=bx, z=26, alto=1 if not salto else 0.9 if o.v else 0.68)
     if salto:
         yo.p["y"] = -o.u * 0.24
         b.a(o.g - 0.2, 0.18, "power2.in", scaleY=0.7)
@@ -294,6 +294,7 @@ def vuela(o):
             o.humo(o.g - 0.25 + i * 0.07, bx + (i % 3 - 1) * 0.16, 0.04, 0.8 + 0.15 * i, sube=False)
         b.a(o.g, 0.9, "power2.in", y=-o.H * 1.35, rotation=6)
     if salto:  # arriba se queda un momento, saludando, y baja
+        yo.pose(o.g, "vuela")
         yo.a(o.g, 0.34, "power2.out", y=-o.u * (0.62 if o.v else 0.5), rotation=-8)
         t, s = o.g + 0.36, 1
         while t < min(o.t1, o.g + 1.5):
@@ -312,7 +313,7 @@ def vuela(o):
         o.plano(o.t0 + (o.g - o.t0) * 0.62, 1.42 if salto else 1.95, (bx, 0.5 if salto else 0.74), hasta=1.5 if salto else 2.05)
     o.plano(o.g - 0.12, 1.0, (0, 0.6), hasta=1.0, min_antes=0.7)
     if salto:
-        o.plano(o.g + 0.36, 1.7, (bx, 1.32 if o.v else 1.12), hasta=1.85, min_antes=0.4)
+        o.plano(o.g + 0.36, 1.7 if o.v else 1.45, (bx, 1.36 if o.v else 1.0), hasta=1.85 if o.v else 1.55, min_antes=0.4)
     if o.e.get("a"):
         o.plano(o.g + (1.6 if salto else 0.95), 1.9, (lx, 0.80 if not el.objeto else 0.30), hasta=2.05, min_antes=0.4)
 
@@ -353,7 +354,7 @@ def cae(o):
         c.a(o.g + 0.2, 0.2, "power2.in", y=0, rotation=95)
         o.trozos(o.g + 0.36, 0.36 if o.v else 0.7, 0.05)
     o.sombra_que_crece(o.t0, o.g, 0, 0.5)
-    o.golpe(o.g, x=0, y=0.06, fuerza=0.8 if flota else 1.5, pum=not flota)
+    o.golpe(o.g, x=0 if flota else 0.34 if o.v else 0.42, y=0.06 if flota else 0.2, fuerza=0.8 if flota else 1.5, pum=not flota)
     for s in (-1, 1):
         o.polvo(o.g, s * 0.3, 0.02)
     yo.pose(o.g + 0.9, "explica")
@@ -450,21 +451,33 @@ def cuenta(o):
     """Una cifra en tarjetas que caen con su palabra, y a quien le toca, del susto."""
     yo = o.figura(o.e["quien"], [("brazos", o.t0), ("sorpresa", o.g)], x=0 if o.v else -0.78, z=20, alto=0.86 if o.v else 0.95)
     # Espera impaciente y, cuando cae la cifra, da un salto.
-    t, s = o.t0 + 0.25, 1
+    t, s, cama = o.t0 + 0.25, 1, o.e.get("que") == "cama"
+    if cama:  # o duerme, y la cifra lo levanta
+        c = o.cosa("cama", x=-0.05, alto=1.45, z=15)
+        yo.pose(o.t0, "parado")
+        yo.pose(o.g, "sorpresa")
+        yo.p.update(x=o.u * (0.52 if o.v else 1.3), y=-o.u * 0.46, rotation=-88)
+        c.a(o.g, 0.07, "power2.out", scaleY=0.9)
+        c.a(o.g + 0.07, 0.4, "elastic.out(1,.4)", scaleY=1)
+        yo.a(o.g - 0.16, 0.16, "power2.out", x=0, y=-o.u * 0.3, rotation=0)
     while t < o.g - 0.3:
-        yo.a(t, 0.18, "sine.inOut", rotation=3 * s)
+        yo.a(t, 0.18, "sine.inOut", **({"scaleX": 1 + 0.03 * (1 + s)} if cama else {"rotation": 3 * s}))
         t, s = t + 0.32, -s
-    yo.a(o.g, 0.13, "power2.out", y=-o.u * 0.13, rotation=0)
+    yo.a(o.g, 0.13, "power2.out", y=-o.u * (0.3 if cama else 0.13), rotation=0, scaleX=1)
     yo.a(o.g + 0.13, 0.13, "power2.in", y=0)
     yo.nervioso(o.g + 0.4, min(o.t1, o.g + 1.4))
     o.cifra(str(o.e["valor"]), o.t0 + 0.15, o.g, x=0 if o.v else 0.42, y=1.33 if o.v else 0.72)
-    if o.e.get("que"):
-        c = o.cosa(o.e["que"], x=0.38 if o.v else 0.55, alto=1.35, z=30, mira=-1)
+    if o.e.get("que") and not cama:
+        c = o.cosa(o.e["que"], x=0.38 if o.v else 0.42, alto=1.35 if o.v else 1.05, z=30, mira=-1)
         c.p["x"] = o.A
         c.a(o.t0 + 0.1, 0.4, "back.out(1.4)", x=0)
         c.nervioso(o.g, o.t1)
     o.golpe(o.g, x=0.2, y=1.2, fuerza=0.7)
-    o.plano(o.t0, 1.0, (0, 0.62), hasta=1.05)
+    if o.g - o.t0 > 1.5:  # primero de cerca, esperando; el sitio entero, cuando cae
+        o.plano(o.t0, 1.9, (-0.1, 0.5) if cama else (0 if o.v else -0.6, 0.70 if not yo.objeto else 0.26), hasta=2.05)
+        o.plano(o.g - 0.3, 1.0, (0, 0.62), hasta=1.03)
+    else:
+        o.plano(o.t0, 1.0, (0, 0.62), hasta=1.05)
     if o.v:
         o.plano(o.g + 0.35, 1.12, (0, 0.72), hasta=1.17, min_antes=0.9)
     else:
@@ -514,7 +527,7 @@ def sella(o):
     else:
         o.plano(o.t0, 1.3, (0, 0.5), hasta=1.42)
     o.plano(o.g - 0.3, 1.0, (0, 0.6), hasta=1.0, min_antes=0.7)
-    o.plano(o.g + 0.9, 1.22 if o.v else 1.4, (al, 0.58), hasta=1.3 if o.v else 1.48, min_antes=0.5)
+    o.plano(o.g + 0.9, 1.08 if o.v else 1.4, (al, 0.58), hasta=1.14 if o.v else 1.48, min_antes=0.5)
 
 
 def celebra(o):

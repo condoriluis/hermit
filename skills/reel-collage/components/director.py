@@ -729,8 +729,8 @@ class Toma:
         if bicho and self.t1 - self.g > 0.8 and self.k - d.subido > 2:
             d.subido = self.k
             f, q = figs[1]
-            alto = 0.21
-            b = self._pon(d.arte.cosa(bicho, alto * self.u, True), q["x"] + 0.04, q["y"] + q["alto"] * 0.93, 201, self.g, None, -1, False, True, hondo=q["hondo"])
+            alto = 0.17 if self.v else 0.21
+            b = self._pon(d.arte.cosa(bicho, alto * self.u, True), q["x"] + (0.08 if self.v else 0.04), q["y"] + q["alto"] * 0.93, 201, self.g, None, -1, False, True, hondo=q["hondo"])
             b.p.update(x=self.u * 0.5, y=-self.u * 0.5, rotation=20)
             b.a(self.g + 0.1, 0.34, "power2.out", x=0, y=0, rotation=0)
             b.a(self.g + 0.44, 0.07, "power2.out", scaleY=0.8)
