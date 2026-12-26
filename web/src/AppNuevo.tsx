@@ -318,7 +318,9 @@ export function NewSession(props: {
   const tEncargo = useTextos('composer').encargo
   // La voz: mandarla tú (vacía) o que el agente la genere en AI Studio, Fish Audio o ElevenLabs (`Voz.tsx`).
   const [voces, setVoces] = useStored<Record<string, string>>('voz', {})
-  // La música de fondo, en el compositor de los estilos que la saben poner (`card.musica`): '' es sin música, 'auto' la elige el agente de la biblioteca y el nombre de una pista la fija (`card.musicaPistas`).
+  // La música de fondo, en el compositor de los estilos que la saben poner (`card.musica`): '' es sin música, 'auto' la
+  // elige el agente de la biblioteca y el nombre de una pista la fija (`card.musicaPistas`). Sin tocarla va sin música, o
+  // con la del estilo si la card la lleva de serie (`musicaDeSerie`).
   const [musicas, setMusicas] = useStored<Record<string, string | boolean>>('musica', {})
   const guardada = musicas[card.id]
   // Las imágenes: con ChatGPT o con un modelo de Google Flow (`Flow.tsx`). Antes se recordaba una para todas las cards, y
