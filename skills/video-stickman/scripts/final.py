@@ -10,8 +10,9 @@ dentro (voz, música y efectos: este estilo no mezcla por ffmpeg como los declar
 —`render.cjs` de video-base, que ya dibuja con ANGLE y avisa el avance— más el volumen de
 `tools/volumen.mjs`: −14 LUFS y pico ≤ −1 dBTP con `masterizar.mjs` de video-base, el master de todos.
 
-Antes de dibujar, `plan.py` mira el plan (planos, lugares, melodía, hechos); al final, con `monetizar: true` en la ficha, se mide el MP4 ya con su portada. Un proyecto de antes no lleva la marca y no pasa por
-ninguno de los dos. El MP4 se escribe aparte y se pone en `out/video.mp4` al final: el estudio puede tenerlo abierto.
+Antes de dibujar, `plan.py` mira el plan (planos, lugares, melodía, hechos); al final, con `monetizar: true` en la
+ficha, se mide el MP4 ya con su portada. Un proyecto de antes no lleva la marca y no pasa por ninguno de los dos. El
+MP4 se escribe aparte y se pone en `out/video.mp4` al final: el estudio puede tenerlo abierto.
 """
 
 import json

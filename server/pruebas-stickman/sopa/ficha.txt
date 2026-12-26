@@ -57,7 +57,7 @@ export const FICHA: Ficha = {
     { t: cuando("Lleva 6"), sala: "carretera", sujeto: "carretera", tipo: "general", angulo: "frente", mov: "acercar" },
     { t: cuando("le falta algo"), sala: "carretera", sujeto: "cocineroCarretera", tipo: "primer", angulo: "dcha", mov: "acercar" },
     { t: cuando("Sal tiene"), sala: "cocina", sujeto: "fuego", tipo: "detalle", angulo: "izq", altura: "alto", mov: "rodearIzq" },
-    { t: cuando("Corre a la"), sala: "tienda", sujeto: "tienda", tipo: "general", angulo: "frente", mov: "acercar" },
+    { t: cuando("Corre a la"), sala: "tienda", sujeto: "cocineroTienda" /* en horizontal: "tienda" */, tipo: "general", angulo: "frente", mov: "acercar" },
     { t: cuando("ajo"), sala: "tienda", sujeto: "compra", tipo: "detalle", angulo: "frente", mov: "acercar" },
     { t: cuando("Nada"), sala: "tienda", sujeto: "cocineroTienda", tipo: "primer", angulo: "izq", mov: "alejar" },
     { t: cuando("La lleva"), sala: "hospital", sujeto: "pareja", tipo: "general", angulo: "frente", mov: "acercar" },
@@ -71,7 +71,7 @@ export const FICHA: Ficha = {
     { t: cuando("Está perfecta"), sala: "cocina", sujeto: "cocinero", tipo: "primer", angulo: "dcha", mov: "quieto" },
     { t: cuando("No le faltaba"), sala: "cocina", sujeto: "cocinero", tipo: "general", angulo: "dcha", mov: "acercar" },
     { t: cuando("A la sopa"), sala: "cocina", sujeto: "ollaMesa", tipo: "detalle", angulo: "frente", altura: "alto", mov: "acercar" },
-    { t: cuando("que a él"), sala: "cocina", sujeto: "cocinero", tipo: "primer", angulo: "izq", mov: "acercar" },
+    { t: cuando("que a él"), sala: "cocina", sujeto: "cocinero", tipo: "primer", angulo: "izq", mov: "acercar", entrada: "corte" },
   ],
   efectos: [
     [0.1, "whoosh", 0.2],
