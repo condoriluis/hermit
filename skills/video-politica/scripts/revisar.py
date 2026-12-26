@@ -42,13 +42,15 @@ PARTES = ("gancho", "decisión", "impacto", "pruebas", "la otra versión", "cier
 T = lambda tope, pide=True: ("t", tope, pide)
 GOLPE = {"palabra": ("golpe", 40, False), "vez": ("vez", 0, False)}
 LADO = {"rotulo": T(30), "valor": T(18, False), "foto": ("img", 0, False), **GOLPE}
+PRECIOS = {"precios": ("precios", 0, False)}
 PARTE = {"quien": T(44), "que": T(60, False), **GOLPE}
 TRATAMIENTOS = {
     "documento": {"emisor": T(48), "titulo": T(90, False), "pagina": T(24), "fecha": T(24), "texto": T(260), "marca": T(120),
                   "claro": T(90, False), "foto": ("img", 0, False), "zona": ("zona", 4, False)},
-    "cifra": {"valor": T(16), "que": T(80), "unidad": T(40, False), "serie": ("serie", 24, True)},
-    "antes_despues": {"titulo": T(60, False), "antes": ("obj", LADO, True), "despues": ("obj", LADO, True), "cambio": T(30, False)},
-    "decisiones": {"titulo": T(60, False), "pasos": ("lista", {"fecha": T(16), "que": T(64), "quien": T(34, False), **GOLPE}, (3, 5))},
+    "cifra": {"valor": T(16), "que": T(80), "unidad": T(40, False), "serie": ("serie", 24, True), "de": T(50, False), **PRECIOS},
+    "antes_despues": {"titulo": T(60, False), "antes": ("obj", LADO, True), "despues": ("obj", LADO, True), "cambio": T(30, False),
+                      "de": T(50, False), **PRECIOS},
+    "decisiones": {"titulo": T(60, False), "pasos": ("lista", {"fecha": T(16), "que": T(64), "quien": T(34, False), **GOLPE}, (3, 5)), **PRECIOS},
     "quien": {"titulo": T(60, False), "decide": ("obj", PARTE, True), "paga": ("obj", PARTE, True), "recibe": ("obj", PARTE, False)},
     "promesa": {"promesa": T(90), "resultado": T(90), "meta": ("n", 0, True), "logrado": ("n", 0, True), "unidad": T(24)},
     "declaracion": {"texto": T(170), "quien": T(36), "cargo": T(48), "donde": T(48), "fecha": T(24), "contexto": T(130),
@@ -56,12 +58,35 @@ TRATAMIENTOS = {
     "mapa": {"titulo": T(60), "lugares": ("lista", {"nombre": T(26), "dato": T(40, False), "lon": ("n", 180, True), "lat": ("n", 84, True), **GOLPE}, (1, 4))},
     "foto": {"archivo": ("img", 0, True), "titular": T(80, False), "fecha": T(24, False), "lugar": T(40, False), "ilustra": ("ilustra", 0, False),
              "foco": ("zona", 2, False)},
-    "version": {"quien": T(48), "fecha": T(24), "texto": T(180, False), "sin_respuesta": T(130, False), "datos": ("obj", {"texto": T(120), **GOLPE}, False)},
+    "version": {"quien": T(48), "fecha": T(24), "texto": T(180, False), "sin_respuesta": T(130, False),
+                "cifra": ("obj", {"valor": T(12), "que": T(60), **GOLPE}, False), "datos": ("obj", {"texto": T(120), **GOLPE}, False)},
     "cierre": {"hechos": ("lista", {"texto": T(74), "hecho": ("hecho", 0, True), **GOLPE}, (2, 3)), "pregunta": ("obj", {"texto": T(120), **GOLPE}, True)},
     "capitulo": {"titulo": T(44)},
 }
 # Cuántas fuentes pide su hecho (0: solo si lleva un número, una fecha o una cita).
 FUENTES = {"cifra": 2, "promesa": 2, "antes_despues": 2, "foto": 0, "capitulo": 0}
+
+# ---------- El dinero y los porcentajes ----------
+# Un precio de 2018 y uno de 2025 no se comparan sin decir si se descontó la inflación.
+DINERO = {"euro", "euros", "dolar", "dolares", "peso", "pesos", "sol", "soles", "bolivianos", "reales", "quetzales", "lempiras", "colones", "guaranies", "costo", "costos",
+          "coste", "costes", "cuesta", "costaba", "gasto", "gastos", "presupuesto", "precio", "precios", "salario", "salarios", "sueldo", "sueldos", "pension", "pensiones",
+          "deuda", "inversion", "recaudacion", "impuestos", "contrato", "adjudica", "adjudico", "dollars", "pounds", "cost", "costs", "spending", "budget", "price", "prices",
+          "wage", "wages", "salary", "debt", "investment", "contract", "revenue", "taxes"}
+
+# ---------- En qué quedó una acusación ----------
+# `- Causa: <estado>, <fecha>` en su hecho: el estado, con lo que se puede escribir y cómo sale en pantalla.
+CAUSAS = {
+    "investigación": (("en investigacion", "investigacion", "under investigation"), {"es": "Investigada", "en": "Investigated"}),
+    "juicio": (("en juicio", "juicio", "on trial"), {"es": "En juicio", "en": "On trial"}),
+    "absolución": (("absuelto", "absuelta", "absueltos", "absueltas", "absolucion", "acquitted"), {"es": "Con absolución", "en": "Acquitted"}),
+    "archivada": (("archivada", "archivado", "sobreseida", "desestimada", "dismissed"), {"es": "Archivada", "en": "Dismissed"}),
+    "sin causa": (("sin causa", "sin causa abierta", "no case"), {"es": "Sin causa abierta", "en": "No case opened"}),
+}
+# Una causa que acabó bien para el acusado se cuenta también con la voz, o en el texto de su escena.
+ACABADAS = {"absolución": ("absuelto", "absuelta", "absueltos", "absueltas", "absolvio", "absolvieron", "absolucion", "acquitted", "acquittal"),
+            "archivada": ("archivo", "archivada", "archivado", "archivaron", "sobreseida", "sobreseyo", "desestimo", "desestimada", "dismissed")}
+# De todo lo que se dice, lo menos que se lleva la otra versión.
+VERSION_MINIMA = 0.12
 
 # ---------- Lo que no se dice de nadie sin una sentencia ----------
 DELITOS = ("corrupcion", "corrupto", "corrupta", "corruptos", "corruptas", "fraude", "fraudes", "robo", "robaron", "robar", "roban", "malversacion",
@@ -75,6 +100,10 @@ INTENCION = ("a proposito", "a sabiendas", "deliberadamente", "intencionadamente
              "mentiras", "traicion", "traiciono", "on purpose", "deliberately", "knowingly", "personal gain", "to cover up", "lied", "liar", "betrayed")
 # Una palabra así en el nombre de una oficina o de una ley no acusa a nadie: «la ley contra el fraude».
 NOMBRA = ("contra el", "contra la", "contra los", "contra las", "contra", "against", "anti", "lucha contra la")
+# «No fue acusado de fraude» o «no hay pruebas de un soborno» tampoco: un «no» y una de estas, antes y en la misma frase.
+NO_FUE = {"no", "nunca", "nadie", "ningun", "ninguna", "sin", "not", "never", "nobody", "without", "wasn", "weren", "isn"}
+DE_QUE = {"acusado", "acusada", "acusados", "acusadas", "acusa", "acuso", "acusan", "imputado", "imputada", "investigado", "investigada", "condenado", "condenada", "procesado",
+          "procesada", "prueba", "pruebas", "indicios", "cargos", "denuncia", "hay", "hubo", "accused", "charged", "convicted", "evidence", "proof", "was", "were"}
 # Lo que decide un tribunal. Que lo haya mirado uno (o uno de cuentas), que no haya sentencia o que absolviera no prueba nada.
 SENTENCIA = {"sentencia", "sentencias", "sentenciado", "sentenciada", "sentenciados", "condena", "condenas", "condenado", "condenada", "condenados", "condenadas",
              "convicted", "conviction", "convictions", "sentenced", "verdict"}
@@ -136,7 +165,7 @@ def trozos(e: dict) -> list[dict]:
     if t == "quien":
         return [d[k] for k in ("decide", "paga", "recibe") if isinstance(d.get(k), dict)]
     if t == "version":
-        return [d["datos"]] if isinstance(d.get("datos"), dict) else []
+        return [d[k] for k in ("cifra", "datos") if isinstance(d.get(k), dict)]
     if t == "cierre":
         return [*d["hechos"], d["pregunta"]]
     return list({"decisiones": d.get("pasos"), "mapa": d.get("lugares")}.get(t) or [])
@@ -228,6 +257,8 @@ def _campos(que: str, d, regla: dict, errores: list[str]) -> bool:
         elif tipo == "serie" and not (isinstance(v, list) and 2 <= len(v) <= tope and all(
                 isinstance(p, list) and len(p) == 2 and isinstance(p[0], (str, int)) and len(str(p[0])) <= 12 and es_numero(p[1]) for p in v)):
             errores.append(f'{que}: `serie` es la gráfica de la cifra: de 2 a {tope} puntos ["2023", 12.4]')
+        elif tipo == "precios" and v is not False and v != "corrientes" and not (isinstance(v, int) and 1800 <= v <= 2100):
+            errores.append(f'{que}: `precios` es "corrientes" (sin descontar la inflación), el año al que se pasaron (2025), o false si no es dinero')
         elif tipo == "hecho" and not base_hechos._ids(v):
             errores.append(f'{que}: `hecho` es "H3" o ["H3", "H5"]')
     return len(errores) == antes
@@ -256,6 +287,7 @@ def _forma(proyecto: Path, que: str, t: str, e: dict, errores: list[str]) -> boo
         errores.append(f"{que}: `meta` es más de 0 y `logrado`, 0 o más")
     if t == "cifra" and len({p[1] for p in d["serie"]}) == 1:
         errores.append(f"{que}: la `serie` no sube ni baja: esta cifra no pide una gráfica")
+    errores += _cuentas(que, t, d)
     if t == "foto":
         if d.get("ilustra"):
             if d.get("fecha") or d.get("lugar"):
@@ -269,6 +301,62 @@ def _forma(proyecto: Path, que: str, t: str, e: dict, errores: list[str]) -> boo
     return len(errores) == antes
 
 
+def _cuentas(que: str, t: str, d: dict) -> list[str]:
+    """Un porcentaje dice de qué, y el dinero de años distintos, si se descontó la inflación."""
+    fuera = []
+    if t == "antes_despues":
+        valores = [str(d[k].get("valor") or "") for k in ("antes", "despues")]
+        varios = all(valores)
+    elif t == "cifra":
+        valores = [d["valor"], d.get("unidad") or ""]
+        varios = len({m for e, _ in d["serie"] for m in re.findall(r"\b(?:18|19|20)\d\d\b", str(e))}) > 1
+    elif t == "decisiones":
+        valores = [p["que"] for p in d["pasos"] if base_hechos.numeros(p["que"])]
+        varios = len(valores) > 1
+    else:
+        return fuera
+    if t != "decisiones" and any("%" in v or {"porcentaje", "percent"} & set(palabras_de(v)) or "por ciento" in v.lower() for v in valores) and not d.get("de"):
+        fuera.append(f"{que}: un porcentaje dice de qué: pon `de` («del presupuesto de 2025»)")
+    dice = " ".join(textos_de(d))
+    if varios and "precios" not in d and (DINERO & set(palabras_de(dice)) or re.search(r"[$€£¥]", dice)):
+        fuera.append(f'{que}: compara dinero de años distintos: pon `precios`, "corrientes" si no se descontó la inflación o el año al que se pasó (y false si no '
+                     "es dinero)")
+    return fuera
+
+
+def leer_causas(texto: str, hechos: dict) -> tuple[dict[str, tuple[str, str]], list[str]]:
+    """En qué quedó cada acusación: `{"H8": ("juicio", "22 ene 2025")}`, y lo que falta."""
+    causas, errores, actual = {}, [], None
+    for linea in texto.splitlines():
+        if m := re.match(r"#{1,4}\s+(?:(H\d+)\b)?", linea.strip()):
+            actual = m[1]
+        elif actual in hechos and (m := re.match(r"\s*[-*]\s*Causa\s*:\s*([^,]*),?\s*(.*)$", linea, re.I)):
+            dice, fecha = " ".join(palabras_de(m[1])), m[2].strip()
+            estado = next((k for k, (formas, _) in CAUSAS.items() if dice in formas), None)
+            if dice.startswith(("conden", "convict")):
+                errores.append(f"{actual}: si ya hay una condena, va como `Estado: probado`, con la sentencia y su fecha en un `Dato`")
+            elif not estado:
+                errores.append(f"{actual}: `Causa` es en investigación, en juicio, absuelto, archivada o sin causa, y su fecha; no «{m[1].strip()}»")
+            elif not re.search(r"\b\d{4}\b", fecha):
+                errores.append(f"{actual}: `Causa: {m[1].strip()}` va con la fecha de lo último que se sabe: «{m[1].strip()}, 22 ene 2025»")
+            elif faltan := base_hechos.sin_respaldo(fecha, f"{hechos[actual].texto} · {hechos[actual].medios}"):
+                errores.append(f"{actual}: la fecha de su `Causa` no está en sus datos ni en sus fuentes: {', '.join(faltan)}")
+            if estado:
+                causas[actual] = (estado, fecha)
+    con_linea = {*causas, *(e.split(":")[0] for e in errores)}
+    errores += [f"{i} es una acusación: di en qué va, con la fecha de lo último que se sabe: `- Causa: en investigación, 22 ene 2025` (o en juicio, absuelto, archivada, sin causa)"
+                for i, h in hechos.items() if h.acusacion and i not in con_linea]
+    return causas, errores
+
+
+def _acabadas(escenas: list[dict], causas: dict, se_dice: list[str]) -> list[str]:
+    """Una acusación que ya cayó no se cuenta como si siguiera viva."""
+    return [f"escena {k + 1} («{e.get('palabra', '')}»): la causa de {i} acabó en {causas[i][0]}: dilo ahí mismo, con la voz o en su `contexto`"
+            for k, e in enumerate(escenas) for i in dict.fromkeys(hechos_de(e))
+            if causas.get(i, ("",))[0] in ACABADAS and "cierre" not in e
+            and not set(ACABADAS[causas[i][0]]) & set(palabras_de(" ".join([se_dice[k], *textos_de(e[tratamiento_de(e)])])))]
+
+
 # ---------- Los hechos ----------
 
 def textos_de(d) -> list[str]:
@@ -278,14 +366,14 @@ def textos_de(d) -> list[str]:
     if isinstance(d, list):
         return [x for v in d for x in textos_de(v)]
     if isinstance(d, dict):
-        return [x for k, v in d.items() if k not in ("archivo", "foto", "palabra", "vez", "hecho", "serie", "zona", "foco", "ilustra") for x in textos_de(v)]
+        return [x for k, v in d.items() if k not in ("archivo", "foto", "palabra", "vez", "hecho", "serie", "zona", "foco", "ilustra", "precios") for x in textos_de(v)]
     return []
 
 
 def _en_pantalla(que: str, t: str, e: dict, dicho: str) -> list[dict]:
     """Lo que una escena pone en pantalla, como lo comprueba `hechos.errores_de`."""
     d = e[t]
-    item = {"que": que, "textos": textos_de(d), "hecho": e.get("hecho"), "dicho": dicho, "pide": FUENTES.get(t, 1),
+    item = {"que": que, "textos": [*textos_de(d), *([str(d["precios"])] if es_numero(d.get("precios")) else [])], "hecho": e.get("hecho"), "dicho": dicho, "pide": FUENTES.get(t, 1),
             "fechas": {str(d[k]) for k in ("fecha", "pagina", "donde", *(("titulo",) if t == "documento" else ())) if d.get(k)}, "imagen": [x["foto"] for x in archivos_de(e)]}
     if t == "cierre":
         suyos = [{"que": f"{que}, hecho {n + 1}", "textos": [x["texto"]], "hecho": x["hecho"], "dicho": dicho, "pide": 1} for n, x in enumerate(d["hechos"])]
@@ -312,14 +400,25 @@ def hechos_de(e: dict) -> list[str]:
     return base_hechos._ids(e.get("hecho"))
 
 
-def _hay(texto: str, frases: tuple[str, ...]) -> list[tuple[int, str]]:
-    """Las `frases` que hay en un texto, con la palabra donde empiezan; sin las que solo nombran una oficina o una ley."""
-    ps, fuera = palabras_de(texto), []
-    for f in frases:
-        trozo = palabras_de(f)
-        for i in range(len(ps) - len(trozo) + 1):
-            if ps[i:i + len(trozo)] == trozo and not any(ps[max(0, i - len(n.split())):i] == n.split() for n in NOMBRA):
-                fuera.append((i, f))
+def _hay(texto: str, frases: tuple[str, ...], pregunta: bool = False) -> list[tuple[int, str]]:
+    """Las `frases` que hay en un texto, con la palabra donde empiezan; sin las que solo nombran una oficina o una ley («contra el
+    fraude») ni las que lo niegan («no fue acusado de fraude»). En una `pregunta` o una portada, negarlo también es insinuarlo."""
+    fuera, van = [], 0
+    for trozo_ in re.split(r"(?<=[.;:!?])\s+", texto):
+        ps = palabras_de(trozo_)
+        for f in frases:
+            trozo = palabras_de(f)
+            for i in range(len(ps) - len(trozo) + 1):
+                if ps[i:i + len(trozo)] != trozo or any(ps[max(0, i - len(n.split())):i] == n.split() for n in NOMBRA):
+                    continue
+                antes = ps[max(0, i - 7):i]
+                corte = max((n for n, p in enumerate(antes) if p in ("pero", "sino", "aunque", "but")), default=-1)
+                antes = antes[corte + 1:]
+                niega = antes[-1:] and antes[-1] in ("no", "nunca", "not", "never") or (NO_FUE & set(antes) and DE_QUE & set(antes))
+                if niega and not pregunta and not {"solo", "only", "just"} & set(antes):
+                    continue
+                fuera.append((van + i, f))
+        van += len(ps)
     return fuera
 
 
@@ -359,7 +458,7 @@ def _justo(escenas: list[dict], entran: list[int], texto: str, hechos: dict) -> 
         pone = [f for _, f in _hay(" · ".join(textos_de(e[t])), (*DELITOS, *INTENCION))]
         if pone and (mal := _acusa_sin_sentencia(f"{que}, en pantalla", pone, suyos, citas(suyos))):
             fuera.append(mal)
-        if t == "cierre" and (mal := [f for _, f in _hay(e[t]["pregunta"]["texto"], (*INSINUA, *DELITOS, *INTENCION))]):
+        if t == "cierre" and (mal := [f for _, f in _hay(e[t]["pregunta"]["texto"], (*INSINUA, *DELITOS, *INTENCION), pregunta=True)]):
             fuera.append(f"{que}: la pregunta insinúa («{'», «'.join(dict.fromkeys(mal))}»): pregunta qué haría quien mira, o qué debería pasar, con los "
                          "hechos delante")
     return fuera
@@ -459,7 +558,7 @@ def _cabeza(datos: dict, formato: str, version: str) -> list[str]:
             errores.append(f"falta `{k}`" + (" (de 2 a 5 palabras)" if k == "portada_titulo" else ""))
     if isinstance(datos.get("portada_titulo"), str) and len(datos["portada_titulo"].split()) > 5:
         errores.append("`portada_titulo` pasa de 5 palabras: en la cuadrícula no se lee")
-    if isinstance(datos.get("portada_titulo"), str) and (mal := _hay(datos["portada_titulo"], (*DELITOS, *INTENCION, *INSINUA))):
+    if isinstance(datos.get("portada_titulo"), str) and (mal := _hay(datos["portada_titulo"], (*DELITOS, *INTENCION, *INSINUA), pregunta=True)):
         errores.append(f"`portada_titulo` dice «{mal[0][1]}»: la portada no acusa ni insinúa")
     return errores
 
@@ -495,11 +594,20 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
     errores += guion_mal(len(dichas), rango(datos, version), f"el análisis {'corto' if version == 'corta' else 'largo'}")
     avisos += _elecciones(datos, dichas)
 
+    de_version = sum(len(palabras_de(p["texto"])) for p in partes if p["parte"] == "la otra versión")
+    if de_version and de_version < len(dichas) * VERSION_MINIMA:
+        errores.append(f"«la otra versión» se lleva {de_version} de las {len(dichas)} palabras: dale {round(len(dichas) * VERSION_MINIMA + 0.5)} o más, con lo que la respalda")
+
     escenas = datos.get("escenas")
     if not isinstance(escenas, list) or not escenas or not all(isinstance(e, dict) for e in escenas):
         errores.append("`escenas` es la lista de lo que se ve, cada una con su `palabra`")
         return {}, errores
     ques = [f"escena {k + 1} («{e.get('palabra', '')}»)" for k, e in enumerate(escenas)]
+    if viejas := [k + 1 for k, e in enumerate(escenas) if "imagen" in e]:
+        # Alguien le puso `aspecto` a un video de antes, o copió sus escenas: una sola frase, y no un error por cada campo.
+        return {}, [f"escenas con `imagen` y `titular` ({', '.join(map(str, viejas))}): son de un video de los de antes. Para hacerlo como salía, quita `aspecto` de "
+                    f"montaje.json{' y hazlo en su propia carpeta: este proyecto nació como análisis' if base_hechos.los_pide(proyecto) else ''}. Para pasarlo a análisis "
+                    "hay que escribir sus hechos en fuentes/investigacion.md y cambiar cada una por un tratamiento (la tabla de SKILL.md)"]
     orden, bien = [tratamiento_de(e) for e in escenas], []
     repite = variedad.seguidos(orden, ques)
     for k, (que, t, e) in enumerate(zip(ques, orden, escenas)):
@@ -534,6 +642,9 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
     errores += list(dict.fromkeys(r.errores))
     avisos += r.avisos
     errores += _justo(escenas, entran, texto, r.hechos) + _imagenes(escenas, r.imagenes)
+    archivo = proyecto / base_hechos.ARCHIVO
+    causas, malas = leer_causas(archivo.read_text(encoding="utf-8-sig", errors="replace") if archivo.exists() else "", r.hechos)
+    errores += malas + _acabadas(escenas, causas, se_dice)
 
     leidas = []
     if not malos:
@@ -544,7 +655,7 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
         errores += _ritmo([i / VOZ for i in inicios], de, escenas, len(dichas) / VOZ, regla, "(estimados)")
         if version == "larga":
             errores += capitulos_mal([i / VOZ for i, t in zip(entran, orden) if t == "capitulo"], len(dichas) / VOZ)
-    leido = {"formato": formato, "version": version, "datos": datos, "escenas": leidas, "hechos": r.hechos, "imagenes": r.imagenes,
+    leido = {"formato": formato, "version": version, "datos": datos, "escenas": leidas, "hechos": r.hechos, "causas": causas, "imagenes": r.imagenes,
              "palabras": len(dichas), "avisos": avisos}
     if con_aspecto and leidas and r.hechos:
         from analisis import no_caben  # aquí: el director importa este archivo
@@ -558,6 +669,10 @@ def _en_su_parte(escenas: list[dict], version: str) -> list[str]:
     fuera = []
     if not any("version" in e and e["parte"] == "la otra versión" for e in escenas):
         fuera.append("falta la escena `version` en «la otra versión»: qué respondió, con su fecha, o que no contestó")
+    suyas = [e for e in escenas if e["parte"] == "la otra versión"]
+    if any("version" in e and e["version"].get("texto") for e in suyas) and not any(
+            t in ("documento", "cifra", "antes_despues", "promesa", "decisiones") or (t == "version" and e["version"].get("cifra")) for e in suyas for t in [tratamiento_de(e)]):
+        fuera.append("la otra versión se cuenta con lo que la respalda, no con una frase sola: ponle su `cifra` a `version`, o al lado el `documento` o la `cifra` que da")
     if "cierre" not in escenas[-1] or escenas[-1]["parte"] != "cierre":
         fuera.append("la última escena es el `cierre`, en la parte «cierre»: los hechos y la pregunta")
     capitulos = [k for k, e in enumerate(escenas) if "capitulo" in e]

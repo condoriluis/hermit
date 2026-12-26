@@ -31,7 +31,8 @@ from declaracion import caja, con_huecos, marca_de  # noqa: E402
 from hechos import numeros  # noqa: E402
 from mapa import Mapa  # noqa: E402
 from medidas import cabe, mide  # noqa: E402
-from revisar import FORMATOS, archivos_de, hechos_de, tratamiento_de, trozos  # noqa: E402
+from momentos import palabras_de  # noqa: E402
+from revisar import CAUSAS, FORMATOS, archivos_de, hechos_de, textos_de, tratamiento_de, trozos  # noqa: E402
 from subtitulos import grupos_de_lineas  # noqa: E402
 
 CUADRO = 1 / FPS
@@ -44,14 +45,16 @@ CELDAS = 60
 
 # Lo que Hermit escribe por su cuenta, en el idioma del video. Lo demás lo escribe el agente. Todo se cambia en el Editor.
 ROTULOS = {
-    "es": {"prueba": "PRUEBA", "pruebas": "PRUEBAS", "acusacion": "ACUSACIÓN", "sin_probar": "Sin probar", "claro": "En claro", "compuesto": "Texto original, compuesto aquí",
+    "es": {"prueba": "PRUEBA", "pruebas": "PRUEBAS", "acusacion": "ACUSACIÓN", "claro": "En claro", "compuesto": "Texto original, compuesto aquí",
            "decide": "DECIDE", "paga": "PAGA", "recibe": "RECIBE", "prometido": "PROMETIDO", "hecho": "HECHO", "contexto": "EL CONTEXTO",
            "version": "LA OTRA VERSIÓN", "sin_respuesta": "NO CONTESTÓ", "datos": "LO QUE DICEN LOS DATOS", "ilustra": "Imagen ilustrativa",
-           "ia": "Imagen hecha con IA", "capitulo": "CAPÍTULO", "y": "y"},
-    "en": {"prueba": "EVIDENCE", "pruebas": "EVIDENCE", "acusacion": "ALLEGATION", "sin_probar": "Not proven", "claro": "In plain words", "compuesto": "Original wording, typeset here",
+           "ia": "Imagen hecha con IA", "capitulo": "CAPÍTULO", "y": "y", "su_cifra": "SU CIFRA",
+           "corrientes": "Sin descontar la inflación", "constantes": "Descontada la inflación, a precios de {}", "porcentaje": "Porcentaje {}"},
+    "en": {"prueba": "EVIDENCE", "pruebas": "EVIDENCE", "acusacion": "ALLEGATION", "claro": "In plain words", "compuesto": "Original wording, typeset here",
            "decide": "WHO DECIDES", "paga": "WHO PAYS", "recibe": "WHO RECEIVES", "prometido": "PROMISED", "hecho": "DONE", "contexto": "THE CONTEXT",
            "version": "THE OTHER SIDE", "sin_respuesta": "NO REPLY", "datos": "WHAT THE DATA SAYS", "ilustra": "Illustrative image",
-           "ia": "AI-generated image", "capitulo": "CHAPTER", "y": "and"},
+           "ia": "AI-generated image", "capitulo": "CHAPTER", "y": "and", "su_cifra": "THEIR FIGURE",
+           "corrientes": "Not adjusted for inflation", "constantes": "Adjusted for inflation: {} prices", "porcentaje": "Percent {}"},
 }
 
 
@@ -74,12 +77,13 @@ class Toma:
 
     def __init__(self, c: Comp, leido: dict, k: int, e: dict, sale: float, van: dict, huecos: list | None = None):
         self.c, self.k, self.e, self.d, self.van = c, k, e, e[tratamiento_de(e)], van
-        self.hechos, self.huecos = leido["hechos"], huecos or [None, None]
+        self.hechos, self.causas, self.huecos = leido["hechos"], leido.get("causas") or {}, huecos or [None, None]
         self.ancho, self.alto = FORMATOS[leido["formato"]]
         self.v = leido["formato"] == "vertical"
         self.a = leido["datos"]["aspecto"]
         self.diseno, self.color = aspecto.DISENOS[self.a["diseno"]], aspecto.COLORES[self.a["color"]]
-        self.r = ROTULOS[leido["datos"].get("idioma") or "es"]
+        self.idioma = leido["datos"].get("idioma") or "es"
+        self.r = ROTULOS[self.idioma]
         self.t0, self.t1, self.sale = fr(e["t0"]), fr(e["t1"]), fr(sale)
         self.dura = self.t1 - self.t0
         self.z = 10 + k * 20
@@ -192,6 +196,43 @@ class Toma:
             self.a_(f"#{i}", f'y:{self.alto},borderRadius:"90px 90px 0px 0px"', 'y:0,borderRadius:"0px 0px 0px 0px"', 0, PASA, "power3.inOut")
         return capa
 
+    def de_quien(self, hs: list, ancho: float) -> str:
+        """Lo que va junto al número, en un renglón: en qué va la acusación, si lo es, y de dónde sale, con todo lo que quepa. Si la escena
+        ya enseña quién firma (un documento, una declaración), no se repite."""
+        letra = aspecto.FUENTES[self.diseno["texto"]][2]
+        va = " · ".join(dict.fromkeys(f"{CAUSAS[c][1][self.idioma]}, {fecha}" for c, fecha in (self.causas[q.id] for q in hs if q.id in self.causas)))
+        dice = f" {' '.join(palabras_de(' · '.join(textos_de(self.d))))} "
+        nuevos = [q for q in hs if f" {' '.join(palabras_de(q.nombre_de_fuente()))} " not in dice]
+        nombres = list(dict.fromkeys(q.nombre_de_fuente() for q in nuevos))
+        sin_fecha = " · ".join(dict.fromkeys(CAUSAS[self.causas[q.id][0]][1][self.idioma] for q in hs if q.id in self.causas))
+        sin_dia = re.sub(r", \d{1,2} (?:de )?(?=\w+ (?:de )?\d{4})", ", ", va)
+        cabe_en = lambda x: cabe(x, ancho * 0.97, 40, letra, 1, 1)[2]
+        if not nombres:
+            return next((p for p in (va, sin_dia) if cabe_en(p)), sin_fecha)
+        prueba = []
+        if len(nuevos) == 1 and nuevos[0].fuentes:
+            entera = de_donde(nuevos[0].fuentes[0])
+            prueba = [entera, f"{nombres[0]}, {entera.rsplit(', ', 1)[-1]}" if ", " in entera else entera]
+        prueba += [" · ".join(nombres), *([f"{nombres[0]} · +{len(nombres) - 1}"] if len(nombres) > 1 else []), nombres[0]]
+        # Un nombre que ni solo cabe se corta en una palabra: entero va en FUENTES.md.
+        partes = nombres[0].split()
+        prueba += [" ".join(partes[:n]).rstrip(",") + "…" for n in range(len(partes) - 1, 0, -1)]
+        if va:
+            prueba = [f"{va} · {p}" for p in prueba] + [va, sin_dia, sin_fecha]
+        return next((p for p in prueba if cabe_en(p)), prueba[-1])
+
+    def nota(self, x: float, y: float, w: float, h: float) -> tuple[float, float, float, float]:
+        """Al pie, lo que hace falta para leer bien una cuenta: de qué es el porcentaje y si se descontó la inflación."""
+        p = self.d.get("precios")
+        dice = [self.r["porcentaje"].format(self.d["de"]) if self.d.get("de") else "",
+                "" if not p else self.r["corrientes"] if p == "corrientes" else self.r["constantes"].format(p)]
+        if not any(dice):
+            return x, y, w, h
+        letra = [("po-de", " · ".join(filter(None, dice)), 40, 3 if self.v else 2)]
+        alto = self.pila(letra, w, 160 if self.v else 110)[2]
+        self.entran(self.letras(letra, x, y + h - alto, w, alto), ENTRA + 0.2)
+        return x, y, w, h - alto - 20
+
     def franja(self, tono: str = "fondo") -> tuple[float, float, float, float]:
         """La prueba de esta escena: su número, de dónde sale, y cuántas van. Devuelve el sitio que queda para lo demás. Una escena sin
         hecho, o el cierre, que numera los suyos, se quedan con todo."""
@@ -204,22 +245,17 @@ class Toma:
         acusa = any(q.acusacion for q in hs)
         cuales = nums[0] if len(nums) == 1 else f"{', '.join(nums[:-1])} {self.r['y']} {nums[-1]}"
         sello = f"{self.r['acusacion'] if acusa else self.r['prueba' if len(nums) == 1 else 'pruebas']} {cuales}"
-        # Con su página y su fecha si cabe; si no, o si son varias, el nombre de cada una; y si tampoco, la primera y cuántas más.
-        una = lambda fs: " · ".join(dict.fromkeys(filter(None, [self.r["sin_probar"] if acusa else "", *fs])))
-        nombres = una([q.nombre_de_fuente() for q in hs])
-        enteras = una([de_donde(q.fuentes[0]) for q in hs if q.fuentes]) if len(hs) == 1 else nombres
-        corta = una([hs[0].nombre_de_fuente(), f"+{len(hs) - 1}" if len(hs) > 1 else ""])
-        alto, tam_sello = (112, 46) if self.v else (76, 44)
+        alto, tam_sello = (80, 44) if self.v else (76, 44)
         arriba = self.diseno["banda"] == "arriba"
         by = y if arriba else y + h - alto
         letra = self.diseno["texto"]
         t, _, _ = cabe(sello, w * 0.5, tam_sello, aspecto.FUENTES[letra][2], 1, MINIMA / tam_sello)
         ws = mide(sello, t, aspecto.FUENTES[letra][2]) * 1.03 + 44
         html = self.pila([("po-sello-letra", sello, tam_sello, 1)], ws, alto)[0]
-        renglones = 2 if self.v else 1
-        fuente = next((x for x in (enteras, nombres) if cabe(x, (w - ws - 30) * 0.97, 40, aspecto.FUENTES[letra][2], renglones, 1)[2]), corta)
-        de = self.pila([("po-fuente", fuente, 40, renglones)], w - ws - 30, alto)[0]
-        capa = self.capa(f'<div class="po-franja po-franja-{tono}{" po-acusa" if acusa else ""}"><div class="po-sello">{html}</div>{de}</div>', 7, "tarjeta", x, by, w, alto)
+        fuente = self.de_quien(hs, w - ws - 30)
+        de = self.pila([("po-fuente", fuente, 40, 1)], w - ws - 30, alto)[0] if fuente else ""
+        capa = self.capa(f'<div class="po-franja po-franja-{tono}{" po-acusa" if acusa else ""}{"" if fuente else " po-sola"}"><div class="po-sello">{html}</div>{de}</div>', 7, "tarjeta",
+                         x, by, w if fuente else ws, alto)
         total = len(self.van["numeros"])
         if total <= 16:
             llega = max(int(n) for n in nums)
@@ -329,7 +365,7 @@ def cifra(o: Toma, srcs: list[str]) -> None:
     d = o.d
     serie = [(str(e), float(v)) for e, v in d["serie"]]
     o.suelo()
-    x, y, w, h = o.franja()
+    x, y, w, h = o.nota(*o.franja())
     if o.v:
         texto, (gx, gy, gw, gh) = (x, y, w, 400), (x + 20, y + 500, w - 40, h - 590)
     else:
@@ -382,7 +418,7 @@ def antes_despues(o: Toma, srcs: list[str]) -> None:
     """Dos mitades iguales: primero el antes; en su palabra, el después y lo que cambió."""
     d = o.d
     o.suelo()
-    x, y, w, h = o.cabecera(*o.franja())
+    x, y, w, h = o.cabecera(*o.nota(*o.franja()))
     cambia, aire = o.golpe(0, max(0.9, o.dura * 0.4)), 28
     van = 0
     for n, k in enumerate(("antes", "despues")):
@@ -398,7 +434,7 @@ def antes_despues(o: Toma, srcs: list[str]) -> None:
         else:
             o.capa(f'<div class="po-mitad po-{k}" id="{caja_}"></div>', 3, "adorno", *s)
             ids = o.letras([("po-antetitulo", lado["rotulo"], 48, 1), ("po-valor", lado["valor"], 260 if o.v else 280, 1, {"titulo": True, "aire": 6})],
-                           s[0] + 50, s[1] + 24, s[2] - 100, s[3] - 48, medio=True, clase=f"po-en-{k}")
+                           s[0] + 50, s[1] + 24, s[2] - 100, s[3] - (48 if o.v or not d.get("cambio") else 154), medio=True, clase=f"po-en-{k}")
         o.entran([caja_, *ids], t, 0.08)
     if d.get("cambio"):
         # Encima de la raya que separa los dos lados.
@@ -412,7 +448,7 @@ def decisiones(o: Toma, srcs: list[str]) -> None:
     """Quién firmó qué y cuándo: la línea avanza de una decisión a la siguiente."""
     d, pasos = o.d, o.d["pasos"]
     o.suelo()
-    x, y, w, h = o.cabecera(*o.franja())
+    x, y, w, h = o.cabecera(*o.nota(*o.franja()))
     n = len(pasos)
     entra = [o.golpe(j, ENTRA + 0.2 + j * min(0.9, o.dura * 0.6 / n)) for j in range(n)]
     entra[0] = max(ENTRA, entra[0])
@@ -594,21 +630,31 @@ def version(o: Toma, srcs: list[str]) -> None:
     d = o.d
     o.suelo("reves")
     x, y, w, h = o.franja("reves")
-    datos = (d.get("datos") or {}).get("texto")
-    abajo = (290 if o.v else 210) if datos else 0
+    # Lo que la respalda y lo que dicen los datos de ella: uno debajo del otro en vertical, y lado a lado en horizontal.
+    partes = [(k, d[k]) for k in ("cifra", "datos") if d.get(k)]
+    altos = [{"cifra": 200, "datos": 270}[k] if o.v else 230 for k, _ in partes]
+    abajo = (sum(altos) + 20 * (len(altos) - 1) if o.v else max(altos)) if partes else 0
     calla = d.get("sin_respuesta")
-    ids = o.letras([("po-chapa po-chapa-reves", o.r["version"], 50, 1, {"borde": (48, 20)}), ("po-quien", d["quien"], 60, 2, {"titulo": True, "aire": 34}),
+    ids = o.letras([("po-chapa po-chapa-reves", o.r["version"], 50, 1, {"borde": (48, 20)}), ("po-quien", d["quien"], 60, 2, {"titulo": True, "aire": 28}),
                     ("po-de", d["fecha"], 42, 1, {"aire": 2}), ("po-antetitulo", o.r["sin_respuesta"] if calla else None, 44, 1, {"aire": 30}),
-                    ("po-cita", calla or f"«{d['texto']}»", 84 if o.v else 80, 7 if o.v else 4, {"titulo": True, "aire": 14 if calla else 34})],
-                   x, y, w, h - abajo - (30 if datos else 0), medio=not o.v, clase="po-en-reves")
+                    ("po-cita", calla or f"«{d['texto']}»", 84 if o.v else 80, 7 if o.v else 4, {"titulo": True, "aire": 14 if calla else 28})],
+                   x, y, w, h - abajo - (30 if partes else 0), medio=not o.v, clase="po-en-reves")
     o.entran(ids)
-    if datos:
-        t = max(ENTRA, o.golpe(0, min(2.6, o.dura * 0.5)))
+    fx, fy = x, y + h - abajo
+    for j, ((k, p), alto) in enumerate(zip(partes, altos)):
+        t = max(ENTRA, o.golpe(j, min(2.6, o.dura * (0.4 + 0.25 * j))))
+        fw = w if o.v else (w - 30 * (len(partes) - 1)) / len(partes)
         ficha = o.c.uid("ficha")
-        o.capa(f'<div class="po-ficha po-ficha-reves" id="{ficha}"></div>', 3, "adorno", x, y + h - abajo, w, abajo)
-        mas = o.letras([("po-antetitulo", o.r["datos"], 42, 1), ("po-paso", datos, 50, 3 if o.v else 2, {"aire": 6})], x + 40, y + h - abajo + 14, w - 80, abajo - 28, medio=True,
-                       clase="po-en-reves")
-        o.entran([ficha, *mas], t, 0.08)
+        o.capa(f'<div class="po-ficha po-ficha-reves" id="{ficha}"></div>', 3, "adorno", fx, fy, fw, alto)
+        if k == "cifra":
+            grande = min(fw * 0.38, 400)
+            ids = o.letras([("po-valor", p["valor"], 130, 1, {"titulo": True, "alto": 1.02})], fx + 40, fy + 14, grande - 40, alto - 28, medio=True, clase="po-en-reves")
+            ids += o.letras([("po-antetitulo", o.r["su_cifra"], 40, 1), ("po-paso", p["que"], 48, 3, {"aire": 4})], fx + grande + 30, fy + 12, fw - grande - 60, alto - 24, medio=True,
+                            clase="po-en-reves")
+        else:
+            ids = o.letras([("po-antetitulo", o.r["datos"], 42, 1), ("po-paso", p["texto"], 50, 3, {"aire": 6})], fx + 40, fy + 14, fw - 80, alto - 28, medio=True, clase="po-en-reves")
+        o.entran([ficha, *ids], t, 0.08)
+        fx, fy = (fx, fy + alto + 20) if o.v else (fx + fw + 30, fy)
 
 
 def cierre(o: Toma, srcs: list[str]) -> None:
