@@ -41,7 +41,12 @@ export const mediana = (xs: number[]) => {
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2
 }
 
-export const mil = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')} M` : n >= 1000 ? `${Math.round(n / 1000)} mil` : String(Math.round(n)))
+export const mil = (n: number) =>
+  n >= 1e6
+    ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')} M`
+    : n >= 1000
+      ? `${Math.round(n / 1000)} mil`
+      : String(Math.round(n))
 
 /**
  * `x` de cada video medido, con sus vistas y la mediana de su canal de ahora: si la API da sus vistas al día o el canal se
@@ -64,18 +69,48 @@ export function medir(inv: Investigacion) {
  */
 const FORMULAS: [string, RegExp][] = [
   ['Dame N minutos / en N minutos', /(?<!\p{L})dame \d+|(?<!\p{L})(en|in) \d+ min|\d+ minutos/iu],
-  ['Si empezara hoy / lo que haría', /(?<!\p{L})si (empezara|tuviera que empezar|volviera a empezar|empiezo|comenzara)|lo que (yo )?(har[ií]a|aprender[ií]a)|if i (started|had to start|were starting)|what i would do/iu],
-  ['Hice / probé / creé, en primera persona', /^(hice|prob[eé]|cre[eé]|gast[eé]|invert[ií]|sub[ií]|intent[eé]|constru[ií]|desarroll[eé]|he (creado|probado|hecho|construido|usado))(?!\p{L})|^i (made|tried|built|spent|tested|created)(?!\p{L})/iu],
-  ['Reto con reloj: en N días u horas', /(?<!\p{L})(en|durante|in|for) \d+ (d[ií]as|horas|semanas|days|hours|weeks)(?!\p{L})|(?<!\d)24 ?(horas|hours|h)(?!\p{L})/iu],
-  ['Cambio: nuevas reglas, nueva era, acaba de', /(?<!\p{L})(nuevas? (reglas|era|estrategia|forma|manera)|new (rules|era|way)|para siempre|acaba de|just (changed|killed|replaced|dropped|launched)|forever|cambi[oó] todo|changes everything)(?!\p{L})/iu],
-  ['X reemplaza a Y: despedir, destruir, jubilar', /(?<!\p{L})(reemplaz|despid|desped[ií]|destru|jubil|replac|fired|kill)/iu],
-  ['Curso, guía completa, desde cero', /(?<!\p{L})(curso|gu[ií]a (completa|definitiva|para principiantes)|tutorial completo|desde cero|de cero a|principiantes|full course|beginners?|from scratch|masterclass)(?!\p{L})/iu],
+  [
+    'Si empezara hoy / lo que haría',
+    /(?<!\p{L})si (empezara|tuviera que empezar|volviera a empezar|empiezo|comenzara)|lo que (yo )?(har[ií]a|aprender[ií]a)|if i (started|had to start|were starting)|what i would do/iu
+  ],
+  [
+    'Hice / probé / creé, en primera persona',
+    /^(hice|prob[eé]|cre[eé]|gast[eé]|invert[ií]|sub[ií]|intent[eé]|constru[ií]|desarroll[eé]|he (creado|probado|hecho|construido|usado))(?!\p{L})|^i (made|tried|built|spent|tested|created)(?!\p{L})/iu
+  ],
+  [
+    'Reto con reloj: en N días u horas',
+    /(?<!\p{L})(en|durante|in|for) \d+ (d[ií]as|horas|semanas|days|hours|weeks)(?!\p{L})|(?<!\d)24 ?(horas|hours|h)(?!\p{L})/iu
+  ],
+  [
+    'Cambio: nuevas reglas, nueva era, acaba de',
+    /(?<!\p{L})(nuevas? (reglas|era|estrategia|forma|manera)|new (rules|era|way)|para siempre|acaba de|just (changed|killed|replaced|dropped|launched)|forever|cambi[oó] todo|changes everything)(?!\p{L})/iu
+  ],
+  [
+    'X reemplaza a Y: despedir, destruir, jubilar',
+    /(?<!\p{L})(reemplaz|despid|desped[ií]|destru|jubil|replac|fired|kill)/iu
+  ],
+  [
+    'Curso, guía completa, desde cero',
+    /(?<!\p{L})(curso|gu[ií]a (completa|definitiva|para principiantes)|tutorial completo|desde cero|de cero a|principiantes|full course|beginners?|from scratch|masterclass)(?!\p{L})/iu
+  ],
   ['Cómo… (tutorial)', /^(c[oó]mo|how to) /iu],
-  ['Lista: N herramientas, consejos, errores', /(?<!\p{L})\d+ (herramientas|consejos|errores|trucos|ideas|formas|maneras|pasos|claves|apps|aplicaciones|h[aá]bitos|cosas|tools|tips|mistakes|ways|habits|things)(?!\p{L})/iu],
-  ['Dinero: ganar $, al mes', /\$ ?\d|\d ?(\$|usd|d[oó]lares|euros)|(?<!\p{L})(ganar dinero|gan[eé]|gano|al mes|ingresos|facturar|make money|per month|a month)(?!\p{L})/iu],
-  ['Sin…: sin cara, sin experiencia, gratis', /(?<!\p{L})(sin (mostrar|saber|experiencia|programar|cara|rostro|invertir|dinero|editar|c[oó]digo)|gratis|free|faceless|without)(?!\p{L})/iu],
+  [
+    'Lista: N herramientas, consejos, errores',
+    /(?<!\p{L})\d+ (herramientas|consejos|errores|trucos|ideas|formas|maneras|pasos|claves|apps|aplicaciones|h[aá]bitos|cosas|tools|tips|mistakes|ways|habits|things)(?!\p{L})/iu
+  ],
+  [
+    'Dinero: ganar $, al mes',
+    /\$ ?\d|\d ?(\$|usd|d[oó]lares|euros)|(?<!\p{L})(ganar dinero|gan[eé]|gano|al mes|ingresos|facturar|make money|per month|a month)(?!\p{L})/iu
+  ],
+  [
+    'Sin…: sin cara, sin experiencia, gratis',
+    /(?<!\p{L})(sin (mostrar|saber|experiencia|programar|cara|rostro|invertir|dinero|editar|c[oó]digo)|gratis|free|faceless|without)(?!\p{L})/iu
+  ],
   ['Mírame hacer…', /(?<!\p{L})(m[ií]rame|watch me)(?!\p{L})/iu],
-  ['Honestidad: la verdad, nadie te dice', /(?<!\p{L})(honest|brutal|la verdad|nadie te (dice|cuenta)|nobody (tells|talks)|the truth)/iu],
+  [
+    'Honestidad: la verdad, nadie te dice',
+    /(?<!\p{L})(honest|brutal|la verdad|nadie te (dice|cuenta)|nobody (tells|talks)|the truth)/iu
+  ],
   ['X vs Y', /(?<!\p{L})(vs\.?|versus)(?!\p{L})/iu],
   ['Pregunta en el título', /\?/u]
 ]
@@ -88,26 +123,61 @@ const FORMULAS: [string, RegExp][] = [
 const GANCHOS: [string, RegExp, boolean?][] = [
   ['Pregunta', /\?/u],
   ['Cifra o número', /\d/u],
-  ['Dinero: $, ganar, al mes', /\$ ?\d|\d ?(\$|usd|d[oó]lares|pesos|euros)|(?<!\p{L})(ganar dinero|gan[eé]|gano|ganas|al mes|ingresos|facturar|make money|made \$|per month|a month)(?!\p{L})/iu],
+  [
+    'Dinero: $, ganar, al mes',
+    /\$ ?\d|\d ?(\$|usd|d[oó]lares|pesos|euros)|(?<!\p{L})(ganar dinero|gan[eé]|gano|ganas|al mes|ingresos|facturar|make money|made \$|per month|a month)(?!\p{L})/iu
+  ],
   ['Condición: si…, si eres…', /^(y )?(si|if)(?!\p{L})/iu],
-  ['Advertencia: deja de, no hagas, error', /(?<!\p{L})(deja de|dejen de|no hagas|no uses|no cometas|nunca|error(es)?|cuidado|stop|don'?t|do not|never|mistakes?)(?!\p{L})/iu],
-  ['Así se hace / cómo / te enseño', /(?<!\p{L})(as[ií] (es como|se)|c[oó]mo (hacer|crear|se|puedes|lograr)|te (enseño|muestro|explico)|paso a paso|how to|here'?s how|this is how|step by step|let me show)(?!\p{L})/iu],
-  ['Experiencia propia: hice, probé, gasté', /(?<!\p{L})(hice|prob[eé]|gast[eé]|cre[eé]|constru[ií]|intent[eé]|us[eé]|ped[ií]|le ped[ií]|i (made|tried|spent|built|tested|used|asked))(?!\p{L})/iu],
-  ['Lista: N herramientas, pasos, formas', /(?<!\p{L})(\d+|dos|tres|cuatro|cinco|siete|diez|two|three|four|five|seven|ten) (herramientas|apps|aplicaciones|formas|maneras|pasos|cosas|trucos|ideas|errores|prompts|tools|ways|steps|things|tips|hacks|mistakes|prompts)(?!\p{L})/iu],
-  ['Novedad: acaba de, nuevo, ya salió', /(?<!\p{L})(acaba(n)? de|nuev[oa]s?|ya sali[oó]|lanz[oó]|just (launched|dropped|released|came out)|brand new|new)(?!\p{L})/iu],
-  ['Secreto: nadie te dice, la verdad', /(?<!\p{L})(nadie (te )?(dice|cuenta|habla)|secreto|la verdad|no quieren que sepas|nobody (tells|talks)|no one (tells|talks)|secret|the truth)(?!\p{L})/iu],
+  [
+    'Advertencia: deja de, no hagas, error',
+    /(?<!\p{L})(deja de|dejen de|no hagas|no uses|no cometas|nunca|error(es)?|cuidado|stop|don'?t|do not|never|mistakes?)(?!\p{L})/iu
+  ],
+  [
+    'Así se hace / cómo / te enseño',
+    /(?<!\p{L})(as[ií] (es como|se)|c[oó]mo (hacer|crear|se|puedes|lograr)|te (enseño|muestro|explico)|paso a paso|how to|here'?s how|this is how|step by step|let me show)(?!\p{L})/iu
+  ],
+  [
+    'Experiencia propia: hice, probé, gasté',
+    /(?<!\p{L})(hice|prob[eé]|gast[eé]|cre[eé]|constru[ií]|intent[eé]|us[eé]|ped[ií]|le ped[ií]|i (made|tried|spent|built|tested|used|asked))(?!\p{L})/iu
+  ],
+  [
+    'Lista: N herramientas, pasos, formas',
+    /(?<!\p{L})(\d+|dos|tres|cuatro|cinco|siete|diez|two|three|four|five|seven|ten) (herramientas|apps|aplicaciones|formas|maneras|pasos|cosas|trucos|ideas|errores|prompts|tools|ways|steps|things|tips|hacks|mistakes|prompts)(?!\p{L})/iu
+  ],
+  [
+    'Novedad: acaba de, nuevo, ya salió',
+    /(?<!\p{L})(acaba(n)? de|nuev[oa]s?|ya sali[oó]|lanz[oó]|just (launched|dropped|released|came out)|brand new|new)(?!\p{L})/iu
+  ],
+  [
+    'Secreto: nadie te dice, la verdad',
+    /(?<!\p{L})(nadie (te )?(dice|cuenta|habla)|secreto|la verdad|no quieren que sepas|nobody (tells|talks)|no one (tells|talks)|secret|the truth)(?!\p{L})/iu
+  ],
   ['Le habla a alguien: tú, si eres', /^(tú|tu|oye|ey|hey|you|si eres|if you('| a)re)(?!\p{L})/iu],
-  ['Pide comentar: comenta X (en todo el video)', /(?<!\p{L})(comenta|comentan|com[eé]ntame|escr[ií]be(me|lo)? en (los )?comentarios|d[eé]jame (un|en los) coment|comment|dm me)(?!\p{L})/iu, true]
+  [
+    'Pide comentar: comenta X (en todo el video)',
+    /(?<!\p{L})(comenta|comentan|com[eé]ntame|escr[ií]be(me|lo)? en (los )?comentarios|d[eé]jame (un|en los) coment|comment|dm me)(?!\p{L})/iu,
+    true
+  ]
 ]
 
 /** Lo que dice un video al principio, en una línea: `dice: «…»`, o `sin voz`. Sin transcribir, nada. */
-const dice = (v: VideoYT, largo = 140) => (v.sinVoz ? 'sin voz' : v.gancho ? `dice: «${v.gancho.replace(/\s+/g, ' ').trim().slice(0, largo)}${v.gancho.length > largo ? '…' : ''}»` : undefined)
+const dice = (v: VideoYT, largo = 140) =>
+  v.sinVoz
+    ? 'sin voz'
+    : v.gancho
+      ? `dice: «${v.gancho.replace(/\s+/g, ' ').trim().slice(0, largo)}${v.gancho.length > largo ? '…' : ''}»`
+      : undefined
 
 /**
  * Los ganchos dichos de unos videos comparables, como `formulas`: por tipo, cuántos, cuántos pasan su mediana, cuántos
  * son outliers y en cuántos canales o cuentas, con los mejores y los peores. Solo los transcritos con voz.
  */
-function ganchosDe(comparables: VideoYT[], textos: Map<string, string> | undefined, ver: (v: VideoYT) => string, en: 'canales' | 'cuentas') {
+function ganchosDe(
+  comparables: VideoYT[],
+  textos: Map<string, string> | undefined,
+  ver: (v: VideoYT) => string,
+  en: 'canales' | 'cuentas'
+) {
   const porX = (a: VideoYT, b: VideoYT) => (b.x ?? 0) - (a.x ?? 0)
   const conVoz = comparables.filter((v) => v.gancho && !v.sinVoz)
   return GANCHOS.map(([gancho, patron, entero]) => {
@@ -131,7 +201,13 @@ function ganchosDe(comparables: VideoYT[], textos: Map<string, string> | undefin
  * Los temas de `temas.json` con su evidencia contada en la investigación de hoy: cuántos videos, cuántos medidos y cuántos
  * pasan su mediana, cuántos outliers, en qué redes e idiomas, sus mejores outliers y sus ejemplos.
  */
-function temasDe(temas: Temas | null | undefined, videos: Map<string, VideoYT>, buenos: Set<string>, fil: (v: VideoYT) => string, lin: (v: VideoYT) => string) {
+function temasDe(
+  temas: Temas | null | undefined,
+  videos: Map<string, VideoYT>,
+  buenos: Set<string>,
+  fil: (v: VideoYT) => string,
+  lin: (v: VideoYT) => string
+) {
   if (!temas?.temas.length) return undefined
   const porX = (a: VideoYT, b: VideoYT) => (b.x ?? 0) - (a.x ?? 0)
   const contar = (vs: VideoYT[], f: (v: VideoYT) => string | undefined) => {
@@ -179,7 +255,16 @@ const CRITERIOS_LO_DICHO = {
 }
 
 /** Un video en una línea: «título» · canal · 1.2 M vistas · 4.3× · 2026-09. */
-const linea = (v: VideoYT) => [`«${v.titulo}»`, v.canal, `${mil(v.vistas)} vistas`, v.x !== undefined ? veces(v.x) : 'sin medir', v.fecha?.slice(0, 7)].filter(Boolean).join(' · ')
+const linea = (v: VideoYT) =>
+  [
+    `«${v.titulo}»`,
+    v.canal,
+    `${mil(v.vistas)} vistas`,
+    v.x !== undefined ? veces(v.x) : 'sin medir',
+    v.fecha?.slice(0, 7)
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
 /**
  * Un outlier en una línea, con lo que decide si cuenta: id · 4.3× · 925 mil vistas · 34 min · 2026-09-14 · 1.2 com/mil ·
@@ -228,7 +313,9 @@ export function resumir(toda: Investigacion, canal: Canal, hoy = Date.now(), ext
   const de = (origen: string) => buenos.filter((v) => v.de.includes(origen)).map((v) => fila(v, hoy, origen))
   const dia = (t?: number) => (t ? new Date(t).toISOString().slice(0, 10) : undefined)
   // Las fórmulas se miden en los demás canales, y no en los de mediana diminuta, donde cualquier cosa «pasa».
-  const comparables = medidos.filter((v) => !canales.get(v.canalId)?.propio && (canales.get(v.canalId)?.mediana ?? 0) >= 100)
+  const comparables = medidos.filter(
+    (v) => !canales.get(v.canalId)?.propio && (canales.get(v.canalId)?.mediana ?? 0) >= 100
+  )
 
   return {
     generado: dia(hoy),
@@ -243,9 +330,11 @@ export function resumir(toda: Investigacion, canal: Canal, hoy = Date.now(), ext
         'Los outliers van dentro de la búsqueda que los trajo (los de tus referencias, en otrosOrigenes), del mayor x al menor. Cada uno es una línea: id · x · vistas · duración · fecha · comentarios por mil · canal · «título» · y las otras búsquedas donde salió, si las hay.',
       comentariosBajos:
         '50 mil vistas o más y menos de 0,15 comentarios por mil: inusualmente pocos. Puede ser publicidad pagada o comentarios cerrados; es una señal, no una prueba. Van aparte, en comentariosBajos.',
-      fecha: '«sin leer»: aún no se leyó (sin la llave de la API solo se leen los 30 mejores). «YouTube ya no lo tiene»: borrado o privado.',
+      fecha:
+        '«sin leer»: aún no se leyó (sin la llave de la API solo se leen los 30 mejores). «YouTube ya no lo tiene»: borrado o privado.',
       viejo: 'viejo: de hace más de 12 meses, contados desde el día de este resumen. Sin fecha, no se sabe.',
-      formulas: 'Candidatos por patrón de título, en los videos medidos de los demás canales con mediana de 100 vistas o más. pasan: x > 1. El patrón es tosco: revisa los títulos antes de citar una tasa.',
+      formulas:
+        'Candidatos por patrón de título, en los videos medidos de los demás canales con mediana de 100 vistas o más. pasan: x > 1. El patrón es tosco: revisa los títulos antes de citar una tasa.',
       ...CRITERIOS_LO_DICHO
     },
     muestra: {
@@ -324,7 +413,12 @@ export function resumir(toda: Investigacion, canal: Canal, hoy = Date.now(), ext
     })
       .filter((f) => f.videos)
       .sort((a, b) => b.videos - a.videos),
-    ganchos: ganchosDe(comparables, extra.textos, (v) => [linea(v), dice(v, 220)].filter(Boolean).join(' · '), 'canales'),
+    ganchos: ganchosDe(
+      comparables,
+      extra.textos,
+      (v) => [linea(v), dice(v, 220)].filter(Boolean).join(' · '),
+      'canales'
+    ),
     temas: temasDe(extra.temas, videos, new Set(buenos.map((v) => v.id)), (v) => fila(v, hoy), linea)
   }
 }
@@ -335,12 +429,24 @@ const pm = (x?: number) => (x === undefined ? undefined : Number(x.toFixed(x < 1
 const desc = (v: VideoYT) => v.titulo.replace(/\s+/g, ' ').trim().slice(0, 140)
 
 /** Las vistas de un video vertical; un Reel de la búsqueda de Instagram que no las tiene, sus likes. */
-const vistasV = (v: VideoYT) => (v.vistas ? `${mil(v.vistas)} vistas` : v.likes !== undefined ? `${mil(v.likes)} likes, sin vistas` : 'sin vistas')
+const vistasV = (v: VideoYT) =>
+  v.vistas ? `${mil(v.vistas)} vistas` : v.likes !== undefined ? `${mil(v.likes)} likes, sin vistas` : 'sin vistas'
 
 /** Un video vertical en una línea: «descripción» · @cuenta · 210 mil vistas · 7.3× · 38 guard/mil · 2026-10-02. */
 const lineaV = (v: VideoYT) => {
   const g = pm(guardadosPorMil(v))
-  return [`«${desc(v)}»`, v.canal, v.idioma, vistasV(v), v.x !== undefined ? veces(v.x) : 'sin medir', g !== undefined && `${g} guard/mil`, v.fecha, v.pagado && 'pagado'].filter(Boolean).join(' · ')
+  return [
+    `«${desc(v)}»`,
+    v.canal,
+    v.idioma,
+    vistasV(v),
+    v.x !== undefined ? veces(v.x) : 'sin medir',
+    g !== undefined && `${g} guard/mil`,
+    v.fecha,
+    v.pagado && 'pagado'
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /**
@@ -368,7 +474,10 @@ function filaV(v: VideoYT, hoy: number, aqui?: string, temas?: Temas | null) {
     `«${desc(v)}»`,
     otras.length > 0 && `${aqui ? 'también de' : 'de'}: ${otras.join(', ')}`,
     dice(v),
-    parecidos && (parecidos.length ? `en español: ${parecidos.length} parecidos (${parecidos[0][1].toFixed(2)})` : 'nada parecido en español')
+    parecidos &&
+      (parecidos.length
+        ? `en español: ${parecidos.length} parecidos (${parecidos[0][1].toFixed(2)})`
+        : 'nada parecido en español')
   ]
     .filter(Boolean)
     .join(' · ')
@@ -380,7 +489,12 @@ function señales(vs: VideoYT[]) {
     const xs = vs.map(f).filter((x): x is number => x !== undefined)
     return xs.length ? pm(mediana(xs)) : undefined
   }
-  return { videos: vs.length, guardadosPorMil: de(guardadosPorMil), compartidosPorMil: de(compartidosPorMil), comentariosPorMil: de(porMil) }
+  return {
+    videos: vs.length,
+    guardadosPorMil: de(guardadosPorMil),
+    compartidosPorMil: de(compartidosPorMil),
+    comentariosPorMil: de(porMil)
+  }
 }
 
 /**
@@ -410,7 +524,9 @@ function resumirVertical(toda: Investigacion, canal: Canal, hoy: number, extra: 
    * Instagram de las cuentas de TikTok, sin sesión de Instagram).
    */
   const de = (origen: string, red?: string) =>
-    buenos.filter((v) => v.de.includes(origen) && (!red || redDe(v) === red || !buscada.has(`${redDe(v)} ${origen}`))).map((v) => fila(v, origen))
+    buenos
+      .filter((v) => v.de.includes(origen) && (!red || redDe(v) === red || !buscada.has(`${redDe(v)} ${origen}`)))
+      .map((v) => fila(v, origen))
   const dia = (t?: number) => (t ? new Date(t).toISOString().slice(0, 10) : undefined)
   const comparables = medidos.filter((v) => ajeno(v) && (canales.get(v.canalId)?.mediana ?? 0) >= 1000)
   const fila = (v: VideoYT, aqui?: string) => filaV(v, hoy, aqui, extra.temas)
@@ -467,12 +583,22 @@ function resumirVertical(toda: Investigacion, canal: Canal, hoy: number, extra: 
     señales: {
       todos: señales(medidos.filter(ajeno)),
       outliers: señales(buenos),
-      porIdioma: { es: señales(buenos.filter((v) => v.idioma === 'es')), en: señales(buenos.filter((v) => v.idioma === 'en')) }
+      porIdioma: {
+        es: señales(buenos.filter((v) => v.idioma === 'es')),
+        en: señales(buenos.filter((v) => v.idioma === 'en'))
+      }
     },
     // De aquí sale el piso: lo que saca hoy un video tuyo en cada red, y cuáles te funcionaron.
     tusCuentas: propias.map((c) => {
       const tuyos = medidos.filter((v) => v.canalId === c.id).sort(porX)
-      return { red: c.red, usuario: c.usuario ?? c.nombre, mediana: Math.round(c.mediana), muestra: c.videos, señales: señales(tuyos), videos: tuyos.map(lineaV) }
+      return {
+        red: c.red,
+        usuario: c.usuario ?? c.nombre,
+        mediana: Math.round(c.mediana),
+        muestra: c.videos,
+        señales: señales(tuyos),
+        videos: tuyos.map(lineaV)
+      }
     }),
     busquedas: [...inv.terminos]
       .sort((a, b) => b.mediana - a.mediana)
@@ -510,7 +636,11 @@ function resumirVertical(toda: Investigacion, canal: Canal, hoy: number, extra: 
       }))
       .sort((a, b) => b.outliers - a.outliers || b.mediana - a.mediana),
     comentariosBajos: bajos.map((v) => fila(v)),
-    comentarios: Object.fromEntries(buenos.filter((v) => v.destacados?.length).map((v) => [v.id, v.destacados!.map((d) => `♥${d.likes} ${d.texto.replace(/\s+/g, ' ').slice(0, 200)}`)])),
+    comentarios: Object.fromEntries(
+      buenos
+        .filter((v) => v.destacados?.length)
+        .map((v) => [v.id, v.destacados!.map((d) => `♥${d.likes} ${d.texto.replace(/\s+/g, ' ').slice(0, 200)}`)])
+    ),
     formulas: FORMULAS.map(([formula, patron]) => {
       const m = comparables.filter((v) => patron.test(v.titulo)).sort(porX)
       return {

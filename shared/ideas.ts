@@ -68,25 +68,30 @@ export const MIN_VISTAS_VERTICAL = 10_000
 export const MADURO = 3 * 864e5
 
 /** Con `x` sin redondear: 2,96 no es outlier, aunque al pintarlo con un decimal pareciera 3. */
-export const esOutlier = (v: Pick<VideoYT, 'x' | 'vistas' | 'red'>) => (v.x ?? 0) >= OUTLIER && v.vistas >= (v.red ? MIN_VISTAS_VERTICAL : MIN_VISTAS)
+export const esOutlier = (v: Pick<VideoYT, 'x' | 'vistas' | 'red'>) =>
+  (v.x ?? 0) >= OUTLIER && v.vistas >= (v.red ? MIN_VISTAS_VERTICAL : MIN_VISTAS)
 
 /** `x` para leerlo: un decimal, cortado y no redondeado, para que 2,96 no se lea como el 3 que no alcanzó. */
 export const veces = (x: number) => `${Math.floor(x * 10) / 10}×`
 
 /** Comentarios por cada mil vistas. */
-export const porMil = (v: Pick<VideoYT, 'vistas' | 'comentarios'>) => (v.comentarios === undefined || !v.vistas ? undefined : (v.comentarios / v.vistas) * 1000)
+export const porMil = (v: Pick<VideoYT, 'vistas' | 'comentarios'>) =>
+  v.comentarios === undefined || !v.vistas ? undefined : (v.comentarios / v.vistas) * 1000
 /**
  * Guardados y compartidos por cada mil vistas. Guardar es «esto lo voy a usar», lo más cercano a querer comprar;
  * compartir, «esto es para alguien». En TikTok e Instagram dicen más que las vistas de si el video sirve para vender.
  */
-export const guardadosPorMil = (v: Pick<VideoYT, 'vistas' | 'guardados'>) => (v.guardados === undefined || !v.vistas ? undefined : (v.guardados / v.vistas) * 1000)
-export const compartidosPorMil = (v: Pick<VideoYT, 'vistas' | 'compartidos'>) => (v.compartidos === undefined || !v.vistas ? undefined : (v.compartidos / v.vistas) * 1000)
+export const guardadosPorMil = (v: Pick<VideoYT, 'vistas' | 'guardados'>) =>
+  v.guardados === undefined || !v.vistas ? undefined : (v.guardados / v.vistas) * 1000
+export const compartidosPorMil = (v: Pick<VideoYT, 'vistas' | 'compartidos'>) =>
+  v.compartidos === undefined || !v.vistas ? undefined : (v.compartidos / v.vistas) * 1000
 
 /**
  * Una referencia de un canal vertical: `instagram.com/cuenta` (o `ig:@cuenta`) es de Instagram; lo demás (`@cuenta`,
  * `tiktok.com/@cuenta`), de TikTok.
  */
-export const redDeReferencia = (ref: string): 'tiktok' | 'instagram' => (/instagram\.com\/|^ig:/i.test(ref.trim()) ? 'instagram' : 'tiktok')
+export const redDeReferencia = (ref: string): 'tiktok' | 'instagram' =>
+  /instagram\.com\/|^ig:/i.test(ref.trim()) ? 'instagram' : 'tiktok'
 /** El usuario de una referencia o un handle, sin `@` y en minúsculas: `https://www.tiktok.com/@Tu.Cuenta?lang=es` → `tu.cuenta`. */
 export function usuarioDe(ref: string): string {
   const r = ref.trim().replace(/^ig:/i, '')
@@ -95,10 +100,22 @@ export function usuarioDe(ref: string): string {
 }
 /** Palabras que casi solo salen en un idioma: bastan para decir si una frase o una descripción es español o inglés. */
 const PALABRAS: Record<'es' | 'en' | 'pt', Set<string>> = {
-  es: new Set('que de la el los las con para por una uno como cómo qué esto este esta tu tus mi mis sin más pero hacer hice crear gratis dinero vídeos hoy así aquí también ia contenido negocio negocios canal crecer editar herramientas consejos'.split(' ')),
-  en: new Set('the and to how with for this that you your my is are of make made free money today here what why best new get from without ai generator channel content creator business editing tools tips grow'.split(' ')),
+  es: new Set(
+    'que de la el los las con para por una uno como cómo qué esto este esta tu tus mi mis sin más pero hacer hice crear gratis dinero vídeos hoy así aquí también ia contenido negocio negocios canal crecer editar herramientas consejos'.split(
+      ' '
+    )
+  ),
+  en: new Set(
+    'the and to how with for this that you your my is are of make made free money today here what why best new get from without ai generator channel content creator business editing tools tips grow'.split(
+      ' '
+    )
+  ),
   // El portugués comparte acentos y muchas palabras con el español: solo cuentan las que no tiene el español.
-  pt: new Set('você vocês não mais muito isso isto também uma um com seu sua seus suas aqui agora fazer criar dinheiro conteúdo vídeo grátis então porque quando onde ainda já tem são está estão vai'.split(' '))
+  pt: new Set(
+    'você vocês não mais muito isso isto também uma um com seu sua seus suas aqui agora fazer criar dinheiro conteúdo vídeo grátis então porque quando onde ainda já tem são está estão vai'.split(
+      ' '
+    )
+  )
 }
 
 /**
@@ -129,17 +146,22 @@ export function idiomaDe(texto: string): 'es' | 'en' | 'pt' | undefined {
 
 /** Dónde ver un video vertical: su `url`, o su página armada con la cuenta y el id. */
 export const urlVertical = (v: Pick<VideoYT, 'id' | 'url' | 'canal' | 'red'>) =>
-  v.url ?? (v.red === 'instagram' ? `https://www.instagram.com/reel/${v.id}/` : `https://www.tiktok.com/@${v.canal.replace(/^@/, '')}/video/${v.id}`)
+  v.url ??
+  (v.red === 'instagram'
+    ? `https://www.instagram.com/reel/${v.id}/`
+    : `https://www.tiktok.com/@${v.canal.replace(/^@/, '')}/video/${v.id}`)
 
 /**
  * Muchas vistas con casi ningún comentario. Puede ser publicidad pagada, o un canal con los comentarios cerrados: es una
  * señal para mirar el video, no una prueba. 7,2 millones de vistas con 52 comentarios dan 0,007 por mil, y 219 mil con 7,
  * 0,03; un video orgánico anda entre 0,4 y 30 por mil.
  */
-export const sospechoso = (v: Pick<VideoYT, 'vistas' | 'comentarios'>) => v.vistas >= 50_000 && (porMil(v) ?? Infinity) < 0.15
+export const sospechoso = (v: Pick<VideoYT, 'vistas' | 'comentarios'>) =>
+  v.vistas >= 50_000 && (porMil(v) ?? Infinity) < 0.15
 
 /** En temas que caducan (IA, tecnología), lo de hace más de un año vale poco. Sin fecha no se sabe: `undefined`. */
-export const viejo = (fecha?: string, hoy = Date.now()) => (fecha ? hoy - new Date(fecha).getTime() > 365 * 864e5 : undefined)
+export const viejo = (fecha?: string, hoy = Date.now()) =>
+  fecha ? hoy - new Date(fecha).getTime() > 365 * 864e5 : undefined
 
 /**
  * El origen (`de`) de lo que se lee del canal del usuario (en un canal vertical, su TikTok). Los demás orígenes son un
@@ -151,7 +173,13 @@ export const TU_INSTAGRAM = 'tu instagram'
 
 /** De dónde puede salir lo que cuenta hoy: los términos, los vecinos y las referencias de `canal.json`, y tus cuentas. */
 export const origenes = (c: Canal) =>
-  new Set([...c.semillas, ...c.vecinos, ...c.referencias, ...(c.handle ? [TU_CANAL] : []), ...(esVertical(c) && c.instagram ? [TU_INSTAGRAM] : [])])
+  new Set([
+    ...c.semillas,
+    ...c.vecinos,
+    ...c.referencias,
+    ...(c.handle ? [TU_CANAL] : []),
+    ...(esVertical(c) && c.instagram ? [TU_INSTAGRAM] : [])
+  ])
 
 /**
  * La investigación como la ve el perfil de hoy. `investigacion.json` lo guarda todo, también lo que trajo un término o
@@ -171,8 +199,12 @@ export function alPerfil(inv: Investigacion, c: Canal): Investigacion {
   return {
     ...inv,
     // Un término que pasó de vecino a semilla, o al revés, se cuenta como está hoy.
-    terminos: inv.terminos.filter((t) => terminos.has(t.termino)).map((t) => ({ ...t, vecino: !c.semillas.includes(t.termino) || undefined })),
-    canales: inv.canales.filter((x) => o.has(x.de) || deDonde.has(x.id)).map((x) => (o.has(x.de) ? x : { ...x, de: deDonde.get(x.id)! })),
+    terminos: inv.terminos
+      .filter((t) => terminos.has(t.termino))
+      .map((t) => ({ ...t, vecino: !c.semillas.includes(t.termino) || undefined })),
+    canales: inv.canales
+      .filter((x) => o.has(x.de) || deDonde.has(x.id))
+      .map((x) => (o.has(x.de) ? x : { ...x, de: deDonde.get(x.id)! })),
     videos
   }
 }
@@ -185,5 +217,9 @@ export function sinInvestigar(inv: Investigacion | null, c: Canal): string[] {
   const propio = esVertical(c) ? leidos.has(TU_CANAL) : inv?.canales.some((x) => x.propio)
   return [...new Set([...c.semillas, ...c.vecinos])]
     .filter((t) => !buscados.has(t))
-    .concat(c.referencias.filter((r) => !leidos.has(r)), c.handle && !propio ? [TU_CANAL] : [], esVertical(c) && c.instagram && !leidos.has(TU_INSTAGRAM) ? [TU_INSTAGRAM] : [])
+    .concat(
+      c.referencias.filter((r) => !leidos.has(r)),
+      c.handle && !propio ? [TU_CANAL] : [],
+      esVertical(c) && c.instagram && !leidos.has(TU_INSTAGRAM) ? [TU_INSTAGRAM] : []
+    )
 }
