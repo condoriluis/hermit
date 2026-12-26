@@ -341,3 +341,26 @@ print(json.dumps([ve, 2.0, 5.0]))`)
     )
   }
 })
+
+test('al dejar atrás una página, su letra sigue sin pasar por debajo del subtítulo hasta que llega la siguiente', () => {
+  const franjas = py(`
+import miradas
+fr = []
+class C:
+    n = 0
+    css, pre = [], []
+    def at(s, x): pass
+    def uid(s, p): s.n += 1; return p + str(s.n)
+    def clip(s, a, b, html, *r, **k):
+        if 'id="fh' in html: fr.append([a, b])
+        return s.uid("c")
+    video = clip
+L = miradas.LUGARES["luz"](C(), 8.0)
+L.nueva(0.0, 2.0, lambda *a: None)
+L.bajo_pagina(2.0, 5.0)
+L.nueva(2.0, 5.0, lambda *a: None, tipo='hoja')
+L.nueva(5.0, 8.0, lambda *a: None)
+print(json.dumps(fr))`) as number[][]
+  assert.equal(franjas.length, 2, JSON.stringify(franjas))
+  assert.ok(franjas[1][0] === 5 && franjas[1][1] > 5.3, JSON.stringify(franjas))
+})

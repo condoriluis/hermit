@@ -317,6 +317,8 @@ class Lugar:
     """Lo común de las tres miradas: qué placa se mira, desde cuándo se ve y cómo se acerca la cámara."""
     nombre = ''
     UTIL = 1.0              # hasta dónde de la placa puede dibujar una lámina sin que la pise el subtítulo
+    EMPUJA_LETRA = 0.045    # lo que se acerca por segundo a lo que se lee
+    hoja_hasta = None       # hasta cuándo hay una página puesta
     LLEGA = 0.42            # lo que tarda en llegar a la siguiente
     ANTES = 0.12            # cuánto antes de la palabra sale
     EASE = 'power3.inOut'
@@ -365,6 +367,7 @@ class Lugar:
         self.cam.hasta(sale)
         if llega > sale:
             self.cam.hasta(llega, self.estado(sitio, 1.0), self.EASE)
+            self.se_va_la_hoja(a)
         else:
             self.cam.e = self.estado(sitio, 1.0)
         self.placas.append({'k': k, 'sitio': sitio, 'sale': sale, 'llega': llega, 'dibuja': dibuja, 'fin': b})
@@ -378,7 +381,7 @@ class Lugar:
 
     def mira(self, a, b, sitio, foco, tipo, detalle_t, hasta_s):
         """Lo que hace la cámara mientras se mira: empuja despacio y, si dura, cambia de plano hacia lo que importa."""
-        s1 = 1 + 0.045 * (b - a)
+        s1 = 1 + (self.EMPUJA_LETRA if tipo in ('dibujo', 'hoja') else 0.045) * (b - a)
         fin = fr(b - self.ANTES)
         if detalle_t and a + 0.5 < detalle_t < fin - 0.5:
             s = self.cabe(tipo, hasta_s or (1.62 if tipo == 'foto' else 1.34))
@@ -539,7 +542,17 @@ class Lugar:
         """El subtítulo nunca va encima de lo impreso en una página: desde ahí hacia abajo, la página se pierde en el lugar."""
         y = round(H * (float(self.sub_y('hoja').rstrip('%')) / 100 - (.066 if VERTICAL else .1)))
         tono = {'luz': '238,242,242', 'pantalla': '5,16,20'}.get(self.nombre, '17,13,9')
-        adorno(self.c, a, b, f'<div style="position:absolute;left:0;top:{y}px;width:{W}px;height:{H - y}px;background:linear-gradient(180deg,rgba({tono},0),rgba({tono},.98) {round(H * .026)}px)"></div>', 34)
+        self.franja = self.c.uid('fh')
+        adorno(self.c, a, b, f'<div id="{self.franja}" style="position:absolute;left:0;top:{y}px;width:{W}px;height:{H - y}px;background:linear-gradient(180deg,rgba({tono},0),rgb({tono}) {round(H * .026)}px)"></div>', 34)
+        self.hoja_hasta = b
+
+    def se_va_la_hoja(self, a):
+        """Mientras la cámara deja atrás una página, su letra sigue sin pasar por debajo del subtítulo; luego la franja se borra."""
+        if self.hoja_hasta != a or not self.LLEGA:
+            return
+        b = fr(a + self.LLEGA)
+        self.bajo_pagina(a, b)
+        self.c.at(f'tl.to("#{self.franja}",{{opacity:0,duration:{self.LLEGA * .4:.3f},ease:"none"}},{a + self.LLEGA * .55:.4f});')
 
     def marca(self, i, x, y, w, h):
         return (f'<div id="{i}" style="position:absolute;left:{x - 8:.0f}px;top:{y + h - 3:.0f}px;width:{w + 16:.0f}px;height:9px;border-radius:6px;'
@@ -692,6 +705,7 @@ class Pantalla(Lugar):
     """A cuadro completo: ni marco ni mesa. Dos cortes secos con un golpe de lente, y un barrido hacia la siguiente."""
     nombre = 'pantalla'
     UTIL = .74 if VERTICAL else .82
+    EMPUJA_LETRA = 0.010    # sin marco alrededor, acercarse a lo que se lee lo pegaría al borde
     LLEGA = 0.24
     ANTES = 0.06
     EASE = 'power4.inOut'
@@ -719,7 +733,7 @@ class Pantalla(Lugar):
             self.cam.e = self.estado(sitio, 1.0 if tipo == 'dibujo' else 1.16, foco, .4)
             self.cam.hasta(a + .24, self.estado(sitio, 1.0), 'power3.out')
             a = fr(a + .24)
-        super().mira(a, b, sitio, foco, tipo, detalle_t, hasta_s)
+        super().mira(a, b, sitio, foco, tipo, None if tipo in ('dibujo', 'hoja') else detalle_t, hasta_s)
 
     def lugar(self):
         adorno(self.c, 0, self.dur, '', 1, estilo='background:#050a0c')
@@ -895,7 +909,7 @@ class Luz(Lugar):
 
     def sitio(self, k):
         if VERTICAL:
-            return ((-34.0, 30.0, -14.0)[k % 3], k * 1346.0, (-1.1, 0.8, 0.35)[k % 3])
+            return ((-34.0, 30.0, -14.0)[k % 3], k * 1400.0, (-1.1, 0.8, 0.35)[k % 3])
         return (k * 1352.0, (0.0, 26.0, -18.0)[k % 3], (-0.7, 0.9, 0.3)[k % 3])
 
     def lugar(self):
@@ -903,7 +917,7 @@ class Luz(Lugar):
 
     def fondo_placa(self, t0, t1, p):
         """El trozo de mesa de esta placa: la cuadrícula del cristal, la regla y la sombra de la placa."""
-        w, h = (W + 700, 1350) if VERTICAL else (1356, H + 500)
+        w, h = (W + 700, 1404) if VERTICAL else (1356, H + 500)
         reja = ('background-image:linear-gradient(90deg,rgba(40,70,80,.13) 1.5px,transparent 1.5px),linear-gradient(rgba(40,70,80,.13) 1.5px,transparent 1.5px);'
                 'background-size:113px 113px')
         i = adorno(self.c, t0, t1, '', 2, w, h, reja)

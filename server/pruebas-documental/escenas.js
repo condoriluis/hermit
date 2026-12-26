@@ -178,7 +178,7 @@ export const ESCENAS = {
   hoy: {
     pre: VALLE + pueblo,
     mapa: `vec2 mapa(vec3 p){ float w=.03*n2(p.xz*1.6+t*.5)+.02*n2(p.xz*vec2(3.,6.)-t*.6); vec2 r=vec2((p.y+.55-w)*.8,8.); float o=length((p.xz-vec2(0,-4.))*vec2(.8,1.))-8.; r=u2(r,vec2((p.y+max(o,-.4)*.35+.25*f2(p.xz*.5)-.2)*.7,0.)); r=u2(r,vec2((p.y-monte(p.xz)+1.4)*.7,0.)); r=u2(r,torre(p-vec3(0,.1,-3.))); r=u2(r,vec2(pino(p-vec3(-4.6,.2,-5.),4.6),6.)); r=u2(r,vec2(pino(p-vec3(4.4,.1,-7.),5.6),6.)); r=u2(r,vec2(pino(p-vec3(6.,.1,-5.),3.6),6.)); return r; }`,
-    cam: 'ro=vec3(-3.4+t*.3,1.5,15.); ta=vec3(.2,4.6,-3.); z=1.6;',
+    cam: 'ro=vec3(-3.4+t*.3,1.5,15.); ta=vec3(.2,6.5,-3.); z=1.6;',
     sol: 'vec3(.6,.35,.62)',
     luz: 'vec3(1.,.78,.52)*3.',
     niebla: '.012',

@@ -92,7 +92,10 @@ def lamina(uid, d, w, entera, h, tema, de, palabras, a, b, mirada, idioma='es'):
         fam, _, fuente, _ = de['texto']
         tam, r = _cabe(str(d['fuente']), w - 120, 40, fuente, 1, 32)
         pie = _texto(60, h - 44, r[0], fam, tam, tema['tinta'], 'start', .8)
-    return f'{fondo}<svg width="{w}" height="{entera}" viewBox="0 0 {w} {entera}" style="position:absolute;left:0;top:0">{dentro}{pie}</svg>', '\n'.join(js), '\n'.join(pre)
+    # A cuadro completo no hay marco: el aire de los lados lo pone el dibujo.
+    aire = .045 if mirada == 'pantalla' else 0
+    vista = f'{-w * aire:.0f} {-entera * aire:.0f} {w * (1 + 2 * aire):.0f} {entera * (1 + 2 * aire):.0f}'
+    return f'{fondo}<svg width="{w}" height="{entera}" viewBox="{vista}" style="position:absolute;left:0;top:0">{dentro}{pie}</svg>', '\n'.join(js), '\n'.join(pre)
 
 
 def _fondo(tema, mirada):
