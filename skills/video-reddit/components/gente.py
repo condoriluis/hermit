@@ -33,14 +33,14 @@ POSES = {
     "pie": REPOSO,
     "sentado": SENTADO,
     "abatido": {**SENTADO, "to": 26, "ca": 30, "bh": -50, "bc": -104, "lh": -44, "lc": -108},
-    "telefono": {**REPOSO, "to": 0, "ca": 5, "bh": -88, "bc": -146},
-    "telefono_sentado": {**SENTADO, "bh": -88, "bc": -146, "ca": 6},
+    "telefono": {**REPOSO, "to": 0, "ca": 5, "bh": -66, "bc": -164},
+    "telefono_sentado": {**SENTADO, "bh": -66, "bc": -164, "ca": 6},
     "mira_abajo": {**REPOSO, "to": 5, "ca": 26, "bh": -22, "bc": -74, "lh": -26, "lc": -66},
     "mira_arriba": {**REPOSO, "to": -4, "ca": -18},
     "lleva": {**REPOSO, "to": -3, "bh": -24, "bc": -68, "lh": -30, "lc": -62},
     "tiende": {**REPOSO, "to": 6, "ca": 4, "bh": -72, "bc": -12},
     "toca": {**REPOSO, "to": 3, "ca": 2, "bh": -88, "bc": -34},
-    "abraza": {**REPOSO, "to": 9, "ca": 16, "bh": -66, "bc": -42, "lh": -80, "lc": -30},
+    "abraza": {**REPOSO, "to": 9, "ca": 16, "bh": -28, "bc": -72, "lh": -40, "lc": -62},
     "saluda": {**REPOSO, "to": -2, "ca": -4, "bh": -142, "bc": -26},
     "piensa": {**REPOSO, "to": 3, "ca": 12, "bh": -30, "bc": -128, "lh": -26, "lc": -82},
     "cruzado": {**REPOSO, "to": -2, "bh": -26, "bc": -98, "lh": -20, "lc": -104},
@@ -333,7 +333,7 @@ def espalda(id: str, quien: dict, p: dict) -> str:
     elif pelo == "calvo":
         cab += forma("M-46 -574 C-46 -540 -28 -528 0 -528 S46 -540 46 -574 C30 -556 -30 -556 -46 -574Z", c["pelo"])
     elif pelo == "gorra":
-        cab += forma("M-48 -578 C-50 -640 50 -640 48 -578 C20 -588 -20 -588 -48 -578Z", c["ropa2"])
+        cab += forma("M-50 -566 C-54 -644 54 -644 50 -566 C24 -556 -24 -556 -50 -566Z", c["ropa2"]) + linea("M-50 -568 C-24 -558 24 -558 50 -568", c["ropa"], 7)
     cab += linea("M-30 -606 C-20 -624 10 -628 28 -614", c["pelo2"], 5, 0.5)
     e = TALLAS[quien.get("talla") or "adulto"]
     return grupo(d + grupo(brazos + cuerpo + cab, f"{id}-alma"), mover=f"scale({e})")

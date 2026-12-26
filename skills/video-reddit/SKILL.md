@@ -57,7 +57,7 @@ Alguien cuenta algo que le pasó y uno necesita saber cómo acaba.
   guion no da para eso, y `hacer.py` para si la voz o el video terminado no duran de 65 a 90 s.
 - **Larga, de 8 a 12 min:** de 1.296 a 1.944 palabras. No es la corta estirada: es una historia con más vueltas.
   - Un arranque de 15 a 100 s que ya deja la pregunta abierta, y de 4 a 8 capítulos de 45 a 130 s (`trato` `capitulo`).
-  - De dos a cuatro giros, el último pasado el 60 %. Cada capítulo cambia lo que se sabe o lo que está en juego, y acaba en algo que
+  - De dos a cuatro giros, uno por capítulo como mucho y el último pasado el 60 %. Cada capítulo cambia lo que se sabe o lo que está en juego, y acaba en algo que
     pide el siguiente: una mentira que crece, una pista, una decisión, un viaje, un encuentro.
   - Siete lugares o más y siete tratamientos distintos o más; ningún lugar se lleva más de la mitad del video.
   - Lo que se planta al principio vuelve al final: un objeto, una hora, una frase.
@@ -115,9 +115,12 @@ Alguien cuenta algo que le pasó y uno necesita saber cómo acaba.
   postura. Con `"plano": "rostro"` se ve de cerca: dos veces o más en la corta y tres en la larga, cuando alguien calla, descubre o decide.
 - **La cámara**: `mira` (un personaje o algo del lugar), `plano` (`general`, `medio`, `cerca`, `detalle`, `rostro`), `como` (`viaje` o `corte`)
   y `planos`, los cambios dentro de una escena, cada uno en su `palabra`. Si nada cambia en unos cinco segundos, el director
-  busca otro encuadre al empezar una frase; es mejor que lo digas tú. Al volver a un sitio, cambia el encuadre.
+  busca otro encuadre al empezar una frase; es mejor que lo digas tú.
+- **`desde`** pone algo entre la cámara y la escena: `detras` (una estantería o el marco de una puerta) o quien está en escena, y se ve
+  por encima de su hombro lo que él `mira`. A un sitio al que se vuelve cuatro veces o más se le mira cada vez de un lado, con otra
+  luz; aun así, dale en cada visita su encuadre: `desde`, un `rostro`, las `manos`.
 - **Lo que pasa**: `sobre` (cosas en la mesa, o en el suelo donde no la hay), `puerta` (`abre`, `cierra`), `luces` (`apaga`,
-  `enciende`), `tren` (`llega`, `sale`), `hora` (la del reloj del lugar), `tiempo` (`lluvia`), `rotulo` y `suena` (`telefono`, `puerta`, `timbre`,
+  `enciende`), `tren` (`llega`, `sale`; quien baja va con `donde` `vagon`), `hora` (la del reloj del lugar), `tiempo` (`lluvia`), `rotulo` y `suena` (`telefono`, `puerta`, `timbre`,
   `trueno`, `tren`, `golpe`, `pasos`).
 - **Los objetos (`dibujo`, `sobre`)**: `carta`, `llave`, `anillo`, `maleta`, `telefono`, `caja`, `foto`, `reloj`, `taza`, `plato`,
   `cuaderno`, `dinero`, `flor`, `radio`, `casete`, `boleto`, `camara`, `telefono_fijo`, `vela` y `zapatos`.

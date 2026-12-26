@@ -296,7 +296,8 @@
       ],
       "hora": "22:14",
       "suena": "trueno",
-      "sobre": ["taza"]
+      "sobre": ["taza"],
+      "desde": "detras"
     },
     {
       "palabra": "algo empezó",
@@ -424,13 +425,21 @@
           "es": "Bruno",
           "donde": "mesa",
           "hace": "telefono_sentado",
-          "lleva": "telefono"
+          "lleva": "telefono",
+          "cara": "ternura"
         }
       ],
       "plano": "medio",
       "mira": "Bruno",
       "sobre": ["maleta"],
-      "hora": "22:14"
+      "hora": "22:14",
+      "planos": [
+        {
+          "palabra": "Irene no me",
+          "mira": "Bruno",
+          "plano": "rostro"
+        }
+      ]
     },
     {
       "palabra": "Que tenía un",
@@ -756,7 +765,8 @@
           "mira": "Bruno",
           "plano": "cerca"
         }
-      ]
+      ],
+      "desde": "detras"
     },
     {
       "palabra": "unos zapatos",
@@ -907,7 +917,8 @@
       "trato": "persona",
       "luces": "apaga",
       "plano": "medio",
-      "mira": "Bruno"
+      "mira": "Bruno",
+      "desde": "detras"
     },
     {
       "palabra": "Dieron las tres",
@@ -933,7 +944,8 @@
           "donde": "mesa",
           "hace": "sentado"
         }
-      ]
+      ],
+      "desde": "Bruno"
     },
     {
       "palabra": "Entró un",
@@ -951,7 +963,8 @@
         }
       ],
       "plano": "medio",
-      "mira": "Julián"
+      "mira": "Julián",
+      "desde": "Bruno"
     },
     {
       "palabra": "Fue directo",
@@ -986,7 +999,9 @@
         }
       ],
       "plano": "cerca",
-      "mira": "Julián"
+      "mira": "Julián",
+      "desde": "detras",
+      "como": "corte"
     },
     {
       "palabra": "Y yo lo",
@@ -1228,7 +1243,8 @@
         }
       ],
       "plano": "cerca",
-      "mira": "Julián"
+      "mira": "Julián",
+      "desde": "Bruno"
     },
     {
       "palabra": "Así que dejó",
@@ -1436,7 +1452,8 @@
       "palabra": "No hubo",
       "trato": "giro",
       "frase": "Lo supe desde la primera noche",
-      "mira": "Irene"
+      "mira": "Irene",
+      "plano": "rostro"
     },
     {
       "palabra": "Mi padre nunca",
@@ -1494,7 +1511,8 @@
         }
       ],
       "plano": "medio",
-      "mira": "Irene"
+      "mira": "Irene",
+      "desde": "Bruno"
     },
     {
       "palabra": "Porque los jueves",
@@ -1560,7 +1578,8 @@
       ],
       "plano": "cerca",
       "mira": "Julián",
-      "sobre": ["maleta"]
+      "sobre": ["maleta"],
+      "desde": "detras"
     },
     {
       "palabra": "Irene no dijo",
@@ -1677,7 +1696,8 @@
           "es": "Julián",
           "donde": "centro",
           "hace": "telefono",
-          "lleva": "telefono"
+          "lleva": "telefono",
+          "cara": "miedo"
         },
         {
           "es": "Bruno",
@@ -1686,7 +1706,14 @@
         }
       ],
       "plano": "cerca",
-      "mira": "Julián"
+      "mira": "Julián",
+      "planos": [
+        {
+          "palabra": "pero no le salía",
+          "mira": "Julián",
+          "plano": "rostro"
+        }
+      ]
     },
     {
       "palabra": "Al otro",
@@ -1727,7 +1754,8 @@
       "plano": "medio",
       "mira": "Julián",
       "sobre": ["maleta"],
-      "suena": "tren"
+      "suena": "tren",
+      "desde": "Bruno"
     },
     {
       "palabra": "Papá dijo",
@@ -1751,12 +1779,22 @@
       "quien": [
         {
           "es": "Irene",
-          "donde": "lejos",
-          "mira": "izquierda"
+          "donde": "vagon",
+          "mira": "izquierda",
+          "lleva": "bolso",
+          "cara": "duda"
         }
       ],
       "plano": "medio",
-      "mira": "Irene"
+      "mira": "Irene",
+      "como": "corte",
+      "planos": [
+        {
+          "palabra": "con un abrigo",
+          "mira": "Irene",
+          "plano": "cerca"
+        }
+      ]
     },
     {
       "palabra": "Julián se quedó",
@@ -1764,13 +1802,14 @@
       "quien": [
         {
           "es": "Irene",
-          "donde": "lejos",
-          "mira": "izquierda"
+          "donde": "vagon",
+          "mira": "derecha",
+          "lleva": "bolso"
         },
         {
           "es": "Julián",
           "donde": "lado",
-          "entra": "izquierda",
+          "entra": "derecha",
           "cara": "pena"
         }
       ],
@@ -1794,8 +1833,8 @@
       "quien": [
         {
           "es": "Irene",
-          "donde": "lejos",
-          "mira": "izquierda",
+          "donde": "vagon",
+          "mira": "derecha",
           "cara": "ternura"
         },
         {

@@ -24,7 +24,7 @@ from variedad import pocos  # noqa: E402
 
 ORIGENES = ("usuario", "hilo", "ficcion")
 DE_ARRIBA = {"mundo", "formato", "version", "dura", "monetizar", "origen", "tono", "portada_titulo", "gancho", "cierre", "musica", "aspecto_fijo", "escenas", "post"}
-DE_TODAS = {"palabra", "vez", "trato", "en", "luz", "mira", "plano", "como", "planos", "quien", "rotulo", "sobre", "puerta", "tren", "hora", "luces", "suena", "tiempo"}
+DE_TODAS = {"palabra", "vez", "trato", "desde", "en", "luz", "mira", "plano", "como", "planos", "quien", "rotulo", "sobre", "puerta", "tren", "hora", "luces", "suena", "tiempo"}
 PROPIAS = {"lugar": {"material"}, "persona": {"material"}, "mensaje": {"con", "mensajes", "papel"}, "objeto": {"dibujo", "manos", "material"},
            "cifra": {"cifra", "arriba", "pie", "forma"}, "giro": {"frase"}, "capitulo": {"titulo"}, "recuerdo": set(), "paso": {"a"}, "llamada": set()}
 CON_PUERTA, CON_TREN, CON_RELOJ, CON_LAMPARA = ("recibidor", "deposito", "hospital"), ("estacion",), ("deposito", "estacion"), ("comedor", "cocina", "salon", "deposito", "escalera", "dormitorio", "oficina", "cafe")
@@ -188,12 +188,16 @@ def forma(datos: dict, proyecto: Path, ancho: int, alto: int, con_post: bool = F
                 errores.append(f"{donde}: `mira` «{p['mira']}» no está en escena: puede ser quien esté ({lista(sorted(presentes)) or 'nadie'}) o {lista(anclas)}")
             if p.get("plano") not in (None, *relato.PLANOS):
                 errores.append(f"{donde}: `plano` es {lista(relato.PLANOS)}")
+            if p.get("desde") not in (None, "detras", *presentes):
+                errores.append(f"{donde}: `desde` es detras (entre lo que hay delante) o quien mira por encima de su hombro, que esté en escena ({lista(sorted(presentes)) or 'nadie'})")
+            elif p.get("desde") and p["desde"] == (p.get("mira") or e.get("mira")):
+                errores.append(f"{donde}: `desde` y `mira` son «{p['desde']}»: se mira a otro o algo del lugar")
             if p.get("como") not in (None, "corte", "viaje"):
                 errores.append(f"{donde}: `como` es corte o viaje")
         for j, p in enumerate(e.get("planos") or []):
             if not isinstance(p, dict) or not str(p.get("palabra") or "").strip():
                 errores.append(f"{que} plano {j + 1}: lleva la `palabra` donde entra")
-            elif sobran := set(p) - {"palabra", "vez", "mira", "plano", "como"}:
+            elif sobran := set(p) - {"palabra", "vez", "mira", "plano", "como", "desde"}:
                 errores.append(f"{que} plano {j + 1}: clave(s) que no van: {lista(sorted(sobran))}")
         # Lo que pasa en el lugar.
         for clave, hay, sitios_ in (("puerta", ("abre", "cierra"), CON_PUERTA), ("tren", relato.TREN, CON_TREN), ("luces", ("apaga", "enciende"), CON_LAMPARA)):
@@ -309,6 +313,9 @@ def _conjunto(datos: dict, todas: list[dict], caps: int) -> list[str]:
     menos, mas = GIROS[version]
     if not menos <= len(giros) <= mas:
         errores.append(f"tiene {len(giros)} giro(s): la versión {version} lleva de {menos} a {mas}, escenas con `trato` «giro» y su `frase`, donde la historia cambia")
+    for a, b in zip(giros, giros[1:]):
+        if "capitulo" not in tratos[a:b]:
+            errores.append(f"escenas {a + 1} y {b + 1}: dos giros en el mismo capítulo se quitan fuerza: deja uno")
     if giros and giros[0] == 0:
         errores.append("escena 1: el giro no abre la historia: empieza por su escena más fuerte y déjalo para cuando cambie todo")
     if tratos[0] in ("paso", "recuerdo", "capitulo"):

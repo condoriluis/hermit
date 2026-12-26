@@ -8,6 +8,15 @@
 /* ---- El escenario: un plano por profundidad, cada uno con su movimiento ----- */
 .nr-mundo { position: absolute; inset: 0; overflow: hidden; }
 .nr-plano { position: absolute; left: 0; top: 0; width: 2800px; height: 2400px; transform-origin: 0 0; }
+.nr-mundo.vuelta { transform: scaleX(-1); }
+/* Lo que queda entre la cámara y la escena en una toma: una estantería, un marco, un hombro. */
+.nr-ante { position: absolute; inset: 0; opacity: 0; filter: blur(9px); }
+.nr-ante.hombro { filter: blur(7px) brightness(.5); }
+/* Otra luz en cada visita al mismo cuarto: la luna, la del pasillo, la de una persiana. */
+.nr-visita { position: absolute; inset: 0; mix-blend-mode: soft-light; }
+.nr-visita.v1 { background: linear-gradient(112deg, transparent 22%, rgba(214, 228, 255, .5) 30%, rgba(214, 228, 255, .34) 50%, transparent 58%); }
+.nr-visita.v2 { background: linear-gradient(270deg, color-mix(in srgb, var(--nr-luz) 80%, transparent) 0, color-mix(in srgb, var(--nr-acento) 30%, transparent) 38%, transparent 72%); }
+.nr-visita.v3 { background: linear-gradient(90deg, rgba(0, 0, 0, .35), transparent 34%, transparent 70%, rgba(0, 0, 0, .35)), repeating-linear-gradient(166deg, rgba(255, 240, 210, .42) 0 34px, transparent 46px 88px); }
 .nr-borde { position: absolute; left: 0; bottom: 0; width: 100%; aspect-ratio: 1080 / 430; transform-origin: 50% 100%; filter: blur(7px); }
 .nr-borde .nr-svg { width: 100%; height: auto; }
 .nr-svg { position: absolute; left: 0; top: 0; overflow: visible; display: block; }

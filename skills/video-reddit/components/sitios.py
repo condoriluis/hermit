@@ -228,6 +228,11 @@ def _puerta(s, a, x, w=330, h=760, color="mueble", abierta=0.0, clave="hoja"):
     s.puestos["puerta"] = (x, G + 6, 1 if x < CX else -1, "pie")
 
 
+def _derecho(s, d, x):
+    """Lo que se lee (una hora, un número), que en un lugar visto del otro lado no puede salir al revés."""
+    return grupo(d, mover=f"translate({n(2 * x)} 0) scale(-1 1)") if s.vuelta else d
+
+
 def _estante(s, a, x, y, w, filas=1, alto=150, que="libros"):
     p = s.p
     for f in range(filas):
@@ -537,7 +542,7 @@ def deposito(s):
                 x += s.azar.uniform(160, 205)
             a += [rect(x0, y, w, 22, p["madera"], 2), rect(x0, y + 22, w, 9, p["sombra"], op=.3)]
     _puerta(s, a, 2420, 320, 760, "acento2")
-    a += [circ(2420, 470, 84, p["mueble"]), circ(2420, 470, 70, p["papel"]), grupo(linea("M2420 470 V426", p["sombra"], 9), f"{s.id}-hora"), grupo(linea("M2420 470 V414", p["sombra"], 6), f"{s.id}-minuto")]
+    a += [circ(2420, 470, 84, p["mueble"]), circ(2420, 470, 70, p["papel"]), _derecho(s, grupo(linea("M2420 470 V426", p["sombra"], 9), f"{s.id}-hora") + grupo(linea("M2420 470 V414", p["sombra"], 6), f"{s.id}-minuto"), 2420)]
     _silla(s, m, 1010, 1, "oscuro")
     d = s.plano("delante", 1)
     _lampara(s, d, 1400, 480, p["acento2"], 460)
@@ -553,12 +558,22 @@ def deposito(s):
 def _vagon(s, x, w, y0, c):
     """Un vagón por fuera, con las ventanas encendidas."""
     p = s.p
-    d = rect(x, y0 - 420, w, 380, c, 30) + rect(x, y0 - 420, w, 46, mezcla(c, p["sombra"], .25), 24) + rect(x, y0 - 150, w, 26, p["acento"]) + rect(x + 10, y0 - 44, w - 20, 34, p["sombra"], 8)
+    d = rect(x, y0 - 640, w, 600, c, 30) + rect(x, y0 - 640, w, 50, mezcla(c, p["sombra"], .25), 24) + rect(x, y0 - 220, w, 30, p["acento"]) + rect(x + 10, y0 - 44, w - 20, 34, p["sombra"], 8)
     for k in range(int((w - 90) // 190)):
-        d += rect(x + 60 + k * 190, y0 - 344, 140, 150, p["luz"] if s.de_noche else p["cielo2"], 14) + rect(x + 60 + k * 190, y0 - 344, 140, 40, "#ffffff", 14, .18)
+        d += rect(x + 60 + k * 190, y0 - 530, 140, 210, p["luz"] if s.de_noche else p["cielo2"], 14) + rect(x + 60 + k * 190, y0 - 530, 140, 46, "#ffffff", 14, .18)
         if s.azar.random() < .45:
-            d += circ(x + 130 + k * 190, y0 - 250, 26, p["oscuro"]) + forma(f"M{x + 84 + k * 190} {y0 - 194} q46 -70 92 0Z", p["oscuro"])
+            d += circ(x + 130 + k * 190, y0 - 388, 30, p["oscuro"]) + forma(f"M{x + 78 + k * 190} {y0 - 320} q52 -86 104 0Z", p["oscuro"])
     return d + "".join(circ(x + q, y0 - 6, 30, mezcla(p["oscuro"], p["sombra"], .6)) for q in (90, 170, w - 170, w - 90))
+
+
+def _puerta_de_tren(s, x, y0):
+    """La puerta de un vagón: la luz de dentro, y dos hojas que se apartan al llegar."""
+    p = s.p
+    hoja = mezcla(p["acento2"], p["sombra"], .28)
+    d = rect(x - 16, y0 - 606, 232, 566, mezcla(p["oscuro"], p["sombra"], .4), 16) + rect(x, y0 - 590, 200, 545, p["luz"], 8) + rect(x + 24, y0 - 330, 8, 280, p["metal"], 4)
+    for k, q in enumerate(("a", "b")):
+        d += grupo(rect(x + 100 * k, y0 - 590, 100, 545, hoja, 6) + rect(x + 100 * k + 20, y0 - 540, 60, 220, p["luz"] if s.de_noche else p["cielo2"], 10), f"{s.id}-hoja{q}")
+    return d
 
 
 def estacion(s):
@@ -570,21 +585,23 @@ def estacion(s):
     _edificios(s, f, 1400, 420, p["lejos"], ventanas=.4)
     t = s.plano("tren", .9)
     t += [rect(-400, G - 210, W + 800, 200, mezcla(p["suelo"], p["sombra"], .5)), rect(-400, G - 130, W + 800, 10, p["metal"])]
-    s.tren = grupo("".join(_vagon(s, k * 1000, 980, G - 120, mezcla(p["acento2"], p["claro"], .12)) for k in range(3)), f"{s.id}-tren")
+    s.tren = grupo("".join(_vagon(s, k * 1000, 980, G - 120, mezcla(p["acento2"], p["claro"], .12)) for k in range(3)) + _puerta_de_tren(s, 1022, G - 120), f"{s.id}-tren")
     t += s.tren
     m = s.plano("medio", 1)
     m += [rect(-400, G - 70, W + 800, 30, p["acento"]), rect(-400, G - 42, W + 800, H, s.u("suelo"))] + [rect(x, G - 40, 4, 700, p["sombra"], op=.12) for x in range(-300, W + 300, 170)] + [rect(-400, G + 120, W + 800, 4, p["sombra"], op=.12)]
+    # La luz que sale por la puerta del vagón cuando se abre.
+    m += f'<g id="{s.id}-umbral" opacity="0">' + poli([(1010, G - 70), (1240, G - 70), (1420, G + 330), (830, G + 330)], p["luz"], .34) + "</g>"
     # El andén: columnas, marquesina, el reloj, el banco y el número de vía.
     o = mezcla(p["oscuro"], p["sombra"], .25)
     m += [rect(-400, 420, W + 800, 70, o), rect(-400, 486, W + 800, 14, p["acento2"])] + [poli([(x, 500), (x + 60, 500), (x + 30, 540)], p["acento2"]) for x in range(-380, W + 380, 62)]
     for x in (560, 1400, 2240):
         m += [rect(x - 24, 490, 48, G - 520, o), rect(x - 40, G - 70, 80, 44, o, 6), linea(f"M{x} 640 Q{x} 520 {x - 130} 500 M{x} 640 Q{x} 520 {x + 130} 500", o, 18),
               circ(x, 610, 240, s.u("luz"), 1 if s.de_noche else .1)]
-    m += [linea("M1700 490 V590", o, 10), circ(1700, 670, 88, o), circ(1700, 670, 74, p["papel"]), grupo(linea("M1700 670 V624", p["sombra"], 9), f"{s.id}-hora"), grupo(linea("M1700 670 V612", p["sombra"], 6), f"{s.id}-minuto")]
-    m += [linea("M1050 490 V570", o, 8), rect(950, 570, 200, 150, p["acento"], 12), linea("M1018 612 C1034 588 1084 588 1084 618 C1084 640 1058 645 1044 645 C1062 645 1090 652 1090 678 C1090 710 1030 710 1014 684", p["sombra"], 17)]
+    m += [linea("M1700 490 V590", o, 10), circ(1700, 670, 88, o), circ(1700, 670, 74, p["papel"]), _derecho(s, grupo(linea("M1700 670 V624", p["sombra"], 9), f"{s.id}-hora") + grupo(linea("M1700 670 V612", p["sombra"], 6), f"{s.id}-minuto"), 1700)]
+    m += [linea("M1050 490 V570", o, 8), rect(950, 570, 200, 150, p["acento"], 12), _derecho(s, linea("M1018 612 C1034 588 1084 588 1084 618 C1084 640 1058 645 1044 645 C1062 645 1090 652 1090 678 C1090 710 1030 710 1014 684", p["sombra"], 17), 1050)]
     m += [elip(1940, G + 20, 260, 16, p["sombra"], .3), rect(1700, G - 164, 480, 26, p["madera"], 6)] + [rect(1700, G - 330 + k * 52, 480, 34, p["madera"], 6) for k in range(3)] + [rect(x, G - 340, 16, 350, o, 4) for x in (1740, 2130)]
     s.anclas |= {"banco": (1930, G - 260), "reloj": (1700, 670), "via": (1050, 660), "tren": (1300, G - 330), "centro": (1300, G - 330), "anden": (1400, G - 60)}
-    s.puestos |= {"banco": (1840, G + 4, -1, "sentado"), "banco2": (2060, G + 4, -1, "sentado"), "centro": (1180, G + 40, 1, "pie"), "lado": (1540, G + 40, -1, "pie"), "via": (980, G + 30, 1, "espaldas"), "lejos": (700, G + 40, 1, "pie")}
+    s.puestos |= {"banco": (1840, G + 4, -1, "sentado"), "banco2": (2060, G + 4, -1, "sentado"), "centro": (1180, G + 40, 1, "pie"), "lado": (1540, G + 40, -1, "pie"), "via": (980, G + 30, 1, "espaldas"), "lejos": (700, G + 40, 1, "pie"), "vagon": (1125, G - 4, -1, "pie")}
     c = _primer_plano(s)
     c += rect(2760, -300, 150, H + 600, mezcla(p["oscuro"], p["sombra"], .7))
 
@@ -849,10 +866,16 @@ def borde(nombre: str, tono: str, luz: str) -> str:
         for x, an, b in ((-390, 420, 90), (70, 360, 20), (470, 460, 130), (970, 380, 50), (1370, 300, 100)):
             d += f'<rect x="{x + an / 2 - 70}" y="{80 + b}" width="140" height="80" rx="24" fill="none" stroke="{c}" stroke-width="24"/>' + rect(x, 130 + b, an, 480, c, 36) + rect(x + 30, 134 + b, an - 60, 8, filo, 4, .55)
     elif que == "planta":
-        d = rect(x0, 300, w, 400, c)
-        for k in range(16):
-            x, y, r = x0 + k * 126, 250 - 60 * abs(math.sin(k * 1.9)), 92 + 26 * math.sin(k * 2.7)
-            d += circ(x, y, r, c)
+        # Macetas con hojas anchas, cada una con su nervio: desenfocadas se siguen leyendo como una planta.
+        d = ""
+        for x, b in ((-250, 40), (210, 90), (850, 10), (1310, 70)):
+            for k in range(7):
+                a, largo = math.radians(-66 + k * 22), 250 - 26 * abs(k - 3) + 22 * math.sin(k * 2.1 + x)
+                px, py = x + largo * math.sin(a), 330 + b - largo * math.cos(a)
+                qx, qy = 46 * math.cos(a), 46 * math.sin(a)
+                mx, my = (x + px) / 2, (330 + b + py) / 2
+                d += forma(f"M{x} {330 + b} Q{n(mx - qx)} {n(my - qy)} {n(px)} {n(py)} Q{n(mx + qx)} {n(my + qy)} {x} {330 + b}Z", c) + linea(f"M{x} {330 + b} L{n(px)} {n(py)}", filo, 5, .3)
+            d += poli([(x - 130, 322 + b), (x + 130, 322 + b), (x + 104, 700), (x - 104, 700)], c) + rect(x - 142, 312 + b, 284, 52, c, 10) + rect(x - 134, 314 + b, 268, 8, filo, 4, .55)
     else:  # hierba
         d = rect(x0, 420, w, 300, c)
         for k in range(46):
@@ -861,12 +884,29 @@ def borde(nombre: str, tono: str, luz: str) -> str:
     return d
 
 
+def antes_de(nombre: str, tono: str, luz: str, w: int, h: int) -> str:
+    """Mirar desde detrás de algo: lo que enmarca el cuadro, a contraluz y sin foco. En el depósito, una estantería; en los demás, el marco de una puerta."""
+    p = paleta.de(tono, luz)
+    c, filo, v = mezcla(mezcla(p["mueble"], p["oscuro"], .5), p["sombra"], .55), mezcla(p["mueble"], p["luz"], .42), h > w
+    a = w * (.13 if v else .12)
+    d = rect(-80, -80, a + 80, h + 160, c) + rect(a - 9, -80, 9, h + 160, filo, op=.5) + rect(w - a * .7, -80, a + 80, h + 160, c)
+    if nombre != "deposito":
+        return d + rect(-80, -80, w + 160, 80 + h * .07, c)
+    d += rect(-80, h * .1, w + 160, h * .032, c) + rect(-80, h * .1 + h * .032 - 7, w + 160, 7, filo, op=.35)
+    piso = h * (.87 if v else .9)
+    d += rect(-80, piso, w + 160, h, c) + rect(-80, piso, w + 160, 8, filo, op=.5)
+    for x, an, al in ((a * .6, w * .2, h * .1), (w * .78, w * .26, h * (.2 if v else .3))):
+        d += f'<rect x="{x + an / 2 - 50:.0f}" y="{piso - al - 44:.0f}" width="100" height="70" rx="20" fill="none" stroke="{c}" stroke-width="20"/>' + rect(x, piso - al, an, al + 10, c, 26) + rect(x + 26, piso - al + 4, an - 52, 7, filo, 3, .5)
+    d += rect(w * .3, h * .1 - h * .07, w * .2, h * .075, c, 20) + rect(w * .62, h * .1 - h * .09, w * .13, h * .095, c, 8)
+    return d
+
+
 @lru_cache(maxsize=None)
-def _de(nombre: str, id: str, tono: str, luz: str, semilla: int):
+def _de(nombre: str, id: str, tono: str, luz: str, semilla: int, vuelta: bool = False):
     p = paleta.de(tono, luz)
     p["_lumbre"] = .5 if nombre in SIN_LAMPARA else 1  # cuánto calienta a su gente lo que alumbra allí
     s = _Set(id, p, semilla)
-    s.mesa, s.nombre = None, nombre
+    s.mesa, s.nombre, s.vuelta = None, nombre, vuelta
     SITIOS[nombre](s)
     for a in s.planos:
         if a.nombre == "pared":
@@ -875,9 +915,9 @@ def _de(nombre: str, id: str, tono: str, luz: str, semilla: int):
     return s
 
 
-def sitio(nombre: str, id: str, tono: str, luz: str, semilla: int = 0):
-    """Un lugar dibujado. `id` hace únicos sus degradados y lo que se mueve; `semilla`, lo que no cuenta nada."""
-    return _de(nombre, id, tono, luz, semilla)
+def sitio(nombre: str, id: str, tono: str, luz: str, semilla: int = 0, vuelta: bool = False):
+    """Un lugar dibujado. `vuelta`: se verá del otro lado, en espejo, y lo que se lee va al derecho. `id` hace únicos sus degradados y lo que se mueve; `semilla`, lo que no cuenta nada."""
+    return _de(nombre, id, tono, luz, semilla, vuelta)
 
 
 @lru_cache(maxsize=None)
