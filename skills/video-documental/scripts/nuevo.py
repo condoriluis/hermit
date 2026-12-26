@@ -35,6 +35,7 @@ SKILL = Path(__file__).resolve().parent.parent
 # Los demás scripts de la skill buscan video-base por HERMIT_SKILLS: que sea la de esta copia.
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
 sys.path.append(str(SKILL.parent / "video-base" / "scripts"))  # al final: prueba.py importa este
+sys.path.append(str(SKILL / "components"))
 from disco import guardar_json  # noqa: E402
 from espacio import enlazar_modulos  # noqa: E402
 from hermit import encoder_video, ffmpeg  # noqa: E402  el encoder de video de esta computadora (equipo.json)
@@ -96,7 +97,7 @@ def juntar(destino: Path, tomas: list[Path], vertical: bool) -> Path:
     return salida
 
 
-def transcribir(destino: Path) -> None:
+def transcribir(destino: Path, vertical: bool = False) -> None:
     """Las palabras de la toma con su tiempo y, a la vista, lo dicho frase por frase con su segundo: de ahí salen las
     `palabra` de momentos.json."""
     r = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(SKILL / "scripts" / "transcribir.py"), str(destino)],
@@ -131,6 +132,14 @@ def transcribir(destino: Path) -> None:
             "un clip en la mitad o más de los momentos de material", "`mega` en la frase estrella a cámara"]
     if dura > 25:
         pide += ["`grande` en dos palabras más", "una lista (`tarjetas`, `rafaga` o `muro`)", "un `negro`"]
+    from cuidado import LARGO, largo
+    from miradas import PARA
+    (destino / "work" / "miradas.txt").write_text("elige el aspecto\n", encoding="utf-8")  # hacer.py pide `aspecto` en los proyectos nuevos
+    for k, aviso in enumerate(largo(palabras, vertical)):
+        print(("\n⚠ " if not k else "") + aviso)
+    if dura >= LARGO:
+        pide.append("un `capitulo` en el momento en que empieza cada parte")
+    print("\n`aspecto`, el lugar donde pasa el video, según de qué trata: " + "; ".join(f"`{k}`, {v}" for k, v in PARA.items()) + ".")
     pide.append("y una `pagina` (con su `marca`) o un `post` de algo que se afirme")
     print(f"\nPara estos {dura:.0f} s, hacer.py exige: " + "; ".join(pide) + ".")
     print("Un nombre que salió mal escrito («Cloud» por «Claude») va en `palabra` como salió y, arriba, en `corrige` "
@@ -158,7 +167,7 @@ def main() -> None:
     crear(destino, vertical)
     if not vacio:
         grabacion(destino, tomas[0] if len(tomas) == 1 else juntar(destino, tomas, vertical), vertical)
-        transcribir(destino)
+        transcribir(destino, vertical)
         print(f"\nEl proyecto: {destino}\nSigue: buscar.py desde esa carpeta, y momentos.json en ella con hacer.py")
     else:
         print(f"listo: {destino}")

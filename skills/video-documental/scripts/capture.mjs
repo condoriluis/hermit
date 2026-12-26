@@ -89,6 +89,18 @@ const MARCA = `(q) => {
   return [];
 }`;
 
+// El texto que cae dentro de una caja de la página (x, y, ancho, alto).
+const LEE = `([x, y, w, h]) => {
+  const t = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), out = [];
+  while (t.nextNode()) {
+    const n = t.currentNode;
+    if (!n.nodeValue.trim() || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(n.parentElement.tagName)) continue;
+    const r = document.createRange(); r.selectNodeContents(n);
+    if ([...r.getClientRects()].some((b) => b.width > 1 && b.x + scrollX < x + w && b.x + scrollX + b.width > x && b.y + scrollY < y + h && b.y + scrollY + b.height > y)) out.push(n.nodeValue.trim());
+  }
+  return out.join(' ');
+}`;
+
 for (const j of jobs) {
   const w = j.w || 1280, h = j.h || 900, dsf = j.dsf || 2;
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dsf, mobile: !!j.mobile });
@@ -128,6 +140,10 @@ for (const j of jobs) {
   const data = shot.result?.data;
   if (!data) { console.log('FAIL', j.name); continue; }
   const buf = Buffer.from(data, 'base64'); writeFileSync(join(outDir, `${j.name}.png`), buf);
+  // Lo que se lee en la captura: con eso se comparan las cifras que se dicen (cuidado.py).
+  const caja = clip ? [clip.x, clip.y, clip.width, clip.height] : await evalJs('[scrollX, scrollY, innerWidth, innerHeight]');
+  const leido = await evalJs(`(${LEE})(${JSON.stringify(caja)})`);
+  if (typeof leido === 'string') guardar(join(outDir, `${j.name}.texto.json`), JSON.stringify(leido.slice(0, 20000)));
   if (j.marca) guardar(join(outDir, `${j.name}.marcas.json`), JSON.stringify(marcas));
   console.log('OK', j.name, buf.length, 'bytes', clip ? `${Math.round(clip.width)}x${Math.round(clip.height)}@${dsf}x` : `${w}x${h}@${dsf}x`);
 }

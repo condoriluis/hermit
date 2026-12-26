@@ -66,9 +66,15 @@ def main() -> None:
     cambiados.al_dia(v)  # lo que el usuario puso desde el Editor: si falta un archivo, para aquí
     comprobar_disco(v)  # barre los temporales de renders cortados y para si no cabe otro
     # Dos tercios de los núcleos dibujando: con la mitad (lo de Remotion) sobraba máquina; con todos, se pisan.
-    correr(["node", str(BASE / "render.cjs"), str(render), "--id=Documental", "--muted", "--crf=18", "--x264-preset=veryfast",
-            "--pixel-format=yuv420p", "--color-space=bt709", "--concurrency=66%",
-            f"--antes={SKILL / 'scripts' / 'cuadros_render.cjs'}", '--props={"cuadros":true}', *(["--scale=0.5"] if borrador else [])], v)
+    largo = datos["duracion"] / datos["fps"] >= 240
+    if largo and not borrador:
+        # Uno largo va por partes de un minuto: ni la memoria ni el disco crecen con lo que dura.
+        from partes import dibujar
+        dibujar(v, render, "Documental", cuadros=SKILL / "scripts" / "cuadros_render.cjs")
+    else:
+        correr(["node", str(BASE / "render.cjs"), str(render), "--id=Documental", "--muted", "--crf=18", "--x264-preset=veryfast",
+                "--pixel-format=yuv420p", "--color-space=bt709", "--concurrency=66%",
+                f"--antes={SKILL / 'scripts' / 'cuadros_render.cjs'}", '--props={"cuadros":true}', *(["--scale=0.5"] if borrador else [])], v)
     final = out / ("borrador.mp4" if borrador else "final.mp4")
     tmp = out / f"_{final.name}"
     master = out / "_master.wav"
