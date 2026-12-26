@@ -589,7 +589,7 @@ def hacer_compilacion(datos: dict, cortes: list[dict], nombres: list[str], fuent
     entradas: list = []
 
     def armar(aparte: Path, dentro: Path):
-        mesa, van = montaje.compilacion(taller, [montaje.encuadrado(montaje.vestido(datos, c), taller.ancho, taller.alto) for c in cortes], nombres, aparte, dentro, voces)
+        mesa, van = montaje.compilacion(taller, [montaje.encuadrado(montaje.vestido(datos, c), taller.medidas, taller.ancho, taller.alto) for c in cortes], nombres, aparte, dentro, voces)
         entradas.extend(van)
         return mesa
 
@@ -697,7 +697,7 @@ def main() -> None:
         trabajo.mkdir(exist_ok=True)
         if propio:
             taller = taller_de(datos, fuente, total_fuente, formato, k, slug, trabajo, caras)
-            suyo = montaje.encuadrado(montaje.vestido(datos, c), ancho, alto)
+            suyo = montaje.encuadrado(montaje.vestido(datos, c), medidas(fuente), ancho, alto)
             voces = {p: montaje.voz_de(PROYECTO, k + 1, slug, p, c.get(p)) for p in ("intro", "cierre")}
             limpio, doc, _ = montar(datos, final, carpeta, hecho_de, formato, trabajo,
                                     lambda aparte, dentro: montaje.clip(taller, suyo, k + 1, slug, aparte, dentro, voces))
@@ -706,7 +706,7 @@ def main() -> None:
             dejar_en_editor(carpeta, final, limpio, doc, {**hecho_de, "portada": puesta})
             hechos.append((final, hoja(final, revision / f"hoja-{k + 1:02d}-{slug}.png")))
             continue
-        base = corte_video(revision / "cortes", fuente, montaje.encuadrado(c, ancho, alto), k, ancho, alto)
+        base = corte_video(revision / "cortes", fuente, montaje.encuadrado(c, medidas(fuente), ancho, alto), k, ancho, alto)
 
         # La voz a -14 LUFS (masterizar.mjs da WAV): entra al mp4 antes de subtitular, que copia el audio.
         voz_wav = revision / "cortes" / f"corte-{k + 1:02d}-voz.wav"

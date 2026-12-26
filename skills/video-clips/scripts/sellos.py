@@ -52,7 +52,7 @@ def medir(texto: str, fuente: str, tam: float, plantilla: str = "titulo") -> flo
 
 def renglones(texto: str, fuente: str, tam: int, ancho: float, tope: int, plantilla: str = "titulo", junto: str = "") -> tuple[list[str], int]:
     """El texto en los menos renglones que se pueda, parejos y sin dejar un «de» o un «la» al final, y con qué letra cabe.
-    Se parte donde acaba una frase, y nunca por la mitad de `junto`, si se puede."""
+    Se parte donde acaba una frase, y nunca por la mitad de `junto`, si se puede: por eso la letra baja hasta un quinto."""
     ps = texto.split()
     junto = " ".join(junto.lower().split())
 
@@ -86,12 +86,22 @@ def renglones(texto: str, fuente: str, tam: int, ancho: float, tope: int, planti
         probar(0, n, [])
         return mejor
 
-    letra = tam
+    letra, mejor, desde = tam, None, 0
     while letra > 20:
+        if mejor and letra < desde * 0.8:
+            break
         for n in range(1, min(tope, len(ps)) + 1):
             if hallado := partir(n, letra):
-                return hallado[1], letra
+                desde = desde or letra
+                cuesta = feo(hallado[1]) + 4 * (1 - letra / desde)
+                if mejor is None or cuesta < mejor[0]:
+                    mejor = (cuesta, hallado[1], letra)
+                if mejor[0] <= 0:
+                    return mejor[1], mejor[2]
+                break
         letra -= 2
+    if mejor:
+        return mejor[1], mejor[2]
     return [" ".join(ps)], 20
 
 

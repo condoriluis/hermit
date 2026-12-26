@@ -32,6 +32,8 @@ GANCHO = 2.6
 CARA_Y = 0.38
 # Lo que mide una cara, en partes del cuadro, cuando nadie la midió: la caja que no se tapa.
 CARA = {"vertical": (0.22, 0.13), "horizontal": (0.09, 0.17)}
+# Media cara de alguien que también sale, en partes del ancho del video: lo que no puede quedar partido por el borde.
+MEDIA_CARA = 0.075
 PROPIAS = ("intro", "contexto", "cierre")
 
 
@@ -185,14 +187,42 @@ def toma_en(tomas: list[dict], t: float) -> dict:
     return next((x for x in reversed(van) if x["desde"] <= t + 0.6 / piezas.FPS), van[0])
 
 
-def encuadrado(c: dict, ancho: int, alto: int) -> dict:
-    """El corte con el `zoom` de sus tomas ya decidido. En horizontal caben todos en el cuadro: si hablan varios, la primera
-    toma los enseña y las demás se acercan a quien habla; si no, cortar de una a otra no cambiaría nada."""
+def _sin_cortar(t: dict, otras: list[float], sw: int, sh: int, ancho: int, alto: int) -> dict:
+    """La toma, más cerca si hace falta: nadie más queda con media cara en el borde. O sale entero, o no sale."""
+    z = float(t.get("zoom") or 1)
+    for k in range(25):
+        prueba = {**t, "zoom": round(z + 0.05 * k, 2)}
+        x, _, w, _ = ventana_toma(prueba, sw, sh, ancho, alto)
+        a, b = x / sw, (x + w) / sw
+        if prueba["zoom"] <= 2.1 and all(q + MEDIA_CARA <= a or q - MEDIA_CARA >= b or a <= q - MEDIA_CARA and q + MEDIA_CARA <= b for q in otras):
+            return prueba
+    return t
+
+
+def encuadrado(c: dict, medidas: tuple[int, int], ancho: int, alto: int) -> dict:
+    """El corte con el `zoom` de sus tomas y planos ya decidido. En horizontal caben todos en el cuadro: si hablan varios, la
+    primera toma los enseña y las demás se acercan a quien habla; si no, cortar de una a otra no cambiaría nada."""
     tomas = c.get("tomas") or []
-    if alto > ancho or len({round(float(t.get("x", 0.5)), 1) for t in tomas}) < 2:
+    planos = [t for pieza in ("intro", "cierre") for t in (c.get(pieza) or {}).get("planos") or []]
+    gente: list[float] = []
+    for t in [*tomas, *planos]:
+        if (x := float(t.get("x", 0.5))) and all(abs(x - q) > 0.1 for q in gente):
+            gente.append(x)
+    sw, sh = medidas
+    if len(gente) < 2 or not sw or not sh:
         return c
-    primera = min(tomas, key=lambda t: t["desde"])
-    return {**c, "tomas": [t if t is primera else {**t, "zoom": min(1.65, 1.45 * float(t.get("zoom") or 1))} for t in tomas]}
+
+    def cerca(t: dict) -> dict:
+        return _sin_cortar(t, [q for q in gente if abs(q - float(t.get("x", 0.5))) > 0.1], sw, sh, ancho, alto)
+
+    primera = min(tomas, key=lambda t: t["desde"]) if tomas else None
+    suyo = {**c}
+    if tomas:
+        suyo["tomas"] = [cerca(t if alto > ancho or t is primera else {**t, "zoom": 1.45 * float(t.get("zoom") or 1)}) for t in tomas]
+    for pieza in ("intro", "cierre"):
+        if (c.get(pieza) or {}).get("planos"):
+            suyo[pieza] = {**c[pieza], "planos": [cerca(t) for t in c[pieza]["planos"]]}
+    return suyo
 
 
 def ventana_toma(toma: dict, sw: int, sh: int, ancho: int, alto: int) -> tuple[int, int, int, int]:
@@ -608,6 +638,9 @@ def compilacion(taller: Taller, cortes: list[dict], nombres: list[str], carpeta:
         clave = pre if k else "compilacion"
         titulo = c.get("titulo") or c.get("gancho") or nombres[n - 1].replace("-", " ")
         ultimo = k == len(orden) - 1
+        if ultimo:
+            # Su comentario y el del final irían pegados: cierra la compilación.
+            c = {**c, "cierre": None}
         encimas.append(poner(taller, mesa, c, n, nombres[n - 1], clave, pre, {**voces.get(n, {}), "capitulo": k + 1}, suelto=False, capitulo=titulo,
                              sigue=None if ultimo else s["lleva"]))
         claves.append((f"{pre}-i1" if c.get("intro") else clave, titulo))

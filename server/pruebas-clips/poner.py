@@ -202,7 +202,7 @@ def cuadros(carpeta: Path) -> Path:
                 (f, d, "1-el-barco", (sub["inicio"] + sub["fin"]) / 2, "subtitulos"),
                 (f, d, "1-el-barco", fila(uno["imagenes"], "comentario")["desde"] + 1.8, "comentario")]
     d = dirs["horizontal"]
-    van.append(("horizontal", d, "compilacion", fila([x for x in doc(d, "compilacion")["textos"] if x["texto"].lower() == "el barco parado"], "capitulo")["desde"] - 0.75, "union"))
+    van.append(("horizontal", d, "compilacion", fila([x for x in doc(d, "compilacion")["textos"] if x["texto"].lower() == "el barco parado"], "capitulo")["desde"] + 0.5, "union"))
     for k, (f, d, clip, t, que) in enumerate(van):
         subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-ss", f"{t:.2f}", "-i", str(d / "out" / "redes" / f"{clip}.mp4"), "-frames:v", "1",
                         str(carpeta / "cuadros" / f"{f}-{que}.png")], check=True)
