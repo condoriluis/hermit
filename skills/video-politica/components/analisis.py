@@ -35,6 +35,7 @@ from declaracion import EM, caja, con_huecos, marca_de  # noqa: E402
 from hechos import numeros  # noqa: E402
 from mapa import Mapa  # noqa: E402
 from maqueta import LUGARES, UNIDADES, Taller, mezcla  # noqa: E402
+import medidas  # noqa: E402
 from medidas import cabe, mide  # noqa: E402
 from momentos import palabras_de  # noqa: E402
 import objetos  # noqa: E402
@@ -1407,14 +1408,8 @@ def en_public(proyecto: Path, archivo) -> str:
 
 def _proporcion(proyecto: Path | None):
     def de(src: str) -> float:
-        """Ancho entre alto de una imagen de public/; sin Pillow, o si no se puede leer, una hoja carta."""
-        try:
-            from PIL import Image
-
-            with Image.open(proyecto / "public" / src) as im:
-                return im.width / im.height
-        except (ImportError, OSError, TypeError):
-            return 0.77
+        """Ancho entre alto de una imagen de public/; si no se puede leer, una hoja carta."""
+        return (medidas.proporcion(proyecto / "public" / src) if proyecto else None) or 0.77
     return de
 
 

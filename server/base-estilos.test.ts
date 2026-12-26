@@ -282,6 +282,32 @@ test('medidas: con qué letra entra un texto en su hueco, y si no entra', () => 
 
 /* ---------- Tratamientos, aspecto y vecinos ---------- */
 
+test('medidas: la forma de una imagen se lee sin Pillow', { skip: sinFfmpeg && 'sin FFmpeg' }, () => {
+  const casa = carpeta({ 'public/rota.png': 'esto no es una imagen' })
+  const alta = join(casa, 'public', 'alta.png')
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=300x400', '-frames:v', '1', alta])
+  assert.equal(r.status, 0, String(r.stderr))
+  // Lo mismo con que Misterio y Crimen, Política y el top ponen cada foto en su marco.
+  const formas = (skill: string, que: string) =>
+    python(
+      `sys.modules["PIL"] = None
+sys.path.insert(0, sys.argv[1])
+casa = Path(sys.argv[2])
+${que}
+print(json.dumps([de("alta.png"), de("rota.png"), de("no-esta.png")]))`,
+      join(SKILLS, skill, 'components'),
+      casa
+    )
+  const suya = 'from functools import partial\nimport'
+  assert.deepEqual(formas('video-crimen', `${suya} expediente; de = partial(expediente.proporcion, casa)`), [
+    0.75,
+    4 / 3,
+    4 / 3
+  ])
+  assert.deepEqual(formas('video-top', `${suya} puestos; de = partial(puestos.proporcion, casa)`), [0.75, 4 / 3, 4 / 3])
+  assert.deepEqual(formas('video-politica', 'import analisis; de = analisis._proporcion(casa)'), [0.75, 0.77, 0.77])
+})
+
 test('variedad: pocos tratamientos distintos, o el mismo dos veces seguidas, no pasan', () => {
   const de = (lista: (string | null)[], minimo: number) =>
     python('import variedad\nprint(json.dumps(variedad.tratamientos(*json.loads(sys.argv[1]))))', [lista, minimo])
