@@ -1,6 +1,8 @@
 import { idioma } from './idioma.ts'
 import { textos } from './textos/index.ts'
-import type { Card, PistaMusica, ProveedorVoz, VozStudio } from './types.ts'
+import type { Card } from './tipos/cards.ts'
+import type { PistaMusica } from './tipos/estudio.ts'
+import type { ProveedorVoz, VozStudio } from './tipos/voz.ts'
 
 /**
  * Lo que comparten el servidor de la voz (`server/voz/`), su MCP y el compositor: la línea `Voz:` que lleva el primer

@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { elencoEscrito, lineaElenco } from './elencos.ts'
 import { IMAGEN_CHATGPT, IMAGEN_GEMINI, lineaClips, lineaImagenes, MODELOS_IMAGEN, OPCIONES_CLIPS } from './flow.ts'
 import type { Card, Produce } from './tipos/cards.ts'
-import { type EleccionMusica, lineaMusica, lineaVoz } from './voz.ts'
+import type { Encargo } from './tipos/sesiones.ts'
+import { lineaMusica, lineaVoz } from './voz.ts'
 
 /**
  * El encargo: lo que el usuario eligió en los selectores del compositor para un hilo. La página lo manda como datos, el
@@ -11,25 +12,7 @@ import { type EleccionMusica, lineaMusica, lineaVoz } from './voz.ts'
  * a decir. El idioma de la pieza va aparte, en `idioma` del hilo (`shared/idioma.ts`).
  */
 
-/** Todo es opcional: falta lo que no se eligió y lo que la card no ofrece. */
-export interface Encargo {
-  serie?: { nombre: string; archivo: string }
-  marca?: string
-  /** El id del elenco (`elencos` de la card principal). */
-  elenco?: string
-  /** `vertical`, `horizontal` o una proporción (`1:1`). Escrito en el mensaje, tal como se escribió (`cuadrada`). */
-  formato?: string
-  /** `30 s`, `2 min` o `65 a 90 s`. */
-  duracion?: string
-  /** `id`: el de `motorDe` (`Fola`, `fish:<id>`). Vacío: no se eligió ninguna; la manda el usuario o la hace el estilo. */
-  voz?: { id: string; nombre?: string }
-  musica?: EleccionMusica
-  /** `chatgpt`, `gemini` o un modelo de Flow (`MODELOS_IMAGEN`). */
-  imagenes?: string
-  /** Una de `OPCIONES_CLIPS`. */
-  clips?: string
-  subagentes?: { nombre: string; model: string; effort: string }[]
-}
+export type { Encargo }
 
 /** La duración «Para monetizar», como se guarda y como la lee la skill (`video-base/DURACION.md`). */
 // texto-fijo: lo lee el agente

@@ -1,7 +1,7 @@
 import type { ContextoEstudio } from '../contexto-estudio.ts'
-import type { Encargo } from '../encargo.ts'
 import type { Dicho } from '../errores.ts'
 import type { IdiomaPieza } from '../idioma.ts'
+import type { EleccionMusica } from '../voz.ts'
 
 /**
  * Cuándo lee el agente un mensaje que le llega a mitad del turno. Lo dice cada adaptador (`Adaptador`, server/agent.ts):
@@ -206,4 +206,27 @@ export interface FileDraft {
   path: string
   text: string
   at: number
+}
+
+/**
+ * Lo que el usuario eligió en los selectores del compositor (`shared/encargo.ts`). Todo es opcional: falta lo que no se
+ * eligió y lo que la card no ofrece.
+ */
+export interface Encargo {
+  serie?: { nombre: string; archivo: string }
+  marca?: string
+  /** El id del elenco (`elencos` de la card principal). */
+  elenco?: string
+  /** `vertical`, `horizontal` o una proporción (`1:1`). Escrito en el mensaje, tal como se escribió (`cuadrada`). */
+  formato?: string
+  /** `30 s`, `2 min` o `65 a 90 s`. */
+  duracion?: string
+  /** `id`: el de `motorDe` (`Fola`, `fish:<id>`). Vacío: no se eligió ninguna; la manda el usuario o la hace el estilo. */
+  voz?: { id: string; nombre?: string }
+  musica?: EleccionMusica
+  /** `chatgpt`, `gemini` o un modelo de Flow (`MODELOS_IMAGEN`). */
+  imagenes?: string
+  /** Una de `OPCIONES_CLIPS`. */
+  clips?: string
+  subagentes?: { nombre: string; model: string; effort: string }[]
 }
