@@ -60,6 +60,7 @@
       "foco": [0.32, 0.5],
       "cuida": [0.06, 0.42, 0.6, 0.23],
       "parte": "desarrollo",
+      "segundos": 3.8,
       "titulo": "Y afuera, las estrellas"
     },
     {

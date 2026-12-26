@@ -174,6 +174,28 @@ print(json.dumps(fuera))
   for (const t of tandas) assert.ok(!t.some((p, i) => i > 1 && p === t[i - 1] && p === t[i - 2]), t.join(' '))
 })
 
+test('temas: una escena larga de varias fotos corta a más cerca, y nunca a casi lo mismo', {
+  skip: sinPython
+}, async () => {
+  const cortes = await python<{ n: number; saltos: number[] }[]>(`
+from componer import Compositor
+foto = lambda i: {"src": f"{i}.jpg", "video": False, "ancho": 1600 if i % 2 else 1200, "alto": 1200 if i % 2 else 1600, "cuida": None, "foco": [.5, .45]}
+fuera = []
+for tema in ("viaje", "familia", "evento", "producto", "deporte"):
+    for vertical in (True, False):
+        for n in (2, 3, 4):
+            c = Compositor(tema, vertical, "a", .5).escena([foto(i) for i in range(n)], 5.5, "Juntas")
+            if not c.get("barrido"):
+                fuera.append({"n": sum(len(p["planos"]) - 1 for p in c["piezas"]), "saltos": [p["planos"][0]["a"][2] / p["planos"][1]["de"][2] for p in c["piezas"] if len(p["planos"]) > 1]})
+print(json.dumps(fuera))
+`)
+  assert.ok(cortes.length >= 24)
+  for (const c of cortes) {
+    assert.ok(c.n >= 1, JSON.stringify(c))
+    for (const s of c.saltos) assert.ok(s >= 1.19, JSON.stringify(c))
+  }
+})
+
 test('temas: cada uno tiene su letra, sus marcos, su paso y su manera de juntar las fotos', {
   skip: sinPython
 }, async () => {

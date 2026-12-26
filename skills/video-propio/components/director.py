@@ -496,7 +496,7 @@ def montar(plan: dict, h, borrador: bool = False) -> dict:
             pie = f["pie"] and escribe(f["pie"], p["caja"][2] * 0.86, temas.TAMANOS[tema]["pie"][0 if vertical else 1],
                                        temas.LETRAS[tema]["titulo" if p["forma"] == "foto" else "rotulo"], 1, 999, 0.7)
             if pie and p["forma"] == "foto" and lugar_del_pie(p, pie, vertical, f, c.get("bloque")):  # no cabe en su papel: va sobre la foto, en letra de rótulo
-                pie = escribe(f["pie"], p["caja"][2] * 0.8, 34 if vertical else 30, temas.LETRAS[tema]["rotulo"], 1, 999, 0.7)
+                pie = escribe(f["pie"], p["caja"][2] * 0.8, 38 if vertical else 36, temas.LETRAS[tema]["rotulo"], 1, 999, 0.7)
             if f["pie"] and not pie:
                 sys.exit(f"✗ plan.json:\n  escena {i + 1}: el pie «{f['pie']}» no entra bajo su foto: acórtalo")
             if pie:
