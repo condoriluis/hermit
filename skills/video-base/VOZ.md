@@ -19,7 +19,8 @@ Con la herramienta `generar_voz` del MCP `voz` (en Claude, `mcp__voz__generar_vo
 Si tu skill trae un script que la pide a Hermit por la misma vía (`/api/voz/generar`), como `voz.py --studio` del
 explicativo, usa solo el script: con los dos se pide dos veces. La herramienta lleva:
 
-- `voz`: la que trae la línea, tal cual (`Fola`, o `fish:…` / `elevenlabs:…` con su id).
+- `voz`: la que trae la línea, tal cual (`Fola`, o `fish:…` / `elevenlabs:…` con su id). Sin ella sale la que el usuario
+  eligió; otra no se genera, salvo que él te la haya pedido en el chat: entonces, con `pedidoEnElChat: true`.
 - `texto`: lo que se narra, tal como lo leería el usuario: el guion que le darías para grabar, sin títulos,
   encabezados, notas ni indicaciones. O `archivo`: la ruta absoluta de ese guion (un `.md` se narra sin títulos ni
   encabezados).
@@ -39,7 +40,8 @@ pídela otra vez una sola vez; si se repite, díselo al usuario.
 
 Una voz teatral puede reírse o actuar el texto aunque el guion no lo marque (una narración «bíblica» o de personaje
 suele soltar risas entre frases). Si el WAV trae risas, suspiros o gritos que no pediste, no es un fallo del montaje:
-regenérala con una voz de locución neutra del mismo motor (o de otro conectado) y díselo al usuario antes de seguir.
+regenérala con una voz de locución neutra del mismo motor (o de otro conectado) y díselo al usuario antes de seguir. Si
+la voz la eligió él, pregúntale antes de cambiarla.
 
 ## Si falla
 
@@ -50,7 +52,8 @@ regenérala con una voz de locución neutra del mismo motor (o de otro conectado
   más parecida de ese motor (`fish:…` / `elevenlabs:…`) y díselo; si el `Voz:` fijó motor y voz, pregunta antes de
   cambiar. Si no hay a dónde ir, dile el error tal cual y pídele su voz. Lo gratis de Fish Audio era hasta el 30 de
   noviembre de 2026.
-- **Una voz que no existe:** `voces` dice las que hay. Usa la más parecida del mismo motor y díselo.
+- **Una voz que no existe:** `voces` dice las que hay. Usa la más parecida del mismo motor y díselo; si la
+  eligió el usuario, propónsela y espera su sí.
 
 Nunca uses edge-tts ni una voz fuera de Hermit. Si el usuario fijó motor y voz, no cambies sin preguntarle; si solo
 dijo que valen los conectados (o el `Voz:` no fijó motor), otro motor de Hermit sí vale: `voces` lista Fish Audio y
