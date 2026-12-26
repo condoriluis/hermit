@@ -59,9 +59,9 @@ export function reparte(e: Escena, v: boolean): (Puesta & { nombre: string; pape
       const r = (q: number) => azar(i * 17.3 + q * 5.7 + nombre.length * 3.1);
       let [x, y, z, s, a] = [0, 0, 0, 1, 0];
       if (papel === "flota") {
-        const lejos = e.suelo === "estrecho" || e.suelo === "mar" ? 19 : e.suelo === "recuento" ? 40 : e.suelo === "isla" ? 24 : 27;
+        const lejos = e.suelo === "estrecho" && v ? 23 : e.suelo === "estrecho" || e.suelo === "mar" ? 19 : e.suelo === "recuento" ? 40 : e.suelo === "isla" ? 24 : 27;
         const q = i - (n - 1) / 2;
-        [x, y, s] = [e.suelo === "estrecho" ? (i % 2 ? 0.9 : -0.6) + Math.sin((lejos + i * 8) * 0.09) * 2.2 : (q * 6.4 + 1.5) * ancho * (lejos / 20), lejos + (e.suelo === "estrecho" ? i * 8 : (i % 2) * 5 + r(1) * 2), nombre === "tempano" ? 0.8 + r(2) : 0.92];
+        [x, y, s] = [e.suelo === "estrecho" ? (i % 2 ? 0.9 : -0.6) + Math.sin((lejos + i * 8) * 0.09) * 2.2 : (q * 6.4 + 1.5) * ancho * (lejos / 20), lejos + (e.suelo === "estrecho" ? i * 8 : (i % 2) * 5 + r(1) * 2), nombre === "tempano" ? 0.8 + r(2) : e.suelo === "estrecho" && v ? 0.76 : 0.92];
         // En un recuento, a un lado: en medio están la gente y su cifra.
         if (e.suelo === "recuento") x = v ? 6.7 + i * 4 : -10 - i * 6;
         a = e.suelo === "estrecho" ? Math.PI / 2 + 0.25 : e.suelo === "mar" ? 0.35 : Math.PI + 0.35 - r(3) * 0.4;
@@ -294,20 +294,35 @@ export class Escenario {
       // A lo lejos el suelo se vuelve cielo: sin eso, el horizonte es un corte.
       const [z1, z2] = [lejos * 0.75, tope((d - 34) / 110)];
       const alto = (ojo[2] * foco) / (d * d); // lo que mide en pantalla una unidad de fondo
+      // Los senos, cada ocho píxeles y a rectas entre medias: varían despacio, y por píxel eran lo más caro.
+      const tierra = (x_: number) => Math.sin(x_ * 0.9 + Y * 1.7) * Math.sin(x_ * 1.6 - Y * 0.6) * 0.055 + Math.sin(x_ * 0.31 + Y * 0.22) * 0.05;
+      const orilla = (x_: number) => agua(x_, Y) + 0.16 * Math.sin(f / 17 + x_ * 0.8);
+      const claro = (x_: number) => Math.sin(x_ * 0.7 + Y * 0.4 + f / 60);
+      let [a1, n1, k1] = [orilla(X), tierra(X), claro(X)];
+      let [a0, n0, k0] = [a1, n1, k1];
+      // Las rayas de la fila: a qué distancia unas de otras, y su sitio.
+      const go = 2 ** Math.ceil(Math.log2(9 / alto));
+      const gs = 2 ** Math.ceil(Math.log2(8 / alto));
+      const [ro, rs] = [Math.sqrt(go), Math.sqrt(gs)];
       for (let i = 0, o = j * W; i < W; i++, X += dX, o++) {
-        const a = agua(X, Y) + 0.16 * Math.sin(f / 17 + X * 0.8);
+        if ((i & 7) === 0) {
+          [a0, n0, k0] = [a1, n1, k1];
+          const Xs = X + dX * 8;
+          [a1, n1, k1] = [orilla(Xs), tierra(Xs), claro(Xs)];
+        }
+        const t8 = (i & 7) / 8;
+        const a = a0 + (a1 - a0) * t8;
         let [R, G, B] = [0, 0, 0];
         if (a > 0) {
-          const k = Math.min(1, Math.exp(-a * 0.42) * 0.85 + 0.12 + 0.1 * Math.sin(X * 0.7 + Y * 0.4 + f / 60));
+          const k = Math.min(1, Math.exp(-a * 0.42) * 0.85 + 0.12 + 0.1 * (k0 + (k1 - k0) * t8));
           R = m0[0] + (m1[0] - m0[0]) * k;
           G = m0[1] + (m1[1] - m0[1]) * k;
           B = m0[2] + (m1[2] - m0[2]) * k;
           // Olas: rayas tumbadas, a rachas.
-          const g = 2 ** Math.ceil(Math.log2(9 / alto));
-          const fr = Y / g + 0.22 * Math.sin(X * 1.3 / g + f / 24) + f / 190;
+          const fr = Y / go + 0.22 * Math.sin(X * 1.3 / go + f / 24) + f / 190;
           const nl = Math.floor(fr);
-          const m = (Math.abs(fr - nl - 0.5) * g) * alto;
-          const racha = tope(Math.sin(X * 0.6 / Math.sqrt(g) + nl * 2.1 + f / 70) * 1.2 + 0.35);
+          const m = (Math.abs(fr - nl - 0.5) * go) * alto;
+          const racha = m > 1.7 ? 0 : tope(Math.sin(X * 0.6 / ro + nl * 2.1 + f / 70) * 1.2 + 0.35);
           const z = tope(1.7 - m) * racha * (aspecto === "atlas" ? 0.42 : 0.2);
           const t = aspecto === "atlas" ? raya : luz;
           R += (t[0] - R) * z;
@@ -330,7 +345,7 @@ export class Escenario {
             G += (verde[1] - G) * z;
             B += (verde[2] - B) * z;
           }
-          const n = Math.sin(X * 0.9 + Y * 1.7) * Math.sin(X * 1.6 - Y * 0.6) * 0.055 + Math.sin(X * 0.31 + Y * 0.22) * 0.05;
+          const n = n0 + (n1 - n0) * t8;
           const moja = tope(1 + a / 0.7) * 0.24;
           let l = 1 + n - moja;
           if (e.suelo === "puerto") {
@@ -340,11 +355,10 @@ export class Escenario {
             l -= tope(1.3 - junta) * 0.26 * tope(alto / 9);
             l += 0.035 * Math.sin(Math.floor(lx + 0.5) * 12.9 + Math.floor(ly + 0.5) * 78.2);
           } else {
-            const g = 2 ** Math.ceil(Math.log2(8 / alto));
-            const fr = (Y + 0.12 * Math.sin(X * 2.1)) / g;
+            const fr = (Y + 0.12 * Math.sin(X * 2.1)) / gs;
             const nl = Math.floor(fr);
-            const m = Math.abs(fr - nl - 0.5) * g * alto;
-            l -= tope(1.2 - m) * tope(Math.sin(X * 2.3 / Math.sqrt(g) + nl * 5.1) * 1.5 - 0.55) * 0.32 * papel;
+            const m = Math.abs(fr - nl - 0.5) * gs * alto;
+            if (m < 1.2) l -= tope(1.2 - m) * tope(Math.sin(X * 2.3 / rs + nl * 5.1) * 1.5 - 0.55) * 0.32 * papel;
           }
           R *= l;
           G *= l;
