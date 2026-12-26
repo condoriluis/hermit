@@ -1,6 +1,6 @@
 ---
 name: video-documental
-description: Convierte una grabación tuya hablando a cámara en un video documental, horizontal (16:9, para YouTube) o vertical (9:16, para TikTok, Reels y Shorts), con el estilo EDITOR V1 ("editor v1", "ev1", "el documental", "found footage"). La voz manda un torrente de material REAL encontrado en internet para cada frase (las páginas, fotos, películas y posts de lo que se nombra, archivo de NASA, Wikimedia o dominio público), cada imagen recoloreada (teal, blanco y negro duro, ámbar, flashes en negativo) y animada con dispositivos medidos cuadro a cuadro en tres reels documentales; tú recortado con una palabra roja enorme detrás de la cabeza; un clic en cada cambio. La imagen cambia cada 0,6–1,5 s. Úsala cuando alguien da una grabación y pide este estilo, o un montaje documental rápido de una toma a cámara.
+description: Convierte una grabación tuya hablando a cámara en un video documental, horizontal (16:9, para YouTube) o vertical (9:16, para TikTok, Reels y Shorts), con el estilo EDITOR V1 ("editor v1", "ev1", "el documental", "found footage"). La voz manda un torrente de material REAL encontrado en internet para cada frase (las páginas, fotos, películas y posts de lo que se nombra, archivo de NASA, Wikimedia o dominio público), cada imagen recoloreada (teal, blanco y negro duro, ámbar, flashes en negativo) y animada con dispositivos medidos cuadro a cuadro en tres reels documentales; tú recortado con una palabra roja enorme detrás de la cabeza; un clic en cada cambio. La imagen cambia cada 0,6–1,5 s. Cuatro aspectos según el tema (pantalla, microfilm, proyector, mesa de luz) y, si es largo, capítulos. Úsala cuando alguien da una grabación y pide este estilo, o un montaje documental rápido de una toma a cámara.
 ---
 
 # Documental (EDITOR V1)
@@ -22,10 +22,15 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 - **Nada de gente al azar**: una persona sale solo si la frase habla de ella. Para «la gente», «nosotras», un abrazo:
   manos, espaldas, siluetas, el lugar. `buscar.py` marca con `[gente]` los clips de banco donde sale alguien de frente.
 - **Cada palabra en pantalla se dijo**: `grande` y `mega` son palabras de la grabación (`hacer.py` lo comprueba).
-- **Comprueba cada dato al buscarlo**: si la grabación dice una cifra, la página que la enseña es la real.
+- **Comprueba cada dato al buscarlo**: si la grabación dice una cifra, la página que la enseña es la real. `hacer.py` compara
+  cada cifra con la página que se ve mientras se dice y avisa con su segundo si no coincide. **Lo que dijo el usuario no se
+  cambia ni se corta**: busca la página que lo prueba o díselo.
+- **Lo de otros sin licencia, casi nada**: un clip `yt:…`, o una foto o un video de una web, sin su `licencia`: 3 s como mucho,
+  uno cada dos minutos (uno solo en un corto), nunca en los primeros 5 s y con tu voz comentándolo. `hacer.py` para si se pasa.
+  Con permiso, ponle `licencia` (y es verdad). Una `pagina` o un `post` es la prueba de lo que se dice y no cuenta.
 - **Sin emojis en pantalla**: un post lleno de emojis no se enseña; se teclea su frase (`maquina`).
 - **Los derechos se dicen al entregar**: `hacer.py` deja `FUENTES.md` y dice qué hay que revisar; repíteselo al usuario.
-- **No se publica nada.** La música, si la hay, la trae el usuario.
+- **No se publica nada.** Con `aspecto`, `hacer.py` compone la música a la medida del video; si el usuario trae una, va la suya.
 - El proyecto va en la carpeta de la línea `Carpeta: <nombre>` (sin ella, `doc-<tema>`). Con `Formato: vertical`,
   1080×1920 (`nuevo.py … --vertical`); sin ella o con `Formato: horizontal`, 1920×1080, para YouTube. Es el mismo
   estilo: el director acomoda los subtítulos, las tarjetas y la palabra roja a cada cuadro. Si piden el otro formato, es
@@ -37,6 +42,49 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
   antes de empezar.
 - **La línea `Serie:`** ([`SERIES.md`](../video-base/SERIES.md)) da el tema de lo que se va a grabar o, con la toma, lo que
   tiene que pasar en el montaje.
+
+## Dónde pasa el video: `aspecto`
+
+Todo video nuevo lleva `"aspecto"` arriba en `momentos.json`. No es un color: cambia el lugar, la letra, la rejilla, la
+luz, cómo se mueve la cámara, los efectos y la música. Se elige por el tema:
+
+| `aspecto`   | De qué trata                          | Qué es                                                                                     |
+| ----------- | ------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `pantalla`  | tecnología, empresas, lo de hoy       | el material a cuadro completo, a golpe de corte (el estilo de siempre)                     |
+| `microfilm` | historia, política, casos             | una tira de película en su lector, sepia: la tira corre hasta el siguiente cuadro          |
+| `proyector` | gente, cultura, memoria               | una sala a oscuras: la diapositiva cae en la pared, desenfocada, y la cámara se acerca     |
+| `luz`       | ciencia, naturaleza, salud            | una mesa de luz desde arriba: placas con su marco y su sombra, una regla y una lupa        |
+
+En los cuatro sales tú a cámara y recortado con la palabra roja detrás de la cabeza. `hacer.py` avisa si los últimos videos
+de la misma carpeta llevan el mismo; si el usuario lo pidió o es una serie, `"aspecto_fijo": true`. Un proyecto de antes, sin
+`aspecto`, se abre, se edita y sale igual que siempre: no se lo pongas.
+
+En `microfilm`, `proyector` y `luz`, además de todo lo de abajo:
+
+- El primer momento lleva `grande` o `mega`: el primer segundo ya dice de qué va.
+- **`"ve": "dibujo"`** con `dibujo`, cuando no hay archivo que enseñar. Una sola de estas:
+  `{"cuenta": 42, "de": "ruedas"}` · `{"trayecto": 312, "de": "metros", "desde": "la plaza", "hasta": "la loma"}` ·
+  `{"barras": [["2020", 100], ["2026", 67]], "de": "%"}` · `{"fechas": ["1952", "1953"], "marca": "1952"}` ·
+  `{"frase": "…", "autor": "…"}` · `{"mapa": [-68.1, -16.5], "lugar": "La Paz"}`. Una cantidad que no se dice en la
+  grabación lleva su `fuente`; sin ella, para.
+- **`mira`**: `{ "en": "<palabra>", "punto": [x, y], "escala": 1.6 }`: en esa palabra la cámara va a ese punto de la imagen (en
+  `luz`, con la lupa). Es lo que evita que una foto se quede quieta.
+- `grande` admite la cifra en números de lo que se dijo en palabras: «trescientos doce metros» → `"312 metros"`.
+- La palabra roja puede salir una vez cada doce segundos.
+
+## Solo hay grabación, sin archivo
+
+Se hace igual: `dibujo` con lo que se dice; `{ "toma": 12.5 }` en `material`, un trozo de la propia grabación desde ese segundo
+como una placa más del lugar; y la página de lo que se nombra. `"sin_paginas": "<por qué>"` si no se afirma nada de nadie.
+
+## Cuánto dura
+
+`nuevo.py` la mide al crear el proyecto. Fuera de 65 a 90 s dice cuánto sobra o falta y, si sobra, **qué frases podrían irse**,
+con su segundo. Díselo al usuario y que decida: nada se corta solo. Si quita algo, manda la toma nueva.
+
+Desde cuatro minutos es un **video largo**: va entero, con `"capitulo": "<título>"` en el momento en que empieza cada parte (tres o
+más). En un lugar, el título se ve al abrirla. Deja `capitulos.txt`, para la descripción de YouTube, y se renderiza por partes de un
+minuto: si se corta, sigue donde iba.
 
 ## Para que se vea como las referencias
 
@@ -70,6 +118,8 @@ Lo que decide si parece un documental o una presentación es lo que eliges, no e
 
 ```json
 {
+  "aspecto": "pantalla",
+  "titulo": "Lo que cuesta de verdad",
   "material": {
     "precios": { "pagina": "https://claude.com/pricing", "marca": "$20" },
     "salon":   { "clip": "archive:DesignForDreaming", "desde": 212 },
@@ -161,7 +211,8 @@ escribe `pistas_de_audio` del director con `pistas.py` de video-base; el render 
 `momentos.md`, `portada.png` y `out/final.mp4`.
 
 **Música**: si el usuario dio una canción, cópiala a `public/assets/music/` antes de `hacer.py`: va de cama bajo la voz,
-baja en el negro y se corta en los momentos con `remate`.
+baja en el negro y se corta en los momentos con `remate`. Sin canción y con `aspecto`, se compone una para lo que dura el
+video, que baja con la voz y tiene final; `"musica": false` la quita.
 
 **En el Editor** el video se abre por partes: la voz y la cama en dos pistas, cada efecto, las líneas de subtítulos
 con sus palabras y sus tiempos, y las capas con nombre (las palabras grandes como textos; las fotos, los clips, las

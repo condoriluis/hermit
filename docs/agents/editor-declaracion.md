@@ -113,7 +113,7 @@ en la tabla de abajo, tampoco.
   `ajustesDeGanancia` (`shared/recortes.ts`) la vuelve el `fadeIn`, el `fadeOut` y el `ducking` de la pista (15.N), los
   que menos se apartan de ella en dB, y la música se edita como cualquier otra.
   - video-documental declara la voz (la grabación) y la cama (la de `bed-mix.py`, ya con su nivel y sus cortes, sin
-    `ganancia`) en dos pistas.
+    `ganancia`) en dos pistas. Con `aspecto` y sin canción del usuario, la cama es la que compone `banda.py`.
   - El ducking del estilo sigue cada palabra y el del Editor es uno mientras suena la pista de voz: queda en su mediana,
     con el tope del Editor (0,95, −26 dB). Medido con voces inventadas: a −14 LUFS, el estilo baja la música unos 28 dB
     (de 24 a 31) y el Editor 26; a −20 LUFS, 23 y 23; a −26 LUFS, 17 y 17. Es igual en todos los estilos que la declaran
@@ -349,7 +349,10 @@ Lo propio de cada estilo:
   lleva su `look` y la plantilla se lo da al archivo del usuario al dibujarlo (`tratamiento.ts`: filtros SVG con las
   cuentas de `ev1_treat.py` y `ev1_clip.py`, y la viñeta como máscara). No se copian el grano de `archive`, la trama de
   puntos ni `recolor`. Las capas que dibujan la entrada llevan `entrada` con su hueco: el mosaico enseña la foto nueva; el
-  glitch, y el mosaico de un clip por otro clip, se quitan, y se entra en corte seco.
+  glitch, y el mosaico de un clip por otro clip, se quitan, y se entra en corte seco. Con un lugar (`aspecto`:
+  `microfilm`, `proyector`, `luz`) cada foto, clip y dibujo es una capa de material que se mueve con la cámara, la palabra grande y
+  la roja son textos, y el sitio (la tira, la sala, la mesa) son adornos. La foto o el clip de una placa se cambia igual, con su
+  `look`; los dibujos no.
 - **«Video con tu material»:** todas las fotos y los videos, también los del collage. Sus capas son componentes de React:
   `montaje.json` lleva `material` (una fila por sitio) y `huecos`, y `conMaterial` lee esas filas como si fueran clips. El
   hueco sale del archivo del usuario, no de su copia en `public/media/`. No tiene palabras que anclen: el momento es el

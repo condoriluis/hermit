@@ -493,11 +493,11 @@
   },
   {
     "id": "video-documental",
-    "title": "Documental",
-    "description": "Tu grabación hablando a cámara, convertida en un documental para YouTube, TikTok o Reels: cada frase con material real encontrado en internet, recoloreado y animado a golpe de corte, tú recortado delante de un mundo que cambia y un clic en cada imagen.",
+    "title": "Documental contigo a cámara",
+    "description": "Sales tú: tu grabación hablando a cámara, convertida en un documental para YouTube, TikTok o Reels. Cada frase con su prueba, en uno de cuatro lugares según el tema (pantalla, microfilm, sala de proyección o mesa de luz), y tú recortado con la palabra clave en rojo detrás de la cabeza.",
     "en": {
-      "title": "Documentary",
-      "description": "Your recording talking to the camera, turned into a documentary for YouTube, TikTok, or Reels: every line with real footage found online, recolored and animated to the beat of the cuts, you cut out in front of a changing world, and a click on every image.",
+      "title": "Documentary with you on camera",
+      "description": "You are in it: your recording talking to the camera, turned into a documentary for YouTube, TikTok, or Reels. Every line with its evidence, in one of four places chosen by topic (screen, microfilm, projection room, or light table), and you cut out with the key word in red behind your head.",
       "etapas": {
         "Tu grabación": {
           "nombre": "Your recording",
