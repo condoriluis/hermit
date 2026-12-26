@@ -16,7 +16,7 @@ import {
 import type { Canal, CanalYT, Investigacion, RedVertical, TerminoYT, VideoYT } from '../../shared/types.ts'
 import { cuentaInstagram, LimiteMeta, NoEsProfesional, usoMeta } from './instagram.ts'
 import { buscarInstagram, ControlInstagram, hayInstagram, SinSesionInstagram } from './instagram-web.ts'
-import type { Ctx } from './contexto.ts'
+import { type Ctx, porFechar } from './contexto.ts'
 import { dormir } from './navegador-investigacion.ts'
 import { mediana, medir, mil } from './resumen.ts'
 import { buscarShorts, cuentaShorts, type DatosShort, datosDeShorts, leerShort } from './shorts.ts'
@@ -121,6 +121,10 @@ export async function investigarVertical(
   // yt-dlp no da los seguidores de una cuenta; la búsqueda, sí.
   const seguidores = new Map<string, number>()
   let hecho = 0
+  const { ligera } = ctx
+  const porTermino = (termino: string, normal = POR_TERMINO) => ligera?.cuentas(termino) ?? normal
+  // Al comparar nichos, el tope ya lo ponen sus frases: con el de siempre, los últimos se quedarían sin medir.
+  const maxCuentas = ligera ? Number.POSITIVE_INFINITY : MAX_CUENTAS
 
   /**
    * Guarda un video sin perder lo que ya se sabía de él. Si sale en otra búsqueda, se suma a sus orígenes. Su idioma no
@@ -257,6 +261,8 @@ export async function investigarVertical(
     if (red === 'instagram' && !ctx.meta) sinMeta++
     else apilar({ red, usuario: red === 'youtube' ? r : usuario, de: r })
   }
+  /** Una cuenta sin leer. Al comparar nichos, también la que ya leyó otro: cuenta para los dos, sin leerla otra vez. */
+  const porVer = (id: string) => !vistos.has(id) || (!!ligera && inv.canales.some((c) => c.id === id))
   const leidas: Record<RedVertical, number> = { tiktok: 0, instagram: 0, youtube: 0 }
   const todos = [
     ...canal.semillas.map((termino) => ({ termino, vecino: false })),
@@ -267,13 +273,20 @@ export async function investigarVertical(
   // búsqueda.
   let instagram = ctx.meta ? undefined : false
   const buscadas = new Map(inv.terminos.map((t) => [clave(t.termino, t.red), t]))
-  const busquedas = todos.flatMap((p) => (['tiktok', 'instagram', 'youtube'] as const).map((red) => ({ ...p, red })))
+  // Al comparar nichos, primero todos en Shorts, que no pide cuenta y es lo más rápido; luego, si están conectadas, las
+  // otras dos con la primera frase de cada uno.
+  const primeras = new Set(ligera?.grupos.map((g) => g[0]))
+  const busquedas = ligera
+    ? (ligera.otrasRedes ? (['youtube', 'tiktok', 'instagram'] as const) : (['youtube'] as const)).flatMap((red) =>
+        todos.filter((p) => red === 'youtube' || primeras.has(p.termino)).map((p) => ({ ...p, red }))
+      )
+    : todos.flatMap((p) => (['tiktok', 'instagram', 'youtube'] as const).map((red) => ({ ...p, red })))
   const repetidas = new Set(busquedas.map((b) => clave(b.termino, b.red)).filter((k) => reciente(buscadas.get(k))))
   const pendientes = busquedas.filter(
     (b) => !repetidas.has(clave(b.termino, b.red)) && (b.red !== 'instagram' || instagram !== false)
   )
   for (const c of inv.canales) if (repetidas.has(clave(c.de, c.red))) vistos.add(c.id)
-  const total = () => hecho + porLeer.length + pendientes.length * (1 + POR_TERMINO) + 1
+  const total = () => hecho + porLeer.length + pendientes.reduce((n, p) => n + 1 + porTermino(p.termino), 0) + 1
   /** Los Reels de cada búsqueda de Instagram de esta vuelta, para sacar su mediana cuando tengan vistas. */
   const delBuscador = new Map<string, string[]>()
   /** La mediana de una búsqueda de Instagram: la de las vistas de sus Reels que ya las tienen, por su cuenta. */
@@ -444,7 +457,7 @@ export async function investigarVertical(
   const frases = new Set(pendientes.map((b) => b.termino)).size
   const cuantos = `${frases} ${frases === 1 ? 'término' : 'términos'}${porLeer.length ? `, ${porLeer.length} ${porLeer.length === 1 ? 'cuenta conocida' : 'cuentas conocidas'}` : ''}`
   ctx.paso('info', solo ? `Investigo lo que falta de tu perfil: ${cuantos}.` : `Empiezo: ${cuantos}.`)
-  if (!ctx.meta)
+  if (!ctx.meta && (!ligera || ligera.otrasRedes))
     ctx.paso(
       'info',
       'Sin el token de Meta, Instagram no se investiga: ⚙ Opciones → Llaves de API.',
@@ -540,13 +553,13 @@ export async function investigarVertical(
       enIngles && porLikes.some((h) => h.video.idioma === 'en')
         ? porLikes.filter((h) => h.video.idioma === 'en')
         : porLikes
-    const autores = [...new Set(delIdioma.map((h) => h.video.canalId))].filter((u) => !vistos.has(idDe('instagram', u)))
+    const autores = [...new Set(delIdioma.map((h) => h.video.canalId))].filter((u) => porVer(idDe('instagram', u)))
     let medidas = 0
     let intentos = 0
     let noSon = 0
     let cortado = false
     for (const usuario of autores) {
-      if (medidas >= POR_TERMINO_INSTAGRAM || intentos >= INTENTOS_INSTAGRAM) break
+      if (medidas >= porTermino(termino, POR_TERMINO_INSTAGRAM) || intentos >= INTENTOS_INSTAGRAM) break
       const id = idDe('instagram', usuario)
       vistos.add(id)
       const antes = inv.canales.find((c) => c.id === id)
@@ -618,7 +631,7 @@ export async function investigarVertical(
     await completarPorApi(hallados)
     let cortado = false
     const porVistas = [...hallados].sort((a, b) => b.video.vistas - a.video.vistas)
-    for (const h of porVistas.slice(0, POR_TERMINO)) {
+    for (const h of porVistas.slice(0, porTermino(termino))) {
       const sabido = videos.get(h.video.id)
       if (!h.video.canalId && sabido?.canalId)
         Object.assign(h.video, { canalId: sabido.canalId, canal: sabido.canal || h.video.canal })
@@ -664,8 +677,8 @@ export async function investigarVertical(
       enIngles && porVistas.some((h) => h.video.idioma === 'en')
         ? porVistas.filter((h) => h.video.idioma === 'en')
         : porVistas
-    const autores = [...new Set(delIdioma.map((h) => h.video.canalId))].filter((id) => id && !vistos.has(id))
-    for (const id of autores.slice(0, POR_TERMINO)) {
+    const autores = [...new Set(delIdioma.map((h) => h.video.canalId))].filter((id) => id && porVer(id))
+    for (const id of autores.slice(0, porTermino(termino))) {
       vistos.add(id)
       const antes = inv.canales.find((c) => c.id === id)
       if (antes && ahora - antes.visto < RECIENTE) {
@@ -674,7 +687,7 @@ export async function investigarVertical(
         ctx.paso('info', `${antes.nombre} en YouTube: ya lo leí hace poco, no lo repito.`)
         continue
       }
-      if (leidas.youtube >= MAX_CUENTAS) {
+      if (leidas.youtube >= maxCuentas) {
         cortado = true
         break
       }
@@ -714,11 +727,12 @@ export async function investigarVertical(
       hallados = await navegar(() => buscarTikTok(ctx.app, termino, ctx.signal))
     } catch (e) {
       if (e instanceof Detenido || ctx.signal.aborted) throw new Detenido('Detenida')
-      // Con el captcha sin resolver se para y se dice: lo que falta espera a una persona.
-      if (e instanceof Captcha) throw e
+      // Con el captcha sin resolver se para y se dice: lo que falta espera a una persona. Al comparar nichos, YouTube
+      // basta: se sigue sin TikTok.
+      if (e instanceof Captcha && !ligera) throw e
       fallo = e as Error
       // Sin sesión no se busca más en TikTok, y sigue lo demás.
-      if (e instanceof SinSesionTikTok) {
+      if (e instanceof SinSesionTikTok || e instanceof Captcha) {
         sinTikTok(e.message, 'Lo que queda se busca sin TikTok. Al entrar, la próxima vuelta busca ahí lo que falta.')
         continue
       }
@@ -770,9 +784,9 @@ export async function investigarVertical(
       enIngles && porVistas.some((h) => h.video.idioma === 'en')
         ? porVistas.filter((h) => h.video.idioma === 'en')
         : porVistas
-    const autores = [...new Map(delIdioma.map((h) => [h.video.canalId, h])).keys()].filter((id) => !vistos.has(id))
+    const autores = [...new Map(delIdioma.map((h) => [h.video.canalId, h])).keys()].filter(porVer)
     let cortado = false
-    for (const id of autores.slice(0, POR_TERMINO)) {
+    for (const id of autores.slice(0, porTermino(termino))) {
       vistos.add(id)
       const antes = inv.canales.find((c) => c.id === id)
       if (antes && ahora - antes.visto < RECIENTE) {
@@ -785,7 +799,7 @@ export async function investigarVertical(
         ctx.paso('info', `@${antes.usuario ?? id}: ya la leí hace poco, no la repito.`)
         continue
       }
-      if (leidas.tiktok >= MAX_CUENTAS) {
+      if (leidas.tiktok >= maxCuentas) {
         cortado = true
         break
       }
@@ -803,7 +817,7 @@ export async function investigarVertical(
   // El Instagram de las cuentas de TikTok con outliers, con el mismo usuario y el mismo origen: así se ve si lo que
   // funcionó en una red funcionó también en la otra.
   const propias = () => new Set(inv.canales.filter((c) => c.propio).map((c) => c.id))
-  if (ctx.meta && !metaAgotada) {
+  if (ctx.meta && !metaAgotada && !ligera) {
     const mejorX = new Map<string, number>()
     for (const v of videos.values())
       if (v.red === 'tiktok' && esOutlier(v)) mejorX.set(v.canalId, Math.max(mejorX.get(v.canalId) ?? 0, v.x!))
@@ -852,6 +866,7 @@ export async function investigarVertical(
     .filter(
       (v) =>
         tiktok &&
+        !ligera &&
         v.red === 'tiktok' &&
         esOutlier(v) &&
         !tuyas.has(v.canalId) &&
@@ -893,10 +908,11 @@ export async function investigarVertical(
 
   // La fecha y los comentarios de los mejores Shorts que la API no dio: ¿son recientes? ¿son orgánicos?
   const delPerfil = (v: VideoYT) => v.de.some((d) => actuales.has(d))
-  const sinFecha = [...videos.values()]
-    .filter((v) => v.red === 'youtube' && esOutlier(v) && v.leido === undefined && delPerfil(v))
-    .sort((a, b) => (b.x ?? 0) - (a.x ?? 0))
-    .slice(0, FECHAS_SIN_LLAVE)
+  const sinFecha = porFechar(
+    [...videos.values()].filter((v) => v.red === 'youtube' && esOutlier(v) && delPerfil(v)),
+    FECHAS_SIN_LLAVE,
+    ligera
+  )
   let fechas = 0
   for (const [i, v] of sinFecha.entries()) {
     ctx.avance(hecho, hecho + sinFecha.length - i, `Fechas de los mejores Shorts · ${i + 1} de ${sinFecha.length}`)
@@ -945,6 +961,10 @@ export async function investigarVertical(
   // Lo medido ya está: si detienes lo que sigue, que es largo, la investigación queda hecha.
   inv.hecha = Date.now()
   guardar()
+  if (ligera) {
+    ctx.avance(hecho, hecho, 'Lista')
+    return inv
+  }
 
   // Lo que se dice en todos los videos de tu perfil de hoy (con `solo`, en los de esos orígenes), y luego todos
   // agrupados por tema.

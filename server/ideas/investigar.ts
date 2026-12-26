@@ -11,7 +11,7 @@ import {
   veces
 } from '../../shared/ideas.ts'
 import type { Canal, CanalYT, Investigacion, TerminoYT, VideoYT } from '../../shared/types.ts'
-import type { Ctx } from './contexto.ts'
+import { type Ctx, porFechar } from './contexto.ts'
 import { dormir } from './navegador-investigacion.ts'
 import { mediana, medir, mil } from './resumen.ts'
 import { transcribirVideos } from './transcribir.ts'
@@ -73,6 +73,10 @@ export async function investigar(
   /** Los videos que salieron en una búsqueda: se transcriben después de los outliers. */
   const buscados = new Set(inv.terminos.flatMap((t) => t.ids))
   let hecho = 0
+  const { ligera } = ctx
+  const porTermino = (termino: string) => ligera?.cuentas(termino) ?? POR_TERMINO
+  // Al comparar nichos, el tope ya lo ponen sus frases: con el de siempre, los últimos se quedarían sin medir.
+  const maxCanales = ligera ? Number.POSITIVE_INFINITY : MAX_CANALES
 
   // Lo que una vuelta de antes guardó mal leído (`malLeidas`) se lee otra vez aunque sea reciente. Lo guardado se
   // cambia solo cuando YouTube contesta: sin conexión, queda como estaba, y la página avisa.
@@ -167,7 +171,7 @@ export async function investigar(
   const pendientes = todos.filter((p) => !repetidas.has(p.termino))
   for (const c of inv.canales) if (repetidas.has(c.de)) vistos.add(c.id)
   // Cada término cuenta por él y por los canales que suele traer.
-  const total = () => hecho + porLeer.length + pendientes.length * (1 + POR_TERMINO) + 1
+  const total = () => hecho + porLeer.length + pendientes.reduce((n, p) => n + 1 + porTermino(p.termino), 0) + 1
 
   /** Devuelve si lo pudo leer. */
   async function leerCanal(c: PorLeer) {
@@ -314,10 +318,11 @@ export async function investigar(
     )
 
     const canales = [...new Map(porVistas.map((e) => [e.channel_id as string, e])).values()].filter(
-      (e) => e.channel_id && !vistos.has(e.channel_id)
+      // Un canal que salió en dos nichos cuenta para los dos: abajo no se relee, solo se apunta.
+      (e) => e.channel_id && (!vistos.has(e.channel_id) || (!!ligera && inv.canales.some((c) => c.id === e.channel_id)))
     )
     let cortado = false
-    for (const e of canales.slice(0, POR_TERMINO)) {
+    for (const e of canales.slice(0, porTermino(termino))) {
       vistos.add(e.channel_id)
       const antes = inv.canales.find((c) => c.id === e.channel_id)
       if (antes && ahora - antes.visto < RECIENTE) {
@@ -329,7 +334,7 @@ export async function investigar(
         ctx.paso('info', `${antes.nombre}: ya lo leí hace poco, no lo repito.`)
         continue
       }
-      if (leidos >= MAX_CANALES) {
+      if (leidos >= maxCanales) {
         cortado = true
         break
       }
@@ -408,7 +413,13 @@ export async function investigar(
     }
     hecho++
   }
-  const sinFecha = porApi ? [] : candidatos.slice(0, FECHAS_SIN_LLAVE)
+  const sinFecha = porApi
+    ? []
+    : porFechar(
+        [...videos.values()].filter((v) => esOutlier(v) && v.de.some((d) => actuales.has(d))),
+        FECHAS_SIN_LLAVE,
+        ligera
+      )
   for (const [i, v] of sinFecha.entries()) {
     ctx.avance(hecho, hecho + sinFecha.length - i, `Fechas de los mejores outliers · ${i + 1} de ${sinFecha.length}`)
     try {
@@ -436,6 +447,10 @@ export async function investigar(
   // Lo medido ya está: si detienes lo que sigue, que es largo, la investigación queda hecha.
   inv.hecha = Date.now()
   guardar()
+  if (ligera) {
+    ctx.avance(hecho, hecho, 'Lista')
+    return inv
+  }
 
   // Lo que se dice en los videos largos de tu perfil de hoy, los medidos y los de las búsquedas (los cortos de un canal se
   // guardan sin medir, y no se transcriben); con `solo`, los de esos orígenes. Luego, todos agrupados por tema.
