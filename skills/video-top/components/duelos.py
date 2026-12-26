@@ -280,9 +280,10 @@ def _por_detras(o, extra: dict, par, chico, grande, corren, sella) -> None:
     _, i1, alto1 = partes[primero["puesto"]]
     o.a_(f"#{i1}", f"y:{alto1 * 0.5:.0f},opacity:0", "y:0,opacity:1", o.entra * 0.5, 0.5)
     aleja = o.entra + max(0.0, corren[1] - 0.35)
-    o.a_(f"#{cam}", f'scale:{lejos:.3f},svgOrigin:"{x0} {piso}"', "scale:1,immediateRender:false", aleja, 1.1, "steps(10)" if o.nombre_mundo == "arcade" else "power3.inOut")
-    if o.v and corren[1] > corren[0] + 1.6:
-        # Antes, de cerca sobre sus pilares, y se abre hasta verlo de orilla a orilla.
+    # En vertical, si hay tiempo, empieza de cerca sobre sus pilares y se abre hasta verlo de orilla a orilla.
+    pilares = o.v and corren[1] > corren[0] + 1.6
+    o.a_(f"#{cam}", f'scale:{lejos:.3f},svgOrigin:"{x0} {piso}"', "scale:1" + (",immediateRender:false" if pilares else ""), aleja, 1.1, "steps(10)" if o.nombre_mundo == "arcade" else "power3.inOut")
+    if pilares:
         o.c.at(f'tl.fromTo("#{cam}",{{scale:{lejos * 1.9:.3f},svgOrigin:"{x0} {piso}"}},{{scale:{lejos:.3f},duration:{corren[0] + 1.1 - 0.2:.4f},ease:"{"steps(12)" if o.nombre_mundo == "arcade" else "power2.inOut"}"}},{fr(o.t0 + o.entra + 0.2):.4f});')
     o.suena(corren[1] - 0.1, "riser_1", 0.12)
     o.traza(ic, corren[1] + 1.35, 0.35)

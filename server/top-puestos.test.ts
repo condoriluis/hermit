@@ -838,28 +838,41 @@ print(json.dumps({"van": van, "dura": len(x) / ritmo, "salto": salto, "callado":
   }
 })
 
-test('top: dos movimientos de una misma cosa no se pisan', () => {
-  // Con dos a la vez, el video entero pierde el dibujo aunque un cuadro suelto salga bien.
+test('top: dos movimientos de una misma cosa no se pisan, y cada uno sale de donde quedó el anterior', () => {
+  // Con dos a la vez, el video entero pierde el dibujo aunque un cuadro suelto salga bien; si no casan, da un salto.
+  const valores = (texto: string) =>
+    new Map(
+      [...texto.matchAll(/\b(scale|scaleX|scaleY|x|y|rotation|opacity):(-?[\d.]+)/g)].map((m) => [m[1], Number(m[2])])
+    )
   for (const cual of ['corta', 'larga'] as const)
     conTop(cual, (dir) => {
       for (const formato of ['vertical', 'horizontal'] as const) {
-        const hasta = new Map<string, number>()
-        const van = [...armada(dir, formato).doc.js.matchAll(/^tl\.fromTo\("([^"]+)",(.*),([\d.]+)\);$/gm)]
-          .flatMap(([, quien, que, t]) =>
-            [...new Set([...que.matchAll(/\b(scale|scaleX|scaleY|x|y|rotation):/g)].map((m) => m[1]))].map((cual) => ({
-              quien: `${quien} (${cual})`,
-              t: Number(t),
-              dura: Number(/duration:([\d.]+)/.exec(que)?.[1])
-            }))
-          )
-          .sort((a, b) => a.t - b.t)
+        const antes = new Map<string, { fin: number; vale: number }>()
+        const van = [
+          ...armada(dir, formato).doc.js.matchAll(/^tl\.fromTo\("([^"]+)",\{(.*?)\},\{(.*)\},([\d.]+)\);$/gm)
+        ]
+          .map(([, quien, de, a, t]) => ({ quien, de: valores(de), a: valores(a), t: Number(t), texto: a }))
+          // Lo que da vueltas (gajos del cristal, puntas de una fuerza) acaba en un borde y vuelve a salir por el otro.
+          .filter(({ quien }) => !/^#(gajo|pta)/.test(quien))
+          .sort((p, q) => p.t - q.t)
         assert.ok(van.length > 100)
-        for (const { quien, t, dura } of van) {
-          assert.ok(
-            t >= (hasta.get(quien) ?? 0) - 0.002,
-            `${cual} ${formato}: ${quien} se mueve dos veces en el segundo ${t}`
-          )
-          hasta.set(quien, Math.max(hasta.get(quien) ?? 0, t + dura))
+        for (const { quien, de, a, t, texto } of van) {
+          // Lo que no se ve puede cambiar de sitio.
+          const oculto = de.get('opacity') === 0 && antes.get(`${quien} opacity`)?.vale === 0
+          for (const [cual_, desde] of de) {
+            const clave = `${quien} ${cual_}`
+            const donde = `${cual} ${formato}: ${clave} en el segundo ${t}`
+            const previo = antes.get(clave)
+            const reposo = /^(x|y|rotation)$/.test(cual_) ? 0 : 1
+            if (previo) assert.ok(t >= previo.fin - 0.002, `${donde}: se mueve dos veces a la vez`)
+            // El primero ya está en su sitio de salida desde el principio, salvo que diga que espera.
+            if (!oculto && (previo || texto.includes('immediateRender:false')))
+              assert.ok(
+                Math.abs(desde - (previo?.vale ?? reposo)) < 0.02,
+                `${donde}: salta de ${previo?.vale ?? reposo} a ${desde}`
+              )
+            antes.set(clave, { fin: t + Number(/duration:([\d.]+)/.exec(texto)?.[1]), vale: a.get(cual_) ?? desde })
+          }
         }
       }
     })
