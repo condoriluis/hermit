@@ -5,7 +5,6 @@ only, fromTo immediateRender:false, preamble sets outside the timeline, devices 
 Import this instead of ev1_devices: `from ev1_more import *` brings in both.
 """
 import sys, math, random, json
-import numpy as np
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ev1_devices import *          # noqa  (Comp, fr, dstr, esc, sfx, FPS, W, H, VERTICAL, FULL, fit_size, ...)
@@ -107,6 +106,7 @@ def whip_out(c, vid, t_end, frames_n=4):
 def silence_cut(c, t0, t1, wav, win, silences, cut_at, z, width=None, clip_name=None):
     """A rebuilt editor track of THIS take: the real waveform of `win` (seconds), the real silences
     (silencedetect) flagged red, then snapped shut one by one at cut_at[k] — a click each, the rest of
+    import numpy as np
     the track sliding left (transform only)."""
     import soundfile as sf
     x, sr = sf.read(wav, dtype='float32')
@@ -186,6 +186,7 @@ def edit_timeline(c, t0, t1, view, clips, words, cues, z, sweep=None, wav=None, 
     """The real timeline of THIS video between view=(a,b): V1 = the actual shots (thumb per shot),
     A1 = the spoken words as blocks at their onsets (+ waveform), FX = every sound cue. The playhead sweeps
     `sweep`=(from,to) in comp seconds across the beat; each cut it crosses flashes a guide line down
+    import numpy as np
     to the word it lands on, with a click (REF: clicks land on the frame)."""
     a, b = view
     width = W - 160; left0 = (W - width) // 2
@@ -304,6 +305,7 @@ def comment_box(c, t0, t1, z, placeholder='Add a comment…', avatar_letter='Y',
 # ------------------------------------------------------------------ WAVEFORM VIEW (the bed itself)
 def bed_wave(c, t0, t1, wav, song_at, z, span=6.0, color='#F2F2F2'):
     """The music bed's real waveform, scrolling under a fixed centre line: at comp time t the
+    import numpy as np
     centre shows song time song_at + (t - t0). A symmetric peak plot, white on black."""
     import soundfile as sf
     x, sr = sf.read(wav, dtype='float32'); x = x.mean(1) if x.ndim > 1 else x

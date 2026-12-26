@@ -101,6 +101,19 @@ const LEE = `([x, y, w, h]) => {
   return out.join(' ');
 }`;
 
+// Cuánto hay que subir para que el borde de arriba no parta un renglón (0: no parte ninguno).
+const PARTIDO = `() => {
+  const t = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let sube = 0;
+  while (t.nextNode()) {
+    const n = t.currentNode;
+    if (!n.nodeValue.trim() || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(n.parentElement.tagName)) continue;
+    const r = document.createRange(); r.selectNodeContents(n);
+    for (const b of r.getClientRects()) if (b.width > 1 && b.height > 1 && b.top < 8 && b.bottom > 0) sube = Math.max(sube, 14 - b.top);
+  }
+  return Math.min(sube, scrollY);
+}`;
+
 for (const j of jobs) {
   const w = j.w || 1280, h = j.h || 900, dsf = j.dsf || 2;
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dsf, mobile: !!j.mobile });
@@ -130,6 +143,13 @@ for (const j of jobs) {
     const cajas = () => evalJs(`(${MARCA})(${JSON.stringify(j.marca)})`);
     let r = await cajas();
     if (r?.length && !clip) { await evalJs(`scrollTo(0, Math.max(0, ${r[0][1]} - innerHeight * 0.33))`); await sleep(350); r = await cajas(); }
+    // Con `renglon`, sube hasta que el primer renglón se ve entero (como mucho, un cuarto de la pantalla).
+    for (let k = 0, resta = h / 4; j.renglon && r?.length && !clip && k < 5; k++) {
+      const sube = await evalJs(`(${PARTIDO})()`);
+      if (!(sube > 0) || sube > resta) break;
+      resta -= sube;
+      await evalJs(`scrollBy(0, ${-sube})`); await sleep(200); r = await cajas();
+    }
     const [ox, oy] = clip ? [clip.x, clip.y] : await evalJs('[scrollX, scrollY]');
     marcas = (r || []).map(([x, y, bw, bh]) => [Math.round((x - ox) * dsf), Math.round((y - oy) * dsf), Math.round(bw * dsf), Math.round(bh * dsf)])
       .filter(([x, y]) => x >= 0 && y >= 0);

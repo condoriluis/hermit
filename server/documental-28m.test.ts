@@ -14,9 +14,6 @@ const RAIZ = join(import.meta.dirname, '..')
 const DOC = join(RAIZ, 'skills', 'video-documental')
 const PYTHON = rutaPython()
 const leer = (...ruta: string[]) => readFileSync(join(DOC, ...ruta), 'utf8').replaceAll('\r\n', '\n')
-// El director arma con NumPy; la computadora de GitHub en Ubuntu no lo trae.
-const conNumpy = spawnSync(PYTHON, ['-I', '-c', 'import numpy']).status === 0
-const armar = { skip: !conNumpy && 'sin Python con numpy (lo pide el director)' }
 
 let casa = ''
 before(() => {
@@ -80,7 +77,7 @@ M = {"aspecto": "microfilm", "sin_paginas": "prueba", "sin_clips": "prueba", "ca
   {"palabra": "pero yo", "ve": "cara", "mega": "encontré"}]}
 `
 
-test('un lugar admite dibujos y la cifra en números de lo que se dijo; lo que no se dice, para', armar, () => {
+test('un lugar admite dibujos y la cifra en números de lo que se dijo; lo que no se dice, para', () => {
   const r = py(`${dichas}${GUION}
 import copy, director
 bien = director.plan(copy.deepcopy(M), dichas(TEXTO))["errores"]
@@ -102,7 +99,7 @@ print(json.dumps({k: director.plan(v, dichas(TEXTO))["errores"] if k != "bien" e
   assert.match(r.mal.join('\n'), /`microfilm`.*no hay «sepia»/)
 })
 
-test('un proyecto de antes, sin aspecto, no conoce los dibujos: se revisa como siempre', armar, () => {
+test('un proyecto de antes, sin aspecto, no conoce los dibujos: se revisa como siempre', () => {
   const r = py(`${dichas}${GUION}
 import director
 del M["aspecto"]
@@ -396,4 +393,17 @@ for vertical in (True, False):
         fuera[f"{nombre} {'vertical' if vertical else 'horizontal'}"] = round(peor, 2)
 print(json.dumps(fuera))`) as Record<string, number>
   for (const [cual, c] of Object.entries(peores)) assert.ok(c >= 4.5, `${cual}: ${c}`)
+})
+
+test('los módulos del estilo se cargan sin NumPy, OpenCV ni Pillow: solo los pide lo que de verdad los usa', () => {
+  const cargados = py(`
+import builtins
+de_verdad = builtins.__import__
+def sin(nombre, *a, **k):
+    if nombre.split('.')[0] in ('numpy', 'cv2', 'PIL', 'soundfile'): raise ImportError(nombre)
+    return de_verdad(nombre, *a, **k)
+builtins.__import__ = sin
+import director, miradas, dibujos, cuidado, nuevo
+print(json.dumps([m.__name__ for m in (director, miradas, dibujos, cuidado, nuevo)]))`)
+  assert.equal(cargados.length, 5)
 })

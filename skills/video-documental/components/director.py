@@ -33,7 +33,6 @@ sys.path.append(str(AQUI.parent.parent / 'video-base' / 'scripts'))  # al final:
 sys.path.insert(0, str(AQUI.parent / 'scripts'))
 sys.path.insert(0, str(AQUI))
 from ev1_more import *          # noqa: E402,F401,F403  (los dispositivos: ev1_devices + ev1_more)
-import ev1_treat                # noqa: E402
 import dibujos                  # noqa: E402
 import miradas                  # noqa: E402
 from disco import guardar_json  # noqa: E402
@@ -384,6 +383,7 @@ def entrada(e, x, a, lleno, ids=(), primero=False, hueco=None):
         white_flash(c, a, z=90, frames_n=1)
         return True
     if como == 'glitch' and lleno and os.path.exists(os.path.join('public', lleno)):
+        import ev1_treat   # aquí, y no arriba: es lo único del director que pide OpenCV
         base = ev1_treat.load(os.path.join('public', lleno))
         base = ev1_treat.cover(base, W, H)
         rutas = []

@@ -278,6 +278,7 @@ def trabajo_de_captura(id_: str, c: dict) -> dict:
         if not vertical:
             t.update({"w": 640, "dsf": 2})  # en una placa, la página se lee como en una tableta: letra grande, sin márgenes vacíos
         t["h"] = round(t["w"] * H / W)
+        t["renglon"] = True   # en una placa, el borde de arriba no parte un renglón
     if c.get("selector"):
         t.update({"selector": c["selector"], "pad": 12, "dsf": 2})
     if c.get("marca"):
