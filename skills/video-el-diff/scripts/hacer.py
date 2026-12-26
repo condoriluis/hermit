@@ -49,6 +49,7 @@ sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "scripts"))
 import declaracion  # noqa: E402  (de video-base: las capas en la forma del contrato, escritas de una vez)
 import director  # noqa: E402
+import hermit  # noqa: E402,F401 — dice qué paquete falta
 import memes  # noqa: E402
 import origen  # noqa: E402
 from momentos import Reloj, con_imagenes, esperar_portada, guardar, hoja, palabras_de, parar, pedir_portada, titulo_portada  # noqa: E402

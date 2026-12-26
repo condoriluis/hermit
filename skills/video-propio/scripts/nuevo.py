@@ -10,7 +10,8 @@ Va en el directorio actual (Hermit lanza la card en `trabajo/video-propio`, y su
 carpeta). Deja:
 
   package.json, src/                      la plantilla: Remotion dibuja src/montaje.json, que escribe hacer.py
-  public/assets/fonts/                   Archivo Black y Varela Round, las del estilo
+  public/assets/fonts/                   las letras de los cinco temas (y las dos del estilo de antes)
+  tema.pide                              la marca de que su plan lleva `tema`: los proyectos de antes no la tienen
   fuentes/                               aquí van los archivos del usuario (fotos, videos, música, voz)
   public/media/                          lo que prepare hacer.py, ya medido para el formato
   public/assets/music/                   la canción del usuario, si la hay
@@ -28,11 +29,13 @@ SKILL = Path(__file__).resolve().parent.parent
 import os
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
 sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+sys.path.append(str(SKILL / "components"))
 from disco import guardar_json  # noqa: E402
 from espacio import enlazar_modulos  # noqa: E402
+from temas import LETRAS, LUCES, TEMAS  # noqa: E402
 
 FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
-TIPOGRAFIAS = ["ArchivoBlack-Regular.ttf", "VarelaRound-Regular.ttf"]
+TIPOGRAFIAS = ["ArchivoBlack-Regular.ttf", "VarelaRound-Regular.ttf", *sorted({x["archivo"] for t in LETRAS.values() for x in t.values()})]
 
 
 def modulos(destino: Path) -> None:
@@ -55,6 +58,7 @@ def crear(destino: Path, horizontal: bool) -> None:
         shutil.copy(FUENTES / f, fonts / f)
     for d in ("fuentes", "public/media", "public/assets/music", "out", "revision", "work"):
         (destino / d).mkdir(parents=True, exist_ok=True)
+    (destino / "tema.pide").write_text(f"plan.json lleva `tema` ({', '.join(TEMAS)}) y `luz` ({', '.join(LUCES)}).\n", encoding="utf-8")
     modulos(destino)
 
 

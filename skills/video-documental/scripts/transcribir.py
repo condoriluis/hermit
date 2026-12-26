@@ -24,11 +24,10 @@ import unicodedata
 import wave
 from pathlib import Path
 
-import numpy as np
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
 from disco import guardar_json  # noqa: E402
-from hermit import MODELOS, proceso, wav16k  # noqa: E402
+from hermit import MODELOS, proceso, wav16k  # noqa: E402 — antes que NumPy: dice qué paquete falta
+import numpy as np  # noqa: E402
 
 SKILL = Path(__file__).resolve().parent.parent
 
