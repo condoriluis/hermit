@@ -224,37 +224,45 @@ test('uno parado se cierra a la fuerza; uno lento que avanza, por procesador o p
   assert.match(parado[1], /^FFmpeg se quedó parado/)
 })
 
-test('si el FFmpeg del audio se queda parado, el export acaba con su motivo y sin dejar procesos', {
-  skip: !hay
-}, () => {
-  const dir = join(carpeta, 'proyecto')
-  mkdirSync(join(dir, 'revision'), { recursive: true })
-  writeFileSync(join(dir, 'fuentes.json'), JSON.stringify([{ id: 'esc-01', ruta: join(carpeta, 'b.mp4') }]))
-  writeFileSync(join(dir, 'recortes.json'), JSON.stringify({ version: 2, clips: {}, formato: 'vertical' }))
-  const mp4 = join(dir, 'out', 'video.mp4')
-  const pids = join(dir, 'pids')
-  const r = conUnir(
-    [
-      ...TERCO,
-      'unir.QUIETO = 3',
-      'pids = sys.argv.pop(1)',
-      'class Popen(subprocess.Popen):',
-      '    def __init__(self, args, *a, **k):',
-      '        del_audio = args[0] == "ffmpeg" and str(args[-1]).endswith("_crudo.wav")',
-      '        super().__init__(terco("time.sleep(600)") if del_audio else args, *a, **k)',
-      '        if del_audio:',
-      '            Path(pids).write_text(str(self.pid))',
-      'subprocess.Popen = Popen',
-      'unir.main()'
-    ],
-    ...[pids, 'video', '--estilo', 'prueba', '--en', dir, '--formato', 'vertical', '--resolucion', '720p', '--post'],
-    ...['--fuentes', join(dir, 'fuentes.json'), '--salida', mp4]
-  )
-  assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`)
-  const motivos = [...r.stdout.matchAll(/^HERMIT_MOTIVO: (.+)$/gm)].map((m) => JSON.parse(m[1]))
-  assert.equal(motivos.length, 1, r.stdout)
-  assert.match(motivos[0], /^FFmpeg se quedó parado/)
-  assert.ok(!existsSync(mp4), 'no queda un MP4 a medias')
-  const pid = Number(readFileSync(pids, 'utf8'))
-  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, 'el FFmpeg parado sigue vivo')
-})
+/** Cada paso del export que lanza un proceso que podría quedarse parado, y cómo se reconoce al que lo es. */
+const PASOS: [paso: string, cual: string][] = [
+  ['el FFmpeg del audio', 'args[0] == "ffmpeg" and str(args[-1]).endswith("_crudo.wav")'],
+  ['el que mide los efectos', '"efectos.mjs" in str(args[1]) and args[2] == "plan"'],
+  ['el que los dibuja', '"efectos.mjs" in str(args[1]) and args[2] == "pintar"'],
+  ['el FFmpeg que los guarda', 'args[0] == "ffmpeg" and "rawvideo" in args and str(args[-1]).endswith(".mkv")']
+]
+
+for (const [i, [paso, cual]] of PASOS.entries())
+  test(`si se queda parado ${paso}, el export acaba con su motivo y sin dejar procesos`, { skip: !hay }, () => {
+    const dir = join(carpeta, `proyecto-${i}`)
+    mkdirSync(join(dir, 'revision'), { recursive: true })
+    writeFileSync(join(dir, 'fuentes.json'), JSON.stringify([{ id: 'esc-01', ruta: join(carpeta, 'b.mp4') }]))
+    const efectos = [{ id: 'e1', tipo: 'estelas', desde: 0, hasta: 0.5 }]
+    writeFileSync(join(dir, 'recortes.json'), JSON.stringify({ version: 2, clips: {}, formato: 'vertical', efectos }))
+    const mp4 = join(dir, 'out', 'video.mp4')
+    const pids = join(dir, 'pids')
+    const r = conUnir(
+      [
+        ...TERCO,
+        'unir.QUIETO = 3',
+        'pids = sys.argv.pop(1)',
+        'class Popen(subprocess.Popen):',
+        '    def __init__(self, args, *a, **k):',
+        `        parado = ${cual}`,
+        '        super().__init__(terco("time.sleep(600)") if parado else args, *a, **k)',
+        '        if parado:',
+        '            Path(pids).write_text(str(self.pid))',
+        'subprocess.Popen = Popen',
+        'unir.main()'
+      ],
+      ...[pids, 'video', '--estilo', 'prueba', '--en', dir, '--formato', 'vertical', '--resolucion', '720p', '--post'],
+      ...['--fuentes', join(dir, 'fuentes.json'), '--salida', mp4]
+    )
+    assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`)
+    const motivos = [...r.stdout.matchAll(/^HERMIT_MOTIVO: (.+)$/gm)].map((m) => JSON.parse(m[1]))
+    assert.equal(motivos.length, 1, r.stdout)
+    assert.match(motivos[0], /^FFmpeg se quedó parado/)
+    assert.ok(!existsSync(mp4), 'no queda un MP4 a medias')
+    const pid = Number(readFileSync(pids, 'utf8'))
+    assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, 'el parado sigue vivo')
+  })

@@ -18,7 +18,7 @@ solo usan scripts.
 
 | Archivo | Qué es |
 |---|---|
-| [FORMATO.md](FORMATO.md) | Vertical u horizontal: todo estilo hace los dos, y qué cambia de uno a otro (`Formato:` del mensaje) |
+| [FORMATO.md](FORMATO.md) | Vertical u horizontal: un estilo hace los dos salvo que su card diga menos, y qué cambia de uno a otro (`Formato:` del mensaje) |
 | [IDIOMA.md](IDIOMA.md) | En qué idioma va la pieza y qué lo sigue: guion, texto en pantalla, título, subtítulos, portada y cifras (`Idioma:` del mensaje, solo en las cards con más de uno) |
 | [LOTE.md](LOTE.md) | Lo que cambia cuando el vídeo es uno de un lote; solo se lee si el mensaje trae `Lote:` |
 | [PORTADA.md](PORTADA.md) | La portada que todo vídeo vertical lleva de primer fotograma, en el estilo de su vídeo, y la miniatura de YouTube del horizontal |
@@ -181,7 +181,7 @@ motivo, los scripts con una forma propia.
 | `capitulos.py` (librería) | La versión corta y la larga: cuánto duran y cuántas palabras piden (`rango`, `palabras`, `guion_mal`, `voz_mal`), los capítulos (`capitulos_mal`), con sus medidas o las del estilo, y `escribir`, que deja `capitulos.txt` como lo pide YouTube y dice lo que no le valdría ([DURACION.md](DURACION.md)) |
 | `narracion.py` (librería) | Para un `hacer.py` con voz: `la_voz(proyecto)`, la última de `fuentes/voz/`; `corregir(segmentos, corrige)`, lo que la transcripción oyó mal; y `sonar(proyecto, voz, cues, total)`, la mezcla masterizada en `public/sonido.wav` y el `sonido` de `edicion.json` |
 | `numeros.py` (librería) | `numeros_de(texto, idioma)`: las cifras de un texto, con dígitos o con palabras, en español o en inglés, y `iguales`, si un dato es esa cifra con su redondeo |
-| `medidas.py` (librería) | `cabe(texto, ancho, letra, fuente, renglones)`: con qué letra entra un texto en su hueco, sin navegador, con los anchos de `anchos.json` |
+| `medidas.py` (librería) | `cabe(texto, ancho, letra, fuente, renglones)`: con qué letra entra un texto en su hueco, sin navegador, con los anchos de `anchos.json`. `proporcion(imagen)`: su ancho entre su alto |
 | `momentos.py` (librería) | Lo común de los `hacer.py` del motor ([MOTOR.md](MOTOR.md)): anclar cada momento a su palabra, decir todos los ✗ de una vez, la transcripción de la voz con su caché (`segmentos_de`), los pasos con su segundo (`revision/tiempos.json`, `✓ listo`) y lo que mira quien juzga (`hoja`, `tiras`, `pares`) |
 | `bancos.py` (librería) | Los bancos de material con licencia ([MATERIAL.md](MATERIAL.md)): `resolver` pasa de una referencia (`mixkit:`, `archive:`, `commons:`, `nasa:`, `yt:`, URL) a su descarga con `licencia` y `revisar`; `bajar_a` y `pedir` bajan sin repetir ni ahogarse en los 429. La usan el `material.py`/`buscar.py` del documental y cualquier estilo que junte archivo |
 | `render.cjs <salida.mp4> --id=<composición>` | El render de un proyecto de Remotion con un solo Chrome, diciendo cuánto falta, y puesto en su sitio aunque el estudio tenga abierto el de antes. `--antes=<módulo>` prepara algo en el paquete antes de dibujar (el documental saca ahí los cuadros de sus clips: 6 veces más rápido) |

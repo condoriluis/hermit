@@ -1,6 +1,6 @@
 // Comprueba las skills, que `npm run typecheck` y `npm test` no miran: la sintaxis de cada .mjs (`node --check`) y de
 // cada .py (`ast.parse`, sin dejar __pycache__), que la hoja de cada kit (KIT.md) sea la de su código, que cada estilo
-// de video haga los dos formatos, que enlace video-base/CONVERSAR.md, que lo que no es video siga su guía (skills/guias), que
+// de video diga qué hace con los formatos de su card, que enlace video-base/CONVERSAR.md, que lo que no es video siga su guía (skills/guias), que
 // toda guía nombrada exista, que cada línea del mensaje esté dicha y los tipos de cada plantilla de Remotion. La
 // plantilla se copia a una carpeta temporal con un enlace a los node_modules de un video de ese estilo; el enlace se
 // quita con `rmdirSync`, que en un enlace solo quita el enlace y en una carpeta llena falla: nunca borra los
@@ -75,18 +75,25 @@ for (const kit of de('scripts/kit.py')) {
   else console.log(`· ${relative(SKILLS, dirname(dirname(kit)))}: KIT.md al día`)
 }
 
-// Todo estilo de video hace vertical y horizontal (skills/video-base/FORMATO.md): la skill de cada card con etapas dice
-// qué hace con `Formato: horizontal`.
+// Un estilo de video hace vertical y horizontal, salvo que su card diga menos (`formatos`, skills/video-base/FORMATO.md): la
+// skill de cada card con etapas que lo hace dice qué hace con `Formato: horizontal`.
 const todas = JSON.parse(readFileSync(join(REPO, 'cards.json'), 'utf8'))
-const cards = todas.filter((c) => c.etapas && c.produce === 'video' && c.skill && skills.includes(c.skill))
+const cards = todas.filter(
+  (c) =>
+    c.etapas &&
+    c.produce === 'video' &&
+    c.skill &&
+    skills.includes(c.skill) &&
+    (c.formatos ?? ['horizontal']).includes('horizontal')
+)
 for (const c of cards) {
   if (!readFileSync(join(SKILLS, c.skill, 'SKILL.md'), 'utf8').includes('Formato: horizontal'))
     fallo(
       `skills/${c.skill}/SKILL.md`,
-      'No dice qué hace con «Formato: horizontal»: todo estilo de video hace los dos formatos (video-base/FORMATO.md).'
+      'No dice qué hace con «Formato: horizontal», y su card lo ofrece (video-base/FORMATO.md).'
     )
 }
-console.log(`· ${cards.length} estilos de video, con los dos formatos`)
+console.log(`· ${cards.length} estilos de video en horizontal, y su skill lo dice`)
 
 /** La guía de lo que no es video, por lo que produce su card (`produce`). La de los videos es `video-base`. */
 const GUIAS = {

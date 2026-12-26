@@ -35,6 +35,7 @@ from fijos import fijos  # noqa: E402
 from formas import Forma, dibujada  # noqa: E402
 from hechos import contiene  # noqa: E402
 from numeros import llano  # noqa: E402
+import medidas  # noqa: E402
 from medidas import cabe, mide  # noqa: E402
 from ranking import FORMATOS, barajados, fotos_de, numero, partes_de, puestos_de, se_mide, tiras_de, tomas, tratamiento_de, valor_de  # noqa: E402
 
@@ -1046,14 +1047,8 @@ def material_public(proyecto: Path, archivo, k: int, j: int) -> str:
 
 
 def proporcion(proyecto: Path, src: str) -> float:
-    """Ancho entre alto de una imagen de public/; sin Pillow, 4:3."""
-    try:
-        from PIL import Image
-
-        with Image.open(proyecto / "public" / src) as im:
-            return max(0.4, min(2.6, im.width / im.height))
-    except (ImportError, OSError):
-        return 4 / 3
+    """Ancho entre alto de una imagen de public/; si no se puede leer, 4:3."""
+    return max(0.4, min(2.6, medidas.proporcion(proyecto / "public" / src) or 4 / 3))
 
 
 def _escribir(proyecto: Path, c: Comp, ruta: str, datos: dict, audio: str | None, sonido: dict | None) -> None:

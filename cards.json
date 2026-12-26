@@ -991,7 +991,8 @@
         "listo": "portada.png",
         "fase": "entrega"
       }
-    ]
+    ],
+    "muestra": "estilos/historia-real.webp"
   },
   {
     "id": "video-clips",
@@ -1296,7 +1297,8 @@
         "listo": "portada.png",
         "fase": "entrega"
       }
-    ]
+    ],
+    "muestra": "estilos/datos-animados.webp"
   },
   {
     "id": "video-manual",
@@ -1516,8 +1518,7 @@
         "listo": "{portada.png,portada/*.png}",
         "fase": "entrega"
       }
-    ],
-    "muestra": "estilos/devnovela.webp"
+    ]
   },
   {
     "id": "facebook-posts",

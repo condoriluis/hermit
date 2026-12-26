@@ -402,6 +402,36 @@ test('una plantilla de antes se cambia por la de ahora y la suya se guarda; una 
   assert.equal(correr().dicho.trim(), 'False')
 })
 
+test('a un proyecto de antes no le falta nada de lo que importa la plantilla de ahora, y lo suyo se queda', () => {
+  // Cada estilo que la pone al día, con el archivo de su composición.
+  const estilos = readdirSync(SKILLS).flatMap((skill) => {
+    const scripts = join(SKILLS, skill, 'scripts')
+    const suyos = existsSync(scripts) ? readdirSync(scripts).filter((f) => f.endsWith('.py')) : []
+    const llama = /plantilla\.al_dia\(\w+, SKILL, "(\w+\.tsx)"\)/
+    const principal = suyos.map((f) => llama.exec(readFileSync(join(scripts, f), 'utf8'))?.[1]).find(Boolean)
+    return principal ? [{ skill, principal }] : []
+  })
+  assert.ok(estilos.length >= 8, `solo ${estilos.length} estilos ponen al día su plantilla`)
+  for (const { skill, principal } of estilos) {
+    const dir = proyecto({ [`src/${principal}`]: '// de antes', 'src/edicion.json': '{"suya":1}' })
+    const r = python(
+      `${PRE}from plantilla import al_dia\nal_dia(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3])`,
+      dir,
+      join(SKILLS, skill),
+      principal
+    )
+    assert.ok(r.bien, r.dicho)
+    const src = join(dir, 'src')
+    assert.equal(readFileSync(join(src, 'edicion.json'), 'utf8'), '{"suya":1}', skill)
+    for (const f of readdirSync(src).filter((x) => /\.tsx?$/.test(x)))
+      for (const [, de] of readFileSync(join(src, f), 'utf8').matchAll(/from ['"]\.\/([^'"]+)['"]/g))
+        assert.ok(
+          ['', '.ts', '.tsx'].some((x) => existsSync(join(src, de + x))),
+          `${skill}: ${f} importa ${de} y no está`
+        )
+  }
+})
+
 test('los cuadros de los clips: los de siempre sin tocar, y el del usuario en su hueco', () => {
   const { clipsDe, esAlfa } = createRequire(import.meta.url)(join(BASE, 'con_material.cjs'))
   const videos = [
