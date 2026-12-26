@@ -96,12 +96,14 @@ usuario. Con uno suyo, solo si el momento no se entiende solo. Lo que digan sale
 
 `gancho_resaltar` es la parte que va en el acento y `gancho_sitio` (`arriba`, `abajo`, `medio`) lo mueve; sin él, va donde
 no tape una cara. Hasta 7 palabras: se lee en medio segundo. Salvo en `clasico`, los subtítulos y el acento salen del sello.
+Con `clasico` y algo propio, pon `"subtitulos": "archivo"`: los de siempre serían una tercera letra.
 
 ## Seguir a quien habla
 
 Si hablan varios, `tomas` dice a quién se mira: `[{"desde": 12.4, "x": 0.29, "y": 0.37}, {"desde": 15.1, "x": 0.71, "y": 0.36,
 "zoom": 1.2}]`. `x` y `y` son el centro de la cara en el video (0 a 1) y `desde`, el segundo en que empieza a hablar. Mide las
-caras en un cuadro del video, no a ojo. Con una sola persona, dos tomas con distinto `zoom` esconden la monotonía.
+caras en un cuadro del video, no a ojo. Con una sola persona, cambia el `zoom` cada 3 o 4 s.
+Cada toma se acerca o se aleja despacio, y en horizontal nadie más queda partido por el borde: la toma se cierra hasta que sale entero o no sale.
 
 ## Un minuto, si lo pide
 

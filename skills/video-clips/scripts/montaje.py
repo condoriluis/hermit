@@ -18,12 +18,16 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+# La suya y la de video-base: con `python -I` ninguna está.
+sys.path.append(str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+
 import dueno
 import piezas
 import sellos
 from piezas import COLA, CORTE_SUTIL, DEBAJO, LEE, PLANO, QUEDA, RESPIRO, SOLO, Mesa
 
-import encuadre  # de video-base: `hacer.py` ya la puso en la ruta
+import encuadre
 import monetizar
 
 # Lo que se ve el gancho, y desde cuándo: ya está en el primer cuadro.
@@ -246,6 +250,22 @@ def filtro_tomas(tomas: list[dict], desde: float, hasta: float, sw: int, sh: int
         cad += (f";[t{k}]trim=start_frame={a}:end_frame={b},setpts=PTS-STARTPTS,crop={w}:{h}:{x}:{y},"
                 f"scale={ancho}:{alto}:flags=lanczos,setsar=1[u{k}]")
     return cad + ";" + "".join(f"[u{k}]" for k in range(len(tramos))) + f"concat=n={len(tramos)}:v=1:a=0,format=yuv420p[vout]"
+
+
+def deriva(tomas: list[dict], desde: float, dura: float, sigue: bool) -> list[dict]:
+    """Cada toma se acerca o se aleja muy despacio, por turnos, y salta en su corte: ninguna se queda quieta. Con `sigue`, la
+    última acaba a tamaño entero, que es como empieza el comentario que va pegado detrás."""
+    total = round(dura * piezas.FPS)
+    cortes = [0, *sorted({k for t in tomas if 0 < (k := round((t["desde"] - desde) * piezas.FPS)) < total}), total]
+    fuera = []
+    for k, (a, b) in enumerate(zip(cortes, cortes[1:])):
+        if b - a < 2:
+            continue
+        cerca = round(1 + min(0.06, 0.014 * (b - a) / piezas.FPS), 3)
+        acerca = k % 2 == 0 and not (sigue and b == total)
+        fuera += [{"t": round(a / piezas.FPS, 3), "escala": 1 if acerca else cerca},
+                  {"t": round((b - (0 if b == total else 1)) / piezas.FPS, 3), "escala": cerca if acerca else 1, "curva": "lineal"}]
+    return fuera
 
 
 def caras_en(taller: "Taller", c: dict, a: float, b: float) -> list[tuple[float, float, float, float]]:
@@ -471,7 +491,9 @@ def poner(taller: Taller, mesa: Mesa, c: dict, n: int, nombre: str, clip: str, p
             planos_i[k] = (t, {**plano, "corte": trozo})
 
     base = taller.cortar(c, dentro / f"{pre}.mp4")
-    mesa.video(clip, base, min(dura, taller.duracion(base)), {"fadeIn": 0.02, **({} if cierre else {"fadeOut": 0.2})}, None if cierre else sigue)
+    ve = min(dura, taller.duracion(base))
+    mueve = {"keyframes": deriva(c["tomas"], float(c["desde"]), ve, bool(cierre))} if c.get("tomas") else {}
+    mesa.video(clip, base, ve, {"fadeIn": 0.02, **({} if cierre else {"fadeOut": 0.2}), **mueve}, None if cierre else sigue)
 
     if cierre:
         dicho_c = _dicho(taller, mesa, f"{pre}-cierre", cierre, voces.get("cierre"))
@@ -543,6 +565,21 @@ def poner(taller: Taller, mesa: Mesa, c: dict, n: int, nombre: str, clip: str, p
     return encima
 
 
+def _panel_vivo(mesa: Mesa, video: Path) -> Path:
+    """El panel del comentario con la luz de su propia imagen: un cuadro del plano, muy desenfocado, bajo el color del sello."""
+    archivo, V = mesa.dentro / f"mitad-{video.stem}.png", mesa.vertical
+    if archivo.exists():
+        return archivo
+    ancho, alto = (mesa.ancho, round(mesa.alto * piezas.PARTE)) if V else (round(mesa.ancho * piezas.PARTE), mesa.alto)
+    capa = mesa.dentro / "capa.png"
+    sellos.panel(capa, ancho, alto, mesa.sello["panel"], mesa.acento, radio=0, opaco=0.8, filo="abajo" if V else "izquierda")
+    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-ss", "0.5", "-i", str(video), "-i", str(capa), "-filter_complex",
+                    f"[0:v]scale={mesa.ancho}:{mesa.alto},crop={ancho}:{alto}:{0 if V else mesa.ancho - ancho}:0,scale=48:-2:flags=area,gblur=sigma=9,scale={ancho}:{alto}:flags=bicubic,eq=saturation=1.4[f];[f][1:v]overlay=format=auto",
+                    "-frames:v", "1", str(archivo)], check=True)
+    capa.unlink()
+    return archivo
+
+
 def cerrar_con(mesa: Mesa, taller: Taller, van: list[tuple[str, dict]], cierre: dict, dicho: Dicho, en: float, aire: Path) -> None:
     """El comentario encima de sus planos: el panel, la frase, la pregunta y la voz."""
     a = mesa.S[van[0][0]]
@@ -555,7 +592,9 @@ def cerrar_con(mesa: Mesa, taller: Taller, van: list[tuple[str, dict]], cierre: 
     reparte = lee(cierre["frase"]) / max(lee(cierre["frase"]) + lee(pregunta), 0.1)
     cambia = a + (en + t if t is not None else 0.6 + (z - a - 0.6) * min(max(reparte, 0.4), 0.62))
     caras = [cara_en(taller, p["corte"], p["corte"]["desde"], p["corte"]["hasta"]) for _, p in van]
-    mueve = mesa.comentario(cierre["frase"], pregunta, a, z, cambia, caras, [p["dura"] for _, p in van])
+    mueve = mesa.comentario(cierre["frase"], pregunta, a, z, cambia, caras, [p["dura"] for _, p in van], _panel_vivo(mesa, suyo["archivo"]))
+    if pregunta:
+        mesa.audio("Aire", aire, cambia - 0.25, 0.6, 0.22)
     for (quien, _), kfs in zip(van, mueve):
         next(v for v in mesa.videos if v["id"] == quien)["ajuste"]["keyframes"] = kfs
     mesa.audio("Aire", aire, a - 0.05, 0.6, 0.35)
@@ -685,7 +724,7 @@ def exportar(unir: Path, mesa: Mesa, nombre: str, formato: str, doc: dict, final
     guardar(mesa.carpeta / "recortes.json", doc)
     maestro = next(v for v in mesa.videos if v["id"] == mesa.maestro)["archivo"]
     fuentes = mesa.carpeta / "fuentes.json"
-    fuentes.write_text(json.dumps([{"id": mesa.maestro, "ruta": str(maestro)}]), encoding="utf-8")
+    guardar(fuentes, [{"id": mesa.maestro, "ruta": str(maestro)}])
     r = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(unir), nombre, "--estilo", "video-clips", "--en", str(mesa.carpeta),
                         "--formato", formato, "--post", "--fuentes", str(fuentes), "--salida", str(final), "--con-subtitulos"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", env={**os.environ, "HERMIT_RENDER": "editor"})
@@ -722,11 +761,13 @@ def avisos(proyecto: Path, datos: dict, cortes: list[dict], nombres: list[str], 
         for pieza in ("intro", "cierre"):
             if c.get(pieza) and c[pieza].get("texto") and not voz_de(proyecto, k + 1, nombres[k], pieza, c[pieza]):
                 fuera.append(f"corte {k + 1}: `{pieza}` sin voz: se leerá sobre la imagen (su voz va en fuentes/voz/{k + 1}-{nombres[k]}-{pieza}.wav)")
-        if forma_de(datos) != "clasico" and str(c.get("subtitulos") or "") not in ("", "ninguno"):
-            s = sellos.SELLOS[forma_de(datos)]
-            letra = {"minimal": "bebas", "centro": "bebas", "top": "anton", "crimen": "courier"}.get(c["subtitulos"], c["subtitulos"])
+        # Con el gancho de siempre, los subtítulos de siempre: si lleva algo propio, son una tercera letra.
+        usa = str(c.get("subtitulos") or "") or ("minimal" if forma_de(datos) == "clasico" else "")
+        if usa not in ("", "ninguno") and (forma_de(datos) != "clasico" or any(c.get(p) for p in PROPIAS)):
+            s = sellos.SELLOS[sello_de(datos)]
+            letra = {"minimal": "bebas", "centro": "bebas", "top": "anton", "crimen": "courier", "varela": "figtree"}.get(usa, usa)
             if letra not in (s["titulo"], s["texto"]):
-                fuera.append(f"corte {k + 1}: los subtítulos «{c['subtitulos']}» son una tercera letra; con «{forma_de(datos)}» van «{s['subtitulos']}»")
+                fuera.append(f"corte {k + 1}: los subtítulos «{usa}» son una tercera letra; con «{forma_de(datos)}» van «{s['subtitulos']}»")
     if datos.get("monetizar") or any(c.get("monetizar") for c in cortes):
         fuera.append(de_65(datos, cortes, [dura_mas_o_menos(proyecto, datos, c, k + 1, nombres[k], duracion) for k, c in enumerate(cortes)], "llegarán"))
     if forma_de(datos) != "clasico":

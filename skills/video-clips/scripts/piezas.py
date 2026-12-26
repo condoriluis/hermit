@@ -8,8 +8,13 @@ Editor: textos, subtítulos, imágenes con su movimiento y audios. `hacer.py` la
 Nada de esto tapa una cara: `libre` elige sitio con las cajas de las caras que se saben.
 """
 import re
+import sys
 import unicodedata
 from pathlib import Path
+
+# La suya y la de video-base: con `python -I` ninguna está.
+sys.path.append(str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
 
 import sellos
 
@@ -24,6 +29,8 @@ LEE, RESPIRO, COLA = 2.6, 0.12, 0.35
 QUEDA = 1.6
 # De cuánto en cuánto suena el video de debajo mientras se comenta, con voz y sin ella.
 DEBAJO, SOLO = 0.1, 0.5
+# Lo que ocupa del cuadro el panel del comentario.
+PARTE = 0.4
 # Un plano quieto más largo que esto se hace largo.
 PLANO = 4.5
 
@@ -100,6 +107,23 @@ def libre(candidatos: dict, caras: list[tuple]) -> tuple[str, float]:
     tapa = {k: max((tocan(c, cara) for cara in caras), default=0.0) for k, c in candidatos.items()}
     k = next((k for k, v in tapa.items() if v < 0.02), None) or min(tapa, key=tapa.get)
     return k, tapa[k]
+
+
+def sin_sueltas(filas: list[dict]) -> list[dict]:
+    """Las líneas de subtítulos sin una última palabra sola: va con la anterior o, si esa ya es larga, le pide una."""
+    van: list[dict] = []
+    for f in filas:
+        ws, antes = f["palabras"], van[-1] if van else None
+        if len(ws) == 1 and antes and ws[0]["s"] - antes["fin"] < 0.35 and antes["texto"][-1] not in ".?!…":
+            otras = antes["palabras"]
+            corta = len(otras) < 3 or len(antes["texto"]) + len(f["texto"]) < 20
+            nuevas = [[*otras, *ws]] if corta else [otras[:-1], [otras[-1], *ws]]
+            van.pop()
+        else:
+            nuevas = [ws]
+        van += [{**f, "inicio": n[0]["s"], "fin": n[-1]["e"], "texto": " ".join(w["t"] for w in n), "palabras": n,
+                 **({"ancla": {**f["ancla"], "palabras": n}} if f.get("ancla") else {})} for n in nuevas]
+    return [{**f, "id": f"sub-{k + 1}"} for k, f in enumerate(van)]
 
 
 class Mesa:
@@ -213,7 +237,7 @@ class Mesa:
 
         grande = [f" {' '.join(palabras_de(x))} " for x in ya or []]
         W, H = self.ancho, self.alto
-        tam, util = (52, 0.82) if self.vertical else (38, 0.50)
+        tam, util = (54, 0.82) if self.vertical else (54, 0.56)
         van, k = [], 0
         for f in frases(" ".join(w for _, _, w in dichas), 13 if self.apretado else 8):
             n = len(f.split())
@@ -235,7 +259,7 @@ class Mesa:
         """Arriba, mientras habla quien comenta y no la persona del video."""
         if hasta - desde > 1 and not self.apretado:
             quien = f"{self.fijos['comenta']} {self.firma}" if self.firma else self.fijos["intro"]
-            tam = 34 if self.vertical else 30
+            tam = 42 if self.vertical else 44
             self.bloque("quien", [quien], tam, 0.06 * self.ancho, (0.125 if self.vertical else 0.09) * self.alto, desde, hasta,
                         fuente=self.sello["texto"], colores=[self.acento], plantilla="etiqueta", fondo=self.sello["panel"][1], salto=1.5)
 
@@ -266,7 +290,7 @@ class Mesa:
         techo, piso = (0.125, 0.735) if V else (0.11, 0.92)
         # Si no hay sitio sin tapar una cara, con la letra algo más chica.
         for menos in (1, 0.85, 0.72):
-            rs, letra = sellos.renglones(self.titular(texto), s["titulo"], round(tam * menos), util * W, tope, plantilla, resaltar)
+            rs, letra = sellos.renglones(self.titular(texto), s["titulo"], round(tam * menos), util * W, tope, plantilla, resaltar, 2 if resaltar else 1)
             alto = len(rs) * letra * salto / H
             ancho = max(sellos.medir(r, s["titulo"], letra, plantilla) for r in rs) / W
             x0 = 0.5 - ancho / 2 if self.forma == "golpe" else 0.06
@@ -307,27 +331,30 @@ class Mesa:
 
     def credito(self, quien: str, desde: float, hasta: float) -> None:
         """De quién es el video, chico y arriba, mientras empieza a verse."""
-        tam = 32 if self.vertical else 28
+        tam = 40 if self.vertical else 42
         self.bloque("credito", [f"{self.fijos['video']}: {quien}"], tam, 0.06 * self.ancho, (0.082 if self.vertical else 0.055) * self.alto,
                     desde, hasta, fuente=self.sello["texto"], colores=["#ffffff"], plantilla="etiqueta", salto=1.5)
 
     def tarjeta(self, que: str, titulo: str, lineas: list[str], desde: float, hasta: float, caras: list[tuple], *, numero: str = "",
-                sitio: str | None = None) -> None:
+                sitio: str | None = None, ocupa: float = 0.40) -> None:
         """Un panel que entra desde la izquierda sobre la imagen, con su título y sus líneas: el contexto, o un capítulo."""
         W, H, V, s = self.ancho, self.alto, self.vertical, self.sello
-        ancho = round((0.84 if V else 0.37) * W)
-        aire, tam, chica = (40, 64, 43) if V else (34, 52, 32)
+        # En horizontal, más estrecha si a su ancho taparía una cara.
+        ancho = round((0.84 if V else ocupa) * W)
+        aire, tam, chica = (40, 66, 46) if V else (36, 64, 46)
         util = ancho - 2 * aire - 12
         rs, tam = sellos.renglones(self.titular(titulo), s["titulo"], tam, util, 2, "minimal")
         abajo: list[tuple[list[str], int]] = [sellos.renglones(x, s["texto"], chica, util, 2, "minimal") for x in lineas]
         cabeza = chica * 1.5 if numero else 0
         alto = round(2 * aire * 0.8 + cabeza + len(rs) * tam * 1.14 + (14 if lineas else 0) + sum(len(r) * t * 1.32 for r, t in abajo))
         w, h, x0 = ancho / W, alto / H, 0.05
-        piso, techo = (0.725, 0.125) if V else (0.78, 0.11)
+        piso, techo = (0.675, 0.125) if V else (0.745, 0.11)
         sitios = {"abajo": (x0, piso - h, x0 + w, piso), "arriba": (x0, techo, x0 + w, techo + h)}
         if not V:
             sitios |= {"abajo-derecha": (0.95 - w, piso - h, 0.95, piso), "arriba-derecha": (0.95 - w, techo, 0.95, techo + h)}
         donde, tapa = libre({sitio: sitios[sitio]} if sitio in sitios else sitios, caras)
+        if tapa >= 0.02 and not V and ocupa > 0.33:
+            return self.tarjeta(que, titulo, lineas, desde, hasta, caras, numero=numero, sitio=sitio, ocupa=ocupa - 0.04)
         if tapa >= 0.02:
             self.avisos.append(f"{que}: tapa parte de una cara ({donde}); prueba otro `sitio` u otro momento")
         caja = sitios[donde]
@@ -345,34 +372,51 @@ class Mesa:
             y = self.bloque(que.lower(), [numero], chica, x, y, t0, t1, fuente=s["texto"], colores=[self.acento], entra=entra, salto=1.5)
         y = self.bloque(que.lower(), rs, tam, x, y, t0 + 0.05, t1, fuente=s["titulo"], colores=[s["tinta"]], entra=entra, salto=1.14) + 14
         for k, (r, t) in enumerate(abajo):
-            y = self.bloque(que.lower(), r, t, x, y, t0 + 0.35 + 0.3 * k, t1, fuente=s["texto"], colores=[s["apagada"]], entra=entra, salto=1.32)
+            y = self.bloque(que.lower(), r, t, x, y, t0 + 0.15 + 0.18 * k, t1, fuente=s["texto"], colores=[s["apagada"]], entra=entra, salto=1.32)
 
-    def comentario(self, frase: str, pregunta: str, desde: float, hasta: float, cambia: float, caras: list[tuple[float, float]], duran: list[float]) -> list[list[dict]]:
+    def comentario(self, frase: str, pregunta: str, desde: float, hasta: float, cambia: float, caras: list[tuple[float, float]], duran: list[float], panel: Path) -> list[list[dict]]:
         """El comentario al final: un panel entra por un lado (arriba en vertical, a la derecha en horizontal) y la imagen,
-        que sigue viva, se corre para que la persona quede en lo que se ve. En `cambia`, la pregunta reemplaza a la frase.
+        que sigue viva, se corre para que la persona quede en lo que se ve. En `cambia` llega la
+        pregunta, sola: la frase ya se fue, la luz del panel sube y la imagen da un paso adelante.
         `caras`: dónde está la cara en cada plano. Devuelve cómo se mueve cada uno."""
         W, H, V, s = self.ancho, self.alto, self.vertical, self.sello
-        parte, entra_en = 0.4, 0.6
-        archivo = self.dentro / f"mitad-{'arriba' if V else 'derecha'}.png"
-        if not archivo.exists():
-            ancho, alto = (W, round(H * parte)) if V else (round(W * parte), H)
-            sellos.panel(archivo, ancho, alto, s["panel"], self.acento, radio=0, opaco=1, filo="abajo" if V else "izquierda")
+        parte, entra_en = PARTE, 0.6
         caja, eje, fuera = ((0, 0, 1, parte), "y", -parte) if V else ((1 - parte, 0, 1, 1), "x", parte)
-        self.imagen("Comentario", archivo, desde, hasta, caja, keyframes=[{"t": 0, eje: round(fuera, 4)}, {"t": entra_en, eje: 0, "curva": "pausada"}])
+        self.imagen("Comentario", panel, desde, hasta, caja, keyframes=[{"t": 0, eje: round(fuera, 4)}, {"t": entra_en, eje: 0, "curva": "pausada"}])
+        # La luz recorre el panel mientras se lee. Se apaga antes de su borde y nunca sale de él.
+        luz = self.dentro / "luz.png"
+        if not luz.exists():
+            sellos.halo(luz, 360, self.acento, 0.42)
+        largo, lado = ("x", (0.05, 0.0, 0.95, parte)) if V else ("y", (1 - parte, 0.15, 1.0, 0.85))
+        for a, b, va, fuerza in ((desde + entra_en, cambia if pregunta else hasta, (-0.4, 0.05), 0.55), *([(cambia, hasta, (0.05, -0.2), 1.0)] if pregunta else [])):
+            if b - a > 0.8:
+                self.imagen("Luz", luz, a, b, lado, opacidad=fuerza, fadeIn=0.35, fadeOut=0.35, keyframes=[
+                    {"t": 0, largo: va[0]}, {"t": round(b - a, 3), largo: va[1]}])
         # Lo que se destapa al correr la imagen queda siempre bajo el panel: nunca se corre más que lo que él ocupa.
         corre = [round(min(max((0.60 if V else 0.30) - c[1 if V else 0], 0 if V else -parte), parte if V else 0), 4) for c in caras]
         # Lo escrito, centrado en el panel; en vertical, por debajo de lo que tapa la red.
         x0, util, techo, piso = (0.075 * W, 0.85 * W, 0.10 * H, 0.385 * H) if V else (0.64 * W, 0.32 * W, 0.14 * H, 0.80 * H)
-        tam, chica = (118, 38) if V else (92, 32)
-        de = [(sellos.renglones(self.titular(x), s["titulo"], tam, util, 3 if V else 5, "minimal") if x else ([], tam)) for x in (frase, pregunta)]
+        tam, chica = (118, 44) if V else (96, 46)
+
+        def partida(x: str) -> tuple[list[str], int]:
+            # Mejor pocos renglones algo más chicos que una palabra en cada uno.
+            for tope in (2, 3, 5):
+                rs, t = sellos.renglones(self.titular(x), s["titulo"], tam, util, tope, "minimal")
+                if t >= tam * 0.76:
+                    break
+            return rs, t
+
+        de = [partida(x) if x else ([], tam) for x in (frase, pregunta)]
         letra = min(t for r, t in de if r)
-        de = [sellos.renglones(self.titular(x), s["titulo"], letra, util, 4 if V else 6, "minimal")[0] if x else [] for x in (frase, pregunta)]
+        de = [sellos.renglones(self.titular(x), s["titulo"], letra, util, 4 if V else 6, "minimal") if x else ([], letra) for x in (frase, pregunta)]
+        letra, de = min(t for _, t in de), [r for r, _ in de]
         tope = max(techo, (techo + piso - chica * 1.9 - max(map(len, de)) * letra * 1.14) / 2)
         quien = f"{self.fijos['comenta']} {self.firma}" if self.firma else self.fijos["cierre"]
+        [quien], chica = sellos.renglones(quien, s["texto"], chica, util, 1, "minimal")
         t = desde + entra_en - 0.2
         entra = ("slide", {"dur": 0.3, "curva": "suave", "direccion": "arriba", "recorrido": 0.5})
         y = self.bloque("comentario", [quien], chica, x0, tope, t, hasta, fuente=s["texto"], colores=[self.acento], entra=entra, salto=1.9)
-        for rs, a, b, color in ((de[0], t + 0.12, cambia if pregunta else hasta, s["tinta"]), (de[1], cambia + 0.05, hasta, self.acento)):
+        for rs, a, b, color in ((de[0], t + 0.12, cambia - 0.3 if pregunta else hasta, s["tinta"]), (de[1], cambia + 0.02, hasta, self.acento)):
             if rs:
                 self.bloque("comentario", rs, letra, x0, y, a, b, fuente=s["titulo"], colores=[color], entra=entra, salto=1.14)
 
@@ -380,8 +424,15 @@ class Mesa:
             return {"t": round(t, 3), "escala": escala, "x": 0, "y": 0, eje: d, **mas}
 
         # Además de correrse, se acerca despacio: la imagen nunca se queda quieta detrás de las letras.
-        return [([pose(0, 0, 1), pose(entra_en, d, 1.01, curva="pausada")] if k == 0 else [pose(0, d, 1.01)]) + [pose(dura, d, 1.06)]
-                for k, (d, dura) in enumerate(zip(corre, duran))]
+        fuera, en = [], desde
+        for k, (d, dura) in enumerate(zip(corre, duran)):
+            # Con la pregunta, un paso adelante.
+            c = cambia - en if pregunta else dura
+            antes, paso = 1.04 if c > 0 else 1.09, [pose(c, d, 1.04), pose(c + 0.35, d, 1.09, curva="suave")] if entra_en + 0.3 < c < dura - 0.6 else []
+            fuera.append([*([pose(0, 0, 1), pose(entra_en, d, 1.01, curva="pausada")] if k == 0 else [pose(0, d, antes)]), *paso,
+                          pose(dura, d, 1.12 if paso or antes > 1.05 else 1.06)])
+            en += dura
+        return fuera
 
     def musica(self, archivo: Path, dura: float, tramos: list[tuple[float, float]]) -> None:
         """La música de lado a lado: sube en `tramos` (donde se comenta) y casi no se oye bajo el clip. Se repite si es corta."""
