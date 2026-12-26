@@ -130,7 +130,7 @@ usuario pide otra cosa, `"version": "larga"` o `"corta"`, y con `Duración:`, `"
 | `tablero` | `["id", "id"]` | Las piezas que se suman y cómo se unen |
 | `teoria` | `{"que", "favor": ["…"], "contra": ["…"]}` | Una explicación, con lo que la sostiene y lo que no |
 | `ficha` | `"ficha": "<persona>", "que"` | Quién es, con el sello de su estado |
-| `prueba` | `{"nombre", "que", "dibujo"}` o con `foto` | Un objeto en su bolsa. Los dibujos: `llave`, `telefono`, `coche`, `barca`, `carta`, `nota`, `reloj`, `casa`, `huella`, `camara`, `bolso`, `zapato`, `linterna`, `cinta`, `dinero`, `libro`, `maleta`, `puerta`, `ropa`, `ticket`, `sello` |
+| `prueba` | `{"nombre", "que", "dibujo"}` o con `foto` | Un objeto en su bolsa. Los dibujos: `llave`, `telefono`, `coche`, `barca`, `carta`, `nota`, `reloj`, `casa`, `huella`, `camara`, `bolso`, `zapato`, `linterna`, `cinta`, `dinero`, `libro`, `maleta`, `puerta`, `ropa`, `ticket`, `sello`, `cuadro` |
 | `foto`, `clip` | `"foto": "<ruta o referencia>", "fecha", "lugar", "muestra"`; opcionales `forma` (`plena`, `mesa`, `lupa`) y `foco` `[x, y]`. El clip, `desde` y `velocidad` | El sitio o la cosa. `muestra`: `lugar`, `objeto` o `persona` (y entonces `persona`) |
 | `capitulo` | `"capitulo": "<título>", "pregunta": "¿…?"` | Solo en la larga. El primero abre la investigación |
 | `preguntas` | `["¿…?", "¿…?"]` | El último momento, siempre: las de `## Preguntas abiertas` |

@@ -62,7 +62,7 @@ class Calles:
     def punto(self, p) -> Punto:
         x, y = (p["x"], p["y"]) if isinstance(p, dict) else p
         # Lo que se sale del croquis sigue hasta el borde del papel, sea este ancho o alto.
-        lejos = lambda v: v - 400 if v < -20 else v + 400 if v > 120 else v
+        lejos = lambda v: v - 1500 if v < -20 else v + 1500 if v > 120 else v
         return self.x0 + lejos(x) * self.k, self.y0 + lejos(y) * self.k
 
 

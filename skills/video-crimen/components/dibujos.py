@@ -5,7 +5,9 @@ Van en un cuadro de 64×64, de trazo, con el color de quien los pone (`currentCo
 
 OBJETOS = {
     "llave": '<circle cx="19" cy="22" r="10"/><path d="M27 29L52 54M42 44l7-7M49 51l6-6"/>',
-    "telefono": '<rect x="19" y="5" width="26" height="54" rx="5"/><path d="M19 15H45M19 47H45M30 53h4"/>',
+    "telefono": '<path d="M7 25C7 10 57 10 57 25V31H45V24H19V31H7ZM18 31L11 56H53L46 31"/><circle cx="32" cy="43" r="8"/><circle cx="32" cy="43" r="2"/>',
+    "movil": '<rect x="19" y="5" width="26" height="54" rx="5"/><path d="M19 15H45M19 47H45M30 53h4"/>',
+    "pasaporte": '<rect x="13" y="6" width="38" height="52" rx="3"/><circle cx="32" cy="27" r="10"/><path d="M22 27H42M32 17C26 23 26 31 32 37 38 31 38 23 32 17M22 47H42"/>',
     "coche": '<path d="M6 42V32l8-3 7-12H43l8 12 7 3V42Z"/><circle cx="18" cy="44" r="6"/><circle cx="46" cy="44" r="6"/><path d="M16 29H50M32 17V29"/>',
     "barca": '<path d="M5 40H59L51 54H13ZM31 40V8L52 34H31M31 14L14 34H31"/>',
     "carta": '<rect x="6" y="14" width="52" height="37" rx="2"/><path d="M6 17L32 37 58 17"/>',
@@ -24,6 +26,7 @@ OBJETOS = {
     "puerta": '<path d="M12 58V6H46V58M5 58H59M20 58V14H46"/><circle cx="40" cy="35" r="2"/>',
     "ropa": '<path d="M22 8L6 18 12 30 19 26V56H45V26L52 30 58 18 42 8C40 16 24 16 22 8Z"/>',
     "ticket": '<path d="M14 5H50V59L44 54 38 59 32 54 26 59 20 54 14 59ZM22 17H42M22 27H42M22 37H34"/>',
+    "cuadro": '<path d="M6 12H58V54H6ZM13 19H51V47H13ZM24 12L32 4 40 12M13 42L25 31 33 38 41 27 51 36"/>',
     "sello": '<path d="M32 7C39 5 43 11 49 14C56 18 55 25 57 32C59 40 53 44 49 50C44 57 38 55 31 57C23 58 20 52 14 48C7 43 9 37 7 31C6 23 12 20 16 14C20 8 25 9 32 7Z"/><circle cx="32" cy="32" r="15"/><path d="M25 38V27L32 35 39 27V38"/>',
 }
 # Lo que lleva una pieza del tablero o una ficha si no tiene otro dibujo.

@@ -78,8 +78,19 @@ function ruta(s: string) {
 
 const conRutas = (html: string) => html.replace(/(\ssrc=")([^"]+)"/g, (_, a: string, s: string) => `${a}${ruta(s)}"`);
 
-/** Las fuentes del estilo viven en public/assets/expediente/fonts. */
-const css = datos.css.replace(/url\("fonts\/([^"]+)"\)/g, (_, f: string) => `url("${staticFile(`assets/expediente/fonts/${f}`)}")`);
+/** Las fuentes y las texturas del estilo viven en public/assets/expediente. */
+const css = datos.css.replace(/url\("((?:fonts|texturas)\/[^"]+)"\)/g, (_, f: string) => `url("${staticFile(`assets/expediente/${f}`)}")`);
+
+/** La mesa y el grano del papel son fondos de CSS, que no avisan cuando cargan: se esperan antes del primer cuadro. */
+const texturas = () =>
+  Promise.all(
+    [...new Set([...css.matchAll(/url\("([^"]+\.png)"\)/g)].map((m) => m[1]))].map((src) => {
+      const i = new Image();
+      i.src = src;
+      return i.decode().catch(() => {});
+    }),
+  );
+
 
 /** En el monitor, un archivo del usuario que ya no está deja ver el del estilo. En el render no: ahí falta de verdad. */
 const enVivo = async (ed: Edicion) =>
@@ -139,11 +150,30 @@ const deLaLinea = (js: string, raiz: HTMLElement) =>
     })
     .join("\n");
 
+/** Dónde va cada capa: sobre la mesa (`exp-m`), por delante de ella (`exp-c`) o quieta en el cuadro. */
+const EN: [RegExp, string][] = [
+  [/\bexp-m\b/, "mundo"],
+  [/\bexp-c\b/, "cerca"],
+];
+const lugar = (c: Capa) => EN.find(([clase]) => clase.test(c.cls))?.[1];
+
 /**
  * Las capas de un tramo, sin volver a dibujarse: lo que cambia con el cuadro lo pone `Expediente` directamente en el DOM.
  * `clips` son las de la edición con lo que el Editor les cambió.
  */
-const Capas = memo(({ clips, videos, cuadros }: { clips: Clip[]; videos: Video[]; cuadros?: boolean }) => (
+const Capas = memo((p: { clips: Clip[]; videos: Video[]; cuadros?: boolean }) => (
+  <>
+    {/* La cámara es el `transform` de estas dos: la línea de tiempo las mueve por su id. */}
+    {EN.map(([, donde]) => (
+      <div key={donde} id={donde} className={`exp-${donde}`}>
+        <Sueltas {...p} clips={p.clips.filter((c) => lugar(c) === donde)} videos={p.videos.filter((v) => lugar(v) === donde)} />
+      </div>
+    ))}
+    <Sueltas {...p} clips={p.clips.filter((c) => !lugar(c))} videos={p.videos.filter((v) => !lugar(v))} />
+  </>
+));
+
+const Sueltas: FC<{ clips: Clip[]; videos: Video[]; cuadros?: boolean }> = ({ clips, videos, cuadros }) => (
   <>
     {clips.map((c) => {
       const P = pieza(c.pieza);
@@ -180,7 +210,7 @@ const Capas = memo(({ clips, videos, cuadros }: { clips: Clip[]; videos: Video[]
       );
     })}
   </>
-));
+);
 
 export const Expediente: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   const frame = useCurrentFrame();
@@ -205,7 +235,7 @@ export const Expediente: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   // cambiadas ya están en el primer fotograma. Si el archivo no está, todo queda por omisión.
   useLayoutEffect(() => {
     const caras = [...document.fonts].filter((f) => f.family.replace(/["']/g, "").startsWith("Exp "));
-    void Promise.all([Promise.all(caras.map((f) => f.load())).catch(() => {}), leerEdicion(staticFile("edicion.json")).then(enVivo)]).then(
+    void Promise.all([Promise.all([...caras.map((f) => f.load()), texturas()]).catch(() => {}), leerEdicion(staticFile("edicion.json")).then(enVivo)]).then(
       ([, ed]) => {
         const { clips, videos } = conMaterial(datos, ed);
         setVista({ edicion: ed, ...conCapas(clips, ed, datos.duracion), videos });
@@ -245,7 +275,7 @@ export const Expediente: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
     // Todo lo recién montado cuenta como nuevo, también lo que ya se veía.
     let nuevas = montado.current !== clips;
     montado.current = clips;
-    for (const el of raiz.current!.querySelectorAll<HTMLElement>(":scope > [data-f0]")) {
+    for (const el of raiz.current!.querySelectorAll<HTMLElement>("[data-f0]")) {
       const dentro = frame >= Number(el.dataset.f0) && frame < Number(el.dataset.f1);
       if (dentro && el.style.display === "none") nuevas = true;
       el.style.display = dentro ? "" : "none";

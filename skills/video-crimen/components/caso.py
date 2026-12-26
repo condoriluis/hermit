@@ -43,16 +43,30 @@ from momentos import Reloj, con_imagenes, esperar_portada, hoja, pedir_portada, 
 from narracion import MUSICA, corregir, la_voz, sonar  # noqa: E402
 from nuevo import modulos, piezas  # noqa: E402
 from partes import dibujar  # noqa: E402
-from revisar import FORMATOS, archivos_de, entradas_de, revisar, ritmo_de_la_voz  # noqa: E402
+from revisar import FORMATOS, PARTES, archivos_de, entradas_de, revisar, ritmo_de_la_voz  # noqa: E402
 from subtitulos import grupos_de_lineas, palabras_tiempo  # noqa: E402
 
 SFX = SKILL / "sfx"
 FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
+# Lo que el cierre se queda en pantalla cuando ya nadie habla: da tiempo a leer la última pregunta y a que la música acabe.
+COLA = 2.4
+# Cuánto suena la melodía en cada parte del caso, sobre la cama que va siempre (`ambiente.musica`).
+CRECE = {PARTES[0]: 0.45, PARTES[1]: 0.75, PARTES[2]: 1.0, PARTES[3]: 0.6}
 # A qué volumen va el ambiente: se nota cuando nadie habla y no estorba cuando sí.
 LUGAR = 0.10
 
 
-def poner_musica(proyecto: Path, datos: dict) -> None:
+def tramos_de(momentos_t: list[dict]) -> list[tuple[float, float]]:
+    """Cuánto pide la historia de la melodía, y desde qué segundo."""
+    fuera: list[tuple[float, float]] = []
+    for m in momentos_t:
+        g = CRECE.get(m.get("parte"), 0.75)
+        if not fuera or (g != fuera[-1][1] and m["t0"] - fuera[-1][0] > 3):
+            fuera.append((round(m["t0"], 2), g))
+    return fuera
+
+
+def poner_musica(proyecto: Path, datos: dict, total: float, tramos: list[tuple[float, float]]) -> None:
     """La música del caso en `public/musica.wav`, si el usuario no puso la suya. La hecha aquí se reconoce por su firma en
     `revision/`: con otra época, otro título u otra elección se hace de nuevo; una del usuario no se toca nunca."""
     cual = datos.get("musica") or aspecto.EPOCAS[datos["aspecto"]["epoca"]]["musica"]
@@ -64,14 +78,14 @@ def poner_musica(proyecto: Path, datos: dict) -> None:
     es_nuestra = suya.exists() and hecha.get("mide") == suya.stat().st_size and hecha.get("firma") == huella_de(suya)
     if any((proyecto / m).exists() for m in MUSICA if not (m == "public/musica.wav" and es_nuestra)):
         return
-    quiere = [cual, datos["titulo"]]
+    quiere = [cual, datos["titulo"], round(total, 2), [list(t) for t in tramos]]
     if cual == "ninguno":
         if es_nuestra:
             suya.unlink()
         return
     if es_nuestra and hecha.get("de") == quiere:
         return
-    ambiente.musica(suya, cual, datos["titulo"])
+    ambiente.musica(suya, cual, datos["titulo"], total, tramos)
     guardar_json(ficha, {"de": quiere, "mide": suya.stat().st_size, "firma": huella_de(suya)})
 
 
@@ -186,16 +200,21 @@ def hacer(proyecto: Path, solo_revisa: bool = False, formato: str | None = None,
 
     reloj.paso("voz…")
     voz = la_voz(proyecto)
-    total = duracion(voz)
-    reloj.nota("voz", f"{total:.1f} s")
+    hablado = duracion(voz)
+    total = hablado + COLA
+    reloj.nota("voz", f"{hablado:.1f} s")
 
     reloj.paso("transcripción…")
     segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"))
 
     reloj.paso("momentos…")
-    momentos_t = tiempos_de_escenas(leido["momentos"], segmentos, total, de="expediente.json")
-    if malos := ritmo_de_la_voz(momentos_t, version, total, rango(datos, version)):
+    momentos_t = tiempos_de_escenas(leido["momentos"], segmentos, hablado, de="expediente.json")
+    if malos := ritmo_de_la_voz(momentos_t, version, hablado, rango(datos, version)):
         sys.exit("✗ Con la voz de verdad:\n  " + "\n  ".join(malos))
+
+    momentos_t[-1]["t1"] = total
+    habla = palabras_tiempo(segmentos, 0.0)
+    expediente.poner_entradas(momentos_t, habla, datos)
 
     reloj.paso("material…")
     registro: dict = {}
@@ -213,12 +232,12 @@ def hacer(proyecto: Path, solo_revisa: bool = False, formato: str | None = None,
     con_ia = pedir_la_portada(proyecto, datos, fotos, con_imagenes(proyecto, imagenes), horizontal)
 
     reloj.paso("sonido…")
-    poner_musica(proyecto, datos)
+    poner_musica(proyecto, datos, total, tramos_de(momentos_t))
     cues = [(t, SFX / f"{n}.wav", g) for t, n, g in expediente.cues_de(momentos_t)] + cues_del_lugar(proyecto, datos, total)
     pistas = sonar(proyecto, voz, sorted(cues, key=lambda q: q[0]), total)
 
     reloj.paso("edición…")
-    subs = grupos_de_lineas(palabras_tiempo(segmentos, 0.0), expediente.estilo_de_subtitulos(datos["aspecto"]), ancho, alto)
+    subs = grupos_de_lineas(habla, expediente.estilo_de_subtitulos(datos["aspecto"]), ancho, alto)
     expediente.armar(momentos_t, archivos, proyecto, formato, datos, total, subs, pistas)
     # Las fotos y los clips que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.
     cambiados.al_dia(proyecto)

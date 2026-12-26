@@ -2,7 +2,7 @@
 cada caso (la época pone los suyos, `expediente.json` puede decir otros) y con su título, que decide el tono y las notas. Lo mismo de entrada da
 siempre el mismo sonido; no se descarga nada y no lleva licencia.
 
-    musica(salida, "pulso", "El caso")          un minuto y pico que se repite sin que se note el corte
+    musica(salida, "pulso", "El caso", 78.0, [(0, 0.5), (12, 0.8)])     del largo del video, y crece o se retira con sus partes
     lugar(salida, "lluvia", "El caso")          `LUGAR_S` segundos, con entrada y salida: caso.py los encadena
 """
 import hashlib
@@ -58,7 +58,9 @@ def _nota(x, t0: float, dura: float, hz: float, fuerza: float, ataque: float, ca
     np.add.at(x, (round(t0 * RITMO) + np.arange(n)) % len(x), s * env * fuerza)
 
 
-def musica(salida: Path, cual: str, titulo: str) -> Path:
+def musica(salida: Path, cual: str, titulo: str, total: float = MUSICA_S, tramos: list[tuple[float, float]] | None = None) -> Path:
+    """`tramos`: (segundo, cuánto suena la melodía desde ahí, de 0 a 1). La cama va siempre debajo; al final la melodía se calla, la
+    cama se queda sola y se apaga: el video acaba, no se corta."""
     import numpy as np
 
     azar = _azar("musica", cual, titulo)
@@ -74,6 +76,7 @@ def musica(salida: Path, cual: str, titulo: str) -> Path:
         for lado, roce in ((izq, 0.15), (der, -0.15)):
             f = justa(hz(grado, 1) + roce)
             lado += 0.5 * fuerza * (0.65 + 0.35 * np.sin(2 * np.pi * vueltas * t / MUSICA_S + grado)) * np.sin(2 * np.pi * f * t)
+    cama, izq, der = (izq, der), np.zeros(n), np.zeros(n)
     frase = [int(g) for g in azar.choice([0, 2, 4, 5, 7, 9], 8)]
     suave, vidrio, tecla = ((1, 1), (2, 0.4), (3, 0.2)), ((1, 1), (2.76, 0.5), (5.4, 0.22)), ((1, 1), (2, 0.55), (3, 0.3), (4, 0.16), (5, 0.08))
     if cual == "cuerdas":
@@ -104,7 +107,15 @@ def musica(salida: Path, cual: str, titulo: str) -> Path:
         for k in range(16):
             for x, g in ((izq, 1.0), (der, 0.75)):
                 _nota(x, k * 4 + (0.5 if k % 4 == 3 else 0), 6, hz(frase[k % 8], 2 if k % 2 else 1), 0.17 * g, 0.005, 1.5, tecla)
-    return _escribe(salida, izq, der, 0.7)
+    # Del minuto que empalma consigo mismo, al largo del video.
+    fin = max(1, round(total * RITMO))
+    cuando = np.arange(fin) / RITMO
+    puntos = tramos or [(0.0, 1.0)]
+    sube = np.interp(cuando, [x for t, _ in puntos for x in (t, t + 2.5)], [x for k, (_, g) in enumerate(puntos) for x in (puntos[max(0, k - 1)][1], g)])
+    sube *= np.clip((total - 2.6 - cuando) / 2.0, 0, 1) if total > 10 else 1
+    apaga = np.clip((total - cuando) / 2.4, 0, 1) ** 1.5
+    lados = [(np.resize(c, fin) * (0.8 + 0.2 * sube) + np.resize(x, fin) * sube) * apaga for c, x in zip(cama, (izq, der))]
+    return _escribe(salida, *lados, 0.7)
 
 
 def lugar(salida: Path, cual: str, titulo: str) -> Path:

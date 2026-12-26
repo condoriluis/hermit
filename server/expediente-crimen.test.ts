@@ -126,7 +126,7 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
     'una hora que no está en su hecho',
     'corta',
     (d) => conDatos(d, (x) => Object.assign(de(x, 'hora'), { hora: '23:47' })),
-    /momento 1 .*no está en H1: «47»/
+    /momento 3 .*no está en H1: «47»/
   ],
   [
     'un recorte que no dice lo que dice la fuente',
@@ -236,8 +236,8 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
   [
     'una pieza del tablero que nadie pone',
     'corta',
-    (d) => conDatos(d, (x) => Object.assign(de(x, 'tablero'), { tablero: ['nora', 'taller', 'llaves'] })),
-    /tablero\.abel: ningún momento `tablero` la pone/
+    (d) => conDatos(d, (x) => Object.assign(de(x, 'tablero'), { tablero: ['nora', 'taller'] })),
+    /tablero\.llaves: ningún momento `tablero` la pone/
   ],
   [
     'el caso sin sus teorías en el guion',
@@ -250,6 +250,40 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
     'corta',
     (d) => cambiar(d, INVESTIGACION, '- Imagen: fuentes', '- Foto: fuentes'),
     /no dice de quién es fuentes\/evidencia\/taller\.jpg/
+  ],
+  [
+    'dos pantallas seguidas de solo letras',
+    'corta',
+    (d) =>
+      conDatos(d, (x) => {
+        const k = x.momentos.findIndex((m) => Array.isArray(m.tablero))
+        x.momentos.splice(k, 1)
+      }),
+    /`recorte` y `documento` seguidos son dos pantallas de letras/
+  ],
+  [
+    'una teoría sin su dibujo',
+    'corta',
+    (d) => conDatos(d, (x) => Object.assign(de(x, 'teoria').teoria, { dibujo: undefined })),
+    /cada teoría lleva su `dibujo`/
+  ],
+  [
+    'un argumento de una teoría sin su dibujo',
+    'corta',
+    (d) => conDatos(d, (x) => Object.assign(de(x, 'teoria').teoria, { favor: [{ que: 'Sacó dinero ese lunes' }] })),
+    /`favor`.*dibujo/
+  ],
+  [
+    'un caso que no enseña toda la mesa antes de sus preguntas',
+    'corta',
+    (d) => conDatos(d, (x) => x.momentos.splice(x.momentos.indexOf(de(x, 'mesa') as unknown as Momento), 1)),
+    /antes de las preguntas va un momento `"mesa": true`/
+  ],
+  [
+    'una larga que casi nunca llena el cuadro',
+    'larga',
+    (d) => conDatos(d, (x) => x.momentos.splice(0, 99, ...x.momentos.filter((m) => !m.clip && !m.plano))),
+    /momentos llenan el cuadro: en la larga es uno de cada tres/
   ],
   [
     'menos de siete tratamientos en una larga',
@@ -277,6 +311,70 @@ for (const [que, cual, rompe, dice] of RECHAZA)
       h.borrar()
     }
   })
+
+test('crimen: culpar se para solo si cae sobre alguien con nombre y sin condena, en español y en inglés', () => {
+  const programa = `
+import revisar
+gente = {"a": {"nombre": "Abel Rondán", "estado": "sospechoso"}, "b": {"nombre": "Brian Cole", "estado": "condenado"},
+         "c": {"nombre": "Carl Dunn", "estado": "absuelto"}}
+print(json.dumps([len(revisar._respeto("x", o, gente)) for o in json.loads(sys.argv[1])]))`
+  const van = [
+    'Nunca se halló al asesino.',
+    'El asesino sigue sin nombre.',
+    'The killer was never found.',
+    'Someone killed the lights.',
+    'Según la fiscalía, Abel Rondán mató a su socia.',
+    'Su hermana declaró: «Rondán es el asesino».',
+    'Prosecutors said Dunn murdered her.',
+    'Abel Rondán no mató a nadie.',
+    'Dunn was never found guilty.',
+    'Nadie ha probado que Rondán sea culpable.',
+    '¿Mató Rondán a su socia?',
+    'Brian Cole killed her.'
+  ]
+  const no = ['Abel Rondán la mató.', 'Rondán es el asesino.', 'Nadie vio que Rondán la mató.', 'Dunn murdered her.']
+  const r = python(programa, JSON.stringify([...van, ...no])) as number[]
+  assert.deepEqual(r, [...van.map(() => 0), ...no.map(() => 1)])
+})
+
+test('crimen: de quien vive y no tiene condena se dice en qué quedó donde sale su nombre', () => {
+  const vive = (d: string, mas: Persona) => {
+    VIVA(d)
+    conDatos(d, (x) => Object.assign(x.personas.abel, { viva: true, ...mas }))
+  }
+  const casos: [string, (d: string) => void, RegExp | null][] = [
+    ['sin desenlace', (d) => vive(d, {}), /personas\.abel: vive y no tiene condena: falta `desenlace`/],
+    ['uno que no lo dice', (d) => vive(d, { desenlace: 'Nadie sabe' }), /`desenlace` dice en qué quedó/],
+    [
+      'nombrado sin decirlo',
+      (d) => vive(d, { desenlace: 'Nunca fue acusado' }),
+      /sale Abel Rondán, que vive y no tiene condena, sin decir ahí mismo en qué quedó/
+    ],
+    [
+      'dicho ahí mismo',
+      (d) => {
+        vive(d, { desenlace: 'Nunca fue acusado' })
+        cambiar(d, 'guion.md', 'Abel Rondán, mintió sobre la hora.', 'Abel Rondán, mintió, y nunca fue acusado.')
+      },
+      null
+    ]
+  ]
+  for (const [que, rompe, dice] of casos) {
+    const h = caso('corta', rompe)
+    try {
+      const r = revisa(h.dir)
+      if (dice) assert.match(r.dice, dice, que)
+      else {
+        assert.ok(r.bien, r.dice)
+        assert.match(r.dice, /Aviso: Abel Rondán vive y no tiene condena: su nombre y su foto, solo si/)
+        // Y en el tablero lo pone el estilo, junto a su nombre.
+        assert.match(JSON.stringify(armada(h.dir, 'vertical').doc.clips), /Nunca fue acusado/)
+      }
+    } finally {
+      h.borrar()
+    }
+  }
+})
 
 test('crimen: el aspecto de un caso de al lado se avisa, y con `aspecto_fijo` no', () => {
   const h = caso('corta', (d) => {
@@ -360,16 +458,26 @@ mt = tiempos_de_escenas(leido["momentos"], seg, total)
 personas = datos["personas"]
 archivos = [[dir / str(i.get("foto", i.get("clip"))) for i in revisar.archivos_de(m, personas)] for m in mt]
 subs = grupos_de_lineas(palabras_tiempo(seg, 0.0), expediente.estilo_de_subtitulos(datos["aspecto"]), *revisar.FORMATOS[formato])
+expediente.poner_entradas(mt, palabras_tiempo(seg, 0.0), datos)
 cues = expediente.cues_de(mt)
 fx = [{"src": f"sonido/{n}.wav", "desde": round(t * 30), "hasta": round(t * 30) + 10, "volumen": g} for t, n, g in cues]
 sonido = {"voz": {"src": "sonido/voz.wav", "desde": 0, "hasta": round(total * 30), "volumen": 1},
           "musica": {"src": "sonido/musica.wav", "desde": 0, "hasta": round(total * 30), "volumen": 0.1}, "sfx": fx}
-expediente.armar(mt, archivos, dir, formato, datos, total, subs, sonido)
-print(json.dumps({"tratamientos": [revisar.tratamiento_de(m) for m in mt], "t": [[m["t0"], m["t1"]] for m in mt],
+hecho = expediente.armar(mt, archivos, dir, formato, datos, total, subs, sonido)
+print(json.dumps({"camara": hecho["camara"], "sitios": hecho["sitios"], "donde": hecho["donde"], "tratamientos": [revisar.tratamiento_de(m) for m in mt], "t": [[m["t0"], m["t1"]] for m in mt],
+                  "entra": [m.get("entra") for m in mt],
                   "fx": [n for _, n, _ in cues]}))
 `
 function armada(dir: string, formato: Formato, epoca = '') {
-  const r = python(ARMAR, dir, formato, epoca) as { tratamientos: string[]; t: [number, number][]; fx: string[] }
+  const r = python(ARMAR, dir, formato, epoca) as {
+    tratamientos: string[]
+    t: [number, number][]
+    entra: (number[] | null)[]
+    fx: string[]
+    camara: [number, number, Vista, Vista, string][]
+    sitios: (Caja | null)[]
+    donde: Record<string, Caja>
+  }
   return { ...r, doc: JSON.parse(leer(dir, 'src/edicion.json')) as Edicion }
 }
 
@@ -386,12 +494,23 @@ function sinCaja(html: string): string[] {
   return fuera
 }
 
-/** Dónde va una capa: su `left`, `top`, `width` y `height`, en píxeles; null si llena el cuadro. */
-function sitio(estilo: string) {
-  if (/inset:0/.test(estilo)) return null
-  const n = (k: string) => Number(new RegExp(`(?:^|;)${k}:(-?[\\d.]+)px`).exec(estilo)?.[1])
-  return { x: n('left'), y: n('top'), w: n('width'), h: n('height') }
-}
+/** Una vista de la cámara: el punto de la mesa que está en medio del cuadro y a qué tamaño. Una caja: x, y, ancho y alto. */
+type Vista = [number, number, number]
+type Caja = [number, number, number, number]
+/** Las vistas en que la cámara para o de las que sale entre dos segundos. */
+const vistas = (camara: [number, number, Vista, Vista, string][], desde: number, hasta: number) =>
+  camara
+    .filter(([a, b]) => b > desde + 0.01 && a < hasta - 0.01)
+    .flatMap(([a, b, de, va]) => [...(a >= desde ? [de] : []), ...(b <= hasta + 0.01 ? [va] : [])])
+/** Una caja de la mesa, como cae en el cuadro. */
+const enCuadro = ([x, y, w, h]: Caja, [cx, cy, k]: Vista, [ancho, alto]: readonly [number, number]): Caja => [
+  ancho / 2 + (x - cx) * k,
+  alto / 2 + (y - cy) * k,
+  w * k,
+  h * k
+]
+const asoma = ([x, y, w, h]: Caja, [ancho, alto]: readonly [number, number]) =>
+  x < ancho && y < alto && x + w > 0 && y + h > 0
 
 const suyas = (doc: Edicion, k: number) =>
   [...doc.clips, ...doc.videos].filter((c) => c.z >= 10 + k * 10 && c.z < 20 + k * 10)
@@ -401,7 +520,7 @@ for (const formato of ['vertical', 'horizontal'] as const)
     const h = caso(formato === 'vertical' ? 'corta' : 'larga')
     try {
       const [ancho, alto] = CUADRO[formato]
-      const { doc, tratamientos, t } = armada(h.dir, formato)
+      const { doc, tratamientos, t, camara, donde: cajas } = armada(h.dir, formato)
       assert.deepEqual([doc.ancho, doc.alto], [ancho, alto])
       // Los propios del estilo están todos; los de la larga, además, en los dos formatos de la guía.
       const propios = python('import revisar\nprint(json.dumps(revisar.PROPIOS))') as string[]
@@ -410,17 +529,20 @@ for (const formato of ['vertical', 'horizontal'] as const)
         const donde = `${que} (momento ${k + 1})`
         const capas = suyas(doc, k)
         // Lo suyo entra en su palabra, no después.
+        if (que === 'mesa') continue
         assert.equal(Math.min(...capas.map((c) => c.f0)), Math.round(t[k][0] * 30), donde)
         const letras = capas.filter((c) => c.pieza === 'texto' || c.pieza === 'tarjeta')
         assert.ok(letras.length, `${donde}: sin letras`)
         for (const c of letras) {
           assert.ok(c.editable, `${donde}: ${c.id} no se puede editar`)
-          const s = sitio(c.style)
-          if (!s) continue
-          const cabe = s.x >= 0 && s.y >= 0 && s.x + s.w <= ancho && s.y + s.h <= alto
-          assert.ok(cabe, `${donde}: ${c.id} se sale (${c.style})`)
+          const caja = cajas[c.id]
+          const ve = vistas(camara, t[k][0], t[k][1]).map((v) => enCuadro(caja, v, CUADRO[formato]))
+          // Una hoja entera llena el cuadro y se sale de él; lo demás se ve entero en algún momento del suyo.
+          if (ve.some((s) => s[2] >= ancho * 0.95)) continue
           // En vertical, lo de abajo es de la red: ahí no va ninguna letra.
-          if (formato === 'vertical') assert.ok(s.y + s.h <= alto - 480, `${donde}: ${c.id} cae en la franja de abajo`)
+          const suelo = formato === 'vertical' ? alto - 480 : alto
+          const cabe = ve.some(([x, y, w, h]) => x >= 0 && y >= 0 && x + w <= ancho && y + h <= suelo)
+          assert.ok(cabe, `${donde}: ${c.id} no se ve entero nunca (${ve.map((s) => s.map(Math.round)).join(' | ')})`)
         }
       }
       for (const c of doc.clips) {
@@ -435,7 +557,7 @@ for (const formato of ['vertical', 'horizontal'] as const)
         for (const [, tam] of c.html.matchAll(/font-size:(\d+)px/g)) assert.ok(Number(tam) >= 40, `${c.id}: ${tam} px`)
       }
       // La plantilla sabe por estas capas que el caso es de los nuevos.
-      assert.ok(doc.clips.some((c) => c.cls === 'exp-layer'))
+      assert.ok(doc.clips.some((c) => /^exp-layer/.test(c.cls ?? '')))
       // Cada renglón de la línea anima una sola cosa, por su id.
       for (const r of doc.js.split('\n').filter(Boolean)) assert.match(r, /^tl\.(set|fromTo)\("#[\w-]+/)
     } finally {
@@ -443,29 +565,143 @@ for (const formato of ['vertical', 'horizontal'] as const)
     }
   })
 
-test('crimen: el tablero se va llenando: lo que ya estaba no se mueve, y una sospecha va punteada', () => {
+test('crimen: todo pasa en una sola mesa: cada momento tiene su sitio, se ven sus vecinos y al final se ve entera', () => {
+  for (const [cual, formato] of [
+    ['corta', 'vertical'],
+    ['corta', 'horizontal'],
+    ['larga', 'horizontal']
+  ] as const) {
+    const h = caso(cual)
+    try {
+      const { doc, tratamientos, t, camara, sitios, donde } = armada(h.dir, formato)
+      const medida = CUADRO[formato]
+      const hay = sitios.flatMap((s) => (s ? [s] : []))
+      // Nada cae encima de otra cosa.
+      for (const [i, a] of hay.entries())
+        for (const b of hay.slice(i + 1)) {
+          const pisa = a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+          assert.ok(!pisa, `${cual} ${formato}: ${a} pisa ${b}`)
+        }
+      // La cámara no salta: cada tramo sale de donde acabó el anterior, y el último acaba con el video.
+      for (const [i, [desde, , de]] of camara.entries())
+        if (i) assert.deepEqual([desde, de], [camara[i - 1][1], camara[i - 1][3]])
+      assert.ok(Math.abs((camara.at(-1)?.[1] ?? 0) - doc.duracion / 30) < 0.1 || camara.at(-1)?.[1] === doc.duracion)
+      // Tres tamaños: la mesa, la pieza y el detalle.
+      const k = vistas(camara, 0, 1e9).map((v) => v[2])
+      const pieza = k.filter((x) => x > 0.9 && x < 1.4).length
+      assert.ok(
+        Math.min(...k) < 0.4 && pieza > 5 && Math.max(...k) > 1.6,
+        `${cual}: ${Math.min(...k)} a ${Math.max(...k)}`
+      )
+      // De la mitad de los momentos para arriba se ve también algo de otro.
+      const conVecino = tratamientos.filter((_, j) =>
+        vistas(camara, t[j][0], t[j][1]).some((v) =>
+          sitios.some((s, i) => s && i < j && asoma(enCuadro(s, v, medida), medida))
+        )
+      )
+      assert.ok(conVecino.length * 2 >= tratamientos.length, `${conVecino.length} de ${tratamientos.length}`)
+      // La mesa entera, justo antes de las preguntas: con todo lo que hubo, y todavía puesto.
+      const j = tratamientos.indexOf('mesa')
+      assert.equal(j, tratamientos.length - 2)
+      const entera = vistas(camara, t[j][0], t[j][1])
+      for (const s of sitios.slice(0, j))
+        if (s)
+          assert.ok(
+            entera.some((v) => {
+              const [x, y, w, a] = enCuadro(s, v, medida)
+              return x >= 0 && y >= 0 && x + w <= medida[0] && y + a <= medida[1]
+            }),
+            `${cual} ${formato}: ${s} se queda fuera`
+          )
+      for (const c of doc.clips)
+        if (donde[c.id] && c.f0 < t[j][0] * 30) assert.ok(c.f1 >= t[j][1] * 30 - 1, `${c.id} se va antes`)
+    } finally {
+      h.borrar()
+    }
+  }
+})
+
+test('crimen: de quien se dice que nunca tuvo cargos se ve su nombre y su estado en ese momento', () => {
+  const h = caso('corta')
+  try {
+    const { doc, t, camara, donde } = armada(h.dir, 'vertical')
+    const seg = JSON.parse(leer(h.dir, 'revision/transcripcion.json')) as { start: number; text: string }[]
+    const dice = seg.find((s) => s.text.startsWith('Nunca hubo cargos'))?.start ?? 0
+    const k = t.findIndex(([a, b]) => dice >= a - 0.1 && dice < b)
+    const pieza = suyas(doc, k).find((c) => /Abel Rondán/.test(c.html) && /Bajo sospecha/.test(c.html)) as Capa
+    const [v] = vistas(camara, t[k][0] + 0.9, t[k][1])
+    const [x, y, w, a] = enCuadro(donde[pieza.id], v, CUADRO.vertical)
+    assert.ok(x >= 0 && y >= 0 && x + w <= 1080 && y + a <= 1440 && w > 600, `${[x, y, w, a]}`)
+  } finally {
+    h.borrar()
+  }
+})
+
+test('crimen: el tablero se va llenando: cada pieza entra una vez y se queda, y cada pieza y cada hilo es su capa', () => {
   const h = caso('larga')
   try {
     const { doc, tratamientos } = armada(h.dir, 'horizontal')
     const tableros = tratamientos.flatMap((que, k) => (que === 'tablero' ? [suyas(doc, k)] : []))
-    const nombres = tableros.map((capas) => capas.flatMap((c) => piezasDeTexto(c.html)))
-    assert.ok(tableros.length >= 4)
-    for (const [k, n] of nombres.entries())
-      if (k) for (const antes of nombres[k - 1]) assert.ok(n.includes(antes), `«${antes}» desapareció`)
-    const sitios = tableros.map((capas) =>
-      capas
-        .map((c) => c.html)
-        .join('')
-        .match(/left:-?\d+px;top:-?\d+px/g)
+    const piezas = tableros.map((capas) =>
+      capas.filter((c) => c.pieza === 'tarjeta').map((c) => piezasDeTexto(c.html)[0])
     )
-    for (const s of sitios[0] ?? []) assert.ok(sitios.at(-1)?.includes(s), `${s} se movió`)
-    assert.match(
-      tableros
-        .at(-1)
-        ?.map((c) => c.html)
-        .join('') ?? '',
-      /exp-hilo exp-duda/
+    assert.deepEqual(
+      piezas.map((p) => p.length),
+      [3, 1, 2, 1]
     )
+    assert.equal(new Set(piezas.flat()).size, 7)
+    const hilos = tableros.flat().filter((c) => /exp-hilo[ "]/.test(c.html))
+    assert.equal(hilos.length, 6)
+    assert.equal(hilos.filter((c) => /exp-hilo exp-duda/.test(c.html)).length, 2)
+  } finally {
+    h.borrar()
+  }
+})
+
+test('crimen: cada cosa entra cuando la voz la nombra, y en su orden', () => {
+  const h = caso('larga')
+  try {
+    const { tratamientos, t, entra } = armada(h.dir, 'horizontal')
+    const seg = JSON.parse(leer(h.dir, 'revision/transcripcion.json')) as { start: number; end: number; text: string }[]
+    /** Cuándo empieza la frase que dice `algo`, y cuándo acaba. */
+    const dicha = (algo: string) => seg.find((s) => s.text.includes(algo)) as { start: number; end: number }
+    const k = tratamientos.indexOf('mapa')
+    const [, loicas, manso] = entra[k] as number[]
+    for (const [x, algo] of [
+      [loicas, 'Las Loicas'],
+      [manso, 'Río Manso']
+    ] as const) {
+      const s = dicha(algo)
+      assert.ok(t[k][0] + x > s.start - 0.4 && t[k][0] + x < s.end, `${algo}: ${t[k][0] + x}`)
+    }
+    for (const [j, suyas] of entra.entries()) {
+      if (!suyas) continue
+      const dura = t[j][1] - t[j][0]
+      for (const x of suyas) assert.ok(x >= 0 && x < dura, `${tratamientos[j]} ${j + 1}: ${x} de ${dura}`)
+      assert.equal(new Set(suyas).size, suyas.length)
+      if (['mapa', 'cronologia', 'preguntas'].includes(tratamientos[j]))
+        assert.deepEqual(
+          suyas,
+          [...suyas].sort((a, b) => a - b)
+        )
+    }
+  } finally {
+    h.borrar()
+  }
+})
+
+test('crimen: en la larga la luz cambia de capítulo en capítulo, y la cámara nunca se queda quieta', () => {
+  const h = caso('larga')
+  try {
+    const { doc, camara } = armada(h.dir, 'horizontal')
+    const luces = doc.clips.flatMap((c) => /exp-lado-(\d)/.exec(c.html)?.[1] ?? [])
+    assert.ok(new Set(luces).size >= 3, luces.join())
+    for (const [desde, hasta, de, va] of camara)
+      assert.ok(hasta - desde < 0.2 || de.some((x, i) => x !== va[i]), `quieta de ${desde} a ${hasta}`)
+    // La mesa y lo que está por delante de ella se mueven con el mismo reloj: así no resbalan.
+    const tramos = (id: string) => doc.js.split('\n').filter((r) => r.startsWith(`tl.fromTo("#${id}",`))
+    assert.equal(tramos('mundo').length, camara.length)
+    assert.equal(tramos('cerca').length, camara.length)
   } finally {
     h.borrar()
   }
@@ -538,7 +774,8 @@ test('crimen: con cada época el mismo caso cambia de letras y de mesa, y todo s
       for (const c of doc.clips)
         for (const [, tam] of c.html.matchAll(/font-size:(\d+)px/g))
           assert.ok(Number(tam) >= 40, `${e} ${c.id}: ${tam} px`)
-      return `${/--exp-titulo:"([^"]+)"/.exec(doc.css)?.[1]} ${doc.clips.find((c) => /exp-mesa/.test(c.html))?.html}`
+      assert.ok((doc.css.match(/@font-face \{ font-family: "Exp /g) ?? []).length <= 2, `${e}: más de dos familias`)
+      return `${/--exp-titulo:"([^"]+)"/.exec(doc.css)?.[1]} ${/exp-luz-(\w+)/.exec(JSON.stringify(doc.clips))?.[1]}`
     })
     assert.equal(new Set(vistas).size, epocas.length)
   } finally {
@@ -548,7 +785,9 @@ test('crimen: con cada época el mismo caso cambia de letras y de mesa, y todo s
 
 /* ---------- Lo que suena ---------- */
 
-test('crimen: la música cambia con el caso, se repite sin corte y nunca pisa la del usuario', { skip: falta }, () => {
+test('crimen: la música cambia con el caso, dura lo que el video, acaba en silencio y nunca pisa la del usuario', {
+  skip: falta
+}, () => {
   const h = caso('corta')
   try {
     const programa = `
@@ -557,18 +796,20 @@ dir = Path(sys.argv[1])
 datos = json.loads((dir / "expediente.json").read_text(encoding="utf-8"))
 m = dir / "public" / "musica.wav"
 def pon(**mas):
-    caso.poner_musica(dir, {**datos, **mas})
+    caso.poner_musica(dir, {**datos, **mas}, 80.0, [(0.0, 0.45), (30.0, 1.0)])
     return caso.huella_de(m) if m.exists() else ""
 a, b, c, d = pon(), pon(), pon(titulo="Otro caso"), pon(musica="piano")
 with wave.open(str(m)) as w:
     x = np.frombuffer(w.readframes(w.getnframes()), np.int16).reshape(-1, w.getnchannels())[:, 0].astype(float)
-salto, normal = abs(x[0] - x[-1]), float(np.abs(np.diff(x)).max())
+fin, dura = float(np.abs(x[-2400:]).max()) / 32768, len(x) / 48000
+salto, normal = float(np.abs(np.diff(x[48000 * 63:48000 * 65])).max()), float(np.abs(np.diff(x[:48000 * 62])).max())
 nada = pon(musica="ninguno")
 m.write_bytes(b"la del usuario")
 suya = pon()
-print(json.dumps([a == b, len({a, c, d}), bool(salto <= normal * 1.5), float(np.abs(x).max()) / 32768, nada, m.read_bytes().decode()]))`
-    const [igual, distintas, sinCorte, pico, nada, suya] = python(programa, h.dir)
-    assert.deepEqual([igual, distintas, sinCorte, nada, suya], [true, 3, true, '', 'la del usuario'])
+print(json.dumps([a == b, len({a, c, d}), bool(salto <= normal * 1.5), float(np.abs(x).max()) / 32768, round(dura, 1), fin, nada, m.read_bytes().decode()]))`
+    const [igual, distintas, sinCorte, pico, dura, fin, nada, suya] = python(programa, h.dir)
+    assert.deepEqual([igual, distintas, sinCorte, dura, nada, suya], [true, 3, true, 80, '', 'la del usuario'])
+    assert.ok(fin < 0.01, `acaba en ${fin}`)
     assert.ok(pico > 0.1 && pico < 1, `pico ${pico}`)
   } finally {
     h.borrar()

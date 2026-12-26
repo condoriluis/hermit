@@ -55,14 +55,19 @@ TRATAMIENTOS = {
     "documento": {"textos": {"titulo": 50, "organo": 40, "fecha": 26, "marca": 90}, "pide": ("titulo", "organo", "marca"), "otros": {"paginas"}, "fuentes": 1, "propio": True},
     "plano": {"textos": {"lugar": 40}, "pide": ("lugar",), "otros": {"salas", "puertas", "marcas", "recorrido"}, "fuentes": 1, "propio": True},
     "testimonios": {"textos": {}, "pide": (), "otros": {"testimonios"}, "fuentes": 1, "propio": True},
-    "teoria": {"textos": {"que": 70}, "pide": ("que",), "otros": {"favor", "contra"}, "fuentes": 1, "propio": True},
+    "teoria": {"textos": {"que": 70}, "pide": ("que",), "otros": {"favor", "contra", "dibujo"}, "fuentes": 1, "propio": True},
     "ficha": {"textos": {"que": 80}, "pide": (), "otros": {"ficha"}, "fuentes": 1, "propio": True},
     "prueba": {"textos": {"nombre": 34, "que": 90}, "pide": ("nombre", "que"), "otros": {"dibujo", "foto"}, "fuentes": 1, "propio": True},
     "foto": {"textos": {"fecha": 26, "lugar": 40}, "pide": (), "otros": {"foto", "forma", "foco", "ilustra", "muestra", "persona"}, "fuentes": 0},
     "clip": {"textos": {"fecha": 26, "lugar": 40}, "pide": (), "otros": {"clip", "desde", "velocidad", "ilustra", "muestra", "persona"}, "fuentes": 0},
-    "capitulo": {"textos": {"capitulo": 30, "pregunta": 80}, "pide": ("capitulo", "pregunta"), "fuentes": 0},
+    "capitulo": {"textos": {"capitulo": 30, "pregunta": 80}, "pide": ("capitulo", "pregunta"), "otros": {"dibujo"}, "fuentes": 0},
+    "mesa": {"textos": {}, "pide": (), "otros": {"mesa"}, "fuentes": 0},
     "preguntas": {"textos": {}, "pide": (), "otros": {"preguntas"}, "fuentes": 0},
 }
+# Los que solo son letras (un capítulo, si no lleva su `dibujo`): dos seguidos dejan al video sin nada que mirar.
+DE_LETRAS = ("recorte", "documento", "cronologia", "testimonios", "preguntas", "capitulo")
+# Los que llenan el cuadro, con la mesa apenas a los lados (una foto, salvo la que va sobre la `mesa`). En la larga, uno de cada tres.
+LLENAN = ("mapa", "plano", "documento", "clip", "capitulo")
 PROPIOS = [t for t, r in TRATAMIENTOS.items() if r.get("propio")]
 # Los que escriben sus datos dentro de un objeto; los demás llevan su valor suelto y lo demás a su lado.
 OBJETOS = ("mapa", "recorte", "cronologia", "documento", "plano", "teoria", "prueba")
@@ -72,6 +77,8 @@ RESERVADO = "[reservado]"
 _HORA = re.compile(r"(\d{1,2})[:.](\d{2})\s*(?:([ap])\.?\s?m\.?)?$", re.I)
 
 # Lo que declara culpable a alguien. En la misma oración que una persona que no tiene condena, no pasa.
+# Quien lo dice, además de los verbos de la acusación (`hechos.ATRIBUYE`): una cita o un cargo con su autor sí van.
+LO_DICE = set("dijo dice dicen dijeron declaró declara declararon afirmó afirma afirman juró llamó llama llaman said says told testified claimed called".split())
 CULPA = set("""asesino asesina asesinos asesinas asesinó homicida culpable culpables criminal mató secuestró violó estranguló degolló
     apuñaló envenenó descuartizó killer killers murderer murderers murdered guilty culprit killed kidnapped strangled stabbed poisoned raped""".split())
 NIEGA = set("nadie nunca jamás ningún ninguna no sin nobody never not without no".split())
@@ -79,7 +86,11 @@ NIEGA = set("nadie nunca jamás ningún ninguna no sin nobody never not without 
 GORE = set("""sangre ensangrentado ensangrentada ensangrentados ensangrentadas sangriento sangrienta degollada degollado decapitado decapitada
     descuartizado descuartizada mutilado mutilada mutilación vísceras tripas putrefacto putrefacción agonizó agonizaba gore blood bloody
     bloodied beheaded decapitated dismembered mutilated guts gruesome""".split())
-_GORE, _CULPA, _NIEGA = ({p for w in s for p in palabras_de(w)} for s in (GORE, CULPA, NIEGA))
+_GORE, _CULPA, _NIEGA, _DICE = ({p for w in s for p in palabras_de(w)} for s in (GORE, CULPA, NIEGA, LO_DICE))
+# En qué quedó quien no tiene condena: lo que se dice, o se lee, en el mismo momento en que sale su nombre.
+DESENLACE = re.compile(r"sin cargos|absuel|absolv|sobrese|exoner|archiv|nunca (?:fue |hubo )?(?:acus|imput|cargos|proces|conden)|no (?:fue|hubo|tiene|se le)\b.{0,24}(?:acus|cargo|conden|imput)"
+                       r"|retiraron los cargos|acquit|cleared|no charges|never (?:been )?(?:charged|accused|convicted)|charges (?:were )?(?:dropped|dismissed)|dismissed", re.I)
+SIN_CONDENA = ("persona de interés", "sospechoso", "acusado", "absuelto")
 
 
 def es_numero(v) -> bool:
@@ -133,7 +144,7 @@ def huella(datos: dict) -> dict:
 def partes_de(m: dict) -> dict:
     """Los datos del tratamiento, siempre como un objeto."""
     t = tratamiento_de(m)
-    return m[t] if t in OBJETOS else {k: x for k, x in m.items() if k not in ("palabra", "vez", "hecho", "parte", "t0", "t1")}
+    return m[t] if t in OBJETOS else {k: x for k, x in m.items() if k not in ("palabra", "vez", "hecho", "parte", "t0", "t1", "entra")}
 
 
 def archivos_de(m: dict, personas: dict | None = None) -> list[dict]:
@@ -146,6 +157,13 @@ def archivos_de(m: dict, personas: dict | None = None) -> list[dict]:
     if t == "ficha" and (foto := ((personas or {}).get(d["ficha"]) or {}).get("foto")):
         return [{"foto": foto}]
     return []
+
+
+def llena(m: dict, fotos: int, epoca: str) -> bool:
+    """Si el momento ocupa el cuadro entero. `fotos`: cuántas van antes, que la época les da forma por turno."""
+    if "foto" in m and "prueba" not in m:
+        return (m.get("forma") or aspecto.EPOCAS[epoca]["fotos"][fotos % 3]) != "mesa"
+    return tratamiento_de(m) in LLENAN
 
 
 def textos_de(m: dict, datos: dict) -> list[str]:
@@ -166,13 +184,15 @@ def textos_de(m: dict, datos: dict) -> list[str]:
     elif t == "testimonios":
         fuera += [str(x.get(k) or "") for x in lista("testimonios") for k in ("cuando", "dice")]
     elif t == "teoria":
-        fuera += [str(x) for k in ("favor", "contra") for x in d.get(k) or []]
+        fuera += [str(x.get("que") or "") for k in ("favor", "contra") for x in lista(k)]
     elif t == "ficha":
         p = (datos.get("personas") or {}).get(d["ficha"]) or {}
-        fuera.append(str(p.get("papel") or ""))
+        fuera += [str(p.get("papel") or ""), str(p.get("desenlace") or "")]
     elif t == "tablero":
         piezas = {p.get("id"): p for p in (datos.get("tablero") or {}).get("piezas") or [] if isinstance(p, dict)}
         fuera += [str((piezas.get(i) or {}).get(k) or "") for i in d["tablero"] for k in ("nombre", "nota")]
+        suyas = [(datos.get("personas") or {}).get((piezas.get(i) or {}).get("persona")) or {} for i in d["tablero"]]
+        fuera += [str(p.get("desenlace") or "") for p in suyas]
     elif t == "preguntas":
         fuera += [str(x) for x in d.get("preguntas") or []]
     return [x for x in fuera if x]
@@ -322,8 +342,14 @@ def _forma(proyecto: Path, que: str, t: str, m: dict, datos: dict, errores: list
                 errores.append(f"{que}: testimonio {n + 1}: `marca` tiene que estar, tal cual, en `dice`")
     elif t == "teoria":
         for k in ("favor", "contra"):
-            for x in _lista(que, k, d.get(k), 1, 3, errores, str):
-                _texto(que, k, x, 64, errores)
+            for x in _lista(que, k, d.get(k), 1, 2, errores):
+                _texto(que, k, x.get("que"), 64, errores)
+                if x.get("dibujo") not in dibujos.OBJETOS:
+                    errores.append(f"{que}: `{k}`: «{x.get('que')}» lleva el `dibujo` de lo que se halló ({{\"que\", \"dibujo\"}}): {', '.join(dibujos.OBJETOS)}")
+        if d.get("dibujo") not in dibujos.OBJETOS:
+            errores.append(f"{que}: cada teoría lleva su `dibujo`, lo que la hace distinta de las otras: {', '.join(dibujos.OBJETOS)}")
+    elif t == "mesa" and d["mesa"] is not True:
+        errores.append(f"{que}: `mesa` se escribe `\"mesa\": true`: la cámara se aleja y se ve todo lo que hay")
     elif t == "ficha" and d["ficha"] not in personas:
         errores.append(f"{que}: `ficha` es una de `personas` ({', '.join(personas) or 'no hay ninguna'})")
     elif t == "tablero":
@@ -338,8 +364,11 @@ def _forma(proyecto: Path, que: str, t: str, m: dict, datos: dict, errores: list
             _texto(que, "preguntas", x, 90, errores)
             if not x.strip().endswith("?"):
                 errores.append(f"{que}: «{x[:40]}» no es una pregunta")
-    elif t == "capitulo" and isinstance(d.get("pregunta"), str) and not d["pregunta"].strip().endswith("?"):
-        errores.append(f"{que}: la `pregunta` del capítulo es lo que se investiga en él, y acaba en «?»")
+    elif t == "capitulo":
+        if d.get("dibujo") not in (None, *dibujos.OBJETOS):
+            errores.append(f"{que}: `dibujo` es {', '.join(dibujos.OBJETOS)}")
+        if isinstance(d.get("pregunta"), str) and not d["pregunta"].strip().endswith("?"):
+            errores.append(f"{que}: la `pregunta` del capítulo es lo que se investiga en él, y acaba en «?»")
     elif t in ("foto", "clip"):
         if d.get("ilustra") is True:
             if d.get("fecha") or d.get("lugar"):
@@ -372,9 +401,12 @@ def _personas(datos: dict, errores: list[str]) -> dict:
         return {}
     for i, p in personas.items():
         que = f"personas.{i}"
-        _claves("personas", i, p, {"nombre", "papel", "estado", "hecho", "viva", "menor", "foto", "licencia"}, errores)
+        _claves("personas", i, p, {"nombre", "papel", "estado", "hecho", "viva", "menor", "foto", "licencia", "desenlace"}, errores)
         _texto(que, "nombre", p.get("nombre"), 30, errores)
         _texto(que, "papel", p.get("papel"), 50, errores)
+        _texto(que, "desenlace", p.get("desenlace"), 34, errores, False)
+        if isinstance(p.get("desenlace"), str) and not DESENLACE.search(p["desenlace"]):
+            errores.append(f"{que}: `desenlace` dice en qué quedó ante la justicia: «Nunca fue acusado», «Absuelto en 1934», «El caso se archivó»")
         if p.get("estado") not in PERSONAS:
             errores.append(f"{que}: `estado` es {', '.join(PERSONAS)}")
         if not isinstance(p.get("viva"), bool):
@@ -424,6 +456,10 @@ def _justicia(personas: dict, hechos: dict, errores: list[str], avisos: list[str
                 errores.append(f"{que}: era menor: no lleva `foto`")
             if not isinstance(p.get("licencia"), str) or len(palabras_de(p["licencia"])) < 2:
                 errores.append(f"{que}: una foto suya pide su `licencia`: quién la publicó y con qué permiso")
+        if p.get("viva") is True and estado in SIN_CONDENA:
+            if not p.get("desenlace"):
+                errores.append(f"{que}: vive y no tiene condena: falta `desenlace`, en qué quedó («Nunca fue acusado»); sale junto a su nombre")
+            avisos.append(f"{p.get('nombre')} vive y no tiene condena: su nombre y su foto, solo si sin ellos no se entiende el caso; si se entiende, di su papel")
         if estado == "condenado":
             avisos.append(f"{p.get('nombre')} tiene una condena: si el caso está resuelto, el estilo es «Historia real»; aquí, di qué queda sin explicar")
 
@@ -434,18 +470,58 @@ def _sin_nombre(nombre: str) -> bool:
                for k, w in enumerate(nombre.split()))
 
 
+def _en_que_quedo(que: str, m: dict, dicho: str, guion: str, datos: dict) -> list[str]:
+    """De quien vive y no tiene condena, el desenlace va donde sale su nombre o su cara: dicho ahí, o puesto por el estilo (la ficha
+    y el tablero llevan su `desenlace`)."""
+    fuera, t, d = [], tratamiento_de(m), partes_de(m)
+    en_letras = " ".join(textos_de(m, datos))
+    for i, p in (datos.get("personas") or {}).items():
+        if p.get("viva") is not True or p.get("estado") not in SIN_CONDENA or not isinstance(p.get("nombre"), str):
+            continue
+        apellido = [w for w in palabras_de(p["nombre"]) if len(w) > 3][-1:]
+        nombra = lambda x: bool(apellido) and apellido[0] in palabras_de(x)
+        sale = nombra(en_letras) or nombra(dicho) or d.get("persona") == i or i == d.get("ficha") or any(x.get("persona") == i for x in d.get("testimonios") or [])
+        if sale and t not in ("ficha", "tablero") and not DESENLACE.search(f"{dicho} {en_letras}"):
+            fuera.append(f"{que}: sale {p['nombre']}, que vive y no tiene condena, sin decir ahí mismo en qué quedó («nunca hubo cargos contra él»); o di su papel y no su nombre")
+    return fuera
+
+
+def _solo_letras(momentos: list[dict], orden: list[str | None], ques: list[str]) -> list[str]:
+    solas = [t in DE_LETRAS and not (t == "capitulo" and m.get("dibujo")) for t, m in zip(orden, momentos)]
+    return [f"{ques[k]}: `{orden[k - 1]}` y `{orden[k]}` seguidos son dos pantallas de letras: pon en medio algo que mirar (foto, mapa, plano, prueba, ficha, tablero)"
+            for k in range(1, len(solas)) if solas[k] and solas[k - 1]]
+
+
+def _llenos(momentos: list[dict], epoca: str | None) -> list[str]:
+    if epoca not in aspecto.EPOCAS:
+        return []
+    fotos = [sum("foto" in m for m in momentos[:k]) for k in range(len(momentos))]
+    n = sum(llena(m, f, epoca) for m, f in zip(momentos, fotos))
+    return [] if n * 3 >= len(momentos) else [
+        f"solo {n} de {len(momentos)} momentos llenan el cuadro: en la larga es uno de cada tres ({', '.join(LLENAN)}, foto `plena` o con `lupa`); con los demás, todo pasa en la misma mesa"]
+
+
 def _oraciones(texto: str) -> list[str]:
     return [o for o in re.split(r"(?<=[.!?…])\s+", texto) if o.strip()]
 
 
-def _respeto(donde: str, texto: str, personas: dict) -> list[str]:
-    """Lo que no se dice ni se pone en pantalla: culpar a quien no tiene condena, y lo morboso."""
+def _lo_niega(oracion: str) -> bool:
+    """«Nunca se halló al asesino», «no lo mató»: la negación va antes, y cerca, de cada palabra que culpa."""
+    ps = palabras_de(oracion)
+    if set(ps) & _NIEGA and any(w.startswith(("prob", "demost", "prov", "proof")) for w in ps):  # «nadie ha probado que…»
+        return True
+    return all(set(ps[max(0, k - 3):k]) & _NIEGA for k, w in enumerate(ps) if w in _CULPA)
+
+
+def _respeto(donde: str, texto: str, personas: dict, citado: bool = False) -> list[str]:
+    """Lo que no se dice ni se pone en pantalla: culpar por su nombre a quien no tiene condena, y lo morboso. «Nunca se halló al
+    asesino» no culpa a nadie. `citado`: son las palabras de otro, con quién las dijo a la vista."""
     fuera = []
     for o in _oraciones(texto):
         ps = set(palabras_de(o))
         if malas := ps & _GORE:
             fuera.append(f"{donde}: «{'», «'.join(sorted(malas))}» describe la violencia: di qué pasó, sin enseñarlo («{o[:60]}»)")
-        if not (ps & _CULPA) or o.rstrip().endswith("?") or ps & set(ATRIBUYE) or ps & _NIEGA:
+        if citado or not (ps & _CULPA) or o.rstrip().endswith("?") or ps & set(ATRIBUYE) or ps & _DICE or _lo_niega(o):
             continue
         for p in personas.values():
             suyas = [w for w in palabras_de(str(p.get("nombre"))) if len(w) > 3]
@@ -686,7 +762,9 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
             continue
         if t not in ("tablero", "ficha") or bien_arriba:
             pantalla.append(_en_pantalla(que, t, m, se_dice[k], datos))
-        errores += _respeto(que, ". ".join(textos_de(m, datos)), personas)
+        errores += _respeto(que, ". ".join(textos_de(m, datos)), personas, t in ("testimonios", "recorte", "documento"))
+        if t not in ("tablero", "ficha") or bien_arriba:
+            errores += _en_que_quedo(que, m, se_dice[k], texto, datos)
     # Los números del título y de la portada también salen de un hecho.
     todos = re.findall(r"^#{2,4}\s+(H\d+)\b", (proyecto / base_hechos.ARCHIVO).read_text(encoding="utf-8-sig"), re.M)
     pantalla.append({"que": "titulo y portada_titulo", "textos": [str(datos.get("titulo") or ""), str(datos.get("portada_titulo") or "")],
@@ -697,6 +775,11 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
     errores += _respeto("titulo", f"{datos.get('titulo') or ''}. {datos.get('portada_titulo') or ''}", personas)
     for k, m in enumerate(momentos):
         errores += _imagen_de_persona(ques[k], m, personas, r.imagenes)
+    errores += _solo_letras(momentos, orden, ques)
+    if "preguntas" in orden and orden[orden.index("preguntas") - 1] != "mesa":
+        errores.append("antes de las preguntas va un momento `\"mesa\": true`: la cámara se aleja y se ve todo lo que se sabe")
+    if version == "larga":
+        errores += _llenos(momentos, datos["aspecto"].get("epoca") if isinstance(datos.get("aspecto"), dict) else None)
     errores += variedad.pocos([t for t in orden if t in PROPIOS], regla["tratamientos"], f"un caso en su versión {version}, sin contar foto, clip, capítulo ni preguntas,")
     investigacion = (proyecto / base_hechos.ARCHIVO).read_text(encoding="utf-8-sig")
     errores += _cierre(momentos, leer_abiertas(investigacion), ques)
