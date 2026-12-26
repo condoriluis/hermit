@@ -431,8 +431,8 @@ def decisiones(o: Toma, srcs: list[str]) -> None:
     for j, (p, t) in enumerate(zip(pasos, entra)):
         a, b = en[j]
         s = (a + 60, b - 32, w - 90, paso - 14) if o.v else (a - 26, b + 46, paso - 34, h - 90)
-        ids = o.letras([("po-fecha", p["fecha"], 50 if o.v else 54, 1, {"titulo": True}), ("po-paso", p["que"], 48, 2 if o.v and n > 3 else 3 if o.v else 7, {"aire": 4}),
-                        ("po-de", p.get("quien"), 40, 1 if o.v else 3, {"aire": 4})], *s)
+        ids = o.letras([("po-fecha", p["fecha"], 50 if o.v else 68, 1, {"titulo": True}), ("po-paso", p["que"], 48 if o.v else 58, 2 if o.v and n > 3 else 3 if o.v else 7, {"aire": 4}),
+                        ("po-de", p.get("quien"), 40 if o.v else 44, 1 if o.v else 3, {"aire": 4})], *s)
         o.entran(ids, t, 0.08)
         o.a_(f"#{marcas[j]}", f'scale:0,svgOrigin:"{a:.0f} {b:.0f}"', "scale:1", t, 0.35, "back.out(2)")
         if j:
