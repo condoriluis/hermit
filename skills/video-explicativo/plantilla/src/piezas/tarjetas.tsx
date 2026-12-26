@@ -185,7 +185,8 @@ export const Cifra: React.FC<{ valor: React.ReactNode; nota?: string; fuente?: s
  * Cómo se ve la tarjeta del cierre en cada red: sus colores y el logo. Lo que dice debajo del nombre y en el botón, antes
  * y después de pulsarlo, es de `FIJAS.redes` (idioma.ts). `web` es una página propia; `ninguna` no tiene tarjeta.
  */
-const REDES: Record<Exclude<Red, "ninguna">, { logo: NombreIcono; banda: string; fondo: string; tenue: string; color: [string, string]; letra?: string }> = {
+/** Cada red del cierre: su logo, su banda, sus fondos y los dos colores de su botón (antes y después de pulsarlo). */
+export const REDES: Record<Exclude<Red, "ninguna">, { logo: NombreIcono; banda: string; fondo: string; tenue: string; color: [string, string]; letra?: string }> = {
   telegram: { logo: "TelegramLogo", banda: "linear-gradient(135deg, #2aabee, #229ed9)", fondo: "#17212b", tenue: "#8ea3b5", color: ["#2aabee", "#1f6f3f"] },
   whatsapp: { logo: "WhatsappLogo", banda: "linear-gradient(135deg, #25d366, #00a884)", fondo: "#111b21", tenue: "#8696a0", color: ["#00a884", "#1f6f3f"] },
   instagram: { logo: "InstagramLogo", banda: "linear-gradient(135deg, #f58529, #dd2a7b 55%, #8134af)", fondo: "#000000", tenue: "#a8a8a8", color: ["#0095f6", "#363636"] },
