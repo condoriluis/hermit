@@ -83,7 +83,7 @@ Se hace igual: `dibujo` con lo que se dice; `{ "toma": 12.5 }` en `material`, un
 con su segundo. Díselo al usuario y que decida: nada se corta solo. Si quita algo, manda la toma nueva.
 
 Desde cuatro minutos es un **video largo**: va entero, con `"capitulo": "<título>"` en el momento en que empieza cada parte (tres o
-más). El título se ve al abrirla. Deja `capitulos.txt`, para la descripción de YouTube, y se renderiza por partes de un
+más). El título se ve al abrirla, sobre una foto o un clip. Deja `capitulos.txt`, para la descripción de YouTube, y se renderiza por partes de un
 minuto: si se corta, sigue donde iba.
 
 ## Para que se vea como las referencias

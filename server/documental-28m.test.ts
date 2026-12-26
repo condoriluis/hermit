@@ -87,11 +87,13 @@ bien = director.plan(copy.deepcopy(M), dichas(TEXTO))["errores"]
 otra = copy.deepcopy(M); otra["momentos"][0]["grande"] = "321 kilos"; otra["momentos"][0]["dibujo"]["cuenta"] = 321
 sin = copy.deepcopy(M); del sin["momentos"][0]["grande"]
 mal = copy.deepcopy(M); mal["aspecto"] = "sepia"
-print(json.dumps({k: director.plan(v, dichas(TEXTO))["errores"] if k != "bien" else bien for k, v in {"bien": M, "otra": otra, "sin": sin, "mal": mal}.items()}))`)
+cap = copy.deepcopy(M); cap["momentos"][0]["capitulo"] = "Uno"
+print(json.dumps({k: director.plan(v, dichas(TEXTO))["errores"] if k != "bien" else bien for k, v in {"bien": M, "otra": otra, "sin": sin, "mal": mal, "cap": cap}.items()}))`)
   assert.deepEqual(r.bien, [])
   assert.match(r.otra.join('\n'), /321 kilos.*no se dice/)
   assert.match(r.otra.join('\n'), /el dibujo enseña 321 y no se dice/)
   assert.match(r.sin.join('\n'), /el primer segundo ya dice de qué va/)
+  assert.match(r.cap.join('\n'), /se lee sobre una foto o un clip/)
   assert.match(r.mal.join('\n'), /`microfilm`.*no hay «sepia»/)
 })
 

@@ -244,6 +244,8 @@ def plan(m, words):
             errores.append(f"{que}: `mega` es la palabra roja detrás de tu cabeza: va en un momento `cara`")
         if ve[0] == 'dibujo' and lugar:
             errores += [f'{que}: {mal}' for mal in dibujos.revisar(x.get('dibujo'), ' '.join(w['w'] for w in words), m.get('idioma') or 'es')]
+        if lugar and x.get('capitulo') and (ve[0] in especiales or any(t in (material.get(ve[0]) or {}) for t in ('pagina', 'post'))):
+            errores.append(f"{que}: el título de `capitulo` se lee sobre una foto o un clip: ponlo en un momento con uno (no en `{ve[0]}`)")
         if x['i0'] is None:
             continue
         if x.get('mega') or forma == 'mundo':

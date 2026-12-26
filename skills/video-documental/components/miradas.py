@@ -303,12 +303,16 @@ class Lugar:
         self.mira(llega, b, sitio, foco, tipo, detalle_t, hasta_s)
         return k
 
+    def cabe(self, tipo, s):
+        """Lo que se lee no se corta: a un dibujo, una hoja o una página, la cámara se acerca hasta que llena el ancho."""
+        return min(s, max(1.04, W / self.w * 1.02)) if tipo in ('dibujo', 'hoja') else s
+
     def mira(self, a, b, sitio, foco, tipo, detalle_t, hasta_s):
         """Lo que hace la cámara mientras se mira: empuja despacio y, si dura, cambia de plano hacia lo que importa."""
         s1 = 1 + 0.045 * (b - a)
         fin = fr(b - self.ANTES)
         if detalle_t and a + 0.5 < detalle_t < fin - 0.5:
-            s = hasta_s or (1.62 if tipo == 'foto' else 1.34)
+            s = self.cabe(tipo, hasta_s or (1.62 if tipo == 'foto' else 1.34))
             self.cam.hasta(detalle_t, self.estado(sitio, 1 + 0.045 * (detalle_t - a), foco, 0.0))
             corto = min(fr(detalle_t + 0.4), fin)
             self.cam.hasta(corto, self.estado(sitio, s, foco, 0.8), 'power3.inOut')
@@ -447,9 +451,9 @@ class Lugar:
 
     def bajo_pagina(self, a, b):
         """El subtítulo nunca va encima de lo impreso en una página: desde ahí hacia abajo, la página se pierde en el lugar."""
-        y = round(H * (float(self.sub_y('hoja').rstrip('%')) / 100 - (.052 if VERTICAL else .085)))
+        y = round(H * (float(self.sub_y('hoja').rstrip('%')) / 100 - (.066 if VERTICAL else .1)))
         tono = {'luz': '238,242,242', 'pantalla': '5,16,20'}.get(self.nombre, '17,13,9')
-        adorno(self.c, a, b, f'<div style="position:absolute;left:0;top:{y}px;width:{W}px;height:{H - y}px;background:linear-gradient(180deg,rgba({tono},0),rgba({tono},.97) {round(H * .034)}px)"></div>', 34)
+        adorno(self.c, a, b, f'<div style="position:absolute;left:0;top:{y}px;width:{W}px;height:{H - y}px;background:linear-gradient(180deg,rgba({tono},0),rgba({tono},.98) {round(H * .026)}px)"></div>', 34)
 
     def marca(self, i, x, y, w, h):
         return (f'<div id="{i}" style="position:absolute;left:{x - 8:.0f}px;top:{y + h - 3:.0f}px;width:{w + 16:.0f}px;height:9px;border-radius:6px;'
@@ -516,12 +520,12 @@ class Lugar:
         """El capítulo entra encima de su primera imagen, con su número: nunca una lámina de solo letras."""
         fam, _, fuente, em = self.d['grande']
         fin = min(b, t + 2.6)
-        y = round(H * (0.19 if VERTICAL else 0.17))
+        y = round(H * (0.215 if VERTICAL else 0.19))
         self.bajo_letra(t, fin, y)
         tam = rotulo(self.c, t, fin, titulo, *self.donde(y), 43, fam, fuente, em, 104, self.tinta(), round(W * (0.84 if VERTICAL else 0.6)), **self.manera('titulo'))
         f2 = self.d['texto']
         x, _ = self.donde(y)
-        rotulo(self.c, t, fin, f'{dibujos.FIJOS["capitulo"][self.idioma]} {n}', x, y - round(tam * 0.95), 43, f2[0], f2[2], f2[3], 36, self.tinta(), 500, **self.manera('numero'))
+        rotulo(self.c, t, fin, f'{dibujos.FIJOS["capitulo"][self.idioma]} {n}', x, y - round(tam * 1.0), 43, f2[0], f2[2], f2[3], 50, self.tinta(), 500, **self.manera('numero'))
 
     def roja(self, texto, t, b, y=None):
         """La palabra roja enorme, detrás de la cabeza: la marca del estilo, en la letra del lugar."""
@@ -688,11 +692,11 @@ class Proyector(Lugar):
 
     def mira(self, a, b, sitio, foco, tipo, detalle_t, hasta_s):
         # Cada diapositiva empieza más cerca o más lejos que la anterior: cambia el plano, no solo la imagen.
-        de = (1.0, 1.2, 1.06, 1.3)[self.k % 4]
+        de = 1.0 if tipo in ('dibujo', 'hoja') else (1.0, 1.2, 1.06, 1.3)[self.k % 4]
         fin = fr(b - self.ANTES)
         self.cam.e = self.estado(sitio, de, foco, 0.25 if de > 1.1 else 0)
         if detalle_t and a + 0.5 < detalle_t < fin - 0.5:
-            s = max(hasta_s or 1.5, de + 0.25)
+            s = self.cabe(tipo, max(hasta_s or 1.5, de + 0.25))
             self.cam.hasta(detalle_t, self.estado(sitio, de * (1 + 0.03 * (detalle_t - a)), foco, 0.25 if de > 1.1 else 0))
             corto = min(fr(detalle_t + 0.7), fin)
             self.cam.hasta(corto, self.estado(sitio, s, foco, 0.75), 'power2.inOut')
