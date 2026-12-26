@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react'
 import {
   esVertical,
+  GANAR,
   idiomaDe,
   MIN_MUESTRA,
   redDeReferencia,
@@ -17,8 +18,7 @@ import { hace, MESES_CORTOS, mmss } from '../../shared/formato'
 import { BUSQUEDA_EN, enYoutube, Idioma, Md, mil, miniatura } from './IdeasBase'
 import { IDIOMA } from '../../shared/idioma'
 
-/** Las dos metas de un clic. Van en `meta` tal cual, y ahí las lee la skill; lo escrito a mano también vale. */
-const GANAR = 'Ganar por vistas'
+/** La otra meta de un clic, con `GANAR`. Van en `meta` tal cual, y ahí las lee la skill; lo escrito a mano también vale. */
 const VENDER = 'Vender algo'
 /** Si la meta es esa, sola o seguida de más palabras; «vender mi curso» es vender algo. */
 const esMeta = (meta = '', cual: string) =>
@@ -227,7 +227,7 @@ export function CanalForm({
           {!esMeta(c.meta, GANAR)
             ? 'Si vendes algo, di qué: cada idea trae la llamada a la acción que regala en vez de pedir.'
             : !vertical
-              ? 'Cobrar depende de YouTube y de tu país: nada aquí lo asegura.'
+              ? 'Las ideas llevarán algo tuyo y no venderán nada. Cobrar depende de YouTube y de tu país: nada aquí lo asegura.'
               : 'Las ideas serán de más de un minuto si la evidencia da para eso, con algo tuyo y sin vender nada. Cobrar depende de cada red y de tu país: nada aquí lo asegura.'}
         </small>
       </div>

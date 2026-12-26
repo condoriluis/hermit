@@ -376,6 +376,123 @@ export interface CanalCompleto {
 }
 
 /**
+ * «Buscar un nicho»: lo que contesta quien no sabe de qué hacer videos. Vacío es «Me da igual»: vale en todas.
+ */
+export interface RespuestasNicho {
+  /** Lo que le gusta o conoce, con sus palabras. */
+  gusta: string
+  camara: '' | 'cara' | 'voz' | 'nada'
+  idioma: '' | 'es' | 'en'
+  formato: '' | 'vertical' | 'largo'
+  /** A la semana: una o dos horas, un rato casi cada día, o varias horas al día. */
+  tiempo: '' | 'poco' | 'medio' | 'mucho'
+}
+
+/**
+ * Un nicho que propuso el agente (`nichos.json`), ya limpio (`limpiarNichos`). No lleva cifras: las mide Hermit.
+ */
+export interface Nicho {
+  id: string
+  nombre: string
+  publico: string
+  /** Por qué va con lo que contestó. Sin cifras: si el agente puso una, es un texto neutro. */
+  porque: string
+  /** Lo escribió la persona, no el agente. */
+  tuyo?: boolean
+  /** Frases en el idioma de los videos. Las dos primeras se miden. */
+  semillas: string[]
+  /** Frases en el otro idioma (inglés, o español si los videos son en inglés). La primera se mide. */
+  otroIdioma: string[]
+  vecinos: string[]
+  /** Los ids de las cards que pueden hacerlo, de más a menos indicada. */
+  estilos: string[]
+}
+
+/** `_nichos/busqueda.json`: la búsqueda de nicho en curso, o la última. */
+export interface BusquedaNichos {
+  respuestas: RespuestasNicho
+  creada: number
+  /** El hilo que los propone. */
+  hilo?: string
+  /** Lo que se mide. `null` hasta que el agente los deja; luego solo los cambia la persona. */
+  nichos: Nicho[] | null
+  /** El canal en que se convirtió cada nicho elegido, por su id. */
+  elegidos: Record<string, string>
+}
+
+/**
+ * Lo que Hermit leyó de un nicho en una red. Los primeros resultados de sus búsquedas, y los últimos videos de las
+ * cuentas que salieron, cada uno contra su cuenta.
+ */
+export interface MedidaNicho {
+  /** Sin ella, videos largos de YouTube. */
+  red?: RedVertical
+  /** De los primeros resultados de sus búsquedas en su idioma: cuántos dicen sus vistas, y las del de en medio. */
+  resultados: number
+  mediana: number
+  /** Cuentas con muestra bastante para medirlas, y cuántos videos suyos se midieron. */
+  cuentas: number
+  medidos: number
+  /** Cuántos de esos videos superaron a su cuenta (`esOutlier`), en cuántas cuentas, y cuántas de ellas son chicas. */
+  superan: number
+  cuentasQueSuperan: number
+  chicas: number
+  /** De los que superan: de cuántos se leyó la fecha, y cuántos son del último año. */
+  conFecha: number
+  recientes: number
+  /**
+   * De los resultados de todas sus búsquedas: cuántos están en español y las vistas del de en medio, lo mismo en otro
+   * idioma, y de cuántos no se sabe. Lo dice TikTok; en lo demás se deduce de las palabras del título (`idiomaDe`).
+   */
+  espanol: number
+  medianaEspanol: number
+  otros: number
+  medianaOtros: number
+  sinIdioma: number
+  /** Solo de sus búsquedas en español: de cuántos resultados se sabe el idioma, y cuántos están en español. */
+  conIdioma: number
+  enEspanol: number
+  pocaMuestra: boolean
+}
+
+/** Un nicho con lo que se midió de él. */
+export interface NichoMedido extends Nicho {
+  /** Una por red, en el orden de la página. Vacía si aún no se leyó nada. */
+  medidas: MedidaNicho[]
+  /** Búsquedas en YouTube que aún faltan. */
+  faltan: number
+  /** Ninguna red dio muestra bastante. */
+  pocaMuestra: boolean
+  /** Lo que dicen las cifras, escrito por Hermit desde ellas. */
+  aFavor: string[]
+  enContra: string[]
+  /** Los videos que más superaron a su cuenta. */
+  ejemplos: VideoYT[]
+  /** De cuándo es lo leído: lo más viejo y lo más nuevo. */
+  desde?: number
+  hasta?: number
+  /** El canal en que se convirtió, si se eligió y sigue ahí. */
+  canalId?: string
+}
+
+/** `GET /api/ideas/_nichos`: la búsqueda de nicho, entera. */
+export interface EstadoNichos {
+  respuestas: RespuestasNicho | null
+  creada?: number
+  hilo?: HiloIdeas
+  nichos: NichoMedido[] | null
+  trabajo: TrabajoYT | null
+  /** Lo que costaría medir lo que falta en YouTube, como mucho: las lecturas, una por una, y entre cuántos minutos. */
+  lecturas: number
+  minutos: [number, number]
+  api: boolean
+  ytdlp: boolean
+  meta: boolean
+  /** Se busca también en TikTok e Instagram: su navegador de investigación ya se usó alguna vez. */
+  otrasRedes: boolean
+}
+
+/**
  * Un video largo tuyo y cómo le fue (`rendimiento.json`, `server/ideas/rendimiento.ts`). Lo de Analytics cuenta desde que
  * salió y tarda 2 o 3 días en llegar: sin él, falta el campo.
  */

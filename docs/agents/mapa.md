@@ -203,6 +203,8 @@ Este es el mapa:
   transcribe lo dicho (`transcribir.ts`) y agrupa temas con vectores locales (`vectores.ts`), con lo común en
   `contexto.ts`; en vertical busca con cuentas desechables (`data/investigacion/perfil`, nunca las que publican) y mide Instagram con la API de Meta;
   los Shorts (`shorts.ts`) no piden cuenta, y la investigación sale solo de ellos si faltan las otras redes.
+  «Buscar un nicho» (`nichos.ts`, `web/src/IdeasNichos.tsx`) mide varios con el mismo motor, por encima (`Ligera`), en
+  `trabajo/ideas/_nichos/`: el agente propone, las cifras salen solo de lo leído, y elegir uno crea su canal.
   «Proponer» abre `ideas-youtube` o `ideas-vertical` (con
   `mcp.ts`); «Hacer con…», un borrador de un estilo con la línea `Idea: <canal>/<idea>`.
   En la app que se vende solo la abre la copia del creador, por su llave de publicar (`server/permisos.ts`,

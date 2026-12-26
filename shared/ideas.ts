@@ -42,6 +42,14 @@ export const SKILL_VERTICAL = 'ideas-vertical'
 export const esVertical = (c: Pick<Canal, 'formato'> | null | undefined) => c?.formato === 'vertical'
 export const skillDe = (c: Pick<Canal, 'formato'>) => (esVertical(c) ? SKILL_VERTICAL : IDEAS_CARD.skill!)
 
+/**
+ * «Buscar un nicho» (`server/ideas/nichos.ts`): su carpeta en `trabajo/ideas/` y su dirección. Ningún canal puede
+ * llamarse así: su id nunca lleva `_`.
+ */
+export const NICHOS = '_nichos'
+/** La meta de quien quiere cobrar por lo que se ve. Va en `meta` tal cual, y ahí la leen las skills. */
+export const GANAR = 'Ganar por vistas'
+
 /** Un video largo dura 4 minutos o más: los shorts son otro juego. Vale igual en las búsquedas y en la mediana del canal. */
 export const LARGO = 240
 export const esLargo = (v: Pick<VideoYT, 'segundos'>) => (v.segundos ?? 0) >= LARGO
