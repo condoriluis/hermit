@@ -219,11 +219,10 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 - Objeto que cae no sale en su plano detalle → su sujeto en `sujetos()` tiene que dar la misma
   posición que pinta `estadoX(t)` (usa la misma cuenta).
 - Pantalla negra o WebGL → `npm run render` ya dibuja con ANGLE; si persiste, mira `Entorno`/luces.
-- `✘ cuadros negros  0.00–…` en un short hecho antes del 26 dic 2026 → su `src/Video.tsx` es una copia vieja: el lienzo
-  se dibujaba vacío mientras cargaban las fuentes. En esa copia, cambia solo `<ThreeCanvas …>{ok ? <Escena …/> : null}
-  </ThreeCanvas>` por `{ok ? <ThreeCanvas …><Escena …/></ThreeCanvas> : null}`, como en `plantilla/src/Video.tsx`; no
-  copies el archivo entero, que lleva los sonidos de ese video. Los colores (`yuvj420p`) ya los arregla `final.py`; si
-  su `npm run render` es el viejo, corre `python -B -X utf8 <skill>/scripts/final.py` desde el proyecto.
+- `✘ cuadros negros  0.00–…` → el lienzo 3D se dibuja vacío mientras cargan las fuentes: en `src/Video.tsx` tiene que
+  ir `{ok ? (<ThreeCanvas …><Escena …/></ThreeCanvas>) : null}`, con el lienzo dentro del `ok`. Los shorts de antes del
+  26 dic 2026 lo llevan al revés y `final.py` lo corrige al renderizar, sin tocar sus archivos; solo hay que cambiarlo
+  a mano si ese bloque ya no era el de la plantilla. Su `npm run render` es el viejo: corre `scripts/final.py`.
 - Imagen lavada o «pintada» en letras de cartel → sube `tam` o baja `pincel` en `ESTILO` de
   `src/dibujo.ts`.
 - Brazo que parece atravesar el cuerpo → casi siempre es «la mano no llega»: arregla el objetivo,

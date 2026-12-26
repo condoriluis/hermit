@@ -45,7 +45,7 @@ def main() -> None:
             # El render con su audio (no --muted: la voz, la música y los efectos van dentro de la composición).
             # Los dos de color van juntos: sin ellos sale `yuvj420p`, que se ve lavado (LEEME.md de video-base).
             correr("node", BASE / "render.cjs", sin_volumen, "--id=Video", "--pixel-format=yuv420p",
-                   "--color-space=bt709", cwd=raiz)
+                   "--color-space=bt709", f"--antes={SKILL / 'scripts' / 'lienzo.cjs'}", cwd=raiz)
             correr("node", raiz / "tools" / "volumen.mjs", sin_volumen, listo, cwd=raiz)
             # La comprobación de siempre: tamaño de la declaración y sonoridad (ya va a −14 LUFS).
             tamano = f"{datos.get('ancho', 1080)}x{datos.get('alto', 1920)}"
