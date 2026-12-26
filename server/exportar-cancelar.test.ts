@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import childProcess, { type ChildProcess, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { EventEmitter, once } from 'node:events'
+import { EventEmitter } from 'node:events'
 import {
   existsSync,
   mkdirSync,
@@ -249,14 +249,14 @@ function deMentira(t: TestContext, programas: (dir: string) => { unir: string; f
     paradas,
     lanzados,
     /** Exporta y, cuando `programa` avisa con `evento` y el export ya lo atendió, corre `hacer`. */
-    async exportar(programa: string, evento: 'spawn' | 'exit' | 'close', hacer: (proc: ChildProcess) => void) {
+    async exportar(programa: string, evento: 'spawn' | 'exit' | 'close', hacer: () => void) {
       const hecho = new Promise<void>((listo, mal) => {
         alLanzar = (nombre, proc) => {
           if (nombre !== programa) return
           proc.once(evento, () =>
             process.nextTick(() => {
               try {
-                hacer(proc)
+                hacer()
                 listo()
               } catch (e) {
                 mal(e)
@@ -327,22 +327,15 @@ test('si unir.py acaba bien al cancelarlo, el export acaba, y a los 3 s no se pa
   assert.deepEqual(p.paradas, [parada])
 })
 
-test('lo que queda de un programa que acabó se para con su grupo', {
-  skip: !hayPython || process.platform === 'win32'
-}, async (t) => {
+test('de un programa que acabó se para lo que queda de su grupo; en Windows, nada', { skip: !hayPython }, async (t) => {
   const p = deMentira(t, (dir) => ({
     unir: UNE,
     // El hijo se queda con la salida de `final.py`, que acaba sin esperarlo.
     final: `import subprocess, sys\nsubprocess.Popen([sys.executable, '-c', ${JSON.stringify(LISTO + esperaA(dir))}])\n`
   }))
-  let cerrado: Promise<unknown> | undefined
-  await p.exportar('final.py', 'exit', (proc) => {
-    cerrado = once(proc, 'close')
-    assert.equal(cancelar(p.dir), true)
-  })
-  assert.deepEqual(p.paradas, ['SIGTERM'])
+  await p.exportar('final.py', 'exit', () => assert.equal(cancelar(p.dir), true))
+  assert.deepEqual(p.paradas, process.platform === 'win32' ? [] : ['SIGTERM'])
   writeFileSync(join(p.dir, 'seguir'), '')
-  await cerrado
   assert.equal((await p.fin()).estado, 'interrumpido')
   assert.deepEqual(p.lanzados, ['final.py'])
 })

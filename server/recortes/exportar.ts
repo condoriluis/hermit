@@ -25,7 +25,6 @@ import { guardar } from '../disco.ts'
 import { type ErrorHttp, falla } from '../http.ts'
 import { rutaPython } from '../medios.ts'
 import { BANDERAS } from '../requisitos.ts'
-import { matarArbol } from '../rpc-lineas.ts'
 import { SKILLS } from '../skills.ts'
 import { dePython, enEspanol } from '../textos/exportar/de-python.ts'
 import { dicho, enIdioma } from '../textos/index.ts'
@@ -93,27 +92,31 @@ export const exportando = { has: (proyecto: string) => corriendo.has(proyecto) }
 export const proyectosExportando = (): string[] => [...corriendo.keys()]
 
 /**
- * Apunta el programa que corre ahora y lo olvida en cuanto se cierra: el sistema puede darle su número a otro, y
- * «Cancelar» cerraría un programa ajeno. Se cierra al acabar él y soltar su salida todo lo que la usa: mientras quede un
- * hijo suyo con ella, su grupo existe y el número sigue siendo suyo.
+ * Apunta el programa que corre ahora y lo olvida cuando su número deja de ser suyo: el sistema puede dárselo a otro, y
+ * «Cancelar» cerraría un programa ajeno. En Windows, en cuanto acaba (`exit`). En Mac y Linux, cuando además suelta su
+ * salida todo lo que la usa (`close`): mientras quede un hijo suyo con ella, su grupo existe y el número sigue siendo suyo.
  */
 function seguir(e: Exportacion, proc: ChildProcess) {
   e.proc = proc
-  proc.on('close', () => {
+  proc.on(APARTE ? 'close' : 'exit', () => {
     if (e.proc === proc) e.proc = undefined
   })
 }
 
 /**
- * Para el árbol entero de lo que corre ahora, si corre algo. En Windows, `matarArbol`, que no toca al que ya acabó. En
- * Mac y Linux, SIGTERM al grupo (FFmpeg y Node acaban limpios, y Remotion cierra su Chrome) y, si a los 3 s algo sigue,
- * SIGKILL.
+ * Para el árbol entero de lo que corre ahora, si corre algo. En Windows, `taskkill /T /F`. En Mac y Linux,
+ * SIGTERM al grupo (FFmpeg y Node acaban limpios, y Remotion cierra su Chrome) y, si a los 3 s algo sigue, SIGKILL.
  */
 function pararExport(e: Exportacion) {
   const { proc } = e
   if (!proc?.pid) return
-  if (!APARTE) return matarArbol(proc)
   const { pid } = proc
+  if (!APARTE) {
+    spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () =>
+      proc.kill()
+    )
+    return
+  }
   const grupo = (senal: NodeJS.Signals) => {
     if (e.proc !== proc) return
     try {
