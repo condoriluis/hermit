@@ -356,6 +356,27 @@ test('avisa si el de al lado abre igual, repite el orden o el tono, y se calla s
   })
 })
 
+test('la gente mira y parpadea, y cada postura trae su cara', () => {
+  const { edicion } = de('corta', 'vertical')
+  const ojos = new Set(
+    [
+      ...edicion.clips
+        .map((c) => c.html)
+        .join('')
+        .matchAll(/id="(\w+)-parpa"/g)
+    ].map((m) => m[1])
+  )
+  assert.ok(ojos.size >= 8, `${ojos.size} personajes con ojos`)
+  const parpadeos = [...edicion.js.matchAll(/tl\.to\("#(\w+)-parpa",\{scaleY:\.08.*?,([\d.]+)\);/g)]
+  assert.ok(parpadeos.length > 15)
+  assert.ok(new Set(parpadeos.map((m) => m[2])).size > parpadeos.length * 0.8, 'parpadean a la vez')
+  // Quien llora no mira como quien saluda.
+  assert.ok(
+    new Set([...edicion.js.matchAll(/-ceja",\{y:([-\d.]+),rotation:([-\d.]+)/g)].map((m) => `${m[1]} ${m[2]}`)).size >=
+      4
+  )
+})
+
 test('cada tono suena a lo suyo, y cada historia tiene su música', { skip: sinNumpy }, () => {
   enCarpeta((c) => {
     writeFileSync(

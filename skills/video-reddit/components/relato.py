@@ -217,6 +217,8 @@ class Plan:
         """El cuadro de una toma: lo que mira, con su gente entera. A quien quedaría partido por el borde se le mete o se le saca,
         corriendo la cámara o abriéndola lo justo."""
         z0, (fx, _) = self.zoom(c["plano"]), c["foco"]
+        if self.v and c["foco"] == self.m.foco_texto and c["hay"] and c["plano"] != "general":
+            z0 *= .76  # con el título arriba, lo que tiene entre manos quedaría debajo de los subtítulos
         menor = max(self.w / (sitios.W + 300), self.h / (sitios.H + 550))
         gente_ = {q["es"]: (sitio_de(t.en, q, c["hay"])[0], 120 * gente.TALLAS[self.datos["mundo"]["personajes"][q["es"]].get("talla") or "adulto"]) for q in c["hay"]}
         suyos = [c["ve"]] if c.get("ve") in gente_ else list(gente_)[:2] if c.get("ve") == "todos" else []
@@ -663,6 +665,7 @@ class Relato(antes.Escenas):
         c.js += gente.respira(id, t.t0, t.hasta - t.t0, 0)
         if esp:
             c.js += gente.respira(f"{id}-e", t.t0, t.hasta - t.t0, 0)
+        c.js += gente.parpadea(id, t.t0, t.hasta, zlib.crc32(nombre.encode()))
         self.gestos(id, actos, t, quien)
 
     @staticmethod
@@ -673,7 +676,12 @@ class Relato(antes.Escenas):
         return a
 
     def gestos(self, id: str, actos: list[dict], t: Tramo, quien: dict) -> None:
-        """Al empezar una frase, quien está quieto en escena la acusa: mueve la cabeza y, si está de pie, una mano."""
+        """Al empezar una frase, quien está quieto en escena la acusa: mueve la cabeza y, si está de pie, una mano; cada uno a su tiempo. En el giro, abre los ojos."""
+        tarda = zlib.crc32(id[-2:].encode()) % 4 * .13
+        for k in t.escenas:
+            e = self.plan.escenas[k]
+            if e["trato"] == "giro" and e["t1"] - e["t0"] > 1.2:
+                self.c.at(f'tl.to("#{id}-parpa",{{scale:1.3,svgOrigin:"0 0",duration:.16,ease:"back.out(2)",yoyo:true,repeat:1,repeatDelay:.7}},{e["t0"] + .12:.4f});')
         ocupado = [(a["t"] - .1, a["t"] + a.get("dura", 0) + .2) for a in actos]
         for j, f in enumerate(x for x in self.plan.frases if t.t0 + .8 < x < t.t1 - .9):
             if any(a - 1.2 < f < b for a, b in ocupado):
@@ -683,7 +691,8 @@ class Relato(antes.Escenas):
                 continue
             base = self.pose(hace, quien, None)
             d = 7 if j % 2 else -6
-            self.c.at(f'tl.to("#{id}-ca",{{rotation:{n(base["ca"] + d)},svgOrigin:"0 0",duration:.38,ease:"sine.inOut",yoyo:true,repeat:1,repeatDelay:.25}},{f:.4f});')
+            self.c.at(f'tl.to("#{id}-ca",{{rotation:{n(base["ca"] + d)},svgOrigin:"0 0",duration:.38,ease:"sine.inOut",yoyo:true,repeat:1,repeatDelay:.25}},{f + tarda:.4f});')
+            f += tarda
             if hace == "pie" and j % 2 == 0:
                 lleva = next((a.get("lleva") for a in reversed(actos) if a["t"] <= f), None)
                 if not lleva:
