@@ -381,7 +381,8 @@ export const esqueleto = (e: Especie, s: Estado): Esqueleto => {
     const inclina = mezcla((del ? 0.12 : 0.18) + dobl, del ? 1.42 : 1.4, posa) + boca * 0.6;
     const cana: V = mas(pie, [0, Math.cos(inclina) * l3 + d.rPata * (1 - boca), -Math.sin(inclina) * l3]);
     const polo: V = del ? [lado * 0.12, 0.05, -1] : [lado * 0.1 * posa, 0.25 + posa * 0.7, 1];
-    const { medio, fin, falta } = dobla(hombro, cana, l1, l2, polo);
+    const { medio: articula, fin, falta } = dobla(hombro, cana, l1, l2, polo);
+    const medio = boca ? articula : suelo(articula, r2 * 0.8); // echado, el codo descansa en el suelo
     const pisa = mas(pie, [0, d.rPata * (1 - boca), 0]);
     const lejos = menos(fin, cana); // si no llega, la pata entera cuelga del hueso: nunca se parte
     const pisaR = mas(pisa, lejos);

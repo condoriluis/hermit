@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,7 +10,7 @@ import { pythonDelSistema } from './medios.ts'
 
 /*
  * El estilo «Stickman» con más lugares, aspectos y melodías, y en horizontal (issue 720): lo que `plan.py` para, cómo nace un
- * proyecto, que las melodías no se repiten y que los letreros se cambian desde el Editor. Las dos historias de
+ * proyecto, que las melodías no se repiten y que los letreros se cambian desde el Editor. Las tres historias de
  * `pruebas-stickman/` son inventadas; no se genera voz, no se dibuja nada y no se descarga nada.
  */
 
@@ -66,8 +66,8 @@ runpy.run_path(${JSON.stringify(join(SKILL, 'scripts', 'nuevo.py'))}, run_name="
   }
   return dir
 }
-/** Una de las dos historias inventadas, puesta en un proyecto recién creado. */
-function historia(cual: 'maestra' | 'sopa', formato: Formato = 'vertical', carpeta?: string) {
+/** Una de las tres historias inventadas, puesta en un proyecto recién creado. */
+function historia(cual: 'maestra' | 'sopa' | 'mascotas', formato: Formato = 'vertical', carpeta?: string) {
   const dir = nuevo(formato, carpeta)
   const r = python([PONER, cual, dir])
   assert.ok(r.ok, r.dice)
@@ -109,8 +109,8 @@ async function modulo(dir: string, archivo: string) {
   return createRequire(import.meta.url)(salida)
 }
 
-test('las dos historias pasan el plan en los dos formatos, y cada una se declara en su cuadro', () => {
-  for (const cual of ['maestra', 'sopa'] as const)
+test('las tres historias pasan el plan en los dos formatos, y cada una se declara en su cuadro', () => {
+  for (const cual of ['maestra', 'sopa', 'mascotas'] as const)
     for (const [formato, ancho, alto] of [
       ['vertical', 1080, 1920],
       ['horizontal', 1920, 1080]
@@ -167,7 +167,7 @@ test('para lo que dura, hay un mínimo de lugares y de planos', () => {
 test('los hechos: una cifra sin fuente y una acusación suelta paran; la ficción se dice en la descripción', () => {
   const dir = historia('maestra')
   cambia(dir, 'guion.md', ['900 vecinos', '950 vecinos'])
-  assert.match(plan(dir).dice, /✗[^]*950/)
+  assert.match(plan(dir).dice, /✗[\s\S]*950/)
   cambia(dir, 'guion.md', ['950 vecinos', '900 vecinos'])
   cambia(dir, 'src/ficha.ts', [', hecho: "H2"', ''])
   assert.match(plan(dir).dice, /H2 es una acusación y ningún plano dice que la cuenta/)
@@ -377,4 +377,163 @@ test('la card ofrece los dos formatos', () => {
   const cards = json(RAIZ, 'cards.json')
   const card = (Array.isArray(cards) ? cards : cards.cards).find((c: { id: string }) => c.id === 'video-stickman')
   assert.deepEqual(card.formatos, ['vertical', 'horizontal'])
+})
+
+test('no queda ningún conejo: ni en la plantilla, ni en la guía, ni en el ejemplo', () => {
+  const con: string[] = []
+  const mira = (dir: string) => {
+    for (const x of readdirSync(dir, { withFileTypes: true })) {
+      const sitio = join(dir, x.name)
+      if (x.name === 'node_modules') continue
+      if (x.isDirectory()) mira(sitio)
+      else if (/\.(ts|tsx|md|py|mjs|json|txt)$/.test(x.name) && /conejo|rabbit/i.test(readFileSync(sitio, 'utf8')))
+        con.push(sitio)
+    }
+  }
+  mira(SKILL)
+  assert.deepEqual(con, [])
+})
+
+test('el perro llega a la rodilla de un adulto, el gato queda bien por debajo y sus cabezas no son de muñeco', async () => {
+  const { alturas, esqueleto, postura } = await modulo(PLANTILLA, 'animales.ts')
+  const RODILLA = 0.5
+  const perro = alturas('perro')
+  const gato = alturas('gato')
+  assert.ok(perro.lomo >= RODILLA && perro.lomo <= RODILLA * 1.3, `el lomo del perro, a ${perro.lomo.toFixed(2)}`)
+  assert.ok(gato.lomo < RODILLA * 0.75, `el lomo del gato, a ${gato.lomo.toFixed(2)}`)
+  for (const [e, a] of [
+    ['perro', perro],
+    ['gato', gato]
+  ] as const) {
+    const craneo = esqueleto(e, { postura: postura(e, 'parado') }).huesos.find(
+      (h: { parte: string }) => h.parte === 'craneo'
+    )
+    // Antes la cabeza era casi tan larga como el cuerpo entero.
+    assert.ok((craneo.ra * 2) / a.largo < 0.34, `${e}: cabeza de ${craneo.ra * 2} en ${a.largo}`)
+    assert.ok(a.largo > a.lomo, `${e}: un cuadrúpedo es más largo que alto`)
+  }
+})
+
+test('cada animal tiene tres pelajes o más, y uno de la otra especie se dice', async () => {
+  const { pelajesDe, pelajeDe } = await modulo(PLANTILLA, 'animales.ts')
+  for (const e of ['perro', 'gato']) {
+    assert.ok(pelajesDe(e).length >= 3, e)
+    assert.equal(new Set(pelajesDe(e).map((n: string) => JSON.stringify(pelajeDe(e, n)))).size, pelajesDe(e).length)
+    assert.equal(pelajeDe(e), pelajeDe(e, pelajesDe(e)[0]))
+  }
+  assert.throws(() => pelajeDe('perro', 'gris'), /El perro no tiene el pelaje «gris»\. Los que hay: canela/)
+  const guia = readFileSync(join(SKILL, 'SKILL.md'), 'utf8')
+  for (const n of [...pelajesDe('perro'), ...pelajesDe('gato')]) assert.ok(guia.includes(`\`${n}\``), n)
+})
+
+test('al paso levanta una pata cada vez, en su orden; al trote, por diagonales', async () => {
+  const { pisadas } = await modulo(PLANTILLA, 'animales.ts')
+  type Pisadas = Record<string, { en: number; alto: number }>
+  const orden = (marcha: string, zancada: number) => {
+    const fuera: string[] = []
+    // Un ciclo entero de en medio, donde ya no arranca ni frena.
+    for (let i = 0; i < 400; i++) {
+      const p: Pisadas = pisadas(zancada * (2.5 + i / 400), zancada * 6, zancada, marcha)
+      const arriba = Object.keys(p)
+        .filter((k) => p[k].alto > 0.001)
+        .sort()
+        .join('+')
+      if (arriba && fuera.at(-1) !== arriba) fuera.push(arriba)
+    }
+    return fuera
+  }
+  assert.deepEqual(orden('paso', 0.44), ['TI', 'DI', 'TD', 'DD'])
+  assert.deepEqual(orden('trote', 0.7), ['DD+TI', 'DI+TD'])
+})
+
+test('la pata que pisa no resbala, ninguna se queda corta y el camino acaba de pie', async () => {
+  const { MEDIDAS, PATAS, descanso, esqueleto, pisadas, postura } = await modulo(PLANTILLA, 'animales.ts')
+  for (const e of ['perro', 'gato']) {
+    const d = MEDIDAS[e]
+    const total = d.paso * 5
+    const pie = postura(e, 'parado')
+    const planta: Record<string, number> = {}
+    for (let i = 0; i <= 600; i++) {
+      const s = (total * i) / 600
+      const paso = pisadas(s, total, d.paso, 'paso')
+      const pies = Object.fromEntries(
+        PATAS.map((p: string) => {
+          const r = descanso(e, pie, p)
+          return [p, { p: [r[0], 0, r[2] + paso[p].en - s], alto: paso[p].alto }]
+        })
+      )
+      const { patas } = esqueleto(e, { postura: pie, pies })
+      for (const p of PATAS) {
+        assert.ok(patas[p].falta < 0.02, `${e} ${p} no llega por ${patas[p].falta} en ${s}`)
+        if (paso[p].alto > 0) {
+          delete planta[p]
+          continue
+        }
+        // Dónde está la planta en la sala: el cuerpo ha andado \`s\`.
+        const en = patas[p].p[2] - patas[p].falta + s
+        planta[p] ??= en
+        assert.ok(Math.abs(en - planta[p]) < 0.02, `${e} ${p} resbala ${en - planta[p]} en ${s}`)
+      }
+    }
+    const fin = pisadas(total, total, d.paso, 'paso')
+    for (const p of PATAS) assert.ok(Math.abs(fin[p].en - total) < 1e-6 && fin[p].alto < 1e-6, `${e} ${p}`)
+  }
+})
+
+test('ninguna postura hunde un hueso en el suelo', async () => {
+  const { esqueleto, postura } = await modulo(PLANTILLA, 'animales.ts')
+  type Hueso = { parte: string; a: number[]; b: number[]; ra: number; rb: number }
+  for (const e of ['perro', 'gato'])
+    for (const cual of ['parado', 'sentado', 'echado', 'dormido'])
+      for (const h of esqueleto(e, { postura: postura(e, cual) }).huesos as Hueso[])
+        for (const [p, r] of [
+          [h.a, h.ra],
+          [h.b, h.rb]
+        ] as const)
+          assert.ok(p[1] - r > -0.03, `${e} ${cual} ${h.parte}: ${(p[1] - r).toFixed(3)}`)
+})
+
+test('un perro o un gato que nadie nombra se avisa; si lo pide el encargo, no', () => {
+  const dir = historia('sopa')
+  assert.doesNotMatch(plan(dir).dice, /no va de adorno/)
+  const gato = `{ id: "michi", tipo: "gato", animal: true, claves: [{ t: 0, pose: "sentado", pos: [3, 0, -5] }] },`
+  cambia(dir, 'src/ficha.ts', ['  actores: [\n', `  actores: [\n    ${gato}\n`])
+  const r = plan(dir)
+  assert.ok(r.ok, r.dice)
+  assert.match(r.dice, /Aviso: sale un gato \(`michi`\) y el guion no lo nombra: un animal no va de adorno/)
+  cambia(dir, 'src/ficha.ts', ['id: "michi",', 'id: "michi", pedido: "que salga mi gato en la cocina",'])
+  assert.doesNotMatch(plan(dir).dice, /no va de adorno/)
+  // El otro video sí va de ellos.
+  const suyos = historia('mascotas')
+  assert.doesNotMatch(plan(suyos).dice, /no va de adorno/)
+  // Nombrar al perro no trae al gato.
+  cambia(suyos, 'guion.md', ['el gato que le roba', 'la ladrona que le roba'], ['el gato duerme', 'ella duerme'])
+  cambia(suyos, 'src/ficha.ts', ['id: "nube"', 'id: "sombra"'], [/id: "nubeCama"/, 'id: "sombraCama"'])
+  const { dice } = plan(suyos)
+  assert.match(dice, /sale un gato \(`sombra`\)/)
+  assert.doesNotMatch(dice, /sale un perro/)
+})
+
+test('un proyecto de antes con su conejo se abre, se declara y conserva sus archivos', () => {
+  const dir = historia('sopa')
+  const paquete = json(dir, 'package.json')
+  delete paquete.hermit
+  writeFileSync(join(dir, 'package.json'), JSON.stringify(paquete))
+  // Lo que traía su copia de la plantilla.
+  cambia(dir, 'src/personaje.tsx', [
+    'export const ASPECTO = {\n',
+    'export const ASPECTO = {\n  conejo: { ropa: "#7a8a5a", prenda: "camisa" },\n'
+  ])
+  const conejo = '{ id: "copo", tipo: "conejo", animal: true, claves: [{ t: 0, pose: "acostado", pos: [3, 0, -5] }] },'
+  cambia(dir, 'src/ficha.ts', ['  actores: [\n', `  actores: [\n    ${conejo}\n`])
+  const suyos = ['ficha.ts', 'personaje.tsx', 'motor.tsx', 'dibujoPersonaje.ts', 'revisor.tsx']
+  const antes = suyos.map((a) => readFileSync(join(dir, 'src', a), 'utf8'))
+  const r = plan(dir, '--render')
+  assert.ok(r.ok, r.dice)
+  assert.doesNotMatch(r.dice, /conejo/)
+  assert.ok(python([join(SKILL, 'scripts', 'declarar.py')], dir).ok)
+  assert.deepEqual(
+    suyos.map((a) => readFileSync(join(dir, 'src', a), 'utf8')),
+    antes
+  )
 })

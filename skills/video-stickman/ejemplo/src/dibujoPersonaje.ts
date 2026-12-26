@@ -30,7 +30,7 @@ export type Aspecto = {
   /** cabeza de animal: el pelo y el gorro no aplican; ojos, hocico, nariz y bigotes van en la capa de la cara */
   animal?: { especie: EspecieAnimal; pelaje?: string; claro?: string };
 };
-export type EspecieAnimal = "perro" | "gato" | "conejo";
+export type EspecieAnimal = "perro" | "gato";
 export type GestoCara = "normal" | "sorpresa" | "guino" | "parpadeo" | "concentrado" | "feliz" | "dormido";
 
 const TINTA = "#1e1410";
@@ -293,7 +293,7 @@ export const capasCabeza = (nombre: string, a: Aspecto): CapasCabeza => {
         contorno(c, cas, W * 0.85, r);
       }
       if (a.animal) {
-        // orejas: las de gato y conejo se ven también de espaldas (van por encima de la cabeza)
+        // orejas: las de gato se ven también de espaldas (van por encima de la cabeza)
         const es = a.animal.especie;
         const cajaOreja = { x: CAB.cx - CAB.R * 1.4, y: CAB.cy - CAB.R * 1.7, w: CAB.R * 2.8, h: CAB.R * 2.4 };
         for (const l of [-1, 1]) {
@@ -303,13 +303,6 @@ export const capasCabeza = (nombre: string, a: Aspecto): CapasCabeza => {
             contorno(c, o, W * 0.85, r);
             const i2: P[] = [H(l * 0.52, 0.84), H(l * 0.32, 1.32), H(l * 0.12, 0.9)];
             rellenoPintado(c, i2, "#d98a92", cajaOreja);
-          } else if (es === "conejo") {
-            const o = mancha(H(l * 0.44, 1.25)[0], H(l * 0.44, 1.25)[1], CAB.R * 0.2, CAB.R * 0.62, r, 2.1, 0.04);
-            rellenoPintado(c, o, piel, cajaOreja);
-            contorno(c, o, W * 0.85, r);
-            const i2 = mancha(H(l * 0.44, 1.16)[0], H(l * 0.44, 1.16)[1], CAB.R * 0.1, CAB.R * 0.44, r, 2, 0.04);
-            rellenoPintado(c, i2, "#e8b7a8", cajaOreja);
-            contorno(c, i2, W * 0.5, r);
           } else {
             // perro: orejas caídas a los lados de la cara (pequeñas y atrás: no tapan el ojo de perfil)
             const o = mancha(H(l * 0.98, -0.02)[0], H(l * 0.98, -0.02)[1], CAB.R * 0.34, CAB.R * 0.72, r, 2.2, 0.05);
@@ -755,7 +748,6 @@ export const materialCuerpo = () =>
 export const MEDIDAS_ANIMAL: Record<EspecieAnimal, { largo: number; alto: number; cadera: number; seg: number; cola: number; colaSube: number; colaGrosor: number; cabeza: number }> = {
   perro: { largo: 1.15, alto: 0.55, cadera: 0.5, seg: 0.25, cola: 0.4, colaSube: 0.5, colaGrosor: 1.3, cabeza: 1.05 },
   gato: { largo: 1.0, alto: 0.47, cadera: 0.45, seg: 0.225, cola: 0.5, colaSube: 1.0, colaGrosor: 0.9, cabeza: 1.0 },
-  conejo: { largo: 0.85, alto: 0.44, cadera: 0.42, seg: 0.21, cola: 0.15, colaSube: 0.15, colaGrosor: 0.8, cabeza: 1.2 },
 };
 
 /** el cuerpo del animal de lado (perfil): un manchón horizontal simétrico con panza clara.

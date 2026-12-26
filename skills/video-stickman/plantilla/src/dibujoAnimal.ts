@@ -13,7 +13,8 @@ import { crearCarton } from "./dibujoPersonaje";
  * Escribe su profundidad de verdad, así que se esconde detrás de una mesa o de alguien igual que un mueble.
  */
 const HUESOS = 40, PIEZAS = 12, MANCHAS = 6, OVALOS = 12, LINEAS = 28;
-/** cuánto se adelanta hacia la cámara, por la línea de mirada: la línea de tinta de las patas no se hunde en el suelo */
+/** cuánto se adelanta hacia la cámara, por la línea de mirada: la línea de tinta de las patas no se hunde en el suelo.
+ *  Muy cerca, menos: si no, el enfoque de la cámara, que va a su sitio de verdad, lo sacaba borroso */
 const ADELANTE = 0.2;
 
 const vecs = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
@@ -131,7 +132,7 @@ const FRAG = /* glsl */ `
     }
     if (al < .02) discard;
     if (silueta > .5) c = vec3(.05);
-    float adel = z < -900. ? 0. : z; adel += ${ADELANTE};
+    float adel = z < -900. ? 0. : z; adel += min(${ADELANTE}, dist * dist * .035);
     float per = (dist - adel) / dist;
     vec4 q = vec4(p * per, adel, 1.);
     gl_FragDepth = clamp(dot(filaZ, q) / dot(filaW, q) * .5 + .5, 0., 1.);

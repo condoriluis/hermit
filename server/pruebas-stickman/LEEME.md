@@ -1,10 +1,10 @@
-# Los dos videos de prueba de «Stickman»
+# Los tres videos de prueba de «Stickman»
 
-La maestra de Valle Alto (`maestra`, unos 80 s, para monetizar) y el cocinero de la sopa (`sopa`, unos 35 s) **no
-existieron**: se inventaron para probar el estilo. Las fuentes de `maestra` son direcciones de ejemplo que nadie sirve, y
-`sopa` va como ficción. No se publican.
+La maestra de Valle Alto (`maestra`, unos 80 s, para monetizar), el cocinero de la sopa (`sopa`, unos 35 s) y el perro que
+miraba la ventana (`mascotas`, unos 27 s, con un perro y un gato) **no existieron**: se inventaron para probar el estilo.
+Las fuentes de `maestra` son direcciones de ejemplo que nadie sirve; `sopa` y `mascotas` van como ficción. No se publican.
 
-`poner.py <maestra|sopa> <proyecto>` deja en un proyecto recién creado su guion, su ficha, sus hechos (o su descripción), un
+`poner.py <maestra|sopa|mascotas> <proyecto>` deja en un proyecto recién creado su guion, su ficha, sus hechos (o su descripción), un
 tono en lugar de la voz y los tiempos de ese tono. No descarga ni genera nada con ningún servicio. Lo usan
 `server/stickman-unicos.test.ts` y quien quiera mirar los videos, en los dos formatos (con `HERMIT_SKILLS` en la carpeta
 `skills/` de este repo):
