@@ -26,7 +26,13 @@ const skills = join(raiz, 'skills')
 const base = join(skills, 'video-base', 'scripts')
 for (const f of readdirSync(join(SKILLS, 'video-base', 'scripts')).filter((f) => f.endsWith('.py')))
   cpSync(join(SKILLS, 'video-base', 'scripts', f), join(base, f))
-cpSync(join(SKILLS, 'video-stickman', 'scripts', 'final.py'), join(skills, 'video-stickman', 'scripts', 'final.py'))
+for (const f of ['final.py', 'leer_video.py'])
+  cpSync(join(SKILLS, 'video-stickman', 'scripts', f), join(skills, 'video-stickman', 'scripts', f))
+// Lo que el short dice de sí mismo: aquí, su `medidas.json`.
+escribir(
+  join(skills, 'video-stickman', 'scripts', 'escribir.mjs'),
+  "import { readFileSync } from 'node:fs'\nconsole.log(readFileSync('medidas.json', 'utf8'))\n"
+)
 escribir(
   join(base, 'render.cjs'),
   `const fs = require('node:fs')
@@ -36,14 +42,17 @@ fs.writeFileSync(process.argv[2], 'nuevo')
 )
 escribir(
   join(base, 'comprobar.mjs'),
-  `const mal = process.env.PRUEBA_FALLA === '1'
+  `import { writeFileSync } from 'node:fs'
+writeFileSync('tamano.txt', process.argv.at(-1))
+const mal = process.env.PRUEBA_FALLA === '1'
 console.log(mal ? '✘ cuadros negros  0.00–0.07 s' : '✔ todo')
+if (mal) console.log('· una línea larga'.repeat(200))
 process.exit(mal ? 1 : 0)
 `
 )
 
 /** Un proyecto recién hecho, con el video de un render anterior. */
-function proyecto(nombre: string) {
+function proyecto(nombre: string, ancho = 1080, alto = 1920) {
   const carpeta = join(raiz, nombre)
   for (const f of ['package.json', 'src/index.ts']) cpSync(join(PLANTILLA, f), join(carpeta, f))
   cpSync(join(PLANTILLA, 'tools'), join(carpeta, 'tools'), { recursive: true, filter: (f) => !f.endsWith('banco') })
@@ -53,6 +62,7 @@ function proyecto(nombre: string) {
 copyFileSync(process.argv[2], process.argv[3])
 `
   )
+  escribir(join(carpeta, 'medidas.json'), JSON.stringify({ ancho, alto }))
   escribir(join(carpeta, 'out', 'video.mp4'), 'el de antes')
   return carpeta
 }
@@ -106,9 +116,26 @@ for (const [camino, correr] of Object.entries(CAMINOS)) {
     const r = correr(carpeta, true)
     assert.notEqual(r.status, 0)
     assert.match(`${r.stdout}${r.stderr}`, /queda el video de antes/)
+    assert.match(String(r.stderr), /✘ cuadros negros/, 'no dice qué falló')
     assert.equal(readFileSync(join(carpeta, 'out', 'video.mp4'), 'utf8'), 'el de antes')
     for (const resto of ['_sin_volumen.mp4', '_video-listo.mp4', '.render.lock'])
       assert.equal(existsSync(join(carpeta, 'out', resto)), false, `quedó ${resto}`)
+  })
+
+  test(`${camino}: uno horizontal se comprueba a 1920x1080, esté declarado o no`, () => {
+    const carpeta = proyecto(`apaisado ${camino}`, 1920, 1080)
+    const mide = () => {
+      const r = correr(carpeta, false)
+      assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+      return readFileSync(join(carpeta, 'tamano.txt'), 'utf8')
+    }
+    assert.equal(mide(), '1920x1080', 'sin `src/edicion.json`')
+    escribir(join(carpeta, 'src', 'edicion.json'), JSON.stringify({ ancho: 1920, alto: 1080 }))
+    assert.equal(mide(), '1920x1080', 'declarado')
+    // Uno viejo que ya no se puede leer se sigue dibujando, en vertical como hasta ahora.
+    rmSync(join(carpeta, 'src', 'edicion.json'))
+    rmSync(join(carpeta, 'medidas.json'))
+    assert.equal(mide(), '1080x1920', 'sin leer')
   })
 }
 

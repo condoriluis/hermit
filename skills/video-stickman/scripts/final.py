@@ -22,11 +22,12 @@ from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
-sys.path.insert(0, str(BASE))
+sys.path[:0] = [str(BASE), str(SKILL / "scripts")]
 import candado  # noqa: E402
 import monetizar  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hechos import los_pide  # noqa: E402
+from leer_video import leer  # noqa: E402
 from remate import PORTADAS, poner  # noqa: E402
 
 
@@ -49,6 +50,12 @@ def main() -> None:
                 sys.exit("El plan no pasa: no se dibuja nada y queda el video de antes.")
         edicion = raiz / "src" / "edicion.json"
         datos = json.loads(edicion.read_text(encoding="utf-8")) if edicion.exists() else {}
+        # Sin declarar todavía (`declarar.py`), el tamaño lo dice el propio short: uno horizontal mide 1920x1080.
+        if not (datos.get("ancho") and datos.get("alto")):
+            try:
+                datos = leer(raiz)
+            except SystemExit:  # uno muy viejo que ya no se lee: se comprueba como siempre, en vertical
+                datos = {}
         salida = raiz / "out" / "video.mp4"
         sin_volumen = raiz / "out" / "_sin_volumen.mp4"
         listo = raiz / "out" / "_video-listo.mp4"
@@ -62,9 +69,10 @@ def main() -> None:
             tamano = f"{datos.get('ancho', 1080)}x{datos.get('alto', 1920)}"
             r = subprocess.run(["node", str(BASE / "comprobar.mjs"), str(listo), "--tamano", tamano],
                                capture_output=True, text=True, encoding="utf8")
-            print((r.stdout or r.stderr)[-1500:], flush=True)
+            print(r.stdout or r.stderr, flush=True)
             if r.returncode or "✘" in r.stdout:
-                sys.exit("comprobar.mjs encontró problemas: queda el video de antes.")
+                fallos = "\n".join(x for x in r.stdout.splitlines() if "✘" in x)
+                sys.exit(f"comprobar.mjs encontró problemas: queda el video de antes.\n{fallos}".rstrip())
             poner(listo, salida)
             # La portada del primer fotograma, si el video ya la tiene (PORTADA.md de video-base).
             if datos.get("alto", 1920) > datos.get("ancho", 1080):
