@@ -818,7 +818,7 @@ export class Pintor {
   }
 
   /** Quien viaja: una maqueta que gira con su rumbo, con su sombra y, en el agua, su estela. Si van varios, en convoy; el que
-   *  se pierde se queda donde se perdió y se apaga. */
+   *  se pierde deja a los demás donde dice la fuente, y se ve cómo: se hunde, se vuelve, arde o se queda. */
   private viajeros(x: Ctx, c: Camara, f: number, entera: boolean) {
     const t = TALLERES[this.aspecto];
     const ALTO = 0.72;
@@ -831,28 +831,36 @@ export class Pintor {
       const [u, fin] = [rutaEn(r, f), ls[ls.length - 1]];
       const van = r.van ?? 1;
       const pierde = r.pierde ?? [];
-      const s = medio.s * (entera ? 1.3 : 1) * (this.h > this.w ? 1.15 : 1.1) * (van > 1 ? 0.74 : 1);
-      const flota: (Puesta & { py: number; px: number; estela: [number, number][] })[] = [];
+      // Con el mundo entero a la vista, la flota va más chica y más junta, o llenaría un océano.
+      const mundo = van > 1 ? tope((9 - c.s) / 5) : 0;
+      const s = medio.s * (entera ? 1.3 : 1) * (this.h > this.w ? 1.15 : 1.1) * (van > 1 ? 0.74 : 1) * (1 - 0.24 * mundo);
+      const flota: (Puesta & { arde: number; py: number; px: number; estela: [number, number][] })[] = [];
       for (let n = 0; n < van; n++) {
         const cae = pierde[van - 1 - n];
-        const ido = cae === undefined ? 0 : tope((f - cae) / 46);
+        const como = cae === undefined ? undefined : r.como?.[van - 1 - n];
+        const ido = cae === undefined ? 0 : tope((f - cae) / (como === "naufraga" ? 50 : 72));
         if (ido >= 1) continue;
         // Cada uno, detrás del de delante y a un lado. Al empezar el viaje ya están fuera del puerto, en fila sobre su rumbo.
-        const cola = n * 5.4 * (s / c.s);
+        const cola = n * (5.4 - 3.1 * mundo) * (s / c.s);
         const espera = r.marcas[0].u < 1e-3 ? (van - 1 - n) * 4.6 * (s / c.s) : 0;
-        const uu = Math.max(espera, (cae !== undefined && f > cae ? rutaEn(r, cae) : u) - cola);
+        // El que se pierde alcanza a los demás en su parada, y es ahí donde se pierde: no donde lo dejó la fila.
+        const donde = r.donde?.[van - 1 - n];
+        const uu =
+          cae === undefined || donde === undefined
+            ? Math.max(espera, u - cola)
+            : Math.max(espera, Math.min(donde, u - cola * tope((cae - f) / 34)) - (como === "deserta" ? (ido * ido * 230) / c.s : 0));
         const en = (k: number) => this.punto(c, ...puntoEn(r.ps, ls, Math.min(fin, Math.max(0, k))));
         const [px, py] = en(uu);
         const d = 34 / c.s;
         const [a, b] = [en(uu - d), en(uu + d)];
-        const a_ = Math.atan2(-(b[1] - a[1]) / Math.sin(ALTO), b[0] - a[0]);
+        const a_ = (como === "deserta" ? Math.PI * tope(ido * 3.2) : 0) + Math.atan2(-(b[1] - a[1]) / Math.sin(ALTO), b[0] - a[0]);
         const largo = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         const lado = n ? (n % 2 ? 1 : -1) * 2.1 * s : 0;
         const [nx, ny] = [-(b[1] - a[1]) / largo, (b[0] - a[0]) / largo];
         const estela: [number, number][] = [];
         if (medio.agua) for (let k = 0; k <= 9; k++) { const q = en(uu - (k * 13) / c.s); estela.push([q[0] + nx * lado, q[1] + ny * lado]); }
-        flota.push({ malla: m, x: 0, y: 0, a: a_, s, alfa: alfa * (1 - ido), z: medio.aire ? 46 : 0, px: px + nx * lado, py: py + ny * lado, estela,
-          ladeo: medio.agua || medio.aire ? Math.sin(f / 15 + n * 2) * 0.06 : 0, cabeceo: medio.agua ? Math.sin(f / 19 + n) * 0.045 - ido * 0.2 : 0 });
+        flota.push({ malla: m, x: 0, y: 0, a: a_, s, alfa: alfa * tope((1 - ido) * 2.4), arde: como === "arde" && ido > 0 ? tope(ido * 5) * tope((1 - ido) * 3) : 0, z: medio.aire ? 46 : como === "naufraga" ? -ido * 2.2 : 0, px: px + nx * lado, py: py + ny * lado, estela,
+          ladeo: medio.agua || medio.aire ? Math.sin(f / 15 + n * 2) * 0.06 + (como === "naufraga" ? tope(ido * 1.6) * 0.95 : 0) : 0, cabeceo: medio.agua ? Math.sin(f / 19 + n) * 0.045 : 0 });
       }
       flota.sort((p, q) => p.py - q.py);
       for (const p of flota) this.estela(x, p, s, f, u < fin && u > 0);
@@ -860,6 +868,18 @@ export class Pintor {
         const m = deMapa(p.px, p.py - (medio.agua ? 0 : Math.abs(Math.sin(f / 6)) * (u < fin && !medio.aire ? 2 : 0)), 1, ALTO);
         sombra(x, { ...p, s: p.s! * (medio.aire ? 0.8 : 1) }, m, t, 0.42);
         dibuja(x, p, m, t, "#ffffff", 1.3);
+        if (p.arde > 0) {
+          const lumbre = s * 2.6;
+          const g = x.createRadialGradient(p.px, p.py - s * 0.8, 0, p.px, p.py - s * 0.8, lumbre);
+          g.addColorStop(0, "rgba(255,196,90,.85)");
+          g.addColorStop(0.45, "rgba(255,120,40,.4)");
+          g.addColorStop(1, "rgba(255,90,20,0)");
+          x.globalAlpha = p.arde * (0.8 + 0.2 * Math.sin(f / 2));
+          x.fillStyle = g;
+          x.fillRect(p.px - lumbre, p.py - s * 0.8 - lumbre, lumbre * 2, lumbre * 2);
+          for (let k = 0; k < 3; k++) dibuja(x, { malla: pieza("hoguera"), x: 0, y: 0, a: k + f / 9, s: s * (0.95 + 0.16 * Math.sin(f / 3 + k * 2)), alfa: p.arde }, deMapa(p.px + (k - 1) * s * 0.75, p.py - s * 0.35, 1, ALTO), t, "#ffffff", 0.6);
+          x.globalAlpha = 1;
+        }
       }
     }
   }

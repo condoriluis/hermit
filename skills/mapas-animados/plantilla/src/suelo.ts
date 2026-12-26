@@ -176,6 +176,9 @@ export class Suelo {
       const [f0, fky] = [(fy | 0) * fw, fy - (fy | 0)];
       const pliegueY = Math.abs((((Y + 17) % 44) + 44) % 44 - 22);
       const sombraY = (((((Y + 17) % 88) + 88) % 88) - 44) / 44;
+      const [aY, bY, yOla] = [2.1 * Math.sin(Y * 0.07 + 0.4), Y * 0.17, (Y * 1.1) / go];
+      const mancha = (x_: number) => Math.sin(x_ * 0.11 + aY) + Math.sin(bY + 1.9 * Math.sin(x_ * 0.053 + 1.1));
+      let [tramo, mancha0, mancha1, vaiven0, vaiven1] = [-1, 0, 0, 0, 0];
       for (let i = 0, o = j * W; i < W; i++, X += dX, o++) {
         const px = (i + 0.5) * q;
         const fx = px / 4 - 0.5 < 0 ? 0 : px / 4 - 0.5;
@@ -286,7 +289,16 @@ export class Suelo {
           }
         } else {
           // Mar: más hondo cuanto más lejos de tierra, con manchas grandes que dicen que se mueve.
-          const m1 = Math.sin(X * 0.11 + 2.1 * Math.sin(Y * 0.07 + 0.4)) + Math.sin(Y * 0.17 + 1.9 * Math.sin(X * 0.053 + 1.1));
+          // Los senos, cada ocho píxeles y a rectas entre medias: varían despacio, y por píxel eran lo más caro del cuadro.
+          const t8 = i >> 3;
+          if (t8 !== tramo) {
+            tramo = t8;
+            const X0 = X - (i & 7) * dX;
+            [mancha0, vaiven0] = [mancha(X0), Math.sin(X0 * onda + yOla)];
+            [mancha1, vaiven1] = [mancha(X0 + dX * 8), Math.sin((X0 + dX * 8) * onda + yOla)];
+          }
+          const k8 = (i & 7) / 8;
+          const m1 = mancha0 + (mancha1 - mancha0) * k8;
           const cerca = Math.exp(-d / 30);
           if (aspecto === "cartel") {
             const z = d < 24 ? 0.85 : d < 52 ? 0.42 : 0;
@@ -301,7 +313,7 @@ export class Suelo {
             Bz = hondo[2] + (orilla[2] - hondo[2]) * z;
           }
           // Las olas del grabado: a rachas, y más juntas cerca de tierra.
-          const fr = Y / go + 0.24 * Math.sin(X * onda + Y * 1.1 / go) + 0.02 * Math.sin(marea * TAU * 0.16);
+          const fr = Y / go + 0.24 * (vaiven0 + (vaiven1 - vaiven0) * k8) + 0.02 * Math.sin(marea * TAU * 0.16);
           const nl = Math.floor(fr);
           const m = Math.abs(fr - nl - 0.5) * go * ws;
           const racha = tope(Math.sin(X * onda * 0.31 + nl * 2.4 + marea * 0.4) * 0.9 + m1 * 0.22 + cerca * 0.8 - 0.12);

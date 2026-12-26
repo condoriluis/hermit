@@ -830,6 +830,9 @@ test('mapas: de cinco naves llega una, y cada una se pierde al dejar su parada',
     const [toda] = ed.mapa.rutas.filter((r) => r.viaja)
     assert.equal(toda.van, 5)
     assert.equal(toda.pierde?.length, 4)
+    // Cada una en su parada, y no antes de que lleguen a ella.
+    for (const [i, u] of (toda.donde ?? []).entries()) assert.ok(rutaEn(toda, toda.pierde?.[i] ?? 0) >= u)
+    assert.deepEqual(toda.como, ['naufraga', 'deserta', 'arde', 'queda'])
     assert.deepEqual(
       toda.pierde,
       [...(toda.pierde ?? [])].sort((a, b) => a - b)

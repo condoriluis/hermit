@@ -89,7 +89,8 @@ Uno por video, por el tema. Se distinguen también sin ver bien los colores: cad
   pintan a veces a un aliado como propio: compáralos, y `"salta": [-212]` deja la forma anterior en vez de la de ese año.
 - **Una ruta** lleva `medio`: `barco`, `galera`, `avion`, `tren`, `camion`, `caballo`, `caravana`, `pie`, `ejercito` (de Roma) o
   `hueste` (cualquier otro). Es una maqueta que gira con su rumbo. Si van varios, `van` (de 1 a 9), y en la parada donde se pierde
-  alguno, `quedan`: `"van": 5` y luego `"quedan": 4`. La fuente tiene que decirlo. `por` son los puntos por donde
+  alguno, `quedan`: `"van": 5` y luego `"quedan": 4, "pierde": "naufraga"` (o `deserta`, `arde`, `queda`: cada una se ve
+  distinta). La fuente tiene que decir cuántos y cómo; si no lo dice, no se enseña la pérdida. `por` son los puntos por donde
   pasa antes de llegar a esa parada: sin ellos, un barco cruza la tierra (`--revisa` avisa). Los 180 grados se cruzan solos.
 - **Un frente**: `en` es un punto del lado de cada bando; `batallas`, ids de `lugares`. Con `"muro": true`, si lo fue de verdad, se
   levanta sobre el mapa, y lo guarda el primer bando.

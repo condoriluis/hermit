@@ -17,6 +17,8 @@ import pasado  # noqa: E402
 from momentos import errores_mojibake  # noqa: E402
 
 # Con qué se viaja, y cuánto se levanta del recto un tramo sin puntos por medio.
+# Cómo se pierde uno de los que viajan juntos: cada cosa se ve distinta.
+PIERDE = ("naufraga", "deserta", "arde", "queda")
 MEDIOS = {"barco": 1 / 7, "avion": 1 / 5, "tren": 1 / 14, "camion": 1 / 14, "caballo": 1 / 14, "caravana": 1 / 14, "pie": 1 / 14,
           "galera": 1 / 7, "ejercito": 1 / 14, "hueste": 1 / 14}
 MESES = {"es-419": "ene feb mar abr may jun jul ago sep oct nov dic".split(), "en": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()}
@@ -251,7 +253,7 @@ class _Lector:
                     self.mal(qp, "su fecha es anterior a la de la parada de antes")
                 por = [c for v in p.get("por") or [] if (c := self.coordenadas(qp, v))]
                 if (lugar := self.lugar(qp, p.get("lugar"))) is not None:
-                    paradas.append({"lugar": lugar, "fecha": f, "por": por, "quedan": p.get("quedan")})
+                    paradas.append({"lugar": lugar, "fecha": f, "por": por, "quedan": p.get("quedan"), "pierde": p.get("pierde")})
             if len(paradas) < 2:
                 self.mal(q, "`paradas` lleva dos lugares o más, en orden")
             van = x.get("van", 1)
@@ -264,6 +266,9 @@ class _Lector:
                 if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= va:
                     self.mal(f"{q}, parada {i + 1}", f"`quedan` es cuántos siguen desde ahí: de 1 a {va}, los que venían")
                     n = va
+                if n < va and p["pierde"] not in PIERDE:
+                    self.mal(f"{q}, parada {i + 1}", f"si quedan menos, `pierde` dice cómo se perdió, según la fuente: {', '.join(PIERDE)}")
+                    p["pierde"] = "queda"
                 p["quedan"] = va = n
             fuera[k] = {"id": k, "nombre": self.nombre(q, x), "medio": medio, "van": van, "paradas": paradas, "fuente": self.fuente(q, x.get("fuente"))}
         return fuera
