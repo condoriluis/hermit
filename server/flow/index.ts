@@ -20,6 +20,8 @@ import {
   esVids,
   FORMATOS_IMAGEN,
   FORMATOS_VIDEO,
+  IMAGEN_CHATGPT,
+  IMAGEN_GEMINI,
   INGREDIENTES_VIDS,
   type Motivo,
   MODELOS_IMAGEN,
@@ -40,7 +42,7 @@ import {
   TOPE_CREDITOS,
   VIDEO_MAS_BARATO
 } from '../../shared/flow.ts'
-import type { EstadoFlow, TrabajoFlow } from '../../shared/types.ts'
+import type { Encargo, EstadoFlow, TrabajoFlow } from '../../shared/types.ts'
 import { VENTA } from '../../shared/venta.ts'
 import { z } from 'zod'
 import { guardar } from '../disco.ts'
@@ -48,6 +50,7 @@ import { type Apartadero, apartadero } from '../papelera-imagenes.ts'
 import { cuerpo, ErrorHttp, falla, json, responderError } from '../http.ts'
 import { es } from '../textos/flow/es.ts'
 import { textos } from '../textos/index.ts'
+import { SOLO_SI_LO_PIDIO } from '../voz/index.ts'
 import { almacenFlow, dia, NADA, sumar } from './almacen.ts'
 import { dentro, fallo, type Frase, frase, fraseDe, hora, paraLaPersona } from './avisos.ts'
 import { type CuentaFlow, cuentasFlow, nombreNavegador } from './cuentas.ts'
@@ -173,7 +176,10 @@ const DeCuenta = z.object({ correo: z.string().optional() })
 /** `POST /api/flow/saldos`: solo las que aún no se leyeron, o todas. */
 const LeerSaldos = z.object({ faltan: z.boolean().optional() })
 
-/** `POST /api/flow/generar`: una imagen o un video, con la forma de las herramientas del MCP `flow`. */
+/**
+ * `POST /api/flow/generar`: una imagen o un video, con la forma de las herramientas del MCP `flow`. `hilo` y `pedidoEnElChat`
+ * solo los manda el MCP: con ellos manda lo que el usuario eligió para ese hilo (`segunElHilo`).
+ */
 const PedidoFlow = z.object({
   tipo: z.string().optional(),
   prompt: z.string().optional(),
@@ -188,14 +194,59 @@ const PedidoFlow = z.object({
   primerCuadro: z.string().optional(),
   ultimoCuadro: z.string().optional(),
   hilo: z.string().optional(),
+  pedidoEnElChat: z.boolean().optional(),
   cuenta: z.string().optional(),
   escena: z.string().optional()
 })
+type ConQue = Pick<z.infer<typeof PedidoFlow>, 'modelo' | 'motor' | 'resolucion'>
+
+/**
+ * Con qué se genera un pedido del agente: lo que puso y, en lo que no puso, lo que el usuario eligió para el hilo. Si pide
+ * otra cosa sin que el usuario la pidiera en el chat, `error`: así una elección que el agente olvidó no gasta nada. La
+ * proporción no entra: una portada o una textura llevan la suya.
+ */
+function segunElHilo(d: z.infer<typeof PedidoFlow>, elegido: Encargo): ConQue & { error?: string } {
+  const pide = { modelo: d.modelo?.trim() || undefined, motor: d.motor, resolucion: d.resolucion?.trim() || undefined }
+  // texto-fijo: los avisos los lee el agente
+  const no = (que: string) => ({ error: `El usuario eligió ${que}. ${SOLO_SI_LO_PIDIO}` })
+  if (d.tipo === 'video') {
+    const clips = elegido.clips ? OPCIONES_CLIPS[elegido.clips] : undefined
+    if (!clips) return pide
+    const modelo = pide.modelo ?? clips.modelo
+    const mismo = modelo === clips.modelo
+    const resolucion = pide.resolucion ?? (mismo ? clips.resolucion : undefined)
+    // Solo Omni tiene resolución: en los demás no se usa y no cuenta.
+    if (d.pedidoEnElChat || (mismo && (!esOmni(modelo) || resolucion === clips.resolucion)))
+      return { ...pide, modelo, resolucion }
+    return no(`${elegido.clips} para los clips de este hilo: repite sin \`modelo\` ni \`resolucion\` y sale así`)
+  }
+  const { imagenes } = elegido
+  if (!imagenes) return pide
+  if (imagenes === IMAGEN_CHATGPT)
+    return d.pedidoEnElChat
+      ? pide
+      : no('ChatGPT para las imágenes de este hilo: hazla con Codex, como dice tu guía, no con generar_imagen')
+  // Con `motor: "gemini"` el modelo no se usa; un modelo, o `motor: "flow"`, es Flow.
+  const deFlow = pide.modelo ?? (pide.motor && imagenes === IMAGEN_GEMINI ? MODELOS_IMAGEN[0] : imagenes)
+  const con = pide.motor === 'gemini' ? IMAGEN_GEMINI : deFlow
+  if (con !== imagenes && !d.pedidoEnElChat)
+    return no(
+      `${imagenes === IMAGEN_GEMINI ? 'Gemini' : `${imagenes}, de Google Flow,`} para las imágenes de este hilo: repite sin \`modelo\` ni \`motor\` y sale así`
+    )
+  return con === IMAGEN_GEMINI ? { motor: 'gemini' } : { modelo: con }
+}
 
 /** `POST /api/flow/permisos/:id`: si el usuario deja gastar créditos en ese clip, o en todos los de su hilo. */
 const Permiso = z.object({ permitir: z.boolean().optional(), todos: z.boolean().optional() })
 
-export function flow(app: string, google: Google, motores?: MotoresEstudio, apartadas: Apartadero = apartadero()) {
+/** `encargoDe`: lo que el usuario tiene elegido en un hilo (`Sessions.encargoDe`). */
+export function flow(
+  app: string,
+  google: Google,
+  motores?: MotoresEstudio,
+  apartadas: Apartadero = apartadero(),
+  encargoDe: (hilo: string) => Encargo | undefined = () => undefined
+) {
   const carpeta = join(app, 'data', 'flow')
   const descargas = join(carpeta, 'descargas')
   const {
@@ -1000,15 +1051,19 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       // por omisión), así que se acepta y no cambia nada.
       if (d.motor && d.motor !== 'flow' && d.motor !== 'gemini') return no(400, 'El motor es `flow` o `gemini`.')
       if (d.motor === 'gemini' && video) return no(400, 'El motor `gemini` es solo para imágenes.')
-      const motor = d.motor === 'gemini' ? ('gemini' as const) : undefined
+      const hilo = d.hilo?.trim() || undefined
+      const elegido = hilo && encargoDe(hilo)
+      const conQue: ReturnType<typeof segunElHilo> = elegido ? segunElHilo(d, elegido) : d
+      if (conQue.error) return no(409, conQue.error)
+      const motor = conQue.motor === 'gemini' ? ('gemini' as const) : undefined
       const modelos = video ? MODELOS_VIDEO : MODELOS_IMAGEN
       const formatos = video ? FORMATOS_VIDEO : FORMATOS_IMAGEN
       // En Gemini no hay modelos que elegir: el que quede es «Gemini» para que la huella y el estado lo digan claro.
-      const modelo = motor ? 'Gemini' : d.modelo?.trim() || modelos[0]
+      const modelo = motor ? 'Gemini' : conQue.modelo?.trim() || modelos[0]
       const formato = d.formato?.trim() || '9:16'
       // Con `motor: 'gemini'` el modelo es «Gemini» (no está en la lista de Flow): no se valida contra ella.
       if (!motor && !modelos.includes(modelo)) return no(400, `Flow no tiene ese modelo. Hay: ${modelos.join(', ')}.`)
-      const resolucion = esOmni(modelo) ? d.resolucion?.trim() || RESOLUCIONES_OMNI[0] : undefined
+      const resolucion = esOmni(modelo) ? conQue.resolucion?.trim() || RESOLUCIONES_OMNI[0] : undefined
       if (resolucion && !RESOLUCIONES_OMNI.includes(resolucion))
         return no(400, `${modelo} solo va en ${RESOLUCIONES_OMNI.join(' o ')}.`)
       if (!formatos[formato]) return no(400, `Esa proporción no está. Hay: ${Object.keys(formatos).join(', ')}.`)
@@ -1043,7 +1098,6 @@ export function flow(app: string, google: Google, motores?: MotoresEstudio, apar
       const webp = vids && referencias.find((r) => /\.webp$/i.test(r))
       if (webp) return no(400, `Google Vids solo toma PNG y JPEG: convierte ${webp}.`)
       if ((referencias.length || cuadros.length) && !ajustes.derechos) return no(409, es.sinDerechos)
-      const hilo = d.hilo?.trim() || undefined
       const cuentaPreferida = d.cuenta?.trim() || undefined
       // La escena que esto representa: los rechazos por contenido se cuentan por ella, no por la ruta del archivo.
       const escena = d.escena?.trim().slice(0, 120) || undefined

@@ -176,7 +176,7 @@ export function startClaude(opts: AgentOptions): Adaptador {
       // también las de TikTok e Instagram): se suman a los MCP del usuario.
       mcpServers: {
         ...navegadorAgente(opts.lote, opts.hilo),
-        ...mcpVoz(),
+        ...mcpVoz(opts.hilo),
         ...mcpFlow(opts.hilo),
         ...mcpEditor(opts.hilo),
         ...herramientasIdeas(opts.cwd)

@@ -20,6 +20,9 @@ mensaje y manda sobre lo que diga tu skill:
 En los estilos que hacen clips, la línea `Clips: genéralos en Google Flow con <modelo> …` dice el `modelo`, la
 `resolucion` (en Omni) y el `tope` de cada `generar_video`. La eligió el usuario: manda sobre tu skill, y ese tope ya lo autorizó.
 
+Sin `modelo`, `motor` ni `resolucion`, las dos herramientas usan lo que eligió; si pides otra cosa no generan, salvo que él
+te la haya pedido en el chat: entonces, con `pedidoEnElChat: true`.
+
 **Cada paso de tu skill sale igual que con Codex**, con estos cambios:
 
 - El pedido es el mismo `.txt`, en inglés, sin lo que habla de `image_gen`, de copiar el PNG o de responder con el nombre
