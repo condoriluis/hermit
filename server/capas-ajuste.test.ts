@@ -5,6 +5,7 @@ import test from 'node:test'
 import * as datos from '../skills/datos-animados/plantilla/src/edicion.ts'
 import * as publicidad from '../skills/publicidad/plantilla/src/edicion.ts'
 import * as historia from '../skills/historia-real/plantilla/src/edicion.ts'
+import * as mapas from '../skills/mapas-animados/plantilla/src/edicion.ts'
 import * as crimen from '../skills/video-crimen/plantilla/src/edicion.ts'
 import * as politica from '../skills/video-politica/plantilla/src/edicion.ts'
 import * as propio from '../skills/video-propio/plantilla/src/edicion.ts'
@@ -29,9 +30,10 @@ const CARPETAS = [
   'video-reddit',
   'video-propio',
   'historia-real',
-  'datos-animados'
+  'datos-animados',
+  'mapas-animados'
 ]
-const ESTILOS = { publicidad, crimen, top, politica, relato, propio, historia, datos }
+const ESTILOS = { publicidad, crimen, top, politica, relato, propio, historia, datos, mapas }
 
 const INICIO = '// ---- Lo común de las cinco plantillas con capas editables'
 const FIN = '// ---- Fin de lo común'

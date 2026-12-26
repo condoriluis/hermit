@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { cambiar, conJson, revisa, video } from './pruebas-mapas-animados/proyecto.ts'
+
+/*
+ * Lo que `hacer.py --revisa` no deja pasar en «Mapas animados» (issue 703): datos sin fuente, cifras y años que no están en
+ * los datos, fronteras que no son de su fecha y videos que no cuentan una historia.
+ */
+
+test('mapas: los dos videos de prueba pasan la revisión sin avisos', () => {
+  for (const cual of ['vuelta', 'roma'] as const) {
+    const v = video(cual)
+    try {
+      const r = revisa(v.dir)
+      assert.ok(r.bien, r.dice)
+      assert.doesNotMatch(r.dice, /Aviso/, r.dice)
+    } finally {
+      v.borrar()
+    }
+  }
+})
+
+// Lo que no puede salir: qué se rompe y qué tiene que decir la revisión.
+const RECHAZA: [string, 'vuelta' | 'roma', (dir: string) => void, RegExp][] = [
+  [
+    'una ruta sin fuente',
+    'vuelta',
+    (d) => conJson(d, 'mapa.json', (x) => delete x.rutas.vuelta.fuente),
+    /rutas\.vuelta: sin `fuente`/
+  ],
+  [
+    'un territorio sin fuente',
+    'roma',
+    (d) => conJson(d, 'mapa.json', (x) => delete x.territorios.imperio.fuente),
+    /territorios\.imperio.*sin `fuente`/
+  ],
+  [
+    'una etapa de un territorio sin fuente',
+    'roma',
+    (d) =>
+      conJson(d, 'mapa.json', (x) => {
+        x.territorios.republica = {
+          nombre: 'Roma',
+          etapas: [
+            { ano: -500, de: 'Roman Republic', fuente: 'clio' },
+            { ano: -36, de: 'Roman Republic' }
+          ]
+        }
+      }),
+    /territorios\.republica, etapa 2: sin `fuente`/
+  ],
+  [
+    'un lugar con una fuente que no existe',
+    'vuelta',
+    (d) => conJson(d, 'mapa.json', (x) => (x.lugares.guam.fuente = 'nadie')),
+    /lugares\.guam: la fuente «nadie» no está/
+  ],
+  [
+    'un hecho sin fuente',
+    'vuelta',
+    (d) => conJson(d, 'mapa.json', (x) => delete x.hechos[0].fuente),
+    /hechos, h1: sin `fuente`/
+  ],
+  [
+    'una cifra de la voz que no está en los datos',
+    'vuelta',
+    (d) => cambiar(d, 'guion.md', 'unos 240 hombres', 'unos 265 hombres'),
+    /guion\.md:.*265/
+  ],
+  [
+    'una fecha de la pantalla que no está en los datos',
+    'vuelta',
+    (d) => cambiar(d, 'momentos.json', 'Abril de 1521', 'Abril de 1531'),
+    /momento 7.*1531/
+  ],
+  [
+    'unas fronteras que no hay para ese año',
+    'roma',
+    (d) => cambiar(d, 'momentos.json', '"desde": -500,', '"desde": -900,'),
+    /va de -900 a .* solo hay fronteras de -\d+ a/
+  ],
+  [
+    'un Estado del pasado que no existe, con los que se le parecen',
+    'roma',
+    (d) => cambiar(d, 'mapa.json', '"de": "Roman Empire"', '"de": "Imperio Roman"'),
+    /«Imperio Roman» no está en las fronteras del pasado: ¿.*Roman/
+  ],
+  [
+    'latitud y longitud al revés',
+    'vuelta',
+    (d) => conJson(d, 'mapa.json', (x) => Object.assign(x.lugares.guam, { lon: 13.45, lat: 144.75 })),
+    /lugares\.guam:.*\[longitud, latitud\]/
+  ],
+  [
+    'una foto del proyecto sin su licencia',
+    'vuelta',
+    (d) => conJson(d, 'mapa.json', (x) => (x.imagenes = {})),
+    /momento 9.*no dice de quién es/
+  ],
+  [
+    'un video que no empieza con una pregunta',
+    'vuelta',
+    (d) => cambiar(d, 'guion.md', '¿Quién dio la primera vuelta al mundo?', 'Quién dio la primera vuelta al mundo.'),
+    /no pregunta nada/
+  ],
+  [
+    'una lista de fechas',
+    'vuelta',
+    (d) =>
+      cambiar(
+        d,
+        'guion.md',
+        'Sin él,',
+        `${'En 1519 salen de Sanlúcar. En 1520 llegan al sur. En 1521 llegan a Guam. '.repeat(4)}Sin él,`
+      ),
+    /es una lista, no una historia/
+  ],
+  [
+    'las fronteras de hoy como si fueran de Roma',
+    'roma',
+    (d) => cambiar(d, 'momentos.json', '"titulo": "Roma, encima de Brasil"', '"titulo": "Roma", "fronteras": "hoy"'),
+    /parecería que las de hoy son de 117/
+  ]
+]
+
+for (const [que, cual, rompe, dice] of RECHAZA)
+  test(`mapas: la revisión no deja pasar ${que}`, () => {
+    const v = video(cual)
+    try {
+      rompe(v.dir)
+      const r = revisa(v.dir)
+      assert.ok(!r.bien, 'pasó')
+      assert.match(r.dice, dice)
+      assert.doesNotMatch(r.dice, /Traceback/)
+    } finally {
+      v.borrar()
+    }
+  })
+
+test('mapas: un barco que cruza tierra se avisa', () => {
+  const v = video('vuelta')
+  try {
+    conJson(v.dir, 'mapa.json', (x) => delete x.rutas.vuelta.paradas[7].por)
+    const r = revisa(v.dir)
+    assert.ok(r.bien, r.dice)
+    assert.match(r.dice, /de esperanza a sanlucar el barco cruza tierra/)
+  } finally {
+    v.borrar()
+  }
+})
