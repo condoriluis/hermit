@@ -77,14 +77,17 @@ de [«En un lote»](SKILL.md#en-un-lote).
 1. **Proyecto.** `python <skill>/scripts/nuevo.py <Carpeta>`, y dentro de ella `python <skill>/scripts/short.py <ruta
    del plan> <id>`. Enlaza el video del tema y deja todo el `fuentes` del plan en `fuentes/plan` (capturas en
    `fuentes/plan/material`, sus copias en `fuentes/plan/paginas`), sin bajar ni capturar nada de nuevo, y deja tu SMP en
-   `short.json`. Listo cuando `short.json` existe.
+   `short.json`. Lo que el plan ya declaró de sus clips e imágenes vale aquí con el mismo id, y si el plan es de antes de
+   los límites de lo ajeno, en el short también son avisos. Listo cuando `short.json` existe.
 2. **Guion.** Escribe `guion.md` según «Shorts» en [`ESTILO.md`](ESTILO.md#shorts), a partir de tu SMP: sus cinco
    puntos y el gancho del plan, que puedes afinar, sin nada que no lo alimente. Las citas son las del plan
    (`fuentes/plan/fichas/citas.json`) y lo ya leído está en `fuentes/plan/textos`; si un punto pide un dato que el plan
    no tiene, búscalo tú (paso 2 de [`SKILL.md`](SKILL.md)).
 3. **`momentos.json` y el video.** Los pasos 4 a 6 de [`SKILL.md`](SKILL.md), con su `gancho`, y dos cosas propias: el
-   primer momento es el gancho y se ve desde el primer cuadro (la prueba o el clip de lo que dice la voz), y el short
+   primer momento es el gancho y se ve desde el primer cuadro (la prueba o el video de la noticia; nunca algo ajeno, que
+   en un short sale una sola vez: [De quién es cada imagen](SKILL.md#de-quién-es-cada-imagen)), y el short
    acaba en la invitación de la marca, dicha tal cual (sin `invitacion`, en su remate). Sin `Voz:`, `hacer.py --sin-voz`,
    pide el audio y termina: el usuario lo graba leyendo la etapa «Guion» y lo sube en «Tu voz».
 4. **Listo** cuando `hacer.py` dijo ✓ y miraste `revision/hoja.png`.
-5. **Entrega.** La ruta del video, su SMP en una línea y un texto para TikTok con 3 a 5 hashtags.
+5. **Entrega.** La ruta del video, su SMP en una línea, un texto para TikTok con 3 a 5 hashtags y los créditos de
+   `creditos.md`.
