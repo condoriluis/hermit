@@ -472,7 +472,7 @@ test('toda herramienta de los MCP de Hermit tiene su nombre en español, la llam
   }
   assert.deepEqual(
     Object.values(suyas).map((x) => x.length),
-    [3, 3, 3, 6]
+    [3, 3, 3, 8]
   )
   for (const [servidor, tools] of Object.entries(suyas))
     for (const tool of tools)
