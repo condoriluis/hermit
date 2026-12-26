@@ -29,6 +29,7 @@ export const SUBE = ZONA.personaje.sube;
 
 /** El personaje, desde el primer cuadro, con la pose de cada momento; al cierre, el canal en su celular. */
 export const PERSONAJE: { tramos: Tramo[]; entra: number } = {
-  entra: 0,
+  // Con `aspecto`, ya está en el primer cuadro: es el que se ve quieto en la red.
+  entra: ASPECTO ? -12 : 0,
   tramos: POSES.map((p) => (p.celular ? { desde: p.desde, pose: p.pose, objeto: { nodo: <PantallaCanal /> }, sube: SUBE } : { desde: p.desde, pose: p.pose })),
 };

@@ -241,8 +241,8 @@ const LUGAR: Record<number, V3> = {};
     const abre = LARGA_V && p.capitulo;
     if (abre) {
       // Un capítulo es una zona nueva del mismo mundo: su letrero, a la entrada, y su primera escena más allá.
-      if (p.letrero !== undefined) hueco();
-      CAPITULOS_V.push({ n: CAPITULOS_V.length + 1, titulo: p.capitulo!.trim(), desde: p.letrero ?? p.desde, hasta: p.desde, p: p.letrero === undefined ? null : [hueco()[0], 0, 0] });
+      // A pocos metros de lo de antes y de lo de después: con las zonas más lejos, el viaje pasaba medio segundo sin nada a la vista.
+      CAPITULOS_V.push({ n: CAPITULOS_V.length + 1, titulo: p.capitulo!.trim(), desde: p.letrero ?? p.desde, hasta: p.desde, p: p.letrero === undefined ? null : [hueco()[0] + 1.1, 0, 0] });
     }
     if (esc && (!tramo || tramo.escena !== esc || abre)) {
       // Una escena nueva, en un hueco libre y lejos del anterior: se llega con un corte, no viajando (en la larga, viajando).
@@ -270,7 +270,9 @@ const LUGAR: Record<number, V3> = {};
           Object.entries(VISITAS).some(([otro, vs]) => otro !== p.cosa && vs.some((v) => v.escena === esc && v.desde >= tramo.desde && Math.hypot(v.p[0] - c[0] - o[0], v.p[2] - c[2] - o[1]) < (r + radioDe(GUION.cosas[otro])) * 0.9));
         let o: number[] = GUION.cosas[p.cosa].en ?? ALREDEDOR[k % ALREDEDOR.length];
         for (let j = 0; ocupado(o) && j < ALREDEDOR.length * 2; j++) o = ALREDEDOR[(k + j) % ALREDEDOR.length].map((x) => x * (j < ALREDEDOR.length ? 1 : 1.6));
-        visitas.push({ desde: p.desde, hasta: p.hasta, p: [c[0] + o[0], o[2] ?? 0, c[2] + o[1]], focos: [[p.desde, p.hasta]], escena: esc });
+        // La primera de un capítulo ya está puesta cuando la cámara sale del letrero hacia ella.
+        const entra = p.letrero !== undefined ? Math.max(p.letrero + 30, p.desde - 30) : p.desde;
+        visitas.push({ desde: entra, hasta: p.hasta, p: [c[0] + o[0], o[2] ?? 0, c[2] + o[1]], focos: [[p.desde, p.hasta]], escena: esc });
       } else if (p.cosa !== actual) visitas.push({ desde: p.desde, hasta: p.hasta, p: hueco(), focos: [[p.desde, p.hasta]] });
       else {
         visitas.at(-1)!.hasta = p.hasta;
@@ -444,6 +446,22 @@ const LENTE = { angular: 52, normal: 32, tele: 16 };
 // `fijo` respira: quieto del todo, el de los dedos (8 de 15 momentos en `fijo`) quedó 34 % quieto.
 const MOVIMIENTO: Record<NonNullable<Camara["movimiento"]>, { deriva: number; empuja: number; grua?: number }> = { fijo: { deriva: 10, empuja: 0.06 }, dolly: { deriva: 0, empuja: 0.28 }, alejar: { deriva: 0, empuja: -0.3 }, orbita: { deriva: 70, empuja: 0 }, grua: { deriva: 8, empuja: 0.05, grua: 22 }, travelling: { deriva: 28, empuja: 0 } };
 
+/** Desde dónde, con qué lente y qué hace la toma de un paso con `camara`. */
+const extraDe = (p: Paso, k: number, lejos: number): Partial<Toma> => {
+  const c = p.camara!;
+  const lado = k % 2 ? -1 : 1;
+  const a = c.angulo ? ANGULO[c.angulo] : null;
+  const m = c.movimiento ? MOVIMIENTO[c.movimiento] : null;
+  return {
+    lejos,
+    ...(a ? { az: a.az * lado, el: a.el } : {}),
+    ...(c.lente ? { fov: LENTE[c.lente] } : {}),
+    ...(m ? { deriva: m.deriva * lado, empuja: m.empuja, grua: m.grua } : {}),
+    ...(c.corte && !LARGA_V ? { dura: 1 } : {}),
+    ...zonaDe(p),
+  };
+};
+
 /** La toma de un paso con `camara`: qué enseña según el plano, desde dónde, con qué lente y qué hace. */
 const conCamara = (p: Paso, cosas: CosaToma[], k: number): { cosas: CosaToma[]; extra: Partial<Toma> } => {
   const c = p.camara!;
@@ -455,6 +473,9 @@ const conCamara = (p: Paso, cosas: CosaToma[], k: number): { cosas: CosaToma[]; 
     const todas = puestasEn(p);
     if (todas.length) cuales = [...todas, ...cosas.filter((x) => x.caja)];
     lejos = 1.12;
+    // En vertical, mirando la fila de punta: de frente, a lo ancho no caben más que diminutas.
+    if (ASPECTO && !HORIZONTAL && todas.length > 1 && c.angulo !== "cenital") return { cosas: cuales, extra: { ...extraDe(p, k, 1.02), az: k % 2 ? -62 : 62, el: Math.max(18, c.angulo ? ANGULO[c.angulo].el : 20) } };
+    if (ASPECTO) lejos = 1.02;
   } else if (c.plano === "primer" || c.plano === "detalle") {
     // La cosa llena el cuadro (o una parte de ella), sin su tarjeta (que no sale en estos planos): con la tarjeta dentro,
     // la tarjeta del NIP llenaba el «detalle» y el candado quedaba diminuto.
@@ -470,20 +491,7 @@ const conCamara = (p: Paso, cosas: CosaToma[], k: number): { cosas: CosaToma[]; 
       lejos = 1;
     }
   }
-  const lado = k % 2 ? -1 : 1;
-  const a = c.angulo ? ANGULO[c.angulo] : null;
-  const m = c.movimiento ? MOVIMIENTO[c.movimiento] : null;
-  return {
-    cosas: cuales,
-    extra: {
-      lejos,
-      ...(a ? { az: a.az * lado, el: a.el } : {}),
-      ...(c.lente ? { fov: LENTE[c.lente] } : {}),
-      ...(m ? { deriva: m.deriva * lado, empuja: m.empuja, grua: m.grua } : {}),
-      ...(c.corte && !LARGA_V ? { dura: 1 } : {}),
-      ...zonaDe(p),
-    },
-  };
+  return { cosas: cuales, extra: extraDe(p, k, lejos) };
 };
 
 /** Lo que mide un letrero de capítulo: su título, en la letra del video, y su tablón. */
@@ -495,7 +503,9 @@ let ultimas: CosaToma[] = [];
 for (const p of PASOS) {
   if (p.letrero !== undefined) {
     const c = CAPITULOS_V.find((x) => x.desde === p.letrero && x.p)!;
-    toma(`letrero${c.n}`, p.letrero - 10, [{ n: `letrero${c.n}`, p: c.p!, caja: { w: ANCHO_LETRERO, h: ALTO_LETRERO, origen: [0.5, 1] } }], { dura: 40, az: c.n % 2 ? 16 : -16, el: 6, lejos: 1.06, deriva: c.n % 2 ? -18 : 18 });
+    // El letrero mide siempre lo mismo en la pantalla: el círculo es el que dice a qué distancia se mira. Sin él, la cámara
+    // se le pegaba a un metro y todo el viaje, de ida y de vuelta, pasaba sin nada a la vista.
+    toma(`letrero${c.n}`, p.letrero - 10, [{ n: `sitio${c.n}`, p: [c.p![0], 1.5, c.p![2]], r: 1.5 }, { n: `letrero${c.n}`, p: c.p!, caja: { w: ANCHO_LETRERO, h: ALTO_LETRERO, origen: [0.5, 1] } }], { dura: 40, az: c.n % 2 ? 16 : -16, el: 6, lejos: 1.06, deriva: c.n % 2 ? -18 : 18 });
   }
   const cosas = cosasDe(p);
   if (cosas.length) ultimas = cosas;
@@ -509,7 +519,13 @@ for (const p of PASOS) {
     toma(`c${p.i}`, Math.max(0, p.i === 0 ? 0 : p.desde - (extra.dura === 1 || nueva ? 0 : cambia ? 12 : 6)), cuales, { dura: nueva ? 1 : cambia ? 34 : 22, ...extra });
     // Un plano largo, con su movimiento, no se parte: el movimiento ya lo sostiene. `fijo` sí: la tarjeta del estudio
     // del sueño se quedó 2.8 s quieta.
-    if (!p.camara?.movimiento || p.camara.movimiento === "fijo") for (let f = p.desde + LARGA; f < p.hasta - 30; f += LARGA) toma(`c${p.i}+`, f, cuales, { dura: 36, ...extra, ...(extra.dura === 1 ? { dura: 36 } : {}) });
+    const general = ASPECTO && p.camara?.plano === "general" && ultimas.length > 0;
+    if (general || !p.camara?.movimiento || p.camara.movimiento === "fijo") for (let f = p.desde + LARGA; f < p.hasta - 30; f += LARGA) {
+      // Un plano general que dura se acerca a lo que se dice y vuelve: entero, eran ocho segundos de lo mismo, chiquito.
+      const cerca = general && Math.round((f - p.desde) / LARGA) % 2;
+      if (cerca) toma(`c${p.i}+`, f, ultimas, { dura: 36, lejos: 1.05, ...zonaDe(p) });
+      else toma(`c${p.i}+`, f, cuales, { dura: 36, ...extra, ...(extra.dura === 1 ? { dura: 36 } : {}) });
+    }
     continue;
   }
   // Un remate (su pose lo dice) llega de golpe y un poco más cerca, como el corte a la cara en un video de humor; con
@@ -538,24 +554,30 @@ if (!tomas.length) toma("vacio", 0, [{ n: "centro", p: [0, 1, 0], r: 1 }]);
 // La estafa de ofertas tapaba la laptop de «escribe tú la dirección».
 for (const p of PASOS) {
   const id = p.cosa ?? cosaDe(p);
-  const t = tomas.find((x) => x.n === `c${p.i}` || x.n === `m${p.i}`) ?? (p.i === 0 ? tomas.find((x) => x.n === "gancho2") : undefined);
+  // Con `aspecto`, en todas sus tomas: al dar la vuelta, la torre tapaba el periódico del que se hablaba.
+  // Un plano general enseña todo lo puesto: ahí no se quita nada.
+  if (ASPECTO && p.camara?.plano === "general") continue;
+  const suyas = ASPECTO ? tomas.filter((x) => [`c${p.i}`, `m${p.i}`, `c${p.i}+`, `m${p.i}+`].includes(x.n)) : [];
+  const una = tomas.find((x) => x.n === `c${p.i}` || x.n === `m${p.i}`) ?? (p.i === 0 ? tomas.find((x) => x.n === "gancho2") : undefined);
   const donde = LUGAR[p.i] ?? (id ? VISITAS[id]?.at(-1)?.p : undefined);
-  if (!id || !t || !donde) continue;
-  const a = (t.az * Math.PI) / 180;
-  const e = (t.el * Math.PI) / 180;
-  const dir = [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)];
-  const f = centroDe(id, donde);
-  const rf = radioDe(GUION.cosas[id]);
-  for (const [otro, vs] of Object.entries(VISITAS)) {
-    if (otro === id) continue;
-    for (const v of vs) {
-      if (v.desde - 5 > p.hasta || (v.sale ?? v.hasta) < p.desde) continue;
-      const o = centroDe(otro, v.p);
-      const d = [o[0] - f[0], o[1] - f[1], o[2] - f[2]];
-      const frente = d[0] * dir[0] + d[1] * dir[1] + d[2] * dir[2];
-      if (frente < 0.3) continue;
-      const lado = Math.hypot(d[0] - frente * dir[0], d[1] - frente * dir[1], d[2] - frente * dir[2]);
-      if (lado < radioDe(GUION.cosas[otro]) + rf * 0.7) (v.tapa ??= []).push([p.desde, p.hasta]);
+  if (!id || !donde) continue;
+  for (const t of suyas.length ? suyas : una ? [una] : []) {
+    const a = (t.az * Math.PI) / 180;
+    const e = (t.el * Math.PI) / 180;
+    const dir = [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)];
+    const f = centroDe(id, donde);
+    const rf = radioDe(GUION.cosas[id]);
+    for (const [otro, vs] of Object.entries(VISITAS)) {
+      if (otro === id) continue;
+      for (const v of vs) {
+        if (v.desde - 5 > p.hasta || (v.sale ?? v.hasta) < p.desde) continue;
+        const o = centroDe(otro, v.p);
+        const d = [o[0] - f[0], o[1] - f[1], o[2] - f[2]];
+        const frente = d[0] * dir[0] + d[1] * dir[1] + d[2] * dir[2];
+        if (frente < 0.3) continue;
+        const lado = Math.hypot(d[0] - frente * dir[0], d[1] - frente * dir[1], d[2] - frente * dir[2]);
+        if (lado < radioDe(GUION.cosas[otro]) + rf * 0.7) (v.tapa ??= []).push([p.desde, p.hasta]);
+      }
     }
   }
 }
