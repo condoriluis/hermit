@@ -999,11 +999,37 @@
     "id": "video-clips",
     "title": "Clips",
     "soloCreador": true,
-    "description": "Momentos de un video largo, propios o con permiso: cada clip es un corte exacto en borde de palabra, con su tarjeta de gancho, reencuadre a 9:16 u 16:9 y subtítulos karaoke palabra a palabra, listo para TikTok, Reels, Shorts o YouTube.",
+    "description": "Momentos de un video largo: cada clip es un corte exacto en borde de palabra, con su gancho, reencuadre a 9:16 u 16:9, subtítulos karaoke palabra a palabra y, si quieres, una introducción narrada, una tarjeta de contexto y tu comentario al final. Listo para TikTok, Reels, Shorts o YouTube.",
+    "en": {
+      "title": "Clips",
+      "description": "Moments from a long video: each clip is an exact cut on a word boundary, with its hook, reframing to 9:16 or 16:9, word-by-word karaoke captions and, if you like, a narrated introduction, a context card and your closing comment. Ready for TikTok, Reels, Shorts or YouTube.",
+      "voz": {
+        "propia": "No narration: added text is read on screen"
+      },
+      "etapas": {
+        "Fuente": {
+          "nombre": "Source"
+        },
+        "Cortes": {
+          "nombre": "Cuts"
+        },
+        "Hojas": {
+          "nombre": "Contact sheets"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
     "skill": "video-clips",
     "produce": "video",
     "icon": "tramo",
-    "voz": false,
+    "voz": {
+      "propia": "Sin narrar: lo añadido se lee en pantalla"
+    },
     "etapas": [
       {
         "nombre": "Fuente",
