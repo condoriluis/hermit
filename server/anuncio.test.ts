@@ -409,6 +409,14 @@ test('anuncio: lo que cae entra por detrás del producto, y lo que aún no se di
   assert.ok(caen.length >= 2 && botella)
   for (const c of caen) assert.ok(c.z < botella.z, 'el hielo pasa por delante de la botella')
   assert.ok(abre.some((c) => c.html.includes('vaho.png')))
+  // Y la portada enseña esa misma foto: lo que promete el titular se ve también quieto.
+  const tapa = python(
+    `import anuncio
+datos, marca = (json.loads((Path(sys.argv[1]) / f).read_text("utf-8")) for f in ("publicidad.json", "marca.json"))
+print(json.dumps(anuncio.plano_de_portada(datos, marca)))`,
+    join(casa, 'nevalta')
+  ) as Plano
+  assert.equal(tapa.foto, 'material/botella-abierta.png')
   const claro = python(
     `import aspecto
 print(json.dumps([aspecto.contraste(aspecto.mezcla(f, l, aspecto.tenue(l, f)), f) for f, l in (("#103a30", "#ffffff"), ("#f4ead6", "#1b2a22"), ("#e2492a", "#ffffff"))]))`

@@ -125,7 +125,7 @@ precio, la cifra, el después, el botón. `sitio` (0, 1, 2) elige otro rincón d
 | --------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `producto`      | el producto en su plató, entero y de cerca              | `foto` si no es la de siempre; `cae`, lo que le cae dentro (hielo, granos: una foto recortada); `aire`. Con `entra`, es una silueta hasta esa palabra |
 | `detalle`       | un primer plano a todo cuadro                           | `foco` [x, y], o varios (uno por toma), `abarca` (cuántos anchos del producto caben: 0.4 muy cerca, 1.2 casi entero), `foto`, `aire` |
-| `pantalla`      | la app o la web en su aparato, usándose                 | `pantallas`: de 1 a 4 `{"foto", "palabra", "toca": [x, y], "acerca": [x, y, escala], "desliza"}`           |
+| `pantalla`      | la app o la web en su aparato, usándose                 | `pantallas`: de 1 a 4 `{"foto", "palabra", "toca": [x, y], "acerca": [x, y, escala], "desliza"}`; repite la `foto` con otra `acerca` y la cámara va de una parte a otra |
 | `antes_despues` | lo de antes y, con `entra`, lo de después               | `foto_antes`, `foto_despues`, la misma toma, y su `hecho`                                                 |
 | `beneficios`    | el producto y una lista que entra con la voz            | `lista`: de 2 a 4 `{"texto", "icono", "palabra"}`                                                         |
 | `testimonio`    | la cita, encendiéndose palabra a palabra, y de quién es | `cita`, `quien` `{"nombre", "que"}`, `permiso`, `hecho`, `foto` de esa persona, `pagado`                  |

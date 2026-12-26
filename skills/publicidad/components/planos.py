@@ -64,6 +64,8 @@ def _en_plato(r: Rodaje, p: dict, a: float, b: float, j: int, pisa=None, mide=No
     """El producto en su plató durante una toma."""
     f = p["fotos"]["producto"]
     pisa, mide = pisa or r.s["pisa"], mide or r.s["mide"]
+    if p.get("portada") and r.V:  # su titular va más grande
+        mide = (mide[0], mide[1] * .94)
     alto = min(mide[1], mide[0] / _razon(f))
     escala = max(alto, mide[0] * .62)  # el podio de una cosa ancha es para ella
     fondo = r.fondo(r.plato(p["sitio"] + j, pisa, escala, True), t0=a, t1=b)
@@ -199,7 +201,7 @@ def precio(r: Rodaje, p: dict) -> None:
     _titular(r, p) if r.V else _arriba(r, p)
     x, y, w, h = hueco
     dice = p["t_precio"]
-    t = min(dice, p["t0"] + .3) if p.get("antes") else dice  # la etiqueta llega con el precio de antes, y el de ahora cuando se dice
+    t = min(dice, max(p["t0"] + .3, dice - 1.0)) if p.get("antes") else dice  # la etiqueta llega con el precio de antes, un segundo antes que el de ahora: no espera vacía
     w = min(w, 620)
     h = min(h, 440 if r.V else 400)
     y += 60 if r.V and hueco[3] > 700 else 0

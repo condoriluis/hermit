@@ -42,6 +42,11 @@
         {
           "foto": "material/app-huerta.png",
           "acerca": [0.62, 0.3, 1.4]
+        },
+        {
+          "foto": "material/app-huerta.png",
+          "palabra": "Se llama Ana",
+          "acerca": [0.42, 0.66, 1.55]
         }
       ]
     },
@@ -71,7 +76,12 @@
       "pantallas": [
         {
           "foto": "material/app-camino.png",
-          "acerca": [0.55, 0.36, 1.3]
+          "acerca": [0.55, 0.3, 1.35]
+        },
+        {
+          "foto": "material/app-camino.png",
+          "palabra": "hasta que",
+          "acerca": [0.55, 0.76, 1.5]
         },
         {
           "foto": "material/app-otra.png",

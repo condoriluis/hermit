@@ -4,7 +4,7 @@ Cinco anuncios inventados, uno por dirección: `nevalta` (premium), `rebaja` (ti
 (testimonio) y `estreno` (lanzamiento). **La marca, el producto, los precios, los datos, las fuentes y las personas no
 existen**, y cada video lo dice en su firma. Los productos y las pantallas los dibuja `productos.py`: aquí no hay imágenes.
 
-Unos cuadros sueltos, en unos 20 segundos:
+Unos cuadros sueltos, en unos 20 segundos (la primera vez, unos minutos: dibuja las fotos del producto):
 
     python -B -X utf8 server/pruebas-publicidad/cuadros.py nevalta vertical 0.5,4,12
 

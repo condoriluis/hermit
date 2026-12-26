@@ -320,7 +320,8 @@ def plano_de_portada(datos: dict, marca: dict) -> dict:
     """El plano que se dibuja: el producto en su plató; sin foto del producto, la persona o lo primero que se vea."""
     p = {"t": 0, "portada": True, **titulo_de_portada(datos, marca)}
     if (datos.get("producto") or {}).get("foto"):
-        return {**p, "ve": "producto"}
+        uno = datos["planos"][0]  # tal como se ve al abrir: lo que promete el titular está en esa foto
+        return {**p, "ve": "producto", **({k: uno[k] for k in ("foto", "aire") if uno.get(k)} if uno["ve"] == "producto" and not uno.get("entra") else {})}
     planos = datos["planos"]
     if foto := next((x["foto"] for x in planos if x.get("foto")), None):
         return {**p, "ve": "escena", "foto": foto}

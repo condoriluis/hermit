@@ -54,6 +54,8 @@ def _pose(r: Rodaje, aparato: str, k: int, acerca=None) -> dict:
         s = float(acerca[2]) if len(acerca) > 2 else 1.7
         va = (580, 1060) if r.V else (1330, 560)
         x, y = va[0] - cx - (acerca[0] - .5) * w * s, va[1] - cy - (acerca[1] - .5) * h * s
+        if not r.V and aparato == "telefono":  # en horizontal no se mete bajo el titular
+            x = max(x, 1000 + w * s / 2 - cx)
         ry, rx = ry * .45, rx * .5
     return {"rotationY": ry, "rotationX": rx, "scale": round(s, 3), "x": round(x, 1), "y": round(y, 1)}
 
@@ -90,12 +92,14 @@ def recorre(r: Rodaje, p: dict) -> None:
         i, img = r.uid("tel"), r.uid("pan")
         r.capa(_tercera(r, aparato, _pantalla(r, aparato, f, img), i), 7 + k, "material", f.get("hueco"), t0=a)
         ids.append(i)
-        if k:
+        misma = k and f["src"] == p["fotos"]["pantallas"][k - 1]["src"]  # la misma pantalla otra vez: solo se mueve la cámara
+        if k and not misma:
             r.va(img, {"yPercent": 26, "opacity": 0}, {"yPercent": 0, "opacity": 1}, a, .34, "power3.out")
         if s.get("desliza") and w / f["razon"] > h:
             r.va(img, {"y": 0}, {"y": -round((w / f["razon"] - h) * float(s["desliza"]))}, a + .5, max(.6, b - a - 1.1), "power2.inOut")
-        pasos.append((a + (.12 if k else 0), _pose(r, aparato, p["n"] + k, None)))
-        if s.get("acerca") and b - a > 1.1:
+        ya = misma and s.get("acerca")
+        pasos.append((a + (.12 if k and not ya else 0), _pose(r, aparato, p["n"] + k, ya or None)))
+        if s.get("acerca") and not ya and b - a > 1.1:
             pasos.append((a + min(.9, (b - a) * .35), _pose(r, aparato, p["n"] + k, s["acerca"])))
         if s.get("toca"):
             en = b - .34 if k + 1 < len(lista) else a + (b - a) * .62
@@ -110,6 +114,23 @@ def recorre(r: Rodaje, p: dict) -> None:
             r.va(onda, {"scale": .2, "opacity": .85}, {"scale": 2.3, "opacity": 0}, en, .55, "power2.out")
             r.suena(en, "toque", .5)
     _corre(r, ids, pasos, p["t1"] + .5)
+    if r.V:
+        _bajo_el_titular(r, p, pasos, h)
+
+
+def _bajo_el_titular(r: Rodaje, p: dict, pasos: list[tuple[float, dict]], alto: float) -> None:
+    """Al acercarse a lo de abajo, la pantalla sube hasta el titular: mientras está ahí, se deshace antes de llegar a él."""
+    cy = medidas(r, p.get("aparato") or "telefono")[1]
+    sube = [cy + pose["y"] - alto * pose["scale"] / 2 < 480 for _, pose in pasos]
+    f, i = r.t["fondo"], r.uid("velo")
+    if not any(sube):
+        return
+    r.capa(f'<div class="an-todo" id="{i}" style="opacity:0;background:linear-gradient(to bottom,{f} 0%,{f} 23%,{f}00 33%)"></div>', 14, "velo")
+    antes = False
+    for (t, _), va in zip(pasos, sube):
+        if va != antes:
+            r.va(i, {"opacity": int(antes)}, {"opacity": int(va)}, t + (.1 if va else .25), .4, "sine.inOut")
+        antes = va
 
 
 def quieto(r: Rodaje, p: dict, f: dict) -> None:

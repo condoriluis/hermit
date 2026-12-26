@@ -143,7 +143,8 @@ ayudante los escribe en singular.
 
 historia-real declara además un `texto` por nombre de lugar en sus mapas y por rótulo suelto de una foto.
 publicidad, en un anuncio con `planos`, declara el producto y las pantallas como `material` con su `hueco` (la sombra, el
-reflejo y la luz son copias de esa foto y cambian con ella), el plató como `fondo`, cada titular como `titular`, la etiqueta
+reflejo y la luz son copias de esa foto y cambian con ella; lo que le cae dentro es otro), la niebla o el vapor como
+`adorno`, el plató como `fondo`, cada titular como `titular`, la etiqueta
 del precio, cada beneficio y el nombre de un testimonio como `tarjeta`, el sello de la rebaja como `oferta` y lo que barre de
 un plano a otro como `flash`.
 reel-collage declara un `texto` por letrero y una `tarjeta` por comentario, editables (S-REE-2), desde su lista
