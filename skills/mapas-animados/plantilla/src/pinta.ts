@@ -19,12 +19,15 @@ import {
   type Mapa,
   type Territorio,
 } from "./mapa";
-import { ICONOS } from "./viajeros";
+import { deMapa, dibuja, sombra, type Puesta } from "./cuerpo";
+import { Escenario } from "./escena";
+import { MEDIOS, pieza, TALLERES } from "./piezas";
+import { Suelo, type Relieve } from "./suelo";
 
 export type Aspecto = "atlas" | "noche" | "cartel";
 type Ctx = CanvasRenderingContext2D;
 type Trazo = { p: Float32Array; c: [number, number, number, number] };
-type Paleta = Record<"mar" | "mar2" | "tierra" | "costa" | "raya" | "tinta" | "luz" | "claro" | "c0" | "c1" | "c2" | "n0" | "n1" | "n2" | "disputa", string>;
+type Paleta = Record<"mar" | "mar2" | "tierra" | "costa" | "raya" | "tinta" | "luz" | "claro" | "c0" | "c1" | "c2" | "n0" | "n1" | "n2" | "disputa" | "hondo" | "orilla" | "bajo" | "alto", string>;
 
 const caja = (p: Float32Array): [number, number, number, number] => {
   let [a, b, c, d] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -70,6 +73,8 @@ export class Pintor {
   private grano: HTMLCanvasElement | null = null;
   private rutas: { ls: number[] }[];
   private p: Paleta;
+  private piso: Suelo;
+  private escenario: Escenario;
 
   constructor(
     private m: Mapa,
@@ -78,6 +83,9 @@ export class Pintor {
     private w: number,
     private h: number,
     estilo: CSSStyleDeclaration,
+    relieve: Relieve,
+    /** Los píxeles del cuadro por cada uno que se calcula del suelo: 1 en el video, 2 en el monitor en vivo. */
+    fino = 1,
   ) {
     const de = (vs: number[][]) => vs.map((v) => suelta(v, g.q));
     this.tierra = de(g.tierra);
@@ -87,7 +95,9 @@ export class Pintor {
     this.formas = g.formas.map((f) => f.map(de));
     this.rutas = m.rutas.map((r) => ({ ls: largos(r.ps) }));
     const v = (n: string) => estilo.getPropertyValue(`--${n}`).trim();
-    this.p = Object.fromEntries(["mar", "mar2", "tierra", "costa", "raya", "tinta", "luz", "claro", "c0", "c1", "c2", "n0", "n1", "n2", "disputa"].map((n) => [n, v(n)])) as Paleta;
+    this.p = Object.fromEntries(["mar", "mar2", "tierra", "costa", "raya", "tinta", "luz", "claro", "c0", "c1", "c2", "n0", "n1", "n2", "disputa", "hondo", "orilla", "bajo", "alto"].map((n) => [n, v(n)])) as Paleta;
+    this.piso = new Suelo(relieve, aspecto, w, h, fino, this.p);
+    this.escenario = new Escenario(aspecto, w, h, fino);
   }
 
   private lienzo(nombre: string): Ctx {
@@ -304,47 +314,57 @@ export class Pintor {
     // De apagado (0) a encendido (1).
     const entre = (a: number, b: number) => a + (b - a) * viva_;
     const [tinta, viva] = [[this.p.c0, this.p.c1, this.p.c2][color], [this.p.n0, this.p.n1, this.p.n2][color]];
-    if (this.aspecto === "atlas") {
-      const s = this.copia("viste", m, tinta);
-      this.rayas(s, c, TRAMAS[color], 9, this.p.tinta, 1.5, 0.5);
-      x.globalAlpha = alfa * entre(0.3, 0.62);
+    const { aspecto, p } = this;
+    // El territorio está levantado del suelo: su canto y su sombra. Lo apagado, menos.
+    const alto = entre(3, aspecto === "cartel" ? 13 : 9);
+    const c2 = this.lienzo("canto");
+    c2.globalAlpha = aspecto === "noche" ? 0.6 : 0.42;
+    c2.drawImage(this.copia("sombra", m, aspecto === "noche" ? "#02040c" : "#1c0f06").canvas, alto * 0.9, alto * 1.9);
+    c2.globalAlpha = 1;
+    const lado = this.copia("sombra", m, tinta);
+    lado.fillStyle = aspecto === "noche" ? "rgba(0,0,0,.45)" : "rgba(20,8,0,.42)";
+    lado.fillRect(0, 0, this.w, this.h);
+    for (let i = alto; i > 0; i -= 1.5) c2.drawImage(lado.canvas, 0, i);
+    c2.globalCompositeOperation = "destination-out";
+    c2.drawImage(m.canvas, 0, 0);
+    x.globalAlpha = alfa * entre(0.55, 1);
+    x.drawImage(c2.canvas, 0, 0);
+    const s = this.copia("viste", m, tinta);
+    if (aspecto === "atlas") {
+      // Color de lavado: deja ver el relieve. La trama dice cuál es sin ver el color.
+      this.rayas(s, c, TRAMAS[color], 15, p.tinta, 1.6, 0.3);
+      x.globalAlpha = alfa * entre(0.34, 0.6);
       x.globalCompositeOperation = "multiply";
       x.drawImage(s.canvas, 0, 0);
       x.globalCompositeOperation = "source-over";
-      x.globalAlpha = alfa * entre(0.4, 1);
-      x.drawImage(this.borde("borde", m, 3.2, tinta).canvas, 0, 0);
-    } else if (this.aspecto === "noche") {
-      const s = this.copia("viste", m, tinta);
-      x.globalAlpha = alfa * entre(0.12, 0.26);
+      x.globalAlpha = alfa * entre(0.1, 0.26);
       x.drawImage(s.canvas, 0, 0);
-      const luces = this.lienzo("luces");
-      this.puntos(luces, c, viva);
-      luces.globalCompositeOperation = "destination-in";
-      luces.drawImage(m.canvas, 0, 0);
-      if (color) {
-        luces.globalCompositeOperation = "source-atop";
-        this.rayas(luces, c, TRAMAS[color], 24, tinta, 7, 0.85);
-      }
-      x.globalAlpha = alfa * entre(0.45, 1);
-      x.drawImage(luces.canvas, 0, 0);
+      x.globalAlpha = alfa * entre(0.5, 1);
+      x.drawImage(this.borde("borde", m, 2.6, tinta).canvas, 0, 0);
+    } else if (aspecto === "noche") {
+      if (color) this.rayas(s, c, TRAMAS[color], 24, p.mar, 6, 0.45);
+      x.globalAlpha = alfa * entre(0.2, 0.5);
+      x.globalCompositeOperation = "overlay";
+      x.drawImage(s.canvas, 0, 0);
+      x.globalCompositeOperation = "source-over";
+      x.globalAlpha = alfa * entre(0.14, 0.44);
+      x.drawImage(s.canvas, 0, 0);
       const b = this.borde("borde", m, 2.4, viva);
       if (viva_ > 0) {
         x.save();
-        x.globalAlpha *= viva_;
+        x.globalAlpha = alfa * viva_;
         x.shadowColor = tinta;
-        x.shadowBlur = 26;
+        x.shadowBlur = 30;
         x.drawImage(b.canvas, 0, 0);
         x.restore();
       }
+      x.globalAlpha = alfa * entre(0.45, 1);
       x.drawImage(b.canvas, 0, 0);
     } else {
-      x.globalAlpha = alfa * 0.32 * viva_;
-      if (viva_ > 0) x.drawImage(this.copia("sombra", m, this.p.tinta).canvas, 5, 9);
-      const s = this.copia("viste", m, tinta);
-      this.rayas(s, c, TRAMAS[color], 30, this.p.claro, 9, 0.2);
-      x.globalAlpha = alfa * entre(0.45, 1);
+      this.rayas(s, c, TRAMAS[color], 30, p.claro, 9, 0.2);
+      x.globalAlpha = alfa * entre(0.5, 0.94);
       x.drawImage(s.canvas, 0, 0);
-      x.drawImage(this.borde("borde", m, 2.6, this.p.claro).canvas, 0, 0);
+      x.drawImage(this.borde("borde", m, 2.6, p.claro).canvas, 0, 0);
     }
     x.globalAlpha = 1;
   }
@@ -422,53 +442,53 @@ export class Pintor {
 
   private suelo(x: Ctx, c: Camara, tierra: Ctx, f: number) {
     const { p, aspecto, w, h } = this;
-    x.fillStyle = p.mar;
-    x.fillRect(0, 0, w, h);
-    if (aspecto === "noche") {
-      const g = x.createRadialGradient(w / 2, h * 0.45, 0, w / 2, h * 0.45, Math.max(w, h) * 0.62);
-      g.addColorStop(0, p.mar2);
-      g.addColorStop(1, p.mar);
-      x.fillStyle = g;
-      x.fillRect(0, 0, w, h);
+    this.piso.pinta(x, c, tierra, f);
+    // Los rumbos y la rosa de los vientos, solo en el mar.
+    const mar = this.lienzo("mar");
+    this.rumbos(mar, c);
+    for (const eje of [[1, 0], [0, 1]] as [number, number][]) this.rayas(mar, c, eje, 190, p.raya, 1.5, aspecto === "atlas" ? 0.26 : 0.2);
+    if (aspecto !== "noche") {
+      mar.beginPath();
+      this.camino(mar, c, this.costas, false);
+      mar.globalCompositeOperation = "destination-out";
+      mar.globalAlpha = 0.8;
+      mar.lineWidth = 46;
+      mar.stroke();
+      mar.globalAlpha = 1;
+      mar.globalCompositeOperation = "source-over";
     }
-    // La cuadrícula de meridianos y paralelos: en alta mar, es lo que dice que la cámara se mueve.
-    for (const eje of [[1, 0], [0, 1]] as [number, number][]) this.rayas(x, c, eje, 150, p.raya, aspecto === "cartel" ? 3 : 1.6, aspecto === "noche" ? 0.4 : 0.55);
-    x.beginPath();
-    this.camino(x, c, this.costas, false);
-    x.lineJoin = x.lineCap = "round";
     if (aspecto === "atlas") {
-      // Las aguas, como en un grabado: líneas que siguen la costa y se van apagando.
-      for (const [r, a] of [[25, 0.14], [17, 0.22], [10, 0.32]] as [number, number][]) {
-        x.globalAlpha = a;
-        x.strokeStyle = p.costa;
-        x.lineWidth = r * 2 + 2.6;
-        x.stroke();
-        x.globalAlpha = 1;
-        x.strokeStyle = p.mar;
-        x.lineWidth = r * 2;
-        x.stroke();
+      // Las aguas del grabado: líneas que siguen la costa y se van apagando.
+      const aguas = this.lienzo("aguas");
+      aguas.beginPath();
+      this.camino(aguas, c, this.costas, false);
+      for (const [r, a] of [[27, 0.16], [18.5, 0.26], [11, 0.4]] as [number, number][]) {
+        aguas.globalCompositeOperation = "source-over";
+        aguas.globalAlpha = a;
+        aguas.strokeStyle = p.tinta;
+        aguas.lineWidth = r * 2 + 2.4;
+        aguas.stroke();
+        aguas.globalCompositeOperation = "destination-out";
+        aguas.globalAlpha = 1;
+        aguas.lineWidth = r * 2;
+        aguas.stroke();
       }
-    } else if (aspecto === "cartel") {
-      x.strokeStyle = p.mar2;
-      x.lineWidth = 34;
-      x.stroke();
-      x.globalAlpha = 0.3;
-      x.drawImage(this.copia("sombra", tierra, p.tinta).canvas, 7, 12);
-      x.globalAlpha = 1;
-    } else {
-      x.globalAlpha = 0.5;
-      x.strokeStyle = p.mar2;
-      x.lineWidth = 16;
-      x.stroke();
-      x.globalAlpha = 1;
+      mar.drawImage(aguas.canvas, 0, 0);
     }
-    x.drawImage(this.copia("piso", tierra, p.tierra).canvas, 0, 0);
-    if (aspecto === "noche") {
-      const d = this.lienzo("luces");
-      this.puntos(d, c, p.costa);
-      d.globalCompositeOperation = "destination-in";
-      d.drawImage(tierra.canvas, 0, 0);
-      x.drawImage(d.canvas, 0, 0);
+    mar.globalCompositeOperation = "destination-out";
+    mar.drawImage(tierra.canvas, 0, 0);
+    x.drawImage(mar.canvas, 0, 0);
+    if (aspecto === "cartel") {
+      // La tierra es una capa: tiene canto y da sombra en el mar.
+      const s = this.lienzo("canto");
+      s.globalAlpha = 0.34;
+      s.drawImage(this.copia("sombra", tierra, p.tinta).canvas, 11, 17);
+      s.globalAlpha = 1;
+      const canto = this.copia("sombra", tierra, p.costa);
+      for (let i = 6; i > 0; i -= 2) s.drawImage(canto.canvas, 0, i);
+      s.globalCompositeOperation = "destination-out";
+      s.drawImage(tierra.canvas, 0, 0);
+      x.drawImage(s.canvas, 0, 0);
     }
     const hoy = this.m.hoy.reduce((a, t, i) => Math.max(a, presencia(f, t.f0, t.f1, 14, this.m.hoy[i + 1]?.f0 === t.f1 ? 0 : 10, !t.f0 || this.m.hoy[i - 1]?.f1 === t.f0)), 0);
     if (hoy > 0) {
@@ -481,6 +501,58 @@ export class Pintor {
       this.enDisputa(x, c, tierra, hoy);
       x.globalAlpha = 1;
     }
+  }
+
+  /** La rosa de los vientos y sus rumbos, en alta mar: como en las cartas de navegar. Van en su sitio del mundo. */
+  private rumbos(x: Ctx, c: Camara) {
+    if (this.aspecto === "cartel") return;
+    const v = this.ventana(c);
+    const alfa = this.aspecto === "atlas" ? 1 : 0.35;
+    for (const [rx, ry, r] of [[-33, -27, 7], [-130, -14, 11], [78, -31, 7], [-41, 33, 6], [168, 24, 9], [-150, 38, 8], [-103, -46, 8]])
+      for (const g of [-360, 0, 360, 720]) {
+        const [ox, oy] = [rx + g, ry];
+        if (ox < v[0] - 90 || ox > v[2] + 90 || oy < v[1] - 90 || oy > v[3] + 90) continue;
+        const en = (a: number, d: number) => proyecta(c, this.w, this.h, ox + Math.cos(a) * d, oy + Math.sin(a) * d);
+        x.strokeStyle = this.p.raya;
+        x.lineWidth = 1.4;
+        x.globalAlpha = 0.34 * alfa;
+        x.beginPath();
+        for (let i = 0; i < 16; i++) {
+          const a = (i * Math.PI) / 8;
+          x.moveTo(...en(a, r * 1.05));
+          x.lineTo(...en(a, 80));
+        }
+        x.stroke();
+        if (r * c.s < 85) continue;
+        if (ox < v[0] - r * 2 || ox > v[2] + r * 2 || oy < v[1] - r * 2 || oy > v[3] + r * 2 || this.aspecto === "noche") continue;
+        const aro = (d: number) => {
+          x.beginPath();
+          for (let i = 0; i <= 40; i++) x.lineTo(...en((i * Math.PI) / 20, d));
+        };
+        x.globalAlpha = 0.72;
+        x.strokeStyle = this.p.luz;
+        for (const [d, l] of [[r * 0.98, 3], [r * 0.9, 1.4], [r * 0.5, 1.4]]) {
+          x.lineWidth = l;
+          aro(d);
+          x.stroke();
+        }
+        // Las puntas, cada una con su lado en luz y su lado en sombra.
+        for (const [de, largo, ancho] of [[Math.PI / 8, 0.62, 0.13], [Math.PI / 4, 0.76, 0.17], [0, 1.12, 0.21]])
+          for (let i = 0; i < (de === Math.PI / 8 ? 8 : 4); i++) {
+            const a = de + (i * Math.PI) / (de === Math.PI / 8 ? 4 : 2);
+            for (const l of [-1, 1]) {
+              x.beginPath();
+              x.moveTo(...en(a, r * largo));
+              x.lineTo(...en(a + l * 0.55, r * ancho));
+              x.lineTo(...en(0, 0));
+              x.closePath();
+              x.fillStyle = l > 0 ? (de ? this.p.luz : this.p.c0) : this.p.tinta;
+              x.globalAlpha = 0.82;
+              x.fill();
+            }
+          }
+      }
+    x.globalAlpha = 1;
   }
 
   /** Las zonas en disputa: rayadas y con el borde a trozos, sin el color de nadie. */
@@ -612,6 +684,11 @@ export class Pintor {
       }
       x.setLineDash([]);
       x.globalAlpha = alfa;
+      if (r.muro) {
+        x.globalAlpha = 1;
+        this.muro(x, px, normal, alfa, f);
+        continue;
+      }
       for (const [color, grueso] of [[this.p.claro, 15], [this.p.tinta, 9]] as [string, number][]) {
         x.beginPath();
         for (const [j, q] of px.entries()) (j ? x.lineTo : x.moveTo).call(x, q[0], q[1]);
@@ -645,6 +722,38 @@ export class Pintor {
       }
       x.globalAlpha = 1;
     }
+  }
+
+  /** El frente que fue un muro: sus tramos, sus torres y quien lo guarda, del lado del primer bando. */
+  private muro(x: Ctx, px: [number, number][], normal: (j: number) => [number, number], alfa: number, f: number) {
+    const t = TALLERES[this.aspecto];
+    const [ALTO, s] = [0.72, 17];
+    const l = [0];
+    for (let j = 1; j < px.length; j++) l.push(l[j - 1] + Math.hypot(px[j][0] - px[j - 1][0], px[j][1] - px[j - 1][1]));
+    const total = l[l.length - 1];
+    const n = Math.max(3, Math.round(total / (s * 1.96)));
+    const van: { px: number; py: number; p: Puesta }[] = [];
+    for (let i = 0; i <= n * 2; i++) {
+      const meta = (i * total) / (n * 2);
+      const j = Math.min(px.length - 1, Math.max(1, l.findIndex((v) => v >= meta - 1e-6)));
+      const k = tope((meta - l[j - 1]) / Math.max(1e-6, l[j] - l[j - 1]));
+      const [a, b] = [px[j - 1], px[j]];
+      const q: [number, number] = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+      const [nx, ny] = normal(j);
+      const rumbo = Math.atan2(-(b[1] - a[1]) / Math.sin(ALTO), b[0] - a[0]);
+      // La muralla mira hacia +y: hacia fuera, que es el lado contrario al del primer bando.
+      const fuera = (b[1] - a[1]) * nx - (b[0] - a[0]) * ny < 0 ? 0 : Math.PI;
+      if (i % 2) van.push({ px: q[0], py: q[1], p: { malla: pieza("muralla"), x: 0, y: 0, a: rumbo + fuera, s: (total / n / 2) * 1.02, alfa } });
+      else if (i % 4 === 0 || i === n * 2) van.push({ px: q[0], py: q[1], p: { malla: pieza("torre"), x: 0, y: 0, a: rumbo + fuera, s: s * 1.05, alfa } });
+      if (i % 4 === 2) {
+        // Los de guardia van y vienen por dentro.
+        const pasea = Math.sin(f / 38 + i) * s * 0.8;
+        van.push({ px: q[0] + nx * s * 2.3 + ny * pasea, py: q[1] + ny * s * 2.3 - nx * pasea, p: { malla: pieza("legionario", i), x: 0, y: 0, a: Math.cos(f / 38 + i) > 0 ? 0.2 : Math.PI - 0.2, s: s * 1.5, alfa } });
+      }
+    }
+    van.sort((a, b) => a.py - b.py);
+    for (const v of van) sombra(x, v.p, deMapa(v.px, v.py, 1, ALTO), t, 0.4);
+    for (const v of van) dibuja(x, v.p, deMapa(v.px, v.py, 1, ALTO), t, "#ffffff", 1.2);
   }
 
   private flujos(x: Ctx, c: Camara, f: number) {
@@ -690,7 +799,7 @@ export class Pintor {
     }
   }
 
-  private viajes(y: Ctx, c: Camara, f: number, entera: boolean) {
+  private viajes(y: Ctx, c: Camara, f: number) {
     const x = this.lienzo("viaje");
     for (const [i, r] of this.m.rutas.entries()) {
       const alfa = presencia(f, r.f0, r.f1, 8, 9, !r.f0);
@@ -711,7 +820,7 @@ export class Pintor {
         x.setLineDash([]);
       }
       const color = [this.p.c0, this.p.c1, this.p.c2][r.color];
-      for (const [q, g] of [[this.p.claro, r.viaja ? 15 : 9], [color, r.viaja ? 9 : 5]] as [string, number][]) {
+      for (const [q, g] of [[this.p.claro, r.viaja ? 11 : 7], [color, r.viaja ? 6.5 : 4]] as [string, number][]) {
         x.globalAlpha = alfa * (r.viaja ? 1 : 0.6);
         x.strokeStyle = q;
         x.lineWidth = g;
@@ -721,53 +830,81 @@ export class Pintor {
       }
       x.globalAlpha = 1;
     }
-    // Lo recorrido no pasa por detrás de la fuente ni de los subtítulos: se apaga al llegar. En la portada no los hay.
-    if (entera) {
-      y.drawImage(x.canvas, 0, 0);
-      return;
-    }
-    const g = x.createLinearGradient(0, this.m.piso - 70, 0, this.m.piso);
-    g.addColorStop(0, "rgba(0,0,0,0)");
-    g.addColorStop(1, "#000");
-    x.globalCompositeOperation = "destination-out";
-    x.fillStyle = g;
-    x.fillRect(0, this.m.piso - 70, this.w, this.h);
+    y.save();
+    y.shadowColor = "rgba(0,0,0,.45)";
+    y.shadowBlur = 7;
+    y.shadowOffsetY = 4;
     y.drawImage(x.canvas, 0, 0);
+    y.restore();
   }
 
-  /** Quien viaja, en su chapa: siempre derecho y mirando hacia donde va. Va encima de los pines. */
-  private viajeros(x: Ctx, c: Camara, f: number) {
+  /** Quien viaja: una maqueta que gira con su rumbo, con su sombra y, en el agua, su estela. Si van varios, en convoy; el que
+   *  se pierde se queda donde se perdió y se apaga. */
+  private viajeros(x: Ctx, c: Camara, f: number, entera: boolean) {
+    const t = TALLERES[this.aspecto];
+    const ALTO = 0.72;
     for (const [i, r] of this.m.rutas.entries()) {
       const alfa = presencia(f, r.f0, r.f1, 8, 9, !r.f0);
       if (!alfa || !r.viaja) continue;
       const { ls } = this.rutas[i];
-      const u = rutaEn(r, f);
-      const [px, py] = this.punto(c, ...puntoEn(r.ps, ls, u));
-      const d = ls[ls.length - 1] * 0.004 + 6 / c.s;
-      const [ax] = this.punto(c, ...puntoEn(r.ps, ls, Math.max(0, u - d)));
-      const [bx] = this.punto(c, ...puntoEn(r.ps, ls, u + d));
-      x.save();
-      x.globalAlpha = alfa;
-      x.translate(px, py + Math.sin(f / 7) * 2);
-      x.beginPath();
-      x.arc(0, 0, 40, 0, 7);
-      x.fillStyle = this.p.c0;
-      x.shadowColor = "rgba(0,0,0,.35)";
-      x.shadowBlur = 16;
-      x.shadowOffsetY = 6;
-      x.fill();
-      x.shadowColor = "transparent";
-      x.lineWidth = 5;
-      x.strokeStyle = this.p.claro;
-      x.stroke();
-      x.scale(bx < ax ? -2.2 : 2.2, 2.2);
-      x.translate(-12, -12);
-      x.strokeStyle = this.p.claro;
-      x.lineWidth = 1.9;
-      x.lineCap = x.lineJoin = "round";
-      for (const q of ICONOS[r.medio] ?? ICONOS.pie) x.stroke(new Path2D(q));
-      x.restore();
+      const medio = MEDIOS[r.medio] ?? MEDIOS.pie;
+      const m = pieza(medio.pieza);
+      const [u, fin] = [rutaEn(r, f), ls[ls.length - 1]];
+      const van = r.van ?? 1;
+      const pierde = r.pierde ?? [];
+      const s = medio.s * (entera ? 1.3 : 1) * (this.h > this.w ? 1.15 : 1.1) * (van > 1 ? 0.74 : 1);
+      const flota: (Puesta & { py: number; px: number; estela: [number, number][] })[] = [];
+      for (let n = 0; n < van; n++) {
+        const cae = pierde[van - 1 - n];
+        const ido = cae === undefined ? 0 : tope((f - cae) / 46);
+        if (ido >= 1) continue;
+        // Cada uno, detrás del de delante y a un lado. Al empezar el viaje ya están fuera del puerto, en fila sobre su rumbo.
+        const cola = n * 5.4 * (s / c.s);
+        const espera = r.marcas[0].u < 1e-3 ? (van - 1 - n) * 4.6 * (s / c.s) : 0;
+        const uu = Math.max(espera, (cae !== undefined && f > cae ? rutaEn(r, cae) : u) - cola);
+        const en = (k: number) => this.punto(c, ...puntoEn(r.ps, ls, Math.min(fin, Math.max(0, k))));
+        const [px, py] = en(uu);
+        const d = 34 / c.s;
+        const [a, b] = [en(uu - d), en(uu + d)];
+        const a_ = Math.atan2(-(b[1] - a[1]) / Math.sin(ALTO), b[0] - a[0]);
+        const largo = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const lado = n ? (n % 2 ? 1 : -1) * 2.1 * s : 0;
+        const [nx, ny] = [-(b[1] - a[1]) / largo, (b[0] - a[0]) / largo];
+        const estela: [number, number][] = [];
+        if (medio.agua) for (let k = 0; k <= 9; k++) { const q = en(uu - (k * 13) / c.s); estela.push([q[0] + nx * lado, q[1] + ny * lado]); }
+        flota.push({ malla: m, x: 0, y: 0, a: a_, s, alfa: alfa * (1 - ido), z: medio.aire ? 46 : 0, px: px + nx * lado, py: py + ny * lado, estela,
+          ladeo: medio.agua || medio.aire ? Math.sin(f / 15 + n * 2) * 0.06 : 0, cabeceo: medio.agua ? Math.sin(f / 19 + n) * 0.045 - ido * 0.2 : 0 });
+      }
+      flota.sort((p, q) => p.py - q.py);
+      for (const p of flota) this.estela(x, p, s, f, u < fin && u > 0);
+      for (const p of flota) {
+        const m = deMapa(p.px, p.py - (medio.agua ? 0 : Math.abs(Math.sin(f / 6)) * (u < fin && !medio.aire ? 2 : 0)), 1, ALTO);
+        sombra(x, { ...p, s: p.s! * (medio.aire ? 0.8 : 1) }, m, t, 0.42);
+        dibuja(x, p, m, t, "#ffffff", 1.3);
+      }
     }
+  }
+
+  private estela(x: Ctx, p: { estela: [number, number][]; alfa?: number }, s: number, f: number, anda: boolean) {
+    if (p.estela.length < 3) return;
+    x.save();
+    x.strokeStyle = x.fillStyle = this.p.luz;
+    x.lineCap = "round";
+    for (const l of [-1, 1])
+      for (let k = 1; k < p.estela.length - 1; k++) {
+        const [a, b] = [p.estela[k], p.estela[k + 1]];
+        const g = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (g < 0.5) continue;
+        const [nx, ny] = [-(b[1] - a[1]) / g, (b[0] - a[0]) / g];
+        const [w0, w1] = [k, k + 1].map((q) => l * s * (0.5 + q * 0.17));
+        x.globalAlpha = (p.alfa ?? 1) * (anda ? 0.85 : 0.35) * (1 - k / p.estela.length) * (0.75 + 0.25 * Math.sin(f / 4 - k));
+        x.lineWidth = Math.max(1.5, s * 0.13 * (1 - k / 12));
+        x.beginPath();
+        x.moveTo(a[0] + nx * w0, a[1] + ny * w0 * 0.8);
+        x.lineTo(b[0] + nx * w1, b[1] + ny * w1 * 0.8);
+        x.stroke();
+      }
+    x.restore();
   }
 
   private pines(x: Ctx, c: Camara, f: number) {
@@ -835,15 +972,24 @@ export class Pintor {
   private acabado(x: Ctx, c: Camara) {
     const { w, h, p, aspecto } = this;
     if (c.t > 0.02) {
-      // Con el mapa inclinado, lo de arriba está más lejos.
-      const g = x.createLinearGradient(0, 0, 0, h * 0.34);
-      g.addColorStop(0, p.mar);
-      g.addColorStop(1, `${p.mar}00`);
-      x.globalAlpha = tope(c.t * 1.9);
+      // Con el mapa inclinado, lo de arriba está más lejos: la bruma.
+      const g = x.createLinearGradient(0, 0, 0, h * 0.3);
+      g.addColorStop(0, p.orilla);
+      g.addColorStop(1, `${p.orilla}00`);
+      x.globalAlpha = tope((c.t - 0.02) * 0.9);
       x.fillStyle = g;
-      x.fillRect(0, 0, w, h * 0.34);
+      x.fillRect(0, 0, w, h * 0.3);
       x.globalAlpha = 1;
     }
+    // Una sola luz, de arriba a la izquierda; las esquinas, en sombra.
+    const r = Math.hypot(w, h);
+    const g = x.createRadialGradient(w * 0.42, h * 0.42, r * 0.16, w * 0.5, h * 0.5, r * 0.62);
+    const [luz, noche_] = aspecto === "atlas" ? ["rgba(255,236,190,.10)", "rgba(30,14,4,.55)"] : aspecto === "noche" ? ["rgba(120,150,255,.04)", "rgba(1,2,8,.72)"] : ["rgba(255,255,255,.05)", "rgba(6,24,48,.26)"];
+    g.addColorStop(0, luz);
+    g.addColorStop(0.45, "rgba(20,10,4,0)");
+    g.addColorStop(1, noche_);
+    x.fillStyle = g;
+    x.fillRect(0, 0, w, h);
     if (aspecto !== "noche") {
       if (!this.grano) {
         // El grano del papel: ruido fijo, siempre el mismo.
@@ -870,6 +1016,14 @@ export class Pintor {
 
   /** El cuadro `f` entero. Con `cam`, desde otra cámara (la portada). */
   pinta(x: Ctx, f: number, cam?: Camara) {
+    // Dentro de un lugar no se ve el mapa: la cámara ya bajó. Entre los dos, un fundido corto.
+    const e = cam ? undefined : (this.m.escenas ?? []).find((q) => f >= q.f0 && f < q.f1);
+    const entra = e ? (e.f0 ? tope((f - e.f0 + 1) / 12) : 1) : 0;
+    if (e && entra >= 1) {
+      this.escenario.pinta(x, e, f);
+      this.acabado(x, { x: 0, y: 0, s: 1, t: 0 });
+      return;
+    }
     const c = cam ?? camaraEn(this.m.camara, f);
     this.franja = null;
     const tierra = this.lienzo("tierra");
@@ -888,10 +1042,18 @@ export class Pintor {
     this.costa(x, c);
     this.comparaciones(x, c, tierra, f);
     this.flujos(x, c, f);
-    this.viajes(x, c, f, !!cam);
+    this.viajes(x, c, f);
     if (!cam) this.guias(x, c, f);
     this.pines(x, c, f);
-    this.viajeros(x, c, f);
+    this.viajeros(x, c, f, !!cam);
+    const sale = cam || e ? undefined : (this.m.escenas ?? []).find((q) => f >= q.f1 && f < q.f1 + 10);
+    if (e || sale) {
+      const l = this.lienzo("escena");
+      this.escenario.pinta(l, (e ?? sale)!, f);
+      x.globalAlpha = e ? entra : 1 - (f - sale!.f1 + 1) / 11;
+      x.drawImage(l.canvas, 0, 0);
+      x.globalAlpha = 1;
+    }
     this.acabado(x, c);
   }
 }

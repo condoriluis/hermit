@@ -24,11 +24,16 @@ PARTES = {"pregunta": "Pregunta", "cambio": "Cambio", "causa": "Causa", "huella"
 # Por versión: cuánto dura, lo más que se queda un momento y cuántos tratamientos distintos lleva. Se estima a `VOZ` palabras por segundo.
 VERSIONES = {"corta": {"dura": (65, 90), "tope": 11.0, "minimo": 1.6, "tratamientos": 4}, "larga": {"dura": (240, 720), "tope": 16.0, "minimo": 2.0, "tratamientos": 5}}
 VOZ = 2.7
-TRATAMIENTOS = ("territorio", "ruta", "flujo", "frente", "lugar", "lugares", "comparacion", "foto", "texto", "capitulo")
+TRATAMIENTOS = ("territorio", "ruta", "flujo", "frente", "lugar", "lugares", "comparacion", "recuento", "foto", "texto", "capitulo")
 COMUNES = {"palabra", "vez", "titulo", "nota", "con", "vista", "fronteras", "hecho"}
-OTROS = {"territorio": {"desde", "hasta"}, "ruta": {"desde", "hasta"}, "frente": {"desde", "hasta"}, "lugar": {"cuando", "texto", "foto"},
+OTROS = {"territorio": {"desde", "hasta"}, "ruta": {"desde", "hasta"}, "frente": {"desde", "hasta"}, "lugar": {"cuando", "texto", "foto", "escena"}, "recuento": {"escena"},
          "comparacion": set(), "foto": {"en", "pie"}, "texto": {"sub"}, "capitulo": set(), "flujo": set(), "lugares": set()}
 TOPE_LUGARES = 15
+# Los suelos y las piezas de una escena: los de `plantilla/src/escena.ts` y `piezas.ts` (un test los compara).
+SUELOS = ("playa", "mar", "estrecho", "isla", "puerto", "campo", "nieve", "frontera")
+PIEZAS = ("nao", "galera", "balangay", "bote", "guerrero", "arquero", "soldado", "marinero", "capitan", "legionario", "enemigo", "estandarte", "palmera", "arbol", "pino", "clavero", "clavo",
+          "saco", "barril", "fardo", "choza", "casa", "templo", "muralla", "torre", "tienda", "hoguera", "montana", "cerro", "volcan", "roca", "mata", "hielo", "tempano", "muelle", "elefante", "camello", "caballo", "caravana")
+TOPE_PIEZAS = 90
 FECHA_SUELTA = re.compile(r"^(?:en|in|hacia|para|ano|el ano|by)\s+(?:el\s+)?(?:ano\s+)?\d{3,4}\b|^\d{3,4}\b")
 
 
@@ -65,6 +70,20 @@ def forma_de(mapa: dict, ref: str, idioma: str, ano: int | None = None) -> dict:
 
 def _lista(v) -> list:
     return v if isinstance(v, list) else [v]
+
+
+def escena_de(e) -> dict:
+    """Un lugar por dentro: su suelo y cuántas piezas de cada una."""
+    if not isinstance(e, dict) or not set(e) <= {"suelo", "piezas"} or not isinstance(e.get("piezas"), dict):
+        raise Mal('`escena` lleva `suelo` y `piezas`: {"suelo": "playa", "piezas": {"palmera": 6, "guerrero": 30}}')
+    if e.get("suelo") not in SUELOS:
+        raise Mal(f"`escena`: el `suelo` es {', '.join(SUELOS)}")
+    if malas := [p for p in e["piezas"] if p not in PIEZAS]:
+        raise Mal(f"`escena`: no hay pieza «{malas[0]}». Son: {', '.join(PIEZAS)}")
+    ns = e["piezas"].values()
+    if any(not isinstance(n, int) or isinstance(n, bool) or n < 1 for n in ns) or sum(ns) > TOPE_PIEZAS:
+        raise Mal(f"`escena`: cada pieza lleva cuántas van, y entre todas no pasan de {TOPE_PIEZAS}")
+    return {"suelo": e["suelo"], "piezas": [[p, n] for p, n in e["piezas"].items()]}
 
 
 def _uno(mapa: dict, mo: dict, tipo: str, idioma: str, previos: dict) -> dict:
@@ -140,6 +159,23 @@ def _uno(mapa: dict, mo: dict, tipo: str, idioma: str, previos: dict) -> dict:
         if mo["lugar"] not in mapa["lugares"]:
             raise Mal(f"«{mo['lugar']}» no está en `lugares`")
         g["lugar"] = mapa["lugares"][mo["lugar"]]
+        if "escena" in mo:
+            g["escena"] = escena_de(mo["escena"])
+            if "foto" in mo or "texto" in mo:
+                raise Mal("con `escena`, el lugar se ve: lleva su nombre y su `cuando`, sin `texto` ni `foto`")
+    elif tipo == "recuento":
+        r = mo["recuento"]
+        entero = lambda v: isinstance(v, int) and not isinstance(v, bool)
+        if not isinstance(r, dict) or set(r) != {"de", "quedan", "que"} or not entero(r["de"]) or not entero(r["quedan"]) or not str(r["que"]).strip():
+            raise Mal('`recuento` lleva cuántos había, cuántos quedan y de qué: {"de": 240, "quedan": 18, "que": "hombres"}')
+        if not 1 <= r["quedan"] < r["de"]:
+            raise Mal("en un `recuento` quedan menos de los que había, y al menos uno")
+        hechos = " ".join(mapa["hechos"].get(h, {}).get("dato", "") for h in _lista(mo.get("hecho") or []))
+        faltan = [str(r[c]) for c in ("de", "quedan") if str(r[c]) not in re.findall(r"\d+", re.sub(r"(?<=\d)[.,](?=\d{3})", "", hechos))]
+        if faltan:
+            raise Mal(f"ningún `hecho` del momento dice {' ni '.join(faltan)}: un recuento lleva su fuente")
+        g["recuento"] = r
+        g["escena"] = escena_de({"suelo": "puerto", "piezas": {}, **mo.get("escena", {})})
     elif tipo == "lugares":
         ids = mo["lugares"] if isinstance(mo["lugares"], list) else []
         faltan = [i for i in ids if i not in mapa["lugares"]]
@@ -194,7 +230,7 @@ def _textos(mo: dict, tipo: str, mesa: letras.Mesa, aspecto: dict) -> list[str]:
 
     mira("titulo", mesa.titulo, "titulo", mayus=aspecto["mayus"])
     mira("nota", mesa.nota, "texto", 1.0)
-    if tipo == "lugar":
+    if tipo == "lugar" and "escena" not in mo:
         h = mesa.tarjeta("foto" in mo)
         mira("cuando", h["cuando"], "texto", 1.0)
         mira("texto", h["texto"], "texto", 1.0 if mesa.v else 0.85)
@@ -314,7 +350,7 @@ def solo_texto(momentos: list[dict], version: str) -> list[str]:
     """Las pantallas de texto seguidas, y las que sobran: este estilo cuenta con el mapa."""
     fuera = []
     letrero = lambda m: m["tipo"] in ("texto", "capitulo")
-    tarjeta = lambda m: letrero(m) or m["tipo"] == "lugar" and not m.get("foto")
+    tarjeta = lambda m: letrero(m) or m["tipo"] == "lugar" and not m.get("foto") and not m.get("escena")
     for k, (a, b) in enumerate(zip(momentos, momentos[1:])):
         if letrero(a) and letrero(b) or "texto" in (a["tipo"], b["tipo"]) and tarjeta(a) and tarjeta(b):
             fuera.append(f"los momentos {k + 1} y {k + 2} son dos tarjetas de texto seguidas: lo que pasa en un lugar cuéntalo en el mapa (una `ruta`, un `territorio`)")

@@ -195,6 +195,12 @@
       "lat": 36.2,
       "fuente": "pleiades"
     },
+    "adriano": {
+      "nombre": "Muro de Adriano",
+      "lon": -2.33,
+      "lat": 55.01,
+      "fuente": "heritage"
+    },
     "teutoburgo": {
       "nombre": "Bosque de Teutoburgo",
       "lon": 8.13,
@@ -227,7 +233,7 @@
   "rutas": {
     "anibal": {
       "nombre": "La marcha de Aníbal",
-      "medio": "caballo",
+      "medio": "hueste",
       "fuente": "livius",
       "paradas": [
         {
@@ -259,7 +265,7 @@
     },
     "escipion": {
       "nombre": "Escipión cruza a África",
-      "medio": "barco",
+      "medio": "galera",
       "fuente": ["whe2", "livio"],
       "paradas": [
         {
@@ -299,6 +305,7 @@
   "frentes": {
     "britania": {
       "nombre": "La frontera de Britania",
+      "muro": true,
       "fuente": ["heritage", "antonino"],
       "bandos": [
         {

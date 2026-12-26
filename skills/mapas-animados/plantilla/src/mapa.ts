@@ -23,13 +23,24 @@ export type Territorio = {
   /** Si el de antes estaba apagado: pasa de una luz a otra sin saltar. */
   venia?: boolean;
 };
-export type Ruta = { f0: number; f1: number; ps: number[]; marcas: { f: number; u: number }[]; medio: string; color: number; viaja: boolean };
+export type Ruta = { f0: number; f1: number; ps: number[]; marcas: { f: number; u: number }[]; medio: string; color: number; viaja: boolean; /** Cuántos van juntos, y el cuadro en que se pierde cada uno. */ van?: number; pierde?: number[] };
 export type Flujo = { f0: number; f1: number; tramos: { ps: number[]; grosor: number; f: number; color: number }[] };
-export type Frente = { f0: number; f1: number; lineas: number[][]; marcas: { f: number; i: number }[]; lado: number };
+export type Frente = { f0: number; f1: number; lineas: number[][]; marcas: { f: number; i: number }[]; lado: number; /** La línea es un muro: se levanta sobre el mapa. */ muro?: boolean };
 export type Comparacion = { f0: number; f1: number; sobre: number; a: number; b: number; pasos: number[][][] };
 export type Pin = { f0: number; f1: number; x: number; y: number; clase: string; fuerte: boolean; /** Ya se vio antes: sin el aro de llegada. */ vuelve?: boolean; /** Cuándo lo nombra la voz, ya puesto. */ dicho?: number };
 export type Guia = { f0: number; f1: number; x: number; y: number; a: [number, number] };
 export type Reloj = { f0: number; f1: number; tipo: "ano" | "fecha"; /** La letra de las fechas, que son más largas que un año. */ tam?: number; marcas: { f: number; v: number; texto?: string }[]; limites: [number, number]; /** Las marcas de la línea: de cuándo a cuándo; las muy juntas van en una. */ cortes: [number, number][] };
+/** Un lugar por dentro, o un recuento de personas: lo dibuja `escena.ts`. */
+export type Suelos = "playa" | "mar" | "estrecho" | "isla" | "puerto" | "campo" | "nieve" | "frontera" | "recuento";
+export type Escena = {
+  f0: number;
+  f1: number;
+  suelo: Suelos;
+  piezas: [string, number][];
+  /** De un recuento: cuántos había, cuántos quedan, entre qué cuadros se van y dónde va la cifra. */
+  cuenta?: { de: number; a: number; f0: number; f1: number };
+  que?: string;
+};
 type Tramo = { f0: number; f1: number };
 export type Mapa = {
   camara: Camaras;
@@ -40,12 +51,9 @@ export type Mapa = {
   comparaciones: Comparacion[];
   pines: Pin[];
   guias: Guia[];
-  /** Hasta qué píxel baja el velo de arriba desde cada cuadro: 0, sin nada que leer ahí. */
-  techos: { f: number; y: number }[];
+  escenas: Escena[];
   relojes: Reloj[];
   velos: Tramo[];
-  /** Desde qué píxel se apaga una ruta: debajo van la fuente y los subtítulos. */
-  piso: number;
   hoy: Tramo[];
   reloj: { x: number; y: number; tam: number; derecha: boolean; pista: [number, number, number] };
   /** Lo que lleva un año de antes de Cristo y uno de los primeros siglos después. */

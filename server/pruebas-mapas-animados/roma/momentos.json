@@ -82,8 +82,10 @@
       "palabra": "202",
       "lugar": "zama",
       "cuando": "202 a. C.",
-      "texto": "Aníbal pierde la batalla que decide la guerra",
-      "con": ["roma_t@-202", "cartago_t@-202"]
+      "escena": {
+        "suelo": "campo",
+        "piezas": { "legionario": 36, "estandarte": 2, "elefante": 4, "enemigo": 24, "cerro": 4 }
+      }
     },
     {
       "palabra": "después",
@@ -139,8 +141,10 @@
       "palabra": "bosque",
       "lugar": "teutoburgo",
       "cuando": "Año 9",
-      "texto": "Una emboscada acaba con tres legiones",
-      "con": ["roma_t@9"]
+      "escena": {
+        "suelo": "campo",
+        "piezas": { "pino": 18, "legionario": 24, "estandarte": 3, "guerrero": 20, "mata": 4 }
+      }
     },
     {
       "palabra": "morir",
@@ -166,7 +170,12 @@
     },
     {
       "palabra": "gobernaba",
-      "texto": "A pie, a caballo y en barco de vela"
+      "lugar": "alejandria",
+      "cuando": "A pie, a caballo y en barco de vela",
+      "escena": {
+        "suelo": "puerto",
+        "piezas": { "templo": 1, "casa": 5, "galera": 3, "legionario": 6, "caballo": 1, "camello": 1, "fardo": 3 }
+      }
     },
     {
       "palabra": "mismo",
@@ -186,7 +195,12 @@
     },
     {
       "palabra": "pasado",
-      "texto": "Avanzar costaba más de lo que daba"
+      "lugar": "adriano",
+      "cuando": "Desde el año 122",
+      "escena": {
+        "suelo": "frontera",
+        "piezas": { "muralla": 8, "torre": 2, "legionario": 6, "pino": 12, "montana": 3, "hoguera": 2 }
+      }
     },
     {
       "palabra": "desde",

@@ -63,12 +63,12 @@ class Mesa:
     def __init__(self, vertical: bool):
         self.v = v = vertical
         self.ancho, self.alto = (1080, 1920) if v else (1920, 1080)
-        self.titulo = (80, 840, 78, 2) if v else (96, 1040, 66, 2)
+        self.titulo = (80, 840, 74, 2) if v else (96, 1040, 66, 2)
         self.y_titulo = 226 if v else 54
         self.nota = (80, 840, 40, 2) if v else (96, 760, 36, 2)
         self.piso_nota = 1200 if v else 846
         # La fuente, bien lejos de los subtítulos: pegada a ellos se leería como un renglón más.
-        self.fuente = (80, 840, 36, 2) if v else (96, 1728, 34, 1)
+        self.fuente = (80, 840, 29, 2) if v else (96, 1728, 27, 1)
         self.piso_fuente = 1304 if v else 1026
         self.subtitulo = (80, 840, 58, 1) if v else (310, 1300, 54, 1)
         self.y_subtitulo = 1368 if v else 882
@@ -76,8 +76,8 @@ class Mesa:
         self.rotulo = 42 if v else 40
         self.nombre = 54 if v else 48
         # El contador del año y su línea de tiempo.
-        self.reloj = {"x": 80, "y": 530, "tam": 100, "derecha": False, "pista": [80, 552, 840]} if v else \
-            {"x": 1824, "y": 152, "tam": 116, "derecha": True, "pista": [1384, 176, 440]}
+        self.reloj = {"x": 80, "y": 480, "tam": 62, "derecha": False, "pista": [80, 500, 480]} if v else \
+            {"x": 1824, "y": 118, "tam": 72, "derecha": True, "pista": [1424, 142, 400]}
         self.ancho_fecha = 840 if v else 620
         # De aquí para abajo una ruta se apaga: no pasa por detrás de la fuente ni de los subtítulos.
         self.piso_mapa = 1216 if v else 862
@@ -86,8 +86,8 @@ class Mesa:
 
     def foco(self, reloj: bool, titulo: bool) -> tuple[int, int, int, int]:
         if self.v:
-            arriba = 665 if reloj else 440 if titulo else 330
-            return 150, arriba, 700, 1095 - arriba
+            arriba = 610 if reloj else 440 if titulo else 330
+            return 150, arriba, 700, 1150 - arriba
         arriba = 300 if reloj or titulo else 170
         return 260, arriba, 1400, 820 - arriba
 

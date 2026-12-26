@@ -14,7 +14,9 @@ import { conCapas, entradaDe, entradaEn, leerEdicion, palabraEn, type Edicion } 
 import geometria from "./geometria.json";
 import { camaraEn, proyecta, relojEn, tope, anoEn, type Camara, type Geometria, type Mapa } from "./mapa";
 import { conMaterial, sinPerdidos } from "./material";
+import { Escenario } from "./escena";
 import { Pintor, type Aspecto } from "./pinta";
+import { cargarRelieve, type Relieve } from "./suelo";
 
 type Clip = { id: string; f0: number; f1: number; z: number; cls: string; style: string; pieza: string; html: string; editable?: boolean; hueco?: string };
 /** Las pistas del monitor en vivo y de la línea de tiempo. El video final no las usa: su audio es la mezcla de ffmpeg. */
@@ -165,13 +167,18 @@ function mover(el: HTMLElement, d: number, quedan: number, dura: number, c: Cama
 }
 
 /** El mapa: un lienzo del tamaño del cuadro, pintado entero en cada uno. */
+let relieve: Relieve | null = null;
+/** El relieve, una sola vez: sin él no se pinta nada. */
+export const cargarMapa = async () => {
+  relieve ??= await cargarRelieve(staticFile);
+};
 export const Lienzo: FC<{ f: number; ancho: number; alto: number; cam?: Camara }> = ({ f, ancho, alto, cam }) => {
   const lienzo = useRef<HTMLCanvasElement>(null);
   const pintor = useRef<Pintor | null>(null);
   useLayoutEffect(() => {
     const c = lienzo.current;
-    if (!c) return;
-    pintor.current ??= new Pintor(M, forma, datos.aspecto, ancho, alto, getComputedStyle(c));
+    if (!c || !relieve) return;
+    pintor.current ??= new Pintor(M, forma, datos.aspecto, ancho, alto, getComputedStyle(c), relieve, getRemotionEnvironment().isRendering ? 1 : 2);
     pintor.current.pinta(c.getContext("2d")!, f, cam);
   }, [f, ancho, alto, cam]);
   return <canvas ref={lienzo} width={ancho} height={alto} />;
@@ -205,6 +212,19 @@ const RelojDelMapa: FC<{ f: number }> = ({ f }) => {
   );
 };
 
+/** Cuántos quedan en un recuento: la cifra baja con las figuras que se van. */
+const Cuenta: FC<{ f: number }> = ({ f }) => {
+  const e = M.escenas.find((q) => q.cuenta && f >= q.f0 && f < q.f1);
+  if (!e) return null;
+  const { x, y, tam, derecha } = M.reloj;
+  return (
+    <div className="ma-reloj ma-cuenta" style={{ top: y - tam * 1.15, fontSize: tam * 1.5, ...(derecha ? { right: datos.ancho - x } : { left: x }) }}>
+      {Escenario.quedan(e, f)}
+      <small>{e.que}</small>
+    </div>
+  );
+};
+
 export const Mapas: FC = () => {
   const frame = useCurrentFrame();
   const raiz = useRef<HTMLDivElement>(null);
@@ -212,7 +232,7 @@ export const Mapas: FC = () => {
   const [vista, setVista] = useState<{ edicion: Edicion; clips: Clip[] } | null>(null);
 
   useLayoutEffect(() => {
-    void Promise.all([cargarFuentes(), leerEdicion(staticFile("edicion.json")).then(enVivo)]).then(([, ed]) => {
+    void Promise.all([cargarFuentes(), leerEdicion(staticFile("edicion.json")).then(enVivo), cargarMapa()]).then(([, ed]) => {
       const suyo = conMaterial({ fps: datos.fps, huecos: datos.huecos, clips: datos.clips, videos: datos.videos }, ed);
       setVista({ edicion: ed, clips: conCapas(suyo.clips, ed, datos.duracion).clips });
     });
@@ -235,12 +255,6 @@ export const Mapas: FC = () => {
   }, [frame, vista, cam]);
 
   const apaga = Math.max(0, ...M.velos.map((v) => (frame >= v.f0 - 6 && frame < v.f1 + 8 ? Math.min(tope((frame - v.f0 + 7) / 12), tope((v.f1 + 8 - frame) / 12)) : 0)));
-  // El velo de arriba, del alto de lo que se lee ahí; pasa de un momento a otro sin saltar.
-  const j = Math.max(0, M.techos.findLastIndex((t) => t.f <= frame));
-  const [ahora, previo] = [M.techos[j]?.y ?? 0, M.techos[j - 1]?.y ?? M.techos[j]?.y ?? 0];
-  const paso = tope((frame - (M.techos[j]?.f ?? 0)) / 14);
-  const techo = (previo ? 1 : 0) + ((ahora ? 1 : 0) - (previo ? 1 : 0)) * paso;
-  const pie = (previo || ahora) + ((ahora || previo) - (previo || ahora)) * paso;
   const entrada = vista ? entradaEn(frame, datos.escenas, vista.edicion) : null;
   const borroso = entrada?.tipo === "desenfoque" ? 1 - entrada.k : 0;
   return (
@@ -249,10 +263,9 @@ export const Mapas: FC = () => {
       <AbsoluteFill style={{ filter: borroso ? `blur(${borroso * 14}px)` : undefined }}>
         <div ref={raiz} className="ma-cuadro" style={{ width: datos.ancho, height: datos.alto }}>
           {vista ? <Lienzo f={frame} ancho={datos.ancho} alto={datos.alto} /> : null}
-          {techo > 0.01 ? <div className="ma-velo ma-velo-a" style={{ height: 185 + pie, top: -100 - 85 * (1 - techo), opacity: techo }} /> : null}
-          <div className="ma-velo ma-velo-b" />
           {apaga ? <div className="ma-apaga" style={{ opacity: apaga }} /> : null}
           {vista ? <RelojDelMapa f={frame} /> : null}
+          {vista ? <Cuenta f={frame} /> : null}
           {vista ? <Capas clips={vista.clips} /> : null}
         </div>
       </AbsoluteFill>

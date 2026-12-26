@@ -14,9 +14,11 @@
     {
       "palabra": "viaje",
       "lugar": "tidore",
-      "titulo": "Buscaban las Molucas",
-      "cuando": "Las islas de las especias",
-      "texto": "De ahí salía el clavo que se vendía en Europa"
+      "cuando": "La isla del clavo",
+      "escena": {
+        "suelo": "isla",
+        "piezas": { "volcan": 1, "clavero": 12, "marinero": 3, "balangay": 2, "saco": 4, "clavo": 2 }
+      }
     },
     {
       "palabra": "Portugal",
@@ -34,8 +36,7 @@
       "palabra": "encuentran",
       "lugar": "estrecho",
       "cuando": "Noviembre de 1520",
-      "texto": "El paso entre dos océanos",
-      "con": ["vuelta"]
+      "escena": { "suelo": "estrecho", "piezas": { "hielo": 12, "montana": 5, "nao": 3 } }
     },
     {
       "palabra": "Pacífico",
@@ -48,8 +49,19 @@
       "palabra": "Filipinas",
       "lugar": "mactan",
       "cuando": "Abril de 1521",
-      "texto": "Magallanes muere aquí",
-      "con": ["vuelta"]
+      "escena": {
+        "suelo": "playa",
+        "piezas": {
+          "palmera": 6,
+          "guerrero": 30,
+          "arquero": 6,
+          "soldado": 9,
+          "capitan": 1,
+          "bote": 2,
+          "nao": 3,
+          "cerro": 3
+        }
+      }
     },
     {
       "palabra": "sin",
@@ -73,12 +85,13 @@
       "titulo": "La vuelta, lejos de los portugueses"
     },
     {
-      "palabra": "240",
-      "texto": "De unos 240 hombres, llegan 18",
+      "palabra": "mismo",
+      "recuento": { "de": 240, "quedan": 18, "que": "hombres" },
+      "escena": { "suelo": "puerto", "piezas": { "nao": 1 } },
       "hecho": ["h1", "h4"]
     },
     {
-      "palabra": "rodear",
+      "palabra": "prueba",
       "ruta": "vuelta",
       "desde": "sanlucar",
       "hasta": "sanlucar",

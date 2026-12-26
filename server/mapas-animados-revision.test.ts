@@ -92,6 +92,29 @@ const RECHAZA: [string, 'vuelta' | 'roma', (dir: string) => void, RegExp][] = [
     /lugares\.guam:.*\[longitud, latitud\]/
   ],
   [
+    'un recuento que ningún hecho respalda',
+    'vuelta',
+    (d) =>
+      conJson(
+        d,
+        'momentos.json',
+        (x) => (x.momentos.find((m: { recuento?: { de: number } }) => m.recuento).recuento.de = 250)
+      ),
+    /ningún `hecho` del momento dice 250/
+  ],
+  [
+    'una pieza que no sabe dibujar',
+    'vuelta',
+    (d) => cambiar(d, 'momentos.json', '"palmera": 6', '"dragon": 6'),
+    /no hay pieza «dragon»/
+  ],
+  [
+    'más naves de las que venían',
+    'vuelta',
+    (d) => conJson(d, 'mapa.json', (x) => (x.rutas.vuelta.paradas[2].quedan = 5)),
+    /`quedan` es cuántos siguen/
+  ],
+  [
     'una foto del proyecto sin su licencia',
     'vuelta',
     (d) => conJson(d, 'mapa.json', (x) => (x.imagenes = {})),
@@ -157,6 +180,7 @@ const AVISA: [string, 'vuelta' | 'roma', (dir: string) => void, RegExp][] = [
       conJson(d, 'momentos.json', (x) => {
         const k = x.momentos.findIndex((m: { ruta?: string }) => m.ruta === 'escipion')
         x.momentos[k] = { palabra: 'rinde', texto: 'Roma lleva la guerra a África' }
+        x.momentos[k + 1] = { palabra: '202', texto: 'Aníbal pierde en Zama' }
       }),
     /los momentos 11 y 12 son dos tarjetas de texto seguidas/
   ],
@@ -166,6 +190,7 @@ const AVISA: [string, 'vuelta' | 'roma', (dir: string) => void, RegExp][] = [
     (d) =>
       conJson(d, 'momentos.json', (x) => {
         x.momentos[4] = { palabra: 'encuentran', texto: 'El paso entre dos océanos' }
+        x.momentos[1] = { palabra: x.momentos[1].palabra, texto: 'Buscaban las especias' }
       }),
     /2 momentos de `texto` y caben 1/
   ]

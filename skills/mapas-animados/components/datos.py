@@ -17,7 +17,8 @@ import pasado  # noqa: E402
 from momentos import errores_mojibake  # noqa: E402
 
 # Con qué se viaja, y cuánto se levanta del recto un tramo sin puntos por medio.
-MEDIOS = {"barco": 1 / 7, "avion": 1 / 5, "tren": 1 / 14, "camion": 1 / 14, "caballo": 1 / 14, "caravana": 1 / 14, "pie": 1 / 14}
+MEDIOS = {"barco": 1 / 7, "avion": 1 / 5, "tren": 1 / 14, "camion": 1 / 14, "caballo": 1 / 14, "caravana": 1 / 14, "pie": 1 / 14,
+          "galera": 1 / 7, "ejercito": 1 / 14, "hueste": 1 / 14}
 MESES = {"es-419": "ene feb mar abr may jun jul ago sep oct nov dic".split(), "en": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()}
 CLIOPATRIA = "Cliopatria"
 SECCIONES = ("fuentes", "lugares", "territorios", "rutas", "flujos", "frentes", "hechos", "imagenes", "inventado")
@@ -250,10 +251,21 @@ class _Lector:
                     self.mal(qp, "su fecha es anterior a la de la parada de antes")
                 por = [c for v in p.get("por") or [] if (c := self.coordenadas(qp, v))]
                 if (lugar := self.lugar(qp, p.get("lugar"))) is not None:
-                    paradas.append({"lugar": lugar, "fecha": f, "por": por})
+                    paradas.append({"lugar": lugar, "fecha": f, "por": por, "quedan": p.get("quedan")})
             if len(paradas) < 2:
                 self.mal(q, "`paradas` lleva dos lugares o más, en orden")
-            fuera[k] = {"id": k, "nombre": self.nombre(q, x), "medio": medio, "paradas": paradas, "fuente": self.fuente(q, x.get("fuente"))}
+            van = x.get("van", 1)
+            if not isinstance(van, int) or isinstance(van, bool) or not 1 <= van <= 9:
+                self.mal(q, "`van` es cuántos viajan juntos, de 1 a 9")
+                van = 1
+            va = van
+            for i, p in enumerate(paradas):
+                n = va if p["quedan"] is None else p["quedan"]
+                if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= va:
+                    self.mal(f"{q}, parada {i + 1}", f"`quedan` es cuántos siguen desde ahí: de 1 a {va}, los que venían")
+                    n = va
+                p["quedan"] = va = n
+            fuera[k] = {"id": k, "nombre": self.nombre(q, x), "medio": medio, "van": van, "paradas": paradas, "fuente": self.fuente(q, x.get("fuente"))}
         return fuera
 
     def flujos(self) -> dict:
@@ -307,8 +319,10 @@ class _Lector:
                     lineas.append({"fecha": f, "puntos": ps})
             if not lineas:
                 self.mal(q, "sin `lineas`: [{\"fecha\", \"puntos\": [[lon, lat], …]}]")
+            if not isinstance(x.get("muro", False), bool):
+                self.mal(q, "`muro` es true si la línea fue un muro de verdad: se levanta en el mapa")
             batallas = [b for v in x.get("batallas") or [] if (b := self.lugar(f"{q}, batallas", v))]
-            fuera[k] = {"id": k, "nombre": self.nombre(q, x), "bandos": bandos, "lineas": lineas, "batallas": batallas, "fuente": self.fuente(q, x.get("fuente"))}
+            fuera[k] = {"id": k, "nombre": self.nombre(q, x), "bandos": bandos, "lineas": lineas, "muro": x.get("muro") is True, "batallas": batallas, "fuente": self.fuente(q, x.get("fuente"))}
         return fuera
 
     def hechos(self) -> dict:
@@ -393,6 +407,7 @@ def respaldo(m: dict) -> dict:
     for r in m["rutas"].values():
         fechas([p["fecha"] for p in r["paradas"]])
         valores.append(len(r["paradas"]))
+        valores += [r["van"], *(p["quedan"] for p in r["paradas"])] if r["van"] > 1 else []
     for f in m["frentes"].values():
         fechas([l["fecha"] for l in f["lineas"]])
     for f in m["flujos"].values():
