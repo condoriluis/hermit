@@ -2,10 +2,11 @@
 # Efectos: grabaciones REALES y suaves del banco de Vive de lo Tuyo (carpeta tools/banco), todas CC0
 # (dominio público: se pueden publicar sin pedir permiso). Los whoosh se turnan solos entre cuatro grabaciones.
 # Música: una base suave de marimba hecha aquí con matemáticas (nuestra: YouTube no puede reclamarla por Content ID).
+# La ficha puede pedir otra melodía propia según el tono de la historia (`musica: "intriga"`…): están en melodias.py.
 # Solo usa Python 3, sin instalar nada.
 # Uso: npm run sonidos   (o: python tools/sonidos.py [carpeta_salida] [segundos_de_musica])
 # Sin segundos, la música dura lo que la voz (src/datos/voz.json) + 2 s de cola.
-import json, math, os, random, shutil, struct, sys, wave
+import json, math, os, random, re, shutil, struct, sys, wave
 from pathlib import Path
 
 SR = 44100
@@ -18,7 +19,26 @@ else:
         DUR_MUSICA = float(json.loads((RAIZ / "src" / "datos" / "voz.json").read_text(encoding="utf-8"))["duracion"]) + 2.0
     except Exception:
         DUR_MUSICA = 44.0
+FIN_VOZ = None  # dónde acaba la última palabra: ahí cierran las melodías
+if len(sys.argv) <= 2:
+    try:
+        FIN_VOZ = float(json.loads((RAIZ / "src" / "datos" / "voz.json").read_text(encoding="utf-8"))["palabras"][-1]["e"])
+    except Exception:
+        pass
 os.makedirs(OUT, exist_ok=True)
+
+
+def melodia_de(ficha):
+    """la `musica` de src/ficha.ts: el nombre de una melodía, o «marimba» si no dice ninguna"""
+    try:
+        t = Path(ficha).read_text(encoding="utf-8")
+    except OSError:
+        return "marimba"
+    t = re.sub(r"/\*.*?\*/|(?<![:\"'])//[^\n]*", "", t[max(0, t.find("export const FICHA")):], flags=re.S)
+    m = re.search(r"""\bmusica["']?\s*:\s*["'`](\w+)["'`]""", t)
+    return m.group(1) if m else "marimba"
+
+
 rnd = random.Random(7)
 
 
@@ -142,6 +162,27 @@ for nombre, grabacion in EFECTOS.items():
     shutil.copyfile(os.path.join(BANCO, grabacion + ".wav"), os.path.join(OUT, nombre + ".wav"))
     print("·", nombre, "<-", grabacion)
 
+MELODIA = melodia_de(RAIZ / "src" / "ficha.ts")
+
+
+def anota():
+    """qué melodía hay en musica.wav y cuánto dura: `plan.py` avisa si la ficha o la voz cambiaron después"""
+    tmp = os.path.join(OUT, "musica.json.tmp")
+    Path(tmp).write_text(json.dumps({"melodia": MELODIA, "segundos": round(DUR_MUSICA, 2)}), encoding="utf-8")
+    os.replace(tmp, os.path.join(OUT, "musica.json"))
+
+
+if MELODIA != "marimba":
+    from melodias import MELODIAS, componer
+
+    if MELODIA not in MELODIAS:
+        sys.exit(f"src/ficha.ts pide la melodía «{MELODIA}». Las que hay: marimba, {', '.join(MELODIAS)}; o `false`, sin música.")
+    mus = componer(MELODIA, DUR_MUSICA, FIN_VOZ)
+    guarda("musica", mus, max(abs(v) for v in mus))
+    anota()
+    print(f"· musica «{MELODIA}» ({DUR_MUSICA:.0f} s)\nListo en {OUT}")
+    sys.exit()
+
 # ───────────── música: marimba alegre + bajo + shaker (100 BPM) ─────────────
 BPM = 100
 negra = 60 / BPM
@@ -190,4 +231,5 @@ for i in range(n(0.15)):
     mus[i] *= i / n(0.15)
     mus[N - 1 - i] *= i / n(0.15)
 guarda("musica", mus, 0.7)
+anota()
 print(f"· musica ({DUR_MUSICA:.0f} s)\nListo en {OUT}")

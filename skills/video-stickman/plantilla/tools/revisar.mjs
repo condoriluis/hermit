@@ -8,6 +8,7 @@ import { renderFrames, selectComposition } from "@remotion/renderer";
 import { spawnSync } from "child_process";
 import path from "path";
 import fs from "fs";
+import os from "os";
 
 // Un JSON entero o nada: temporal y reemplazo. Es `guardar` de video-base/scripts/disco.mjs, escrito aquí porque este
 // archivo se copia a cada proyecto, donde video-base no está al lado.
@@ -33,6 +34,26 @@ if (fs.existsSync("src/ficha.ts") && /\bidioma["'`]?\]?\s*[:=,}]/.test(fs.readFi
   let r = correr("python");
   if (r.error) r = correr("python3");
   if (r.error) console.error(`No pude revisar el idioma con Python: ${r.error.message}`);
+  if (r.status !== 0) process.exit(1);
+}
+
+// El plan (planos repetidos, lugares, melodía, hechos), antes de dibujar: `plan.py` de la skill, que se busca como en render.mjs.
+// Solo en un proyecto que nació pidiéndolo (la marca de `nuevo.py` en package.json).
+if (JSON.parse(fs.readFileSync("package.json", "utf8")).hermit?.hechos) {
+  const carpetas = [process.env.HERMIT_SKILLS, path.join(os.homedir(), ".claude", "skills")].filter(Boolean);
+  for (let d = process.cwd(); ; d = path.dirname(d)) {
+    carpetas.push(path.join(d, "skills"));
+    if (path.dirname(d) === d) break;
+  }
+  const plan = carpetas.map((c) => path.join(c, "video-stickman", "scripts", "plan.py")).find((f) => fs.existsSync(f));
+  if (!plan) {
+    console.error("No encuentro la skill video-stickman: define HERMIT_SKILLS con la carpeta de las skills.");
+    process.exit(1);
+  }
+  const args = ["-B", "-X", "utf8", plan];
+  let r = spawnSync("python", args, { stdio: "inherit" });
+  if (r.error) r = spawnSync("python3", args, { stdio: "inherit" });
+  if (r.error) console.error(`No pude revisar el plan con Python: ${r.error.message}`);
   if (r.status !== 0) process.exit(1);
 }
 

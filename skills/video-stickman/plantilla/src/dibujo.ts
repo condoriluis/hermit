@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import { ASPECTO } from "./aspectos";
 import { CARTONES } from "./dibujoPersonaje";
 
 /**
@@ -11,17 +12,18 @@ import { CARTONES } from "./dibujoPersonaje";
  *     Los personajes no la llevan: ya vienen dibujados con su propio contorno (dibujoPersonaje.ts).
  *  2. FOCO: el fondo se desenfoca como en una cámara de cine; lo que se mira queda nítido.
  *  3. COLOR: más saturado y cálido, viñeta suave y grano de papel.
- * Todo lo pinta <Efectos /> en Fregona.tsx. Para tocar el estilo, cambia ESTILO (abajo).
+ *  4. PAPEL (solo en los aspectos que no son `cuento`): los tonos y la trama de cada uno, en el último pase.
+ * Todo lo pinta <Efectos /> en Video.tsx. La línea, la pincelada y los tonos de cada aspecto salen de aspectos.ts.
  */
 export const ESTILO = {
   /** grosor del trazo en píxeles (a 1080 de ancho) para algo a 3 m de la cámara */
-  grosor: 3.5,
+  grosor: ASPECTO.grosor,
   /** cuánto se tuerce el trazo (píxeles; es fijo, no tiembla) */
   temblor: 1.2,
   /** tamaño de la pincelada (píxeles; 0 = sin efecto de pintura) */
-  pincel: 4,
+  pincel: ASPECTO.pincel,
   /** desenfoque del fondo (0 = nada) */
-  desenfoque: 1,
+  desenfoque: ASPECTO.desenfoque,
   /** saturación (1 = igual) y calidez (0 = igual) */
   saturacion: 1.15,
   calidez: 0.04,
@@ -47,17 +49,18 @@ const trazoShader = {
     tDiffuse: { value: null }, tNormal: { value: null }, tDepth: { value: null },
     res: { value: new THREE.Vector2() }, near: { value: 0.25 }, far: { value: 120 },
     semilla: { value: 0 }, grosor: { value: ESTILO.grosor }, temblor: { value: ESTILO.temblor }, depurar: { value: ESTILO.depurar },
+    tinta: { value: new THREE.Vector3(...ASPECTO.tinta) }, toma: { value: ASPECTO.toma },
   },
   vertexShader: VERT,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse; uniform sampler2D tNormal; uniform sampler2D tDepth;
-    uniform vec2 res; uniform float semilla; uniform float grosor; uniform float temblor; uniform float depurar;
+    uniform vec2 res; uniform float semilla; uniform float grosor; uniform float temblor; uniform float depurar; uniform vec3 tinta; uniform float toma;
     varying vec2 vUv;
     ${RUIDO}
     ${LINEAL}
     void main(){
       vec2 px = 1. / res;
-      float esc = res.x / 1080.;
+      float esc = min(res.x, res.y) / 1080.;
       // el trazo se tuerce un poco (siempre igual: no tiembla)
       vec2 q = vUv * res / (38. * esc);
       vec2 uv = vUv + (vec2(ruido(q), ruido(q + 17.3)) - .5) * 2. * temblor * esc * px;
@@ -80,8 +83,7 @@ const trazoShader = {
         borde = max(borde, max(bd, bn * .9));
       }
       borde = smoothstep(.3, .6, borde);   // borde nítido, sin halo borroso
-      vec3 tinta = mix(vec3(.055, .035, .028), c.rgb * .22, .3);
-      gl_FragColor = vec4(mix(c.rgb, tinta, borde), c.a);
+      gl_FragColor = vec4(mix(c.rgb, mix(tinta, c.rgb * .22, toma), borde), c.a);
       if (depurar > 1.5) gl_FragColor = vec4(n0 * .5 + .5, 1.); else if (depurar > .5) gl_FragColor = vec4(vec3(1. - borde), 1.);
     }`,
 };
@@ -95,7 +97,7 @@ const pinturaShader = {
     uniform sampler2D tDiffuse; uniform sampler2D tNormal; uniform vec2 res; uniform float radio;
     varying vec2 vUv;
     void main(){
-      float r = radio * res.x / 1080.;
+      float r = radio * min(res.x, res.y) / 1080.;
       if (r < .5 || texture2D(tNormal, vUv).a < .5) { gl_FragColor = texture2D(tDiffuse, vUv); return; }
       vec2 px = 1. / res;
       vec3 m[4]; vec3 s[4];
@@ -133,7 +135,7 @@ const focoShader = {
     float coc(vec2 uv){ float d = lin(texture2D(tDepth, uv).x);
       float c = abs(1. / foco - 1. / d) * 42. * fuerza;           // como una lente: el fondo lejano se emborrona más
       if (d < foco) c *= .6;                                       // lo de delante, algo menos
-      return min(c, 13.) * res.x / 1080.; }
+      return min(c, 13.) * min(res.x, res.y) / 1080.; }
     void main(){
       float c0 = coc(vUv);
       vec4 suma = texture2D(tDiffuse, vUv); float peso = 1.;
@@ -149,16 +151,94 @@ const focoShader = {
     }`,
 };
 
+/**
+ * Los tonos y la trama de cada aspecto, sobre el color ya terminado (0-1). `fig` es 1 en el personaje: conserva sus
+ * colores y ninguna trama lo pisa. `p` va en píxeles de un cuadro de 1080 de lado corto: sale igual en los dos formatos.
+ */
+const PAPEL = /* glsl */ `
+  vec2 gira(vec2 p, float a){ float s = sin(a), k = cos(a); return vec2(k * p.x - s * p.y, s * p.x + k * p.y); }
+  // raya de grosor \`g\` (0-1) cada \`paso\` píxeles, con el pulso de la mano
+  float raya(vec2 p, float a, float paso, float g){ vec2 q = gira(p, a); q.y += (ruido(q / vec2(90., 26.)) - .5) * paso * .9;
+    float d = abs(fract(q.y / paso) - .5) * 2.; return smoothstep(1. - g - .16, 1. - g + .16, d); }
+  vec3 satura(vec3 c, float k){ return mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, k); }
+  vec3 papelDe(vec3 c, vec2 p, vec2 uv, float fig){
+    float l = dot(c, vec3(.2126, .7152, .0722));
+    float grano = (h21(floor(p)) - .5) * .5 + (ruido(p / 2.6) - .5) + (ruido(p / 40.) - .5) * .8;
+  #if ASPECTO == 1
+    // tinta china: cuatro aguadas de borde irregular, y el rojo se salva
+    float s = clamp((sqrt(l) - .16) / .62, 0., 1.) + (ruido(p / 34.) - .5) * .1 + (ruido(p / 3.) - .5) * .07;
+    float n = smoothstep(.13, .19, s) * .22 + smoothstep(.34, .4, s) * .26 + smoothstep(.58, .64, s) * .27 + smoothstep(.82, .88, s) * .25;
+    vec3 k = mix(vec3(.035, .042, .07), vec3(.93, .915, .87), n);
+    float rojo = smoothstep(.16, .34, c.r - max(c.g, c.b)) * smoothstep(.12, .3, c.r);
+    k = mix(k, vec3(.79, .12, .1) * (.5 + .75 * n), rojo * .95);
+    return mix(k * (1. + grano * .05), satura(c, .92) * 1.03, fig);
+  #elif ASPECTO == 2
+    // aguada: el pigmento se posa en el grano del papel y se pierde hacia los bordes
+    float d = (ruido(p / 75.) * .5 + ruido(p / 21.) * .3 + ruido(p / 6.) * .2);
+    vec3 a = pow(max(satura(c, 1.35), 0.), vec3(.6)) * 1.04 + .035;
+    vec3 blanco = vec3(.985, .965, .92);
+    a = mix(blanco, a * mix(vec3(1.), blanco, .4), clamp(.66 + .42 * d - .2 * smoothstep(.55, .95, sqrt(l)), 0., 1.));
+    a -= vec3(.05, .06, .045) * smoothstep(.06, 0., abs(d - .5)) * .8;      // la marca que deja el agua al secar
+    vec2 b = min(uv, 1. - uv) * vec2(res.x, res.y) / min(res.x, res.y) * 1080.;
+    float orilla = min(b.x, b.y) + (ruido(p / 60.) - .5) * 70. + (ruido(p / 17.) - .5) * 20. + (ruido(p / 5.) - .5) * 8.;
+    a = mix(blanco, a, smoothstep(12., 46., orilla));
+    vec3 f = mix(blanco, pow(max(c, 0.), vec3(.84)), smoothstep(12., 46., orilla));
+    return mix(a, f, fig) * (1. + grano * .045);
+  #elif ASPECTO == 3
+    // imprenta: color plano, y la sombra hecha con puntos
+    vec3 v = satura(c, 1.5); float m = max(max(v.r, v.g), max(v.b, .001));
+    float nivel = sqrt(m); float plano = floor(nivel * 5. + .5) / 5.;
+    vec3 k = v / m * mix(pow(plano, 1.55), 1., .06);
+    vec2 q = gira(p, .52) / 11.; float punto = length(fract(q) - .5);
+    float som = smoothstep(.62, .16, sqrt(l));
+    k = mix(k * 1.04 + .01, k * vec3(.4, .36, .56), smoothstep(-.05, .05, som * .66 - punto) * step(.02, som));
+    float luz = smoothstep(.86, 1.02, sqrt(l)); k = mix(k, vec3(1., .985, .93), smoothstep(-.05, .05, luz * .55 - punto));
+    return min(mix(k, satura(c, 1.22) * 1.05, fig), vec3(.965, .95, .9));     // el blanco es el del papel, no el de la pantalla
+  #elif ASPECTO == 4
+    // cuaderno: el papel de cuadros se ve entre los trazos del lápiz de color, y la línea es de bolígrafo azul
+    vec3 hoja = vec3(.985, .98, .955); vec2 r = abs(fract(p / 54.) - .5) * 54.;
+    hoja = mix(hoja, vec3(.6, .75, .9), smoothstep(25.2, 26.4, max(r.x, r.y)) * .6);
+    float s = sqrt(l); float m = max(max(c.r, c.g), max(c.b, .02));
+    vec3 lapiz = clamp(satura(c / m, 1.45), 0., 1.) * mix(.62, 1., smoothstep(.1, .62, s));
+    float cera = ruido(gira(p, -.7) / vec2(34., 2.6)) * .65 + ruido(p / 2.1) * .35;      // el trazo del lápiz, en diagonal
+    float carga = smoothstep(1.02, .34, s);
+    vec3 k = mix(hoja, min(hoja, lapiz), smoothstep(.62 - carga * .75, .74 - carga * .42, cera) * .92);
+    vec3 azul = vec3(.07, .11, .4);
+    k = mix(k, azul, raya(p, -.72, 10., smoothstep(.42, .12, s) * .5) * .8 * step(.03, smoothstep(.42, .12, s)));
+    k = mix(k, azul, smoothstep(.27, .17, s));
+    return mix(k, mix(c * 1.1, hoja, .04), fig) * (1. + grano * .03);
+  #elif ASPECTO == 5
+    // buril: la raya engorda con la sombra, sobre papel viejo con un tinte del color
+    float s = clamp(sqrt(l) * 1.12 + (ruido(p / 30.) - .5) * .05, 0., 1.);
+    vec3 hoja = vec3(.93, .86, .7) * (1. - .1 * ruido(p / 130.)); vec3 tinte = clamp(satura(c / max(l, .03) * .5, .8), 0., 1.);
+    vec3 k = mix(hoja, hoja * (.42 + tinte), .62);
+    vec3 neg = vec3(.15, .085, .05); float o = 1. - s;
+    k = mix(k, neg, raya(p, .1, 8.5, clamp((o - .12) * 1.2, 0., .84)) * step(.13, o));
+    k = mix(k, neg, raya(p, -.95, 9.5, clamp((o - .5) * 1.25, 0., .7)) * step(.51, o));
+    k = mix(k, neg, smoothstep(.27, .17, sqrt(l)));      // la línea del dibujo no se corta
+    return mix(k, mix(satura(c, .8) * vec3(1.05, .98, .86), hoja, .08), fig) * (1. + grano * .05);
+  #else
+    return c;
+  #endif
+  }
+`;
+
 const colorShader = {
-  uniforms: { tDiffuse: { value: null }, res: { value: new THREE.Vector2() }, semilla: { value: 0 },
+  defines: { ASPECTO: ASPECTO.id },
+  uniforms: { tDiffuse: { value: null }, tNormal: { value: null }, res: { value: new THREE.Vector2() }, semilla: { value: 0 },
     saturacion: { value: ESTILO.saturacion }, calidez: { value: ESTILO.calidez }, papel: { value: ESTILO.papel } },
   vertexShader: VERT,
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform vec2 res; uniform float semilla; uniform float saturacion; uniform float calidez; uniform float papel;
+    uniform sampler2D tDiffuse; uniform sampler2D tNormal; uniform vec2 res; uniform float semilla; uniform float saturacion; uniform float calidez; uniform float papel;
     varying vec2 vUv;
     ${RUIDO}
+    ${PAPEL}
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
+    #if ASPECTO > 0
+      float fig = 1. - smoothstep(.3, .7, texture2D(tNormal, vUv).a);
+      gl_FragColor = vec4(clamp(papelDe(c, vUv * res / min(res.x, res.y) * 1080., vUv, fig), 0., 1.), 1.); return;
+    #endif
       float l = dot(c, vec3(.2126, .7152, .0722));
       c = mix(vec3(l), c, saturacion);
       c += vec3(calidez, calidez * .35, -calidez * .6);
@@ -184,6 +264,7 @@ export const crearDibujo = (gl: THREE.WebGLRenderer, scene: THREE.Scene, camera:
   for (const p of [pintura, trazo, foco, color]) p.uniforms.res.value.set(w, h);
   trazo.uniforms.tNormal.value = rt.texture;
   pintura.uniforms.tNormal.value = rt.texture;
+  color.uniforms.tNormal.value = rt.texture;
   trazo.uniforms.tDepth.value = rt.depthTexture;
   foco.uniforms.tDepth.value = rt.depthTexture;
   const cc = new THREE.Color();
@@ -198,7 +279,10 @@ export const crearDibujo = (gl: THREE.WebGLRenderer, scene: THREE.Scene, camera:
     scene.background = null; scene.overrideMaterial = matNormal; gl.shadowMap.autoUpdate = false;
     // los personajes dibujados escriben su profundidad (para el desenfoque) con alfa 0 (para que no lleven trazo)
     for (const m of CARTONES) { m.uniforms.prepaso.value = 1; m.blending = THREE.NoBlending; }
+    // lo de la capa 1 (el vapor, la luz en el suelo) se ve, pero no lleva línea
+    camera.layers.disable(1);
     gl.setRenderTarget(rt); gl.setClearColor(0x8080ff, 1); gl.clear(); gl.render(scene, camera);
+    camera.layers.enable(1);
     gl.setRenderTarget(null); gl.setClearColor(cc, ca);
     for (const m of CARTONES) { m.uniforms.prepaso.value = 0; m.blending = THREE.NormalBlending; }
     scene.background = fondo; scene.overrideMaterial = mat; gl.shadowMap.autoUpdate = sombras;

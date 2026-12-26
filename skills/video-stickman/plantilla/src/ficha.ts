@@ -1,6 +1,7 @@
 import { V3 } from "./base";
 import { Cara, Tipo } from "./personaje";
 import { PlanoCualquiera } from "./camara";
+import type { NombreCosa } from "./catalogo/cosas";
 
 /**
  * FICHA · la escena declarada, sin código 3D.
@@ -19,6 +20,11 @@ import { PlanoCualquiera } from "./camara";
  * elevadas (camas, mesas, camitas): las poses de reposo están pensadas para el suelo; sobre
  * una superficie suma su altura a pos.y (en el dormitorio: colchón ≈ +0,82 para acostadoAnimal
  * y ≈ +0,6 para acostado humano; camita del gato ≈ +0,46).
+ *
+ * Los segundos se sacan de la voz con `cuando("la caja")` (src/cuando.ts): el plano entra cuando se nombra.
+ *
+ * Cada lugar trae sus propios puntos de cámara y letreros (src/catalogo/lugares.ts): se usan por su nombre como
+ * `sujeto` de un plano, sin declararlos en `puntos`.
  *
  * Un lugar nuevo NO se inventa aquí: se crea una vez como pieza en src/catalogo/ con sus
  * medidas verificadas por el revisor, se registra en LUGARES (motor.tsx) y se usa en la ficha.
@@ -56,14 +62,32 @@ export type ActorFicha = {
 /** punto de cámara que no es actor (una zona de la sala, un objeto) */
 export type Punto = { p: V3; tam?: number; mira?: number; lugar?: string };
 
+/** algo que la historia nombra (src/catalogo/cosas.tsx): apoyado en `pos`, o en las manos del actor `lleva`. Se ve de
+ *  `desde` a `hasta` (segundos); la cámara lo mira por su `id`, como a un actor */
+export type ObjetoFicha = { id: string; cosa: NombreCosa; pos?: V3; lleva?: string; giro?: number; escala?: number; desde?: number; hasta?: number; lugar?: string };
+
 /** destello en `c`, `antes` segundos antes del tiempo de voz `en` (una clave de TT) */
 export type DestelloFicha = { c: V3; en: string; antes?: number; dur?: number; radio?: number; lugar?: string };
 
 export type Ficha = {
+  /** `"horizontal"`: 1920×1080, compuesto para ese cuadro. Sin declarar, vertical (1080×1920) */
+  formato?: "vertical" | "horizontal";
   /** idioma del vídeo; sin declarar, español. En inglés, INGLES.md de la skill */
   idioma?: "es-419" | "en";
-  /** `false`: el vídeo va sin música de fondo (la línea `Música: ninguna`). Sin declarar, la del kit */
-  musica?: false;
+  /** con qué mano se dibuja, según el tema (src/aspectos.ts). Sin declarar, `cuento`: el de siempre */
+  aspecto?: "cuento" | "tinta" | "acuarela" | "comic" | "cuaderno" | "grabado";
+  /** el usuario pidió ese aspecto, o es de una serie que lo conserva: no se compara con los videos de al lado */
+  aspectoFijo?: true;
+  /** la melodía, según el tono de la historia (tools/sonidos.py), o `false`: sin música de fondo (la línea
+   *  `Música: ninguna`). Sin declarar, `marimba`: la de siempre */
+  musica?: false | "marimba" | "intriga" | "aventura" | "ternura" | "travesura";
+  /** los letreros del decorado con otro texto (`src/catalogo/lugares.ts` dice cuáles hay): `{ cafe: "BAR LUNA" }`, o con
+   *  el hecho de fuentes/investigacion.md que cuenta. Vacío = sin ese letrero */
+  rotulos?: Record<string, string | { texto: string; hecho?: string | string[] }>;
+  /** `true`: la historia es inventada. No se le piden fuentes, y la descripción lo dice */
+  ficcion?: true;
+  /** `true`: el vídeo se publica para ganar dinero (`Duración: 65 a 90 s`). Se comprueba solo, con la voz y al final */
+  monetizar?: true;
   /** lugar del catálogo (src/catalogo/ + LUGARES en motor.tsx) */
   lugar: string;
   /** más lugares del catálogo, cada uno en su sala (la cámara barre de uno a otro) */
@@ -71,6 +95,10 @@ export type Ficha = {
   actores: ActorFicha[];
   puntos: Record<string, Punto>;
   planos: PlanoCualquiera[];
+  /** lo que se nombra y hay que ver: una lata, un saco, unos panes… */
+  objetos?: ObjetoFicha[];
+  /** cada efecto en su segundo: [segundo, tipo, volumen] (los tipos, en src/Video.tsx) */
+  efectos?: [number, string, number][];
   destellos?: DestelloFicha[];
   /** instantes que anima el decorado del lugar (los nombres los define cada pieza del catálogo):
    *  una clave de TT o un segundo. P. ej. almacen: { saqueo: "una", diosaSale: "grande" } */

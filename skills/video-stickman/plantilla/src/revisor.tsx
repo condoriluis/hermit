@@ -1,6 +1,7 @@
 import React from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
+import { HORIZONTAL } from "./base";
 
 /**
  * Estudio Stickman · REVISOR AUTOMÁTICO (v2, 2 dic 2026).
@@ -22,6 +23,8 @@ import { useFrame, useThree } from "@react-three/fiber";
  */
 
 const DEPURAR = false;
+/** la franja de los subtítulos (en alto de pantalla, de 1 arriba a -1 abajo): el centro de una cara no cae en ella */
+const SUBS = HORIZONTAL ? [-0.42, -0.8] : [-0.16, -0.5];
 type Aviso = { tipo: string; que: string; cm?: number; pct?: number };
 
 const visible = (o: THREE.Object3D) => {
@@ -112,6 +115,7 @@ export const Revisor: React.FC<{ t: number; sujeto?: string; tipo?: string; subt
       if (!(o as THREE.Mesh).isMesh || !visible(o)) return;
       const m = o as THREE.Mesh;
       if ((m.material as THREE.Material).transparent || m.userData.parte) return;
+      if (m.geometry.type === "SphereGeometry") return; // una bola no tiene caras planas que parpadeen
       // los actores (sus planos de cartón incluidos) no son mobiliario: su choque lo mide
       // la pasada de «atraviesa», no la de caras coplanares
       let actor: THREE.Object3D | null = m;
@@ -231,7 +235,7 @@ export const Revisor: React.FC<{ t: number; sujeto?: string; tipo?: string; subt
         if (ndc.z > 1) anota({ tipo: "encuadre", que: `la cámara no ve a ${sujeto} (lo tiene detrás)` });
         else {
           if (Math.abs(ndc.x) + rx > 1.02 || ndc.y + ry > 1.02 || ndc.y - ry < -1.02) anota({ tipo: "encuadre", que: `la cara de ${sujeto} se sale del cuadro` });
-          if (subtitulos && ndc.y < -0.16 && ndc.y > -0.5) anota({ tipo: "encuadre", que: `los subtítulos tapan la cara de ${sujeto}` });
+          if (subtitulos && ndc.y < SUBS[0] && ndc.y > SUBS[1]) anota({ tipo: "encuadre", que: `los subtítulos tapan la cara de ${sujeto}` });
           if (ry < 0.035 && tipo !== "general" && tipo !== "dron") anota({ tipo: "encuadre", que: `${sujeto} sale demasiado pequeño para un plano ${tipo}` });
           // ¿algo tapa la cara?
           const ray = new THREE.Raycaster(cam, c.clone().sub(cam).normalize(), 0.05, dist - r * 0.9);

@@ -10,10 +10,13 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { ARCHIVO_BLACK, loadVdltFonts } from "./fonts/vdlt";
 import { FAMILIA_FUENTE, loadFuentes } from "./fuentes";
 import { EdicionContexto, entradaEn, leerEdicion, useEdicion, vigilarEdicion, type Edicion, type FraseEdicion } from "./edicion";
-import { FPS, H, W, clamp } from "./base";
-import { Entorno, ESCENAS, Mundo, PLANOS, TT, camara } from "./mundo";
+import { ASPECTO } from "./aspectos";
+import { FPS, H, HORIZONTAL, W, clamp } from "./base";
+import { letrerosEn } from "./letreros";
+import { CAPAS, Entorno, ESCENAS, Mundo, PLANOS, TT, camara } from "./mundo";
 import { FICHA } from "./ficha";
 import { LANG, cierraGrupo, sinSignos } from "./idioma";
+import { VOLUMEN_MUSICA, gananciaMusica } from "./musica";
 import { Revisor } from "./revisor";
 import { crearDibujo } from "./dibujo";
 import { PALABRAS } from "./palabras";
@@ -25,12 +28,11 @@ import { PALABRAS } from "./palabras";
  * La referencia completa de un short terminado está en `ejemplo/src/` de esta skill.
  */
 export const DUR = Math.round(TT.FIN * FPS);
-const LIMA = "#C6F94D";
-// subtítulos: la ficha puede declarar sus colores (estilo.subtitulos); sin ella, los de siempre
+// subtítulos: la ficha puede declarar sus colores (estilo.subtitulos); sin ella, los de su aspecto (aspectos.ts)
 const SUB = FICHA.estilo?.subtitulos ?? {};
-const C_ACTIVA = SUB.activa ?? LIMA;
-const C_RESTO = SUB.resto ?? "#ffffff";
-const C_INACTIVA = SUB.inactiva ?? "rgba(255,255,255,0.55)";
+const C_ACTIVA = SUB.activa ?? ASPECTO.subtitulos.activa;
+const C_RESTO = SUB.resto ?? ASPECTO.subtitulos.resto;
+const C_INACTIVA = SUB.inactiva ?? ASPECTO.subtitulos.inactiva;
 
 // Las escenas (los planos) para el monitor en vivo: el motor las publica y Hermit las pone en el carril de escenas
 // de la línea de tiempo. `escena` es su id (`plano-N`): permite elegirlos para editar su entrada (V8). Mismo
@@ -81,7 +83,7 @@ export const Efectos: React.FC<{ t: number; mira: THREE.Vector3 }> = ({ t, mira 
   return null;
 };
 
-const Escena: React.FC<{ t: number; revisar: boolean; subtitulos: boolean }> = ({ t, revisar, subtitulos }) => {
+const Escena: React.FC<{ t: number; revisar: boolean; subtitulos: boolean; letreros: Record<string, string | null> }> = ({ t, revisar, subtitulos, letreros }) => {
   const { pos, look, fov, plano, llegando, foco, indice } = camara(t);
   const sujeto = "libre" in plano ? undefined : plano.sujeto;
   // barrido entre salas: la cámara cruza paredes a toda velocidad (el desenfoque lo tapa)
@@ -91,7 +93,7 @@ const Escena: React.FC<{ t: number; revisar: boolean; subtitulos: boolean }> = (
     <>
       <Entorno />
       <CamRig pos={pos} look={look} fov={fov} />
-      <Mundo t={t} pos={pos} look={look} />
+      <Mundo t={t} pos={pos} look={look} todos={barrido || "libre" in plano || (!!ant && llegando && "libre" in ant)} letreros={letreros} />
       {/* al revisar también se pintan los efectos: así el revisor ve la imagen de verdad */}
       <Efectos t={t} mira={foco?.p ?? look} />
       {revisar ? <Revisor t={t} sujeto={sujeto} tipo={"libre" in plano ? "mapa" : plano.tipo} subtitulos={subtitulos} llegando={llegando} barrido={barrido} foco={foco} efectos /> : null}
@@ -99,19 +101,23 @@ const Escena: React.FC<{ t: number; revisar: boolean; subtitulos: boolean }> = (
   );
 };
 
-/* ───────────── subtítulos: grupos cortos, la palabra que suena en lima ───────────── */
+/* ───────────── subtítulos: grupos cortos, la palabra que suena resaltada ───────────── */
 type Grupo = { palabras: [string, number, number][]; a: number; b: number };
 // Lo que la declaración del Editor (`src/edicion.json`) publica como estilo propio de los subtítulos: tamaño y los
 // colores del karaoke resueltos (ficha o por omisión). `escribir.mjs` los vuelca tal cual.
 export const SUB_TAM = 84;
 export const SUB_COLORES = { activa: C_ACTIVA, resto: C_RESTO, inactiva: C_INACTIVA };
+/** Dónde va el texto: en vertical, bajo el centro; apaisado, abajo en un renglón más largo, por encima de la barra y los
+ *  controles que el reproductor pone sobre el video (los últimos 110 px). */
+const SUB_CAJA = HORIZONTAL ? { top: 846, lado: 110, palabras: 5, letras: 24 } : { top: 1190, lado: 70, palabras: 3, letras: 99 };
+export const SUB_Y = Math.round((SUB_CAJA.top / H + 0.03) * 100) / 100;
 export const GRUPOS: Grupo[] = (() => {
   const out: Grupo[] = [];
   let cur: [string, number, number][] = [];
   PALABRAS.forEach((w, i) => {
     cur.push(w);
-    const corta = cierraGrupo(w[0]) || cur.length >= 3;
     const siguiente = PALABRAS[i + 1];
+    const corta = cierraGrupo(w[0]) || cur.length >= SUB_CAJA.palabras || cur.concat(siguiente ? [siguiente] : []).map((p) => p[0]).join(" ").length > SUB_CAJA.letras;
     if (corta || !siguiente) {
       out.push({ palabras: cur, a: cur[0][1], b: siguiente ? siguiente[1] : cur[cur.length - 1][2] + 0.5 });
       cur = [];
@@ -144,19 +150,21 @@ const Subtitulos: React.FC<{ t: number }> = ({ t }) => {
   if (!g) return null;
   const k = clamp((t - g.a + 0.05) / 0.12);
   const tam = ed?.tamano && ed.tamano > 0 ? ed.tamano : SUB_TAM;
-  const fuente = ed?.fuente ? (FAMILIA_FUENTE[ed.fuente] ?? ARCHIVO_BLACK) : ARCHIVO_BLACK;
+  const suya = ASPECTO.subtitulos.fuente;
+  const deAspecto = suya === "archivo" ? ARCHIVO_BLACK : (FAMILIA_FUENTE[suya] ?? ARCHIVO_BLACK);
+  const fuente = ed?.fuente ? (FAMILIA_FUENTE[ed.fuente] ?? ARCHIVO_BLACK) : deAspecto;
   const cActiva = ed?.colores?.activa ?? C_ACTIVA;
   const cResto = ed?.colores?.resto ?? C_RESTO;
   const cInactiva = ed?.colores?.inactiva ?? C_INACTIVA;
   return (
-    <div style={{ position: "absolute", top: 1190 + (ed?.desplazaY ?? 0), left: 70 + (ed?.desplazaX ?? 0), width: W - 140, display: "flex", justifyContent: "center", flexWrap: "wrap", gap: `0 ${tam * 0.26}px`, transform: `scale(${0.9 + 0.1 * k})`, opacity: k }}>
+    <div style={{ position: "absolute", top: SUB_CAJA.top + (ed?.desplazaY ?? 0), left: SUB_CAJA.lado + (ed?.desplazaX ?? 0), width: W - SUB_CAJA.lado * 2, display: "flex", justifyContent: "center", flexWrap: "wrap", gap: `0 ${tam * 0.26}px`, transform: `scale(${0.9 + 0.1 * k})`, opacity: k }}>
       {g.palabras.map(([p, a], i) => {
         const hablada = t >= a - 0.03;
         const idx = g.palabras.findIndex((w) => t >= w[1] - 0.03 && (g.palabras[g.palabras.indexOf(w) + 1]?.[1] ?? 99) > t);
         return (
           <span key={i} style={{
-            fontFamily: fuente, fontSize: tam, lineHeight: 1.08, textTransform: "uppercase", color: !hablada ? cInactiva : i === idx ? cActiva : cResto,
-            textShadow: "0 0 3px #000, 0 5px 0 #111, 4px 4px 0 #111, -4px 4px 0 #111, 4px -3px 0 #111, -4px -3px 0 #111, 0 10px 24px rgba(0,0,0,0.55)",
+            fontFamily: fuente, fontSize: tam, lineHeight: 1.08, textTransform: ASPECTO.subtitulos.mayusculas ? "uppercase" : "none", color: !hablada ? cInactiva : i === idx ? cActiva : cResto,
+            textShadow: ASPECTO.subtitulos.sombra,
           }}>
             {sinSignos(p)}
           </span>
@@ -178,7 +186,8 @@ type Ev = [number, string, number];
 // Cada efecto en su segundo: [segundo, tipo, volumen]. Tipos del banco: whoosh (barridos, como
 // mucho uno cada 3 s), whoosh2-4, pop (aparece algo), golpe (cae), logro (momento clave), sub (giro),
 // click, pagina, mini, campana, cristal, burbuja, tick, sale, enchufe, entra, bleep.
-const SONIDOS: Ev[] = [];
+// Van en `efectos` de la ficha.
+const SONIDOS: Ev[] = [...(FICHA.efectos ?? [])];
 /** los whoosh se turnan entre cuatro grabaciones: nunca suena el mismo en cada cambio de plano */
 const WHOOSH = ["whoosh", "whoosh2", "whoosh3", "whoosh4"];
 const variante = (tipo: string, i: number) =>
@@ -216,26 +225,27 @@ export const Video: React.FC<{ limpio?: boolean; revisar?: boolean }> = ({ limpi
   const ahora = camara(t);
   const v = ahora.pos.distanceTo(camara(t - 1 / FPS).pos) * FPS;
   const entrada = entradaEn(f, Math.round(ahora.plano.t * FPS), ahora.indice, edicion);
+  const letreros = React.useMemo(() => letrerosEn(CAPAS, edicion, f), [edicion, f]);
   const blur = Math.max(v > 60 ? 0 : clamp((v - 9) * 0.22, 0, 7), entrada?.tipo === "desenfoque" ? (1 - entrada.k) * 8 : 0);
   return (
     <EdicionContexto.Provider value={edicion}>
     <AbsoluteFill lang={LANG} style={{ background: "#111" }}>
-      <AbsoluteFill style={{ filter: `contrast(1.06) saturate(1.1)${blur > 0.2 ? ` blur(${blur.toFixed(1)}px)` : ""}` }}>
+      <AbsoluteFill style={{ filter: [ASPECTO.filtro === "none" ? "" : ASPECTO.filtro, blur > 0.2 ? `blur(${blur.toFixed(1)}px)` : ""].filter(Boolean).join(" ") || "none" }}>
         {/* El lienzo entra ya con su escena: <ThreeCanvas> dibuja una vez por fotograma, así que si la escena llega después
             (al cargar las fuentes) el primer cuadro de cada pestaña del render sale negro. */}
         {ok ? (
           <ThreeCanvas width={W} height={H} shadows gl={{ antialias: true, alpha: false, preserveDrawingBuffer: true }} camera={{ fov: 40, near: 0.25, far: 120, position: [0, 5, 10] }}>
-            <Escena t={t} revisar={revisar} subtitulos={!limpio} />
+            <Escena t={t} revisar={revisar} subtitulos={!limpio} letreros={letreros} />
           </ThreeCanvas>
         ) : null}
       </AbsoluteFill>
-      <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(10,6,2,0.55) 100%)" }} />
+      <AbsoluteFill style={{ background: ASPECTO.borde }} />
       <AbsoluteFill style={{ backgroundImage: `url(${staticFile("grano.png")})`, backgroundSize: "256px 256px", backgroundPosition: `${(f * 1.7) % 256}px ${(f * 1.1) % 256}px`, mixBlendMode: "soft-light", opacity: 0.07 }} />
       {limpio ? null : <Subtitulos t={t} />}
       {entrada?.tipo === "destello" || entrada?.tipo === "fundido" ? <Entrada tipo={entrada.tipo} k={entrada.k} /> : null}
       <Audio src={staticFile("voz.wav")} />
       {/* música propia y efectos reales CC0 (tools/sonidos.py): sin reclamaciones de Content ID */}
-      {FICHA.musica === false ? null : <Audio src={staticFile("stickman/sonidos/musica.wav")} volume={0.16} />}
+      {FICHA.musica === false ? null : <Audio src={staticFile("stickman/sonidos/musica.wav")} volume={(c) => VOLUMEN_MUSICA * gananciaMusica(c / FPS, DUR / FPS)} />}
       {EFECTOS.map((e, i) => (
         <Sequence key={i} from={e.desde} durationInFrames={60} layout="none">
           <Audio src={staticFile(`stickman/sonidos/${e.archivo}.wav`)} volume={e.volumen} />

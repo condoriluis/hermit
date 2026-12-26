@@ -1,5 +1,5 @@
 import React from "react";
-import { lienzo } from "../base";
+import { hash, lienzo } from "../base";
 import { Destellos, Lampara, Pared, Suelo, T, Caja } from "./utileria";
 import type { DestelloResuelto } from "./dormitorio";
 import { CAMA, MATT_TOP } from "./dormitorio";
@@ -15,8 +15,8 @@ import { CAMA, MATT_TOP } from "./dormitorio";
 /* texturas propias de la sala */
 const ruido2 = (c: CanvasRenderingContext2D, w: number, h: number, n: number, a: number) => {
   for (let i = 0; i < n; i++) {
-    c.fillStyle = `rgba(0,0,0,${a * Math.random()})`;
-    c.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+    c.fillStyle = `rgba(0,0,0,${a * hash(i * 7 + 1)})`;
+    c.fillRect(hash(i * 7 + 2) * w, hash(i * 7 + 3) * h, 2, 2);
   }
 };
 const tx = {
@@ -35,7 +35,7 @@ const tx = {
   /** el poster del caza: papel envejecido, silueta de avión y rombo de la RAF */
   caza: lienzo(256, 340, (c) => {
     c.fillStyle = "#d8cdb2"; c.fillRect(0, 0, 256, 340);
-    for (let i = 0; i < 400; i++) { c.fillStyle = `rgba(120,100,60,${0.05 * (i % 6) / 6})`; c.fillRect(Math.random() * 256, Math.random() * 340, 2, 2); }
+    for (let i = 0; i < 400; i++) { c.fillStyle = `rgba(120,100,60,${0.05 * (i % 6) / 6})`; c.fillRect(hash(i * 7 + 4) * 256, hash(i * 7 + 5) * 340, 2, 2); }
     c.fillStyle = "#8a2f2f"; c.fillRect(0, 0, 256, 46);
     c.fillStyle = "#d8cdb2"; c.font = "bold 30px sans-serif"; c.textAlign = "center";
     c.fillText("FLY BY NIGHT", 128, 34);

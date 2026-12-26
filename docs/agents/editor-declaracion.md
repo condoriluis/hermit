@@ -157,8 +157,10 @@ datos-animados declara editables todos sus textos y, por cada gráfica, una `tar
 filas y sus eventos (`da-rotulos`, cada uno en su `<span data-k>`): la gráfica los lee de ahí (`rotulosDe` de su
 `edicion.ts`), así que un nombre cambiado sigue pegado a su barra mientras se mueve. Las cifras no se editan: salen de los
 datos. La prueba es `server/datos-animados-capas.test.ts`.
-Los demás estilos no declaran capas: video-stickman declara escenas, audio y `subtitulos[]`; video-clips y frutinovela
-no tienen declaración (F6).
+Los demás estilos no declaran capas: video-clips y frutinovela no tienen declaración (F6).
+video-stickman declara, además de escenas, audio y `subtitulos[]`, una `tarjeta` que no se ve por cada lugar con letreros
+(`rotulos-<lugar>`, cada renglón en su `<span data-rotulo="<lugar>.<letrero>">`): el mundo 3D los pinta con lo que cambie el
+Editor (`letrerosEn` de su `letreros.ts`). Su música lleva `ganancia`. La prueba es `server/stickman-unicos.test.ts`.
 
 ### Escribirla: `declaracion.py`
 
@@ -449,7 +451,7 @@ Esto es para el **monitor en vivo**, no para la declaración del Editor: son dos
 | reel-collage      | B               | Sí (`escribir.mjs` + `declarar.py`, que llama `final.py`)           | Sí (propio)                 | Sí                |
 | datos-animados    | B               | Sí (`declaracion.escribir` + `hacer.py`)                            | Sí (`remate.py`)            | Sí                |
 | video-propio      | B               | Sí (`hacer.py`)                                                     | Sí (`terminar.py`)          | Sí                |
-| video-stickman    | B               | Sí (`escribir.mjs` + `declarar.py`)                                 | No (usa `npm run render`)   | Sí                |
+| video-stickman    | B               | Sí (`escribir.mjs` + `declarar.py`)                                 | Sí (propio)                 | Sí                |
 | video-clips       | clips           | No aplica (sin plantilla; sus filas: `editor/<clip>/recortes.json`) | No aplica (solo `hacer.py`) | No aplica         |
 | frutinovela       | clips           | No aplica (el Editor lee su `recortes.json`)                        | No aplica                   | No aplica         |
 

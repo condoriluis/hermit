@@ -1,0 +1,120 @@
+import React from "react";
+import * as THREE from "three";
+import { V3, hash, pop } from "../base";
+import type { ObjetoFicha } from "../ficha";
+import { Saco } from "./antiguedades";
+import { Bola, C2, Cil, TINTA, linea, pinta, rect, una } from "./piezas";
+import { Caja } from "./utileria";
+
+/**
+ * Catálogo · COSAS sueltas: lo que la historia nombra y alguien lleva o deja en un sitio (`objetos` de la ficha). Van algo
+ * más grandes que de verdad, como la cabeza de los personajes, para que se lean en un teléfono. Cada una se apoya en
+ * y = 0: `pos` es donde descansa (el tablero de una mesa está a 0,8; `LUGARES.md` da los demás). La cámara las mira por su `id`.
+ */
+const renglones = (c: C2, x: number, y: number, w: number, n: number, paso: number) => {
+  for (let i = 0; i < n; i++) linea(c, [[x, y + i * paso], [x + w * (i === n - 1 ? 0.55 : 0.92 + 0.08 * hash(i)), y + i * paso]], "#7a7264", 6);
+};
+const tx = una(() => ({
+  lata: pinta(512, 160, (c) => { rect(c, 0, 0, 512, 160, "#b8412f", 0); for (let x = 32; x < 512; x += 64) { c.fillStyle = "#f0d9a4"; c.beginPath(); c.arc(x, 80, 21, 0, 7); c.fill(); c.strokeStyle = TINTA; c.lineWidth = 4; c.stroke(); for (let i = 0; i < 4; i++) { c.fillStyle = "#6b3a22"; c.beginPath(); c.arc(x - 9 + (i % 2) * 17, 72 + (i > 1 ? 15 : 0), 4, 0, 7); c.fill(); } } rect(c, -5, 0, 522, 16, "#f0d9a4", 4); rect(c, -5, 144, 522, 16, "#f0d9a4", 4); }),
+  papel: pinta(256, 340, (c) => { rect(c, 0, 0, 256, 340, "#f6efdc", 6); rect(c, 34, 34, 120, 16, "#3a332a", 0); renglones(c, 34, 84, 188, 8, 27); }),
+  sobre: pinta(340, 230, (c) => { rect(c, 0, 0, 340, 230, "#ead9b4", 6); linea(c, [[4, 6], [170, 128], [336, 6]], TINTA, 6); c.fillStyle = "#b8362c"; c.beginPath(); c.arc(170, 126, 24, 0, 7); c.fill(); c.strokeStyle = TINTA; c.lineWidth = 5; c.stroke(); }),
+}));
+
+const ORO = 0xe3b23c;
+const Hoja: React.FC<{ map: THREE.Texture; w: number; h: number }> = ({ map, w, h }) => (
+  <mesh position={[0, h / 2, 0]} rotation={[-0.16, 0, 0]} castShadow><boxGeometry args={[w, h, 0.012]} /><meshStandardMaterial map={map} roughness={0.9} /></mesh>
+);
+const PIEZAS = {
+  /** una lata de galletas, cerrada */
+  lata: { tam: 0.9, alto: 0.3, dibuja: () => (
+    <group>
+      <mesh position={[0, 0.14, 0]} castShadow receiveShadow><cylinderGeometry args={[0.27, 0.27, 0.28, 36]} /><meshStandardMaterial map={tx().lata} roughness={0.5} /></mesh>
+      <Cil p={[0, 0.3, 0]} r={0.285} h={0.05} color={0xe8cf98} lados={36} />
+    </group>) },
+  /** la misma lata, destapada y llena de monedas, con la tapa apoyada al lado */
+  lataMonedas: { tam: 1.15, alto: 0.34, dibuja: () => (
+    <group>
+      <mesh position={[0, 0.14, 0]} castShadow receiveShadow><cylinderGeometry args={[0.27, 0.27, 0.28, 36]} /><meshStandardMaterial map={tx().lata} roughness={0.5} /></mesh>
+      {Array.from({ length: 26 }, (_, i) => { const a = i * 2.4, r = 0.045 * Math.sqrt(i); return <Cil key={i} p={[Math.cos(a) * r, 0.32 - r * 0.22 + 0.012 * hash(i), Math.sin(a) * r]} r={0.062} h={0.02} color={i % 3 ? ORO : 0xf2cd62} metal={0.35} rough={0.4} rot={[hash(i) * 0.7 - 0.35, 0, hash(i + 9) * 0.7 - 0.35]} />; })}
+      <Cil p={[0.43, 0.27, 0.02]} r={0.285} h={0.05} color={0xe8cf98} lados={36} rot={[0, 0, 1.15]} />
+      {[[-0.4, 0.2], [-0.33, 0.31], [0.16, 0.38]].map(([x, z], i) => <Cil key={`m${i}`} p={[x, 0.013, z]} r={0.062} h={0.022} color={ORO} metal={0.35} rough={0.4} />)}
+    </group>) },
+  /** doce monedas en montones */
+  monedas: { tam: 0.62, alto: 0.12, dibuja: () => (
+    <group>{Array.from({ length: 12 }, (_, i) => { const m = i % 4; return <Cil key={i} p={[-0.24 + m * 0.16 + 0.008 * hash(i), 0.013 + Math.floor(i / 4) * 0.026, (m % 2) * 0.06 + 0.008 * hash(i + 5)]} r={0.068} h={0.024} color={i % 3 ? ORO : 0xf2cd62} metal={0.35} rough={0.4} />; })}</group>) },
+  /** un saco de tela atado */
+  saco: { tam: 1.1, alto: 0.62, dibuja: () => <Saco p={[0, 0, 0]} /> },
+  /** una pila de panes en su bandeja */
+  panes: { tam: 1.2, alto: 0.42, dibuja: () => (
+    <group>
+      <Caja p={[0, 0.025, 0]} s={[0.95, 0.05, 0.62]} color={0x8a5a34} decor />
+      {[[-0.3, 0], [0, 1], [0.3, 2]].flatMap(([x, k]) => [-0.15, 0.15].map((z) => [x, 0.14, z, k])).concat([[-0.15, 0.29, 0, 3], [0.15, 0.29, 0.02, 4]]).map(([x, y, z, k], i) => (
+        <group key={i} position={[x, y, z]} rotation={[0, hash(k + i) * 0.6 - 0.3, 0]}>
+          <Bola p={[0, 0, 0]} r={0.16} s={[1.05, 0.62, 0.86]} color={i % 2 ? 0xd9964a : 0xcf8740} />
+          {[-0.06, 0.03].map((d) => <Caja key={d} p={[d, 0.093, 0]} s={[0.022, 0.016, 0.16]} color={0xf3d49a} decor rot={0.5} />)}
+        </group>
+      ))}
+    </group>) },
+  /** una olla con su sopa */
+  olla: { tam: 0.95, alto: 0.36, dibuja: () => (
+    <group>
+      <Cil p={[0, 0.17, 0]} r={0.27} h={0.34} color={0x4f6f8a} metal={0.2} rough={0.45} lados={32} />
+      <Cil p={[0, 0.335, 0]} r={0.285} h={0.03} color={0x6f93ad} metal={0.2} lados={32} />
+      <Cil p={[0, 0.347, 0]} r={0.245} h={0.014} color={0xe07a35} lados={32} />
+      {[[0.08, 0.06, 0x6d9a45], [-0.1, 0.03, 0xf1c04f], [0.02, -0.11, 0xc9452f], [-0.05, 0.13, 0x6d9a45]].map(([x, z, k], i) => <Bola key={i} p={[x, 0.357, z]} r={0.035} s={[1, 0.5, 1]} color={k} />)}
+      {[-1, 1].map((s) => <Caja key={s} p={[s * 0.32, 0.25, 0]} s={[0.12, 0.045, 0.14]} color={0x2c3c4a} decor />)}
+    </group>) },
+  /** una bolsa de papel con la compra asomando */
+  bolsa: { tam: 1, alto: 0.62, dibuja: () => (
+    <group>
+      <Caja p={[0, 0.24, 0]} s={[0.42, 0.48, 0.28]} color={0xc9a06a} decor />
+      <Cil p={[-0.1, 0.55, 0]} r={0.045} h={0.34} color={0xe0b069} rot={[0.1, 0, 0.2]} lados={10} />
+      <Bola p={[0.09, 0.52, 0.02]} r={0.09} color={0xf0d24a} /><Bola p={[-0.02, 0.5, 0.07]} r={0.075} color={0xb06a8a} />
+      {[0, 1, 2].map((i) => <Cil key={i} p={[0.14 + i * 0.02, 0.6, -0.07 + i * 0.03]} r={0.012} h={0.26} color={0x5f9148} rot={[0, 0, -0.25 - i * 0.12]} lados={6} />)}
+    </group>) },
+  /** una hoja escrita, de pie o en la mano */
+  papel: { tam: 0.7, alto: 0.46, dibuja: () => <Hoja map={tx().papel} w={0.35} h={0.46} /> },
+  /** un sobre cerrado con lacre */
+  carta: { tam: 0.62, alto: 0.3, dibuja: () => <Hoja map={tx().sobre} w={0.44} h={0.3} /> },
+  /** una llave grande, tumbada */
+  llave: { tam: 0.6, alto: 0.06, dibuja: () => (
+    <group position={[0, 0.03, 0]}>
+      <mesh rotation={[Math.PI / 2, 0, 0]} position={[-0.17, 0, 0]} castShadow><torusGeometry args={[0.08, 0.024, 10, 24]} /><meshStandardMaterial color={ORO} metalness={0.4} roughness={0.4} /></mesh>
+      <Cil p={[0.06, 0, 0]} r={0.022} h={0.32} color={ORO} metal={0.4} rough={0.4} rot={[0, 0, Math.PI / 2]} lados={10} />
+      {[0.13, 0.2].map((x) => <Caja key={x} p={[x, 0, 0.05]} s={[0.035, 0.03, 0.09]} color={ORO} metal={0.4} decor />)}
+    </group>) },
+  /** un libro cerrado */
+  libro: { tam: 0.75, alto: 0.12, dibuja: () => (
+    <group><Caja p={[0, 0.055, 0]} s={[0.36, 0.08, 0.48]} color={0xf3e9d2} decor /><Caja p={[0, 0.103, 0]} s={[0.4, 0.022, 0.52]} color={0x2f5f7c} decor /><Caja p={[0, 0.011, 0]} s={[0.4, 0.022, 0.52]} color={0x2f5f7c} decor /><Caja p={[-0.193, 0.057, 0]} s={[0.026, 0.09, 0.516]} color={0x274f68} decor /></group>) },
+  /** una taza con algo caliente */
+  taza: { tam: 0.5, alto: 0.2, dibuja: () => (
+    <group><Cil p={[0, 0.1, 0]} r={0.085} r2={0.105} h={0.2} color={0xe9e2d2} lados={24} /><Cil p={[0, 0.198, 0]} r={0.09} h={0.012} color={0x5a3420} lados={24} /><mesh position={[0.12, 0.1, 0]} castShadow><torusGeometry args={[0.05, 0.016, 8, 18]} /><meshStandardMaterial color={0xe9e2d2} roughness={0.6} /></mesh></group>) },
+} satisfies Record<string, { tam: number; alto: number; dibuja: () => React.ReactElement }>;
+export type NombreCosa = keyof typeof PIEZAS;
+
+/** a qué altura y a qué distancia del pecho se lleva algo en las manos, y dónde agarran */
+const LLEVA = { y: 0.86, z: 0.44 };
+export const manosDe = (o: ObjetoFicha): { manoI: V3; manoD: V3 } => {
+  const e = o.escala ?? 1, y = LLEVA.y + Math.min(0.16, PIEZAS[o.cosa].alto * e * 0.45);
+  return { manoI: [-0.25 * Math.min(1, e), y, LLEVA.z], manoD: [0.25 * Math.min(1, e), y, LLEVA.z] };
+};
+export const seVe = (o: ObjetoFicha, t: number) => t >= (o.desde ?? -1) && t < (o.hasta ?? Infinity);
+
+/** dónde está en el instante t: en las manos de quien lo lleva o en su sitio */
+export const sitioDe = (o: ObjetoFicha, quien?: { pos: V3; giro: number }): { p: V3; giro: number } => {
+  if (!quien) return { p: o.pos ?? [0, 0, 0], giro: o.giro ?? 0 };
+  const s = Math.sin(quien.giro), c = Math.cos(quien.giro);
+  return { p: [quien.pos[0] + s * LLEVA.z, quien.pos[1] + LLEVA.y, quien.pos[2] + c * LLEVA.z], giro: quien.giro + (o.giro ?? 0) };
+};
+export const miraDe = (o: ObjetoFicha, sitio: { p: V3; giro: number }) => {
+  const e = o.escala ?? 1, x = PIEZAS[o.cosa];
+  return { p: [sitio.p[0], sitio.p[1] + (x.alto * e) / 2, sitio.p[2]] as V3, tam: x.tam * e, mira: sitio.giro };
+};
+
+export const Cosa: React.FC<{ o: ObjetoFicha; t: number; sitio: { p: V3; giro: number } }> = ({ o, t, sitio }) => {
+  if (!PIEZAS[o.cosa]) throw new Error(`src/ficha.ts: no hay ningún objeto «${o.cosa}». Los que hay: ${Object.keys(PIEZAS).join(", ")}`);
+  if (!seVe(o, t)) return null;
+  // lo que aparece a la vista crece con un rebote; lo que ya estaba, está
+  const k = (o.escala ?? 1) * (o.desde === undefined || o.lleva ? 1 : Math.max(0.001, pop(t, o.desde, 0.4)));
+  return <group position={sitio.p} rotation={[0, sitio.giro, 0]} scale={k} userData={{ vfx: true }}>{PIEZAS[o.cosa].dibuja()}</group>;
+};
