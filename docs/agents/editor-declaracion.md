@@ -143,7 +143,8 @@ ayudante los escribe en singular.
 | `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`)                                                                                                                                                     |
 
 video-top, con `puestos`, declara un `puesto` por nombre y valor de su tarjeta, una `tarjeta` por bloque de letras o celda del tablero,
-un `texto` por rótulo suelto y un `progreso` por marcador; la foto de un `detalle` no se cambia: su lupa apunta a un sitio de ella.
+un `texto` por rótulo suelto y un `progreso` por marcador suelto (con un puesto, va en la `tarjeta` de su nombre); el fondo de una gráfica es el
+mismo hueco que la foto de su puesto, y se cambian a la vez; la foto de un `detalle` no se cambia: su lupa apunta a un sitio de ella.
 historia-real declara además un `texto` por nombre de lugar en sus mapas y por rótulo suelto de una foto.
 publicidad, en un anuncio con `planos`, declara el producto y las pantallas como `material` con su `hueco` (la sombra, el
 reflejo y la luz son copias de esa foto y cambian con ella; lo que le cae dentro es otro), la niebla o el vapor como

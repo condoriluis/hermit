@@ -21,6 +21,7 @@ import contar  # noqa: E402
 import nuevo  # noqa: E402
 import poner  # noqa: E402
 import puestos  # noqa: E402
+from aire import respirar  # noqa: E402
 from momentos import tiempos_de_escenas  # noqa: E402
 from ranking import FORMATOS, con_la_voz, fotos_de, revisar  # noqa: E402
 from subtitulos import grupos_de_lineas, palabras_tiempo  # noqa: E402
@@ -34,6 +35,7 @@ def armar(proyecto: Path, formato: str, aspecto: dict | None = None) -> list[flo
     datos = leido["datos"]
     datos["aspecto"] = aspecto or datos["aspecto"]
     segmentos = json.loads((proyecto / "revision" / "transcripcion.json").read_text(encoding="utf-8"))
+    segmentos, _ = respirar(datos["momentos"], segmentos)
     total = segmentos[-1]["end"] + puestos.COLA
     momentos = tiempos_de_escenas(datos["momentos"], segmentos, total, de="top.json")
     for aviso in [*leido["avisos"], *sum(con_la_voz(leido, momentos, total), [])]:

@@ -39,7 +39,7 @@ class _Grande:
 
 
 # Las que salen en un `detalle`.
-CON_LUPA = {"dos-bahias": 2.6, "molle": 2.6}
+CON_LUPA = {"dos-bahias": 2.6, "molle": 2.7}
 
 
 def _cielo(arriba, abajo, hasta=H, k=1.0):
@@ -220,6 +220,22 @@ def dibujar(nombre: str):
         im, d = _cielo((236, 178, 122), (248, 226, 186), 900)
         _cerros(d, r, 900, (178, 112, 76), 520)
         _puente(d, "tren", 520, (70, 62, 66))
+    elif nombre == "camino":
+        # El camino viejo: baja en vueltas al fondo del cañón, con una mula en una de ellas.
+        im, d = _cielo((214, 176, 138), (244, 224, 190), 700)
+        _cerros(d, r, 640, (196, 142, 104), 420)
+        d.polygon([(0, 430), (500, 520), (900, 700), (1600, 600), (1600, 1200), (0, 1200)], fill=(158, 104, 72))
+        vueltas = [(80, 470), (1180, 640), (300, 770), (1330, 890), (220, 1030), (1500, 1190)]
+        for a, b in zip(vueltas, vueltas[1:]):
+            d.line([a, b], fill=(112, 70, 48), width=46)
+            d.line([(a[0], a[1] - 9), (b[0], b[1] - 9)], fill=(232, 200, 156), width=28)
+        for x, y in vueltas[1:-1]:
+            d.ellipse([x - 26, y - 32, x + 26, y + 16], fill=(232, 200, 156))
+        d.ellipse([690, 756, 800, 806], fill=(66, 46, 36))
+        for x in (704, 724, 766, 786):
+            d.line([(x, 790), (x, 836)], fill=(66, 46, 36), width=9)
+        d.polygon([(786, 772), (824, 728), (846, 744), (806, 794)], fill=(66, 46, 36))
+        historia._persona(d, 890, 852, 116)
     elif nombre in ("condor", "balsa"):
         im, d = _cielo((92, 158, 208), (230, 238, 236), 860)
         _cerros(d, r, 800, (96, 126, 118), 380)

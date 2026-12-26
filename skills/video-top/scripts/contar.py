@@ -22,6 +22,7 @@ import cambiados  # noqa: E402
 import candado  # noqa: E402
 import monetizar  # noqa: E402
 import puestos  # noqa: E402
+from aire import con_aire, respirar  # noqa: E402
 from bancos import Falla, fuentes_md, traer_items  # noqa: E402
 from capitulos import escribir, rango  # noqa: E402
 from disco import guardar_json  # noqa: E402
@@ -114,7 +115,7 @@ def limpiar(proyecto: Path) -> None:
     compartido: no se cruza."""
     for d in ("out/tmp", "out/partes"):
         shutil.rmtree(proyecto / d, ignore_errors=True)
-    for f in [*(proyecto / "out").glob("_*"), proyecto / "revision" / "mezcla.wav"]:
+    for f in [*(proyecto / "out").glob("_*"), proyecto / "revision" / "mezcla.wav", proyecto / "revision" / "voz-con-aire.wav"]:
         f.unlink(missing_ok=True)
     for carpeta in ("fuentes", "public", "revision"):
         for f in (proyecto / carpeta).rglob("*.huella"):
@@ -156,6 +157,8 @@ def contar(proyecto: Path, formato: str | None = None, nombre: str | None = None
 
     reloj.paso("transcripción…")
     segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"))
+    segmentos, cortes = respirar(datos["momentos"], segmentos)
+    voz, total = con_aire(voz, cortes, proyecto / "revision" / "voz-con-aire.wav"), total + sum(c for _, c in cortes)
     # La última imagen se queda un rato tras la última palabra, con la música que se apaga.
     total = max(total, segmentos[-1]["end"] + puestos.COLA) if segmentos else total
 
