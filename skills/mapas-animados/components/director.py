@@ -245,15 +245,19 @@ class _Director:
                     self.fallos.append(f"aviso: momento {self.momento(r) + 1}: «{r['texto']}» queda fuera de lo que se lee y sale sin nombre")
                 continue
             r["f0"], r["f1"] = max(r["f0"], a), min(r["f1"], b)
-        faltan = R.coloca(self.rotulos, donde, self.m.libre, self.fijas, pasan, rayas)
+        faltan = R.coloca(self.rotulos, donde, self.m.libre, self.fijas, pasan, rayas, R.TOPE * min(self.ancho, self.alto))
         # A uno que no cabe todo el rato le basta con la mitad en que sí.
         for r in [r for r in faltan if r.get("pasa")]:
             if (n := (r["f1"] - r["f0"]) // 2) >= 20:
                 r["f0"] += n
         if any(r.get("pasa") for r in faltan):
-            faltan = R.coloca(self.rotulos, donde, self.m.libre, self.fijas, pasan, rayas)
+            faltan = R.coloca(self.rotulos, donde, self.m.libre, self.fijas, pasan, rayas, R.TOPE * min(self.ancho, self.alto))
         for r in faltan:
-            if not r.get("opcional") and not r.get("pasa"):
+            if r.get("opcional") or r.get("pasa"):
+                continue
+            if r["clase"] == "lugar":
+                self.fallos.append(f"aviso: momento {self.momento(r) + 1}{', en vertical' if self.v else ''}: «{r['texto']}» no cabe cerca de su lugar, y no sale ni su punto: pon menos lugares, o acerca el mapa con `vista`")
+            else:
                 self.fallos.append(f"momento {self.momento(r) + 1}: el nombre «{r['texto']}» no cabe en el mapa sin tapar otra cosa: quita un lugar o acorta nombres")
         for r in self.rotulos:
             if "dx" not in r:
@@ -265,8 +269,9 @@ class _Director:
             # Lejos de su lugar, una línea los une.
             cx, cy = min(max(0, r["dx"]), r["dx"] + r["w"]), min(max(0, r["dy"]), r["dy"] + r["h"])
             largo = math.hypot(cx, cy)
+            une = R.hilo(r, r["dx"], r["dy"])
             hilo = (f'<i class="ma-hilo" style="width:{largo - r["radio"] - 6:.0f}px;transform:rotate({math.degrees(math.atan2(cy, cx)):.1f}deg) translateX({r["radio"] + 2}px)"></i>'
-                    if largo > r["radio"] + 30 and not r["centrado"] else "")
+                    if une else "")
             # Lo del primer cuadro del video ya está puesto.
             entra = ("aparece" if r.get("puesto") else "sube") + " 0 10" if r["f0"] else ""
             color = f";color:var(--n{r['color']})" if "color" in r else ""
@@ -1053,7 +1058,8 @@ class _Director:
                 for i, (l, p) in enumerate(zip(g["lugares"], ps)):
                     f0, dicho = n0 + i * paso, self.oye_lugar(l["id"], n0, b)
                     f0 = min(f0, max(n0, dicho - 4)) if dicho else f0
-                    self.pin(f0, b, l["id"], xy=p, puesto=not k, dicho=dicho if dicho and dicho > f0 + 20 else None)
+                    self.pin(f0, b, l["id"], xy=p, puesto=not k, dicho=dicho if dicho and dicho > f0 + 20 else None,
+                             importa=3 - 2 * i / len(ps) + (3 if dicho else 0))  # el que la voz nombra, y luego los primeros de la lista
                     if i % 3 == 0:
                         self.golpes.append((f0 / FPS, "tick_1", 0.07))
                 meta = {"meta": C.quieta(self.encuadra([*ps, *self.extra], caja), a, b)}

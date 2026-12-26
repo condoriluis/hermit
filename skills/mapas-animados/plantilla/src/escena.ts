@@ -33,6 +33,9 @@ const AGUA: Record<Suelos, (x: number, y: number) => number> = {
   recuento: (_, y) => y - 33,
 };
 
+/** Lo que ocupa más que una persona: monturas y tropas enteras. */
+const TROPA = (n: string) => /legion$|hueste|caravana|elefante|camello|caballo|jinete/.test(n);
+
 /** Dónde se pone cada pieza: su papel en la escena. */
 const PAPEL: Record<string, string> = {
   nao: "flota", galera: "flota", tempano: "flota", balangay: "orilla", bote: "orilla", palmera: "marco", arbol: "bosque", pino: "bosque", clavero: "bosque", choza: "pueblo", casa: "pueblo", templo: "pueblo", tienda: "pueblo", guerrero: "uno", germano: "uno", arquero: "uno", legionario: "uno", marinero: "uno", estandarte: "uno",
@@ -90,16 +93,22 @@ export function reparte(e: Escena, v: boolean): (Puesta & { nombre: string; pape
         a = -0.35 + r(4) * 0.7;
       } else if (papel === "uno" || papel === "otro") {
         const lado = papel === "uno" ? -1 : 1;
-        const tropa = /legion$|hueste|caravana|elefante|camello|caballo/.test(nombre) && nombre !== "legionario";
+        const tropa = TROPA(nombre);
         const hondo = tropa ? 3 : Math.max(3, Math.ceil(Math.sqrt(n / (v ? 1.4 : 0.8))));
         const [fila, col] = [i % hondo, Math.floor(i / hondo)];
         x = lado * ((v ? 1.05 : 2.1) + col * (tropa ? 2.7 : 0.72) + (r(1) - 0.5) * 0.34 + (fila % 2) * 0.3);
         y = (e.suelo === "campo" ? 11.8 : 10) + fila * (tropa ? 3.1 : 1.02) + (r(2) - 0.5) * 0.4;
         // En vertical, lo grande va detrás de los suyos: delante taparía a todos.
         if (tropa && v) [x, y] = [lado * (2.2 + col * 2.5 + (fila % 2) * 1.6), 16.5 + fila * 2.6];
+        // Sin nadie enfrente, las monturas van a ese lado, que está libre, y no detrás de las casas.
+        const sola = tropa && papel === "uno" && !total.otro && e.piezas.some(([q]) => papelDe(q) === "uno" && !TROPA(q));
+        if (sola) {
+          const j = (usados.sola = (usados.sola ?? -1) + 1);
+          [x, y] = [(v ? 1.5 : 2.4) + (j % 2) * (v ? 0.9 : 1.6), 10.9 + j * 1.9];
+        }
         // A la orilla, los de la barca vienen del agua.
         if (e.suelo === "playa" && papel === "otro") y += 4.6 + x * 0.42;
-        a = lado < 0 ? (e.suelo === "playa" ? 0.65 : 0.12) : e.suelo === "playa" ? Math.PI + 0.65 : Math.PI - 0.12;
+        a = sola ? Math.PI - 0.12 : lado < 0 ? (e.suelo === "playa" ? 0.65 : 0.12) : e.suelo === "playa" ? Math.PI + 0.65 : Math.PI - 0.12;
         s = 1 + r(3) * 0.1;
       } else if (papel === "centro") {
         [x, y, a] = e.suelo === "playa" ? [0.85, 13.2, Math.PI + 0.5] : [0.4 + i * 1.2, 9.4, Math.PI - 0.4];
@@ -147,6 +156,121 @@ export function reparte(e: Escena, v: boolean): (Puesta & { nombre: string; pape
   return fuera;
 }
 
+/** El ojo de una escena en un cuadro: baja del mapa, y luego avanza despacio. */
+export function mirada(e: Escena, f: number, w: number, h: number): Mirada & { ojo: V3; horizonte: number; foco: number } {
+  return desde(e, f, w, h, puesta(e, w, h).lejos);
+}
+
+function desde(e: Escena, f: number, w: number, h: number, lejos: number) {
+  const v = h > w;
+  const d = f - e.f0;
+  const baja = e.f0 ? 1 - llega(d / 40) : 0;
+  const anda = d / Math.max(1, e.f1 - e.f0);
+  const cuenta = e.suelo === "recuento";
+  const alto = cuenta ? (v ? 8.2 : 6.4) : e.suelo === "estrecho" ? 3.9 : e.suelo === "frontera" ? 1.9 : 3.1;
+  const horizonte = h * (cuenta ? (v ? 0.25 : 0.15) : v ? 0.4 : 0.4) - baja * h * 0.14;
+  // El muro, más de cerca: es quien lo cuida lo que se mira.
+  const foco = w * (v ? 1.5 : 0.7) * (e.suelo === "frontera" ? 1.32 : 1) * lejos;
+  // De lado, según lo que cabe a lo ancho: en vertical, el mismo paso sacaría a la gente del cuadro.
+  const paso = (cuenta ? 0.7 : 1.5) * Math.min(1, (0.7 * w) / (foco / lejos));
+  const ojo: V3 = [(anda - 0.5) * paso, anda * (cuenta ? 1.2 : 1.7) - baja * 5, alto + baja * 7];
+  return { ojo, horizonte, foco, ...deEscena(ojo, w, horizonte, foco) };
+}
+
+type Pieza = ReturnType<typeof reparte>[number];
+const MARGEN = 0.02; // lo que un grupo deja libre a cada lado, del ancho del cuadro
+
+/** De qué píxel a qué píxel va una pieza a lo ancho. */
+export function bordes(p: Puesta, m: Mirada): [number, number] {
+  const [cos, sen, s] = [Math.cos(p.a ?? 0), Math.sin(p.a ?? 0), p.s ?? 1];
+  let [a, b] = [Infinity, -Infinity];
+  for (const [x, y, z] of p.malla.v) {
+    const [px] = m.proyecta([p.x + (x * cos - y * sen) * s, p.y + (x * sen + y * cos) * s, (p.z ?? 0) + z * s]);
+    a = Math.min(a, px);
+    b = Math.max(b, px);
+  }
+  return [a, b];
+}
+
+/** Una pieza en el cuadro `f`: el barco se mece y los dos bandos avanzan uno hacia el otro. */
+function movida(e: Escena, p: Pieza, f: number): Pieza {
+  const d = f - e.f0;
+  const ola = Math.sin(f / 19 + p.i * 1.7);
+  if (p.papel === "flota" || p.papel === "orilla") return { ...p, x: p.x + (p.papel === "flota" ? Math.cos(p.a!) * d * 0.006 : 0), y: p.y + (p.papel === "flota" ? Math.sin(p.a!) * d * 0.012 : 0), z: p.z! + ola * 0.09, ladeo: ola * 0.045, cabeceo: Math.sin(f / 23 + p.i) * 0.03 };
+  if (p.papel === "uno" || p.papel === "otro") {
+    // Avanzan unos hacia otros, y se plantan.
+    const k = llega(d / 95) * (p.papel === "uno" ? 0.75 : 0.45);
+    return { ...p, x: p.x + Math.cos(p.a!) * (k - 0.75), y: p.y + Math.sin(p.a!) * (k - 0.75), z: p.z! + Math.abs(Math.sin(f / 5 + p.i * 2)) * 0.05 * (1 - tope(d / 95)), cabeceo: Math.sin(f / 13 + p.i) * 0.03 };
+  }
+  if (p.papel === "marco") return { ...p, ladeo: Math.sin(f / 31 + p.i) * 0.02 };
+  return p;
+}
+
+/** Los grupos de gente y animales, enteros dentro del cuadro de principio a fin. Primero la cámara se queda más atrás, que
+ *  no mezcla a los dos bandos; lo que aún se salga se aprieta y, si no basta, se corre hacia el centro. */
+function encaja(e: Escena, ps: Pieza[], w: number, h: number): { ps: Pieza[]; lejos: number } {
+  const cuadros = Array.from({ length: 9 }, (_, i) => Math.round(e.f0 + ((e.f1 - 1 - e.f0) * i) / 8));
+  const [x0, x1] = [w * MARGEN, w * (1 - MARGEN)];
+  const gente = ps.filter((p) => /^(uno|otro|centro)$/.test(p.papel));
+  let lejos = 1;
+  for (const f of cuadros) {
+    const m = desde(e, f, w, h, 1);
+    for (const p of gente) {
+      const [a, b] = bordes(movida(e, p, f), m);
+      lejos = Math.min(lejos, (w / 2 - x0) / Math.max(1, w / 2 - a, b - w / 2));
+    }
+  }
+  lejos = Math.max(0.6, lejos);
+  const miradas = cuadros.map((f) => desde(e, f, w, h, lejos));
+  // Lo que enmarca, casas incluidas, se abre lo mismo, que se quede en las orillas y no en medio.
+  const fuera = ps.map((p) => ({ ...p, x: /^(borde|marco|pueblo)$/.test(p.papel) ? p.x / lejos : p.x }));
+  for (const papel of ["uno", "otro", "centro"]) {
+    const suyas = fuera.filter((p) => p.papel === papel);
+    if (!suyas.length) continue;
+    let apretado = 1;
+    for (let n = 0; n < 12; n++) {
+      // Cuánto hay que mover a cada lado, en unidades de la escena.
+      let [izq, der] = [0, 0];
+      for (const [i, f] of cuadros.entries())
+        for (const p of suyas) {
+          const q = movida(e, p, f);
+          const [a, b] = bordes(q, miradas[i]);
+          const u = miradas[i].mide([q.x, q.y, 0]);
+          izq = Math.max(izq, (x0 - a) / u);
+          der = Math.max(der, (b - x1) / u);
+        }
+      if (izq < 0.004 && der < 0.004) break;
+      const xs = suyas.map((p) => p.x);
+      const [a, b] = [Math.min(...xs), Math.max(...xs)];
+      const falta = Math.max(izq, der) + 0.01;
+      // Primero se aprieta contra su lado de dentro, que no se echa encima del otro bando.
+      const k = izq > 0.004 && der > 0.004 ? 0.9 : Math.max(0.72 / apretado, 1 - falta / Math.max(0.01, b - a));
+      if (b - a > 0.3 && k < 0.999) {
+        const dentro = izq > 0.004 && der > 0.004 ? (a + b) / 2 : izq > der ? b : a;
+        for (const p of suyas) p.x = dentro + (p.x - dentro) * k;
+        apretado *= k;
+      } else for (const p of suyas) p.x += izq > der ? falta : -falta;
+    }
+  }
+  return { ps: fuera, lejos };
+}
+
+const puestas = new WeakMap<Escena, Map<boolean, ReturnType<typeof encaja>>>();
+
+/** Una escena armada para un formato, una sola vez. */
+function puesta(e: Escena, w: number, h: number): ReturnType<typeof encaja> {
+  let suyas = puestas.get(e);
+  if (!suyas) puestas.set(e, (suyas = new Map()));
+  let una = suyas.get(h > w);
+  if (!una) suyas.set(h > w, (una = encaja(e, reparte(e, h > w), w, h)));
+  return una;
+}
+
+/** Lo que hay en una escena en un cuadro. */
+export function quienes(e: Escena, f: number, w: number, h: number): Pieza[] {
+  return puesta(e, w, h).ps.map((p) => movida(e, p, f));
+}
+
 /** De dónde salió uno, hacia qué lado y cuánto lleva andado (0 a 1). */
 type Pasos = { x: number; y: number; lado: number; ido: number };
 
@@ -155,7 +279,6 @@ export class Escenario {
   private c: (typeof COLORES)["atlas"];
   private t: Taller;
   private suelo: CanvasRenderingContext2D | null = null;
-  private puestas = new Map<Escena, ReturnType<typeof reparte>>();
 
   constructor(
     private aspecto: Aspecto,
@@ -165,21 +288,6 @@ export class Escenario {
   ) {
     this.c = this.base = COLORES[aspecto];
     this.t = TALLERES[aspecto];
-  }
-
-  /** El ojo de una escena en un cuadro: baja del mapa, y luego avanza despacio. */
-  private ojo(e: Escena, f: number): { ojo: V3; horizonte: number; foco: number; m: Mirada } {
-    const v = this.h > this.w;
-    const d = f - e.f0;
-    const baja = e.f0 ? 1 - llega(d / 40) : 0;
-    const anda = d / Math.max(1, e.f1 - e.f0);
-    const cuenta = e.suelo === "recuento";
-    const alto = cuenta ? (v ? 8.2 : 6.4) : e.suelo === "estrecho" ? 3.9 : e.suelo === "frontera" ? 1.9 : 3.1;
-    const ojo: V3 = [(anda - 0.5) * (cuenta ? 0.7 : 1.5), anda * (cuenta ? 1.2 : 1.7) - baja * 5, alto + baja * 7];
-    const horizonte = this.h * (cuenta ? (v ? 0.25 : 0.15) : v ? 0.4 : 0.4) - baja * this.h * 0.14;
-    // El muro, más de cerca: es quien lo cuida lo que se mira.
-    const foco = this.w * (v ? 1.5 : 0.7) * (e.suelo === "frontera" ? 1.32 : 1);
-    return { ojo, horizonte, foco, m: deEscena(ojo, this.w, horizonte, foco) };
   }
 
   /** Dónde está el sol, o la luna, y su radio. */
@@ -448,24 +556,11 @@ export class Escenario {
   /** La escena en el cuadro `f`. */
   pinta(x: Ctx, e: Escena, f: number) {
     this.c = this.aspecto === "noche" && e.hora && e.hora !== "noche" ? { ...this.base, ...HORAS[e.hora] } : this.base;
-    const { ojo, horizonte: hor, foco, m } = this.ojo(e, f);
-    const v = this.h > this.w;
+    const m = mirada(e, f, this.w, this.h);
+    const { ojo, horizonte: hor, foco } = m;
     this.cielo(x, e, f, hor);
     this.piso(x, e, f, ojo, hor, foco);
-    let ps = this.puestas.get(e);
-    if (!ps) this.puestas.set(e, (ps = reparte(e, v)));
-    const d = f - e.f0;
-    const van: (Puesta & { nombre?: string; pasos?: Pasos })[] = ps.map((p) => {
-      const ola = Math.sin(f / 19 + p.i * 1.7);
-      if (p.papel === "flota" || p.papel === "orilla") return { ...p, x: p.x + (p.papel === "flota" ? Math.cos(p.a!) * d * 0.006 : 0), y: p.y + (p.papel === "flota" ? Math.sin(p.a!) * d * 0.012 : 0), z: p.z! + ola * 0.09, ladeo: ola * 0.045, cabeceo: Math.sin(f / 23 + p.i) * 0.03 };
-      if (p.papel === "uno" || p.papel === "otro") {
-        // Avanzan unos hacia otros, y se plantan.
-        const k = llega(d / 95) * (p.papel === "uno" ? 0.75 : 0.45);
-        return { ...p, x: p.x + Math.cos(p.a!) * (k - 0.75), y: p.y + Math.sin(p.a!) * (k - 0.75), z: p.z! + Math.abs(Math.sin(f / 5 + p.i * 2)) * 0.05 * (1 - tope(d / 95)), cabeceo: Math.sin(f / 13 + p.i) * 0.03 };
-      }
-      if (p.papel === "marco") return { ...p, ladeo: Math.sin(f / 31 + p.i) * 0.02 };
-      return p;
-    });
+    const van: (Puesta & { nombre?: string; pasos?: Pasos })[] = quienes(e, f, this.w, this.h);
     if (e.cuenta) van.push(...this.gente(e, f));
     van.sort((a, b) => b.y - a.y);
     for (const p of van) if (p.pasos) this.huella(x, p.pasos, m);
