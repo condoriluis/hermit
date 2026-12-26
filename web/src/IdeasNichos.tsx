@@ -17,6 +17,7 @@ import { Icono } from './Iconos'
 import { enlace, mil, miniatura, Portada, REDES } from './IdeasBase'
 import { CuentasInvestigacion, Trabajo } from './IdeasInvestigacion'
 import { Logo } from './Logos'
+import { deLaForma, olvidar, recordado, recordar } from './recordado'
 import { escuchar, type Senales } from './senales'
 
 /**
@@ -30,8 +31,8 @@ const VACIAS: RespuestasNicho = { gusta: '', camara: '', idioma: '', formato: ''
 const BORRADOR = 'nichos-respuestas'
 function borrador(): RespuestasNicho | null {
   try {
-    const b = JSON.parse(localStorage.getItem(BORRADOR) ?? 'null')
-    return b && { ...VACIAS, ...b }
+    const b: unknown = JSON.parse(recordado(BORRADOR) ?? 'null')
+    return deLaForma(b, VACIAS) ? b : null
   } catch {
     return null
   }
@@ -78,9 +79,7 @@ function Preguntas(props: {
   const poner = (x: Partial<RespuestasNicho>) => {
     const nuevo = { ...r, ...x }
     setR(nuevo)
-    try {
-      localStorage.setItem(BORRADOR, JSON.stringify(nuevo))
-    } catch {}
+    recordar(BORRADOR, JSON.stringify(nuevo))
   }
   return (
     <form
@@ -436,7 +435,7 @@ export function Nichos(props: {
   async function proponer(respuestas: RespuestasNicho) {
     if (!props.elegir) return setError('No hay ningún modelo disponible: conecta un agente en Opciones.')
     if (!(await hacer('proponer', { respuestas, ...props.elegir }))) return
-    localStorage.removeItem(BORRADOR)
+    olvidar(BORRADOR)
     setOtra(false)
   }
   async function elegir(nichoId: string) {
