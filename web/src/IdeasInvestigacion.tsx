@@ -154,8 +154,8 @@ function Cronometro({ desde }: { desde: number }) {
 }
 
 /**
- * Lo que un canal vertical aún no buscó, y qué falta para buscarlo. Los Shorts no piden cuenta: sin TikTok ni Instagram, la
- * investigación sale solo de ellos.
+ * Lo que un canal vertical aún no buscó, y qué falta para buscarlo. Los Shorts no piden cuenta: sin TikTok ni
+ * Instagram, la investigación sale solo de ellos.
  */
 export function SinBuscar({ canal, inv, meta }: { canal: Canal; inv: Investigacion | null; meta?: boolean }) {
   const frases = [...new Set([...canal.semillas, ...canal.vecinos])]
@@ -750,8 +750,9 @@ const BUSCADOR: Record<RedVertical, (frase: string) => string> = {
 const SUYOS: Record<RedVertical, string> = { tiktok: 'videos', instagram: 'Reels', youtube: 'Shorts' }
 
 /**
- * Las búsquedas, por frase. En vertical cada frase se busca en TikTok, en Instagram y en los Shorts de YouTube: la frase va una vez, con una fila por
- * red debajo. La búsqueda de Instagram no da vistas; su mediana es la de los Reels cuya cuenta se pudo medir.
+ * Las búsquedas, por frase. En vertical cada frase se busca en TikTok, en Instagram y en los Shorts de YouTube: la
+ * frase va una vez, con una fila por red debajo. La búsqueda de Instagram no da vistas; su mediana es la de los Reels
+ * cuya cuenta se pudo medir.
  */
 export function Busquedas({
   inv,

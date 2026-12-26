@@ -74,11 +74,14 @@ export async function investigar(
   const buscados = new Set(inv.terminos.flatMap((t) => t.ids))
   let hecho = 0
 
-  // Lo que una vuelta de antes guardó mal leído (`malLeidas`) se lee otra vez aunque sea reciente. Lo guardado se cambia solo
-  // cuando YouTube contesta: sin conexión, queda como estaba, y la página avisa.
+  // Lo que una vuelta de antes guardó mal leído (`malLeidas`) se lee otra vez aunque sea reciente. Lo guardado se
+  // cambia solo cuando YouTube contesta: sin conexión, queda como estaba, y la página avisa.
   const mal = malLeidas(inv)
   const canalesMal = inv.canales.filter((c) => mal.canales.has(c.id) && (actuales.has(c.de) || c.propio) && toca(c.de))
-  /** Tras leerlo bien: los que ya no salen en la lista se quedan sin vistas, y sin medida. No se sabe cuántas tienen. */
+  /**
+   * Tras leerlo bien: los que ya no salen en la lista se quedan sin vistas, y sin medida. No se sabe cuántas
+   * tienen.
+   */
   function olvidar(suyos: (v: VideoYT) => boolean, salieron: any[]) {
     const ids = new Set(salieron.map((e) => e.id))
     for (const v of videos.values())

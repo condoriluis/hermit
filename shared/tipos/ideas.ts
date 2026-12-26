@@ -6,7 +6,10 @@
 export interface Canal {
   id: string
   nombre: string
-  /** `'vertical'`: TikTok, Instagram y YouTube Shorts, con la skill `ideas-vertical`. Sin él, YouTube y videos largos. */
+  /**
+   * `'vertical'`: TikTok, Instagram y YouTube Shorts, con la skill `ideas-vertical`. Sin él, YouTube y videos
+   * largos.
+   */
   formato?: 'vertical'
   /**
    * `@tu_canal`: su canal en YouTube, para medir su propio piso; en un canal vertical, su cuenta de TikTok.
@@ -34,7 +37,10 @@ export interface Canal {
   creado: number
 }
 
-/** De qué red es un video o una cuenta de un canal vertical. `'youtube'` son sus Shorts; un video largo no lleva red. */
+/**
+ * De qué red es un video o una cuenta de un canal vertical. `'youtube'` son sus Shorts; un video largo no lleva
+ * red.
+ */
 export type RedVertical = 'tiktok' | 'instagram' | 'youtube'
 
 /** Un video leído en la investigación. Un video largo de YouTube, o uno vertical si lleva `red`. */
@@ -62,7 +68,8 @@ export interface VideoYT {
   pagado?: boolean
   /**
    * Lo que se dice al principio, de su transcripción (`transcripciones/<id>.json`): los primeros 3 s en
-   * vertical (hasta acabar la frase), los primeros 30 s en un video largo. Es el gancho dicho; el que se ve en pantalla no está.
+   * vertical (hasta acabar la frase), los primeros 30 s en un video largo. Es el gancho dicho; el que se ve en pantalla
+   * no está.
    */
   gancho?: string
   /** Se transcribió y no tiene voz (música, solo texto en pantalla): su gancho está en la imagen, no en lo dicho. */
@@ -100,7 +107,10 @@ export interface VideoYT {
   visto: number
 }
 
-/** Un canal de YouTube medido por sus videos largos, o una cuenta vertical si lleva `red` (en YouTube, por sus Shorts). */
+/**
+ * Un canal de YouTube medido por sus videos largos, o una cuenta vertical si lleva `red` (en YouTube, por sus
+ * Shorts).
+ */
 export interface CanalYT {
   id: string
   nombre: string
@@ -133,8 +143,8 @@ export interface TerminoYT {
   /** Es un nicho vecino: de ahí salen fórmulas de empaque, no la demanda del tema. */
   vecino?: boolean
   /**
-   * Una búsqueda en TikTok, en Instagram o en los Shorts de YouTube: cada frase de un canal vertical se busca en las tres,
-   * y cada red es su propia búsqueda (se distinguen por `termino` y `red`). Sin él, videos largos de YouTube.
+   * Una búsqueda en TikTok, en Instagram o en los Shorts de YouTube: cada frase de un canal vertical se busca en las
+   * tres, y cada red es su propia búsqueda (se distinguen por `termino` y `red`). Sin él, videos largos de YouTube.
    */
   red?: RedVertical
   /**
@@ -194,8 +204,8 @@ export interface TrabajoYT {
 
 /**
  * `transcripciones/<id>.json` en la carpeta de un canal: lo que se dice en un video. En YouTube sale de sus subtítulos
- * (`fuente: 'subtitulos'`), también en los Shorts; en TikTok e Instagram, de su audio con el Whisper de Hermit. Se guarda entera: al preparar un
- * video, Claude lee completas las de su evidencia. Sin voz, `segmentos` va vacío.
+ * (`fuente: 'subtitulos'`), también en los Shorts; en TikTok e Instagram, de su audio con el Whisper de Hermit. Se
+ * guarda entera: al preparar un video, Claude lee completas las de su evidencia. Sin voz, `segmentos` va vacío.
  */
 export interface Transcripcion {
   id: string
@@ -256,7 +266,10 @@ export interface Idea {
    * Ahí `titulo` es el texto del primer cuadro, y `miniatura`, lo que se ve en él.
    */
   estilo?: string
-  /** Solo en un canal vertical: dónde conviene publicarla. `'ambas'` son TikTok e Instagram; `'todas'`, también Shorts. */
+  /**
+   * Solo en un canal vertical: dónde conviene publicarla. `'ambas'` son TikTok e Instagram; `'todas'`, también
+   * Shorts.
+   */
   red?: RedVertical | 'ambas' | 'todas'
 }
 

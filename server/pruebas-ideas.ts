@@ -8,8 +8,8 @@ import { PassThrough } from 'node:stream'
 import type { Canal, Investigacion } from '../shared/types.ts'
 
 /**
- * Lo común de los tests de una investigación de Ideas: yt-dlp de mentira, que contesta lo que diga cada test, y sin red ni
- * esperas. Se importa antes que los módulos de `server/ideas/`, que se cargan después con `import()`.
+ * Lo común de los tests de una investigación de Ideas: yt-dlp de mentira, que contesta lo que diga cada test, y sin red
+ * ni esperas. Se importa antes que los módulos de `server/ideas/`, que se cargan después con `import()`.
  */
 
 export const casa = mkdtempSync(join(tmpdir(), 'hermit-ideas-'))

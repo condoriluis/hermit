@@ -4,12 +4,12 @@ import { correr, correrLista, urlDeCanal } from './youtube.ts'
 
 /**
  * Los Shorts de YouTube para un canal vertical, sin cuenta: la búsqueda y la pestaña Shorts de un canal, con el mismo
- * yt-dlp de los videos largos (`youtube.ts`). De un canal solo se lee esa pestaña: un Short se mide contra los Shorts de
- * su canal, nunca contra sus videos largos.
+ * yt-dlp de los videos largos (`youtube.ts`). De un canal solo se lee esa pestaña: un Short se mide contra los Shorts
+ * de su canal, nunca contra sus videos largos.
  *
  * YouTube no da guardados ni compartidos: esos campos quedan sin poner. Las listas solo dan el título, las vistas
- * redondeadas («12 mil», que lee bien `correrLista`) y la portada; la fecha, la duración, los likes y los comentarios salen de la API, si hay llave
- * (`datosDeShorts`), o de la página de cada Short (`leerShort`), que es más lento.
+ * redondeadas («12 mil», que lee bien `correrLista`) y la portada; la fecha, la duración, los likes y los comentarios
+ * salen de la API, si hay llave (`datosDeShorts`), o de la página de cada Short (`leerShort`), que es más lento.
  */
 
 /** El filtro «Tipo: Shorts» del buscador de YouTube. */
@@ -66,8 +66,8 @@ const shortsDe = (d: any, suyo?: Parameters<typeof deLista>[1]) => [
 ]
 
 /**
- * Los primeros Shorts de una frase en el buscador de YouTube, en su orden. Con su filtro de Shorts; si no trae ninguno, sin
- * filtro, de donde se quedan solo los que son Shorts.
+ * Los primeros Shorts de una frase en el buscador de YouTube, en su orden. Con su filtro de Shorts; si no trae ninguno,
+ * sin filtro, de donde se quedan solo los que son Shorts.
  */
 export async function buscarShorts(termino: string, signal: AbortSignal): Promise<Hallado[]> {
   const buscar = async (url: string) =>
@@ -125,7 +125,10 @@ function duracion(iso?: string) {
 const sinHuecos = <T extends object>(x: T) =>
   Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined)) as T
 
-/** Con la llave de la API: los datos exactos de muchos Shorts, de 50 en 50 (1 unidad cada 50). El que falta ya no está. */
+/**
+ * Con la llave de la API: los datos exactos de muchos Shorts, de 50 en 50 (1 unidad cada 50). El que falta ya no
+ * está.
+ */
 export async function datosDeShorts(
   ids: string[],
   llave: string,

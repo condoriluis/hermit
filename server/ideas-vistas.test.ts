@@ -4,15 +4,18 @@ import type { Investigacion } from '../shared/types.ts'
 import { canalDe, contexto, ytdlp } from './pruebas-ideas.ts'
 
 /**
- * Las vistas de los videos largos de Ideas: YouTube abrevia algunas («12 mil»), y yt-dlp solo entiende la abreviatura en
- * inglés. Las respuestas son inventadas, con la forma que da yt-dlp 2026.12.12 a cada diseño de la página.
+ * Las vistas de los videos largos de Ideas: YouTube abrevia algunas («12 mil»), y yt-dlp solo entiende la abreviatura
+ * en inglés. Las respuestas son inventadas, con la forma que da yt-dlp 2026.12.12 a cada diseño de la página.
  */
 const { investigar } = await import('./ideas/investigar.ts')
 const { resumir } = await import('./ideas/resumen.ts')
 const { malLeidas, sinInvestigar } = await import('../shared/ideas.ts')
 
 const enIngles = (args: string[]) => args.includes('youtube:lang=en')
-/** Un canal de diez videos largos. `abreviadas`: el diseño nuevo, sin `description` y con «N mil» leído como N en español. */
+/**
+ * Un canal de diez videos largos. `abreviadas`: el diseño nuevo, sin `description` y con «N mil» leído como N en
+ * español.
+ */
 function canal(id: string, miles: number[], args: string[], abreviadas = true) {
   return {
     channel_id: id,
