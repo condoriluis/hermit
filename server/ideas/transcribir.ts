@@ -29,8 +29,13 @@ const LOTE = 20
 const GANCHO_VERTICAL = 3
 const GANCHO_LARGO = 30
 const MAX_PALABRAS = 30
-/** Cuántos Shorts nuevos se transcriben por vuelta: van de uno en uno, y pedir de más hace que YouTube frene también las búsquedas. */
+/**
+ * Cuántos Shorts nuevos se transcriben por vuelta: van de uno en uno, y pedir de más hace que YouTube frene también las
+ * búsquedas.
+ */
 const MAX_SHORTS = 150
+/** Los subtítulos automáticos pueden tardar en salir: al video que no los tenía se le piden otra vez después de esto. */
+const ESPERA_SUBTITULOS = 7 * 864e5
 /** Tantas descargas seguidas fallidas en una red no son esos videos: es la red, que frena sin decir 429. */
 const FALLAS = 5
 /** Lo que dice la red cuando frena a quien baja demasiado. */
@@ -59,7 +64,9 @@ export interface CtxTranscribir {
  * `sinVoz`. Primero los outliers, del mayor `x` al menor; luego los de `buscados` (los que salieron en las búsquedas), y
  * luego el resto. Los Reels de Instagram se bajan por su enlace directo (`enlaces`, id → url), que caduca: el que no lo
  * tiene se salta. De los Shorts, solo los outliers, los primeros de cada búsqueda y los tuyos, hasta `MAX_SHORTS` por
- * vuelta: los demás quedan sin transcribir, que no es «sin voz». Si la red frena, lo que falta de ella queda para la próxima vuelta, sin que falle la investigación.
+ * vuelta: los demás quedan sin transcribir, que no es «sin voz». Al que YouTube no le da subtítulos no se le piden otra vez
+ * hasta pasados `ESPERA_SUBTITULOS`. Si la red frena, lo que falta de ella queda para la próxima vuelta, sin que falle la
+ * investigación.
  */
 export async function transcribirVideos(
   carpeta: string,
@@ -87,7 +94,11 @@ export async function transcribirVideos(
   const sinPython = python ? 0 : faltan.filter((v) => !porSubtitulos(v)).length
   const rango = (v: VideoYT) => (esOutlier(v) ? 0 : buscados.has(v.id) ? 1 : 2)
   const delTope = (v: VideoYT) => v.red !== 'youtube' || rango(v) < 2 || v.de.includes(TU_YOUTUBE)
+  const recientes = new Set(
+    faltan.filter((v) => porSubtitulos(v) && Date.now() - (v.sinSubtitulos ?? 0) < ESPERA_SUBTITULOS)
+  )
   const orden = faltan
+    .filter((v) => !recientes.has(v))
     .filter((v) => porSubtitulos(v) || (python && (v.red === 'tiktok' || enlaces.has(v.id))))
     .sort((a, b) => rango(a) - rango(b) || (rango(a) ? 0 : (b.x ?? 0) - (a.x ?? 0)))
   const elegidos = orden.filter(delTope)
@@ -102,6 +113,8 @@ export async function transcribirVideos(
     otros &&
       `${otros} Shorts se quedan sin transcribir: no son outliers, ni de los primeros de una búsqueda, ni tuyos.`,
     esperan && `${esperan} Shorts más esperan a la próxima vuelta: se transcriben hasta ${MAX_SHORTS} en cada una.`,
+    recientes.size &&
+      `${recientes.size} de YouTube no tenían subtítulos: se piden otra vez a los ${ESPERA_SUBTITULOS / 864e5} días.`,
     sinPython && `Sin el Python de Hermit no transcribo los ${sinPython} de TikTok e Instagram.`
   ]
   const detalle = avisos.filter(Boolean).join(' ') || undefined
@@ -229,7 +242,12 @@ export async function transcribirVideos(
             escribir(v, 'subtitulos', s.idioma, s.segmentos)
             hecho(v)
             if (tanda.length >= LOTE) guardarTanda()
-          } else sinSubtitulos++
+          } else {
+            sinSubtitulos++
+            // Solo si YouTube dijo que no los tiene: lo que falló por otra cosa se intenta en la próxima vuelta.
+            if (s === null) v.sinSubtitulos = Date.now()
+            if (sinSubtitulos % LOTE === 0) ctx.guardar?.()
+          }
         } else {
           if (v.red === 'tiktok') await dormir(1200 + Math.random() * 1300, ctx.signal)
           lote.push({ v, wav: await audio(v, enlaces.get(v.id), tmp, ctx.signal) })
@@ -258,6 +276,7 @@ export async function transcribirVideos(
     await esperarWhisper()
     guardarTanda()
   } finally {
+    if (sinSubtitulos) ctx.guardar?.()
     // Si se detuvo, Whisper puede tardar un momento en soltar sus audios.
     try {
       rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
@@ -278,6 +297,7 @@ export async function transcribirVideos(
 /** Marca en el video lo que dice su transcripción. */
 function marcar(v: VideoYT, t: Transcripcion) {
   v.transcrito = t.hecha
+  delete v.sinSubtitulos
   const g = t.segmentos.length ? gancho(t.segmentos, !v.red) : undefined
   // El título de un Short puede llegar traducido (`shorts.ts`): lo que se habla dice mejor su idioma.
   if (v.red === 'youtube' && t.idioma) v.idioma = t.idioma
@@ -398,7 +418,7 @@ export async function subtitulosYoutube(
   v: Pick<VideoYT, 'id' | 'titulo'>,
   tmp: string,
   signal: AbortSignal
-): Promise<{ idioma: string; segmentos: Segmento[] } | null> {
+): Promise<{ idioma: string; segmentos: Segmento[] } | null | undefined> {
   const info = await correr(
     [
       '--extractor-args',
@@ -431,7 +451,7 @@ export async function subtitulosYoutube(
       ],
       signal
     )
-    if (!existsSync(vtt)) return null
+    if (!existsSync(vtt)) return undefined
     return { idioma: lengua(p.clave), segmentos: deVtt(readFileSync(vtt, 'utf8')) }
   } finally {
     rmSync(datos, { force: true })
