@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Especie, NombrePelaje } from "./animales";
 
 /**
  * Estudio Stickman · PERSONAJE DIBUJADO A MANO (v3, 2 dic 2026).
@@ -27,10 +28,10 @@ export type Aspecto = {
   delantal?: string;
   /** complexión del cuerpo: «gordo» ensancha el torso con panza, «flaco» lo afina */
   complexion?: "gordo" | "flaco";
-  /** cabeza de animal: el pelo y el gorro no aplican; ojos, hocico, nariz y bigotes van en la capa de la cara */
-  animal?: { especie: EspecieAnimal; pelaje?: string; claro?: string };
+  /** un perro o un gato: se dibuja aparte (dibujoAnimal.ts), y de lo de arriba no usa nada. `pelaje`, uno de PELAJES
+   *  (animales.ts); `collar`, su color */
+  animal?: { especie: Especie; pelaje?: NombrePelaje; collar?: string };
 };
-export type EspecieAnimal = "perro" | "gato" | "conejo";
 export type GestoCara = "normal" | "sorpresa" | "guino" | "parpadeo" | "concentrado" | "feliz" | "dormido";
 
 const TINTA = "#1e1410";
@@ -208,7 +209,7 @@ export const capasCabeza = (nombre: string, a: Aspecto): CapasCabeza => {
   if (ya) return ya;
   const W = CAB.R * 0.085; // grosor de la tinta
   const L = CAB.lado;
-  const piel = a.animal ? (a.animal.pelaje ?? a.piel ?? "#d9b48a") : (a.piel ?? "#f6f0e4");
+  const piel = a.piel ?? "#f6f0e4";
   const pelo = a.pelo;
   const g = a.gorro;
   const caja = { x: CAB.cx - CAB.R, y: CAB.cy - CAB.R, w: CAB.R * 2, h: CAB.R * 2 };
@@ -291,32 +292,6 @@ export const capasCabeza = (nombre: string, a: Aspecto): CapasCabeza => {
         c.restore();
         c.globalAlpha = 1;
         contorno(c, cas, W * 0.85, r);
-      }
-      if (a.animal) {
-        // orejas: las de gato y conejo se ven también de espaldas (van por encima de la cabeza)
-        const es = a.animal.especie;
-        const cajaOreja = { x: CAB.cx - CAB.R * 1.4, y: CAB.cy - CAB.R * 1.7, w: CAB.R * 2.8, h: CAB.R * 2.4 };
-        for (const l of [-1, 1]) {
-          if (es === "gato") {
-            const o: P[] = [H(l * 0.64, 0.68), H(l * 0.3, 1.5), H(l * 0.02, 0.82)];
-            rellenoPintado(c, o, piel, cajaOreja);
-            contorno(c, o, W * 0.85, r);
-            const i2: P[] = [H(l * 0.52, 0.84), H(l * 0.32, 1.32), H(l * 0.12, 0.9)];
-            rellenoPintado(c, i2, "#d98a92", cajaOreja);
-          } else if (es === "conejo") {
-            const o = mancha(H(l * 0.44, 1.25)[0], H(l * 0.44, 1.25)[1], CAB.R * 0.2, CAB.R * 0.62, r, 2.1, 0.04);
-            rellenoPintado(c, o, piel, cajaOreja);
-            contorno(c, o, W * 0.85, r);
-            const i2 = mancha(H(l * 0.44, 1.16)[0], H(l * 0.44, 1.16)[1], CAB.R * 0.1, CAB.R * 0.44, r, 2, 0.04);
-            rellenoPintado(c, i2, "#e8b7a8", cajaOreja);
-            contorno(c, i2, W * 0.5, r);
-          } else {
-            // perro: orejas caídas a los lados de la cara (pequeñas y atrás: no tapan el ojo de perfil)
-            const o = mancha(H(l * 0.98, -0.02)[0], H(l * 0.98, -0.02)[1], CAB.R * 0.34, CAB.R * 0.72, r, 2.2, 0.05);
-            rellenoPintado(c, o, piel, cajaOreja);
-            contorno(c, o, W * 0.8, r);
-          }
-        }
       }
       if (g) {
         if (g.forma === "boina") {
@@ -410,45 +385,6 @@ export const texCara = (nombre: string, a: Aspecto, gesto: GestoCara) => {
     const cejaA = (v() - 0.5) * 0.12;
     const bocaX = (v() - 0.5) * 0.08;
     const lados = [-1, 1];
-    if (a.animal) {
-      // hocico, nariz y bigotes: van en la capa de la cara para que se deslicen junto con los ojos
-      // (solo de frente: de espaldas la capa de la cara no se pinta)
-      const claro = a.animal.claro ?? "#f2e8d8";
-      const cajaA = { x: 0, y: 0, w: CARA.w, h: CARA.h };
-      const hocico = mancha(F(0, -0.34)[0], F(0, -0.34)[1], CAB.R * 0.48, CAB.R * 0.34, r, 2.2, 0.04);
-      rellenoPintado(c, hocico, claro, cajaA);
-      contorno(c, hocico, W * 0.8, r);
-      const nariz = mancha(F(0, -0.13)[0], F(0, -0.13)[1], CAB.R * 0.15, CAB.R * 0.1, r, 2, 0.06);
-      c.fillStyle = "#2a1a12";
-      camino(c, nariz);
-      c.fill();
-      contorno(c, nariz, W * 0.55, r);
-      c.globalAlpha = 0.55;
-      for (const l of [-1, 1]) {
-        for (let k = 0; k < 3; k++) {
-          pincel(c, bez(F(l * 0.18, -0.28 - k * 0.07), F(l * 0.45, -0.32 - k * 0.08), F(l * 0.7, -0.28 - k * 0.11 + (k - 1) * 0.06), 12), W * 0.26, TINTA, r, 0.2);
-        }
-      }
-      c.globalAlpha = 1;
-      // ojos (más grandes y juntos), sin cejas ni boca; parpadean y sorprenden igual
-      lados.forEach((l) => {
-        const x = l * 0.3;
-        const cerrado = gesto === "parpadeo" || gesto === "dormido" || (gesto === "guino" && l < 0);
-        if (cerrado) pincel(c, bez(F(x - 0.14, 0.18), F(x, 0.07), F(x + 0.14, 0.18), 16), W * 0.95, TINTA, r);
-        else {
-          const g = gesto === "sorpresa" ? 1.3 : 1;
-          const o = mancha(F(x, 0.17)[0], F(x, 0.17)[1], CAB.R * 0.075 * g, CAB.R * 0.1 * g, r, 2, 0.05);
-          c.fillStyle = TINTA;
-          camino(c, o);
-          c.fill();
-          c.fillStyle = "#ffffff";
-          c.beginPath();
-          c.arc(F(x, 0.17)[0] + CAB.R * 0.026 * g, F(x, 0.17)[1] - CAB.R * 0.036 * g, CAB.R * 0.022 * g, 0, Math.PI * 2);
-          c.fill();
-        }
-      });
-      return;
-    }
     // cejas
     lados.forEach((l) => {
       const x = l * (sep + 0.03);
@@ -676,20 +612,23 @@ const FIN = /* glsl */ `
   #include <colorspace_fragment>
 `;
 const comun = () => ({ prepaso: { value: 0 }, brillo: { value: 1.12 } });
-const crear = (uniforms: Record<string, THREE.IUniform>, frag: string, transparente = true) => {
-  const m = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT_CARTON, fragmentShader: frag, transparent: transparente, depthWrite: true, side: transparente ? THREE.DoubleSide : THREE.FrontSide, forceSinglePass: true });
+const crear = (uniforms: Record<string, THREE.IUniform>, frag: string, transparente = true, vert = VERT_CARTON) => {
+  const m = new THREE.ShaderMaterial({ uniforms, vertexShader: vert, fragmentShader: frag, transparent: transparente, depthWrite: true, side: transparente ? THREE.DoubleSide : THREE.FrontSide, forceSinglePass: true });
   m.allowOverride = false;
   CARTONES.add(m);
   return m;
 };
 
+/** una cartulina con su propio dibujo (dibujoAnimal.ts) */
+export const crearCarton = (uniforms: Record<string, THREE.IUniform>, frag: string, vert: string) => crear({ ...comun(), ...uniforms }, frag, true, vert);
+
 /** la cabeza: fondo + piel + cara (se desliza y se estrecha al girar) + pelo/gorro + visera */
 export const materialCabeza = () =>
   crear(
-    { ...comun(), tFondo: { value: null }, tPiel: { value: null }, tBarba: { value: null }, tEncima: { value: null }, tVisera: { value: null }, tCara: { value: null }, off: { value: new THREE.Vector2() }, sx: { value: 1 }, frente: { value: 1 }, animal: { value: 0 } },
+    { ...comun(), tFondo: { value: null }, tPiel: { value: null }, tBarba: { value: null }, tEncima: { value: null }, tVisera: { value: null }, tCara: { value: null }, off: { value: new THREE.Vector2() }, sx: { value: 1 }, frente: { value: 1 } },
     /* glsl */ `
     uniform sampler2D tFondo; uniform sampler2D tPiel; uniform sampler2D tBarba; uniform sampler2D tEncima; uniform sampler2D tVisera; uniform sampler2D tCara;
-    uniform vec2 off; uniform float sx; uniform float frente; uniform float animal; uniform float prepaso; uniform float brillo;
+    uniform vec2 off; uniform float sx; uniform float frente; uniform float prepaso; uniform float brillo;
     varying vec2 vUv;
     ${SOBRE}
     vec4 dentro(sampler2D t, vec2 uv){ return (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) ? vec4(0.) : texture2D(t, uv); }
@@ -705,8 +644,6 @@ export const materialCabeza = () =>
         barba.a *= smoothstep(.6, .95, piel.a);
         c = sobre(c, barba);
         vec2 f = (q - off) / vec2(sx, 1.);
-        // animal: toda la cara (ojos + hocico) se desliza y se comprime menos, para que no se despegue del morro
-        if (animal > .5) f = (q - off * .45) / vec2(sx * .8 + .2, 1.);
         vec4 cara = dentro(tCara, vec2((${CARA.w / 2}. + f.x * ${CAB.R}.) / ${CARA.w}., 1. - (${CARA.h / 2}. - f.y * ${CAB.R}.) / ${CARA.h}.));
         cara.a *= smoothstep(.6, .95, piel.a);
         c = sobre(c, cara);
@@ -745,59 +682,3 @@ export const materialCuerpo = () =>
       ${FIN}
     }`,
   );
-
-/* ───────────── animal de cuatro patas: cuerpo y medidas ───────────── */
-
-/** medidas del cuerpo quadrúpedo en unidades del mundo (antes de pose.escala).
- *  cadera = altura de la cadera (donde nacen las patas) · seg = largo de cada segmento de pata
- *  (dos por pata, así que la pata recta mide ~2·seg) · cola = largo total · colaSube = elevación
- *  de la base de la cola (0 = caída, 1 = enhiesta) · cabeza = escala de la cabeza dibujada */
-export const MEDIDAS_ANIMAL: Record<EspecieAnimal, { largo: number; alto: number; cadera: number; seg: number; cola: number; colaSube: number; colaGrosor: number; cabeza: number }> = {
-  perro: { largo: 1.15, alto: 0.55, cadera: 0.5, seg: 0.25, cola: 0.4, colaSube: 0.5, colaGrosor: 1.3, cabeza: 1.05 },
-  gato: { largo: 1.0, alto: 0.47, cadera: 0.45, seg: 0.225, cola: 0.5, colaSube: 1.0, colaGrosor: 0.9, cabeza: 1.0 },
-  conejo: { largo: 0.85, alto: 0.44, cadera: 0.42, seg: 0.21, cola: 0.15, colaSube: 0.15, colaGrosor: 0.8, cabeza: 1.2 },
-};
-
-/** el cuerpo del animal de lado (perfil): un manchón horizontal simétrico con panza clara.
- *  Simétrico a propósito: la misma textura sirve desde cualquier lado (el giro lo da la escena). */
-export const texCuerpoAnimal = (nombre: string, a: Aspecto) => {
-  const k = `animal|${nombre}`;
-  const ya = cuerpos.get(k);
-  if (ya) return ya;
-  const an = a.animal!;
-  const d = MEDIDAS_ANIMAL[an.especie];
-  const pelaje = an.pelaje ?? a.piel ?? "#c98d5a";
-  const claro = an.claro ?? "#f2e8d8";
-  const P = 1000; // píxeles por metro
-  const W = Math.round((d.largo + 0.26) * P);
-  const H = Math.round((d.alto + 0.3) * P);
-  const tx = lienzo(W, H, (c) => {
-    const r = azar(semillaDe(nombre) ^ 0xa71);
-    // x = a lo largo del cuerpo (0 = centro), y = altura desde el suelo; el lienzo cubre el plano entero
-    const B = (x: number, y: number): P => [W / 2 + x * P, H - y * P];
-    const caja = { x: 0, y: 0, w: W, h: H };
-    const rx = d.largo * 0.44 * P;
-    const ry = d.alto * 0.4 * P;
-    const cy = d.cadera * 0.68 + ry / P; // el borde de abajo queda a ~0.68 de la cadera (las patas asoman debajo)
-    const torso = mancha(B(0, cy)[0], B(0, cy)[1], rx, ry, r, 2.9, 0.02);
-    rellenoPintado(c, torso, pelaje, caja);
-    // panza más clara, recortada al torso
-    c.save();
-    camino(c, torso);
-    c.clip();
-    const panza = mancha(B(0, cy - (ry / P) * 0.42)[0], B(0, cy - (ry / P) * 0.42)[1], rx * 0.74, ry * 0.62, r, 2.4, 0.05);
-    rellenoPintado(c, panza, claro, caja);
-    // lomo rayado del gato
-    if (an.especie === "gato") {
-      c.globalAlpha = 0.5;
-      for (let i = -1; i <= 1; i++) {
-        pincel(c, bez(B(i * d.largo * 0.14, cy + (ry / P) * 0.8), B(i * d.largo * 0.14 + 0.02, cy + (ry / P) * 0.5), B(i * d.largo * 0.14 - 0.02, cy + (ry / P) * 0.25), 14), P * 0.018, "#3a3430", r, 0.3);
-      }
-      c.globalAlpha = 1;
-    }
-    c.restore();
-    contorno(c, torso, P * 0.026, r);
-  });
-  cuerpos.set(k, tx);
-  return tx;
-};

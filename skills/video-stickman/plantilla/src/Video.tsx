@@ -224,7 +224,9 @@ export const Video: React.FC<{ limpio?: boolean; revisar?: boolean }> = ({ limpi
   const t = f / FPS;
   // barrido: desenfoque según la velocidad de la cámara, más el de la entrada elegida a mano del plano que toca
   const ahora = camara(t);
-  const v = ahora.pos.distanceTo(camara(t - 1 / FPS).pos) * FPS;
+  const antes = camara(t - 1 / FPS);
+  // un corte seco no es velocidad: sin esto, el primer cuadro de cada corte corto salía borroso
+  const v = antes.indice !== ahora.indice && !ahora.llegando ? 0 : ahora.pos.distanceTo(antes.pos) * FPS;
   const entrada = entradaEn(f, Math.round(ahora.plano.t * FPS), ahora.indice, edicion);
   const letreros = React.useMemo(() => letrerosEn(CAPAS, edicion, f), [edicion, f]);
   const blur = Math.max(v > 60 ? 0 : clamp((v - 9) * 0.22, 0, 7), ahora.giro * 7, entrada?.tipo === "desenfoque" ? (1 - entrada.k) * 8 : 0);

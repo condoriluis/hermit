@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { familiaDe } from '../shared/elencos.ts'
 import { mensaje } from '../shared/errores.ts'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
@@ -14,9 +15,9 @@ import { duracion } from './medios.ts'
 /**
  * La previa de cada card de estilo: un clip mudo de 6 s, sacado a trozos de su video terminado más nuevo, y su primer
  * cuadro; o, si la card genera imágenes o artículos, su última imagen o la portada del último artículo. FFmpeg hace el clip
- * una sola vez por video (menos de un segundo) y queda en `data/previas`. La card enseña el cuadro quieto y reproduce el
- * clip solo al pasar el ratón, así que mientras nadie la mira no gasta nada. Quitarlo es borrar este archivo, sus líneas en
- * `server/index.ts` y las marcadas «previas» en `web/src`.
+ * una sola vez por video (menos de un segundo) y queda en `data/previas`. La card enseña quieta su `muestra` o, si no
+ * tiene, el cuadro, y reproduce el clip solo al pasar el ratón o llegar con el teclado, así que mientras nadie la mira no
+ * gasta nada. Quitarlo es borrar este archivo, sus líneas en `server/index.ts` y las marcadas «previas» en `web/src`.
  */
 
 const execFileP = promisify(execFile)
@@ -90,7 +91,10 @@ export function previas(dir: string, cards: () => Card[], sessions: Sessions) {
 
   /** El nombre de la previa del video más nuevo de un estilo, cuando está hecha. El nombre cambia con el video. */
   function previa(card: Card): Promise<string | undefined> {
-    const ultimo = ultimoVideo(card)
+    // Con los de sus elencos, como la página de sus videos.
+    const [ultimo] = familiaDe(cards(), card)
+      .flatMap((c) => ultimoVideo(c) ?? [])
+      .sort((a, b) => b.t - a.t)
     if (!ultimo) return Promise.resolve(undefined)
     const nombre = createHash('sha1').update(`${ultimo.ruta}|${ultimo.t}`).digest('hex').slice(0, 12)
     let hecha = enCurso.get(nombre)
@@ -117,9 +121,10 @@ export function previas(dir: string, cards: () => Card[], sessions: Sessions) {
 
     const todas: Record<string, Previa> = {}
     const lista = cards()
-    // La card con `muestra` (la imagen generada de su estilo) no gasta FFmpeg en su video: los videos se ven en su página.
+    // Aquí va solo lo que hizo la persona. La `muestra` del estilo la pone la card (`web/src/AppEstante.tsx`), y encima
+    // rueda este clip.
     const nombres = await Promise.all(
-      lista.map(async (c) => [c.id, esDeVideo(c) && !c.muestra ? await previa(c) : undefined] as const)
+      lista.map(async (c) => [c.id, esDeVideo(c) ? await previa(c) : undefined] as const)
     )
     for (const [id, n] of nombres)
       if (n) todas[id] = { tipo: 'video', video: `/api/previas/${n}.mp4`, cuadro: `/api/previas/${n}.jpg` }
@@ -148,9 +153,6 @@ export function previas(dir: string, cards: () => Card[], sessions: Sessions) {
           }
       }
     }
-    // La muestra del estilo (`Card.muestra`, un archivo de web/public) manda siempre: es la imagen con la que se
-    // reconoce la card; sus videos e imágenes reales se ven al abrirla.
-    for (const c of lista) if (c.muestra) todas[c.id] = { tipo: 'imagen', imagen: `/${c.muestra.replace(/^\/+/, '')}` }
     // Las de videos que ya no son los últimos sobran.
     const usadas = new Set(nombres.map(([, n]) => n).filter((n): n is string => !!n))
     try {

@@ -145,7 +145,7 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
      `pos` (locales de sala, suelo y=0), `giro`, `cara`, `escala`, `cabeza`, y `mezcla` (segundos
      de fundido ANTES de `t`; 0 = corte). Lo que no se declara se hereda de la clave anterior.
      `camina` usa el ciclo de marcha solo; para acciones más finas se compone la pose a mano en
-     el catálogo de movimientos del motor (`POSES_H`/`POSES_A` en `motor.tsx`: una pose nueva se
+     el catálogo de movimientos del motor (`POSES_H` en `motor.tsx`; en un perro o un gato, `POSTURAS` en `animales.ts`: una pose nueva se
      añade ahí UNA vez y queda para todos los videos).
    - `objetos`: lo que se nombra y hay que ver, en las manos de alguien o en su sitio ([`LUGARES.md`](LUGARES.md)).
    - `rotulos`: los letreros del lugar con otro texto. Si llevan un número, una fecha o una cita, con su hecho:
@@ -168,16 +168,29 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
    va a ~0,25 m delante con `inclina` 0,5–0,7 y las dos manos encima; apoyado en una mesa, el punto
    va encima del tablero (+0,06). `npm run ficha` pinta las 5 vistas de cada personaje en
    `out/ficha/`: míralas.
-   **Animales** (`perro`, `gato`, `conejo` en `ASPECTO`): se usan con `<Animal tipo pose>` y
-   `PoseAnimal` + `vivoAnimal(pose, t)` — cuerpo de cuatro patas de perfil (4 patas `pataDelI/D` +
-   `pataTrasI/D` con `{a, k}`, cola con `cola`), no con `<Stickman>`. Para que camine:
-   `pose={{ ...base, ...andarAnimal(t / 0.9) }}`; `cabezaAnimalDe(tipo, pose)` da el punto de la
-   cabeza a la cámara (`sujetos`).
+   **Perro y gato**: solo si la historia va de una mascota o la necesita para contarse. **Nunca de adorno**: si ni el guion ni
+   el encargo lo nombran, no sale (`plan.py` lo avisa; si lo pide el encargo y no la voz, copia sus palabras en `pedido`).
+   Van en `actores`, con `animal: true`:
+   ```ts
+   { id: "canelo", nombre: "Canelo", tipo: "perro", animal: true, pelaje: "manchas", collar: "#2f6f8f", claves: [
+     { t: 0, pose: "sentado", pos: [0.6, 0, 0.4], giro: 0.5, mira: "nina" },
+     { t: 3.2, mezcla: 1.8, pose: "camina", pos: [2.2, 0, 0.4], giro: 1.57, cola: "alta" } ] }
+   ```
+   - `pelaje`: perro `canela`, `manchas`, `manto`; gato `gris`, `atigrado`, `bicolor`. Otro video, otro pelaje. `collar`: su
+     color o `false`.
+   - `pose`: `parado`, `camina`, `sentado`, `acostado` (con `cara: "dormido"`, dormido) y `echa` (panza arriba).
+   - `mira`: a quién mira (un actor, un objeto con `pos` o un punto): alza la cabeza y lo sigue. `cola`: `alta` o `baja`;
+     `orejas`: `atentas`, `atras` o `sueltas`. Sin ellas van con la cara: contento, el perro menea la cola.
+   - Anda con sus pasos y sus patas no patinan: en `mezcla` van los segundos del trayecto. Un perro anda a 0,8–1,2 m/s y un
+     gato a 0,5–0,8; más deprisa, trotan. Que mire hacia donde va (`giro`).
+   - Un perro llega a la rodilla de un adulto y un gato, a media pierna: en un plano `general` casi no se ven. La cámara se
+     acerca sola a su tamaño; con alguien al lado, o con lo que mira, el plano lleva `con` (paso 7).
+   - Pisa justo en `pos.y`: 0 en el suelo; en `dormitorio`, 0,19 en la camita (punto `camita`) y 0,56 en la cama. `npm run animales` deja en `out/animales/`
+     sus láminas: los cuatro lados, el paso, los pelajes, las posturas y las caras.
    **Poses** (`src/personaje.tsx`, helpers listos): humanos `acostado()` (espaldas), `acostadoLado()`
-   (+`rodar: ±π/2` para el otro costado), `acostadoFetal()`, `sentado()`, `agachado()`; animales
-   `sentadoAnimal()`, `acostadoAnimal()`, `echaAnimal()` (panza arriba). Grados de libertad: `tumba`
+   (+`rodar: ±π/2` para el otro costado), `acostadoFetal()`, `sentado()`, `agachado()`. Grados de libertad: `tumba`
    (pitch del cuerpo entero sobre la cadera: acostarse, nadar, plancha), `rodar` (giro sobre el eje
-   largo: de lado en humanos, panza arriba en animales), `inclina` (solo torso/pecho), `altura`
+   largo: de lado), `inclina` (solo torso/pecho), `altura`
    (cadera o cuerpo forzado a una altura) y `cara: "dormido"`. Tumbado, la cabeza gira con el cuerpo:
    de lado muestra cara o nuca según el costado; en espaldas mira arriba. Recetas: patear = `tumba`
    ~-0,5 + `pierna` alta; nadar = `tumba` + `pos` sobre el agua + brazos alternos; de rodillas =
@@ -196,7 +209,10 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
    ```ts
    { t: 4.7, sala: "hangar", sujeto: "personaje", tipo: "primer", angulo: "dcha", mov: "acercar" },
    ```
-   `sujeto` es el `id` de un actor de la ficha o una clave de `puntos`. `sala` es la sala del
+   `sujeto` es el `id` de un actor de la ficha o una clave de `puntos`. `con: "gato"` mete en el cuadro a otro actor o un
+   punto: la cámara se pone lo más cerca que puede con los dos enteros, sin subtítulos en la cara ni medio cuadro de suelo.
+   Su `angulo` se cuenta desde el público, no desde hacia dónde mira; en vertical, mejor uno detrás de otro (`izq`,
+   `perfilIzq`) que lado a lado. Con `general` y un punto, el lugar llena el cuadro y quien pasa va bajo el texto. `sala` es la sala del
    catálogo donde transcurre. `hecho: "H3"`, si el plano cuenta ese hecho: obligatorio si es una acusación o habla de una
    persona viva.
    `tipo`: general · entero · medio · primer · detalle · dron. `angulo`: frente · izq · dcha ·
@@ -212,11 +228,12 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
    otra vez: el render para si `musica.wav` no es la que pide la ficha.
 9. **Revisión**: `npm run comprobar` (types) y `npm run revisar` hasta el ✅. Antes de dibujar corre `scripts/plan.py`: planos
    repetidos, lugares y planos para lo que dura, aspecto, melodía y hechos. Lo que falla para y dice qué cambiar; parecerse a
-   otro video de la carpeta, planos que duran todos lo mismo y cifras con palabras solo se avisan. Arreglos ya vistos:
+   otro video de la carpeta, planos que duran todos lo mismo y cifras con palabras solo se avisan, igual que un perro o un gato que nadie nombra. Arreglos ya vistos:
    - «la mano de X no llega» → acerca el objeto al personaje (o el `pos`), o `inclina` más; lo que se
      frota o escribe, la mano tiene que tocarlo.
    - «se mete en «mueble»» → separa su `pos` del mueble o sube la mano encima del tablero.
    - «la cámara está dentro de…» / «detrás de una pared» → otro `angulo`.
+   - «tiene una pata en el aire» o «hundida» → su `pos.y` es la altura de lo que pisa.
    - «a X le tapa la cara» / «a «objeto» lo tapa…» → otro `angulo` o mueve lo que estorba.
    - «se sale del cuadro» / «demasiado pequeño» → otro `tipo` (más abierto o más cerrado).
    - «la imagen se quema» → `intensity` de la luz direccional/hemisférica a 2 como mucho y a >0,5 m;
@@ -284,12 +301,9 @@ una melodía nuevos, se crea otro con `nuevo.py` y se pasan su guion, su voz y s
 Una línea en `ASPECTO` de `src/personaje.tsx` (copia una y cámbiala): `ropa`/`prenda`
 (camiseta·bata·vestido·jersey·chaqueta), `pelo` {color, forma: corto·mono·melena·flequillo}, `gorro`
 {color, forma: gorra·militar·boina}, `gafas`, `barba`, `corbata`, `cuello`, `delantal`, `piel`.
-Complexión y animales (ya vienen: `gordo`, `flaco`, `abuela`, `abuelo`, `nino`, `perro`, `gato`,
-`conejo`): `complexion: "gordo"` (torso ancho con panza) o `"flaco"` (torso fino: hombros, caderas
-y el cuerpo que mide el revisor se ajustan solos); `animal: { especie: "perro" | "gato" | "conejo",
-pelaje?, claro? }` hace un quadrúpedo completo (cuerpo de perfil, 4 patas, cola y la cabeza de
-animal con orejas, hocico, nariz y bigotes — los ojos son los de siempre, parpadean y siguen la
-mirada). Se anima con `<Animal>` + `PoseAnimal`, no con `<Stickman>` (ver punto 6).
+Complexión (ya vienen: `gordo`, `flaco`, `abuela`, `abuelo`, `nino`): `complexion: "gordo"` (torso ancho con panza) o `"flaco"` (torso fino: hombros, caderas
+y el cuerpo que mide el revisor se ajustan solos).
+Un pelaje nuevo para el perro o el gato es una entrada más de `PELAJES` (`src/animales.ts`): `npm run animales` lo enseña.
 Después `npm run ficha` y mira las 5 fotos: cada personaje sale con su forma de cabeza y su cara.
 Nunca copies el personaje de otro canal.
 

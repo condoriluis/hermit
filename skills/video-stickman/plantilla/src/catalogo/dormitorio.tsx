@@ -1,5 +1,6 @@
 import React from "react";
 import { V3 } from "../base";
+import { Bola } from "./piezas";
 import { Destellos, Lampara, Pared, Raton, Suelo, T, Caja } from "./utileria";
 
 /**
@@ -43,11 +44,21 @@ const Mesita: React.FC = () => (
   </group>
 );
 
-/** la camita propia del gato: cojín cálido junto a la mesita */
+/** la camita de la mascota: un rosco mullido con su cojín y un hueso cosido delante, para que se lea de un vistazo */
 const Camita: React.FC = () => (
-  <group>
-    <Caja p={[-2.55, 0.07, -4.35]} s={[0.85, 0.14, 0.62]} color={0x8a5a3a} decor />
-    <Caja p={[-2.55, 0.15, -4.35]} s={[0.72, 0.07, 0.5]} color={0xc47a4a} decor />
+  <group position={[-2.55, 0, -4.35]}>
+    <mesh position={[0, 0.115, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.12, 0.92, 1]} castShadow receiveShadow>
+      <torusGeometry args={[0.45, 0.125, 12, 40]} />
+      <meshStandardMaterial color={0xc9683f} roughness={0.95} />
+    </mesh>
+    <mesh position={[0, 0.1, 0]} scale={[1.12, 1, 0.92]} castShadow receiveShadow>
+      <cylinderGeometry args={[0.42, 0.42, 0.18, 32]} />
+      <meshStandardMaterial color={0xf3dfb8} roughness={0.95} />
+    </mesh>
+    <group position={[0, 0.185, 0.515]} rotation={[-0.6, 0, 0]}>
+      <Caja p={[0, 0, 0]} s={[0.17, 0.05, 0.05]} color={0xfbf1da} decor />
+      {[-1, 1].flatMap((x) => [-1, 1].map((y) => <Bola key={`${x}${y}`} p={[x * 0.09, y * 0.026, 0]} r={0.034} color={0xfbf1da} />))}
+    </group>
   </group>
 );
 

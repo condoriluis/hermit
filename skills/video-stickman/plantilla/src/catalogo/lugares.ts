@@ -16,7 +16,7 @@ export type DatosLugar = {
 };
 
 export const DATOS: Record<string, DatosLugar> = {
-  dormitorio: { sala: "dormitorio", puntos: { cuarto: { p: [-0.6, 1.7, -5], tam: 5.5 }, ventana: { p: [-8.8, 3.1, -4.5], tam: 3, mira: 1.57 } }, rotulos: {} },
+  dormitorio: { sala: "dormitorio", puntos: { cuarto: { p: [-0.6, 1.7, -5], tam: 5.5 }, ventana: { p: [-8.8, 3.1, -4.5], tam: 3, mira: 1.57 }, camita: { p: [-2.55, 0.15, -4.35], tam: 1.25 } }, rotulos: {} },
   oficina: { sala: "oficina", puntos: { cuarto: { p: [0.6, 1.7, -6], tam: 5.5 }, cuadro: { p: [-4.4, 2.5, -8.5], tam: 2.6 } }, rotulos: {} },
   barraca: { sala: "barraca", puntos: { cuarto: { p: [0, 1.7, -5], tam: 5.5 } }, rotulos: {} },
   almacen: { sala: "almacen", puntos: { cuarto: { p: [0, 1.7, -5.5], tam: 5.5 } }, rotulos: {} },
