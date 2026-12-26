@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importa el director
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
 import mundo  # noqa: E402
 import proyeccion  # noqa: E402
 import pasado  # noqa: E402

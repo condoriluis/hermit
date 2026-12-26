@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Geometria, Mapa } from '../../skills/mapas-animados/plantilla/src/mapa.ts'
+import { guardar } from '../disco.ts'
 import { rutaPython } from '../medios.ts'
 
 export const RAIZ = join(import.meta.dirname, '..', '..')
@@ -67,7 +68,7 @@ export function cambiar(dir: string, archivo: string, antes: string, despues: st
 export function conJson(dir: string, archivo: string, f: (d: any) => void) {
   const d = JSON.parse(leer(dir, archivo))
   f(d)
-  writeFileSync(join(dir, archivo), JSON.stringify(d))
+  guardar(join(dir, archivo), JSON.stringify(d))
 }
 
 /** Lo que dice `hacer.py --revisa`, como lo corre el agente. */
@@ -108,7 +109,7 @@ export function sueltos(mapa: object, momentos: object[], formato: Formato, aspe
   const casa = mkdtempSync(join(tmpdir(), 'hermit-mapas-'))
   try {
     const fuentes = { f: { nombre: 'Fuente', url: 'https://ejemplo.org/x' } }
-    writeFileSync(
+    guardar(
       join(casa, 'mapa.json'),
       JSON.stringify({ fuentes, hechos: [{ id: 'h1', dato: 'x', fuente: 'f' }], ...mapa })
     )
