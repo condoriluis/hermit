@@ -343,3 +343,14 @@ for (const [historia, formato] of [
     linea(dir)
     assert.deepEqual(dentroDeAlgo(dir), [])
   })
+
+test('un rótulo largo va en un renglón que cabe en su tarjeta, y lo que se ajusta a su texto tiene tope de ancho', () => {
+  // «Tapa doblada: se queda fuera» se medía en dos renglones y se dibujaba en uno: tan ancho como el teléfono.
+  const l = linea(proyecto('rotulo', 'larga'))
+  const html = l.clips.find((c) => c.html.includes('Tapa doblada'))!.html
+  const tam = Number(/font-size:(\d+)px/.exec(html)![1])
+  assert.ok(tam >= 46 && tam < 64, `${tam} px`)
+  const tarjeta = readFileSync(join(SKILL, 'plantilla', 'src', 'director', 'TarjetaAspecto.tsx'), 'utf8')
+  assert.match(tarjeta, /CABE: React\.CSSProperties = \{ maxWidth: ANCHO_TARJETA/)
+  assert.equal(tarjeta.match(/estilo=\{(CABE|\{ \.\.\.CABE)/g)?.length, 2)
+})

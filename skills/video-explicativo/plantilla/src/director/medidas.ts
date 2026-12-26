@@ -15,6 +15,12 @@ export const ALTO_LINEA = { cifra: 1.06, texto: 1.2 };
 export const HUECO = 14;
 export const ICONOS = { cifra: 128, prueba: 54, boton: 66, iconos: 190, logo: 140 };
 
+/** Un letrero va en un renglón mientras su letra no baje de 46 px; si no cabe así, en dos. */
+const enUno = (k: string, t: string, o: { ancho: number; max: number; min: number; em: number }): Campo => {
+  const uno = campo(k, t, { ...o, min: 46, renglones: 1 });
+  return renglonesDe(t, uno.tam, o.ancho, o.em) === 1 ? { ...uno, renglones: 2 } : campo(k, t, { ...o, renglones: 2 });
+};
+
 /** Los textos de una tarjeta, en el orden en que se leen. */
 export const camposDe = (t: Tarjeta): Campo[] => {
   const L = LETRAS_DE;
@@ -35,7 +41,7 @@ export const camposDe = (t: Tarjeta): Campo[] => {
       return [...pie("fuente", t.fuente, 36, 30, 2, dentro - ICONOS.prueba - 18), { ...cita, partes: ["antes", "frase", "despues"].map((k, i) => ({ k, t: trozos[i] })) }];
     }
     case "boton":
-      return [campo("texto", t.texto, { ...texto, ancho: dentro - (t.icono ? ICONOS.boton + 16 : 0), max: 64, min: 42, renglones: 2 })];
+      return [enUno("texto", t.texto, { ...texto, ancho: dentro - (t.icono ? ICONOS.boton + 16 : 0), max: 64, min: 42 })];
     case "post":
       return [...pie("sub", t.sub, 36, 30, 1), campo("titulo", t.titulo, { ...texto, ancho: dentro, max: 56, min: 42, renglones: 5 })];
     case "versus": {
