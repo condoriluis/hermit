@@ -254,6 +254,7 @@ def clip(nombre: str, datos: dict) -> str | None:
     del_banco.unlink(missing_ok=True)
     if de:
         origen.apuntar(RAIZ / origen.APUNTE, nombre, de, "clips")
+        origen.apuntar(RAIZ / origen.APUNTE, datos["url"], de, "bancos")
         if mal := licencia_mal(f"clips.{nombre}", datos["url"], de):
             destino.unlink()
             return mal
@@ -334,6 +335,7 @@ def imagen(nombre: str, datos: dict) -> str | None:
             return f"imagenes.{nombre}: {e}"
         ref, de_ella = datos["url"], {k: de[k] for k in ("licencia", "pagina") if de.get(k)}
         origen.apuntar(RAIZ / origen.APUNTE, nombre, de_ella, "imagenes")
+        origen.apuntar(RAIZ / origen.APUNTE, ref, de_ella, "bancos")
         if mal := licencia_mal(f"imagenes.{nombre}", ref, de_ella):
             return mal
         datos = {**datos, "url": de["url"]}

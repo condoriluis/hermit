@@ -77,7 +77,8 @@ de [«En un lote»](SKILL.md#en-un-lote).
 1. **Proyecto.** `python <skill>/scripts/nuevo.py <Carpeta>`, y dentro de ella `python <skill>/scripts/short.py <ruta
    del plan> <id>`. Enlaza el video del tema y deja todo el `fuentes` del plan en `fuentes/plan` (capturas en
    `fuentes/plan/material`, sus copias en `fuentes/plan/paginas`), sin bajar ni capturar nada de nuevo, y deja tu SMP en
-   `short.json`. Listo cuando `short.json` existe.
+   `short.json`. Lo que el plan ya declaró de sus clips e imágenes vale aquí con el mismo id, y si el plan es de antes de
+   los límites de lo ajeno, en el short también son avisos. Listo cuando `short.json` existe.
 2. **Guion.** Escribe `guion.md` según «Shorts» en [`ESTILO.md`](ESTILO.md#shorts), a partir de tu SMP: sus cinco
    puntos y el gancho del plan, que puedes afinar, sin nada que no lo alimente. Las citas son las del plan
    (`fuentes/plan/fichas/citas.json`) y lo ya leído está en `fuentes/plan/textos`; si un punto pide un dato que el plan

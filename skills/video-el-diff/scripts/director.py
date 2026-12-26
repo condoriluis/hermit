@@ -1029,6 +1029,8 @@ def cargar() -> tuple[dict, Guion, dict]:
 
 
 def revisar(m: dict, g: Guion, mc: dict) -> list[dict]:
+    if origen.nuevo(RAIZ):
+        origen.preguntar(m, RAIZ)
     plan, errores, avisos = planear(m, g, mc)
     for a in avisos:
         print(f"aviso: {a}")

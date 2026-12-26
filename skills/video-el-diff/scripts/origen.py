@@ -5,13 +5,16 @@ la red: lo llaman director.py (al revisar) y hacer.py (con los tiempos de la voz
 Cada `clips.<id>`, `imagenes.<id>` y, si hace falta, `memes.<nombre>` de momentos.json dice su `origen`:
 
     "noticia"   lo que se está comentando: el video, la página o el post, con su `autor` y su página (`fuente`, un id de
-                `fuentes`, o una `url` que ya se leyó). "tema@62" lo es solo: su autor sale de fuentes/tema
+                `fuentes`, o su `url`), y de esa página el episodio trae una cita o un dato. "tema@62" lo es solo: su autor
+                sale de fuentes/tema
     "licencia"  la `url` es una referencia de los bancos (mixkit:, commons:, nasa:, archive:), o trae su `licencia`, su
-                `autor` y su `url`; lo hecho por el usuario o para el episodio, `"licencia": "propia"`
+                `autor` y su `url`; lo hecho por el usuario o para el episodio, `"licencia": "propia"`. En Commons y en
+                archive.org hay de todo: vale la licencia de esa obra, leída en su ficha (`preguntar`), no la que se diga
     "ajeno"     lo de otros sin licencia: una película, una serie, un meme, el video de alguien que no es la noticia
 
 Lo que no dice su origen, o dice uno que no se sostiene, cuenta como ajeno. Lo ajeno tiene límite (`fallos`). En un episodio
 hecho antes de estos límites (sin la marca que deja nuevo.py en src/formato.json) son avisos, y sale igual que siempre.
+Nada de esto mira qué hay dentro de un clip: que lo declarado sea verdad es cosa de quien lo declara.
 """
 
 import functools
@@ -33,12 +36,14 @@ BASES = ("fuente", "clip", "titular", "imagen", "meme", "diagrama", "v")
 
 CLASES = ("noticia", "licencia", "ajeno")
 BANCOS = ("mixkit:", "commons:", "nasa:", "archive:")
+DE_CADA_OBRA = ("commons:", "archive:")  # los bancos sin una licencia para todo: vale la de la ficha de cada obra
 AJENO_SEGUNDOS = 3.0  # lo que dura en pantalla cada cosa ajena
 AJENO_CADA = 120.0  # de cuándo entra una a cuándo entra la siguiente; por debajo de cuatro minutos, una sola
 APERTURA = 5.0  # los segundos del arranque, sin nada ajeno
 TROZO = 10.0  # lo que se queda en pantalla de una vez el video de la noticia
 CASI_TODO = 0.5  # la parte del episodio que puede ir sobre videos de la noticia sin que se avise
-APUNTE = Path("fuentes") / "material" / "origen.json"  # lo que se supo al bajar cada cosa: su autor, su licencia, su ficha
+APUNTE = Path("fuentes") / "material" / "origen.json"  # lo que se supo de cada cosa: su autor, su licencia, su ficha
+DEL_PLAN = Path("fuentes") / "plan-origen.json"  # en un short, lo que declaró el episodio del que sale (short.py)
 PROPIO = "un `sello`, un rótulo con `tacha`, un `diagrama` que cambia, un duelo o unas tarjetas (ESCENAS.md)"
 EN_SU_LUGAR = f"En su lugar: {PROPIO}, la captura de la noticia con su cita, o un clip con licencia (`metraje.py buscar`)"
 _TURNO = threading.Lock()
@@ -89,11 +94,50 @@ def _clave(url: str) -> str:
     return "yt:" + m.group(1) if m else clave(url)
 
 
-@functools.lru_cache(maxsize=4)
-def _leidas(raiz: Path) -> frozenset:
-    """Las páginas leídas para este episodio y las del plan de un short."""
-    indices = (raiz / "fuentes" / d / "indice.json" for d in ("textos", "plan/textos"))
-    return frozenset(_clave(u) for i in indices for u in leer_json(i))
+def comentadas(m: dict, raiz: Path) -> set[str]:
+    """
+    Las páginas de las que el episodio dice algo: con una cita en un momento o con la ficha de un dato suyo. Las fichas del
+    plan de un short no cuentan, porque pueden ser de otro short.
+    """
+    fuentes = m.get("fuentes") or {}
+    urls = [str((fuentes.get(mo.get("fuente")) or {}).get("url") or "") for mo in m.get("momentos") or [] if mo.get("cita")]
+    for archivo in sorted((raiz / "fuentes" / "fichas").glob("*.json")):
+        try:
+            urls += [str(f.get("url") or "") for f in json.loads(archivo.read_text(encoding="utf8")) if f.get("cita")]
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue  # verificar.py ya dice que no se puede leer
+    return {_clave(u) for u in urls if u}
+
+
+# --- la licencia de lo que sale de un banco ---
+
+
+def de_banco(ref: str, raiz: Path) -> dict:
+    """Lo que el banco contestó de esa obra (su licencia y su ficha): en este episodio, en el del short o en el que la bajó."""
+    for archivo in (raiz / APUNTE, raiz / "fuentes" / "plan" / "material" / "origen.json"):
+        if de := (leer_json(archivo).get("bancos") or {}).get(ref):
+            return de
+    guardados = leer_json(raiz.parent / "metraje" / "indice.json").values()
+    return next(({k: d[k] for k in ("licencia", "pagina") if d.get(k)} for d in guardados
+                 if isinstance(d, dict) and d.get("url") == ref and d.get("licencia")), {})
+
+
+def preguntar(m: dict, raiz: Path) -> None:
+    """
+    La licencia de cada obra de Commons y archive.org que nombra momentos.json, leída en su ficha y apuntada. La que no se
+    pueda leer se queda sin apuntar, y su clip cuenta como ajeno.
+    """
+    for grupo, tipo in (("clips", "clip"), ("imagenes", "foto")):
+        for id_ in m.get(grupo) or {}:
+            ref = str(datos_de(m, grupo, id_, raiz).get("url") or "")
+            if not ref.startswith(DE_CADA_OBRA) or de_banco(ref, raiz):
+                continue
+            import bancos
+            try:
+                de = bancos.resolver(tipo, ref)
+            except (bancos.Falla, OSError, ValueError, KeyError):
+                continue
+            apuntar(raiz / APUNTE, ref, {k: de[k] for k in ("licencia", "pagina") if de.get(k)}, "bancos")
 
 
 @functools.lru_cache(maxsize=4)
@@ -105,15 +149,21 @@ def _info_tema(raiz: Path) -> dict:
 
 def tema(m: dict, raiz: Path) -> dict:
     """El video del tema: lo que dejó fuente.py y, encima, lo que diga `tema` de momentos.json."""
-    return {"origen": "noticia", **_info_tema(raiz), **(m.get("tema") or {})}
+    return {"origen": "noticia", **_info_tema(raiz), **(leer_json(raiz / DEL_PLAN).get("tema") or {}), **(m.get("tema") or {})}
 
 
 def datos_de(m: dict, clave: str, id_: str, raiz: Path) -> dict:
-    """Lo que se sabe de un clip: lo de la carpeta del noticiero (de otro episodio) y, encima, lo de momentos.json."""
+    """
+    Lo que se sabe de un clip: lo de la carpeta del noticiero (de otro episodio), encima lo del episodio del que sale un
+    short, si es la misma cosa, y encima lo de momentos.json.
+    """
     suyo = (m.get(clave) or {}).get(id_)
     suyo = suyo if isinstance(suyo, dict) else {}
     guardado = leer_json(raiz.parent / "metraje" / "indice.json").get(id_) if clave == "clips" else None
-    return {**(guardado or {}), **suyo}
+    del_plan = (leer_json(raiz / DEL_PLAN).get(clave) or {}).get(id_) or {}
+    if suyo.get("url") and del_plan.get("url") != suyo["url"]:
+        del_plan = {}
+    return {**(guardado or {}), **del_plan, **suyo}
 
 
 def clase_de(datos: dict, m: dict, raiz: Path) -> tuple[str, str]:
@@ -123,6 +173,11 @@ def clase_de(datos: dict, m: dict, raiz: Path) -> tuple[str, str]:
         return "ajeno", ""
     if dicho and dicho not in CLASES:
         return "ajeno", f"su `origen` es «{dicho}» y tiene que ser uno de {', '.join(CLASES)}"
+    if url.startswith(DE_CADA_OBRA) and dicho != "noticia":
+        licencia = de_banco(url, raiz).get("licencia")
+        if not licencia:
+            return "ajeno", "no se pudo leer su licencia en su ficha, y en ese banco hay de todo"
+        return ("licencia", "") if licencia_de_banco(url, licencia) else ("ajeno", f"la licencia de su ficha es «{licencia}»")
     if url.startswith(BANCOS) and dicho != "noticia":
         licencia = datos.get("licencia")
         return ("ajeno", f"su licencia es «{licencia}»") if licencia and not licencia_de_banco(url, licencia) else ("licencia", "")
@@ -133,12 +188,15 @@ def clase_de(datos: dict, m: dict, raiz: Path) -> tuple[str, str]:
         falta = [] if propia else [k for k in ("autor", "url") if not datos.get(k)]
         return ("ajeno", f"dice su licencia y le falta {' y '.join(f'`{k}`' for k in falta)}") if falta else ("licencia", "")
     if dicho == "noticia":
-        fuentes = m.get("fuentes") or {}
-        suya = datos.get("fuente") in fuentes or bool(url) and _clave(url) in (
-            {_clave(str(f.get("url") or "")) for f in fuentes.values()} | _leidas(raiz) | {_clave(str(tema(m, raiz).get("url") or ""))})
-        if not suya:
+        fuentes = {**(leer_json(raiz / DEL_PLAN).get("fuentes") or {}), **(m.get("fuentes") or {})}
+        pagina = str((fuentes.get(datos.get("fuente")) or {}).get("url") or "")
+        dichas = comentadas(m, raiz) | {_clave(str(tema(m, raiz).get("url") or ""))} - {""}
+        if any(u and _clave(u) in dichas for u in (pagina, url)):
+            return "noticia", ""
+        if not pagina:
             return "ajeno", "dice ser la noticia y no dice de cuál: ponle `fuente` (un id de `fuentes`, la página que lo trae)"
-        return "noticia", ""
+        return "ajeno", (f"dice ser la noticia y de su página (`{datos['fuente']}`) no hay ni una cita ni un dato en el episodio: es "
+                         "noticia lo que la voz comenta")
     return "ajeno", "no dice su `origen`"
 
 
@@ -178,7 +236,8 @@ def _del_archivo(ruta: str, m: dict, raiz: Path, video: bool) -> dict | None:
 
 def _del_meme(nombre: str, m: dict, raiz: Path) -> dict:
     from memes import slug
-    datos = next((d for n, d in (m.get("memes") or {}).items() if slug(n) == slug(nombre)), {"origen": "ajeno"})
+    dichos = {**(leer_json(raiz / DEL_PLAN).get("memes") or {}), **(m.get("memes") or {})}
+    datos = next((d for n, d in dichos.items() if slug(n) == slug(nombre)), {"origen": "ajeno"})
     return _pieza(f"memes.{slug(nombre)}", datos, m, raiz, f"la plantilla «{nombre}»")
 
 
@@ -311,7 +370,8 @@ def fallos(vistas: list[dict], total: float) -> tuple[list[str], list[str]]:
                            f"short o por debajo de cuatro minutos. {EN_SU_LUGAR}")
         else:
             antes = t["ini"]
-    # El video de la noticia: a trozos, con su autor y con algo nuestro. Dos trozos pegados del mismo video son uno.
+    # El video de la noticia: a trozos y con su autor, que se ve encima. Un rótulo en cada trozo llenaría la pantalla: el
+    # comentario es la voz. Dos trozos pegados del mismo video son uno.
     trozos: list[dict] = []
     for t in sorted((t for t in vistas if t["clase"] == "noticia" and t["video"]), key=lambda t: t["ini"]):
         if trozos and trozos[-1]["donde"] == t["donde"] and t["ini"] - trozos[-1]["fin"] < 0.05:
@@ -323,10 +383,8 @@ def fallos(vistas: list[dict], total: float) -> tuple[list[str], list[str]]:
             errores.append(f"{_nombre(t)}: es el video de la noticia y no dice de quién es: ponle `autor` "
                            + ("en `tema` (`\"tema\": {\"autor\": …, \"url\": …}`)" if t["donde"] == "tema" else "(el canal o la cuenta), que se ve en pantalla"))
         if (dura := t["fin"] - t["ini"]) > TROZO + 0.05:
-            errores.append(f"{_nombre(t)}: el video de la noticia se queda {dura:.0f} s seguidos: son {TROZO:g} como mucho. Pártelo con la captura "
-                           "de lo que se dice, un `titular` o un `diagrama`")
-        if not any(algo_nuestro(mo) for mo in t["mos"]):
-            errores.append(f"{_nombre(t)}: el video de la noticia va sin comentario encima: ponle un `rotulo` o un `sello`")
+            avisos.append(f"{_nombre(t)}: el video de la noticia se queda {dura:.0f} s seguidos: mejor hasta {TROZO:g}. Pártelo con la captura "
+                          "de lo que se dice, un `titular` o un `diagrama`, salvo que la voz lo esté comentando todo ese rato")
     sobre = sum(t["fin"] - t["ini"] for t in trozos)
     if total and sobre / total > CASI_TODO:
         avisos.append(f"el video de la noticia ocupa el {sobre / total:.0%} del episodio: que lo que se vea sea sobre todo tuyo (capturas de otras "
@@ -363,24 +421,40 @@ def apuntar(archivo: Path, id_: str, datos: dict, grupo: str = "") -> None:
 
 
 def apuntado(raiz: Path, grupo: str, id_: str) -> dict:
-    return (leer_json(raiz / APUNTE).get(grupo) or {}).get(id_) or {}
+    """Lo que se supo al bajarlo, aquí o en el episodio del que sale el short."""
+    return next((d for a in (raiz / APUNTE, raiz / "fuentes" / "plan" / "material" / "origen.json")
+                 if (d := (leer_json(a).get(grupo) or {}).get(id_))), {})
+
+
+def _quien_lo_dice(d: dict) -> str:
+    """De dónde salió la licencia de una cosa: no es lo mismo leerla en su ficha que creérsela a momentos.json."""
+    url = str(d.get("url") or "")
+    if url.startswith(DE_CADA_OBRA):
+        return f"leída en su ficha: {d.get('pagina') or url}"
+    if url.startswith(BANCOS):
+        return f"la que ese banco da a todo lo suyo: {d.get('pagina') or url}"
+    if re.search(r"\bpropia\b|del usuario", str(d.get("licencia") or "").lower()):
+        return "lo hizo el usuario o se hizo para el episodio, según momentos.json"
+    return f"la dice momentos.json y el código no la comprobó: mírala en {url or 'su página'}"
 
 
 def _renglon(*partes) -> str:
     return " · ".join(p for p in (limpio(x) for x in partes) if p)
 
 
-def creditos(m: dict, raiz: Path) -> tuple[str, list[str]]:
-    """Los créditos de todo lo que sale, listos para la descripción de la publicación, y lo que falta por saber."""
+def creditos(m: dict, raiz: Path) -> tuple[str, list[str], list[str]]:
+    """Los créditos de todo lo que sale, listos para la descripción, lo que falta por saber y de dónde sale cada licencia."""
     momentos = m.get("momentos") or []
     vistas: dict[str, dict] = {}
     for mo in momentos:
         for p in [x for grupo in piezas(mo, m, raiz) for x in grupo]:
             vistas.setdefault(p["donde"], p)
-    noticia, licencia, ajeno, falta = [], [], [], []
+    noticia, licencia, ajeno, falta, segun = [], [], [], [], []
     for donde, p in vistas.items():
         grupo, _, id_ = donde.partition(".")
         d = {**p["datos"], **{k: v for k, v in apuntado(raiz, grupo, id_).items() if v}}
+        if str(d.get("url") or "").startswith(DE_CADA_OBRA):
+            d |= de_banco(d["url"], raiz)
         # En Commons el nombre del archivo es el título de la obra.
         del_archivo = str(d.get("url") or "").partition("commons:File:")[2]
         titulo, pagina = d.get("titulo") or del_archivo or d.get("que"), d.get("pagina") or d.get("url")
@@ -391,6 +465,7 @@ def creditos(m: dict, raiz: Path) -> tuple[str, list[str]]:
         elif p["clase"] == "licencia":
             licencia.append(_renglon(titulo or id_, d.get("autor"), d.get("licencia"), pagina))
             falta += [] if d.get("licencia") else [f"{donde}: su licencia (se sabe al bajarlo)"]
+            segun += [f"{donde}: «{limpio(d['licencia'])}», {_quien_lo_dice(d)}"] if d.get("licencia") else []
         else:
             ajeno.append(_renglon(titulo or p["que"] or id_ or donde, d.get("autor"), pagina))
             falta += [] if d.get("autor") or pagina or grupo == "memes" else [f"{donde}: de quién es y de dónde salió (`autor`, `url`)"]
@@ -400,19 +475,21 @@ def creditos(m: dict, raiz: Path) -> tuple[str, list[str]]:
         d = {**((m.get("personas") or {}).get(id_) or {}), **{k: v for k, v in apuntado(raiz, "personas", id_).items() if v}}
         if d.get("licencia"):
             licencia.append(_renglon(f"Foto de {d.get('nombre') or id_}", d.get("autor"), d["licencia"], d.get("pagina") or d.get("url")))
+            segun.append(f"personas.{id_}: «{limpio(d['licencia'])}», " + (f"leída en su ficha: {d['pagina']}" if d.get("pagina") else _quien_lo_dice(d)))
         else:
             falta.append(f"personas.{id_}: de quién es su foto (`autor`, `licencia` y `url`)")
     if any(mo.get("emoji") or mo.get("emoji2") or mo.get("mano") for mo in momentos):
         licencia.append("Emojis: Fluent Emoji · Microsoft · MIT")
     grupos = (("Video y material de la noticia", noticia), ("Fuentes", paginas), ("Material con licencia", licencia), ("De otros autores", ajeno))
     texto = "\n\n".join(f"{titulo}:\n" + "\n".join(f"- {x}" for x in dict.fromkeys(xs) if x) for titulo, xs in grupos if any(xs))
-    return texto, falta
+    return texto, falta, segun
 
 
 def escribir_creditos(m: dict, raiz: Path) -> list[str]:
-    """creditos.md: el bloque para la descripción y, aparte, lo que falta por saber (que también devuelve)."""
-    texto, falta = creditos(m, raiz)
-    pide = "\n\n## Falta\n\n" + "\n".join(f"- {x}" for x in falta) if falta else ""
+    """creditos.md: el bloque para la descripción y, aparte, de dónde sale cada licencia y lo que falta (que también devuelve)."""
+    texto, falta, segun = creditos(m, raiz)
+    pide = "\n\n## De dónde sale cada licencia\n\n" + "\n".join(f"- {x}" for x in segun) if segun else ""
+    pide += "\n\n## Falta\n\n" + "\n".join(f"- {x}" for x in falta) if falta else ""
     (raiz / "creditos.md").write_text(f"# Créditos\n\nPara la descripción de la publicación, tal cual:\n\n```text\n{texto}\n```{pide}\n",
                                       encoding="utf8", newline="\n")
     return falta
