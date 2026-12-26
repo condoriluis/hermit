@@ -23,3 +23,7 @@
 - Imagen: material/botella-verde.png — dibujada por esta prueba
 - Imagen: material/botella-arena.png — dibujada por esta prueba
 - Imagen: material/botella-grafito.png — dibujada por esta prueba
+- Imagen: material/botella-abierta.png — dibujada por esta prueba
+- Imagen: material/botella-corte.png — dibujada por esta prueba
+- Imagen: material/botella-helada.png — dibujada por esta prueba
+- Imagen: material/hielo-cubo.png — dibujada por esta prueba

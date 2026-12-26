@@ -25,8 +25,20 @@
 - Dato: No hay permanencia ni pedido mínimo, y lo que llega en mal estado se cambia.
 - Fuente: Condiciones de uso inventadas, 2026 — https://surquito.example/condiciones
 
+## H6 · Cómo llega
+
+- Dato: La verdura va en la caja de madera, sin plástico y sin pasar por nevera.
+- Fuente: Ficha del reparto inventada, 2026 — https://surquito.example/reparto
+
+## H7 · Los cambios
+
+- Dato: Desde la app se pasa la entrega del jueves al viernes hasta la noche de antes.
+- Fuente: Ficha de la app inventada, 2026 — https://surquito.example/app
+
 - Imagen: material/caja-verduras.png — dibujada por esta prueba
 - Imagen: material/app-inicio.png — dibujada por esta prueba
 - Imagen: material/app-elegir.png — dibujada por esta prueba
 - Imagen: material/app-huerta.png — dibujada por esta prueba
 - Imagen: material/app-camino.png — dibujada por esta prueba
+- Imagen: material/caja-lado.png — dibujada por esta prueba
+- Imagen: material/app-otra.png — dibujada por esta prueba

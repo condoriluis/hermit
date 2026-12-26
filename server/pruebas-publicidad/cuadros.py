@@ -8,7 +8,7 @@ Unos cuadros de un anuncio de prueba, sin voz y sin dibujar el video entero:
 el mismo anuncio en otra.
 
 En una compu nueva hace falta Node 22 con `npm ci` en la raíz (para nada más: lo de la plantilla lo instala solo la primera
-vez, de su package-lock), FFmpeg en el PATH y Python 3.12 con `pip install numpy scipy pillow`. La primera vez tarda un par de
+vez, de su package-lock), FFmpeg en el PATH y Python 3.12 con `pip install numpy pillow`. La primera vez tarda un par de
 minutos, porque dibuja los productos y los platós; después, unos 20 segundos.
 """
 import json
@@ -21,6 +21,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 SKILL = AQUI.parents[1] / "skills" / "publicidad"
 sys.path[:0] = [str(AQUI), str(SKILL / "scripts"), str(SKILL / "components"), str(SKILL.parent / "video-base" / "scripts")]
+import hermit  # noqa: E402,F401 — dice qué paquete falta
 import anuncio  # noqa: E402
 import nuevo  # noqa: E402
 import poner  # noqa: E402

@@ -81,7 +81,6 @@ from pistas import a_public, duracion_wav  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
 import director  # noqa: E402
 import hechos  # noqa: E402
-import rodar  # noqa: E402
 
 # `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit: el proyecto no depende del directorio donde se
 # corra; sin ella, el directorio actual.
@@ -416,6 +415,8 @@ def main() -> None:
     if ahora:
         if errores_marca:
             sys.exit("✗ publicidad.json:\n  " + "\n  ".join(errores_marca))
+        import rodar  # aquí: uno de antes se hace sin NumPy
+
         return rodar.rodar(PROYECTO, ahora, marca, formato_arg, nombre_arg, revisa)
     datos, errores = leer_publicidad(marca)
     if datos.get("formato") and not formato_arg:

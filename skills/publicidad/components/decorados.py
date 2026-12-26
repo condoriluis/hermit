@@ -18,7 +18,7 @@ sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo impor
 import estudio as es  # noqa: E402
 
 # Súbelo si cambia cómo se dibuja: los proyectos rehacen los suyos.
-VERSION = 3
+VERSION = 4
 
 
 def _baja(f, cuanto: float):
@@ -62,25 +62,30 @@ def _ventana(x: float, y: float, ancho: float, alto: float, inclina: float = .35
 
 def _premium(sitio: int, c: dict):
     """Un estudio a oscuras con una sola luz."""
-    pared = es.cosa(_baja(es.ciclorama(1.9, 1.1), .14), c["hondo"], .05, 14)
+    pared = es.cosa(_baja(es.ciclorama(1.9, 1.1), .42), c["hondo"], .05, 14)
+    abajo = es.cosa(es.cilindro((0, -.28, 0), .92, .14, .016), c["hondo"], .12, 20)  # el escalón que sigue hasta el borde del cuadro
     piedra = lambda p: es.lineal(c["piedra"]) * (1 + .22 * np.sin(p[:, 0] * 21 + 5 * np.sin(p[:, 1] * 9 + p[:, 2] * 7)) * np.sin(p[:, 2] * 17))[:, None]
     luz = es.Luz((-2.6, 3.4, 1.6), 3.4, .10, "#fff1dc", .20, c["frio"], c["hondo"], foco=((.1, .35, -.7), 1.7),
                  ventanas=[((-1, .3, .2), .3, 1, 1.2)])
     if sitio % 3 == 1:
-        halo = es.cosa(es.aro((0, .50, -1.0), .74, .014), c["acento"], propia=1.25)
-        return [pared, es.cosa(es.cilindro((0, -.07, 0), .56, .07, .012), piedra, .10, 18), halo], luz, (0, .62, 5.2)
+        halo = es.cosa(es.aro((0, .46, -.62), .50, .011), c["acento"], propia=1.1)
+        # El aro alumbra la pared que tiene detrás.
+        brilla = lambda p: es.lineal(c["hondo"]) * (1 + 2.6 * np.exp(-((np.hypot(p[:, 0], p[:, 1] - .46) - .66) / .30) ** 2) * (p[:, 2] < -.6))[:, None]
+        pared = es.cosa(_baja(es.ciclorama(1.9, 1.1), .42), brilla, .05, 14)
+        return [pared, abajo, es.cosa(es.cilindro((0, -.07, 0), .56, .07, .012), piedra, .10, 18), halo], luz, (0, .62, 5.2)
     if sitio % 3 == 2:
         filo = es.cosa(es.caja((.92, .9, -1.25), (.012, 1.7, .012), .004), c["acento"], propia=1.3)
         losa = es.cosa(es.caja((-.1, -.07, 0), (.78, .07, .46), .012, .22), piedra, .10, 18)
-        return [pared, losa, filo], es.Luz((2.4, 3.0, 1.4), 3.2, .10, "#fff1dc", .2, c["frio"], c["hondo"], foco=((-.2, .3, -.6), 1.7)), (-.5, .74, 5.2)
-    return [pared, es.cosa(es.cilindro((0, -.07, 0), .60, .07, .012), piedra, .10, 18)], luz, (.35, .78, 5.2)
+        return [pared, abajo, losa, filo], es.Luz((2.4, 3.0, 1.4), 3.2, .10, "#fff1dc", .2, c["frio"], c["hondo"], foco=((-.2, .3, -.6), 1.7)), (-.5, .74, 5.2)
+    return [pared, abajo, es.cosa(es.cilindro((0, -.07, 0), .60, .07, .012), piedra, .10, 18)], luz, (.35, .78, 5.2)
 
 
 def _tienda(sitio: int, c: dict):
     """Un plató de color con sus volúmenes, a plena luz."""
-    pared = es.cosa(_baja(es.ciclorama(2.2), .26), c["suelo"])
+    pared = es.cosa(_baja(es.ciclorama(2.2), .62), c["suelo"])
     luz = es.Luz((-2.6, 4.4, 3.4), .86, .13, "#fffaf2", .52, "#ffffff", c["suelo"])
-    podio = [es.cosa(es.cilindro((0, -.08, 0), .52, .08, .018), c["podio"]), es.cosa(es.cilindro((0, -.21, 0), .80, .05, .015), c["vivo"])]
+    podio = [es.cosa(es.cilindro((0, -.08, 0), .52, .08, .018), c["podio"]), es.cosa(es.cilindro((0, -.21, 0), .80, .05, .015), c["vivo"]),
+             es.cosa(es.cilindro((0, -.44, 0), 1.10, .18, .02), c["podio"])]
     if sitio % 3 == 1:
         gradas = [es.cosa(es.caja((.98 + .0 * k, -.26 + .17 * k, -.62 - .22 * k), (.62, .17 + .17 * k, .11), .015), c["podio" if k % 2 else "vivo"]) for k in range(4)]
         return [pared, *podio, *gradas, es.cosa(es.esfera((-.92, -.03, -.15), .23), c["vivo"])], luz, (0, 1.05, 5.4)
@@ -93,8 +98,18 @@ def _tienda(sitio: int, c: dict):
 
 def _app(sitio: int, c: dict):
     """Un espacio claro y limpio, con piezas redondas que se pierden atrás."""
-    pared = es.cosa(_baja(es.ciclorama(2.6, 1.4), .02), c["suelo"])
+    pie = c.get("pie")  # con el producto de pie en vertical, su peana llega hasta abajo
+    pared = es.cosa(_baja(es.ciclorama(2.6, 1.4), 1.0 if pie else .02), c["suelo"])
     luz = es.Luz((-2.2, 4.6, 3.6), .50, .30, "#ffffff", .60, "#ffffff", c["suelo"])
+    if pie:
+        peana = es.cosa(es.cilindro((0, -.62, 0), .70, .62, .045), c["podio"])
+        otra = [es.cosa(es.cilindro((-.74 if sitio % 2 else .78, -.52, -.75), .25, .64, .04), c["podio"]), es.cosa(es.esfera((-.74 if sitio % 2 else .78, .34, -.75), .22), c["vivo"])]
+        return [pared, peana, *otra, es.cosa(es.disco((.30 if sitio % 2 else -.34, .74, -1.8), .80, .10, .09), c["podio"])], luz, (0, .8, 5.6)
+    if c.get("tumbado"):  # a la izquierda van los textos: nada los cruza
+        if sitio % 2:
+            return [pared, es.cosa(es.disco((-.06, .95, -1.9), .62, .10, .09), c["vivo"]), es.cosa(es.caja((.80, .30, -1.3), (.24, .75, .16), .15, .3), c["podio"]),
+                    es.cosa(es.esfera((.54, .17, -.2), .17), c["podio"])], luz, (0, .8, 5.6)
+        return [pared, es.cosa(es.disco((.22, .80, -1.8), .74, .10, .09), c["podio"]), es.cosa(es.esfera((.56, .20, -.6), .20), c["vivo"])], luz, (0, .8, 5.6)
     if sitio % 2:
         return [pared, es.cosa(es.disco((-.5, .95, -1.9), .62, .10, .09), c["vivo"]), es.cosa(es.caja((.95, .30, -1.3), (.30, .75, .16), .15, .3), c["podio"]),
                 es.cosa(es.esfera((-1.0, .17, -.7), .19), c["podio"])], luz, (0, .8, 5.6)
@@ -119,15 +134,15 @@ def _testimonio(sitio: int, c: dict):
 def _lanzamiento(sitio: int, c: dict):
     """Bloques enormes y una luz dura: algo está por abrirse."""
     luz = es.Luz((-1.9, 3.6, 2.7), 1.25, .05, "#ffffff", .30, "#ffffff", c["suelo"])
-    piso = es.cosa(_baja(es.suelo(), .16), c["suelo"])
-    base = es.cosa(es.caja((0, -.08, 0), (.52, .08, .42), .006), c["podio"])
+    piso = es.cosa(_baja(es.suelo(), 1.1), c["suelo"])
+    base = es.cosa(es.caja((0, -.60, 0), (.52, .60, .42), .006), c["podio"])  # un bloque que sale del cuadro por abajo
     if sitio % 3 == 1:
         gradas = [es.cosa(es.caja((-1.15 + .52 * k, .0, -1.35), (.25, 2.9, .3 + .05 * (k % 2)), .006), c["suelo" if k % 2 else "vivo"]) for k in range(6)]
         return [piso, base, *gradas, es.cosa(lambda p: p[:, 2] + 2.4, c["hondo"])], luz, (0, .8, 5.4)
     if sitio % 3 == 2:
-        return [piso, base, es.cosa(lambda p: p[:, 2] + 1.7, c["vivo"]), es.cosa(es.caja((-1.05, 1.0, -.95), (.40, 2.4, .12), .006, .35), c["suelo"]),
-                es.cosa(es.caja((1.1, 1.0, -1.05), (.40, 2.4, .12), .006, -.35), c["hondo"])], luz, (0, .8, 5.4)
-    hoja = lambda x, g: es.cosa(es.caja((x, 1.3, -.8), (.75, 2.6, .10), .006, g), c["suelo"])
+        return [piso, base, es.cosa(lambda p: p[:, 2] + 1.7, c["vivo"]), es.cosa(es.caja((-1.05, 1.0, -.95), (.40, 3.4, .12), .006, .35), c["suelo"]),
+                es.cosa(es.caja((1.1, 1.0, -1.05), (.40, 3.4, .12), .006, -.35), c["hondo"])], luz, (0, .8, 5.4)
+    hoja = lambda x, g: es.cosa(es.caja((x, 1.3, -.8), (.75, 3.4, .10), .006, g), c["suelo"])
     return [piso, base, hoja(-1.12, .10), hoja(1.12, -.10), es.cosa(lambda p: p[:, 2] + 1.9, c["vivo"], propia=.35)], luz, (0, .8, 5.4)
 
 
@@ -136,8 +151,9 @@ PLATOS = {"premium": _premium, "tienda": _tienda, "app": _app, "testimonio": _te
 SITIOS = {"premium": 3, "tienda": 3, "app": 2, "testimonio": 2, "lanzamiento": 3}
 
 
-def decorado(proyecto: Path, direccion: str, sitio: int, tonos: dict, ancho: int, alto: int, base: tuple[float, float], escala: float) -> str:
-    """La imagen del plató, en `public/decorado/`. Devuelve su ruta relativa a `public/`."""
+def decorado(proyecto: Path, direccion: str, sitio: int, tonos: dict, ancho: int, alto: int, base: tuple[float, float], escala: float, pie: bool = False) -> str:
+    """La imagen del plató, en `public/decorado/`. `pie`: el producto se apoya en él. Devuelve su ruta relativa a `public/`."""
+    tonos = {**tonos, "pie": pie and alto > ancho, "tumbado": ancho > alto}
     que = json.dumps([VERSION, direccion, sitio % SITIOS[direccion], tonos, ancho, alto, [round(b) for b in base], round(escala)], sort_keys=True)
     rel = f"decorado/{direccion}-{hashlib.sha1(que.encode()).hexdigest()[:10]}.jpg"
     archivo = Path(proyecto) / "public" / rel
@@ -148,3 +164,24 @@ def decorado(proyecto: Path, direccion: str, sitio: int, tonos: dict, ancho: int
         es.a_archivo(es.foto(cosas, es.Camara(ojo, (0, 0, 0), ancho, alto, escala, base), luz), tmp)
         tmp.replace(archivo)
     return rel
+
+
+def vaho(proyecto: Path) -> str:
+    """Una nube de aire frío o de vapor, blanca y transparente, en `public/decorado/`: las dos se mueven con la línea de tiempo."""
+    from PIL import Image
+
+    archivo = Path(proyecto) / "public" / "decorado" / f"vaho-{VERSION}.png"
+    if not archivo.exists():
+        archivo.parent.mkdir(parents=True, exist_ok=True)
+        ancho, alto, r, nube = 1200, 520, np.random.default_rng(4), 0
+        for k in range(1, 7):
+            grano = Image.fromarray(r.random((2 * 2 ** (k - 1) + 1, 3 * 2 ** (k - 1) + 1)).astype(np.float32))
+            nube = nube + np.asarray(grano.resize((ancho, alto), Image.BICUBIC)) / 2 ** k
+        x, y = np.meshgrid(np.linspace(-1, 1, ancho), np.linspace(-1, 1, alto))
+        alfa = np.clip((nube - .34) * 3.4, 0, 1) * np.clip(1 - x * x - y * y, 0, 1) ** 1.1
+        img = np.full((alto, ancho, 4), 255, np.uint8)
+        img[..., 3] = (alfa * 250).astype(np.uint8)
+        tmp = archivo.with_name("_vaho.png")
+        Image.fromarray(img, "RGBA").save(tmp)
+        tmp.replace(archivo)
+    return f"decorado/{archivo.name}"

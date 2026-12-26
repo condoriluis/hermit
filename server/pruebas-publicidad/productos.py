@@ -4,6 +4,7 @@ botella térmica en tres colores y una caja de verduras. No existen: ni la marca
     botella("verde", ancho=900).save("botella.png")        # recortada, con su transparencia
 """
 import sys
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 
@@ -49,8 +50,48 @@ def _tramo(r, y, r0, y0, r1, y1, canto):
     return np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0) - canto
 
 
-def partes_de_botella(color: str) -> list[es.Cosa]:
-    """Un cuerpo pintado al polvo, el cuello de acero, la tapa estriada y su asa. Mide 1 de alto y pisa en y = 0."""
+def _gotas(p):
+    """Lo que se condensa en un acero frío: gotas de tres tamaños, cada una en su casilla. Devuelve cuánto se levantan."""
+    u, v = np.arctan2(p[:, 0], p[:, 2]) * .150, p[:, 1]
+    alto = np.zeros(len(p), np.float32)
+    for lado, hay, chata in ((.0076, .34, .5), (.0150, .34, .5), (.0290, .26, .42)):
+        i, j = np.floor(u / lado), np.floor(v / lado)
+        azar = lambda k: np.modf(np.abs(np.sin(i * 127.1 + j * 311.7 + k * 74.7 + lado * 9e3)) * 43758.5)[0]
+        radio = lado * (.10 + .22 * azar(1) ** 1.6)
+        x, y = u - (i + .5 + (azar(2) - .5) * .62) * lado, v - (j + .5 + (azar(3) - .5) * .62) * lado
+        y = np.where(y > 0, y * .82, y)  # pesa: más gorda abajo
+        q = 1 - (x * x + y * y) / (radio * radio)
+        alto = np.maximum(alto, np.where((azar(4) < hay) & (q > 0), radio * chata * np.sqrt(np.maximum(q, 0)), 0))
+    return alto
+
+
+def _cubo(x, y, z, lado, gira, inclina):
+    """Un cubo de hielo: caras algo hundidas, cantos gastados."""
+    a, b = (np.cos(gira), np.sin(gira)), (np.cos(inclina), np.sin(inclina))
+    centro = np.array([x, y, z], np.float32)
+
+    def d(p):
+        q = p - centro
+        q = np.stack([a[0] * q[:, 0] - a[1] * q[:, 2], q[:, 1], a[1] * q[:, 0] + a[0] * q[:, 2]], 1)
+        q = np.stack([b[0] * q[:, 0] - b[1] * q[:, 1], b[1] * q[:, 0] + b[0] * q[:, 1], q[:, 2]], 1)
+        n = np.abs(q) - lado * .36
+        return (np.sqrt((np.maximum(n, 0) ** 2).sum(1)) + np.minimum(n.max(1), 0) - lado * .14) * .9
+
+    def color(p):
+        q = (p - centro) / lado
+        nube = np.exp(-(q * q).sum(1) * 5) * (.5 + .5 * np.sin(q[:, 0] * 19 + 4 * np.sin(q[:, 1] * 13)))
+        hondo, claro = es.lineal("#8fbccb"), es.lineal("#f4fbfd")
+        k = np.clip(.35 + .5 * nube + .35 * q[:, 1], 0, 1)[:, None]
+        return hondo * (1 - k) + claro * k
+    onda = lambda p: .0016 * np.sin(p[:, 0] * 90 + 2 * np.sin(p[:, 1] * 70)) * np.sin(p[:, 2] * 80 + p[:, 1] * 60)
+    return es.cosa(d, color, .30, 34, propia=.16, relieve=onda, fino=.002)
+
+
+def partes_de_botella(color: str, como: str = "") -> list[es.Cosa]:
+    """
+    Un cuerpo pintado al polvo, el cuello de acero, la tapa estriada y su asa. Mide 1 de alto y pisa en y = 0. `como`: `helada`
+    (con gotas), `abierta` (sin tapa y con hielo hasta arriba) o `corte` (un cuarto quitado: se ven las dos paredes).
+    """
     base, marca = es.lineal(COLORES[color]), sello()
     acero = np.array([.60, .60, .59], np.float32)
 
@@ -84,21 +125,48 @@ def partes_de_botella(color: str) -> list[es.Cosa]:
         a = np.where(y > 0, np.abs(np.hypot(x * .92, y * 1.05) - .078), np.abs(np.abs(x) * .92 - .078))
         return np.maximum(np.hypot(np.maximum(a - .011, 0), np.maximum(np.abs(q[:, 2]) - .024, 0)) - .007, -y - .012)
 
+    mojada = como in ("helada", "abierta")
+    lustre = (lambda p: .07 + .38 * (_gotas(p) > 0)) if mojada else .07
+    entero = es.torneado(cuerpo)
+    acero_de = lambda f, relieve=cepillo: es.cosa(f, "#d6d4cf", .85, 26, metal=True, relieve=relieve)
+    cuello = [acero_de(es.torneado(lambda r, y, _: _tramo(r, y, .086, .72, .086, .785, .006)))]
+    if como == "corte":
+        quita = lambda p: np.minimum(p[:, 0], p[:, 2])  # falta el cuarto de delante a la derecha
+        pared = lambda de, a: lambda p: np.maximum(np.maximum(np.maximum(entero(p) + de, -(entero(p) + a)), quita(p)), p[:, 1] - .735)
+        dentro = lambda p: np.maximum(np.maximum(entero(p) + .046, p[:, 1] - .60), np.minimum(p[:, 0], p[:, 2] + .030))
+        borde = lambda p: pintura(p) * (entero(p) > -.002)[:, None] + es.lineal("#c9ccce") * (entero(p) <= -.002)[:, None]
+        en_el_vaso = lambda c: replace(c, lejos=lambda p: np.maximum(c.lejos(p), entero(p) + .048))
+        hielos = [en_el_vaso(_cubo(x, y, -.012, .066, g, i)) for x, y, g, i in ((.034, .565, .5, .4), (.056, .488, -.4, .9), (.030, .412, .9, .2), (.058, .336, .2, .6), (.032, .262, -.7, 1.1), (.057, .188, .6, .3), (.030, .116, .1, .8))]
+        cuerpos = [es.cosa(pared(0, .013), borde, .10, 9), es.cosa(pared(.034, .045), "#c98a5e", .55, 20, metal=True, propia=.16),
+                   es.cosa(dentro, "#5f9db0", .25, 40, propia=.10), *hielos]
+    else:
+        cuerpos = [es.cosa(entero, pintura, lustre, 16 if mojada else 7, relieve=_gotas if mojada else polvo, fino=.0004 if mojada else .003)]
+    if como == "abierta":
+        hueca = lambda p: np.maximum(es.torneado(lambda r, y, _: _tramo(r, y, .086, .72, .086, .800, .006))(p), -es.cilindro((0, .80, 0), .074, .07, .004)(p))
+        return [*cuerpos, acero_de(hueca), _cubo(-.026, .800, .020, .066, .5, .35), _cubo(.034, .806, .012, .062, -.3, .8), _cubo(.004, .845, -.004, .066, 1.0, .5)]
     return [
-        es.cosa(es.torneado(cuerpo), pintura, .07, 7, relieve=polvo),
-        es.cosa(es.torneado(lambda r, y, _: _tramo(r, y, .086, .72, .086, .785, .006)), "#d6d4cf", .85, 26, metal=True, relieve=cepillo),
+        *cuerpos, *cuello,
         es.cosa(es.torneado(estrias), "#1b1d1f", .07, 12),
-        es.cosa(es.torneado(lambda r, y, _: _tramo(r, y, .0905, .925, .0905, .943, .005)), "#d6d4cf", .85, 40, metal=True),
+        acero_de(es.torneado(lambda r, y, _: _tramo(r, y, .0905, .925, .0905, .943, .005)), None),
         es.cosa(asa, "#1b1d1f", .08, 14),
     ]
 
 
+def hielo(_: str, ancho: int = 400) -> Image.Image:
+    """Un cubo suelto."""
+    cam = es.Camara((0, .5, 4.0), (0, 0, 0), ancho, ancho, escala=ancho * 9)
+    luz = es.Luz(desde=(-2.0, 3.0, 2.6), fuerza=1.7, ancha=.3, relleno=.7, ventanas=VENTANAS)
+    im = Image.fromarray((np.clip(es.foto([_cubo(0, 0, 0, .066, .6, .4)], cam, luz, alfa=True), 0, 1) * 255 + .5).astype(np.uint8), "RGBA")
+    return im.crop(im.getchannel("A").getbbox())
+
+
 def botella(color: str = "verde", ancho: int = 860) -> Image.Image:
-    """La foto de producto, recortada al ras."""
+    """La foto de producto, recortada al ras: `verde`, `arena`, `grafito` o, en verde, `helada`, `abierta` y `corte`."""
+    color, como = (color, "") if color in COLORES else ("verde", color)
     alto = round(ancho * 2.6)
     cam = es.Camara((0, .85, 5.4), (0, .5, 0), ancho, alto, escala=ancho * 2.38)
     luz = es.Luz(desde=(-2.6, 2.6, 2.6), fuerza=1.9, ancha=.3, relleno=.42, ventanas=VENTANAS)
-    im = Image.fromarray((np.clip(es.foto(partes_de_botella(color), cam, luz, alfa=True), 0, 1) * 255 + .5).astype(np.uint8), "RGBA")
+    im = Image.fromarray((np.clip(es.foto(partes_de_botella(color, como), cam, luz, alfa=True), 0, 1) * 255 + .5).astype(np.uint8), "RGBA")
     return im.crop(im.getchannel("A").getbbox())
 
 
@@ -198,8 +266,8 @@ def _huerto():
     return tomate, zanahoria, lechuga
 
 
-def caja_de_verduras(_color: str = "", ancho: int = 1700) -> Image.Image:
-    """Una caja de madera con la verdura asomando, recortada."""
+def caja_de_verduras(desde: str = "", ancho: int = 1700) -> Image.Image:
+    """Una caja de madera con la verdura asomando, recortada. `lado`: vista desde arriba y de costado."""
     rotulo, F = _rotulo(), np.float32
     tomate, zanahoria, lechuga = _huerto()
     clara, honda, tinta = es.lineal("#dcb27a"), es.lineal("#a9733f"), es.lineal("#1d5a35")
@@ -221,7 +289,7 @@ def caja_de_verduras(_color: str = "", ancho: int = 1700) -> Image.Image:
              es.cosa(es.caja((0, .20, 0), (.60, .16, .33), .01), "#3b2412"),
              *lechuga(-.33, .47, .04, .235), *lechuga(.36, .47, -.12, .21), *zanahoria(.02, -.12, -1), *zanahoria(.13, -.05, 1), *zanahoria(-.06, .02, -1, inclina=.12),
              *tomate(.10, .425, .20, .105), *tomate(.32, .43, .17, .112), *tomate(.505, .41, .15, .092), *tomate(-.09, .40, .23, .088, "#e2492a"), *tomate(-.50, .40, .24, .085, "#f0a11e")]
-    cam = es.Camara((.0, 1.15, 5.2), (0, .42, 0), ancho, round(ancho * .92), escala=ancho * .70)
+    cam = es.Camara((1.75, 1.55, 4.75) if desde == "lado" else (.0, 1.15, 5.2), (0, .42, 0), ancho, round(ancho * .92), escala=ancho * (.64 if desde == "lado" else .70))
     luz = es.Luz(desde=(-2.6, 3.4, 3.0), fuerza=1.65, ancha=.22, relleno=.56, ventanas=VENTANAS)
     im = Image.fromarray((np.clip(es.foto(cosas, cam, luz, alfa=True), 0, 1) * 255 + .5).astype(np.uint8), "RGBA")
     return im.crop(im.getchannel("A").getbbox())
@@ -239,7 +307,7 @@ def _verdura(cual: str, lado: int) -> Image.Image:
 
 
 def pantalla(cual: str, ancho: int = 1080) -> Image.Image:
-    """Una pantalla de la app inventada: `inicio`, `elegir`, `huerta` o `camino`."""
+    """Una pantalla de la app inventada: `inicio`, `elegir`, `huerta`, `camino` u `otra`."""
     W, H, verde, tinta, gris, crema, linea = 1080, 2286, "#1f6b3f", "#15301f", "#6d7a70", "#f6f4ec", "#e4e6da"
     im = Image.new("RGB", (W, H), crema)
     d = ImageDraw.Draw(im)
@@ -313,6 +381,19 @@ def pantalla(cual: str, ancho: int = 1080) -> Image.Image:
             dice(310, y + 70, n, 56)
             dice(310, y + 144, q, 46, gris)
         boton(1960, "Me la quedo")
+    elif cual == "otra":
+        dice(60, 190, "¿Otro día?", 96)
+        dice(60, 288, "Tu caja te espera", 50, gris)
+        for k, (n, q, ya) in enumerate((("Jueves 14", "No estoy", False), ("Viernes 15", "De 17:00 a 19:00", True), ("Sábado 16", "De 10:00 a 12:00", False))):
+            y = 400 + k * 330
+            ficha(60, y, W - 60, y + 290, verde if ya else "#ffffff")
+            dice(130, y + 112, n, 76, "#ffffff" if ya else gris if k == 0 else tinta)
+            dice(130, y + 204, q, 50, "#dcebdc" if ya else gris)
+            d.ellipse((860, y + 95, 960, y + 195), fill="#ffffff" if ya else crema, outline=None if ya else linea, width=8)
+            if ya:
+                d.line((886, y + 146, 904, y + 164, 936, y + 124), fill=verde, width=12)
+        pega(caja_de_verduras("", 900 if ancho > 400 else 200), W / 2, 1640, 560)
+        boton(1960, "Pasar al viernes")
     else:
         traza = mapa(0, 1180)
         ruta = [(250, 300), (330, 520), (560, 600), (620, 800), (830, 960)]
@@ -350,4 +431,4 @@ def logo_surquito(ancho: int = 1500) -> Image.Image:
     return im.crop(im.getchannel("A").getbbox())
 
 
-PIEZAS = {"botella": botella, "caja": caja_de_verduras, "app": pantalla}
+PIEZAS = {"botella": botella, "hielo": hielo, "caja": caja_de_verduras, "app": pantalla}

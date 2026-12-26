@@ -36,6 +36,8 @@ class Rodaje:
         self.V, self.s = formato == "vertical", SITIOS[formato]
         if self.V and direccion == "app":  # los subtítulos van arriba: el producto tiene todo el suelo
             self.s = {**self.s, "pisa": (540, 1490), "mide": (900, 960)}
+        if self.V and direccion == "lanzamiento":  # el titular va más grande: el producto le deja sitio
+            self.s = {**self.s, "mide": (780, 800)}
         self.c = Comp(total, self.W, self.H, editables=True, cid="pub")
         propia = str(self.proyecto / marca["letra"]) if marca.get("letra") else None
         f = lambda n: aspecto.FUENTES[n][1:]
@@ -44,7 +46,7 @@ class Rodaje:
         self.cues: list[tuple[float, str, float]] = []
         self.tapados: list[tuple[float, float]] = []  # tramos sin subtítulos: lo que se dice ya está escrito en grande
         self.plano = -1
-        self.de_lado = -9  # el último plano con el producto a un lado
+        self.de_lado = 0  # cuántos planos van con el producto a un lado
         self.capas: list[str] = []
         self.tramos: dict[str, tuple[float, float]] = {}
         self.letreros: set[str] = set()  # lo que se lee: se va antes de que entre el siguiente
@@ -91,9 +93,9 @@ class Rodaje:
 
     # ---------- El plató ----------
 
-    def plato(self, sitio: int, pisa: tuple[float, float] | None = None, escala: float | None = None) -> str:
-        """La imagen del plató con su base en `pisa`, para un producto de `escala` píxeles de alto."""
-        return decorados.decorado(self.proyecto, self.nombre, sitio, self.t, self.W, self.H, pisa or self.s["pisa"], escala or self.s["mide"][1])
+    def plato(self, sitio: int, pisa: tuple[float, float] | None = None, escala: float | None = None, pie: bool = False) -> str:
+        """La imagen del plató con su base en `pisa`, para un producto de `escala` píxeles de alto. `pie`: se apoya en ella."""
+        return decorados.decorado(self.proyecto, self.nombre, sitio, self.t, self.W, self.H, pisa or self.s["pisa"], escala or self.s["mide"][1], pie)
 
     def fondo(self, src: str, z: int = 1, borroso: int = 0, t0=None, t1=None, crece: float = 1.0) -> str:
         """El plató a todo cuadro. Devuelve el id de lo que mueve la cámara."""
@@ -136,7 +138,8 @@ class Rodaje:
             brillo = self.uid("luz")
             oscura = self.nombre in ("premium", "lanzamiento")
             pie = f"{(y1) * 100:.2f}%"
-            partes = [f'<div class="an-pisa" style="left:{pisa[0] - ancho * .62:.0f}px;top:{pisa[1] - min(ancho * .13, 46):.0f}px;width:{ancho * 1.24:.0f}px;height:{min(ancho * .26, 80):.0f}px"></div>']
+            mancha, sube = min(ancho * .26, 80), foto.get("sube", 0) * alto
+            partes = [f'<div class="an-pisa" style="left:{pisa[0] - ancho * .62:.0f}px;top:{pisa[1] - mancha * .575 - sube * 1.15:.0f}px;width:{ancho * 1.24:.0f}px;height:{mancha + sube * 1.5:.0f}px"></div>']
             if self.nombre != "app":
                 partes.append(f'<img class="an-sombra"{m} src="{src}" style="{en};transform-origin:50% {pie}">')
             if self.nombre == "premium":
@@ -158,6 +161,44 @@ class Rodaje:
             self.va(brillo, {"--an-l": -30}, {"--an-l": 130}, luz, dura, "sine.inOut")
         return cam, caja
 
+    def aire(self, como: str, caja: tuple[float, float, float, float], t0: float, t1: float) -> None:
+        """Aire `frio` que cae por el producto y corre por su base, o `vapor` que sale de arriba: dos nubes que no van juntas."""
+        src, (x, y, w, h) = decorados.vaho(self.proyecto), caja
+        ancho = max(w * 2.6, h * .95)
+        if como == "vapor":
+            nubes = [(4, w * 1.5, h * .62, y - h * .52, -90, .50, 26), (8, w * 1.9, h * .74, y - h * .56, -130, .38, -34)]
+        else:
+            nubes = [(4, ancho * 1.25, h * .44, y + h * .70, 14, .85, 90), (8, ancho, h * .30, y + h * .86, 10, .9, -120)]
+        for k, (z, an, al, arriba, sube, cuanto, corre) in enumerate(nubes):
+            i = self.uid("aire")
+            gira = "transform:scaleX(-1);" if k else ""
+            self.capa(f'<div class="an-aire" id="{i}" style="left:{x + w / 2 - an / 2:.0f}px;top:{arriba:.0f}px;width:{an:.0f}px;height:{al:.0f}px"><img src="{src}" style="{gira}"></div>', z, "adorno", t0=t0, t1=t1)
+            self.va(i, {"x": -corre / 2, "y": 0, "opacity": cuanto}, {"x": corre / 2, "y": sube, "opacity": cuanto * .8}, t0, t1 - t0 + .6, "none")
+
+    def caen(self, foto: dict, caja: tuple[float, float, float, float], t0: float, t1: float, ya: bool = False) -> list[str]:
+        """Lo que cae dentro del producto (hielo, granos, pétalos): cada pieza pasa por detrás de su borde y ahí se queda."""
+        x, y, w, h = caja
+        src, hueco = self._hueco_de(foto)
+        lado = w * .24
+        cams = []
+        for k in range(4):
+            en = t0 + (-.24 if ya else .15) + k * .40
+            if en + .5 > t1 - .3:
+                break
+            cam, i = self.uid("cam"), self.uid("cae")
+            px = x + w / 2 + (-.16, .13, -.05, .17)[k] * w - lado / 2
+            self.capa(f'<div class="an-cam" id="{cam}"><img{marca_de(hueco)} class="an-cae1" id="{i}" src="{src}" style="left:{px:.0f}px;top:{y + h * .05:.0f}px;width:{lado:.0f}px;height:{lado / foto["razon"]:.0f}px"></div>', 5, "material", hueco, max(t0, en), t1)
+            cams.append(cam)
+            gira = (-150, 120, -90, 170)[k]
+            de = {"y": -(y + h * .05 + lado), "rotation": gira}
+            if en < t0:  # ya venía cayendo: el primer cuadro lo pilla en el aire
+                de = {"y": de["y"] * .55, "rotation": gira * .6}
+            self.va(i, de, {"y": 0, "rotation": 0}, max(t0, en), en + .46 - max(t0, en), "power1.in")
+            self.va(i, {"y": 0}, {"y": -h * .022}, en + .46, .12, "power2.out")
+            self.va(i, {"y": -h * .022}, {"y": 0}, en + .58, .14, "power2.in")
+            self.suena(en + .44, "hielo", .34)
+        return cams
+
     def macro(self, foto: dict, foco: tuple[float, float], abarca: float, z: int = 5, t0=None, t1=None, luz: float | None = None, en=None) -> str:
         """Un detalle a todo cuadro: `foco` (de 0 a 1 en la foto) cae en su sitio y el ancho del cuadro abarca `abarca` anchos del producto."""
         src, hueco = self._hueco_de(foto)
@@ -174,6 +215,8 @@ class Rodaje:
             W = max(self.W, self.H * foto["razon"]) / max(0.3, min(1.0, abarca))
         H = W / foto["razon"]
         x, y = hacia[0] - fx * W, hacia[1] - fy * H
+        if foto["recortada"] and not self.V and foto["razon"] > 1:  # algo ancho no se mete bajo la columna del texto
+            x = max(x, 700 - x0 * W)
         if not foto["recortada"]:  # llena el cuadro: sin bordes a la vista, con aire para la cámara
             x, y = min(-40, max(self.W + 40 - W, x)), min(-40, max(self.H + 40 - H, y))
         en_px = f"left:{x:.0f}px;top:{y:.0f}px;width:{W:.0f}px;height:{H:.0f}px"
@@ -233,6 +276,8 @@ class Rodaje:
     def _entra(self, ids: list[str], como: str, t: float, dichas: list[float] | None) -> None:
         n = max(1, len(ids))
         for k, i in enumerate(ids):
+            if dichas and self.plano == 0 and k < len(dichas) and dichas[k] < .8:
+                continue  # lo primero que se dice ya está encendido en el primer cuadro
             en = dichas[k] if dichas and k < len(dichas) else t + k * min({"revela": .075, "salta": .05, "sube": .04, "dice": .07, "golpea": .055}[como], .7 / n)
             if como == "revela":
                 self.va(i, {"opacity": 0, "y": "0.3em", "filter": "blur(12px)"}, {"opacity": 1, "y": "0em", "filter": "blur(0px)"}, en, .85, "power3.out", True)
@@ -241,7 +286,7 @@ class Rodaje:
             elif como == "sube":
                 self.va(i, {"opacity": 0, "y": "0.7em"}, {"opacity": 1, "y": "0em"}, en, .5, "power3.out", True)
             elif como == "dice":
-                self.va(i, {"opacity": .3 if dichas else 0, "y": "0em" if dichas else "0.12em"}, {"opacity": 1, "y": "0em"}, en, .34, "power2.out", True)
+                self.va(i, {"opacity": aspecto.tenue(self.t["letra"], self.t["fondo"]) if dichas else 0, "y": "0em" if dichas else "0.12em"}, {"opacity": 1, "y": "0em"}, en, .34, "power2.out", True)
             else:
                 self.va(i, {"opacity": 0, "scaleY": 0, "y": "0.5em"}, {"opacity": 1, "scaleY": 1, "y": "0em"}, en, .24, "power4.out", True)
 

@@ -71,6 +71,14 @@ def tinta_sobre(c: str, oscura: str = "#101014") -> str:
     return oscura if contraste(c, oscura) >= contraste(c, "#ffffff") else "#ffffff"
 
 
+def tenue(letra: str, fondo: str, minimo: float = 4.8) -> float:
+    """Lo más apagada que puede ir una letra sin dejar de leerse: su opacidad sobre `fondo`."""
+    k = .5
+    while k < 1 and contraste(mezcla(fondo, letra, k), fondo) < minimo:
+        k += .02
+    return round(min(k, 1), 2)
+
+
 def legible(c: str, sobre: str, minimo: float = 4.5) -> str:
     """`c`, o su mismo matiz más claro o más oscuro hasta que se lea sobre `sobre`."""
     h, l, s = colorsys.rgb_to_hls(*_rgb(c))

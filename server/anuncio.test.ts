@@ -70,6 +70,9 @@ function python(programa: string, ...args: string[]) {
   return JSON.parse(salida.trim().split(/\r?\n/).at(-1) ?? 'null')
 }
 
+const sin = ['numpy', 'PIL'].filter((m) => spawnSync(rutaPython(), ['-I', '-c', `import ${m}`]).status)
+/** Lo que dibuja o suena; lo escrito se comprueba sin ellos. */
+const conNumpy = { skip: sin.length > 0 && `sin Python con ${sin.join(' y ')}` }
 const leer = (...ruta: string[]) => readFileSync(join(...ruta), 'utf8').replaceAll('\r\n', '\n')
 let casa = ''
 
@@ -151,7 +154,7 @@ function paran(casos: [Caso, RegExp][]) {
 test('anuncio: un precio, un porcentaje, una fecha o un superlativo sin su hecho paran', () => {
   paran([
     [{ cual: 'surquito', datos: (d) => Object.assign(plano(d, 'precio'), { precio: '8 €', rebaja: '-56 %' }) }, /«8»/],
-    [{ cual: 'surquito', datos: (d) => delete plano(d, 'precio').hecho }, /plano 6 \(precio\)/],
+    [{ cual: 'surquito', datos: (d) => delete plano(d, 'precio').hecho }, /plano 7 \(precio\)/],
     [{ cual: 'surquito', datos: (d) => Object.assign(plano(d, 'cifra'), { cifra: '12 h' }) }, /«12»/],
     [
       {
@@ -252,7 +255,11 @@ test('anuncio: cada dirección pide lo que la hace esa dirección, y lo que se v
       /`direccion` es una de premium, tienda, app, testimonio, lanzamiento/
     ],
     [{ cual: 'nevalta', datos: (d) => Object.assign(d, { producto: {} }) }, /no hay qué enseñar/],
-    [{ cual: 'nevalta', datos: (d) => Object.assign(d.planos[0], { material: [] }) }, /clave\(s\) que no van: material/]
+    [
+      { cual: 'nevalta', datos: (d) => Object.assign(d.planos[0], { material: [] }) },
+      /clave\(s\) que no van: material/
+    ],
+    [{ cual: 'nevalta', datos: (d) => Object.assign(d.planos[0], { aire: 'humo' }) }, /`aire` es "frio"/]
   ])
 })
 
@@ -282,6 +289,7 @@ function montar(pedidas: [Cual, 'vertical' | 'horizontal', string?][]): Edicion[
     `
 import decorados
 decorados.decorado = lambda proyecto, nombre, sitio, *a: f"assets/pub/{nombre}-{sitio % 3}.jpg"
+decorados.vaho = lambda proyecto: "assets/pub/vaho.png"
 import anuncio
 for k, (cual, formato, direccion) in enumerate(json.loads(sys.argv[2])):
     p = Path(sys.argv[1]) / cual
@@ -311,77 +319,104 @@ const PIEZAS =
     ' '
   )
 
-test('anuncio: en los dos formatos, cada plano llena su tramo, el texto entra en el cuadro y todo es una capa del Editor', () => {
-  const pedidas = CUALES.flatMap((c) => [[c, 'vertical'] as const, [c, 'horizontal'] as const])
-  const hechas = montar(pedidas.map(([c, f]) => [c, f]))
-  hechas.forEach((e, k) => {
-    const [cual, formato] = pedidas[k]
-    const quien = `${cual} ${formato}`
-    assert.deepEqual([e.ancho, e.alto], formato === 'vertical' ? [1080, 1920] : [1920, 1080], quien)
-    const datos = JSON.parse(leer(PRUEBAS, cual, 'publicidad.json')) as Datos
-    assert.equal(e.escenas.length, datos.planos.length, quien)
-    for (const s of e.escenas)
+test(
+  'anuncio: en los dos formatos, cada plano llena su tramo, el texto entra en el cuadro y todo es una capa del Editor',
+  conNumpy,
+  () => {
+    const pedidas = CUALES.flatMap((c) => [[c, 'vertical'] as const, [c, 'horizontal'] as const])
+    const hechas = montar(pedidas.map(([c, f]) => [c, f]))
+    hechas.forEach((e, k) => {
+      const [cual, formato] = pedidas[k]
+      const quien = `${cual} ${formato}`
+      assert.deepEqual([e.ancho, e.alto], formato === 'vertical' ? [1080, 1920] : [1920, 1080], quien)
+      const datos = JSON.parse(leer(PRUEBAS, cual, 'publicidad.json')) as Datos
+      assert.equal(e.escenas.length, datos.planos.length, quien)
+      for (const s of e.escenas)
+        assert.ok(
+          e.clips.some((c) => ['fondo', 'material'].includes(c.pieza) && c.f0 <= s.f0 && c.f1 > s.f0),
+          `${quien}: «${s.nombre}» no tiene imagen al entrar`
+        )
+      // Hasta el último cuadro hay imagen y marca.
       assert.ok(
-        e.clips.some((c) => ['fondo', 'material'].includes(c.pieza) && c.f0 <= s.f0 && c.f1 > s.f0),
-        `${quien}: «${s.nombre}» no tiene imagen al entrar`
+        e.clips.some((c) => c.pieza === 'logo' && c.f1 >= e.duracion),
+        quien
       )
-    // Hasta el último cuadro hay imagen y marca.
-    assert.ok(
-      e.clips.some((c) => c.pieza === 'logo' && c.f1 >= e.duracion),
-      quien
+      for (const c of e.clips) {
+        assert.ok(PIEZAS.includes(c.pieza), `${quien}: la pieza «${c.pieza}» no está declarada`)
+        assert.ok(c.f1 > c.f0 && c.f1 <= e.duracion, `${quien}: ${c.id} va de ${c.f0} a ${c.f1}`)
+        for (const [, caja] of c.html.matchAll(/data-caja="([^"]+)"/g))
+          assert.ok(Number(caja.split(' ')[0]) <= (formato === 'vertical' ? 1000 : 1800), `${quien}: ${c.id} no cabe`)
+      }
+      // Ninguna línea de subtítulo se queda sobre el plano que sigue: su última palabra ya se dijo antes del corte.
+      const todo = e.clips.map((c) => llano(c.html)).join(' · ')
+      for (const p of datos.planos) {
+        const t = String(p.titular ?? p.texto ?? '')
+        assert.ok(todo.toLowerCase().includes(t.toLowerCase()), `${quien}: falta «${t}»`)
+      }
+      assert.match(todo, /inventad/, `${quien}: la prueba no dice que es inventada`)
+      const familias = new Set([...e.css.matchAll(/@font-face\{font-family:"([^"]+)"/g)].map((m) => m[1]))
+      assert.ok(familias.size <= 2, `${quien}: ${familias.size} letras`)
+    })
+  }
+)
+
+test(
+  'anuncio: la misma historia en las cinco direcciones cambia de letra, de plató, de paso y de firma',
+  conNumpy,
+  () => {
+    const hechas = montar(DIRECCIONES.map((d) => ['nevalta', 'vertical', d]))
+    const letra = hechas.map((e) => /font-family:"Pub Titulo";src:url\("fonts\/([^"]+)"/.exec(e.css)?.[1])
+    const plato = hechas.map((e) => /assets\/pub\/(\w+)-\d\.jpg/.exec(e.clips.map((c) => c.html).join(''))?.[1])
+    const paso = hechas.map((e) =>
+      ['--an-m', '"x":', '"scale":1.4', 'blur(8px)', '--an-p'].findIndex((x, k) =>
+        k === 1 ? /filter:"blur\(16px\)"/.test(e.js) : e.js.includes(x.replaceAll('"', '')) || e.js.includes(x)
+      )
     )
-    for (const c of e.clips) {
-      assert.ok(PIEZAS.includes(c.pieza), `${quien}: la pieza «${c.pieza}» no está declarada`)
-      assert.ok(c.f1 > c.f0 && c.f1 <= e.duracion, `${quien}: ${c.id} va de ${c.f0} a ${c.f1}`)
-      for (const [, caja] of c.html.matchAll(/data-caja="([^"]+)"/g))
-        assert.ok(Number(caja.split(' ')[0]) <= (formato === 'vertical' ? 1000 : 1800), `${quien}: ${c.id} no cabe`)
-    }
-    // Ninguna línea de subtítulo se queda sobre el plano que sigue: su última palabra ya se dijo antes del corte.
-    const todo = e.clips.map((c) => llano(c.html)).join(' · ')
-    for (const p of datos.planos) {
-      const t = String(p.titular ?? p.texto ?? '')
-      assert.ok(todo.toLowerCase().includes(t.toLowerCase()), `${quien}: falta «${t}»`)
-    }
-    assert.match(todo, /inventad/, `${quien}: la prueba no dice que es inventada`)
-    const familias = new Set([...e.css.matchAll(/@font-face\{font-family:"([^"]+)"/g)].map((m) => m[1]))
-    assert.ok(familias.size <= 2, `${quien}: ${familias.size} letras`)
-  })
-})
+    assert.equal(new Set(letra).size, 5, String(letra))
+    assert.deepEqual(plato, [...DIRECCIONES])
+    assert.equal(new Set(paso).size, 5, String(paso))
+    const cortes = hechas.map((e) => e.escenas.map((s) => s.f0).join(' '))
+    assert.ok(new Set(cortes).size >= 3, 'los cortes caen en la música de cada dirección')
+  }
+)
 
-test('anuncio: la misma historia en las cinco direcciones cambia de letra, de plató, de paso y de firma', () => {
-  const hechas = montar(DIRECCIONES.map((d) => ['nevalta', 'vertical', d]))
-  const letra = hechas.map((e) => /font-family:"Pub Titulo";src:url\("fonts\/([^"]+)"/.exec(e.css)?.[1])
-  const plato = hechas.map((e) => /assets\/pub\/(\w+)-\d\.jpg/.exec(e.clips.map((c) => c.html).join(''))?.[1])
-  const paso = hechas.map((e) =>
-    ['--an-m', '"x":', '"scale":1.4', 'blur(8px)', '--an-p'].findIndex((x, k) =>
-      k === 1 ? /filter:"blur\(16px\)"/.test(e.js) : e.js.includes(x.replaceAll('"', '')) || e.js.includes(x)
+test(
+  'anuncio: el logo va entero, sin deformar y sin nada encima; lo que se dice entra con su palabra',
+  conNumpy,
+  () => {
+    const [e] = montar([['surquito', 'vertical']])
+    const logo = e.clips.find((c) => c.pieza === 'logo')
+    assert.ok(logo)
+    const [, ancho, alto] = /width:(\d+)px;height:(\d+)px"><\/div>/.exec(logo.html) ?? []
+    const razon = python(
+      'from PIL import Image\nwith Image.open(sys.argv[1]) as im: print(im.width / im.height)',
+      join(casa, 'surquito', 'marca', 'logo-surquito.png')
     )
-  )
-  assert.equal(new Set(letra).size, 5, String(letra))
-  assert.deepEqual(plato, [...DIRECCIONES])
-  assert.equal(new Set(paso).size, 5, String(paso))
-  const cortes = hechas.map((e) => e.escenas.map((s) => s.f0).join(' '))
-  assert.ok(new Set(cortes).size >= 3, 'los cortes caen en la música de cada dirección')
+    assert.ok(Math.abs(Number(ancho) / Number(alto) - razon) < 0.03 * razon, `${ancho}×${alto} no es ${razon}`)
+    const oferta = e.clips.find((c) => c.pieza === 'oferta')
+    const precio = e.escenas[6]
+    assert.ok(oferta && oferta.f0 > precio.f0, 'la rebaja no sale antes que su precio')
+    const [cta, firma] = [e.clips.find((c) => c.pieza === 'cta'), e.escenas.at(-1)]
+    assert.ok(cta && firma && cta.f0 > firma.f0)
+  }
+)
+
+test('anuncio: lo que cae entra por detrás del producto, y lo que aún no se dijo ya se puede leer', conNumpy, () => {
+  const [e] = montar([['nevalta', 'vertical']])
+  const abre = e.clips.filter((c) => c.f0 < e.escenas[1].f0)
+  const caen = abre.filter((c) => c.html.includes('an-cae1'))
+  const botella = abre.find((c) => c.pieza === 'material' && !caen.includes(c))
+  assert.ok(caen.length >= 2 && botella)
+  for (const c of caen) assert.ok(c.z < botella.z, 'el hielo pasa por delante de la botella')
+  assert.ok(abre.some((c) => c.html.includes('vaho.png')))
+  const claro = python(
+    `import aspecto
+print(json.dumps([aspecto.contraste(aspecto.mezcla(f, l, aspecto.tenue(l, f)), f) for f, l in (("#103a30", "#ffffff"), ("#f4ead6", "#1b2a22"), ("#e2492a", "#ffffff"))]))`
+  ) as number[]
+  for (const c of claro.slice(0, 2)) assert.ok(c >= 4.5, `lo que aún no se dijo queda en ${c}:1`)
 })
 
-test('anuncio: el logo va entero, sin deformar y sin nada encima; lo que se dice entra con su palabra', () => {
-  const [e] = montar([['surquito', 'vertical']])
-  const logo = e.clips.find((c) => c.pieza === 'logo')
-  assert.ok(logo)
-  const [, ancho, alto] = /width:(\d+)px;height:(\d+)px"><\/div>/.exec(logo.html) ?? []
-  const razon = python(
-    'from PIL import Image\nwith Image.open(sys.argv[1]) as im: print(im.width / im.height)',
-    join(casa, 'surquito', 'marca', 'logo-surquito.png')
-  )
-  assert.ok(Math.abs(Number(ancho) / Number(alto) - razon) < 0.03 * razon, `${ancho}×${alto} no es ${razon}`)
-  const oferta = e.clips.find((c) => c.pieza === 'oferta')
-  const precio = e.escenas[5]
-  assert.ok(oferta && oferta.f0 > precio.f0, 'la rebaja no sale antes que su precio')
-  const [cta, firma] = [e.clips.find((c) => c.pieza === 'cta'), e.escenas.at(-1)]
-  assert.ok(cta && firma && cta.f0 > firma.f0)
-})
-
-test('anuncio: el Editor cambia un titular y un subtítulo, y cada foto del producto se puede cambiar', () => {
+test('anuncio: el Editor cambia un titular y un subtítulo, y cada foto del producto se puede cambiar', conNumpy, () => {
   const [e] = montar([['nevalta', 'vertical']])
   const [titular, linea] = ['titular', 'subtitulo'].map((p) => e.clips.find((c) => c.pieza === p))
   assert.ok(titular && linea)
@@ -403,8 +438,11 @@ test('anuncio: el Editor cambia un titular y un subtítulo, y cada foto del prod
 
 /* ---------- El sonido ---------- */
 
-test('anuncio: la música dura lo que el anuncio, cae en la firma, acaba sola y no es la misma en dos anuncios', () => {
-  const r = python(`
+test(
+  'anuncio: la música dura lo que el anuncio, cae en la firma, acaba sola y no es la misma en dos anuncios',
+  conNumpy,
+  () => {
+    const r = python(`
 import numpy as np, tema, efectos
 fuera = {}
 for d in ${JSON.stringify(DIRECCIONES)}:
@@ -414,18 +452,19 @@ for d in ${JSON.stringify(DIRECCIONES)}:
     fuera[d] = {"n": len(a), "pico": float(abs(a).max()), "fin": float(abs(a[-40:]).max()), "cola": rms(a[-48000:-24000]), "abre": rms(a[:24000]), "firma": rms(a[int(7.3 * 48000):int(9 * 48000)]),
                 "otra": float(np.corrcoef(a[:, 0], b[:, 0])[0, 1]), "eco": max(float(np.corrcoef(a[:4 * 48000, 0], a[k * 4800:k * 4800 + 4 * 48000, 0])[0, 1]) for k in range(10, 70))}
 print(json.dumps(fuera))`)
-  for (const [d, x] of Object.entries(r) as [string, Record<string, number>][]) {
-    assert.equal(x.n, 11.5 * 48000, d)
-    assert.ok(x.pico <= 0.95 && x.fin < 0.001, `${d}: acaba en seco`)
-    assert.ok(x.cola > 0.002, `${d}: el último acorde no se oye apagarse`)
-    assert.ok(x.abre > 0.002, `${d}: empieza callada`)
-    assert.ok(x.firma > x.abre, `${d}: la firma no suena más que el principio`)
-    assert.ok(x.otra < 0.5, `${d}: dos anuncios con la misma música`)
-    assert.ok(x.eco < 0.95, `${d}: es un trozo repetido`)
+    for (const [d, x] of Object.entries(r) as [string, Record<string, number>][]) {
+      assert.equal(x.n, 11.5 * 48000, d)
+      assert.ok(x.pico <= 0.95 && x.fin < 0.001, `${d}: acaba en seco`)
+      assert.ok(x.cola > 0.002, `${d}: el último acorde no se oye apagarse`)
+      assert.ok(x.abre > 0.002, `${d}: empieza callada`)
+      assert.ok(x.firma > x.abre, `${d}: la firma no suena más que el principio`)
+      assert.ok(x.otra < 0.5, `${d}: dos anuncios con la misma música`)
+      assert.ok(x.eco < 0.95, `${d}: es un trozo repetido`)
+    }
   }
-})
+)
 
-test('anuncio: los efectos no chasquean y el mismo no suena dos veces igual', () => {
+test('anuncio: los efectos no chasquean y el mismo no suena dos veces igual', conNumpy, () => {
   const r = python(
     `
 import numpy as np, wave, efectos

@@ -66,9 +66,12 @@ def _en_plato(r: Rodaje, p: dict, a: float, b: float, j: int, pisa=None, mide=No
     pisa, mide = pisa or r.s["pisa"], mide or r.s["mide"]
     alto = min(mide[1], mide[0] / _razon(f))
     escala = max(alto, mide[0] * .62)  # el podio de una cosa ancha es para ella
-    fondo = r.fondo(r.plato(p["sitio"] + j, pisa, escala), t0=a, t1=b)
+    fondo = r.fondo(r.plato(p["sitio"] + j, pisa, escala, True), t0=a, t1=b)
     cam, caja = r.producto_en(f, pisa, mide, t0=a, t1=b, luz=a + .35 if luz else None, **mas)
-    _mueve(r, [fondo, cam], a, b, p["n"] + j, pisa)
+    caen = r.caen(p["fotos"]["cae"], caja, a, b, p["n"] == 0) if "cae" in p["fotos"] and j == 0 else []
+    if p.get("aire"):
+        r.aire(p["aire"], caja, a, b)
+    _mueve(r, [fondo, cam, *caen], a, b, p["n"] + j, pisa)
     return caja
 
 
@@ -101,9 +104,13 @@ def producto(r: Rodaje, p: dict) -> None:
 
 def detalle(r: Rodaje, p: dict) -> None:
     f = p["fotos"]["detalle"]
-    focos = [p.get("foco") or f["focos"][p["n"] % len(f["focos"])], *f["focos"]]
+    suyo = p.get("foco") or f["focos"][p["n"] % len(f["focos"])]
+    focos = suyo if isinstance(suyo[0], (list, tuple)) else [suyo, *f["focos"]]  # varios suyos: uno por toma
     for j, (a, b) in enumerate(tomas(r, p["t0"], p["t1"])):
-        _macro(r, p, f, focos[j % len(focos)], float(p.get("abarca") or .9) * (1 if j % 2 == 0 else .7 if r.V else .85), a, b, j)
+        _macro(r, p, f, focos[j % len(focos)], float(p.get("abarca") or .9) * (1 if j % 2 == 0 else .7 if r.V or f["razon"] > 1 else .85), a, b, j)
+        if p.get("aire"):
+            x, y = r.s["macro"]
+            r.aire(p["aire"], (x - r.W * .5, y - 500, r.W, 1000) if r.V else (x - 480, y - 420, 960, 840), a, b)
     r.velo()
     if r.nombre in ("premium", "testimonio"):
         r.suena(p["t0"] + .3, "destello", .12)
@@ -125,14 +132,15 @@ def escena(r: Rodaje, p: dict) -> None:
 
 
 def letras(r: Rodaje, p: dict) -> None:
-    """Una idea en letras enormes, detrás del producto: el producto las tapa y se sale del cuadro."""
+    """Una idea en letras enormes, detrás del producto, que apenas las roza: el nombre se lee entero."""
     pisa = (r.W / 2, 1385) if r.V else (r.W / 2, 1000)
-    mide = (720, 900) if r.V else (1000, 700)
+    mide = (720, 850 if r.nombre == "lanzamiento" else 900) if r.V else (1000, 600)
     f = p["fotos"]["producto"]
-    fondo = r.fondo(r.plato(p["sitio"], pisa, mide[1]))
-    hueco = (50, 170, r.W - 100, 800) if r.V else (80, 70, r.W - 160, 820)
+    # En horizontal el aro del plató premium cruzaría las letras.
+    fondo = r.fondo(r.plato(AL_LADO["premium"] if r.nombre == "premium" and not r.V else 1 if r.nombre == "premium" else p["sitio"], pisa, mide[1], True))
+    hueco = (50, 170, r.W - 100, 800) if r.V else (80, 50, r.W - 160, 370)
     v = {"premium": .72, "app": .8, "testimonio": .74}.get(r.nombre, 1.0)
-    cid = r.escribe(p["texto"], hueco, (430 if r.V else 520) * v, p["t0"] + .05, renglones=3 if r.V else 2, centro=True, z=3, ya=p["n"] == 0, clase="an-detras", medio=not r.V)
+    cid = r.escribe(p["texto"], hueco, (430 if r.V else 520) * v, p["t0"] + .05, renglones=3 if r.V else 1, centro=True, z=3, ya=p["n"] == 0, clase="an-detras", medio=not r.V)
     cam, _ = r.producto_en(f, pisa, mide, luz=p["t0"] + .4)
     r.camara([fondo], (pisa[0], pisa[1] - 300), (1.0, 0, 0), (1.05, 0, 0), p["t0"], p["t1"] - p["t0"] + .8)
     r.camara([cam], (pisa[0], pisa[1]), (1.0, 0, 0), (1.10, 0, 0), p["t0"], p["t1"] - p["t0"] + .8, "power2.out" if r.nombre == "lanzamiento" else "none")
@@ -145,16 +153,16 @@ def _al_lado(r: Rodaje, p: dict, papel: str = "producto") -> tuple[tuple, tuple]
     if r.V and ancho:
         pisa, mide, hueco = (540, 1385), (900, 460), (110, 500, 860, 420)
         if r.nombre == "app":
-            pisa, mide, hueco = (540, 1530), (820, 600), (110, 520, 860, 460)
+            pisa, mide, hueco = (540, 1600), (820, 600), (110, 520, 860, 460)
     elif r.V:
         pisa, mide, hueco = r.s["lado"], (470, 900), (530, 560, 470, 780)
     else:
         pisa, mide, hueco = r.s["lado"], r.s["mide"], (120, 400, 860, 480)
     p["sitio"] = AL_LADO[r.nombre]
-    if r.de_lado == p["n"] - 1:  # dos seguidos así: el segundo, más cerca y cortado por el borde, o el corte no se nota
+    r.de_lado += 1
+    if r.de_lado % 2 == 0:  # uno de cada dos, más cerca y cortado por el borde: el mismo encuadre dos veces no se nota como corte
         k, (dx, dy) = (1.15, (0, 130)) if r.V and ancho else (1.3, (-60, 190)) if r.V else (1.32, (170, 170))
         pisa, mide = (pisa[0] + dx, pisa[1] + dy), (mide[0] * k, mide[1] * k)
-    r.de_lado = p["n"]
     _en_plato(r, p, p["t0"], p["t1"], 0, pisa, mide)
     return pisa, hueco
 
@@ -294,8 +302,8 @@ def testimonio(r: Rodaje, p: dict) -> None:
             if j % 2 and suya["recortada"]:
                 _macro(r, p, suya, suya["focos"][j // 2 % len(suya["focos"])], .95, a, b, j)
             else:
-                _en_plato(r, p, a, b, 0, *(((540, 1330), (560, 560)) if r.V else ()))
-        r.velo(fuerza=.9)
+                _en_plato(r, p, a, b, 0, *(((690, 1840), (1000, 1160)) if r.V else ((1420, 1230), (900, 1120))))  # cerca: se sale por abajo
+        r.velo(fuerza=.94)
         hueco, tam = ((90, 250, 900, 470), 82) if r.V else ((120, 240, 860, 500), 84)
         quien = (90, 1425) if r.V else (120, 800)
     x, y, w, h = hueco
@@ -325,7 +333,7 @@ def cierre(r: Rodaje, p: dict) -> None:
         pisa = (540, 1350) if r.V else (1430, 940)
         mide = (900, 760) if r.V else (760, 760)
         alto = min(mide[1], mide[0] / _razon(f))
-        fondo = r.fondo(r.plato(p["sitio"], pisa, max(alto, mide[0] * .62)))
+        fondo = r.fondo(r.plato(p["sitio"], pisa, max(alto, mide[0] * .62), True))
         cams = [fondo]
         ancho = alto * _razon(f)
         for k, o in enumerate(otros[:2]):
@@ -378,7 +386,7 @@ def cierre(r: Rodaje, p: dict) -> None:
         cid = r.capa(f'<div class="an-cta" style="{f"left:0;width:{r.W}px;text-align:center" if centro else f"left:{x}px"};top:{yc:.0f}px"><span style="font-size:{cp}px" data-caja="{w - 140} {cp} {r.texto.em:g} 1">'
                      f'<i id="{brillo}"></i>{esc(m["cta"])}</span></div>', 26, "cta", t0=en)
         r.aparece(cid, en, "chica" if r.nombre in ("tienda", "lanzamiento") else "abajo", .45)
-        r.va(brillo, {"xPercent": -180}, {"xPercent": 420}, en + .55, .8, "power2.inOut")
+        r.va(brillo, {"xPercent": 0}, {"xPercent": 620}, en + .55, .8, "power2.inOut")
         r.suena(en, "toque", .34)
         yc += cp * 1.25 + 62
     if m.get("sitio"):

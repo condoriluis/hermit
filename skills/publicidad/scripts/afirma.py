@@ -18,12 +18,12 @@ import fijos  # noqa: E402
 import hechos  # noqa: E402
 import monetizar  # noqa: E402
 import variedad  # noqa: E402
-from anuncio import fotos_de, puntos  # noqa: E402
 from aspecto import DIRECCIONES  # noqa: E402
 from bancos import es_local, revisar_item  # noqa: E402
 from capitulos import guion_mal, rango, voz_mal  # noqa: E402
 from iconos import ICONOS  # noqa: E402
 from momentos import anclar, palabras_de, texto_guion  # noqa: E402
+from reparto import fotos_de, puntos  # noqa: E402
 
 # Lo que dura un anuncio, en segundos, si el usuario no pidió otra cosa.
 DURA = {"vertical": (12, 45), "horizontal": (12, 60)}
@@ -32,8 +32,8 @@ HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 COMUNES = {"ve", "palabra", "t", "vez", "entra", "titular", "resalta", "apoyo", "hecho", "sitio"}
 # Lo que lleva cada tratamiento además de lo común; lo primero, lo que no puede faltar.
 SUYO = {
-    "producto": ((), ("foto", "otros")),
-    "detalle": ((), ("foto", "foco", "abarca")),
+    "producto": ((), ("foto", "otros", "aire", "cae")),
+    "detalle": ((), ("foto", "foco", "abarca", "aire")),
     "pantalla": (("pantallas",), ("aparato",)),
     "antes_despues": (("foto_antes", "foto_despues", "hecho"), ()),
     "beneficios": (("lista",), ("foto", "pantalla", "aparato")),
@@ -144,8 +144,10 @@ def _los_planos(proyecto: Path, datos: dict, musica: bool) -> list[str]:
             malos.append(f"{que}: lleva una `foto` o un `clip`")
         if ve == "detalle" and p.get("abarca") is not None and not (isinstance(p["abarca"], (int, float)) and .2 <= p["abarca"] <= 1.6):
             malos.append(f"{que}: `abarca` va de 0.2 a 1.6 anchos del producto")
-        if p.get("foco") is not None and not _punto(p["foco"]):
-            malos.append(f"{que}: `foco` es [x, y], de 0 a 1 en la foto")
+        if p.get("aire") not in (None, "frio", "vapor"):
+            malos.append(f'{que}: `aire` es "frio" (la niebla de lo helado) o "vapor" (el de lo caliente)')
+        if p.get("foco") is not None and not _punto(p["foco"]) and not (ve == "detalle" and isinstance(p["foco"], list) and p["foco"] and all(map(_punto, p["foco"]))):
+            malos.append(f"{que}: `foco` es [x, y], de 0 a 1 en la foto; en un `detalle`, también una lista de ellos")
         for clave, cuantas in (("lista", (2, 4)), ("pantallas", (1, 4))):
             cosas = p.get(clave)
             if cosas is None:

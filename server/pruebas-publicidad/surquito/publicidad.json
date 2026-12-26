@@ -1,7 +1,7 @@
 {
   "direccion": "app",
   "titulo": "Surquito: la huerta en una app",
-  "dura": [30, 42],
+  "dura": [60, 75],
   "aviso": "App, marca, personas y precios inventados para probar este estilo.",
   "producto": {
     "foto": "material/caja-verduras.png",
@@ -9,23 +9,41 @@
     "focos": [[0.3, 0.3], [0.62, 0.5], [0.5, 0.75]]
   },
   "planos": [
-    { "ve": "producto", "palabra": "Verdura del", "titular": "La huerta, sin salir de casa", "resalta": "huerta" },
+    {
+      "ve": "producto",
+      "palabra": "Verdura del",
+      "titular": "La huerta, sin salir de casa",
+      "resalta": "huerta"
+    },
     {
       "ve": "pantalla",
       "palabra": "Abres la",
       "titular": "Tú eliges la caja",
       "hecho": "H1",
       "pantallas": [
-        { "foto": "material/app-inicio.png", "toca": [0.5, 0.88] },
-        { "foto": "material/app-elegir.png", "palabra": "Dos de", "acerca": [0.62, 0.3, 1.45], "toca": [0.71, 0.4] }
+        {
+          "foto": "material/app-inicio.png",
+          "toca": [0.5, 0.88]
+        },
+        {
+          "foto": "material/app-elegir.png",
+          "palabra": "Dos de",
+          "acerca": [0.62, 0.3, 1.45],
+          "toca": [0.71, 0.4]
+        }
       ]
     },
     {
       "ve": "pantalla",
       "palabra": "Ves quién",
       "titular": "Sabes quién la cultiva",
-      "hecho": "H2",
-      "pantallas": [{ "foto": "material/app-huerta.png", "acerca": [0.62, 0.3, 1.4] }]
+      "hecho": ["H2", "H3"],
+      "pantallas": [
+        {
+          "foto": "material/app-huerta.png",
+          "acerca": [0.62, 0.3, 1.4]
+        }
+      ]
     },
     {
       "ve": "cifra",
@@ -34,14 +52,33 @@
       "cifra": "24 h",
       "que": "o menos, de la huerta a tu puerta",
       "fuente": "registro de repartos, 2026",
-      "hecho": "H3"
+      "hecho": "H3",
+      "foto": "material/caja-verduras.png"
+    },
+    {
+      "ve": "detalle",
+      "palabra": "Mira de",
+      "titular": "Sin plástico, sin nevera",
+      "foco": [[0.36, 0.3], [0.72, 0.42]],
+      "abarca": 0.62,
+      "hecho": "H6"
     },
     {
       "ve": "pantalla",
       "palabra": "La sigues",
       "titular": "Y la ves llegar",
-      "hecho": "H1",
-      "pantallas": [{ "foto": "material/app-camino.png", "acerca": [0.55, 0.36, 1.3], "toca": [0.5, 0.91] }]
+      "hecho": ["H1", "H7"],
+      "pantallas": [
+        {
+          "foto": "material/app-camino.png",
+          "acerca": [0.55, 0.36, 1.3]
+        },
+        {
+          "foto": "material/app-otra.png",
+          "palabra": "Y si ese",
+          "toca": [0.5, 0.86]
+        }
+      ]
     },
     {
       "ve": "precio",
@@ -53,7 +90,8 @@
       "rebaja": "-50 %",
       "hasta": "2027-01-31",
       "condiciones": "una por casa",
-      "hecho": "H4"
+      "hecho": "H4",
+      "foto": "material/caja-lado.png"
     },
     {
       "ve": "beneficios",
@@ -61,11 +99,34 @@
       "titular": "Sin letra chica",
       "hecho": "H5",
       "lista": [
-        { "texto": "Sin permanencia", "icono": "calendario" },
-        { "texto": "Sin mínimos", "icono": "caja", "palabra": "Sin mínimos" },
-        { "texto": "Si llega mal, te lo cambian", "icono": "corazon", "palabra": "si un" }
+        {
+          "texto": "Sin permanencia",
+          "icono": "calendario"
+        },
+        {
+          "texto": "Sin mínimos",
+          "icono": "caja",
+          "palabra": "Sin mínimos"
+        },
+        {
+          "texto": "Si llega mal, te lo cambian",
+          "icono": "corazon",
+          "palabra": "si un"
+        }
       ]
     },
-    { "ve": "cierre", "palabra": "Surquito", "entra": "Descarga", "pantalla": "material/app-inicio.png" }
+    {
+      "ve": "producto",
+      "palabra": "Así que",
+      "titular": "El jueves, en tu puerta",
+      "resalta": "jueves",
+      "foto": "material/caja-lado.png"
+    },
+    {
+      "ve": "cierre",
+      "palabra": "Surquito",
+      "entra": "Descarga",
+      "pantalla": "material/app-inicio.png"
+    }
   ]
 }

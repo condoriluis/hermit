@@ -71,7 +71,8 @@ luego, con la voz. Sin ella, de 12 a 45 s en vertical y de 12 a 60 en horizontal
    logo, pídelo en un solo mensaje con lo demás que falte; sin él, la firma lleva el nombre en letras.
 2. **Fotos.** De lo que haya salen los planos. Lo mejor es una foto grande del producto **recortada, en PNG transparente**: se pone en el plató con
    su sombra y su luz. Una con su fondo va como una lámina. De una app o una web, capturas limpias, sin datos de nadie. Pídelas al usuario; un
-   producto real no se genera con IA, porque no saldría el suyo.
+   producto real no se genera con IA, porque no saldría el suyo. Pide también la foto que **prueba** lo que promete: helada y con gotas, abierta, por
+   dentro, con lo que le cabe. Lo que se ve convence más que el titular; si no la hay, el titular no lo da por visto.
 3. **Investigación.** `fuentes/investigacion.md`, un apartado por hecho:
 
        ## H1 · La oferta
@@ -122,8 +123,8 @@ precio, la cifra, el después, el botón. `sitio` (0, 1, 2) elige otro rincón d
 
 | `ve`            | Qué se ve                                               | Lo suyo                                                                                                  |
 | --------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `producto`      | el producto en su plató, entero y de cerca              | `foto` si no es la de siempre. Con `entra`, es una silueta hasta esa palabra                              |
-| `detalle`       | un primer plano a todo cuadro                           | `foco` [x, y], `abarca` (cuántos anchos del producto caben: 0.4 muy cerca, 1.2 casi entero)               |
+| `producto`      | el producto en su plató, entero y de cerca              | `foto` si no es la de siempre; `cae`, lo que le cae dentro (hielo, granos: una foto recortada); `aire`. Con `entra`, es una silueta hasta esa palabra |
+| `detalle`       | un primer plano a todo cuadro                           | `foco` [x, y], o varios (uno por toma), `abarca` (cuántos anchos del producto caben: 0.4 muy cerca, 1.2 casi entero), `foto`, `aire` |
 | `pantalla`      | la app o la web en su aparato, usándose                 | `pantallas`: de 1 a 4 `{"foto", "palabra", "toca": [x, y], "acerca": [x, y, escala], "desliza"}`           |
 | `antes_despues` | lo de antes y, con `entra`, lo de después               | `foto_antes`, `foto_despues`, la misma toma, y su `hecho`                                                 |
 | `beneficios`    | el producto y una lista que entra con la voz            | `lista`: de 2 a 4 `{"texto", "icono", "palabra"}`                                                         |
@@ -133,6 +134,8 @@ precio, la cifra, el después, el botón. `sitio` (0, 1, 2) elige otro rincón d
 | `escena`        | el producto en uso, a todo cuadro                       | `foto` o `clip` (con `desde` y `velocidad`): del usuario, de un banco o generado, sin el producto dentro  |
 | `letras`        | una palabra enorme detrás del producto                  | `texto`: el nombre, una idea                                                                              |
 | `cierre`        | la marca, su eslogan y su botón                         | `entra` (el botón), `otros` (otras dos fotos), `pantalla` en una app, `fecha`                             |
+
+`aire` es `frio`, la niebla que baja por algo helado, o `vapor`, el de algo caliente.
 
 Los iconos: `gota`, `reloj`, `frio`, `calor`, `hoja`, `escudo`, `envio`, `candado`, `corazon`, `dinero`, `rayo`, `peso`, `casa`, `hecho`, `caja`, `mapa`,
 `calendario`, `persona`, `herramienta`.

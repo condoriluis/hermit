@@ -16,3 +16,5 @@
 - Fuente: Nota de prensa inventada, 10 ene 2027 — https://nevalta.example/prensa
 
 - Imagen: material/botella-verde.png — dibujada por esta prueba
+- Imagen: material/botella-corte.png — dibujada por esta prueba
+- Imagen: material/botella-helada.png — dibujada por esta prueba

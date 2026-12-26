@@ -26,6 +26,9 @@
   -webkit-mask-image: linear-gradient(104deg, transparent calc(var(--an-l) * 1% - 13%), #000 calc(var(--an-l) * 1%), transparent calc(var(--an-l) * 1% + 13%));
   mask-image: linear-gradient(104deg, transparent calc(var(--an-l) * 1% - 13%), #000 calc(var(--an-l) * 1%), transparent calc(var(--an-l) * 1% + 13%)); }
 .an-luz.an-de-noche { filter: brightness(2.1) contrast(1.05); opacity: .95; }
+.an-aire { position: absolute; }
+.an-aire > img { width: 100%; height: 100%; object-fit: fill; filter: blur(3px); }
+.an-cam > img.an-cae1 { inset: auto; object-fit: contain; }
 .an-lamina { position: absolute; overflow: hidden; border: 16px solid #fbfaf7; border-radius: 6px; background: #fbfaf7;
   box-shadow: 9px 3px 0 -1px #cfcac1, 26px 34px 46px rgb(0 0 0 / 40%); }
 .an-lamina > img { width: 100%; height: 100%; object-fit: cover; filter: var(--an-revelado); }
@@ -88,12 +91,12 @@
 .an-logo > img { display: block; object-fit: contain; }
 .an-cta { position: absolute; }
 .an-cta > span { position: relative; display: inline-block; overflow: hidden; padding: 24px 56px; border-radius: 18px; line-height: 1.1; font-family: var(--an-texto); background: var(--an-marca); color: var(--an-tinta); box-shadow: 0 16px 34px rgb(0 0 0 / 26%); }
-.an-cta > span > i { position: absolute; top: 0; bottom: 0; left: 0; width: 26%; background: linear-gradient(100deg, transparent, rgb(255 255 255 / 26%), transparent); transform: translateX(-180%); }
+.an-cta > span > i { position: absolute; top: 0; bottom: 0; left: -50%; width: 26%; background: linear-gradient(100deg, transparent, rgb(255 255 255 / 26%), transparent); }
 
 /* ---- los subtítulos: siempre sobre su placa ---- */
 .an-sub { position: absolute; white-space: nowrap; font-family: var(--an-texto); line-height: 1.2; }
 .an-sub > span { display: inline-block; padding: 12px 26px; border-radius: 14px; background: var(--an-placa); color: var(--an-sobre-placa); }
-.an-sub .w { opacity: .62; }
+.an-sub .w { opacity: var(--an-tenue); }
 .an-sub .w.on { opacity: 1; }
 
 /* ==== lo de cada dirección ==== */

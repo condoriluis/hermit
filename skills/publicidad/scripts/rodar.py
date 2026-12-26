@@ -18,6 +18,7 @@ BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.append(str(SKILL / "components"))  # al final: esto lo importa hacer.py
 sys.path.append(str(SKILL / "scripts"))
 sys.path.append(str(BASE))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
 import anuncio  # noqa: E402
 import aspecto  # noqa: E402
 import cambiados  # noqa: E402

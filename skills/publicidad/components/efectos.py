@@ -5,13 +5,15 @@
 El mismo efecto no suena dos veces igual: cada uno tiene tres vueltas, con otro tono y otro soplo. Los de `sfx/` de la skill se
 piden igual, por su nombre.
 """
+import sys
 import wave
 from pathlib import Path
 
 import numpy as np
-from scipy.signal import butter, sosfilt
 
-SR = 48000
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importa rodar.py
+from filtros import SR, pasa  # noqa: E402
+
 SFX = Path(__file__).resolve().parent.parent / "sfx"
 VUELTAS = 3
 
@@ -25,7 +27,7 @@ def _ruido(t, s):
 
 
 def _banda(x, a, b):
-    return sosfilt(butter(2, [a, b], btype="band", fs=SR, output="sos"), x, axis=0)
+    return pasa(x, "band", [a, b])
 
 
 def _barrido(t, s, de, a, ancho=1.6):
@@ -103,7 +105,18 @@ def toque(k):
     return np.stack([x, x], 1) * np.clip(t / .001, 0, 1)[:, None] * .6
 
 
-HECHOS = {f.__name__: f for f in (aire, latigo, vuelo, golpe_seco, destello, pop, sello, toque)}
+def hielo(k):
+    """Un cubo que da en el acero: agudo, corto y con un rebote."""
+    t = _t(.42)
+    fuera = np.zeros((len(t), 2))
+    for en, g in ((0, 1), (.075 + .012 * k, .45), (.13 + .01 * k, .2)):
+        s = np.maximum(t - en, 0)
+        x = sum(a * np.sin(2 * np.pi * f * (1 + .05 * k) * s) * np.exp(-s * c) for f, a, c in ((2310, .5, 26), (3870, .35, 38), (6120, .25, 60), (980, .3, 50))) * (t >= en) * g
+        fuera += np.stack([x, x * (.8 + .1 * k)], 1)
+    return (fuera + _banda(_ruido(t, 70 + k), 2500, 9000) * np.exp(-t * 95)[:, None] * .5) * .5
+
+
+HECHOS = {f.__name__: f for f in (aire, latigo, vuelo, golpe_seco, destello, pop, sello, toque, hielo)}
 
 
 def escribir(x: np.ndarray, destino: Path) -> Path:

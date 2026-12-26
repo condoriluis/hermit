@@ -143,15 +143,16 @@ def cerca(d, centro, radio: float):
 class Cosa:
     lejos: object
     color: object  # `#rrggbb`, o una función de los puntos que da su color
-    brillo: float = 0.0  # cuánto refleja el plató, de 0 a 1
+    brillo: object = 0.0  # cuánto refleja el plató, de 0 a 1; o una función de los puntos
     pulido: float = 30.0  # lo cerrado de su reflejo
     metal: bool = False
     propia: float = 0.0  # la luz que da ella sola
     relieve: object = None  # una función de los puntos: cuánto se levanta su superficie
+    fino: float = 0.003  # lo más pequeño que se nota de ese relieve
 
 
-def cosa(lejos, color, brillo=0.0, pulido=30.0, metal=False, propia=0.0, relieve=None) -> Cosa:
-    return Cosa(lejos, color, brillo, pulido, metal, propia, relieve)
+def cosa(lejos, color, brillo=0.0, pulido=30.0, metal=False, propia=0.0, relieve=None, fino=0.003) -> Cosa:
+    return Cosa(lejos, color, brillo, pulido, metal, propia, relieve, fino)
 
 
 @dataclass
@@ -272,7 +273,7 @@ def _mira(cosas: list[Cosa], cam: Camara, luz: Luz, v, fondo):
     for k, c in enumerate(cosas):
         if c.relieve is not None and (m := de == k).any():
             pm, h = p[m], c.relieve(p[m])
-            g = np.stack([c.relieve(pm + np.eye(3, dtype=F)[i] * 0.003) - h for i in range(3)], axis=1) / 0.003
+            g = np.stack([c.relieve(pm + np.eye(3, dtype=F)[i] * c.fino) - h for i in range(3)], axis=1) / c.fino
             nm = n[m] - g + (np.sum(g * n[m], axis=1))[:, None] * n[m]
             n[m] = nm / _n(nm)[:, None]
     hacia = np.array(luz.desde, F) - p
@@ -303,7 +304,8 @@ def _mira(cosas: list[Cosa], cam: Camara, luz: Luz, v, fondo):
         color = c.color(p[m]) if callable(c.color) else lineal(c.color)
         suya = color * (0.0 if c.metal else 1.0) * llega[m]
         if c.brillo:
-            fres = c.brillo + (1 - c.brillo) * 0.7 * np.power(np.clip(1 + np.sum(w[m] * n[m], axis=1), 0, 1), 5)
+            cuanto = c.brillo(p[m]) if callable(c.brillo) else c.brillo
+            fres = cuanto + (1 - cuanto) * 0.7 * np.power(np.clip(1 + np.sum(w[m] * n[m], axis=1), 0, 1), 5)
             ref = _reflejo(luz, r[m], c.pulido) * (0.35 + 0.65 * junto[m])[:, None]
             suya = suya * (1 - 0.6 * fres)[:, None] + ref * fres[:, None] * (color if c.metal else 1.0)
         pinta[m] = suya + color * c.propia
@@ -321,7 +323,7 @@ def _por_trozos(hace, v):
 
 def _de_a_poco(hace, cam: Camara) -> np.ndarray:
     """La misma imagen con la cuarta parte de los rayos donde todo es liso, y cuatro por píxel donde hay un borde o una veta."""
-    from scipy.ndimage import binary_dilation, zoom
+    from PIL import Image
 
     chica = (cam.alto // 2, cam.ancho // 2)
     luces, cual = _por_trozos(hace, cam.rayos(0.5, 0.5).reshape(cam.alto, cam.ancho, 3)[::2, ::2].reshape(-1, 3))
@@ -330,8 +332,13 @@ def _de_a_poco(hace, cam: Camara) -> np.ndarray:
     for eje in (0, 1):
         salta = (np.diff(q, axis=eje) != 0) | (np.abs(np.diff(c, axis=eje)).max(axis=2) > 0.03)
         borde |= np.pad(salta, [(0, 1) if e == eje else (0, 0) for e in (0, 1)]) | np.pad(salta, [(1, 0) if e == eje else (0, 0) for e in (0, 1)])
-    borde = binary_dilation(borde).repeat(2, 0).repeat(2, 1)
-    rgb = np.stack([zoom(c[..., k], 2, order=1, mode="nearest", grid_mode=True) for k in range(3)], axis=2).astype(F).reshape(-1, 3)
+    ancho = borde.copy()  # un píxel más por cada lado
+    ancho[1:] |= borde[:-1]
+    ancho[:-1] |= borde[1:]
+    ancho[:, 1:] |= borde[:, :-1]
+    ancho[:, :-1] |= borde[:, 1:]
+    borde = ancho.repeat(2, 0).repeat(2, 1)
+    rgb = np.stack([np.asarray(Image.fromarray(c[..., k].astype(F)).resize((cam.ancho, cam.alto), Image.BILINEAR)) for k in range(3)], axis=2).reshape(-1, 3)
     cuales = np.flatnonzero(borde.reshape(-1))
     if len(cuales):
         rgb[cuales] = sum(en_pantalla(_por_trozos(hace, cam.rayos(dx, dy)[cuales])[0]) for dx, dy in ((-0.375, -0.125), (0.125, -0.375), (0.375, 0.125), (-0.125, 0.375))) / 4

@@ -20,6 +20,7 @@ from director import material_public  # noqa: E402
 from letra import UNEN  # noqa: E402
 from momentos import palabras_de, tiempos_de_escenas  # noqa: E402
 from planos import PLANOS  # noqa: E402
+from reparto import fotos_de, puntos  # noqa: E402
 from rodaje import SUBS, Rodaje, esc, fr  # noqa: E402
 from subtitulos import grupos_de_lineas, linea, palabras_tiempo  # noqa: E402
 
@@ -40,12 +41,15 @@ def ficha(archivo: Path) -> dict:
         a = np.asarray(im, np.float32) / 255
     alfa = a[..., 3]
     recortada = float((alfa < .1).mean()) > .03
-    x0, y0, x1, y1 = 0.0, 0.0, 1.0, 1.0
+    x0, y0, x1, y1, sube = 0.0, 0.0, 1.0, 1.0, 0.0
     if recortada:
         filas, cols = np.where((alfa > .5).any(1))[0], np.where((alfa > .5).any(0))[0]
         if len(filas) and len(cols):
             x0, x1, y0, y1 = cols[0] / a.shape[1], (cols[-1] + 1) / a.shape[1], filas[0] / a.shape[0], (filas[-1] + 1) / a.shape[0]
-    return {"razon": razon, "recortada": recortada, "cuerpo": (x0, y0, x1, y1), "focos": _focos(a, (x0, y0, x1, y1)), "foco": (.5, .5)}
+            # Visto en escorzo no pisa en una línea: cuánto sube su borde de abajo cerca de los lados.
+            bordes = [np.where(alfa[:, round(cols[0] + (cols[-1] - cols[0]) * k)] > .5)[0] for k in (.07, .93)]
+            sube = max(((filas[-1] - b[-1]) / max(1, filas[-1] - filas[0]) for b in bordes if len(b)), default=0.0)
+    return {"razon": razon, "sube": float(min(sube, .25)) if sube > .06 else 0.0, "recortada": recortada, "cuerpo": (x0, y0, x1, y1), "focos": _focos(a, (x0, y0, x1, y1)), "foco": (.5, .5)}
 
 
 def _focos(a: np.ndarray, cuerpo) -> list[tuple[float, float]]:
@@ -90,39 +94,7 @@ def ficha_del_logo(archivo: Path, fondo: str) -> dict:
     return {"razon": razon, "placa": min(("#ffffff", "#121316"), key=sobre)}
 
 
-def fotos_de(datos: dict, p: dict) -> list[tuple[str, dict]]:
-    """Lo que enseña un plano: (su papel, `{"foto"|"clip": …}`), en orden."""
-    ve, suyo = p["ve"], (datos.get("producto") or {}).get("foto")
-    una = lambda papel, ref: [(papel, {"foto": ref})] if ref else []
-    if ve == "antes_despues":
-        return una("antes", p.get("foto_antes")) + una("despues", p.get("foto_despues"))
-    if ve == "pantalla":
-        return [x for s in p.get("pantallas") or [] for x in una("pantallas", s.get("foto"))]
-    if ve == "escena":
-        return [("escena", {"clip": p["clip"], **{k: p[k] for k in ("desde", "velocidad") if k in p}})] if p.get("clip") else una("escena", p.get("foto"))
-    if ve == "testimonio":
-        return una("persona", p.get("foto")) or una("producto", suyo)
-    if ve == "detalle":
-        return una("detalle", p.get("foto") or suyo)
-    if p.get("pantalla"):
-        return una("pantalla", p["pantalla"])
-    return una("producto", p.get("foto") or suyo) + [x for o in (p.get("otros") or [])[:2] for x in una("otros", o)]
-
-
 # ---------- Los tiempos ----------
-
-def puntos(planos: list[dict]) -> list[dict]:
-    """Todo lo que espera a la voz, en el orden en que se dice: cada plano y, dentro, lo que entra con su propia palabra."""
-    fuera = []
-    for k, p in enumerate(planos):
-        cosas = [(None, p)]
-        if p.get("entra") is not None:
-            cosas.append(("entra", {"palabra": p["entra"]} if isinstance(p["entra"], str) else {"t": p["entra"]}))
-        cosas += [((clave, j), x) for clave in ("lista", "pantallas") for j, x in enumerate(p.get(clave) or []) if x.get("palabra") or x.get("t") is not None]
-        for de, x in cosas:
-            fuera.append({**{c: x[c] for c in ("palabra", "vez", "t") if x.get(c) is not None}, "de": (k, de)})
-    return fuera
-
 
 def _dichas(segmentos: list[dict]) -> list[tuple[float, float, str]]:
     """Cada palabra que se dice, llana y con su tramo."""
@@ -217,7 +189,7 @@ def _estilo(r: Rodaje) -> list[str]:
         shutil.copy2(r.proyecto / propia, destino)
     placa, sobre = {"premium": (t["fondo"], t["letra"]), "tienda": ("#ffffff", "#17171b"), "app": ("#ffffff", t["letra"]),
                     "testimonio": (t["fondo"], t["letra"]), "lanzamiento": (t["fondo"], "#ffffff")}[r.nombre]
-    v = {"ojo": "50% 60%" if r.V else "75% 54%", "fondo": t["fondo"], "letra": t["letra"], "acento": t["acento"], "marca": t["marca"], "tinta": t["tinta"], "placa": placa, "sobre-placa": sobre,
+    v = {"tenue": aspecto.tenue(sobre, placa), "ojo": "50% 60%" if r.V else "75% 54%", "fondo": t["fondo"], "letra": t["letra"], "acento": t["acento"], "marca": t["marca"], "tinta": t["tinta"], "placa": placa, "sobre-placa": sobre,
          "claro": t.get("podio", t["letra"]), "precio": aspecto.legible(t["marca"], "#ffffff"), "luz": aspecto.mezcla("#ffffff", t["marca"], .07), "titulo": '"Pub Titulo",serif', "texto": '"Pub Texto",sans-serif',
          "revelado": {"premium": "contrast(1.08) saturate(.88) brightness(.92)", "tienda": "contrast(1.06) saturate(1.14)", "app": "contrast(1.02)",
                       "testimonio": "contrast(1.02) saturate(.96) sepia(.08)", "lanzamiento": "contrast(1.14) saturate(.92)"}[r.nombre]}
@@ -250,9 +222,9 @@ def _con_fotos(r: Rodaje, datos: dict, ps: list[dict], archivos: list[list]) -> 
     return huecos
 
 
-def _subtitulos(r: Rodaje, segmentos: list[dict], cortes: list[float]) -> None:
+def _subtitulos(r: Rodaje, segmentos: list[dict], ps: list[dict]) -> None:
     """Cada línea sobre su placa, en su sitio; ninguna donde lo que se dice ya está escrito en grande, ni en el plano que sigue."""
-    px = SUBS[r.nombre][0 if r.V else 1]
+    px, cortes = SUBS[r.nombre][0 if r.V else 1], [p["t0"] for p in ps[1:]]
     ancho = 1000 if r.V else 980
     estilo = {"palabras": {"tienda": 4, "lanzamiento": 4}.get(r.nombre, 6), "archivo": aspecto.FUENTES[r.d["texto"]][0], "tam_v": px / ancho, "tam_h": px / ancho}
     lineas = [[(a, b, w) for a, b, w in g if linea(w)] for g in grupos_de_lineas(palabras_tiempo(segmentos, 0.0), estilo, ancho, r.H)]
@@ -263,6 +235,7 @@ def _subtitulos(r: Rodaje, segmentos: list[dict], cortes: list[float]) -> None:
     x, y = r.s["subs"]
     if r.nombre == "app" and r.V:
         y = 384
+    bajos = [(p["t0"], p["corte"]) for p in ps if p["ve"] == "detalle"] if r.V and r.nombre != "app" else []
     for k, g in enumerate(lineas):
         fin = min(g[-1][1] + .25, lineas[k + 1][0][0] if k + 1 < len(lineas) else 1e9, r.c.dur, *(max(c, g[-1][1]) for c in cortes if c > g[0][0]))
         ps = []
@@ -272,7 +245,8 @@ def _subtitulos(r: Rodaje, segmentos: list[dict], cortes: list[float]) -> None:
             r.c.at(f'tl.set("#{i}",{{className:"w on"}},{fr(a):.4f});')
             r.c.at(f'tl.set("#{i}",{{className:"w"}},{fr(max(b, a + .04)):.4f});')
         donde = f"left:0;width:{r.W}px;text-align:center" if r.V else f"left:{x}px"
-        r.c.clip(g[0][0], fin, f'<div class="an-sub" style="{donde};top:{y}px;font-size:{px}px"><span data-caja="{ancho - 120} {px} {r.texto.em:g} 1">{" ".join(ps)}</span></div>', 9000, cls=r.cls, pieza="subtitulo")
+        suya = y + 46 if any(a <= g[0][0] < b for a, b in bajos) else y  # en un primer plano, por debajo de lo que se enseña
+        r.c.clip(g[0][0], fin, f'<div class="an-sub" style="{donde};top:{suya}px;font-size:{px}px"><span data-caja="{ancho - 120} {px} {r.texto.em:g} 1">{" ".join(ps)}</span></div>', 9000, cls=r.cls, pieza="subtitulo")
 
 
 def montar(datos: dict, marca: dict, archivos: list[list], proyecto: Path, formato: str, total: float, segmentos: list[dict]) -> tuple[Rodaje, tuple[float, float]]:
@@ -319,7 +293,7 @@ def montar(datos: dict, marca: dict, archivos: list[list], proyecto: Path, forma
             r.pasa([i for i, a, b in antes if a < t0 + dura and b > t0], [i for i in r.capas if r.tramos[i][0] < t0 + dura], t0, k)
         antes = [(i, *r.tramos[i]) for i in r.capas]
     if segmentos:
-        _subtitulos(r, segmentos, [p["t0"] for p in ps[1:]])
+        _subtitulos(r, segmentos, ps)
     return r, (tempo, fase)
 
 

@@ -3,12 +3,45 @@
   "titulo": "Sale la Nevalta",
   "dura": [9, 16],
   "aviso": "Marca, producto y fecha inventados para probar este estilo.",
-  "producto": { "foto": "material/botella-verde.png", "focos": [[0.5, 0.12], [0.5, 0.63], [0.5, 0.31]] },
+  "producto": {
+    "foto": "material/botella-verde.png",
+    "focos": [[0.5, 0.12], [0.5, 0.63], [0.5, 0.31]]
+  },
   "planos": [
-    { "ve": "producto", "palabra": "Tu agua", "entra": "Hasta hoy", "titular": "Tu agua se calienta" },
-    { "ve": "letras", "palabra": "Esta es", "texto": "Nevalta" },
-    { "ve": "detalle", "palabra": "Doble pared", "titular": "Doble pared", "foco": [0.5, 0.63], "hecho": "H1" },
-    { "ve": "cifra", "palabra": "24 horas", "cifra": "24 h", "que": "de frío, a 35 grados", "hecho": "H2" },
-    { "ve": "cierre", "palabra": "Sale el", "entra": "Resérvala", "fecha": "9 de febrero", "hecho": "H3" }
+    {
+      "ve": "producto",
+      "palabra": "Tu agua",
+      "entra": "Hasta hoy",
+      "titular": "Tu agua se calienta"
+    },
+    {
+      "ve": "letras",
+      "palabra": "Esta es",
+      "texto": "Nevalta"
+    },
+    {
+      "ve": "detalle",
+      "palabra": "Doble pared",
+      "titular": "Doble pared",
+      "foco": [[0.56, 0.36], [0.86, 0.42]],
+      "hecho": "H1",
+      "foto": "material/botella-corte.png",
+      "abarca": 1.0
+    },
+    {
+      "ve": "cifra",
+      "palabra": "24 horas",
+      "cifra": "24 h",
+      "que": "de frío, a 35 grados",
+      "hecho": "H2",
+      "foto": "material/botella-helada.png"
+    },
+    {
+      "ve": "cierre",
+      "palabra": "Sale el",
+      "entra": "Resérvala",
+      "fecha": "9 de febrero",
+      "hecho": "H3"
+    }
   ]
 }

@@ -16,7 +16,12 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 sys.path.append(str(AQUI))
-import productos  # noqa: E402
+try:
+    import productos  # noqa: E402
+except ModuleNotFoundError as e:  # sin NumPy ni Pillow no hay fotos, pero lo escrito se comprueba igual
+    if e.name not in ("numpy", "PIL"):
+        raise
+    productos = None
 
 CUALES = ("nevalta", "surquito", "rebaja", "opinion", "estreno")
 
@@ -44,6 +49,10 @@ def poner(cual: str, proyecto: Path, solo_texto: bool = False) -> None:
         shutil.copy2(suya / f, proyecto / f)
     shutil.copy2(suya / "investigacion.md", proyecto / "fuentes" / "investigacion.md")
     datos, marca = (json.loads((suya / f).read_text(encoding="utf-8")) for f in ("publicidad.json", "marca.json"))
+    if productos is None:
+        for rel in _imagenes([datos, marca]):
+            (proyecto / rel).write_bytes(b"")
+        return _la_voz()(proyecto, (suya / "guion.md").read_text(encoding="utf-8"), False)
     guardadas = Path(tempfile.gettempdir()) / f"pruebas-publicidad-{'chicas' if solo_texto else 'grandes'}-{(AQUI / 'productos.py').stat().st_mtime_ns}"
     guardadas.mkdir(exist_ok=True)
     for rel in dict.fromkeys(r for r in _imagenes([datos, marca])):

@@ -7,3 +7,4 @@
 - Fuente: Entrevista inventada, 4 feb 2026 — https://nevalta.example/marta
 
 - Imagen: material/botella-verde.png — dibujada por esta prueba
+- Imagen: material/botella-helada.png — dibujada por esta prueba

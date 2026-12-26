@@ -6,12 +6,16 @@ acaba en un acorde que se apaga solo. La toca este archivo, nota a nota: no es u
 Cada dirección tiene sus instrumentos. El tono, la vuelta de acordes y el dibujo de las notas salen de `semilla` (el nombre del
 anuncio): dos anuncios de la misma dirección no llevan la misma música.
 """
+import sys
 import zlib
+from pathlib import Path
 
 import numpy as np
-from scipy.signal import butter, fftconvolve, lfilter, sosfilt
 
-SR = 48000
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importa rodar.py
+from filtros import SR, en_sala, resuena  # noqa: E402
+from filtros import pasa as _pasa  # noqa: E402
+
 # Las vueltas de acordes de cada dirección: grados en semitonos desde la tónica, con su clase.
 CLASES = {"M": (0, 4, 7), "m": (0, 3, 7), "M7": (0, 4, 7, 11), "m7": (0, 3, 7, 10), "9": (0, 4, 7, 14), "m9": (0, 3, 7, 14), "s2": (0, 2, 7), "s4": (0, 5, 7), "6": (0, 4, 7, 9)}
 VUELTAS = {
@@ -31,10 +35,6 @@ def _hz(midi: float) -> float:
 
 def _t(dura: float) -> np.ndarray:
     return np.arange(max(1, int(dura * SR))) / SR
-
-
-def _pasa(x, tipo, f, orden=2):
-    return sosfilt(butter(orden, f, btype=tipo, fs=SR, output="sos"), x, axis=0)
 
 
 def _cola(x, n=.012):
@@ -68,10 +68,7 @@ def cuerda(m: float, dura: float, fuerza: float, brillo: float = .5) -> np.ndarr
     x = np.zeros(n)
     x[:p] = (r - r.mean())[:n]
     c, g = vuelta - p, .9965 if m < 55 else .993
-    b, a = [1.0], np.zeros(p + 3)
-    a[0] = 1
-    a[p], a[p + 1], a[p + 2] = -g * .5 * (1 - c), -g * .5, -g * .5 * c
-    return _cola(lfilter(b, a, x) * fuerza * .8, .08)
+    return _cola(resuena(x, p, (g * .5 * (1 - c), g * .5, g * .5 * c)) * fuerza * .8, .08)
 
 
 def lamina(m: float, dura: float, fuerza: float) -> np.ndarray:
@@ -181,7 +178,7 @@ class _Mesa:
         ir = rng.standard_normal((len(t), 2)) * (np.exp(-t * 6.9 / largo) * np.clip(t / .012, 0, 1))[:, None]
         ir = _pasa(_pasa(ir, "low", brillo), "high", 180)
         ir /= np.sqrt((ir ** 2).sum(0)).max()
-        return self.seco + np.stack([fftconvolve(self.sala[:, c], ir[:, c])[: self.n] for c in (0, 1)], 1)
+        return self.seco + en_sala(self.sala, ir)[: self.n]
 
 
 def _voces(tono: int, acorde: tuple[int, str], cerca: float) -> list[int]:
