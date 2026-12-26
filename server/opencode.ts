@@ -273,7 +273,7 @@ export function startOpenCode(opts: AgentOptions, conectar: () => Promise<Servid
   // El nombre de los MCP del hilo: `hermit-<hilo>-<nombre>`. OpenCode esconde los nombres de más de 64 letras.
   const mcp = `hermit-${(opts.hilo ?? randomBytes(4).toString('hex')).replace(/[^a-zA-Z0-9-]/g, '-').slice(0, 24)}`
   // El navegador y la voz: las herramientas de Ideas corren dentro del servidor de Hermit (como con Codex, no llegan).
-  const servidoresMcp = { ...navegadorAgente(opts.lote, opts.hilo), ...mcpVoz(), ...mcpFlow(opts.hilo) }
+  const servidoresMcp = { ...navegadorAgente(opts.lote, opts.hilo), ...mcpVoz(opts.hilo), ...mcpFlow(opts.hilo) }
   const reglas = [
     ...REGLAS,
     { action: 'hermit-*', resource: '*', effect: 'deny' as const },

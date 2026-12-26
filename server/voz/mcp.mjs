@@ -10,7 +10,14 @@
  */
 import { pedir, servirMcp } from '../mcp.mjs'
 
+const HILO = process.env.HERMIT_HILO
 const ESPERA = 40
+/** Para generar algo distinto de lo elegido en los selectores (`Sessions.encargoDe`). */
+const PEDIDO_EN_EL_CHAT = {
+  type: 'boolean',
+  description:
+    'Solo si el usuario te pidió en el chat cambiar lo que eligió para este hilo: con `true` se genera con lo que pides. Nunca por tu cuenta'
+}
 
 const NOMBRES = { fish: 'Fish Audio', elevenlabs: 'ElevenLabs' }
 
@@ -33,22 +40,24 @@ const HERRAMIENTAS = [
   {
     name: 'generar_voz',
     description:
-      'Genera la narración con la voz pedida —una de AI Studio (cuenta de Google) o `fish:<id>`/`elevenlabs:<id>`— y deja el WAV en `salida`. Pasa el texto tal como se narra, o `archivo`: un guion en Markdown se narra sin títulos ni encabezados. Las etiquetas de AI Studio, como <laugh> o <short pause>, van dentro del texto; en Fish Audio y ElevenLabs, entre corchetes al principio de la frase, como [laughs]. Una frase tarda unos 5 s y 6 minutos de guion unos 100 s; si no acaba en 40 s, devuelve un id para esperarla con estado_voz. Si el texto y la voz no cambiaron desde el último WAV de esa ruta, sale al momento.',
+      'Genera la narración y deja el WAV en `salida`, con la voz que el usuario eligió para este hilo o, si no eligió, con la que pidas —una de AI Studio (cuenta de Google) o `fish:<id>`/`elevenlabs:<id>`—. Si pides otra que la elegida, no genera y te lo dice. Pasa el texto tal como se narra, o `archivo`: un guion en Markdown se narra sin títulos ni encabezados. Las etiquetas de AI Studio, como <laugh> o <short pause>, van dentro del texto; en Fish Audio y ElevenLabs, entre corchetes al principio de la frase, como [laughs]. Una frase tarda unos 5 s y 6 minutos de guion unos 100 s; si no acaba en 40 s, devuelve un id para esperarla con estado_voz. Si el texto y la voz no cambiaron desde el último WAV de esa ruta, sale al momento.',
     inputSchema: {
       type: 'object',
       properties: {
         voz: {
           type: 'string',
-          description: 'La voz: el nombre de AI Studio (`Fola`) o `fish:<id>` / `elevenlabs:<id>` (los da `voces`)'
+          description:
+            'La voz: el nombre de AI Studio (`Fola`) o `fish:<id>` / `elevenlabs:<id>` (los da `voces`). Sin ella, la que el usuario eligió para este hilo'
         },
         texto: { type: 'string', description: 'Lo que se narra' },
         archivo: { type: 'string', description: 'O la ruta absoluta de un .md o .txt con lo que se narra' },
         salida: {
           type: 'string',
           description: 'La ruta absoluta del .wav que deja, como <carpeta del video>/fuentes/voz/narracion.wav'
-        }
+        },
+        pedidoEnElChat: PEDIDO_EN_EL_CHAT
       },
-      required: ['voz', 'salida']
+      required: ['salida']
     }
   },
   {
@@ -106,8 +115,9 @@ const LLAMADAS = {
       return 'No hay cuenta de Google ni llaves de Fish Audio/ElevenLabs conectadas: que el usuario las ponga en Opciones → Voz. Mientras, pídele la voz.'
     return lineas.join('\n')
   },
-  async generar_voz({ voz, texto, archivo, salida }) {
-    const t = await pedir('/api/voz/generar', { voz, texto, archivo, salida })
+  async generar_voz({ voz, texto, archivo, salida, pedidoEnElChat }) {
+    const datos = { voz, texto, archivo, salida, pedidoEnElChat, ...(HILO ? { hilo: HILO } : {}) }
+    const t = await pedir('/api/voz/generar', datos)
     return contar(
       t.estado === 'lista' || t.estado === 'error' ? t : await pedir(`/api/voz/trabajos/${t.id}?esperar=${ESPERA}`)
     )
