@@ -9,6 +9,7 @@ Re-renderiza la composición «Reddit» y le pega el sonido que dejó `hacer.py`
 devuelve la portada en vertical); la plantilla funde `capas` al dibujar. Nada más: la voz y el material no se tocan.
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -16,4 +17,14 @@ SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
 from remate import rematar  # noqa: E402
 
-rematar(Path.cwd(), "Reddit", "reddit-", cuadros=SKILL / "scripts" / "cuadros_render.cjs")
+
+
+def por_partes(proyecto: Path) -> bool:
+    """Las historias con su mundo se dibujan de minuto en minuto: la larga no cabe de una vez."""
+    try:
+        return json.loads((proyecto / "src" / "edicion.json").read_text(encoding="utf-8")).get("mundo") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+rematar(Path.cwd(), "Reddit", "reddit-", cuadros=SKILL / "scripts" / "cuadros_render.cjs", por_partes=por_partes(Path.cwd()))
