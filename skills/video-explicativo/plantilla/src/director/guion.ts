@@ -456,7 +456,8 @@ const extraDe = (p: Paso, k: number, lejos: number): Partial<Toma> => {
     lejos,
     ...(a ? { az: a.az * lado, el: a.el } : {}),
     ...(c.lente ? { fov: LENTE[c.lente] } : {}),
-    ...(m ? { deriva: m.deriva * lado, empuja: m.empuja, grua: m.grua } : {}),
+    // Un ícono siempre da la cara: rodearlo no se nota, así que la cámara además se le acerca.
+    ...(m ? { deriva: m.deriva * lado, empuja: ASPECTO && !m.empuja && GUION.cosas[p.cosa ?? cosaDe(p) ?? ""]?.icono ? 0.24 : m.empuja, grua: m.grua } : {}),
     ...(c.corte && !LARGA_V ? { dura: 1 } : {}),
     ...zonaDe(p),
   };
@@ -499,6 +500,21 @@ export const letreroDe = (titulo: string) => campo("titulo", titulo, { ancho: 70
 export const ANCHO_LETRERO = 800;
 export const ALTO_LETRERO = 640;
 
+/** Lo que se sostiene una toma con su movimiento antes de cambiar de encuadre (cuadros). */
+const SOSTIENE = 90;
+/** La misma toma desde el otro lado, y una más lejos, una más cerca: cuando un momento dura más que su movimiento. */
+const otroLado = (e: Partial<Toma>, n: number): Partial<Toma> => {
+  const lejos = e.lejos ?? 1.05;
+  const az = e.az ?? 0;
+  return {
+    lejos: n % 2 ? lejos * 1.4 : lejos,
+    ...(n % 2 ? { az: Math.abs(az) > 60 ? az * 0.4 : az > 0 ? az - 48 : az + 48, el: (e.el ?? 12) > 30 ? 16 : (e.el ?? 12) + 12 } : {}),
+    ...(e.deriva ? { deriva: n % 2 ? -e.deriva : e.deriva } : {}),
+    // Se acerca, y desde ahí se aleja: seguir acercándose desde lejos era volver a lo mismo.
+    ...(e.empuja && Math.abs(e.empuja) > 0.1 ? { empuja: n % 2 ? Math.abs(e.empuja) : -Math.abs(e.empuja) } : { empuja: n % 2 ? 0.2 : -0.2 }),
+  };
+};
+
 let ultimas: CosaToma[] = [];
 for (const p of PASOS) {
   if (p.letrero !== undefined) {
@@ -525,8 +541,11 @@ for (const p of PASOS) {
       // Un plano general que dura se acerca a lo que se dice y vuelve: entero, eran ocho segundos de lo mismo, chiquito.
       const cerca = general && Math.round((f - p.desde) / LARGA) % 2;
       if (cerca) toma(`c${p.i}+cerca`, f, ultimas, { dura: 36, lejos: 1.05, ...zonaDe(p) });
-      else toma(`c${p.i}+`, f, cuales, { dura: 36, ...extra, ...(extra.dura === 1 ? { dura: 36 } : {}) });
+      else toma(`c${p.i}+`, f, cuales, { dura: 36, ...extra, ...(extra.dura === 1 ? { dura: 36 } : {}), ...(ASPECTO && !general ? otroLado(extra, Math.round((f - p.desde) / LARGA)) : {}) });
     }
+    // Con `aspecto`, un movimiento tampoco sostiene más de tres segundos: se va frenando, y en la larga hay momentos de
+    // ocho. Sigue siendo el mismo movimiento, cada vez desde otro lado y a otra distancia.
+    else if (ASPECTO) for (let f = p.desde + SOSTIENE, n = 1; f < p.hasta - 36; f += SOSTIENE, n++) toma(`c${p.i}+`, f, cuales, { ...extra, dura: 36, ...otroLado(extra, n) });
     continue;
   }
   // Un remate (su pose lo dice) llega de golpe y un poco más cerca, como el corte a la cara en un video de humor; con
