@@ -15,6 +15,7 @@ const SKILLS = join(import.meta.dirname, '..', 'skills')
 const BASE = ['--muted', '--concurrency=66%', '--crf=18', '--x264-preset=veryfast']
 const COLOR = ['--pixel-format=yuv420p', '--color-space=bt709']
 const DE_SIEMPRE = [...BASE, ...COLOR]
+const COLLAGE = [...DE_SIEMPRE, '--crf=23', '--x264-preset=medium']
 
 // Corre el script (o llama a `dibujar_video` de un hacer.py) con el render cambiado por uno que solo se anota.
 const ANOTA = `
@@ -74,6 +75,19 @@ for (const [estilo, prefijo] of OTROS)
   test(`${estilo}: su «Renderizar» pide la calidad de siempre`, () => {
     assert.deepEqual(pide(estilo, 'final.py', prefijo, 80), DE_SIEMPRE)
   })
+
+test('collage: el «Renderizar» pide la calidad del estilo, de una vez y por partes', () => {
+  // La última opción repetida es la que cuenta en `render.cjs`.
+  assert.deepEqual(pide('reel-collage', 'final.py', 'reel-', 40), COLLAGE)
+  assert.deepEqual(pide('reel-collage', 'final.py', 'reel-', 120), COLLAGE)
+})
+
+test('collage: hacer.py pide lo mismo que el «Renderizar»', {
+  skip:
+    spawnSync(rutaPython(), ['-I', '-c', 'import numpy, PIL']).status === 0 ? false : 'sin Python con numpy y Pillow'
+}, () => {
+  assert.deepEqual(pide('reel-collage', 'hacer.py', 'reel-', 80), pide('reel-collage', 'final.py', 'reel-', 80))
+})
 
 test('las partes ya hechas con otra calidad no se aprovechan, y sin calidad propia la marca es la de antes', () => {
   const casa = mkdtempSync(join(tmpdir(), 'hermit-calidad-'))
