@@ -1,13 +1,13 @@
 """
 Las plantillas de meme que todos reconocen (las 100 más usadas de imgflip, sin llave), para `"meme": "<nombre>"` de
-momentos.json: el chiste visual que no pide buscar ni mirar nada.
+momentos.json. Son fotos y cuadros de películas de otros, sin licencia: cuentan como material ajeno, con los límites de
+origen.py (3 s, una cada dos minutos, una en un short). Antes va lo que dibuja la plantilla: `metraje.py buscar` lo dice.
 
     python -X utf8 <skill>/scripts/memes.py                 los nombres, en un renglón cada uno
     python -X utf8 <skill>/scripts/memes.py <palabras>      solo los que las llevan
 
 `hacer.py` baja la que pide cada momento a public/web/meme-<nombre>.jpg y la guarda en la carpeta del noticiero
-(`memes/`), donde también se queda la lista: un episodio sin internet usa las que ya bajó. Los memes en video (una
-escena, una caricatura) son `clips`, con su `url`, `desde` y `hasta`.
+(`memes/`), donde también se queda la lista: un episodio sin internet usa las que ya bajó.
 """
 
 import json
@@ -69,6 +69,7 @@ def main() -> None:
     aqui = Path.cwd()
     carpeta = (aqui.parent if (aqui / "src" / "Video.tsx").exists() else aqui) / "memes"
     buscadas = [slug(a) for a in sys.argv[1:]]
+    print("(de otros, sin licencia: 3 s, una cada dos minutos y con tu rótulo; antes, un `sello`, un rótulo con `tacha` o un `diagrama`)")
     for m in lista(carpeta):
         if all(b in slug(m["nombre"]) for b in buscadas):
             print(m["nombre"])

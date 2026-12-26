@@ -60,6 +60,16 @@ Verificado en el proyecto real: 0 `.huella`, sin `voz.log`, sin `portada.jpg`, s
 re-capturas offline), `out/master-*.m4a` y `out/partes/*.mov` (caché de re-render para `--otra-vez`),
 `fuentes/ocr/` (caché de OCR de `ubicar.py`), `revision/` (hojas y cuadros de revisión).
 
+Material de otros, con límite (#714): cada clip, meme e imagen dice de quién es, y `hacer.py --revisa` mide lo ajeno.
+
+- Los límites solo paran los episodios creados desde entonces (`"material": 1` en `src/formato.json`); en los de antes
+  avisan. El mismo episodio sin esa marca, con los scripts de antes y los nuevos: `guion.json`, `timeline.json` y los
+  cuadros comparados salieron idénticos byte a byte.
+- Se dibujó un episodio de prueba en vertical y en horizontal, con videos sintéticos y un tono en vez de voz: se leen el
+  autor sobre el video de la noticia, el tachado, el sello, el diagrama que cambia y el duelo. No se probó con voz ni con
+  descargas reales.
+- Un `duelo` sin `img` en un lado no se dibuja: `--revisa` lo dice antes de la voz.
+
 Notas del estilo:
 
 - `Duración: 0.5` da ~90 palabras narradas ≈ 38 s reales; el piso sano del formato es ~30-40 s (fuente + cita +

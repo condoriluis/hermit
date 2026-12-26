@@ -13,7 +13,7 @@ escena) y lo que va encima; sin base, sigue la escena anterior con algo nuevo en
     base    "fuente" + "cita" (+ "es", "cajas")   la captura de la página, encuadrada y resaltada en la cita
             "clip" (+ "desde")                    un video: el id de `clips`, o "tema@62" (el video del tema, en ese segundo)
             "titular" (+ "color", "emoji")        texto enorme, para un remate
-            "imagen"                              una foto de public/ (o el id de `imagenes`)
+            "imagen"                              el id de `imagenes` (o una foto de public/)
             "meme" (+ "etiquetas")                una plantilla de meme por su nombre (memes.py)
             "diagrama"                            cajas y flechas que entran en su palabra: el mecanismo, explicado
             "v"                                   una escena de ESCENAS.md tal cual (tarjetas, duelo, meme…)
@@ -24,6 +24,8 @@ escena) y lo que va encima; sin base, sigue la escena anterior con algo nuevo en
             "persona"  el id de `personas`: su recorte, con su placa la primera vez
             "entra"    "flash", "barrido" o "glitch" en vez del corte seco
             "encima"   elementos de «Encima» de ESCENAS.md tal cual
+
+De quién es cada clip, imagen y meme (la noticia, con licencia, de otros) y cuánto puede salir lo de otros: origen.py.
 """
 
 import contextlib
@@ -40,6 +42,7 @@ SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
 sys.path.insert(0, str(SKILL / "scripts"))
 import memes  # noqa: E402
+import origen  # noqa: E402
 from momentos import anclar, busca, errores_mojibake, guardar, leer, normal, palabras_de, parar, roto, titulo_portada  # noqa: E402
 
 RAIZ = Path.cwd()
@@ -206,14 +209,18 @@ def densificar(m: dict, momentos: list[dict], indices: list[int], g: "Guion", au
     de_la_marca = {i for a in autos for i in range(a["desde"], a["hasta"])}
     nuevos: list[tuple[int, dict]] = []
     base, cita, vistos, rodeados = None, "", set(), set()
+    limitado, de_otros = origen.nuevo(RAIZ), False
     for k, mo in enumerate(momentos):
         if base_de(mo):
+            de_otros = limitado and origen.es_ajeno(mo, m, RAIZ)
             base, cita, vistos, rodeados = base_de(mo), (mo.get("cita") or "") if base_de(mo) == "fuente" else "", set(), set()
         vistos |= set(logos_de(mo))
         rodeados |= {digitos(t) for _, t, _ in anotados(mo)}
         fin = indices[k + 1] if k + 1 < len(momentos) else len(g.dichas)
         # Hasta la tarjeta de la marca, si cae en medio: después de ella no hay toma que seguir.
         fin = next((j for j in range(indices[k], fin) if g.cruda_de[j] in de_la_marca), fin)
+        if de_otros:
+            fin = min(fin, indices[k] + 1)  # un momento más se llevaría el rótulo o el sello que tiene que quedarse encima
         ultimo = indices[k]
         if mo.get("quieto") or fin - indices[k] < 1:
             continue
@@ -310,6 +317,23 @@ def logos_de(mo: dict) -> list[str]:
 
 def base_de(mo: dict) -> str | None:
     return next((b for b in BASES if mo.get(b) is not None), None)
+
+
+def de_quien(mo: dict, m: dict) -> str | None:
+    """La clase de lo que llena la escena de un momento (origen.py), o nada si es una captura o algo que dibuja la plantilla."""
+    return next((p["clase"] for p in origen.piezas(mo, m, RAIZ)[0]), None)
+
+
+def chistes_de(mo: dict, m: dict, limitado: bool) -> int:
+    """
+    Los chistes que un momento pone solo en la imagen. No hace falta nada de otros: cuentan el sello, el rótulo que se
+    tacha, el diagrama que cambia el texto de un nodo, el duelo y las tarjetas. El video de la noticia es la prueba, no un
+    chiste (en un episodio de antes se sigue contando, para que pase lo que ya pasaba).
+    """
+    tipo = (mo.get("v") or {}).get("tipo")
+    clip = bool(mo.get("clip")) and not (limitado and de_quien(mo, m) == "noticia")
+    return (bool(mo.get("meme")) + clip + bool(mo.get("sello")) + sum(bool(r.get("tacha")) for r in rotulos_de(mo))
+            + any(c.get("texto") for c in (mo.get("diagrama") or {}).get("cambios") or []) + (tipo in ("duelo", "tarjetas", "meme")))
 
 
 def planear(m: dict, g: Guion, mc: dict) -> tuple[list[dict], list[str], list[str]]:
@@ -524,15 +548,17 @@ def planear(m: dict, g: Guion, mc: dict) -> tuple[list[dict], list[str], list[st
         errores.append(f"{n_rotulos} rótulos en {minutos:.1f} min: van de 4 a 7 por minuto (la cifra exacta, el nombre, la fecha, "
                        "lo que la voz calla)")
     # Los chistes que solo están en la imagen: en las referencias son 6 por minuto; aquí se pide el piso.
-    chistes = sum(bool(b["mo"].get(k)) for b in propios for k in ("meme", "clip", "sello")) + sum(bool(r.get("tacha")) for b in propios for r in rotulos_de(b["mo"]))
+    limitado = origen.nuevo(RAIZ)
+    chistes = sum(chistes_de(b["mo"], m, limitado) for b in propios)
     if minutos >= 1 and chistes / minutos < CHISTES_POR_MINUTO:
-        errores.append(f"{chistes} chistes visuales en {minutos:.1f} min: al menos uno por minuto (un `meme`, un `clip`, un `sello`, un "
-                       "rótulo con `tacha`), en la frase que lo pide")
+        errores.append(f"{chistes} chistes visuales en {minutos:.1f} min: al menos uno por minuto, en la frase que lo pide ({origen.PROPIO}; "
+                       "o un clip con licencia)")
     # Material real: lo que va sobre una captura o un clip, contando lo que sigue sobre ellos.
     real, sobre = 0, False
     for b in propios:
         base = base_de(b["mo"])
-        sobre = base in ("fuente", "clip") if base else sobre
+        if base:
+            sobre = base in ("fuente", "clip") and not (limitado and base == "clip" and de_quien(b["mo"], m) != "noticia")
         real += (b["hasta"] - b["desde"]) if sobre else 0
     if real / palabras < PRUEBA:
         errores.append(f"solo el {real / palabras:.0%} de la voz va sobre material real (capturas y clips): que pase del "
@@ -563,15 +589,10 @@ def citas_en_su_pagina(m: dict) -> list[str]:
     """
     Cada cita, literal en el texto ya leído de su página (`fuentes/textos/`, de leer.mjs, buscar.mjs o
     preinvestigar.mjs): es la verificación del dato y lo que después se resalta, en una sola cosa. Una página que no se
-    leyó no se comprueba aquí: lo dirá la captura.
+    leyó no se comprueba aquí: `sin_leer` la dice, y la captura dirá si trae la cita.
     """
     from verificar import clave, norm, parecido, textos
     leidos, errores, cache = textos(), [], {}
-    # Un short de un plan: lo leído es del plan (short.py lo enlaza en fuentes/plan).
-    del_plan = RAIZ / "fuentes" / "plan" / "textos"
-    if (del_plan / "indice.json").exists():
-        for url, e in json.loads((del_plan / "indice.json").read_text(encoding="utf8")).items():
-            leidos.setdefault(clave(url), del_plan / e["archivo"])
     for k, mo in enumerate(m.get("momentos") or []):
         url = ((m.get("fuentes") or {}).get(mo.get("fuente")) or {}).get("url")
         archivo = leidos.get(clave(url)) if url and mo.get("cita") else None
@@ -584,6 +605,15 @@ def citas_en_su_pagina(m: dict) -> list[str]:
                 errores.append(f"{que_de(mo, k)}: la cita no está tal cual en {archivo.as_posix()}. "
                                f"Tú: «{cita}». La página: «{parecido(norm(cita), texto)}»")
     return errores
+
+
+def sin_leer(m: dict) -> list[str]:
+    """Las páginas que el episodio cita y que no se pudieron leer: sus citas no se han comparado con nada."""
+    from verificar import clave, textos
+    leidos = textos()
+    usadas = {mo["fuente"] for mo in m.get("momentos") or [] if mo.get("cita") and mo.get("fuente") is not None}
+    urls = [str(f.get("url") or "") for id_, f in (m.get("fuentes") or {}).items() if id_ in usadas]
+    return [u for u in dict.fromkeys(urls) if not (a := leidos.get(clave(u))) or not a.exists()]
 
 
 def en_ingles(frase: str) -> bool:
@@ -649,6 +679,7 @@ class Director:
     def __init__(self, m: dict, g: Guion, mc: dict, ajustes: dict[int, set[str]] | None = None) -> None:
         # `ajustes`: por momento, lo que tapó su cita la vez anterior («logos», «rotulos») y va esta vez al otro lado.
         self.ajustes, self.actual = ajustes or {}, -1
+        self.limitado = origen.nuevo(RAIZ)  # nació con los límites de origen.py: lo de antes se dibuja como siempre
         self.recorridas: set = set()  # las páginas que ya salieron: la primera toma de cada una baja hasta su cita
         sys.path.insert(0, str(RAIZ))
         import ubicar  # el del episodio: lee su public/ y guarda su OCR
@@ -791,7 +822,7 @@ class Director:
             src, desde = TEMA, float(c.split("@")[1])
         else:
             datos = self.m["clips"][c] if isinstance(c, str) else c
-            src, desde = f"videos/{c}.mp4" if isinstance(c, str) else datos["src"], 0
+            src, desde = datos.get("archivo") or f"videos/{c}.mp4" if isinstance(c, str) else datos["src"], 0
         desde = mo.get("desde", desde)
         self.hay(src)
         v = {"tipo": "captura", "clip": src, "desde": desde, "completo": True}
@@ -800,7 +831,12 @@ class Director:
                 v[k] = mo[k]
         if self.formato == "vertical" and "encuadre" not in v and src != TEMA:
             v["encuadre"] = "ajusta"  # un meme o una escena se ven enteros; el recorte es para una parte del video del tema
-        self.material.append((mo["palabra"], "metraje" if src != TEMA else f"el video del tema, segundo {desde:g}", f"public/{src}"))
+        que = "metraje" if src != TEMA else f"el video del tema, segundo {desde:g}"
+        if self.limitado and (p := next(iter(origen.piezas(mo, self.m, RAIZ)[0]), None)):
+            if p["clase"] == "noticia":
+                v["fuente"] = origen.firma(p["datos"])  # de quién es el video, a la vista todo lo que dure
+            que += f" · {p['clase']}" + (f" · {p['datos']['autor']}" if p["datos"].get("autor") else "")
+        self.material.append((mo["palabra"], que, f"public/{src}"))
         return v
 
     def base(self, que: str, mo: dict, previo: dict | None) -> dict | None:
@@ -821,7 +857,8 @@ class Director:
             return v
         if tipo == "imagen":
             img = mo["imagen"]
-            img = f"web/img-{img}.jpg" if img in (self.m.get("imagenes") or {}) else img
+            suya = (self.m.get("imagenes") or {}).get(img)
+            img = img if suya is None else suya.get("archivo") or f"web/img-{img}.jpg"
             w, h = self.tam(img)
             self.material.append((mo["palabra"], (self.m.get("imagenes") or {}).get(mo["imagen"], {}).get("url", "imagen"), f"public/{img}"))
             return {"tipo": "captura", "img": img, "w": w, "h": h, "encuadre": mo.get("encuadre", "cubre"), **({"fuente": mo["pie"]} if mo.get("pie") else {})}
@@ -964,7 +1001,9 @@ class Director:
                 # El corte seco es lo normal; el chiste (un meme, un clip) entra con un parpadeo, y la captura de otra página
                 # cae como un papel sobre la que se estaba viendo.
                 otra_pagina = (v.get("tipo") == "captura" and v.get("img") and not v.get("sigue") and base_de(mo) == "fuente"
-                               and previo is not None and previo.get("tipo") == "captura" and previo.get("_fuente") != v.get("_fuente"))
+                               and previo is not None and previo.get("tipo") == "captura" and previo.get("_fuente") != v.get("_fuente")
+                               # Con el papel, lo de antes se ve unos cuadros más: lo ajeno se va en su corte.
+                               and not previo.get("_ajeno"))
                 entra = mo.get("entra") or ("flash" if base_de(mo) in ("meme", "clip") else "papel" if otra_pagina else None)
                 # La primera vez que sale una página, la toma baja desde su encabezado hasta la cita.
                 if v.get("tipo") == "captura" and v.get("img") and not v.get("sigue") and base_de(mo) == "fuente" and v.get("_fuente") not in self.recorridas:
@@ -972,6 +1011,8 @@ class Director:
                     v["recorre"] = True
                 if entra:
                     v["entra"] = entra
+                if self.limitado and (origen.es_ajeno(mo, self.m, RAIZ) if base_de(mo) else (previo or {}).get("_ajeno")):
+                    v["_ajeno"] = True
                 previo = v
             if b.get("seccion"):
                 v["seccion"] = True
@@ -997,8 +1038,47 @@ def revisar(m: dict, g: Guion, mc: dict) -> list[dict]:
         print(f"aviso: {a}")
     del_guion = [f"guion.md → «{w}» tiene la codificación rota («{roto(w)}»): UTF-8 leído como latin-1; reescríbelo en UTF-8"
                  for w in g.crudas if roto(w)]
-    parar(errores_mojibake(m) + del_guion + errores)
+    # De quién es cada cosa y los datos con su cita. En un episodio hecho antes de estos límites, avisos: sale como salía.
+    mas, otros = del_material(m, plan, len(g.crudas) / POR_SEGUNDO) if plan else ([], [])
+    from verificar import del_episodio
+    malos, bien = del_episodio([str(f.get("url") or "") for f in (m.get("fuentes") or {}).values()])
+    mas += malos + sin_su_imagen(m)
+    if no := sin_leer(m):
+        otros.append(f"{len(no)} página(s) de `fuentes` no se pudieron leer y sus citas no se han comparado: {', '.join(no)} (leer.mjs)")
+    if not origen.nuevo(RAIZ):
+        otros, mas = otros + mas, []
+    for a in otros:
+        print(f"aviso: {a}")
+    parar(errores_mojibake(m) + del_guion + errores + mas)
+    if bien:
+        print(f"{bien} datos cuadran con su fuente")
     return plan
+
+
+def sin_su_imagen(m: dict) -> list[str]:
+    """El duelo y las tarjetas que no traen la imagen de un lado: la plantilla truena al dibujarlos, y antes se veía en el render."""
+    errores = []
+    for k, mo in enumerate(m.get("momentos") or []):
+        v = mo.get("v") or {}
+        lados = {"duelo": [(f"«{x}» del duelo", v.get(x)) for x in ("izq", "der")],
+                 "tarjetas": [(f"la tarjeta {i + 1}", x) for i, x in enumerate(v.get("items") or [])]}.get(v.get("tipo"), [])
+        errores += [f"{que_de(mo, k)}: {que} no trae `img`, y sin ella no se dibuja: un `logos/x.png`, un recorte o un "
+                    "`emoji/x.png` de la plantilla" for que, x in lados
+                    if not any((x or {}).get(c) for c in (("img",) if v["tipo"] == "duelo" else ("img", "clip", "video")))]
+    return errores
+
+
+def del_material(m: dict, plan: list[dict], total: float, tiempos: list[tuple[float, float]] | None = None) -> tuple[list[str], list[str]]:
+    """
+    Los límites de origen.py sobre el plan: lo que falla y los avisos. Sin `tiempos` (el principio y el final de cada beat,
+    en segundos), los que salen de contar palabras: es lo que hay antes de la voz.
+    """
+    beats = []
+    for i, b in enumerate(plan):
+        ini, fin = tiempos[i] if tiempos else (b["desde"] / POR_SEGUNDO, b["hasta"] / POR_SEGUNDO)
+        beats.append({"ini": ini, "fin": fin, **({"mo": b["mo"], "k": b["k"], "que": que_de(b["mo"], b["k"])} if "mo" in b else {})})
+    errores, avisos = origen.fallos(origen.tomas(beats, m, RAIZ), total)
+    return origen.otro_con_ese_nombre(m, RAIZ) + errores, avisos
 
 
 def escribir(m: dict, g: Guion, mc: dict, plan: list[dict], ajustes: dict[int, set[str]] | None = None) -> tuple[dict, Director]:
