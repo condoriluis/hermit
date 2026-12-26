@@ -7,6 +7,7 @@ import {
   type Encargo,
   encargoDeTexto,
   formatoEscrito,
+  formatosDe,
   leerEncargo,
   lineasDelEncargo,
   MONETIZAR
@@ -70,9 +71,9 @@ function deAntes(c: Card, e: Encargo, sinTexto: boolean): string[] {
   const musica = () => {
     const m = e.musica
     if (!m || !c.musica) return ''
-    if (!c.musicaPistas)
-      return m.tipo === 'ninguna' ? '' : 'Música: de fondo, sintetizada y libre de derechos, bajo la voz.'
+    // Lo único que cambió: «Sin música» se dice también en Stickman, que sin la línea la pone siempre.
     if (m.tipo === 'ninguna') return 'Música: ninguna — el video va sin música de fondo.'
+    if (!c.musicaPistas) return 'Música: de fondo, sintetizada y libre de derechos, bajo la voz.'
     if (m.tipo === 'pista')
       return `Música: de fondo con la pista «${m.pista.titulo}» de la biblioteca de Hermit (${m.pista.archivo}): úsala bajo la voz, cortada a la duración del video, con entrada y salida en fundido.`
     return `Música: de fondo, bajo la voz. Elige de la biblioteca de Hermit (${m.carpeta ?? 'su carpeta data/musica'}) la pista que mejor pegue con el tema del video; si ninguna encaja, una sintetizada libre de derechos también vale.`
@@ -199,6 +200,33 @@ test('un formato o un elenco escrito en el mensaje manda, se guarda y no se repi
   assert.equal(formatoEscrito({ produce: 'imagen' }, 'Formato: cuadrada'), 'cuadrada')
   assert.equal(formatoEscrito({ produce: 'video' }, 'Formato: 1:1'), undefined)
   assert.equal(formatoEscrito({ produce: 'articulo' }, 'Formato: vertical'), undefined)
+})
+
+test('cada card ofrece los formatos que hace: sin `formatos`, todos los de su clase', () => {
+  const de = (id: string) => formatosDe(CARDS.find((c) => c.id === id)!)
+  assert.deepEqual(de('video-stickman'), ['vertical'])
+  assert.deepEqual(de('presentaciones'), ['horizontal'])
+  for (const c of CARDS.filter((x) => x.produce && !x.formatos)) {
+    const imagen = c.produce === 'imagen' || c.produce === 'publicacion'
+    const todos = imagen ? ['9:16', '16:9', '1:1', '4:3', '3:4'] : ['vertical', 'horizontal']
+    assert.deepEqual(formatosDe(c), c.produce === 'articulo' ? [] : todos, c.id)
+  }
+  // Una card tuya, sin el campo, sigue ofreciendo los dos; uno que no existe no cuenta.
+  assert.deepEqual(formatosDe(card({ produce: 'video' })), ['vertical', 'horizontal'])
+  assert.deepEqual(formatosDe(card({ produce: 'video', formatos: ['vertical', 'otro' as 'vertical'] })), ['vertical'])
+  assert.deepEqual(formatosDe(card()), [])
+})
+
+test('un formato que la card no hace no se cambia ni se pierde: queda como se pidió, para poder decirlo', () => {
+  const vertical = card({ produce: 'video', formatos: ['vertical'] })
+  assert.deepEqual(conEncargo(vertical, { formato: 'horizontal' }, 'Un faro'), {
+    texto: 'Un faro\n\nFormato: horizontal',
+    encargo: { formato: 'horizontal' }
+  })
+  assert.deepEqual(conEncargo(vertical, { formato: 'vertical' }, 'Un faro\n\nFormato: horizontal'), {
+    texto: 'Un faro\n\nFormato: horizontal',
+    encargo: { formato: 'horizontal' }
+  })
 })
 
 test('lo que no tiene la forma se deja fuera, y ningún nombre escribe otra línea', () => {

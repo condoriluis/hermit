@@ -68,6 +68,12 @@ export interface Card {
    */
   clips?: boolean
   /**
+   * Los formatos que hace su estilo, si no son todos los de su clase: Stickman solo se dibuja en vertical y las
+   * presentaciones solo se exportan en horizontal. El compositor ofrece estos, y con uno solo no pregunta
+   * (`formatosDe`, `shared/encargo.ts`). Sin esto, todos.
+   */
+  formatos?: ('vertical' | 'horizontal')[]
+  /**
    * En qué idiomas hace sus piezas. Sin esto, solo en español. Con dos, el compositor deja elegir y el primer mensaje
    * lleva la línea `Idioma:`; su skill enlaza `video-base/IDIOMA.md` (lo mira `npm run comprobar-skills`).
    */

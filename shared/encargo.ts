@@ -25,6 +25,16 @@ const DURACION = /^\d+(?: a \d+)? (?:s|min)$/
 const deImagen = (produce?: Produce) => produce === 'imagen' || produce === 'publicacion'
 const conFormato = (produce?: Produce) => !!produce && produce !== 'articulo'
 
+/**
+ * Los formatos que hace una card, los que ofrece el compositor: los de su clase o, si dice menos (`formatos`), esos. Uno
+ * guardado o escrito que no esté aquí no se quita ni se cambia por otro: se le dice al usuario en la pantalla.
+ */
+export function formatosDe({ produce, formatos }: Pick<Card, 'produce' | 'formatos'>): string[] {
+  if (!conFormato(produce)) return []
+  if (deImagen(produce)) return PROPORCIONES
+  return formatos ? FORMATOS.filter((f) => (formatos as string[]).includes(f)) : FORMATOS
+}
+
 /** La guía que nombra una línea: cada clase de pieza tiene la suya, y las de `video-base` son de los videos. */
 const guiaDe = ({ produce }: Pick<Card, 'produce'>, deVideo: string) =>
   !produce || produce === 'video' ? `video-base/${deVideo}` : `guias/${produce}.md`
