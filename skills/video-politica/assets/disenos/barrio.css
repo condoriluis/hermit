@@ -1,13 +1,10 @@
-/* Barrio: lo que se cuenta en la calle. Esquinas redondas, fichas y tarjetas que suben de un salto. */
-.po-suelo-fondo::after { content: ""; position: absolute; right: -18%; top: -14%; width: 70%; aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, var(--po-acento) 13%, transparent); }
-.po-franja { border-radius: 56px; background: color-mix(in srgb, var(--po-letra) 9%, var(--po-fondo)); padding-right: 34px; overflow: hidden; }
-.po-franja-reves { background: color-mix(in srgb, var(--po-reves-letra) 10%, var(--po-reves)); }
-.po-franja-foto { background: rgba(0, 0, 0, 0.62); }
-.po-sello { border-radius: 56px; padding: 0 22px; }
+/* Barrio: el corcho de la calle, con sol. Papeles con su chincheta y esquinas redondas. */
+.po-franja { border-radius: 56px; overflow: hidden; }
+.po-sello { border-radius: 56px; }
 .po-cuenta { justify-content: center; gap: 12px; }
 .po-cuenta i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
-.po-hoja { border-radius: 40px; }
-.po-ficha, .po-espera, .po-mitad, .po-ventana, .po-retrato { border-radius: 40px; }
-.po-sobre { border-radius: 0; }
+.po-papel, .po-placa, .po-nota, .po-tira { border-radius: 18px; box-shadow: 0 2px 3px rgba(70, 40, 10, 0.4), 10px 20px 26px rgba(70, 40, 10, 0.38); }
+.po-papel:not(.po-debajo):not(.po-pliego)::after, .po-copia::after { content: ""; position: absolute; left: 50%; top: -16px; width: 40px; height: 40px; margin-left: -20px; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #ffb9a9, #d1483a 42%, #8d2418); box-shadow: 6px 12px 8px rgba(0, 0, 0, 0.35); }
+.po-papel.po-ficha-cierre::after { left: calc(100% - 44px); }
+.po-pliego { border-radius: 0 0 18px 18px; }
 .po-chapa { border-radius: 60px; }
-.po-hito, .po-hito-espera, .po-celda, .po-hecha, .po-barra, .po-barra-fin, .po-hito-num { rx: 12px; }

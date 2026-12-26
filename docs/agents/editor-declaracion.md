@@ -144,8 +144,8 @@ ayudante los escribe en singular.
 
 historia-real declara además un `texto` por nombre de lugar en sus mapas y por rótulo suelto de una foto.
 video-politica, en sus análisis (no en los videos de antes, con foto y titular), declara una `tarjeta` por bloque de letras (la
-prueba con su fuente, el documento, los números de una gráfica), un `texto` por el cambio de un antes y después, el
-`material` de cada foto y `adorno` para fondos, gráficas y mapa.
+franja con su fuente, un papel que llega encima) y otra por mesa: el lugar, lo dibujado y todos los papeles con sus letras, que
+mueve la misma cámara. El `material` es cada foto, y `adorno`, la luz y lo que cruza entre dos escenas.
 reel-collage declara un `texto` por letrero y una `tarjeta` por comentario, editables (S-REE-2), desde su lista
 `src/textos.json` (la que dibuja su plantilla): `scripts/escribir.mjs` la lee de `src/datos.ts` con sus momentos ya en
 cuadros, y `scripts/declarar.py` escribe cada entrada con este ayudante, con el `id` de la lista. Eso es en los proyectos de

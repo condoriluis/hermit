@@ -1,6 +1,6 @@
 # Proyecto de prueba: Santa Olaya no existe
 
-Isla, personas, cifras y fuentes inventadas para probar «Política sin filtro». Las direcciones son de ejemplo y los puntos del mapa, dos cualquiera. No se publica.
+Isla, personas, cifras y fuentes inventadas para probar «Política sin filtro». Las direcciones son de ejemplo y el mapa, de una costa inventada, y lo dice. No se publica.
 
 ## H1 · Lo que cuesta el puente
 

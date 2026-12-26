@@ -13,8 +13,10 @@
       "antes_despues": {
         "antes": { "rotulo": "Contrato de 2018", "valor": "120" },
         "despues": { "palabra": "Ya cuesta", "rotulo": "Hoy", "valor": "310" },
-        "cambio": "Millones",
-        "precios": "corrientes"
+        "cambio": "Más del doble",
+        "precios": "corrientes",
+        "maqueta": "puente",
+        "titulo": "El puente, en millones"
       }
     },
     {
@@ -27,21 +29,16 @@
         "titular": "Un puente, 2 gobiernos"
       }
     },
-    { "palabra": "Empecemos por", "capitulo": { "titulo": "Quién firmó cada cosa" } },
+    { "palabra": "Empecemos por", "capitulo": { "titulo": "Quién firmó cada cosa", "dibujo": "puente" } },
     {
       "palabra": "Santa Olaya es",
       "hecho": "H2",
       "mapa": {
         "titulo": "Una isla y un canal",
+        "inventado": true,
         "lugares": [
-          { "nombre": "Santa Olaya", "dato": "84.000 vecinos", "lon": -20.3, "lat": 63.4 },
-          {
-            "palabra": "Puerto Ríos",
-            "nombre": "Puerto Ríos",
-            "dato": "Al otro lado del canal",
-            "lon": -18.1,
-            "lat": 65.6
-          }
+          { "nombre": "Santa Olaya", "dato": "84.000 vecinos", "x": 0.24, "y": 0.55, "isla": true },
+          { "palabra": "Puerto Ríos", "nombre": "Puerto Ríos", "dato": "Al otro lado del canal", "x": 0.78, "y": 0.4 }
         ]
       }
     },
@@ -71,7 +68,8 @@
             "que": "Tercer cambio: 310",
             "quien": "Gobierno de Julián Prado"
           }
-        ]
+        ],
+        "plano": "puente"
       }
     },
     {
@@ -80,7 +78,12 @@
       "quien": {
         "decide": { "quien": "Ministerio de Obras", "que": "Aprueba cada cambio de contrato" },
         "paga": { "palabra": "Quién los paga", "quien": "Presupuesto nacional", "que": "62 millones al año" },
-        "recibe": { "palabra": "Y quién cobra", "quien": "Consorcio Canal Norte", "que": "Hace la obra" }
+        "recibe": {
+          "palabra": "Y quién cobra",
+          "quien": "Consorcio Canal Norte",
+          "que": "Hace la obra",
+          "maqueta": "puente"
+        }
       }
     },
     {
@@ -100,7 +103,8 @@
           ["2023", 255],
           ["2024", 255],
           ["2025", 310]
-        ]
+        ],
+        "dibujo": "pilar"
       }
     },
     {
@@ -119,7 +123,8 @@
         "resultado": "Terminados en abril de 2025",
         "meta": 48,
         "logrado": 31,
-        "unidad": "pilares"
+        "unidad": "pilares",
+        "dibujo": "pilar"
       }
     },
     {
@@ -129,10 +134,23 @@
         "archivo": "fuentes/imagenes/ferri.jpg",
         "fecha": "Marzo de 2025",
         "lugar": "Muelle de Santa Olaya",
-        "titular": "70 minutos para cruzar"
+        "titular": "La isla cruza en ferri"
       }
     },
-    { "palabra": "Ahora, las pruebas", "capitulo": { "titulo": "Lo probado y lo que no" } },
+    {
+      "palabra": "70 minutos de",
+      "hecho": ["H2", "H6"],
+      "mapa": {
+        "titulo": "Lo que se tarda hoy",
+        "inventado": true,
+        "lugares": [
+          { "nombre": "Santa Olaya", "x": 0.24, "y": 0.55, "isla": true },
+          { "nombre": "Puerto Ríos", "x": 0.78, "y": 0.4 }
+        ],
+        "cruza": { "en": "ferri", "valor": "70", "que": "minutos de ida" }
+      }
+    },
+    { "palabra": "Ahora, las pruebas", "capitulo": { "titulo": "Lo probado y lo que no", "dibujo": "ministerio" } },
     {
       "palabra": "El Tribunal de",
       "hecho": "H7",
@@ -167,7 +185,12 @@
         "quien": "Marta Quiroga",
         "fecha": "8 abr 2025",
         "texto": "El primer cambio lo obligó una falla del terreno que nadie había medido",
-        "cifra": { "palabra": "Habla de 14", "valor": "14 m", "que": "de terreno blando bajo el estribo norte" }
+        "cifra": {
+          "palabra": "Habla de 14",
+          "valor": "14 m",
+          "que": "de terreno blando bajo el estribo norte",
+          "dibujo": "terreno"
+        }
       }
     },
     {

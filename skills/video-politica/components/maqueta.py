@@ -1,8 +1,9 @@
 """maqueta.py — lo que se pone sobre la mesa: el lugar, la luz y las cosas, con cuerpo y sombra.
 
-Todo análisis pasa en una mesa bajo una lámpara: los papeles se ven desde arriba (`Taller.cenital`) y lo que se cuenta o se paga,
-en maquetas de cartón vistas de frente (`Taller.frente`), con su lugar detrás. Una sola luz, arriba a la izquierda: lo que mira a
-ella aclara, lo de la derecha oscurece y la sombra cae hacia abajo a la derecha.
+Todo análisis pasa en una mesa: los papeles se ven desde arriba (`Taller.cenital`) y lo que se cuenta o se paga, en maquetas de
+cartón vistas de frente (`Taller.frente`), con su lugar detrás. El lugar es el de su diseño (`aspecto.DISENOS`): el archivo, el estudio
+con su mesa de luz, el hemiciclo, la oficina o el corcho del barrio, cada uno con su material. Una sola luz, arriba a la izquierda: lo
+que mira a ella aclara, lo de la derecha oscurece y la sombra cae hacia abajo a la derecha.
 
     t = Taller(uid, aspecto)            uno por dibujo: junta sus degradados y sus símbolos
     t.pon("comedor", x, y, lado, i)     una maqueta apoyada en (x, y); con `i`, su luz se puede apagar (`#i` es la encendida)
@@ -18,8 +19,8 @@ sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo impor
 import aspecto  # noqa: E402
 
 # Lo que se puede contar en una promesa o respaldar una cifra, uno a uno, y los lugares de quien decide, paga o recibe.
-UNIDADES = ("edificio", "comedor", "escuela", "casa", "hospital", "pilar", "arbol", "farola", "cama", "persona")
-LUGARES = ("ayuntamiento", "ministerio", "casas", "estadio", "obra", "empresa", "escuela", "hospital")
+UNIDADES = ("edificio", "comedor", "escuela", "casa", "hospital", "pilar", "arbol", "farola", "cama", "persona", "obrero")
+LUGARES = ("ayuntamiento", "ministerio", "casas", "estadio", "obra", "empresa", "escuela", "hospital", "puente", "terreno")
 
 
 def mezcla(a: str, b: str, k: float) -> str:
@@ -144,11 +145,24 @@ def _cama(c: Tonos) -> str:
     return s + poli(c.techo, (68, 138), (128, 150), (172, 126), (112, 112)) + poli(c.canto, (38, 134), (58, 137), (88, 119), (70, 116))
 
 
+def _cuerpo(c: Tonos, ropa: str, piel: str) -> str:
+    """Alguien de pie: sin cara, que aquí no se inventa ninguna."""
+    s = poli("#2d2a2b" if c.viva else c.madera2, (76, 182), (96, 182), (98, 176), (99, 122), (102, 122), (104, 176), (106, 182), (126, 182), (124, 174), (121, 108), (79, 108), (78, 174))
+    s += f'<path fill="{ropa}" d="M74 118L76 76Q78 60 100 60Q122 60 124 76L126 118Q100 126 74 118Z"/><path fill="#000" opacity="0.2" d="M110 61Q123 64 124 76L126 118Q118 121 108 122Z"/>'
+    s += recta(ropa, 13, "M78 76Q66 94 70 112M122 76Q136 92 138 104") + f'<circle cx="70" cy="118" r="7" fill="{piel}"/><circle cx="140" cy="109" r="7" fill="{piel}"/>'
+    return s + poli(piel, (93, 62), (107, 62), (107, 50), (93, 50)) + f'<circle cx="100" cy="38" r="18" fill="{piel}"/><path fill="#000" opacity="0.15" d="M106 21A18 18 0 0 1 106 55A25 25 0 0 0 106 21Z"/>'
+
+
 def _persona(c: Tonos) -> str:
-    s = f'<ellipse cx="100" cy="176" rx="44" ry="11" fill="{c.lado}"/><ellipse cx="100" cy="172" rx="44" ry="11" fill="{c.canto}"/>'
-    s += poli(c.madera2, (80, 172), (96, 172), (99, 118), (102, 118), (105, 172), (121, 172), (124, 108), (76, 108))
-    s += f'<path fill="{c.techo}" d="M70 116V80Q70 58 100 58Q130 58 130 80V116Q115 124 100 124Q85 124 70 116Z"/><path fill="#000" opacity="0.2" d="M112 60Q130 64 130 80V116Q120 121 110 123Z"/>'
-    return s + f'<circle cx="100" cy="36" r="19" fill="{c.dentro2}"/><path fill="#000" opacity="0.16" d="M106 18A19 19 0 0 1 106 54A26 26 0 0 0 106 18Z"/>'
+    return _cuerpo(c, c.techo, c.piso) + f'<path fill="{c.madera2}" d="M80 40Q78 16 100 16Q122 16 120 40Q114 28 100 28Q86 28 80 40Z"/>'
+
+
+def _obrero(c: Tonos) -> str:
+    """Con su casco, su chaleco y su pala."""
+    vivo, casco = ("#e8742c", "#f0b429") if c.viva else (c.techo, c.canto)
+    s = recta(c.madera, 5, "M146 176V62") + poli(c.metal, (136, 150), (156, 150), (155, 178), (146, 188), (137, 178)) + recta(c.madera2, 5, "M138 62h16")
+    s += _cuerpo(c, vivo, c.piso) + recta("#f6f1d2" if c.viva else c.lado, 4.5, "M75 100Q100 108 125 100M88 63L87 104M112 63L113 104")
+    return s + f'<path fill="{casco}" d="M80 34Q80 12 100 12Q120 12 120 34Z"/><path fill="{casco}" d="M74 33H128Q130 39 124 39H76Q72 38 74 33Z"/><path fill="#000" opacity="0.18" d="M106 13Q120 15 120 34H128Q130 39 124 39H108Z"/>' + recta("#fff3c4" if c.viva else c.lado, 3, "M90 18Q93 15 98 15")
 
 
 def _edificio(c: Tonos) -> str:
@@ -217,12 +231,35 @@ def _empresa(c: Tonos) -> str:
     return s + poli(c.madera2, (40, 180), (60, 180), (60, 160), (40, 160))
 
 
+def _puente(c: Tonos) -> str:
+    """Un puente que no llega: tres pilares con su tablero y, al otro lado, la orilla que espera."""
+    s = poli(c.verde2, (0, 184), (0, 126), (30, 122), (44, 184)) + poli(c.verde, (0, 126), (10, 118), (38, 116), (30, 122)) + poli(c.verde2, (170, 184), (178, 128), (200, 124), (200, 184)) + poli(c.verde, (178, 128), (184, 120), (200, 118), (200, 124))
+    s += f'<path fill="{"#5b9bb8" if c.viva else c.vidrio}" d="M40 172H174L170 188H44Z"/>' + recta("#cfe8f0" if c.viva else c.lado, 1.6, "M54 178h22M92 182h26M130 177h20")
+    for x in (48, 82, 116):
+        s += bloque(x - 7, 184, 20, 6, 8, 5, c.muro, c.lado, c.canto) + bloque(x - 3, 178, 11, 66, 7, 4, c.muro, c.lado, c.canto)
+    s += poli(c.lado, (132, 112), (142, 106), (142, 98), (132, 104)) + poli(c.muro, (0, 112), (132, 112), (132, 104), (0, 104)) + poli(c.canto, (0, 104), (132, 104), (142, 98), (6, 98)) + recta(c.madera, 2, "M133 106h12M133 110h9")
+    return s + recta("#e8ac2f" if c.viva else c.lado, 2.4, "M100 98V44M106 98V44M100 88l6-10M106 78l-6-10M100 68l6-10M106 58l-6-10M84 48H156M103 34L156 48M103 34L86 48M103 44V34") + recta(c.metal2, 1.4, "M148 48V86") + bloque(140, 94, 15, 7, 5, 3, c.madera, c.madera2, c.canto)
+
+
+def _terreno(c: Tonos) -> str:
+    """El suelo cortado: la capa blanda y el pilote que la cruza hasta la roca."""
+    s = poli(c.verde, (10, 62), (160, 62), (190, 46), (40, 46)) + poli(c.verde2, (10, 62), (160, 62), (160, 72), (10, 72)) + poli(c.madera, (10, 72), (160, 72), (160, 148), (10, 148)) + poli(c.madera2, (160, 72), (190, 56), (190, 130), (160, 148))
+    s += poli(c.metal2, (10, 148), (160, 148), (160, 184), (10, 184)) + poli(mezcla(c.metal2, "#000000", 0.4), (160, 148), (190, 130), (190, 166), (160, 184)) + poli(mezcla(c.verde2, "#000000", 0.3), (160, 62), (190, 46), (190, 56), (160, 72))
+    s += recta(c.piso, 2, "M22 88q14-6 28 0t28 0M94 84q12-5 24 0t24 0M18 112q16-6 32 0t32 0M98 118q12-5 24 0t24 0M26 136q14-5 28 0t28 0M100 140q10-4 20 0t20 0") + recta(c.metal, 2, "M20 160l18 6 14-8M96 170l20-8 16 8M56 176l16-6")
+    s += bloque(66, 162, 18, 120, 8, 5, c.muro, c.lado, c.canto) + bloque(54, 44, 42, 12, 12, 7, c.muro, c.lado, c.canto)
+    return s + recta(c.techo, 3, "M136 74V146M129 82L136 74L143 82M129 138L136 146L143 138")
+
+
 DIBUJOS = {k[1:]: v for k, v in list(globals().items()) if k.startswith("_") and k[1:] in {*UNIDADES, *LUGARES}}
 
 
 class Taller:
     def __init__(self, uid, a: dict):
         self.uid, self.a, self.c = uid, a, aspecto.COLORES[a["color"]]
+        self.lugar, self.claro = aspecto.DISENOS[a["diseno"]]["lugar"], aspecto.DISENOS[a["diseno"]]["claro"]
+        # El color de la mesa, con el material de su lugar.
+        self.tabla = {"archivo": self.c["mesa"], "estudio": mezcla(self.c["mesa"], "#f7f8f4", 0.86), "hemiciclo": mezcla(self.c["mesa"], "#0a0706", 0.5),
+                      "oficina": mezcla(self.c["mesa"], "#77828a", 0.5), "corcho": mezcla("#c9995c", self.c["mesa"], 0.1)}[self.lugar]
         self.defs = [f'<linearGradient id="po-cono" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9ad" stop-opacity="0.75"/>'
                      f'<stop offset="1" stop-color="#ffd98a" stop-opacity="0.04"/></linearGradient>',
                      '<radialGradient id="po-cae"><stop offset="0" stop-color="#000" stop-opacity="0.6"/><stop offset="0.6" stop-color="#000" stop-opacity="0.32"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>']
@@ -257,9 +294,9 @@ class Taller:
                          f'<stop offset="0.5" stop-color="{color}" stop-opacity="{fuerza * 0.36:.2f}"/><stop offset="1" stop-color="{color}" stop-opacity="0"/></radialGradient>')
         return f"url(#{i})"
 
-    def _madera(self, ancho: float, y0: float, alto: float, tablas: int, desde: int) -> str:
+    def _madera(self, ancho: float, y0: float, alto: float, tablas: int, desde: int, color: str = "") -> str:
         """La mesa: sus tablas y sus vetas, más juntas hacia el fondo si se mira de frente."""
-        r, c = random.Random(f"mesa-{ancho}-{tablas}-{desde}"), self.c["mesa"]
+        r, c = random.Random(f"mesa-{ancho}-{tablas}-{desde}"), color or self.c["mesa"]
         claro, oscuro = mezcla(c, "#ffffff", 0.13), mezcla(c, "#000000", 0.42)
         s, vetas = "", {claro: "", oscuro: ""}
         for n in range(tablas):
@@ -271,13 +308,114 @@ class Taller:
             s += recta(mezcla(c, "#000000", 0.62), 3, f"M0 {b:.0f}H{ancho:.0f}") + recta(claro, 1.4, f"M0 {b + 3:.0f}H{ancho:.0f}")
         return s + "".join(f'<path fill="none" stroke="{k}" stroke-width="2" opacity="0.42" d="{d}"/>' for k, d in vetas.items())
 
+    def _mesa(self, ancho: float, y0: float, alto: float, frente: bool) -> str:
+        """La superficie, del material de su lugar."""
+        c, r = self.tabla, random.Random(f"{self.lugar}-{ancho}-{frente}")
+        base = f'<rect y="{y0:.0f}" width="{ancho}" height="{alto:.0f}" fill="{c}"/>'
+        if self.lugar == "archivo":
+            return self._madera(ancho, y0, alto, 7 if alto > ancho or (frente and ancho < alto * 1.4) else 5 if frente else 4, int(frente))
+        if self.lugar in ("estudio", "oficina"):
+            # Una mesa de luz, con la cuadrícula del plano; o un tapete de corte, sobre acero.
+            fino, grueso = (mezcla(c, self.c["mesa"], 0.2), mezcla(c, self.c["mesa"], 0.42)) if self.claro else (mezcla(c, "#dfe8ea", 0.13), mezcla(c, "#dfe8ea", 0.3))
+            d = {fino: "", grueso: ""}
+            if frente:
+                ys = [y0 + alto * (k / 12) ** 1.7 for k in range(1, 13)]
+                for k, y in enumerate(ys):
+                    d[grueso if k % 3 == 2 else fino] += f"M0 {y:.0f}H{ancho}"
+                for k in range(-24, 25):
+                    d[grueso if k % 4 == 0 else fino] += f"M{ancho / 2 + k * ancho / 18:.0f} {y0:.0f}L{ancho / 2 + k * ancho / 7:.0f} {y0 + alto:.0f}"
+            else:
+                for k in range(1, int(ancho // 40) + 1):
+                    d[grueso if k % 5 == 0 else fino] += f"M{k * 40} {y0:.0f}v{alto:.0f}"
+                for k in range(1, int(alto // 40) + 1):
+                    d[grueso if k % 5 == 0 else fino] += f"M0 {y0 + k * 40:.0f}H{ancho}"
+            s = base + "".join(f'<path fill="none" stroke="{k}" stroke-width="{1.4 if k == fino else 2.4}" d="{x}"/>' for k, x in d.items())
+            if self.claro and not frente:
+                # El plano que hay debajo del cristal.
+                s += f'<g fill="none" stroke="{grueso}" stroke-width="4"><circle cx="{ancho * 0.8:.0f}" cy="{alto * 0.72:.0f}" r="{min(ancho, alto) * 0.24:.0f}"/><circle cx="{ancho * 0.8:.0f}" cy="{alto * 0.72:.0f}" r="{min(ancho, alto) * 0.13:.0f}"/><path d="M0 {alto * 0.9:.0f}L{ancho * 0.5:.0f} {alto * 0.52:.0f}H{ancho}"/></g>'
+            if self.claro:
+                s += "".join(poli("#ffffff", (x, y0), (x + w, y0), (x + w - alto * 0.5, y0 + alto), (x - alto * 0.5, y0 + alto), mas=' opacity="0.2"') for x, w in ((ancho * 0.5, ancho * 0.14), (ancho * 0.72, ancho * 0.05)))
+            return s
+        if self.lugar == "corcho":
+            if frente:
+                return self._madera(ancho, y0, alto, 5, 1, mezcla("#d8b483", self.c["mesa"], 0.08))
+            motas = {mezcla(c, "#5e3a16", 0.42): "", mezcla(c, "#5e3a16", 0.2): "", mezcla(c, "#fff0cf", 0.36): ""}
+            for k in motas:
+                motas[k] = "".join(f"M{r.uniform(0, ancho):.0f} {r.uniform(y0, y0 + alto):.0f}l{r.uniform(5, 15):.0f} {r.uniform(-7, 7):.0f}l{r.uniform(-9, 5):.0f} {r.uniform(4, 12):.0f}Z" for _ in range(460))
+            return base + "".join(f'<path fill="{k}" d="{d}"/>' for k, d in motas.items())
+        # El hemiciclo: un estrado de madera casi negra con su cartera de piel.
+        s = self._madera(ancho, y0, alto, 4, int(frente), c)
+        cuero, x, y = mezcla(self.c["pared"], "#000000", 0.2), ancho * 0.045, y0 + alto * (0.1 if frente else 0.035)
+        s += f'<rect x="{x:.0f}" y="{y:.0f}" width="{ancho - 2 * x:.0f}" height="{alto * (0.96 if frente else 0.93):.0f}" rx="18" fill="{cuero}"/>'
+        return s + f'<rect x="{x + 18:.0f}" y="{y + 18:.0f}" width="{ancho - 2 * x - 36:.0f}" height="{alto * (0.96 if frente else 0.93) - 36:.0f}" rx="10" fill="none" stroke="#c39a4c" stroke-width="4" opacity="0.6"/>'
+
+    # La lámpara de cada lugar: dónde da, hasta dónde llega, cuánta y cuánto se apagan los bordes.
+    LUCES = {"archivo": (0.4, 0.34, 0.62, 0.5, 0.72), "estudio": (0.34, 0.24, 0.7, 0.34, 0.2), "hemiciclo": (0.5, 0.36, 0.5, 0.5, 0.92), "oficina": (0.5, 0.1, 0.8, 0.34, 0.6), "corcho": (0.2, 0.12, 0.85, 0.5, 0.3)}
+
     def cenital(self, ancho: float, alto: float) -> str:
-        """La mesa desde arriba, con la mancha de luz de la lámpara y los bordes a media luz."""
-        s = self._madera(ancho, 0, alto, 7 if alto > ancho else 4, 0)
-        s += f'<rect width="{ancho}" height="{alto}" fill="{self._luz(ancho * 0.4, alto * 0.34, max(ancho, alto) * 0.62, 0.5, self.c["luz"])}"/>'
+        """La mesa desde arriba, con la mancha de luz de su lámpara y los bordes a media luz."""
+        lx, ly, lr, fuerza, borde = self.LUCES[self.lugar]
+        s = self._mesa(ancho, 0, alto, False) + f'<rect width="{ancho}" height="{alto}" fill="{self._luz(ancho * lx, alto * ly, max(ancho, alto) * lr, fuerza, self._color_de_luz())}"/>'
         i = self.uid("vela")
-        self.defs.append(f'<radialGradient id="{i}" cx="0.42" cy="0.38" r="0.78"><stop offset="0.45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.72"/></radialGradient>')
+        self.defs.append(f'<radialGradient id="{i}" cx="{lx + 0.02}" cy="{ly + 0.04}" r="0.78"><stop offset="{0.28 if self.lugar == "hemiciclo" else 0.45}" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="{borde}"/></radialGradient>')
         return s + f'<rect width="{ancho}" height="{alto}" fill="url(#{i})"/>'
+
+    def _color_de_luz(self) -> str:
+        return {"oficina": "#dff0ff", "estudio": "#ffffff"}.get(self.lugar, self.c["luz"])
+
+    def _ventanal(self, ancho: float, alto: float) -> str:
+        """El estudio: la ciudad, de día, detrás de sus ventanas."""
+        r, i, c = random.Random(f"ciudad-{ancho}"), self.uid("cielo"), self.c["mesa"]
+        self.defs.append(f'<linearGradient id="{i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{mezcla(c, "#dcecf6", 0.8)}"/><stop offset="1" stop-color="#fbf3e2"/></linearGradient>')
+        s = f'<rect width="{ancho}" height="{alto}" fill="url(#{i})"/>'
+        for k, (tono, sube) in enumerate(((0.62, 0.62), (0.46, 0.4))):
+            x, d = -30.0, ""
+            while x < ancho:
+                w, h = r.uniform(50, 130), alto * sube * r.uniform(0.45, 1.0)
+                d += f"M{x:.0f} {alto:.0f}V{alto - h:.0f}h{w:.0f}V{alto:.0f}Z"
+                x += w + r.uniform(0, 26)
+            s += f'<path fill="{mezcla(c, "#eef3f4", tono)}" d="{d}"/>'
+        paso, marco = ancho / (3 if ancho < alto * 3 else 6), mezcla(c, "#ffffff", 0.24)
+        return s + "".join(f'<rect x="{k * paso - 11:.0f}" width="22" height="{alto}" fill="{marco}"/><rect x="{k * paso + 11:.0f}" width="8" height="{alto}" fill="#000" opacity="0.12"/>' for k in range(1, round(ancho / paso))) + f'<rect y="{alto * 0.3:.0f}" width="{ancho}" height="14" fill="{marco}"/>'
+
+    def _escanos(self, ancho: float, alto: float) -> str:
+        """El hemiciclo: sus escaños en arco, casi a oscuras, y el foco del estrado."""
+        c, s = self.c["pared"], f'<rect width="{ancho}" height="{alto}" fill="{mezcla(self.c["pared"], "#000000", 0.62)}"/>'
+        for f in range(6):
+            y, w, n = alto * (0.16 + 0.17 * f), 46 + 15 * f, int(ancho / (62 + 19 * f)) + 2
+            paso, d, e = (62 + 19 * f), "", ""
+            for k in range(n):
+                x = ancho / 2 + (k - (n - 1) / 2) * paso
+                b = y + ((x - ancho / 2) / ancho) ** 2 * -alto * 0.34
+                d += f"M{x - w / 2:.0f} {b + w * 0.9:.0f}v{-w * 0.62:.0f}q0 {-w * 0.26:.0f} {w * 0.26:.0f} {-w * 0.26:.0f}h{w * 0.48:.0f}q{w * 0.26:.0f} 0 {w * 0.26:.0f} {w * 0.26:.0f}v{w * 0.62:.0f}Z"
+                e += f"M{x - w * 0.3:.0f} {b + 5:.0f}h{w * 0.6:.0f}"
+            s += f'<path fill="{mezcla(mezcla(c, self.c["mesa"], 0.7), "#000000", 0.5 - 0.06 * f)}" d="{d}"/>' + recta(mezcla(self.c["mesa"], "#ffd9a0", 0.3), 3, e)
+        i = self.uid("foco")
+        self.defs.append(f'<linearGradient id="{i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{self.c["luz"]}" stop-opacity="0.42"/><stop offset="1" stop-color="{self.c["luz"]}" stop-opacity="0.04"/></linearGradient>')
+        return s + poli(f"url(#{i})", (ancho * 0.44, 0), (ancho * 0.56, 0), (ancho * 0.92, alto), (ancho * 0.08, alto))
+
+    def _archivadores(self, ancho: float, alto: float) -> str:
+        """La oficina: archivadores de acero, cada cajón con su tirador y su etiqueta."""
+        c = mezcla(self.c["pared"], "#7d8a92", 0.42)
+        s, w, h = f'<rect width="{ancho}" height="{alto}" fill="{mezcla(c, "#000000", 0.5)}"/>', 216, 150
+        for k in range(int(ancho / w) + 2):
+            x, tono = k * w - 60, mezcla(c, "#000000" if k % 3 == 1 else "#ffffff", 0.1)
+            for j in range(int(alto / h) + 2):
+                y = alto - (j + 1) * h
+                s += (f'<rect x="{x + 4}" y="{y + 4:.0f}" width="{w - 8}" height="{h - 8}" rx="4" fill="{tono}"/><path d="M{x + 6} {y + 6:.0f}h{w - 12}" stroke="{mezcla(tono, "#ffffff", 0.3)}" stroke-width="3"/>'
+                      f'<rect x="{x + 62}" y="{y + 30:.0f}" width="92" height="34" fill="{mezcla(tono, "#f3efe2", 0.62)}"/><rect x="{x + 58}" y="{y + 90:.0f}" width="100" height="15" rx="7" fill="{mezcla(tono, "#000000", 0.45)}"/><rect x="{x + 58}" y="{y + 87:.0f}" width="100" height="11" rx="5" fill="{mezcla(tono, "#ffffff", 0.36)}"/>')
+        return s
+
+    def _tablon(self, ancho: float, alto: float) -> str:
+        """El barrio: el corcho con sus avisos, y la ventana que le da."""
+        r, c = random.Random(f"tablon-{ancho}"), mezcla("#c9995c", self.c["mesa"], 0.1)
+        s = f'<rect width="{ancho}" height="{alto}" fill="{c}"/>' + "".join(f'<path fill="{k}" d="{"".join(f"M{r.uniform(0, ancho):.0f} {r.uniform(0, alto):.0f}l9 -4l-3 9Z" for _ in range(260))}"/>' for k in (mezcla(c, "#5e3a16", 0.35), mezcla(c, "#fff0cf", 0.35)))
+        for k in range(int(ancho / 210) + 1):
+            x, y, w, h, g = k * 214 + r.uniform(-40, 30), r.uniform(-30, alto * 0.42), r.uniform(120, 176), r.uniform(130, 210), r.uniform(-7, 7)
+            t = r.choice(("#fdf8ea", "#f8e39a", mezcla(self.c["acento"], "#ffffff", 0.66), "#dfeaf0"))
+            s += (f'<g transform="translate({x:.0f} {y:.0f}) rotate({g:.1f})"><path fill="#000" opacity="0.22" d="M8 12h{w:.0f}v{h:.0f}h{-w:.0f}Z"/><path fill="{t}" d="M0 0h{w:.0f}v{h:.0f}h{-w:.0f}Z"/>'
+                  + recta(mezcla(t, "#4a3a2a", 0.3), 6, "".join(f"M18 {40 + 24 * j}h{(w - 36) * r.uniform(0.6, 1):.0f}" for j in range(int((h - 50) / 24)))) + f'<circle cx="{w / 2:.0f}" cy="12" r="9" fill="{self.c["reves-acento"] if k % 2 else "#d1483a"}"/></g>')
+        return s + poli("#fff6dc", (ancho * 0.3, 0), (ancho * 0.52, 0), (ancho * 0.36, alto), (ancho * 0.1, alto), mas=' opacity="0.26"')
 
     def _estantes(self, ancho: float, alto: float) -> str:
         """El archivo: cajas y tomos en sus estantes, a media luz."""
@@ -306,14 +444,20 @@ class Taller:
 
     def frente(self, ancho: float, alto: float, canto: float, dentro: str) -> str:
         """La mesa de frente: el lugar detrás, el canto de la mesa en `canto` y, encima, lo que se pone en ella."""
-        s = self._estantes(ancho, canto)
+        s = {"archivo": self._estantes, "estudio": self._ventanal, "hemiciclo": self._escanos, "oficina": self._archivadores, "corcho": self._tablon}[self.lugar](ancho, canto)
         i, v = self.uid("aire"), self.uid("vela")
-        self.defs.append(f'<linearGradient id="{i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#07080b" stop-opacity="0.86"/><stop offset="0.7" stop-color="#07080b" stop-opacity="0.5"/>'
-                         f'<stop offset="1" stop-color="#07080b" stop-opacity="0.66"/></linearGradient>')
-        self.defs.append(f'<linearGradient id="{v}" x1="0" y1="0" x2="0" y2="1"><stop offset="0.6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.34"/></linearGradient>')
-        s += f'<rect width="{ancho}" height="{canto}" fill="url(#{i})"/>' + self._madera(ancho, canto, alto - canto, 7 if alto > ancho else 5, 1)
-        s += f'<rect y="{canto - 3:.0f}" width="{ancho}" height="7" fill="{mezcla(self.c["mesa"], self.c["luz"], 0.5)}"/>'
-        s += f'<rect width="{ancho}" height="{alto}" fill="{self._luz(ancho * 0.34, canto + (alto - canto) * 0.24, max(ancho, alto) * 0.6, 0.42, self.c["luz"])}"/>'
+        # El fondo se queda atrás: a media luz de noche, y con algo de niebla de día.
+        niebla, cuanta = ("#fdfbf4", (0.34, 0.2, 0.42)) if self.claro else ("#07080b", (0.62, 0.3, 0.6))
+        self.defs.append(f'<linearGradient id="{i}" x1="0" y1="0" x2="0" y2="1">' + "".join(f'<stop offset="{o}" stop-color="{niebla}" stop-opacity="{k}"/>' for o, k in zip((0, 0.7, 1), cuanta)) + "</linearGradient>")
+        self.defs.append(f'<linearGradient id="{v}" x1="0" y1="0" x2="0" y2="1"><stop offset="0.6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="{0.16 if self.claro else 0.34}"/></linearGradient>')
+        s += f'<rect width="{ancho}" height="{canto}" fill="url(#{i})"/>' + self._mesa(ancho, canto, alto - canto, True)
+        s += f'<rect y="{canto - 3:.0f}" width="{ancho}" height="7" fill="{mezcla(self.tabla, self.c["luz"], 0.5)}"/><rect y="{canto + 4:.0f}" width="{ancho}" height="16" fill="#000" opacity="0.16"/>'
+        lx, _, lr, fuerza, borde = self.LUCES[self.lugar]
+        s += f'<rect width="{ancho}" height="{alto}" fill="{self._luz(ancho * lx, canto + (alto - canto) * 0.24, max(ancho, alto) * lr, fuerza * 0.85, self._color_de_luz())}"/>'
+        if self.lugar == "hemiciclo":
+            w = self.uid("vela")
+            self.defs.append(f'<radialGradient id="{w}" cx="0.5" cy="0.5" r="0.74"><stop offset="0.4" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.8"/></radialGradient>')
+            s += f'<rect width="{ancho}" height="{alto}" fill="url(#{w})"/>'
         return s + dentro + f'<rect width="{ancho}" height="{alto}" fill="url(#{v})" pointer-events="none"/>'
 
     def filas(self, n: int, ancho: float, y0: float, y1: float, junta: float = 1.0, fino: float = 1.0) -> list[tuple[float, float, float]]:

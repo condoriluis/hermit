@@ -15,6 +15,10 @@ description: Hace un análisis político y económico con sus pruebas a la vista
 «Sin filtro» es que se ve la prueba, no que se grita. Cada escena lleva en pantalla su número de prueba y de dónde sale: quien
 no esté de acuerdo puede ir a mirarla.
 
+Todo pasa sobre una mesa, con una sola luz: los papeles caen, se firman y se sellan; lo que se cuenta está en maqueta, y la
+cámara va a lo que se dice. Nada espera vacío: cada cosa llega cuando la nombra la voz. Eso lo dibuja el código; tú eliges qué
+se pone en la mesa.
+
 ## Lo que no se negocia
 
 - **Todo tiene su fuente.** Cada cifra, fecha, nombre y cita está en `fuentes/investigacion.md`; `--revisa` no deja seguir si
@@ -61,7 +65,7 @@ además, `"monetizar": true`: `hacer.py` para si la voz o el video miden otra co
 En la larga son las mismas seis partes, de 1.300 a 1.950 palabras: el primer capítulo abre la decisión, y «La otra versión»
 lleva su propio desarrollo, no una frase.
 
-**Subtítulos de impacto**: Archivo Black, de una a tres palabras en vertical y una línea en horizontal. Las cifras y las
+**Subtítulos de impacto**: en una letra del mismo diseño, de una a tres palabras en vertical y una línea en horizontal. Las cifras y las
 fechas van en el color vivo del análisis. Las palabras de conflicto, no: eso ya es opinar.
 
 ## Pasos
@@ -137,17 +141,17 @@ partes marcadas con ● también pueden llevar la suya, y entran al decirse. `he
 | Tratamiento | Cómo se escribe | Para qué |
 |---|---|---|
 | `documento` | `{"emisor", "titulo", "pagina", "fecha", "texto", "marca", "claro"}` | El papel oficial. `texto` va tal cual en una `Cita` de su hecho, `marca` es la frase que se subraya y `claro`, lo mismo en la lengua de la calle. Con la imagen del original, `foto` y `zona` `[x, y, ancho, alto]` de la frase, de 0 a 1 |
-| `cifra` | `{"valor", "que", "unidad", "serie": [["2023", 1900], ["2025", 2300]], "de", "precios"}` | Lo que subió o bajó, desde cero. Hasta 6 puntos son barras; con más, una línea |
-| `antes_despues` | `{"antes": {"rotulo", "valor" o "foto"}, "despues": {…} ●, "cambio", "de", "precios"}` | La misma medida o el mismo lugar, dos veces |
-| `decisiones` | `{"titulo", "pasos": [{"fecha", "que", "quien"} ●], "precios"}`, de 3 a 5 | Quién firmó qué, en orden |
-| `quien` | `{"decide": {"quien", "que", "maqueta"} ●, "paga": {…} ●, "recibe": {…} ●}` | Quién decide, quién paga y, si lo hay, quién recibe, cada uno con su maqueta, y las monedas que van de uno a otro. `maqueta`: `ayuntamiento`, `ministerio`, `casas`, `estadio`, `obra`, `empresa`, `escuela` u `hospital` |
-| `promesa` | `{"promesa", "resultado", "meta", "logrado", "unidad", "dibujo"} ●` | Lo prometido, uno a uno sobre la mesa y con su luz puesta; en su `palabra` se apagan los que no se hicieron. `dibujo`, lo que se cuenta: `comedor`, `escuela`, `casa`, `hospital`, `pilar`, `arbol`, `farola`, `cama`, `persona` o `edificio` |
-| `declaracion` | `{"texto", "quien", "cargo", "donde", "fecha", "contexto", "foto"}` | Lo que alguien dijo, tal cual, con lo que hace falta saber para entenderlo |
-| `mapa` | `{"titulo", "lugares": [{"nombre", "dato", "lon", "lat"} ●]}`, hasta 4 | Solo si el lugar importa |
+| `cifra` | `{"valor", "que", "unidad", "serie": [["2023", 1900], ["2025", 2300]], "meta": {"valor", "que"} ●, "dibujo", "de", "precios"}` | Lo que subió o bajó, en columnas de pie en la mesa y desde cero: el dinero, en monedas. `meta`, lo que decía el plan: su marca llega al decirlo, con lo que falta en hueco. `dibujo`, de qué se habla (los de `promesa`); con `pilar`, las columnas son pilares |
+| `antes_despues` | `{"antes": {"rotulo", "valor" o "foto"}, "despues": {…} ●, "cambio", "maqueta", "de", "precios"}` | La misma medida (un `valor` con su número) en dos columnas, o el mismo lugar en dos fotos. `maqueta`, lo que costó eso, al lado (las de `quien`) |
+| `decisiones` | `{"titulo", "pasos": [{"fecha", "que", "quien"} ●], "plano", "precios"}`, de 3 a 5 | Quién firmó qué, en orden: cada decisión es un papel que cae, se firma y se sella. Con `plano`, `puente` o `edificio`, la obra crece con cada una y se queda sin acabar: solo si no se acabó |
+| `quien` | `{"decide": {"quien", "que", "maqueta"} ●, "paga": {…} ●, "recibe": {…} ●}` | Quién decide, quién paga y, si lo hay, quién recibe, cada uno con su maqueta, y las monedas que van de uno a otro. `maqueta`: `ayuntamiento`, `ministerio`, `casas`, `estadio`, `obra`, `empresa`, `escuela`, `hospital`, `puente` o `terreno` |
+| `promesa` | `{"promesa", "resultado", "meta", "logrado", "unidad", "dibujo"} ●` | Lo prometido, uno a uno sobre la mesa y con su luz puesta; en su `palabra` se apagan los que no se hicieron. `dibujo`, lo que se cuenta: `comedor`, `escuela`, `casa`, `hospital`, `pilar`, `arbol`, `farola`, `cama`, `persona`, `obrero` o `edificio` |
+| `declaracion` | `{"texto", "quien", "cargo", "donde", "fecha", "contexto", "foto"}` | Lo que alguien dijo, tal cual, con lo que hace falta saber para entenderlo. Si `donde` es una radio, una entrevista o un pleno, suena en la mesa una grabadora; si es por escrito, su papel y una lupa. Sin `foto` no hay cara |
+| `mapa` | `{"titulo", "lugares": [{"nombre", "dato", "lon", "lat"} ●], "cruza": {"en", "valor", "que"} ●}`, hasta 4 | Solo si el lugar importa. Un hecho de la escena dice el nombre y sus coordenadas, copiadas de una fuente («Cádiz está en 36,53 N, 6,29 O»): si no, `--revisa` no pasa. Un lugar que no existe va con `"inventado": true`, `x` e `y` de 0 a 1 en vez de coordenadas e `isla` si lo es, y en pantalla dice «Mapa inventado». `cruza`, lo que se tarda de uno a otro, con su reloj: `en` es `ferri` o `camino` |
 | `foto` | `{"archivo", "fecha", "lugar", "titular", "foco"}` | El archivo. Si no es la del hecho, `"ilustra": true` en vez de `fecha` y `lugar`; hecha con IA, `"ilustra": "ia"` |
-| `version` | `{"quien", "fecha", "texto" o "sin_respuesta", "cifra": {"valor", "que", "dibujo"} ●, "intentos": [{"fecha", "como"} ●], "datos": {"texto"} ●}` | La otra versión, en su carta: llega a la misma mesa que las pruebas y se abre cuando la voz la lee. `cifra` es la que la respalda, contada uno a uno si lleva `dibujo` y no pasa de 200; `intentos`, con `sin_respuesta`, cuándo y cómo se le preguntó; y `datos`, lo que dicen los datos de esa respuesta |
-| `cierre` | `{"hechos": [{"texto", "hecho"} ●], "pregunta": {"texto"} ●}`, 2 o 3 | La última escena, siempre |
-| `capitulo` | `{"titulo"}` | Solo en la larga. El primero abre la decisión |
+| `version` | `{"quien", "fecha", "texto" o "sin_respuesta", "cifra": {"valor", "que", "dibujo"} ●, "intentos": [{"fecha", "como"} ●], "datos": {"texto"} ●}` | La otra versión, en su carta: llega a la misma mesa que las pruebas y se abre cuando la voz la lee. `cifra` es la que la respalda, contada uno a uno si lleva `dibujo` y no pasa de 200, o en grande si es una `maqueta` de `quien`; `intentos`, con `sin_respuesta`, cuándo y cómo se le preguntó; y `datos`, lo que dicen los datos de esa respuesta |
+| `cierre` | `{"hechos": [{"texto", "hecho"} ●], "pregunta": {"texto"} ●}`, 2 o 3 | La última escena, siempre: cada prueba vuelve a la mesa, en pequeño y con su número, y encima la pregunta |
+| `capitulo` | `{"titulo", "dibujo"}` | Solo en la larga. El primero abre la decisión. `dibujo`, de qué va, en grande: uno de `promesa` o una `maqueta`; si no, lo primero que se ve después |
 
 `de` acaba la frase «Porcentaje…»: «del presupuesto de 2025». `precios` es `"corrientes"` (sin descontar la inflación), el año al
 que se pasaron (`2025`), o `false` si no es dinero.
@@ -159,9 +163,10 @@ lo que se dice en ese segundo, y alarga o acorta cada escena según lo que cuent
 **El aspecto se elige por el tema**, no por costumbre. `--revisa` avisa si repites el de uno de los últimos análisis, su orden o
 su arranque, y dice cuáles están libres. Si el usuario pidió ese, o es una `Serie:` que lo conserva, `"aspecto_fijo": true`.
 
-- `diseno`: `gaceta` (diario serio: leyes, historia, justicia), `presupuesto` (bloques: dinero y contratos), `pleno`
-  (condensada, en diagonal: votaciones y promesas), `auditoria` (hoja de cálculo: cuentas e informes), `barrio` (redonda:
-  escuelas, salud, vivienda, transporte).
+- `diseno`: cada uno con su lugar, su luz y su manera de mover las cosas. `gaceta` (el archivo del diario oficial, con su lámpara:
+  leyes, historia, justicia), `presupuesto` (el estudio de planos, de día: dinero y contratos), `pleno` (el hemiciclo a oscuras,
+  con un foco: votaciones y promesas), `auditoria` (la oficina de los archivadores, con luz fría: cuentas e informes), `barrio`
+  (el tablón de corcho, con sol: escuelas, salud, vivienda, transporte).
 - `color`: `pizarra`, `ladrillo`, `tiza` (oscuros), `imprenta`, `salvia`, `cielo` (claros).
 
 **La portada** lleva `portada_titulo`, de 2 a 5 palabras, en la letra y los colores del análisis. Dice lo que está en juego, y ni
@@ -194,5 +199,7 @@ piden.
 ## Lo que hay dentro
 
 `scripts/`: `nuevo.py`, `hacer.py` (que llama a `analizar.py`), `final.py` y `revisar.py` (lo que `--revisa` comprueba).
-`components/`: `analisis.py` (los tratamientos, en los dos formatos), `aspecto.py` (diseños y colores), `mapa.py`, y
-`director.py`, el de los videos de antes. `assets/analisis.css` y `assets/disenos/`, cómo se ve cada diseño.
+`components/`: `analisis.py` (los tratamientos, en los dos formatos), `aspecto.py` (diseños y colores), `maqueta.py` (los cinco
+lugares y lo que se cuenta sobre la mesa), `objetos.py` (papeles, sellos, monedas, grabadora), `mapa.py`, y `director.py`, el de
+los videos de antes. `assets/analisis.css` y `assets/disenos/`, los papeles de cada diseño. `sfx/`, el papel, el sello, la
+moneda, la madera y la luz, hechos aquí por código: no son de nadie.
