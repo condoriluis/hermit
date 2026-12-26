@@ -55,10 +55,11 @@ abre con `"situacion": true` y complica la primera, no la repite. `hacer.py` par
    <carpeta>/revision/c.png`. No necesita voz: estima los tiempos.
 7. **La voz**, en `fuentes/voz/`, según la línea `Voz:` ([`VOZ.md`](../video-base/VOZ.md)). **La música:** con la línea
    `Música:`, en `public/musica.mp3`. Sin ella, `hacer.py` compone una que dura lo que el video y cambia con sus escenas. Los
-   efectos son los de `sfx/`, y caen en los golpes.
+   efectos son los de `assets/efectos/`, y caen en los golpes.
 8. **El video:** `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta>`, de fondo. Con `Imágenes: con ChatGPT…`,
    `Imágenes: genéralas con Gemini…` o `Imágenes: genéralas en Google Flow con <modelo>…`, suma `--imagenes chatgpt`,
-   `--imagenes gemini` o `--imagenes "<modelo>"` para la portada.
+   `--imagenes gemini` o `--imagenes "<modelo>"` para la portada. Sin ella, la portada se compone
+   con las piezas del video: el lugar del gancho, los dos y `portada_titulo` en su papel.
 9. **Mira `revision/hoja.png` y la portada.** Que se entienda sin sonido, que nada tape una cara y que no haya dos planos seguidos
    iguales. Lo que no te guste se cambia en `escenas.json` y se corre otra vez.
 10. **La entrega:** el video, el guion y lo que `FUENTES.md` marque por revisar. El audio no lo oyes: dilo.

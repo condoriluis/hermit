@@ -203,6 +203,22 @@ test('collage: avisa si el último de la carpeta lleva la misma estructura o el 
   }
 })
 
+test('collage: sin NumPy o sin Pillow dice cuál falta y cómo se instala', { skip: hayPython }, () => {
+  const hacer = join(SKILL, 'scripts', 'hacer.py')
+  for (const [modulo, nombre] of [
+    ['numpy', 'NumPy'],
+    ['PIL', 'Pillow']
+  ]) {
+    const sin = `import sys, runpy
+sys.modules[sys.argv[1]] = None
+runpy.run_path(sys.argv[2], run_name="__main__")`
+    const r = spawnSync(rutaPython(), ['-I', '-B', '-X', 'utf8', '-c', sin, modulo, hacer], { encoding: 'utf8' })
+    assert.notEqual(r.status, 0)
+    assert.match(r.stderr, new RegExp(`Falta ${nombre}: .*pip install numpy pillow`))
+    assert.doesNotMatch(r.stderr, /Traceback/)
+  }
+})
+
 /* ---------- El director ---------- */
 
 // Arma sin imprimir: de cada pieza se calcula lo que mide, que es lo que la composición necesita.
@@ -241,9 +257,9 @@ for formato, datos, guion in casos:
 print(json.dumps(fuera))
 `
 type Armado = { doc: Edicion; cues: [number, string, number][]; cortes: number[]; total: number }
-function armar(dir: string, casos: [Formato, Datos, string][]) {
+function armar(dir: string, casos: [Formato, Datos, string][], codigo = ARMAR) {
   const rutas = [join(SKILL, 'scripts'), join(SKILL, 'components'), join(RAIZ, 'skills', 'video-base', 'scripts')]
-  const args = ['-I', '-B', '-X', 'utf8', '-c', ARMAR, dir, JSON.stringify(casos), JSON.stringify(rutas)]
+  const args = ['-I', '-B', '-X', 'utf8', '-c', codigo, dir, JSON.stringify(casos), JSON.stringify(rutas)]
   const salida = execFileSync(rutaPython(), args, { encoding: 'utf8', maxBuffer: 1 << 28 })
   return JSON.parse(salida.trim().split(/\r?\n/).at(-1) ?? 'null') as Armado[]
 }
@@ -340,7 +356,7 @@ for (const formato of ['vertical', 'horizontal'] as const)
         assert.ok(Math.max(...duran) <= 4, `${de}: un plano de ${Math.max(...duran).toFixed(1)} s`)
         assert.ok(new Set(duran.map((s) => s.toFixed(1))).size > 5, `${de}: todos los planos duran igual`)
         for (const [t, nombre, g] of cues) {
-          assert.ok(existsSync(join(SKILL, 'sfx', `${nombre}.wav`)), nombre)
+          assert.ok(existsSync(join(SKILL, 'assets', 'efectos', `${nombre}.wav`)), nombre)
           assert.ok(t >= 0 && t < total && g > 0 && g <= 1, `${nombre} en ${t}`)
         }
       }
@@ -355,6 +371,40 @@ for (const formato of ['vertical', 'horizontal'] as const)
       p.borrar()
     }
   })
+
+test('collage: la portada se compone con el título del video y los dos, y la que puso el usuario no se toca', {
+  skip: hayPython
+}, () => {
+  // `cuadro.cjs` no corre: se mira la composición que se le pasa.
+  const PORTADA = `${ARMAR.slice(0, ARMAR.indexOf('fuera = []'))}
+import hacer, types
+hacer.subprocess = types.SimpleNamespace(run=lambda *a, **k: None, DEVNULL=None)
+fuera = []
+for formato, datos, guion in casos:
+    ed = dir / "src" / "edicion.json"
+    hacer.dibujar_portada(dir, datos, formato, datos["escenas"][0])
+    fuera.append({"doc": json.loads(ed.read_text(encoding="utf-8")) if ed.exists() else None})
+print(json.dumps(fuera))
+`
+  for (const formato of ['vertical', 'horizontal'] as const) {
+    const p = proyecto('cucaracha')
+    try {
+      const datos = JSON.parse(readFileSync(join(p.dir, 'escenas.json'), 'utf8')) as Datos
+      const [{ doc }] = armar(p.dir, [[formato, datos, '']], PORTADA)
+      const textos = doc.clips.flatMap((c) => piezasDeTexto(c.html)).join(' ')
+      assert.equal(textos.replace(/\s+/g, ' '), 'YO CONTRA UNA CUCARACHA')
+      // Una del usuario: sin ficha, o con la ficha que deja el Editor al cambiarla.
+      for (const ficha of [null, { version: 1, propuesto: 'X', titulo: 'El mío' }]) {
+        rmSync(join(p.dir, 'src', 'edicion.json'), { force: true })
+        writeFileSync(join(p.dir, 'portada.png'), 'la suya')
+        if (ficha) writeFileSync(join(p.dir, 'portada.json'), JSON.stringify(ficha))
+        assert.equal(armar(p.dir, [[formato, datos, '']], PORTADA)[0].doc, null)
+      }
+    } finally {
+      p.borrar()
+    }
+  }
+})
 
 test('collage: lo que el Editor cambia de un letrero o de un subtítulo se dibuja, y lo demás no se toca', {
   skip: hayPython

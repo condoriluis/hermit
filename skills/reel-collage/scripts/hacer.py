@@ -16,6 +16,7 @@ Lo que el agente deja en el proyecto (SKILL.md dice cómo se escribe cada cosa):
 la impresión de las piezas, la música y los efectos, la edición, el render, la portada y la hoja de cuadros.
 """
 
+import json
 import os
 import re
 import shutil
@@ -29,6 +30,12 @@ BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
+try:
+    import numpy  # noqa: E402, F401
+    import PIL  # noqa: E402, F401
+except ImportError as e:
+    sys.exit(f"Falta {'NumPy' if 'numpy' in str(e) else 'Pillow'}: con él se imprime y se recorta el papel, y se compone la música. Se instala en Opciones "
+             "→ Requisitos de Hermit, o con: python -m pip install numpy pillow")
 import aspecto  # noqa: E402
 import cambiados  # noqa: E402
 import candado  # noqa: E402
@@ -37,6 +44,7 @@ import monetizar  # noqa: E402
 import partitura  # noqa: E402
 import plantilla  # noqa: E402
 from bancos import Falla, fuentes_md, traer_items  # noqa: E402
+from disco import guardar_json  # noqa: E402
 from escenas import con_golpes, revisar, segmentos_estimados  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
@@ -47,7 +55,7 @@ from nuevo import modulos, piezas  # noqa: E402
 from partes import dibujar  # noqa: E402
 from subtitulos import grupos_de_lineas, palabras_tiempo  # noqa: E402
 
-SFX = SKILL / "sfx"
+SFX = SKILL / "assets" / "efectos"
 FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
 COLA = 1.1  # lo que se queda la última escena después de la voz
 
@@ -100,7 +108,6 @@ def edicion(proyecto: Path, formato: str | None, sonido: dict | None = None) -> 
     leido = leer(proyecto, formato)
     cache = proyecto / "revision" / "transcripcion.json"
     if cache.exists():
-        import json
         segmentos = json.loads(cache.read_text(encoding="utf-8"))
     else:
         segmentos = segmentos_estimados(leido["guion"])
@@ -140,18 +147,29 @@ def pedir_la_portada(proyecto: Path, datos: dict, con: str, horizontal: bool):
     return pedir_portada(proyecto, con, titulo_portada(datos["portada_titulo"]), estilo, que, refs, horizontal=horizontal)
 
 
-def poner_portada(proyecto: Path, video: Path, datos: dict, hecha: Path | None, horizontal: bool, segundo: float) -> Path | None:
-    """En vertical, el primer cuadro del video; en horizontal, la miniatura (PORTADA.md). Sin una hecha, la de respaldo: el
-    título sobre el cuadro del golpe del gancho."""
+def dibujar_portada(proyecto: Path, datos: dict, formato: str, escena: dict) -> None:
+    """La portada sin IA, compuesta con las piezas del video: el lugar del gancho, los dos y el título en su papel. Pasa por
+    `src/edicion.json`, que se escribe otra vez después. La que puso el usuario, a mano o desde el Editor, no se toca."""
+    portada, ficha = proyecto / "portada.png", proyecto / "portada.json"
+    if portada.exists() and not (ficha.exists() and "titulo" not in json.loads(ficha.read_text(encoding="utf-8"))):
+        return
+    titulo = titulo_portada(datos["portada_titulo"]).upper()
+    e = {k: escena[k] for k in ("lugar", "que") if escena.get(k)} | {"accion": escena["accion"], "palabra": "", "letrero": titulo, "portada": True, "t0": 0.0, "t1": 2.0, "tg": 1.0}
+    director.armar([e], proyecto, formato, datos, 2.0, [], [], [[]])
+    crudo = proyecto / "revision" / "portada-fondo.png"
+    subprocess.run(["node", str(SKILL / "scripts" / "cuadro.cjs"), json.dumps([{"cuadro": 30, "salida": str(crudo)}])], cwd=proyecto, check=False, stdout=subprocess.DEVNULL)
+    if crudo.exists():
+        ffmpeg("-i", str(crudo), *(["-vf", "scale=1280:720:flags=lanczos"] if formato == "horizontal" else []), "-frames:v", "1", str(portada))
+        letra = FUENTES / aspecto.FUENTES[aspecto.LETRAS[datos["aspecto"]["letra"]]["titulo"]][0]
+        guardar_json(ficha, {"version": 1, "propuesto": titulo, "fuente": str(letra), "color": "#ffe27a"})
+
+
+def poner_portada(proyecto: Path, video: Path, hecha: Path | None, horizontal: bool) -> Path | None:
+    """En vertical, el primer cuadro del video; en horizontal, la miniatura (PORTADA.md). `hecha`: la de la IA; sin ella, la que
+    dejó `dibujar_portada`."""
     portada = proyecto / "portada.png"
     if hecha:
         shutil.copy2(hecha, portada)
-    elif not portada.exists() or (proyecto / "portada.json").exists():  # la de respaldo se rehace; una puesta a mano, no
-        fondo = proyecto / "revision" / "portada-fondo.png"
-        ffmpeg("-ss", f"{segundo:.3f}", "-i", str(video), "-frames:v", "1", str(fondo))
-        subprocess.run(["node", str(BASE / "portada_sin_ia.mjs"), str(fondo), str(portada), "--titulo", titulo_portada(datos["portada_titulo"]).upper(),
-                        "--fuente", str(FUENTES / aspecto.FUENTES[aspecto.LETRAS[datos["aspecto"]["letra"]]["titulo"]][0]), "--color", "#ffe27a",
-                        *(["--horizontal"] if horizontal else [])], cwd=proyecto, check=False)
     if not portada.exists():
         print("  ⚠ no salió la portada: hazla según PORTADA.md de video-base", flush=True)
         return None
@@ -223,6 +241,9 @@ def main() -> None:
         partitura.componer(proyecto / "public" / "musica.wav", antes["escenas"], datos, total)
     pistas = sonar(proyecto, voz, [(t, SFX / f"{nombre}.wav", g) for t, nombre, g in antes["cues"]], total)
 
+    reloj.paso("portada…")
+    dibujar_portada(proyecto, datos, formato, antes["escenas"][0])
+
     reloj.paso("edición…")
     montar(proyecto, leido, segmentos, total, archivos, pistas)
     cambiados.al_dia(proyecto)
@@ -240,9 +261,7 @@ def main() -> None:
     finally:
         candado.soltar(proyecto)
 
-    reloj.paso("portada…")
-    e = antes["escenas"][0]
-    portada = poner_portada(proyecto, final, datos, esperar_portada(proyecto, con_ia, reloj.inicio, "la del arranque"), not vertical, e.get("tg") or (e["t0"] + e["t1"]) / 2)
+    portada = poner_portada(proyecto, final, esperar_portada(proyecto, con_ia, reloj.inicio, "la de papel"), not vertical)
 
     reloj.paso("comprobación…")
     r = subprocess.run(["node", str(BASE / "comprobar.mjs"), str(final), "--tamano", "{ancho}x{alto}".format(**FORMATOS[formato])],

@@ -732,11 +732,14 @@ class Toma:
         texto = texto.upper()
         ancho = self.A * (0.80 if self.v else 0.56)
         tope = 100 if self.v else 104
+        grande = self.e.get("portada")  # el título de la portada: enorme, en las líneas que hagan falta
+        if grande:
+            ancho, tope = (690, 190) if self.v else (820, 230)
         mejor = None
-        for n in (1, 2) if self.v else (1,):
+        for n in (1, 2, 3) if grande else (1, 2) if self.v else (1,):
             ls = _parte(texto, n)
             tam = min(tope, ancho / max(_mide_texto(fuente, 1, x) for x in ls))
-            if mejor is None or tam > mejor[0] * 1.25:
+            if mejor is None or tam > mejor[0] * (1.1 if grande else 1.25):
                 mejor = (tam, ls)
         tam, ls = mejor
         w = max(_mide_texto(fuente, tam, x) for x in ls) + tam * (1.0 if forma != "cinta" else 0.7)
@@ -767,6 +770,8 @@ class Toma:
         art = d.arte.dibujo(("letrero", forma, fondo, W, HH), hace)
         cx = self.A * (0.47 if self.v else 0.5)
         top = 228 if self.v else 66
+        if grande:  # dentro de lo que enseña la cuadrícula del perfil
+            cx, top = (490, 300) if self.v else (520, self.H * 0.46 - h / 2)
         id = self.c.uid("f")
         giro = (-2.2, 1.6, -1.2)[self.k % 3] if forma != "cinta" else (-1.4, 1.0)[self.k % 2]
         cinta = d.arte.hoja(("cinta", p["cinta"]), lambda: papel.cinta(round(130 * K), round(42 * K), p["cinta"], 5))
@@ -1054,7 +1059,7 @@ def armar(escenas_t: list[dict], proyecto: Path, formato: str, datos: dict, tota
         if van["gana"]:
             van["puntos"][van["gana"]] += 1
         o.lugar()
-        actos.HACE[e["accion"]](o)
+        (actos.portada if e.get("portada") else actos.HACE[e["accion"]])(o)
         w = PALABRAS[d.idioma][ESTRUCTURAS[est]["cuenta"]]
         d.pasar(o, pasos[k], f"{w} {van['n']}" if est == "duelo" and e.get("marca") else "")
         if est != "duelo" or k or e.get("marca"):
