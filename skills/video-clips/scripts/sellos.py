@@ -50,6 +50,8 @@ def medir(texto: str, fuente: str, tam: float, plantilla: str = "titulo") -> flo
     """Lo que mide un renglón, en px, como lo dibuja el Editor."""
     import unir
 
+    # El Editor lleva cada letra a su paso más cercano: se mide la que dibuja, no la pedida.
+    tam = unir.letra_texto(0, 0, {"tamano": tam})
     e = unir.MEDIDAS_SUB["plantillasTexto"][plantilla]
     _familia, _negrita, clave = unir.cara_texto({"fuente": fuente, "plantilla": plantilla})
     return (unir.ancho_em(texto, e["espaciado"], clave, True) * tam) + 2 * (e["rellenoX"] + e["borde"])
@@ -113,6 +115,12 @@ def renglones(texto: str, fuente: str, tam: int, ancho: float, tope: int, planti
 
 def _rgb(h: str) -> tuple[int, int, int]:
     return int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
+
+
+def claro(color: str) -> bool:
+    """¿Se lee grande sobre un panel con luz de su mismo color? Un rojo o un morado, no."""
+    r, g, b = (((v / 255 + 0.055) / 1.055) ** 2.4 if v > 10 else v / 3295 for v in _rgb(color))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.38
 
 
 def _png(archivo: Path, ancho: int, alto: int, filas) -> None:

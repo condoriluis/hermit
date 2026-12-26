@@ -516,9 +516,10 @@ def taller_de(datos: dict, fuente: Path, total: float, formato: str, k: int, slu
         if not estilo or montaje.forma_de(datos) == "clasico":
             return filas(nombre, gancho, palabras, estilo, *mas)
         # Con sello se leen de lejos: más grandes que los de siempre, con más letra que contorno y sin una palabra suelta.
-        estilo["tam_v"] *= 1.33
-        # Las letras estrechas, un poco más: en horizontal se ven chicas.
-        estilo["tam_h"] *= 1.5 if estilo["archivo"].startswith(("Anton", "Bebas")) else 1.2
+        # Las letras estrechas, todavía más.
+        estrecha = estilo["archivo"].startswith(("Anton", "Bebas"))
+        estilo["tam_v"] *= 1.55 if estrecha else 1.33
+        estilo["tam_h"] *= 1.5 if estrecha else 1.2
         estilo["contorno"] *= 0.55
         if estilo["archivo"] == "VarelaRound-Regular.ttf":
             estilo |= {"fuente": "Figtree", "archivo": "Figtree-Bold.ttf"}
