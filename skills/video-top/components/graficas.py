@@ -345,7 +345,8 @@ def _cuenta(o, d: dict, caja: Caja) -> None:
         caja_ = una(cx, cy)
         # Las personas no son un sello: una de cada dos mira al otro lado.
         otra = (lambda g: f'<g transform="translate({2 * cx:.1f} 0) scale(-1 1)">{g}</g>') if d.get("forma") == "persona" and j % 2 else (lambda g: g)
-        dib += otra(_espera(o, t, f, caja_, 0.03 * j))
+        # Todas están desde el primer cuadro, en contorno: la gráfica nunca es una pauta vacía.
+        dib += otra(t.contorno(f, caja_, o.c.uid("tinta") if o.nombre_mundo == "lamina" else ""))
         if "partes" in d and j >= d["partes"][0]:
             continue
         i = o.c.uid("u")

@@ -804,6 +804,46 @@ test('top: en vertical, la apertura, el criterio, las tarjetas y el cierre llena
   })
 })
 
+test('top: lo que se cuenta espera entero en contorno, la raya del corto no cruza los nombres y en vertical nada tapa a los del duelo', () => {
+  conTop('larga', (dir) => {
+    const px = (c: Capa, k: string) => Number(new RegExp(`(?:^|;)${k}:(-?[\\d.]+)px`).exec(c.style)?.[1])
+    for (const formato of ['vertical', 'horizontal'] as const) {
+      const { doc } = armada(dir, formato)
+      const todo = JSON.stringify(doc)
+      // Una fila que se cuenta no se dibuja poco a poco: está desde el primer cuadro.
+      const filas = doc.clips.filter((c) => (c.html.match(/pst-contorno/g) ?? []).length >= 5)
+      assert.ok(filas.length >= 2, `${formato}: ${filas.length} gráficas que cuentan`)
+      for (const c of filas)
+        for (const [, i] of c.html.matchAll(/pst-contorno[^>]* id="([^"]+)"/g))
+          assert.ok(!todo.includes(`#${i}\\"`), `${formato}: el contorno ${i} no está desde el principio`)
+      const rayas = doc.clips.flatMap((c) =>
+        [...c.html.matchAll(/class="pst-fin"[^>]* d="M[\d.]+ (-?[\d.]+)V(-?[\d.]+)"/g)].map((m) => ({
+          c,
+          de: px(c, 'top') + Math.min(Number(m[1]), Number(m[2])),
+          a: px(c, 'top') + Math.max(Number(m[1]), Number(m[2]))
+        }))
+      )
+      assert.ok(rayas.length >= 3, `${formato}: ${rayas.length} rayas`)
+      for (const { c, de, a } of rayas)
+        for (const n of doc.clips.filter((x) => x.f0 === c.f0 && x.html.includes('pst-en-fila')))
+          assert.ok(
+            de >= px(n, 'top') + px(n, 'height') || a <= px(n, 'top'),
+            `${formato}: la raya va de ${de} a ${a} y cruza ${n.style}`
+          )
+      if (formato === 'horizontal') continue
+      // Cada duelo: un nombre arriba y el otro al pie, entre los subtítulos y la franja de la red.
+      const placas = doc.clips.filter((c) => c.html.includes('pst-en-duelo'))
+      const abajo = placas.filter((c) => px(c, 'top') >= 1460 && px(c, 'top') + px(c, 'height') <= 1612)
+      const arriba = placas.filter((c) => px(c, 'top') + px(c, 'height') <= 700)
+      assert.deepEqual([placas.length, abajo.length, arriba.length], [6, 3, 3])
+      // Las marcas caen en el cielo de la foto de lo alto: baja todo lo que puede.
+      const altas = doc.clips.filter((c) => c.html.includes('pst-asoma'))
+      assert.ok(altas.length >= 3)
+      for (const c of altas) assert.match(c.html, /object-position:[\d.]+% 0%/)
+    }
+  })
+})
+
 /* ---------- Los de antes y la carpeta ---------- */
 
 test('top: una escena con sus fuerzas, el `eje` de los duelos y el respiro se comprueban', () => {
