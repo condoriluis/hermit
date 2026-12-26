@@ -117,7 +117,7 @@ export const Revisor: React.FC<{ t: number; sujeto?: string; tipo?: string; subt
       if (!(o as THREE.Mesh).isMesh || !visible(o)) return;
       const m = o as THREE.Mesh;
       if ((m.material as THREE.Material).transparent || m.userData.parte) return;
-      if (m.geometry.type === "SphereGeometry") return; // una bola no tiene caras planas que parpadeen
+      if (m.geometry.type === "SphereGeometry" || m.userData.curva) return; // una bola o una fruta no tienen caras planas que parpadeen
       // los actores (sus planos de cartón incluidos) no son mobiliario: su choque lo mide
       // la pasada de «atraviesa», no la de caras coplanares
       let actor: THREE.Object3D | null = m;

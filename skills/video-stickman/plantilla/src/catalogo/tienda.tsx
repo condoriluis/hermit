@@ -1,6 +1,7 @@
 import React from "react";
 import { V3, hash } from "../base";
 import { Destellos, Caja } from "./utileria";
+import { Barra, Fruta } from "./comida";
 import type { DestelloResuelto } from "./dormitorio";
 import { Bola, Cil, Colgante, Cuarto, Fila, Lamina, Letrero, Luz, circulo, linea, manchas, pinta, rect, una } from "./piezas";
 
@@ -23,10 +24,10 @@ const tx = una(() => ({
 }));
 const COLORES = [[0xd9523c, 0xf0b23c, 0xfbeed2, 0x4f8fae], [0x5a9a6e, 0xf4e6c8, 0xe88f63, 0x8c5a8c], [0xf0b23c, 0xd9523c, 0x3f7a73, 0xfbeed2]];
 /** cajón inclinado con fruta */
-const Fruta: React.FC<{ p: V3; color: number; k: number }> = ({ p, color, k }) => (
+const Cajon: React.FC<{ p: V3; cual: "manzana" | "naranja" | "pera"; k: number }> = ({ p, cual, k }) => (
   <group position={p} rotation={[0.32, 0, 0]}>
     <Caja p={[0, 0, 0]} s={[1.02, 0.1, 0.8]} color={0xa8703f} decor /><Lamina p={[0, 0.06, 0.445]} w={1.04} h={0.34} map={tx().cajon} /><Caja p={[0, 0.06, 0.42]} s={[1.04, 0.33, 0.035]} color={0xc98a4c} decor /><Caja p={[0, 0.1, -0.4]} s={[1.04, 0.3, 0.04]} color={0xc98a4c} decor />{[-1, 1].map((l) => <Caja key={l} p={[l * 0.52, 0.07, 0]} s={[0.04, 0.27, 0.77]} color={0xc98a4c} decor />)}
-    {Array.from({ length: 20 }, (_, i) => <Bola key={i} p={[-0.4 + (i % 5) * 0.2 + (hash(i + k) - 0.5) * 0.05, 0.17 + hash(i * 3 + k) * 0.05, -0.28 + Math.floor(i / 5) * 0.19]} r={0.105} color={color} rough={0.5} />)}
+    {Array.from({ length: 20 }, (_, i) => <Fruta key={i} cual={cual} p={[-0.4 + (i % 5) * 0.2 + (hash(i + k) - 0.5) * 0.05, 0.17 + hash(i * 3 + k) * 0.05, -0.28 + Math.floor(i / 5) * 0.19]} r={0.1} rot={[0.35 + hash(i * 5 + k) * 0.5, i, hash(i * 7 + k) * 0.7 - 0.35]} />)}
   </group>
 );
 
@@ -54,10 +55,10 @@ export const Tienda: React.FC<{ t: number; destellos: DestelloResuelto[]; moment
       {[0, 1, 2].map((i) => <group key={i} position={[1.5 + i * 0.32, 1.05, -5.3]}><Cil p={[0, 0.15, 0]} r={0.125} h={0.29} color={[0xf0a79a, 0xf7dc8a, 0x9fd6b4][i]} rough={0.25} /><Cil p={[0, 0.325, 0]} r={0.13} h={0.05} color={0xd5483a} /></group>)}
       {/* cajones de fruta, sobre un caballete */}
       <Caja p={[-4.1, 0.28, -5.75]} s={[3.4, 0.5, 0.5]} color={0x8a5530} nombre="cajones" />
-      <Fruta p={[-5.2, 0.68, -5.45]} color={0xd5382c} k={1} /><Fruta p={[-4.1, 0.68, -5.45]} color={0xf08a2c} k={2} /><Fruta p={[-3.0, 0.68, -5.45]} color={0x8dbd43} k={3} />
+      <Cajon p={[-5.2, 0.68, -5.45]} cual="manzana" k={1} /><Cajon p={[-4.1, 0.68, -5.45]} cual="naranja" k={2} /><Cajon p={[-3.0, 0.68, -5.45]} cual="pera" k={3} />
       <Letrero id="fruta" p={[-4.1, 1.42, -5.82]} w={1.7} h={0.46} color="#fdf8e6" fondo="#2f4038" borde="#a8703f" tam={88} />{[-0.7, 0.7].map((d) => <Caja key={d} p={[-4.1 + d, 0.98, -5.87]} s={[0.05, 0.9, 0.04]} color={0x6e3f20} decor />)}
       {/* cesta de pan junto a la entrada */}
-      <Cil p={[6.3, 0.28, -4.6]} r={0.36} r2={0.44} h={0.56} color={0xc98a4c} solido="cesta" />{[0, 1, 2, 3, 4].map((i) => <Cil key={i} p={[6.3 + (i - 2) * 0.12, 0.72 + (i % 2) * 0.06, -4.6 + (hash(i) - 0.5) * 0.3]} r={0.065} h={0.85} rot={[(hash(i * 3) - 0.5) * 0.4, 0, (2 - i) * 0.12]} color={0xd98f42} />)}
+      <Cil p={[6.3, 0.28, -4.6]} r={0.36} r2={0.44} h={0.56} color={0xc98a4c} solido="cesta" />{[0, 1, 2, 3, 4].map((i) => <Barra key={i} p={[6.3 + (i - 2) * 0.12, 0.78 + (i % 2) * 0.06, -4.6 + (hash(i) - 0.5) * 0.3]} l={0.92} r={0.085} rot={[0, 0.5, Math.PI / 2 + (2 - i) * 0.12]} />)}
       {[-3.4, 2.6].map((k) => <Colgante key={k} p={[k, 3.9, -5]} color={0xfbeed2} r={0.46} />)}
       <Luz p={[-3.2, 3.6, -4.6]} color={0xffe6bc} fuerza={28} dist={14} /><Luz p={[3.2, 3.7, -4.4]} color={0xffe9c6} fuerza={28} dist={13} />
       {destellos.map((d, i) => <Destellos key={i} d={{ c: d.c, t, a: d.a, dur: d.dur, radio: d.radio }} />)}

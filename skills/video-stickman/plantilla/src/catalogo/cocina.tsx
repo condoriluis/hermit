@@ -2,6 +2,7 @@ import React from "react";
 import * as THREE from "three";
 import { hash } from "../base";
 import { Destellos, Caja } from "./utileria";
+import { Fruta, Limon } from "./comida";
 import type { DestelloResuelto } from "./dormitorio";
 import { Bola, Cil, Colgante, Cuarto, Fila, Lamina, Letrero, Luz, Mesa, Silla, TINTA, Ventana, circulo, degradado, linea, manchas, pinta, rect, una } from "./piezas";
 
@@ -71,7 +72,7 @@ export const Cocina: React.FC<{ t: number; destellos: DestelloResuelto[]; moment
       <Mesa p={[-2.6, 0, -4.6]} s={[2.1, 1.15]} color={0xc98a4c} patas={0x8a5530} />
       <Silla p={[-4.1, 0, -4.6]} rot={Math.PI / 2} color={0xd9523c} patas={0x8a5530} /><Silla p={[-1.1, 0, -4.6]} rot={-Math.PI / 2} color={0xd9523c} patas={0x8a5530} />
       <Cil p={[-2.6, 0.86, -4.65]} r={0.2} r2={0.34} h={0.13} color={0x4f8fae} rough={0.35} />
-      {[[-0.13, 0, 0x8dbd63], [0.12, 0.05, NARANJA], [0, -0.13, 0xd9523c], [0.02, 0.1, 0xf0c04a]].map(([a, b, k], i) => <Bola key={i} p={[-2.6 + a, 0.97, -4.65 + b]} r={0.105} color={k} rough={0.5} />)}
+      <Fruta cual="pera" p={[-2.74, 0.98, -4.64]} r={0.1} rot={[0.2, 0, 0.35]} /><Fruta cual="naranja" p={[-2.48, 0.97, -4.6]} r={0.105} rot={[0.6, 0, -0.3]} /><Fruta cual="manzana" p={[-2.6, 0.97, -4.79]} r={0.1} rot={[0.1, 0, 0.1]} /><Limon p={[-2.58, 0.97, -4.54]} r={0.08} rot={[0.2, 0.3, 1.3]} />
       {[-3.3, -1.95].map((k, i) => <group key={k}><Cil p={[k, 0.825, -4.45]} r={0.2} r2={0.22} h={0.035} color={0xfffaf0} /><Cil p={[k + 0.3, 0.88, -4.75]} r={0.06} r2={0.075} h={0.15} color={i ? 0xf0c04a : 0xd9523c} /></group>)}
       {/* la hilera de sartenes y la hora */}
       <Letrero id="pizarra" p={[6.6, 2.7, -8.54]} w={2} h={1.5} color="#fbf3dc" fondo="#2f4038" borde="#a86a3a" tam={120} fuente="Caveat" />

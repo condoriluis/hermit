@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { V3, hash, pop } from "../base";
 import type { ObjetoFicha } from "../ficha";
 import { Saco } from "./antiguedades";
+import { Barra, Cebolla, Limon } from "./comida";
 import { Bola, C2, Cil, TINTA, linea, pinta, rect, una } from "./piezas";
 import { Caja } from "./utileria";
 
@@ -32,6 +33,14 @@ const Moneda: React.FC<{ p: V3; r?: number; k?: number; rot?: V3 }> = ({ p, r = 
     <mesh position={[0, 0.0125, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[r * 0.94, 28]} /><meshStandardMaterial map={tx().moneda} roughness={0.5} /></mesh>
   </group>
 );
+/** el montón de `panes`: x, y, z, largo, grueso, giro y lo que se inclina. De abajo arriba; las últimas, apoyadas en la caja */
+const MONTON: [number, number, number, number, number, number, number][] = [
+  [-0.36, 0.1, 0.2, 0.36, 0.11, 0.2, 0], [0, 0.1, 0.22, 0.38, 0.11, -0.15, 0], [0.36, 0.1, 0.2, 0.36, 0.11, 0.25, 0], [-0.26, 0.1, -0.1, 0.56, 0.11, 0.1, 0], [0.28, 0.1, -0.12, 0.56, 0.11, -0.12, 0],
+  [-0.3, 0.24, 0.14, 0.4, 0.11, 0.5, 0.1], [0.06, 0.25, 0.17, 0.38, 0.115, -0.35, 0], [0.34, 0.24, 0.1, 0.38, 0.11, 0.45, -0.14], [-0.12, 0.25, -0.14, 0.58, 0.105, -0.1, 0.05], [0.3, 0.25, -0.18, 0.44, 0.11, 0.2, 0],
+  [-0.17, 0.38, 0.08, 0.4, 0.115, 0.25, 0.12], [0.18, 0.38, 0.08, 0.4, 0.115, -0.4, -0.1], [0.04, 0.39, -0.16, 0.56, 0.105, 0.12, 0],
+  [0, 0.52, 0.02, 0.42, 0.12, 0.3, 0.05],
+  [-0.52, 0.24, 0.02, 0.62, 0.09, 0.35, 0.95], [0.53, 0.22, 0.06, 0.6, 0.09, -0.3, -0.9],
+];
 const PIEZAS = {
   /** una lata de galletas, cerrada */
   lata: { tam: 0.9, alto: 0.3, dibuja: () => (
@@ -61,22 +70,18 @@ const PIEZAS = {
   /** un saco de tela atado */
   saco: { tam: 1.15, alto: 0.68, dibuja: () => <Saco p={[0, 0, 0]} /> },
   /** un pan en su servilleta: uno para cada quien */
-  pan: { tam: 0.55, alto: 0.2, dibuja: () => (
+  pan: { tam: 0.6, alto: 0.18, dibuja: () => (
     <group>
-      <Caja p={[0, 0.008, 0]} s={[0.42, 0.012, 0.32]} color={0xf6efdc} decor rot={0.12} />
-      <Bola p={[0, 0.1, 0]} r={0.16} s={[1.05, 0.6, 0.82]} color={0xd9964a} />
-      {[-0.06, 0.03].map((d) => <Caja key={d} p={[d, 0.19, 0]} s={[0.022, 0.016, 0.15]} color={0xf3d49a} decor rot={0.5} />)}
+      <Caja p={[0, 0.008, 0]} s={[0.46, 0.012, 0.32]} color={0xf6efdc} decor rot={0.12} />
+      <Barra p={[0, 0.014, 0]} l={0.42} r={0.115} rot={[0, 0.35, 0]} />
     </group>) },
-  /** una pila de panes en su bandeja */
-  panes: { tam: 1.2, alto: 0.42, dibuja: () => (
+  /** una montaña de pan en su caja: barras y bollos en montón, unos apoyados en otros */
+  panes: { tam: 1.35, alto: 0.72, dibuja: () => (
     <group>
-      <Caja p={[0, 0.025, 0]} s={[0.95, 0.05, 0.62]} color={0x8a5a34} decor />
-      {[[-0.3, 0], [0, 1], [0.3, 2]].flatMap(([x, k]) => [-0.15, 0.15].map((z) => [x, 0.14, z, k])).concat([[-0.15, 0.29, 0, 3], [0.15, 0.29, 0.02, 4]]).map(([x, y, z, k], i) => (
-        <group key={i} position={[x, y, z]} rotation={[0, hash(k + i) * 0.6 - 0.3, 0]}>
-          <Bola p={[0, 0, 0]} r={0.16} s={[1.05, 0.62, 0.86]} color={i % 2 ? 0xd9964a : 0xcf8740} />
-          {[-0.06, 0.03].map((d) => <Caja key={d} p={[d, 0.093, 0]} s={[0.022, 0.016, 0.16]} color={0xf3d49a} decor rot={0.5} />)}
-        </group>
-      ))}
+      {[-1, 1].flatMap((l) => [0.07, 0.19].map((y) => <Caja key={`${l}${y}`} p={[0, y, l * 0.34]} s={[1.12, 0.09, 0.03]} color={0x8a5a34} decor />))}
+      {[-1, 1].flatMap((l) => [0.07, 0.19].map((y) => <Caja key={`${l}${y}`} p={[l * 0.55, y, 0]} s={[0.03, 0.09, 0.66]} color={0x8a5a34} decor />))}
+      <Caja p={[0, 0.02, 0]} s={[1.08, 0.03, 0.66]} color={0x6d4527} decor />
+      {MONTON.map(([x, y, z, l, r, a, b], i) => <Barra key={i} p={[x, y, z]} l={l} r={r} rot={[0, a, b]} />)}
     </group>) },
   /** una olla con su sopa */
   olla: { tam: 0.95, alto: 0.36, dibuja: () => (
@@ -91,8 +96,8 @@ const PIEZAS = {
   bolsa: { tam: 1, alto: 0.62, dibuja: () => (
     <group>
       <Caja p={[0, 0.24, 0]} s={[0.42, 0.48, 0.28]} color={0xc9a06a} decor />
-      <Cil p={[-0.1, 0.55, 0]} r={0.045} h={0.34} color={0xe0b069} rot={[0.1, 0, 0.2]} lados={10} />
-      <Bola p={[0.09, 0.52, 0.02]} r={0.09} color={0xf0d24a} />{[[-0.05, 0.52, 0.09], [0.03, 0.6, -0.04], [0.15, 0.51, 0.1]].map(([x, y, z], i) => <Bola key={i} p={[x, y, z]} r={0.075} color={0xb06a8a} />)}
+      <Barra p={[-0.1, 0.55, -0.04]} l={0.56} r={0.062} rot={[0, 0.5, Math.PI / 2 + 0.2]} />
+      <Limon p={[0.09, 0.53, 0.02]} r={0.078} rot={[0.3, 0, 1.1]} />{[[-0.05, 0.52, 0.09], [0.03, 0.6, -0.04], [0.15, 0.51, 0.1]].map(([x, y, z], i) => <Cebolla key={i} p={[x, y, z]} r={0.075} rot={[0.35, i, 0.25 - i * 0.2]} />)}
       {[0, 1, 2].map((i) => <Cil key={i} p={[0.14 + i * 0.02, 0.6, -0.07 + i * 0.03]} r={0.012} h={0.26} color={0x5f9148} rot={[0, 0, -0.25 - i * 0.12]} lados={6} />)}
     </group>) },
   /** una hoja escrita, de pie o en la mano */

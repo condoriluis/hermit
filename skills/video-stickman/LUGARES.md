@@ -49,7 +49,7 @@ plano, sin declararlos. Los letreros salen en el idioma de la ficha y se cambian
 ## Las cosas (`objetos`)
 
 Lo que la historia nombra y hay que ver. `cosa` es una de: `lata`, `lataMonedas`, `monedas` (12, para contarlas),
-`cajon`, `saco`, `pan`, `panes`, `olla`,
+`cajon`, `saco`, `pan`, `panes` (una montaña, en su caja), `olla`,
 `bolsa`, `papel`, `carta`, `llave`, `libro`, `taza`, `cuchara`. Con `pos` descansa ahí (sobre una mesa, la altura de su
 tablero); con `lleva` va en las manos de ese actor. La cámara la mira por su `id`:
 
@@ -60,5 +60,6 @@ objetos: [
 ],
 ```
 
+Lo que dibujes se mira también en el aspecto `tinta`, que solo guarda el rojo: ha de reconocerse por su silueta y su línea.
 Una cosa o un lugar que no existe se crea una vez, en `src/catalogo/` (`cosas.tsx`, o un archivo por lugar con sus datos en
 `lugares.ts`, su línea en `LUGARES` de `motor.tsx` y su hueco en `SALAS` de `base.ts`), y se mira con `npm run revisar`.

@@ -170,6 +170,10 @@ const PAPEL = /* glsl */ `
     float n = smoothstep(.13, .19, s) * .22 + smoothstep(.34, .4, s) * .26 + smoothstep(.58, .64, s) * .27 + smoothstep(.82, .88, s) * .25;
     vec3 k = mix(vec3(.035, .042, .07), vec3(.93, .915, .87), n);
     float rojo = smoothstep(.16, .34, c.r - max(c.g, c.b)) * smoothstep(.12, .3, c.r);
+    // lo dorado (el pan, una moneda) no es rojo: tiene bastante más verde que azul. Lleva una aguada cálida, muy leve
+    float dorado = smoothstep(.95, 1.25, (c.g - c.b) / max(c.r - c.g, .02));
+    rojo *= 1. - dorado;
+    k *= mix(vec3(1.), vec3(1.02, .92, .74), dorado * smoothstep(.35, .55, (c.r - c.b) / max(c.r, .02)));
     k = mix(k, vec3(.79, .12, .1) * (.5 + .75 * n), rojo * .95);
     return mix(k * (1. + grano * .05), satura(c, .92) * 1.03, fig);
   #elif ASPECTO == 2

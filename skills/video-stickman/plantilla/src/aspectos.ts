@@ -38,7 +38,7 @@ export const ASPECTOS: Record<NombreAspecto, Aspecto> = {
       fuente: "archivo", tam: 88, borde: "#111111", activa: "#C6F94D", resto: "#ffffff", inactiva: "#b8b8b8", mayusculas: true, sombra: sombra("#111111"),
     },
   },
-  // misterio y crimen: tinta china en cuatro grises, y solo el rojo y el personaje con color
+  // misterio y crimen: tinta china en cuatro grises, y solo el rojo y el personaje con color (lo dorado, apenas)
   tinta: {
     id: 1, grosor: 5, tinta: [0.012, 0.014, 0.022], toma: 0, pincel: 6, desenfoque: 0.6,
     filtro: "contrast(1.05)", borde: "radial-gradient(ellipse at 50% 45%, transparent 48%, rgba(4,5,10,0.72) 100%)",
