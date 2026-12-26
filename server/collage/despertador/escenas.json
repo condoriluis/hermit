@@ -1,0 +1,156 @@
+{
+  "formato": "vertical",
+  "titulo": "Mi despertador, a juicio",
+  "portada_titulo": "Mi despertador, a juicio",
+  "estructura": "juicio",
+  "aspecto": { "papel": "periodico", "letra": "imprenta" },
+  "elenco": { "yo": "baltasar", "rival": "despertador" },
+  "monetizar": true,
+  "escenas": [
+    {
+      "palabra": "Hoy llevé",
+      "lugar": "recamara",
+      "accion": "golpea",
+      "quien": "yo",
+      "a": "rival",
+      "que": "mazo",
+      "golpe": "despertador",
+      "resultado": "aplastado",
+      "letrero": "Mi despertador, a juicio"
+    },
+    {
+      "palabra": "Los cargos",
+      "lugar": "tribunal",
+      "accion": "discute",
+      "quien": "yo",
+      "a": "rival",
+      "golpe": "ruido"
+    },
+    {
+      "palabra": "Primera prueba",
+      "lugar": "recamara",
+      "accion": "cuenta",
+      "quien": "yo",
+      "valor": "5:00",
+      "golpe": "mañana",
+      "marca": true
+    },
+    {
+      "palabra": "Del susto",
+      "lugar": "recamara",
+      "accion": "vuela",
+      "quien": "yo",
+      "que": "trampolin",
+      "a": "rival",
+      "golpe": "alto"
+    },
+    {
+      "palabra": "Segunda prueba",
+      "lugar": "sala",
+      "accion": "lanza",
+      "quien": "yo",
+      "a": "rival",
+      "que": "taza",
+      "golpe": "callara",
+      "resultado": "esquiva",
+      "marca": true
+    },
+    {
+      "palabra": "El acusado",
+      "lugar": "tribunal",
+      "accion": "habla",
+      "quien": "rival",
+      "que": "telefono",
+      "golpe": "programé"
+    },
+    {
+      "palabra": "Un tecnicismo",
+      "lugar": "tribunal",
+      "accion": "discute",
+      "quien": "yo",
+      "a": "rival",
+      "golpe": "señoría"
+    },
+    {
+      "palabra": "El jurado",
+      "lugar": "tribunal",
+      "accion": "sella",
+      "a": "rival",
+      "quien": "yo",
+      "letrero": "Culpable",
+      "golpe": "minuto"
+    },
+    {
+      "palabra": "Pero entonces",
+      "lugar": "calle",
+      "accion": "entra",
+      "quien": "paloma",
+      "golpe": "paloma",
+      "letrero": "La cómplice",
+      "situacion": true
+    },
+    {
+      "palabra": "Primera prueba",
+      "lugar": "calle",
+      "accion": "cuenta",
+      "quien": "paloma",
+      "valor": "4:59",
+      "golpe": "nueve",
+      "marca": true
+    },
+    {
+      "palabra": "Salí a",
+      "lugar": "parque",
+      "accion": "persigue",
+      "quien": "yo",
+      "a": "paloma",
+      "que": "escoba",
+      "golpe": "pijama"
+    },
+    {
+      "palabra": "Segunda prueba",
+      "lugar": "recamara",
+      "accion": "crece",
+      "quien": "yo",
+      "que": "paloma",
+      "cuantos": 18,
+      "golpe": "dieciocho",
+      "marca": true
+    },
+    {
+      "palabra": "Intenté negociar",
+      "lugar": "sala",
+      "accion": "habla",
+      "quien": "yo",
+      "que": "cama",
+      "golpe": "mitad"
+    },
+    {
+      "palabra": "Aceptaron la",
+      "lugar": "recamara",
+      "accion": "celebra",
+      "quien": "paloma",
+      "a": "yo",
+      "golpe": "cama"
+    },
+    {
+      "palabra": "Así que",
+      "lugar": "tribunal",
+      "accion": "sella",
+      "a": "paloma",
+      "quien": "yo",
+      "letrero": "A la sala",
+      "golpe": "a dormir"
+    },
+    { "palabra": "Y yo", "lugar": "recamara", "accion": "cuenta", "quien": "yo", "valor": "11:00", "golpe": "once" },
+    {
+      "palabra": "Llegué tardísimo",
+      "lugar": "oficina",
+      "accion": "cae",
+      "quien": "yo",
+      "que": "taza",
+      "golpe": "trabajo"
+    },
+    { "palabra": "Pero qué", "lugar": "oficina", "accion": "celebra", "quien": "yo", "que": "taza", "golpe": "dormí" }
+  ]
+}
