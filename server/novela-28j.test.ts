@@ -236,13 +236,13 @@ test('una historia en tres partes se junta en un largo sin repetir, igual de fue
   escribir(partes[1], {
     'recortes.json': {
       version: 2,
-      clips: { 'esc-02': { quita: [[1, 1.5]], transicion: 'fade', transicionDur: 0.4 } },
+      clips: { 'esc-02': { quita: [[1, 1.5]], transicion: 'fade', transicionDur: 0.5 } },
       textos: [
         { id: 't1', texto: 'Parte 2', desde: 0, hasta: 2 },
         { id: 't2', texto: 'Tres años antes', desde: 3, hasta: 4 }
       ],
       audios: [
-        { id: 'm', nombre: 'música', src: 'audio/musica.wav', inicio: 0, fin: 0, en: 0, volumen: 0.02, silencio: false }
+        { id: 'm', nombre: 'música', src: 'audio/musica.wav', inicio: 0, fin: 0, en: 0, volumen: 0.1, silencio: false }
       ]
     }
   })
