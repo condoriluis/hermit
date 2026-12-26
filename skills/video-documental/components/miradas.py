@@ -616,7 +616,7 @@ class Lugar:
                         dentro = mapa[max(0, int(j0)):max(0, int(j1) + 1), max(0, int(i0)):max(0, int(i1) + 1)]
                         area = max(1.0, (i1 - i0) * (j1 - j0))
                         tapa += (float(dentro.sum()) + 1.6 * max(0.0, area - max(0.0, min(i1, N) - max(i0, 0)) * max(0.0, min(j1, alto) - max(j0, 0)))) / area / len(estados)
-                    nota = 22 * max(0.0, min(tapa, .28) - .02) + .9 * (1 - cuerpo / tam) + (1.0 if cuerpo < 1.4 * self.d['cap'][1] else 0) + .1 * abs(cx - (izq + der) / 2) / W + .5 * paso / 56 + .05 * (n - 1)
+                    nota = 22 * max(0.0, min(tapa, .28) - .02) + .9 * (1 - cuerpo / tam) + (1.0 if cuerpo < 1.2 * self.d['cap'][1] else 0) + .1 * abs(cx - (izq + der) / 2) / W + .5 * paso / 56 + .05 * (n - 1)
                     if mejor is None or nota < mejor[0]:
                         mejor = (nota, cx, round(cy), cuerpo, round(max(real, 40) if n > 1 else ancho), n, tapa)
         return mejor and mejor[1:]
