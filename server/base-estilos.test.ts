@@ -308,6 +308,16 @@ print(json.dumps([de("alta.png"), de("rota.png"), de("no-esta.png")]))`,
   assert.deepEqual(formas('video-politica', 'import analisis; de = analisis._proporcion(casa)'), [0.75, 0.77, 0.77])
 })
 
+test('subtítulos: sin Pillow las líneas se parten por el ancho de verdad de la letra', () => {
+  // La de Misterio y Crimen, con sus cinco palabras: a ojo, «taller» parecía caber y la línea se salía de su ancho.
+  const lineas = python(`sys.modules["PIL"] = None
+import subtitulos
+estilo = {"palabras": 5, "archivo": "CourierPrime-Bold.ttf", "tam_v": 0.054, "tam_h": 0.03}
+palabras = [(i, i + 1, w) for i, w in enumerate("La policía encontró el taller cerrado".split())]
+print(json.dumps([" ".join(p[2] for p in g) for g in subtitulos.grupos_de_lineas(palabras, estilo, 1080, 1920)]))`)
+  assert.deepEqual(lineas, ['La policía encontró el', 'taller cerrado'])
+})
+
 test('variedad: pocos tratamientos distintos, o el mismo dos veces seguidas, no pasan', () => {
   const de = (lista: (string | null)[], minimo: number) =>
     python('import variedad\nprint(json.dumps(variedad.tratamientos(*json.loads(sys.argv[1]))))', [lista, minimo])
