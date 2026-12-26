@@ -85,7 +85,7 @@ test('toda guía que nombra una skill existe', () => {
 })
 
 test('cada línea que puede mandar una card está dicha en su skill o en una guía que enlaza', () => {
-  const card = { id: 'top', produce: 'video', musica: true, musicaPistas: true, clips: true }
+  const card = { id: 'top', produce: 'video', musica: true, clips: true }
   const guias = {
     'video-base/FLOW.md': `${IMAGENES} \`Clips: genéralos\``,
     'video-base/LEEME.md': '`Serie: x`, `Duración: 45 s`'

@@ -119,9 +119,8 @@ El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vert
 4. **Voz.** Como diga la línea `Voz:` (`VOZ.md`), en `fuentes/voz/`. Música opcional en
    `public/musica.mp3`: suena baja y se aparta de la voz.
 5. **Video.** El mismo comando sin `--revisa`, de fondo: voz, montaje, sonido a −14 LUFS, render y portada. Con
-   `Imágenes: con ChatGPT…` o `Imágenes: genéralas en Google Flow con <modelo>…`, suma `--imagenes chatgpt` o
-   `--imagenes "<modelo>"` y la portada sale con eso. Con `Imágenes: genéralas con Gemini…`, deja tú antes `portada.png`, con
-   `motor: "gemini"` ([`FLOW.md`](../video-base/FLOW.md)): se queda esa. Sin la línea, la dibuja el estilo con sus datos.
+   `Imágenes: con ChatGPT…`, `Imágenes: genéralas con Gemini…` o `Imágenes: genéralas en Google Flow con <modelo>…`, suma
+   `--imagenes chatgpt`, `--imagenes gemini` o `--imagenes "<modelo>"` y la portada sale con eso. Sin la línea, la dibuja el estilo con sus datos.
 6. **Revisión.** Mira `revision/hoja.png` y `portada.png` ([`PORTADA.md`](../video-base/PORTADA.md)). Que cada título diga lo que
    su gráfica demuestra y que nada importante pase mientras la voz habla de otra cosa.
 7. **Entrega.** `out/datos-<nombre>.mp4`, tras `node <base>/scripts/comprobar.mjs`. En horizontal, `portada.png` es la

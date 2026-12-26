@@ -44,7 +44,8 @@ const video = Array.from({ length: 12 }, (_, i) => ({
 const todo = { ...video[0], id: 'todo', title: 'Con todo', skill: 'todo', clips: true, musicaPistas: true }
 const cards = [...video, todo, { id: 'sin', title: 'Sin campos', description: 'Una línea.' }, { id: 'video-manual', title: 'A mano', description: 'Una línea.' },
   { id: 'dos', title: 'Dos idiomas', description: 'Una línea.', skill: 'dos', produce: 'imagen', idiomas: ['es-419', 'en'] },
-  { id: 'una', title: 'Un idioma', description: 'Una línea.', skill: 'una', produce: 'imagen' }]
+  { id: 'una', title: 'Un idioma', description: 'Una línea.', skill: 'una', produce: 'imagen' },
+  { ...video[0], id: 'palitos', title: 'Palitos', skill: 'palitos', formatos: ['vertical'], musicaDeSerie: true }]
 window.ponerIdioma = ponerIdioma
 function Pagina() {
   const [card, setCard] = useState(cards[0])
@@ -757,5 +758,93 @@ test('las imágenes se recuerdan por card, y la que no eligió sigue con la de a
   await elegir(p, 'Estilo 1')
   await p.locator(CAMPO).click()
   assert.equal(await menu.textContent(), 'Imágenes: ChatGPT')
+  await p.context().close()
+})
+
+/** «Palitos» (solo vertical, con música de serie) y ese texto puesto. `mandar`: pulsa Enviar y da lo que salió. */
+async function conPalitos(texto: string, guardado: Record<string, unknown> = {}) {
+  const p = await abrir([1280, 800], true, false, { guardado })
+  const pedidos: { text: string; encargo: Encargo }[] = []
+  await p.route('**/api/sessions', (r) => {
+    pedidos.push(r.request().postDataJSON())
+    return r.fulfill({ json: { id: 'nuevo' } })
+  })
+  await elegir(p, 'Palitos')
+  await p.locator(CAMPO).click()
+  await p.evaluate((x) => document.execCommand('insertText', false, x), texto)
+  const musica = p.locator('.composer-extra .picker > .picker-trigger').filter({ hasText: /^Música/ })
+  await musica.waitFor()
+  const mandar = async () => {
+    await p.locator('.composer .send').click()
+    const fin = Date.now() + ESPERA
+    while (!pedidos.length) {
+      if (Date.now() > fin) assert.fail('no salió')
+      await p.waitForTimeout(10)
+    }
+    return pedidos[0]
+  }
+  return { p, pedidos, musica, mandar }
+}
+const PALITOS = { produce: 'video', musica: true, formatos: ['vertical'] } as Card
+
+test('con un solo formato no se pregunta, y lo elegido en otra card no cuenta', { skip }, async () => {
+  const { p, mandar } = await conPalitos('Los faros', { formato: { v0: 'horizontal' }, musica: { v0: '' } })
+  assert.equal(await p.locator('.formato-picker').count(), 0)
+  assert.equal(await p.locator('.encargo-aviso').count(), 0)
+  const { text, encargo } = await mandar()
+  assert.equal(encargo.formato, 'vertical')
+  assert.match(conEncargo(PALITOS, encargo, text).texto, /^Los faros\n\nFormato: vertical$/m)
+  await p.context().close()
+})
+
+test('una card con música de serie empieza en «Automática», y «Sin música» solo si se elige', { skip }, async () => {
+  const { p, musica } = await conPalitos('Los faros')
+  assert.equal(await musica.textContent(), 'Música: Automática')
+  await elegir(p, 'Estilo 0')
+  await p.locator(CAMPO).click()
+  assert.equal(await musica.textContent(), 'Música: Sin música', 'las demás, como siempre')
+  await p.context().close()
+
+  const auto = await conPalitos('Los faros')
+  assert.deepEqual((await auto.mandar()).encargo.musica, { tipo: 'auto' })
+  await auto.p.context().close()
+
+  const sin = await conPalitos('Los faros')
+  await sin.musica.click()
+  await sin.p.locator('.picker-option').filter({ hasText: 'Sin música' }).press('Enter')
+  const { text, encargo } = await sin.mandar()
+  assert.match(conEncargo(PALITOS, encargo, text).texto, /^Música: ninguna — el video va sin música de fondo\.$/m)
+  await sin.p.context().close()
+})
+
+test('un formato escrito que la card no hace se dice, y con un clic sale en el suyo sin tocar el texto', {
+  skip
+}, async () => {
+  const { p, pedidos, mandar } = await conPalitos('Los faros\n\nFormato: horizontal')
+  const aviso = p.locator('.encargo-aviso')
+  assert.equal(await aviso.textContent(), 'Este estilo no hace horizontal: solo vertical. Hacerlo en vertical')
+  const escrito = await p.locator(CAMPO).textContent()
+  await p.locator('.composer .send').click()
+  await p.locator('.composer [role="alert"]').waitFor()
+  assert.equal(pedidos.length, 0)
+  await aviso.getByRole('button').click()
+  await aviso.waitFor({ state: 'detached' })
+  assert.equal(await p.locator(CAMPO).textContent(), escrito)
+  const { text, encargo } = await mandar()
+  const sale = conEncargo(PALITOS, encargo, text)
+  assert.match(sale.texto, /^Los faros\n+Formato: horizontal\n\nFormato: vertical \(este estilo no hace horizontal\)$/m)
+  assert.equal(sale.encargo?.formato, 'vertical')
+  await p.context().close()
+})
+
+test('el que se eligió para esta card y ya no se ofrece se dice, y aceptar el suyo se recuerda', { skip }, async () => {
+  const { p, mandar } = await conPalitos('Los faros', { formato: { palitos: 'horizontal' } })
+  await enIdioma(p, 'en')
+  const aviso = p.locator('.encargo-aviso')
+  assert.equal(await aviso.textContent(), 'This style can’t do horizontal: only vertical. Make it vertical')
+  await aviso.getByRole('button').click()
+  await aviso.waitFor({ state: 'detached' })
+  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.formato)), { palitos: 'vertical' })
+  assert.equal((await mandar()).encargo.formato, 'vertical')
   await p.context().close()
 })

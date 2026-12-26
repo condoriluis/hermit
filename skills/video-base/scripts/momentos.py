@@ -161,12 +161,13 @@ def opcion(args: list[str], nombre: str) -> str | None:
 def con_imagenes(raiz: Path, pedido: str | None) -> str:
     """
     Con qué se genera la portada de este video: lo de la línea `Imágenes:` del mensaje, que llega a `hacer.py` con
-    `--imagenes chatgpt` o `--imagenes "<modelo de Flow>"` (`pedido`) y se queda apuntado en `portada/imagenes.json`
+    `--imagenes chatgpt`, `gemini` o `"<modelo de Flow>"` (`pedido`) y se queda apuntado en `portada/imagenes.json`
     para las corridas que sigan sin él. Vacío si el usuario no eligió con qué: el estilo pone su portada de respaldo.
     """
     apunte = raiz / "portada" / "imagenes.json"
     if pedido is not None:
-        con = "chatgpt" if pedido.strip().lower() in ("chatgpt", "codex") else pedido.strip()
+        con = pedido.strip()
+        con = {"chatgpt": "chatgpt", "codex": "chatgpt", "gemini": "gemini"}.get(con.lower(), con)
         guardar(apunte, {"con": con})
         return con
     try:
@@ -192,7 +193,7 @@ def pedir_portada(raiz: Path, con: str, titulo: str, estilo: str, que: str, refs
                   horizontal: bool = False, decir=None, idioma: str = "es-419") -> subprocess.Popen | None:
     """
     La portada con IA de todo estilo, de fondo desde ya (portada_ia.py), con lo que el usuario eligió en «Imágenes»
-    (`con`: `chatgpt` o un modelo de Flow; vacío, nada). No mira el video, que aún no existe: va del `titulo` (de dos a
+    (`con`: `chatgpt`, `gemini` o un modelo de Flow; vacío, nada). No mira el video, que aún no existe: va del `titulo` (de dos a
     cinco palabras), de cómo se ve el estilo (`estilo`, en inglés: su mundo, sus colores, su letra), de lo que cuenta
     este video (`que`) y de las imágenes de referencia que ya haya (`refs`: el personaje, el protagonista, una foto).
     El título va en el `idioma` de la pieza, `es-419` o `en`: lo lee el estilo y lo pasa.
@@ -209,7 +210,7 @@ def pedir_portada(raiz: Path, con: str, titulo: str, estilo: str, que: str, refs
            "--titulo", titulo, "--estilo", estilo, "--que", que, "--idioma", idioma,
            *[x for r in refs if Path(r).is_file() for x in ("--ref", str(r))], *(["--horizontal"] if horizontal else [])]
     log = open(salida.parent / "ia.log", "w", encoding="utf-8")
-    decir(f"portada con IA ({'ChatGPT' if con == 'chatgpt' else 'Flow, ' + con}), de fondo mientras se hace el video")
+    decir(f"portada con IA ({ {'chatgpt': 'ChatGPT', 'gemini': 'Gemini'}.get(con, 'Flow, ' + con) }), de fondo mientras se hace el video")
     return subprocess.Popen(cmd, cwd=raiz, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
 
 

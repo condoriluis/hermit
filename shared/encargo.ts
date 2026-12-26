@@ -25,6 +25,28 @@ const DURACION = /^\d+(?: a \d+)? (?:s|min)$/
 const deImagen = (produce?: Produce) => produce === 'imagen' || produce === 'publicacion'
 const conFormato = (produce?: Produce) => !!produce && produce !== 'articulo'
 
+/**
+ * Los formatos que hace una card, los que ofrece el compositor: los de su clase o, si dice menos (`formatos`), esos. Uno
+ * guardado o escrito que no esté aquí se le dice al usuario en la pantalla, y al agente en su línea (`lineaFormato`).
+ */
+export function formatosDe({ produce, formatos }: Pick<Card, 'produce' | 'formatos'>): string[] {
+  if (!conFormato(produce)) return []
+  if (deImagen(produce)) return PROPORCIONES
+  return formatos ? FORMATOS.filter((f) => (formatos as string[]).includes(f)) : FORMATOS
+}
+
+/** El formato en que saldrá la pieza: el pedido o, si la card no lo hace (`formatos`), el suyo. */
+export function formatoHecho(card: Pick<Card, 'produce' | 'formatos'>, formato: string): string {
+  if (!card.formatos || deImagen(card.produce)) return formato
+  const hace = formatosDe(card)
+  return hace.includes(formato) ? formato : (hace[0] ?? formato)
+}
+
+function lineaFormato(card: Card, formato: string): string {
+  const hecho = formatoHecho(card, formato)
+  return `Formato: ${hecho}${hecho === formato ? '' : ` (este estilo no hace ${formato})`}`
+}
+
 /** La guía que nombra una línea: cada clase de pieza tiene la suya, y las de `video-base` son de los videos. */
 const guiaDe = ({ produce }: Pick<Card, 'produce'>, deVideo: string) =>
   !produce || produce === 'video' ? `video-base/${deVideo}` : `guias/${produce}.md`
@@ -72,7 +94,7 @@ export function lineasDelEncargo(card: Card, encargo: Encargo, sinTexto = false)
       `Serie: ${e.serie.nombre} (${e.serie.archivo}; cómo se usa, en ${guiaDe(card, 'SERIES.md')})${sinTexto ? '. Elige tú el tema.' : ''}`,
     e.marca && `Marca: ${e.marca}`,
     lineaElenco(card, e.elenco),
-    e.formato && `Formato: ${e.formato}`,
+    e.formato && lineaFormato(card, e.formato),
     e.duracion && lineaDuracion(card, e.duracion),
     e.voz && lineaVoz(card, e.voz.id, e.voz.nombre),
     lineaMusica(card, e.musica),
@@ -123,21 +145,24 @@ export function leerEncargo(card: Card, dato: unknown): Encargo | undefined {
 
 /**
  * El primer mensaje con las líneas de lo elegido detrás de lo que escribió el usuario, y el encargo que se guarda. Un
- * formato o un elenco escrito en el mensaje manda: se guarda ese, y su línea no se repite.
+ * formato o un elenco escrito en el mensaje manda: se guarda ese, y su línea no se repite. Si la card no hace el formato
+ * pedido, lo escrito se queda como está, la línea dice en cuál sale y por qué, y se guarda ese.
  */
 export function conEncargo(card: Card, dato: unknown, texto: string): { texto: string; encargo?: Encargo } {
-  const elegido = leerEncargo(card, dato)
-  if (!elegido) return { texto }
   const formato = formatoEscrito(card, texto)
+  const imposible = !!formato && formatoHecho(card, formato) !== formato
+  const elegido = leerEncargo(card, dato) ?? (imposible ? {} : undefined)
+  if (!elegido) return { texto }
+  const pedido = formato ?? elegido.formato
   const elenco = elencoEscrito(card, texto)
   const lineas = lineasDelEncargo(
     card,
-    { ...elegido, ...(formato && { formato: undefined }), ...(elenco && { elenco: undefined }) },
+    { ...elegido, ...(formato && { formato: imposible ? formato : undefined }), ...(elenco && { elenco: undefined }) },
     !texto
   )
   return {
     texto: [texto, ...lineas].filter(Boolean).join('\n\n'),
-    encargo: { ...elegido, ...(formato && { formato }), ...(elenco && { elenco }) }
+    encargo: { ...elegido, ...(pedido && { formato: formatoHecho(card, pedido) }), ...(elenco && { elenco }) }
   }
 }
 
@@ -152,7 +177,10 @@ const LECTURAS: [RegExp, (m: string[], linea: string) => Encargo][] = [
   ],
   [/^Marca: (.+)$/, ([, marca]) => ({ marca })],
   [/^Elenco: ([\w-]+) \([\w-]+\/elencos\/\1\.md\)$/, ([, elenco]) => ({ elenco })],
-  [lineaDe(`Formato: (${[...FORMATOS, ...PROPORCIONES].join('|')})`), ([, formato]) => ({ formato })],
+  [
+    lineaDe(String.raw`Formato: (${[...FORMATOS, ...PROPORCIONES].join('|')})(?: \(este estilo no hace [\w:]+\))?`),
+    ([, formato]) => ({ formato })
+  ],
   [
     lineaDe(
       String.raw`Duración: (\d+(?: a \d+)? (?:s|min)) \((?:la duración total del video; cómo la usa tu estilo, en|(?:de 9 a 12 clips: )?reparte los clips de 8 s y recorta al final;) ${GUIA}\)`

@@ -235,7 +235,7 @@ export const Video: React.FC<{ limpio?: boolean; revisar?: boolean }> = ({ limpi
       {entrada?.tipo === "destello" || entrada?.tipo === "fundido" ? <Entrada tipo={entrada.tipo} k={entrada.k} /> : null}
       <Audio src={staticFile("voz.wav")} />
       {/* música propia y efectos reales CC0 (tools/sonidos.py): sin reclamaciones de Content ID */}
-      <Audio src={staticFile("stickman/sonidos/musica.wav")} volume={0.16} />
+      {FICHA.musica === false ? null : <Audio src={staticFile("stickman/sonidos/musica.wav")} volume={0.16} />}
       {EFECTOS.map((e, i) => (
         <Sequence key={i} from={e.desde} durationInFrames={60} layout="none">
           <Audio src={staticFile(`stickman/sonidos/${e.archivo}.wav`)} volume={e.volumen} />

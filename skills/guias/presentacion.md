@@ -4,8 +4,9 @@ Lo que dicen las líneas del mensaje en una presentación. Las pone Hermit con l
 skill; si después pide otra cosa en el chat, vale lo último que dijo.
 
 - `Carpeta:` es la carpeta del hilo, en ruta completa: ahí va todo.
-- `Formato: horizontal` es 16:9, el de las diapositivas. Es el único que sabe hacer el exportador: con `Formato: vertical` (o
-  si piden cuadrada) hazla en 16:9 y dilo al empezar, en una frase, no al entregar.
+- `Formato: horizontal` es 16:9, el de las diapositivas. Es el único que sabe hacer el exportador y el único que ofrece
+  Hermit. Si aun así el mensaje dice `Formato: vertical` (o piden cuadrada), hazla en 16:9 y dilo al empezar, en una frase,
+  no al entregar.
 - `Idioma:` es el de la presentación, no el de tus respuestas: diapositivas, notas del orador, título y lo escrito dentro de
   las imágenes. Se escribe en ese idioma desde el principio, no se traduce. Una cita va traducida y dice de quién es. Sin la
   línea, español.

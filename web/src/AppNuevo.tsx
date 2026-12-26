@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cardDelElenco, elencoEscrito, mismaFamilia } from '../../shared/elencos'
-import { type Encargo, formatoEscrito as formatoDelMensaje } from '../../shared/encargo'
+import { type Encargo, formatoEscrito as formatoDelMensaje, formatoHecho } from '../../shared/encargo'
 import { mensaje } from '../../shared/errores.ts'
 import { idiomaDePieza } from '../../shared/idioma.ts'
 import type { Card, Marcas, Model, Previa, Serie, SessionMeta, VideoHecho } from '../../shared/types'
@@ -18,7 +18,15 @@ import { TarjetasEnlaces } from './Enlaces' // tarjeta de los enlaces
 import { Confirm } from './Confirm'
 import { Composer, Icon, Picker, type Draft } from './Composer'
 import { Segmento } from './Segmento'
-import { type Elegido, mirarElegido, musicaPedida, Selectores, useServicios, vozPedida } from './Encargo'
+import {
+  type Elegido,
+  mirarElegido,
+  musicaPedida,
+  musicaSinElegir,
+  Selectores,
+  useServicios,
+  vozPedida
+} from './Encargo'
 import { recordar, useRecordado } from './recordado' // lo último sabido mientras llega el servidor
 import { imagenPosible } from '../../shared/flow'
 import { useSoltar } from './Soltar'
@@ -257,7 +265,7 @@ export function NewSession(props: {
   const conMarcas = (marcas.base !== undefined ? 1 : 0) + marcas.otras.length > 1
   const laMarca = conMarcas && marcas.otras.includes(marca) ? marca : ''
   const lote = !!card.lote && enlaces.length > 1 && !!porEnlace[card.id]
-  // Todo estilo de video hace los dos formatos (skills/video-base/FORMATO.md): la skill hace solo el elegido. La card
+  // Los estilos de video hacen los dos formatos (skills/video-base/FORMATO.md) o los de `formatos` en su card. La card
   // recuerda el último; una idea de YouTube ya lo trae escrito en el mensaje (`Formato: horizontal`), y ese manda.
   // La card de imágenes ofrece además las otras proporciones que Nano Banana compone (`FORMATOS_IMAGEN`); el mensaje
   // lleva la proporción tal cual (`Formato: 1:1`).
@@ -273,7 +281,15 @@ export function NewSession(props: {
           ? '1:1'
           : '9:16'
         : 'vertical'
-  const formato = formatoReal(formatoEscrito ?? formatos[card.id] ?? formatoPorDefecto, esImagen)
+  // Uno que la card no hace (`formatos` en `cards.json`) se dice y no se manda hasta aceptar el suyo. El escrito se queda
+  // en el mensaje, y aceptarlo vale para esa card y ese formato.
+  const [aceptado, setAceptado] = useState('')
+  const escritoAqui = formatoEscrito && `${card.id} ${formatoEscrito}`
+  const pedidoFormato = formatoReal(
+    formatoEscrito ?? formatos[card.id] ?? formatoHecho(card, formatoPorDefecto),
+    esImagen
+  )
+  const formato = escritoAqui && aceptado === escritoAqui ? formatoHecho(card, pedidoFormato) : pedidoFormato
   // El idioma de lo que se crea (`video-base/IDIOMA.md`): sin elegir, el de la app. La card recuerda el último. Su línea
   // `Idioma:` la pone el servidor (`server/rutas/sesiones.ts`).
   const [idiomas, setIdiomas] = useStored<Record<string, string>>('idiomaPieza', {})
@@ -302,8 +318,9 @@ export function NewSession(props: {
   const tEncargo = useTextos('composer').encargo
   // La voz: mandarla tú (vacía) o que el agente la genere en AI Studio, Fish Audio o ElevenLabs (`Voz.tsx`).
   const [voces, setVoces] = useStored<Record<string, string>>('voz', {})
-  // La música de fondo, en el compositor de los estilos que la saben poner (`card.musica`): '' es sin música (como
-  // antes, opt-in), 'auto' la elige el agente de la biblioteca y el nombre de una pista la fija (`card.musicaPistas`).
+  // La música de fondo, en el compositor de los estilos que la saben poner (`card.musica`): '' es sin música, 'auto' la
+  // elige el agente de la biblioteca y el nombre de una pista la fija (`card.musicaPistas`). Sin tocarla va sin música, o
+  // con la del estilo si la card la lleva de serie (`musicaDeSerie`).
   const [musicas, setMusicas] = useStored<Record<string, string | boolean>>('musica', {})
   const guardada = musicas[card.id]
   // Las imágenes: con ChatGPT o con un modelo de Google Flow (`Flow.tsx`). Antes se recordaba una para todas las cards, y
@@ -314,7 +331,7 @@ export function NewSession(props: {
   const [clips, setClips] = useStored<Record<string, string>>('clips', {})
   const elegido: Elegido = {
     voz: voces[card.id] ?? '',
-    musica: guardada === true ? 'auto' : guardada || '',
+    musica: guardada === true ? 'auto' : guardada === undefined ? musicaSinElegir(card) : guardada || '',
     imagenes: imagenes[card.id] ?? imagenDeAntes,
     clips: clips[card.id] ?? ''
   }
@@ -358,7 +375,8 @@ export function NewSession(props: {
   )
 
   const alElegir = {
-    formato: (n: Record<string, string>) => setFormatos({ ...formatos, ...n }),
+    formato: (n: Record<string, string>) =>
+      escritoAqui ? setAceptado(escritoAqui) : setFormatos({ ...formatos, ...n }),
     duracion: (n: Record<string, string>) => setDuraciones({ ...duraciones, ...n }),
     voz: (n: Record<string, string>) => setVoces({ ...voces, ...n }),
     musica: (n: Record<string, string>) => setMusicas({ ...musicas, ...n }),
@@ -370,6 +388,7 @@ export function NewSession(props: {
   const pedido = {
     card,
     elegido,
+    formato,
     idioma,
     encargo: (r: typeof servicios.respuestas): Encargo => ({
       serie: laSerie && { nombre: laSerie.nombre, archivo: laSerie.archivo },
@@ -396,8 +415,8 @@ export function NewSession(props: {
       setEsperando(true)
       r = await servicios.esperar(falta).finally(() => setEsperando(false))
     }
-    const { elegido, idioma, encargo } = ahora()
-    if (Object.keys(mirarElegido(card, elegido, r).no).length) {
+    const { elegido, formato, idioma, encargo } = ahora()
+    if (Object.keys(mirarElegido(card, elegido, r).no).length || formatoHecho(card, formato) !== formato) {
       // En una ventana baja los selectores hacen scroll, y el porqué puede quedar fuera de la vista.
       document.querySelector('.composer-extra .encargo-aviso')?.scrollIntoView({ block: 'nearest' })
       throw new Error(tEncargo.noSeMando)

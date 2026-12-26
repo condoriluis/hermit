@@ -282,6 +282,25 @@ test('lo que ya no se puede usar se dice al abrirla, y sigue elegido', { skip },
   assert.deepEqual(sessions.meta(id)?.encargo, ENCARGO)
 })
 
+test('un hilo con un formato que su card no hace lo dice sin frenar nada, y aceptarlo no pide rehacer el video', {
+  skip
+}, async (t) => {
+  const card = { formatos: ['vertical'], musicaPistas: undefined, musicaDeSerie: true } as Partial<Card>
+  const h = await abrir(t, [1280, 800], { encargo: { formato: 'horizontal' }, card, terminado: true })
+  const { p } = h
+  assert.equal(await mandar(p, 'Sigue', h.enviados), 'Sigue', 'se puede mandar igual')
+  h.contesta()
+  await p.locator(LINEA).click()
+  const aviso = p.locator('.encargo-aviso')
+  assert.equal(await aviso.textContent(), 'Este estilo no hace horizontal: solo vertical. Hacerlo en vertical')
+  assert.equal(await p.locator('.encargo-opciones .formato-picker').count(), 0)
+  await menu(p, /^Música: Automática/).waitFor() // sin elegir, la que lleva de serie
+  await aviso.getByRole('button').click()
+  await aviso.waitFor({ state: 'detached' })
+  assert.equal(await p.locator('.encargo-nota').textContent(), 'El agente lo sabrá con tu próximo mensaje.')
+  assert.match(await mandar(p, 'Más corto', h.enviados), /^Formato: vertical$/m)
+})
+
 test('un hilo de antes lo enseña desde su primer mensaje, y uno sin nada elegido no tiene fila', {
   skip
 }, async (t) => {

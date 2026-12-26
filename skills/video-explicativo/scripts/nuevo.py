@@ -17,7 +17,7 @@ voz muda, para que la plantilla se vea en Remotion Studio antes de que llegue la
 leen la plantilla (el tamaño y dónde va cada cosa, `ZONA` en src/tema.ts) y final.py. Un video nace en un formato y
 no cambia: el otro es otro video. `--marca` es la de la línea `Marca:` (sin ella, la de siempre; ver marca.py).
 `--musica`, si el mensaje trae `Música: de fondo`: deja src/datos/musica.json, y final.py le pone música bajo la voz.
-`--imagenes`, lo de la línea `Imágenes:`: `chatgpt` o el modelo de Flow («Nano Banana 2.1»). Deja src/datos/imagenes.json,
+`--imagenes`, lo de la línea `Imágenes:`: `chatgpt`, `gemini` o el modelo de Flow («Nano Banana 2.1»). Deja src/datos/imagenes.json,
 y hacer.py genera con eso la portada, de fondo mientras hace la voz y el render (portada_ia.py de video-base). Cada
 `--adjunta` (las `Imagen adjunta:` del mensaje) se copia a fuentes/adjuntas/: la portada las toma de referencia.
 """
@@ -96,7 +96,7 @@ def main() -> None:
     if musica:
         guardar_json(destino / "src" / "datos" / "musica.json", {}, indent=None)
     if imagenes:
-        con = "chatgpt" if imagenes.lower() in ("chatgpt", "codex") else imagenes
+        con = {"chatgpt": "chatgpt", "codex": "chatgpt", "gemini": "gemini"}.get(imagenes.lower(), imagenes)
         guardar_json(destino / "src" / "datos" / "imagenes.json", {"con": con}, indent=None)
     for k, a in enumerate(a for a in adjuntas if a.is_file()):
         (destino / "fuentes" / "adjuntas").mkdir(parents=True, exist_ok=True)

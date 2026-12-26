@@ -15,7 +15,8 @@ Qué significan `Formato:`, `Idioma:`, `Imágenes:` y `Carpeta:` en una presenta
 en [guias/presentacion.md](../guias/presentacion.md). Cómo se generan las imágenes, en
 [guias/imagen.md](../guias/imagen.md): léela antes del paso 3.
 
-**Solo hace 16:9**, elija lo que elija el usuario en `Formato:`. Si pidió otro, díselo antes de empezar.
+**Solo hace 16:9**, y es lo único que Hermit ofrece en esta card (`Formato: horizontal`). Si aun así el usuario pide otro,
+díselo antes de empezar.
 
 De `Idioma:` sale la clave `idioma` de `presentacion.json`: en inglés, escribe `"idioma": "en"` y sigue «En inglés», más
 abajo; en español, sin la clave.

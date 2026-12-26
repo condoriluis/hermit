@@ -66,13 +66,15 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
   - **55–70 s, el giro**: el dato que no se cree.
   - **70–80 s, qué quedó de aquello** y el plano que repite el primero.
 - **Un plano por frase o sustantivo**: cuando la voz dice «margarita», hay plano de la margarita.
-- **Formato: solo vertical** 1080×1920 (TikTok, Reels, Shorts). Si el mensaje trae `Formato: horizontal`,
-  dilo con claridad y no lo hagas: los subtítulos, las salas, los encuadres y la lectura de los planos
-  están hechos para vertical; en horizontal no se hace.
+- **Formato: solo vertical** 1080×1920 (TikTok, Reels, Shorts): el único que Hermit ofrece en esta card. Si aun así el
+  mensaje trae `Formato: horizontal`, dilo con claridad y no lo hagas: los subtítulos, las salas, los encuadres y la
+  lectura de los planos están hechos para vertical; en horizontal no se hace.
 - **La voz**: la que elija el usuario (`Voz:` del mensaje, ver [`VOZ.md`](../video-base/VOZ.md)). Ninguna otra.
-- **La música**: con `Música: de fondo…`, la del kit. Sin la línea también va: Hermit no te avisa de si eligió «Sin música»,
-  así que dile antes de empezar que el video la lleva y que se la puedes quitar. Si el usuario no quiere música, después
-  de `npm run sonidos` borra `public/stickman/sonidos/musica.wav` y quita su `<Audio>` de `src/Video.tsx`.
+- **La música**: con `Música: ninguna`, el video va sin ella: `musica: false` en `src/ficha.ts`, y ni la vista previa, ni el
+  render, ni las pistas del Editor la llevan (los efectos y la voz siguen). Con `Música: de fondo…`, o sin la línea, la del
+  kit, sin declarar nada. Si la piden o la quitan después, cambia ese campo y vuelve a correr los pasos 10 y 11. Un
+  proyecto de antes, cuyo `Ficha` no tiene `musica`, no lo lee: copia de la plantilla ese campo y la línea de `musica.wav`
+  de `src/Video.tsx`.
 - **El tema**: con la línea `Serie:`, el que pida ([`SERIES.md`](../video-base/SERIES.md)), también con historia real y giro.
 - **La portada** se genera con lo que diga `Imágenes:` ([`FLOW.md`](../video-base/FLOW.md)). Lo demás lo dibuja el kit.
 
@@ -124,6 +126,7 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
      quedan los de siempre (verde lima / blanco / blanco 55 %); si el usuario pide otro color,
      se declara aquí, no se toca `Video.tsx`.
    - `idioma`: solo en un short en inglés (`"en"`); sin él, español.
+   - `musica: false`: solo con `Música: ninguna`; sin él, con la del kit.
    - `TT` en `src/mundo.tsx`: un tiempo por momento clave de la voz (sale de `palabras.ts`).
    - Referencia completa de una ficha terminada: `src/ficha.ts` del proyecto
      «short-stickman-historia-real» (tres lugares, decorado animado con `momentos`); para una sola
@@ -172,7 +175,7 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 8. **Sonidos**: `npm run sonidos` (la música dura lo que la voz, lo lee sola de `voz.json`). En
    `src/Video.tsx`, la lista `SONIDOS` pone cada efecto en su segundo: `whoosh` en barridos (como mucho
    uno cada 3 s), `pop` cuando aparece algo, `golpe` cuando cae, `logro` en el momento clave, `sub` en
-   el giro. Efectos a ~0,3 de volumen; la música a 0,16.
+   el giro. Efectos a ~0,3 de volumen; la música a 0,16 (con `musica: false`, no suena aunque el archivo esté).
 9. **Revisión**: `npm run comprobar` (types) y `npm run revisar` hasta el ✅. Arreglos ya vistos:
    - «la mano de X no llega» → acerca el objeto al personaje (o el `pos`), o `inclina` más; lo que se
      frota o escribe, la mano tiene que tocarlo.
@@ -187,7 +190,7 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
    - Banda en los cambios de sala → deja ≥0,8 s entre planos de salas distintas.
    Luego abre `revision/hoja.html` y míralo foto a foto.
 10. **Declaración para el Editor**: `python -B -X utf8 <skill>/scripts/declarar.py` — arma `src/edicion.json` (los
-    planos como escenas, la voz, la música y cada efecto) para que el Editor muestre el short por partes y se pueda
+    planos como escenas, la voz, la música si la lleva y cada efecto) para que el Editor muestre el short por partes y se pueda
     retocar; el MP4 de `out/` sigue siendo la entrega. Va con la ficha y los sonidos cerrados, antes del render.
 11. **Render**: `npm run render` → `out/video.mp4` (ya sale a −14 LUFS con el pico ≤ −1 dBTP: `tools/volumen.mjs` usa el `masterizar.mjs` de video-base). Solo con ✅.
     Corre `scripts/final.py`, el mismo del «Renderizar» del Editor: con la edición a mano (`public/edicion.json`, V8) ya

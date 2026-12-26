@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { type Encargo, encargoDeTexto, MONETIZAR } from '../../shared/encargo'
+import { type Encargo, encargoDeTexto, formatoHecho, formatosDe, MONETIZAR } from '../../shared/encargo'
 import { mensaje } from '../../shared/errores.ts'
 import { IMAGEN_CHATGPT, IMAGEN_GEMINI, MODELOS_IMAGEN, OPCIONES_CLIPS } from '../../shared/flow'
 import type { AgentEvent, Card, EstadoFlow, EstadoVoz, PistaMusica, SessionMeta } from '../../shared/types'
@@ -29,6 +29,9 @@ export interface Elegido {
   imagenes: string
   clips: string
 }
+
+/** La música de una card en la que aún no se eligió: la de su estilo, si la lleva de serie. */
+export const musicaSinElegir = (card: Card) => (card.musicaDeSerie ? 'auto' : '')
 
 type Biblioteca = { pistas: PistaMusica[]; carpeta: string }
 
@@ -158,7 +161,8 @@ const Aviso = ({ texto }: { texto?: string }) =>
  * Los selectores de lo que ofrece la card, según lo que produce (`produce`) y no por sus etapas: el video lleva formato,
  * duración, voz, música e imágenes; las imágenes y las presentaciones, formato e imágenes (la proporción de las
  * diapositivas o de cada imagen); el artículo, solo el motor de su portada. `valores.voz` y los demás van tal como se
- * eligieron, se puedan usar o no. `idioma`: el menú de «Nuevo chat», que va en medio.
+ * eligieron, se puedan usar o no. El formato, solo entre los que hace la card (`formatosDe`): con uno no se pregunta, y si
+ * el pedido es otro, se dice y se acepta el suyo con un clic. `idioma`: el menú de «Nuevo chat», que va en medio.
  */
 export function Selectores(props: {
   card: Card
@@ -184,9 +188,12 @@ export function Selectores(props: {
   const opciones = esImagen ? FORMATOS_IMAGEN : FORMATOS_ENCUEADRE
   const formato = formatoReal(valores.formato, esImagen)
   const actual = opciones.find((o) => o.valor === formato) ?? opciones[0]
+  const hace = formatosDe(card)
+  const hecho = formato && formatoHecho(card, formato)
+  const nombre = (f: string) => t.formatos[f as keyof typeof t.formatos].nombre.toLowerCase()
   return (
     <>
-      {!!card.produce && card.produce !== 'articulo' && (
+      {hace.length > 1 && (
         <Picker
           flotante
           className="formato-picker"
@@ -201,22 +208,32 @@ export function Selectores(props: {
           groups={[
             {
               label: props.formatoEscrito ? p.formatoDeLaIdea : esImagen ? p.formatoImagenes : p.formatoVideo,
-              options: opciones.map((o) => ({
-                value: o.valor,
-                label: (
-                  <span className="formato-op">
-                    <span className={`formato-ico ${o.ico}`} />
-                    <span className="formato-txt">
-                      <b>{t.formatos[o.valor].nombre}</b>
-                      <small>{t.formatos[o.valor].detalle}</small>
+              options: opciones
+                .filter((o) => hace.includes(o.valor))
+                .map((o) => ({
+                  value: o.valor,
+                  label: (
+                    <span className="formato-op">
+                      <span className={`formato-ico ${o.ico}`} />
+                      <span className="formato-txt">
+                        <b>{t.formatos[o.valor].nombre}</b>
+                        <small>{t.formatos[o.valor].detalle}</small>
+                      </span>
                     </span>
-                  </span>
-                )
-              }))
+                  )
+                }))
             }
           ]}
           onChange={(f) => onCambio('formato', f)}
         />
+      )}
+      {hecho !== formato && (
+        <span className="encargo-aviso" role="status">
+          {textos('composer').encargo.sinFormato(nombre(formato), nombre(hecho))}{' '}
+          <button type="button" className="link" onClick={() => onCambio('formato', hecho)}>
+            {textos('composer').encargo.usarFormato(nombre(hecho))}
+          </button>
+        </span>
       )}
       {props.idioma}
       {conVideo && (
@@ -400,7 +417,7 @@ function Cambiar({
           formato: e.formato ?? '',
           duracion: e.duracion ?? '',
           voz: e.voz?.id ?? '',
-          musica: valorMusica(e.musica),
+          musica: e.musica ? valorMusica(e.musica) : musicaSinElegir(card),
           imagenes: e.imagenes ?? '',
           clips: e.clips ?? ''
         }}
@@ -422,10 +439,12 @@ function PorDecir({ session, card, encargo: e }: { session: SessionMeta; card: C
   const { encargo: t } = useTextos('composer')
   const { avance } = useAvance(session.id)
   const antes = session.encargoDicho
+  // Aceptar el formato que hace la card no cambia el video: ya salió en ese.
+  const sale = (x?: Encargo) => x?.formato && formatoHecho(card, x.formato)
   const rehace =
     card.produce === 'video' &&
     !!avance?.finales?.length &&
-    (antes?.formato !== e.formato || antes?.duracion !== e.duracion || antes?.voz?.id !== e.voz?.id)
+    (sale(antes) !== sale(e) || antes?.duracion !== e.duracion || antes?.voz?.id !== e.voz?.id)
   return (
     <p className="encargo-nota" role="status">
       {t.porDecir}

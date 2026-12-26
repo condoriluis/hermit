@@ -62,6 +62,8 @@ export type DestelloFicha = { c: V3; en: string; antes?: number; dur?: number; r
 export type Ficha = {
   /** idioma del vídeo; sin declarar, español. En inglés, INGLES.md de la skill */
   idioma?: "es-419" | "en";
+  /** `false`: el vídeo va sin música de fondo (la línea `Música: ninguna`). Sin declarar, la del kit */
+  musica?: false;
   /** lugar del catálogo (src/catalogo/ + LUGARES en motor.tsx) */
   lugar: string;
   /** más lugares del catálogo, cada uno en su sala (la cámara barre de uno a otro) */
