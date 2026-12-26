@@ -351,8 +351,10 @@ export const esqueleto = (e: Especie, s: Estado): Esqueleto => {
     // el párpado: una ceja corta en el perro, la comisura en el gato
     if (e === "perro") {
       const alza = gesto === "sorpresa" ? 0.012 : gesto === "concentrado" ? -0.004 : 0;
+      // en reposo cae hacia fuera, que es una cara buena; concentrado, hacia dentro
+      const ceño = gesto === "concentrado" ? -0.006 : 0.0045;
       const P = (x: number, y: number) => C(mas(mas(c, u, x), v, y + alza));
-      lineas.push({ pieza: "cabeza", a: P(-0.013, 0.032 + (gesto === "concentrado" ? l * 0.006 : 0)), b: P(0.013, 0.032 - (gesto === "concentrado" ? l * 0.006 : 0)), ra: 0.0036, rb: 0.0036, n: G(n), ojo: true });
+      lineas.push({ pieza: "cabeza", a: P(-0.012, 0.034 + ceño * l), b: P(0.012, 0.034 - ceño * l), ra: 0.0032, rb: 0.0032, n: G(n), ojo: true });
     } else lineas.push({ pieza: "cabeza", a: C(mas(mas(c, u, l * ru * 0.8), v, rv * 0.2)), b: C(mas(mas(c, u, l * ru * 1.45), v, rv * 0.62)), ra: 0.0032, rb: 0.0012, n: G(n), ojo: true });
   }
 

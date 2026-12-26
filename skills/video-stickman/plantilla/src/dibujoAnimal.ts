@@ -47,7 +47,7 @@ const FRAG = /* glsl */ `
   }
   void main(){
     vec2 p = vP; float px = max(fwidth(p.x), 1e-5);
-    float w0 = max(linea, 1.5 * px);
+    float w0 = max(min(linea, dist * .0095), 1.5 * px);   // de cerca, la línea no engorda con el animal
     vec3 c = vec3(0.); float al = 0., z = -1e3, deCuerpo = 1e3, deCabeza = 1e3;
     for (int g = 0; g < nP; g++) {
       vec4 G = pz[g], J = pzJ[g], K = pzC[g];
@@ -289,7 +289,7 @@ export const orientaAnimal = (o: THREE.Object3D, cam: THREE.Camera, u: U, e: Esq
     }
     const j = P(jv);
     u.pzJ.value[g].set(j[0], j[1], jr * j[3], ja);
-    const fina = n === "cola" ? 0.76 : n.startsWith("oreja") ? 0.86 : n === "quijada" ? 0.7 : n === "nariz" ? 0.4 : 1;
+    const fina = n === "cola" ? 0.76 : n.startsWith("oreja") ? 0.86 : n === "quijada" ? 0.7 : n === "nariz" ? 0.4 : n === "cuerpo" || n === "cabeza" ? 1 : 0.62 + 0.2 * Math.min(1, Math.max(0, asoma(n) / 0.05 + 0.5)); // las patas, más finas, y más aún las del fondo
     // 0 = nace del cuerpo y se funde con él · 1 = el cuerpo · 2 = la cabeza · 3 = nace de la cabeza
     const papel = n === "cuerpo" ? 1 : n === "cabeza" ? 2 : n.startsWith("oreja") || n === "quijada" || n === "nariz" ? 3 : 0;
     u.pzL.value[g].set(fina, papel || n === "cola" ? 1 : 0.8 + 0.2 * Math.min(1, Math.max(0, asoma(n) / 0.05 + 0.5)), papel, 0);
