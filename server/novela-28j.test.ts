@@ -569,6 +569,23 @@ test('medir.py avisa de la escena que suena mucho menos que las demás, con el v
   oido['esc-01'].segmentos[0].start = 1.4
   escribir(p, { 'revision/transcripcion-clips.json': oido })
   assert.match(mide(), /nadie habla hasta el segundo 1\.4: entra más tarde en esc-01 \(`trim`, `desde` 1\.2\)/)
+  // Un corte a mitad de palabra le quita su subtítulo: dice a dónde moverlo, y ahí calla.
+  const partido = (hasta: number, desde: number) =>
+    escribir(p, {
+      'recortes.json': {
+        version: 2,
+        clips: { 'esc-01': { hasta }, 'esc-01-b': { fuente: 'esc-01', desde, hasta: 2.5 } },
+        orden: ['esc-01', 'esc-01-b', 'esc-02', 'esc-03']
+      }
+    })
+  partido(1.9, 1.9)
+  const mueve =
+    /el corte de esc-01 en [\d.]+ parte «\S+», que se queda sin subtítulo: acaba uno en ([\d.]+) y empieza el otro en ([\d.]+)/.exec(
+      mide()
+    )
+  assert.ok(mueve, mide())
+  partido(Number(mueve[1]), Number(mueve[2]))
+  assert.doesNotMatch(mide(), /el corte de/)
   // Sin lo que se oyó al montar no transcribe nada: calla.
   rmSync(join(p, 'revision'), { recursive: true })
   assert.doesNotMatch(mide(), /Aviso|Oyendo/)

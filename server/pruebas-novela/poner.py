@@ -31,7 +31,7 @@ VIDEOS = {
     "devnovela": ("vertical", [
         ("PRUEBA El servidor heredado · Parte 1 · El testamento", 0.5, [
             ("oficina", "medio", "pit", "jota", "pit", "Tu firma está en la última hoja"),
-            ("oficina", "medio", "pit", "jota", "jota", "El abuelo dejó el servidor a uno solo de nosotros y no fui yo quien lo escribió"),
+            ("oficina", "medio", "pit", "jota", "jota", "El abuelo dejó el servidor a uno solo de nosotros y no fui yo"),
             ("oficina", "primer plano", "pit", "jota", "pit", "Mientes"),
             ("sotano", "entero", "pit", "jota", "jota", "Lo apagué la noche que él desapareció porque alguien seguía escribiendo desde aquí"),
             ("sotano", "medio", "pit", "jota", "pit", "Continuará en la parte dos")],
@@ -51,7 +51,7 @@ VIDEOS = {
     "novela-clips": ("horizontal", [
         ("PRUEBA La panadería · Parte 1 · La receta robada", 0.9, [
             ("oficina", "medio", "cubo", "jota", "cubo", "Esa receta es de mi madre"),
-            ("oficina", "medio", "cubo", "jota", "jota", "Tu madre la copió del cuaderno que tienes ahí en la mano desde hace media hora"),
+            ("oficina", "medio", "cubo", "jota", "jota", "Tu madre la copió del cuaderno que tienes ahí en la mano"),
             ("oficina", "primer plano", "cubo", "jota", "cubo", "Este cuaderno se quemó"),
             ("sotano", "entero", "cubo", "jota", "jota", "Se quemó el horno viejo pero alguien sacó el cuaderno antes")],
          {"musica": [("esc-01", "enredo"), ("esc-03", "tension")], "golpes": ["esc-03"]}, "esc-02"),
@@ -126,11 +126,14 @@ def edicion(ancho: int, escenas: list[tuple], cual: str) -> dict:
     def cerca(q: str, escala: float) -> list[dict]:
         tope = (escala - 1) / 2
         return [{"t": 0, "escala": escala, "x": round(max(-tope, min(tope, (0.5 - centros[q] / ancho) * escala)), 3), "y": 0}]
-    parte = round(0.4 + SEGUNDOS_PALABRA * round(len(texto.split()) * 0.6), 2)
+    # El corte cae entre dos palabras, con los tiempos que les da el montaje: la que se parte pierde su subtítulo.
+    import unir
+    palabras = [w for s in unir.subs_de_segmentos([{"start": 0.4, "end": fin, "text": texto}]) for w in s["palabras"]]
+    parte = min((w["s"] for w in palabras), key=lambda s: abs(s - fin * 0.6))
     ids = [f"esc-{n:02d}" for n in range(1, len(escenas) + 1)]
     ids[ids.index(cual) + 1:ids.index(cual) + 1] = [f"{cual}-cerca", f"{cual}-oye"]
     return {"version": 2, "orden": ids, "clips": {
-        cual: {"desde": 0, "hasta": parte},
+        cual: {"desde": 0, "hasta": round(parte + 0.03, 2)},
         f"{cual}-cerca": {"fuente": cual, "desde": parte, "hasta": round(fin + 0.15, 2), "keyframes": cerca(habla, 1.3)},
         f"{cual}-oye": {"fuente": cual, "desde": round(min(fin + 0.2, LARGO - 1.3), 2), "hasta": round(min(fin + 1.5, LARGO), 2), "silencio": True,
                         "keyframes": cerca(oye, 1.7)}}}

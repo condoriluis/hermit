@@ -68,7 +68,7 @@ cierra sobre quien habla a mitad de una línea larga, y Veo deja al final de 1 a
 [
   { "tipo": "duplicate", "clipId": "esc-03", "nuevoId": "esc-03-oye" },
   { "tipo": "duplicate", "clipId": "esc-03", "nuevoId": "esc-03-cerca" },
-  { "tipo": "trim", "clipId": "esc-03", "hasta": 3.4 },
+  { "tipo": "trim", "clipId": "esc-03", "hasta": 3.43 },
   { "tipo": "trim", "clipId": "esc-03-cerca", "desde": 3.4, "hasta": 6.2 },
   { "tipo": "setKeyframes", "clipId": "esc-03-cerca", "keyframes": [{ "t": 0, "escala": 1.3, "x": 0.15, "y": 0 }] },
   { "tipo": "trim", "clipId": "esc-03-oye", "desde": 6.4, "hasta": 7.8 },
@@ -78,7 +78,8 @@ cierra sobre quien habla a mitad de una línea larga, y Veo deja al final de 1 a
 ```
 
 `x` e `y` mueven el cuadro en partes de su ancho y su alto (a quien está a la izquierda, `x` positiva) y no pasan de
-`(escala - 1) / 2`, o se ve el borde. El corte cae entre dos palabras. Dos o tres en todo el video: donde la línea es larga y
+`(escala - 1) / 2`, o se ve el borde. El corte cae entre dos palabras y los bordes se
+montan 0,03 s: la que se parte se queda sin subtítulo, y `medir.py` lo avisa. Dos o tres en todo el video: donde la línea es larga y
 antes del giro. Más de 1,7 de escala se ve blando. Si en ese final el que escucha se deforma o habla, no lo uses.
 
 Se mira el video entero en una hoja y, en cada unión, los cuadros de antes y de después: ¿alguien salta de lado, cambia la luz o
