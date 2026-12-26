@@ -410,6 +410,20 @@ test('un tramo largo se acerca y se aleja solo, y la línea siempre tiene su pun
   }
 })
 
+test('la misma historia sale igual, byte a byte, en dos corridas de Python', () => {
+  const antes = process.env.PYTHONHASHSEED
+  try {
+    const corridas = ['1', '2', '3'].map((semilla) => {
+      process.env.PYTHONHASHSEED = semilla
+      return JSON.stringify(edicion('frutas', 'vertical'))
+    })
+    assert.equal(new Set(corridas).size, 1, 'el orden cambia de una corrida a otra')
+  } finally {
+    if (antes === undefined) delete process.env.PYTHONHASHSEED
+    else process.env.PYTHONHASHSEED = antes
+  }
+})
+
 test('el dinero nunca se escribe con un decimal, y el mapa se abre sobre los países con dato', () => {
   const ed = edicion('frutas', 'vertical')
   const de = (forma: string) => ed.graficos.find((g: Grafico) => g.forma === forma)
