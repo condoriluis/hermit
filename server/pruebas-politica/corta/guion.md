@@ -2,7 +2,7 @@
 
 ## Gancho
 
-El ayuntamiento de Puerto Lirio prometió 40 comedores escolares. Hoy funcionan 12. Y casi la mitad del dinero fue a otra obra.
+Prometieron 40 comedores escolares. Hoy funcionan 12. Y casi la mitad del dinero de Puerto Lirio fue a otra obra.
 
 ## Decisión
 

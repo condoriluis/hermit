@@ -115,54 +115,54 @@ test('política: los dos análisis de prueba pasan la revisión', () => {
 })
 
 const PREGUNTA = '¿Qué iría primero: 28 comedores o un estadio?'
-const pregunta = (texto: string) => en(9, 'cierre', { pregunta: { palabra: 'Si tu ciudad', texto } })
+const pregunta = (texto: string) => en(8, 'cierre', { pregunta: { palabra: 'Si tu ciudad', texto } })
 // Lo que no puede salir: qué se rompe en el análisis y qué tiene que decir la revisión.
 const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
   [
     'una cifra que no está en su hecho',
     'corta',
-    en(4, 'cifra', { valor: '3.300' }),
-    /escena 4 .*no está en H3.*«3\.300»/
+    en(3, 'cifra', { valor: '3.300' }),
+    /escena 3 .*no está en H3.*«3\.300»/
   ],
   [
     'un punto de la gráfica que no está en su hecho',
     'corta',
-    en(4, 'cifra', {
+    en(3, 'cifra', {
       serie: [
         ['2023', 1900],
         ['2025', 2350]
       ]
     }),
-    /escena 4 .*«2350» \(de la serie\)/
+    /escena 3 .*«2350» \(de la serie\)/
   ],
-  ['un resultado que nadie contó', 'corta', en(2, 'promesa', { logrado: 11 }), /escena 2 .*no está en H1.*«11»/],
+  ['un resultado que nadie contó', 'corta', en(1, 'promesa', { logrado: 11 }), /escena 1 .*no está en H1.*«11»/],
   [
     'un documento que no dice eso',
     'corta',
-    en(6, 'documento', {
+    en(5, 'documento', {
       texto: 'El traslado se aprobó sin estudiar nada',
       marca: 'sin estudiar nada'
     }),
-    /escena 6 .*el `texto`, que es una cita/
+    /escena 5 .*el `texto`, que es una cita/
   ],
-  ['una frase subrayada que no está en el documento', 'corta', en(6, 'documento', { marca: 'sin permiso' }), /`marca`/],
+  ['una frase subrayada que no está en el documento', 'corta', en(5, 'documento', { marca: 'sin permiso' }), /`marca`/],
   [
     'una página que no es la de la fuente',
     'corta',
-    en(6, 'documento', { pagina: 'p. 87' }),
-    /escena 6 .*no está en H5.*«87»/
+    en(5, 'documento', { pagina: 'p. 87' }),
+    /escena 5 .*no está en H5.*«87»/
   ],
   [
     'palabras que esa persona no dijo',
     'corta',
-    en(7, 'declaracion', { texto: 'Nos dejaron sin cocina' }),
-    /escena 7 .*el `texto`, que es una cita/
+    en(6, 'declaracion', { texto: 'Nos dejaron sin cocina' }),
+    /escena 6 .*el `texto`, que es una cita/
   ],
   [
     'la respuesta de la otra parte cambiada',
     'corta',
-    en(8, 'version', { texto: 'El estadio da más empleo que los comedores' }),
-    /escena 8 .*el `texto`, que es una cita/
+    en(7, 'version', { texto: 'El estadio da más empleo que los comedores' }),
+    /escena 7 .*el `texto`, que es una cita/
   ],
   [
     'una cifra con una sola fuente',
@@ -185,7 +185,7 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
   [
     'un análisis sin la otra versión',
     'corta',
-    (d) => conDatos(d, (x) => x.escenas.splice(7, 1)),
+    (d) => conDatos(d, (x) => x.escenas.splice(6, 1)),
     /falta la escena `version` en «la otra versión»/
   ],
   [
@@ -197,14 +197,14 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
   [
     'un delito que no dictó un tribunal',
     'corta',
-    en(3, 'decisiones', { titulo: 'El fraude del estadio' }),
-    /escena 3 .*en pantalla: dice «fraude» y su hecho no cita la decisión de un tribunal/
+    en(2, 'decisiones', { titulo: 'El fraude del estadio' }),
+    /escena 2 .*en pantalla: dice «fraude» y su hecho no cita la decisión de un tribunal/
   ],
   [
     'una intención dicha en el guion',
     'corta',
     (d) => cambiar(d, 'guion.md', 'la alcaldía pasó 4,1 millones', 'la alcaldía pasó a propósito 4,1 millones'),
-    /escena 3 .*en lo que se dice: dice «a proposito»/
+    /escena 2 .*en lo que se dice: dice «a proposito»/
   ],
   [
     'un delito cuando su hecho dice que no hay sentencia',
@@ -216,9 +216,9 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
         'En mayo de 2025 cerró el plan.',
         'En mayo de 2025 cerró el plan. No hay sentencia por fraude.'
       )
-      en(3, 'decisiones', { titulo: 'El fraude del estadio' })(d)
+      en(2, 'decisiones', { titulo: 'El fraude del estadio' })(d)
     },
-    /escena 3 .*dice «fraude»/
+    /escena 2 .*dice «fraude»/
   ],
   [
     'un cierre que insinúa',
@@ -236,7 +236,12 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
   [
     'una imagen hecha con IA que no lo dice',
     'corta',
-    en(1, 'foto', { ilustra: true }),
+    (d) =>
+      conDatos(d, (x) => {
+        const foto = { archivo: 'fuentes/imagenes/comedor.jpg', ilustra: true, titular: '40 comedores prometidos' }
+        Object.assign(x.escenas[0], { palabra: 'Prometieron 40', foto })
+        delete x.escenas[0].promesa
+      }),
     /escena 1 .*se hizo con IA y en pantalla tiene que decirlo/
   ],
   [
@@ -268,27 +273,27 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
     'corta',
     (d) =>
       conDatos(d, (x) => {
-        x.escenas = x.escenas.filter((e) => 'foto' in e || 'promesa' in e || 'version' in e || 'cierre' in e)
+        x.escenas = x.escenas.filter((e) => 'documento' in e || 'promesa' in e || 'version' in e || 'cierre' in e)
       }),
     /5 tratamientos|cinco|4 tratamientos/
   ],
   [
     'lo mismo en pantalla demasiado tiempo',
     'corta',
-    (d) => conDatos(d, (x) => x.escenas.splice(3, 1)),
-    /escena 3 .*parte 3: .* s \(estimados\) sin que nada cambie/
+    (d) => conDatos(d, (x) => x.escenas.splice(2, 1)),
+    /escena 2 .*parte 3: .* s \(estimados\) sin que nada cambie/
   ],
   [
     'un texto que no cabe en su sitio',
     'corta',
-    en(3, 'decisiones', {
+    en(2, 'decisiones', {
       pasos: Array.from({ length: 5 }, (_, k) => ({
         fecha: 'Mar 2023',
         que: 'La comisión extraordinaria de presupuestos aprueba el plan',
         quien: `La comisión extraordinaria número ${k}`.slice(0, 34)
       }))
     }),
-    /escena 3 .*no cabe «.*»/
+    /escena 2 .*no cabe «.*»/
   ],
   [
     'un análisis sin su aspecto',
@@ -321,7 +326,7 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
   [
     'una respuesta que es una frase sola',
     'corta',
-    (d) => conDatos(d, (x) => delete x.escenas[7].version.cifra),
+    (d) => conDatos(d, (x) => delete x.escenas[6].version.cifra),
     /la otra versión se cuenta con lo que la respalda/
   ],
   [
@@ -346,8 +351,8 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
   [
     'un porcentaje que no dice de qué',
     'corta',
-    en(4, 'cifra', { valor: '30 %' }),
-    /escena 4 .*un porcentaje dice de qué/
+    en(3, 'cifra', { valor: '30 %' }),
+    /escena 3 .*un porcentaje dice de qué/
   ],
   [
     'dos pantallas seguidas de solo texto',
@@ -393,10 +398,10 @@ test('política: lo que decidió un tribunal sí se dice, y las palabras de una 
         'En mayo de 2025 cerró el plan.',
         'En mayo de 2025 cerró el plan. La sentencia de 2025 lo declaró fraude.'
       )
-      en(3, 'decisiones', { titulo: 'El fraude, con su sentencia' })(d)
+      en(2, 'decisiones', { titulo: 'El fraude, con su sentencia' })(d)
     },
-    en(3, 'decisiones', { titulo: 'La ley contra el fraude' }),
-    en(3, 'decisiones', { titulo: 'Los delitos bajaron' }),
+    en(2, 'decisiones', { titulo: 'La ley contra el fraude' }),
+    en(2, 'decisiones', { titulo: 'Los delitos bajaron' }),
     pregunta(PREGUNTA)
   ]
   for (const [k, cambia] of deja.entries()) {
@@ -610,7 +615,7 @@ leido["datos"]["aspecto"] = json.loads(sys.argv[3])
 et = analizar.con_tiempos(leido["escenas"], seg, total)
 fx = [{"src": f"sonido/{n}.wav", "desde": round(t * 30), "hasta": round(t * 30) + 10, "volumen": g} for t, n, g in analisis.cues_de(et)]
 analisis.armar(et, [[dir / x["foto"] for x in revisar.archivos_de(e)] for e in et], dir, leido, total,
-               analisis.lineas_de(palabras_tiempo(seg, 0.0), sys.argv[2]), {"voz": {"src": "sonido/voz.wav", "desde": 0, "hasta": 9, "volumen": 1}, "sfx": fx})
+               analisis.lineas_de(palabras_tiempo(seg, 0.0), sys.argv[2], leido["datos"]["aspecto"]), {"voz": {"src": "sonido/voz.wav", "desde": 0, "hasta": 9, "volumen": 1}, "sfx": fx})
 print(json.dumps({"tratamientos": [revisar.tratamiento_de(e) for e in et], "t": [[e["t0"], e["t1"]] for e in et]}))`,
     dir,
     formato,
@@ -647,17 +652,20 @@ for (const formato of FORMATOS)
         const letras = suyas.filter((c) => c.pieza === 'texto' || c.pieza === 'tarjeta')
         assert.ok(letras.length, `${donde}: sin letras`)
         // Con la prueba de la que sale: su sello y su fuente.
-        const sello = suyas.find((c) => c.html.includes('po-franja'))
+        const sello = suyas.find((c) => /po-franja|po-estampa/.test(c.html))
         assert.equal(!!sello, !['capitulo', 'cierre'].includes(que), donde)
-        // Nada asoma sobre la escena anterior antes de que el suelo la tape, ni se ve la cita encendida antes de oírse.
+        // Nada asoma sobre la escena anterior antes de que el suelo la tape, ni se abre la carta de la otra versión antes de oírse.
         const suelo = Math.min(...suyas.map((c) => c.f0))
-        if (k)
+        if (k && !suyas.some((c) => c.html.includes('po-cam')))
           for (const c of suyas.filter((c) => ![10, 19].includes(c.z - k * 20)))
             assert.ok(c.f0 - suelo >= 8, `${donde}: ${c.id} entra antes que su suelo`)
-        const cita = suyas.map((c) => /po-cita" id="([^"]+)"/.exec(c.html)?.[1]).find(Boolean)
-        if (k === 13) assert.match(doc.js, new RegExp(`"#${cita}",\\{color:"#\\w{6}"\\},\\{color:"#\\w{6}"`))
+        const pliego = suyas.map((c) => /po-pliego" id="([^"]+)"/.exec(c.html)?.[1]).find(Boolean)
+        assert.equal(!!pliego, que === 'version', donde)
+        if (pliego) assert.match(doc.js, new RegExp(`"#${pliego}",{scaleY:0`))
         for (const c of letras) {
           assert.ok(c.editable, `${donde}: ${c.id} no se puede editar`)
+          // Lo que está en la mesa se mide con su letra, más abajo.
+          if (c.html.includes('po-cam')) continue
           const s = sitio(c.style)
           assert.ok(s.x >= 0 && s.y >= 0 && s.x + s.w <= ancho && s.y + s.h <= alto, `${donde}: ${c.id} se sale`)
           // Abajo van el subtítulo y, en vertical, los botones de la red.
@@ -699,14 +707,15 @@ test('política: cada diseño se compone a su manera, y cada formato para sí', 
     const vistos = new Set<string>()
     for (const a of ASPECTOS) {
       const [v, x] = FORMATOS.map((f) => armada(h.dir, f, a).doc)
-      const sitios = (d: Edicion) => d.clips.filter((c) => c.pieza === 'tarjeta').map((c) => c.style)
+      const sitios = (d: Edicion) =>
+        d.clips.filter((c) => c.pieza === 'tarjeta' && !c.html.includes('po-cam')).map((c) => c.style)
       assert.equal(sitios(v).filter((s) => sitios(x).includes(s)).length, 0, a.diseno)
       // Cómo pasa de una escena a otra y con qué letra: ninguno repite la de otro.
       vistos.add(`${/--po-titulo:"([^"]+)"/.exec(v.css)?.[1]}`)
     }
     assert.equal(vistos.size, ASPECTOS.length)
     const [arriba, abajo] = [ASPECTOS[0], ASPECTOS[1]].map((a) => {
-      const franja = armada(h.dir, 'vertical', a).doc.clips.find((c) => c.html.includes('po-franja'))
+      const franja = armada(h.dir, 'vertical', a).doc.clips.findLast((c) => c.html.includes('po-franja'))
       return sitio(franja?.style ?? '').y
     })
     assert.ok(arriba < 400 && abajo > 900)
@@ -837,6 +846,9 @@ print(json.dumps(n))`,
               if (x.t.width > x.b.width + 2) malos.push(`${nombre(x)}: ${x.t.width} px en ${x.b.width}`)
               if (x.b.left < -1 || x.b.top < -1 || x.b.right > ancho + 1 || x.b.bottom > alto + 1)
                 malos.push(`${nombre(x)}: fuera del cuadro`)
+              // Lo de la mesa, por encima del subtítulo.
+              if (x.el.closest('.po-cam') && x.t.bottom > (ancho < alto ? alto - 560 : alto - 130))
+                malos.push(`${nombre(x)}: pisa el subtítulo (${Math.round(x.t.bottom)})`)
               if (x.c && x.de?.dataset.pieza === 'tarjeta' && (x.b.bottom > x.c.bottom + 14 || x.b.top < x.c.top - 14))
                 malos.push(
                   `${nombre(x)}: se sale de su sitio (${Math.round(x.b.top)}–${Math.round(x.b.bottom)} en ${Math.round(x.c.top)}–${Math.round(x.c.bottom)})`
@@ -845,6 +857,10 @@ print(json.dumps(n))`,
             for (const [i, x] of cajas.entries())
               for (const y of cajas.slice(i + 1)) {
                 if (x.escena !== y.escena || x.el.contains(y.el) || y.el.contains(x.el)) continue
+                // Lo que llega encima de lo de antes, y lo que ya se fue de la mesa cuando llega lo otro.
+                const encima = '.po-tira, .po-nota, .po-en-foto, .po-sobre'
+                if (x.de !== y.de && (x.el.closest(encima) || y.el.closest(encima))) continue
+                if (x.el.closest('.po-se-va') || y.el.closest('.po-se-va')) continue
                 const w = Math.min(x.b.right, y.b.right) - Math.max(x.b.left, y.b.left)
                 const a = Math.min(x.b.bottom, y.b.bottom) - Math.max(x.b.top, y.b.top)
                 if (w > 4 && a > 10) malos.push(`${nombre(x)} pisa ${nombre(y)} (${Math.round(w)}×${Math.round(a)})`)
@@ -975,6 +991,8 @@ test('política: la guía dice los mismos tratamientos, campos, diseños y color
   for (const [t, campos] of Object.entries(r[0]))
     for (const c of Object.keys(campos)) {
       if (['titulo', 'foco'].includes(c) && t !== 'mapa') continue
+      // Con «●» entra en su `palabra`, y si se repite, en su `vez`.
+      if (['palabra', 'vez'].includes(c) && filas.get(t)?.includes('●')) continue
       assert.ok(filas.get(t)?.includes(c), `${t}: la guía no dice \`${c}\``)
     }
   const lista = (re: RegExp) => [...(re.exec(guia)?.[1] ?? '').matchAll(/`(\w+)`/g)].map((m) => m[1])
@@ -994,7 +1012,7 @@ test('política: la guía dice los mismos tratamientos, campos, diseños y color
 test('política: ninguna palabra se queda sola en su línea del subtítulo si es la misma frase', () => {
   const [v, h] = python(`import analisis
 dichas = [(k * 0.3, k * 0.3 + 0.3, t) for k, t in enumerate("aquí hay firmas grandes de los 2. Son estos papeles".split())]
-print(json.dumps([[" ".join(t for _, _, t in g) for g in analisis.lineas_de(dichas, f)] for f in ("vertical", "horizontal")]))`)
+print(json.dumps([[" ".join(t for _, _, t in g) for g in analisis.lineas_de(dichas, f, {"diseno": "gaceta"})] for f in ("vertical", "horizontal")]))`)
   for (const lineas of [v, h] as string[][]) {
     assert.equal(lineas.join(' '), 'AQUÍ HAY FIRMAS GRANDES DE LOS 2. SON ESTOS PAPELES')
     for (const l of lineas) assert.ok(l.includes(' '), `sola: ${l}`)

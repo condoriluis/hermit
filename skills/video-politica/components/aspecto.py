@@ -20,33 +20,31 @@ FUENTES = {
     "JetBrains Mono": ("JetBrainsMono-Bold.ttf", "JetBrains Mono", "jbmono"),
     "Figtree": ("Figtree-Bold.ttf", "Figtree", "figtree"),
 }
-# La de los subtítulos, igual en todos: es la de siempre en «Política sin filtro».
-SUBTITULOS = "Archivo Black"
-
-# `titulo` y `texto`: el par de letras. `mayus`: si los títulos van en mayúsculas. `alto`: su interlineado. `banda`: dónde va
+# `titulo` y `texto`: el par de letras; `subs`, cuál de las dos lleva los subtítulos: un video no lleva una tercera. `mayus`: si los títulos van en mayúsculas. `alto`: su interlineado. `banda`: dónde va
 # la franja con la prueba. `pasa`: cómo tapa una escena a la anterior.
 DISENOS = {
-    "gaceta": {"titulo": "Newsreader", "texto": "Archivo", "mayus": False, "alto": 1.06, "banda": "arriba", "pasa": "hoja"},
-    "presupuesto": {"titulo": "Archivo Black", "texto": "Inter", "mayus": False, "alto": 1.08, "banda": "abajo", "pasa": "filas"},
-    "pleno": {"titulo": "Anton", "texto": "Archivo", "mayus": True, "alto": 1.14, "banda": "abajo", "pasa": "lado"},
-    "auditoria": {"titulo": "JetBrains Mono", "texto": "JetBrains Mono", "mayus": False, "alto": 1.16, "banda": "arriba", "pasa": "lector"},
-    "barrio": {"titulo": "Figtree", "texto": "Figtree", "mayus": False, "alto": 1.08, "banda": "abajo", "pasa": "tarjeta"},
+    "gaceta": {"subs": "Archivo", "titulo": "Newsreader", "texto": "Archivo", "mayus": False, "alto": 1.06, "banda": "arriba", "pasa": "hoja"},
+    "presupuesto": {"subs": "Archivo Black", "titulo": "Archivo Black", "texto": "Inter", "mayus": False, "alto": 1.08, "banda": "abajo", "pasa": "filas"},
+    "pleno": {"subs": "Archivo", "titulo": "Anton", "texto": "Archivo", "mayus": True, "alto": 1.14, "banda": "abajo", "pasa": "lado"},
+    "auditoria": {"subs": "JetBrains Mono", "titulo": "JetBrains Mono", "texto": "JetBrains Mono", "mayus": False, "alto": 1.16, "banda": "arriba", "pasa": "lector"},
+    "barrio": {"subs": "Figtree", "titulo": "Figtree", "texto": "Figtree", "mayus": False, "alto": 1.08, "banda": "abajo", "pasa": "tarjeta"},
 }
 
 # `fondo` y su `letra`; el `acento` y la letra que va `sobre` él; el `papel` de los documentos y su `tinta`; `reves`, el
 # suelo de la otra versión, con su letra y su acento; y `vivo`, la cifra en los subtítulos sobre una foto o un fondo oscuro.
+# `mesa`, `pared` y `luz`: la mesa donde se ponen las pruebas, el lugar de detrás y la lámpara (`maqueta.py`).
 COLORES = {
-    "pizarra": {"fondo": "#13212c", "letra": "#f1f6f8", "acento": "#ffc23d", "sobre": "#13212c", "papel": "#f4f1e8", "tinta": "#17222b",
+    "pizarra": {"fondo": "#13212c", "mesa": "#33424d", "pared": "#1b2731", "luz": "#ffe2b0", "letra": "#f1f6f8", "acento": "#ffc23d", "sobre": "#13212c", "papel": "#f4f1e8", "tinta": "#17222b",
                 "reves": "#f4f1e8", "reves-letra": "#17222b", "reves-acento": "#8a5a00", "vivo": "#ffd21f"},
-    "imprenta": {"fondo": "#f3efe5", "letra": "#17181c", "acento": "#b3261e", "sobre": "#fff6f0", "papel": "#fffdf7", "tinta": "#17181c",
+    "imprenta": {"fondo": "#f3efe5", "mesa": "#5b3620", "pared": "#2a1d17", "luz": "#ffd9a0", "letra": "#17181c", "acento": "#b3261e", "sobre": "#fff6f0", "papel": "#fffdf7", "tinta": "#17181c",
                  "reves": "#1d1e23", "reves-letra": "#f3efe5", "reves-acento": "#ff9a8c", "vivo": "#ffd21f"},
-    "salvia": {"fondo": "#dbe6da", "letra": "#11241b", "acento": "#14603d", "sobre": "#f2fbf4", "papel": "#fbfdf8", "tinta": "#11241b",
+    "salvia": {"fondo": "#dbe6da", "mesa": "#3c4a35", "pared": "#1d2a20", "luz": "#ffe7b4", "letra": "#11241b", "acento": "#14603d", "sobre": "#f2fbf4", "papel": "#fbfdf8", "tinta": "#11241b",
                "reves": "#11261d", "reves-letra": "#e9f3e8", "reves-acento": "#84dba8", "vivo": "#d8ff5c"},
-    "cielo": {"fondo": "#e2eaf4", "letra": "#101d36", "acento": "#1c49b0", "sobre": "#f3f7ff", "papel": "#fcfdff", "tinta": "#101d36",
+    "cielo": {"fondo": "#e2eaf4", "mesa": "#2f3f5c", "pared": "#17223a", "luz": "#ffe6bd", "letra": "#101d36", "acento": "#1c49b0", "sobre": "#f3f7ff", "papel": "#fcfdff", "tinta": "#101d36",
               "reves": "#101d36", "reves-letra": "#e8effa", "reves-acento": "#9dbcff", "vivo": "#ffe14a"},
-    "ladrillo": {"fondo": "#38160f", "letra": "#fdefe7", "acento": "#ff9e6d", "sobre": "#38160f", "papel": "#f8ece2", "tinta": "#33160f",
+    "ladrillo": {"fondo": "#38160f", "mesa": "#6a2f1d", "pared": "#2c140e", "luz": "#ffcf9a", "letra": "#fdefe7", "acento": "#ff9e6d", "sobre": "#38160f", "papel": "#f8ece2", "tinta": "#33160f",
                  "reves": "#f8ece2", "reves-letra": "#33160f", "reves-acento": "#a13a12", "vivo": "#ffc44d"},
-    "tiza": {"fondo": "#15302a", "letra": "#eef7f1", "acento": "#9fe3b4", "sobre": "#15302a", "papel": "#f1f3e9", "tinta": "#15302a",
+    "tiza": {"fondo": "#15302a", "mesa": "#2b4a40", "pared": "#13251f", "luz": "#f6eeb8", "letra": "#eef7f1", "acento": "#9fe3b4", "sobre": "#15302a", "papel": "#f1f3e9", "tinta": "#15302a",
              "reves": "#f1f3e9", "reves-letra": "#15302a", "reves-acento": "#1f6a44", "vivo": "#e6ff66"},
 }
 CLAVES = {"diseno": DISENOS, "color": COLORES}
@@ -61,7 +59,7 @@ def es_claro(color: str) -> bool:
 def fuentes_de(a: dict) -> list[str]:
     """Las fuentes que usa este análisis, sin repetir."""
     d = DISENOS[a["diseno"]]
-    return list(dict.fromkeys([d["titulo"], d["texto"], SUBTITULOS]))
+    return list(dict.fromkeys([d["titulo"], d["texto"]]))
 
 
 def css(a: dict) -> str:
@@ -74,4 +72,4 @@ def css(a: dict) -> str:
     variables += f"--po-marca:{color['acento' if es_claro(color['fondo']) else 'reves-acento']};"
     propio = (DISENOS_CSS / f"{a['diseno']}.css").read_text(encoding="utf-8")
     return (f'{caras}\n:root{{{variables}--po-titulo:"Pol {d["titulo"]}";--po-texto:"Pol {d["texto"]}";'
-            f'--po-subtitulos:"Pol {SUBTITULOS}";}}\n{propio}')
+            f'--po-subtitulos:"Pol {d["subs"]}";}}\n{propio}')

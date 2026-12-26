@@ -140,12 +140,12 @@ partes marcadas con ● también pueden llevar la suya, y entran al decirse. `he
 | `cifra` | `{"valor", "que", "unidad", "serie": [["2023", 1900], ["2025", 2300]], "de", "precios"}` | Lo que subió o bajó, desde cero. Hasta 6 puntos son barras; con más, una línea |
 | `antes_despues` | `{"antes": {"rotulo", "valor" o "foto"}, "despues": {…} ●, "cambio", "de", "precios"}` | La misma medida o el mismo lugar, dos veces |
 | `decisiones` | `{"titulo", "pasos": [{"fecha", "que", "quien"} ●], "precios"}`, de 3 a 5 | Quién firmó qué, en orden |
-| `quien` | `{"decide": {"quien", "que"} ●, "paga": {…} ●, "recibe": {…} ●}` | Quién decide, quién paga y, si lo hay, quién recibe |
-| `promesa` | `{"promesa", "resultado", "meta", "logrado", "unidad"}` | Lo prometido contra lo hecho, contado pieza por pieza |
+| `quien` | `{"decide": {"quien", "que", "maqueta"} ●, "paga": {…} ●, "recibe": {…} ●}` | Quién decide, quién paga y, si lo hay, quién recibe, cada uno con su maqueta, y las monedas que van de uno a otro. `maqueta`: `ayuntamiento`, `ministerio`, `casas`, `estadio`, `obra`, `empresa`, `escuela` u `hospital` |
+| `promesa` | `{"promesa", "resultado", "meta", "logrado", "unidad", "dibujo"} ●` | Lo prometido, uno a uno sobre la mesa y con su luz puesta; en su `palabra` se apagan los que no se hicieron. `dibujo`, lo que se cuenta: `comedor`, `escuela`, `casa`, `hospital`, `pilar`, `arbol`, `farola`, `cama`, `persona` o `edificio` |
 | `declaracion` | `{"texto", "quien", "cargo", "donde", "fecha", "contexto", "foto"}` | Lo que alguien dijo, tal cual, con lo que hace falta saber para entenderlo |
 | `mapa` | `{"titulo", "lugares": [{"nombre", "dato", "lon", "lat"} ●]}`, hasta 4 | Solo si el lugar importa |
 | `foto` | `{"archivo", "fecha", "lugar", "titular", "foco"}` | El archivo. Si no es la del hecho, `"ilustra": true` en vez de `fecha` y `lugar`; hecha con IA, `"ilustra": "ia"` |
-| `version` | `{"quien", "fecha", "texto" o "sin_respuesta", "cifra": {"valor", "que"} ●, "intentos": [{"fecha", "como"} ●], "datos": {"texto"} ●}` | La otra versión: el cuadro cambia de fondo. `cifra` es la que la respalda; `intentos`, con `sin_respuesta`, cuándo y cómo se le preguntó; y `datos`, lo que dicen los datos de esa respuesta |
+| `version` | `{"quien", "fecha", "texto" o "sin_respuesta", "cifra": {"valor", "que", "dibujo"} ●, "intentos": [{"fecha", "como"} ●], "datos": {"texto"} ●}` | La otra versión, en su carta: llega a la misma mesa que las pruebas y se abre cuando la voz la lee. `cifra` es la que la respalda, contada uno a uno si lleva `dibujo` y no pasa de 200; `intentos`, con `sin_respuesta`, cuándo y cómo se le preguntó; y `datos`, lo que dicen los datos de esa respuesta |
 | `cierre` | `{"hechos": [{"texto", "hecho"} ●], "pregunta": {"texto"} ●}`, 2 o 3 | La última escena, siempre |
 | `capitulo` | `{"titulo"}` | Solo en la larga. El primero abre la decisión |
 
