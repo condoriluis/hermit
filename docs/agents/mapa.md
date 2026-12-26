@@ -126,7 +126,11 @@ Este es el mapa:
   galerías.
   Dónde escribe Hermit sin agente (renders, exports, subtítulos) lo dice una sola lista, `escribiendo` de
   `server/index.ts`: lo que borra archivos de un video pregunta con `seEscribe` (`server/carpetas.ts`) antes de hacerlo.
-  Todo estilo de video hace vertical y horizontal: el primer mensaje lleva la línea `Formato:` (`skills/video-base/FORMATO.md`).
+  Un estilo de video hace vertical y horizontal salvo que su card diga menos en `formatos` (Stickman, solo vertical; las
+  presentaciones, solo horizontal): el compositor ofrece esos (`formatosDe`, `shared/encargo.ts`), y el primer mensaje lleva
+  la línea `Formato:` (`skills/video-base/FORMATO.md`). Uno pedido que la card no hace se dice en la pantalla y en esa línea.
+- `musica`: sin elegir va sin música, o con la del estilo en la card con `musicaDeSerie` (Stickman). «Sin música» se dice
+  siempre en la línea `Música:` (`lineaMusica`, `shared/voz.ts`).
 - `modelos` (`web/src/Modelos.tsx`): en «Optimizado», el modelo y el esfuerzo medidos para el hilo y sus subagentes
   (los de los subagentes van en la línea `Subagentes:`). La excepción es el `guionista` del explicativo
   (`server/claude.ts`), que va en Opus. Una card sin medir

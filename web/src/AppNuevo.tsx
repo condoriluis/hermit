@@ -265,7 +265,7 @@ export function NewSession(props: {
   const conMarcas = (marcas.base !== undefined ? 1 : 0) + marcas.otras.length > 1
   const laMarca = conMarcas && marcas.otras.includes(marca) ? marca : ''
   const lote = !!card.lote && enlaces.length > 1 && !!porEnlace[card.id]
-  // Todo estilo de video hace los dos formatos (skills/video-base/FORMATO.md): la skill hace solo el elegido. La card
+  // Los estilos de video hacen los dos formatos (skills/video-base/FORMATO.md) o los de `formatos` en su card. La card
   // recuerda el último; una idea de YouTube ya lo trae escrito en el mensaje (`Formato: horizontal`), y ese manda.
   // La card de imágenes ofrece además las otras proporciones que Nano Banana compone (`FORMATOS_IMAGEN`); el mensaje
   // lleva la proporción tal cual (`Formato: 1:1`).
