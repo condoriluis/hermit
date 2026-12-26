@@ -92,6 +92,7 @@ class _Director:
         # Por dónde va quien viaja en cada ruta: un nombre no se pone en su camino.
         self.viajeros: list[tuple[int, int, object, int]] = []  # el último, medio lado de lo que ocupa
         self.fallos: list[str] = []
+        self.llegada: tuple = (-1, None, None)  # el último viaje: en qué momento, a qué punto y a qué lugar llegó
         self.perdidas: set[tuple[str, int]] = set()  # las paradas donde ya se vio perderse a alguien
         # Lo que dice la voz: (cuadro, palabra). Lo que se nombra se ve cuando se nombra.
         self.voz: list[tuple[int, str]] = []
@@ -478,6 +479,7 @@ class _Director:
             cortes.append(plano.largos(ps)[-1])
         ls = plano.largos(ps)
         ua, ub = cortes[g["a"]], cortes[g["b"]]
+        self.llegada = (k, self._punto(ps, ls, ub), r["paradas"][g["b"]]["lugar"])
         n0 = a + min(30, (b - a) // 5) if k else 44  # al abrir, primero se ve quién sale
         if k:
             # Se sale cuando la cámara ya casi llegó: una salida que nadie ve deja al viajero entrando a medio camino.
@@ -848,6 +850,13 @@ class _Director:
         self.capa(n0, b, f'<div class="ma-tarjeta ma-lamina" data-entra="sube 0 14" data-sale="6" style="left:{c["x"]}px;top:{top}px;width:{c["w"]}px;height:{alto}px">{html}</div>', "tarjeta", 24)
         if foto:
             self.foto(n0, b, foto, mo, (c["x"] + aire, top + aire, c["foto"][0], c["foto"][1]), "ma-foto", 25)
+        if self.llegada[0] == k - 1 and self.llegada[2] == mo["g"]["lugar"]["id"]:
+            # Quien acaba de llegar ahí no se va mientras se enseña la foto.
+            # Si de ahí sigue, un viaje se apaga mientras el otro se enciende: sin eso la nave parpadea.
+            luego = self.mos[k + 1]["g"] if k + 1 < len(self.mos) and self.mos[k + 1]["tipo"] == "ruta" else {}
+            self.pinta["rutas"][-1]["posa"] = a
+            self.pinta["rutas"][-1]["f1"] = b + (9 if luego.get("ruta") is self.mos[k - 1]["g"]["ruta"] else 0)
+            self.viajeros += [(a, b, *v[2:]) for v in self.viajeros if v[1] == a]
         self.pin(n0, b, mo["g"]["lugar"]["id"], fuerte=True)
         self.guia(n0 + 4, b, p, caja_t, c["pin"])
         self.golpes.append((n0 / FPS, "click_1", 0.09))
@@ -1026,8 +1035,9 @@ class _Director:
             elif tipo == "lugar":
                 meta = self.lugar(k, mo, a, b, caja, fotos.get(k))
             elif tipo == "recuento":
-                antes = metas[-1]["meta"](a) if metas else (0, 20, 0, 0)
-                meta = self.escena(k, mo, a, b, antes[:2])
+                # Se cuenta donde acabó el viaje, y de ahí se sale después.
+                llego = self.llegada[1] if self.llegada[0] == k - 1 else None
+                meta = self.escena(k, mo, a, b, llego or (metas[-1]["meta"](a)[:2] if metas else (0, 20)))
             elif tipo == "foto":
                 meta = self.lamina(k, mo, a, b, fotos.get(k))
             elif tipo == "lugares":
@@ -1076,6 +1086,12 @@ class _Director:
             if nota:
                 notas[k] = nota
             escenas.append({"nombre": f"{k + 1}. {(mo.get('titulo') or mo.get(tipo) if isinstance(mo.get(tipo), str) else mo.get('titulo') or mo['palabra'])[:48]}", "f0": a, "f1": b})
+        for k in range(len(self.mos) - 2, -1, -1):
+            if any(v["f0"] == metas[k]["f0"] for v in self.pinta["velos"]):
+                # Con el mapa apagado se va hacia lo que viene: al encenderse ya se está encima.
+                sigue = metas[k + 1]["meta"](metas[k + 1]["f0"])
+                s = max(SUELO[self.v] * 1.2, min(sigue[2] * 0.62, TOPE[self.v] * 0.4))
+                metas[k]["meta"] = C.quieta((*sigue[:2], s, sigue[3]), metas[k]["f0"], metas[k]["f1"])
         cams, llega = C.recorre(metas, self.fin, self.ancho)
         # Mundo, región, costa, detalle: tres momentos a la misma distancia se ven como uno solo que no acaba.
         lejos = [(k, cams[(max(llega[k], a) + b) // 2][2]) for k, (mo, (a, b)) in enumerate(zip(self.mos, self.tramos)) if mo["tipo"] not in ("texto", "capitulo", "foto") and "escena" not in mo["g"]]

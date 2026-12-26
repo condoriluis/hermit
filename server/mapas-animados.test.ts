@@ -395,6 +395,7 @@ test('mapas: la cámara viaja con quien viaja, sin correr tanto que maree', () =
         const [a, b] = [camaraEn(ed.mapa.camara, f), camaraEn(ed.mapa.camara, f + 3)]
         const corre = (Math.hypot(a.x - b.x, a.y - b.y) * a.s * 10) / ed.ancho
         assert.ok(corre < 1.1, `${formato}, cuadro ${f}: el mapa corre ${corre.toFixed(2)} anchos por segundo`)
+        if (f >= (r.posa ?? r.f1)) continue // junto a la foto, espera
         cuadros++
         if (corre + Math.abs(Math.log(a.s / b.s)) * 10 < 0.02) quieta++
       }
@@ -855,6 +856,29 @@ test('mapas: las piezas que `--revisa` deja pedir son las que la plantilla sabe 
       assert.equal(puestas.filter((p) => p.papel !== 'borde').length, piezas.length * 2)
       for (const p of puestas) assert.ok(Number.isFinite(p.x) && p.y > 3, `${suelo}: ${JSON.stringify([p.x, p.y])}`)
     }
+})
+
+test('mapas: tras un viaje, el mapa sigue donde se llegó, y quien llegó no desaparece en la foto', () => {
+  for (const formato of FORMATOS) {
+    const { ed } = montado('vuelta', formato)
+    const rutas = ed.mapa.rutas.filter((r) => r.viaja)
+    // La foto de Tidore: la nave sigue en el mapa hasta que sale de ahí.
+    const foto = rutas.findIndex((r, i) => i && rutas[i + 1]?.f0 < r.f1)
+    assert.ok(foto > 0, 'entre un viaje y el siguiente, la nave parpadea')
+    // Los 240 se cuentan en Sanlúcar, y de ahí se sale otra vez.
+    const cuenta = ed.mapa.escenas.find((e) => e.cuenta)
+    const cam = camaraEn(ed.mapa.camara, (cuenta?.f1 ?? 0) - 8)
+    assert.ok(Math.abs(((((cam.x + 6.35) % 360) + 540) % 360) - 180) < 1, `el mapa queda en ${cam.x}`)
+  }
+})
+
+test('mapas: en un capítulo, el mapa apagado va hacia lo que viene', () => {
+  const { ed } = montado('roma', 'horizontal')
+  assert.ok(ed.mapa.velos.length > 2)
+  for (const v of ed.mapa.velos.slice(0, -1)) {
+    const [fin, luego] = [camaraEn(ed.mapa.camara, v.f1 - 8), camaraEn(ed.mapa.camara, v.f1 + 90)]
+    assert.ok(Math.abs(fin.x - luego.x) < 25, `del cuadro ${v.f1}: de ${fin.x} a ${luego.x}`)
+  }
 })
 
 test('mapas: de cinco naves llega una, y cada una se pierde al dejar su parada', () => {
