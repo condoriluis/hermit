@@ -1,6 +1,6 @@
 ---
 name: video-reddit
-description: Hace una Historia narrada, un cuento animado con voz, en dos versiones, corta (65 a 90 segundos) y larga (8 a 12 minutos, con capítulos), vertical u horizontal. Los mismos personajes sin rostro y los mismos lugares de principio a fin; la gente anda, se sienta, llama y se encuentra, la cámara va a donde mira la historia, y los efectos, el ambiente y la música se hacen para cada una. Sirve para una historia del usuario, una de ficción o un hilo real que él pase. Úsala cuando pidan contar una historia, una confesión, un dilema, un relato narrado o un video de un hilo de internet.
+description: Hace una Historia narrada, un cuento animado con voz, en dos versiones, corta (65 a 90 segundos) y larga (8 a 12 minutos, con capítulos), vertical u horizontal. Los mismos personajes y los mismos lugares de principio a fin; la gente anda, se sienta, llama y se encuentra, la cámara va a donde mira la historia, y los efectos, el ambiente y la música se hacen para cada una. Sirve para una historia del usuario, una de ficción o un hilo real que él pase. Úsala cuando pidan contar una historia, una confesión, un dilema, un relato narrado o un video de un hilo de internet.
 ---
 
 # Historia narrada
@@ -20,6 +20,8 @@ Alguien cuenta algo que le pasó y uno necesita saber cómo acaba.
 - **El guion:** un dilema en la primera frase, giros que obligan a entender lo anterior de otro modo, y un final.
 - **Un solo mundo:** defines a tus personajes una vez y son los mismos en todo el video. Los lugares también vuelven.
 - **Se ve lo que se dice en ese segundo**, y quien está en escena hace algo: llega, se sienta, contesta, se va.
+- **Se reconoce** por eso: un cuento ilustrado, de lugares con fondo y luz propia, con un reparto de ropa y colores fijos que mira,
+  parpadea y reacciona. No son monigotes, ni diagramas, ni archivo con datos: aquí todo pasa en escena.
 - **La cámara va a donde mira la historia:** cada `mira` y cada `plano` tienen un porqué.
 
 ## Lo que no se negocia
@@ -31,7 +33,7 @@ Alguien cuenta algo que le pasó y uno necesita saber cómo acaba.
   pruebas inventadas que parezcan de verdad (un documento, una noticia, una captura con marca).
 - **La tarjeta de una publicación** solo sale con un hilo real y sus datos de verdad.
 - **El hilo se cuenta, no se lee.** Con tus palabras y desde quien narra: `--revisa` rechaza doce palabras seguidas iguales.
-- **Ninguna persona real generada con IA.** Van dibujadas y sin rostro, o en material con licencia donde no se les reconozca.
+- **Ninguna persona real generada con IA.** Van dibujadas, o en material con licencia donde no se les reconozca.
   Cambia los nombres y lo que permita reconocer a alguien.
 - **Todo material con su fuente:** bancos con licencia, lo del usuario (`"origen": "usuario"`) o una ilustración que
   generaste (`"origen": "ia"`). `hacer.py` lo anota en `FUENTES.md`.

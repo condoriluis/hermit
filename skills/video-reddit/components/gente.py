@@ -1,4 +1,4 @@
-"""gente.py — los personajes de una Historia narrada: un muñeco articulado, sin rasgos en la cara, que anda, se sienta y actúa.
+"""gente.py — los personajes de una Historia narrada: un muñeco articulado que anda, se sienta, mira y actúa.
 
 Se dibuja de perfil, mirando a la derecha, con los pies en (0, 0) y unos 640 de alto; `mover` lo pone en su sitio y lo gira.
 Cada articulación es un grupo con su `id` (`<id>-<junta>`), y una postura (`POSES`) es el ángulo de cada una: pasar de una a
@@ -49,6 +49,11 @@ POSES = {
     "come": {**SENTADO, "to": 8, "ca": 14, "bh": -40, "bc": -96, "lh": -34, "lc": -56},
     "lee": {**SENTADO, "to": 0, "ca": 20, "bh": -30, "bc": -84, "lh": -28, "lc": -80},
 }
+# La cara de cada postura: hacia dónde mira el ojo (x, y), cuánto lo abre, y la ceja (giro y altura): subida por delante es pena;
+# bajada, esfuerzo. Lo demás mira al frente.
+CARAS = {"pie": (0, 0, 1, 0, 0), "abatido": (0, 4, .5, -16, 1), "mira_abajo": (1, 5, .6, -5, 1), "mira_arriba": (1, -4, 1.1, 0, -5), "piensa": (2, -3, .85, 9, 1),
+         "telefono": (1, 0, 1, -8, -2), "telefono_sentado": (1, 0, 1, -8, -2), "abraza": (0, 2, .14, -8, -1), "saluda": (1, 0, 1.1, 0, -5), "come": (1, 4, .7, 0, 0),
+         "escribe": (2, 5, .6, 7, 1), "lee": (1, 5, .6, 0, -1), "cruzado": (1, 0, .75, 11, 2), "agachado": (2, 4, .8, 0, 0), "tiende": (1, 0, 1, -8, -3), "toca": (1, 0, 1, -6, -2)}
 SENTADAS = tuple(p for p, a in POSES.items() if a["mh"] == SENTADO["mh"])
 ESPALDAS = "espaldas"
 JUNTAS = tuple(k for k in REPOSO if k != "y")
@@ -78,12 +83,12 @@ def colores(quien: dict, p: dict) -> dict:
     ropa, pelo, abajo, piel = t(ropa), t(pelo), t(abajo), t(PIELES[quien.get("piel") or "media"])
     s = p["sombra"]
     return {"ropa": ropa, "ropa2": mezcla(ropa, s, 0.3), "brillo": mezcla(ropa, p["luz"], 0.6 if luz == "noche" else 0.35), "pelo": pelo, "pelo2": mezcla(pelo, p["luz"], 0.22),
-            "abajo": abajo, "abajo2": mezcla(abajo, s, 0.35), "piel": piel, "piel2": mezcla(piel, s, 0.24), "zapato": mezcla(abajo, s, 0.7),
+            "abajo": abajo, "abajo2": mezcla(abajo, s, 0.35), "piel": piel, "piel2": mezcla(piel, s, 0.24), "zapato": mezcla(abajo, s, 0.7), "ojo": mezcla("#1d1820", s, 0.4), "ceja": mezcla(pelo, s, 0.35), "piel3": mezcla(piel, s, 0.5),
             "camisa": t("#f1ebdf")}
 
 
-def _cabeza(quien: dict, c: dict) -> str:
-    """De perfil, con el cuello en (0, 0). Una frente, una nariz y un mentón: ni ojos ni boca."""
+def _cabeza(id: str, quien: dict, c: dict) -> str:
+    """De perfil, con el cuello en (0, 0). El ojo y la ceja van en sus grupos: miran, parpadean y cambian con lo que hace."""
     pelo = quien.get("pelo") or "corto"
     cara = forma("M-30 -14 C-46 -34 -46 -78 -18 -94 C6 -106 36 -94 41 -70 C42 -62 41 -57 42 -53 L53 -37 C54 -33 50 -31 45 -31 "
                  "C46 -21 42 -7 30 -3 C20 -1 10 -4 2 -8Z", c["piel"])
@@ -111,8 +116,11 @@ def _cabeza(quien: dict, c: dict) -> str:
     lentes = ""
     if quien.get("lentes"):
         lentes = linea("M-6 -52 L22 -53", c["zapato"], 4) + f'<circle cx="33" cy="-52" r="12" fill="#fff" fill-opacity=".25" stroke="{c["zapato"]}" stroke-width="4"/>'
+    ojo = grupo(grupo(grupo(elip(0, 0, 4.6, 7.4, c["ojo"]), f"{id}-parpa"), f"{id}-ojo"), mover="translate(28 -52)")
+    ceja = grupo(grupo(linea("M-9 1 C-3 -3 5 -3 10 0", c["ceja"], 4.6), f"{id}-ceja"), mover="translate(28 -67)")
+    boca = linea("M30 -21 C35 -19 39 -20 43 -22", c["piel3"], 3.6)
     barba = forma("M-14 -26 C-6 -20 20 -28 44 -26 C46 -12 42 2 28 6 C8 8 -10 -4 -14 -26Z", c["pelo"]) if quien.get("barba") else ""
-    return tras + cuello + cara + barba + oreja + alto + lentes
+    return tras + cuello + cara + boca + ojo + ceja + barba + oreja + alto + lentes
 
 
 def _pierna(id, h, r, c, lejos=False) -> str:
@@ -171,7 +179,7 @@ def rig(id: str, quien: dict, p: dict, lleva: str = "") -> str:
     c = {**colores(quien, p), "_prenda": quien.get("prenda") or "camisa"}
     e = TALLAS[quien.get("talla") or "adulto"]
     cabeza = 1.22 if quien.get("talla") == "nino" else 1.0
-    cab = _junta(id, "ca", grupo(_cabeza(quien, c), mover=f"scale({cabeza})"), 4, -TORSO + 2)
+    cab = _junta(id, "ca", grupo(_cabeza(id, quien, c), mover=f"scale({cabeza})"), 4, -TORSO + 2)
     arriba = _junta(id, "to", _brazo(id, "lh", "lc", c, True) + cab + _torso(quien, c))
     # El brazo cercano gira con el torso, pero va delante del faldón: su propio grupo de torso.
     brazo = grupo(grupo(_brazo(id, "bh", "bc", c, mano=lleva), f"{id}-to2"))
@@ -183,7 +191,7 @@ def rig(id: str, quien: dict, p: dict, lleva: str = "") -> str:
 
 def angulos(pose: str, quien: dict) -> dict:
     """Los de una postura, con lo propio de quien la hace: a una persona mayor le pesa la espalda."""
-    a = dict(POSES[pose])
+    a = {**POSES[pose], "cara": CARAS.get(pose, CARAS["pie"])}
     if quien.get("talla") == "mayor":
         a["to"], a["ca"] = a["to"] + 7, a["ca"] + 5
     return a
@@ -191,6 +199,20 @@ def angulos(pose: str, quien: dict) -> dict:
 
 def _js(d: dict) -> str:
     return "{" + ",".join(f"{k}:{v}" for k, v in d.items()) + "}"
+
+
+def _cara(id: str, cara: tuple) -> list[tuple[str, dict]]:
+    x, y, abre, gira, sube = cara
+    return [(f"{id}-ojo", {"x": n(x), "y": n(y), "scaleY": abre, "svgOrigin": '"0 0"'}), (f"{id}-ceja", {"y": n(sube), "rotation": n(gira), "svgOrigin": '"0 0"'})]
+
+
+def parpadea(id: str, t0: float, t1: float, semilla: int) -> list[str]:
+    """Cada tres o cuatro segundos, y nunca todos a la vez."""
+    fuera, t = [], t0 + .7 + semilla % 17 / 10
+    while t < t1 - .3:
+        fuera.append(f'tl.to("#{id}-parpa",{{scaleY:.08,svgOrigin:"0 0",duration:.07,ease:"sine.in",yoyo:true,repeat:1}},{t:.4f});')
+        t += 2.7 + (semilla * 7 + int(t * 10)) % 16 / 10
+    return fuera
 
 
 def poner(id: str, a: dict, t: float, dura: float = 0.0, ease: str = "power2.inOut") -> list[str]:
@@ -203,6 +225,7 @@ def poner(id: str, a: dict, t: float, dura: float = 0.0, ease: str = "power2.inO
     # Lo que lleva en la mano cuelga derecho, haga lo que haga el brazo.
     fuera.append((f"{id}-mano", {"rotation": n(-(a["to"] + a["bh"] + a["bc"])), "svgOrigin": '"0 0"'}))
     fuera.append((f"{id}-y", {"y": n(a["y"])}))
+    fuera += _cara(id, a.get("cara") or CARAS["pie"])
     if dura <= 0:
         return [f'tl.set("#{s}",{_js(v)},{t:.4f});' for s, v in fuera]
     return [f'tl.to("#{s}",{_js({**v, "duration": f"{dura:.3f}", "ease": chr(34) + ease + chr(34)})},{t:.4f});' for s, v in fuera]
@@ -211,7 +234,8 @@ def poner(id: str, a: dict, t: float, dura: float = 0.0, ease: str = "power2.inO
 def quieto(id: str, a: dict) -> list[tuple[str, str]]:
     """La misma postura para una imagen sin animación: el `transform` de CSS de cada junta."""
     fuera = [(f"{id}-{j}", f"rotate({n({'to2': a['to'], 'mt': -(a['mh'] + a['mr']), 'nt': -(a['nh'] + a['nr'])}.get(j, a.get(j)))}deg)") for j in (*JUNTAS, "to2", "mt", "nt")]
-    return [*fuera, (f"{id}-mano", f"rotate({n(-(a['to'] + a['bh'] + a['bc']))}deg)"), (f"{id}-y", f"translateY({n(a['y'])}px)")]
+    return [*fuera, (f"{id}-mano", f"rotate({n(-(a['to'] + a['bh'] + a['bc']))}deg)"), (f"{id}-y", f"translateY({n(a['y'])}px)"),
+            *((s, f"translate({v.get('x', 0)}px,{v['y']}px) rotate({v.get('rotation', 0)}deg) scaleY({v.get('scaleY', 1)})") for s, v in _cara(id, a.get("cara") or CARAS["pie"]))]
 
 
 ZANCADA = 4 * (MUSLO + PIERNA) * math.sin(math.radians(23))  # lo que avanza un ciclo entero, a escala 1
@@ -241,7 +265,7 @@ def anda(id: str, t: float, dura: float, ciclos: float, lleva: bool = False) -> 
     """Andar en el sitio desde `t`: `ciclos` vueltas en `dura` segundos. Lo que avanza lo mueve quien lo pone."""
     puntos = 16
     pasos = [ciclo(k, puntos) for k in range(puntos + 1)]
-    fuera = []
+    fuera = [f'tl.to("#{s}",{_js({**v, "duration": .3})},{t:.4f});' for s, v in _cara(id, CARAS["pie"])]
     claves = [*JUNTAS, "mt", "nt"] if not lleva else [j for j in (*JUNTAS, "mt", "nt") if j not in ("bh", "bc")]
     enteros = max(1, round(ciclos))
     for j in (*claves, "to2", "y", *(() if lleva else ("mano",))):
