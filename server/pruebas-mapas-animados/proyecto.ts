@@ -81,8 +81,8 @@ export function revisa(dir: string, ...mas: string[]) {
 const FUERA =
   'print(json.dumps({"ed": h.edicion, "geo": h.geometria, "fallos": h.fallos, "golpes": h.golpes}, ensure_ascii=False))'
 
-/** El video entero montado por el director, con los tiempos de su transcripción. */
-export function armar(dir: string, formato: Formato, aspecto?: Aspecto): Armado {
+/** El video entero montado por el director, con los tiempos de su transcripción y `cola` segundos tras la voz. */
+export function armar(dir: string, formato: Formato, aspecto?: Aspecto, cola = 1.7): Armado {
   return python(
     `
 import director, montaje
@@ -92,7 +92,7 @@ raiz = Path(sys.argv[1])
 leido, malos = montaje.revisar(raiz, sys.argv[2])
 if sys.argv[3]: leido["aspecto"] = sys.argv[3]
 voz = json.loads((raiz / "revision" / "transcripcion.json").read_text(encoding="utf-8"))
-total = voz[-1]["end"] + 1.7
+total = voz[-1]["end"] + float(sys.argv[4])
 escenas = tiempos_de_escenas([{k: m[k] for k in ("palabra", "vez") if k in m} for m in leido["momentos"]], voz, total, de="momentos.json")
 fotos = {k: "material/x.jpg" for k, m in enumerate(leido["momentos"]) if m.get("foto")}
 for k in fotos: leido["momentos"][k]["_hueco"] = f"foto{k}-aaa"
@@ -100,7 +100,8 @@ h = director.componer(leido, escenas, palabras_tiempo(voz, 0.0), total, fotos)
 ${FUERA}`,
     dir,
     formato,
-    aspecto ?? ''
+    aspecto ?? '',
+    String(cola)
   )
 }
 
