@@ -73,7 +73,7 @@
     {
       "palabra": "Y en esa casa",
       "trato": "lugar",
-      "plano": "general",
+      "plano": "rostro",
       "como": "corte",
       "sobre": ["plato", "plato"],
       "quien": [
@@ -81,9 +81,11 @@
           "es": "Abuela",
           "donde": "mesa",
           "hace": "sentado",
-          "lleva": null
+          "lleva": null,
+          "cara": "pena"
         }
-      ]
+      ],
+      "mira": "Abuela"
     },
     {
       "palabra": "Yo pasaba",
@@ -228,7 +230,7 @@
         {
           "palabra": "comió despacio",
           "mira": "Tomás",
-          "plano": "cerca"
+          "plano": "rostro"
         }
       ],
       "en": "cocina",
@@ -241,7 +243,8 @@
       "plano": "medio",
       "mira": "mesa",
       "sobre": [],
-      "quien": []
+      "quien": [],
+      "como": "corte"
     },
     {
       "palabra": "Al día siguiente",

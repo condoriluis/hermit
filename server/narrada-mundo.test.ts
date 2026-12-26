@@ -412,6 +412,30 @@ test('en vertical el suelo no se queda con el cuadro: los pies pisan bajo, y alg
   assert.ok(!de('corta', 'horizontal').edicion.clips.some((c) => c.html.includes('class="nr-borde"')))
 })
 
+test('la portada se dibuja con quien sale en su escena, en las dos historias', () => {
+  for (const cual of ['corta', 'larga'] as const)
+    enCarpeta((c) => {
+      const p = poner(c, cual)
+      writeFileSync(
+        join(c, 'portada.py'),
+        `
+import json, sys
+from pathlib import Path
+for d in ("/../video-base/scripts", "/components", "/scripts"):
+    sys.path.insert(0, sys.argv[1] + d)
+import hacer_relato as H, portada_relato
+from momentos import texto_guion
+p = Path(sys.argv[2])
+plan, _ = H.estimado(json.loads((p / "escenas.json").read_text(encoding="utf-8")), texto_guion(p), 1080, 1920)
+print(portada_relato.pagina(plan, p))
+`
+      )
+      const r = python(join(c, 'portada.py'), SKILL, p)
+      assert.ok(r.bien, r.dicho)
+      assert.match(r.dicho, /-boca\{transform:/)
+    })
+})
+
 test('la hora la da un reloj de la pared, no uno que flota sobre el fondo borroso', () => {
   const { edicion, escenas, tomas } = de('corta', 'vertical')
   const e = escenas.find((x) => x.trato === 'cifra')

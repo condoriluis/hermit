@@ -253,6 +253,8 @@ class Plan:
                 x0, x1 = x - fx / z, x + (self.w - fx) / z
                 pena = abs(paso) * .35 + abs(math.log(abre)) * 6
                 pena += 1.6 * min(2, sum(abs(x - vx) * z < .1 * self.w and abs(y - vy) * z < .08 * self.h and abs(math.log(z / vz)) < .09 for vx, vy, vz in antes_))
+                if (a := c.get("tras")) and max(z / a["z"], a["z"] / z) < 1.32 and abs(x - a["x"]) * z < 440 * self.u:
+                    pena += 8  # un corte pedido lleva a otro encuadre, no al mismo
                 if mesa and (visto := min(mesa[1], x1) - max(mesa[0], x0)) > 0:
                     pena += 9 * (1 - visto / (mesa[1] - mesa[0]))
                 for quien, (gx, medio) in gente_.items():
@@ -377,12 +379,21 @@ class Plan:
                     crudas.insert(k + 1, self._otra(t, crudas[k], corte))
             k += 1
         for i, c in enumerate(crudas):
+            if i and c["como"] == "corte":
+                c["tras"] = crudas[i - 1]
             x, y, z = self.encuadre(t, c)
+            c.pop("tras", None)
             if self.v and c["foco"] == self.m.foco and c["plano"] != "rostro":
                 # En vertical el suelo no se queda con medio cuadro: los pies pisan justo encima de los subtítulos, o quedan fuera.
                 pisa = 1370 * self.u - (sitios.G + 30 - c["p"][1]) * z
                 c["foco"] = (self.m.foco[0], min(max(pisa, self.m.foco[1]), 1040 * self.u))
                 x, y = self.cabe(x, c["p"][1], z, c["foco"])
+            if c["plano"] in ("general", "medio", "cerca") and c["foco"] != self.m.foco_chat:
+                # A quien está en el cuadro no se le corta la cabeza: la cámara sube lo justo.
+                altos = [self._punto(t, {"trato": "persona"}, q["es"], c["hay"])[1] - 175 for q in c["hay"]
+                         if x - c["foco"][0] / z < sitio_de(t.en, q, c["hay"])[0] < x + (self.w - c["foco"][0]) / z and q.get("hace") != "saluda"]
+                if altos and 0 < (sobra := y - c["foco"][1] / z - min(altos)) < 420:
+                    y = self.cabe(x, y - sobra, z, c["foco"])[1]
             self.vistas.append((t.en, self.tramos.index(t), x, y, z))
             c |= {"t": c["t"], "x": x, "y": y, "z": z, "t1": crudas[i + 1]["t"] if i + 1 < len(crudas) else fin}
             if i and c["como"] == "corte":
@@ -439,6 +450,10 @@ class Plan:
                         if k == 0:  # la primera imagen nunca está vacía: quien abre la historia ya va a mitad de camino
                             borde += (1 if por == "izquierda" else -1) * (150 + 230 / c["z"])
                         libre = self._andar(g, t0, e, borde, y if y > sitios.G - 60 else sitios.G + 30, x, y, q, mira, aparece=True)
+                elif e.get("como") == "corte" and i and s["libre"] <= t0 + .05 and self.toma_en(t, e["t0"] + .01)["como"] == "corte" and not q.get("entra"):
+                    # Un corte pedido salta también el rato que tarda en llegar: ya está en su sitio.
+                    g["actos"].append({"que": "esta", "t": t0, "x": x, "y": y, "mira": mira, "hace": q["hace"], "lleva": q["lleva"], "cara": q.get("cara")})
+                    libre = t0
                 elif (s["x"], s["y"]) != (x, y):
                     if s["hace"] in gente.SENTADAS or s["hace"] == "agachado":
                         g["actos"].append({"que": "postura", "t": t0, "dura": 0.42, "hace": "pie", "lleva": s["lleva"]})
@@ -1151,7 +1166,7 @@ class Relato(antes.Escenas):
         letra_a = antes.letra_de(arriba, tam_a, 700 * u, EM[m.voz], 1) or math.ceil(tam_a * .7)
         alto_ = f'<div class="arriba" style="font-size:{letra_a}px"{caja(700 * u, tam_a, m.voz)}>{esc(arriba)}</div>' if arriba else ""
         c.clip(t0, t1, f'<div class="nr-cifra nr-hora t-{self.tono}" id="{fid}" style="left:0;right:0;top:{y:.0f}px">{alto_}<div class="n" style="font-size:{int(tam)}px"{caja(an, int(tam), m.voz)}>{esc(texto)}</div></div>', 540, pieza="tarjeta")
-        c.at(f'tl.fromTo("#{fid}",{{y:{24 * u:.0f},opacity:0}},{{y:0,opacity:1,duration:.35,ease:"power2.out",immediateRender:false}},{fr(t0) + .15:.4f});')
+        c.at(f'tl.fromTo("#{fid}",{{y:{24 * u:.0f},opacity:0}},{{y:0,opacity:1,duration:.35,ease:"power2.out",immediateRender:false}},{fr(t0):.4f});')
 
     def giro_de(self, k: int, e: dict, t: Tramo) -> None:
         """La frase que lo cambia todo, al lado de a quien le cambia: el lugar entero toma el color de la historia."""
