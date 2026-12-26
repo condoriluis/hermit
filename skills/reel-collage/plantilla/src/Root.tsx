@@ -1,7 +1,13 @@
 import { Composition } from "remotion";
-import { DURACION, FPS, H, W } from "./datos";
-import { Reel } from "./Reel";
+import { Collage, datos } from "./Collage";
 
 export const Root = () => (
-  <Composition id="Reel" component={Reel} durationInFrames={DURACION} fps={FPS} width={W} height={H} />
+  <Composition
+    id="Collage"
+    component={Collage}
+    durationInFrames={Math.max(1, datos.duracion)}
+    fps={datos.fps}
+    width={datos.ancho}
+    height={datos.alto}
+  />
 );

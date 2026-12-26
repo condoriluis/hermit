@@ -1,4 +1,10 @@
 """
+El video terminado, otra vez, sin agente: lo corre el «Renderizar» del Editor desde la raíz del proyecto.
+
+Un proyecto con `escenas.json` (los de hacer.py) dibuja otra vez su composición «Collage», por partes, con lo que el usuario
+cambió en `public/edicion.json`, y le pega el sonido que dejó `hacer.py` (`remate.py` de video-base). Lo que sigue es para
+los de antes, con sus escenas escritas en `src/Reel.tsx`:
+
 Render final en el tamaño de su formato (1080x1920 o 1920x1080, `FORMATO` de src/datos.ts), audio masterizado para
 redes (-14 LUFS, true peak <= -1 dBTP) y comprobación.
 
@@ -18,6 +24,15 @@ El master y la comprobación son los de video-base (`masterizar.mjs`, `comprobar
 import subprocess
 import sys
 from pathlib import Path
+
+SKILL = Path(__file__).resolve().parent.parent
+if (Path.cwd() / "escenas.json").exists():
+    BASE = SKILL.parent / "video-base" / "scripts"
+    sys.path.insert(0, str(BASE))
+    from remate import rematar
+
+    rematar(Path.cwd(), "Collage", "reel-", cuadros=BASE / "cuadros_render.cjs", por_partes=True)
+    sys.exit(0)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from comun import CONCURRENCIA, PROYECTO, base, ffmpeg, formato, tamano  # noqa: E402
