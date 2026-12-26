@@ -709,8 +709,7 @@ class Toma:
                 z = 150
             cam = self.capa(f'<div class="col-pos" style="left:{x:.1f}px;top:{y:.1f}px;width:{art["w"]:.1f}px;height:{art["h"]:.1f}px">{self.imagen(art)}</div>', z, q["hondo"])
             self.fondos.append((cam, q["hondo"]))
-        if not self.e.get("portada"):
-            self._delante()
+        self._delante()
 
     def _delante(self) -> None:
         """Lo que asoma delante de la cámara. Cambia con el sitio, salta con el golpe y a veces se le sube el bicho de la historia."""
