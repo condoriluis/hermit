@@ -148,15 +148,17 @@ def _recorre(o, d: dict, cosas: list[dict]) -> None:
     viaja = max(1.6, min(3.6, o.dura - o.entra - entra - 2.4))
     empieza = min(entra + 0.5, max(0.2, o.dura - o.entra - viaja - 1.9))
     ids = []
+    # Si tarda en nombrarse la chica, la cámara va por la grande hasta su punta y ahí cae la primera.
+    llega = min(entra, empieza - 0.3) if entra > 1.2 else 0.0
     for j in range(n):
         i = o.c.uid("cabe")
         ancho = uno * min(1.0, veces - j)
         cp = o.c.uid("cp")
         t.dentro.append(f'<clipPath id="{cp}"><rect x="{uno * j:.1f}" y="{piso:.0f}" width="{ancho:.1f}" height="{ac + 20:.0f}"/></clipPath>')
         dib += f'<g clip-path="url(#{cp})">{t.pieza(fc, (uno * j, piso + 5, uno, ac), chica.get("material", "planta"), i, canto=False)}</g>'
-        cuando = 0.0 if j == 0 else empieza + viaja * (j / n)
+        cuando = llega if j == 0 else empieza + viaja * (j / n)
         ids.append(cuando)
-        if j:
+        if j or llega:
             o.a_(f"#{i}", "opacity:0", "opacity:1", o.entra + cuando, 0.1, "none")
             o.suena(cuando, "click_1", 0.13)
     o.pinta(t, f'<g id="{cam}">{dib}</g>', dentro_)
@@ -164,7 +166,9 @@ def _recorre(o, d: dict, cosas: list[dict]) -> None:
     y_de = lambda z: piso * (1 - z)
     fin = min(0.0, w * 0.8 - w * cerca)
     ini = o.t0 + o.entra + empieza
-    o.c.at(f'tl.fromTo("#{cam}",{{scale:{cerca:.3f},x:{w * 0.12:.0f},y:{y_de(cerca):.0f},svgOrigin:"0 0"}},{{scale:{cerca:.3f},x:{fin:.0f},y:{y_de(cerca):.0f},duration:{viaja:.4f},ease:"{pasos}"}},{fr(ini):.4f});')
+    if llega:
+        o.c.at(f'tl.fromTo("#{cam}",{{scale:{cerca:.3f},x:{w * 0.45 - w * cerca * 0.5:.0f},y:{y_de(cerca):.0f},svgOrigin:"0 0"}},{{scale:{cerca:.3f},x:{w * 0.12:.0f},y:{y_de(cerca):.0f},duration:{o.entra + llega:.4f},ease:"{pasos if pasos != "none" else "sine.inOut"}"}},{fr(o.t0):.4f});')
+    o.c.at(f'tl.fromTo("#{cam}",{{scale:{cerca:.3f},x:{w * 0.12:.0f},y:{y_de(cerca):.0f},svgOrigin:"0 0"}},{{scale:{cerca:.3f},x:{fin:.0f},y:{y_de(cerca):.0f},duration:{viaja:.4f},ease:"{pasos}"{",immediateRender:false" if llega else ""}}},{fr(ini):.4f});')
     o.c.at(f'tl.fromTo("#{cam}",{{scale:{cerca:.3f},x:{fin:.0f},y:{y_de(cerca):.0f}}},{{scale:1,x:0,y:0,duration:1,ease:"{"steps(10)" if pasos != "none" else "power3.inOut"}",immediateRender:false}},{fr(ini + viaja + 0.1):.4f});')
     o.suena(empieza + viaja, "riser_1", 0.12)
     # Lo alto se pierde en el suelo del mundo antes de llegar a las letras.
@@ -176,13 +180,13 @@ def _recorre(o, d: dict, cosas: list[dict]) -> None:
     o.bloque("".join(a for a, _ in cuenta), sitio, 6, "adorno", alinea="flex-end")
     for j, (_, i) in enumerate(cuenta):
         va = ids[j] + o.entra
-        o.c.at(f'tl.set("#{i}",{{autoAlpha:0}},{o.t0:.4f});' if j else f'tl.set("#{i}",{{autoAlpha:1}},{o.t0:.4f});')
-        if j:
+        o.c.at(f'tl.set("#{i}",{{autoAlpha:0}},{o.t0:.4f});' if j else f'tl.set("#{i}",{{autoAlpha:{0 if llega else 1}}},{o.t0:.4f});')
+        if j or llega:
             o.c.at(f'tl.set("#{i}",{{autoAlpha:1}},{fr(o.t0 + va):.4f});')
         if j < n - 1:
             o.c.at(f'tl.set("#{i}",{{autoAlpha:0}},{fr(o.t0 + o.entra + ids[j + 1]):.4f});')
     ancho = 840
-    for c, y, t_ in ((chica, 1212 if o.v else 250, 0.05), (grande, 1118 if o.v else 345, empieza + viaja + 0.5)):
+    for c, y, t_ in ((chica, 1212 if o.v else 250, llega + 0.05), (grande, 1118 if o.v else 345, empieza + viaja + 0.5)):
         a_, i1 = o.el("pst-rotulo", c["nombre"], round(48 * o.rot), ancho * 0.6, 1)
         b_, i2 = o.el("pst-medida", _con_unidad(d, c), round(52 * o.rot), ancho * 0.36, 1)
         o.bloque(f'<div class="pst-fila pst-junto">{a_}{b_}</div>', (100, y, ancho, 86 * o.rot), 6, "tarjeta", clase="pst-rotulos")

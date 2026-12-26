@@ -588,9 +588,18 @@ def titulo(o: Cuadro, srcs: list, extra: dict) -> None:
     o.camara(f"#{capa} .pst-columna", 1.0, 1.035)
     # Si la promesa se alarga, los repasa de uno en uno.
     if o.dura > 3.5:
-        cada = min(1.0, (o.dura - 2.2) / len(repasa))
+        cada = min(1.6, (o.dura - 2.2) / len(repasa))
         for j, s in enumerate(repasa):
             _late(o, s, 1.6 + cada * j)
+        # Con tiempo, además los otros se apartan: la vista va de uno a otro.
+        if cada >= 0.8:
+            for k, s in enumerate(repasa):
+                luz = 1.0
+                for j in range(len(repasa) + 1):
+                    va = 1.0 if j in (k, len(repasa)) else 0.35
+                    if va != luz:
+                        o.c.at(f'tl.fromTo("{s}",{{opacity:{luz}}},{{opacity:{va},duration:0.3,ease:"none",immediateRender:false}},{fr(o.t0 + 1.6 + cada * j):.4f});')
+                    luz = va
 
 
 def cierre(o: Cuadro, srcs: list, extra: dict) -> None:
