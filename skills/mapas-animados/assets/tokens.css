@@ -1,0 +1,106 @@
+/* ==========================================================================
+   MAPAS ANIMADOS — tokens y piezas del estilo
+   Tres aspectos, elegidos por el tema (SKILL.md): `atlas` (historia antigua,
+   exploraciones, comercio), `noche` (guerras, poder, espacio, tecnología) y
+   `cartel` (curiosidades, comparaciones, países de hoy). El mapa lo pinta
+   `plantilla/src/pinta.ts` con estos colores: --c0, --c1 y --c2 son los tres
+   protagonistas, y además llevan cada uno su trama. --n0 a --n2, los mismos más
+   vivos. Si cambias uno, vuelve a comprobar los tres juntos con daltonismo.
+   Las fuentes las copia nuevo.py de video-base a public/assets/mapas/fonts. Las
+   medidas las calcula director.py en píxeles del cuadro.
+   ========================================================================== */
+
+@font-face { font-family: "Mapas Playfair"; src: url("fonts/PlayfairDisplay-Bold.ttf") format("truetype"); font-weight: 700; font-display: block; }
+@font-face { font-family: "Mapas Newsreader"; src: url("fonts/Newsreader-Bold.ttf") format("truetype"); font-weight: 700; font-display: block; }
+@font-face { font-family: "Mapas Figtree"; src: url("fonts/Figtree-Bold.ttf") format("truetype"); font-weight: 700; font-display: block; }
+@font-face { font-family: "Mapas Anton"; src: url("fonts/Anton-Regular.ttf") format("truetype"); font-weight: 400; font-display: block; }
+@font-face { font-family: "Mapas Archivo Black"; src: url("fonts/ArchivoBlack-Regular.ttf") format("truetype"); font-weight: 400; font-display: block; }
+@font-face { font-family: "Mapas Inter"; src: url("fonts/Inter-SemiBold.ttf") format("truetype"); font-weight: 600; font-display: block; }
+
+.ma-marco[data-aspecto="atlas"] {
+  --mar: #c9d8d4; --mar2: #b9ccc8; --tierra: #f4ead2; --costa: #4b4437; --raya: #a9bdb8;
+  --tinta: #2a241b; --tinta2: #5a5040; --luz: #fff3b8; --claro: #fdf7e6; --disputa: #6a6152;
+  --c0: #b5321f; --c1: #17597f; --c2: #c98a12; --n0: #b5321f; --n1: #17597f; --n2: #b87a10;
+  --papel: #fbf4e1; --velo: 201, 216, 212; --acento: #9a2716;
+  --titular: "Mapas Playfair", serif; --peso: 700; --nombre: "Mapas Newsreader", serif; --pesoN: 700; --texto: "Mapas Newsreader", serif; --pesoT: 700;
+}
+.ma-marco[data-aspecto="noche"] {
+  --mar: #070b18; --mar2: #16244a; --tierra: #131e40; --costa: #6b83bb; --raya: #3c5186;
+  --tinta: #f3f6ff; --tinta2: #b3c0dd; --luz: #ffffff; --claro: #0a1022; --disputa: #c3cde6;
+  --c0: #ff9d1e; --c1: #2fa8ff; --c2: #f0559a; --n0: #ffc46b; --n1: #8fd3ff; --n2: #ff9cc6;
+  --papel: #121b36; --velo: 7, 11, 24; --acento: #ffb547;
+  --titular: "Mapas Figtree", sans-serif; --peso: 700; --nombre: "Mapas Figtree", sans-serif; --pesoN: 700; --texto: "Mapas Figtree", sans-serif; --pesoT: 700;
+}
+.ma-marco[data-aspecto="cartel"] {
+  --mar: #1d8a99; --mar2: #37a3b0; --tierra: #f8edd6; --costa: #c9b98f; --raya: #3a9fac;
+  --tinta: #14213d; --tinta2: #37456a; --luz: #fff2a8; --claro: #fffaf0; --disputa: #7a6f57;
+  --c0: #e2401b; --c1: #27327d; --c2: #f0a202; --n0: #e2401b; --n1: #27327d; --n2: #f0a202;
+  --papel: #fffaf0; --velo: 29, 138, 153; --acento: #c7340f;
+  --titular: "Mapas Anton", sans-serif; --peso: 400; --nombre: "Mapas Archivo Black", sans-serif; --pesoN: 400; --texto: "Mapas Inter", sans-serif; --pesoT: 600;
+}
+
+.ma-marco { background: var(--mar); color: var(--tinta); }
+.ma-cuadro { position: relative; overflow: hidden; font-family: var(--texto); font-weight: var(--pesoT); }
+.ma-cuadro canvas { position: absolute; inset: 0; }
+.ma-capa { position: absolute; inset: 0; }
+
+/* Los velos de arriba y de abajo: lo que se lee ahí no pelea con el mapa. */
+.ma-velo { position: absolute; left: 0; right: 0; pointer-events: none; }
+.ma-velo-a { background: linear-gradient(rgba(var(--velo), .9), rgba(var(--velo), .92) calc(100% - 85px), rgba(var(--velo), 0)); }
+.ma-velo-b { bottom: 0; height: 780px; background: linear-gradient(rgba(var(--velo), 0), rgba(var(--velo), .9) 14%, rgba(var(--velo), .93) 40%, rgba(var(--velo), .3) 60%, rgba(var(--velo), .3)); }
+.ma-marco[data-formato="horizontal"] .ma-velo-b { height: 300px; background: linear-gradient(rgba(var(--velo), 0), rgba(var(--velo), .9) 45%, rgba(var(--velo), .94)); }
+.ma-apaga { position: absolute; inset: 0; background: rgba(var(--velo), .7); }
+
+.ma-titulo, .ma-idea, .ma-t-nombre, .ma-t-cuando, .ma-t-texto, .ma-t-pie, .ma-nota, .ma-fuente, .ma-idea-sub { position: absolute; line-height: 1.14; text-wrap: balance; }
+.ma-titulo { font-family: var(--titular); font-weight: var(--peso); }
+.ma-idea, .ma-t-nombre { font-family: var(--titular); font-weight: var(--peso); }
+.ma-idea { line-height: 1.1; }
+.ma-idea-sub { color: var(--tinta2); }
+.ma-cap::before { content: ""; display: block; width: 120px; height: 10px; margin-bottom: 26px; background: var(--c0); }
+.ma-nota { color: var(--tinta); }
+.ma-fuente { color: var(--tinta2); }
+.ma-marco[data-aspecto="cartel"] .ma-fuente { color: var(--claro); }
+.ma-marco[data-aspecto="cartel"] :is(.ma-titulo, .ma-idea, .ma-t-nombre, .ma-territorio, .ma-karaoke) { text-transform: uppercase; }
+.ma-marco[data-aspecto="cartel"] .ma-titulo { background: var(--tinta); color: var(--claro); box-shadow: 0 0 0 16px var(--tinta); }
+.ma-marco[data-aspecto="cartel"] .ma-nota { background: var(--claro); box-shadow: 0 0 0 10px var(--claro); }
+.ma-marco[data-aspecto="cartel"] .ma-idea { color: var(--claro); }
+.ma-marco[data-aspecto="cartel"] .ma-idea-sub { color: var(--claro); }
+
+.ma-reloj { position: absolute; font-family: var(--titular); font-weight: var(--peso); line-height: 1; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; color: var(--acento); }
+.ma-reloj small { font-size: 0.42em; margin-left: 0.2em; }
+.ma-marco[data-aspecto="cartel"] .ma-reloj { color: var(--claro); }
+.ma-pista { position: absolute; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--tinta) 26%, transparent); }
+.ma-pista i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--acento); }
+.ma-pista b { position: absolute; top: -5px; width: 4px; height: 16px; margin-left: -2px; background: color-mix(in srgb, var(--tinta) 60%, transparent); }
+.ma-marco[data-aspecto="cartel"] .ma-pista i { background: var(--claro); }
+
+/* Los nombres del mapa: van con su lugar y llevan un halo del color de lo que tienen debajo. */
+.ma-ancla { position: absolute; left: 0; top: 0; }
+.ma-hilo { position: absolute; left: 0; top: -1.5px; height: 3px; transform-origin: 0 50%; background: var(--tinta); opacity: .8; }
+.ma-rotulo { font-family: var(--nombre); font-weight: var(--pesoN); line-height: 1.08; text-align: center; --h: var(--papel); }
+.ma-sub { line-height: 1.2; text-align: center; color: var(--tinta2); --h: var(--papel); }
+.ma-rotulo, .ma-sub {
+  text-shadow: 0 0 3px var(--h), 2px 2px 3px var(--h), -2px 2px 3px var(--h), 2px -2px 3px var(--h), -2px -2px 3px var(--h), 0 3px 4px var(--h), 0 -3px 4px var(--h), 3px 0 4px var(--h), -3px 0 4px var(--h), 0 0 10px var(--h), 0 0 16px var(--h);
+}
+.ma-marco[data-aspecto="noche"] :is(.ma-rotulo, .ma-sub) { --h: #070b18; }
+.ma-territorio { font-family: var(--titular); font-weight: var(--peso); }
+.ma-valor { font-family: var(--titular); font-weight: var(--peso); }
+.ma-zona { color: var(--tinta2); }
+
+.ma-tarjeta { position: absolute; background: var(--papel); box-shadow: 0 14px 40px rgba(0, 0, 0, .34); }
+.ma-marco[data-aspecto="atlas"] .ma-tarjeta { outline: 3px solid var(--tinta); outline-offset: -12px; }
+.ma-marco[data-aspecto="noche"] .ma-tarjeta { border-top: 6px solid var(--c0); box-sizing: border-box; }
+.ma-marco[data-aspecto="cartel"] .ma-tarjeta { box-shadow: 14px 14px 0 var(--tinta); }
+.ma-t-cuando { color: var(--acento); }
+.ma-foto { position: absolute; overflow: hidden; background: var(--tierra); }
+.ma-foto img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+
+.ma-karaoke { position: absolute; text-align: center; white-space: nowrap; line-height: 1.2; font-family: var(--titular); font-weight: var(--peso); }
+.ma-marco[data-aspecto="atlas"] .ma-karaoke { font-family: var(--nombre); font-weight: var(--pesoN); }
+.ma-marco[data-aspecto="cartel"] .ma-karaoke { color: var(--claro); }
+.ma-karaoke .w { display: inline-block; }
+.ma-karaoke .w.on { color: var(--acento); }
+.ma-marco[data-aspecto="cartel"] .ma-karaoke .w.on { color: #ffd84a; }
+
+.ma-portada { position: absolute; font-family: var(--titular); font-weight: var(--peso); line-height: 1.02; white-space: nowrap; }
+.ma-marco[data-aspecto="cartel"] .ma-portada { color: var(--claro); text-transform: uppercase; }

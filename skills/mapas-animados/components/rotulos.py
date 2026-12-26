@@ -1,0 +1,97 @@
+"""rotulos.py — dónde va cada nombre del mapa: pegado a su lugar, sin tapar a otro ni a lo fijo de la pantalla.
+
+Un rótulo va con su lugar mientras la cámara se mueve, así que se comprueba en varios cuadros de su tramo. Se prueba cada
+sitio alrededor, del más cercano al más lejano; al que queda lejos la plantilla le dibuja una línea hasta su lugar. Si uno
+no cabe, se coloca antes que los demás y se vuelve a empezar.
+"""
+import math
+
+ANGULOS = (0, 180, 90, 270, 35, 145, 325, 215, 60, 120, 300, 240)
+LEJOS = (0, 26, 56, 92, 136, 190, 250, 320)
+AIRE = 8
+
+Caja = tuple[float, float, float, float]
+
+
+def chocan(a: Caja, b: Caja, aire: float = AIRE) -> bool:
+    return a[0] < b[0] + b[2] + aire and b[0] < a[0] + a[2] + aire and a[1] < b[1] + b[3] + aire and b[1] < a[1] + a[3] + aire
+
+
+def dentro(a: Caja, b: Caja) -> bool:
+    return a[0] >= b[0] and a[1] >= b[1] and a[0] + a[2] <= b[0] + b[2] and a[1] + a[3] <= b[1] + b[3]
+
+
+def _sitios(r: dict):
+    """Los corrimientos de la esquina del rótulo desde su lugar, del más cercano al más lejano."""
+    w, h, punto = r["w"], r["h"], r.get("radio", 0)
+    if r.get("centrado"):
+        yield -w / 2, -h / 2
+        for d in (30, 60, 100, 150, 210):
+            for a in ANGULOS:
+                yield -w / 2 + d * math.cos(math.radians(a)), -h / 2 + d * math.sin(math.radians(a))
+        return
+    for d in LEJOS:
+        for a in ANGULOS:
+            c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+            q = punto + 8 + d
+            # Pegado por el lado que mira al lugar.
+            yield c * q + (0 if c > 0.4 else -w if c < -0.4 else -w / 2), s * q + (0 if s > 0.4 else -h if s < -0.4 else -h / 2)
+
+
+def coloca(rotulos: list[dict], donde, libre: Caja, fijos: list[tuple[int, int, Caja]], pasan=lambda f: [], vueltas: int = 14) -> list[dict]:
+    """Le pone `dx` y `dy` a cada rótulo y devuelve los que no caben. Un rótulo: `{f0, f1, p, w, h, radio}`; `donde(f, p)`
+    es el píxel de un punto del plano en un cuadro; `fijos`, las cajas de la pantalla con su tramo."""
+    for r in rotulos:
+        n = max(1, min(16, (r["f1"] - r["f0"]) // 8))
+        r["cuadros"] = sorted({round(r["f0"] + (r["f1"] - 1 - r["f0"]) * i / n) for i in range(n + 1)})
+        r["pixeles"] = {f: donde(f, r["p"]) for f in r["cuadros"]}
+    # Los puntos de los demás tampoco se tapan.
+    def estorbos(r: dict, f: int) -> list[Caja]:
+        fuera = [c for a, b, c in fijos if a <= f < b] + pasan(f)
+        for o in rotulos:
+            if o is not r and o["f0"] <= f < o["f1"] and o.get("radio"):
+                x, y = donde(f, o["p"])
+                q = o["radio"]
+                fuera.append((x - q, y - q, 2 * q, 2 * q))
+        return fuera
+
+    quietos = {id(r): {f: estorbos(r, f) for f in r["cuadros"]} for r in rotulos}
+    orden = sorted(rotulos, key=lambda r: (-r.get("pesa", 0), -r["w"] * r["h"]))
+    mejor: tuple[int, dict, list] | None = None
+    for _ in range(vueltas):
+        puestos: list[dict] = []
+        fallan = []
+        for r in orden:
+            for dx, dy in _sitios(r):
+                bien = True
+                for f in r["cuadros"]:
+                    x, y = r["pixeles"][f]
+                    c = (x + dx, y + dy, r["w"], r["h"])
+                    if not dentro(c, libre) or any(chocan(c, e, 4) for e in quietos[id(r)][f]):
+                        bien = False
+                        break
+                    for o in puestos:
+                        if o["f0"] <= f < o["f1"]:
+                            ox, oy = donde(f, o["p"])
+                            if chocan(c, (ox + o["dx"], oy + o["dy"], o["w"], o["h"])):
+                                bien = False
+                                break
+                    if not bien:
+                        break
+                if bien:
+                    r["dx"], r["dy"] = round(dx, 1), round(dy, 1)
+                    puestos.append(r)
+                    break
+            else:
+                fallan.append(r)
+        obligados = [r for r in fallan if not r.get("opcional")]
+        if mejor is None or len(obligados) < mejor[0]:
+            mejor = len(obligados), {id(r): (r["dx"], r["dy"]) for r in puestos}, fallan
+        if not obligados:
+            break
+        orden = obligados + [r for r in orden if r not in obligados]
+    _, sitio, fallan = mejor or (0, {}, [])
+    for r in rotulos:
+        if id(r) in sitio:
+            r["dx"], r["dy"] = sitio[id(r)]
+    return fallan

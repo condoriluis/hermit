@@ -1,0 +1,22 @@
+pasado.json.gz
+
+Cliopatria, Seshat Global History Databank.
+https://github.com/Seshat-Global-History-Databank/cliopatria
+Commit 04b4e06bb4cce4f4834a057efbd23d4453619256. DOI 10.1038/s41597-025-04516-9.
+Creative Commons Attribution 4.0 International (CC BY 4.0): http://creativecommons.org/licenses/by/4.0/
+
+Changes made for this file: outlines simplified to 0.15 degrees and rounded to 0.05 degrees, islands under 0.1 square
+degrees left out, columns that are not used removed, and the format changed (LEEME.md, convertir.py).
+
+The license notice of the source, as published there (LICENSE.md):
+
+  This data is licensed under a Creative Commons Attribution 4.0 International License
+  (http://creativecommons.org/licenses/by/4.0/), which permits use, sharing, adaptation, distribution and reproduction in
+  any medium or format, as long as you give appropriate credit to the original author(s) and the source, provide a link to
+  the Creative Commons license, and indicate if changes were made.
+
+disputas.json.gz
+
+Natural Earth, "Admin 0 - Breakaway, Disputed Areas", 1:50m. Public domain.
+https://www.naturalearthdata.com - https://github.com/nvkelso/natural-earth-vector
+Commit ca96624a56bd078437bca8184e78163e5039ad19.
