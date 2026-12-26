@@ -19,12 +19,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  comprobar:
+  # TEMPORAL (#736): se quita antes del PR.
+  tramo:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(startsWith(github.base_ref, 'spec/') && '["ubuntu-latest"]' || '["windows-latest", "macos-15-intel", "macos-15", "ubuntu-latest"]') }}
-    runs-on: ${{ matrix.os }}
+        fase: [comando]
+    runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -33,11 +34,6 @@ jobs:
           node-version: 24.18.0
           cache: npm
       - run: npm ci --no-audit --no-fund
-      # El módulo nativo (crates/hermit-native) se compila en cada sistema; sin él
-      # Hermit cae a FFmpeg, pero aquí se prueba también el camino rápido.
-      - uses: dtolnay/rust-toolchain@stable
-      - run: npm run build-native
-      # Las pruebas de YouTube generan videos y extraen sus fotogramas con FFmpeg.
       - name: Instalar FFmpeg en Windows
         if: runner.os == 'Windows'
         run: |
@@ -53,45 +49,7 @@ jobs:
             }
           }
           ffmpeg -version | Select-Object -First 1
-      - name: Instalar FFmpeg en Mac
-        if: runner.os == 'macOS'
-        # Homebrew ya no prepara paquetes para Mac Intel: `brew install ffmpeg` compilaba FFmpeg y 19 librerías y pasaba
-        # del límite de una hora. Se bajan los mismos FFmpeg y FFprobe que instala la app (`instalarFfmpeg` en
-        # server/requisitos.ts), para Intel o Apple Silicon: así se prueba lo que reciben quienes usan Hermit.
-        timeout-minutes: 10
-        run: |
-          arq=$([ "$(uname -m)" = arm64 ] && echo arm64 || echo amd64)
-          dir="$RUNNER_TEMP/ffmpeg"
-          mkdir -p "$dir"
-          for f in ffmpeg ffprobe; do
-            curl -fsSL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/$f.zip" \
-              "https://ffmpeg.martin-riedl.de/redirect/latest/macos/$arq/release/$f.zip"
-            unzip -o -q "$RUNNER_TEMP/$f.zip" -d "$dir"
-          done
-          chmod +x "$dir/ffmpeg" "$dir/ffprobe"
-          echo "$dir" >> "$GITHUB_PATH"
-      - name: Instalar FFmpeg en Linux
-        if: runner.os == 'Linux'
-        # El espejo de Ubuntu del runner se atora algunos días y bajar FFmpeg (unos 100 MB con sus librerías) pasa de los
-        # diez minutos. Reintenta cada descarga y, si de verdad se atoró, corta a los treinta en vez de esperar al límite.
-        timeout-minutes: 30
-        run: |
-          sudo apt-get -o Acquire::Retries=3 update
-          sudo apt-get -o Acquire::Retries=3 install --yes ffmpeg
-      - run: ffmpeg -version
-      - run: npm test
-      # La sintaxis de los scripts de las skills; sin videos hechos, las plantillas se saltan.
-      - run: npm run comprobar-skills
-      # compilar incluye el typecheck y comprueba los paquetes que llevará el servidor.
-      - run: npm run compilar -- --sin-instalador
-        env:
-          HERMIT_TUYO: ${{ secrets.HERMIT_TUYO }}
-          # Reproduce también los secretos vacíos que GitHub entrega cuando faltan.
-          # Mac usa la firma ad hoc; esta comprobación no necesita credenciales.
-          CSC_LINK: ''
-          CSC_KEY_PASSWORD: ''
-          WIN_CSC_LINK: ''
-          WIN_CSC_KEY_PASSWORD: ''
-          APPLE_ID: ''
-          APPLE_APP_SPECIFIC_PASSWORD: ''
-          APPLE_TEAM_ID: ''
+      - if: matrix.fase == 'causas'
+        run: python scripts/tmp-736/causas.py
+      - if: matrix.fase != 'causas'
+        run: node scripts/tmp-736/repetir.mjs ${{ matrix.fase }} ${{ matrix.fase == 'solo' && 6 || matrix.fase == 'comando' && 40 || 20 }}
