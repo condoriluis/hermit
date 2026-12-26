@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Los cinco temas con el mismo material, el mismo texto y el mismo momento, en los dos formatos, en dos hojas: <carpeta>/v.png y
-# <carpeta>/h.png. Sin render.   bash server/pruebas-propio/cuadros.sh <carpeta fuera del repo> [segundos, 1.5,30]
+# <carpeta>/h.png. Sin render.
+#   bash server/pruebas-propio/cuadros.sh <carpeta fuera del repo> [segundos, 1.5,30]
+# Los dibuja el navegador de Remotion, el mismo del render: en una máquina que nunca renderizó, Remotion lo baja la primera vez de
+# `remotion.media`, y si la red no deja, falla ahí con ese nombre en el error.
 set -eu
 M=$(mkdir -p "$1" && cd "$1" && pwd)
 T=${2:-1.5,30}

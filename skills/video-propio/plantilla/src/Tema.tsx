@@ -103,9 +103,9 @@ const Vista: FC<{ p: Pieza; f: number; pre: number }> = ({ p, f, pre }) => {
 const VELO: Record<Datos["tema"], [string, number]> = {
   viaje: ["linear-gradient(160deg, #ffb45e, #2f6f86)", 0.2],
   familia: ["linear-gradient(180deg, #ffd9a0, #b98a78)", 0.24],
-  evento: ["linear-gradient(180deg, #d9a86a, #251a3a)", 0.26],
+  evento: ["linear-gradient(180deg, #e8b878, #4a3560)", 0.16],
   producto: ["linear-gradient(180deg, #ffffff, #8b8f98)", 0.1],
-  deporte: ["linear-gradient(200deg, #9fd0ff, #0b1020)", 0.34],
+  deporte: ["linear-gradient(200deg, #b9dcff, #2a3350)", 0.16],
 };
 const Imagen: FC<{ p: Pieza; b?: Bloque; f: number; pre: number }> = ({ p, b, f, pre }) => (
   <>
@@ -115,15 +115,13 @@ const Imagen: FC<{ p: Pieza; b?: Bloque; f: number; pre: number }> = ({ p, b, f,
   </>
 );
 
-/** La sombra bajo un título que va sobre una foto: donde está el texto, y se va hacia los lados. La foto no se apaga entera, y
- *  el papel de alrededor, nada. */
+/** La sombra bajo un título que va sobre una foto: una mancha del tamaño del texto que se deshace hacia los lados. El resto de
+ *  la foto queda con su color, y el papel de alrededor, igual. */
 const sombra = (b: Bloque) => {
-  const [y0, y1] = [b.caja[1] - 40, b.caja[1] + b.caja[3] + 40];
+  const [x, y, w, h] = b.caja;
   const n = (a: number) => `rgba(8,10,14,${a})`;
-  // Con paradas en curva: en línea recta, donde empieza se ve como una franja de niebla.
-  const sube = b.pega === "arriba" ? `${n(0.4)} 0px` : `${n(0)} ${y0 - 460}px, ${n(0.06)} ${y0 - 300}px, ${n(0.24)} ${y0 - 130}px`;
-  const [m, z] = b.pega === "abajo" ? [0.34, 0.26] : [0.22, 0];
-  return `linear-gradient(to bottom, ${sube}, ${n(0.42)} ${y0}px, ${n(0.46)} ${y1}px, ${n(m)} ${y1 + 150}px, ${n(z)} ${y1 + 420}px)`;
+  // Con paradas en curva: en línea recta, donde acaba se ve como un borde.
+  return `radial-gradient(${w * 0.72 + 300}px ${h * 0.72 + 230}px at ${x + w / 2}px ${y + h / 2}px, ${n(0.62)}, ${n(0.56)} 30%, ${n(0.4)} 52%, ${n(0.18)} 74%, ${n(0.05)} 90%, ${n(0)})`;
 };
 
 const enPoli = (poli: [number, number][], corre = 0) => `polygon(${poli.map(([x, y]) => `calc(${x * 100}% ) calc(${y * 100}% + ${corre}px)`).join(", ")})`;
@@ -138,13 +136,29 @@ const Marco: FC<{ p: Pieza; e: Escena; i: number; f: number; pre: number; fuera:
   const caja: CSSProperties = { position: "absolute", left: x, top: y, width: w, height: h };
   const vista = <Imagen p={p} b={e.bloque} f={f} pre={pre} />;
   const pie = p.pie && !fuera.has(`${e.id}-pie-${p.turno + 1}`) && <Pie e={e} p={p} f={f} />;
+  // La primera escena abre a la manera de su tema, y desde el primer cuadro ya se ve casi todo: la foto aterriza en el mapa, el
+  // arco se abre, o los cortes chocan.
+  const abre = i === 0;
+  if (p.forma === "sangre" && abre && TEMA === "deporte" && f < 14) {
+    return (
+      <div style={{ ...caja, overflow: "hidden", background: C.acento }}>
+        {[0, 1, 2].map((t) => {
+          const q = tramo(f, t * 3 - 2, 8);
+          const borde = (m: number) => `${(m / 3) * 100}%`;
+          const [a, z] = [borde(t), borde(t + 1)];
+          return <div key={t} style={{ position: "absolute", inset: 0, clipPath: VERTICAL ? `polygon(0 calc(${a} + 50px), 100% calc(${a} - 50px), 100% calc(${z} - 50px), 0 calc(${z} + 50px))` : `polygon(calc(${a} + 80px) 0, calc(${z} + 80px) 0, calc(${z} - 80px) 100%, calc(${a} - 80px) 100%)`, transform: VERTICAL ? `translateX(${px((1 - q) * (t % 2 ? 1 : -1) * W * 0.22)})` : `translateY(${px((1 - q) * (t % 2 ? 1 : -1) * H * 0.22)})` }}>{vista}</div>;
+        })}
+      </div>
+    );
+  }
   if (p.forma === "sangre") return <div style={{ ...caja, overflow: "hidden" }}>{vista}</div>;
   if (p.forma === "postal") {
     const k = tramo(f, t0, 20);
+    const cae = abre ? 1 - tramo(f, -3, 24) : 0;
     const borde = Math.round(Math.min(w, h) * 0.024) + 6;
     return (
-      <div style={{ ...caja, transform: `translate(${px((1 - k) * (p.turno % 2 ? W : -W) * 0.9)}, ${px((1 - k) * 160)}) rotate(${p.giro + (1 - k) * (p.turno % 2 ? 9 : -9) + Math.sin((f + n * 40) / 70) * 0.25}deg)` }}>
-        <div style={{ position: "absolute", inset: -borde, background: "#fffaf0", boxShadow: "0 3px 6px rgba(30,22,12,.22), 0 26px 60px rgba(30,22,12,.34)" }} />
+      <div style={{ ...caja, transform: `translate(${px((1 - k) * (p.turno % 2 ? W : -W) * 0.9)}, ${px((1 - k) * 160)}) rotate(${p.giro + (1 - k) * (p.turno % 2 ? 9 : -9) + Math.sin((f + n * 40) / 70) * 0.25 + cae * 7}deg) scale(${1 + cae * 0.3})`, transformOrigin: abre ? "60% 90%" : undefined }}>
+        <div style={{ position: "absolute", inset: -borde, background: "#fffaf0", boxShadow: `0 3px 6px rgba(30,22,12,.22), 0 ${px(26 + cae * 90)} ${px(60 + cae * 80)} rgba(30,22,12,.34)` }} />
         <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>{vista}</div>
         <div style={{ position: "absolute", inset: 0, boxShadow: "inset 0 0 0 1.5px rgba(23,49,58,.28)" }} />
         {pie}
@@ -174,13 +188,14 @@ const Marco: FC<{ p: Pieza; e: Escena; i: number; f: number; pre: number; fuera:
     const k = tramo(f, t0, 26, cruza);
     const arco = p.forma === "arco";
     const alto = h > w;
-    const abre = alto ? `inset(${(1 - k) * 50}% 0)` : `inset(0 ${(1 - k) * 50}%)`;
+    const llega = abre ? 1 - tramo(f, 2, 34, cruza) : 0;
+    const recorte = abre ? `inset(${llega * 9}% ${llega * 13}% 0 round ${w}px ${w}px 0 0)` : alto ? `inset(${(1 - k) * 50}% 0)` : `inset(0 ${(1 - k) * 50}%)`;
     const radio = arco ? `${w / 2}px ${w / 2}px 0 0` : 0;
     const q = tramo(f, 2 + Math.max(0, t0), 34, cruza);
     return (
       <div style={caja}>
-        <div style={{ position: "absolute", inset: 0, clipPath: abre }}>
-          <div style={{ position: "absolute", inset: 0, overflow: "hidden", borderRadius: radio }}>{vista}</div>
+        <div style={{ position: "absolute", inset: 0, clipPath: abre && llega === 0 ? undefined : recorte }}>
+          <div style={{ position: "absolute", inset: 0, overflow: "hidden", borderRadius: radio, transform: `scale(${1 + llega * 0.14})` }}>{vista}</div>
         </div>
         {/* El filete de oro: por fuera en el arco, y por dentro en un panel, que llega al borde. */}
         <div style={{ position: "absolute", inset: arco ? -20 : 18, border: `2px solid ${conAlfa(C.acento, arco ? 0.9 : 0.6)}`, borderRadius: arco ? `${w / 2 + 20}px ${w / 2 + 20}px 0 0` : 0, clipPath: `inset(${(1 - q) * 100}% 0 0 0)` }} />
@@ -208,7 +223,8 @@ const Marco: FC<{ p: Pieza; e: Escena; i: number; f: number; pre: number; fuera:
       </div>
     );
   }
-  const k = tramo(f, t0, 9);
+  // Al abrir, los cortes ya están casi en su sitio y chocan: no hay un cuadro vacío.
+  const k = abre ? 0.9 + 0.1 * tramo(f, 1 + p.turno * 5, 8) : tramo(f, t0, 9);
   const lado = p.turno % 2 ? 1 : -1;
   const poli = p.poli ?? [[0, 0], [1, 0], [1, 1], [0, 1]];
   return (
@@ -331,9 +347,10 @@ type Trazo = { linea: string; i: number; n: number; k: (desde: number, dura: num
 const renglon = ({ linea, i, n, k }: Trazo): ReactNode => {
   const tapado: CSSProperties = { display: "block", clipPath: "inset(-.16em -.3em -.14em -.3em)" };
   if (TEMA === "familia") {
-    // Se escribe: de izquierda a derecha, un renglón tras otro.
-    const q = k(3 + i * 11, 20, Easing.inOut(Easing.quad));
-    return <span key={i} style={{ display: "block", clipPath: `inset(-.3em ${(1 - q) * 104 - 4}% -.3em -4%)` }}>{linea}</span>;
+    // Los renglones ya están, a lápiz, y la tinta los repasa: a medio escribir también se lee entero.
+    const q = k(2 + i * 8, 16, Easing.inOut(Easing.quad)) * 118;
+    const tinta = q >= 118 ? undefined : `linear-gradient(to right, #000 ${q - 18}%, rgba(0,0,0,.34) ${q}%)`;
+    return <span key={i} style={{ display: "block", WebkitMaskImage: tinta, maskImage: tinta, margin: "-.3em", padding: ".3em" }}>{linea}</span>;
   }
   if (TEMA === "evento") {
     const q = k(3 + i * 6, 30);
@@ -345,7 +362,7 @@ const renglon = ({ linea, i, n, k }: Trazo): ReactNode => {
     return (
       <span key={i} style={{ display: "block", transform: `translateX(${(1 - q) * (i % 2 ? 60 : -60)}%)`, opacity: Math.min(1, q * 3) }}>
         <span style={{ display: "inline-block", position: "relative", ...(golpe ? { color: C.sobre } : {}) }}>
-          {golpe && <span style={{ position: "absolute", inset: ".03em -.14em .05em", background: C.acento, transform: `scaleX(${k(6 + i * 3, 9)})`, transformOrigin: "0 50%" }} />}
+          {golpe && <span style={{ position: "absolute", inset: ".03em -.14em .05em", background: C.acento, transform: `scaleX(${k(1 + i * 3, 5)})`, transformOrigin: "0 50%" }} />}
           <span style={{ position: "relative" }}>{linea}</span>
         </span>
       </span>
@@ -371,7 +388,7 @@ const useTexto = (id: string, clase: string, suyo: Renglones, f: number, desde: 
 const Titulo: FC<{ e: Escena; b: Bloque; t: Renglones; f: number; desde: number; color: string }> = ({ e, b, t, f, desde, color }) => {
   const x = useTexto(`${e.id}-titulo`, "titulo", t, f, desde);
   return (
-    <div style={{ ...letraDe(D.letras.titulo, t.tam), color, visibility: x.visible ? undefined : "hidden", ...(TEMA === "deporte" ? { transform: "skewX(-8deg)", transformOrigin: "0 100%" } : {}), ...(b.sobre ? { textShadow: "0 2px 26px rgba(0,0,0,.42)" } : {}), ...x.letra }}>
+    <div style={{ ...letraDe(D.letras.titulo, t.tam), color, visibility: x.visible ? undefined : "hidden", ...(TEMA === "evento" ? { WebkitTextStroke: ".016em currentColor" } : {}), ...(TEMA === "deporte" ? { transform: "skewX(-8deg)", transformOrigin: "0 100%" } : {}), ...(b.sobre ? { textShadow: "0 2px 6px rgba(0,0,0,.4), 0 2px 30px rgba(0,0,0,.5)" } : {}), ...x.letra }}>
       {x.lineas.map((linea, i) => renglon({ linea, i, n: x.lineas.length, k: x.k }))}
     </div>
   );

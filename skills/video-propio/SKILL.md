@@ -95,7 +95,8 @@ ya lleva el mismo tema con la misma luz, o el mismo orden: cámbialo, salvo que 
 
 `hacer.py` genera también `plan.md`, el plan en lectura para el usuario; no lo escribas tú.
 
-- **`titulo` y `subtitulo`** del plan van sobre la primera escena, desde el primer cuadro: abre con una sola foto o un clip,
+- **`titulo` y `subtitulo`** del plan van en la primera escena, desde el primer cuadro, y cada tema abre a su manera (la postal
+  cae en el mapa, el arco se abre, los cortes chocan): abre con una sola foto o un clip,
   **la mejor imagen**. Sin `titulo` va una palabra neutra del tema.
 - **`foto`**: `foco` `[x, y]` de 0 a 1 (obligatorio) y `cuida` `[x, y, ancho, alto]` si hay cara u objeto. Una foto sola puede
   salir en varios tamaños. `planos` los pide a mano: `["detalle", "medio", "general"]`, de uno a cuatro. Para volver a una foto

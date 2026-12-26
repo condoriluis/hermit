@@ -117,9 +117,16 @@ def _reparte(palabras: list[str], ancho: float, tam: float, letra: dict, renglon
             limpia = x[-1].lower().strip("¿¡\"«»")
             costo += 40 if limpia in SUELTAS else -3 if limpia[-1:] in ",.:;?!" else 0
         costo += sum(60 for x in lineas if len(x) == 1 and len(x[0]) < 4)
+        # Partir donde ya hay una coma se lee mejor que dejarla en medio de un renglón.
+        costo += sum(20 for x in lineas if any(w[-1] in ",.:;?!" for w in x[:-1]))
         if mejor is None or costo < mejor[0]:
             mejor = (costo, [" ".join(x) for x in lineas])
     return mejor and mejor[1]
+
+
+def _cojea(lineas: list[str]) -> bool:
+    """Si un renglón acaba en una palabra que va con la siguiente, es una palabrita sola, o deja una coma en medio."""
+    return len(lineas) > 1 and (any(c in x[:-1] for x in lineas for c in (", ", ". ", "; ", ": ")) or any(x.split()[-1].lower().strip("¿¡\"«»") in SUELTAS for x in lineas[:-1]) or any(" " not in x and len(x) < 4 for x in lineas))
 
 
 def escribe(texto: str, ancho: float, tam: int, letra: dict, renglones: int, alto: float, minima: float = 0.6) -> dict | None:
@@ -128,17 +135,21 @@ def escribe(texto: str, ancho: float, tam: int, letra: dict, renglones: int, alt
     palabras = (dicho.upper() if letra["mayus"] else dicho).split()
     if not palabras:
         return None
-    t = tam
-    while t >= tam * minima:
+    t, coja = tam, None
+    # Si a ese tamaño un renglón queda cojo («Y afuera, las»), vale achicar un poco la letra para partirlo bien.
+    while t >= tam * minima and not (coja and t < coja["tam"] * 0.76):
         for n in range(1, renglones + 1):
             if n * t * letra["alto"] > alto:
                 break
             # En un solo renglón largo se lee peor que en dos con la letra más grande, pero aquí la letra ya es la que toca.
             if lineas := _reparte(palabras, ancho, t, letra, n):
-                return {"texto": dicho, "renglones": lineas, "tam": t,
-                        "ancho": round(max(mide(x, t, letra["medida"], letra["juntas"]) for x in lineas)), "alto": round(n * t * letra["alto"])}
+                queda = {"texto": dicho, "renglones": lineas, "tam": t,
+                         "ancho": round(max(mide(x, t, letra["medida"], letra["juntas"]) for x in lineas)), "alto": round(n * t * letra["alto"])}
+                if not _cojea(lineas):
+                    return queda
+                coja = coja or queda
         t -= 2
-    return None
+    return coja
 
 
 def bloque(tema: str, vertical: bool, zona: dict, titulo: str, subtitulo: str, grande: bool, sube: int = 0) -> dict | None:
@@ -243,6 +254,7 @@ class Compositor:
         self.tema, self.vertical, self.golpe, self.sube = tema, vertical, golpe, sube
         self.azar = random.Random(f"{tema}-{semilla}")
         self.puestas: list[dict] = []
+        self.sencilla = False  # si la anterior era una foto con su título
 
     def escena(self, fotos: list[dict], segundos: float, titulo: str = "", subtitulo: str = "", papel: str = "medio",
                pedida: str | None = None, planos=None) -> dict:
@@ -279,9 +291,13 @@ class Compositor:
             costo = pierde * 2.4 + pisa + self.azar.random() * 0.12
             if not texto and not p.get("mudo"):
                 costo += 1.6
-            if planos and len(p["cajas"]) > 1:
+            if planos and len(p["cajas"]) > 1 and not p.get("abre"):
                 costo += 3
             nombres = [q["nombre"] for q in self.puestas]
+            costo -= 1.5 if p.get("abre") and papel == "apertura" else 0
+            # Una foto y un título, otra foto y otro título: lo que hace que un video parezca una presentación.
+            if self.puestas and self.sencilla and texto and len(p["cajas"]) == 1:
+                costo += 1.3
             if nombres[-1:] == [p["nombre"]]:
                 costo += 1.5
             costo += 0.45 * nombres.count(p["nombre"])
@@ -301,6 +317,7 @@ class Compositor:
             raise ValueError("a alguna foto se le corta lo que se cuida: ponla sola, o achica `cuida` a la cara o al objeto")
         _, planta, orden, texto = min(opciones, key=lambda o: o[0])
         self.puestas.append(planta)
+        self.sencilla = bool(texto) and len(planta["cajas"]) == 1
         return self._arma(planta, orden, texto, fotos, segundos, planos)
 
     def _bajo_lo_dicho(self, planta: dict, orden: list[dict]) -> bool:

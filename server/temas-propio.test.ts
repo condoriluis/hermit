@@ -174,6 +174,25 @@ print(json.dumps(fuera))
   for (const t of tandas) assert.ok(!t.some((p, i) => i > 1 && p === t[i - 1] && p === t[i - 2]), t.join(' '))
 })
 
+test('temas: cada uno abre con su propio encuadre de la misma foto, y los títulos se parten por el sentido', {
+  skip: sinPython
+}, async () => {
+  const r = await python<{ abren: Record<string, string[]>; renglones: string[] }>(`
+from componer import Compositor, escribe
+import temas
+barca = {"src": "b.jpg", "video": False, "ancho": 1200, "alto": 1600, "cuida": [.12, .51, .62, .13], "foco": [.43, .57]}
+abren = {}
+for vertical in (True, False):
+    for tema in ("viaje", "familia", "evento", "producto", "deporte"):
+        c = Compositor(tema, vertical, "a", .5).escena([barca], 4, "Ni una foto nuestra", "Tres días en el valle", "apertura", planos=["medio", "general"])
+        abren.setdefault("v" if vertical else "h", []).append(json.dumps([p["caja"] + [p["forma"]] for p in c["piezas"]]))
+renglones = [" / ".join(escribe(t, 840, 156, temas.LETRAS["deporte"]["titulo"], 3, 520)["renglones"]) for t in ("Y afuera, las estrellas", "El primer día, los pinos")]
+print(json.dumps({"abren": abren, "renglones": renglones}))
+`)
+  for (const lado of ['v', 'h']) assert.equal(new Set(r.abren[lado]).size, 5, JSON.stringify(r.abren[lado]))
+  assert.deepEqual(r.renglones, ['Y AFUERA, / LAS ESTRELLAS', 'EL PRIMER DÍA, / LOS PINOS'])
+})
+
 test('temas: una escena larga de varias fotos corta a más cerca, y nunca a casi lo mismo', {
   skip: sinPython
 }, async () => {
