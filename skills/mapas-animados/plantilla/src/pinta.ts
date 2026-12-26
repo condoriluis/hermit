@@ -3,6 +3,7 @@
 // la luz de un lado y `cartel` papel recortado (el suelo, en `suelo.ts`; las maquetas, en `piezas.ts`). Los bandos y los territorios se distinguen por el color y también por su trama.
 import { porElRelieve } from "./frontera";
 import {
+  calma,
   camaraEn,
   comparacionEn,
   deshace,
@@ -589,7 +590,7 @@ export class Pintor {
       this.forma(m, c, q.sobre);
       m.fill("evenodd");
       this.aLaCosta(m, c, tierra);
-      this.vestir(x, c, m, 1, alfa * tope((f - q.a) / 20), false);
+      this.vestir(x, c, m, 1, alfa * tope((f - q.a) / 20), 0);
       const anillos = comparacionEn(q, f).map((r) => trazo(Float32Array.from(r)));
       const s = this.lienzo("mancha");
       s.beginPath();
@@ -603,7 +604,7 @@ export class Pintor {
         x.globalAlpha = 1;
       }
       const puesta = tope((f - q.b) / 14 + 1);
-      this.vestir(x, c, s, 0, alfa * (1 - 0.24 * puesta), false);
+      this.vestir(x, c, s, 0, alfa * (1 - 0.24 * puesta), 0);
     }
   }
 
@@ -847,7 +848,7 @@ export class Pintor {
       for (let n = 0; n < van; n++) {
         const cae = pierde[van - 1 - n];
         const como = cae === undefined ? undefined : r.como?.[van - 1 - n];
-        const ido = cae === undefined ? 0 : tope((f - cae) / (como === "naufraga" ? 50 : 72));
+        const ido = cae === undefined ? 0 : tope((f - cae) / (como === "naufraga" ? 64 : 72));
         if (ido >= 1) continue;
         // Cada uno, detrás del de delante y a un lado. Al empezar el viaje ya están fuera del puerto, en fila sobre su rumbo.
         const cola = n * FILA * (s / c.s);
@@ -864,7 +865,9 @@ export class Pintor {
         const [a, b] = [en(uu - d), en(uu + d)];
         const a_ = (como === "deserta" ? Math.PI * tope(ido * 3.2) : 0) + Math.atan2(-(b[1] - a[1]) / Math.sin(ALTO), b[0] - a[0]);
         const largo = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-        const lado = n ? (n % 2 ? 1 : -1) * 0.45 * s : 0;
+        const fila = n ? (n % 2 ? 1 : -1) * 0.45 * s : 0;
+        // Se aparta hacia el agua: en la fila, las demás la taparían.
+        const lado = cae === undefined ? fila : fila + ((r.aparta?.[van - 1 - n] ?? 1) * 2.8 * s - fila) * calma((f - cae + 34) / 40);
         // Metidos en un canal, donde una nave ocupa más que el agua, solo se ve la que guía.
         const cabe = n ? 1 - tope((c.s - 42) / 26) : 1;
         const [nx, ny] = [-(b[1] - a[1]) / largo, (b[0] - a[0]) / largo];

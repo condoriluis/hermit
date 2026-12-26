@@ -21,6 +21,7 @@ import datos as D  # noqa: E402
 import declaracion as d  # noqa: E402
 import formas as G  # noqa: E402
 import letras  # noqa: E402
+import mundo  # noqa: E402
 import pasado  # noqa: E402
 import plano  # noqa: E402
 import rotulos as R  # noqa: E402
@@ -91,6 +92,7 @@ class _Director:
         # Por dónde va quien viaja en cada ruta: un nombre no se pone en su camino.
         self.viajeros: list[tuple[int, int, object, int]] = []  # el último, medio lado de lo que ocupa
         self.fallos: list[str] = []
+        self.perdidas: set[tuple[str, int]] = set()  # las paradas donde ya se vio perderse a alguien
         # Lo que dice la voz: (cuadro, palabra). Lo que se nombra se ve cuando se nombra.
         self.voz: list[tuple[int, str]] = []
         self.sur = 0.0  # hasta qué latitud baja lo que se cuenta
@@ -498,7 +500,7 @@ class _Director:
                 f += espera
                 marcas.append({"f": f, "u": u})
             salidas.append(f if i < len(pesos) - 1 else b)
-        self.pinta["rutas"].append({"f0": a, "f1": b, "ps": [round(v, 4) for p in ps for v in p], "marcas": marcas, "medio": r["medio"], "color": 0, "viaja": True, **self.convoy(r, g, salidas, b, cortes)})
+        self.pinta["rutas"].append({"f0": a, "f1": b, "ps": [round(v, 4) for p in ps for v in p], "marcas": marcas, "medio": r["medio"], "color": 0, "viaja": True, **self.convoy(r, g, llegadas, salidas, b, cortes, ps, ls)})
         en_u = lambda u: self._punto(ps, ls, u)
 
         def u_en(f: float) -> float:
@@ -529,7 +531,9 @@ class _Director:
             if p["lugar"] in vistos:
                 continue
             vistos.add(p["lugar"])
-            self.pin(f0, b, p["lugar"], xy=en_u(cortes[g["a"] + i]), pasa=True, radio=30)
+            # Una parada de paso, sin fecha, cede el sitio a los nombres de las demás si no caben todos.
+            paso = {} if p["fecha"] or i in (0, len(paradas) - 1) else {"pesa": -1, "opcional": True}
+            self.pin(f0, b, p["lugar"], xy=en_u(cortes[g["a"] + i]), pasa=True, radio=30, **paso)
             if i:
                 self.golpes.append((f0 / FPS, "click_1", 0.09))
         fechas = [(llegadas[i], salidas[i], p["fecha"]) for i, p in enumerate(paradas) if p["fecha"]]
@@ -591,18 +595,36 @@ class _Director:
         """Lo grande que va una flota según lo cerca que esté: la misma cuenta que `lejania` de pinta.ts."""
         return 0.42 + 0.58 * min(1.0, max(0.0, math.log(s / 3.3) / math.log(8)))
 
-    def convoy(self, r: dict, g: dict, salidas: list[int], b: int, cortes: list[float]) -> dict:
-        """Cuántos salen y en qué cuadro se pierde cada uno: al dejar la parada desde la que ya no siguen."""
-        ps = r["paradas"][g["a"]:g["b"] + 1]
-        van = ps[0]["quedan"] if g["a"] else r["van"]
-        pierde, como, donde, va = [], [], [], van
-        for i, p in enumerate(ps[:-1]):
-            n = va - p["quedan"]
-            pierde += [min(b - 20, salidas[i] + 14 + 16 * j) for j in range(n)]
-            como += [p["pierde"]] * n
-            donde += [round(cortes[g["a"] + i], 4)] * n
-            va = p["quedan"]
-        return {"van": van, "pierde": pierde, "como": como, "donde": donde} if van > 1 else {}
+    def convoy(self, r: dict, g: dict, llegadas: list[int], salidas: list[int], b: int, cortes: list[float], ps: list, ls: list[float]) -> dict:
+        """Cuántos salen y en qué cuadro se pierde cada uno: al dejar la parada desde la que ya no siguen, o al llegar a ella si el
+        momento acaba ahí y da tiempo a verlo. Lo que no dio tiempo se ve al salir, en el momento que siga."""
+        paradas = r["paradas"]
+        visto = (r["id"], g["a"]) in self.perdidas
+        van = r["van"] if not g["a"] else paradas[g["a"]]["quedan"] if visto else paradas[g["a"] - 1]["quedan"]
+        fuera: dict = {"van": van, "pierde": [], "como": [], "donde": [], "aparta": []}
+        va = van
+        for i in range(g["a"], g["b"] + 1):
+            k, n = i - g["a"], va - paradas[i]["quedan"]
+            if n and i == g["b"]:
+                if b - llegadas[k] < 66:
+                    break
+                self.perdidas.add((r["id"], i))
+            for q in range(n):
+                fuera["pierde"].append(min(b - 60, llegadas[k] + 6 + 16 * q) if i == g["b"] else min(b - 20, salidas[k] + 14 + 16 * q))
+                fuera["como"].append(paradas[i]["pierde"])
+                fuera["donde"].append(round(cortes[i], 4))
+                fuera["aparta"].append(self.al_agua(ps, ls, cortes[i]))
+            va = paradas[i]["quedan"]
+        return fuera if van > 1 else {}
+
+    def al_agua(self, ps: list, ls: list[float], u: float) -> int:
+        """De qué lado del rumbo hay menos tierra: a la derecha (1) o a la izquierda (-1)."""
+        (x0, y0), (x1, y1) = self._punto(ps, ls, u - 1.5), self._punto(ps, ls, u + 1.5)
+        x, y = self._punto(ps, ls, u)
+        g = math.hypot(x1 - x0, y1 - y0) or 1.0
+        nx, ny = (y1 - y0) / g, -(x1 - x0) / g
+        seco = lambda lado: sum(mundo.pais_de((x + nx * lado * q + 180) % 360 - 180, plano.latitud(y + ny * lado * q)) is not None for q in (0.6, 1.2, 2, 3, 4))
+        return 1 if seco(1) <= seco(-1) else -1
 
     def con_la_voz(self, paradas: list[dict], pesos: list[float], a: int, b: int, n0: int, fin: int) -> tuple[list[int], int]:
         """En qué cuadro se llega a cada parada, y cuándo acaba el viaje. A la que la voz nombra se llega cuando la nombra, sin

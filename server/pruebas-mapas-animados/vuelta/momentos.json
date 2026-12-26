@@ -29,14 +29,14 @@
       "palabra": "cinco",
       "ruta": "vuelta",
       "desde": "sanlucar",
-      "hasta": "san_julian",
+      "hasta": "santa_cruz",
       "titulo": "Cinco naves, hacia el oeste"
     },
     {
       "palabra": "encuentran",
       "lugar": "estrecho",
       "cuando": "Noviembre de 1520",
-      "escena": { "suelo": "estrecho", "piezas": { "hielo": 12, "montana": 5, "nao": 3 } }
+      "escena": { "suelo": "estrecho", "piezas": { "hielo": 12, "montana": 5, "nao": 4 } }
     },
     {
       "palabra": "Pacífico",
