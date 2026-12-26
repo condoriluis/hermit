@@ -1,0 +1,1608 @@
+{
+  "nombre": "Motor de cuatro tiempos",
+  "variables": {
+    "giro": 0
+  },
+  "piezas": {
+    "carter": {
+      "nombre": "Cárter",
+      "material": "aluminio",
+      "cascara": true,
+      "estalla": [0, -2.6, 0],
+      "turno": 0.55,
+      "solido": {
+        "forma": "cilindro",
+        "r": 1.95,
+        "alto": 2.7,
+        "bisel": 0.16,
+        "mas": [
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [2.9, 1.5],
+              "radio": 0.12
+            },
+            "alto": 2.5,
+            "bisel": 0.08,
+            "en": [0, 1.35, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [3.6, 0.34],
+              "radio": 0.1
+            },
+            "alto": 2.6,
+            "bisel": 0.06,
+            "en": [0, -1.95, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.62,
+            "alto": 3.3,
+            "bisel": 0.06
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.16,
+            "alto": 2.86,
+            "bisel": 0.03,
+            "en": [1.672652864998917, 0.6087958551196904, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.16,
+            "alto": 2.86,
+            "bisel": 0.03,
+            "en": [1.672652864998917, -0.6087958551196904, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.16,
+            "alto": 2.86,
+            "bisel": 0.03,
+            "en": [1.0209660567048622, -1.4580906388344055, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.16,
+            "alto": 2.86,
+            "bisel": 0.03,
+            "en": [-1.0209660567048622, -1.4580906388344053, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.16,
+            "alto": 2.86,
+            "bisel": 0.03,
+            "en": [-1.6726528649989167, -0.6087958551196906, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.16,
+            "alto": 2.86,
+            "bisel": 0.03,
+            "en": [-1.6726528649989167, 0.6087958551196906, 0]
+          }
+        ],
+        "menos": [
+          {
+            "forma": "cilindro",
+            "r": 1.62,
+            "alto": 2.1
+          },
+          {
+            "forma": "cilindro",
+            "r": 1.12,
+            "alto": 2.2,
+            "eje": "y",
+            "en": [0, 1.6, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.33,
+            "alto": 4
+          }
+        ]
+      }
+    },
+    "rodamiento-delantera": {
+      "nombre": "Rodamiento",
+      "material": "acero",
+      "estalla": [0, 0, 2.4],
+      "turno": 0.6,
+      "en": [0, 0, 1.2],
+      "solido": {
+        "forma": "torno",
+        "perfil": [[0.5, -0.14], [0.6, -0.14], [0.6, 0.14], [0.5, 0.14]],
+        "mas": [
+          {
+            "forma": "torno",
+            "perfil": [[0.325, -0.14], [0.41, -0.14], [0.41, 0.14], [0.325, 0.14]]
+          },
+          {
+            "forma": "esfera",
+            "r": 0.085,
+            "en": [0.455, 0, 0],
+            "copias": {
+              "n": 10
+            }
+          }
+        ]
+      }
+    },
+    "rodamiento-trasera": {
+      "nombre": "Rodamiento",
+      "material": "acero",
+      "estalla": [0, 0, -2.4],
+      "turno": 0.6,
+      "en": [0, 0, -1.2],
+      "solido": {
+        "forma": "torno",
+        "perfil": [[0.5, -0.14], [0.6, -0.14], [0.6, 0.14], [0.5, 0.14]],
+        "mas": [
+          {
+            "forma": "torno",
+            "perfil": [[0.325, -0.14], [0.41, -0.14], [0.41, 0.14], [0.325, 0.14]]
+          },
+          {
+            "forma": "esfera",
+            "r": 0.085,
+            "en": [0.455, 0, 0],
+            "copias": {
+              "n": 10
+            }
+          }
+        ]
+      }
+    },
+    "cilindro": {
+      "nombre": "Cilindro",
+      "material": "hierro",
+      "color": "#26292e",
+      "cascara": true,
+      "estalla": [0, 0, 0],
+      "solido": {
+        "forma": "cilindro",
+        "r": 1.3,
+        "alto": 2.62,
+        "eje": "y",
+        "en": [0, 3.3, 0],
+        "mas": [
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [4.0, 3.5],
+              "radio": 0.5
+            },
+            "alto": 0.085,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [0, 2.42, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [4.0, 3.5],
+              "radio": 0.5
+            },
+            "alto": 0.085,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [0, 2.69, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [4.0, 3.5],
+              "radio": 0.5
+            },
+            "alto": 0.085,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [0, 2.96, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [4.0, 3.5],
+              "radio": 0.5
+            },
+            "alto": 0.085,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [0, 3.23, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [4.0, 3.5],
+              "radio": 0.5
+            },
+            "alto": 0.085,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [0, 3.5, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [4.0, 3.5],
+              "radio": 0.5
+            },
+            "alto": 0.085,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [0, 3.77, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [4.0, 3.5],
+              "radio": 0.5
+            },
+            "alto": 0.085,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [0, 4.04, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [4.0, 3.5],
+              "radio": 0.5
+            },
+            "alto": 0.085,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [0, 4.3100000000000005, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [2.9, 2.5],
+              "radio": 0.12
+            },
+            "alto": 0.2,
+            "bisel": 0.04,
+            "eje": "y",
+            "en": [0, 2.12, 0]
+          }
+        ],
+        "menos": [
+          {
+            "forma": "cilindro",
+            "r": 1.012,
+            "alto": 4,
+            "eje": "y",
+            "en": [0, 3.3, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [0.5, 1.6],
+              "radio": 0.1
+            },
+            "alto": 3,
+            "eje": "y",
+            "en": [0, 3.7, -1.95]
+          }
+        ]
+      }
+    },
+    "culata": {
+      "nombre": "Culata",
+      "material": "aluminio",
+      "cascara": true,
+      "estalla": [0, 1.5, 0],
+      "turno": 0.3,
+      "solido": {
+        "forma": "prisma",
+        "contorno": {
+          "rect": [3.1, 2.5],
+          "radio": 0.3
+        },
+        "alto": 1.75,
+        "bisel": 0.05,
+        "eje": "y",
+        "en": [0, 5.49, 0],
+        "mas": [
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [4.0, 3.5],
+              "radio": 0.5
+            },
+            "alto": 0.085,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [0, 4.82, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [4.0, 3.5],
+              "radio": 0.5
+            },
+            "alto": 0.085,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [0, 5.09, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [4.0, 3.5],
+              "radio": 0.5
+            },
+            "alto": 0.085,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [0, 5.36, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [4.0, 3.5],
+              "radio": 0.5
+            },
+            "alto": 0.085,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [0, 5.630000000000001, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [4.3, 2.7],
+              "radio": 0.35
+            },
+            "alto": 0.42,
+            "bisel": 0.06,
+            "eje": "y",
+            "en": [0, 6.42, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.5,
+            "alto": 0.5,
+            "eje": "x",
+            "bisel": 0.04,
+            "en": [-2.02, 5.76, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.5,
+            "alto": 0.5,
+            "eje": "x",
+            "bisel": 0.04,
+            "en": [2.02, 5.76, 0]
+          }
+        ],
+        "menos": [
+          {
+            "forma": "torno",
+            "perfil": [[0, -0.1], [0.985, -0.1], [0.985, 0.06], [0.62, 0.38], [0, 0.46]],
+            "eje": "y",
+            "en": [0, 4.62, 0]
+          },
+          {
+            "forma": "tubo",
+            "r": 0.33,
+            "suave": true,
+            "por": [[-0.425, 4.7187, 0], [-0.5524, 5.034, 0], [-1.02, 5.5, 0], [-1.6, 5.72, 0], [-2.9, 5.8, 0]]
+          },
+          {
+            "forma": "tubo",
+            "r": 0.33,
+            "suave": true,
+            "por": [[0.425, 4.7187, 0], [0.5524, 5.034, 0], [1.02, 5.5, 0], [1.6, 5.72, 0], [2.9, 5.8, 0]]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.37,
+            "alto": 1.9,
+            "eje": "y",
+            "gira": [0, 0, 22],
+            "en": [-1.1892, 6.6102, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.37,
+            "alto": 1.9,
+            "eje": "y",
+            "gira": [0, 0, -22],
+            "en": [1.1892, 6.6102, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.075,
+            "alto": 2,
+            "eje": "y",
+            "gira": [0, 0, 22],
+            "en": [-0.6948, 5.3863, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.075,
+            "alto": 2,
+            "eje": "y",
+            "gira": [0, 0, -22],
+            "en": [0.6948, 5.3863, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.21,
+            "alto": 3,
+            "eje": "y",
+            "en": [0, 5.6, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.36,
+            "alto": 1.2,
+            "eje": "y",
+            "en": [0, 6.35, 0]
+          }
+        ]
+      }
+    },
+    "tapa": {
+      "nombre": "Tapa de árboles",
+      "material": "esmalte",
+      "cascara": true,
+      "estalla": [0, 5.1, 0],
+      "turno": 0,
+      "solido": {
+        "forma": "prisma",
+        "contorno": {
+          "puntos": [[-2.2, 6.64], [2.2, 6.64], [2.2, 7.3], [1.75, 8.02], [-1.75, 8.02], [-2.2, 7.3]],
+          "radio": [0.05, 0.05, 0.35, 0.3, 0.3, 0.35]
+        },
+        "alto": 2.7,
+        "bisel": 0.14,
+        "mas": [
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [0.1, 2.1],
+              "radio": 0.03
+            },
+            "alto": 0.12,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [-1.2, 8.05, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [0.1, 2.1],
+              "radio": 0.03
+            },
+            "alto": 0.12,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [-0.95, 8.05, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [0.1, 2.1],
+              "radio": 0.03
+            },
+            "alto": 0.12,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [-0.7, 8.05, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [0.1, 2.1],
+              "radio": 0.03
+            },
+            "alto": 0.12,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [0.7, 8.05, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [0.1, 2.1],
+              "radio": 0.03
+            },
+            "alto": 0.12,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [0.95, 8.05, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [0.1, 2.1],
+              "radio": 0.03
+            },
+            "alto": 0.12,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [1.2, 8.05, 0]
+          }
+        ],
+        "menos": [
+          {
+            "forma": "prisma",
+            "contorno": {
+              "puntos": [[-2.02, 6.5], [2.02, 6.5], [2.02, 7.22], [1.64, 7.86], [-1.64, 7.86], [-2.02, 7.22]],
+              "radio": [0, 0, 0.25, 0.2, 0.2, 0.25]
+            },
+            "alto": 2.4
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.3,
+            "alto": 3,
+            "eje": "y",
+            "en": [0, 7.6, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.42,
+            "alto": 0.2,
+            "eje": "y",
+            "en": [0, 8.02, 0]
+          }
+        ]
+      }
+    },
+    "piston": {
+      "nombre": "Pistón",
+      "material": "aluminio",
+      "color": "#cfd2d6",
+      "estalla": [-3.6, -0.35, 0],
+      "turno": 0.45,
+      "mueve": [
+        {
+          "piston": {
+            "manivela": 0.85,
+            "biela": 3.0
+          },
+          "con": "giro"
+        }
+      ],
+      "solido": {
+        "forma": "torno",
+        "eje": "y",
+        "perfil": [
+          [0, 0.6],
+          [0.86, 0.6],
+          [0.99, 0.55],
+          [0.99, 0.47],
+          [0.93, 0.47],
+          [0.93, 0.4],
+          [0.99, 0.4],
+          [0.99, 0.31],
+          [0.93, 0.31],
+          [0.93, 0.24],
+          [0.99, 0.24],
+          [0.99, 0.14],
+          [0.91, 0.14],
+          [0.91, 0.04],
+          [0.99, 0.04],
+          [1, -0.75],
+          [0.86, -0.75],
+          [0.86, -0.05],
+          [0.7, 0.24],
+          [0, 0.3]
+        ],
+        "mas": [
+          {
+            "forma": "cilindro",
+            "r": 0.34,
+            "alto": 1.5,
+            "comun": []
+          }
+        ],
+        "menos": [
+          {
+            "forma": "prisma",
+            "contorno": {
+              "rect": [0.56, 1.4]
+            },
+            "alto": 0.66,
+            "en": [0, -0.45, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.215,
+            "alto": 2.4
+          }
+        ]
+      }
+    },
+    "segmento-1": {
+      "nombre": "Segmento",
+      "material": "acero-azulado",
+      "padre": "piston",
+      "estalla": [-3.6, 1.5, 0],
+      "turno": 0.4,
+      "solido": {
+        "forma": "torno",
+        "eje": "y",
+        "en": [0, 0.435, 0],
+        "perfil": [[0.93, -0.028], [1.006, -0.028], [1.006, 0.028], [0.93, 0.028]],
+        "arco": 357
+      }
+    },
+    "segmento-2": {
+      "nombre": "Segmento",
+      "material": "acero-azulado",
+      "padre": "piston",
+      "estalla": [-3.6, 1.22, 0],
+      "turno": 0.4,
+      "solido": {
+        "forma": "torno",
+        "eje": "y",
+        "en": [0, 0.275, 0],
+        "perfil": [[0.93, -0.028], [1.006, -0.028], [1.006, 0.028], [0.93, 0.028]],
+        "arco": 357
+      }
+    },
+    "segmento-3": {
+      "nombre": "Segmento de aceite",
+      "material": "acero",
+      "padre": "piston",
+      "estalla": [-3.6, 0.94, 0],
+      "turno": 0.4,
+      "solido": {
+        "forma": "torno",
+        "eje": "y",
+        "en": [0, 0.09, 0],
+        "perfil": [[0.92, -0.042], [1.006, -0.042], [1.006, 0.042], [0.92, 0.042]],
+        "arco": 357
+      }
+    },
+    "bulon": {
+      "nombre": "Bulón",
+      "material": "cromo",
+      "padre": "piston",
+      "estalla": [-3.6, -0.35, 2.2],
+      "turno": 0.5,
+      "corta": false,
+      "solido": {
+        "forma": "cilindro",
+        "r": 0.21,
+        "alto": 1.62,
+        "bisel": 0.02,
+        "menos": [
+          {
+            "forma": "cilindro",
+            "r": 0.11,
+            "alto": 2
+          }
+        ]
+      }
+    },
+    "biela": {
+      "nombre": "Biela",
+      "material": "acero-cepillado",
+      "corta": false,
+      "estalla": [-3.6, -1.1, 0],
+      "turno": 0.6,
+      "mueve": [
+        {
+          "biela": {
+            "manivela": 0.85,
+            "biela": 3.0
+          },
+          "con": "giro"
+        }
+      ],
+      "solido": {
+        "forma": "cilindro",
+        "r": 0.35,
+        "alto": 0.42,
+        "bisel": 0.04,
+        "mas": [
+          {
+            "forma": "cilindro",
+            "r": 0.55,
+            "alto": 0.42,
+            "bisel": 0.05,
+            "en": [0, -3.0, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "puntos": [[-0.17, -0.2], [0.17, -0.2], [0.27, -2.6], [-0.27, -2.6]]
+            },
+            "alto": 0.3,
+            "bisel": 0.04
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.11,
+            "alto": 0.5,
+            "eje": "y",
+            "bisel": 0.02,
+            "en": [-0.52, -3.05, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.11,
+            "alto": 0.5,
+            "eje": "y",
+            "bisel": 0.02,
+            "en": [0.52, -3.05, 0]
+          }
+        ],
+        "menos": [
+          {
+            "forma": "cilindro",
+            "r": 0.215,
+            "alto": 1
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.375,
+            "alto": 1,
+            "en": [0, -3.0, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "puntos": [[-0.08, -0.52], [0.08, -0.52], [0.15, -2.2800000000000002], [-0.15, -2.2800000000000002]],
+              "radio": 0.06
+            },
+            "alto": 0.12,
+            "en": [0, 0, -0.16]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "puntos": [[-0.08, -0.52], [0.08, -0.52], [0.15, -2.2800000000000002], [-0.15, -2.2800000000000002]],
+              "radio": 0.06
+            },
+            "alto": 0.12,
+            "en": [0, 0, 0.16]
+          }
+        ]
+      }
+    },
+    "ciguenal": {
+      "nombre": "Cigüeñal",
+      "material": "acero",
+      "estalla": [-3.6, -2.6, 0],
+      "turno": 0.75,
+      "mueve": [
+        {
+          "gira": "z",
+          "con": "giro",
+          "por": -1
+        }
+      ],
+      "solido": {
+        "forma": "cilindro",
+        "r": 0.325,
+        "alto": 1.9,
+        "bisel": 0.02,
+        "en": [0, 0, 1.48],
+        "mas": [
+          {
+            "forma": "cilindro",
+            "r": 0.325,
+            "alto": 2.0,
+            "bisel": 0.02,
+            "en": [0, 0, -1.55]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.37,
+            "alto": 0.7,
+            "en": [0, 0.85, 0]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "puntos": [
+                [-0.42, 1.12],
+                [0.42, 1.12],
+                [0.55, 0.2],
+                [1.18, -0.45],
+                [0.95, -1.05],
+                [0.4, -1.38],
+                [-0.4, -1.38],
+                [-0.95, -1.05],
+                [-1.18, -0.45],
+                [-0.55, 0.2]
+              ],
+              "radio": [0.4, 0.4, 0.3, 0.25, 0.4, 0.4, 0.4, 0.4, 0.25, 0.3]
+            },
+            "alto": 0.3,
+            "bisel": 0.05,
+            "en": [0, 0, 0.42]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "puntos": [
+                [-0.42, 1.12],
+                [0.42, 1.12],
+                [0.55, 0.2],
+                [1.18, -0.45],
+                [0.95, -1.05],
+                [0.4, -1.38],
+                [-0.4, -1.38],
+                [-0.95, -1.05],
+                [-1.18, -0.45],
+                [-0.55, 0.2]
+              ],
+              "radio": [0.4, 0.4, 0.3, 0.25, 0.4, 0.4, 0.4, 0.4, 0.25, 0.3]
+            },
+            "alto": 0.3,
+            "bisel": 0.05,
+            "en": [0, 0, -0.42]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.26,
+            "alto": 0.5,
+            "bisel": 0.03,
+            "en": [0, 0, 2.5]
+          }
+        ],
+        "menos": [
+          {
+            "forma": "cilindro",
+            "r": 0.12,
+            "alto": 2,
+            "en": [0, 0.85, 0]
+          }
+        ]
+      }
+    },
+    "valvula-admision": {
+      "nombre": "Válvula de admisión",
+      "material": "acero",
+      "corta": false,
+      "estalla": [-2.2, 1.1, 0],
+      "turno": 0.35,
+      "en": [-0.47, 4.83, 0],
+      "gira": [0, 0, 22],
+      "mueve": [
+        {
+          "leva": {
+            "alza": 0.3,
+            "abre": 128,
+            "punta": 0.153
+          },
+          "hacia": [0.374606593415912, -0.9271838545667874, 0],
+          "con": "giro",
+          "por": 0.5
+        }
+      ],
+      "solido": {
+        "forma": "torno",
+        "eje": "y",
+        "perfil": [
+          [0, -0.09],
+          [0.38, -0.09],
+          [0.4, -0.06],
+          [0.4, -0.01],
+          [0.30000000000000004, 0.07],
+          [0.13, 0.2],
+          [0.068, 0.4],
+          [0.068, 2.02],
+          [0, 2.02]
+        ],
+        "radio": [0, 0.02, 0, 0, 0.05, 0.12, 0.1, 0.01, 0]
+      }
+    },
+    "muelle-admision": {
+      "nombre": "Muelle de válvula",
+      "material": "acero-azulado",
+      "corta": false,
+      "estalla": [-2.2, 2.0, 0],
+      "turno": 0.25,
+      "en": [-0.8446, 5.7572, 0],
+      "gira": [0, 0, 22],
+      "estira": {
+        "leva": {
+          "alza": 0.3,
+          "abre": 128,
+          "punta": 0.153
+        },
+        "con": "giro",
+        "por": 0.5,
+        "mide": 0.9
+      },
+      "solido": {
+        "forma": "muelle",
+        "r": 0.29,
+        "hilo": 0.034,
+        "alto": 0.9,
+        "vueltas": 6.5,
+        "eje": "y",
+        "en": [0, 0.45, 0]
+      }
+    },
+    "taque-admision": {
+      "nombre": "Taqué",
+      "material": "acero-cepillado",
+      "estalla": [-2.2, 3.0, 0],
+      "turno": 0.18,
+      "en": [-1.1743, 6.5731, 0],
+      "gira": [0, 0, 22],
+      "mueve": [
+        {
+          "leva": {
+            "alza": 0.3,
+            "abre": 128,
+            "punta": 0.153
+          },
+          "hacia": [0.374606593415912, -0.9271838545667874, 0],
+          "con": "giro",
+          "por": 0.5
+        }
+      ],
+      "solido": {
+        "forma": "torno",
+        "eje": "y",
+        "perfil": [[0, 0.2], [0.35, 0.2], [0.35, -0.22], [0.29, -0.22], [0.29, 0.1], [0.1, 0.1], [0.1, 0.0], [0, 0.0]],
+        "radio": [0, 0.03, 0, 0, 0, 0, 0, 0]
+      }
+    },
+    "arbol-admision": {
+      "nombre": "Árbol de admisión",
+      "material": "acero",
+      "corta": false,
+      "estalla": [-0.75, 3.95, 0],
+      "turno": 0.1,
+      "en": [-1.4065, 7.148, 0],
+      "mueve": [
+        {
+          "gira": "z",
+          "con": "giro",
+          "por": -0.5,
+          "mas": -102.9
+        }
+      ],
+      "solido": {
+        "forma": "prisma",
+        "contorno": {
+          "leva": {
+            "base": 0.42,
+            "alza": 0.3,
+            "abre": 128
+          }
+        },
+        "alto": 0.42,
+        "bisel": 0.03,
+        "mas": [
+          {
+            "forma": "cilindro",
+            "r": 0.24,
+            "alto": 3.3,
+            "bisel": 0.03,
+            "en": [0, 0, -0.55]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.34,
+            "alto": 0.24,
+            "bisel": 0.03,
+            "en": [0, 0, -0.75]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.34,
+            "alto": 0.24,
+            "bisel": 0.03,
+            "en": [0, 0, 0.75]
+          }
+        ]
+      }
+    },
+    "pinon-admision": {
+      "nombre": "Rueda de árbol, 28 dientes",
+      "material": "acero-cepillado",
+      "estalla": [-0.75, 3.95, -1.5],
+      "turno": 0.05,
+      "en": [-1.4065, 7.148, -2.0],
+      "mueve": [
+        {
+          "gira": "z",
+          "con": "giro",
+          "por": -0.5,
+          "mas": 0
+        }
+      ],
+      "solido": {
+        "forma": "prisma",
+        "contorno": {
+          "cadena": {
+            "dientes": 28,
+            "paso": 0.26,
+            "rodillo": 0.075
+          }
+        },
+        "alto": 0.11,
+        "bisel": 0.015,
+        "menos": [
+          {
+            "forma": "cilindro",
+            "r": 0.22,
+            "alto": 1,
+            "en": [0.68, 0, 0],
+            "copias": {
+              "n": 6
+            }
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.13,
+            "alto": 1
+          }
+        ],
+        "mas": [
+          {
+            "forma": "cilindro",
+            "r": 0.36,
+            "alto": 0.3,
+            "bisel": 0.03,
+            "menos": [
+              {
+                "forma": "cilindro",
+                "r": 0.13,
+                "alto": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "valvula-escape": {
+      "nombre": "Válvula de escape",
+      "material": "acero",
+      "corta": false,
+      "estalla": [2.2, 1.1, 0],
+      "turno": 0.35,
+      "en": [0.47, 4.83, 0],
+      "gira": [0, 0, -22],
+      "mueve": [
+        {
+          "leva": {
+            "alza": 0.3,
+            "abre": 128,
+            "punta": 0.847
+          },
+          "hacia": [-0.374606593415912, -0.9271838545667874, 0],
+          "con": "giro",
+          "por": 0.5
+        }
+      ],
+      "solido": {
+        "forma": "torno",
+        "eje": "y",
+        "perfil": [
+          [0, -0.09],
+          [0.35, -0.09],
+          [0.37, -0.06],
+          [0.37, -0.01],
+          [0.27, 0.07],
+          [0.13, 0.2],
+          [0.068, 0.4],
+          [0.068, 2.02],
+          [0, 2.02]
+        ],
+        "radio": [0, 0.02, 0, 0, 0.05, 0.12, 0.1, 0.01, 0]
+      }
+    },
+    "muelle-escape": {
+      "nombre": "Muelle de válvula",
+      "material": "acero-azulado",
+      "corta": false,
+      "estalla": [2.2, 2.0, 0],
+      "turno": 0.25,
+      "en": [0.8446, 5.7572, 0],
+      "gira": [0, 0, -22],
+      "estira": {
+        "leva": {
+          "alza": 0.3,
+          "abre": 128,
+          "punta": 0.847
+        },
+        "con": "giro",
+        "por": 0.5,
+        "mide": 0.9
+      },
+      "solido": {
+        "forma": "muelle",
+        "r": 0.29,
+        "hilo": 0.034,
+        "alto": 0.9,
+        "vueltas": 6.5,
+        "eje": "y",
+        "en": [0, 0.45, 0]
+      }
+    },
+    "taque-escape": {
+      "nombre": "Taqué",
+      "material": "acero-cepillado",
+      "estalla": [2.2, 3.0, 0],
+      "turno": 0.18,
+      "en": [1.1743, 6.5731, 0],
+      "gira": [0, 0, -22],
+      "mueve": [
+        {
+          "leva": {
+            "alza": 0.3,
+            "abre": 128,
+            "punta": 0.847
+          },
+          "hacia": [-0.374606593415912, -0.9271838545667874, 0],
+          "con": "giro",
+          "por": 0.5
+        }
+      ],
+      "solido": {
+        "forma": "torno",
+        "eje": "y",
+        "perfil": [[0, 0.2], [0.35, 0.2], [0.35, -0.22], [0.29, -0.22], [0.29, 0.1], [0.1, 0.1], [0.1, 0.0], [0, 0.0]],
+        "radio": [0, 0.03, 0, 0, 0, 0, 0, 0]
+      }
+    },
+    "arbol-escape": {
+      "nombre": "Árbol de escape",
+      "material": "acero",
+      "corta": false,
+      "estalla": [0.75, 3.95, 0],
+      "turno": 0.1,
+      "en": [1.4065, 7.148, 0],
+      "mueve": [
+        {
+          "gira": "z",
+          "con": "giro",
+          "por": -0.5,
+          "mas": 102.9
+        }
+      ],
+      "solido": {
+        "forma": "prisma",
+        "contorno": {
+          "leva": {
+            "base": 0.42,
+            "alza": 0.3,
+            "abre": 128
+          }
+        },
+        "alto": 0.42,
+        "bisel": 0.03,
+        "mas": [
+          {
+            "forma": "cilindro",
+            "r": 0.24,
+            "alto": 3.3,
+            "bisel": 0.03,
+            "en": [0, 0, -0.55]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.34,
+            "alto": 0.24,
+            "bisel": 0.03,
+            "en": [0, 0, -0.75]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.34,
+            "alto": 0.24,
+            "bisel": 0.03,
+            "en": [0, 0, 0.75]
+          }
+        ]
+      }
+    },
+    "pinon-escape": {
+      "nombre": "Rueda de árbol, 28 dientes",
+      "material": "acero-cepillado",
+      "estalla": [0.75, 3.95, -1.5],
+      "turno": 0.05,
+      "en": [1.4065, 7.148, -2.0],
+      "mueve": [
+        {
+          "gira": "z",
+          "con": "giro",
+          "por": -0.5,
+          "mas": 0
+        }
+      ],
+      "solido": {
+        "forma": "prisma",
+        "contorno": {
+          "cadena": {
+            "dientes": 28,
+            "paso": 0.26,
+            "rodillo": 0.075
+          }
+        },
+        "alto": 0.11,
+        "bisel": 0.015,
+        "menos": [
+          {
+            "forma": "cilindro",
+            "r": 0.22,
+            "alto": 1,
+            "en": [0.68, 0, 0],
+            "copias": {
+              "n": 6
+            }
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.13,
+            "alto": 1
+          }
+        ],
+        "mas": [
+          {
+            "forma": "cilindro",
+            "r": 0.36,
+            "alto": 0.3,
+            "bisel": 0.03,
+            "menos": [
+              {
+                "forma": "cilindro",
+                "r": 0.13,
+                "alto": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "pinon-ciguenal": {
+      "nombre": "Piñón del cigüeñal, 14 dientes",
+      "material": "acero",
+      "estalla": [-3.6, -2.6, -1.5],
+      "turno": 0.7,
+      "en": [0, 0, -2.0],
+      "mueve": [
+        {
+          "gira": "z",
+          "con": "giro",
+          "por": -1
+        }
+      ],
+      "solido": {
+        "forma": "prisma",
+        "contorno": {
+          "cadena": {
+            "dientes": 14,
+            "paso": 0.26,
+            "rodillo": 0.075
+          }
+        },
+        "alto": 0.11,
+        "bisel": 0.015,
+        "mas": [
+          {
+            "forma": "cilindro",
+            "r": 0.42,
+            "alto": 0.3,
+            "bisel": 0.03
+          }
+        ],
+        "menos": [
+          {
+            "forma": "cilindro",
+            "r": 0.2,
+            "alto": 1
+          }
+        ]
+      }
+    },
+    "cadena": {
+      "nombre": "Cadena de distribución",
+      "material": "acero-oscuro",
+      "corta": false,
+      "estalla": [3.6, 1.0, -1.2],
+      "turno": 0.1,
+      "en": [0, 0, -2.0],
+      "cadena": {
+        "ruedas": ["pinon-ciguenal", "pinon-admision", "pinon-escape"],
+        "paso": 0.26,
+        "n": 88
+      },
+      "solido": {
+        "forma": "cilindro",
+        "r": 0.072,
+        "alto": 0.2,
+        "en": [0, 0, 0],
+        "mas": [
+          {
+            "forma": "prisma",
+            "contorno": {
+              "puntos": [[-0.05, -0.09], [0.31, -0.09], [0.31, 0.09], [-0.05, 0.09]],
+              "radio": 0.085
+            },
+            "alto": 0.03,
+            "bisel": 0.008,
+            "en": [0, 0, -0.1]
+          },
+          {
+            "forma": "prisma",
+            "contorno": {
+              "puntos": [[-0.05, -0.09], [0.31, -0.09], [0.31, 0.09], [-0.05, 0.09]],
+              "radio": 0.085
+            },
+            "alto": 0.03,
+            "bisel": 0.008,
+            "en": [0, 0, 0.1]
+          }
+        ]
+      }
+    },
+    "bujia": {
+      "nombre": "Bujía",
+      "material": "ceramica",
+      "corta": false,
+      "estalla": [0, 5.9, 0],
+      "turno": 0.05,
+      "en": [0, 4.98, 0],
+      "solido": {
+        "forma": "torno",
+        "eje": "y",
+        "perfil": [
+          [0, 0.0],
+          [0.06, 0.0],
+          [0.09, 0.3],
+          [0.12, 0.9],
+          [0.12, 2.6],
+          [0.15, 2.64],
+          [0.12, 2.7],
+          [0.15, 2.76],
+          [0.12, 2.82],
+          [0.15, 2.88],
+          [0.12, 2.94],
+          [0.09, 3.1],
+          [0, 3.1]
+        ],
+        "radio": [0, 0.02, 0, 0, 0, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.03, 0]
+      }
+    },
+    "casquillo": {
+      "nombre": "Casquillo de la bujía",
+      "material": "cromo",
+      "corta": false,
+      "padre": "bujia",
+      "estalla": [0, 5.9, 0],
+      "turno": 0.05,
+      "solido": {
+        "forma": "rosca",
+        "r": 0.2,
+        "paso": 0.055,
+        "alto": 0.85,
+        "eje": "y",
+        "en": [0, 0.4, 0],
+        "mas": [
+          {
+            "forma": "prisma",
+            "contorno": {
+              "puntos": [
+                [0.33, 0.0],
+                [0.165, 0.2858],
+                [-0.165, 0.2858],
+                [-0.33, 0.0],
+                [-0.165, -0.2858],
+                [0.165, -0.2858]
+              ]
+            },
+            "alto": 0.34,
+            "bisel": 0.03,
+            "eje": "y",
+            "en": [0, 1.12, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.25,
+            "alto": 0.3,
+            "eje": "y",
+            "bisel": 0.03,
+            "en": [0, 0.88, 0]
+          },
+          {
+            "forma": "cilindro",
+            "r": 0.045,
+            "alto": 0.1,
+            "eje": "y",
+            "en": [0, 3.12, 0]
+          },
+          {
+            "forma": "tubo",
+            "r": 0.032,
+            "codo": 0.06,
+            "por": [[0.17, 0, 0], [0.17, -0.13, 0], [-0.03, -0.13, 0]]
+          }
+        ],
+        "menos": [
+          {
+            "forma": "cilindro",
+            "r": 0.125,
+            "alto": 3,
+            "eje": "y",
+            "en": [0, 1.4, 0]
+          }
+        ]
+      }
+    },
+    "colector-admision": {
+      "nombre": "Colector de admisión",
+      "material": "aluminio",
+      "estalla": [-1.6, 1.9, 0],
+      "turno": 0.3,
+      "solido": {
+        "forma": "tubo",
+        "r": 0.47,
+        "hueco": 0.33,
+        "suave": true,
+        "por": [[-2.27, 5.77, 0], [-2.8, 5.84, 0], [-3.3, 6.05, 0], [-3.7, 6.45, 0]],
+        "mas": [
+          {
+            "forma": "cilindro",
+            "r": 0.62,
+            "alto": 0.16,
+            "bisel": 0.03,
+            "eje": "x",
+            "en": [-2.36, 5.79, 0],
+            "menos": [
+              {
+                "forma": "cilindro",
+                "r": 0.33,
+                "alto": 1,
+                "eje": "x",
+                "en": [-2.4, 5.79, 0]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "colector-escape": {
+      "nombre": "Escape",
+      "material": "bronce",
+      "color": "#8d7a6c",
+      "estalla": [1.6, 1.6, 0],
+      "turno": 0.3,
+      "solido": {
+        "forma": "tubo",
+        "r": 0.42,
+        "hueco": 0.33,
+        "suave": true,
+        "por": [[2.27, 5.77, 0], [2.75, 5.75, 0], [3.2, 5.45, 0], [3.42, 4.8, 0], [3.45, 3.6, 0]],
+        "mas": [
+          {
+            "forma": "cilindro",
+            "r": 0.62,
+            "alto": 0.16,
+            "bisel": 0.03,
+            "eje": "x",
+            "en": [2.36, 5.78, 0],
+            "menos": [
+              {
+                "forma": "cilindro",
+                "r": 0.33,
+                "alto": 1,
+                "eje": "x",
+                "en": [2.4, 5.78, 0]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "tornillos": {
+      "nombre": "Tornillos de la tapa",
+      "material": "acero",
+      "estalla": [0, 6.6, 0],
+      "turno": 0,
+      "solido": {
+        "forma": "grupo",
+        "mas": [
+          {
+            "forma": "tornillo",
+            "r": 0.09,
+            "alto": 0.55,
+            "eje": "y",
+            "en": [-1.5, 7.98, -0.95]
+          },
+          {
+            "forma": "tornillo",
+            "r": 0.09,
+            "alto": 0.55,
+            "eje": "y",
+            "en": [-1.5, 7.98, 0.95]
+          },
+          {
+            "forma": "tornillo",
+            "r": 0.09,
+            "alto": 0.55,
+            "eje": "y",
+            "en": [1.5, 7.98, -0.95]
+          },
+          {
+            "forma": "tornillo",
+            "r": 0.09,
+            "alto": 0.55,
+            "eje": "y",
+            "en": [1.5, 7.98, 0.95]
+          }
+        ]
+      }
+    },
+    "tornillos-carter": {
+      "nombre": "Tornillos del cárter",
+      "material": "acero-oscuro",
+      "estalla": [0, -2.6, 1.5],
+      "turno": 0.5,
+      "solido": {
+        "forma": "grupo",
+        "mas": [
+          {
+            "forma": "tornillo",
+            "r": 0.085,
+            "alto": 0.4,
+            "en": [1.6727, 0.6088, 1.43]
+          },
+          {
+            "forma": "tornillo",
+            "r": 0.085,
+            "alto": 0.4,
+            "en": [1.6727, -0.6088, 1.43]
+          },
+          {
+            "forma": "tornillo",
+            "r": 0.085,
+            "alto": 0.4,
+            "en": [1.021, -1.4581, 1.43]
+          },
+          {
+            "forma": "tornillo",
+            "r": 0.085,
+            "alto": 0.4,
+            "en": [-1.021, -1.4581, 1.43]
+          },
+          {
+            "forma": "tornillo",
+            "r": 0.085,
+            "alto": 0.4,
+            "en": [-1.6727, -0.6088, 1.43]
+          },
+          {
+            "forma": "tornillo",
+            "r": 0.085,
+            "alto": 0.4,
+            "en": [-1.6727, 0.6088, 1.43]
+          }
+        ]
+      }
+    }
+  },
+  "banco": {
+    "entero": {
+      "az": -32,
+      "el": 14
+    },
+    "abierto": {
+      "az": -30,
+      "el": 14
+    },
+    "corte": {
+      "az": -16,
+      "el": 7
+    },
+    "vida": {
+      "giro": [[0, 0.3], [8, 4.3]]
+    }
+  }
+}
