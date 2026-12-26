@@ -853,12 +853,13 @@ for formato in ("vertical", "horizontal"):
             llenar(e[t], revisar.TRATAMIENTOS[t])
             if t == "documento": e[t]["marca"] = " ".join(e[t]["texto"].split()[2:9])
         for _ in range(60):
-            mal = [re.search("«([^»]*)[^«]*» en este formato", m)[1].lstrip("«").removeprefix("Porcentaje ") for m in analisis.no_caben(leido)]
+            dichos = analisis.no_caben(leido)
+            mal = [re.search("«([^»]*)[^«]*» en este formato", m)[1].lstrip("«").removeprefix("Porcentaje ") for m in dichos if "en este formato" in m]
             if not mal: break
             for e in leido["escenas"]:
                 t = revisar.tratamiento_de(e); recorta(e[t], mal)
                 if t == "documento" and e[t]["marca"] not in e[t]["texto"]: e[t]["marca"] = " ".join(e[t]["texto"].split()[2:9])
-        assert not mal, (formato, diseno, analisis.no_caben(leido))
+        assert not dichos, (formato, diseno, analisis.no_caben(leido))
         et = [{**e, "t0": 6.0 * k, "t1": 6.0 * (k + 1), "golpes": [None] * len(revisar.trozos(e))} for k, e in enumerate(leido["escenas"])]
         c, _ = analisis.componer(leido, et, [["x.jpg"] * len(revisar.archivos_de(e)) for e in et], 6.0 * len(et), [])
         capas = "".join(f'<div class="capa" data-escena="{(x["z"] - 10) // 20}" data-pieza="{x["pieza"]}" style="position:absolute;{x["style"]}">{x["html"]}</div>' for x in c.els)
@@ -1093,4 +1094,82 @@ print(json.dumps([analisis.fondo_de_portada({"diseno": d, "color": "tiza"}, esce
     assert.equal(p.match(/href="#po-comedor-viva"/g)?.length, 2)
     assert.equal(p.match(/href="#po-comedor-oscura"/g)?.length, 4)
   }
+})
+
+/**
+ * Con la cámara quieta, cada tarjeta con letras está entera o fuera, y ninguna debajo del subtítulo. Se mide en la edición ya
+ * escrita (sus animaciones y sus cajas), no con las cuentas de `Toma.ajusta`.
+ */
+test('política: la cámara no se queda parada con una tarjeta cortada ni debajo del subtítulo', () => {
+  const num = (s: string, k: string) => Number(new RegExp(`(?:^|[{,;])${k}:(-?[\\d.]+)`).exec(s)?.[1] ?? 0)
+  for (const cual of ['corta', 'larga'] as const) {
+    const h = analisis(cual)
+    try {
+      for (const formato of FORMATOS)
+        for (const aspecto of ASPECTOS) {
+          const { doc } = armada(h.dir, formato, aspecto)
+          const [arriba, abajo] = formato === 'vertical' ? [1352, 1446] : [948, 1034]
+          const tweens = [
+            ...doc.js.matchAll(/fromTo\("#(\w+)",\{(.*?)\},\{(.*?),duration:([\d.]+),ease:"([^"]*)"\},([\d.]+)\)/g)
+          ].map(([, id, , hasta, dura, curva, t]) => ({
+            id,
+            hasta,
+            curva,
+            t: Number(t),
+            fin: Number(t) + Number(dura)
+          }))
+          let medidas = 0
+          for (const capa of doc.clips) {
+            const cam = /^<div class="po-cam" id="(\w+)"/.exec(capa.html)?.[1]
+            if (!cam) continue
+            const cajas = [
+              ...capa.html.matchAll(
+                /(?:<div class="po-cosa" id="(\w+)"[^>]*transform-origin[^>]*>)?<div class="po-(papel|placa|copia|nota)([^"]*)" id="(\w+)" style="([^"]*)"/g
+              )
+            ].filter((c) => !/po-debajo|po-llena|po-se-va|po-pliego|po-cara/.test(c[3]))
+            for (const c of cajas) {
+              const suyos = tweens.filter((w) => w.id === c[4] || (c[1] && w.id === c[1]))
+              const puesta = Math.max(capa.f0 / 30, ...suyos.map((w) => w.fin))
+              const [x, y, w, alto] = ['left', 'top', 'width', 'height'].map((k) => num(c[5], k))
+              // Un documento se deja de mirar entero cuando la cámara entra en su frase.
+              const frase = doc.clips.find((q) => q.z === capa.z + 4 && q.html.includes('po-penumbra'))
+              const penumbra = /id="(\w+)"/.exec(frase?.html ?? '')?.[1]
+              const luz = tweens.find((w) => w.id === penumbra)
+              const quietos: { hasta: string; t: number; fin: number }[] = tweens.filter(
+                (w) => w.id === cam && w.curva === 'none' && w.t >= puesta - 0.05
+              )
+              for (const q of quietos) {
+                if (luz && q.fin > luz.t) continue
+                const s = num(q.hasta, 'scale')
+                const [a, b]: [number, number] = [num(q.hasta, 'x') + s * x, num(q.hasta, 'y') + s * y]
+                const [d, e] = [a + s * w, b + s * alto]
+                if (d <= 5 || a >= doc.ancho - 5 || e <= 5 || b >= doc.alto - 5) continue
+                medidas++
+                const donde = `${cual} ${formato} ${aspecto.diseno}, ${q.t} s, ${c[4]}: ${[a, b, d, e].map(Math.round)}`
+                assert.ok(a >= -5 && d <= doc.ancho + 5 && b >= -5 && e <= doc.alto + 5, `cortada: ${donde}`)
+                // La página fotografiada, en horizontal, se pierde en la sombra antes del subtítulo.
+                if (formato === 'horizontal' && c[0].includes('po-papel') && capa.pieza === 'material') continue
+                assert.ok(e <= arriba + 3 || b >= abajo - 3, `debajo del subtítulo: ${donde}`)
+              }
+            }
+          }
+          assert.ok(medidas > 8, `${cual} ${formato}: solo ${medidas} medidas`)
+        }
+    } finally {
+      h.borrar()
+    }
+  }
+})
+
+test('política: el subtítulo no lleva comillas, y las monedas no tocan su rótulo', () => {
+  const [textos, aires] = python(`import analisis
+from comp import Comp
+c = Comp(9, 1920, 1080, cid="x")
+analisis.subtitulos(c, [[(0, 1, "ninguno"), (1, 2, "«incluyó"), (2, 3, "“esto”"), (3, 4, "otras»")]], "horizontal", "Anton")
+print(json.dumps([c.els[0]["html"], [[analisis._pie(k, n, 1060), min(1060 / n * 0.94, 270) * 0.86 * 0.16] for k in ("monedas",) for n in (2, 5, 12)]]))`) as [
+    string,
+    [number, number][]
+  ]
+  assert.doesNotMatch(textos.replace(/<[^>]*>/g, ''), /[«»“”"]/)
+  for (const [aire, canto] of aires) assert.ok(aire - canto >= 30, `${aire} con un canto de ${canto}`)
 })

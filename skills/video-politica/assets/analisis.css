@@ -60,13 +60,13 @@
 .po-ficha-doc { border-bottom: 4px solid var(--po-tinta); padding-bottom: 30px; width: 100%; }
 .po-pie-doc { opacity: 0.75; }
 .po-marca { background: linear-gradient(var(--po-marca), var(--po-marca)) no-repeat 0 96% / 100% 0.14em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-.po-renglones { position: absolute; left: 85px; right: 85px; display: flex; flex-direction: column; gap: 30px; }
-.po-renglones i { height: 14px; background: var(--po-tinta); opacity: 0.16; }
+/* El borde de la mesa, sin luz: detrás del subtítulo no queda ninguna letra. */
+.po-pie-oscuro { position: absolute; inset: 0; background: linear-gradient(transparent 74%, rgba(14, 9, 5, 0.97) 87%); }
 .po-zona { position: absolute; box-shadow: 0 0 0 6px var(--po-marca); }
 .po-estampa { position: absolute; right: 34px; top: 34px; border: 7px solid var(--po-marca); border-radius: 12px; padding: 6px 20px; mix-blend-mode: multiply; }
 .po-estampa .po-sello-num { color: var(--po-marca); white-space: nowrap; }
 /* La lámpara sigue encendida sobre la frase: alrededor cae la noche, no un gris. */
-.po-penumbra { position: absolute; inset: 0; background: radial-gradient(ellipse 80% 48% at 50% 40%, rgba(255, 206, 122, 0.34), rgba(190, 120, 44, 0.42) 45%, rgba(74, 38, 12, 0.72) 74%, rgba(24, 11, 4, 0.88)); }
+.po-penumbra { position: absolute; inset: 0; background: linear-gradient(transparent var(--po-luz-1), rgba(34, 18, 8, 0.98) var(--po-luz-2) 77%, rgba(34, 18, 8, var(--po-luz-3)) 94%), radial-gradient(ellipse 80% 48% at 50% 40%, rgba(255, 206, 122, 0.34), rgba(190, 120, 44, 0.42) 45%, rgba(74, 38, 12, 0.72) 74%, rgba(24, 11, 4, 0.88)); }
 .po-tira { position: absolute; inset: 0; background: linear-gradient(120deg, #fff, var(--po-papel) 60%); color: var(--po-tinta); box-shadow: 0 3px 4px rgba(0, 0, 0, 0.4), 24px 44px 80px rgba(0, 0, 0, 0.6); }
 .po-margen-tira { position: absolute; inset: 46px 65px; }
 .po-la-pregunta .po-margen-tira { inset: 40px 60px; }
