@@ -33,7 +33,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 - Con `Idea: <canal>/<idea>` y sin grabación todavía, ayúdale a preparar qué decir (corto, con el gancho delante) y
   espera la toma: la etapa «Tu grabación» del estudio la recibe.
 - **La línea `Duración:`** ([`DURACION.md`](../video-base/DURACION.md)) dice cuánto grabar: sin toma todavía, lo que
-  prepares dura eso leído. Con la toma ya hecha manda ella, que no se recorta sola: si dura otra cosa, dilo.
+  prepares dura eso leído. Con la toma ya hecha manda ella, que no se recorta sola: si dura otra cosa, dilo
+  antes de empezar.
 - **La línea `Serie:`** ([`SERIES.md`](../video-base/SERIES.md)) da el tema de lo que se va a grabar o, con la toma, lo que
   tiene que pasar en el montaje.
 

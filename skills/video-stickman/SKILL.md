@@ -70,7 +70,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
   dilo con claridad y no lo hagas: los subtítulos, las salas, los encuadres y la lectura de los planos
   están hechos para vertical; en horizontal no se hace.
 - **La voz**: la que elija el usuario (`Voz:` del mensaje, ver [`VOZ.md`](../video-base/VOZ.md)). Ninguna otra.
-- **La música**: con `Música: de fondo…`, o sin la línea, la del kit. Si el usuario no quiere música, después
+- **La música**: con `Música: de fondo…`, la del kit. Sin la línea también va: Hermit no te avisa de si eligió «Sin música»,
+  así que dile antes de empezar que el video la lleva y que se la puedes quitar. Si el usuario no quiere música, después
   de `npm run sonidos` borra `public/stickman/sonidos/musica.wav` y quita su `<Audio>` de `src/Video.tsx`.
 - **El tema**: con la línea `Serie:`, el que pida ([`SERIES.md`](../video-base/SERIES.md)), también con historia real y giro.
 - **La portada** se genera con lo que diga `Imágenes:` ([`FLOW.md`](../video-base/FLOW.md)). Lo demás lo dibuja el kit.
