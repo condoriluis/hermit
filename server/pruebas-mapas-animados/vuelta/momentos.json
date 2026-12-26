@@ -36,7 +36,7 @@
     {
       "palabra": "Pacífico",
       "ruta": "vuelta",
-      "desde": "san_julian",
+      "desde": "estrecho",
       "hasta": "guam",
       "titulo": "El Pacífico, más de tres meses"
     },
@@ -50,7 +50,7 @@
     {
       "palabra": "alcanzan",
       "ruta": "vuelta",
-      "desde": "guam",
+      "desde": "mactan",
       "hasta": "tidore",
       "titulo": "Llegan sin él a las Molucas"
     },

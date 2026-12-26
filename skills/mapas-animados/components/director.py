@@ -133,6 +133,8 @@ class _Director:
             self.fallos.append(f"el nombre «{texto}» no cabe en dos renglones del mapa: acórtalo")
         w = max(letras.mide(x, t, fuente) for x in r) + 8
         h = len(r) * t * 1.08
+        if clase == "valor":
+            w, h = w + 26, h + 12  # la cifra de un flujo va en su placa: sobre la cinta y sus flechas no se leería
         ts = round(t * 0.86) if self.v else round(t * 0.82)
         if sub:
             w, h = max(w, letras.mide(sub, ts, self.aspecto["texto"]) + 8), h + ts * 1.2
@@ -149,6 +151,26 @@ class _Director:
                 if lado < max(r["w"], 110):
                     r |= {"centrado": False, "radio": lado / 2 + 14, "p": ((x0 + x1) / 2, (y0 + y1) / 2)}
         pasan = lambda f: [(x - 34, y - 34, 68, 68) for a, b, en in self.viajeros if a <= f < b for x, y in [donde(f, en(f))]]
+        lineas = [(x["f0"], x["f1"], ps) for q in ("rutas", "flujos") for x in self.pinta[q] for ps in ([x["ps"]] if q == "rutas" else [t["ps"] for t in x["tramos"]])]
+
+        def rayas(f: int) -> list:
+            """Las rutas, los flujos y las líneas de las tarjetas en un cuadro, punto a punto."""
+            fuera = []
+            for a, b, ps in lineas:
+                if a <= f < b:
+                    # Todo el trazo gira junto: cada punto por su lado lo partiría.
+                    gira = 360 * round((cams[f][0] - ps[0]) / 360)
+                    pares = [q for q in zip(ps[::2], ps[1::2]) if abs((q[0] + gira - cams[f][0]) * cams[f][2]) < self.ancho]
+                    px = [plano.proyecta(cams[f], self.ancho, self.alto, (x + gira, y)) for x, y in pares]
+                    for (x0, y0), (x1, y1) in zip(px, px[1:]):
+                        n = min(60, max(1, int(math.hypot(x1 - x0, y1 - y0) // 16)))
+                        fuera += [(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(n)]
+            for g in self.pinta["guias"]:
+                if g["f0"] <= f < g["f1"]:
+                    (x0, y0), (x1, y1) = donde(f, (g["x"], g["y"])), g["a"]
+                    fuera += [(x0 + (x1 - x0) * i / 40, y0 + (y1 - y0) * i / 40) for i in range(41)]
+            return fuera
+
         # Con la cámara en marcha, cada nombre sale mientras su lugar está en lo que se lee.
         x0, y0, w, h = self.m.libre
         for r in list(self.rotulos):
@@ -170,13 +192,13 @@ class _Director:
                     self.fallos.append(f"aviso: momento {self.momento(r) + 1}: «{r['texto']}» queda fuera de lo que se lee y sale sin nombre")
                 continue
             r["f0"], r["f1"] = max(r["f0"], a), min(r["f1"], b)
-        faltan = R.coloca(self.rotulos, donde, self.m.libre, self.fijas, pasan)
+        faltan = R.coloca(self.rotulos, donde, self.m.libre, self.fijas, pasan, rayas)
         # A uno que no cabe todo el rato le basta con la mitad en que sí.
         for r in [r for r in faltan if r.get("pasa")]:
             if (n := (r["f1"] - r["f0"]) // 2) >= 20:
                 r["f0"] += n
         if any(r.get("pasa") for r in faltan):
-            faltan = R.coloca(self.rotulos, donde, self.m.libre, self.fijas, pasan)
+            faltan = R.coloca(self.rotulos, donde, self.m.libre, self.fijas, pasan, rayas)
         for r in faltan:
             if not r.get("opcional") and not r.get("pasa"):
                 self.fallos.append(f"momento {self.momento(r) + 1}: el nombre «{r['texto']}» no cabe en el mapa sin tapar otra cosa: quita un lugar o acorta nombres")
@@ -324,6 +346,23 @@ class _Director:
         self.pinta["relojes"].append({"f0": a, "f1": b, "tipo": "fecha", "marcas": [{"f": f, "v": x["t"], "texto": D.dicha(x, self.idioma)} for f, x in pasos], "limites": [t0, t1],
                                       "cortes": sorted({x["t"] for _, x in pasos})})
 
+    def sin_perder(self, meta, quien, caja: tuple, aire: float):
+        """La misma cámara, que se corre lo justo para que quien viaja no se salga de `caja`. `aire`: qué parte del ancho y del
+        alto le queda por delante; una vuelta al mundo pide mucho, para que la cámara la dé con él."""
+        x0, y0, w, h = caja
+        ax, ay = w * aire, h * 0.06
+
+        def con(f: float) -> tuple:
+            x, y, s, t = meta(f)
+            p = quien(f)
+            p = (p[0] + 360 * round((x - p[0]) / 360) if aire < 0.2 else p[0], p[1])
+            for _ in range(6):
+                px, py = plano.proyecta((x, y, s, t), self.ancho, self.alto, p)
+                dx, dy = px - min(x0 + w - ax, max(x0 + ax, px)), py - min(y0 + h - ay, max(y0 + ay, py))
+                x, y = x + dx / s, y - dy / s
+            return x, y, s, t
+        return con
+
     def ruta(self, k: int, mo: dict, a: int, b: int, caja: tuple) -> dict:
         g = mo["g"]
         r = g["ruta"]
@@ -388,7 +427,7 @@ class _Director:
             cerca.append((f, self.encuadra(trozo, caja)))
         s_media = math.exp(sum(math.log(c[2]) for _, c in cerca) / len(cerca))
         if todo[2] > s_media * 0.5:
-            return {"meta": C.quieta(todo, a)}
+            return {"meta": self.sin_perder(C.quieta(todo, a), lambda f: en_u(u_en(f)), caja, 0.24 if abs(en_u(ub)[0] - en_u(ua)[0]) > 300 else 0.06)}
         por = [C.suaviza([math.log(c[i]) if i == 2 else c[i] for _, c in cerca], 5) for i in range(4)]
         sigue = [(f, (x, y, math.exp(s), t)) for (f, _), x, y, s, t in zip(cerca, *por)]
 
@@ -401,7 +440,7 @@ class _Director:
             (fa, x), (fb, y) = sigue[j], sigue[j + 1]
             q = min(1.0, max(0.0, (f - fa) / (fb - fa)))
             return tuple(u + (v - u) * q for u, v in zip(x, y))
-        return {"meta": meta, "llega_ruta": True}
+        return {"meta": self.sin_perder(meta, lambda f: en_u(u_en(f)), caja, 0.06), "llega_ruta": True}
 
     @staticmethod
     def _punto(ps: list, ls: list[float], u: float) -> tuple:
