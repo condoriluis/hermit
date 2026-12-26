@@ -42,7 +42,6 @@ import math
 import os
 import re
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -51,7 +50,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
@@ -1219,81 +1218,30 @@ MINIMO_CPU = 0.25
 _PARADO = threading.Event()
 
 
-def _familia(pid: int) -> dict[int, float] | None:
-    """Los segundos de procesador que lleva `pid` y los de cada proceso que lanzó, o lanzaron esos: Node no gasta nada
-    mientras trabaja el FFmpeg de `masterizar.mjs` o de `portada.mjs`. None si no se pueden saber. En Windows, `_trabajo`."""
-    padres: dict[int, int] = {}
-    gasto: dict[int, float] = {}
+def _cpu(p: subprocess.Popen) -> float | None:
+    """Los segundos de procesador que lleva `p`, sumados sus hilos; None si no se pueden saber."""
     try:
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+            t = [wintypes.FILETIME() for _ in range(4)]  # creación, salida, núcleo y usuario, en décimas de microsegundo
+            if not ctypes.windll.kernel32.GetProcessTimes(wintypes.HANDLE(int(p._handle)), *map(ctypes.byref, t)):
+                return None
+            return sum((x.dwHighDateTime << 32) + x.dwLowDateTime for x in t[2:]) / 1e7
         if sys.platform == "darwin":
-            for linea in subprocess.run(["ps", "-A", "-o", "pid=,ppid=,time="], capture_output=True, text=True).stdout.splitlines():
-                hijo, padre, dice = linea.split()
-                padres[int(hijo)] = int(padre)
-                gasto[int(hijo)] = functools.reduce(lambda total, x: total * 60 + float(x), dice.split(":"), 0.0)
-        else:
-            for stat in Path("/proc").glob("[0-9]*/stat"):
-                try:
-                    campos = stat.read_text(errors="replace").rsplit(")", 1)[1].split()
-                except OSError:  # acabó mientras se miraba
-                    continue
-                hijo = int(stat.parent.name)
-                padres[hijo] = int(campos[1])
-                gasto[hijo] = (int(campos[11]) + int(campos[12])) / os.sysconf("SC_CLK_TCK")
+            dice = subprocess.run(["ps", "-o", "time=", "-p", str(p.pid)], capture_output=True, text=True).stdout.strip()
+            return functools.reduce(lambda total, x: total * 60 + float(x), dice.split(":"), 0.0) if dice else None
+        campos = Path(f"/proc/{p.pid}/stat").read_text().rsplit(")", 1)[1].split()
+        return (int(campos[11]) + int(campos[12])) / os.sysconf("SC_CLK_TCK")
     except (OSError, ValueError, IndexError):
         return None
-    if pid not in gasto:
-        return None
-    suyos = [pid]
-    for uno in suyos:
-        suyos += [hijo for hijo, padre in padres.items() if padre == uno]
-    return {uno: gasto[uno] for uno in suyos}
-
-
-def _trabajo(p: subprocess.Popen):
-    """En Windows, el objeto de trabajo con `p` y lo que lance: cuenta lo que gastan entre todos y los cierra a la vez.
-    None si no se puede."""
-    import ctypes
-    from ctypes import wintypes
-    k = ctypes.windll.kernel32
-    k.CreateJobObjectW.restype = wintypes.HANDLE
-    trabajo = wintypes.HANDLE(k.CreateJobObjectW(None, None))
-    if trabajo and k.AssignProcessToJobObject(trabajo, wintypes.HANDLE(int(p._handle))):
-        return trabajo
-    k.CloseHandle(trabajo)
-    return None
-
-
-def _cpu(p: subprocess.Popen, trabajo=None) -> float | None:
-    """Los segundos de procesador que llevan `p` y los que lanzó; None si no se pueden saber."""
-    if sys.platform != "win32":
-        familia = _familia(p.pid)
-        return None if familia is None else sum(familia.values())
-    import ctypes
-    # JOBOBJECT_BASIC_ACCOUNTING_INFORMATION: empieza por el usuario y el núcleo, en décimas de microsegundo.
-    cuenta = (ctypes.c_longlong * 6)()
-    if not trabajo or not ctypes.windll.kernel32.QueryInformationJobObject(trabajo, 1, cuenta, ctypes.sizeof(cuenta), None):
-        return None
-    return (cuenta[0] + cuenta[1]) / 1e7
-
-
-def _cerrar(p: subprocess.Popen, trabajo=None) -> None:
-    """Cierra a la fuerza `p` y los que lanzó: primero él, que no lance otro."""
-    familia = {} if sys.platform == "win32" or p.poll() is not None else _familia(p.pid) or {}
-    p.kill()
-    for pid in [*familia][1:]:
-        with suppress(ProcessLookupError):
-            os.kill(pid, signal.SIGKILL)
-    if trabajo:
-        import ctypes
-        ctypes.windll.kernel32.TerminateJobObject(trabajo, 1)
 
 
 @contextmanager
 def vigilar(procesos: list[subprocess.Popen], salida: Path) -> Iterator[None]:
-    """Mientras corre el bloque, mira que `procesos` avancen: que uno, o los que lanzó, gaste procesador o que
-    crezca `salida`. Si se quedan parados (`QUIETO`), o se paró otro del export, los cierra a la fuerza y acaba sin
-    exportar. Uno del que no se sabe lo que gasta cuenta como que avanza."""
-    trabajos = {p.pid: _trabajo(p) for p in procesos} if sys.platform == "win32" else {}
+    """Mientras corre el bloque, mira que `procesos` avancen: que uno gaste procesador o que crezca `salida`. Si se
+    quedan parados (`QUIETO`), o se paró otro del export, los cierra a la fuerza y acaba sin exportar. Uno del que no
+    se sabe lo que gasta cuenta como que avanza."""
     fin = threading.Event()
     cortado = threading.Event()
 
@@ -1304,9 +1252,8 @@ def vigilar(procesos: list[subprocess.Popen], salida: Path) -> Iterator[None]:
             avanza = False
             for p in procesos:
                 if p.poll() is None:
-                    c = _cpu(p, trabajos.get(p.pid))
-                    # Baja cuando acaba uno de los que lanzó: también es avanzar.
-                    if c is None or abs(c - antes.get(p.pid, -1.0)) >= MINIMO_CPU:
+                    c = _cpu(p)
+                    if c is None or c - antes.get(p.pid, -1.0) >= MINIMO_CPU:
                         avanza = True
                         antes[p.pid] = c or 0.0
             try:
@@ -1318,7 +1265,7 @@ def vigilar(procesos: list[subprocess.Popen], salida: Path) -> Iterator[None]:
             if quietas >= QUIETO or _PARADO.is_set():
                 cortado.set()
                 for p in procesos:
-                    _cerrar(p, trabajos.get(p.pid))
+                    p.kill()
                 return
 
     hilo = threading.Thread(target=mira, daemon=True)
@@ -1328,9 +1275,6 @@ def vigilar(procesos: list[subprocess.Popen], salida: Path) -> Iterator[None]:
     finally:
         fin.set()
         hilo.join()
-        for trabajo in filter(None, trabajos.values()):
-            import ctypes
-            ctypes.windll.kernel32.CloseHandle(trabajo)
     if cortado.is_set():
         with _SALIDA:
             if not _PARADO.is_set():
@@ -1339,23 +1283,19 @@ def vigilar(procesos: list[subprocess.Popen], salida: Path) -> Iterator[None]:
         raise SystemExit("Otro FFmpeg del export se quedó parado: este también se cierra.")
 
 
-def correr_vigilado(orden: list[str], salida: Path, **opciones) -> subprocess.CompletedProcess:
-    """`subprocess.run` de un paso del export, vigilado (`vigilar`). `salida` es el archivo que escribe."""
-    p = subprocess.Popen(orden, **opciones)
+def ffmpeg_vigilado(*args: str) -> None:
+    """Un FFmpeg del export, vigilado (`vigilar`). Lo último de `args` es el archivo que escribe."""
+    # -nostdin: dentro de un ciclo de la shell, ffmpeg se come la entrada del ciclo.
+    p = subprocess.Popen(["ffmpeg", "-nostdin", "-y", "-v", "error", *args])
     try:
-        with vigilar([p], salida):
-            dicho, errores = p.communicate()
+        with vigilar([p], Path(args[-1])):
+            p.wait()
     except BaseException:
         p.kill()
         p.wait()
         raise
-    return subprocess.CompletedProcess(orden, p.returncode, dicho, errores)
-
-
-def ffmpeg_vigilado(*args: str) -> None:
-    """Un FFmpeg del export, vigilado (`vigilar`). Lo último de `args` es el archivo que escribe."""
-    # -nostdin: dentro de un ciclo de la shell, ffmpeg se come la entrada del ciclo.
-    correr_vigilado(["ffmpeg", "-nostdin", "-y", "-v", "error", *args], Path(args[-1])).check_returncode()
+    if p.returncode != 0:
+        raise subprocess.CalledProcessError(p.returncode, p.args)
 
 
 def ffmpeg_progreso(*args: str, total_dur: float = 0.0, pct_ini: int = 0, pct_fin: int = 100, etapa: str = "Procesando", cwd: Path | None = None, stdin=None) -> None:
@@ -2589,10 +2529,9 @@ def efectos_encima(lista: list[dict], m: Montaje, carpeta: Path) -> list[dict]:
         {"tipo": ef["tipo"], "params": ef.get("params"), "local": ef["cuadro"] / m.fps - float(ef["desde"]),
          "dur": float(ef["hasta"]) - float(ef["desde"]), "cuadros": ef["cuadros"]} for ef in vistos]})
     assert plan.stdout is not None
-    with vigilar([plan], carpeta), plan.stdout:
+    with plan.stdout:
         dicho = plan.stdout.read()
-        plan.wait()
-    if plan.returncode != 0:
+    if plan.wait() != 0:
         raise subprocess.CalledProcessError(plan.returncode, "efectos.mjs plan")
 
     ancho, alto = m.tamano
@@ -2622,15 +2561,12 @@ def pintar_mascaras(m: Montaje, entradas: set[Path], hilos: int) -> None:
         tmp = ruta.with_name(f"_{ruta.name}")
         dibuja = _efectos_js("pintar", {"fps": m.fps, "ancho": ancho, "alto": alto, "receta": faltan[ruta]})
         # Todos sus cuadros son clave: un tramo puede empezar en cualquiera.
-        graba = subprocess.Popen(["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "gray",
-                                  "-s", f"{ancho}x{alto}", "-r", str(m.fps), "-i", "pipe:0", "-c:v", "ffv1", "-g", "1",
-                                  "-slices", "4", str(tmp)], stdin=dibuja.stdout)
+        graba = subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "gray",
+                                "-s", f"{ancho}x{alto}", "-r", str(m.fps), "-i", "pipe:0", "-c:v", "ffv1", "-g", "1",
+                                "-slices", "4", str(tmp)], stdin=dibuja.stdout)
         assert dibuja.stdout is not None
         dibuja.stdout.close()
-        with vigilar([dibuja, graba], tmp):
-            graba.wait()
-            dibuja.wait()
-        if dibuja.returncode != 0 or graba.returncode != 0:
+        if dibuja.wait() != 0 or graba.returncode != 0:
             # No es un fallo del encoder: con otro volvería a pasar.
             raise SystemExit(f"No se pudo dibujar el efecto «{faltan[ruta]['tipo']}».")
         os.replace(tmp, ruta)
@@ -3147,8 +3083,8 @@ def mezclar(audio: tuple[list[str], str, str], carpeta: Path, masterizar: bool, 
     if masterizar:
         sonido = carpeta / "_audio.wav"
         # Lo que dice va por `_linea`: el video se puede estar haciendo a la vez.
-        r = correr_vigilado(["node", str(BASE / "masterizar.mjs"), str(crudo), str(sonido)], sonido,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+        r = subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(sonido)],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         if r.returncode in AVISOS_MASTER:
             _linea(f"{AVISOS_MASTER[r.returncode]}: {r.stderr.strip()}")
         else:
@@ -5016,7 +4952,7 @@ def main() -> None:
     # Con libx264 por calidad, `portada.mjs` la marca y no la duplica. Se pone al MP4 nuevo antes de que reemplace al de antes: un
     # export cancelado a mitad nunca deja el de antes a medias ni sin portada.
     if portada and not portada_tramo:
-        correr_vigilado(["node", str(BASE / "portada.mjs"), str(final_tmp), str(portada)], final_tmp)
+        subprocess.run(["node", str(BASE / "portada.mjs"), str(final_tmp), str(portada)], check=False)
         reloj = _etapa("Portada", reloj)
     _reemplazar_seguro(final_tmp, final)
     # Solo queda en la caché lo que lleva este MP4.

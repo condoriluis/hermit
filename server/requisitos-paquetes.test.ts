@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { after, test } from 'node:test'
@@ -214,7 +214,10 @@ test('cada estilo pide los paquetes de Python que importan sus scripts', opcione
 test('ningún estilo pide un paquete que sus scripts no importan', opciones, () => {
   const usan = leer(SKILLS)
   const sobran = Object.entries(PAQUETES).flatMap(([modulo, { skills }]) =>
-    skills.filter((skill) => !usan[skill]?.[modulo]).map((skill) => `${skill}: ${modulo}`)
+    // Un estilo que todavía vive en otra rama no se puede leer: no cuenta.
+    skills
+      .filter((skill) => existsSync(join(SKILLS, skill)) && !usan[skill]?.[modulo])
+      .map((skill) => `${skill}: ${modulo}`)
   )
   assert.deepEqual(sobran, [], 'sobra en PAQUETES (server/requisitos.ts)')
 })
