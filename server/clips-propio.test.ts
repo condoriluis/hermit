@@ -130,6 +130,35 @@ test('hay cuatro ganchos o más, y cada sello usa dos letras y su sitio', { skip
   assert.equal(new Set(s.map((x) => x.titulo)).size, s.length)
 })
 
+test('nadie queda partido por el borde, ninguna palabra sola y el gancho se parte por sus frases', {
+  skip
+}, async () => {
+  const r = await correr(python, [
+    ...['-I', '-B', '-X', 'utf8', '-c'],
+    `import json, sys
+sys.path[:0] = sys.argv[1:]
+import montaje, piezas, sellos
+w = lambda t, s: {"t": t, "s": s, "e": s + 0.3}
+fila = lambda *ws: {"id": "x", "inicio": ws[0]["s"], "fin": ws[-1]["e"], "texto": " ".join(x["t"] for x in ws), "palabras": list(ws)}
+tomas = [{"desde": 0, "x": 0.292, "y": 0.37}, {"desde": 1, "x": 0.714, "y": 0.36}]
+suyas = montaje.encuadrado({"tomas": tomas}, (1920, 1080), 1920, 1080)["tomas"]
+print(json.dumps({
+    "ventanas": [montaje.ventana_toma(t, 1920, 1080, 1920, 1080) for t in suyas],
+    "sueltas": [f["texto"] for f in piezas.sin_sueltas([fila(w("SUBIERON", 0), w("CUATRO", 0.3)), fila(w("NIÑOS.", 0.6)), fila(w("CUARENTA.", 2))])],
+    "gancho": sellos.renglones("Cuatro niños el lunes. Cuarenta el martes", "newsreader", 116, 929, 3, "titulo", "Cuarenta", 2)[0],
+    "deriva": montaje.deriva(tomas, 0, 3, True)[-1]}))`,
+    ...[join(APP, 'skills', 'video-clips', 'scripts'), SCRIPTS]
+  ])
+  const d = JSON.parse(r.dicho)
+  // La primera toma enseña a los dos; en la segunda, la otra cara (centro en 561 px, media cara de 144) no sale.
+  assert.equal(d.ventanas[0][2], 1920)
+  assert.ok(d.ventanas[1][0] >= 561 + 144, `empieza en ${d.ventanas[1][0]}`)
+  // Una palabra que es su propia frase se queda sola: no se junta con lo que acabó antes.
+  assert.deepEqual(d.sueltas, ['SUBIERON CUATRO NIÑOS.', 'CUARENTA.'])
+  assert.deepEqual(d.gancho, ['Cuatro niños', 'el lunes.', 'Cuarenta el martes'])
+  assert.equal(d.deriva.escala, 1, 'el comentario sigue sin salto')
+})
+
 test('un clip con introducción, contexto y comentario es un proyecto del Editor entero', { skip }, async () => {
   const corte = {
     ...{ ...CORTE, gancho: 'El gancho de uno', acento: 'verde' },
