@@ -285,6 +285,23 @@ export const es = {
   // borradores.ts
   borradoresSinGuardar: 'Tus borradores no se están guardando',
   borradoresSinSitio: 'No queda espacio para guardarlos. Manda o copia lo que escribiste antes de cerrar Hermit.',
+  // Encargo.tsx y AppNuevo.tsx: lo elegido en los selectores
+  encargo: {
+    elegido: (cuanto: string) => `Lo elegido: ${cuanto}`,
+    cambiar: 'Lo que elegiste. Ábrelo para cambiarlo',
+    cerrar: 'Cerrar',
+    delPrincipio: 'Se eligió al empezar y no se cambia',
+    porDecir: 'El agente lo sabrá con tu próximo mensaje.',
+    rehace: 'El video ya está terminado: con este cambio hay que rehacerlo.',
+    esperando: 'Comprobando lo que elegiste…',
+    noSeMando: 'No se mandó: cambia la opción que no se puede usar.',
+    loQueHaya: 'Lo que tenga conectado',
+    sinGoogle: 'Sin cuenta de Google: conéctala o elige otra opción',
+    sinLlave: (motor: string) => `Sin llave de ${motor}: ponla en Opciones o elige otra voz`,
+    sinChatGPT: 'ChatGPT no está conectado: conéctalo en Opciones o elige otra opción',
+    sinPista: 'Esa pista ya no está en la biblioteca: elige otra',
+    sinModelo: 'Ese modelo ya no está: elige otro'
+  },
   // mandar.ts
   edicionSinGuardar: 'No pude guardar lo que editaste en el video, así que no mandé el mensaje. Inténtalo otra vez.',
   noSalio: (principio: string) => `No salió tu mensaje: «${principio}»`,

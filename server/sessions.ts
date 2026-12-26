@@ -578,20 +578,23 @@ export class Sessions {
     return con
   }
 
-  /** Lo que se eligió al empezar, leído de su primer mensaje: un hilo de antes no lo guarda aparte. */
+  /** Las líneas de lo que se eligió en el compositor. Un hilo de antes no lo guarda aparte: sale de su primer mensaje. */
+  private lineas(meta: SessionMeta): string[] {
+    const card = this.cardDe(meta)
+    const encargo = meta.encargo ?? encargoDeTexto(this.primerUsuario(meta.id)?.text ?? '')
+    return card && encargo ? lineasDelEncargo(card, encargo) : []
+  }
+
+  /** Lo que se eligió al empezar, como lo dice su primer mensaje. */
   private alEmpezar(meta: SessionMeta): Encargo | undefined {
     return encargoDeTexto(this.primerUsuario(meta.id)?.text ?? '')
   }
 
-  /** Las líneas de lo que se eligió en el compositor, como está ahora. */
-  private lineas(meta: SessionMeta, encargo = meta.encargo ?? this.alEmpezar(meta)): string[] {
-    const card = this.cardDe(meta)
-    return card && encargo ? lineasDelEncargo(card, encargo) : []
-  }
-
-  /** Las de ahora y las del primer mensaje: si algo cambió, la vieja tampoco puede quedarse en un resumen. */
+  /** Las líneas de ahora y las del primer mensaje: si algo cambió, la vieja tampoco puede quedarse en un resumen. */
   private lineasDeSiempre(meta: SessionMeta): string[] {
-    return [...new Set([...this.lineas(meta), ...this.lineas(meta, this.alEmpezar(meta))])]
+    const card = this.cardDe(meta)
+    const antes = this.alEmpezar(meta)
+    return [...this.lineas(meta), ...(card && antes ? lineasDelEncargo(card, antes) : [])]
   }
 
   /** Lo que cambió en los selectores y el agente aún no sabe, en sus líneas. Lo que ya va en camino no cuenta. */
@@ -619,6 +622,7 @@ export class Sessions {
     for (const clave of CAMBIABLES) {
       if (dato[clave] === undefined) continue
       const vacio = !dato[clave] && (clave === 'duracion' || clave === 'clips')
+      // texto-fijo: el campo que está mal, como los de un cuerpo mal hecho (`server/http.ts`)
       if (!valido[clave] && !vacio) throw new ErrorHttp(400, `encargo.${clave}`)
       if (vacio) delete encargo[clave]
       else Object.assign(encargo, { [clave]: valido[clave] })
