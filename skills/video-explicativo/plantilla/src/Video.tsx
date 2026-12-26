@@ -89,7 +89,7 @@ const Cuadro: React.FC = () => {
               style={{
                 background: HORIZONTAL
                   ? `linear-gradient(transparent 0%, transparent 66%, ${fondo} 80%, ${fondo} 100%)`
-                  : `linear-gradient(${fondo} 0%, ${fondo} 11%, transparent 25%, transparent ${conPerro ? 74 : 88}%, ${fondo} ${conPerro ? 96 : 100}%)`,
+                  : `linear-gradient(${fondo} 0%, ${fondo} ${ASPECTO ? 21 : 11}%, transparent ${ASPECTO ? 28 : 25}%, transparent ${conPerro ? 74 : 88}%, ${fondo} ${conPerro ? 96 : 100}%)`,
               }}
             />
             <TemaContexto.Provider value={t.tema}>

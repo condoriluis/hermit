@@ -207,7 +207,8 @@ pidió, o es una serie, `"aspecto_fijo": true`.
 
 **Los sonidos salen de lo que pasa** y no se piden: cada tarjeta suena a lo suyo (la cifra que corre, el trazo que
 subraya, la foto, el botón que se niega, las cosas que asientan o brotan), el cambio de lugar y el cierre también, sin
-repetir la misma toma dos veces seguidas.
+repetir la misma toma dos veces seguidas. Hay un tope por minuto (18 en el corto, 12 en la larga) y entre dos iguales pasa un
+rato: diez minutos de golpes cansan. Se cambian, se bajan o se quitan uno por uno en el Editor.
 
 ## Los hechos
 
@@ -228,6 +229,8 @@ tarjetas, del titular y de la portada. Sin esto no hay video:
   persona viva, `- Viva: sí` y su `Estado` siempre.
 - Cada foto, con de quién es y su licencia: `- Imagen: public/img/fabrica.jpg — Archivo Nacional, dominio público, https://…`.
 - El detalle, en la cabecera de [`hechos.py`](../video-base/scripts/hechos.py). Una cifra escrita en palabras no la ve: por eso van con números.
+- La voz las dice con palabras y el subtítulo enseña el número. Lo que se lee de dos maneras para antes de la voz y dice qué
+  escribir: «12.500» (¿doce mil quinientos o doce y medio?) va `12,500`; «$3M», `3 millones de dólares`; «1/2», `la mitad`.
 
 ## La versión larga (8 a 12 minutos, para YouTube)
 
@@ -243,7 +246,7 @@ de la fila, con sus cosas, y la cámara viaja de una a la otra pasando por el le
 - Unas 1,650 a 2,400 palabras (3.4 por segundo). `hacer.py` comprueba la duración con el guion y otra vez con la voz, y deja
   `capitulos.txt` listo para pegar en la descripción de YouTube.
 - Se dibuja por partes de un minuto: si se corta, vuelve a correr `hacer.py` y sigue donde iba. Sin
-  tarjeta gráfica (4 núcleos) son unos 5 minutos por minuto de video, casi una hora por diez, y unos 3,5 GB de memoria, dure lo que dure.
+  tarjeta gráfica (4 núcleos) se estiman unos 5 minutos por minuto de video, casi una hora por diez, y unos 3,5 GB de memoria, dure lo que dure.
 
 ## Para monetizar
 
