@@ -598,3 +598,48 @@ test('un proyecto de antes, sin `mundo`, da la misma edición byte por byte', ()
       assert.equal(createHash('sha1').update(texto).digest('hex'), sha, clave)
     })
 })
+
+test('un lugar al que se vuelve mucho cambia de lado, de luz y de sitio desde donde se mira', () => {
+  for (const formato of ['vertical', 'horizontal']) {
+    const { edicion } = de('larga', formato)
+    const html = edicion.clips.map((c) => c.html)
+    const deposito = html.filter((h) => /class="nr-visita|class="nr-mundo/.test(h))
+    assert.ok(deposito.some((h) => /nr-mundo[^"]* vuelta"/.test(h)) && deposito.some((h) => !/ vuelta"/.test(h)))
+    for (const v of [1, 2, 3])
+      assert.ok(
+        html.some((h) => h.includes(`nr-visita v${v}`)),
+        `${formato}: luz ${v}`
+      )
+    // Desde detrás de algo y por encima de un hombro; lo que tapa se quita en el corte, no a la vista.
+    assert.ok(html.some((h) => h.includes('class="nr-ante"')) && html.some((h) => h.includes('class="nr-ante hombro"')))
+  }
+})
+
+test('`desde` pide a alguien que esté en escena y que mire a otro', () => {
+  const con = (desde: string) => (d: Datos) => {
+    const e = d.escenas.find((x) => x.palabra === 'Pero no fui')
+    assert.ok(e)
+    Object.assign(e, { desde })
+  }
+  assert.match(rechaza('larga', con('Irene')), /`desde` es detras/)
+  assert.match(rechaza('larga', con('Julián')), /se mira a otro/)
+})
+
+test('dos giros en el mismo capítulo no pasan', () => {
+  assert.match(
+    rechaza('larga', (d) => {
+      const e = d.escenas.find((x) => x.palabra === 'Encendí la')
+      assert.ok(e)
+      Object.assign(e, { trato: 'giro', frase: 'No se asustó', planos: undefined })
+    }),
+    /dos giros en el mismo capítulo/
+  )
+})
+
+test('quien llega en tren baja por la puerta del vagón, ya abierta', () => {
+  const { edicion } = de('larga', 'horizontal')
+  const abre = /-hojaa",\{x:0\},\{x:-92[^}]*\},([\d.]+)\)/.exec(edicion.js)
+  assert.ok(abre)
+  const baja = de('larga', 'horizontal').escenas.find((e) => e.palabra === 'Bajó una')
+  assert.ok(baja && Number(abre[1]) + 0.7 <= baja.t0 + 0.3, `abre en ${abre[1]}`)
+})
