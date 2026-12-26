@@ -14,6 +14,7 @@ from pathlib import Path
 
 SKILLS = Path(__file__).resolve().parents[2]
 sys.path.append(str(SKILLS / "video-base" / "scripts"))  # al final: esto lo importan los demás
+sys.path.append(str(Path(__file__).resolve().parents[1] / "components"))
 from capitulos import CAPITULO, YOUTUBE_MINIMO, capitulos_mal  # noqa: E402
 from momentos import normal  # noqa: E402
 from monetizar import SEGUNDOS  # noqa: E402
@@ -190,6 +191,5 @@ def huella(m: dict) -> dict:
 
 
 def parecido(raiz: Path) -> list[str]:
-    sys.path.append(str(Path(__file__).resolve().parent.parent / "components"))
     from miradas import ASPECTOS
     return avisos(raiz, "momentos.json", huella, ASPECTOS)

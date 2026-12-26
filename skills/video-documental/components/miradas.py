@@ -15,6 +15,7 @@ import os
 import sys
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parent))  # con -I la carpeta del archivo no está en sys.path
 sys.path.append(str(Path(__file__).resolve().parents[2] / 'video-base' / 'scripts'))  # al final: hacer.py importa este
 import declaracion  # noqa: E402
 import ev1_devices as ev1  # noqa: E402

@@ -34,6 +34,7 @@ from pathlib import Path
 SKILL = Path(__file__).resolve().parent.parent
 # Los demás scripts de la skill buscan video-base por HERMIT_SKILLS: que sea la de esta copia.
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
+sys.path.append(str(Path(__file__).resolve().parent))  # con -I la carpeta del script no está en sys.path
 sys.path.append(str(SKILL.parent / "video-base" / "scripts"))  # al final: prueba.py importa este
 sys.path.append(str(SKILL / "components"))
 from disco import guardar_json  # noqa: E402
