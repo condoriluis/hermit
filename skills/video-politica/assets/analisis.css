@@ -20,7 +20,7 @@
 .po-columna { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; color: var(--po-letra); }
 .po-columna > * { flex: none; }
 .po-antetitulo { color: var(--po-acento); letter-spacing: 0.02em; }
-.po-valor { color: var(--po-acento); font-variant-numeric: lining-nums tabular-nums; }
+.po-valor { color: var(--po-acento); font-variant-numeric: lining-nums; white-space: nowrap; }
 .po-de { opacity: 0.86; }
 .po-fecha, .po-emisor { color: var(--po-acento); }
 
@@ -49,6 +49,8 @@
 .po-sello { flex: none; align-self: stretch; display: flex; align-items: center; padding: 0 22px; background: var(--po-acento); color: var(--po-sobre); }
 .po-sello-letra { white-space: nowrap; }
 .po-fuente { min-width: 0; }
+/* Cuando la escena ya dice de quién es, solo el número. */
+.po-sola { gap: 0; padding: 0 !important; }
 .po-franja-reves { color: var(--po-reves-letra); }
 .po-franja-reves .po-sello { background: var(--po-reves-acento); color: var(--po-reves); }
 .po-franja-foto { color: #fff; }
@@ -118,7 +120,7 @@
 .po-suelo-foto ~ * { color: #fff; }
 .po-titular { color: #fff; text-shadow: 0 4px 30px rgba(0, 0, 0, 0.6); }
 .po-en-reves { color: var(--po-reves-letra); }
-.po-en-reves .po-antetitulo { color: var(--po-reves-acento); }
+.po-en-reves .po-antetitulo, .po-en-reves .po-valor { color: var(--po-reves-acento); }
 .po-hito-num { fill: var(--po-acento); }
 .po-num-letra { font: 400 52px var(--po-subtitulos), sans-serif; fill: var(--po-sobre); text-anchor: middle; }
 .po-renglon { position: absolute; inset: 0; background: var(--po-letra); opacity: 0.3; }
