@@ -16,13 +16,25 @@ import { hace, MESES_CORTOS, mmss } from '../../shared/formato'
 import { BUSQUEDA_EN, enYoutube, Idioma, Md, mil, miniatura } from './IdeasBase'
 import { IDIOMA } from '../../shared/idioma'
 
+/** Las dos metas de un clic. Van en `meta` tal cual, y ahí las lee la skill; lo escrito a mano también vale. */
+export const GANAR = 'Ganar por vistas'
+const VENDER = 'Vender algo'
+/** Si la meta es esa: la frase del botón y lo que siga, o, al vender, lo que sea que venda. */
+export const esMeta = (meta = '', cual: string) =>
+  meta
+    .trim()
+    .toLowerCase()
+    .startsWith((cual === VENDER ? 'vender' : cual).toLowerCase())
+
 /**
  * El perfil del canal. Cada campo dice por qué importa: es la decisión que manda sobre las demás. Si no sabes qué poner,
  * «Armar el canal con preguntas» (o «No sé, pregúntame» en un campo) guarda lo que lleves y abre la entrevista. El
- * formato (YouTube, o TikTok e Instagram) se elige al crearlo y no cambia; uno vertical puede copiar el perfil de otro.
+ * formato (YouTube, o TikTok, Reels y Shorts) se elige al crearlo (`vertical`) y no cambia; uno vertical puede copiar el
+ * perfil de otro.
  */
 export function CanalForm({
   canal,
+  vertical = esVertical(canal),
   canales = [],
   primero,
   onCancel,
@@ -30,6 +42,8 @@ export function CanalForm({
   onEntrevista
 }: {
   canal?: Canal
+  /** De qué tipo es uno nuevo. */
+  vertical?: boolean
   canales?: Canal[]
   primero?: boolean
   onCancel?(): void
@@ -40,14 +54,14 @@ export function CanalForm({
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState('')
   const campo = (k: keyof Canal) => (e: { target: { value: string } }) => setC({ ...c, [k]: e.target.value })
-  const vertical = esVertical(c)
+  const formato = vertical ? ('vertical' as const) : undefined
   // Lo que se busca no se copia: en TikTok se escribe distinto que en YouTube.
   const copiables = canales.filter((x) => x.publico || x.meta || x.vecinos.length)
 
   function guardar() {
     setOcupado(true)
     setError('')
-    api<Canal>('/api/ideas/canales', c)
+    api<Canal>('/api/ideas/canales', { ...c, formato })
       .then(onGuardado)
       .catch((e) => setError(e.message))
       .finally(() => setOcupado(false))
@@ -58,7 +72,11 @@ export function CanalForm({
     setOcupado(true)
     setError('')
     try {
-      const guardado = await api<Canal>('/api/ideas/canales', { ...c, nombre: c.nombre?.trim() || 'Canal nuevo' })
+      const guardado = await api<Canal>('/api/ideas/canales', {
+        ...c,
+        formato,
+        nombre: c.nombre?.trim() || 'Canal nuevo'
+      })
       await onEntrevista(guardado.id, k)
     } catch (e) {
       setError((e as Error).message)
@@ -72,7 +90,7 @@ export function CanalForm({
       className="no-se"
       disabled={ocupado}
       onClick={(e) => (e.preventDefault(), preguntar(k))}
-      title="Claude te hace preguntas para llenar este campo contigo"
+      title="El agente te hace preguntas para llenar este campo contigo"
     >
       No sé, pregúntame
     </button>
@@ -88,26 +106,6 @@ export function CanalForm({
           Un canal es a quién le hablas. Es lo primero porque decide todo lo demás: qué se busca, qué evidencia cuenta y
           qué idea sirve. Si aún no tienes el canal, no importa: la investigación funciona igual.
         </p>
-      )}
-      {!canal && (
-        <div className="segmento formato" role="tablist">
-          <button
-            role="tab"
-            aria-selected={!vertical}
-            className={vertical ? '' : 'on'}
-            onClick={() => setC({ ...c, formato: undefined, instagram: undefined })}
-          >
-            YouTube · videos largos
-          </button>
-          <button
-            role="tab"
-            aria-selected={vertical}
-            className={vertical ? 'on' : ''}
-            onClick={() => setC({ ...c, formato: 'vertical' })}
-          >
-            TikTok e Instagram · verticales
-          </button>
-        </div>
       )}
       {!canal && vertical && copiables.length > 0 && (
         <div className="campo">
@@ -145,7 +143,7 @@ export function CanalForm({
       </div>
       <label className="campo">
         <span>Nombre</span>
-        <input value={c.nombre ?? ''} onChange={campo('nombre')} placeholder="luchodev · IA" autoFocus />
+        <input value={c.nombre ?? ''} onChange={campo('nombre')} placeholder="luchodev · IA" autoFocus={!primero} />
       </label>
       <label className="campo">
         <span>{vertical ? 'Tu TikTok' : 'Tu canal en YouTube'}</span>
@@ -183,17 +181,36 @@ export function CanalForm({
           diez mil del correcto.
         </small>
       </label>
-      <label className="campo">
+      <div className="campo">
         <span className="campo-titulo">¿Para qué es el canal? {noSe('meta')}</span>
+        <div className="copiar">
+          {[GANAR, VENDER].map((m) => {
+            const puesta = esMeta(c.meta, m)
+            return (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={puesta}
+                className={`ficha boton ${puesta ? 'on' : ''}`}
+                onClick={() => !puesta && setC({ ...c, meta: m })}
+              >
+                {m}
+              </button>
+            )
+          })}
+        </div>
         <input
+          aria-label="¿Para qué es el canal?"
           value={c.meta ?? ''}
           onChange={campo('meta')}
-          placeholder="Vender Hermit, mi app para hacer videos con IA"
+          placeholder="O con tus palabras: vender mi curso de dibujo"
         />
         <small className="muted">
-          Si vendes algo, cada idea trae la llamada a la acción que regala en vez de pedir.
+          {vertical && esMeta(c.meta, GANAR)
+            ? 'Las ideas serán de más de un minuto si la evidencia da para eso, con algo tuyo y sin vender nada. Cobrar depende de cada red y de tu país: nada aquí lo asegura.'
+            : 'Si vendes algo, di qué: cada idea trae la llamada a la acción que regala en vez de pedir.'}
         </small>
-      </label>
+      </div>
       <div className="campo">
         <span className="campo-titulo">
           Lo que tu público busca{vertical && ' en TikTok'} {noSe('semillas')}
@@ -383,7 +400,7 @@ export function Perfil({
           <button
             className="ghost small"
             onClick={() => onPreguntar()}
-            title="Claude te hace preguntas para afinar el canal"
+            title="El agente te hace preguntas para afinar el canal"
           >
             Preguntarme
           </button>
@@ -487,8 +504,8 @@ const POCAS = 300
 const pct = (n?: number) => (n === undefined ? '—' : `${n.toLocaleString(IDIOMA, { maximumFractionDigits: 1 })} %`)
 
 /**
- * Tus videos: cómo le fue a cada video largo del canal que conectaste en YouTube, y lo que Claude concluyó de eso
- * (`diagnostico.md`). Claude lo lee antes de proponer ideas, para que la siguiente tanda corrija lo que no funcionó.
+ * Tus videos: cómo le fue a cada video largo del canal que conectaste en YouTube, y lo que el agente concluyó de eso
+ * (`diagnostico.md`). El agente lo lee antes de proponer ideas, para que la siguiente tanda corrija lo que no funcionó.
  */
 export function TusVideos({
   d,
@@ -517,7 +534,7 @@ export function TusVideos({
       .finally(() => setLeyendo(false))
   )
   function diagnosticar() {
-    if (!elegir) return setError('No hay ningún modelo de Claude disponible.')
+    if (!elegir) return setError('No hay ningún modelo disponible: conecta un agente en Opciones.')
     setError('')
     setLeyendo(true)
     api<SessionMeta>(`/api/ideas/${d.canal.id}/diagnosticar`, elegir)
@@ -558,7 +575,7 @@ export function TusVideos({
             onClick={r ? diagnosticar : actualizar}
             title={
               r
-                ? `Claude suma lo que dice Studio y te dice qué cambiar en la siguiente tanda${elegir ? `, con ${elegir.model}` : ''}`
+                ? `El agente suma lo que dice Studio y te dice qué cambiar en la siguiente tanda${elegir ? `, con ${elegir.model}` : ''}`
                 : undefined
             }
           >
@@ -570,15 +587,15 @@ export function TusVideos({
       {!r && (
         <p className="muted small">
           Hermit lee de YouTube, con el canal que conectaste para subir, cómo le fue a cada video largo: cuántos lo
-          vieron, qué parte vieron, cuántos seguían a los 30 segundos y de dónde llegaron. Luego Claude suma lo que solo
-          dice Studio (cuántos vieron la miniatura y cuántos hicieron clic) y te dice qué cambiar.
+          vieron, qué parte vieron, cuántos seguían a los 30 segundos y de dónde llegaron. Luego el agente suma lo que
+          solo dice Studio (cuántos vieron la miniatura y cuántos hicieron clic) y te dice qué cambiar.
         </p>
       )}
       {diagnosticando && (
         <div className="trabajo trabajando">
           <div className="trabajo-estado">
             <span className="spinner" />
-            <strong>Claude está revisando tus videos</strong>
+            <strong>El agente está revisando tus videos</strong>
             <span className="muted small">Lee Studio en su navegador y escribe el diagnóstico aquí abajo.</span>
           </div>
         </div>
@@ -673,7 +690,7 @@ export function TusVideos({
           <p className="muted small">
             {r.studio
               ? `Mostrado y clics: de Studio, leídos el ${fechaCorta(r.studio)} al diagnosticar.`
-              : 'Mostrado y clics salen de Studio: los lee Claude al diagnosticar.'}{' '}
+              : 'Mostrado y clics salen de Studio: los lee el agente al diagnosticar.'}{' '}
             Lo demás es de YouTube Analytics, que tarda 2 o 3 días en dar un video nuevo.
           </p>
         </>
@@ -707,7 +724,7 @@ export function TusVideos({
         r &&
         !diagnosticando && (
           <p className="muted small">
-            Pulsa «Diagnosticar»: Claude suma lo que dice Studio y te dice qué cambiar en la siguiente tanda.
+            Pulsa «Diagnosticar»: el agente suma lo que dice Studio y te dice qué cambiar en la siguiente tanda.
           </p>
         )
       )}

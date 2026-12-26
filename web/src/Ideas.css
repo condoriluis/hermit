@@ -6,7 +6,10 @@
 .ideas-dentro > *:not(.galeria-head):not(.ideas-canales) { width: 100%; max-width: 1040px; margin-inline: auto; }
 .ideas-head p { margin: 0; max-width: 720px; }
 
-.ideas-canales { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Los dos tipos de canal, uno al lado del otro; si no caben, uno debajo del otro. */
+.ideas-canales { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+.ideas-formato { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ideas-formato-nombre { display: inline-flex; align-items: center; gap: 5px; margin-right: 4px; font-size: var(--texto-13); font-weight: 600; }
 .ideas-canal { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: var(--texto-13); font-weight: 600; transition: color 0.15s, border-color 0.15s, background 0.15s; }
 .ideas-canal:hover { color: var(--text); border-color: var(--line-fuerte); }
 .ideas-canal.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
@@ -18,8 +21,6 @@
 
 /* El formulario del canal */
 .canal-form { gap: 12px; }
-.segmento.formato { align-self: flex-start; font-size: var(--texto-13); }
-.segmento.formato button { padding: 4px 14px; }
 .copiar { display: flex; flex-wrap: wrap; gap: 6px; }
 .campo { display: flex; flex-direction: column; gap: 4px; }
 .campo > span { font-size: var(--texto-13); font-weight: 600; }

@@ -177,6 +177,13 @@ function usePrevias(cards: Card[], sessions: SessionMeta[]) {
   return previas
 }
 
+/** Lo que dura el video de una idea (`Duración:` en el mensaje que deja «Hacer con…»), y de qué idea es. */
+const DURACION_IDEA = /^Duración: (\d+(?: a \d+)? (?:s|min))$\n*/m
+function duracionDeIdea(texto = '') {
+  const idea = /^Idea: (\S+)$/m.exec(texto)?.[1]
+  return { idea, escrita: idea && DURACION_IDEA.exec(texto)?.[1] }
+}
+
 /** El único inicio: la card elegida arriba, el compositor y debajo las cards para cambiar de skill. */
 export function NewSession(props: {
   card: Card
@@ -308,7 +315,10 @@ export function NewSession(props: {
   // Cuánto dura el video. Sin elegir, la que pida el mensaje; la skill reparte los clips de 8 s para llegar
   // (`skills/video-base/DURACION.md`), y el montaje recorta a lo exacto.
   const [duraciones, setDuraciones] = useStored<Record<string, string>>('duracion', {})
-  const duracion = duraciones[card.id] ?? ''
+  // Una idea trae la suya: vale para su borrador, sin cambiar lo que recuerda la card. Si eliges otra ahí, manda esa.
+  const [deIdeas, setDeIdeas] = useStored<Record<string, string>>('duracion-idea', {})
+  const { idea, escrita: duracionIdea } = duracionDeIdea(props.draft?.text)
+  const duracion = (duracionIdea && (deIdeas[`${card.id} ${idea}`] ?? duracionIdea)) ?? duraciones[card.id] ?? ''
   // La ficha del estilo (qué hace y sus avisos) se pliega a su nombre; el compositor, con sus opciones, nunca. En ventanas
   // bajas arranca plegada; al elegir un estilo del estante se abre sola. Se recuerda.
   const [detalle, setDetalle] = useStored<boolean>('estilo-detalle', !matchMedia(BAJA).matches)
@@ -377,7 +387,10 @@ export function NewSession(props: {
   const alElegir = {
     formato: (n: Record<string, string>) =>
       escritoAqui ? setAceptado(escritoAqui) : setFormatos({ ...formatos, ...n }),
-    duracion: (n: Record<string, string>) => setDuraciones({ ...duraciones, ...n }),
+    duracion: (n: Record<string, string>) => {
+      setDuraciones({ ...duraciones, ...n })
+      if (duracionIdea) setDeIdeas({ ...deIdeas, [`${card.id} ${idea}`]: n[card.id] })
+    },
     voz: (n: Record<string, string>) => setVoces({ ...voces, ...n }),
     musica: (n: Record<string, string>) => setMusicas({ ...musicas, ...n }),
     imagenes: (n: Record<string, string>) => setImagenes({ ...imagenes, ...n }),
@@ -556,6 +569,8 @@ export function NewSession(props: {
       vacio={!!laSerie}
       onSend={async (text, choice, images) => {
         const { idioma, encargo } = await loPedido()
+        // La línea de la elegida la escribe el servidor: la de la idea no va además, que podría decir otra.
+        if (encargo.duracion && duracionDeIdea(text).escrita) text = text.replace(DURACION_IDEA, '')
         const enlaces = enlacesDe(text)
         const porEnlace = lote && enlaces.length > 1
         // El hilo nace con la card de su elenco: sigue en su carpeta, con sus personajes de siempre.
