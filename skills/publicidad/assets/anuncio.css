@@ -1,0 +1,123 @@
+/* anuncio.css — las piezas de un anuncio con `planos`. Los colores y las dos letras los pone el director (`--an-*`), y salen de la
+   marca. Lo de cada dirección va al final, por su clase en el cuadro (`.an-tienda`…: la lleva cada capa). */
+.pub-frame { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--an-fondo); }
+.pub-layer { position: absolute; inset: 0; overflow: hidden; }
+:root {
+  --an-m: 125; --an-p: 20.4; --an-l: -30; --an-c: 100;
+  --an-raya: linear-gradient(104deg, #000 calc(var(--an-m) * 1% - 24%), transparent calc(var(--an-m) * 1%));
+  --an-persiana: repeating-linear-gradient(90deg, #000 0, #000 calc(var(--an-p) * 1%), transparent calc(var(--an-p) * 1%), transparent 20%);
+}
+.an-cam, .an-todo { position: absolute; inset: 0; }
+.an-cam > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.an-raya { position: absolute; inset: 0; mix-blend-mode: screen;
+  background: linear-gradient(104deg, transparent calc(var(--an-m) * 1% - 30%), var(--an-luz) calc(var(--an-m) * 1% - 12%), transparent calc(var(--an-m) * 1% + 2%)); }
+
+/* ---- el producto ---- */
+.an-cam > img.an-pro, .an-cam > img.an-luz, .an-cam > img.an-sombra, .an-cam > img.an-reflejo { inset: auto; object-fit: fill; }
+.an-cam > img.an-llena { object-fit: cover; filter: var(--an-revelado); }
+.an-pisa { position: absolute; border-radius: 50%; background: radial-gradient(closest-side, rgb(0 0 0 / 62%), rgb(0 0 0 / 30%) 55%, transparent); filter: blur(7px); }
+.an-sombra { filter: brightness(0) blur(10px); opacity: .34; transform: skewX(-52deg) scaleY(.40); }
+.an-reflejo { transform: scaleY(-1); opacity: .20; filter: blur(3px); -webkit-mask-image: linear-gradient(to top, #000 0, transparent 26%); mask-image: linear-gradient(to top, #000 0, transparent 26%); }
+.an-luz { filter: brightness(1.75) contrast(1.06) saturate(1.05); opacity: .85;
+  -webkit-mask-image: linear-gradient(104deg, transparent calc(var(--an-l) * 1% - 13%), #000 calc(var(--an-l) * 1%), transparent calc(var(--an-l) * 1% + 13%));
+  mask-image: linear-gradient(104deg, transparent calc(var(--an-l) * 1% - 13%), #000 calc(var(--an-l) * 1%), transparent calc(var(--an-l) * 1% + 13%)); }
+.an-luz.an-de-noche { filter: brightness(2.1) contrast(1.05); opacity: .95; }
+.an-lamina { position: absolute; overflow: hidden; border: 16px solid #fbfaf7; border-radius: 6px; background: #fbfaf7;
+  box-shadow: 9px 3px 0 -1px #cfcac1, 26px 34px 46px rgb(0 0 0 / 40%); }
+.an-lamina > img { width: 100%; height: 100%; object-fit: cover; filter: var(--an-revelado); }
+.an-barrido { position: absolute; inset: 0; background: linear-gradient(104deg, transparent calc(var(--an-l) * 1% - 14%), rgb(255 255 255 / 50%) calc(var(--an-l) * 1%), transparent calc(var(--an-l) * 1% + 14%)); }
+
+/* ---- las letras ---- */
+.an-letra { position: absolute; font-weight: 400; }
+.an-w { display: inline-block; transform-origin: 50% 100%; }
+.an-fuerte { color: var(--an-acento); }
+.an-apoyo { opacity: .86; }
+.an-ico { display: block; }
+
+/* ---- una lista ---- */
+.an-ficha { position: absolute; display: flex; align-items: center; gap: 28px; box-sizing: border-box; font-family: var(--an-texto); color: var(--an-letra); line-height: 1.16; }
+.an-signo { flex: none; color: var(--an-acento); }
+
+/* ---- el precio ---- */
+.an-precio { position: absolute; box-sizing: border-box; padding: 34px 44px; display: flex; flex-direction: column; gap: 10px; font-family: var(--an-texto); color: var(--an-letra); line-height: 1.12; }
+.an-antes { position: relative; align-self: flex-start; font-size: 50px; opacity: .8; }
+.an-antes > i { position: absolute; left: -6px; right: -6px; top: 50%; height: 6px; border-radius: 3px; background: var(--an-acento); transform-origin: 0 50%; }
+.an-cuanto { line-height: 1; white-space: nowrap; }
+.an-rebaja { position: absolute; display: grid; place-items: center; font-family: var(--an-texto); color: var(--an-tinta); filter: drop-shadow(0 12px 14px rgb(0 0 0 / 28%)); }
+.an-rebaja > svg { position: absolute; inset: 0; fill: var(--an-marca); }
+.an-rebaja > span { position: relative; }
+.an-barra { position: absolute; height: 22px; border-radius: 11px; background: color-mix(in srgb, var(--an-letra) 18%, transparent); overflow: hidden; }
+.an-barra > i { display: block; height: 100%; background: var(--an-acento); transform-origin: 0 50%; }
+
+/* ---- antes y después ---- */
+.an-filo { position: absolute; top: 0; bottom: 0; left: 0; width: 10px; background: #fff; box-shadow: 0 0 60px 18px rgb(255 255 255 / 65%); }
+.an-rotulo { position: absolute; padding: 14px 32px; border-radius: 14px; font: 56px/1.1 var(--an-texto); background: var(--an-marca); color: var(--an-tinta); }
+
+/* ---- el testimonio ---- */
+.an-papel { position: absolute; background: var(--an-fondo); border-radius: 34px 34px 0 0; box-shadow: 0 -20px 60px rgb(0 0 0 / 30%); }
+.an-comilla { position: absolute; font: 260px/1 var(--an-titulo); color: var(--an-acento); }
+.an-quien { position: absolute; padding: 18px 34px 18px 38px; border-radius: 16px; overflow: hidden; background: var(--an-fondo); display: flex; flex-direction: column; font-family: var(--an-texto); color: var(--an-letra); line-height: 1.25; }
+.an-quien > i { position: absolute; left: 0; top: 0; bottom: 0; width: 10px; background: var(--an-acento); }
+.an-quien > small { opacity: .84; }
+
+/* ---- un aparato ---- */
+.an-escena3d { position: absolute; inset: 0; perspective: 2300px; }
+.an-tel { position: absolute; }
+.an-tel:has(> .an-cuerpo) { transform-style: preserve-3d; }
+.an-cuerpo { position: absolute; transform-style: preserve-3d; }
+.an-canto, .an-frente, .an-pantalla { outline: 1px solid transparent; }
+.an-canto, .an-frente { position: absolute; inset: 0; background: #8f949c; }
+.an-canto-luz { background: linear-gradient(120deg, #eceff2, #8b9099 45%, #d8dce1); }
+.an-frente { background: #0c0d10; box-shadow: inset 0 0 0 3px #3a3d44; }
+.an-pantalla { position: absolute; inset: 0; overflow: hidden; background: #fff; }
+.an-pantalla > img { position: absolute; left: 0; top: 0; display: block; object-position: 50% 0; }
+.an-vidrio { position: absolute; inset: 0; background: linear-gradient(118deg, rgb(255 255 255 / 20%) 0, rgb(255 255 255 / 5%) 26%, transparent 26.3%); }
+.an-cae { position: absolute; left: 3%; right: -10%; top: 6%; bottom: -5%; border-radius: 90px; background: rgb(12 16 24 / 48%); filter: blur(46px); transform: translateZ(-90px); }
+.an-ventana { position: absolute; left: 0; right: 0; top: 0; height: 56px; display: flex; align-items: center; gap: 12px; padding-left: 24px; border-radius: 22px 22px 0 0; background: #e9ebee; transform: translateZ(.5px); }
+.an-ventana > b { width: 16px; height: 16px; border-radius: 50%; background: #b9bec6; }
+.an-ventana > span { margin-left: 26px; padding: 5px 26px; border-radius: 15px; background: #fff; color: #4b505a; font: 24px/1.2 var(--an-texto); }
+.an-dedo { position: absolute; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%; background: rgb(255 255 255 / 80%); border: 6px solid var(--an-marca); box-sizing: border-box; box-shadow: 0 14px 26px rgb(0 0 0 / 34%); }
+.an-onda { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 10px solid var(--an-marca); box-sizing: border-box; opacity: 0; }
+
+/* ---- la firma ---- */
+.an-logo { position: absolute; border-radius: 26px; }
+.an-logo > img { display: block; object-fit: contain; }
+.an-cta { position: absolute; }
+.an-cta > span { position: relative; display: inline-block; overflow: hidden; padding: 24px 56px; border-radius: 18px; line-height: 1.1; font-family: var(--an-texto); background: var(--an-marca); color: var(--an-tinta); box-shadow: 0 16px 34px rgb(0 0 0 / 26%); }
+.an-cta > span > i { position: absolute; top: 0; bottom: 0; left: 0; width: 26%; background: linear-gradient(100deg, transparent, rgb(255 255 255 / 26%), transparent); transform: translateX(-180%); }
+
+/* ---- los subtítulos: siempre sobre su placa ---- */
+.an-sub { position: absolute; white-space: nowrap; font-family: var(--an-texto); line-height: 1.2; }
+.an-sub > span { display: inline-block; padding: 12px 26px; border-radius: 14px; background: var(--an-placa); color: var(--an-sobre-placa); }
+.an-sub .w { opacity: .62; }
+.an-sub .w.on { opacity: 1; }
+
+/* ==== lo de cada dirección ==== */
+.an-es-premium .an-ficha { border-top: 2px solid color-mix(in srgb, var(--an-acento) 55%, transparent); padding-top: 18px; align-items: flex-start; }
+.an-es-premium .an-precio { border-top: 2px solid var(--an-acento); border-bottom: 2px solid var(--an-acento); padding: 30px 4px; }
+.an-es-premium .an-cta > span { border-radius: 60px; }
+.an-es-premium .an-sub > span { border-radius: 40px; }
+
+.an-es-tienda .an-fuerte { background: var(--an-claro); color: #17171b; padding: 0 .12em; border-radius: .09em; }
+.an-es-tienda .an-ficha { background: #fff; color: #17171b; border-radius: 22px; padding: 16px 28px; box-shadow: 0 16px 0 -6px rgb(0 0 0 / 14%), 0 20px 34px rgb(0 0 0 / 20%); }
+.an-es-tienda .an-signo { color: var(--an-marca); }
+.an-es-tienda .an-precio { background: linear-gradient(160deg, #fff, #f3f0ea); color: #17171b; border-radius: 30px; padding-top: 74px; box-shadow: 0 30px 50px rgb(0 0 0 / 30%), inset 0 -10px 0 rgb(0 0 0 / 7%); }
+.an-es-tienda .an-precio > u { position: absolute; left: 50%; top: 24px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: var(--an-marca); box-shadow: inset 0 5px 7px rgb(0 0 0 / 45%); }
+.an-es-tienda .an-precio > u::before { content: ""; position: absolute; left: 14px; bottom: 16px; width: 6px; height: 900px; background: linear-gradient(90deg, #fff, #d5d0c6); }
+.an-es-tienda .an-cuanto { color: var(--an-precio); }
+.an-es-tienda .an-antes > i { background: var(--an-precio); }
+.an-es-tienda .an-rebaja > svg { fill: #17171b; }
+.an-es-tienda .an-rebaja { color: #fff; }
+.an-es-tienda .an-cta > span { background: #17171b; color: #fff; box-shadow: 0 12px 0 rgb(0 0 0 / 22%); }
+
+.an-es-app .an-ficha { background: #fff; border-radius: 30px; padding: 18px 30px; box-shadow: 0 22px 46px rgb(20 30 50 / 18%); }
+.an-es-app .an-precio { background: #fff; border-radius: 40px; box-shadow: 0 30px 60px rgb(20 30 50 / 20%); }
+.an-es-app .an-cta > span { border-radius: 34px; }
+
+.an-es-testimonio .an-ficha { border-bottom: 3px solid color-mix(in srgb, var(--an-letra) 22%, transparent); }
+.an-es-testimonio .an-precio { background: var(--an-fondo); border-radius: 10px; box-shadow: 0 20px 40px rgb(60 30 10 / 28%); }
+
+.an-es-lanzamiento .an-ficha { background: var(--an-marca); color: var(--an-tinta); padding: 14px 28px; }
+.an-es-lanzamiento .an-signo { color: var(--an-tinta); }
+.an-es-lanzamiento .an-precio { background: var(--an-fondo); }
+.an-es-lanzamiento .an-cta > span, .an-es-lanzamiento .an-sub > span, .an-es-lanzamiento .an-rotulo { border-radius: 0; }
