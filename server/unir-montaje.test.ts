@@ -311,9 +311,12 @@ test('la capa de subtítulos, más larga que el video, no alarga el video con su
  * Lo que daba `unir.py` antes de la Spec 15.H (en f2412bd) para los proyectos de los dos tests de abajo: un proyecto sin
  * `fuentes` se exporta igual, con el mismo grafo (la huella de cada tramo y del audio en la caché) y la misma clave de
  * reutilización. Si un cambio a propósito los mueve, se vuelven a sacar del código de antes, nunca del nuevo.
+ *
+ * Las huellas del audio (`audio0`), aquí y en los demás grafos de este archivo, son las de #675, que cambió ese grafo a
+ * propósito: en cada uno de estos proyectos se comprobó que el sonido es, byte a byte, el del grafo de antes.
  */
 const GRAFOS_DE_ANTES = [
-  'audio0:5b88f123f2a09dbc',
+  'audio0:29728f729ffbfaa9',
   'tramo0:8831aa37317de4de',
   'tramo1:318784c2189ee487',
   'tramo2:3b860e2b7390c5b8',
@@ -543,7 +546,7 @@ test('un proyecto vacío con un audio: video negro del largo del audio, en el fo
  * música que acaba antes que él): el mismo grafo de cada tramo y del audio. Si un cambio a propósito los mueve, se
  * vuelven a sacar del código de antes, nunca del nuevo.
  */
-const GRAFOS_CON_MUSICA = ['audio0:96e417056f05c5ad', 'tramo0:f951afbc4fd9ffe2']
+const GRAFOS_CON_MUSICA = ['audio0:5d25acdce4b7dd02', 'tramo0:f951afbc4fd9ffe2']
 
 /** La sonoridad integrada (LUFS) y el pico verdadero (dBTP) de un archivo, como la mide `ebur128`. */
 function sonoridad(archivo: string): { lufs: number; pico: number } {
@@ -1751,7 +1754,7 @@ const EDITADOS_DE_ANTES = {
   // Medido con el `unir.py` de `spec/15-editable` tras la Spec 22, sin la 15.E, igual que la clave: la Spec 22 cambió la línea del estilo
   // `Overlay` de los textos (sin sombra ni márgenes); las líneas de los subtítulos son las de antes.
   ass: '5cb5cb1825d692b9b1843ece4516afeffd82feb38e0a09767db44fa289e6640e',
-  grafos: ['audio0:38b7de53a97e3818', 'tramo0:e763f42b58905966', 'tramo1:94bacf3c1d69d467'],
+  grafos: ['audio0:a6f2a7bf1041d0a3', 'tramo0:e763f42b58905966', 'tramo1:94bacf3c1d69d467'],
   // La clave lleva las huellas de `assets/fonts`, donde la Spec 22 añadió `ajustes.json`: cambia con ella, no con la 15.E.
   clave: 'b6cc97a68c44f9bc8fb561545e9ac5b31c1def92920c980d811408b24e96d527'
 }
@@ -2259,7 +2262,7 @@ const DOCE: Record<string, object> = {
   'esc-12': { transicion: 'radial', transicionDur: 0.7 }
 }
 const GRAFOS_DOCE = [
-  'audio0:7df958e0be91908f',
+  'audio0:14898f648852fa7c',
   'tramo0:57b14a123a6ebc5d',
   'tramo1:cd9b63cd68ade8b0',
   'tramo2:f00d8ce4801dab73',
@@ -2274,7 +2277,7 @@ const GRAFOS_DOCE = [
   'tramo11:7111419f8ba7964d'
 ]
 const GRAFOS_SIN_TRANSICION = [
-  'audio0:af9b200708a6ce7e',
+  'audio0:0e9096c6bb3e7388',
   'tramo0:a55e55c5049b9f05',
   'tramo1:7aeffd78bb72a499',
   'tramo2:0b52c93cf8da4881'
@@ -2285,7 +2288,7 @@ const VIEJAS: Record<string, object> = {
   'esc-03': { transicion: 'fade' }
 }
 const GRAFOS_VIEJAS = [
-  'audio0:4c7e6edb07c82e44',
+  'audio0:1686b6fa20b77462',
   'tramo0:1285fd85577191e7',
   'tramo1:f1a0106827b98622',
   'tramo2:fc80bd892923ea02',
@@ -2720,7 +2723,7 @@ const KF_SUELTOS: KeyframeTransform[] = [
 ]
 const SUELTOS = { keyframes: KF_SUELTOS, color: { filtro: 'calido' } }
 const IMAGEN_SUELTOS = 'fa909a060904c69cdf116d8b54df517002ec14d451e1a06bb35e9e8ca7c760e6'
-const GRAFOS_SUELTOS = ['audio0:ce82a80860ffd73d', 'tramo0:30856c62fcd82619', 'tramo1:7b71dc9fe1a007d0']
+const GRAFOS_SUELTOS = ['audio0:58a77c01779d3e5c', 'tramo0:30856c62fcd82619', 'tramo1:7b71dc9fe1a007d0']
 const CLAVE_SUELTOS = '2b77bbad1f43af94b6387a317a821d05c5d1317208879d9e57bcfcd42fbd09ee'
 
 /** La clave de reutilización de un proyecto con dos archivos fijos y estos `clips` en su `recortes.json`. */

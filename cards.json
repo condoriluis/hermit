@@ -754,11 +754,11 @@
   },
   {
     "id": "video-reddit",
-    "title": "Historia de Reddit",
-    "description": "Una historia viral de Reddit o tuya, narrada con voz IA sobre fondo inmersivo (gameplay o paisaje), subtítulos dinámicos palabra por palabra y la tarjeta del post original al inicio.",
+    "title": "Historia narrada",
+    "description": "Una historia tuya, inventada o de un hilo real, contada con voz IA. Cada parte tiene su propia escena: lugares, personas sin rostro, chats, objetos, cifras y el giro, con subtítulos palabra por palabra.",
     "en": {
-      "title": "Reddit story",
-      "description": "A viral story from Reddit or one of your own, narrated by an AI voice over an immersive background (gameplay or scenery), with dynamic word-by-word captions and the original post’s card at the start.",
+      "title": "Narrated story",
+      "description": "A story of your own, a made-up one or one from a real thread, told by an AI voice. Each part gets its own scene: places, faceless people, chats, objects, figures and the twist, with word-by-word captions.",
       "voz": {
         "propia": "Auto-generated voice"
       },
@@ -785,7 +785,7 @@
     },
     "skill": "video-reddit",
     "produce": "video",
-    "icon": "reddit",
+    "icon": "teatro",
     "voz": {
       "propia": "Voz generada automáticamente"
     },
@@ -795,8 +795,8 @@
     "etapas": [
       {
         "nombre": "Fuentes",
-        "listo": "{fuentes/tema/post.md,fuentes/tema/post.json}",
-        "muestra": "{fuentes/tema/post.md,fuentes/tema/post.json}",
+        "listo": "{fuentes/historia.md,fuentes/tema/post.md,fuentes/tema/post.json}",
+        "muestra": "{fuentes/historia.md,fuentes/tema/post.md,fuentes/tema/post.json}",
         "fase": "idea"
       },
       {
@@ -910,6 +910,88 @@
       }
     ],
     "muestra": "estilos/video-crimen.webp"
+  },
+  {
+    "id": "historia-real",
+    "title": "Historia real",
+    "description": "El ascenso y la caída de una empresa, una persona o un invento, contados como un documental: mapas, años, documentos, fotos de archivo y cifras, cada dato con su fuente. Largo para YouTube, con capítulos, o corto para redes.",
+    "en": {
+      "title": "True story",
+      "description": "The rise and fall of a company, a person, or an invention, told as a documentary: maps, years, documents, archive photos, and figures, every fact with its source. Long for YouTube, with chapters, or short for social media.",
+      "voz": {
+        "propia": "Auto-generated voice"
+      },
+      "etapas": {
+        "Investigación": {
+          "nombre": "Research"
+        },
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Momentos": {
+          "nombre": "Moments"
+        },
+        "Voz": {
+          "nombre": "Voice"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
+    "skill": "historia-real",
+    "produce": "video",
+    "soloCreador": true,
+    "icon": "reloj",
+    "voz": {
+      "propia": "Voz generada automáticamente"
+    },
+    "lote": {
+      "prefijo": "historia-"
+    },
+    "etapas": [
+      {
+        "nombre": "Investigación",
+        "listo": "fuentes/investigacion.md",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Momentos",
+        "listo": "momentos.json",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Voz",
+        "listo": "fuentes/voz/*.wav",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/historia-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "portada.png",
+        "fase": "entrega"
+      }
+    ]
   },
   {
     "id": "video-clips",
@@ -1107,6 +1189,89 @@
     "muestra": "estilos/video-propio.webp"
   },
   {
+    "id": "datos-animados",
+    "title": "Datos animados",
+    "description": "Una cifra que sorprende, contada con gráficas que se mueven: barras que se adelantan con los años, tamaños a escala, líneas, mapas y duelos. Cada número, con su fuente.",
+    "en": {
+      "title": "Animated data",
+      "description": "A surprising number told with moving charts: bars that overtake each other over the years, sizes to scale, lines, maps, and head-to-heads. Every number comes with its source.",
+      "voz": {
+        "propia": "Auto-generated voice"
+      },
+      "etapas": {
+        "Datos": {
+          "nombre": "Data"
+        },
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Escenas": {
+          "nombre": "Scenes"
+        },
+        "Voz": {
+          "nombre": "Voice"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
+    "skill": "datos-animados",
+    "produce": "video",
+    "icon": "barras",
+    "soloCreador": true,
+    "voz": {
+      "propia": "Voz generada automáticamente"
+    },
+    "lote": {
+      "prefijo": "datos-"
+    },
+    "etapas": [
+      {
+        "nombre": "Datos",
+        "listo": "datos.json",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Escenas",
+        "listo": "momentos.json",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Voz",
+        "listo": "fuentes/voz/*.wav",
+        "muestra": "fuentes/voz/*.wav",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/datos-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "portada.png",
+        "fase": "entrega"
+      }
+    ]
+  },
+  {
     "id": "video-manual",
     "title": "Video manual",
     "description": "Arma tú el video, sin agente: suelta tus videos, fotos y música en la línea de tiempo, recorta, añade textos y exporta. Si quieres, el agente edita el mismo proyecto cuando se lo pidas.",
@@ -1128,6 +1293,86 @@
         "fase": "video"
       }
     ]
+  },
+  {
+    "id": "novela-clips",
+    "title": "Novela",
+    "description": "Una telenovela en 3D con el elenco que elijas: frutas, herramientas de programación o tus propios personajes, los mismos en cada escena y con sus propias voces, y un final que pide la siguiente parte. Se hace en Google Flow con tus cuentas de Google.",
+    "en": {
+      "title": "Soap opera",
+      "description": "A 3D soap opera with the cast you choose: fruits, programming tools, or your own characters, the same in every scene and with their own voices, and an ending that begs for the next part. Made in Google Flow with your Google accounts.",
+      "elencos": {
+        "frutas": "Fruits",
+        "herramientas": "Programming tools",
+        "propio": "My own characters"
+      },
+      "etapas": {
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Cuadros": {
+          "nombre": "Frames"
+        },
+        "Clips": {
+          "nombre": "Clips"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
+    "skill": "novela-clips",
+    "produce": "video",
+    "icon": "fruta",
+    "voz": false,
+    "clips": true,
+    "elencos": [
+      {
+        "id": "frutas",
+        "nombre": "Frutas",
+        "card": "frutinovela"
+      },
+      {
+        "id": "herramientas",
+        "nombre": "Herramientas de programación",
+        "card": "devnovela"
+      },
+      {
+        "id": "propio",
+        "nombre": "Mis personajes"
+      }
+    ],
+    "etapas": [
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Cuadros",
+        "listo": "cuadros/esc-*.jpg",
+        "fase": "video"
+      },
+      {
+        "nombre": "Clips",
+        "listo": "clips/esc-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/novela-clips-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "{portada.png,portada/*.png}",
+        "fase": "entrega"
+      }
+    ],
+    "muestra": "estilos/frutinovela.webp"
   },
   {
     "id": "frutinovela",

@@ -30,7 +30,8 @@ sys.path.append(str(SKILL.parent / "video-base" / "scripts"))  # al final: hacer
 from comp import Comp, esc, fr  # noqa: E402
 from tramos import desde_de, es_clip, velocidad_de  # noqa: E402
 from subtitulos import linea  # noqa: E402
-from declaracion import caja  # noqa: E402
+from bancos import es_local  # noqa: E402
+from declaracion import caja, con_huecos, marca_de  # noqa: E402
 
 # El paneo de cada foto: alterna sentido (como el k_global % 2 de hacer.py) y origen, para que dos fotos seguidas no
 # se muevan igual. El zoom es el mismo lento de siempre (~6 % en el tramo).
@@ -63,23 +64,24 @@ def material_public(proyecto: Path, archivo, k: int, j: int) -> str:
     return f"material/{destino.name}"
 
 
-def foto(c: Comp, t0: float, t1: float, src: str, k_global: int, z: int = 1):
+def foto(c: Comp, t0: float, t1: float, src: str, k_global: int, z: int = 1, hueco: str | None = None):
     """Una foto a todo cuadro con paneo lento: el `<img>` crece de más (un 8 % de margen) y GSAP lo empuja o lo
     recoge durante su tramo, a 30 fps y sin cortes — lo que `zoompan` hacía escalonado."""
     iid = c.uid("img")
     s0, s1 = DIRECCION[k_global % 2]
     origen = ORIGENES[k_global % len(ORIGENES)]
-    inner = (f'<div class="top-fill"><img id="{iid}" src="{esc(src)}" '
+    inner = (f'<div class="top-fill"><img id="{iid}"{marca_de(hueco)} src="{esc(src)}" '
              f'style="left:-8%;top:-8%;width:116%;height:116%;transform-origin:{origen}"></div>')
-    cid = c.clip(t0, t1, inner, z, pieza="material")
+    cid = c.clip(t0, t1, inner, z, pieza="material", hueco=hueco)
     c.at(f'tl.fromTo("#{iid}",{{scale:{s0}}},{{scale:{s1},duration:{fr(t1) - fr(t0):.4f},ease:"none",immediateRender:false}},'
          f'{fr(t0):.4f});')
     return cid
 
 
-def clip(c: Comp, t0: float, t1: float, src: str, desde: float, velocidad: float, z: int = 1):
+def clip(c: Comp, t0: float, t1: float, src: str, desde: float, velocidad: float, z: int = 1,
+         hueco: str | None = None):
     """Un clip de video con su segundo de entrada y su velocidad (la cámara lenta de `velocidad`)."""
-    return c.video(t0, t1, src, desde, z, velocidad=velocidad, pieza="material")
+    return c.video(t0, t1, src, desde, z, velocidad=velocidad, pieza="material", hueco=hueco)
 
 
 def golpe_visual(c: Comp, iid: str, t0: float, fuerte: bool = False):
@@ -236,13 +238,14 @@ def _armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: i
     c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, editables=True, cid="top")
     # En horizontal la letra no se encoge (FORMATO.md): el mismo tamaño en píxeles que en vertical.
     escala = min(ancho / 1080, alto / 1920) if ancho < alto else 1.0
+    # Cada foto y cada clip lleva el hueco donde el usuario puede poner el suyo (`public/edicion.json` → `material`).
+    material, c.huecos = con_huecos(proyecto, escenas_t, lambda e: e.get("palabra") or e["t0"], es_local, archivos)
     k_global = 0
     for k, e in enumerate(escenas_t):
         t0, t1 = e["t0"], e["t1"]
         numero = e.get("numero")
         c.escena(f"Puesto {numero}" if numero else f"Escena {k + 1}", t0, t1)
         suyos = archivos[k] if k < len(archivos) else []
-        material = e.get("material") or []
         if not suyos:
             # La tarjeta sobre fondo negro: el texto centrado, como render_tarjeta. El fondo es solo fondo: los
             # textos van en la capa `tarjeta` (`textos`).
@@ -250,14 +253,14 @@ def _armar(escenas_t: list[dict], archivos: list[list], proyecto: Path, ancho: i
             textos(c, k, e, tarjeta=True, escala=escala, W=ancho, H=alto)
             continue
         slot = (t1 - t0) / len(suyos)
-        for j, (ruta, item) in enumerate(zip(suyos, material)):
+        for j, (ruta, item) in enumerate(zip(suyos, material[k])):
             a = fr(t0 + j * slot)
             b = fr(t1 if j == len(suyos) - 1 else t0 + (j + 1) * slot)
             src = material_public(proyecto, ruta, k, j)
             if es_clip(item):
-                cid = clip(c, a, b, src, desde_de(item), velocidad_de(item), z=1)
+                cid = clip(c, a, b, src, desde_de(item), velocidad_de(item), z=1, hueco=item.get("hueco"))
             else:
-                cid = foto(c, a, b, src, k_global, z=1)
+                cid = foto(c, a, b, src, k_global, z=1, hueco=item.get("hueco"))
             punch(c, cid, a)
             k_global += 1
         textos(c, k, e, tarjeta=False, escala=escala, W=ancho, H=alto)

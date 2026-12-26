@@ -134,13 +134,14 @@ ayudante los escribe en singular.
 | `puesto`                                                              | `texto`     | video-top (el número y el título de cada puesto)                                                                                                                                                                                                                                        |
 | `titular`                                                             | `texto`     | video-politica (el banner), video-el-diff (el gancho del vertical)                                                                                                                                                                                                                      |
 | `eslogan`, `cta`, `nombre`, `sitio`, `oferta`, `marca`                | `texto`     | publicidad (el cierre de marca, la oferta y la marca de agua), video-el-diff (`marca`, el sello del programa)                                                                                                                                                                           |
-| `tarjeta`                                                             | `tarjeta`   | video-crimen, video-top, publicidad (el titular y el `sub` de una escena sin material), historias narradas, reel-collage, video-propio (la apertura y el cierre)                                                                                                                        |
-| `subtitulo`, `subtitulos`                                             | `subtitulo` | video-crimen, video-top, publicidad, video-politica, video-documental; historias narradas (`subtitulos`, antes de 15.O)                                                                                                                                                                 |
-| `material`                                                            | `material`  | video-crimen, video-top, publicidad, video-politica, video-propio (`videos[]`), video-documental (fotos, clips, páginas, la cámara y su recorte), video-el-diff (los recortes)                                                                                                          |
+| `tarjeta`                                                             | `tarjeta`   | video-crimen, video-top, publicidad (el titular y el `sub` de una escena sin material), historias narradas, reel-collage, video-propio (la apertura y el cierre), historia-real (sus bloques de letras y el documento)                                                                  |
+| `subtitulo`, `subtitulos`                                             | `subtitulo` | video-crimen, video-top, publicidad, video-politica, video-documental; historias narradas (`subtitulos`, antes de 15.O), historia-real                                                                                                                                                  |
+| `material`                                                            | `material`  | video-crimen, video-top, publicidad, video-politica, video-propio (`videos[]`), video-documental (fotos, clips, páginas, la cámara y su recorte), video-el-diff (los recortes), historia-real (cada foto y cada clip)                                                                   |
 | `fondo`, `logo`                                                       | `material`  | historias narradas (`fondo`, el clip de fondo), publicidad (`fondo`, un color o un degradado: sin archivo, no es fila; `logo`), video-el-diff (`logo`)                                                                                                                                  |
-| `adorno`, `capa`                                                      | `adorno`    | el `Comp` (`capa`, la de una capa sin pieza), video-documental (destellos, mosaicos, rejilla, fondos y la cita tecleada), video-el-diff (la mano que señala)                                                                                                                            |
+| `adorno`, `capa`                                                      | `adorno`    | el `Comp` (`capa`, la de una capa sin pieza), video-documental (destellos, mosaicos, rejilla, fondos y la cita tecleada), video-el-diff (la mano que señala), historia-real (suelos, mapa, regla de los años y gráficas)                                                                |
 | `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`)                                                                                                                                                     |
 
+historia-real declara además un `texto` por nombre de lugar en sus mapas y por rótulo suelto de una foto.
 reel-collage declara un `texto` por letrero y una `tarjeta` por comentario, editables (S-REE-2), desde su lista
 `src/textos.json` (la que dibuja su plantilla): `scripts/escribir.mjs` la lee de `src/datos.ts` con sus momentos ya en
 cuadros, y `scripts/declarar.py` escribe cada entrada con este ayudante, con el `id` de la lista.
@@ -152,6 +153,10 @@ video-propio declara editables los textos de su montaje y sus líneas de subtít
 dibuja su plantilla) y, las mismas, en la declaración. Los ids salen del de su escena (`intro`, `cierre` y `e<n>`, su
 lugar en el plan): `e2-titulo`, `e2-subtitulo`, `e2-pie-1`, `intro-tarjeta`; cada texto dura lo que su escena. Las líneas
 son `sub-<n>`, con los cuadros en que se ven. Ver «Las capas de «Video con tu material»», abajo.
+datos-animados declara editables todos sus textos y, por cada gráfica, una `tarjeta` que no se ve con los nombres de sus
+filas y sus eventos (`da-rotulos`, cada uno en su `<span data-k>`): la gráfica los lee de ahí (`rotulosDe` de su
+`edicion.ts`), así que un nombre cambiado sigue pegado a su barra mientras se mueve. Las cifras no se editan: salen de los
+datos. La prueba es `server/datos-animados-capas.test.ts`.
 Los demás estilos no declaran capas: video-stickman declara escenas, audio y `subtitulos[]`; video-clips y frutinovela
 no tienen declaración (F6).
 
@@ -175,8 +180,8 @@ por el canal V8, en su panel. Las filas `editable` se editan como se dice abajo.
 
 Decisiones del dueño en #164: lo editado va a la edición a mano (`public/edicion.json`) y el `final.py` del estilo
 vuelve a dibujar con ello (D1 a); se editan **las palabras y los tiempos** de los textos, las tarjetas y las líneas de
-subtítulos (una línea como un título: sus palabras, su inicio y su fin). El material y los adornos, no. Piloto:
-Publicidad.
+subtítulos (una línea como un título: sus palabras, su inicio y su fin). Los adornos, no. Piloto: Publicidad. Una foto o
+un clip del estilo se cambia por otro, en el mismo sitio: ver «Cambiar el material», abajo.
 
 ### Cómo lo dice un estilo
 
@@ -285,6 +290,76 @@ a sus componentes (`textosConCapas`).
   narradas tiene salida (su fundido); Publicidad, Misterio y Crimen, el top y Política no tienen ninguna en sus capas
   editables (sus textos se cortan con su tramo), así que alargarlas o acortarlas no corre nada.
 
+### Cambiar el material (issues 662 y 667)
+
+En Publicidad, la Historia narrada, la Historia real, Misterio y Crimen, el top, Política, el Documental y «Video con tu
+material», la persona pone su foto o su clip donde va uno del estilo, desde el inspector. El sitio, el tramo, el filtro
+y la cámara siguen siendo del estilo; ella elige el archivo, qué parte se ve y, en un clip, desde qué segundo. En un
+sitio de foto solo va una foto; en uno de clip, un clip o una foto.
+
+- **El hueco.** El director marca con `hueco` la capa que lleva un archivo suyo (y su `<img>`, con `data-hueco`), y
+  `src/edicion.json` lleva `huecos`: `{"<id>": {"tipo": "foto"|"clip", "ref", "fuente", "nombre"?}}`; el Editor enseña
+  `nombre` o, sin él, el del archivo. Los arma `con_huecos` de `declaracion.py`. El id es `<archivo>-<momento>`: de qué
+  material sale (su referencia y, si es un archivo local, su contenido) y en qué palabra del guion entra. Así, una
+  escena más o una foto repetida antes no mueve el cambio a otra. El logo no es un hueco, ni el documento fotografiado
+  de la Historia real: su frase está marcada en ese papel. Sin `src/material.ts` en el proyecto no se declara ninguno:
+  su plantilla no los dibujaría.
+- **El cambio.** `public/edicion.json` → `material`:
+
+  ```jsonc
+  "material": {
+    "<hueco>": {
+      "src": "tuyo/medio-<16 hex>.jpg", "tipo": "foto", "nombre": "playa.jpg",
+      "x": 0.5, "y": 0.5, "zoom": 1,     // qué parte se ve: 0–1, 0–1 y 1–3; siempre llena su sitio
+      "desde": 1.2, "dura": 8,           // solo un clip
+      "ancho": 1080, "alto": 1920,       // ya girado, como se ve
+      "unico": true                      // el archivo del estilo salía una sola vez en el video
+    }
+  }
+  ```
+
+- **Cuándo vale.** Si el hueco sigue ahí. Si cambió solo su momento, lo sigue cuando el archivo salía una vez y sigue
+  saliendo una. En lo demás (el agente puso otra foto, o no se sabe cuál de dos iguales es) no se aplica, no se borra y se
+  dice: en el inspector y al hacer el video. La regla está en `materialVigente` (`shared/recortes.ts`), `cambiosDe`
+  (`material.ts` de la plantilla) y `vigentes` (`cambiados.py`); los tests comprueban que dan lo mismo.
+- **Los archivos.** Una copia en `public/tuyo/`, con el nombre de su contenido (`importarMaterial` de
+  `server/biblioteca-medios.ts`); un clip que el navegador no abre siempre, como los de muchos celulares, se pasa a H.264.
+  Los que nadie nombra se borran al importar otro, pasado un día: «Deshacer» los encuentra.
+- **El render.** `cambiados.al_dia` (en `hacer.py` y en `remate.py`) para si falta un archivo y dice cuál, como el
+  export; nunca sale el del estilo en su lugar sin decirlo. Y deja `FUENTES.md` con lo que sale en pantalla. Los cuadros de
+  los clips los saca `cuadros_render.cjs` con `con_material.cjs`. Un clip corto se queda en su último cuadro.
+- **Un proyecto de antes** se abre de solo lectura hasta que se vuelve a hacer: `plantilla.al_dia` cambia entonces su
+  plantilla por la de ahora y guarda la suya en `work/plantilla-antes/`.
+
+**Sumar un estilo:** copiar `material.ts` a su plantilla (es la misma en todas; un test lo comprueba), usar
+`conMaterial` y `sinPerdidos` como `Publicidad.tsx`, marcar los huecos en su director, y llamar a `plantilla.al_dia` y
+`cambiados.al_dia`.
+
+Lo propio de cada estilo:
+
+- **Misterio y Crimen:** el pie de la foto va en su capa de `texto`, editable, sobre el grano y la viñeta; dentro de la
+  foto hablaría de la que ya no está. Se declara la última, para que los ids de las demás capas sean los de siempre.
+- **Política:** solo fotos; el estilo no lleva clips.
+- **Documental:** solo lo que va a cuadro completo, solo o en serie. Las paredes, los trípticos, las tarjetas, las ráfagas,
+  las páginas, los posts, los logos y los recortes, no. El color va quemado en el archivo del estilo, así que cada hueco
+  lleva su `look` y la plantilla se lo da al archivo del usuario al dibujarlo (`tratamiento.ts`: filtros SVG con las
+  cuentas de `ev1_treat.py` y `ev1_clip.py`, y la viñeta como máscara). No se copian el grano de `archive`, la trama de
+  puntos ni `recolor`. Las capas que dibujan la entrada llevan `entrada` con su hueco: el mosaico enseña la foto nueva; el
+  glitch, y el mosaico de un clip por otro clip, se quitan, y se entra en corte seco.
+- **«Video con tu material»:** todas las fotos y los videos, también los del collage. Sus capas son componentes de React:
+  `montaje.json` lleva `material` (una fila por sitio) y `huecos`, y `conMaterial` lee esas filas como si fueran clips. El
+  hueco sale del archivo del usuario, no de su copia en `public/media/`. No tiene palabras que anclen: el momento es el
+  título de la escena o, sin él, su lugar en el plan.
+
+Los que no lo tienen, y por qué:
+
+- **Reel de comedia:** la foto y la pose recortada del usuario son una sola escena, compuesta a medida: cada pose se coloca
+  sobre lo que hay en ese fondo, y con otro quedaría en el aire.
+- **Video explicativo y Stickman:** las imágenes son texturas y recortes dentro de un mundo 3D, no una capa con su tramo.
+- **Datos animados:** lo que se ve son gráficas dibujadas de una tabla; no hay una foto ni un clip que cambiar.
+- **Los de clips** (Clips y Novela): cada escena es el clip, y ya se cambia entera en el Editor.
+- **El Diff:** su plantilla la afina el usuario a mano y no se toca desde aquí.
+
 ### Las capas de «Video con tu material» (S-PRO-2)
 
 Su plantilla no monta HTML ni usa GSAP: son componentes de React que leen `src/montaje.json`. Lleva lo común de
@@ -311,8 +386,8 @@ Su plantilla no monta HTML ni usa GSAP: son componentes de React que leen `src/m
   suya queda en `work/`).
 
 Lo que falta para los demás estilos (S-\*-2): leer `capas` en su plantilla con la misma regla y pasar a su director
-`editables=True`. Lo que falta después: cambiar el material (otra fase) y medir de nuevo el tiempo de cada palabra
-de una línea cambiada (hoy se reparte a partes iguales en el tramo de su pieza).
+`editables=True`. Lo que falta después: medir de nuevo el tiempo de cada palabra de una línea cambiada (hoy se reparte a
+partes iguales en el tramo de su pieza).
 
 ### Modos de proyecto
 
@@ -345,6 +420,10 @@ Para publicidad, video-crimen, video-top, video-politica, video-reddit y video-d
 
 Ejemplo mínimo de `final.py`: `skills/publicidad/scripts/final.py`.
 
+La Historia narrada (`video-reddit`) tiene dos directores con la misma declaración: `components/escenas.py` (una escena por
+parte: rótulos y giro como `texto`, chat y cifra como `tarjeta`, dibujos como `adorno`, fotos y clips como `material`) y
+`components/director.py`, el de los videos de un solo fondo, que solo vuelve a montar los que ya existen.
+
 ### Publicar las escenas al motor en vivo
 
 La plantilla puede exponer sus escenas reales al monitor con `window.__hermitEscenas`; `leer()` de
@@ -363,10 +442,12 @@ Esto es para el **monitor en vivo**, no para la declaración del Editor: son dos
 | video-top         | A               | Sí                                                                  | Sí (`remate.py`)            | Sí                |
 | video-politica    | A               | Sí                                                                  | Sí (`remate.py`)            | Sí                |
 | video-reddit      | A               | Sí                                                                  | Sí (`remate.py`)            | Sí                |
+| historia-real     | A               | Sí                                                                  | Sí (`remate.py`)            | Sí                |
 | video-documental  | A               | Sí                                                                  | Sí (`terminar.py`)          | Sí                |
 | video-explicativo | B               | Sí (`escribir.mjs` + `hacer.py`)                                    | Sí (propio)                 | Sí                |
 | video-el-diff     | B               | Sí (`hacer.py`)                                                     | Sí (propio)                 | Sí                |
 | reel-collage      | B               | Sí (`escribir.mjs` + `declarar.py`, que llama `final.py`)           | Sí (propio)                 | Sí                |
+| datos-animados    | B               | Sí (`declaracion.escribir` + `hacer.py`)                            | Sí (`remate.py`)            | Sí                |
 | video-propio      | B               | Sí (`hacer.py`)                                                     | Sí (`terminar.py`)          | Sí                |
 | video-stickman    | B               | Sí (`escribir.mjs` + `declarar.py`)                                 | No (usa `npm run render`)   | Sí                |
 | video-clips       | clips           | No aplica (sin plantilla; sus filas: `editor/<clip>/recortes.json`) | No aplica (solo `hacer.py`) | No aplica         |

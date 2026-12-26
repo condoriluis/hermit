@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { deInicio, principalDe } from '../../shared/elencos'
 import { mensaje } from '../../shared/errores.ts'
 import { deTipo, type Card, NAVEGADOR_REDES, type SessionMeta, type VideoHecho } from '../../shared/types'
 import { api } from './api'
@@ -49,11 +50,14 @@ export function MisVideos({
 
   const videos = datos ? deTipo(datos.piezas, 'video') : []
   const cuantos = new Map<string, number>()
-  for (const v of videos) cuantos.set(v.cardId, (cuantos.get(v.cardId) ?? 0) + 1)
-  const conVideos = cards.filter((c) => cuantos.has(c.id))
+  // Los de un elenco cuentan en su card principal, que es el estilo que se elige.
+  const estiloDe = (id?: string) => principalDe(cards, id)?.id ?? id
+  for (const v of videos) cuantos.set(estiloDe(v.cardId)!, (cuantos.get(estiloDe(v.cardId)!) ?? 0) + 1)
+  const conVideos = deInicio(cards).filter((c) => cuantos.has(c.id))
   // Un estilo que ya no tiene videos es como «Todos».
-  const filtro = estilo && cuantos.has(estilo) ? estilo : undefined
-  const vistos = filtro ? videos.filter((v) => v.cardId === filtro) : videos
+  const pedido = estiloDe(estilo)
+  const filtro = pedido && cuantos.has(pedido) ? pedido : undefined
+  const vistos = filtro ? videos.filter((v) => estiloDe(v.cardId) === filtro) : videos
   // Sin forma leída (`vertical` undefined) se cuenta como vertical: es lo que sale en TikTok, Reels y Shorts.
   const enForma = vistos.filter((v) =>
     forma === 'todas' ? true : forma === 'horizontal' ? v.vertical === false : v.vertical !== false
@@ -172,7 +176,7 @@ export function MisVideos({
               key={v.src}
               video={v}
               // En «Todos», cada uno dice de qué estilo es.
-              estilo={filtro ? undefined : conVideos.find((c) => c.id === v.cardId)}
+              estilo={filtro ? undefined : conVideos.find((c) => c.id === estiloDe(v.cardId))}
               onVer={() => setViendo(v.src)}
               insignia={<Marcas marcas={datos.redes} ruta={v.ruta} onCambio={otraVuelta} onError={setFallo} />}
             />

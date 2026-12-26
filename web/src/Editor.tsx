@@ -4,11 +4,12 @@ import { mensaje } from '../../shared/errores.ts'
 import type { AgentEvent } from '../../shared/types'
 import { snapTiempo, type SnapshotEdicion } from '../../shared/editor-clips'
 import { type EfectoEncima, MIN_EFECTO, NOMBRES_EFECTO_AGENTE } from '../../shared/efectos'
-import { api, bajarArchivo } from './api'
+import { api, bajarArchivo, subirArchivo } from './api'
 import { pideImagenes } from './biblioteca-imagenes'
 import { type Edicion, type EntradaEdicion, type FraseEdicion, SIN_LEER, type SubEdicion, useEdicion } from './edicion'
 import { deshaceElCampo, destinoCabezal } from './editor-teclas'
 import { eventos, useDeEventos } from './eventos'
+import { ElegirImagen } from './ElegirImagen'
 import { Icono } from './Iconos'
 import { rico, useTextos } from './idioma'
 import { buildTimeline } from './items'
@@ -71,6 +72,9 @@ import {
   type FiltroVisual,
   fuenteEn,
   type OverlayTexto,
+  type MaterialCambiado,
+  archivoDelHueco,
+  leFaltan,
   parseSrt,
   PLANTILLAS_SUB,
   repartirPalabras,
@@ -95,6 +99,7 @@ import {
   type RefAudio,
   recortarAudioEnEdicion,
   restaurarCapa,
+  cambiarMaterial,
   separarAudioEnEdicion
 } from '../../shared/recortes-acciones'
 import {
@@ -1753,13 +1758,16 @@ export function Editor(props: PropsDeVideo) {
     const txs: TextoClip[] = (rec.textos ?? []).map((t) => ({
       id: t.id,
       tipo: 'texto',
-      texto: t.texto,
+      texto: t.material?.nombre ?? t.texto,
       desde: t.desde,
       hasta: t.hasta,
       ...(t.fila !== undefined ? { fila: t.fila } : {}),
       ...(t.ref && !t.editable ? { fija: true } : {}),
       ...(t.capa ? { capa: t.capa } : {}),
       ...(t.ref && t.editable ? { delEstilo: true, cambiada: capaCambiada(t) } : {}),
+      // Una foto o un clip del estilo (issue 662): se cambia en el inspector, pero su tramo no se mueve aquí.
+      ...(t.hueco ? { seCambia: true, cambiada: !!t.material } : {}),
+      ...(t.falta || t.sinSitio ? { aviso: t.falta ? tx.faltaSuArchivo : tx.materialSinSitio(t.sinSitio ?? '') } : {}),
       ...(avisosDeCapas.has(t.id) ? { aviso: avisosDeCapas.get(t.id)?.join(' · ') } : {})
     }))
     const sbs: TextoClip[] = (rec.subtitulos ?? []).map((s) => ({
@@ -1774,7 +1782,7 @@ export function Editor(props: PropsDeVideo) {
       ...(avisosDeCapas.has(s.id) ? { aviso: avisosDeCapas.get(s.id)?.join(' · ') } : {})
     }))
     return [...txs, ...sbs]
-  }, [rec.datos, rec.textos, rec.subtitulos, avisosDeCapas])
+  }, [rec.datos, rec.textos, rec.subtitulos, avisosDeCapas, tx])
 
   const imagenesMostradas = useMemo<TextoClip[]>(() => {
     const filas = filasDeImagenes(rec.imagenes)
@@ -2647,6 +2655,23 @@ export function Editor(props: PropsDeVideo) {
             const textoObj = textoSel ? rec.textos.find((x) => x.id === textoSel) : undefined
             if (textoObj?.ref) {
               const id = textoObj.id
+              const hueco = textoObj.hueco
+              if (hueco) {
+                const suyas = rec.textos.filter((x) => x.hueco === hueco)
+                return (
+                  <MaterialDelEstilo
+                    key={hueco}
+                    donde={rec.donde}
+                    fila={textoObj}
+                    desde={Math.min(...suyas.map((x) => x.desde))}
+                    hasta={Math.max(...suyas.map((x) => x.hasta))}
+                    enOtroMomento={rec.textos.some(
+                      (x) => x.hueco && x.hueco !== hueco && archivoDelHueco(x.hueco) === archivoDelHueco(hueco)
+                    )}
+                    cambiar={(m) => rec.mutar((p) => cambiarMaterial(p, hueco, m))}
+                  />
+                )
+              }
               return (
                 // Una por capa: al elegir otra, sus campos nacen de nuevo y el deshacer del navegador no pasa de una a otra.
                 <CapaDelEstilo
@@ -4350,6 +4375,174 @@ function CapaDelEstilo({
           {editar && <span className="muted small">{tx.mueveEnLinea}</span>}
         </div>
       </div>
+    </>
+  )
+}
+
+/** Lo que contesta el servidor con un archivo ya en el proyecto: el cambio, sin encuadre todavía. */
+type MaterialSubido = { material: Pick<MaterialCambiado, 'src' | 'tipo' | 'nombre' | 'ancho' | 'alto' | 'dura'> }
+/** Lo que se puede poner en lugar de una foto o de un clip del estilo, y su tope (el de `importarArchivo`). */
+const ACEPTA_FOTO = '.png,.jpg,.jpeg,.webp'
+const ACEPTA_CLIP = `${ACEPTA_FOTO},.mp4,.mov,.webm`
+const MAX_MATERIAL = 100_000_000
+
+/**
+ * El inspector de una foto o un clip del estilo que se puede cambiar (issue 662): se pone otro, de la computadora o de
+ * «Mis imágenes», y se encuadra. Su sitio, su tramo y su movimiento siguen siendo los del estilo; lo dibuja su plantilla.
+ */
+export function MaterialDelEstilo({
+  donde,
+  fila,
+  desde,
+  hasta,
+  enOtroMomento,
+  cambiar
+}: {
+  donde: Donde
+  fila: Pick<OverlayTexto, 'texto' | 'soloFoto' | 'material' | 'falta' | 'sinSitio'>
+  /** El tramo de todas las tomas de su hueco. */
+  desde: number
+  hasta: number
+  /** El mismo archivo del estilo sale también en otro momento, que no cambia con este. */
+  enOtroMomento: boolean
+  cambiar(m?: MaterialCambiado): void
+}) {
+  const tx = useTextos('editor')
+  const entrada = useRef<HTMLInputElement>(null)
+  const [eligiendo, setEligiendo] = useState(false)
+  const [subiendo, setSubiendo] = useState(false)
+  const { material: m, soloFoto, falta, sinSitio } = fila
+  const nombre = m?.nombre ?? fila.texto
+  const faltan = m && !falta ? leFaltan(m, hasta - desde) : 0
+
+  const poner = ({ material }: MaterialSubido) => {
+    if (soloFoto && material.tipo === 'clip') throw new Error(tx.materialSoloFoto)
+    cambiar({ ...material, x: 0.5, y: 0.5, zoom: 1, ...(material.tipo === 'clip' ? { desde: 0 } : {}) })
+  }
+  async function deLaComputadora(archivo: File) {
+    setSubiendo(true)
+    try {
+      if (archivo.size > MAX_MATERIAL) throw new Error(tx.materialPesaMucho)
+      const q = params({ ...donde, nombre: archivo.name, para: 'material' })
+      const r = await subirArchivo<MaterialSubido & { error?: string }>(`/api/recortes/importar?${q}`, archivo)
+      if (!r.ok || !r.datos?.material) throw new Error(r.datos?.error ?? textos('base').respondio(r.status))
+      poner({ material: r.datos.material })
+    } catch (e) {
+      toast.error(tx.noImporte(archivo.name), { descripcion: mensaje(e) })
+    }
+    setSubiendo(false)
+  }
+
+  const deslizador = (campo: 'x' | 'y' | 'zoom', dice: string, valor: number, min: number, max: number) =>
+    m && (
+      <label className="rec-campo">
+        <span className="rec-campo-fila">
+          <span className="muted">{dice}</span>
+          <b>{valor}%</b>
+        </span>
+        <input
+          type="range"
+          min={min}
+          max={max}
+          value={valor}
+          onChange={(e) => cambiar({ ...m, [campo]: Number(e.target.value) / 100 })}
+        />
+      </label>
+    )
+
+  return (
+    <>
+      <div className="rec-inspector-head">
+        <span className="rec-inspector-tipo">{tx.capas.material}</span>
+        <span className="rec-inspector-nombre" title={nombre}>
+          {nombre}
+        </span>
+      </div>
+      <div className="rec-inspector-cuerpo rec-material">
+        {[
+          falta && tx.materialFalta(nombre),
+          !m && sinSitio && tx.materialSinSitio(sinSitio),
+          faltan > 0 && tx.materialCorto(String(faltan).replace('.', tx.decimal))
+        ].map(
+          (a) =>
+            a && (
+              <p key={a} className="rec-aviso" role="alert">
+                <Icono de="alerta" />
+                <span>{a}</span>
+              </p>
+            )
+        )}
+        {m ? (
+          <div className="rec-capa-cambiada">
+            <Icono de="lapiz" />
+            <span>{tx.materialCambiado}</span>
+            <button type="button" className="ghost small" onClick={() => cambiar()}>
+              <Icono de="deshacer" />
+              {tx.materialRestaurar}
+            </button>
+          </div>
+        ) : (
+          <p className="rec-solo-lectura">
+            <Icono de="lapiz" />
+            <span>{soloFoto ? tx.materialDeFoto : tx.materialDeClip}</span>
+          </p>
+        )}
+        <div className="rec-material-elegir">
+          <button type="button" className="ghost small" disabled={subiendo} onClick={() => entrada.current?.click()}>
+            <Icono de="importar" />
+            {subiendo ? tx.importando : tx.materialComputadora}
+          </button>
+          <button type="button" className="ghost small" disabled={subiendo} onClick={() => setEligiendo(true)}>
+            <Icono de="imagen" />
+            {tx.materialMisImagenes}
+          </button>
+          <input
+            ref={entrada}
+            type="file"
+            hidden
+            accept={soloFoto ? ACEPTA_FOTO : ACEPTA_CLIP}
+            onChange={(e) => {
+              const archivo = e.target.files?.[0]
+              // Vacío: elegir el mismo archivo otra vez también cuenta.
+              e.target.value = ''
+              if (archivo) void deLaComputadora(archivo)
+            }}
+          />
+        </div>
+        {m && deslizador('zoom', tx.materialAcercar, Math.round(m.zoom * 100), 100, 300)}
+        <div className="rec-grid-2">
+          {m && deslizador('x', tx.materialX, Math.round(m.x * 100), 0, 100)}
+          {m && deslizador('y', tx.materialY, Math.round(m.y * 100), 0, 100)}
+        </div>
+        {m?.tipo === 'clip' && (
+          <CampoNumero
+            nombre={tx.materialDesde}
+            valor={m.desde ?? 0}
+            rango={[0, Math.max(0, (m.dura ?? Number.POSITIVE_INFINITY) - 0.1)]}
+            paso={0.1}
+            onCambio={(desde) => cambiar({ ...m, desde })}
+          />
+        )}
+        <div className="rec-campo">
+          <span className="muted">{tx.aparece}</span>
+          <span className="mono">
+            {mmss(desde, true)} – {mmss(hasta, true)}
+          </span>
+          {enOtroMomento && <span className="muted small">{tx.materialOtroMomento}</span>}
+        </div>
+      </div>
+      {eligiendo && (
+        <ElegirImagen
+          ayuda={tx.materialElegirAyuda}
+          onCerrar={() => setEligiendo(false)}
+          onElegir={async (ruta) => {
+            // texto-fijo: es la clave del pedido, no se enseña
+            const medio = { ...donde, origen: 'imagen-material', id: ruta }
+            poner(await api<MaterialSubido>('/api/recortes/medio', medio))
+            setEligiendo(false)
+          }}
+        />
+      )}
     </>
   )
 }

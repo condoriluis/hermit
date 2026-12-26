@@ -554,9 +554,11 @@ test('en la página: cambiar de idioma a mitad de un dictado no lo corta ni pier
   }
 })
 
-// El último: el reloj simulado se queda en la página.
+// El último: el reloj simulado se queda en la página. Va parado antes de la tecla: si sigue corriendo, lo que tarde una
+// computadora lenta entre un paso y otro se suma a `runFor`. La hora de margen es para que `pauseAt` no quede en el pasado.
 test('en la página: el aviso se olvida solo al rato', { skip }, async () => {
-  await pagina.clock.install()
+  await pagina.clock.install({ time: 0 })
+  await pagina.clock.pauseAt(3_600_000)
   await abrir({ running: true })
   await pagina.keyboard.press('Escape')
   await pagina.clock.runFor(2900)

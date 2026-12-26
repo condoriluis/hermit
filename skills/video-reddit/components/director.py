@@ -65,7 +65,7 @@ BADGE_SVG = (
 )
 
 
-def tarjeta_reddit(c: Comp, post: dict, ancho: int, alto: int, t_salida: float = 3.0, z: int = 50):
+def tarjeta_reddit(c: Comp, post: dict, ancho: int, alto: int, t_salida: float = 3.0, z: int = 50, renglones: int | None = None):
     """
     Construye la tarjeta nativa de Reddit en Remotion y su animación con GSAP.
     Aparece en t=0 con pop/slam y se desvanece suavemente a los t_salida segundos.
@@ -97,7 +97,7 @@ def tarjeta_reddit(c: Comp, post: dict, ancho: int, alto: int, t_salida: float =
     interior = min(ancho * 0.88, 960 * escala) - 76 * escala
     meta = interior - 64 * escala
     alto_util = alto * (0.80 - (0.20 if vertical else 0.14)) - 200 * escala
-    renglones = max(2, int(alto_util // (34 * escala * 1.35)))
+    renglones = renglones or max(2, int(alto_util // (34 * escala * 1.35)))
 
     inner = (
         f'<div id="{cid}" class="reddit-card-wrap" style="top:{pos_top};--rcs:{escala:.4f}">'

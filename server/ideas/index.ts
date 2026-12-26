@@ -1,4 +1,5 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch } from 'node:fs'
+import { mismaFamilia } from '../../shared/elencos.ts'
 import { primeraLinea } from '../../shared/errores.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, isAbsolute, join, relative } from 'node:path'
@@ -15,6 +16,7 @@ import {
 import type {
   Canal,
   CanalCompleto,
+  Card,
   EnVivo,
   IdeaElegida,
   Ideas,
@@ -159,7 +161,13 @@ const slug = (s: string) =>
 /** Una lista escrita por el usuario: sin vacíos ni repetidos. */
 const lista = (xs: unknown) => [...new Set((Array.isArray(xs) ? xs : []).map((x) => String(x).trim()).filter(Boolean))]
 
-export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush) => void, youtube?: CuentaYoutube) {
+export function ideas(
+  app: string,
+  sessions: Sessions,
+  avisar: (push: ServerPush) => void,
+  youtube?: CuentaYoutube,
+  cards: () => Card[] = () => []
+) {
   const raiz = join(carpetaTrabajo(app), 'ideas')
   mkdirSync(raiz, { recursive: true })
   const trabajos = new Map<string, TrabajoYT>()
@@ -302,7 +310,10 @@ export function ideas(app: string, sessions: Sessions, avisar: (push: ServerPush
       if (canalId !== id || !ideaId) continue
       const el = (e.elegidas[ideaId] ??= { estado: 'elegida', en: s.createdAt, hilos: [] })
       if (el.hilos.some((h) => h.id === s.id)) continue
-      const esperando = el.hilos.find((h) => !h.id && h.cardId === s.cardId && s.createdAt >= h.en - 1000)
+      const esperando = el.hilos.find(
+        // «Hacer con…» espera a la card principal, y el hilo nace con la de su elenco (`shared/elencos.ts`).
+        (h) => !h.id && mismaFamilia(cards(), h.cardId, s.cardId) && s.createdAt >= h.en - 1000
+      )
       if (esperando) esperando.id = s.id
       else el.hilos.push({ cardId: s.cardId, id: s.id, en: s.createdAt })
       cambio = true

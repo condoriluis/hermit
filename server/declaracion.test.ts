@@ -542,3 +542,42 @@ test('una declaración de Publicidad de antes (sin `editable`) se abre igual aun
     rmSync(con, { recursive: true, force: true })
   }
 })
+
+test('un hueco con `nombre` se enseña con él, limpio; sin uno que valga, con el de su archivo', () => {
+  const SRC = 'tuyo/medio-0123456789abcdef.jpg'
+  const casos: [unknown, string][] = [
+    ['La playa.jpg', 'La playa.jpg'],
+    ['/home/ana/fotos/playa.jpg', 'playa.jpg'],
+    ['C:\\Users\\Ana\\playa.jpg', 'playa.jpg'],
+    ['otra/playa.jpg', 'playa.jpg'],
+    ['una\nfoto\u0000\u202e.jpg', 'una foto .jpg'],
+    ['x'.repeat(5000), 'x'.repeat(120)],
+    ...[undefined, '', '  ', '/', 7, null, ['a.jpg'], { a: 1 }].map((n): [unknown, string] => [n, '8d8bfff715.jpg'])
+  ]
+  const id = (i: number) => `aaaaaaaa-${String(i).padStart(6, '0')}`
+  const dir = proyecto({
+    fps: 30,
+    huecos: Object.fromEntries(casos.map(([nombre], i) => [id(i), { tipo: 'foto', ref: 'r', fuente: 'e1-1', nombre }])),
+    clips: casos.map((_, i) => ({
+      ...{ id: `c${i}`, f0: i * 30, f1: i * 30 + 30, pieza: 'material', hueco: id(i) },
+      html: '<img src="media/8d8bfff715.jpg">'
+    }))
+  })
+  try {
+    // El nombre no decide nada: de tres que se llaman igual cambia solo el del id.
+    mkdirSync(join(dir, 'public'), { recursive: true })
+    const suyo = { src: SRC, tipo: 'foto', nombre: 'yo.jpg' }
+    writeFileSync(join(dir, 'public', 'edicion.json'), JSON.stringify({ material: { [id(2)]: suyo } }))
+    const filas = leerDeclaracion(dir)?.textos ?? []
+    assert.deepEqual(
+      filas.map((t) => t.texto),
+      casos.map(([, dice]) => dice)
+    )
+    assert.deepEqual(
+      filas.filter((t) => t.material).map((t) => [t.id, t.material?.nombre]),
+      [['c2', 'yo.jpg']]
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

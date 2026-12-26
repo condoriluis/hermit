@@ -4,7 +4,7 @@
  * con fundido con la vecina, paneo lento en las fotos, tarjetas de apertura y cierre, y títulos que entran palabra a
  * palabra en Archivo Black. Con voz narrada, sus subtítulos van encima de todo. Antes de dibujar se lee lo que el Editor
  * cambió (`public/edicion.json`: las palabras y el tramo de cada texto y de cada línea, y la entrada de cada escena,
- * `edicion.ts`); sin cambios, todo se dibuja igual. El sonido va dentro de la composición como pistas propias — la música en
+ * `edicion.ts`; y la foto o el clip que puso en lugar de otro, `material.ts`); sin cambios, todo se dibuja igual. El sonido va dentro de la composición como pistas propias — la música en
  * loop con sus fundidos y el ducking bajo la voz (ventana a ventana, la calcula `hacer.py`), la voz en
  * su `voz_desde` y los efectos del kit en los cortes — así el motor en vivo lo oye y la línea de tiempo
  * las muestra por separado. `terminar.py` solo masteriza el audio del render.
@@ -12,11 +12,12 @@
 import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, Easing, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig, continueRender, delayRender, getRemotionEnvironment } from "remotion";
 import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties, type FC } from "react";
 import { cambiosDeCapas, entradaEn, leerEdicion, lineasConCapas, lugaresDelCollage, momentoDe, vigilarEdicion, type CambioDeTexto, type CapaHtml, type Edicion, type LineaPropia } from "./edicion";
+import { conMaterial, sinPerdidos, type ConEncuadre } from "./material";
 import datos from "./montaje.json";
 
-type Foto = { src: string; pie?: string };
+type Foto = { src: string; pie?: string; material?: string };
 type Escena =
-  | { id?: string; tipo: "plano"; nombre: string; src: string; video: boolean; mov: string; titulo?: string; subtitulo?: string; desde: number; hasta: number }
+  | { id?: string; tipo: "plano"; nombre: string; src: string; video: boolean; material?: string; mov: string; titulo?: string; subtitulo?: string; desde: number; hasta: number }
   | { id?: string; tipo: "collage"; nombre: string; fotos: Foto[]; titulo?: string; subtitulo?: string; desde: number; hasta: number }
   | { id?: string; tipo: "tarjeta"; nombre: string; variante: "intro" | "cierre"; titulo: string; subtitulo?: string; kicker?: string; desde: number; hasta: number };
 
@@ -27,9 +28,12 @@ type Subs = {
   lineas: LineaPropia[];
 };
 
+/** Cada foto y cada video que el Editor deja cambiar por otro, con su `hueco`: la fila que lee `conMaterial`. */
+type Material = { id: string; f0: number; src: string; desde: number; hueco: string };
+
 /** `capas`: los textos y las líneas que el Editor deja cambiar, las mismas de la declaración. Un montaje de antes no las
- *  trae, y nada cambia en él. */
-const D = datos as { ancho: number; alto: number; fps: number; duracion: number; acento: string; escenas: Escena[]; subtitulos?: Subs; capas?: CapaHtml[] };
+ *  trae, y nada cambia en él; tampoco el `material` ni los `huecos`. */
+const D = datos as { ancho: number; alto: number; fps: number; duracion: number; acento: string; escenas: Escena[]; subtitulos?: Subs; capas?: CapaHtml[]; material?: Material[]; huecos?: unknown };
 type Sonido = {
   musica?: { src: string; volumen: number; ganancia: number[] };
   voz?: { src: string; desde: number; hasta: number; volumen: number };
@@ -78,6 +82,19 @@ const css = `
 
 /** Lo que el Editor cambió de cada texto, por el id de su capa. */
 const Cambios = createContext<Record<string, CambioDeTexto>>({});
+
+/** Lo que el usuario puso en lugar de una foto o un video, por el id de su fila de `material`. */
+const Suyos = createContext<Record<string, Material & ConEncuadre>>({});
+
+/** Una foto o un video, el del plan o el que puso el usuario: el suyo va con su encuadre, sin sonido y desde su segundo.
+ *  `estilo` es el del sitio, con su movimiento. */
+const Medio: FC<{ material?: string; src: string; video?: boolean; estilo: CSSProperties }> = ({ material, src, video = false, estilo }) => {
+  const suyo = useContext(Suyos)[material ?? ""];
+  if (!suyo) return video ? <OffthreadVideo src={staticFile(src)} muted style={estilo} /> : <Img src={staticFile(src)} style={estilo} />;
+  const con = { ...estilo, ...suyo.encuadre };
+  if (suyo.foto) return <Img src={staticFile(suyo.src)} style={con} />;
+  return <OffthreadVideo src={staticFile(suyo.src)} trimBefore={suyo.desde > 0 ? suyo.desde : undefined} muted style={con} />;
+};
 
 /** Lo cambiado del texto `campo` de una escena y cuándo se dibuja en el cuadro `f` del video. */
 const useTexto = (e: Escena, campo: string, f: number) => {
@@ -173,7 +190,7 @@ const Plano: FC<{ e: Extract<Escena, { tipo: "plano" }>; f: number; local: numbe
   const estilo: CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", transform: `translate(${cx}%, ${cy}%) scale(${zoom}) rotate(${giro}deg)` };
   return (
     <AbsoluteFill style={{ background: "#000", overflow: "hidden" }}>
-      {e.video ? <OffthreadVideo src={staticFile(e.src)} muted style={estilo} /> : <Img src={staticFile(e.src)} style={estilo} />}
+      <Medio material={e.material} src={e.src} video={e.video} estilo={estilo} />
       <AbsoluteFill style={{ background: "linear-gradient(to top, rgba(0,0,0,.6), rgba(0,0,0,0) 42%)" }} />
       <Titulo e={e} f={f} />
     </AbsoluteFill>
@@ -236,7 +253,7 @@ const Collage: FC<{ e: Extract<Escena, { tipo: "collage" }>; f: number; local: n
             boxShadow: "0 24px 60px rgba(0,0,0,.55), 0 4px 14px rgba(0,0,0,.4)",
             opacity: Math.min(1, s * 1.6),
           }}>
-            <Img src={staticFile(foto.src)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            <Medio material={foto.material} src={foto.src} estilo={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
             <Pie e={e} n={i} f={f} />
           </div>
         );
@@ -364,6 +381,16 @@ const Escena: FC<{ e: Escena; i: number; entra: number }> = ({ e, i, entra }) =>
   return <Tarjeta e={e} f={f} />;
 };
 
+/** En el monitor, un archivo del usuario que ya no está deja ver el del plan. En el render no: ahí falta de verdad. */
+const enVivo = async (ed: Edicion) =>
+  getRemotionEnvironment().isRendering
+    ? ed
+    : sinPerdidos(ed, async (src) => {
+        const r = await fetch(staticFile(src));
+        void r.body?.cancel();
+        return r.ok;
+      });
+
 export const Montaje: FC = () => {
   const f = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
@@ -373,16 +400,18 @@ export const Montaje: FC = () => {
   useEffect(() => {
     const url = staticFile("edicion.json");
     const fuentes = Promise.all([document.fonts.load('90px "Archivo Black"'), document.fonts.load('40px "Varela Round"')]).catch(() => {});
-    void Promise.all([leerEdicion(url), fuentes]).then(([ed]) => setEdicion(ed));
+    void Promise.all([leerEdicion(url).then(enVivo), fuentes]).then(([ed]) => setEdicion(ed));
     // En vivo se sigue si cambia. En el render no: todos sus cuadros llevan la misma.
-    if (!getRemotionEnvironment().isRendering) return vigilarEdicion(url, setEdicion);
+    if (!getRemotionEnvironment().isRendering) return vigilarEdicion(url, (ed) => void enVivo(ed).then(setEdicion));
   }, []);
   useLayoutEffect(() => {
     if (edicion) continueRender(espera);
   }, [edicion, espera]);
-  const { cambios, lineas } = useMemo(() => {
+  const { cambios, lineas, suyos } = useMemo(() => {
     const capas = D.capas ?? [];
+    const { videos } = conMaterial({ fps: FPS, clips: [], videos: D.material ?? [], huecos: D.huecos }, edicion);
     return {
+      suyos: Object.fromEntries(videos.filter((v) => v.encuadre).map((v) => [v.id, v])),
       cambios: cambiosDeCapas(capas, edicion ?? {}, D.duracion),
       lineas: lineasConCapas(D.subtitulos?.lineas ?? [], capas, edicion ?? {}, D.duracion, FPS),
     };
@@ -390,6 +419,7 @@ export const Montaje: FC = () => {
   const entrada = entradaEn(f, ESCENAS, edicion ?? {});
   return (
     <Cambios.Provider value={cambios}>
+    <Suyos.Provider value={suyos}>
     <AbsoluteFill style={{ background: "#000", filter: entrada?.tipo === "desenfoque" ? `blur(${(1 - entrada.k) * 14}px)` : undefined }}>
       <style>{css}</style>
       {D.escenas.map((e, i) => {
@@ -446,6 +476,7 @@ export const Montaje: FC = () => {
       {D.subtitulos && <LineasDeLaVoz subs={D.subtitulos} lineas={lineas} />}
       {entrada && entrada.tipo !== "desenfoque" && <Entrada tipo={entrada.tipo} k={entrada.k} />}
     </AbsoluteFill>
+    </Suyos.Provider>
     </Cambios.Provider>
   );
 };

@@ -42,7 +42,7 @@ const capa = (id: string, f0: number, f1: number, html: string, pieza: string, e
 })
 
 // Las capas como las escribe el director del estilo: la tarjeta de expediente (un texto, con sus renglones), la foto
-// con su pie (material: no se edita) y una línea del karaoke, una pieza por palabra.
+// (material: no se edita) y una línea del karaoke, una pieza por palabra.
 const TARJETA = capa(
   'c1',
   0,
@@ -55,8 +55,7 @@ const FOTO = capa(
   'c2',
   45,
   90,
-  '<div class="cri-evidencia"><div class="cri-fill"><img id="img3" src="material/e2-1-a.jpg"></div>' +
-    '<div class="cri-pie">EL MUELLE, 1987</div></div>',
+  '<div class="cri-evidencia"><div class="cri-fill"><img id="img3" src="material/e2-1-a.jpg"></div>' + '</div>',
   'material',
   false
 )
@@ -198,7 +197,7 @@ const hayFfmpeg = !spawnSync('ffprobe', ['-version']).error && !spawnSync('ffmpe
 
 /**
  * Un proyecto de Misterio y Crimen terminado, con su `src/edicion.json` escrito por el `armar()` del director: una
- * tarjeta de expediente, una escena con una foto (y su pie) y dos líneas del karaoke. Su MP4 en `out/` es un color.
+ * tarjeta de expediente, una escena con una foto, su pie y dos líneas del karaoke. Su MP4 en `out/` es un color.
  */
 async function proyectoDeCrimen(trabajo: string) {
   const dir = join(trabajo, 'crimen-caso')
@@ -264,7 +263,7 @@ async function apiDelEditor(trabajo: string) {
 type Fila = { id: string; capa?: string; texto: string; desde: number; hasta: number; editable?: boolean }
 type Linea = { id: string; texto: string; inicio: number; fin: number; editable?: boolean }
 
-test('crimen: el director declara editables la tarjeta y el karaoke, y el material no', {
+test('crimen: el director declara editables la tarjeta, el karaoke y el pie de la foto, y el material no', {
   skip: !hayFfmpeg
 }, async () => {
   const trabajo = mkdtempSync(join(tmpdir(), 'hermit-capas-crimen-'))
@@ -277,7 +276,9 @@ test('crimen: el director declara editables la tarjeta y el karaoke, y el materi
         ['tarjeta', true],
         ['material', false],
         ['subtitulo', true],
-        ['subtitulo', true]
+        ['subtitulo', true],
+        // El pie va en su capa, la última: los ids de las demás no cambian.
+        ['texto', true]
       ]
     )
     assert.ok(doc.videos.every((v: { editable?: boolean }) => !v.editable))
@@ -300,7 +301,8 @@ test('crimen: el GET trae sus filas editables, y lo guardado vuelve y se restaur
       d.textos.map((t: Fila) => [t.id, t.capa ?? 'texto', t.texto, !!t.editable]),
       [
         ['c1', 'tarjeta', '11:42 PM MARTES', true],
-        ['c3', 'material', 'muelle.jpg', false]
+        ['c3', 'material', 'muelle.jpg', false],
+        ['c11', 'texto', 'EL MUELLE, 1987', true]
       ]
     )
     assert.deepEqual(
@@ -378,7 +380,7 @@ test('crimen: un proyecto viejo (sin la marca ni `capas`) se abre como antes, de
         ['c3', false, true],
         ['c7', false, true],
         ['c10', false, true]
-      ]
+      ].toSpliced(2, 0, ['c11', false, true])
     )
     // Y la plantilla recibe las mismas capas.
     const r = conCapas(doc.clips, {}, doc.duracion)

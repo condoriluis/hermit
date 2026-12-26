@@ -49,7 +49,7 @@ No llames a `render`: se niega mientras trabajas en la carpeta. Exporta el usuar
 
 ## Lo que el MCP no cambia
 
-**En un video de clips** (`frutinovela`, `devnovela`, `video-clips`) cambia los cortes, el orden, los textos y los
+**En un video de clips** (`novela-clips`, `video-clips`) cambia los cortes, el orden, los textos y los
 subtítulos. No cambia lo que se ve ni lo que se dice dentro de un clip. Las palabras de un texto, solo reemplazándolo
 entero: `addText` con su mismo `id` pierde su `fuente` y su `tamano`.
 
@@ -64,6 +64,7 @@ Una escena narrada dura lo que su frase: acortarla es decir menos, y pide otra v
 
 | Estilo | Lo que el MCP no cambia | Dónde se cambia |
 |---|---|---|
+| `datos-animados` | Las gráficas y sus cifras, los títulos y notas, la línea de la fuente, los subtítulos | `datos.json`, `momentos.json` y `hacer.py` |
 | `video-clips` | El encuadre, lo que quedó fuera del corte y las palabras del gancho con su letra | `cortes.json` y `hacer.py` (si el usuario ya lo editó, su `SKILL.md` dice qué preguntar) |
 | `video-crimen` | El material y su `look`, las tarjetas, el karaoke | `escenas.json` y `hacer.py` |
 | `video-documental` | El material, la palabra grande, la cita tecleada, los subtítulos | `momentos.json` y `hacer.py` |
@@ -71,7 +72,8 @@ Una escena narrada dura lo que su frase: acortarla es decir menos, y pide otra v
 | `video-explicativo` | El mundo 3D, la cámara, las tarjetas, la entrada de cada escena, los subtítulos | `momentos.json` y `hacer.py`, sin `--studio` |
 | `video-politica` | Las imágenes, el titular, los subtítulos | `montaje.json` y `hacer.py` |
 | `video-propio` | Las fotos y los videos, su orden y sus `segundos`, los títulos y pies, las tarjetas, los subtítulos | `plan.json` y `hacer.py` |
-| Historia narrada (`video-reddit`) | La tarjeta del post, el fondo, los subtítulos | `post.json`, `material.json` y `hacer.py` |
+| Historia narrada (`video-reddit`) | Las escenas y su material, los mensajes, las cifras, la tarjeta del hilo, los subtítulos | `escenas.json`, `post.json` y `hacer.py` (en uno de un solo fondo, `material.json`) |
+| `historia-real` | Los nueve tratamientos y sus textos, las fotos, el mapa, las gráficas, los subtítulos | `momentos.json` (lo que dicen, también en `fuentes/investigacion.md`) y `hacer.py` |
 | `video-stickman` | Los personajes, el mundo, la cámara y la entrada de cada plano, los subtítulos | `src/ficha.ts` y los pasos 9 a 11 de su `SKILL.md` |
 | `video-top` | Los puestos y sus titulares, las tarjetas, el material, el karaoke | `top.json` y `hacer.py` |
 

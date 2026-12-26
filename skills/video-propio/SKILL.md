@@ -135,7 +135,8 @@ separado):
 de apertura y cierre, y de cada línea de la voz. Se guarda en `public/edicion.json` (`capas`), la plantilla lo dibuja y
 `final.py` lo renderiza; lo que no cabe baja de letra hasta el 70 % y, si ni así, se recorta y se avisa. **No edites ese
 archivo ni lo borres**: si vuelves a correr `hacer.py`, sus cambios siguen en los textos que no tocaste en `plan.json`, y
-el de un texto que ya es otro (o que cambió de tiempo) deja de aplicarse. Las fotos, los videos y su orden se cambian en
+el de un texto que ya es otro (o que cambió de tiempo) deja de aplicarse. También puede poner otra foto u otro clip donde
+va uno (`material`; regla 5 de [`MATERIAL.md`](../video-base/MATERIAL.md)). Tú, para cambiar las fotos, los videos y su orden,
 `plan.json`.
 
 **El ritmo manda también en los cortes**: `batidos.py` detecta los golpes de la música (tempo por

@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { conMaterial } from '../skills/video-propio/plantilla/src/material.ts'
 import { finalDe } from './etapas.ts'
 import { json as responder } from './http.ts'
 import { rutaPython } from './medios.ts'
@@ -401,3 +402,133 @@ test('`final.py` es el del estilo: dibuja otra vez con `terminar.py`, y no toca 
     assert.deepEqual([exportar.codigo, exportar.pedido], [0, false])
     assert.equal(readFileSync(join(dir, 'out', 'final.mp4'), 'utf8'), 'el video')
   }))
+
+// ——— Cambiar el material (issue 667)
+
+type ConMaterial = {
+  fps: number
+  escenas: { id: string; material?: string; fotos?: { material?: string }[] }[]
+  material: { id: string; f0: number; src: string; desde: number; hueco: string }[]
+  huecos: Record<string, { tipo: string; ref?: string; fuente?: string; nombre?: string }>
+}
+const JPG = 'tuyo/medio-0123456789abcdef.jpg'
+const MP4 = 'tuyo/medio-fedcba9876543210.mp4'
+
+test('cada foto y cada video del plan se puede cambiar, también los del collage', { skip: falta }, () =>
+  enTrabajo(async (trabajo) => {
+    const dir = await proyecto(trabajo, PLAN)
+    const { montaje, doc } = await armar(dir)
+    const m = montaje as unknown as ConMaterial
+    const { huecos, ...declarado } = doc as Doc & { huecos: ConMaterial['huecos'] }
+    // Una fila por sitio, con el mismo hueco en el montaje (lo que dibuja la plantilla) y en la declaración.
+    assert.deepEqual(
+      m.material.map((x) => [x.id, m.huecos[x.hueco]?.tipo, huecos[x.hueco]?.nombre]),
+      [
+        ['e1-foto', 'foto', 'a.jpg'],
+        ['v3', 'clip', 'b.mp4'],
+        ['e3-foto-1', 'foto', 'a.jpg'],
+        ['e3-foto-2', 'foto', 'a.jpg']
+      ]
+    )
+    // De cada archivo va solo su nombre, y el montaje no lleva ni eso: la ruta de la persona se queda en `plan.json`.
+    for (const [id, h] of Object.entries(huecos)) {
+      assert.deepEqual(m.huecos[id], { tipo: h.tipo })
+      assert.deepEqual([h.ref, h.fuente], [h.nombre, h.nombre])
+    }
+    assert.equal(Object.keys(m.huecos).length, Object.keys(huecos).length)
+    for (const f of ['edicion.json', 'montaje.json'])
+      assert.doesNotMatch(readFileSync(join(dir, 'src', f), 'utf8'), /fuentes[\\/]/, f)
+    assert.equal(new Set(m.material.map((x) => x.hueco)).size, 4)
+    const filas = [...(declarado.clips ?? []), ...declarado.videos] as (Capa & { hueco?: string })[]
+    for (const x of m.material) assert.equal(filas.find((f) => f.id === x.id)?.hueco, x.hueco, x.id)
+    assert.deepEqual(
+      m.escenas.flatMap((e) => e.fotos?.map((f) => f.material) ?? e.material ?? []),
+      m.material.map((x) => x.id)
+    )
+    // El Editor las da con su hueco, y las deja cambiar.
+    const d = await abrir(trabajo, dir)
+    const material = (d.textos as (Fila & { hueco?: string })[]).filter((t) => t.capa === 'material')
+    assert.deepEqual(material.map((t) => `${t.id} ${t.texto}`).sort(), [
+      'e1-foto a.jpg',
+      'e3-foto-1 a.jpg',
+      'e3-foto-2 a.jpg',
+      'v3 b.mp4'
+    ])
+
+    // La plantilla las cambia con la regla de todos los estilos.
+    const [una, clip] = m.material.map((x) => x.hueco)
+    const material2 = {
+      [una]: { src: JPG, tipo: 'foto', nombre: 'yo.jpg' },
+      [clip]: { src: MP4, tipo: 'clip', desde: 2, nombre: 'mar.mp4' }
+    }
+    const datos = { fps: m.fps, clips: [], videos: m.material, huecos: m.huecos }
+    const r = conMaterial(datos, { material: material2 }).videos
+    assert.deepEqual(
+      r.map((v) => [v.src === m.material.find((x) => x.id === v.id)?.src, v.desde, !!v.foto]),
+      [
+        [false, 0, true],
+        [false, 60, false],
+        [true, 0, false],
+        [true, 0, false]
+      ]
+    )
+    // Y hacer el video otra vez no se las lleva, aunque el video del plan se recorte de otra manera.
+    mkdirSync(join(dir, 'public', 'tuyo'), { recursive: true })
+    for (const n of [JPG, MP4]) writeFileSync(join(dir, 'public', n), 'x')
+    writeFileSync(join(dir, 'public', 'edicion.json'), JSON.stringify({ material: material2 }))
+    const otro = {
+      ...PLAN,
+      escenas: ESCENAS.map((e) => (e.tipo === 'video' ? { ...e, desde: 0.1, hasta: 1 } : e))
+    }
+    writeFileSync(join(dir, 'plan.json'), JSON.stringify(otro))
+    const n = (await armar(dir)).montaje as unknown as ConMaterial
+    const suyos = conMaterial({ ...datos, videos: n.material, huecos: n.huecos }, { material: material2 }).videos
+    assert.deepEqual(
+      suyos.map((v) => v.src).filter((s) => s.startsWith('tuyo/')),
+      [JPG, MP4]
+    )
+    // `FUENTES.md` lo dice, también sin la ruta.
+    const fuentes = readFileSync(join(dir, 'FUENTES.md'), 'utf8')
+    assert.match(fuentes, /yo\.jpg \| `a\.jpg` \|/)
+    assert.doesNotMatch(fuentes, /fuentes[\\/]/)
+    // Si falta el archivo, se para y dice cuál.
+    rmSync(join(dir, 'public', JPG))
+    await assert.rejects(armar(dir), /Falta un archivo .*«yo\.jpg»/)
+  })
+)
+
+test('dos archivos que se llaman igual en carpetas distintas son dos huecos', () => {
+  const programa = `
+import json, os, sys, tempfile
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+with tempfile.TemporaryDirectory() as tmp:
+    dir = Path(tmp).resolve()
+    for r in ("src/material.ts", "uno/a.jpg", "dos/a.jpg"):
+        (dir / r).parent.mkdir(exist_ok=True)
+        (dir / r).write_text("lo mismo")
+    import hacer
+    hacer.RAIZ = dir
+    plan = {"escenas": [{"tipo": "foto", "titulo": "Hoy", "origen": o} for o in ("uno/a.jpg", str(dir / "dos/a.jpg"))]}
+    datos = {"escenas": [{"id": f"e{k}", "tipo": "plano", "src": "media/x.jpg", "desde": 0, "hasta": 30} for k in (1, 2)]}
+    huecos = hacer.con_sus_huecos(plan, datos)
+    print(json.dumps({"nombres": [h["nombre"] for h in huecos.values()], "archivos": [i.split("-")[0] for i in huecos],
+                      "filas": [m["hueco"] for m in datos["material"]], "ids": list(huecos), "ruta": tmp in json.dumps([datos, huecos])}))
+`
+  const r = spawnSync(rutaPython(), ['-I', '-B', '-X', 'utf8', '-c', programa, join(SKILL, 'scripts')], {
+    encoding: 'utf8'
+  })
+  assert.equal(r.status, 0, r.stderr)
+  const d = JSON.parse(r.stdout)
+  assert.deepEqual(d.nombres, ['a.jpg', 'a.jpg'])
+  assert.notEqual(d.archivos[0], d.archivos[1])
+  assert.deepEqual(d.filas, d.ids)
+  assert.equal(d.ruta, false)
+})
+
+test('un montaje de antes, sin `material`, se dibuja como siempre', () => {
+  const tsx = readFileSync(PLANTILLA, 'utf8')
+  assert.match(tsx, /videos: D\.material \?\? \[\], huecos: D\.huecos/)
+  // Sin nada suyo, cada sitio dibuja lo del plan con el estilo de su sitio.
+  assert.match(tsx, /if \(!suyo\) return video \? <OffthreadVideo src=\{staticFile\(src\)\} muted style=\{estilo\} \/>/)
+})

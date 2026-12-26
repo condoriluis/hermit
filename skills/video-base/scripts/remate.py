@@ -22,8 +22,10 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 sys.path.append(str(BASE))  # al final: esto lo importan los estilos
+import cambiados  # noqa: E402
 import candado  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
+from partes import dibujar  # noqa: E402
 
 # La portada del primer fotograma, donde la deja `hacer.py` (PORTADA.md): la primera que exista.
 PORTADAS = ("portada.png", "public/portada.png", "portada/portada.png", "portada/portada.jpg")
@@ -47,12 +49,12 @@ def poner(tmp: Path, salida: Path) -> None:
     os.replace(tmp, salida)
 
 
-def rematar(proyecto: Path, composicion: str, prefijo: str, cuadros: Path | None = None) -> Path:
+def rematar(proyecto: Path, composicion: str, prefijo: str, cuadros: Path | None = None, por_partes: bool = False) -> Path:
     """
     Deja `out/<prefijo><nombre>.mp4` al día: `<nombre>` es el de la carpeta sin `prefijo`. `composicion` es el `--id` del
     render (el de la plantilla del estilo) y `cuadros`, el `cuadros_render.cjs` del estilo: con él el render saca los
     cuadros de cada clip a imágenes antes de dibujar (varias veces más rápido) y la composición los recibe con
-    `{"cuadros":true}`, así que van juntos.
+    `{"cuadros":true}`, así que van juntos. `por_partes`: los de un estilo que hace videos largos, minuto a minuto (`partes.py`).
     """
     raiz = Path(proyecto).resolve()
     edicion = raiz / "src" / "edicion.json"
@@ -62,16 +64,21 @@ def rematar(proyecto: Path, composicion: str, prefijo: str, cuadros: Path | None
     sonido = raiz / "public" / "sonido.wav"
     if not sonido.exists():
         sys.exit("remate: falta public/sonido.wav (lo deja hacer.py): no hay sonido que pegarle al video.")
+    # Lo que el usuario puso desde el Editor en lugar de una foto o un clip: si falta un archivo, no hay video nuevo.
+    cambiados.al_dia(raiz)
     nombre = raiz.name[len(prefijo):] if raiz.name.startswith(prefijo) else raiz.name
     salida = raiz / "out" / f"{prefijo}{nombre}.mp4"
     candado.tomar(raiz)
     try:
         comprobar_disco(raiz)
         sin_sonido = raiz / "out" / f"_{salida.stem}-video.mp4"
-        correr("node", BASE / "render.cjs", sin_sonido, f"--id={composicion}", "--muted",
-               "--concurrency=66%", "--crf=18", "--x264-preset=veryfast",
-               "--pixel-format=yuv420p", "--color-space=bt709",
-               *([f"--antes={cuadros}", '--props={"cuadros":true}'] if cuadros else []), cwd=raiz)
+        if por_partes:
+            dibujar(raiz, sin_sonido, composicion, cuadros)
+        else:
+            correr("node", BASE / "render.cjs", sin_sonido, f"--id={composicion}", "--muted",
+                   "--concurrency=66%", "--crf=18", "--x264-preset=veryfast",
+                   "--pixel-format=yuv420p", "--color-space=bt709",
+                   *([f"--antes={cuadros}", '--props={"cuadros":true}'] if cuadros else []), cwd=raiz)
         tmp = raiz / "out" / f"_{salida.name}"
         tmp.unlink(missing_ok=True)
         correr("ffmpeg", "-nostdin", "-y", "-v", "error", "-i", sin_sonido, "-i", sonido,

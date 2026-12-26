@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef } from 'react'
+import { deInicio, mismaFamilia } from '../../shared/elencos'
 import type { Card, Previa, Produce, SessionMeta } from '../../shared/types'
 import { VENTA } from '../../shared/venta'
 import { useDesplazando } from './desplazando'
@@ -44,7 +45,7 @@ export const Carteles = memo(function Carteles({
   const rejilla = useRef<HTMLDivElement>(null)
   useDesplazando(rejilla)
   // Un grupo por tipo de producción; los grupos sin carteles no salen.
-  const grupos = GRUPOS.map((g) => [g, cards.filter((c) => c.produce === g.produce)] as const).filter(
+  const grupos = GRUPOS.map((g) => [g, deInicio(cards).filter((c) => c.produce === g.produce)] as const).filter(
     ([, lista]) => lista.length
   )
   const [grupo, setGrupo] = useStored<string>('grupoEstilos', '')
@@ -93,7 +94,7 @@ export const Carteles = memo(function Carteles({
             c={c}
             activa={c.id === activa}
             previa={previas[c.id]}
-            hilos={sessions.filter((s) => s.cardId === c.id && !s.archived)}
+            hilos={sessions.filter((s) => !s.archived && mismaFamilia(cards, s.cardId, c.id))}
             acciones={acciones}
           />
         ))}

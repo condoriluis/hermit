@@ -18,19 +18,32 @@
  *   imágenes» se copia por contenido a `imagenes/` (`copiarImagenAlProyecto`). La limpieza guarda la que nombra una
  *   fuente o una imagen encima (Spec 15.J1) de `recortes.json`, y las que mandó «Usar en video»
  *   (`server/recortes/enviadas.ts`).
+ * - **Lo que va en lugar de una foto o un clip del estilo** (issue 662): `importarMaterial` y `copiarMaterial` lo dejan en
+ *   `public/tuyo/`, donde lo lee la plantilla, con el nombre de su contenido y lo que mide ya girado. La limpieza lo borra
+ *   si `public/edicion.json` ya no lo nombra y hace más de un día que se puso.
  */
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs'
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  utimesSync
+} from 'node:fs'
 import { copyFile, open, readdir, rename, rm, unlink } from 'node:fs/promises'
 import type { IncomingMessage } from 'node:http'
 import { basename, extname, join, relative, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { idioma, langDe } from '../shared/idioma.ts'
-import type { MedioImportado } from '../shared/recortes.ts'
+import type { MaterialCambiado, MedioImportado } from '../shared/recortes.ts'
 import { nombreAdjunto } from './agent.ts'
 import { falla, guardarCuerpo } from './http.ts'
 import { duracion } from './medios.ts'
+import { materialDe } from './recortes/declaracion.ts'
 import { CARPETA_IMAGENES, leerEnviadas, PATRON_COPIA_IMAGEN } from './recortes/enviadas.ts'
 import { SKILLS } from './skills.ts'
 import type { es } from './textos/exportar/es.ts'
@@ -45,6 +58,14 @@ const CARPETA_VIDEOS = 'videos'
 /** Lo que se importa a la pista principal (lo que el navegador reproduce y FFmpeg abre), por extensión. */
 const EXT_VIDEO_IMPORTAR = new Set(['.mp4', '.mov', '.webm'])
 const EXT_IMAGEN_IMPORTAR = new Set(['.png', '.jpg', '.jpeg', '.webp'])
+/** Donde van los archivos de la persona que toman el lugar de uno del estilo: en `public/`, que es lo que lee la plantilla. */
+const CARPETA_TUYO = join('public', 'tuyo')
+/** Una copia de esa carpeta, o una que se quedó a medias de subir. */
+const PATRON_TUYO = /^(medio-[0-9a-f]{16}\.\w+|_subiendo-.+)$/i
+/** Lo que se guarda una copia que ya nadie nombra: otra ventana, con su deshacer, puede volver a pedirla. */
+const UN_DIA = 24 * 3600_000
+/** Los códecs que el navegador reproduce siempre. Los demás (el HEVC de un celular) se pasan a H.264 al importarlos. */
+const CODECS_WEB = new Set(['h264', 'vp8', 'vp9', 'av1'])
 /** El tope de lo importado: el mismo de una pista de música (`subirPista`). */
 export const MAX_IMPORTAR = 100_000_000
 /** Las carpetas de las skills que guardan sonidos. */
@@ -374,6 +395,37 @@ export function conNombresDeCopias<T extends { nombre: string; src: string }>(pr
  * historial de deshacer que pueda volver a pedirlas). Devuelve los archivos borrados.
  */
 export async function limpiarCopias(proyecto: string): Promise<string[]> {
+  return [...limpiarTuyo(proyecto), ...(await limpiarDelPanel(proyecto))]
+}
+
+/** Las copias de `public/tuyo/` que `public/edicion.json` ya no nombra. Las que no se aplican a nada (el agente cambió esa
+ *  foto) siguen nombradas, así que se quedan. Una edición que no se lee no dice nada: no se borra nada. */
+function limpiarTuyo(proyecto: string): string[] {
+  const dir = join(proyecto, CARPETA_TUYO)
+  if (!existsSync(dir)) return []
+  const edicion = join(proyecto, 'public', 'edicion.json')
+  try {
+    if (existsSync(edicion)) JSON.parse(readFileSync(edicion, 'utf8'))
+  } catch {
+    return []
+  }
+  const usadas = new Set(
+    Object.values(materialDe(proyecto)).map((m) => nombreDe(String((m as { src?: unknown } | null)?.src ?? '')))
+  )
+  return readdirSync(dir).filter((f) => {
+    const ruta = join(dir, f)
+    try {
+      if (!PATRON_TUYO.test(f) || usadas.has(f.toLowerCase()) || Date.now() - statSync(ruta).mtimeMs < UN_DIA)
+        return false
+      unlinkSync(ruta)
+      return true
+    } catch {
+      return false
+    }
+  })
+}
+
+async function limpiarDelPanel(proyecto: string): Promise<string[]> {
   const carpetas = [
     { dir: join(proyecto, CARPETA_AUDIO), patron: PATRON_COPIA },
     { dir: join(proyecto, CARPETA_IMAGENES), patron: PATRON_COPIA_IMAGEN }
@@ -463,6 +515,95 @@ export async function importarMedio(
   return { medio, ...comun, duracion: medida.duracion, ancho: medida.ancho, alto: medida.alto, fps: medida.fps }
 }
 
+/** Lo que contesta importar una foto o un clip para un hueco del estilo: lo suyo de `MaterialCambiado`. */
+export type MaterialImportado = Pick<MaterialCambiado, 'src' | 'tipo' | 'nombre' | 'ancho' | 'alto' | 'dura'>
+
+/**
+ * Guarda en `public/tuyo/` la foto o el clip que sube la persona (cuerpo crudo) para ponerlo en lugar de uno del estilo.
+ * Se comprueba como lo que importa `importarMedio`; lo que no vale no queda en disco: `undefined`.
+ */
+export async function importarMaterial(
+  req: IncomingMessage,
+  proyecto: string,
+  nombre: string
+): Promise<MaterialImportado | undefined> {
+  const limpio = nombre.trim().split(/[\\/]/).pop() ?? ''
+  const ext = extname(limpio).toLowerCase()
+  if (!EXT_VIDEO_IMPORTAR.has(ext) && !EXT_IMAGEN_IMPORTAR.has(ext)) {
+    req.resume()
+    return undefined
+  }
+  const dir = join(proyecto, CARPETA_TUYO)
+  mkdirSync(dir, { recursive: true })
+  const subido = join(dir, `_subiendo-${randomUUID()}${ext}`)
+  try {
+    await guardarCuerpo(req, subido, { max: MAX_IMPORTAR })
+    return await materialDesde(proyecto, subido, limpio)
+  } catch {
+    return undefined
+  } finally {
+    await rm(subido, { force: true })
+  }
+}
+
+/** Copia una foto de «Mis imágenes» a `public/tuyo/`, para lo mismo. */
+export async function copiarMaterial(
+  proyecto: string,
+  origen: string,
+  nombre: string
+): Promise<MaterialImportado | undefined> {
+  return materialDesde(proyecto, origen, nombre)
+}
+
+/** Deja `origen` en `public/tuyo/` con el nombre de su contenido, una sola vez, y lo mide. */
+async function materialDesde(proyecto: string, origen: string, nombre: string): Promise<MaterialImportado | undefined> {
+  const ext = extname(origen).toLowerCase()
+  const clip = EXT_VIDEO_IMPORTAR.has(ext)
+  if (!clip && !EXT_IMAGEN_IMPORTAR.has(ext)) return undefined
+  const medida = await medirImagen(origen)
+  if (!medida || (clip && !(medida.duracion > 0))) return undefined
+  const pasar = clip && !(CODECS_WEB.has(medida.codec ?? '') && medida.ochoBits)
+  const archivo = `medio-${(await hashDe(origen)).slice(0, 16)}${pasar ? '.mp4' : ext}`
+  const dir = join(proyecto, CARPETA_TUYO)
+  const destino = join(dir, archivo)
+  if (existsSync(destino)) {
+    // Vuelve a contar desde hoy: la limpieza no se la lleva mientras se deshace y se rehace.
+    const ahora = new Date()
+    utimesSync(destino, ahora, ahora)
+  } else {
+    mkdirSync(dir, { recursive: true })
+    const temporal = join(dir, `_subiendo-${randomUUID()}${extname(archivo)}`)
+    try {
+      if (pasar) await pasarAH264(origen, temporal)
+      else await copyFile(origen, temporal)
+      await rename(temporal, destino)
+    } finally {
+      await rm(temporal, { force: true })
+    }
+  }
+  return {
+    src: `tuyo/${archivo}`,
+    tipo: clip ? 'clip' : 'foto',
+    nombre: nombre.trim().slice(0, 120) || archivo,
+    ancho: medida.ancho,
+    alto: medida.alto,
+    ...(clip ? { dura: Math.round(medida.duracion * 1000) / 1000 } : {})
+  }
+}
+
+/** Un clip que el navegador no siempre reproduce, en uno que sí: el monitor lo enseña y el export lo dibuja. Va sin sonido. */
+async function pasarAH264(origen: string, destino: string): Promise<void> {
+  await execFileP(
+    'ffmpeg',
+    [
+      ...['-v', 'error', '-y', '-i', origen, '-map', '0:v:0', '-an'],
+      ...['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p'],
+      ...['-vf', 'crop=trunc(iw/2)*2:trunc(ih/2)*2', '-movflags', '+faststart', destino]
+    ],
+    { timeout: 900_000, windowsHide: true }
+  )
+}
+
 const execFileP = promisify(execFile)
 
 /** `25/1` o `30000/1001` en cuadros por segundo, con dos decimales; `undefined` si no es una fracción sana. */
@@ -475,32 +616,60 @@ const cuadrosPorSegundo = (fraccion: unknown): number | undefined => {
 }
 
 /**
- * La imagen del archivo según ffprobe: el tamaño y los cuadros por segundo de su primera pista de video, y lo que dura.
- * Una foto también es una pista de video para ffprobe (un cuadro). `undefined` si no tiene imagen: no es video ni foto.
+ * La imagen del archivo según ffprobe: el tamaño con que se ve (un clip o una foto de celular se guarda de lado, con su
+ * giro aparte), los cuadros por segundo de su primera pista de video, y lo que dura. Una foto también es una pista de
+ * video para ffprobe (un cuadro). `undefined` si no tiene imagen: no es video ni foto.
  */
-export async function medirImagen(
-  ruta: string
-): Promise<{ ancho: number; alto: number; fps?: number; duracion: number } | undefined> {
+export async function medirImagen(ruta: string): Promise<
+  | {
+      ancho: number
+      alto: number
+      fps?: number
+      duracion: number
+      codec?: string
+      /** El color es de 8 bits, 4:2:0: el que reproduce cualquier navegador. */
+      ochoBits: boolean
+    }
+  | undefined
+> {
   try {
     const { stdout } = await execFileP(
       'ffprobe',
       [
-        ...['-v', 'error', '-select_streams', 'v:0'],
-        ...['-show_entries', 'stream=width,height,avg_frame_rate,r_frame_rate:format=duration', '-of', 'json', ruta]
+        // El giro de una foto (EXIF) solo sale al leer su cuadro; el de un clip, en su pista: se lee uno solo.
+        ...['-v', 'error', '-select_streams', 'v:0', '-read_intervals', '%+#1'],
+        ...[
+          '-show_entries',
+          'stream=codec_name,pix_fmt,width,height,avg_frame_rate,r_frame_rate:stream_side_data=rotation:frame_side_data=rotation:format=duration'
+        ],
+        ...['-of', 'json', ruta]
       ],
       { timeout: 20_000, windowsHide: true }
     )
+    type Giros = { side_data_list?: { rotation?: number }[] }
     const j = JSON.parse(String(stdout)) as {
-      streams?: { width?: number; height?: number; avg_frame_rate?: string; r_frame_rate?: string }[]
+      streams?: ({
+        codec_name?: string
+        pix_fmt?: string
+        width?: number
+        height?: number
+        avg_frame_rate?: string
+        r_frame_rate?: string
+      } & Giros)[]
+      frames?: Giros[]
       format?: { duration?: string }
     }
     const v = j.streams?.[0]
     if (!v?.width || !v.height) return undefined
+    const giro = [v, j.frames?.[0]].flatMap((x) => x?.side_data_list ?? []).find((d) => d.rotation !== undefined)
+    const deLado = Math.abs(Number(giro?.rotation ?? 0)) % 180 === 90
     return {
-      ancho: v.width,
-      alto: v.height,
+      ancho: deLado ? v.height : v.width,
+      alto: deLado ? v.width : v.height,
       fps: cuadrosPorSegundo(v.avg_frame_rate) ?? cuadrosPorSegundo(v.r_frame_rate),
-      duracion: Math.max(0, Number(j.format?.duration) || 0)
+      duracion: Math.max(0, Number(j.format?.duration) || 0),
+      codec: v.codec_name,
+      ochoBits: /^yuvj?420p$/.test(v.pix_fmt ?? '')
     }
   } catch {
     return undefined
