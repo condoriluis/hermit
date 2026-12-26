@@ -8,12 +8,15 @@ del giro y acaba con ella.
     cues, musica = de(plan, carpeta)       # [(segundo, archivo, volumen)] y el WAV de la música, o None
 """
 import math
+import sys
 import wave
 from pathlib import Path
 
 import numpy as np
 
-import gente
+sys.path.append(str(Path(__file__).resolve().parent))
+import escenas as antes  # noqa: E402
+import gente  # noqa: E402
 
 R = 48000
 R_MUSICA = 24000
@@ -439,7 +442,6 @@ def eventos(plan) -> list[tuple[float, str, float]]:
         elif trato == "mensaje":
             fuera += [(t0 + .05, "papel", .3)] if e.get("papel") else [(g["t"], "mensaje", .24) for g in e["mensajes"]]
         elif trato == "cifra":
-            import escenas as antes
             fuera.append((t0 + .1, {"calendario": "papel", "reloj": "tic", "recibo": "papel", "numero": "cifra"}[antes.forma_de(e)], .3))
         if e.get("suena"):
             fuera.append((t0, "pasos_" + SUELOS.get(plan.de[k].en, "madera") if e["suena"] == "pasos" else {"golpe": "portazo"}.get(e["suena"], e["suena"]), .34 if e["suena"] != "telefono" else .22))
@@ -468,7 +470,7 @@ def de(plan, carpeta: Path, con_musica: bool = True) -> tuple[list[tuple[float, 
             continue
         noche, trozos = t.luz == "noche", max(1, math.ceil(dura / 14))
         cada = math.floor((dura - .5) / trozos * 2) / 2 + .5
-        clave = f"lugar_{t.en}{'_noche' if noche else ''}{'_lluvia' if t.lluvia else ''}_{cada:g}".replace(".", "-")
+        clave = f"lugar_{t.en}{'_noche' if noche else ''}{'_lluvia' if t.lluvia else ''}_{cada:g}".replace(".", "_")  # sin guion: `a_public` borra `<nombre>-*.wav` al copiar, y «…12» se llevaría «…12-5»
         if clave not in hechos:
             hechos[clave] = escribir(carpeta / f"{clave}.wav", _ambiente(t.en, noche, t.lluvia, cada, np.random.default_rng(sum(map(ord, clave)))), pico=None)
         cues += [(t.t0 + j * (cada - .5), hechos[clave], .34) for j in range(trozos)]

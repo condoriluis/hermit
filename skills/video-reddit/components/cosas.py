@@ -3,8 +3,12 @@
 `cosa(nombre, id, p)` da el dibujo de uno en un cuadrado de 700×700, apoyado en `BASE`, y lo que se mueve en él, con las
 mismas claves que los lugares (`vivos`). `en_mano(nombre, p)` es lo que un personaje lleva, con el asa en (0, 0).
 """
-from paleta import mezcla
-from trazos import circ, elip, forma, grupo, linea, n, poli, rect
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent))
+from paleta import mezcla  # noqa: E402
+from trazos import circ, elip, forma, grupo, linea, n, poli, rect  # noqa: E402
 
 BASE = 610  # donde se apoya un objeto en su cuadrado
 

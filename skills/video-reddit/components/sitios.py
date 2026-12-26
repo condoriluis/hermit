@@ -11,11 +11,14 @@ formato lo encuadra a su manera. `sitio(nombre, …)` devuelve:
 El suelo por donde se anda está en `G`. Todo es propio: no hay nada que anotar en `FUENTES.md`.
 """
 import random
+import sys
 from functools import lru_cache
+from pathlib import Path
 
-import paleta
-from paleta import mezcla
-from trazos import circ, elip, forma, grad, grupo, halo, linea, n, poli, rect, svg
+sys.path.append(str(Path(__file__).resolve().parent))
+import paleta  # noqa: E402
+from paleta import mezcla  # noqa: E402
+from trazos import circ, elip, forma, grad, grupo, halo, linea, n, poli, rect, svg  # noqa: E402
 
 W, H, G = 2800, 2400, 1500
 CX = W / 2

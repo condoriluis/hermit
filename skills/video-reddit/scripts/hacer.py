@@ -664,7 +664,7 @@ def main() -> None:
         return main_de_antes()
     if con_mundo():
         from hacer_relato import hacer
-        return hacer(PROYECTO, formato_arg, nombre_arg, "--revisa" in _args)
+        return hacer(sys.modules[__name__], PROYECTO, formato_arg, nombre_arg, "--revisa" in _args)
     datos, errores = leer_escenas()
     voz = buscar_voz()
     revisa = "--revisa" in _args
