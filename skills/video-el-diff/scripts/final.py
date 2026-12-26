@@ -38,12 +38,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from PIL import Image
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from comun import (comprobar_disco, enlazar_modulos, ffmpeg, masterizar, reemplazar, sonoridad,  # noqa: E402
                    turno_render)
 from disco import guardar_json  # noqa: E402  de video-base, que comun.py pone en sys.path
+from PIL import Image  # noqa: E402 — tras comun.py, que trae `hermit`: dice qué paquete falta
 
 PEDAZO = 750  # cuadros (25 s): 11,676 cuadros en 16 pedazos para 4 Edge
 BITRATE = 20_000_000  # H.264 a 20 Mbps: VMAF 97 contra el x264 de antes, que pesaba un 25 % más

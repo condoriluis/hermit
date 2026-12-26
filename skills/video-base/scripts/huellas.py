@@ -33,11 +33,11 @@ import unicodedata
 from datetime import datetime, timedelta
 from pathlib import Path
 
-import numpy as np
-from PIL import Image, ImageOps
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hermit import MODELOS, ffmpeg, turno, vectorizar  # noqa: E402
+from hermit import MODELOS, ffmpeg, turno, vectorizar  # noqa: E402 — antes que NumPy: dice qué paquete falta
+
+import numpy as np  # noqa: E402
+from PIL import Image, ImageOps  # noqa: E402
 
 # Lo que se dice de un video, en palabras. `paleta` (dos colores) y `objetos` (ids de la biblioteca) van aparte.
 CAMPOS = ["tema", "forma", "apertura", "lugar", "protagonista", "pieza"]
