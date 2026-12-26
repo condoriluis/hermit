@@ -18,7 +18,9 @@ import tempfile
 from html import escape
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'video-base' / 'scripts'))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import PP_ALIGN
@@ -26,7 +28,6 @@ from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
 from fpdf import FPDF
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'video-base' / 'scripts'))
 from disco import guardar_json  # noqa: E402
 
 # La paleta por defecto es la de Hermit; `presentacion.json` puede traer "acento" y "fondo"

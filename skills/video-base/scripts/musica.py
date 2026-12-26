@@ -33,6 +33,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+
 SR = 48000
 MARCA = "Hermit: con música"
 AQUI = Path(__file__).resolve().parent

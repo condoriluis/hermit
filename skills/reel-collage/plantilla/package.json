@@ -3,13 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "studio": "remotion studio src/index.ts",
-    "render": "remotion render src/index.ts Reel out/reel.mp4"
+    "studio": "remotion studio src/index.ts"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.532",
     "@remotion/google-fonts": "^4.0.532",
     "@remotion/media-utils": "^4.0.532",
+    "gsap": "3.14.2",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "remotion": "^4.0.532"

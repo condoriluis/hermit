@@ -1,89 +1,97 @@
 """
-Crea el proyecto de un reel, `reel-<nombre>`: copia la plantilla de Remotion, la biblioteca de poses del personaje a
-public/personaje (y suma a src/poses.ts las que la plantilla no nombra) y enlaza node_modules al que comparten todos los
-reels (espacio.py de video-base).
+Crea el proyecto de un collage, `reel-<nombre>` (el de la línea `Carpeta:` de Hermit):
 
-    python -B nuevo.py <nombre> [--formato vertical|horizontal]
+    python -I -B -X utf8 <skill>/scripts/nuevo.py <nombre> [--formato vertical|horizontal]
 
-El formato es el de la línea `Formato:` del mensaje (sin ella, vertical): queda en `FORMATO` de src/datos.ts, del que
-leen la composición (1080x1920 o 1920x1080) y los scripts.
+El formato es el de la línea `Formato:` del mensaje (sin ella, vertical). Deja:
 
-Va en el directorio actual (Hermit lanza la card en `trabajo/reel-collage`, y su panel de etapas busca ahí la carpeta
-del reel); dentro de otro proyecto, junto a él.
+  package.json, src/, remotion.config.ts, tsconfig.json   la plantilla: Remotion dibuja src/edicion.json, que escribe
+                                                        el director (hacer.py)
+  public/assets/collage/                                tokens.css y fonts/, las de video-base que usa el estilo
+  personaje/                                            los recortes del usuario, si los tiene en la skill (POSES.md)
+  fuentes/voz/   fuentes/imagenes/   out/   revision/
+  node_modules                                          un enlace al que comparten todos los proyectos (espacio.py)
+
+Va en el directorio actual (Hermit lanza la card en `trabajo/reel-collage`, y su panel de etapas busca ahí la carpeta);
+dentro de un proyecto, junto a él.
 """
 
 import argparse
-import re
+import json
+import os
 import shutil
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from comun import FORMATOS, SKILL  # noqa: E402
-from espacio import enlazar_modulos  # noqa: E402  de video-base, que comun.py pone en sys.path
+sys.stdout.reconfigure(encoding="utf-8")
+SKILL = Path(__file__).resolve().parent.parent
+# Los demás scripts de la skill buscan video-base por HERMIT_SKILLS: que sea la de esta copia.
+os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
+sys.path.append(str(SKILL / "components"))  # al final: hacer.py importa este
+sys.path.append(str(SKILL.parent / "video-base" / "scripts"))
+import aspecto  # noqa: E402
+from disco import guardar_json  # noqa: E402
+from espacio import enlazar_modulos  # noqa: E402
 
-PERSONAJE = SKILL / "personaje"
-
-
-def sumar_poses(poses_ts: Path) -> None:
-    """
-    src/poses.ts nombra solo las poses que hay en la biblioteca: las de la plantilla que el usuario no mandó se quitan
-    (así `tsc` avisa si el guion pide una que no existe), y las suyas que la plantilla no nombra entran con alto 650.
-    """
-    hay = {p.stem for p in PERSONAJE.glob("*.png")}
-    lineas = poses_ts.read_text(encoding="utf8").splitlines(keepends=True)
-    linea = re.compile(r"^\s+(\w+): \{ src:")
-    texto = "".join(l for l in lineas if not (m := linea.match(l)) or m.group(1) in hay)
-    nombradas = set(re.findall(r"^\s+(\w+): \{ src:", texto, re.M)) | {"cabeza"}
-    suyas = "".join(f'  {n}: {{ src: "personaje/{n}.png", alto: 650 }},\n' for n in sorted(hay - nombradas))
-    poses_ts.write_text(texto.replace("} as const satisfies", f"{suyas}}} as const satisfies", 1), encoding="utf8", newline="\n")
+FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
+PERSONAJE = SKILL / "personaje"  # lo del usuario: no está en el repo (.gitignore)
+TAMANOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 
 
-def poner_formato(datos_ts: Path, formato: str) -> None:
-    """El formato en `FORMATO` de src/datos.ts: de ahí salen el tamaño de la composición y el de los scripts."""
-    texto, n = re.subn(r'(?m)^export const FORMATO = "\w+"', f'export const FORMATO = "{formato}"',
-                       datos_ts.read_text(encoding="utf8"))
-    if n != 1:
-        raise SystemExit(f"No encontré `export const FORMATO = \"...\"` en {datos_ts}.")
-    datos_ts.write_text(texto, encoding="utf8", newline="\n")
+def piezas(destino: Path) -> None:
+    """tokens.css y las fuentes del estilo, en `public/assets/collage/`: hacer.py las pone al día en cada corrida."""
+    casa = destino / "public" / "assets" / "collage"
+    (casa / "fonts").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(SKILL / "assets" / "tokens.css", casa)
+    for archivo, _ in aspecto.FUENTES.values():
+        if not (casa / "fonts" / archivo).exists():
+            shutil.copy2(FUENTES / archivo, casa / "fonts")
+
+
+def modulos(destino: Path) -> None:
+    """node_modules: un enlace al que comparten todos los proyectos. La primera vez sale del de otro proyecto."""
+    vecinos = [p for p in destino.parent.glob("*/node_modules") if p.parent != destino]
+    enlazar_modulos(destino, "reel-collage", SKILL / "plantilla", vecinos)
+
+
+def crear(destino: Path, formato: str = "vertical", con_modulos: bool = True) -> None:
+    shutil.copytree(SKILL / "plantilla", destino, ignore=shutil.ignore_patterns("__pycache__", "node_modules", "out"), dirs_exist_ok=True)
+    e = destino / "src" / "edicion.json"
+    d = json.loads(e.read_text(encoding="utf-8"))
+    d["ancho"], d["alto"] = TAMANOS[formato]
+    guardar_json(e, d, indent=None, salto=False)
+    piezas(destino)
+    if (PERSONAJE / "POSES.md").exists():
+        shutil.copytree(PERSONAJE, destino / "personaje", ignore=shutil.ignore_patterns("*.md"), dirs_exist_ok=True)
+    for c in ("fuentes/voz", "fuentes/imagenes", "out", "revision"):
+        (destino / c).mkdir(parents=True, exist_ok=True)
+    if con_modulos:
+        modulos(destino)
 
 
 def main() -> None:
     a = argparse.ArgumentParser(usage=__doc__)
     a.add_argument("nombre")
-    a.add_argument("--formato", choices=FORMATOS, default="vertical")
+    a.add_argument("--formato", choices=TAMANOS, default="vertical")
     a = a.parse_args()
-    if not (PERSONAJE / "POSES.md").exists():
-        raise SystemExit("No hay biblioteca de poses: pídele al usuario sus fotos y su voz (\"El personaje\" en SKILL.md).")
-    # La carpeta viene absoluta en la línea `Carpeta:` de Hermit (`reel-<nombre>`): el proyecto no depende del directorio
-    # donde se corra. Un nombre suelto cae en el directorio actual y lleva el prefijo `reel-`.
+    # La carpeta viene absoluta en la línea `Carpeta:` de Hermit; un nombre suelto cae en el directorio actual, con `reel-`.
     pedido = Path(a.nombre)
     if pedido.is_absolute():
         destino = pedido
-        base = pedido.parent
     else:
-        base = Path.cwd()
-        # Dentro de un proyecto (tiene package.json, como otro reel), junto a él: si no, saldría un reel dentro de otro.
-        if (base / "package.json").exists():
-            base = base.parent
-        nombre = a.nombre if a.nombre.startswith("reel-") else f"reel-{a.nombre}"
-        destino = base / nombre
+        casa = Path.cwd()
+        # Dentro de un proyecto (tiene package.json), junto a él: si no, saldría un video dentro de otro.
+        if (casa / "package.json").exists():
+            casa = casa.parent
+        destino = casa / (a.nombre if a.nombre.startswith("reel-") else f"reel-{a.nombre}")
     # La carpeta de las skills no es un lugar de trabajo: el proyecto quedaría donde Hermit no lo ve.
     if SKILL.parent in destino.resolve().parents or destino.resolve() == SKILL.parent:
         raise SystemExit(f"{destino} cae dentro de la carpeta de las skills: pasa la ruta completa de la línea `Carpeta:`.")
     if destino.exists():
-        raise SystemExit(f"{destino} ya existe: usa otro nombre (puede ser de otra sesión haciendo el mismo reel).")
-    shutil.copytree(SKILL / "plantilla", destino)
-    shutil.copytree(PERSONAJE, destino / "public" / "personaje", ignore=shutil.ignore_patterns("*.md"))
-    sumar_poses(destino / "src" / "poses.ts")
-    poner_formato(destino / "src" / "datos.ts", a.formato)
-    for d in ("public/img", "fuentes/estilo", "fuentes/tema", "fuentes/material", "fuentes/scripts", "revision", "out"):
-        (destino / d).mkdir(parents=True, exist_ok=True)
-
-    # La primera vez, del de otro reel viejo: los episodios de El Diff tienen su propia plantilla y sus versiones pueden ser otras.
-    vecinos = [p for p in base.glob("reel-*/node_modules") if p.parent != destino]
-    enlazar_modulos(destino, "reel-collage", SKILL / "plantilla", vecinos)
-    print(f"listo ({a.formato}): {destino}")
+        raise SystemExit(f"{destino} ya existe: usa otro nombre (puede ser de otra sesión haciendo el mismo video).")
+    crear(destino, a.formato)
+    print(f"listo ({a.formato}): {destino}\nSigue: fuentes/investigacion.md, guion.md, escenas.json, la voz (VOZ.md) y hacer.py")
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -1,183 +1,98 @@
 ---
 name: reel-collage
-description: Hace un reel de comedia, vertical (TikTok, Reels, Shorts) u horizontal (YouTube), sobre cualquier tema o sobre un guion que traiga el usuario. Un experto muy serio enseña a resolver una situación con pasos físicos absurdos que se ven literales, con las poses recortadas del usuario sobre fotos reales. Úsala cuando pidan un reel de comedia, otro reel como el anterior o un sketch con sus fotos.
+description: Hace un video de comedia en collage de papel recortado, vertical (TikTok, Reels, Shorts) u horizontal (YouTube), sobre cualquier tema o sobre un guion que traiga el usuario. Un presentador dibujado, o el usuario con sus fotos recortadas, cuenta algo absurdo muy en serio y cada frase se ve mientras se dice. Úsala cuando pidan un reel de comedia, un sketch en collage, otro como el anterior o uno con sus fotos.
 ---
 
-# Reel de comedia
+# Comedia en collage
 
-`<skill>` es esta carpeta y `<base>` es `video-base`, la carpeta junto a ella: lo que comparten
-los estilos de video (bajar y transcribir, masterizar, comprobar, la hoja de contacto). Lee su
-[`LEEME.md`](../video-base/LEEME.md) antes de empezar (los errores ya vistos). Los scripts van con el `python` del sistema y se corren
-desde la raíz del proyecto.
+`<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Antes de empezar lee de la base
+[`LEEME.md`](../video-base/LEEME.md) (los errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md),
+[`DURACION.md`](../video-base/DURACION.md), [`VOZ.md`](../video-base/VOZ.md) y [`PORTADA.md`](../video-base/PORTADA.md).
+Con la línea `Serie:`, el tema sale de [`SERIES.md`](../video-base/SERIES.md). Si el mensaje trae `Lote:`,
+[`LOTE.md`](../video-base/LOTE.md). Para un cambio en un video ya hecho, [`CONVERSAR.md`](../video-base/CONVERSAR.md).
 
-## La esencia
+Un video de aquí es una mesa llena de papel recortado: figuras impresas en puntos, con su borde blanco de tijera y su sombra,
+cinta, hojas rasgadas y manos que meten cosas en el cuadro. Quien cuenta habla en serio; lo absurdo está en lo que pasa. Tres
+palabras lo sostienen:
 
-Alguien plantea una situación difícil (un clip real y un comentario: "¿y aquí qué haces?"). Él, con la calma de un
-instructor, enseña cómo resolverla, y la solución es una cadena de acciones físicas absurdas que pasan en pantalla tal
-como las dice. Remata con una frase tranquila que contradice o achica todo lo que se vio. Tres palabras la sostienen:
+- **Literal.** Cada frase se ve mientras se dice. Una que no se puede ver se cambia.
+- **Seco.** La voz es tranquila, de quien explica un trámite. Nadie anuncia que esto es un chiste.
+- **Con forma.** Cada video tiene una estructura (abajo) y acaba donde ella manda, no donde se terminaron las ideas.
 
-- **Literal.** Cada frase se ve mientras se dice: el verbo es una pose y un movimiento, el sustantivo es un recorte, el
-  lugar es un escenario. Una frase que no se puede ver se cambia, o se le busca su imagen.
-- **Seco.** La voz es de instructivo, tranquila y sin pausas: la locura está en lo que dice. La imagen también: fotos
-  reales, recortes limpios, cámara fija, cortes secos, y al final él quieto.
-- **Escalada.** Cada paso es más grande que el anterior en tamaño, en violencia de caricatura y en absurdo, y cada uno se
-  justifica con una lógica falsa ("esto lo aturde el tiempo suficiente para…", "como es más grande que tú, necesitas
-  algo más grande").
+## Lo que no se negocia
 
-Así se cruzan la voz y la imagen; es el contrato que cumplen el guion y las escenas:
-
-| La voz | La imagen |
-|---|---|
-| El comentario o la pregunta del gancho | El clip real de la situación, con el comentario de Instagram encima |
-| "Déjenme enseñarles", "no es para tanto" | Él a cámara, abajo a la derecha, sobre el clip |
-| Una instrucción | Su pose y su movimiento, que empiezan en el verbo |
-| "Esto lo va a…" (la consecuencia) | El resultado: la criatura vuela, choca, queda tirada |
-| Un lugar, "el X más cercano" | Corte seco a ese escenario (cuando lo que vuela sale del cuadro, o en la palabra); entra por el borde opuesto |
-| La lógica falsa | Lo que nombra aparece como utilería (el elefante, el trampolín) |
-| El remate | Él quieto, de frente, junto a lo que quedó; el video corta en la última palabra |
-
-La evidencia (once reels de referencia, transcritos y mirados cuadro a cuadro) está en
-[`ejemplos/referencia.md`](ejemplos/referencia.md); ábrelo cuando dudes de cómo lo resolvía él.
-
-## Lo que el usuario pidió y no se negocia
-
-- **Lo haces solo, de punta a punta.** La voz es TTS (`scripts/voz.py`), la que eligió el usuario: la de
-  `personaje/POSES.md` o, si el mensaje trae `Voz:` con una voz de AI Studio, Fish Audio o ElevenLabs, esa (ponla tal cual en
-  `"studio"` de `guion.json`; ver [`VOZ.md`](../video-base/VOZ.md)). El personaje sale de
-  su biblioteca de poses (`personaje/POSES.md`). Al usuario solo se le piden las poses que falten y, en cada reel, su
-  imagen de fondo. La primera vez, antes de nada, "El personaje" (abajo).
-- **Lo real se ve con su material original**: el clip de la situación, el logo, el producto. Las criaturas, la utilería y
-  los escenarios son recortes de fotos reales con licencia libre.
-- **Un dato que se diga es verdadero**, de su fuente primaria. Si el video del tema dice otra cosa, gana la fuente y se lo
-  dices al usuario.
-- **Derechos:** el personaje recortado es el del usuario; el fondo y el escenario llevan licencia libre; nada de personas
-  ajenas generadas con IA.
-- El proyecto es `reel-<tema>`, en la ruta completa de la línea `Carpeta:` del mensaje (la pone Hermit, sola o en la
-  línea `Lote:`; su panel de etapas la busca ahí); `nuevo.py` lo crea pasándole esa ruta tal cual. Sin esa línea,
-  `reel-<tema>` en el directorio actual. Las rutas que le des al usuario van en un bloque de código.
+- **Funciona sin fotos.** Hay cuatro presentadores dibujados. Si el usuario quiere salir él, pone sus recortes («Con sus fotos»).
+- **Cada frase tiene su acción** en `escenas.json`. `--revisa` no deja seguir si una se queda sin la suya.
+- **El arranque es una escena propia**, dibujada: algo le pasa a alguien y un letrero dice de qué va. No se abre con el clip de
+  otra persona ni con su comentario.
+- **Un dato que se dice de verdad es verdadero** y lleva su hecho en `fuentes/investigacion.md`. Lo inventado se nota inventado.
+- **Ninguna persona real en un golpe o en ridículo**, ni hecha con IA. El de enfrente es una cosa, un bicho o un presentador.
+- El proyecto va en la carpeta de la línea `Carpeta:`, tal cual. Sin ella, `reel-<tema>`.
 
 ## Formato
 
-El mensaje trae `Formato: vertical` o `Formato: horizontal` (lo elige el usuario en Hermit); sin esa línea, vertical. El
-reel se hace en ese y solo en ese, compuesto así desde el principio: `nuevo.py <tema> --formato <formato>` lo deja en
-`FORMATO` de `src/datos.ts`, de donde sacan su tamaño la composición y los scripts. Lo común a todos los estilos (nada
-recortado ni con barras; el otro formato es otro video en Hermit), en [`FORMATO.md`](../video-base/FORMATO.md).
+El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vertical. Los dos se componen aparte: en vertical
+hay dos en el cuadro, juntos, y la orilla de una mesa abajo; en horizontal, uno a cada lado y las cosas en las esquinas.
 
-- **`Formato: vertical`** (1080×1920, TikTok, Reels y Shorts): todo apilado, como lo hace él: el comentario arriba, él
-  abajo a la derecha y escenarios en fotos verticales. Lleva la portada de primer fotograma (paso 8).
-- **`Formato: horizontal`** (1920×1080, YouTube): el mismo reel, a lo ancho. En el gancho, el clip a pantalla completa,
-  el comentario arriba a la izquierda y él en el tercio derecho; en el sketch, escenarios en fotos horizontales, él en un
-  tercio y la criatura en el otro, los recortes a tres cuartos de su alto del vertical (`ESCALA`) y lo que vuela sale
-  por los lados. Sin portada dentro del video: `portada.png` es la miniatura de YouTube de
-  [`PORTADA.md`](../video-base/PORTADA.md) («En horizontal»), no se corre `portada.mjs` y `final.py` no la pega.
+- **`Formato: vertical`** (1080×1920): la portada va de primer cuadro.
+- **`Formato: horizontal`** (1920×1080): `portada.png` es la miniatura y no entra en el video.
 
-Cada plano en los dos, en «El formato» de [`ESCENAS.md`](ESCENAS.md).
-
-## De dónde sale el guion
-
-- **Un tema o un enlace**: lo escribes tú, en la voz de [`GUION.md`](GUION.md).
-- **Un guion o un texto del usuario**: se queda con sus palabras y su manera de hablar, y la esencia la pone la imagen.
-  Cómo se hace: "El guion del usuario" en [`GUION.md`](GUION.md).
-
-## En un lote
-
-Si el mensaje trae `Lote: video 3 de 20. Carpeta: <ruta>` (lo pone Hermit), eres uno de varios reels que hacen a
-la vez otros agentes, cada uno en su hilo:
-
-- el tema es el video de la línea `Enlace:`;
-- el proyecto es `python <skill>/scripts/nuevo.py <ruta> --formato <formato>`, con la ruta completa de `Carpeta:` tal
-  cual y el formato del mensaje: la carpeta tiene que quedar exactamente ahí, que es donde la busca el panel de Hermit;
-- vale [`LOTE.md`](../video-base/LOTE.md) de `video-base`: no preguntes ni escribas fuera de tu carpeta. Las poses que
-  falten se piden al entregar, como siempre, y el fondo lo buscas tú con licencia libre (paso 5). Sin biblioteca de
-  poses no hay reel: si está vacía, para y pide las fotos, lo único que se pregunta en un lote.
+Sin la línea `Duración:`, de 25 a 45 s (de 70 a 125 palabras). Con `Duración: 65 a 90 s` (para monetizar,
+[`DURACION.md`](../video-base/DURACION.md)), `"monetizar": true`, de 200 a 230 palabras y **dos situaciones**: la segunda
+abre con `"situacion": true` y complica la primera, no la repite. `hacer.py` para si la voz o el video miden otra cosa.
 
 ## Pasos
 
-1. **Proyecto.** `python <skill>/scripts/nuevo.py <tema> --formato <formato>` (el de la línea `Formato:`; sin ella,
-   `vertical`). Copia las poses de la biblioteca a `public/personaje/` y las suma a `src/poses.ts` (las que no trae la
-   plantilla, con alto 650: ajústalo en el proyecto). Pídele al usuario,
-   en el mismo mensaje en que le cuentas el plan, su **imagen de fondo**: la foto del lugar donde pasa el sketch (si no
-   tiene, la buscas tú en el paso 5). Listo cuando la carpeta tiene `node_modules` y `public/personaje/`. Ese
-   `node_modules` es un enlace al que comparten todos los reels: no corras `npm install` en el reel, cambiaría el de
-   todos.
-2. **Fuentes.** `python <base>/scripts/fuente.py <url> fuentes/tema` baja y transcribe el video del tema. Busca el
-   **clip de la situación** para el gancho (el momento del video, el demo, la noticia en video; sin enlace, un clip de
-   stock de la situación o una grabación de pantalla; si no hay video, la foto real) y recórtalo a sus 4-8 s clave en
-   `public/clip.mp4`. Si el usuario manda otro reel de referencia, bájalo a
-   `fuentes/estilo` y míralo en una hoja (`node <base>/scripts/hoja.mjs fuentes/estilo/video.mp4 revision/estilo.png
-   --cada 0.5`). Listo cuando sabes qué situación cuenta el tema y tienes su clip.
-3. **Guion.** Con la línea `Serie:`, el tema es el de su archivo ([`SERIES.md`](../video-base/SERIES.md)). Escríbelo según
-   [`GUION.md`](GUION.md), con las palabras que quepan en la `Duración:` pedida, en `guion.md` (el texto, la tabla de acciones y la de fuentes) y en
-   `guion.json` (las frases para la voz). Listo cuando cada frase tiene su fila en la tabla de acciones (pose, qué se
-   mueve, escenario) y los pasos escalan hasta el remate.
-4. **Voz.** `python <skill>/scripts/voz.py --oir`. Listo cuando dura entre 20 y 32 s (con la línea `Duración:`, lo
-   que pida: [`DURACION.md`](../video-base/DURACION.md)) y la
-   transcripción trae cada nombre propio bien y ninguna palabra pegada entre dos frases.
-5. **Material.** Un escenario por lugar (foto real del formato: vertical u horizontal; el primero, la imagen de fondo
-   del usuario si la mandó), cada criatura y cada pieza de utilería. Cada original va a
-   `fuentes/material/` y lo que entra al video, a `public/img/`: los recortes con
-   `python <base>/scripts/recorte.py fuentes/material/<foto> public/img/<nombre>.png` (limpios, sin borde), los
-   logos en SVG con `scripts/svg_png.py`, las capturas con `scripts/captura.py`.
-   Lo que hay que buscar con licencia libre encárgaselo a un subagente con `model: "sonnet"`: qué foto (la criatura de
-   cuerpo entero y de lado, el escenario con piso y en el formato del reel), licencias que valen (CC0, dominio público,
-   Unsplash, Pexels; no CC-BY-SA), dónde buscar (Wikimedia Commons, Pexels, Met Museum Open Access), y que devuelva texto, no imágenes.
-   Una persona que recibe los golpes es de dominio público o CC0, o no se le reconoce la cara: la licencia de Pexels no
-   deja mostrar a alguien identificable de forma negativa. Los logos y productos del tema son material original.
-   Listo cuando cada fila de la tabla de acciones tiene sus archivos y los miraste.
-6. **Escenas.** Llena `src/Reel.tsx` según [`ESCENAS.md`](ESCENAS.md): el ejemplo que trae la plantilla enseña cada
-   movimiento. Los comentarios y los letreros van en la lista `src/textos.json`, nunca en el JSX («Los textos» de
-   `ESCENAS.md`): así el Editor los muestra en su línea de tiempo. Corre `npx tsc -p .`. Listo cuando compila y cada
-   acción arranca en su verbo.
-7. **Revisión.** `python <skill>/scripts/revisar.py <segundos>` con los segundos de cada lanzamiento, choque y corte de
-   escenario, y mira `revision/hoja.png`; cada problema se busca primero en "Problemas conocidos" de `ESCENAS.md`.
-   Listo cuando en cada celda se ve lo que dice la voz en ese momento, nada queda tapado o cortado, y lo que sale de un
-   escenario entra al siguiente.
-8. **Final.** `python <skill>/scripts/final.py <nombre>` renderiza, masteriza a −14 LUFS con el pico a −1 dBTP y
-   pasa `comprobar.mjs`; si algo sale con ✘, arréglalo antes de entregar. Al terminar, `declarar.py` (lo llama él;
-   se corre solo, sin dibujar nada) escribe la línea de tiempo del Editor en `src/edicion.json`: las escenas, la voz y
-   cada entrada de `textos.json`, editable: en el Editor se cambian los textos de un comentario (usuario, hace
-   cuánto, el comentario y sus likes) o de un letrero y su tramo, y el siguiente render los dibuja
-   (`textosConCapas` de `plantilla/src/edicion.ts`), con la letra achicada si no caben y el aviso si ni así.
-   Después, una hoja más con `revisar.py --sin-render` sobre el final (copia el MP4 a `out/borrador.mp4`) para
-   confirmar que es la versión nueva. Luego su
-   portada como primer cuadro ([`PORTADA.md`](../video-base/PORTADA.md) de la base), con lo que diga la línea `Imágenes:`
-   ([`FLOW.md`](../video-base/FLOW.md)): collage de fotos reales y él,
-   recortado de su pose más seria (pásala de referencia: otro `-i`, o en `referencias`), frente a la situación del gancho. En
-   horizontal, eso mismo es la miniatura de YouTube («En horizontal» de `PORTADA.md`), que no entra en el video.
-   Entrega la ruta, el guion, qué es material real y qué recorte de stock, y lo que no revisaste: el audio no lo oyes,
-   solo lo transcribes. No le propongas al usuario cambios a la skill al entregar.
+1. **El proyecto:** `python -I -B -X utf8 <skill>/scripts/nuevo.py <carpeta> [--formato horizontal]`.
+2. **`fuentes/investigacion.md`.** Si todo es inventado, dilo ahí en una línea. Si cuenta algo de verdad, un apartado
+   `## H1 · <qué>` por hecho, con su `- Dato:`, su `- Estado: probado` y sus `- Fuente:`. Las imágenes que pongas a mano, en
+   `## Imágenes`: `- Imagen: fuentes/imagenes/x.jpg — de quién es, con qué licencia, dirección`.
+3. **El guion**, en `guion.md`, según [`GUION.md`](GUION.md).
+4. **Las escenas**, en `escenas.json`, según [`ESCENAS.md`](ESCENAS.md).
+5. **La revisión:** `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta> --revisa`. Tarda un segundo y dice todo lo
+   que falla de una vez. No pidas la voz hasta que pase.
+6. **Mira unos cuadros** antes de gastar: `python -I -B -X utf8 <skill>/scripts/cuadro.py <carpeta> --t 1,6,12,20 --salida
+   <carpeta>/revision/c.png`. No necesita voz: estima los tiempos.
+7. **La voz**, en `fuentes/voz/`, según la línea `Voz:` ([`VOZ.md`](../video-base/VOZ.md)). **La música:** con la línea
+   `Música:`, en `public/musica.mp3`. Sin ella, `hacer.py` compone una que dura lo que el video y cambia con sus escenas. Los
+   efectos son los de `assets/efectos/`, y caen en los golpes.
+8. **El video:** `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta>`, de fondo. Con `Imágenes: con ChatGPT…`,
+   `Imágenes: genéralas con Gemini…` o `Imágenes: genéralas en Google Flow con <modelo>…`, suma `--imagenes chatgpt`,
+   `--imagenes gemini` o `--imagenes "<modelo>"` para la portada. Sin ella, la portada se compone
+   con las piezas del video: el lugar del gancho, los dos y `portada_titulo` en su papel.
+9. **Mira `revision/hoja.png` y la portada.** Que se entienda sin sonido, que nada tape una cara y que no haya dos planos seguidos
+   iguales. Lo que no te guste se cambia en `escenas.json` y se corre otra vez.
+10. **La entrega:** el video, el guion y lo que `FUENTES.md` marque por revisar. El audio no lo oyes: dilo.
 
-El reel entregado queda limpio: los scripts de un solo uso van a `fuentes/scripts/` o se borran al usarlos — nada de
-`.py`, `.ps1`, `.log` ni temporales sueltos en la raíz. `voz.py` recoge `voz_cruda.wav` y `final.py`, al terminar, los
-`*.huella` de deduplicación y el `portada.jpg` crudo cuando ya está `portada.png`. Lo que se queda a propósito:
-`fuentes/voz/fNN.*` (la voz de cada frase), `out/borrador.mp4` (lo usa `revisar.py --sin-render`) y `fuentes/` con sus
-originales y licencias. Lo que quede fuera de eso es tuyo y se limpia.
+## Con sus fotos
 
-## El personaje
+`"elenco": {"yo": "mio"}` pone al usuario en lugar de un presentador. Sus recortes viven en `<skill>/personaje/`, que es suyo y no
+se comparte; `nuevo.py` los copia a `personaje/` del proyecto. Se imprimen y se recortan como los demás.
 
-Es el usuario, o quien él quiera: sus fotos son la biblioteca de poses, en `<skill>/personaje/` (un PNG por pose y
-`POSES.md`). Hermit no trae ninguna: cada quien pone las suyas.
+La primera vez pídele, en un solo mensaje, fotos de cuerpo entero con la misma ropa y fondo liso. Las de base son `parado`,
+`explica`, `senala`, `sorpresa`, `victoria` y `busto` (de la cintura para arriba, a cámara). Las que más sirven después:
+`corre`, `carga` (los brazos arriba), `lanza`, `patea`, `agachado`, `vuela`. Si falta una, sale la más parecida. Mira a la
+derecha en todas.
 
-**La primera vez** (no hay `personaje/POSES.md`), antes de empezar el reel pídele en un solo mensaje:
+`python <skill>/scripts/recortar.py <pose>=<foto> … --guardar` las recorta y las guarda. Escribe `personaje/POSES.md` con la voz que
+eligió y una fila por pose. En `fuentes/investigacion.md`, `- Imagen: personaje/ — fotos del usuario, suyas`.
 
-- **Las fotos**, de cuerpo completo y con la misma ropa, con fondo liso o ya recortadas. Las de base: `hablando` (de la
-  cintura para arriba, explicando con las manos, a cámara: el gancho), `parado` (de pie, tranquilo, de lado),
-  `explicando` (de frente, manos abiertas), `sorprendido` (manos arriba, defendiéndose), `heroe` (mano en la cintura,
-  presumiendo) y `cabeza` (solo la cara, de frente, seria). Las que más destraban después, si quiere: `patada`,
-  `cargar` (brazos arriba sosteniendo algo), `aventar`, `agachado`, `correr`, `victoria`. Volar, caer o dar vueltas no
-  piden foto: son estas mismas, giradas con `arco`.
-- **La voz**: la de `edge-tts` que quiera, por ejemplo `es-US-AlonsoNeural` (hombre, latino neutro), `es-US-PalomaNeural`
-  (mujer, latina neutra), `es-ES-AlvaroNeural` o `es-AR-TomasNeural`; o de otro idioma si el reel va en otro idioma. Sin
-  respuesta, `es-US-AlonsoNeural` a `+25%`.
+## En el Editor
 
-Cuando las mande, `python <skill>/scripts/recortar.py <pose>=<foto> ... --guardar` las recorta y las guarda en la
-biblioteca, y escribe `personaje/POSES.md`: arriba `Voz: <voz>, <rate>` (la que va en `guion.json`), y una tabla con
-cada pose: archivo, qué es, hacia dónde mira, su alto en el video (el de `plantilla/src/poses.ts` si se llama igual; si
-no, el que le diste en el proyecto) y para qué sirvió. Con `POSES.md` a la vista se escribe cada guion.
+Cada letrero, etiqueta, cifra, sello y línea de subtítulos es una capa con sus palabras y su tramo; cada figura, objeto, hoja y
+mano, la suya; cada foto, su fila de material; la voz, la música y cada efecto, su pista. Lo que cambie el usuario queda en
+`public/edicion.json`, y su «Renderizar» (`scripts/final.py`) dibuja con ello.
 
-**Fotos nuevas.** El estilo vive de las poses: una por acción. Lo que pide otra foto es una acción con otra forma del
-cuerpo (patear, cargar algo arriba, aventar). Cuando el guion pide una que no está en `POSES.md`, arma el video con la
-más parecida y pídele al usuario la nueva al entregar: qué pose, hacia dónde mira, cuerpo completo, la misma ropa. Si
-la manda, `recortar.py <pose>=<foto> --guardar` la recorta y la agrega a la biblioteca; súmala a `POSES.md` y al
-`src/poses.ts` del proyecto (los siguientes reels la reciben solos de `nuevo.py`). No cambies `plantilla/`: se
-reemplaza con cada versión de Hermit.
+## Los proyectos de antes
+
+Uno sin `escenas.json` tiene sus escenas en `src/Reel.tsx` y sus textos en `src/textos.json`. Se abre, se edita y se dibuja como
+siempre, con `scripts/final.py`; `scripts/revisar.py <segundos>` saca su hoja. La plantilla con la que se hizo está en
+`reel-de-antes/`, para consultarla. No lo pases a la forma nueva si no lo piden.
+
+## Lo que hay dentro
+
+`scripts/`: `nuevo.py`, `hacer.py`, `cuadro.py`, `final.py` y `escenas.py` (lo que `--revisa` comprueba); `recortar.py`,
+para las fotos del usuario; los demás son de los proyectos de antes. `components/`: `director.py` (planos, capas y pasos
+de una escena a otra), `actos.py` (las acciones), `catalogo.py` (qué hay: lugares, medidas, estructuras), `lugares.py`,
+`papel.py` (imprimir y recortar), `aspecto.py` y `partitura.py` (la música).
+`assets/`: las figuras y los objetos, dibujados con los programas de `taller/`, como la música y los efectos: no son de nadie más.

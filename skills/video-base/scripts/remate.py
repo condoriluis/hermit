@@ -49,12 +49,14 @@ def poner(tmp: Path, salida: Path) -> None:
     os.replace(tmp, salida)
 
 
-def rematar(proyecto: Path, composicion: str, prefijo: str, cuadros: Path | None = None, por_partes: bool = False) -> Path:
+def rematar(proyecto: Path, composicion: str, prefijo: str, cuadros: Path | None = None, por_partes: bool = False,
+            calidad: tuple[str, ...] = ()) -> Path:
     """
     Deja `out/<prefijo><nombre>.mp4` al día: `<nombre>` es el de la carpeta sin `prefijo`. `composicion` es el `--id` del
     render (el de la plantilla del estilo) y `cuadros`, el `cuadros_render.cjs` del estilo: con él el render saca los
     cuadros de cada clip a imágenes antes de dibujar (varias veces más rápido) y la composición los recibe con
     `{"cuadros":true}`, así que van juntos. `por_partes`: los de un estilo que hace videos largos, minuto a minuto (`partes.py`).
+    `calidad`: las opciones de `render.cjs` propias del estilo, las mismas que pide su `hacer.py`; van al final y ganan.
     """
     raiz = Path(proyecto).resolve()
     edicion = raiz / "src" / "edicion.json"
@@ -73,11 +75,11 @@ def rematar(proyecto: Path, composicion: str, prefijo: str, cuadros: Path | None
         comprobar_disco(raiz)
         sin_sonido = raiz / "out" / f"_{salida.stem}-video.mp4"
         if por_partes:
-            dibujar(raiz, sin_sonido, composicion, cuadros)
+            dibujar(raiz, sin_sonido, composicion, cuadros, **({"calidad": calidad} if calidad else {}))
         else:
             correr("node", BASE / "render.cjs", sin_sonido, f"--id={composicion}", "--muted",
                    "--concurrency=66%", "--crf=18", "--x264-preset=veryfast",
-                   "--pixel-format=yuv420p", "--color-space=bt709",
+                   "--pixel-format=yuv420p", "--color-space=bt709", *calidad,
                    *([f"--antes={cuadros}", '--props={"cuadros":true}'] if cuadros else []), cwd=raiz)
         tmp = raiz / "out" / f"_{salida.name}"
         tmp.unlink(missing_ok=True)
