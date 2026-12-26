@@ -1,0 +1,194 @@
+{
+  "version": "corta",
+  "formato": "vertical",
+  "idioma": "es-419",
+  "aspecto": "estudio",
+  "escenario": "taller",
+  "portada_titulo": "Tu candado te mide",
+  "momentos": [
+    {
+      "palabra": "cómo",
+      "entero": true,
+      "titulo": "¿Cómo sabe que es tu llave?",
+      "az": 42,
+      "vars": { "fuera": [1.1, 0] },
+      "pasos": [
+        { "palabra": "candado", "mira": ["cuerpo", "arco", "llave"], "az": 24, "el": 12, "fov": 24 },
+        { "palabra": "no la mira", "vars": { "giro": 0.25, "suelta": 1, "abre": 1 }, "tarda": 0.9 },
+        { "palabra": "la mide", "fantasma": ["cuerpo"], "az": 8, "el": 6, "mira": ["cuerpo", "arco", "llave"] }
+      ],
+      "mira": ["llave"],
+      "el": 14,
+      "fov": 34
+    },
+    {
+      "palabra": "vamos",
+      "abierto": true,
+      "vars": { "fuera": 0, "giro": 0, "suelta": 0, "abre": 0 },
+      "tarda": 1.6,
+      "hecho": "traba",
+      "pasos": [
+        { "palabra": "cuerpo", "nombres": ["cuerpo"] },
+        { "palabra": "tambor", "nombres": ["tambor"] },
+        { "palabra": "tu llave quiere", "mira": ["tambor", "llave"], "az": 26, "nombres": ["llave"] },
+        {
+          "palabra": "impiden",
+          "mira": ["perno-1", "perno-5", "contra-1", "contra-5", "muelle-1", "muelle-5"],
+          "az": 4,
+          "el": 8
+        },
+        {
+          "palabra": "un perno",
+          "nombres": [{ "perno-1": "Perno" }],
+          "brilla": ["perno-1", "perno-2", "perno-3", "perno-4", "perno-5"],
+          "az": -10,
+          "mira": ["perno-1", "perno-5", "contra-1", "contra-5"]
+        },
+        {
+          "palabra": "contraperno",
+          "nombres": [{ "contra-1": "Contraperno" }],
+          "brilla": ["contra-1", "contra-2", "contra-3", "contra-4", "contra-5"]
+        },
+        {
+          "palabra": "muelle",
+          "nombres": [{ "muelle-1": "Muelle" }],
+          "brilla": ["muelle-1", "muelle-2", "muelle-3", "muelle-4", "muelle-5"],
+          "az": 16,
+          "mira": ["contra-1", "contra-5", "muelle-1", "muelle-5"]
+        }
+      ]
+    },
+    {
+      "palabra": "cuando no hay",
+      "corte": "frente",
+      "titulo": "Sin llave",
+      "entra": "corta",
+      "vars": { "fuera": 1.25 },
+      "mira": ["cuerpo", "arco"],
+      "az": -14,
+      "hecho": "traba",
+      "pasos": [
+        {
+          "palabra": "quedan",
+          "mira": ["tambor", "muelle-1", "muelle-5"],
+          "az": 6,
+          "brilla": ["contra-1", "contra-2", "contra-3", "contra-4", "contra-5"]
+        },
+        { "palabra": "la mitad dentro", "nombres": [{ "tambor": "Tambor" }] },
+        { "palabra": "la mitad en", "nombres": ["pared"] },
+        { "palabra": "cinco trabas", "mira": ["contra-2", "contra-4", "perno-3"], "az": 20, "el": 12 }
+      ],
+      "fuera": ["llave"]
+    },
+    {
+      "palabra": "ahora entra",
+      "mecanismo": ["llave", "cuerpo", "arco"],
+      "corte": "frente",
+      "titulo": "Con tu llave",
+      "vars": { "fuera": [1.25, 0] },
+      "az": 10,
+      "hecho": "linea",
+      "pasos": [
+        {
+          "palabra": "su perno",
+          "mira": ["perno-1", "perno-5", "contra-1", "contra-5"],
+          "az": -8,
+          "brilla": ["perno-1", "perno-2", "perno-3", "perno-4", "perno-5"]
+        },
+        {
+          "palabra": "con la correcta",
+          "mira": ["perno-2", "perno-4", "contra-2", "contra-4"],
+          "az": 14,
+          "brilla": []
+        },
+        { "palabra": "justo", "mira": ["perno-1", "contra-1", "perno-4", "contra-4", "tambor"], "az": 2 },
+        { "palabra": "línea de corte", "nombres": ["linea"] },
+        {
+          "palabra": "nada la cruza",
+          "mira": ["tambor", "llave", "leva"],
+          "az": 34,
+          "el": 20,
+          "vars": { "giro": 0.25 },
+          "tarda": 2.0
+        }
+      ]
+    },
+    {
+      "palabra": "al girar mueve",
+      "detalle": ["leva", "bola-izquierda", "bola-derecha"],
+      "corte": { "plano": "frente", "d": 0.02 },
+      "az": -16,
+      "el": 18,
+      "nombres": ["leva"],
+      "hecho": "bolas",
+      "pasos": [
+        { "palabra": "dos bolas", "vars": { "suelta": 1 }, "nombres": [{ "bola-izquierda": "Bolas de acero" }] },
+        { "palabra": "y el arco", "vars": { "abre": 1 }, "mira": ["cuerpo", "arco"], "az": 24, "el": 10, "tarda": 0.7 }
+      ]
+    },
+    {
+      "palabra": "y si la llave",
+      "cambio": "otra-llave",
+      "corte": "frente",
+      "entra": "corta",
+      "vars": { "fuera": [1.25, 0], "giro": 0, "suelta": 0, "abre": 0 },
+      "az": 12,
+      "mira": ["tambor", "llave", "muelle-1", "muelle-5"],
+      "hecho": "linea",
+      "pasos": [
+        {
+          "palabra": "un perno sube",
+          "mira": ["perno-1", "perno-5", "contra-1", "contra-5"],
+          "az": -4,
+          "nombres": [{ "perno-2": "Sube de más" }]
+        },
+        { "palabra": "otro se queda", "nombres": [{ "contra-4": "Se queda corto" }] },
+        {
+          "palabra": "con uno solo",
+          "mira": ["tambor", "leva", "muelle-1"],
+          "az": 26,
+          "brilla": ["perno-2", "contra-4"]
+        }
+      ]
+    },
+    {
+      "palabra": "todo pasa",
+      "escala": "moneda-2-euros",
+      "vars": { "fuera": 0 },
+      "az": 18,
+      "el": 14,
+      "hecho": "linea",
+      "pasos": [{ "palabra": "moneda", "az": 4, "vars": { "fuera": 0.6 } }]
+    },
+    {
+      "palabra": "linus",
+      "detalle": ["llave"],
+      "vars": { "fuera": 1.1 },
+      "az": 40,
+      "el": 14,
+      "titulo": "Una idea de 1861",
+      "hecho": "yale",
+      "pasos": [{ "palabra": "dentada", "az": 6, "el": 4, "nombres": ["muesca"] }],
+      "solo": ["llave"]
+    },
+    {
+      "palabra": "este modelo",
+      "entero": true,
+      "fantasma": ["cuerpo", "tambor"],
+      "az": -20,
+      "vars": { "fuera": 0 },
+      "nota": "El de verdad lleva más trucos contra las ganzúas",
+      "pasos": [
+        { "palabra": "tu candado", "az": 10, "mira": ["cuerpo", "arco", "llave"] },
+        {
+          "palabra": "reconoce cinco",
+          "mira": ["cuerpo", "arco"],
+          "az": 4,
+          "vars": { "giro": 0.25, "suelta": 1, "abre": 1 },
+          "brilla": ["perno-1", "perno-2", "perno-3", "perno-4", "perno-5"],
+          "tarda": 1.6
+        }
+      ]
+    }
+  ]
+}

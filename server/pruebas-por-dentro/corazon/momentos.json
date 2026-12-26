@@ -1,0 +1,397 @@
+{
+  "version": "larga",
+  "formato": "horizontal",
+  "idioma": "es-419",
+  "aspecto": "lamina",
+  "escenario": "vino",
+  "portada_titulo": "La sangre no vuelve",
+  "momentos": [
+    {
+      "palabra": "por qué la",
+      "entero": true,
+      "titulo": "¿Por qué la sangre no vuelve atrás?",
+      "vars": { "latido": "+1.1/s" },
+      "az": -22,
+      "el": 8,
+      "hecho": "dia",
+      "pasos": [
+        { "palabra": "tu corazón", "corte": "cuatro", "az": 2, "el": 14 },
+        {
+          "palabra": "siempre hacia",
+          "corte": null,
+          "fantasma": true,
+          "fuera": ["coronarias"],
+          "caminos": ["derecha", "izquierda"],
+          "az": 20,
+          "el": 8
+        }
+      ]
+    },
+    {
+      "palabra": "no tiene",
+      "detalle": ["mitral", "tricuspide"],
+      "corte": "cuatro",
+      "vars": { "latido": "+0.6/s" },
+      "az": -4,
+      "el": 22,
+      "hecho": "valvulas",
+      "pasos": [
+        { "palabra": "cuatro puertas", "brilla": ["mitral", "tricuspide"], "az": 14, "mira": ["mitral", "tricuspide"] }
+      ]
+    },
+    { "palabra": "empecemos", "capitulo": "Un puño que late", "az": 30, "el": 6, "vars": { "latido": "+1/s" } },
+    {
+      "palabra": "un puño",
+      "escala": "tarjeta",
+      "az": 4,
+      "el": 8,
+      "hecho": "tamano",
+      "pasos": [{ "palabra": "tarjeta", "az": -16, "el": 14 }]
+    },
+    {
+      "palabra": "por fuera",
+      "detalle": ["coronarias"],
+      "az": 26,
+      "el": 4,
+      "brilla": ["coronarias"],
+      "nombres": ["coronarias"]
+    },
+    {
+      "palabra": "vamos",
+      "abierto": true,
+      "az": -14,
+      "el": 10,
+      "tarda": 1.8,
+      "hecho": "valvulas",
+      "pasos": [
+        { "palabra": "aquí están", "nombres": ["aorta", "pulmonar", "ventriculos"] },
+        {
+          "palabra": "cuatro válvulas",
+          "az": 6,
+          "nombres": ["mitral", "tricuspide", "valvula-aortica", "valvula-pulmonar"],
+          "brilla": ["mitral", "tricuspide", "valvula-aortica", "valvula-pulmonar"]
+        }
+      ]
+    },
+    {
+      "palabra": "por dentro",
+      "corte": "cuatro",
+      "titulo": "Cuatro salas",
+      "az": 0,
+      "el": 16,
+      "hecho": "salas",
+      "pasos": [
+        { "palabra": "arriba", "nombres": ["sala-ad", "sala-ai"] },
+        { "palabra": "abajo", "az": 6, "nombres": ["sala-vd", "sala-vi"] }
+      ]
+    },
+    {
+      "palabra": "la mitad derecha",
+      "flujo": ["derecha"],
+      "corte": "derecho",
+      "titulo": "Del cuerpo a los pulmones",
+      "az": -8,
+      "el": 10,
+      "vars": { "latido": "+0.7/s" },
+      "hecho": "salas",
+      "pasos": [{ "palabra": "la manda", "az": 14, "mira": ["pulmonar", "ventriculos"] }]
+    },
+    {
+      "palabra": "la mitad izquierda",
+      "flujo": ["izquierda"],
+      "corte": "izquierdo",
+      "titulo": "De los pulmones al cuerpo",
+      "az": 6,
+      "el": 14,
+      "hecho": ["salas", "venas"],
+      "pasos": [
+        {
+          "palabra": "cuatro venas",
+          "corte": null,
+          "fantasma": ["ventriculos", "aorta", "pulmonar"],
+          "mira": ["auricula-izquierda"],
+          "az": 158,
+          "el": 12,
+          "tarda": 1.6
+        },
+        {
+          "palabra": "la reparte",
+          "corte": "izquierdo",
+          "fantasma": [],
+          "mira": ["aorta", "ventriculos"],
+          "az": 10,
+          "tarda": 1.4
+        }
+      ]
+    },
+    {
+      "palabra": "fíjate",
+      "detalle": ["ventriculos"],
+      "corte": "cuatro",
+      "az": 0,
+      "el": 24,
+      "vars": { "latido": "+0.5/s" },
+      "hecho": "paredes",
+      "pasos": [
+        { "palabra": "ventrículo derecho mide", "nombres": [{ "pared-d": "3 a 5 mm" }] },
+        { "palabra": "la del izquierdo", "az": 12, "nombres": [{ "pared-i": "Unas 3 veces más" }] }
+      ]
+    },
+    {
+      "palabra": "las dos mitades",
+      "flujo": ["derecha", "izquierda"],
+      "az": 14,
+      "el": 10,
+      "vars": { "latido": "+0.8/s" },
+      "hecho": "presion",
+      "pasos": [{ "palabra": "pero la izquierda", "az": 34, "caminos": ["izquierda"] }],
+      "fuera": ["coronarias"]
+    },
+    { "palabra": "ahora", "capitulo": "Las puertas de entrada", "az": -30, "el": 30, "corte": "cuatro" },
+    {
+      "palabra": "entre cada",
+      "mecanismo": ["mitral", "tricuspide"],
+      "corte": "cuatro",
+      "az": 0,
+      "el": 22,
+      "vars": { "latido": "+0.5/s" },
+      "hecho": "valvulas",
+      "pasos": [
+        {
+          "palabra": "a la derecha",
+          "mira": ["tricuspide", "tricuspide-cuerdas"],
+          "az": -18,
+          "nombres": [{ "tricuspide": "Tricúspide" }]
+        },
+        {
+          "palabra": "a la izquierda",
+          "mira": ["mitral", "mitral-cuerdas"],
+          "az": 20,
+          "nombres": [{ "mitral": "Mitral" }]
+        }
+      ]
+    },
+    {
+      "palabra": "cuando el ventrículo",
+      "flujo": ["izquierda"],
+      "corte": "izquierdo",
+      "mira": ["mitral", "mitral-cuerdas", "auricula-izquierda"],
+      "vars": { "latido": [0.55, 1.05] },
+      "az": 8,
+      "el": 14,
+      "hecho": "llenado",
+      "pasos": [
+        { "palabra": "entre el setenta", "mira": ["ventriculos"], "az": 22, "vars": { "latido": "+0.2/s" } },
+        {
+          "palabra": "lo que falta",
+          "mira": ["auricula-izquierda", "mitral"],
+          "az": 0,
+          "vars": { "latido": [0.95, 1.12] },
+          "brilla": ["auricula-izquierda"]
+        }
+      ]
+    },
+    {
+      "palabra": "entonces el ventrículo",
+      "mecanismo": ["ventriculos"],
+      "corte": "cuatro",
+      "az": 6,
+      "el": 16,
+      "vars": { "latido": [0.1, 0.17] },
+      "hecho": "cierre",
+      "pasos": [
+        { "palabra": "la presión", "mira": ["mitral", "mitral-cuerdas"], "az": 18, "caminos": ["izquierda"] },
+        { "palabra": "empuja las", "az": 30, "el": 8, "vars": { "latido": [0.13, 0.2] }, "tarda": 1.2 },
+        {
+          "palabra": "ella misma",
+          "az": 6,
+          "el": 30,
+          "mira": ["mitral"],
+          "brilla": ["mitral"],
+          "vars": { "latido": "+0.02/s" }
+        }
+      ]
+    },
+    {
+      "palabra": "pero una hoja",
+      "detalle": ["mitral", "mitral-cuerdas"],
+      "corte": "cuatro",
+      "az": 40,
+      "el": 6,
+      "hecho": "cuerdas",
+      "vars": { "latido": "+0.4/s" },
+      "pasos": [
+        {
+          "palabra": "estas cuerdas",
+          "az": 14,
+          "mira": ["mitral-cuerdas"],
+          "brilla": ["mitral-cuerdas"],
+          "nombres": ["mitral-cuerdas"]
+        },
+        { "palabra": "ese músculo", "az": 28, "mira": ["mitral-cuerdas", "mitral"], "brilla": [] },
+        { "palabra": "no abren", "az": 2, "el": 18 }
+      ]
+    },
+    {
+      "palabra": "y si no",
+      "cambio": "sin-cuerdas",
+      "corte": "cuatro",
+      "fuera": ["mitral-cuerdas"],
+      "mira": ["mitral", "auricula-izquierda"],
+      "az": 10,
+      "el": 12,
+      "vars": { "latido": "+0.35/s" },
+      "hecho": "cuerdas",
+      "pasos": [
+        {
+          "palabra": "en cada latido",
+          "caminos": ["escape"],
+          "mira": ["auricula-izquierda", "mitral", "ventriculos"],
+          "az": 24
+        }
+      ]
+    },
+    { "palabra": "queda", "capitulo": "Las puertas de salida", "az": 20, "el": 34, "vars": { "latido": "+0.8/s" } },
+    {
+      "palabra": "en la boca",
+      "detalle": ["valvula-aortica"],
+      "corte": "izquierdo",
+      "az": -10,
+      "el": 50,
+      "vars": { "latido": "+0.4/s" },
+      "hecho": "salida",
+      "nombres": ["valvula-aortica"],
+      "pasos": [
+        { "palabra": "estas no", "az": 22, "el": 38 },
+        { "palabra": "tres bolsillos", "brilla": ["valvula-aortica"] }
+      ],
+      "fuera": ["pulmonar", "valvula-pulmonar"]
+    },
+    {
+      "palabra": "ventrículo empuja",
+      "flujo": ["izquierda"],
+      "corte": "izquierdo",
+      "mira": ["valvula-aortica", "aorta"],
+      "az": 6,
+      "el": 12,
+      "vars": { "latido": [0.15, 0.36] },
+      "hecho": ["salida", "volumen"],
+      "pasos": [
+        { "palabra": "en menos", "mira": ["ventriculos", "aorta"], "az": -10, "vars": { "latido": "+0.5/s" } },
+        { "palabra": "setenta a", "vez": 1, "mira": ["ventriculos"], "az": 12 }
+      ]
+    },
+    {
+      "palabra": "luego el",
+      "mecanismo": ["valvula-aortica"],
+      "corte": "izquierdo",
+      "caminos": ["izquierda"],
+      "az": 4,
+      "el": 46,
+      "vars": { "latido": [0.4, 0.52] },
+      "hecho": "salida",
+      "pasos": [{ "palabra": "llena los", "az": 16, "el": 54, "vars": { "latido": [0.44, 0.56] } }],
+      "fuera": ["pulmonar", "valvula-pulmonar"]
+    },
+    {
+      "palabra": "y esto se oye",
+      "entero": true,
+      "titulo": "Dos ruidos por latido",
+      "az": -30,
+      "el": 10,
+      "vars": { "latido": "+0.8/s" },
+      "hecho": "ruidos",
+      "pasos": [
+        {
+          "palabra": "primer ruido",
+          "corte": "cuatro",
+          "az": 0,
+          "el": 20,
+          "mira": ["mitral", "tricuspide"],
+          "brilla": ["mitral", "tricuspide"]
+        },
+        {
+          "palabra": "el segundo",
+          "corte": "izquierdo",
+          "az": 4,
+          "el": 48,
+          "mira": ["valvula-aortica"],
+          "brilla": ["valvula-aortica"],
+          "fuera": ["pulmonar", "valvula-pulmonar"]
+        }
+      ]
+    },
+    {
+      "palabra": "un latido entero",
+      "capitulo": "Un latido entero",
+      "az": -26,
+      "el": 12,
+      "corte": "cuatro",
+      "vars": { "latido": "+0.25/s" }
+    },
+    {
+      "palabra": "la sangre baja",
+      "flujo": ["derecha", "izquierda"],
+      "corte": "cuatro",
+      "az": 0,
+      "el": 14,
+      "vars": { "latido": [0.55, 1.1] },
+      "hecho": "cierre",
+      "pasos": [
+        { "palabra": "ventrículos aprietan", "az": 8, "mira": ["ventriculos"], "vars": { "latido": [1.1, 1.24] } },
+        {
+          "palabra": "se abren las",
+          "corte": "izquierdo",
+          "az": -4,
+          "mira": ["ventriculos", "aorta"],
+          "vars": { "latido": [1.2, 1.42] }
+        },
+        { "palabra": "aflojan", "az": 12, "mira": ["valvula-aortica", "mitral"], "vars": { "latido": [1.42, 1.6] } },
+        { "palabra": "vuelta a", "corte": "cuatro", "az": 0, "mira": "todo", "vars": { "latido": "+0.8/s" } }
+      ]
+    },
+    {
+      "palabra": "a su ritmo",
+      "entero": true,
+      "az": 30,
+      "el": 8,
+      "vars": { "latido": "+1.15/s" },
+      "hecho": "dia",
+      "pasos": [
+        { "palabra": "al final", "az": 8, "el": 20 },
+        {
+          "palabra": "siete mil",
+          "az": -6,
+          "el": 14,
+          "fantasma": true,
+          "caminos": ["derecha", "izquierda"],
+          "fuera": ["coronarias"]
+        }
+      ]
+    },
+    {
+      "palabra": "entonces por qué",
+      "corte": "cuatro",
+      "az": 14,
+      "el": 16,
+      "vars": { "latido": "+0.5/s" },
+      "hecho": "cierre",
+      "mira": ["mitral", "ventriculos"],
+      "caminos": ["izquierda"],
+      "pasos": [{ "palabra": "es la que cierra", "mira": ["mitral"], "az": 4, "el": 26, "brilla": ["mitral"] }]
+    },
+    {
+      "palabra": "este modelo",
+      "entero": true,
+      "nota": "Por dentro, las paredes de verdad son mucho más rugosas",
+      "az": -34,
+      "el": 10,
+      "vars": { "latido": "+1/s" },
+      "pasos": [
+        { "palabra": "pero la idea", "az": -10 },
+        { "palabra": "cuatro puertas sin", "corte": "cuatro", "az": 2, "el": 14 },
+        { "palabra": "dejan pasar", "caminos": ["derecha", "izquierda"] }
+      ]
+    }
+  ]
+}

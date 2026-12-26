@@ -2,9 +2,9 @@
  * Las mallas del objeto, hechas una vez antes de dibujar: `public/objeto.json`, `public/mallas.json` y `public/mallas.bin`.
  * El navegador solo las carga, así que cada pestaña del render abre al instante.
  *
- *     node --experimental-strip-types mallar.mjs <proyecto>
+ *     node --experimental-strip-types mallar.mjs <proyecto> [objeto.json]
  *
- * Lee `objeto.json` de la raíz del proyecto. Cada pieza se guarda por su huella en `work/mallas/`: solo se rehace la que
+ * Sin otro, lee el `objeto.json` de la raíz del proyecto. Cada pieza se guarda por su huella en `work/mallas/`: solo se rehace la que
  * cambió. Un sólido vacío o abierto para aquí, con su nombre.
  */
 import { createHash } from 'node:crypto'
@@ -76,7 +76,8 @@ if (!isMainThread) {
   })
   parentPort.postMessage({})
 } else {
-  const objeto = JSON.parse(readFileSync(join(raiz, 'objeto.json'), 'utf8'))
+  const { conTodas } = await import(pathToFileURL(join(raiz, 'src', 'mecanismo.ts')).href)
+  const objeto = conTodas(JSON.parse(readFileSync(process.argv[3] ?? join(raiz, 'objeto.json'), 'utf8')))
   const casa = join(raiz, 'work', 'mallas')
   mkdirSync(casa, { recursive: true })
   mkdirSync(join(raiz, 'public'), { recursive: true })

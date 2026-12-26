@@ -20,7 +20,7 @@ export type Escenario = {
 };
 export const ESCENARIOS: Record<string, Escenario> = {
   noche: { fondo: ["#4b5059", "#15171b"], piso: "#2b2e34", suelo: "liso", llave: "#fff1de", relleno: "#b9cdea", contra: "#ffffff", luz: 1, refleja: 0.22, sombra: 0.6, lado: -1, alta: 0.95, claro: false },
-  taller: { fondo: ["#5a3f2a", "#140d09"], piso: "#6b452a", suelo: "madera", llave: "#ffe2b8", relleno: "#8fb0c9", contra: "#ffd9a8", luz: 1, refleja: 0.1, sombra: 0.72, lado: 1, alta: 0.8, claro: false },
+  taller: { fondo: ["#2f5a5c", "#0a1719"], piso: "#6e4a30", suelo: "madera", llave: "#ffe2b8", relleno: "#8fb0c9", contra: "#ffd9a8", luz: 1, refleja: 0.1, sombra: 0.72, lado: 1, alta: 0.8, claro: false },
   garaje: { fondo: ["#5d6a66", "#141a1a"], piso: "#59605d", suelo: "piedra", llave: "#fff6e6", relleno: "#9fd0c4", contra: "#fff0d0", luz: 1, refleja: 0.12, sombra: 0.7, lado: -1, alta: 1.1, claro: false },
   clinica: { fondo: ["#e9eeee", "#a9bcc0"], piso: "#dfe6e6", suelo: "liso", llave: "#fffaf2", relleno: "#d5e6f2", contra: "#ffffff", luz: 1.02, refleja: 0.12, sombra: 0.42, lado: -1, alta: 1.25, claro: true },
   vino: { fondo: ["#6a2b33", "#16080c"], piso: "#4a1d25", suelo: "liso", llave: "#ffe9d6", relleno: "#a9b8ee", contra: "#ffd0c0", luz: 1, refleja: 0.2, sombra: 0.62, lado: 1, alta: 0.9, claro: false },

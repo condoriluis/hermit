@@ -1,0 +1,367 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import test from 'node:test'
+import { proyecta } from '../skills/por-dentro/plantilla/src/camara.ts'
+import { ESCENARIOS } from '../skills/por-dentro/plantilla/src/escenarios.ts'
+import type { V3 } from '../skills/por-dentro/plantilla/src/formas.ts'
+import { MATERIALES } from '../skills/por-dentro/plantilla/src/materiales.ts'
+import {
+  conTodas,
+  conVariante,
+  esquinas,
+  type Objeto,
+  postura,
+  todas
+} from '../skills/por-dentro/plantilla/src/mecanismo.ts'
+import {
+  type Caja,
+  type Clave,
+  Guion,
+  type Plan,
+  type Rotulo,
+  rotular
+} from '../skills/por-dentro/plantilla/src/plan.ts'
+import { deCajas, mapa } from '../skills/por-dentro/plantilla/src/vista.ts'
+import {
+  type Armado,
+  armar,
+  type Cual,
+  CUADRO,
+  type Formato,
+  python,
+  RAIZ,
+  SKILL,
+  video
+} from './pruebas-por-dentro/proyecto.ts'
+
+/*
+ * El estilo «Por dentro» (issue 704): cada tratamiento hace lo suyo en los dos formatos, el mecanismo cumple su relación de
+ * verdad y los rótulos ni se tapan ni tapan lo que nombran. Lo que la revisión rechaza está en `por-dentro-revision.test.ts`;
+ * lo del Editor, en `por-dentro-capas.test.ts`. No se genera voz, ni se descarga nada, ni hace falta el navegador.
+ */
+
+const CUALES: Cual[] = ['candado', 'corazon']
+const FORMATOS: Formato[] = ['vertical', 'horizontal']
+const montados = new Map<string, Armado>()
+function montado(cual: Cual, formato: Formato): Armado {
+  const k = `${cual}-${formato}`
+  const ya = montados.get(k)
+  if (ya) return ya
+  const v = video(cual)
+  try {
+    const a = armar(cual, v.dir, formato)
+    montados.set(k, a)
+    return a
+  } finally {
+    v.borrar()
+  }
+}
+const guion = (a: Armado) => new Guion(conTodas(a.objeto), a.cajas, a.ed.dentro)
+const objeto = (cual: string): Objeto =>
+  JSON.parse(readFileSync(join(RAIZ, 'server', 'pruebas-por-dentro', cual, 'objeto.json'), 'utf8'))
+
+test('por dentro: cada tratamiento hace lo suyo, en los dos formatos', () => {
+  const vistos = new Set<string>()
+  for (const cual of CUALES)
+    for (const formato of FORMATOS) {
+      const a = montado(cual, formato)
+      const g = guion(a)
+      for (const p of a.pasos.filter((x) => x.paso === 0)) {
+        const fin = a.pasos.filter((x) => x.momento === p.momento)[0].f1 - 1
+        const e = g.en(fin)
+        const q = `${cual} ${formato}, momento ${p.momento + 1} (${p.tipo})`
+        vistos.add(p.tipo)
+        const visibles = Object.keys(a.objeto.piezas).filter((id) => (e.ve[id] ?? 1) > 0.5)
+        if (p.tipo === 'abierto') assert.equal(e.abre, 1, q)
+        else assert.equal(e.abre, 0, q)
+        if (p.tipo === 'corte') assert.ok(e.corte.length || e.tajo, q)
+        if (p.tipo === 'flujo')
+          assert.ok(
+            Object.values(e.caminos).some((x) => x === 1),
+            q
+          )
+        if (p.tipo === 'cambio')
+          assert.ok(e.objeto !== undefined && a.ed.dentro.variantes.some((x) => x.f0 === p.f0), q)
+        // Lo conocido solo está cuando se compara.
+        assert.equal(visibles.includes('escala'), p.tipo === 'escala', q)
+        if (p.tipo === 'mecanismo') {
+          const antes = g.en(p.f0)
+          assert.notDeepEqual(antes.vars, g.en(fin).vars, `${q}: nada se mueve`)
+        }
+      }
+    }
+  assert.deepEqual([...vistos].sort(), [
+    'abierto',
+    'cambio',
+    'capitulo',
+    'corte',
+    'detalle',
+    'entero',
+    'escala',
+    'flujo',
+    'mecanismo'
+  ])
+})
+
+test('por dentro: el objeto cabe en su hueco cuando la cámara llega, en los dos formatos', () => {
+  for (const cual of CUALES)
+    for (const formato of FORMATOS) {
+      const a = montado(cual, formato)
+      const g = guion(a)
+      const [w, h] = CUADRO[formato]
+      const { planos } = a.ed.dentro
+      assert.equal(planos[0].f0, 0)
+      assert.equal(planos.at(-1)?.f1, a.ed.duracion)
+      for (const [k, p] of planos.entries()) {
+        if (k) assert.equal(p.f0, planos[k - 1].f1, `plano ${k}: queda un hueco`)
+        if (p.ids.length || p.f1 - p.f0 < p.llega + 4) continue
+        const e = g.en(p.f1 - 1)
+        const van = Object.keys(e.posturas).filter((id) => (e.ve[id.split('#')[0]] ?? 1) > 0.5)
+        const ps = esquinas(e.objeto, a.cajas, e.posturas, e.abre, w > h, van).map((x) => proyecta(e.camara, x, w / h))
+        const [x0, x1] = [Math.min(...ps.map((x) => x[0])), Math.max(...ps.map((x) => x[0]))]
+        const [y0, y1] = [Math.min(...ps.map((x) => x[1])), Math.max(...ps.map((x) => x[1]))]
+        const q = `${cual} ${formato}, plano ${k}`
+        assert.ok(x0 > p.hueco.x - 0.08 && x1 < p.hueco.x + p.hueco.w + 0.08, `${q}: ${x0} a ${x1}`)
+        assert.ok(y0 > p.hueco.y - 0.08 && y1 < p.hueco.y + p.hueco.h + 0.08, `${q}: ${y0} a ${y1}`)
+        // Y lo llena: no se queda pequeño en medio de la nada.
+        assert.ok(Math.max((x1 - x0) / p.hueco.w, (y1 - y0) / p.hueco.h) > 0.8, `${q}: se queda pequeño`)
+      }
+    }
+})
+
+test('por dentro: nada se queda quieto, ni la cámara', () => {
+  for (const cual of CUALES) {
+    const a = montado(cual, 'vertical')
+    const g = guion(a)
+    for (let f = 0; f + 30 < a.ed.duracion; f += 45) {
+      const [p, q] = [g.camara(f), g.camara(f + 30)]
+      assert.ok(Math.hypot(...p.pos.map((x, e) => x - q.pos[e])) > 0.005, `${cual}, cuadro ${f}: la cámara no se mueve`)
+    }
+    // Y sin saltos, salvo en un corte seco.
+    const cortes = new Set(a.ed.dentro.planos.filter((x) => x.corta).map((x) => x.f0))
+    for (let f = 1; f < a.ed.duracion; f++) {
+      if (cortes.has(f)) continue
+      const [p, q] = [g.camara(f - 1), g.camara(f)]
+      assert.ok(Math.hypot(...p.ade.map((x, e) => x - q.ade[e])) < 0.35, `${cual}, cuadro ${f}: la cámara salta`)
+    }
+  }
+})
+
+test('por dentro: con tu llave, las cinco parejas se separan justo en la línea de corte; con otra, no', () => {
+  const o = conTodas(objeto('candado'))
+  const borde = (x: Objeto, vars: Record<string, number>) => {
+    const p = postura(x, todas(x, vars))
+    return [1, 2, 3, 4, 5].map((k) => {
+      const { perfil } = x.piezas[`perno-${k}`].solido as { perfil: [number, number][] }
+      return p[`perno-${k}`][12] + Math.max(...perfil.map((q) => q[1]))
+    })
+  }
+  const radio = (o.piezas.tambor.solido as { r: number }).r
+  for (const x of borde(o, { fuera: 0 }))
+    assert.ok(Math.abs(x - radio) < 0.02, `un perno acaba en ${x}, y el tambor en ${radio}`)
+  const otra = borde(conVariante(o, 'otra-llave'), { fuera: 0 }).map((x) => x - radio)
+  assert.ok(otra.some((x) => x > 0.05) && otra.some((x) => x < -0.05), `ni uno de más ni uno de menos: ${otra}`)
+  // Sin llave, los contrapernos cruzan la línea: por eso no gira.
+  for (const x of borde(o, { fuera: 1.3 })) assert.ok(x < radio - 0.05, `sin llave, un perno acaba en ${x}`)
+})
+
+test('por dentro: en el motor, el árbol de levas da media vuelta por cada una del cigüeñal', () => {
+  const o = objeto('motor')
+  const [a, b] = Object.keys(o.variables)
+  assert.ok(a && !b, 'una sola variable mueve el motor entero')
+  const angulo = (m: number[]) => Math.atan2(m[1], m[0])
+  const [p, q] = [postura(o, todas(o, { [a]: 0 })), postura(o, todas(o, { [a]: 0.2 }))]
+  const giran = Object.keys(o.piezas).map((id) => (angulo(q[id]) - angulo(p[id])) / (2 * Math.PI))
+  assert.ok(
+    giran.some((x) => Math.abs(Math.abs(x) - 0.2) < 1e-6),
+    'nada gira con el cigüeñal'
+  )
+  assert.ok(
+    giran.some((x) => Math.abs(Math.abs(x) - 0.1) < 1e-6),
+    'nada gira a la mitad'
+  )
+})
+
+test('por dentro: en el corazón nunca están abiertas a la vez las puertas de entrada y las de salida', () => {
+  const o = objeto('corazon')
+  let [entra, sale] = [0, 0]
+  for (let k = 0; k < 400; k++) {
+    const v = todas(o, { latido: k / 200 })
+    assert.ok(v.entradas < 0.05 || v.salidas < 0.05, `en ${k / 200}: ${v.entradas} y ${v.salidas}`)
+    entra = Math.max(entra, v.entradas)
+    sale = Math.max(sale, v.salidas)
+  }
+  assert.ok(entra > 0.9 && sale > 0.9)
+  // Sin cuerdas, las de entrada no llegan a cerrar mientras el ventrículo aprieta.
+  assert.ok(todas(conVariante(o, 'sin-cuerdas'), { latido: 0.3 }).entradas > 0.3)
+})
+
+test('por dentro: lo conocido va a su medida de verdad', () => {
+  for (const cual of CUALES) {
+    const a = montado(cual, 'horizontal')
+    const { min, max } = a.cajas.escala
+    const mm = (max[0] - min[0]) * (a.objeto.medida as { uno_mm: number }).uno_mm
+    assert.ok(Math.abs(mm - (cual === 'candado' ? 25.75 : 85.6)) < 0.15, `${cual}: ${mm} mm`)
+  }
+})
+
+// Un objeto de cajas: una cáscara con dos piezas dentro y otra al lado, para los rótulos y lo que se ve.
+const CAJAS = {
+  cascara: { min: [-1, -1, -1] as V3, max: [1, 1, 1] as V3 },
+  dentro: { min: [-0.3, -0.3, -0.3] as V3, max: [0.3, 0.3, 0.3] as V3 },
+  alta: { min: [-0.2, 0.5, -0.2] as V3, max: [0.2, 0.8, 0.2] as V3 },
+  lado: { min: [1.4, -0.4, -0.4] as V3, max: [2.2, 0.4, 0.4] as V3 }
+}
+const DE_CAJAS = {
+  nombre: 'Cajas',
+  variables: { x: 0 },
+  piezas: Object.fromEntries(
+    Object.keys(CAJAS).map((id) => [
+      id,
+      { nombre: id, material: 'acero', solido: { forma: 'grupo' }, cascara: id === 'cascara' }
+    ])
+  )
+} as unknown as Objeto
+function escena(formato: Formato, canales: Record<string, Clave[]> = {}, corte = false) {
+  const [ancho, alto] = CUADRO[formato]
+  const plan: Plan = {
+    ...{ ancho, alto, fps: 30, vars: { x: [[0, 0]] }, variantes: [] },
+    canales: { ...canales, ...(corte ? { corte: [[0, 1]] as Clave[] } : {}) },
+    cortes: corte ? [{ f0: 0, f1: 99, planos: [{ n: [0, 0, 1], d: 0 }] }] : [],
+    planos: [
+      {
+        ...{ f0: 0, f1: 90, corta: true, llega: 0, ids: [], az: 10, el: 8, fov: 24, gira: 2, acerca: 0.01 },
+        hueco: { x: 0.2, y: 0.2, w: 0.6, h: 0.45 }
+      }
+    ]
+  }
+  const g = new Guion(DE_CAJAS, CAJAS, plan)
+  const ve = (f: number) => {
+    const e = g.en(f)
+    return { e, m: mapa(e, deCajas(CAJAS), ancho, alto) }
+  }
+  return { plan, ve, libre: [60, 60, ancho - 120, alto - 120] as Caja }
+}
+const rotulo = (pieza: string, mas: Partial<Rotulo> = {}): Rotulo => ({
+  id: pieza,
+  f0: 0,
+  f1: 90,
+  w: 260,
+  h: 60,
+  pieza,
+  ...mas
+})
+const tocan = (a: Caja, b: Caja) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+
+test('por dentro: un rótulo ni toca a otro, ni a lo escrito, ni a la pieza que nombra, en ningún cuadro', () => {
+  for (const formato of FORMATOS)
+    for (const corte of [false, true]) {
+      const { plan, ve, libre } = escena(formato, corte ? {} : { 'fantasma:cascara': [[0, 1]] }, corte)
+      const ocupado: Caja = [80, 226, 500, 120]
+      const tanda = ['dentro', 'alta', 'lado'].map((p) => rotulo(p))
+      const r = rotular(ve, plan, tanda, libre, [ocupado])
+      assert.deepEqual(r.mal, [], `${formato}, corte ${corte}`)
+      const cajas = r.puestos.map((p): Caja => [p.x, p.y, 260, 60])
+      for (const [i, a] of cajas.entries()) {
+        assert.ok(!tocan(a, ocupado), 'encima de lo escrito')
+        for (const b of cajas.slice(i + 1)) assert.ok(!tocan(a, b), 'uno encima de otro')
+        for (const f of [0, 20, 45, 70, 89]) {
+          const { m } = ve(f)
+          m.quien.forEach((q, c) => {
+            if (q < 0 || m.ids[q] !== r.puestos[i].id) return
+            const celda: Caja = [(c % m.w) * 8, Math.floor(c / m.w) * 8, 8, 8]
+            assert.ok(!tocan(a, celda), `cuadro ${f}: tapa «${r.puestos[i].id}»`)
+          })
+        }
+      }
+    }
+})
+
+test('por dentro: el hilo cuelga de un punto que se ve, y sigue a su pieza al girar', () => {
+  const { plan, ve, libre } = escena('vertical', {}, true)
+  const r = rotular(ve, plan, [rotulo('dentro'), rotulo('lado')], libre, [])
+  assert.equal(r.puestos.length, 2)
+  for (const p of r.puestos)
+    for (const f of [0, 45, 89]) {
+      const { e, m } = ve(f)
+      const [x, y] = proyecta(e.camara, p.ancla, plan.ancho / plan.alto)
+      const cerca = [-1, 0, 1].flatMap((j) =>
+        [-1, 0, 1].map((l) => m.quien[(Math.floor(y * m.h) + j) * m.w + Math.floor(x * m.w) + l])
+      )
+      assert.ok(
+        cerca.some((q) => m.ids[q] === p.id),
+        `cuadro ${f}: el hilo de «${p.id}» señala otra cosa`
+      )
+    }
+})
+
+test('por dentro: de lo que está encerrado o fuera no se pone rótulo: se dice', () => {
+  const cerrado = escena('vertical')
+  assert.deepEqual(rotular(cerrado.ve, cerrado.plan, [rotulo('dentro')], cerrado.libre, []).mal, ['dentro|no se ve'])
+  const sinSitio = escena('vertical', { 'fantasma:cascara': [[0, 1]] })
+  assert.deepEqual(rotular(sinSitio.ve, sinSitio.plan, [rotulo('dentro', { w: 1000 })], [60, 700, 960, 200], []).mal, [
+    'dentro|sin sitio'
+  ])
+  // Con el corte se ve lo de dentro, y la tapa de la cáscara no cuenta como lo de dentro.
+  const { m } = escena('vertical', {}, true).ve(40)
+  const van = new Set([...m.quien].filter((q) => q >= 0).map((q) => m.ids[q]))
+  assert.ok(van.has('cascara') && van.has('dentro') && van.has('alta'))
+})
+
+test('por dentro: los textos no se pisan ni se salen de lo que las redes dejan ver', () => {
+  const dato = (html: string, k: string) => Number(new RegExp(`${k}:(-?[\\d.]+)px`).exec(html)?.[1] ?? Number.NaN)
+  for (const cual of CUALES)
+    for (const formato of FORMATOS) {
+      const { ed } = montado(cual, formato)
+      const texto = ed.clips.filter((c) => c.pieza !== 'adorno')
+      assert.ok(texto.length > 20)
+      for (const c of texto) {
+        const [x, y, tam] = [dato(c.html, 'left'), dato(c.html, 'top'), dato(c.html, 'font-size')]
+        const q = `${cual} ${formato}, ${c.id}: ${c.html.slice(0, 90)}`
+        assert.ok(tam >= (c.html.includes('pd-fuente') ? 22 : 36), `${q}: letra de ${tam}`)
+        assert.ok(x >= 60 && y >= 50, q)
+        if (formato === 'vertical') assert.ok(y + tam < 1500 && y > 200, q)
+        else assert.ok(y + tam < 1050, q)
+      }
+      // Un título se va antes de que lo repita el subtítulo, y dos no están a la vez.
+      const titulos = texto.filter((c) => /pd-(titulo|idea)/.test(c.html))
+      for (const [i, a] of titulos.entries())
+        for (const b of titulos.slice(i + 1)) assert.ok(a.f1 <= b.f0 || b.f1 <= a.f0)
+      const subs = texto.filter((c) => c.pieza === 'subtitulo').sort((a, b) => a.f0 - b.f0)
+      for (const [i, s] of subs.slice(1).entries())
+        assert.ok(subs[i].f1 <= s.f0 + 1, `los subtítulos ${i} y ${i + 1} se pisan`)
+    }
+})
+
+test('por dentro: los efectos suenan cuando pasa lo suyo: los dos ruidos, en cada latido', () => {
+  const { golpes } = montado('corazon', 'horizontal')
+  const de = (n: string) => golpes.filter((g) => g[1] === n)
+  assert.ok(de('latido_1').length > 60 && Math.abs(de('latido_1').length - de('latido_2').length) < 8)
+  const candado = montado('candado', 'vertical').golpes.map((g) => g[1])
+  assert.ok(candado.includes('click_1') && candado.includes('corte_1') && candado.includes('moneda_1'))
+})
+
+test('por dentro: el Python y la plantilla hablan de lo mismo: escenarios, materiales y aspectos', () => {
+  const [escenarios, aspectos] = python(
+    'import letras, montaje\nprint(json.dumps([list(montaje.ESCENARIOS), list(letras.ASPECTOS)]))'
+  ) as string[][]
+  assert.deepEqual(escenarios, Object.keys(ESCENARIOS))
+  const css = readFileSync(join(SKILL, 'assets', 'tokens.css'), 'utf8')
+  for (const a of aspectos.slice(1)) assert.ok(css.includes(`[data-aspecto="${a}"]`), a)
+  for (const cual of [...CUALES, 'motor'])
+    for (const [id, p] of Object.entries(objeto(cual).piezas))
+      assert.ok(p.material in MATERIALES, `${cual}, ${id}: ${p.material}`)
+  // Los dos videos de prueba no se parecen ni en el aspecto ni en el escenario.
+  const [a, b] = CUALES.map((c) => montado(c, 'vertical').ed)
+  assert.ok(a.aspecto !== b.aspecto && a.escenario !== b.escenario)
+})
+
+test('por dentro: la card es solo del creador, va en los dos idiomas y tiene su portada y su voz', () => {
+  const cards = JSON.parse(readFileSync(join(RAIZ, 'cards.json'), 'utf8'))
+  const c = (Array.isArray(cards) ? cards : cards.cards).find((x: { id: string }) => x.id === 'por-dentro')
+  assert.ok(c.soloCreador && c.voz.propia && c.en.voz.propia && c.en.title && c.en.description)
+  assert.equal(c.lote.prefijo, 'dentro-')
+  assert.deepEqual(Object.keys(c.en.etapas).sort(), c.etapas.map((e: { nombre: string }) => e.nombre).sort())
+  assert.match(readFileSync(join(RAIZ, 'web', 'src', 'Iconos.tsx'), 'utf8'), new RegExp(`\\n  ${c.icon}: \\[`))
+})

@@ -22,6 +22,7 @@ from disco import guardar_json  # noqa: E402
 from espacio import enlazar_modulos  # noqa: E402
 from hermit import ffmpeg  # noqa: E402
 from momentos import opcion  # noqa: E402
+from plantilla import comunes  # noqa: E402
 
 
 NODE = ("node", "--experimental-strip-types", "--no-warnings")
@@ -36,6 +37,7 @@ def mesa(objeto: Path) -> Path:
     for f in (SKILL / "plantilla").glob("*.*"):
         if f.is_file():
             shutil.copy2(f, casa)
+    comunes(casa, otra_vez=True)
     enlazar_modulos(casa, "por-dentro", SKILL / "plantilla")
     shutil.copyfile(objeto, casa / "objeto.json")
     subprocess.run([*NODE, str(SKILL / "scripts" / "mallar.mjs"), str(casa)], check=True)

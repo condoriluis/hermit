@@ -45,6 +45,8 @@ export type Pieza = {
   morfa?: Segun;
   /** La cáscara: lo que se ve de fantasma cuando se mira dentro. */
   cascara?: boolean;
+  /** De dónde cuelga su nombre, si no es de su borde. */
+  ancla?: V3;
   fuente?: string;
 };
 export type Objeto = {
@@ -60,12 +62,16 @@ export type Objeto = {
   deriva?: Record<string, Segun>;
   /** Por dónde corre lo que se mueve dentro. */
   caminos?: Record<string, Camino>;
+  /** «¿Qué pasaría si…?»: las piezas que cambian, con lo que cambia de cada una. */
+  variantes?: Record<string, { nombre: string; piezas?: Record<string, Partial<Pieza>>; deriva?: Record<string, Segun> }>;
+  /** Sitios con nombre que no son una pieza: un hueco, una pared, una línea. `en` es del sistema de su pieza; `r`, lo que ocupa. */
+  puntos?: Record<string, { nombre: string; de: string; en: V3; r?: number }>;
   [otro: string]: unknown;
 };
 
 export type Latido = { en: V3; radios: V3; gira?: V3; encoge: V3 } & Segun;
-/** `por`, sus puntos con el radio que tiene ahí; `tabla`, por dónde va (0 a 1) lo que entró hace tantas vueltas de su variable. */
-export type Camino = { por: [number, number, number, number][]; tabla: [number, number][]; con: string; cuantas?: number; color: string; que: "celula" | "gota"; tam?: number };
+/** `en_corte`: con ese corte, qué tramo (0 a 1) queda dentro de algo; lo demás se fue con lo de delante. `por`, sus puntos con el radio que tiene ahí; `tabla`, por dónde va (0 a 1) lo que entró hace tantas vueltas de su variable. */
+export type Camino = { por: [number, number, number, number][]; tabla: [number, number][]; con: string; cuantas?: number; color: string; que: "celula" | "gota"; tam?: number; en_corte?: Record<string, [number, number]> };
 
 export type M4 = number[]; // por columnas, como three
 export const UNO: M4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -100,6 +106,21 @@ export function vale(s: Segun, v: Record<string, number>): number {
     }
   }
   return x * (s.por ?? 1) + (s.mas ?? 0);
+}
+
+/** El objeto con las piezas de cada variante puestas aparte (`llave@otra`), para que cada una tenga su malla. */
+export function conTodas(o: Objeto): Objeto {
+  const mas: Record<string, Pieza> = {};
+  for (const [v, x] of Object.entries(o.variantes ?? {})) for (const [id, cambia] of Object.entries(x.piezas ?? {})) mas[`${id}@${v}`] = { ...o.piezas[id], ...cambia };
+  return { ...o, piezas: { ...o.piezas, ...mas } };
+}
+/** El objeto como sería con una variante: lo que se apoya en la pieza cambiada sigue a la nueva. */
+export function conVariante(o: Objeto, cual: string): Objeto {
+  const quien = (id: string) => (o.piezas[`${id}@${cual}`] ? `${id}@${cual}` : id);
+  const piezas = Object.fromEntries(
+    Object.entries(o.piezas).map(([id, p]) => [id, { ...p, padre: p.padre && quien(p.padre), mueve: p.mueve?.map((m) => ("apoya" in m ? { ...m, apoya: { ...m.apoya, sobre: quien(m.apoya.sobre) } } : m)) }]),
+  );
+  return { ...o, piezas, deriva: { ...o.deriva, ...o.variantes?.[cual]?.deriva } };
 }
 
 /** Todas las variables: las de reposo, las de ahora y las que salen de ellas. */
@@ -284,25 +305,34 @@ export function postura(o: Objeto, variables: Record<string, number>): Record<st
 }
 
 /** Un punto del objeto, con lo que el latido lo mueve. El sombreador del estudio hace esta misma cuenta. */
-export function latido(o: Objeto, v: Record<string, number>, [x, y, z]: V3): V3 {
-  for (const l of o.late ?? []) {
-    const m = por(por(gira("z", l.gira?.[2] ?? 0), gira("y", l.gira?.[1] ?? 0)), gira("x", l.gira?.[0] ?? 0));
-    const d = [x - l.en[0], y - l.en[1], z - l.en[2]];
-    const q = [0, 1, 2].map((e) => m[e * 4] * d[0] + m[e * 4 + 1] * d[1] + m[e * 4 + 2] * d[2]);
-    const lejos = Math.hypot(q[0] / l.radios[0], q[1] / l.radios[1], q[2] / l.radios[2]);
-    const w = Math.exp(-(lejos ** 2.4)) * vale(l, v);
-    const r = [0, 1, 2].map((e) => -q[e] * l.encoge[e] * w);
-    [x, y, z] = [0, 1, 2].map((e) => [x, y, z][e] + m[e] * r[0] + m[4 + e] * r[1] + m[8 + e] * r[2]) as V3;
-  }
-  return [x, y, z];
+export const latido = (o: Objeto, v: Record<string, number>, p: V3): V3 => conLatido(o, v)(p);
+/** El latido de ahora, para muchos puntos: lo que no cambia de uno a otro se calcula una vez. */
+export function conLatido(o: Objeto, v: Record<string, number>): (p: V3) => V3 {
+  const ls = (o.late ?? []).map((l) => ({ l, k: vale(l, v), m: por(por(gira("z", l.gira?.[2] ?? 0), gira("y", l.gira?.[1] ?? 0)), gira("x", l.gira?.[0] ?? 0)) }));
+  return ([x, y, z]) => {
+    for (const { l, k, m } of ls) {
+      const [dx, dy, dz] = [x - l.en[0], y - l.en[1], z - l.en[2]];
+      const a = m[0] * dx + m[1] * dy + m[2] * dz;
+      const b = m[4] * dx + m[5] * dy + m[6] * dz;
+      const c = m[8] * dx + m[9] * dy + m[10] * dz;
+      const lejos = Math.hypot(a / l.radios[0], b / l.radios[1], c / l.radios[2]);
+      const w = -Math.exp(-(lejos ** 2.4)) * k;
+      const [r, s, t] = [a * l.encoge[0] * w, b * l.encoge[1] * w, c * l.encoge[2] * w];
+      x += m[0] * r + m[4] * s + m[8] * t;
+      y += m[1] * r + m[5] * s + m[9] * t;
+      z += m[2] * r + m[6] * s + m[10] * t;
+    }
+    return [x, y, z];
+  };
 }
 
 /** Dónde va cada cosa que corre por un camino: su sitio, hacia dónde mira y si se ve (al entrar y al salir se apaga). */
-export function corriente(c: Camino, v: Record<string, number>): { p: V3; rumbo: V3; ve: number; azar: number }[] {
+export function corriente(c: Camino, v: Record<string, number>, corte?: string): { p: V3; rumbo: V3; ve: number; azar: number }[] {
   const n = c.cuantas ?? 60;
   const pasos = suaves(c.por);
   const fin = c.tabla[c.tabla.length - 1][0];
   const t = v[c.con] ?? 0;
+  const [de, a_] = (corte && c.en_corte?.[corte]) || [0, 1];
   const az = (k: number, s: number) => {
     const x = Math.sin(k * 127.1 + s * 311.7) * 43758.5453;
     return x - Math.floor(x);
@@ -326,7 +356,7 @@ export function corriente(c: Camino, v: Record<string, number>): { p: V3; rumbo:
     return {
       p: [a[0] + rumbo[0] * f + Math.cos(g) * q * rr, a[1] + rumbo[1] * f + Math.sin(g) * q * rr, a[2] + rumbo[2] * f + s * rr],
       rumbo: [rumbo[0] / l, rumbo[1] / l, rumbo[2] / l],
-      ve: Math.min(1, u / 0.05, (1 - u) / 0.05),
+      ve: Math.max(0, Math.min(1, (u - de) / 0.05, (a_ - u) / 0.05)),
       azar: az(k, 6),
     };
   });

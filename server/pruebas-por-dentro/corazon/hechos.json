@@ -1,0 +1,96 @@
+{
+  "tema": "salud",
+  "fuentes": {
+    "anatomia": {
+      "nombre": "OpenStax, Anatomy and Physiology 2e, 19.1",
+      "url": "https://openstax.org/books/anatomy-and-physiology-2e/pages/19-1-heart-anatomy"
+    },
+    "ciclo": {
+      "nombre": "OpenStax, Anatomy and Physiology 2e, 19.3",
+      "url": "https://openstax.org/books/anatomy-and-physiology-2e/pages/19-3-cardiac-cycle"
+    },
+    "gasto": {
+      "nombre": "OpenStax, Anatomy and Physiology 2e, 19.4",
+      "url": "https://openstax.org/books/anatomy-and-physiology-2e/pages/19-4-cardiac-physiology"
+    },
+    "derecho": { "nombre": "StatPearls, NBK499876", "url": "https://www.ncbi.nlm.nih.gov/books/NBK499876/" },
+    "pared": {
+      "nombre": "Elsevier, pared del ventrículo derecho",
+      "url": "https://www.elsevier.com/resources/anatomy/cardiovascular-system/heart-pericardium/wall-of-right-ventricle/22227"
+    },
+    "venas": {
+      "nombre": "Elsevier, venas pulmonares",
+      "url": "https://www.elsevier.com/resources/anatomy/cardiovascular-system/veins/pulmonary-veins/24446"
+    },
+    "ruidos": { "nombre": "StatPearls, NBK541010", "url": "https://www.ncbi.nlm.nih.gov/books/NBK541010/" },
+    "dia": {
+      "nombre": "Biblioteca Nacional de Medicina de EE. UU., PMC9179890",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9179890/"
+    }
+  },
+  "hechos": [
+    { "id": "dia", "dato": "El corazón late unas 100000 veces al día y mueve unos 7000 litros", "fuente": "dia" },
+    {
+      "id": "tamano",
+      "dato": "Es más o menos del tamaño de un puño: unos 12 centímetros de alto",
+      "fuente": "anatomia"
+    },
+    {
+      "id": "salas",
+      "dato": "4 cámaras: 2 aurículas que reciben y 2 ventrículos que empujan; la mitad derecha manda la sangre a los pulmones y la izquierda, al cuerpo",
+      "fuente": "anatomia"
+    },
+    {
+      "id": "venas",
+      "dato": "La sangre vuelve de los pulmones a la aurícula izquierda, en la mayoría de las personas, por 4 venas pulmonares",
+      "fuente": "venas"
+    },
+    {
+      "id": "paredes",
+      "dato": "La pared del ventrículo derecho mide de 3 a 5 milímetros, alrededor de un tercio de la del izquierdo, que es unas 3 veces más gruesa",
+      "fuente": ["pared", "derecho"]
+    },
+    {
+      "id": "presion",
+      "dato": "Los dos ventrículos mueven la misma cantidad de sangre; el izquierdo, con mucha más presión",
+      "fuente": "anatomia"
+    },
+    { "id": "valvulas", "dato": "Hay 4 válvulas: la tricúspide tiene 3 hojas y la mitral, 2", "fuente": "anatomia" },
+    {
+      "id": "llenado",
+      "dato": "Del 70 al 80 por ciento del llenado del ventrículo es pasivo; el resto lo añade la contracción de la aurícula",
+      "fuente": "ciclo"
+    },
+    {
+      "id": "cierre",
+      "dato": "Al contraerse el ventrículo sube su presión, y la sangre empuja las hojas y cierra las válvulas de entrada",
+      "fuente": "ciclo"
+    },
+    {
+      "id": "cuerdas",
+      "dato": "Las cuerdas tendinosas unen las hojas con los músculos papilares, que se contraen con el ventrículo y evitan que las hojas cedan hacia la aurícula y la sangre vuelva",
+      "fuente": "anatomia"
+    },
+    {
+      "id": "salida",
+      "dato": "Las válvulas de salida no tienen cuerdas: son 3 bolsillos que la sangre que vuelve llena y cierra",
+      "fuente": "anatomia"
+    },
+    {
+      "id": "volumen",
+      "dato": "En cada latido salen de 70 a 80 mililitros, y la contracción del ventrículo dura unos 270 milisegundos, menos de 3 décimas de segundo",
+      "fuente": ["gasto", "ciclo"]
+    },
+    {
+      "id": "ruidos",
+      "dato": "El 1.º ruido del corazón es el cierre de las válvulas de entrada; el 2.º, el de las de salida",
+      "fuente": "ruidos"
+    }
+  ],
+  "simplificado": [
+    {
+      "que": "Las paredes de dentro son lisas y los músculos que tensan las cuerdas se ven solo donde ellas se agarran; el tiempo de los latidos lentos está estirado",
+      "se_dice": "este modelo está simplificado"
+    }
+  ]
+}

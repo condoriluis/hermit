@@ -5,6 +5,7 @@
  * Lo que se le funde (`mas`) y se le quita (`menos`) va en las medidas de la pieza, no en las suyas; `copias` repite el resultado. Las cuentas exactas son de Manifold,
  * que llega de fuera (`crear`): así este archivo se prueba también sin navegador.
  */
+// @ts-ignore: los tests del repo leen este archivo sin las dependencias del estilo.
 import type { Manifold, ManifoldToplevel, Mesh } from "manifold-3d";
 import { campo, type Organo } from "./organo.ts";
 import { cuerdas, hojas, type Valvula } from "./valvulas.ts";
@@ -475,7 +476,7 @@ export class Taller {
       }
       case "organo": {
         const { valor, caja, fino } = campo(f);
-        return M.levelSet((p) => -valor(p[0], p[1], p[2]), { min: caja[0], max: caja[1] }, fino, 0);
+        return M.levelSet((p: V3) => -valor(p[0], p[1], p[2]), { min: caja[0], max: caja[1] }, fino, 0);
       }
       case "vasos": {
         const { valor } = campo({ ...this.organos[f.sobre], relieve: undefined });

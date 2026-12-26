@@ -410,7 +410,7 @@ export class Estudio {
       uGrano: { value: m.grano },
       uGasto: { value: m.gasto ?? 0 },
       uBrilla: { value: 0 },
-      uAcento: { value: new THREE.Color("#ff8a3c") },
+      uAcento: { value: new THREE.Color("#ffa11a") },
       uCual: { value: 0 },
       uVe: { value: 1 },
       uMorfa: { value: 0 },
@@ -435,7 +435,7 @@ export class Estudio {
             : `if (quitado(vMundo)) discard; ${DESHACE}`,
         )
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n${tapa ? GRANO_TAPA : GRANO[acabado] + (m.gasto ? GASTO : "")}`)
-        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += uAcento * uBrilla * (0.12 + 0.5 * pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.0));");
+        .replace("#include <emissivemap_fragment>", "diffuseColor.rgb = mix(diffuseColor.rgb, uAcento, uBrilla * 0.5);\n#include <emissivemap_fragment>\n totalEmissiveRadiance += uAcento * uBrilla * (0.12 + 0.5 * pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.0));");
     };
     return { mat, u };
   }
@@ -643,7 +643,7 @@ export class Estudio {
       if (!r.visible) continue;
       const c = this.objeto.caminos![id];
       const [m, q1, q2] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Quaternion()];
-      for (const [k, g] of corriente(c, t.vars).entries()) {
+      for (const [k, g] of corriente(c, t.vars, t.tajo && t.tajo.sale > 0.3 ? t.tajo.id : undefined).entries()) {
         q1.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...g.rumbo));
         const giro = g.azar * 6.28 + (t.vars[c.con] ?? 0) * (0.8 + g.azar) * 2;
         q2.setFromEuler(new THREE.Euler(giro, g.azar * 9, giro * 0.6));
