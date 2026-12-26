@@ -318,7 +318,8 @@
           "brilla": ["valvula-aortica"],
           "fuera": ["pulmonar", "valvula-pulmonar"]
         }
-      ]
+      ],
+      "entra": "corta"
     },
     {
       "palabra": "un latido entero",

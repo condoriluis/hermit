@@ -230,6 +230,9 @@ const AIRE = 18;
 /** Una pieza que llena esta parte del cuadro, o que se sale de él y llena un trozo, es un fondo: un nombre puede ir encima. En
  *  las demás, parecería el suyo. */
 const FONDO = [0.25, 0.05];
+/** Un nombre con el hilo más largo que `LEJOS` no se queda a menos de `VECINA` de otra pieza, ni la tiene más a mano que la suya. En píxeles. */
+const LEJOS = 150;
+const VECINA = 56;
 /** Lo que un rótulo deja entre él y su pieza. */
 const MARGEN = 10;
 
@@ -364,6 +367,9 @@ export function rotular(ve: Ve, plan: Plan, tanda: Rotulo[], libre: Caja, ocupad
   );
   const suelo = tanda.map((r, i) => (r.punto ? manchas[i].map((si) => sumas(w, h, si)) : []));
 
+  // Las otras piezas que tiene al lado: de lejos y pegado a una de ellas, un nombre parece el suyo.
+  const vecinas = tanda.map((_, i) => sumas(w, h, (c) => ajenas[1](c) && !manchas[i][1](c) && !envuelve.has(vistas[1].m.quien[c])));
+
   type Sitio = { caja: Caja; ancla: number; coste: number };
   const puestos: (Sitio | null)[] = tanda.map(() => null);
   const busca = (i: number): Sitio | null => {
@@ -385,6 +391,7 @@ export function rotular(ve: Ve, plan: Plan, tanda: Rotulo[], libre: Caja, ocupad
         for (const { k: ancla, d } of lejos.slice(0, 6)) {
           let coste = base + d + Math.max(0, 46 - d) * 6;
           if (mejor && coste >= mejor.coste) break;
+          if (!r.punto && d > LEJOS && vecinas[i](caja, Math.max(VECINA, d * 0.7)) > 0) break;
           const { en } = anclas[i][ancla];
           const choca = en.some((b, v) => {
             const a = orilla(caja, b);
@@ -407,7 +414,7 @@ export function rotular(ve: Ve, plan: Plan, tanda: Rotulo[], libre: Caja, ocupad
             const c = Math.floor((b[1] + ((a[1] - b[1]) * s) / d) / CELDA) * w + Math.floor((b[0] + ((a[0] - b[0]) * s) / d) / CELDA);
             if (vistas[1].m.quien[c] >= 0 && (r.punto || !manchas[i][1](c))) {
               coste += 40;
-              if (!manchas[i][1](c) && !fondos.has(vistas[1].m.quien[c]) && !envuelve.has(vistas[1].m.quien[c])) cruzadas++;
+              if (!manchas[i][1](c) && !fondos.has(vistas[1].m.quien[c]) && (r.punto || !envuelve.has(vistas[1].m.quien[c]))) cruzadas++;
             }
           }
           if (cruzadas > 5) continue;

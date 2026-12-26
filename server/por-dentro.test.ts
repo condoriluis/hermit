@@ -381,6 +381,9 @@ test('por dentro: si el único sitio libre engaña, el nombre no se pone', () =>
   // Y sin nadie en medio, ahí mismo cabe el de «lado».
   assert.deepEqual(pon([rotulo('lado', chico)], [x1 + 40, medio - 25, 200, 60]), [])
 
+  // Lejos de lo suyo y pegado a otra: parecería el nombre de esa.
+  assert.deepEqual(pon([rotulo('dentro', chico)], [x0 - 40, y1 + 24, 120, 60]), ['dentro|sin sitio'])
+
   // Dos sitios de una misma pieza: el hilo de uno no pasa por el otro.
   const caras = escena('horizontal', { 've:dentro': [[0, 0]], 've:alta': [[0, 0]], 've:lado': [[0, 0]] })
   const sitio = (id: string, x: number) => rotulo('cascara', { ...chico, id, punto: [x, 0, 1, 0.25] })

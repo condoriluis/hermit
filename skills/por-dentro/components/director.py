@@ -214,7 +214,7 @@ class _Director:
                 mira = ya["mira"] + (["escala"] if ya["escala"] and ya["mira"] else [])
                 entero = self.entero(ya["mira"])
                 self.planos.append({"f0": f0, "f1": hasta, "corta": corta, "llega": 0 if corta else tarda, "ids": mira, "az": ya["az"], "el": ya["el"], "fov": ya["fov"],
-                                    "hueco": self.m.hueco(texto["arriba"], texto["abajo"], texto["columna"], nombres, lado, entero, ya["abre"] > 0, self.hondo(ya) if ya["corte"] or ya["fantasma"] else 0.0), "gira": g.get("gira", 2.2 * lado), "acerca": g.get("acerca", 0.012)})
+                                    "hueco": self.m.hueco(texto["arriba"], texto["abajo"], texto["columna"], nombres, lado, entero, ya["abre"] > 0 or bool(ya["escala"]), self.hondo(ya) if ya["corte"] or ya["fantasma"] else 0.0), "gira": g.get("gira", 2.2 * lado), "acerca": g.get("acerca", 0.012)})
                 self.rotulos = None
                 miran = [i for i in dict.fromkeys([*ya["mira"], *ya["brilla"]]) if i in ya["mira"] or not ya["mira"]]
                 if miran:
@@ -262,7 +262,8 @@ class _Director:
         mo = self.l["momentos"][k]
         ocupado, arriba, abajo, columna = [], 200.0, 1320.0, False
         a, fin = self.pasos[n]["f0"], self.pasos[self.ultimo(n)]["f1"]
-        lee = F(3.6 if mo.get("nota") else 2.2) + vuela
+        dice = str(mo.get("titulo") or mo.get("texto") or mo.get("capitulo") or "")
+        lee = F(3.6 if mo.get("nota") else min(2.2, 0.8 + 0.25 * len(dice.split()))) + vuela // 3
         b = next((p["f0"] for p in self.pasos[n + 1:self.ultimo(n) + 1] if p["f0"] - a >= lee and any(q in p["g"] for q in ("mira", "az", "el", "fov", "abre", "corte"))), fin)
         self.dichos.append((a, b, set(palabras_de(" ".join(str(mo.get(q) or "") for q in ("titulo", "texto", "capitulo"))))))
         x, ancho = self.m.titulo[:2]

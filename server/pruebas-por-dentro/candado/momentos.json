@@ -32,13 +32,13 @@
         { "palabra": "tu llave quiere", "mira": ["tambor", "llave"], "az": 26, "nombres": ["llave"] },
         {
           "palabra": "impiden",
+          "fuera": ["cuerpo", "arco"],
           "mira": ["perno-1", "perno-5", "contra-1", "contra-5", "muelle-1", "muelle-5"],
           "az": 4,
           "el": 8
         },
         {
           "palabra": "un perno",
-          "fuera": ["cuerpo", "arco"],
           "nombres": [{ "perno-1": "Perno" }],
           "brilla": ["perno-1", "perno-2", "perno-3", "perno-4", "perno-5"],
           "az": -10,
