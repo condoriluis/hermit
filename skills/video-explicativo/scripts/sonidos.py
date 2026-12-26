@@ -5,7 +5,8 @@ Los sonidos de la plantilla, hechos aquí con numpy: osciladores, ruido y envolv
 
 Cada uno dice lo que pasa en la escena (`SONIDOS` de plantilla/src/director/sonidos.ts elige cuál va en cada momento); los
 que más se repiten van en dos o tres tomas distintas, para que nunca suene la misma dos veces seguidas. `pop`, `clic` y
-`barrido` son los de los proyectos de antes y no se tocan: suenan igual que siempre. El azar lleva semilla: sale el mismo
+`barrido` son los de los proyectos de antes y no se tocan: suenan igual que siempre. Los archivos se llaman como los del catálogo
+del Editor (`TIPOS`, en server/biblioteca-medios.ts), que así los pone en su grupo. El azar lleva semilla: sale el mismo
 archivo cada vez.
 """
 
@@ -146,14 +147,14 @@ def cierre() -> np.ndarray:
 
 
 TODOS = {
-    "asienta-1": lambda: asienta(120, 1), "asienta-2": lambda: asienta(104, 2), "asienta-3": lambda: asienta(138, 3),
-    "brota-1": lambda: brota(520), "brota-2": lambda: brota(610),
+    "golpe-1": lambda: asienta(120, 1), "golpe-2": lambda: asienta(104, 2), "golpe-3": lambda: asienta(138, 3),
+    "pop_gota-1": lambda: brota(520), "pop_gota-2": lambda: brota(610),
     "papel-1": lambda: papel(11), "papel-2": lambda: papel(12),
-    "tecla-1": lambda: tecla(1150, 13), "tecla-2": lambda: tecla(980, 14),
-    "cambia-1": lambda: cambia(330), "cambia-2": lambda: cambia(392),
-    "viaje-1": lambda: aire(0.6, 101, 350, 2600), "viaje-2": lambda: aire(0.66, 111, 2200, 320, 0.4), "viaje-3": lambda: aire(0.54, 121, 500, 1700, 0.5),
-    "cuenta": cuenta, "trazo": trazo, "foto": foto, "niega": niega, "apaga": apaga, "remate": remate, "choque": choque,
-    "capitulo": capitulo, "cierre": cierre,
+    "click_suave-1": lambda: tecla(1150, 13), "click_suave-2": lambda: tecla(980, 14),
+    "interruptor-1": lambda: cambia(330), "interruptor-2": lambda: cambia(392),
+    "whoosh_aire-1": lambda: aire(0.6, 101, 350, 2600), "whoosh_aire-2": lambda: aire(0.66, 111, 2200, 320, 0.4), "whoosh_aire-3": lambda: aire(0.54, 121, 500, 1700, 0.5),
+    "tick_cuenta": cuenta, "deslize": trazo, "obturador": foto, "bleep": niega, "sweepdown": apaga, "hit": remate, "impact": choque,
+    "riser": capitulo, "cierre": cierre,
 }
 
 

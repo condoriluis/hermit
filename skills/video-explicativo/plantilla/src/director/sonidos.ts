@@ -9,24 +9,24 @@ import { en } from "../tiempo";
 import { CANAL, conTarjeta, PASOS, REMATES, TOMAS, VISITAS, GUION, type Paso } from "./guion";
 
 type Suceso = "asienta" | "brota" | "papel" | "tecla" | "cambia" | "viaje" | "cuenta" | "trazo" | "foto" | "niega" | "apaga" | "remate" | "choque" | "capitulo" | "cierre";
-/** De cada suceso: cuántas tomas tiene, su volumen bajo la voz y cuántos cuadros antes entra (para que su golpe caiga a tiempo). */
-export const SUCESOS: Record<Suceso, { tomas: number; volumen: number; antes?: number }> = {
-  asienta: { tomas: 3, volumen: 0.3 },
-  brota: { tomas: 2, volumen: 0.24 },
-  papel: { tomas: 2, volumen: 0.3 },
-  tecla: { tomas: 2, volumen: 0.3 },
-  cambia: { tomas: 2, volumen: 0.22 },
-  viaje: { tomas: 3, volumen: 0.2, antes: 4 },
-  cuenta: { tomas: 1, volumen: 0.22 },
-  trazo: { tomas: 1, volumen: 0.26 },
-  foto: { tomas: 1, volumen: 0.28 },
-  niega: { tomas: 1, volumen: 0.26 },
-  apaga: { tomas: 1, volumen: 0.24 },
-  remate: { tomas: 1, volumen: 0.3 },
-  choque: { tomas: 1, volumen: 0.3 },
+/** De cada suceso: su archivo en `public/sfx` (sin el número de la toma), cuántas tomas tiene, su volumen bajo la voz y cuántos cuadros antes entra (para que su golpe caiga a tiempo). */
+export const SUCESOS: Record<Suceso, { archivo: string; tomas: number; volumen: number; antes?: number }> = {
+  asienta: { archivo: "golpe", tomas: 3, volumen: 0.3 },
+  brota: { archivo: "pop_gota", tomas: 2, volumen: 0.24 },
+  papel: { archivo: "papel", tomas: 2, volumen: 0.3 },
+  tecla: { archivo: "click_suave", tomas: 2, volumen: 0.3 },
+  cambia: { archivo: "interruptor", tomas: 2, volumen: 0.22 },
+  viaje: { archivo: "whoosh_aire", tomas: 3, volumen: 0.2, antes: 4 },
+  cuenta: { archivo: "tick_cuenta", tomas: 1, volumen: 0.22 },
+  trazo: { archivo: "deslize", tomas: 1, volumen: 0.26 },
+  foto: { archivo: "obturador", tomas: 1, volumen: 0.28 },
+  niega: { archivo: "bleep", tomas: 1, volumen: 0.26 },
+  apaga: { archivo: "sweepdown", tomas: 1, volumen: 0.24 },
+  remate: { archivo: "hit", tomas: 1, volumen: 0.3 },
+  choque: { archivo: "impact", tomas: 1, volumen: 0.3 },
   // Su golpe cae a 1.05 s: la cámara llega al letrero.
-  capitulo: { tomas: 1, volumen: 0.32, antes: 4 },
-  cierre: { tomas: 1, volumen: 0.28 },
+  capitulo: { archivo: "riser", tomas: 1, volumen: 0.32, antes: 4 },
+  cierre: { archivo: "cierre", tomas: 1, volumen: 0.28 },
 };
 
 /** Lo que pasa en un paso, en su orden de importancia. */
@@ -87,8 +87,8 @@ export const EFECTOS: Efecto[] = (() => {
   }
   const vez: Partial<Record<Suceso, number>> = {};
   return quedan.map(({ f, s }) => {
-    const { tomas, volumen, antes: a = 0 } = SUCESOS[s];
+    const { archivo, tomas, volumen, antes: a = 0 } = SUCESOS[s];
     const k = (vez[s] = (vez[s] ?? 0) + 1);
-    return { f: Math.max(0, f - a), s: tomas > 1 ? `${s}-${((k - 1) % tomas) + 1}` : s, volumen };
+    return { f: Math.max(0, f - a), s: tomas > 1 ? `${archivo}-${((k - 1) % tomas) + 1}` : archivo, volumen };
   });
 })();
