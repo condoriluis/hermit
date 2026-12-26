@@ -32,7 +32,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
   3D y el personaje son inventados).
 - El proyecto va en la ruta completa de la línea `Carpeta:` (sin ella, `explicado-<tema>` en el directorio actual), y en el formato de
   `Formato:` (sin ella, vertical). Con `Formato: horizontal` (1920×1080, para YouTube) es `nuevo.py <carpeta> --formato
-  horizontal` y nada más: el director acomoda el texto abajo, el personaje a la derecha y el mundo a todo el ancho, y
+  horizontal` y nada más: el director acomoda el texto abajo, el personaje a la derecha (en su esquina
+  mientras hay tarjeta) y el mundo a todo el ancho, con la cosa y su tarjeta una al lado de la otra llenando el cuadro, y
   `hacer.py` deja `portada.png` como miniatura de YouTube (la generada con IA o el cuadro del titular a 1280×720; no entra en el video). Si piden el otro formato, es otro video.
 
 ## Para que lo vean
@@ -126,8 +127,9 @@ después del gancho, como prueba (quién lo dice, la cosa real): sin ellas, todo
   dicen; `vez: 2` si es la segunda vez que salen. Las cifras, con números, como en el guion.
 - **`cosas`**: cada una, `modelo` (un id de `modelos.py lista`) o `icono` (un nombre de Phosphor en PascalCase:
   `ShieldCheck`, `Syringe`), con `color` (por significado: `protagonista`, `segundo`, `dinero`, `pierde`, `regla`,
-  `ajeno`, `apagado`; o `#rrggbb`), `tam` (metros: 1.6 un modelo, 1.1 un ícono), `props` (las del modelo al entrar) y
-  `giro` (grados) y `sale: true` (se va al acabar su momento: lo de un chiste, que no se quede de escenografía). **Un protagonista** (lo que el video explica, mejor un modelo de la biblioteca que un ícono) que
+  `ajeno`, `apagado`; o `#rrggbb`, su color de verdad, si se reconoce por él: el queso, `#f7bd2b`), `tam` (metros: 1.6 un modelo, 1.1 un ícono), `props` (las del modelo al entrar) y
+  `giro` (grados), `caja` (`[ancho, alto, fondo]`, de un modelo hecho por ti que no mida lo mismo por todos lados: con ella
+  se encuadra por su silueta y su tarjeta no queda lejos) y `sale: true` (se va al acabar su momento: lo de un chiste, que no se quede de escenografía). **Un protagonista** (lo que el video explica, mejor un modelo de la biblioteca que un ícono) que
   vuelve en la mitad de los momentos o más y cambia de estado (`anima`, `gris`), y cinco cosas como mucho en todo el
   video, o en cada capítulo de la larga (hacer.py lo exige): una escena que se va armando, no un objeto por idea; verlo transformarse entretiene más
   que un ícono nuevo en cada idea. Un ícono es para lo que se nombra una vez. Un objeto es una sola cosa: el celular

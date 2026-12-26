@@ -10,9 +10,9 @@ import { temaEn } from "../capitulos";
 import { useCapas } from "../edicion-viva";
 import { Boton } from "../escenas/comun";
 import { cifraDe, type CifraLeida } from "../idioma";
-import { proyectar, useCamara, vistaEn } from "../mundo/camara";
+import { useCamara, vistaEn } from "../mundo/camara";
 import { EnMundo } from "../mundo/EnMundo";
-import { alLado, encuadra } from "../mundo/encuadra";
+import { encuadra } from "../mundo/encuadra";
 import { EnEscena } from "../modelos/comun";
 import { Icono3D } from "../modelos/icono-3d";
 import { Insignia } from "../piezas/diagrama";
@@ -22,8 +22,7 @@ import { Cifra, Prueba } from "../piezas/tarjetas";
 import { useColores } from "../piezas/ui";
 import { ANCHO, FPS, HORIZONTAL, LETRA, PALETA, SIGNIFICA, ZONA } from "../tema";
 import { corre, en } from "../tiempo";
-import { ANCHO_TARJETA, alzaDe, CAPITULOS_V, LARGA_V, conTarjeta, enTramos, GUION, PASOS, saleTarjeta, seVeLetrero, SONIDOS, tamDe, tarjetaEn, tamCifra, tamImagen, tamVersus, PLANOS, TOMAS, TRAMOS_FOTO, tramosDe, VISITAS, type Paso, type Tarjeta, type Visita } from "./guion";
-import { medidaDe } from "./medidas";
+import { ANCHO_TARJETA, alzaDe, CAPITULOS_V, LARGA_V, conTarjeta, d0De, enTramos, GUION, PASOS, saleTarjeta, seVeLetrero, sitioDe, SONIDOS, tamDe, tarjetaEn, tamCifra, tamImagen, tamVersus, PLANOS, TOMAS, TRAMOS_FOTO, tramosDe, VISITAS, type Paso, type Tarjeta, type Visita } from "./guion";
 import { FRENTES, MODELOS, PIEZAS } from "./modelos";
 import { EFECTOS } from "./sonidos";
 import { Letrero, TarjetaAspecto } from "./TarjetaAspecto";
@@ -255,12 +254,15 @@ const luz = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
  * clara del iPhone casi no se veía (el usuario, 6-nov: «ojo con estos contrastes, se pierden los objetos»). Si no llega
  * a 4.5:1 (7:1 en un fondo claro: la luz del día lo aclara, y a 3:1 o 4.5:1 la caja seguía gris claro), se oscurece (o se aclara, en un fondo oscuro) hasta llegar.
  */
-const conContraste = (color: string, fondo: string) => {
+const conContraste = (color: string, fondo: string, propio = false) => {
   const c = new THREE.Color(color);
   const f = new THREE.Color(fondo);
   const razon = (a: THREE.Color) => (Math.max(luz(a), luz(f)) + 0.05) / (Math.min(luz(a), luz(f)) + 0.05);
   const hacia = new THREE.Color(luz(f) > 0.4 ? "#262b33" : "#f2f4f7");
-  const meta = luz(f) > 0.4 ? 7 : 4.5;
+  // Con `aspecto`, un color vivo dicho en #rrggbb es el de la cosa (el amarillo del queso, que oscurecido era café): se
+  // distingue por su tono, y basta con que no se confunda con el fondo.
+  const vivo = propio && c.getHSL({ h: 0, s: 0, l: 0 }).s > 0.5;
+  const meta = vivo ? 1.4 : luz(f) > 0.4 ? 7 : 4.5;
   for (let k = 0; k < 14 && razon(c) < meta; k++) c.lerp(hacia, 0.2);
   return `#${c.getHexString()}`;
 };
@@ -275,7 +277,7 @@ const PasoCosa: React.FC<{ id: string }> = ({ id }) => {
   const Modelo = c.modelo ? MODELOS[c.modelo] : null;
   if (c.modelo && !Modelo) throw new Error(`Falta el modelo «${c.modelo}»: corre hacer.py, que lo trae de la biblioteca`);
   const dibuja = (gris: number, apaga: number) =>
-    Modelo ? <Modelo {...props} gris={gris} apaga={apaga} fondo={fondo} /> : <Icono3D icono={kebab(c.icono!)} color={conContraste(colorDe(c.color), fondo)} gris={gris} apaga={apaga} fondo={fondo} />;
+    Modelo ? <Modelo {...props} gris={gris} apaga={apaga} fondo={fondo} /> : <Icono3D icono={kebab(c.icono!)} color={conContraste(colorDe(c.color), fondo, ASPECTO !== null && c.color?.startsWith("#"))} gris={gris} apaga={apaga} fondo={fondo} />;
   return (
     <>
       <Medida clave={id} alto={tamDe(c)}>
@@ -407,37 +409,13 @@ const DibujaTarjeta: React.FC<{ t: Tarjeta; p: Paso }> = ({ t, p }) => {
   }
 };
 
-/** La distancia de la toma en que se lee la tarjeta de un paso: ahí se ve a su tamaño de diseño. */
-const distancias = new Map<number, number>();
-const d0De = (p: Paso) => {
-  if (!distancias.has(p.i)) {
-    const t = TOMAS.find((x) => x.en >= p.desde - 8 && x.cosas.some((c) => c.n === `tarjeta${p.i}`));
-    distancias.set(p.i, t ? encuadra(t).d : 6);
-  }
-  return distancias.get(p.i)!;
-};
-
-/** Lo que una tarjeta no pasa: los subtítulos (arriba en vertical, con dos renglones; abajo en horizontal) y los bordes del cuadro. */
-const LIMITE = { arriba: HORIZONTAL ? 64 : ZONA.escena.arriba + 36, abajo: HORIZONTAL ? ZONA.texto.centro - 76 : ZONA.escena.abajo, lado: 44 };
-
 /** Una tarjeta en su punto del mundo que nunca se mete bajo los subtítulos ni sale del cuadro, aunque la cámara se acerque. */
 const TarjetaEnMundo: React.FC<{ p: Paso; en: number; sale: number; children: React.ReactNode }> = ({ p, en: entra, sale, children }) => {
-  const { p: punto, origen, junto } = tarjetaEn(p);
+  const { p: punto, origen } = tarjetaEn(p);
   const cam = useCamara();
-  const { x: enX, y, prof } = proyectar(cam, punto);
-  const lado = junto ? alLado(junto, prof, cam.fov) : 0;
-  const x = enX + lado;
-  const { w, h } = medidaDe(p.tarjeta!, p.tarjeta!.tipo === "imagen" ? tamImagen(p.tarjeta!) : { w: 0, h: 0 });
-  // Cerca del final de un acercamiento crece: hasta llenar el ancho o el alto que hay, no más.
-  const d0 = Math.min(d0De(p), (prof * (ANCHO - 2 * LIMITE.lado)) / w, (prof * (LIMITE.abajo - LIMITE.arriba)) / h);
-  const k = prof > 0.4 ? d0 / prof : 1;
-  const izquierda = x - origen[0] * w * k;
-  const dx = Math.max(0, LIMITE.lado - izquierda) - Math.max(0, izquierda + w * k - (ANCHO - LIMITE.lado));
-  const arriba = y - origen[1] * h * k;
-  // Si no cabe entre los dos, manda el de arriba.
-  const dy = Math.max(LIMITE.arriba - arriba, Math.min(0, LIMITE.abajo - (arriba + h * k)));
+  const { d0, mueve } = sitioDe(p, cam);
   return (
-    <EnMundo p={punto} origen={origen} desplaza={[lado + dx, dy]} d0={d0} en={entra} sale={sale}>
+    <EnMundo p={punto} origen={origen} desplaza={mueve} d0={d0} en={entra} sale={sale}>
       {children}
     </EnMundo>
   );

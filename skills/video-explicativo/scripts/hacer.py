@@ -341,6 +341,9 @@ def comprobar(m: dict, dichas: list[str], donde: str) -> list[str]:
             icono_ok(c["icono"], f"cosa «{id_}»")
         if c.get("color") and c["color"] not in COLORES and not re.fullmatch(r"#[0-9a-fA-F]{6}", c["color"]):
             errores.append(f"cosa «{id_}»: el color va por significado ({', '.join(sorted(COLORES))}) o en #rrggbb")
+        caja = c.get("caja")
+        if caja is not None and not (isinstance(caja, list) and len(caja) == 3 and all(isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0 for x in caja)):
+            errores.append(f"cosa «{id_}»: `caja` son sus tres medidas, [ancho, alto, fondo]")
     usadas = set()
     antes = -1
     for k, mo in enumerate(momentos):

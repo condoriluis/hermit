@@ -10,7 +10,7 @@ import datos from "../datos/personaje.json";
 import { BOCA } from "../tiempo";
 import { ALTO, ZONA } from "../tema";
 import { chueco } from "./ui";
-import { esquinaEn, REMATES } from "../director/guion";
+import { AL_LADO, esquinaEn, REMATES } from "../director/guion";
 
 type Bocas = { cerrada: string; abierta?: string };
 type Ancla = { x: number; y: number; ancho: number; alto: number; radio: number };
@@ -76,7 +76,9 @@ export const Personaje: React.FC<{ tramos: Tramo[]; entra: number; sale?: number
   // Y en un remate, el zoom a su cara: crece y sube un instante (~0.8 s) y vuelve, como el corte al que reacciona en un
   // video de humor.
   // En el gancho no: taparía la foto o la cosa del primer cuadro, que es lo que tiene que verse.
-  const zoom = actual > 0 && REMATES.has(tramo.pose) && !tramo.objeto ? interpolate(f - tramo.desde, [0, 5, 20, 28], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.inOut(Easing.cubic) }) : 0;
+  // Al lado de una tarjeta, en su esquina, tampoco: crecía encima de ella.
+  const rincon = esquinaEn(f);
+  const zoom = !(AL_LADO && rincon > 0) && actual > 0 && REMATES.has(tramo.pose) && !tramo.objeto ? interpolate(f - tramo.desde, [0, 5, 20, 28], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.inOut(Easing.cubic) }) : 0;
   // 1.18 y 70 px: con 1.32 y 120 tapaba lo que se estaba explicando (el agua del 5 de noviembre).
   const escala = interpolate(golpe, [0, 1], [1 + 0.12 * fuerte, 1]) * (1 + nivel * 0.035) * (1 + 0.18 * zoom);
   const rebote = -nivel * 16 - zoom * 70;
@@ -84,7 +86,6 @@ export const Personaje: React.FC<{ tramos: Tramo[]; entra: number; sale?: number
   const xDe = (t: Tramo) => t.x ?? ZONA.personaje.x;
   const enSitio = previo ? interpolate(paso, [0, 1], [xDe(previo), xDe(tramo)]) : xDe(tramo);
   // En los primeros planos, chico en la esquina de abajo a la derecha (esquinaEn del director).
-  const rincon = esquinaEn(f);
   const x = enSitio + rincon * (ALTO > 1200 ? 330 : 120);
   const ancla = ANCLAS[tramo.pose];
   const foto = bocas.abierta && abierta(f) ? bocas.abierta : bocas.cerrada;

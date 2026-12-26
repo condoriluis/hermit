@@ -5,8 +5,8 @@
   "portada_titulo": "El reloj mentiroso",
   "paleta": { "oscuro": "#14212b", "claro": "#efe9dc", "luz": "#ffc857" },
   "cosas": {
-    "torre": { "modelo": "torre-reloj", "tam": 2.6, "props": { "minutos": 460 }, "en": [0, 0] },
-    "tren": { "modelo": "tren", "tam": 1.7, "en": [2.6, 0.4] },
+    "torre": { "modelo": "torre-reloj", "tam": 2.6, "caja": [1.1, 2, 1.1], "props": { "minutos": 460 }, "en": [0, 0] },
+    "tren": { "modelo": "tren", "tam": 1.7, "caja": [2.1, 0.92, 0.72], "en": [2.6, 0.4] },
     "boleto": { "icono": "Ticket", "color": "protagonista", "en": [-1.9, 0.7] },
     "monedas": { "icono": "Coins", "color": "dinero", "en": [1.9, 0.6] },
     "cajas": { "icono": "Package", "color": "#b98550", "en": [-2.0, 0.6] },
