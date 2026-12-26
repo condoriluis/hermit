@@ -24,8 +24,12 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 # Al final de la ruta, como en comun.py: los scripts de esta skill ganan a los de igual nombre de la base.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
 from disco import guardar_json  # noqa: E402
+
+# Lo que puede llenar la escena de un momento, uno solo por momento.
+BASES = ("fuente", "clip", "titular", "imagen", "meme", "diagrama", "v")
 
 CLASES = ("noticia", "licencia", "ajeno")
 BANCOS = ("mixkit:", "commons:", "nasa:", "archive:")
@@ -236,6 +240,11 @@ def algo_nuestro(mo: dict) -> bool:
                 or any(i.get("texto") for i in _lista(v.get("items")) if isinstance(i, dict)))
 
 
+def base_de(mo: dict) -> str | None:
+    """Lo que llena la escena de un momento, o nada si solo pone algo encima de la anterior."""
+    return next((b for b in BASES if mo.get(b) is not None), None)
+
+
 def _toma(b: dict, p: dict) -> dict:
     return {**p, "video": bool(p.get("video")), "que_momento": b["que"], "k": b["k"], "ini": b["ini"], "fin": b["fin"], "mos": [b["mo"]]}
 
@@ -246,7 +255,6 @@ def tomas(beats: list[dict], m: dict, raiz: Path) -> list[dict]:
     de en medio le ponen algo encima). `beats`: `{"ini", "fin"}` en segundos y, si no es una tarjeta de la marca, `mo`, `k`
     y `que` (cómo se nombra).
     """
-    from director import base_de
     fuera, viendo = [], []
     for b in beats:
         if "mo" not in b:
