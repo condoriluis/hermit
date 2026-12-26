@@ -22,7 +22,8 @@ from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
-sys.path[:0] = [str(BASE), str(SKILL / "scripts")]
+sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(SKILL / "scripts"))
 import candado  # noqa: E402
 import monetizar  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
