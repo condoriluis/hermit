@@ -13,7 +13,8 @@
       "antes_despues": {
         "antes": { "rotulo": "Contrato de 2018", "valor": "120" },
         "despues": { "palabra": "Ya cuesta", "rotulo": "Hoy", "valor": "310" },
-        "cambio": "Millones"
+        "cambio": "Millones",
+        "precios": "corrientes"
       }
     },
     {
@@ -49,6 +50,7 @@
       "hecho": "H3",
       "decisiones": {
         "titulo": "Lo que firmó cada gobierno, en millones",
+        "precios": "corrientes",
         "pasos": [
           { "fecha": "May 2018", "que": "La obra se adjudica por 120", "quien": "Gobierno de Marta Quiroga" },
           {
@@ -88,6 +90,7 @@
         "valor": "310",
         "que": "millones cuesta hoy el puente",
         "unidad": "Costo del contrato, en millones",
+        "precios": "corrientes",
         "serie": [
           ["2018", 120],
           ["2019", 120],

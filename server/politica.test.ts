@@ -171,7 +171,7 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
       cambiar(
         d,
         INVESTIGACION,
-        '- Fuente: Consejo Escolar, censo de mayo de 2025 — https://consejoescolar.example/censo\n',
+        '- Fuente: Consejo Escolar, censo, may 2025 — https://consejoescolar.example/censo\n',
         ''
       ),
     /H3 tiene una sola fuente/
@@ -301,6 +301,55 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
     /falta `aspecto`/
   ],
   [
+    'una acusación sin decir en qué va',
+    'larga',
+    (d) => cambiar(d, INVESTIGACION, '- Causa: en investigación, 22 ene 2025\n', ''),
+    /H8 es una acusación: di en qué va, con la fecha/
+  ],
+  [
+    'el estado de una causa sin su fecha',
+    'larga',
+    (d) => cambiar(d, INVESTIGACION, 'en investigación, 22 ene 2025', 'en juicio'),
+    /H8: `Causa: en juicio` va con la fecha de lo último que se sabe/
+  ],
+  [
+    'una causa que ya se archivó contada como si siguiera',
+    'larga',
+    (d) => cambiar(d, INVESTIGACION, 'Causa: en investigación', 'Causa: archivada'),
+    /escena 13 .*la causa de H8 acabó en archivada: dilo/
+  ],
+  [
+    'una respuesta que es una frase sola',
+    'corta',
+    (d) => conDatos(d, (x) => delete x.escenas[7].version.cifra),
+    /la otra versión se cuenta con lo que la respalda/
+  ],
+  [
+    'una otra versión de pasada',
+    'corta',
+    (d) =>
+      writeFileSync(
+        join(d, 'guion.md'),
+        leer(d, 'guion.md').replace(/(## La otra versión\n)[\s\S]*?(\n## Cierre)/, '$1\nY la alcaldía respondió.\n$2')
+      ),
+    /«la otra versión» se lleva 4 de las \d+ palabras/
+  ],
+  [
+    'dinero de años distintos sin decir si se descontó la inflación',
+    'larga',
+    (d) =>
+      conDatos(d, (x) => {
+        for (const e of x.escenas) for (const v of Object.values(e)) delete v?.precios
+      }),
+    /escena 1 .*pon `precios`[\s\S]*escena 5 .*pon `precios`[\s\S]*escena 7 .*pon `precios`/
+  ],
+  [
+    'un porcentaje que no dice de qué',
+    'corta',
+    en(4, 'cifra', { valor: '30 %' }),
+    /escena 4 .*un porcentaje dice de qué/
+  ],
+  [
     'uno largo sin capítulos',
     'larga',
     (d) =>
@@ -346,6 +395,71 @@ test('política: lo que decidió un tribunal sí se dice, y las palabras de una 
     } finally {
       h.borrar()
     }
+  }
+})
+
+test('política: citar, negar o atribuir un delito no es acusar, en español y en inglés; insinuarlo sí', () => {
+  const [pasan, paran] = python(
+    `import revisar
+from hechos import leer_hechos
+def dice(texto, hecho):
+    hs, _ = leer_hechos("## H1 · x\\n" + hecho)
+    e = {"palabra": "x", "hecho": "H1", "foto": {"titular": texto}}
+    return revisar._justo([e], [0], texto, hs)
+casos = json.loads(sys.argv[1])
+print(json.dumps([[c for c in casos[k] if bool(dice(*c)) == mal] for k, mal in (("pasan", True), ("paran", False))]))`,
+    JSON.stringify({
+      pasan: [
+        ['El ministro no fue acusado de fraude', '- Dato: x'],
+        ['No hay pruebas de un soborno', '- Dato: x'],
+        ['The minister was not charged with fraud', '- Dato: x'],
+        ['There is no evidence of bribery', '- Dato: x'],
+        ['La diputada dijo: «esto es corrupción»', '- Cita: Esto es corrupción'],
+        ['The senator said: “this is corruption”', '- Cita: This is corruption'],
+        ['La fiscalía lo acusa de fraude', '- Dato: x\n- Estado: acusación'],
+        ['Prosecutors allege bribery', '- Dato: x\n- Estado: acusación'],
+        ['He was convicted of fraud', '- Dato: He was convicted of fraud in 2024'],
+        ['The law against corruption', '- Dato: x']
+      ],
+      paran: [
+        ['El ministro cometió un fraude', '- Dato: x'],
+        ['No solo fue acusado: robaron 3 millones', '- Dato: x'],
+        ['No hay papeles. Fue un fraude', '- Dato: x'],
+        ['No fue acusado, pero mintió', '- Dato: x'],
+        ['The minister lied on purpose', '- Dato: x'],
+        ['It was not only a bribe', '- Dato: x'],
+        ['He took a bribe', '- Dato: He was acquitted in 2024']
+      ]
+    })
+  ) as unknown[][]
+  assert.deepEqual(pasan, [])
+  assert.deepEqual(paran, [])
+  const h = analisis('corta', pregunta('¿No fue un fraude?'))
+  try {
+    assert.match(revisa(h.dir).dice, /la pregunta insinúa \(«fraude»\)/)
+  } finally {
+    h.borrar()
+  }
+})
+
+test('política: a un video de antes con `aspecto` puesto a mano se le dice qué le falta, de una vez', () => {
+  const casa = mkdtempSync(join(tmpdir(), 'hermit-politica-'))
+  try {
+    writeFileSync(join(casa, 'a.jpg'), 'x')
+    writeFileSync(join(casa, 'guion.md'), 'El puente costó 40 millones.')
+    writeFileSync(
+      join(casa, 'montaje.json'),
+      JSON.stringify({
+        aspecto: ASPECTOS[0],
+        escenas: [{ palabra: 'El puente', imagen: 'a.jpg', titular: 'El puente' }]
+      })
+    )
+    const r = revisa(casa)
+    assert.ok(!r.bien)
+    assert.match(r.dice, /son de un video de los de antes.*quita `aspecto` de montaje\.json\. Para pasarlo a análisis/)
+    assert.equal(r.dice.trim().split('\n').length, 2, r.dice)
+  } finally {
+    rmSync(casa, { recursive: true, force: true })
   }
 })
 
@@ -543,9 +657,12 @@ for (const formato of FORMATOS)
       }
       const dicen = doc.clips.map((c) => piezasDeTexto(c.html).join(' '))
       assert.ok(
-        dicen.some((x) => /ACUSACIÓN 8|Acusación 8/i.test(x) && /Sin probar/.test(x)),
-        'la acusación no lo dice'
+        dicen.some((x) => /Acusación 8/i.test(x) && /Investigada, (22 )?ene 2025/.test(x)),
+        'la acusación no dice en qué va'
       )
+      assert.equal(dicen.filter((x) => x === 'Sin descontar la inflación').length, 3)
+      // La franja no repite lo que ya dice el documento: solo su número.
+      assert.ok(dicen.includes('PRUEBA 7'), dicen.filter((x) => /PRUEBA/.test(x)).join(' | '))
       assert.ok(
         dicen.some((x) => /No contestó/i.test(x)),
         'quien no contestó'
@@ -644,10 +761,12 @@ for formato in ("vertical", "horizontal"):
         leido["datos"]["aspecto"] = {"diseno": diseno, "color": color}
         for e in leido["escenas"]:
             t = revisar.tratamiento_de(e)
+            if t == "version": e[t].update(cifra={"valor": "22 %", "que": "del costo"}, datos={"texto": "Los datos"})
+            if t in ("cifra", "antes_despues"): e[t].update(precios=2025, de="del presupuesto")
             llenar(e[t], revisar.TRATAMIENTOS[t])
             if t == "documento": e[t]["marca"] = " ".join(e[t]["texto"].split()[2:9])
         for _ in range(60):
-            mal = [re.search("«([^»]*)[^«]*» en este formato", m)[1].lstrip("«") for m in analisis.no_caben(leido)]
+            mal = [re.search("«([^»]*)[^«]*» en este formato", m)[1].lstrip("«").removeprefix("Porcentaje ") for m in analisis.no_caben(leido)]
             if not mal: break
             for e in leido["escenas"]:
                 t = revisar.tratamiento_de(e); recorta(e[t], mal)
