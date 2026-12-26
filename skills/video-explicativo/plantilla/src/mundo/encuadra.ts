@@ -9,8 +9,9 @@ import { centrar, FOV, Plano, proyectar, V3 } from "./camara";
 
 /** Algo que la toma tiene que enseñar: un objeto 3D (`r`, su radio) o una tarjeta 2D clavada en el mundo (`caja`, su
  * tamaño en px como en EnMundo, qué punto de la caja va en `p` y cuánto se corre; con `junto`, va al lado de algo de ese
- * radio, en metros). */
-export type Cosa = { n: string; p: V3; r?: number; caja?: { w: number; h: number; origen?: [number, number]; desplaza?: [number, number]; junto?: number } };
+ * radio, en metros). Con `medio`, el objeto se mide por su silueta (la mitad de su ancho y de su alto, en metros) y no por
+ * una esfera. */
+export type Cosa = { n: string; p: V3; r?: number; medio?: [number, number]; caja?: { w: number; h: number; origen?: [number, number]; desplaza?: [number, number]; junto?: number } };
 
 /** Lo que separa una tarjeta de la cosa que tiene al lado (px). */
 const AIRE = 44;
@@ -47,6 +48,13 @@ export const cajaDe = (cam: THREE.PerspectiveCamera, c: Cosa) => {
     const x0 = p.x + desplaza[0] + (junto ? alLado(junto, p.prof, cam.fov) : 0) - origen[0] * w;
     const y0 = p.y + desplaza[1] - origen[1] * h;
     return [x0, y0, x0 + w, y0 + h];
+  }
+  if (c.medio) {
+    // Mirado desde arriba, a lo alto se le suma lo que se ve de su fondo.
+    const de = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1).y;
+    const m = k(p.prof, cam.fov);
+    const [w, h] = [c.medio[0] * m, (c.medio[1] * de + c.medio[0] * Math.sqrt(Math.max(0, 1 - de * de))) * m];
+    return [p.x - w, p.y - h, p.x + w, p.y + h];
   }
   const rpx = (c.r ?? 0) * k(p.prof, cam.fov);
   return [p.x - rpx, p.y - rpx, p.x + rpx, p.y + rpx];

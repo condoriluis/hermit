@@ -385,3 +385,65 @@ test('un letrero se desvanece al pasar a su lado: no desaparece de un cuadro al 
   const escena = readFileSync(join(SKILL, 'plantilla', 'src', 'director', 'Escena.tsx'), 'utf8')
   assert.match(escena, /opacity: seVeLetrero\(f, capa\.f1\)/)
 })
+
+const pisa = (a: number[], b: number[]) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
+
+for (const historia of ['corta', 'larga'] as const)
+  test(`${historia}, horizontal: la cosa y su tarjeta llenan el cuadro, y nada se encima`, () => {
+    // El faro ocupaba el 40 % de lo alto con la tarjeta flotando al lado; en «Fue un fantasma» ella caía sobre el faro.
+    const dir = proyecto(`al-lado-${historia}`, historia, { formato: 'horizontal' })
+    linea(dir)
+    const { alLado } = mirada(dir)
+    assert.ok(alLado.length > 50)
+    const mal: string[] = []
+    const altos = new Map<number, number[]>()
+    for (const { paso, f, caja, cosa, otras, rincon, seVa } of alLado) {
+      if (!seVa && (cosa[0] < 0 || cosa[1] < 0)) mal.push(`${f}: la cosa sale del cuadro ${cosa.map(Math.round)}`)
+      if (rincon < 1) mal.push(`${f}: el personaje no está en su esquina`)
+      // En su esquina empieza en x 1500, y 700.
+      if (pisa(caja, [1500, 700, 1920, 1080])) mal.push(`${f}: la tarjeta toca al personaje`)
+      if (caja[0] < 0 || caja[1] < 40 || caja[2] > 1920) mal.push(`${f}: la tarjeta sale del cuadro`)
+      if (pisa(caja, [cosa[0] + 30, cosa[1], cosa[2] - 30, cosa[3]])) mal.push(`${f}: la tarjeta va sobre su cosa`)
+      for (const [id, o] of Object.entries(otras)) if (pisa(caja, o)) mal.push(`${f}: la tarjeta va sobre ${id}`)
+      altos.set(paso, [...(altos.get(paso) ?? []), (cosa[3] - cosa[1]) / 786])
+    }
+    assert.deepEqual(mal, [])
+    // De alto, la cosa pasa de la mitad de lo que hay sobre los subtítulos (los íconos y el tren son más anchos que altos).
+    const medios = [...altos.values()].map((x) => x.reduce((a, b) => a + b, 0) / x.length)
+    assert.ok(Math.min(...medios) > 0.6, medios.map((x) => x.toFixed(2)).join(' '))
+  })
+
+test('en vertical, la cosa y su tarjeta siguen como estaban: una sobre otra', () => {
+  const dir = proyecto('sin-lado', 'corta', { formato: 'vertical' })
+  linea(dir)
+  assert.deepEqual(mirada(dir).alLado, [])
+})
+
+test('el color de un ícono dicho en #rrggbb se respeta, y la cifra que corre no encoge su tarjeta', () => {
+  // El queso salía café: su amarillo se oscurecía hasta leerse como un texto. Y al pasar por el «41», la tarjeta daba un salto.
+  const escena = readFileSync(join(SKILL, 'plantilla', 'src', 'director', 'Escena.tsx'), 'utf8')
+  assert.match(escena, /const meta = vivo \? 1\.4 :/)
+  assert.match(escena, /ASPECTO !== null && c\.color\?\.startsWith\("#"\)/)
+  const tarjeta = readFileSync(join(SKILL, 'plantilla', 'src', 'director', 'TarjetaAspecto.tsx'), 'utf8')
+  assert.match(tarjeta, /<Corriendo x=\{c\.corre\.escribe/)
+  assert.match(tarjeta, /AL_LADO \? .*width: "1ch"/)
+  const corta = lee(join(REPO, 'server', 'pruebas-explicativo', 'corta', 'momentos.json'))
+  assert.match((corta.cosas as Record<string, Datos>).queso.color as string, /^#/)
+})
+
+test('la caja de una cosa son sus tres medidas', () => {
+  const dir = proyecto('caja', 'corta')
+  const con = (caja: unknown) => {
+    const m = lee(join(dir, 'momentos.json'))
+    ;(m.cosas as Record<string, Datos>).faro.caja = caja
+    writeFileSync(join(dir, 'caja.json'), JSON.stringify(m))
+    const pide =
+      'import json, sys; sys.path.insert(0, sys.argv[1]); import hacer; ' +
+      'print(chr(10).join(hacer.comprobar(json.load(open("caja.json", encoding="utf-8")), [], "el guion")))'
+    const r = python(dir, '-c', pide, join(SKILL, 'scripts'))
+    assert.ok(r.ok, r.dice)
+    return r.dice
+  }
+  assert.doesNotMatch(con([1, 2, 1]), /`caja`/)
+  assert.match(con([1, 2]), /cosa «faro»: `caja` son sus tres medidas/)
+})

@@ -15,7 +15,7 @@ import { sujeta, suave, TemaContexto } from "../piezas/ui";
 import { FPS, HORIZONTAL, PALETA, ROJO, SIGNIFICA, ZONA } from "../tema";
 import { corre, en } from "../tiempo";
 import { camposDelCierre, type Capa } from "./capas";
-import { ALTO_LETRERO, ANCHO_LETRERO, tamImagen, type Paso, type Tarjeta } from "./guion";
+import { AL_LADO, ALTO_LETRERO, ANCHO_LETRERO, tamImagen, type Paso, type Tarjeta } from "./guion";
 import { ALTO_LINEA, anchoDe, ANCHO_TARJETA, camposDe, HUECO, ICONOS } from "./medidas";
 import { PIEZAS } from "./modelos";
 
@@ -83,6 +83,13 @@ const Cuerpo: React.FC<{ piel: Piel; n: number; ancho?: number; relleno?: string
 /** Lo que se ajusta a su texto no pasa del ancho de una tarjeta: sin esto, uno largo no saltaba de renglón y se salía del cuadro. */
 const CABE: React.CSSProperties = { maxWidth: ANCHO_TARJETA, textWrap: "balance" };
 
+/**
+ * La cifra mientras corre, con todos sus números del mismo ancho: la letra de los titulares no los trae así, y al pasar por
+ * el «41» la tarjeta entera se encogía un cuadro. Al lado de su cosa, que ahí es grande y se notaba.
+ */
+const Corriendo: React.FC<{ x: string }> = ({ x }) =>
+  AL_LADO ? <>{[...x].map((c, i) => (/\d/.test(c) ? <span key={i} style={{ display: "inline-block", width: "1ch", textAlign: "center" }}>{c}</span> : c))}</> : <>{x}</>;
+
 /** La tarjeta de un paso, en el material del video. */
 export const TarjetaAspecto: React.FC<{ t: Tarjeta; p: Paso; desde: number; hasta: number; textos: Record<string, TextoDeCapa> }> = ({ t, p, desde, hasta, textos }) => {
   const f = useCurrentFrame();
@@ -104,7 +111,7 @@ export const TarjetaAspecto: React.FC<{ t: Tarjeta; p: Paso; desde: number; hast
           <div style={{ display: "flex", alignItems: "center", justifyContent: NOMBRE === "limpia" || NOMBRE === "bloque" ? "center" : "flex-start", gap: 24 }}>
             {n ? <Glifo nombre={n} tam={ICONOS.cifra} color={color} peso="fill" /> : null}
             <Letra x={v} em={L.emCifra} estilo={{ fontFamily: L.cifra, fontWeight: L.pesoCifra, lineHeight: ALTO_LINEA.cifra, color, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
-              {(texto) => (c.corre && f < desde + 26 ? c.corre.escribe(corre(f, desde + 2, desde + 26, c.corre.de, c.corre.a)) : texto)}
+              {(texto) => (c.corre && f < desde + 26 ? <Corriendo x={c.corre.escribe(corre(f, desde + 2, desde + 26, c.corre.de, c.corre.a))} /> : texto)}
             </Letra>
           </div>
           {NOMBRE === "tecnica" ? <div style={{ height: 14, marginTop: 6, borderLeft: `3px solid ${piel.viva}`, borderRight: `3px solid ${piel.viva}`, background: `linear-gradient(${piel.viva},${piel.viva}) 50% 50%/100% 3px no-repeat` }} /> : null}

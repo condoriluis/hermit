@@ -107,6 +107,23 @@ export function reglas(dir: string): [string[], string[]] {
 const DENTRO = `
   cierre: CANAL?.pero ?? DURACION,
   tomas: TOMAS.map(({ n, en }) => ({ n, en })),
+  alLado: PASOS.filter((p) => p.tarjeta && conTarjeta(p) && tarjetaEn(p).junto).flatMap((p) => {
+    const t = TOMAS.find((x) => x.en >= p.desde - 8 && x.cosas.some((c) => c.n === "tarjeta" + p.i));
+    const yo = t.cosas.find((c) => c.medio);
+    const fuera = [];
+    for (let f = t.en + t.dura; f < saleTarjeta(p); f += 5) {
+      const cam = camaraDe(PLANOS, f);
+      const otras = {};
+      for (const [id, vs] of Object.entries(VISITAS))
+        for (const v of vs) {
+          if (id === yo.n || f < v.desde + 8 || f > (v.sale ?? v.hasta)) continue;
+          if ((v.tapa ?? []).some(([a, b]) => f >= a - 6 && f <= b + 6)) continue;
+          otras[id] = cajaDe(cam, { n: id, p: centroDe(id, v.p), medio: siluetaDe(GUION.cosas[id]) });
+        }
+      fuera.push({ paso: p.i, f, caja: sitioDe(p, cam).caja, cosa: cajaDe(cam, yo), otras, rincon: esquinaEn(f), seVa: !TOMAS.filter((x) => x.en <= f).at(-1).cosas.some((c) => c.n === "tarjeta" + p.i) });
+    }
+    return fuera;
+  }),
   letreros: CAPAS.filter((c) => c.id.startsWith("capitulo-")).map(({ f0, f1 }) =>
     Array.from({ length: f1 - f0 }, (_, i) => seVeLetrero(f0 + i, f1))
   ),
@@ -129,7 +146,22 @@ const DENTRO = `
   })(),
   clips: textos,`
 
-type Mirada = { dentro: string[]; tomas: { n: string; en: number }[]; cierre: number; letreros: number[][] }
+/** Una tarjeta al lado de su cosa, con la cámara ya puesta: dónde está cada una en la pantalla, qué más se ve y dónde está el personaje. */
+type AlLado = {
+  paso: number
+  f: number
+  caja: number[]
+  cosa: number[]
+  otras: Record<string, number[]>
+  rincon: number
+}
+type Mirada = {
+  alLado: AlLado[]
+  dentro: string[]
+  tomas: { n: string; en: number }[]
+  cierre: number
+  letreros: number[][]
+}
 /** La cámara del director del proyecto: sus tomas, dónde se mete en una cosa que se ve («14250: torre»)
  * y cuánto se ve cada letrero, cuadro a cuadro. */
 export function mirada(dir: string): Mirada {
@@ -138,8 +170,8 @@ export function mirada(dir: string): Mirada {
     .replace('  clips: textos,', () => DENTRO)
     .replace(
       'export const edicion',
-      'import { CANAL, centroDe, GUION, PLANOS, radioDe, seVeLetrero, TOMAS, VISITAS } from "./src/director/guion";\n' +
-        'import { vistaEn } from "./src/mundo/camara";\nexport const edicion'
+      'import { CANAL, centroDe, conTarjeta, esquinaEn, GUION, PASOS, PLANOS, radioDe, saleTarjeta, seVeLetrero, siluetaDe, sitioDe, tarjetaEn, TOMAS, VISITAS } from "./src/director/guion";\n' +
+        'import { camaraDe, vistaEn } from "./src/mundo/camara";\nimport { cajaDe } from "./src/mundo/encuadra";\nexport const edicion'
     )
   if (!con.includes('dentro:') || !con.includes('vistaEn'))
     // texto-fijo: solo sale en los tests
