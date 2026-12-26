@@ -36,8 +36,6 @@ def medida(plate):
 
 def relanzar():
     """El mismo comando con el Python de Hermit (video-base/scripts/hermit.py), en el turno de la GPU."""
-    from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'video-base' / 'scripts'))
     from hermit import hermit, turno_gpu
     with turno_gpu():
         sys.exit(hermit(str(Path(__file__).resolve()), *sys.argv[1:]).returncode)
