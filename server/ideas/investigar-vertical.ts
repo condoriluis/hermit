@@ -34,14 +34,17 @@ import { vectorizar } from './vectores.ts'
 import { Detenido, Pausa } from './youtube.ts'
 
 /**
- * La búsqueda para video vertical: tus cuentas de TikTok, Instagram y YouTube y tus referencias, y luego cada término en
- * los buscadores de TikTok, de Instagram y de los Shorts de YouTube, que es donde tu público escribe lo que quiere. De cada búsqueda de TikTok
- * salen las cuentas de sus videos más vistos; de cada cuenta, sus últimos videos medidos contra su propia mediana. La de
- * Instagram no da vistas: salen las cuentas de sus Reels con más likes, y al leerlas sus Reels reciben las vistas.
- * Los Shorts (`shorts.ts`) no piden cuenta: si TikTok o Instagram no están conectados, la investigación sigue sin ellos.
+ * La búsqueda para video vertical: tus cuentas de TikTok, Instagram y YouTube y tus referencias, y luego cada término
+ * en los buscadores de TikTok, de Instagram y de los Shorts de YouTube, que es donde tu público escribe lo que quiere.
+ * De cada búsqueda de TikTok salen las cuentas de sus videos más vistos; de cada cuenta, sus últimos videos medidos
+ * contra su propia mediana. La de Instagram no da vistas: salen las cuentas de sus Reels con más likes, y al leerlas
+ * sus Reels reciben las vistas.
+ * Los Shorts (`shorts.ts`) no piden cuenta: si TikTok o Instagram no están conectados, la investigación sigue sin
+ * ellos.
  * Después, el Instagram de las cuentas de TikTok con outliers (casi siempre es el mismo usuario), los comentarios con más
- * likes de los mejores outliers de TikTok (qué pide la gente), la fecha de los mejores Shorts, las portadas y lo que se dice en cada video (`transcribir.ts`),
- * agrupado por tema (`vectores.ts`). Se acumula y se guarda paso a paso, como `investigar.ts`.
+ * likes de los mejores outliers de TikTok (qué pide la gente), la fecha de los mejores Shorts, las portadas y lo que se
+ * dice en cada video (`transcribir.ts`), agrupado por tema (`vectores.ts`). Se acumula y se guarda paso a paso, como
+ * `investigar.ts`.
  */
 
 const POR_TERMINO = 5
@@ -63,7 +66,10 @@ const RECIENTE = 3 * 864e5
 /** Cuántas cuentas de TikTok con outliers se buscan en Instagram, y de cuántos outliers se leen los comentarios. */
 const MAX_INSTAGRAM = 15
 const MAX_COMENTARIOS = 15
-/** Sin llave de la API, la fecha y los comentarios de un Short se leen en su página: solo los de los mejores outliers. */
+/**
+ * Sin llave de la API, la fecha y los comentarios de un Short se leen en su página: solo los de los mejores
+ * outliers.
+ */
 const FECHAS_SIN_LLAVE = 30
 /** Lo que dice yt-dlp de un Short que ya no está: queda leído y sin fecha. */
 const NO_ESTA = /unavailable|private video|has been removed|no longer available|not available/i
@@ -80,8 +86,8 @@ export interface CtxVertical extends Ctx {
 }
 
 /**
- * El id de una cuenta: su usuario, y en Instagram con `ig:` delante. En YouTube es el del canal (`UC…`). El mismo usuario suele existir en las dos redes, y
- * cada una tiene su mediana.
+ * El id de una cuenta: su usuario, y en Instagram con `ig:` delante. En YouTube es el del canal (`UC…`). El mismo
+ * usuario suele existir en las dos redes, y cada una tiene su mediana.
  */
 const idDe = (red: RedVertical, usuario: string) => (red === 'instagram' ? `ig:${usuario}` : usuario)
 /** Una búsqueda es una frase en una red: cada una tiene su fecha, su `cortado` y sus cuentas. */
@@ -118,8 +124,8 @@ export async function investigarVertical(
 
   /**
    * Guarda un video sin perder lo que ya se sabía de él. Si sale en otra búsqueda, se suma a sus orígenes. Su idioma no
-   * cambia: el de la búsqueda lo da TikTok, y el de leer su cuenta solo se deduce del texto. De un Short, lo que dijo su
-   * página o la API manda sobre lo que dice una lista: el título sin traducir, las vistas sin redondear, su idioma.
+   * cambia: el de la búsqueda lo da TikTok, y el de leer su cuenta solo se deduce del texto. De un Short, lo que dijo
+   * su página o la API manda sobre lo que dice una lista: el título sin traducir, las vistas sin redondear, su idioma.
    */
   function anotar(v: VideoYT) {
     const antes = videos.get(v.id)
@@ -256,8 +262,9 @@ export async function investigarVertical(
     ...canal.semillas.map((termino) => ({ termino, vecino: false })),
     ...canal.vecinos.filter((v) => !canal.semillas.includes(v)).map((termino) => ({ termino, vecino: true }))
   ].filter((p) => toca(p.termino))
-  // Cada frase, en TikTok y en seguida en Instagram y en los Shorts de YouTube. Instagram busca con el token de Meta (sin él no se miden sus cuentas)
-  // y con sesión en su cuenta de investigación, que se mira al llegar a su primera búsqueda.
+  // Cada frase, en TikTok y en seguida en Instagram y en los Shorts de YouTube. Instagram busca con el token de Meta
+  // (sin él no se miden sus cuentas) y con sesión en su cuenta de investigación, que se mira al llegar a su primera
+  // búsqueda.
   let instagram = ctx.meta ? undefined : false
   const buscadas = new Map(inv.terminos.map((t) => [clave(t.termino, t.red), t]))
   const busquedas = todos.flatMap((p) => (['tiktok', 'instagram', 'youtube'] as const).map((red) => ({ ...p, red })))
@@ -294,7 +301,10 @@ export async function investigarVertical(
       ? `${/^UC[\w-]{22}$/.test(c.usuario) ? c.usuario : `@${usuarioDe(c.usuario)}`}${c.propio ? ', tu YouTube' : ' en YouTube'}`
       : `@${c.usuario}${c.propio ? `, tu ${c.red === 'instagram' ? 'Instagram' : 'TikTok'}` : c.red === 'instagram' ? ' en Instagram' : ''}`
 
-  /** Suma a un Short lo que las listas no dicen. Su `canal` no se toca si ya se sabía: en la API es el nombre, no `@canal`. */
+  /**
+   * Suma a un Short lo que las listas no dicen. Su `canal` no se toca si ya se sabía: en la API es el nombre, no
+   * `@canal`.
+   */
   function completar(v: Hallado['video'], d: DatosShort) {
     Object.assign(v, { ...d, canal: v.canal || d.canal || '', leido: Date.now() })
   }
@@ -580,7 +590,8 @@ export async function investigarVertical(
   }
 
   /**
-   * La misma frase en los Shorts de YouTube, sin cuenta. Se abren los canales de los más vistos y se leen solo sus Shorts.
+   * La misma frase en los Shorts de YouTube, sin cuenta. Se abren los canales de los más vistos y se leen solo sus
+   * Shorts.
    * La búsqueda no siempre dice el canal de un Short: sin la API, se lee en la página de los más vistos.
    */
   let fallasYoutube = 0
@@ -674,8 +685,8 @@ export async function investigarVertical(
     guardar()
   }
 
-  // Cada término, en TikTok y luego en Instagram y en YouTube, y en seguida las cuentas que trae: a fondo en una rama antes de pasar a
-  // la siguiente.
+  // Cada término, en TikTok y luego en Instagram y en YouTube, y en seguida las cuentas que trae: a fondo en una rama
+  // antes de pasar a la siguiente.
   let fallas = 0
   const avisadas = new Set<string>()
   while (pendientes.length) {

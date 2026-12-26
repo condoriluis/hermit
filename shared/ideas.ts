@@ -34,7 +34,10 @@ export const CANAL_CARD: Card = {
   cwd: ''
 }
 
-/** La skill de un canal vertical (TikTok, Instagram y YouTube Shorts). Los hilos son los mismos (`IDEAS_CARD`, `CANAL_CARD`); cambia la skill. */
+/**
+ * La skill de un canal vertical (TikTok, Instagram y YouTube Shorts). Los hilos son los mismos (`IDEAS_CARD`,
+ * `CANAL_CARD`); cambia la skill.
+ */
 export const SKILL_VERTICAL = 'ideas-vertical'
 export const esVertical = (c: Pick<Canal, 'formato'> | null | undefined) => c?.formato === 'vertical'
 export const skillDe = (c: Pick<Canal, 'formato'>) => (esVertical(c) ? SKILL_VERTICAL : IDEAS_CARD.skill!)
@@ -88,8 +91,8 @@ export const compartidosPorMil = (v: Pick<VideoYT, 'vistas' | 'compartidos'>) =>
   v.compartidos === undefined || !v.vistas ? undefined : (v.compartidos / v.vistas) * 1000
 
 /**
- * Una referencia de un canal vertical: `instagram.com/cuenta` (o `ig:@cuenta`) es de Instagram; `youtube.com/@canal`, de
- * YouTube (sus Shorts), siempre como enlace; lo demás (`@cuenta`, `tiktok.com/@cuenta`), de TikTok.
+ * Una referencia de un canal vertical: `instagram.com/cuenta` (o `ig:@cuenta`) es de Instagram; `youtube.com/@canal`,
+ * de YouTube (sus Shorts), siempre como enlace; lo demás (`@cuenta`, `tiktok.com/@cuenta`), de TikTok.
  */
 export const redDeReferencia = (ref: string): RedVertical =>
   /instagram\.com\/|^ig:/i.test(ref.trim())
@@ -222,9 +225,10 @@ export function alPerfil(inv: Investigacion, c: Canal): Investigacion {
 }
 
 /**
- * Los canales y las búsquedas de videos largos cuyas vistas se guardaron mal: hasta el 2026-12-26, «12 mil» se leía como 12
- * si YouTube las abreviaba. Se nota en sus propias cifras: alguna de menos de mil y ninguna exacta de 10 mil o más, que
- * abreviada no puede salir. Las que se leyeron en la página del video o con la API (`leido`) no cuentan: esas están bien.
+ * Los canales y las búsquedas de videos largos cuyas vistas se guardaron mal: hasta el 2026-12-26, «12 mil» se leía
+ * como 12 si YouTube las abreviaba. Se nota en sus propias cifras: alguna de menos de mil y ninguna exacta de 10 mil o
+ * más, que abreviada no puede salir. Las que se leyeron en la página del video o con la API (`leido`) no cuentan: esas
+ * están bien.
  */
 export function malLeidas(inv: Investigacion): { canales: Set<string>; terminos: Set<string> } {
   const mal = (vs: VideoYT[]) => {

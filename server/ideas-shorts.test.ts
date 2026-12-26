@@ -7,8 +7,8 @@ import type { Investigacion, VideoYT } from '../shared/types.ts'
 import { canalDe, casa, contexto, red, ytdlp } from './pruebas-ideas.ts'
 
 /**
- * Los Shorts de YouTube como una red más de un canal vertical de Ideas. Las respuestas son inventadas, con la forma que da
- * yt-dlp 2026.12.12: una lista de Shorts solo trae id, enlace, título, vistas abreviadas y portada.
+ * Los Shorts de YouTube como una red más de un canal vertical de Ideas. Las respuestas son inventadas, con la forma que
+ * da yt-dlp 2026.12.12: una lista de Shorts solo trae id, enlace, título, vistas abreviadas y portada.
  */
 const { investigarVertical } = await import('./ideas/investigar-vertical.ts')
 const { urlDeShorts } = await import('./ideas/shorts.ts')

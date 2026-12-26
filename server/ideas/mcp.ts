@@ -27,10 +27,10 @@ import { parecidos, transcripcion } from './vectores.ts'
 /**
  * Las herramientas de un hilo de Ideas (MCP «ideas»), cuando Claude las necesita. En todos, `parecidos`: los videos de la
  * investigación que dicen algo parecido a un texto o a otro video, por sus vectores (`vectores.ts`). En uno vertical,
- * además, buscar en TikTok, en Instagram o en los Shorts de YouTube, leer una cuenta de cada red, o los comentarios de un
- * TikTok: así prueba las frases de la entrevista y va más a fondo en lo que el resumen deja abierto. Son las mismas funciones de la
- * investigación, con las cuentas de investigación (nunca las que publican); no guardan nada en ella. Cada búsqueda abre
- * la red a ritmo de persona: la skill pide usarlas con medida.
+ * además, buscar en TikTok, en Instagram o en los Shorts de YouTube, leer una cuenta de cada red, o los comentarios de
+ * un TikTok: así prueba las frases de la entrevista y va más a fondo en lo que el resumen deja abierto. Son las mismas
+ * funciones de la investigación, con las cuentas de investigación (nunca las que publican); no guardan nada en ella.
+ * Cada búsqueda abre la red a ritmo de persona: la skill pide usarlas con medida.
  */
 
 /** Las herramientas, si `cwd` es la carpeta de un canal (`trabajo/ideas/<id>`, con su `canal.json`); si no, ninguna. */

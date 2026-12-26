@@ -14,9 +14,10 @@ import { correr, Detenido, Pausa, ytdlp } from './youtube.ts'
 /**
  * Lo que se dice en los videos de la investigación, en `transcripciones/<id>.json` dentro de la carpeta del canal: así el
  * resumen cuenta ganchos dichos y Claude lee completas las de su evidencia al preparar un video. YouTube, también sus
- * Shorts, va por sus subtítulos, sin bajar el video; TikTok e Instagram, por su audio y el Whisper de Hermit (`python/procesos/
- * transcribir-lote.py`), de 20 en 20 para cargar el modelo una vez por lote. Mientras Whisper transcribe un lote, se baja el
- * siguiente. Lo transcrito no se repite, y si una red frena, lo que falta queda para la vuelta siguiente.
+ * Shorts, va por sus subtítulos, sin bajar el video; TikTok e Instagram, por su audio y el Whisper de Hermit
+ * (`python/procesos/transcribir-lote.py`), de 20 en 20 para cargar el modelo una vez por lote. Mientras Whisper
+ * transcribe un lote, se baja el siguiente. Lo transcrito no se repite, y si una red frena, lo que falta queda para la
+ * vuelta siguiente.
  */
 
 // Igual que en vectores.ts: por cwd de la app, no por import.meta.url (empaquetado queda un nivel arriba).

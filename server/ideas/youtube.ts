@@ -73,11 +73,11 @@ export function correr(args: string[], signal: AbortSignal): Promise<any> {
 }
 
 /**
- * Una lista de YouTube (un canal, una búsqueda) con las vistas bien leídas. yt-dlp solo entiende las abreviadas en inglés:
- * de «12 mil visualizaciones» lee 12 (visto en su versión 2026.12.12). Pasa cuando YouTube manda la lista con su diseño nuevo, que
- * no trae la cifra entera; esas entradas llegan sin `description`. Si alguna dice menos de mil vistas, la misma lista se
- * pide otra vez en inglés y de ahí salen sus vistas; los títulos se quedan en su idioma. La que no vuelve a salir queda sin
- * vistas: no se sabe cuántas tiene.
+ * Una lista de YouTube (un canal, una búsqueda) con las vistas bien leídas. yt-dlp solo entiende las abreviadas en
+ * inglés: de «12 mil visualizaciones» lee 12 (visto en su versión 2026.12.12). Pasa cuando YouTube manda la lista con
+ * su diseño nuevo, que no trae la cifra entera; esas entradas llegan sin `description`. Si alguna dice menos de mil
+ * vistas, la misma lista se pide otra vez en inglés y de ahí salen sus vistas; los títulos se quedan en su idioma. La
+ * que no vuelve a salir queda sin vistas: no se sabe cuántas tiene.
  */
 export async function correrLista(args: string[], signal: AbortSignal): Promise<any> {
   const d = await correr(args, signal)

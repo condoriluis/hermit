@@ -6,7 +6,10 @@ import type { Canal, Investigacion, RedVertical } from '../../shared/types.ts'
 import { redesDe } from './IdeasBase.tsx'
 import { Busquedas, Canales, MalLeidas, SinBuscar } from './IdeasInvestigacion.tsx'
 
-/** Los Shorts en la página de un canal vertical de Ideas, con datos inventados: su logo, su enlace y lo que falta por buscar. */
+/**
+ * Los Shorts en la página de un canal vertical de Ideas, con datos inventados: su logo, su enlace y lo que falta por
+ * buscar.
+ */
 const canal: Canal = {
   id: 'uno',
   nombre: 'Uno',

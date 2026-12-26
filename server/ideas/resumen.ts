@@ -51,8 +51,8 @@ export const mil = (n: number) =>
 
 /**
  * `x` de cada video medido, con sus vistas y la mediana de su canal de ahora: si la API da sus vistas al día o el canal se
- * vuelve a leer, cambia. Un video corto de un canal de videos largos, o de uno sin muestra suficiente, no lleva `x`; en TikTok, Shorts e
- * Instagram cuentan todos (`cuenta`).
+ * vuelve a leer, cambia. Un video corto de un canal de videos largos, o de uno sin muestra suficiente, no lleva `x`; en
+ * TikTok, Shorts e Instagram cuentan todos (`cuenta`).
  */
 export function medir(inv: Investigacion) {
   const canales = new Map(inv.canales.map((c) => [c.id, c]))
@@ -507,9 +507,9 @@ function señales(vs: VideoYT[]) {
 }
 
 /**
- * `resumen.json` de un canal vertical (TikTok, Instagram y YouTube Shorts), para la skill `ideas-vertical`. La misma cuenta que en
- * YouTube, más lo que en vertical dice si un video sirve para vender: guardados y compartidos por mil, y lo que piden los
- * comentarios de los outliers.
+ * `resumen.json` de un canal vertical (TikTok, Instagram y YouTube Shorts), para la skill `ideas-vertical`. La misma
+ * cuenta que en YouTube, más lo que en vertical dice si un video sirve para vender: guardados y compartidos por mil, y
+ * lo que piden los comentarios de los outliers.
  */
 function resumirVertical(toda: Investigacion, canal: Canal, hoy: number, extra: Extra) {
   const inv = alPerfil(toda, canal)
