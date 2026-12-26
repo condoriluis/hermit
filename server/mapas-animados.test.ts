@@ -1058,6 +1058,106 @@ test('mapas: en un lugar, la gente y sus animales salen enteros todo el rato, mu
         mira({ f0: 90, f1: 330, suelo, piezas }, w, h, `${suelo} con ${piezas[0]} en ${w}×${h}`)
 })
 
+/** De dónde a dónde va en pantalla una pieza de una escena. */
+function enEscena(p: Parameters<typeof bordes>[0], m: Parameters<typeof bordes>[1]): Caja {
+  const [cos, sen, s] = [Math.cos(p.a ?? 0), Math.sin(p.a ?? 0), p.s ?? 1]
+  const ps = p.malla.v.map(([x, y, z]) =>
+    m.proyecta([p.x + (x * cos - y * sen) * s, p.y + (x * sen + y * cos) * s, (p.z ?? 0) + z * s])
+  )
+  const [xs, ys] = [ps.map((q) => q[0]), ps.map((q) => q[1])]
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+}
+
+test('mapas: en vertical, una batalla llena el alto: gente grande de los dos bandos bajo los subtítulos, y la demás detrás', () => {
+  let batallas = 0
+  for (const cual of ['vuelta', 'roma'] as const) {
+    const { ed } = montado(cual, 'vertical')
+    for (const e of ed.mapa.escenas) {
+      const hay = new Set(quienes(e, e.f0, ed.ancho, ed.alto).map((p) => p.papel))
+      if (e.cuenta || !hay.has('uno') || !hay.has('otro')) continue
+      batallas++
+      // Ya abajo del todo, a la mitad y al final.
+      for (const f of [e.f0 + 50, Math.round((e.f0 + e.f1) / 2), e.f1 - 1]) {
+        const m = mirada(e, f, ed.ancho, ed.alto)
+        const cajas = quienes(e, f, ed.ancho, ed.alto)
+          .filter((p) => /^(uno|otro)$/.test(p.papel))
+          .map((p) => ({ papel: p.papel, c: enEscena(p, m) }))
+        const que = `${cual}, ${e.suelo}, cuadro ${f - e.f0}`
+        const alto = Math.max(...cajas.map(({ c }) => c[3])) - Math.min(...cajas.map(({ c }) => c[1]))
+        assert.ok(
+          alto > ed.alto * (e.suelo === 'playa' ? 0.35 : 0.4),
+          `${que}: usa el ${Math.round((alto / ed.alto) * 100)} % del alto`
+        )
+        assert.ok(
+          cajas.every(({ c }) => c[3] <= ed.alto),
+          `${que}: a alguien se le cortan los pies`
+        )
+        // En la playa, los de enfrente llegan del agua y se quedan al fondo.
+        for (const papel of e.suelo === 'playa' ? ['uno'] : ['uno', 'otro']) {
+          const suyas = cajas.filter((x) => x.papel === papel).map((x) => x.c)
+          const cerca = suyas.filter((c) => c[3] > 1500 && c[3] - c[1] > ed.alto * 0.13)
+          assert.ok(cerca.length >= 4, `${que}: ${cerca.length} de «${papel}» cerca y grandes`)
+          assert.ok(suyas.filter((c) => c[3] < 1420).length >= 8, `${que}: detrás no queda nadie de «${papel}»`)
+        }
+      }
+    }
+  }
+  assert.equal(batallas, 3)
+})
+
+test('mapas: en vertical, ni una roca ni un fardo tapan a la gente ni a sus animales', () => {
+  for (const cual of ['vuelta', 'roma'] as const) {
+    const { ed } = montado(cual, 'vertical')
+    for (const e of ed.mapa.escenas) {
+      if (e.cuenta) continue
+      for (let f = e.f0 + 40; f < e.f1; f += 10) {
+        const m = mirada(e, f, ed.ancho, ed.alto)
+        const ps = quienes(e, f, ed.ancho, ed.alto)
+        for (const o of ps.filter((p) => /^(primero|borde)$/.test(p.papel)))
+          for (const p of ps.filter((q) => /^(uno|otro|centro)$/.test(q.papel) && q.y > o.y)) {
+            const [a, b] = [enEscena(o, m), enEscena(p, m)]
+            const [x, y] = [Math.min(a[2], b[2]) - Math.max(a[0], b[0]), Math.min(a[3], b[3]) - Math.max(a[1], b[1])]
+            assert.ok(x <= 0 || y <= 0, `${cual}, ${e.suelo}, cuadro ${f - e.f0}: ${o.nombre} tapa a ${p.nombre}`)
+          }
+      }
+    }
+  }
+})
+
+test('mapas: en vertical, lo que cuenta un mapa llega hasta su fuente y llena el ancho o el alto', () => {
+  const a = montado('roma', 'vertical')
+  const { ed, geo } = a
+  const mira = (k: number) => {
+    const { f1, nombre } = ed.escenas[k]
+    const f = f1 - 20
+    const cam = camaraEn(ed.mapa.camara, f)
+    const ps: [number, number][] = []
+    const vivo = (x: { f0: number; f1: number }) => x.f0 <= f && f < x.f1
+    for (const p of ed.mapa.pines.filter(vivo)) ps.push([p.x, p.y])
+    if (!ps.length)
+      for (const t of ed.mapa.territorios.filter((x) => vivo(x) && !x.apagado)) {
+        const formas = geo.formas[t.etapas[t.etapas.length - 1].forma].map((p) => suelta(p[0], geo.q))
+        // Los trozos que cuentan: ni los islotes ni lo que queda a medio mundo.
+        const mayor = Math.max(...formas.map((r) => r.length))
+        for (const r of formas) if (r.length > mayor / 4) ps.push(...r)
+      }
+    const pts = ps.map(([x, y]) => proyecta(cam, ed.ancho, ed.alto, x, y))
+    const [xs, ys] = [pts.map((p) => p[0]), pts.map((p) => p[1])]
+    return { nombre, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }
+  }
+  // Más grande, pero sin que ninguno se quede por el camino.
+  const red = ed.escenas[16]
+  assert.equal(ed.mapa.pines.filter((p) => p.f0 >= red.f0 && p.f1 === red.f1).length, 15)
+  for (const n of [1, 2, 7, 13, 14, 16, 17, 24, 28, 29]) {
+    const { nombre, x0, x1, y0, y1 } = mira(n - 1)
+    const que = `${nombre}: de ${[x0, y0, x1, y1].map(Math.round)}`
+    if (process.env.MIRA) console.log(que)
+    assert.ok((x1 - x0) / ed.ancho > 0.7 || (y1 - y0) / ed.alto > 0.27, `${que}: se queda chico`)
+    assert.ok(y1 > ed.alto * 0.54, `${que}: deja vacío lo de abajo`)
+    assert.ok(y1 < ed.alto * 0.68, `${que}: se mete en los subtítulos`)
+  }
+})
+
 test('mapas: tras un viaje, el mapa sigue donde se llegó, y quien llegó no desaparece en la foto', () => {
   for (const formato of FORMATOS) {
     const { ed } = montado('vuelta', formato)

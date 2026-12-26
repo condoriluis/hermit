@@ -84,10 +84,14 @@ class Mesa:
         # Dónde se puede escribir un nombre del mapa, y dónde cae lo que la cámara encuadra.
         self.libre = (80, 226, 840, 970) if v else (96, 60, 1728, 780)
 
-    def foco(self, reloj: bool, titulo: bool) -> tuple[int, int, int, int]:
+    def foco(self, reloj: bool, titulo: bool, tipo: str = "", nota: bool = False) -> tuple[int, int, int, int]:
+        """Dónde cae lo que la cámara encuadra. En vertical, un territorio llega casi a los bordes, que ahí solo tapan mapa;
+        los lugares no, que su nombre se tiene que leer, ni quien viaja."""
         if self.v:
             arriba = 610 if reloj else 440 if titulo else 330
-            return 150, arriba, 700, 1150 - arriba
+            abajo = 1150 if tipo == "ruta" else 1090 if nota else 1190
+            x, w = {"territorio": (40, 1000), "comparacion": (40, 1000), "lugares": (110, 780), "flujo": (120, 800)}.get(tipo, (150, 700))
+            return x, arriba, w, abajo - arriba
         arriba = 300 if reloj or titulo else 170
         return 260, arriba, 1400, 820 - arriba
 
