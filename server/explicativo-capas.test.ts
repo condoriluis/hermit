@@ -122,7 +122,7 @@ for (const formato of ['vertical', 'horizontal'] as const)
       const x = plantilla.textosDeCapa(c.html).titulo
       assert.ok(!x.corta, `${c.id} no cabe`)
       assert.ok(
-        efectos.some((e) => e.s === 'capitulo' && Math.abs(e.f - c.f0) < 45),
+        efectos.some((e) => e.s === 'riser' && Math.abs(e.f - c.f0) < 45),
         `${c.id} no suena`
       )
       // Mientras se ve el letrero, ninguna tarjeta encima.

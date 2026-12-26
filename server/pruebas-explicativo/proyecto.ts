@@ -5,6 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { guardar } from '../disco.ts'
 import { pythonDelSistema } from '../medios.ts'
 
 export const REPO = join(import.meta.dirname, '..', '..')
@@ -33,7 +34,7 @@ export const python = (cwd: string, ...args: string[]) => {
 }
 
 export const lee = (ruta: string): Datos => JSON.parse(readFileSync(ruta, 'utf8'))
-export const escribe = (ruta: string, datos: unknown) => writeFileSync(ruta, JSON.stringify(datos))
+export const escribe = (ruta: string, datos: unknown) => guardar(ruta, JSON.stringify(datos))
 
 type Como = { formato?: 'vertical' | 'horizontal'; nuevo?: boolean; cambia?: (m: Datos) => void }
 
