@@ -286,7 +286,7 @@ test('sin un paquete, los scripts de la base dicen cuál y dónde se instala, si
     const r = sin([modulo], join(SKILLS, 'video-base', 'scripts', guion), ...args)
     assert.match(r.stderr, new RegExp(`^✗ Falta ${nombre}\\b.*Opciones → Tu equipo`, 'm'), `${guion}: ${r.stderr}`)
     assert.doesNotMatch(r.stderr, /Traceback/, guion)
-    assert.notEqual(r.status, 0, guion)
+    assert.equal(r.status, 69, guion)
   }
 })
 
@@ -296,21 +296,33 @@ test(
   () => {
     const base = join(SKILLS, 'video-base', 'scripts')
     const cabeza = `import subprocess, sys\nsys.path.insert(0, ${JSON.stringify(base)})\nimport hermit\n`
-    const lanza = (hijo: string) =>
-      `${cabeza}subprocess.run([sys.executable, '-I', '-B', '-X', 'utf8', ${JSON.stringify(join(raiz, 'hook', hijo))}], check=True)\n`
+    const lanza = (hijo: string, mas = '') =>
+      `${cabeza}subprocess.run([sys.executable, '-I', '-B', '-X', 'utf8', ${JSON.stringify(join(raiz, 'hook', hijo))}], check=True${mas})\n`
     const dir = inventar('hook', {
       'hijo.py': `${cabeza}sys.modules['scipy'] = None\nfrom scipy.io import wavfile\n`,
       'padre.py': lanza('hijo.py'),
+      'padre-callado.py': lanza('hijo.py', ', capture_output=True'),
+      'abuelo.py': lanza('padre.py'),
       'roto.py': `${cabeza}import modulo_que_nadie_conoce\n`,
       'padre-roto.py': lanza('roto.py')
     })
     const correr = (guion: string) =>
       spawnSync(python, ['-I', '-B', '-X', 'utf8', join(dir, guion)], { encoding: 'utf8' })
-    const falta = correr('padre.py')
-    assert.equal(falta.stderr.match(/Falta SciPy/g)?.length, 1, falta.stderr)
-    assert.doesNotMatch(falta.stderr, /Traceback/)
-    assert.notEqual(falta.status, 0)
+    // Procesos de verdad: el que lo necesita, el que lo lanzó (también si se guarda su salida) y el que lanzó a ese.
+    for (const guion of ['hijo.py', 'padre.py', 'padre-callado.py', 'abuelo.py']) {
+      const { status, stdout, stderr } = correr(guion)
+      assert.deepEqual(
+        { status, stdout, stderr: stderr.replaceAll('\r', '') },
+        {
+          status: 69,
+          stdout: '',
+          stderr: '✗ Falta SciPy, que este paso necesita: se instala en Hermit, en Opciones → Tu equipo.\n'
+        },
+        guion
+      )
+    }
     const roto = correr('padre-roto.py')
+    assert.equal(roto.status, 1)
     assert.match(roto.stderr, /Traceback[\s\S]*modulo_que_nadie_conoce[\s\S]*CalledProcessError/)
   }
 )
