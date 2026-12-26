@@ -191,6 +191,7 @@ const MAL: [ruta: string, cuerpo: unknown, campo: string][] = [
   ['/api/sessions/hilo-1/send', { text: 'Mira', images: [1] }, 'images.0'],
   ['/api/sessions/hilo-1/empezar', { masDeDos: 1 }, 'masDeDos'],
   ['/api/sessions/hilo-1/model', { model: 3 }, 'model'],
+  ['/api/sessions/hilo-1/encargo', { encargo: { serie: { nombre: 'A', archivo: 'a.md' } } }, 'encargo'],
   ['/api/sessions/hilo-1/deshacer-turno', { turno: '5', accion: 'deshacer' }, 'turno'],
   ['/api/sessions/hilo-1/deshacer-turno', { turno: 5, accion: 'borrar' }, 'accion'],
   ['/api/cards/nota/original', { skill: 3, archivo: 'SKILL.md' }, 'skill'],

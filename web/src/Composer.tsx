@@ -809,6 +809,10 @@ export function Composer(props: {
   onCompactar?(): Promise<unknown>
   /** Lo que la card añade a la barra, junto al modelo (la serie, la carpeta, el lote…). */
   extra?: ReactNode
+  /** Una fila propia encima de la barra: lo elegido en el hilo (`Encargo.tsx`). */
+  fila?: ReactNode
+  /** Lo que espera el mensaje antes de salir: el botón de enviar lo dice mientras tanto. */
+  esperando?: string
   /** Se puede mandar sin escribir nada: lo que se pide ya va en la barra (una serie, que elige sola su tema). */
   vacio?: boolean
   /** En vez de elegir modelo y esfuerzo aquí: el hilo nuevo trae su propio selector («Optimizado» o «Avanzado»). */
@@ -1216,6 +1220,7 @@ export function Composer(props: {
             onBlur={() => setAvisado(false)}
           />
         </div>
+        {props.fila}
         <div className="composer-bar">
           <span className="adjuntos">
             <button
@@ -1312,12 +1317,13 @@ export function Composer(props: {
           {(!trabajando || !empty) && (
             <button
               className="send"
-              title={props.bloqueo ?? (props.running ? t.enviarSinParar : t.enviarEnter)}
+              title={props.esperando ?? props.bloqueo ?? (props.running ? t.enviarSinParar : t.enviarEnter)}
               disabled={empty || busy || uploading > 0 || !!props.bloqueo}
-              aria-label={t.enviar}
+              aria-label={props.esperando ?? t.enviar}
+              aria-busy={!!props.esperando}
               onClick={() => submit()}
             >
-              <Icono de="flechaArriba" />
+              {props.esperando ? <span className="dictado-giro" /> : <Icono de="flechaArriba" />}
             </button>
           )}
           {trabajando && (

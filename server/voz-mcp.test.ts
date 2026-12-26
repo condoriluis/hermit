@@ -270,3 +270,35 @@ test('la voz de un hilo: solo si su card la ofrece, y vacía solo si la manda el
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 })
+
+test('la voz que se cambia en el hilo vale desde el siguiente pedido, sin mandar ningún mensaje, y la de antes ya no', async (t) => {
+  const nada = () => {}
+  const dir = mkdtempSync(join(tmpdir(), 'hermit-voz-cambio-'))
+  const enviados: string[] = []
+  const recibe = (texto: string) => void enviados.push(texto)
+  const agente = () => ({ send: recibe, steer: recibe, compact: nada, async interrupt() {}, close: nada })
+  const sesiones = new Sessions(dir, nada, nada, nada, nada, agente)
+  t.after(() => {
+    sesiones.closeAll()
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  })
+  sesiones.cardDe = () => ({ id: 'v', produce: 'video' }) as unknown as Card
+  const { id } = sesiones.create({
+    cardId: 'v',
+    title: 'x',
+    model: 'codex:x',
+    cwd: dir,
+    encargo: { voz: { id: 'fish:abc' }, imagenes: 'gemini' }
+  })
+  sesiones.send(id, 'Un faro')
+  const pedir = (await conHilo(t, (hilo) => sesiones.encargoDe(hilo))).abrirMcp(id)
+  assert.deepEqual((await pedir({ voz: 'fish:abc' })).llego, ['abc'])
+
+  sesiones.cambiarEncargo(id, { voz: { id: 'fish:nueva', nombre: 'La nueva' } })
+  assert.deepEqual(sesiones.encargoDe(id), { voz: { id: 'fish:nueva', nombre: 'La nueva' }, imagenes: 'gemini' })
+  const vieja = await pedir({ voz: 'fish:abc' })
+  assert.match(vieja.texto, /^El usuario eligió la voz «La nueva» \(fish:nueva\) para este hilo/)
+  assert.deepEqual(vieja.llego, [])
+  for (const pide of [{}, { voz: 'fish:nueva' }]) assert.deepEqual((await pedir(pide)).llego, ['nueva'])
+  assert.equal(enviados.length, 1, 'el agente no recibió nada por el cambio')
+})

@@ -324,3 +324,126 @@ test('cada hilo le dice a su agente qué clase de pieza hace', async (t) => {
   h.sessions.send(suelto.id, 'Hola')
   assert.equal(h.opciones.get(suelto.id)?.estudio, false)
 })
+
+const dicho = (texto: string) => /<hermit>\n([\s\S]*)\n<\/hermit>/.exec(texto)?.[1] ?? ''
+const HORIZONTAL = 'Formato: horizontal'
+const VERTICAL = 'Formato: vertical'
+
+test('lo que se cambia en el hilo llega al agente una vez, con el siguiente mensaje y sin abrir ningún turno', async (t) => {
+  const h = preparar(t)
+  const m = await h.crear({})
+  h.contesta(m.id)
+  h.sessions.cambiarEncargo(m.id, { formato: 'vertical' })
+  h.sessions.cambiarEncargo(m.id, { voz: { id: 'Fola' }, duracion: '' })
+  assert.equal(h.enviados.length, 1)
+  assert.equal(h.sessions.meta(m.id)?.running, false)
+  const { duracion: _, ...resto } = ENCARGO
+  assert.deepEqual(h.sessions.meta(m.id)?.encargo, { ...resto, formato: 'vertical', voz: { id: 'Fola' } })
+  h.sessions.steer(m.id, 'Más corto')
+  assert.equal(bloques(h.enviados[1]), 1)
+  assert.deepEqual(
+    dicho(h.enviados[1]).match(/^(Formato|Duración|Voz|Música|Imágenes): .*$/gm),
+    [
+      VERTICAL,
+      'Duración: ya no hay una elegida; la que pida el mensaje.',
+      'Voz: genérala tú en AI Studio con la voz Fola (cómo, en video-base/VOZ.md).'
+    ],
+    'solo lo que cambió'
+  )
+  assert.match(h.enviados[1], /acaba de cambiar[\s\S]*manda sobre lo que se dijo antes[\s\S]*rehacerlo/)
+  assert.ok(h.enviados[1].endsWith('</hermit>\n\nMás corto'))
+  h.sessions.steer(m.id, 'Y con sol')
+  h.contesta(m.id)
+  h.sessions.steer(m.id, 'Otra')
+  assert.deepEqual(h.enviados.slice(2), ['Y con sol', 'Otra'])
+  assert.ok(!('encargoDicho' in h.sessions.meta(m.id)!))
+})
+
+test('volver a lo de antes no le dice nada, y un cambio espera a que pase un comando o un reinicio', async (t) => {
+  const h = preparar(t)
+  const m = await h.crear({})
+  h.contesta(m.id)
+  h.sessions.cambiarEncargo(m.id, { formato: 'vertical' })
+  h.sessions.cambiarEncargo(m.id, { formato: 'horizontal' })
+  h.sessions.steer(m.id, 'Hola')
+  assert.equal(h.enviados[1], 'Hola')
+  h.contesta(m.id)
+  h.sessions.cambiarEncargo(m.id, { imagenes: 'chatgpt' })
+  h.sessions.steer(m.id, '/context')
+  assert.equal(h.enviados[2], '/context')
+  h.contesta(m.id)
+  h.sessions.closeAll()
+  h.abrir().steer(m.id, 'Sigue')
+  assert.match(dicho(h.enviados[3]), /^Imágenes: con ChatGPT/m)
+  assert.match(dicho(h.enviados[3]), /Úsalo en lo que hagas desde ahora/)
+})
+
+test('si el mensaje del cambio no llegó, va otra vez; otro cambio mientras viaja también cuenta', async (t) => {
+  const h = preparar(t)
+  const m = await h.crear({})
+  h.contesta(m.id)
+  h.sessions.cambiarEncargo(m.id, { formato: 'vertical' })
+  h.sessions.steer(m.id, 'Uno')
+  h.emitir(m.id, FALLO)
+  h.sessions.steer(m.id, 'Dos')
+  assert.match(dicho(h.enviados[2]), /acaba de cambiar[\s\S]*\nFormato: vertical\n/)
+  // El de «Dos» aún no se ha leído: volver a lo del principio también es un cambio.
+  h.sessions.cambiarEncargo(m.id, { formato: 'horizontal' })
+  h.sessions.steer(m.id, 'Tres')
+  assert.match(dicho(h.enviados[3]), /acaba de cambiar[\s\S]*\nFormato: horizontal\n/)
+  assert.ok(!h.enviados[3].includes(VERTICAL))
+})
+
+test('tras perder la sesión, cada línea va una vez y ninguna es la de antes del cambio', async (t) => {
+  const h = preparar(t)
+  const m = await h.crear({})
+  h.contesta(m.id)
+  h.compactar(m.id)
+  h.sessions.cambiarEncargo(m.id, { formato: 'vertical' })
+  h.sessions.steer(m.id, 'Uno')
+  assert.deepEqual(veces(h.enviados[1], [VERTICAL, HORIZONTAL, ...LINEAS.slice(1)]), [1, 0, 1, 1, 1, 1])
+  h.contesta(m.id)
+  h.emitir(m.id, { ...FALLO, relevo: 'espera' } as AgentEvent)
+  h.sessions.steer(m.id, 'Dos')
+  assert.deepEqual(veces(h.enviados[2], [VERTICAL, HORIZONTAL, ...LINEAS.slice(1)]), [1, 0, 1, 1, 1, 1])
+  assert.match(h.enviados[2], /Usuario: Uno\n\(Antes de este mensaje cambió en los selectores: Formato: vertical\)/)
+  assert.doesNotMatch(h.enviados[2], /acaba de cambiar/, 'ese cambio ya lo sabía')
+})
+
+test('solo entra lo que la card ofrece, y lo que no vale deja el encargo como estaba', async (t) => {
+  const h = preparar(t)
+  const m = await h.crear({})
+  const imagen = await h.crear({ cardId: 'imagen', encargo: { formato: '1:1' } })
+  for (const [id, dato] of [
+    [m.id, { formato: '1:1' }],
+    [m.id, { formato: '' }],
+    [m.id, { voz: 3 }],
+    [m.id, { clips: 'Veo 3.1 - Lite' }],
+    [imagen.id, { duracion: '30 s' }]
+  ] as const)
+    assert.throws(() => h.sessions.cambiarEncargo(id, dato), { status: 400 }, JSON.stringify(dato))
+  assert.deepEqual(h.sessions.meta(m.id)?.encargo, ENCARGO)
+  const sin = await h.crear({ encargo: undefined })
+  assert.throws(() => h.sessions.cambiarEncargo(sin.id, { formato: 'vertical' }), { status: 404 })
+})
+
+test('un hilo de antes se puede cambiar, y un video del lote que espera arranca con el cambio', async (t) => {
+  const h = preparar(t)
+  const m = await h.crear({ text: ['Un faro', ...LINEAS].join('\n\n'), encargo: undefined })
+  h.contesta(m.id)
+  h.sessions.cambiarEncargo(m.id, { formato: 'vertical' })
+  assert.deepEqual(h.sessions.meta(m.id)?.encargo?.duracion, '30 s')
+  h.sessions.steer(m.id, 'Sigue')
+  assert.match(dicho(h.enviados[1]), /\nFormato: vertical\n/)
+  const metas: SessionMeta[] = await h.pedir('/api/lotes', {
+    text: 'Faros',
+    enlaces: Array.from({ length: 20 }, (_, i) => `https://a.test/${i}`),
+    encargo: ENCARGO
+  })
+  const ultimo = metas.at(-1)!.id
+  const antes = h.enviados.length
+  h.sessions.cambiarEncargo(ultimo, { formato: 'vertical' })
+  assert.equal(h.enviados.length, antes, 'sigue esperando')
+  h.sessions.empezarYa(ultimo)
+  assert.match(dicho(h.enviados.at(-1)!), /\nFormato: vertical\n/)
+})

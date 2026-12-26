@@ -65,17 +65,29 @@ export const cambioDeIdioma = () =>
   `<hermit>\nEl usuario cambió el idioma de Hermit. ${enQueIdioma()} No comentes este aviso.\n</hermit>`
 
 /**
- * Lo elegido en el compositor (`lineasDelEncargo`), para una sesión del agente que lo perdió: la relevó otra o resumió lo
- * antiguo. Ningún nombre puede cerrar el bloque.
+ * Lo elegido en los selectores (`lineasDelEncargo`), para el agente. `lineas`: lo que su sesión perdió, porque la relevó
+ * otra o resumió lo antiguo. `cambios`: lo que el usuario cambió en el hilo ya empezado, que manda sobre lo hablado hasta
+ * ahí. Ningún nombre puede cerrar el bloque.
  */
-export const avisoDeEncargo = (lineas: string[]) =>
-  `<hermit>
-Lo que el usuario eligió al empezar este hilo, que tu sesión ya no tiene entero:
+export function avisoDeEncargo(lineas: string[], cambios: string[] = []): string {
+  const juntas = (l: string[]) => l.join('\n').replace(/<(?=\/?hermit)/gi, '‹')
+  const rehace = cambios.some((l) => /^(Formato|Duración|Voz):/.test(l))
+  const partes = [
+    lineas.length &&
+      `Lo que el usuario eligió en los selectores de este hilo, por si tu sesión ya no lo tiene entero:
 
-${lineas.join('\n').replace(/<(?=\/?hermit)/gi, '‹')}
+${juntas(lineas)}
 
-Sigue valiendo, salvo lo que él haya pedido después en el chat, que manda. No comentes este aviso.
-</hermit>`
+Sigue valiendo, salvo lo que él haya pedido en el chat después de elegirlo, que manda.`,
+    cambios.length &&
+      `El usuario acaba de cambiar en los selectores de este hilo:
+
+${juntas(cambios)}
+
+Es lo que quiere ahora: manda sobre lo que se dijo antes de lo mismo, también en el chat. Lo que pida desde este mensaje vuelve a mandar.${rehace ? ' Lo que ya esté hecho de otra forma hay que rehacerlo.' : ' Úsalo en lo que hagas desde ahora.'}`
+  ]
+  return `<hermit>\n${partes.filter(Boolean).join('\n\n')}\n\nNo comentes este aviso.\n</hermit>`
+}
 
 /**
  * Lo que Hermit le dice a los agentes que no son Claude (Codex lo recibe en `developerInstructions`; OpenCode, Grok,

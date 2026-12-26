@@ -12,6 +12,7 @@ import { ReferenciaVideo } from './Referencia'
 import { Composer, Icon } from './Composer'
 import { type Escrito, sinCarpeta, ultimoMensaje } from './composer-teclas'
 import { pedirMejora } from './etiquetas'
+import { EncargoDelHilo } from './Encargo'
 import { GastoDelHilo } from './GastoDelHilo'
 import { NombreDelHilo } from './Renombrar'
 import { rico, useTextos } from './idioma'
@@ -180,6 +181,7 @@ export const SessionView = memo(function SessionView({
             flow={{ videos: totals.flowVideos, creditos: totals.flowCreditos }}
             onCompactar={() => api(`/api/sessions/${session.id}/compactar`, {})}
             placeholder={t.responde}
+            fila={<EncargoDelHilo session={session} card={card} />}
             draft={leerRespuesta(session.id)}
             onDraft={(d) => guardarRespuesta(session.id, d)}
             onChoice={(c) => api(`/api/sessions/${session.id}/model`, c).then(() => elegidoAMano(c))}

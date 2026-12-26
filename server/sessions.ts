@@ -35,7 +35,7 @@ import { CambiosDeTurnos } from './cambios-turno.ts'
 import { type AccionTurno, DeshacerTurnos, MOTIVOS } from './deshacer-turno.ts'
 import { seEscribe, seTocan } from './carpetas.ts'
 import { guardar } from './disco.ts'
-import { falla } from './http.ts'
+import { ErrorHttp, falla } from './http.ts'
 import { avisoDeEncargo, cambioDeIdioma, idiomaDelAgente } from './instrucciones.ts'
 import { skillRef } from './skills.ts'
 import { resumenDelHilo } from './relevo.ts'
@@ -150,15 +150,39 @@ function rutaCarpeta(meta: SessionMeta): string | undefined {
 }
 
 /** El evento de un mensaje: `text` como lo escribió el usuario, y aparte lo que tenía delante, sin la carpeta. */
-function eventoDe(meta: SessionMeta, text: string, images: string[], estudio?: ContextoEstudio): Mensaje {
+function eventoDe(
+  meta: SessionMeta,
+  text: string,
+  images: string[],
+  estudio?: ContextoEstudio,
+  cambios: string[] = []
+): Mensaje {
   return {
     t: 'user',
     text,
     at: Date.now(),
     ...(images.length ? { images } : {}),
-    ...(estudio ? { estudio: sinCarpeta(estudio, rutaCarpeta(meta)) } : {})
+    ...(estudio ? { estudio: sinCarpeta(estudio, rutaCarpeta(meta)) } : {}),
+    ...(cambios.length ? { cambios } : {})
   }
 }
+
+/** Lo elegido que se puede cambiar en un hilo ya empezado. La serie, la marca y el elenco son los del principio. */
+export const CAMBIABLES = ['formato', 'duracion', 'voz', 'musica', 'imagenes', 'clips'] as const
+type Cambiable = (typeof CAMBIABLES)[number]
+
+// texto-fijo: lo lee el agente
+/** Cómo se dice que ahora no hay nada elegido, donde al empezar no se escribe ninguna línea. */
+const SIN_ELEGIR: Record<Cambiable, string> = {
+  formato: 'Formato: el de tu estilo.',
+  duracion: 'Duración: ya no hay una elegida; la que pida el mensaje.',
+  voz: 'Voz: la de tu estilo.',
+  musica: 'Música: ninguna.',
+  imagenes: 'Imágenes: con lo que use tu estilo.',
+  clips: 'Clips: con lo que use tu estilo.'
+}
+const lineaDelCambio = (card: Card, encargo: Encargo, clave: Cambiable) =>
+  lineasDelEncargo(card, { [clave]: encargo[clave] })[0] ?? SIN_ELEGIR[clave]
 
 /** La clase de pieza de una card que no hace videos; `false` si no hace ninguna. */
 const otraPieza = (card?: Card) => !!card?.produce && card.produce !== 'video' && card.produce
@@ -442,7 +466,7 @@ export class Sessions {
       this.empezar(meta)
       return this.steer(id, text, images, opts)
     }
-    const evento = eventoDe(meta, text, images, opts.estudio)
+    const evento = eventoDe(meta, text, images, opts.estudio, this.cambiosDe(meta))
     this.emit(id, evento)
     const envio = opts.deHermit ? { text, images, deHermit: true } : { text: '', images, mensajes: [evento] }
     this.turno(meta, envio, skill, opts, 1)
@@ -524,7 +548,7 @@ export class Sessions {
     const relevo = !!meta.resumir
     const partes = [
       ...(relevo
-        ? [resumenDelHilo(this.load(meta.id), rutaCarpeta(meta), actuales, meta.idioma, this.lineas(meta))]
+        ? [resumenDelHilo(this.load(meta.id), rutaCarpeta(meta), actuales, meta.idioma, this.lineasDeSiempre(meta))]
         : []),
       ...(text ? [conBloque(this.bloqueEstudio(meta, undefined, deHermit), text)] : []),
       ...mensajes.map((m) => conBloque(this.bloqueEstudio(meta, m.estudio), m.text))
@@ -557,7 +581,7 @@ export class Sessions {
 
   /** Lo que se eligió en el compositor. Un hilo de antes no lo guarda aparte: sale de su primer mensaje. */
   private encargo(meta: SessionMeta): Encargo | undefined {
-    return meta.encargo ?? encargoDeTexto(this.primerUsuario(meta.id)?.text ?? '')
+    return meta.encargo ?? this.alEmpezar(meta)
   }
 
   /**
@@ -580,18 +604,73 @@ export class Sessions {
     return card && encargo ? lineasDelEncargo(card, encargo) : []
   }
 
+  /** Lo que se eligió al empezar, como lo dice su primer mensaje. */
+  private alEmpezar(meta: SessionMeta): Encargo | undefined {
+    return encargoDeTexto(this.primerUsuario(meta.id)?.text ?? '')
+  }
+
+  /** Las líneas de ahora y las del primer mensaje: si algo cambió, la vieja tampoco puede quedarse en un resumen. */
+  private lineasDeSiempre(meta: SessionMeta): string[] {
+    const card = this.cardDe(meta)
+    const antes = this.alEmpezar(meta)
+    return [...this.lineas(meta), ...(card && antes ? lineasDelEncargo(card, antes) : [])]
+  }
+
+  /** Lo que cambió en los selectores y el agente aún no sabe, en sus líneas. Lo que ya va en camino no cuenta. */
+  private cambiosDe(meta: SessionMeta, enCamino = false): string[] {
+    const { encargo, encargoDicho } = meta
+    const card = encargoDicho && this.cardDe(meta)
+    if (!card || !encargo || (meta.repetirEncargo === 'mandado' && !enCamino)) return []
+    return CAMBIABLES.flatMap((clave) => {
+      const linea = lineaDelCambio(card, encargo, clave)
+      return linea === lineaDelCambio(card, encargoDicho, clave) ? [] : [linea]
+    })
+  }
+
   /**
-   * El mensaje con lo elegido en el compositor, si la sesión del agente lo perdió (`repetirEncargo`). Va una vez por
-   * pérdida; tras un `relevo`, con cada resumen, porque uno que se repite es de una sesión que no llegó a abrirse. La línea
-   * del idioma ya va en el resumen. Con un comando del agente, que va solo, espera al siguiente mensaje.
+   * Cambia lo elegido en un hilo ya empezado: solo lo que trae `dato`, comprobado como al empezar. El agente lo sabe con el
+   * siguiente mensaje (`conEncargo`), y ningún turno empieza por esto. Volver a lo que ya sabía no le dice nada.
+   */
+  cambiarEncargo(id: string, dato: Partial<Record<Cambiable, unknown>>) {
+    const meta = this.metas.get(id)
+    const card = meta && this.cardDe(meta)
+    const antes = meta && this.encargo(meta)
+    if (!card || !antes) throw falla(404, 'composer', 'noExiste')
+    const valido = leerEncargo(card, dato) ?? {}
+    const encargo: Encargo = { ...antes }
+    for (const clave of CAMBIABLES) {
+      if (dato[clave] === undefined) continue
+      const vacio = !dato[clave] && (clave === 'duracion' || clave === 'clips')
+      // texto-fijo: el campo que está mal, como los de un cuerpo mal hecho (`server/http.ts`)
+      if (!valido[clave] && !vacio) throw new ErrorHttp(400, `encargo.${clave}`)
+      if (vacio) delete encargo[clave]
+      else Object.assign(encargo, { [clave]: valido[clave] })
+    }
+    // Con un cambio en camino, lo que cuenta es lo que ese mensaje le dice; y va todo otra vez, por si no llega.
+    const enCamino = meta.repetirEncargo === 'mandado'
+    if (enCamino) meta.repetirEncargo = 'pendiente'
+    meta.encargoDicho = enCamino ? antes : (meta.encargoDicho ?? antes)
+    meta.encargo = encargo
+    if (!this.cambiosDe(meta).length) delete meta.encargoDicho
+    this.save(meta)
+  }
+
+  /**
+   * El mensaje con lo elegido en el compositor, si la sesión del agente lo perdió (`repetirEncargo`) o el usuario lo cambió
+   * (`encargoDicho`). Va una vez por cambio o por pérdida; tras un `relevo`, con cada resumen, porque uno que se repite es
+   * de una sesión que no llegó a abrirse. La línea del idioma ya va en el resumen. Con un comando del agente, que va solo,
+   * espera al siguiente mensaje.
    */
   private conEncargo(meta: SessionMeta, text: string, relevo = false): string {
-    if (!relevo && meta.repetirEncargo !== 'pendiente') return text
-    const lineas = this.lineas(meta)
-    if (!relevo && meta.idioma) lineas.push(lineaIdioma(meta.idioma))
-    const con = lineas.length ? conBloque(avisoDeEncargo(lineas), text) : text
-    if (lineas.length && con === text) return text
-    if (lineas.length) meta.repetirEncargo = 'mandado'
+    const cambios = this.cambiosDe(meta, relevo)
+    const perdido = relevo || meta.repetirEncargo === 'pendiente'
+    if (!perdido && !cambios.length) return text
+    const lineas = perdido ? this.lineas(meta).filter((l) => !cambios.includes(l)) : []
+    if (perdido && !relevo && meta.idioma) lineas.push(lineaIdioma(meta.idioma))
+    const hay = lineas.length > 0 || cambios.length > 0
+    const con = hay ? conBloque(avisoDeEncargo(lineas, cambios), text) : text
+    if (hay && con === text) return text
+    if (hay) meta.repetirEncargo = 'mandado'
     else delete meta.repetirEncargo
     this.save(meta)
     return con
@@ -609,8 +688,10 @@ export class Sessions {
         : event.t === 'turn_end' && event.ok && this.compactando.has(meta.id)
     if (resumio) meta.repetirEncargo = 'pendiente'
     else if (antes !== 'mandado') return
-    else if (event.t === 'text' || event.t === 'thinking' || event.t === 'tool') delete meta.repetirEncargo
-    else if (event.t === 'turn_end' && !event.ok) meta.repetirEncargo = 'pendiente'
+    else if (event.t === 'text' || event.t === 'thinking' || event.t === 'tool') {
+      delete meta.repetirEncargo
+      delete meta.encargoDicho
+    } else if (event.t === 'turn_end' && !event.ok) meta.repetirEncargo = 'pendiente'
     if (meta.repetirEncargo !== antes) this.save(meta)
   }
 
@@ -791,7 +872,10 @@ export class Sessions {
     // Un comando del agente (`/algo`) no se sabe si lo atiende entre pasos. En la cola de Hermit espera como los demás.
     const suya = this.runs.get(id)?.entrega
     const entrega = suya === 'entre-pasos' && COMANDO.test(text) ? 'enviado' : suya
-    const evento: Mensaje = { ...eventoDe(meta, text, images, opts.estudio), ...(entrega ? { entrega } : {}) }
+    const evento: Mensaje = {
+      ...eventoDe(meta, text, images, opts.estudio, this.cambiosDe(meta)),
+      ...(entrega ? { entrega } : {})
+    }
     this.emit(id, evento)
     const suyo = conBloque(this.bloqueEstudio(meta, evento.estudio, opts.deHermit), text)
     const texto = this.conIdioma(meta, this.conEncargo(meta, suyo))

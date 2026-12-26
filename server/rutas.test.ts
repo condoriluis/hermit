@@ -74,6 +74,7 @@ const RUTAS: readonly [metodo: string, ruta: string, nombre: string][] = [
   ['PUT', '/api/sessions/hilo-1/empezar', 'sesiones.empezar'],
   ['PUT', '/api/sessions/hilo-1/stop', 'sesiones.detener'],
   ['PUT', '/api/sessions/hilo-1/model', 'sesiones.modelo'],
+  ['POST', '/api/sessions/hilo-1/encargo', 'sesiones.encargo'],
   ['POST', '/api/piezas/adjuntar', 'archivos.adjuntar-pieza'],
   ['POST', '/api/upload', 'archivos.subir'],
   ['GET', '/api/attachments/foto%20uno.png', 'archivos.adjunto'],
@@ -192,6 +193,7 @@ const ORDEN = [
   'sesiones.empezar',
   'sesiones.detener',
   'sesiones.modelo',
+  'sesiones.encargo',
   'archivos.adjuntar-pieza',
   'archivos.subir',
   'archivos.adjunto',
@@ -210,8 +212,8 @@ const intocable = new Proxy({} as Contexto, {
 const rutas = tabla(intocable)
 
 test('cada ruta de api() la contesta la misma entrada de la tabla', () => {
-  // Las 63 de 4.A, más «Haz otra versión», que solo contesta si hay que confirmar, y «Deshacer» un turno.
-  assert.equal(new Set(RUTAS.map(([m, r]) => `${m} ${r}`)).size, 65)
+  // Las 63 de 4.A, más «Haz otra versión», que solo contesta si hay que confirmar, «Deshacer» un turno y lo elegido.
+  assert.equal(new Set(RUTAS.map(([m, r]) => `${m} ${r}`)).size, 66)
   for (const [metodo, ruta, nombre] of RUTAS)
     assert.equal(encontrar(rutas, metodo, ruta)?.nombre, nombre, `${metodo} ${ruta}`)
 })
