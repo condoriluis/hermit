@@ -239,8 +239,6 @@ test('los números de cada guía son los de DURACION.md y los del script', () =>
 
 test('cada guía conserva la duración de siempre cuando no se pide otra', () => {
   assert.ok(leer('video-stickman', 'SKILL.md').includes('~90–115 palabras para 32–44 s'))
-  assert.ok(leer('video-politica', 'SKILL.md').includes('**Estructura de 60 segundos (Retención máxima):**'))
-  assert.ok(leer('video-politica', 'SKILL.md').includes('**55–60 s (Cierre crítico + Pregunta):**'))
   assert.ok(leer('video-top', 'SKILL.md').includes('entre 10 y 18 segundos en formato vertical (total ~60 s)'))
   assert.ok(existsSync(MONETIZAR))
 })

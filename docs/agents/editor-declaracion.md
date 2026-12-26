@@ -142,6 +142,9 @@ ayudante los escribe en singular.
 | `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`)                                                                                                                                                     |
 
 historia-real declara además un `texto` por nombre de lugar en sus mapas y por rótulo suelto de una foto.
+video-politica, en sus análisis (no en los videos de antes, con foto y titular), declara una `tarjeta` por bloque de letras (la
+prueba con su fuente, el documento, los números de una gráfica), un `texto` por el cambio de un antes y después, el
+`material` de cada foto y `adorno` para fondos, gráficas y mapa.
 reel-collage declara un `texto` por letrero y una `tarjeta` por comentario, editables (S-REE-2), desde su lista
 `src/textos.json` (la que dibuja su plantilla): `scripts/escribir.mjs` la lee de `src/datos.ts` con sus momentos ya en
 cuadros, y `scripts/declarar.py` escribe cada entrada con este ayudante, con el `id` de la lista.
@@ -339,7 +342,8 @@ Lo propio de cada estilo:
 
 - **Misterio y Crimen:** el pie de la foto va en su capa de `texto`, editable, sobre el grano y la viñeta; dentro de la
   foto hablaría de la que ya no está. Se declara la última, para que los ids de las demás capas sean los de siempre.
-- **Política:** solo fotos; el estilo no lleva clips.
+- **Política:** solo fotos; el estilo no lleva clips. En sus análisis, el documento fotografiado tampoco es un hueco: su frase
+  está marcada en ese papel.
 - **Documental:** solo lo que va a cuadro completo, solo o en serie. Las paredes, los trípticos, las tarjetas, las ráfagas,
   las páginas, los posts, los logos y los recortes, no. El color va quemado en el archivo del estilo, así que cada hueco
   lleva su `look` y la plantilla se lo da al archivo del usuario al dibujarlo (`tratamiento.ts`: filtros SVG con las

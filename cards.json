@@ -1037,10 +1037,10 @@
   {
     "id": "video-politica",
     "title": "Política sin filtro",
-    "description": "Análisis político y económico sin concesiones: qué decidieron, cuánto costó y a quién perjudicó. Respaldado con datos duros, documentos oficiales, subtítulos de impacto y remate de debate para TikTok, Shorts y YouTube.",
+    "description": "Un análisis político o económico con las pruebas a la vista: el documento subrayado, la cifra con su gráfica, quién decide y quién paga, y siempre la otra versión. Corto para redes o largo para YouTube, con capítulos.",
     "en": {
       "title": "Unfiltered politics",
-      "description": "No-holds-barred political and economic analysis: what they decided, what it cost, and who it hurt. Backed by hard data and official documents, with high-impact captions and a closing that sparks debate, for TikTok, Shorts, and YouTube.",
+      "description": "A political or economic analysis with the evidence in plain sight: the underlined document, the figure with its chart, who decides and who pays, and always the other side. Short for social media, or long for YouTube, with chapters.",
       "voz": {
         "propia": "Auto-generated voice"
       },
@@ -1083,7 +1083,7 @@
     "etapas": [
       {
         "nombre": "Evidencia",
-        "listo": "fuentes/caso.md",
+        "listo": "fuentes/{investigacion,caso}.md",
         "fase": "idea"
       },
       {
@@ -1105,7 +1105,7 @@
       },
       {
         "nombre": "Material",
-        "listo": "{material.md,FUENTES.md,fuentes/material/**/*.{png,jpg,jpeg,webp}}",
+        "listo": "{material.md,FUENTES.md,fuentes/{material,imagenes}/**/*.{png,jpg,jpeg,webp}}",
         "fase": "idea"
       },
       {
