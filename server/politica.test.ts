@@ -604,6 +604,7 @@ import nuevo
 nuevo.piezas(dir)
 (dir / "src").mkdir(exist_ok=True)
 leido, errores = revisar.revisar(dir, sys.argv[2])
+errores += analisis.no_caben(leido)
 assert not errores, errores
 leido["datos"]["aspecto"] = json.loads(sys.argv[3])
 et = analizar.con_tiempos(leido["escenas"], seg, total)

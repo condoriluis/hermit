@@ -672,11 +672,7 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
         if version == "larga":
             errores += capitulos_mal([i / VOZ for i, t in zip(entran, orden) if t == "capitulo"], len(dichas) / VOZ)
     leido = {"formato": formato, "version": version, "datos": datos, "escenas": leidas, "hechos": r.hechos, "causas": causas, "imagenes": r.imagenes,
-             "palabras": len(dichas), "avisos": avisos}
-    if con_aspecto and leidas and r.hechos:
-        from analisis import no_caben  # aquí: el director importa este archivo
-
-        errores += no_caben(leido)
+             "palabras": len(dichas), "avisos": avisos, "se_mide": bool(con_aspecto and leidas and r.hechos)}
     return leido, errores
 
 
