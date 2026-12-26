@@ -516,10 +516,11 @@ for (const p of PASOS) {
   const nueva = cambia && !LARGA_V;
   if (p.camara || cambia) {
     const { cosas: cuales, extra } = p.camara ? conCamara(p, ultimas, tomas.length) : { cosas: ultimas, extra: ASPECTO ? zonaDe(p) : {} };
-    toma(`c${p.i}`, Math.max(0, p.i === 0 ? 0 : p.desde - (extra.dura === 1 || nueva ? 0 : cambia ? 12 : 6)), cuales, { dura: nueva ? 1 : cambia ? 34 : 22, ...extra });
+    // Hasta un plano general se aleja con calma: en 22 cuadros, desde un primer plano, era un tirón.
+    const general = ASPECTO && p.camara?.plano === "general" && ultimas.length > 0;
+    toma(`c${p.i}`, Math.max(0, p.i === 0 ? 0 : p.desde - (extra.dura === 1 || nueva ? 0 : cambia ? 12 : 6)), cuales, { dura: nueva ? 1 : cambia ? 34 : general ? 32 : 22, ...extra });
     // Un plano largo, con su movimiento, no se parte: el movimiento ya lo sostiene. `fijo` sí: la tarjeta del estudio
     // del sueño se quedó 2.8 s quieta.
-    const general = ASPECTO && p.camara?.plano === "general" && ultimas.length > 0;
     if (general || !p.camara?.movimiento || p.camara.movimiento === "fijo") for (let f = p.desde + LARGA; f < p.hasta - 30; f += LARGA) {
       // Un plano general que dura se acerca a lo que se dice y vuelve: entero, eran ocho segundos de lo mismo, chiquito.
       const cerca = general && Math.round((f - p.desde) / LARGA) % 2;
