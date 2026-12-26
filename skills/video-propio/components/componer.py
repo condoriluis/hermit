@@ -126,7 +126,7 @@ def _reparte(palabras: list[str], ancho: float, tam: float, letra: dict, renglon
 
 def _cojea(lineas: list[str]) -> bool:
     """Si un renglón acaba en una palabra que va con la siguiente, es una palabrita sola, o deja una coma en medio."""
-    return len(lineas) > 1 and (any(c in x[:-1] for x in lineas for c in (", ", ". ", "; ", ": ")) or any(x.split()[-1].lower().strip("¿¡\"«»") in SUELTAS for x in lineas[:-1]) or any(" " not in x and len(x) < 4 for x in lineas))
+    return len(lineas) > 1 and (any(c in x[:-1] for x in lineas for c in (", ", ". ", "; ", ": ")) or any(x.split()[-1].lower().strip("¿¡\"«»") in SUELTAS for x in lineas[:-1]) or any(" " not in x and len(x) < (4 if i == len(lineas) - 1 else 5) for i, x in enumerate(lineas)))
 
 
 def escribe(texto: str, ancho: float, tam: int, letra: dict, renglones: int, alto: float, minima: float = 0.6) -> dict | None:
@@ -306,7 +306,7 @@ class Compositor:
             # Los renglones que hubo que achicar cuentan: el título se lee mejor donde entra a su tamaño.
             if texto and texto.get("titulo"):
                 pide = temas.TAMANOS[self.tema]["apertura" if papel != "medio" else "titulo"][0 if self.vertical else 1]
-                costo += (1 - texto["titulo"]["tam"] / pide) * 1.6
+                costo += (1 - texto["titulo"]["tam"] / pide) * 1.6 + (0.9 if _cojea(texto["titulo"]["renglones"]) else 0)
             opciones.append((costo, p, orden, texto))
         if not opciones:
             if pedida and not (no_entra or corta):

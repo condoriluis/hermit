@@ -828,15 +828,13 @@ def con_tema(plan: dict, revisa: bool, solo_arma: bool) -> None:
     correr(PY + [str(SKILL / "scripts" / "terminar.py"), ".", "--sin-portada"], "el render")
     portada = RAIZ / "portada.png"
     portada.unlink(missing_ok=True)
+    portada.with_suffix(".json").unlink(missing_ok=True)  # cómo se hizo la de antes, que ya no es esta
     if datos["alto"] > datos["ancho"]:
-        # De respaldo, hasta la etapa Portada: la imagen con que abre el video, limpia, con la letra y el color de su tema.
-        primera = datos["escenas"][0]["piezas"][0]
-        titulo = str(plan.get("titulo") or datos["escenas"][0]["nombre"])
-        subprocess.run(["node", str(BASE / "portada_sin_ia.mjs"), f"public/{primera['src']}", str(portada), "--titulo", titulo,
-                        "--fuente", str(BASE.parent / "assets" / "fonts" / temas.LETRAS[plan["tema"]]["titulo"]["archivo"]),
-                        "--color", "#fffaf0"], cwd=RAIZ, check=False)
-        if portada.exists():
-            correr(["node", str(BASE / "portada.mjs"), "out/final.mp4", str(portada)], "la portada")
+        # De respaldo, hasta la etapa Portada: la apertura ya compuesta, con su título puesto. Es el mismo cuadro con que sigue el
+        # video, así que no se ve un destello al empezar.
+        asentada = min(1.6, datos["escenas"][0]["hasta"] / datos["fps"] - 0.6)
+        correr(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{max(0, asentada):.2f}", "-i", "out/final.mp4", "-frames:v", "1", str(portada)], "la portada")
+        correr(["node", str(BASE / "portada.mjs"), "out/final.mp4", str(portada)], "la portada")
     if plan.get("version") == "historia" or plan.get("monetizar"):
         import monetizar
         monetizar.al_final(RAIZ / "out" / "final.mp4")
