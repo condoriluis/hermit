@@ -1,0 +1,793 @@
+{
+  "version": "larga",
+  "aspecto": { "letras": "prensa", "tarjetas": "tecnica", "cierre": "placa" },
+  "titular": "Este reloj mentía",
+  "portada_titulo": "El reloj mentiroso",
+  "paleta": { "oscuro": "#14212b", "claro": "#efe9dc", "luz": "#ffc857" },
+  "cosas": {
+    "torre": { "modelo": "torre-reloj", "tam": 2.6, "props": { "minutos": 460 }, "en": [0, 0] },
+    "tren": { "modelo": "tren", "tam": 1.7, "en": [2.6, 0.4] },
+    "boleto": { "icono": "Ticket", "color": "protagonista", "en": [-1.9, 0.7] },
+    "monedas": { "icono": "Coins", "color": "dinero", "en": [1.9, 0.6] },
+    "cajas": { "icono": "Package", "color": "#b98550", "en": [-2.0, 0.6] },
+    "llave": { "icono": "Key", "color": "#e0b040", "en": [-1.9, 0.7] },
+    "periodico": { "icono": "Newspaper", "color": "ajeno", "en": [2.0, 0.6] },
+    "maleta": { "icono": "SuitcaseRolling", "color": "segundo", "en": [-2.0, 0.6] },
+    "reloj": { "icono": "Watch", "color": "#e0b040", "en": [1.9, 0.8] },
+    "pendulo": { "icono": "Metronome", "color": "#c9813c", "en": [-2.0, 0.7] },
+    "cafe": { "icono": "Coffee", "color": "segundo", "en": [1.9, 0.6] },
+    "ciguena": { "icono": "Bird", "color": "#e8edf0", "en": [2.0, 1.0] },
+    "votos": { "icono": "HandPalm", "color": "protagonista", "en": [-2.0, 0.7] }
+  },
+  "escenas": {
+    "plaza": { "luz": "dia", "fondo": "#cfe0e6" },
+    "fiesta": { "luz": "atardecer", "fondo": "#3a2430" },
+    "sacristia": { "luz": "vela", "fondo": "#2b1c15" },
+    "camino": { "luz": "dia", "fondo": "#e4dfcd" },
+    "noche": { "luz": "noche", "fondo": "#101b2c" },
+    "nido": { "luz": "vela", "fondo": "#23302a" },
+    "mudanza": { "luz": "dia", "fondo": "#d8e4d6" },
+    "amanecer": { "luz": "atardecer", "fondo": "#33263a" }
+  },
+  "momentos": [
+    {
+      "palabra": "En Valdecera todos llegaban",
+      "capitulo": "El pueblo que perdía el tren",
+      "escena": "plaza",
+      "cosa": "torre",
+      "pose": "susto",
+      "camara": { "plano": "medio", "angulo": "contrapicado", "movimiento": "dolly" },
+      "anima": { "anda": 1 }
+    },
+    {
+      "palabra": "Cada mañana",
+      "cosa": "tren",
+      "pose": "normal",
+      "tarjeta": { "tipo": "cifra", "valor": "7:40", "nota": "sale el correo", "icono": "Train" },
+      "hecho": "H1",
+      "anima": { "anda": 1 }
+    },
+    {
+      "palabra": "La gente corría por",
+      "cosa": "tren",
+      "pose": "reojo",
+      "camara": { "plano": "general", "angulo": "tres-cuartos", "movimiento": "travelling" }
+    },
+    {
+      "palabra": "Y nadie entendía por",
+      "cosa": "torre",
+      "pose": "ladea",
+      "camara": { "plano": "primer", "angulo": "frente", "movimiento": "dolly" },
+      "anima": { "minutos": 520 }
+    },
+    {
+      "palabra": "Lo decía el reloj",
+      "cosa": "torre",
+      "pose": "arriba",
+      "tarjeta": { "tipo": "cifra", "valor": "30 km", "nota": "sin otro reloj público", "color": "regla" },
+      "hecho": "H1"
+    },
+    {
+      "palabra": "En un solo año",
+      "cosa": "boleto",
+      "pose": "lupa",
+      "tarjeta": {
+        "tipo": "cifra",
+        "valor": "214",
+        "nota": "pasajes sin usar en 1926",
+        "color": "pierde",
+        "fuente": "Estación de Valdecera, 1926",
+        "cuenta": [0, 214]
+      },
+      "hecho": "H1"
+    },
+    {
+      "palabra": "Los guardó todos en",
+      "cosa": "boleto",
+      "pose": "feliz",
+      "tarjeta": {
+        "tipo": "imagen",
+        "src": "img/caja.jpg",
+        "pie": "La caja de pasajes",
+        "fuente": "Estación de Valdecera (dibujo)"
+      },
+      "hecho": "H1"
+    },
+    {
+      "palabra": "El pueblo le echó",
+      "cosa": "tren",
+      "pose": "lentes",
+      "camara": { "plano": "primer", "angulo": "tres-cuartos", "movimiento": "orbita" },
+      "anima": { "anda": 0 }
+    },
+    {
+      "palabra": "La compañía del ferrocarril",
+      "cosa": "tren",
+      "pose": "pata",
+      "camara": { "plano": "medio", "angulo": "lado", "movimiento": "fijo" }
+    },
+    {
+      "palabra": "El tren sale a",
+      "cosa": "torre",
+      "pose": "normal",
+      "tarjeta": {
+        "tipo": "prueba",
+        "icono": "Envelope",
+        "fuente": "Carta de la compañía, 1926",
+        "antes": "El tren sale",
+        "frase": "a su hora",
+        "subraya": "a su hora"
+      },
+      "hecho": "H2"
+    },
+    {
+      "palabra": "Alguien mentía",
+      "cosa": "torre",
+      "pose": "reojo",
+      "tarjeta": { "tipo": "cifra", "valor": "24 m", "nota": "de alto", "icono": "Ruler" },
+      "hecho": "H1"
+    },
+    {
+      "palabra": "Para entender cómo una",
+      "cosa": "torre",
+      "pose": "normal",
+      "camara": { "plano": "general", "angulo": "picado", "movimiento": "alejar" },
+      "anima": { "anda": 0 }
+    },
+    {
+      "palabra": "El reloj fue un",
+      "capitulo": "El regalo de don Fabián",
+      "escena": "fiesta",
+      "cosa": "torre",
+      "pose": "feliz",
+      "camara": { "plano": "general", "angulo": "tres-cuartos", "movimiento": "grua" },
+      "anima": { "minutos": 0 }
+    },
+    {
+      "palabra": "Lo compró de segunda",
+      "cosa": "monedas",
+      "pose": "billetes",
+      "tarjeta": {
+        "tipo": "cifra",
+        "valor": "900 pesos",
+        "nota": "de segunda mano, en 1908",
+        "color": "dinero",
+        "icono": "Coins"
+      },
+      "hecho": "H3"
+    },
+    {
+      "palabra": "La maquinaria llegó en",
+      "cosa": "cajas",
+      "pose": "susto",
+      "tarjeta": { "tipo": "cifra", "valor": "17 cajas", "nota": "y una se cayó" },
+      "hecho": "H3"
+    },
+    {
+      "palabra": "La número 9",
+      "cosa": "cajas",
+      "pose": "reojo",
+      "camara": { "plano": "primer", "angulo": "frente", "movimiento": "dolly" }
+    },
+    {
+      "palabra": "Tardaron 5 meses en",
+      "cosa": "torre",
+      "pose": "arriba",
+      "camara": { "plano": "primer", "angulo": "contrapicado", "movimiento": "grua" },
+      "anima": { "campana": 1 }
+    },
+    {
+      "palabra": "El día del estreno",
+      "cosa": "torre",
+      "pose": "feliz",
+      "tarjeta": { "tipo": "iconos", "iconos": ["MusicNotes", "Microphone", "CookingPot"] }
+    },
+    {
+      "palabra": "El discurso duró más",
+      "cosa": "torre",
+      "pose": "lentes",
+      "camara": { "plano": "medio", "angulo": "frente", "movimiento": "orbita" },
+      "anima": { "campana": 0 }
+    },
+    {
+      "palabra": "Don Fabián prometió que",
+      "cosa": "torre",
+      "pose": "normal",
+      "tarjeta": {
+        "tipo": "imagen",
+        "src": "img/inauguracion.jpg",
+        "pie": "El estreno, 1908",
+        "fuente": "Archivo de Valdecera (dibujo)"
+      },
+      "hecho": "H3"
+    },
+    {
+      "palabra": "Y durante años lo",
+      "cosa": "torre",
+      "pose": "feliz",
+      "tarjeta": { "tipo": "iconos", "iconos": ["Bread", "GraduationCap", "Bird"] }
+    },
+    {
+      "palabra": "Por eso",
+      "cosa": "torre",
+      "pose": "ladea",
+      "camara": { "plano": "general", "angulo": "contrapicado", "movimiento": "alejar" }
+    },
+    {
+      "palabra": "Es como dudar de",
+      "cosa": "torre",
+      "pose": "tapa",
+      "camara": { "plano": "medio", "angulo": "tres-cuartos", "movimiento": "dolly" }
+    },
+    {
+      "palabra": "Así que buscaron a",
+      "cosa": "torre",
+      "pose": "reojo",
+      "camara": { "plano": "primer", "angulo": "picado", "movimiento": "orbita" }
+    },
+    {
+      "palabra": "El sacristán se llamaba",
+      "capitulo": "El sospechoso de la sotana",
+      "escena": "sacristia",
+      "cosa": "llave",
+      "pose": "normal",
+      "camara": { "plano": "medio", "angulo": "tres-cuartos", "movimiento": "orbita" }
+    },
+    {
+      "palabra": "Subía 118 escalones cada",
+      "cosa": "torre",
+      "pose": "arriba",
+      "tarjeta": { "tipo": "cifra", "valor": "118 escalones", "nota": "cada domingo", "icono": "Stairs" },
+      "hecho": "H4",
+      "anima": { "minutos": 300 }
+    },
+    {
+      "palabra": "Eso",
+      "vez": 2,
+      "cosa": "torre",
+      "pose": "lentes",
+      "camara": { "plano": "primer", "angulo": "frente", "movimiento": "dolly" }
+    },
+    {
+      "palabra": "Lo acusaron de atrasar",
+      "cosa": "periodico",
+      "pose": "ladea",
+      "tarjeta": {
+        "tipo": "prueba",
+        "icono": "Newspaper",
+        "fuente": "La Voz de Valdecera, 1927",
+        "antes": "Lo acusan de",
+        "frase": "atrasar el reloj a propósito",
+        "subraya": "a propósito"
+      },
+      "hecho": "H5"
+    },
+    {
+      "palabra": "Era una acusación",
+      "cosa": "periodico",
+      "pose": "pata",
+      "tarjeta": { "tipo": "cifra", "valor": "12", "nota": "en misa, como siempre", "icono": "Users" },
+      "hecho": "H5"
+    },
+    {
+      "palabra": "Benigno se defendió con",
+      "cosa": "llave",
+      "pose": "normal",
+      "camara": { "plano": "primer", "angulo": "frente", "movimiento": "dolly" }
+    },
+    {
+      "palabra": "Yo le doy cuerda",
+      "cosa": "llave",
+      "pose": "lentes",
+      "camara": { "plano": "medio", "angulo": "frente", "movimiento": "fijo" }
+    },
+    {
+      "palabra": "No sirvió",
+      "cosa": "llave",
+      "pose": "triste",
+      "tarjeta": { "tipo": "boton", "texto": "La llave de Benigno", "icono": "Key", "no": "le quitó la llave" }
+    },
+    {
+      "palabra": "El alguacil subió el",
+      "cosa": "torre",
+      "pose": "feliz",
+      "tarjeta": {
+        "tipo": "imagen",
+        "src": "img/bitacora.jpg",
+        "pie": "El libro del alguacil, 1927",
+        "fuente": "Archivo de Valdecera (dibujo)"
+      },
+      "hecho": "H13"
+    },
+    {
+      "palabra": "El lunes",
+      "cosa": "torre",
+      "pose": "susto",
+      "tarjeta": { "tipo": "versus", "a": "Otra llave", "b": "El mismo tren" },
+      "anima": { "minutos": 500 }
+    },
+    {
+      "palabra": "Entonces una maestra hizo",
+      "cosa": "torre",
+      "pose": "susto",
+      "camara": { "plano": "primer", "angulo": "tres-cuartos", "movimiento": "dolly" },
+      "anima": { "abierta": 0.35 }
+    },
+    {
+      "palabra": "Se armó tal silencio",
+      "cosa": "torre",
+      "pose": "reojo",
+      "camara": { "plano": "general", "angulo": "frente", "movimiento": "alejar" },
+      "anima": { "anda": 1, "abierta": 0 }
+    },
+    {
+      "palabra": "La maestra se llamaba",
+      "capitulo": "La maestra y el relojero",
+      "escena": "camino",
+      "cosa": "maleta",
+      "pose": "normal",
+      "camara": { "plano": "medio", "angulo": "tres-cuartos", "movimiento": "orbita" }
+    },
+    {
+      "palabra": "Le pidió que pusiera",
+      "cosa": "reloj",
+      "pose": "lupa",
+      "camara": { "plano": "primer", "angulo": "frente", "movimiento": "dolly" }
+    },
+    {
+      "palabra": "El paquete tardó 4",
+      "cosa": "reloj",
+      "pose": "feliz",
+      "tarjeta": { "tipo": "cifra", "valor": "4 días", "nota": "de viaje, en dos calcetines", "icono": "Package" },
+      "hecho": "H6"
+    },
+    {
+      "palabra": "El 3 de marzo",
+      "cosa": "torre",
+      "pose": "arriba",
+      "camara": { "plano": "general", "angulo": "contrapicado", "movimiento": "grua" },
+      "anima": { "minutos": 0, "anda": 0 }
+    },
+    {
+      "palabra": "La campana dio las",
+      "cosa": "torre",
+      "pose": "susto",
+      "tarjeta": { "tipo": "cifra", "valor": "12:11", "nota": "la hora de verdad", "icono": "Watch" },
+      "hecho": "H6",
+      "anima": { "campana": 1 }
+    },
+    {
+      "palabra": "11 minutos",
+      "cosa": "torre",
+      "pose": "susto",
+      "tarjeta": { "tipo": "cifra", "valor": "11 minutos", "nota": "de atraso", "color": "pierde", "cuenta": [0, 11] },
+      "hecho": "H6"
+    },
+    {
+      "palabra": "Ahí estaban los 214",
+      "cosa": "torre",
+      "pose": "normal",
+      "tarjeta": { "tipo": "versus", "a": "La hora de la torre", "b": "La hora del mundo" },
+      "hecho": ["H1", "H6"],
+      "anima": { "campana": 0 }
+    },
+    {
+      "palabra": "Aurelia lo apuntó en",
+      "cosa": "torre",
+      "pose": "lentes",
+      "camara": { "plano": "medio", "angulo": "tres-cuartos", "movimiento": "orbita" }
+    },
+    {
+      "palabra": "Esta es la página",
+      "cosa": "torre",
+      "pose": "lupa",
+      "tarjeta": {
+        "tipo": "imagen",
+        "src": "img/cuaderno.jpg",
+        "pie": "3 de marzo de 1927",
+        "fuente": "Cuaderno de Aurelia Pons (dibujo)"
+      },
+      "hecho": "H6"
+    },
+    {
+      "palabra": "El ayuntamiento llamó a",
+      "cosa": "tren",
+      "pose": "normal",
+      "camara": { "plano": "medio", "angulo": "tres-cuartos", "movimiento": "travelling" },
+      "hecho": "H7",
+      "anima": { "anda": 1 }
+    },
+    {
+      "palabra": "Fue el primer pasajero",
+      "cosa": "tren",
+      "pose": "triste",
+      "camara": { "plano": "general", "angulo": "frente", "movimiento": "alejar" },
+      "anima": { "anda": 0 }
+    },
+    {
+      "palabra": "Llegaron 11 minutos después",
+      "cosa": "torre",
+      "pose": "feliz",
+      "camara": { "plano": "medio", "angulo": "frente", "movimiento": "dolly" }
+    },
+    {
+      "palabra": "Iriarte pidió una lámpara",
+      "capitulo": "La noche en la torre",
+      "escena": "noche",
+      "cosa": "torre",
+      "pose": "normal",
+      "camara": { "plano": "general", "angulo": "tres-cuartos", "movimiento": "grua" }
+    },
+    {
+      "palabra": "Abrió la máquina a",
+      "cosa": "torre",
+      "pose": "lupa",
+      "camara": { "plano": "primer", "angulo": "frente", "movimiento": "dolly" },
+      "hecho": "H7",
+      "anima": { "abierta": 1 }
+    },
+    {
+      "palabra": "Un reloj de torre",
+      "cosa": "pendulo",
+      "pose": "normal",
+      "tarjeta": { "tipo": "iconos", "iconos": ["ArrowDown", "Gear", "Metronome"] }
+    },
+    {
+      "palabra": "El péndulo manda",
+      "cosa": "pendulo",
+      "pose": "pata",
+      "camara": { "plano": "medio", "angulo": "frente", "movimiento": "orbita" }
+    },
+    {
+      "palabra": "Iriarte contó las oscilaciones",
+      "cosa": "pendulo",
+      "pose": "lupa",
+      "tarjeta": {
+        "tipo": "cifra",
+        "valor": "60",
+        "nota": "por minuto, exactas",
+        "color": "regla",
+        "icono": "Metronome"
+      },
+      "hecho": "H8"
+    },
+    {
+      "palabra": "El péndulo estaba perfecto",
+      "cosa": "torre",
+      "pose": "ladea",
+      "tarjeta": {
+        "tipo": "imagen",
+        "src": "img/plano-pendulo.jpg",
+        "pie": "La máquina, 1927",
+        "fuente": "Plano de T. Iriarte (dibujo)"
+      },
+      "hecho": "H8",
+      "anima": { "minutos": 180 }
+    },
+    {
+      "palabra": "O sea que el",
+      "cosa": "torre",
+      "pose": "lentes",
+      "camara": { "plano": "primer", "angulo": "frente", "movimiento": "dolly" }
+    },
+    {
+      "palabra": "A las 2 de",
+      "cosa": "cafe",
+      "pose": "triste",
+      "camara": { "plano": "medio", "angulo": "tres-cuartos", "movimiento": "orbita" },
+      "hecho": "H8"
+    },
+    {
+      "palabra": "Y entonces",
+      "cosa": "cafe",
+      "pose": "susto",
+      "camara": { "plano": "primer", "angulo": "frente", "movimiento": "dolly" }
+    },
+    {
+      "palabra": "Un crujido suave",
+      "cosa": "torre",
+      "pose": "arriba",
+      "camara": { "plano": "detalle", "angulo": "contrapicado", "movimiento": "dolly" },
+      "anima": { "minutos": 250 }
+    },
+    {
+      "palabra": "Subió la escalera de",
+      "cosa": "torre",
+      "pose": "susto",
+      "camara": { "plano": "primer", "angulo": "picado", "movimiento": "grua" }
+    },
+    {
+      "palabra": "Luego bajó",
+      "cosa": "torre",
+      "pose": "normal",
+      "tarjeta": {
+        "tipo": "prueba",
+        "icono": "Notebook",
+        "fuente": "Informe de T. Iriarte, 1927",
+        "antes": "He encontrado",
+        "frase": "al responsable, y me ha picado",
+        "subraya": "al responsable"
+      },
+      "hecho": "H8"
+    },
+    {
+      "palabra": "Era una cigüeña",
+      "capitulo": "Un nido en los engranes",
+      "escena": "nido",
+      "cosa": "ciguena",
+      "pose": "feliz",
+      "camara": { "plano": "medio", "angulo": "tres-cuartos", "movimiento": "orbita" }
+    },
+    {
+      "palabra": "Pesaba 38 kilos",
+      "cosa": "ciguena",
+      "pose": "lentes",
+      "tarjeta": { "tipo": "cifra", "valor": "38 kilos", "nota": "de ramas y barro", "icono": "Scales" },
+      "hecho": "H9"
+    },
+    {
+      "palabra": "Las ramas se metían",
+      "cosa": "torre",
+      "pose": "lupa",
+      "camara": { "plano": "primer", "angulo": "tres-cuartos", "movimiento": "dolly" },
+      "anima": { "minutos": 330 }
+    },
+    {
+      "palabra": "No la paraban",
+      "cosa": "torre",
+      "pose": "pata",
+      "tarjeta": { "tipo": "versus", "a": "Parado", "b": "Atrasado" },
+      "anima": { "minutos": 350 }
+    },
+    {
+      "palabra": "La frenaban 1 segundo",
+      "cosa": "torre",
+      "pose": "susto",
+      "tarjeta": { "tipo": "cifra", "valor": "1 segundo", "nota": "cada hora", "icono": "Timer" },
+      "hecho": "H9"
+    },
+    {
+      "palabra": "Cada tanto",
+      "cosa": "torre",
+      "pose": "ladea",
+      "camara": { "plano": "medio", "angulo": "frente", "movimiento": "orbita" },
+      "anima": { "minutos": 375 }
+    },
+    {
+      "palabra": "Iriarte hizo un plano",
+      "cosa": "torre",
+      "pose": "lupa",
+      "tarjeta": {
+        "tipo": "imagen",
+        "src": "img/plano.jpg",
+        "pie": "La rueda y el nido",
+        "fuente": "Plano de T. Iriarte (dibujo)"
+      },
+      "hecho": "H9"
+    },
+    {
+      "palabra": "Y la caja número",
+      "cosa": "cajas",
+      "pose": "susto",
+      "camara": { "plano": "medio", "angulo": "tres-cuartos", "movimiento": "orbita" },
+      "hecho": "H10"
+    },
+    {
+      "palabra": "Llegó doblada",
+      "cosa": "cajas",
+      "pose": "reojo",
+      "tarjeta": { "tipo": "boton", "texto": "Tapa doblada: se queda fuera", "icono": "Warning" }
+    },
+    {
+      "palabra": "Quedó escrito en un",
+      "cosa": "cajas",
+      "pose": "lupa",
+      "tarjeta": {
+        "tipo": "prueba",
+        "icono": "Receipt",
+        "fuente": "Recibo de montaje, 1908",
+        "antes": "Falta la tapa norte.",
+        "frase": "Se avisará",
+        "subraya": "Quedó escrito"
+      },
+      "hecho": "H10"
+    },
+    {
+      "palabra": "No se avisó",
+      "cosa": "torre",
+      "pose": "triste",
+      "tarjeta": {
+        "tipo": "cifra",
+        "valor": "19 años",
+        "nota": "sin avisar",
+        "color": "pierde",
+        "cuenta": [0, 19],
+        "sufijo": " años"
+      },
+      "hecho": "H10"
+    },
+    {
+      "palabra": "Un hueco de medio",
+      "cosa": "ciguena",
+      "pose": "normal",
+      "camara": { "plano": "general", "angulo": "frente", "movimiento": "alejar" }
+    },
+    {
+      "palabra": "Ahora el pueblo tenía",
+      "capitulo": "Qué hacer con la cigüeña",
+      "escena": "mudanza",
+      "cosa": "ciguena",
+      "pose": "tapa",
+      "camara": { "plano": "medio", "angulo": "frente", "movimiento": "orbita" }
+    },
+    {
+      "palabra": "El alcalde propuso sacarla",
+      "cosa": "ciguena",
+      "pose": "lentes",
+      "camara": { "plano": "primer", "angulo": "tres-cuartos", "movimiento": "dolly" }
+    },
+    {
+      "palabra": "Se votó en la",
+      "cosa": "votos",
+      "pose": "normal",
+      "tarjeta": { "tipo": "cifra", "valor": "20 mar 1927", "nota": "votación en la plaza", "icono": "CalendarCheck" },
+      "hecho": "H11"
+    },
+    {
+      "palabra": "Ganó la cigüeña",
+      "cosa": "votos",
+      "pose": "feliz",
+      "tarjeta": { "tipo": "versus", "a": "Se queda: 163", "b": "Se va: 9" },
+      "hecho": "H11"
+    },
+    {
+      "palabra": "Iriarte construyó una plataforma",
+      "cosa": "torre",
+      "pose": "arriba",
+      "tarjeta": { "tipo": "cifra", "valor": "2 metros", "nota": "lejos de la rueda", "icono": "ArrowsHorizontal" },
+      "hecho": "H11",
+      "anima": { "minutos": 400 }
+    },
+    {
+      "palabra": "Tardaron una tarde completa",
+      "cosa": "torre",
+      "pose": "reojo",
+      "camara": { "plano": "general", "angulo": "picado", "movimiento": "alejar" }
+    },
+    {
+      "palabra": "Después enderezaron la tapa",
+      "cosa": "torre",
+      "pose": "feliz",
+      "camara": { "plano": "primer", "angulo": "frente", "movimiento": "dolly" },
+      "anima": { "abierta": 0 }
+    },
+    {
+      "palabra": "Iriarte cobró 85 pesos",
+      "cosa": "monedas",
+      "pose": "billetes",
+      "tarjeta": {
+        "tipo": "cifra",
+        "valor": "85 pesos",
+        "nota": "mudanza incluida",
+        "color": "dinero",
+        "icono": "Receipt"
+      },
+      "hecho": "H12"
+    },
+    {
+      "palabra": "La factura está enmarcada",
+      "cosa": "torre",
+      "pose": "normal",
+      "tarjeta": {
+        "tipo": "imagen",
+        "src": "img/factura.jpg",
+        "pie": "La factura, 1927",
+        "fuente": "Archivo de Valdecera (dibujo)"
+      },
+      "hecho": "H12"
+    },
+    {
+      "palabra": "A Benigno le devolvieron",
+      "cosa": "llave",
+      "pose": "feliz",
+      "camara": { "plano": "medio", "angulo": "frente", "movimiento": "orbita" }
+    },
+    {
+      "palabra": "Volvió a subir sus",
+      "cosa": "torre",
+      "pose": "arriba",
+      "camara": { "plano": "medio", "angulo": "contrapicado", "movimiento": "grua" },
+      "hecho": "H4",
+      "anima": { "minutos": 460 }
+    },
+    {
+      "palabra": "Solo faltaba lo importante",
+      "cosa": "torre",
+      "pose": "normal",
+      "camara": { "plano": "general", "angulo": "tres-cuartos", "movimiento": "alejar" }
+    },
+    {
+      "palabra": "Al otro día",
+      "capitulo": "La hora de verdad",
+      "escena": "amanecer",
+      "cosa": "tren",
+      "pose": "normal",
+      "camara": { "plano": "general", "angulo": "frente", "movimiento": "grua" },
+      "hecho": "H12",
+      "anima": { "luz": 1 }
+    },
+    {
+      "palabra": "El tren entró",
+      "cosa": "tren",
+      "pose": "susto",
+      "camara": { "plano": "medio", "angulo": "tres-cuartos", "movimiento": "dolly" },
+      "anima": { "freno": 1 }
+    },
+    {
+      "palabra": "Subieron 41 personas",
+      "cosa": "tren",
+      "pose": "feliz",
+      "tarjeta": {
+        "tipo": "imagen",
+        "src": "img/anden.jpg",
+        "pie": "41 personas a bordo",
+        "fuente": "La Voz de Valdecera (dibujo)"
+      },
+      "hecho": "H12"
+    },
+    {
+      "palabra": "El jefe de estación",
+      "vez": 2,
+      "cosa": "boleto",
+      "pose": "feliz",
+      "camara": { "plano": "medio", "angulo": "tres-cuartos", "movimiento": "orbita" },
+      "hecho": ["H1", "H12"]
+    },
+    {
+      "palabra": "Ninguno servía ya para",
+      "cosa": "torre",
+      "pose": "triste",
+      "tarjeta": { "tipo": "boton", "texto": "Vale por un tren perdido", "icono": "Ticket" },
+      "anima": { "campana": 0.5 }
+    },
+    {
+      "palabra": "El reloj sigue ahí",
+      "cosa": "torre",
+      "pose": "arriba",
+      "camara": { "plano": "general", "angulo": "contrapicado", "movimiento": "orbita" },
+      "anima": { "minutos": 560 }
+    },
+    {
+      "palabra": "Cada primavera vuelve una",
+      "cosa": "ciguena",
+      "pose": "feliz",
+      "camara": { "plano": "medio", "angulo": "frente", "movimiento": "orbita" }
+    },
+    {
+      "palabra": "Lo bueno de esta",
+      "cosa": "torre",
+      "pose": "ladea",
+      "tarjeta": { "tipo": "iconos", "iconos": ["Bird", "Gear", "Wrench"], "tachados": true }
+    },
+    {
+      "palabra": "Es que un pueblo",
+      "cosa": "torre",
+      "pose": "pata",
+      "camara": { "plano": "primer", "angulo": "frente", "movimiento": "dolly" },
+      "anima": { "anda": 1 }
+    },
+    {
+      "palabra": "Y bastó una maestra",
+      "cosa": "torre",
+      "pose": "normal",
+      "camara": { "plano": "medio", "angulo": "tres-cuartos", "movimiento": "orbita" },
+      "anima": { "campana": 1 }
+    },
+    {
+      "palabra": "Así que ya sabes",
+      "cosa": "torre",
+      "pose": "lentes",
+      "camara": { "plano": "general", "angulo": "frente", "movimiento": "alejar" }
+    }
+  ]
+}

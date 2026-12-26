@@ -38,19 +38,18 @@ en inglés y pásale estos ejemplos, no los de `SKILL.md`.
 
 ## Las cifras
 
-En el guion van en letra, como se dicen; en los subtítulos salen solas en cifra (`subtitulos.py`):
+En el guion van con números, como se ven; la voz las dice en palabras (`hablado.py`):
 
-| En `guion.md` | Se ve |
+| En `guion.md`, y en pantalla | Se dice |
 |---|---|
-| sixty-nine percent | 69% |
-| one point five million dollars | $1.5 million |
-| twelve thousand five hundred people | 12,500 people |
-| in nineteen eighty-four | in 1984 |
-| in twenty twenty-six | in 2026 |
-| the nineteen nineties | the 1990s |
-| at seven forty | at 7:40 |
+| 69% | sixty-nine percent |
+| $1.5 million | one point five million dollars |
+| 12,500 people | twelve thousand five hundred people |
+| in 1984 | in nineteen eighty-four |
+| in 2026 | in twenty twenty-six |
+| at 7:40 | at seven forty |
 
-Con guion del veintiuno al noventa y nueve («sixty-nine»). «A couple hundred» o «a dozen» se dicen, pero no como dato.
+«A couple hundred» o «a dozen» se dicen, pero no como dato. Los `- Dato:` de la investigación, también en inglés.
 
 En las tarjetas escríbelas ya así: `69%` (sin espacio), `$12,500`, `$1.5 million`, `3.5` (punto decimal), `€8`, `4 in`, y las
 fechas `July 4, 2026` o `Jul 2026`. La `fuente` se queda como se llama («J Allergy Clin Immunol Pract · 2018»); una cita que no

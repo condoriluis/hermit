@@ -2,6 +2,7 @@
 // los tiempos de WhisperX sobre la grabación (palabras), las frases de los subtítulos (subtitulos.txt) y el nivel de la
 // voz en cada cuadro (boca).
 import { Easing, interpolate, spring } from "remotion";
+import momentos from "./datos/momentos.json";
 import voz from "./datos/voz.json";
 import { FPS } from "./tema";
 
@@ -12,7 +13,9 @@ export type Frase = { palabras: PalabraFrase[] };
 export const PALABRAS: Palabra[] = voz.palabras;
 export const FRASES: Frase[] = voz.frases as Frase[];
 export const BOCA: number[] = voz.boca;
-export const DURACION = Math.ceil((voz.duracion + 0.6) * FPS);
+/** Lo que se queda la última imagen después de la voz: con `aspecto`, hasta que se lee el cierre y se apaga su sonido. */
+const COLA = (momentos as { aspecto?: unknown }).aspecto ? 1.6 : 0.6;
+export const DURACION = Math.ceil((voz.duracion + COLA) * FPS);
 
 /** El cuadro de un segundo de la voz: solo para lo que no se ata a una palabra (el gancho en el 0). */
 export const cuadro = (s: number) => Math.round(s * FPS);

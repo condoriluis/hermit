@@ -85,12 +85,15 @@ def main() -> None:
         sys.exit(f"{destino} ya existe: usa otro nombre (puede ser de otra sesión haciendo el mismo video).")
     # El modelo de vectores de huellas.py, cargándose ya (~11 s) para cuando se busque si el tema ya se hizo.
     sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+    import hechos
     from disco import guardar_json
     from espacio import enlazar_modulos
     from hermit import calentar_vectores
 
     # La carpeta, lo primero: el agente escribe ahí guion.md y momentos.json mientras esto sigue.
     shutil.copytree(SKILL / "plantilla", destino, ignore=shutil.ignore_patterns("__pycache__"))
+    # Un video nuevo no sale sin sus hechos con fuente (hechos.py): sin esta marca, el aviso no para.
+    hechos.preparar(destino)
     calentar_vectores()
     guardar_json(destino / "src" / "datos" / "formato.json", {"formato": formato}, indent=None)
     if musica:

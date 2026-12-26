@@ -21,8 +21,11 @@ alto que no era parpadeo quedó en 1.2 % (un cambio de tema).
 
 import subprocess
 import sys
+from pathlib import Path
 
-import numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+import numpy as np  # noqa: E402
 
 def es_horizontal(video: str) -> bool:
     cmd = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", video]

@@ -16,7 +16,10 @@ const leer = (...p: string[]) => readFileSync(join(RAIZ, ...p), 'utf8')
 
 /** Cada estilo y los archivos que escriben su declaración. */
 const ESTILOS = [
-  { skill: 'video-explicativo', declaran: ['scripts/escribir.mjs', 'scripts/hacer.py'] },
+  {
+    skill: 'video-explicativo',
+    declaran: ['scripts/escribir.mjs', 'scripts/hacer.py', 'plantilla/src/director/capas.ts']
+  },
   { skill: 'video-stickman', declaran: ['scripts/escribir.mjs', 'scripts/declarar.py'] }
 ]
 

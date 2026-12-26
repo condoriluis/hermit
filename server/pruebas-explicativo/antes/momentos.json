@@ -1,0 +1,105 @@
+{
+  "paleta": { "oscuro": "#0e1c2b", "claro": "#efe6d2", "luz": "#ffb347" },
+  "contador": { "nota": "noches" },
+  "cosas": {
+    "faro": { "modelo": "faro", "tam": 2.4, "props": { "luz": 1, "gira": 1 }, "en": [0, 0] },
+    "cuaderno": { "icono": "Notebook", "color": "regla" },
+    "fantasma": { "icono": "Ghost", "color": "ajeno" }
+  },
+  "escenas": {
+    "noche": { "luz": "noche", "fondo": "#0e1c2b" },
+    "torre": { "luz": "vela", "fondo": "#2a1a12" },
+    "puerto": { "luz": "dia", "fondo": "#dfe8e6" }
+  },
+  "momentos": [
+    {
+      "palabra": "El faro",
+      "escena": "noche",
+      "cosa": "faro",
+      "pose": "susto",
+      "anima": { "luz": 0 },
+      "cuenta": 0,
+      "camara": { "plano": "medio", "angulo": "contrapicado", "movimiento": "dolly" }
+    },
+    {
+      "palabra": "cuarenta segundos",
+      "cosa": "faro",
+      "anima": { "luz": 1 },
+      "pose": "ladea",
+      "tarjeta": { "tipo": "cifra", "valor": "40 s", "nota": "cada noche", "fuente": "Libro de guardia" }
+    },
+    {
+      "palabra": "un fantasma",
+      "cosa": "fantasma",
+      "pose": "reojo",
+      "camara": { "plano": "primer", "angulo": "frente" }
+    },
+    {
+      "palabra": "El farero",
+      "escena": "torre",
+      "cosa": "faro",
+      "pose": "normal",
+      "anima": { "gira": 0 },
+      "camara": { "plano": "general", "angulo": "tres-cuartos", "movimiento": "travelling" }
+    },
+    {
+      "palabra": "doce días",
+      "cosa": "faro",
+      "pose": "triste",
+      "accion": "tiembla",
+      "tarjeta": { "tipo": "versus", "a": "Culpable", "b": "Ofendido" }
+    },
+    {
+      "palabra": "sesenta y tres noches",
+      "cosa": "cuaderno",
+      "cuenta": 63,
+      "tarjeta": {
+        "tipo": "imagen",
+        "src": "img/cuaderno.jpg",
+        "pie": "Cada noche",
+        "fuente": "Libro de guardia (dibujo)"
+      }
+    },
+    {
+      "palabra": "Un nido",
+      "cosa": "faro",
+      "pose": "lupa",
+      "accion": "quieta",
+      "camara": { "plano": "detalle", "angulo": "tres-cuartos", "corte": true }
+    },
+    {
+      "palabra": "La luz nunca",
+      "cosa": "faro",
+      "pose": "arriba",
+      "tarjeta": { "tipo": "imagen", "src": "img/plano.jpg", "pie": "La cadena" }
+    },
+    {
+      "palabra": "El informe",
+      "escena": "puerto",
+      "cosa": "faro",
+      "pose": "normal",
+      "tarjeta": {
+        "tipo": "prueba",
+        "icono": "Anchor",
+        "fuente": "Informe del puerto · 1932",
+        "antes": "La lámpara ",
+        "frase": "no falló ni una noche",
+        "subraya": "ni una noche"
+      }
+    },
+    {
+      "palabra": "Una tapa",
+      "cosa": "faro",
+      "pose": "feliz",
+      "camara": { "plano": "medio", "angulo": "picado", "movimiento": "grua" },
+      "anima": { "tapa": 1 },
+      "tarjeta": { "tipo": "iconos", "iconos": ["Wrench", "CheckCircle"], "color": "regla" }
+    },
+    {
+      "palabra": "Mándaselo a quien",
+      "cosa": "fantasma",
+      "pose": "ladra",
+      "tarjeta": { "tipo": "boton", "texto": "Fue un fantasma", "icono": "Ghost", "no": "la culpa" }
+    }
+  ]
+}

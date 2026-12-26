@@ -14,7 +14,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { temaEn } from "../capitulos";
 import { ALTO, ANCHO, PALETA, REJILLA } from "../tema";
 import { camaraDe, centrar, FOV, Plano, vistaEn } from "./camara";
-import { luzEn } from "../director/guion";
+import { LARGA_V, luzEn } from "../director/guion";
 
 const Rodaje: React.FC<{ planos: Plano[] }> = ({ planos }) => {
   const f = useCurrentFrame();
@@ -88,7 +88,7 @@ const Luces: React.FC<{ planos: Plano[] }> = ({ planos }) => {
 const LADO = 240;
 
 /** El piso: del color del fondo (sin luz, así se funde con la niebla), con la cuadrícula (si `REJILLA`) y la sombra encima. */
-const Piso: React.FC = () => {
+const Piso: React.FC<{ planos: Plano[] }> = ({ planos }) => {
   const f = useCurrentFrame();
   const t = temaEn(f);
   const rejilla = useMemo(() => {
@@ -100,8 +100,10 @@ const Piso: React.FC = () => {
     g.setAttribute("position", new THREE.Float32BufferAttribute(puntos, 3));
     return g;
   }, []);
+  // La fila de la larga mide más que el piso: va con la cámara, de metro en metro para que la cuadrícula no se deslice.
+  const mira = LARGA_V ? vistaEn(planos, f).mira : null;
   return (
-    <>
+    <group position={mira ? [Math.round(mira.x), 0, Math.round(mira.z)] : [0, 0, 0]}>
       {/* Va empujado hacia atrás (polygonOffset): si el lugar trae su propio piso a ras de este, de lejos no le gana
           por un cuadro (el parpadeo de z-fighting). */}
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
@@ -117,7 +119,7 @@ const Piso: React.FC = () => {
         <planeGeometry args={[LADO, LADO]} />
         <shadowMaterial opacity={0.5 - 0.3 * t.claridad} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
       </mesh>
-    </>
+    </group>
   );
 };
 
@@ -132,7 +134,7 @@ export const Mundo: React.FC<{ planos: Plano[]; children: React.ReactNode }> = (
   >
     <Rodaje planos={planos} />
     <Luces planos={planos} />
-    <Piso />
+    <Piso planos={planos} />
     {children}
   </ThreeCanvas>
 );

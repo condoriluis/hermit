@@ -23,6 +23,8 @@ Final (~2 min):
 6. En vertical, le pone la portada como primer cuadro si ya existe portada.png (PORTADA.md de video-base): un render
    nuevo no la pierde (hacer.py la hace de su primer cuadro). En horizontal no: su portada.png es la miniatura de YouTube y no entra en el video.
 
+La versión larga va aparte (`final_larga`): se dibuja por partes de un minuto, sin sonido, y se le pega su mezcla.
+
 El formato (vertical u horizontal) es el de src/datos/formato.json, que dejó nuevo.py: con él se comprueba el tamaño.
 """
 
@@ -36,11 +38,18 @@ SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 import candado  # noqa: E402
+from remate import rematar  # noqa: E402
 
 
 def horizontal(raiz: Path) -> bool:
     archivo = raiz / "src" / "datos" / "formato.json"
     return archivo.exists() and json.loads(archivo.read_text(encoding="utf-8")).get("formato") == "horizontal"
+
+
+def larga(raiz: Path) -> bool:
+    """La versión larga (`"version": "larga"`), que se dibuja por partes de un minuto."""
+    archivo = raiz / "src" / "datos" / "momentos.json"
+    return archivo.exists() and json.loads(archivo.read_text(encoding="utf-8")).get("version") == "larga"
 
 
 def correr(*cmd: str, **kw) -> None:
@@ -81,7 +90,19 @@ def sin_guardar(raiz: Path) -> list[str]:
     return faltan
 
 
+def final_larga(raiz: Path) -> None:
+    """La larga: por partes de un minuto (partes.py), que si se corta sigue donde iba, con la mezcla que dejó hacer.py
+    (`public/sonido.wav`: la voz, los efectos y la música, masterizados). La portada la pone `rematar`."""
+    if faltan := sin_guardar(raiz):
+        print("Sin guardar (guárdalo mientras renderiza; lo que solo sirve a este video, díselo al usuario):\n  " + "\n  ".join(faltan), flush=True)
+    video = rematar(raiz, "Video", "", por_partes=True)
+    correr(sys.executable, "-X", "utf8", str(SKILL / "scripts" / "medir.py"), str(video))
+    correr(sys.executable, "-B", "-X", "utf8", str(BASE / "huellas.py"), "cerrar", str(SKILL), str(video))
+
+
 def final(raiz: Path) -> None:
+    if larga(raiz):
+        return final_larga(raiz)
     candado.tomar(raiz)
     try:
         video = raiz / "out" / f"{raiz.name}.mp4"

@@ -38,7 +38,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import unicodedata
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
@@ -47,7 +46,13 @@ MODELOS = SKILL.parent / "modelos-3d"
 RAIZ = Path.cwd()
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "scripts"))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
 from disco import guardar_json  # noqa: E402
+import capitulos  # noqa: E402
+import monetizar  # noqa: E402
+import reglas  # noqa: E402
+from frases import busca, normal, palabras_de  # noqa: E402
+from hablado import hablar  # noqa: E402
 from idioma import en_espanol, idioma_de  # noqa: E402
 from momentos import errores_mojibake, roto, titulo_portada  # noqa: E402
 from pistas import a_public, duracion_wav  # noqa: E402
@@ -62,32 +67,12 @@ CAMARA = {"plano": ["general", "medio", "primer", "detalle"], "angulo": ["frente
 # Palabras por segundo de la voz generada ya acelerada: 3.3–3.5 cuando acelerar.py dejaba 0.18 s en todas las pausas;
 # con el respiro tras cada punto (6-nov), 3.1 (el bostezo y los likes: 104 y 101 palabras, 34 y 33 s).
 POR_SEGUNDO = 3.4  # lo que dice la voz ya acelerada: 3,2 a 3,6 en los seis del 6-nov
+RESPIRO = 1.6  # lo que la plantilla deja después de la voz con `aspecto` (tiempo.ts); sin él, 0.6
 COLORES = {"protagonista", "segundo", "ajeno", "dinero", "pierde", "regla", "apagado"}
 
 
 def paso(texto: str) -> None:
     print(f"[{time.time() - INICIO:5.0f} s] {texto}", flush=True)
-
-
-def normal(s: str) -> str:
-    s = unicodedata.normalize("NFD", s.lower())
-    return re.sub(r"[^a-z0-9ñ%$]", "", "".join(c for c in s if unicodedata.category(c) != "Mn"))
-
-
-def palabras_de(texto: str) -> list[str]:
-    return [w for w in (normal(p) for p in texto.split()) if w]
-
-
-def busca(lista: list[str], frase: str, vez: int) -> int:
-    """Dónde empieza `frase` (la vez `vez`) en la lista de palabras, o -1."""
-    b = palabras_de(frase)
-    vistas = 0
-    for i in range(len(lista) - len(b) + 1):
-        if lista[i:i + len(b)] == b:
-            vistas += 1
-            if vistas == vez:
-                return i
-    return -1
 
 
 def a_la_voz(m: dict, guion: list[str], dichas: list[str]) -> None:
@@ -295,6 +280,40 @@ def esperar_proyecto() -> None:
     sys.exit("✗ El proyecto no está listo: ¿corrió nuevo.py?")
 
 
+def reparto(momentos: list[dict], cosas: dict) -> list[str]:
+    """Que haya un protagonista que cambia y cinco cosas como mucho: en todo el video o, en la larga, en cada capítulo."""
+    errores = []
+    usos: dict[str, int] = {}
+    for mo in momentos:
+        if mo.get("cosa"):
+            usos[mo["cosa"]] = usos.get(mo["cosa"], 0) + 1
+    if len(momentos) >= 6 and usos:
+        prota, veces = max(usos.items(), key=lambda kv: kv[1])
+        if veces * 2 < len(momentos):
+            errores.append(f"el protagonista («{prota}») sale en {veces} de {len(momentos)} momentos: que salga en la mitad o más, "
+                           "cambiando de estado (`anima`, `accion`), en vez de una cosa nueva por idea")
+        suyos = [mo for mo in momentos if mo.get("cosa") == prota]
+        # Si el protagonista es una pieza que actúa sola (`actua` en su modelo.json), que actúe desde su primer momento:
+        # el cuchillo que pica, el corazón que late. Con ellas la cebolla pasó de 5/5/5/4/6 a 7/6/6/7/8 (revisor a ciegas).
+        ficha = next((p for p in (MODELOS / "modelos" / str(cosas.get(prota, {}).get("modelo")) / "modelo.json",) if p.exists()), None)
+        actua = json.loads(ficha.read_text(encoding="utf-8")).get("actua") if ficha else None
+        if actua and suyos:
+            valor = (suyos[0].get("anima") or {}).get(actua, (cosas[prota].get("props") or {}).get(actua, 0))
+            if not valor:
+                errores.append(f"el protagonista («{prota}») actúa solo con `{actua}`: ponle `\"anima\": {{\"{actua}\": 1}}` en su primer "
+                               "momento, que se mueva desde el primer cuadro")
+        # `anima` y `accion` siguen hasta que otro momento los cambia: lo que se pide es que cambie de estado seguido.
+        cambios = sum(1 for mo in suyos if mo.get("anima") or mo.get("accion"))
+        if cambios < max(3, len(suyos) / 3):
+            errores.append(f"el protagonista cambia {cambios} veces en sus {len(suyos)} momentos: que cambie (`anima`) o se mueva "
+                           "(`accion`) en tres o más y en uno de cada tres; lo que pide sigue hasta que otro lo cambie (el cuchillo "
+                           "que pica desde el primer cuadro)")
+        if len(usos) > 5:
+            errores.append(f"hay {len(usos)} cosas distintas ({', '.join(usos)}): cinco como mucho; lo demás va en tarjetas "
+                           "sobre el protagonista o como `anima` de él")
+    return errores
+
+
 def comprobar(m: dict, dichas: list[str], donde: str) -> list[str]:
     """Todo lo que está mal en momentos.json, de una vez."""
     errores: list[str] = errores_mojibake(m)
@@ -423,34 +442,9 @@ def comprobar(m: dict, dichas: list[str], donde: str) -> list[str]:
     # Una escena que se arma, no un objeto nuevo por idea: el revisor a ciegas del 6-nov lo dijo de los nueve videos
     # (cada idea traía su ícono y nada se iba construyendo). El protagonista en la mitad de los momentos o más y, en
     # todo el video, cinco cosas como mucho.
-    usos = {}
-    for mo in momentos:
-        if mo.get("cosa"):
-            usos[mo["cosa"]] = usos.get(mo["cosa"], 0) + 1
-    if len(momentos) >= 6 and usos:
-        prota, veces = max(usos.items(), key=lambda kv: kv[1])
-        if veces * 2 < len(momentos):
-            errores.append(f"el protagonista («{prota}») sale en {veces} de {len(momentos)} momentos: que salga en la mitad o más, "
-                           "cambiando de estado (`anima`, `accion`), en vez de una cosa nueva por idea")
-        suyos = [mo for mo in momentos if mo.get("cosa") == prota]
-        # Si el protagonista es una pieza que actúa sola (`actua` en su modelo.json), que actúe desde su primer momento:
-        # el cuchillo que pica, el corazón que late. Con ellas la cebolla pasó de 5/5/5/4/6 a 7/6/6/7/8 (revisor a ciegas).
-        ficha = next((p for p in (MODELOS / "modelos" / str(cosas.get(prota, {}).get("modelo")) / "modelo.json",) if p.exists()), None)
-        actua = json.loads(ficha.read_text(encoding="utf-8")).get("actua") if ficha else None
-        if actua and suyos:
-            valor = (suyos[0].get("anima") or {}).get(actua, (cosas[prota].get("props") or {}).get(actua, 0))
-            if not valor:
-                errores.append(f"el protagonista («{prota}») actúa solo con `{actua}`: ponle `\"anima\": {{\"{actua}\": 1}}` en su primer "
-                               "momento, que se mueva desde el primer cuadro")
-        # `anima` y `accion` siguen hasta que otro momento los cambia: lo que se pide es que cambie de estado seguido.
-        cambios = sum(1 for mo in suyos if mo.get("anima") or mo.get("accion"))
-        if cambios < max(3, len(suyos) / 3):
-            errores.append(f"el protagonista cambia {cambios} veces en sus {len(suyos)} momentos: que cambie (`anima`) o se mueva "
-                           "(`accion`) en tres o más y en uno de cada tres; lo que pide sigue hasta que otro lo cambie (el cuchillo "
-                           "que pica desde el primer cuadro)")
-        if len(usos) > 5:
-            errores.append(f"hay {len(usos)} cosas distintas ({', '.join(usos)}): cinco como mucho; lo demás va en tarjetas "
-                           "sobre el protagonista o como `anima` de él")
+    # En la larga, eso va por capítulo: cada uno arma su zona, con su protagonista y sus cinco cosas.
+    for n, suyo in enumerate(reglas.por_capitulos(momentos) if reglas.es_larga(m) else [momentos], 1):
+        errores += [f"capítulo {n}: {e}" if reglas.es_larga(m) else e for e in reparto(suyo, cosas)]
     # El gancho con una foto quieta: el revisor a ciegas del 6-nov le dio 5 a 7 de «lo vería» a los cinco que abrían así.
     primero = momentos[0]
     if (primero.get("tarjeta") or {}).get("tipo") == "imagen" or "modelo" not in cosas.get(primero.get("cosa", ""), {}):
@@ -518,6 +512,11 @@ def comprobar(m: dict, dichas: list[str], donde: str) -> list[str]:
             r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(archivo), "-vf", "scale=16:16,format=gray", "-f", "rawvideo", "-"], capture_output=True)
             if r.returncode == 0 and r.stdout and sum(r.stdout) / len(r.stdout) < 40:
                 errores.append(f"momento {k + 1}: «{t['src']}» es casi negra y no se ve en la tarjeta: busca otra (o una versión clara)")
+    # En la larga, una por capítulo.
+    piden = len(reglas.por_capitulos(momentos)) if reglas.es_larga(m) else 2
+    if piden > 2 and 2 <= fotos < piden and not m.get("sin_fotos"):
+        errores.append(f"lleva {fotos} fotos reales y {piden} capítulos: una por capítulo (imagenes.py) o, si de verdad no hay, "
+                       "`\"sin_fotos\": \"<por qué>\"`")
     if fotos < 2 and not m.get("sin_fotos"):
         errores.append(f"lleva {fotos} foto{'s' if fotos != 1 else ''} real{'es' if fotos != 1 else ''}: pon de dos a tres (imagenes.py, después del gancho) "
                        "o, si de verdad no hay, `\"sin_fotos\": \"<por qué>\"`")
@@ -677,6 +676,11 @@ def declarar(m: dict) -> None:
     voz = RAIZ / "public" / "voz.wav"
     if voz.exists():
         sonido["voz"] = {"src": a_public(voz, "voz", RAIZ), "desde": 0, "hasta": total, "volumen": 1.0}
+    # Los de un video con `aspecto` ya vienen resueltos (director/sonidos.ts): su archivo, su cuadro y su volumen.
+    efectos = [(int(e["f"]), RAIZ / "public" / "sfx" / f"{e['s']}.wav", float(e["volumen"])) for e in doc.get("efectos") or []]
+    if faltan := sorted({a.name for _, a, _ in efectos if not a.exists()}):
+        sys.exit(f"✗ Faltan sonidos en public/sfx: {', '.join(faltan)}")
+    larga = reglas.es_larga(m)
     # Cada efecto a su carril, con el volumen y el desfase con que lo dibuja Escena.tsx (`barrido` entra 4 cuadros antes).
     volumen = {"pop": 0.32, "clic": 0.22, "barrido": 0.16}
     rel: dict[str, tuple[str, float]] = {}
@@ -686,7 +690,13 @@ def declarar(m: dict) -> None:
             src = a_public(f, f"sfx-{nombre}", RAIZ)
             rel[nombre] = (src, duracion_wav(RAIZ / "public" / src))
     sfx = []
-    for s in doc.get("sonidos") or []:
+    if efectos and not larga:
+        # Los mismos que suena la plantilla (Sonidos, en Escena.tsx).
+        hechos_ya = {a: (src := a_public(a, a.stem, RAIZ), duracion_wav(RAIZ / "public" / src)) for a in {a for _, a, _ in efectos}}
+        for f, a, volumen_ in efectos:
+            src, dura = hechos_ya[a]
+            sfx.append({"src": src, "desde": f, "hasta": min(total, f + max(1, round(dura * fps))), "volumen": volumen_})
+    for s in [] if efectos else doc.get("sonidos") or []:
         if s.get("s") not in rel:
             continue
         src, dura = rel[s["s"]]
@@ -710,6 +720,17 @@ def declarar(m: dict) -> None:
             sonido["musica"] = {"src": a_public(fuente, "musica", RAIZ), "desde": 0, "hasta": total, "volumen": 0.08}
         if temporal:
             shutil.rmtree(temporal, ignore_errors=True)
+    if larga:
+        # La larga se dibuja muda y por partes: su sonido es una sola mezcla, masterizada, y estas son sus pistas.
+        from narracion import sonar
+        musica = RAIZ / "public" / "musica.wav"
+        musica.unlink(missing_ok=True)
+        if "musica" in sonido:
+            tocada = RAIZ / "public" / sonido["musica"]["src"]
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-stream_loop", "-1", "-i", str(tocada), "-t", f"{total / fps:.3f}", "-ar", "48000", str(musica)], check=True)
+        (RAIZ / "revision").mkdir(exist_ok=True)
+        paso("la mezcla (la voz, los efectos y la música)…")
+        sonido = sonar(RAIZ, voz, [(f / fps, a, v) for f, a, v in efectos], total / fps)
     edicion = {"titulo": (m.get("titular") or "").strip() or RAIZ.name, "fps": fps,
                "ancho": int(doc.get("ancho") or 0), "alto": int(doc.get("alto") or 0), "duracion": total,
                "escenas": escenas, "subtitulos": doc.get("subtitulos") or [], "clips": doc.get("clips") or [],
@@ -726,8 +747,10 @@ def hoja(video: Path) -> Path:
     salida = RAIZ / "revision" / "hoja.png"
     salida.parent.mkdir(exist_ok=True)
     dura = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(video)], capture_output=True, text=True).stdout)
-    filas = max(1, -(-int(dura / 1.5) // 6))
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", "0.75", "-i", str(video), "-vf", f"fps=1/1.5,scale=300:-1,tile=6x{filas}:padding=4", "-frames:v", "1", str(salida)], check=True)
+    # La larga, un cuadro cada 5 s y el doble de columnas: a 1.5 s serían 400.
+    cada, columnas = (5, 12) if dura > 240 else (1.5, 6)
+    filas = max(1, -(-int(dura / cada) // columnas))
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", "0.75", "-i", str(video), "-vf", f"fps=1/{cada},scale={300 if columnas == 6 else 200}:-1,tile={columnas}x{filas}:padding=4", "-frames:v", "1", str(salida)], check=True)
     return salida
 
 
@@ -767,6 +790,12 @@ def main() -> None:
     if errores := (comprobar(m, palabras_de(texto_del_guion()), "el guion") + sin_titular(m)
                    + portada_titulo_mal(m) + (en_espanol(m, texto_del_guion()) if ingles else [])):
         sys.exit("✗ momentos.json:\n  " + "\n  ".join(errores))
+    # Lo que pide un video nuevo (reglas.py): el aspecto, los hechos con su fuente y, en la larga, sus capítulos.
+    texto = texto_del_guion()
+    errores, avisos = reglas.todo(RAIZ, m, texto)
+    if errores:
+        sys.exit("✗ Antes de la voz:\n  " + "\n  ".join(errores))
+    escritas = reglas.es_nuevo(RAIZ)
     # El titular sale del guion, no de dónde haga la pausa la voz (sin_titular).
     m["titular"] = (m.get("titular") or "").strip() or gancho()
     mc = marca()
@@ -783,28 +812,55 @@ def main() -> None:
         m["cierre"] = " ".join(frase.split()[:3])
     # Lo largo, antes de pagar la voz: el ajo del 6-nov salió de 37,7 s para 30 y se rehízo (otra voz, otro render, +3 min).
     if dura:
-        n = len(palabras_de(texto_del_guion()))
+        n = reglas.palabras_dichas(texto, m) if escritas else len(palabras_de(texto))
         quiere = round(dura * POR_SEGUNDO)
         if abs(n - quiere) > quiere * 0.12:
             sys.exit(f"✗ El guion tiene {n} palabras (~{n / POR_SEGUNDO:.0f} s) y pidieron {dura:g} s (~{quiere} palabras con el cierre): "
                      + (f"quítale {n - quiere}." if n > quiere else f"súmale {quiere - n}."))
+    # En horizontal, la portada es la miniatura de YouTube (1280×720) y no entra en el video; en vertical, su primer cuadro.
+    formato = RAIZ / "src" / "datos" / "formato.json"
+    horizontal = formato.exists() and json.loads(formato.read_text(encoding="utf-8")).get("formato") == "horizontal"
+    if m.get("monetizar"):
+        # Antes de pagar la voz, las palabras; con la voz, lo que mide (la plantilla deja un respiro después de ella).
+        hay_voz = (RAIZ / "fuentes" / "voz" / "guion.sha1").exists() and not args
+        monetizar.comprobar(RAIZ, m, not horizontal, voz=RAIZ / "public" / "voz.wav" if hay_voz else None, palabras=reglas.palabras_dichas(texto, m), respiro=RESPIRO if m.get("aspecto") else 0.6)
     if revisa:
         print("✓ momentos.json bien: ya puedes lanzar hacer.py de fondo")
+    for a in avisos:
+        print(f"⚠ {a}", flush=True)
+    if revisa:
         return
-    # En horizontal, la portada es la miniatura de YouTube (1280×720) y no entra en el video; en vertical, su primer cuadro.
-    horizontal = json.loads((RAIZ / "src" / "datos" / "formato.json").read_text(encoding="utf-8")).get("formato") == "horizontal"
     con_ia = lanzar_portada(m, horizontal)
     paso("momentos.json bien; trayendo modelos e íconos")
     traer(m)
+    if escritas:
+        # «12 días» se busca en la voz como «doce días»; el titular dura lo que se tarda en decirlo.
+        reglas.a_lo_dicho(m, texto)
+        if any(ch.isdigit() for ch in m["titular"]):
+            m["titular_dichas"] = len(palabras_de(hablar(m["titular"], ingles)))
+    guion_dicho = palabras_de(hablar(texto, ingles)) if escritas else palabras_de(texto)
     subtitulos(m)
     voz(args)
     dichas = [normal(p["w"]) for p in json.loads((RAIZ / "src" / "datos" / "voz.json").read_text(encoding="utf-8"))["palabras"]]
     dichas = [d for d in dichas if d]
-    a_la_voz(m, palabras_de(texto_del_guion()), dichas)
+    a_la_voz(m, guion_dicho, dichas)
     if errores := comprobar(m, dichas, "la voz"):
         texto = " ".join(dichas)
         sys.exit("✗ La voz lo dijo distinto (cambia la palabra en momentos.json y vuelve a correr hacer.py, sin --studio):\n  "
                  + "\n  ".join(errores) + f"\n  La voz dijo: {texto}")
+    if m.get("monetizar") and args:
+        monetizar.comprobar(RAIZ, m, not horizontal, voz=RAIZ / "public" / "voz.wav", palabras=len(dichas), respiro=RESPIRO if m.get("aspecto") else 0.6)
+    larga = reglas.es_larga(m)
+    medidas = json.loads((RAIZ / "src" / "datos" / "voz.json").read_text(encoding="utf-8"))
+    if larga:
+        entran = reglas.entradas(m, medidas["palabras"])
+        dura_ = capitulos.rango(m, "larga")
+        if errores := capitulos.voz_mal(medidas["duracion"], dura_, "la larga") + capitulos.capitulos_mal([s for s, _ in entran], medidas["duracion"], "de voz"):
+            sys.exit("✗ La voz de la larga:\n  " + "\n  ".join(errores))
+    if larga or (RAIZ / "capitulos.txt").exists():
+        # De la corta no quedan capítulos de cuando fue larga.
+        for a in capitulos.escribir(RAIZ, entran if larga else [], titulo() or RAIZ.name, medidas["duracion"]):
+            print(f"⚠ {a}", flush=True)
     guardar_json(RAIZ / "src" / "datos" / "momentos.json", m)
     huella(m)
     declarar(m)
@@ -833,7 +889,7 @@ def main() -> None:
     portada = RAIZ / "portada.png"
     palabras = json.loads((RAIZ / "src" / "datos" / "voz.json").read_text(encoding="utf-8"))["palabras"]
     propio = [w for w in (m.get("titular") or "").split() if normal(w)]
-    n = len(propio) or next((k + 1 for k, p in enumerate(palabras) if re.search(r"[.!?]$", p["w"])), 0)
+    n = m.get("titular_dichas") or len(propio) or next((k + 1 for k, p in enumerate(palabras) if re.search(r"[.!?]$", p["w"])), 0)
     hay_titular = 0 < n <= max(10, len(propio))
     if hecha := esperar_portada(con_ia):
         # La generada con IA ya viene a su tamaño (1080×1920 o 1280×720).
@@ -862,7 +918,9 @@ def main() -> None:
     for archivo_huella in RAIZ.rglob("*.huella"):
         if "node_modules" not in archivo_huella.parts:
             archivo_huella.unlink(missing_ok=True)
-    paso(f"✓ listo: {video}\n  Mira {hoja(video)} (un cuadro cada 1.5 s) y {portada}.")
+    monetizar.comprobar(RAIZ, m, not horizontal, video=video)
+    paso(f"✓ listo: {video}\n  Mira {hoja(video)} (un cuadro cada {5 if larga else 1.5} s) y {portada}."
+         + (f"\n  Los capítulos, para la descripción de YouTube: {RAIZ / 'capitulos.txt'}." if larga else ""))
 
 
 if __name__ == "__main__":

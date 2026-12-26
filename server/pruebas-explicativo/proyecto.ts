@@ -1,0 +1,144 @@
+/**
+ * Un proyecto del explicativo con una de las historias de esta carpeta, hecho para leerlo y no para dibujarlo: la
+ * plantilla de verdad, sin instalar sus paquetes. `three` es el de aquí al lado; los íconos de Phosphor, archivos vacíos.
+ */
+import { spawnSync } from 'node:child_process'
+import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { guardar } from '../disco.ts'
+import { pythonDelSistema } from '../medios.ts'
+
+export const REPO = join(import.meta.dirname, '..', '..')
+export const SKILL = join(REPO, 'skills', 'video-explicativo')
+const AQUI = import.meta.dirname
+
+export type Datos = Record<string, unknown>
+export type Capa = { id: string; f0: number; f1: number; pieza: string; editable?: boolean; html: string }
+export type Linea = {
+  duracion: number
+  escenas: { nombre: string; f0: number; f1: number }[]
+  sonidos: { f: number; s: string }[]
+  efectos?: { f: number; s: string; volumen: number }[]
+  clips: Capa[]
+  estiloSubtitulos: { cajaColor: string }
+}
+
+export const python = (cwd: string, ...args: string[]) => {
+  const r = spawnSync(pythonDelSistema(), ['-B', '-X', 'utf8', ...args], {
+    cwd,
+    encoding: 'utf8',
+    env: { ...process.env, HERMIT_SKILLS: join(REPO, 'skills') }
+  })
+  // En Windows, Python imprime \r\n.
+  return { ok: r.status === 0, dice: (r.stdout + r.stderr).replaceAll('\r\n', '\n') }
+}
+
+export const lee = (ruta: string): Datos => JSON.parse(readFileSync(ruta, 'utf8'))
+export const escribe = (ruta: string, datos: unknown) => guardar(ruta, JSON.stringify(datos))
+
+type Como = { formato?: 'vertical' | 'horizontal'; nuevo?: boolean; cambia?: (m: Datos) => void }
+
+/** `carpeta/nombre` con los datos de `historia`, como lo dejaría `nuevo.py` (y sin su marca de los hechos, uno de antes). */
+export function proyecto(carpeta: string, nombre: string, historia: string, como: Como = {}): string {
+  const { formato = 'vertical', nuevo = historia !== 'antes', cambia } = como
+  const dir = join(carpeta, nombre)
+  cpSync(join(SKILL, 'plantilla', 'src'), join(dir, 'src'), { recursive: true })
+  for (const d of ['node_modules', 'public/logos', 'out']) mkdirSync(join(dir, d), { recursive: true })
+  writeFileSync(join(dir, 'remotion.config.ts'), '')
+  writeFileSync(join(dir, '.listo'), '')
+  escribe(join(dir, 'package.json'), { name: 'prueba', ...(nuevo ? { hermit: { hechos: true } } : {}) })
+  escribe(join(dir, 'src', 'datos', 'formato.json'), { formato })
+  for (const p of ['esbuild', 'react'])
+    symlinkSync(join(REPO, 'node_modules', p), join(dir, 'node_modules', p), 'junction')
+  mkdirSync(join(dir, 'node_modules', 'three'))
+  cpSync(join(AQUI, 'three.cjs'), join(dir, 'node_modules', 'three', 'index.js'))
+  const r = python(dir, join(AQUI, 'poner.py'), historia, dir, '--solo-texto')
+  if (!r.ok) throw new Error(r.dice)
+  if (cambia) {
+    const m = lee(join(dir, 'momentos.json'))
+    cambia(m)
+    escribe(join(dir, 'momentos.json'), m)
+  }
+  return dir
+}
+
+// Lo de `hacer.py` entre la revisión y la línea de tiempo, sin las fotos (no se dibujan) ni la voz.
+const PREPARA = `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import hacer
+m = json.load(open("momentos.json", encoding="utf-8"))
+for mo in m["momentos"]:
+    if (mo.get("tarjeta") or {}).get("tipo") == "imagen":
+        mo["tarjeta"].update(w=760, h=633)
+m["titular"] = (m.get("titular") or "").strip() or hacer.gancho()
+if (hacer.marca().get("cierre") or {}).get("frase"):
+    m["cierre"] = " ".join(hacer.marca()["cierre"]["frase"].split()[:3])
+iconos = {c["icono"]: "" for c in m["cosas"].values() if c.get("icono")}
+sin = {**m, "cosas": {k: {a: b for a, b in c.items() if a != "icono"} for k, c in m["cosas"].items()}}
+hacer.traer(sin)
+if "hermit" in json.load(open("package.json")):
+    import reglas
+    texto = hacer.texto_del_guion()
+    reglas.a_lo_dicho(m, texto)
+hacer.guardar_json(hacer.RAIZ / "src" / "datos" / "momentos.json", m)
+`
+
+/** La línea de tiempo del proyecto, leída del director con `escribir.mjs`. */
+export function linea(dir: string): Linea {
+  const p = python(dir, '-c', PREPARA, join(SKILL, 'scripts'))
+  if (!p.ok) throw new Error(p.dice)
+  const r = spawnSync(process.execPath, [join(SKILL, 'scripts', 'escribir.mjs')], { cwd: dir, encoding: 'utf8' })
+  if (r.status) throw new Error(r.stderr)
+  return JSON.parse(r.stdout)
+}
+
+/** Lo que dicen las reglas de un video nuevo (`reglas.todo`): `[errores, avisos]`. */
+export function reglas(dir: string): [string[], string[]] {
+  const pedido =
+    'import json, sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import hacer, reglas; ' +
+    'print(json.dumps(reglas.todo(Path.cwd(), json.load(open("momentos.json", encoding="utf-8")), hacer.texto_del_guion())))'
+  const r = python(dir, '-c', pedido, join(SKILL, 'scripts'))
+  if (!r.ok) throw new Error(r.dice)
+  return JSON.parse(r.dice)
+}
+
+// Los cuadros en que la cámara está metida en algo que se ve, siguiéndola por todo el video.
+const DENTRO = `
+  dentro: (() => {
+    const fuera = [];
+    for (let f = 0; f < DURACION; f += 5) {
+      const { pos } = vistaEn(PLANOS, f);
+      for (const [id, vs] of Object.entries(VISITAS))
+        for (const v of vs) {
+          if (!v.escena || f < v.desde + 8 || f > (v.sale ?? v.hasta)) continue;
+          if ((v.tapa ?? []).some(([a, b]) => f >= a - 6 && f <= b + 6)) continue;
+          const o = centroDe(id, v.p);
+          if (Math.hypot(pos.x - o[0], pos.y - o[1], pos.z - o[2]) < radioDe(GUION.cosas[id])) fuera.push(f + ": " + id);
+        }
+    }
+    // Una cosa se quita y vuelve en diez cuadros (Escena.tsx): con menos, no se podía dibujar.
+    for (const [id, vs] of Object.entries(VISITAS))
+      for (const v of vs) for (const [a, b] of v.tapa ?? []) if (b - a < 8) fuera.push(a + "-" + b + ": " + id + " se quita y vuelve de golpe");
+    return fuera;
+  })(),
+  clips: textos,`
+
+/** Dónde se mete la cámara en una cosa que se ve («14250: torre»), con el director del proyecto. */
+export function dentroDeAlgo(dir: string): string[] {
+  const guion = readFileSync(join(SKILL, 'scripts', 'escribir.mjs'), 'utf8')
+  const con = guion
+    .replace('  clips: textos,', () => DENTRO)
+    .replace(
+      'export const edicion',
+      'import { centroDe, GUION, PLANOS, radioDe, VISITAS } from "./src/director/guion";\n' +
+        'import { vistaEn } from "./src/mundo/camara";\nexport const edicion'
+    )
+  if (!con.includes('dentro:') || !con.includes('vistaEn'))
+    throw new Error('escribir.mjs cambió: no se pudo mirar la cámara')
+  const mio = join(dir, 'mira.mjs')
+  writeFileSync(mio, con)
+  const r = spawnSync(process.execPath, [mio], { cwd: dir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  if (r.status) throw new Error(r.stderr)
+  return JSON.parse(r.stdout).dentro
+}

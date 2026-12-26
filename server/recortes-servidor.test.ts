@@ -642,7 +642,7 @@ test('el panel Medios: catálogo, copia única, limpieza al abrir e importar cru
   const antes = readdirSync(audio).sort()
   try {
     const { sonidos } = await json('/api/recortes/sonidos')
-    assert.equal(sonidos.length, 54)
+    assert.equal(sonidos.length, 79)
     assert.ok(
       sonidos.every((s: object) => !('ruta' in s)),
       'el catálogo no expone rutas del disco'

@@ -8,8 +8,9 @@ import React from "react";
 import { Easing, Img, interpolate, staticFile, useCurrentFrame } from "remotion";
 import datos from "../datos/momentos.json";
 import { cuadro, FRASES, PALABRAS } from "../tiempo";
-import { AZUL, FAMILIA_FUENTE, LETRA, SUBTAM, ZONA } from "../tema";
-import { useEdicion } from "../edicion";
+import { AZUL, FAMILIA_FUENTE, LETRA, PALETA, SUBTAM, ZONA } from "../tema";
+import { ASPECTO, encima, LETRAS_DE } from "../aspecto";
+import { useEdicion } from "../edicion-viva";
 import { esIcono, Glifo } from "./iconos";
 
 // La misma letra en los dos formatos: un horizontal se ve más chico, y encogida no se lee a 480×270.
@@ -35,13 +36,15 @@ const IconoPalabra: React.FC<{ valor: string; color: string; tam: number }> = ({
 
 // Lo que carga sentido, en negra; el relleno, más fino y algo transparente, del mismo color: en gris (#8a8a8a sobre
 // casi negro) no se leía en el celular.
-const PESO = { clave: 800, relleno: 600 };
+const PESO = { clave: ASPECTO ? LETRAS_DE.pesos[1] : 800, relleno: ASPECTO ? LETRAS_DE.pesos[0] : 600 };
 const RELLENO = 0.74;
 
 const medir = (texto: string, clave: boolean, tam: number, fuente: string) =>
   measureText({ text: texto, fontFamily: fuente, fontSize: tam, fontWeight: String(clave ? PESO.clave : PESO.relleno), letterSpacing: "-0.01em" })
     .width;
 
+/** Cómo se marca la palabra de cada frase: la caja de selección de siempre, o la marca de la letra del video. */
+const MARCA_CAJA = ASPECTO ? LETRAS_DE.marca : "color";
 const CON_CONTADOR = Boolean((datos as { contador?: unknown }).contador);
 
 /** La palabra de subtítulo ya resuelta: texto, marcas del karaoke y su segundo en la voz. */
@@ -53,11 +56,11 @@ export const Subtitulos: React.FC<{ texto: string; tenue: string }> = ({ texto, 
   // tiempos por palabra (`frases`); sin ellas, las que midió la voz (`voz.json`).
   const ed = useEdicion().subtitulos;
   const tam = ed?.tamano && ed.tamano > 0 ? ed.tamano : TAM;
-  const fuente = ed?.fuente ? (FAMILIA_FUENTE[ed.fuente] ?? LETRA) : LETRA;
+  const fuente = ed?.fuente ? (FAMILIA_FUENTE[ed.fuente] ?? LETRA) : LETRAS_DE.texto;
   const colorEd = ed?.color ?? texto;
   const dx = ed?.desplazaX ?? 0;
   const dy = ed?.desplazaY ?? 0;
-  const cajaColor = ed?.cajaColor ?? AZUL;
+  const cajaColor = ed?.cajaColor ?? (ASPECTO && MARCA_CAJA !== "color" ? PALETA.luz : AZUL);
   const espacio = tam * 0.27;
   const icono = tam * 1.12;
   const paso = tam * 1.16;
@@ -114,7 +117,8 @@ export const Subtitulos: React.FC<{ texto: string; tenue: string }> = ({ texto, 
           const izquierda = x + (k ? espacio * a : 0);
           x += a * (fi.ancho + (k ? espacio : 0));
           if (a <= 0) return null;
-          const color = colorEd;
+          // En una placa del color de la luz, la palabra lleva el color que se lee encima.
+          const color = fi.caja && MARCA_CAJA === "placa" && /^#[0-9a-f]{6}$/i.test(cajaColor) ? encima(cajaColor) : colorEd;
           return (
             <div key={`${r}-${k}`} style={{ position: "absolute", left: izquierda, top: y, height: tam * 1.15, whiteSpace: "nowrap" }}>
               {fi.caja ? <Caja ancho={fi.ancho} alto={tam * 1.12} avance={a} color={cajaColor} /> : null}
@@ -145,6 +149,17 @@ export const Subtitulos: React.FC<{ texto: string; tenue: string }> = ({ texto, 
 
 const Caja: React.FC<{ ancho: number; alto: number; avance: number; color: string }> = ({ ancho, alto, avance, color }) => {
   const pad = 10;
+  if (MARCA_CAJA !== "color") {
+    const base: React.CSSProperties = { position: "absolute", left: -pad, width: (ancho + pad * 2) * avance, background: color };
+    if (MARCA_CAJA === "placa") return <div style={{ ...base, top: -2, height: alto + 2 }} />;
+    if (MARCA_CAJA === "raya") return <div style={{ ...base, left: 0, width: ancho * avance, top: alto * 0.94, height: 7 }} />;
+    if (MARCA_CAJA === "tinta") return <div style={{ ...base, top: alto * 0.5, height: alto * 0.42, opacity: 0.55 }} />;
+    return (
+      <svg width={ancho + pad * 2} height={26} viewBox="0 0 100 26" preserveAspectRatio="none" style={{ position: "absolute", left: -pad, top: alto * 0.84, clipPath: `inset(-10px ${(1 - avance) * 100}% -10px 0)`, overflow: "visible" }}>
+        <path d="M2 14 C 22 4, 44 20, 62 11 S 92 9, 98 15" fill="none" stroke={color} strokeWidth={10} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+    );
+  }
   const tirador = (estilo: React.CSSProperties) => (
     <div
       style={{

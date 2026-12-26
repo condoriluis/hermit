@@ -1,0 +1,110 @@
+// Tren: una locomotora de juguete con su vagón, para los proyectos de prueba. Mide 2 de largo y se apoya en y = 0.
+// `anda` (0 a 1) le gira las ruedas y le saca humo; `luz` (0 a 1) prende el farol; `freno` (0 a 1) saca chispas.
+import React, { useMemo } from "react";
+import { useCurrentFrame } from "remotion";
+import * as THREE from "three";
+import { azar, conGris } from "./comun";
+
+const pinta = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => conGris(new THREE.MeshStandardMaterial({ color, roughness: 0.5, ...extra }));
+
+export const Tren: React.FC<{ anda?: number; luz?: number; freno?: number; gris?: number; apaga?: number; fondo?: string }> = ({ anda = 0, luz = 0, freno = 0, gris = 0, apaga = 0, fondo = "#0f0f0f" }) => {
+  const f = useCurrentFrame();
+  const m = useMemo(
+    () => ({ rojo: pinta("#b8352c"), verde: pinta("#2f5d50"), negro: pinta("#24262d", { roughness: 0.35, metalness: 0.4 }), oro: pinta("#d9a62e", { metalness: 0.85, roughness: 0.3 }), madera: pinta("#7a5534", { roughness: 0.9 }), vidrio: pinta("#ffe2a0") }),
+    [],
+  );
+  for (const x of Object.values(m)) {
+    x.gris.value = gris;
+    x.apaga.value = apaga;
+    x.fondo.value.set(fondo);
+  }
+  const rueda = (x: number, r: number, k: number) =>
+    [-1, 1].map((z) => (
+      <group key={`${k}${z}`} position={[x, 0.06 + r, z * 0.24]} rotation={[0, 0, -anda * f * 0.16]}>
+        <mesh material={m.negro.m} rotation={[Math.PI / 2, 0, 0]} castShadow>
+          <cylinderGeometry args={[r, r, 0.05, 28]} />
+        </mesh>
+        <mesh material={m.oro.m} position={[0, 0, z * 0.03]}>
+          <boxGeometry args={[r * 1.6, r * 0.22, 0.02]} />
+        </mesh>
+      </group>
+    ));
+  return (
+    <group>
+      {[-0.2, 0.2].map((z) => (
+        <mesh key={z} material={m.negro.m} position={[0, 0.045, z * 1.2]}>
+          <boxGeometry args={[2.1, 0.03, 0.03]} />
+        </mesh>
+      ))}
+      {Array.from({ length: 9 }, (_, k) => (
+        <mesh key={k} material={m.madera.m} position={[-0.98 + k * 0.245, 0.015, 0]} receiveShadow>
+          <boxGeometry args={[0.09, 0.03, 0.72]} />
+        </mesh>
+      ))}
+      <mesh material={m.negro.m} position={[0.45, 0.27, 0]} castShadow>
+        <boxGeometry args={[0.98, 0.1, 0.4]} />
+      </mesh>
+      <mesh material={m.rojo.m} position={[0.6, 0.5, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.2, 0.2, 0.66, 36]} />
+      </mesh>
+      {[0.42, 0.68].map((x) => (
+        <mesh key={x} material={m.oro.m} position={[x, 0.5, 0]} rotation={[0, Math.PI / 2, 0]}>
+          <torusGeometry args={[0.203, 0.013, 10, 40]} />
+        </mesh>
+      ))}
+      <mesh material={m.negro.m} position={[0.79, 0.8, 0]} castShadow>
+        <cylinderGeometry args={[0.095, 0.06, 0.26, 24]} />
+      </mesh>
+      <mesh material={m.oro.m} position={[0.52, 0.74, 0]}>
+        <sphereGeometry args={[0.07, 20, 14]} />
+      </mesh>
+      <mesh material={m.rojo.m} position={[0.13, 0.58, 0]} castShadow>
+        <boxGeometry args={[0.34, 0.52, 0.42]} />
+      </mesh>
+      <mesh material={m.negro.m} position={[0.13, 0.87, 0]} castShadow>
+        <boxGeometry args={[0.44, 0.05, 0.5]} />
+      </mesh>
+      <mesh material={m.vidrio.m} position={[0.13, 0.68, 0.212]}>
+        <boxGeometry args={[0.18, 0.16, 0.01]} />
+      </mesh>
+      <mesh position={[0.95, 0.56, 0]}>
+        <sphereGeometry args={[0.055, 18, 12]} />
+        <meshStandardMaterial color="#fff1c4" emissive="#ffd36a" emissiveIntensity={(0.1 + 2 * luz) * (1 - apaga)} />
+      </mesh>
+      <mesh material={m.verde.m} position={[-0.6, 0.5, 0]} castShadow>
+        <boxGeometry args={[0.78, 0.4, 0.42]} />
+      </mesh>
+      <mesh material={m.negro.m} position={[-0.6, 0.73, 0]} castShadow>
+        <boxGeometry args={[0.86, 0.06, 0.48]} />
+      </mesh>
+      {[-0.85, -0.6, -0.35].map((x) => (
+        <mesh key={x} material={m.vidrio.m} position={[x, 0.54, 0.212]}>
+          <boxGeometry args={[0.15, 0.16, 0.01]} />
+        </mesh>
+      ))}
+      {[rueda(0.78, 0.12, 0), rueda(0.48, 0.12, 1), rueda(0.13, 0.16, 2), rueda(-0.38, 0.11, 3), rueda(-0.82, 0.11, 4)]}
+      {anda > 0.05
+        ? Array.from({ length: 6 }, (_, k) => {
+            const t = ((f / 38 + k / 6) % 1 + 1) % 1;
+            return (
+              <mesh key={k} position={[0.79 - t * 0.5, 0.96 + t * 0.55, (azar(k, 1) - 0.5) * 0.14]} scale={(0.06 + t * 0.14) * anda}>
+                <sphereGeometry args={[1, 14, 10]} />
+                <meshStandardMaterial color="#f3efe8" transparent opacity={(1 - t) * 0.75 * (1 - apaga)} depthWrite={false} />
+              </mesh>
+            );
+          })
+        : null}
+      {freno > 0.05
+        ? Array.from({ length: 14 }, (_, k) => {
+            const t = ((f / 9 + azar(k, 2)) % 1 + 1) % 1;
+            return (
+              <mesh key={k} position={[0.13 - t * 0.5, 0.07 + Math.sin(t * Math.PI) * 0.16 * azar(k, 3), 0.28 + azar(k, 4) * 0.12]} scale={0.018 * freno}>
+                <sphereGeometry args={[1, 6, 5]} />
+                <meshBasicMaterial color="#ffb52e" />
+              </mesh>
+            );
+          })
+        : null}
+    </group>
+  );
+};

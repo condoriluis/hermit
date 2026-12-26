@@ -8,16 +8,22 @@ import { ANCHO, ALTO, ZONA } from "../tema";
 import { centrar, FOV, Plano, proyectar, V3 } from "./camara";
 
 /** Algo que la toma tiene que enseñar: un objeto 3D (`r`, su radio) o una tarjeta 2D clavada en el mundo (`caja`, su
- * tamaño en px como en EnMundo, qué punto de la caja va en `p` y cuánto se corre). */
-export type Cosa = { n: string; p: V3; r?: number; caja?: { w: number; h: number; origen?: [number, number]; desplaza?: [number, number] } };
+ * tamaño en px como en EnMundo, qué punto de la caja va en `p` y cuánto se corre; con `junto`, va al lado de algo de ese
+ * radio, en metros). */
+export type Cosa = { n: string; p: V3; r?: number; caja?: { w: number; h: number; origen?: [number, number]; desplaza?: [number, number]; junto?: number } };
+
+/** Lo que separa una tarjeta de la cosa que tiene al lado (px). */
+const AIRE = 44;
+/** Cuánto se corre a la derecha una tarjeta que va al lado de algo de `junto` metros de radio, a `prof` metros de la cámara. */
+export const alLado = (junto: number, prof: number, fov = FOV) => junto * k(prof, fov) + AIRE;
 
 /**
  * Una toma por idea: desde `en` la cámara va (en `dura` cuadros, 30 por omisión) a ver sus `cosas` desde el azimut `az`
  * (0 es de frente desde +z, positivo desde la derecha) y la elevación `el` (cuánto desde arriba). `arriba`, dónde
  * empieza la zona útil (575 si hay un índice fijo arriba); `lejos`, cuánto más lejos que la distancia justa (1.3 deja
- * aire). `deriva`, `arco` y `fov`, como en `Plano`.
+ * aire); `derecha`, hasta dónde llega la zona si no es hasta el personaje. `deriva`, `arco` y `fov`, como en `Plano`.
  */
-export type Toma = { n: string; en: number; dura?: number; az: number; el: number; arriba?: number; abajo?: number; cosas: Cosa[]; lejos?: number; deriva?: number; arco?: V3; fov?: number; empuja?: number; grua?: number };
+export type Toma = { n: string; en: number; dura?: number; az: number; el: number; arriba?: number; abajo?: number; derecha?: number; cosas: Cosa[]; lejos?: number; deriva?: number; arco?: V3; fov?: number; empuja?: number; grua?: number };
 
 /** Si hay un índice fijo arriba (1 · 2 · 3), lo de arriba empieza debajo de él: `arriba: INDICE`. */
 export const INDICE = ZONA.indice;
@@ -37,8 +43,8 @@ export const camaraFija = (pos: THREE.Vector3, mira: THREE.Vector3, fov = FOV) =
 export const cajaDe = (cam: THREE.PerspectiveCamera, c: Cosa) => {
   const p = proyectar(cam, c.p);
   if (c.caja) {
-    const { w, h, origen = [0.5, 0.5], desplaza = [0, 0] } = c.caja;
-    const x0 = p.x + desplaza[0] - origen[0] * w;
+    const { w, h, origen = [0.5, 0.5], desplaza = [0, 0], junto } = c.caja;
+    const x0 = p.x + desplaza[0] + (junto ? alLado(junto, p.prof, cam.fov) : 0) - origen[0] * w;
     const y0 = p.y + desplaza[1] - origen[1] * h;
     return [x0, y0, x0 + w, y0 + h];
   }
@@ -50,7 +56,7 @@ const todo = (cam: THREE.PerspectiveCamera, cosas: Cosa[]) =>
   cosas.map((c) => cajaDe(cam, c)).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
 
 /** La zona útil de una toma (en vertical, x de 90 a 990 e y de 500 a 1320). */
-export const zona = (t: Toma) => ({ x0: ZONA.escena.izquierda, x1: ZONA.escena.derecha, y0: t.arriba ?? ZONA.escena.arriba + 30, y1: (t.abajo ?? ZONA.escena.abajo) - 70 });
+export const zona = (t: Toma) => ({ x0: ZONA.escena.izquierda, x1: t.derecha ?? ZONA.escena.derecha, y0: t.arriba ?? ZONA.escena.arriba + 30, y1: (t.abajo ?? ZONA.escena.abajo) - 70 });
 
 const r2 = (v: THREE.Vector3) => v.toArray().map((x) => Math.round(x * 100) / 100) as V3;
 
