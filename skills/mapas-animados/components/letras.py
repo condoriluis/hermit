@@ -66,31 +66,33 @@ class Mesa:
         self.titulo = (80, 840, 78, 2) if v else (96, 1040, 66, 2)
         self.y_titulo = 226 if v else 54
         self.nota = (80, 840, 40, 2) if v else (96, 760, 36, 2)
-        self.piso_nota = 1240 if v else 846
+        self.piso_nota = 1200 if v else 846
+        # La fuente, bien lejos de los subtítulos: pegada a ellos se leería como un renglón más.
         self.fuente = (80, 840, 36, 2) if v else (96, 1728, 28, 1)
-        self.piso_fuente = 1348 if v else 1026
+        self.piso_fuente = 1304 if v else 1026
         self.subtitulo = (80, 840, 58, 1) if v else (310, 1300, 54, 1)
-        self.y_subtitulo = 1362 if v else 882
+        self.y_subtitulo = 1368 if v else 882
         self.texto = (80, 840, 104, 5) if v else (240, 1440, 118, 3)
         self.rotulo = 42 if v else 36
         self.nombre = 54 if v else 48
         # El contador del año y su línea de tiempo.
         self.reloj = {"x": 80, "y": 530, "tam": 100, "derecha": False, "pista": [80, 552, 840]} if v else \
             {"x": 1824, "y": 152, "tam": 116, "derecha": True, "pista": [1384, 176, 440]}
+        self.ancho_fecha = 840 if v else 620
         # Dónde se puede escribir un nombre del mapa, y dónde cae lo que la cámara encuadra.
-        self.libre = (80, 226, 840, 1010) if v else (96, 60, 1728, 780)
+        self.libre = (80, 226, 840, 970) if v else (96, 60, 1728, 780)
 
     def foco(self, reloj: bool, titulo: bool) -> tuple[int, int, int, int]:
         if self.v:
             arriba = 665 if reloj else 440 if titulo else 330
-            return 150, arriba, 700, 1130 - arriba
+            return 150, arriba, 700, 1095 - arriba
         arriba = 300 if reloj or titulo else 170
         return 260, arriba, 1400, 820 - arriba
 
     def tarjeta(self, foto: bool) -> dict:
         """La tarjeta de un lugar o de una foto: su caja, los huecos de sus textos y dónde queda su lugar en el mapa."""
         if self.v:
-            return {"x": 80, "w": 840, "piso": 1240, "aire": 36, "nombre": (768, 62, 1), "cuando": (768, 36, 1), "texto": (768, 40, 3),
+            return {"x": 80, "w": 840, "piso": 1188, "aire": 36, "nombre": (768, 62, 1), "cuando": (768, 36, 1), "texto": (768, 40, 3),
                     "foto": (840, 420) if foto else None, "pin": (500, 520 if foto else 700)}
         return {"x": 1080, "w": 744, "medio": 480, "aire": 36, "nombre": (672, 56, 1), "cuando": (672, 32, 1), "texto": (672, 36, 4),
                 "foto": (744, 400) if foto else None, "pin": (560, 500)}
@@ -98,5 +100,5 @@ class Mesa:
     def lamina(self) -> dict:
         """Una foto o un documento, a lo grande: su marco y su pie."""
         if self.v:
-            return {"x": 80, "w": 840, "piso": 1240, "aire": 24, "foto": (792, 540), "pie": (792, 38, 2), "pin": (500, 480)}
+            return {"x": 80, "w": 840, "piso": 1188, "aire": 24, "foto": (792, 540), "pie": (792, 38, 2), "pin": (500, 480)}
         return {"x": 900, "w": 924, "medio": 470, "aire": 24, "foto": (876, 560), "pie": (876, 32, 2), "pin": (460, 500)}

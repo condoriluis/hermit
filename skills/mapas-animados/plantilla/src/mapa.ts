@@ -27,7 +27,7 @@ export type Frente = { f0: number; f1: number; lineas: number[][]; marcas: { f: 
 export type Comparacion = { f0: number; f1: number; sobre: number; a: number; b: number; pasos: number[][][] };
 export type Pin = { f0: number; f1: number; x: number; y: number; clase: string; fuerte: boolean };
 export type Guia = { f0: number; f1: number; x: number; y: number; a: [number, number] };
-export type Reloj = { f0: number; f1: number; tipo: "ano" | "fecha"; marcas: { f: number; v: number; texto?: string }[]; limites: [number, number]; cortes: number[] };
+export type Reloj = { f0: number; f1: number; tipo: "ano" | "fecha"; /** La letra de las fechas, que son más largas que un año. */ tam?: number; marcas: { f: number; v: number; texto?: string }[]; limites: [number, number]; cortes: number[] };
 type Tramo = { f0: number; f1: number };
 export type Mapa = {
   camara: Camaras;
@@ -115,7 +115,7 @@ export function anoEn(r: Reloj, f: number): number {
 /** El año entero que marca: el último al que se llegó. No hubo año cero. */
 export const anoEntero = (v: number) => Math.floor(v + 1e-6) || 1;
 
-/** Lo que dice el reloj: un año o la última fecha a la que se llegó. `era`: 0 si el año es de antes de Cristo, 1 si es de los
+/** Lo que dice el reloj: un año; o la fecha en la que se está, y de camino a otra, de cuándo a cuándo. `era`: 0 si el año es de antes de Cristo, 1 si es de los
  *  primeros mil, que solos no se entienden, y -1 si no hace falta decirlo. */
 export function relojEn(r: Reloj, f: number): { texto: string; era: number } {
   if (r.tipo === "fecha") return { texto: r.marcas.filter((m) => m.f <= f).at(-1)?.texto ?? r.marcas[0].texto ?? "", era: -1 };

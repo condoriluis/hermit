@@ -25,6 +25,9 @@ def dentro(a: Caja, b: Caja) -> bool:
 def _sitios(r: dict, hasta: float = LEJOS[-1]):
     """Los corrimientos de la esquina del rótulo desde su lugar, del más cercano al más lejano (`hasta`, en píxeles)."""
     w, h, punto = r["w"], r["h"], r.get("radio", 0)
+    if r.get("pasa"):
+        # Uno que se ve de paso va cerca o no va: con la cámara en marcha, nadie sigue una línea larga.
+        hasta = min(hasta, 92)
     if r.get("centrado"):
         yield -w / 2, -h / 2
         for d in (30, 60, 100, 150, 210):
@@ -108,4 +111,7 @@ def coloca(rotulos: list[dict], donde, libre: Caja, fijos: list[tuple[int, int, 
     for r in rotulos:
         if id(r) in sitio:
             r["dx"], r["dy"] = sitio[id(r)]
+        else:
+            # Sin sitio no se dibuja: el de una vuelta que no valió taparía a otro.
+            r.pop("dx", None), r.pop("dy", None)
     return fallan

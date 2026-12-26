@@ -17,6 +17,8 @@ import plano  # noqa: E402
 
 # Los enteros de geometria.json, por grado.
 Q = 100
+# Al sur de esta latitud solo está la Antártida.
+POLO = -60.0
 
 
 def al_plano(anillo: list, cerca: float) -> list:
@@ -137,9 +139,10 @@ def visto(cams: list, ancho: int, alto: int) -> list[tuple[float, float, float, 
     return fuera
 
 
-def fondo(cams: list, ancho: int, alto: int, hoy: bool) -> dict:
+def fondo(cams: list, ancho: int, alto: int, hoy: bool, sur: float = 0.0) -> dict:
     """La tierra, las costas, las fronteras de hoy y las disputas que se ven, con el detalle que pide lo más cerca que se
-    acerca la cámara."""
+    acerca la cámara. La Antártida, solo si lo que se cuenta baja hasta ella (`sur`, su latitud): Mercator la estira hasta
+    llenar medio cuadro, y ahí no dice nada."""
     cajas = visto(cams, ancho, alto)
     fino = 0.45 / max(c[2] for c in cams)
 
@@ -147,6 +150,8 @@ def fondo(cams: list, ancho: int, alto: int, hoy: bool) -> dict:
         return any(a[0] < r[2] + v and r[0] + v < a[2] and a[1] < r[3] and r[1] < a[3] for a in cajas for v in (-720, -360, 0, 360, 720))
 
     def traza(ps: list) -> list | None:
+        if sur > POLO and max(y for _, y in ps) < POLO:
+            return None
         q = al_plano(ps, 0.0)
         return llana(proyeccion.adelgaza(q, fino)) if se_ve(plano.recuadro(q)) else None
 
