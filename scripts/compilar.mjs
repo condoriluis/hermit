@@ -57,8 +57,8 @@ const SIN_INSTALADOR = process.argv.includes('--sin-instalador')
 /** Lo que trae esta versión, en un renglón (`novedad.txt`): va en latest.yml y la app lo enseña sobre «Actualizar». */
 const NOVEDAD = readFileSync(join(REPO, 'novedad.txt'), 'utf8').split(/\r?\n/)[0].trim()
 
-/** Además de las de cada card: la base común de los estilos y la biblioteca de modelos 3D. */
-const SKILLS_BASE = ['video-base', 'modelos-3d']
+/** Además de las de cada card: la base de los videos, las guías de lo que no es video y la biblioteca de modelos 3D. */
+const SKILLS_BASE = ['video-base', 'guias', 'modelos-3d']
 /** Las de Ideas: viajan para que la copia del creador las use (`server/permisos.ts`); a los demás no les sirven de nada. */
 const SKILLS_CREADOR = ['ideas-youtube', 'ideas-vertical']
 /**

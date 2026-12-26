@@ -19,22 +19,11 @@ Facebook tiene que estar conectado: **Opciones → Redes → Facebook**. Si no l
 avisa y explica cómo conectarla (entrar con Facebook en esa misma pantalla trae las páginas). Las páginas conectadas se
 ven en `GET /api/redes` (la red `facebook`, sus `cuentas` son las páginas: `id` y `nombre`).
 
-## La línea `Imágenes:` y el `Formato:`
+## Las líneas del mensaje
 
-El usuario elige en Hermit con qué se generan las imágenes (el menú «Imágenes» del compositor). Lo elegido llega en el
-primer mensaje y manda sobre lo que diga esta skill:
-
-- `Imágenes: genéralas en Google Flow con <modelo> …`: con el MCP `flow` y su `generar_imagen`. El cómo, en
-  [video-base/FLOW.md](../video-base/FLOW.md).
-- `Imágenes: con ChatGPT …`: con Codex y su `image_gen`, como en [video-base/PORTADA.md](../video-base/PORTADA.md).
-- `Imágenes: genéralas con Gemini …`: con el MCP `flow` pasando `motor: "gemini"` en `generar_imagen`.
-- Sin la línea: con lo que esté conectado (Google Flow si hay cuenta de Google; si no, ChatGPT).
-
-Las imágenes no gastan créditos. No pidas permiso de gasto por ellas.
-
-- `Carpeta:`: la ruta completa de la carpeta del hilo, la raíz donde van los archivos. Guárdalos ahí.
-- `Formato:` elige la proporción de la imagen. `Formato: horizontal` es **16:9**; las demás son `1:1` (por defecto, la
-  que mejor se ve en el feed), `4:3`, `3:4` y `9:16`. Si no viene, usa `1:1`. Nunca recortes una de otro formato.
+Qué significan `Imágenes:`, `Formato:`, `Idioma:` y `Carpeta:` en un post, y cómo atender un cambio después, está en
+[guias/publicacion.md](../guias/publicacion.md). Cómo se genera la imagen, en [guias/imagen.md](../guias/imagen.md): léela
+antes del paso 3.
 
 ## Cómo trabajas
 
@@ -86,12 +75,8 @@ Las imágenes no gastan créditos. No pidas permiso de gasto por ellas.
      - **Cero cebo de engagement**: nada de «comparte», «etiqueta a», «dale like si…», «comenta +1» ni variantes —
        Meta lo clasifica como bait y baja el alcance o marca la página. Una pregunta abierta que invite a comentar
        por voluntad propia sí vale; ordenar que lo hagan, no.
-3. **Imagen** (`portada.png`, fase Guion), solo si `tipo` es `"foto"`. Genérala con el motor de la línea `Imágenes:` y
-   el `Formato:` que toque, y deja el `.png` en la raíz (si el motor da `.jpg`, pásalo a `.png` con
-   `ffmpeg -nostdin -v error -y -i origen.jpg portada.png`). Un post de Facebook con imagen rinde más que solo texto:
-   si el tema lo permite, prefiere `"foto"`.
-   - **Texto en imagen:** máximo una frase corta y clara; nunca 3–4 frases juntas.
-   - **Míralas siempre.** Si salió mal (letras rotas, encuadre cortado), pídela otra vez corrigiendo el prompt.
+3. **Imagen** (`portada.png`, fase Guion), solo si `tipo` es `"foto"`. Genérala como dice la guía y deja el `.png` en la
+   raíz. Un post de Facebook con imagen rinde más que solo texto: si el tema lo permite, prefiere `"foto"`.
    - **Guarda el prompt** que usaste para generar la imagen en `imagen-prompt.md`: solo el prompt, una línea, sin explicaciones.
 4. **Dejarla lista** (fase Entrega). Corre:
 
@@ -104,9 +89,7 @@ Las imágenes no gastan créditos. No pidas permiso de gasto por ellas.
    **No dejes dos veces el mismo post**: el script actualiza el borrador de este mismo hilo, así que iterar no crea
    copias — pero si ya hay `lista.json` y el usuario no pidió cambios, no lo repitas.
 5. **Cierre.** Resume en una línea: el título del post y que quedó como borrador en «Mis publicaciones», listo para
-   programar eligiendo páginas. Si el usuario pide cambios (otro texto, otra imagen, otro enlace), corrige
-   `publicacion.md`, `publicacion.json` y, si toca, `portada.png`, y vuelve a correr `lista.mjs`: el borrador se
-   actualiza solo.
+   programar eligiendo páginas.
 
 ## Cambios después de dejarla lista
 
