@@ -25,7 +25,7 @@ Hermit la enseña en el inicio en cuanto ese archivo cambia, y enlaza la skill d
 2. **Partir del más parecido.** Copia a `<skills>/<id>/` el estilo de Hermit que más se le parece, sin lo que juntó quien
    lo usa (`huellas/`, `series/banco/` y, del reel, `personaje/`):
    - `video-explicativo`: explica algo, un mundo 3D que la cámara recorre, la voz del usuario.
-   - `reel-collage`: sketch de comedia con recortes de la persona sobre fotos reales y voz de `edge-tts`.
+   - `reel-collage`: sketch de comedia con recortes de papel, de sus presentadores dibujados o de la persona, y voz de Hermit.
    - `video-documental`: una toma hablando a cámara, cubierta de material real que cambia cada segundo.
    - `video-el-diff`: noticiero seco con material original de una noticia.
    - `novela-clips`: personajes generados que hablan con sus voces, clip por clip en Google Flow, sin Remotion.
