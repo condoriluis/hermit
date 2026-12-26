@@ -690,7 +690,7 @@ export class Pintor {
     }
   }
 
-  private viajes(y: Ctx, c: Camara, f: number) {
+  private viajes(y: Ctx, c: Camara, f: number, entera: boolean) {
     const x = this.lienzo("viaje");
     for (const [i, r] of this.m.rutas.entries()) {
       const alfa = presencia(f, r.f0, r.f1, 8, 9, !r.f0);
@@ -721,7 +721,11 @@ export class Pintor {
       }
       x.globalAlpha = 1;
     }
-    // Lo recorrido no pasa por detrás de la fuente ni de los subtítulos: se apaga al llegar.
+    // Lo recorrido no pasa por detrás de la fuente ni de los subtítulos: se apaga al llegar. En la portada no los hay.
+    if (entera) {
+      y.drawImage(x.canvas, 0, 0);
+      return;
+    }
     const g = x.createLinearGradient(0, this.m.piso - 70, 0, this.m.piso);
     g.addColorStop(0, "rgba(0,0,0,0)");
     g.addColorStop(1, "#000");
@@ -884,7 +888,7 @@ export class Pintor {
     this.costa(x, c);
     this.comparaciones(x, c, tierra, f);
     this.flujos(x, c, f);
-    this.viajes(x, c, f);
+    this.viajes(x, c, f, !!cam);
     if (!cam) this.guias(x, c, f);
     this.pines(x, c, f);
     this.viajeros(x, c, f);

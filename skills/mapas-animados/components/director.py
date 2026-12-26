@@ -459,6 +459,10 @@ class _Director:
         ls = plano.largos(ps)
         ua, ub = cortes[g["a"]], cortes[g["b"]]
         n0 = a + min(30, (b - a) // 5) if k else 14
+        if k:
+            # Se sale cuando la cámara ya casi llegó: una salida que nadie ve deja al viajero entrando a medio camino.
+            sale = self.encuadra([self._punto(ps, ls, ua + (ub - ua) * i / 60) for i in range(16)], caja)
+            n0 = max(n0, a + min(C.cuanto_vuela(self.antes, C.cerca(sale, self.antes[0]), self.ancho, b - a) - 8, round((b - a) * 0.34)))
         # Al final la cámara se abre para que se vea lo recorrido.
         fin = b - max(20, min(84, round((b - a) * 0.3)))
         mios = tramos[g["a"]:g["b"]]
@@ -519,12 +523,14 @@ class _Director:
         por = [C.suaviza([math.log(c[i]) if i == 2 else c[i] for _, c in cerca], 7) for i in range(4)]
         sigue = [(f, (x, y, math.exp(s), t)) for (f, _), x, y, s, t in zip(cerca, *por)]
 
-        _, abre = plano.vuelo(sigue[-1][1], todo, self.ancho)
+        largo, abre = plano.vuelo(sigue[-1][1], todo, self.ancho)
+        # Si no queda tiempo de abrirse entera sin correr, se abre hasta donde da.
+        hasta = min(1.0, (b - fin) / max(1.0, largo * C.MAS_LEJOS * FPS * 0.85))
 
         def meta(f: float):
             if f >= fin:
                 q = min(1.0, (f - fin) / max(1, (b - fin) * 0.92))
-                return abre(q * q * (3 - 2 * q))
+                return abre(hasta * q * q * (3 - 2 * q))
             j = min(len(sigue) - 2, max(0, int((f - n0) / 4)))
             (fa, x), (fb, y) = sigue[j], sigue[j + 1]
             q = min(1.0, max(0.0, (f - fa) / (fb - fa)))
@@ -886,6 +892,7 @@ class _Director:
             caja = self.m.foco(tiene_reloj, con_titulo[k])
             self.extra = [plano.punto(*p) for p in g["vista"]]
             self.con(k, mo, a, b)
+            self.antes = metas[-1]["meta"](a) if metas else None
             if tipo in ("territorio", "ruta", "flujo", "frente", "comparacion"):
                 meta = getattr(self, tipo)(k, mo, a, b, caja)
             elif tipo == "lugar":
@@ -1012,7 +1019,7 @@ class _Director:
     def portada(self, titulo: str, cams: list) -> dict:
         """La portada: el mapa del momento que mejor cuenta el video (un territorio, una ruta…), encuadrado bajo el título."""
         orden = ("territorio", "frente", "ruta", "flujo", "comparacion", "lugares", "lugar")
-        k = min(range(len(self.mos)), key=lambda i: (orden.index(self.mos[i]["tipo"]) if self.mos[i]["tipo"] in orden else 99, -(self.tramos[i][1] - self.tramos[i][0])))
+        k = min(range(len(self.mos)), key=lambda i: (orden.index(self.mos[i]["tipo"]) if self.mos[i]["tipo"] in orden else 99, i > 0, -(self.tramos[i][1] - self.tramos[i][0])))
         a, b = self.tramos[k]
         f = max(a, b - 8)
         cam = cams[f]
