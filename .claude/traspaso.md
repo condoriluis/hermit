@@ -20,7 +20,7 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
   se cambia o se resume, las herramientas de voz, imágenes y clips lo siguen, y cada card ofrece solo lo que su estilo
   hace. Imágenes, publicaciones, artículos y presentaciones tienen su propia guía (`skills/guias/`). «Renderizar» de
   Stickman vuelve a funcionar, también con los shorts de antes.
-- La última etiqueta creada es `v0.8.0-alpha.16`.
+- La última etiqueta es `v0.8.0-alpha.17`, sobre `b838ca9` (Spec 25).
 - Qué specs están hechas y cuáles no: #15.
 
 ## En marcha
@@ -44,7 +44,6 @@ Su card todavía no lo ofrece; de todas, solo «Imágenes con IA» lo hace. Para
 
 ## Espera al dueño
 
-- Crear la etiqueta `v0.8.0-alpha.17` sobre `b838ca9` (Spec 25).
 - Probar la Spec 25 con un agente y servicios reales, y renderizar un Stickman desde el Editor.
 - Decir qué voces de la prueba le suenan profesionales: con eso se escribe el plan de un motor de voz opcional.
 - Para la voz en inglés: una grabación suya en inglés y el «sí» a descargar el alineador, de unos 360 MB. Con la grabación
