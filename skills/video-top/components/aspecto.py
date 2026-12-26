@@ -32,8 +32,8 @@ MUNDOS = {
 }
 
 # Cómo se revelan las fotos y los clips de cada mundo (un `filter`): la misma luz para todos los de un video.
-REVELADO = {"cartel": "contrast(1.1) saturate(1.08)", "lamina": "contrast(0.96) saturate(0.78) sepia(0.1)", "plano": "contrast(1.05) saturate(0.7)",
-            "arcade": "contrast(1.08) saturate(1.2)", "revista": "contrast(0.98) saturate(0.86) brightness(1.03)"}
+REVELADO = {"cartel": "contrast(1.1) saturate(1.08)", "lamina": "contrast(1.1) saturate(0.95) sepia(0.06)", "plano": "contrast(1.05) saturate(0.7)",
+            "arcade": "contrast(1.08) saturate(1.2)", "revista": "contrast(1.06) saturate(0.96)"}
 
 # `oscuro` y `claro`: los dos suelos (la letra va en el otro). `vivo` y `fuerte`: el acento sobre el oscuro y sobre el claro.
 # `otro` y `otro_fuerte`: el segundo color, para la otra mitad de un duelo y lo conocido de una escala.

@@ -862,7 +862,7 @@ test('top: el lugar sigue detrás de cada gráfica y cambia con la foto de su ta
       const juntas = e.clips.flatMap((c) => [...c.html.matchAll(/pst-junta-duelo"[^>]* d="([^"]+)"/g)].map((m) => m[1]))
       assert.ok(new Set(juntas).size >= 3, `${formato}: los cortes de los duelos se repiten`)
       // El que gana el último se queda con el cuadro entero.
-      assert.equal(e.clips.filter((c) => c.html.includes('pst-de-triunfo')).length, 1)
+      assert.equal(e.clips.filter((c) => c.html.includes('pst-triunfo')).length, 1)
     }
   })
 })

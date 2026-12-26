@@ -11,10 +11,15 @@ arcade, a escalones; la revista, suave. Los mismos datos dan siempre el mismo di
 import math
 import random
 import re
+import sys
+from pathlib import Path
 
-import aspecto
-from formas import Forma
-from numeros import llano
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importa puestos.py
+sys.path.append(str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+import aspecto  # noqa: E402
+from formas import Forma  # noqa: E402
+from numeros import llano  # noqa: E402
 
 # De qué está hecha una cosa: su color a la luz y a la sombra. Los del top (`acento`, `otro`, `apagado`) salen de su aspecto.
 MATERIALES = {
