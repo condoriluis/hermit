@@ -52,31 +52,12 @@ def piezas(proyecto: Path, a: dict) -> None:
             shutil.copy2(FUENTES / archivo, casa / "fonts")
 
 
-def plantilla_al_dia(proyecto: Path) -> None:
-    """La de un top de antes, con `escenas`. `plantilla.al_dia` solo trae lo de TypeScript, y `Puestos.tsx` lee además `portada.json`:
-    sin él, tampoco se dibuja lo de antes."""
-    plantilla.al_dia(proyecto, SKILL, "Top.tsx")
-    src = proyecto / "src"
-    if (src / "Puestos.tsx").exists() and not (src / "portada.json").exists():
-        shutil.copy2(SKILL / "plantilla" / "src" / "portada.json", src)
-
-
 def poner_plantilla(proyecto: Path) -> bool:
     """Un proyecto de antes que pasa a `puestos` trae una plantilla que no los dibuja: entra la de ahora y la suya queda en
     `work/`. Una que ya los dibuja no se toca: alguien pudo cambiarla a mano."""
-    src, nueva = proyecto / "src", SKILL / "plantilla" / "src"
-    if (src / "Puestos.tsx").exists():
+    if (proyecto / "src" / "Puestos.tsx").exists():
         return False
-    antes, n = proyecto / "work" / "plantilla-antes", 1
-    while antes.exists():
-        n += 1
-        antes = antes.with_name(f"plantilla-antes-{n}")
-    antes.mkdir(parents=True)
-    for f in sorted(nueva.glob("*.ts*")) + [nueva / "portada.json"]:
-        if (src / f.name).exists():
-            shutil.copy2(src / f.name, antes / f.name)
-        shutil.copy2(f, src / f.name)
-    print(f"  la plantilla del proyecto era de antes: ya es la de ahora (la suya quedó en work/{antes.name}/)", flush=True)
+    plantilla.poner(proyecto, SKILL)
     return True
 
 

@@ -62,8 +62,9 @@ from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo
 import director  # noqa: E402
 import hechos  # noqa: E402
 import monetizar  # noqa: E402
+import plantilla  # noqa: E402
 import ranking  # noqa: E402
-from contar import contar, plantilla_al_dia  # noqa: E402
+from contar import contar  # noqa: E402
 
 # `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit: el proyecto no depende del directorio donde se
 # corra; sin ella, el directorio actual.
@@ -374,7 +375,7 @@ def main() -> None:
     # vivo y de la línea de tiempo (la voz, la música y cada efecto por separado); el audio del video final
     # es la mezcla de arriba, que entra por ffmpeg en el mux.
     reloj.paso("edición…")
-    plantilla_al_dia(PROYECTO)
+    plantilla.al_dia(PROYECTO, SKILL, "Top.tsx")
     subs = grupos_de_lineas(palabras_tiempo(segmentos, 0.0), ESTILOS_SUB["top"], ancho, alto)
     edicion = director.armar(escenas_t, archivos, PROYECTO, ancho, alto, total, audio=None, subs=subs)
     edicion["sonido"] = pistas(voz, escenas_t, total)
