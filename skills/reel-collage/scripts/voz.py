@@ -27,12 +27,12 @@ import sys
 import urllib.request
 from pathlib import Path
 
-import edge_tts
-import numpy as np
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from comun import PROYECTO, ffmpeg  # noqa: E402
-from disco import guardar_json  # noqa: E402  comun.py deja video-base en sys.path
+from comun import PROYECTO, ffmpeg  # noqa: E402  deja video-base en sys.path
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+import edge_tts  # noqa: E402
+import numpy as np  # noqa: E402
+from disco import guardar_json  # noqa: E402
 
 SR = 48000
 HUECO = 0.07  # entre frases: el reel corta casi pegado

@@ -90,10 +90,10 @@
   {
     "id": "video-stickman",
     "title": "Stickman dibujado",
-    "description": "Un short vertical de historia real con monigotes dibujados a mano dentro de un mundo 3D pintado: la cámara se coloca sola por planos, subtítulos palabra a palabra, la voz del usuario o generada, música y efectos propios. Para TikTok, Reels y Shorts.",
+    "description": "Una historia, real o de ficción, con monigotes dibujados a mano dentro de un mundo 3D pintado: la cámara se coloca sola por planos, con lugares, dibujo y música según el tema, subtítulos palabra a palabra y la voz del usuario o generada. Vertical para TikTok, Reels y Shorts, u horizontal para YouTube.",
     "en": {
       "title": "Hand-drawn stickman",
-      "description": "A vertical short that tells a true story with hand-drawn stick figures in a painted 3D world: the camera frames each shot by itself, with word-by-word captions, your voice or a generated one, and its own music and effects. For TikTok, Reels, and Shorts.",
+      "description": "A story, true or fictional, told with hand-drawn stick figures in a painted 3D world: the camera frames each shot by itself, with places, drawing style, and music that match the topic, word-by-word captions, and your voice or a generated one. Vertical for TikTok, Reels, and Shorts, or horizontal for YouTube.",
       "etapas": {
         "Guion": {
           "nombre": "Script"
@@ -118,7 +118,7 @@
     },
     "skill": "video-stickman",
     "produce": "video",
-    "formatos": ["vertical"],
+    "formatos": ["vertical", "horizontal"],
     "musica": true,
     "musicaDeSerie": true,
     "icon": "monigote",
@@ -409,22 +409,22 @@
   {
     "id": "reel-collage",
     "title": "Reel de comedia",
-    "description": "Un sketch de comedia sobre cualquier tema o tu propio guion: un experto muy serio enseña a resolver una situación con pasos físicos absurdos, con tus poses recortadas sobre fotos reales y la voz que elijas.",
+    "description": "Una comedia de papel recortado sobre cualquier tema o tu propio guion: un presentador dibujado, o tú con tus fotos, se enreda en un problema de todos los días y cada intento sale peor. Cada frase con su acción, en vertical u horizontal.",
     "en": {
       "title": "Comedy reel",
-      "description": "A comedy sketch about any topic or from your own script: a very serious expert teaches how to handle a situation with absurd physical steps, with your poses cut out over real photos and the voice you choose.",
+      "description": "A cut-paper comedy about any topic or from your own script: an illustrated host, or you in your own photos, gets tangled up in an everyday problem and every attempt goes worse. Every line has its own action, vertical or horizontal.",
       "voz": {
-        "propia": "edge-tts voice"
+        "propia": "Auto-generated voice"
       },
       "etapas": {
-        "Fuentes": {
-          "nombre": "Sources"
-        },
-        "Material": {
-          "nombre": "Media"
+        "Investigación": {
+          "nombre": "Research"
         },
         "Guion": {
           "nombre": "Script"
+        },
+        "Escenas": {
+          "nombre": "Scenes"
         },
         "Voz": {
           "nombre": "Voice"
@@ -444,27 +444,25 @@
     "produce": "video",
     "icon": "risa",
     "voz": {
-      "propia": "Voz de edge-tts"
+      "propia": "Voz generada automáticamente"
     },
     "lote": {
       "prefijo": "reel-"
     },
     "etapas": [
       {
-        "nombre": "Fuentes",
-        "listo": "{fuentes/tema/transcripcion.txt,fuentes/tema/*.mp4,public/clip.mp4}",
-        "muestra": "{fuentes/tema/*.mp4,public/clip.mp4}",
-        "fase": "idea"
-      },
-      {
-        "nombre": "Material",
-        "listo": "fuentes/material/*",
-        "muestra": "fuentes/material/**/*.{png,jpg,jpeg,webp}",
+        "nombre": "Investigación",
+        "listo": "{fuentes/investigacion.md,fuentes/tema/*,public/clip.mp4}",
         "fase": "idea"
       },
       {
         "nombre": "Guion",
         "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Escenas",
+        "listo": "{escenas.json,src/Reel.tsx}",
         "fase": "guion"
       },
       {
@@ -582,10 +580,10 @@
   {
     "id": "video-top",
     "title": "Top curiosidades",
-    "description": "Un top de curiosidades, lugares o datos asombrosos: cuenta regresiva, cortes dinámicos con fotos y clips reales, música rítmica y tarjetas numeradas.",
+    "description": "Un top donde cada puesto es una historia pequeña: tamaños a escala, mapas, antes y después, y cómo funciona por dentro. En cuenta regresiva, por duelos, por eliminación, por categorías o con el primero escondido, y siempre con su fuente.",
     "en": {
       "title": "Top fun facts",
-      "description": "A top list of fun facts, places, or amazing trivia: a countdown, dynamic cuts with real photos and clips, rhythmic music, and numbered cards.",
+      "description": "A top list where every spot is a small story: sizes to scale, maps, before and after, and how things work inside. As a countdown, duels, eliminations, categories, or with number one hidden, and always with its source.",
       "voz": {
         "propia": "Auto-generated voice"
       },
@@ -665,10 +663,10 @@
   {
     "id": "publicidad",
     "title": "Publicidad",
-    "description": "Un anuncio o video publicitario profesional para cualquier empresa o producto: gancho, problema, solución, prueba y tarjeta de marca con el logo oficial, eslogan y llamada a la acción.",
+    "description": "Un anuncio con tu producto de protagonista, en una de cinco direcciones: premium, tienda con oferta, demostración de una app, testimonio o lanzamiento. Con tu logo, tus colores, su propia música y cada precio o promesa comprobado con su fuente.",
     "en": {
       "title": "Commercial",
-      "description": "A professional ad or promo video for any company or product: hook, problem, solution, proof, and a brand card with the official logo, slogan, and call to action.",
+      "description": "An ad with your product as the star, in one of five directions: premium, store with an offer, app demo, testimonial, or launch. With your logo, your colors, its own music, and every price or promise checked against its source.",
       "voz": {
         "propia": "Auto-generated voice"
       },
@@ -757,10 +755,10 @@
   {
     "id": "video-reddit",
     "title": "Historia narrada",
-    "description": "Una historia tuya, inventada o de un hilo real, contada con voz IA. Cada parte tiene su propia escena: lugares, personas sin rostro, chats, objetos, cifras y el giro, con subtítulos palabra por palabra.",
+    "description": "Una historia tuya, inventada o de un hilo real, contada con voz IA y animada: los mismos personajes y los mismos lugares de principio a fin, con su música y sus efectos. Corta para redes o larga de 8 a 12 minutos, con capítulos.",
     "en": {
       "title": "Narrated story",
-      "description": "A story of your own, a made-up one or one from a real thread, told by an AI voice. Each part gets its own scene: places, faceless people, chats, objects, figures and the twist, with word-by-word captions.",
+      "description": "A story of your own, a made-up one or one from a real thread, told by an AI voice and animated: the same characters and places from start to end, with its own music and effects. Short for social media, or 8 to 12 minutes long with chapters.",
       "voz": {
         "propia": "Auto-generated voice"
       },
@@ -833,10 +831,10 @@
   {
     "id": "video-crimen",
     "title": "Misterio y Crimen",
-    "description": "Casos reales, desapariciones y misterios sin resolver: narración envolvente, archivo policial o periodístico, efectos de cinta o expediente y ambiente de suspenso.",
+    "description": "Un caso real sin resolver, investigado delante de quien mira: el mapa del recorrido, la prensa subrayada, el plano del lugar, los testigos, el tablero de pistas y las teorías, cada dato con su fuente. Corto para redes o largo para YouTube, con capítulos.",
     "en": {
       "title": "Mystery and crime",
-      "description": "Real cases, disappearances, and unsolved mysteries: gripping narration, police or press archives, tape or case-file effects, and a suspenseful mood.",
+      "description": "A real unsolved case, investigated in front of the viewer: the map of the route, underlined press clippings, the floor plan, the witnesses, the evidence board, and the theories, every fact with its source. Short for social media or long for YouTube, with chapters.",
       "voz": {
         "propia": "Auto-generated voice"
       },
@@ -847,11 +845,11 @@
         "Guion": {
           "nombre": "Script"
         },
+        "Expediente": {
+          "nombre": "Case file"
+        },
         "Voz": {
           "nombre": "Voice"
-        },
-        "Material": {
-          "nombre": "Media"
         },
         "Revisión": {
           "nombre": "Review"
@@ -876,7 +874,7 @@
     "etapas": [
       {
         "nombre": "Investigación",
-        "listo": "fuentes/caso.md",
+        "listo": "{fuentes/investigacion.md,fuentes/caso.md}",
         "fase": "idea"
       },
       {
@@ -885,15 +883,15 @@
         "fase": "guion"
       },
       {
+        "nombre": "Expediente",
+        "listo": "{expediente.json,escenas.json}",
+        "fase": "guion"
+      },
+      {
         "nombre": "Voz",
         "listo": "{fuentes/voz/*.wav,public/voz.wav,voz.wav,public/sonido.wav}",
         "muestra": "{fuentes/voz/*.wav,public/voz.wav,voz.wav,public/sonido.wav}",
         "fase": "sonido"
-      },
-      {
-        "nombre": "Material",
-        "listo": "fuentes/evidencia/*",
-        "fase": "idea"
       },
       {
         "nombre": "Revisión",
@@ -999,11 +997,37 @@
     "id": "video-clips",
     "title": "Clips",
     "soloCreador": true,
-    "description": "Momentos de un video largo, propios o con permiso: cada clip es un corte exacto en borde de palabra, con su tarjeta de gancho, reencuadre a 9:16 u 16:9 y subtítulos karaoke palabra a palabra, listo para TikTok, Reels, Shorts o YouTube.",
+    "description": "Momentos de un video largo: cada clip es un corte exacto en borde de palabra, con su gancho, reencuadre a 9:16 u 16:9, subtítulos karaoke palabra a palabra y, si quieres, una introducción narrada, una tarjeta de contexto y tu comentario al final. Listo para TikTok, Reels, Shorts o YouTube.",
+    "en": {
+      "title": "Clips",
+      "description": "Moments from a long video: each clip is an exact cut on a word boundary, with its hook, reframing to 9:16 or 16:9, word-by-word karaoke captions and, if you like, a narrated introduction, a context card and your closing comment. Ready for TikTok, Reels, Shorts or YouTube.",
+      "voz": {
+        "propia": "No narration: added text is read on screen"
+      },
+      "etapas": {
+        "Fuente": {
+          "nombre": "Source"
+        },
+        "Cortes": {
+          "nombre": "Cuts"
+        },
+        "Hojas": {
+          "nombre": "Contact sheets"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
     "skill": "video-clips",
     "produce": "video",
     "icon": "tramo",
-    "voz": false,
+    "voz": {
+      "propia": "Sin narrar: lo añadido se lee en pantalla"
+    },
     "etapas": [
       {
         "nombre": "Fuente",
@@ -1037,10 +1061,10 @@
   {
     "id": "video-politica",
     "title": "Política sin filtro",
-    "description": "Análisis político y económico sin concesiones: qué decidieron, cuánto costó y a quién perjudicó. Respaldado con datos duros, documentos oficiales, subtítulos de impacto y remate de debate para TikTok, Shorts y YouTube.",
+    "description": "Un análisis político o económico con las pruebas a la vista: el documento subrayado, la cifra con su gráfica, quién decide y quién paga, y siempre la otra versión. Corto para redes o largo para YouTube, con capítulos.",
     "en": {
       "title": "Unfiltered politics",
-      "description": "No-holds-barred political and economic analysis: what they decided, what it cost, and who it hurt. Backed by hard data and official documents, with high-impact captions and a closing that sparks debate, for TikTok, Shorts, and YouTube.",
+      "description": "A political or economic analysis with the evidence in plain sight: the underlined document, the figure with its chart, who decides and who pays, and always the other side. Short for social media, or long for YouTube, with chapters.",
       "voz": {
         "propia": "Auto-generated voice"
       },
@@ -1083,7 +1107,7 @@
     "etapas": [
       {
         "nombre": "Evidencia",
-        "listo": "fuentes/caso.md",
+        "listo": "fuentes/{investigacion,caso}.md",
         "fase": "idea"
       },
       {
@@ -1105,7 +1129,7 @@
       },
       {
         "nombre": "Material",
-        "listo": "{material.md,FUENTES.md,fuentes/material/**/*.{png,jpg,jpeg,webp}}",
+        "listo": "{material.md,FUENTES.md,fuentes/{material,imagenes}/**/*.{png,jpg,jpeg,webp}}",
         "fase": "idea"
       },
       {
@@ -1129,10 +1153,10 @@
   {
     "id": "video-propio",
     "title": "Video con tu material",
-    "description": "Sube tus fotos y videos —viajes, eventos, familia, producto, lo que sea— y el agente arma un video profesional: collage animado, paneos, clips recortados, títulos cinéticos y música.",
+    "description": "Sube tus fotos y videos y el agente los edita en uno de cinco temas (viaje, familia, evento, producto o deporte), cada uno con su letra, sus marcos, su ritmo y su música. En recap o como historia, con el sonido de tus clips.",
     "en": {
       "title": "Video from your media",
-      "description": "Upload your photos and videos (trips, events, family, products, anything) and the agent puts together a professional video: animated collage, pans, cutout clips, kinetic titles, and music.",
+      "description": "Upload your photos and videos and the agent edits them in one of five themes (trip, family, event, product or sport), each with its own lettering, frames, pace and music. As a recap or as a story, with the sound of your clips.",
       "voz": {
         "propia": "No narration"
       },

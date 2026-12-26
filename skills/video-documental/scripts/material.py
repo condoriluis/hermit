@@ -29,13 +29,13 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import cv2
-import numpy as np
-
 SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
 import ev1_clip  # noqa: E402
 import ev1_treat  # noqa: E402
 from formato import tamano  # noqa: E402

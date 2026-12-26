@@ -15,15 +15,16 @@ render; no depende del MP4. Con `musica: false` en la ficha no hay pista de mús
 para si queda una palabra fija en español (idioma.py).
 """
 
-import json
-import subprocess
 import sys
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
 sys.path.insert(0, str(SKILL / "plantilla" / "scripts"))
+sys.path.insert(0, str(SKILL / "scripts"))
+import declaracion  # noqa: E402
 from idioma import revisar  # noqa: E402
+from leer_video import leer  # noqa: E402
 from momentos import guardar  # noqa: E402
 
 RAIZ = Path.cwd()
@@ -33,17 +34,14 @@ CUADROS_EFECTO = 60
 
 def main() -> None:
     revisar(RAIZ)
-    r = subprocess.run(["node", str(SKILL / "scripts" / "escribir.mjs")], cwd=RAIZ,
-                       capture_output=True, text=True, encoding="utf-8")
-    if r.returncode or not r.stdout.strip():
-        sys.exit("✗ no pude leer la línea de tiempo del short: " + (r.stderr.strip()[-400:] or "sin salida"))
-    d = json.loads(r.stdout)
+    d = leer(RAIZ)
 
     sonido: dict = {}
     if (RAIZ / "public" / "voz.wav").exists():
         sonido["voz"] = {"src": "voz.wav", "desde": 0, "hasta": d["duracion"], "volumen": 1.0}
     if d["musica"] and (RAIZ / "public" / "stickman" / "sonidos" / "musica.wav").exists():
-        sonido["musica"] = {"src": "stickman/sonidos/musica.wav", "desde": 0, "hasta": d["duracion"], "volumen": 0.16}
+        sonido["musica"] = {"src": "stickman/sonidos/musica.wav", "desde": 0, "hasta": d["duracion"],
+                            "volumen": d["volumenMusica"], **({"ganancia": d["ganancia"]} if d.get("ganancia") else {})}
     sonido["sfx"] = [
         {"src": f"stickman/sonidos/{e['archivo']}.wav", "desde": e["desde"],
          "hasta": e["desde"] + CUADROS_EFECTO, "volumen": e["volumen"]}
@@ -61,6 +59,10 @@ def main() -> None:
         "subtitulos": d.get("subtitulos") or [],
         "estiloSubtitulos": d.get("estiloSubtitulos"),
     }
+    # Los letreros del decorado: una tarjeta por lugar que no se ve (la dibuja el mundo 3D, con lo que el Editor le cambie).
+    if d.get("capas"):
+        edicion["clips"] = [declaracion.tarjeta(c["id"], c["f0"], c["f1"], c["html"], editable=True, style="visibility:hidden")
+                            for c in d["capas"]]
     guardar(RAIZ / "src" / "edicion.json", edicion)
     print(f"· la línea de tiempo del Editor: {len(edicion['escenas'])} planos, {len(sonido['sfx'])} efectos"
           + "".join(f", {n}" for n, k in (("voz", "voz"), ("música", "musica")) if k in sonido))

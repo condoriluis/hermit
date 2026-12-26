@@ -1,186 +1,144 @@
 ---
 name: publicidad
-description: Hace un video de publicidad o anuncio profesional para cualquier empresa o producto (telecomunicaciones, tiendas, apps, servicios, eventos, lanzamientos), vertical (TikTok, Reels, Shorts) u horizontal (YouTube). Anatomía de anuncio real —gancho, problema, solución, beneficios, prueba, oferta y tarjeta de marca con logo, eslogan y llamada a la acción— con motion design de comercial (slam del gancho, flashes de marca, sticker de oferta, CTA con brillo), efectos de sonido, material real, voz, música y subtítulos karaoke. Úsala cuando pidan un anuncio, una publicidad, un comercial o un video para una marca o empresa.
+description: Hace un anuncio de cualquier producto, tienda, app o servicio, vertical (TikTok, Reels, Shorts) u horizontal (YouTube), en una de cinco direcciones que no se parecen (premium, tienda con oferta, demostración de una app, testimonio y lanzamiento), con el producto en su plató, su logo y sus colores, la música compuesta para lo que dura y cada precio, cifra o promesa comparada con su fuente. Úsala cuando pidan un anuncio, una publicidad, un comercial o un video para una marca, un producto o una empresa.
 ---
 
 # Publicidad
 
-`<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Lee su [`LEEME.md`](../video-base/LEEME.md) (los
-errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md), [`VOZ.md`](../video-base/VOZ.md),
-[`PORTADA.md`](../video-base/PORTADA.md) y [`MATERIAL.md`](../video-base/MATERIAL.md) antes de empezar.
+`<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Antes de empezar lee su [`LEEME.md`](../video-base/LEEME.md) (los
+errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md), [`VOZ.md`](../video-base/VOZ.md), [`MATERIAL.md`](../video-base/MATERIAL.md) y
+[`PORTADA.md`](../video-base/PORTADA.md); si vas a generar imágenes o clips, [`FLOW.md`](../video-base/FLOW.md).
+
+Cuando te pidan un cambio en un anuncio ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md). Si su `publicidad.json` lleva
+`escenas`, es de antes: cámbialo como está ([`ANTES.md`](ANTES.md)).
 
 ## La esencia
 
-Un anuncio no es un resumen: es una promesa que se demuestra y se firma. La anatomía es la de los comerciales
-profesionales, en este orden:
+- **El producto es el héroe.** Está en cada plano, entero o tan cerca que se ve de qué está hecho. Un texto acompaña a lo que se ve; nunca va
+  solo sobre un color.
+- **Una idea por plano.** Si un plano dice dos cosas, son dos planos.
+- **Los dos primeros segundos se entienden sin sonido:** el producto, la pantalla o la persona, y un titular de ocho palabras o menos.
+- **Acaba en la marca y una sola cosa que hacer.** Una, no tres.
+- **Nada se afirma sin su fuente.** Un anuncio corto y verdadero vale más que uno lleno de «el mejor».
 
-- **Gancho (los primeros 3 segundos):** la promesa, la pregunta o el problema del espectador, dicho directo.
-  Si no detiene el pulgar, nada de lo demás importa. En pantalla entra con un *slam* (cae con escala y
-  tembleque) y un whoosh: es el pattern interrupt del anuncio.
-- **Problema:** el dolor o la necesidad, en una o dos escenas, sin dramatizar lo que no es.
-- **Solución:** el producto o servicio como respuesta, con material real de lo que se ofrece.
-- **Beneficios:** qué gana el cliente, en frases cortas — una escena `beneficios` si el anuncio los necesita.
-- **Prueba:** por qué creerle — datos, cifras, demostración o testimonio. Cada claim con su fuente en
-  `fuentes/investigacion.md`.
-- **Oferta:** precio, descuento o ventaja concreta si existe — escena `oferta` con su `oferta` (el sticker
-  del color de marca: «-30% HOY», «2X1», «ENVÍO GRATIS»).
-- **Cierre:** la tarjeta de marca — logo oficial con su halo del color de marca, eslogan y llamada a la
-  acción (CTA) en píldora con brillo, más el `sitio` si `marca.json` lo trae. Es el único momento donde la
-  marca manda sola en pantalla.
+## La dirección
 
-El anuncio entero dura lo que la voz dice (típico 20–40 s en vertical): cada escena es un beat del guion, no un
-capítulo. Una escena es un `tipo` del anuncio; las del medio pueden ser `problema`, `solucion`, `beneficios`,
-`prueba` u `oferta`, en el orden que pida la historia — un anuncio de 15 segundos combina beats y no necesita
-todos. Lo que no se negocia es gancho primero y cierre último.
+`direccion` decide la letra, el plató, la luz, el ritmo, cómo se pasa de un plano a otro, la música y la firma. La marca pone sus colores y su
+logo encima. Elígela por lo que se vende y por qué, no por gusto; si dos anuncios seguidos de la misma carpeta van en la misma, `--revisa` avisa.
 
-## El motion design del anuncio
+| `direccion`   | Para                                          | Cómo es                                                                                  | Lleva                              |
+| ------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------- |
+| `premium`     | un objeto que se desea: perfume, reloj, café  | plató oscuro, una luz que recorre el producto y barre de un plano a otro, planos largos  | dos `detalle` o más                |
+| `tienda`      | una oferta, una rebaja, un precio             | el color de la marca a todo cuadro, latigazos, etiqueta y sello; rápida                  | `precio`                           |
+| `app`         | una app, una web, un programa                 | plató claro, el teléfono o el navegador que se toca, se acerca y pasa de pantalla        | `pantalla`                         |
+| `testimonio`  | algo que se compra porque alguien lo cuenta   | luz de ventana, la cita palabra a palabra, fundidos, cuerda pulsada                      | `testimonio`                       |
+| `lanzamiento` | algo que aún no se había visto                | silueta que se enciende, letras enormes detrás del producto, persianas, un silencio antes de la marca | abre con el producto; `letras` |
 
-La plantilla ya trae el lenguaje de los comerciales verticales — no hay que inventar animaciones:
+## Lo que no se negocia
 
-- **Gancho:** el titular cae con escala 1,45→1, giro leve y tembleque de pantalla; whoosh en el corte.
-- **Cada escena:** flash del `color` de la marca al entrar (0,14 s), **velo de lectura** (degradados
-  oscuros detrás de la zona de textos y del karaoke — lo que hace legible el texto blanco sobre material
-  claro: leche, cielo, paredes blancas; las tarjetas y el cierre no lo llevan porque tienen fondo propio),
-  barra de progreso fina arriba durante todo el video, marca en marca de agua abajo a la izquierda y el
-  tipo del beat en fantasma gigante detrás cuando la escena es tarjeta.
-- **Textos:** titular en Anton y `sub` en Inter entran escalonados (sub ~0,12 s después) y «rebotan» en cada
-  corte de material; debajo del titular un filete del color de marca lo subraya.
-- **Subtítulos:** karaoke palabra a palabra en la franja baja, la palabra activa en `color` de la marca y
-  creciendo; cortados donde empieza la tarjeta de marca.
-- **Tipografía (tres voces, todas OFL):** Anton para titulares, eslogan y karaoke (la voz del anuncio);
-  **Bebas Neue** para la píldora del CTA, el sticker de la oferta y el tipo fantasma (la voz «de oferta»:
-  condensada, de póster y etiqueta de precio); Inter para `sub`, marca de agua y sitio (la voz de apoyo).
-- **Oferta:** el sticker inclinado hace pop elástico al entrar la escena.
-- **Cierre:** logo con halo del color de marca, eslogan, píldora del CTA con un brillo que la cruza una vez
-  y el `sitio` debajo; riser antes, impacto+subgrave en la tarjeta y outro al final — todo en `sfx/` de la
-  skill, mezclado con la voz/música por `hacer.py` en los tres modos de `sonido`.
+- **Cada afirmación sale de un hecho** de `fuentes/investigacion.md`: un precio, un porcentaje, una fecha, una medida, «el número uno», «el
+  mejor», «gratis», «garantizado», «la mitad», «últimas unidades». `--revisa` compara con él lo que se dice y lo que se lee, y para. Lo que no
+  tenga fuente se quita o se pregunta; no se escribe un hecho para que pase.
+- **La oferta cuadra.** `precio`, `antes` y `rebaja` tienen que dar la misma cuenta, y `hasta` no puede haber pasado.
+- **Un testimonio es de verdad y dice de quién es:** su cita, tal cual, en una línea `- Cita:`; su nombre en el hecho; su permiso (`permiso`:
+  cómo y cuándo lo dio). Si se le pagó o se le regaló el producto, `"pagado": true`, y sale escrito. Sin una persona real no hay testimonio:
+  elige otra dirección. Nunca se escribe una opinión por alguien, ni se pone la cara de quien no la dio.
+- **El logo es el oficial**, un archivo del usuario o de su web: entero, en su color, sin nada encima. Nunca se redibuja ni se genera.
+- **Las cifras del guion van en cifras** («24 horas», no «veinticuatro horas»): escritas con letras, el script no las ve.
+- **Derechos:** cada imagen del proyecto, con su dueño en la investigación; lo de bancos trae su licencia a `FUENTES.md`. Nadie real sin su permiso.
+- No prometas al usuario cuántas vistas, ventas o ingresos dará.
+- El proyecto va en `<nombre>` (la ruta completa de la línea `Carpeta:` del mensaje, tal cual). Sin ella, `publicidad-<tema>`.
 
-## Lo que el usuario pidió y no se negocia
+## Formato y duración
 
-- **La marca es real o no es.** `marca.json` lleva lo que el usuario dio o lo que está verificado en la web
-  oficial de la empresa: nombre, eslogan, CTA, colores y el **logo oficial en archivo** (png/jpg/webp)
-  en `marca/`. Si el usuario no lo dio, se busca el logo oficial y los colores de la
-  marca en su sitio — nunca se inventan ni se le pide a la IA que los redibuje: un logo deformado por IA es
-  peor que ninguno. Sin logo ni eslogan verificados, el cierre lleva el nombre y el claim en texto; se dice.
-- **Los claims se demuestran.** Precios, coberturas, «el mejor», «#1», fechas y cifras solo entran si están
-  en `fuentes/investigacion.md` con su fuente. Si el usuario no los verificó, se proponen y se marcan como
-  «a confirmar» en vez de afirmarlos.
-- **Derechos y personas.** El material entra con licencia registrada en `FUENTES.md` (las referencias son las
-  de [`../video-base/MATERIAL.md`](../video-base/MATERIAL.md)). No se usan fotos ni videos de personas reales
-  (actores, influencers, clientes) sin permiso; el logo y la marca del cliente o del sponsor de la campaña sí
-  se usan, porque son suyos. La voz nunca imita a una persona real.
-- **El cierre cierra.** Un anuncio termina con marca + eslogan + CTA, no con otra escena de contenido.
-- **La música puede ser la protagonista.** Si el anuncio va sobre una canción (la oficial de una campaña, un
-  jingle, la que trajo el usuario), `sonido: "musica"` en `publicidad.json`: no hay voz ni subtítulos de
-  karaoke — los textos en pantalla (`titular`/`sub`) cargan el mensaje y cada escena lleva `t`, el segundo
-  exacto donde entra, sincronizado a mano con los golpes de la pista. Con locución encima de la canción,
-  `sonido: "ambos"` (la música suena a volumen real, no de fondo). Sin `sonido`, es `"voz"` como siempre.
-- El proyecto va en `<nombre>` (la ruta completa de la línea `Carpeta:` del mensaje: úsala tal cual, no depende
-  de dónde estés). Sin ella, `publicidad-<tema>`.
+El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vertical. El horizontal no es el vertical recortado: el producto va a
+un lado y lo escrito al otro. `portada.png` se dibuja sola con el producto y lo primero que se lee: en vertical es el primer cuadro del video; en
+horizontal, la miniatura (1280×720). Para que diga otra cosa, `"portada": {"titular": "…", "resalta": "…"}`; si dejas tu propio `portada.png`, se queda.
 
-## Formato
-
-El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vertical. Lo común a todos los
-estilos está en [`FORMATO.md`](../video-base/FORMATO.md).
-
-- **`Formato: vertical`** (1080×1920): los titulares van en el tercio superior sobre el material, el `sub`
-  debajo, los subtítulos en la franja baja cuidando no tapar la interfaz de TikTok y Reels. La tarjeta de marca
-  apila: logo arriba, eslogan al centro-bajo, píldora del CTA abajo. Lleva la portada de primer fotograma.
-- **`Formato: horizontal`** (1920×1080, para YouTube): el titular ocupa el ancho sin encogerse, el material
-  llena el cuadro y la tarjeta de marca reparte logo, eslogan y CTA en vertical con aire a los lados. La portada
-  no va dentro del video: `portada.png` es la miniatura de YouTube (1280×720) según
-  [`PORTADA.md`](../video-base/PORTADA.md).
+Con la línea `Duración:`, `"dura"` lleva lo que pidió: un número de segundos o `[15, 20]`. `--revisa` lo comprueba con las palabras del guion y,
+luego, con la voz. Sin ella, de 12 a 45 s en vertical y de 12 a 60 en horizontal. Con `Duración: 65 a 90 s`, `"monetizar": true`
+([`DURACION.md`](../video-base/DURACION.md)).
 
 ## Pasos
 
-0. **Proyecto.** Se crea con `python -I -B -X utf8 <skill>/scripts/nuevo.py <nombre> [--vertical]` (el
-   `--vertical` sale de la línea `Formato:` del mensaje): copia la plantilla de Remotion (`src/`,
-   `package.json`…), pone las fuentes del estilo en `public/assets/pub/` y enlaza el `node_modules` compartido.
-   Queda la carpeta del proyecto con `fuentes/material/`, `fuentes/flow/`, `fuentes/voz/`, `public/material/`,
-   `public/marca/`, `material/`, `marca/`, `work/`, `out/` y `revision/`.
-1. **Marca.** Antes de escribir nada: `marca.json` con lo verificado — nombre, eslogan, CTA, `color` y
-   `fondo` (hex), `logo` (la ruta del archivo oficial) y `sitio`. Si falta algo esencial (sobre todo el logo o
-   el eslogan), se pregunta al usuario en un solo mensaje con lo que ya se encontró propuesto. Los colores de
-   la marca solo se ponen si están verificados en su sitio o guía de marca; sin ellos, el CTA sale blanco
-   sobre oscuro. Los colores y textos de la marca entran en la edición como variables CSS: la píldora del CTA
-   toma `color` con su tinta calculada, la tarjeta de marca toma `fondo` y el karaoke enciende la palabra
-   activa con `color` (amarillo si la marca no trae color).
-2. **Investigación.** En `fuentes/investigacion.md`: qué se vende, a quién, qué lo prueba (datos, demos,
-   comparaciones honestas) y qué claims hay que confirmar. Si el anuncio es de una campaña con reglas (un
-   concurso, un hashtag, una mención obligatoria), las bases y condiciones van anotadas aquí.
-3. **Guion.** Con la línea `Duración:`, el anuncio dura eso ([`DURACION.md`](../video-base/DURACION.md)): se
-   reparte entre la anatomía y el gancho sigue en los primeros 3 segundos. Con `Serie:`, sigue su archivo
-   ([`SERIES.md`](../video-base/SERIES.md)), contado con lo que se anuncia. En `guion.md`: la narración entera con la anatomía gancho → problema → solución → prueba →
-   cierre. Las líneas en negrita son los textos en pantalla (`titular`, `sub`, CTA), no se narran. El cierre se
-   narra como los demás (la voz puede decir el eslogan y el CTA) y su escena no lleva `titular` si ya está en
-   `marca.json`.
-4. **Voz y música.** La voz se genera de forma autónoma: con `generar_voz` si el mensaje indica una voz de
-   AI Studio, Fish Audio o ElevenLabs (la del mensaje manda, no se cambia por TTS) o, sin la línea `Voz:`,
-   automáticamente con TTS en `fuentes/voz/` sin detener el turno. Con `Voz: la manda el usuario`, entrégale el
-   guion y espera su audio. Se masteriza a −14 LUFS con `node <base>/scripts/masterizar.mjs`.
-   - Si el usuario trajo su propia canción o audio de campaña, va en `public/musica.mp3` (o `musica.mp3`/`.wav`).
-   - Con `sonido: "musica"` no hay voz: la canción es la pista entera y los cortes de `publicidad.json` se
-     marcan a mano en `t` (segundos), escuchándola — cada escena entra en un golpe o cambio de la música.
-   - Con `sonido: "ambos"` la canción suena a volumen real debajo de la locución.
-5. **Montaje declarativo.** En `publicidad.json`: `formato`, `sonido` si no es `"voz"`, y `escenas` — la
-   primera `gancho`, la última `cierre`, el resto `problema`/`solucion`/`beneficios`/`prueba`/`oferta`
-   según la historia. Cada escena con su ancla de tiempo — `palabra` del guion donde entra (con voz) o `t`
-   en segundos (en modo música) —, `titular` (hasta 90 caracteres) y `sub` (hasta 80) si hacen falta,
-   `oferta` (el texto del sticker, hasta 30, solo en `tipo: oferta`) si hay precio o descuento, y `material`:
-   una lista de
-   1 a 4 cosas que reparten su tramo, `{"foto": "<ruta o referencia>"}` (paneo Ken Burns) o `{"clip":
-   "<ruta o referencia>", "desde": <segundo>, "velocidad": <n>}` (0.6 = cámara lenta). Las referencias las da
-   `buscar.py` y `hacer.py` las baja con su licencia en `FUENTES.md`.
-   - **Dónde vive el material.** `hacer.py` baja lo con licencia a `fuentes/material/`; lo generado en
-     Flow a `fuentes/flow/`; lo que traiga el usuario o salga por otro camino, a `material/`. En
-     `publicidad.json` se referencia siempre por ruta relativa al proyecto, y la etapa «Material» de la
-     card muestra todo lo que haya en esas carpetas.
-   - **Material generado (Flow):** si el mensaje trae `Clips: genéralos en Google Flow…` o el usuario pide
-     escenas cinematográficas, los clips se generan con `generar_video` ([`../video-base/FLOW.md`](../video-base/FLOW.md))
-     y se guardan en `fuentes/flow/`; en `publicidad.json` se referencian como ruta local, p. ej.
-     `{"clip": "fuentes/flow/gancho.mp4", "desde": 0}`. Reglas de dirección de arte: **una sola descripción de
-     estilo** escrita una vez y repetida en todos los prompts (los mismos colores de `marca.color`, la misma
-     luz, el mismo tipo de cámara) para que las escenas parezcan del mismo comercial; el logo oficial **nunca**
-     va dentro de un clip generado — se compone en el cierre, donde sale exacto. El audio de los clips no se
-     usa: la pista del proyecto es la que manda. Si `generar_video` deja el pedido en fila, no lo esperes
-     consultando: sigue con lo que no lo necesita y cierra avisando (FLOW.md).
-   - Escenas sin `material`: tarjetas sobre fondo con los textos centrados (el gancho de texto puro vale).
-6. **Render.** Se corre `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta del proyecto>
-   [--formato vertical|horizontal] [--revisa]`. Valida el proyecto en un segundo (`--revisa`, sin red ni voz):
-   la anatomía, las palabras del guion en orden (o los `t` crecientes en modo música), el logo declarado y el
-   material. Después hace todo: baja el material una vez por URL, la voz masterizada con la música según el
-   `sonido` a `public/sonido.wav`, la edición de Remotion en `src/edicion.json` (el director pone cada tramo
-   de material —foto con paneo suave, clip con su `desde` y `velocidad`—, los textos del anuncio que entran
-   con fundido y subida en cada corte, la tarjeta de marca del cierre con el logo en su caja sin deformar, el
-   eslogan ajustado al ancho y la píldora del CTA en el color de la marca, todo con entradas escalonadas,
-   y los subtítulos karaoke en Anton con la palabra activa del `color` de la marca —capas dentro de la
-   composición, cortados donde empieza la tarjeta de marca; en modo música no hay—), las pistas del sonido
-   por separado en el bloque `sonido` de `edicion.json` —la voz, la música y cada efecto en su golpe, de los
-   mismos `cues_de()` de la mezcla— para que el monitor en vivo las oiga y la línea de tiempo las muestre por
-   carril, el render sin audio con
-   los cuadros de los clips ya sacados (`cuadros_render.cjs`, `--muted`: `sonido.wav` entra después por
-   ffmpeg, no por el `<Audio>` del render), la portada de primer
-   fotograma en vertical y la hoja de revisión. Deja `revision/hoja.png` y `revision/tiempos.json`.
-7. **Revisión.** Se mira `revision/hoja.png`: que el gancho se lea en el primer cuadro, que el titular no tape
-   la cara o el producto clave del material, que la tarjeta de marca cierre con fuerza (logo nítido, eslogan
-   legible, píldora del CTA que se distingue) y que en horizontal todo se lea a 480×270.
-8. **Final.** El video queda en `out/publicidad-<nombre>.mp4`, solo él: los subtítulos van dentro del video
-   desde el render y `sonido.wav` entra por ffmpeg, así que no hay base ni `.ass` que reenviar (como en el
-   top y el documental). Se pasa `node <base>/scripts/comprobar.mjs`. En horizontal, `portada.png` es la
-   miniatura de YouTube según [`PORTADA.md`](../video-base/PORTADA.md).
-9. **Retoques en el Editor.** Los textos, la tarjeta y cada línea de subtítulos salen editables (palabras y
-   tramo): el Editor los guarda en `public/edicion.json` (`capas`) y `scripts/final.py` vuelve a dibujar con ellos.
-   También puede poner su foto o su clip en lugar de uno tuyo (`material`; regla 5 de [`MATERIAL.md`](../video-base/MATERIAL.md)).
+0. **Proyecto.** `python -I -B -X utf8 <skill>/scripts/nuevo.py <nombre> [--vertical]` (el `--vertical` sale de la línea `Formato:`).
+1. **Marca.** `marca.json` con lo que dio el usuario o está en su web oficial:
 
-**El proyecto entregado queda limpio.** Al terminar bien, `hacer.py` borra las mezclas de `revision/`
-(`mezcla.wav`, `audio_master.wav`, y los restos del pipeline viejo `seg-*.mp4`, `visual.mp4`, `concat.txt`,
-`txt/`, `cierre-txt/` si el proyecto venía de antes: ya son el video final y se regeneran en cada corrida),
-las `*.huella` del proyecto (marcas de dedup del servidor, fuera de `node_modules`) y `portada.jpg` cuando ya
-está `portada.png`. La voz queda solo en `fuentes/voz/` (las copias viejas de `public/` y la raíz se mudan o
-borran). Se quedan a propósito `revision/hoja.png`, `revision/tiempos.json` y `revision/transcripcion.json`
-(caché de la voz), `fuentes/` (investigación, material con licencia y voz), `fuentes/flow/` (lo generado),
-`material/` y `marca/` (lo traído por el usuario), `public/` (`sonido.wav`, `material/` y `marca/` con los
-enlaces del render, `assets/pub/` con las fuentes), `src/edicion.json` y la línea GSAP (la edición, para el
-monitor en vivo), `out/` (solo el mp4 final), `node_modules` (enlace compartido), `marca.json`,
-`publicidad.json` y `FUENTES.md`. No dejes scripts ni logs sueltos en la raíz ni en `fuentes/`: lo de un solo
-uso va a `$TEMP`.
+       {"nombre": "…", "eslogan": "…", "cta": "Elige la tuya", "sitio": "marca.com", "color": "#1f6b3f", "color2": "#f0a11e",
+        "fondo": "#12301e", "logo": "marca/logo.png", "letra": "marca/suya.ttf"}
+
+   `nombre`, `eslogan`, `cta` y `color` no faltan. `color2`, `fondo` y `letra` (la tipografía de la marca, si la manda) son opcionales. Si falta el
+   logo, pídelo en un solo mensaje con lo demás que falte; sin él, la firma lleva el nombre en letras.
+2. **Fotos.** De lo que haya salen los planos. Lo mejor es una foto grande del producto **recortada, en PNG transparente**: se pone en el plató con
+   su sombra y su luz. Una con su fondo va como una lámina. De una app o una web, capturas limpias, sin datos de nadie. Pídelas al usuario; un
+   producto real no se genera con IA, porque no saldría el suyo. Pide también la foto que **prueba** lo que promete: helada y con gotas, abierta, por
+   dentro, con lo que le cabe. Lo que se ve convence más que el titular; si no la hay, el titular no lo da por visto.
+3. **Investigación.** `fuentes/investigacion.md`, un apartado por hecho:
+
+       ## H1 · La oferta
+       - Dato: Hasta el 31 de enero de 2027 cuesta 19 euros en vez de 38 euros, un 50 % menos.
+       - Fuente: Condiciones de la oferta, 2 ene 2027 — https://…
+
+       ## H2 · Marta Quiroga
+       - Dato: Marta Quiroga, jardinera, la usa desde hace 8 meses.
+       - Cita: «A las cinco de la tarde todavía suena el hielo.»
+       - Fuente: Entrevista, 4 feb 2026 — https://…
+
+       - Imagen: material/botella.png — foto del cliente, cedida para esta campaña
+
+4. **Guion.** `guion.md`: solo lo que se dice, unas 2,7 palabras por segundo. Frases cortas. Con `Serie:`, sigue su archivo
+   ([`SERIES.md`](../video-base/SERIES.md)).
+5. **Los planos.** `publicidad.json` ([abajo](#publicidadjson)). Luego `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta> --revisa`:
+   lo dice todo antes de pedir la voz.
+6. **Voz.** Con `generar_voz` si el mensaje trae una voz; sin la línea `Voz:`, con la automática, sin detener el turno. Con `Voz: la manda el usuario`,
+   entrégale el guion y espera su audio. Va en `fuentes/voz/`.
+7. **Render.** El mismo `hacer.py` sin `--revisa`, de fondo. Deja `out/publicidad-<nombre>.mp4`, `portada.png` y `revision/hoja.png`.
+8. **Míralo.** La hoja entera y, de cerca, la firma: que el producto se vea bien recortado, que nada tape lo que importa y que el texto se lea
+   pequeño. Un `foco` mal puesto en un `detalle` es lo que más se corrige.
+
+La música la compone el script para ese anuncio: su tempo cae en los cortes, crece hasta la firma y acaba ahí. Si el usuario trae la suya, va en
+`public/musica.mp3` y se usa esa. Con `"sonido": "ambos"` suena más alta bajo la voz. Con `"sonido": "musica"` no hay voz ni guion: cada plano lleva
+`t`, el segundo en que entra, en lugar de `palabra`.
+
+En el Editor se cambian los textos, los subtítulos y cada foto, y «Renderizar» (`scripts/final.py`) lo dibuja otra vez con esos cambios.
+
+## publicidad.json
+
+    {"direccion": "tienda", "titulo": "La Nevalta a mitad de precio", "dura": [12, 20], "idioma": "es",
+     "producto": {"foto": "material/botella.png", "focos": [[0.5, 0.12], [0.5, 0.63]]},
+     "planos": [
+       {"ve": "producto", "palabra": "La botella", "titular": "A mitad de precio", "resalta": "mitad", "hecho": "H1"},
+       {"ve": "precio", "palabra": "Antes 38", "entra": "Ahora", "precio": "19 €", "antes": "38 €", "rebaja": "-50 %", "hasta": "2027-01-31", "hecho": "H1"},
+       {"ve": "beneficios", "palabra": "24 horas", "titular": "Fría, y sin gotas", "hecho": ["H2", "H3"],
+        "lista": [{"texto": "24 horas fría", "icono": "frio"}, {"texto": "Tapa que no gotea", "icono": "gota", "palabra": "Tapa"}]},
+       {"ve": "cierre", "palabra": "Solo hasta", "entra": "Pídela", "fecha": "Hasta el 31 de enero", "hecho": "H1"}]}
+
+`producto.focos` son los sitios que merecen un primer plano, de 0 a 1 en el producto; sin ellos los busca el script. `producto.aparato` es
+`telefono` o `navegador`. `idioma` es el de las palabras que pone el estilo («Hasta el…», «Fuente»): `es` o `en`. `aviso`, una línea legal en la firma.
+`corrige`, lo que la transcripción oyó mal: `{"nevada": "Nevalta"}`.
+
+Todos los planos llevan `ve` y `palabra`: de una a tres palabras del guion donde entra (y `vez` si se dicen más de una). Casi todos, `titular` (hasta 44
+letras), con una palabra que `resalta`, y a veces `apoyo`, una línea debajo. `entra` es la palabra en que aparece lo importante de ese plano: el
+precio, la cifra, el después, el botón. `sitio` (0, 1, 2) elige otro rincón del plató.
+
+| `ve`            | Qué se ve                                               | Lo suyo                                                                                                  |
+| --------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `producto`      | el producto en su plató, entero y de cerca              | `foto` si no es la de siempre; `cae`, lo que le cae dentro (hielo, granos: una foto recortada); `aire`. Con `entra`, es una silueta hasta esa palabra |
+| `detalle`       | un primer plano a todo cuadro                           | `foco` [x, y], o varios (uno por toma), `abarca` (cuántos anchos del producto caben: 0.4 muy cerca, 1.2 casi entero), `foto`, `aire` |
+| `pantalla`      | la app o la web en su aparato, usándose                 | `pantallas`: de 1 a 4 `{"foto", "palabra", "toca": [x, y], "acerca": [x, y, escala], "desliza"}`; repite la `foto` con otra `acerca` y la cámara va de una parte a otra |
+| `antes_despues` | lo de antes y, con `entra`, lo de después               | `foto_antes`, `foto_despues`, la misma toma, y su `hecho`                                                 |
+| `beneficios`    | el producto y una lista que entra con la voz            | `lista`: de 2 a 4 `{"texto", "icono", "palabra"}`                                                         |
+| `testimonio`    | la cita, encendiéndose palabra a palabra, y de quién es | `cita`, `quien` `{"nombre", "que"}`, `permiso`, `hecho`, `foto` de esa persona, `pagado`                  |
+| `precio`        | la etiqueta, con el de antes tachado y el sello         | `precio`, `antes`, `rebaja`, `hasta` (2027-01-31), `condiciones`, `hecho`                                 |
+| `cifra`         | un número enorme junto al producto                      | `cifra`, `que`, `fuente`, `hecho`; `parte` (0 a 1, o `true` si es un %) dibuja su barra                   |
+| `escena`        | el producto en uso, a todo cuadro                       | `foto` o `clip` (con `desde` y `velocidad`): del usuario, de un banco o generado, sin el producto dentro  |
+| `letras`        | una palabra enorme detrás del producto                  | `texto`: el nombre, una idea                                                                              |
+| `cierre`        | la marca, su eslogan y su botón                         | `entra` (el botón), `otros` (otras dos fotos), `pantalla` en una app, `fecha`                             |
+
+`aire` es `frio`, la niebla que baja por algo helado, o `vapor`, el de algo caliente.
+
+Los iconos: `gota`, `reloj`, `frio`, `calor`, `hoja`, `escudo`, `envio`, `candado`, `corazon`, `dinero`, `rayo`, `peso`, `casa`, `hecho`, `caja`, `mapa`,
+`calendario`, `persona`, `herramienta`.
+
+`--revisa` para también si hay menos de cuatro tratamientos distintos (tres en `tienda` y `testimonio`), si uno sale dos veces seguidas (dos
+`pantalla` o dos `detalle` valen si enseñan otra cosa) o si acaba sin `cierre`. El orden es tuyo: no repitas siempre «producto, beneficios, precio».

@@ -1,72 +1,206 @@
 ---
 name: video-politica
-description: Hace un video de análisis político y económico incisivo y riguroso («Política sin filtro»), vertical (TikTok, Reels, Shorts) u horizontal (YouTube). Formato de alto impacto y debate basado en evidencia demostrable: qué decidió el político, cuánto costó, a quién benefició y cómo afectó a los ciudadanos, con documentos oficiales resaltados, cifras duras, subtítulos dinámicos en colores de choque y remate polarizante para comentarios. Úsalo cuando pidan un video de política, análisis de gobernantes, medidas económicas polémicas o noticias políticas sin censura.
+description: Hace un análisis político y económico con sus pruebas a la vista («Política sin filtro»), corto para redes (65 a 90 segundos) o largo para YouTube (8 a 12 minutos, con capítulos), de cualquier país y de cualquier lado. El documento con la frase subrayada, la cifra con su gráfica, antes y después, quién decide y quién paga, la promesa contra el resultado y siempre la otra versión, cada dato con su fuente en pantalla. Úsalo cuando pidan un video de política, de un gobierno, de una medida económica, de un presupuesto o de una promesa electoral.
 ---
 
 # Política sin filtro
 
-`<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Lee su [`LEEME.md`](../video-base/LEEME.md) (los
-errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md), [`VOZ.md`](../video-base/VOZ.md), [`PORTADA.md`](../video-base/PORTADA.md) y [`FLOW.md`](../video-base/FLOW.md) (con qué se generan las imágenes: la línea `Imágenes:`) antes de empezar.
+`<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Antes de empezar lee de la base
+[`LEEME.md`](../video-base/LEEME.md) (los errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md),
+[`DURACION.md`](../video-base/DURACION.md), [`VOZ.md`](../video-base/VOZ.md), [`MATERIAL.md`](../video-base/MATERIAL.md),
+[`PORTADA.md`](../video-base/PORTADA.md) y [`FLOW.md`](../video-base/FLOW.md) (con qué se hacen las imágenes: la línea
+`Imágenes:`). Con la línea `Serie:`, el tema sale de [`SERIES.md`](../video-base/SERIES.md). Si el mensaje trae `Lote:`,
+[`LOTE.md`](../video-base/LOTE.md). Para un cambio en un video ya hecho, [`CONVERSAR.md`](../video-base/CONVERSAR.md).
 
-Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
+«Sin filtro» es que se ve la prueba, no que se grita. Cada escena lleva en pantalla su número de prueba y de dónde sale: quien
+no esté de acuerdo puede ir a mirarla.
 
-## La esencia
-
-Un formato periodístico incisivo, serio y de alta retención donde se expone la gestión de figuras públicas y gobiernos con datos fríos y pruebas contundentes:
-
-- **Crítica dura fundamentada en evidencia:** Se puede señalar con firmeza que una decisión perjudicó al país, siempre que haya respaldo. Es mejor exponer decretos, partidas presupuestarias, contratos y consecuencias cuantificables que atribuir delitos o intenciones sin pruebas judiciales.
-- **Estructura de 60 segundos (Retención máxima):**
-  - **0–5 s (El Gancho):** Dato demoledor o pregunta incómoda que detiene el scroll (*«¿A dónde fueron a parar los 40 millones del fondo de emergencia?»*).
-  - **5–20 s (La Decisión):** Qué hizo el político, en qué fecha y qué prometió al anunciarlo.
-  - **20–40 s (El Impacto Real):** Qué consecuencias trajo al país o la población: inflación, desempleo, a qué sector benefició y cómo afectó al bolsillo común.
-  - **40–55 s (Las Pruebas):** Recortes de auditorías oficiales, contratos, leyes en gaceta o declaraciones grabadas con efecto de resaltador.
-  - **55–60 s (Cierre crítico + Pregunta):** Conclusión frontal y pregunta abierta para detonar el debate en los comentarios (*«Los números están ahí. La pregunta es: ¿negligencia o beneficio propio? Te leo en los comentarios»*).
-- **Estructura de 65 a 90 segundos** (solo con `Duración: 65 a 90 s`, para monetizar: [`DURACION.md`](../video-base/DURACION.md)). Más hechos y más pruebas, nunca la misma idea dicha dos veces: 200–230 palabras en 6 bloques, contados sobre unos 80 s:
-  - **0–5 s (El Gancho):** el mismo de arriba.
-  - **5–20 s (La Decisión):** qué hizo, en qué fecha y qué prometió al anunciarlo.
-  - **20–40 s (El Impacto Real):** dos consecuencias medidas, cada una con su cifra y a quién le tocó.
-  - **40–60 s (Las Pruebas):** dos documentos distintos, cada uno con lo que demuestra.
-  - **60–72 s (La Otra Versión):** qué respondió el político o el gobierno y qué dicen los datos de esa respuesta. Si no respondió, se dice.
-  - **72–80 s (Cierre crítico + Pregunta):** la conclusión y la pregunta abierta.
-- **Subtítulos de impacto visual:** En **Archivo Black** (la ancha del mitin), bloques de 3 palabras con colores de choque: **amarillo fluorescente** `#ffff00` para cifras, dinero y fechas; **rojo alarma** `#ff3333` para palabras de conflicto y tensión; **blanco puro** con contorno negro profundo de fondo.
-- **Material híbrido (Fotos reales + IA):**
-  - Si el video habla de una **persona real identificable** (presidente, ministro, candidato, figura pública), su foto real es obligatoria: se busca en Wikimedia Commons u otro banco con licencia — `buscar.py` con `foto:` la encuentra y `montaje.json` la declara como referencia (`commons:File:…`, `nasa:…` o la URL de la imagen); `hacer.py` la baja a `fuentes/material/` y anota su licencia en `FUENTES.md`. Las fotos que suba el usuario a `fuentes/material/` tienen prioridad sobre las del banco.
-  - Si el usuario no sube archivos propios y el tema no es una persona, Hermit genera las ilustraciones, gráficos conceptuales y portadas con lo que diga la línea `Imágenes:`, sin detener el turno. La IA nunca retrata a una persona real identificable: para gente de verdad, siempre foto con licencia.
+Todo pasa sobre una mesa, con una sola luz: los papeles caen, se firman y se sellan; lo que se cuenta está en maqueta, y la
+cámara va a lo que se dice. Nada espera vacío: cada cosa llega cuando la nombra la voz. Eso lo dibuja el código; tú eliges qué
+se pone en la mesa.
 
 ## Lo que no se negocia
 
-- **Rigurosidad en los datos:** Cifras, fechas y nombres deben estar respaldados en `fuentes/caso.md`.
-- **Sin marcas de agua ni rótulos artificiales:** Las imágenes (sean fotos reales, capturas o generadas) se muestran siempre limpias, profesionales y a pantalla completa. Queda estrictamente prohibido estampar textos como «Recreación visual», «No es foto de prensa» o sellos ficticios sobre la imagen; la transparencia sobre las fuentes se expresa en el contenido del análisis y en el guion, no ensuciando el material visual.
-- **Audio masterizado a −14 LUFS:** Con música incidental de tensión a bajo volumen y **ducking real** bajo la voz (el `hacer.py` lo hace solo si hay `public/musica.mp3|wav`).
-- **Personas reales:** las ilustraciones con IA nunca retratan a una persona real identificable; la foto del político o la figura pública se busca con licencia en los bancos de [`MATERIAL.md`](../video-base/MATERIAL.md) y queda registrada en `FUENTES.md`. Las fotos y recortes de archivo del usuario entran con su licencia registrada.
-- El proyecto va en la carpeta de la línea `Carpeta:` del mensaje (úsala tal cual, no depende de dónde estés). Sin ella, `politica-<tema>`.
+- **Todo tiene su fuente.** Cada cifra, fecha, nombre y cita está en `fuentes/investigacion.md`; `--revisa` no deja seguir si
+  falta uno. Una cifra, una promesa o un antes y después llevan dos fuentes distintas. Si no la encuentras, no va.
+- **La otra versión va siempre**, corta o larga: qué respondió, con su fecha, o que se le preguntó y no contestó. No es una frase
+  suelta: lleva la cifra o el documento que la respalda y, al menos, 12 de cada 100 palabras del guion.
+- **Ni un delito ni una intención sin la sentencia de un tribunal.** Se cuenta qué se firmó, cuánto costó y a quién le tocó. Si
+  alguien acusa, se dice quién y en qué va, y en pantalla sale «Acusación» con su estado y su fecha: investigada, en juicio, con
+  absolución, archivada o sin causa abierta. Lo que dijo alguien va en su cita. «Mintió», «a propósito» o «se lo robaron» no
+  son un dato: `--revisa` los para.
+- **El cierre pregunta con los hechos delante y no insinúa.** Bien: «¿Qué debería exigir el próximo contrato?». Mal: una
+  pregunta que ya trae al culpable dentro.
+- **La misma vara para todos.** Al gobierno y a la oposición se les pide lo mismo: la misma clase de fuente, el mismo verbo, el
+  mismo tiempo para responder. El acento de `aspecto` no es el color de ningún partido de ese país: míralo antes de elegir.
+- **Las cuentas, completas.** Las gráficas salen siempre desde cero. Un porcentaje dice de qué, en `de`, y el dinero de años
+  distintos, si se descontó la inflación, en `precios`. Sale en pantalla, y `--revisa` lo pide.
+- **Ninguna persona real hecha con IA**, ni su cara ni su voz. De una figura pública, su foto con licencia
+  ([`MATERIAL.md`](../video-base/MATERIAL.md)) o ninguna. Una imagen hecha con IA nunca hace de prueba, y dice en pantalla
+  «Imagen hecha con IA»; una de archivo que no es la del hecho, «Imagen ilustrativa».
+- El proyecto va en la carpeta de la línea `Carpeta:`, tal cual. Sin ella, `politica-<tema>`.
 
-## Formato
+## Formato y duración
 
-El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vertical. Lo común a todos los estilos está en [`FORMATO.md`](../video-base/FORMATO.md).
+El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vertical.
 
-- **`Formato: vertical`** (1080×1920): encuadre 9:16 con titulares superiores de alerta, documentos en el tercio central y subtítulos dinámicos en la franja baja al 25 % del alto (cuidando no tapar los botones de TikTok/Shorts). Lleva la portada de primer fotograma.
-- **`Formato: horizontal`** (1920×1080, para YouTube): encuadre 16:9 con documentos a pantalla completa, gráficos de barras o comparativas lado a lado; el karaoke baja a la franja baja al 10 % del alto. La portada no va dentro del video: `portada.png` es la miniatura de YouTube (1280×720) según [`PORTADA.md`](../video-base/PORTADA.md) — se hace con `--fuente <base>/assets/fonts/ArchivoBlack-Regular.ttf --color "#ffff00"`.
+- **`Formato: vertical`** (1080×1920): el análisis corto. Algo cambia en pantalla cada 4 a 7 s. Sin capítulos. La portada va
+  de primer cuadro.
+- **`Formato: horizontal`** (1920×1080, YouTube): el largo, de 8 a 12 min, en capítulos de 1 a 2 minutos. Algo cambia cada 5 a
+  9 s. `portada.png` es la miniatura, y `capitulos.txt`, los tiempos para la descripción.
+
+Si el usuario pide otra cosa, `"version": "larga"` o `"corta"`, y con `Duración:`, `"dura": <segundos>` en `montaje.json`.
+
+**Estructura de 65 a 90 segundos**, la corta de siempre. Con `Duración: 65 a 90 s` ([`DURACION.md`](../video-base/DURACION.md)),
+además, `"monetizar": true`: `hacer.py` para si la voz o el video miden otra cosa. Son 200–230 palabras, contadas sobre unos
+80 s:
+
+- **0–6 s, `## Gancho`:** la cifra o la decisión, sin saludo. Que se entienda qué está en juego.
+- **6–22 s, `## Decisión`:** quién decidió qué y en qué fecha.
+- **22–42 s, `## Impacto`:** lo que cambió, medido, y a quién le tocó pagarlo.
+- **42–58 s, `## Pruebas`:** el documento, con su página, y lo que alguien que lo vivió dijo.
+- **58–70 s, `## La otra versión`:** qué respondieron y qué dicen los datos de esa respuesta.
+- **70–80 s, `## Cierre`:** dos o tres hechos y la pregunta.
+
+En la larga son las mismas seis partes, de 1.300 a 1.950 palabras: el primer capítulo abre la decisión, y «La otra versión»
+lleva su propio desarrollo, no una frase.
+
+**Subtítulos de impacto**, sin comillas: en una letra del mismo diseño, de una a tres palabras en vertical y una línea en horizontal. Las cifras y las
+fechas van en el color vivo del análisis. Las palabras de conflicto, no: eso ya es opinar.
 
 ## Pasos
 
-1. **Crear el proyecto:** `python -I -B -X utf8 <skill>/scripts/nuevo.py <carpeta> [--vertical]`
-   Crea la estructura con plantilla Remotion, enlaza `node_modules` compartido y copia los tokens del estilo (`public/assets/politica/`).
-2. **Investigación y guion:** Con la línea `Serie:`, el tema es el de su archivo ([`SERIES.md`](../video-base/SERIES.md)). En `fuentes/caso.md` los hechos, cifras oficiales y citas que respaldan el análisis. En `guion.md`: estructurado en los 5 bloques exactos (0–5s, 5–20s, 20–40s, 40–55s, 55–60s) con los textos de los titulares y llamadas de atención (en negrita `**Titular:**`, que no se narran). Con `Duración: 65 a 90 s`, los 6 bloques de esa estructura; con otra `Duración:`, los 5 en la misma proporción, hasta sumar lo pedido.
-3. **Voz:** La voz se genera en `fuentes/voz/` (o `public/voz.wav`/`voz.wav` como rutas viejas) como diga la línea `Voz:`: con `generar_voz` y esa voz, o con el audio que mande el usuario; sin la línea, con TTS. Va masterizada a −14 LUFS (`masterizar.mjs` de video-base). Una voz firme y autoritaria sienta el análisis.
-4. **Escenas:** En `montaje.json`: `formato` y `escenas` — cada escena con la `palabra` del guion donde entra (una a tres palabras seguidas, en orden), su `imagen` y su `titular` opcional (el banner de alerta arriba, hasta 90 caracteres):
-   - `imagen`: la ruta de un archivo del proyecto (lo que subió el usuario o se generó, en `fuentes/material/`) **o una referencia de foto con licencia** que `hacer.py` baja solo y anota en `FUENTES.md`: `commons:File:Nombre.jpg`, `nasa:<id>` o la URL de la imagen. Las de Commons se buscan con `buscar.py` (`foto:`). Cada imagen entra con su paneo Ken Burns (zoom 1,0↔1,15 alternando por escena) y su fundido de entrada y salida de 0,18 s — la transición editorial del estilo—, limpia y a pantalla completa.
-   - `titular`: el banner superior en Archivo Black blanco con contorno negro, centrado arriba; vive lo que dura su escena. Las cifras y fechas del titular no se colorean: el color de choque es solo de los subtítulos.
-   - `"monetizar": true`, junto a `formato`, solo con `Duración: 65 a 90 s`: `--revisa` avisa si el guion no da para eso antes de pedir la voz, y `hacer.py` para si la voz o el MP4 terminado no duran de 65 a 90 s.
-   - `palabra`/`vez` como en `momentos.json`: una a tres palabras seguidas del guion.
-5. **Música:** Si el video lleva cama de tensión con licencia, va en `public/musica.mp3` (o `musica.mp3`, `public/musica.wav`): suena a bajo volumen debajo de la voz, con entrada y salida en fundido y ducking real.
-6. **Montaje y render:** `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta del proyecto> [--formato vertical|horizontal] [--revisa]`.
-   - `--revisa`: valida `montaje.json` en un segundo sin red ni voz (forma, `palabra` en orden en el guion, referencias bien formadas).
-   - En la corrida completa: baja las imágenes una vez por URL, transcribe la voz (`revision/transcripcion.json`), mezcla la voz con los efectos del estilo y la música masterizada a −14 LUFS en `public/sonido.wav`, escribe `src/edicion.json` con el director —cada imagen con su paneo y fundidos, el titular, los subtítulos de impacto en capas, y el bloque `sonido` de pistas separadas (voz, música en loop con su ducking y cada efecto en su golpe, de los mismos `cues_de()` de la mezcla) para que el monitor en vivo las oiga y la línea de tiempo las muestre por carril— y renderiza con Remotion (`--muted`, cuadros pre-sacados) muxando el audio con FFmpeg hacia `out/politica-<nombre>.mp4`.
-   - Sonido del estilo: `subboom_1` + `riser_1` (el golpe grave y la subida) al abrir; `swish_1` al entrar cada escena (el barrido de la transición); `click_1..3` rotando (el golpe del titular que se estampa) en cada escena con `titular`; `impact_1` en la última escena (el golpe del cierre polarizante). Secos: el peso lo pone el análisis, no los efectos.
-   - Subtítulos de impacto: líneas de hasta 3 palabras en Archivo Black, cronometadas palabra a palabra con la transcripción y medidas con la fuente real (lo que no cabe en el marco pasa a otra línea, nunca se achica la letra ni se sale del cuadro); la cifra/dinero en **amarillo `#ffff00`**, la alarma en **rojo `#ff3333`**, el resto en blanco con contorno negro — las mismas reglas del formato viejo.
-7. **Revisión y entrega:** Se mira `revision/hoja.png`: que el titular se lea arriba sin tapar, que las cifras salten en amarillo y la alarma en rojo, y que ninguna palabra quede cortada ni tapada por los subtítulos. Se pasa `node <base>/scripts/comprobar.mjs` al video. El proyecto entregado queda limpio: `out/` solo con el mp4, voz en `fuentes/voz/`, material con licencia en `FUENTES.md`. Los scripts de un solo uso van a `$TEMP` o se borran al usarlos, y nada de `README.md` ni notas de resumen en la raíz — todo lo que el proyecto conserva ya vive en su carpeta.
-8. **Retoques en el Editor.** El titular y cada línea de subtítulos salen editables (palabras y tramo): el Editor los
-   guarda en `public/edicion.json` (`capas`) y `scripts/final.py` vuelve a dibujar con ellos. El color de una palabra
-   va con su sitio en la línea: la cifra o la alarma que se cambia por otra palabra sigue en su color.
-   También puede poner su foto en lugar de una tuya (`material`; regla 5 de [`MATERIAL.md`](../video-base/MATERIAL.md)).
+1. **El proyecto:** `python -I -B -X utf8 <skill>/scripts/nuevo.py <carpeta> [--vertical]`.
+2. **La investigación**, en `fuentes/investigacion.md`. Entra a cada página y copia de ahí; no cites de memoria. Primero el
+   papel (la ley, el acta, el presupuesto, la auditoría) y luego la prensa.
+
+   ```markdown
+   ## H5 · El informe de la contraloría
+   - Dato: El informe 14, en su página 22, revisó el cambio de partida.
+   - Cita: «Palabra por palabra, como está en la fuente»
+   - Estado: probado
+   - Fuente: Contraloría de la Ciudad, informe 14, p. 22, 2 jun 2025 — https://…
+   - Fuente: Otro medio, 3 jun 2025 — https://…
+
+   ## Imágenes
+   - Imagen: fuentes/imagenes/obra.jpg — Archivo Municipal, dominio público, https://…
+   ```
+
+   Lo que va antes de la dirección en la primera `Fuente` **sale en pantalla**, en un renglón: nombre, documento, página y fecha.
+   En vertical caben unas 30 letras; si no, sale con menos detalle. `Estado: acusación` si no hay sentencia, y entonces
+   `- Causa: en investigación, 22 ene 2025` (o `en juicio`, `absuelto`, `archivada`, `sin causa`) con la fecha de lo último que se
+   sabe; `Viva: sí` si habla de una persona viva (y entonces dos fuentes). Un número que
+   calculas tú se escribe también en su `Dato`, y si nadie contestó, un hecho dice a quién se escribió y cuándo. Una imagen
+   hecha con IA lo dice en su línea: `- Imagen: fuentes/imagenes/aula.jpg — Hecha con IA`.
+3. **El guion**, en `guion.md`, con las seis partes de arriba como títulos, en ese orden (los títulos no se dicen). **Las
+   cifras, con números** («40 comedores», «2 años»): una escrita con letras no se comprueba sola. Frases cortas, con sujeto:
+   «el pleno aprobó», no «se aprobó».
+4. **Lo que se ve**, en `montaje.json` (abajo).
+5. **La revisión:** `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta> --revisa`. Tarda un segundo y dice todo lo que
+   falla de una vez. No pidas la voz hasta que pase. Si avisa de una tarjeta cortada o debajo del subtítulo, acorta su texto.
+6. **La voz**, en `fuentes/voz/`, según la línea `Voz:` ([`VOZ.md`](../video-base/VOZ.md)): firme y tranquila, sin ironía.
+   **La música**, según la línea `Música:`, en `public/musica.mp3`: `hacer.py` la nivela y la baja mientras se habla.
+7. **El video:** `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta>`, de fondo. Con `Imágenes: con ChatGPT…`,
+   `Imágenes: genéralas con Gemini…` o `Imágenes: genéralas en Google Flow con <modelo>…`, suma `--imagenes chatgpt`,
+   `--imagenes gemini` o `--imagenes "<modelo>"` para la portada. Uno largo se dibuja por partes de un minuto: si se corta, la
+   corrida que sigue empieza en la que faltaba.
+8. **Mira `revision/hoja.png` y la portada:** que se entienda sin sonido y que ninguna letra tape lo importante de su foto
+   (`foco` la mueve). Lo que no te guste se cambia en `montaje.json` y se corre otra vez.
+9. **La entrega:** el video; en la larga, lo de `capitulos.txt`; y `FUENTES.md`, que trae las fuentes de cada prueba con su
+   número para pegarlas en la descripción, y lo que quede por revisar.
+
+## montaje.json
+
+```json
+{
+  "formato": "vertical",
+  "titulo": "Cuarenta comedores: qué pasó con el plan",
+  "portada_titulo": "¿Y los comedores?",
+  "aspecto": { "diseno": "gaceta", "color": "imprenta" },
+  "escenas": [
+    {
+      "palabra": "Hoy funcionan", "hecho": "H1",
+      "promesa": { "promesa": "Un comedor en 40 escuelas", "resultado": "Abiertos en junio de 2025", "meta": 40, "logrado": 12, "unidad": "comedores" }
+    },
+    {
+      "palabra": "El 3 de marzo", "hecho": "H2",
+      "decisiones": { "titulo": "Quién decidió y cuándo", "pasos": [
+        { "fecha": "Mar 2023", "que": "Se aprueba el plan", "quien": "El pleno" },
+        { "palabra": "En junio", "fecha": "Jun 2024", "que": "4,1 millones pasan al estadio", "quien": "La alcaldía" },
+        { "palabra": "Y en mayo", "fecha": "May 2025", "que": "Se cierra el plan", "quien": "La alcaldía" }
+      ] }
+    }
+  ]
+}
+```
+
+`palabra` son las primeras palabras del guion donde entra (de una a tres seguidas, en orden; con `vez` si se repiten). Las
+partes marcadas con ● también pueden llevar la suya, y entran al decirse. `hecho`, de dónde sale lo que se ve: `"H1"` o
+`["H1", "H4"]`. `corrige`, arriba, es `{"lo que se oyó": "como se escribe"}`. `"idioma": "en"` pone los rótulos en inglés.
+
+| Tratamiento | Cómo se escribe | Para qué |
+|---|---|---|
+| `documento` | `{"emisor", "titulo", "pagina", "fecha", "texto", "marca", "claro"}` | El papel oficial. `texto` va tal cual en una `Cita` de su hecho, `marca` es la frase que se subraya y `claro`, lo mismo en la lengua de la calle. Con la imagen del original, `foto` y `zona` `[x, y, ancho, alto]` de la frase, de 0 a 1 |
+| `cifra` | `{"valor", "que", "unidad", "serie": [["2023", 1900], ["2025", 2300]], "meta": {"valor", "que"} ●, "dibujo", "de", "precios"}` | Lo que subió o bajó, en columnas de pie en la mesa y desde cero: el dinero, en monedas. `meta`, lo que decía el plan: su marca llega al decirlo, con lo que falta en hueco. `dibujo`, de qué se habla (los de `promesa`); con `pilar`, las columnas son pilares |
+| `antes_despues` | `{"antes": {"rotulo", "valor" o "foto"}, "despues": {…} ●, "cambio", "maqueta", "de", "precios"}` | La misma medida (un `valor` con su número) en dos columnas, o el mismo lugar en dos fotos. `maqueta`, lo que costó eso, al lado (las de `quien`) |
+| `decisiones` | `{"titulo", "pasos": [{"fecha", "que", "quien"} ●], "plano", "precios"}`, de 3 a 5 | Quién firmó qué, en orden: cada decisión es un papel que cae, se firma y se sella. Con `plano`, `puente` o `edificio`, la obra crece con cada una y se queda sin acabar: solo si no se acabó |
+| `quien` | `{"decide": {"quien", "que", "maqueta"} ●, "paga": {…} ●, "recibe": {…} ●}` | Quién decide, quién paga y, si lo hay, quién recibe, cada uno con su maqueta, y las monedas que van de uno a otro. `maqueta`: `ayuntamiento`, `ministerio`, `casas`, `estadio`, `obra`, `empresa`, `escuela`, `hospital`, `puente` o `terreno` |
+| `promesa` | `{"promesa", "resultado", "meta", "logrado", "unidad", "dibujo"} ●` | Lo prometido, uno a uno sobre la mesa y con su luz puesta; en su `palabra` se apagan los que no se hicieron. `dibujo`, lo que se cuenta: `comedor`, `escuela`, `casa`, `hospital`, `pilar`, `arbol`, `farola`, `cama`, `persona`, `obrero` o `edificio` |
+| `declaracion` | `{"texto", "quien", "cargo", "donde", "fecha", "contexto", "foto"}` | Lo que alguien dijo, tal cual, con lo que hace falta saber para entenderlo. Si `donde` es una radio, una entrevista o un pleno, suena en la mesa una grabadora; si es por escrito, su papel y una lupa. Sin `foto` no hay cara |
+| `mapa` | `{"titulo", "lugares": [{"nombre", "dato", "lon", "lat"} ●], "cruza": {"en", "valor", "que"} ●}`, hasta 4 | Solo si el lugar importa. Un hecho de la escena dice el nombre y sus coordenadas, copiadas de una fuente («Cádiz está en 36,53 N, 6,29 O»): si no, `--revisa` no pasa. Un lugar que no existe va con `"inventado": true`, `x` e `y` de 0 a 1 en vez de coordenadas e `isla` si lo es, y en pantalla dice «Mapa inventado». `cruza`, lo que se tarda de uno a otro, con su reloj: `en` es `ferri` o `camino` |
+| `foto` | `{"archivo", "fecha", "lugar", "titular", "foco"}` | El archivo. Si no es la del hecho, `"ilustra": true` en vez de `fecha` y `lugar`; hecha con IA, `"ilustra": "ia"` |
+| `version` | `{"quien", "fecha", "texto" o "sin_respuesta", "cifra": {"valor", "que", "dibujo"} ●, "intentos": [{"fecha", "como"} ●], "datos": {"texto"} ●}` | La otra versión, en su carta: llega a la misma mesa que las pruebas y se abre cuando la voz la lee. `cifra` es la que la respalda, contada uno a uno si lleva `dibujo` y no pasa de 200, o en grande si es una `maqueta` de `quien`; `intentos`, con `sin_respuesta`, cuándo y cómo se le preguntó; y `datos`, lo que dicen los datos de esa respuesta |
+| `cierre` | `{"hechos": [{"texto", "hecho"} ●], "pregunta": {"texto"} ●}`, 2 o 3 | La última escena, siempre: cada prueba vuelve a la mesa, en pequeño y con su número, y encima la pregunta |
+| `capitulo` | `{"titulo", "dibujo"}` | Solo en la larga. El primero abre la decisión. `dibujo`, de qué va, en grande: uno de `promesa` o una `maqueta`; si no, lo primero que se ve después |
+
+`de` acaba la frase «Porcentaje…»: «del presupuesto de 2025». `precios` es `"corrientes"` (sin descontar la inflación), el año al
+que se pasaron (`2025`), o `false` si no es dinero.
+
+**El ritmo.** Dos seguidas nunca llevan el mismo tratamiento, ni son las dos solo texto (`declaracion` sin `foto`, `version` sin `cifra` ni
+`intentos`, `capitulo`, `cierre`); la corta usa cinco distintos o más, y la larga, siete o más. Pon
+lo que se dice en ese segundo, y alarga o acorta cada escena según lo que cuenta: todas iguales suenan a plantilla.
+
+**El aspecto se elige por el tema**, no por costumbre. `--revisa` avisa si repites el de uno de los últimos análisis, su orden o
+su arranque, y dice cuáles están libres. Si el usuario pidió ese, o es una `Serie:` que lo conserva, `"aspecto_fijo": true`.
+
+- `diseno`: cada uno con su lugar, su luz y su manera de mover las cosas. `gaceta` (el archivo del diario oficial, con su lámpara:
+  leyes, historia, justicia), `presupuesto` (el estudio de planos, de día: dinero y contratos), `pleno` (el hemiciclo a oscuras,
+  con un foco: votaciones y promesas), `auditoria` (la oficina de los archivadores, con luz fría: cuentas e informes), `barrio`
+  (el tablón de corcho, con sol: escuelas, salud, vivienda, transporte).
+- `color`: `pizarra`, `ladrillo`, `tiza` (oscuros), `imprenta`, `salvia`, `cielo` (claros).
+
+**La portada** lleva `portada_titulo`, de 2 a 5 palabras, en la letra y los colores del análisis. Dice lo que está en juego, y ni
+acusa ni insinúa: es lo que más gente ve. Sin una hecha con IA, va sobre la primera foto de verdad o, si no hay, sobre la mesa del
+diseño con la primera prueba.
+
+## Si hay elecciones cerca
+
+Pon `"elecciones": true`. Las reglas cambian de un país a otro y de un año a otro: búscalas en la autoridad electoral de ese
+país, no de memoria, y dile al usuario qué encontraste, con su enlace y su fecha.
+
+- La veda: desde cuándo y qué no se puede publicar.
+- Las encuestas: qué hay que decir (quién la hizo, muestra, fechas, margen) y hasta cuándo se pueden difundir.
+- Si el video cuenta como propaganda, y qué pide entonces.
+- Las mismas preguntas, el mismo tiempo y el mismo orden de trato para todas las candidaturas.
+- Lo que pide cada red a un contenido político y a una imagen hecha con IA: la marca se pone al subirlo.
+
+## En el Editor
+
+Cada letra, rótulo, documento y línea de subtítulos es una capa con sus palabras y su tramo; cada foto, su fila de material; y
+la voz, la música y cada efecto, su pista. Lo que cambie el usuario queda en `public/edicion.json`, y su «Renderizar»
+(`scripts/final.py`) vuelve a dibujar con ello. También puede poner su foto en lugar de una tuya (`material`; regla 5 de
+[`MATERIAL.md`](../video-base/MATERIAL.md)), menos en un documento fotografiado: su frase va marcada en ese papel.
+
+## Un video de los de antes
+
+Uno cuyas escenas llevan `imagen` y `titular`, sin `aspecto`, se corrige en su `montaje.json` y se rehace con el mismo `hacer.py`:
+sale como salía. No le pongas `aspecto`: eso pide sus hechos y todas sus escenas nuevas. No lo pases al estilo nuevo si no te lo
+piden.
+
+## Lo que hay dentro
+
+`scripts/`: `nuevo.py`, `hacer.py` (que llama a `analizar.py`), `final.py` y `revisar.py` (lo que `--revisa` comprueba).
+`components/`: `analisis.py` (los tratamientos, en los dos formatos), `aspecto.py` (diseños y colores), `maqueta.py` (los cinco
+lugares y lo que se cuenta sobre la mesa), `objetos.py` (papeles, sellos, monedas, grabadora), `mapa.py`, y `director.py`, el de
+los videos de antes. `assets/analisis.css` y `assets/disenos/`, los papeles de cada diseño. `assets/mesa/`, el papel, el
+sello, la moneda, la madera y la luz, hechos aquí por código: no son de nadie.

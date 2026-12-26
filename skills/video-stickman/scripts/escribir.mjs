@@ -9,7 +9,7 @@
 // `src/revisor.tsx`). Se conservan `src/base.ts`, `src/ficha.ts`, `src/palabras.ts` y la superficie de `src/mundo.tsx`
 // (de donde salen `TT`, `PLANOS` y `ESCENAS`).
 
-import { rmSync, writeFileSync } from 'node:fs'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,12 +17,23 @@ import { pathToFileURL } from 'node:url'
 
 const raiz = process.cwd()
 
+/** Los módulos que una plantilla de antes no tiene: vacíos si el proyecto no los trae. */
+const EXTRA = [['Musica', 'musica'], ['Lugares', 'catalogo/lugares'], ['Aspectos', 'aspectos']]
+  .map(([n, f]) =>
+    existsSync(join(raiz, 'src', `${f}.ts`)) ? `import * as ${n} from "./src/${f}";` : `const ${n}: any = {};`
+  )
+  .join('\n')
+
 /** Lo que se compila: los valores que el Editor necesita, ya en la forma de `src/edicion.json`. */
 const ENTRADA = `
 import { FPS, W, H } from "./src/base";
 import { FICHA } from "./src/ficha";
-import { ESCENAS } from "./src/mundo";
-import { DUR, EFECTOS, GRUPOS, SUB_TAM, SUB_COLORES } from "./src/Video";
+import * as Mundo from "./src/mundo";
+import * as Video from "./src/Video";
+import { PALABRAS } from "./src/palabras";
+${EXTRA}
+const { ESCENAS } = Mundo;
+const { DUR, EFECTOS, GRUPOS, SUB_TAM, SUB_COLORES } = Video;
 
 // Los subtítulos palabra a palabra, una fila por grupo en pantalla (los mismos GRUPOS que dibuja el render): cada
 // palabra con su segundo en la voz. Las marcas del karaoke (clave/caja/icono) no aplican: este estilo pinta los
@@ -36,15 +47,26 @@ const subtitulos = GRUPOS.map((g, n) => ({
 })).filter((s) => s.palabras.length);
 
 // El estilo propio de los subtítulos del video (el karaoke de Video.tsx): tamaño, colores del karaoke y posición
-// (el texto va a 1190 px de 1920, centrado). La línea de tiempo lo usa para la previa fiel y el Editor para saber
+// (en vertical, a 1190 px de 1920; una plantilla de antes no la dice). La línea de tiempo lo usa para la previa fiel y el Editor para saber
 // que el estilo genérico no aplica; el render sigue saliendo de la plantilla, que lee su edición de public/.
 const estiloSubtitulos = {
-  posicionY: 0.65,
+  posicionY: Video.SUB_Y ?? 0.65,
   tamano: SUB_TAM,
   colores: SUB_COLORES,
 };
 
-export const edicion = { fps: FPS, ancho: W, alto: H, duracion: DUR, escenas: ESCENAS, efectos: EFECTOS, musica: FICHA.musica !== false, subtitulos, estiloSubtitulos };
+export const edicion = { fps: FPS, ancho: W, alto: H, duracion: DUR, escenas: ESCENAS, efectos: EFECTOS, musica: FICHA.musica !== false, subtitulos, estiloSubtitulos,
+  // Los letreros del decorado, editables, y la curva de la música: un proyecto de antes no los tiene.
+  capas: Mundo.CAPAS ?? [],
+  volumenMusica: Musica.VOLUMEN_MUSICA ?? 0.16,
+  ganancia: Musica.gananciasMusica?.(DUR),
+  // Lo que mira \`plan.py\`.
+  plan: {
+    ficha: { ...FICHA, actores: undefined, destellos: undefined },
+    planos: FICHA.planos, tt: Mundo.TT, palabras: PALABRAS,
+    lugares: Lugares.DATOS ?? {}, aspectos: Object.keys(Aspectos.ASPECTOS ?? {}),
+  },
+};
 `
 
 const REMOTION = `
