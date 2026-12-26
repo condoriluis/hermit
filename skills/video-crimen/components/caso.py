@@ -34,19 +34,24 @@ import candado  # noqa: E402
 import expediente  # noqa: E402
 import hechos  # noqa: E402
 import monetizar  # noqa: E402
+import texturas  # noqa: E402
 from bancos import Falla, fuentes_md, traer_items  # noqa: E402
 from capitulos import escribir, rango  # noqa: E402
 from disco import guardar_json  # noqa: E402
+from comp import FPS  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from momentos import Reloj, con_imagenes, esperar_portada, hoja, pedir_portada, segmentos_de, tiempos_de_escenas, titulo_portada  # noqa: E402
 from narracion import MUSICA, corregir, la_voz, sonar  # noqa: E402
 from nuevo import modulos, piezas  # noqa: E402
 from partes import dibujar  # noqa: E402
+from pistas import a_public, duracion_wav  # noqa: E402
 from revisar import FORMATOS, PARTES, archivos_de, entradas_de, revisar, ritmo_de_la_voz  # noqa: E402
 from subtitulos import grupos_de_lineas, palabras_tiempo  # noqa: E402
 
 SFX = SKILL / "sfx"
+SIN_NUMPY = ("✗ Falta NumPy, con el que se hacen la música, el ambiente, los efectos y el grano de la mesa: se instala en Hermit, en Opciones → Tu equipo. "
+             "Sin él, el video sale igual, solo con la voz y con la mesa lisa.")
 FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
 # Lo que el cierre se queda en pantalla cuando ya nadie habla: da tiempo a leer la última pregunta y a que la música acabe.
 COLA = 2.4
@@ -106,6 +111,16 @@ def cues_del_lugar(proyecto: Path, datos: dict, total: float) -> list[tuple[floa
     os.utime(archivo, (1_700_000_000, 1_700_000_000))
     paso = ambiente.LUGAR_S - ambiente.CRUZA_S
     return [(t * paso, archivo, LUGAR) for t in range(int(total // paso) + 1)]
+
+
+def solo_la_voz(proyecto: Path, voz: Path, total: float) -> dict:
+    """El sonido de un caso donde falta NumPy, con el que se mezcla: la voz, masterizada igual que siempre."""
+    cruda, lista = proyecto / "revision" / "mezcla.wav", proyecto / "public" / "sonido.wav"
+    ffmpeg("-i", str(voz), "-af", "apad", "-t", f"{total:.3f}", "-ar", "48000", "-ac", "2", str(cruda))
+    subprocess.run(["node", str(BASE / "masterizar.mjs"), str(cruda), str(lista), "--pico", "-1.4"], check=True)
+    cruda.unlink()
+    rel = a_public(voz, "voz", proyecto)
+    return {"voz": {"src": rel, "desde": 0, "hasta": round(min(total, duracion_wav(proyecto / "public" / rel)) * FPS), "volumen": 1.0}, "sfx": []}
 
 
 def anotar_fuentes(proyecto: Path, registro: dict, usadas: list[str], imagenes: dict) -> None:
@@ -232,9 +247,13 @@ def hacer(proyecto: Path, solo_revisa: bool = False, formato: str | None = None,
     con_ia = pedir_la_portada(proyecto, datos, fotos, con_imagenes(proyecto, imagenes), horizontal)
 
     reloj.paso("sonido…")
-    poner_musica(proyecto, datos, total, tramos_de(momentos_t))
-    cues = [(t, SFX / f"{n}.wav", g) for t, n, g in expediente.cues_de(momentos_t)] + cues_del_lugar(proyecto, datos, total)
-    pistas = sonar(proyecto, voz, sorted(cues, key=lambda q: q[0]), total)
+    if texturas.hay_numpy():
+        poner_musica(proyecto, datos, total, tramos_de(momentos_t))
+        cues = [(t, SFX / f"{n}.wav", g) for t, n, g in expediente.cues_de(momentos_t)] + cues_del_lugar(proyecto, datos, total)
+        pistas = sonar(proyecto, voz, sorted(cues, key=lambda q: q[0]), total)
+    else:
+        print(SIN_NUMPY, flush=True)
+        pistas = solo_la_voz(proyecto, voz, total)
 
     reloj.paso("edición…")
     subs = grupos_de_lineas(habla, expediente.estilo_de_subtitulos(datos["aspecto"]), ancho, alto)

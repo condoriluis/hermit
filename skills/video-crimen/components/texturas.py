@@ -3,6 +3,7 @@ imagen. Lo mismo de entrada da siempre el mismo archivo, y no se descarga nada.
 
     poner(public/assets/expediente, "madera", "#1e1811", "#f6ead2")   →  texturas/mesa.png y texturas/papel.png
 """
+import random
 import struct
 import zlib
 from pathlib import Path
@@ -11,10 +12,21 @@ LADO = 1024
 SUPERFICIES = ("madera", "corcho", "metal", "vidrio", "lona", "fieltro")
 
 
+def hay_numpy() -> bool:
+    try:
+        import numpy  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
 def _png(salida: Path, x) -> None:
-    """Un PNG de 8 bits: RGB, o gris con transparencia si trae dos canales."""
     alto, ancho, canales = x.shape
-    filas = b"".join(b"\0" + f.tobytes() for f in x)
+    _escribe(salida, ancho, alto, canales, b"".join(b"\0" + f.tobytes() for f in x))
+
+
+def _escribe(salida: Path, ancho: int, alto: int, canales: int, filas: bytes) -> None:
+    """Un PNG de 8 bits: RGB, o gris con transparencia si trae dos canales."""
     trozo = lambda que, datos: struct.pack(">I", len(datos)) + que + datos + struct.pack(">I", zlib.crc32(que + datos))
     salida.write_bytes(b"\x89PNG\r\n\x1a\n" + trozo(b"IHDR", struct.pack(">IIBBBBB", ancho, alto, 8, 2 if canales == 3 else 4, 0, 0, 0))
                        + trozo(b"IDAT", zlib.compress(filas, 6)) + trozo(b"IEND", b""))
@@ -56,11 +68,21 @@ def _superficie(cual: str, azar):
     return 0.15 * r(1.6, 1.6) + 0.13 * r(9, 3) + 0.13 * r(3, 9) + 0.1 * r(200, 200)  # fieltro
 
 
-def poner(casa: Path, cual: str, mesa: str, letra: str) -> None:
-    import numpy as np
+def _lisas(casa: Path, mesa: str) -> None:
+    """Sin numpy: la mesa de su color, con una pelusa pareja, y los papeles sin grano."""
+    azar, base, n = random.Random(712), [int(mesa[k:k + 2], 16) for k in (1, 3, 5)], 256
+    punto = [bytes(max(0, min(255, round(c * (1 + d / 100)))) for c in base) for d in range(-9, 10, 3)]
+    _escribe(casa / "mesa.png", n, n, 3, b"".join(b"\0" + b"".join(azar.choices(punto, k=n)) for _ in range(n)))
+    _escribe(casa / "papel.png", 1, 1, 2, bytes(3))
 
+
+def poner(casa: Path, cual: str, mesa: str, letra: str) -> None:
     casa = Path(casa) / "texturas"
     casa.mkdir(parents=True, exist_ok=True)
+    if not hay_numpy():
+        return _lisas(casa, mesa)
+    import numpy as np
+
     rgb = lambda c: np.array([int(c[k:k + 2], 16) for k in (1, 3, 5)], float)
     g = np.clip(_superficie(cual, np.random.default_rng(712)), -1, 1)[..., None]
     base, luz = rgb(mesa), rgb(letra)

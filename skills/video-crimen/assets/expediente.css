@@ -176,14 +176,10 @@
 .exp-onda .exp-suena { stroke: var(--exp-pluma); opacity: 1; }
 
 /* ---- las teorías ----------------------------------------------------------------------------------- */
-.exp-disco, .exp-de-tapa { display: flex; align-items: center; justify-content: center; }
+.exp-de-tapa { display: flex; align-items: center; justify-content: center; }
 .exp-de-tapa { position: absolute; inset: 0; }
-.exp-disco { flex: none; width: 152px; height: 152px; border-radius: 50%; background: var(--exp-acento); }
-.exp-disco .exp-dibujo { width: 62%; height: 62%; stroke: var(--exp-sobre); }
 .exp-de-tapa .exp-dibujo { width: 100%; height: 100%; stroke: var(--exp-sobre); stroke-width: 1.8; }
 .exp-de-teoria { padding: 26px 55px 20px; gap: 16px; }
-.exp-estira { align-self: stretch; justify-content: space-between; }
-.exp-pila { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
 
 .exp-foco { position: absolute; inset: 0; background: radial-gradient(ellipse var(--fw) var(--fh) at var(--fx) var(--fy), transparent 46%, rgba(8, 6, 3, 0.6) 100%); }
 .exp-reverso { opacity: 0.35; }
@@ -276,3 +272,73 @@
 .exp-pie-video { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
 .exp-subtitulo { background: rgba(12, 11, 12, 0.88); color: #fff; padding: 0.2em 0.5em 0.24em; white-space: nowrap; line-height: 1.2; font-family: var(--exp-texto), sans-serif; }
 .exp-subtitulo .w.on { color: var(--exp-vivo); }
+
+/* ---- las maquetas: el camino de una noche y la planta de un lugar --------------------------------- */
+:root { --exp-noche: color-mix(in srgb, #0e141d 72%, var(--exp-mesa)); --exp-lampara: #ffcf87; }
+.exp-noche { background: var(--exp-noche); }
+.exp-recorta { overflow: hidden !important; }
+.exp-llena { position: absolute; inset: 0; }
+.exp-n-luz { stop-color: var(--exp-lampara); }
+.exp-n-sombra { fill: #000; opacity: 0.42; }
+.exp-n-tejado { fill: color-mix(in srgb, #5d6675 34%, var(--exp-noche)); }
+.exp-n-otro { fill: color-mix(in srgb, #7a6250 36%, var(--exp-noche)); }
+.exp-n-fachada { fill: color-mix(in srgb, #7d8797 46%, var(--exp-noche)); }
+.exp-n-cumbre { fill: none; stroke: #000; stroke-width: 5; opacity: 0.3; }
+.exp-n-chimenea { fill: color-mix(in srgb, #97a0ae 42%, var(--exp-noche)); }
+.exp-n-cristal { fill: #070a0f; }
+.exp-n-ventana { fill: var(--exp-lampara); opacity: 0.86; }
+.exp-n-acera, .exp-n-calzada, .exp-n-raya { fill: none; stroke: color-mix(in srgb, #8b93a0 40%, var(--exp-noche)); stroke-width: 178; }
+.exp-n-calzada { stroke: color-mix(in srgb, #39424f 60%, var(--exp-noche)); stroke-width: 124; }
+.exp-n-acera.exp-n-travesia { stroke-width: 104; }
+.exp-n-calzada.exp-n-travesia { stroke-width: 74; }
+.exp-n-raya { stroke: #c9ced6; stroke-width: 5; stroke-dasharray: 34 30; opacity: 0.3; }
+.exp-n-balasto { fill: none; stroke: color-mix(in srgb, #6d6458 46%, var(--exp-noche)); stroke-width: 196; }
+.exp-n-traviesa { fill: color-mix(in srgb, #6b4c33 62%, var(--exp-noche)); }
+.exp-n-riel { fill: none; stroke: #9ea6b0; stroke-width: 9; }
+.exp-n-sombra-riel { fill: none; stroke: #000; stroke-width: 9; opacity: 0.5; }
+.exp-n-copa { fill: color-mix(in srgb, #35513d 52%, var(--exp-noche)); }
+.exp-n-copa-luz { fill: color-mix(in srgb, #56785b 50%, var(--exp-noche)); }
+.exp-n-cordel, .exp-n-cordel-sombra { fill: none; stroke: var(--exp-acento); stroke-width: 20; }
+.exp-n-cordel-sombra { stroke: #000; opacity: 0.4; }
+.exp-n-farol { fill: #20262e; stroke: #8d95a0; stroke-width: 4; }
+.exp-n-bombilla { fill: #fff3d4; }
+.exp-n-nada { fill: #020306; opacity: 0.94; }
+.exp-n-aro { fill: none; stroke: var(--exp-lampara); stroke-width: 7; }
+.exp-n-cuadricula { stroke: #cfd8e4; opacity: 0.07; }
+.exp-charco { position: absolute; inset: -60%; border-radius: 50%; background: radial-gradient(circle, rgba(255, 226, 168, 0.72), rgba(255, 207, 135, 0.2) 42%, transparent 70%); }
+.exp-etiqueta { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 28px; background: var(--exp-papel); color: var(--exp-tinta); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.55), 8px 18px 28px rgba(0, 0, 0, 0.5); }
+.exp-etiqueta-nada { background: color-mix(in srgb, #020306 82%, var(--exp-mesa)); outline: 5px dashed var(--exp-lampara); outline-offset: -5px; }
+.exp-etiqueta-nada .exp-nadie { color: #fff3d4; }
+.exp-en-fila { justify-content: flex-start; gap: 24px; }
+.exp-en-fila .exp-pegada { flex: 1; }
+.exp-plazo { flex: none; width: 210px; }
+.exp-layer .exp-etiqueta .exp-de-bulto { flex: none; width: 150px; height: 150px; margin: -20px -14px -20px 0; }
+.exp-mb-raya { fill: none; stroke: #000; stroke-width: 0.025; opacity: 0.4; }
+.exp-s-madera { fill: color-mix(in srgb, #9a7650 78%, var(--exp-mesa)); }
+.exp-s-baldosa { fill: color-mix(in srgb, #b9b3a4 80%, var(--exp-mesa)); }
+.exp-s-losa { fill: #000; opacity: 0.16; }
+.exp-s-cemento { fill: color-mix(in srgb, #8b8d8e 78%, var(--exp-mesa)); }
+.exp-s-alfombra { fill: color-mix(in srgb, #5d6b72 78%, var(--exp-mesa)); }
+.exp-s-junta { fill: none; stroke: #000; stroke-width: 2; opacity: 0.22; }
+.exp-m-sombra, .exp-m-pie, .exp-m-lado, .exp-m-canto { fill: none; stroke: #000; stroke-linejoin: miter; }
+.exp-m-sombra { fill: #000; opacity: 0.5; }
+.exp-m-pie { opacity: 0.34; }
+.exp-m-lado { stroke: color-mix(in srgb, #7e776b 80%, var(--exp-mesa)); }
+.exp-m-canto { stroke: color-mix(in srgb, #ece5d6 90%, var(--exp-mesa)); }
+.exp-m-bajo { fill: #000; opacity: 0.36; }
+.exp-m-oscuro { fill: #04070c; }
+.exp-m-vano { fill: color-mix(in srgb, #5b4a38 80%, var(--exp-mesa)); }
+.exp-m-hoja { fill: #a86f3c; stroke: #2b1a0c; stroke-width: 3; }
+
+/* ---- las cosas de una teoría y las de un capítulo ------------------------------------------------- */
+.exp-pieza { flex: none; position: relative; margin: -52px 0 4px; }
+.exp-justa .exp-pieza { margin: -44px 0 2px; }
+.exp-tumbada .exp-pieza { margin: -14px 0 -10px -26px; }
+.exp-de-carta { width: 150px; height: 150px; margin: -34px 0 6px; }
+.exp-layer .exp-encima { flex-direction: column; align-items: flex-start; justify-content: center; }
+.exp-layer .exp-encima .exp-de-bulto { position: absolute; inset: -44px 0 auto auto; width: 132px; height: 132px; margin: 0; }
+.exp-seña { flex: none; width: 250px; height: 250px; position: relative; margin: -20px -26px -20px 0; }
+.exp-ejes .exp-seña { width: 260px; height: 260px; margin: -100px 0 0; }
+.exp-brillo { position: absolute; inset: -10% -40%; background: linear-gradient(104deg, transparent 38%, rgba(255, 244, 220, 0.2) 50%, transparent 62%); }
+.exp-lapiz { position: absolute; inset: 0; transform-origin: 0 60px; }
+.exp-layer .exp-lapiz .exp-trasto { transform-origin: 0 50%; rotate: 38deg; }

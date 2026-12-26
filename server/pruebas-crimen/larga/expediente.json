@@ -117,17 +117,20 @@
         "hitos": [
           {
             "cuando": "2:10",
-            "que": "El sello, puesto"
+            "que": "El sello, puesto",
+            "dibujo": "sello"
           },
           {
             "cuando": "6:35",
-            "que": "El sello, entero. El cuadro, no está"
+            "que": "El sello, entero. El cuadro, no está",
+            "dibujo": "sello"
           }
         ],
         "hueco": {
           "tras": 1,
           "texto": "Nadie abrió la puerta"
-        }
+        },
+        "camino": "via"
       },
       "hecho": "H1"
     },
@@ -180,14 +183,16 @@
             "x": 0,
             "y": 0,
             "ancho": 9,
-            "alto": 4
+            "alto": 4,
+            "suelo": "madera"
           },
           {
             "nombre": "Guarda",
             "x": 9,
             "y": 0,
             "ancho": 4,
-            "alto": 4
+            "alto": 4,
+            "suelo": "madera"
           }
         ],
         "puertas": [
@@ -201,7 +206,8 @@
           {
             "x": 4.5,
             "y": 3.2,
-            "que": "La única puerta, sellada"
+            "que": "La única puerta, sellada",
+            "dibujo": "sello"
           },
           {
             "x": 1,
@@ -211,10 +217,44 @@
           {
             "x": 7.6,
             "y": 1.6,
-            "que": "Donde iba el cuadro"
+            "que": "Donde iba el cuadro",
+            "dibujo": "cuadro"
           }
         ],
-        "recorrido": [[7.6, 1.6], [6, 2.4], [4.5, 3.2]]
+        "recorrido": [[7.6, 1.6], [6, 2.4], [4.5, 3.2]],
+        "muebles": [
+          {
+            "mueble": "cajas",
+            "x": 2.6,
+            "y": 1.1
+          },
+          {
+            "mueble": "cajas",
+            "x": 1.1,
+            "y": 3.2
+          },
+          {
+            "mueble": "cajas",
+            "x": 7.7,
+            "y": 3.1
+          },
+          {
+            "mueble": "escritorio",
+            "x": 11.6,
+            "y": 3.3
+          },
+          {
+            "mueble": "silla",
+            "x": 11.6,
+            "y": 2.6
+          },
+          {
+            "mueble": "armario",
+            "x": 9.6,
+            "y": 2.6,
+            "gira": 90
+          }
+        ]
       },
       "hecho": "H3"
     },
@@ -350,7 +390,7 @@
             "dibujo": "nota"
           }
         ],
-        "dibujo": "maleta"
+        "dibujo": "cuadro"
       },
       "hecho": ["H5"]
     },
@@ -389,7 +429,7 @@
         "favor": [
           {
             "que": "La compañía cobró en 21 días",
-            "dibujo": "dinero"
+            "dibujo": "reloj"
           }
         ],
         "contra": [

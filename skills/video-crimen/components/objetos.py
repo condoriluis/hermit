@@ -71,15 +71,15 @@ COSAS: dict[str, list[tuple[str, str]]] = {
 SIN_RELIEVE = ("raya", "hueco", "tinta", "dorado", "puntada", "hueso", "grabado")
 
 
-def cosa(nombre: str, i: str) -> str:
-    """Una cosa con su material y su bulto. `i`: un id libre, para su filtro."""
+def cosa(nombre: str, i: str, partes: list | None = None) -> str:
+    """Una cosa con su material y su bulto. `i`: un id libre, para su filtro. `partes`: las suyas, si no es una de `COSAS`."""
     luz = (f'<filter id="{i}" x="-8%" y="-8%" width="116%" height="116%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="0.95" result="a"/>'
            '<feDiffuseLighting in="a" surfaceScale="2.600" diffuseConstant="1.120" lighting-color="#fff6e6" result="d"><feDistantLight azimuth="232" elevation="55"/></feDiffuseLighting>'
            '<feComposite in="SourceGraphic" in2="d" operator="arithmetic" k1="1" result="c"/>'
            '<feSpecularLighting in="a" surfaceScale="2.600" specularConstant="0.750" specularExponent="46" lighting-color="#fff" result="s"><feDistantLight azimuth="232" elevation="48"/></feSpecularLighting>'
            '<feComposite in="s" in2="SourceAlpha" operator="in" result="s"/><feComposite in="c" in2="s" operator="arithmetic" k2="1" k3="0.850"/>'
            '<feComposite in2="SourceAlpha" operator="in"/></filter>')
-    partes = "".join(f'<g class="exp-o-{m}"{"" if m in SIN_RELIEVE else f""" filter="url(#{i})" """}>{d}</g>' for m, d in COSAS[nombre])
+    partes = "".join(f'<g class="exp-o-{m}"{"" if m in SIN_RELIEVE else f""" filter="url(#{i})" """}>{d}</g>' for m, d in partes or COSAS[nombre])
     return f'<svg class="exp-dibujo exp-de-bulto" viewBox="-2 -2 68 68">{luz}{partes}</svg>'
 
 

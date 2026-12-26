@@ -17,6 +17,7 @@ sys.path.append(str(SKILL.parent / "video-base" / "scripts"))
 import ambiente  # noqa: E402
 import aspecto  # noqa: E402
 import dibujos  # noqa: E402
+import maquetas  # noqa: E402
 import hechos as base_hechos  # noqa: E402
 import variedad  # noqa: E402
 from bancos import es_local, revisar_item  # noqa: E402
@@ -51,10 +52,10 @@ TRATAMIENTOS = {
     "hora": {"textos": {"que": 80, "dia": 40}, "pide": ("que",), "fuentes": 2, "propio": True},
     "mapa": {"textos": {"titulo": 44}, "pide": (), "otros": {"paradas", "calles", "agua", "ruta"}, "fuentes": 1, "propio": True},
     "recorte": {"textos": {"medio": 34, "fecha": 26, "titular": 100, "texto": 220, "marca": 80}, "pide": ("medio", "fecha", "marca"), "fuentes": 1, "propio": True},
-    "cronologia": {"textos": {"titulo": 44}, "pide": (), "otros": {"hitos", "hueco"}, "fuentes": 1, "propio": True},
+    "cronologia": {"textos": {"titulo": 44}, "pide": (), "otros": {"hitos", "hueco", "camino"}, "fuentes": 1, "propio": True},
     "tablero": {"textos": {}, "pide": (), "otros": {"tablero"}, "fuentes": 0, "propio": True},
     "documento": {"textos": {"titulo": 50, "organo": 40, "fecha": 26, "marca": 90}, "pide": ("titulo", "organo", "marca"), "otros": {"paginas"}, "fuentes": 1, "propio": True},
-    "plano": {"textos": {"lugar": 40}, "pide": ("lugar",), "otros": {"salas", "puertas", "marcas", "recorrido"}, "fuentes": 1, "propio": True},
+    "plano": {"textos": {"lugar": 40}, "pide": ("lugar",), "otros": {"salas", "puertas", "marcas", "muebles", "recorrido"}, "fuentes": 1, "propio": True},
     "testimonios": {"textos": {}, "pide": (), "otros": {"testimonios"}, "fuentes": 1, "propio": True},
     "teoria": {"textos": {"que": 70}, "pide": ("que",), "otros": {"favor", "contra", "dibujo"}, "fuentes": 1, "propio": True},
     "ficha": {"textos": {"que": 80}, "pide": (), "otros": {"ficha"}, "fuentes": 1, "propio": True},
@@ -66,9 +67,9 @@ TRATAMIENTOS = {
     "preguntas": {"textos": {}, "pide": (), "otros": {"preguntas"}, "fuentes": 0},
 }
 # Los que solo son letras (un capítulo, si no lleva su `dibujo`): dos seguidos dejan al video sin nada que mirar.
-DE_LETRAS = ("recorte", "documento", "cronologia", "testimonios", "preguntas", "capitulo")
+DE_LETRAS = ("recorte", "documento", "testimonios", "preguntas", "capitulo")
 # Los que llenan el cuadro, con la mesa apenas a los lados (una foto, salvo la que va sobre la `mesa`). En la larga, uno de cada tres.
-LLENAN = ("mapa", "plano", "documento", "clip", "capitulo")
+LLENAN = ("mapa", "plano", "cronologia", "documento", "clip", "capitulo")
 PROPIOS = [t for t, r in TRATAMIENTOS.items() if r.get("propio")]
 # Los que escriben sus datos dentro de un objeto; los demás llevan su valor suelto y lo demás a su lado.
 OBJETOS = ("mapa", "recorte", "cronologia", "documento", "plano", "teoria", "prueba")
@@ -258,19 +259,25 @@ def _mapa(que: str, d: dict, errores: list[str]) -> None:
 
 
 def _cabe_en_su_sala(que: str, d: dict, letra: str, errores: list[str]) -> None:
-    """El nombre de una sala se lee: su palabra más larga entra en ella a 40 px, en los dos formatos."""
+    """El nombre de una sala se lee: entra en ella a 40 px, en un renglón, en los dos formatos."""
     for zona in ZONA_PLANTA.values():
         k = Planta(d["salas"], zona).k
         for s in d["salas"]:
-            larga = max(s["nombre"].split(), key=len)
-            if mide(larga, 40, letra) > s["ancho"] * k - 16 or s["alto"] * k < 60:
+            if mide(s["nombre"], 40, letra) > s["ancho"] * k - 58 or s["alto"] * k < 60:
                 errores.append(f"{que}: la sala «{s['nombre']}» es pequeña para su nombre: acórtalo o júntala con la de al lado")
                 return
 
 
+def _de_objeto(que: str, x: dict, errores: list[str]) -> None:
+    if x.get("dibujo") not in (None, *dibujos.OBJETOS):
+        errores.append(f"{que}: `dibujo` es {', '.join(dibujos.OBJETOS)}")
+
+
 def _plano(que: str, d: dict, errores: list[str]) -> None:
     for n, s in enumerate(_lista(que, "salas", d.get("salas"), 1, 10, errores)):
-        _claves(que, "salas", s, {"nombre", "x", "y", "ancho", "alto"}, errores)
+        _claves(que, "salas", s, {"nombre", "x", "y", "ancho", "alto", "suelo"}, errores)
+        if s.get("suelo") not in (None, *maquetas.SUELOS):
+            errores.append(f"{que}: sala {n + 1}: `suelo` es {', '.join(maquetas.SUELOS)}")
         _texto(f"{que}: sala {n + 1}", "nombre", s.get("nombre"), 18, errores)
         if not (all(es_numero(s.get(k)) for k in ("x", "y", "ancho", "alto")) and s["ancho"] > 0 and s["alto"] > 0):
             errores.append(f"{que}: sala {n + 1}: `x`, `y`, `ancho` y `alto`, en metros")
@@ -278,10 +285,15 @@ def _plano(que: str, d: dict, errores: list[str]) -> None:
         if not (isinstance(p, dict) and es_numero(p.get("x")) and es_numero(p.get("y")) and p.get("pared") in ("horizontal", "vertical")):
             errores.append(f'{que}: puerta {n + 1}: {{"x", "y", "pared": "horizontal"}} o "vertical", el centro de la puerta')
     for n, p in enumerate(_lista(que, "marcas", d.get("marcas"), 1, 5, errores)):
-        _claves(que, "marcas", p, {"x", "y", "que"}, errores)
+        _claves(que, "marcas", p, {"x", "y", "que", "dibujo"}, errores)
+        _de_objeto(f"{que}: marca {n + 1}", p, errores)
         _texto(f"{que}: marca {n + 1}", "que", p.get("que"), 44, errores)
         if not (es_numero(p.get("x")) and es_numero(p.get("y"))):
             errores.append(f"{que}: marca {n + 1}: `x` e `y`, en metros")
+    for n, p in enumerate(_lista(que, "muebles", d.get("muebles"), 0, 14, errores) if d.get("muebles") is not None else ()):
+        _claves(que, "muebles", p, {"mueble", "x", "y", "gira"}, errores)
+        if p.get("mueble") not in maquetas.MUEBLES or not (es_numero(p.get("x")) and es_numero(p.get("y")) and es_numero(p.get("gira", 0))):
+            errores.append(f'{que}: mueble {n + 1}: {{"mueble", "x", "y", "gira"}}, su centro en metros; `mueble` es {", ".join(maquetas.MUEBLES)}')
     r = d.get("recorrido")
     if r is not None and not (isinstance(r, list) and len(r) >= 2 and all(isinstance(p, list) and len(p) == 2 and all(map(es_numero, p)) for p in r)):
         errores.append(f"{que}: `recorrido` son dos [x, y] o más, en metros")
@@ -322,9 +334,12 @@ def _forma(proyecto: Path, que: str, t: str, m: dict, datos: dict, errores: list
         if paginas and isinstance(d.get("marca"), str) and not any(d["marca"] in p for p in paginas):
             errores.append(f"{que}: `marca` tiene que estar, tal cual, en una de las `paginas`")
     elif t == "cronologia":
+        if d.get("camino") not in (None, *maquetas.CAMINOS):
+            errores.append(f"{que}: `camino` es {', '.join(maquetas.CAMINOS)}")
         hitos = _lista(que, "hitos", d.get("hitos"), 2, 5, errores)
         for n, h in enumerate(hitos):
-            _claves(que, "hitos", h, {"cuando", "que"}, errores)
+            _claves(que, "hitos", h, {"cuando", "que", "dibujo"}, errores)
+            _de_objeto(f"{que}: hito {n + 1}", h, errores)
             _texto(f"{que}: hito {n + 1}", "cuando", h.get("cuando"), 18, errores)
             _texto(f"{que}: hito {n + 1}", "que", h.get("que"), 44, errores)
         if (hueco := d.get("hueco")) is not None:

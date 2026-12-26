@@ -175,21 +175,24 @@
             "x": 0,
             "y": 0,
             "ancho": 7,
-            "alto": 7
+            "alto": 7,
+            "suelo": "cemento"
           },
           {
             "nombre": "Corte",
             "x": 7,
             "y": 0,
             "ancho": 4,
-            "alto": 4
+            "alto": 4,
+            "suelo": "baldosa"
           },
           {
             "nombre": "Oficina",
             "x": 7,
             "y": 4,
             "ancho": 4,
-            "alto": 3
+            "alto": 3,
+            "suelo": "madera"
           }
         ],
         "puertas": [
@@ -213,12 +216,64 @@
           {
             "x": 3,
             "y": 6,
-            "que": "La puerta, cerrada por dentro"
+            "que": "La puerta, cerrada por dentro",
+            "dibujo": "puerta"
           },
           {
             "x": 9,
             "y": 2.6,
-            "que": "Las llaves, sobre la mesa"
+            "que": "Las llaves, sobre la mesa",
+            "dibujo": "llave"
+          }
+        ],
+        "muebles": [
+          {
+            "mueble": "prensa",
+            "x": 1.8,
+            "y": 2.7
+          },
+          {
+            "mueble": "prensa",
+            "x": 5,
+            "y": 2.7
+          },
+          {
+            "mueble": "cajas",
+            "x": 5.9,
+            "y": 5.4
+          },
+          {
+            "mueble": "estante",
+            "x": 0.55,
+            "y": 5,
+            "gira": 90
+          },
+          {
+            "mueble": "mesa",
+            "x": 9,
+            "y": 2.6
+          },
+          {
+            "mueble": "estante",
+            "x": 10.6,
+            "y": 1.6,
+            "gira": 90
+          },
+          {
+            "mueble": "escritorio",
+            "x": 9.2,
+            "y": 5.9
+          },
+          {
+            "mueble": "silla",
+            "x": 9.2,
+            "y": 5.25
+          },
+          {
+            "mueble": "armario",
+            "x": 7.6,
+            "y": 4.9,
+            "gira": 90
           }
         ]
       },
@@ -322,21 +377,25 @@
         "hitos": [
           {
             "cuando": "23:42",
-            "que": "Llama a su hermana"
+            "que": "Llama a su hermana",
+            "dibujo": "telefono"
           },
           {
             "cuando": "23:55",
-            "que": "La ven en la plaza"
+            "que": "La ven en la plaza",
+            "dibujo": "reloj"
           },
           {
             "cuando": "0:02",
-            "que": "Tenía que llegar a casa"
+            "que": "Tenía que llegar a casa",
+            "dibujo": "casa"
           }
         ],
         "hueco": {
           "tras": 2,
           "texto": "Nadie sabe qué pasó"
-        }
+        },
+        "camino": "calle"
       },
       "hecho": ["H1", "H2"]
     },

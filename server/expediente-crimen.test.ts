@@ -468,8 +468,8 @@ print(json.dumps({"camara": hecho["camara"], "sitios": hecho["sitios"], "donde":
                   "entra": [m.get("entra") for m in mt],
                   "fx": [n for _, n, _ in cues]}))
 `
-function armada(dir: string, formato: Formato, epoca = '') {
-  const r = python(ARMAR, dir, formato, epoca) as {
+function armada(dir: string, formato: Formato, epoca = '', antes = '') {
+  const r = python(`${antes}\n${ARMAR}`, dir, formato, epoca) as {
     tratamientos: string[]
     t: [number, number][]
     entra: (number[] | null)[]
@@ -842,6 +842,69 @@ print(json.dumps([a == b, len({a, c, d}), bool(salto <= normal * 1.5), float(np.
   }
 })
 
+test('crimen: sin NumPy el caso se dibuja y suena con su voz, y dice qué falta y dónde se instala', {
+  skip: hayFfmpeg ? false : 'sin FFmpeg'
+}, () => {
+  const h = caso('corta')
+  try {
+    const { doc } = armada(h.dir, 'vertical', '', "sys.modules['numpy'] = None")
+    assert.ok(doc.clips.length > 100)
+    const programa = `
+sys.modules["numpy"] = None
+import caso, shutil, subprocess, struct
+dir = Path(sys.argv[1])
+def lee(f):
+    b = f.read_bytes()
+    return [b[:8] == b"\\x89PNG\\r\\n\\x1a\\n", *struct.unpack(">II", b[16:24])]
+t = dir / "public" / "assets" / "expediente" / "texturas"
+voz = dir / "revision" / "prueba.wav"
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=2", str(voz)], check=True)
+pistas = caso.solo_la_voz(dir, voz, 3.0)
+print(json.dumps([lee(t / "mesa.png"), lee(t / "papel.png"), pistas["voz"]["hasta"], pistas["sfx"], round(caso.duracion(dir / "public" / "sonido.wav"), 1), caso.SIN_NUMPY]))`
+    const [mesa, papel, hasta, sfx, dura, dice] = python(programa, h.dir)
+    assert.deepEqual([mesa, papel, hasta, sfx, dura], [[true, 256, 256], [true, 1, 1], 60, [], 3])
+    assert.match(dice, /Falta NumPy.*Opciones → Tu equipo/)
+  } finally {
+    h.borrar()
+  }
+})
+
+test('crimen: el plano se construye y las horas van por su camino, con lo que se halló', () => {
+  const h = caso('corta')
+  try {
+    const { doc, tratamientos, t } = armada(h.dir, 'vertical')
+    const de = (cual: string) => {
+      const [a, b] = t[tratamientos.indexOf(cual)].map((s) => Math.round(s * 30))
+      return doc.clips.filter((c) => c.f0 >= a - 1 && c.f0 < b - 1).map((c) => c.html)
+    }
+    const plano = de('plano').join('')
+    for (const que of ['exp-m-canto', 'exp-m-hoja', 'exp-m-bajo', 'exp-m-oscuro', 'exp-de-bulto'])
+      assert.ok(plano.includes(que), `el plano no lleva ${que}`)
+    const horas = de('cronologia').join('')
+    for (const que of ['exp-n-tejado', 'exp-n-nada', 'exp-reloj', 'exp-n-bombilla']) assert.ok(horas.includes(que), que)
+    // Una teoría se cuenta con cosas de bulto, no con dibujos de trazo.
+    assert.ok(!de('teoria').join('').includes('exp-carta-dibujo'))
+  } finally {
+    h.borrar()
+  }
+  type Plano = Record<'salas' | 'muebles' | 'marcas', object[]>
+  const pieza = (ms: Momento[], cual: string) => ms.find((m) => cual in m)?.[cual] as Plano
+  const malos: [(m: Momento[]) => void, RegExp][] = [
+    [(ms) => Object.assign(pieza(ms, 'plano').salas[0], { suelo: 'lava' }), /`suelo` es madera/],
+    [(ms) => Object.assign(pieza(ms, 'plano').muebles[0], { mueble: 'trono' }), /`mueble` es prensa/],
+    [(ms) => Object.assign(pieza(ms, 'plano').marcas[0], { dibujo: 'trono' }), /marca 1: `dibujo` es/],
+    [(ms) => Object.assign(pieza(ms, 'cronologia'), { camino: 'rio' }), /`camino` es hilo, calle, via/]
+  ]
+  for (const [rompe, dice] of malos) {
+    const m = caso('corta', (d) => conDatos(d, (x) => rompe(x.momentos)))
+    try {
+      assert.match(revisa(m.dir).dice, dice)
+    } finally {
+      m.borrar()
+    }
+  }
+})
+
 test('crimen: el ambiente va de principio a fin y los efectos existen en el estilo', { skip: falta }, () => {
   const h = caso('corta')
   try {
@@ -870,7 +933,7 @@ print(json.dumps([[t for t, _, _ in c], ambiente.LUGAR_S, all(p.exists() for _, 
 type Fila = { id: string; capa?: string; texto: string; textos?: string[]; editable?: boolean }
 
 test('crimen: el Editor trae cada texto, imagen y sonido del caso, y lo cambiado llega a la plantilla', {
-  skip: falta
+  skip: hayFfmpeg ? false : 'sin FFmpeg'
 }, async () => {
   const h = caso('corta')
   const app = mkdtempSync(join(tmpdir(), 'hermit-app-crimen-'))

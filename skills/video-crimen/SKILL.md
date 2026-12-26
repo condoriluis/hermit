@@ -135,8 +135,8 @@ usuario pide otra cosa, `"version": "larga"` o `"corta"`, y con `Duración:`, `"
 | `mapa` | `{"titulo", "paradas": [{"nombre", "hora", "lon", "lat"}]}` | El recorrido, parada a parada (hasta 6). De un barrio, `x` e `y` de 0 a 100 en vez de `lon` y `lat`, con sus `calles` (`{"nombre", "puntos", "ancha"}`) y su `agua`. `"seguro": false`: nadie confirmó que llegó ahí |
 | `recorte` | `{"medio", "fecha", "titular", "texto", "marca"}` | La prensa: `marca` es la frase que se subraya. Va tal cual en una `Cita` |
 | `documento` | `{"titulo", "organo", "fecha", "paginas": ["…"], "marca"}` | Un informe, página a página (hasta 3). `[reservado]` sale tachado |
-| `cronologia` | `{"titulo", "hitos": [{"cuando", "que"}], "hueco": {"tras": 2, "texto"}}` | El orden de lo que pasó, y el rato que nadie explica |
-| `plano` | `{"lugar", "salas": [{"nombre", "x", "y", "ancho", "alto"}], "puertas": [{"x", "y", "pared"}], "marcas": [{"x", "y", "que"}], "recorrido"}` | El lugar visto desde arriba, en metros, con lo que se encontró numerado |
+| `cronologia` | `{"titulo", "camino", "hitos": [{"cuando", "que", "dibujo"}], "hueco": {"tras": 2, "texto"}}` | Lo que pasó, hora a hora, a lo largo de un camino de noche: en cada hito se enciende una luz y, si todos llevan su hora, un reloj corre hasta ella. `camino`: `calle` (alguien va a pie, y en el `hueco` se le pierde y no vuelve a verse), `via` (un tren, que en el `hueco` sigue a oscuras) o `hilo`, para lo demás. En el `hueco`, el rato que nadie explica, la luz se apaga |
+| `plano` | `{"lugar", "salas": [{"nombre", "x", "y", "ancho", "alto", "suelo"}], "puertas": [{"x", "y", "pared"}], "muebles": [{"mueble", "x", "y", "gira"}], "marcas": [{"x", "y", "que", "dibujo"}], "recorrido"}` | El lugar construido y visto desde arriba, en metros: se encienden sus salas y lo que se nombra se queda con su luz. `suelo`: `madera`, `baldosa`, `cemento` o `alfombra`. `mueble`, solo los que diga tu fuente: `prensa`, `mesa`, `escritorio`, `silla`, `cama`, `sofa`, `estante`, `armario`, `cajas`, `cocina`, `alfombra` o `coche` |
 | `testimonios` | `[{"persona", "dice", "marca", "cuando"}]` | Lo que dijo cada testigo, uno o dos frente a frente |
 | `tablero` | `["id", "id"]` | Las piezas que se suman y cómo se unen |
 | `teoria` | `{"que", "dibujo", "favor": [{"que", "dibujo"}], "contra": [{"que", "dibujo"}]}` | Una explicación contada con piezas, una o dos de cada lado: lo que la sostiene queda atado a ella y a lo que no, se le corta el hilo |
@@ -149,7 +149,7 @@ usuario pide otra cosa, `"version": "larga"` o `"corta"`, y con `Duración:`, `"
 
 **El ritmo.** La corta cambia cada 3 a 6 s y usa cinco tratamientos distintos o más; la larga, cada 4 a 9 s y siete o más (foto,
 clip, capítulo, mesa y preguntas no cuentan). Dos seguidos no son iguales, salvo las teorías, ni son los dos de solo letras (`recorte`,
-`documento`, `cronologia`, `testimonios`, `preguntas` y un `capitulo` sin `dibujo`). En la larga, uno de cada tres llena el cuadro: mapa, plano, documento, clip, capítulo o foto
+`documento`, `testimonios`, `preguntas` y un `capitulo` sin `dibujo`). En la larga, uno de cada tres llena el cuadro: mapa, plano, cronología, documento, clip, capítulo o foto
 `plena` o con `lupa`. **Cada cosa entra en la palabra que la nombra**: escribe en la parada, el hito o la pieza lo que dice el guion. Mapas y planos los dibujas tú con los datos de tus fuentes: no
 bajes ninguno, y si no sabes dónde estaba algo, no lo marques.
 
@@ -183,6 +183,7 @@ Uno con `escenas.json` se hace como se hacía, con el mismo `hacer.py`: su cabec
 
 `scripts/`: `nuevo.py`, `hacer.py` y `final.py`. `components/`: `caso.py` (de los datos al video), `revisar.py` (lo que `--revisa`
 comprueba), `expediente.py` (los tratamientos, en los dos formatos), `camara.py` (los sitios en la mesa y el
-recorrido), `texturas.py` (la superficie y el papel), `aspecto.py`, `mapas.py`, `objetos.py` (las cosas con cuerpo), `retratos.py`
+recorrido), `texturas.py` (la superficie y el papel), `aspecto.py`, `mapas.py`, `maquetas.py` (el camino de noche y la planta
+construida), `objetos.py` (las cosas con cuerpo), `retratos.py`
 (las siluetas), `dibujos.py` (los de trazo) y `ambiente.py` (la
 música y el ambiente). De los proyectos de antes: `director.py`, `musica.py` y `cuadros_render.cjs`.
