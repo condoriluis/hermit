@@ -751,7 +751,7 @@ class Pantalla(Lugar):
         esq = ''.join(f'<path d="M{x} {y + sy * q}V{y}H{x + sx * q}"/>' for x, sx in ((m, 1), (W - m, -1)) for y, sy in ((m, 1), (H - m, -1)))
         adorno(self.c, 0, self.dur, f'<svg width="{W}" height="{H}" fill="none" stroke="#e9fbff"><g stroke-width="1.5" opacity=".13">{lineas}</g><g stroke-width="4" opacity=".6">{esq}</g></svg>', 36)
         adorno(self.c, 0, self.dur, '', 83, estilo='background:radial-gradient(ellipse 86% 80% at 50% 46%,rgba(0,0,0,0) 56%,rgba(2,10,14,.5) 100%)')
-        adorno(self.c, 0, self.dur, '', 35, estilo=f'background:linear-gradient(180deg,rgba(2,10,14,0) {"60%" if VERTICAL else "68%"},rgba(2,10,14,.66) {"77%" if VERTICAL else "90%"},rgba(2,10,14,.5) 100%)')
+        adorno(self.c, 0, self.dur, '', 35, estilo=f'background:linear-gradient(180deg,rgba(2,10,14,0) {"58%" if VERTICAL else "66%"},rgba(2,10,14,.66) {"75%" if VERTICAL else "87%"},rgba(2,10,14,.66) {"80%" if VERTICAL else "93%"},rgba(2,10,14,.5) 100%)')
 
     def tinta(self):
         return '#f6fdff'
@@ -817,7 +817,7 @@ class Microfilm(Lugar):
     def acabado(self):
         adorno(self.c, 0, self.dur, '', 82, estilo='background:#f0dfb6;mix-blend-mode:multiply;opacity:.62')
         adorno(self.c, 0, self.dur, '', 83, estilo='background:radial-gradient(ellipse 78% 74% at 50% 48%,rgba(0,0,0,0) 52%,rgba(8,6,2,.62) 100%)')
-        adorno(self.c, 0, self.dur, '', 37, estilo=f'background:linear-gradient(180deg,rgba(8,6,2,0) {"58%" if VERTICAL else "66%"},rgba(8,6,2,.62) {"76%" if VERTICAL else "90%"},rgba(8,6,2,.45) 100%)')
+        adorno(self.c, 0, self.dur, '', 37, estilo=f'background:linear-gradient(180deg,rgba(8,6,2,0) {"56%" if VERTICAL else "64%"},rgba(8,6,2,.66) {"73%" if VERTICAL else "84%"},rgba(8,6,2,.66) {"78%" if VERTICAL else "90%"},rgba(8,6,2,.45) 100%)')
 
     def sub_y(self, suelo):
         return {'negro': '50%'}.get(suelo, '75.5%' if VERTICAL else '87%')
@@ -892,7 +892,7 @@ class Proyector(Lugar):
     def acabado(self):
         adorno(self.c, 0, self.dur, '', 83, estilo='background:radial-gradient(ellipse 80% 76% at 50% 46%,rgba(0,0,0,0) 50%,rgba(10,4,6,.6) 100%)')
         adorno(self.c, 0, self.dur, '', 82, estilo='background:#ffe3c2;mix-blend-mode:multiply;opacity:.5')
-        adorno(self.c, 0, self.dur, '', 37, estilo=f'background:linear-gradient(180deg,rgba(14,6,8,0) {"66%" if VERTICAL else "74%"},rgba(14,6,8,.66) {"80%" if VERTICAL else "93%"},rgba(14,6,8,.5) 100%)')
+        adorno(self.c, 0, self.dur, '', 37, estilo=f'background:linear-gradient(180deg,rgba(14,6,8,0) {"62%" if VERTICAL else "70%"},rgba(14,6,8,.66) {"76%" if VERTICAL else "87%"},rgba(14,6,8,.66) {"81%" if VERTICAL else "94%"},rgba(14,6,8,.5) 100%)')
 
     def manera(self, tipo):
         return {'estilo': 'text-shadow:0 0 34px rgba(255,214,160,.45),0 3px 22px rgba(0,0,0,.8);letter-spacing:-.02em', 'entra': 'enfoca'}

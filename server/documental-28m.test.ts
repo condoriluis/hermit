@@ -364,3 +364,36 @@ print(json.dumps(fr))`) as number[][]
   assert.equal(franjas.length, 2, JSON.stringify(franjas))
   assert.ok(franjas[1][0] === 5 && franjas[1][1] > 5.3, JSON.stringify(franjas))
 })
+
+test('el pie oscuro deja el subtítulo en 4,5:1 o más hasta sobre una foto blanca, en los dos formatos', () => {
+  const peores = py(`
+import re, miradas
+class C:
+    n = 0
+    css, pre = [], []
+    capas = []
+    def at(s, x): pass
+    def uid(s, p): s.n += 1; return p + str(s.n)
+    def clip(s, a, b, html, *r, **k): s.capas.append(k.get("style", "")); return s.uid("c")
+    video = clip
+lin = lambda v: v / 12.92 if v <= .03928 else ((v + .055) / 1.055) ** 2.4
+fuera = {}
+for vertical in (True, False):
+    miradas.VERTICAL = vertical
+    for nombre in ("pantalla", "microfilm", "proyector"):
+        c = C(); c.capas = []
+        L = miradas.LUGARES[nombre](c, 8.0)
+        c.capas.clear()
+        L.acabado()
+        pie = next(h for h in c.capas if "linear-gradient(180deg" in h)
+        puntos = [(float(y) / 100, float(a)) for a, y in re.findall(r"rgba\\([\\d,]+,([\\d.]+)\\) ([\\d.]+)%", pie)]
+        centro = float(L.sub_y("foto").rstrip("%")) / 100
+        peor = 99
+        for y in (centro - .018, centro, centro + .018):
+            (y0, a0), (y1, a1) = next(z for z in zip(puntos, puntos[1:]) if z[0][0] <= y <= z[1][0])
+            a = a0 + (a1 - a0) * (y - y0) / (y1 - y0)
+            peor = min(peor, (.85 + .05) / (lin(1 - a) + .05))
+        fuera[f"{nombre} {'vertical' if vertical else 'horizontal'}"] = round(peor, 2)
+print(json.dumps(fuera))`) as Record<string, number>
+  for (const [cual, c] of Object.entries(peores)) assert.ok(c >= 4.5, `${cual}: ${c}`)
+})
