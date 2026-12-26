@@ -57,7 +57,15 @@ const PAQUETES: Record<string, Paquete> = {
     pip: 'numpy',
     nombre: 'NumPy',
     uso: 'sonido',
-    skills: ['video-el-diff', 'video-explicativo', 'reel-collage', 'video-documental']
+    skills: [
+      'video-el-diff',
+      'video-explicativo',
+      'reel-collage',
+      'video-documental',
+      'novela-clips',
+      'frutinovela',
+      'devnovela'
+    ]
   },
   cv2: {
     pip: 'opencv-python-headless',
