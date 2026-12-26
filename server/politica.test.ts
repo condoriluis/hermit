@@ -990,3 +990,13 @@ test('política: la guía dice los mismos tratamientos, campos, diseños y color
   // De ningún lado: ni la guía ni la card nombran un país, un partido ni a nadie, y no traen un cierre que insinúe.
   assert.doesNotMatch(guia, /beneficio propio|izquierda|derecha|comunis|fascis|populis/i)
 })
+
+test('política: ninguna palabra se queda sola en su línea del subtítulo si es la misma frase', () => {
+  const [v, h] = python(`import analisis
+dichas = [(k * 0.3, k * 0.3 + 0.3, t) for k, t in enumerate("aquí hay firmas grandes de los 2. Son estos papeles".split())]
+print(json.dumps([[" ".join(t for _, _, t in g) for g in analisis.lineas_de(dichas, f)] for f in ("vertical", "horizontal")]))`)
+  for (const lineas of [v, h] as string[][]) {
+    assert.equal(lineas.join(' '), 'AQUÍ HAY FIRMAS GRANDES DE LOS 2. SON ESTOS PAPELES')
+    for (const l of lineas) assert.ok(l.includes(' '), `sola: ${l}`)
+  }
+})

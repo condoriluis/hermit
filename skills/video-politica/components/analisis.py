@@ -89,6 +89,7 @@ class Toma:
         self.z = 10 + k * 20
         # Lo que hay detrás del subtítulo: «claro», «oscuro» o «foto» (analisis.css).
         self.sub = "claro" if aspecto.es_claro(self.color["fondo"]) else "oscuro"
+        self.tapa = PASA / 2
         # Donde va lo de la escena: (x, y, ancho, alto). La franja de la prueba se queda con su parte.
         self.sitio = (70, 220, 900, 1070) if self.v else (96, 64, 1728, 800)
         self.quien = f"escena {k + 1} («{e.get('palabra', '')}»)"
@@ -217,6 +218,14 @@ class Toma:
         capa = self.capa(f'<div class="po-suelo po-suelo-{tono}{" po-con-filas" if filas else ""}" id="{i}">{foto or filas}</div>', 0, "material" if foto else "adorno", hueco=hueco)
         if self.k == 0:
             return capa
+        # Cuándo tapa el suelo la línea del subtítulo, que está abajo: ahí cambia de color, ni antes ni después.
+        abajo = (ABAJO_SUBS["vertical" if self.v else "horizontal"] + TAM_SUBS["vertical" if self.v else "horizontal"] / 2) / self.alto
+        if pasa == "filas" and filas:
+            self.tapa = int((1 - abajo) * 6) * CUADRO + (PASA - 5 * CUADRO) / 2
+        elif pasa == "lector":
+            self.tapa = PASA * (1 - abajo)
+        elif pasa != "lado":
+            self.tapa = PASA * (abajo / 8) ** 0.25
         if pasa == "filas" and filas:
             for n in range(6):
                 self.a_(f"#{i} i:nth-child({n + 1})", f'scaleX:0,transformOrigin:"{0 if n % 2 == 0 else 100}% 50%"', "scaleX:1.002", n * CUADRO, PASA - 5 * CUADRO, "power2.inOut")
@@ -776,7 +785,13 @@ def lineas_de(palabras: list[tuple[float, float, str]], formato: str) -> list:
     ancho, alto = ANCHO_SUBS[formato], FORMATOS[formato][1]
     tam = TAM_SUBS[formato] / ancho
     estilo = {"palabras": 3 if formato == "vertical" else 5, "archivo": aspecto.FUENTES[aspecto.SUBTITULOS][0], "tam_v": tam, "tam_h": tam}
-    return grupos_de_lineas([(i, f, t.upper()) for i, f, t in palabras], estilo, ancho, alto)
+    lineas = grupos_de_lineas([(i, f, t.upper()) for i, f, t in palabras], estilo, ancho, alto)
+    for antes, sola in zip(lineas, lineas[1:]):
+        # Una palabra no se queda sola en su línea: se lleva la última de la de antes, si es la misma frase y caben.
+        if len(sola) == 1 and len(antes) > 2 and sola[0][0] - antes[-1][1] < 0.2 and not re.search(r"[.,;:?!»]$", antes[-1][2]) \
+                and len(antes[-1][2] + sola[0][2]) < sum(len(t) for _, _, t in antes):
+            sola.insert(0, antes.pop())
+    return lineas
 
 
 def subtitulos(c: Comp, lineas: list, formato: str, detras: list[tuple[float, str]]) -> None:
@@ -870,7 +885,7 @@ def componer(leido: dict, escenas_t: list[dict], srcs: list[list[str]], total: f
         DIBUJA[t](o, srcs[k])
         o.remata(c.els[desde:])
         # El suelo llega al subtítulo a media pasada.
-        detras.append((e["t0"] + (PASA / 2 if k else 0), o.sub))
+        detras.append((e["t0"] + (o.tapa if k else 0), o.sub))
     subtitulos(c, subs, leido["formato"], detras)
     return c, van["no_caben"]
 
