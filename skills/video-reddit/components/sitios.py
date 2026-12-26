@@ -98,6 +98,23 @@ def _edificios(s, a, base, alto, color, op=1.0, ventanas=0.35, ancho=(150, 270),
         x += b + 5
 
 
+VISTAS = ("ciudad", "mar")
+CON_VISTA = ("salon", "comedor", "cocina", "dormitorio", "oficina", "cafe", "hospital")
+
+
+def _fuera(s, a, base, alto, color, ventanas=.35):
+    """Lo que se ve por la ventana de un interior: la ciudad, o el mar si la historia pasa en la costa (`mundo.vistas`)."""
+    if s.vista != "mar":
+        return _edificios(s, a, base, alto, color, ventanas=ventanas)
+    p, y = s.p, 960
+    mar = mezcla(paleta.tintar("#3f8a93", p["_luz"]), p["cielo"], .5)
+    a += [circ(1290, 800, 300, s.u("suave")), circ(1290, 800, 58, p["astro"]), rect(-400, y, W + 800, H, mar), rect(-400, y, W + 800, 6, p["claro"], op=.4),
+          forma(f"M-400 {y + 2} L-400 {y - 90} C-100 {y - 130} 300 {y - 90} 640 {y - 34} L800 {y + 2}Z", p["lejos2"])]
+    a += [rect(1290 - 34 - k * 16 + s.azar.uniform(-14, 14), y + 22 + k * 26, 68 + k * 32, 7, p["astro"], 4, .55) for k in range(7)]
+    a += [grupo(rect(-600, y + 60 + k * 74, W + 1200, 5, p["claro"], op=.22 + k * .05), s.vivo("vaiven", f"mar{k}", dx=60 if k % 2 else -60, dura=2.6 + k * .4)) for k in range(4)]
+    a += grupo(poli([(990, y - 2), (990, y - 96), (1056, y - 8)], p["claro"]) + poli([(982, y - 4), (982, y - 78), (942, y - 8)], p["acento"]) + forma(f"M930 {y} H1070 L1046 {y + 24} H954Z", p["mueble"]), s.vivo("mece", "barco", x=1000, y=y + 20, grados=2.2, dura=2.2))
+
+
 def _interior(s, zocalo=True, papel="rayas"):
     """La pared del fondo y el suelo. Devuelve el plano de la pared, con el hueco de las ventanas por recortar."""
     p = s.p
@@ -273,7 +290,7 @@ def salon(s):
     _cielo(s, f)
     _astro(s, f, 1250, 640)
     _nube(s, f, 1650, 720, .9, clave="nu")
-    _edificios(s, f, 1500, 420, p["lejos"], ventanas=.3)
+    _fuera(s, f, 1500, 420, p["lejos"], ventanas=.3)
     a = _interior(s)
     m = s.plano("medio", 1)
     _suelo(s, m)
@@ -362,7 +379,7 @@ def comedor(s):
     p = s.p
     f = s.plano("lejos", .5)
     _cielo(s, f)
-    _edificios(s, f, 1450, 360, p["lejos"])
+    _fuera(s, f, 1450, 360, p["lejos"])
     a = _interior(s, papel="medio")
     m = s.plano("medio", 1)
     _suelo(s, m)
@@ -425,7 +442,7 @@ def cocina(s):
     f = s.plano("lejos", .5)
     _cielo(s, f)
     _astro(s, f, 1180, 740, 60)
-    _edificios(s, f, 1400, 380, p["lejos"])
+    _fuera(s, f, 1400, 380, p["lejos"])
     a = _interior(s, papel="azulejo")
     m = s.plano("medio", 1)
     _suelo(s, m)
@@ -457,7 +474,7 @@ def dormitorio(s):
     f = s.plano("lejos", .5)
     _cielo(s, f)
     _astro(s, f, 1120, 660, 70)
-    _edificios(s, f, 1450, 330, p["lejos"])
+    _fuera(s, f, 1450, 330, p["lejos"])
     a = _interior(s)
     m = s.plano("medio", 1)
     _suelo(s, m)
@@ -483,7 +500,7 @@ def oficina(s):
     f = s.plano("lejos", .4)
     _cielo(s, f)
     _nube(s, f, 1500, 640, 1.1, clave="nu")
-    _edificios(s, f, 1560, 760, p["lejos"], ventanas=.45)
+    _fuera(s, f, 1560, 760, p["lejos"], ventanas=.45)
     a = _interior(s, papel="")
     m = s.plano("medio", 1)
     _suelo(s, m, False)
@@ -645,7 +662,7 @@ def cafe(s):
     p = s.p
     f = s.plano("lejos", .45)
     _cielo(s, f)
-    _edificios(s, f, 1500, 780, p["lejos"], ventanas=.5)
+    _fuera(s, f, 1500, 780, p["lejos"], ventanas=.5)
     a = _interior(s, papel="medio")
     m = s.plano("medio", 1)
     _suelo(s, m)
@@ -673,7 +690,7 @@ def hospital(s):
     p = s.p
     f = s.plano("lejos", .5)
     _cielo(s, f)
-    _edificios(s, f, 1450, 500, p["lejos"], ventanas=.4)
+    _fuera(s, f, 1450, 500, p["lejos"], ventanas=.4)
     a = _interior(s, papel="")
     m = s.plano("medio", 1)
     _suelo(s, m, False)
@@ -902,11 +919,11 @@ def antes_de(nombre: str, tono: str, luz: str, w: int, h: int) -> str:
 
 
 @lru_cache(maxsize=None)
-def _de(nombre: str, id: str, tono: str, luz: str, semilla: int, vuelta: bool = False):
+def _de(nombre: str, id: str, tono: str, luz: str, semilla: int, vuelta: bool = False, vista: str = ""):
     p = paleta.de(tono, luz)
     p["_lumbre"] = .5 if nombre in SIN_LAMPARA else 1  # cuánto calienta a su gente lo que alumbra allí
     s = _Set(id, p, semilla)
-    s.mesa, s.nombre, s.vuelta = None, nombre, vuelta
+    s.mesa, s.nombre, s.vuelta, s.vista = None, nombre, vuelta, vista
     SITIOS[nombre](s)
     for a in s.planos:
         if a.nombre == "pared":
@@ -915,9 +932,9 @@ def _de(nombre: str, id: str, tono: str, luz: str, semilla: int, vuelta: bool = 
     return s
 
 
-def sitio(nombre: str, id: str, tono: str, luz: str, semilla: int = 0, vuelta: bool = False):
-    """Un lugar dibujado. `vuelta`: se verá del otro lado, en espejo, y lo que se lee va al derecho. `id` hace únicos sus degradados y lo que se mueve; `semilla`, lo que no cuenta nada."""
-    return _de(nombre, id, tono, luz, semilla, vuelta)
+def sitio(nombre: str, id: str, tono: str, luz: str, semilla: int = 0, vuelta: bool = False, vista: str = ""):
+    """Un lugar dibujado. `vuelta`: se verá del otro lado, en espejo, y lo que se lee va al derecho. `id` hace únicos sus degradados y lo que se mueve; `semilla`, lo que no cuenta nada; `vista`, lo que hay tras su ventana."""
+    return _de(nombre, id, tono, luz, semilla, vuelta, vista)
 
 
 @lru_cache(maxsize=None)

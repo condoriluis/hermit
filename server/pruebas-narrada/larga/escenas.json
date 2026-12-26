@@ -1,5 +1,6 @@
 {
   "mundo": {
+    "vistas": { "cafe": "mar" },
     "personajes": {
       "Bruno": {
         "pelo": "corto",
@@ -1858,7 +1859,7 @@
           "hace": "abraza"
         }
       ],
-      "plano": "medio"
+      "plano": "cerca"
     },
     {
       "palabra": "Al día siguiente",

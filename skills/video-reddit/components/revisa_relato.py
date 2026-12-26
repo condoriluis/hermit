@@ -42,9 +42,12 @@ def lista(que) -> str:
 def _personajes(datos: dict, errores: list[str]) -> dict:
     mundo = datos.get("mundo")
     suyos = mundo.get("personajes") if isinstance(mundo, dict) else None
-    if not isinstance(suyos, dict) or not suyos or set(mundo) != {"personajes"}:
+    if not isinstance(suyos, dict) or not suyos or set(mundo) - {"personajes", "vistas"}:
         errores.append('`mundo` es {"personajes": {"Nombre": {"pelo", "color_pelo", "prenda", "color", "piel", "talla"}}}: quién sale, con su aspecto para todo el video')
         return {}
+    vistas = mundo.get("vistas") or {}
+    if not isinstance(vistas, dict) or set(vistas) - set(sitios.CON_VISTA) or set(vistas.values()) - set(sitios.VISTAS):
+        errores.append(f'`mundo.vistas` es lo que se ve por la ventana de un lugar, {{"cafe": "mar"}}: {lista(sitios.VISTAS)}, en {lista(sitios.CON_VISTA)}')
     ejes = {"pelo": gente.PELOS, "color_pelo": gente.COLOR_PELO, "prenda": gente.PRENDAS, "color": gente.COLORES, "pantalon": gente.COLORES, "piel": gente.PIELES, "talla": gente.TALLAS}
     buenos = {}
     for nombre, q in suyos.items():

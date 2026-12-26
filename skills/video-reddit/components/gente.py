@@ -40,7 +40,7 @@ POSES = {
     "lleva": {**REPOSO, "to": -3, "bh": -24, "bc": -68, "lh": -30, "lc": -62},
     "tiende": {**REPOSO, "to": 6, "ca": 4, "bh": -72, "bc": -12},
     "toca": {**REPOSO, "to": 3, "ca": 2, "bh": -88, "bc": -34},
-    "abraza": {**REPOSO, "to": 9, "ca": 16, "bh": -28, "bc": -72, "lh": -40, "lc": -62},
+    "abraza": {**REPOSO, "to": 7, "ca": 16, "bh": -8, "bc": -122, "lh": 2, "lc": -88},
     "saluda": {**REPOSO, "to": -2, "ca": -4, "bh": -142, "bc": -26},
     "piensa": {**REPOSO, "to": 3, "ca": 12, "bh": -30, "bc": -128, "lh": -26, "lc": -82},
     "cruzado": {**REPOSO, "to": -2, "bh": -26, "bc": -98, "lh": -20, "lc": -104},

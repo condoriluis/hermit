@@ -107,6 +107,7 @@ Alguien cuenta algo que le pasó y uno necesita saber cómo acaba.
 
 - **Los lugares (`en`)**: `salon`, `recibidor`, `calle`, `comedor`, `camino`, `cocina`, `dormitorio`, `oficina`, `deposito`,
   `estacion`, `tren`, `cafe`, `hospital`, `escalera`, `playa`, `azotea` y `coche`, a la **`luz`** de `alba`, `dia`, `tarde` o `noche`.
+  Por la ventana se ve la ciudad; si la historia pasa en la costa, `"vistas": { "cafe": "mar" }` en `mundo`, junto a `personajes`.
 - **En `quien`**: `donde` (un sitio de ese lugar) o `junto` (al lado de otro, para un abrazo o una mano en el hombro), `hace`
   (`pie`, `sentado`, `abatido`, `telefono`, `mira_abajo`, `mira_arriba`, `lleva`, `tiende`, `toca`, `abraza`, `saluda`, `piensa`,
   `agachado`, `escribe`, `come`, `lee`, `espaldas`…), `lleva` (`maleta`, `telefono`, `taza`, `plato`, `papel`, `paraguas`…), `mira` y
