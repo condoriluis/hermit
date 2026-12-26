@@ -142,6 +142,10 @@ ayudante los escribe en singular.
 | `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`)                                                                                                                                                     |
 
 historia-real declara además un `texto` por nombre de lugar en sus mapas y por rótulo suelto de una foto.
+publicidad, en un anuncio con `planos`, declara el producto y las pantallas como `material` con su `hueco` (la sombra, el
+reflejo y la luz son copias de esa foto y cambian con ella), el plató como `fondo`, cada titular como `titular`, la etiqueta
+del precio, cada beneficio y el nombre de un testimonio como `tarjeta`, el sello de la rebaja como `oferta` y lo que barre de
+un plano a otro como `flash`.
 reel-collage declara un `texto` por letrero y una `tarjeta` por comentario, editables (S-REE-2), desde su lista
 `src/textos.json` (la que dibuja su plantilla): `scripts/escribir.mjs` la lee de `src/datos.ts` con sus momentos ya en
 cuadros, y `scripts/declarar.py` escribe cada entrada con este ayudante, con el `id` de la lista.

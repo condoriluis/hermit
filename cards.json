@@ -665,10 +665,10 @@
   {
     "id": "publicidad",
     "title": "Publicidad",
-    "description": "Un anuncio o video publicitario profesional para cualquier empresa o producto: gancho, problema, solución, prueba y tarjeta de marca con el logo oficial, eslogan y llamada a la acción.",
+    "description": "Un anuncio con tu producto de protagonista, en una de cinco direcciones: premium, tienda con oferta, demostración de una app, testimonio o lanzamiento. Con tu logo, tus colores, su propia música y cada precio o promesa comprobado con su fuente.",
     "en": {
       "title": "Commercial",
-      "description": "A professional ad or promo video for any company or product: hook, problem, solution, proof, and a brand card with the official logo, slogan, and call to action.",
+      "description": "An ad with your product as the star, in one of five directions: premium, store with an offer, app demo, testimonial, or launch. With your logo, your colors, its own music, and every price or promise checked against its source.",
       "voz": {
         "propia": "Auto-generated voice"
       },

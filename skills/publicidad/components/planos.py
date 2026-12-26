@@ -40,9 +40,11 @@ def _titular(r: Rodaje, p: dict, **mas) -> tuple | None:
     v, h, _ = TITULAR[r.nombre]
     x, y, w, a = r.s["titulo"]
     apoyo = p.get("apoyo")
+    if p.get("portada"):  # se lee en una miniatura: más grande y con más aire
+        v, h, a, w = v * 1.28, h * 1.3, a + (150 if r.V else 120), w + (0 if r.V else 60)
     if r.nombre == "app" and r.V:
         a = 200  # los subtítulos van justo debajo
-    caja = r.escribe(p["titular"], (x, y, w, a - (74 if apoyo else 0)), v if r.V else h, p["t0"] + .12, renglones=3 if not r.V else 2 if r.nombre == "app" else 3,
+    caja = r.escribe(p["titular"], (x, y, w, a - (74 if apoyo else 0)), v if r.V else h, p["t0"] + .12, renglones=4 if p.get("portada") else 3 if not r.V else 2 if r.nombre == "app" else 3,
                      resalta=p.get("resalta", ""), ya=p["n"] == 0, medio=not r.V and not mas.get("arriba"), **{k: w for k, w in mas.items() if k != "arriba"})
     if apoyo:
         r.escribe(apoyo, (x, caja[1] + caja[3] + 16, w, 110), 46 if r.V else 44, p["t0"] + .45, renglones=2, letra=r.texto, entra="sube", pieza="texto", centro=r.V and TITULAR[r.nombre][2],
@@ -269,20 +271,26 @@ def antes_despues(r: Rodaje, p: dict) -> None:
 def testimonio(r: Rodaje, p: dict) -> None:
     f = p["fotos"].get("persona")
     q = p["quien"]
+    van = tomas(r, p["t0"], p["t1"])  # una cita larga cambia de encuadre: el texto se queda
     if f and r.V:
-        cam = r.macro(f, p.get("foco") or f["foco"], 1.0, en=(540, 560))
-        _mueve(r, [cam], p["t0"], p["t1"], 0, (540, 860), 1.3)
+        for j, (a, b) in enumerate(van):
+            _mueve(r, [r.macro(f, p.get("foco") or f["foco"], (1.0, .72)[j % 2], en=(540, 560), t0=a, t1=b)], a, b, j, (540, 860), 1.3)
         hueco, tam = (100, 1010, 880, 340), 74
         r.capa('<div class="an-papel" style="left:50px;top:940px;width:980px;height:980px"></div>', 16, "adorno")
         quien = (100, 1390)
     elif f:
-        cam = r.macro(f, p.get("foco") or f["foco"], 1.0, en=(1400, 460))
-        _mueve(r, [cam], p["t0"], p["t1"], 0, (1400, 800), 1.3)
+        for j, (a, b) in enumerate(van):
+            _mueve(r, [r.macro(f, p.get("foco") or f["foco"], (1.0, .72)[j % 2], en=(1400, 460), t0=a, t1=b)], a, b, j, (1400, 800), 1.3)
         r.velo(fuerza=.97)
         hueco, tam = (120, 210, 820, 520), 84
         quien = (120, 800)
     else:
-        _en_plato(r, p, p["t0"], p["t1"], 0, *(((540, 1330), (560, 560)) if r.V else ()))
+        suya = p["fotos"]["producto"]
+        for j, (a, b) in enumerate(van):
+            if j % 2 and suya["recortada"]:
+                _macro(r, p, suya, suya["focos"][j // 2 % len(suya["focos"])], .95, a, b, j)
+            else:
+                _en_plato(r, p, a, b, 0, *(((540, 1330), (560, 560)) if r.V else ()))
         r.velo(fuerza=.9)
         hueco, tam = ((90, 250, 900, 470), 82) if r.V else ((120, 240, 860, 500), 84)
         quien = (90, 1425) if r.V else (120, 800)
@@ -307,6 +315,8 @@ def cierre(r: Rodaje, p: dict) -> None:
     t, m = p["t0"], r.marca
     f = p["fotos"].get("producto") or p["fotos"].get("pantalla")
     otros = p["fotos"].get("otros") or []
+    if r.nombre == "lanzamiento" and not r.V:
+        p["sitio"] = AL_LADO[r.nombre]
     if "producto" in p["fotos"]:
         pisa = (540, 1350) if r.V else (1430, 940)
         mide = (900, 760) if r.V else (760, 760)
@@ -319,7 +329,8 @@ def cierre(r: Rodaje, p: dict) -> None:
             c, _ = r.producto_en(o, (pisa[0] + lado * ancho * 1.02, pisa[1] - alto * .035), (mide[0], alto * .86), z=5)
             cams.append(c)
         c, _ = r.producto_en(f, pisa, (mide[0], alto), luz=t + .8)
-        r.camara([*cams, c], (pisa[0], pisa[1] - 200), (1.08, 0, 0), (1.0, 0, 0), t, 2.4, "power3.out")
+        r.camara([*cams, c], (pisa[0], pisa[1] - 200), (1.08, 0, 0), (1.0, 0, 0), t, 2.0, "power3.out")
+        r.va([*cams, c], {"scale": 1.0}, {"scale": 1.03}, t + 2.0, max(.5, p["t1"] - t - 2.0), "none")  # la firma respira hasta el final
     elif f:
         p["sitio"] = AL_LADO[r.nombre]
         aparato.quieto(r, p, f)

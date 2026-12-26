@@ -23,7 +23,7 @@ from planos import PLANOS  # noqa: E402
 from rodaje import SUBS, Rodaje, esc, fr  # noqa: E402
 from subtitulos import grupos_de_lineas, linea, palabras_tiempo  # noqa: E402
 
-COLA = 1.5  # lo que se queda la firma tras la última palabra
+COLA = 2.0  # lo que se queda la firma tras la última palabra
 IMAN = 0.18  # hasta cuánto se corre un corte para caer en el pulso
 SKILL = Path(__file__).resolve().parent.parent
 FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
@@ -250,8 +250,8 @@ def _con_fotos(r: Rodaje, datos: dict, ps: list[dict], archivos: list[list]) -> 
     return huecos
 
 
-def _subtitulos(r: Rodaje, segmentos: list[dict]) -> None:
-    """Cada línea sobre su placa, en su sitio; ninguna donde lo que se dice ya está escrito en grande."""
+def _subtitulos(r: Rodaje, segmentos: list[dict], cortes: list[float]) -> None:
+    """Cada línea sobre su placa, en su sitio; ninguna donde lo que se dice ya está escrito en grande, ni en el plano que sigue."""
     px = SUBS[r.nombre][0 if r.V else 1]
     ancho = 1000 if r.V else 980
     estilo = {"palabras": {"tienda": 4, "lanzamiento": 4}.get(r.nombre, 6), "archivo": aspecto.FUENTES[r.d["texto"]][0], "tam_v": px / ancho, "tam_h": px / ancho}
@@ -264,7 +264,7 @@ def _subtitulos(r: Rodaje, segmentos: list[dict]) -> None:
     if r.nombre == "app" and r.V:
         y = 384
     for k, g in enumerate(lineas):
-        fin = min(g[-1][1] + .25, lineas[k + 1][0][0] if k + 1 < len(lineas) else 1e9, r.c.dur)
+        fin = min(g[-1][1] + .25, lineas[k + 1][0][0] if k + 1 < len(lineas) else 1e9, r.c.dur, *(max(c, g[-1][1]) for c in cortes if c > g[0][0]))
         ps = []
         for a, b, w in g:
             i = r.uid("s")
@@ -319,14 +319,50 @@ def montar(datos: dict, marca: dict, archivos: list[list], proyecto: Path, forma
             r.pasa([i for i, a, b in antes if a < t0 + dura and b > t0], [i for i in r.capas if r.tramos[i][0] < t0 + dura], t0, k)
         antes = [(i, *r.tramos[i]) for i in r.capas]
     if segmentos:
-        _subtitulos(r, segmentos)
+        _subtitulos(r, segmentos, [p["t0"] for p in ps[1:]])
     return r, (tempo, fase)
 
 
-def guardar(proyecto: Path, r: Rodaje, datos: dict, sonido: dict | None) -> None:
+def guardar(proyecto: Path, r: Rodaje, datos: dict, sonido: dict | None, en: str = "src/edicion.json") -> None:
     antes = Path.cwd()
     os.chdir(proyecto)  # `Comp.write` va por rutas de la raíz del proyecto
     try:
-        r.c.write("src/edicion.json", tokens="public/assets/pub/anuncio.css", audio="sonido.wav" if sonido else None, title=str(datos.get("titulo") or r.marca.get("nombre") or "Publicidad"), sonido=sonido)
+        r.c.write(en, tokens="public/assets/pub/anuncio.css", audio="sonido.wav" if sonido else None, title=str(datos.get("titulo") or r.marca.get("nombre") or "Publicidad"), sonido=sonido)
     finally:
         os.chdir(antes)
+
+
+# ---------- La portada ----------
+
+def titulo_de_portada(datos: dict, marca: dict) -> dict:
+    """Lo que pone la portada: su propio `portada` o, sin él, lo primero que se lee en el anuncio."""
+    suyo = datos.get("portada") or {}
+    uno = next((p for p in datos["planos"] if p.get("titular") or p.get("texto")), {})
+    return {"titular": suyo.get("titular") or uno.get("titular") or uno.get("texto") or marca.get("nombre", ""),
+            "resalta": suyo.get("resalta") or ("" if suyo.get("titular") else uno.get("resalta", ""))}
+
+
+def plano_de_portada(datos: dict, marca: dict) -> dict:
+    """El plano que se dibuja: el producto en su plató; sin foto del producto, la persona o lo primero que se vea."""
+    p = {"t": 0, "portada": True, **titulo_de_portada(datos, marca)}
+    if (datos.get("producto") or {}).get("foto"):
+        return {**p, "ve": "producto"}
+    planos = datos["planos"]
+    if foto := next((x["foto"] for x in planos if x.get("foto")), None):
+        return {**p, "ve": "escena", "foto": foto}
+    if foto := next((s["foto"] for x in planos for s in x.get("pantallas") or []), None):
+        return {**p, "ve": "pantalla", "pantallas": [{"foto": foto}]}
+    return {**p, "ve": "escena", "foto": next(x[k] for x in planos for k in ("foto_despues", "pantalla") if x.get(k))}
+
+
+def armar_portada(proyecto: Path, formato: str, datos: dict, marca: dict, archivos: list) -> None:
+    """La edición de un solo cuadro, con todo ya en su sitio, en `src/portada.ts`: la composición «Portada»."""
+    proyecto = Path(proyecto)
+    suyos = {**datos, "planos": [plano_de_portada(datos, marca)]}
+    r, _ = montar(suyos, marca, [archivos], proyecto, formato, 1.9, [])  # más corto que la toma más corta: el producto entero
+    r.c.huecos = {}
+    tmp = "src/_portada.json"
+    guardar(proyecto, r, datos, None, tmp)
+    edicion = (proyecto / tmp).read_text(encoding="utf-8").strip()
+    (proyecto / tmp).unlink()
+    (proyecto / "src" / "portada.ts").write_text("/** La portada de este anuncio. La escribe `hacer.py`. */\nexport const portada: unknown = " + edicion + ";\n", encoding="utf-8", newline="\n")

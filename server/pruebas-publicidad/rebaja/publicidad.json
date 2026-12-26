@@ -1,7 +1,7 @@
 {
   "direccion": "tienda",
   "titulo": "La Nevalta a mitad de precio",
-  "dura": [12, 20],
+  "dura": [10, 18],
   "aviso": "Marca, producto y precios inventados para probar este estilo.",
   "producto": { "foto": "material/botella-verde.png", "focos": [[0.5, 0.12], [0.5, 0.63], [0.5, 0.31]] },
   "planos": [

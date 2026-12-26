@@ -6,6 +6,9 @@ El anuncio de publicidad, del proyecto a `out/publicidad-<nombre>.mp4`, con el c
 
 `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit; sin ella, el directorio actual.
 
+Un anuncio con `planos` (`SKILL.md`) lo hace `rodar.py`. Lo de abajo es para los de antes, los que tienen `escenas`
+(`ANTES.md`), que se dibujan como se dibujaban.
+
 Lo que el agente deja en el proyecto:
 - `guion.md`: lo que se narra; las líneas en negrita son textos en pantalla, no narración.
 - `fuentes/investigacion.md`: de dónde sale cada dato y cada claim del anuncio.
@@ -68,6 +71,7 @@ SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
+sys.path.insert(0, str(SKILL / "scripts"))
 import cambiados  # noqa: E402
 import plantilla  # noqa: E402
 from bancos import Falla, fuentes_md, revisar_item, traer_items  # noqa: E402
@@ -76,6 +80,8 @@ from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, s
 from pistas import a_public, duracion_wav  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
 import director  # noqa: E402
+import hechos  # noqa: E402
+import rodar  # noqa: E402
 
 # `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit: el proyecto no depende del directorio donde se
 # corra; sin ella, el directorio actual.
@@ -128,6 +134,29 @@ def leer_marca() -> tuple[dict, list[str]]:
             elif not ruta.exists():
                 errores.append(f"marca.logo apunta a {logo}, que no existe en el proyecto")
     return datos, errores
+
+
+def de_ahora() -> dict | None:
+    """El `publicidad.json` de un anuncio con `planos`. Uno de antes, con `escenas`, se hace como siempre (`None`); en un proyecto
+    creado con la skill de ahora ya no valen."""
+    try:
+        texto = (PROYECTO / "publicidad.json").read_text(encoding="utf-8-sig")
+        datos = json.loads(texto)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(datos, dict) or not ("planos" in datos or "direccion" in datos or hechos.los_pide(PROYECTO)):
+        return None
+    if "planos" not in datos and datos.get("escenas"):
+        sys.exit("✗ publicidad.json: un anuncio nuevo lleva `direccion` y `planos`, no `escenas` (SKILL.md)")
+    malos = errores_mojibake(datos)
+    guion = PROYECTO / "guion.md"
+    if datos.get("sonido") != "musica" and not guion.exists():
+        malos.append("falta guion.md en la raíz del proyecto")
+    elif guion.exists() and (malo := roto(guion.read_text(encoding="utf-8"))):
+        malos.append(f"guion.md tiene la codificación rota («{malo}»): UTF-8 leído como latin-1; reescríbelo en UTF-8")
+    if malos:
+        sys.exit("✗ publicidad.json:\n  " + "\n  ".join(malos))
+    return datos
 
 
 def leer_publicidad(marca: dict) -> tuple[dict, list[str]]:
@@ -383,6 +412,11 @@ def main() -> None:
     revisa = "--revisa" in _args
 
     marca, errores_marca = leer_marca()
+    ahora = de_ahora()
+    if ahora:
+        if errores_marca:
+            sys.exit("✗ publicidad.json:\n  " + "\n  ".join(errores_marca))
+        return rodar.rodar(PROYECTO, ahora, marca, formato_arg, nombre_arg, revisa)
     datos, errores = leer_publicidad(marca)
     if datos.get("formato") and not formato_arg:
         formato = datos["formato"]

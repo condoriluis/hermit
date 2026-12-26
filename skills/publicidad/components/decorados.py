@@ -18,7 +18,7 @@ sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo impor
 import estudio as es  # noqa: E402
 
 # Súbelo si cambia cómo se dibuja: los proyectos rehacen los suyos.
-VERSION = 2
+VERSION = 3
 
 
 def _baja(f, cuanto: float):
@@ -98,8 +98,8 @@ def _app(sitio: int, c: dict):
     if sitio % 2:
         return [pared, es.cosa(es.disco((-.5, .95, -1.9), .62, .10, .09), c["vivo"]), es.cosa(es.caja((.95, .30, -1.3), (.30, .75, .16), .15, .3), c["podio"]),
                 es.cosa(es.esfera((-1.0, .17, -.7), .19), c["podio"])], luz, (0, .8, 5.6)
-    return [pared, es.cosa(es.disco((.42, .86, -1.8), .84, .10, .09), c["podio"]), es.cosa(es.esfera((-.86, .20, -.8), .22), c["vivo"]),
-            es.cosa(es.caja((-1.0, .95, -2.0), (.22, .62, .12), .11, -.2), c["podio"])], luz, (0, .8, 5.6)
+    return [pared, es.cosa(es.disco((.42, .86, -1.8), .84, .10, .09), c["podio"]), es.cosa(es.esfera((-.74, .20, -.8), .22), c["vivo"]),
+            es.cosa(es.caja((-.70, .95, -2.0), (.22, .62, .12), .11, -.2), c["podio"])], luz, (0, .8, 5.6)
 
 
 def _testimonio(sitio: int, c: dict):
@@ -122,7 +122,7 @@ def _lanzamiento(sitio: int, c: dict):
     piso = es.cosa(_baja(es.suelo(), .16), c["suelo"])
     base = es.cosa(es.caja((0, -.08, 0), (.52, .08, .42), .006), c["podio"])
     if sitio % 3 == 1:
-        gradas = [es.cosa(es.caja((-1.15 + .52 * k, .0 + .24 * k, -1.35), (.25, .9 + .24 * k, .3), .006), c["suelo" if k % 2 else "vivo"]) for k in range(6)]
+        gradas = [es.cosa(es.caja((-1.15 + .52 * k, .0, -1.35), (.25, 2.9, .3 + .05 * (k % 2)), .006), c["suelo" if k % 2 else "vivo"]) for k in range(6)]
         return [piso, base, *gradas, es.cosa(lambda p: p[:, 2] + 2.4, c["hondo"])], luz, (0, .8, 5.4)
     if sitio % 3 == 2:
         return [piso, base, es.cosa(lambda p: p[:, 2] + 1.7, c["vivo"]), es.cosa(es.caja((-1.05, 1.0, -.95), (.40, 2.4, .12), .006, .35), c["suelo"]),
