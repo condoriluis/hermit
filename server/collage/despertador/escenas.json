@@ -56,6 +56,24 @@
       "marca": true
     },
     {
+      "palabra": "Tercera prueba",
+      "lugar": "cocina",
+      "accion": "aplasta",
+      "quien": "yo",
+      "a": "rival",
+      "que": "refri",
+      "golpe": "refrigerador",
+      "marca": true
+    },
+    {
+      "palabra": "Siguió sonando",
+      "lugar": "cocina",
+      "accion": "muestra",
+      "quien": "yo",
+      "que": "campana",
+      "golpe": "bajito"
+    },
+    {
       "palabra": "El acusado",
       "lugar": "tribunal",
       "accion": "habla",
@@ -70,6 +88,14 @@
       "quien": "yo",
       "a": "rival",
       "golpe": "señoría"
+    },
+    {
+      "palabra": "Hasta trajo",
+      "lugar": "tribunal",
+      "accion": "muestra",
+      "que": "recibo",
+      "quien": "yo",
+      "golpe": "recibo"
     },
     {
       "palabra": "El jurado",
@@ -116,6 +142,24 @@
       "cuantos": 18,
       "golpe": "dieciocho",
       "marca": true
+    },
+    {
+      "palabra": "Tercera prueba",
+      "lugar": "parque",
+      "accion": "vuela",
+      "quien": "paloma",
+      "que": "cohete",
+      "a": "yo",
+      "golpe": "cohete",
+      "marca": true
+    },
+    {
+      "palabra": "Regresaron el",
+      "lugar": "parque",
+      "accion": "cae",
+      "quien": "paloma",
+      "que": "paraguas",
+      "golpe": "bronceadas"
     },
     {
       "palabra": "Intenté negociar",
