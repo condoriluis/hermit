@@ -637,6 +637,9 @@ export const CANAL = (() => {
   return { pero: CIERRE, unete: a(0.45), enlace: a(0.75) };
 })();
 
+// Con `aspecto`, en el cierre el mundo queda vacío: la torre y el tren asomaban por los lados de la tarjeta de la marca.
+if (ASPECTO && CANAL && DURACION - CANAL.pero > 20) for (const vs of Object.values(VISITAS)) for (const v of vs) if ((v.sale ?? DURACION) > CANAL.pero) (v.tapa ??= []).push([CANAL.pero, DURACION + 10]);
+
 /** Cuándo sale la tarjeta de un paso: cuando otro paso trae algo nuevo que enseñar. */
 export const saleTarjeta = (p: Paso) => {
   for (const q of PASOS.slice(p.i + 1)) if (q.cosa || q.tarjeta) return q.letrero ?? q.desde;

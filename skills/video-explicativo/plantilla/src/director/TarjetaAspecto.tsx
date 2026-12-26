@@ -80,6 +80,9 @@ const Cuerpo: React.FC<{ piel: Piel; n: number; ancho?: number; relleno?: string
   );
 };
 
+/** Lo que se ajusta a su texto no pasa del ancho de una tarjeta: sin esto, uno largo no saltaba de renglón y se salía del cuadro. */
+const CABE: React.CSSProperties = { maxWidth: ANCHO_TARJETA, textWrap: "balance" };
+
 /** La tarjeta de un paso, en el material del video. */
 export const TarjetaAspecto: React.FC<{ t: Tarjeta; p: Paso; desde: number; hasta: number; textos: Record<string, TextoDeCapa> }> = ({ t, p, desde, hasta, textos }) => {
   const f = useCurrentFrame();
@@ -97,7 +100,7 @@ export const TarjetaAspecto: React.FC<{ t: Tarjeta; p: Paso; desde: number; hast
       const color = sobre(colorDe(t.color, NOMBRE === "limpia" ? piel.texto : piel.viva), piel);
       const n = icono(t.icono);
       return (
-        <Cuerpo piel={piel} n={p.i}>
+        <Cuerpo piel={piel} n={p.i} estilo={CABE}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: NOMBRE === "limpia" || NOMBRE === "bloque" ? "center" : "flex-start", gap: 24 }}>
             {n ? <Glifo nombre={n} tam={ICONOS.cifra} color={color} peso="fill" /> : null}
             <Letra x={v} em={L.emCifra} estilo={{ fontFamily: L.cifra, fontWeight: L.pesoCifra, lineHeight: ALTO_LINEA.cifra, color, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
@@ -140,7 +143,7 @@ export const TarjetaAspecto: React.FC<{ t: Tarjeta; p: Paso; desde: number; hast
       const letra = rojo > 0 ? "#ffffff" : NOMBRE === "limpia" ? piel.texto : encima(fondo);
       const negado = rojo > 0.5;
       return (
-        <Cuerpo piel={piel} n={p.i} estilo={{ background: negado ? ROJO : fondo, color: letra, borderRadius: NOMBRE === "limpia" ? 999 : piel.radio, borderColor: negado ? ROJO : undefined }}>
+        <Cuerpo piel={piel} n={p.i} estilo={{ ...CABE, background: negado ? ROJO : fondo, color: letra, borderRadius: NOMBRE === "limpia" ? 999 : piel.radio, borderColor: negado ? ROJO : undefined }}>
           <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
             {n ? <Glifo nombre={n} tam={ICONOS.boton} peso="fill" color={letra} /> : null}
             <Letra x={textos.texto} estilo={{ fontWeight: L.pesos[1], textDecoration: negado ? "line-through" : undefined, textDecorationThickness: 6 }} />

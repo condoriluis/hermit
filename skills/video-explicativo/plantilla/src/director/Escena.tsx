@@ -468,8 +468,10 @@ const TarjetasAspecto: React.FC = () => {
         if (!capa || f < capa.f0 - 2 || f > capa.f1 + 8) return null;
         // Tras un corte, la tarjeta que salía no sigue saliendo en el plano nuevo: quedaba diminuta encima de la torre.
         if (CORTES.some((c) => c >= capa.f1 - 2 && f > c)) return null;
+        // Si otra entra en su lugar, esta ya se fue: cruzándose, durante unos cuadros no se leía ninguna.
+        const releva = capa.f1 - capa.f0 > 30 && [...capas].some(([id, o]) => id.startsWith("txt-") && o !== capa && Math.abs(o.f0 - capa.f1) <= 4);
         return (
-          <TarjetaEnMundo key={p.i} p={p} en={capa.f0} sale={capa.f1}>
+          <TarjetaEnMundo key={p.i} p={p} en={capa.f0} sale={capa.f1 - (releva ? 5 : 0)}>
             <TarjetaAspecto t={p.tarjeta!} p={p} desde={capa.f0} hasta={capa.f1} textos={capa.textos} />
           </TarjetaEnMundo>
         );
