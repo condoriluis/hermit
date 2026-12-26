@@ -512,4 +512,16 @@ def celebra(o):
     o.plano(o.g, 1.0, (0, 0.6), hasta=1.07, min_antes=0.6)
 
 
+def portada(o):
+    """La portada: los dos, quietos y completos, debajo del título (en horizontal, a su derecha). No es una acción del guion."""
+    x = -0.24 if o.v else 0.30
+    que = o.e.get("que")
+    yo = o.figura("yo", [("sostiene" if que else "sorpresa", o.t0)], x=x, z=20, alto=0.86 if o.v else 1.15)
+    if que:
+        yo.lleva(que, "sostiene", giro=10, crece=1.0 if o.v else 1.2, z=40)
+    if (o.d.datos.get("elenco") or {}).get("rival"):
+        o.figura("rival", [("brazos", o.t0)], x=0.34 if o.v else 1.02, z=30, alto=1.05 if o.v else 1.2, mira=-1)
+    o.plano(o.t0, 1.0, (0, 0.6), hasta=1.0)
+
+
 HACE = {n: globals()[n] for n in ACCIONES}

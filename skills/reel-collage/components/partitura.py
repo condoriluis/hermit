@@ -7,7 +7,7 @@ melodía cambia con la estructura y el golpe de cada escena marcada cae con un a
 un golpe grande calla, y acaba en la tónica. Cuerdas pellizcadas, contrabajo, clarinete, marimba y escobillas, sintetizados
 aquí con numpy: no se baja ni se genera nada. La misma historia da siempre la misma música.
 
-    python -B partitura.py efectos      # los de `sfx/`: papel, cinta, tijera, sello… (ya están en el repo)
+    python -B partitura.py efectos      # los de `assets/efectos/`: papel, cinta, tijera, sello… (ya están en el repo)
 """
 import hashlib
 import sys
@@ -98,6 +98,9 @@ def guardar(ruta: Path, y: np.ndarray, pico: float = 0.8) -> None:
     tmp.replace(ruta)
 
 
+FINAL = 1.0  # lo que suena el acorde del final
+
+
 def componer(ruta: Path, escenas_t: list[dict], datos: dict, total: float) -> None:
     a = AIRES[datos["estructura"]]
     r = np.random.default_rng(int(hashlib.sha1(datos["titulo"].encode()).hexdigest()[:8], 16))
@@ -129,9 +132,15 @@ def componer(ruta: Path, escenas_t: list[dict], datos: dict, total: float) -> No
         calma = e["accion"] in ("habla", "discute", "cuenta") or nudo
         calla = lambda t: any(g - 0.42 < t < g - 0.02 for g in golpes)
         if ultimo:
+            # La dominante mientras acaba la voz, y el acorde de casa en lo que se queda la última imagen.
+            for i, q in enumerate(ACORDES["V"]):
+                pon(pizzicato(tono + q + 12, 2, r), t0 + 0.02 * i, 0.6, (-0.3, 0, 0.3)[i])
+            fin = max(t0 + negra, total - FINAL)
             for i, q in enumerate((0, 12, *(12 + x for x in ac))):
-                pon(contrabajo(tono + q - 12, 2, r) if i < 1 else pizzicato(tono + q + 12, 2, r), t0 + 0.02 * i, 0.8, (-0.3, 0, 0.3)[i % 3])
-            pon(bombo(r), t0, 0.7)
+                pon(contrabajo(tono + q - 12, 2, r) if i < 1 else pizzicato(tono + q + 12, 2, r), fin + 0.02 * i, 1.0, (-0.3, 0, 0.3)[i % 3])
+            for q, g in ((12, 0.5), (12 + ac[1], 0.4), (24, 0.35)):
+                pon(clarinete(tono + q, FINAL * 0.95, r), fin, g, 0.2)
+            pon(bombo(r), fin, 0.9)
             continue
         for q in range(4):
             t = t0 + q * negra
@@ -229,4 +238,4 @@ def efectos(casa: Path) -> None:
 if __name__ == "__main__":
     if sys.argv[1:] != ["efectos"]:
         sys.exit(__doc__)
-    efectos(Path(__file__).resolve().parent.parent / "sfx")
+    efectos(Path(__file__).resolve().parent.parent / "assets" / "efectos")
