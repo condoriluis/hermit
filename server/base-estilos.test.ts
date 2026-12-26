@@ -347,6 +347,12 @@ test('variedad: avisa si el video repite el aspecto de un vecino, y dice cuál e
   // Usados todos: el que hace más que no sale.
   const usados = ['vivo', 'papel', 'noche', 'papel'].map((aspecto) => ({ aspecto, formas: B }))
   assert.match(avisos({ aspecto: 'noche', formas: A }, usados)[0], /el que hace más que no sale: vivo\);/)
+  // El suyo nunca, aunque sea el que hace más que no sale entre los de al lado.
+  const suyo = ['noche', 'vivo', 'papel'].map((aspecto) => ({ aspecto, formas: B }))
+  assert.match(avisos({ aspecto: 'noche', formas: A }, suyo)[0], /el que hace más que no sale: vivo\);/)
+  // Con un solo aspecto no hay otro que recomendar.
+  const [solo] = avisos({ aspecto: 'noche', formas: A }, [{ aspecto: 'noche', formas: B }], ['noche'])
+  assert.match(solo, /ya lleva noche\. Cámbialo; si lo pidió/)
 })
 
 test('variedad: solo cuentan los últimos seis, del mismo estilo y que se puedan leer', () => {
