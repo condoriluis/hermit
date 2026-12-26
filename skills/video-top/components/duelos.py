@@ -33,9 +33,9 @@ def duelo(o, srcs: list, extra: dict) -> None:
     # Cada foto: su corte (de 0 a 1), de dónde entra y el sitio de su nombre; y dónde se tocan las dos.
     if o.v:
         corte, de, nom, junta, foco = {
-            "partido": (([(0, 0), (1, 0), (1, 0.36), (0, 0.44)], [(0, 0.44), (1, 0.36), (1, 1), (0, 1)]), ("x", "x"), ((80, 540, 920, 130), (80, 1160, 920, 130)), (540, 770), (0.5, 0.2)),
-            "llega": (([(0, 0), (1, 0), (1, 1), (0, 1)], [(0, 0.5), (1, 0.44), (1, 1), (0, 1)]), ("", "y"), ((80, 330, 920, 130), (80, 1160, 920, 130)), (540, 905), (0.5, 0.2)),
-            "cara": (([(0, 0), (0.54, 0), (0.46, 1), (0, 1)], [(0.54, 0), (1, 0), (1, 1), (0.46, 1)]), ("y", "y"), ((60, 330, 640, 130), (380, 1160, 640, 130)), (540, 800), (0.5, 0.5)),
+            "partido": (([(0, 0), (1, 0), (1, 0.36), (0, 0.44)], [(0, 0.44), (1, 0.36), (1, 1), (0, 1)]), ("x", "x"), ((80, 540, 920, 130), (80, 1130, 920, 130)), (540, 770), (0.5, 0.2)),
+            "llega": (([(0, 0), (1, 0), (1, 1), (0, 1)], [(0, 0.5), (1, 0.44), (1, 1), (0, 1)]), ("", "y"), ((80, 330, 920, 130), (80, 1130, 920, 130)), (540, 905), (0.5, 0.2)),
+            "cara": (([(0, 0), (0.54, 0), (0.46, 1), (0, 1)], [(0.54, 0), (1, 0), (1, 1), (0.46, 1)]), ("y", "y"), ((60, 330, 640, 130), (380, 1130, 640, 130)), (540, 800), (0.5, 0.5)),
         }[como]
     else:
         corte, de, nom, junta, foco = {
@@ -58,12 +58,13 @@ def duelo(o, srcs: list, extra: dict) -> None:
         else:
             w, h = x1 - x0, y1 - y0
             dentro = f'<div class="pst-media-foto pst-media-sola" style="{sitio}">{o.svg(o.figura(dibujada(p), w * 0.14, h * 0.14, w * 0.72, h * 0.6, "pst-dos" if j else "pst-uno"), w, h)}</div>'
-        o.capa(f'<div class="pst-mitad" id="{i}" style="clip-path:polygon({poli})">{dentro}<div class="pst-sombra-mitad pst-en-{"alto" if nom[j][1] < 200 or (o.v and nom[j][1] < 500) else "medio" if o.v else "bajo"}" style="{sitio}"></div></div>',
+        o.capa(f'<div class="pst-mitad" id="{i}" style="clip-path:polygon({poli})">{dentro}</div>',
                       1 + j, "material" if src else "adorno", hueco=hueco)
         if de[j]:
             lejos = (-1 if j == 0 else 1) * (W if de[j] == "x" else H)
             o.a_(f"#{i}", f"{de[j]}:{lejos:.0f}", f"{de[j]}:0", o.entra * 0.4 + (0.35 if como == "llega" else 0), 0.55, "steps(7)" if arcade else "expo.out")
-        html, it = o.el(f"pst-nombre pst-lado-{j}", p["nombre"], {"cartel": 128, "plano": 136, "arcade": 70}.get(o.nombre_mundo, 104), nom[j][2] - 60, 1 if o.v or como == "cara" else 2,
+        # El nombre, en su placa: se lee sobre cualquier foto, y la foto no necesita velo.
+        html, it = o.el(f"pst-nombre pst-lado-{j}", p["nombre"], {"cartel": 128, "plano": 136, "arcade": 70}.get(o.nombre_mundo, 104 if o.v else 88), nom[j][2] - 60, 1 if o.v or como == "cara" or len(p["nombre"]) <= 16 else 2,
                         titulo=True, minima=52)
         o.bloque(html, nom[j], 6, "puesto", alinea="flex-end" if j and (not o.v or como == "cara") else "flex-start", justo="flex-end", clase="pst-en-duelo")
         o.salen([it], entran[j])
