@@ -49,6 +49,8 @@ export function MisVideos({
   const [forma, setForma] = useState<'todas' | 'vertical' | 'horizontal'>('vertical')
 
   const videos = datos ? deTipo(datos.piezas, 'video') : []
+  // Al abrir la app la lista puede llegar antes que las cards, y sin ellas no se sabe de qué estilo es cada video.
+  const listo = datos && cards.length > 0
   const cuantos = new Map<string, number>()
   // Los de un elenco cuentan en su card principal, que es el estilo que se elige.
   const estiloDe = (id?: string) => principalDe(cards, id)?.id ?? id
@@ -57,7 +59,7 @@ export function MisVideos({
   // Un estilo que ya no tiene videos es como «Todos».
   const pedido = estiloDe(estilo)
   const filtro = pedido && cuantos.has(pedido) ? pedido : undefined
-  const vistos = filtro ? videos.filter((v) => estiloDe(v.cardId) === filtro) : videos
+  const vistos = !listo ? [] : filtro ? videos.filter((v) => estiloDe(v.cardId) === filtro) : videos
   // Sin forma leída (`vertical` undefined) se cuenta como vertical: es lo que sale en TikTok, Reels y Shorts.
   const enForma = vistos.filter((v) =>
     forma === 'todas' ? true : forma === 'horizontal' ? v.vertical === false : v.vertical !== false
@@ -168,7 +170,7 @@ export function MisVideos({
       {forma !== 'vertical' && <CalendarioYoutube />}
       {error && <p className="bad small">{error}</p>}
       {fallo && <p className="bad small">{fallo}</p>}
-      {!datos ? null : enRejilla.length ? (
+      {!listo ? null : enRejilla.length ? (
         // Por estilo, estado y forma, una rejilla nueva: empieza arriba y con la primera tanda.
         <Rejilla key={`${filtro ?? ''}|${enEstado.length ? porEstado : ''}|${forma}`} items={enRejilla}>
           {(v) => (
