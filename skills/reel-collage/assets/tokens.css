@@ -1,0 +1,57 @@
+/* ==========================================================================
+   COLLAGE — las piezas del estilo
+   Los colores y las letras no están aquí: los pone cada video (components/aspecto.py los escribe detrás de este archivo como
+   --col-oscuro, --col-claro, --col-acento, --col-titulo…). Los sitios los pone components/director.py en píxeles del cuadro.
+   ========================================================================== */
+.col-frame { position: relative; overflow: hidden; background: #000; }
+.col-frame * { box-sizing: border-box; }
+.col-layer { position: absolute; pointer-events: none; }
+.col-tr { position: absolute; inset: 0; overflow: hidden; }
+.col-cam { position: absolute; inset: 0; transform-origin: 50% 50%; will-change: transform; }
+.col-pos { position: absolute; }
+.col-img { position: absolute; inset: 0; }
+.col-img > img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.col-img > .col-sombra { opacity: 0.85; }
+.col-hoja { position: absolute; max-width: none; }
+.col-hoja-sombra { filter: drop-shadow(0 -5px 9px rgba(24, 14, 10, 0.4)); }
+/* El papel vivo: cada pieza se mueve un pelo cada cuatro cuadros, siempre igual (--col-b lo pone Collage.tsx). */
+.col-vivo { transform-origin: 50% 92%; }
+.v0 { transform: rotate(calc(var(--col-b, 0) * 0.45deg)); }
+.v1 { transform: rotate(calc(var(--col-b, 0) * -0.35deg)) translateY(calc(var(--col-b, 0) * 1px)); }
+.v2 { transform: rotate(calc(var(--col-c, 0) * 0.45deg)); }
+
+.col-foto { position: absolute; padding: 18px 18px 54px; background: #fbf8f0; box-shadow: 14px 20px 26px rgba(24, 14, 10, 0.45); }
+.col-foto img { width: 100%; height: 100%; object-fit: cover; }
+.col-marco { position: absolute; background: #fbf8f0; box-shadow: 26px 36px 60px rgba(24, 14, 10, 0.6); }
+.col-mancha { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(20, 10, 8, 0.75), rgba(20, 10, 8, 0.55) 60%, transparent); }
+.col-trozo { position: absolute; inset: 0; }
+
+.col-letrero, .col-pum-letra, .col-asalto, .col-ficha, .col-sello, .col-etiqueta { font-family: var(--col-titulo), sans-serif; font-variant-numeric: lining-nums; text-transform: uppercase; }
+.col-letrero { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1.08; color: var(--col-sobre); white-space: nowrap; }
+.col-cinta { position: absolute; width: 130px; height: 42px; filter: drop-shadow(2px 3px 2px rgba(24, 14, 10, 0.3)); }
+.col-pum-letra { position: absolute; inset: 0; display: grid; place-content: center; line-height: 1; color: var(--col-claro); transform: rotate(-4deg); white-space: nowrap; }
+.col-asalto { position: absolute; inset: 0; display: grid; place-content: center; line-height: 1; color: var(--col-claro); text-shadow: 8px 10px 0 rgba(24, 14, 10, 0.35); white-space: nowrap; }
+.col-ficha { position: absolute; inset: 0; display: grid; place-content: center; line-height: 1; border-radius: 6px; box-shadow: 8px 11px 14px rgba(24, 14, 10, 0.42), inset 2px 2px 0 rgba(255, 255, 255, 0.45), inset -2px -3px 0 rgba(24, 14, 10, 0.14); }
+.col-sello-sitio { display: grid; place-items: center; }
+.col-sello {
+  padding: 0.12em 0.3em 0.14em; line-height: 1; white-space: nowrap; color: var(--col-acento); border: 0.09em solid var(--col-acento); outline: 0.035em solid var(--col-acento); outline-offset: 0.05em;
+  background: color-mix(in srgb, var(--col-claro) 90%, transparent); box-shadow: 0 0 0 0.11em var(--col-claro), 14px 18px 22px rgba(24, 14, 10, 0.4);
+}
+.col-gastada { position: absolute; inset: 0; display: grid; place-items: center; background: #fbf8f0; box-shadow: 4px 6px 8px rgba(24, 14, 10, 0.38); }
+.col-gastada img { filter: grayscale(0.55); }
+.col-tacha { position: absolute; left: -9%; right: -9%; top: 45%; height: 9%; background: var(--col-acento); transform: rotate(42deg); box-shadow: 1px 2px 3px rgba(24, 14, 10, 0.35); }
+.col-tacha-b { transform: rotate(-44deg); }
+.col-tanto { display: flex; flex-direction: column; align-items: center; background: #fbf8f0; box-shadow: 8px 11px 14px rgba(24, 14, 10, 0.4); font-family: var(--col-titulo), sans-serif; padding: 8px; }
+.col-tanto-cara { position: relative; width: 100%; overflow: hidden; background: var(--c); display: flex; align-items: flex-end; justify-content: center; flex: none; }
+.col-tanto-cara img { max-width: none; margin-bottom: -6%; }
+.col-tanto b { font-weight: normal; line-height: 1.22; color: var(--c); }
+.col-etiqueta { display: flex; align-items: center; justify-content: center; padding-left: 0.75em; background: var(--col-claro); color: var(--col-oscuro); transform-origin: 0.5em 50%; clip-path: polygon(0.5em 0, 100% 0, 100% 100%, 0.5em 100%, 0 70%, 0 30%); }
+.col-etiqueta u { position: absolute; left: 0.32em; top: 50%; width: 0.3em; height: 0.3em; margin-top: -0.15em; border-radius: 50%; background: var(--col-acento); box-shadow: inset 2px 2px 2px rgba(24, 14, 10, 0.4); }
+.col-etiqueta span { line-height: 1; white-space: nowrap; }
+
+.col-sub { position: absolute; left: 50%; display: grid; place-items: center; }
+.col-sub > img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.col-sub > .col-sombra { left: 5px; top: 8px; opacity: 0.8; }
+.col-sub p { position: relative; margin: 0; font-family: var(--col-texto), sans-serif; line-height: 1.15; white-space: nowrap; color: var(--col-sub-letra); }
+.col-sub .on { color: var(--col-sub-dicha); }
+.col-clip { position: absolute; inset: 0; overflow: hidden; }

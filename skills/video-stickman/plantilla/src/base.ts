@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { FICHA } from "./ficha";
 
 /**
  * Estudio Stickman · utilidades comunes (2 dic 2026, YT 36).
@@ -6,8 +7,9 @@ import * as THREE from "three";
  */
 
 export const FPS = 30;
-export const W = 1080;
-export const H = 1920;
+/** El cuadro: vertical, o apaisado si la ficha dice `formato: "horizontal"` (la cámara y los subtítulos se componen aparte). */
+export const HORIZONTAL = FICHA.formato === "horizontal";
+export const [W, H] = HORIZONTAL ? [1920, 1080] : [1080, 1920];
 
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -79,6 +81,13 @@ export const SALAS = {
   oficina: -180,
   barraca: -210,
   almacen: -240,
+  avenida: -270,
+  juzgado: -300,
+  escuela: -330,
+  despacho: -360,
+  tienda: -390,
+  carretera: -420,
+  casaVigilante: -450,
 } as const;
 export type Sala = keyof typeof SALAS;
 /** de coordenadas locales de una sala a coordenadas del mundo */

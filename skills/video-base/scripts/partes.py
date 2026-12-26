@@ -69,23 +69,28 @@ def fallo(video: Path, cuadros: int, fps: int) -> str:
     return "" if corrido is None else f"el cuadro {corrido} está en {tiempos[corrido]:.3f} s y va en {corrido / fps:.3f} s"
 
 
-def _render(raiz: Path, salida: Path, composicion: str, cuadros: Path | None, frames: tuple[int, int] | None = None) -> None:
-    subprocess.run(["node", str(BASE / "render.cjs"), str(salida), f"--id={composicion}", *CALIDAD,
+def _render(raiz: Path, salida: Path, composicion: str, cuadros: Path | None, frames: tuple[int, int] | None = None,
+            calidad: tuple[str, ...] = ()) -> None:
+    subprocess.run(["node", str(BASE / "render.cjs"), str(salida), f"--id={composicion}", *CALIDAD, *calidad,
                     *([f"--frames={frames[0]}-{frames[1]}"] if frames else []),
                     *([f"--antes={cuadros}", '--props={"cuadros":true}'] if cuadros else [])], cwd=raiz, check=True)
 
 
-def dibujar(raiz: Path, salida: Path, composicion: str, cuadros: Path | None = None, segundos: float = PARTE_S) -> Path:
-    """La composición del proyecto en `salida`, sin sonido. `cuadros`: el script de los cuadros de los clips (`--antes`)."""
+def dibujar(raiz: Path, salida: Path, composicion: str, cuadros: Path | None = None, segundos: float = PARTE_S,
+            calidad: tuple[str, ...] = ()) -> Path:
+    """La composición del proyecto en `salida`, sin sonido. `cuadros`: el script de los cuadros de los clips (`--antes`).
+    `calidad`: opciones de `render.cjs` que van detrás de `CALIDAD` y le ganan, para el estilo que pesa de otra manera."""
     raiz, salida = Path(raiz).resolve(), Path(salida)
     datos = json.loads((raiz / "src" / "edicion.json").read_text(encoding="utf-8"))
+    propia = {"calidad": calidad} if calidad else {}
     casa = raiz / "out" / "partes"
     partes = tramos(datos["duracion"], datos["fps"], segundos)
     if len(partes) < 2:
         shutil.rmtree(casa, ignore_errors=True)
-        _render(raiz, salida, composicion, cuadros)
+        _render(raiz, salida, composicion, cuadros, **propia)
         return salida
-    firma = huella(raiz)
+    # Con otra calidad, las partes hechas no se pueden unir a las nuevas.
+    firma = huella(raiz) + "".join(calidad)
     marca = casa / "huella.txt"
     if not marca.exists() or marca.read_text(encoding="utf-8") != firma:
         shutil.rmtree(casa, ignore_errors=True)
@@ -100,7 +105,7 @@ def dibujar(raiz: Path, salida: Path, composicion: str, cuadros: Path | None = N
             continue
         comprobar_disco(raiz)
         print(f"parte {k + 1} de {len(partes)}", flush=True)
-        _render(raiz, parte, composicion, cuadros, (a, b))
+        _render(raiz, parte, composicion, cuadros, (a, b), **propia)
         if mal := fallo(parte, b - a + 1, datos["fps"]):
             raise SystemExit(f"✗ La parte {k + 1} de {len(partes)} salió mal: {mal}. Está en {parte}.")
     unir(archivos, salida, datos["duracion"], datos["fps"])

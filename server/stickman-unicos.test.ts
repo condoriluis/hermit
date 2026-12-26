@@ -1,0 +1,380 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test, { after } from 'node:test'
+import { build } from 'esbuild'
+import { pythonDelSistema } from './medios.ts'
+
+/*
+ * El estilo «Stickman» con más lugares, aspectos y melodías, y en horizontal (issue 720): lo que `plan.py` para, cómo nace un
+ * proyecto, que las melodías no se repiten y que los letreros se cambian desde el Editor. Las dos historias de
+ * `pruebas-stickman/` son inventadas; no se genera voz, no se dibuja nada y no se descarga nada.
+ */
+
+const RAIZ = join(import.meta.dirname, '..')
+const SKILLS = join(RAIZ, 'skills')
+const SKILL = join(SKILLS, 'video-stickman')
+const PLANTILLA = join(SKILL, 'plantilla')
+const PONER = join(import.meta.dirname, 'pruebas-stickman', 'poner.py')
+const casa = mkdtempSync(join(tmpdir(), 'hermit-stickman-unicos-'))
+after(() => rmSync(casa, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
+let hechos = 0
+
+function python(args: string[], cwd = casa) {
+  const r = spawnSync(pythonDelSistema(), ['-B', '-X', 'utf8', ...args], { cwd, encoding: 'utf8', maxBuffer: 1 << 26 })
+  return { ok: r.status === 0, dice: (r.stdout + r.stderr).replaceAll('\r\n', '\n') }
+}
+const programa = (codigo: string, ...args: string[]) => {
+  const cabeza = `import json, sys\nsys.path[:0] = ${JSON.stringify([join(PLANTILLA, 'tools'), join(SKILL, 'scripts'), join(SKILLS, 'video-base', 'scripts')])}\n`
+  const r = python(['-c', cabeza + codigo, ...args])
+  assert.ok(r.ok, r.dice)
+  return JSON.parse(r.dice.trim().split('\n').at(-1) ?? 'null')
+}
+
+type Formato = 'vertical' | 'horizontal'
+/** Un proyecto de `nuevo.py` de verdad, sin instalar sus módulos: el esbuild y el React son los del repo. */
+function nuevo(formato: Formato = 'vertical', carpeta = join(casa, `solo-${hechos++}`)) {
+  const dir = join(carpeta, `video-${hechos++}`)
+  mkdirSync(carpeta, { recursive: true })
+  const r = python([
+    '-c',
+    `import runpy, sys
+sys.path.insert(0, ${JSON.stringify(join(SKILLS, 'video-base', 'scripts'))})
+import espacio, hermit
+espacio.enlazar_modulos = lambda *a, **k: None
+hermit.calentar_vectores = lambda *a, **k: None
+sys.argv = ["nuevo.py", *sys.argv[1:]]
+runpy.run_path(${JSON.stringify(join(SKILL, 'scripts', 'nuevo.py'))}, run_name="__main__")`,
+    dir,
+    '--formato',
+    formato
+  ])
+  assert.ok(r.ok, r.dice)
+  const pide = createRequire(import.meta.url)
+  for (const [paquete, archivo, que] of [
+    ['esbuild', 'index.js', 'esbuild'],
+    ['react', 'index.js', 'react'],
+    ['react', 'jsx-runtime.js', 'react/jsx-runtime']
+  ]) {
+    const sitio = join(dir, 'node_modules', paquete)
+    mkdirSync(sitio, { recursive: true })
+    writeFileSync(join(sitio, 'package.json'), '{"type":"commonjs"}')
+    writeFileSync(join(sitio, archivo), `module.exports = require(${JSON.stringify(pide.resolve(que))})`)
+  }
+  return dir
+}
+/** Una de las dos historias inventadas, puesta en un proyecto recién creado. */
+function historia(cual: 'maestra' | 'sopa', formato: Formato = 'vertical', carpeta?: string) {
+  const dir = nuevo(formato, carpeta)
+  const r = python([PONER, cual, dir])
+  assert.ok(r.ok, r.dice)
+  return dir
+}
+const cambia = (dir: string, archivo: string, ...pares: [string | RegExp, string][]) => {
+  let texto = readFileSync(join(dir, archivo), 'utf8')
+  for (const [de, a] of pares) {
+    const otro = texto.replace(de, a)
+    assert.notEqual(otro, texto, `${archivo}: no está «${de}»`)
+    texto = otro
+  }
+  writeFileSync(join(dir, archivo), texto)
+}
+const plan = (dir: string, ...args: string[]) => python([join(SKILL, 'scripts', 'plan.py'), ...args], dir)
+const json = (...ruta: string[]) => JSON.parse(readFileSync(join(...ruta), 'utf8'))
+/** Un módulo de la plantilla, tal como lo lee el render. */
+async function modulo(dir: string, archivo: string) {
+  const r = await build({
+    entryPoints: [join(dir, 'src', archivo)],
+    bundle: true,
+    write: false,
+    format: 'cjs',
+    platform: 'node',
+    nodePaths: [join(RAIZ, 'node_modules')],
+    logLevel: 'silent',
+    plugins: [
+      {
+        name: 'sin-remotion',
+        setup(b) {
+          b.onResolve({ filter: /^remotion$/ }, () => ({ path: 'remotion', namespace: 'falso' }))
+          b.onLoad({ filter: /.*/, namespace: 'falso' }, () => ({ contents: 'module.exports = {}' }))
+        }
+      }
+    ]
+  })
+  const salida = join(casa, `modulo-${hechos++}.cjs`)
+  writeFileSync(salida, r.outputFiles[0].contents)
+  return createRequire(import.meta.url)(salida)
+}
+
+test('las dos historias pasan el plan en los dos formatos, y cada una se declara en su cuadro', () => {
+  for (const cual of ['maestra', 'sopa'] as const)
+    for (const [formato, ancho, alto] of [
+      ['vertical', 1080, 1920],
+      ['horizontal', 1920, 1080]
+    ] as const) {
+      const dir = historia(cual, formato)
+      const r = plan(dir)
+      assert.ok(r.ok, `${cual} ${formato}: ${r.dice}`)
+      const p = json(dir, 'plan.json')
+      assert.equal(p.formato, formato)
+      assert.ok(p.lugares.length >= (cual === 'maestra' ? 3 : 2))
+      if (cual === 'maestra') assert.ok(p.dura >= 65 && p.dura <= 90, `dura ${p.dura}`)
+      assert.ok(python([join(SKILL, 'scripts', 'declarar.py')], dir).ok)
+      const e = json(dir, 'src', 'edicion.json')
+      assert.deepEqual([e.ancho, e.alto], [ancho, alto])
+      // Apaisado, los subtítulos van más abajo que en vertical y por encima de la barra del reproductor.
+      const y = e.estiloSubtitulos.posicionY
+      assert.ok(formato === 'vertical' ? y < 0.7 : y > 0.7 && y < 0.9, `subtítulos en ${y}`)
+    }
+})
+
+test('un plano repetido para el video y dice cuál repite; volver con otro ángulo vale', () => {
+  const dir = historia('sopa')
+  const deLaDoctora = 'sujeto: "doctora", tipo: "medio", angulo: "dcha"'
+  cambia(dir, 'src/ficha.ts', [
+    /\{ t: cuando\("escribe una"\), sala: "hospital", sujeto: "receta".*/,
+    `{ t: cuando("escribe una"), sala: "hospital", ${deLaDoctora} },`
+  ])
+  const r = plan(dir)
+  assert.equal(r.ok, false)
+  assert.match(r.dice, /el plano 11 \(.*doctora, medio dcha\) repite el plano 10 .*: cambia su `angulo` o su `tipo`/)
+  cambia(dir, 'src/ficha.ts', [
+    `cuando("escribe una"), sala: "hospital", ${deLaDoctora}`,
+    `cuando("escribe una"), sala: "hospital", ${deLaDoctora.replace('dcha', 'izq')}`
+  ])
+  assert.ok(plan(dir).ok)
+})
+
+test('para lo que dura, hay un mínimo de lugares y de planos', () => {
+  const dir = historia('sopa')
+  const ficha = readFileSync(join(dir, 'src', 'ficha.ts'), 'utf8')
+  const planos = ficha.split('  planos: [\n')[1].split('  ],')[0]
+  const deLaCocina = planos.split('\n').filter((l) => l.includes('"cocina"'))
+  writeFileSync(
+    join(dir, 'src', 'ficha.ts'),
+    ficha.replace(planos, `${deLaCocina.join('\n').replace(/t: [^,]*(, sala)/, 't: 0$1')}\n`)
+  )
+  const { ok, dice } = plan(dir)
+  assert.equal(ok, false)
+  assert.match(dice, /pasa en 1 lugar y dura 3\d\.\d s: lleva 2 o más/)
+  assert.match(dice, /tiene 9 planos y dura 3\d\.\d s: lleva 12 o más/)
+  assert.match(dice, /se queda \d+\.\d s: 5\.0 s como mucho/)
+})
+
+test('los hechos: una cifra sin fuente y una acusación suelta paran; la ficción se dice en la descripción', () => {
+  const dir = historia('maestra')
+  cambia(dir, 'guion.md', ['900 vecinos', '950 vecinos'])
+  assert.match(plan(dir).dice, /✗[^]*950/)
+  cambia(dir, 'guion.md', ['950 vecinos', '900 vecinos'])
+  cambia(dir, 'src/ficha.ts', [', hecho: "H2"', ''])
+  assert.match(plan(dir).dice, /H2 es una acusación y ningún plano dice que la cuenta/)
+  // Una cifra con palabras se le escapa a la comprobación: se avisa.
+  cambia(dir, 'guion.md', ['900 vecinos', 'novecientos vecinos'])
+  assert.match(plan(dir).dice, /Aviso: el guion lleva cifras con palabras \(novecientos\)/)
+
+  const cuento = historia('sopa')
+  rmSync(join(cuento, 'descripcion.md'))
+  assert.match(plan(cuento).dice, /`ficcion: true` y la descripción no lo cuenta/)
+})
+
+test('`monetizar: true` para solo un video que no dura de 65 a 90 s', () => {
+  const dir = historia('sopa')
+  cambia(dir, 'src/ficha.ts', ['  ficcion: true,', '  ficcion: true,\n  monetizar: true,'])
+  const r = plan(dir)
+  assert.equal(r.ok, false)
+  assert.match(r.dice, /65/)
+})
+
+test('dos videos de la misma carpeta con el mismo aspecto y la misma melodía se avisan; el mismo en el otro formato, no', () => {
+  const junto = join(casa, 'vecinos')
+  const uno = historia('sopa', 'vertical', junto)
+  assert.doesNotMatch(plan(uno).dice, /Aviso: (aspecto|orden)/)
+  assert.doesNotMatch(plan(historia('sopa', 'horizontal', junto)).dice, /Aviso: (aspecto|orden)/)
+  const otro = historia('maestra', 'vertical', junto)
+  assert.doesNotMatch(plan(otro).dice, /Aviso: aspecto/)
+  cambia(otro, 'src/ficha.ts', ['aspecto: "tinta"', 'aspecto: "comic"'], ['musica: "intriga"', 'musica: "travesura"'])
+  assert.match(plan(otro).dice, /Aviso: aspecto: .*comic con musica travesura/)
+})
+
+test('un proyecto de antes no para ni cambia: solo se avisa', () => {
+  const dir = historia('maestra')
+  const paquete = json(dir, 'package.json')
+  delete paquete.hermit
+  writeFileSync(join(dir, 'package.json'), JSON.stringify(paquete))
+  cambia(dir, 'src/ficha.ts', ['  aspecto: "tinta",\n', ''], ['  musica: "intriga",\n', ''])
+  const r = plan(dir, '--render')
+  assert.ok(r.ok, r.dice)
+  assert.match(r.dice, /Aviso: falta `aspecto`/)
+  assert.equal(existsSync(join(dir, 'plan.json')), false)
+})
+
+test('sin las piezas nuevas, la declaración es la de antes: ni curva de música ni tarjetas', () => {
+  const dir = historia('sopa')
+  // `mundo.tsx` y `Video.tsx` de antes no exportan esto: el Editor recibe lo mismo que recibía.
+  cambia(dir, 'src/mundo.tsx', [/^export const CAPAS = /m, 'const CAPAS_ = '])
+  cambia(dir, 'src/Video.tsx', ['import { CAPAS, Entorno', 'const CAPAS: never[] = [];\nimport { Entorno'])
+  for (const a of ['Video.tsx'])
+    cambia(dir, `src/${a}`, [
+      /import \{[^}]*\} from "\.\/musica";/,
+      'const gananciaMusica = (_t: number, _f: number) => 1, VOLUMEN_MUSICA = 0.16;'
+    ])
+  rmSync(join(dir, 'src', 'musica.ts'))
+  const r = python([join(SKILL, 'scripts', 'declarar.py')], dir)
+  assert.ok(r.ok, r.dice)
+  const e = json(dir, 'src', 'edicion.json')
+  assert.equal(e.sonido.musica.volumen, 0.16)
+  assert.equal('ganancia' in e.sonido.musica, false)
+  assert.equal('clips' in e, false)
+})
+
+test('hay ocho lugares nuevos, cada uno con su luz y sus puntos de cámara, y todos están en la guía', async () => {
+  const { DATOS } = await modulo(PLANTILLA, 'catalogo/lugares.ts')
+  const motor = readFileSync(join(PLANTILLA, 'src', 'motor.tsx'), 'utf8')
+  const guia = readFileSync(join(SKILL, 'LUGARES.md'), 'utf8')
+  const nuevos = ['avenida', 'juzgado', 'hospital', 'cocina', 'escuela', 'despacho', 'tienda', 'carretera']
+  const dibujos = new Map(
+    [...motor.matchAll(/^ {2}(\w+): \{\n {4}pieza: (\w+),\n {4}amb: (.*),$/gm)].map((m) => [m[1], m.slice(2)])
+  )
+  assert.deepEqual([...dibujos.keys()].sort(), Object.keys(DATOS).sort())
+  for (const n of [...nuevos, 'casaVigilante']) assert.ok(Object.keys(DATOS[n].puntos).length >= 6, n)
+  // Ninguno repite el dibujo ni la luz de otro: `casaVigilante` era el dormitorio.
+  assert.equal(new Set([...dibujos.values()].map((d) => d[0])).size, dibujos.size)
+  assert.equal(new Set([...dibujos.values()].map((d) => d[1])).size, dibujos.size)
+  assert.equal(new Set(Object.values(DATOS as Record<string, { sala: string }>).map((d) => d.sala)).size, dibujos.size)
+  for (const [n, d] of Object.entries(DATOS as Record<string, { puntos: object; rotulos: object }>)) {
+    const fila = guia.split('\n').find((l) => l.startsWith(`| \`${n}\` |`))
+    assert.ok(fila, `${n} no está en LUGARES.md`)
+    for (const id of [...Object.keys(d.puntos), ...Object.keys(d.rotulos)])
+      assert.ok(fila.includes(`\`${id}\``), `${n}: falta ${id}`)
+  }
+  const cosas = readFileSync(join(PLANTILLA, 'src', 'catalogo', 'cosas.tsx'), 'utf8')
+  for (const [, cosa] of cosas.matchAll(/^ {2}(\w+): \{ tam:/gm))
+    assert.ok(guia.includes(`\`${cosa}\``), `falta la cosa ${cosa}`)
+})
+
+test('la guía cuenta los aspectos y las melodías que hay, y ninguno más', async () => {
+  const { ASPECTOS } = await modulo(PLANTILLA, 'aspectos.ts')
+  const guia = readFileSync(join(SKILL, 'SKILL.md'), 'utf8')
+  const tabla = guia.split('| `aspecto` |')[1].split('\n\n')[0]
+  assert.deepEqual([...tabla.matchAll(/^ *\| `(\w+)` \|/gm)].map((m) => m[1]).sort(), Object.keys(ASPECTOS).sort())
+  assert.ok(Object.keys(ASPECTOS).length >= 4)
+  // Cada uno con su línea y su letra.
+  const datos = Object.values(ASPECTOS as Record<string, { tinta: number[]; subtitulos: { fuente: string } }>)
+  assert.equal(new Set(datos.map((a) => a.subtitulos.fuente)).size, datos.length)
+  assert.equal(new Set(datos.map((a) => String(a.tinta))).size, datos.length)
+  const melodias = programa('from melodias import MELODIAS\nprint(json.dumps(list(MELODIAS)))')
+  assert.ok(melodias.length >= 3)
+  for (const m of [...melodias, 'marimba']) assert.ok(guia.includes(`\`${m}\` (`), `la guía no dice para qué es «${m}»`)
+})
+
+test('ninguna melodía repite un tramo en 90 s, y todas cierran donde se calla la voz', () => {
+  const r = programa(`
+from melodias import MELODIAS, compases
+fuera = {}
+for n in MELODIAS:
+    c = [json.dumps([x["melodia"], x["acorde"], x["voz"], x["base"]]) for x in compases(n, 90)]
+    solo = [json.dumps(x["melodia"]) for x in compases(n, 90)]
+    ventanas = lambda l, k: [tuple(l[i:i + k]) for i in range(len(l) - k + 1)]
+    fuera[n] = [len(v) - len(set(v)) for v in (ventanas(c, 1), ventanas(c, 4), ventanas(solo, 4))]
+print(json.dumps(fuera))`)
+  for (const [n, repetidos] of Object.entries(r)) assert.deepEqual(repetidos, [0, 0, 0], n)
+})
+
+test('los subtítulos se leen en un teléfono: contraste de sobra en cada aspecto, también lo que aún no se dice', async () => {
+  const { ASPECTOS } = await modulo(PLANTILLA, 'aspectos.ts')
+  const luz = (hex: string) => {
+    assert.match(hex, /^#[0-9a-f]{6}$/i, `un color translúcido no asegura su contraste: ${hex}`)
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const v = Number.parseInt(hex.slice(i, i + 2), 16) / 255
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  for (const [nombre, { subtitulos: s }] of Object.entries(
+    ASPECTOS as Record<string, { subtitulos: Record<string, string> & { tam: number } }>
+  )) {
+    for (const cual of ['activa', 'resto', 'inactiva']) {
+      const [claro, oscuro] = [luz(s[cual]), luz(s.borde)].sort((a, b) => b - a)
+      const razon = (claro + 0.05) / (oscuro + 0.05)
+      assert.ok(razon >= 4.5, `${nombre}, ${cual}: ${razon.toFixed(1)}:1`)
+    }
+    assert.ok(s.sombra.includes(s.borde), `${nombre}: el borde no es el que se mide`)
+    assert.ok(s.tam >= 88, `${nombre}: ${s.tam} px`)
+  }
+})
+
+test('el revisor caza la cabeza que parte el borde, y más la de quien nombra la frase', async () => {
+  const { caraCortada, nombrados } = await modulo(PLANTILLA, 'cortadas.ts')
+  const actores = [
+    { id: 'tenderoTienda' },
+    { id: 'elena' },
+    { id: 'nino3' },
+    { id: 'medica', nombre: 'la doctora Ruiz' }
+  ]
+  const voz = [
+    ['El', 1, 1.1],
+    ['tendero', 1.2, 1.5],
+    ['señala', 1.6, 2],
+    ['Elena:', 2.5, 3],
+    ['12', 3.5, 4],
+    ['niños.', 4, 4.3],
+    ['Doctora', 5, 5.4]
+  ]
+  assert.deepEqual(nombrados(actores, voz, 1, 2.4), ['tenderoTienda'])
+  assert.deepEqual(nombrados(actores, voz, 2.5, 3.4), ['elena'])
+  assert.deepEqual(nombrados(actores, voz, 3.5, 4.9), [], '«12 niños» es la clase, no uno')
+  assert.deepEqual(nombrados(actores, voz, 5, 6), ['medica'])
+  const cabeza = { x: 0, y: 0.4, rx: 0.3, ry: 0.2, nombrada: false, deFrente: true, sostiene: false }
+  assert.equal(caraCortada(cabeza), null)
+  // El caso que se escapó: el tendero nombrado y señalando, con la frente fuera del cuadro.
+  assert.equal(caraCortada({ ...cabeza, y: 0.95, nombrada: true }), 'arriba')
+  assert.equal(caraCortada({ ...cabeza, y: 1.1, nombrada: true, deFrente: false }), 'arriba')
+  assert.equal(caraCortada({ ...cabeza, x: -0.9 }), 'un lado')
+  // Rozar el borde, estar fuera o pasar de espaldas sin que nadie lo nombre no es un corte.
+  assert.equal(caraCortada({ ...cabeza, y: 0.82 }), null)
+  assert.equal(caraCortada({ ...cabeza, y: 1.19, nombrada: true }), null)
+  assert.equal(caraCortada({ ...cabeza, y: 0.95, deFrente: false }), null)
+  assert.equal(caraCortada({ ...cabeza, x: -0.95, rx: 0.1, ry: 0.07 }), null, 'gente del fondo')
+  // Lo que lleva en las manos, en detalle: la cara puede quedar fuera, pero no solo la frente.
+  assert.equal(caraCortada({ ...cabeza, y: 1.1, sostiene: true }), null)
+  assert.equal(caraCortada({ ...cabeza, y: 0.95, sostiene: true }), 'arriba')
+})
+
+test('en el aula hay 12 pupitres sin pisarse, cada uno con su asiento detrás', async () => {
+  const { PUPITRES } = await modulo(PLANTILLA, 'catalogo/aula.ts')
+  assert.equal(PUPITRES.length, 12)
+  for (const [i, a] of PUPITRES.entries()) {
+    assert.ok(a.asiento[2] > a.tablero[2] && a.asiento[0] === a.tablero[0])
+    for (const b of PUPITRES.slice(i + 1))
+      assert.ok(Math.abs(a.tablero[0] - b.tablero[0]) > 1.2 || Math.abs(a.tablero[2] - b.tablero[2]) > 1.2)
+  }
+})
+
+test('un letrero se cambia desde el Editor, y un cambio sobre otra versión del video no se aplica', async () => {
+  const dir = historia('sopa')
+  assert.ok(python([join(SKILL, 'scripts', 'declarar.py')], dir).ok)
+  const e = json(dir, 'src', 'edicion.json')
+  const ids = e.clips.map((c: { id: string }) => c.id)
+  assert.ok(ids.includes('rotulos-tienda') && ids.includes('rotulos-carretera'), ids.join())
+  writeFileSync(
+    join(dir, 'src', 'prueba.ts'),
+    'export * from "./letreros";\nexport { huellaDeCapa } from "./edicion";\n'
+  )
+  const { letrerosEn, huellaDeCapa } = await modulo(dir, 'prueba.ts')
+  const tienda = e.clips.find((c: { id: string }) => c.id === 'rotulos-tienda')
+  const huella = huellaDeCapa(tienda.pieza, tienda.html, tienda.f0, tienda.f1)
+  const con = (o: object) => letrerosEn(e.clips, { capas: { 'rotulos-tienda': o } }, tienda.f0)
+  assert.equal(con({ huella })['tienda.oferta'], 'OFERTA')
+  assert.equal(con({ huella, textos: ['CERRADO', 'BEBIDAS', 'FRUTA'] })['tienda.oferta'], 'CERRADO')
+  assert.equal(con({ huella: 'otra', textos: ['CERRADO', 'BEBIDAS', 'FRUTA'] })['tienda.oferta'], 'OFERTA')
+  assert.equal(con({ huella, f0: tienda.f0 + 10, f1: tienda.f1 })['tienda.oferta'], null)
+})
+
+test('la card ofrece los dos formatos', () => {
+  const cards = json(RAIZ, 'cards.json')
+  const card = (Array.isArray(cards) ? cards : cards.cards).find((c: { id: string }) => c.id === 'video-stickman')
+  assert.deepEqual(card.formatos, ['vertical', 'horizontal'])
+})
