@@ -755,10 +755,10 @@
   {
     "id": "video-reddit",
     "title": "Historia narrada",
-    "description": "Una historia tuya, inventada o de un hilo real, contada con voz IA. Cada parte tiene su propia escena: lugares, personas sin rostro, chats, objetos, cifras y el giro, con subtítulos palabra por palabra.",
+    "description": "Una historia tuya, inventada o de un hilo real, contada con voz IA y animada: los mismos personajes y los mismos lugares de principio a fin, con su música y sus efectos. Corta para redes o larga de 8 a 12 minutos, con capítulos.",
     "en": {
       "title": "Narrated story",
-      "description": "A story of your own, a made-up one or one from a real thread, told by an AI voice. Each part gets its own scene: places, faceless people, chats, objects, figures and the twist, with word-by-word captions.",
+      "description": "A story of your own, a made-up one or one from a real thread, told by an AI voice and animated: the same characters and places from start to end, with its own music and effects. Short for social media, or 8 to 12 minutes long with chapters.",
       "voz": {
         "propia": "Auto-generated voice"
       },
