@@ -37,6 +37,11 @@ Hermit la enseña en el inicio en cuanto ese archivo cambia, y enlaza la skill d
    ruta completa de la línea `Carpeta:` del mensaje, tal cual (la pone Hermit y su estudio la busca ahí).
    Cambia la plantilla de Remotion, los scripts y los textos de apoyo (guion, escenas) a lo que pide el estilo; quita lo
    que no use. Lo que ya resuelve `video-base` (bajar, transcribir, masterizar, comprobar, la portada) se usa desde ahí.
+   **Que cada video sea único y cierto:** si el estilo cuenta algo real o tiene varias maneras de verse, su `--revisa` lo
+   comprueba con `video-base` ([LEEME.md](../video-base/LEEME.md), «Un estilo nuevo»): los datos contra su fuente
+   (`hechos.py`; su `nuevo.py` llama a `hechos.preparar`), un mínimo de tratamientos y el aviso si se parece a los
+   últimos (`variedad.py`), de 65 a 90 s (`monetizar.comprobar`) y los capítulos de una versión larga (`capitulos.py`).
+   `SKILL.md` promete solo lo que el código hace.
    **Siempre los dos formatos:** Hermit manda `Formato: vertical` o `Formato: horizontal` en el mensaje, la plantilla
    compone el que llegue (1080×1920 o 1920×1080) y `SKILL.md` lleva su sección «Formato», que dice qué hace con cada
    línea y cómo se acomoda en cada uno ([FORMATO.md](../video-base/FORMATO.md)).

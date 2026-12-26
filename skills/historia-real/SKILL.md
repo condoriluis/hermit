@@ -120,7 +120,8 @@ Pon lo que se dice en ese segundo: el año cuando se dice el año, el mapa cuand
 el dibujo, donde aclara algo.
 
 **El aspecto se elige para la historia**, no por costumbre: una acería no se ve como una casa de modas. `--revisa`
-avisa si repites la letra y el color de una de las últimas seis: está bien en una serie, y si no, cambia una de las dos.
+avisa si repites la letra y el color, el orden de los tratamientos o el arranque de una de las últimas seis, y dice qué
+aspectos están libres: está bien en una serie o si lo pidió el usuario, y si no, cámbialo.
 
 - `letra`: `prensa` (diario clásico), `cartel` (condensada, grande), `fabrica` (industrial), `maquina` (de escribir),
   `gala` (moda y lujo), `titular` (portada de hoy), `tecnica` (inventos y software). Cada una trae su alineación, su manera
@@ -141,7 +142,8 @@ documento fotografiado: su frase va marcada en ese papel. Tú, para cambiar una 
 
 ## Lo que hay dentro
 
-`scripts/`: `nuevo.py`, `hacer.py`, `final.py`, `revisar.py` (lo que `--revisa` comprueba) y `hechos.py` (las fuentes).
+`scripts/`: `nuevo.py`, `hacer.py`, `final.py` y `revisar.py` (lo que `--revisa` comprueba). Las fuentes, los vecinos y los
+capítulos son de `video-base`: `hechos.py`, `variedad.py` y `capitulos.py`.
 `components/`: `director.py` (los tratamientos, en los dos formatos), `aspecto.py` (letras y colores) y `mapa.py`.
 Las costas y las fronteras del mapa son de Natural Earth ([de dónde salen](../video-base/assets/mapa/LEEME.md)) y son las de
 hoy: en una historia de otro siglo no hables de ellas como si fueran las de entonces.
