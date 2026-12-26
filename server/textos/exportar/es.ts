@@ -63,6 +63,7 @@ export const es = {
   // Por qué no salió, si unir.py lo dijo (`de-python.ts`)
   audioNoSuena: 'Ese audio no suena: quítale el silencio o súbele el volumen.',
   nadaSuena: 'No suena nada: añade música o una voz, o sube el volumen.',
+  ffmpegParado: 'FFmpeg se quedó parado y el export no pudo acabar. Exporta otra vez; si se repite, actualiza FFmpeg.',
 
   // server/recortes/declaracion.ts: las pistas que declara un estilo
   pistaVoz: 'Voz',
