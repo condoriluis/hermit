@@ -121,7 +121,7 @@ def recorre(r: Rodaje, p: dict) -> None:
 def _bajo_el_titular(r: Rodaje, p: dict, pasos: list[tuple[float, dict]], alto: float) -> None:
     """Al acercarse a lo de abajo, la pantalla sube hasta el titular: mientras está ahí, se deshace antes de llegar a él."""
     cy = medidas(r, p.get("aparato") or "telefono")[1]
-    sube = [cy + pose["y"] - alto * pose["scale"] / 2 < 480 for _, pose in pasos]
+    sube = [cy + pose["y"] - alto * pose["scale"] / 2 < 330 for _, pose in pasos]
     f, i = r.t["fondo"], r.uid("velo")
     if not any(sube):
         return
