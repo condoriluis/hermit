@@ -339,7 +339,7 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
     'larga',
     (d) =>
       conDatos(d, (x) => {
-        for (const e of x.escenas) for (const v of Object.values(e)) delete v?.precios
+        for (const e of x.escenas) for (const v of Object.values(e) as Record<string, unknown>[]) delete v?.precios
       }),
     /escena 1 .*pon `precios`[\s\S]*escena 5 .*pon `precios`[\s\S]*escena 7 .*pon `precios`/
   ],
