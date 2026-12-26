@@ -722,7 +722,7 @@ export async function investigarVertical(
         sinTikTok(e.message, 'Lo que queda se busca sin TikTok. Al entrar, la próxima vuelta busca ahí lo que falta.')
         continue
       }
-      ctx.paso('error', `No pude buscar «${termino}»`, fallo.message)
+      ctx.paso('error', `No pude buscar «${termino}» en TikTok`, fallo.message)
       // Si fallan dos seguidas, no es esa búsqueda: TikTok cambió o no responde, y las demás fallarían igual.
       if (++fallas >= 2)
         sinTikTok('Dos búsquedas seguidas fallaron en TikTok: lo que queda se busca sin él.', fallo.message)

@@ -1,6 +1,6 @@
 import proceso from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import fs, { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,8 +23,24 @@ export const ytdlp = {
   contesta: (_pedido: string, _args: string[]): unknown => ({ entries: [] })
 }
 
+/**
+ * El navegador de las cuentas de investigación (`navegador-investigacion.ts`), igual en cada equipo tenga lo que tenga
+ * instalado: `hay` dice si se encuentra, y nunca se abre.
+ */
+export const edge = { hay: false, abiertos: 0 }
+const esEdge = (ruta: unknown) => /msedge(\.exe)?$/i.test(String(ruta))
+const existe = fs.existsSync
+fs.existsSync = ((ruta: fs.PathLike) => (esEdge(ruta) ? edge.hay : existe(ruta))) as typeof fs.existsSync
+
 proceso.execFileSync = (() => Buffer.from('')) as unknown as typeof proceso.execFileSync
 proceso.spawn = ((programa: string, args: string[]) => {
+  if (esEdge(programa)) {
+    edge.abiertos++
+    const p = Object.assign(new EventEmitter(), { unref: () => {} })
+    // texto-fijo: solo lo lee quien corre los tests.
+    setImmediate(() => p.emit('error', new Error('spawn EACCES')))
+    return p
+  }
   // texto-fijo: solo lo lee quien corre los tests.
   if (!args.includes('yt_dlp')) throw new Error(`Un test quiso abrir ${programa} ${args.join(' ')}`)
   const p = Object.assign(new EventEmitter(), {

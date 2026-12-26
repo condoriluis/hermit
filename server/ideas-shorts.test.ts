@@ -4,7 +4,7 @@ import { basename, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { test } from 'node:test'
 import type { Investigacion, VideoYT } from '../shared/types.ts'
-import { canalDe, casa, contexto, red, ytdlp } from './pruebas-ideas.ts'
+import { canalDe, casa, contexto, edge, red, ytdlp } from './pruebas-ideas.ts'
 
 /**
  * Los Shorts de YouTube como una red más de un canal vertical de Ideas. Las respuestas son inventadas, con la forma que
@@ -68,28 +68,34 @@ function youtube(pedido: string, args: string[]): unknown {
 }
 const de = (inv: Investigacion, id: string) => inv.videos.find((v) => v.id === id)!
 
-test('sin TikTok ni Instagram, la investigación se hace con los Shorts y dice qué falta', async () => {
-  ytdlp.pedidos.length = 0
-  ytdlp.contesta = youtube
-  const c = contexto()
-  const inv = await investigarVertical(canalDe(NICHO), null, c)
-  assert.deepEqual(
-    inv.terminos.map((t) => [t.termino, t.red, t.largos, t.cortado]),
-    [['crear videos con ia', 'youtube', 2, undefined]]
-  )
-  const [cuenta] = inv.canales
-  assert.equal(cuenta.red, 'youtube')
-  assert.equal(cuenta.usuario, 'canal.aaa')
-  assert.equal(cuenta.mediana, 20_000)
-  assert.ok(inv.hecha)
-  assert.ok(!de(inv, 'largo'), 'un video largo no entra')
-  assert.ok(!ytdlp.pedidos.some((p) => /\/videos( |$)/.test(p)), 'no se leen los videos largos del canal')
-  const pasos = c.pasos.join('\n')
-  assert.match(pasos, /Sin el token de Meta, Instagram no se investiga/)
-  assert.match(pasos, /TikTok/)
-  const r = JSON.parse(JSON.stringify(resumir(inv, canalDe(NICHO)))) as { muestra: { sinBuscar: object } }
-  assert.deepEqual(r.muestra.sinBuscar, { tiktok: NICHO.semillas, instagram: NICHO.semillas })
-})
+for (const [caso, hay] of [
+  ['sin navegador en el equipo', false],
+  ['con un navegador que no abre', true]
+] as const)
+  test(`sin TikTok ni Instagram, ${caso}: la investigación se hace con los Shorts y dice qué falta`, async () => {
+    Object.assign(edge, { hay, abiertos: 0 })
+    ytdlp.pedidos.length = 0
+    ytdlp.contesta = youtube
+    const c = contexto()
+    const inv = await investigarVertical(canalDe(NICHO), null, c).finally(() => (edge.hay = false))
+    assert.equal(edge.abiertos > 0, hay)
+    assert.deepEqual(
+      inv.terminos.map((t) => [t.termino, t.red, t.largos, t.cortado]),
+      [['crear videos con ia', 'youtube', 2, undefined]]
+    )
+    const [cuenta] = inv.canales
+    assert.equal(cuenta.red, 'youtube')
+    assert.equal(cuenta.usuario, 'canal.aaa')
+    assert.equal(cuenta.mediana, 20_000)
+    assert.ok(inv.hecha)
+    assert.ok(!de(inv, 'largo'), 'un video largo no entra')
+    assert.ok(!ytdlp.pedidos.some((p) => /\/videos( |$)/.test(p)), 'no se leen los videos largos del canal')
+    const pasos = c.pasos.join('\n')
+    assert.match(pasos, /Sin el token de Meta, Instagram no se investiga/)
+    assert.match(pasos, /No pude buscar «crear videos con ia» en TikTok/)
+    const r = JSON.parse(JSON.stringify(resumir(inv, canalDe(NICHO)))) as { muestra: { sinBuscar: object } }
+    assert.deepEqual(r.muestra.sinBuscar, { tiktok: NICHO.semillas, instagram: NICHO.semillas })
+  })
 
 test('un Short se mide contra los Shorts de su canal, y lo que YouTube no da falta: no es cero', async () => {
   ytdlp.contesta = youtube
@@ -213,7 +219,10 @@ test('una investigación guardada antes sigue, y la vuelta siguiente le suma sol
 
 test('si YouTube tampoco contesta, la investigación falla y lo dice', async () => {
   ytdlp.contesta = () => new Error('sin red')
-  await assert.rejects(investigarVertical(canalDe(NICHO), null, contexto()))
+  const c = contexto()
+  await assert.rejects(investigarVertical(canalDe(NICHO), null, c))
+  for (const donde of ['TikTok', 'YouTube'])
+    assert.match(c.pasos.join('\n'), new RegExp(`No pude buscar «crear videos con ia» en ${donde}`))
 })
 
 test('el gancho dicho de un Short son sus primeros 3 segundos, de sus subtítulos', async () => {
