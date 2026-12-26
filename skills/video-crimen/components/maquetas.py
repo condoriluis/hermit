@@ -2,8 +2,11 @@
 sus muros, su suelo y sus muebles. Solo dibujan: qué hay y dónde lo dice `expediente.json`.
 """
 import random
+import sys
+from pathlib import Path
 
-from mapas import Planta
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importa expediente.py
+from mapas import Planta  # noqa: E402
 
 # Por dónde corre una cronología. `hilo` vale para cualquiera; una calle o una vía, solo si el caso pasó en una.
 CAMINOS = ("hilo", "calle", "via")
