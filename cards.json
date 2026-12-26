@@ -831,10 +831,10 @@
   {
     "id": "video-crimen",
     "title": "Misterio y Crimen",
-    "description": "Casos reales, desapariciones y misterios sin resolver: narración envolvente, archivo policial o periodístico, efectos de cinta o expediente y ambiente de suspenso.",
+    "description": "Un caso real sin resolver, investigado delante de quien mira: el mapa del recorrido, la prensa subrayada, el plano del lugar, los testigos, el tablero de pistas y las teorías, cada dato con su fuente. Corto para redes o largo para YouTube, con capítulos.",
     "en": {
       "title": "Mystery and crime",
-      "description": "Real cases, disappearances, and unsolved mysteries: gripping narration, police or press archives, tape or case-file effects, and a suspenseful mood.",
+      "description": "A real unsolved case, investigated in front of the viewer: the map of the route, underlined press clippings, the floor plan, the witnesses, the evidence board, and the theories, every fact with its source. Short for social media or long for YouTube, with chapters.",
       "voz": {
         "propia": "Auto-generated voice"
       },
@@ -845,11 +845,11 @@
         "Guion": {
           "nombre": "Script"
         },
+        "Expediente": {
+          "nombre": "Case file"
+        },
         "Voz": {
           "nombre": "Voice"
-        },
-        "Material": {
-          "nombre": "Media"
         },
         "Revisión": {
           "nombre": "Review"
@@ -874,7 +874,7 @@
     "etapas": [
       {
         "nombre": "Investigación",
-        "listo": "fuentes/caso.md",
+        "listo": "{fuentes/investigacion.md,fuentes/caso.md}",
         "fase": "idea"
       },
       {
@@ -883,15 +883,15 @@
         "fase": "guion"
       },
       {
+        "nombre": "Expediente",
+        "listo": "{expediente.json,escenas.json}",
+        "fase": "guion"
+      },
+      {
         "nombre": "Voz",
         "listo": "{fuentes/voz/*.wav,public/voz.wav,voz.wav,public/sonido.wav}",
         "muestra": "{fuentes/voz/*.wav,public/voz.wav,voz.wav,public/sonido.wav}",
         "fase": "sonido"
-      },
-      {
-        "nombre": "Material",
-        "listo": "fuentes/evidencia/*",
-        "fase": "idea"
       },
       {
         "nombre": "Revisión",

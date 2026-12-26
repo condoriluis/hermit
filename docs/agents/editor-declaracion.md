@@ -348,6 +348,11 @@ Lo propio de cada estilo:
 
 - **Misterio y Crimen:** el pie de la foto va en su capa de `texto`, editable, sobre el grano y la viñeta; dentro de la
   foto hablaría de la que ya no está. Se declara la última, para que los ids de las demás capas sean los de siempre.
+  Eso es de los proyectos con `escenas.json` (`Crimen.tsx`). Un caso con `expediente.json` lo dibuja `Expediente.tsx`: `Root.tsx`
+  lo sabe por sus capas `exp-layer`. Ahí los papeles, los mapas, los planos y los hilos son `adorno`, y todas las letras que
+  llevan encima van en capas `tarjeta` o `texto`, cada una en su `data-caja`. Cada pieza del tablero
+  es una `tarjeta` con su papel y sus letras, y cada hilo, un `adorno`. Las capas de clase `exp-m` están sobre la mesa y las `exp-c`
+  por delante de ella: la cámara es el `transform` de sus dos cajas (`#mundo` y `#cerca`), así que su sitio en la mesa no se cambia. La foto de una ficha y la de una prueba también se cambian; la lupa enseña la misma foto en grande.
 - **Política:** solo fotos; el estilo no lleva clips. En sus análisis, el documento fotografiado tampoco es un hueco: su frase
   está marcada en ese papel.
 - **Documental:** solo lo que va a cuadro completo, solo o en serie. Las paredes, los trípticos, las tarjetas, las ráfagas,

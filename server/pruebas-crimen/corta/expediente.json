@@ -1,0 +1,411 @@
+{
+  "version": "corta",
+  "formato": "vertical",
+  "titulo": "Las llaves de Nora",
+  "portada_titulo": "Cerrado por dentro",
+  "aspecto": {
+    "epoca": "archivador",
+    "color": "ambar"
+  },
+  "personas": {
+    "nora": {
+      "nombre": "Nora Valdés",
+      "papel": "Dueña de la imprenta",
+      "estado": "desaparecida",
+      "viva": false,
+      "hecho": "H1",
+      "silueta": "mono"
+    },
+    "julio": {
+      "nombre": "Julio Peña",
+      "papel": "Taxista",
+      "estado": "testigo",
+      "viva": false,
+      "hecho": "H6",
+      "silueta": "gorra"
+    },
+    "marta": {
+      "nombre": "Marta Solís",
+      "papel": "Vecina",
+      "estado": "testigo",
+      "viva": false,
+      "hecho": "H6",
+      "silueta": "rizado"
+    },
+    "abel": {
+      "nombre": "Abel Rondán",
+      "papel": "Socio de la imprenta",
+      "estado": "sospechoso",
+      "viva": false,
+      "hecho": "H8",
+      "silueta": "corto"
+    }
+  },
+  "tablero": {
+    "piezas": [
+      {
+        "id": "nora",
+        "persona": "nora"
+      },
+      {
+        "id": "taller",
+        "tipo": "lugar",
+        "nombre": "El taller",
+        "nota": "Cerrado por dentro"
+      },
+      {
+        "id": "llaves",
+        "tipo": "prueba",
+        "nombre": "Sus llaves",
+        "dibujo": "llave"
+      },
+      {
+        "id": "abel",
+        "persona": "abel"
+      }
+    ],
+    "hilos": [["nora", "taller"], ["llaves", "taller"], ["abel", "taller", "?"]]
+  },
+  "momentos": [
+    {
+      "palabra": "La última llamada",
+      "prueba": {
+        "nombre": "La última llamada",
+        "que": "Nora, a su hermana: salía para casa",
+        "dibujo": "telefono"
+      },
+      "hecho": "H1"
+    },
+    {
+      "palabra": "La luz de su taller",
+      "foto": "fuentes/evidencia/taller.jpg",
+      "muestra": "lugar",
+      "fecha": "Octubre de 1987",
+      "lugar": "El taller, en la calle del Muelle",
+      "forma": "plena",
+      "foco": [0.4, 0.5],
+      "hecho": ["H1", "H3"]
+    },
+    {
+      "palabra": "Eran las 23:42",
+      "hora": "23:42",
+      "dia": "Martes 14 de octubre de 1987",
+      "que": "La hora de la última llamada",
+      "hecho": "H1"
+    },
+    {
+      "palabra": "Le dijo que",
+      "ficha": "nora",
+      "que": "Salió para su casa y nunca llegó"
+    },
+    {
+      "palabra": "Un taxista",
+      "mapa": {
+        "titulo": "Su camino a casa",
+        "paradas": [
+          {
+            "nombre": "El taller",
+            "hora": "23:42",
+            "x": 14,
+            "y": 84
+          },
+          {
+            "nombre": "Plaza del Reloj",
+            "hora": "23:55",
+            "x": 50,
+            "y": 48
+          },
+          {
+            "nombre": "Su casa",
+            "x": 84,
+            "y": 10,
+            "seguro": false
+          }
+        ],
+        "calles": [
+          {
+            "nombre": "Calle del Muelle",
+            "puntos": [[-60, 84], [170, 84]],
+            "ancha": true
+          },
+          {
+            "puntos": [[14, -60], [14, 160]]
+          },
+          {
+            "puntos": [[50, -60], [50, 160]],
+            "ancha": true
+          },
+          {
+            "puntos": [[84, -60], [84, 84]]
+          },
+          {
+            "puntos": [[-60, 48], [170, 48]]
+          },
+          {
+            "puntos": [[-60, 10], [170, 10]]
+          }
+        ],
+        "agua": [[[-80, 100], [30, 98], [90, 106], [180, 99], [180, 180], [-80, 180]]]
+      },
+      "hecho": ["H1", "H2"]
+    },
+    {
+      "palabra": "Dos testigos",
+      "testimonios": [
+        {
+          "persona": "julio",
+          "dice": "Cruzó la plaza sola, sin prisa. Me saludó con la mano.",
+          "marca": "sola"
+        },
+        {
+          "persona": "marta",
+          "dice": "Había un coche parado con las luces apagadas. Ella se acercó.",
+          "marca": "un coche"
+        }
+      ],
+      "hecho": "H6"
+    },
+    {
+      "palabra": "Después, nadie",
+      "plano": {
+        "lugar": "El taller",
+        "salas": [
+          {
+            "nombre": "Prensas",
+            "x": 0,
+            "y": 0,
+            "ancho": 7,
+            "alto": 7,
+            "suelo": "cemento"
+          },
+          {
+            "nombre": "Corte",
+            "x": 7,
+            "y": 0,
+            "ancho": 4,
+            "alto": 4,
+            "suelo": "baldosa"
+          },
+          {
+            "nombre": "Oficina",
+            "x": 7,
+            "y": 4,
+            "ancho": 4,
+            "alto": 3,
+            "suelo": "madera"
+          }
+        ],
+        "puertas": [
+          {
+            "x": 3,
+            "y": 7,
+            "pared": "horizontal"
+          },
+          {
+            "x": 7,
+            "y": 2.6,
+            "pared": "vertical"
+          },
+          {
+            "x": 7,
+            "y": 5.8,
+            "pared": "vertical"
+          }
+        ],
+        "marcas": [
+          {
+            "x": 3,
+            "y": 6,
+            "que": "La puerta, cerrada por dentro",
+            "dibujo": "puerta"
+          },
+          {
+            "x": 9,
+            "y": 2.6,
+            "que": "Las llaves, sobre la mesa",
+            "dibujo": "llave"
+          }
+        ],
+        "muebles": [
+          {
+            "mueble": "prensa",
+            "x": 1.8,
+            "y": 2.7
+          },
+          {
+            "mueble": "prensa",
+            "x": 5,
+            "y": 2.7
+          },
+          {
+            "mueble": "cajas",
+            "x": 5.9,
+            "y": 5.4
+          },
+          {
+            "mueble": "estante",
+            "x": 0.55,
+            "y": 5,
+            "gira": 90
+          },
+          {
+            "mueble": "mesa",
+            "x": 9,
+            "y": 2.6
+          },
+          {
+            "mueble": "estante",
+            "x": 10.6,
+            "y": 1.6,
+            "gira": 90
+          },
+          {
+            "mueble": "escritorio",
+            "x": 9.2,
+            "y": 5.9
+          },
+          {
+            "mueble": "silla",
+            "x": 9.2,
+            "y": 5.25
+          },
+          {
+            "mueble": "armario",
+            "x": 7.6,
+            "y": 4.9,
+            "gira": 90
+          }
+        ]
+      },
+      "hecho": "H3"
+    },
+    {
+      "palabra": "Sobre la mesa",
+      "prueba": {
+        "nombre": "Sus llaves",
+        "que": "Estaban sobre la mesa de corte",
+        "dibujo": "llave"
+      },
+      "hecho": "H3"
+    },
+    {
+      "palabra": "Un diario",
+      "recorte": {
+        "medio": "El Faro de Puerto Calma",
+        "fecha": "16 de octubre de 1987",
+        "titular": "Nadie se va sin sus llaves",
+        "texto": "La dueña de la imprenta de la calle del Muelle salió de noche y no llegó. Dentro quedaron la luz, el abrigo y el llavero.",
+        "marca": "Nadie se va sin sus llaves"
+      },
+      "hecho": "H4"
+    },
+    {
+      "palabra": "Nora, un taller",
+      "tablero": ["nora", "taller", "llaves"],
+      "hecho": ["H1", "H3"]
+    },
+    {
+      "palabra": "El informe policial",
+      "documento": {
+        "titulo": "Informe de inspección",
+        "organo": "Comisaría de Puerto Calma",
+        "fecha": "Enero de 1988",
+        "paginas": [
+          "El taller presentaba cierre interior. La última persona en entrar, según el portero, fue [reservado] a las 23:10."
+        ],
+        "marca": "La última persona en entrar"
+      },
+      "hecho": "H5"
+    },
+    {
+      "palabra": "Primera teoría",
+      "teoria": {
+        "que": "Se fue por su voluntad",
+        "favor": [
+          {
+            "que": "Sacó dinero ese lunes",
+            "dibujo": "dinero"
+          }
+        ],
+        "contra": [
+          {
+            "que": "Dejó el pasaporte en un cajón",
+            "dibujo": "pasaporte"
+          },
+          {
+            "que": "No volvió a usar su cuenta",
+            "dibujo": "ticket"
+          }
+        ],
+        "dibujo": "maleta"
+      },
+      "hecho": "H7"
+    },
+    {
+      "palabra": "Segunda teoría",
+      "teoria": {
+        "que": "Alguien la esperaba dentro",
+        "favor": [
+          {
+            "que": "El cierre por dentro",
+            "dibujo": "puerta"
+          },
+          {
+            "que": "Según la fiscalía, su socio mintió",
+            "dibujo": "nota"
+          }
+        ],
+        "contra": [
+          {
+            "que": "El portero vio salir al socio a las 22:00",
+            "dibujo": "reloj"
+          }
+        ],
+        "dibujo": "puerta"
+      },
+      "hecho": ["H3", "H8"]
+    },
+    {
+      "palabra": "Nunca hubo",
+      "tablero": ["abel"],
+      "hecho": ["H3"]
+    },
+    {
+      "palabra": "Entre la plaza",
+      "cronologia": {
+        "titulo": "Los 7 minutos",
+        "hitos": [
+          {
+            "cuando": "23:42",
+            "que": "Llama a su hermana",
+            "dibujo": "telefono"
+          },
+          {
+            "cuando": "23:55",
+            "que": "La ven en la plaza",
+            "dibujo": "reloj"
+          },
+          {
+            "cuando": "0:02",
+            "que": "Tenía que llegar a casa",
+            "dibujo": "casa"
+          }
+        ],
+        "hueco": {
+          "tras": 2,
+          "texto": "Nadie sabe qué pasó"
+        },
+        "camino": "calle"
+      },
+      "hecho": ["H1", "H2"]
+    },
+    {
+      "palabra": "Esto es todo",
+      "mesa": true
+    },
+    {
+      "palabra": "¿Quién cerró",
+      "preguntas": ["¿Quién cerró el taller por dentro?", "¿Qué nombre tapa esa línea del informe?"]
+    }
+  ]
+}
