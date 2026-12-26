@@ -14,7 +14,7 @@ Una referencia es:
   post    la URL de un post de X (se captura su tarjeta)
   logo    el dominio de la marca (`anthropic.com`) o la URL de su imagen
   archivo una ruta del disco (lo que adjuntó el usuario): imagen o video
-  toma    un segundo de tu propia grabación, como un clip más del archivo (cuando no hay otra cosa que enseñar)
+  toma    una foto de tu propia grabación en ese segundo (cuando no hay archivo): quieta, así la boca no dice otra cosa que lo que se oye
 Las referencias de `mixkit:`, `archive:`, `commons:` y `nasa:` las da `buscar.py`.
 """
 
@@ -427,11 +427,15 @@ def traer(raiz: Path, material: dict, duras: dict[str, float], mirada: dict | No
                 r = hacer_archivo(id_, c, destino, crudos, max(0.6, duras.get(id_, 1.5)), k, raiz)
             elif tipo == "toma":
                 camara = raiz / "public" / "assets" / "media" / "cam_raw.mp4"
-                r = {**hacer_clip(id_, {"clip": str(camara), "desde": float(c["toma"]), **{q: c[q] for q in ("look", "foco", "zoom") if q in c}}, {"url": str(camara)}, destino, crudos,
-                                  max(0.6, duras.get(id_, 1.5)), k), "origen": {"pagina": "tu grabación", "licencia": "del usuario", "revisar": ""}}
+                cuadro = crudos / f"{id_}.png"
+                subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{float(c['toma']):.3f}", "-i", str(camara), "-frames:v", "1", str(cuadro)], check=True)
+                if not cuadro.exists():
+                    raise Falla(f"tu grabación no llega al segundo {c['toma']}")
+                r = {**hacer_foto(id_, {"foco": (0.5, 0.42), "look": rueda(k), **{q: c[q] for q in ("look", "foco") if q in c}}, cuadro.read_bytes(), destino, k),
+                     "origen": {"pagina": "tu grabación", "licencia": "del usuario", "revisar": ""}}
             else:
                 return id_, None, ""
-            return id_, {**r, "tipo": "clip" if tipo == "toma" else tipo if tipo != "archivo" else ("clip" if "clip" in r else "foto"), "firma": firmas[id_],
+            return id_, {**r, "tipo": "foto" if tipo == "toma" else tipo if tipo != "archivo" else ("clip" if "clip" in r else "foto"), "firma": firmas[id_],
                          "s": round(time.time() - inicio, 1)}, ""
         except Falla as e:
             return id_, None, str(e)

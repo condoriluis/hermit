@@ -445,6 +445,12 @@ class Lugar:
             self.encima_placa(t0, t1, p)
         return dibuja
 
+    def bajo_pagina(self, a, b):
+        """El subtítulo nunca va encima de lo impreso en una página: desde ahí hacia abajo, la página se pierde en el lugar."""
+        y = round(H * (float(self.sub_y('hoja').rstrip('%')) / 100 - (.052 if VERTICAL else .085)))
+        tono = {'luz': '238,242,242', 'pantalla': '5,16,20'}.get(self.nombre, '17,13,9')
+        adorno(self.c, a, b, f'<div style="position:absolute;left:0;top:{y}px;width:{W}px;height:{H - y}px;background:linear-gradient(180deg,rgba({tono},0),rgba({tono},.97) {round(H * .034)}px)"></div>', 34)
+
     def marca(self, i, x, y, w, h):
         return (f'<div id="{i}" style="position:absolute;left:{x - 8:.0f}px;top:{y + h - 3:.0f}px;width:{w + 16:.0f}px;height:9px;border-radius:6px;'
                 f'background:{ROJO};transform-origin:0 50%"></div>')

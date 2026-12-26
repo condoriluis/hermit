@@ -277,7 +277,8 @@ def cuadros(destino: Path, segundos: list[float], salida: Path, aspecto: str = "
     os.chdir(destino)
     for d in ("components", "scripts"):
         sys.path.insert(0, str(DOC / d))
-    camara(destino, cual, [round(s * FPS) for s in segundos])
+    if not (destino / "work/persona/entera.txt").exists():
+        camara(destino, cual, [round(s * FPS) for s in segundos])
     armar(destino)
     subprocess.run(["node", str(DOC / "scripts/cuadros.mjs"), "--t", ",".join(map(str, segundos)), "--escala", "0.5"], check=True, cwd=destino)
     from PIL import Image

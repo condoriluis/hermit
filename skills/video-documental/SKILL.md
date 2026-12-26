@@ -74,8 +74,8 @@ Con `aspecto`, además de todo lo de abajo (la cámara pone las entradas: `entra
 
 ## Solo hay grabación, sin archivo
 
-Se hace igual: `dibujo` con lo que se dice; `{ "toma": 12.5 }` en `material`, un trozo de la propia grabación desde ese segundo
-como una placa más del lugar; y la página de lo que se nombra. `"sin_paginas": "<por qué>"` si no se afirma nada de nadie.
+Se hace igual: `dibujo` con lo que se dice; `{ "toma": 12.5 }` en `material`, una foto de la propia grabación en ese segundo
+(un gesto, las manos), una de cada tres imágenes como mucho y nunca pegada a un momento `cara`; y la página de lo que se nombra. `"sin_paginas": "<por qué>"` si no se afirma nada de nadie.
 
 ## Cuánto dura
 

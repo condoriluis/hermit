@@ -999,6 +999,7 @@ def pon_cosa(L, e, x, h, a, b, punto, detalle, ojo):
         marcas = h.get('marcas') or []
         if marcas:
             punto = (0.5, min(0.9, (marcas[0][1] + marcas[0][3] / 2) / L.h))
+        L.bajo_pagina(a, b)
         L.nueva(a, b, L.pagina(h, t, a, b), punto, 'hoja', detalle or (fr(a + 0.7) if b - a > 1.6 and marcas else None), 1.28)
     else:
         lupa = ojo and hasattr(L, 'lupa') and b - a > 1.5 and h['tipo'] == 'foto'
