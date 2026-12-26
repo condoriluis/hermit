@@ -2,6 +2,8 @@
 lugares y ya en píxeles de su ventana.
 
     m = Mapa(lugares, ancho, alto)            la ventana, en px; los lugares caen en su 70 % del centro
+    Mapa(lugares, ancho, alto, hoja)          `hoja` (dx, dy, ancho, alto): la ventana va dentro de una hoja más grande, y todo sale
+                                              en los píxeles de la hoja
     m.tierra, m.suyos                         los `d` de sus <path>: el mundo y los países de los lugares
     m.punto(lon, lat)                         dónde cae un lugar, dentro de la ventana
 
@@ -28,8 +30,9 @@ def _y(lat: float) -> float:
 
 
 class Mapa:
-    def __init__(self, lugares: list[dict], ancho: float, alto: float):
+    def __init__(self, lugares: list[dict], ancho: float, alto: float, hoja: tuple[float, float, float, float] | None = None):
         self.ancho, self.alto = ancho, alto
+        self.dx, self.dy, self.hw, self.hh = hoja or (0, 0, ancho, alto)
         lons = [float(p["lon"]) for p in lugares]
         self.gira = max(lons) - min(lons) > 180
         xs, ys = [self._lon(x) for x in lons], [_y(float(p["lat"])) for p in lugares]
@@ -47,7 +50,7 @@ class Mapa:
         return lon + 360 if self.gira and lon < 0 else lon
 
     def _px(self, lon: float, lat: float) -> tuple[float, float]:
-        return self.ancho / 2 + (lon - self.cx) * self.escala, self.alto / 2 - (_y(lat) - self.cy) * self.escala
+        return self.dx + self.ancho / 2 + (lon - self.cx) * self.escala, self.dy + self.alto / 2 - (_y(lat) - self.cy) * self.escala
 
     def punto(self, lon: float, lat: float) -> tuple[float, float]:
         return self._px(self._lon(lon), lat)
@@ -55,11 +58,11 @@ class Mapa:
     def _trazos(self, anillo: list[tuple[float, float]]) -> list[str]:
         """El anillo en píxeles si toca la ventana, contando las vueltas del mundo a cada lado; los puntos a menos de 1,5 px
         del anterior sobran."""
-        margen, fuera, anillo = self.ancho * 0.12, [], seguido(anillo)
+        margen, fuera, anillo = self.hw * 0.12, [], seguido(anillo)
         for vuelta in (-360, 0, 360):
             puntos = [self._px(x + vuelta, y) for x, y in anillo]
             xs, ys = [p[0] for p in puntos], [p[1] for p in puntos]
-            if max(xs) < -margen or min(xs) > self.ancho + margen or max(ys) < -margen or min(ys) > self.alto + margen:
+            if max(xs) < -margen or min(xs) > self.hw + margen or max(ys) < -margen or min(ys) > self.hh + margen:
                 continue
             simples = [puntos[0]]
             for p in puntos[1:]:

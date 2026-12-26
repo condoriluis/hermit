@@ -1,7 +1,7 @@
 """aspecto.py — cómo se ve cada análisis: su diseño y su color, elegidos para lo que cuenta.
 
 `montaje.json` lo dice en `aspecto`: `{"diseno": "gaceta", "color": "pizarra"}`. Un diseño no es solo una letra: trae
-además su suelo, sus tarjetas, dónde va la franja de la prueba y cómo se pasa de una escena a otra (`assets/disenos/`).
+además su lugar, el material de su mesa, su luz, cómo caen los papeles y cómo se mueve la cámara (`assets/disenos/`, los papeles).
 Si un vecino ya lleva el mismo diseño con el mismo color, `hacer.py --revisa` lo avisa.
 
 Las fuentes son las de `video-base/assets/fonts`; aquí no hay ninguna copia, salvo la de los subtítulos de siempre.
@@ -20,14 +20,22 @@ FUENTES = {
     "JetBrains Mono": ("JetBrainsMono-Bold.ttf", "JetBrains Mono", "jbmono"),
     "Figtree": ("Figtree-Bold.ttf", "Figtree", "figtree"),
 }
-# `titulo` y `texto`: el par de letras; `subs`, cuál de las dos lleva los subtítulos: un video no lleva una tercera. `mayus`: si los títulos van en mayúsculas. `alto`: su interlineado. `banda`: dónde va
-# la franja con la prueba. `pasa`: cómo tapa una escena a la anterior.
+# `titulo` y `texto`: el par de letras; `subs`, cuál de las dos lleva los subtítulos: un video no lleva una tercera. `mayus`: si los
+# títulos van en mayúsculas. `alto`: su interlineado.
+# `lugar`: dónde pasa (`maqueta.py`), con su mesa, lo de detrás y su luz; `claro`, si es de día. `llega`: cómo cae un papel en la mesa,
+# `giro`, cuánto se queda torcido, y `camara`, con qué curva y a qué paso se mueve: (curva, veces lo normal). `cruza`: hacia dónde se
+# va a la prueba siguiente (x, y) y qué objeto pasa delante.
 DISENOS = {
-    "gaceta": {"subs": "Archivo", "titulo": "Newsreader", "texto": "Archivo", "mayus": False, "alto": 1.06, "banda": "arriba", "pasa": "hoja"},
-    "presupuesto": {"subs": "Archivo Black", "titulo": "Archivo Black", "texto": "Inter", "mayus": False, "alto": 1.08, "banda": "abajo", "pasa": "filas"},
-    "pleno": {"subs": "Archivo", "titulo": "Anton", "texto": "Archivo", "mayus": True, "alto": 1.14, "banda": "abajo", "pasa": "lado"},
-    "auditoria": {"subs": "JetBrains Mono", "titulo": "JetBrains Mono", "texto": "JetBrains Mono", "mayus": False, "alto": 1.16, "banda": "arriba", "pasa": "lector"},
-    "barrio": {"subs": "Figtree", "titulo": "Figtree", "texto": "Figtree", "mayus": False, "alto": 1.08, "banda": "abajo", "pasa": "tarjeta"},
+    "gaceta": {"subs": "Archivo", "titulo": "Newsreader", "texto": "Archivo", "mayus": False, "alto": 1.06,
+               "lugar": "archivo", "claro": False, "llega": "desliza", "giro": 1.0, "camara": ("power2.inOut", 1.0), "cruza": (-1, 0, "carpeta")},
+    "presupuesto": {"subs": "Archivo Black", "titulo": "Archivo Black", "texto": "Inter", "mayus": False, "alto": 1.08,
+                    "lugar": "estudio", "claro": True, "llega": "encaja", "giro": 0.0, "camara": ("power3.inOut", 0.85), "cruza": (-1, 0, "plano")},
+    "pleno": {"subs": "Archivo", "titulo": "Anton", "texto": "Archivo", "mayus": True, "alto": 1.14,
+              "lugar": "hemiciclo", "claro": False, "llega": "baja", "giro": 0.4, "camara": ("sine.inOut", 1.25), "cruza": (1, 0, "acta")},
+    "auditoria": {"subs": "JetBrains Mono", "titulo": "JetBrains Mono", "texto": "JetBrains Mono", "mayus": False, "alto": 1.16,
+                  "lugar": "oficina", "claro": False, "llega": "golpea", "giro": 0.0, "camara": ("expo.inOut", 0.7), "cruza": (0, -1, "archivador")},
+    "barrio": {"subs": "Figtree", "titulo": "Figtree", "texto": "Figtree", "mayus": False, "alto": 1.08,
+               "lugar": "corcho", "claro": True, "llega": "cuelga", "giro": 1.5, "camara": ("power1.inOut", 1.0), "cruza": (0, 1, "fotos")},
 }
 
 # `fondo` y su `letra`; el `acento` y la letra que va `sobre` él; el `papel` de los documentos y su `tinta`; `reves`, el
@@ -69,7 +77,13 @@ def css(a: dict) -> str:
                       f'font-display: block; }}' for f in fuentes_de(a))
     variables = "".join(f"--po-{k}:{v};" for k, v in color.items())
     # El subrayado de un documento va sobre su papel: con un acento claro no se vería, y ahí va el de la otra versión.
-    variables += f"--po-marca:{color['acento' if es_claro(color['fondo']) else 'reves-acento']};"
+    marca = color["acento" if es_claro(color["fondo"]) else "reves-acento"]
+    variables += f"--po-marca:{marca};"
+    # Las letras que van sobre el lugar, sin papel debajo: claras de noche y de tinta de día, con su sombra o su niebla.
+    aire = ((color["tinta"], marca, "rgba(252,251,246,.9)", "rgba(252,251,246,.72)", "rgba(255,252,244,.9)") if d["claro"]
+            else ("#ffffff", color["vivo"], "rgba(0,0,0,.75)", "rgba(9,9,12,.5)", "rgba(8,8,10,.8)"))
+    variables += "".join(f"--po-aire{k}:{v};" for k, v in zip(("", "-vivo", "-sombra", "-velo", "-franja"), aire))
+    variables += f"--po-sombra:rgba(0,0,0,{0.6 if d['claro'] else 0.72});"
     propio = (DISENOS_CSS / f"{a['diseno']}.css").read_text(encoding="utf-8")
     return (f'{caras}\n:root{{{variables}--po-titulo:"Pol {d["titulo"]}";--po-texto:"Pol {d["texto"]}";'
             f'--po-subtitulos:"Pol {d["subs"]}";}}\n{propio}')

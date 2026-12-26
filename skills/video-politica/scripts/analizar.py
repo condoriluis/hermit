@@ -224,7 +224,7 @@ def analizar(proyecto: Path, formato: str | None = None, nombre: str | None = No
     con_ia = pedir_la_portada(proyecto, datos, archivos, con_imagenes(proyecto, imagenes), horizontal)
 
     reloj.paso("sonido…")
-    pistas = sonar(proyecto, voz, [(t, SFX / f"{n}.wav", g) for t, n, g in analisis.cues_de(escenas_t)], total)
+    pistas = sonar(proyecto, voz, [(t, SFX / f"{n}.wav", g) for t, n, g in analisis.cues_de(escenas_t, leido)], total)
     apagar(proyecto, pistas, total)
 
     reloj.paso("edición…")

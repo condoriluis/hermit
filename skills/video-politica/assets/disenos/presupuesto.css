@@ -1,11 +1,7 @@
-/* Presupuesto: la hoja de cálculo. Filas que se llenan, bloques macizos y todo en su casilla. */
-.po-con-filas i { border-bottom: 3px solid color-mix(in srgb, currentColor 14%, transparent); color: var(--po-letra); }
-.po-suelo-reves.po-con-filas i { color: var(--po-reves-letra); }
-.po-suelo-acento.po-con-filas i { color: var(--po-sobre); }
-.po-franja { background: color-mix(in srgb, var(--po-letra) 11%, var(--po-fondo)); }
-.po-franja-reves { background: color-mix(in srgb, var(--po-reves-letra) 11%, var(--po-reves)); }
-.po-franja-foto { background: rgba(0, 0, 0, 0.72); }
+/* Presupuesto: el estudio, de día, con su mesa de luz. Láminas a escuadra, con su canto de color, y sombras cortas. */
+.po-papel, .po-placa, .po-tira, .po-copia { background: #fff; box-shadow: 0 1px 2px rgba(20, 34, 46, 0.4), 8px 14px 26px rgba(20, 34, 46, 0.3); }
+.po-papel:not(.po-debajo) { border-top: 14px solid var(--po-tinta); }
+.po-papel.po-pliego { border-top: 0; }
+.po-placa { border-left: 14px solid var(--po-acento); }
+.po-estampa, .po-nota { border-radius: 0; }
 .po-cuenta i { height: 10px; }
-.po-hoja { box-shadow: 18px 18px 0 color-mix(in srgb, var(--po-letra) 24%, var(--po-fondo)); }
-.po-ficha { background: color-mix(in srgb, var(--po-letra) 13%, var(--po-fondo)); }
-.po-ficha-reves { background: color-mix(in srgb, var(--po-reves-letra) 12%, var(--po-reves)); }

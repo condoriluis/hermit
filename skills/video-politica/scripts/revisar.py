@@ -43,27 +43,33 @@ PARTES = ("gancho", "decisión", "impacto", "pruebas", "la otra versión", "cier
 T = lambda tope, pide=True: ("t", tope, pide)
 GOLPE = {"palabra": ("golpe", 40, False), "vez": ("vez", 0, False)}
 LADO = {"rotulo": T(30), "valor": T(18, False), "foto": ("img", 0, False), **GOLPE}
+# Lo que se levanta con cada decisión y cómo se va de un lugar a otro del mapa.
+PLANOS, CRUCES = ("puente", "edificio"), ("ferri", "camino")
 PRECIOS = {"precios": ("precios", 0, False)}
 PARTE = {"quien": T(44), "que": T(60, False), "maqueta": ("dibujo", LUGARES, False), **GOLPE}
 TRATAMIENTOS = {
     "documento": {"emisor": T(48), "titulo": T(90, False), "pagina": T(24), "fecha": T(24), "texto": T(260), "marca": T(120),
                   "claro": T(90, False), "foto": ("img", 0, False), "zona": ("zona", 4, False)},
-    "cifra": {"valor": T(16), "que": T(80), "unidad": T(40, False), "serie": ("serie", 24, True), "de": T(50, False), **PRECIOS},
-    "antes_despues": {"titulo": T(60, False), "antes": ("obj", LADO, True), "despues": ("obj", LADO, True), "cambio": T(30, False),
+    "cifra": {"valor": T(16), "que": T(80), "unidad": T(40, False), "serie": ("serie", 24, True), "meta": ("obj", {"valor": ("n", 0, True), "que": T(34), **GOLPE}, False),
+              "dibujo": ("dibujo", UNIDADES, False), "de": T(50, False), **PRECIOS},
+    "antes_despues": {"titulo": T(60, False), "antes": ("obj", LADO, True), "despues": ("obj", LADO, True), "cambio": T(30, False), "maqueta": ("dibujo", LUGARES, False),
                       "de": T(50, False), **PRECIOS},
-    "decisiones": {"titulo": T(60, False), "pasos": ("lista", {"fecha": T(16), "que": T(64), "quien": T(34, False), **GOLPE}, (3, 5)), **PRECIOS},
+    "decisiones": {"titulo": T(60, False), "pasos": ("lista", {"fecha": T(16), "que": T(64), "quien": T(34, False), **GOLPE}, (3, 5)),
+                   "plano": ("dibujo", PLANOS, False), **PRECIOS},
     "quien": {"titulo": T(60, False), "decide": ("obj", PARTE, True), "paga": ("obj", PARTE, True), "recibe": ("obj", PARTE, False)},
     "promesa": {"promesa": T(90), "resultado": T(90), "meta": ("n", 0, True), "logrado": ("n", 0, True), "unidad": T(24), "dibujo": ("dibujo", UNIDADES, False), **GOLPE},
     "declaracion": {"texto": T(170), "quien": T(36), "cargo": T(48), "donde": T(48), "fecha": T(24), "contexto": T(130),
                     "foto": ("img", 0, False), "foco": ("zona", 2, False)},
-    "mapa": {"titulo": T(60), "lugares": ("lista", {"nombre": T(26), "dato": T(40, False), "lon": ("n", 180, True), "lat": ("n", 84, True), **GOLPE}, (1, 4))},
+    "mapa": {"titulo": T(60), "lugares": ("lista", {"nombre": T(26), "dato": T(40, False), "lon": ("n", 180, False), "lat": ("n", 84, False),
+                                                   "x": ("n", 1, False), "y": ("n", 1, False), "isla": ("si", 0, False), **GOLPE}, (1, 4)),
+             "inventado": ("si", 0, False), "cruza": ("obj", {"en": ("dibujo", CRUCES, True), "valor": T(12), "que": T(30), **GOLPE}, False)},
     "foto": {"archivo": ("img", 0, True), "titular": T(80, False), "fecha": T(24, False), "lugar": T(40, False), "ilustra": ("ilustra", 0, False),
              "foco": ("zona", 2, False)},
     "version": {"quien": T(48), "fecha": T(24), "texto": T(180, False), "sin_respuesta": T(130, False),
                 "intentos": ("lista", {"fecha": T(16), "como": T(34), **GOLPE}, (1, 3)),
-                "cifra": ("obj", {"valor": T(12), "que": T(60), "dibujo": ("dibujo", UNIDADES, False), **GOLPE}, False), "datos": ("obj", {"texto": T(120), **GOLPE}, False)},
+                "cifra": ("obj", {"valor": T(12), "que": T(60), "dibujo": ("dibujo", (*UNIDADES, *LUGARES), False), **GOLPE}, False), "datos": ("obj", {"texto": T(120), **GOLPE}, False)},
     "cierre": {"hechos": ("lista", {"texto": T(74), "hecho": ("hecho", 0, True), **GOLPE}, (2, 3)), "pregunta": ("obj", {"texto": T(120), **GOLPE}, True)},
-    "capitulo": {"titulo": T(44)},
+    "capitulo": {"titulo": T(44), "dibujo": ("dibujo", (*UNIDADES, *LUGARES), False)},
 }
 # Cuántas fuentes pide su hecho (0: solo si lleva un número, una fecha o una cita).
 FUENTES = {"cifra": 2, "promesa": 2, "antes_despues": 2, "foto": 0, "capitulo": 0}
@@ -179,7 +185,11 @@ def trozos(e: dict) -> list[dict]:
         return [x for x in (d.get("cifra"), *(d.get("intentos") or []), d.get("datos")) if isinstance(x, dict)]
     if t == "cierre":
         return [*d["hechos"], d["pregunta"]]
-    return list({"decisiones": d.get("pasos"), "mapa": d.get("lugares")}.get(t) or [])
+    if t == "cifra":
+        return [d["meta"]] if isinstance(d.get("meta"), dict) else []
+    if t == "mapa":
+        return [*(d.get("lugares") or []), *([d["cruza"]] if isinstance(d.get("cruza"), dict) else [])]
+    return list(d.get("pasos") or []) if t == "decisiones" else []
 
 
 def golpes(escenas: list[dict]) -> tuple[list[dict], list[tuple[int, int | None]]]:
@@ -263,6 +273,8 @@ def _campos(que: str, d, regla: dict, errores: list[str]) -> bool:
             errores.append(f"{que}: `{k}` es un número" + (f" de -{tope} a {tope}" if tope else ""))
         elif tipo == "dibujo" and v not in tope:
             errores.append(f"{que}: `{k}` es {', '.join(tope)}")
+        elif tipo == "si" and v is not True:
+            errores.append(f"{que}: `{k}` es true, o no se pone")
         elif tipo == "vez" and (not isinstance(v, int) or isinstance(v, bool) or v < 1):
             errores.append(f"{que}: `vez` es 1, 2, 3…")
         elif tipo == "zona" and not (isinstance(v, list) and len(v) == tope and all(es_numero(x) and 0 <= x <= 1 for x in v)):
@@ -296,12 +308,27 @@ def _forma(proyecto: Path, que: str, t: str, e: dict, errores: list[str]) -> boo
         for k in ("antes", "despues"):
             if bool(d[k].get("valor")) == bool(d[k].get("foto")):
                 errores.append(f"{que}: `{k}` lleva su `valor` o su `foto`, uno de los dos")
+        if bool(d["antes"].get("foto")) != bool(d["despues"].get("foto")):
+            errores.append(f"{que}: los dos lados llevan lo mismo, su `valor` o su `foto`: así se comparan")
+        for k in ("antes", "despues"):
+            if d[k].get("valor") and not base_hechos.numeros(d[k]["valor"]):
+                errores.append(f"{que}: el `valor` de `{k}` lleva un número: con él se dibuja su columna")
         if d["antes"].get("palabra"):
             errores.append(f"{que}: el `antes` entra con la escena: la `palabra` es del `despues`")
     if t == "promesa" and (d["meta"] <= 0 or d["logrado"] < 0):
         errores.append(f"{que}: `meta` es más de 0 y `logrado`, 0 o más")
     if t == "cifra" and len({p[1] for p in d["serie"]}) == 1:
         errores.append(f"{que}: la `serie` no sube ni baja: esta cifra no pide una gráfica")
+    if t == "cifra" and d.get("meta") and d["meta"]["valor"] <= 0:
+        errores.append(f"{que}: el `valor` de la `meta` es más de 0")
+    if t == "mapa":
+        for p in d["lugares"]:
+            pide = ("x", "y") if d.get("inventado") else ("lon", "lat")
+            if [k for k in ("lon", "lat", "x", "y") if k in p] != list(pide) or (d.get("inventado") and min(p["x"], p["y"]) < 0):
+                errores.append(f"{que}: «{p['nombre']}» lleva " + ("`x` e `y`, de 0 a 1: su sitio en el mapa inventado, y ninguna coordenada" if d.get("inventado") else "`lon` y `lat`, las suyas de verdad; "
+                               "si el lugar no existe, `\"inventado\": true` en el mapa, y `x` e `y`"))
+        if d.get("cruza") and len(d["lugares"]) < 2:
+            errores.append(f"{que}: `cruza` va de un lugar a otro: pide dos")
     errores += _cuentas(que, t, d)
     if t == "foto":
         if d.get("ilustra"):
@@ -385,7 +412,7 @@ def textos_de(d) -> list[str]:
     if isinstance(d, list):
         return [x for v in d for x in textos_de(v)]
     if isinstance(d, dict):
-        return [x for k, v in d.items() if k not in ("archivo", "foto", "palabra", "vez", "hecho", "serie", "zona", "foco", "ilustra", "precios", "dibujo", "maqueta") for x in textos_de(v)]
+        return [x for k, v in d.items() if k not in ("archivo", "foto", "palabra", "vez", "hecho", "serie", "zona", "foco", "ilustra", "precios", "dibujo", "maqueta", "plano", "en", "inventado", "isla", "lon", "lat", "x", "y") for x in textos_de(v)]
     return []
 
 
@@ -399,6 +426,7 @@ def _en_pantalla(que: str, t: str, e: dict, dicho: str) -> list[dict]:
         return [*suyos, {"que": f"{que}, la pregunta", "textos": [d["pregunta"]["texto"]], "hecho": [i for x in d["hechos"] for i in base_hechos._ids(x["hecho"])], "dicho": dicho}]
     if t == "cifra":
         item["serie"] = d["serie"]
+        item["textos"] += [f"{d['meta']['valor']:g}"] if d.get("meta") else []
     if t == "promesa":
         item["textos"] += [f"{v:g}" for v in (d["meta"], d["logrado"])]
     if t == "documento":
@@ -480,6 +508,22 @@ def _justo(escenas: list[dict], entran: list[int], texto: str, hechos: dict) -> 
         if t == "cierre" and (mal := [f for _, f in _hay(e[t]["pregunta"]["texto"], (*INSINUA, *DELITOS, *INTENCION), pregunta=True)]):
             fuera.append(f"{que}: la pregunta insinúa («{'», «'.join(dict.fromkeys(mal))}»): pregunta qué haría quien mira, o qué debería pasar, con los "
                          "hechos delante")
+    return fuera
+
+
+def _en_su_sitio(escenas: list[dict], hechos: dict) -> list[str]:
+    """Un mapa de verdad pone cada nombre donde está: sus coordenadas las dice un hecho de la escena que también dice el nombre."""
+    fuera = []
+    for k, e in enumerate(escenas):
+        if "mapa" not in e or e["mapa"].get("inventado"):
+            continue
+        suyos = [hechos[i] for i in hechos_de(e) if i in hechos]
+        for p in e["mapa"]["lugares"]:
+            de_el = " · ".join(x for h in suyos for x in h.datos if " ".join(palabras_de(p["nombre"])) in " ".join(palabras_de(x)))
+            hay = [abs(float(m.replace(",", "."))) for m in re.findall(r"\d{1,3}[.,]\d+", de_el)]
+            if any(not any(abs(abs(p[c]) - v) <= 0.06 for v in hay) for c in ("lon", "lat")):
+                fuera.append(f"escena {k + 1} («{e.get('palabra', '')}»): ningún hecho suyo dice dónde está «{p['nombre']}»: copia de una fuente sus coordenadas en el `Dato` "
+                             f"(«{p['nombre']} está en {abs(p['lat']):g} {'N' if p['lat'] >= 0 else 'S'}, {abs(p['lon']):g} {'E' if p['lon'] >= 0 else 'O'}»). Un nombre no va sobre el sitio de otro")
     return fuera
 
 
@@ -662,7 +706,7 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
     r = base_hechos.revisar(proyecto, texto, pantalla, exige=True)
     errores += list(dict.fromkeys(r.errores))
     avisos += r.avisos
-    errores += _justo(escenas, entran, texto, r.hechos) + _imagenes(escenas, r.imagenes)
+    errores += _justo(escenas, entran, texto, r.hechos) + _en_su_sitio(escenas, r.hechos) + _imagenes(escenas, r.imagenes)
     archivo = proyecto / base_hechos.ARCHIVO
     causas, malas = leer_causas(archivo.read_text(encoding="utf-8-sig", errors="replace") if archivo.exists() else "", r.hechos)
     errores += malas + _acabadas(escenas, causas, se_dice)

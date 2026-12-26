@@ -248,7 +248,7 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
     'una imagen hecha con IA como prueba',
     'larga',
     (d) => cambiar(d, INVESTIGACION, 'informe.jpg — Página dibujada para la prueba', 'informe.jpg — Hecha con IA'),
-    /escena 12 .*se hizo con IA: no puede ser un documento/
+    /escena 13 .*se hizo con IA: no puede ser un documento/
   ],
   [
     'una foto de archivo sin fecha ni lugar',
@@ -321,7 +321,7 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
     'una causa que ya se archivó contada como si siguiera',
     'larga',
     (d) => cambiar(d, INVESTIGACION, 'Causa: en investigación', 'Causa: archivada'),
-    /escena 13 .*la causa de H8 acabó en archivada: dilo/
+    /escena 14 .*la causa de H8 acabó en archivada: dilo/
   ],
   [
     'una respuesta que es una frase sola',
@@ -357,14 +357,42 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
   [
     'dos pantallas seguidas de solo texto',
     'larga',
-    (d) => conDatos(d, (x) => delete x.escenas[13].version.cifra),
-    /escena 14 .*dos pantallas seguidas de solo texto/
+    (d) => conDatos(d, (x) => delete x.escenas[14].version.cifra),
+    /escena 15 .*dos pantallas seguidas de solo texto/
   ],
   [
     'una pregunta sin contestar que no dice cuándo se hizo',
     'larga',
-    (d) => conDatos(d, (x) => delete x.escenas[15].version.intentos),
-    /escena 16 .*van los `intentos`/
+    (d) => conDatos(d, (x) => delete x.escenas[16].version.intentos),
+    /escena 17 .*van los `intentos`/
+  ],
+  [
+    'un nombre de verdad puesto en un sitio que ningún hecho dice',
+    'larga',
+    (d) =>
+      conDatos(d, (x) => {
+        x.escenas[3].mapa = { titulo: 'El canal', lugares: [{ nombre: 'Santa Olaya', lon: -6.29, lat: 36.53 }] }
+      }),
+    /escena 4 .*ningún hecho suyo dice dónde está «Santa Olaya»/
+  ],
+  [
+    'un lugar inventado con las coordenadas de otro',
+    'larga',
+    (d) => conDatos(d, (x) => Object.assign((x.escenas[3].mapa.lugares as object[])[0], { lon: -6.29, lat: 36.53 })),
+    /escena 4 .*«Santa Olaya» lleva `x` e `y`/
+  ],
+  [
+    'una meta que no está en su hecho',
+    'corta',
+    en(3, 'cifra', { meta: { valor: 9500, que: 'decía el plan' } }),
+    /escena 3 .*9500/
+  ],
+  [
+    'una foto comparada con una cifra',
+    'larga',
+    (d) =>
+      conDatos(d, (x) => (x.escenas[0].antes_despues.antes = { rotulo: 'Antes', foto: 'fuentes/imagenes/canal.jpg' })),
+    /escena 1 .*los dos lados llevan lo mismo/
   ],
   [
     'uno largo sin capítulos',
@@ -524,7 +552,7 @@ print(json.dumps([de(1), de(1.45)]))`,
       h.dir
     )
     assert.deepEqual(bien, [])
-    assert.match(lenta.join('\n'), /escena 12 \(«El Tribunal de»\): 1\d\.\d s de voz sin que nada cambie/)
+    assert.match(lenta.join('\n'), /escena 13 \(«El Tribunal de»\): 1\d\.\d s de voz sin que nada cambie/)
     assert.match(lenta.join('\n'), /la voz dura 2\d\d s/)
   } finally {
     h.borrar()
@@ -613,7 +641,7 @@ errores += analisis.no_caben(leido)
 assert not errores, errores
 leido["datos"]["aspecto"] = json.loads(sys.argv[3])
 et = analizar.con_tiempos(leido["escenas"], seg, total)
-fx = [{"src": f"sonido/{n}.wav", "desde": round(t * 30), "hasta": round(t * 30) + 10, "volumen": g} for t, n, g in analisis.cues_de(et)]
+fx = [{"src": f"sonido/{n}.wav", "desde": round(t * 30), "hasta": round(t * 30) + 10, "volumen": g} for t, n, g in analisis.cues_de(et, leido)]
 analisis.armar(et, [[dir / x["foto"] for x in revisar.archivos_de(e)] for e in et], dir, leido, total,
                analisis.lineas_de(palabras_tiempo(seg, 0.0), sys.argv[2], leido["datos"]["aspecto"]), {"voz": {"src": "sonido/voz.wav", "desde": 0, "hasta": 9, "volumen": 1}, "sfx": fx})
 print(json.dumps({"tratamientos": [revisar.tratamiento_de(e) for e in et], "t": [[e["t0"], e["t1"]] for e in et]}))`,
@@ -654,11 +682,11 @@ for (const formato of FORMATOS)
         // Con la prueba de la que sale: su sello y su fuente.
         const sello = suyas.find((c) => /po-franja|po-estampa/.test(c.html))
         assert.equal(!!sello, !['capitulo', 'cierre'].includes(que), donde)
-        // Nada asoma sobre la escena anterior antes de que el suelo la tape, ni se abre la carta de la otra versión antes de oírse.
-        const suelo = Math.min(...suyas.map((c) => c.f0))
-        if (k && !suyas.some((c) => c.html.includes('po-cam')))
-          for (const c of suyas.filter((c) => ![10, 19].includes(c.z - k * 20)))
-            assert.ok(c.f0 - suelo >= 8, `${donde}: ${c.id} entra antes que su suelo`)
+        // Todo pasa en una mesa, y la carta de la otra versión no se abre antes de oírse.
+        assert.ok(
+          suyas.some((c) => c.html.includes('po-cam') && c.html.includes('<svg')),
+          `${donde}: sin mesa`
+        )
         const pliego = suyas.map((c) => /po-pliego" id="([^"]+)"/.exec(c.html)?.[1]).find(Boolean)
         assert.equal(!!pliego, que === 'version', donde)
         if (pliego) assert.match(doc.js, new RegExp(`"#${pliego}",{scaleY:0`))
@@ -689,7 +717,7 @@ for (const formato of FORMATOS)
         dicen.some((x) => /Acusación 8/i.test(x) && /Investigada, (22 )?ene 2025/.test(x)),
         'la acusación no dice en qué va'
       )
-      assert.equal(dicen.filter((x) => x === 'Sin descontar la inflación').length, 3)
+      assert.equal(dicen.join(' ').split('Sin descontar la inflación').length, 4)
       // La franja no repite lo que ya dice el documento: solo su número.
       assert.ok(dicen.includes('PRUEBA 7'), dicen.filter((x) => /PRUEBA/.test(x)).join(' | '))
       assert.ok(
@@ -701,10 +729,39 @@ for (const formato of FORMATOS)
     }
   })
 
+test('política: un mapa de verdad pasa si un hecho de la escena da sus coordenadas, y nada de lo que se ve espera vacío', () => {
+  const h = analisis('larga', (d) => {
+    conDatos(d, (x) => {
+      x.escenas[3].mapa = { titulo: 'El canal', lugares: [{ nombre: 'Santa Olaya', lon: -6.29, lat: 36.53 }] }
+    })
+    cambiar(
+      d,
+      INVESTIGACION,
+      '- Dato: Santa Olaya',
+      '- Dato: Santa Olaya está en 36,53 N, 6,29 O.\n- Dato: Santa Olaya'
+    )
+  })
+  try {
+    const { bien, dice } = revisa(h.dir)
+    assert.ok(bien, dice)
+    const { doc, tratamientos } = armada(h.dir, 'vertical', ASPECTOS[2])
+    // Cada decisión llega, se firma y se sella; y lo que se levanta con ella, después.
+    const k = tratamientos.indexOf('decisiones')
+    const html = suyasDe(doc, k)
+      .map((c) => c.html)
+      .join('')
+    for (const [, id] of html.matchAll(/<g id="([^"]+)"><circle/g)) assert.ok(doc.js.includes(`"#${id}"`), id)
+    assert.equal((html.match(/pathLength="1"/g) ?? []).length, 4)
+    assert.doesNotMatch(doc.clips.map((c) => c.html.replace(/<[^>]+>/g, ' ')).join(' '), /(^|\s)\?(\s|$)/)
+  } finally {
+    h.borrar()
+  }
+})
+
 test('política: cada diseño se compone a su manera, y cada formato para sí', () => {
   const h = analisis('corta')
   try {
-    const vistos = new Set<string>()
+    const [vistos, lugares] = [new Set<string>(), new Set<string>()]
     for (const a of ASPECTOS) {
       const [v, x] = FORMATOS.map((f) => armada(h.dir, f, a).doc)
       const sitios = (d: Edicion) =>
@@ -712,13 +769,11 @@ test('política: cada diseño se compone a su manera, y cada formato para sí', 
       assert.equal(sitios(v).filter((s) => sitios(x).includes(s)).length, 0, a.diseno)
       // Cómo pasa de una escena a otra y con qué letra: ninguno repite la de otro.
       vistos.add(`${/--po-titulo:"([^"]+)"/.exec(v.css)?.[1]}`)
+      lugares.add(v.clips.find((c) => c.html.includes('po-cam'))?.html.replace(/>[^<]*<|#[0-9a-f]{6}/g, '') ?? '')
     }
     assert.equal(vistos.size, ASPECTOS.length)
-    const [arriba, abajo] = [ASPECTOS[0], ASPECTOS[1]].map((a) => {
-      const franja = armada(h.dir, 'vertical', a).doc.clips.findLast((c) => c.html.includes('po-franja'))
-      return sitio(franja?.style ?? '').y
-    })
-    assert.ok(arriba < 400 && abajo > 900)
+    // Y ninguno comparte lugar con otro.
+    assert.equal(lugares.size, ASPECTOS.length)
   } finally {
     h.borrar()
   }
@@ -803,7 +858,7 @@ for formato in ("vertical", "horizontal"):
             for e in leido["escenas"]:
                 t = revisar.tratamiento_de(e); recorta(e[t], mal)
                 if t == "documento" and e[t]["marca"] not in e[t]["texto"]: e[t]["marca"] = " ".join(e[t]["texto"].split()[2:9])
-        assert not mal, mal
+        assert not mal, (formato, diseno, analisis.no_caben(leido))
         et = [{**e, "t0": 6.0 * k, "t1": 6.0 * (k + 1), "golpes": [None] * len(revisar.trozos(e))} for k, e in enumerate(leido["escenas"])]
         c, _ = analisis.componer(leido, et, [["x.jpg"] * len(revisar.archivos_de(e)) for e in et], 6.0 * len(et), [])
         capas = "".join(f'<div class="capa" data-escena="{(x["z"] - 10) // 20}" data-pieza="{x["pieza"]}" style="position:absolute;{x["style"]}">{x["html"]}</div>' for x in c.els)
@@ -818,6 +873,7 @@ print(json.dumps(n))`,
     page.setDefaultTimeout(ESPERA)
     // tsx le pone nombre a cada función con un ayudante suyo, que en la página no existe.
     await page.addInitScript('globalThis.__name = (f) => f')
+    const todos: string[] = []
     for (const formato of FORMATOS)
       for (const { diseno } of ASPECTOS) {
         await page.goto(pathToFileURL(join(h.dir, 'public', 'assets', 'politica', `${formato}-${diseno}.html`)).href)
@@ -878,7 +934,7 @@ print(json.dumps(n))`,
               return 0.2126 * r + 0.7152 * g + 0.0722 * b
             }
             const transparente = (color: string) => /^(transparent|rgba\(0, 0, 0, 0\))$/.test(color)
-            const fondos = [...document.querySelectorAll<HTMLElement>('.po-suelo, .po-ficha, .po-mitad, .po-hoja')]
+            const fondos = [...document.querySelectorAll<HTMLElement>('.po-papel, .po-placa, .po-nota, .po-tira')]
               .map((el) => ({
                 el,
                 r: el.getBoundingClientRect(),
@@ -887,11 +943,7 @@ print(json.dumps(n))`,
               }))
               .filter((f) => !transparente(f.color) && !f.el.querySelector('img'))
             for (const x of cajas) {
-              if (
-                x.el.closest('.po-franja, .po-chapa') ||
-                document.querySelector(`.capa[data-escena="${x.escena}"] .po-suelo-foto`)
-              )
-                continue
+              if (x.el.closest('.po-franja, .po-chapa')) continue
               const [cx, cy] = [(x.t.left + x.t.right) / 2, (x.t.top + x.t.bottom) / 2]
               const debajo = fondos
                 .filter(
@@ -914,8 +966,9 @@ print(json.dumps(n))`,
         )
         assert.deepEqual(sinLetra, [], `${diseno}: letras que no cargan`)
         assert.ok(cuantos > 60, `${cuantos} textos`)
-        assert.deepEqual(malos, [], `${diseno} ${formato}`)
+        todos.push(...malos.map((m) => `${diseno} ${formato}: ${m}`))
       }
+    assert.deepEqual(todos, [])
   } finally {
     await navegador.close()
     h.borrar()

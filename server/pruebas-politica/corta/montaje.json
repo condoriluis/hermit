@@ -52,8 +52,14 @@
       "hecho": "H3",
       "cifra": {
         "valor": "2.300",
-        "que": "alumnos comen a diario en su escuela. El plan decía 8.000",
-        "serie": [["2023", 1900], ["2024", 2100], ["2025", 2300]]
+        "que": "alumnos comen a diario en su escuela",
+        "serie": [["2023", 1900], ["2024", 2100], ["2025", 2300]],
+        "dibujo": "comedor",
+        "meta": {
+          "palabra": "El plan decía",
+          "valor": 8000,
+          "que": "decía el plan"
+        }
       }
     },
     {
@@ -114,7 +120,7 @@
           "palabra": "Dice que la",
           "valor": "140",
           "que": "personas trabajan en la obra, según la alcaldía",
-          "dibujo": "persona"
+          "dibujo": "obrero"
         },
         "datos": {
           "palabra": "No dio una",
