@@ -6,7 +6,8 @@ import {
   redDeReferencia,
   sinInvestigar,
   TU_CANAL,
-  TU_INSTAGRAM
+  TU_INSTAGRAM,
+  TU_YOUTUBE
 } from '../../shared/ideas'
 import type { Canal, CanalCompleto, Investigacion, SessionMeta } from '../../shared/types'
 import { api } from './api'
@@ -131,7 +132,7 @@ export function CanalForm({
           <span className="muted small">
             Hermit te hace preguntas, una a la vez y con ejemplos para elegir, y va llenando el canal contigo. Antes de
             poner cada frase de búsqueda, mira en
-            {vertical ? ' TikTok' : ' YouTube'} cuánta gente la busca.
+            {vertical ? ' las redes' : ' YouTube'} cuánta gente la busca.
           </span>
         </div>
         <button className="primary" disabled={ocupado} onClick={() => preguntar()}>
@@ -159,9 +160,20 @@ export function CanalForm({
         <label className="campo">
           <span>Tu Instagram</span>
           <input value={c.instagram ?? ''} onChange={campo('instagram')} placeholder="@tu.instagram (opcional)" />
+        </label>
+      )}
+      {vertical && (
+        <label className="campo">
+          <span>Tu canal de YouTube (Shorts)</span>
+          <input
+            aria-label="Tu canal de YouTube (Shorts)"
+            value={c.youtube ?? ''}
+            onChange={campo('youtube')}
+            placeholder="@tu_canal o su enlace (opcional)"
+          />
           <small className="muted">
-            Con tu TikTok, para medir tu propio piso en cada red: cuánto saca hoy un video tuyo. Vacíos si aún no tienes
-            las cuentas.
+            Con tus tres cuentas se mide tu propio piso en cada red: cuánto saca hoy un video tuyo. Vacías si aún no las
+            tienes.
           </small>
         </label>
       )}
@@ -209,9 +221,7 @@ export function CanalForm({
         </small>
       </div>
       <div className="campo">
-        <span className="campo-titulo">
-          Lo que tu público busca{vertical && ' en TikTok'} {noSe('semillas')}
-        </span>
+        <span className="campo-titulo">Lo que tu público busca {noSe('semillas')}</span>
         <Fichas
           lista={c.semillas ?? []}
           onCambio={(semillas) => setC({ ...c, semillas })}
@@ -219,10 +229,11 @@ export function CanalForm({
         />
         {vertical ? (
           <small className="muted">
-            Frases como las escribiría tu público en el buscador de TikTok («crear videos con ia», «editar videos
-            rápido»), no palabras sueltas: Hermit busca cada una y abre las cuentas que salen. Pon de 5 a 12, en español
-            y en inglés («faceless youtube channel»): lo que funciona en inglés suele llegar después al español. TikTok
-            mezcla los resultados por tu país; de una búsqueda en inglés se toman los videos y las cuentas en inglés.
+            Frases como las escribiría tu público en el buscador de TikTok o de YouTube («crear videos con ia», «editar
+            videos rápido»), no palabras sueltas: Hermit busca cada una en TikTok, Instagram y Shorts, y abre las
+            cuentas que salen. Pon de 5 a 12, en español y en inglés («faceless youtube channel»): lo que funciona en
+            inglés suele llegar después al español. TikTok mezcla los resultados por tu país; de una búsqueda en inglés
+            se toman los videos y las cuentas en inglés.
           </small>
         ) : (
           <small className="muted">
@@ -239,12 +250,12 @@ export function CanalForm({
         <Fichas
           lista={c.referencias ?? []}
           onCambio={(referencias) => setC({ ...c, referencias })}
-          placeholder={vertical ? '@cuenta o instagram.com/cuenta ↵' : '@canal o enlace ↵'}
+          placeholder={vertical ? '@cuenta, instagram.com/cuenta o youtube.com/@canal ↵' : '@canal o enlace ↵'}
           red={vertical}
         />
         <small className="muted">
           {vertical
-            ? '@cuenta es de TikTok; instagram.com/cuenta, de Instagram. Pueden ser en inglés, y se leen enteras'
+            ? '@cuenta es de TikTok; de Instagram y de YouTube van con su enlace (instagram.com/cuenta, youtube.com/@canal). Pueden ser en inglés, y se leen enteras; de un canal de YouTube, solo sus Shorts'
             : 'Se leen enteros'}
           . Que te gusten no prueba que haya demanda; sus outliers sí.
         </small>
@@ -349,7 +360,8 @@ export function Perfil({
   const pisos = vertical
     ? ([
         ['Tu piso en TikTok', vista?.canales.find((x) => x.de === TU_CANAL)],
-        ['Tu piso en Instagram', vista?.canales.find((x) => x.de === TU_INSTAGRAM)]
+        ['Tu piso en Instagram', vista?.canales.find((x) => x.de === TU_INSTAGRAM)],
+        ['Tu piso en YouTube Shorts', vista?.canales.find((x) => x.de === TU_YOUTUBE)]
       ] as const)
     : ([['Tu piso', vista?.canales.find((x) => x.propio)]] as const)
   const buscada = new Set(vista?.terminos.map((t) => t.termino))
@@ -390,6 +402,13 @@ export function Perfil({
               {' '}
               · <Logo de="instagram" chico />
               {c.instagram}
+            </span>
+          )}
+          {vertical && c.youtube && (
+            <span className="muted small">
+              {' '}
+              · <Logo de="youtube" chico />
+              {c.youtube}
             </span>
           )}
         </strong>

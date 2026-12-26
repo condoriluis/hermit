@@ -249,7 +249,7 @@ function CanalVista(props: {
           <span>
             <strong>Entrevista del canal</strong> ·{' '}
             {preguntando
-              ? `El agente está pensando la siguiente pregunta o probando frases en ${esVertical(c) ? 'TikTok' : 'YouTube'}…`
+              ? `El agente está pensando la siguiente pregunta o probando frases en ${esVertical(c) ? 'las redes' : 'YouTube'}…`
               : completo
                 ? 'El perfil ya está completo: puedes investigar.'
                 : 'El agente espera tu respuesta en su hilo.'}

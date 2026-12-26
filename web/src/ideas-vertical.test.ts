@@ -8,6 +8,7 @@ import type { Browser, Page } from 'playwright-core'
 import { conEncargo, type Encargo } from '../../shared/encargo.ts'
 import { cardEnPantalla } from '../../server/cards.ts'
 import { readCards } from '../../server/skills.ts'
+import type { Canal } from '../../shared/types.ts'
 import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
@@ -33,9 +34,9 @@ const IDEA = {
   ...{ ejecucion: 'De 65 a 90 s', gancho: { promesa: 'a', prueba: 'b', plan: 'c', persona: 'd' }, porque: 'Se guarda' },
   ...{ riesgo: 'Poca muestra', piso: 400, techo: 20000, estilo: 'video-top', red: 'tiktok' }
 }
-const canal = (id: string, nombre: string, meta: string, vertical = true) => ({
+const canal = (id: string, nombre: string, meta: string, vertical = true): Canal => ({
   ...{ id, nombre, publico: 'Gente curiosa', meta, semillas: ['faros'], vecinos: ['mar'], referencias: [], creado: 1 },
-  ...(vertical && { formato: 'vertical' })
+  ...(vertical && { formato: 'vertical' as const })
 })
 const LARGO = canal('largo', 'Canal largo', 'Vender un curso', false)
 const GANA = {
@@ -44,6 +45,36 @@ const GANA = {
   serie: ['El faro ciego', 'El faro hundido', 'El faro doble']
 }
 const VISTAS = canal('vistas', 'Curiosidades', 'Ganar por vistas')
+// Uno con su canal de YouTube, su piso ahí y una idea para Shorts, con una búsqueda en cada red.
+const SHORTS = {
+  ...canal('shorts', 'Faros cortos', 'Ganar por vistas'),
+  ...{ youtube: 'youtube.com/@misfaros', referencias: ['youtube.com/@otros', '@enTikTok'] }
+}
+const enRed = (red: string, id: string) => ({ termino: 'faros', red, largos: 1, mediana: 9, ids: [id], visto: 1 })
+const INVESTIGADO = {
+  terminos: [enRed('tiktok', 't1'), enRed('youtube', 'y1')],
+  canales: [
+    {
+      ...{ id: 'UC1', nombre: 'Mis faros', url: 'https://www.youtube.com/channel/UC1/shorts', red: 'youtube' },
+      ...{ mediana: 1200, videos: 20, de: 'tu youtube', visto: 1 }
+    }
+  ],
+  videos: [
+    {
+      ...{ id: 't1', titulo: 'El de TikTok', canal: '@a', canalId: 'a', vistas: 9000 },
+      red: 'tiktok',
+      de: ['faros'],
+      visto: 1
+    },
+    {
+      ...{ id: 'y1', titulo: 'El Short', canal: 'B', canalId: 'b', vistas: 9000 },
+      red: 'youtube',
+      de: ['faros'],
+      visto: 1
+    }
+  ],
+  hecha: 1
+}
 const VENDE = canal('vende', 'La tienda', 'Vender un curso')
 const VIDEO = { id: 'v1', titulo: 'Un faro', canal: '@faros', canalId: 'k', vistas: 50000, de: ['faros'], visto: 1 }
 
@@ -90,7 +121,7 @@ interface Pedido {
 }
 /** Ideas con esos canales. `guardados`: los canales que se mandaron guardar; `pedidos`, los hilos que se mandaron crear. */
 async function abrir(
-  canales: ReturnType<typeof canal>[],
+  canales: Canal[],
   { abierto = '', tamano = [1280, 800], recordado = {} as Record<string, string>, crea = false } = {}
 ) {
   const contexto = await navegador.newContext({ viewport: { width: tamano[0], height: tamano[1] } })
@@ -117,13 +148,23 @@ async function abrir(
         canal: c,
         carpeta: '/x',
         trabajo: null,
-        ideas: { ideas: [c === VISTAS ? GANA : c === LARGO ? { ...IDEA, estilo: 'video-stickman' } : IDEA] },
+        ideas: {
+          ideas: [
+            c === SHORTS
+              ? { ...GANA, red: 'youtube', termino: 'faros' }
+              : c === VISTAS
+                ? GANA
+                : c === LARGO
+                  ? { ...IDEA, estilo: 'video-stickman' }
+                  : IDEA
+          ]
+        },
         anteriores: [],
         elegidas: {},
         esquemas: {}
       },
       ...{
-        investigacion: { terminos: [], canales: [], videos: [VIDEO], hecha: 1 },
+        investigacion: c === SHORTS ? INVESTIGADO : { terminos: [], canales: [], videos: [VIDEO], hecha: 1 },
         api: false,
         ytdlp: true,
         meta: true
@@ -191,6 +232,41 @@ for (const tamano of [
     assert.ok(await p.evaluate(() => document.querySelector('.ideas')!.scrollWidth <= innerWidth), 'nada se corta')
     await p.context().close()
   })
+
+test('el canal de YouTube de uno vertical se escribe, se guarda y enseña su piso en Shorts', { skip }, async () => {
+  const { p, guardados } = await abrir([SHORTS, LARGO], { abierto: 'shorts' })
+  const perfil = p.locator('.perfil')
+  await perfil.getByText('youtube.com/@misfaros').waitFor()
+  assert.match((await perfil.locator('dl').textContent())!, /Tu piso en YouTube Shorts.*1\.2 mil/)
+  await perfil.getByRole('button', { name: 'Editar' }).click()
+  const campo = p.getByLabel('Tu canal de YouTube (Shorts)')
+  assert.equal(await campo.inputValue(), 'youtube.com/@misfaros')
+  // Cada referencia lleva el logo de su red.
+  for (const [ref, red] of [
+    ['youtube.com/@otros', 'youtube'],
+    ['@enTikTok', 'tiktok']
+  ])
+    assert.equal(await p.locator('.fichas .tag', { hasText: ref }).locator(`.logo-${red}`).count(), 1, ref)
+  await campo.fill('@nuevo')
+  await p.getByRole('button', { name: 'Guardar' }).click()
+  await p.getByText('solo se mira lo que guarda').waitFor()
+  assert.equal(guardados[0].youtube, '@nuevo')
+  await grupo(p, LARGOS).getByRole('button', { name: '+ Canal' }).click()
+  await p.getByLabel('Tu canal en YouTube').waitFor()
+  assert.equal(await campo.count(), 0, 'en uno largo no sale')
+  await p.context().close()
+})
+
+test('«Ver en el feed» de una idea para Shorts la pone entre los Shorts de esa búsqueda', { skip }, async () => {
+  const { p } = await abrir([SHORTS], { abierto: 'shorts' })
+  await p.getByRole('button', { name: 'Ver en el feed' }).click()
+  const feed = p.locator('.modal.feed')
+  await feed.waitFor()
+  assert.match((await feed.textContent())!, /lo que YouTube Shorts enseña hoy/)
+  assert.equal(await feed.getByText('El Short').count(), 1)
+  assert.equal(await feed.getByText('El de TikTok').count(), 0)
+  await p.context().close()
+})
 
 test('sin ningún canal, los dos tipos se ven al abrir la página en una ventana pequeña', { skip }, async () => {
   const { p } = await abrir([], { tamano: [600, 400] })

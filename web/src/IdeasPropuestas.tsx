@@ -1,14 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
 import { deInicio, principalDe } from '../../shared/elencos'
 import { formatosDe } from '../../shared/encargo'
-import { esVertical, IDEAS_CARD, sinInvestigar, TU_CANAL, TU_INSTAGRAM, urlVertical, veces } from '../../shared/ideas'
+import {
+  esVertical,
+  IDEAS_CARD,
+  sinInvestigar,
+  TU_CANAL,
+  TU_INSTAGRAM,
+  TU_YOUTUBE,
+  urlVertical,
+  veces
+} from '../../shared/ideas'
 import type { Card, CanalCompleto, EnVivo, Idea, IdeaElegida, SessionMeta, VideoYT } from '../../shared/types'
 import { esDeVideo } from '../../shared/types'
 import { api } from './api'
 import { Icon, type Choice } from './Composer'
 import { Dialogo } from './Dialogo'
 import { hace } from '../../shared/formato'
-import { enlace, Idioma, Md, mil, miniatura, Portada, redesDe, sinVistas, tuyo } from './IdeasBase'
+import { enlace, Idioma, Md, mil, miniatura, Portada, REDES, redesDe, sinVistas, tuyo } from './IdeasBase'
 import { VideoFila } from './IdeasInvestigacion'
 import { IDIOMA } from '../../shared/idioma'
 
@@ -46,7 +55,7 @@ export function Propuestas(props: {
   // Lo del perfil que la investigación no cubre: «Proponer» lo investiga primero, solo eso.
   const faltan = sinInvestigar(d.investigacion, d.canal)
   const faltanCanales = faltan.filter(
-    (f) => f === TU_CANAL || f === TU_INSTAGRAM || d.canal.referencias.includes(f)
+    (f) => [TU_CANAL, TU_INSTAGRAM, TU_YOUTUBE].includes(f) || d.canal.referencias.includes(f)
   ).length
   const faltanTerminos = faltan.length - faltanCanales
 
@@ -570,14 +579,15 @@ function IdeaVista(props: {
 /**
  * Tu idea entre lo que YouTube ya enseña en esa búsqueda. La miniatura se juega en un instante y solo se pulsa
  * una de veinte. Si tú no la elegirías, cámbiala antes de grabar. En vertical, tu primer cuadro entre las portadas que
- * da esa búsqueda en TikTok, o en Instagram si la idea es para Instagram.
+ * da esa búsqueda en la red de la idea.
  */
 function Feed({ idea, d, onClose }: { idea: Idea; d: CanalCompleto; onClose(): void }) {
   const vertical = esVertical(d.canal)
-  // En vertical, la frase se buscó en las dos redes: el feed de Instagram si la idea es para Instagram; si no, el de TikTok.
+  // En vertical, la frase se buscó en cada red: el feed es el de la red de la idea; si es para varias, el de TikTok.
   const deLaFrase = d.investigacion?.terminos.filter((x) => x.termino === idea.termino) ?? []
-  const t = deLaFrase.find((x) => x.red === (idea.red === 'instagram' ? 'instagram' : 'tiktok')) ?? deLaFrase[0]
-  const red = t?.red === 'instagram' ? 'Instagram' : 'TikTok'
+  const suya = idea.red && idea.red in REDES ? idea.red : 'tiktok'
+  const t = deLaFrase.find((x) => x.red === suya) ?? deLaFrase[0]
+  const red = REDES[t?.red ?? 'tiktok']
   const videos = new Map(d.investigacion?.videos.map((v) => [v.id, v]))
   // En vertical van cinco por fila: con nueve y el tuyo, dos filas llenas.
   const otros = (t?.ids ?? [])

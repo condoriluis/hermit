@@ -225,7 +225,7 @@
 .feed-thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 9px; background: var(--panel-2); }
 .feed-tile.tuyo .feed-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
 .feed-thumb.concepto { display: grid; place-items: center; padding: 10px; text-align: center; font-size: var(--texto-12); color: var(--muted); background: var(--panel-2); border: 1px dashed var(--accent); overflow: hidden; }
-/* El feed de TikTok: portadas 9:16, cinco por fila. */
+/* El feed vertical: portadas 9:16, cinco por fila. */
 .feed-grid.vertical { grid-template-columns: repeat(5, 1fr); }
 .feed-grid.vertical .feed-thumb { width: 100%; aspect-ratio: 9 / 16; }
 
