@@ -635,12 +635,13 @@ test('top: cada formato se compone para sí, no es el otro recortado', () => {
 
 test('top: lo que se nombra entra con su palabra, algo se ve en el primer cuadro y la última imagen se queda', () => {
   conTop('corta', (dir) => {
-    const { doc, cues, dichas } = armada(dir, 'vertical')
+    const { doc, cues, dichas, t } = armada(dir, 'vertical')
     const cuando = (palabra: string) => dichas.find(([, , w]) => w.toLowerCase().startsWith(palabra))?.[0] ?? Number.NaN
     // «20 kilómetros en 1950, 45 en 1980 y 60 hoy»: cada escalón, con su cifra.
-    const deEscalon = doc.clips
-      .filter((c) => c.html.includes('pst-escalon'))
-      .flatMap((c) => [...c.html.matchAll(/pst-escalon" id="(\w+)"/g)].map((m) => m[1]))
+    const [ini] = t.at(-2) as [number, number]
+    const deEscalon = [...doc.js.matchAll(/"#(\w+)",\{scaleY:0.*\},([\d.]+)\);/g)]
+      .filter((m) => Number(m[2]) > ini)
+      .map((m) => m[1])
     const entra = (id: string) => Number(new RegExp(`"#${id}",\\{scaleY:0.*\\},([\\d.]+)\\);`).exec(doc.js)?.[1])
     assert.equal(deEscalon.length, 3)
     for (const [k, cifra] of ['45', '60'].entries())

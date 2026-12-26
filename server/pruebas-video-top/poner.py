@@ -23,14 +23,32 @@ _ficha.loader.exec_module(historia)
 W, H = 1600, 1200
 
 
-def _cielo(arriba, abajo, hasta=H):
+class _Grande:
+    """Un `ImageDraw` que dibuja lo mismo `k` veces más grande: las fotos que se miran con lupa necesitan más píxeles."""
+
+    def __init__(self, d, k: float):
+        self.d, self.k = d, k
+
+    def __getattr__(self, que: str):
+        def dibuja(sitio, *args, **kw):
+            plano = [v for p in sitio for v in (p if isinstance(p, tuple) else (p,))]
+            if "width" in kw:
+                kw["width"] = round(kw["width"] * self.k)
+            return getattr(self.d, que)([v * self.k for v in plano], *args, **kw)
+        return dibuja
+
+
+# Las que salen en un `detalle`.
+CON_LUPA = {"dos-bahias": 2.6, "molle": 2.6}
+
+
+def _cielo(arriba, abajo, hasta=H, k=1.0):
     from PIL import Image, ImageDraw
 
-    im = Image.new("RGB", (W, H), abajo)
-    d = ImageDraw.Draw(im)
+    im = Image.new("RGB", (round(W * k), round(H * k)), abajo)
+    d = _Grande(ImageDraw.Draw(im), k) if k != 1 else ImageDraw.Draw(im)
     for y in range(hasta):
-        k = y / hasta
-        d.line([(0, y), (W, y)], fill=tuple(round(a + (b - a) * k) for a, b in zip(arriba, abajo)))
+        d.line([(0, y), (W, y)], fill=tuple(round(a + (b - a) * y / hasta) for a, b in zip(arriba, abajo)), width=1 if k == 1 else 2)
     return im, d
 
 
@@ -155,7 +173,7 @@ def dibujar(nombre: str):
         im.paste(velo, (0, 0), mascara.filter(ImageFilter.GaussianBlur(34)))
     elif nombre in ("dos-bahias", "andamio"):
         viejo = nombre == "andamio"
-        im, d = _cielo((206, 190, 160), (232, 220, 196), 900) if viejo else _cielo((78, 140, 198), (244, 214, 178), 900)
+        im, d = _cielo((206, 190, 160), (232, 220, 196), 900) if viejo else _cielo((78, 140, 198), (244, 214, 178), 900, CON_LUPA[nombre])
         _mar(d, 860, (142, 130, 108) if viejo else (38, 98, 128), r)
         d.polygon([(380, 1200), (520, 960), (1080, 960), (1220, 1200)], fill=(112, 98, 76) if viejo else (104, 116, 70))
         if viejo:
@@ -194,7 +212,7 @@ def dibujar(nombre: str):
         d.polygon([(1600, 520), (1340, 560), (1180, 1200), (1600, 1200)], fill=(120, 92, 66))
         _puente(d, "tablas" if nombre == "arrayan" else "roto", 500, None)
     elif nombre == "molle":
-        im, d = _cielo((126, 178, 196), (226, 232, 220), 700)
+        im, d = _cielo((126, 178, 196), (226, 232, 220), 700, CON_LUPA[nombre])
         _cerros(d, r, 560, (118, 142, 104), 300)
         d.rectangle([0, 930, W, H], fill=(94, 132, 136))
         _puente(d, "arcos", 460, (186, 168, 140))

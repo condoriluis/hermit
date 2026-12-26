@@ -85,7 +85,12 @@ FORMAS = {
     "pelota": Forma(100, 100, _circulo(50, 50, 50), "M50 30l20 14l-8 23h-24l-8 -23ZM50 30v-28M70 44l26 -9M62 67l16 24M38 67l-16 24M30 44l-26 -9"),
     "huevo": Forma(74, 100, "M37 0q36 26 37 62q-2 37 -37 38q-35 -1 -37 -38q1 -36 37 -62Z", "M18 50q3 -14 10 -22"),
     "botella": Forma(34, 110, "M11 0h12v26q11 10 11 26v52q0 6 -6 6h-22q-6 0 -6 -6v-52q0 -16 11 -26Z", "M0 58h34M0 86h34"),
+    "disco": Forma(100, 100, _circulo(50, 50, 50)),
     # ---- los de un esquema
+    "lampara": Forma(46, 100, "M23 0q22 2 23 27q-1 17 -12 27v10h-22v-10q-11 -10 -12 -27q1 -25 23 -27ZM10 66h26v8h-26ZM13 76h20v8h-20ZM6 87h34v13h-34Z", "M16 52l-3 -22l10 9l10 -9l-3 22"),
+    "lente": Forma(76, 120, "M22 0h32v8h10q12 24 12 52t-12 52h-10v8h-32v-8h-10q-12 -24 -12 -52t12 -52h10Z",
+                   "M13 8h50M8 20h60M4 32h68M2 43h72M2 77h72M4 88h68M8 100h60M13 112h50M38 38a17 22 0 1 0 0 44a17 22 0 1 0 0 -44M38 48a9 12 0 1 0 0 24a9 12 0 1 0 0 -24"),
+    "acantilado": Forma(60, 100, "M0 0h38l5 9l-4 12l7 11l-5 14l8 12l-3 15l9 13l5 14h-60Z", "M12 0l6 22l-7 20l9 24l-5 34M26 9l4 16M24 44l8 12M34 70l6 14"),
     "gota": Forma(70, 100, "M35 0q35 44 35 66q-1 33 -35 34q-34 -1 -35 -34q0 -22 35 -66Z", "M16 64q1 17 16 21"),
     "llama": Forma(76, 100, "M40 0q6 22 22 36q14 14 14 32q-2 31 -38 32q-36 -1 -38 -32q0 -16 13 -30q3 12 11 15q-3 -32 16 -53Z", "M38 92q-14 -2 -14 -16t15 -26q14 14 14 26t-15 16Z"),
     "rayo": Forma(64, 100, "M40 0l-40 58h24l-8 42l48 -62h-26Z"),
@@ -107,3 +112,8 @@ FORMAS = {
 
 def forma(nombre: str) -> Forma:
     return FORMAS[nombre]
+
+
+def dibujada(d: dict) -> Forma:
+    """La silueta de una cosa: la de `FORMAS` o la que trae."""
+    return Forma(d["caja"][0], d["caja"][1], d["trazo"]) if "trazo" in d else forma(d.get("forma", "moneda"))

@@ -9,7 +9,7 @@ mismo de entrada da siempre el mismo video. (Un top de antes, con `escenas`, lo 
 
 Cada momento son varias capas (`video-base/scripts/comp.py`): su suelo, que entra tapando lo de antes; sus dibujos, que son
 adornos; sus fotos y clips; y sus letras, siempre editables y con la caja donde caben (`data-caja`). Cómo se ve cada mundo
-está en `assets/puestos.css`; aquí van los sitios.
+está en `assets/puestos.css`; aquí van los sitios. Lo que cuenta un puesto (su escala, su mapa, su dibujo…) lo dibuja `graficas.py`.
 """
 import json
 import math
@@ -25,15 +25,16 @@ sys.path.append(str(AQUI))  # al final: esto lo importa contar.py
 sys.path.append(str(SKILL / "scripts"))
 sys.path.append(str(SKILL.parent / "video-base" / "scripts"))
 import aspecto  # noqa: E402
+import graficas  # noqa: E402
 from bancos import es_local  # noqa: E402
 from comp import FPS, Comp, esc, fr  # noqa: E402
 from declaracion import con_huecos, escribir, marca_de  # noqa: E402
-from formas import Forma, forma  # noqa: E402
-from globo import Globo  # noqa: E402
+from fijos import fijos  # noqa: E402
+from formas import Forma, dibujada  # noqa: E402
 from hechos import contiene  # noqa: E402
 from numeros import llano  # noqa: E402
 from medidas import cabe, mide  # noqa: E402
-from ranking import FORMATOS, barajados, fotos_de, numero, partes_de, puestos_de, se_mide, tiras_de, tratamiento_de, valor_de  # noqa: E402
+from ranking import FORMATOS, barajados, fotos_de, numero, partes_de, puestos_de, se_mide, tiras_de, tomas, tratamiento_de, valor_de  # noqa: E402
 
 CUADRO = 1 / FPS
 # La letra más chica de un cuadro, en px: la que aún se lee en un teléfono, también en horizontal (a 480×270 mide 10).
@@ -80,9 +81,14 @@ class Cuadro:
     def __init__(self, c: Comp, datos: dict, formato: str, k: int, m: dict, t0: float, t1: float, sale: float, suyos: list[int],
                  dichas: list[tuple[float, str]] = ()):
         self.c, self.datos, self.k, self.m, self.suyos = c, datos, k, m, suyos
-        self.t, self.d = tratamiento_de(m), partes_de(m)
+        self.t, self.d, self.fijos = tratamiento_de(m), partes_de(m), fijos(datos)
+        # La foto del puesto del que se habla, con su hueco; y cuántos momentos suyos van.
+        self.foto: tuple[str, str | None] | None = None
+        self.toma = 0
         self.ancho, self.alto = FORMATOS[formato]
         self.v = formato == "vertical"
+        # La sombra de las letras sobre una foto: una banda en vertical; el pie del cuadro en horizontal.
+        self.pie = " pst-de-vertical" if self.v else ""
         self.nombre_mundo = datos["aspecto"]["mundo"]
         self.mundo = aspecto.MUNDOS[self.nombre_mundo]
         self.tabla = {p["puesto"]: p for p in datos["puestos"]}
@@ -152,6 +158,10 @@ class Cuadro:
         return (f'<div class="pst-letra-{"titulo" if titulo else "texto"}{" pst-mayus" if mayus else ""} {clase}" id="{i}" '
                 f'style="font-size:{letra}px;max-width:{round(ancho)}px;{estilo}" data-caja="{round(ancho)} {round(tam)} {em:g} {renglones}">'
                 f'{esc(texto)}</div>', i)
+
+    def ancho_de(self, texto: str, tam: float) -> float:
+        """Lo que ocupa un texto en la letra de los rótulos."""
+        return mide(texto, tam, aspecto.FUENTES[self.mundo["texto"]][1])
 
     def grande(self, clase: str, texto: str, tope: int, ancho: float, alto: float, renglones: int, titulo: bool = True,
                minima: int = 44) -> tuple[str, str]:
@@ -251,8 +261,8 @@ class Cuadro:
 
     # ---- lo que lleva todo momento
 
-    def suelo(self, clase: str = "") -> None:
-        """El suelo de su mundo y, delante de él, el filo con el que pasa."""
+    def filo(self) -> None:
+        """El borde con el que pasa el momento, delante de todo lo suyo."""
         como, (dura, curva) = self.mundo["pasa"], PASOS[self.mundo["pasa"]]
         if self.k and como in ("cuchilla", "escaner"):
             i, w, h = self.c.uid("filo"), self.ancho, self.alto
@@ -267,7 +277,36 @@ class Cuadro:
             self.c.clip(self.t0, self.t0 + dura + CUADRO, f'<svg class="pst-suelta" id="{i}" viewBox="0 0 {w} {h}"><path class="pst-filo" d="{filo}"/></svg>',
                         self.z + 9, pieza="adorno", style="inset:0")
             self.a_(f"#{i}", f"x:{de:.0f}", f"x:{a:.0f}", 0, dura, curva)
+
+    def suelo(self, clase: str = "") -> None:
+        """El suelo de su mundo."""
+        self.filo()
         self.capa(f'<div class="pst-suelo {clase}"></div>', 0)
+
+    def lugar(self, caja: Caja | None = None, clase: str = "") -> None:
+        """Dónde pasa lo que se cuenta: la foto del puesto a todo el cuadro, revelada y velada por su mundo, que se mueve despacio.
+        Cada momento suyo la encuadra de otra manera. Sin foto, su silueta, enorme, en el suelo del mundo. Es el mismo hueco que
+        la de su tarjeta: si el Editor la cambia, cambia en todos."""
+        if not self.foto:
+            self.suelo()
+            if self.suyos:
+                f, (w, h) = dibujada(self.tabla[self.m.get("de") or self.suyos[0]]), (self.ancho, self.alto)
+                i = self.c.uid("bulto")
+                self.capa(f'<div class="pst-suelta pst-bulto" id="{i}">{self.svg(self.figura(f, -w * 0.1, h * 0.24, w * 1.2, h * 0.8, "pst-apagado"), w, h)}</div>', 0)
+                self.camara(f"#{i}", 1.0, 1.05)
+            return
+        self.filo()
+        src, hueco = self.foto
+        s0, s1, x, foco = ((1.04, 1.14, 14, (0.5, 0.5)), (1.5, 1.36, -26, (0.5, 0.4)), (1.22, 1.34, 20, (0.42, 0.55)), (1.66, 1.5, -18, (0.56, 0.36)))[self.toma % 4]
+        img, i = self.imagen(src, (0.5, 0.8) if caja else foco, hueco)
+        donde = "arriba" if self.sitios()[0][1] < 700 else "abajo"
+        if not self.v:
+            donde = "izquierda" if self.sitios()[0][0] < 700 else "derecha"
+        self.capa(f'<div class="pst-lugar pst-letras-{donde} {clase}">{img}<div class="pst-velo-lugar"></div></div>', 0, "material", caja, hueco)
+        if caja:
+            self.camara(f"#{i}", 1.0, 1.06)
+        else:
+            self.camara(f"#{i}", s0, s1, x=x)
 
     def marcador(self, claro: bool = False) -> None:
         """Por dónde va el top, sin letras: una marca por puesto, a la manera de su estructura."""
@@ -310,7 +349,8 @@ class Cuadro:
 
     def base(self, claro: bool = False, suelo: bool = True) -> None:
         if suelo:
-            self.suelo()
+            self.lugar()
+            claro = bool(self.foto) and self.nombre_mundo not in ("lamina", "revista")
         self.marcador(claro)
         self.chapa(claro)
 
@@ -319,16 +359,68 @@ class Cuadro:
         return self.capa(f'<div class="pst-panel {clase}"><div class="pst-dentro">{dentro}</div></div>', z, "adorno", caja)
 
     def sitios(self) -> tuple[Caja, Caja]:
-        """Dónde van la frase y la gráfica: cambian de lado de un momento a otro."""
+        """Dónde van la frase y la gráfica, a la manera de su mundo: el cartel y la lámina las cambian de lado; el plano y la revista
+        las titulan; el arcade las comenta debajo. En vertical la gráfica va de borde a borde y ocupa casi la mitad del cuadro."""
         if self.v:
-            return ((80, 322, 920, 270), (80, 610, 920, 640)) if self.lado else ((80, 990, 900, 262), (80, 322, 920, 640))
-        return ((100, 210, 560, 690), (720, 196, 1100, 680)) if self.lado else ((1260, 210, 560, 690), (100, 196, 1100, 680))
+            arriba = {"plano": True, "revista": True, "arcade": False}.get(self.nombre_mundo, bool(self.lado))
+            abajo = (80, 1088, 920, 200) if self.nombre_mundo == "arcade" else (80, 1082, 920, 226)
+            return ((80, 322, 920, 216), (0, 552, 1080, 756)) if arriba else (abajo, (0, 312, 1080, 756))
+        return ((100, 210, 480, 690), (600, 178, 1320, 730)) if self.lado else ((1350, 210, 470, 690), (0, 190, 1320, 718))
+
+    def dentro(self, caja: Caja) -> Caja:
+        """Lo que queda para el dibujo dentro del sitio de una gráfica, sin tocar los bordes del cuadro."""
+        x, y, w, h = caja
+        return (80, y + 40, 920, h - 80) if self.v else (x + 100, y + 40, w - 200, h - 80)
+
+    def marco(self, caja: Caja) -> None:
+        """Sobre qué se dibuja una gráfica en cada mundo, encima de la foto: una franja cortada por la cuchilla, los filetes de una
+        lámina, las reglas de un plano, una pantalla de juego o el blanco de una página."""
+        X, Y, w, h = caja
+        mundo = self.nombre_mundo
+        if mundo == "cartel":
+            # La franja cruza el cuadro de lado a lado; sus dos filos son los de la cuchilla.
+            if self.v:
+                p, q = [(0, 34), (w, -26), (w, h + 26), (0, h - 34)], 1
+                filos = f'<path class="pst-uno" d="M0 34L{w} -26V-12L0 40Z"/><path class="pst-uno" d="M0 {h - 40}L{w} {h + 2}V{h + 26}L0 {h - 34}Z"/>'
+            else:
+                a = -Y
+                b = self.alto - Y
+                p, q = ([(64, a), (w, a), (w, b), (-30, b)], 1) if X else ([(0, a), (w + 24, a), (w - 70, b), (0, b)], 0)
+                filos = f'<path class="pst-uno" d="M{64 if q else w + 8} {a}h16L{-14 if q else w - 70} {b}h-16Z"/>'
+            dentro = f'<path class="pst-franja" d="M{"L".join(f"{_px(a)} {_px(b)}" for a, b in p)}Z"/>{filos}'
+        elif mundo == "lamina":
+            m = 48
+            dentro = (f'<rect class="pst-papel" x="{m}" y="6" width="{w - 2 * m}" height="{h - 12}"/><path class="pst-filete" d="M{m} 6H{w - m}M{m} {h - 6}H{w - m}"/>'
+                      f'<path class="pst-filete-fino" d="M{m} 18H{w - m}M{m} {h - 18}H{w - m}M{m} 6V{h - 6}M{w - m} 6V{h - 6}"/>')
+        elif mundo == "plano":
+            m = 34
+            marcas = "".join(f"M{m + 40 * k} {h - 8}v{-22 if k % 5 == 0 else -12}" for k in range(int((w - 2 * m) / 40) + 1)) + "".join(
+                f"M{m} {h - 8 - 40 * k}h{22 if k % 5 == 0 else 12}" for k in range(int((h - 16) / 40) + 1))
+            esquinas = "".join(f"M{x} {y + dy * 54}V{y}H{x + dx * 54}" for x, dx in ((m, 1), (w - m, -1)) for y, dy in ((8, 1), (h - 8, -1)))
+            dentro = (f'<rect class="pst-cianotipo" x="{m}" y="8" width="{w - 2 * m}" height="{h - 16}"/><path class="pst-regla-fina" d="{marcas}"/><path class="pst-esquinas" d="{esquinas}"/>')
+        elif mundo == "arcade":
+            m = 36
+            dentro = (f'<rect class="pst-pantalla" x="{m}" y="6" width="{w - 2 * m}" height="{h - 12}"/>'
+                      + "".join(f'<rect class="pst-barrido" x="{m}" y="{y}" width="{w - 2 * m}" height="6"/>' for y in range(18, int(h) - 12, 24))
+                      + f'<rect class="pst-borde-pantalla" x="{m}" y="6" width="{w - 2 * m}" height="{h - 12}"/>'
+                      + "".join(f'<rect class="pst-uno" x="{x}" y="{y}" width="26" height="26"/>' for x in (m - 13, w - m - 13) for y in (-7, h - 19)))
+        else:
+            dentro = f'<path class="pst-filete" d="M80 0H{w - 80}"/><path class="pst-filete-fino" d="M80 {h}H{w - 80}"/>'
+        self.capa(self.svg(dentro, w, h, "pst-tabla"), 0, "adorno", caja)
+
+    def pinta(self, taller, dib: str, caja: Caja, z: int = 3) -> None:
+        """Un dibujo en su sitio, sin recuadro: lo que se sale de él se ve."""
+        self.capa(f'<div class="pst-dibujo">{self.svg(taller.defs() + dib, caja[2], caja[3])}</div>', z, "adorno", caja)
+
+    def prende(self, i: str, x: float, y: float, t: float) -> None:
+        """Una cosa que estaba en contorno y se llena."""
+        curva = "steps(4)" if self.nombre_mundo == "arcade" else "back.out(1.8)"
+        self.a_(f"#{i}", f'scale:0.82,opacity:0,svgOrigin:"{_px(x)} {_px(y)}"', "scale:1,opacity:1", self.entra + t, 0.4, curva)
 
     def explica(self, texto: str, caja: Caja, antes: str = "", ids: tuple = ()) -> None:
         """La frase de la gráfica en su sitio, con lo que vaya encima de ella (`antes`)."""
-        html, i = self.frase(texto, caja[2], (caja[3] if self.v else 560) - (70 if antes else 0), 3 if self.v else 6)
-        arriba = self.v and caja[1] > 900
-        self.bloque(antes + html, caja, 6, justo="flex-start" if arriba or self.v else "center", clase="pst-explica")
+        html, i = self.frase(texto, caja[2], (caja[3] - 26 if self.v else 560) - (70 if antes else 0), 2 if self.v else 6)
+        self.bloque(antes + html, caja, 6, justo="center", clase="pst-explica")
         self.salen([*ids, i], 0.05)
 
     # ---- las figuras
@@ -358,11 +450,6 @@ class Cuadro:
         f = dibujada(p)
         return self.capa(f'<div class="pst-retrato pst-sin-foto {clase}"><div class="pst-dentro">'
                          f'{self.svg(self.figura(f, w * 0.12, h * 0.12, w * 0.76, h * 0.76, acento), w, h)}</div></div>', z, "adorno", caja)
-
-
-def dibujada(d: dict) -> Forma:
-    """La silueta de una cosa: la de `formas.py` o la que trae."""
-    return Forma(d["caja"][0], d["caja"][1], d["trazo"]) if "trazo" in d else forma(d.get("forma", "moneda"))
 
 
 # ------------------------------------------------------------------------------------------------------------- lo que arma el top
@@ -410,7 +497,7 @@ def puesto(o: Cuadro, srcs: list, extra: dict) -> None:
         val, i3 = o.el("pst-valor", valor, 78 if mundo != "arcade" else 60, sitio["nom"][2] - 60, 1)
         html, ids = html + val, [i2, i3]
     elif not se_mide(o.datos):
-        val, i3 = o.el("pst-valor pst-seleccion", "Selección", 44, sitio["nom"][2] - 60, 1)
+        val, i3 = o.el("pst-valor pst-seleccion", o.fijos["sello"], 44, sitio["nom"][2] - 60, 1)
         html, ids = html + val, [i2, i3]
     o.bloque(html, sitio["nom"], 6, "tarjeta", alinea="center" if centro else "flex-start", justo="center" if mundo != "plano" else "flex-start",
              clase="pst-placa")
@@ -541,7 +628,7 @@ def criterio(o: Cuadro, srcs: list, extra: dict) -> None:
     o.suelo()
     o.marcador()
     ancho = 860 if o.v else 820
-    arriba, i1 = o.el("pst-antetitulo", "Se ordena por" if mide_ and c.get("mide") else "Cada uno en lo suyo" if mide_ else "Es una selección", 50, ancho, 1)
+    arriba, i1 = o.el("pst-antetitulo", o.fijos["ordena" if mide_ and c.get("mide") else "cada_uno" if mide_ else "seleccion"], 50, ancho, 1)
     grande = c.get("mide") if mide_ and c.get("mide") else c["texto"]
     letra = {"cartel": 170, "plano": 180, "lamina": 116, "arcade": 80, "revista": 124}[o.nombre_mundo]
     medio, i2 = o.el("pst-criterio", grande[0].upper() + grande[1:], letra if len(grande) < 34 else round(letra * 0.66), ancho, 3 if len(grande) < 34 else 5,
@@ -551,7 +638,7 @@ def criterio(o: Cuadro, srcs: list, extra: dict) -> None:
         t, i = o.el("pst-que", c["texto"], 52, ancho, 3)
         html, ids = html + t, [*ids, i]
     if fuente := extra["fuente"](c.get("hecho")):
-        t, i = o.el("pst-fuente", f"Fuente: {fuente}", 42, ancho, 2)
+        t, i = o.el("pst-fuente", o.fijos["fuente"].format(fuente), 42, ancho, 2)
         html, ids = html + t, [*ids, i]
     o.bloque(html, (110, 280, ancho, 610) if o.v else (120, 150, ancho, 740), 5, justo="center", clase="pst-regla")
     o.salen(ids[:2], 0.02, 0.14)
@@ -624,7 +711,7 @@ def tablero(o: Cuadro, srcs: list, extra: dict) -> None:
     p = o.tabla[cae]
     ancho = 500 if o.v else 620
     o.retrato(p, srcs[0] if srcs else None, extra["huecos"][0] if srcs else None, (620, 240, 380, 400) if o.v else (100, 140, 620, 370), 3)
-    sello, i1 = o.el("pst-fuera", "Queda" if cae == 1 else "Fuera", 64, 400, 1, titulo=True)
+    sello, i1 = o.el("pst-fuera", o.fijos["queda" if cae == 1 else "fuera"], 64, 400, 1, titulo=True)
     nom, i2 = o.grande("pst-nombre", p["nombre"], {"cartel": 120, "plano": 130, "lamina": 88, "arcade": 60, "revista": 92}[o.nombre_mundo], ancho - 60,
                        230 if o.v else 160, 2, minima=46)
     html, ids = sello + nom, [i1, i2]
@@ -656,7 +743,7 @@ def pista(o: Cuadro, srcs: list, extra: dict) -> None:
     o.bloque(signo, (caja[0] + w / 2 - 200, caja[1] + h * 0.25, 400, h * 0.62), 4, "texto", alinea="center", justo="center")
     o.a_(f"#{i0}", "scale:0.7,opacity:0", "scale:1,opacity:1", o.entra + 0.05, 0.4, "back.out(2)")
     o.suena(0.1, "subboom_1", 0.10)
-    sello, i1 = o.el("pst-antetitulo", f"Pista {va} de {total}", 52, 860 if o.v else 800, 1)
+    sello, i1 = o.el("pst-antetitulo", o.fijos["pista"].format(va, total), 52, 860 if o.v else 800, 1)
     texto, i2 = o.frase(o.m["pista"], 880 if o.v else 820, 290 if o.v else 560, 3 if o.v else 5, "pst-que pst-pista")
     o.bloque(sello + texto, (90, 930, 900, 370) if o.v else (980, 170, 840, 700), 6, justo="flex-start" if o.v else "center")
     o.salen([i1, i2], 0.15, 0.15)
@@ -680,7 +767,7 @@ def duelo(o: Cuadro, srcs: list, extra: dict) -> None:
                        1 if o.v else 2, titulo=True, minima=48)
         o.bloque(html, nom, 6, "puesto", alinea="center", justo="center")
         o.salen([i], entran[n])
-    contra, i = o.el("pst-contra", "contra", 58, 300, 1, titulo=True)
+    contra, i = o.el("pst-contra", o.fijos["contra"], 58, 300, 1, titulo=True)
     # Encima de la junta de los dos.
     o.bloque(contra, (370, 700 + 18, 340, 110) if o.v else (790, 370, 340, 110), 7, "texto", alinea="center", justo="center")
     o.a_(f"#{i}", "scale:2.2,opacity:0", "scale:1,opacity:1", o.entra + min(entran) + 0.35, 0.26, "power4.in")
@@ -715,7 +802,7 @@ def gana(o: Cuadro, srcs: list, extra: dict) -> None:
         o.suena(corren[n], "swish_1", 0.14)
         o.salen([i1], 0.02)
         o.salen([i2], corren[n] + 0.1, y=0)
-    html, i = o.el("pst-sello-gana", "Gana" + (" el menor" if es_menor and not o.datos["criterio"].get("fecha") else ""), 64, 420, 1, titulo=True)
+    html, i = o.el("pst-sello-gana", o.fijos["gana_menor" if es_menor and not o.datos["criterio"].get("fecha") else "gana"], 64, 420, 1, titulo=True)
     n = o.suyos.index(o.m["gana"])
     # En la esquina de su mitad, donde no hay nombre ni barra.
     o.bloque(html, (560, 262 + n * 490, 440, 110) if o.v else (1400, 142 + n * 384, 400, 110), 7, "texto", alinea="flex-end", justo="center")
@@ -724,558 +811,8 @@ def gana(o: Cuadro, srcs: list, extra: dict) -> None:
     o.suena(sello_en + 0.2, "golpe", 0.6)
 
 
-# --------------------------------------------------------------------------------------------------- lo que cuenta cada puesto
-
-
-def _rotulos(o: Cuadro, cosas: list[tuple[str, str, Caja, str, float]], pieza: str = "tarjeta", tam: int = 46, justo: str = "flex-start") -> None:
-    """Los nombres y las medidas de un dibujo, cada par una capa en su sitio del cuadro: (nombre, medida, caja, alineado, segundo)."""
-    for nombre, medida, caja, alinea, t in cosas:
-        html, i1 = o.el("pst-rotulo", nombre, tam, caja[2], 2 if caja[3] > 130 else 1)
-        ids = [i1]
-        if medida:
-            m, i2 = o.el("pst-medida", medida, tam + 6, caja[2], 1)
-            html, ids = html + m, [i1, i2]
-        o.bloque(html, caja, 6, pieza, alinea=alinea, justo=justo)
-        o.salen(ids, t, 0.08, 20)
-
-
-def escala(o: Cuadro, srcs: list, extra: dict) -> None:
-    """Lo que mide, al lado de algo que cualquiera ha visto, dibujados a la misma escala. La cámara sale de lo conocido y se aleja
-    hasta que cabe lo otro."""
-    d = o.d
-    o.base()
-    texto, caja = o.sitios()
-    X, Y, w, h = caja
-    unidad = d.get("unidad") or ""
-    cosas = sorted(d["cosas"], key=lambda c: c["mide"])
-    conocida = next(c for c in cosas if c.get("conocida"))
-    con_unidad = lambda c: f"{numero(c['mide'])} {unidad}".strip()
-    clase = lambda c: "pst-dos" if c is conocida else "pst-uno"
-    eje = d.get("eje", "alto")
-    aleja = min(1.4, o.dura * 0.4)
-    entran = dict(zip((id(c) for c in cosas), o.compas([f"{c['nombre']} {numero(c['mide'])}" for c in cosas], 0.15, 0.4, suena=eje != "alto")))
-    if eje == "area":
-        # Círculos con el área de su valor, apoyados en el mismo punto: el chico dentro del grande.
-        R = min(h - 90, w * 0.6) / 2
-        cx, piso = 50 + R, h - 45
-        dibujo, rot, antes = "", [], None
-        for n, c in enumerate(reversed(cosas)):
-            r = R * math.sqrt(c["mide"] / cosas[-1]["mide"])
-            i = o.c.uid("a")
-            dibujo += f'<circle class="pst-disco {clase(c)}" id="{i}" cx="{cx:.0f}" cy="{piso - r:.1f}" r="{r:.1f}"/>'
-            o.crece(i, cx, piso, entran[id(c)], 0.6)
-            y = max(piso - 2 * r + 30, (antes or -999) + 170)
-            y = min(y, h - 60 - 150 * (len(cosas) - 1 - n))
-            antes = y
-            alto_punto = min(max(y, piso - 2 * r + 4), piso - 6)
-            borde = cx + math.sqrt(max(0.0, r * r - (piso - r - alto_punto) ** 2))
-            dibujo += f'<path class="pst-guia" d="M{borde:.0f} {alto_punto:.0f}L{2 * R + 66:.0f} {y:.0f}H{2 * R + 86:.0f}"/>'
-            rot.append((c["nombre"], con_unidad(c), (X + 2 * R + 100, Y + y - 32, w - 2 * R - 120, 130), "flex-start", entran[id(c)] + 0.15))
-        o.panel(o.svg(dibujo, w, h), caja)
-        _rotulos(o, rot, tam=44)
-    elif eje == "largo":
-        # Una debajo de otra, con el mismo principio.
-        renglon = 104
-        k = (w - 90) / cosas[-1]["mide"]
-        altos = [dibujada(c).alto / dibujada(c).ancho * c["mide"] for c in cosas]
-        k = min(k, (h - 60 - (renglon + 40) * len(cosas)) / sum(altos))
-        junta = (h - 30 - sum(a * k + renglon for a in altos)) / len(cosas)
-        arriba = 15.0
-        dibujo, rot = "", []
-        for n, c in enumerate(cosas):
-            f, largo = dibujada(c), c["mide"] * k
-            y = arriba + junta * 0.5
-            i = o.c.uid("a")
-            suyo = largo * f.alto / f.ancho
-            piso = y + renglon + suyo
-            arriba += suyo + renglon + junta
-            dibujo += f'<g id="{i}">{o.figura(f, 45, piso - suyo, largo, suyo, clase(c))}<path class="pst-cota" d="M45 {piso + 6:.0f}H{45 + largo:.0f}"/></g>'
-            o.a_(f"#{i}", f'scaleX:0,svgOrigin:"45 {piso:.0f}"', "scaleX:1", o.entra + entran[id(c)], 0.7, "steps(7)" if o.nombre_mundo == "arcade" else "power3.out")
-            rot.append((c["nombre"], con_unidad(c), (X + 45, Y + y, w - 90, 110), "flex-start", entran[id(c)] + 0.05))
-        o.panel(o.svg(dibujo, w, h), caja)
-        for nombre, medida, c_, _, t in rot:
-            a, i1 = o.el("pst-rotulo", nombre, 46, c_[2] * 0.56, 1)
-            b, i2 = o.el("pst-medida", medida, 52, c_[2] * 0.4, 1)
-            o.bloque(f'<div class="pst-fila">{a}{b}</div>', (c_[0], c_[1], c_[2], 80), 6, "tarjeta")
-            o.salen([i1, i2], t, 0.08, 20)
-    else:
-        piso = h - 200
-        techo = 46
-        # La cámara se aleja cuando se nombra lo otro: hasta entonces, solo está lo conocido.
-        otras = [t for c in cosas if c is not conocida for t in (o.dicho(f"{c['nombre']} {numero(c['mide'])}", 0.35),)]
-        sale_ = max(0.35, min(min(otras), 2.6, o.dura - o.entra - aleja - 0.9))
-        anchos = [dibujada(c).ancho / dibujada(c).alto * c["mide"] for c in cosas]
-        minimo = 230 if len(cosas) == 3 else 300
-        k = (piso - techo) / cosas[-1]["mide"]
-        while sum(max(a * k, minimo) for a in anchos) + 30 * len(cosas) > w - 40:
-            k *= 0.97
-        columnas = [max(a * k, minimo) for a in anchos]
-        x = (w - sum(columnas) - 30 * (len(cosas) - 1)) / 2
-        dibujo, rot, cota = "", [], ""
-        for n, (c, a, cw) in enumerate(zip(cosas, anchos, columnas)):
-            hh, ww = c["mide"] * k, a * k
-            dibujo += o.figura(dibujada(c), x + (cw - ww) / 2, piso - hh, ww, hh, clase(c))
-            if c is conocida:
-                foco, suyo = x + cw / 2, hh
-            if n == len(cosas) - 1:
-                cx = min(w - 14, x + (cw + ww) / 2 + 26)
-                cota = f"M{cx:.0f} {piso:.0f}V{piso - hh:.0f}M{cx - 12:.0f} {piso:.0f}H{cx + 12:.0f}M{cx - 12:.0f} {piso - hh:.0f}H{cx + 12:.0f}"
-            t = 0.1 if c is conocida else sale_ + aleja * 0.6 + 0.1 * n
-            rot.append((c["nombre"], con_unidad(c), (X + x - 8, Y + piso + 16, cw + 16, 180), "center", t))
-            x += cw + 30
-        g, ic = o.c.uid("cam"), o.c.uid("cota")
-        dibujo = (f'<g id="{g}">{dibujo}<path class="pst-piso" d="M{-w} {piso:.0f}H{2 * w}"/></g>'
-                  f'<path class="pst-cota" id="{ic}" pathLength="1" d="{cota}"/>')
-        senal, luego = o.c.uid("onda"), sale_ + aleja + 0.8
-        dibujo += f'<circle class="pst-onda" id="{senal}" cx="{foco:.0f}" cy="{piso - suyo / 2:.0f}" r="60" style="opacity:0"/>'
-        while luego + 1.2 < o.dura - o.entra:
-            o.c.at(f'tl.fromTo("#{senal}",{{scale:0.3,opacity:0.9,svgOrigin:"{foco:.0f} {piso - suyo / 2:.0f}"}},'
-                   f'{{scale:1.5,opacity:0,duration:1.1,ease:"power2.out",immediateRender:false}},{o.t0 + o.entra + luego:.4f});')
-            luego += 1.9
-        o.panel(o.svg(dibujo, w, h), caja)
-        cerca = max(1.0, min(14.0, (piso - techo) * 0.62 / max(suyo, 1)))
-        o.a_(f"#{g}", f'scale:{cerca:.3f},svgOrigin:"{foco:.0f} {piso:.0f}"', "scale:1", o.entra + sale_, aleja, "steps(12)" if o.nombre_mundo == "arcade" else "power3.inOut")
-        o.traza(ic, sale_ + aleja, 0.5)
-        o.suena(sale_, "riser_1", 0.10)
-        _rotulos(o, rot, tam=44)
-    o.explica(d["que"], texto)
-
-
-def cifra(o: Cuadro, srcs: list, extra: dict) -> None:
-    """Un número y lo que quiere decir, dibujado con cosas que se pueden contar o con escalones."""
-    d = o.d
-    o.base()
-    texto, caja = o.sitios()
-    X, Y, w, h = caja
-    f = forma(d["forma"]) if d.get("forma") else None
-    dibujo = ""
-    una = lambda x, y, clase, i: (o.figura(f, x, y, lado * prop * 0.86, lado * 0.86, clase, i) if f else
-                                  f'<rect class="{clase}" id="{i}" x="{x:.1f}" y="{y:.1f}" width="{lado * 0.86:.1f}" height="{lado * 0.86:.1f}"/>')
-    llena = min(1.6, o.dura * 0.45)
-    empieza = min(o.dicho(d["valor"], 0.15), max(0.15, o.dura - o.entra - llena - 0.9))
-    if "serie" not in d:
-        n = d["partes"][1] if "partes" in d else math.ceil(d.get("cuantas") or d["veces"])
-        # Cada una en su celda, de la proporción de lo que se dibuja: un autobús va acostado y una persona, de pie.
-        prop = max(0.5, min(2.6, f.ancho / f.alto)) if f else 1
-        # Lo que se cuenta va al lado de uno solo; si es ancho, debajo.
-        apila = "veces" in d and prop > 1.3
-        y0, hh = (h * 0.27, h * 0.73) if apila else (0, h)
-        x0, ww = (60 + w * 0.26, w * 0.74 - 120) if "veces" in d and not apila else (60, w - 120)
-        cabe_en = lambda c: min(ww / c / prop, (hh - (60 if apila else 120)) / math.ceil(n / c), 330)
-        columnas = max(range(1, n + 1), key=cabe_en)
-        lado = cabe_en(columnas)
-        filas = math.ceil(n / columnas)
-        if "veces" in d:
-            lado = min(lado, h * 0.2 if apila else w * 0.22 / prop)
-        ox, oy = x0 + (ww - lado * prop * columnas) / 2, y0 + (hh - lado * filas) / 2
-        if "veces" in d:
-            # La medida con que se cuenta: uno solo, al lado, del mismo tamaño que cada uno de los otros.
-            i = o.c.uid("u")
-            cx, cy = (w / 2, h * 0.135) if apila else (30 + w * 0.12, h / 2)
-            raya = f"M60 {h * 0.27:.0f}H{w - 60:.0f}" if apila else f"M{w * 0.26 + 20:.0f} 60V{h - 60:.0f}"
-            dibujo += una(cx - lado * prop * 0.43, cy - lado * 0.43, "pst-dos", i) + f'<path class="pst-cota" d="{raya}"/>'
-            o.crece(i, cx, cy, 0.05, 0.4)
-        sobra = d["veces"] - math.floor(d["veces"]) if "veces" in d else 0
-        for j in range(n):
-            i = o.c.uid("u")
-            x, y = ox + lado * prop * (j % columnas) + lado * prop * 0.07, oy + lado * (j // columnas) + lado * 0.07
-            suyo = "pst-uno" if "partes" not in d or j < d["partes"][0] else "pst-apagado"
-            if "partes" in d and suyo == "pst-uno":
-                # Todas están desde el principio, apagadas; se encienden cuando se dice cuántas.
-                g = o.c.uid("u")
-                dibujo += una(x, y, "pst-apagado", g)
-                o.crece(g, x + lado * prop * 0.43, y + lado * 0.43, 0.02 + 0.3 * j / n, 0.25)
-            pieza_ = una(x, y, suyo, i)
-            if sobra and j == n - 1:
-                r = o.c.uid("rec")
-                pieza_ = f'<clipPath id="{r}"><rect x="{x:.1f}" y="{y:.1f}" width="{lado * prop * 0.86 * sobra:.1f}" height="{lado:.1f}"/></clipPath><g clip-path="url(#{r})">{pieza_}</g>'
-            dibujo += pieza_
-            o.crece(i, x + lado * prop * 0.43, y + lado * 0.43, (0.02 + 0.3 * j / n if suyo == "pst-apagado" else (min(empieza, 0.8) if "cuantas" in d else empieza) + llena * j / n), 0.25)
-    else:
-        serie = [(str(e), float(v)) for e, v in d["serie"]]
-        tope, paso = max(v for _, v in serie), (w - 80) / len(serie)
-        piso, techo = h - 84, 96
-        rot = []
-        entran = o.compas([numero(v) for _, v in serie], 0.15, llena / len(serie), orden=True)
-        for j, (e, v) in enumerate(serie):
-            alto, x, i = max(8.0, (piso - techo) * v / tope), 40 + paso * j, o.c.uid("u")
-            ultimo = j == len(serie) - 1
-            dibujo += f'<rect class="{"pst-uno" if ultimo else "pst-dos"} pst-escalon" id="{i}" x="{x:.0f}" y="{piso - alto:.0f}" width="{paso + 1:.0f}" height="{alto:.0f}"/>'
-            t = entran[j]
-            o.crece(i, x, piso, t, 0.45, "scaleY")
-            for texto_, clase_, y, t_ in ((numero(v), "pst-medida", piso - alto - 68, t + 0.2), (e, "pst-rotulo", piso + 12, 0.1)):
-                html, i2 = o.el(clase_, texto_, 46, paso - 8, 1)
-                rot.append((html, i2, (X + x + 4, Y + y, paso - 8, 62), t_))
-        for html, i2, c_, t_ in rot:
-            o.bloque(html, c_, 6, "texto", alinea="center", justo="center")
-            o.salen([i2], t_, y=12)
-        dibujo += f'<path class="pst-piso" d="M20 {piso}H{w - 20:.0f}"/>'
-    o.panel(o.svg(dibujo, w, h), caja)
-    letra = {"cartel": 210, "plano": 220, "lamina": 150, "arcade": 116, "revista": 160}[o.nombre_mundo]
-    valor, iv = o.el("pst-cifra", d["valor"], min(letra, 112) if o.v else letra, texto[2], 1 if o.v else 2, titulo=True, minima=70)
-    html, i = o.el("pst-que", d["que"], 52, texto[2], 2 if o.v else 5)
-    o.bloque(valor + html, texto, 6, justo="flex-start" if o.v else "center", clase="pst-explica")
-    o.salen([iv, i], 0.02, 0.18)
-
-
-def mapa(o: Cuadro, srcs: list, extra: dict) -> None:
-    """El globo gira hasta el lugar y se acerca."""
-    d = o.d
-    o.base()
-    texto, caja = o.sitios()
-    _, _, w, h = caja
-    R = min(w, h) * 0.46
-    g = Globo(d["lon"], d["lat"], R)
-    giro = g.giro(14)
-    px, py, _ = g.punto(g.lon, g.lat)
-    ox, oy = w / 2 - R, h / 2 - R
-    ids = [o.c.uid("g") for _ in giro]
-    cam, quieto, pin, onda = (o.c.uid(x) for x in ("cam", "llega", "pin", "onda"))
-    cuadros = "".join(f'<path class="pst-tierra pst-giro" id="{i}" d="{t}"/>' for i, t in zip(ids, giro))
-    dibujo = (f'<g transform="translate({_px(ox)} {_px(oy)})"><g id="{cam}"><circle class="pst-mar" cx="{R:.0f}" cy="{R:.0f}" r="{R:.0f}"/>'
-              f'<path class="pst-meridianos" d="{g.red}"/>{cuadros}'
-              f'<g id="{quieto}"><path class="pst-tierra" d="{g.tierra}"/><path class="pst-pais" d="{g.pais}"/></g>'
-              f'<circle class="pst-borde" cx="{R:.0f}" cy="{R:.0f}" r="{R:.0f}"/></g>'
-              f'<circle class="pst-onda" id="{onda}" cx="{px:.0f}" cy="{py:.0f}" r="60"/>'
-              f'<path class="pst-pin" id="{pin}" d="M{px:.1f} {py:.1f}l-26 -48a30 30 0 1 1 52 0Z"/></g>')
-    o.panel(o.svg(dibujo, w, h), caja, clase="pst-cielo")
-    for n, i in enumerate(ids):
-        t = o.t0 + o.entra * 0.4 + n * 2 * CUADRO
-        o.c.at(f'tl.set("#{i}",{{autoAlpha:1}},{t:.4f});')
-        o.c.at(f'tl.set("#{i}",{{autoAlpha:0}},{t + 2 * CUADRO:.4f});')
-    llega = o.entra * 0.4 + len(ids) * 2 * CUADRO
-    o.c.at(f'tl.fromTo("#{quieto}",{{autoAlpha:0}},{{autoAlpha:1,duration:0.01}},{o.t0 + llega:.4f});')
-    origen = f'svgOrigin:"{px:.0f} {py:.0f}"'
-    o.a_(f"#{cam}", f"scale:1,{origen}", "scale:2.3", llega - 0.1, 0.9, "steps(9)" if o.nombre_mundo == "arcade" else "power3.inOut")
-    o.a_(f"#{pin}", "y:-420,opacity:0", "y:0,opacity:1", llega + 0.3, 0.4, "bounce.out")
-    o.suena(llega + 0.45 - o.entra, "click_1", 0.24)
-    o.a_(f"#{onda}", f"scale:0.2,opacity:0.9,{origen}", "scale:2.6,opacity:0", llega + 0.65, 1.1, "power2.out")
-    letra = {"cartel": 150, "plano": 160, "lamina": 108, "arcade": 76, "revista": 116}[o.nombre_mundo]
-    nombre, i1 = o.el("pst-lugar", d["nombre"], min(letra, 110) if o.v else letra, texto[2], 1 if o.v else 3, titulo=True, minima=56)
-    html, ids = nombre, [i1]
-    pais = d.get("pais", g.nombre)
-    if pais and not contiene(d["nombre"], pais):
-        t, i = o.el("pst-valor", pais, 58, texto[2] - 60, 1)
-        if o.v:  # sobre el mapa, en su esquina: abajo no cabe con la frase
-            o.bloque(t, (caja[0] + 20, caja[1] + h - 100, texto[2], 84), 6, "texto")
-            o.salen([i], llega + 0.8)
-        else:
-            html, ids = html + t, [*ids, i]
-    if d.get("que"):
-        t, i = o.el("pst-que", d["que"], 48, texto[2], 2 if o.v else 5)
-        html, ids = html + t, [*ids, i]
-    o.bloque(html, texto, 6, justo="flex-start" if o.v else "center", clase="pst-explica")
-    o.salen(ids, max(0.0, llega * 0.5), 0.14)
-
-
-def antes_ahora(o: Cuadro, srcs: list, extra: dict) -> None:
-    """La misma vista en dos fechas, con una cortina que se corre: primero todo es antes, y el ahora le gana la mitad."""
-    d = o.d
-    o.base()
-    if o.v:
-        caja, sitio = (0, 322, 1080, 710), (80, 1050, 900, 210)
-    else:
-        caja, sitio = (100, 196, 1240 if d.get("que") else 1720, 680), (1390, 210, 430, 690)
-    X, Y, w, h = caja
-    dura = min(1.3, o.dura * 0.35)
-    corre = o.entra + max(0.2, min(o.dicho(d["ahora"]["rotulo"], min(1.2, o.dura * 0.25)), o.dura - o.entra - dura - 0.9))
-    o.suena(corre - o.entra, "swish_1", 0.18)
-    ini, fin = 'clipPath:"inset(0% 0% 0% 100%)"', 'clipPath:"inset(0% 0% 0% 50%)"'
-    for n, (lado, src) in enumerate(zip(("antes", "ahora"), srcs)):
-        img, i = o.imagen(src, None, extra["huecos"][n])
-        ic = o.c.uid("lado")
-        o.capa(f'<div class="pst-cortina pst-{lado}" id="{ic}">{img}</div>', 3 + n, "material", caja, extra["huecos"][n])
-        o.camara(f"#{i}", 1.02, 1.08)
-        if n:
-            o.a_(f"#{ic}", ini, fin, corre, dura, "steps(9)" if o.nombre_mundo == "arcade" else "power2.inOut")
-        html, it = o.el(f"pst-fecha pst-fecha-{lado}", d[lado]["rotulo"], 56, w / 2 - 80, 1, titulo=True, minima=44)
-        o.bloque(html, (X + (w / 2 + 40 if n else 40), Y + 34, w / 2 - 80, 96), 7, "texto", alinea="flex-end" if n else "flex-start", justo="center")
-        o.salen([it], corre - o.entra + dura * 0.7 if n else 0.15, y=0)
-    i = o.c.uid("tirador")
-    o.capa(f'<div class="pst-tirador" id="{i}"><i></i></div>', 6, "adorno", (X + w - 6, Y, 12, h))
-    o.a_(f"#{i}", "x:0", f"x:{-w / 2:.0f}", corre, dura, "steps(9)" if o.nombre_mundo == "arcade" else "power2.inOut")
-    o.a_(f"#{i}", "opacity:0", "opacity:1", corre - 0.1, 0.1, "none")
-    if d.get("que"):
-        html, i = o.frase(d["que"], sitio[2], sitio[3], 3 if o.v else 7)
-        o.bloque(html, sitio, 6, justo="flex-start" if o.v else "center", clase="pst-explica")
-        o.salen([i], 0.1)
-
-
-def dibujo(o: Cuadro, srcs: list, extra: dict) -> None:
-    """Cómo funciona o cómo es por dentro: pasos con lo que viaja de uno a otro, un corte por capas o una figura con señales."""
-    d = o.d
-    o.base()
-    texto, caja = o.sitios()
-    (_pasos if "pasos" in d else _capas if "capas" in d else _partes)(o, d, caja)
-    o.explica(d["que"], texto)
-
-
-def _pasos(o: Cuadro, d: dict, caja: Caja) -> None:
-    X, Y, w, h = caja
-    pasos, n = d["pasos"], len(d["pasos"])
-    cada = min(0.75, (o.dura * 0.6) / n)
-    entran = o.compas([p["nombre"] for p in pasos], 0.1, cada, orden=True)
-    dib, rot = "", []
-    if d.get("ciclo") and n > 2:
-        r = 105 if o.v else 100
-        rx, ry = w / 2 - 190, h / 2 - r - 62
-        centros = [(w / 2 + rx * math.sin(2 * math.pi * j / n), h / 2 - 34 - ry * math.cos(2 * math.pi * j / n)) for j in range(n)]
-    elif o.v and n == 4:
-        r = 110
-        centros = [(w * 0.27, h * 0.22), (w * 0.73, h * 0.22), (w * 0.73, h * 0.69), (w * 0.27, h * 0.69)]
-    else:
-        r = 132 if o.v and n == 3 else min(190, w / n * 0.35)
-        centros = [(w / n * (j + 0.5), h * (0.45 if n < 3 or not o.v else 0.6 if j % 2 else 0.28)) for j in range(n)]
-    ancho_rot = min(w / (2 if d.get("ciclo") or (o.v and n == 4) else n) - 16, 400)
-    pares = list(zip(range(n), range(1, n))) + ([(n - 1, 0)] if d.get("ciclo") else [])
-    for a, b in pares:
-        (x0, y0), (x1, y1) = centros[a], centros[b]
-        largo = math.hypot(x1 - x0, y1 - y0) or 1
-        ux, uy = (x1 - x0) / largo, (y1 - y0) / largo
-        # El rótulo va debajo de su dibujo: una flecha que baja sale de más abajo.
-        libra = lambda baja: r + (96 if baja else 18)
-        p, q = (x0 + ux * libra(uy > 0.7), y0 + uy * libra(uy > 0.7)), (x1 - ux * libra(uy < -0.7), y1 - uy * libra(uy < -0.7))
-        i, bola = o.c.uid("fl"), o.c.uid("bola")
-        punta = (f"M{q[0]:.0f} {q[1]:.0f}l{-ux * 26 - uy * 16:.0f} {-uy * 26 + ux * 16:.0f}M{q[0]:.0f} {q[1]:.0f}l{-ux * 26 + uy * 16:.0f} {-uy * 26 - ux * 16:.0f}")
-        dib += (f'<path class="pst-flecha" id="{i}" pathLength="1" d="M{p[0]:.0f} {p[1]:.0f}L{q[0]:.0f} {q[1]:.0f}"/><path class="pst-punta" id="{i}-p" d="{punta}"/>'
-                f'<circle class="pst-bola" id="{bola}" cx="{p[0]:.0f}" cy="{p[1]:.0f}" r="13"/>')
-        # La flecha llega con el paso al que apunta.
-        llega = entran[b] if b else entran[-1] + 0.5
-        t = max(entran[a] + 0.1, llega - 0.35)
-        o.traza(i, t, 0.35)
-        o.a_(f"#{i}-p", "opacity:0", "opacity:1", o.entra + t + 0.3, 0.12, "none")
-        # Lo que viaja no para mientras se ve.
-        dx, dy = q[0] - p[0], q[1] - p[1]
-        sigue = o.entra + 0.5 + entran[-1]
-        o.a_(f"#{bola}", "x:0,y:0,opacity:0", "x:0,y:0,opacity:1", sigue + 0.12 * a, 0.05, "none")
-        vuelta = 0.9
-        for v in range(12):
-            if sigue + 0.12 * a + vuelta * (v + 0.95) < o.sale - o.t0:
-                o.c.at(f'tl.fromTo("#{bola}",{{x:0,y:0}},{{x:{dx:.0f},y:{dy:.0f},duration:{vuelta * 0.9:.4f},ease:"power1.inOut",immediateRender:false}},'
-                       f'{o.t0 + sigue + 0.12 * a + vuelta * v:.4f});')
-    for j, (p, (x, y)) in enumerate(zip(pasos, centros)):
-        i = o.c.uid("paso")
-        dib += (f'<g id="{i}"><circle class="pst-nodo" cx="{x:.0f}" cy="{y:.0f}" r="{r:.0f}"/>'
-                + o.figura(dibujada(p), x - r * 0.62, y - r * 0.62, r * 1.24, r * 1.24, "pst-uno" if j == n - 1 else "pst-dos") + "</g>")
-        o.crece(i, x, y, entran[j], 0.45)
-        rot.append((p["nombre"], "", (max(X + 8, min(X + w - ancho_rot - 8, X + x - ancho_rot / 2)), Y + y + r + 12, ancho_rot, 128 if n > 2 and not o.v else 64), "center", entran[j] + 0.1))
-    o.panel(o.svg(dib, w, h), caja)
-    _rotulos(o, rot, tam=44)
-
-
-def _capas(o: Cuadro, d: dict, caja: Caja) -> None:
-    """Un corte hacia abajo, con las capas a escala; la marca baja hasta donde llega."""
-    X, Y, w, h = caja
-    capas, unidad = d["capas"], d.get("unidad") or ""
-    fondo, techo = capas[-1]["hasta"], 30
-    alto = h - techo - 26
-    y_de = lambda v: techo + alto * v / fondo
-    dib, rot, antes, arriba = "", [], 0.0, -999.0
-    izq = w * 0.42
-    cada = min(0.4, o.dura * 0.4 / len(capas))
-    ocupa = 58
-    # Los rótulos van a la altura de su capa; si son delgadas, se separan y una guía los une.
-    ys = []
-    for c in capas:
-        ys.append(max((y_de(antes) + y_de(c["hasta"])) / 2, (ys[-1] if ys else -999) + ocupa))
-        antes = c["hasta"]
-    if ys[-1] > h - 44:
-        ys[-1] = h - 44
-        for j in range(len(ys) - 2, -1, -1):
-            ys[j] = min(ys[j], ys[j + 1] - ocupa)
-    antes = 0.0
-    for j, c in enumerate(capas):
-        i, y0, y1 = o.c.uid("capa"), y_de(antes), y_de(c["hasta"])
-        dib += (f'<rect class="pst-capa" id="{i}" x="0" y="{y0:.1f}" width="{izq:.0f}" height="{max(2.0, y1 - y0):.1f}" style="--n:{(j + 1) / len(capas):.2f}"/>'
-                f'<path class="pst-guia" id="{i}-g" d="M{izq:.0f} {(y0 + y1) / 2:.0f}L{izq + 34:.0f} {ys[j]:.0f}H{izq + 48:.0f}"/>')
-        o.crece(i, 0, y0, 0.1 + cada * j, 0.4, "scaleY")
-        o.a_(f"#{i}-g", "opacity:0", "opacity:0.6", o.entra + 0.2 + cada * j, 0.2, "none")
-        rot.append((c["nombre"], f"{numero(c['hasta'])} {unidad}".strip(), (X + izq + 62, Y + ys[j] - 30, w - izq - 84, 60), 0.2 + cada * j))
-        antes = c["hasta"]
-    baja = d.get("baja")
-    if baja:
-        i, il = o.c.uid("marca"), o.c.uid("hilo")
-        y = y_de(baja)
-        # Baja cuando se dice cuánto, y llega con el nombre de la capa donde para.
-        t = max(0.2 + cada * len(capas), min(o.dicho(numero(baja), 0.0), o.dura * 0.4))
-        donde = next(c["nombre"] for c in capas if baja <= c["hasta"])
-        dura = max(0.8, min(o.dicho(donde, t + 1.6) - t, 4.0, o.dura - o.entra - t - 0.6))
-        o.suena(t, "swish_1", 0.10)
-        o.suena(t + dura, "click_1", 0.2)
-        dib += (f'<path class="pst-hilo" id="{il}" d="M{izq * 0.5:.0f} 0V{y:.0f}"/>'
-                f'<g id="{i}"><circle class="pst-onda-fija" cx="{izq * 0.5:.0f}" cy="{y:.0f}" r="34"/><circle class="pst-punto" cx="{izq * 0.5:.0f}" cy="{y:.0f}" r="17"/></g>')
-        o.a_(f"#{il}", f'scaleY:0,svgOrigin:"{izq * 0.5:.0f} 0"', "scaleY:1", o.entra + t, dura, "power2.inOut")
-        o.a_(f"#{i}", f"y:{-y:.0f}", "y:0", o.entra + t, dura, "power2.inOut")
-        html, im = o.el("pst-medida pst-marca-valor", f"{numero(baja)} {unidad}".strip(), 48, izq - 30, 1)
-        o.bloque(html, (X + 15, Y + (y - 112 if y > 140 else y + 44), izq - 30, 66), 7, "texto", alinea="center", justo="center")
-        o.salen([im], t + dura * 0.9, y=0)
-    o.panel(o.svg(dib, w, h), caja)
-    for nombre, medida, c_, t in rot:
-        a, i1 = o.el("pst-rotulo", nombre, 44, c_[2] * 0.56, 1)
-        b, i2 = o.el("pst-medida", medida, 44, c_[2] * 0.42, 1)
-        o.bloque(f'<div class="pst-fila">{a}{b}</div>', c_, 6, "tarjeta", justo="center")
-        o.salen([i1, i2], t, 0.05, 14)
-
-
-def _partes(o: Cuadro, d: dict, caja: Caja) -> None:
-    """Una figura grande con sus partes señaladas."""
-    X, Y, w, h = caja
-    partes = d["partes"]
-    if "trazos" in d:
-        lado = min(h - 60, w * 0.42)
-        fx, fy, fw, fh = (w - lado) / 2, (h - lado) / 2, lado, lado
-        ids = [o.c.uid("tz") for _ in d["trazos"]]
-        fig = f'<g transform="translate({fx:.1f} {fy:.1f}) scale({lado / 100:.4f})">' + "".join(
-            f'<path class="pst-trazo" id="{i}" pathLength="1" d="{t}"/>' for i, t in zip(ids, d["trazos"])) + "</g>"
-        for j, i in enumerate(ids):
-            o.traza(i, 0.1 + 0.8 * j / len(ids), 0.7)
-    else:
-        f = dibujada(d)
-        # Una figura tendida (un puente, un tren) llena el panel a lo ancho, con sus nombres encima y debajo.
-        tendida = f.alto / f.ancho * w * 0.88 <= h - 360
-        k = w * 0.88 / f.ancho if tendida else min(w * 0.44 / f.ancho, (h - 90) / f.alto)
-        fw, fh = f.ancho * k, f.alto * k
-        fx, fy = (w - fw) / 2, (h - fh) / 2
-        i = o.c.uid("fig")
-        fig = o.figura(f, fx, fy, fw, fh, "pst-dos", i)
-        o.a_(f"#{i}", f'scale:0.86,opacity:0,svgOrigin:"{w / 2:.0f} {h / 2:.0f}"', "scale:1,opacity:1", o.entra, 0.6)
-    entran = dict(zip(map(id, partes), o.compas([p["nombre"] for p in partes], 0.7, 0.35)))
-    if "trazos" not in d and tendida:
-        return _tendida(o, partes, caja, fig, (fx, fy, fw, fh), entran)
-    dib, rot = fig, []
-    # Cada señal sale hacia el lado que le queda más cerca; en un mismo lado, una debajo de otra.
-    lados: dict[int, list] = {0: [], 1: []}
-    for p in sorted(partes, key=lambda p: p["punto"][1]):
-        lado = int(p["punto"][0] >= 0.5)
-        if len(lados[lado]) >= 2 and len(lados[1 - lado]) < 2:
-            lado = 1 - lado
-        lados[lado].append(p)
-    ancho_rot = min(w * 0.34, (w - fw) / 2 - 26)
-    for lado, suyas in lados.items():
-        antes = -999.0
-        for p in suyas:
-            x, y = fx + fw * p["punto"][0], fy + fh * p["punto"][1]
-            ly = min(max(y - 40, antes + 150, 60), h - 70)
-            antes = ly
-            lx = w - ancho_rot + 6 if lado else ancho_rot - 6
-            i, t = o.c.uid("sen"), entran[id(p)]
-            dib += (f'<circle class="pst-punto" id="{i}-c" cx="{x:.0f}" cy="{y:.0f}" r="13"/>'
-                    f'<path class="pst-senal" id="{i}" pathLength="1" d="M{x:.0f} {y:.0f}L{lx - (30 if lado else -30):.0f} {ly:.0f}H{lx:.0f}"/>')
-            o.crece(f"{i}-c", x, y, t, 0.3)
-            o.traza(i, t + 0.1, 0.35)
-            rot.append((p["nombre"], "", (X + w - ancho_rot + 14 if lado else X + 10, Y + ly - 56, ancho_rot - 24, 136), "flex-start" if lado else "flex-end", t + 0.25))
-    o.panel(o.svg(dib, w, h), caja)
-    _rotulos(o, rot, "tarjeta", 44)
-
-
-def _tendida(o: Cuadro, partes: list[dict], caja: Caja, dib: str, figura: Caja, entran: dict) -> None:
-    """Las partes de una figura a lo ancho: las de arriba, encima; las de abajo, debajo; ninguna sobre otra."""
-    X, Y, w, h = caja
-    fx, fy, fw, fh = figura
-    ancho, rot = min(300, w / 3 - 10), []
-    filas: dict[bool, list] = {True: [], False: []}
-    for p in sorted(partes, key=lambda p: p["punto"][1]):
-        arriba = p["punto"][1] < 0.5
-        filas[arriba if len(filas[arriba]) < 3 else not arriba].append(p)
-    for arriba, suyas in filas.items():
-        suyas.sort(key=lambda p: p["punto"][0])
-        for j, p in enumerate(suyas):
-            x, y = fx + fw * p["punto"][0], fy + fh * p["punto"][1]
-            # Bajo su punto si cabe; si no, corrido lo justo para dejar sitio a las que faltan.
-            antes = rot[-1][2][0] - X + ancho + 10 if j else 10
-            ix = max(antes, min(x - ancho / 2, w - 10 - (ancho + 10) * (len(suyas) - j) + 10))
-            ly = 150 if arriba else h - 150
-            i, t = o.c.uid("sen"), entran[id(p)]
-            dib += (f'<circle class="pst-punto" id="{i}-c" cx="{x:.0f}" cy="{y:.0f}" r="13"/>'
-                    f'<path class="pst-senal" id="{i}" pathLength="1" d="M{x:.0f} {y:.0f}L{ix + ancho / 2:.0f} {ly:.0f}"/>')
-            o.crece(f"{i}-c", x, y, t, 0.3)
-            o.traza(i, t + 0.1, 0.35)
-            rot.append((p["nombre"], "", (X + ix, Y + (12 if arriba else h - 142), ancho, 132), "center", t + 0.25))
-    o.panel(o.svg(dib, w, h), caja)
-    for r, alto in ((r, "flex-end" if r[2][1] < Y + h / 2 else "flex-start") for r in rot):
-        _rotulos(o, [r], "tarjeta", 46, alto)
-
-
-def detalle(o: Cuadro, srcs: list, extra: dict) -> None:
-    """La foto entera y, de ella, lo que nadie mira: una lupa se abre en su sitio y lo trae grande."""
-    d, src = o.d, srcs[0]
-    o.base()
-    texto, caja = o.sitios()
-    X, Y, w, h = caja
-    fx, fy, fr_ = d["foco"]
-    prop = extra["proporcion"](src)
-    # La foto cubre el recuadro, corrida lo justo para que el detalle se vea.
-    aw, ah = (w, w / prop) if w / prop >= h else (h * prop, h)
-    ox, oy = (min(0.0, max(t - s, t / 2 - f * s)) for t, s, f in ((w, aw, fx), (h, ah, fy)))
-    cx, cy, r = ox + aw * fx, oy + ah * fy, max(34.0, aw * fr_)
-    R = min(w, h) * 0.37
-    cerca = R / r
-    # La lupa se abre hacia donde hay sitio, sin salirse.
-    lx = min(max(cx + (w * 0.22 if cx < w / 2 else -w * 0.22), R + 24), w - R - 24)
-    ly = min(max(cy + (h * 0.12 if cy < h / 2 else -h * 0.12), R + 24), h - R - 24)
-    ii = o.c.uid("img")
-    todo = f'<img id="{ii}" src="{esc(src)}" style="left:{ox:.1f}px;top:{oy:.1f}px;width:{aw:.1f}px;height:{ah:.1f}px">'
-    velo, aro, lupa = (o.c.uid(x) for x in ("velo", "aro", "lupa"))
-    dentro = (f'<div class="pst-lupa" id="{lupa}" style="left:{lx - R:.0f}px;top:{ly - R:.0f}px;width:{2 * R:.0f}px;height:{2 * R:.0f}px">'
-              f'<img src="{esc(src)}" style="left:{R - aw * cerca * fx:.1f}px;top:{R - ah * cerca * fy:.1f}px;width:{aw * cerca:.1f}px;height:{ah * cerca:.1f}px"></div>')
-    linea = f'<circle class="pst-aro" id="{aro}" cx="{cx:.0f}" cy="{cy:.0f}" r="{r:.0f}"/>'
-    o.capa(f'<div class="pst-panel pst-con-foto"><div class="pst-dentro">{todo}<div class="pst-velo" id="{velo}"></div>'
-           f'{o.svg(linea, w, h)}{dentro}</div></div>', 3, "material", caja)
-    abre = o.entra + min(1.0, o.dura * 0.28)
-    o.suena(abre - o.entra, "swish_1", 0.14)
-    o.a_(f"#{aro}", f'scale:2.4,opacity:0,svgOrigin:"{cx:.0f} {cy:.0f}"', "scale:1,opacity:1", o.entra + 0.3, 0.45)
-    o.a_(f"#{velo}", "opacity:0", "opacity:1", abre, 0.4, "none")
-    o.a_(f"#{lupa}", f"x:{cx - lx:.0f},y:{cy - ly:.0f},scale:{r / R:.3f},opacity:0", "x:0,y:0,scale:1,opacity:1", abre, 0.6,
-         "steps(7)" if o.nombre_mundo == "arcade" else "back.out(1.3)")
-    o.a_(f"#{lupa} img", "scale:1", "scale:1.14", abre, max(0.5, o.sale - o.t0 - abre), "none")
-    o.explica(d["que"], texto)
-
-
-def _con_dato(o: Cuadro, caja: Caja | None) -> None:
-    """El dato que da una foto o un clip, y si solo ilustra."""
-    d = o.d
-    ilustra, ids = "", []
-    if d.get("ilustra"):
-        ilustra, i = o.el("pst-ilustra", "Imagen ilustrativa", 40, 600, 1)
-        ids.append(i)
-    if caja is None:
-        texto = (80, 920, 900, 330) if o.v else (100, 560, 1250, 340)
-        html, i = o.frase(d["dato"], texto[2] - 70, texto[3] - 70, 3 if o.v else 2, "pst-que pst-dato")
-        o.bloque(ilustra + html, texto, 7, justo="flex-end")
-        o.salen([*ids, i], 0.1)
-    else:
-        o.explica(d["dato"], caja, ilustra, tuple(ids))
-
-
-def foto(o: Cuadro, srcs: list, extra: dict) -> None:
-    """Una foto con lo que dice: a todo el cuadro o en el marco de su mundo, por turnos."""
-    llena = extra["fotos"] % 2 == (0 if o.nombre_mundo in ("cartel", "arcade", "plano") else 1)
-    img, i = o.imagen(srcs[0], o.d.get("foco"), extra["huecos"][0])
-    ida = 1 if extra["fotos"] % 2 else -1
-    if llena:
-        o.capa(f'<div class="pst-llena">{img}<div class="pst-sombra"></div></div>', 1, "material", hueco=extra["huecos"][0])
-        o.base(claro=True, suelo=False)
-        _con_dato(o, None)
-    else:
-        o.base()
-        texto, caja = o.sitios()
-        o.capa(f'<div class="pst-retrato pst-de-foto"><div class="pst-dentro">{img}</div></div>', 3, "material", caja, extra["huecos"][0])
-        _con_dato(o, texto)
-    o.camara(f"#{i}", *((1.03, 1.15) if ida > 0 else (1.15, 1.04)), x=16 * ida)
-
-
-def clip(o: Cuadro, srcs: list, extra: dict) -> None:
-    v = o.c.video(o.t0, o.sale, srcs[0], float(o.d.get("desde") or 0), o.z + 1, velocidad=float(o.d.get("velocidad") or 1), style="inset:0",
-                  hueco=extra["huecos"][0])
-    o.pasa(v, 0, 0)
-    o.camara(f"#{v} .pst-clip", 1.0, 1.06)
-    o.capa('<div class="pst-sombra"></div>', 2)
-    o.base(claro=True, suelo=False)
-    _con_dato(o, None)
-
-
 DIBUJA = {"titulo": titulo, "criterio": criterio, "tablero": tablero, "puesto": puesto, "pista": pista, "duelo": duelo, "gana": gana, "cierre": cierre,
-          "escala": escala, "cifra": cifra, "mapa": mapa, "antes_ahora": antes_ahora, "dibujo": dibujo, "detalle": detalle, "foto": foto, "clip": clip}
+          **graficas.DIBUJA}
 NOMBRES = {"titulo": "Título", "criterio": "Criterio", "tablero": "Tablero", "pista": "Pista", "cierre": "Cierre", "escala": "Escala", "cifra": "Cifra",
            "mapa": "Mapa", "antes_ahora": "Antes y ahora", "dibujo": "Dibujo", "detalle": "Detalle", "foto": "Foto", "clip": "Clip"}
 
@@ -1413,6 +950,7 @@ def montar(momentos_t: list[dict], archivos: list[list], proyecto: Path, formato
     salida = [p for ns, m in zip(de_quien, momentos_t) if tratamiento_de(m) in ("puesto", "duelo") for p in ns]
     salida = list(dict.fromkeys(salida))
     reparto = barajados(len(datos["puestos"]))
+    datos_de = {p["puesto"]: p for p in datos["puestos"]}
     van = {"fotos": 0, "pista": 0}
     pistas = sum("pista" in m for m in momentos_t)
 
@@ -1420,6 +958,14 @@ def montar(momentos_t: list[dict], archivos: list[list], proyecto: Path, formato
         h = (hechos or {}).get(ids if isinstance(ids, str) else (ids or [""])[0])
         return h.nombre_de_fuente()[:60] if h else ""
 
+    # De cada puesto, la foto de su tarjeta: es el lugar de todo lo que se cuenta de él.
+    lugares: dict[int, tuple[str, str | None]] = {}
+    for k, m in enumerate(momentos_t):
+        t = tratamiento_de(m)
+        con_foto = [n for n in ([m["puesto"]] if t == "puesto" else m["duelo"] if t == "duelo" else []) if datos_de[n].get("foto")]
+        for j, n in enumerate(con_foto):
+            lugares.setdefault(n, (materiales[k][j], con[k][j].get("hueco")))
+    encuadres, van_tomas = tomas(momentos_t), {}
     vistos: set[int] = set()
     cues = [(max(momentos_t[-1]["t0"], total - COLA + 0.1), "outro_1", 0.4)]
     dichas = [(i, w) for g in subs or [] for i, _, w in g]
@@ -1430,9 +976,13 @@ def montar(momentos_t: list[dict], archivos: list[list], proyecto: Path, formato
         o = Cuadro(c, datos, formato, k, m, m["t0"], m["t1"], sale, de_quien[k], dichas)
         o.vistos, o.orden_de_salida, o.reparto = set(vistos), salida, reparto
         van["pista"] += t == "pista"
+        if t in graficas.DIBUJA and de_quien[k]:
+            suyo_ = de_quien[k][0]
+            o.foto, o.toma = lugares.get(suyo_), van_tomas.get(suyo_, 0)
+            van_tomas[suyo_] = o.toma + 1
         suyo = m.get("puesto")
         c.escena(f"{k + 1} · {f'Puesto {suyo}' if t == 'puesto' else 'Duelo' if t == 'duelo' else 'Resultado' if t == 'gana' else NOMBRES[t]}", m["t0"], m["t1"])
-        DIBUJA[t](o, materiales[k], {**van, "pistas": pistas, "tiras": tiras_de(datos), "huecos": [i.get("hueco") for i in con[k]] or [None, None], "fuente": fuente,
+        DIBUJA[t](o, materiales[k], {**van, "pistas": pistas, "tiras": tiras_de(datos), "huecos": [i.get("hueco") for i in con[k]] or [None, None], "fuente": fuente, "llena": encuadres[k] == "llena",
                                      "proporcion": lambda s: proporcion(proyecto, s)})
         o.acerca()
         cues += [*_suena_al_entrar(o), *((s, *x) for s, *x in o.cues if o.t0 <= s < o.t1)]

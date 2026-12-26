@@ -14,6 +14,7 @@
 ## H3 · Una persona
 
 - Dato: Una persona adulta mide unos 1.7 metros.
+- Dato: Un edificio de 10 pisos mide unos 30 metros.
 - Fuente: Manual de Medidas, 10 ene 2020 — https://medidas.example/persona
 
 ## H4 · Ceniza
