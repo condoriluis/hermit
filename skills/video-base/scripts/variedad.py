@@ -11,7 +11,12 @@ aspecto, y los últimos videos del mismo estilo en la misma carpeta.
     for aviso in variedad.avisos(PROYECTO, "escenas.json", huella, ASPECTOS):
         print(f"· Aviso: {aviso}")
 
-Los tratamientos paran: es un video que se repite. Los vecinos solo avisan: puede ser una serie, o lo pidió el usuario.
+Los tratamientos paran: es un video que se repite. Los vecinos solo avisan. Si el usuario pidió ese aspecto, o el video es de una
+serie que lo conserva, el archivo de datos lleva `"aspecto_fijo": true` y del aspecto no se dice nada; del orden y del arranque, sí.
+
+Un vecino es otra carpeta al lado de la del video. Hermit da a cada card su carpeta de trabajo y dentro, a cada video, la suya (la
+línea `Carpeta:`), también en un lote (`historia-0412-0930-03`) y en una serie, que no tiene carpeta propia: todos los videos de
+una card son vecinos. Si dos cards comparten la carpeta, se distinguen por el nombre de su plantilla en `package.json`.
 """
 import json
 import sys
@@ -74,13 +79,15 @@ def _estilo(proyecto: Path) -> str | None:
 def _leer(proyecto: Path, archivo: str, huella: Callable[[dict], dict], ejes: dict) -> dict | None:
     """Cómo es un video: su aspecto en los `ejes`, el orden de sus tratamientos y las palabras con que abre."""
     try:
-        h = huella(json.loads((proyecto / archivo).read_text(encoding="utf-8-sig")))
+        datos = json.loads((proyecto / archivo).read_text(encoding="utf-8-sig"))
+        h = huella(datos)
         aspecto = h.get("aspecto")
         aspecto = aspecto if isinstance(aspecto, dict) else {next(iter(ejes), ""): aspecto}
         suyo = tuple(aspecto.get(e) for e in ejes)
-        orden = [t for t in h.get("orden") or [] if t]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
-        return None  # a medias, o de otro estilo
+        orden = [t for t in h.get("orden") or [] if t and isinstance(t, str)]
+        fijo = datos.get("aspecto_fijo") is True
+    except Exception:  # noqa: BLE001 — la `huella` es del estilo, y el vecino puede estar roto, a medias o ser de una versión vieja
+        return None
     abre = h.get("abre")
     if abre is None:
         try:
@@ -88,11 +95,12 @@ def _leer(proyecto: Path, archivo: str, huella: Callable[[dict], dict], ejes: di
         except (OSError, ValueError):
             abre = ""
     return {"nombre": proyecto.name, "aspecto": suyo if all(isinstance(v, str) for v in suyo) else None, "orden": orden,
-            "abre": palabras_de(str(abre))[:ABRE_PALABRAS]}
+            "fijo": fijo, "abre": palabras_de(str(abre))[:ABRE_PALABRAS]}
 
 
 def vecinos(proyecto: Path, archivo: str, huella: Callable[[dict], dict], ejes: dict, cuantos: int = VECINOS) -> list[dict]:
-    """Los últimos videos del mismo estilo en la carpeta donde está este, del más nuevo al más viejo."""
+    """Los últimos videos del mismo estilo en la carpeta donde está este, del más nuevo al más viejo. De los demás solo se mira la
+    fecha: se abren de uno en uno, desde el más nuevo, hasta juntar `cuantos`."""
     proyecto = Path(proyecto).resolve()
     suyo, hay = _estilo(proyecto), []
     for f in proyecto.parent.glob(f"*/{archivo}"):
@@ -105,7 +113,7 @@ def vecinos(proyecto: Path, archivo: str, huella: Callable[[dict], dict], ejes: 
     for _, otro in sorted(hay, reverse=True):
         if len(fuera) == cuantos:
             break
-        if suyo and (de := _estilo(otro)) and de != suyo:
+        if _estilo(otro) != suyo:
             continue
         if leido := _leer(otro, archivo, huella, ejes):
             fuera.append(leido)
@@ -138,7 +146,7 @@ def avisos(proyecto: Path, archivo: str, huella: Callable[[dict], dict], ejes: d
         return []
     otros = vecinos(proyecto, archivo, huella, ejes, cuantos)
     fuera = []
-    if yo["aspecto"] and (otro := next((o for o in otros if o["aspecto"] == yo["aspecto"]), None)):
+    if yo["aspecto"] and not yo["fijo"] and (otro := next((o for o in otros if o["aspecto"] == yo["aspecto"]), None)):
         usados = [o["aspecto"] for o in otros if o["aspecto"]]
         if hay := libres(ejes, usados):
             cuales = "libres: " + ", ".join(" con ".join(a) for a in hay)
@@ -146,7 +154,8 @@ def avisos(proyecto: Path, archivo: str, huella: Callable[[dict], dict], ejes: d
             # Se usaron todos: el que hace más que no sale.
             cuales = f"el que hace más que no sale: {' con '.join(max(set(usados), key=usados.index))}"
         lleva = " con ".join(f"{e} {v}" if len(ejes) > 1 else v for e, v in zip(ejes, yo["aspecto"]))
-        fuera.append(f"aspecto: «{otro['nombre']}» ya lleva {lleva}. Si no es una serie ni lo pidió el usuario, cámbialo ({cuales})")
+        fuera.append(f"aspecto: «{otro['nombre']}» ya lleva {lleva}. Cámbialo ({cuales}); si lo pidió el usuario o es una serie "
+                     'que lo conserva, pon `"aspecto_fijo": true`')
     igual = lambda o: SequenceMatcher(None, yo["orden"], o["orden"], autojunk=False).ratio() >= PARECIDO
     if len(yo["orden"]) >= ABRE_FORMAS and (otro := next((o for o in otros if igual(o)), None)):
         fuera.append(f"orden: los tratamientos van casi en el mismo orden que en «{otro['nombre']}»: cambia alguno de sitio o usa otro")

@@ -7,6 +7,7 @@ capítulos de la larga para YouTube.
     errores += voz_mal(total, dura)                      # con la voz de verdad, antes de renderizar
     avisos = escribir(PROYECTO, [(e["t0"], e["titulo"]) for e in capitulos], titulo, total)     # capitulos.txt
 
+Un estilo con otras medidas las da: `rango(datos, version, {**DURA, "larga": (300, 600)})` y `capitulos_mal(…, cada=(45, 90))`.
 La larga se dibuja por partes de un minuto: `partes.dibujar(PROYECTO, mudo, "MiEstilo")` en su `hacer.py` y
 `remate.rematar(..., por_partes=True)` en su `final.py`.
 """
@@ -16,13 +17,14 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
 from monetizar import SEGUNDOS  # noqa: E402
 
-# Cuánto dura cada versión, en segundos, si el usuario no pide otra cosa.
+# Cuánto dura cada versión, en segundos, si ni el estilo ni el usuario piden otra cosa.
 DURA = {"corta": SEGUNDOS, "larga": (480, 720)}
 # A cuántas palabras por segundo se estima lo que aún no tiene voz.
 VOZ = 2.7
-# Lo que dura un capítulo.
+# Lo que dura un capítulo, si el estilo no dice otra cosa.
 CAPITULO = (60, 120)
-# Lo que pide YouTube para enseñarlos: el primero en 0:00, tres o más, en orden y de diez segundos o más.
+# Lo que pide YouTube para enseñarlos: el primero en 0:00, tres o más, en orden y de diez segundos o más. De su ayuda, «Video
+# chapters»: https://support.google.com/youtube/answer/9884579. Si lo cambia, se cambia solo aquí.
 YOUTUBE_MINIMO, YOUTUBE_SEGUNDOS = 3, 10
 
 
@@ -32,10 +34,10 @@ def version_de(datos: dict, formato: str) -> str:
     return v if v in DURA else "larga" if formato == "horizontal" else "corta"
 
 
-def rango(datos: dict, version: str) -> tuple[float, float]:
-    """Cuánto tiene que durar: lo de su versión o, si el usuario pidió otra cosa (`dura`, en segundos), eso ±15 %."""
+def rango(datos: dict, version: str, duran: dict[str, tuple[float, float]] = DURA) -> tuple[float, float]:
+    """Cuánto tiene que durar: lo de su versión (`duran`, las del estilo) o, si el usuario pidió otra cosa (`dura`, en segundos), eso ±15 %."""
     d = datos.get("dura")
-    return (d * 0.85, d * 1.15) if isinstance(d, (int, float)) and not isinstance(d, bool) and d > 0 else DURA[version]
+    return (d * 0.85, d * 1.15) if isinstance(d, (int, float)) and not isinstance(d, bool) and d > 0 else duran[version]
 
 
 def palabras(dura: tuple[float, float], por_segundo: float = VOZ) -> tuple[int, int]:
@@ -59,12 +61,12 @@ def voz_mal(total: float, dura: tuple[float, float], quien: str = "el video") ->
     return [f"la voz dura {total:.0f} s y {quien} va de {dura[0]:.0f} a {dura[1]:.0f} s: ajusta el guion y pide la voz otra vez"]
 
 
-def capitulos_mal(inicios: list[float], total: float, de: str = "estimados") -> list[str]:
-    """Los capítulos que no duran de uno a dos minutos (con un 10 % de margen). `inicios`: en qué segundo entra cada uno."""
+def capitulos_mal(inicios: list[float], total: float, de: str = "estimados", cada: tuple[float, float] = CAPITULO) -> list[str]:
+    """Los capítulos que no duran lo que toca (`cada`, en segundos, con un 10 % de margen). `inicios`: en qué segundo entra cada uno."""
     fuera = []
     for n, (a, b) in enumerate(zip(inicios, [*inicios[1:], total])):
-        if not CAPITULO[0] * 0.9 <= b - a <= CAPITULO[1] * 1.1:
-            fuera.append(f"capítulo {n + 1}: {b - a:.0f} s ({de}); cada uno va de {CAPITULO[0]} a {CAPITULO[1]} s")
+        if not cada[0] * 0.9 <= b - a <= cada[1] * 1.1:
+            fuera.append(f"capítulo {n + 1}: {b - a:.0f} s ({de}); cada uno va de {cada[0]:g} a {cada[1]:g} s")
     return fuera
 
 

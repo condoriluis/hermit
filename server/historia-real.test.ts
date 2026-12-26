@@ -284,6 +284,43 @@ test('historia real: el aspecto de una historia de al lado se avisa, y no para: 
   }
 })
 
+test('historia real: con `aspecto_fijo` no avisa del aspecto de al lado, y sí del orden', () => {
+  const h = historia('corta', (d) => {
+    mkdirSync(join(dirname(d), 'historia-otra'))
+    writeFileSync(join(dirname(d), 'historia-otra', 'momentos.json'), leer(d, 'momentos.json'))
+    conDatos(d, (x) => Object.assign(x, { aspecto_fijo: true }))
+  })
+  try {
+    const r = revisa(h.dir)
+    assert.ok(r.bien, r.dice)
+    assert.doesNotMatch(r.dice, /Aviso: aspecto/)
+    assert.match(r.dice, /Aviso: orden/)
+  } finally {
+    h.borrar()
+  }
+})
+
+test('historia real: un proyecto de antes, sin la marca de los hechos, sigue siendo estricto', () => {
+  const FICHA = JSON.stringify({ name: 'historia-real' })
+  for (const [rompe, dice] of [
+    [(d: string) => rmSync(join(d, INVESTIGACION)), /✗ .*\n {2}falta fuentes\/investigacion\.md/],
+    [(d: string) => writeFileSync(join(d, INVESTIGACION), 'Notas.'), /✗ [^]*no tiene hechos/],
+    [(d: string) => cambiar(d, INVESTIGACION, '1931', '1932'), /✗ [^]*«1931»/]
+  ] as [(d: string) => void, RegExp][]) {
+    const h = historia('corta', (d) => {
+      writeFileSync(join(d, 'package.json'), FICHA)
+      rompe(d)
+    })
+    try {
+      const r = revisa(h.dir)
+      assert.ok(!r.bien, 'pasó')
+      assert.match(r.dice.replaceAll('\r\n', '\n'), dice)
+    } finally {
+      h.borrar()
+    }
+  }
+})
+
 test('historia real: con `monetizar`, avisa del guion corto y para si la voz no dura de 65 a 90 s; a la larga no le toca', {
   skip: falta
 }, () => {

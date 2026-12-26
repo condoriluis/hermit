@@ -26,8 +26,10 @@ y recibe todo lo que falla de una vez:
 El `nuevo.py` del estilo llama a `hechos.preparar(destino)`: desde ahí, sin investigación no hay video. En un proyecto de
 antes, que no tiene esa marca, lo mismo sale en `avisos`: se abre, se cambia y se dibuja como siempre.
 
-Mira los números escritos con cifras, los meses y las citas entre comillas. Una cifra dicha con palabras («doce mil») no la
-ve: en el guion van con cifras. Solo lee texto: no entra a las páginas.
+Mira los números escritos con cifras, los meses y las citas entre comillas, en español y en inglés («1,234.5», «$1.5 million»,
+«July 4, 2026», «prosecutors said»). Los `Dato` van en el idioma del video: «6.75 billion» y «6,750 millones» no son la misma
+manera de escribirlo. Una cifra dicha con palabras («doce mil», «twelve thousand») no la ve: en el guion van con cifras. Solo
+lee texto: no entra a las páginas.
 """
 import json
 import re
@@ -46,15 +48,24 @@ ESTADOS = {"probado": "probado", "acusacion": "acusación"}
 MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 MESES_ENTEROS = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
                  "noviembre", "diciembre", "setiembre")
+# Los del inglés, por su mes en español. Solo cuentan junto a un número: «may» y «march» son también verbos.
+MONTHS = {**{m: MESES[k] for k, m in enumerate(("january", "february", "march", "april", "may", "june", "july", "august",
+                                                "september", "october", "november", "december"))},
+          "jan": "ene", "apr": "abr", "aug": "ago", "dec": "dic", "sept": "sep"}
 UNIDADES = {"mil": "mil", "miles": "mil", "millon": "millon", "millones": "millon", "billon": "billon", "billones": "billon",
-            "%": "%", "porciento": "%"}
-SE_LEE = {"": "", "mil": " mil", "millon": " millones", "billon": " billones", "%": " %"}
+            "%": "%", "porciento": "%", "thousand": "mil", "million": "millon", "billion": "billion", "trillion": "trillion",
+            "percent": "%"}
+SE_LEE = {"": "", "mil": " mil", "millon": " millones", "billon": " billones", "%": " %",
+         "billion": " billion", "trillion": " trillion"}
 # Las palabras con que se cuenta una acusación: una tiene que estar en lo que se dice cuando sale.
 ATRIBUYE = ("acusa", "acuso", "acusan", "acusaron", "acusado", "acusada", "acusados", "acusadas", "acusacion", "acusaciones",
             "presunto", "presunta", "presuntos", "presuntas", "presuntamente", "supuesto", "supuesta", "supuestamente",
             "segun", "denuncia", "denuncias", "denuncio", "denunciaron", "demanda", "demandas", "demando", "demandaron",
             "fiscalia", "fiscal", "imputado", "imputada", "imputo", "imputaron", "investigado", "investigada", "investiga",
-            "alega", "alego", "alegan", "alegaron", "sospecha", "sospechas", "sospechan")
+            "alega", "alego", "alegan", "alegaron", "sospecha", "sospechas", "sospechan",
+            "accuse", "accused", "accuses", "accusing", "accusation", "accusations", "alleged", "allegedly", "allege",
+            "alleges", "allegation", "allegations", "according", "prosecutor", "prosecutors", "charged", "indicted",
+            "indictment", "lawsuit", "lawsuits", "sued", "suspected", "suspect", "suspects")
 _NUMERO = re.compile(r"\d+(?:[.,\u00a0\u202f ]\d+)*")
 _CITA = re.compile(r"«([^»]+)»|“([^”]+)”|\"([^\"]+)\"")
 
@@ -73,7 +84,7 @@ def _valor(crudo: str) -> str:
 
 
 def numeros(texto: str) -> list[tuple[str, str, str]]:
-    """Los números de un texto: (como se lee, su valor, su unidad: «mil», «millon», «billon», «%» o nada)."""
+    """Los números de un texto: (como se lee, su valor, su unidad: la de `UNIDADES`, o nada)."""
     fuera = []
     for m in _NUMERO.finditer(texto):
         crudo = m.group(0)
@@ -81,7 +92,7 @@ def numeros(texto: str) -> list[tuple[str, str, str]]:
         trozos = [crudo] if re.fullmatch(r"\d{1,3}(?:[\u00a0\u202f ]\d{3})+", crudo) else re.split(r"[\u00a0\u202f ]", crudo)
         resto = texto[m.end():].lstrip()
         sigue = "%" if resto.startswith("%") else (palabras_de(resto[:24]) or [""])[0]
-        if palabras_de(resto[:24])[:2] == ["por", "ciento"]:
+        if palabras_de(resto[:24])[:2] in (["por", "ciento"], ["per", "cent"]):
             sigue = "%"
         for k, t in enumerate(trozos):
             fuera.append((t, _valor(t), UNIDADES.get(sigue, "") if k == len(trozos) - 1 else ""))
@@ -89,10 +100,12 @@ def numeros(texto: str) -> list[tuple[str, str, str]]:
 
 
 def meses(texto: str) -> set[str]:
-    """Los meses que nombra una fecha («19 ene 2012», «enero de 2012»), por sus tres primeras letras."""
+    """Los meses que nombra una fecha («19 ene 2012», «enero de 2012», «January 19, 2012»), por sus tres primeras letras en
+    español."""
     ps = palabras_de(texto)
-    return {p[:3].replace("set", "sep") for k, p in enumerate(ps)
-            if p in MESES_ENTEROS or (p in MESES and any(q.isdigit() for q in ps[max(0, k - 1):k + 2]))}
+    junto = lambda k: any(re.fullmatch(r"\d+(st|nd|rd|th)?", q) for q in ps[max(0, k - 1):k + 2])
+    return {MONTHS.get(p, p[:3].replace("set", "sep")) for k, p in enumerate(ps)
+            if p in MESES_ENTEROS or ((p in MESES or p in MONTHS) and junto(k))}
 
 
 def citas(texto: str) -> list[str]:
@@ -339,7 +352,8 @@ def revisar(proyecto: Path, guion: str, pantalla: list[dict], exige: bool | None
     Todo lo que se dice y sale en pantalla contra `fuentes/investigacion.md`. `guion` es lo que se narra; `pantalla`, una
     por cada cosa que sale, en orden (`errores_de` dice sus claves). En vez de `dicho` puede llevar la `palabra` donde entra
     (y su `vez`), y lo dicho se busca en el guion; sin ninguna de las dos (la portada), cuentan sus propios textos.
-    `exige`: si lo que falta para. Sin decirlo, para en un proyecto que nació con `preparar` y en uno de antes solo avisa.
+    `exige`: si lo que falla para. Un estilo que siempre pidió sus hechos da `True`. Uno que empieza a pedirlos no lo dice: para
+    en un proyecto que nació con `preparar`, y en uno de antes sale en un solo aviso, de una línea.
     """
     r, archivo = Revision(), Path(proyecto) / ARCHIVO
     exige = los_pide(proyecto) if exige is None else exige
@@ -374,6 +388,7 @@ def revisar(proyecto: Path, guion: str, pantalla: list[dict], exige: bool | None
         r.errores = malos
     elif not r.hechos:
         r.avisos.append(f"este proyecto es de antes y {ARCHIVO} no lleva sus hechos: nadie comprobó sus datos")
-    else:
-        r.avisos = [f"{m} (es un proyecto de antes: no para)" for m in malos]
+    elif malos:
+        hay = f"{len(malos)} cosas no cuadran" if len(malos) > 1 else "algo no cuadra"
+        r.avisos.append(f"este proyecto es de antes y no para, pero {hay} con {ARCHIVO}: {malos[0]}" + (f" (y {len(malos) - 1} más)" if malos[1:] else ""))
     return r

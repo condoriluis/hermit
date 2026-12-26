@@ -121,7 +121,8 @@ el dibujo, donde aclara algo.
 
 **El aspecto se elige para la historia**, no por costumbre: una acería no se ve como una casa de modas. `--revisa`
 avisa si repites la letra y el color, el orden de los tratamientos o el arranque de una de las últimas seis, y dice qué
-aspectos están libres: está bien en una serie o si lo pidió el usuario, y si no, cámbialo.
+aspectos están libres: cámbialo. Si el usuario pidió ese aspecto, o es una `Serie:` que lo conserva, pon
+`"aspecto_fijo": true` en `momentos.json` y del aspecto no avisa.
 
 - `letra`: `prensa` (diario clásico), `cartel` (condensada, grande), `fabrica` (industrial), `maquina` (de escribir),
   `gala` (moda y lujo), `titular` (portada de hoy), `tecnica` (inventos y software). Cada una trae su alineación, su manera
