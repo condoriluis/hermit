@@ -154,6 +154,7 @@ type AlLado = {
   cosa: number[]
   otras: Record<string, number[]>
   rincon: number
+  seVa: boolean
 }
 type Mirada = {
   alLado: AlLado[]
