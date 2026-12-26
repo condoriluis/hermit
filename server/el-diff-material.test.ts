@@ -267,9 +267,12 @@ test('las tres clases se distinguen en clips, memes e imágenes, y lo que no dic
     ['noticia', { url: `${ESTADO}?utm=1`, origen: 'noticia' }],
     ['noticia', { url: 'https://youtu.be/abcdefghijk', origen: 'noticia', autor: 'Canal del Tema' }],
     ['licencia', { url: 'mixkit:4421' }],
+    // En Commons y en archive.org vale la licencia leída en la ficha, no la que diga momentos.json.
     ['licencia', { url: 'commons:File:Oficina.webm' }],
-    ['licencia', { url: 'commons:File:Oficina.webm', licencia: 'CC BY-SA 4.0, Ana' }],
-    ['ajeno', { url: 'archive:algo', licencia: 'https://creativecommons.org/licenses/by-nc/4.0/' }],
+    ['ajeno', { url: 'commons:File:Sin leer.webm', licencia: 'CC BY-SA 4.0, Ana' }],
+    ['ajeno', { url: 'archive:sin-leer', origen: 'licencia', licencia: 'dominio público' }],
+    ['ajeno', { url: 'archive:no-comercial' }],
+    ['licencia', { url: 'archive:prelinger' }],
     ['licencia', { url: BOBS.url, origen: 'licencia', licencia: 'CC BY 4.0', autor: 'Ana' }],
     ['ajeno', { url: BOBS.url, origen: 'licencia', licencia: 'CC BY 4.0' }],
     ['ajeno', { url: BOBS.url, origen: 'licencia', licencia: 'CC BY-NC-ND 4.0', autor: 'Ana' }],
@@ -277,6 +280,13 @@ test('las tres clases se distinguen en clips, memes e imágenes, y lo que no dic
     ['ajeno', { url: BOBS.url, origen: 'licencia', autor: 'Ana' }],
     ['licencia', { archivo: 'web/mi-app.png', origen: 'licencia', licencia: 'propia' }]
   ]
+  poner(join(dir, 'fuentes', 'material', 'origen.json'), {
+    bancos: {
+      'commons:File:Oficina.webm': { licencia: 'CC BY-SA 4.0, Ana' },
+      'archive:no-comercial': { licencia: 'https://creativecommons.org/licenses/by-nc/4.0/' },
+      'archive:prelinger': { licencia: 'dominio público' }
+    }
+  })
   const clases = corre(
     dir,
     `import director, origen
@@ -312,6 +322,93 @@ print(json.dumps([[p["clase"] for g in origen.piezas(mo, m, Path.cwd()) for p in
     vistas,
     entradas.map(([, c]) => c)
   )
+})
+
+test('la licencia de Commons y archive.org se lee en la ficha de cada obra; si no se puede, es ajeno', () => {
+  const dir = episodio({
+    ...SIN_PELICULA(),
+    clips: { calle: { url: 'archive:calle' }, mudo: { url: 'archive:mudo' }, oficina: { url: 'mixkit:4421' } },
+    imagenes: { torre: { url: 'commons:File:Torre.jpg' } }
+  })
+  const [pedidos, clases] = corre(
+    dir,
+    `from pathlib import Path
+import director, origen, bancos
+pedidos = []
+def resolver(tipo, ref):
+    pedidos.append([tipo, ref])
+    if ref == "archive:mudo":
+        raise bancos.Falla("no contesta")
+    return {"url": "https://x.example", "pagina": "https://ficha.example", "licencia": "CC BY 4.0, Ana", "revisar": ""}
+bancos.resolver = resolver
+m, _, _ = director.cargar()
+origen.preguntar(m, Path.cwd())
+origen.preguntar({**m, "clips": {"calle": m["clips"]["calle"]}}, Path.cwd())
+print(json.dumps([pedidos, [origen.clase_de(d, m, Path.cwd()) for d in [*m["clips"].values(), *m["imagenes"].values()]]]))`
+  )
+  assert.deepEqual(pedidos, [
+    ['clip', 'archive:calle'],
+    ['clip', 'archive:mudo'],
+    ['foto', 'commons:File:Torre.jpg']
+  ])
+  assert.deepEqual(
+    clases.map((c: string[]) => c[0]),
+    ['licencia', 'ajeno', 'licencia', 'licencia']
+  )
+  assert.match(clases[1][1], /no se pudo leer su licencia en su ficha/)
+})
+
+test('es noticia lo que la voz comenta: no basta con que su página esté en `fuentes`', () => {
+  const cine = 'https://cine.example/escena'
+  const clips = { bobs: { ...BOBS, origen: 'noticia', autor: 'Un cine', fuente: 'cine' } }
+  const m = conAjeno({ clip: 'bobs', rotulo: 'RECURSOS HUMANOS' }, { clips })
+  m.fuentes = { ...(m.fuentes as object), cine: { url: cine, pie: 'cine.example' } }
+  const clase = `import director, origen
+from pathlib import Path
+m, _, _ = director.cargar()
+print(json.dumps(origen.clase_de(m["clips"]["bobs"], m, Path.cwd())))`
+  const [ajeno, motivo] = corre(episodio(m), clase)
+  assert.equal(ajeno, 'ajeno')
+  assert.match(motivo, /de su página \(`cine`\) no hay ni una cita ni un dato/)
+  // Con un dato del episodio que sale de esa página, sí.
+  const dato = { dato: 'La escena dura 4 minutos', cita: 'dura 4 minutos', url: cine }
+  assert.equal(corre(episodio(m, { datos: [...DATOS, dato] }), clase)[0], 'noticia')
+})
+
+test('un short sigue la regla del episodio del que sale y hereda lo que declaró de su material', () => {
+  const short = (viejo: boolean) => {
+    const clips = { bobs: { ...BOBS, origen: 'licencia', licencia: 'CC BY 4.0', autor: 'Ana' } }
+    const plan = episodio(conAjeno({ clip: 'bobs' }, { clips }), { viejo })
+    poner(join(plan, 'shorts.json'), { shorts: [{ id: 's1', smp: 'Una nube que se cae', puntos: [] }] })
+    poner(join(plan, 'fuentes', 'material', 'origen.json'), {
+      bancos: { 'archive:calle': { licencia: 'dominio público', pagina: 'https://ficha.example' } }
+    })
+    // El short usa los mismos clips sin volver a decir de quién son.
+    const dir = episodio(
+      conAjeno({ clip: 'bobs' }, { clips: { bobs: { desde: 41, hasta: 45 }, calle: { url: 'archive:calle' } } })
+    )
+    const r = python(dir, [join(SCRIPTS, 'short.py'), plan, 's1'])
+    assert.equal(r.codigo, 0, r.dice)
+    return dir
+  }
+  const clases = `import director, origen
+from pathlib import Path
+m, _, _ = director.cargar()
+print(json.dumps([origen.clase_de(origen.datos_de(m, "clips", i, Path.cwd()), m, Path.cwd())[0] for i in ("bobs", "calle")]))`
+  const nuevo = short(false)
+  assert.deepEqual(corre(nuevo, clases), ['licencia', 'licencia'])
+  assert.equal(revisa(nuevo).codigo, 0, revisa(nuevo).dice)
+  const pon = (dir: string) => {
+    const m = conAjeno({ clip: 'suelto' }, { clips: { suelto: BOBS } })
+    poner(join(dir, 'momentos.json'), m)
+    return revisa(dir)
+  }
+  const falla = pon(nuevo)
+  assert.equal(falla.codigo, 1)
+  assert.match(falla.dice, /clips\.suelto .*sin licencia/)
+  const avisa = pon(short(true))
+  assert.equal(avisa.codigo, 0, avisa.dice)
+  assert.match(avisa.dice, /aviso: momento 10 .*clips\.suelto .*sin licencia/)
 })
 
 test('un clip ajeno que cumple los límites pasa', () => {
@@ -370,7 +467,7 @@ print(json.dumps([e.split(":")[0] for e in origen.fallos(v, ${total})[0]]))`
   assert.deepEqual(cuenta(360, [10, 130, 250, 355]), ['m3'])
 })
 
-test('el video de la noticia va a trozos, con su autor y con algo nuestro; si casi todo es él, lo avisa', () => {
+test('el video de la noticia va con su autor y sin otro rótulo a la fuerza; si dura mucho o es casi todo, lo avisa', () => {
   const tema = { channel: 'Canal del Tema', title: 'La caída', webpage_url: VIDEO }
   const bien = revisa(episodio(cambiado('aguantó casi', { clip: 'tema@12', rotulo: 'SU DEMO' }), { tema }))
   assert.equal(bien.codigo, 0, bien.dice)
@@ -379,14 +476,17 @@ test('el video de la noticia va a trozos, con su autor y con algo nuestro; si ca
   assert.equal(anonimo.codigo, 1)
   assert.match(anonimo.dice, /momento 4 .*no dice de quién es: ponle `autor` en `tema`/)
 
-  const mudo = cambiado('nadie recuerda', { clip: 'tema@12' })
-  assert.match(revisa(episodio(mudo, { tema })).dice, /momento 10 .*sin comentario encima/)
+  // Su autor ya se ve encima: no hace falta un rótulo en cada trozo.
+  const solo = revisa(episodio(cambiado('nadie recuerda', { clip: 'tema@12' }), { tema }))
+  assert.equal(solo.codigo, 0, solo.dice)
 
   // Del diagrama al duelo, todo sobre el video: se queda más de diez segundos y pasa de la mitad del episodio.
   const seguido = SIN_PELICULA()
   const de = seguido.momentos.findIndex((mo) => mo.palabra === 'Básicamente')
   seguido.momentos[de] = { palabra: 'Básicamente', clip: 'tema@12', rotulo: 'SU DEMO', quieto: true }
-  assert.match(revisa(episodio(seguido, { tema })).dice, /momento 13 .*se queda \d+ s seguidos: son 10 como mucho/)
+  const largo = revisa(episodio(seguido, { tema }))
+  assert.equal(largo.codigo, 0, largo.dice)
+  assert.match(largo.dice, /aviso: momento 13 .*se queda \d+ s seguidos: mejor hasta 10/)
   const [, avisos] = corre(
     episodio(SIN_PELICULA()),
     `import origen
@@ -546,8 +646,10 @@ test('los créditos de todo lo que sale quedan listos para la descripción, y di
   const k = m.momentos.findIndex((mo) => mo.palabra === 'nadie recuerda')
   m.momentos[k] = { palabra: 'nadie recuerda', clip: 'bobs', rotulo: 'NADIE', persona: 'otra' }
   const dir = episodio(m, { tema: { channel: 'Canal del Tema', title: 'La caída', webpage_url: VIDEO } })
+  const deOficina = { licencia: 'CC BY-SA 4.0, Ana', pagina: 'https://commons.example/oficina' }
   poner(join(dir, 'fuentes', 'material', 'origen.json'), {
-    imagenes: { oficina: { licencia: 'CC BY-SA 4.0, Ana', pagina: 'https://commons.example/oficina' } },
+    bancos: { 'commons:File:Oficina vacía.jpg': deOficina },
+    imagenes: { oficina: deOficina },
     personas: { vocera: { licencia: 'CC BY 2.0', autor: 'Luis', pagina: 'https://commons.example/vocera' } }
   })
   const falta = corre(
@@ -571,6 +673,10 @@ Material con licencia:
 
 De otros autores:
 - dos consultores entrevistan · Un estudio · ${BOBS.url}`
+  )
+  assert.match(
+    md,
+    /## De dónde sale cada licencia\n\n- imagenes\.oficina: «CC BY-SA 4\.0, Ana», leída en su ficha: https:\/\/commons\.example\/oficina\n- personas\.vocera: /
   )
 })
 
@@ -641,6 +747,7 @@ test('nuevo.py marca el episodio, y la guía ya no se contradice sobre lo de otr
   assert.doesNotMatch(guias[0], /Los chistes llevan metraje encontrado/)
   assert.doesNotMatch(guias[3], /10 a 30 % del tiempo|seis por minuto/)
   for (const palabra of ['noticia', 'licencia', 'ajeno']) assert.ok(guias[0].includes(`\`${palabra}\``), palabra)
+  assert.match(guias[0], /el código no ve qué hay dentro de un clip.*Si el usuario pide una película o un meme/)
   // Ninguna guía ni mensaje asegura que un clip no traiga reclamaciones.
   for (const t of [...guias, lee('scripts/origen.py'), lee('scripts/metraje.py')])
     assert.doesNotMatch(

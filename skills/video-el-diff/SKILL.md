@@ -158,15 +158,20 @@ Cada `clips.<id>` e `imagenes.<id>` dice su `origen`. El que no lo dice, o dice 
 
 | `origen` | Qué es | Qué más lleva |
 |---|---|---|
-| `noticia` | Lo que se está comentando: el video, la página o el post | `autor` (se ve en pantalla) y `fuente`, el id de `fuentes` de la página que lo trae. `"tema@62"` lo es solo |
-| `licencia` | Material de los bancos: la `url` es su referencia (`mixkit:4421`, `commons:File:…`, `nasa:…`, `archive:…`) y no hace falta decir más. De otro sitio, con permiso o Creative Commons | `licencia`, `autor` y `url`. Las que no dejan ganar dinero (NC) o cambiarlo (ND) no valen. Lo del usuario, `"licencia": "propia"` |
+| `noticia` | Lo que la voz está comentando: el video, la página o el post | `autor` (se ve en pantalla) y `fuente`, el id de `fuentes` de la página que lo trae, de la que el episodio tiene una cita o un dato. `"tema@62"` lo es solo |
+| `licencia` | Material de los bancos: la `url` es su referencia (`mixkit:4421`, `commons:File:…`, `nasa:…`, `archive:…`) y no hace falta decir más: `--revisa` lee en su ficha la licencia de lo de Commons y archive.org, donde hay de todo, y lo que no la deja leer es ajeno. De otro sitio, con permiso o Creative Commons | `licencia`, `autor` y `url`. Las que no dejan ganar dinero (NC) o cambiarlo (ND) no valen. Lo del usuario, `"licencia": "propia"` |
 | `ajeno` | Una película, una serie, un meme, el video de alguien que no es la noticia | `que` y, si se sabe, `autor` |
 
 **Lo ajeno**: 3 s como mucho (unas 8 palabras), uno cada dos minutos, uno solo en un short o por debajo de cuatro minutos,
 nunca al abrir ni en la portada, y con un `rotulo` o un `sello` tuyo encima todo lo que dure. Si algo se pasa, `--revisa`
 dice qué momento es y qué poner en su lugar, y con la voz ya hecha se mide otra vez. **El video de la noticia**: a trozos de
-10 s como mucho, con un rótulo o un sello encima; el director escribe su autor. En un episodio hecho antes de estos límites
-son avisos. Cumplirlos no quita que una plataforma o su dueño reclame: no le digas al usuario que un clip está a salvo.
+unos 10 s, con la voz comentándolo; el director escribe su autor encima y no necesita otro rótulo. En un episodio hecho
+antes de estos límites son avisos. Cumplirlos no quita que una plataforma o su dueño reclame: no le digas al usuario que un
+clip está a salvo.
+
+**Lo que declaras es cosa tuya**: el código no ve qué hay dentro de un clip. Una escena de una película es `ajeno` aunque la
+página que la trae esté en `fuentes`. Si el usuario pide una película o un meme concretos, el límite es el mismo: díselo
+en una línea y ofrécele qué poner en su lugar.
 
 **La imagen es la segunda voz**: enseña la prueba de lo que se dice y pone la otra mitad del humor. Lo que
 `hacer.py --revisa` exige, medido en los Code Report de referencia ([`REFERENCIAS.md`](REFERENCIAS.md)): algo nuevo en
