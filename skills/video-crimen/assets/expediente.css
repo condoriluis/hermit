@@ -1,0 +1,202 @@
+/* ==========================================================================
+   EL EXPEDIENTE — las piezas de un caso
+   Los colores y las letras los pone cada caso: components/aspecto.py los escribe
+   detrás de este archivo (--exp-mesa, --exp-letra, --exp-acento, --exp-sobre,
+   --exp-papel, --exp-tinta, --exp-pluma, --exp-vivo y las cuatro letras). Las
+   medidas y los sitios, components/expediente.py, en píxeles del cuadro.
+   Los proyectos de antes usan tokens.css, que no cambia.
+   ========================================================================== */
+
+.exp-frame { position: relative; overflow: hidden; background: var(--exp-mesa); font-variant-numeric: lining-nums; }
+.exp-frame * { box-sizing: border-box; }
+.exp-layer { position: absolute; isolation: isolate; color: var(--exp-letra); }
+.exp-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+/* ---- las letras ---------------------------------------------------------- */
+.exp-l-titulo { font-family: var(--exp-titulo), serif; line-height: var(--exp-alto); text-wrap: balance; }
+.exp-l-texto { font-family: var(--exp-texto), sans-serif; line-height: 1.24; text-wrap: pretty; }
+.exp-l-prensa { font-family: var(--exp-prensa), serif; line-height: 1.16; }
+.exp-l-maquina { font-family: var(--exp-maquina), monospace; line-height: 1.24; }
+.exp-mayus { text-transform: uppercase; }
+.exp-tinta { color: var(--exp-tinta); }
+.exp-sobre { color: var(--exp-sobre); }
+.exp-columna { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.exp-medio { justify-content: center; }
+.exp-abajo { justify-content: flex-end; }
+.exp-ejes { align-items: center; text-align: center; }
+.exp-fila { display: flex; align-items: center; gap: 22px; }
+.exp-arriba { align-items: flex-start; }
+.exp-gira { position: absolute; inset: 0; }
+.exp-centro { display: flex; align-items: center; justify-content: center; text-align: center; white-space: nowrap; }
+.exp-junto { position: absolute; display: flex; flex-direction: column; gap: 18px; align-items: flex-start; }
+.exp-chapa { background: var(--exp-acento); color: var(--exp-sobre); padding: 6px 20px 4px; margin-bottom: 18px; white-space: nowrap; }
+
+/* ---- la mesa ------------------------------------------------------------- */
+.exp-mesa { position: absolute; background-color: var(--exp-mesa); background-size: 960px 960px; }
+.exp-mesa::after { content: ""; position: absolute; inset: 0; }
+.exp-mesa-madera::after {
+  background-image: linear-gradient(90deg, rgba(0, 0, 0, 0.42) 5px, transparent 5px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.075 0.004' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='480' height='480' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 320px 960px, 480px 480px; opacity: 0.34; mix-blend-mode: soft-light;
+}
+.exp-mesa-corcho::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.11' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.86 0 0 0 0 0.6 0 0 0 0 0.34 5 0 0 0 -2.3'/%3E%3C/filter%3E%3Crect width='480' height='480' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 480px 480px; opacity: 0.26;
+}
+.exp-mesa-lineas::after { background-image: linear-gradient(var(--exp-letra) 2px, transparent 2px); background-size: 960px 8px; opacity: 0.055; }
+.exp-mesa-rejilla::after {
+  background-image: linear-gradient(var(--exp-letra) 2px, transparent 2px), linear-gradient(90deg, var(--exp-letra) 2px, transparent 2px),
+    radial-gradient(circle, var(--exp-acento) 5px, transparent 6px);
+  background-size: 120px 120px, 120px 120px, 480px 480px; background-position: 0 0, 0 0, -239px -239px; opacity: 0.1;
+}
+.exp-mesa-curvas::after {
+  background-image: repeating-radial-gradient(ellipse 330px 240px at 34% 40%, transparent 0 9%, var(--exp-letra) 9.2% 10%, transparent 10.2%),
+    repeating-radial-gradient(ellipse 260px 380px at 82% 78%, transparent 0 11%, var(--exp-letra) 11.2% 12%, transparent 12.2%);
+  background-size: 960px 960px; opacity: 0.075;
+}
+.exp-mesa-fieltro::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.34' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 320px 320px; opacity: 0.28; mix-blend-mode: soft-light;
+}
+.exp-luz { position: absolute; inset: 0; background: radial-gradient(ellipse 90% 74% at 50% 38%, transparent 48%, rgba(0, 0, 0, 0.44) 100%); }
+.exp-grano {
+  position: absolute; inset: -60px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.09; mix-blend-mode: overlay; transform: translate(var(--exp-gx, 0), var(--exp-gy, 0));
+}
+
+/* ---- los papeles ----------------------------------------------------------- */
+.exp-papel { fill: var(--exp-papel); }
+.exp-otra { fill: color-mix(in srgb, var(--exp-papel) 78%, var(--exp-mesa)); }
+.exp-periodico { fill: color-mix(in srgb, var(--exp-papel) 90%, #b9b09c); }
+.exp-contra { fill: color-mix(in srgb, var(--exp-papel) 84%, var(--exp-tinta)); }
+.exp-sombra { fill: #000; opacity: 0.32; }
+.exp-p-chincheta { position: absolute; top: -8px; width: 40px; height: 40px; margin-left: -20px; border-radius: 50%; background: radial-gradient(circle at 36% 32%, color-mix(in srgb, var(--exp-acento) 55%, #fff), var(--exp-acento) 52%, color-mix(in srgb, var(--exp-acento) 60%, #000)); box-shadow: 5px 12px 9px rgba(0, 0, 0, 0.36); }
+.exp-p-cinta { position: absolute; top: -26px; width: 190px; height: 52px; margin-left: -95px; transform: rotate(-2.4deg); background: color-mix(in srgb, var(--exp-acento) 34%, #efe8d2); opacity: 0.86; }
+.exp-p-clip { position: absolute; top: -26px; width: 38px; height: 96px; margin-left: -19px; border: 7px solid #9aa0a6; border-radius: 20px; border-bottom-color: #c9ced2; }
+
+/* ---- la hora ---------------------------------------------------------------- */
+.exp-esfera { fill: color-mix(in srgb, var(--exp-letra) 7%, var(--exp-mesa)); stroke: color-mix(in srgb, var(--exp-letra) 34%, var(--exp-mesa)); stroke-width: 6; }
+.exp-tick, .exp-tick-gordo { stroke: var(--exp-letra); stroke-width: 4; opacity: 0.5; }
+.exp-tick-gordo { stroke-width: 9; opacity: 0.95; }
+.exp-arco { fill: none; stroke: var(--exp-acento); stroke-width: 12; stroke-dasharray: 1 1.02; }
+.exp-mano-h, .exp-mano-m { fill: none; stroke: var(--exp-letra); stroke-width: 20; stroke-linecap: round; }
+.exp-mano-m { stroke: var(--exp-acento); stroke-width: 12; }
+.exp-eje { fill: var(--exp-acento); }
+.exp-gran-hora { color: var(--exp-acento); line-height: 1.08; white-space: nowrap; }
+
+/* ---- el mapa y el plano -------------------------------------------------------- */
+.exp-hoja-mapa { position: absolute; inset: 0; overflow: hidden; background: var(--exp-papel); box-shadow: 10px 20px 0 rgba(0, 0, 0, 0.3); }
+.exp-tierra { fill: color-mix(in srgb, var(--exp-tinta) 15%, var(--exp-papel)); stroke: color-mix(in srgb, var(--exp-tinta) 58%, var(--exp-papel)); stroke-width: 3; }
+.exp-agua { fill: color-mix(in srgb, #4d7f96 30%, var(--exp-papel)); }
+.exp-cabecera { background: var(--exp-papel); padding: 0 60px; border-bottom: 4px solid var(--exp-tinta); }
+.exp-ojal { fill: var(--exp-mesa); }
+.exp-borde-calle, .exp-calle { fill: none; stroke-linejoin: round; stroke-linecap: round; stroke: color-mix(in srgb, var(--exp-tinta) 42%, var(--exp-papel)); stroke-width: 50; }
+.exp-calle { stroke: color-mix(in srgb, #fff 62%, var(--exp-papel)); stroke-width: 44; }
+.exp-borde-calle.exp-ancha { stroke-width: 74; }
+.exp-calle.exp-ancha { stroke-width: 68; }
+.exp-calle-letra { color: color-mix(in srgb, var(--exp-tinta) 80%, var(--exp-papel)); line-height: 1; }
+.exp-pliegue { fill: none; stroke: var(--exp-tinta); stroke-width: 3; opacity: 0.12; }
+.exp-mascara { fill: none; stroke: #fff; stroke-width: 40; stroke-dasharray: 1 1.02; }
+.exp-ruta { fill: none; stroke: var(--exp-pluma); stroke-width: 10; stroke-dasharray: 30 16; }
+.exp-ruta.exp-duda { stroke-dasharray: 3 24; stroke-linecap: round; stroke-width: 12; }
+.exp-pin { fill: var(--exp-pluma); stroke: var(--exp-papel); stroke-width: 6; }
+.exp-pin-duda { fill: var(--exp-papel); stroke: var(--exp-pluma); }
+.exp-halo { fill: var(--exp-pluma); opacity: 0.22; }
+.exp-parada, .exp-parada-hora { background: var(--exp-tinta); color: var(--exp-papel); padding: 5px 18px 6px; box-sizing: content-box; white-space: nowrap; }
+.exp-parada-hora { background: var(--exp-pluma); color: #fff; line-height: 1.05; }
+.exp-leyenda { background: var(--exp-papel); color: var(--exp-tinta); padding: 2px 14px; white-space: nowrap; }
+.exp-muro { fill: none; stroke: var(--exp-tinta); stroke-width: 11; stroke-dasharray: 1 1.02; }
+.exp-puerta { fill: none; stroke: var(--exp-papel); stroke-width: 15; }
+.exp-sala { opacity: 0.86; }
+.exp-numero { color: #fff; line-height: 1; }
+.exp-bola { flex: none; width: 62px; height: 62px; border-radius: 50%; background: var(--exp-pluma); display: flex; align-items: center; justify-content: center; }
+
+/* ---- el recorte y el documento ---------------------------------------------------- */
+.exp-prensa { padding: 62px 65px 40px; color: var(--exp-tinta); }
+.exp-prensa > :nth-child(-n + 2) { align-self: center; }
+.exp-prensa > :nth-child(2) { align-self: stretch; max-width: none !important; text-align: center; border-bottom: 9px double currentColor; padding-bottom: 14px; margin-bottom: 26px; }
+.exp-pie { opacity: 0.74; }
+.exp-prensa .exp-pie { margin-top: auto; }
+.exp-pluma { background: linear-gradient(var(--exp-pluma), var(--exp-pluma)) no-repeat 0 96% / 0% 0.12em; }
+.exp-resalta { background: linear-gradient(color-mix(in srgb, var(--exp-acento) 48%, transparent), color-mix(in srgb, var(--exp-acento) 48%, transparent)) no-repeat 0 50% / 0% 100%; }
+.exp-libro { perspective: 2600px; }
+.exp-libro > i { z-index: 9; }
+.exp-pagina { position: absolute; inset: 0; padding: 54px 70px; background: var(--exp-papel); backface-visibility: hidden; display: flex; flex-direction: column; align-items: flex-start; }
+.exp-cabeza { align-self: stretch; border-bottom: 4px solid currentColor; padding-bottom: 16px; margin-bottom: 26px; }
+.exp-doc-titulo { margin-bottom: 26px; }
+.exp-parrafo { line-height: 1.5; }
+.exp-tachado { display: inline-block; width: 7.4ch; height: 0.86em; background: var(--exp-tinta); vertical-align: -0.08em; }
+.exp-al-pie { margin-top: auto; }
+
+/* ---- la cronología -------------------------------------------------------------------- */
+.exp-linea { fill: none; stroke: var(--exp-letra); stroke-width: 7; opacity: 0.5; stroke-dasharray: 1 1.02; }
+.exp-nodo { fill: var(--exp-acento); stroke: var(--exp-mesa); stroke-width: 8; }
+.exp-hueco { fill: var(--exp-mesa); stroke: var(--exp-acento); stroke-width: 6; stroke-dasharray: 16 12; }
+.exp-cuando, .exp-nadie { color: var(--exp-acento); }
+
+/* ---- el tablero ---------------------------------------------------------------------------- */
+.exp-mundo { position: absolute; inset: 0; }
+.exp-carta { position: absolute; background: var(--exp-papel); box-shadow: 8px 15px 0 rgba(0, 0, 0, 0.28); padding: 44px 22px 14px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.exp-carta-letras { background: none; box-shadow: none; padding-top: 164px; }
+.exp-nota { color: var(--exp-pluma); margin-top: 4px; }
+.exp-layer .exp-dibujo { position: static; flex: none; width: 128px; height: 128px; fill: none; stroke: var(--exp-tinta); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.exp-layer .exp-carta-dibujo { width: 112px; height: 112px; margin-bottom: 8px; }
+.exp-hilo, .exp-hilo-sombra { fill: none; stroke: var(--exp-acento); stroke-width: 8; stroke-linecap: round; }
+.exp-hilo.exp-duda { stroke-dasharray: 4 22; stroke-width: 10; }
+.exp-hilo-sombra { stroke: #000; opacity: 0.26; }
+.exp-nudo { fill: var(--exp-acento); }
+
+/* ---- lo que dijo cada uno --------------------------------------------------------------------- */
+.exp-testigo { padding: 48px 55px; }
+.exp-quien { margin-bottom: 26px; }
+.exp-quien .exp-dibujo { width: 104px; height: 104px; }
+.exp-onda path { fill: none; stroke: var(--exp-tinta); stroke-width: 8; stroke-linecap: round; opacity: 0.24; }
+.exp-onda .exp-suena { stroke: var(--exp-pluma); opacity: 1; }
+
+/* ---- las teorías ----------------------------------------------------------------------------------- */
+.exp-lista { padding: 36px 55px; gap: 14px; }
+.exp-lado { color: var(--exp-pluma); }
+.exp-item { align-items: flex-start; gap: 24px; }
+.exp-layer .exp-signo { position: static; flex: none; width: 46px; height: 46px; margin-top: 8px; fill: none; stroke: var(--exp-pluma); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- la ficha y su sello ------------------------------------------------------------------------------ */
+.exp-retrato { position: absolute; overflow: hidden; background: color-mix(in srgb, var(--exp-tinta) 12%, var(--exp-papel)); border: 5px solid var(--exp-tinta); display: flex; align-items: flex-end; justify-content: center; }
+.exp-retrato .exp-dibujo { width: 88%; height: auto; }
+.exp-retrato img { width: 100%; height: 100%; object-fit: cover; }
+.exp-sello { color: var(--exp-pluma); border: 7px solid var(--exp-pluma); padding: 12px 26px 8px; white-space: nowrap; box-sizing: content-box; text-transform: uppercase; }
+.exp-sello-sospechoso, .exp-sello-personadeinters { border-style: dashed; }
+.exp-sello-acusado { border-style: double; border-width: 16px; }
+.exp-sello-condenado { background: var(--exp-pluma); color: #fff; }
+
+/* ---- la prueba -------------------------------------------------------------------------------------------- */
+.exp-bolsa { position: absolute; inset: 0; border-radius: 14px; border: 5px solid color-mix(in srgb, var(--exp-letra) 62%, transparent); background: linear-gradient(112deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.05) 32%, rgba(255, 255, 255, 0.13) 58%, rgba(255, 255, 255, 0.04)); box-shadow: 10px 20px 0 rgba(0, 0, 0, 0.24); }
+.exp-bolsa > i { position: absolute; left: 0; right: 0; top: 46px; height: 34px; background: var(--exp-acento); }
+.exp-cosa { position: absolute; inset: 120px 60px 50px; display: flex; align-items: center; justify-content: center; }
+.exp-cosa .exp-dibujo { width: min(100%, 460px); height: 100%; stroke: var(--exp-letra); stroke-width: 2.2; }
+.exp-foto img { width: 100%; height: 100%; object-fit: cover; }
+.exp-cordel { fill: none; stroke: color-mix(in srgb, var(--exp-acento) 60%, #fff); stroke-width: 7; stroke-dasharray: 1 1.02; stroke-linecap: round; }
+.exp-etiqueta-letras { padding: 34px 65px; justify-content: center; }
+
+/* ---- las imágenes -------------------------------------------------------------------------------------------- */
+.exp-lleno, .exp-clip { position: absolute; inset: 0; overflow: hidden; }
+.exp-lleno > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.exp-velo { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.5), transparent 50%), color-mix(in srgb, var(--exp-mesa) 22%, transparent); }
+.exp-copia { position: absolute; inset: 0; padding: 18px; background: #f6f2e8; box-shadow: 10px 20px 0 rgba(0, 0, 0, 0.3); }
+.exp-copia > div { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.exp-copia img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.exp-lupa { position: absolute; border-radius: 50%; border: 14px solid var(--exp-acento); box-shadow: 0 0 0 5px rgba(0, 0, 0, 0.5), 14px 26px 30px rgba(0, 0, 0, 0.45); }
+.exp-lupa > div { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
+.exp-lupa img { position: absolute; left: -14px; top: -14px; object-fit: cover; transform-origin: 0 0 !important; }
+.exp-etiqueta-foto { background: var(--exp-papel); color: var(--exp-tinta); padding: 18px 30px 16px; margin: 0; box-shadow: 7px 12px 0 rgba(0, 0, 0, 0.28); white-space: normal; }
+
+/* ---- el capítulo y el cierre ---------------------------------------------------------------------------------- */
+.exp-carpeta { fill: var(--exp-acento); }
+.exp-raya { width: 150px; height: 12px; margin: 34px 0; flex: none; background: var(--exp-sobre); }
+.exp-viva { font-weight: 700; }
+.exp-aire { padding: 0 60px; }
+
+/* ---- los subtítulos ---------------------------------------------------------------------------------------------- */
+.exp-pie-video { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
+.exp-subtitulo { background: rgba(12, 11, 12, 0.88); color: #fff; padding: 0.2em 0.5em 0.24em; white-space: nowrap; line-height: 1.2; font-family: var(--exp-texto), sans-serif; }
+.exp-subtitulo .w.on { color: var(--exp-vivo); }

@@ -1,54 +1,170 @@
 ---
 name: video-crimen
-description: Hace un video de misterio, true crime o caso real sin resolver, vertical (TikTok, Reels, Shorts) u horizontal (YouTube). Un expediente en video con fotos de expedientes, mapas interactivos, recortes de periódicos de la época, efectos de audio de ambiente tenso, narración misteriosa y preguntas abiertas al público. Úsala cuando pidan un caso real, un misterio o un video de true crime.
+description: Hace un video de misterio o true crime sobre un caso real sin resolver, vertical (TikTok, Reels, Shorts) o largo para YouTube con capítulos. El caso se investiga delante de quien mira, sobre una mesa de trabajo — la hora, el mapa del recorrido, el recorte de prensa subrayado, el plano del lugar, lo que dijo cada testigo, el tablero que une pistas y las teorías a favor y en contra — y acaba en lo que sigue abierto. Cada dato con su fuente. Úsala cuando pidan un caso real, una desaparición, un misterio o un video de true crime.
 ---
 
 # Misterio y Crimen
 
-`<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Lee su [`LEEME.md`](../video-base/LEEME.md) (los
-errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md), [`VOZ.md`](../video-base/VOZ.md), [`PORTADA.md`](../video-base/PORTADA.md) y [`FLOW.md`](../video-base/FLOW.md) (con qué se genera la portada: la línea `Imágenes:`) antes de empezar.
+`<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Antes de empezar lee de la base
+[`LEEME.md`](../video-base/LEEME.md) (los errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md),
+[`DURACION.md`](../video-base/DURACION.md), [`VOZ.md`](../video-base/VOZ.md), [`MATERIAL.md`](../video-base/MATERIAL.md) y
+[`PORTADA.md`](../video-base/PORTADA.md). Con la línea `Serie:`, el caso sale de
+[`SERIES.md`](../video-base/SERIES.md). Si el mensaje trae `Lote:`, [`LOTE.md`](../video-base/LOTE.md). Para un cambio en
+un video ya hecho, [`CONVERSAR.md`](../video-base/CONVERSAR.md).
 
-Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
+**El caso no está resuelto, y quien mira lo investiga contigo**: cada pista entra cuando se dice y se une a las demás. Si ya
+se sabe quién y por qué, no es este estilo: es «Historia real».
 
-## La esencia
+## Lo que no se negocia
 
-El caso real contado como expediente audiovisual: evidencia, cronología y las preguntas que quedan abiertas.
-
-- **Atmósfera inmersiva y fría:** Iluminación en clave baja, tonos fríos o sepia vintage, efecto de grano sutil de película y viñetas oscuras en los bordes — la firma del estilo va sobre todo el material, siempre.
-- **Evidencia tangible:** Mapas satelitales con pines que señalan el lugar de los hechos, recortes de noticias reales de la prensa, fotografías de archivo con fechas precisas sobrepuestas.
-- **Narrativa de tensión:** Comienza con la última vez que se supo algo ("A las 11:42 PM de un martes de lluvia..."), sigue la cronología y expone las teorías principales.
-- **Diseño sonoro inquietante:** Drones graves de fondo, sonido de proyector o máquinas de escribir al mostrar fechas, y silencios repentinos en giros desconcertantes.
-
-## Lo que el usuario pidió y no se negocia
-
-- **Respeto y rigor:** Cero morbo gratuito; los hechos, nombres y fechas deben corresponder a registros periodísticos o judiciales reales, anotados en `fuentes/caso.md`.
-- **Efecto cliffhanger:** Termina planteando las preguntas o teorías que siguen abiertas, invitando al debate en los comentarios.
-- **Derechos:** nada de imágenes de víctimas ni de personas identificables sin licencia registrada; el material de archivo entra con su fuente, anotada en `fuentes/caso.md`.
-- El proyecto va en la carpeta de la línea `Carpeta:` del mensaje (úsala tal cual, no depende de dónde estés). Sin ella, `crimen-<tema>`.
+- **Todo lo que sale es cierto y tiene su fuente**, en `fuentes/investigacion.md`. `--revisa` no deja seguir si falta una.
+- **Sospechoso, acusado y condenado no son lo mismo.** Cada persona lleva su `estado` ante la justicia, que tiene que
+  decirlo su hecho. A quien no tiene condena no se le llama culpable: se dice quién lo acusa, de qué y en qué quedó.
+- **De una persona viva, solo lo publicado y probado**, en dos fuentes distintas.
+- **Un menor no se identifica:** ni su nombre ni su cara («N.», «la niña»).
+- **La foto de una víctima, solo con su licencia escrita.** Sin ella, su ficha lleva un dibujo.
+- **Sin morbo.** Se dice qué pasó, no se describe la violencia. Nada de sangre, cuerpos ni recreaciones.
+- **Ninguna persona real hecha con IA**, ni su cara ni su voz. Una imagen que no es del caso lleva `"ilustra": true`.
+- El proyecto va en la carpeta de la línea `Carpeta:`, tal cual. Sin ella, `crimen-<tema>`.
 
 ## Formato
 
-El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vertical. Lo común a todos los estilos está en [`FORMATO.md`](../video-base/FORMATO.md).
+El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vertical. Cada uno se compone para sí.
 
-- **`Formato: vertical`** (1080×1920, TikTok, Reels, Shorts): los mapas y documentos se adaptan en vertical con zoom en los párrafos clave; subtítulos en blanco con contorno marcado y la palabra activa en ámbar. Lleva la portada de primer fotograma.
-- **`Formato: horizontal`** (1920×1080, para YouTube): tablero de investigación panorámico, líneas de tiempo y documentos a doble página; el karaoke baja a la franja baja al 10 % del alto. La portada no va dentro del video: `portada.png` es la miniatura de YouTube (1280×720) según [`PORTADA.md`](../video-base/PORTADA.md) — se hace con `--fuente <base>/assets/fonts/CourierPrime-Bold.ttf --color "#ffb042"`.
+- **`Formato: vertical`** (1080×1920): el caso corto, de 65 a 90 s, sin capítulos. La portada va de primer cuadro.
+- **`Formato: horizontal`** (1920×1080, YouTube): el largo, de 8 a 12 min, en capítulos de 1 a 2 minutos. `portada.png` es la
+  miniatura, y `capitulos.txt`, los tiempos para la descripción.
+
+Con `Duración: 65 a 90 s` (para monetizar), la corta lleva `"monetizar": true` en expediente.json y de 200 a 230 palabras. Si el
+usuario pide otra cosa, `"version": "larga"` o `"corta"`, y con `Duración:`, `"dura": <segundos>`.
 
 ## Pasos
 
-1. **Crear el proyecto:** `python -I -B -X utf8 <skill>/scripts/nuevo.py <carpeta> [--vertical]`
-   Crea la estructura con plantilla Remotion, enlaza `node_modules` compartido y copia los tokens del estilo (`public/assets/crimen/`).
-2. **Investigación y guion:** Con la línea `Serie:`, el caso es el que pida ([`SERIES.md`](../video-base/SERIES.md)); con `Duración:`, el guion se escribe para que leído dure eso ([`DURACION.md`](../video-base/DURACION.md)). En `fuentes/caso.md` la cronología comprobada del caso (nombres, fechas y lugares con su fuente). En `guion.md`: gancho con la hora/fecha del incidente, desglose de los hechos y cierre con las interrogantes (las líneas en negrita son textos en pantalla, no narración).
-3. **Voz:** La voz se genera en `fuentes/voz/` (o `public/voz.wav`/`voz.wav` como rutas viejas) como diga la línea `Voz:`: con `generar_voz` y esa voz, o con el audio que mande el usuario; sin la línea, con TTS. Va masterizada a −14 LUFS (`masterizar.mjs` de video-base). Una voz grave y pausada sienta el expediente.
-4. **Escenas:** En `escenas.json`: `formato` y `escenas` — cada escena con la `palabra` del guion donde entra, su `look` y su `material`, una lista de 1 a 4 cosas que se reparten el tramo en partes iguales:
-   - `{"foto": "<ruta o referencia>", "pie": "<leyenda>"}` — la foto va como pieza del expediente: marco con borde y sombra, paneo Ken Burns centrado que entra o sale en zoom alternando por tramo, y si trae `pie` (hasta 80 caracteres) la leyenda Courier Prime en ámbar abajo a la izquierda — la fecha y el lugar sobrepuestos, como en los créditos del género. `pie` solo va en `foto`.
-   - `{"clip": "<ruta o referencia>", "desde": <segundo>, "velocidad": <n>}` — video con paneo a pantalla completa; `velocidad` 0.6 es cámara lenta.
-   - `look`: `frio` (colores apagados y fríos; es el de omisión), `sepia` (archivo vintage) o `color` (sin tratar). Sobre cualquier material van siempre el grano de película y la viñeta — no se apagan.
-   - Una escena **sin `material`** es una tarjeta sobre fondo negro con el texto del expediente centrado en ámbar (`titular`, `\n` parte renglones): fechas, sellos o una frase que debe leerse sola. `look` y `titular` no van juntos.
-   Las referencias las da `buscar.py` y `hacer.py` las baja con su licencia en `FUENTES.md`; el material va en `fuentes/evidencia/`.
-5. **Música:** La cama de suspenso se sintetiza con el script del estilo — `python -I -B -X utf8 <skill>/scripts/musica.py public/musica.wav` desde la raíz del proyecto: toma la duración de la voz sola, es gratis y sin licencias (drone grave + motivo menor + pulso). Si el video lleva otra cama con licencia, va en `public/musica.mp3` (o `musica.mp3`, `public/musica.wav`): suena a bajo volumen debajo de la voz, con entrada y salida en fundido y ducking.
-6. **Montaje y render:** `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta del proyecto> [--formato vertical|horizontal] [--revisa]`.
-   - `--revisa`: valida `escenas.json` en un segundo sin red ni voz (forma, `palabra` en orden en el guion, referencias bien formadas).
-   - En la corrida completa: baja la evidencia una vez por URL, transcribe la voz (`revision/transcripcion.json`), mezcla la voz con los efectos del estilo y la música masterizada a −14 LUFS en `public/sonido.wav`, escribe `src/edicion.json` con el director —cada tramo de material con su `look`, el grano y la viñeta, las tarjetas ámbar, el karaoke Courier Prime en capas, y el bloque `sonido` de pistas separadas (voz, música en loop con su ducking y cada efecto en su golpe, de los mismos `cues_de()` de la mezcla) para que el monitor en vivo las oiga y la línea de tiempo las muestre por carril— y renderiza con Remotion (`--muted`, cuadros de clips pre-sacados) muxando el audio con FFmpeg hacia `out/crimen-<nombre>.mp4`.
-   - Sonido del estilo: `subtone_1` (dron grave) + `riser_1` (subida) al abrir; `clicktrain` rotando (la máquina de escribir) en cada tarjeta de expediente — que además entra como un sello que se clava (escala 1,15→1 en 0,3 s); `tick_1` (el tictac bajo) al entrar cada escena de material; `swish_1` en cada corte y más bajo en cada cambio de material; `impact_1` en la última escena. Sobrios: el peso lo ponen las pausas, no los efectos.
-7. **Revisión y entrega:** Se mira `revision/hoja.png`: que la atmósfera se lea fría y polvorienta, que las fechas y sellos respiren en las tarjetas ámbar y que ninguna palabra quede tapada. Se pasa `node <base>/scripts/comprobar.mjs` al video — ojo: las tarjetas de expediente son fondo negro a propósito, así que `comprobar.mjs` marca «cuadros negros» en sus tramos y es lo esperado, no un fallo (mira que el texto de la tarjeta y el karaoke sí estén). El proyecto entregado queda limpio: `out/` solo con el mp4, voz en `fuentes/voz/`, evidencia con licencia en `FUENTES.md`. Los scripts de un solo uso van a `$TEMP` o se borran al usarlos, y nada de `README.md` ni notas de resumen en la raíz — todo lo que el proyecto conserva ya vive en su carpeta (`fuentes/`, `revision/`, `portada/`).
-8. **Retoques en el Editor.** La tarjeta del expediente, el `pie` de cada foto y cada línea del karaoke salen editables (palabras y tramo): el Editor los guarda en `public/edicion.json` (`capas`) y `scripts/final.py` vuelve a dibujar con ellos. También puede poner su foto o su clip en lugar de uno tuyo (`material`; regla 5 de [`MATERIAL.md`](../video-base/MATERIAL.md)).
+1. **El proyecto:** `python -I -B -X utf8 <skill>/scripts/nuevo.py <carpeta> [--vertical]`.
+2. **La investigación**, en `fuentes/investigacion.md`. Entra a cada página y copia de ahí; no cites de memoria.
+
+   ```markdown
+   ## H8 · El socio
+   - Dato: Según la fiscalía, mintió sobre la hora. Fue sospechoso y nunca hubo cargos contra él.
+   - Cita: «Palabra por palabra, como está en la fuente; lo tachado o cortado, con …»
+   - Estado: acusación
+   - Viva: sí
+   - Fuente: Nombre del medio, 3 feb 1988 — https://…
+   - Fuente: Archivo judicial, auto de archivo — https://…
+
+   ## Preguntas abiertas
+   - Pregunta: ¿Quién cerró el taller por dentro? — quién la deja abierta, https://…
+
+   ## Imágenes
+   - Imagen: fuentes/evidencia/taller.jpg — Archivo Municipal, dominio público, https://…
+   ```
+
+   `Estado: probado` o `acusación`; `Viva: sí` si habla de una persona viva. Un número que calculas tú se escribe también en su
+   `Dato`. Lo que bajes con una referencia (`commons:`, `archive:`…) se anota solo en `FUENTES.md`.
+3. **El guion**, en `guion.md`, con sus cuatro partes como títulos, en este orden (los títulos no se dicen):
+
+   | Parte | Qué cuenta |
+   |---|---|
+   | `## Lo último que se supo` | El arranque: la hora, el sitio y lo que no cuadra. Sin saludo |
+   | `## La investigación` | Las pistas en el orden en que aparecieron: dónde, qué se encontró, quién vio qué |
+   | `## Las teorías` | Dos o más, cada una con lo que la sostiene y lo que la tumba |
+   | `## Lo que sigue abierto` | Lo que nadie ha explicado. Acaba con sus preguntas, dichas tal cual |
+
+   Son 2.7 palabras por segundo: de 175 a 240 la corta, de 1,300 a 1,950 la larga. **Las cifras, las horas y las fechas van con
+   dígitos** («a las 23:42», «7 minutos»): escritas con letras, la revisión no las ve y no puede compararlas con su fuente.
+4. **Lo que se ve**, en `expediente.json` (abajo).
+5. **La revisión:** `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta> --revisa`. Tarda un segundo y dice todo lo
+   que falla de una vez. No pidas la voz hasta que pase.
+6. **La voz**, en `fuentes/voz/`, según la línea `Voz:` ([`VOZ.md`](../video-base/VOZ.md)). Grave y pausada, sin actuar el miedo.
+   **La música y el ambiente** los hace `hacer.py` para cada caso. Con la línea `Música:`, la del usuario va en
+   `public/musica.mp3` y manda.
+7. **El video:** `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta>`, de fondo. Con `Imágenes: con ChatGPT…`,
+   `Imágenes: genéralas con Gemini…` o `Imágenes: genéralas en Google Flow con <modelo>…`, suma `--imagenes chatgpt`,
+   `--imagenes gemini` o `--imagenes "<modelo>"` para la portada. Se dibuja por partes de un minuto: si se corta, sigue en
+   la que faltaba.
+8. **Mira `revision/hoja.png` y la portada.** Que se entienda sin sonido y que ninguna pieza tape otra. Lo que no te guste se
+   cambia en `expediente.json` y se corre otra vez.
+9. **La entrega:** el video, en la larga lo de `capitulos.txt` para la descripción, y lo que `FUENTES.md` marque por revisar.
+
+## expediente.json
+
+```json
+{
+  "formato": "vertical",
+  "titulo": "Las llaves de Nora",
+  "portada_titulo": "Cerrado por dentro",
+  "aspecto": { "epoca": "archivador", "color": "ambar" },
+  "personas": {
+    "abel": { "nombre": "Abel Rondán", "papel": "Socio de la imprenta", "estado": "sospechoso", "viva": false, "hecho": "H8" }
+  },
+  "tablero": {
+    "piezas": [
+      { "id": "abel", "persona": "abel" },
+      { "id": "taller", "tipo": "lugar", "nombre": "El taller", "nota": "Cerrado por dentro" }
+    ],
+    "hilos": [["abel", "taller", "?"]]
+  },
+  "momentos": [
+    { "palabra": "A las 23:42", "hora": "23:42", "dia": "Martes 14 de octubre de 1987", "que": "La última llamada", "hecho": "H1" },
+    { "palabra": "Nunca hubo cargos", "tablero": ["taller", "abel"], "hecho": ["H3", "H8"] }
+  ]
+}
+```
+
+- `palabra`: las primeras palabras del guion donde entra (con `vez` si se repiten). `hecho`: de dónde sale lo que se ve.
+- `personas`: `estado` es `víctima`, `desaparecida`, `testigo`, `persona de interés`, `sospechoso`, `acusado`, `condenado`,
+  `absuelto` o `investigador`. `viva` siempre; `"menor": true` si lo era. Con su `foto` va su `licencia`.
+- `tablero`: todas las piezas (hasta 12; `tipo`: `lugar`, `prueba` u `hora`) y sus hilos. Con `"?"`, el hilo sale punteado: es
+  una sospecha. Cada momento `tablero` dice cuáles entran ahí; las de antes siguen puestas.
+- `corrige`: `{"lo que se oyó": "como se escribe"}`, para los nombres que la transcripción oiga mal. `idioma`: `"en"` si el video va en inglés.
+
+| Tratamiento | Cómo se escribe | Para qué |
+|---|---|---|
+| `hora` | `"hora": "23:42", "que", "dia"` | El minuto en que pasa algo: el reloj gira hasta ahí |
+| `mapa` | `{"titulo", "paradas": [{"nombre", "hora", "lon", "lat"}]}` | El recorrido, parada a parada (hasta 6). De un barrio, `x` e `y` de 0 a 100 en vez de `lon` y `lat`, con sus `calles` (`{"nombre", "puntos", "ancha"}`) y su `agua`. `"seguro": false`: nadie confirmó que llegó ahí |
+| `recorte` | `{"medio", "fecha", "titular", "texto", "marca"}` | La prensa: `marca` es la frase que se subraya. Va tal cual en una `Cita` |
+| `documento` | `{"titulo", "organo", "fecha", "paginas": ["…"], "marca"}` | Un informe, página a página (hasta 3). `[reservado]` sale tachado |
+| `cronologia` | `{"titulo", "hitos": [{"cuando", "que"}], "hueco": {"tras": 2, "texto"}}` | El orden de lo que pasó, y el rato que nadie explica |
+| `plano` | `{"lugar", "salas": [{"nombre", "x", "y", "ancho", "alto"}], "puertas": [{"x", "y", "pared"}], "marcas": [{"x", "y", "que"}], "recorrido"}` | El lugar visto desde arriba, en metros, con lo que se encontró numerado |
+| `testimonios` | `[{"persona", "dice", "marca", "cuando"}]` | Lo que dijo cada testigo, uno o dos frente a frente |
+| `tablero` | `["id", "id"]` | Las piezas que se suman y cómo se unen |
+| `teoria` | `{"que", "favor": ["…"], "contra": ["…"]}` | Una explicación, con lo que la sostiene y lo que no |
+| `ficha` | `"ficha": "<persona>", "que"` | Quién es, con el sello de su estado |
+| `prueba` | `{"nombre", "que", "dibujo"}` o con `foto` | Un objeto en su bolsa. Los dibujos: `llave`, `telefono`, `coche`, `barca`, `carta`, `nota`, `reloj`, `casa`, `huella`, `camara`, `bolso`, `zapato`, `linterna`, `cinta`, `dinero`, `libro`, `maleta`, `puerta`, `ropa`, `ticket` |
+| `foto`, `clip` | `"foto": "<ruta o referencia>", "fecha", "lugar", "muestra"`; opcionales `forma` (`plena`, `mesa`, `lupa`) y `foco` `[x, y]`. El clip, `desde` y `velocidad` | El sitio o la cosa. `muestra`: `lugar`, `objeto` o `persona` (y entonces `persona`) |
+| `capitulo` | `"capitulo": "<título>", "pregunta": "¿…?"` | Solo en la larga. El primero abre la investigación |
+| `preguntas` | `["¿…?", "¿…?"]` | El último momento, siempre: las de `## Preguntas abiertas` |
+
+**El ritmo.** La corta cambia cada 3 a 6 s y usa cinco tratamientos distintos o más; la larga, cada 4 a 9 s y siete o más (foto,
+clip, capítulo y preguntas no cuentan). Dos seguidos no son iguales, salvo las teorías. Mapas y planos los dibujas tú con los datos de tus fuentes: no
+bajes ninguno, y si no sabes dónde estaba algo, no lo marques.
+
+**El aspecto se elige por cuándo pasó y qué caso es.** `--revisa` avisa si uno de los últimos seis lleva el mismo, y dice cuáles
+están libres. Si el usuario pidió ese, o es una `Serie:`, `"aspecto_fijo": true`.
+
+- `epoca`: `hemeroteca` (hasta los años cuarenta), `archivador` (de los cincuenta a los setenta, o un expediente en papel), `cinta`
+  (los ochenta y noventa), `pantalla` (del 2000 para acá), `campo` (el monte, el mar, una carretera), `sumario` (lo que se
+  cuenta desde el juzgado). Cada una trae sus letras, su mesa, cómo sujeta los papeles, su música y su ambiente.
+- `color`: `ambar`, `rojo`, `hielo`, `marea`, `oliva`, `violeta` (oscuros) y `lino` (claro).
+- `musica`: `cuerdas`, `pulso`, `sintetizador`, `latido`, `campanas`, `piano` o `ninguno`. `ambiente`: `sala`, `lluvia`, `cinta`,
+  `ciudad`, `viento`, `mar` o `ninguno`. Sin ellos, los de la época; la melodía cambia con el título.
+
+**La portada** lleva `portada_titulo`, de 2 a 5 palabras: lo que no cuadra, no el tema.
+
+## En el Editor
+
+Cada letra, papel y línea de subtítulos es una capa con sus palabras y su tramo; cada foto y clip, su fila de material; y la voz,
+la música, el ambiente y cada efecto, su pista. Lo que cambie el usuario queda en `public/edicion.json`, y su «Renderizar»
+(`scripts/final.py`) vuelve a dibujar con ello. También puede poner su foto o su clip en lugar de uno tuyo (`material`; regla 5 de
+[`MATERIAL.md`](../video-base/MATERIAL.md)).
+
+## Un proyecto de antes
+
+Uno con `escenas.json` se hace como se hacía, con el mismo `hacer.py`: su cabecera dice qué lleva. No le pongas un
+`expediente.json`; para pasar ese caso a lo de ahora, crea otro proyecto.
+
+## Lo que hay dentro
+
+`scripts/`: `nuevo.py`, `hacer.py`, `final.py`, `caso.py` (de los datos al video), `revisar.py` (lo que `--revisa` comprueba) y
+`ambiente.py` (la música y el ambiente). `components/`: `expediente.py` (los tratamientos, en los dos formatos), `aspecto.py`, `mapas.py` y
+`dibujos.py`. De los proyectos de antes: `director.py`, `musica.py` y `cuadros_render.cjs`.
