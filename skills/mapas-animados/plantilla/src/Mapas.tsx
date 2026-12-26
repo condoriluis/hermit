@@ -143,7 +143,8 @@ function mover(el: HTMLElement, d: number, quedan: number, dura: number, c: Cama
   }
   for (const x of el.querySelectorAll<HTMLElement>("[data-entra]")) {
     const [tipo, retraso, tarda] = (x.dataset.entra ?? "").split(" ");
-    const k = entradaDe(d, Number(retraso) || 0, Number(tarda) || 12);
+    // Sin entrada (el primer cuadro del video), ya está puesto.
+    const k = tipo ? entradaDe(d, Number(retraso) || 0, Number(tarda) || 12) : 1;
     x.style.opacity = String(Math.min(d < (Number(retraso) || 0) ? 0 : 0.3 + 0.7 * k, x.dataset.sale ? tope(quedan / Number(x.dataset.sale)) : 1));
     x.style.transform = k >= 1 || tipo === "aparece" ? "" : `translateY(${(1 - k) * 16}px)`;
   }
