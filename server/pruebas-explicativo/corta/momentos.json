@@ -1,18 +1,57 @@
 {
-  "aspecto": { "letras": "cartel", "tarjetas": "papel", "cierre": "boleto" },
+  "aspecto": {
+    "letras": "cartel",
+    "tarjetas": "papel",
+    "cierre": "boleto"
+  },
   "monetizar": true,
   "portada_titulo": "Se apagaba solo",
-  "paleta": { "oscuro": "#0e1c2b", "claro": "#efe6d2", "luz": "#ffb347" },
+  "paleta": {
+    "oscuro": "#0e1c2b",
+    "claro": "#efe6d2",
+    "luz": "#ffb347"
+  },
   "cosas": {
-    "faro": { "modelo": "faro", "tam": 2.4, "props": { "luz": 1, "gira": 1 }, "en": [0, 0] },
-    "cuaderno": { "icono": "Notebook", "color": "regla", "en": [1.9, 0.6] },
-    "fantasma": { "icono": "Ghost", "color": "ajeno", "en": [-1.9, 0.5] },
-    "queso": { "icono": "Cheese", "color": "protagonista", "en": [1.8, 0.9], "sale": true }
+    "faro": {
+      "modelo": "faro",
+      "tam": 2.4,
+      "props": {
+        "luz": 1,
+        "gira": 1
+      },
+      "en": [0, 0]
+    },
+    "cuaderno": {
+      "icono": "Notebook",
+      "color": "regla",
+      "en": [1.9, 0.6],
+      "sale": true
+    },
+    "fantasma": {
+      "icono": "Ghost",
+      "color": "ajeno",
+      "en": [-3.4, 0.5]
+    },
+    "queso": {
+      "icono": "Cheese",
+      "color": "protagonista",
+      "en": [1.8, 0.9],
+      "sale": true
+    }
   },
   "escenas": {
-    "noche": { "luz": "noche", "fondo": "#0e1c2b" },
-    "torre": { "luz": "vela", "fondo": "#2a1a12" },
-    "puerto": { "luz": "dia", "fondo": "#dfe8e6" }
+    "noche": {
+      "luz": "noche",
+      "fondo": "#0e1c2b"
+    },
+    "torre": {
+      "luz": "vela",
+      "fondo": "#2a1a12"
+    },
+    "puerto": {
+      "luz": "dia",
+      "fondo": "#dfe8e6"
+    }
   },
   "momentos": [
     {
@@ -20,42 +59,72 @@
       "escena": "noche",
       "cosa": "faro",
       "pose": "susto",
-      "anima": { "luz": 0 },
-      "camara": { "plano": "medio", "angulo": "contrapicado", "movimiento": "dolly" }
+      "anima": {
+        "luz": 0
+      },
+      "camara": {
+        "plano": "medio",
+        "angulo": "contrapicado",
+        "movimiento": "dolly"
+      }
     },
     {
       "palabra": "Cada noche",
       "cosa": "faro",
-      "anima": { "luz": 1 },
+      "anima": {
+        "luz": 1
+      },
       "pose": "ladea",
       "hecho": "H1",
-      "tarjeta": { "tipo": "cifra", "valor": "2:17", "nota": "cada noche", "icono": "ClockCounterClockwise" }
+      "tarjeta": {
+        "tipo": "cifra",
+        "valor": "2:17",
+        "nota": "cada noche",
+        "icono": "ClockCounterClockwise"
+      }
     },
     {
       "palabra": "40 segundos",
       "cosa": "faro",
       "hecho": "H1",
-      "camara": { "plano": "general", "angulo": "tres-cuartos", "movimiento": "orbita" }
+      "camara": {
+        "plano": "general",
+        "angulo": "tres-cuartos",
+        "movimiento": "orbita"
+      }
     },
     {
       "palabra": "un fantasma",
       "cosa": "fantasma",
       "pose": "reojo",
-      "camara": { "plano": "primer", "angulo": "frente", "movimiento": "dolly" }
+      "camara": {
+        "plano": "primer",
+        "angulo": "frente",
+        "movimiento": "dolly"
+      }
     },
     {
       "palabra": "no como tu tío",
       "cosa": "fantasma",
       "pose": "lentes",
-      "camara": { "plano": "general", "movimiento": "alejar" }
+      "camara": {
+        "plano": "general",
+        "movimiento": "alejar"
+      }
     },
     {
       "palabra": "El farero",
       "escena": "torre",
       "cosa": "faro",
       "pose": "normal",
-      "anima": { "gira": 0 },
-      "camara": { "plano": "medio", "angulo": "tres-cuartos", "movimiento": "travelling" }
+      "anima": {
+        "gira": 0
+      },
+      "camara": {
+        "plano": "medio",
+        "angulo": "tres-cuartos",
+        "movimiento": "travelling"
+      }
     },
     {
       "palabra": "12 días",
@@ -74,8 +143,14 @@
       "palabra": "se sentó a mirar",
       "cosa": "faro",
       "pose": "lupa",
-      "anima": { "luz": 0.4 },
-      "camara": { "plano": "primer", "angulo": "picado", "movimiento": "grua" }
+      "anima": {
+        "luz": 0.4
+      },
+      "camara": {
+        "plano": "primer",
+        "angulo": "picado",
+        "movimiento": "grua"
+      }
     },
     {
       "palabra": "Miró 63 noches",
@@ -92,15 +167,28 @@
       "palabra": "miró la cadena",
       "cosa": "faro",
       "pose": "arriba",
-      "camara": { "plano": "primer", "angulo": "tres-cuartos", "movimiento": "dolly" }
+      "tarjeta": {
+        "tipo": "imagen",
+        "src": "img/plano.jpg",
+        "pie": "La cadena",
+        "fuente": "Plano de la torre (dibujo)"
+      },
+      "hecho": "H3"
     },
     {
       "palabra": "Un nido",
       "cosa": "faro",
       "pose": "susto",
-      "anima": { "nido": 1 },
+      "anima": {
+        "nido": 1
+      },
       "hecho": "H3",
-      "camara": { "plano": "detalle", "angulo": "tres-cuartos", "movimiento": "dolly", "corte": true }
+      "camara": {
+        "plano": "detalle",
+        "angulo": "tres-cuartos",
+        "movimiento": "dolly",
+        "corte": true
+      }
     },
     {
       "palabra": "la pesa llegaba",
@@ -108,11 +196,10 @@
       "pose": "normal",
       "accion": "tiembla",
       "hecho": "H3",
-      "tarjeta": {
-        "tipo": "imagen",
-        "src": "img/plano.jpg",
-        "pie": "La cadena",
-        "fuente": "Plano de la torre (dibujo)"
+      "camara": {
+        "plano": "primer",
+        "angulo": "contrapicado",
+        "movimiento": "orbita"
       }
     },
     {
@@ -121,7 +208,11 @@
       "pose": "pata",
       "accion": "quieta",
       "hecho": "H3",
-      "tarjeta": { "tipo": "versus", "a": "Apagada", "b": "De espaldas" }
+      "tarjeta": {
+        "tipo": "versus",
+        "a": "Apagada",
+        "b": "De espaldas"
+      }
     },
     {
       "palabra": "El informe",
@@ -142,21 +233,35 @@
       "palabra": "90 gramos",
       "cosa": "queso",
       "pose": "lentes",
-      "camara": { "plano": "medio", "angulo": "frente", "movimiento": "orbita" }
+      "camara": {
+        "plano": "medio",
+        "angulo": "frente",
+        "movimiento": "orbita"
+      }
     },
     {
       "palabra": "Una tapa",
       "cosa": "faro",
       "pose": "feliz",
-      "anima": { "tapa": 1, "luz": 1 },
+      "anima": {
+        "tapa": 1,
+        "luz": 1
+      },
       "hecho": "H4",
-      "tarjeta": { "tipo": "cifra", "valor": "$2", "nota": "una tapa de lata", "color": "dinero" }
+      "tarjeta": {
+        "tipo": "cifra",
+        "valor": "$2",
+        "nota": "una tapa de lata",
+        "color": "dinero"
+      }
     },
     {
       "palabra": "47 años",
       "cosa": "faro",
       "pose": "billetes",
-      "anima": { "gira": 1 },
+      "anima": {
+        "gira": 1
+      },
       "hecho": "H4",
       "tarjeta": {
         "tipo": "cifra",
@@ -171,21 +276,54 @@
       "palabra": "A Elías le",
       "cosa": "faro",
       "pose": "arriba",
-      "camara": { "plano": "general", "angulo": "tres-cuartos", "movimiento": "alejar" }
+      "hecho": "H2",
+      "tarjeta": {
+        "tipo": "cifra",
+        "valor": "+12 días",
+        "nota": "de sueldo, de vuelta",
+        "color": "dinero"
+      }
+    },
+    {
+      "palabra": "Los ratones se",
+      "cosa": "faro",
+      "pose": "feliz",
+      "accion": "salta",
+      "camara": {
+        "plano": "detalle",
+        "angulo": "tres-cuartos",
+        "movimiento": "orbita"
+      }
     },
     {
       "palabra": "Así que el faro",
       "escena": "noche",
       "cosa": "faro",
       "pose": "normal",
-      "anima": { "luz": 0.5 },
-      "camara": { "plano": "medio", "angulo": "contrapicado", "movimiento": "dolly" }
+      "anima": {
+        "luz": 0.5
+      },
+      "camara": {
+        "plano": "medio",
+        "angulo": "contrapicado",
+        "movimiento": "dolly"
+      }
     },
     {
       "palabra": "Mándaselo a quien",
       "cosa": "fantasma",
       "pose": "ladra",
-      "tarjeta": { "tipo": "boton", "texto": "Fue un fantasma", "icono": "Ghost", "no": "la culpa" }
+      "tarjeta": {
+        "tipo": "boton",
+        "texto": "Fue un fantasma",
+        "icono": "Ghost",
+        "no": "la culpa"
+      },
+      "camara": {
+        "plano": "medio",
+        "angulo": "frente",
+        "movimiento": "dolly"
+      }
     }
   ]
 }

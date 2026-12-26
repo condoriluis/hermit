@@ -121,9 +121,9 @@ def cambia(f: float) -> np.ndarray:
                (0.05, 0.6 * seno(np.linspace(f, f * 1.5, round(0.26 * R)), 0.26) * cae(0.26, 0.08, 0.02)))
 
 
-def remate() -> np.ndarray:
+def remate(f: float = 52) -> np.ndarray:
     """El remate: un golpe seco y hondo."""
-    return np.tanh(1.8 * pon((0, 1.2 * seno(52 + 110 * np.exp(-t(0.6) / 0.035), 0.6) * cae(0.6, 0.16)),
+    return np.tanh(1.8 * pon((0, 1.2 * seno(f + 110 * np.exp(-t(0.6) / 0.035), 0.6) * cae(0.6, 0.16)),
                              (0, 0.5 * ruido(0.16, 71, 500, 4200) * cae(0.16, 0.02, 0.0008))))
 
 
@@ -153,7 +153,7 @@ TODOS = {
     "click_suave-1": lambda: tecla(1150, 13), "click_suave-2": lambda: tecla(980, 14),
     "interruptor-1": lambda: cambia(330), "interruptor-2": lambda: cambia(392),
     "whoosh_aire-1": lambda: aire(0.6, 101, 350, 2600), "whoosh_aire-2": lambda: aire(0.66, 111, 2200, 320, 0.4), "whoosh_aire-3": lambda: aire(0.54, 121, 500, 1700, 0.5),
-    "tick_cuenta": cuenta, "deslize": trazo, "obturador": foto, "bleep": niega, "sweepdown": apaga, "hit": remate, "impact": choque,
+    "tick_cuenta": cuenta, "deslize": trazo, "obturador": foto, "bleep": niega, "sweepdown": apaga, "hit-1": remate, "hit-2": lambda: remate(61), "hit-3": lambda: remate(46), "impact": choque,
     "riser": capitulo, "cierre": cierre,
 }
 

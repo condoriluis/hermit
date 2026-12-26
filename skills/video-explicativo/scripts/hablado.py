@@ -6,6 +6,9 @@ devuelve el transcriptor. Aquí se pasa de lo uno a lo otro, en español y en in
     fichas("Cuesta $15.")   → [("Cuesta", None), ("$15.", "quince dólares.")]
     hablar("Cuesta $15.")   → "Cuesta quince dólares."
 
+Lo que no se lee de una sola manera («12.500», «$3M», «1/2», «50k») no se adivina: `dudas` dice cuál es y qué escribir, y
+`reglas.py` para ahí, antes de la voz.
+
 Lo usan la voz generada (se le manda el texto ya dicho: así dice lo que se espera), los subtítulos (se ve «$15» cuando se
 dice «quince») y `hacer.py`, para encontrar en la voz lo que `momentos.json` nombra con cifras.
 """
@@ -30,6 +33,21 @@ MASCULINOS = {"días", "dias", "problemas", "programas", "sistemas", "planetas",
               "síntomas", "sintomas", "kilogramas", "gramas", "telegramas", "diagramas", "esquemas", "dilemas"}
 FEMENINOS = {"veces", "mujeres", "noches", "tardes", "partes", "calles", "naves", "flores", "leyes", "luces", "voces", "redes",
              "ciudades", "canciones", "naciones", "habitaciones", "imágenes", "clases", "llaves", "nubes", "razones", "versiones"}
+FEMENINOS_DE_UNO = {"vez", "noche", "mujer", "tarde", "parte", "calle", "nave", "flor", "ley", "luz", "voz", "red", "ciudad", "canción",
+                    "nación", "habitación", "imagen", "clase", "llave", "nube", "razón", "versión"}
+ORDINALES = "primero segundo tercero cuarto quinto sexto séptimo octavo noveno décimo".split()
+ORDINALS = {"one": "first", "two": "second", "three": "third", "five": "fifth", "eight": "eighth", "nine": "ninth", "twelve": "twelfth"}
+# Las medidas que van tras una cifra, suelta («40 km») o pegada («25°C»): una y varias, y si es femenina.
+MEDIDAS = {"km": ("kilómetro", "kilómetros"), "m": ("metro", "metros"), "cm": ("centímetro", "centímetros"), "mm": ("milímetro", "milímetros"),
+           "kg": ("kilo", "kilos"), "g": ("gramo", "gramos"), "mg": ("miligramo", "miligramos"), "l": ("litro", "litros"), "ml": ("mililitro", "mililitros"),
+           "km/h": ("kilómetro por hora", "kilómetros por hora"), "m²": ("metro cuadrado", "metros cuadrados"), "km²": ("kilómetro cuadrado", "kilómetros cuadrados"),
+           "°c": ("grado Celsius", "grados Celsius"), "°f": ("grado Fahrenheit", "grados Fahrenheit"), "°": ("grado", "grados"),
+           "h": ("hora", "horas"), "min": ("minuto", "minutos"), "s": ("segundo", "segundos")}
+MEASURES = {"km": ("kilometer", "kilometers"), "cm": ("centimeter", "centimeters"), "mm": ("millimeter", "millimeters"), "kg": ("kilogram", "kilograms"),
+            "g": ("gram", "grams"), "mg": ("milligram", "milligrams"), "ml": ("milliliter", "milliliters"), "km/h": ("kilometer per hour", "kilometers per hour"),
+            "mph": ("mile per hour", "miles per hour"), "ft": ("foot", "feet"), "lb": ("pound", "pounds"), "lbs": ("pound", "pounds"),
+            "°c": ("degree Celsius", "degrees Celsius"), "°f": ("degree Fahrenheit", "degrees Fahrenheit"), "°": ("degree", "degrees"),
+            "min": ("minute", "minutes"), "s": ("second", "seconds")}
 PUNTAS = re.compile(r"^([\"'«“‘(¿¡\[]*)(.*?)([\"'»”’)\],.;:?!…]*)$", re.S)
 MILES = re.compile(r"^\d{1,3}(?:,\d{3})+(?:\.\d+)?$|^\d+(?:\.\d+)?$")
 COMA = re.compile(r"^\d+,\d{1,2}$")
@@ -102,6 +120,44 @@ def year(n: int) -> str:
     return f"{integer(a)} hundred" if not b else f"{integer(a)} {'oh ' if b < 10 else ''}{integer(b)}"
 
 
+def _pegada(cuerpo: str, ingles: bool) -> tuple[str, tuple[str, str]] | None:
+    """La medida pegada a su cifra: «25°C», «40km». «5G» no son gramos ni «80s», segundos: con una sola letra, solo la minúscula."""
+    o = re.fullmatch(r"([\d.,–-]*\d)([^\d.,–-].*)", cuerpo)
+    if not o or o[2] == "s" or o[2].isalpha() and o[2] != o[2].lower():
+        return None
+    medida = (MEASURES if ingles else MEDIDAS).get(o[2].lower())
+    return (o[1], medida) if medida else None
+
+
+def ordinal(cuerpo: str, ingles: bool) -> str | None:
+    """«1.º», «2.ª», «3er» → «primero», «segunda», «tercer»; «21st» → «twenty-first». Los de más de diez, en español, no."""
+    if ingles:
+        o = re.fullmatch(r"(\d{1,3})(?:st|nd|rd|th)", cuerpo.lower())
+        if not o or not int(o[1]):
+            return None
+        antes, ultimo = re.match(r"(.*?)([a-z]+)$", integer(int(o[1]))).groups()
+        return antes + (ORDINALS.get(ultimo) or (ultimo[:-1] + "ieth" if ultimo.endswith("y") else ultimo + "th"))
+    o = re.fullmatch(r"(\d{1,2})\.?(º|ª|er|ro|ra|do|da|to|ta|vo|va|mo|ma|no|na)", cuerpo.lower())
+    if not o or not 1 <= int(o[1]) <= 10:
+        return None
+    dicho = ORDINALES[int(o[1]) - 1]
+    return dicho[:-1] + "a" if o[2] in ("ª", "ra", "da", "ta", "va", "ma", "na") else dicho[:-1] if o[2] == "er" else dicho
+
+
+def _de_anio(crudo: str) -> bool:
+    return bool(re.fullmatch(r"1[1-9]\d\d|20\d\d", crudo))
+
+
+def _rango(crudo: str, ingles: bool, femenino: bool = False) -> str | None:
+    """«10-12», «1914-1918»: de un número a otro."""
+    o = re.fullmatch(r"([\d.,]+)[-–]([\d.,]+)", crudo)
+    if not o:
+        return None
+    anios = ingles and _de_anio(o[1]) and _de_anio(o[2])
+    a, b = (year(int(x)) if anios else _numero(x, ingles, femenino) for x in o.groups())
+    return f"{a} {'to' if ingles else 'a'} {b}" if a and b else None
+
+
 def _numero(crudo: str, ingles: bool, femenino: bool = False) -> str | None:
     """Una cifra sola («12,500», «3.5», «3,5»), dicha; None si no se sabe leer."""
     if not ingles and COMA.match(crudo):
@@ -166,7 +222,19 @@ def _una(palabras: list[str], i: int, ingles: bool) -> tuple[int, str]:
         if ingles:
             d = {1: "tens", 0: "hundreds"}.get(int(decada[2]), TENS[int(decada[2])][:-1] + "ies")
             return usa, f"{integer(int(decada[1]))} {d}"
+    if (como := ordinal(limpio, ingles)) and not moneda and not por_ciento:
+        return usa, como
+    medida = None
+    medidas = MEASURES if ingles else MEDIDAS
+    if not moneda and not por_ciento:
+        # Pegada («25°C») o en su palabra («40 km»).
+        if pegada := _pegada(limpio, ingles):
+            limpio, medida = pegada
+        elif not cierra_ya and sig(1) in medidas:
+            medida, cierra_ya, usa = medidas[sig(1)], True, 2
     escala = []
+    if medida:
+        cierra_ya = True
     if not cierra_ya and not por_ciento:
         while sig(usa) in (SCALES if ingles else ESCALAS) and len(escala) < 2:
             escala.append(PUNTAS.match(palabras[i + usa])[2])
@@ -176,11 +244,14 @@ def _una(palabras: list[str], i: int, ingles: bool) -> tuple[int, str]:
                 break
     despues = sig(usa) if not cierra_ya else ""
     femenino = not ingles and not moneda and not por_ciento and not escala and (
-        (despues.endswith("as") and despues not in MASCULINOS) or despues in FEMENINOS or (moneda == "£"))
-    if ingles and not moneda and not por_ciento and not escala and re.fullmatch(r"1[1-9]\d\d|20\d\d", limpio):
+        (despues.endswith("as") and despues not in MASCULINOS) or despues in FEMENINOS
+        or limpio.endswith("1") and not limpio.endswith("11") and (despues in FEMENINOS_DE_UNO or despues.endswith("a") and f"{despues}s" not in MASCULINOS))
+    if medida and not ingles:
+        femenino = medida[1] == "horas"
+    if ingles and not moneda and not por_ciento and not escala and not medida and _de_anio(limpio):
         dicho = year(int(limpio))
     else:
-        dicho = _numero(limpio, ingles, femenino)
+        dicho = _rango(limpio, ingles, femenino) or _numero(limpio, ingles, femenino)
     if dicho is None:
         return 1, menos + _suelta(PUNTAS.match(palabras[i])[2].lstrip("-−"), ingles)
     if escala:
@@ -196,9 +267,58 @@ def _una(palabras: list[str], i: int, ingles: bool) -> tuple[int, str]:
         if not ingles and not escala and re.search(r"(?:millón|millones|billón|billones)$", dicho):
             de = "de "
         dicho = f"{dicho if ingles else _apocopa(dicho)} {de}{nombre}"
+    elif medida:
+        dicho = f"{dicho if ingles or femenino else _apocopa(dicho)} {medida[0 if limpio == '1' else 1]}"
     elif not ingles and despues and despues not in FEMENINOS and not femenino and re.search(r"uno$", dicho) and re.match(r"[a-záéíóúñ]{3,}", despues):
         dicho = _apocopa(dicho)
     return usa, menos + dicho
+
+
+# Lo que lleva letras y cifras y se lee igual siempre: «COVID-19», «3D», «5G», «A4», «MP3», «H2O».
+CON_LETRAS = re.compile(r"[^\W\d_]{2,}-\d{1,3}|\d[DGK]|[A-Z]{1,3}\d{1,3}[A-Z]?")
+
+
+def dudas(texto: str, ingles: bool = False) -> list[str]:
+    """Las cifras que se podrían decir de más de una manera, cada una con lo que hay que escribir en su lugar."""
+    palabras, fuera, i = texto.split(), [], 0
+    while i < len(palabras):
+        if not re.search(r"\d", palabras[i]):
+            i += 1
+            continue
+        usa, _ = _una(palabras, i, ingles)
+        cuerpo = PUNTAS.match(palabras[i])[2]
+        solo = re.sub(r"^[-−]|[$€£%]", "", cuerpo)
+        sigue = PUNTAS.match(palabras[i + usa]) if i + usa < len(palabras) and not PUNTAS.match(palabras[i + usa - 1])[3] else None
+        como = ""
+        if re.match(r"0\d", solo):
+            como = "empieza por cero: escríbela en palabras"
+        elif not ingles and re.search(r"(?<![\d.])[1-9]\d{0,2}(?:\.\d{3})+(?!\d)", solo):
+            como = f"¿miles o decimales? Los miles van con coma ({solo.replace('.', ',')}) y los decimales, con una o dos cifras"
+        elif sigue and re.fullmatch(r"\d{1,3}", cuerpo) and re.fullmatch(r"\d{3}", sigue[2]):
+            como = f"los miles van con coma: {cuerpo},{sigue[2]}"
+            usa += 1
+        elif sigue and sigue[2].lower() in ("k", "x", "usd", "eur", "mdd", "mm", "b") + (("m",) if ingles else ()):
+            como = f"escribe «{sigue[2]}» con su palabra, o la moneda con su signo ($, €, £)"
+        elif i and _plana(palabras[i - 1]) in ("usd", "eur"):
+            como = "escribe la moneda con su signo ($, €, £)"
+        elif not ingles and sigue and re.fullmatch(r"[13]\.?º", solo):
+            como = f"«{solo[0]}er» si va con su nombre («{'primer' if solo[0] == '1' else 'tercer'} día»), o en palabras"
+        elif solo != cuerpo and _pegada(solo, ingles):
+            como = "escríbela entera («$3 millones»)"
+        elif not _se_lee(solo, ingles):
+            como = "escríbela en palabras, como se dice"
+        if como:
+            fuera.append(f"«{' '.join(palabras[i:i + usa])}» se puede decir de varias maneras: {como}")
+        i += usa
+    return fuera
+
+
+def _se_lee(solo: str, ingles: bool) -> bool:
+    """Si la cifra tiene una sola lectura."""
+    if pegada := _pegada(solo, ingles):
+        solo = pegada[0]
+    return bool(_numero(solo, ingles) or _rango(solo, ingles) or ordinal(solo, ingles) or CON_LETRAS.fullmatch(solo)
+                or re.fullmatch(r"\d{1,2}:\d{2}", solo) or ingles and re.fullmatch(r"\d{3}0s", solo))
 
 
 def fichas(texto: str, ingles: bool = False) -> list[tuple[str, str | None]]:

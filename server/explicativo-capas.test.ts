@@ -253,6 +253,62 @@ test('las cifras del guion van con números: se ven así y se dicen en palabras'
   assert.doesNotMatch(subtitulos, /=\S*\d/)
 })
 
+test('años, miles, dinero, ordinales, rangos y medidas se dicen bien en los dos idiomas', () => {
+  const casos: [string, boolean, string][] = [
+    ['1 vez', false, 'una vez'],
+    ['31 personas y 21 años', false, 'treinta y una personas y veintiún años'],
+    ['12,500 personas', false, 'doce mil quinientas personas'],
+    ['3,5 kg', false, 'tres punto cinco kilos'],
+    ['$2.50', false, 'dos punto cincuenta dólares'],
+    ['el 3er día y la 2.ª vez', false, 'el tercer día y la segunda vez'],
+    ['10-12 días', false, 'diez a doce días'],
+    ['25 °C a 180 km/h', false, 'veinticinco grados Celsius a ciento ochenta kilómetros por hora'],
+    ['1 hora, 1 km y 5G', false, 'una hora, un kilómetro y cinco G'],
+    ['1914-1918', true, 'nineteen fourteen to nineteen eighteen'],
+    ['the 21st, the 2nd, the 30th', true, 'the twenty-first, the second, the thirtieth'],
+    ['the 1980s and 2005', true, 'the nineteen eighties and two thousand five'],
+    [
+      '1,250 people, 72°F, 1 ft',
+      true,
+      'one thousand two hundred fifty people, seventy-two degrees Fahrenheit, one foot'
+    ],
+    ['12.5% of $1', true, 'twelve point five percent of one dollar']
+  ]
+  const seguras = casos.map(([t, i]) => [t, i])
+  const inseguras: [string, boolean][] = [
+    '12.500 personas',
+    '3 000 euros',
+    '$3M',
+    '50k',
+    '1/2 taza',
+    '007',
+    '40 USD',
+    'USD 40',
+    '1.º lugar',
+    '21.º piso',
+    'los 80s',
+    '10x'
+  ].map((t) => [t, false])
+  inseguras.push(['$3M', true], ['1/2 cup', true], ['10x', true])
+  const pedido = `import json, sys; sys.path.insert(0, sys.argv[1]); from hablado import dudas, hablar; a, b = json.loads(sys.argv[2]); print(json.dumps([[hablar(t, i) for t, i in a], [dudas(t, i) for t, i in a], [dudas(t, i) for t, i in b]]))`
+  const r = python(raiz, '-c', pedido, join(SKILL, 'scripts'), JSON.stringify([seguras, inseguras]))
+  const [dichas, sin, con] = JSON.parse(r.dice) as [string[], string[][], string[][]]
+  assert.deepEqual(
+    dichas,
+    casos.map(([, , va]) => va)
+  )
+  assert.deepEqual(
+    sin,
+    casos.map(() => [])
+  )
+  for (const [k, d] of con.entries()) assert.equal(d.length, 1, `«${inseguras[k][0]}» no se avisa`)
+  assert.match(con[0][0], /12,500/)
+  const dir = proyecto('duda', 'corta')
+  const guion = join(dir, 'guion.md')
+  writeFileSync(guion, `${readFileSync(guion, 'utf8')}\nCostó $3M.\n`)
+  assert.match(reglas(dir)[0].join('\n'), /guion\.md: «\$3M\.» se puede decir de varias maneras/)
+})
+
 test('cada momento se busca en la voz como se dice, también si la palabra sale dos veces', () => {
   const pedido = `
 import json, sys

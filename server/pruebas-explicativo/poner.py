@@ -82,7 +82,7 @@ def tono(archivo: Path, palabras: list[dict], dura: float) -> None:
     for k, p in enumerate(palabras):
         nota, i0 = 2 * math.pi * (150 + 35 * math.sin(k * 0.9)) / RITMO, round(p["s"] * RITMO)
         for i in range(min(largo, len(muestras) - i0)):
-            muestras[i0 + i] = round(9000 * abre[i] * (math.sin(nota * i) + 0.3 * math.sin(3 * nota * i)) / 1.3)
+            muestras[i0 + i] = round(20000 * abre[i] * (math.sin(nota * i) + 0.3 * math.sin(3 * nota * i)) / 1.3)
     if sys.byteorder == "big":
         muestras.byteswap()
     with wave.open(str(archivo), "wb") as w:

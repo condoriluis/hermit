@@ -60,7 +60,7 @@ function wav(segundos: number, marca = 0): Buffer {
 
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 
-test('el catálogo: los 79 sonidos únicos de las skills, sin los 2 sin licencia ni duplicados', async () => {
+test('el catálogo: los 81 sonidos únicos de las skills, sin los 2 sin licencia ni duplicados', async () => {
   const sonidos = await catalogoSonidos(SKILLS)
   const hashes = sonidos.map((s) => sha(readFileSync(s.ruta)))
   // Sin duplicados por contenido ni por id.
@@ -70,9 +70,9 @@ test('el catálogo: los 79 sonidos únicos de las skills, sin los 2 sin licencia
   const fuera = new Set(SIN_LICENCIA.map((r) => sha(readFileSync(join(SKILLS, r)))))
   assert.equal(fuera.size, 2)
   assert.ok(!hashes.some((h) => fuera.has(h)), 'un sonido sin licencia está en el catálogo')
-  // 79 únicos en las carpetas de sonido; fuera los 2 sin licencia, quedan 77.
-  assert.equal(sonidos.length + fuera.size, 79)
-  assert.equal(sonidos.length, 77)
+  // 81 únicos en las carpetas de sonido; fuera los 2 sin licencia, quedan 79.
+  assert.equal(sonidos.length + fuera.size, 81)
+  assert.equal(sonidos.length, 79)
   // Cada uno tiene nombre, grupo y duración, y vive en una carpeta de sonidos de las skills.
   for (const s of sonidos) {
     assert.ok(s.nombre && s.grupo, `${s.ruta} sin nombre o grupo`)

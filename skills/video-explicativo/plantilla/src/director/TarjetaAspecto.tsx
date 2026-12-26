@@ -171,7 +171,6 @@ export const TarjetaAspecto: React.FC<{ t: Tarjeta; p: Paso; desde: number; hast
         </Cuerpo>
       );
     case "versus": {
-      const color = sobre(colorDe(t.color, piel.viva), piel);
       const cada = (ANCHO_TARJETA - 96) / 2;
       const lado = (k: "a" | "b") => {
         const a = spring({ frame: f - desde - (k === "b" ? 5 : 0), fps: FPS, config: { damping: 14, stiffness: 170 } });
@@ -186,7 +185,7 @@ export const TarjetaAspecto: React.FC<{ t: Tarjeta; p: Paso; desde: number; hast
       return (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14, width: ANCHO_TARJETA }}>
           {lado("a")}
-          <span style={{ width: 68, textAlign: "center", fontFamily: L.texto, fontSize: 92, lineHeight: 1, fontWeight: 800, color: legible(color, claro ? PALETA.claro : PALETA.oscuro, 3) }}>≠</span>
+          <span style={{ width: 68, textAlign: "center", fontFamily: L.texto, fontSize: 92, lineHeight: 1, fontWeight: 800, color: legible(colorDe(t.color, PALETA.luz), claro ? PALETA.claro : PALETA.oscuro, 4.5) }}>≠</span>
           {lado("b")}
         </div>
       );
@@ -377,7 +376,7 @@ export const CierreAspecto: React.FC<{ pero: number; unete: number; enlace: numb
     <div style={{ position: "absolute", left: x - ancho / 2, top: arriba, width: ancho }}>
       <div style={{ opacity: Math.min(1, a * 2), transform: forma === "pantalla" ? undefined : `translateY(${(1 - a) * 46}px) scale(${0.94 + 0.06 * a})` }}>{cuerpo}</div>
       {f >= enlace + corrido && campos.donde ? (
-        <div style={{ display: "flex", justifyContent: "center", marginTop: 34 }}>
+        <div style={{ display: "flex", justifyContent: "center", marginTop: forma === "boleto" ? 66 : 34 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 14, background: "#111111", color: "#ffffff", padding: "14px 30px", borderRadius: forma === "boleto" ? 8 : 999, opacity: Math.min(1, d * 2), transform: `scale(${0.8 + 0.2 * d})` }}>
             <Glifo nombre="Link" tam={44} peso="bold" />
             <Letra x={textos.donde} estilo={{ fontWeight: L.pesos[1] }} />

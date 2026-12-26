@@ -49,8 +49,8 @@ const TitularAspecto: React.FC = () => {
       {palabras.map((w, i) => {
         if (!w.trim()) return <React.Fragment key={i}>{w}</React.Fragment>;
         k++;
-        // Entero en medio segundo, tenga las palabras que tenga.
-        const desde = capa.f0 + Math.min(k * 3, 15);
+        // Entero en medio segundo, tenga las palabras que tenga; en el primer cuadro del video ya se leen las primeras.
+        const desde = capa.f0 - (capa.f0 ? 0 : 6) + Math.min(k * 3, 15);
         const a = spring({ frame: f - desde, fps: 30, config: { damping: 12, stiffness: 210, mass: 0.6 } });
         const remata = i === ultima;
         const marca: React.CSSProperties = !remata
