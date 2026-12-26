@@ -11,9 +11,9 @@ import * as plantilla from '../skills/video-explicativo/plantilla/src/edicion.ts
 import { huellaDeCapa } from '../shared/recortes.ts'
 import {
   type Datos,
-  dentroDeAlgo,
   lee,
   linea,
+  mirada,
   proyecto as enCarpeta,
   python,
   reglas,
@@ -341,7 +341,7 @@ for (const [historia, formato] of [
     // Rodeando la llave de la larga, la cámara cruzaba la torre: cinco segundos de una pared.
     const dir = proyecto(`camara-${historia}-${formato}`, historia, { formato })
     linea(dir)
-    assert.deepEqual(dentroDeAlgo(dir), [])
+    assert.deepEqual(mirada(dir).dentro, [])
   })
 
 test('un rótulo largo va en un renglón que cabe en su tarjeta, y lo que se ajusta a su texto tiene tope de ancho', () => {
@@ -353,4 +353,22 @@ test('un rótulo largo va en un renglón que cabe en su tarjeta, y lo que se aju
   const tarjeta = readFileSync(join(SKILL, 'plantilla', 'src', 'director', 'TarjetaAspecto.tsx'), 'utf8')
   assert.match(tarjeta, /CABE: React\.CSSProperties = \{ maxWidth: ANCHO_TARJETA/)
   assert.equal(tarjeta.match(/estilo=\{(CABE|\{ \.\.\.CABE)/g)?.length, 2)
+})
+
+test('ninguna toma sostiene más de cinco segundos, por largo que sea su momento', () => {
+  // Con un movimiento por momento, la larga se quedaba hasta siete segundos en el mismo encuadre: se va frenando.
+  for (const [historia, formato] of [
+    ['larga', 'horizontal'],
+    ['larga', 'vertical'],
+    ['corta', 'horizontal']
+  ] as const) {
+    const dir = proyecto(`tomas-${historia}-${formato}`, historia, { formato })
+    linea(dir)
+    const { tomas, cierre } = mirada(dir)
+    const largas = tomas
+      .filter((t) => t.en < cierre)
+      .map((t, i) => ({ ...t, s: ((tomas[i + 1]?.en ?? cierre) - t.en) / 30 }))
+      .filter((t) => t.s > 5)
+    assert.deepEqual(largas, [], `${historia} ${formato}`)
+  }
 })

@@ -105,6 +105,8 @@ export function reglas(dir: string): [string[], string[]] {
 
 // Los cuadros en que la cámara está metida en algo que se ve, siguiéndola por todo el video.
 const DENTRO = `
+  cierre: CANAL?.pero ?? DURACION,
+  tomas: TOMAS.map(({ n, en }) => ({ n, en })),
   dentro: (() => {
     const fuera = [];
     for (let f = 0; f < DURACION; f += 5) {
@@ -124,14 +126,15 @@ const DENTRO = `
   })(),
   clips: textos,`
 
-/** Dónde se mete la cámara en una cosa que se ve («14250: torre»), con el director del proyecto. */
-export function dentroDeAlgo(dir: string): string[] {
+type Mirada = { dentro: string[]; tomas: { n: string; en: number }[]; cierre: number }
+/** La cámara del director del proyecto: sus tomas, y dónde se mete en una cosa que se ve («14250: torre»). */
+export function mirada(dir: string): Mirada {
   const guion = readFileSync(join(SKILL, 'scripts', 'escribir.mjs'), 'utf8')
   const con = guion
     .replace('  clips: textos,', () => DENTRO)
     .replace(
       'export const edicion',
-      'import { centroDe, GUION, PLANOS, radioDe, VISITAS } from "./src/director/guion";\n' +
+      'import { CANAL, centroDe, GUION, PLANOS, radioDe, TOMAS, VISITAS } from "./src/director/guion";\n' +
         'import { vistaEn } from "./src/mundo/camara";\nexport const edicion'
     )
   if (!con.includes('dentro:') || !con.includes('vistaEn'))
@@ -140,5 +143,5 @@ export function dentroDeAlgo(dir: string): string[] {
   writeFileSync(mio, con)
   const r = spawnSync(process.execPath, [mio], { cwd: dir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   if (r.status) throw new Error(r.stderr)
-  return JSON.parse(r.stdout).dentro
+  return JSON.parse(r.stdout)
 }
