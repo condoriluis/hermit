@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import {
+  type Escena,
   anoEn,
   camaraEn,
   comparacionEn,
@@ -14,7 +15,7 @@ import {
   rutaEn,
   territorioEn
 } from '../skills/mapas-animados/plantilla/src/mapa.ts'
-import { Escenario, reparte } from '../skills/mapas-animados/plantilla/src/escena.ts'
+import { bordes, Escenario, mirada, quienes, reparte } from '../skills/mapas-animados/plantilla/src/escena.ts'
 import { MEDIOS, PIEZAS, pieza } from '../skills/mapas-animados/plantilla/src/piezas.ts'
 import {
   type Armado,
@@ -108,6 +109,52 @@ function seLee(a: Armado, formato: Formato, que: string) {
   for (const c of a.ed.clips)
     for (const [, t] of c.html.matchAll(/font-size:([\d.]+)px/g))
       assert.ok(Number(t) >= MINIMA[formato] * 0.79, `${que}: letra de ${t} px en ${c.html.slice(0, 80)}`)
+}
+
+/** Que nadie sitúe mal un lugar: cada nombre junto al suyo, y su línea sin cruzar otro nombre ni otra línea. */
+function seSitua(a: Armado, que: string) {
+  type Raya = [number, number, number, number]
+  const cruza = ([ax, ay, bx, by]: Raya, [cx, cy, dx, dy]: Raya) => {
+    const lado = (px: number, py: number, qx: number, qy: number, x: number, y: number) =>
+      (qx - px) * (y - py) - (qy - py) * (x - px) > 0
+    return (
+      lado(ax, ay, bx, by, cx, cy) !== lado(ax, ay, bx, by, dx, dy) &&
+      lado(cx, cy, dx, dy, ax, ay) !== lado(cx, cy, dx, dy, bx, by)
+    )
+  }
+  const todos = nombres(a)
+  const ns = todos.filter((n) => !/ma-(territorio|zona|valor)"/.test(n.c.html))
+  let lineas = 0
+  for (const n of ns) {
+    const [dx, dy, w, h] = (/data-corre="([^"]+)"/.exec(n.c.html)?.[1] ?? '').split(' ').map(Number)
+    const [cx, cy] = [Math.min(Math.max(0, dx), dx + w), Math.min(Math.max(0, dy), dy + h)]
+    const lejos = Math.hypot(cx, cy)
+    assert.ok(
+      lejos <= Math.min(a.ed.ancho, a.ed.alto) * 0.125,
+      `${que}: «${n.texto}» a ${Math.round(lejos)} px de su lugar`
+    )
+    if (!n.c.html.includes('ma-hilo')) continue
+    lineas++
+    const raya = (m: (typeof ns)[number], f: number): Raya => {
+      const [mx, my, mw, mh] = m.caja(f)
+      const [ex, ey] = (/data-corre="([^"]+)"/.exec(m.c.html)?.[1] ?? '').split(' ').map(Number)
+      const [px, py] = [mx - ex, my - ey]
+      return [px, py, Math.min(Math.max(px, mx), mx + mw), Math.min(Math.max(py, my), my + mh)]
+    }
+    for (let f = n.c.f0 + 8; f < n.c.f1 - 8; f += 9)
+      for (const o of todos) {
+        if (o === n || f < o.c.f0 + 8 || f >= o.c.f1 - 8) continue
+        const suya = raya(n, f)
+        const [x, y, ow, oh] = o.caja(f)
+        const dice = `${que}: la línea de «${n.texto}» cruza, en el cuadro ${f},`
+        assert.ok(
+          !cruza(suya, [x, y, x + ow, y + oh]) && !cruza(suya, [x, y + oh, x + ow, y]),
+          `${dice} el nombre «${o.texto}»`
+        )
+        if (o.c.html.includes('ma-hilo')) assert.ok(!cruza(suya, raya(o, f)), `${dice} la de «${o.texto}»`)
+      }
+  }
+  return lineas
 }
 
 /** Los que no son un nombre: cada uno dentro de lo seguro. */
@@ -657,7 +704,7 @@ for (const formato of FORMATOS) {
     seLee(a, formato, 'mongoles')
   })
 
-  test(`mapas, ${formato}: nombres largos y quince a la vez, todos puestos`, () => {
+  test(`mapas, ${formato}: nombres largos y quince a la vez, cada uno junto a su lugar`, () => {
     const lugares = Object.fromEntries(
       [
         ['Santa Cruz de la Sierra', -63.18, -17.78],
@@ -678,10 +725,56 @@ for (const formato of FORMATOS) {
       ].map(([nombre, lon, lat], i) => [`l${i}`, { nombre, lon, lat, fuente: 'f' }])
     )
     const a = sueltos({ lugares }, [{ lugares: Object.keys(lugares), titulo: 'Quince ciudades' }], formato)
-    assert.equal(nombres(a).filter((n) => Object.values(lugares).some((l) => l.nombre === n.texto)).length, 15)
+    // Entre los del sur no hay sitio para todos sin que una línea cruce a otro: falta uno, y se avisa.
+    const puestos = nombres(a).map((n) => n.texto)
+    const faltan = Object.values(lugares).filter((l) => !puestos.includes(String(l.nombre)))
+    assert.ok(faltan.length < 2, `faltan ${faltan.map((l) => l.nombre)}`)
+    for (const l of faltan) assert.ok(a.fallos.some((f) => f.startsWith('aviso') && f.includes(`«${l.nombre}»`)))
     seLee(a, formato, 'quince')
+    seSitua(a, `quince, ${formato}`)
   })
 }
+
+test('mapas: en un video entero, ningún nombre se aleja de su lugar ni su línea cruza a otro', () => {
+  let lineas = 0
+  for (const cual of ['vuelta', 'roma'] as const)
+    for (const formato of FORMATOS) lineas += seSitua(montado(cual, formato), `${cual}, ${formato}`)
+  assert.ok(lineas > 4, `${lineas} líneas`)
+})
+
+test('mapas: donde no caben todos los nombres falta el que menos importa, y se avisa', () => {
+  // Doce pueblos en un palmo, con otro lejos que obliga a verlos de lejos.
+  const lugares: Record<string, object> = {}
+  for (let i = 0; i < 12; i++)
+    lugares[`p${i}`] = {
+      nombre: `Pueblo largo ${'ABCDEFGHIJKL'[i]}`,
+      lon: 2 + (i % 4) * 0.7,
+      lat: 46 + Math.floor(i / 4) * 0.6,
+      fuente: 'f'
+    }
+  lugares.lejos = { nombre: 'Lejos', lon: 60, lat: 30, fuente: 'f' }
+  const arma = () =>
+    sueltos({ lugares }, [{ lugares: ['lejos', ...Object.keys(lugares).slice(0, 12)], titulo: 'Un palmo' }], 'vertical')
+  const a = arma()
+  const puestos = nombres(a)
+    .map((n) => n.texto)
+    .filter((n) => /^(Pueblo|Lejos)/.test(n))
+  const faltan = Object.values(lugares)
+    .map((l) => (l as { nombre: string }).nombre)
+    .filter((n) => !puestos.includes(n))
+  assert.ok(faltan.length > 0 && faltan.length < 10, `faltan ${faltan.length}`)
+  // Los primeros de la lista son los que más pesan.
+  for (const n of ['Lejos', 'Pueblo largo A']) assert.ok(puestos.includes(n), `falta «${n}»`)
+  for (const n of faltan)
+    assert.ok(
+      a.fallos.some((f) => f.startsWith('aviso') && f.includes(`«${n}»`) && /menos lugares|vista/.test(f)),
+      n
+    )
+  // Sin su nombre, tampoco sale su punto.
+  assert.equal(a.ed.mapa.pines.length, puestos.length)
+  seSitua(a, 'un palmo')
+  assert.deepEqual(arma().ed, a.ed, 'los mismos datos dan siempre lo mismo')
+})
 
 test('mapas: lo que se compara conserva su tamaño real', () => {
   const a = sueltos({}, [{ comparacion: { este: 'GL', sobre: 'CD' }, titulo: 'Groenlandia' }], 'horizontal')
@@ -889,6 +982,80 @@ test('mapas: las piezas que `--revisa` deja pedir son las que la plantilla sabe 
       assert.equal(puestas.filter((p) => p.papel !== 'borde').length, piezas.length * 2)
       for (const p of puestas) assert.ok(Number.isFinite(p.x) && p.y > 3, `${suelo}: ${JSON.stringify([p.x, p.y])}`)
     }
+})
+
+test('mapas: en un lugar, la gente y sus animales salen enteros todo el rato, mueva lo que se mueva la cámara', () => {
+  const mira = (e: Escena, ancho: number, alto: number, que: string) => {
+    let grupos = 0
+    for (let f = e.f0; f < e.f1; f += 6) {
+      const m = mirada(e, f, ancho, alto)
+      for (const p of quienes(e, f, ancho, alto)) {
+        if (!/^(uno|otro|centro)$/.test(p.papel ?? '')) continue
+        grupos++
+        const [a, b] = bordes(p, m)
+        assert.ok(
+          a >= 0 && b <= ancho,
+          `${que}, cuadro ${f - e.f0}: ${p.nombre} de ${Math.round(a)} a ${Math.round(b)}`
+        )
+      }
+    }
+    return grupos
+  }
+  // Al hacerles sitio, los dos bandos de una batalla no se mezclan ni tapan al capitán.
+  const aparte = (e: Escena, ancho: number, alto: number, que: string) => {
+    const f = e.f1 - 1
+    const m = mirada(e, f, ancho, alto)
+    const ps = quienes(e, f, ancho, alto)
+    const de = (papel: string) => ps.filter((p) => p.papel === papel && !/estandarte|elefante/.test(p.nombre))
+    const centros = (papel: string) => de(papel).map((p) => m.proyecta([p.x, p.y, 0])[0])
+    if (e.suelo === 'campo' && de('uno').length && de('otro').length)
+      assert.ok(Math.max(...centros('uno')) < Math.min(...centros('otro')), `${que}: los bandos se mezclan`)
+    for (const c of ps.filter((p) => p.nombre === 'capitan')) {
+      const [x] = m.proyecta([c.x, c.y, 0])
+      const tapan = ps.filter(
+        (p) =>
+          p.papel === 'uno' && p.y < c.y && Math.abs(m.proyecta([p.x, p.y, 0])[0] - x) < m.mide([p.x, p.y, 0]) * 0.3
+      )
+      assert.deepEqual(
+        tapan.map((p) => p.nombre),
+        [],
+        `${que}: tapan al capitán`
+      )
+    }
+  }
+  let vistos = 0
+  for (const cual of ['vuelta', 'roma'] as const)
+    for (const formato of FORMATOS) {
+      const { ed } = montado(cual, formato)
+      for (const e of ed.mapa.escenas) {
+        vistos += mira(e, ed.ancho, ed.alto, `${cual}, ${formato}, ${e.suelo}`)
+        aparte(e, ed.ancho, ed.alto, `${cual}, ${formato}, ${e.suelo}`)
+      }
+    }
+  assert.ok(vistos > 1000, `${vistos}`)
+  // Y con lo más que se puede pedir.
+  for (const [w, h] of [
+    [1080, 1920],
+    [1920, 1080]
+  ])
+    for (const suelo of ['campo', 'playa', 'frontera', 'puerto', 'nieve'] as const)
+      for (const piezas of [
+        [
+          ['legionario', 30],
+          ['elefante', 4],
+          ['guerrero', 12]
+        ],
+        [
+          ['camello', 3],
+          ['marinero', 4]
+        ],
+        [
+          ['capitan', 1],
+          ['hueste', 2],
+          ['legion', 2]
+        ]
+      ] as [string, number][][])
+        mira({ f0: 90, f1: 330, suelo, piezas }, w, h, `${suelo} con ${piezas[0]} en ${w}×${h}`)
 })
 
 test('mapas: tras un viaje, el mapa sigue donde se llegó, y quien llegó no desaparece en la foto', () => {
