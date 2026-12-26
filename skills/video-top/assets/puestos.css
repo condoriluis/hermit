@@ -14,6 +14,12 @@
 .pst-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .pst-layer img { display: block; }
 .pst-clip { position: absolute; inset: 0; overflow: hidden; }
+/* Las fotos y los clips vienen de sitios distintos: el mismo revelado y un velo del color del top los hacen de una misma película. */
+.pst-layer img, .pst-clip { filter: var(--pst-revelado); }
+.pst-clip img { filter: none; }
+.pst-retrato:not(.pst-sin-foto) .pst-dentro::after, .pst-con-foto .pst-dentro::after, .pst-cortina::after, .pst-llena::before, .pst-clip::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; background: var(--pst-velo); mix-blend-mode: soft-light; opacity: 0.34; pointer-events: none; }
+.pst-llena > .pst-sombra { z-index: 1; }
 
 /* ---- las letras ----------------------------------------------------------- */
 .pst-letra-titulo { font-family: var(--pst-titulo), sans-serif; line-height: var(--pst-interlinea); text-wrap: balance; white-space: pre-line; }
@@ -111,14 +117,14 @@
 .pst-dos .pst-lleno, rect.pst-dos, circle.pst-dos { fill: var(--pst-otro); }
 .pst-apagado .pst-lleno, rect.pst-apagado { fill: color-mix(in srgb, var(--pst-letra) 22%, var(--pst-fondo)); }
 .pst-corte { fill: none; stroke: var(--pst-fondo); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
-.pst-m-plano .pst-figura .pst-lleno { fill-opacity: 0.3; stroke-width: 3; vector-effect: non-scaling-stroke; }
+.pst-m-plano .pst-figura .pst-lleno { fill-opacity: 0.5; stroke-width: 3; vector-effect: non-scaling-stroke; }
 .pst-m-plano .pst-uno .pst-lleno { stroke: var(--pst-acento); }
 .pst-m-plano .pst-dos .pst-lleno { stroke: var(--pst-otro); }
 .pst-m-plano .pst-apagado .pst-lleno { stroke: color-mix(in srgb, var(--pst-letra) 40%, var(--pst-fondo)); }
 .pst-m-plano .pst-corte { stroke: var(--pst-letra); opacity: 0.6; }
 .pst-piso { fill: none; stroke: var(--pst-letra); stroke-width: 5; vector-effect: non-scaling-stroke; }
 .pst-cota { fill: none; stroke: var(--pst-letra); stroke-width: 5; }
-.pst-cota[pathLength], .pst-senal, .pst-hilo, .pst-flecha, .pst-trazo { stroke-dasharray: 1 1.1; }
+.pst-cota[pathLength], .pst-senal, .pst-flecha, .pst-trazo { stroke-dasharray: 1 1.1; }
 .pst-guia { fill: none; stroke: var(--pst-letra); stroke-width: 3; opacity: 0.6; }
 .pst-disco { stroke: var(--pst-fondo); stroke-width: 4; }
 
@@ -140,6 +146,7 @@
 .pst-capa { fill: color-mix(in srgb, var(--pst-otro) calc(20% + var(--n) * 70%), var(--pst-fondo)); stroke: var(--pst-fondo); stroke-width: 3; }
 .pst-hilo { stroke: var(--pst-letra); stroke-width: 7; }
 .pst-punto { fill: var(--pst-acento); stroke: var(--pst-fondo); stroke-width: 4; }
+rect.pst-riel { fill: color-mix(in srgb, var(--pst-letra) 9%, var(--pst-fondo)); }
 .pst-onda-fija { fill: none; stroke: var(--pst-letra); stroke-width: 5; }
 .pst-marca-valor { background: var(--pst-fondo); color: var(--pst-letra); padding: 4px 16px; }
 .pst-trazo { fill: none; stroke: var(--pst-letra); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -185,9 +192,13 @@
 .pst-m-plano .pst-categoria { color: var(--pst-acento); }
 .pst-m-arcade .pst-num { color: var(--pst-acento); text-shadow: 12px 12px 0 color-mix(in srgb, var(--pst-letra) 34%, var(--pst-fondo)); }
 .pst-m-arcade .pst-valor { background: var(--pst-acento); color: var(--pst-sobre); padding: 8px 22px; }
+/* La letra de bloques es delgada: el contorno del mismo color la engorda sin perder sus esquinas. */
+.pst-m-arcade .pst-letra-titulo:not(.pst-chapa-num) { -webkit-text-stroke: 0.045em currentColor; }
 .pst-m-arcade .pst-categoria { color: var(--pst-acento); }
 .pst-m-revista .pst-num { color: var(--pst-acento); line-height: 0.8; }
 .pst-m-revista .pst-nombre { background: var(--pst-fondo); padding: 18px 26px 6px; }
+.pst-m-revista .pst-chapa-num { font-family: var(--pst-texto), sans-serif; }
+.pst-m-revista .pst-placa .pst-valor { align-self: stretch; }
 .pst-m-revista .pst-valor { background: var(--pst-fondo); padding: 0 26px 14px; }
 .pst-m-revista .pst-placa { gap: 0; }
 .pst-m-revista .pst-categoria { background: var(--pst-fondo); color: var(--pst-acento); padding: 14px 26px; }

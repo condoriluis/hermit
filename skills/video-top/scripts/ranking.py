@@ -70,9 +70,11 @@ DE_MOMENTO = {"palabra", "vez", "hecho", "de"}
 ELEGIDO = {"seleccion", "seleccionamos", "eleccion", "elegi", "elegimos", "elegidos", "elegidas", "escogi", "escogimos", "escogidos",
            "escogidas", "favoritos", "favoritas", "preferidos", "preferidas", "selection", "picked", "chose", "picks", "favorites"}
 # Lo que un título solo puede decir con una medida detrás.
-SUPERLATIVO = re.compile(r"\b(?:el|la|los|las|lo|the)\b(?:\s+\w+){0,4}?\s+(?:mas|menos|most|least)\s+\w+"
-                         r"|\b(?:mayor|mayores|mejor|mejores|peor|peores|maxim[oa]s?|minim[oa]s?|records?)\b"
-                         r"|\b(?:biggest|largest|tallest|best|worst|greatest|fastest|oldest|deadliest|longest|highest|smallest)\b")
+# («los que más nos gustaron» es un gusto, y se puede).
+SUPERLATIVO = re.compile(r"\b(?:el|la|los|las|lo|the)\b(?:\s+\w+){0,4}?\s+(?:mas|menos|most|least)\s+(?!(?:nos|me|te|les?)\b)\w+"
+                         r"|\bthe\s+(?:\w+\s+){0,2}?(?:big|larg|tall|great|fast|old|dead|deadli|long|high|small|short|rich|poor|cheap|strong|heavi|deep|cold|hot|hott)est\b")
+# Lo que puede ser un superlativo o no: se avisa.
+PARECE = re.compile(r"\b(?:mas|most|mayor|mayores|mejor|mejores|peor|peores|maxim[oa]s?|minim[oa]s?|records?|best|worst|(?!interest|forest|honest|harvest|request|suggest|west|test|rest|guest|quest|nest|chest)\w{3,}est)\b(?!\s+(?:de|que|than|nos|me|te|les?)\b)")
 LETRAS = ("cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez")
 _PUESTO = re.compile(r"((?:\b(?:n[uú]mero|puesto|top|los|the|number)|(?<!\ba )\blas)\s+)(\d{1,2})(?![\d%]|[.,:]\d)", re.I)
 _TRAZO = re.compile(r"[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s+-]+")
@@ -117,6 +119,8 @@ def valor_de(datos: dict, p: dict) -> str:
     """El valor de un puesto con su unidad, o nada en una selección. `muestra`: escrito de otra manera («1889»)."""
     if not es_numero(p.get("valor")):
         return ""
+    if (datos.get("criterio") or {}).get("fecha") is True and not p.get("muestra"):
+        return str(p["valor"])
     return p.get("muestra") or f"{numero(p['valor'])} {medida_de(datos, p).get('unidad') or ''}".strip()
 
 
@@ -168,7 +172,8 @@ def fotos_de(datos: dict, m: dict) -> list[dict]:
         return [{"foto": (d.get(k) or {}).get("foto", "")} for k in ("antes", "ahora")]
     tabla = {p.get("puesto"): p for p in datos["puestos"]}
     suyos = [m["puesto"]] if t == "puesto" else m["duelo"] if t == "duelo" else [
-        n for n in tiras_de(datos) if n != 1 or datos["estructura"] == "categorias"] if t == "titulo" else []
+        n for n in tiras_de(datos) if n != 1 or datos["estructura"] == "categorias"] if t == "titulo" else sorted(tabla) if (
+        t == "cierre" and len(tabla) <= 6) else []
     return [{"foto": tabla[n]["foto"]} for n in suyos if tabla.get(n, {}).get("foto")]
 
 
@@ -390,7 +395,7 @@ def _criterio(datos: dict, tabla: dict[int, dict], errores: list[str]) -> None:
         errores.append('falta `criterio`: {"mide", "unidad", "orden", "hecho"}, lo que se mide y su fuente; sin una medida, '
                        '{"seleccion": true, "texto"}')
         return
-    if sobran := set(c) - {"mide", "unidad", "orden", "hecho", "texto", "seleccion"}:
+    if sobran := set(c) - {"mide", "unidad", "orden", "hecho", "texto", "seleccion", "empates", "fecha"}:
         errores.append(f"criterio: clave(s) que no van: {', '.join(sorted(sobran))}")
     _texto("criterio", "texto", c.get("texto"), 90, errores, falta=por_cat or not se_mide(datos))
     if c.get("seleccion") not in (None, True):
@@ -406,14 +411,22 @@ def _criterio(datos: dict, tabla: dict[int, dict], errores: list[str]) -> None:
         return
     _texto("criterio", "mide", c.get("mide"), 40, errores)
     _texto("criterio", "unidad", c.get("unidad"), 12, errores, falta=False)
+    if c.get("fecha") not in (None, True) or c.get("empates") not in (None, True):
+        errores.append("criterio: `fecha` y `empates` son true o se quitan")
+    elif c.get("fecha"):
+        if c.get("unidad"):
+            errores.append("criterio: con `fecha`, los valores son años y no llevan `unidad`")
+        if malos := [p["valor"] for p in tabla.values() if es_numero(p.get("valor")) and not (es_entero(p["valor"]) and p["valor"] <= 2200)]:
+            errores.append(f"criterio: con `fecha`, `valor` es un año, no {malos[0]}")
     if c.get("orden") not in ("mayor", "menor"):
         errores.append('criterio: `orden` es "mayor" (el 1 es el que más mide) o "menor"')
     elif all(es_numero(p.get("valor")) for p in tabla.values()):
         signo = 1 if c["orden"] == "mayor" else -1
         for a in range(1, len(tabla)):
             x, y = tabla[a], tabla[a + 1]
-            if x["valor"] == y["valor"]:
-                errores.append(f"los puestos {a} y {a + 1} miden lo mismo ({valor_de(datos, x)}): no hay uno antes que otro")
+            if x["valor"] == y["valor"] and (c.get("empates") is not True or datos.get("estructura") == "duelos"):
+                errores.append(f"los puestos {a} y {a + 1} miden lo mismo ({valor_de(datos, x)}): no hay uno antes que otro"
+                               + ("" if datos.get("estructura") == "duelos" else '; si la fuente los da empatados, `"empates": true` en `criterio`'))
             elif (x["valor"] - y["valor"]) * signo < 0:
                 errores.append(f"el puesto {a} («{x.get('nombre')}», {valor_de(datos, x)}) va por delante del {a + 1} («{y.get('nombre')}», "
                                f"{valor_de(datos, y)}) y con ese criterio es al revés")
@@ -552,7 +565,7 @@ def _hechos(proyecto: Path, datos: dict, tabla: dict[int, dict], orden: list[str
     r["hechos"], r["imagenes"] = leido.hechos, leido.imagenes
     if leido.hechos:
         for que, rutas in [*((ques[k], [f.get("foto", f.get("clip")) for f in fotos_de(datos, m)]) for k, m in enumerate(datos["momentos"])
-                             if orden[k] not in ("puesto", "duelo", "titulo")), *((f"puesto {n}", [p["foto"]]) for n, p in tabla.items() if p.get("foto"))]:
+                             if orden[k] not in ("puesto", "duelo", "titulo", "cierre")), *((f"puesto {n}", [p["foto"]]) for n, p in tabla.items() if p.get("foto"))]:
             errores += hechos.sin_dueno(que, rutas, leido.imagenes)
 
 
@@ -579,7 +592,7 @@ def duran_los_puestos(datos: dict, duran: list[float]) -> dict[int, float]:
 
 
 def _reparto(datos: dict, duran: list[float], de: str) -> list[str]:
-    """Que cada puesto dure lo que merece, y el primero no sea el que menos."""
+    """Que cada puesto dure lo que merece, y el primero no sea el que menos. Se avisa: quien lo pide parejo, lo quiere así."""
     d = duran_los_puestos(datos, duran)
     if len(d) < len(datos["puestos"]):
         return []
@@ -699,12 +712,18 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
         inicios = [*entran, len(dichas)]
         duran = [(b - a) / VOZ for a, b in zip(inicios, inicios[1:])]
         errores += _ritmo(ques, duran, regla, "(estimados)")
-        errores += _reparto(datos, duran, "estimados")
+        r["avisos"] += _reparto(datos, duran, "estimados")
         if version == "larga":
             abren = [a / VOZ for a, t in zip(entran, orden) if t in ("puesto", "duelo")]
             errores += capitulos_mal(abren, len(dichas) / VOZ, cada=CAPITULO)
     if not errores or all(isinstance(datos.get(k), str) for k in ("titulo", "portada_titulo")):
         _hechos(proyecto, datos, tabla, orden, ques, guion, r, errores)
+    if not se_mide(datos):
+        for donde, texto in (("`titulo`", datos.get("titulo")), ("`portada_titulo`", datos.get("portada_titulo")), ("el guion", guion)):
+            vistos = {m.group(0) for p in ((SUPERLATIVO,) if donde == "el guion" else (SUPERLATIVO, PARECE)) for m in p.finditer(llano(str(texto or "")))}
+            if vistos:
+                r["avisos"].append(f"{donde} dice {', '.join(f'«{v}»' for v in sorted(vistos)[:4])} y esto es una selección, sin una medida: "
+                                   "si promete que es el que más, dilo de otra manera")
     if not errores:
         r["avisos"] += variedad.avisos(proyecto, "top.json", huella, aspecto.CLAVES)
     return r, errores
@@ -746,12 +765,12 @@ def _se_dice(datos: dict, orden: list[str], tabla: dict[int, dict], guion: str, 
     return fuera
 
 
-def con_la_voz(leido: dict, momentos_t: list[dict], total: float) -> list[str]:
-    """Lo mismo con la voz de verdad (`t0`, `t1`), antes de renderizar."""
+def con_la_voz(leido: dict, momentos_t: list[dict], total: float) -> tuple[list[str], list[str]]:
+    """Lo mismo con la voz de verdad (`t0`, `t1`), antes de renderizar: lo que está mal y lo que solo se avisa."""
     datos, version = leido["datos"], leido["version"]
     ques = [f"momento {k + 1} («{m['palabra']}»)" for k, m in enumerate(momentos_t)]
     duran = [m["t1"] - m["t0"] for m in momentos_t]
-    fuera = _ritmo(ques, duran, VERSIONES[version], "de voz") + _reparto(datos, duran, "de voz") + voz_mal(total, rango(datos, version), "el top")
+    fuera = _ritmo(ques, duran, VERSIONES[version], "de voz") + voz_mal(total, rango(datos, version), "el top")
     if version == "larga":
         fuera += capitulos_mal([t for t, _ in entradas_de(momentos_t, datos)], total, "de voz", CAPITULO)
-    return fuera
+    return fuera, _reparto(datos, duran, "de voz")

@@ -55,4 +55,4 @@
 - Imagen: fuentes/imagenes/quilla.png — dibujo de las pruebas de Hermit
 - Imagen: fuentes/imagenes/condor.png — dibujo de las pruebas de Hermit
 - Imagen: fuentes/imagenes/balsa.png — dibujo de las pruebas de Hermit
-- Imagen: fuentes/imagenes/mar.mp4 — animación de las pruebas de Hermit
+- Imagen: fuentes/imagenes/viento.mp4 — animación de las pruebas de Hermit

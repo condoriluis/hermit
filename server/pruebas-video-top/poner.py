@@ -68,7 +68,7 @@ def _faro(d, x, suelo, alto, ancho, tono, franjas=None, cabeza=(178, 44, 38)):
     d.pieslice([x - lin * 1.2, arriba - alto * 0.23, x + lin * 1.2, arriba - alto * 0.07], 180, 360, fill=cabeza)
 
 
-def _puente(d, tipo, y, tono):
+def _puente(d, tipo, y, tono, mece=0.0):
     if tipo == "arcos":
         d.rectangle([0, y, W, y + 70], fill=tono)
         d.rectangle([0, y + 70, W, y + 470], fill=tuple(round(v * 0.9) for v in tono))
@@ -101,10 +101,13 @@ def _puente(d, tipo, y, tono):
             d.rectangle([x - 26, y - 470, x + 26, y + 330], fill=tono)
             d.rectangle([x - 60, y - 470, x + 60, y - 440], fill=tono)
         curva = lambda x: y - 450 + 430 * (1 - ((x - 800) / 400) ** 2) if 400 <= x <= 1200 else y - 450 + 450 * min(1, (400 - x if x < 400 else x - 1200) / 400)
+        # El tablero que mece el viento, entre las dos torres.
+        baja = lambda x: y + mece * max(0.0, 1 - ((x - 800) / 400) ** 2)
         for x in range(0, W, 40):
-            d.line([(x, curva(x)), (x, y)], fill=tono, width=4)
+            d.line([(x, curva(x)), (x, baja(x))], fill=tono, width=4)
         d.line([(x, curva(x)) for x in range(0, W + 1, 10)], fill=tono, width=13)
-        d.rectangle([0, y, W, y + 30], fill=tuple(round(v * 0.7) for v in tono))
+        orilla = [(x, baja(x)) for x in range(0, W + 1, 20)]
+        d.polygon([*orilla, *((x, b + 30) for x, b in reversed(orilla))], fill=tuple(round(v * 0.7) for v in tono))
     else:  # tablas
         roto = tipo == "roto"
         for k in range(32):
@@ -216,17 +219,20 @@ def dibujar(nombre: str):
     return Image.blend(im.filter(ImageFilter.GaussianBlur(1.1)), ruido, 0.06)
 
 
-def _clip(casa: Path) -> None:
-    """El mar que se mueve, con su faro: ocho segundos."""
+def _clip(casa: Path, nombre: str) -> None:
+    """El mar que se mueve, con su faro o con un puente que mece el viento: diez segundos."""
     from PIL import ImageDraw
 
     fondo, _ = _cielo((40, 60, 112), (236, 158, 116), 760)
-    _faro(ImageDraw.Draw(fondo), 1180, 780, 460, 110, (238, 234, 224), None)
+    if nombre == "mar.mp4":
+        _faro(ImageDraw.Draw(fondo), 860, 780, 460, 110, (238, 234, 224), None)
     cuadros = casa / "_cuadros"
     cuadros.mkdir(exist_ok=True)
-    for k in range(240):
+    for k in range(300):
         im = fondo.copy()
         d = ImageDraw.Draw(im)
+        if nombre != "mar.mp4":
+            _puente(d, "colgante", 600, (188, 62, 40), 26 * math.sin(k / 16))
         for fila in range(5):
             y, tono = 720 + fila * 100, (30 + fila * 7, 58 + fila * 9, 92 + fila * 9)
             p = [(x, y + 20 * math.sin(x / (130 - fila * 12) + fila * 1.9 + k / (14 + fila))) for x in range(-20, W + 40, 20)]
@@ -234,7 +240,7 @@ def _clip(casa: Path) -> None:
             d.line(p, fill=tuple(v + 50 for v in tono), width=5)
         im.crop((0, 150, 1600, 1050)).save(cuadros / f"{k:04d}.jpg", quality=90)
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-framerate", "30", "-i", str(cuadros / "%04d.jpg"), "-c:v", "libx264",
-                    "-pix_fmt", "yuv420p", "-crf", "20", str(casa / "mar.mp4")], check=True)
+                    "-pix_fmt", "yuv420p", "-crf", "20", str(casa / nombre)], check=True)
     shutil.rmtree(cuadros)
 
 
@@ -252,8 +258,9 @@ def poner(cual: str, proyecto: Path, entera: bool = True) -> None:
             (casa / f).write_bytes(b"dibujo")
         elif f.endswith(".png"):
             dibujar(f[:-4]).save(casa / f)
+        else:
+            _clip(casa, f)
     if entera:
-        _clip(casa)
         historia.musica(proyecto)
 
 
