@@ -277,6 +277,7 @@ export class Retrato {
     gl.clearColor(0, 0, 0, 0)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     if (fondo) {
+      // biome-ignore lint/correctness/useHookAtTopLevel: es WebGL, no un hook de React
       gl.useProgram(this.pf)
       gl.bindVertexArray(this.vacio)
       gl.bindTexture(gl.TEXTURE_2D, fondo)
@@ -284,6 +285,7 @@ export class Retrato {
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
     gl.enable(gl.DEPTH_TEST)
+    // biome-ignore lint/correctness/useHookAtTopLevel: es WebGL, no un hook de React
     gl.useProgram(this.p)
     const u = (n) => gl.getUniformLocation(this.p, n)
     const vertical = h > w,

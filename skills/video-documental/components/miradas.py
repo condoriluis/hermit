@@ -261,6 +261,7 @@ class Lugar:
         self.k = -1                      # la placa que se mira
         self.placas = []                 # [{x, y, rot, h (hecho), llega, sale, …}]
         self.t_llega = 0.0
+        self.planos = []                 # los segundos en que la cámara va a un detalle: también cambia el plano
         self.quietas = []                # cada imagen, sin su clip: las que se ven de reojo antes de la primera y después de la última
         self.suenan = []                 # [(segundo, qué pasa)]: lo que suena, cuando la imagen se mueve
         c.css += css_de(self.nombre)
@@ -311,6 +312,7 @@ class Lugar:
             self.cam.hasta(detalle_t, self.estado(sitio, 1 + 0.045 * (detalle_t - a), foco, 0.0))
             corto = min(fr(detalle_t + 0.4), fin)
             self.cam.hasta(corto, self.estado(sitio, s, foco, 0.8), 'power3.inOut')
+            self.planos.append(detalle_t)
             self.cam.hasta(fin, self.estado(sitio, s * (1 + 0.035 * (fin - corto)), foco, 0.8))
         elif fin > a:
             self.cam.hasta(fin, self.estado(sitio, s1, foco, 0.12))
@@ -688,6 +690,7 @@ class Proyector(Lugar):
             self.cam.hasta(detalle_t, self.estado(sitio, de * (1 + 0.03 * (detalle_t - a)), foco, 0.25 if de > 1.1 else 0))
             corto = min(fr(detalle_t + 0.7), fin)
             self.cam.hasta(corto, self.estado(sitio, s, foco, 0.75), 'power2.inOut')
+            self.planos.append(detalle_t)
             self.cam.hasta(fin, self.estado(sitio, s * (1 + 0.03 * (fin - corto)), foco, 0.75))
         elif fin > a:
             self.cam.hasta(fin, self.estado(sitio, de * (1 + 0.045 * (fin - a)), foco, 0.25 if de > 1.1 else 0.05))
@@ -779,6 +782,7 @@ class Luz(Lugar):
         fx, fy = foco[0] * self.w, foco[1] * self.h
         de = (fx + (520 if foco[0] < .55 else -520), fy + 620)
         lid, iid = self.c.uid('lu'), self.c.uid('li')
+        self.planos.append(a)
         dentro = (f'<div style="position:absolute;inset:0;border-radius:50%;overflow:hidden;background:#111"><img id="{iid}" src="{h["lleno"]}" style="position:absolute;left:0;top:0;'
                   f'width:{self.w * z:.0f}px;height:{self.h * z:.0f}px;object-fit:cover"></div>'
                   '<div style="position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 16px #15191b,inset 0 0 0 19px #5b676b,inset 0 18px 46px 10px rgba(0,0,0,.42);'

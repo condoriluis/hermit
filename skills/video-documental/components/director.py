@@ -898,7 +898,13 @@ def armar_mirada(c, e, m, p, cosas):
                 de, a_, corte = 1.0, 1.045, sale
             origen = '50% 9%'      # el plano se cierra hacia abajo: la cabeza no la corta el cuadro
             if corte > a:
-                miradas.persona(c, a, corte, 'assets/media/cam_raw.mp4', a, 20, luces['camara'], (de, a_ if not con else 1.0), origen=origen)
+                # Una frase larga a cámara cambia de plano en una palabra: se acerca de golpe, o se abre.
+                medio = partes(x, 2)[1] if not con and dura > 2.8 else corte
+                miradas.persona(c, a, medio, 'assets/media/cam_raw.mp4', a, 20, luces['camara'], (de, a_ if not con else 1.0), origen=origen)
+                if medio < corte:
+                    otro = 1.0 if de > 1.1 else 1.24
+                    miradas.persona(c, medio, corte, 'assets/media/cam_raw.mp4', medio, 20, luces['camara'], (otro, otro + .04), origen=origen)
+                    L.planos.append(medio)
             if con and not hs and L.k < 0:
                 # Si aún no se ha visto nada, detrás ya está lo primero que se va a ver.
                 if primera := next((h for hh in cosas for h in hh if h.get('lleno')), None):
@@ -1096,7 +1102,7 @@ def terminar_armado(c, e, m, p, lineas, faltan, final, lugar=None):
     mezclar(PREMEZCLA if con_cama else VOZ, 'sfx-cues.txt', 'public/sonido.wav', p['dur'])
     c.write('src/edicion.json', audio='sonido.wav', title=str(m.get('titulo') or 'Documental'),
             sonido=pistas_de_audio(CAMA if con_cama else None, p['dur']), subtitulos=lineas)
-    cortes = sorted(set(e.cortes))
+    cortes = sorted(set(e.cortes) | {round(fr(t), 3) for t in (lugar.planos if lugar else [])})
     huecos_t = [round(b - a, 2) for a, b in zip(cortes, cortes[1:] + [p['fin']])]
     datos = {'dur': p['dur'], 'fin': p['fin'], 'momentos': len(p['momentos']), 'cortes': cortes,
              'cortes_por_minuto': round(len(cortes) / max(p['fin'], 1) * 60, 1), 'mas_largo': max(huecos_t or [0]),

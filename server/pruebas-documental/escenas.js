@@ -438,6 +438,7 @@ export class Escena {
     }
     gl.linkProgram(p)
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`${nombre}: ${gl.getProgramInfoLog(p)}`)
+    // biome-ignore lint/correctness/useHookAtTopLevel: es WebGL, no un hook de React
     gl.useProgram(p)
     gl.bindVertexArray(gl.createVertexArray())
     this.p = p
