@@ -268,6 +268,14 @@ test('«Ver en el feed» de una idea para Shorts la pone entre los Shorts de esa
   await p.context().close()
 })
 
+test('en una ventana estrecha la idea se lee entera: su estimado baja de línea, no se sale', { skip }, async () => {
+  const { p } = await abrir([VISTAS], { abierto: 'vistas', tamano: [420, 800] })
+  const idea = (await p.locator('.idea').first().boundingBox())!
+  const rango = (await p.locator('.idea-rango').first().boundingBox())!
+  assert.ok(rango.x + rango.width <= idea.x + idea.width, 'el estimado cabe en la idea')
+  await p.context().close()
+})
+
 test('sin ningún canal, los dos tipos se ven al abrir la página en una ventana pequeña', { skip }, async () => {
   const { p } = await abrir([], { tamano: [600, 400] })
   await p.getByText('Empieza por tu canal').waitFor()
