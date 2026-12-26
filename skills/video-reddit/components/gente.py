@@ -54,6 +54,11 @@ POSES = {
 CARAS = {"pie": (0, 0, 1, 0, 0), "abatido": (0, 4, .5, -16, 1), "mira_abajo": (1, 5, .6, -5, 1), "mira_arriba": (1, -4, 1.1, 0, -5), "piensa": (2, -3, .85, 9, 1),
          "telefono": (1, 0, 1, -8, -2), "telefono_sentado": (1, 0, 1, -8, -2), "abraza": (0, 2, .14, -8, -1), "saluda": (1, 0, 1.1, 0, -5), "come": (1, 4, .7, 0, 0),
          "escribe": (2, 5, .6, 7, 1), "lee": (1, 5, .6, 0, -1), "cruzado": (1, 0, .75, 11, 2), "agachado": (2, 4, .8, 0, 0), "tiende": (1, 0, 1, -8, -3), "toca": (1, 0, 1, -6, -2)}
+# Lo que alguien siente, si la historia lo pide (`cara`): manda sobre la de su postura. El último número es la boca: 1 sonríe, -1 le pesa.
+GESTOS = {"sereno": (0, 0, 1, 0, 0, .3), "alegria": (1, 0, .72, 0, -4, 2.2), "pena": (0, 3, .7, -20, -1, -1.5), "sorpresa": (1, -1, 1.4, -4, -10, -.8),
+          "miedo": (1, 0, 1.25, -16, -6, -1.2), "enfado": (1, 0, .72, 20, 4, -1.3), "duda": (3, -2, .85, 10, -3, -.5), "ternura": (1, 2, .6, -8, -3, 1.2)}
+# Cuánto calienta a la gente la lámpara de cada hora.
+CALIDA = {"noche": .95, "alba": .45}
 SENTADAS = tuple(p for p, a in POSES.items() if a["mh"] == SENTADO["mh"])
 ESPALDAS = "espaldas"
 JUNTAS = tuple(k for k in REPOSO if k != "y")
@@ -81,10 +86,24 @@ def colores(quien: dict, p: dict) -> dict:
     if p["_tono"] == "papel":
         ropa, abajo = mezcla(ropa, "#8b8374", 0.5), mezcla(abajo, "#4d463a", 0.5)
     ropa, pelo, abajo, piel = t(ropa), t(pelo), t(abajo), t(PIELES[quien.get("piel") or "media"])
+    calida = CALIDA.get(luz, 0) * p.get("_lumbre", 1)
+    if calida:
+        # La noche es fría, pero a la gente la alumbra una lámpara: la piel no se vuelve gris y el borde se enciende.
+        piel = mezcla(piel, mezcla(tintar(PIELES[quien.get("piel") or "media"], luz, .12), p["luz"], .2), calida)
+        ropa = mezcla(ropa, mezcla(tintar(ropa, "tarde", .5), p["luz"], .1), calida * .6)
     s = p["sombra"]
-    return {"ropa": ropa, "ropa2": mezcla(ropa, s, 0.3), "brillo": mezcla(ropa, p["luz"], 0.6 if luz == "noche" else 0.35), "pelo": pelo, "pelo2": mezcla(pelo, p["luz"], 0.22),
-            "abajo": abajo, "abajo2": mezcla(abajo, s, 0.35), "piel": piel, "piel2": mezcla(piel, s, 0.24), "zapato": mezcla(abajo, s, 0.7), "ojo": mezcla("#1d1820", s, 0.4), "ceja": mezcla(pelo, s, 0.35), "piel3": mezcla(piel, s, 0.5),
+    return {"ropa": ropa, "ropa2": mezcla(ropa, s, 0.3), "brillo": mezcla(ropa, p["luz"], 0.6 if luz == "noche" else 0.35), "pelo": pelo, "pelo2": mezcla(pelo, p["luz"], 0.22 + .4 * calida),
+            "abajo": abajo, "abajo2": mezcla(abajo, s, 0.35), "piel": piel, "piel2": mezcla(piel, s, 0.24), "zapato": mezcla(abajo, s, 0.7), "ojo": mezcla("#1d1820", s, 0.4), "ceja": mezcla(pelo, s, 0.35), "piel3": mezcla(piel, s, 0.5), "rubor": mezcla(piel, "#d9503c", 0.45),
             "camisa": t("#f1ebdf")}
+
+
+def cabeza_de(a: dict, talla: str) -> tuple[float, float]:
+    """Dónde queda la cara en una postura, desde los pies y mirando a la derecha: por ahí la busca un primer plano."""
+    to, ca = math.radians(a["to"]), math.radians(a["to"] + a["ca"])
+    k = 1.22 if talla == "nino" else 1.0
+    x, y = 4 * math.cos(to) + (TORSO - 2) * math.sin(to), 4 * math.sin(to) - (TORSO - 2) * math.cos(to)
+    x, y = x + (12 * math.cos(ca) + 50 * math.sin(ca)) * k, y + (12 * math.sin(ca) - 50 * math.cos(ca)) * k
+    return x * TALLAS[talla], (y - CADERA + a["y"]) * TALLAS[talla]
 
 
 def _cabeza(id: str, quien: dict, c: dict) -> str:
@@ -116,9 +135,10 @@ def _cabeza(id: str, quien: dict, c: dict) -> str:
     lentes = ""
     if quien.get("lentes"):
         lentes = linea("M-6 -52 L22 -53", c["zapato"], 4) + f'<circle cx="33" cy="-52" r="12" fill="#fff" fill-opacity=".25" stroke="{c["zapato"]}" stroke-width="4"/>'
-    ojo = grupo(grupo(grupo(elip(0, 0, 4.6, 7.4, c["ojo"]), f"{id}-parpa"), f"{id}-ojo"), mover="translate(28 -52)")
+    ojo = grupo(grupo(grupo(elip(0, 0, 4.6, 7.4, c["ojo"]) + circ(1.6, -3, 1.5, "#ffffff"), f"{id}-parpa"), f"{id}-ojo"), mover="translate(28 -52)")
     ceja = grupo(grupo(linea("M-9 1 C-3 -3 5 -3 10 0", c["ceja"], 4.6), f"{id}-ceja"), mover="translate(28 -67)")
-    boca = linea("M30 -21 C35 -19 39 -20 43 -22", c["piel3"], 3.6)
+    boca = grupo(grupo(linea("M-8 0 C-3 3.4 3 3 7 -1", c["piel3"], 3.6), f"{id}-boca"), mover="translate(36 -21)")
+    boca += elip(20, -33, 10, 6.5, c["rubor"], .38)  # la mejilla
     barba = forma("M-14 -26 C-6 -20 20 -28 44 -26 C46 -12 42 2 28 6 C8 8 -10 -4 -14 -26Z", c["pelo"]) if quien.get("barba") else ""
     return tras + cuello + cara + boca + ojo + ceja + barba + oreja + alto + lentes
 
@@ -189,9 +209,9 @@ def rig(id: str, quien: dict, p: dict, lleva: str = "") -> str:
     return grupo(sombra + cadera, mover=f"scale({e})")
 
 
-def angulos(pose: str, quien: dict) -> dict:
+def angulos(pose: str, quien: dict, cara: str | None = None) -> dict:
     """Los de una postura, con lo propio de quien la hace: a una persona mayor le pesa la espalda."""
-    a = {**POSES[pose], "cara": CARAS.get(pose, CARAS["pie"])}
+    a = {**POSES[pose], "cara": GESTOS.get(cara) or CARAS.get(pose, CARAS["pie"])}
     if quien.get("talla") == "mayor":
         a["to"], a["ca"] = a["to"] + 7, a["ca"] + 5
     return a
@@ -202,8 +222,8 @@ def _js(d: dict) -> str:
 
 
 def _cara(id: str, cara: tuple) -> list[tuple[str, dict]]:
-    x, y, abre, gira, sube = cara
-    return [(f"{id}-ojo", {"x": n(x), "y": n(y), "scaleY": abre, "svgOrigin": '"0 0"'}), (f"{id}-ceja", {"y": n(sube), "rotation": n(gira), "svgOrigin": '"0 0"'})]
+    x, y, abre, gira, sube, *boca = cara
+    return [(f"{id}-boca", {"scaleY": boca[0] if boca else -1 if gira <= -14 else .5, "svgOrigin": '"0 0"'}), (f"{id}-ojo", {"x": n(x), "y": n(y), "scaleY": abre, "svgOrigin": '"0 0"'}), (f"{id}-ceja", {"y": n(sube), "rotation": n(gira), "svgOrigin": '"0 0"'})]
 
 
 def parpadea(id: str, t0: float, t1: float, semilla: int) -> list[str]:

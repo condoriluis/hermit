@@ -135,10 +135,11 @@
           "es": "Bruno",
           "donde": "centro",
           "hace": "telefono",
-          "lleva": "telefono"
+          "lleva": "telefono",
+          "cara": "duda"
         }
       ],
-      "plano": "detalle",
+      "plano": "rostro",
       "mira": "Bruno",
       "como": "corte"
     },
@@ -823,14 +824,15 @@
         {
           "es": "Bruno",
           "donde": "centro",
-          "mira": "izquierda"
+          "mira": "izquierda",
+          "cara": "miedo"
         }
       ],
       "planos": [
         {
           "palabra": "Alguien que quería",
           "mira": "Bruno",
-          "plano": "cerca"
+          "plano": "rostro"
         }
       ]
     },
@@ -1021,7 +1023,7 @@
         {
           "palabra": "y nunca le",
           "mira": "Julián",
-          "plano": "cerca"
+          "plano": "rostro"
         }
       ]
     },
@@ -1040,7 +1042,8 @@
         {
           "es": "Julián",
           "donde": "centro",
-          "mira": "derecha"
+          "mira": "derecha",
+          "cara": "sereno"
         }
       ],
       "plano": "general",
@@ -1048,7 +1051,7 @@
         {
           "palabra": "No se asustó",
           "mira": "Julián",
-          "plano": "cerca"
+          "plano": "rostro"
         }
       ]
     },
@@ -1391,7 +1394,8 @@
         {
           "es": "Irene",
           "donde": "centro",
-          "mira": "izquierda"
+          "mira": "izquierda",
+          "cara": "sorpresa"
         },
         {
           "es": "Bruno",
@@ -1399,7 +1403,7 @@
           "hace": "sentado"
         }
       ],
-      "plano": "cerca",
+      "plano": "rostro",
       "mira": "Irene",
       "sobre": ["taza"]
     },
@@ -1462,7 +1466,8 @@
         {
           "es": "Irene",
           "donde": "mesa2",
-          "hace": "sentado"
+          "hace": "sentado",
+          "cara": "ternura"
         },
         {
           "es": "Bruno",
@@ -1470,7 +1475,7 @@
           "hace": "sentado"
         }
       ],
-      "plano": "cerca",
+      "plano": "rostro",
       "mira": "Irene",
       "sobre": ["taza"]
     },
@@ -1622,8 +1627,8 @@
       "planos": [
         {
           "palabra": "Nos quedamos",
-          "mira": "reloj",
-          "plano": "medio"
+          "mira": "Julián",
+          "plano": "rostro"
         }
       ]
     },
@@ -1765,7 +1770,8 @@
         {
           "es": "Julián",
           "donde": "lado",
-          "entra": "izquierda"
+          "entra": "izquierda",
+          "cara": "pena"
         }
       ],
       "plano": "general",
@@ -1774,7 +1780,7 @@
         {
           "palabra": "Dijo perdona",
           "mira": "Julián",
-          "plano": "cerca",
+          "plano": "rostro",
           "como": "corte"
         }
       ]
@@ -1782,14 +1788,15 @@
     {
       "palabra": "Ella no lo",
       "trato": "persona",
-      "plano": "cerca",
+      "plano": "rostro",
       "mira": "Irene",
       "como": "corte",
       "quien": [
         {
           "es": "Irene",
           "donde": "lejos",
-          "mira": "izquierda"
+          "mira": "izquierda",
+          "cara": "ternura"
         },
         {
           "es": "Julián",

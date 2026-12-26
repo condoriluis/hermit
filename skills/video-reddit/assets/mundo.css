@@ -8,6 +8,8 @@
 /* ---- El escenario: un plano por profundidad, cada uno con su movimiento ----- */
 .nr-mundo { position: absolute; inset: 0; overflow: hidden; }
 .nr-plano { position: absolute; left: 0; top: 0; width: 2800px; height: 2400px; transform-origin: 0 0; }
+.nr-borde { position: absolute; left: 0; bottom: 0; width: 100%; aspect-ratio: 1080 / 430; transform-origin: 50% 100%; filter: blur(7px); }
+.nr-borde .nr-svg { width: 100%; height: auto; }
 .nr-svg { position: absolute; left: 0; top: 0; overflow: visible; display: block; }
 .nr-cam { position: absolute; inset: 0; }
 /* Lo que da aire a todo el video: los bordes más oscuros y el grano del papel. */
@@ -57,7 +59,7 @@
 
 /* ---- Los textos grandes: a un lado de la imagen, sobre una base que solo oscurece ese lado */
 .nr-base { position: absolute; inset: 0; }
-.nr-base.v { background: linear-gradient(180deg, color-mix(in srgb, var(--nr-sombra) 88%, transparent) 0, color-mix(in srgb, var(--nr-sombra) 74%, transparent) 30%, transparent 48%); }
+.nr-base.v { background: linear-gradient(180deg, color-mix(in srgb, var(--nr-sombra) 95%, transparent) 0, color-mix(in srgb, var(--nr-sombra) 86%, transparent) 30%, transparent 48%); }
 .nr-base.h { background: linear-gradient(90deg, color-mix(in srgb, var(--nr-sombra) 86%, transparent) 0, color-mix(in srgb, var(--nr-sombra) 66%, transparent) 38%, transparent 62%); }
 .nr-base.h.abajo { background: linear-gradient(15deg, color-mix(in srgb, var(--nr-sombra) 92%, transparent) 0, color-mix(in srgb, var(--nr-sombra) 66%, transparent) 32%, transparent 60%); }
 .nr-caja { position: absolute; display: flex; flex-direction: column; align-items: flex-start; text-align: left; font-family: var(--hn-letra); color: #fff; }
@@ -72,14 +74,21 @@
 .nr-ficcion span { color: #fff; line-height: 1.2; padding: 10px 22px 12px; border-radius: 40px; background: color-mix(in srgb, var(--nr-sombra) 78%, transparent); }
 
 /* ---- El giro: el lugar entero, en el color de la historia --------------------- */
-.nr-tinte { position: absolute; inset: 0; background: var(--hn-acento); mix-blend-mode: multiply; }
+.nr-tinte { position: absolute; inset: 0; background: color-mix(in srgb, var(--hn-acento) 74%, var(--nr-luz)); mix-blend-mode: multiply; }
 .nr-tinte-base { position: absolute; inset: 0; }
+.nr-entra { position: absolute; inset: 0; }
+.nr-entra.derecha { background: linear-gradient(270deg, color-mix(in srgb, var(--nr-luz) 58%, transparent) 0, color-mix(in srgb, var(--nr-luz) 13%, transparent) 62%, transparent 100%); }
+.nr-entra.izquierda { background: linear-gradient(90deg, color-mix(in srgb, var(--nr-luz) 58%, transparent) 0, color-mix(in srgb, var(--nr-luz) 13%, transparent) 62%, transparent 100%); }
+.nr-hora .n { text-shadow: 0 4px 24px rgba(0, 0, 0, .75); }
 .nr-tinte-base.v { background: linear-gradient(180deg, var(--hn-acento) 0, color-mix(in srgb, var(--hn-acento) 92%, transparent) 30%, transparent 50%); }
 .nr-tinte-base.h { background: linear-gradient(90deg, var(--hn-acento) 0, color-mix(in srgb, var(--hn-acento) 90%, transparent) 40%, transparent 64%); }
 
 /* ---- Los subtítulos ----------------------------------------------------------- */
 .nr-voz { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; font-family: var(--hn-letra-voz); color: #fff; line-height: 1.2;
   -webkit-text-stroke: .09em rgba(8, 9, 14, .82); paint-order: stroke fill; text-shadow: 0 .05em .3em rgba(0, 0, 0, .6); }
+.nr-voz { font-weight: 700; }
+/* Una sombra blanda detrás: se lee igual sobre un vestido que sobre una mesa. */
+.nr-voz::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: -1.1em; bottom: -1.1em; background: radial-gradient(ellipse 50% 50% at 50% 50%, color-mix(in srgb, var(--nr-sombra) 56%, transparent) 0, color-mix(in srgb, var(--nr-sombra) 34%, transparent) 55%, transparent 100%); }
 .nr-voz .w { display: inline-block; margin: 0 .04em; }
 .nr-voz .w.on { color: var(--hn-voz); }
 

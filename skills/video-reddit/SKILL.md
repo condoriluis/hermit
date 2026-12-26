@@ -99,7 +99,7 @@ Alguien cuenta algo que le pasó y uno necesita saber cómo acaba.
 | `objeto` | Lo que importa, de cerca | `dibujo`, en la mesa o en las `manos` de un personaje |
 | `mensaje` | Lo que se escribieron | `con` y de 1 a 6 `mensajes` (`de` `yo` u `otro`, `texto` y su `palabra`); con `"papel": true`, una nota |
 | `llamada` | Dos sitios a la vez | `quien`: los dos que hablan, cada uno con su `en` |
-| `cifra` | Una fecha, hora, suma o cantidad | `cifra`, `arriba`, `pie` y `forma` (`calendario`, `reloj`, `recibo`, `numero`) |
+| `cifra` | Una fecha, hora (la da un reloj de esa pared), suma o cantidad | `cifra`, `arriba`, `pie` y `forma` (`calendario`, `reloj`, `recibo`, `numero`) |
 | `giro` | Lo que lo cambia todo | `frase` (hasta 60 letras) y a quién `mira` |
 | `recuerdo` | Lo que pasó antes | como `persona` o `lugar`, con la luz de un recuerdo |
 | `paso` | El mismo sitio, más tarde | `a`: la luz a la que se llega. Dura 2,2 s o más |
@@ -111,11 +111,13 @@ Alguien cuenta algo que le pasó y uno necesita saber cómo acaba.
   (`pie`, `sentado`, `abatido`, `telefono`, `mira_abajo`, `mira_arriba`, `lleva`, `tiende`, `toca`, `abraza`, `saluda`, `piensa`,
   `agachado`, `escribe`, `come`, `lee`, `espaldas`…), `lleva` (`maleta`, `telefono`, `taza`, `plato`, `papel`, `paraguas`…), `mira` y
   `entra` (`izquierda` o `derecha`). Quien deja de estar en la lista se va andando.
-- **La cámara**: `mira` (un personaje o algo del lugar), `plano` (`general`, `medio`, `cerca`, `detalle`), `como` (`viaje` o `corte`)
+- **La cara** (`cara` en `quien`): `sereno`, `alegria`, `pena`, `sorpresa`, `miedo`, `enfado`, `duda` o `ternura`; sin ella, la de su
+  postura. Con `"plano": "rostro"` se ve de cerca: dos veces o más en la corta y tres en la larga, cuando alguien calla, descubre o decide.
+- **La cámara**: `mira` (un personaje o algo del lugar), `plano` (`general`, `medio`, `cerca`, `detalle`, `rostro`), `como` (`viaje` o `corte`)
   y `planos`, los cambios dentro de una escena, cada uno en su `palabra`. Si nada cambia en unos cinco segundos, el director
-  busca otro encuadre al empezar una frase; es mejor que lo digas tú.
+  busca otro encuadre al empezar una frase; es mejor que lo digas tú. Al volver a un sitio, cambia el encuadre.
 - **Lo que pasa**: `sobre` (cosas en la mesa, o en el suelo donde no la hay), `puerta` (`abre`, `cierra`), `luces` (`apaga`,
-  `enciende`), `tren` (`llega`, `sale`), `hora` (la del reloj del lugar), `tiempo` (`lluvia`), `rotulo` y `suena` (`telefono`, `timbre`,
+  `enciende`), `tren` (`llega`, `sale`), `hora` (la del reloj del lugar), `tiempo` (`lluvia`), `rotulo` y `suena` (`telefono`, `puerta`, `timbre`,
   `trueno`, `tren`, `golpe`, `pasos`).
 - **Los objetos (`dibujo`, `sobre`)**: `carta`, `llave`, `anillo`, `maleta`, `telefono`, `caja`, `foto`, `reloj`, `taza`, `plato`,
   `cuaderno`, `dinero`, `flor`, `radio`, `casete`, `boleto`, `camara`, `telefono_fijo`, `vela` y `zapatos`.
