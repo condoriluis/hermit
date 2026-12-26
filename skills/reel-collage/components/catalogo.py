@@ -7,6 +7,9 @@ from pathlib import Path
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 PERSONAS = ("maika", "baltasar", "remedios", "rulo")
 BICHOS = ("cucaracha", "paloma", "mosquito")
+# Cómo se comprime el video, en `hacer.py` y en el «Renderizar» del Editor: con la calidad de la base, la trama de puntos
+# de un video de 80 s pesaba 289 MB. Así ocupa menos de la mitad sin que se note al 100 %.
+CALIDAD = ("--crf=23", "--x264-preset=medium")
 # Las estructuras: cómo se pasa a cada `marca` y qué cuenta su marcador.
 ESTRUCTURAS = {
     "escalada": {"pasa": "sube", "cuenta": "intento"},

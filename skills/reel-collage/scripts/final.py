@@ -29,9 +29,11 @@ SKILL = Path(__file__).resolve().parent.parent
 if (Path.cwd() / "escenas.json").exists():
     BASE = SKILL.parent / "video-base" / "scripts"
     sys.path.insert(0, str(BASE))
+    sys.path.insert(0, str(SKILL / "components"))
+    from catalogo import CALIDAD
     from remate import rematar
 
-    rematar(Path.cwd(), "Collage", "reel-", cuadros=BASE / "cuadros_render.cjs", por_partes=True)
+    rematar(Path.cwd(), "Collage", "reel-", cuadros=BASE / "cuadros_render.cjs", por_partes=True, calidad=CALIDAD)
     sys.exit(0)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))

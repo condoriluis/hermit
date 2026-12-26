@@ -38,6 +38,7 @@ import director  # noqa: E402
 import monetizar  # noqa: E402
 import partitura  # noqa: E402
 import plantilla  # noqa: E402
+from catalogo import CALIDAD  # noqa: E402
 from bancos import Falla, fuentes_md, traer_items  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from escenas import con_golpes, revisar, segmentos_estimados  # noqa: E402
@@ -159,6 +160,11 @@ def dibujar_portada(proyecto: Path, datos: dict, formato: str, escena: dict) -> 
         guardar_json(ficha, {"version": 1, "propuesto": titulo, "fuente": str(letra), "color": "#ffe27a"})
 
 
+def dibujar_video(proyecto: Path, mudo: Path) -> None:
+    """El video sin sonido, con la misma calidad que el «Renderizar» del Editor (`final.py`)."""
+    dibujar(proyecto, mudo, "Collage", cuadros=BASE / "cuadros_render.cjs", calidad=CALIDAD)
+
+
 def poner_portada(proyecto: Path, video: Path, hecha: Path | None, horizontal: bool) -> Path | None:
     """En vertical, el primer cuadro del video; en horizontal, la miniatura (PORTADA.md). `hecha`: la de la IA; sin ella, la que
     dejó `dibujar_portada`."""
@@ -249,7 +255,7 @@ def main() -> None:
     candado.tomar(proyecto)
     try:
         comprobar_disco(proyecto)
-        dibujar(proyecto, mudo, "Collage", cuadros=BASE / "cuadros_render.cjs")
+        dibujar_video(proyecto, mudo)
         ffmpeg("-i", str(mudo), "-i", str(proyecto / "public" / "sonido.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
                "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(tmp))
         os.replace(tmp, final)
