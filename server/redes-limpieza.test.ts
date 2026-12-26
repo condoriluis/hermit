@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import proceso from 'node:child_process'
-import {
+import disco, {
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -24,11 +24,11 @@ import {
   utimesSync,
   writeFileSync
 } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import promesas, { rm } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { Readable } from 'node:stream'
 import { after, before, mock, type TestContext, test } from 'node:test'
 import type { Card, Publicacion, ServerPush, SessionMeta } from '../shared/types.ts'
@@ -98,6 +98,12 @@ const poner = (ruta: string) => {
 /** Todo lo que hay en una carpeta, sin seguir enlaces. */
 const loQueHay = (dir: string) =>
   (readdirSync(dir, { recursive: true, encoding: 'utf8' }) as string[]).map((r) => r.replaceAll('\\', '/')).sort()
+
+/**
+ * Si una carpeta ya se borró del todo: la que la contiene no la lista. En Windows, `existsSync` puede decir que no está
+ * mientras aún se borra, y listar entonces lo de alrededor falla al entrar en ella.
+ */
+const yaNoEsta = (dir: string) => !readdirSync(dirname(dir)).includes(basename(dir))
 
 /** Un estilo de video con su carpeta. */
 const estilo = (app: string, id: string, cambios: Partial<Card> = {}) =>
@@ -235,7 +241,7 @@ async function limpiar(t: TestContext, e: Escena, opciones: Parameters<typeof ar
   const antes = loQueHay(e.app)
   const r = arrancar(t, e, opciones)
   r.minuto()
-  await hasta('la limpieza del testigo', () => !existsSync(partes))
+  await hasta('la limpieza del testigo', () => yaNoEsta(partes))
   const quedan = new Set(loQueHay(e.app))
   const delTestigo = relative(e.app, partes).replaceAll('\\', '/')
   const suya = `${relative(e.app, e.carpeta).replaceAll('\\', '/')}/`
@@ -244,6 +250,41 @@ async function limpiar(t: TestContext, e: Escena, opciones: Parameters<typeof ar
 }
 
 const LO_QUE_SE_REHACE = ['out/partes', 'out/partes/a.mp4', 'out/redes/partes', 'out/redes/partes/b.mp4']
+
+test('mientras el testigo se borra, Windows lo sigue listando aunque ya no exista: se espera a que se vaya del todo', async (t) => {
+  const e = escena(t)
+  const partes = join(e.app, 'testigo', 'dos', 'out', 'partes')
+  // Ese estado, en cualquier sistema: `existsSync` dice que no está, su carpeta la lista y entrar en ella falla.
+  let empezado = false
+  let visto = false
+  const { existsSync: existe, readdirSync: listar } = disco
+  const { rm: quitar } = promesas
+  const borrandose = () => empezado && existe(partes)
+  const cambios = [
+    t.mock.method(disco, 'existsSync', (ruta: string) => !(ruta === partes && borrandose()) && existe(ruta)),
+    t.mock.method(disco, 'readdirSync', ((dir: string, opciones?: { recursive?: boolean }) => {
+      if ((dir === partes || (opciones?.recursive && partes.startsWith(join(dir, '/')))) && borrandose())
+        throw Object.assign(new Error(`ENOENT: no such file or directory, scandir '${partes}'`), { code: 'ENOENT' })
+      return listar(dir, opciones as never)
+    }) as unknown as typeof readdirSync),
+    t.mock.method(promesas, 'rm', (async (ruta: string, opciones?: object) => {
+      if (ruta === partes) {
+        empezado = true
+        visto = !existsSync(partes) && readdirSync(dirname(partes)).includes('partes')
+        for (let i = 0; i < 50; i++) await new Promise((ok) => setImmediate(ok))
+      }
+      await quitar(ruta, opciones)
+    }) as typeof rm)
+  ]
+  syncBuiltinESMExports()
+  try {
+    assert.deepEqual((await limpiar(t, e)).borrado, LO_QUE_SE_REHACE)
+    assert.ok(visto, 'el testigo no pasó por ese estado')
+  } finally {
+    for (const c of cambios) c.mock.restore()
+    syncBuiltinESMExports()
+  }
+})
 
 test('de una carpeta que ya salió se borra lo que se rehace solo, y nada más: ni el video ni lo que se llama parecido', async (t) => {
   const e = escena(t)
