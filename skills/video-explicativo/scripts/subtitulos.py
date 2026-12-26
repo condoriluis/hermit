@@ -13,6 +13,8 @@ noviembre, tres voces, ~3 min).
 - Las cifras dichas en letra las deja como se ven y como se dicen: «diez dólares» → `$10=diez_dólares`, «noventa y
   seis por ciento» → `96%=noventa_y_seis_por_ciento`, «dos mil quince» → `2015=dos_mil_quince`, «setecientos mil» →
   `700,000=setecientos_mil`. Del 0 al 9 sin unidad se quedan en letra. Las horas («siete cuarenta») no las toca.
+- En un proyecto nuevo las cifras van con números en el guion («12 días», «$2», «2:17»): se ven así y se dicen en palabras
+  (`12=doce`, `$2=dos_dólares`, `2:17=dos_diecisiete`; hablado.py).
 - Las comillas rectas pasan a «».
 - Con `"idioma": "en"` en momentos.json, lo mismo con las palabras del inglés: las cifras (cifras_ingles.py), dónde se parte
   un renglón y las comillas “ ”.
@@ -29,7 +31,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cifras_ingles  # noqa: E402
+from hablado import fichas, hablar  # noqa: E402
 from idioma import en_ingles  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parent.parent.parent / "video-base" / "scripts"))
+from hechos import los_pide  # noqa: E402
 
 LARGO = 34
 # Palabras por segundo de la voz ya acelerada: 3.26 a 3.54 en los cuatro videos con AI Studio del 29 de octubre y el 3
@@ -154,6 +159,22 @@ def cifras(palabras: list[str]) -> list[str]:
     return salida
 
 
+def cifras_escritas(texto: str, ingles: bool) -> list[str]:
+    """Las fichas de una frase con sus cifras ya escritas («12 días» → `12=doce días`): se ve la cifra y se dice en palabras."""
+    fuera = []
+    for visto, dicho in fichas(texto, ingles):
+        if dicho is None:
+            fuera.append(visto)
+            continue
+        fin = PUNTO.search(visto)
+        cola = fin.group(0) if fin else ""
+        limpio = visto[:len(visto) - len(cola)] if cola else visto
+        abre = re.match(r"^[«“¿¡(\"]*", limpio).group(0)
+        palabras = [re.sub(r"^[«“¿¡(\"]+|[,.;:?!»”)\"]+$", "", p) for p in dicho.split()]
+        fuera.append(f"{abre}{limpio[len(abre):].replace(' ', '_')}={'_'.join(p for p in palabras if p)}{cola}")
+    return fuera
+
+
 def cifras_simples(palabras: list[str]) -> tuple[int, int] | None:
     """Un número del 1 al 59 al principio («cincuenta y ocho», «ocho», «trece»): su valor y cuántas palabras ocupa."""
     p = [plano(w) for w in palabras]
@@ -202,8 +223,14 @@ def main() -> None:
     texto = " ".join(l.strip() for l in lineas if l.strip() and not l.startswith("#")
                      and not re.match(r"^(Corte de datos|Datos al)", l.strip()))
     ingles = en_ingles(raiz)
+    # Un proyecto con la marca de `hechos.preparar` escribe sus cifras con números y la voz las dice con palabras.
+    escritas = los_pide(raiz)
+    if escritas:
+        dicho = hablar(texto, ingles)
+    else:
+        dicho = texto
     # «don't» es una palabra, no dos.
-    palabras = len(texto.split() if ingles else re.findall(r"\w+", texto))
+    palabras = len(dicho.split() if ingles else re.findall(r"\w+", dicho))
     segundos = palabras / POR_SEGUNDO
     print(f"Guion: {palabras} palabras, unos {segundos:.0f} s de voz.")
     if "--dura" in a:
@@ -219,7 +246,13 @@ def main() -> None:
     frases = FIN_FRASE_EN.split(texto) if ingles else re.findall(r"[^.?!]+[.?!]+»?|[^.?!]+$", texto)
     renglones = []
     for f in frases:
-        partidas = partir(cifras_ingles.cifras(f.split()), CORTE_ANTES_EN, NO_CORTE_DESPUES_EN) if ingles else partir(cifras(f.split()))
+        if escritas:
+            # Lo que aun así vaya en palabras («doscientos») se junta en su cifra, como siempre.
+            van = cifras_escritas(f, ingles)
+            juntas = van if any("=" in v for v in van) else (cifras_ingles.cifras(van) if ingles else cifras(van))
+            partidas = partir(juntas, CORTE_ANTES_EN, NO_CORTE_DESPUES_EN) if ingles else partir(juntas)
+        else:
+            partidas = partir(cifras_ingles.cifras(f.split()), CORTE_ANTES_EN, NO_CORTE_DESPUES_EN) if ingles else partir(cifras(f.split()))
         renglones += [" ".join(r) for r in partidas]
     salida.write_text(CABECERA + "\n" + "\n".join(renglones) + "\n", encoding="utf-8", newline="\n")
     print(f"{len(renglones)} renglones en {salida.name}. Ahora márcalos: *negrita*, [caja] (una por frase) y {{Icono}}.")
