@@ -851,12 +851,22 @@ test('top: dos movimientos de una misma cosa no se pisan, y cada uno sale de don
         const van = [
           ...armada(dir, formato).doc.js.matchAll(/^tl\.fromTo\("([^"]+)",\{(.*?)\},\{(.*)\},([\d.]+)\);$/gm)
         ]
-          .map(([, quien, de, a, t]) => ({ quien, de: valores(de), a: valores(a), t: Number(t), texto: a }))
+          .map(([, quien, de, a, t]) => ({
+            quien,
+            de: valores(de),
+            a: valores(a),
+            t: Number(t),
+            texto: a,
+            origen: de.includes('svgOrigin')
+          }))
           // Lo que da vueltas (gajos del cristal, puntas de una fuerza) acaba en un borde y vuelve a salir por el otro.
           .filter(({ quien }) => !/^#(gajo|pta)/.test(quien))
           .sort((p, q) => p.t - q.t)
         assert.ok(van.length > 100)
-        for (const { quien, de, a, t, texto } of van) {
+        for (const { quien, de, a, t, texto, origen } of van) {
+          // Puesto otra vez con la cámara ya movida, GSAP recalcula el origen y saca el dibujo del cuadro.
+          if (origen && (de.has('x') || de.has('y')))
+            assert.ok(!antes.has(`${quien} scale`), `${cual} ${formato}: ${quien} repite su origen en el segundo ${t}`)
           // Lo que no se ve puede cambiar de sitio.
           const oculto = de.get('opacity') === 0 && antes.get(`${quien} opacity`)?.vale === 0
           for (const [cual_, desde] of de) {
