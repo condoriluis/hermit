@@ -211,6 +211,15 @@ def pedir_la_portada(m: dict, p: dict, words: list[dict], con: str, vertical: bo
               "enormous red word (#F2030A) in a black-weight sans-serif (like Inter Black), partly hidden by the head but "
               "fully readable."
               + (" Attached image 1: the person who talks in the video; keep their face, hair and clothes exactly." if refs else ""))
+    lugar = {
+        "microfilm": "a strip of sepia archive film running through a microfilm reader, sprocket holes and scratches, warm black and ivory",
+        "proyector": "a dark projection room, a slightly blurred photo slide glowing on the wall, empty chairs in silhouette",
+        "luz": "a scientist's light table seen from above, large photographic plates with black frames on glowing white glass, a steel ruler",
+    }.get(m.get("aspecto"))
+    if lugar:
+        estilo = (f"Style: a studio documentary set in {lugar}. In front, the person who talks to camera, cut out, from the chest up, and behind their "
+                  "head the title as one enormous red word (#F2030A), partly hidden by the head but fully readable."
+                  + (" Attached image 1: the person who talks in the video; keep their face, hair and clothes exactly." if refs else ""))
     dicho = " ".join(str(w.get("w", "")) for w in words[:45]).strip()
     que = (f"The video{' (' + str(m['titulo']) + ')' if m.get('titulo') else ''} is this person saying: \"{dicho}…\". "
            "Behind them, two or three archive images of what that is about.")

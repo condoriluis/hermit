@@ -71,7 +71,7 @@ def css_de(nombre):
                      '.ev1-cap.mir .w{background:#fdfdfb;padding:.10em .20em .13em;box-shadow:0 5px 14px rgba(20,30,38,.26)}')
     else:
         fuera.append('.ev1-cap.mir{gap:.27em;color:#fff7e6;text-shadow:0 0 3px rgba(0,0,0,.7),0 2px 6px rgba(0,0,0,.85),0 0 26px rgba(0,0,0,.65)}')
-    fuera.append('.ev1-cap.mir.quieta{font-size:1.18em}')
+    fuera.append(f'.ev1-cap.mir.quieta{{font-size:{round(tam * 1.65)}px;line-height:1.12}}')
     return fuera
 
 
@@ -252,6 +252,7 @@ class Lugar:
         self.k = -1                      # la placa que se mira
         self.placas = []                 # [{x, y, rot, h (hecho), llega, sale, …}]
         self.t_llega = 0.0
+        self.quietas = []                # cada imagen, sin su clip: las que se ven de reojo antes de la primera y después de la última
         self.suenan = []                 # [(segundo, qué pasa)]: lo que suena, cuando la imagen se mueve
         c.css += css_de(self.nombre)
         self.cam = Camara(c, self.estado(self.sitio(0), 1.0))
@@ -373,6 +374,10 @@ class Lugar:
                 fin = min(t1, p.get('hasta', t1))
                 self.pon(placa_clip(self.c, p['sale'], fin, h['clip'], h.get('de', 0.0), self.w, self.h, 5, h.get('hueco'), self.borde() + estilo), p, p['sale'], fin)
             self.encima_placa(t0, t1, p)
+        if h.get('clip'):
+            self.imagen({**h, 'clip': None}, estilo, encima)  # se apunta ella, sin el clip
+        else:
+            self.quietas.append(dibuja)
         return dibuja
 
     def dibujo(self, cosa, palabras, a, b):
@@ -444,7 +449,10 @@ class Lugar:
         pass
 
     def vacia(self, t0, t1, p):
-        self.fondo_placa(t0, t1, p)
+        if self.quietas:
+            self.quietas[min(3, len(self.quietas) - 1) if p['k'] < 0 else 0](t0, t1, p)
+        else:
+            self.fondo_placa(t0, t1, p)
 
     def lugar(self):
         pass
@@ -502,7 +510,13 @@ class Lugar:
         """La palabra roja enorme, detrás de la cabeza: la marca del estilo, en la letra del lugar."""
         fam, fuente, em, _ = self.d['mega']
         y = y or round(H * (0.135 if VERTICAL else 0.19))
-        tam = rotulo(self.c, t, b, texto, W // 2, y, 20, fam, fuente, em, 620 if not VERTICAL else 470, ROJO, round(W * 0.88), mayus=True, entra='',
+        tam = 620 if not VERTICAL else 470
+        while mide(texto.upper(), tam, fuente) > W * 0.88:
+            tam -= 4
+        # Entera dentro del cuadro, también con una tilde encima de la mayúscula.
+        alto = tam * (.52 if any(x in 'ÁÉÍÓÚÑÜ' for x in texto.upper()) else .40)
+        y = max(y, round(alto + H * .035))
+        rotulo(self.c, t, b, texto, W // 2, y, 20, fam, fuente, em, tam, ROJO, round(W * 0.88), mayus=True, entra='',
                      estilo='letter-spacing:-.03em;' + self.cuerpo_roja())
         return tam
 
@@ -679,7 +693,7 @@ class Luz(Lugar):
             lado = 1 if p['k'] % 2 else -1
             self.cam.lleva(regla, lado * (W / 2 - 14), y + 120, largo, grueso, t0, t1, 90 if lado < 0 else -90)
         else:
-            self.cam.lleva(regla, x - 60, (1 if p['k'] % 2 else -1) * (H / 2 + 6) + (62 if p['k'] % 2 == 0 else -40), largo, grueso, t0, t1, 0)
+            self.cam.lleva(regla, x - 60 + 90 * (p['k'] % 3), -(H / 2 + 6) + 62, largo, grueso, t0, t1, 0)
         s = adorno(self.c, t0, t1, '', 3, self.w + 44, self.h + 44, 'background:#101416;border-radius:10px;box-shadow:0 3px 5px rgba(16,28,34,.5),0 26px 46px rgba(16,28,34,.42)')
         self.pon(s, p, t0, t1, w=self.w + 44, h=self.h + 44)
 

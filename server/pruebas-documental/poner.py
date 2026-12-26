@@ -321,6 +321,15 @@ def hacer(destino: Path, args: list[str]) -> None:
         sys.path.insert(0, str(DOC / d))
     if not (destino / "work/persona/lista.txt").exists() or "--camara" in args:
         camara(destino, destino.name.split("-")[0])
+    # La voz son sílabas sin palabras: volver a transcribir el video terminado no diría nada (y bajaría un modelo).
+    correr = subprocess.run
+
+    def sin_oido(orden, *a, **k):
+        if "--comparar" in orden:
+            return subprocess.CompletedProcess(orden, 0, "voz sintética: no se vuelve a transcribir\n", "")
+        return correr(orden, *a, **k)
+
+    subprocess.run = sin_oido
     sys.argv = ["hacer.py", *(a for a in args if a != "--camara")]
     with Servidor():
         runpy.run_path(str(DOC / "scripts" / "hacer.py"), run_name="__main__")

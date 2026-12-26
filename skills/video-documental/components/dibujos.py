@@ -83,7 +83,7 @@ def _cabe(texto, ancho, tam, fuente, renglones=1, minima=30):
 def lamina(uid, d, w, entera, h, tema, de, palabras, a, b, mirada):
     """(html, líneas de la línea de tiempo, preámbulo). La placa mide w × `entera`; se dibuja en w × h. Empieza ya dibujada a medias: nunca un cuadro vacío."""
     t = tipo_de(d)
-    ids = {'uid': uid, 'w': w, 'h': h, 'tema': tema, 'g': de['grande'], 't': de['texto'], 'a': a, 'b': b, 'mirada': mirada, 'palabras': palabras}
+    ids = {'uid': uid, 'w': w, 'h': h - (64 if d.get('fuente') else 0), 'tema': tema, 'g': de['grande'], 't': de['texto'], 'a': a, 'b': b, 'mirada': mirada, 'palabras': palabras}
     fondo = _fondo(tema, mirada)
     dentro, js, pre = {'cuenta': _cuenta, 'trayecto': _trayecto, 'barras': _barras, 'fechas': _fechas, 'frase': _frase, 'mapa': _mapa}[t](d, ids)
     pie = ''
