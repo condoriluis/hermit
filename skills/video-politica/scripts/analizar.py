@@ -22,8 +22,9 @@ from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
-for d in (SKILL / "scripts", SKILL / "components", BASE):
-    sys.path.append(str(d))  # al final: hacer.py importa este
+sys.path.append(str(SKILL / "scripts"))  # al final: hacer.py importa este
+sys.path.append(str(SKILL / "components"))
+sys.path.append(str(BASE))
 import analisis  # noqa: E402
 import aspecto  # noqa: E402
 import cambiados  # noqa: E402
@@ -173,6 +174,8 @@ def apagar(proyecto: Path, pistas: dict, total: float) -> None:
 
 def analizar(proyecto: Path, formato: str | None = None, nombre: str | None = None, imagenes: str | None = None, revisa: bool = False) -> None:
     leido, errores = revisar(proyecto, formato)
+    if leido.get("se_mide"):
+        errores += analisis.no_caben(leido)
     if errores:
         sys.exit("✗ El análisis:\n  " + "\n  ".join(errores))
     for aviso in leido["avisos"]:
