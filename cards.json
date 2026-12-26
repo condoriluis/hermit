@@ -1311,6 +1311,7 @@
     "skill": "mapas-animados",
     "produce": "video",
     "icon": "mapa",
+    "muestra": "estilos/mapas-animados.webp",
     "soloCreador": true,
     "voz": {
       "propia": "Voz generada automáticamente"
@@ -1397,6 +1398,7 @@
     "skill": "por-dentro",
     "produce": "video",
     "icon": "dentro",
+    "muestra": "estilos/por-dentro.webp",
     "soloCreador": true,
     "voz": {
       "propia": "Voz generada automáticamente"
