@@ -159,14 +159,19 @@
 .exp-hilo, .exp-hilo-sombra { fill: none; stroke: var(--exp-acento); stroke-width: 8; stroke-linecap: round; }
 .exp-hilo.exp-duda { stroke-dasharray: 4 22; stroke-width: 10; }
 .exp-hilo-sombra { stroke: #000; opacity: 0.3; }
+.exp-fleco { fill: none; stroke: color-mix(in srgb, var(--exp-acento) 78%, #fff); stroke-width: 2.4; stroke-linecap: round; }
+.exp-chinche { fill: var(--exp-acento); }
+.exp-chinche-luz { fill: #fff; opacity: 0.6; }
+.exp-chinche-sombra { fill: #000; opacity: 0.4; }
 .exp-hebra { fill: none; stroke: #fff; stroke-width: 3; stroke-dasharray: 9 7; opacity: 0.34; }
 .exp-tumbada { flex-direction: row; gap: 22px; padding: 26px 26px 14px; text-align: left; }
+.exp-justa { padding: 32px 18px 10px; }
+.exp-layer .exp-justa .exp-carta-dibujo { width: 80px; height: 80px; }
 .exp-en-contra { background: color-mix(in srgb, var(--exp-papel) 80%, var(--exp-tinta)); }
 
 /* ---- lo que dijo cada uno --------------------------------------------------------------------- */
 .exp-testigo { padding: 48px 55px; }
 .exp-quien { margin-bottom: 26px; }
-.exp-quien .exp-dibujo { width: 104px; height: 104px; }
 .exp-onda path { fill: none; stroke: var(--exp-tinta); stroke-width: 8; stroke-linecap: round; opacity: 0.24; }
 .exp-onda .exp-suena { stroke: var(--exp-pluma); opacity: 1; }
 
@@ -180,12 +185,25 @@
 .exp-estira { align-self: stretch; justify-content: space-between; }
 .exp-pila { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
 
-.exp-foco { position: absolute; inset: 0; background: radial-gradient(ellipse var(--fw) var(--fh) at var(--fx) var(--fy), transparent 50%, rgba(8, 6, 3, 0.9) 112%); }
+.exp-foco { position: absolute; inset: 0; background: radial-gradient(ellipse var(--fw) var(--fh) at var(--fx) var(--fy), transparent 46%, rgba(8, 6, 3, 0.6) 100%); }
 .exp-reverso { opacity: 0.35; }
 
 /* ---- la ficha y su sello ------------------------------------------------------------------------------ */
 .exp-retrato { position: absolute; overflow: hidden; background: color-mix(in srgb, var(--exp-tinta) 12%, var(--exp-papel)); border: 5px solid var(--exp-tinta); display: flex; align-items: flex-end; justify-content: center; }
-.exp-retrato .exp-dibujo { width: 88%; height: auto; }
+/* Una silueta a contraluz, como una copia de archivo (`retratos.py`). */
+.exp-retrato .exp-silueta, .exp-carne .exp-silueta { width: 100%; height: 100%; display: block; }
+.exp-carne { position: relative; flex: none; width: 118px; height: 118px; overflow: hidden; border: 6px solid color-mix(in srgb, #fff 55%, var(--exp-papel)); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), 4px 8px 12px rgba(0, 0, 0, 0.26); }
+.exp-carta-foto { width: 126px; height: 112px; margin-bottom: 8px; }
+.exp-s-fondo-1 { stop-color: color-mix(in srgb, var(--exp-papel) 88%, #fff); }
+.exp-s-fondo-2 { stop-color: color-mix(in srgb, var(--exp-papel) 42%, var(--exp-tinta)); }
+.exp-s-canto { stop-color: var(--exp-papel); }
+.exp-s-sombra { opacity: 0.22; }
+.exp-silueta { fill: color-mix(in srgb, var(--exp-tinta) 94%, #000); }
+.exp-s-piel { fill: color-mix(in srgb, var(--exp-tinta) 74%, var(--exp-papel)); }
+.exp-s-ropa { fill: color-mix(in srgb, var(--exp-tinta) 82%, var(--exp-papel)); }
+.exp-s-solapa { fill: color-mix(in srgb, var(--exp-tinta) 92%, var(--exp-papel)); }
+.exp-s-cuello { fill: color-mix(in srgb, var(--exp-tinta) 42%, var(--exp-papel)); }
+.exp-s-cinta { fill: color-mix(in srgb, var(--exp-tinta) 60%, var(--exp-papel)); }
 .exp-retrato img { width: 100%; height: 100%; object-fit: cover; }
 .exp-sello { color: var(--exp-pluma); border: 7px solid var(--exp-pluma); padding: 12px 26px 8px; white-space: nowrap; box-sizing: content-box; text-transform: uppercase; }
 .exp-sello-sospechoso, .exp-sello-personadeinters { border-style: dashed; }
@@ -197,10 +215,35 @@
 .exp-bolsa > i { position: absolute; left: 0; right: 0; top: 46px; height: 34px; background: var(--exp-acento); }
 .exp-cosa { position: absolute; inset: 120px 60px 50px; display: flex; align-items: center; justify-content: center; }
 .exp-cosa .exp-dibujo { width: min(100%, 460px); height: 100%; stroke: var(--exp-letra); stroke-width: 2.2; }
-.exp-layer .exp-cosa [class*="exp-bulto"] { position: absolute; inset: 0; margin: auto; }
-.exp-layer .exp-cosa .exp-bulto-sombra { stroke: #000; opacity: 0.5; stroke-width: 4.6; transform: translate(9px, 17px); }
-.exp-layer .exp-cosa .exp-bulto-cuerpo { stroke: color-mix(in srgb, var(--exp-letra) 74%, var(--exp-mesa)); stroke-width: 4.6; }
-.exp-layer .exp-cosa .exp-bulto-luz { stroke: #fff; opacity: 0.72; stroke-width: 1.1; transform: translate(-4px, -5px); }
+/* Los materiales de las cosas (`objetos.py`), un poco tirados al color de la mesa: son del mismo caso. */
+.exp-layer .exp-de-bulto { fill: #777; stroke: none; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(3px 5px 3px rgba(0, 0, 0, 0.5)) drop-shadow(13px 26px 20px rgba(0, 0, 0, 0.45)); }
+.exp-o-cuerpo { fill: var(--exp-objeto); }
+.exp-o-oscuro { fill: color-mix(in srgb, #2c2a2a 88%, var(--exp-mesa)); }
+.exp-o-metal { fill: color-mix(in srgb, #a9adb0 88%, var(--exp-mesa)); }
+.exp-o-laton { fill: color-mix(in srgb, #c39a4e 90%, var(--exp-mesa)); }
+.exp-o-papel { fill: color-mix(in srgb, var(--exp-papel) 88%, var(--exp-mesa)); }
+.exp-o-cuero { fill: color-mix(in srgb, #7c4a2b 88%, var(--exp-mesa)); }
+.exp-o-madera { fill: color-mix(in srgb, #8d6138 88%, var(--exp-mesa)); }
+.exp-o-tela { fill: color-mix(in srgb, #7d8790 78%, var(--exp-mesa)); }
+.exp-o-lienzo { fill: color-mix(in srgb, #b9a583 82%, var(--exp-mesa)); }
+.exp-o-billete { fill: color-mix(in srgb, #9fae8a 80%, var(--exp-papel)); }
+.exp-o-vidrio { fill: color-mix(in srgb, #47606f 82%, var(--exp-mesa)); }
+.exp-o-cera { fill: color-mix(in srgb, #a32c22 90%, var(--exp-mesa)); }
+.exp-o-luz { fill: #ffe3a0; }
+.exp-o-oro { fill: #caa257; }
+.exp-o-hueco { fill: #1b1613; opacity: 0.85; }
+.exp-o-raya, .exp-o-tinta, .exp-o-dorado, .exp-o-puntada, .exp-o-grabado { fill: none; stroke: var(--exp-tinta); stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+.exp-o-raya { opacity: 0.72; }
+.exp-o-tinta { stroke-width: 1.5; opacity: 0.82; }
+.exp-o-dorado { stroke: #e2bf74; }
+.exp-o-puntada { stroke: #ead9b6; stroke-width: 0.6; stroke-dasharray: 1.6 1.4; opacity: 0.8; }
+.exp-o-hueso { fill: none; stroke: #e7dcc4; stroke-width: 1.7; stroke-linecap: round; }
+.exp-o-grabado { stroke: #5d120c; stroke-width: 3; opacity: 0.8; }
+.exp-cable, .exp-cable-luz, .exp-cable-sombra { fill: none; stroke: var(--exp-objeto); stroke-width: 11; stroke-linejoin: round; }
+.exp-clavija { fill: var(--exp-objeto); stroke: rgba(0, 0, 0, 0.4); stroke-width: 3; }
+.exp-clavija-patas { stroke: #c9b27a; stroke-width: 6; }
+.exp-cable-luz { stroke: #fff; stroke-width: 2.4; opacity: 0.3; }
+.exp-cable-sombra { stroke: #000; opacity: 0.42; }
 .exp-foto img { width: 100%; height: 100%; object-fit: cover; }
 .exp-cordel { fill: none; stroke: color-mix(in srgb, var(--exp-acento) 60%, #fff); stroke-width: 7; stroke-dasharray: 1 1.02; stroke-linecap: round; }
 .exp-etiqueta-letras { padding: 34px 65px; justify-content: center; }

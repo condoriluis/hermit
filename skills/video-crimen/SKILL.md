@@ -122,7 +122,8 @@ usuario pide otra cosa, `"version": "larga"` o `"corta"`, y con `Duración:`, `"
 
 - `palabra`: las primeras palabras del guion donde entra (con `vez` si se repiten). `hecho`: de dónde sale lo que se ve.
 - `personas`: `estado` es `víctima`, `desaparecida`, `testigo`, `persona de interés`, `sospechoso`, `acusado`, `condenado`,
-  `absuelto` o `investigador`. `viva` siempre; `"menor": true` si lo era. Con su `foto` va su `licencia`. `desenlace`: en qué quedó, junto a
+  `absuelto` o `investigador`. `viva` siempre; `"menor": true` si lo era. Con su `foto` va su `licencia`; sin ella sale
+  una silueta de archivo, sin rasgos: `silueta` es `corto`, `melena`, `mono`, `rizado`, `sombrero` o `gorra`, según tu fuente. `desenlace`: en qué quedó, junto a
   su nombre en el tablero.
 - `tablero`: todas las piezas (hasta 12; `tipo`: `lugar`, `prueba` u `hora`) y sus hilos. Con `"?"`, el hilo sale punteado: es
   una sospecha. Cada momento `tablero` dice cuáles entran ahí; las de antes siguen puestas.
@@ -140,7 +141,7 @@ usuario pide otra cosa, `"version": "larga"` o `"corta"`, y con `Duración:`, `"
 | `tablero` | `["id", "id"]` | Las piezas que se suman y cómo se unen |
 | `teoria` | `{"que", "dibujo", "favor": [{"que", "dibujo"}], "contra": [{"que", "dibujo"}]}` | Una explicación contada con piezas, una o dos de cada lado: lo que la sostiene queda atado a ella y a lo que no, se le corta el hilo |
 | `ficha` | `"ficha": "<persona>", "que"` | Quién es, con el sello de su estado |
-| `prueba` | `{"nombre", "que", "dibujo"}` o con `foto` | Un objeto en su bolsa. Los dibujos: `llave`, `telefono` (de disco), `movil`, `coche`, `barca`, `carta`, `nota`, `reloj`, `casa`, `huella`, `camara`, `bolso`, `zapato`, `linterna`, `cinta`, `dinero`, `libro`, `maleta`, `puerta`, `ropa`, `ticket`, `sello`, `cuadro`, `pasaporte` |
+| `prueba` | `{"nombre", "que", "dibujo"}` o con `foto` | Un objeto en su bolsa, de cerca y luego con su etiqueta. Los dibujos: `llave`, `telefono` (de disco), `movil`, `coche`, `barca`, `carta`, `nota`, `reloj`, `casa`, `huella`, `camara`, `bolso`, `zapato`, `linterna`, `cinta`, `dinero`, `libro`, `maleta`, `puerta`, `ropa`, `ticket`, `sello`, `cuadro`, `pasaporte` |
 | `foto`, `clip` | `"foto": "<ruta o referencia>", "fecha", "lugar", "muestra"`; opcionales `forma` (`plena`, `mesa`, `lupa`) y `foco` `[x, y]`. El clip, `desde` y `velocidad` | El sitio o la cosa. `muestra`: `lugar`, `objeto` o `persona` (y entonces `persona`) |
 | `capitulo` | `"capitulo": "<título>", "pregunta": "¿…?", "dibujo"` | Solo en la larga. El primero abre la investigación |
 | `mesa` | `"mesa": true` | Siempre justo antes de las preguntas: la cámara se aleja y se ve todo lo que se sabe. Dilo («Esto es todo lo que se sabe») |
@@ -182,5 +183,6 @@ Uno con `escenas.json` se hace como se hacía, con el mismo `hacer.py`: su cabec
 
 `scripts/`: `nuevo.py`, `hacer.py` y `final.py`. `components/`: `caso.py` (de los datos al video), `revisar.py` (lo que `--revisa`
 comprueba), `expediente.py` (los tratamientos, en los dos formatos), `camara.py` (los sitios en la mesa y el
-recorrido), `texturas.py` (la superficie y el papel), `aspecto.py`, `mapas.py`, `dibujos.py` y `ambiente.py` (la
+recorrido), `texturas.py` (la superficie y el papel), `aspecto.py`, `mapas.py`, `objetos.py` (las cosas con cuerpo), `retratos.py`
+(las siluetas), `dibujos.py` (los de trazo) y `ambiente.py` (la
 música y el ambiente). De los proyectos de antes: `director.py`, `musica.py` y `cuadros_render.cjs`.

@@ -13,28 +13,32 @@
       "papel": "Dueña de la imprenta",
       "estado": "desaparecida",
       "viva": false,
-      "hecho": "H1"
+      "hecho": "H1",
+      "silueta": "mono"
     },
     "julio": {
       "nombre": "Julio Peña",
       "papel": "Taxista",
       "estado": "testigo",
       "viva": false,
-      "hecho": "H6"
+      "hecho": "H6",
+      "silueta": "gorra"
     },
     "marta": {
       "nombre": "Marta Solís",
       "papel": "Vecina",
       "estado": "testigo",
       "viva": false,
-      "hecho": "H6"
+      "hecho": "H6",
+      "silueta": "rizado"
     },
     "abel": {
       "nombre": "Abel Rondán",
       "papel": "Socio de la imprenta",
       "estado": "sospechoso",
       "viva": false,
-      "hecho": "H8"
+      "hecho": "H8",
+      "silueta": "corto"
     }
   },
   "tablero": {

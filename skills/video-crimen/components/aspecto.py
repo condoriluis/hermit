@@ -21,28 +21,28 @@ FUENTES = {
 }
 
 # `titulo` y `texto`: el par de letras del caso, y no hay más: con ellas van también sus periódicos, sus informes y sus letreros; `mayus`, si los títulos van en mayúsculas; `alto`, su interlineado. `mesa`: la
-# superficie donde se investiga (`texturas.py`) y `luz`, la lámpara que la alumbra. `gira`: cuántos grados se tuerce un papel (en una pantalla, ninguno). `prende`: con qué se
+# superficie donde se investiga (`texturas.py`) y `luz`, la lámpara que la alumbra. `objeto`: el color del plástico o la chapa de sus cosas (`objetos.py`). `gira`: cuántos grados se tuerce un papel (en una pantalla, ninguno). `prende`: con qué se
 # sujeta cada pieza del tablero (`chincheta`, `clip`, `cinta` o `nada`). `fotos`: en qué orden se enseñan las fotos.
 # `musica` y `ambiente`: lo que suena si el caso no dice otra cosa (`ambiente.py`).
 EPOCAS = {
     # Hasta los años cuarenta: hemeroteca y madera.
     "hemeroteca": {"titulo": "Playfair Display", "texto": "Newsreader", "mayus": False, "alto": 1.08, "mesa": "madera", "luz": "quinque", "gira": 1.6,
-                   "prende": "cinta", "fotos": ("mesa", "lupa", "plena"), "musica": "cuerdas", "ambiente": "sala"},
+                   "prende": "cinta", "fotos": ("mesa", "lupa", "plena"), "musica": "cuerdas", "objeto": "#2e2a29", "ambiente": "sala"},
     # De los cincuenta a los setenta: carpetas y máquina de escribir.
     "archivador": {"titulo": "Courier Prime", "texto": "Courier Prime", "mayus": False, "alto": 1.12, "mesa": "corcho", "luz": "flexo", "gira": 2.2,
-                   "prende": "chincheta", "fotos": ("lupa", "mesa", "plena"), "musica": "pulso", "ambiente": "lluvia"},
+                   "prende": "chincheta", "fotos": ("lupa", "mesa", "plena"), "musica": "pulso", "objeto": "#8f3a26", "ambiente": "lluvia"},
     # Los ochenta y los noventa: cintas de video y grabadoras.
     "cinta": {"titulo": "Bebas Neue", "texto": "JetBrains Mono", "mayus": True, "alto": 1.0, "mesa": "metal", "luz": "tubo", "gira": 0.7,
-              "prende": "cinta", "fotos": ("plena", "lupa", "mesa"), "musica": "sintetizador", "ambiente": "cinta"},
+              "prende": "cinta", "fotos": ("plena", "lupa", "mesa"), "musica": "sintetizador", "objeto": "#c8bca2", "ambiente": "cinta"},
     # Del dos mil para acá: pantallas, teléfonos y registros.
     "pantalla": {"titulo": "Archivo", "texto": "Inter", "mayus": False, "alto": 1.08, "mesa": "vidrio", "luz": "monitor", "gira": 0,
-                 "prende": "nada", "fotos": ("plena", "mesa", "lupa"), "musica": "latido", "ambiente": "ciudad"},
+                 "prende": "nada", "fotos": ("plena", "mesa", "lupa"), "musica": "latido", "objeto": "#46515a", "ambiente": "ciudad"},
     # Lo que pasó al aire libre: el monte, el mar, una carretera.
     "campo": {"titulo": "Anton", "texto": "Figtree", "mayus": True, "alto": 1.1, "mesa": "lona", "luz": "linterna", "gira": 1.2,
-              "prende": "clip", "fotos": ("plena", "lupa", "mesa"), "musica": "campanas", "ambiente": "viento"},
+              "prende": "clip", "fotos": ("plena", "lupa", "mesa"), "musica": "campanas", "objeto": "#646d49", "ambiente": "viento"},
     # Lo que se cuenta desde el juzgado: el sumario y la sala.
     "sumario": {"titulo": "Bodoni Moda", "texto": "Arimo", "mayus": False, "alto": 1.08, "mesa": "fieltro", "luz": "ventana", "gira": 0.5,
-                "prende": "clip", "fotos": ("mesa", "plena", "lupa"), "musica": "piano", "ambiente": "sala"},
+                "prende": "clip", "fotos": ("mesa", "plena", "lupa"), "musica": "piano", "objeto": "#4f2d2a", "ambiente": "sala"},
 }
 
 # `mesa` y su `letra`; el `acento` (el hilo, los pines) y la letra que va `sobre` él; el `papel`, su `tinta` y la `pluma` con
@@ -66,4 +66,4 @@ def css(a: dict) -> str:
     caras = "\n".join(f'@font-face {{ font-family: "Exp {f}"; src: url("fonts/{FUENTES[f][0]}") format("truetype"); font-display: block; }}'
                       for f in dict.fromkeys([e["titulo"], e["texto"]]))
     variables = "".join(f"--exp-{k}:{v};" for k, v in color.items())
-    return (f'{caras}\n:root{{{variables}--exp-titulo:"Exp {e["titulo"]}";--exp-texto:"Exp {e["texto"]}";--exp-alto:{e["alto"]};}}')
+    return (f'{caras}\n:root{{{variables}--exp-titulo:"Exp {e["titulo"]}";--exp-texto:"Exp {e["texto"]}";--exp-alto:{e["alto"]};--exp-objeto:{e["objeto"]};}}')

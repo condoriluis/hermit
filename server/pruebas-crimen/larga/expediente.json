@@ -14,21 +14,24 @@
       "papel": "Guarda del vagón 4",
       "estado": "testigo",
       "viva": false,
-      "hecho": "H1"
+      "hecho": "H1",
+      "silueta": "gorra"
     },
     "elvira": {
       "nombre": "Elvira Cueto",
       "papel": "Maestra y pasajera",
       "estado": "testigo",
       "viva": false,
-      "hecho": "H6"
+      "hecho": "H6",
+      "silueta": "mono"
     },
     "baltasar": {
       "nombre": "Baltasar Quiroga",
       "papel": "Restaurador de cuadros",
       "estado": "absuelto",
       "viva": false,
-      "hecho": "H8"
+      "hecho": "H8",
+      "silueta": "sombrero"
     }
   },
   "tablero": {

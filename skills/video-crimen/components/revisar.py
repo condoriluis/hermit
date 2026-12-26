@@ -26,6 +26,7 @@ from monetizar import mal_escrito  # noqa: E402
 from mapas import ZONA_PLANTA, Planta  # noqa: E402
 from medidas import mide  # noqa: E402
 from momentos import anclar, errores_mojibake, palabras_de, roto  # noqa: E402
+from retratos import SILUETAS  # noqa: E402
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 # Por versión: cuánto se ve cada cosa, en segundos, y cuántos tratamientos propios distintos lleva como poco. `pide` es la meta;
@@ -401,12 +402,14 @@ def _personas(datos: dict, errores: list[str]) -> dict:
         return {}
     for i, p in personas.items():
         que = f"personas.{i}"
-        _claves("personas", i, p, {"nombre", "papel", "estado", "hecho", "viva", "menor", "foto", "licencia", "desenlace"}, errores)
+        _claves("personas", i, p, {"nombre", "papel", "estado", "hecho", "viva", "menor", "foto", "licencia", "desenlace", "silueta"}, errores)
         _texto(que, "nombre", p.get("nombre"), 30, errores)
         _texto(que, "papel", p.get("papel"), 50, errores)
         _texto(que, "desenlace", p.get("desenlace"), 34, errores, False)
         if isinstance(p.get("desenlace"), str) and not DESENLACE.search(p["desenlace"]):
             errores.append(f"{que}: `desenlace` dice en qué quedó ante la justicia: «Nunca fue acusado», «Absuelto en 1934», «El caso se archivó»")
+        if p.get("silueta") not in (None, *SILUETAS):
+            errores.append(f"{que}: `silueta` es {', '.join(SILUETAS)}")
         if p.get("estado") not in PERSONAS:
             errores.append(f"{que}: `estado` es {', '.join(PERSONAS)}")
         if not isinstance(p.get("viva"), bool):

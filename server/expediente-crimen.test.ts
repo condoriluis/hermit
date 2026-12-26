@@ -569,6 +569,7 @@ test('crimen: todo pasa en una sola mesa: cada momento tiene su sitio, se ven su
   for (const [cual, formato] of [
     ['corta', 'vertical'],
     ['corta', 'horizontal'],
+    ['larga', 'vertical'],
     ['larga', 'horizontal']
   ] as const) {
     const h = caso(cual)
@@ -609,7 +610,10 @@ test('crimen: todo pasa en una sola mesa: cada momento tiene su sitio, se ven su
           assert.ok(
             entera.some((v) => {
               const [x, y, w, a] = enCuadro(s, v, medida)
-              return x >= 0 && y >= 0 && x + w <= medida[0] && y + a <= medida[1]
+              // Y por encima de los subtítulos.
+              return (
+                x >= 0 && y >= 0 && x + w <= medida[0] && y + a <= medida[1] * (formato === 'vertical' ? 0.68 : 0.85)
+              )
             }),
             `${cual} ${formato}: ${s} se queda fuera`
           )
@@ -632,6 +636,28 @@ test('crimen: de quien se dice que nunca tuvo cargos se ve su nombre y su estado
     const [v] = vistas(camara, t[k][0] + 0.9, t[k][1])
     const [x, y, w, a] = enCuadro(donde[pieza.id], v, CUADRO.vertical)
     assert.ok(x >= 0 && y >= 0 && x + w <= 1080 && y + a <= 1440 && w > 600, `${[x, y, w, a]}`)
+  } finally {
+    h.borrar()
+  }
+})
+
+test('crimen: cada cosa de `prueba` tiene su cuerpo, y quien no tiene foto sale como una silueta distinta en todo el video', () => {
+  const [trazo, cuerpo, siluetas] = python(
+    'import dibujos, objetos, retratos\nprint(json.dumps([list(dibujos.OBJETOS), list(objetos.COSAS), [retratos.silueta({}, "campo", n, "x") for n in range(12)]]))'
+  ) as string[][]
+  assert.deepEqual([...cuerpo].sort(), [...trazo].sort())
+  assert.equal(new Set(siluetas).size, 12)
+  const h = caso('corta')
+  try {
+    const { doc, tratamientos } = armada(h.dir, 'vertical')
+    const pelo = (html: string) => /class="exp-s-pelo">(.*?)<\/g>/.exec(html)?.[1]
+    const deNora = doc.clips
+      .filter((c) => pelo(c.html) && /DESAPARICIÓN|Nora Valdés/i.test(c.html))
+      .map((c) => pelo(c.html))
+    const enSuFicha = suyas(doc, tratamientos.indexOf('ficha')).flatMap((c) => pelo(c.html) ?? [])
+    assert.deepEqual(new Set([...deNora, ...enSuFicha]).size, 1)
+    assert.ok(new Set(doc.clips.flatMap((c) => pelo(c.html) ?? [])).size >= 4)
+    assert.ok(!doc.clips.some((c) => c.html.includes('id="undefined')))
   } finally {
     h.borrar()
   }
