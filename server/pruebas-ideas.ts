@@ -25,6 +25,7 @@ export const ytdlp = {
 
 proceso.execFileSync = (() => Buffer.from('')) as unknown as typeof proceso.execFileSync
 proceso.spawn = ((programa: string, args: string[]) => {
+  // texto-fijo: solo lo lee quien corre los tests.
   if (!args.includes('yt_dlp')) throw new Error(`Un test quiso abrir ${programa} ${args.join(' ')}`)
   const p = Object.assign(new EventEmitter(), {
     stdin: new PassThrough(),
@@ -49,6 +50,7 @@ export const red = { contesta: (_url: string): Response | null => null, pedidas:
 globalThis.fetch = (async (url: string | URL | Request) => {
   red.pedidas.push(String(url))
   const r = red.contesta(String(url))
+  // texto-fijo: solo lo lee quien corre los tests.
   if (!r) throw new Error('sin red')
   return r
 }) as typeof fetch

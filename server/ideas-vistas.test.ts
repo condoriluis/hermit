@@ -8,6 +8,7 @@ import { canalDe, contexto, ytdlp } from './pruebas-ideas.ts'
  * inglés. Las respuestas son inventadas, con la forma que da yt-dlp 2026.12.12 a cada diseño de la página.
  */
 const { investigar } = await import('./ideas/investigar.ts')
+const { resumir } = await import('./ideas/resumen.ts')
 const { malLeidas, sinInvestigar } = await import('../shared/ideas.ts')
 
 const enIngles = (args: string[]) => args.includes('youtube:lang=en')
@@ -72,6 +73,7 @@ function deAntes(): Investigacion {
   const mal = uno('UCmal', MILES, 'crear videos')
   const bien = uno('UCbien', [345, ...MILES.slice(1).map((m) => m * 1000 + 345)], 'crear videos')
   bien.canal.mediana = 12_345
+  for (const v of bien.videos) v.x = v.vistas / 12_345
   return {
     terminos: [{ termino: 'crear videos', largos: 10, mediana: 12, ids: ['UCmal-1', 'UCmal-2'], visto }],
     canales: [mal.canal, bien.canal],
@@ -101,8 +103,86 @@ test('la vuelta siguiente mide otra vez lo mal leído, sin mezclarlo ni repetir 
   assert.equal(malLeidas(inv).canales.size, 0)
 })
 
-test('un canal mal leído que ya no se puede leer queda sin medir', async () => {
-  ytdlp.contesta = (p) => (p.includes('ytsearch') ? { entries: [] } : new Error('This channel does not exist'))
+test('sin conexión no se pierde nada: queda como estaba, con su aviso, y la siguiente lo intenta otra vez', async () => {
+  const antes = deAntes()
+  const suyos = (inv: Investigacion) => inv.videos.filter((v) => v.canalId === 'UCmal')
+  for (const falla of [
+    () => new Error('Unable to connect'),
+    // La lista en español llega, y la inglesa no.
+    (_p: string, args: string[]) => (enIngles(args) ? new Error('Unable to connect') : canal('UCmal', MILES, args)),
+    () => new Error('HTTP Error 429: Too Many Requests')
+  ]) {
+    ytdlp.contesta = falla
+    const c = contexto()
+    const inv = await investigar(canalDe({ semillas: ['crear videos'] }), deAntes(), c)
+    assert.deepEqual(
+      suyos(inv).map((v) => v.vistas),
+      suyos(antes).map((v) => v.vistas)
+    )
+    assert.equal(inv.canales.find((x) => x.id === 'UCmal')!.mediana, 12)
+    assert.deepEqual([...malLeidas(inv).canales], ['UCmal'])
+    assert.ok(c.pasos.some((p) => /1 canal sigue con las vistas mal leídas/.test(p)))
+    const r = resumir(inv, canalDe({ semillas: ['crear videos'] })) as { muestra: { malLeidos?: string[] } }
+    assert.deepEqual(r.muestra.malLeidos, ['UCmal', 'crear videos'])
+  }
+})
+
+test('un canal pequeño de verdad se relee una sola vez y conserva su mediana', async () => {
+  const pequeno = deAntes()
+  const vistas = [100, 110, 120, 120, 120, 120, 130, 140, 150, 900]
+  const suyos = pequeno.videos.filter((v) => v.canalId === 'UCmal')
+  for (const [i, v] of suyos.entries()) Object.assign(v, { vistas: vistas[i], x: vistas[i] / 120 })
+  pequeno.canales.find((c) => c.id === 'UCmal')!.mediana = 120
+  pequeno.canales = pequeno.canales.filter((c) => c.id === 'UCmal')
+  pequeno.videos = suyos
+  ytdlp.contesta = (p) =>
+    p.includes('ytsearch')
+      ? { entries: [] }
+      : {
+          channel_id: 'UCmal',
+          channel: 'Pequeño',
+          entries: vistas.map((v, i) => ({ id: `UCmal-${i}`, title: `Título ${i}`, duration: 600, view_count: v }))
+        }
+  const perfil = canalDe({ semillas: ['crear videos'] })
+  ytdlp.pedidos.length = 0
+  const una = await investigar(perfil, pequeno, contexto())
+  assert.ok(ytdlp.pedidos.some((p) => p.includes('channel/UCmal')))
+  assert.equal(una.canales[0].mediana, 120)
+  assert.equal(una.videos.find((v) => v.id === 'UCmal-9')!.x, 7.5)
+  assert.equal(malLeidas(una).canales.size, 0)
+  ytdlp.pedidos.length = 0
+  const dos = await investigar(perfil, una, contexto())
+  assert.ok(!ytdlp.pedidos.some((p) => p.includes('channel/UCmal')), 'la segunda vuelta no lo lee otra vez')
+  assert.equal(dos.canales[0].mediana, 120)
+})
+
+test('una lista mezclada se casa por id: «12 mil», «1,2 M» y 345, y la que falta en inglés queda sin vistas', async () => {
+  const es = { a: 12, b: 1_200_000, c: 345, d: 7 }
+  // En inglés llega en otro orden, con otros títulos y sin la «d».
+  const en = { c: 345, b: 1_200_000, a: 12_000 }
+  ytdlp.contesta = (_p, args) => ({
+    channel_id: 'UCmezcla',
+    channel: 'Mezcla',
+    entries: Object.entries(enIngles(args) ? en : es).map(([id, view_count]) => ({
+      id,
+      title: enIngles(args) ? 'Translated' : `Título ${id}`,
+      duration: 600,
+      view_count
+    }))
+  })
+  const inv = await investigar(perfil, null, contexto())
+  assert.deepEqual(Object.fromEntries(inv.videos.map((v) => [v.id, v.vistas])), { a: 12_000, b: 1_200_000, c: 345 })
+  assert.equal(inv.canales[0].mediana, 12_000)
+  assert.ok(inv.videos.every((v) => v.titulo === `Título ${v.id}`))
+})
+
+test('el video mal leído que ya no sale en su canal se queda sin vistas, no con las malas', async () => {
+  ytdlp.contesta = (p, args) => {
+    const d = canal('UCmal', MILES, args)
+    return p.includes('ytsearch') ? { entries: [] } : { ...d, entries: d.entries.slice(1) }
+  }
   const inv = await investigar(canalDe({ semillas: ['crear videos'] }), deAntes(), contexto())
-  assert.ok(inv.videos.filter((v) => v.canalId === 'UCmal').every((v) => v.x === undefined))
+  const v = inv.videos.find((v) => v.id === 'UCmal-0')!
+  assert.equal(v.vistas, 0)
+  assert.equal(v.x, undefined)
 })

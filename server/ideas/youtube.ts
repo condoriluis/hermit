@@ -91,6 +91,9 @@ export async function correrLista(args: string[], signal: AbortSignal): Promise<
   // Va después del `lang=es` de `correr`, y manda.
   const en = await correr(['--extractor-args', 'youtube:lang=en', ...args], signal)
   const vistas = new Map(((en?.entries ?? []) as any[]).map((e) => [e?.id, e?.view_count]))
+  // Ninguna salió: esa lista no se leyó. Se dice, en vez de guardar un canal vacío.
+  if (!dudosas.some((e) => typeof vistas.get(e.id) === 'number'))
+    throw new Error('YouTube abrevió las vistas y no las dio enteras: se intentará en otra vuelta.')
   for (const e of dudosas) e.view_count = vistas.get(e.id)
   return d
 }

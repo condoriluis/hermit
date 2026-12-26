@@ -74,15 +74,19 @@ export async function investigar(
   const buscados = new Set(inv.terminos.flatMap((t) => t.ids))
   let hecho = 0
 
-  // Lo que guardó mal leído una vuelta de antes (`malLeidas`) no se mezcla con lo de hoy: pierde su medida y se lee otra
-  // vez, los canales aquí y las búsquedas como si nunca se hubieran hecho.
+  // Lo que una vuelta de antes guardó mal leído (`malLeidas`) se lee otra vez aunque sea reciente. Lo guardado se cambia solo
+  // cuando YouTube contesta: sin conexión, queda como estaba, y la página avisa.
   const mal = malLeidas(inv)
   const canalesMal = inv.canales.filter((c) => mal.canales.has(c.id) && (actuales.has(c.de) || c.propio) && toca(c.de))
-  for (const c of canalesMal) Object.assign(c, { mediana: 0, visto: 0 })
-  for (const t of inv.terminos)
-    if (mal.terminos.has(t.termino) && toca(t.termino)) Object.assign(t, { mediana: 0, visto: 0 })
-  const idsMal = new Set(canalesMal.map((c) => c.id))
-  for (const v of videos.values()) if (idsMal.has(v.canalId)) delete v.x
+  /** Tras leerlo bien: los que ya no salen en la lista se quedan sin vistas, y sin medida. No se sabe cuántas tienen. */
+  function olvidar(suyos: (v: VideoYT) => boolean, salieron: any[]) {
+    const ids = new Set(salieron.map((e) => e.id))
+    for (const v of videos.values())
+      if (suyos(v) && !v.red && !v.leido && v.vistas < 1000 && !ids.has(v.id)) {
+        v.vistas = 0
+        delete v.x
+      }
+  }
 
   /**
    * Guarda un video sin perder lo que ya se sabía de él (fecha, comentarios, su `x`). Si sale en otra búsqueda, se suma
@@ -134,7 +138,7 @@ export async function investigar(
   let saltados = 0
   function apilar(c: PorLeer) {
     const antes = inv.canales.find((x) => (c.propio ? x.propio : x.de === c.de))
-    if (!reciente(antes)) return void porLeer.push(c)
+    if (!reciente(antes) || mal.canales.has(antes!.id)) return void porLeer.push(c)
     vistos.add(antes!.id)
     saltados++
   }
@@ -154,7 +158,9 @@ export async function investigar(
     ...canal.vecinos.filter((v) => !canal.semillas.includes(v)).map((termino) => ({ termino, vecino: true }))
   ].filter((p) => toca(p.termino))
   const buscadas = new Map(inv.terminos.map((t) => [t.termino, t]))
-  const repetidas = new Set(todos.filter((p) => reciente(buscadas.get(p.termino))).map((p) => p.termino))
+  const repetidas = new Set(
+    todos.filter((p) => reciente(buscadas.get(p.termino)) && !mal.terminos.has(p.termino)).map((p) => p.termino)
+  )
   const pendientes = todos.filter((p) => !repetidas.has(p.termino))
   for (const c of inv.canales) if (repetidas.has(c.de)) vistos.add(c.id)
   // Cada término cuenta por él y por los canales que suele traer.
@@ -193,6 +199,7 @@ export async function investigar(
       completas: true
     }
     inv.canales = [...inv.canales.filter((x) => x.id !== id), yt]
+    if (mal.canales.has(id)) olvidar((v) => v.canalId === id, entradas)
     for (const e of entradas) {
       const x = medible && med && largos.includes(e) ? e.view_count / med : undefined
       anotar({
@@ -278,6 +285,10 @@ export async function investigar(
       cortado: true
     }
     inv.terminos = [...inv.terminos.filter((x) => x.termino !== termino), t]
+    if (mal.terminos.has(termino)) {
+      const bien = new Set(inv.canales.filter((c) => c.completas).map((c) => c.id))
+      olvidar((v) => v.de.includes(termino) && !bien.has(v.canalId), largos)
+    }
     for (const e of largos) {
       anotar({
         id: e.id,
@@ -326,6 +337,14 @@ export async function investigar(
     if (!cortado) delete t.cortado
     guardar()
   }
+
+  const siguen = canalesMal.filter((c) => malLeidas(inv).canales.has(c.id)).length
+  if (siguen)
+    ctx.paso(
+      'error',
+      `${siguen} ${siguen === 1 ? 'canal sigue' : 'canales siguen'} con las vistas mal leídas: no se ${siguen === 1 ? 'pudo' : 'pudieron'} leer otra vez.`,
+      'Lo guardado queda como estaba, y la próxima vuelta lo intenta de nuevo.'
+    )
 
   // Los suscriptores no hacen falta para medir (el outlier es contra la mediana del canal), pero dan contexto. yt-dlp no
   // los da en el listado rápido; la API, de 50 en 50 canales por 1 unidad.
