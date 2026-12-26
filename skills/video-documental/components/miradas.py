@@ -1,8 +1,9 @@
 """miradas.py — dónde pasa el video: cuatro miradas para el mismo estilo, elegidas por el tema (`aspecto` en momentos.json).
 
-`pantalla` es la de siempre (los dispositivos de `ev1_devices.py`, a cuadro completo). Las otras tres son un lugar con sus
-cosas, su letra, su luz y su manera de moverse, y quien habla se recorta delante de él en la frase estrella:
+Cada una es un lugar con sus cosas, su letra, su luz y su manera de moverse, y quien habla se recorta delante de él en la
+frase estrella. Un proyecto de antes, sin `aspecto`, va con los dispositivos de siempre (`ev1_devices.py`) y no pasa por aquí:
 
+    pantalla    la imagen a cuadro completo, a golpe de corte y de barrido, con la rejilla de tercios encima
     microfilm   la tira de película en su lector: cada imagen es el siguiente cuadro y la tira corre hasta él
     proyector   una sala a oscuras: la diapositiva cae en la pared, desenfocada, y la cámara se acerca
     luz         una mesa de luz vista desde arriba: placas con cuerpo y sombra, una regla y una lupa que va al detalle
@@ -32,6 +33,14 @@ BASE_FUENTES = AQUI.parent / 'video-base' / 'assets' / 'fonts'
 # Lo propio de cada mirada. `placa`: lo que mide una imagen; `centro`: en qué punto del cuadro queda la que se mira;
 # `letra`: (familia, archivo, fuente de medidas.py, EM de declaracion.py), la grande y la de los subtítulos.
 DE = {
+    'pantalla': {
+        'placa': (W, H), 'centro': (W // 2, H // 2),
+        'grande': ('EV1 Anton', 'Anton-Regular.ttf', 'anton', 'Anton'),
+        'texto': ('EV1 Inter', 'Inter-Bold.ttf', 'inter-700', 'Inter mixta'),
+        'cap': ('EV1 Inter', 66 if VERTICAL else 56), 'mega': ('EV1 Anton', 'anton', 'Anton', 0.6),
+        'looks': ('teal', 'natural', 'mono', 'natural', 'warm', 'natural'), 'camara': 'contrast(1.08) saturate(1.04)',
+        'tema': {'fondo': '#07272e', 'tinta': '#f4fbfb', 'suave': 'rgba(210,240,244,.30)', 'acento': '#ff3b30'},
+    },
     'microfilm': {
         'placa': (944, 1240) if VERTICAL else (1240, 930), 'centro': (W // 2, H // 2),
         'grande': ('EV1 Newsreader', 'Newsreader-Bold.ttf', 'newsreader', 'Newsreader mixta'),
@@ -514,7 +523,7 @@ class Lugar:
         while mide(texto.upper(), tam, fuente) > W * 0.88:
             tam -= 4
         # Entera dentro del cuadro, también con una tilde encima de la mayúscula.
-        alto = tam * (.52 if any(x in 'ÁÉÍÓÚÑÜ' for x in texto.upper()) else .40)
+        alto = tam * (.62 if any(x in 'ÁÉÍÓÚÑÜ' for x in texto.upper()) else .40)
         y = max(y, round(alto + H * .035))
         rotulo(self.c, t, b, texto, W // 2, y, 20, fam, fuente, em, tam, ROJO, round(W * 0.88), mayus=True, entra='',
                      estilo='letter-spacing:-.03em;' + self.cuerpo_roja())
@@ -522,6 +531,67 @@ class Lugar:
 
     def cuerpo_roja(self):
         return 'text-shadow:0 14px 40px rgba(0,0,0,.45)'
+
+
+class Pantalla(Lugar):
+    """A cuadro completo: ni marco ni mesa. Dos cortes secos con un golpe de lente, y un barrido hacia la siguiente."""
+    nombre = 'pantalla'
+    UTIL = .74 if VERTICAL else .82
+    LLEGA = 0.24
+    ANTES = 0.06
+    EASE = 'power4.inOut'
+
+    def sitio(self, k):
+        # Las imágenes van pegadas: la cámara corta de una a otra o la barre.
+        return (k * W, 0.0, 0.0)
+
+    def barre(self, k):
+        return k % 3 == 2
+
+    def estado(self, sitio, s, punto=(0.5, 0.5), fija=0.0):
+        # La cámara nunca enseña más allá del borde de su imagen.
+        x, y, s = super().estado(sitio, s, punto, fija)
+        s = max(s, 1.0)
+        mx, my = W / 2 * (1 - 1 / s), H / 2 * (1 - 1 / s)
+        return (min(sitio[0] + mx, max(sitio[0] - mx, x)), min(sitio[1] + my, max(sitio[1] - my, y)), s)
+
+    def nueva(self, a, b, dibuja, foco=(0.5, 0.45), tipo='foto', detalle_t=None, hasta_s=None, corta=False):
+        return super().nueva(a, b, dibuja, foco, tipo, detalle_t, hasta_s, corta or not self.barre(self.k + 1))
+
+    def mira(self, a, b, sitio, foco, tipo, detalle_t, hasta_s):
+        if a > 0 and not self.barre(self.k) and b - a > .5:
+            # El golpe de lente: entra cerca y se asienta en un cuarto de segundo.
+            self.cam.e = self.estado(sitio, 1.0 if tipo == 'dibujo' else 1.16, foco, .4)
+            self.cam.hasta(a + .24, self.estado(sitio, 1.0), 'power3.out')
+            a = fr(a + .24)
+        super().mira(a, b, sitio, foco, tipo, detalle_t, hasta_s)
+
+    def lugar(self):
+        adorno(self.c, 0, self.dur, '', 1, estilo='background:#050a0c')
+
+    def fondo_placa(self, t0, t1, p):
+        pass
+
+    def vacia(self, t0, t1, p):
+        pass
+
+    def acabado(self):
+        # La rejilla de tercios y las cuatro esquinas del visor: la marca de este aspecto.
+        lineas = ''.join(f'<path d="M{W * k / 3:.0f} 0V{H}M0 {H * k / 3:.0f}H{W}"/>' for k in (1, 2))
+        m, q = 40, 54
+        esq = ''.join(f'<path d="M{x} {y + sy * q}V{y}H{x + sx * q}"/>' for x, sx in ((m, 1), (W - m, -1)) for y, sy in ((m, 1), (H - m, -1)))
+        adorno(self.c, 0, self.dur, f'<svg width="{W}" height="{H}" fill="none" stroke="#e9fbff"><g stroke-width="1.5" opacity=".13">{lineas}</g><g stroke-width="4" opacity=".6">{esq}</g></svg>', 36)
+        adorno(self.c, 0, self.dur, '', 83, estilo='background:radial-gradient(ellipse 86% 80% at 50% 46%,rgba(0,0,0,0) 56%,rgba(2,10,14,.5) 100%)')
+        adorno(self.c, 0, self.dur, '', 35, estilo=f'background:linear-gradient(180deg,rgba(2,10,14,0) {"60%" if VERTICAL else "68%"},rgba(2,10,14,.66) {"77%" if VERTICAL else "90%"},rgba(2,10,14,.5) 100%)')
+
+    def tinta(self):
+        return '#f6fdff'
+
+    def manera(self, tipo):
+        return {'estilo': 'text-shadow:0 4px 0 rgba(0,0,0,.35),0 6px 30px rgba(0,0,0,.6);letter-spacing:.005em', 'mayus': tipo != 'numero', 'entra': 'cae' if tipo == 'choque' else 'sube'}
+
+    def sub_y(self, suelo):
+        return {'negro': '50%'}.get(suelo, '77.5%' if VERTICAL else '90%')
 
 
 class Microfilm(Lugar):
@@ -751,4 +821,4 @@ class Luz(Lugar):
         return {'negro': '50%'}.get(suelo, '77.5%' if VERTICAL else '90.5%')
 
 
-LUGARES = {'microfilm': Microfilm, 'proyector': Proyector, 'luz': Luz}
+LUGARES = {'pantalla': Pantalla, 'microfilm': Microfilm, 'proyector': Proyector, 'luz': Luz}

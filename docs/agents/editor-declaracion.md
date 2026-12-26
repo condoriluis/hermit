@@ -349,9 +349,9 @@ Lo propio de cada estilo:
   lleva su `look` y la plantilla se lo da al archivo del usuario al dibujarlo (`tratamiento.ts`: filtros SVG con las
   cuentas de `ev1_treat.py` y `ev1_clip.py`, y la viñeta como máscara). No se copian el grano de `archive`, la trama de
   puntos ni `recolor`. Las capas que dibujan la entrada llevan `entrada` con su hueco: el mosaico enseña la foto nueva; el
-  glitch, y el mosaico de un clip por otro clip, se quitan, y se entra en corte seco. Con un lugar (`aspecto`:
+  glitch, y el mosaico de un clip por otro clip, se quitan, y se entra en corte seco. Con `aspecto` (`pantalla`,
   `microfilm`, `proyector`, `luz`) cada foto, clip y dibujo es una capa de material que se mueve con la cámara, la palabra grande y
-  la roja son textos, y el sitio (la tira, la sala, la mesa) son adornos. La foto o el clip de una placa se cambia igual, con su
+  la roja son textos, y el sitio (la rejilla, la tira, la sala, la mesa) son adornos. La foto o el clip de una placa se cambia igual, con su
   `look`; los dibujos no.
 - **«Video con tu material»:** todas las fotos y los videos, también los del collage. Sus capas son componentes de React:
   `montaje.json` lleva `material` (una fila por sitio) y `huecos`, y `conMaterial` lee esas filas como si fueran clips. El

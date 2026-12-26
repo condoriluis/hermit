@@ -97,10 +97,12 @@ def lamina(uid, d, w, entera, h, tema, de, palabras, a, b, mirada):
 def _fondo(tema, mirada):
     luz = {'microfilm': 'radial-gradient(ellipse 90% 80% at 50% 42%,#3a3322,#17140d 78%)',
            'proyector': 'radial-gradient(ellipse 90% 80% at 50% 42%,#7d2a37,#43121d 82%)',
-           'luz': 'linear-gradient(160deg,#ffffff,#f1f3f0 70%,#e6eae7)'}[mirada]
+           'luz': 'linear-gradient(160deg,#ffffff,#f1f3f0 70%,#e6eae7)',
+           'pantalla': 'radial-gradient(ellipse 90% 70% at 50% 40%,#0f5a66,#07272e 78%)'}[mirada]
     grano = {'microfilm': 'repeating-linear-gradient(0deg,rgba(255,240,205,.035) 0 1px,transparent 1px 4px)',
              'proyector': 'repeating-linear-gradient(90deg,rgba(255,235,210,.03) 0 1px,transparent 1px 5px)',
-             'luz': 'linear-gradient(90deg,rgba(40,90,100,.10) 1px,transparent 1px) 0 0/45px 45px,linear-gradient(rgba(40,90,100,.10) 1px,transparent 1px) 0 0/45px 45px'}[mirada]
+             'luz': 'linear-gradient(90deg,rgba(40,90,100,.10) 1px,transparent 1px) 0 0/45px 45px,linear-gradient(rgba(40,90,100,.10) 1px,transparent 1px) 0 0/45px 45px',
+             'pantalla': 'radial-gradient(rgba(190,240,245,.13) 1.6px,transparent 2px) 0 0/30px 30px'}[mirada]
     return f'<div style="position:absolute;inset:0;background:{grano},{luz}"></div>'
 
 

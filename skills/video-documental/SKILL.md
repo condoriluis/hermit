@@ -50,7 +50,7 @@ luz, cómo se mueve la cámara, los efectos y la música. Se elige por el tema:
 
 | `aspecto`   | De qué trata                          | Qué es                                                                                     |
 | ----------- | ------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `pantalla`  | tecnología, empresas, lo de hoy       | el material a cuadro completo, a golpe de corte (el estilo de siempre)                     |
+| `pantalla`  | tecnología, empresas, lo de hoy       | el material a cuadro completo, a golpe de corte y de barrido, con la rejilla de tercios    |
 | `microfilm` | historia, política, casos             | una tira de película en su lector, sepia: la tira corre hasta el siguiente cuadro          |
 | `proyector` | gente, cultura, memoria               | una sala a oscuras: la diapositiva cae en la pared, desenfocada, y la cámara se acerca     |
 | `luz`       | ciencia, naturaleza, salud            | una mesa de luz desde arriba: placas con su marco y su sombra, una regla y una lupa        |
@@ -59,7 +59,7 @@ En los cuatro sales tú a cámara y recortado con la palabra roja detrás de la 
 de la misma carpeta llevan el mismo; si el usuario lo pidió o es una serie, `"aspecto_fijo": true`. Un proyecto de antes, sin
 `aspecto`, se abre, se edita y sale igual que siempre: no se lo pongas.
 
-En `microfilm`, `proyector` y `luz`, además de todo lo de abajo:
+Con `aspecto`, además de todo lo de abajo (la cámara pone las entradas: `entra`, `golpe` y `enfasis` son de los proyectos de antes):
 
 - El primer momento lleva `grande` o `mega`: el primer segundo ya dice de qué va.
 - **`"ve": "dibujo"`** con `dibujo`, cuando no hay archivo que enseñar. Una sola de estas:
@@ -83,7 +83,7 @@ como una placa más del lugar; y la página de lo que se nombra. `"sin_paginas":
 con su segundo. Díselo al usuario y que decida: nada se corta solo. Si quita algo, manda la toma nueva.
 
 Desde cuatro minutos es un **video largo**: va entero, con `"capitulo": "<título>"` en el momento en que empieza cada parte (tres o
-más). En un lugar, el título se ve al abrirla. Deja `capitulos.txt`, para la descripción de YouTube, y se renderiza por partes de un
+más). El título se ve al abrirla. Deja `capitulos.txt`, para la descripción de YouTube, y se renderiza por partes de un
 minuto: si se corta, sigue donde iba.
 
 ## Para que se vea como las referencias

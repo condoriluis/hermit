@@ -51,15 +51,17 @@ def dichas(texto, paso=0.5):
 test('hay cuatro aspectos y cada uno tiene su letra, su rejilla y su música: no son la misma con otro color', () => {
   const de = py(`
 import miradas, os
-print(json.dumps({"miradas": miradas.MIRADAS, "para": list(miradas.PARA), "letra": [miradas.DE[k]["grande"][0] for k in miradas.MIRADAS if k in miradas.LUGARES],
+from medidas import mide
+print(json.dumps({"miden": [mide("Hola", 100, f[2]) for k in miradas.LUGARES for f in (miradas.DE[k]["grande"], miradas.DE[k]["texto"])], "miradas": miradas.MIRADAS, "para": list(miradas.PARA), "letra": [miradas.DE[k]["grande"][0] for k in miradas.MIRADAS if k in miradas.LUGARES],
   "placa": [list(miradas.DE[k]["placa"]) for k in miradas.LUGARES], "sitio": [list(miradas.LUGARES[k].sitio(miradas.LUGARES[k].__new__(miradas.LUGARES[k]), 1)) for k in ("microfilm", "luz")],
   "fuentes": [os.path.exists(miradas.BASE_FUENTES / f[1]) for k in miradas.LUGARES for f in (miradas.DE[k]["grande"], miradas.DE[k]["texto"]) if f[1]]}))`)
   assert.deepEqual(de.miradas, ['pantalla', 'microfilm', 'proyector', 'luz'])
   assert.deepEqual(de.para, de.miradas)
-  assert.equal(new Set(de.letra).size, 3, 'cada lugar, su letra')
-  assert.equal(new Set(de.placa.map(String)).size, 3, 'cada lugar, su placa')
+  assert.equal(new Set(de.letra).size, 4, 'cada lugar, su letra')
+  assert.equal(new Set(de.placa.map(String)).size, 4, 'cada lugar, su placa')
   assert.notDeepEqual(de.sitio[0], de.sitio[1])
   assert.ok(de.fuentes.every(Boolean))
+  assert.ok(de.miden.every((n: number) => n > 100))
 })
 
 test('ninguna letra lleva un número suelto en el nombre: en un SVG no cargaría y saldría una de repuesto', () => {

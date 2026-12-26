@@ -120,7 +120,7 @@ def paginas(cual: str) -> str:
     titulo, h1, sub, ps, fondo, tinta, letra = t
     return (f"<!doctype html><html lang='es'><meta charset='utf-8'><meta name='viewport' content='width=device-width'><title>{h1}</title>"
             f"<style>body{{margin:0;background:{fondo};color:{tinta};font:19px/1.55 {letra}}}header{{padding:18px 26px;border-bottom:3px solid {tinta};font-weight:700}}"
-            f"main{{padding:26px;max-width:760px}}h1{{font-size:38px;line-height:1.1;margin:.2em 0}}small{{opacity:.7}}p{{margin:.9em 0;font-size:23px}}footer{{padding:20px 26px;opacity:.6;font-size:15px}}</style>"
+            f"main{{padding:26px;max-width:none}}h1{{font-size:46px;line-height:1.1;margin:.2em 0}}small{{opacity:.7}}p{{margin:.75em 0;font-size:27px;line-height:1.35}}footer{{padding:20px 26px;opacity:.6;font-size:15px}}</style>"
             f"<header>{titulo}</header><main><small>{sub}</small><h1>{h1}</h1>{''.join(f'<p>{p}</p>' for p in ps)}</main><footer>Página inventada para una prueba.</footer></html>")
 
 
@@ -249,6 +249,9 @@ def camara(destino: Path, cual: str, solo: list[int] | None = None) -> None:
     (obra / "lista.txt").write_text("".join(f"file '{s}'\n" for s in lista), encoding="utf-8")
     ff("-f", "concat", "-safe", "0", "-i", str(obra / "lista.txt"), "-c", "copy", str(media / "cam_raw.mp4"))
     os.utime(media / "cam_raw.mp4", (firma_t, firma_t))
+    # Con cuadros sueltos la persona se queda quieta: antes de renderizar hay que volver a modelarla entera.
+    entera = obra / "entera.txt"
+    entera.write_text("toda la grabación\n", encoding="utf-8") if solo is None else entera.unlink(missing_ok=True)
     if solo is not None:
         for s, cuantos in cortes:
             t = s.with_name("_" + s.name)
@@ -319,7 +322,7 @@ def hacer(destino: Path, args: list[str]) -> None:
     os.chdir(destino)
     for d in ("components", "scripts"):
         sys.path.insert(0, str(DOC / d))
-    if not (destino / "work/persona/lista.txt").exists() or "--camara" in args:
+    if not (destino / "work/persona/entera.txt").exists() or "--camara" in args:
         camara(destino, destino.name.split("-")[0])
     # La voz son sílabas sin palabras: volver a transcribir el video terminado no diría nada (y bajaría un modelo).
     correr = subprocess.run
