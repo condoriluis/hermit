@@ -11,15 +11,18 @@ montaje (usa lo que `unir.py` oyó en cada clip) y antes del último: con ellas 
 `tono`: tension, pena, enredo, calma o ninguno (ese tramo va sin música). Un tramo con `"pista": "<archivo de la carpeta>"` usa
 esa, que el usuario tiene que poder usar. `golpes`: las escenas que entran con uno. `"ambiente": false` lo quita.
 
+La música la escribe `partitura.py` para el largo que tenga el video: crece con las escenas, se queda casi sola antes de cada golpe
+y su último acorde cae con la última palabra. Cada historia tiene su tonalidad, su tempo y su motivo, que salen de su título; si no
+gusta, `"semilla": 2` (o 3, 4…) da otra.
+
 La música queda unos 16 dB bajo la voz y sube a 8 donde nadie suena: una reacción callada, una imagen quieta. Si el Editor
 cambió estas pistas, para, salvo con `--rehacer`.
 """
 import argparse
-import array
-import math
+import re
 import sys
-import tempfile
 import wave
+import zlib
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
@@ -30,75 +33,59 @@ from disco import guardar_json  # noqa: E402
 from hermit import ffmpeg  # noqa: E402
 from musica import sonoridad  # noqa: E402
 
-SR = 24000
 MARCA, SUYAS = "banda.json", "banda-"
 # Cuánto queda cada cosa por debajo de la voz (LU) y cuánto cede la música mientras alguien suena.
 MUSICA, AMBIENTE, GOLPE, CEDE = 8, 30, 6, 0.6
 CRUCE = 0.8
-# Cada tono: las notas (MIDI) de sus cuatro compases, cada cuánto entra una, cuánto se queda sonando, su timbre y su fondo.
-TONOS = {
-    "tension": {"notas": [(38, 50, 53), (38, 50, 53), (37, 49, 53), (37, 49, 52)], "paso": 1.0, "cola": 0.5, "pulso": True, "fondo": 0.5, "brillo": 900},
-    "pena": {"notas": [(57, 60, 64, 69), (53, 57, 60, 65), (48, 55, 60, 64), (52, 56, 59, 64)], "paso": 1.0, "cola": 2.6, "pulso": False, "fondo": 0.25, "brillo": 2200},
-    "enredo": {"notas": [(48, 55, 60, 55), (50, 57, 62, 57), (43, 55, 59, 55), (48, 55, 64, 60)], "paso": 0.5, "cola": 0.16, "pulso": False, "fondo": 0.0, "brillo": 3200},
-    "calma": {"notas": [(48, 55, 64), (45, 52, 60), (53, 57, 60), (43, 50, 59)], "paso": 2.0, "cola": 3.0, "pulso": False, "fondo": 0.4, "brillo": 1600},
-}
+TONOS = ("tension", "pena", "enredo", "calma")
+# Lo que dura un golpe con su cola, y lo que se escribe de más: el largo se queda con la última cara (`larga.CIERRE`).
+GOLPEA, COLA = 3.2, 2.0
 
 
-def nota(pista: array.array, midi: float, en: float, cola: float, fuerza: float, entra: float = 0.006) -> None:
-    """Una nota que se apaga, con tres armónicos. Lo que pasa del final sigue al principio: la vuelta no se nota."""
-    f, n, largo = 440 * 2 ** ((midi - 69) / 12), len(pista), int(min(cola * 5, 6) * SR)
-    ini = int(en * SR)
-    for k in range(largo):
-        t = k / SR
-        x = 2 * math.pi * f * t
-        suelta = min(1.0, (largo - k) / (0.05 * SR))
-        pista[(ini + k) % n] += fuerza * min(1.0, t / entra) * suelta * math.exp(-t / cola) * (
-            math.sin(x) + 0.35 * math.sin(2 * x) * math.exp(-t / cola) + 0.12 * math.sin(3 * x))
+def partitura():
+    """`partitura.py`, que compone con NumPy; sin él, dice qué falta antes de tocar nada."""
+    try:
+        import partitura as p
+    except ModuleNotFoundError as e:
+        if e.name != "numpy":
+            raise
+        sys.exit("✗ Falta NumPy, con el que se compone la música: se instala en Hermit, en Opciones → Tu equipo, o con "
+                 f"\"{sys.executable}\" -m pip install numpy. Sin él, el video se monta igual, sin música ni golpes")
+    return p
 
 
-def vuelta(tono: str) -> array.array:
-    """Los cuatro compases de un tono, que se repiten sin corte."""
-    como = TONOS[tono]
-    compas = como["paso"] * 4
-    pista = array.array("f", bytes(4 * int(compas * 4 * SR)))
-    for c, notas in enumerate(como["notas"]):
-        for k in range(4):
-            nota(pista, notas[k % len(notas)] + 12, c * compas + k * como["paso"], como["cola"], 0.22)
-        if como["fondo"]:
-            for m in notas[:3]:
-                nota(pista, m, c * compas, compas * 0.7, como["fondo"] * 0.2, entra=compas * 0.3)
-        if como["pulso"]:
-            for k in range(4):
-                for corre, fuerza in ((0, 0.5), (0.24, 0.3)):
-                    nota(pista, 31, c * compas + k * como["paso"] + corre, 0.09, fuerza)
-    return pista
+def semilla_de(proyecto: Path, otra) -> int:
+    """El número del que sale toda la música: el de la historia (su título, o la carpeta) y, si se pide `otra`, otra versión."""
+    try:
+        titulo = re.search(r"^# +(.+)", (proyecto / "guion.md").read_text(encoding="utf-8-sig"), re.M)
+    except (OSError, UnicodeDecodeError):
+        titulo = None
+    de = titulo[1].strip() if titulo else f"{proyecto.parent.name}/{proyecto.name}"
+    return zlib.crc32(f"{de}|{otra or 0}".encode())
 
 
-def golpe(tipo: int) -> array.array:
-    """Tres distintos, para que no suene siempre el mismo: uno grave, unas cuerdas que chocan y dos latidos."""
-    pista = array.array("f", bytes(4 * int(2.4 * SR)))
-    if tipo == 0:
-        for m, fuerza in ((38, 0.8), (50, 0.5), (57, 0.25)):
-            nota(pista, m, 0, 0.4, fuerza)
-    elif tipo == 1:
-        for m in (50, 56, 57, 62):
-            nota(pista, m, 0, 0.35, 0.25, entra=0.03)
-    else:
-        for en, fuerza in ((0, 0.8), (0.3, 0.5)):
-            nota(pista, 43, en, 0.12, fuerza)
-    return pista
+def calla(parte: larga.Parte, linea: list[dict]) -> float | None:
+    """El segundo del video en que acaba la última palabra."""
+    acaba = None
+    for b in linea:
+        r = parte.clips.get(b["clip"]) or {}
+        if r.get("silencio") or not b["normal"]:
+            continue
+        van = 0.0
+        for a, z in b["segs"]:
+            for s in parte.oir(b["clip"] if b["clip"] in parte.rutas else r["fuente"])[0]:
+                if s["start"] < z and s["end"] > a:
+                    acaba = max(acaba or 0.0, b["S"] + (van + min(s["end"], z) - a) / b["vel"])
+            van += z - a
+    return acaba
 
 
-def escribir(pista: array.array, salida: Path) -> None:
-    tope = max(max(pista), -min(pista), 1e-6)
-    datos = array.array("h", (int(x / tope * 26000) for x in pista))
-    if sys.byteorder == "big":
-        datos.byteswap()
+def escribir(x, salida: Path) -> None:
     with wave.open(str(salida), "wb") as w:
-        w.setnchannels(1)
+        w.setnchannels(2)
         w.setsampwidth(2)
-        w.setframerate(SR)
-        w.writeframes(datos.tobytes())
+        w.setframerate(48000)
+        w.writeframes((x.T * 32767).astype("<i2").tobytes())
 
 
 def lufs(archivo: Path) -> float:
@@ -125,11 +112,12 @@ def leer(proyecto: Path, ids: list[str]) -> dict:
             malas.append(f"`tono` es {', '.join(TONOS)} o ninguno, no «{m.get('tono')}»")
     malas += [f"`golpes` nombra una escena que no está: {g}" for g in golpes if g not in ids]
     larga.para([f"{MARCA}: {m}" for m in malas])
-    if len(golpes) > 3:
-        print(f"· Aviso: {len(golpes)} golpes son muchos: deja los dos o tres donde la historia gira")
+    if len(golpes) > max(3, len(ids) // 5):
+        print(f"· Aviso: {len(golpes)} golpes son muchos: deja solo donde la historia gira")
     if len(golpes) == len(ids) or len(musica) > max(3, len(ids) // 2):
         print("· Aviso: la música cambia casi en cada escena: un tono por acto se sigue mejor")
-    return {"musica": sorted(musica, key=lambda m: ids.index(m["desde"])), "golpes": golpes, "ambiente": pide.get("ambiente") is not False}
+    return {"musica": sorted(musica, key=lambda m: ids.index(m["desde"])), "golpes": golpes, "ambiente": pide.get("ambiente") is not False,
+            "semilla": pide.get("semilla")}
 
 
 def poner(proyecto: Path, rehacer: bool) -> None:
@@ -142,6 +130,7 @@ def poner(proyecto: Path, rehacer: bool) -> None:
         sys.exit(f"✗ {proyecto} no tiene clips en clips/esc-*.mp4")
     ids = larga.en_orden(linea)
     pide = leer(proyecto, ids)
+    compone = partitura() if pide["golpes"] or any(not m.get("pista") and m.get("tono") != "ninguno" for m in pide["musica"]) else None
     antes = parte.lista("audios")
     suyas = [a for a in antes if str(a.get("id", "")).startswith(SUYAS)]
     otras = [a for a in antes if a not in suyas]
@@ -153,47 +142,48 @@ def poner(proyecto: Path, rehacer: bool) -> None:
     if voz is None:
         sys.exit("✗ Nadie suena en el montaje: no hay voz bajo la que poner la música")
     entra = {c: min(b["S"] for b in linea if b["clip"] == c) for c in ids}
-    total, carpeta = larga.final(linea), proyecto / "audio"
+    total, carpeta, semilla = larga.final(linea), proyecto / "audio", semilla_de(proyecto, pide["semilla"])
+    # El acorde del final, con la última palabra; si detrás no queda nada, un poco antes para que se oiga.
+    acorde = max(0.0, min(calla(parte, linea) or total, total - 0.6))
+    golpes = [entra[g] for g in pide["golpes"]]
     carpeta.mkdir(exist_ok=True)
     nuevas = []
 
     def pista(nombre: str, titulo: str, en: float, dura: float, bajo: float, **mas) -> None:
         archivo = carpeta / f"{SUYAS}{nombre}.wav"
         vol = max(0.01, round(min(2.0, 10 ** ((voz - bajo - lufs(archivo)) / 20)), 2))
-        nuevas.append({"id": f"{SUYAS}{nombre}", "nombre": titulo, "src": f"audio/{archivo.name}", "inicio": 0, "fin": round(dura, 2),
+        nuevas.append({"id": f"{SUYAS}{nombre}", "nombre": titulo, "src": f"audio/{archivo.name}", "inicio": 0,
+                       "fin": round(min(dura, total - larga.JUSTO - en), 2),
                        "en": round(en, 2), "volumen": vol, "silencio": False, "fadeIn": 0, "fadeOut": 0, **mas})
 
     def sale(nombre: str) -> str:
         return str(carpeta / f"{SUYAS}{nombre}.wav")
 
     comunes = ["-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le"]
-    with tempfile.TemporaryDirectory() as tmp:
-        for n, m in enumerate(pide["musica"], 1):
-            acaba = entra[pide["musica"][n]["desde"]] if n < len(pide["musica"]) else total
-            if m.get("tono") == "ninguno" and not m.get("pista"):
-                continue
-            en = entra[m["desde"]]
-            dura = min(total, acaba + (CRUCE if acaba < total else 0)) - en
-            if m.get("pista"):
-                de, brillo = (proyecto / m["pista"]).resolve(), "anull"
-            else:
-                de = Path(tmp) / f"{m['tono']}.wav"
-                if not de.exists():
-                    escribir(vuelta(m["tono"]), de)
-                brillo = f"lowpass=f={TONOS[m['tono']]['brillo']},aecho=0.8:0.6:60|130|210:0.3|0.22|0.14"
-            ffmpeg("-stream_loop", "-1", "-i", str(de), "-map", "0:a:0", "-af", brillo, "-t", f"{dura:.3f}", *comunes, sale(f"musica-{n}"))
-            pista(f"musica-{n}", f"Música: {m.get('tono') or 'pista'}", en, dura, MUSICA, ducking=CEDE,
-                  fadeIn=CRUCE if n > 1 else 0.2, fadeOut=CRUCE if acaba < total else min(1.5, dura / 3))
-        if pide["ambiente"]:
-            ffmpeg("-f", "lavfi", "-i", f"anoisesrc=color=brown:seed=7:amplitude=0.3:sample_rate=48000:duration={total:.3f}",
-                   "-af", "highpass=f=70,lowpass=f=700", *comunes, sale("ambiente"))
-            pista("ambiente", "Ambiente", 0, total, AMBIENTE, fadeIn=0.2, fadeOut=0.6)
-        for n, g in enumerate(pide["golpes"], 1):
-            de = Path(tmp) / f"golpe-{(n - 1) % 3}.wav"
-            if not de.exists():
-                escribir(golpe((n - 1) % 3), de)
-            ffmpeg("-i", str(de), "-af", "aecho=0.8:0.6:70|150:0.3|0.18", *comunes, sale(f"golpe-{n}"))
-            pista(f"golpe-{n}", "Golpe", entra[g], min(2.4, total - entra[g]), GOLPE, fadeOut=0.4)
+    for n, m in enumerate(pide["musica"], 1):
+        sigue = pide["musica"][n] if n < len(pide["musica"]) else None
+        acaba = entra[sigue["desde"]] if sigue else total
+        if m.get("tono") == "ninguno" and not m.get("pista"):
+            continue
+        # Cierra con su acorde si detrás no viene más música.
+        en, cierra = entra[m["desde"]], not sigue or (sigue.get("tono") == "ninguno" and not sigue.get("pista"))
+        dura = min(total, acaba + (0 if cierra else CRUCE)) - en
+        escrita = dura + (COLA if cierra else 0)
+        if m.get("pista"):
+            ffmpeg("-stream_loop", "-1", "-i", str((proyecto / m["pista"]).resolve()), "-map", "0:a:0", "-t", f"{escrita:.3f}", *comunes, sale(f"musica-{n}"))
+        else:
+            notas = compone.componer(m["tono"], escrita, semilla, [g - en for g in golpes if en < g <= acaba], [s - en for s in entra.values() if en <= s < acaba],
+                                     max(0.0, (acaba - 0.6 if sigue else acorde) - en) if cierra else acaba - en, cierra, n - 1)
+            escribir(compone.tocar(notas, escrita, m["tono"], semilla), Path(sale(f"musica-{n}")))
+        pista(f"musica-{n}", f"Música: {m.get('tono') or 'pista'}", en, dura, MUSICA, ducking=CEDE,
+              fadeIn=0.2, fadeOut=min(0.4, dura / 3) if cierra else CRUCE)
+    if pide["ambiente"]:
+        ffmpeg("-f", "lavfi", "-i", f"anoisesrc=color=brown:seed=7:amplitude=0.3:sample_rate=48000:duration={total + COLA:.3f}",
+               "-af", "highpass=f=70,lowpass=f=700", *comunes, sale("ambiente"))
+        pista("ambiente", "Ambiente", 0, total, AMBIENTE, fadeIn=0.2, fadeOut=0.6)
+    for n, en in enumerate(golpes, 1):
+        escribir(compone.golpe((n - 1) % 3, semilla), Path(sale(f"golpe-{n}")))
+        pista(f"golpe-{n}", "Golpe", en, min(GOLPEA, total - en), GOLPE, fadeOut=0.4)
     hechos = {Path(a["src"]).name for a in nuevas}
     for f in carpeta.glob(f"{SUYAS}*.wav"):
         if f.name not in hechos:
@@ -203,7 +193,6 @@ def poner(proyecto: Path, rehacer: bool) -> None:
     print(f"✓ {len(nuevas)} pistas bajo la voz ({voz:.1f} LUFS):")
     for a in nuevas:
         print(f"  {a['en']:.1f} s  {a['nombre']} ({a['fin']:.1f} s, volumen {a['volumen']:g})")
-    print("Ahora vuelve a montar con unir.py")
 
 
 def main() -> None:
@@ -214,6 +203,7 @@ def main() -> None:
     p.add_argument("--rehacer", action="store_true")
     a = p.parse_args()
     poner(a.en.resolve(), a.rehacer)
+    print("Ahora vuelve a montar con unir.py")
 
 
 if __name__ == "__main__":
