@@ -236,6 +236,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 12. **Portada** ([`PORTADA.md`](../video-base/PORTADA.md)): `portada.png`, 2–5 palabras de la promesa, protagonista grande,
     con lo que diga `Imágenes:`; si no hay cuenta con qué generarla, `portada_sin_ia.mjs`. En vertical es el primer cuadro del
     video; en horizontal es la miniatura, de 1280×720 (`--horizontal`), y va aparte.
+    En horizontal, el título va en la mitad izquierda: con `--t`, un cuadro sin subtítulo y con el personaje a la derecha
+    (suele servir el primero, `--t 0.1`), y con `--fuente`, la letra del aspecto.
 13. **Con `Duración: 65 a 90 s`**, el render ya lo mide al final (`monetizar: true`); si la portada se puso después,
     `python -I -B -X utf8 <base>/scripts/monetizar.py out/video.mp4`. Con ✗ no se entrega: dice cuánto dura y qué cambiar.
 14. **Míralo entero** antes de entregar: el gancho en el primer segundo, cada cosa en pantalla cuando se nombra, nada quieto
