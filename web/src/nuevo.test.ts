@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import test, { after, before } from 'node:test'
 import { build } from 'esbuild'
 import type { Browser, Page } from 'playwright-core'
+import { conEncargo } from '../../shared/encargo.ts'
+import type { Card } from '../../shared/types.ts'
 import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
@@ -353,6 +355,13 @@ async function ultima(p: Page, menu: number) {
   await p.locator('.picker-menu .picker-option').last().press('Enter')
 }
 
+/** El primer mensaje que el servidor escribe con lo que mandó la página: lo escrito y, como datos, lo elegido. */
+function escrito({ text, encargo }: { text: string; encargo: unknown }, clips = true): string {
+  assert.equal(text, 'Los faros', 'las líneas las pone el servidor')
+  const card = { produce: 'video', musica: true, ...(clips && { clips, musicaPistas: true }) } as Card
+  return conEncargo(card, encargo, text).texto
+}
+
 /** Lo que sale hacia el agente al mandar el primer mensaje de «Con todo», con la app en ese idioma. */
 async function primerMensaje(idioma: string) {
   const p = await abrir([1280, 800])
@@ -360,7 +369,7 @@ async function primerMensaje(idioma: string) {
   const titulo = await p.locator('.new-session-head h1').textContent()
   const envio = new Promise<string>((listo) => {
     void p.route('**/api/sessions', (r) => {
-      listo(r.request().postDataJSON().text)
+      listo(escrito(r.request().postDataJSON()))
       return r.fulfill({ json: { id: 'nuevo' } })
     })
   })
@@ -399,7 +408,7 @@ async function paraMonetizar(idioma: string, estilo: string, opcion: RegExp) {
   await enIdioma(p, idioma)
   const envio = new Promise<string>((listo) => {
     void p.route('**/api/sessions', (r) => {
-      listo(r.request().postDataJSON().text)
+      listo(escrito(r.request().postDataJSON(), estilo === 'Con todo'))
       return r.fulfill({ json: { id: 'nuevo' } })
     })
   })
@@ -496,7 +505,7 @@ test('cambiar de idioma con un borrador escrito deja el borrador, el estilo, lo 
 
 /** Lo que se manda al crear un hilo con esa card de imágenes. Con `cual`, eligiendo antes esa opción del menú de idioma. */
 async function pedido(p: Page, titulo: string, cual?: number) {
-  const envio = new Promise<{ text: string; idioma?: string }>((listo) => {
+  const envio = new Promise<{ text: string; idioma?: string; encargo?: object }>((listo) => {
     void p.route('**/api/sessions', (r) => {
       listo(r.request().postDataJSON())
       return r.fulfill({ json: { id: 'nuevo' } })
@@ -541,6 +550,17 @@ for (const t of [
     assert.deepEqual([otra.etiqueta, otra.idioma], ['Language: Spanish', 'es-419'], 'lo último que se eligió')
     await p.context().close()
   })
+
+test('lo elegido viaja como datos, y el mensaje, solo con lo que se escribió', { skip }, async () => {
+  const p = await abrir([1280, 800])
+  const { text, encargo } = await pedido(p, 'Dos idiomas')
+  assert.equal(text, 'Los faros')
+  assert.deepEqual(conEncargo({ produce: 'imagen' } as Card, encargo, text), {
+    texto: 'Los faros\n\nFormato: 9:16',
+    encargo: { formato: '9:16' }
+  })
+  await p.context().close()
+})
 
 test('una card solo en español no tiene menú, y con la app en inglés lo dice su ficha', { skip }, async () => {
   const p = await abrir([1280, 800])

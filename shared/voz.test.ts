@@ -100,7 +100,7 @@ test('la línea de la música de fondo, solo en las cards que la saben poner', (
     /«Epic».*C:\/app\/data\/musica\/epic\.mp3/
   )
   assert.match(
-    lineaMusica({ musica: true, musicaPistas: true }, { tipo: 'auto' }, 'C:/app/data/musica'),
+    lineaMusica({ musica: true, musicaPistas: true }, { tipo: 'auto', carpeta: 'C:/app/data/musica' }),
     /biblioteca de Hermit \(C:\/app\/data\/musica\)/
   )
   assert.match(lineaMusica({ musica: true, musicaPistas: true }, { tipo: 'ninguna' }), /^Música: ninguna/)

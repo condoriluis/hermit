@@ -90,11 +90,6 @@ export function elegirModelos(
   return { choice, tareas }
 }
 
-/** La línea que la skill lee para elegir el modelo de cada subagente. */
-// texto-fijo: lo lee el agente
-export const lineaSubagentes = (tareas: Tarea[]) =>
-  tareas.length ? `Subagentes: ${tareas.map((t) => `${t.nombre} = ${t.model} ${t.effort}`).join('; ')}.` : ''
-
 /** Un modelo del catálogo con un esfuerzo que admite. Una elección vieja guardada puede decir `claude-opus-5-5[1m]`: es el mismo. */
 function valido(models: Model[], c: { model: string; effort?: string }): Choice | undefined {
   const m = models.find((x) => x.id === c.model.replace('[1m]', ''))

@@ -50,6 +50,9 @@ Este es el mapa:
   agentes lo conservan hasta comprobar que retoman. `npm run hilo -- <id>` (`scripts/hilo.mjs`) resume un hilo desde esos archivos.
   Una sesión de Antigravity que se desborda o se calla no se recupera, ni retomándola: el turno acaba con `relevo` y el hilo
   sigue en otra, con el resumen que Hermit saca de su historial (`relevar`, `server/relevo.ts`). `/compact` hace lo mismo.
+  Lo elegido en los selectores va como datos en `encargo` del hilo (`shared/encargo.ts`): con él el servidor escribe las
+  líneas del primer mensaje (`Formato:`, `Voz:`…) y las repite una vez, en un bloque `<hermit>`, si la sesión del agente las
+  pierde (un relevo, un `/compact` o un resumen que el agente avisa).
 - `server/cambios-turno.ts`: qué archivos cambiaron en la carpeta del hilo durante un turno, por dos fotos hechas en un
   hilo de Node aparte (5.000 archivos y 200 ms como mucho; si no, no hay lista). Va en el evento `cambios`, detrás de su
   `turn_end`, que no la espera (cómo acabó un hilo se lee del `turn_end`, no del último evento). No dice quién:
@@ -122,7 +125,7 @@ Este es el mapa:
   galerías.
   Dónde escribe Hermit sin agente (renders, exports, subtítulos) lo dice una sola lista, `escribiendo` de
   `server/index.ts`: lo que borra archivos de un video pregunta con `seEscribe` (`server/carpetas.ts`) antes de hacerlo.
-  Todo estilo de video hace vertical y horizontal: el compositor manda la línea `Formato:` (`skills/video-base/FORMATO.md`).
+  Todo estilo de video hace vertical y horizontal: el primer mensaje lleva la línea `Formato:` (`skills/video-base/FORMATO.md`).
 - `modelos` (`web/src/Modelos.tsx`): en «Optimizado», el modelo y el esfuerzo medidos para el hilo y sus subagentes
   (los de los subagentes van en la línea `Subagentes:`). La excepción es el `guionista` del explicativo
   (`server/claude.ts`), que va en Opus. Una card sin medir

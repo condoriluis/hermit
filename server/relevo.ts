@@ -15,15 +15,23 @@ const corto = (texto: string) => (texto.length > POR_MENSAJE ? `${texto.slice(0,
  * dijo el agente en cada turno, sin sus errores. Siempre el primer mensaje, que es el encargo, y luego los más recientes.
  * Los `actuales` últimos mensajes del usuario no van: son los que se mandan detrás del resumen. De lo que se mandó desde
  * el estudio se dice sobre qué era, sin sus segundos, que ya pueden ser otros. `idioma`: el de la pieza. Su línea va al
- * final del encargo, y si el corte se la llevó, vuelve detrás de él.
+ * final del encargo, y si el corte se la llevó, vuelve detrás de él. `lineas`: las de lo elegido en el compositor, que van
+ * enteras detrás del resumen (`avisoDeEncargo`), así que del primer mensaje se quitan.
  */
-export function resumenDelHilo(events: AgentEvent[], carpeta?: string, actuales = 0, idioma?: IdiomaPieza): string {
+export function resumenDelHilo(
+  events: AgentEvent[],
+  carpeta?: string,
+  actuales = 0,
+  idioma?: IdiomaPieza,
+  lineas: string[] = []
+): string {
   let anteriores = events.reduce((n, e) => n + (e.t === 'user' ? 1 : 0), -actuales)
   const mensajes: string[] = []
   const archivos = new Set<string>()
   let dicho = ''
   let dichoId = ''
   let linea = idioma && lineaIdioma(idioma)
+  let suyas = lineas
   const cerrar = (ok: boolean) => {
     if (ok && dicho.trim()) mensajes.push(`Tú: ${corto(dicho.trim())}`)
     dicho = dichoId = ''
@@ -33,13 +41,21 @@ export function resumenDelHilo(events: AgentEvent[], carpeta?: string, actuales 
       cerrar(true)
       if (anteriores-- <= 0) continue
       const sobre = notaEstudio(e.estudio)
-      const texto = corto(e.text)
+      const texto = corto(
+        suyas.length
+          ? e.text
+              .split('\n\n')
+              .filter((p) => !suyas.includes(p))
+              .join('\n\n')
+          : e.text
+      )
       const perdida = linea && e.text.includes(linea) && !texto.includes(linea)
       mensajes.push(
         `Usuario: ${texto}${perdida ? `\n\n${linea}` : ''}${sobre ? `\n(sobre: ${sobre})` : ''}${e.images?.length ? `\n(Adjuntó: ${e.images.join(', ')})` : ''}`
       )
-      // Solo la del encargo.
+      // Solo las del encargo.
       linea = undefined
+      suyas = []
     } else if (e.t === 'text' && !e.parent) {
       if (e.id !== dichoId) dicho = ''
       dichoId = e.id
