@@ -495,7 +495,7 @@ class _Director:
                 f += espera
                 marcas.append({"f": f, "u": u})
             salidas.append(f if i < len(pesos) - 1 else b)
-        self.pinta["rutas"].append({"f0": a, "f1": b, "ps": [round(v, 4) for p in ps for v in p], "marcas": marcas, "medio": r["medio"], "color": 0, "viaja": True, **self.convoy(r, g, salidas, b)})
+        self.pinta["rutas"].append({"f0": a, "f1": b, "ps": [round(v, 4) for p in ps for v in p], "marcas": marcas, "medio": r["medio"], "color": 0, "viaja": True, **self.convoy(r, g, salidas, b, cortes)})
         en_u = lambda u: self._punto(ps, ls, u)
 
         def u_en(f: float) -> float:
@@ -566,16 +566,18 @@ class _Director:
             return c
         return {"meta": self.sin_perder(meta, lambda f: en_u(u_en(f)), caja, 0.24 if abs(en_u(ub)[0] - en_u(ua)[0]) > 300 else 0.06)}
 
-    def convoy(self, r: dict, g: dict, salidas: list[int], b: int) -> dict:
+    def convoy(self, r: dict, g: dict, salidas: list[int], b: int, cortes: list[float]) -> dict:
         """Cuántos salen y en qué cuadro se pierde cada uno: al dejar la parada desde la que ya no siguen."""
         ps = r["paradas"][g["a"]:g["b"] + 1]
         van = ps[0]["quedan"] if g["a"] else r["van"]
-        pierde, va = [], van
+        pierde, como, donde, va = [], [], [], van
         for i, p in enumerate(ps[:-1]):
             n = va - p["quedan"]
             pierde += [min(b - 20, salidas[i] + 14 + 16 * j) for j in range(n)]
+            como += [p["pierde"]] * n
+            donde += [round(cortes[g["a"] + i], 4)] * n
             va = p["quedan"]
-        return {"van": van, "pierde": pierde} if van > 1 else {}
+        return {"van": van, "pierde": pierde, "como": como, "donde": donde} if van > 1 else {}
 
     def con_la_voz(self, paradas: list[dict], pesos: list[float], a: int, b: int, n0: int, fin: int) -> tuple[list[int], int]:
         """En qué cuadro se llega a cada parada, y cuándo acaba el viaje. A la que la voz nombra se llega cuando la nombra, sin

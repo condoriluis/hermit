@@ -50,19 +50,33 @@
           "lugar": "san_julian",
           "fecha": "1520-03-31",
           "quedan": 4,
+          "pierde": "naufraga",
           "por": [[-16.8, 27.5], [-20, 12], [-24, 2], [-33, -10], [-40.5, -24], [-51, -35.5], [-61, -44]]
         },
-        { "lugar": "estrecho", "fecha": "1520-11-28", "quedan": 3, "por": [[-66.3, -51], [-67.8, -52.5]] },
+        {
+          "lugar": "estrecho",
+          "fecha": "1520-11-28",
+          "quedan": 3,
+          "pierde": "deserta",
+          "por": [[-66.3, -51], [-67.8, -52.5]]
+        },
         {
           "lugar": "guam",
           "fecha": "1521-03-06",
           "por": [[-74.8, -52.9], [-76.5, -50], [-80, -38], [-95, -26], [-125, -18], [-155, -8], [175, 6]]
         },
-        { "lugar": "mactan", "fecha": "1521-04-27", "quedan": 2, "por": [[132, 11.3], [126.3, 10.5], [125.4, 10.0]] },
+        {
+          "lugar": "mactan",
+          "fecha": "1521-04-27",
+          "quedan": 2,
+          "pierde": "arde",
+          "por": [[132, 11.3], [126.3, 10.5], [125.4, 10.0]]
+        },
         {
           "lugar": "tidore",
           "fecha": "1521-11-08",
           "quedan": 1,
+          "pierde": "queda",
           "por": [[122, 8.6], [118.5, 7.6], [120.5, 6.2], [124.5, 4]]
         },
         {
@@ -86,20 +100,24 @@
       "fuente": "crono"
     },
     { "id": "h3", "dato": "Magallanes muere en abril de 1521 en Mactán", "fuente": "elkano" },
-    { "id": "h6", "dato": "La Santiago naufraga en mayo de 1520, mientras invernan en San Julián", "fuente": "crono" },
+    {
+      "id": "h6",
+      "dato": "La Santiago naufraga en mayo de 1520, cerca del río Santa Cruz, mientras los demás invernan en San Julián; su gente se salva",
+      "fuente": "crono"
+    },
     {
       "id": "h7",
-      "dato": "La San Antonio deserta en el estrecho en noviembre de 1520 y vuelve a España",
+      "dato": "La San Antonio deserta en el estrecho en 1520 y vuelve a España",
       "fuente": "crono"
     },
     {
       "id": "h8",
-      "dato": "La Concepción se quema en mayo de 1521, después de Mactán, y siguen dos naves",
+      "dato": "La Concepción se quema en mayo de 1521, después de Mactán, por falta de gente para llevar tres naves",
       "fuente": "crono"
     },
     {
       "id": "h9",
-      "dato": "La Trinidad se queda en Tidore en diciembre de 1521 y la Victoria sigue sola",
+      "dato": "La Trinidad se queda en Tidore reparando una vía de agua en diciembre de 1521, y la Victoria sigue sola",
       "fuente": "crono"
     },
     { "id": "h5", "dato": "Vasco da Gama une Lisboa con la India por mar en 1498, rodeando África", "fuente": "gama" },

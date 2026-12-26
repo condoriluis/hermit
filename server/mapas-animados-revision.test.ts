@@ -109,6 +109,12 @@ const RECHAZA: [string, 'vuelta' | 'roma', (dir: string) => void, RegExp][] = [
     /no hay pieza «dragon»/
   ],
   [
+    'una nave que se pierde sin decir cómo',
+    'vuelta',
+    (d) => conJson(d, 'mapa.json', (x) => delete x.rutas.vuelta.paradas[2].pierde),
+    /`pierde` dice cómo se perdió/
+  ],
+  [
     'más naves de las que venían',
     'vuelta',
     (d) => conJson(d, 'mapa.json', (x) => (x.rutas.vuelta.paradas[2].quedan = 5)),
