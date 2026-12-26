@@ -31,9 +31,16 @@ export function ytdlp(): Lanzador | null {
 /** Una llamada a yt-dlp que devuelve su JSON (`-J`). Los títulos en su idioma: sin `lang=es`, YouTube los traduce. */
 export function correr(args: string[], signal: AbortSignal): Promise<any> {
   const l = ytdlp()
-  if (!l) return Promise.reject(new Error('Falta yt-dlp: instala el Python de Hermit, o corre «python -m pip install yt-dlp».'))
+  if (!l)
+    return Promise.reject(
+      new Error('Falta yt-dlp: instala el Python de Hermit, o corre «python -m pip install yt-dlp».')
+    )
   return new Promise((ok, mal) => {
-    const p = spawn(l.exe, [...l.args, '-m', 'yt_dlp', '-J', '--no-warnings', '--extractor-args', 'youtube:lang=es', ...args], { windowsHide: true })
+    const p = spawn(
+      l.exe,
+      [...l.args, '-m', 'yt_dlp', '-J', '--no-warnings', '--extractor-args', 'youtube:lang=es', ...args],
+      { windowsHide: true }
+    )
     let out = ''
     let err = ''
     p.stdout.setEncoding('utf8').on('data', (d) => (out += d))
@@ -47,7 +54,13 @@ export function correr(args: string[], signal: AbortSignal): Promise<any> {
       fin()
       if (signal.aborted) return mal(new Detenido('Detenida'))
       if (code !== 0) {
-        const linea = err.split('\n').filter((l) => /ERROR/.test(l)).at(-1) ?? err.trim().split('\n').at(-1) ?? `yt-dlp salió con ${code}`
+        const linea =
+          err
+            .split('\n')
+            .filter((l) => /ERROR/.test(l))
+            .at(-1) ??
+          err.trim().split('\n').at(-1) ??
+          `yt-dlp salió con ${code}`
         return mal(/429|Too Many Requests/i.test(err) ? new Pausa(linea) : new Error(linea.replace(/^ERROR:\s*/, '')))
       }
       try {
@@ -63,7 +76,11 @@ export function correr(args: string[], signal: AbortSignal): Promise<any> {
 export function urlDeCanal(ref: string): string | null {
   const r = ref.trim()
   if (!r) return null
-  if (/^https?:\/\//.test(r)) return `${r.replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/\/(videos|shorts|streams|featured|about)$/, '')}/videos`
+  if (/^https?:\/\//.test(r))
+    return `${r
+      .replace(/[?#].*$/, '')
+      .replace(/\/+$/, '')
+      .replace(/\/(videos|shorts|streams|featured|about)$/, '')}/videos`
   if (/^UC[\w-]{22}$/.test(r)) return `https://www.youtube.com/channel/${r}/videos`
   return `https://www.youtube.com/@${r.replace(/^@/, '')}/videos`
 }
@@ -79,12 +96,23 @@ export interface DatosVideo {
 export async function datosPorApi(ids: string[], llave: string, signal: AbortSignal): Promise<Map<string, DatosVideo>> {
   const datos = new Map<string, DatosVideo>()
   for (let i = 0; i < ids.length; i += 50) {
-    const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&maxResults=50&id=${ids.slice(i, i + 50).join(',')}&key=${encodeURIComponent(llave)}`, { signal })
+    const res = await fetch(
+      `https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&maxResults=50&id=${ids.slice(i, i + 50).join(',')}&key=${encodeURIComponent(llave)}`,
+      { signal }
+    )
     const json = (await res.json().catch(() => null)) as { items?: any[]; error?: { message?: string } } | null
-    if (!res.ok) throw new Error(`La API de YouTube respondió ${res.status}${json?.error?.message ? `: ${json.error.message}` : ''}`)
+    if (!res.ok)
+      throw new Error(
+        `La API de YouTube respondió ${res.status}${json?.error?.message ? `: ${json.error.message}` : ''}`
+      )
     for (const it of json?.items ?? []) {
       const n = (s?: string) => (s === undefined ? undefined : Number(s))
-      datos.set(it.id, { fecha: it.snippet?.publishedAt?.slice(0, 10), likes: n(it.statistics?.likeCount), comentarios: n(it.statistics?.commentCount), vistas: n(it.statistics?.viewCount) })
+      datos.set(it.id, {
+        fecha: it.snippet?.publishedAt?.slice(0, 10),
+        likes: n(it.statistics?.likeCount),
+        comentarios: n(it.statistics?.commentCount),
+        vistas: n(it.statistics?.viewCount)
+      })
     }
   }
   return datos
@@ -94,10 +122,18 @@ export async function datosPorApi(ids: string[], llave: string, signal: AbortSig
 export async function subsPorApi(ids: string[], llave: string, signal: AbortSignal): Promise<Map<string, number>> {
   const subs = new Map<string, number>()
   for (let i = 0; i < ids.length; i += 50) {
-    const res = await fetch(`https://www.googleapis.com/youtube/v3/channels?part=statistics&maxResults=50&id=${ids.slice(i, i + 50).join(',')}&key=${encodeURIComponent(llave)}`, { signal })
+    const res = await fetch(
+      `https://www.googleapis.com/youtube/v3/channels?part=statistics&maxResults=50&id=${ids.slice(i, i + 50).join(',')}&key=${encodeURIComponent(llave)}`,
+      { signal }
+    )
     const json = (await res.json().catch(() => null)) as { items?: any[]; error?: { message?: string } } | null
-    if (!res.ok) throw new Error(`La API de YouTube respondió ${res.status}${json?.error?.message ? `: ${json.error.message}` : ''}`)
-    for (const it of json?.items ?? []) if (!it.statistics?.hiddenSubscriberCount && it.statistics?.subscriberCount) subs.set(it.id, Number(it.statistics.subscriberCount))
+    if (!res.ok)
+      throw new Error(
+        `La API de YouTube respondió ${res.status}${json?.error?.message ? `: ${json.error.message}` : ''}`
+      )
+    for (const it of json?.items ?? [])
+      if (!it.statistics?.hiddenSubscriberCount && it.statistics?.subscriberCount)
+        subs.set(it.id, Number(it.statistics.subscriberCount))
   }
   return subs
 }
