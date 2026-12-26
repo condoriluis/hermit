@@ -1,11 +1,12 @@
-"""medidas.py — cuánto ocupa un texto, sin navegador ni Pillow: los anchos de cada letra de `../assets/fonts/anchos.json` (los
-escribe `anchos_fuentes.py`; ahí están los nombres de las letras).
+"""medidas.py — cuánto ocupa un texto y qué forma tiene una imagen (`proporcion`), sin navegador ni Pillow. Los anchos de cada letra
+salen de `../assets/fonts/anchos.json` (los escribe `anchos_fuentes.py`; ahí están los nombres de las letras).
 
     tam, renglones, entra = cabe("La ciudad que dejó la bici", 840, 68, "archivo", 2)
 
 `juntas`: el `letter-spacing` con que se dibuja, en em (`-0.01`).
 """
 import json
+import subprocess
 from functools import cache
 from pathlib import Path
 
@@ -47,3 +48,11 @@ def cabe(texto: str, ancho: float, tam: int, fuente: str, renglones: int, minima
         if bien or t - 2 < tam * minima:
             return t, r, bien
         t -= 2
+
+
+def proporcion(imagen: Path) -> float | None:
+    """Ancho entre alto de una imagen, con FFprobe; `None` si no está o no se puede leer."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", str(imagen)],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    pistas = json.loads(r.stdout or "{}").get("streams")
+    return pistas[0]["width"] / pistas[0]["height"] if pistas and pistas[0].get("height") else None

@@ -149,12 +149,14 @@ def avisos(proyecto: Path, archivo: str, huella: Callable[[dict], dict], ejes: d
     if yo["aspecto"] and not yo["fijo"] and (otro := next((o for o in otros if o["aspecto"] == yo["aspecto"]), None)):
         usados = [o["aspecto"] for o in otros if o["aspecto"]]
         if hay := libres(ejes, usados):
-            cuales = "libres: " + ", ".join(" con ".join(a) for a in hay)
+            cuales = f" (libres: {', '.join(' con '.join(a) for a in hay)})"
+        elif otros_aspectos := set(usados) - {yo["aspecto"]}:
+            # Se usaron todos: el que hace más que no sale, y nunca el que ya lleva.
+            cuales = f" (el que hace más que no sale: {' con '.join(max(otros_aspectos, key=usados.index))})"
         else:
-            # Se usaron todos: el que hace más que no sale.
-            cuales = f"el que hace más que no sale: {' con '.join(max(set(usados), key=usados.index))}"
+            cuales = ""
         lleva = " con ".join(f"{e} {v}" if len(ejes) > 1 else v for e, v in zip(ejes, yo["aspecto"]))
-        fuera.append(f"aspecto: «{otro['nombre']}» ya lleva {lleva}. Cámbialo ({cuales}); si lo pidió el usuario o es una serie "
+        fuera.append(f"aspecto: «{otro['nombre']}» ya lleva {lleva}. Cámbialo{cuales}; si lo pidió el usuario o es una serie "
                      'que lo conserva, pon `"aspecto_fijo": true`')
     igual = lambda o: SequenceMatcher(None, yo["orden"], o["orden"], autojunk=False).ratio() >= PARECIDO
     if len(yo["orden"]) >= ABRE_FORMAS and (otro := next((o for o in otros if igual(o)), None)):

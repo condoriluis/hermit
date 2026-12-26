@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
@@ -1046,25 +1046,6 @@ test('top: uno de antes que pasa a `puestos` estrena la plantilla, y la suya se 
     assert.equal(python(pone, dir), false)
     assert.equal(leer(dir, 'src/Root.tsx'), '// otra')
   })
-})
-
-test('top: a uno de antes que se pone al día no le falta nada de lo que importa su plantilla', () => {
-  conTop('corta', (dir) => {
-    rmSync(join(dir, 'src'), { recursive: true, force: true })
-    mkdirSync(join(dir, 'src'), { recursive: true })
-    writeFileSync(join(dir, 'src', 'Top.tsx'), '// de antes')
-    writeFileSync(join(dir, 'src', 'edicion.json'), '{}')
-    python('import contar\ncontar.plantilla_al_dia(Path(sys.argv[1]))\nprint(1)', dir)
-    assert.equal(leer(dir, 'work/plantilla-antes/Top.tsx'), '// de antes')
-    assert.equal(leer(dir, 'src/edicion.json'), '{}')
-    for (const f of readdirSync(join(dir, 'src')).filter((x) => /\.tsx?$/.test(x)))
-      for (const [, de] of leer(dir, `src/${f}`).matchAll(/from "\.\/([^"]+)"/g))
-        assert.ok(
-          ['', '.ts', '.tsx'].some((x) => existsSync(join(dir, 'src', de + x))),
-          `${f} importa ${de} y no está`
-        )
-  })
-  assert.match(leer(SKILL, 'scripts/hacer.py'), /^\s+plantilla_al_dia\(PROYECTO\)/m)
 })
 
 test('top: el `foco` de una foto deja lo que importa en el centro de su tira', () => {

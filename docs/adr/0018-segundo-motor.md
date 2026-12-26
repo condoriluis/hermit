@@ -2,13 +2,13 @@
 
 Fecha: 2026-12-25
 
-Estado: **Propuesta**. Se acepta o se rechaza cuando esté medida la computadora del dueño (al final está el comando).
+Estado: **Rechazada** por el dueño, el 2026-12-26 (#39). Remotion sigue siendo el único motor.
 
 ## Contexto
 
 Todos los estilos de video se dibujan con Remotion. HyperFrames hace lo mismo desde HTML y es de código abierto. La Spec 18
 (#39) pide saber, con medidas, si vale la pena tenerlo al lado, sin quitar Remotion ni tocar lo que ya existe. El prototipo
-vive en `segundo-motor/`, solo en la rama `spec/18-segundo-motor` (PR #544, en borrador). Versiones: HyperFrames 0.10.69
+vive en `segundo-motor/`, solo en la rama `spec/18-segundo-motor` (PR #544, cerrado sin fusionar). Versiones: HyperFrames 0.10.69
 y Remotion 4.0.540.
 
 ### Lo que podía descartarlo

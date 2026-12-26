@@ -42,8 +42,9 @@ import type { es } from './textos/opciones/es.ts'
 /**
  * Los paquetes de Python que importan los scripts de las skills: módulo → paquete de pip, su nombre, para qué es (su
  * clave en `usos`) y las skills que lo importan. La card de cada estilo pide solo los de su skill; Opciones, todos.
- * `requisitos-paquetes.test.ts` lee los imports de cada skill y falla si aquí falta alguno. Lo que un estilo puede no tener
- * (lo atrapa y sigue) no se apunta.
+ * `requisitos-paquetes.test.ts` lee los imports de cada skill y falla si aquí falta o sobra alguno. Lo que un estilo puede no
+ * tener (lo atrapa y sigue) no se apunta. Uno sin skills es solo de los proyectos de antes (la voz y las capturas del reel):
+ * ninguna card lo pide y Opciones lo instala, que es donde los scripts dicen que está.
  */
 type Paquete = { pip: string; nombre: string; usos: (keyof typeof es.usos)[]; skills: string[]; fueraDeWindows?: true }
 export const PAQUETES: Record<string, Paquete> = {
@@ -59,10 +60,7 @@ export const PAQUETES: Record<string, Paquete> = {
       'presentaciones',
       'imagenes',
       'publicidad',
-      'video-top',
-      'video-reddit',
-      'video-crimen',
-      'video-politica'
+      'video-top'
     ]
   },
   pptx: { pip: 'python-pptx', nombre: 'python-pptx', usos: ['powerpoint'], skills: ['presentaciones'] },
@@ -102,9 +100,9 @@ export const PAQUETES: Record<string, Paquete> = {
     pip: 'scipy',
     nombre: 'SciPy',
     usos: ['sonido'],
-    skills: ['video-el-diff', 'video-explicativo', 'video-propio', 'video-crimen']
+    skills: ['video-el-diff', 'video-explicativo', 'video-propio']
   },
-  playwright: { pip: 'playwright', nombre: 'Playwright', usos: ['capturas'], skills: ['reel-collage'] },
+  playwright: { pip: 'playwright', nombre: 'Playwright', usos: ['capturas'], skills: [] },
   // El Diff recorta con `recorte.py` de video-base.
   rembg: {
     pip: 'rembg[cpu]',
@@ -112,7 +110,7 @@ export const PAQUETES: Record<string, Paquete> = {
     usos: ['recortes'],
     skills: ['video-el-diff', 'video-explicativo', 'reel-collage']
   },
-  edge_tts: { pip: 'edge-tts', nombre: 'edge-tts', usos: ['voz'], skills: ['reel-collage'] },
+  edge_tts: { pip: 'edge-tts', nombre: 'edge-tts', usos: ['voz'], skills: [] },
   // El OCR de `ubicar.py` en Mac y Linux (en Windows usa el del sistema). Corre con el onnxruntime que trae rembg[cpu].
   rapidocr: {
     pip: 'rapidocr',
@@ -788,9 +786,11 @@ export function paquetes(modulos: string[]): Pieza {
 function piezas(app: string, skill?: string): Pieza[] {
   const modulos = Object.keys(PAQUETES)
     .filter((m) => !(WINDOWS && PAQUETES[m].fueraDeWindows))
-    .filter((m) =>
-      skill ? PAQUETES[m].skills.includes(skill) : PAQUETES[m].skills.some((s) => existsSync(join(app, 'skills', s)))
-    )
+    .filter((m) => {
+      const { skills } = PAQUETES[m]
+      if (skill) return skills.includes(skill)
+      return !skills.length || skills.some((s) => existsSync(join(app, 'skills', s)))
+    })
   return PIEZAS.flatMap((p) => (p.id !== 'paquetes' ? [p] : modulos.length ? [paquetes(modulos)] : []))
 }
 

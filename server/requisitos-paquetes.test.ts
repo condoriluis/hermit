@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { after, test } from 'node:test'
@@ -163,7 +163,8 @@ for d, dentro, archivos in os.walk(SKILLS):
 def manda(skill, vistas=()):
     """Los scripts que nombra su guía: los suyos, los de la base o los de la única skill que los tiene."""
     for guia in sorted(skill.glob("*.md")):
-        for x in re.findall(r"([\w-]+\.py)\b", texto(guia)):
+        # Los que la guía dice que son solo de los proyectos de antes no los corre nadie en uno nuevo.
+        for x in re.findall(r"([\w-]+\.py)\b", re.sub(r"De los proyectos de antes:.*", "", texto(guia))):
             suyo = next((d / s / x for d in (skill, BASE) for s in SUBCARPETAS if (d / s / x).is_file()), None)
             if suyo or len(donde.get(x, ())) == 1:
                 yield suyo or donde[x][0]
@@ -210,6 +211,17 @@ test('cada estilo pide los paquetes de Python que importan sus scripts', opcione
   assert.deepEqual(faltan, [], 'falta apuntarlo en PAQUETES (server/requisitos.ts)')
 })
 
+test('ningún estilo pide un paquete que sus scripts no importan', opciones, () => {
+  const usan = leer(SKILLS)
+  const sobran = Object.entries(PAQUETES).flatMap(([modulo, { skills }]) =>
+    // Un estilo que todavía vive en otra rama no se puede leer: no cuenta.
+    skills
+      .filter((skill) => existsSync(join(SKILLS, skill)) && !usan[skill]?.[modulo])
+      .map((skill) => `${skill}: ${modulo}`)
+  )
+  assert.deepEqual(sobran, [], 'sobra en PAQUETES (server/requisitos.ts)')
+})
+
 test('el lector ve lo que se usa de verdad, y no lo de taller ni lo que tiene cómo seguir', opciones, () => {
   const usa = leer(
     inventar('lector', {
@@ -248,7 +260,8 @@ def main():
 main()
 `,
       'uno/scripts/taller.py': 'import detaller\n',
-      'uno/SKILL.md': 'Corre `<skill>/scripts/guiado.py`.\n',
+      'uno/SKILL.md': 'Corre `<skill>/scripts/guiado.py`.\n\nDe los proyectos de antes: `viejo.py`.\n',
+      'uno/scripts/viejo.py': 'import deantes\n',
       'uno/scripts/guiado.py': 'import deguia\n',
       'dos/SKILL.md': 'Sigue [la otra](../uno/SKILL.md).\n'
     })

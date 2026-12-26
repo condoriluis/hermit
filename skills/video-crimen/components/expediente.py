@@ -39,6 +39,7 @@ from declaracion import caja, con_huecos, marca_de  # noqa: E402
 from dibujos import dibujo  # noqa: E402
 from hechos import contiene  # noqa: E402
 from mapas import ZONA_PLANTA, Calles, Paises, Planta, camino, tramo  # noqa: E402
+import medidas  # noqa: E402
 from medidas import mide, parte  # noqa: E402
 from momentos import palabras_de  # noqa: E402
 from revisar import FORMATOS, PARTES, RESERVADO, archivos_de, partes_de, reloj_de, tratamiento_de  # noqa: E402
@@ -1391,14 +1392,8 @@ def material_public(proyecto: Path, archivo, k: int, j: int) -> str:
 
 
 def proporcion(proyecto: Path, src: str) -> float:
-    """Ancho entre alto de una imagen de public/, entre 0,66 y 1,7; sin Pillow, 4:3."""
-    try:
-        from PIL import Image
-
-        with Image.open(proyecto / "public" / src) as im:
-            return max(0.66, min(1.7, im.width / im.height))
-    except (ImportError, OSError):
-        return 4 / 3
+    """Ancho entre alto de una imagen de public/, entre 0,66 y 1,7; si no se puede leer, 4:3."""
+    return max(0.66, min(1.7, medidas.proporcion(proyecto / "public" / src) or 4 / 3))
 
 
 def zonas_de(momentos_t: list[dict]) -> list[int]:

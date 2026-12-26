@@ -282,6 +282,42 @@ test('medidas: con qué letra entra un texto en su hueco, y si no entra', () => 
 
 /* ---------- Tratamientos, aspecto y vecinos ---------- */
 
+test('medidas: la forma de una imagen se lee sin Pillow', { skip: sinFfmpeg && 'sin FFmpeg' }, () => {
+  const casa = carpeta({ 'public/rota.png': 'esto no es una imagen' })
+  const alta = join(casa, 'public', 'alta.png')
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=300x400', '-frames:v', '1', alta])
+  assert.equal(r.status, 0, String(r.stderr))
+  // Lo mismo con que Misterio y Crimen, Política y el top ponen cada foto en su marco.
+  const formas = (skill: string, que: string) =>
+    python(
+      `sys.modules["PIL"] = None
+sys.path.insert(0, sys.argv[1])
+casa = Path(sys.argv[2])
+${que}
+print(json.dumps([de("alta.png"), de("rota.png"), de("no-esta.png")]))`,
+      join(SKILLS, skill, 'components'),
+      casa
+    )
+  const suya = 'from functools import partial\nimport'
+  assert.deepEqual(formas('video-crimen', `${suya} expediente; de = partial(expediente.proporcion, casa)`), [
+    0.75,
+    4 / 3,
+    4 / 3
+  ])
+  assert.deepEqual(formas('video-top', `${suya} puestos; de = partial(puestos.proporcion, casa)`), [0.75, 4 / 3, 4 / 3])
+  assert.deepEqual(formas('video-politica', 'import analisis; de = analisis._proporcion(casa)'), [0.75, 0.77, 0.77])
+})
+
+test('subtítulos: sin Pillow las líneas se parten por el ancho de verdad de la letra', () => {
+  // La de Misterio y Crimen, con sus cinco palabras: a ojo, «taller» parecía caber y la línea se salía de su ancho.
+  const lineas = python(`sys.modules["PIL"] = None
+import subtitulos
+estilo = {"palabras": 5, "archivo": "CourierPrime-Bold.ttf", "tam_v": 0.054, "tam_h": 0.03}
+palabras = [(i, i + 1, w) for i, w in enumerate("La policía encontró el taller cerrado".split())]
+print(json.dumps([" ".join(p[2] for p in g) for g in subtitulos.grupos_de_lineas(palabras, estilo, 1080, 1920)]))`)
+  assert.deepEqual(lineas, ['La policía encontró el', 'taller cerrado'])
+})
+
 test('variedad: pocos tratamientos distintos, o el mismo dos veces seguidas, no pasan', () => {
   const de = (lista: (string | null)[], minimo: number) =>
     python('import variedad\nprint(json.dumps(variedad.tratamientos(*json.loads(sys.argv[1]))))', [lista, minimo])
@@ -347,6 +383,12 @@ test('variedad: avisa si el video repite el aspecto de un vecino, y dice cuál e
   // Usados todos: el que hace más que no sale.
   const usados = ['vivo', 'papel', 'noche', 'papel'].map((aspecto) => ({ aspecto, formas: B }))
   assert.match(avisos({ aspecto: 'noche', formas: A }, usados)[0], /el que hace más que no sale: vivo\);/)
+  // El suyo nunca, aunque sea el que hace más que no sale entre los de al lado.
+  const suyo = ['noche', 'vivo', 'papel'].map((aspecto) => ({ aspecto, formas: B }))
+  assert.match(avisos({ aspecto: 'noche', formas: A }, suyo)[0], /el que hace más que no sale: vivo\);/)
+  // Con un solo aspecto no hay otro que recomendar.
+  const [solo] = avisos({ aspecto: 'noche', formas: A }, [{ aspecto: 'noche', formas: B }], ['noche'])
+  assert.match(solo, /ya lleva noche\. Cámbialo; si lo pidió/)
 })
 
 test('variedad: solo cuentan los últimos seis, del mismo estilo y que se puedan leer', () => {

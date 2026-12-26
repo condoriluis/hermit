@@ -33,7 +33,9 @@ sys.stdout.reconfigure(encoding="utf-8")
 BASE = Path(__file__).resolve().parent
 PROYECTO = Path.cwd()
 sys.path.append(str(BASE))  # al final: esto lo importan los estilos
+from anchos_fuentes import ARCHIVOS
 from hermit import encoder_para, transcribir  # el Python de Hermit y Whisper, y el encoder de video, de video-base
+from medidas import mide
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 # Palabras por línea, tipografía propia (`archivo` en assets/fonts, `fuente` es el nombre de familia ASS) y color de la
@@ -117,7 +119,7 @@ def grupos_de_lineas(palabras: list[tuple[float, float, str]], estilo: dict, anc
     letra = round(ancho * (estilo["tam_v"] if vertical else estilo["tam_h"]))
 
     # El ancho de cada palabra con la fuente real del estilo (Pillow + su .ttf): ninguna línea puede
-    # pasar del marco. Sin Pillow se estima por carácter, siempre por encima de la medida real.
+    # pasar del marco. Sin Pillow, con la tabla de `medidas.py`; una letra que no está en ella se estima por carácter.
     try:
         from PIL import ImageFont
 
@@ -125,8 +127,9 @@ def grupos_de_lineas(palabras: list[tuple[float, float, str]], estilo: dict, anc
         ancho_de = fuente.getlength
         ancho_espacio = fuente.getlength(" ")
     except Exception:
-        ancho_de = lambda t: len(t) * letra * 0.6
-        ancho_espacio = letra * 0.3
+        suya = next((f for f, archivo in ARCHIVOS.items() if archivo == estilo["archivo"]), None)
+        ancho_de = (lambda t: mide(t, letra, suya)) if suya else (lambda t: len(t) * letra * 0.6)
+        ancho_espacio = ancho_de(" ") if suya else letra * 0.3
     util = ancho - 120  # los márgenes laterales del estilo son 60 + 60
 
     # Primero se parten las palabras que solas no caben en el marco (enlaces, hashtags): cada trozo se
