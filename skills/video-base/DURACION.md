@@ -27,8 +27,17 @@ viral.
   Si sale con ✗, dice cuánto dura y qué cambiar: arréglalo y vuelve a correrlo; no lo entregues así. Sobre la voz
   (`monetizar.py <voz.wav>`) avisa antes de renderizar. Al entregar, di cuánto dura.
 
+  Un estilo con `hacer.py` lo hace solo: `"monetizar": true` en su archivo de datos y `monetizar.comprobar(…)` en el script.
+
 Con `clips` son de 9 a 12 clips de 8 s, como abajo: di al usuario cuántos y cuánto cuestan antes de pedirlos. Ahí no se
 corre `monetizar.py`.
+
+## La versión larga, con capítulos
+
+Para YouTube, el estilo que la ofrezca: de 8 a 12 minutos (unas 1,300 a 1,950 palabras), en capítulos de uno a dos
+minutos. `capitulos.py` lleva esas cuentas y deja `capitulos.txt` para la descripción: el primero en 0:00, tres o más y de
+diez segundos o más cada uno, que es lo que pide YouTube. Se dibuja por partes de un minuto (`partes.dibujar`, y
+`rematar(…, por_partes=True)` en su `final.py`): si se corta, sigue en la que faltaba.
 
 ## Estilos con clips de Flow (`clips: true` en la card)
 
