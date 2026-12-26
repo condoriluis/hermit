@@ -8,7 +8,11 @@ fuente, corrimiento y palabras de los subtítulos. Lo corren, desde la raíz del
 La composición «Video» lee la edición en vivo (`vigilarEdicion` de `plantilla/src/edicion.ts`) y lleva el audio
 dentro (voz, música y efectos: este estilo no mezcla por ffmpeg como los declarativos), así que es un solo render
 —`render.cjs` de video-base, que ya dibuja con ANGLE y avisa el avance— más el volumen de
-`tools/volumen.mjs`: −14 LUFS y pico ≤ −1 dBTP con `masterizar.mjs` de video-base, el master de todos. El MP4 se escribe aparte y se pone en `out/video.mp4` al final: el estudio puede tenerlo abierto.
+`tools/volumen.mjs`: −14 LUFS y pico ≤ −1 dBTP con `masterizar.mjs` de video-base, el master de todos.
+
+Antes de dibujar, `plan.py` mira el plan (planos, lugares, melodía, hechos); al final, con `monetizar: true` en la
+ficha, se mide el MP4 ya con su portada. Un proyecto de antes no lleva la marca y no pasa por ninguno de los dos. El
+MP4 se escribe aparte y se pone en `out/video.mp4` al final: el estudio puede tenerlo abierto.
 """
 
 import json
@@ -20,7 +24,9 @@ SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 import candado  # noqa: E402
+import monetizar  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
+from hechos import los_pide  # noqa: E402
 from remate import PORTADAS, poner  # noqa: E402
 
 
@@ -36,6 +42,11 @@ def main() -> None:
     candado.tomar(raiz)
     try:
         comprobar_disco(raiz)
+        de_ahora = los_pide(raiz)
+        if de_ahora:
+            r = subprocess.run([sys.executable, "-B", "-X", "utf8", str(SKILL / "scripts" / "plan.py"), "--render"], cwd=raiz)
+            if r.returncode:
+                sys.exit("El plan no pasa: no se dibuja nada y queda el video de antes.")
         edicion = raiz / "src" / "edicion.json"
         datos = json.loads(edicion.read_text(encoding="utf-8")) if edicion.exists() else {}
         salida = raiz / "out" / "video.mp4"
@@ -62,6 +73,10 @@ def main() -> None:
                     subprocess.run(["node", str(BASE / "portada.mjs"), str(salida), str(portada)], cwd=raiz, check=False)
                 else:
                     print("Sin portada.png: el video sale sin ella (hazla según PORTADA.md de video-base).")
+            elif not any((raiz / p).exists() for p in PORTADAS):
+                print("Sin portada.png: en horizontal es la miniatura, de 1280x720, y va aparte (PORTADA.md de video-base).")
+            if de_ahora:
+                monetizar.comprobar(raiz, json.loads((raiz / "plan.json").read_text(encoding="utf-8")), True, video=salida)
             print(f"listo: {salida}")
         finally:
             for f in (sin_volumen, listo):

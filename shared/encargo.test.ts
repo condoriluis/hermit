@@ -212,7 +212,7 @@ test('un formato o un elenco escrito en el mensaje manda, se guarda y no se repi
 
 test('cada card ofrece los formatos que hace: sin `formatos`, todos los de su clase', () => {
   const de = (id: string) => formatosDe(CARDS.find((c) => c.id === id)!)
-  assert.deepEqual(de('video-stickman'), ['vertical'])
+  assert.deepEqual(de('video-stickman'), ['vertical', 'horizontal'])
   assert.deepEqual(de('presentaciones'), ['horizontal'])
   for (const c of CARDS.filter((x) => x.produce && !x.formatos)) {
     const imagen = c.produce === 'imagen' || c.produce === 'publicacion'

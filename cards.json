@@ -90,10 +90,10 @@
   {
     "id": "video-stickman",
     "title": "Stickman dibujado",
-    "description": "Un short vertical de historia real con monigotes dibujados a mano dentro de un mundo 3D pintado: la cámara se coloca sola por planos, subtítulos palabra a palabra, la voz del usuario o generada, música y efectos propios. Para TikTok, Reels y Shorts.",
+    "description": "Una historia, real o de ficción, con monigotes dibujados a mano dentro de un mundo 3D pintado: la cámara se coloca sola por planos, con lugares, dibujo y música según el tema, subtítulos palabra a palabra y la voz del usuario o generada. Vertical para TikTok, Reels y Shorts, u horizontal para YouTube.",
     "en": {
       "title": "Hand-drawn stickman",
-      "description": "A vertical short that tells a true story with hand-drawn stick figures in a painted 3D world: the camera frames each shot by itself, with word-by-word captions, your voice or a generated one, and its own music and effects. For TikTok, Reels, and Shorts.",
+      "description": "A story, true or fictional, told with hand-drawn stick figures in a painted 3D world: the camera frames each shot by itself, with places, drawing style, and music that match the topic, word-by-word captions, and your voice or a generated one. Vertical for TikTok, Reels, and Shorts, or horizontal for YouTube.",
       "etapas": {
         "Guion": {
           "nombre": "Script"
@@ -118,7 +118,7 @@
     },
     "skill": "video-stickman",
     "produce": "video",
-    "formatos": ["vertical"],
+    "formatos": ["vertical", "horizontal"],
     "musica": true,
     "musicaDeSerie": true,
     "icon": "monigote",
