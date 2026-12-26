@@ -129,10 +129,12 @@ territorios, rutas o lugares, apagados, para situarse: `["roma@117"]`), `vista` 
 **`escena`** arma un lugar con maquetas: `{"suelo": "playa", "piezas": {"palmera": 6, "guerrero": 30, "bote": 2, "nao": 3}}`, hasta 90.
 `suelo`: `playa`, `mar`, `estrecho`, `isla`, `puerto`, `campo`, `nieve` o `frontera`. Las piezas:
 
-- gente: `guerrero`, `arquero`, `soldado`, `marinero`, `capitan`, `legionario`, `enemigo`, `estandarte`; `elefante`, `camello`,
+- gente: `guerrero`, `germano`, `arquero`, `soldado`, `marinero`, `capitan`, `legionario`, `enemigo`, `estandarte`; `elefante`, `camello`,
   `caballo`, `caravana`; en el agua, `nao`, `galera`, `balangay`, `bote`;
 - lo que hay: `palmera`, `arbol`, `pino`, `clavero`, `mata`, `roca`, `choza`, `casa`, `templo`, `tienda`, `muralla`, `torre`, `muelle`,
   `hoguera`, `saco`, `barril`, `fardo`, `clavo`; al fondo, `cerro`, `montana`, `volcan`, `hielo`, `tempano`.
+
+Con `hora` se dice la luz: `atardecer` (si no pones nada), `tormenta` (llueve) o `noche`. Una batalla de día no va con luna.
 
 Cada una se pone sola en su sitio; dos ejércitos, frente a frente. Es un dibujo del lugar, no una foto de lo que pasó: pon solo lo
 que la fuente dice que había, y no digas un número por cuántas figuras salen.
@@ -153,7 +155,7 @@ que la fuente dice que había, y no digas un número por cuántas figuras salen.
 
 0. **Proyecto.** `python -I -B -X utf8 <skill>/scripts/nuevo.py <nombre> [--vertical]`.
 1. **Investigación.** Con la línea `Serie:`, el tema es el de su archivo ([`SERIES.md`](../video-base/SERIES.md)). Busca, abre la página y
-   escribe `mapa.json`. En `fuentes/investigacion.md`, de dónde sale cada cosa y con qué otra fuente la comparaste. Si nada
+   escribe `mapa.json`. En `fuentes/investigacion.md`, de dónde sale cada cosa, con qué otra fuente la comparaste y cuál no pudiste abrir. Si nada
    sorprende, cambia la pregunta o dilo.
 2. **Guion y momentos.** Con las cuatro partes de arriba.
 3. **`python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta> --revisa`.** Unos segundos, sin red ni voz. Dice junto todo lo

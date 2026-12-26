@@ -755,6 +755,38 @@ test('mapas: los datos de otros llevan su licencia al lado y pesan poco', () => 
   assert.ok(readFileSync(join(casa, 'pasado.json.gz')).length < 700_000)
 })
 
+test('mapas: los subtítulos se leen a 4,5 a 1 aunque pasen por encima de lo más claro', () => {
+  const css = readFileSync(join(SKILL, 'assets', 'tokens.css'), 'utf8')
+  // El trazo que rodea cada letra es lo que tiene detrás: se mide sobre blanco, el peor fondo.
+  const trazo = Number(/\.ma-karaoke \{ -webkit-text-stroke: (?:9|1\d)px rgba\(var\(--h\), (\.\d+)\)/.exec(css)?.[1])
+  const luz = (c: number[]) =>
+    [0.2126, 0.7152, 0.0722].reduce((s, k, i) => {
+      const v = c[i] / 255
+      return s + k * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    }, 0)
+  for (const aspecto of ['atlas', 'noche', 'cartel']) {
+    const bloque = css.split(`[data-aspecto="${aspecto}"] {`)[1].split('}')[0]
+    const h = (/--h: ([\d, ]+)/.exec(bloque)?.[1] ?? '').split(',').map(Number)
+    const fondo = luz(h.map((v) => v * trazo + 255 * (1 - trazo)))
+    for (const letra of ['letra', 'acento']) {
+      const hex = new RegExp(`--${letra}: (#[0-9a-f]{6})`).exec(bloque)?.[1] ?? ''
+      const suya = luz([1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)))
+      const hay = (Math.max(suya, fondo) + 0.05) / (Math.min(suya, fondo) + 0.05)
+      assert.ok(hay >= 4.5, `${aspecto}, ${letra}: ${hay.toFixed(2)}`)
+    }
+  }
+})
+
+test('mapas: los cortes rectos se suavizan en las fronteras de otro tiempo, nunca en las de hoy', () => {
+  const { geo, ed } = montado('roma', 'horizontal')
+  const antiguas = new Set(geo.antiguas)
+  const deTerritorios = ed.mapa.territorios.filter((t) => t.clio).flatMap((t) => t.etapas.map((e) => e.forma))
+  assert.ok(deTerritorios.length > 10)
+  for (const n of deTerritorios) assert.ok(antiguas.has(n), `forma ${n}`)
+  const [brasil] = ed.mapa.comparaciones
+  assert.ok(!antiguas.has(brasil.sobre))
+})
+
 test('mapas: los tres protagonistas de cada aspecto se distinguen también con daltonismo', () => {
   const css = readFileSync(join(SKILL, 'assets', 'tokens.css'), 'utf8')
   // Machado, Oliveira y Fernandes (2009), con severidad 1, sobre RGB lineal.

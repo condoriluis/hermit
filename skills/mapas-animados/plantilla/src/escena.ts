@@ -13,6 +13,11 @@ const COLORES = {
   noche: { cielo: ["#050918", "#2b3d74"], nube: "#26366a", mar: ["#0a1430", "#2c4a86"], arena: "#4a4a6e", campo: "#26385a", nieve: "#7f95c8", raya: "#050817", luz: "#ffdca0", sol: "#ffe9bf", bruma: "#26376b" },
   cartel: { cielo: ["#f0a202", "#ffd98a"], nube: "#fffaf0", mar: ["#1d8a99", "#7cc6cc"], arena: "#f8e2ad", campo: "#8dbd6a", nieve: "#f4fbfc", raya: "#14213d", luz: "#ffffff", sol: "#fffaf0", bruma: "#ffe2a8" },
 };
+/** La noche con otra luz, para lo que pasó de día: el sol que se va, o una tormenta. Del mismo azul. */
+const HORAS = {
+  atardecer: { cielo: ["#141b40", "#d0745a"], nube: "#5b426b", mar: ["#141c40", "#a8646a"], arena: "#77605f", campo: "#4a4a5c", nieve: "#a896b4", sol: "#ffc27a", bruma: "#8d5a66" },
+  tormenta: { cielo: ["#0d1326", "#5a6988"], nube: "#27314d", mar: ["#101a36", "#54688f"], arena: "#5a5c74", campo: "#33434f", nieve: "#8595b8", sol: "#5a6988", bruma: "#48557a" },
+};
 const rgb = (h: string): Rgb => [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16)) as Rgb;
 
 /** Dónde empieza el agua de cada suelo: positivo, en el agua, y cuánto se ha metido. */
@@ -30,7 +35,7 @@ const AGUA: Record<Suelos, (x: number, y: number) => number> = {
 
 /** Dónde se pone cada pieza: su papel en la escena. */
 const PAPEL: Record<string, string> = {
-  nao: "flota", galera: "flota", tempano: "flota", balangay: "orilla", bote: "orilla", palmera: "marco", arbol: "bosque", pino: "bosque", clavero: "bosque", choza: "pueblo", casa: "pueblo", templo: "pueblo", tienda: "pueblo", guerrero: "uno", arquero: "uno", legionario: "uno", marinero: "uno", estandarte: "uno",
+  nao: "flota", galera: "flota", tempano: "flota", balangay: "orilla", bote: "orilla", palmera: "marco", arbol: "bosque", pino: "bosque", clavero: "bosque", choza: "pueblo", casa: "pueblo", templo: "pueblo", tienda: "pueblo", guerrero: "uno", germano: "uno", arquero: "uno", legionario: "uno", marinero: "uno", estandarte: "uno",
   legion: "uno", caballo: "uno", soldado: "otro", enemigo: "otro", elefante: "otro", hueste: "otro", capitan: "centro", hielo: "pared", volcan: "fondo", montana: "fondo", cerro: "fondo", saco: "primero", barril: "primero", fardo: "primero", clavo: "primero", roca: "primero", hoguera: "primero", mata: "primero",
   muralla: "linea", torre: "torres", muelle: "muelle", camello: "uno", caravana: "uno",
 };
@@ -43,7 +48,7 @@ export function reparte(e: Escena, v: boolean): (Puesta & { nombre: string; pape
   const total: Record<string, number> = {};
   // Dos ejércitos nunca van juntos: con legionarios, los guerreros y los arqueros están enfrente.
   const hay = new Set(e.piezas.map(([n]) => n));
-  const papelDe = (n: string) => (/^(guerrero|arquero)$/.test(n) && (hay.has("legionario") || hay.has("legion")) ? "otro" : (PAPEL[n] ?? "primero"));
+  const papelDe = (n: string) => (/^(guerrero|germano|arquero)$/.test(n) && (hay.has("legionario") || hay.has("legion")) ? "otro" : (PAPEL[n] ?? "primero"));
   for (const [n, c] of e.piezas) total[papelDe(n)] = (total[papelDe(n)] ?? 0) + c;
   const agua = AGUA[e.suelo];
   for (const [nombre, cuantas] of e.piezas) {
@@ -57,6 +62,8 @@ export function reparte(e: Escena, v: boolean): (Puesta & { nombre: string; pape
         const lejos = e.suelo === "estrecho" || e.suelo === "mar" ? 19 : e.suelo === "recuento" ? 40 : e.suelo === "isla" ? 24 : 27;
         const q = i - (n - 1) / 2;
         [x, y, s] = [e.suelo === "estrecho" ? (i % 2 ? 0.9 : -0.6) + Math.sin((lejos + i * 8) * 0.09) * 2.2 : (q * 6.4 + 1.5) * ancho * (lejos / 20), lejos + (e.suelo === "estrecho" ? i * 8 : (i % 2) * 5 + r(1) * 2), nombre === "tempano" ? 0.8 + r(2) : 0.92];
+        // En un recuento, a un lado: en medio están la gente y su cifra.
+        if (e.suelo === "recuento") x = v ? 6.7 + i * 4 : -10 - i * 6;
         a = e.suelo === "estrecho" ? Math.PI / 2 + 0.25 : e.suelo === "mar" ? 0.35 : Math.PI + 0.35 - r(3) * 0.4;
       } else if (papel === "orilla") {
         x = ((i - (n - 1) / 2) * 3.6 + (r(1) - 0.5)) * ancho * 1.2;
@@ -87,7 +94,7 @@ export function reparte(e: Escena, v: boolean): (Puesta & { nombre: string; pape
         const hondo = tropa ? 3 : Math.max(3, Math.ceil(Math.sqrt(n / (v ? 1.4 : 0.8))));
         const [fila, col] = [i % hondo, Math.floor(i / hondo)];
         x = lado * ((v ? 1.05 : 2.1) + col * (tropa ? 2.7 : 0.72) + (r(1) - 0.5) * 0.34 + (fila % 2) * 0.3);
-        y = (e.suelo === "campo" ? 10.5 : 10) + fila * (tropa ? 3.1 : 1.02) + (r(2) - 0.5) * 0.4;
+        y = (e.suelo === "campo" ? 11.8 : 10) + fila * (tropa ? 3.1 : 1.02) + (r(2) - 0.5) * 0.4;
         // En vertical, lo grande va detrás de los suyos: delante taparía a todos.
         if (tropa && v) [x, y] = [lado * (2.2 + col * 2.5 + (fila % 2) * 1.6), 16.5 + fila * 2.6];
         // A la orilla, los de la barca vienen del agua.
@@ -120,6 +127,8 @@ export function reparte(e: Escena, v: boolean): (Puesta & { nombre: string; pape
         const q = i >> 1;
         [x, y, s] = [lado * ((v ? 1.0 : 2.6) + (q % 3) * 0.62 + r(1) * 0.2), 9.1 + Math.floor(q / 3) * 1.0 + r(2) * 0.7, nombre === "clavo" ? 1.15 : nombre === "roca" ? 1.2 : 1.1];
         a = r(4) * 6;
+        // En el muro, las hogueras van del lado sin guardia: delante de ellos los taparían.
+        if (e.suelo === "frontera" && nombre === "hoguera") [x, y] = [(v ? 1.5 : 2.4) + i * (v ? 1.3 : 3.4), 11.2 + (i % 2) * 0.9];
       }
       if (AGUA[e.suelo](x, y) > 0.2 && !/flota|orilla|pared|fondo/.test(papel)) z = -0.3; // con los pies en el agua
       fuera.push({ malla: pieza(nombre, k), x, y, z, s, a, nombre, papel, i });
@@ -138,7 +147,11 @@ export function reparte(e: Escena, v: boolean): (Puesta & { nombre: string; pape
   return fuera;
 }
 
+/** De dónde salió uno, hacia qué lado y cuánto lleva andado (0 a 1). */
+type Pasos = { x: number; y: number; lado: number; ido: number };
+
 export class Escenario {
+  private base: (typeof COLORES)["atlas"];
   private c: (typeof COLORES)["atlas"];
   private t: Taller;
   private suelo: CanvasRenderingContext2D | null = null;
@@ -150,7 +163,7 @@ export class Escenario {
     private h: number,
     private q: number,
   ) {
-    this.c = COLORES[aspecto];
+    this.c = this.base = COLORES[aspecto];
     this.t = TALLERES[aspecto];
   }
 
@@ -161,11 +174,25 @@ export class Escenario {
     const baja = e.f0 ? 1 - llega(d / 40) : 0;
     const anda = d / Math.max(1, e.f1 - e.f0);
     const cuenta = e.suelo === "recuento";
-    const alto = cuenta ? (v ? 8.2 : 6.4) : e.suelo === "estrecho" ? 3.9 : 3.1;
+    const alto = cuenta ? (v ? 8.2 : 6.4) : e.suelo === "estrecho" ? 3.9 : e.suelo === "frontera" ? 1.9 : 3.1;
     const ojo: V3 = [(anda - 0.5) * (cuenta ? 0.7 : 1.5), anda * (cuenta ? 1.2 : 1.7) - baja * 5, alto + baja * 7];
     const horizonte = this.h * (cuenta ? (v ? 0.25 : 0.15) : v ? 0.4 : 0.4) - baja * this.h * 0.14;
-    const foco = this.w * (v ? 1.5 : 0.7);
+    // El muro, más de cerca: es quien lo cuida lo que se mira.
+    const foco = this.w * (v ? 1.5 : 0.7) * (e.suelo === "frontera" ? 1.32 : 1);
     return { ojo, horizonte, foco, m: deEscena(ojo, this.w, horizonte, foco) };
+  }
+
+  /** Dónde está el sol, o la luna, y su radio. */
+  private astro(e: Escena, hor: number): [number, number, number] {
+    return [this.w * (e.cuenta ? 0.84 : 0.16), hor * 0.84, Math.min(this.w, this.h) * (this.aspecto === "noche" ? 0.055 : 0.085)];
+  }
+
+  private resplandor(x: Ctx, e: Escena, hor: number): CanvasGradient {
+    const [sx, sy, r] = this.astro(e, hor);
+    const luz = x.createRadialGradient(sx, sy, r * 0.5, sx, sy, r * 7);
+    luz.addColorStop(0, `${this.c.sol}cc`);
+    luz.addColorStop(1, `${this.c.sol}00`);
+    return luz;
   }
 
   private cielo(x: Ctx, e: Escena, f: number, hor: number) {
@@ -176,18 +203,20 @@ export class Escenario {
     x.fillStyle = g;
     x.fillRect(0, 0, w, hor + 2);
     // El sol (o la luna), bajo y a un lado: de ahí viene la luz de todo.
-    const [sx, sy, r] = [w * 0.2, hor * 0.62, Math.min(w, this.h) * (aspecto === "noche" ? 0.055 : 0.085)];
-    const luz = x.createRadialGradient(sx, sy, r * 0.5, sx, sy, r * 7);
-    luz.addColorStop(0, `${c.sol}cc`);
-    luz.addColorStop(1, `${c.sol}00`);
-    x.fillStyle = luz;
-    x.fillRect(0, 0, w, hor + 2);
-    x.fillStyle = c.sol;
-    x.beginPath();
-    x.arc(sx, sy, r, 0, 7);
-    x.fill();
+    const llueve = e.hora === "tormenta";
+    // Junto al horizonte: arriba van el nombre y la fecha.
+    const [sx, sy, r] = this.astro(e, hor);
+    if (!llueve) {
+      x.fillStyle = this.resplandor(x, e, hor);
+      x.fillRect(0, 0, w, hor);
+      x.fillStyle = c.sol;
+      x.beginPath();
+      x.arc(sx, sy, r, 0, 7);
+      x.fill();
+    }
     if (aspecto === "noche") {
-      for (let i = 0; i < 90; i++) {
+      // Estrellas, solo de noche.
+      for (let i = 0; i < (e.hora === "noche" ? 90 : 0); i++) {
         x.globalAlpha = 0.25 + 0.6 * azar(i * 3);
         x.beginPath();
         x.arc(azar(i) * w, azar(i + 200) * hor * 0.9, 1 + 1.6 * azar(i + 90), 0, 7);
@@ -209,8 +238,9 @@ export class Escenario {
     }
     for (let i = 0; i < 6; i++) {
       const cx = ((azar(i * 7 + e.f0) * 1.5 * w + f * (0.35 + 0.25 * azar(i))) % (1.5 * w)) - 0.25 * w;
-      const cy = hor * (0.3 + 0.58 * azar(i * 5 + 1));
       const k = (0.6 + azar(i + 9)) * Math.min(w, this.h) * 0.065;
+      // Enteras sobre el horizonte, que no las corte.
+      const cy = Math.min(hor * (0.3 + 0.58 * azar(i * 5 + 1)), hor - k * 1.5);
       const bolas: [number, number, number][] = [[-1.5, 0.1, 0.6], [-0.7, -0.25, 0.85], [0.25, -0.4, 1], [1.1, -0.05, 0.75], [1.8, 0.15, 0.5]];
       const via = (mas: number) => {
         x.beginPath();
@@ -247,7 +277,7 @@ export class Escenario {
     }
     const im = this.suelo.createImageData(W, H);
     const sal = new Uint32Array(im.data.buffer);
-    const [m0, m1, luz, raya, br] = [rgb(c.mar[0]), rgb(c.mar[1]), rgb(c.luz), rgb(c.raya), rgb(c.bruma)];
+    const [m0, m1, luz, raya, br, cielo] = [rgb(c.mar[0]), rgb(c.mar[1]), rgb(c.luz), rgb(c.raya), rgb(c.bruma), rgb(c.cielo[1])];
     const seco = rgb(e.suelo === "campo" || e.suelo === "frontera" ? c.campo : e.suelo === "nieve" || e.suelo === "estrecho" ? c.nieve : c.arena);
     const verde = rgb(c.campo);
     const agua = AGUA[e.suelo];
@@ -261,6 +291,8 @@ export class Escenario {
       let X = ojo[0] + ((0.5 * q - w / 2) * d) / foco;
       const lejos = tope((d - 16) / 70);
       const pu = foco / d; // píxeles por unidad
+      // A lo lejos el suelo se vuelve cielo: sin eso, el horizonte es un corte.
+      const [z1, z2] = [lejos * 0.75, tope((d - 34) / 110)];
       const alto = (ojo[2] * foco) / (d * d); // lo que mide en pantalla una unidad de fondo
       for (let i = 0, o = j * W; i < W; i++, X += dX, o++) {
         const a = agua(X, Y) + 0.16 * Math.sin(f / 17 + X * 0.8);
@@ -301,7 +333,7 @@ export class Escenario {
           const n = Math.sin(X * 0.9 + Y * 1.7) * Math.sin(X * 1.6 - Y * 0.6) * 0.055 + Math.sin(X * 0.31 + Y * 0.22) * 0.05;
           const moja = tope(1 + a / 0.7) * 0.24;
           let l = 1 + n - moja;
-          if (e.suelo === "recuento" || e.suelo === "puerto") {
+          if (e.suelo === "puerto") {
             // Losas del muelle.
             const [lx, ly] = [X / 1.1 + (Math.floor(Y / 0.9) & 1) * 0.5, Y / 0.9];
             const junta = Math.min(Math.abs(lx - Math.round(lx)) * 1.1 * pu, Math.abs(ly - Math.round(ly)) * 0.9 * alto);
@@ -318,16 +350,27 @@ export class Escenario {
           G *= l;
           B *= l;
         }
-        const z = lejos * 0.75;
-        R += (br[0] - R) * z;
-        G += (br[1] - G) * z;
-        B += (br[2] - B) * z;
+        R += (br[0] - R) * z1;
+        G += (br[1] - G) * z1;
+        B += (br[2] - B) * z1;
+        R += (cielo[0] - R) * z2;
+        G += (cielo[1] - G) * z2;
+        B += (cielo[2] - B) * z2;
         sal[o] = 0xff000000 | (Math.min(255, B) << 16) | (Math.min(255, G) << 8) | Math.min(255, R);
       }
     }
     this.suelo.putImageData(im, 0, 0);
     x.imageSmoothingQuality = "high";
     x.drawImage(this.suelo.canvas, 0, 0, W * q, H * q);
+    // La luz del sol sigue en el suelo, tumbada: acabada en el horizonte, sería una raya.
+    if (e.hora === "tormenta") return;
+    x.save();
+    x.translate(0, hor);
+    x.scale(1, 0.3);
+    x.translate(0, -hor);
+    x.fillStyle = this.resplandor(x, e, hor);
+    x.fillRect(0, hor, w, (h - hor) / 0.3);
+    x.restore();
   }
 
   /** Cuántos quedan de un recuento en un cuadro. */
@@ -337,43 +380,60 @@ export class Escenario {
     return Math.round(c.de + (c.a - c.de) * calma((f - c.f0) / Math.max(1, c.f1 - c.f0)));
   }
 
-  private gente(e: Escena, f: number): Puesta[] {
+  private gente(e: Escena, f: number): (Puesta & { pasos?: Pasos })[] {
     const c = e.cuenta!;
     const v = this.h > this.w;
     const tope_ = 400;
     // Más de cuatrocientas no se distinguen: cada figura vale por varias, y así lo dice la nota.
     const n = Math.min(tope_, c.de);
     const quedan = Math.max(1, Math.round((c.a * n) / c.de));
-    const cols = v ? Math.max(6, Math.round(Math.sqrt(n * 0.62))) : Math.max(8, Math.round(Math.sqrt(n * 3)));
+    const cols = v ? Math.max(6, Math.round(Math.sqrt(n * 0.95))) : Math.max(8, Math.round(Math.sqrt(n * 3)));
     const filas = Math.ceil(n / cols);
-    const [px, py] = v ? [Math.min(0.62, 7.4 / cols), Math.min(1.25, 17 / filas)] : [Math.min(0.8, 17 / cols), Math.min(1.3, 12 / filas)];
+    const [px, py] = v ? [Math.min(0.62, 7.6 / cols), Math.min(1.25, 13.4 / filas)] : [Math.min(0.8, 17 / cols), Math.min(1.3, 12 / filas)];
     const orden = Array.from({ length: n }, (_, i) => i).sort((a, b) => azar(a * 1.7 + 3) - azar(b * 1.7 + 3));
     const turno = new Map(orden.map((i, k) => [i, k]));
-    const van = Escenario.quedan(e, f);
+    // A medio irse cada uno, la cifra ya lo descontó: el que hace `k` deja de contar en este cuadro.
+    const cuando = (k: number) => {
+      let [a, b] = [0, 1];
+      for (let i = 0; i < 14; i++) {
+        const u = (a + b) / 2;
+        if (calma(u) * (n - quedan) < k) a = u;
+        else b = u;
+      }
+      return Math.max(c.f0, c.f0 + (c.f1 - c.f0) * a - 14);
+    };
     const junta = calma((f - c.f1 - 6) / 40);
     const trajes = ["marinero", "soldado", "marinero", "arquero", "marinero", "soldado"];
     return Array.from({ length: n }, (_, i) => {
       const k = turno.get(i)!;
       const [fila, col] = [Math.floor(i / cols), i % cols];
       let x = (col - (cols - 1) / 2 + (fila % 2) * 0.5 - 0.25) * px + (azar(i) - 0.5) * 0.14;
-      let y = (v ? 10.6 : 10.2) + fila * py + (azar(i + 50) - 0.5) * 0.2;
+      // La de delante pisa por encima de los subtítulos, y la de atrás, por debajo de lo escrito arriba.
+      const frente = v ? 17.2 : 13.9;
+      let y = frente + fila * py + (azar(i + 50) - 0.5) * 0.2;
+      x *= Math.sqrt(y / frente);
       // Los que quedan son los últimos del turno. Se van de uno en uno, y al final los que quedan se juntan delante.
-      const falta = ((n - k) * c.de) / n > van ? 1 : 0;
-      const suyo = c.f0 + (c.f1 - c.f0) * (k / Math.max(1, n - quedan));
-      const alfa = k >= n - quedan ? 1 : 1 - tope((f - suyo) / 9) * falta;
+      const suyo = cuando(k);
+      const ido = k >= n - quedan ? 0 : tope((f - suyo) / 26);
+      // Se van andando, cada uno por su lado, y en la arena quedan sus pasos.
+      const lado = x < 0 ? -1 : 1;
+      const [x0, y0] = [x, y];
+      x += lado * ido * 1.7;
+      y += (azar(x0 * 9.1 + y0 * 3.3) - 0.5) * 2 * ido;
       if (k >= n - quedan) {
         const j = k - (n - quedan);
         const por = Math.ceil(quedan / (quedan > 9 ? 2 : 1));
-        const [tx, ty] = [((j % por) - (por - 1) / 2 + (j >= por ? 0.5 : 0) - 0.25) * (v ? 0.92 : 1.2), (v ? 17.6 : 13) + Math.floor(j / por) * 1.5];
+        const [tx, ty] = [((j % por) - (por - 1) / 2 + (j >= por ? 0.5 : 0) - 0.25) * (v ? 0.92 : 1.2), (v ? 18.4 : 14.9) + Math.floor(j / por) * 1.5];
         x += (tx - x) * junta;
         y += (ty - y) * junta;
       }
-      return { malla: pieza(trajes[i % 6] === "arquero" ? "marinero" : trajes[i % 6], 0), x, y, z: Math.abs(Math.sin(f / 9 + i)) * 0.03 * (junta > 0 && junta < 1 ? 3 : 1), a: -Math.PI / 2 + (azar(i + 7) - 0.5) * 0.7, s: k >= n - quedan ? 1 + 0.4 * junta : 1, alfa, sinSombra: alfa < 0.9 };
+      return { malla: pieza(trajes[i % 6] === "arquero" ? "marinero" : trajes[i % 6], 0), x, y, z: Math.abs(Math.sin((ido ? f / 3 : f / 9) + i)) * 0.03 * ((junta > 0 && junta < 1) || ido ? 3 : 1), a: ido ? (lado < 0 ? Math.PI : 0) : -Math.PI / 2 + (azar(i + 7) - 0.5) * 0.7, s: k >= n - quedan ? 1 + 0.4 * junta : 1, alfa: 1 - tope((ido - 0.45) / 0.55), sinSombra: ido > 0.4, pasos: ido ? { x: x0, y: y0, lado, ido } : undefined };
     });
   }
 
   /** La escena en el cuadro `f`. */
   pinta(x: Ctx, e: Escena, f: number) {
+    this.c = this.aspecto === "noche" && e.hora && e.hora !== "noche" ? { ...this.base, ...HORAS[e.hora] } : this.base;
     const { ojo, horizonte: hor, foco, m } = this.ojo(e, f);
     const v = this.h > this.w;
     this.cielo(x, e, f, hor);
@@ -381,7 +441,7 @@ export class Escenario {
     let ps = this.puestas.get(e);
     if (!ps) this.puestas.set(e, (ps = reparte(e, v)));
     const d = f - e.f0;
-    const van: (Puesta & { nombre?: string })[] = ps.map((p) => {
+    const van: (Puesta & { nombre?: string; pasos?: Pasos })[] = ps.map((p) => {
       const ola = Math.sin(f / 19 + p.i * 1.7);
       if (p.papel === "flota" || p.papel === "orilla") return { ...p, x: p.x + (p.papel === "flota" ? Math.cos(p.a!) * d * 0.006 : 0), y: p.y + (p.papel === "flota" ? Math.sin(p.a!) * d * 0.012 : 0), z: p.z! + ola * 0.09, ladeo: ola * 0.045, cabeceo: Math.sin(f / 23 + p.i) * 0.03 };
       if (p.papel === "uno" || p.papel === "otro") {
@@ -394,20 +454,19 @@ export class Escenario {
     });
     if (e.cuenta) van.push(...this.gente(e, f));
     van.sort((a, b) => b.y - a.y);
+    for (const p of van) if (p.pasos) this.huella(x, p.pasos, m);
     for (const p of van) {
       const lejos = p.y - ojo[1];
       if (lejos < 2.2) continue;
       const bruma = tope((lejos - 20) / 62) * 0.72;
       if (AGUA[e.suelo](p.x, p.y) < 0.2) sombra(x, p, m, this.t, 0.34 * (1 - bruma));
       else this.reflejo(x, p, m, f);
-      if ((p.alfa ?? 1) < 1) {
-        const a = p.alfa ?? 1;
-        // Quien falta no desaparece del todo: queda su hueco.
-        this.hueco(x, p, m, 1 - a);
-        if (a > 0.02) dibuja(x, p, m, this.t, this.c.bruma);
-      } else dibuja(x, { ...p, bruma }, m, this.t, this.c.bruma);
+      if ((p.alfa ?? 1) < 0.02) continue;
+      if ((p.alfa ?? 1) < 1) dibuja(x, p, m, this.t, this.c.bruma);
+      else dibuja(x, { ...p, bruma }, m, this.t, this.c.bruma);
       if (p.nombre === "hoguera") this.fuego(x, p, m, f);
     }
+    if (e.hora === "tormenta") this.lluvia(x, f);
   }
 
   /** El resplandor de una hoguera, que respira. */
@@ -426,15 +485,43 @@ export class Escenario {
     x.restore();
   }
 
-  /** El hueco de quien ya no está: su silueta, del color del suelo en sombra. */
-  private hueco(x: Ctx, p: Puesta, m: Mirada, alfa: number) {
-    const [a, b] = [m.proyecta([p.x, p.y, 0]), m.mide([p.x, p.y, 0])];
+  /** Los pasos de quien se fue: dos pies en su sitio y el rastro hacia su lado, que no se borra. */
+  private huella(x: Ctx, p: Pasos, m: Mirada) {
     x.save();
-    x.globalAlpha = 0.2 * alfa;
-    x.fillStyle = this.c.raya;
-    x.beginPath();
-    x.ellipse(a[0], a[1], b * 0.2, b * 0.07, 0, 0, 7);
-    x.fill();
+    const sesgo = (azar(p.x * 9.1 + p.y * 3.3) - 0.5) * 0.3;
+    for (let k = 0; k < 7; k++) {
+      if (k > 1 && (k - 1) / 6 > p.ido) break;
+      const en: V3 = [p.x + p.lado * Math.max(0, k - 0.5) * 0.26, p.y + (k % 2 ? 0.1 : -0.1) + k * sesgo, 0];
+      const [[a, b], g] = [m.proyecta(en), m.mide(en)];
+      for (const [corre, color, alfa] of [[0.014, this.c.luz, 0.5], [0, this.c.raya, 0.5 - k * 0.035]] as const) {
+        x.globalAlpha = alfa;
+        x.fillStyle = color;
+        x.beginPath();
+        x.ellipse(a, b + g * corre, g * 0.085, g * 0.03, 0, 0, 7);
+        x.fill();
+      }
+    }
+    x.restore();
+  }
+
+  /** La lluvia: rayas al sesgo, en dos planos. Vuelven a empezar, y a su paso nunca se ve el mismo dibujo. */
+  private lluvia(x: Ctx, f: number) {
+    const { w, h } = this;
+    x.save();
+    x.strokeStyle = this.aspecto === "atlas" ? this.c.raya : this.c.luz;
+    x.lineCap = "round";
+    for (const [n, largo, grueso, alfa, corre] of [[110, 46, 1.4, 0.16, 47], [60, 92, 2.4, 0.2, 71]]) {
+      x.globalAlpha = alfa;
+      x.lineWidth = grueso;
+      x.beginPath();
+      for (let i = 0; i < n; i++) {
+        const y = ((azar(i * 3 + n) * (h + 200) + f * corre * (0.85 + 0.3 * azar(i + n))) % (h + 200)) - 100;
+        const px = azar(i * 7 + n) * (w + 300) - y * 0.16;
+        x.moveTo(px, y);
+        x.lineTo(px - largo * 0.16, y + largo);
+      }
+      x.stroke();
+    }
     x.restore();
   }
 

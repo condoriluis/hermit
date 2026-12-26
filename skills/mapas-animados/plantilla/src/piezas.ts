@@ -6,19 +6,19 @@ import { azar, caja, escala, gira, junta, mueve, palo, tela, torno, type Malla, 
 /** Los materiales, por aspecto. */
 const MATERIAS = {
   atlas: {
-    madera: "#8a5a33", madera2: "#6d4326", madera3: "#b3804c", cubierta: "#c99a62", vela: "#f3e6c4", vela2: "#e2cfa2", cruz: "#b5321f", cabo: "#4a3a28", hierro: "#6f6a61",
+    lana: "#a88f63", pelo2: "#8a5a30", madera: "#8a5a33", madera2: "#6d4326", madera3: "#b3804c", cubierta: "#c99a62", vela: "#f3e6c4", vela2: "#e2cfa2", cruz: "#b5321f", cabo: "#4a3a28", hierro: "#6f6a61",
     piel: "#c98f63", piel2: "#8d5a3a", tela: "#b5321f", tela1: "#17597f", tela2: "#c98a12", tela3: "#7c6a4a", tela4: "#e6d6ae", pelo: "#3a281b", bota: "#4d3826",
     hoja: "#5f7a3c", hoja2: "#7f9447", tronco: "#8a6a42", paja: "#c9a45a", paja2: "#a9843f", roca: "#9a8a6e", roca2: "#7d6e57", arena: "#e2c890", clavo: "#a8402a", hielo: "#e4efec", hielo2: "#a9c8cc",
     nieve: "#f7f4e8", piedra: "#cbb994", piedra2: "#a99770", teja: "#b0563a", oro: "#d8a02a", caballo: "#8c5b38", camello: "#c79a62", metal: "#a9b0ae", vidrio: "#7fa3ad", humo: "#d9cdb0",
   },
   noche: {
-    madera: "#6b4a3a", madera2: "#4a3430", madera3: "#96694a", cubierta: "#a87c56", vela: "#e9e4f2", vela2: "#b9b6d2", cruz: "#ff9d1e", cabo: "#2a2f4a", hierro: "#6d7aa0",
-    piel: "#d9a07a", piel2: "#8e6350", tela: "#ff9d1e", tela1: "#2fa8ff", tela2: "#f0559a", tela3: "#5d6a92", tela4: "#ced6f0", pelo: "#231f35", bota: "#3a3652",
+    lana: "#9a8a72", pelo2: "#7a4f2e", madera: "#6b4a3a", madera2: "#4a3430", madera3: "#96694a", cubierta: "#a87c56", vela: "#e9e4f2", vela2: "#b9b6d2", cruz: "#ff9d1e", cabo: "#2a2f4a", hierro: "#6d7aa0",
+    piel: "#d9a07a", piel2: "#8e6350", tela: "#ff9d1e", tela1: "#2fa8ff", tela2: "#d9a45c", tela3: "#5d6a92", tela4: "#ced6f0", pelo: "#231f35", bota: "#3a3652",
     hoja: "#2f6470", hoja2: "#3f7f80", tronco: "#5e4b55", paja: "#a98452", paja2: "#7d6147", roca: "#4a5a88", roca2: "#35426b", arena: "#8a86a0", clavo: "#ff7b54", hielo: "#cfe6ff", hielo2: "#6f9bd6",
     nieve: "#eaf2ff", piedra: "#8a96c0", piedra2: "#5f6c9a", teja: "#b0604c", oro: "#ffc65c", caballo: "#7a5548", camello: "#a88460", metal: "#a8b6dc", vidrio: "#8fd3ff", humo: "#56648f",
   },
   cartel: {
-    madera: "#a5552a", madera2: "#7f3c1c", madera3: "#cf7a3c", cubierta: "#e2a35f", vela: "#fffaf0", vela2: "#f1e0ba", cruz: "#e2401b", cabo: "#14213d", hierro: "#56627f",
+    lana: "#b59a6c", pelo2: "#8a5428", madera: "#a5552a", madera2: "#7f3c1c", madera3: "#cf7a3c", cubierta: "#e2a35f", vela: "#fffaf0", vela2: "#f1e0ba", cruz: "#e2401b", cabo: "#14213d", hierro: "#56627f",
     piel: "#e0a071", piel2: "#94573a", tela: "#e2401b", tela1: "#27327d", tela2: "#f0a202", tela3: "#1d8a99", tela4: "#fffaf0", pelo: "#14213d", bota: "#37456a",
     hoja: "#2f8a55", hoja2: "#55a862", tronco: "#a5552a", paja: "#f0a202", paja2: "#c98412", roca: "#8b93a8", roca2: "#6a7390", arena: "#f6dca0", clavo: "#c7340f", hielo: "#e8f8fa", hielo2: "#8fd0d8",
     nieve: "#ffffff", piedra: "#e2cfa0", piedra2: "#c1a872", teja: "#d2502a", oro: "#f0a202", caballo: "#a5552a", camello: "#dca25c", metal: "#aab3c6", vidrio: "#9fd8e0", humo: "#fffaf0",
@@ -161,6 +161,8 @@ export function persona(t: Traje = {}): Malla {
 }
 
 const guerrero = () => persona({ ropa: "tela", piel: "piel2", pierna: "piel2", gorro: "tela2", escudo: "alto", colorEscudo: "madera3", lanza: 1.35, alza: 0.7, paso: 0.16 });
+/** De los bosques del norte: lana parda, pelo castaño y suelto, escudo de tablas. Sin casco ni coraza. */
+const germano = (n: number) => junta(persona({ ropa: ["lana", "tela3", "madera3"][n % 3], piel: "piel", pierna: "bota", pelo: n % 2 ? "pelo2" : "pelo", escudo: "alto", colorEscudo: ["madera3", "madera", "madera2"][n % 3], lanza: 1.4, alza: 0.6, paso: 0.16 }), mueve(torno([[0.11, -0.12], [0.108, 0.0], [0.09, 0.1], [0, 0.15]], n % 2 ? "pelo2" : "pelo", 7), -0.035, 0, 0.87));
 const arquero = () => junta(persona({ ropa: "tela2", piel: "piel2", pierna: "piel2", gorro: "tela", alza: 0.45, paso: 0.13 }), tela((u, k) => [0.3 - 0.14 * (2 * u - 1) ** 2, -0.17 + 0.02 * k, 0.35 + 0.6 * u], "madera2", 6, 1));
 const soldado = () => persona({ ropa: "tela1", coraza: "metal", casco: "metal", escudo: "redondo", colorEscudo: "tela1", espada: true, alza: 0.5, paso: 0.15 });
 const marinero = () => persona({ ropa: "tela4", pierna: "tela3", gorro: "tela", paso: 0.06 });
@@ -280,7 +282,7 @@ const muelle = (): Malla => junta(mueve(caja(4, 1.3, 0.12, "madera3"), 0, 0, 0.4
 
 /** Todas, por su nombre: `n` cambia un poco las que se repiten. */
 export const PIEZAS: Record<string, (n: number) => Malla> = {
-  nao, galera, balangay, bote, guerrero, arquero, soldado, marinero, capitan, legionario, enemigo, estandarte: () => estandarte(), palmera, arbol, pino, clavero, clavo, saco, barril, fardo, choza, casa, templo, muralla, torre, tienda, hoguera, montana, cerro, volcan,
+  nao, galera, balangay, bote, guerrero, germano, arquero, soldado, marinero, capitan, legionario, enemigo, estandarte: () => estandarte(), palmera, arbol, pino, clavero, clavo, saco, barril, fardo, choza, casa, templo, muralla, torre, tienda, hoguera, montana, cerro, volcan,
   roca, mata, hielo, tempano, muelle, elefante, camello, caballo: () => jinete(), caravana, camion, tren, avion, legion: () => tropa(legionario, "tela"), hueste: () => tropa(enemigo, "tela1"),
 };
 /** Lo que se dibuja de quien viaja, y lo grande que va en el mapa, en píxeles por unidad. */

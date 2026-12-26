@@ -69,6 +69,8 @@ def tono(archivo: Path, golpes: list[float], total: float) -> None:
 def poner(cual: str, proyecto: Path, solo_texto: bool = False) -> None:
     for f in (*(AQUI / cual).glob("*.json"), AQUI / cual / "guion.md"):
         shutil.copyfile(f, proyecto / f.name)
+    (proyecto / "fuentes").mkdir(exist_ok=True)
+    shutil.copyfile(AQUI / cual / "investigacion.md", proyecto / "fuentes" / "investigacion.md")
     for f in json.loads((AQUI / cual / "mapa.json").read_text(encoding="utf-8")).get("imagenes", {}):
         if solo_texto:
             # `--revisa` solo mira que el archivo esté.

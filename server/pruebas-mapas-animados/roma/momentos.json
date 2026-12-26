@@ -144,7 +144,8 @@
       "cuando": "Año 9",
       "escena": {
         "suelo": "campo",
-        "piezas": { "pino": 18, "legionario": 24, "estandarte": 3, "guerrero": 20, "mata": 4 }
+        "hora": "tormenta",
+        "piezas": { "pino": 18, "legionario": 24, "estandarte": 3, "germano": 20, "mata": 4 }
       }
     },
     {
@@ -202,6 +203,7 @@
       "cuando": "Desde el año 122",
       "escena": {
         "suelo": "frontera",
+        "hora": "noche",
         "piezas": { "muralla": 8, "torre": 2, "legionario": 6, "pino": 12, "montana": 3, "hoguera": 2 }
       }
     },
