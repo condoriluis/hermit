@@ -13,7 +13,8 @@ la edición.
 
 `<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Lee su [`LEEME.md`](../video-base/LEEME.md) (los
 errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md) y [`PORTADA.md`](../video-base/PORTADA.md) antes de
-empezar. Si el video lleva voz narrada, también [`VOZ.md`](../video-base/VOZ.md). Los scripts van con
+empezar. Si el video lleva voz narrada, también [`VOZ.md`](../video-base/VOZ.md); con la línea `Serie:`,
+[`SERIES.md`](../video-base/SERIES.md): dice qué contar con su material, no de dónde sacar otro. Los scripts van con
 `python -I -B -X utf8` desde la raíz del proyecto (la carpeta de la línea `Carpeta:`).
 
 Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
@@ -159,8 +160,8 @@ quedan como los marcó el plan. No hay que pedirlo: pasa solo en cada `hacer.py`
 4. **Mirar.** Cuando termine, abre `revision/hoja.png` (un cuadro por 1,5 s): cada foto o video debe verse en su
    momento, los títulos se leen y el collage no se sale del cuadro. Si algo no cuadra, corrige `plan.json` (otro
    `mov`, otro tramo, quitar una foto) y relanza `hacer.py`. Otro render solo por eso, todo en una vuelta.
-5. **Portada.** Como en [`PORTADA.md`](../video-base/PORTADA.md): con cuenta de ChatGPT, la portada generada con IA;
-   sin ella, `node <base>/scripts/portada_sin_ia.mjs out/final.mp4 portada.png --titulo "<título>" --fuente
+5. **Portada.** Como en [`PORTADA.md`](../video-base/PORTADA.md), generada con lo que diga la línea `Imágenes:` (Flow, Gemini
+   o ChatGPT: [`FLOW.md`](../video-base/FLOW.md)); sin cuenta con qué generarla, `node <base>/scripts/portada_sin_ia.mjs out/final.mp4 portada.png --titulo "<título>" --fuente
    <base>/assets/fonts/ArchivoBlack-Regular.ttf --color "#8ef0c8"` (y `--horizontal` en horizontal). Mírala en chico
    y luego `node <base>/scripts/portada.mjs out/final.mp4 portada.png` solo en vertical. Si no la haces, `hacer.py`
    ya estampó la de respaldo (el cuadro del video con el título del primer momento): revisa `portada.png` y, si la

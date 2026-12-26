@@ -7,7 +7,8 @@ description: Hace una Historia narrada, vertical (TikTok, Reels, Shorts) u horiz
 
 `<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Lee su [`LEEME.md`](../video-base/LEEME.md) (los
 errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md), [`VOZ.md`](../video-base/VOZ.md),
-[`MATERIAL.md`](../video-base/MATERIAL.md) y [`PORTADA.md`](../video-base/PORTADA.md) antes de empezar. Al usuario
+[`MATERIAL.md`](../video-base/MATERIAL.md), [`PORTADA.md`](../video-base/PORTADA.md) y [`FLOW.md`](../video-base/FLOW.md)
+(con qué se genera una imagen: la línea `Imágenes:`) antes de empezar. Al usuario
 nómbrale el estilo «Historia narrada»; `video-reddit` es solo el nombre de la carpeta.
 
 Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
@@ -119,7 +120,7 @@ los estilos está en [`FORMATO.md`](../video-base/FORMATO.md).
 ## Pasos
 
 1. **Crear el proyecto:** `python -I -B -X utf8 <skill>/scripts/nuevo.py <carpeta> [--vertical | --horizontal]`
-2. **Historia y guion:** `fuentes/historia.md` (de dónde sale y sus hechos) y `guion.md` (los títulos y las líneas en
+2. **Historia y guion:** con la línea `Serie:`, la historia es la que pida ([`SERIES.md`](../video-base/SERIES.md)). `fuentes/historia.md` (de dónde sale y sus hechos) y `guion.md` (los títulos y las líneas en
    negrita no se narran).
 3. **Escenas:** `escenas.json`, y se comprueba con
    `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta del proyecto> --revisa`: un segundo, sin red ni voz. Dice de

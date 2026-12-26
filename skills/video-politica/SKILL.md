@@ -6,7 +6,7 @@ description: Hace un video de análisis político y económico incisivo y riguro
 # Política sin filtro
 
 `<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Lee su [`LEEME.md`](../video-base/LEEME.md) (los
-errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md), [`VOZ.md`](../video-base/VOZ.md) y [`PORTADA.md`](../video-base/PORTADA.md) antes de empezar.
+errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md), [`VOZ.md`](../video-base/VOZ.md), [`PORTADA.md`](../video-base/PORTADA.md) y [`FLOW.md`](../video-base/FLOW.md) (con qué se generan las imágenes: la línea `Imágenes:`) antes de empezar.
 
 Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
 
@@ -31,7 +31,7 @@ Un formato periodístico incisivo, serio y de alta retención donde se expone la
 - **Subtítulos de impacto visual:** En **Archivo Black** (la ancha del mitin), bloques de 3 palabras con colores de choque: **amarillo fluorescente** `#ffff00` para cifras, dinero y fechas; **rojo alarma** `#ff3333` para palabras de conflicto y tensión; **blanco puro** con contorno negro profundo de fondo.
 - **Material híbrido (Fotos reales + IA):**
   - Si el video habla de una **persona real identificable** (presidente, ministro, candidato, figura pública), su foto real es obligatoria: se busca en Wikimedia Commons u otro banco con licencia — `buscar.py` con `foto:` la encuentra y `montaje.json` la declara como referencia (`commons:File:…`, `nasa:…` o la URL de la imagen); `hacer.py` la baja a `fuentes/material/` y anota su licencia en `FUENTES.md`. Las fotos que suba el usuario a `fuentes/material/` tienen prioridad sobre las del banco.
-  - Si el usuario no sube archivos propios y el tema no es una persona, Hermit genera las ilustraciones, gráficos conceptuales y portadas con Nano Banana sin detener el turno. La IA nunca retrata a una persona real identificable: para gente de verdad, siempre foto con licencia.
+  - Si el usuario no sube archivos propios y el tema no es una persona, Hermit genera las ilustraciones, gráficos conceptuales y portadas con lo que diga la línea `Imágenes:`, sin detener el turno. La IA nunca retrata a una persona real identificable: para gente de verdad, siempre foto con licencia.
 
 ## Lo que no se negocia
 
@@ -52,8 +52,8 @@ El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vert
 
 1. **Crear el proyecto:** `python -I -B -X utf8 <skill>/scripts/nuevo.py <carpeta> [--vertical]`
    Crea la estructura con plantilla Remotion, enlaza `node_modules` compartido y copia los tokens del estilo (`public/assets/politica/`).
-2. **Investigación y guion:** En `fuentes/caso.md` los hechos, cifras oficiales y citas que respaldan el análisis. En `guion.md`: estructurado en los 5 bloques exactos (0–5s, 5–20s, 20–40s, 40–55s, 55–60s) con los textos de los titulares y llamadas de atención (en negrita `**Titular:**`, que no se narran). Con `Duración: 65 a 90 s`, los 6 bloques de esa estructura.
-3. **Voz:** La voz se genera en `fuentes/voz/` (o `public/voz.wav`/`voz.wav` como rutas viejas) con `generar_voz` de AI Studio o TTS, masterizada a −14 LUFS (`masterizar.mjs` de video-base). Una voz firme y autoritaria sienta el análisis.
+2. **Investigación y guion:** Con la línea `Serie:`, el tema es el de su archivo ([`SERIES.md`](../video-base/SERIES.md)). En `fuentes/caso.md` los hechos, cifras oficiales y citas que respaldan el análisis. En `guion.md`: estructurado en los 5 bloques exactos (0–5s, 5–20s, 20–40s, 40–55s, 55–60s) con los textos de los titulares y llamadas de atención (en negrita `**Titular:**`, que no se narran). Con `Duración: 65 a 90 s`, los 6 bloques de esa estructura; con otra `Duración:`, los 5 en la misma proporción, hasta sumar lo pedido.
+3. **Voz:** La voz se genera en `fuentes/voz/` (o `public/voz.wav`/`voz.wav` como rutas viejas) como diga la línea `Voz:`: con `generar_voz` y esa voz, o con el audio que mande el usuario; sin la línea, con TTS. Va masterizada a −14 LUFS (`masterizar.mjs` de video-base). Una voz firme y autoritaria sienta el análisis.
 4. **Escenas:** En `montaje.json`: `formato` y `escenas` — cada escena con la `palabra` del guion donde entra (una a tres palabras seguidas, en orden), su `imagen` y su `titular` opcional (el banner de alerta arriba, hasta 90 caracteres):
    - `imagen`: la ruta de un archivo del proyecto (lo que subió el usuario o se generó, en `fuentes/material/`) **o una referencia de foto con licencia** que `hacer.py` baja solo y anota en `FUENTES.md`: `commons:File:Nombre.jpg`, `nasa:<id>` o la URL de la imagen. Las de Commons se buscan con `buscar.py` (`foto:`). Cada imagen entra con su paneo Ken Burns (zoom 1,0↔1,15 alternando por escena) y su fundido de entrada y salida de 0,18 s — la transición editorial del estilo—, limpia y a pantalla completa.
    - `titular`: el banner superior en Archivo Black blanco con contorno negro, centrado arriba; vive lo que dura su escena. Las cifras y fechas del titular no se colorean: el color de choque es solo de los subtítulos.
