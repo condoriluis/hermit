@@ -2529,9 +2529,10 @@ def efectos_encima(lista: list[dict], m: Montaje, carpeta: Path) -> list[dict]:
         {"tipo": ef["tipo"], "params": ef.get("params"), "local": ef["cuadro"] / m.fps - float(ef["desde"]),
          "dur": float(ef["hasta"]) - float(ef["desde"]), "cuadros": ef["cuadros"]} for ef in vistos]})
     assert plan.stdout is not None
-    with plan.stdout:
+    with vigilar([plan], carpeta), plan.stdout:
         dicho = plan.stdout.read()
-    if plan.wait() != 0:
+        plan.wait()
+    if plan.returncode != 0:
         raise subprocess.CalledProcessError(plan.returncode, "efectos.mjs plan")
 
     ancho, alto = m.tamano
@@ -2561,12 +2562,15 @@ def pintar_mascaras(m: Montaje, entradas: set[Path], hilos: int) -> None:
         tmp = ruta.with_name(f"_{ruta.name}")
         dibuja = _efectos_js("pintar", {"fps": m.fps, "ancho": ancho, "alto": alto, "receta": faltan[ruta]})
         # Todos sus cuadros son clave: un tramo puede empezar en cualquiera.
-        graba = subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "gray",
-                                "-s", f"{ancho}x{alto}", "-r", str(m.fps), "-i", "pipe:0", "-c:v", "ffv1", "-g", "1",
-                                "-slices", "4", str(tmp)], stdin=dibuja.stdout)
+        graba = subprocess.Popen(["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "gray",
+                                  "-s", f"{ancho}x{alto}", "-r", str(m.fps), "-i", "pipe:0", "-c:v", "ffv1", "-g", "1",
+                                  "-slices", "4", str(tmp)], stdin=dibuja.stdout)
         assert dibuja.stdout is not None
         dibuja.stdout.close()
-        if dibuja.wait() != 0 or graba.returncode != 0:
+        with vigilar([dibuja, graba], tmp):
+            graba.wait()
+            dibuja.wait()
+        if dibuja.returncode != 0 or graba.returncode != 0:
             # No es un fallo del encoder: con otro volvería a pasar.
             raise SystemExit(f"No se pudo dibujar el efecto «{faltan[ruta]['tipo']}».")
         os.replace(tmp, ruta)

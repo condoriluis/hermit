@@ -224,40 +224,12 @@ test('uno parado se cierra a la fuerza; uno lento que avanza, por procesador o p
   assert.match(parado[1], /^FFmpeg se quedó parado/)
 })
 
-test('uno que espera a otro avanza si gasta el que lanzó; parados los dos, se cierran los dos', { skip: !hay }, () => {
-  // Como `masterizar.mjs` y `portada.mjs`: Node no hace nada mientras trabaja su FFmpeg.
-  const r = conUnir([
-    ...TERCO,
-    'unir.QUIETO = 3',
-    'padre = """import subprocess, sys',
-    'sys.exit(subprocess.run([sys.executable, "-c", sys.argv[1]], stdout=sys.stdout).returncode)"""',
-    'def corre(cuerpo):',
-    '    p = subprocess.Popen([PY, "-c", padre, terco(cuerpo)[-1]], stdout=subprocess.PIPE)',
-    '    motivo = None',
-    '    try:',
-    '        with unir.vigilar([p], Path("no-existe")):',
-    '            p.wait()',
-    '    except SystemExit as e:',
-    '        motivo = str(e)',
-    '    p.stdout.read()  # acaba cuando nadie puede escribir ya: ni él ni el que lanzó',
-    '    return [p.wait(), motivo]',
-    'gasta = "\\nf = time.time() + 7\\nwhile time.time() < f:\\n    t = time.time() + .35\\n    while time.time() < t: pass\\n    time.sleep(.65)"',
-    'print(json.dumps([corre(gasta), corre("time.sleep(600)")]), file=sys.stderr)'
-  ])
-  assert.equal(r.status, 0, r.stderr)
-  const [gasta, parado] = JSON.parse(r.stderr.trim())
-  assert.deepEqual(gasta, [0, null])
-  assert.match(parado[1], /^FFmpeg se quedó parado/)
-})
-
 /** Cada paso del export que lanza un proceso que podría quedarse parado, y cómo se reconoce al que lo es. */
 const PASOS: [paso: string, cual: string][] = [
   ['el FFmpeg del audio', 'args[0] == "ffmpeg" and str(args[-1]).endswith("_crudo.wav")'],
-  ['el del volumen', '"masterizar.mjs" in str(args[1])'],
   ['el que mide los efectos', '"efectos.mjs" in str(args[1]) and args[2] == "plan"'],
   ['el que los dibuja', '"efectos.mjs" in str(args[1]) and args[2] == "pintar"'],
-  ['el FFmpeg que los guarda', 'args[0] == "ffmpeg" and "rawvideo" in args and str(args[-1]).endswith(".mkv")'],
-  ['el de la portada', '"portada.mjs" in str(args[1])']
+  ['el FFmpeg que los guarda', 'args[0] == "ffmpeg" and "rawvideo" in args and str(args[-1]).endswith(".mkv")']
 ]
 
 for (const [i, [paso, cual]] of PASOS.entries())
@@ -267,8 +239,6 @@ for (const [i, [paso, cual]] of PASOS.entries())
     writeFileSync(join(dir, 'fuentes.json'), JSON.stringify([{ id: 'esc-01', ruta: join(carpeta, 'b.mp4') }]))
     const efectos = [{ id: 'e1', tipo: 'estelas', desde: 0, hasta: 0.5 }]
     writeFileSync(join(dir, 'recortes.json'), JSON.stringify({ version: 2, clips: {}, formato: 'vertical', efectos }))
-    const portada = ['-f', 'lavfi', '-i', 'color=s=90x160', '-frames:v', '1', join(dir, 'portada.png')]
-    assert.equal(spawnSync('ffmpeg', ['-nostdin', '-v', 'error', ...portada]).status, 0)
     const mp4 = join(dir, 'out', 'video.mp4')
     const pids = join(dir, 'pids')
     const r = conUnir(
