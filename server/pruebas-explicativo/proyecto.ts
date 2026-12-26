@@ -142,6 +142,7 @@ export function mirada(dir: string): Mirada {
         'import { vistaEn } from "./src/mundo/camara";\nexport const edicion'
     )
   if (!con.includes('dentro:') || !con.includes('vistaEn'))
+    // texto-fijo: solo sale en los tests
     throw new Error('escribir.mjs cambió: no se pudo mirar la cámara')
   const mio = join(dir, 'mira.mjs')
   writeFileSync(mio, con)
