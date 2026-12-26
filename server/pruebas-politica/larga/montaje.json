@@ -1,0 +1,206 @@
+{
+  "formato": "horizontal",
+  "version": "larga",
+  "dura": 160,
+  "titulo": "El puente que no llega: quién firmó cada cambio",
+  "portada_titulo": "El puente que no llega",
+  "elecciones": true,
+  "aspecto": { "diseno": "presupuesto", "color": "pizarra" },
+  "escenas": [
+    {
+      "palabra": "El puente de",
+      "hecho": "H1",
+      "antes_despues": {
+        "antes": { "rotulo": "Contrato de 2018", "valor": "120" },
+        "despues": { "palabra": "Ya cuesta", "rotulo": "Hoy", "valor": "310" },
+        "cambio": "Millones"
+      }
+    },
+    {
+      "palabra": "Lo empezó un",
+      "hecho": ["H1", "H3"],
+      "foto": {
+        "archivo": "fuentes/imagenes/canal-ahora.jpg",
+        "fecha": "2025",
+        "lugar": "Santa Olaya",
+        "titular": "Un puente, 2 gobiernos"
+      }
+    },
+    { "palabra": "Empecemos por", "capitulo": { "titulo": "Quién firmó cada cosa" } },
+    {
+      "palabra": "Santa Olaya es",
+      "hecho": "H2",
+      "mapa": {
+        "titulo": "Una isla y un canal",
+        "lugares": [
+          { "nombre": "Santa Olaya", "dato": "84.000 vecinos", "lon": -20.3, "lat": 63.4 },
+          {
+            "palabra": "Puerto Ríos",
+            "nombre": "Puerto Ríos",
+            "dato": "Al otro lado del canal",
+            "lon": -18.1,
+            "lat": 65.6
+          }
+        ]
+      }
+    },
+    {
+      "palabra": "El 14 de",
+      "hecho": "H3",
+      "decisiones": {
+        "titulo": "Lo que firmó cada gobierno, en millones",
+        "pasos": [
+          { "fecha": "May 2018", "que": "La obra se adjudica por 120", "quien": "Gobierno de Marta Quiroga" },
+          {
+            "palabra": "En febrero",
+            "fecha": "Feb 2020",
+            "que": "Primer cambio: 190",
+            "quien": "Gobierno de Marta Quiroga"
+          },
+          {
+            "palabra": "En octubre",
+            "fecha": "Oct 2022",
+            "que": "Segundo cambio: 255",
+            "quien": "Gobierno de Julián Prado"
+          },
+          {
+            "palabra": "Y en marzo",
+            "fecha": "Mar 2025",
+            "que": "Tercer cambio: 310",
+            "quien": "Gobierno de Julián Prado"
+          }
+        ]
+      }
+    },
+    {
+      "palabra": "Quién decide",
+      "hecho": "H4",
+      "quien": {
+        "decide": { "quien": "Ministerio de Obras", "que": "Aprueba cada cambio de contrato" },
+        "paga": { "palabra": "Quién los paga", "quien": "Presupuesto nacional", "que": "62 millones al año" },
+        "recibe": { "palabra": "Y quién cobra", "quien": "Consorcio Canal Norte", "que": "Hace la obra" }
+      }
+    },
+    {
+      "palabra": "Año por año",
+      "hecho": "H1",
+      "cifra": {
+        "valor": "310",
+        "que": "millones cuesta hoy el puente",
+        "unidad": "Costo del contrato, en millones",
+        "serie": [
+          ["2018", 120],
+          ["2019", 120],
+          ["2020", 190],
+          ["2021", 190],
+          ["2022", 255],
+          ["2023", 255],
+          ["2024", 255],
+          ["2025", 310]
+        ]
+      }
+    },
+    {
+      "palabra": "Así estaba el",
+      "hecho": "H1",
+      "antes_despues": {
+        "antes": { "rotulo": "El canal, 2018", "foto": "fuentes/imagenes/canal-antes.jpg" },
+        "despues": { "palabra": "Y así está", "rotulo": "El canal, 2025", "foto": "fuentes/imagenes/canal-ahora.jpg" }
+      }
+    },
+    {
+      "palabra": "El contrato prometía",
+      "hecho": "H5",
+      "promesa": {
+        "promesa": "Todos los pilares, para 2022",
+        "resultado": "Terminados en abril de 2025",
+        "meta": 48,
+        "logrado": 31,
+        "unidad": "pilares"
+      }
+    },
+    {
+      "palabra": "Mientras tanto",
+      "hecho": "H6",
+      "foto": {
+        "archivo": "fuentes/imagenes/ferri.jpg",
+        "fecha": "Marzo de 2025",
+        "lugar": "Muelle de Santa Olaya",
+        "titular": "70 minutos para cruzar"
+      }
+    },
+    { "palabra": "Ahora, las pruebas", "capitulo": { "titulo": "Lo probado y lo que no" } },
+    {
+      "palabra": "El Tribunal de",
+      "hecho": "H7",
+      "documento": {
+        "emisor": "Tribunal de Cuentas",
+        "titulo": "Informe 8",
+        "pagina": "p. 61",
+        "fecha": "Nov 2024",
+        "texto": "Ninguno de los tres cambios incluyó un presupuesto comparado con el de otras empresas.",
+        "marca": "Ninguno de los tres cambios incluyó un presupuesto comparado",
+        "claro": "Nadie pidió otro precio antes de firmar",
+        "foto": "fuentes/imagenes/informe.jpg",
+        "zona": [0.115, 0.427, 0.78, 0.075]
+      }
+    },
+    {
+      "palabra": "Hay algo más",
+      "hecho": "H8",
+      "declaracion": {
+        "texto": "Investigamos pagos a 2 funcionarios del ministerio",
+        "quien": "Fiscalía General",
+        "cargo": "Quien acusa",
+        "donde": "Comunicado",
+        "fecha": "22 ene 2025",
+        "contexto": "La causa sigue abierta y no hay sentencia: es lo que sostiene la fiscalía, no un hecho probado."
+      }
+    },
+    {
+      "palabra": "Qué dicen los",
+      "hecho": "H9",
+      "version": {
+        "quien": "Marta Quiroga",
+        "fecha": "8 abr 2025",
+        "texto": "El primer cambio lo obligó una falla del terreno que nadie había medido"
+      }
+    },
+    {
+      "palabra": "Un estudio de",
+      "hecho": "H10",
+      "documento": {
+        "emisor": "Instituto Geológico",
+        "titulo": "Estudio 40",
+        "pagina": "p. 9",
+        "fecha": "Sep 2019",
+        "texto": "La falla del estribo norte obliga a pilotes más hondos, con un costo de 22 millones.",
+        "marca": "con un costo de 22 millones",
+        "claro": "La falla explica 22 de los 70 millones"
+      }
+    },
+    {
+      "palabra": "Julián Prado no",
+      "hecho": "H11",
+      "version": {
+        "quien": "Julián Prado",
+        "fecha": "Abril de 2025",
+        "sin_respuesta": "Se le escribió el 2 y el 9 de abril"
+      }
+    },
+    {
+      "palabra": "Esto es lo",
+      "cierre": {
+        "hechos": [
+          { "texto": "De 120 a 310 millones", "hecho": "H1" },
+          { "palabra": "3 cambios de", "texto": "3 cambios de contrato sin comparar precios", "hecho": ["H7", "H3"] },
+          { "palabra": "Y 17 pilares", "texto": "17 pilares por hacer", "hecho": "H5" }
+        ],
+        "pregunta": {
+          "palabra": "Qué debería exigir",
+          "texto": "¿Qué debería exigir el próximo contrato antes de firmarse?"
+        }
+      }
+    }
+  ]
+}

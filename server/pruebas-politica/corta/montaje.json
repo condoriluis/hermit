@@ -1,0 +1,106 @@
+{
+  "formato": "vertical",
+  "version": "corta",
+  "titulo": "Cuarenta comedores: qué pasó con el plan de Puerto Lirio",
+  "portada_titulo": "¿Y los comedores?",
+  "aspecto": { "diseno": "gaceta", "color": "imprenta" },
+  "escenas": [
+    {
+      "palabra": "El ayuntamiento",
+      "hecho": "H1",
+      "foto": { "archivo": "fuentes/imagenes/comedor.jpg", "ilustra": "ia", "titular": "40 comedores prometidos" }
+    },
+    {
+      "palabra": "Hoy funcionan",
+      "hecho": "H1",
+      "promesa": {
+        "promesa": "Un comedor en 40 escuelas, en 2 años",
+        "resultado": "Abiertos en junio de 2025",
+        "meta": 40,
+        "logrado": 12,
+        "unidad": "comedores"
+      }
+    },
+    {
+      "palabra": "El 3 de",
+      "hecho": "H2",
+      "decisiones": {
+        "titulo": "Quién decidió y cuándo",
+        "pasos": [
+          { "fecha": "Mar 2023", "que": "Se aprueba el plan, con 9,6 millones", "quien": "El pleno" },
+          {
+            "palabra": "En junio",
+            "fecha": "Jun 2024",
+            "que": "4,1 millones pasan a la reforma del estadio",
+            "quien": "La alcaldía"
+          },
+          { "palabra": "Y en mayo", "fecha": "May 2025", "que": "Se cierra el plan", "quien": "La alcaldía" }
+        ]
+      }
+    },
+    {
+      "palabra": "Y en las",
+      "hecho": "H3",
+      "cifra": {
+        "valor": "2.300",
+        "que": "alumnos comen a diario en su escuela. El plan decía 8.000",
+        "serie": [["2023", 1900], ["2024", 2100], ["2025", 2300]]
+      }
+    },
+    {
+      "palabra": "Quién decide",
+      "hecho": "H4",
+      "quien": {
+        "decide": { "palabra": "Decide el", "quien": "El pleno", "que": "Aprueba cada partida" },
+        "paga": { "palabra": "Pagan los", "quien": "Los vecinos", "que": "38 euros al año, en el agua" },
+        "recibe": { "palabra": "Y lo que", "quien": "La obra del estadio", "que": "4,1 millones" }
+      }
+    },
+    {
+      "palabra": "La contraloría",
+      "hecho": "H5",
+      "documento": {
+        "emisor": "Contraloría de Puerto Lirio",
+        "titulo": "Informe 14",
+        "pagina": "p. 22",
+        "fecha": "2 jun 2025",
+        "texto": "El traslado de 4,1 millones a la partida del estadio se aprobó sin estudiar su efecto en el alumnado, y sin fecha para reponerlos.",
+        "marca": "se aprobó sin estudiar su efecto en el alumnado",
+        "claro": "Nadie midió a quién dejaba sin comedor"
+      }
+    },
+    {
+      "palabra": "Rosa Ibarra",
+      "hecho": "H6",
+      "declaracion": {
+        "texto": "Nos midieron la cocina y no volvió nadie",
+        "quien": "Rosa Ibarra",
+        "cargo": "Directora de la escuela Los Aromos",
+        "donde": "Radio Ribera",
+        "fecha": "20 may 2025",
+        "contexto": "Su escuela era la número 17 de la lista de 40. El técnico fue en octubre de 2023."
+      }
+    },
+    {
+      "palabra": "Y la alcaldía",
+      "hecho": "H7",
+      "version": {
+        "quien": "Alcaldía de Puerto Lirio",
+        "fecha": "12 jun 2025",
+        "texto": "El estadio da más empleo, y los comedores no se cancelan: se aplazan",
+        "datos": { "palabra": "No dio una", "texto": "El presupuesto de 2026 no lleva esa partida" }
+      }
+    },
+    {
+      "palabra": "Quedan 3 hechos",
+      "cierre": {
+        "hechos": [
+          { "texto": "40 comedores prometidos, 12 abiertos", "hecho": "H1" },
+          { "palabra": "4,1 millones que", "texto": "4,1 millones cambiaron de obra", "hecho": "H2" },
+          { "palabra": "Y ninguna fecha", "texto": "Ninguna fecha nueva", "hecho": "H7" }
+        ],
+        "pregunta": { "palabra": "Si tu ciudad", "texto": "¿Qué iría primero: 28 comedores o un estadio?" }
+      }
+    }
+  ]
+}
