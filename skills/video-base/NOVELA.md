@@ -19,7 +19,8 @@ Lee además [`LEEME.md`](LEEME.md) (los errores ya vistos), [`FORMATO.md`](FORMA
 - **Ningún personaje ni historia de otro canal.** Los ejemplos se miden, no se copian: elenco, nombres y tramas
   son nuevos. Lo que cada estilo prohíbe de su reparto va en su `SKILL.md`.
 - **Sin texto en lo generado.** Ni letreros, ni subtítulos, ni marcas de agua en los cuadros o los clips. Los
-  subtítulos los pone `unir.py`.
+  subtítulos los pone `unir.py`. La única excepción es un signo que sea parte del cuerpo de un personaje, si el estilo se
+  lo da (el de la frente en el elenco `herramientas`): viene de su hoja y es el mismo en todos los clips.
 - El proyecto va en la ruta completa de la línea `Carpeta:` del mensaje, tal cual (el estudio de Hermit la busca
   ahí). Sin la línea, `<estilo>-<tema>`.
 
@@ -134,8 +135,8 @@ guardan la cara o la ropa, pregunta una vez si las haces con Flow; si dice que s
    propio. Si es otra parte de una que ya se hizo, lee su `guion.md` y su `ELENCO.md` y sigue desde su cliffhanger.
    Listo cuando puedes contar la historia en tres frases: el conflicto, el giro y la pregunta con que acaba.
 2. **Guion.** En `guion.md` de la carpeta del proyecto: el título, la parte, el elenco de este capítulo y una
-   tabla con una fila por escena. Cada fila lleva el número, el lugar, quién sale, el plano, lo que hacen y lo que
-   dicen, entre comillas y con quién lo dice — frases cortas y sin puntos suspensivos: el audio de Veo falla con
+   tabla con una fila por escena (`| N | Lugar | Quién sale | Plano | Qué hacen | Qué dicen |`). Cada fila lleva el número, el
+   lugar, quién sale, el plano, lo que hacen y lo que dicen, entre comillas y con quién lo dice — frases cortas y sin puntos suspensivos: el audio de Veo falla con
    pausas largas. En cada escena caben unas 20 palabras, de un solo personaje que habla (el otro, si sale, calla), y
    el plano lo pone a él delante.
    La habla tiene que llenar los ~8 s del clip: si las líneas son más cortas, el montaje corta la escena y el
@@ -149,7 +150,8 @@ guardan la cara o la ropa, pregunta una vez si las haces con Flow; si dice que s
    cada `SKILL.md`. Míralos: si uno no salió como dice `ELENCO.md`, pídelo otra vez diciendo qué corregir. Listo
    cuando cada personaje del capítulo tiene su hoja y su renglón en `ELENCO.md`.
 4. **Lugares.** Cada lugar del guion, vacío, con `generar_imagen` en el formato del video, a `lugares/<lugar>.jpg`
-   del proyecto: el mismo mundo 3D del estilo, con luz cálida y sin personas ni texto. Listo cuando cada lugar
+   del proyecto, sin personas ni texto y con el mundo de la novela: el que diga el estilo (en `novela-clips`, el párrafo de su
+   `MUNDOS.md`), igual en todos. Una de antes sigue con la luz y el acabado de sus cuadros. Listo cuando cada lugar
    tiene su imagen.
 5. **Cuadros.** El primer cuadro de cada escena, con `generar_imagen` en el formato del video y en `referencias`
    las hojas de quienes salen más la del lugar (cuatro como mucho), a `cuadros/esc-<NN>.jpg`. El pedido nombra a
@@ -172,7 +174,8 @@ guardan la cara o la ropa, pregunta una vez si las haces con Flow; si dice que s
    («angrily», «laughing», «sighs»); el audio es la línea dicha y nada más. Quién habla y quién calla va como en
    «Quién habla en el clip» (arriba, con su ejemplo): por aspecto y sitio, con la ficha de voz copiada igual que en
    `ELENCO.md` delante de la línea, en español y entre comillas. Las líneas que dice el clip quedan también en
-   `dialogos/esc-<NN>.txt`, tal cual y sin más texto, para que `unir.py` compare lo que se oyó con el guion, y en
+   `dialogos/esc-<NN>.txt` (escríbelas antes de pedir los clips: el estilo que tenga `revisar.py` las lee y dice si dan para lo
+   que tiene que durar), tal cual y sin más texto, para que `unir.py` compare lo que se oyó con el guion, y en
    `dialogos/esc-<NN>.json` como `[{ "quien": "<personaje>", "aspecto": "<su aspecto y sitio, como en el prompt>",
    "ficha": "<su ficha de ELENCO.md>", "texto": "<su línea>" }]`, para `comprobar_voz.py`. Al final, el cierre de
    cada `SKILL.md`
@@ -229,7 +232,8 @@ guardan la cara o la ropa, pregunta una vez si las haces con Flow; si dice que s
    2`). Si un clip dice otra cosa, habla con la voz de otro, cambia a un personaje o trae texto, repítelo una vez
    con el prompt corregido. Repetirlo gasta otra vez: si sigue mal, déjalo y díselo al usuario. Al final,
    `node <base>/scripts/comprobar.mjs out/<estilo>-<nombre>.mp4 --duracion <s> --fps 30 --tamano <1080x1920 o
-   1920x1080>`. Listo cuando pasa y cada escena dice lo del guion. Las banderas de `unir.py` (`--hasta`,
+   1920x1080>`. Si el estilo tiene su `medir.py`, córrelo con el video terminado: dice cuánto falta para lo pedido. Un clip más
+   gasta créditos: nunca lo pidas para llegar sin que el usuario diga que sí. Listo cuando pasa y cada escena dice lo del guion. Las banderas de `unir.py` (`--hasta`,
    `--sin-recortar`, `--sin-subtitulos`, `--duracion`) quedan solo para probar algo una vez, nunca para el video que
    entregas.
    **El Editor y el MCP `editor`.** El usuario edita el video en la pestaña Video del hilo, y lo que cambia vive en
