@@ -39,7 +39,7 @@ TRATOS = {"lugar": "Lugar", "persona": "Persona", "mensaje": "Mensaje", "objeto"
           "capitulo": "Capítulo", "recuerdo": "Recuerdo", "paso": "Paso del tiempo", "llamada": "Llamada"}
 DE_LEER = ("mensaje", "cifra", "giro", "capitulo")  # lo que se lee: dos seguidas son dos pantallas de texto
 CON_MATERIAL = ("lugar", "persona", "objeto")
-PLANOS = {"general": (0.84, 0.98), "medio": (1.2, 1.5), "cerca": (1.72, 2.05), "detalle": (2.5, 2.8)}  # el zoom en horizontal y en vertical
+PLANOS = {"general": (0.88, 1.2), "medio": (1.25, 1.8), "cerca": (1.8, 2.4), "detalle": (2.6, 3.0), "rostro": (4.0, 4.9)}  # el zoom en horizontal y en vertical
 JUNTO = 150  # a cuánto queda quien está `junto` a otro: se tocan
 TREN = ("llega", "sale")
 # A qué tamaño se ve cada objeto cuando está en la mesa de un lugar.
@@ -55,6 +55,7 @@ FUNDE, PASA, CORTINA = 0.5, 2.2, 0.6  # lo que tarda en entrar un recuerdo, otra
 VOZ = {"noche": ("Reddit HN Inter", "Inter-SemiBold.ttf", "Inter SemiBold"), "hogar": ("Reddit HN Varela", "VarelaRound-Regular.ttf", "Varela Round mixta"),
        "frio": ("Reddit HN Inter", "Inter-SemiBold.ttf", "Inter SemiBold"), "papel": ("Reddit HN Courier", "CourierPrime-Bold.ttf", "Courier Prime"),
        "calle": ("Reddit HN Inter", "Inter-SemiBold.ttf", "Inter SemiBold")}
+GRUESA = {"Inter-SemiBold.ttf": "Inter-Bold.ttf"}  # la de los subtítulos, un peso más; a las que no lo tienen, se lo da el navegador
 DICE_FICCION = "Historia de ficción"
 
 
@@ -62,7 +63,7 @@ def fuentes_de(tono: str) -> dict[str, str]:
     """Las letras del tono: familia → archivo. Dos, o una sola que hace los dos trabajos."""
     v = antes.VESTIDO[tono]["letra"]
     # El número de vía se dibuja con la de los subtítulos.
-    return {v[0]: v[1], VOZ[tono][0]: VOZ[tono][1]}
+    return {v[0]: v[1], VOZ[tono][0]: VOZ[tono][1], **({f"{VOZ[tono][0]} gruesa": GRUESA[VOZ[tono][1]]} if VOZ[tono][1] in GRUESA else {})}
 
 
 # ------------------------------------------------------------------ medidas
@@ -77,6 +78,7 @@ class Medidas(antes.Medidas):
         # Dónde pone la cámara lo que mira: sola, o con un texto al lado.
         self.foco = (540 * u, 830 * u) if v else (960 * u, 452 * u)
         self.foco_texto = (540 * u, 1010 * u) if v else (1330 * u, 470 * u)
+        self.foco_reloj = (540 * u, 800 * u) if v else (960 * u, 420 * u)
         self.foco_chat = (540 * u, 800 * u) if v else (560 * u, 470 * u)
         self.texto = (100 * u, 236 * u, 800 * u, 430 * u) if v else (110 * u, 150 * u, 800 * u, 620 * u)  # x, y, ancho y alto
         self.gancho = (self.texto[2], (124 if v else 118) * u, 3)
@@ -162,6 +164,8 @@ class Plan:
         self.u = min(ancho, alto) / 1080
         self.m = Medidas(ancho, alto, datos["tono"])
         self.semilla = color_de(datos)
+        self.relojes: dict[int, tuple] = {}  # escena → el reloj de pared que da la hora
+        self.vistas: list[tuple] = []  # (lugar, tramo, x, y, zoom) de cada toma: al volver a un sitio no se repite el encuadre
         self.tramos: list[Tramo] = []
         self.de: dict[int, Tramo] = {}  # escena → su tramo
         self._partir()
@@ -216,19 +220,41 @@ class Plan:
     def encuadre(self, t: Tramo, c: dict) -> tuple[float, float, float]:
         """El cuadro de una toma: lo que mira, con su gente entera. A quien quedaría partido por el borde se le mete o se le saca,
         corriendo la cámara o abriéndola lo justo."""
+        if c["plano"] == "reloj":
+            z = (2.9 if self.v else 2.5) * self.u
+            return (*self.cabe(*c["p"], z, c["foco"]), z)
         z0, (fx, _) = self.zoom(c["plano"]), c["foco"]
-        if self.v and c["foco"] == self.m.foco_texto and c["hay"] and c["plano"] != "general":
-            z0 *= .76  # con el título arriba, lo que tiene entre manos quedaría debajo de los subtítulos
+        if self.v and c["foco"] == self.m.foco_texto and c["hay"]:
+            # Con el título arriba, lo que tiene entre manos quedaría debajo de los subtítulos.
+            z0 = {"general": 1.0, "medio": 1.14, "cerca": 1.56, "rostro": 3.6}.get(c["plano"], z0 / self.u) * self.u
         menor = max(self.w / (sitios.W + 300), self.h / (sitios.H + 550))
-        gente_ = {q["es"]: (sitio_de(t.en, q, c["hay"])[0], 120 * gente.TALLAS[self.datos["mundo"]["personajes"][q["es"]].get("talla") or "adulto"]) for q in c["hay"]}
+        gente_ = {q["es"]: (sitio_de(t.en, q, c["hay"])[0], (70 if c["plano"] == "rostro" else 120) * gente.TALLAS[self.datos["mundo"]["personajes"][q["es"]].get("talla") or "adulto"]) for q in c["hay"]}
         suyos = [c["ve"]] if c.get("ve") in gente_ else list(gente_)[:2] if c.get("ve") == "todos" else []
+        if self.v and len(suyos) == 2:
+            (ax, am), (bx, bm) = gente_[suyos[0]], gente_[suyos[1]]
+            if (abs(ax - bx) + am + bm) * 1.04 * self.u > self.w:
+                # En vertical dos que están lejos no caben: en vez de cortar a los dos, se ve bien a uno.
+                suyos = suyos[:1]
+                c["ve"] = suyos[0]
+                c["p"] = self._punto(t, self.escenas[c["k"]], suyos[0], c["hay"], c["plano"])
+        # La mesa de quien está sentado a ella, con lo que hay encima, no se corta por la mitad.
+        mesa = None
+        if (x_mesa := sitios.mesa_de(t.en)) and c["plano"] in ("general", "medio", "cerca"):
+            sobre = self.escenas[c["k"]].get("sobre") or next((s for k in reversed(t.escenas) if k < c["k"] and (s := self.escenas[k].get("sobre")) is not None), [])
+            if sobre or any(q.get("donde") in ("mesa", "mesa2") and q["es"] in suyos for q in c["hay"]):
+                ancho = 125 * max(0, len(sobre) - 1) + 120
+                mesa = (x_mesa - ancho, x_mesa + ancho)
+        antes_ = [(x, y, z) for en, i, x, y, z in self.vistas if en == t.en and i != self.tramos.index(t)] if c["plano"] != "rostro" and t.entra != "pasa" else []
         mejor = None
-        for abre in (1, 1.1, .92, .85, .78, .72, .66):
+        for abre in (1.24, 1.12, 1, 1.06, .92, .85, .78, .72, .66, .58):
             z = max(z0 * abre, menor)
             for paso in range(-6, 7):
                 x, y = self.cabe(c["p"][0] + paso * .035 * self.w / z, c["p"][1], z, c["foco"])
                 x0, x1 = x - fx / z, x + (self.w - fx) / z
                 pena = abs(paso) * .35 + abs(math.log(abre)) * 6
+                pena += 1.6 * min(2, sum(abs(x - vx) * z < .1 * self.w and abs(y - vy) * z < .08 * self.h and abs(math.log(z / vz)) < .09 for vx, vy, vz in antes_))
+                if mesa and (visto := min(mesa[1], x1) - max(mesa[0], x0)) > 0:
+                    pena += 9 * (1 - visto / (mesa[1] - mesa[0]))
                 for quien, (gx, medio) in gente_.items():
                     dentro = min(gx + medio, x1) - max(gx - medio, x0)
                     if quien in suyos:
@@ -239,7 +265,7 @@ class Plan:
                     mejor = (pena, x, y, z)
         return mejor[1:]
 
-    def _punto(self, t: Tramo, e: dict, mira: str | None, quien: list[dict]) -> tuple[float, float]:
+    def _punto(self, t: Tramo, e: dict, mira: str | None, quien: list[dict], plano: str | None = None) -> tuple[float, float]:
         """Dónde está lo que la cámara mira: un personaje, dos a la vez o un punto del lugar."""
         anclas, _, _ = sitios.puntos(t.en)
 
@@ -250,6 +276,13 @@ class Plan:
             return x, y - alto + gente.POSES.get(pose, gente.REPOSO)["y"]
 
         suyos = {q["es"]: q for q in quien}
+        if plano == "rostro" and quien:
+            q = suyos.get(mira) or quien[0]
+            x, y, hacia, pose = sitio_de(t.en, q, quien)
+            suyo, hacia = self.datos["mundo"]["personajes"][q["es"]], mirada(q, hacia)
+            hace = q.get("hace") or pose
+            cx, cy = gente.cabeza_de(gente.angulos(hace if hace in gente.POSES else "pie", suyo), suyo.get("talla") or "adulto")
+            return x + hacia * (cx + 26), y + cy + 14  # con aire hacia donde mira
         if mira in suyos:
             return de_persona(suyos[mira])
         if mira in anclas:
@@ -268,7 +301,7 @@ class Plan:
         """Quién hay en una escena, cada uno con su `donde` y su `hace`: lo que no dice sigue como estaba."""
         dicen = quienes(e)
         if dicen is None:
-            return [{k: v for k, v in q.items() if k != "entra"} for q in previos or []]
+            return [{k: v for k, v in q.items() if k not in ("entra", "cara")} for q in previos or []]
         estaban = {q["es"]: q for q in previos or []}
         _, puestos, _ = sitios.puntos(t.en)
         fuera, ocupados = [], {q.get("donde") for q in dicen}
@@ -281,7 +314,7 @@ class Plan:
             ocupados.add(donde)
             hace = q.get("hace") or (p.get("hace") if donde == p.get("donde") else None) or ("pie" if junto else puestos[donde][3])
             fuera.append({"es": q["es"], "donde": donde, "junto": junto, "hace": hace, "lleva": q["lleva"] if "lleva" in q else p.get("lleva"),
-                          "mira": q.get("mira") if "mira" in q or donde != p.get("donde") else p.get("mira"), **({"entra": q["entra"]} if q.get("entra") else {})})
+                          "mira": q.get("mira") if "mira" in q or donde != p.get("donde") else p.get("mira"), **{c: q[c] for c in ("entra", "cara") if q.get(c)}})
         return fuera
 
     def _camara(self, t: Tramo, previo: Tramo | None) -> None:
@@ -303,6 +336,12 @@ class Plan:
             elif trato == "mensaje":
                 base["foco"] = self.m.foco_chat
             pedido = e.get("plano")
+            if trato == "cifra" and antes.forma_de(e) == "reloj" and not e.get("pie") and (pared := sitios.reloj_de(t.en)):
+                # La hora la da un reloj que está en la pared de ese lugar: la cámara va a él.
+                self.relojes[k] = pared
+                crudas.append({**base, "t": e["t0"], "p": pared[:2], "ve": None, "hay": [], "plano": "reloj", "foco": self.m.foco_reloj, "como": "corte"})
+                plano = None
+                continue
             if trato in ("mensaje", "objeto", "cifra") and not (pedido or e.get("mira") or i == 0):
                 # Lo que va encima no mueve el fondo: solo lo aparta para dejarle sitio.
                 if crudas and base["foco"] != crudas[-1]["foco"]:
@@ -314,11 +353,11 @@ class Plan:
             propio = pedido or ("general" if trato in ("capitulo", "paso") or (trato == "lugar" and i == 0 and not e.get("mira")) else "cerca" if trato == "giro"
                                 else "medio" if plano in (None, "general", "cerca") else "cerca")
             plano = propio
-            como = e.get("como") or ("corte" if i == 0 else "viaje")
-            crudas.append({**base, "t": e["t0"], "p": self._punto(t, e, e.get("mira"), hay), "ve": self._ve(e, e.get("mira")), "plano": plano, "como": como})
+            como = e.get("como") or ("corte" if i == 0 or plano == "rostro" else "viaje")
+            crudas.append({**base, "t": e["t0"], "p": self._punto(t, e, e.get("mira"), hay, plano), "ve": self._ve(e, e.get("mira")), "plano": plano, "como": como})
             for pl in e.get("planos") or []:
                 plano = pl.get("plano") or ("cerca" if plano != "cerca" else "medio")
-                crudas.append({**base, "t": pl["t"], "p": self._punto(t, e, pl.get("mira") or e.get("mira"), hay), "ve": self._ve(e, pl.get("mira") or e.get("mira")), "plano": plano, "como": pl.get("como") or "viaje"})
+                crudas.append({**base, "t": pl["t"], "p": self._punto(t, e, pl.get("mira") or e.get("mira"), hay, plano), "ve": self._ve(e, pl.get("mira") or e.get("mira")), "plano": plano, "como": pl.get("como") or ("corte" if plano == "rostro" else "viaje")})
         ultima = t is self.tramos[-1] and self.escenas[-1]
         if ultima and self.datos.get("cierre") and ultima["trato"] not in ("giro", "cifra", "mensaje") and crudas:
             plano = "general" if self.v or crudas[-1]["plano"] == "general" else "medio"
@@ -339,6 +378,12 @@ class Plan:
             k += 1
         for i, c in enumerate(crudas):
             x, y, z = self.encuadre(t, c)
+            if self.v and c["foco"] == self.m.foco and c["plano"] != "rostro":
+                # En vertical el suelo no se queda con medio cuadro: los pies pisan justo encima de los subtítulos, o quedan fuera.
+                pisa = 1370 * self.u - (sitios.G + 30 - c["p"][1]) * z
+                c["foco"] = (self.m.foco[0], min(max(pisa, self.m.foco[1]), 1040 * self.u))
+                x, y = self.cabe(x, c["p"][1], z, c["foco"])
+            self.vistas.append((t.en, self.tramos.index(t), x, y, z))
             c |= {"t": c["t"], "x": x, "y": y, "z": z, "t1": crudas[i + 1]["t"] if i + 1 < len(crudas) else fin}
             if i and c["como"] == "corte":
                 a = crudas[i - 1]
@@ -352,7 +397,9 @@ class Plan:
         e, hay = self.escenas[c["k"]], c["hay"]
         anclas, _, _ = sitios.puntos(t.en)
         miradas = [q["es"] for q in hay]
-        if len(miradas) > 1 and c["plano"] != "cerca":
+        if c["plano"] == "rostro":
+            quien, plano = c.get("ve") if c.get("ve") in miradas else miradas[0], "medio"
+        elif len(miradas) > 1 and c["plano"] != "cerca":
             quien, plano = miradas[zlib.crc32(f"{cuando:.1f}".encode()) % len(miradas)], "cerca"
         elif miradas and c["plano"] in ("general", "medio"):
             quien, plano = miradas[0], "cerca" if c["plano"] == "medio" else "medio"
@@ -361,7 +408,7 @@ class Plan:
         else:
             lejos = sorted((a for a in anclas if a != "centro"), key=lambda a: -abs(anclas[a][0] - c["p"][0]))
             quien, plano = lejos[len(lejos) // 2], "medio" if c["plano"] != "medio" else "cerca"
-        return {**c, "t": cuando, "p": self._punto(t, {**e, "trato": "persona"}, quien, hay), "ve": quien if quien in miradas or not miradas else "todos", "plano": plano, "como": "viaje"}
+        return {**c, "t": cuando, "p": self._punto(t, {**e, "trato": "persona"}, quien, hay, plano), "ve": quien if quien in miradas or not miradas else "todos", "plano": plano, "como": "viaje"}
 
     def toma_en(self, t: Tramo, cuando: float) -> dict:
         return next((c for c in reversed(t.tomas) if c["t"] <= cuando + 1e-6), t.tomas[0])
@@ -383,7 +430,7 @@ class Plan:
                 t0 = max(e["t0"], s["libre"] if s else e["t0"])
                 if s is None or s.get("fuera"):
                     if i == 0 and not q.get("entra"):
-                        g["actos"].append({"que": "esta", "t": t.t0, "x": x, "y": y, "mira": mira, "hace": q["hace"], "lleva": q["lleva"]})
+                        g["actos"].append({"que": "esta", "t": t.t0, "x": x, "y": y, "mira": mira, "hace": q["hace"], "lleva": q["lleva"], "cara": q.get("cara")})
                         libre = t.t0
                     else:
                         c = self.toma_en(t, e["t0"])
@@ -397,12 +444,12 @@ class Plan:
                         g["actos"].append({"que": "postura", "t": t0, "dura": 0.42, "hace": "pie", "lleva": s["lleva"]})
                         t0 += 0.36
                     libre = self._andar(g, t0, e, s["x"], s["y"], x, y, q, mira)
-                elif (s["hace"], s["mira"], s["lleva"]) != (q["hace"], mira, q["lleva"]):
-                    g["actos"].append({"que": "postura", "t": t0 + 0.12, "dura": 0.5, "hace": q["hace"], "mira": mira, "lleva": q["lleva"]})
+                elif (s["hace"], s["mira"], s["lleva"], s.get("cara")) != (q["hace"], mira, q["lleva"], q.get("cara")):
+                    g["actos"].append({"que": "postura", "t": t0 + 0.12, "dura": 0.5, "hace": q["hace"], "mira": mira, "lleva": q["lleva"], "cara": q.get("cara")})
                     libre = t0 + 0.62
                 else:
                     libre = s["libre"]
-                estado[nombre] = {"x": x, "y": y, "mira": mira, "hace": q["hace"], "lleva": q["lleva"], "libre": libre}
+                estado[nombre] = {"x": x, "y": y, "mira": mira, "hace": q["hace"], "lleva": q["lleva"], "cara": q.get("cara"), "libre": libre}
             for nombre, s in estado.items():
                 if nombre in {q["es"] for q in hay} or s.get("fuera"):
                     continue
@@ -426,7 +473,7 @@ class Plan:
         if dura > sitio:
             dura = max(sitio, largo / (ANDA * 1.5))
         g["actos"].append({"que": "anda", "t": t0, "dura": dura, "x0": x0, "y0": y0, "x": x, "y": y, "lleva": q["lleva"], "aparece": aparece})
-        g["actos"].append({"que": "postura", "t": t0 + dura, "dura": 0.38, "hace": q["hace"], "mira": mira, "lleva": q["lleva"]})
+        g["actos"].append({"que": "postura", "t": t0 + dura, "dura": 0.38, "hace": q["hace"], "mira": mira, "lleva": q["lleva"], "cara": q.get("cara")})
         return t0 + dura + 0.4
 
     def _sucesos(self, t: Tramo, k: int, e: dict) -> None:
@@ -573,7 +620,7 @@ class Relato(antes.Escenas):
         s = u * (1 + (z / u - 1) * (0.35 + 0.65 * min(prof, 1.6)))
         return {"x": foco[0] - px * s, "y": foco[1] - py * s, "s": s}
 
-    def mover_camara(self, planos: list[tuple[str, float]], tomas: list[dict]) -> None:
+    def mover_camara(self, planos: list[tuple[str, float]], tomas: list[dict], borde: str = "") -> None:
         for i, c in enumerate(tomas):
             dura = max(c["t1"] - c["t"], 1 / 30)
             lento = min(dura, 9.0)
@@ -595,6 +642,15 @@ class Relato(antes.Escenas):
                     self.c.at(f'tl.to("#{id}",{{{js(va)},duration:{dura - llega:.4f},ease:"sine.inOut"}},{c["t"] + llega:.4f});')
                 else:
                     self.c.at(f'tl.fromTo("#{id}",{{{js(en)}}},{{{js(va)},duration:{dura:.4f},ease:"none",immediateRender:false}},{c["t"]:.4f});')
+            if borde:
+                # Lo más cercano se mueve más que nada; en un rostro o un detalle no cabe, y se queda fuera.
+                u = self.m.u
+                de = lambda x, z, c=c: f'x:{max(-330, min(330, (sitios.CX - x) * .3)) * u:.1f},y:{(620 if c["plano"] in ("rostro", "detalle", "reloj") else 40 * (z / u - 1.2)) * u:.1f},scale:{1 + .12 * (z / u - 1):.4f}'  # noqa: E731
+                if llega:
+                    self.c.at(f'tl.to("#{borde}",{{{de(c["x"], c["z"])},duration:{llega:.4f},ease:"power2.inOut"}},{c["t"]:.4f});')
+                    self.c.at(f'tl.to("#{borde}",{{{de(x1, z1)},duration:{dura - llega:.4f},ease:"sine.inOut"}},{c["t"] + llega:.4f});')
+                else:
+                    self.c.at(f'tl.fromTo("#{borde}",{{{de(c["x"], c["z"])}}},{{{de(x1, z1)},duration:{dura:.4f},ease:"none",immediateRender:false}},{c["t"]:.4f});')
 
     def persona_svg(self, id: str, nombre: str, g: dict, p: dict) -> str:
         quien = self.datos["mundo"]["personajes"][nombre]
@@ -632,7 +688,7 @@ class Relato(antes.Escenas):
                 c.at(f'tl.set("#{id}-pos",{{x:{n(a["x"])},y:{n(a["y"])}}},{a["t"]:.4f});')
                 c.at(f'tl.set("#{id}-lado",{{scaleX:{mira_ya},svgOrigin:"0 0"}},{a["t"]:.4f});')
                 en_cara(de_espaldas, a["t"])
-                c.js += gente.poner(id, self.pose(hace, quien, lleva_ya), a["t"])
+                c.js += gente.poner(id, self.pose(hace, quien, lleva_ya, a.get("cara")), a["t"])
             elif a["que"] == "anda":
                 if a.get("aparece"):  # hasta que entra no está, aunque la cámara mire hacia allí
                     c.at(f'tl.set("#{id}-pos",{{opacity:1}},{a["t"]:.4f});')
@@ -661,7 +717,7 @@ class Relato(antes.Escenas):
                     en_cara(hace == gente.ESPALDAS, a["t"] + .12)
                     mira_ya, de_espaldas = nuevo, hace == gente.ESPALDAS
                 if hace != gente.ESPALDAS:
-                    c.js += gente.poner(id, self.pose(hace, quien, lleva_ya), a["t"], a["dura"])
+                    c.js += gente.poner(id, self.pose(hace, quien, lleva_ya, a.get("cara")), a["t"], a["dura"])
         c.js += gente.respira(id, t.t0, t.hasta - t.t0, 0)
         if esp:
             c.js += gente.respira(f"{id}-e", t.t0, t.hasta - t.t0, 0)
@@ -669,8 +725,8 @@ class Relato(antes.Escenas):
         self.gestos(id, actos, t, quien)
 
     @staticmethod
-    def pose(hace: str, quien: dict, lleva) -> dict:
-        a = gente.angulos(hace if hace in gente.POSES else "pie", quien)
+    def pose(hace: str, quien: dict, lleva, cara: str | None = None) -> dict:
+        a = gente.angulos(hace if hace in gente.POSES else "pie", quien, cara)
         if lleva in ("taza", "plato", "caja", "papel", "ramo") and hace in ("pie", "habla"):
             a |= {"bh": -28, "bc": -66, **({"lh": -32, "lc": -58} if lleva in ("plato", "caja") else {})}
         return a
@@ -698,7 +754,7 @@ class Relato(antes.Escenas):
                 if not lleva:
                     self.c.at(f'tl.to("#{id}-bc",{{rotation:{n(base["bc"] - 58)},svgOrigin:"0 0",duration:.4,ease:"sine.inOut",yoyo:true,repeat:1,repeatDelay:.3}},{f:.4f});')
 
-    def escenario(self, t: Tramo, id: str, en: str, luz: str, gente_: dict, tomas: list[dict], t0: float, t1: float, recorte: str = "", sucesos=(), lluvia=False, semilla=0, sobre=()) -> str:
+    def escenario(self, t: Tramo, id: str, en: str, luz: str, gente_: dict, tomas: list[dict], t0: float, t1: float, recorte: str = "", sucesos=(), lluvia=False, semilla=0, sobre=(), reloj=None, borde=False) -> str:
         """El HTML de un lugar con su gente, y sus movimientos entre `t0` y `t1`."""
         s = sitios.sitio(en, id, self.tono, luz, self.semilla + semilla)
         gente_svg = "".join(self.persona_svg(f"{id}g{j}", nombre, g, s.p) for j, (nombre, g) in enumerate(gente_.items()))
@@ -720,13 +776,19 @@ class Relato(antes.Escenas):
             next(a for a in reversed(capas) if a[0] == 1.0)[1] += mesa
         if lluvia:
             capas = self.llover(capas, id, s, t0, t1, en)
+        if reloj and en not in sitios.RELOJ_PROPIO:
+            x, y, r = reloj
+            primera = next(a for a in capas if a[0] == 1.0)
+            primera[1] = sitios.reloj(id, x, y, r, s.p) + primera[1]
         planos, html = [], []
         for j, (prof, d) in enumerate(capas):
             pid = f"{id}p{j}"
             planos.append((pid, prof))
             borroso = ' style="filter:blur(5px)"' if prof > 1.2 else ""
             html.append(f'<div class="nr-plano" id="{pid}"{borroso}>{svg(d, sitios.W, sitios.H, s.defs if not j else "")}</div>')
-        self.mover_camara(planos, tomas)
+        if borde:
+            html.append(f'<div class="nr-borde" id="{id}bo">{svg(sitios.borde(en, self.tono, luz), 1080, 520)}</div>')
+        self.mover_camara(planos, tomas, f"{id}bo" if borde else "")
         self.vivos(s.vivos, t0, t1)
         self.suceder(id, s, sucesos, t0)
         noche = " noche" if luz == "noche" else ""
@@ -805,7 +867,8 @@ class Relato(antes.Escenas):
         if t.tipo == "llamada":
             return self.llamada(i, t)
         z = 10 + 2 * i
-        dentro = self.escenario(t, id, t.en, t.luz, t.gente, t.tomas, t.t0, t.hasta, sucesos=t.sucesos, lluvia=t.lluvia, sobre=t.sobre, semilla=zlib.crc32(t.en.encode()) % 91)
+        dentro = self.escenario(t, id, t.en, t.luz, t.gente, t.tomas, t.t0, t.hasta, sucesos=t.sucesos, lluvia=t.lluvia, sobre=t.sobre, semilla=zlib.crc32(t.en.encode()) % 91,
+                                reloj=next((self.plan.relojes[k] for k in t.escenas if k in self.plan.relojes), None), borde=self.m.v)
         cap = c.clip(t.t0, t.hasta, dentro + ('<div class="nr-memoria"></div>' if t.tipo == "recuerdo" else ""), z, pieza="adorno", cls=f"{c.capa}{' nr-recuerdo' if t.tipo == 'recuerdo' else ''}")
         for j, (nombre, g) in enumerate(t.gente.items()):
             self.actuar(f"{id}g{j}", nombre, g, t)
@@ -833,11 +896,12 @@ class Relato(antes.Escenas):
     def enfocar(self, i: int, t: Tramo) -> None:
         """El foco pasa a lo que va delante y vuelve; en el giro, el lugar entero toma el color de la historia."""
         c, id = self.c, f"m{i}"
+        tapa = lambda k: self.plan.escenas[k]["trato"] in ("mensaje", "objeto", "cifra") and k not in self.plan.relojes  # noqa: E731
         for j, k in enumerate(t.escenas):
             e = self.plan.escenas[k]
-            sigue = j + 1 < len(t.escenas) and self.plan.escenas[t.escenas[j + 1]]["trato"] in ("mensaje", "objeto", "cifra")
-            previa = j and self.plan.escenas[t.escenas[j - 1]]["trato"] in ("mensaje", "objeto", "cifra")
-            if e["trato"] in ("mensaje", "objeto", "cifra"):
+            sigue = j + 1 < len(t.escenas) and tapa(t.escenas[j + 1])
+            previa = j and tapa(t.escenas[j - 1])
+            if tapa(k):
                 de_lado = e["trato"] == "mensaje" and not self.m.v
                 fuera = "blur(3px) brightness(.86)" if de_lado else "blur(11px) brightness(.62)"
                 if j == 0 or previa:
@@ -1017,6 +1081,8 @@ class Relato(antes.Escenas):
         c, m, u, v = self.c, self.m, self.m.u, self.m.v
         t0, t1 = e["t0"], self.cola(e)
         fo, texto = antes.forma_de(e), str(e["cifra"]).strip()
+        if k in self.plan.relojes:
+            return self.reloj_de(k, e, t)
         an, tam, fuente = m.cifra(texto, fo)
         if fo == "reloj":
             fuente, an = m.voz, 560 * u
@@ -1066,13 +1132,42 @@ class Relato(antes.Escenas):
         if abajo:
             c.at(f'tl.fromTo("#{cam} .pie",{{y:30,opacity:0}},{{y:0,opacity:1,duration:.4,ease:"power2.out",immediateRender:false}},{fr(min(t0 + .9, max(t0, t1 - .5))):.4f});')
 
+    def reloj_de(self, k: int, e: dict, t: Tramo) -> None:
+        """La hora, en el reloj de la pared: las agujas corren hasta ella y la cifra se lee debajo."""
+        c, m, u, v = self.c, self.m, self.m.u, self.m.v
+        t0, t1, id = e["t0"], self.cola(e), f"m{self.plan.tramos.index(t)}"
+        rx, ry, r = sitios.RELOJ_PROPIO.get(t.en) or self.plan.relojes[k]
+        hh, mi = hora_de(e["cifra"]) or (12, 0)
+        a, b, gira = (hh % 12 + mi / 60) * 30, mi * 6, min(1.3, (t1 - t0) * .6)
+        for cual, de, fin in (("hora", a - 100, a), ("minuto", b - 1200, b)):
+            c.at(f'tl.fromTo("#{id}-{cual}",{{rotation:{de:.1f},svgOrigin:"{n(rx)} {n(ry)}"}},{{rotation:{fin:.1f},duration:{gira:.3f},ease:"power3.out",immediateRender:false}},{fr(t0):.4f});')
+        texto, an = str(e["cifra"]).strip(), 640 * u
+        tam = min(170 * u, an / (EM[m.voz] * len(texto)))
+        z = next(x["z"] for x in t.tomas if x["plano"] == "reloj" and x["k"] == k)
+        y = m.foco_reloj[1] + r * z + (30 if v else 10) * u
+        fid = c.uid("f")
+        arriba = str(e.get("arriba") or "").strip()
+        tam_a = 52 * u
+        letra_a = antes.letra_de(arriba, tam_a, 700 * u, EM[m.voz], 1) or math.ceil(tam_a * .7)
+        alto_ = f'<div class="arriba" style="font-size:{letra_a}px"{caja(700 * u, tam_a, m.voz)}>{esc(arriba)}</div>' if arriba else ""
+        c.clip(t0, t1, f'<div class="nr-cifra nr-hora t-{self.tono}" id="{fid}" style="left:0;right:0;top:{y:.0f}px">{alto_}<div class="n" style="font-size:{int(tam)}px"{caja(an, int(tam), m.voz)}>{esc(texto)}</div></div>', 540, pieza="tarjeta")
+        c.at(f'tl.fromTo("#{fid}",{{y:{24 * u:.0f},opacity:0}},{{y:0,opacity:1,duration:.35,ease:"power2.out",immediateRender:false}},{fr(t0) + .15:.4f});')
+
     def giro_de(self, k: int, e: dict, t: Tramo) -> None:
         """La frase que lo cambia todo, al lado de a quien le cambia: el lugar entero toma el color de la historia."""
         c, t0, t1 = self.c, e["t0"], self.cola(e)
         vid = c.uid("g")
-        c.clip(t0, t1, f'<div class="nr-tinte t-{self.tono}" id="{vid}"></div>', 700, pieza="velo", style="mix-blend-mode:multiply")
+        hay = self.plan.toma_en(t, t0)["hay"]
+        q = next((x for x in hay if x["es"] == e.get("mira")), hay[0] if hay else {})
+        # Se abre algo por donde llega, o por donde mira, y la luz entra hasta él.
+        por = q.get("entra") or ("derecha" if q and mirada(q, sitio_de(t.en, q, hay)[2]) > 0 else "izquierda")
+        lid = c.uid("g")
+        c.clip(t0, t1, f'<div class="nr-tinte t-{self.tono}" id="{vid}"></div>', 699, pieza="velo", style="mix-blend-mode:multiply")
+        c.clip(t0, t1, f'<div class="nr-entra {por}" id="{lid}"></div>', 700, pieza="velo", style="mix-blend-mode:screen")
+        borde, lejos, pie = ("100%", "46%", "-12%") if por == "derecha" else ("0%", "54%", "112%")
+        c.at(f'tl.fromTo("#{lid}",{{clipPath:"polygon({borde} 0%,{borde} 0%,{borde} 100%,{borde} 100%)"}},{{clipPath:"polygon({borde} 0%,{lejos} 0%,{pie} 100%,{borde} 100%)",duration:.75,ease:"power3.out",immediateRender:false}},{fr(t0):.4f});')
         c.clip(t0, t1, f'<div class="nr-tinte-base t-{self.tono} {"v" if self.m.v else "h"}"></div>', 701, pieza="velo")
-        c.at(f'tl.fromTo("#{vid}",{{filter:"brightness(2.2)"}},{{filter:"brightness(1)",duration:.4,ease:"power2.out",immediateRender:false}},{fr(t0):.4f});')
+        c.at(f'tl.fromTo("#{vid}",{{filter:"brightness(.42)"}},{{filter:"brightness(1)",duration:.7,ease:"power2.out",immediateRender:false}},{fr(t0):.4f});')
         an, tam, renglones = self.m.frase
         frase = e["frase"].strip()
         letra = antes.letra_de(frase, tam, an, self.m.em, renglones) or math.ceil(tam * .7)
@@ -1178,7 +1273,7 @@ def estilo_de_voz(tono: str, ancho: int, alto: int) -> tuple[dict, int]:
     v = alto > ancho
     medir = ancho - (200 if v else 560)
     letra = min(ancho, alto) * (0.085 if v else 0.056)
-    return {**ESTILOS["varela"], "archivo": VOZ[tono][1], "palabras": 3 if v else 7, "tam_v": letra / medir, "tam_h": letra / medir}, medir
+    return {**ESTILOS["varela"], "archivo": GRUESA.get(VOZ[tono][1], VOZ[tono][1]), "palabras": 3 if v else 7, "tam_v": letra / medir, "tam_h": letra / medir}, medir
 
 
 def subtitulos(c: Comp, lineas: list, tono: str, z: int = 2000) -> None:
@@ -1197,13 +1292,15 @@ def subtitulos(c: Comp, lineas: list, tono: str, z: int = 2000) -> None:
             partes.append(f'<span class="w" id="{wid}">{esc(t)}</span>')
             c.at(f'tl.set("#{wid}",{{className:"w on"}},{fr(a):.4f});')
             c.at(f'tl.set("#{wid}",{{className:"w"}},{fr(b):.4f});')
-        c.clip(palabras[0][0], palabras[-1][1], f'<div class="nr-voz" style="bottom:{abajo}px;font-size:{letra}px"{caja(medir - 120, letra, VOZ[tono][2])}>{" ".join(partes)}</div>', z, pieza="subtitulo")
+        c.clip(palabras[0][0], palabras[-1][1], f'<div class="nr-voz" style="bottom:{abajo}px;font-size:{letra}px"{caja(medir - 120, letra, "Inter" if VOZ[tono][1] in GRUESA else VOZ[tono][2])}>{" ".join(partes)}</div>', z, pieza="subtitulo")
 
 
 def css_del_tono(tono: str) -> str:
     """Las letras y los colores del tono, delante de `escenas.css` y `mundo.css`."""
     base = antes.css_del_tono(tono).split(":root{", 1)[1]
-    caras = "".join(f'@font-face{{font-family:"{f}";src:url("fonts/{a}") format("truetype");font-display:block}}\n' for f, a in fuentes_de(tono).items())
+    caras = "".join(f'@font-face{{font-family:"{f}";src:url("fonts/{a}") format("truetype");font-display:block}}\n' for f, a in fuentes_de(tono).items() if not f.endswith(" gruesa"))
+    if VOZ[tono][1] in GRUESA:
+        caras += f'@font-face{{font-family:"{VOZ[tono][0]}";src:url("fonts/{GRUESA[VOZ[tono][1]]}") format("truetype");font-weight:700;font-display:block}}\n'
     base = re.sub(r'--hn-letra-voz:"[^"]*"', f'--hn-letra-voz:"{VOZ[tono][0]}"', base)
     p = paleta.de(tono, "dia")
     return caras + ":root{" + "".join(f"--nr-{k}:{p[k]};" for k in ("acento", "acento2", "luz", "papel", "sombra", "oscuro", "claro")) + base

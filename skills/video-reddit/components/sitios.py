@@ -10,6 +10,7 @@ formato lo encuadra a su manera. `sitio(nombre, …)` devuelve:
 
 El suelo por donde se anda está en `G`. Todo es propio: no hay nada que anotar en `FUENTES.md`.
 """
+import math
 import random
 import sys
 from functools import lru_cache
@@ -790,9 +791,81 @@ SITIOS = {"salon": salon, "recibidor": recibidor, "calle": calle, "comedor": com
 EN_MARCHA = ("tren", "coche")  # donde el que se mueve es el mundo
 
 
+SIN_LAMPARA = ("playa", "camino", "azotea", "coche")
+# Los relojes: los que un lugar ya tiene, con sus agujas, y dónde se cuelga uno en la pared de los demás.
+RELOJ_PROPIO = {"deposito": (2420, 470, 70), "estacion": (1700, 670, 74)}
+PARED_LIBRE = {"salon": (1400, 700), "recibidor": (1400, 700), "comedor": (1400, 760), "cocina": (1500, 600), "dormitorio": (1100, 700), "oficina": (2050, 640), "cafe": (1500, 640),
+               "hospital": (1400, 680), "escalera": (1010, 660)}
+
+
+def reloj_de(nombre: str) -> tuple[float, float, float] | None:
+    """Dónde está el reloj de un lugar, visto en el plano de su gente, y su radio; None donde no hay pared."""
+    if nombre in RELOJ_PROPIO:
+        x, y, r = RELOJ_PROPIO[nombre]
+        prof = .92 if nombre == "deposito" else 1
+        return CX + (x - CX) / prof, (G - 330) + (y - G + 330) / prof, r
+    return (*PARED_LIBRE[nombre], 104) if nombre in PARED_LIBRE else None
+
+
+def reloj(id: str, x: float, y: float, r: float, p: dict) -> str:
+    """Un reloj colgado, con su sombra en la pared y sus agujas a las doce."""
+    d = circ(x + 12, y + 16, r, p["sombra"], .3) + circ(x, y, r, p["acento"]) + circ(x, y, r * .86, p["papel"])
+    d += "".join(grupo(rect(x - 3, y - r * .78, 6, r * (.15 if j % 3 == 0 else .08), p["sombra"], 2), mover=f"rotate({j * 30} {n(x)} {n(y)})") for j in range(12))
+    return d + grupo(linea(f"M{n(x)} {n(y)} V{n(y - r * .46)}", p["sombra"], 10), f"{id}-hora") + grupo(linea(f"M{n(x)} {n(y)} V{n(y - r * .66)}", p["sombra"], 6), f"{id}-minuto") + circ(x, y, 9, p["acento2"])
+
+
+# ------------------------------------------------------------------ lo que queda pegado a la cámara, en vertical
+
+BORDES = {"salon": "respaldo", "recibidor": "planta", "calle": "planta", "comedor": "silla", "camino": "hierba", "cocina": "silla", "dormitorio": "respaldo", "oficina": "libros", "deposito": "maletas",
+          "estacion": "banco", "tren": "respaldo", "cafe": "mesa", "hospital": "reja", "escalera": "barandal", "playa": "hierba", "azotea": "reja", "coche": "respaldo"}
+
+
+def borde(nombre: str, tono: str, luz: str) -> str:
+    """Lo que hay entre la cámara y la escena, a contraluz y sin foco: el borde de abajo del cuadro, en una caja de 1080 × 520 con sitio de sobra a los lados."""
+    p, que = paleta.de(tono, luz), BORDES[nombre]
+    c, filo = mezcla(mezcla(p["mueble"], p["oscuro"], .5), p["sombra"], .5), mezcla(p["mueble"], p["luz"], .42)
+    x0, w = -420, 1920
+    if que == "silla":
+        d = "".join(rect(x, 96 + b, 400, 62, c, 28) + rect(x + 14, 100 + b, 372, 8, filo, 4, .55) + "".join(rect(x + 34 + k * 74, 140 + b, 30, 420, c, 8) for k in range(5)) for x, b in ((-330, 60), (90, 0), (700, 90), (1160, 40)))
+    elif que == "mesa":
+        d = rect(x0, 250, w, 420, c) + rect(x0, 246, w, 10, filo, 4, .6)
+        for x in (-200, 170, 820, 1240):
+            d += elip(x, 236, 118, 20, c) + elip(x, 228, 118, 16, filo, .35)
+        d += "".join(f'<circle cx="{x + 150}" cy="172" r="40" fill="none" stroke="{c}" stroke-width="20"/>' + rect(x, 100, 150, 154, c, 26) + rect(x + 12, 104, 126, 8, filo, 4, .55) for x in (350, 990))
+    elif que == "respaldo":
+        d = "".join(rect(x, 110 + b, 560, 520, c, 90) + linea(f"M{x + 70} {116 + b} H{x + 490}", filo, 9, .5) for x, b in ((-400, 50), (150, 0), (760, 70), (1330, 30)))
+    elif que == "banco":
+        d = "".join(rect(x0, 130 + k * 92, w, 60, c, 16) + rect(x0, 132 + k * 92, w, 7, filo, 3, .5) for k in range(3)) + "".join(rect(x, 90, 44, 480, c, 12) for x in (-120, 470, 1080))
+    elif que == "barandal":
+        d = "".join(rect(x, 200 - x * .12, 34, 520, c, 10) for x in range(-400, 1500, 128)) + poli([(x0, 190), (x0 + w, -40), (x0 + w, 44), (x0, 274)], c) + linea(f"M{x0} 196 L{x0 + w} -34", filo, 9, .55)
+    elif que == "reja":
+        d = "".join(rect(x, 150, 24, 460, c, 8) for x in range(-400, 1500, 112)) + rect(x0, 120, w, 54, c, 20) + rect(x0, 122, w, 8, filo, 4, .55)
+    elif que == "libros":
+        d = rect(x0, 300, w, 260, c) + rect(x0, 296, w, 9, filo, 4, .55)
+        for x, alto in ((-260, 3), (120, 4), (760, 2), (1140, 4)):
+            d += "".join(rect(x + (k % 2) * 22, 300 - (k + 1) * 44, 300 - (k % 3) * 24, 42, c, 7) + rect(x + (k % 2) * 22 + 8, 302 - (k + 1) * 44, 250, 5, filo, 2, .4) for k in range(alto))
+    elif que == "maletas":
+        d = ""
+        for x, an, b in ((-390, 420, 90), (70, 360, 20), (470, 460, 130), (970, 380, 50), (1370, 300, 100)):
+            d += f'<rect x="{x + an / 2 - 70}" y="{80 + b}" width="140" height="80" rx="24" fill="none" stroke="{c}" stroke-width="24"/>' + rect(x, 130 + b, an, 480, c, 36) + rect(x + 30, 134 + b, an - 60, 8, filo, 4, .55)
+    elif que == "planta":
+        d = rect(x0, 300, w, 400, c)
+        for k in range(16):
+            x, y, r = x0 + k * 126, 250 - 60 * abs(math.sin(k * 1.9)), 92 + 26 * math.sin(k * 2.7)
+            d += circ(x, y, r, c) + elip(x - 18, y - r * .62, r * .42, 9, filo, .22)
+    else:  # hierba
+        d = rect(x0, 420, w, 300, c)
+        for k in range(46):
+            x, a, t = x0 + k * w / 46, 190 * (.6 + .4 * abs(math.sin(k * 2.3))), 46 * math.sin(k * 1.7)
+            d += forma(f"M{n(x - 13)} 430 Q{n(x - 13 + t * .4)} {n(430 - a * .6)} {n(x + t)} {n(430 - a)} Q{n(x + 13 + t * .4)} {n(430 - a * .5)} {n(x + 13)} 430Z", c if k % 4 else mezcla(c, filo, .16))
+    return d
+
+
 @lru_cache(maxsize=None)
 def _de(nombre: str, id: str, tono: str, luz: str, semilla: int):
-    s = _Set(id, paleta.de(tono, luz), semilla)
+    p = paleta.de(tono, luz)
+    p["_lumbre"] = .5 if nombre in SIN_LAMPARA else 1  # cuánto calienta a su gente lo que alumbra allí
+    s = _Set(id, p, semilla)
     s.mesa, s.nombre = None, nombre
     SITIOS[nombre](s)
     for a in s.planos:
@@ -805,6 +878,13 @@ def _de(nombre: str, id: str, tono: str, luz: str, semilla: int):
 def sitio(nombre: str, id: str, tono: str, luz: str, semilla: int = 0):
     """Un lugar dibujado. `id` hace únicos sus degradados y lo que se mueve; `semilla`, lo que no cuenta nada."""
     return _de(nombre, id, tono, luz, semilla)
+
+
+@lru_cache(maxsize=None)
+def mesa_de(nombre: str) -> float | None:
+    """La x del medio de su mesa, si tiene."""
+    m = _de(nombre, "x", "hogar", "dia", 0).mesa
+    return m[0] if m else None
 
 
 def puntos(nombre: str) -> tuple[dict, dict, bool]:

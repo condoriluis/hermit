@@ -78,6 +78,7 @@ type Armada = {
     t: number
     t1: number
     como: string
+    plano: string
     x: number
     y: number
     z: number
@@ -111,10 +112,11 @@ R.armar(plan, [[] for _ in plan.escenas], p, subs=subs, audio=None)
 def gente(t, c):
     todos = [(q["es"], R.sitio_de(t.en, q, c["hay"])[0]) for q in c["hay"]]
     ven = [todos[k][0] for k in range(min(2, len(todos)))] if c.get("ve") == "todos" else [c.get("ve")]
-    return [(n in ven, x - 100, x + 100) for n, x in todos]
+    medio = 60 if c["plano"] == "rostro" else 100  # de cerca basta la cara
+    return [(n in ven, x - medio, x + medio) for n, x in todos]
 print(json.dumps({"edicion": json.loads((p / "src" / "edicion.json").read_text(encoding="utf-8")), "total": plan.total, "cambios": plan.cambios(),
     "escenas": [{k: e[k] for k in ("trato", "t0", "t1", "palabra")} for e in plan.escenas],
-    "tomas": [{**{k: c[k] for k in ("t", "t1", "como", "x", "y", "z", "foco")}, "tramo": i, "gente": gente(t, c)} for i, t in enumerate(plan.tramos) for c in t.tomas], "eventos": sonidos.eventos(plan)}))
+    "tomas": [{**{k: c[k] for k in ("t", "t1", "como", "plano", "x", "y", "z", "foco")}, "tramo": i, "gente": gente(t, c)} for i, t in enumerate(plan.tramos) for c in t.tomas], "eventos": sonidos.eventos(plan)}))
 `
 function armar(cual: Cual, formato = lee(cual).formato, cambio: (d: Datos) => void = () => {}): Armada {
   return enCarpeta((c) => {
@@ -375,6 +377,61 @@ test('la gente mira y parpadea, y cada postura trae su cara', () => {
     new Set([...edicion.js.matchAll(/-ceja",\{y:([-\d.]+),rotation:([-\d.]+)/g)].map((m) => `${m[1]} ${m[2]}`)).size >=
       4
   )
+})
+
+test('las caras se ven de cerca en los momentos que pesan, y con la cara que pide la historia', () => {
+  for (const [cual, van] of [
+    ['corta', 2],
+    ['larga', 3]
+  ] as const)
+    for (const formato of ['vertical', 'horizontal']) {
+      const caras = de(cual, formato).tomas.filter((t) => t.plano === 'rostro')
+      assert.ok(caras.length >= van, `${cual} ${formato}: ${caras.length} caras de cerca`)
+      assert.ok(caras.every((t) => t.z >= (formato === 'vertical' ? 3 : 2.5)))
+    }
+  const dicho = rechaza('corta', (d) => {
+    for (const e of d.escenas)
+      for (const p of [e, ...((e.planos as Record<string, unknown>[]) ?? [])])
+        if (p.plano === 'rostro') p.plano = 'cerca'
+  })
+  assert.match(dicho, /caras de cerca/)
+  assert.match(
+    rechaza('corta', (d) => Object.assign(d.escenas[0].quien?.[0] ?? {}, { cara: 'rara' })),
+    /`cara` es sereno, alegria/
+  )
+})
+
+test('en vertical el suelo no se queda con el cuadro: los pies pisan bajo, y algo cercano tapa el borde', () => {
+  for (const cual of ['corta', 'larga'] as const) {
+    const { tomas, edicion } = de(cual, 'vertical')
+    for (const t of tomas.filter((x) => x.gente.some(([ve]) => ve) && x.plano !== 'rostro'))
+      assert.ok(t.foco[1] + (1530 - t.y) * t.z >= 1190, `${cual}, en ${t.t.toFixed(1)} s pisan muy arriba`)
+    const escenarios = edicion.clips.filter((c) => /class="nr-mundo/.test(c.html) && !/clip-path:polygon/.test(c.html))
+    assert.ok(escenarios.length && escenarios.every((c) => c.html.includes('class="nr-borde"')))
+  }
+  assert.ok(!de('corta', 'horizontal').edicion.clips.some((c) => c.html.includes('class="nr-borde"')))
+})
+
+test('la hora la da un reloj de la pared, no uno que flota sobre el fondo borroso', () => {
+  const { edicion, escenas, tomas } = de('corta', 'vertical')
+  const e = escenas.find((x) => x.trato === 'cifra')
+  assert.ok(e)
+  assert.ok(tomas.some((t) => t.plano === 'reloj' && Math.abs(t.t - e.t0) < 0.05))
+  assert.match(edicion.clips.map((c) => c.html).join(''), /class="nr-mundo[^>]*>[\s\S]*-minuto"/)
+  assert.doesNotMatch(edicion.clips.map((c) => c.html).join(''), /class="nr-reloj"/)
+})
+
+test('en el giro se abre algo y la luz entra por donde llega quien lo cambia', () => {
+  const { edicion } = de('corta', 'vertical')
+  assert.ok(edicion.clips.some((c) => c.html.includes('class="nr-entra derecha"')))
+  assert.match(edicion.js, /clipPath:"polygon\(100% 0%,100% 0%/)
+})
+
+test('al volver a un sitio, el encuadre no es el de la otra vez', () => {
+  const { tomas } = de('larga', 'vertical')
+  const generales = tomas.filter((t) => t.plano === 'medio' || t.plano === 'cerca')
+  const vistos = generales.map((t) => [t.x, t.y, t.z].map((n) => n.toFixed(1)).join(' '))
+  assert.ok(new Set(vistos).size >= vistos.length * 0.8, `${new Set(vistos).size} de ${vistos.length}`)
 })
 
 test('cada tono suena a lo suyo, y cada historia tiene su música', { skip: sinNumpy }, () => {

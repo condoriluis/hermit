@@ -28,7 +28,7 @@ DE_TODAS = {"palabra", "vez", "trato", "en", "luz", "mira", "plano", "como", "pl
 PROPIAS = {"lugar": {"material"}, "persona": {"material"}, "mensaje": {"con", "mensajes", "papel"}, "objeto": {"dibujo", "manos", "material"},
            "cifra": {"cifra", "arriba", "pie", "forma"}, "giro": {"frase"}, "capitulo": {"titulo"}, "recuerdo": set(), "paso": {"a"}, "llamada": set()}
 CON_PUERTA, CON_TREN, CON_RELOJ, CON_LAMPARA = ("recibidor", "deposito", "hospital"), ("estacion",), ("deposito", "estacion"), ("comedor", "cocina", "salon", "deposito", "escalera", "dormitorio", "oficina", "cafe")
-SUENA = ("telefono", "timbre", "trueno", "tren", "golpe", "pasos")
+SUENA = ("telefono", "puerta", "timbre", "trueno", "tren", "golpe", "pasos")
 MINIMO = {"corta": 5, "larga": 7}  # tratamientos distintos
 SITIOS_MINIMO = {"corta": 3, "larga": 7}  # lugares distintos
 GIROS = {"corta": (1, 2), "larga": (2, 4)}
@@ -69,6 +69,9 @@ def _personajes(datos: dict, errores: list[str]) -> dict:
     return buenos
 
 
+CARAS = {"corta": 2, "larga": 3}  # las veces que se ve una cara de cerca, como poco
+
+
 def forma(datos: dict, proyecto: Path, ancho: int, alto: int, con_post: bool = False) -> list[str]:
     """Todo lo que falla en `escenas.json`, sin sus tiempos."""
     errores: list[str] = []
@@ -104,6 +107,9 @@ def forma(datos: dict, proyecto: Path, ancho: int, alto: int, con_post: bool = F
     if not isinstance(todas, list) or not todas:
         return [*errores, "no tiene escenas: una lista `escenas`, cada una con `palabra`, `trato` y lo suyo"]
 
+    caras = sum(p.get("plano") == "rostro" for e in todas if isinstance(e, dict) for p in (e, *(x for x in e.get("planos") or [] if isinstance(x, dict))))
+    if caras < (pide := CARAS["larga" if datos.get("version") == "larga" else "corta"]):
+        errores.append(f'hay {caras} caras de cerca y van {pide} o más: `"plano": "rostro"` y la `cara` que pone, cuando alguien calla, descubre algo o decide')
     en = luz = None
     presentes: set = set()
     caps = 0
@@ -146,7 +152,7 @@ def forma(datos: dict, proyecto: Path, ancho: int, alto: int, con_post: bool = F
             if nombre not in personajes:
                 errores.append(f"{que}: «{nombre}» no está en `mundo.personajes`" + (f" (hay {lista(personajes)})" if personajes else ""))
                 continue
-            if sobran := set(q) - {"es", "donde", "junto", "hace", "mira", "lleva", "entra"} - ({"en", "luz"} if trato == "llamada" else set()):
+            if sobran := set(q) - {"es", "donde", "junto", "hace", "mira", "lleva", "entra", "cara"} - ({"en", "luz"} if trato == "llamada" else set()):
                 errores.append(f"{que}: «{nombre}» lleva clave(s) que no van: {lista(sorted(sobran))}")
             suyos = sitios.puntos(q["en"])[1] if trato == "llamada" and q.get("en") in sitios.SITIOS else puestos
             if trato == "llamada" and q.get("en") is not None and q["en"] not in sitios.SITIOS:
@@ -162,6 +168,8 @@ def forma(datos: dict, proyecto: Path, ancho: int, alto: int, con_post: bool = F
                 errores.append(f"{que}: `hace` es {lista([*gente.POSES, gente.ESPALDAS])}, no «{q['hace']}»")
             if q.get("lleva") not in (None, *cosas.LLEVA):
                 errores.append(f"{que}: `lleva` es {lista(cosas.LLEVA)}, no «{q['lleva']}»")
+            if q.get("cara") not in (None, *gente.GESTOS):
+                errores.append(f"{que}: `cara` es {lista(gente.GESTOS)}, no «{q['cara']}»")
             for clave in ("mira", "entra"):
                 if q.get(clave) not in (None, "izquierda", "derecha"):
                     errores.append(f"{que}: el `{clave}` de «{nombre}» es izquierda o derecha")
