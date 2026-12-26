@@ -34,11 +34,11 @@ from bancos import Falla, fuentes_md, traer_items  # noqa: E402
 from capitulos import escribir  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
-from momentos import Reloj, con_imagenes, esperar_portada, hoja, pedir_portada, segmentos_de, tiempos_de_escenas, titulo_portada  # noqa: E402
+from momentos import Reloj, con_imagenes, esperar_portada, hoja, palabras_de, pedir_portada, segmentos_de, tiempos_de_escenas, titulo_portada  # noqa: E402
 from narracion import corregir, la_voz, sonar  # noqa: E402
 from nuevo import modulos, piezas  # noqa: E402
 from partes import dibujar  # noqa: E402
-from revisar import FORMATOS, archivos_de, entradas_de, golpes, por_escenas, revisar, ritmo_de_la_voz, trozos  # noqa: E402
+from revisar import FORMATOS, archivos_de, entradas_de, golpes, por_escenas, revisar, ritmo_de_la_voz, tratamiento_de, trozos  # noqa: E402
 from subtitulos import palabras_tiempo  # noqa: E402
 
 SFX = SKILL / "sfx"
@@ -65,7 +65,16 @@ def con_tiempos(escenas: list[dict], segmentos: list[dict], total: float) -> lis
             fuera[k]["golpes"][j] = x["t0"]
     for k, e in enumerate(fuera):
         e["t1"] = max(e["t0"] + 0.3, fuera[k + 1]["t0"] if k + 1 < len(fuera) else total)
+        if (t := tratamiento_de(e)) in ("version", "declaracion") and (cuando := cuando_la_dice(e[t].get("texto") or "", e["t0"], e["t1"], segmentos)) is not None:
+            e["t_cita"] = cuando
     return fuera
+
+
+def cuando_la_dice(cita: str, t0: float, t1: float, segmentos: list[dict]) -> float | None:
+    """El segundo en que la voz empieza una cita, por sus tres primeras palabras seguidas; None si la cuenta de otra manera."""
+    dichas = [(i, p) for i, _, w in palabras_tiempo(segmentos, 0.0) if t0 <= i < t1 for p in palabras_de(w)]
+    empieza = palabras_de(cita)[:3]
+    return next((dichas[n][0] for n in range(len(dichas) - len(empieza) + 1) if empieza and [p for _, p in dichas[n:n + len(empieza)]] == empieza), None)
 
 
 def anotar_fuentes(proyecto: Path, registro: dict, usadas: list[str], imagenes: dict, pruebas: list) -> None:

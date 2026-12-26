@@ -194,6 +194,15 @@ class Toma:
             x, y = (float(re.search(rf"(?:^|;){lado}:(-?\d+)px", c["style"])[1]) for lado in ("left", "top"))
             self.a_(f"#{c['id']}", f'scale:{s0},transformOrigin:"{self.sitio[0] - x:.0f}px {self.alto / 2 - y:.0f}px"', f"scale:{s1}", 0, self.sale - self.t0, "none")
 
+    def se_enciende(self, i: str, tono: str = "") -> None:
+        """Una cita que ya se ve espera apagada, y se enciende cuando la voz la dice."""
+        t = self.e.get("t_cita")
+        if t is None or t - self.t0 < 1.2:
+            return
+        letra, fondo = self.color[f"{tono}letra"], self.color["reves" if tono else "fondo"]
+        mezcla = "#" + "".join(f"{round(int(letra[k:k + 2], 16) * 0.55 + int(fondo[k:k + 2], 16) * 0.45):02x}" for k in (1, 3, 5))
+        self.a_(f"#{i}", f'color:"{mezcla}"', f'color:"{letra}"', t - self.t0, 0.3, "none")
+
     # ---- el suelo y la franja de la prueba
 
     def suelo(self, tono: str = "fondo", foto: str | None = None) -> str:
@@ -606,7 +615,9 @@ def declaracion(o: Toma, srcs: list[str]) -> None:
         o.entran([marco])
         o.a_(f"#{i}", "scale:1.02", "scale:1.1", 0, o.sale - o.t0, "none")
     o.entran(o.letras(firma, *fir, medio=o.v or not srcs), ENTRA + 0.1)
-    o.entran(o.letras([("po-cita", f"«{d['texto']}»", 96, 7 if o.v else 5, {"titulo": True})], *cita, medio=True), ENTRA + 0.25)
+    dice = o.letras([("po-cita", f"«{d['texto']}»", 96, 7 if o.v else 5, {"titulo": True})], *cita, medio=True)
+    o.entran(dice, ENTRA + 0.25)
+    o.se_enciende(dice[0])
     ficha = o.c.uid("ficha")
     o.capa(f'<div class="po-ficha po-contexto" id="{ficha}"></div>', 3, "adorno", *con)
     ids = o.letras(ctx, con[0] + 40, con[1] + 16, con[2] - 80, con[3] - 32, medio=True, clase="po-en-contexto")
@@ -677,6 +688,7 @@ def version(o: Toma, srcs: list[str]) -> None:
                     ("po-cita", calla or f"«{d['texto']}»", 84 if o.v else 80, 7 if o.v else 4, {"titulo": True, "aire": 14 if calla else 28})],
                    x, y, w, h - abajo - (30 if partes else 0), medio=not o.v, clase="po-en-reves")
     o.entran(ids)
+    o.se_enciende(ids[-1], "reves-")
     fx, fy = x, y + h - abajo
     if partes and (t := max(ENTRA, o.golpe(0, min(2.6, o.dura * 0.3)))) > ENTRA + 0.5:
         # Mientras solo está la respuesta, va al medio; sube a su sitio cuando entra lo que la respalda.
