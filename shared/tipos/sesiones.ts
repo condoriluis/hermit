@@ -1,4 +1,5 @@
 import type { ContextoEstudio } from '../contexto-estudio.ts'
+import type { Encargo } from '../encargo.ts'
 import type { Dicho } from '../errores.ts'
 import type { IdiomaPieza } from '../idioma.ts'
 
@@ -145,6 +146,16 @@ export interface SessionMeta {
   resumir?: boolean
   /** El idioma de lo que crea el hilo, el de la línea `Idioma:` de su primer mensaje. Sin él, el de siempre: español. */
   idioma?: IdiomaPieza
+  /**
+   * Lo que el usuario eligió en los selectores (`shared/encargo.ts`). Los hilos de antes no lo tienen: se lee de su primer
+   * mensaje.
+   */
+  encargo?: Encargo
+  /**
+   * La sesión del agente perdió el encargo (la resumió, o es otra) y hay que decírselo otra vez con el siguiente mensaje:
+   * `pendiente`; o ya se mandó y aún no se sabe si lo leyó: `mandado`. Sin él, lo sabe.
+   */
+  repetirEncargo?: 'pendiente' | 'mandado'
   /** En qué idioma se le pidió al agente contestar por última vez, no el de la pieza. Sin él, español. */
   idiomaRespuesta?: 'en'
   /**

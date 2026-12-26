@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { build } from 'esbuild'
 import type { Browser, Page } from 'playwright-core'
+import { conEncargo, type Encargo } from '../../shared/encargo.ts'
 import { ponerIdioma } from '../../shared/idioma.ts'
 import { cardEnPantalla } from '../../server/cards.ts'
 import { readCards } from '../../server/skills.ts'
@@ -114,6 +115,7 @@ type Guardado = Record<string, string>
 interface Pedido {
   cardId: string
   text: string
+  encargo: Encargo
 }
 /** La app en `hash`, con lo que ya había en su `localStorage`. `pedidos`: los hilos que se mandaron crear. */
 async function abrir(hash = '', guardado: Guardado = {}, idioma: 'es-419' | 'en' = 'es-419', busqueda = '') {
@@ -193,17 +195,17 @@ test('la primera vez pregunta la skill; después recuerda el elenco, y el hilo n
   assert.equal(await elenco(p).textContent(), 'Elenco: que me pregunte')
   const sin = await enviar(p, pedidos, 'Una boda')
   assert.equal(sin.cardId, 'novela-clips')
-  assert.doesNotMatch(sin.text, /^Elenco:/m)
+  assert.equal(sin.encargo.elenco, undefined)
 
   await elegir(p, 'Frutas')
   const frutas = await enviar(p, pedidos, ' con mango')
   assert.equal(frutas.cardId, 'frutinovela')
-  assert.match(frutas.text, /^Elenco: frutas \(novela-clips\/elencos\/frutas\.md\)$/m)
+  assert.equal(frutas.encargo.elenco, 'frutas')
 
   await elegir(p, 'Mis personajes')
   const propio = await enviar(p, pedidos, ' otra')
   assert.equal(propio.cardId, 'novela-clips')
-  assert.match(propio.text, /^Elenco: propio \(novela-clips\/elencos\/propio\.md\)$/m)
+  assert.equal(propio.encargo.elenco, 'propio')
 
   await elegir(p, 'Herramientas')
   await p.reload()
@@ -248,9 +250,10 @@ test('la línea que ya trae el mensaje manda sobre lo elegido y no se repite', {
   assert.equal(await elenco(p).textContent(), 'Elenco: Frutas')
   assert.equal(await elenco(p).isDisabled(), true)
   await p.keyboard.press('Control+Home')
-  const { cardId, text } = await enviar(p, pedidos, 'Ya. ')
+  const { cardId, text, encargo } = await enviar(p, pedidos, 'Ya. ')
   assert.equal(cardId, 'frutinovela')
-  assert.equal(text.match(/^Elenco:/gm)?.length, 1)
+  const novela = CARDS['es-419'].find((c) => c.id === 'novela-clips')!
+  assert.equal(conEncargo(novela, encargo, text).texto.match(/^Elenco:/gm)?.length, 1)
   await p.context().close()
 })
 

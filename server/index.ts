@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { createServer as servidorTcp } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { principalDe } from '../shared/elencos.ts'
 import { esDeVideo } from '../shared/types.ts'
 import { VENTA } from '../shared/venta.ts'
 import { falla, responderError } from './http.ts'
@@ -133,6 +134,7 @@ const sessions = new Sessions(
 /** Si el hilo tiene estudio (su card declara `etapas`): solo ahí se enseña lo que va escribiendo. */
 const conEtapas = (id: string) => !!cards().find((c) => c.id === sessions.meta(id)?.cardId)?.etapas?.length
 sessions.esVideo = (meta) => esDeVideo(cards().find((c) => c.id === meta.cardId))
+sessions.cardDe = (meta) => principalDe(cards(), meta.cardId)
 sessions.sinHerramientas = (meta) => cards().find((c) => c.id === meta.cardId)?.sinHerramientas
 // Mientras un video trabaja, Whisper se queda cargado: el primero que empieza lo carga, antes de que sus agentes llenen la memoria.
 setInterval(() => {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { cardDelElenco, elencoEscrito, lineaElenco, mismaFamilia } from '../../shared/elencos'
+import { cardDelElenco, elencoEscrito, mismaFamilia } from '../../shared/elencos'
+import { type Encargo, formatoEscrito as formatoDelMensaje, MONETIZAR } from '../../shared/encargo'
 import { mensaje } from '../../shared/errores.ts'
 import { idiomaDePieza } from '../../shared/idioma.ts'
 import type { Card, Marcas, Model, PistaMusica, Previa, Serie, SessionMeta, VideoHecho } from '../../shared/types'
@@ -18,15 +19,14 @@ import { Confirm } from './Confirm'
 import { Composer, Icon, Picker, type Draft } from './Composer'
 import { Segmento } from './Segmento'
 import { nombreDeVoz, SelectorVoz, useVoz, vozPosible } from './Voz' // voz de AI Studio, Fish Audio o ElevenLabs
-import { lineaMusica, lineaVoz } from '../../shared/voz'
 import { SelectorMusica } from './MusicaSelector'
 import { SelectorClips, SelectorImagenes, useChatGPT, useFlow } from './Flow' // Google Flow
 import { recordar, useRecordado } from './recordado' // lo último sabido mientras llega el servidor
-import { imagenPosible, lineaClips, lineaImagenes, OPCIONES_CLIPS } from '../../shared/flow'
+import { imagenPosible, OPCIONES_CLIPS } from '../../shared/flow'
 import { useSoltar } from './Soltar'
 import { BAJA } from './ventana'
 import { usePublicar } from './Redes' // redes
-import { CON_CHATGPT, conOpenCode, conPrimero, elegirModelos, lineaSubagentes, Modelos, type Avanzado } from './Modelos'
+import { CON_CHATGPT, conOpenCode, conPrimero, elegirModelos, Modelos, type Avanzado } from './Modelos'
 import {
   elegidoAMano,
   enlacesDe,
@@ -43,8 +43,6 @@ import type { FormatoVideo } from '../../shared/recortes'
 
 /** La card que arma un video a mano (Spec 15.I): no tiene skill; abre un Editor vacío en vez del compositor. */
 const VIDEO_MANUAL = 'video-manual'
-/** texto-fijo: la duración «Para monetizar», como se guarda y como la lee la skill (`video-base/DURACION.md`). */
-const MONETIZAR = '65 a 90 s'
 /** Las formas de un video manual (`FormatoVideo`), con su icono; su nombre está en los textos (`formatos`). */
 const FORMAS_MANUAL: { valor: FormatoVideo; detalle: string; icono: NombreIcono }[] = [
   { valor: 'vertical', detalle: '9:16', icono: 'vertical' },
@@ -275,13 +273,8 @@ export function NewSession(props: {
   // lleva la proporción tal cual (`Formato: 1:1`).
   const esImagen = card.produce === 'imagen' || card.produce === 'publicacion'
   const formatoOpciones = esImagen ? FORMATOS_IMAGEN : FORMATOS_ENCUEADRE
-  const tokensFormato = esImagen
-    ? [...formatoOpciones.map((o) => o.valor), 'vertical', 'horizontal', 'cuadrada']
-    : formatoOpciones.map((o) => o.valor)
   const [formatos, setFormatos] = useStored<Record<string, string>>('formato', {})
-  const formatoEscrito = new RegExp(`^Formato: (${tokensFormato.join('|')})\\s*$`, 'm').exec(
-    props.draft?.text ?? ''
-  )?.[1]
+  const formatoEscrito = formatoDelMensaje(card, props.draft?.text)
   // Las presentaciones son 16:9 por defecto (skills/presentaciones); las imágenes, 9:16; el video, vertical.
   const formatoPorDefecto =
     card.produce === 'presentacion'
@@ -336,7 +329,7 @@ export function NewSession(props: {
   const [musicas, setMusicas] = useStored<Record<string, string | boolean>>('musica', {})
   const guardada = musicas[card.id]
   const musica = guardada === true ? 'auto' : guardada === false ? '' : (guardada ?? '')
-  // La biblioteca para el selector y para la línea `Música:` (la carpeta y la ruta de cada pista van en ella).
+  // La biblioteca para el selector y para el encargo (la carpeta y la ruta de cada pista van en su línea `Música:`).
   const [biblioteca, setBiblioteca] = useState<{ pistas: PistaMusica[]; carpeta: string }>()
   useEffect(() => {
     if (!conVideo || !card.musica || !card.musicaPistas) return
@@ -355,7 +348,7 @@ export function NewSession(props: {
     : musica === ''
       ? ({ tipo: 'ninguna' } as const)
       : musica === 'auto' || !pistaElegida
-        ? ({ tipo: 'auto' } as const)
+        ? ({ tipo: 'auto', carpeta: biblioteca?.carpeta } as const)
         : ({ tipo: 'pista', pista: pistaElegida } as const)
   // Las imágenes: con ChatGPT o con un modelo de Google Flow (`Flow.tsx`), según lo que tengas conectado.
   const hayChatGPT = useChatGPT()
@@ -618,26 +611,20 @@ export function NewSession(props: {
             .replace(/[ \t]+\n/g, '\n')
             .replace(/\n{3,}/g, '\n\n')
             .trim()
-        // texto-fijo: la skill lo lee en el mensaje, debajo de lo que escribió el usuario, y no cambia con el idioma.
-        const pide = [
-          laSerie &&
-            `Serie: ${laSerie.nombre} (${laSerie.archivo}; cómo se usa, en video-base/SERIES.md)${text ? '' : '. Elige tú el tema.'}`,
-          laMarca && `Marca: ${laMarca}`,
-          !elencoDelMensaje && lineaElenco(card, elElenco?.id),
-          conFormato && !formatoEscrito && `Formato: ${formato}`,
-          conVideo &&
-            duracion &&
-            (card.clips
-              ? `Duración: ${duracion} (${duracion === MONETIZAR ? 'de 9 a 12 clips: ' : ''}reparte los clips de 8 s y recorta al final; video-base/DURACION.md)`
-              : `Duración: ${duracion} (la duración total del video; cómo la usa tu estilo, en video-base/DURACION.md)`),
-          conVideo && lineaVoz(card, vozElegida, nombreDeVoz(voz.estado, vozElegida)),
-          conVideo && lineaMusica(card, pedidoMusica, biblioteca?.carpeta),
-          conImagenes && lineaImagenes(imagenElegida),
-          conClips && clipsElegidos && lineaClips(clipsElegidos),
-          // El modelo de cada subagente: lo medido, o lo que elegiste en «Avanzado». La skill lo lee aquí.
-          lineaSubagentes(tareas)
-        ]
-        text = [text, ...pide].filter(Boolean).join('\n\n')
+        // Lo elegido va como datos: el servidor lo guarda en el hilo y escribe sus líneas debajo del mensaje.
+        const encargo: Encargo = {
+          serie: laSerie && { nombre: laSerie.nombre, archivo: laSerie.archivo },
+          marca: laMarca,
+          elenco: elElenco?.id,
+          formato,
+          duracion,
+          voz: { id: vozElegida, nombre: vozElegida && nombreDeVoz(voz.estado, vozElegida) },
+          musica: pedidoMusica,
+          imagenes: imagenElegida,
+          clips: clipsElegidos,
+          // El modelo de cada subagente: lo medido, o lo que elegiste en «Avanzado».
+          subagentes: tareas.map(({ nombre, model, effort }) => ({ nombre, model, effort }))
+        }
         if (porEnlace) {
           const metas = await api<SessionMeta[]>('/api/lotes', {
             cardId,
@@ -645,6 +632,7 @@ export function NewSession(props: {
             enlaces,
             images,
             idioma,
+            encargo,
             ...choice
           })
           return props.onCreated(
@@ -652,7 +640,7 @@ export function NewSession(props: {
             metas.map((m) => m.id)
           )
         }
-        const meta = await api<SessionMeta>('/api/sessions', { cardId, text, images, idioma, ...choice })
+        const meta = await api<SessionMeta>('/api/sessions', { cardId, text, images, idioma, encargo, ...choice })
         props.onCreated(meta.id)
       }}
     />
