@@ -50,7 +50,7 @@ export function MisVideos({
 
   const videos = datos ? deTipo(datos.piezas, 'video') : []
   // Al abrir la app la lista puede llegar antes que las cards, y sin ellas no se sabe de qué estilo es cada video.
-  const listo = datos && cards.length > 0
+  const listo = datos && (!estilo || cards.length > 0)
   const cuantos = new Map<string, number>()
   // Los de un elenco cuentan en su card principal, que es el estilo que se elige.
   const estiloDe = (id?: string) => principalDe(cards, id)?.id ?? id
