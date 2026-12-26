@@ -276,7 +276,7 @@ def trabajo_de_captura(id_: str, c: dict) -> dict:
     t.update({"w": 432, "h": 768, "dsf": 2.5, "mobile": True} if vertical else {"w": 1280, "h": 720, "dsf": 1.5})
     if MIRADA:
         if not vertical:
-            t.update({"w": 860, "dsf": 2})  # en una placa, la página se lee como en una tableta: letra grande, sin márgenes vacíos
+            t.update({"w": 640, "dsf": 2})  # en una placa, la página se lee como en una tableta: letra grande, sin márgenes vacíos
         t["h"] = round(t["w"] * H / W)
     if c.get("selector"):
         t.update({"selector": c["selector"], "pad": 12, "dsf": 2})

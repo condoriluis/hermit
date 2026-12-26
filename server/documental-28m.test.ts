@@ -310,3 +310,34 @@ print(json.dumps([miradas.H / 2 + s * (py_ - L.h / 2 - y), miradas.W / 2 + s * (
     assert.ok(izquierda < w * 0.06 && derecha > w * 0.94, `${izquierda} a ${derecha}`)
   }
 })
+
+test('en una ráfaga cada imagen se ve su rato: ningún trozo del video se queda sin imagen', () => {
+  for (const mirada of ['microfilm', 'proyector', 'luz', 'pantalla']) {
+    const [ve, a, b] = py(`
+import miradas
+class C:
+    def __init__(s): s.css, s.pre, s.n = [], [], 0
+    def at(s, x): pass
+    def uid(s, p): s.n += 1; return p + str(s.n)
+    def clip(s, *a, **k): return s.uid("c")
+    video = clip
+L = miradas.LUGARES["${mirada}"](C(), 8.0)
+ve = []
+L.imagen = lambda h: (lambda t0, t1, p: ve.append([t0, t1]))
+L.vacia = lambda *a: None
+L.nueva(0.0, 2.0, L.imagen({}))
+L.rafaga([{}] * 6, 2.0, 5.0)
+L.nueva(5.0, 8.0, L.imagen({}))
+L.termina()
+print(json.dumps([ve, 2.0, 5.0]))`)
+    for (let t = a + 0.02; t < b; t += 0.1)
+      assert.ok(
+        ve.some(([de, hasta]: number[]) => de <= t && t < hasta + 0.07),
+        `${mirada}: segundo ${t.toFixed(1)} sin imagen, ${JSON.stringify(ve)}`
+      )
+    assert.ok(
+      ve.slice(1, 7).every(([de, hasta]: number[]) => hasta - de > 0.3),
+      `${mirada}: ${JSON.stringify(ve)}`
+    )
+  }
+})

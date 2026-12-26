@@ -142,21 +142,19 @@ class Servidor:
             def log_message(self, *a):
                 pass
 
-        # Dos proyectos a la vez comparten la página: el segundo espera su turno.
-        for vez in range(600):
-            try:
-                self.s = ThreadingHTTPServer(("127.0.0.1", guion.PUERTO), H)
-                break
-            except OSError:
-                if vez == 599:
-                    raise
-                time.sleep(0.5)
+        # Con otro proyecto a la vez, la página la sirve el primero: las capturas salen en los primeros segundos.
+        try:
+            self.s = ThreadingHTTPServer(("127.0.0.1", guion.PUERTO), H)
+        except OSError:
+            self.s = None
+            return self
         threading.Thread(target=self.s.serve_forever, daemon=True).start()
         return self
 
     def __exit__(self, *a):
-        self.s.shutdown()
-        self.s.server_close()
+        if self.s:
+            self.s.shutdown()
+            self.s.server_close()
 
 
 def poner(carpeta: Path, cual: str, formato: str) -> Path:

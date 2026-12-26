@@ -391,15 +391,17 @@ class Lugar:
             self.cam.hasta(fin, self.estado(sitio, s1, foco, 0.12))
 
     def rafaga(self, hs, a, b):
-        """Muchas en poco tiempo: la cámara las pasa de largo y se queda en la última."""
-        for h in hs:
+        """Muchas en poco tiempo: la cámara salta de una a otra y se queda en la última."""
+        paso = (b - a) * 0.8 / len(hs)
+        for n, h in enumerate(hs):
             self.k += 1
-            self.placas.append({'k': self.k, 'sitio': self.sitio(self.k), 'sale': a, 'llega': a, 'dibuja': self.imagen({**h, 'clip': None}), 'fin': b})
-        self.cam.hasta(a)
-        fin = fr(a + (b - a) * 0.78)
-        self.cam.hasta(fin, self.estado(self.sitio(self.k), 1.0), 'power2.inOut')
+            sale = max(self.cam.t, fr(a + paso * n))
+            llega = fr(sale + (min(self.LLEGA, paso * 0.6) if self.LLEGA and sale > 0 else 0))
+            self.cam.hasta(sale)
+            self.cam.hasta(llega, self.estado(self.sitio(self.k), 1.0), 'power3.inOut')
+            self.placas.append({'k': self.k, 'sitio': self.sitio(self.k), 'sale': sale, 'llega': llega, 'dibuja': self.imagen({**h, 'clip': None}), 'fin': b})
+        self.t_llega = llega
         self.cam.hasta(b, self.estado(self.sitio(self.k), 1.03))
-        self.placas[-1]['llega'] = self.t_llega = fin
 
     def tras_palabra(self, a, b):
         """Detrás de la palabra roja el lugar se corre y se acerca hasta que una sola imagen llena el ancho: la palabra cae entera en él."""
@@ -931,11 +933,11 @@ class Luz(Lugar):
         p = self.placas[-1]
         r = 250 if VERTICAL else 235
         fx, fy = foco[0] * self.w, foco[1] * self.h
-        de = (fx + (520 if foco[0] < .55 else -520), fy + 620)
+        de = (fx + (420 if foco[0] < .55 else -420), fy - (1300 if VERTICAL else 1000))  # desde arriba, fuera del cuadro: no cruza el subtítulo
         lid, iid = self.c.uid('lu'), self.c.uid('li')
         self.planos.append(a)
         p['encima'] = [(fx, fy, r)]
-        dentro = (f'<div style="position:absolute;inset:0;border-radius:50%;overflow:hidden;background:#111"><img id="{iid}" src="{h["lleno"]}" style="position:absolute;left:0;top:0;'
+        dentro = (f'<div style="position:absolute;inset:0;border-radius:50%;overflow:hidden;background:#dfe6e7"><img id="{iid}" src="{h["lleno"]}" style="position:absolute;left:0;top:0;'
                   f'width:{self.w * z:.0f}px;height:{self.h * z:.0f}px;object-fit:cover"></div>'
                   '<div style="position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 16px #15191b,inset 0 0 0 19px #5b676b,inset 0 18px 46px 10px rgba(0,0,0,.42);'
                   'background:radial-gradient(circle at 32% 24%,rgba(255,255,255,.42),rgba(255,255,255,0) 34%)"></div>')
