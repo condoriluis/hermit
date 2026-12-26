@@ -620,14 +620,16 @@ class _Director:
             l = plano.suave(pasos, 14) if len(pasos) > 2 else plano.arco(pasos[0], pasos[-1], 1 / 6 + 0.09 * (usados[par] - 1), 0 if usados[par] % 2 else -1)
             todos += l
             f = n0 + i * paso
-            if i and (dicho := self.oye_cifra(t["valor"], n0, a + round((b - a) * 0.8))):
+            dicho = self.oye_cifra(t["valor"], n0, a + round((b - a) * 0.8))
+            if i and dicho:
                 f = max(n0 + 8, dicho - 16)
             grosor = t["valor"] / tope * GROSOR[self.v]
             lista.append({"ps": [round(v, 4) for q in l for v in q], "grosor": round(grosor, 3), "f": f, "color": i % 3 if len(fl["tramos"]) <= 3 else 0})
             if grosor < 2:
                 self.fallos.append(f"aviso: en «{fl['id']}», el tramo de {t['de']} a {t['a']} es {tope / t['valor']:.0f} veces menor que el mayor: a escala casi no se ve")
             medio = l[len(l) // 2]
-            self.rotulo(f + 16, b, miles(t["valor"]), medio, "valor", radio=0, pesa=2)
+            # El primero ya corre mientras la voz lo presenta; su cifra espera a que la diga.
+            self.rotulo(max(f + 16, dicho or 0), b, miles(t["valor"]), medio, "valor", radio=0, pesa=2)
         puestos = {}
         for t in fl["tramos"]:
             for x in (t["de"], t["a"]):

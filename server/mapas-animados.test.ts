@@ -476,6 +476,16 @@ test('mapas: quien viaja llega a cada parada cuando la voz la nombra', () => {
       const llega = Array.from({ length: r.f1 - r.f0 }, (_, i) => r.f0 + i).find((g) => lejos(g) < 0.02)
       assert.ok(llega && Math.abs(llega - f) < 24, `${dice} suena en el cuadro ${f} y se llega en el ${llega}`)
     }
+    // Y la cifra de un flujo sale con su palabra, no antes.
+    for (const [dice, cifra] of [
+      ['ocho', '8'],
+      ['cuatro', '4']
+    ]) {
+      const capa = ed.clips.find((c) => c.html.includes('ma-karaoke') && new RegExp(`>${dice}[.,]?<`).test(c.html))
+      const f = (capa?.f0 ?? 0) + Number(new RegExp(`data-t="(\\d+) \\d+">${dice}`).exec(capa?.html ?? '')?.[1])
+      const sale = ed.clips.find((c) => c.html.includes('ma-valor') && c.html.includes(`>${cifra}<`))?.f0
+      assert.ok(sale !== undefined && Math.abs(sale - f) < 6, `«${dice}» suena en el cuadro ${f} y sale en el ${sale}`)
+    }
   } finally {
     v.borrar()
   }
