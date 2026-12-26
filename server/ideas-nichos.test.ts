@@ -425,6 +425,7 @@ test('con videos largos se miden los largos de cada canal, y el otro idioma qued
     assert.equal(n.medidas.length, 1)
     assert.equal(n.medidas[0].red, undefined)
     assert.equal(n.medidas[0].cuentas, 3, n.nombre)
+    assert.equal(n.medidas[0].medidos, 27, n.nombre)
     assert.equal(n.faltan, 0)
   }
   const c = await pedir<Canal>(`${NICHOS}/elegir`, { nichoId: 'n1' })
