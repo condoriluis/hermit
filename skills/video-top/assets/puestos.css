@@ -1,0 +1,380 @@
+/* ==========================================================================
+   TOP CON `puestos` — las piezas y los cinco mundos
+   Los colores y las letras los pone cada top (components/aspecto.py los escribe detrás de este archivo como variables:
+   --pst-fondo, --pst-letra, --pst-acento, --pst-sobre, --pst-otro, --pst-titulo, --pst-texto, --pst-interlinea). Los sitios
+   los pone components/puestos.py, en píxeles del cuadro. Cada capa lleva la clase de su mundo por fuera
+   (`pst-m-cartel`…). Los tops de antes, con `escenas`, usan tokens.css.
+   ========================================================================== */
+
+.pst-frame { position: relative; overflow: hidden; background: var(--pst-fondo); font-variant-numeric: lining-nums; }
+.pst-frame * { box-sizing: border-box; }
+/* Lo que mide el director es la letra: su relleno va por fuera. */
+.pst-frame [data-caja] { box-sizing: content-box; }
+.pst-layer { position: absolute; }
+.pst-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.pst-layer img { display: block; }
+.pst-clip { position: absolute; inset: 0; overflow: hidden; }
+/* Las fotos y los clips vienen de sitios distintos: el mismo revelado y un velo del color del top los hacen de una misma película. */
+.pst-layer img, .pst-clip { filter: var(--pst-revelado); }
+.pst-clip img { filter: none; }
+.pst-retrato:not(.pst-sin-foto) .pst-dentro::after, .pst-cortina::after, .pst-llena::before, .pst-clip::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; background: var(--pst-velo); mix-blend-mode: soft-light; opacity: 0.34; pointer-events: none; }
+.pst-llena > .pst-sombra { z-index: 1; }
+
+/* ---- las letras ----------------------------------------------------------- */
+.pst-letra-titulo { font-family: var(--pst-titulo), sans-serif; line-height: var(--pst-interlinea); text-wrap: balance; white-space: pre-line; }
+.pst-letra-texto { font-family: var(--pst-texto), sans-serif; line-height: 1.22; text-wrap: pretty; white-space: pre-line; }
+.pst-mayus { text-transform: uppercase; }
+.pst-columna { position: absolute; inset: 0; display: flex; flex-direction: column; color: var(--pst-letra); gap: 14px; }
+.pst-columna > * { flex: none; }
+.pst-fila { display: flex; justify-content: space-between; align-items: baseline; width: 100%; }
+.pst-explica { gap: 18px; }
+.pst-cifra, .pst-lugar { color: var(--pst-acento); }
+.pst-valor, .pst-medida { color: var(--pst-acento); }
+.pst-medida { line-height: 1.1; }
+.pst-rotulo { line-height: 1.08; }
+.pst-antetitulo, .pst-fuente { opacity: 0.86; }
+.pst-ilustra { background: var(--pst-fondo); color: var(--pst-letra); padding: 4px 14px; }
+.pst-centro { text-align: center; }
+
+/* ---- el suelo -------------------------------------------------------------- */
+.pst-suelo { position: absolute; inset: 0; background: var(--pst-fondo); overflow: hidden; }
+.pst-suelo::after { content: ""; position: absolute; inset: 0; }
+.pst-m-cartel .pst-suelo::after { background: linear-gradient(102deg, transparent 61%, color-mix(in srgb, var(--pst-letra) 7%, transparent) 61.1%); }
+.pst-m-cartel .pst-suelo-puesto::after { background: linear-gradient(102deg, var(--pst-acento) 34%, transparent 34.1%); }
+.pst-m-cartel .pst-suelo-golpe::after { background: linear-gradient(102deg, var(--pst-acento) 52%, transparent 52.1%); }
+.pst-m-cartel .pst-suelo-espejo::after { background: linear-gradient(78deg, transparent 47.9%, var(--pst-acento) 48%); }
+.pst-m-lamina .pst-suelo::after { inset: 26px; border: 3px solid var(--pst-letra); outline: 1px solid var(--pst-letra); outline-offset: -14px; opacity: 0.55; }
+.pst-m-plano .pst-suelo::after {
+  background-image:
+    linear-gradient(currentColor 2px, transparent 2px), linear-gradient(90deg, currentColor 2px, transparent 2px),
+    linear-gradient(currentColor 1px, transparent 1px), linear-gradient(90deg, currentColor 1px, transparent 1px);
+  background-size: 240px 240px, 240px 240px, 48px 48px, 48px 48px;
+  color: var(--pst-letra); opacity: 0.11;
+}
+.pst-m-arcade .pst-suelo::after {
+  background: repeating-linear-gradient(0deg, transparent 0 8px, color-mix(in srgb, var(--pst-letra) 5%, transparent) 8px 16px);
+}
+.pst-m-arcade .pst-suelo-puesto::after {
+  background:
+    conic-gradient(color-mix(in srgb, var(--pst-acento) 26%, transparent) 25%, transparent 0 50%, color-mix(in srgb, var(--pst-acento) 26%, transparent) 0 75%, transparent 0) 0 0 / 96px 96px;
+  mask-image: linear-gradient(#000 0 7%, transparent 7% 93%, #000 93%);
+}
+.pst-m-revista .pst-suelo::after { inset: auto; }
+.pst-m-revista .pst-suelo-puesto { background: linear-gradient(90deg, color-mix(in srgb, var(--pst-acento) 14%, var(--pst-fondo)) 46%, var(--pst-fondo) 46%); }
+.pst-suelta { position: absolute; inset: 0; }
+.pst-filo { fill: var(--pst-acento); }
+.pst-destello { position: absolute; inset: 0; background: var(--pst-letra); }
+
+/* ---- por dónde va, y de quién se habla -------------------------------------- */
+.pst-falta { fill: var(--pst-letra); opacity: 0.24; }
+.pst-ya { fill: var(--pst-letra); opacity: 0.72; }
+.pst-va { fill: var(--pst-acento); }
+.pst-tacha { stroke: var(--pst-letra); stroke-width: 6; }
+.pst-sello { fill: none; stroke: var(--pst-acento); stroke-width: 6; }
+.pst-marcador.pst-en-foto { position: absolute; inset: -14px; background: var(--pst-fondo); padding: 0; }
+.pst-marcador.pst-en-foto svg { inset: 14px; width: calc(100% - 28px); height: calc(100% - 28px); }
+.pst-chapa { position: absolute; left: 0; top: 0; display: flex; align-items: stretch; width: max-content; max-width: 100%; height: 62px; }
+.pst-chapa-marcas { padding: 0 22px 0 6px; background: color-mix(in srgb, var(--pst-letra) 11%, var(--pst-fondo)); }
+.pst-layer .pst-chapa .pst-chapa-marcas svg { position: static; inset: auto; display: block; overflow: visible; }
+.pst-chapa > * { display: flex; align-items: center; line-height: 1; white-space: nowrap; }
+.pst-chapa-num { background: var(--pst-acento); color: var(--pst-sobre); min-width: 72px; justify-content: center; }
+.pst-chapa-nombre { padding: 0 20px; background: color-mix(in srgb, var(--pst-letra) 11%, var(--pst-fondo)); color: var(--pst-letra); }
+.pst-m-lamina .pst-chapa, .pst-m-revista .pst-chapa { border-bottom: 4px solid var(--pst-acento); }
+.pst-m-lamina .pst-chapa-nombre, .pst-m-revista .pst-chapa-nombre, .pst-m-lamina .pst-chapa-marcas, .pst-m-revista .pst-chapa-marcas { background: var(--pst-fondo); }
+.pst-m-plano .pst-chapa { outline: 3px solid var(--pst-acento); outline-offset: -3px; }
+.pst-m-arcade .pst-chapa { box-shadow: 0 0 0 6px var(--pst-letra); }
+.pst-m-cartel .pst-chapa { clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%); }
+.pst-m-cartel .pst-chapa-marcas { padding-right: 40px; }
+
+/* ---- el recuadro de una gráfica ----------------------------------------------- */
+.pst-panel, .pst-retrato { position: absolute; inset: 0; }
+.pst-dentro { position: absolute; inset: 0; overflow: hidden; }
+.pst-retrato .pst-dentro > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pst-m-cartel .pst-panel { background: color-mix(in srgb, var(--pst-letra) 8%, var(--pst-fondo)); border-bottom: 12px solid var(--pst-acento); }
+.pst-m-lamina .pst-panel { background: color-mix(in srgb, #fff 55%, var(--pst-fondo)); border: 3px solid var(--pst-letra); }
+.pst-m-plano .pst-panel { border: 3px solid color-mix(in srgb, var(--pst-letra) 70%, var(--pst-fondo)); background: color-mix(in srgb, var(--pst-letra) 4%, var(--pst-fondo)); }
+.pst-m-arcade .pst-panel { background: color-mix(in srgb, #000 35%, var(--pst-fondo)); border: 10px solid var(--pst-letra); }
+.pst-m-revista .pst-panel { background: color-mix(in srgb, var(--pst-acento) 9%, var(--pst-fondo)); }
+.pst-panel.pst-cielo { border-color: transparent; background: none; }
+
+.pst-m-cartel .pst-retrato { clip-path: polygon(16% 0, 100% 0, 84% 100%, 0 100%); }
+.pst-m-cartel .pst-de-foto, .pst-m-cartel .pst-de-duelo { clip-path: polygon(5% 0, 100% 0, 95% 100%, 0 100%); }
+.pst-m-lamina .pst-retrato { background: #fff; padding: 0; border: 3px solid var(--pst-letra); }
+.pst-m-lamina .pst-retrato .pst-dentro { inset: 20px; }
+.pst-m-plano .pst-retrato { border: 3px solid var(--pst-letra); }
+.pst-m-plano .pst-retrato::after {
+  content: ""; position: absolute; inset: -18px; color: var(--pst-acento);
+  background:
+    linear-gradient(currentColor, currentColor) 0 0 / 60px 8px, linear-gradient(currentColor, currentColor) 0 0 / 8px 60px,
+    linear-gradient(currentColor, currentColor) 100% 0 / 60px 8px, linear-gradient(currentColor, currentColor) 100% 0 / 8px 60px,
+    linear-gradient(currentColor, currentColor) 0 100% / 60px 8px, linear-gradient(currentColor, currentColor) 0 100% / 8px 60px,
+    linear-gradient(currentColor, currentColor) 100% 100% / 60px 8px, linear-gradient(currentColor, currentColor) 100% 100% / 8px 60px;
+  background-repeat: no-repeat;
+}
+.pst-m-arcade .pst-retrato { border: 12px solid var(--pst-letra); box-shadow: 18px 18px 0 var(--pst-acento); }
+.pst-sin-foto .pst-dentro { background: color-mix(in srgb, var(--pst-letra) 10%, var(--pst-fondo)); }
+
+/* ---- las figuras ---------------------------------------------------------------- */
+.pst-uno .pst-lleno, rect.pst-uno, circle.pst-uno { fill: var(--pst-acento); }
+.pst-dos .pst-lleno, rect.pst-dos, circle.pst-dos { fill: var(--pst-otro); }
+.pst-apagado .pst-lleno, rect.pst-apagado { fill: color-mix(in srgb, var(--pst-letra) 22%, var(--pst-fondo)); }
+.pst-corte { fill: none; stroke: var(--pst-fondo); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.pst-m-plano .pst-figura .pst-lleno { fill-opacity: 0.5; stroke-width: 3; vector-effect: non-scaling-stroke; }
+.pst-m-plano .pst-uno .pst-lleno { stroke: var(--pst-acento); }
+.pst-m-plano .pst-dos .pst-lleno { stroke: var(--pst-otro); }
+.pst-m-plano .pst-apagado .pst-lleno { stroke: color-mix(in srgb, var(--pst-letra) 40%, var(--pst-fondo)); }
+.pst-m-plano .pst-corte { stroke: var(--pst-letra); opacity: 0.6; }
+.pst-piso { fill: none; stroke: var(--pst-letra); stroke-width: 5; vector-effect: non-scaling-stroke; }
+.pst-cota { fill: none; stroke: var(--pst-letra); stroke-width: 5; }
+.pst-cota[pathLength], .pst-senal, .pst-flecha, .pst-trazo { stroke-dasharray: 1 1.1; }
+.pst-guia { fill: none; stroke: var(--pst-letra); stroke-width: 3; opacity: 0.6; }
+.pst-disco { stroke: var(--pst-fondo); stroke-width: 4; }
+
+/* ---- el mapa ---------------------------------------------------------------------- */
+.pst-mar { fill: color-mix(in srgb, #2f7fa6 50%, var(--pst-fondo)); }
+.pst-meridianos { fill: none; stroke: var(--pst-letra); stroke-width: 1.5; opacity: 0.2; }
+.pst-tierra { fill: color-mix(in srgb, var(--pst-letra) 46%, var(--pst-fondo)); stroke: var(--pst-fondo); stroke-width: 1; }
+.pst-giro { stroke: none; visibility: hidden; }
+.pst-pais { fill: var(--pst-acento); stroke: var(--pst-fondo); stroke-width: 1; }
+.pst-borde { fill: none; stroke: var(--pst-letra); stroke-width: 5; vector-effect: non-scaling-stroke; }
+.pst-pin { fill: var(--pst-letra); stroke: var(--pst-fondo); stroke-width: 6; }
+.pst-onda { fill: none; stroke: var(--pst-letra); stroke-width: 6; }
+
+/* ---- el dibujo ------------------------------------------------------------------------ */
+.pst-nodo { fill: color-mix(in srgb, var(--pst-letra) 12%, var(--pst-fondo)); stroke: var(--pst-letra); stroke-width: 5; }
+.pst-flecha, .pst-senal, .pst-hilo { fill: none; stroke: var(--pst-letra); stroke-width: 6; }
+.pst-punta { fill: none; stroke: var(--pst-letra); stroke-width: 6; stroke-linecap: square; }
+.pst-capa { fill: color-mix(in srgb, var(--pst-otro) calc(20% + var(--n) * 70%), var(--pst-fondo)); stroke: var(--pst-fondo); stroke-width: 3; }
+.pst-hilo { stroke: var(--pst-letra); stroke-width: 7; }
+.pst-punto { fill: var(--pst-acento); stroke: var(--pst-fondo); stroke-width: 4; }
+rect.pst-riel { fill: color-mix(in srgb, var(--pst-letra) 9%, var(--pst-fondo)); }
+.pst-onda-fija { fill: none; stroke: var(--pst-letra); stroke-width: 5; }
+.pst-marca-valor { background: var(--pst-fondo); color: var(--pst-letra); padding: 4px 16px; }
+.pst-trazo { fill: none; stroke: var(--pst-letra); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.pst-columna:has(> .pst-fila) .pst-rotulo, .pst-columna:has(> .pst-fila) .pst-medida { white-space: nowrap; }
+
+/* ---- antes y ahora --------------------------------------------------------------------- */
+.pst-cortina { position: absolute; inset: 0; overflow: hidden; }
+.pst-cortina img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pst-tirador { position: absolute; inset: 0; background: var(--pst-acento); }
+.pst-tirador i { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px; background: var(--pst-acento); clip-path: polygon(0 50%, 42% 8%, 42% 92%, 42% 8%, 58% 8%, 100% 50%, 58% 92%, 42% 92%); }
+.pst-fecha { background: var(--pst-fondo); color: var(--pst-letra); padding: 8px 22px; line-height: 1.1; }
+.pst-fecha-ahora { background: var(--pst-acento); color: var(--pst-sobre); }
+
+/* ---- la lupa ------------------------------------------------------------------------------- */
+.pst-con-foto .pst-dentro > img { position: absolute; max-width: none; }
+.pst-velo { position: absolute; inset: 0; background: color-mix(in srgb, var(--pst-fondo) 58%, transparent); }
+.pst-aro { fill: none; stroke: var(--pst-acento); stroke-width: 9; }
+.pst-lupa { position: absolute; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 12px var(--pst-acento), 0 20px 50px rgba(0, 0, 0, 0.45); }
+.pst-lupa img { position: absolute; max-width: none; }
+.pst-m-arcade .pst-lupa, .pst-m-plano .pst-lupa { border-radius: 0; }
+
+/* ---- una foto a todo el cuadro ---------------------------------------------------------------- */
+.pst-llena { position: absolute; inset: 0; overflow: hidden; }
+.pst-llena > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pst-sombra { position: absolute; inset: 0; background: linear-gradient(to top, color-mix(in srgb, var(--pst-fondo) 96%, transparent) 10%, color-mix(in srgb, var(--pst-fondo) 72%, transparent) 34%, transparent 54%); }
+/* En vertical las letras van a media altura: la sombra es una banda, y debajo la imagen sigue hasta el borde. */
+.pst-sombra.pst-de-vertical { background: linear-gradient(to bottom, transparent 42%, color-mix(in srgb, var(--pst-fondo) 80%, transparent) 54%, color-mix(in srgb, var(--pst-fondo) 78%, transparent) 70%, transparent 84%); }
+.pst-dato { border-left: 14px solid var(--pst-acento); padding-left: 30px; }
+
+/* ---- la tarjeta de un puesto --------------------------------------------------------------------- */
+.pst-num { line-height: 0.9; white-space: nowrap; }
+.pst-caja-num { overflow: visible; }
+.pst-m-cartel .pst-num { color: var(--pst-sobre); }
+.pst-m-cartel .pst-nombre { background: var(--pst-letra); color: var(--pst-fondo); padding: 10px 30px 4px; }
+.pst-m-cartel .pst-valor { background: var(--pst-fondo); color: var(--pst-acento); padding: 6px 30px; }
+.pst-m-cartel .pst-placa, .pst-m-cartel .pst-resultado, .pst-m-cartel .pst-placa-caida { gap: 0; }
+.pst-m-cartel .pst-categoria { background: var(--pst-fondo); color: var(--pst-acento); padding: 10px 30px 4px; }
+.pst-m-cartel .pst-apertura .pst-promesa { color: var(--pst-letra); -webkit-text-stroke: 0.14em var(--pst-fondo); paint-order: stroke fill; }
+.pst-m-cartel .pst-cuantos { color: var(--pst-sobre); line-height: 0.95; }
+.pst-m-lamina .pst-num { background: var(--pst-acento); color: var(--pst-sobre); width: 230px; height: 230px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.pst-m-lamina .pst-nombre { border-bottom: 3px solid var(--pst-letra); padding-bottom: 14px; }
+.pst-m-lamina .pst-categoria { color: var(--pst-acento); }
+.pst-m-plano .pst-num { color: transparent; -webkit-text-stroke: 9px var(--pst-acento); }
+.pst-m-plano .pst-valor { border: 3px solid var(--pst-acento); padding: 6px 20px; background: var(--pst-fondo); }
+.pst-m-plano .pst-categoria { color: var(--pst-acento); }
+.pst-m-arcade .pst-num { color: var(--pst-acento); text-shadow: 12px 12px 0 color-mix(in srgb, var(--pst-letra) 34%, var(--pst-fondo)); }
+.pst-m-arcade .pst-valor { background: var(--pst-acento); color: var(--pst-sobre); padding: 8px 22px; }
+/* La letra de bloques es delgada: el contorno del mismo color la engorda sin perder sus esquinas. */
+.pst-m-arcade .pst-letra-titulo:not(.pst-chapa-num) { -webkit-text-stroke: 0.045em currentColor; }
+.pst-m-arcade .pst-categoria { color: var(--pst-acento); }
+.pst-m-revista .pst-num { color: var(--pst-acento); line-height: 0.8; }
+.pst-m-revista .pst-nombre { background: var(--pst-fondo); padding: 18px 26px 6px; }
+.pst-m-revista .pst-chapa-num { font-family: var(--pst-texto), sans-serif; }
+.pst-m-revista .pst-placa:not(.pst-en-vertical) .pst-valor { align-self: stretch; }
+.pst-m-revista .pst-valor { background: var(--pst-fondo); padding: 0 26px 14px; }
+.pst-m-revista .pst-placa { gap: 0; }
+.pst-m-revista .pst-categoria { background: var(--pst-fondo); color: var(--pst-acento); padding: 14px 26px; }
+.pst-cuantos { color: var(--pst-acento); }
+.pst-regla { gap: 22px; }
+/* En vertical el nombre va sobre la imagen: siempre en su placa. */
+.pst-m-lamina .pst-en-vertical > *, .pst-m-plano .pst-en-vertical .pst-nombre, .pst-m-arcade .pst-en-vertical .pst-nombre { background: var(--pst-fondo); padding: 12px 28px; }
+.pst-m-lamina .pst-en-vertical, .pst-m-plano .pst-en-vertical { gap: 0; }
+.pst-de-imagen { background: var(--pst-fondo); color: var(--pst-letra); padding: 8px 18px; }
+.pst-raya-de-regla { fill: none; stroke: var(--pst-letra); stroke-width: 3; stroke-dasharray: 14 12; opacity: 0.55; }
+.pst-de-regla { color: var(--pst-letra); }
+.pst-m-cartel .pst-tira { clip-path: none; }
+.pst-m-arcade .pst-tira { box-shadow: none; border-width: 8px; }
+.pst-m-lamina .pst-tira .pst-dentro { inset: 10px; }
+.pst-tapado { position: absolute; inset: 0; background: var(--pst-acento); }
+.pst-signo-chico { color: var(--pst-sobre); line-height: 1; }
+
+.pst-layer .pst-explica .pst-valor { background: none; border: 0; padding: 0; color: var(--pst-acento); }
+
+/* ---- el tablero ------------------------------------------------------------------------------------ */
+.pst-celda { position: absolute; inset: 0; display: flex; align-items: center; gap: 22px; padding: 0 30px; color: var(--pst-letra); background: color-mix(in srgb, var(--pst-letra) 12%, var(--pst-fondo)); }
+.pst-celda-num { color: var(--pst-acento); flex: none; }
+.pst-celda-nombre { line-height: 1.08; }
+.pst-angosta { flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; }
+.pst-cayo { background: color-mix(in srgb, var(--pst-letra) 6%, var(--pst-fondo)); color: color-mix(in srgb, var(--pst-letra) 62%, var(--pst-fondo)); }
+.pst-cae { background: var(--pst-acento); color: var(--pst-sobre); }
+.pst-cae .pst-celda-num { color: var(--pst-sobre); }
+.pst-raya path { fill: none; stroke: var(--pst-letra); stroke-width: 7; vector-effect: non-scaling-stroke; opacity: 0.7; }
+.pst-cae .pst-raya path { stroke: var(--pst-sobre); stroke-dasharray: 1 1.1; opacity: 1; vector-effect: none; stroke-width: 3; }
+.pst-m-lamina .pst-celda, .pst-m-revista .pst-celda { border-bottom: 4px solid var(--pst-letra); }
+.pst-m-plano .pst-celda { outline: 3px solid color-mix(in srgb, var(--pst-letra) 60%, var(--pst-fondo)); }
+.pst-m-arcade .pst-celda { border: 8px solid color-mix(in srgb, var(--pst-letra) 70%, var(--pst-fondo)); }
+.pst-fuera { background: var(--pst-acento); color: var(--pst-sobre); padding: 8px 26px; line-height: 1.1; }
+
+/* ---- la pista y el duelo ----------------------------------------------------------------------------- */
+.pst-lona { fill: var(--pst-otro); }
+.pst-pliegue { fill: none; stroke: var(--pst-fondo); stroke-width: 6; opacity: 0.4; }
+.pst-signo { color: var(--pst-fondo); line-height: 1; }
+.pst-contra { background: var(--pst-acento); color: var(--pst-sobre); padding: 14px 30px; line-height: 1; }
+.pst-sello-gana { background: var(--pst-letra); color: var(--pst-fondo); padding: 12px 26px; line-height: 1; }
+.pst-resultado { gap: 4px; }
+.pst-resultado .pst-valor { color: var(--pst-letra); background: none; border: 0; padding: 0; }
+.pst-gano .pst-nombre, .pst-gano .pst-valor { color: var(--pst-acento); }
+.pst-m-cartel .pst-resultado .pst-nombre, .pst-m-revista .pst-resultado .pst-nombre { background: none; padding: 0; color: var(--pst-letra); }
+.pst-m-cartel .pst-gano .pst-nombre, .pst-m-revista .pst-gano .pst-nombre { color: var(--pst-acento); }
+.pst-m-lamina .pst-resultado .pst-nombre { border: 0; padding: 0; }
+
+/* ---- los subtítulos: en su faja, o con contorno en `cartel` ---------------------------------------------- */
+.pst-renglon { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
+.pst-subtitulo { white-space: nowrap; line-height: 1.2; font-family: var(--pst-texto), sans-serif; color: var(--pst-letra); background: var(--pst-fondo); padding: 10px 26px; }
+.pst-subtitulo .w.on { color: var(--pst-acento); }
+.pst-m-cartel .pst-subtitulo { font-family: var(--pst-titulo), sans-serif; color: #fff; background: none; -webkit-text-stroke: 0.2em #0b0b0c; paint-order: stroke fill; letter-spacing: 0.012em; }
+.pst-m-lamina .pst-subtitulo, .pst-m-revista .pst-subtitulo { box-shadow: inset 0 -5px 0 var(--pst-acento); }
+.pst-m-plano .pst-subtitulo { outline: 3px solid var(--pst-acento); }
+.pst-m-arcade .pst-subtitulo { box-shadow: 0 0 0 6px var(--pst-letra); }
+.pst-m-lamina .pst-subtitulo .w.on, .pst-m-revista .pst-subtitulo .w.on { background: var(--pst-acento); color: var(--pst-sobre); box-shadow: 0 0 0 0.09em var(--pst-acento); }
+
+/* ---- el lugar: la foto del puesto detrás de todo lo que se cuenta de él ----------------------------------------
+   En los mundos oscuros se queda en penumbra; en los claros es un grabado en su papel (lámina) o una foto lavada (revista).
+   El velo pesa más donde van las letras, y abajo, en vertical, se abre. */
+.pst-lugar { position: absolute; inset: 0; overflow: hidden; background: var(--pst-fondo); }
+.pst-lugar > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: var(--pst-revelado) blur(5px); }
+.pst-lugar.pst-de-corte > img { filter: var(--pst-revelado); }
+.pst-velo-lugar { position: absolute; inset: 0; --v: var(--pst-fondo);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--v) 74%, transparent), color-mix(in srgb, var(--v) 58%, transparent) 60%, color-mix(in srgb, var(--v) 26%, transparent) 88%); }
+.pst-letras-arriba .pst-velo-lugar { background: linear-gradient(to bottom, color-mix(in srgb, var(--v) 88%, transparent) 26%, color-mix(in srgb, var(--v) 56%, transparent) 40%, color-mix(in srgb, var(--v) 26%, transparent) 88%); }
+.pst-letras-abajo .pst-velo-lugar { background: linear-gradient(to bottom, color-mix(in srgb, var(--v) 66%, transparent) 40%, color-mix(in srgb, var(--v) 84%, transparent) 58%, color-mix(in srgb, var(--v) 84%, transparent) 68%, color-mix(in srgb, var(--v) 24%, transparent) 90%); }
+.pst-letras-izquierda .pst-velo-lugar { background: linear-gradient(to right, color-mix(in srgb, var(--v) 90%, transparent) 26%, color-mix(in srgb, var(--v) 46%, transparent) 60%); }
+.pst-letras-derecha .pst-velo-lugar { background: linear-gradient(to left, color-mix(in srgb, var(--v) 90%, transparent) 26%, color-mix(in srgb, var(--v) 46%, transparent) 60%); }
+.pst-m-plano .pst-lugar > img { filter: grayscale(1) contrast(1.3) brightness(1.1) blur(3px); mix-blend-mode: luminosity; opacity: 0.75; }
+.pst-m-plano .pst-lugar::after { content: ""; position: absolute; inset: 0; color: var(--pst-letra); opacity: 0.13;
+  background-image: linear-gradient(currentColor 2px, transparent 2px), linear-gradient(90deg, currentColor 2px, transparent 2px), linear-gradient(currentColor 1px, transparent 1px), linear-gradient(90deg, currentColor 1px, transparent 1px);
+  background-size: 240px 240px, 240px 240px, 48px 48px, 48px 48px; }
+.pst-m-arcade .pst-lugar::after { content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(0deg, transparent 0 8px, color-mix(in srgb, var(--pst-fondo) 34%, transparent) 8px 12px), repeating-linear-gradient(90deg, transparent 0 8px, color-mix(in srgb, var(--pst-fondo) 34%, transparent) 8px 12px); }
+.pst-lugar.pst-de-corte .pst-velo-lugar { background: linear-gradient(to bottom, color-mix(in srgb, var(--v) 82%, transparent) 40%, color-mix(in srgb, var(--v) 40%, transparent)); }
+.pst-lugar.pst-tras-la-regla .pst-velo-lugar { background: linear-gradient(to bottom, color-mix(in srgb, var(--v) 88%, transparent) 40%, color-mix(in srgb, var(--v) 66%, transparent)); }
+.pst-bulto { opacity: 0.4; }
+
+/* ---- sobre qué se dibuja una gráfica en cada mundo ---------------------------------------------------------------- */
+.pst-franja { fill: color-mix(in srgb, var(--pst-fondo) 66%, transparent); }
+path.pst-uno { fill: var(--pst-acento); }
+.pst-filete { fill: none; stroke: var(--pst-letra); stroke-width: 6; }
+.pst-filete-fino { fill: none; stroke: var(--pst-letra); stroke-width: 2; }
+.pst-cianotipo { fill: var(--pst-fondo); fill-opacity: 0.58; }
+.pst-regla-fina { fill: none; stroke: var(--pst-letra); stroke-width: 2; opacity: 0.7; }
+.pst-esquinas { fill: none; stroke: var(--pst-acento); stroke-width: 7; }
+.pst-pantalla { fill: color-mix(in srgb, #000 45%, var(--pst-fondo)); fill-opacity: 0.74; }
+.pst-barrido { fill: #000; opacity: 0.2; }
+.pst-borde-pantalla { fill: none; stroke: var(--pst-letra); stroke-width: 12; }
+
+/* ---- las cosas con cuerpo (components/cuerpo.py) --------------------------------------------------------------------- */
+.pst-dibujo { position: absolute; inset: 0; }
+.pst-contorno { fill: color-mix(in srgb, var(--pst-letra) 9%, transparent); stroke: var(--pst-letra); stroke-opacity: 0.42; stroke-width: 3; stroke-dasharray: 9 8; vector-effect: non-scaling-stroke; }
+.pst-cuerpo { filter: drop-shadow(0 9px 7px rgba(0, 0, 0, 0.32)); }
+.pst-m-plano .pst-cuerpo, .pst-m-lamina .pst-cuerpo, .pst-m-arcade .pst-cuerpo { filter: none; }
+.pst-m-plano .pst-cara { stroke-width: 4; vector-effect: non-scaling-stroke; }
+.pst-tinta { fill: none; stroke: var(--pst-letra); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.pst-cuerpo .pst-corte { stroke-width: 2; }
+.pst-m-plano .pst-cuerpo .pst-corte { opacity: 0.75; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.pst-haz { mix-blend-mode: screen; }
+.pst-m-lamina .pst-haz, .pst-m-revista .pst-haz { mix-blend-mode: normal; }
+.pst-pilar { filter: drop-shadow(14px 0 9px rgba(0, 0, 0, 0.45)); }
+.pst-filo-capa { fill: none; stroke-width: 5; opacity: 0.85; }
+.pst-velo-capa { fill: var(--pst-fondo); }
+.pst-canto { fill: color-mix(in srgb, #000 62%, var(--pst-otro)); }
+.pst-tubo { fill: none; stroke: var(--pst-acento); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.pst-tubo-luz { fill: none; stroke: #fff; stroke-opacity: 0.55; stroke-width: 0.7; stroke-linecap: round; stroke-linejoin: round; }
+.pst-aro-fijo { fill: none; stroke: var(--pst-letra); stroke-width: 5; opacity: 0.8; }
+
+/* Los rótulos van sobre la imagen: cada uno con su chapa. */
+.pst-rotulos .pst-rotulo, .pst-rotulos .pst-medida { background: color-mix(in srgb, var(--pst-fondo) 84%, transparent); box-shadow: 0 0 0 9px color-mix(in srgb, var(--pst-fondo) 84%, transparent); }
+.pst-rotulos { gap: 8px; }
+.pst-junta { gap: 2px; }
+.pst-m-arcade .pst-explica { background: color-mix(in srgb, #000 40%, var(--pst-fondo)); box-shadow: 0 0 0 12px color-mix(in srgb, #000 40%, var(--pst-fondo)), 0 0 0 20px var(--pst-letra); }
+.pst-llena.pst-con-foto .pst-dentro > img { position: absolute; max-width: none; }
+.pst-abre { stroke-width: 6; }
+
+/* ---- la lámina: una página de libro ---------------------------------------------------------------------------------------
+   Papel con su grano y su luz, el pliegue del lomo, y la foto impresa en él como un grabado que se pierde hacia las letras. */
+.pst-m-lamina .pst-suelo, .pst-m-lamina .pst-lugar { background-color: var(--pst-fondo); }
+.pst-m-lamina .pst-suelo::after, .pst-m-lamina .pst-lugar::after { content: ""; position: absolute; inset: 0; border: 0; outline: 0; opacity: 1; pointer-events: none; mix-blend-mode: multiply;
+  background:
+    radial-gradient(120% 90% at 30% 12%, transparent 45%, color-mix(in srgb, #6b4a1c 34%, transparent) 130%),
+    linear-gradient(to right, color-mix(in srgb, #4a3312 46%, transparent), color-mix(in srgb, #4a3312 14%, transparent) 2.2%, transparent 6%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1100' height='1100'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .02' numOctaves='5' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .3 0 0 0 0 .14 0 0 0 .3 -.1'/%3E%3C/filter%3E%3Crect width='1100' height='1100' filter='url(%23g)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .22 0 0 0 0 .1 0 0 0 .4 -.13'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23f)'/%3E%3C/svg%3E"); }
+.pst-m-lamina .pst-lugar > img { filter: grayscale(0.72) contrast(1.22) sepia(0.32) blur(1.5px); mix-blend-mode: multiply; opacity: 0.78; }
+.pst-m-lamina .pst-lugar .pst-velo-lugar { background: linear-gradient(to bottom, color-mix(in srgb, var(--v) 90%, transparent) 40%, color-mix(in srgb, var(--v) 72%, transparent) 62%, transparent 86%), repeating-linear-gradient(-38deg, color-mix(in srgb, var(--v) 46%, transparent) 0 2px, transparent 2px 7px); }
+.pst-m-lamina .pst-letras-izquierda .pst-velo-lugar { background: linear-gradient(to right, color-mix(in srgb, var(--v) 96%, transparent) 26%, color-mix(in srgb, var(--v) 74%, transparent) 70%, color-mix(in srgb, var(--v) 40%, transparent)), repeating-linear-gradient(-38deg, color-mix(in srgb, var(--v) 46%, transparent) 0 2px, transparent 2px 7px); }
+.pst-m-lamina .pst-letras-derecha .pst-velo-lugar { background: linear-gradient(to left, color-mix(in srgb, var(--v) 96%, transparent) 26%, color-mix(in srgb, var(--v) 74%, transparent) 70%, color-mix(in srgb, var(--v) 40%, transparent)), repeating-linear-gradient(-38deg, color-mix(in srgb, var(--v) 46%, transparent) 0 2px, transparent 2px 7px); }
+.pst-letra-nota { font-family: var(--pst-nota), cursive; line-height: 1; }
+/* La tinta: el contorno se dibuja solo, y el color entra después. */
+.pst-contorno.pst-a-tinta { fill: none; stroke-opacity: 0.8; stroke-width: 3; stroke-dasharray: 1 1.1; vector-effect: none; }
+.pst-regla-a-mano { fill: none; stroke: var(--pst-letra); stroke-width: 3.5; stroke-dasharray: 1 1.1; opacity: 0.8; }
+.pst-m-lamina .pst-rotulos .pst-rotulo, .pst-m-lamina .pst-rotulos .pst-medida { background: none; box-shadow: none; text-shadow: 0 0 10px var(--pst-fondo), 0 0 10px var(--pst-fondo), 0 0 18px var(--pst-fondo), 0 0 26px var(--pst-fondo); }
+
+/* ---- los duelos (components/duelos.py) ---------------------------------------------------------------------------------- */
+.pst-mitad { position: absolute; inset: 0; }
+.pst-media-foto { overflow: hidden; }
+.pst-media-foto img { width: 100%; height: 100%; object-fit: cover; }
+.pst-media-sola { background: color-mix(in srgb, var(--pst-letra) 10%, var(--pst-fondo)); }
+.pst-junta-duelo { fill: none; stroke: var(--pst-acento); stroke-width: 14; stroke-dasharray: 1 1.1; }
+.pst-layer .pst-en-duelo .pst-nombre { background: var(--pst-fondo); border: 0; border-bottom: 8px solid currentColor; padding: 12px 26px 14px; line-height: 1; }
+.pst-layer .pst-en-duelo .pst-lado-0 { color: var(--pst-acento); }
+.pst-layer .pst-en-duelo .pst-lado-1 { color: var(--pst-otro); }
+.pst-lugar.pst-lejos > img { filter: var(--pst-revelado) blur(9px); }
+.pst-m-lamina .pst-lugar.pst-lejos > img { filter: grayscale(0.6) sepia(0.3) blur(6px); opacity: 0.95; }
+.pst-lugar.pst-asoma { -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent); mask-image: linear-gradient(to bottom, #000 72%, transparent); }
+.pst-lugar.pst-asoma > img, .pst-m-lamina .pst-lugar.pst-asoma > img { filter: var(--pst-revelado); opacity: 1; mix-blend-mode: normal; }
+.pst-m-lamina .pst-lugar.pst-asoma::after { opacity: 0.45; }
+.pst-lejos .pst-velo-lugar, .pst-m-lamina .pst-lugar.pst-lejos .pst-velo-lugar { background: linear-gradient(to bottom, color-mix(in srgb, var(--v) 72%, transparent), color-mix(in srgb, var(--v) 40%, transparent)); }
+.pst-m-lamina .pst-lugar.pst-de-triunfo::after { opacity: 0.45; }
+.pst-lugar.pst-de-triunfo > img, .pst-m-lamina .pst-lugar.pst-de-triunfo > img { filter: var(--pst-revelado); opacity: 1; mix-blend-mode: normal; }
+.pst-lugar.pst-de-triunfo .pst-velo-lugar, .pst-m-lamina .pst-lugar.pst-de-triunfo .pst-velo-lugar { background: linear-gradient(to top, color-mix(in srgb, var(--v) 92%, transparent) 16%, color-mix(in srgb, var(--v) 60%, transparent) 40%, transparent 66%); }
+.pst-tramo-a { fill: var(--pst-letra); }
+.pst-tramo-b { fill: color-mix(in srgb, var(--pst-letra) 34%, var(--pst-fondo)); }
+.pst-de-mas { stroke: var(--pst-acento); stroke-width: 9; stroke-dasharray: 1 1.1; fill: none; }
+.pst-fin { fill: none; stroke: var(--pst-letra); stroke-width: 4; stroke-dasharray: 14 12; opacity: 0.8; vector-effect: non-scaling-stroke; }
+.pst-columna.pst-en-fila { flex-direction: row; gap: 34px; }
+.pst-en-fila .pst-nombre, .pst-en-fila .pst-valor { white-space: nowrap; }
+.pst-layer .pst-triunfo .pst-valor { line-height: 0.95; }
+.pst-tira-foto { position: absolute; left: 0; top: 0; bottom: 0; overflow: hidden; border-right: 14px solid var(--pst-acento); }
+.pst-tira-uno { background: var(--pst-acento); }
+.pst-tira-dos { background: var(--pst-otro); }
+.pst-velo-tira { position: absolute; inset: 0; background: linear-gradient(to top, color-mix(in srgb, var(--pst-fondo) 86%, transparent) 20%, transparent 80%); }
+
+/* ---- las fuerzas de una escena --------------------------------------------------------------------------------------------- */
+.pst-fuerza-pista { fill: none; stroke: var(--pst-fondo); stroke-width: 26; stroke-linecap: round; stroke-linejoin: round; opacity: 0.55; }
+.pst-fuerza { fill: none; stroke: var(--pst-acento); stroke-width: 12; stroke-linejoin: round; stroke-dasharray: 1 1.1; }
+.pst-punta { fill: var(--pst-acento); stroke: var(--pst-fondo); stroke-width: 5; paint-order: stroke; }
+.pst-cuenta { line-height: 1; text-shadow: 0 0 14px var(--pst-fondo), 0 0 28px var(--pst-fondo); }
+.pst-layer .pst-fila.pst-junto { justify-content: flex-start; gap: 30px; }
+.pst-bruma { position: absolute; inset: 0; background: linear-gradient(to bottom, color-mix(in srgb, var(--pst-fondo) 96%, transparent) 26%, color-mix(in srgb, var(--pst-fondo) 70%, transparent) 36%, transparent 50%); }
+.pst-gajo { fill: none; stroke: #fff; stroke-width: 5; vector-effect: non-scaling-stroke; }
