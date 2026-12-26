@@ -46,6 +46,14 @@ class Formas:
     def __init__(self):
         self.lista: list[list] = []  # cada forma: sus polígonos, cada uno con sus anillos en el plano
         self._de: dict = {}
+        self.antiguas: set[int] = set()  # las de otro tiempo: sus cortes rectos los suaviza la plantilla
+
+    def antigua(self, poligonos: list, si: bool, cerca: float | None = None) -> int:
+        """Como `pon`, y si es de otro tiempo lo apunta."""
+        n = self.pon(poligonos, cerca)
+        if si:
+            self.antiguas.add(n)
+        return n
 
     def pon(self, poligonos: list, cerca: float | None = None) -> int:
         """El número de una forma. Todos sus polígonos quedan del lado del mundo del más grande."""

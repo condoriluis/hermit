@@ -42,6 +42,8 @@ REPOSO = {"atlas": 0.46, "noche": 0.56, "cartel": 0.24}
 TOPE = {True: 76.0, False: 118.0}
 SUELO = {True: 3.4, False: 5.4}
 # Lo cerca que se abre el video cuando empieza con un viaje, en píxeles por grado.
+FILA = 3.8  # lo que separa a dos naves de una flota, en esloras; el de pinta.ts
+TAMANO = {True: 25 * 1.15 * 0.74, False: 25 * 1.1 * 0.74}  # lo grande de una nave de cerca, en vertical y en horizontal
 CERCA = {True: 34.0, False: 46.0}
 LEE = 24  # los cuadros que pide leer un tramo de fechas
 # Lo más que corre el mapa detrás de quien viaja, en anchos de pantalla por segundo: con más, marea.
@@ -87,7 +89,7 @@ class _Director:
         self.rotulos: list[dict] = []
         self.fijas: list[tuple[int, int, tuple]] = []
         # Por dónde va quien viaja en cada ruta: un nombre no se pone en su camino.
-        self.viajeros: list[tuple[int, int, object]] = []
+        self.viajeros: list[tuple[int, int, object, int]] = []  # el último, medio lado de lo que ocupa
         self.fallos: list[str] = []
         # Lo que dice la voz: (cuadro, palabra). Lo que se nombra se ve cuando se nombra.
         self.voz: list[tuple[int, str]] = []
@@ -176,6 +178,7 @@ class _Director:
         return next((self.en(i) for i, l in self.mapa["lugares"].items() if palabras_de(l["nombre"]) == palabras_de(nombre)), None)
 
     def escribe_rotulos(self, cams: list) -> None:
+        self.cams = cams
         # Con la ciudad a la vista y con su nombre, el territorio que se llama igual no lo repite.
         ciudades = [r for r in self.rotulos if r["clase"] == "lugar"]
         self.rotulos = [r for r in self.rotulos if r["clase"] != "territorio" or not any(
@@ -188,7 +191,7 @@ class _Director:
                 lado = max(x1 - x0, y1 - y0) * cams[(r["f0"] + r["f1"]) // 2][2]
                 if lado < max(r["w"], 110):
                     r |= {"centrado": False, "radio": lado / 2 + 14, "p": ((x0 + x1) / 2, (y0 + y1) / 2)}
-        pasan = lambda f: [(x - 34, y - 34, 68, 68) for a, b, en in self.viajeros if a <= f < b for x, y in [donde(f, en(f))]]
+        pasan = lambda f: [(x - r, y - r, 2 * r, 2 * r) for a, b, en, r in self.viajeros if a <= f < b for x, y in [donde(f, en(f))]]
         lineas = [(x["f0"], x["f1"], ps) for q in ("rutas", "flujos") for x in self.pinta[q] for ps in ([x["ps"]] if q == "rutas" else [t["ps"] for t in x["tramos"]])]
 
         def rayas(f: int) -> list:
@@ -307,9 +310,9 @@ class _Director:
         relojes = []
         for c in g["cuales"]:
             es = c["etapas"]
-            ns = [self.formas.pon(es[0]["forma"])]
+            ns = [self.formas.antigua(es[0]["forma"], es[0]["clio"])]
             cerca = self.formas.cerca_de(ns[0])
-            ns += [self.formas.pon(e["forma"], cerca) for e in es[1:]]
+            ns += [self.formas.antigua(e["forma"], e["clio"], cerca) for e in es[1:]]
             previo = self.previo(c["id"], a)
             if previo is not None and None not in (previo["hasta"], c.get("desde")) and previo["hasta"] > c["desde"]:
                 previo = None  # el año vuelve atrás: es otra cuenta, y empieza con lo que había entonces
@@ -506,7 +509,18 @@ class _Director:
                     return x["u"] + (y["u"] - x["u"]) * C.calma((f - x["f"]) / max(1, y["f"] - x["f"]))
             return marcas[-1]["u"]
 
-        self.viajeros.append((a, b, lambda f: en_u(u_en(f))))
+        self.viajeros.append((a, b, lambda f: en_u(u_en(f)), 34))
+        # Detrás del primero, los demás, como los pone la plantilla (`viajeros` de pinta.ts): un nombre tampoco va encima de ellos.
+        quedan = self.pinta["rutas"][-1].get("van", 1)
+        for n in range(1, quedan) if quedan > 1 else ():
+            def cola(f: float, n: int = n) -> tuple:
+                e = self.camaras_de(f)
+                hueco = FILA * TAMANO[self.v] * self.lejania(e) / e
+                espera = (quedan - n) * hueco if ua < 1e-3 else 0.0
+                return en_u(min(ls[-1], max(espera, u_en(f) - n * hueco)))
+            self.viajeros.append((a, b, cola, 22))
+        if quedan > 1 and ua < 1e-3:
+            self.viajeros[-quedan] = (a, b, lambda f: en_u(min(ls[-1], max(u_en(f), quedan * FILA * TAMANO[self.v] * self.lejania(self.camaras_de(f)) / self.camaras_de(f)))), 22)
         paradas = r["paradas"][g["a"]:g["b"] + 1]
         vistos: set = set()
         for i, p in enumerate(paradas):
@@ -552,6 +566,8 @@ class _Director:
         hasta = hasta if vuelta else min(hasta, 0.4)
         # El video abre junto a quien viaja, y de ahí se aleja: lo primero que se ve es grande.
         junto = CERCA[self.v] if not k else 0.0
+        # De una flota, a su mitad: el puerto en medio dejaría a los primeros bajo lo que se escribe.
+        mira = en_u(ua + (min(quedan, 5) / 2 * FILA * TAMANO[self.v] / junto if junto and quedan > 1 else 0))
 
         def meta(f: float):
             if f >= fin:
@@ -562,9 +578,18 @@ class _Director:
             q = min(1.0, max(0.0, (f - fa) / (fb - fa)))
             c = tuple(u + (v - u) * q for u, v in zip(x, y))
             if junto > c[2] and (q := C.calma((f - 2) / 56)) < 1:
-                c = plano.vuelo((*en_u(ua), junto, REPOSO[self.nombre]), c, self.ancho)[1](q)
+                c = plano.vuelo((*mira, junto, REPOSO[self.nombre]), c, self.ancho)[1](q)
             return c
         return {"meta": self.sin_perder(meta, lambda f: en_u(u_en(f)), caja, 0.24 if abs(en_u(ub)[0] - en_u(ua)[0]) > 300 else 0.06)}
+
+    def camaras_de(self, f: float) -> float:
+        """Los píxeles por grado de un cuadro, ya compuesta la cámara."""
+        return self.cams[min(len(self.cams) - 1, max(0, round(f)))][2]
+
+    @staticmethod
+    def lejania(s: float) -> float:
+        """Lo grande que va una flota según lo cerca que esté: la misma cuenta que `lejania` de pinta.ts."""
+        return 0.42 + 0.58 * min(1.0, max(0.0, math.log(s / 3.3) / math.log(8)))
 
     def convoy(self, r: dict, g: dict, salidas: list[int], b: int, cortes: list[float]) -> dict:
         """Cuántos salen y en qué cuadro se pierde cada uno: al dejar la parada desde la que ya no siguen."""
@@ -749,7 +774,7 @@ class _Director:
     def escena(self, k: int, mo: dict, a: int, b: int, p: tuple) -> dict:
         """El lugar por dentro: la cámara baja hasta él. De texto, solo cómo se llama y cuándo."""
         g = mo["g"]
-        e = {"f0": a, "f1": b, "suelo": g["escena"]["suelo"], "piezas": g["escena"]["piezas"]}
+        e = {"f0": a, "f1": b, **g["escena"]}
         if "recuento" in g:
             r = g["recuento"]
             # Se van cuando la voz ya dijo cuántos eran, y quedan los que quedan cuando dice cuántos.
@@ -852,7 +877,7 @@ class _Director:
         for x in mo["g"]["con"]:
             if "forma" in x:
                 f = x["forma"]
-                n = self.formas.pon(f["forma"])
+                n = self.formas.antigua(f["forma"], f["clio"])
                 self.tinta(f["id"])
                 previo = self.previo(f["id"], a)
                 if previo is not None and previo["formas"][-1] != n:
@@ -1096,7 +1121,7 @@ class _Director:
         for t in self.pinta["territorios"]:
             t.pop("formas"), t.pop("hasta")
         fondo = G.fondo(cams, self.ancho, self.alto, bool(self.pinta["hoy"]), self.sur)
-        geometria = {**fondo, "formas": [[[G.llana(r) for r in p] for p in f] for f in self.formas.lista]}
+        geometria = {**fondo, "formas": [[[G.llana(r) for r in p] for p in f] for f in self.formas.lista], "antiguas": sorted(self.formas.antiguas)}
         titulo = titulo_portada(self.l["doc"]["portada_titulo"])
         edicion = {"titulo": titulo, "fps": FPS, "ancho": self.ancho, "alto": self.alto, "duracion": self.fin,
                    "css": (SKILL / "assets" / "tokens.css").read_text(encoding="utf-8"), "clips": self.doc["clips"], "videos": [], "escenas": escenas, "audio": None,

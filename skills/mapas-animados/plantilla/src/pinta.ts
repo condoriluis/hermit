@@ -1,6 +1,7 @@
 // Quien dibuja el mapa, en un lienzo: el mar, la tierra, las fronteras y lo que pasa encima. Las cuentas están en
 // `mapa.ts`. Cada aspecto es otra manera de dibujar lo mismo: `atlas` es una carta grabada, `noche` un relieve con
 // la luz de un lado y `cartel` papel recortado (el suelo, en `suelo.ts`; las maquetas, en `piezas.ts`). Los bandos y los territorios se distinguen por el color y también por su trama.
+import { porElRelieve } from "./frontera";
 import {
   camaraEn,
   comparacionEn,
@@ -63,6 +64,11 @@ const TRAMAS: [number, number][] = [
 /** Los cuadros que tarda en asomar un territorio, antes de su momento. */
 const ASOMA = 8;
 
+/** Lo que separa a dos de una flota, en esloras de su maqueta. `FILA` y `lejania` son las de director.py. */
+const FILA = 3.8;
+/** Lo grande que va una flota según los píxeles por grado: con el mundo a la vista, chica. */
+const lejania = (s: number) => 0.42 + 0.58 * tope(Math.log(s / 3.3) / Math.log(8));
+
 export class Pintor {
   private tierra: Trazo[];
   private costas: Trazo[];
@@ -93,6 +99,10 @@ export class Pintor {
     this.fronteras = de(g.fronteras);
     this.disputas = g.disputas.map((z) => z.poligonos.flatMap(de));
     this.formas = g.formas.map((f) => f.map(de));
+    if (g.antiguas?.length) {
+      const pasa = porElRelieve(this.tierra.map((t) => Array.from(t.p)), relieve);
+      for (const n of g.antiguas) this.formas[n] = this.formas[n].map((p) => p.map((t) => trazo(Float32Array.from(pasa(Array.from(t.p))))));
+    }
     this.rutas = m.rutas.map((r) => ({ ls: largos(r.ps) }));
     const v = (n: string) => estilo.getPropertyValue(`--${n}`).trim();
     this.p = Object.fromEntries(["mar", "mar2", "tierra", "costa", "raya", "tinta", "luz", "claro", "c0", "c1", "c2", "n0", "n1", "n2", "disputa", "hondo", "orilla", "bajo", "alto"].map((n) => [n, v(n)])) as Paleta;
@@ -831,9 +841,8 @@ export class Pintor {
       const [u, fin] = [rutaEn(r, f), ls[ls.length - 1]];
       const van = r.van ?? 1;
       const pierde = r.pierde ?? [];
-      // Con el mundo entero a la vista, la flota va más chica y más junta, o llenaría un océano.
-      const mundo = van > 1 ? tope((9 - c.s) / 5) : 0;
-      const s = medio.s * (entera ? 1.3 : 1) * (this.h > this.w ? 1.15 : 1.1) * (van > 1 ? 0.74 : 1) * (1 - 0.24 * mundo);
+      // Se achica con la distancia, y va en fila por su rumbo, que es agua: a los lados pisaría tierra.
+      const s = medio.s * (entera ? 1.3 : 1) * (this.h > this.w ? 1.15 : 1.1) * (van > 1 ? 0.74 * lejania(c.s) : 0.55 + 0.45 * lejania(c.s));
       const flota: (Puesta & { arde: number; py: number; px: number; estela: [number, number][] })[] = [];
       for (let n = 0; n < van; n++) {
         const cae = pierde[van - 1 - n];
@@ -841,8 +850,8 @@ export class Pintor {
         const ido = cae === undefined ? 0 : tope((f - cae) / (como === "naufraga" ? 50 : 72));
         if (ido >= 1) continue;
         // Cada uno, detrás del de delante y a un lado. Al empezar el viaje ya están fuera del puerto, en fila sobre su rumbo.
-        const cola = n * (5.4 - 3.1 * mundo) * (s / c.s);
-        const espera = r.marcas[0].u < 1e-3 ? (van - 1 - n) * 4.6 * (s / c.s) : 0;
+        const cola = n * FILA * (s / c.s);
+        const espera = r.marcas[0].u < 1e-3 ? (van - n) * FILA * (s / c.s) : 0;
         // El que se pierde alcanza a los demás en su parada, y es ahí donde se pierde: no donde lo dejó la fila.
         const donde = r.donde?.[van - 1 - n];
         const uu =
@@ -855,11 +864,13 @@ export class Pintor {
         const [a, b] = [en(uu - d), en(uu + d)];
         const a_ = (como === "deserta" ? Math.PI * tope(ido * 3.2) : 0) + Math.atan2(-(b[1] - a[1]) / Math.sin(ALTO), b[0] - a[0]);
         const largo = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-        const lado = n ? (n % 2 ? 1 : -1) * 2.1 * s : 0;
+        const lado = n ? (n % 2 ? 1 : -1) * 0.45 * s : 0;
+        // Metidos en un canal, donde una nave ocupa más que el agua, solo se ve la que guía.
+        const cabe = n ? 1 - tope((c.s - 42) / 26) : 1;
         const [nx, ny] = [-(b[1] - a[1]) / largo, (b[0] - a[0]) / largo];
         const estela: [number, number][] = [];
         if (medio.agua) for (let k = 0; k <= 9; k++) { const q = en(uu - (k * 13) / c.s); estela.push([q[0] + nx * lado, q[1] + ny * lado]); }
-        flota.push({ malla: m, x: 0, y: 0, a: a_, s, alfa: alfa * tope((1 - ido) * 2.4), arde: como === "arde" && ido > 0 ? tope(ido * 5) * tope((1 - ido) * 3) : 0, z: medio.aire ? 46 : como === "naufraga" ? -ido * 2.2 : 0, px: px + nx * lado, py: py + ny * lado, estela,
+        flota.push({ malla: m, x: 0, y: 0, a: a_, s, alfa: alfa * cabe * tope((1 - ido) * 2.4), arde: como === "arde" && ido > 0 ? tope(ido * 5) * tope((1 - ido) * 3) : 0, z: medio.aire ? 46 : como === "naufraga" ? -ido * 2.2 : 0, px: px + nx * lado, py: py + ny * lado, estela,
           ladeo: medio.agua || medio.aire ? Math.sin(f / 15 + n * 2) * 0.06 + (como === "naufraga" ? tope(ido * 1.6) * 0.95 : 0) : 0, cabeceo: medio.agua ? Math.sin(f / 19 + n) * 0.045 : 0 });
       }
       flota.sort((p, q) => p.py - q.py);

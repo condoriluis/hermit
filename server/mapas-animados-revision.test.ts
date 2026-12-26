@@ -109,6 +109,12 @@ const RECHAZA: [string, 'vuelta' | 'roma', (dir: string) => void, RegExp][] = [
     /no hay pieza «dragon»/
   ],
   [
+    'una hora que no existe',
+    'roma',
+    (d) => cambiar(d, 'momentos.json', '"hora": "tormenta"', '"hora": "mediodia"'),
+    /la `hora` es atardecer, tormenta, noche/
+  ],
+  [
     'una nave que se pierde sin decir cómo',
     'vuelta',
     (d) => conJson(d, 'mapa.json', (x) => delete x.rutas.vuelta.paradas[2].pierde),

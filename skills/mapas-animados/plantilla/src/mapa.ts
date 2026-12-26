@@ -37,6 +37,8 @@ export type Escena = {
   f1: number;
   suelo: Suelos;
   piezas: [string, number][];
+  /** Con qué luz: una batalla de día no se cuenta con luna. Cambia el cielo de `noche`; la tormenta llueve en los tres. */
+  hora?: "atardecer" | "tormenta" | "noche";
   /** De un recuento: cuántos había, cuántos quedan, entre qué cuadros se van y dónde va la cifra. */
   cuenta?: { de: number; a: number; f0: number; f1: number };
   que?: string;
@@ -60,7 +62,7 @@ export type Mapa = {
   era: [string, string];
 };
 /** `geometria.json`: cada trazo es su primer punto y cuánto se mueve cada uno de los siguientes, en enteros de 1/q grados. */
-export type Geometria = { q: number; tierra: number[][]; costas: number[][]; fronteras: number[][]; disputas: { id: string; poligonos: number[][][] }[]; formas: number[][][][] };
+export type Geometria = { q: number; tierra: number[][]; costas: number[][]; fronteras: number[][]; disputas: { id: string; poligonos: number[][][] }[]; formas: number[][][][]; /** Las formas de otro tiempo, por su número: `frontera.ts` suaviza sus cortes. */ antiguas?: number[] };
 
 /** A cuántos píxeles está el ojo del mapa: el mismo `OJO` de `components/plano.py`. */
 export const OJO = 1900;

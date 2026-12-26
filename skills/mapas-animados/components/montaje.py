@@ -31,7 +31,8 @@ OTROS = {"territorio": {"desde", "hasta"}, "ruta": {"desde", "hasta"}, "frente":
 TOPE_LUGARES = 15
 # Los suelos y las piezas de una escena: los de `plantilla/src/escena.ts` y `piezas.ts` (un test los compara).
 SUELOS = ("playa", "mar", "estrecho", "isla", "puerto", "campo", "nieve", "frontera")
-PIEZAS = ("nao", "galera", "balangay", "bote", "guerrero", "arquero", "soldado", "marinero", "capitan", "legionario", "enemigo", "estandarte", "palmera", "arbol", "pino", "clavero", "clavo",
+HORAS = ("atardecer", "tormenta", "noche")
+PIEZAS = ("nao", "galera", "balangay", "bote", "guerrero", "germano", "arquero", "soldado", "marinero", "capitan", "legionario", "enemigo", "estandarte", "palmera", "arbol", "pino", "clavero", "clavo",
           "saco", "barril", "fardo", "choza", "casa", "templo", "muralla", "torre", "tienda", "hoguera", "montana", "cerro", "volcan", "roca", "mata", "hielo", "tempano", "muelle", "elefante", "camello", "caballo", "caravana")
 TOPE_PIEZAS = 90
 FECHA_SUELTA = re.compile(r"^(?:en|in|hacia|para|ano|el ano|by)\s+(?:el\s+)?(?:ano\s+)?\d{3,4}\b|^\d{3,4}\b")
@@ -74,16 +75,18 @@ def _lista(v) -> list:
 
 def escena_de(e) -> dict:
     """Un lugar por dentro: su suelo y cuántas piezas de cada una."""
-    if not isinstance(e, dict) or not set(e) <= {"suelo", "piezas"} or not isinstance(e.get("piezas"), dict):
+    if not isinstance(e, dict) or not set(e) <= {"suelo", "piezas", "hora"} or not isinstance(e.get("piezas"), dict):
         raise Mal('`escena` lleva `suelo` y `piezas`: {"suelo": "playa", "piezas": {"palmera": 6, "guerrero": 30}}')
     if e.get("suelo") not in SUELOS:
         raise Mal(f"`escena`: el `suelo` es {', '.join(SUELOS)}")
+    if e.get("hora", HORAS[0]) not in HORAS:
+        raise Mal(f"`escena`: la `hora` es {', '.join(HORAS)}")
     if malas := [p for p in e["piezas"] if p not in PIEZAS]:
         raise Mal(f"`escena`: no hay pieza «{malas[0]}». Son: {', '.join(PIEZAS)}")
     ns = e["piezas"].values()
     if any(not isinstance(n, int) or isinstance(n, bool) or n < 1 for n in ns) or sum(ns) > TOPE_PIEZAS:
         raise Mal(f"`escena`: cada pieza lleva cuántas van, y entre todas no pasan de {TOPE_PIEZAS}")
-    return {"suelo": e["suelo"], "piezas": [[p, n] for p, n in e["piezas"].items()]}
+    return {"suelo": e["suelo"], "piezas": [[p, n] for p, n in e["piezas"].items()], "hora": e.get("hora", HORAS[0])}
 
 
 def _uno(mapa: dict, mo: dict, tipo: str, idioma: str, previos: dict) -> dict:
