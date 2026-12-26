@@ -46,9 +46,10 @@ def recuadro(ps: list[Punto]) -> tuple[float, float, float, float]:
 
 
 def encuadra(ps: list[Punto], caja: tuple[float, float, float, float], ancho: int, alto: int, t: float = 0.0,
-             tope: float = 80.0, suelo: float = 4.2) -> Camara:
+             tope: float = 80.0, suelo: float = 4.2, baja: float | None = None) -> Camara:
     """La cámara que deja esos puntos dentro de `caja` (x, y, ancho y alto, en píxeles), sin acercarse más de `tope` ni
-    alejarse más de `suelo` píxeles por grado. Con el mapa inclinado el tamaño depende de dónde cae: se ajusta por vueltas."""
+    alejarse más de `suelo` píxeles por grado. Lo que no llena el alto queda en medio o, con `baja`, a esa parte de lo que sobra
+    (1, abajo del todo). Con el mapa inclinado el tamaño depende de dónde cae: se ajusta por vueltas."""
     x0, y0, x1, y1 = recuadro(ps)
     if len(ps) > 60:
         ps = [p for p in ps if p[0] in (x0, x1) or p[1] in (y0, y1)] + ps[::max(1, len(ps) // 60)]
@@ -59,7 +60,8 @@ def encuadra(ps: list[Punto], caja: tuple[float, float, float, float], ancho: in
         a0, b0, a1, b1 = recuadro([proyecta((x, y, s, t), ancho, alto, p) for p in ps])
         s = min(tope, max(suelo, s * min(1.5, cw / max(a1 - a0, 1), ch / max(b1 - b0, 1))))
         x += ((a0 + a1) / 2 - cx - cw / 2) / s * 0.8
-        y -= ((b0 + b1) / 2 - cy - ch / 2) / s * 0.8
+        medio = cy + ch / 2 if baja is None else cy + (b1 - b0) / 2 + max(0.0, ch - b1 + b0) * baja
+        y -= ((b0 + b1) / 2 - medio) / s * 0.8
     return x, y, s, t
 
 
