@@ -16,6 +16,9 @@ from cuerpo import Taller  # noqa: E402
 from formas import dibujada  # noqa: E402
 from ranking import numero, valor_de  # noqa: E402
 
+# En vertical, donde empieza lo que va al pie: entre los subtítulos y la franja de los botones.
+PIE = 1460
+
 CUADRO = 1 / 30
 
 
@@ -33,9 +36,9 @@ def duelo(o, srcs: list, extra: dict) -> None:
     # Cada foto: su corte (de 0 a 1), de dónde entra y el sitio de su nombre; y dónde se tocan las dos.
     if o.v:
         corte, de, nom, junta, foco = {
-            "partido": (([(0, 0), (1, 0), (1, 0.36), (0, 0.44)], [(0, 0.44), (1, 0.36), (1, 1), (0, 1)]), ("x", "x"), ((80, 540, 920, 130), (80, 1130, 920, 130)), (540, 770), (0.5, 0.2)),
-            "llega": (([(0, 0), (1, 0), (1, 1), (0, 1)], [(0, 0.5), (1, 0.44), (1, 1), (0, 1)]), ("", "y"), ((80, 330, 920, 130), (80, 1130, 920, 130)), (540, 905), (0.5, 0.2)),
-            "cara": (([(0, 0), (0.54, 0), (0.46, 1), (0, 1)], [(0.54, 0), (1, 0), (1, 1), (0.46, 1)]), ("y", "y"), ((60, 330, 640, 130), (380, 1130, 640, 130)), (540, 800), (0.5, 0.5)),
+            "partido": (([(0, 0), (1, 0), (1, 0.36), (0, 0.44)], [(0, 0.44), (1, 0.36), (1, 1), (0, 1)]), ("x", "x"), ((80, 540, 920, 130), (80, PIE + 15, 920, 130)), (540, 770), (0.5, 0.4)),
+            "llega": (([(0, 0), (1, 0), (1, 1), (0, 1)], [(0, 0.5), (1, 0.44), (1, 1), (0, 1)]), ("", "y"), ((80, 330, 920, 130), (80, PIE + 15, 920, 130)), (540, 905), (0.5, 0.4)),
+            "cara": (([(0, 0), (0.54, 0), (0.46, 1), (0, 1)], [(0.54, 0), (1, 0), (1, 1), (0.46, 1)]), ("y", "y"), ((60, 330, 640, 130), (380, PIE + 15, 640, 130)), (540, 800), (0.5, 0.4)),
         }[como]
     else:
         corte, de, nom, junta, foco = {
@@ -50,9 +53,13 @@ def duelo(o, srcs: list, extra: dict) -> None:
         # Su mitad de la foto se centra en su mitad del cuadro.
         xs, ys = [a for a, _ in corte[j]], [b for _, b in corte[j]]
         x0, x1, y0, y1 = min(xs) * W, max(xs) * W, min(ys) * H, max(ys) * H
+        if o.v and como == "llega":
+            # Lo que importa queda lejos del filo y encima del subtítulo; lo que sobra de la foto lo tapa el corte.
+            y0 = -250 if j == 0 else y0 - 155
         sitio = f"position:absolute;left:{x0:.0f}px;top:{y0:.0f}px;width:{x1 - x0:.0f}px;height:{y1 - y0:.0f}px"
         if src:
-            img, im = o.imagen(src, foco, hueco)
+            suyo = (o.encuadre(p, src, x1 - x0, y1 - y0, (0.5, foco[1]))[0], foco[1]) if o.v else foco
+            img, im = o.imagen(src, suyo, hueco)
             dentro = f'<div class="pst-media-foto" style="{sitio}">{img}</div>'
             o.camara(f"#{im}", *((1.05, 1.18) if j else (1.18, 1.06)), x=(-1) ** j * 24)
         else:
@@ -95,7 +102,7 @@ def _fondo(o, extra: dict, n: int, t: float | None = None, caja=None, claro: boo
     o.camara(f"#{i}", 1.04 if claro else 1.1, 1.14 if claro else 1.2, x=18)
     if arriba:
         # En vertical, lo que sobra de alto es de la foto: nítida arriba, y se pierde en el suelo donde está el dibujo.
-        img, i = o.imagen(src, (0.5, 0.5), hueco)
+        img, i = o.imagen(src, _bajo_las_marcas(o, o.tabla[n], src, arriba), hueco)
         foto = o.capa(f'<div class="pst-lugar pst-asoma">{img}</div>', 1, "material", (0, 0, o.ancho, arriba), hueco)
         o.camara(f"#{i}", 1.02, 1.1, x=10)
         if t is not None:
@@ -103,6 +110,17 @@ def _fondo(o, extra: dict, n: int, t: float | None = None, caja=None, claro: boo
     if t is not None:
         o.a_(f"#{capa} .pst-lugar", "opacity:0", "opacity:1", t, 0.5 if not claro else 0.35, "power1.inOut")
     return capa
+
+
+def _bajo_las_marcas(o, p: dict, src: str, alto: float) -> tuple[float, float]:
+    """El encuadre de la foto de lo alto: baja todo lo que puede sin perder lo suyo, para que las marcas caigan en el cielo."""
+    x = o.encuadre(p, src, o.ancho, alto, (0.5, 0.5))[0]
+    total = max(alto, o.ancho / o.proporcion(src))
+    sobra = total - alto
+    if sobra < 1:
+        return x, 0.0
+    corre = p["foco"][1] * total - alto * 0.55 if p.get("foco") else sobra / 2 - alto * 0.16
+    return x, max(0.0, min(1.0, corre / sobra))
 
 
 def _tapa(o, t: Taller, x: float, w: float, alto: float) -> tuple[str, str]:
@@ -217,6 +235,8 @@ def _la_par(o, extra: dict, par, chico, grande, corren, sella) -> None:
     llega = o.entra + max(corren) + 1.25
     # En vertical empieza de cerca, en la orilla, hasta que el corto llena el ancho; y se aleja con el largo.
     cerca = max(1.0, min(1.7, largo / (chico["valor"] * k) * 0.97)) if o.v else 1.0
+    placas = [(80, y, 920, 120) for y in (225, 725)] if o.v else [(100, 104, 1100, 100), (100, mitad + 14, 1100, 110)]
+    pie_de_placa = [y + h + 12 for _, y, _, h in placas]
     for j, p in enumerate(par):
         y0, alto_ = mitad * j, (H - mitad) if j else mitad
         _fondo(o, extra, p["puesto"], caja=(0, y0, W, alto_))
@@ -229,7 +249,9 @@ def _la_par(o, extra: dict, par, chico, grande, corren, sella) -> None:
         if p is grande:
             dib += _cota(o, fin, x0 + w, piso - alto - 28, ic)
         # Donde se acabó el corto, en las dos mitades.
-        dib += f'<path class="pst-fin" id="{raya}" d="M{fin:.0f} {0 if j else piso - alto - 30:.0f}V{piso if j else mitad:.0f}"/>'
+        # No sube hasta los renglones de los nombres, ni de cerca.
+        techo = piso - (piso - (pie_de_placa[j] - y0)) / cerca
+        dib += f'<path class="pst-fin" id="{raya}" d="M{fin:.0f} {max(techo, piso - alto - 30):.0f}V{piso if j else mitad:.0f}"/>'
         o.a_(f"#{raya}", "opacity:0", "opacity:0.8", o.entra + corren[par.index(chico)] + 0.8, 0.2, "none")
         if cerca > 1:
             cam = o.c.uid("cam")
@@ -243,7 +265,7 @@ def _la_par(o, extra: dict, par, chico, grande, corren, sella) -> None:
             _de_mas(o, chico, grande, fin, x0 + w, y0 + piso - alto - 28 - 112 * (1 if o.v else 1.05), llega - o.entra)
         else:  # el que pierde se queda atrás
             o.a_(f"#{i}", "opacity:1", "opacity:0.45", o.entra + sella, 0.4, "none")
-    _placas(o, par, [(80, y, 920, 120) for y in (225, 725)] if o.v else [(100, 104, 1100, 100), (100, mitad + 14, 1100, 110)], grande["puesto"])
+    _placas(o, par, placas, grande["puesto"])
     linea = o.c.uid("linea")
     o.capa(f'<div class="pst-dibujo">{o.svg(f"""<path class="pst-junta-duelo" id="{linea}" pathLength="1" d="M0 {mitad:.0f}H{W}"/>""", W, H)}</div>', 3)
     o.traza(linea, 0, 0.5)
@@ -327,7 +349,11 @@ def _hasta_el_final(o, extra: dict, par, chico, grande, corren, sella) -> None:
         dib += pieza
         ids[f"{n}-abre"] = abre
     fin = x0 + w[chico["puesto"]]
-    marca = f'<path class="pst-fin" d="M{fin:.0f} {y_chico + 30:.0f}V{piso - alto[grande["puesto"]] - 70:.0f}"/>'
+    # La raya llega a lo alto del largo, sin subir a los renglones de los nombres: ni de cerca ni entero.
+    y, suelo = 640 if o.v else 96, 1220 if o.v else 820
+    pie = y + (234 if o.v else 120) + 12
+    techo = max(piso - alto[grande["puesto"]] - 70, pie, piso - (suelo - pie) / lejos)
+    marca = f'<path class="pst-fin" d="M{fin:.0f} {y_chico + 30:.0f}V{techo:.0f}"/>'
     dib = f'<g id="{cam}">{marca}{dib}{_regla(k, grande["valor"], x0, piso + 16)}</g>'
     o.pinta(t, dib, (0, 0, W, H), 2)
     tc, tg = (corren[par.index(p)] for p in (chico, grande))
@@ -340,14 +366,13 @@ def _hasta_el_final(o, extra: dict, par, chico, grande, corren, sella) -> None:
     punta = x0 + w[grande["puesto"]]
     # Con el cuadro acercado `lejos` veces, cuánto hay que correrlo para que la punta se vea.
     ve = lambda x, z: min(0.0, W * 0.86 - x * z)
-    b, oy = ve(punta, lejos), (1220 if o.v else 820) - piso * lejos
+    b, oy = ve(punta, lejos), suelo - piso * lejos
     ini, fin_t = o.t0 + o.entra + tg + corre * 0.22, corre * 0.78
     o.c.at(f'tl.fromTo("#{cam}",{{scale:{lejos:.3f},x:0,y:{oy:.0f},svgOrigin:"0 0"}},{{scale:{lejos:.3f},x:{b:.0f},y:{oy:.0f},duration:{fin_t:.4f},ease:"{pasos or "power1.inOut"}"}},{fr(ini):.4f});')
     o.c.at(f'tl.fromTo("#{cam}",{{scale:{lejos:.3f},x:{b:.0f},y:{oy:.0f}}},{{scale:1,x:0,y:0,duration:0.9,ease:"{pasos or "power3.inOut"}",immediateRender:false}},{fr(ini + fin_t + 0.1):.4f});')
     o.c.at(f'tl.fromTo("#{ids["baja"]}",{{y:60,opacity:0}},{{y:0,opacity:0.8,duration:0.5,ease:"power2.out",immediateRender:false}},{fr(ini + fin_t + 0.45):.4f});')
     o.suena(tc, "swish_1", 0.16)
     o.suena(tg, "riser_1", 0.22)
-    y = 640 if o.v else 96
     _placas(o, par, [(80, y, 920, 120), (80, y + 114, 920, 120)] if o.v else [(100, y, 840, 120), (980, y, 840, 120)], grande["puesto"])
 
 

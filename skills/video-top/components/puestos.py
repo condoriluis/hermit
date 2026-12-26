@@ -53,7 +53,7 @@ COLA = 2.4
 CON_FOTO = 6
 # En vertical, el renglón de los subtítulos (de aquí a aquí) y dónde cabe un nombre debajo, antes de la franja que tapa la red (y 1612).
 RENGLON = (1310, 1445)
-PIE = 1460
+PIE = duelos.PIE
 # Lo que no distingue una cosa de otra al buscar cuándo se nombra.
 VACIAS = {"los", "las", "una", "uno", "del", "que", "con", "por", "para", "sus", "the", "and", "for", "cada"}
 
