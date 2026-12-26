@@ -83,8 +83,10 @@ de [«En un lote»](SKILL.md#en-un-lote).
    (`fuentes/plan/fichas/citas.json`) y lo ya leído está en `fuentes/plan/textos`; si un punto pide un dato que el plan
    no tiene, búscalo tú (paso 2 de [`SKILL.md`](SKILL.md)).
 3. **`momentos.json` y el video.** Los pasos 4 a 6 de [`SKILL.md`](SKILL.md), con su `gancho`, y dos cosas propias: el
-   primer momento es el gancho y se ve desde el primer cuadro (la prueba o el clip de lo que dice la voz), y el short
+   primer momento es el gancho y se ve desde el primer cuadro (la prueba o el video de la noticia; nunca algo ajeno, que
+   en un short sale una sola vez: [De quién es cada imagen](SKILL.md#de-quién-es-cada-imagen)), y el short
    acaba en la invitación de la marca, dicha tal cual (sin `invitacion`, en su remate). Sin `Voz:`, `hacer.py --sin-voz`,
    pide el audio y termina: el usuario lo graba leyendo la etapa «Guion» y lo sube en «Tu voz».
 4. **Listo** cuando `hacer.py` dijo ✓ y miraste `revision/hoja.png`.
-5. **Entrega.** La ruta del video, su SMP en una línea y un texto para TikTok con 3 a 5 hashtags.
+5. **Entrega.** La ruta del video, su SMP en una línea, un texto para TikTok con 3 a 5 hashtags y los créditos de
+   `creditos.md`.

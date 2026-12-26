@@ -4,9 +4,9 @@ Crea el proyecto de un episodio de El Diff en <carpeta actual>/<nombre> a partir
     python nuevo.py el-diff-3 --formato vertical|horizontal [--marca <nombre>]
 
 El formato es el de la línea `Formato:` del mensaje (sin ella, vertical) y queda en `src/formato.json`, de donde lo
-leen el director y el video. Copia el
-motor (Remotion, escenas, scripts, emojis, memes y efectos) y crea las carpetas de trabajo. La marca del noticiero
-(`marca.json` de la carpeta actual, o `marcas/<nombre>.json` con `--marca`, la de la línea `Marca:`) va a
+leen el director y el video, con `"material": 1`: el episodio nace con los límites a lo ajeno de origen.py (los de antes
+no lo llevan, y en ellos solo avisan). Copia el motor (Remotion, escenas, scripts, emojis, memes y efectos) y crea las
+carpetas de trabajo. La marca del noticiero (`marca.json` de la carpeta actual, o `marcas/<nombre>.json` con `--marca`, la de la línea `Marca:`) va a
 `src/marca.json`; sin ella, queda la de la plantilla. `node_modules` no se
 copia: es una unión a la carpeta que comparten todos los episodios (`enlazar_modulos` de comun.py); en una computadora
 nueva, la primera vez se instala (unos minutos).
@@ -46,7 +46,7 @@ def main() -> None:
     shutil.copytree(PLANTILLA, destino, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "node_modules", "vivo.js"))
     for c in CARPETAS:
         (destino / c).mkdir(parents=True, exist_ok=True)
-    guardar_json(destino / "src" / "formato.json", {"formato": a.formato}, indent=None)
+    guardar_json(destino / "src" / "formato.json", {"formato": a.formato, "material": 1}, indent=None)
     # El atajo de revisión llama al script de la skill: va con su ruta, que no depende de ~/.claude/skills.
     atajo = destino / "revisar.mjs"
     atajo.write_text(atajo.read_text(encoding="utf8").replace("const SKILL = null;", f"const SKILL = {json.dumps(PLANTILLA.parent.as_posix())};"),

@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 sys.stdout.reconfigure(encoding="utf-8")
 
 TEXTOS = Path("fuentes/textos")
+DEL_PLAN = Path("fuentes/plan")
 EQUIV = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "‐": "-", "‑": "-", "–": "-", "—": "-", " ": " "})
 VACIAS = set("""
 a al algo ante como con contra cual cuando de del desde donde dos el ella ellas ellos en entre era es esa ese eso esta
@@ -102,10 +103,13 @@ def cifras(t: str) -> list[str]:
 
 
 def textos() -> dict[str, Path]:
-    indice = TEXTOS / "indice.json"
-    if not indice.exists():
-        return {}
-    return {clave(url): TEXTOS / e["archivo"] for url, e in json.loads(indice.read_text(encoding="utf8")).items()}
+    """Las páginas ya leídas, por su clave: las de este episodio y, en un short, las de su plan (short.py las enlaza)."""
+    leidas: dict[str, Path] = {}
+    for carpeta in (TEXTOS, DEL_PLAN / "textos"):
+        indice = carpeta / "indice.json"
+        for url, e in (json.loads(indice.read_text(encoding="utf8")) if indice.exists() else {}).items():
+            leidas.setdefault(clave(url), carpeta / e["archivo"])
+    return leidas
 
 
 def parecido(cita: str, texto: str) -> str:
@@ -115,54 +119,87 @@ def parecido(cita: str, texto: str) -> str:
     return texto[ini:ini + len(cita) + 40]
 
 
-def main() -> None:
-    rutas = [Path(a) for a in sys.argv[1:]] or [Path("fuentes/fichas")]
-    archivos = [f for r in rutas for f in (sorted(r.glob("*.json")) if r.is_dir() else [r])]
-    fichas = [f for a in archivos for f in json.loads(a.read_text(encoding="utf8"))]
-    # Sin argumentos, también lo que pide el guion: cada dato de datos.json con su ficha (la que lo pidió o la del mismo
-    # texto), y sus claves para la prueba de PALABRAS.
-    datos = Path("fuentes/datos.json")
-    pedidos = json.loads(datos.read_text(encoding="utf8")) if not sys.argv[1:] and datos.exists() else []
-    claves = {(d["dato"] if isinstance(d, dict) else str(d)): claves_de(d) for d in pedidos}
-    if not fichas and not claves:
-        sys.exit("No hay fichas: " + ", ".join(map(str, rutas)))
+def comprobar(fichas: list[dict], claves: dict[str, str]) -> list[tuple[str, str, str, str]]:
+    """
+    Cada ficha contra el texto de su página y cada dato de `claves` (los de datos.json) con su ficha: (veredicto, dato, por
+    qué, página), en orden. BIEN es la única que cuadra.
+    """
     por_url = textos()
     leidos: dict[Path, tuple[str, str]] = {}
-    malas = 0
+    sale = []
     for f in fichas:
         dato, cita = f.get("dato", ""), f.get("cita", "")
         archivo = Path(f["archivo"]) if f.get("archivo") else por_url.get(clave(f.get("url", "")))
         donde = f.get("url") or f.get("archivo")
         if not archivo or not archivo.exists():
-            print(f"SIN TEXTO  {dato}\n           {donde} no está leída: léela con leer.mjs")
-            malas += 1
+            sale.append(("SIN TEXTO", dato, f"{donde} no está leída: léela con leer.mjs", donde))
             continue
         if archivo not in leidos:
             cuerpo, cabeza = partes(archivo.read_text(encoding="utf8"))
             leidos[archivo] = norm(cuerpo), cabeza
         (texto, cabeza), c = leidos[archivo], norm(cita)
         if not c or c not in texto:
-            print(f"CITA       {dato}\n           «{cita}»\n           lo más parecido en {archivo.name}: «{parecido(c, texto)}»")
-            malas += 1
+            sale.append(("CITA", dato, f"«{cita}»\nlo más parecido en {archivo.name}: «{parecido(c, texto)}»", donde))
             continue
         faltan = [n for n in cifras(dato) if n not in cifras(cita)]
         if faltan:
-            print(f"CIFRA      {dato}\n           {', '.join(faltan)} no sale en «{cita}» ({donde})")
-            malas += 1
+            sale.append(("CIFRA", dato, f"{', '.join(faltan)} no sale en «{cita}» ({donde})", donde))
             continue
         k = importantes(dato, claves.get(f.get("pedido", dato), ""))
         if not cifras(dato) and not nombra(k, cita, cabeza):
-            print(f"PALABRAS   {dato}\n           «{cita}» no dice casi nada de lo que nombra el dato ({donde}): ¿es su cita?")
-            malas += 1
+            sale.append(("PALABRAS", dato, f"«{cita}» no dice casi nada de lo que nombra el dato ({donde}): ¿es su cita?", donde))
             continue
-        print(f"BIEN       {dato}")
+        sale.append(("BIEN", dato, "", donde))
     con_ficha = {x for f in fichas for x in (f.get("pedido"), f.get("dato"))}
-    sin = [d for d in claves if d not in con_ficha]
-    for d in sin:
-        print(f"SIN FICHA  {d}\n           está en fuentes/datos.json y no tiene ficha: búscale la cita (citas.py) o quítalo")
-    print(f"\n{len(fichas) - malas} de {len(fichas)} fichas cuadran con su fuente"
-          + (f"; {len(sin)} datos de fuentes/datos.json sin ficha." if sin else "."))
-    if malas or sin:
+    sale += [("SIN FICHA", d, "está en fuentes/datos.json y no tiene ficha: búscale la cita (citas.py) o quítalo", "")
+             for d in claves if d not in con_ficha]
+    return sale
+
+
+def leer_datos() -> dict[str, str]:
+    """Lo que pide el guion (fuentes/datos.json): cada dato con sus claves para la prueba de PALABRAS."""
+    datos = Path("fuentes/datos.json")
+    pedidos = json.loads(datos.read_text(encoding="utf8")) if datos.exists() else []
+    return {(d["dato"] if isinstance(d, dict) else str(d)): claves_de(d) for d in pedidos}
+
+
+def leer_fichas(archivos: list[Path]) -> list[dict]:
+    return [f for a in archivos for f in json.loads(a.read_text(encoding="utf8"))]
+
+
+def del_episodio(paginas: list[str]) -> tuple[list[str], int]:
+    """
+    La comprobación entera para `hacer.py --revisa`: lo que falla, cada cosa en un renglón, y cuántas fichas cuadran. En un
+    short, además de las suyas, las del plan que salen de las páginas que usa (`paginas`): las demás son de otros shorts.
+    """
+    try:
+        usa = {clave(u) for u in paginas}
+        fichas = leer_fichas(sorted(Path("fuentes/fichas").glob("*.json")))
+        fichas += [f for f in leer_fichas(sorted((DEL_PLAN / "fichas").glob("*.json"))) if clave(f.get("url") or "") in usa]
+        claves = leer_datos()
+    except (ValueError, KeyError, AttributeError, TypeError) as e:
+        return [f"no se pueden leer los datos (fuentes/datos.json y fuentes/fichas/): {e}"], 0
+    if not fichas and not claves:
+        return ["no hay ni un dato con su cita: escribe fuentes/datos.json y corre citas.py (paso 2 de SKILL.md)"], 0
+    todo = comprobar(fichas, claves)
+    return [f"{que}: {dato} → " + por.replace("\n", " · ") for que, dato, por, _ in todo if que != "BIEN"], sum(x[0] == "BIEN" for x in todo)
+
+
+def main() -> None:
+    rutas = [Path(a) for a in sys.argv[1:]] or [Path("fuentes/fichas")]
+    fichas = leer_fichas([f for r in rutas for f in (sorted(r.glob("*.json")) if r.is_dir() else [r])])
+    # Sin argumentos, también lo que pide el guion: cada dato de datos.json con su ficha (la que lo pidió o la del mismo
+    # texto).
+    claves = leer_datos() if not sys.argv[1:] else {}
+    if not fichas and not claves:
+        sys.exit("No hay fichas: " + ", ".join(map(str, rutas)))
+    todo = comprobar(fichas, claves)
+    for que, dato, por, _ in todo:
+        print(f"{que:<11}{dato}" + "".join(f"\n           {x}" for x in por.splitlines()))
+    bien, sin = (sum(x[0] == que for x in todo) for que in ("BIEN", "SIN FICHA"))
+    print(f"\n{bien} de {len(fichas)} fichas cuadran con su fuente"
+          + (f"; {sin} datos de fuentes/datos.json sin ficha." if sin else "."))
+    if bien < len(fichas) or sin:
         sys.exit(1)
 
 
