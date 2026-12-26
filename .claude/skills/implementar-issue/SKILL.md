@@ -30,7 +30,7 @@ es el orden de los pasos.
 8. **El PR.** Push de tu rama y PR por `gh api` REST hacia la rama de la que saliste, en inglés, con
    `.github/PULL_REQUEST_TEMPLATE.md` y `Closes #<n>` en la descripción.
 9. **El CI.** Espera los checks de tu último commit
-   (`gh api repos/condoriluis/hermit/commits/<sha>/check-runs`) y arregla lo que falle. Un PR hacia `spec/...` no corre
-   `calidad` ni `comprobar`: ahí cuentan tus comprobaciones del paso 6.
+   (`gh api repos/condoriluis/hermit/commits/<sha>/check-runs`) y arregla lo que falle. Un PR hacia `spec/...` corre
+   `calidad` y `comprobar` solo en Ubuntu: los otros sistemas los pide el principal.
 10. **El reporte.** Al principal, nunca al dueño: URL del PR, commits, archivos, el test que falla sin el arreglo, las
     comprobaciones y el estado del CI. Nunca fusiones.
