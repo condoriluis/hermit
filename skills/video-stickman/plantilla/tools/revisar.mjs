@@ -39,7 +39,7 @@ if (fs.existsSync("src/ficha.ts") && /\bidioma["'`]?\]?\s*[:=,}]/.test(fs.readFi
 
 // El plan (planos repetidos, lugares, melodía, hechos), antes de dibujar: `plan.py` de la skill, que se busca como en render.mjs.
 // Solo en un proyecto que nació pidiéndolo (la marca de `nuevo.py` en package.json).
-if (JSON.parse(fs.readFileSync("package.json", "utf8")).hermit?.hechos) {
+if (fs.existsSync("package.json") && JSON.parse(fs.readFileSync("package.json", "utf8")).hermit?.hechos) {
   const carpetas = [process.env.HERMIT_SKILLS, path.join(os.homedir(), ".claude", "skills")].filter(Boolean);
   for (let d = process.cwd(); ; d = path.dirname(d)) {
     carpetas.push(path.join(d, "skills"));

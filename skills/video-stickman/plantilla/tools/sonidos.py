@@ -167,9 +167,7 @@ MELODIA = melodia_de(RAIZ / "src" / "ficha.ts")
 
 def anota():
     """qué melodía hay en musica.wav y cuánto dura: `plan.py` avisa si la ficha o la voz cambiaron después"""
-    tmp = os.path.join(OUT, "musica.json.tmp")
-    Path(tmp).write_text(json.dumps({"melodia": MELODIA, "segundos": round(DUR_MUSICA, 2)}), encoding="utf-8")
-    os.replace(tmp, os.path.join(OUT, "musica.json"))
+    Path(OUT, "musica.txt").write_text(f"{MELODIA} {DUR_MUSICA:.2f}\n", encoding="utf-8")
 
 
 if MELODIA != "marimba":

@@ -214,9 +214,9 @@ def de_la_musica(raiz: Path, ficha: dict, hay_voz: bool, dura: float, render: bo
     if not hay_voz:
         return [], []
     try:
-        hay = json.loads((raiz / "public" / "stickman" / "sonidos" / "musica.json").read_text(encoding="utf-8"))
-        nombre, segundos = hay["melodia"], float(hay["segundos"])
-    except (OSError, ValueError, KeyError, TypeError):
+        nombre, segundos = (raiz / "public" / "stickman" / "sonidos" / "musica.txt").read_text(encoding="utf-8").split()
+        segundos = float(segundos)
+    except (OSError, ValueError):
         nombre, segundos = "marimba", 0.0
     if nombre == pide and segundos >= dura - 0.1:
         return [], []
