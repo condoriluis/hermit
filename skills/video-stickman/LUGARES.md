@@ -35,7 +35,7 @@ plano, sin declararlos. Los letreros salen en el idioma de la ficha y se cambian
   en `[0.9, 0, -5.4]`.
 - **cocina**: de pie ante la encimera, z −6,5 (fogón en x 1,4, fregadero en x −1,6; tablero a 1,0). Sentado a la mesa,
   `[-4.1, 0, -4.6]` con giro 1,57, o `[-1.1, 0, -4.6]` con giro −1,57 (tablero a 0,8).
-- **escuela**: quien da clase, `[0.9, 0, -6.6]`. En un pupitre, `[0, 0.06, -3.42]` con giro 3,14 (tablero a 0,72); los hay
+- **escuela**: quien da clase, `[0.9, 0, -6.6]`. En un pupitre, `[0, 0.06, -3.34]` con giro 3,14 (tablero a 0,72); los hay
   en x −2,6, 0 y 2,6.
 - **despacho**: sentado a la mesa del jefe, `[-1.2, 0, -7.25]` (tablero a 0,82). De pie ante el ventanal, `[-3.6, 0, -6.8]`.
 - **tienda**: quien atiende, `[2.4, 0, -6.35]`; quien compra, `[1.6, 0, -3.9]` (mostrador a 1,0).
@@ -46,9 +46,9 @@ plano, sin declararlos. Los letreros salen en el idioma de la ficha y se cambian
 
 ## Las cosas (`objetos`)
 
-Lo que la historia nombra y hay que ver. `cosa` es una de: `lata`, `lataMonedas`, `monedas`, `saco`, `panes`, `olla`, `bolsa`,
-`papel`, `carta`, `llave`, `libro`, `taza`. Con `pos` descansa ahí (sobre una mesa, la altura de su tablero); con `lleva` va
-en las manos de ese actor. La cámara la mira por su `id`:
+Lo que la historia nombra y hay que ver. `cosa` es una de: `lata`, `lataMonedas`, `monedas`, `saco`, `panes`, `olla`,
+`bolsa`, `papel`, `carta`, `llave`, `libro`, `taza`, `cuchara`. Con `pos` descansa ahí (sobre una mesa, la altura de su
+tablero); con `lleva` va en las manos de ese actor. La cámara la mira por su `id`:
 
 ```ts
 objetos: [

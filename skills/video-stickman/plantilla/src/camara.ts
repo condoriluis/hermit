@@ -69,6 +69,9 @@ const GIRO: Record<Angulo, number> = { frente: 0, izq: 0.62, dcha: -0.62, perfil
 const ELEV: Record<Altura, number> = { normal: 0.1, bajo: -0.22, alto: 0.5 };
 
 const esLibre = (p: PlanoCualquiera): p is PlanoLibre => "libre" in p;
+const ARRIBA = new THREE.Vector3(0, 1, 0);
+/** cuánto gira la cámara a cada lado del salto entre dos lugares (radianes) */
+const LATIGAZO = 0.6;
 const suaveTotal = (u: number) => u * u * u * (u * (u * 6 - 15) + 10);
 
 export type Toma = { pos: THREE.Vector3; look: THREE.Vector3; fov: number; foco?: { p: THREE.Vector3; tam: number; actor: boolean } };
@@ -79,6 +82,8 @@ const tomaDe = (pl: PlanoCualquiera, t: number, k: number, sujetos: Sujetos): To
   const s = sujetos(pl.sala, pl.sujeto, t);
   let e = pl.tipo === "detalle" ? Math.max(0.18, (s.tam ?? 0.4) * (HORIZONTAL ? 0.62 : 0.95)) : Math.max(MEDIA_ALTURA[pl.tipo], s.actor ? 0 : (s.tam ?? 0) * POR_TAM);
   let giro = s.mira + GIRO[pl.angulo ?? "frente"];
+  // en vertical, un lugar entero pide mucha distancia: se acerca y se gira algo menos, para que la cámara no salga por la pared
+  if (!HORIZONTAL && pl.tipo === "general" && !s.actor) { e = Math.min(e, 4.7); if (giro - s.mira !== GIRO.espalda) giro = s.mira + (giro - s.mira) * 0.8; }
   // un detalle se mira un poco desde arriba: lo que está sobre una mesa se ve entero, y su tablero no se llena de tinta
   let elev = pl.tipo === "dron" ? 0.85 : pl.tipo === "general" ? 0.22 : pl.tipo === "detalle" && !pl.altura ? 0.32 : ELEV[pl.altura ?? "normal"];
   const mov = pl.mov ?? "acercar";
@@ -105,7 +110,7 @@ const tomaDe = (pl: PlanoCualquiera, t: number, k: number, sujetos: Sujetos): To
 
 /**
  * La cámara en el instante t. `planos` va ordenado por tiempo.
- * Entre planos de la misma sala, se desliza; entre salas, barrido rápido (el desenfoque de movimiento lo tapa).
+ * Entre planos de la misma sala, se desliza; entre salas, un latigazo: la cámara gira en una y acaba de girar en la otra.
  */
 export const camaraPorPlanos = (planos: PlanoCualquiera[], t: number, sujetos: Sujetos) => {
   let i = 0;
@@ -114,22 +119,31 @@ export const camaraPorPlanos = (planos: PlanoCualquiera[], t: number, sujetos: S
   const fin = i < planos.length - 1 ? planos[i + 1].t : pl.t + 3;
   const k = clamp((t - pl.t) / Math.max(0.1, fin - pl.t));
   let toma = tomaDe(pl, t, k, sujetos);
-  let llegando = false;
+  let llegando = false, giro = 0;
   if (i > 0) {
     const ant = planos[i - 1];
     const mismaSala = !esLibre(pl) && !esLibre(ant) && pl.sala === ant.sala;
     const entrada = pl.entrada ?? (mismaSala ? "deslizar" : "barrido");
-    const dur = pl.llegada ?? (entrada === "deslizar" ? 0.5 : 0.6);
+    // en un plano corto se llega antes: lo que se nombra tiene que verse, no solo pasar
+    const dur = pl.llegada ?? Math.min(entrada === "deslizar" ? 0.5 : 0.6, 0.3 * (fin - pl.t));
     const u = (t - pl.t) / dur;
     if (entrada !== "corte" && u < 1) {
       llegando = true;
       const a = tomaDe(ant, t, 1, sujetos);
       const w = suaveTotal(clamp(u));
-      toma = { pos: a.pos.lerp(toma.pos, w), look: a.look.lerp(toma.look, w), fov: mix(a.fov, toma.fov, w), foco: toma.foco };
+      if (entrada === "barrido" && !mismaSala && !esLibre(pl) && !esLibre(ant)) {
+        // de un lugar a otro, un latigazo: gira en el que deja y acaba el giro en el que llega. Nunca cruza el vacío que hay entre los dos
+        const lado = Math.sign(toma.pos.x - a.pos.x) || 1;
+        const suya = w < 0.5 ? a : toma;
+        const mira = suya.look.clone().sub(suya.pos).applyAxisAngle(ARRIBA, -lado * LATIGAZO * (w < 0.5 ? 2 * w : 2 * w - 2));
+        giro = 1 - Math.abs(2 * w - 1);
+        toma = { ...suya, look: suya.pos.clone().add(mira) };
+      } else toma = { pos: a.pos.lerp(toma.pos, w), look: a.look.lerp(toma.look, w), fov: mix(a.fov, toma.fov, w), foco: toma.foco };
     }
   }
   // respiración de dron: la imagen nunca está muerta
   toma.pos.x += Math.sin(t * 0.9) * 0.025;
   toma.pos.y += Math.sin(t * 1.3 + 1) * 0.02;
-  return { ...toma, plano: pl, indice: i, llegando };
+  // `giro`: 0 quieta, 1 en lo más rápido de un latigazo (`Video.tsx` lo desenfoca)
+  return { ...toma, plano: pl, indice: i, llegando, giro };
 };

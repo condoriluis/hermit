@@ -6,7 +6,7 @@ Todo empieza en la tienda. Cada lunes, a la caja le faltan 12 monedas. Nunca 11,
 
 Elena vuelve a su escuela y cuenta los pupitres. Son 12: 12 niños que llegan sin desayunar y que cada lunes encuentran pan en la mesa. Ella creía que lo mandaba una oficina del gobierno.
 
-Esa noche espera en la avenida, junto al café, y ve salir a un hombre con un saco. Es Bruno, el vigilante de la tienda. Lo sigue hasta su casa y mira dentro: una cama, una tele y una montaña de pan.
+Esa tarde espera en la avenida, junto al café, y ve salir a un hombre con un saco. Es Bruno, el vigilante de la tienda. Lo sigue hasta su casa y mira dentro: una cama, una tele y una montaña de pan.
 
 Bruno levanta las manos. No vende nada, no guarda nada. Cobra tan poco que cada lunes toma 12 monedas y compra 12 desayunos.
 

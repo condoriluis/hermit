@@ -552,8 +552,8 @@ un JSON que Python pueda leer. No se reescribe el director en Python (sería un 
 **Por qué es distinto**: sus tiempos y sonidos viven en **TypeScript** (`src/mundo.tsx` con `TT`/`PLANOS`,
 `src/Video.tsx` con `DUR`/`SONIDOS`, `src/base.ts` con `FPS`/`W`/`H`), pero —a diferencia del explicativo— cargar
 `src/mundo.tsx` ejecuta `montar(FICHA, TT)`, que arrastra `three`, `@react-three/fiber`, `@remotion/three` y el
-catálogo 3D. No tiene `hacer.py` ni `final.py`: el render es `npm run render` y el audio va dentro de la composición
-(sin `public/sonido.wav`).
+catálogo 3D. No tiene `hacer.py`: el render es `scripts/final.py` (el de `npm run render`) y el audio va dentro de la
+composición (sin `public/sonido.wav`).
 
 - [x] **Reconocido**: escenas = los planos (`FICHA.planos`, `t` en segundos); duración = `DUR = round(TT.FIN·FPS)`;
       efectos = `SONIDOS` (`[segundo, tipo, volumen]`) con los `whoosh` turnándose entre `whoosh`/`whoosh2-4`.
@@ -569,6 +569,8 @@ catálogo 3D. No tiene `hacer.py` ni `final.py`: el render es `npm run render` y
       `public/` (el audio va en la composición, no en un `public/sonido.wav`). `SKILL.md` lo pone como paso previo al
       render.
 - [x] **Publicar** `window.__hermitEscenas` en `plantilla/src/Video.tsx` desde `ESCENAS`.
+- [x] **Letreros y música**: `mundo.tsx` exporta `CAPAS` (las tarjetas `rotulos-<lugar>`) y `musica.ts`, la `ganancia`. Un
+      proyecto de antes no los tiene, y su declaración sale byte a byte como salía.
 
 ### F6 — video-clips y frutinovela (los dos de clips) (hecha: no aplica)
 

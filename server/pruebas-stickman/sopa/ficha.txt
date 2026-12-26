@@ -43,6 +43,7 @@ export const FICHA: Ficha = {
     { id: "ollaHospital", cosa: "olla", lleva: "cocineroHospital" },
     { id: "receta", cosa: "papel", lleva: "doctora", desde: cuando("escribe una") },
     { id: "compraMesa", cosa: "bolsa", pos: [-1.95, 0.8, -4.95], giro: 0.4, desde: cuando("se sienta") - 0.1 },
+    { id: "cuchara", cosa: "cuchara", pos: [-3.0, 0.8, -4.12], giro: 0.35, escala: 1.25, desde: cuando("se sienta") - 0.1 },
     { id: "ollaMesa", cosa: "olla", pos: [-2.75, 0.8, -4.55], desde: cuando("se sienta") - 0.1 },
   ],
   puntos: {

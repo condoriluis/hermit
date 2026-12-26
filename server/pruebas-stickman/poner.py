@@ -64,6 +64,9 @@ def main() -> None:
     # la ficha del video (en .txt: suelta no compila), tras los tipos de la plantilla, que se quedan
     suya = (origen / "ficha.txt").read_text(encoding="utf-8").replace("\r\n", "\n")
     suya = suya.replace("FICHA: Ficha = {\n", "FICHA: Ficha = {\n" + horizontal, 1)
+    # lo que se encuadra distinto en cada cuadro: `angulo: "dcha" /* en horizontal: "frente" */`
+    if horizontal:
+        suya = re.sub(r'"\w+" /\* en horizontal: ("\w+") \*/', r"\1", suya)
     importa, resto = suya.split("\n", 1)
     tipos = re.sub(r"(/\* ═+ ejemplo mínimo|/\*\* PRUEBA ·).*", "", antes, flags=re.S)
     ficha.write_text(importa + "\n" + tipos + resto.lstrip("\n"), encoding="utf-8", newline="\n")

@@ -86,14 +86,14 @@ export const Efectos: React.FC<{ t: number; mira: THREE.Vector3 }> = ({ t, mira 
 const Escena: React.FC<{ t: number; revisar: boolean; subtitulos: boolean; letreros: Record<string, string | null> }> = ({ t, revisar, subtitulos, letreros }) => {
   const { pos, look, fov, plano, llegando, foco, indice } = camara(t);
   const sujeto = "libre" in plano ? undefined : plano.sujeto;
-  // barrido entre salas: la cámara cruza paredes a toda velocidad (el desenfoque lo tapa)
+  // de un lugar a otro la cámara gira en uno y acaba en el otro: solo se dibuja aquel en que está
   const ant = indice > 0 ? PLANOS[indice - 1] : undefined;
   const barrido = llegando && !!ant && !("libre" in plano) && !("libre" in ant) && ant.sala !== plano.sala;
   return (
     <>
       <Entorno />
       <CamRig pos={pos} look={look} fov={fov} />
-      <Mundo t={t} pos={pos} look={look} todos={barrido || "libre" in plano || (!!ant && llegando && "libre" in ant)} letreros={letreros} />
+      <Mundo t={t} pos={pos} look={look} todos={"libre" in plano || (!!ant && llegando && "libre" in ant)} letreros={letreros} />
       {/* al revisar también se pintan los efectos: así el revisor ve la imagen de verdad */}
       <Efectos t={t} mira={foco?.p ?? look} />
       {revisar ? <Revisor t={t} sujeto={sujeto} tipo={"libre" in plano ? "mapa" : plano.tipo} subtitulos={subtitulos} llegando={llegando} barrido={barrido} foco={foco} efectos /> : null}
@@ -226,7 +226,7 @@ export const Video: React.FC<{ limpio?: boolean; revisar?: boolean }> = ({ limpi
   const v = ahora.pos.distanceTo(camara(t - 1 / FPS).pos) * FPS;
   const entrada = entradaEn(f, Math.round(ahora.plano.t * FPS), ahora.indice, edicion);
   const letreros = React.useMemo(() => letrerosEn(CAPAS, edicion, f), [edicion, f]);
-  const blur = Math.max(v > 60 ? 0 : clamp((v - 9) * 0.22, 0, 7), entrada?.tipo === "desenfoque" ? (1 - entrada.k) * 8 : 0);
+  const blur = Math.max(v > 60 ? 0 : clamp((v - 9) * 0.22, 0, 7), ahora.giro * 7, entrada?.tipo === "desenfoque" ? (1 - entrada.k) * 8 : 0);
   return (
     <EdicionContexto.Provider value={edicion}>
     <AbsoluteFill lang={LANG} style={{ background: "#111" }}>

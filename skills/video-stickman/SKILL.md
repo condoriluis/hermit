@@ -131,8 +131,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
      paredes, muebles con `Caja`/`Pared`, ambiente en `LUGARES`, hueco en `SALAS` de `base.ts`),
      se verifica con `npm run revisar` y queda para siempre.
    - **Varios lugares**: `lugar` es el principal y `otros` los demás (`["casaVigilante","costa"]`).
-     Cada lugar ocupa su sala de `SALAS` y la cámara barre de una a otra entre planos de salas
-     distintas (el revisor no marca las paredes que cruza en el barrido). `actores`, `puntos` y
+     Cada lugar ocupa su sala de `SALAS`. Entre planos de salas distintas, la cámara gira de golpe en una y
+     acaba el giro en la otra (el revisor no mira ese medio segundo). `actores`, `puntos` y
      `destellos` pueden declarar `lugar` (sin él, el principal); los planos eligen sala con su
      `sala` de siempre. La luz y el fondo siguen al lugar de la sala más cercana a la cámara.
    - `momentos`: `{ nombre: claveDeTT | segundos }` — instantes que el decorado anima solo (lo que
@@ -202,7 +202,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
    `tipo`: general · entero · medio · primer · detalle · dron. `angulo`: frente · izq · dcha ·
    perfilIzq · perfilDcha · espalda. `altura`: normal · bajo · alto. `mov`: acercar · alejar ·
    rodearIzq · rodearDcha · subir · bajar · quieto · corte. La cara queda en el tercio de arriba, lejos
-   de los subtítulos. Entre salas la cámara hace barrido; dentro, se desliza.
+   de los subtítulos. Entre salas la cámara da un latigazo; dentro, se desliza. En un plano de un segundo, o si
+   la frase da un golpe, `entrada: "corte"`: lo nombrado se ve desde el primer cuadro.
 8. **Sonidos**: `npm run sonidos` (la música dura lo que la voz, lo lee sola de `voz.json`). La lista
    `efectos` de la ficha pone cada uno en su segundo, `[cuando("abre la lata"), "pop", 0.25]`: `whoosh` en barridos (como mucho
    uno cada 3 s), `pop` cuando aparece algo, `golpe` cuando cae, `logro` en el momento clave, `sub` en

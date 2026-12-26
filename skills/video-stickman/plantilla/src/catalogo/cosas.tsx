@@ -83,6 +83,12 @@ const PIEZAS = {
       <Cil p={[0.06, 0, 0]} r={0.022} h={0.32} color={ORO} metal={0.4} rough={0.4} rot={[0, 0, Math.PI / 2]} lados={10} />
       {[0.13, 0.2].map((x) => <Caja key={x} p={[x, 0, 0.05]} s={[0.035, 0.03, 0.09]} color={ORO} metal={0.4} decor />)}
     </group>) },
+  /** una cuchara sopera, tumbada */
+  cuchara: { tam: 0.7, alto: 0.06, dibuja: () => (
+    <group position={[0, 0.03, 0]}>
+      <Bola p={[-0.17, 0, 0]} r={0.085} s={[1.25, 0.3, 0.85]} color={0x9fb0ba} />
+      <Cil p={[0.09, 0.006, 0]} r={0.02} h={0.36} color={0x9fb0ba} metal={0.4} rough={0.4} rot={[0, 0, Math.PI / 2]} lados={10} />
+    </group>) },
   /** un libro cerrado */
   libro: { tam: 0.75, alto: 0.12, dibuja: () => (
     <group><Caja p={[0, 0.055, 0]} s={[0.36, 0.08, 0.48]} color={0xf3e9d2} decor /><Caja p={[0, 0.103, 0]} s={[0.4, 0.022, 0.52]} color={0x2f5f7c} decor /><Caja p={[0, 0.011, 0]} s={[0.4, 0.022, 0.52]} color={0x2f5f7c} decor /><Caja p={[-0.193, 0.057, 0]} s={[0.026, 0.09, 0.516]} color={0x274f68} decor /></group>) },
