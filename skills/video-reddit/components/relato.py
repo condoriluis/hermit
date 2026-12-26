@@ -41,6 +41,7 @@ DE_LEER = ("mensaje", "cifra", "giro", "capitulo")  # lo que se lee: dos seguida
 CON_MATERIAL = ("lugar", "persona", "objeto")
 PLANOS = {"general": (0.88, 1.2), "medio": (1.25, 1.8), "cerca": (1.8, 2.4), "detalle": (2.6, 3.0), "rostro": (4.0, 4.9)}  # el zoom en horizontal y en vertical
 JUNTO = 150  # a cuánto queda quien está `junto` a otro: se tocan
+ABRAZO = 96  # y en un abrazo: la cabeza de cada uno pasa el hombro del otro
 TREN = ("llega", "sale")
 # A qué tamaño se ve cada objeto cuando está en la mesa de un lugar.
 EN_MESA = {"carta": .2, "llave": .14, "anillo": .1, "maleta": .36, "telefono": .15, "caja": .32, "foto": .2, "reloj": .2, "taza": .15, "plato": .26, "cuaderno": .24, "dinero": .2,
@@ -131,6 +132,10 @@ def quienes(e: dict) -> list[dict] | None:
     return None if q is None else [{"es": x} if isinstance(x, str) else x for x in q]
 
 
+def vista_de(datos: dict, en: str) -> str:
+    return (datos["mundo"].get("vistas") or {}).get(en, "")
+
+
 def mirada(q: dict, mira: int) -> int:
     return {"izquierda": -1, "derecha": 1}.get(q.get("mira"), mira)
 
@@ -143,7 +148,7 @@ def sitio_de(en: str, q: dict, hay: list[dict]) -> tuple[float, float, int, str]
         return puestos[q["donde"]]
     x, y, mira, _ = puestos[otro["donde"]]
     mira = mirada(otro, mira)
-    return x + JUNTO * mira, y, -mira, "pie"
+    return x + (ABRAZO if q.get("hace") == "abraza" else JUNTO) * mira, y, -mira, "pie"
 
 
 def puesto_libre(en: str, ocupados: set) -> str:
@@ -499,6 +504,9 @@ class Plan:
                 c = self.toma_en(t, e["t0"])
                 izq, der = c["x"] - c["foco"][0] / c["z"] - 170, c["x"] + (self.w - c["foco"][0]) / c["z"] + 170
                 sale = izq if s["x"] - izq < der - s["x"] else der
+                if e.get("como") == "corte":  # tras un corte nadie ha visto dónde estaba: cruza el cuadro, y se le ve irse
+                    sale = der if sale == izq else izq
+                    s["x"] = min(max(s["x"], izq + 250), der - 250)
                 if s["hace"] in gente.SENTADAS:
                     g["actos"].append({"que": "postura", "t": t0, "dura": 0.42, "hace": "pie", "lleva": s["lleva"]})
                     t0 += 0.36
@@ -798,8 +806,10 @@ class Relato(antes.Escenas):
 
     def escenario(self, t: Tramo, id: str, en: str, luz: str, gente_: dict, tomas: list[dict], t0: float, t1: float, recorte: str = "", sucesos=(), lluvia=False, semilla=0, sobre=(), reloj=None, borde=False, vuelta=False) -> str:
         """El HTML de un lugar con su gente, y sus movimientos entre `t0` y `t1`."""
-        s = sitios.sitio(en, id, self.tono, luz, self.semilla + semilla, vuelta)
-        gente_svg = "".join(self.persona_svg(f"{id}g{j}", nombre, g, s.p) for j, (nombre, g) in enumerate(gente_.items()))
+        s = sitios.sitio(en, id, self.tono, luz, self.semilla + semilla, vuelta, vista_de(self.datos, en))
+        # En un abrazo, el más alto va delante: así se ve su cara por encima del hombro del otro.
+        talla = lambda a: gente.TALLAS[self.datos["mundo"]["personajes"][a[1][0]].get("talla") or "adulto"] if any(x.get("hace") == "abraza" for x in a[1][1]["actos"]) else 0  # noqa: E731
+        gente_svg = "".join(self.persona_svg(f"{id}g{j}", nombre, g, s.p) for j, (nombre, g) in sorted(enumerate(gente_.items()), key=talla))
         mesa = self.en_la_mesa(id, s, sobre, t0, t1)
         capas, puesta = [], False
         nombres = [a[0] for a in s.planos]

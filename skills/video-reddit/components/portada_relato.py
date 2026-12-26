@@ -18,15 +18,24 @@ from portada import MEDIDAS, RELLENO, TITULO, renglones  # noqa: E402
 from trazos import svg  # noqa: E402
 
 
+def _lejos_de(plan, k: int, cosa: str) -> float:
+    """A cuánto queda quien sale en una escena de la mesa donde está `cosa`; sin ella, muy lejos."""
+    t = plan.de[k]
+    hay, mesa = t.presentes[t.escenas.index(k)], sitios.mesa_de(t.en)
+    if cosa not in (plan.escenas[k].get("sobre") or ()) or mesa is None:
+        return 1e9
+    return round(abs(relato.sitio_de(t.en, hay[0], hay)[0] - mesa) / 100)
+
+
 def elegir(plan) -> int:
-    """La escena de la portada: el objeto que lo mueve todo no; quien lo vive, sí. La que abre, si hay alguien; si no, la del giro."""
+    """La escena de la portada: quien la vive, y con él el objeto que lo mueve todo. La que abre, si hay alguien; si no, la del giro."""
     todas = plan.escenas
     giro = next((k for k, e in enumerate(todas) if e["trato"] == "giro"), 0)
-    for k in (0, giro, *range(len(todas))):
-        t = plan.de[k]
-        if t.tipo in ("sitio", "recuerdo") and t.presentes[t.escenas.index(k)]:
-            return k
-    return 0
+    con_gente = [k for k in (0, giro, *range(len(todas))) if plan.de[k].tipo in ("sitio", "recuerdo") and plan.de[k].presentes[plan.de[k].escenas.index(k)]]
+    if abre := todas[0].get("dibujo"):
+        # Si la historia abre con un objeto, la portada lo enseña también: quien lo vive, con eso delante.
+        con_gente.sort(key=lambda k: _lejos_de(plan, k, abre))
+    return con_gente[0] if con_gente else 0
 
 
 def pagina(plan, letras: Path) -> str:
@@ -35,7 +44,7 @@ def pagina(plan, letras: Path) -> str:
     x, y, an, al = TITULO[formato]
     tono, k = datos["tono"], elegir(plan)
     t = plan.de[k]
-    s = sitios.sitio(t.en, "po", tono, t.luz, plan.semilla)
+    s = sitios.sitio(t.en, "po", tono, t.luz, plan.semilla, vista=relato.vista_de(datos, t.en))
     hay = t.presentes[t.escenas.index(k)] if t.tipo in ("sitio", "recuerdo") else []
     # Quien importa, grande y en su lado; el lugar, detrás.
     q = next((p for p in hay if p["es"] == plan.escenas[k].get("mira")), hay[0]) if hay else None

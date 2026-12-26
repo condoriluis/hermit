@@ -430,11 +430,14 @@ from momentos import texto_guion
 p = Path(sys.argv[2])
 plan, _ = H.estimado(json.loads((p / "escenas.json").read_text(encoding="utf-8")), texto_guion(p), 1080, 1920)
 print(portada_relato.pagina(plan, p))
+abre, k = plan.escenas[0].get("dibujo"), portada_relato.elegir(plan)
+print("CON LO QUE ABRE" if not abre or abre in (plan.escenas[k].get("sobre") or ()) else "SIN LO QUE ABRE")
 `
       )
       const r = python(join(c, 'portada.py'), SKILL, p)
       assert.ok(r.bien, r.dicho)
       assert.match(r.dicho, /-boca\{transform:/)
+      assert.match(r.dicho, /CON LO QUE ABRE/)
     })
 })
 
@@ -644,4 +647,27 @@ test('quien llega en tren baja por la puerta del vagón, ya abierta', () => {
   assert.ok(abre)
   const baja = de('larga', 'horizontal').escenas.find((e) => e.palabra === 'Bajó una')
   assert.ok(baja && Number(abre[1]) + 0.7 <= baja.t0 + 0.3, `abre en ${abre[1]}`)
+})
+
+test('por la ventana se ve donde pasa la historia, y lo que no existe se dice', () => {
+  const { edicion } = de('larga', 'horizontal')
+  assert.ok(edicion.clips.some((c) => /id="m\d+-mar0"/.test(c.html) && /id="m\d+-barco"/.test(c.html)))
+  assert.match(
+    rechaza('larga', (d) => Object.assign(d.mundo, { vistas: { cafe: 'luna' } })),
+    /mundo\.vistas/
+  )
+})
+
+test('quien se va tras un corte cruza el cuadro: se le ve irse', () => {
+  for (const formato of ['vertical', 'horizontal']) {
+    const { edicion, escenas } = de('corta', formato)
+    const e = escenas.find((x) => x.palabra === 'Y se fue')
+    assert.ok(e)
+    const anda = [
+      ...edicion.js.matchAll(/tl\.fromTo\("#m\d+g\d+-pos",\{x:([-\d.]+)[^}]*\},\{x:([-\d.]+)[^}]*\},([\d.]+)\)/g)
+    ]
+      .map((m) => m.slice(1).map(Number))
+      .find((m) => Math.abs((m[2] ?? 0) - e.t0) < 0.6)
+    assert.ok(anda && Math.abs((anda[1] ?? 0) - (anda[0] ?? 0)) > 600, `${formato}: ${anda}`)
+  }
 })
