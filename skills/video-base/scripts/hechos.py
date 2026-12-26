@@ -44,6 +44,8 @@ from disco import guardar_json  # noqa: E402
 from momentos import anclar, palabras_de, roto  # noqa: E402
 
 ARCHIVO = "fuentes/investigacion.md"
+# Cuántos fallos nombra el aviso de un proyecto de antes; de los demás dice cuántos son.
+DICE = 3
 ESTADOS = {"probado": "probado", "acusacion": "acusación"}
 MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 MESES_ENTEROS = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
@@ -390,5 +392,6 @@ def revisar(proyecto: Path, guion: str, pantalla: list[dict], exige: bool | None
         r.avisos.append(f"este proyecto es de antes y {ARCHIVO} no lleva sus hechos: nadie comprobó sus datos")
     elif malos:
         hay = f"{len(malos)} cosas no cuadran" if len(malos) > 1 else "algo no cuadra"
-        r.avisos.append(f"este proyecto es de antes y no para, pero {hay} con {ARCHIVO}: {malos[0]}" + (f" (y {len(malos) - 1} más)" if malos[1:] else ""))
+        r.avisos.append(f"este proyecto es de antes y no para, pero {hay} con {ARCHIVO}: "
+                        + " · ".join(malos[:DICE]) + (f" (y {len(malos) - DICE} más)" if malos[DICE:] else ""))
     return r
