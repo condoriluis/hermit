@@ -647,8 +647,9 @@ export async function investigarVertical(
     for (const h of hallados) {
       anotar({ ...h.video, de: [termino], visto: Date.now() })
       if (h.portada) portadas.set(h.video.id, h.portada)
-      buscados.add(h.video.id)
     }
+    // Solo los primeros, los que ve quien busca: de los Shorts no se transcriben todos.
+    for (const id of t.ids) buscados.add(id)
     guardar()
     const top = porVistas[0]
     ctx.paso(
