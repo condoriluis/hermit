@@ -91,7 +91,7 @@ def _fondo(o, extra: dict, n: int, t: float | None = None, caja=None, claro: boo
     if not src:
         return ""
     img, i = o.imagen(src, (0.5, 0.5), hueco)
-    capa = o.capa(f'<div class="pst-lugar pst-lejos{" pst-de-triunfo" if claro else ""}">{img}<div class="pst-velo-lugar"></div></div>', 0, "material", caja, hueco)
+    capa = o.capa(f'<div class="pst-lugar pst-lejos{" pst-de-triunfo" if claro else ""}{" pst-de-pie" if o.v else ""}">{img}<div class="pst-velo-lugar"></div></div>', 0, "material", caja, hueco)
     o.camara(f"#{i}", 1.04 if claro else 1.1, 1.14 if claro else 1.2, x=18)
     if arriba:
         # En vertical, lo que sobra de alto es de la foto: nítida arriba, y se pierde en el suelo donde está el dibujo.

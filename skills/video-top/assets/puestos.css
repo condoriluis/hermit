@@ -358,6 +358,8 @@ path.pst-uno { fill: var(--pst-acento); }
 .pst-m-lamina .pst-lugar.pst-de-triunfo::after { opacity: 0.45; }
 .pst-lugar.pst-de-triunfo > img, .pst-m-lamina .pst-lugar.pst-de-triunfo > img { filter: var(--pst-revelado); opacity: 1; mix-blend-mode: normal; }
 .pst-lugar.pst-de-triunfo .pst-velo-lugar, .pst-m-lamina .pst-lugar.pst-de-triunfo .pst-velo-lugar { background: linear-gradient(to top, color-mix(in srgb, var(--v) 92%, transparent) 16%, color-mix(in srgb, var(--v) 60%, transparent) 40%, transparent 66%); }
+/* En vertical la letra va a media altura: ahí el velo es más denso, para que el nombre y la cifra se lean en el teléfono. */
+.pst-lugar.pst-lejos.pst-de-pie .pst-velo-lugar, .pst-m-lamina .pst-lugar.pst-lejos.pst-de-pie .pst-velo-lugar { background: linear-gradient(to bottom, color-mix(in srgb, var(--v) 60%, transparent) 22%, color-mix(in srgb, var(--v) 94%, transparent) 40%, color-mix(in srgb, var(--v) 94%, transparent) 68%, color-mix(in srgb, var(--v) 40%, transparent)); }
 .pst-tramo-a { fill: var(--pst-letra); }
 .pst-tramo-b { fill: color-mix(in srgb, var(--pst-letra) 34%, var(--pst-fondo)); }
 .pst-de-mas { stroke: var(--pst-acento); stroke-width: 9; stroke-dasharray: 1 1.1; fill: none; }
