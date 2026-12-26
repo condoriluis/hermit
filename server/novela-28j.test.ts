@@ -249,7 +249,10 @@ test('una historia en tres partes se junta en un largo sin repetir, igual de fue
   const antes = partes.map(foto)
   const largo = join(casa, 'largo')
 
-  assert.match(bien('larga.py', 'nueva', largo, '--titulo', 'PRUEBA La herencia', ...partes), /repite lo que se dice/)
+  const propone = bien('larga.py', 'nueva', largo, '--titulo', 'PRUEBA La herencia', ...partes)
+  // Lo que se quita se enseña antes con sus segundos en la parte.
+  assert.match(propone, /fuera esc-01, del segundo 0\.0 al 2\.\d de esa parte, «Esa firma[^»]*»: repite lo que se dice/)
+  assert.match(propone, /fuera esc-03, del segundo [45]\.\d al [78]\.\d de esa parte, «Continuará/)
   const plan = json(largo, 'larga.json')
   assert.deepEqual(
     plan.partes.map((p: { titulo: string; fuera: object }) => [p.titulo, Object.keys(p.fuera)]),
@@ -281,6 +284,9 @@ test('una historia en tres partes se junta en un largo sin repetir, igual de fue
   )
   assert.equal(doc.clips['esc-02'].transicion, 'fadeblack')
   assert.equal(doc.clips['esc-06'].transicion, undefined)
+  // El final se queda y se apaga: no se corta tras la última palabra.
+  assert.ok(Math.abs(doc.clips['esc-06'].hasta - 3.85) < 0.05)
+  assert.equal(doc.clips['esc-06'].fadeOut, 0.6)
   assert.deepEqual(doc.clips['esc-03'].quita, [[1, 1.5]])
   assert.equal(json(largo, 'elenco.json').aspecto_fijo, true)
   // El Editor lo abre entero: sus comprobaciones no quitan ni corrigen nada.
@@ -453,6 +459,25 @@ test('medir.py dice cuánto falta en segundos y en clips, y no toca nada', opcio
   assert.deepEqual(foto(p), antes)
 })
 
+test('medir.py avisa de la escena que suena mucho menos que las demás, con el volumen que la iguala', opciones, () => {
+  const p = parte(join(raiz, 'niveles', 'p'), 'PRUEBA Niveles', [
+    'uno dos tres',
+    'cuatro cinco seis',
+    'siete ocho nueve'
+  ])
+  const mide = () => bien('medir.py', join(p, 'clips', 'esc-01.mp4'), '--dura', '4')
+  assert.doesNotMatch(mide(), /Aviso/)
+  escribir(p, { 'recortes.json': { version: 2, clips: { 'esc-02': { volumen: 0.4 } } } })
+  const [, db, pon] = /esc-02 suena (\d+) dB por debajo de las demás: ponle volumen ([\d.]+)/.exec(mide())!
+  assert.equal(db, '8')
+  assert.ok(Math.abs(Number(pon) - 1) < 0.1, pon)
+  escribir(p, { 'recortes.json': { version: 2, clips: { 'esc-02': { volumen: Number(pon) } } } })
+  assert.doesNotMatch(mide(), /Aviso/)
+  // Sin lo que se oyó al montar no transcribe nada: calla.
+  rmSync(join(p, 'revision'), { recursive: true })
+  assert.doesNotMatch(mide(), /Aviso|Oyendo/)
+})
+
 test('revisar.py mira el mundo, las escenas y los personajes, y deja en paz a una de antes', opciones, () => {
   const casa = join(raiz, 'frutinovela')
   const fila = '| 1 | sala | Ana | medio | mira | «hola» |\n'
@@ -465,7 +490,7 @@ test('revisar.py mira el mundo, las escenas y los personajes, y deja en paz a un
     'dos/guion.md': `# PRUEBA\n\n${cabeza}${fila.repeat(7)}`,
     'dos/dialogos/esc-01.json': [{ quien: 'Ana', aspecto: 'the pineapple woman in the green dress, on the right' }],
     'dos/dialogos/esc-02.json': [{ quien: 'Ana', aspecto: 'the pineapple lady in green, on the left' }],
-    'dos/dialogos/esc-01.txt': 'Una línea corta',
+    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`dos/dialogos/esc-0${n}.txt`, 'Una línea corta'])),
     'sigue/elenco.json': { elenco: 'frutas', mundo: 'patio', aspecto_fijo: true },
     'mal/elenco.json': { elenco: 'frutas', mundo: 'marte' }
   })
@@ -479,6 +504,7 @@ test('revisar.py mira el mundo, las escenas y los personajes, y deja en paz a un
     /con 1 lugar/,
     /mismo lugar y el mismo plano/,
     /de 2 maneras/,
+    /duran casi lo mismo/,
     /dan unos \d+ s/
   ])
     assert.match(dice, aviso)

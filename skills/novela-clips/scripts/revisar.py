@@ -4,7 +4,7 @@
 
 Lee `elenco.json`, la tabla de `guion.md`, los `dialogos/` y el `ELENCO.md` del elenco. Un `elenco.json` mal escrito para
 (sale con 1); lo demás son avisos: si el mundo es el de un video de al lado, si las escenas se repiten, si a un personaje se
-le describe de dos maneras y si las líneas no dan para lo que tiene que durar. Una novela de antes no tiene `mundo` ni falta
+le describe de dos maneras, si todas las escenas duran lo mismo y si las líneas no dan para lo que tiene que durar. Una novela de antes no tiene `mundo` ni falta
 que le hace: sigue como estaba.
 """
 import argparse
@@ -85,9 +85,21 @@ def aspectos(dialogos: list[tuple[str, list[dict]]], elenco: str) -> list[str]:
     return fuera
 
 
+def dura_una(texto: str) -> float:
+    return min(comun.CLIP, comun.ARRANQUE + len(palabras_de(texto)) / VOZ + COLA)
+
+
+def compas(dialogos: list[tuple[str, str]]) -> list[str]:
+    """Seis escenas o más que duran todas lo mismo suenan a metrónomo."""
+    duran = [dura_una(t) for _, t in dialogos]
+    if len(duran) < 6 or max(duran) - min(duran) >= 1.5:
+        return []
+    return [f"las {len(duran)} escenas duran casi lo mismo ({min(duran):.1f} a {max(duran):.1f} s): deja corta la línea del golpe"]
+
+
 def estimado(dialogos: list[tuple[str, str]]) -> float:
     """Los segundos que dejaría el montaje de esas líneas: un clip se corta tras su última palabra y no pasa de ocho."""
-    return sum(min(comun.CLIP, comun.ARRANQUE + len(palabras_de(t)) / VOZ + COLA) for _, t in dialogos)
+    return sum(dura_una(t) for _, t in dialogos)
 
 
 def main() -> None:
@@ -121,6 +133,7 @@ def main() -> None:
     avisos += aspectos([(e, x) for e, x in lineas if isinstance(x, list)], reparto)
     dichos = [(f.stem, comun.linea_de(proyecto, f.stem)) for f in sorted((proyecto / "dialogos").glob("esc-*.txt"))]
     if dichos:
+        avisos += compas(dichos)
         s, dura = estimado(dichos), rango({"dura": a.dura}, "corta")
         if not dura[0] <= s <= dura[1]:
             que = "alarga las líneas cortas o suma una escena" if s < dura[0] else "quita una escena o acorta sus líneas"
