@@ -44,7 +44,7 @@ La duración es la del video terminado; nunca se generan clips de Flow para lleg
 manera:
 
 - **Con voz narrada** (`video-crimen`, `video-politica`, `video-top`, `video-reddit`,
-  `reel-collage`, `video-documental`, `datos-animados`): la voz manda. El guion se escribe para que leído dure lo pedido (~3 palabras por
+  `reel-collage`, `video-documental`, `datos-animados`, `mapas-animados`): la voz manda. El guion se escribe para que leído dure lo pedido (~3 palabras por
   segundo) y el montaje ajusta con el audio real: si la voz sale más corta o más larga, se acomoda el ritmo de las escenas,
   no se estira ni se rellena con material ajeno.
 - **`video-el-diff`**: los minutos de la línea los pasa `scripts/largo.py` a palabras (180 por minuto) y el guion se mide

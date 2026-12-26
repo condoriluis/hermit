@@ -65,6 +65,7 @@ Una escena narrada dura lo que su frase: acortarla es decir menos, y pide otra v
 | Estilo | Lo que el MCP no cambia | Dónde se cambia |
 |---|---|---|
 | `datos-animados` | Las gráficas y sus cifras, los títulos y notas, la línea de la fuente, los subtítulos | `datos.json`, `momentos.json` y `hacer.py` |
+| `mapas-animados` | La cámara, los territorios, las rutas, los flujos y los frentes, los títulos y las tarjetas, las fotos, los subtítulos | `mapa.json` (los datos), `momentos.json` y `hacer.py` |
 | `video-clips` | El encuadre, lo que quedó fuera del corte y las palabras del gancho con su letra | `cortes.json` y `hacer.py` (si el usuario ya lo editó, su `SKILL.md` dice qué preguntar) |
 | `video-crimen` | El material y su `look`, las tarjetas, el karaoke | `escenas.json` y `hacer.py` |
 | `video-documental` | El material, la palabra grande, la cita tecleada, los subtítulos | `momentos.json` y `hacer.py` |
