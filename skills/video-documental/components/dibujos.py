@@ -155,7 +155,7 @@ def _trayecto(d, o):
     w, h, tema = o['w'], o['h'], o['tema']
     fam, _, fuente, _ = o['g']
     f2, _, fu2, _ = o['t']
-    x0, x1, y = 90, w - 90, h * .60
+    x0, x1, y = 90, w - 90, h * .70
     marca = ''.join(f'<path d="M{x0 + (x1 - x0) * k / 40:.1f} {y + 16:.0f}v{34 if k % 10 == 0 else 18}" stroke="{tema["tinta"]}" stroke-width="{5 if k % 10 == 0 else 3}" opacity=".75"/>' for k in range(41))
     linea, punto = o['uid']('l'), o['uid']('p')
     n = d['trayecto']
@@ -219,7 +219,7 @@ def _fechas(d, o):
         t2, r2 = _cabe(f, (w - 200) / len(fs) * 1.05, 52, fu2, 1, 26)
         fuera.append(f'<circle cx="{x(k):.0f}" cy="{y:.0f}" r="{13 if k != m else 18}" fill="{tema["tinta"]}"/>' + _texto(x(k), y + 84, r2[0], f2, t2, tema['tinta'], 'middle', 1 if k == m else .72))
     fuera.append(f'<circle id="{cur}" cx="{x(m):.0f}" cy="{y:.0f}" r="44" fill="none" stroke="{tema["acento"]}" stroke-width="11"/>')
-    fuera.append(f'<g id="{red}">{_texto(70, h * .50, fs[m], fam, tam, tema["tinta"], "start")}</g>')
+    fuera.append(f'<g id="{red}">{_texto(w / 2, h * .50, fs[m], fam, tam, tema["tinta"])}</g>')
     va = x(0) - x(m) if m else x(len(fs) - 1) - x(0)
     return ''.join(fuera), [f'tl.to("#{cur}",{{x:0,duration:.7,ease:"power3.inOut"}},{o["a"] + .1:.4f});'], [f'gsap.set("#{cur}",{{x:{va:.0f}}});']
 

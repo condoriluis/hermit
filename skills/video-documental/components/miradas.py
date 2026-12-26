@@ -644,7 +644,7 @@ class Proyector(Lugar):
 
     def encima_placa(self, t0, t1, p):
         # Entra desenfocada y un pelo caída, y se asienta: todas las capas de la placa a la vez.
-        suyas = [x[0] for x in self.cam.cosas[p['van']:]]
+        suyas = [x[0] for x in self.cam.cosas[p['van']:]] if t0 > 0 else []  # la primera ya está enfocada: el video no abre borroso
         for i in suyas:
             self.c.pre.append(f'gsap.set("#{i}",{{filter:"blur(14px) brightness(1.5)"}});')
             self.c.at(f'tl.fromTo("#{i}",{{filter:"blur(14px) brightness(1.5)"}},{{filter:"blur(0px) brightness(1.12)",duration:.34,ease:"power2.out",immediateRender:false}},{fr(t0):.4f});')
