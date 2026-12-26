@@ -5,7 +5,7 @@ en karaoke con el estilo del corte. Es el motor de los clips que salen de un vid
 permiso (la sección Clips de Hermit arma el proyecto; aquí solo se corta y se viste).
 
     python -I -B -X utf8 <skill>/scripts/hacer.py [--en <carpeta>] [--revisa] [--formato vertical|horizontal] [--nombre <n>]
-        [--otra-vez <n>]
+        [--otra-vez <n>] [--compilacion]
 
 `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit; sin ella, el directorio actual.
 
@@ -32,14 +32,16 @@ Lo que el agente deja en el proyecto:
   `morado`, `rosa` o un #RRGGBB — pinta la palabra activa de los subtítulos y, con `portada_resaltar`, la
   palabra o frase elegida del título de la portada (el resto queda blanco). `portada_fuente` (opcional) es
   la letra de la portada: `anton`, `archivo` (la de omisión, la del gancho), `bebas`, `courier` o `varela`.
-- `permiso.txt` (opcional): de quién es el video y por qué se puede cortar — queda en el proyecto.
+- De quién es el video (`de_quien`, `dueno.py`), lo propio de cada clip (`intro`, `contexto`, `cierre`), la forma del gancho
+  del lote (`gancho_forma`), las tomas (`tomas`), `monetizar` y la `compilacion`: `montaje.py` y la guía, SKILL.md. Un
+  `cortes.json` sin nada de esto sale igual que siempre.
 
 El gancho y los subtítulos de cada clip son filas del Editor (issue 371): en `editor/<n>-<nombre>/` queda el clip sin
 textos (`revision/maestro-01.mp4`), la copia sin editar de la que parte el Editor, y su primer `recortes.json` con las
 filas. El MP4 de `out/redes/` sale terminado igual: aquí se le queman los mismos textos a esa copia.
 
 Un clip que ya salió solo se rehace si cambió su propio corte. Si la persona lo editó en el Editor no se toca y se dice
-cuál es: `--otra-vez <n>` (su número; varios, con comas) lo rehace cuando ella lo aprueba, y lo que editó queda en
+cuál es: `--otra-vez <n>` (su número o `compilacion`; varios, con comas) lo rehace cuando ella lo aprueba, y lo que editó queda en
 `editor/<n>-<nombre>/recortes.anterior.json`.
 
 `--revisa` valida todo en un segundo y sin red ni voz: la forma de `cortes.json`, que la fuente exista y que
@@ -47,6 +49,7 @@ los tiempos sean posibles. El corte, el audio, los subtítulos y la hoja se cron
 """
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -63,6 +66,12 @@ from hermit import duracion, encoder_para, encoder_video, ffmpeg, transcribir  #
 from momentos import Reloj, errores_mojibake, guardar, hoja, palabras_de, roto, titulo_portada  # noqa: E402
 import subtitulos  # noqa: E402 — los estilos karaoke y su ASS
 import encuadre  # noqa: E402 — la trayectoria del reencuadre «persona» (carpeta ../../video-base/scripts)
+sys.path.insert(0, str(SKILL / "scripts"))  # con `-I`, la carpeta de este archivo no está en la ruta
+import capitulos  # noqa: E402
+import dueno  # noqa: E402
+import montaje  # noqa: E402 — los clips con algo propio y la compilación
+import monetizar  # noqa: E402
+import sellos  # noqa: E402
 
 # `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit: el proyecto no depende del directorio donde se
 # corra; sin ella, el directorio actual.
@@ -72,7 +81,7 @@ formato_arg = _args[_args.index("--formato") + 1] if "--formato" in _args[:-1] e
 nombre_arg = _args[_args.index("--nombre") + 1] if "--nombre" in _args[:-1] else None
 otra_vez_arg = _args[_args.index("--otra-vez") + 1] if "--otra-vez" in _args[:-1] else None
 if ("--formato" in _args and formato_arg is None) or ("--nombre" in _args and nombre_arg is None) \
-        or ("--otra-vez" in _args and not re.fullmatch(r"\d+(,\d+)*", otra_vez_arg or "")):
+        or ("--otra-vez" in _args and not re.fullmatch(r"(\d+|compilacion)(,(\d+|compilacion))*", otra_vez_arg or "")):
     sys.exit(__doc__)
 PROYECTO = Path(_en).resolve() if _en else Path.cwd()
 # La carpeta de las skills no es un proyecto: el video no lo vería nadie.
@@ -95,7 +104,7 @@ FUENTE_GANCHO = "ArchivoBlack-Regular.ttf"
 GANCHO_HASTA, GANCHO_FUNDIDO, GANCHO_LETRA, GANCHO_Y = 2.5, 0.3, 0.055, 0.30
 # La letra de cada estilo karaoke en el Editor (los ids de `shared/recortes.ts`).
 FUENTE_EDITOR = {"BebasNeue-Regular.ttf": "bebas", "Anton-Regular.ttf": "anton", "ArchivoBlack-Regular.ttf": "archivo",
-                 "VarelaRound-Regular.ttf": "varela", "CourierPrime-Bold.ttf": "courier"}
+                 "VarelaRound-Regular.ttf": "varela", "CourierPrime-Bold.ttf": "courier", "Figtree-Bold.ttf": "figtree"}
 
 
 def acento_hex(c: dict) -> str | None:
@@ -170,6 +179,7 @@ def leer_cortes() -> tuple[dict, list[str]]:
         portada_fuente = c.get("portada_fuente")
         if portada_fuente is not None and str(portada_fuente).strip().lower() not in PORTADA_FUENTES:
             errores.append(f"{que}: `portada_fuente` es una de {', '.join(PORTADA_FUENTES)}")
+    errores += montaje.errores(PROYECTO, datos, cortes)
     return datos, errores
 
 
@@ -257,16 +267,22 @@ def asegurar_caras(fuente: Path, cortes: list[dict], reloj, formato: str = "vert
         print(f"  no pude detectar caras ({(e.stderr or '') if hasattr(e, 'stderr') else e}): los clips «persona» salen centrados")
 
 
-def corte_video(revision: Path, fuente: Path, c: dict, k: int, ancho: int, alto: int) -> Path:
+def corte_video(revision: Path, fuente: Path, c: dict, k: int, ancho: int, alto: int, salida: Path | None = None) -> Path:
     """
     El corte k ya en el formato pedido: `-ss`/`-to` sobre la fuente, reencuadre al cuadro y el audio a 48 kHz estéreo.
     Sin textos (van después, en `quemar`) y sin masterizar todavía.
     `reencuadre` del corte: `centrado` (cover + crop al centro, lo de siempre) o `difuminado` (el cuadro entero
     nítido sobre su propia copia ampliada y borrosa: no se corta nada del original, para videos que enseñan cosas).
+    Con `tomas`, mandan ellas: de una a otra se corta en seco, y el sonido sigue entero.
     """
-    salida = revision / f"corte-{k + 1:02d}-base.mp4"
+    salida = salida or revision / f"corte-{k + 1:02d}-base.mp4"
     modo = resolver_reencuadre(fuente, c)
-    if modo == "persona":
+    if c.get("tomas"):
+        sw, sh = medidas(fuente)
+        cadena = montaje.filtro_tomas(c["tomas"], float(c["desde"]), float(c["hasta"]), sw, sh, ancho, alto)
+        filtro = ["-filter_complex", cadena, "-map", "[vout]", "-map", "0:a?"]
+        modo = "hecho"
+    elif modo == "persona":
         # La cámara sigue a quien habla: la trayectoria sale de las caras medidas por detectar.py
         # (`<fuente>.caras.json`, junto al video). Si no está o no se pudo medir, se cae a `centrado`.
         tray = trayectoria_persona(fuente, float(c["desde"]), float(c["hasta"]), ancho, alto)
@@ -425,6 +441,173 @@ def poner_portada(final: Path, portada: Path) -> str | None:
     return None if r.returncode else sha(portada)
 
 
+def con_portada(final: Path, c: dict, slug: str, de: Path, letra: str | None = None) -> str | None:
+    """Le pone su portada, la que haya o una hecha con un cuadro de `de`. Devuelve su huella."""
+    propia = portada_de(final.stem)
+    if propia is None:
+        # El título de la portada: `portada_titulo` (2 a 5 palabras) o el gancho limpio; la letra es la
+        # del propio clip (Archivo Black, la de la tarjeta de gancho), no la Arial Black por defecto.
+        titulo = (titulo_portada(c.get("portada_titulo") or "")
+                  or titulo_portada(str(c.get("gancho") or ""))
+                  or slug.replace("-", " "))
+        portada_dir = PROYECTO / "portada"
+        portada_dir.mkdir(exist_ok=True)
+        gen = portada_dir / f"{final.stem}.png"
+        try:
+            fuente_portada = (BASE.parent / "assets" / "fonts"
+                              / (PORTADA_FUENTES[str(c["portada_fuente"]).strip().lower()] if c.get("portada_fuente")
+                                 else letra or PORTADA_FUENTES["archivo"]))
+            cmd_portada = ["node", str(BASE / "portada_sin_ia.mjs"), str(de), str(gen),
+                           "--titulo", titulo, "--fuente", str(fuente_portada)]
+            acento = acento_hex(c)
+            if acento:
+                cmd_portada += ["--color", acento]
+            if c.get("portada_resaltar"):
+                cmd_portada += ["--resaltar", str(c["portada_resaltar"]).strip()]
+            subprocess.run(cmd_portada, check=True, capture_output=True)
+            propia = gen if gen.is_file() else None
+        except subprocess.CalledProcessError as e:
+            detalle = (e.stderr or b"").decode("utf-8", "replace").strip().splitlines()
+            print(f"  {slug}: la portada automática no salió ({detalle[-1] if detalle else e}) — el clip va sin ella")
+    return poner_portada(final, propia) if propia else None
+
+
+def masterizar(entrada: Path, salida: Path, que: str) -> None:
+    """A −14 LUFS. masterizar.mjs escribe el WAV y DESPUÉS exige −14 LUFS ±0,5 con pico ≤ −1 dBTP: en mezclas muy
+    dinámicas (música en vivo, público) puede quedar a ~0,6 LU y salir con error aunque el audio ya esté masterizado. Si el
+    WAV existe, el clip sigue con ese audio; solo cae si no se escribió nada."""
+    r = subprocess.run(["node", str(BASE / "masterizar.mjs"), str(entrada), str(salida)],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode:
+        if not salida.is_file():
+            sys.stderr.write(r.stdout + r.stderr)
+            sys.exit(f"masterizar.mjs falló en {que}")
+        print(f"  {que}: el master quedó a ~0,5 LU del objetivo (mezcla muy dinámica) — sale con ese audio")
+
+
+def cortar_limpio(fuente: Path, c: dict, k: int, ancho: int, alto: int, trabajo: Path, salida: Path, que: str) -> Path:
+    """Un corte ya reencuadrado y con su sonido a −14 LUFS, sin textos."""
+    base = corte_video(trabajo, fuente, c, k, ancho, alto, trabajo / "base.mp4")
+    voz_wav = trabajo / "voz.wav"
+    voz_wav.unlink(missing_ok=True)
+    masterizar(base, voz_wav, que)
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    ffmpeg("-i", str(base), "-i", str(voz_wav), "-map", "0:v", "-map", "1:a",
+           "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(salida))
+    return salida
+
+
+def caras_de(fuente: Path, cortes: list[dict], reloj) -> dict | None:
+    """Las caras medidas del video, para no taparlas con lo propio; se miden si se puede y aún no están."""
+    caras = fuente.with_suffix(".caras.json")
+    if importlib.util.find_spec("cv2"):
+        # Como si todos la siguieran y en los dos formatos: aquí las cajas importan aunque el cuadro no se mueva.
+        asegurar_caras(fuente, [{**c, "reencuadre": "persona", "formato": f} for c in cortes for f in FORMATOS], reloj)
+    datos = leer_json(caras)
+    return datos if datos.get("muestras") else None
+
+
+def taller_de(datos: dict, fuente: Path, total: float, formato: str, k: int, slug: str, trabajo: Path, caras: dict | None) -> montaje.Taller:
+    """Lo que `montaje.py` necesita de aquí."""
+    ancho, alto = FORMATOS[formato]
+
+    def filas_de(nombre: str, gancho: str, palabras: list, c: dict | None, *mas) -> dict:
+        estilo = estilo_del(c) if c else None
+        if not estilo or montaje.forma_de(datos) == "clasico":
+            return filas(nombre, gancho, palabras, estilo, *mas)
+        # Con sello se leen de lejos: más grandes que los de siempre, con más letra que contorno y sin una palabra suelta.
+        # Las letras estrechas, todavía más.
+        estrecha = estilo["archivo"].startswith(("Anton", "Bebas"))
+        estilo["tam_v"] *= 1.55 if estrecha else 1.33
+        estilo["tam_h"] *= 1.5 if estrecha else 1.2
+        estilo["contorno"] *= 0.55
+        if estilo["archivo"] == "VarelaRound-Regular.ttf":
+            estilo |= {"fuente": "Figtree", "archivo": "Figtree-Bold.ttf"}
+        doc = filas(nombre, gancho, palabras, estilo, *mas)
+        doc["subtitulos"] = montaje.piezas.sin_sueltas(doc["subtitulos"])
+        return doc
+
+    return montaje.Taller(
+        proyecto=PROYECTO, datos=datos, fuente=fuente, total=total, medidas=medidas(fuente), formato=formato, ancho=ancho, alto=alto,
+        cortar=lambda c, salida: cortar_limpio(fuente, c, k, ancho, alto, trabajo, salida, slug),
+        masterizar=lambda a, b: masterizar(a, b, slug), transcribir=transcribir,
+        palabras=lambda v: subtitulos.palabras_tiempo(transcribir(v).get("segmentos", []), 0.0),
+        filas=filas_de, resolver=resolver_reencuadre, caras=lambda: caras, duracion=duracion, acentos=ACENTOS,
+        golpe=BASE.parent / "assets" / "sfx" / "golpe.wav")
+
+
+def montar(datos: dict, final: Path, carpeta: Path, huella: dict, formato: str, trabajo: Path, hacer) -> tuple[Path, dict, montaje.piezas.Mesa]:
+    """Un video de `montaje.py`, exportado como lo haría el Editor. Se arma aparte y solo al acabar pasa a su carpeta: si
+    algo falla, lo de antes queda como estaba. Devuelve su copia sin textos y su `recortes.json`."""
+    aparte = trabajo / "editor"
+    shutil.rmtree(aparte, ignore_errors=True)
+    # El nombre sale de lo que lleva: lo que la persona editó antes conserva las piezas con las que se hizo.
+    marca = hashlib.sha256(json.dumps(huella, sort_keys=True).encode()).hexdigest()[:8]
+    if editado(carpeta) and (carpeta / "piezas" / marca).is_dir():
+        marca = next(f"{marca}-{n}" for n in range(2, 1000) if not (carpeta / "piezas" / f"{marca}-{n}").exists())
+    dentro = aparte / "piezas" / marca
+    dentro.mkdir(parents=True)
+    mesa = hacer(aparte, dentro)
+    doc = mesa.documento(formato)
+    montaje.exportar(BASE / "unir.py", mesa, final.stem, formato, doc, final)
+    for aviso in mesa.avisos:
+        print(f"· Aviso: {aviso}")
+    maestro = next(v["archivo"] for v in mesa.videos if v["id"] == mesa.maestro)
+    limpio = trabajo / "limpio.mp4"
+    os.replace(maestro, limpio)
+    if not editado(carpeta):
+        shutil.rmtree(carpeta / "piezas", ignore_errors=True)
+    (carpeta / "piezas").mkdir(parents=True, exist_ok=True)
+    os.replace(dentro, carpeta / "piezas" / marca)
+    shutil.rmtree(aparte, ignore_errors=True)
+    return limpio, doc, mesa
+
+
+def propio_de(datos: dict, c: dict, n: int, slug: str) -> dict | None:
+    """De qué más sale un clip con algo propio: lo del lote que se ve en él y sus voces. None en uno de siempre."""
+    if not montaje.lleva(datos, c):
+        return None
+    voces = {p: sha(v) for p in ("intro", "cierre") if (v := montaje.voz_de(PROYECTO, n, slug, p, c.get(p)))}
+    return {"forma": montaje.forma_de(datos), "credito": montaje.credito_de(datos), "voces": voces,
+            **{k: datos[k] for k in ("firma", "idioma") if datos.get(k)},
+            **({"musica": sha(PROYECTO / datos["musica"])} if datos.get("musica") else {})}
+
+
+def hacer_compilacion(datos: dict, cortes: list[dict], nombres: list[str], fuente: Path, total: float, caras: dict | None, reloj, otra_vez: bool) -> None:
+    """`out/redes/compilacion.mp4`, en horizontal, con sus capítulos en `capitulos.txt`."""
+    comp, formato = datos["compilacion"], "horizontal"
+    final = PROYECTO / "out" / "redes" / "compilacion.mp4"
+    carpeta = PROYECTO / "editor" / "compilacion"
+    voces = {n: {p: v for p in ("intro", "cierre") if (v := montaje.voz_de(PROYECTO, n, nombres[n - 1], p, cortes[n - 1].get(p)))} for n in comp["orden"]}
+    voces["final"] = montaje.voz_de(PROYECTO, 0, "compilacion", "cierre", comp["cierre"])
+    hecho_de = {"compilacion": comp, "cortes": [cortes[n - 1] for n in comp["orden"]], "fuente": str(datos["fuente"]).strip(),
+                "propio": {**(propio_de({**datos, "gancho_forma": montaje.sello_de(datos)}, {"gancho": "x"}, 0, "") or {}),
+                           "voces": [sha(v) for x in voces.values() for v in (x.values() if isinstance(x, dict) else [x]) if v]}}
+    antes = leer_json(carpeta / "revision" / "clip.json")
+    if final.exists() and not otra_vez and all(antes.get(x) == v for x, v in hecho_de.items()) and (carpeta / "revision" / "maestro-01.mp4").is_file():
+        return
+    if editado(carpeta) and not otra_vez:
+        print("⚠ La compilación no se rehízo: la persona la cambió en el Editor, y rehacerla quita esos cambios. Pregúntale antes; "
+              "si dice que sí, corre otra vez con `--compilacion --otra-vez compilacion`.")
+        return
+    reloj.paso(f"compilación de {len(comp['orden'])} clips…")
+    trabajo = PROYECTO / "revision" / "cortes" / "compilacion"
+    trabajo.mkdir(parents=True, exist_ok=True)
+    taller = taller_de(datos, fuente, total, formato, 0, "compilación", trabajo, caras)
+    entradas: list = []
+
+    def armar(aparte: Path, dentro: Path):
+        mesa, van = montaje.compilacion(taller, [montaje.encuadrado(montaje.vestido(datos, c), taller.medidas, taller.ancho, taller.alto) for c in cortes], nombres, aparte, dentro, voces)
+        entradas.extend(van)
+        return mesa
+
+    limpio, doc, mesa = montar(datos, final, carpeta, hecho_de, formato, trabajo, armar)
+    dejar_en_editor(carpeta, final, limpio, doc, hecho_de)
+    for aviso in capitulos.escribir(PROYECTO, entradas, comp["titulo"], mesa.total):
+        print(f"· Aviso: {aviso}")
+    reloj.listo(final, [hoja(final, PROYECTO / "revision" / "hoja-compilacion.png", cada=3)])
+
+
 def main() -> None:
     formato = formato_arg or "vertical"
     if formato not in FORMATOS:
@@ -452,11 +635,20 @@ def main() -> None:
     for k, c in enumerate(cortes):
         if float(c["hasta"]) > total_fuente + 0.5:
             sys.exit(f"✗ corte {k + 1}: `hasta` ({c['hasta']} s) pasa del final del video ({total_fuente:.1f} s)")
-    otra_vez = {int(n) for n in (otra_vez_arg or "").split(",") if n}
+    otra_vez = {int(n) for n in (otra_vez_arg or "").split(",") if n.isdigit()}
+    nombres = [str(c.get("nombre") or f"corte-{k + 1:02d}") for k, c in enumerate(cortes)]
+    junta = "--compilacion" in _args
+    if junta and not datos.get("compilacion"):
+        sys.exit("✗ cortes.json: falta `compilacion`: su `titulo`, el `orden` de los clips, la `razon` y su `cierre`")
+    # Nada se corta sin saber de quién es: se pregunta una vez por video, no por clip.
+    if dueno.falta(PROYECTO, datos):
+        sys.exit(f"✗ cortes.json: {dueno.PREGUNTA}")
     if malos := sorted(n for n in otra_vez if not 1 <= n <= len(cortes)):
         sys.exit(f"✗ --otra-vez {', '.join(map(str, malos))}: hay {len(cortes)} cortes, del 1 al {len(cortes)}")
     if revisa:
         print(f"✓ cortes.json bien: {len(cortes)} cortes de {total_fuente:.0f} s de fuente")
+        for aviso in montaje.avisos(PROYECTO, datos, cortes, nombres, fuente, duracion):
+            print(f"· Aviso: {aviso}")
         if formato == "vertical":
             # La portada vende el clip: en vertical conviene `portada_titulo` (el titular del tema) y `acento`
             # (su golpe de color). Sin ellos sale el gancho/el nombre y todo blanco — válido, pero genérico.
@@ -476,19 +668,22 @@ def main() -> None:
     out_dir = PROYECTO / "out" / "redes"
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    dueno.anotar(PROYECTO, datos)
     asegurar_caras(fuente, cortes, reloj, formato)
+    propios = [propio_de(datos, c, k + 1, nombres[k]) for k, c in enumerate(cortes)]
+    caras = caras_de(fuente, cortes, reloj) if any(propios) or junta else None
 
     hechos, sin_tocar = [], []
     for k, c in enumerate(cortes):
-        slug = str(c.get("nombre") or f"corte-{k + 1:02d}")
+        slug, propio = nombres[k], propios[k]
         final = out_dir / f"{k + 1}-{slug}.mp4"
         carpeta = PROYECTO / "editor" / final.stem
         # De qué sale este clip. Si es lo mismo que la última vez no se rehace, aunque otro corte haya cambiado.
-        hecho_de = {"corte": c, "formato": formato, "fuente": str(datos["fuente"]).strip()}
+        hecho_de = {"corte": c, "formato": formato, "fuente": str(datos["fuente"]).strip(), **({"propio": propio} if propio else {})}
         antes = leer_json(carpeta / "revision" / "clip.json")
         if final.exists() and k + 1 not in otra_vez:
             t = final.stat().st_mtime
-            if antes and all(antes.get(x) == v for x, v in hecho_de.items()) \
+            if antes and all(antes.get(x) == v for x, v in hecho_de.items()) and antes.get("propio") == propio \
                     and (carpeta / "revision" / "maestro-01.mp4").is_file():
                 # La portada se compara por lo que es y no por su fecha, que cambia al copiar la carpeta. Si se quitó su
                 # archivo, el clip se queda con la que lleva.
@@ -506,22 +701,24 @@ def main() -> None:
             sin_tocar.append((k + 1, slug))
             continue
         reloj.paso(f"corte {k + 1}/{len(cortes)} ({slug})…")
-        base = corte_video(revision / "cortes", fuente, c, k, ancho, alto)
+        trabajo = revision / "cortes" / f"corte-{k + 1:02d}"
+        trabajo.mkdir(exist_ok=True)
+        if propio:
+            taller = taller_de(datos, fuente, total_fuente, formato, k, slug, trabajo, caras)
+            suyo = montaje.encuadrado(montaje.vestido(datos, c), medidas(fuente), ancho, alto)
+            voces = {p: montaje.voz_de(PROYECTO, k + 1, slug, p, c.get(p)) for p in ("intro", "cierre")}
+            limpio, doc, _ = montar(datos, final, carpeta, hecho_de, formato, trabajo,
+                                    lambda aparte, dentro: montaje.clip(taller, suyo, k + 1, slug, aparte, dentro, voces))
+            puesta = con_portada(final, suyo, slug, limpio, sellos.SELLOS[propio["forma"]]["portada"] if propio["forma"] != "clasico" else None) \
+                if alto > ancho else None
+            dejar_en_editor(carpeta, final, limpio, doc, {**hecho_de, "portada": puesta})
+            hechos.append((final, hoja(final, revision / f"hoja-{k + 1:02d}-{slug}.png")))
+            continue
+        base = corte_video(revision / "cortes", fuente, montaje.encuadrado(c, medidas(fuente), ancho, alto), k, ancho, alto)
 
         # La voz a -14 LUFS (masterizar.mjs da WAV): entra al mp4 antes de subtitular, que copia el audio.
         voz_wav = revision / "cortes" / f"corte-{k + 1:02d}-voz.wav"
-        trabajo = revision / "cortes" / f"corte-{k + 1:02d}"
-        trabajo.mkdir(exist_ok=True)
-        # masterizar.mjs escribe el WAV y DESPUÉS exige −14 LUFS ±0,5 con pico ≤ −1 dBTP: en mezclas muy
-        # dinámicas (música en vivo, público) puede quedar a ~0,6 LU y salir con error aunque el audio ya
-        # esté masterizado. Si el WAV existe, el clip sigue con ese audio; solo cae si no se escribió nada.
-        r_master = subprocess.run(["node", str(BASE / "masterizar.mjs"), str(base), str(voz_wav)],
-                                  capture_output=True, text=True, encoding="utf-8", errors="replace")
-        if r_master.returncode:
-            if not voz_wav.is_file():
-                sys.stderr.write(r_master.stdout + r_master.stderr)
-                sys.exit(f"masterizar.mjs falló en el corte {k + 1} ({slug})")
-            print(f"  {slug}: el master quedó a ~0,5 LU del objetivo (mezcla muy dinámica) — sale con ese audio")
+        masterizar(base, voz_wav, slug)
         # El clip sin sus textos: de él sale el terminado, y es la copia de la que parte el Editor.
         limpio = trabajo / "limpio.mp4"
         ffmpeg("-i", str(base), "-i", str(voz_wav), "-map", "0:v", "-map", "1:a",
@@ -544,35 +741,7 @@ def main() -> None:
         # La portada del clip en vertical (PORTADA.md de video-base): la suya en `portada/<archivo>.png`, la
         # compartida del proyecto (`portada.png`, `public/portada.png`, `portada/portada.*`), o una generada del
         # propio clip con su gancho de título. En horizontal no entra: la suya es la miniatura de YouTube.
-        puesta = None
-        if alto > ancho:
-            propia = portada_de(final.stem)
-            if propia is None:
-                # El título de la portada: `portada_titulo` (2 a 5 palabras) o el gancho limpio; la letra es la
-                # del propio clip (Archivo Black, la de la tarjeta de gancho), no la Arial Black por defecto.
-                titulo = (titulo_portada(c.get("portada_titulo") or "")
-                          or titulo_portada(str(c.get("gancho") or ""))
-                          or slug.replace("-", " "))
-                portada_dir = PROYECTO / "portada"
-                portada_dir.mkdir(exist_ok=True)
-                gen = portada_dir / f"{final.stem}.png"
-                try:
-                    fuente_portada = (BASE.parent / "assets" / "fonts"
-                                      / PORTADA_FUENTES[str(c.get("portada_fuente") or "archivo").strip().lower()])
-                    cmd_portada = ["node", str(BASE / "portada_sin_ia.mjs"), str(final), str(gen),
-                                   "--titulo", titulo, "--fuente", str(fuente_portada)]
-                    acento = acento_hex(c)
-                    if acento:
-                        cmd_portada += ["--color", acento]
-                    if c.get("portada_resaltar"):
-                        cmd_portada += ["--resaltar", str(c["portada_resaltar"]).strip()]
-                    subprocess.run(cmd_portada, check=True, capture_output=True)
-                    propia = gen if gen.is_file() else None
-                except subprocess.CalledProcessError as e:
-                    detalle = (e.stderr or b"").decode("utf-8", "replace").strip().splitlines()
-                    print(f"  {slug}: la portada automática no salió ({detalle[-1] if detalle else e}) — el clip va sin ella")
-            if propia:
-                puesta = poner_portada(final, propia)
+        puesta = con_portada(final, c, slug, final) if alto > ancho else None
 
         doc = filas(final.stem, gancho, palabras, estilo, ancho, alto, float(c["hasta"]) - float(c["desde"]), formato)
         dejar_en_editor(carpeta, final, limpio, doc, {**hecho_de, "portada": puesta})
@@ -583,6 +752,15 @@ def main() -> None:
 
     for final, hoja_png in hechos:
         reloj.listo(final, [hoja_png])
+    if junta:
+        hacer_compilacion(datos, cortes, nombres, fuente, total_fuente, caras, reloj, "compilacion" in (otra_vez_arg or "").split(","))
+    if datos.get("monetizar") or any(c.get("monetizar") for c in cortes):
+        # Lo que mide cada uno ya hecho, con su portada; el que no está, por lo que dura su corte.
+        duran = [monetizar.medir(f) if (f := out_dir / f"{k + 1}-{nombres[k]}.mp4").exists() else float(c["hasta"]) - float(c["desde"])
+                 for k, c in enumerate(cortes)]
+        print(f"· {montaje.de_65(datos, cortes, duran)}")
+    if datos.get("de_quien", {}).get("es") == "ajeno":
+        print(f"⚠ {dueno.AVISO}")
     for n, slug in sin_tocar:
         print(f"⚠ El clip {n} ({slug}) no se rehízo: la persona lo cambió en el Editor, y rehacerlo quita esos cambios del "
               f"video. Pregúntale antes; si dice que sí, corre otra vez con `--otra-vez {n}`.")

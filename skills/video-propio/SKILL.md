@@ -1,15 +1,15 @@
 ---
 name: video-propio
-description: Hace un video profesional con las fotos y los videos del usuario (viajes, eventos, familia, producto, cualquier tema), vertical (TikTok, Reels, Shorts) u horizontal (YouTube). El agente revisa el material adjunto, elige qué va y en qué orden, y lo monta como un recap animado — collage de fotos en marcos, paneos en las imágenes, clips recortados, títulos cinéticos palabra a palabra y música de fondo. Si el usuario pide narración, la voz se genera y el video lleva sus subtítulos. Úsala cuando alguien sube sus fotos o videos y pide un video con ellos.
+description: Hace un video profesional con las fotos y los videos del usuario (viajes, familia, eventos, producto, deporte), vertical (TikTok, Reels, Shorts) u horizontal (YouTube). El agente mira el material, elige qué va y en qué orden, y lo monta en uno de cinco temas, cada uno con su letra, sus marcos, sus transiciones, su ritmo y su música. Como recap o como historia de 65 a 90 segundos, con títulos o narrada, y conservando el sonido de los clips que valga la pena. Úsala cuando alguien sube sus fotos o videos y pide un video con ellos.
 ---
 
 # Video con tu material
 
 Todo el material es del usuario: sus fotos y sus videos. Tú escribes **un archivo** (`plan.json`: qué va, en qué
-orden, cuánto dura cada momento y qué título lleva) y corres **un comando** (`hacer.py`), que prepara el material,
-prepara el sonido, renderiza, mide y deja la hoja para mirar. **No escribas código ni abras `plantilla/` ni
-`components/`**: el collage, los paneos, los títulos, los fundidos y las tarjetas los pone la plantilla; lo tuyo es
-la edición.
+orden, con qué título, y qué hay que mirar en cada foto) y corres **un comando** (`hacer.py`), que prepara el material,
+compone cada escena, escribe la música, renderiza, mide y deja la hoja para mirar. **No escribas código ni abras
+`plantilla/` ni `components/`**: los encuadres, los marcos, los títulos y las transiciones los pone el tema; lo tuyo es
+elegir, ordenar y titular.
 
 `<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Lee su [`LEEME.md`](../video-base/LEEME.md) (los
 errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md) y [`PORTADA.md`](../video-base/PORTADA.md) antes de
@@ -23,8 +23,12 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 
 - **Solo material del usuario.** Nada de stock, nada generado, nada de internet: el video es suyo. Si falta material
   para lo que pidió, se lo dices; no se rellena con lo de otros.
-- **No inventes lo que hay en los archivos.** Las fotos las ves directo (llegan como imagen); de cada video sacas
-  fotogramas con `marcos.py` y eliges por lo que se ve. Si un archivo no se puede leer, se lo dices.
+- **No inventes nada.** Ni qué pasó, ni nombres, ni lugares, ni fechas. Lo que el usuario contó va, con sus palabras, en
+  `fuentes/contado.md`, y `hacer.py` no deja pasar un número, un mes, un nombre propio, una cita o una afirmación («boda»,
+  «campeones», «el mejor») que no esté ahí. Sin nada contado, títulos neutros de lo que se ve («La mesa», «Más cerca»), o
+  ninguno. `hacer.py` lee palabras, no intenciones: lo demás lo cuidas tú.
+- **Mira cada archivo antes de usarlo.** Las fotos las ves directo (llegan como imagen); de cada video sacas fotogramas con
+  `marcos.py` y eliges por lo que se ve. Si un archivo no se puede leer, se lo dices.
 - **Los derechos son suyos**, pero dilo al entregar: si el material trae caras o música de terceros, que lo sepa.
 - **No se publica nada.**
 - Sin `Carpeta:` en el mensaje, `propio-<tema>` en el directorio actual.
@@ -38,145 +42,162 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 
 ## Revisar el material
 
-- **Fotos**: ya las ves. Elige las que mejor cuentan lo que pidió, de sobra: el montaje usa de 6 a 20 en un video
-  normal; si mandó 60, quédate con las mejores y dilo.
+- **Fotos**: elige por lo que cuentan, no por el orden en que llegaron: una que diga dónde, las de lo que pasó, los
+  detalles, y la mejor de todas para abrir. De dos casi iguales va una. Con **pocas** (unas 5), la misma foto da varios
+  planos: general, medio y detalle. Con **muchas** (60), quédate con las 12 a 20 mejores; `plan.md` lista las que se
+  quedaron fuera: díselo al usuario.
+- De cada foto que uses, apunta dos cosas para `plan.json`: el **`foco`** (el punto que hay que mirar) y, si hay una
+  **cara** o un objeto que no se puede cortar, **`cuida`** (su caja). Con eso se encuadra, y nada escrito le cae encima.
 - **Videos**: no los "ves" enteros; sacas sus momentos. Por cada video, en un solo mensaje:
   `python -I -B -X utf8 <skill>/scripts/marcos.py fuentes/<video> revision/marcos-<nombre>.jpg --cada 2 --max 12`
   (ajusta `--cada` al largo: clips cortos cada 1 s). La hoja sale en 4 columnas con el segundo de cada cuadro; mira
   `revision/marcos-<nombre>.jpg` una vez y elige los tramos (`desde`/`hasta` en segundos). De un mismo video pueden
   salir varios tramos.
-- **Audio de los videos**: se ignora. El sonido del video final es la música y, si la hay, la voz.
+- **El sonido de los videos**: por omisión no suena. Si en el tramo hay algo que vale (una risa, el mar, alguien que dice
+  algo), ponlo con `sonido`. No lo oyes: lo sabes porque el usuario lo dijo o porque se ve; si dudas, pregúntaselo.
+
+## El tema
+
+`tema` y `luz` son obligatorios en un proyecto nuevo. Si el usuario no dijo cuál, **elígelo por el material, sin parar a
+preguntar, y dilo en la respuesta** con el porqué. Un tema es una manera de editar, no una paleta:
+
+| `tema`     | Para                                | Cómo se ve                                                        | Cómo cambia                   | Ritmo                        |
+| ---------- | ----------------------------------- | ----------------------------------------------------------------- | ----------------------------- | ---------------------------- |
+| `viaje`    | lugares, caminos, paisajes          | postales sueltas sobre un mapa, con la ruta que avanza            | barridos de cámara            | medio, planos abiertos       |
+| `familia`  | casa, niños, reuniones, recuerdos   | un álbum: papel, cinta, esquinas y la luz de una ventana          | la página se pasa, se disuelve | tranquilo                    |
+| `evento`   | bodas, fiestas, ceremonias          | paneles altos y arcos con filete de oro, títulos centrados        | se abre como una cortina      | elegante, planos largos      |
+| `producto` | un objeto, algo que se vende, oficio | losetas a sangre, rejilla y una lupa sobre el detalle             | una placa de color que pasa   | preciso, muchos detalles     |
+| `deporte`  | partidos, entrenos, juego           | la pantalla cortada en diagonal, títulos inclinados con marcador  | tajos y golpes                | rápido, cortes dentro del plano |
+
+`luz` (`dia`, `tarde` o `noche`) son los colores y la iluminación: la que se parezca a las fotos. `hacer.py` avisa si el video de al lado
+ya lleva el mismo tema con la misma luz, o el mismo orden: cámbialo, salvo que el usuario lo pidiera o sea una serie
+(`"aspecto_fijo": true`).
 
 ## plan.json
 
 ```json
 {
-  "titulo": "Mi viaje a Cartagena",
-  "intro":    { "titulo": "5 días en Cartagena", "subtitulo": "diciembre 2025", "kicker": "un video", "segundos": 2.4 },
-  "cierre":   { "titulo": "Gracias por ver", "subtitulo": "sígueme para más", "segundos": 2.6 },
-  "musica": "mi-cancion.mp3",
-  "acento": "#8ef0c8",
-  "voz": "fuentes/voz.wav",
-  "voz_desde": 0.0,
+  "tema": "viaje",
+  "luz": "tarde",
+  "titulo": "Ni una foto nuestra",
+  "subtitulo": "Tres días en el valle",
   "escenas": [
-    { "tipo": "foto",   "archivo": "fuentes/llegada.jpg", "segundos": 3.2, "titulo": "Día 1 · Llegada", "mov": "acercar" },
-    { "tipo": "video",  "archivo": "fuentes/playa.mp4", "desde": 12.0, "hasta": 18.5, "titulo": "La playa" },
-    { "tipo": "collage","segundos": 4.0, "titulo": "La comida", "fotos": [
-        { "archivo": "fuentes/arepa.jpg", "pie": "arepas" },
-        { "archivo": "fuentes/pescado.jpg", "pie": "fresco" },
-        { "archivo": "fuentes/postre.jpg" }
-    ]}
-  ]
+    { "tipo": "foto", "archivo": "fuentes/barca.jpg", "foco": [0.43, 0.57], "cuida": [0.12, 0.51, 0.62, 0.13] },
+    { "tipo": "video", "archivo": "fuentes/orilla.mp4", "desde": 0.4, "hasta": 5.8, "sonido": true, "titulo": "Nos sentamos a oír el agua" },
+    { "tipo": "collage", "titulo": "Esa noche, sopa", "fotos": [
+      { "archivo": "fuentes/sopa.jpg", "foco": [0.5, 0.5], "pie": "la sopa" },
+      { "archivo": "fuentes/mesa.jpg", "foco": [0.5, 0.5] }
+    ] }
+  ],
+  "cierre": { "titulo": "Habrá que volver", "fotos": ["fuentes/barca.jpg"] }
 }
 ```
 
-`hacer.py` genera también `plan.md` — el plan en lectura para que el usuario lo revise en el estudio; no lo escribas
-tú, se rehace solo en cada corrida (y con `--revisa`).
+`hacer.py` genera también `plan.md`, el plan en lectura para el usuario; no lo escribas tú.
 
-- **`escenas`**: el orden del video. `intro` y `cierre` son tarjetas opcionales (sin ellas, el video abre y cierra
-  directo con el material).
-- **`foto`**: `segundos` de 0,8 a 15; `titulo` y `subtitulo` opcionales (el título entra palabra a palabra).
-  `mov`: `acercar` (por omisión si no pones), `alejar`, `izquierda`, `derecha`, `arriba`, `abajo` — el paneo; cámbialo
-  entre escenas seguidas para que no se repita el mismo.
-- **`video`**: `desde`/`hasta` en segundos dentro del archivo (lo que enseñó `marcos.py`). Dura lo que el tramo;
-  de 2 a 6 s suele ir bien, tramos más largos si el momento lo pide.
-- **`collage`**: de 2 a 4 `fotos` (con `pie` opcional, una palabra o corta); `segundos` de 1,5 a 12. Es el golpe de
-  efecto del estilo: úsalo en los momentos de grupo (comida, familia, amigos, lugares).
-- **El ritmo manda**: un plano cada 2–5 s; el video se siente recap si cambia seguido, no si cada foto dura 8 s.
-  `Duración:` del mensaje es la meta del video terminado: ajusta los `segundos` y elige tramos para acercarte; no
-  repitas escenas para alargar ni rellenes.
-- **Títulos**: cortos, de 2 a 6 palabras, como subtítulos de foto familiar — lugar, día, qué se hace. Nada de
-  frases largas: lo que no cabe en dos líneas no va.
-- **`acento`**: el color del marcador de la última palabra de cada título, el filete de las tarjetas y la barra de
-  avance — en `#RRGGBB`. Sin él, menta `#8ef0c8`. Elige uno que lea bien sobre el material (amarillo `#ffd23f`,
-  naranja `#ff7a3d`, rosa `#ff5da2`…) y que combine con la portada (su color de texto, abajo).
-- **`musica`**: la canción del usuario, ruta del proyecto o archivo de `public/assets/music/` — si el mensaje
-  adjunta un audio o pide una canción, va aquí. **Sin ella, el video lleva una música sintetizada del largo
-  exacto** (92 BPM, con batería: es la que marca el ritmo de los cortes). **`false`** es «sin música» a
-  propósito: no hay cama, solo voz y efectos — úsalo solo si el usuario lo pide.
-- **`musica_volumen`**: 0 a 1, el volumen de la música de fondo (0,85 por omisión; con voz narrada baja a 0,35 y
-  la música se hunde bajo la narración midiéndola de verdad — suena en las pausas, no encima). Sube o baja
-  según lo que pida el usuario o lo que pida el material.
-- **`voz_volumen`**: 0 a 1, el volumen de la voz narrada (1 por omisión).
-- **`sfx`**: `false` quita los efectos de sonido del kit (whoosh de los cortes, pop del collage, cierre
-  cálido). Por omisión suenan **suaves** — si el usuario dice que se oyen ruidos o efectos, baja no es opción:
-  pon `false` o pídele al usuario que elija; nunca subas las ganancias a mano en `hacer.py`.
-- **`voz`/`voz_desde`**: solo si el mensaje trae `Voz:` y ya está la narración (ver «La voz», abajo).
-- **`subtitulos`**: con voz, el video lleva sus subtítulos. `false` los quita: úsalo solo si el usuario lo pide.
+- **`titulo` y `subtitulo`** del plan van en la primera escena, desde el primer cuadro, y cada tema abre a su manera (la postal
+  cae en el mapa, el arco se abre, los cortes chocan): abre con una sola foto o un clip,
+  **la mejor imagen**. Sin `titulo` va una palabra neutra del tema.
+- **`foto`**: `foco` `[x, y]` de 0 a 1 (obligatorio) y `cuida` `[x, y, ancho, alto]` si hay cara u objeto. Una foto sola puede
+  salir en varios tamaños. `planos` los pide a mano: `["detalle", "medio", "general"]`, de uno a cuatro. Para volver a una foto
+  más adelante, otro `foco` u otros `planos`.
+- **`video`**: `desde` y `hasta` en segundos del archivo; de 2 a 6 s suele ir bien. `foco` y `cuida` también valen.
+  `sonido`: `true` lo deja sonar (el ambiente, una risa); `{ "habla": true }` si alguien dice algo (la música baja más, y
+  salen sus subtítulos); `{ "volumen": 0.8 }`. Entra y sale suave, a un nivel parejo, y la música le hace sitio.
+- **`collage`**: de 2 a 4 `fotos` que cuenten **lo mismo** (una comida, un grupo, un lugar), con `pie` opcional. Nunca de
+  primera.
+- **`titulo`/`subtitulo`** de una escena: de 2 a 6 palabras. Los renglones se parten por el sentido; si no entra sin tapar lo
+  que se cuida, `hacer.py` lo dice. No todas llevan: una imagen que se explica sola va sin nada.
+- **`segundos`** (0,9 a 15): déjalo sin poner. El tema da a cada escena lo que se tarda en verla y leerla, no todas igual,
+  y cada corte cae sobre un golpe de la música. Ponlo solo si el usuario pide más o menos tiempo en algo.
+- **`paso`**: `true` o `false` obliga o quita la transición del tema al entrar. Sin él, va donde el video cambia de cosa, y
+  entre dos con efecto hay una callada.
+- **`planta`**: la composición, por su nombre (sale en `plan.md`), si la que tocó no convence al mirarla.
+- **`cierre`**: `titulo`, `subtitulo`, una o tres `fotos` que ya salieron y `segundos` (3 a 8). Sin él, una palabra neutra del
+  tema sobre la imagen con que abrió; `false` lo quita.
+- **`idioma`**: `en` si el video va en inglés: cambia las palabras que pone el tema.
+- **`acento`**: otro color para el tema, en `#RRGGBB`, si el usuario tiene el suyo.
+- **`musica`**: sin ella, **el tema escribe la suya**, del largo exacto, con su apertura, su subida y su final, y no se repite:
+  otra para cada proyecto. La canción del usuario va con su ruta (si es más corta que el video, vuelve a empezar), y
+  `false` es sin música, solo si lo pide. `musica_volumen`, de 0 a 1.
+- **`sfx`**: `false` quita los efectos. Suenan en algunas transiciones y al caer las fotos de un collage.
+
+Las claves de escena son esas y las de la historia: lo que sobre, lo dice.
+
+## Recap o historia
+
+- **Recap** (por omisión): lo mejor, con títulos cortos. Con unas 12 escenas dura entre 30 y 50 segundos.
+  `Duración:` del mensaje es la meta: se llega con más o con menos escenas (cada una dura de 2 a 5 s según el tema), no
+  alargándolas ni repitiendo. `hacer.py --revisa` dice cuánto va a durar.
+- **Historia** (`"version": "historia"`): cuando el usuario pide contar algo, o su mensaje trae «Para monetizar». Dura
+  **de 65 a 90 segundos** o `hacer.py` no sigue. Cada escena lleva su `parte`: `gancho` (lo que da ganas de quedarse, dicho en la
+  primera), `desarrollo` y `cierre` (lo que responde al gancho). Pide 14 a 18 escenas.
+  - **Solo con lo que el usuario contó.** Si `fuentes/contado.md` no alcanza (qué pasó, dónde, quiénes, qué fue lo mejor),
+    **pregúntaselo** en un solo mensaje y para ahí. Si no quiere contar, haz un recap.
+  - **Con títulos** (sin voz): al menos 6 de cada 10 escenas dicen algo, y leídos en orden se entiende la historia.
+  - **Narrada**: la voz manda (abajo).
 
 ## La voz
 
-La mayoría de los videos van **sin narración**: los títulos cuentan. Solo si el mensaje trae la línea `Voz:` (el
-usuario eligió mandar su voz o una de AI Studio/Fish/ElevenLabs) sigue [`VOZ.md`](../video-base/VOZ.md): escribe
-`guion.md` (lo que se narra, en el orden del video), genera o recibe la voz en `fuentes/voz.wav` y ponla en `plan.json`
-con `voz_desde` (segundos donde arranca, 0 por omisión; la intro viene antes, así que suele ser lo que dura la
-intro). Si la voz es más larga que el video, recorta el guion; si el video es más largo, el último tramo queda con
-música sola.
+La mayoría de los videos van **sin narración**: los títulos cuentan. Solo si el mensaje trae la línea `Voz:` sigue
+[`VOZ.md`](../video-base/VOZ.md): escribe `guion.md` (lo que se narra, en el orden del video y solo con lo contado), genera o
+recibe la voz en `fuentes/voz.wav` y ponla en `plan.json` con `voz`. Cada escena, menos la primera, lleva en **`palabra`** la
+palabra de la narración (o dos o tres seguidas) en que entra: así lo que se nombra está en pantalla cuando se nombra. `vez` dice cuál, si se
+repite. La duración de cada escena sale de ahí. `voz_desde` es en qué segundo arranca, y `voz_volumen`, su nivel.
 
-**Los subtítulos los pone `hacer.py`**: mide las palabras de la voz (el Whisper de Hermit, una vez por archivo de voz) y
-la plantilla los dibuja dentro del video, palabra a palabra, en Varela Round y con el `acento` del plan, por encima de la
-zona de los títulos. Callan donde empieza la tarjeta de cierre. **No corras `subtitulos.py` sobre `final.mp4`**: los
-quemaría en los píxeles y quedarían dos capas de texto. En un video de antes, que los lleva quemados, vuelve a correr
-`hacer.py`: sale con los suyos dentro y sin los viejos.
+**Los subtítulos los pone `hacer.py`**: mide las palabras (el Whisper de Hermit, una vez por archivo) y salen dentro del
+video, con la letra del tema, por encima de los botones de la red. Callan en el cierre. `"subtitulos": false` los quita, si
+el usuario lo pide. **No corras `subtitulos.py` sobre `final.mp4`**: quedarían dos capas de texto.
 
-El sonido va **dentro de la composición** — `hacer.py` lo deja en `public/sonido/` como pistas separadas y el
-motor en vivo lo oye mientras armas el video (la línea de tiempo las muestra: música, voz y efectos por
-separado):
+## En el Editor
 
-- **La música** suena en loop (como el `-stream_loop` de antes), con sus fundidos de 0,6 s y 1,6 s, y el
-  ducking bajo la voz calculado de su envolvente real (umbral, ratio y cola del compresor lateral de antes,
-  ventana a ventana). `musica_volumen` es su nivel base.
-- **La voz** entra en su `voz_desde` con `voz_volumen`, como pista propia.
-- **El kit `sfx/`** del estilo (`deslize` en cada empuje de escena, `pop` cuando cae el collage, `cierre` al
-  abrir la tarjeta final — sintetizado por `scripts/synth-sfx.py`, sin regalías) suena en los cortes medidos.
-- `terminar.py` solo renderiza y masteriza el audio del render a −14 LUFS; sin sonido a propósito
-  (`musica:false`, `sfx:false` y sin voz) el video lleva pista muda y la comprobación lo acepta.
-
-**En el Editor** el usuario cambia, sin ti, las palabras y el tramo de cada título, subtítulo y pie de foto, de las tarjetas
-de apertura y cierre, y de cada línea de la voz. Se guarda en `public/edicion.json` (`capas`), la plantilla lo dibuja y
-`final.py` lo renderiza; lo que no cabe baja de letra hasta el 70 % y, si ni así, se recorta y se avisa. **No edites ese
-archivo ni lo borres**: si vuelves a correr `hacer.py`, sus cambios siguen en los textos que no tocaste en `plan.json`, y
-el de un texto que ya es otro (o que cambió de tiempo) deja de aplicarse. También puede poner otra foto u otro clip donde
-va uno (`material`; regla 5 de [`MATERIAL.md`](../video-base/MATERIAL.md)). Tú, para cambiar las fotos, los videos y su orden,
-`plan.json`.
-
-**El ritmo manda también en los cortes**: `batidos.py` detecta los golpes de la música (tempo por
-autocorrelación + fase, 60–200 BPM) y cada frontera entre escenas se acerca al golpe más cercano sin pasarse de
-0,30 s ni salirse de la duración permitida de cada tipo. Si la música no tiene pulso claro (o no hay), los cortes
-quedan como los marcó el plan. No hay que pedirlo: pasa solo en cada `hacer.py`.
+El usuario cambia, sin ti, las palabras, el lugar y el tramo de cada título, subtítulo, pie y línea de voz; pone otra foto u
+otro clip donde va uno (`material`; regla 5 de [`MATERIAL.md`](../video-base/MATERIAL.md)); y mueve el volumen de la música, de la
+voz, del sonido de cada clip y de cada efecto, que van en pistas separadas. Se guarda en `public/edicion.json`, y `final.py`
+lo renderiza. **No edites ese archivo ni lo borres**: si vuelves a correr `hacer.py`, sus cambios siguen en lo que no tocaste
+en `plan.json`. Tú, para cambiar las fotos y su orden, `plan.json`.
 
 ## Pasos
 
 1. **El proyecto.** `python -I -B -X utf8 <skill>/scripts/nuevo.py <carpeta> --horizontal` si el mensaje trae
    `Formato: horizontal` (sin ella, vertical). Copia ahí los archivos adjuntos a `fuentes/`. Si no hay ningún archivo
    adjunto, pídelos y para: sin material no hay video.
-2. **Revisar.** Las fotos ya las viste; de cada video, `marcos.py` a `revision/marcos-*.jpg` y mira las hojas (en un
-   solo mensaje, una por video). Listo cuando sabes qué foto y qué tramo de cada video cuenta lo pedido.
-3. **La edición.** Escribe `plan.json` con Write, en la raíz del proyecto. Si el usuario pidió un orden concreto
-   (por nombre de archivo o por lo que dijo), respétalo; si no, propón el orden que mejor cuenta y díselo al entregar
-   (puede pedir cambios: se edita `plan.json` y se vuelve a correr `hacer.py`, lo preparado no se rehace). Luego
-   `python -I -B -X utf8 <skill>/scripts/hacer.py --revisa`: **si dice ✗**, arréglalo con Edit y vuelve a lanzarlo;
-   cuando diga ✓, `python -I -B -X utf8 <skill>/scripts/hacer.py` **en segundo plano** y termina tu mensaje: te avisa.
-4. **Mirar.** Cuando termine, abre `revision/hoja.png` (un cuadro por 1,5 s): cada foto o video debe verse en su
-   momento, los títulos se leen y el collage no se sale del cuadro. Si algo no cuadra, corrige `plan.json` (otro
-   `mov`, otro tramo, quitar una foto) y relanza `hacer.py`. Otro render solo por eso, todo en una vuelta.
+2. **Revisar.** De cada video, `marcos.py` a `revision/marcos-*.jpg` y mira las hojas (en un solo mensaje). Escribe en
+   `fuentes/contado.md` lo que el usuario contó, tal cual. Listo cuando sabes qué cuenta cada foto, su `foco` y su `cuida`.
+3. **La edición.** Escribe `plan.json` con Write. Si el usuario pidió un orden, respétalo. Luego
+   `python -I -B -X utf8 <skill>/scripts/hacer.py --revisa`: **si dice ✗**, arréglalo y vuelve a lanzarlo; lee sus avisos.
+   Antes del render, mira unos cuadros: `hacer.py --arma` lo prepara todo sin dibujar el video, y
+   `node <skill>/scripts/cuadros.cjs revision/cuadros --t=1,6,14 --escala=0.5` dibuja esos segundos. Cuando estén bien,
+   `python -I -B -X utf8 <skill>/scripts/hacer.py` **en segundo plano** y termina tu mensaje: te avisa.
+4. **Mirar.** Abre `revision/hoja.png` (un cuadro por 1,5 s) y responde, una por una: ¿el primer cuadro invita y dice de qué
+   va? ¿Alguna cara cortada o tapada? ¿Se lee todo en un teléfono? ¿Hay un hueco vacío, o dos escenas seguidas que se ven
+   iguales? ¿El detalle enseña algo, o es un acercamiento a nada? ¿El final cierra? Corrige `plan.json` (`foco`, `cuida`,
+   `planos`, `planta`, el orden) todo en una vuelta y relanza `hacer.py`: lo preparado no se rehace.
 5. **Portada.** Como en [`PORTADA.md`](../video-base/PORTADA.md), generada con lo que diga la línea `Imágenes:` (Flow, Gemini
    o ChatGPT: [`FLOW.md`](../video-base/FLOW.md)); sin cuenta con qué generarla, `node <base>/scripts/portada_sin_ia.mjs out/final.mp4 portada.png --titulo "<título>" --fuente
-   <base>/assets/fonts/ArchivoBlack-Regular.ttf --color "#8ef0c8"` (y `--horizontal` en horizontal). Mírala en chico
+   <base>/assets/fonts/ArchivoBlack-Regular.ttf --color "#fffaf0"` (y `--horizontal` en horizontal). Mírala en chico
    y luego `node <base>/scripts/portada.mjs out/final.mp4 portada.png` solo en vertical. Si no la haces, `hacer.py`
    ya estampó la de respaldo (el cuadro del video con el título del primer momento): revisa `portada.png` y, si la
    de IA sale mejor, la reemplaza y se vuelve a estampar.
-6. **Entrega.** La ruta de `out/final.mp4`, cuánto dura, qué material usaste (cuántas fotos y tramos de cada video)
-   y que el audio se comprobó por cifras (el monitor en vivo ya lo dejó oír, pero no lo escuchaste entero). Si el
-   usuario quiere otro orden o quitar algo, es editar `plan.json` y relanzar `hacer.py`.
+6. **Entrega.** La ruta de `out/final.mp4`, cuánto dura, qué tema elegiste y por qué, qué material usaste y **cuál se quedó
+   fuera** (`plan.md`), y que el audio se comprobó por cifras: no lo escuchaste. Si quiere otro orden, otro tema o quitar
+   algo, es editar `plan.json` y relanzar `hacer.py`.
 
 ## Formato
 
 El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vertical. Lo común a todos los estilos
 está en [`FORMATO.md`](../video-base/FORMATO.md).
 
-- **`Formato: vertical`** (1080×1920, TikTok, Reels y Shorts): los títulos van en el tercio bajo, sobre la zona que
-  tapan los botones con margen; el collage se arma en la caja central. Lleva la portada de primer fotograma.
-- **`Formato: horizontal`** (1920×1080, YouTube): el mismo montaje a lo ancho — fotos y clips a pantalla completa,
-  el collage en una fila suelta, los títulos en el tercio bajo. La portada no va dentro del video: `portada.png` es
-  la miniatura de YouTube (1280×720) según [`PORTADA.md`](../video-base/PORTADA.md), y no se corre `portada.mjs`.
+- **`Formato: vertical`** (1080×1920, TikTok, Reels y Shorts): los textos quedan fuera de lo que tapan los botones de la red;
+  ahí abajo hay imagen o el papel del tema, nunca letras. Lleva la portada de primer fotograma.
+- **`Formato: horizontal`** (1920×1080, YouTube): cada tema tiene ahí otras composiciones, pensadas para lo ancho. Una foto
+  vertical va en su marco o en su panel, junto al título o a otra; no se estira ni lleva fondo borroso. La portada no va
+  dentro del video: `portada.png` es la miniatura (1280×720) según [`PORTADA.md`](../video-base/PORTADA.md), y no se corre
+  `portada.mjs`.
+
+## Un proyecto de antes, sin `tema`
+
+Si `plan.json` ya existe y no trae `tema`, el video es del estilo de antes y **sigue igual**: `intro` y `cierre` en tarjetas,
+`segundos` en cada escena, `mov` en las fotos (`acercar`, `alejar`, `izquierda`, `derecha`, `arriba`, `abajo`), `acento`, `voz_desde` y el
+collage de siempre. Cambia solo lo que pidan. Para pasarlo a un tema, dilo antes: el video se verá distinto. Se quitan `intro`
+y `mov`, y se añaden `tema`, `luz` y el `foco` de cada foto.

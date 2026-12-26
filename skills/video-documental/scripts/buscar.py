@@ -31,6 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
 from bancos import AGENTE, API, Falla, pedir, pedir_json, resolver, sin_html  # noqa: E402
 from disco import guardar_json  # noqa: E402
 

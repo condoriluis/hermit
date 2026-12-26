@@ -12,7 +12,8 @@ agente conozca bien la línea de tiempo.
 
 Hoy eso pasa en **11 de los 13 estilos** por la declaración (`src/edicion.json`). Los **2 estilos de clips** no la
 necesitan: **frutinovela** (modo `clips`: el Editor lee su `recortes.json` y los propios `clips/`) y **video-clips** (sin
-plantilla: `hacer.py` deja en cada `editor/<clip>/` un `recortes.json` con el gancho y los subtítulos, issue 371). Los que no lo hacían eran los 5 estilos
+plantilla: `hacer.py` deja en cada `editor/<clip>/` un `recortes.json` con el gancho y los subtítulos, issue 371;
+con introducción, contexto o comentario, también sus planos, voces, paneles y textos, issue 723). Los que no lo hacían eran los 5 estilos
 del grupo B con plantilla —explicativo, el-diff, reel-collage, video-propio y stickman—, que entregaban el MP4 pero el
 Editor no podía mostrar sus pistas porque su pipeline nunca escribía la declaración.
 
@@ -152,7 +153,10 @@ video-propio declara editables los textos de su montaje y sus líneas de subtít
 `subtitulos[]` medidos: `capas_editables()` de `scripts/hacer.py` arma las capas y las deja en `src/montaje.json` (lo que
 dibuja su plantilla) y, las mismas, en la declaración. Los ids salen del de su escena (`intro`, `cierre` y `e<n>`, su
 lugar en el plan): `e2-titulo`, `e2-subtitulo`, `e2-pie-1`, `intro-tarjeta`; cada texto dura lo que su escena. Las líneas
-son `sub-<n>`, con los cuadros en que se ven. Ver «Las capas de «Video con tu material»», abajo.
+son `sub-<n>`, con los cuadros en que se ven. Ver «Las capas de «Video con tu material»», abajo. En un proyecto con `tema`
+(#724) las arma `components/director.py` con los mismos ids y las dibuja `src/Tema.tsx`; el pie es `e<n>-pie-<turno>`, y el
+sonido de cada clip que se conserva (`clip-…`) va en `sonido.sfx`, con su volumen. La prueba es
+`server/temas-propio.test.ts`.
 datos-animados declara editables todos sus textos y, por cada gráfica, una `tarjeta` que no se ve con los nombres de sus
 filas y sus eventos (`da-rotulos`, cada uno en su `<span data-k>`): la gráfica los lee de ahí (`rotulosDe` de su
 `edicion.ts`), así que un nombre cambiado sigue pegado a su barra mientras se mueve. Las cifras no se editan: salen de los
@@ -393,7 +397,9 @@ partes iguales en el tramo de su pieza).
 
 `fuentesDeProyecto` en `server/recortes.ts` distingue:
 
-- **`clips`**: Frutinovela (`clips/esc-*.mp4`), manda su `recortes.json`.
+- **`clips`**: Frutinovela (`clips/esc-*.mp4`), manda su `recortes.json`. El video largo de una novela
+  (`novela-clips/scripts/larga.py`) es uno más: copia los clips de sus partes y escribe ese `recortes.json`, con el título de
+  cada capítulo como un texto. Sus capítulos salen del montaje: `larga.py capitulos` se corre otra vez si el Editor lo cambia.
 - **`post`**: los 12 restantes; la fila de video sale de los MP4 finales de `out/` (`salidaPost = outMp4[0].ruta`).
 
 ## El patrón canónico (lo que ya hacen los 6 declarativos)
