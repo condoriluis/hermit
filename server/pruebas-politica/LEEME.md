@@ -13,3 +13,8 @@ ningún servicio. Lo usan `server/politica.test.ts` y quien quiera mirar los vid
 
 Con `--formato horizontal` (o `vertical`) sale el mismo análisis compuesto para el otro formato, y `--aspecto pleno/tiza`
 en `poner.py` lo viste de otra manera.
+
+Para mirar unos cuadros sin dibujar el video entero, en el segundo que se quiera o uno por escena:
+
+    python server/pruebas-politica/cuadros.py corta vertical escenas
+    python server/pruebas-politica/cuadros.py corta horizontal 0.3,2.2,5,32.5,38,45.5,59,68 hoja.png gaceta/imprenta

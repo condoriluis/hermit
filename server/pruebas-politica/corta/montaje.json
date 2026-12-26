@@ -3,22 +3,22 @@
   "version": "corta",
   "titulo": "Cuarenta comedores: qué pasó con el plan de Puerto Lirio",
   "portada_titulo": "¿Y los comedores?",
-  "aspecto": { "diseno": "gaceta", "color": "imprenta" },
+  "aspecto": {
+    "diseno": "gaceta",
+    "color": "imprenta"
+  },
   "escenas": [
     {
-      "palabra": "El ayuntamiento",
-      "hecho": "H1",
-      "foto": { "archivo": "fuentes/imagenes/comedor.jpg", "ilustra": "ia", "titular": "40 comedores prometidos" }
-    },
-    {
-      "palabra": "Hoy funcionan",
+      "palabra": "Prometieron 40",
       "hecho": "H1",
       "promesa": {
         "promesa": "Un comedor en 40 escuelas, en 2 años",
         "resultado": "Abiertos en junio de 2025",
         "meta": 40,
         "logrado": 12,
-        "unidad": "comedores"
+        "unidad": "comedores",
+        "palabra": "Hoy funcionan",
+        "dibujo": "comedor"
       }
     },
     {
@@ -27,14 +27,23 @@
       "decisiones": {
         "titulo": "Quién decidió y cuándo",
         "pasos": [
-          { "fecha": "Mar 2023", "que": "Se aprueba el plan, con 9,6 millones", "quien": "El pleno" },
+          {
+            "fecha": "Mar 2023",
+            "que": "Se aprueba el plan, con 9,6 millones",
+            "quien": "El pleno"
+          },
           {
             "palabra": "En junio",
             "fecha": "Jun 2024",
             "que": "4,1 millones pasan a la reforma del estadio",
             "quien": "La alcaldía"
           },
-          { "palabra": "Y en mayo", "fecha": "May 2025", "que": "Se cierra el plan", "quien": "La alcaldía" }
+          {
+            "palabra": "Y en mayo",
+            "fecha": "May 2025",
+            "que": "Se cierra el plan",
+            "quien": "La alcaldía"
+          }
         ]
       }
     },
@@ -51,9 +60,22 @@
       "palabra": "Quién decide",
       "hecho": "H4",
       "quien": {
-        "decide": { "palabra": "Decide el", "quien": "El pleno", "que": "Aprueba cada partida" },
-        "paga": { "palabra": "Pagan los", "quien": "Los vecinos", "que": "38 euros al año, en el agua" },
-        "recibe": { "palabra": "Y recibe la", "quien": "La obra del estadio", "que": "4,1 millones" }
+        "decide": {
+          "palabra": "Decide el",
+          "quien": "El pleno",
+          "que": "Aprueba cada partida"
+        },
+        "paga": {
+          "palabra": "Pagan los",
+          "quien": "Los vecinos",
+          "que": "38 euros al año, en el agua"
+        },
+        "recibe": {
+          "palabra": "Y recibe la",
+          "quien": "La obra del estadio",
+          "que": "4,1 millones",
+          "maqueta": "estadio"
+        }
       }
     },
     {
@@ -88,19 +110,41 @@
         "quien": "Alcaldía de Puerto Lirio",
         "fecha": "12 jun 2025",
         "texto": "El estadio da más empleo, y los comedores no se cancelan: se aplazan",
-        "cifra": { "palabra": "Dice que la", "valor": "140", "que": "personas trabajan en la obra, según la alcaldía" },
-        "datos": { "palabra": "No dio una", "texto": "El presupuesto de 2026 no lleva esa partida" }
+        "cifra": {
+          "palabra": "Dice que la",
+          "valor": "140",
+          "que": "personas trabajan en la obra, según la alcaldía",
+          "dibujo": "persona"
+        },
+        "datos": {
+          "palabra": "No dio una",
+          "texto": "El presupuesto de 2026 no lleva esa partida"
+        }
       }
     },
     {
       "palabra": "Quedan 3 hechos",
       "cierre": {
         "hechos": [
-          { "texto": "40 comedores prometidos, 12 abiertos", "hecho": "H1" },
-          { "palabra": "4,1 millones que", "texto": "4,1 millones cambiaron de obra", "hecho": "H2" },
-          { "palabra": "Y ninguna fecha", "texto": "Ninguna fecha nueva", "hecho": "H7" }
+          {
+            "texto": "40 comedores prometidos, 12 abiertos",
+            "hecho": "H1"
+          },
+          {
+            "palabra": "4,1 millones que",
+            "texto": "4,1 millones cambiaron de obra",
+            "hecho": "H2"
+          },
+          {
+            "palabra": "Y ninguna fecha",
+            "texto": "Ninguna fecha nueva",
+            "hecho": "H7"
+          }
         ],
-        "pregunta": { "palabra": "Si tu ciudad", "texto": "¿Qué iría primero: 28 comedores o un estadio?" }
+        "pregunta": {
+          "palabra": "Si tu ciudad",
+          "texto": "¿Qué iría primero: 28 comedores o un estadio?"
+        }
       }
     }
   ]

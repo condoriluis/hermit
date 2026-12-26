@@ -66,7 +66,7 @@ def con_tiempos(escenas: list[dict], segmentos: list[dict], total: float) -> lis
             fuera[k]["golpes"][j] = x["t0"]
     for k, e in enumerate(fuera):
         e["t1"] = max(e["t0"] + 0.3, fuera[k + 1]["t0"] if k + 1 < len(fuera) else total)
-        if (t := tratamiento_de(e)) in ("version", "declaracion") and (cuando := cuando_la_dice(e[t].get("texto") or "", e["t0"], e["t1"], segmentos)) is not None:
+        if (t := tratamiento_de(e)) in ("version", "declaracion", "documento") and (cuando := cuando_la_dice(e[t].get("marca") or e[t].get("texto") or "", e["t0"], e["t1"], segmentos)) is not None:
             e["t_cita"] = cuando
     return fuera
 
@@ -229,7 +229,7 @@ def analizar(proyecto: Path, formato: str | None = None, nombre: str | None = No
 
     reloj.paso("edición…")
     plantilla.al_dia(proyecto, SKILL, "Politica.tsx")
-    analisis.armar(escenas_t, archivos, proyecto, leido, total, analisis.lineas_de(palabras_tiempo(segmentos, 0.0), formato), pistas)
+    analisis.armar(escenas_t, archivos, proyecto, leido, total, analisis.lineas_de(palabras_tiempo(segmentos, 0.0), formato, datos["aspecto"]), pistas)
     # Las fotos que el usuario puso desde el Editor: si falta una se para aquí, y FUENTES.md las nombra.
     cambiados.al_dia(proyecto)
     for aviso in escribir(proyecto, entradas_de(escenas_t) if version == "larga" else [], datos["titulo"], total):

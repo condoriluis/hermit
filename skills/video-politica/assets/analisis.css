@@ -119,6 +119,45 @@
 .po-pin { fill: var(--po-acento); stroke: var(--po-fondo); stroke-width: 5; }
 .po-pin-letra { font: 400 42px var(--po-subtitulos), sans-serif; fill: var(--po-sobre); text-anchor: middle; }
 
+/* ---- la mesa: papeles, sellos, notas y placas, todos con la misma luz de arriba a la izquierda ---------------- */
+.po-cam > .po-dibujo { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+.po-cam { position: absolute; inset: 0; transform-origin: 0 0; }
+.po-papel, .po-carta-toda { position: absolute; }
+.po-papel { background: linear-gradient(128deg, color-mix(in srgb, var(--po-papel) 88%, #fff), var(--po-papel) 45%, color-mix(in srgb, var(--po-papel) 86%, #5a4630)); color: var(--po-tinta); box-shadow: 0 2px 3px rgba(0, 0, 0, 0.35), 14px 26px 44px rgba(0, 0, 0, 0.5); }
+.po-papel > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.po-debajo { filter: brightness(0.82); }
+.po-margen { position: absolute; inset: 80px 85px; display: flex; flex-direction: column; align-items: flex-start; }
+.po-margen > * { flex: none; }
+.po-margen .po-emisor, .po-margen .po-sello-num { color: var(--po-tinta); }
+.po-carta-toda .po-margen { inset: 60px 75px; }
+.po-pliego::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 26px; background: linear-gradient(rgba(60, 40, 20, 0.28), transparent); }
+.po-doblez { position: absolute; inset: 0; background: linear-gradient(rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0.35)); }
+.po-renglones { width: 100%; margin-top: 44px; display: flex; flex-direction: column; gap: 30px; }
+.po-renglones i { height: 14px; background: var(--po-tinta); opacity: 0.16; }
+.po-estampa { position: absolute; right: 34px; top: 34px; border: 7px solid var(--po-marca); border-radius: 12px; padding: 6px 20px; color: var(--po-marca); mix-blend-mode: multiply; }
+.po-estampa .po-sello-num { color: var(--po-marca); white-space: nowrap; }
+.po-penumbra { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 42%, rgba(14, 9, 6, 0.72), rgba(6, 4, 4, 0.9)); }
+.po-tira { position: absolute; inset: 0; background: linear-gradient(120deg, #fff, var(--po-papel) 60%); color: var(--po-tinta); box-shadow: 0 3px 4px rgba(0, 0, 0, 0.4), 24px 44px 80px rgba(0, 0, 0, 0.6); clip-path: none; }
+.po-margen-tira { position: absolute; inset: 46px 65px; }
+.po-tira-datos { padding: 36px 50px; border-left: 18px solid var(--po-marca); }
+.po-tira-datos .po-antetitulo { color: var(--po-marca); }
+.po-nota { position: absolute; inset: 0; padding: 32px 40px; background: linear-gradient(120deg, #fff0a8, #f3d873); color: #2a2412; box-shadow: 12px 22px 40px rgba(0, 0, 0, 0.5); }
+.po-placa { position: absolute; padding: 20px 28px; background: linear-gradient(130deg, #fffdf6, var(--po-papel)); color: var(--po-tinta); box-shadow: 0 2px 2px rgba(0, 0, 0, 0.4), 12px 20px 34px rgba(0, 0, 0, 0.55); }
+.po-placa .po-antetitulo { color: var(--po-marca); }
+.po-sobre { position: absolute; inset: 0; background: linear-gradient(130deg, #f3e3c2, #d9bf92); color: var(--po-tinta); box-shadow: 0 2px 3px rgba(0, 0, 0, 0.4), 16px 28px 46px rgba(0, 0, 0, 0.55); }
+.po-sobre svg path { fill: none; stroke: #a9885a; stroke-width: 4; }
+.po-en-sobre { position: absolute; left: 60px; bottom: 24px; right: 60px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+.po-de-mesa { background: rgba(8, 8, 10, 0.78); padding-left: 24px; margin-left: -24px; }
+.po-sobre-abierto { position: absolute; overflow: visible; filter: drop-shadow(14px 24px 22px rgba(0, 0, 0, 0.5)); }
+.po-solapa { fill: #b8965f; }
+.po-bolsa { fill: #dcc294; }
+.po-canto { fill: none; stroke: #a9885a; stroke-width: 4; }
+.po-velo { position: absolute; inset: 0; }
+.po-en-foto, .po-en-foto .po-antetitulo { color: #fff; text-shadow: 0 4px 22px rgba(0, 0, 0, 0.7); }
+.po-en-vivo .po-numero, .po-en-vivo .po-antetitulo { color: var(--po-vivo); }
+.po-numero { white-space: nowrap; }
+.po-chapa-version { background: var(--po-tinta); color: var(--po-papel); padding: 9px 22px; }
+
 /* ---- la foto, la otra versión, el cierre y el capítulo --------------------------------------------- */
 .po-suelo-foto ~ * { color: #fff; }
 .po-titular { color: #fff; text-shadow: 0 4px 30px rgba(0, 0, 0, 0.6); }
@@ -132,7 +171,7 @@
 .po-pregunta { color: var(--po-acento); }
 
 /* ---- los subtítulos: los de siempre, según lo que tengan detrás ---------------------------------------- */
-.po-subs { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; text-transform: uppercase; font-family: var(--po-subtitulos), "Arial Black", sans-serif; line-height: 1.2; paint-order: stroke fill; }
+.po-subs { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; text-transform: uppercase; font-weight: 700; word-spacing: 0.14em; font-family: var(--po-subtitulos), "Arial Black", sans-serif; line-height: 1.2; paint-order: stroke fill; }
 .po-sub-foto, .po-sub-oscuro { color: #fff; -webkit-text-stroke: 10px #000; }
 .po-sub-foto .num, .po-sub-oscuro .num { color: var(--po-vivo); }
 .po-sub-claro { color: #14151a; -webkit-text-stroke: 0; }

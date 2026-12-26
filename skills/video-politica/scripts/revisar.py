@@ -19,6 +19,7 @@ sys.path.append(str(Path(__file__).resolve().parent))
 sys.path.append(str(SKILL.parent / "video-base" / "scripts"))
 import aspecto  # noqa: E402
 import hechos as base_hechos  # noqa: E402
+from maqueta import LUGARES, UNIDADES  # noqa: E402
 import variedad  # noqa: E402
 from bancos import revisar_item  # noqa: E402
 from capitulos import VOZ, capitulos_mal, guion_mal, rango, version_de, voz_mal  # noqa: E402
@@ -43,7 +44,7 @@ T = lambda tope, pide=True: ("t", tope, pide)
 GOLPE = {"palabra": ("golpe", 40, False), "vez": ("vez", 0, False)}
 LADO = {"rotulo": T(30), "valor": T(18, False), "foto": ("img", 0, False), **GOLPE}
 PRECIOS = {"precios": ("precios", 0, False)}
-PARTE = {"quien": T(44), "que": T(60, False), **GOLPE}
+PARTE = {"quien": T(44), "que": T(60, False), "maqueta": ("dibujo", LUGARES, False), **GOLPE}
 TRATAMIENTOS = {
     "documento": {"emisor": T(48), "titulo": T(90, False), "pagina": T(24), "fecha": T(24), "texto": T(260), "marca": T(120),
                   "claro": T(90, False), "foto": ("img", 0, False), "zona": ("zona", 4, False)},
@@ -52,7 +53,7 @@ TRATAMIENTOS = {
                       "de": T(50, False), **PRECIOS},
     "decisiones": {"titulo": T(60, False), "pasos": ("lista", {"fecha": T(16), "que": T(64), "quien": T(34, False), **GOLPE}, (3, 5)), **PRECIOS},
     "quien": {"titulo": T(60, False), "decide": ("obj", PARTE, True), "paga": ("obj", PARTE, True), "recibe": ("obj", PARTE, False)},
-    "promesa": {"promesa": T(90), "resultado": T(90), "meta": ("n", 0, True), "logrado": ("n", 0, True), "unidad": T(24)},
+    "promesa": {"promesa": T(90), "resultado": T(90), "meta": ("n", 0, True), "logrado": ("n", 0, True), "unidad": T(24), "dibujo": ("dibujo", UNIDADES, False), **GOLPE},
     "declaracion": {"texto": T(170), "quien": T(36), "cargo": T(48), "donde": T(48), "fecha": T(24), "contexto": T(130),
                     "foto": ("img", 0, False), "foco": ("zona", 2, False)},
     "mapa": {"titulo": T(60), "lugares": ("lista", {"nombre": T(26), "dato": T(40, False), "lon": ("n", 180, True), "lat": ("n", 84, True), **GOLPE}, (1, 4))},
@@ -60,7 +61,7 @@ TRATAMIENTOS = {
              "foco": ("zona", 2, False)},
     "version": {"quien": T(48), "fecha": T(24), "texto": T(180, False), "sin_respuesta": T(130, False),
                 "intentos": ("lista", {"fecha": T(16), "como": T(34), **GOLPE}, (1, 3)),
-                "cifra": ("obj", {"valor": T(12), "que": T(60), **GOLPE}, False), "datos": ("obj", {"texto": T(120), **GOLPE}, False)},
+                "cifra": ("obj", {"valor": T(12), "que": T(60), "dibujo": ("dibujo", UNIDADES, False), **GOLPE}, False), "datos": ("obj", {"texto": T(120), **GOLPE}, False)},
     "cierre": {"hechos": ("lista", {"texto": T(74), "hecho": ("hecho", 0, True), **GOLPE}, (2, 3)), "pregunta": ("obj", {"texto": T(120), **GOLPE}, True)},
     "capitulo": {"titulo": T(44)},
 }
@@ -170,6 +171,8 @@ def trozos(e: dict) -> list[dict]:
     d = e[t] if t else {}
     if t == "antes_despues":
         return [d["despues"]]
+    if t == "promesa":
+        return [d]
     if t == "quien":
         return [d[k] for k in ("decide", "paga", "recibe") if isinstance(d.get(k), dict)]
     if t == "version":
@@ -258,6 +261,8 @@ def _campos(que: str, d, regla: dict, errores: list[str]) -> bool:
                 errores.append(f"{que}: `{k}` tiene {len(v)} caracteres y caben {tope}")
         elif tipo == "n" and (not es_numero(v) or (tope and abs(v) > tope)):
             errores.append(f"{que}: `{k}` es un número" + (f" de -{tope} a {tope}" if tope else ""))
+        elif tipo == "dibujo" and v not in tope:
+            errores.append(f"{que}: `{k}` es {', '.join(tope)}")
         elif tipo == "vez" and (not isinstance(v, int) or isinstance(v, bool) or v < 1):
             errores.append(f"{que}: `vez` es 1, 2, 3…")
         elif tipo == "zona" and not (isinstance(v, list) and len(v) == tope and all(es_numero(x) and 0 <= x <= 1 for x in v)):
@@ -380,7 +385,7 @@ def textos_de(d) -> list[str]:
     if isinstance(d, list):
         return [x for v in d for x in textos_de(v)]
     if isinstance(d, dict):
-        return [x for k, v in d.items() if k not in ("archivo", "foto", "palabra", "vez", "hecho", "serie", "zona", "foco", "ilustra", "precios") for x in textos_de(v)]
+        return [x for k, v in d.items() if k not in ("archivo", "foto", "palabra", "vez", "hecho", "serie", "zona", "foco", "ilustra", "precios", "dibujo", "maqueta") for x in textos_de(v)]
     return []
 
 
