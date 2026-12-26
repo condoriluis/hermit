@@ -153,7 +153,10 @@ video-propio declara editables los textos de su montaje y sus líneas de subtít
 `subtitulos[]` medidos: `capas_editables()` de `scripts/hacer.py` arma las capas y las deja en `src/montaje.json` (lo que
 dibuja su plantilla) y, las mismas, en la declaración. Los ids salen del de su escena (`intro`, `cierre` y `e<n>`, su
 lugar en el plan): `e2-titulo`, `e2-subtitulo`, `e2-pie-1`, `intro-tarjeta`; cada texto dura lo que su escena. Las líneas
-son `sub-<n>`, con los cuadros en que se ven. Ver «Las capas de «Video con tu material»», abajo.
+son `sub-<n>`, con los cuadros en que se ven. Ver «Las capas de «Video con tu material»», abajo. En un proyecto con `tema`
+(#724) las arma `components/director.py` con los mismos ids y las dibuja `src/Tema.tsx`; el pie es `e<n>-pie-<turno>`, y el
+sonido de cada clip que se conserva (`clip-…`) va en `sonido.sfx`, con su volumen. La prueba es
+`server/temas-propio.test.ts`.
 datos-animados declara editables todos sus textos y, por cada gráfica, una `tarjeta` que no se ve con los nombres de sus
 filas y sus eventos (`da-rotulos`, cada uno en su `<span data-k>`): la gráfica los lee de ahí (`rotulosDe` de su
 `edicion.ts`), así que un nombre cambiado sigue pegado a su barra mientras se mueve. Las cifras no se editan: salen de los

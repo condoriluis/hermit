@@ -1155,10 +1155,10 @@
   {
     "id": "video-propio",
     "title": "Video con tu material",
-    "description": "Sube tus fotos y videos —viajes, eventos, familia, producto, lo que sea— y el agente arma un video profesional: collage animado, paneos, clips recortados, títulos cinéticos y música.",
+    "description": "Sube tus fotos y videos y el agente los edita en uno de cinco temas (viaje, familia, evento, producto o deporte), cada uno con su letra, sus marcos, su ritmo y su música. En recap o como historia, con el sonido de tus clips.",
     "en": {
       "title": "Video from your media",
-      "description": "Upload your photos and videos (trips, events, family, products, anything) and the agent puts together a professional video: animated collage, pans, cutout clips, kinetic titles, and music.",
+      "description": "Upload your photos and videos and the agent edits them in one of five themes (trip, family, event, product or sport), each with its own lettering, frames, pace and music. As a recap or as a story, with the sound of your clips.",
       "voz": {
         "propia": "No narration"
       },
