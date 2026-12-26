@@ -142,6 +142,9 @@ ayudante los escribe en singular.
 | `adorno`, `capa`                                                      | `adorno`    | el `Comp` (`capa`, la de una capa sin pieza), video-documental (destellos, mosaicos, rejilla, fondos y la cita tecleada), video-el-diff (la mano que señala), historia-real (suelos, mapa, regla de los años y gráficas)                                                                |
 | `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`)                                                                                                                                                     |
 
+video-top, con `puestos`, declara un `puesto` por nombre y valor de su tarjeta, una `tarjeta` por bloque de letras o celda del tablero,
+un `texto` por rótulo suelto y un `progreso` por marcador suelto (con un puesto, va en la `tarjeta` de su nombre); el fondo de una gráfica es el
+mismo hueco que la foto de su puesto, y se cambian a la vez; la foto de un `detalle` no se cambia: su lupa apunta a un sitio de ella.
 historia-real declara además un `texto` por nombre de lugar en sus mapas y por rótulo suelto de una foto.
 publicidad, en un anuncio con `planos`, declara el producto y las pantallas como `material` con su `hueco` (la sombra, el
 reflejo y la luz son copias de esa foto y cambian con ella; lo que le cae dentro es otro), la niebla o el vapor como
@@ -443,9 +446,10 @@ Para publicidad, video-crimen, video-top, video-politica, video-reddit y video-d
 
 Ejemplo mínimo de `final.py`: `skills/publicidad/scripts/final.py`.
 
-La Historia narrada (`video-reddit`) tiene dos directores con la misma declaración: `components/escenas.py` (una escena por
-parte: rótulos y giro como `texto`, chat y cifra como `tarjeta`, dibujos como `adorno`, fotos y clips como `material`) y
-`components/director.py`, el de los videos de un solo fondo, que solo vuelve a montar los que ya existen.
+La Historia narrada (`video-reddit`) tiene tres directores con la misma declaración: `components/relato.py`, el de los
+proyectos con `mundo` (títulos, rótulos, capítulos, giro y cierre como `texto`; chat, nota y cifra como `tarjeta`; el
+escenario, su gente y los objetos como `adorno`; fotos y clips como `material`), y los dos que solo vuelven a montar lo que
+ya existe: `components/escenas.py` (una escena por parte, sin `mundo`) y `components/director.py` (un solo fondo).
 
 ### Publicar las escenas al motor en vivo
 

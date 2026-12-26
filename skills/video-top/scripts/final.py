@@ -8,11 +8,18 @@ Re-renderiza la composición «Top» y le pega el sonido que dejó `hacer.py` (v
 devuelve la portada en vertical). Nada más: la voz, el material y los tiempos no se tocan.
 """
 
+import json
 import sys
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+BASE = SKILL.parent / "video-base" / "scripts"
+sys.path.insert(0, str(BASE))
 from remate import rematar  # noqa: E402
 
-rematar(Path.cwd(), "Top", "top-", cuadros=SKILL / "scripts" / "cuadros_render.cjs")
+try:
+    con_puestos = "mundo" in json.loads((Path.cwd() / "src" / "edicion.json").read_text(encoding="utf-8"))
+except (OSError, ValueError):
+    con_puestos = False
+# Uno con `puestos` puede ser largo: se dibuja por partes. Uno de antes, como siempre.
+rematar(Path.cwd(), "Top", "top-", cuadros=(BASE if con_puestos else SKILL / "scripts") / "cuadros_render.cjs", por_partes=con_puestos)

@@ -13,7 +13,10 @@ Lo que el agente deja en el proyecto:
 
 `--revisa` lo valida todo en un segundo, sin red ni voz, y dice de una vez lo que falta.
 
-Un video de antes (`post.json` y `material.json` con un solo `fondo`, ya montado) se vuelve a hacer igual que siempre:
+Las historias llevan su `mundo` (los personajes y cómo son) y las hace `hacer_relato.py`, con `components/relato.py`. Las
+hechas antes de eso, sin `mundo`, siguen por aquí, con `components/escenas.py`, y salen igual que siempre.
+
+Un video aún más viejo (`post.json` y `material.json` con un solo `fondo`, ya montado) se vuelve a hacer igual que siempre:
 `main_de_antes`, con `components/director.py`.
 """
 import json
@@ -32,6 +35,7 @@ sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
 
+import hermit  # noqa: E402,F401 — dice qué paquete falta
 import cambiados  # noqa: E402
 import plantilla  # noqa: E402
 from bancos import Falla, bajar_a, fuentes_md, resolver, traer_items  # noqa: E402
@@ -487,6 +491,19 @@ def es_de_antes() -> bool:
     return any(v.get("pieza") == "fondo" or str(v.get("src") or "").startswith("fondo.") for v in videos)
 
 
+def con_mundo() -> bool:
+    """Las historias de ahora llevan `mundo` en escenas.json, o vienen de un `nuevo.py` que ya lo pide (su plantilla lo dice)."""
+    try:
+        if "mundo" in json.loads((PROYECTO / "escenas.json").read_text(encoding="utf-8-sig")):
+            return True
+    except (OSError, ValueError, TypeError):
+        pass
+    try:
+        return json.loads((PROYECTO / "src" / "edicion.json").read_text(encoding="utf-8")).get("mundo") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def copiadas(guion: list[str], hilo: list[str], n: int = SEGUIDAS) -> str:
     """Las primeras `n` palabras seguidas del guion que son las del hilo, o vacío."""
     suyas = {tuple(hilo[i:i + n]) for i in range(len(hilo) - n + 1)}
@@ -646,6 +663,9 @@ def portada(final: Path, datos: dict, escenas: list[dict], archivos: list[list[P
 def main() -> None:
     if es_de_antes():
         return main_de_antes()
+    if con_mundo():
+        from hacer_relato import hacer
+        return hacer(sys.modules[__name__], PROYECTO, formato_arg, nombre_arg, "--revisa" in _args)
     datos, errores = leer_escenas()
     voz = buscar_voz()
     revisa = "--revisa" in _args
