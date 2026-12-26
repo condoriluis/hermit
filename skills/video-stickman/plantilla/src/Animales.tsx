@@ -39,7 +39,7 @@ const lamina = (f: number): Lamina => {
     const va = (e: Especie, x: number, z: number, m: number, largo: number): Puesto => {
       const n = 6, u0 = 2.5 / n;
       const { andando: _, ...p } = anda(e, { pos: [x - largo / 2, 0, z], giro: Math.PI / 2 }, { pos: [x + largo / 2, 0, z], giro: Math.PI / 2 }, tiempoDe(u0 + t / n, m), 0, m);
-      return { e, p: { ...p, alza: e === "gato" ? 0.95 : 0.3 } };
+      return { e, p: { ...p, alza: e === "gato" ? 0.95 : 0.3, cabeza: { giro: e === "gato" ? -0.45 : 0 } } };
     };
     return { alto: 1.5, y: 0.48, animales: [va("perro", -0.55, 0, 6, 6 * 0.46), va("gato", 0.45, 0.35, 6, 6 * 0.34)] };
   }
