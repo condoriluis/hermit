@@ -97,7 +97,6 @@
 .po-cambio { background: var(--po-papel); color: var(--po-tinta); padding: 13px 28px; }
 .po-chapa-reves { background: var(--po-reves-letra); color: var(--po-reves); padding: 10px 24px; }
 .po-espera { position: absolute; inset: 0; border: 4px solid color-mix(in srgb, var(--po-letra) 22%, transparent); }
-.po-espera-reves { border-color: color-mix(in srgb, var(--po-reves-letra) 22%, transparent); }
 .po-carta { fill: none; stroke: var(--po-reves-acento); stroke-width: 7; stroke-linejoin: round; }
 .po-flecha { fill: none; stroke: var(--po-acento); stroke-width: 13; }
 

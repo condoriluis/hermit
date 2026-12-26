@@ -37,7 +37,7 @@ from subtitulos import grupos_de_lineas  # noqa: E402
 
 CUADRO = 1 / FPS
 # Lo que tarda el suelo de una escena en tapar a la anterior, y desde cuándo entra lo suyo.
-PASA, ENTRA = 12 * CUADRO, 6 * CUADRO
+PASA, ENTRA = 12 * CUADRO, 9 * CUADRO
 # La letra más chica de un cuadro, en px: la que aún se lee en un teléfono.
 MINIMA = 40
 # Hasta cuántas unidades de una promesa se dibujan una a una; con más, una barra.
@@ -172,13 +172,19 @@ class Toma:
         """El sitio de lo que aún no se ha dicho, en un trazo fino: la mitad del cuadro no se queda vacía hasta entonces."""
         if t > ENTRA + 0.5:
             i = self.c.uid("espera")
-            self.capa(f'<div class="po-espera po-espera-{"reves" if "version" in self.e else "fondo"}" id="{i}"></div>', 2, "adorno", x, y, w, h)
+            self.capa(f'<div class="po-espera" id="{i}"></div>', 2, "adorno", x, y, w, h)
             self.a_(f"#{i}", "opacity:1", "opacity:0", t, 0.4, "none")
 
-    def camara(self, capas: list[dict]) -> None:
-        """La cámara nunca está del todo quieta: lo de la escena se acerca o se aleja un poco, por turnos, sin mover el margen
+    def remata(self, capas: list[dict]) -> None:
+        """Lo que llevan todas las escenas: nada de esta asoma sobre la anterior mientras el suelo la tapa, y la cámara nunca está del todo quieta: lo de la escena se acerca o se aleja un poco, por turnos, sin mover el margen
         izquierdo, que es el de la franja.
         El suelo, la franja de la prueba y una foto a todo el cuadro, que ya lleva la suya, no se mueven."""
+        if self.k:
+            for c in capas:
+                if c["z"] - self.z not in (0, 9):
+                    c["f0"] = max(c["f0"], round((self.t0 + ENTRA) * FPS))
+                    if c["z"] - self.z != 7 and c["pieza"] in ("adorno", "material"):
+                        self.a_(f"#{c['id']}", "opacity:0", "opacity:1", ENTRA, 0.2, "none")
         if "foto" in self.e:
             return
         s0, s1 = (1.0, 1.035) if self.k % 2 == 0 else (1.035, 1.0)
@@ -478,6 +484,12 @@ def decisiones(o: Toma, srcs: list[str]) -> None:
     entra = [o.golpe(j, ENTRA + 0.2 + j * min(0.9, o.dura * 0.6 / n)) for j in range(n)]
     entra[0] = max(ENTRA, entra[0])
     linea, marcas = o.c.uid("eje"), []
+    letras = [[("po-fecha", p["fecha"], 50 if o.v else 68, 1, {"titulo": True}), ("po-paso", p["que"], 48 if o.v else 58, 2 if o.v and n > 3 else 3 if o.v else 7, {"aire": 4}),
+               ("po-de", p.get("quien"), 40 if o.v else 44, 1 if o.v else 3, {"aire": 4})] for p in pasos]
+    if not o.v:
+        # En horizontal, al medio de lo que queda: arriba del todo deja media pantalla vacía.
+        baja = max(0.0, (h - 90 - max(o.pila(q, w / n - 34, h - 90)[2] for q in letras)) / 2)
+        y, h = y + baja, h - baja
     if o.v:
         paso, eje = h / n, x + 26
         en = [(eje, y + paso * j + 30) for j in range(n)]
@@ -493,8 +505,7 @@ def decisiones(o: Toma, srcs: list[str]) -> None:
     for j, (p, t) in enumerate(zip(pasos, entra)):
         a, b = en[j]
         s = (a + 60, b - 32, w - 90, paso - 14) if o.v else (a - 26, b + 46, paso - 34, h - 90)
-        ids = o.letras([("po-fecha", p["fecha"], 50 if o.v else 68, 1, {"titulo": True}), ("po-paso", p["que"], 48 if o.v else 58, 2 if o.v and n > 3 else 3 if o.v else 7, {"aire": 4}),
-                        ("po-de", p.get("quien"), 40 if o.v else 44, 1 if o.v else 3, {"aire": 4})], *s)
+        ids = o.letras(letras[j], *s)
         o.entran(ids, t, 0.08)
         o.a_(f"#{marcas[j]}", f'scale:0,svgOrigin:"{a:.0f} {b:.0f}"', "scale:1", t, 0.35, "back.out(2)")
         if j:
@@ -569,8 +580,7 @@ def promesa(o: Toma, srcs: list[str]) -> None:
                   f'<rect class="po-hecha" id="{i}" x="{gx}" y="{b:.0f}" width="{gw * logrado / total:.0f}" height="{alto:.0f}"/>'
                   f'<path class="po-tope" d="M{gx + gw * meta / total:.0f} {b - 22:.0f}V{b + alto + 22:.0f}"/>')
         o.crece(f"#{i}", "X", gx, b, llena, 0.9)
-    marco = o.capa(f'<svg viewBox="0 0 {o.ancho} {o.alto}">{dibujo}</svg>', 3)
-    o.a_(f"#{marco}", "opacity:0", "opacity:1", ENTRA, 0.35, "none")
+    o.capa(f'<svg viewBox="0 0 {o.ancho} {o.alto}">{dibujo}</svg>', 3)
 
 
 def declaracion(o: Toma, srcs: list[str]) -> None:
@@ -668,11 +678,13 @@ def version(o: Toma, srcs: list[str]) -> None:
                    x, y, w, h - abajo - (30 if partes else 0), medio=not o.v, clase="po-en-reves")
     o.entran(ids)
     fx, fy = x, y + h - abajo
+    if partes and (t := max(ENTRA, o.golpe(0, min(2.6, o.dura * 0.3)))) > ENTRA + 0.5:
+        # Mientras solo está la respuesta, va al medio; sube a su sitio cuando entra lo que la respalda.
+        o.a_(f"#{o.c.els[-1]['id']}", f"y:{abajo * 0.45:.0f}", "y:0", max(0, t - 0.25), 0.55, "power3.inOut")
     for j, ((k, p), alto) in enumerate(zip(partes, altos)):
         t = max(ENTRA, o.golpe(j, min(2.6, o.dura * (0.3 + 0.2 * j))))
         fw = w if o.v else (w - 30 * (len(partes) - 1)) / len(partes)
         ficha = o.c.uid("ficha")
-        o.espera(fx, fy, fw, alto, t)
         o.capa(f'<div class="po-ficha po-ficha-reves" id="{ficha}"></div>', 3, "adorno", fx, fy, fw, alto)
         if k == "cifra":
             grande = min(fw * 0.38, 400)
@@ -844,7 +856,7 @@ def componer(leido: dict, escenas_t: list[dict], srcs: list[list[str]], total: f
         c.escena(f"{k + 1} · {NOMBRES[t]}", e["t0"], e["t1"])
         desde = len(c.els)
         DIBUJA[t](o, srcs[k])
-        o.camara(c.els[desde:])
+        o.remata(c.els[desde:])
         # El suelo llega al subtítulo a media pasada.
         detras.append((e["t0"] + (PASA / 2 if k else 0), o.sub))
     subtitulos(c, subs, leido["formato"], detras)
