@@ -13,7 +13,8 @@ import { join } from 'node:path'
 import test, { after } from 'node:test'
 import { pythonDelSistema } from './medios.ts'
 
-const SCRIPT = join(import.meta.dirname, '..', 'skills', 'video-base', 'scripts', 'portada_ia.py')
+const SKILLS = join(import.meta.dirname, '..', 'skills')
+const SCRIPT = join(SKILLS, 'video-base', 'scripts', 'portada_ia.py')
 const raiz = mkdtempSync(join(tmpdir(), 'hermit-portada-gemini-'))
 after(() => rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
 
@@ -44,6 +45,12 @@ let hechos = 0
 /** Corre `portada_ia.py <con>` contra un Hermit que contesta eso: lo que dice, su estado y lo que pidió. */
 async function portada(contesta: Contesta, { con = 'gemini', args = [] as string[], carpeta = '' } = {}) {
   carpeta ||= join(raiz, `proyecto-${hechos++}`)
+  const r = await corre(contesta, carpeta, [SCRIPT, con, 'ia.png', '--titulo', 'Tu café', '--que', 'Una taza', ...args])
+  return { ...r, estado: JSON.parse(readFileSync(join(carpeta, 'ia.png.json'), 'utf8')) }
+}
+
+/** Python con esos argumentos en `carpeta`, y Hermit de mentira. */
+async function corre(contesta: Contesta, carpeta: string, args: string[]) {
   mkdirSync(carpeta, { recursive: true })
   const pedidos: Pedido[] = []
   const servidor = createServer((req, res) => {
@@ -54,26 +61,21 @@ async function portada(contesta: Contesta, { con = 'gemini', args = [] as string
       pedidos.push(p)
       const [estado, dato] = contesta(p)
       if (estado === 200 && (dato as { estado?: string }).estado === 'lista')
-        writeFileSync(join(carpeta, 'ia', 'generada.jpg'), 'imagen')
+        writeFileSync(String(pedidos.findLast((x) => x.cuerpo)!.cuerpo!.salida), 'imagen')
       res.writeHead(estado, { 'content-type': 'application/json' }).end(JSON.stringify(dato))
     })
   })
   await new Promise<void>((ok) => servidor.listen(0, '127.0.0.1', ok))
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(python.*|.*_proxy)$/i.test(k)))
-  const p = spawn(
-    PYTHON,
-    ['-B', '-X', 'utf8', SCRIPT, con, 'ia.png', '--titulo', 'Tu café', '--que', 'Una taza', ...args],
-    {
-      cwd: carpeta,
-      env: { ...env, HERMIT_URL: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`, PYTHONPATH: falsos }
-    }
-  )
+  const p = spawn(PYTHON, ['-B', '-X', 'utf8', ...args], {
+    cwd: carpeta,
+    env: { ...env, HERMIT_URL: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`, PYTHONPATH: falsos }
+  })
   let dice = ''
   for (const s of [p.stdout, p.stderr]) s.on('data', (t) => (dice += t))
   const codigo = await new Promise((ok) => p.on('close', ok))
   await new Promise((ok) => servidor.close(ok))
-  const estado = JSON.parse(readFileSync(join(carpeta, 'ia.png.json'), 'utf8'))
-  return { codigo, dice: dice.replaceAll('\r\n', '\n').trim(), pedidos, estado, carpeta }
+  return { codigo, dice: dice.replaceAll('\r\n', '\n').trim(), pedidos, carpeta }
 }
 
 const CUENTA = { cuentas: [{ correo: 'a@b.c' }], derechos: true }
@@ -147,3 +149,90 @@ test('un modelo de Flow se pide como siempre, sin motor', async () => {
   assert.ok(!('motor' in r.pedidos[1].cuerpo!))
   assert.equal(r.estado.gasto, 'Flow (Nano Banana 2.1): 0 créditos')
 })
+
+// ——— Desde cada estilo: `--imagenes gemini`, leído por el suyo, llega a la portada ———
+
+/** Lo que hace cada estilo con `--imagenes gemini`, con sus funciones de verdad y sin lo que tarda (voz, render). */
+const ESTILOS: Record<string, string> = {
+  'video-explicativo': `
+import hermit, marca
+hermit.calentar_vectores = lambda: None
+marca.aplicar = basta
+corre("nuevo.py", "video", "--imagenes", "gemini")
+os.chdir("video")
+Path("guion.md").write_text(GUION, encoding="utf-8")
+import hacer
+p = hacer.lanzar_portada({"portada_titulo": TITULO, "cosas": {}, "momentos": [{"palabra": "café"}]}, False)`,
+  'video-el-diff': `
+Path("src").mkdir()
+Path("src/Video.tsx").touch()
+hacer, con = lee("--imagenes", "gemini")
+p = hacer["pedir_la_portada"]({"gancho": TITULO}, {}, con)`,
+  'video-documental': `
+Path("remotion.config.ts").touch()
+hacer, con = lee("--imagenes", "gemini")
+p = hacer["pedir_la_portada"]({"titulo": TITULO}, {"momentos": [], "fin": 9}, [{"w": "Tu"}], con, True)`,
+  'historia-real': `
+import hacer
+con = hacer.con_imagenes(Path.cwd(), hacer.opciones(["--en", ".", "--imagenes", "gemini"])["imagenes"])
+a = {"color": next(iter(hacer.aspecto.COLORES)), "letra": next(iter(hacer.aspecto.LETRAS))}
+p = hacer.pedir_la_portada(Path.cwd(), {"aspecto": a, "titulo": "El café", "portada_titulo": TITULO}, [], con, False)`,
+  'datos-animados': `
+import hacer
+pedir = hacer.pedir_portada
+hacer.pedir_portada = lambda *a, **k: sys.exit(pedir(*a, **k).wait())
+hacer.buscar_voz = lambda raiz: Path("voz.wav")
+con = hacer.con_imagenes(Path.cwd(), hacer.opcion(["--imagenes", "gemini"], "--imagenes"))
+hacer.hacer(Path.cwd(), {"portada_titulo": TITULO}, [[{"titulo": "El café"}]], {}, 1080, 1920, con)`
+}
+const ANTES = `
+import os, sys
+from pathlib import Path
+SCRIPTS = Path(sys.argv.pop(1))
+sys.path[:0] = [str(SCRIPTS), str(SCRIPTS.parents[1] / "video-base" / "scripts")]
+TITULO = "Tu café no despierta"
+GUION = "# El café\\n\\nTu café no te despierta.\\n"
+Path("guion.md").write_text(GUION, encoding="utf-8")
+
+class Basta(Exception): pass
+def basta(*a): raise Basta
+
+def corre(script, *args):
+    "El script del estilo con esa línea de comandos, hasta donde se le corta."
+    sys.argv = [script, *args]
+    ruta = SCRIPTS / script
+    fuera = {"__name__": "__main__", "__file__": str(ruta)}
+    try: exec(compile(ruta.read_text(encoding="utf-8"), str(ruta), "exec"), fuera)
+    except Basta: return fuera
+    sys.exit("no llegó hasta la portada")
+
+def lee(*args):
+    "hacer.py cortado en cuanto sabe con qué va la portada: sus funciones y lo que entendió."
+    import momentos
+    suya, visto = momentos.con_imagenes, []
+    def mira(*a):
+        visto.append(suya(*a))
+        raise Basta
+    momentos.con_imagenes = mira
+    return corre("hacer.py", *args), visto[0]
+`
+
+for (const [estilo, codigo] of Object.entries(ESTILOS))
+  test(`${estilo} con \`--imagenes gemini\` pide su portada a Gemini, y lo dice`, async () => {
+    const r = await corre(conCuenta([200, { estado: 'lista', modelo: 'Gemini' }]), join(raiz, `proyecto-${hechos++}`), [
+      '-c',
+      `${ANTES}${codigo}\nsys.exit(p.wait())`,
+      join(SKILLS, estilo, 'scripts')
+    ])
+    assert.equal(r.codigo, 0, r.dice)
+    assert.deepEqual(
+      r.pedidos.map((p) => p.ruta),
+      ['/api/flow', '/api/flow/generar']
+    )
+    const { motor, modelo, prompt, formato } = r.pedidos[1].cuerpo!
+    assert.deepEqual([motor, modelo, formato], ['gemini', undefined, '9:16'])
+    assert.match(String(prompt), /exactly: "Tu café no despierta"/i)
+    const proyecto = estilo === 'video-explicativo' ? join(r.carpeta, 'video') : r.carpeta
+    assert.ok(existsSync(join(proyecto, 'portada', 'ia.png')))
+    assert.match(r.dice, /portada con IA \(Gemini\)/)
+  })

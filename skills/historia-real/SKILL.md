@@ -76,10 +76,9 @@ Si el usuario pide otra cosa, `"version": "larga"` o `"corta"`, y con `Duración
    que falla de una vez. No pidas la voz hasta que pase: después cada cambio cuesta.
 6. **La voz**, en `fuentes/voz/`, según la línea `Voz:` ([`VOZ.md`](../video-base/VOZ.md)). Tranquila, de quien cuenta lo que vio.
    **La música**, según la línea `Música:`, en `public/musica.mp3`: `hacer.py` la nivela y la baja mientras se habla.
-7. **El video:** `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta>`, de fondo. Con `Imágenes: con ChatGPT…`
-   o `Imágenes: genéralas en Google Flow con <modelo>…`, suma `--imagenes chatgpt` o `--imagenes "<modelo>"` para la portada.
-   Con `Imágenes: genéralas con Gemini…`, deja tú antes `portada.png`, con `motor: "gemini"`
-   ([`FLOW.md`](../video-base/FLOW.md)) y sin `portada.json`: se queda esa. Uno largo se dibuja por partes de un minuto: si se
+7. **El video:** `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta>`, de fondo. Con `Imágenes: con ChatGPT…`,
+   `Imágenes: genéralas con Gemini…` o `Imágenes: genéralas en Google Flow con <modelo>…`, suma `--imagenes chatgpt`,
+   `--imagenes gemini` o `--imagenes "<modelo>"` para la portada. Uno largo se dibuja por partes de un minuto: si se
    corta, la corrida que sigue empieza en la que faltaba.
 8. **Mira `revision/hoja.png` y la portada.** Que ninguna letra tape lo importante de su foto (`foco` la mueve), que se
    entienda sin sonido y que no haya dos seguidas parecidas. Lo que no te guste se cambia en `momentos.json` y se corre otra vez.

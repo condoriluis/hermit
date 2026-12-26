@@ -248,7 +248,7 @@ def lanzar_portada(m: dict, horizontal: bool) -> subprocess.Popen | None:
                 *[x for r in refs for x in ("--ref", str(r))], *(["--horizontal"] if horizontal else [])]
     salida.parent.mkdir(exist_ok=True)
     log = open(salida.parent / "ia.log", "w", encoding="utf-8")
-    paso(f"portada con IA ({'ChatGPT' if con == 'chatgpt' else 'Flow, ' + con}), de fondo mientras se hacen la voz y el render")
+    paso(f"portada con IA ({ {'chatgpt': 'ChatGPT', 'gemini': 'Gemini'}.get(con, 'Flow, ' + con) }), de fondo mientras se hacen la voz y el render")
     return subprocess.Popen(cmd, cwd=RAIZ, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
 
 

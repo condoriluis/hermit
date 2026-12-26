@@ -2,7 +2,7 @@
 Una historia real, del proyecto a `out/historia-<nombre>.mp4`, con el contrato del motor (`../video-base/MOTOR.md`):
 
     python -I -B -X utf8 <skill>/scripts/hacer.py [--en <carpeta>] [--revisa] [--formato vertical|horizontal]
-                                                  [--nombre <n>] [--imagenes chatgpt|"<modelo de Flow>"]
+                                                  [--nombre <n>] [--imagenes chatgpt|gemini|"<modelo de Flow>"]
 
 `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit; sin ella, el directorio actual.
 
