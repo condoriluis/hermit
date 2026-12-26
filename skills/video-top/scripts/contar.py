@@ -21,6 +21,7 @@ import aspecto  # noqa: E402
 import cambiados  # noqa: E402
 import candado  # noqa: E402
 import monetizar  # noqa: E402
+import plantilla  # noqa: E402
 import puestos  # noqa: E402
 from aire import con_aire, respirar  # noqa: E402
 from bancos import Falla, fuentes_md, traer_items  # noqa: E402
@@ -49,6 +50,15 @@ def piezas(proyecto: Path, a: dict) -> None:
         archivo = aspecto.FUENTES[f][0]
         if not (casa / "fonts" / archivo).exists():
             shutil.copy2(FUENTES / archivo, casa / "fonts")
+
+
+def plantilla_al_dia(proyecto: Path) -> None:
+    """La de un top de antes, con `escenas`. `plantilla.al_dia` solo trae lo de TypeScript, y `Puestos.tsx` lee además `portada.json`:
+    sin él, tampoco se dibuja lo de antes."""
+    plantilla.al_dia(proyecto, SKILL, "Top.tsx")
+    src = proyecto / "src"
+    if (src / "Puestos.tsx").exists() and not (src / "portada.json").exists():
+        shutil.copy2(SKILL / "plantilla" / "src" / "portada.json", src)
 
 
 def poner_plantilla(proyecto: Path) -> bool:

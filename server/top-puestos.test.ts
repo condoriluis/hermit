@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
@@ -790,9 +790,12 @@ test('top: en vertical, la apertura, el criterio, las tarjetas y el cierre llena
           abajo.some((c) => px(c, 'top') + px(c, 'height') >= 1920),
           `${donde}: nada llega abajo`
         )
-        // Las letras, por encima de los subtítulos.
+        // Las letras, por encima de los subtítulos o, si caben, entre ellos y la franja que tapa la red.
         for (const c of suyas.filter((x) => x.editable && x.pieza !== 'subtitulo'))
-          assert.ok(px(c, 'top') + px(c, 'height') <= 1340, `${donde}: ${c.id} baja a ${c.style}`)
+          assert.ok(
+            px(c, 'top') + px(c, 'height') <= 1340 || (px(c, 'top') >= 1430 && px(c, 'top') + px(c, 'height') <= 1612),
+            `${donde}: ${c.id} baja a ${c.style}`
+          )
         if ('puesto' in m) tarjetas.add(abajo[0].style)
       }
       // La derecha, la izquierda, desde abajo y la del 1.
@@ -1003,6 +1006,35 @@ test('top: uno de antes que pasa a `puestos` estrena la plantilla, y la suya se 
     assert.equal(python(pone, dir), false)
     assert.equal(leer(dir, 'src/Root.tsx'), '// otra')
   })
+})
+
+test('top: a uno de antes que se pone al día no le falta nada de lo que importa su plantilla', () => {
+  conTop('corta', (dir) => {
+    rmSync(join(dir, 'src'), { recursive: true, force: true })
+    mkdirSync(join(dir, 'src'), { recursive: true })
+    writeFileSync(join(dir, 'src', 'Top.tsx'), '// de antes')
+    writeFileSync(join(dir, 'src', 'edicion.json'), '{}')
+    python('import contar\ncontar.plantilla_al_dia(Path(sys.argv[1]))\nprint(1)', dir)
+    assert.equal(leer(dir, 'work/plantilla-antes/Top.tsx'), '// de antes')
+    assert.equal(leer(dir, 'src/edicion.json'), '{}')
+    for (const f of readdirSync(join(dir, 'src')).filter((x) => /\.tsx?$/.test(x)))
+      for (const [, de] of leer(dir, `src/${f}`).matchAll(/from "\.\/([^"]+)"/g))
+        assert.ok(
+          ['', '.ts', '.tsx'].some((x) => existsSync(join(dir, 'src', de + x))),
+          `${f} importa ${de} y no está`
+        )
+  })
+  assert.match(leer(SKILL, 'scripts/hacer.py'), /^\s+plantilla_al_dia\(PROYECTO\)/m)
+})
+
+test('top: el `foco` de una foto deja lo que importa en el centro de su tira', () => {
+  const x = python(
+    'import puestos\nfrom types import SimpleNamespace as N\n' +
+      'o = N(proporcion=lambda s: 4 / 3)\n' +
+      'print(json.dumps([puestos.Cuadro.encuadre(o, p, "", 200, 1200, (0.5, 0.45))[0] * (1600 - 200) for p in ({}, {"foco": [0.6, 0.5]}, {"foco": [0.01, 0.5]})]))'
+  ) as number[]
+  // Lo que se corre la foto: su centro, el 60 % (960 − 100) y, junto al borde, nada.
+  assert.deepEqual(x.map(Math.round), [700, 860, 0])
 })
 
 test('top: «Renderizar» dibuja uno de antes como siempre, y uno de ahora por partes', () => {

@@ -108,7 +108,8 @@ El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vert
 - **`criterio`**: `mide` (con esas palabras lo dice la voz), `unidad`, `orden` (`mayor`: el 1 es el que más mide; `menor`) y `hecho`. Por año, `"fecha": true` y sin `unidad`
   (`"orden": "menor"`: el 1 es el más antiguo); por votos, `"unidad": "votos"`; si la fuente los da empatados, `"empates": true`. Sin una medida:
   `{"seleccion": true, "texto": "Los que más nos sorprendieron"}`, y la voz dice que es una selección. Ahí el título no promete «el más» nada.
-- **`puestos`**, de 3 a 10: `puesto`, `nombre` (hasta 28 letras), `valor` (un número; `muestra` si se escribe de otra manera), `hecho`, y `foto` o `forma`.
+- **`puestos`**, de 3 a 10: `puesto`, `nombre` (hasta 28 letras), `valor` (un número; `muestra` si se escribe de otra manera), `hecho`, y `foto` o `forma`. Con `foto`, `foco`: [x, y] de 0 a 1,
+  dónde está en ella lo que importa; sin él, se toma el centro, y en una tira estrecha lo que no está centrado sale cortado.
 - **`momentos`**: cada uno entra en su `palabra` del guion (de una a tres seguidas; `vez` si se repite), con su `hecho` y **un** tratamiento.
   Dentro del momento, cada cosa de la gráfica entra cuando la voz la nombra: escribe en `nombre` las palabras que dice el guion, y las cifras con números.
 

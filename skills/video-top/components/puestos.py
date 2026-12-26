@@ -51,6 +51,9 @@ Caja = tuple[float, float, float, float]
 COLA = 2.4
 # Hasta cuántos puestos caben con su foto en la pregunta del final.
 CON_FOTO = 6
+# En vertical, el renglón de los subtítulos (de aquí a aquí) y dónde cabe un nombre debajo, antes de la franja que tapa la red (y 1612).
+RENGLON = (1310, 1445)
+PIE = 1460
 # Lo que no distingue una cosa de otra al buscar cuándo se nombra.
 VACIAS = {"los", "las", "una", "uno", "del", "que", "con", "por", "para", "sus", "the", "and", "for", "cada"}
 
@@ -87,6 +90,7 @@ class Cuadro:
         # La foto del puesto del que se habla, con su hueco; y cuántos momentos suyos van.
         self.foto: tuple[str, str | None] | None = None
         self.toma = 0
+        self.proporcion = lambda src: 4 / 3
         self.ancho, self.alto = FORMATOS[formato]
         self.v = formato == "vertical"
         # La sombra de las letras sobre una foto: una banda en vertical; el pie del cuadro en horizontal.
@@ -457,15 +461,26 @@ class Cuadro:
     def imagen(self, src: str, foco=None, hueco: str | None = None, estilo: str = "") -> tuple[str, str]:
         x, y = foco or (0.5, 0.45)
         i = self.c.uid("img")
-        return (f'<img id="{i}"{marca_de(hueco)} src="{esc(src)}" style="object-position:{x * 100:.0f}% {y * 100:.0f}%;'
-                f'transform-origin:{x * 100:.0f}% {y * 100:.0f}%;{estilo}">', i)
+        return (f'<img id="{i}"{marca_de(hueco)} src="{esc(src)}" style="object-position:{round(x * 100, 1):g}% {round(y * 100, 1):g}%;'
+                f'transform-origin:{round(x * 100, 1):g}% {round(y * 100, 1):g}%;{estilo}">', i)
 
-    def retrato(self, p: dict, src: str | None, hueco: str | None, caja: Caja, z: int, clase: str = "", acento: str = "pst-uno", corte: str = "", foco=None) -> str:
-        """La foto de un puesto o, sin ella, su silueta, en el marco de su mundo."""
+    def encuadre(self, p: dict, src: str, w: float, h: float, sitio: tuple[float, float]) -> tuple[float, float]:
+        """El `object-position` que deja lo que importa de la foto (`foco`; sin él, su centro) en `sitio` de su caja."""
+        prop, (fx, fy) = self.proporcion(src), p.get("foco") or (0.5, None)
+        aw, ah = max(w, h * prop), max(h, w / prop)
+
+        def corre(donde: float, total: float, caja: float, en: float) -> float:
+            return 0.5 if total - caja < 1 else max(0.0, min(1.0, (donde * total - en * caja) / (total - caja)))
+
+        return corre(fx, aw, w, sitio[0]), sitio[1] if fy is None else corre(fy, ah, h, 0.5)
+
+    def retrato(self, p: dict, src: str | None, hueco: str | None, caja: Caja, z: int, clase: str = "", acento: str = "pst-uno", corte: str = "",
+                sitio: tuple[float, float] = (0.5, 0.45)) -> str:
+        """La foto de un puesto o, sin ella, su silueta, en el marco de su mundo. `sitio`: dónde de la caja queda lo que importa."""
         x, y, w, h = caja
         corte = f' style="clip-path:{corte}"' if corte else ""
         if src:
-            img, i = self.imagen(src, foco, hueco)
+            img, i = self.imagen(src, self.encuadre(p, src, w, h, sitio), hueco)
             capa = self.capa(f'<div class="pst-retrato {clase}"{corte}><div class="pst-dentro">{img}</div></div>', z, "material", caja, hueco)
             self.camara(f"#{i}", 1.03, 1.12, x=8 if self.lado else -8)
             return capa
@@ -514,7 +529,7 @@ def _tarjeta_v(o: Cuadro, n: int, por_cat: bool) -> dict:
     va = "1" if n == 1 else ("a", "b")[j % 2] if por_cat else ("a", "b", "c")[j % 3]
     H, pie = o.alto, (60, 1000, 940, 320)
     if o.nombre_mundo in ("cartel", "revista"):
-        y = 500 if por_cat else {"a": 300, "b": 0, "c": 790, "1": 0 if o.nombre_mundo == "cartel" else 380}[va]
+        y = 500 if por_cat else {"a": 300, "b": 300, "c": 790, "1": 0 if o.nombre_mundo == "cartel" else 380}[va]
         img = {"a": (220, y, 860, H - y), "b": (0, y, 860, H - y), "c": (0, y, 1080, H - y), "1": (0, y, 1080, H - y)}[va]
         num = {"a": (30, 230, 600, 800), "b": (450, 230, 600, 800), "c": (30, 250, 400, 560), "1": (20, 230, 480, 800)}[va]
         s = round((H - y) * 0.2126)
@@ -545,7 +560,7 @@ def puesto(o: Cuadro, srcs: list, extra: dict) -> None:
     o.suelo("pst-suelo-puesto pst-suelo-golpe" + (" pst-suelo-espejo" if va == "b" else ""))
     o.marcador(o.nombre_mundo in ("cartel", "revista") if o.v else o.nombre_mundo == "cartel")
     o.retrato(p, srcs[0] if srcs else None, extra["huecos"][0] if srcs else None, sitio["img"], 2, "pst-de-puesto", corte=sitio.get("corte", ""),
-              foco={"1": (0.41, 0.45), "b": (0.56, 0.45)}.get(va) if mundo == "cartel" else None)
+              sitio=({"1": 0.62, "b": 0.38}.get(va, 0.5) if mundo == "cartel" else 0.5, 0.45))
     x, y, w, h = sitio["num"]
     if por_cat:
         # Aquí no hay un número que valga: manda la categoría, y su trofeo es el nombre.
@@ -699,7 +714,7 @@ def cierre(o: Cuadro, srcs: list, extra: dict) -> None:
 
 
 def _de_pie(o: Cuadro, todos: list[int], filas: list[int], quedan: list) -> None:
-    """El cierre en vertical: las imágenes llenan lo de abajo, cada una con su nombre en su placa, por encima de los subtítulos."""
+    """El cierre en vertical: las imágenes llenan lo de abajo, cada una con su nombre en su placa, fuera de los subtítulos."""
     dos = len(filas) > 1
     cajas = _mosaico(o, filas, 780, (0.31, 0.69) if dos else ())
     for j, (n, ((x, y, w, h), corte)) in enumerate(zip(todos, cajas)):
@@ -707,10 +722,10 @@ def _de_pie(o: Cuadro, todos: list[int], filas: list[int], quedan: list) -> None
         src, hueco = quedan.pop(0) if p.get("foto") else (None, None)
         capa = o.retrato(p, src, hueco, (x, y, w, h), 3, "pst-tira", "pst-dos", corte, (0.5, 0.45 if lejos else 0.2))
         o.a_(f"#{capa} .pst-retrato", "y:90,opacity:0", "y:0,opacity:1", o.entra + t, 0.45, "steps(5)" if o.nombre_mundo == "arcade" else "power3.out")
-        # Los de arriba, al pie de su imagen; los que llegan al borde, en lo alto de la suya. Ninguno bajo los botones de la red.
+        # Al pie de su imagen, nunca sobre lo alto de lo que se ve. Los que llegan al borde, entre los subtítulos y la franja que tapa la red.
         a, b = max(50, x + (50 if corte else 24)), min(1000, x + w - (50 if corte else 24))
         html, i = o.el("pst-celda-nombre pst-de-imagen", p["nombre"], 48, b - a - 40, 2, minima=40)
-        o.bloque(html, (a, y - 12, b - a, 140) if lejos else (a, y + h - 164, b - a, 140), 5, justo="flex-start" if lejos else "flex-end")
+        o.bloque(html, (a, PIE if lejos else y + h - 164, b - a, 140), 5, justo="flex-end")
         o.salen([i], t + 0.1, y=20)
 
 
@@ -760,6 +775,13 @@ def _reglas(tope: float, caben: int) -> list[float]:
     return [paso * k for k in range(1, int(tope / paso) + 1)]
 
 
+def _filas(n: int, Y: float, h: float) -> list[tuple[float, float]]:
+    """Las filas del criterio en vertical, (y, alto) dentro de su lienzo: unas encima de los subtítulos y otras debajo."""
+    arriba, (a, b) = n // 2, RENGLON
+    uno, dos = (a - Y) / arriba, (Y + h - b) / (n - arriba)
+    return [(uno * j, uno) for j in range(arriba)] + [(b - Y + dos * j, dos) for j in range(n - arriba)]
+
+
 def _a_escala(o: Cuadro, extra: dict, parejas: bool) -> None:
     """La regla del criterio: con `eje`, las siluetas de todos a la misma escala; sin él, una barra por puesto. En vertical bajan hasta el
     borde. Lo que no se mide no lleva barras de mentira: en vertical, las fotos de los que se eligieron."""
@@ -780,20 +802,21 @@ def _a_escala(o: Cuadro, extra: dict, parejas: bool) -> None:
     eje = None if parejas or c.get("fecha") or min(valores) <= 0 else c.get("eje")
     # En horizontal, los números de la regla van en su propio margen.
     al_lado = 0 if o.v else 120
+    filas = _filas(n, Y, h) if o.v and not parejas else [(h / n * j, h / n) for j in range(n)]
     figuras = [dibujada(p) for p in en_orden] if eje and all("forma" in p or "trazo" in p for p in en_orden) else []
     # A escala de verdad: si a lo ancho no caben, todas más chicas; si quedan enanas, mejor las barras.
     if figuras and eje == "alto":
         k = min([(h - 20) / tope, *((w - al_lado) / n * 0.94 / (f.ancho / f.alto * v) for f, v in zip(figuras, valores))])
     elif figuras:
-        k = min([(w - 60) / tope, *((h / n) * 0.84 / (f.alto / f.ancho * v) for f, v in zip(figuras, valores))])
+        k = min([(w - 60) / tope, *(alto * 0.84 / (f.alto / f.ancho * v) for f, v, (_, alto) in zip(figuras, valores, filas))])
     if figuras and k * tope < (0.55 * h if eje == "alto" else 0.6 * w):
         figuras = []
     t, dib, marcas = Taller(o.c.uid, o.datos["aspecto"]), "", []
     if figuras:
         for j, (p, f, v) in enumerate(zip(en_orden, figuras, valores)):
-            fila = (w - al_lado) / n if eje == "alto" else h / n
+            fila = (w - al_lado) / n
             fw, fh = (v * k * f.ancho / f.alto, v * k) if eje == "alto" else (v * k, v * k * f.alto / f.ancho)
-            fx, fy = (al_lado + fila * (j + 0.5) - fw / 2, h - fh) if eje == "alto" else (30, fila * (j + 0.94) - fh)
+            fx, fy = (al_lado + fila * (j + 0.5) - fw / 2, h - fh) if eje == "alto" else (30, filas[j][0] + filas[j][1] * 0.94 - fh)
             i, cp = o.c.uid("r"), o.c.uid("cp")
             t.dentro.append(f'<clipPath id="{cp}"><rect id="{i}" x="{fx - 30:.0f}" y="{fy - 30:.0f}" width="{fw + 60:.0f}" height="{fh + 60:.0f}"/></clipPath>')
             dib += f'<g clip-path="url(#{cp})">{t.pieza(f, (fx, fy, fw, fh), p.get("material") or ("acento" if j == n - 1 else "otro"))}</g>'
@@ -804,8 +827,9 @@ def _a_escala(o: Cuadro, extra: dict, parejas: bool) -> None:
     else:
         eje, k = "largo", (w - (90 if o.v else 0)) / tope
         for j, v in enumerate(valores):
-            i, alto = o.c.uid("r"), h / n * (0.74 if o.v else 0.5)
-            y = h / n * j + alto / 2 * (0.35 if o.v else 1)
+            (y, fila), i = filas[j], o.c.uid("r")
+            alto = fila * (0.74 if o.v else 0.5)
+            y += alto / 2 * (0.35 if o.v else 1)
             dib += (f'<rect id="{i}" class="pst-dos" x="0" y="{y:.0f}" width="{w * 0.7:.0f}" height="{alto:.0f}"/>' if parejas else
                     _vara(o, valores, v, w - (90 if o.v else 0), alto, y, "pst-uno" if j == n - 1 else "pst-dos", i)[1])
             o.crece(i, 0, y, 0.3 + paso * j, 0.6, "scaleX")
@@ -1094,6 +1118,7 @@ def montar(momentos_t: list[dict], archivos: list[list], proyecto: Path, formato
         sale = c.dur if k + 1 == n else min(c.dur, m["t1"] + PASOS[aspecto.MUNDOS[datos["aspecto"]["mundo"]]["pasa"]][0] + 2 * CUADRO)
         o = Cuadro(c, datos, formato, k, m, m["t0"], m["t1"], sale, de_quien[k], dichas)
         o.vistos, o.orden_de_salida, o.reparto = set(vistos), salida, reparto
+        o.proporcion = lambda s: proporcion(proyecto, s)
         van["pista"] += t == "pista"
         if t in graficas.DIBUJA and de_quien[k]:
             suyo_ = de_quien[k][0]
@@ -1102,7 +1127,7 @@ def montar(momentos_t: list[dict], archivos: list[list], proyecto: Path, formato
         suyo = m.get("puesto")
         c.escena(f"{k + 1} · {f'Puesto {suyo}' if t == 'puesto' else 'Duelo' if t == 'duelo' else 'Resultado' if t == 'gana' else NOMBRES[t]}", m["t0"], m["t1"])
         DIBUJA[t](o, materiales[k], {**van, "pistas": pistas, "tiras": tiras_de(datos), "huecos": [i.get("hueco") for i in con[k]] or [None, None], "fuente": fuente, "lugares": lugares, "duelo": (van["duelo"] - (t == "gana"), quedan["duelo" if t == "duelo" else "gana"] == 1),
-                                     "proporcion": lambda s: proporcion(proyecto, s)})
+                                     "proporcion": o.proporcion})
         o.acerca()
         cues += [*_suena_al_entrar(o), *((s, *x) for s, *x in o.cues if o.t0 <= s < o.t1)]
         van["fotos"] += t == "foto"
@@ -1140,6 +1165,7 @@ def armar_portada(proyecto: Path, formato: str, datos: dict, src: str | None) ->
     m = {"palabra": "", "titulo": datos["portada_titulo"]}
     o = Cuadro(c, datos, formato, 0, m, 0, 1 / FPS, 1 / FPS, [])
     o.ancho, o.alto = ancho, alto
+    o.proporcion = lambda s: proporcion(proyecto, s)
     o.capa('<div class="pst-suelo pst-suelo-puesto"></div>', 0)
     o.retrato(de_portada(datos), src, None, (120, 860, 740, 620) if v else (660, 60, 560, 600), 2, "pst-de-portada")
     titulo_ = datos["portada_titulo"]
