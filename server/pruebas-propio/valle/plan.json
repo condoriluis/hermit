@@ -1,0 +1,134 @@
+{
+  "nota": "Proyecto de prueba: un viaje inventado, contado con títulos. El material sale de material.mjs.",
+  "tema": "viaje",
+  "luz": "tarde",
+  "version": "historia",
+  "titulo": "Ni una foto nuestra",
+  "subtitulo": "Tres días en el valle de Arén",
+  "escenas": [
+    {
+      "tipo": "foto",
+      "archivo": "fuentes/barca.jpg",
+      "foco": [0.43, 0.57],
+      "cuida": [0.12, 0.51, 0.62, 0.13],
+      "parte": "gancho",
+      "planos": ["medio", "general"]
+    },
+    {
+      "tipo": "foto",
+      "archivo": "fuentes/lago.jpg",
+      "foco": [0.72, 0.38],
+      "parte": "gancho",
+      "titulo": "Todas son del lugar"
+    },
+    {
+      "tipo": "foto",
+      "archivo": "fuentes/sendero.jpg",
+      "foco": [0.5, 0.6],
+      "parte": "desarrollo",
+      "titulo": "El primer día, los pinos"
+    },
+    {
+      "tipo": "foto",
+      "archivo": "fuentes/sendero.jpg",
+      "foco": [0.36, 0.42],
+      "parte": "desarrollo",
+      "planos": ["detalle"],
+      "segundos": 2.4
+    },
+    {
+      "tipo": "foto",
+      "archivo": "fuentes/pueblo.jpg",
+      "foco": [0.5, 0.55],
+      "parte": "desarrollo",
+      "titulo": "Abajo, el pueblo",
+      "subtitulo": "con las ventanas encendidas"
+    },
+    {
+      "tipo": "collage",
+      "fotos": [
+        { "archivo": "fuentes/sopa.jpg", "foco": [0.5, 0.5] },
+        { "archivo": "fuentes/mesa.jpg", "foco": [0.5, 0.5] }
+      ],
+      "parte": "desarrollo",
+      "titulo": "Esa noche, sopa",
+      "subtitulo": "en una mesa de madera"
+    },
+    {
+      "tipo": "foto",
+      "archivo": "fuentes/noche.jpg",
+      "foco": [0.32, 0.5],
+      "cuida": [0.06, 0.42, 0.6, 0.23],
+      "parte": "desarrollo",
+      "titulo": "Y afuera, las estrellas"
+    },
+    {
+      "tipo": "foto",
+      "archivo": "fuentes/lago.jpg",
+      "foco": [0.3, 0.32],
+      "parte": "desarrollo",
+      "titulo": "El segundo día fue del lago"
+    },
+    {
+      "tipo": "video",
+      "archivo": "fuentes/orilla.mp4",
+      "desde": 0.4,
+      "hasta": 5.8,
+      "foco": [0.5, 0.55],
+      "sonido": true,
+      "parte": "desarrollo",
+      "titulo": "Nos sentamos a oír el agua"
+    },
+    {
+      "tipo": "foto",
+      "archivo": "fuentes/barca.jpg",
+      "foco": [0.43, 0.57],
+      "cuida": [0.12, 0.51, 0.62, 0.13],
+      "parte": "desarrollo",
+      "titulo": "Una barca sola",
+      "subtitulo": "y nadie alrededor"
+    },
+    {
+      "tipo": "video",
+      "archivo": "fuentes/muelle.mp4",
+      "desde": 0.4,
+      "hasta": 5.6,
+      "foco": [0.43, 0.57],
+      "sonido": { "volumen": 0.9 },
+      "parte": "desarrollo",
+      "titulo": "No subimos"
+    },
+    {
+      "tipo": "collage",
+      "fotos": [
+        { "archivo": "fuentes/pueblo.jpg", "foco": [0.5, 0.55] },
+        { "archivo": "fuentes/noche.jpg", "foco": [0.32, 0.5], "cuida": [0.06, 0.42, 0.6, 0.23] },
+        { "archivo": "fuentes/sendero.jpg", "foco": [0.5, 0.6] },
+        { "archivo": "fuentes/lago.jpg", "foco": [0.72, 0.4] }
+      ],
+      "parte": "desarrollo",
+      "titulo": "Tres días sin prisa"
+    },
+    {
+      "tipo": "foto",
+      "archivo": "fuentes/atardecer.jpg",
+      "foco": [0.44, 0.44],
+      "parte": "cierre",
+      "titulo": "El último, el atardecer"
+    },
+    {
+      "tipo": "foto",
+      "archivo": "fuentes/atardecer.jpg",
+      "foco": [0.44, 0.46],
+      "parte": "cierre",
+      "planos": ["detalle"],
+      "segundos": 3
+    }
+  ],
+  "cierre": {
+    "titulo": "La foto que falta es la nuestra",
+    "subtitulo": "Habrá que volver",
+    "fotos": ["fuentes/lago.jpg"],
+    "segundos": 4.6
+  }
+}
