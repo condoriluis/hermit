@@ -127,7 +127,8 @@ def coloca(rotulos: list[dict], donde, libre: Caja, fijos: list[tuple[int, int, 
     """Le pone `dx` y `dy` a cada rótulo y devuelve los que no caben. Un rótulo: `{f0, f1, p, w, h, radio}`; `donde(f, p)`
     es el píxel de un punto del plano en un cuadro; `fijos`, las cajas de la pantalla con su tramo; `pasan`, las de quien viaja; `rayas`, los puntos de las líneas del mapa en un
     cuadro: si hay sitio cerca, el nombre no las pisa, y si no, va encima; `tope`, lo más que un nombre se separa de su lugar,
-    en píxeles. Si no caben todos, falta lo que menos suma de `importa` (10 si no lo dice)."""
+    en píxeles. Si no caben todos, falta lo que menos pesa, por `importa` (10 si no lo dice): primero se salva
+    el que más, y luego lo que más sume."""
     for r in rotulos:
         n = max(1, min(16, (r["f1"] - r["f0"]) // 8))
         r["cuadros"] = sorted({round(r["f0"] + (r["f1"] - 1 - r["f0"]) * i / n) for i in range(n + 1)})
@@ -170,7 +171,7 @@ def coloca(rotulos: list[dict], donde, libre: Caja, fijos: list[tuple[int, int, 
     fuera: list[dict] = []
     for juntos in _a_la_vez(rotulos):
         orden = sorted(juntos, key=lambda r: (-r.get("pesa", 0), -r["w"] * r["h"]))
-        mejor: tuple[float, dict, list] | None = None
+        mejor: tuple[tuple, dict, list] | None = None
         for n in range(vueltas):
             if n >= vueltas // 4:
                 # Moviendo a los que fallan no cupieron todos: se prueban otros órdenes, siempre los mismos.
@@ -178,7 +179,7 @@ def coloca(rotulos: list[dict], donde, libre: Caja, fijos: list[tuple[int, int, 
                 orden = sorted(juntos, key=lambda r: (-r.get("pesa", 0), -importa(r) - 3 * azar.random()))
             sitios, fallan = tanda(orden)
             obligados = [r for r in fallan if not r.get("opcional")]
-            falta = sum(importa(r) for r in obligados)
+            falta = max(map(importa, obligados), default=0), sum(map(importa, obligados))
             if mejor is None or falta < mejor[0]:
                 mejor = falta, sitios, fallan
             if not obligados:
