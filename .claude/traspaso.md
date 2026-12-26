@@ -16,8 +16,23 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
 - Pocos estilos y profesionales para ganar en redes (Spec 24, #656): duración de 65 a 90 s, «Historia narrada» rehecha,
   «Novela» en lugar de Frutinovela y Devnovela, y dos estilos nuevos, «Historia real» y «Datos animados». Las fotos y los
   clips de un estilo se cambian desde el Editor. Exportar ya no se cuelga con FFmpeg 7, 8 ni 9 (#675).
-- La última etiqueta es `v0.8.0-alpha.14`. No hay arreglos sueltos a medias.
+- El hilo respeta y recuerda lo elegido en los selectores (Spec 25, #688, PR #701): se repite cuando la sesión del agente
+  se cambia o se resume, las herramientas de voz, imágenes y clips lo siguen, y cada card ofrece solo lo que su estilo
+  hace. Imágenes, publicaciones, artículos y presentaciones tienen su propia guía (`skills/guias/`). «Renderizar» de
+  Stickman vuelve a funcionar, también con los shorts de antes.
+- La última etiqueta creada es `v0.8.0-alpha.16`.
 - Qué specs están hechas y cuáles no: #15.
+
+## En marcha
+
+Cada una en su rama, que sale de `desarrollo` y vuelve con un PR final cuando el dueño dice que sí:
+
+- **Spec 26 (#702, `spec/26-estilos`):** dos estilos nuevos, «Mapas animados» y después «Por dentro».
+- **Spec 27 (#705, `spec/27-ideas`):** Ideas también para video corto: YouTube Shorts, la meta de ganar por vistas y un
+  buscador de nichos.
+- **Spec 28 (#709, `spec/28-unicos`):** que cada estilo haga videos únicos y profesionales. Primero la base común; luego se
+  rehacen Política, Crimen y Top, y se mejoran los demás. El dueño aprobó limitar los clips ajenos en El Diff (#714) sin
+  tocar su `plantilla/`. No se quita ningún estilo sin su «sí».
 
 ## Falta para ofrecer el inglés en esos tres estilos
 
@@ -29,7 +44,9 @@ Su card todavía no lo ofrece; de todas, solo «Imágenes con IA» lo hace. Para
 
 ## Espera al dueño
 
-- Crear la etiqueta `v0.8.0-alpha.15` sobre `47297fc` (Spec 13: la app en dos idiomas).
+- Crear la etiqueta `v0.8.0-alpha.17` sobre `b838ca9` (Spec 25).
+- Probar la Spec 25 con un agente y servicios reales, y renderizar un Stickman desde el Editor.
+- Decir qué voces de la prueba le suenan profesionales: con eso se escribe el plan de un motor de voz opcional.
 - Para la voz en inglés: una grabación suya en inglés y el «sí» a descargar el alineador, de unos 360 MB. Con la grabación
   se mide primero si hace falta.
 - Un video terminado de «Historia real» y otro de «Datos animados», con voz y material reales: hasta ahora solo se
@@ -46,10 +63,11 @@ Su card todavía no lo ofrece; de todas, solo «Imágenes con IA» lo hace. Para
 
 ## Sigue
 
-1. Los primeros videos reales de los estilos de la Spec 24 y lo que salga de ellos.
-2. Con la grabación y el «sí» del dueño, la voz en inglés; luego, abrir el inglés en cada estilo y cerrar #12.
-3. Antes de desplegar el Worker de `licencias/`, aplicar su migración `0015_idioma.sql` (`docs/agents/publicacion.md`).
-4. #352, un pico de sonido al exportar mezclas de golpes secos: decidir si vale la pena.
+1. Terminar las specs 26, 27 y 28.
+2. Los primeros videos reales de los estilos de la Spec 24 y lo que salga de ellos.
+3. Con la grabación y el «sí» del dueño, la voz en inglés; luego, abrir el inglés en cada estilo y cerrar #12.
+4. Antes de desplegar el Worker de `licencias/`, aplicar su migración `0015_idioma.sql` (`docs/agents/publicacion.md`).
+5. #352, un pico de sonido al exportar mezclas de golpes secos: decidir si vale la pena.
 
 ## Para quien pruebe
 
