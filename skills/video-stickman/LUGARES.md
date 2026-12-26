@@ -16,7 +16,7 @@ plano, sin declararlos. Los letreros salen en el idioma de la ficha y se cambian
 | `tienda` | Tienda de barrio, luz de techo | `tienda` `estantes` `mostrador` `caja` `fruta` `bebidas` | `oferta` `bebidas` `fruta` |
 | `carretera` | Carretera entre pinos, de noche, con luna y faros | `carretera` `coche` `faros` `luna` `senal` `lejos` | `senal` |
 | `casaVigilante` | Piso pequeño de noche: catre, tele, uniforme y cajas | `cuarto` `botin` `catre` `tele` `uniforme` `llaves` | `placa` |
-| `dormitorio` | Dormitorio de noche | `cuarto` `ventana` | |
+| `dormitorio` | Dormitorio de noche | `cuarto` `ventana` `camita` | |
 | `oficina` | Oficina antigua, de día | `cuarto` `cuadro` | |
 | `barraca` | Barraca de madera, de noche | `cuarto` | |
 | `almacen` | Almacén de un museo, de noche | `cuarto` | |
