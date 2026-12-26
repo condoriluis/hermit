@@ -174,13 +174,110 @@ test('hechos: un proyecto nuevo sin su investigación no se hace; uno de antes s
     [{}, /es de antes y no tiene/],
     [{ 'package.json': ficha }, /es de antes y no tiene/],
     [{ 'package.json': ficha, 'fuentes/investigacion.md': '# Notas\n\nLo que leí.' }, /no lleva sus hechos/],
-    [{ 'package.json': ficha, 'fuentes/investigacion.md': INVESTIGACION }, /escena 1: .*«1950».*no para/]
+    [
+      { 'package.json': ficha, 'fuentes/investigacion.md': INVESTIGACION },
+      /no para, pero algo no cuadra.*escena 1: .*«1950»»?$/
+    ]
   ] as [Record<string, string>, RegExp][]) {
     const r = revisar(carpeta(archivos), GUION, mala)
     assert.deepEqual(r.errores, [])
     assert.equal(r.avisos.length, 1)
     assert.match(r.avisos[0], dice)
   }
+  // Con muchos fallos, sigue siendo una línea; y sin ninguno, nada. Un estilo que siempre los pidió para igual.
+  const viejo = carpeta({ 'fuentes/investigacion.md': INVESTIGACION })
+  const { avisos } = revisar(viejo, `${GUION} Pesaba 900 toneladas.`, [...mala, ...mala])
+  assert.equal(avisos.length, 1)
+  assert.match(avisos[0], /3 cosas no cuadran con .*«900» \(y 2 más\)$/)
+  assert.doesNotMatch(avisos[0], /\n/)
+  assert.deepEqual(revisar(viejo, GUION, BIEN).avisos, [])
+  assert.equal(revisar(viejo, GUION, mala, true).errores.length, 1)
+  assert.match(revisar(carpeta({ 'package.json': ficha }), GUION, mala, true).errores.join(), /^falta fuentes/)
+})
+
+test('hechos: un video en inglés: sus cifras, fechas, citas y acusaciones', () => {
+  const texto = `# The bridge
+
+## H1 · The opening
+- Dato: The bridge opened on May 4, 1931, cost $2,500.75 million and moved 6.75 billion tons, 40 percent of the total.
+- Fuente: River Daily, 5 May 1931 — https://river.example/a
+- Fuente: Arenal Archive — https://archive.example/b
+
+## H2 · The line
+- Cita: “Nobody moves this bridge, and they won’t”
+- Fuente: River Daily — https://river.example/c
+
+## H3 · The steel
+- Dato: The contractor diverted 12,000 tons in January 1932.
+- Estado: acusación
+- Fuente: River Daily — https://river.example/d
+- Fuente: The Evening — https://evening.example/e
+`
+  const casa = carpeta({ 'fuentes/investigacion.md': texto })
+  const guion =
+    'It opened on May 4th, 1931. According to prosecutors, 12,000 tons were missing. He may say 40 per cent.'
+  const bien = [
+    {
+      que: 'a',
+      palabra: 'It opened',
+      textos: ['May 4, 1931', '$2,500.75 million', '6.75 billion', '40%'],
+      hecho: 'H1'
+    },
+    {
+      que: 'b',
+      palabra: 'According',
+      textos: ['12,000 tons', 'Jan. 1932'],
+      hecho: 'H3',
+      pide: 2
+    },
+    { que: 'c', textos: ['"Nobody moves this bridge"', "“they won't”"], hecho: 'H2' }
+  ]
+  assert.deepEqual(revisar(casa, guion, bien, true).errores, [])
+  const malos = revisar(
+    casa,
+    guion,
+    [
+      { que: 'mes', textos: ['June 4, 1931'], hecho: 'H1' },
+      { que: 'decimales', textos: ['2,500.70 million'], hecho: 'H1' },
+      { que: 'escala', textos: ['6.75 million'], hecho: 'H1' },
+      { que: 'cita', textos: ['“Nobody moved this bridge”'], hecho: 'H2' },
+      { que: 'acusación', dicho: 'It opened on May 4th.', textos: ['12,000 tons'], hecho: 'H3' }
+    ],
+    true
+  ).errores
+  const espera = [
+    /^mes: .*«jun» \(el mes\)$/,
+    /«2,500\.70 millones»$/,
+    /«6\.75 millones»$/,
+    /la cita «Nobody moved/,
+    /es una acusación/
+  ]
+  assert.equal(malos.length, espera.length, malos.join('\n'))
+  for (const [k, re] of espera.entries()) assert.match(malos[k], re)
+})
+
+test('números: las cifras de un texto valen lo mismo en español y en inglés, con dígitos o con palabras', () => {
+  const de = (texto: string, idioma: string) =>
+    python(
+      'from numeros import *\nprint(json.dumps([n["valor"] for n in numeros_de(sys.argv[1], sys.argv[2])]))',
+      texto,
+      idioma
+    )
+  assert.deepEqual(de('12,500 casas, 3.4 millones y ochenta y tres por ciento', 'es-419'), [12500, 3400000, 83])
+  assert.deepEqual(
+    de('12,500 homes, 3.4 million, 6.75 billion and twenty-one percent', 'en'),
+    [12500, 3400000, 6750000000, 21]
+  )
+})
+
+test('medidas: con qué letra entra un texto en su hueco, y si no entra', () => {
+  const de = (...args: unknown[]) =>
+    python('from medidas import *\nprint(json.dumps(cabe(*json.loads(sys.argv[1]))))', args)
+  assert.deepEqual(de('Un puente', 840, 68, 'archivo', 1), [68, ['Un puente'], true])
+  const [tam, renglones, entra] = de('El puente que nadie movió en noventa años de historia', 840, 68, 'archivo', 2)
+  assert.ok(tam < 68 && entra)
+  assert.equal(renglones.length, 2)
+  assert.equal(de('Un puente larguísimo', 100, 68, 'archivo', 1)[2], false)
 })
 
 /* ---------- Tratamientos, aspecto y vecinos ---------- */
@@ -209,7 +306,7 @@ test('variedad: el aspecto se elige entero, y con lo que el estilo tiene', () =>
   assert.equal(de({ letra: 'a', trama: 'y' }).length, 2)
 })
 
-type Video = { aspecto: string; formas: string[]; guion?: string; estilo?: string }
+type Video = { aspecto: string; fijo?: boolean; formas: string[]; guion?: string; estilo?: string }
 const AVISOS = `
 import variedad
 def huella(datos):
@@ -222,7 +319,10 @@ function avisos(nuevo: Video, vecinos: Video[], aspectos = ['noche', 'papel', 'v
     const dir = join(casa, k < vecinos.length ? `video-${k + 1}` : 'nuevo')
     mkdirSync(dir)
     const datos = join(dir, 'escenas.json')
-    writeFileSync(datos, JSON.stringify({ aspecto: v.aspecto, escenas: v.formas.map((forma) => ({ forma })) }))
+    writeFileSync(
+      datos,
+      JSON.stringify({ aspecto: v.aspecto, aspecto_fijo: v.fijo, escenas: v.formas.map((forma) => ({ forma })) })
+    )
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: v.estilo ?? 'estilo-inventado' }))
     writeFileSync(
       join(dir, 'guion.md'),
@@ -240,10 +340,13 @@ test('variedad: avisa si el video repite el aspecto de un vecino, y dice cuál e
   assert.deepEqual(avisos({ aspecto: 'noche', formas: A }, [{ aspecto: 'papel', formas: B }]), [])
   const [uno, ...mas] = avisos({ aspecto: 'noche', formas: A }, [{ aspecto: 'noche', formas: B }])
   assert.deepEqual(mas, [])
-  assert.match(uno, /^aspecto: «video-1» ya lleva noche\. .*ni lo pidió el usuario.*\(libres: papel, vivo\)$/)
+  assert.match(
+    uno,
+    /^aspecto: «video-1» ya lleva noche\. .*\(libres: papel, vivo\); si lo pidió el usuario .*`"aspecto_fijo": true`$/
+  )
   // Usados todos: el que hace más que no sale.
   const usados = ['vivo', 'papel', 'noche', 'papel'].map((aspecto) => ({ aspecto, formas: B }))
-  assert.match(avisos({ aspecto: 'noche', formas: A }, usados)[0], /el que hace más que no sale: vivo\)$/)
+  assert.match(avisos({ aspecto: 'noche', formas: A }, usados)[0], /el que hace más que no sale: vivo\);/)
 })
 
 test('variedad: solo cuentan los últimos seis, del mismo estilo y que se puedan leer', () => {
@@ -252,8 +355,50 @@ test('variedad: solo cuentan los últimos seis, del mismo estilo y que se puedan
   assert.equal(avisos(nuevo, [nuevo, ...papeles(5)]).length, 2)
   assert.deepEqual(avisos(nuevo, [nuevo, ...papeles(6)]), [])
   assert.deepEqual(avisos(nuevo, [{ ...nuevo, estilo: 'otro-estilo' }]), [])
-  const rotos = { 'a/escenas.json': '{', 'b/escenas.json': '[]', 'c/escenas.json': '{"aspecto": "noche"}' }
+  // Rotos, a medias, de una versión vieja del estilo sin lo que lee la huella, o copiados sin su package.json.
+  const ficha = JSON.stringify({ name: 'estilo-inventado' })
+  const rotos: Record<string, string> = {}
+  for (const [k, datos] of [
+    '',
+    '{',
+    '[]',
+    'null',
+    '{"aspecto": "noche"}',
+    '{"aspecto": "noche", "escenas": 7}',
+    '{"aspecto": "noche", "escenas": [{}]}',
+    '{"aspecto": ["noche"], "escenas": [{"forma": {"a": 1}}, {"forma": [2]}, {"forma": 3}]}'
+  ].entries())
+    Object.assign(rotos, { [`roto-${k}/escenas.json`]: datos, [`roto-${k}/package.json`]: ficha })
+  rotos['sin-ficha/escenas.json'] = JSON.stringify({ aspecto: 'noche', escenas: A.map((forma) => ({ forma })) })
   assert.deepEqual(avisos(nuevo, [], undefined, rotos), [])
+  assert.match(avisos(nuevo, [nuevo], undefined, rotos)[0], /«video-1»/)
+})
+
+test('variedad: con cientos de videos al lado abre solo los últimos', () => {
+  const casa = carpeta()
+  for (let k = 0; k < 300; k++) {
+    const dir = join(casa, `video-${k}`)
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'escenas.json'), '{"aspecto": "noche", "escenas": []}')
+    writeFileSync(join(dir, 'package.json'), '{"name": "estilo-inventado"}')
+  }
+  const leidos = python(
+    `${AVISOS.replace('import variedad', 'import variedad\nleidos, lee = [], Path.read_text\nPath.read_text = lambda f, *a, **k: (leidos.append(f), lee(f, *a, **k))[1]')}\nprint(len(leidos))`,
+    join(casa, 'video-0'),
+    ['noche']
+  )
+  // Tres archivos por video: su ficha, sus datos y su guion.
+  assert.ok(leidos <= 3 * 7, `abrió ${leidos}`)
+})
+
+test('variedad: si el aspecto es a propósito no lo dice, y del orden y del arranque sí avisa', () => {
+  const nuevo = { aspecto: 'noche', formas: A }
+  assert.deepEqual(avisos({ ...nuevo, fijo: true }, [{ aspecto: 'noche', formas: B }]), [])
+  const [orden, ...mas] = avisos({ ...nuevo, fijo: true }, [nuevo])
+  assert.match(orden, /^orden: /)
+  assert.deepEqual(mas, [])
+  // Lo dice cada video: que el vecino lo lleve a propósito no perdona al nuevo.
+  assert.match(avisos(nuevo, [{ aspecto: 'noche', formas: B, fijo: true }])[0], /^aspecto: /)
 })
 
 test('variedad: avisa si repite el orden de los tratamientos o el arranque de un vecino', () => {
@@ -333,6 +478,18 @@ print(json.dumps([version_de({}, "horizontal"), version_de({}, "vertical"), vers
     r[12].map((x: string) => x.slice(0, 16)),
     ['capítulo 1: 40 s', 'capítulo 2: 240 ']
   )
+})
+
+test('capitulos: un estilo da sus propias medidas', () => {
+  const r = python(`
+from capitulos import *
+mias = {**DURA, "larga": (300, 600)}
+print(json.dumps([rango({}, "larga", mias), rango({"dura": 200}, "larga", mias)[0], rango({}, "corta", mias),
+                  capitulos_mal([20, 65], 110), capitulos_mal([20, 65], 110, cada=(45, 90)), capitulos_mal([20, 50], 110, cada=(45, 90)),
+                  guion_mal(900, rango({}, "larga", mias)), DURA["larga"]]))`)
+  assert.deepEqual([r[0], r[1], r[2], r[4], r[6], r[7]], [[300, 600], 170, [65, 90], [], [], [480, 720]])
+  assert.equal(r[3].length, 2)
+  assert.match(r[5].join(), /^capítulo 1: 30 s \(estimados\); cada uno va de 45 a 90 s$/)
 })
 
 /* ---------- Para monetizar ---------- */

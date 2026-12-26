@@ -7,7 +7,6 @@ Qué se ve en cada momento, uno de `TRATAMIENTOS`:
     {"palabra": "se declaró", "documento": {"medio", "fecha", "titular", "texto", "marca", "clase"}, "hecho": "H3"}
 """
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -279,7 +278,7 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
     if errores:
         return {}, errores
     errores += errores_mojibake(datos)
-    if sobran := set(datos) - {"formato", "version", "dura", "titulo", "portada_titulo", "aspecto", "corrige", "monetizar", "momentos"}:
+    if sobran := set(datos) - {"formato", "version", "dura", "titulo", "portada_titulo", "aspecto", "aspecto_fijo", "corrige", "monetizar", "momentos"}:
         errores.append(f"clave(s) que no van: {', '.join(sorted(sobran))}")
     formato = formato or datos.get("formato", "vertical")
     if formato not in FORMATOS:

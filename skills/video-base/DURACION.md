@@ -34,9 +34,8 @@ corre `monetizar.py`.
 
 ## La versión larga, con capítulos
 
-Para YouTube, el estilo que la ofrezca: de 8 a 12 minutos (unas 1,300 a 1,950 palabras), en capítulos de uno a dos
-minutos. `capitulos.py` lleva esas cuentas y deja `capitulos.txt` para la descripción: el primero en 0:00, tres o más y de
-diez segundos o más cada uno, que es lo que pide YouTube. Se dibuja por partes de un minuto (`partes.dibujar`, y
+Para YouTube, el estilo que la ofrezca: si no da otras medidas, de 8 a 12 minutos (unas 1,300 a 1,950 palabras), en capítulos
+de uno a dos minutos. `capitulos.py` lleva esas cuentas y deja `capitulos.txt` para la descripción, con lo que pide YouTube. Se dibuja por partes de un minuto (`partes.dibujar`, y
 `rematar(…, por_partes=True)` en su `final.py`): si se corta, sigue en la que faltaba.
 
 ## Estilos con clips de Flow (`clips: true` en la card)

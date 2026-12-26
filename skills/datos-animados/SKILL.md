@@ -56,8 +56,8 @@ formas distintas** por video, y que la segunda responda a lo que la primera deja
 ## El aspecto
 
 Uno por video, por el tema (`aspecto` en `momentos.json`). Los tres se distinguen también sin ver bien los colores.
-`--revisa` avisa si repites el aspecto, el orden de las formas o el arranque de uno de los últimos: cámbialo, salvo que sea
-una serie o lo pidiera el usuario.
+`--revisa` avisa si repites el aspecto, el orden de las formas o el arranque de uno de los últimos: cámbialo. Si el usuario
+pidió ese aspecto, o es una `Serie:` que lo conserva, pon `"aspecto_fijo": true` en `momentos.json` y del aspecto no avisa.
 
 | `aspecto` | Se ve | Va con |
 |---|---|---|

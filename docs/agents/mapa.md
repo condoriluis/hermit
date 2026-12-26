@@ -98,7 +98,8 @@ Este es el mapa:
   las únicas que la venta deja borrar (`tuya`); la skill sale a `data/skills-tuyas` (`guardarSkillTuya`).
 - Lo que hace único y cierto a un video de cualquier estilo está en `skills/video-base/scripts`, y lo llama su `hacer.py`:
   los datos contra su fuente (`hechos.py`), los tratamientos, el aspecto y los videos vecinos (`variedad.py`), la versión
-  larga y sus capítulos (`capitulos.py`) y de 65 a 90 s (`monetizar.py`). Sus tests: `server/base-estilos.test.ts`.
+  larga y sus capítulos (`capitulos.py`), de 65 a 90 s (`monetizar.py`), y la voz y su mezcla (`narracion.py`). Sus tests:
+  `server/base-estilos.test.ts`.
 - `elencos` de una card (`shared/elencos.ts`): el mismo estilo con personajes de distinta clase, a elegir en el compositor
   (línea `Elenco:` del mensaje, `<skill>/elencos/<id>.md`). «Novela» (`novela-clips`) tiene tres. Un elenco con `card` trabaja
   con esa otra card (`frutinovela`, `devnovela`), que sigue entera, con su id, su carpeta y sus videos, pero no sale en las
