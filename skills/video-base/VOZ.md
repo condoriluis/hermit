@@ -57,7 +57,8 @@ la voz la eligió él, pregúntale antes de cambiarla.
 
 Nunca uses edge-tts ni una voz fuera de Hermit. Si el usuario fijó motor y voz, no cambies sin preguntarle; si solo
 dijo que valen los conectados (o el `Voz:` no fijó motor), otro motor de Hermit sí vale: `voces` lista Fish Audio y
-ElevenLabs, y la más parecida se dice antes de usarla.
+ElevenLabs, y la más parecida se dice antes de usarla. En un lote no hay a quién preguntar: si la voz que él eligió no se
+puede usar, no la cambies; detén ese vídeo y di claro por qué.
 
 ## En un estilo nuevo
 

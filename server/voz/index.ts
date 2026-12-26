@@ -170,11 +170,13 @@ function vozDelHilo(
   pedidoEnElChat = false
 ): { voz?: string; error?: string } {
   if (!elegida || (pedidoEnElChat && pedida)) return { voz: pedida }
-  if (!elegida.id)
-    return pedidoEnElChat
-      ? {}
-      : // texto-fijo: lo lee el agente
-        { error: `El usuario eligió mandar él la voz: no la generes, pídesela como diga tu skill. ${SOLO_SI_LO_PIDIO}` }
+  if (!elegida.id) {
+    if (pedidoEnElChat) return {}
+    // texto-fijo: lo lee el agente
+    return {
+      error: `El usuario eligió mandar él la voz: no la generes, pídesela como diga tu skill. ${SOLO_SI_LO_PIDIO}`
+    }
+  }
   if (!pedida || mismaVoz(pedida, elegida.id)) return { voz: elegida.id }
   const cual = elegida.nombre ? `«${elegida.nombre}» (${elegida.id})` : elegida.id
   // texto-fijo: lo lee el agente
