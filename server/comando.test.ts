@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -7,12 +8,12 @@ import { correr } from './comando.ts'
 import { ejecutar } from './requisitos.ts'
 
 const raiz = mkdtempSync(join(tmpdir(), 'hermit-comando-'))
-after(() => {
+after(async () => {
   // Los que se dejaron abiertos acaban solos al faltarles su archivo. Nunca por su pid: los que ya acabaron no lo tienen,
   // y Windows pudo dárselo a otro programa (cerraba un FFmpeg de otra prueba, #736).
   for (const f of readdirSync(raiz).filter((f) => f.endsWith('.listo'))) rmSync(join(raiz, f))
   // Windows no borra una carpeta con un programa dentro: se reintenta hasta que salgan.
-  rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  await rm(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 })
 
 /** Un programa que deja a otro, con `codigo`, escribiendo en su misma salida, y sale enseguida con `sale`. */
