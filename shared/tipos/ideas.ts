@@ -276,6 +276,16 @@ export interface Idea {
    * Shorts.
    */
   red?: RedVertical | 'ambas' | 'todas'
+  /** Lo que dura el video, como lo entiende el encargo (`'65 a 90 s'`, `'45 s'`): «Hacer con…» lo deja puesto. */
+  duracion?: string
+  /** Con la meta de ganar por vistas: lo propio que lleva el video (datos, dibujo, punto de vista, historia). */
+  aporta?: string
+  /** Con la meta de ganar por vistas: el riesgo de que lo tomen por repetido o reutilizado. */
+  repeticion?: string
+  /** Si da para una serie de al menos 10 videos distintos, los títulos de los tres primeros. */
+  serie?: string[]
+  /** El tema pasa de moda (`true`) o se sigue buscando (`false`). */
+  caduca?: boolean
 }
 
 export interface Ideas {

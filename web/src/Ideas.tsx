@@ -4,6 +4,7 @@ import type { Canal, CanalCompleto, Card, Model, SessionMeta } from '../../share
 import { api } from './api'
 import type { Choice } from './Composer'
 import { Confirm } from './Confirm'
+import { Icono } from './Iconos'
 import { Logo } from './Logos'
 import { CanalForm, Pasos, Perfil, TusVideos } from './IdeasCanal'
 import { Investigacion } from './IdeasInvestigacion'
@@ -12,8 +13,8 @@ import { escuchar, type Senales } from './senales'
 import './Ideas.css'
 
 /**
- * La sección Ideas (`server/ideas/`): un canal, la investigación de su nicho en vivo y las ideas que propone Claude con su
- * evidencia. Todo lo que pasa se ve aquí: cada paso de la investigación, lo que Claude va escribiendo y en qué hilo.
+ * La sección Ideas (`server/ideas/`): un canal, la investigación de su nicho en vivo y las ideas que propone el agente con su
+ * evidencia. Todo lo que pasa se ve aquí: cada paso de la investigación, lo que el agente va escribiendo y en qué hilo.
  */
 
 /** El modelo para los hilos de la sección: el último que elegiste, o el primero del catálogo. */
@@ -26,6 +27,12 @@ function eleccion(models: Model[]): Choice | undefined {
   return m && { model: m.id, effort: m.defaultEffort }
 }
 
+/** Los dos tipos de canal, siempre a la vista: cada uno con sus canales y su «+». */
+const FORMATOS = [
+  { vertical: true, nombre: 'TikTok, Reels y Shorts', logos: ['tiktok', 'instagram', 'youtube'] },
+  { vertical: false, nombre: 'YouTube, videos largos', logos: ['youtube'] }
+]
+
 export function Ideas(props: {
   canalId?: string
   cards: Card[]
@@ -37,7 +44,8 @@ export function Ideas(props: {
 }) {
   const [canales, setCanales] = useState<Canal[] | null>(null)
   const [trabajando, setTrabajando] = useState<string[]>([])
-  const [nuevo, setNuevo] = useState(false)
+  // El tipo del canal que se está creando.
+  const [nuevo, setNuevo] = useState<(typeof FORMATOS)[number] | null>(null)
   const [error, setError] = useState('')
 
   const leerLista = () =>
@@ -60,10 +68,10 @@ export function Ideas(props: {
     return escuchar('ideas', on)
   }, [])
 
-  /** La entrevista: Claude pregunta en un hilo lo que no sabes poner, y lo va guardando en el canal. */
+  /** La entrevista: el agente pregunta en un hilo lo que no sabes poner, y lo va guardando en el canal. */
   async function entrevistar(canalId: string, campo?: string) {
     const elegido = eleccion(props.models)
-    if (!elegido) return setError('No hay ningún modelo de Claude disponible.')
+    if (!elegido) return setError('No hay ningún modelo disponible: conecta un agente en Opciones.')
     setError('')
     try {
       const r = await api<{ canalId: string; sesion: SessionMeta }>('/api/ideas/entrevista', {
@@ -71,7 +79,7 @@ export function Ideas(props: {
         campo,
         ...elegido
       })
-      setNuevo(false)
+      setNuevo(null)
       leerLista()
       props.onCanal(r.canalId)
       props.onHilo(r.sesion.id)
@@ -81,6 +89,8 @@ export function Ideas(props: {
   }
 
   const actual = canales?.find((c) => c.id === props.canalId) ?? (props.canalId ? undefined : canales?.[0])
+  const creando = !!nuevo || canales?.length === 0
+  const vertical = creando ? !!nuevo?.vertical : esVertical(actual)
 
   return (
     <div className="ideas">
@@ -89,55 +99,63 @@ export function Ideas(props: {
         <header className="galeria-head ideas-head">
           <div>
             <h1>Ideas</h1>
-            {!nuevo && esVertical(actual) ? (
+            {vertical ? (
               <p className="muted">
-                Qué video vertical hacer, con evidencia. Hermit busca tu nicho en TikTok y en Instagram, mide cada video
-                contra su cuenta y lee qué piden sus comentarios, y Claude propone ideas con señales de demanda, empaque
-                de nichos vecinos, gancho de 4 P en 3 segundos y el riesgo dicho claro.
+                Qué video vertical hacer para TikTok, Instagram y YouTube Shorts, con evidencia: qué temas pide tu
+                público, cómo abrir el video y con qué estilo de Hermit hacerlo, con el riesgo dicho claro.
               </p>
             ) : (
               <p className="muted">
-                Qué video largo hacer, con evidencia. Hermit lee tu nicho en YouTube, mide cada video contra su canal y
-                Claude propone ideas con señales de demanda, empaque de nichos vecinos, gancho de 4 P y el riesgo dicho
-                claro.
+                Qué video largo hacer para YouTube, con evidencia: qué temas pide tu público, con qué título y
+                miniatura, y cómo abrirlo, con el riesgo dicho claro.
               </p>
             )}
           </div>
         </header>
         {canales && (
           <nav className="ideas-canales">
-            {canales.map((c) => (
-              <button
-                key={c.id}
-                className={`ideas-canal ${!nuevo && actual?.id === c.id ? 'on' : ''}`}
-                onClick={() => (setNuevo(false), props.onCanal(c.id))}
-              >
-                {c.nombre}
-                {esVertical(c) && (
-                  <span className="logos" title="TikTok e Instagram">
-                    <Logo de="tiktok" chico />
-                    <Logo de="instagram" chico />
-                  </span>
-                )}
-                {trabajando.includes(c.id) && <span className="dot running" title="Investigando" />}
-              </button>
+            {FORMATOS.map((f) => (
+              <div key={f.nombre} role="group" aria-label={f.nombre} className="ideas-formato">
+                <span className="ideas-formato-nombre">
+                  {f.logos.map((l) => (
+                    <Logo key={l} de={l} chico />
+                  ))}
+                  {f.nombre}
+                </span>
+                {canales
+                  .filter((c) => esVertical(c) === f.vertical)
+                  .map((c) => (
+                    <button
+                      key={c.id}
+                      className={`ideas-canal ${!creando && actual?.id === c.id ? 'on' : ''}`}
+                      onClick={() => {
+                        setNuevo(null)
+                        props.onCanal(c.id)
+                      }}
+                    >
+                      {c.nombre}
+                      {trabajando.includes(c.id) && <span className="dot running" title="Investigando" />}
+                    </button>
+                  ))}
+                <button
+                  className={`ideas-canal mas ${creando && vertical === f.vertical ? 'on' : ''}`}
+                  onClick={() => setNuevo(f)}
+                >
+                  + Canal
+                </button>
+              </div>
             ))}
-            <button
-              className={`ideas-canal mas ${nuevo || !canales.length ? 'on' : ''}`}
-              onClick={() => setNuevo(true)}
-            >
-              + Canal
-            </button>
           </nav>
         )}
         {error && <p className="bad small">{error}</p>}
-        {canales && (nuevo || !canales.length) ? (
+        {canales && creando ? (
           <CanalForm
+            vertical={vertical}
             primero={!canales.length}
             canales={canales}
-            onCancel={canales.length ? () => setNuevo(false) : undefined}
+            onCancel={canales.length ? () => setNuevo(null) : undefined}
             onGuardado={(c) => {
-              setNuevo(false)
+              setNuevo(null)
               leerLista()
               props.onCanal(c.id)
             }}
@@ -183,7 +201,7 @@ function CanalVista(props: {
   useEffect(() => void leer(), [id])
 
   // En vivo: cada paso de la investigación llega por el WebSocket; las tablas se vuelven a leer cada pocos segundos
-  // mientras crecen. Lo que escribe Claude avisa al cambiar un archivo.
+  // mientras crecen. Lo que escribe el agente avisa al cambiar un archivo.
   const ultima = useRef(0)
   const espera = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => {
@@ -209,12 +227,12 @@ function CanalVista(props: {
     if (d?.hilo) leer()
   }, [corriendo])
 
-  // La entrevista: Claude pregunta y espera tu respuesta en su hilo; lo que contestas aparece en el perfil.
+  // La entrevista: el agente pregunta y espera tu respuesta en su hilo; lo que contestas aparece en el perfil.
   const entrevistaViva = props.sessions.find((s) => s.id === d?.entrevista?.id)
   const preguntando = !!entrevistaViva && (entrevistaViva.running || !!entrevistaViva.background?.length)
 
   // Lo que se cuenta y se enseña es lo que trajo el perfil de hoy. La evidencia de una idea se busca en toda la
-  // investigación: Claude pudo citar algo de antes.
+  // investigación: el agente pudo citar algo de antes.
   const vista = useMemo(() => (d?.investigacion ? alPerfil(d.investigacion, d.canal) : null), [d])
 
   if (!d) return error ? <p className="bad small">{error}</p> : <p className="muted">Cargando…</p>
@@ -228,14 +246,14 @@ function CanalVista(props: {
     <>
       {d.entrevista && (
         <div className={`entrevista-barra ${preguntando ? 'trabajando' : completo ? 'lista' : 'espera'}`}>
-          {preguntando ? <span className="spinner" /> : <span>💬</span>}
+          {preguntando ? <span className="spinner" /> : <Icono de="hilo" />}
           <span>
             <strong>Entrevista del canal</strong> ·{' '}
             {preguntando
-              ? `Claude está pensando la siguiente pregunta o probando frases en ${esVertical(c) ? 'TikTok' : 'YouTube'}…`
+              ? `El agente está pensando la siguiente pregunta o probando frases en ${esVertical(c) ? 'las redes' : 'YouTube'}…`
               : completo
                 ? 'El perfil ya está completo: puedes investigar.'
-                : 'Claude espera tu respuesta en su hilo.'}
+                : 'El agente espera tu respuesta en su hilo.'}
           </span>
           <span className="spacer" />
           <button className="ghost small" onClick={() => props.onHilo(d.entrevista!.id)}>
@@ -286,7 +304,7 @@ function CanalVista(props: {
           onClose={() => setBorrar(false)}
           onConfirm={() => api(`/api/ideas/${id}/borrar`, {}).then(props.onBorrado)}
         >
-          Se borra su carpeta, con la investigación y las ideas. Los hilos de Claude se quedan en la barra lateral.
+          Se borra su carpeta, con la investigación y las ideas. Sus hilos se quedan en la barra lateral.
         </Confirm>
       )}
     </>

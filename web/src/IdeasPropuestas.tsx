@@ -1,17 +1,28 @@
 import { useEffect, useMemo, useState } from 'react'
 import { deInicio, principalDe } from '../../shared/elencos'
-import { esVertical, IDEAS_CARD, sinInvestigar, TU_CANAL, TU_INSTAGRAM, urlVertical, veces } from '../../shared/ideas'
+import { formatosDe } from '../../shared/encargo'
+import {
+  esVertical,
+  IDEAS_CARD,
+  sinInvestigar,
+  TU_CANAL,
+  TU_INSTAGRAM,
+  TU_YOUTUBE,
+  urlVertical,
+  veces
+} from '../../shared/ideas'
 import type { Card, CanalCompleto, EnVivo, Idea, IdeaElegida, SessionMeta, VideoYT } from '../../shared/types'
 import { esDeVideo } from '../../shared/types'
 import { api } from './api'
 import { Icon, type Choice } from './Composer'
 import { Dialogo } from './Dialogo'
 import { hace } from '../../shared/formato'
-import { enlace, Idioma, Md, mil, miniatura, Portada, redesDe, sinVistas, tuyo } from './IdeasBase'
+import { Icono } from './Iconos'
+import { enlace, Idioma, Md, mil, miniatura, Portada, REDES, redesDe, sinVistas, tuyo } from './IdeasBase'
 import { VideoFila } from './IdeasInvestigacion'
 import { IDIOMA } from '../../shared/idioma'
 
-/** Lo que Claude propone: el estado de su hilo, su razonamiento y cada idea con lo que se puede hacer con ella. */
+/** Lo que el agente propone: el estado de su hilo, su razonamiento y cada idea con lo que se puede hacer con ella. */
 export function Propuestas(props: {
   d: CanalCompleto
   corriendo: boolean
@@ -25,7 +36,7 @@ export function Propuestas(props: {
   const { d, corriendo } = props
   const [vivo, setVivo] = useState<EnVivo | null>(null)
   const [, tic] = useState(0)
-  // Mientras Claude trabaja, qué hace ahora y cuánto lleva: sin abrir el hilo.
+  // Mientras el agente trabaja, qué hace ahora y cuánto lleva: sin abrir el hilo.
   useEffect(() => {
     if (!corriendo) return setVivo(null)
     const leer = () => api<EnVivo | null>(`/api/ideas/${d.canal.id}/hilo`).then(setVivo, () => {})
@@ -45,12 +56,12 @@ export function Propuestas(props: {
   // Lo del perfil que la investigación no cubre: «Proponer» lo investiga primero, solo eso.
   const faltan = sinInvestigar(d.investigacion, d.canal)
   const faltanCanales = faltan.filter(
-    (f) => f === TU_CANAL || f === TU_INSTAGRAM || d.canal.referencias.includes(f)
+    (f) => [TU_CANAL, TU_INSTAGRAM, TU_YOUTUBE].includes(f) || d.canal.referencias.includes(f)
   ).length
   const faltanTerminos = faltan.length - faltanCanales
 
   function proponer() {
-    if (!props.elegir) return setError('No hay ningún modelo de Claude disponible.')
+    if (!props.elegir) return setError('No hay ningún modelo disponible: conecta un agente en Opciones.')
     setError('')
     api(`/api/ideas/${d.canal.id}/proponer`, { ...props.elegir, nota }).then(
       () => (setNota(''), props.onCambio()),
@@ -71,7 +82,7 @@ export function Propuestas(props: {
         <span className="muted small">
           {ideas.length
             ? `${vivas.length} ideas${d.ideas?.generadas ? ` · ${hace(d.ideas.generadas)}` : ''}`
-            : 'Claude las saca de la investigación'}
+            : 'El agente las saca de la investigación'}
         </span>
         <span className="spacer" />
         {d.hilo && (
@@ -84,7 +95,7 @@ export function Propuestas(props: {
         <div className="trabajo trabajando">
           <div className="trabajo-estado">
             <span className="spinner" />
-            <strong>Claude está proponiendo ideas</strong>
+            <strong>El agente está proponiendo ideas</strong>
             <span className="spacer" />
             <button className="ghost small" onClick={() => props.onHilo(d.hilo!.id)}>
               Abrir el hilo →
@@ -120,7 +131,7 @@ export function Propuestas(props: {
           <input
             value={nota}
             onChange={(e) => setNota(e.target.value)}
-            placeholder="Algo que Claude deba tener en cuenta (opcional)"
+            placeholder="Algo que el agente deba tener en cuenta (opcional)"
           />
           <button
             className="primary"
@@ -146,13 +157,13 @@ export function Propuestas(props: {
           ]
             .filter(Boolean)
             .join(' y ')}
-          . Antes de proponer, Hermit investiga solo eso (unos minutos, sin gastar) y luego Claude propone con todo.
+          . Antes de proponer, Hermit investiga solo eso (unos minutos, sin gastar) y luego el agente propone con todo.
         </p>
       )}
       {props.investigando && !corriendo && (
         <p className="muted small">
           {d.trabajo?.proponer
-            ? 'Hermit investiga lo que faltaba de tu perfil; al terminar, Claude propone las ideas.'
+            ? 'Hermit investiga lo que faltaba de tu perfil; al terminar, el agente propone las ideas.'
             : 'Espera a que termine la investigación: las ideas salen de ella.'}
         </p>
       )}
@@ -194,7 +205,7 @@ export function Propuestas(props: {
       ))}
       {!!d.ideas?.terminosNuevos?.length && (
         <div className="razon">
-          <span className="muted small">Claude sugiere investigar también:</span>
+          <span className="muted small">El agente sugiere investigar también:</span>
           {d.ideas.terminosNuevos
             .filter((t) => !d.canal.semillas.some((s) => s.toLowerCase() === t.toLowerCase()))
             .map((t) => (
@@ -281,8 +292,10 @@ function Anteriores({ d, corriendo, onCambio }: { d: CanalCompleto; corriendo: b
   )
 }
 
-/** Las cards con que se puede hacer una idea: las de video (`produce: 'video'`), que hacen los dos formatos (`Formato:` del brief). */
-const estilos = (cards: Card[]) => deInicio(cards).filter(esDeVideo)
+const formatoDe = (d: CanalCompleto) => (esVertical(d.canal) ? 'vertical' : 'horizontal')
+/** Las cards con que se puede hacer una idea: las de video (`produce: 'video'`) que hacen su formato (`Formato:` del brief). */
+const estilos = (cards: Card[], formato: string) =>
+  deInicio(cards).filter((c) => esDeVideo(c) && formatosDe(c).includes(formato))
 
 /**
  * Lo que recibe la card al hacer una idea. Sin enlaces: con dos o más, El Diff ofrecería un video por enlace. Por eso la
@@ -311,8 +324,13 @@ function brief(d: CanalCompleto, idea: Idea): string {
         ? `Evidencia:\n${evidencia.map((v) => `- «${v.titulo.replace(/\s+/g, ' ').slice(0, 120)}»${v.idioma === 'en' ? ' (en inglés)' : ''}${v.pagado ? ' (colaboración pagada)' : ''}, ${x(v)} en ${v.canal} (${urlVertical(v).replace(/^https?:\/\//, '')})`).join('\n')}`
         : `Evidencia (ids de YouTube):\n${evidencia.map((v) => `- «${v.titulo}», ${x(v)} en ${v.canal} (${v.id})`).join('\n')}`),
     `Riesgo: ${idea.riesgo}`,
+    idea.aporta && `Lo propio que lleva: ${idea.aporta}`,
+    idea.repeticion && `Que no parezca repetido o reutilizado: ${idea.repeticion}`,
+    !!idea.serie?.length && `Es el primero de una serie:\n${idea.serie.map((s) => `- ${s}`).join('\n')}`,
     // El estilo que hace los dos formatos (El Diff) hace solo el que dice esta línea.
-    `Formato: ${vertical ? 'vertical' : 'horizontal'}`,
+    `Formato: ${formatoDe(d)}`,
+    // El compositor la deja elegida en este borrador (`AppNuevo.tsx`).
+    idea.duracion && `Duración: ${idea.duracion}`,
     `Idea: ${d.canal.id}/${idea.id}`
   ]
     .filter(Boolean)
@@ -339,9 +357,11 @@ function IdeaVista(props: {
   const propios = new Set(d.investigacion?.canales.filter(tuyo).map((c) => c.id))
   const cardDe = (id?: string) => props.cards.find((c) => c.id === id)
   const vertical = esVertical(d.canal)
-  // El estilo que Claude sugiere va primero.
+  // El estilo que el agente sugiere va primero.
   const sugerida = principalDe(props.cards, idea.estilo)?.id
-  const conQue = estilos(props.cards).sort((a, b) => Number(b.id === sugerida) - Number(a.id === sugerida))
+  const conQue = estilos(props.cards, formatoDe(d)).sort(
+    (a, b) => Number(b.id === sugerida) - Number(a.id === sugerida)
+  )
 
   const elegir = (estado: IdeaElegida['estado'] | null, cardId?: string) =>
     api(`/api/ideas/${d.canal.id}/elegir`, { ideaId: idea.id, estado, cardId })
@@ -355,7 +375,7 @@ function IdeaVista(props: {
   }
   /** Bloqueado mientras responde: un doble clic no abre dos hilos (y el servidor devuelve el que ya prepara). */
   function grabar() {
-    if (!props.elegir) return setError('No hay ningún modelo de Claude disponible.')
+    if (!props.elegir) return setError('No hay ningún modelo disponible: conecta un agente en Opciones.')
     if (preparando) return
     setPreparando(true)
     setError('')
@@ -377,12 +397,21 @@ function IdeaVista(props: {
             {props.n && <span className="idea-n">{props.n}</span>}
             {idea.tema}
             {vertical && ` · para ${redesDe(idea.red)}`}
+            {idea.duracion && ` · ${idea.duracion}`}
+            {idea.caduca !== undefined && (
+              <span
+                className="idea-marca"
+                title={idea.caduca ? 'El tema pasa de moda: hazlo pronto o déjalo' : 'La gente lo busca todo el año'}
+              >
+                {idea.caduca ? 'caduca' : 'se sigue buscando'}
+              </span>
+            )}
           </div>
           <h3>{idea.titulo}</h3>
         </div>
         <div
           className="idea-rango"
-          title="Una estimación de Claude, no un pronóstico: nadie la ha calibrado todavía contra tus resultados. Piso: lo realista para tu canal si sale bien. Techo: lo que sacaron los comparables."
+          title="Una estimación del agente, no un pronóstico: nadie la ha calibrado todavía contra tus resultados. Piso: lo realista para tu canal si sale bien. Techo: lo que sacaron los comparables."
         >
           estimado: piso <strong>{mil(idea.piso)}</strong> · techo <strong>{mil(idea.techo)}</strong>
         </div>
@@ -395,10 +424,12 @@ function IdeaVista(props: {
             .map((h) => (
               <div key={h.id ?? `${h.cardId}-${h.en}`} className="idea-estado">
                 {h.cardId === 'grabar' ? (
-                  '🎙 Para grabar tú'
+                  <span>
+                    <Icono de="microfono" /> Para grabar tú
+                  </span>
                 ) : (
                   <span>
-                    <Icon icon={cardDe(h.cardId)?.icon ?? '🎬'} /> Con {cardDe(h.cardId)?.title ?? h.cardId}
+                    <Icon icon={cardDe(h.cardId)?.icon ?? 'claqueta'} /> Con {cardDe(h.cardId)?.title ?? h.cardId}
                   </span>
                 )}
                 {h.id ? (
@@ -419,8 +450,13 @@ function IdeaVista(props: {
             const v = videos.get(id)
             if (!v)
               return (
-                <div key={id} className="evidencia falta" title="Claude citó un video que no está en la investigación">
-                  ⚠ {id}: no está en la investigación
+                <div
+                  key={id}
+                  className="evidencia falta"
+                  title="El agente citó un video que no está en la investigación"
+                >
+                  <Icono de="alerta" />
+                  <span>{id}: no está en la investigación</span>
                 </div>
               )
             return <VideoFila key={id} v={v} canalId={d.canal.id} propio={propios.has(v.canalId)} />
@@ -466,6 +502,21 @@ function IdeaVista(props: {
         <p>
           <strong className="riesgo">Riesgo:</strong> {idea.riesgo}
         </p>
+        {idea.aporta && (
+          <p>
+            <strong>Lo tuyo:</strong> {idea.aporta}
+          </p>
+        )}
+        {idea.repeticion && (
+          <p>
+            <strong className="riesgo">Riesgo de parecer repetido:</strong> {idea.repeticion}
+          </p>
+        )}
+        {!!idea.serie?.length && (
+          <p>
+            <strong>Para una serie:</strong> {idea.serie.map((s) => `«${s}»`).join(' · ')}
+          </p>
+        )}
         {idea.cta && (
           <p>
             <strong>Lo que regala:</strong> {idea.cta}
@@ -493,16 +544,22 @@ function IdeaVista(props: {
               className="primary chico"
               disabled={preparando}
               onClick={grabar}
-              title="Claude prepara el esquema, el gancho escrito, los títulos y la miniatura para que lo grabes tú"
+              title="El agente prepara el esquema, el gancho escrito, los títulos y la miniatura para que lo grabes tú"
             >
-              {preparando ? 'Abriendo…' : '🎙 Lo grabo yo'}
+              {preparando ? (
+                'Abriendo…'
+              ) : (
+                <>
+                  <Icono de="microfono" /> Lo grabo yo
+                </>
+              )}
             </button>
             {conQue.map((c) => (
               <button
                 key={c.id}
                 className={c.id === sugerida ? 'btn-card sugerido' : 'btn-card'}
                 onClick={() => hacerCon(c)}
-                title={`${c.id === sugerida ? 'El estilo que sugiere Claude para esta idea. ' : ''}Abre un hilo nuevo de ${c.title} con la idea ya escrita, para revisarla antes de mandarla`}
+                title={`${c.id === sugerida ? 'El estilo que sugiere el agente para esta idea. ' : ''}Abre un hilo nuevo de ${c.title} con la idea ya escrita, para revisarla antes de mandarla`}
               >
                 <Icon icon={c.icon ?? '✦'} /> {c.title}
               </button>
@@ -532,14 +589,15 @@ function IdeaVista(props: {
 /**
  * Tu idea entre lo que YouTube ya enseña en esa búsqueda. La miniatura se juega en un instante y solo se pulsa
  * una de veinte. Si tú no la elegirías, cámbiala antes de grabar. En vertical, tu primer cuadro entre las portadas que
- * da esa búsqueda en TikTok, o en Instagram si la idea es para Instagram.
+ * da esa búsqueda en la red de la idea.
  */
 function Feed({ idea, d, onClose }: { idea: Idea; d: CanalCompleto; onClose(): void }) {
   const vertical = esVertical(d.canal)
-  // En vertical, la frase se buscó en las dos redes: el feed de Instagram si la idea es para Instagram; si no, el de TikTok.
+  // En vertical, la frase se buscó en cada red: el feed es el de la red de la idea; si es para varias, el de TikTok.
   const deLaFrase = d.investigacion?.terminos.filter((x) => x.termino === idea.termino) ?? []
-  const t = deLaFrase.find((x) => x.red === (idea.red === 'instagram' ? 'instagram' : 'tiktok')) ?? deLaFrase[0]
-  const red = t?.red === 'instagram' ? 'Instagram' : 'TikTok'
+  const suya = idea.red && idea.red in REDES ? idea.red : 'tiktok'
+  const t = deLaFrase.find((x) => x.red === suya) ?? deLaFrase[0]
+  const red = REDES[t?.red ?? 'tiktok']
   const videos = new Map(d.investigacion?.videos.map((v) => [v.id, v]))
   // En vertical van cinco por fila: con nueve y el tuyo, dos filas llenas.
   const otros = (t?.ids ?? [])

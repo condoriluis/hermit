@@ -6,7 +6,10 @@
 .ideas-dentro > *:not(.galeria-head):not(.ideas-canales) { width: 100%; max-width: 1040px; margin-inline: auto; }
 .ideas-head p { margin: 0; max-width: 720px; }
 
-.ideas-canales { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Los dos tipos de canal, uno al lado del otro; si no caben, uno debajo del otro. */
+.ideas-canales { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+.ideas-formato { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ideas-formato-nombre { display: inline-flex; align-items: center; gap: 5px; margin-right: 4px; font-size: var(--texto-13); font-weight: 600; }
 .ideas-canal { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: var(--texto-13); font-weight: 600; transition: color 0.15s, border-color 0.15s, background 0.15s; }
 .ideas-canal:hover { color: var(--text); border-color: var(--line-fuerte); }
 .ideas-canal.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
@@ -17,9 +20,7 @@
 .perfil .logo.chico, .tabla .logo.chico { margin-right: 4px; }
 
 /* El formulario del canal */
-.canal-form { gap: 12px; }
-.segmento.formato { align-self: flex-start; font-size: var(--texto-13); }
-.segmento.formato button { padding: 4px 14px; }
+.canal-form { display: flex; flex-direction: column; gap: 16px; }
 .copiar { display: flex; flex-wrap: wrap; gap: 6px; }
 .campo { display: flex; flex-direction: column; gap: 4px; }
 .campo > span { font-size: var(--texto-13); font-weight: 600; }
@@ -33,8 +34,8 @@
 .fichas input { flex: 1; min-width: 160px; padding: 3px 5px; border: 0 !important; background: none !important; outline: none; }
 
 /* La entrevista: la invitación en el formulario, el «No sé» de cada campo y la barra de cómo va */
-.entrevista-invita { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: var(--radio); border: 1px dashed var(--accent); background: var(--accent-soft); }
-.entrevista-invita > div { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.entrevista-invita { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 14px; border-radius: var(--radio); border: 1px dashed var(--accent); background: var(--accent-soft); }
+.entrevista-invita > div { flex: 1 1 200px; display: flex; flex-direction: column; gap: 2px; }
 .entrevista-invita strong { font-size: var(--texto-14); }
 .campo-titulo { display: flex; align-items: baseline; gap: 10px; }
 .no-se { font-size: var(--texto-12); font-weight: 500; color: var(--accent); padding: 0; }
@@ -155,8 +156,8 @@
 .tema-cols > div { min-width: 0; }
 
 /* Proponer */
-.proponer { display: flex; gap: 10px; }
-.proponer input { flex: 1; min-width: 0; padding: 8px 12px; border-radius: var(--radio); background: var(--panel-2); border: 1px solid var(--line); outline: none; }
+.proponer { display: flex; flex-wrap: wrap; gap: 10px; }
+.proponer input { flex: 1 1 160px; min-width: 0; padding: 8px 12px; border-radius: var(--radio); background: var(--panel-2); border: 1px solid var(--line); outline: none; }
 .proponer input:focus { border-color: var(--accent); }
 .mini-etapas { list-style: none; display: flex; gap: 6px; margin: 0; padding: 0; }
 .mini-etapas li { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: var(--texto-12); color: var(--muted); }
@@ -178,14 +179,18 @@
 .idea { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); }
 .idea.elegida { border-color: var(--accent); }
 .idea.descartada { opacity: 0.6; }
-.idea-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.idea-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+/* Sin sitio para los dos, el estimado baja de línea en vez de estrujar el título. */
+.idea-top > :first-child { flex: 1 1 180px; min-width: 0; }
 .idea-top h3 { margin: 2px 0 0; font-size: var(--texto-16); line-height: 1.3; }
+:is(.idea, .entrevista-barra) .ico { flex: none; width: 14px; height: 14px; vertical-align: -2px; }
 .idea-n { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 6px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: var(--texto-11); font-weight: 700; }
 .idea-rango { flex: none; font-family: var(--mono); font-size: var(--texto-12); color: var(--muted); white-space: nowrap; }
 .idea-rango strong { color: var(--text); }
 .idea-hilos { display: flex; flex-direction: column; gap: 2px; }
 .idea-estado { display: flex; align-items: center; gap: 10px; font-size: var(--texto-13); color: var(--accent); }
-.idea-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* Dos columnas o, si no caben, una. */
+.idea-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(180px, 40%)), 1fr)); gap: 10px; }
 .idea-caja { padding: 9px 12px; border-radius: 9px; background: var(--panel); font-size: var(--texto-13); min-width: 0; }
 .idea-caja p { margin: 0 0 6px; }
 .caja-l { font-size: var(--texto-11); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); margin-bottom: 5px; }
@@ -224,13 +229,13 @@
 .feed-thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 9px; background: var(--panel-2); }
 .feed-tile.tuyo .feed-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
 .feed-thumb.concepto { display: grid; place-items: center; padding: 10px; text-align: center; font-size: var(--texto-12); color: var(--muted); background: var(--panel-2); border: 1px dashed var(--accent); overflow: hidden; }
-/* El feed de TikTok: portadas 9:16, cinco por fila. */
+/* El feed vertical: portadas 9:16, cinco por fila. */
 .feed-grid.vertical { grid-template-columns: repeat(5, 1fr); }
 .feed-grid.vertical .feed-thumb { width: 100%; aspect-ratio: 9 / 16; }
 
 @media (max-width: 900px) {
   .ideas-dentro { padding: 28px 22px 48px; }
-  .ideas-pasos, .idea-cols { grid-template-columns: 1fr 1fr; }
+  .ideas-pasos { grid-template-columns: 1fr 1fr; }
   .feed-grid { grid-template-columns: 1fr 1fr; }
   .feed-grid.vertical { grid-template-columns: repeat(3, 1fr); }
 }
