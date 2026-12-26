@@ -1,0 +1,219 @@
+{
+  "formato": "horizontal",
+  "dura": 145,
+  "titulo": "El cuadro del Nocturno 17",
+  "portada_titulo": "El vagón sellado",
+  "aspecto": { "epoca": "hemeroteca", "color": "marea" },
+  "personas": {
+    "tomas": {
+      "nombre": "Tomás Iriarte",
+      "papel": "Guarda del vagón 4",
+      "estado": "testigo",
+      "viva": false,
+      "hecho": "H1"
+    },
+    "elvira": {
+      "nombre": "Elvira Cueto",
+      "papel": "Maestra y pasajera",
+      "estado": "testigo",
+      "viva": false,
+      "hecho": "H6"
+    },
+    "baltasar": {
+      "nombre": "Baltasar Quiroga",
+      "papel": "Restaurador de cuadros",
+      "estado": "absuelto",
+      "viva": false,
+      "hecho": "H8"
+    }
+  },
+  "tablero": {
+    "piezas": [
+      { "id": "tomas", "persona": "tomas" },
+      { "id": "vagon", "tipo": "lugar", "nombre": "El vagón 4", "nota": "Una sola puerta" },
+      { "id": "cera", "tipo": "prueba", "nombre": "Cera roja", "nota": "Igual a la de los sellos" },
+      { "id": "peso", "tipo": "prueba", "nombre": "12 kilos de menos", "dibujo": "nota" },
+      { "id": "elvira", "persona": "elvira" },
+      { "id": "puente", "tipo": "hora", "nombre": "4 minutos", "nota": "Parados en un puente" },
+      { "id": "baltasar", "persona": "baltasar" }
+    ],
+    "hilos": [
+      ["tomas", "vagon"],
+      ["cera", "vagon"],
+      ["peso", "vagon", "?"],
+      ["elvira", "puente"],
+      ["puente", "vagon", "?"],
+      ["baltasar", "cera"]
+    ]
+  },
+  "momentos": [
+    {
+      "palabra": "A las 2:10",
+      "hora": "2:10",
+      "dia": "9 de junio de 1931",
+      "que": "El guarda sella el vagón 4",
+      "hecho": "H1"
+    },
+    {
+      "palabra": "Dentro viajaba",
+      "foto": "fuentes/evidencia/vagon.jpg",
+      "muestra": "objeto",
+      "fecha": "Junio de 1931",
+      "lugar": "El vagón 4, en Puerto Alba",
+      "forma": "plena",
+      "hecho": "H1"
+    },
+    {
+      "palabra": "A las 6:35",
+      "cronologia": {
+        "titulo": "La noche del vagón 4",
+        "hitos": [
+          { "cuando": "2:10", "que": "El sello, puesto" },
+          { "cuando": "6:35", "que": "El sello, entero. El cuadro, no está" }
+        ],
+        "hueco": { "tras": 1, "texto": "Nadie abrió la puerta" }
+      },
+      "hecho": "H1"
+    },
+    { "palabra": "El tren se llamaba", "capitulo": "La puerta sellada", "pregunta": "¿Por dónde salió el cuadro?" },
+    {
+      "palabra": "Paró 2 veces",
+      "mapa": {
+        "titulo": "El viaje del Nocturno 17",
+        "paradas": [
+          { "nombre": "Sauces", "hora": "2:10", "lon": -65.2, "lat": -38.4 },
+          { "nombre": "Las Loicas", "hora": "3:20", "lon": -63.4, "lat": -37.1 },
+          { "nombre": "Río Manso", "hora": "4:45", "lon": -61.3, "lat": -36.6 },
+          { "nombre": "Puerto Alba", "hora": "6:35", "lon": -58.4, "lat": -34.9 }
+        ]
+      },
+      "hecho": ["H1", "H2"]
+    },
+    {
+      "palabra": "El vagón tenía",
+      "plano": {
+        "lugar": "El vagón 4",
+        "salas": [
+          { "nombre": "Carga", "x": 0, "y": 0, "ancho": 9, "alto": 4 },
+          { "nombre": "Guarda", "x": 9, "y": 0, "ancho": 4, "alto": 4 }
+        ],
+        "puertas": [{ "x": 4.5, "y": 4, "pared": "horizontal" }],
+        "marcas": [
+          { "x": 4.5, "y": 3.2, "que": "La única puerta, sellada" },
+          { "x": 1, "y": 2.4, "que": "Un respiradero de 30 centímetros" },
+          { "x": 7.6, "y": 1.6, "que": "Donde iba el cuadro" }
+        ],
+        "recorrido": [[7.6, 1.6], [6, 2.4], [4.5, 3.2]]
+      },
+      "hecho": "H3"
+    },
+    {
+      "palabra": "En el suelo",
+      "prueba": { "nombre": "Cordel y cera roja", "que": "Estaban en el suelo del vagón", "dibujo": "cinta" },
+      "hecho": "H3"
+    },
+    { "palabra": "Era la misma", "tablero": ["tomas", "vagon", "cera"], "hecho": "H3" },
+    {
+      "palabra": "El diario La Llanura",
+      "recorte": {
+        "medio": "La Llanura",
+        "fecha": "10 de junio de 1931",
+        "titular": "Un sello entero y un clavo vacío",
+        "texto": "El vagón llegó cerrado, como salió. De la tela de noventa mil pesos solo quedaba el sitio donde iba colgada.",
+        "marca": "solo quedaba el sitio donde iba colgada"
+      },
+      "hecho": "H4"
+    },
+    {
+      "palabra": "El inventario",
+      "documento": {
+        "titulo": "Inventario de carga",
+        "organo": "Compañía del Sur",
+        "fecha": "9 de junio de 1931",
+        "paginas": [
+          "Cajón de madera, un cuadro al óleo con su marco. Destino: Puerto Alba. Se entrega cerrado al guarda del vagón 4.",
+          "Peso en la salida: 12 kilos menos de lo declarado. Pesó y firma: [reservado]. No consta reclamación."
+        ],
+        "marca": "12 kilos menos de lo declarado"
+      },
+      "hecho": "H5"
+    },
+    { "palabra": "Y el nombre", "tablero": ["peso"], "hecho": "H5" },
+    { "palabra": "Nadie preguntó", "clip": "fuentes/evidencia/tren.mp4", "muestra": "objeto", "ilustra": true },
+    {
+      "palabra": "Hasta que alguien",
+      "capitulo": "Los 4 minutos",
+      "pregunta": "¿Se detuvo el tren aquella noche?",
+      "hecho": "H7"
+    },
+    {
+      "palabra": "El guarda juró",
+      "testimonios": [
+        {
+          "persona": "tomas",
+          "cuando": "Junio de 1931",
+          "dice": "El tren no frenó entre estaciones. Yo iba despierto.",
+          "marca": "no frenó"
+        },
+        {
+          "persona": "elvira",
+          "cuando": "En su cuaderno",
+          "dice": "Nos detuvimos sobre un puente. Vi un farol junto a la vía.",
+          "marca": "sobre un puente"
+        }
+      ],
+      "hecho": "H6"
+    },
+    { "palabra": "Elvira era maestra", "ficha": "elvira", "que": "Anotaba la hora de todo" },
+    { "palabra": "a las 5:12", "hora": "5:12", "que": "El tren, parado 4 minutos en un puente", "hecho": "H7" },
+    { "palabra": "En el parte", "tablero": ["elvira", "puente"], "hecho": ["H6", "H7"] },
+    { "palabra": "En 1934", "ficha": "baltasar", "que": "Había comprado cera roja", "hecho": "H8" },
+    { "palabra": "Fue acusado", "tablero": ["baltasar"], "hecho": "H8" },
+    {
+      "palabra": "Primera teoría",
+      "teoria": {
+        "que": "El cuadro nunca subió al tren",
+        "favor": ["El cajón pesaba 12 kilos de menos", "Nadie firmó ese peso con su nombre a la vista"],
+        "contra": ["El guarda firmó haberlo visto"]
+      },
+      "hecho": ["H5"]
+    },
+    {
+      "palabra": "Segunda teoría",
+      "teoria": {
+        "que": "Lo bajaron en el puente",
+        "favor": ["Los 4 minutos parados", "La cera roja en el suelo del vagón"],
+        "contra": ["El sello llegó entero", "El guarda dice que no frenaron", "Nadie explica cómo se abrió la puerta"]
+      },
+      "hecho": ["H1", "H3", "H7"]
+    },
+    {
+      "palabra": "Tercera teoría",
+      "teoria": {
+        "que": "Fue un cobro del seguro",
+        "favor": ["La compañía cobró en 21 días"],
+        "contra": ["Nunca se halló una prueba contra ella"]
+      },
+      "hecho": "H9"
+    },
+    {
+      "palabra": "El vagón se desguazó",
+      "foto": "fuentes/evidencia/cuaderno.jpg",
+      "muestra": "objeto",
+      "fecha": "Hoy",
+      "lugar": "El cuaderno de Elvira",
+      "forma": "lupa",
+      "foco": [0.72, 0.4],
+      "hecho": "H7"
+    },
+    {
+      "palabra": "¿Dónde estaba",
+      "preguntas": [
+        "¿Dónde estaba el cuadro cuando sellaron el vagón?",
+        "¿Por qué el parte calla los 4 minutos del puente?",
+        "¿Quién arrancó esa hoja?"
+      ],
+      "hecho": "H7"
+    }
+  ]
+}
