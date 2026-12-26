@@ -208,6 +208,29 @@ test('mapas: los lugares y las paradas caen en sus coordenadas, y quien viaja ll
   }
 })
 
+test('mapas: quien viaja no se sale de lo que se ve, tampoco al dar la vuelta al mundo', () => {
+  for (const formato of FORMATOS) {
+    const v = video('vuelta')
+    try {
+      const { ed } = armar(v.dir, formato)
+      const [x0, y0, x1, y1] = SEGURO[formato]
+      for (const r of ed.mapa.rutas.filter((x) => x.viaja)) {
+        const ls = largos(r.ps)
+        // Los primeros cuadros son el vuelo desde el momento anterior.
+        for (let f = r.f0 ? r.f0 + 60 : 0; f < r.f1; f++) {
+          const cam = camaraEn(ed.mapa.camara, f)
+          const [a, b] = puntoEn(r.ps, ls, rutaEn(r, f))
+          const [x, y] = proyecta(cam, ed.ancho, ed.alto, a + 360 * Math.round((cam.x - a) / 360), b)
+          const dice = `${formato}, cuadro ${f}: ${Math.round(x)}, ${Math.round(y)}`
+          assert.ok(x > x0 - 30 && x < x1 + 30 && y > y0 && y < y1, dice)
+        }
+      }
+    } finally {
+      v.borrar()
+    }
+  }
+})
+
 test('mapas: el año del reloj es siempre el de las fronteras que se ven', () => {
   const v = video('roma')
   try {

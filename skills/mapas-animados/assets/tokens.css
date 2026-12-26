@@ -84,7 +84,9 @@
 }
 .ma-marco[data-aspecto="noche"] :is(.ma-rotulo, .ma-sub) { --h: #070b18; }
 .ma-territorio { font-family: var(--titular); font-weight: var(--peso); }
-.ma-valor { font-family: var(--titular); font-weight: var(--peso); }
+.ma-valor { font-family: var(--titular); font-weight: var(--peso); padding: 7px 0; line-height: 1.08; background: var(--papel); color: var(--tinta); border-radius: 999px; box-shadow: 0 3px 10px rgba(0, 0, 0, .35); text-shadow: none; }
+.ma-marco[data-aspecto="noche"] .ma-valor { background: #070b18; }
+.ma-marco[data-aspecto="cartel"] .ma-valor { border-radius: 0; box-shadow: 5px 5px 0 var(--tinta); }
 .ma-zona { color: var(--tinta2); }
 
 .ma-tarjeta { position: absolute; background: var(--papel); box-shadow: 0 14px 40px rgba(0, 0, 0, .34); }
