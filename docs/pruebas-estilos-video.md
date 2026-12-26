@@ -101,4 +101,5 @@ bash server/pruebas-propio/cuadros.sh <carpeta>
 
 - Si su aspecto no debía cambiar, saca el mismo cuadro antes y después: los dos PNG tienen que ser iguales byte a byte.
 - Abre también con el código nuevo un proyecto hecho con el de antes: `hacer.py` le pone al día la plantilla.
-- La imagen de su card (`web/public/estilos/<card>.webp`, 896×1200) es un cuadro de su proyecto de prueba.
+- La imagen de su card (`web/public/estilos/<card>.webp`, 896×1200) es un cuadro de su proyecto de prueba, sin el subtítulo. La card tapa
+  con su título el 30 % de abajo: lo que importa va por encima.
