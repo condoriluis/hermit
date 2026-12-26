@@ -8,7 +8,6 @@ Un cuadro del objeto, sin voz, sin guion y sin dibujar el video: para mirar el m
 (`x-corte-vertical-0.png`) y juntos en una hoja (`x.png`). El segundo es el de la `vida` que lleva el `banco` del objeto.
 """
 
-import json
 import os
 import shutil
 import subprocess
@@ -19,6 +18,7 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")
 SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+from disco import guardar_json  # noqa: E402
 from espacio import enlazar_modulos  # noqa: E402
 from hermit import ffmpeg  # noqa: E402
 from momentos import opcion  # noqa: E402
@@ -64,7 +64,7 @@ def main() -> None:
         pedidos[0]["salida"] = str(salida)
     salida.parent.mkdir(parents=True, exist_ok=True)
     lista = casa / f"pedidos-{os.getpid()}.json"
-    lista.write_text(json.dumps(pedidos), encoding="utf-8")
+    guardar_json(lista, pedidos)
     try:
         subprocess.run(["node", str(SKILL / "scripts" / "cuadro.cjs"), str(casa), str(lista)], check=True)
     finally:
