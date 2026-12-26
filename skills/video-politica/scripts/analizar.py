@@ -42,7 +42,7 @@ from partes import dibujar  # noqa: E402
 from revisar import FORMATOS, archivos_de, entradas_de, golpes, por_escenas, revisar, ritmo_de_la_voz, tratamiento_de, trozos  # noqa: E402
 from subtitulos import palabras_tiempo  # noqa: E402
 
-SFX = SKILL / "sfx"
+SFX, MESA = SKILL / "sfx", SKILL / "assets" / "mesa"  # `mesa`: el papel, el sello, la moneda… de este estilo
 FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
 
 
@@ -105,25 +105,22 @@ def pedir_la_portada(proyecto: Path, datos: dict, archivos: list[list[Path]], co
 
 
 def fondo_de_portada(proyecto: Path, datos: dict, escenas: list[dict], archivos: list[list[Path]], horizontal: bool) -> Path:
-    """Sobre qué va el título de la portada de respaldo: la primera foto de verdad, o los renglones de un documento con los colores del
-    análisis. Una hecha con IA no: en la portada no cabe decirlo."""
+    """Sobre qué va el título de la portada de respaldo: la primera foto de verdad o, sin ella, la primera prueba en la mesa de este
+    diseño. Una hecha con IA no: en la portada no cabe decirlo."""
     for e, grupo in zip(escenas, archivos):
         if "foto" in e and e["foto"].get("ilustra") != "ia" and grupo:
             return Path(grupo[0])
-    color = aspecto.COLORES[datos["aspecto"]["color"]]
-    # Siempre la cara oscura del análisis: el título va en su color vivo, que sobre un fondo claro no se lee.
-    cara = ("reves", "reves-letra", "reves-acento") if aspecto.es_claro(color["fondo"]) else ("fondo", "letra", "acento")
-    fondo, letra, acento = (color[k].replace("#", "0x") for k in cara)
     w, h = (1280, 720) if horizontal else (1080, 1920)
-    destino = proyecto / "revision" / "_fondo-portada.png"
-    # Los renglones de un documento, con uno marcado; en medio, el hueco del título.
-    m, alto, paso = round(w * 0.09), round(h * 0.016), round(h * 0.052)
-    filas = [y for y in range(round(h * 0.07), h - paso, paso) if y + alto <= h * 0.27 or y > h * (0.72 if horizontal else 0.62)]
-    marcada = max(y for y in filas if y < h / 2)
-    cajas = [f"drawbox=x={m}:y={y}:w={round((w - 2 * m) * (1, 0.86, 0.94, 0.6)[n % 4])}:h={alto}:color={acento if y == marcada else letra + '@0.2'}:t=fill"
-             for n, y in enumerate(filas)]
-    ffmpeg("-f", "lavfi", "-i", f"color=c={fondo}:s={w}x{h}", "-vf", ",".join(cajas), "-frames:v", "1", str(destino))
+    pagina, destino = proyecto / "revision" / "_fondo-portada.html", proyecto / "revision" / "_fondo-portada.png"
+    pagina.write_text(analisis.fondo_de_portada(datos["aspecto"], escenas, w, h), encoding="utf-8", newline="\n")
+    subprocess.run(["node", str(SKILL / "scripts" / "captura.mjs"), str(pagina), str(destino), str(w), str(h)], cwd=proyecto, check=False)
+    pagina.unlink()
     return destino
+
+
+def sonido_de(nombre: str) -> Path:
+    propio = MESA / f"{nombre}.wav"
+    return propio if propio.exists() else SFX / propio.name
 
 
 def poner_portada(proyecto: Path, video: Path, datos: dict, hecha: Path | None, horizontal: bool, fondo) -> Path | None:
@@ -224,7 +221,7 @@ def analizar(proyecto: Path, formato: str | None = None, nombre: str | None = No
     con_ia = pedir_la_portada(proyecto, datos, archivos, con_imagenes(proyecto, imagenes), horizontal)
 
     reloj.paso("sonido…")
-    pistas = sonar(proyecto, voz, [(t, SFX / f"{n}.wav", g) for t, n, g in analisis.cues_de(escenas_t, leido)], total)
+    pistas = sonar(proyecto, voz, [(t, sonido_de(n), g) for t, n, g in analisis.cues_de(escenas_t, leido)], total)
     apagar(proyecto, pistas, total)
 
     reloj.paso("edición…")
