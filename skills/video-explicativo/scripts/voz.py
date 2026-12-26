@@ -23,6 +23,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+SKILL = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SKILL / "scripts"))
+sys.path.append(str(SKILL.parent / "video-base" / "scripts"))
+from hablado import hablar  # noqa: E402
+from hechos import los_pide  # noqa: E402
+from idioma import en_ingles  # noqa: E402
+
 RAIZ = Path.cwd()
 VOZ = RAIZ / "fuentes" / "voz"
 
@@ -51,7 +58,15 @@ def studio(voz: str) -> Path:
     """La pide a Hermit con el motor de la línea `Voz:` (AI Studio, Fish Audio o ElevenLabs) y la espera."""
     que = motor(voz)
     salida = VOZ / "narracion.wav"
-    t = pedir("/api/voz/generar", {"voz": voz, "archivo": str((RAIZ / "guion.md").resolve()), "salida": str(salida.resolve())}, que)
+    # Las cifras del guion van con números y la voz las dice en palabras: se le manda el guion ya dicho.
+    guion = RAIZ / "guion.md"
+    if los_pide(RAIZ):
+        ingles, escrito = en_ingles(RAIZ), guion.read_text(encoding="utf-8")
+        dicho = "\n".join(l if l.startswith("#") or l.lower().startswith("corte de datos") else hablar(l, ingles) for l in escrito.splitlines()) + "\n"
+        if dicho.split() != escrito.split():
+            guion = VOZ / "guion-dicho.md"
+            guion.write_text(dicho, encoding="utf-8", newline="\n")
+    t = pedir("/api/voz/generar", {"voz": voz, "archivo": str(guion.resolve()), "salida": str(salida.resolve())}, que)
     while t["estado"] in ("en-fila", "generando"):
         t = pedir(f"/api/voz/trabajos/{t['id']}?esperar=40", que=que)
     if t["estado"] == "error":
