@@ -46,11 +46,11 @@ LETRAS = {
 }
 # Cuánto mide la letra en cada formato (vertical, horizontal): el título, el de la apertura, el rótulo y el pie de una foto.
 TAMANOS = {
-    "viaje": {"titulo": (150, 148), "apertura": (212, 218), "rotulo": (42, 38), "pie": (34, 30)},
-    "familia": {"titulo": (124, 124), "apertura": (178, 186), "rotulo": (46, 42), "pie": (68, 60)},
-    "evento": {"titulo": (96, 104), "apertura": (136, 148), "rotulo": (40, 36), "pie": (34, 30)},
-    "producto": {"titulo": (98, 98), "apertura": (138, 142), "rotulo": (36, 32), "pie": (30, 27)},
-    "deporte": {"titulo": (156, 152), "apertura": (226, 230), "rotulo": (44, 40), "pie": (36, 32)},
+    "viaje": {"titulo": (150, 148), "apertura": (212, 218), "rotulo": (46, 44), "pie": (38, 36)},
+    "familia": {"titulo": (124, 124), "apertura": (178, 186), "rotulo": (48, 46), "pie": (68, 62)},
+    "evento": {"titulo": (96, 104), "apertura": (136, 148), "rotulo": (44, 42), "pie": (38, 36)},
+    "producto": {"titulo": (98, 98), "apertura": (138, 142), "rotulo": (42, 40), "pie": (36, 34)},
+    "deporte": {"titulo": (156, 152), "apertura": (226, 230), "rotulo": (48, 44), "pie": (40, 36)},
 }
 
 # Los colores, cerrados: el fondo, el papel de las fotos, la tinta, la tinta suave, el acento y lo que se escribe sobre él.

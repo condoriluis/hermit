@@ -328,6 +328,30 @@ class Compositor:
                 mejor, pisa = b, encima
         return (mejor, pisa) if mejor else (None, 0.0)
 
+    def _se_acerca(self, planta: dict, j: int, f: dict, c, cerca: float, texto: dict | None, segundos: float) -> list[dict]:
+        """Una foto de varias. Si la escena dura, cada una corta a más cerca en su golpe, por turnos: cinco segundos de solo
+        acercarse despacio se sienten quietos. En una tira no: ya camina."""
+        n = len(planta["cajas"])
+        tam = "detalle" if cerca > 1 else "general"
+        de, a = mover(f, c, cerca, segundos, aleja=bool(j % 2))
+        entero = [{"en": 0, "hasta": segundos, "tam": tam, "de": de, "a": a}]
+        if segundos < 3.4 or f.get("video") or planta.get("barrido"):
+            return entero
+        en = segundos * (0.4 + 0.36 * j / max(1, n - 1))
+        en = round(round(en / self.golpe) * self.golpe if self.golpe else en, 4)
+        if not 0.8 <= en <= segundos - 0.8:
+            return entero
+        de, a = mover(f, c, cerca, en, aleja=bool(j % 2))
+        de2, a2 = mover(f, c, cerca * 1.5, segundos - en, aleja=False)
+        if min(de[2], a[2]) < 1.2 * max(de2[2], a2[2]):  # a casi lo mismo se ve como un salto
+            return entero
+        if f.get("cuida"):
+            for v in (de2, a2):
+                q = en_pantalla(f["cuida"], v, c)
+                if (texto and texto["sobre"] and tapa(texto["caja"], q, 6)) or (self.sube and tapa(DICHO[self.vertical], q)):
+                    return entero
+        return [{"en": 0, "hasta": en, "tam": tam, "de": de, "a": a}, {"en": en, "hasta": segundos, "tam": "detalle" if tam == "detalle" else "medio", "de": de2, "a": a2}]
+
     def _arma(self, planta: dict, orden: list[dict], texto: dict | None, fotos: list[dict], segundos: float, planos) -> dict:
         piezas = []
         sola = len(planta["cajas"]) == 1
@@ -346,8 +370,7 @@ class Compositor:
                             suyos = [{"en": 0, "hasta": segundos, "tam": "general", "de": de, "a": a}]
             else:
                 cerca = acercamientos(planta)[j] if planta.get("misma") else 1.0
-                de, a = mover(f, c, cerca, segundos, aleja=bool(j % 2))
-                suyos = [{"en": 0, "hasta": segundos, "tam": "detalle" if cerca > 1 else "general", "de": de, "a": a}]
+                suyos = self._se_acerca(planta, j, f, c, cerca, texto, segundos)
             piezas.append({"foto": next(i for i, x in enumerate(fotos) if x is f), "caja": list(c[:4]), "giro": c[4], "forma": c[5],
                            **({"poli": [list(q) for q in c[6]]} if len(c) > 6 else {}), "planos": suyos})
         # Entran en el orden en que las puso el plan, no en el de las cajas.
