@@ -49,7 +49,14 @@ jobs:
             }
           }
           ffmpeg -version | Select-Object -First 1
-      - if: matrix.fase == 'causas'
-        run: python scripts/tmp-736/causas.py
+      - run: node scripts/tmp-736/borrar.mjs
+      - name: La prueba como quedó en el primer arreglo
+        continue-on-error: true
+        run: |
+          git fetch -q --depth 1 origin cc543de690d07ffbe0effe95aab0486c2c07ff9a
+          git show cc543de690d07ffbe0effe95aab0486c2c07ff9a:server/comando.test.ts | Out-File -Encoding utf8 server/comando-viejo.test.ts
+          node --import tsx --test server/comando-viejo.test.ts
+      - run: Remove-Item server/comando-viejo.test.ts
+      - run: node --import tsx --test server/comando.test.ts
       - if: matrix.fase != 'causas'
         run: node scripts/tmp-736/repetir.mjs ${{ matrix.fase }} ${{ matrix.fase == 'solo' && 6 || matrix.fase == 'comando' && 40 || 20 }}
