@@ -31,7 +31,7 @@ async function bucle(nombre, args, hasta) {
     cuenta[nombre][0]++
     if (c) {
       cuenta[nombre][1]++
-      if (nombre.startsWith('export')) console.log(`FALLA ${nombre} ${new Date().toISOString()}\n${sale.slice(0, 7000)}`)
+      if (nombre.startsWith('export') || cuenta[nombre][1] === 1) console.log(`FALLA ${nombre} ${new Date().toISOString()}\n${sale.slice(0, 7000)}`)
     }
   }
 }
