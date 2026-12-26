@@ -6,6 +6,7 @@ server/ideas/instagram.ts
 server/ideas/investigar-vertical.ts
 server/ideas/investigar.ts
 server/ideas/navegador-investigacion.ts
+server/ideas/nichos.ts
 server/ideas/rendimiento.ts
 server/ideas/shorts.ts
 server/ideas/tiktok.ts
@@ -27,6 +28,7 @@ web/src/Ideas.tsx
 web/src/IdeasBase.tsx
 web/src/IdeasCanal.tsx
 web/src/IdeasInvestigacion.tsx
+web/src/IdeasNichos.tsx
 web/src/IdeasPropuestas.tsx
 web/src/Liberar.tsx
 web/src/MisArticulos.tsx

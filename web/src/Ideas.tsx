@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { alPerfil, esVertical } from '../../shared/ideas'
+import { alPerfil, esVertical, NICHOS } from '../../shared/ideas'
 import type { Canal, CanalCompleto, Card, Model, SessionMeta } from '../../shared/types'
 import { api } from './api'
 import type { Choice } from './Composer'
@@ -8,6 +8,7 @@ import { Icono } from './Iconos'
 import { Logo } from './Logos'
 import { CanalForm, Pasos, Perfil, TusVideos } from './IdeasCanal'
 import { Investigacion } from './IdeasInvestigacion'
+import { Nichos } from './IdeasNichos'
 import { Propuestas } from './IdeasPropuestas'
 import { escuchar, type Senales } from './senales'
 import './Ideas.css'
@@ -89,7 +90,8 @@ export function Ideas(props: {
   }
 
   const actual = canales?.find((c) => c.id === props.canalId) ?? (props.canalId ? undefined : canales?.[0])
-  const creando = !!nuevo || canales?.length === 0
+  const buscando = !nuevo && props.canalId === NICHOS
+  const creando = !buscando && (!!nuevo || canales?.length === 0)
   const vertical = creando ? !!nuevo?.vertical : esVertical(actual)
 
   return (
@@ -99,7 +101,12 @@ export function Ideas(props: {
         <header className="galeria-head ideas-head">
           <div>
             <h1>Ideas</h1>
-            {vertical ? (
+            {buscando ? (
+              <p className="muted">
+                Para cuando no sabes de qué hacer videos: contesta unas preguntas, compara varios nichos con cifras
+                reales de las redes y convierte uno en tu canal.
+              </p>
+            ) : vertical ? (
               <p className="muted">
                 Qué video vertical hacer para TikTok, Instagram y YouTube Shorts, con evidencia: qué temas pide tu
                 público, cómo abrir el video y con qué estilo de Hermit hacerlo, con el riesgo dicho claro.
@@ -145,10 +152,40 @@ export function Ideas(props: {
                 </button>
               </div>
             ))}
+            <button
+              className={`ideas-canal nicho-buscar ${buscando ? 'on' : ''}`}
+              aria-current={buscando ? 'page' : undefined}
+              onClick={() => (setNuevo(null), props.onCanal(NICHOS))}
+            >
+              <Icono de="buscar" /> Buscar un nicho
+              {trabajando.includes(NICHOS) && <span className="dot running" title="Midiendo" />}
+            </button>
           </nav>
         )}
         {error && <p className="bad small">{error}</p>}
-        {canales && creando ? (
+        {canales && creando && (
+          <div className="entrevista-invita">
+            <div>
+              <strong>¿No sabes de qué hacer videos?</strong>
+              <span className="muted small">
+                Contesta cinco preguntas y compara varios nichos medidos en las redes. El que elijas se vuelve tu canal.
+              </span>
+            </div>
+            <button className="btn-card sugerido" onClick={() => (setNuevo(null), props.onCanal(NICHOS))}>
+              <Icono de="buscar" /> Buscar un nicho
+            </button>
+          </div>
+        )}
+        {canales && buscando ? (
+          <Nichos
+            cards={props.cards}
+            sessions={props.sessions}
+            elegir={eleccion(props.models)}
+            onCanal={props.onCanal}
+            onHilo={props.onHilo}
+            onCambio={leerLista}
+          />
+        ) : canales && creando ? (
           <CanalForm
             vertical={vertical}
             primero={!canales.length}
