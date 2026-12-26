@@ -13,3 +13,8 @@ genera nada con ningún servicio. Lo usan `server/top-puestos.test.ts` y quien q
     python skills/video-top/scripts/hacer.py --en <carpeta>
 
 Para la larga: sin `--vertical`, y `larga` en lugar de `corta`.
+
+Para mirar unos cuadros sin dibujar el video entero (medio minuto), `cuadros.py` arma la edición y deja esos segundos en una hoja:
+
+    python -B -X utf8 server/pruebas-video-top/cuadros.py corta vertical 12,16.5,19.5 hoja.png
+    python -B -X utf8 server/pruebas-video-top/cuadros.py larga horizontal 45,60 hoja.png plano cielo

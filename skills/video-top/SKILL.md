@@ -141,7 +141,7 @@ larga, 6.
 
 En una `escala`, las medidas de las dos cosas están en un hecho, también la de la conocida. Las `forma` son persona, auto, bus, casa, edificio, torre, arbol, conifera, montana,
 volcan, piramide, ballena, pez, elefante, avion, barco, cohete, puente, cancha, moneda, pelota, huevo, botella, gota, llama, rayo, sol, nube, ola, hoja, engrane, planeta, iman, lupa,
-reloj, ojo, corazon, roca y caja. Otra silueta la dibujas tú: `"trazo"` (el `d` de un `<path>`) y su `"caja"` [ancho, alto], que llena de borde a borde.
+reloj, ojo, corazon, roca, disco, lampara, lente, acantilado y caja. Otra silueta la dibujas tú: `"trazo"` (el `d` de un `<path>`) y su `"caja"` [ancho, alto], que llena de borde a borde.
 
 ### El aspecto
 

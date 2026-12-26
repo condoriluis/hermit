@@ -1,6 +1,6 @@
 Estos son los 5 faros más altos de la costa Ámbar. Los ordenamos por su altura en metros, según el Instituto de Faros: del suelo a la luz.
 
-Número 5: el Faro Cormorán, con 41 metros. Junto a una persona de 1.7 metros, ya parece un edificio. Su lámpara gira dentro de un lente, y ese lente lanza el rayo hasta el barco.
+Número 5: el Faro Cormorán, con 41 metros. Junto a una persona de 1.7 metros es enorme, y pasa a un edificio de 30. Su lámpara gira dentro de un lente, y ese lente lanza el rayo hasta el barco.
 
 Número 4: el Faro Ceniza, con 52 metros. Está donde acaba el camino, en Punta Ceniza, al sur de Chile. De cada 10 noches, 7 tienen niebla.
 

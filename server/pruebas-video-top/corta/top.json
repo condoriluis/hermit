@@ -2,7 +2,10 @@
   "formato": "vertical",
   "titulo": "Los 5 faros más altos de la costa Ámbar",
   "portada_titulo": "Faros más altos",
-  "aspecto": { "mundo": "cartel", "color": "limon" },
+  "aspecto": {
+    "mundo": "cartel",
+    "color": "limon"
+  },
   "estructura": "cuenta",
   "criterio": {
     "mide": "altura en metros",
@@ -12,24 +15,74 @@
     "texto": "Del suelo a la luz"
   },
   "puestos": [
-    { "puesto": 5, "nombre": "Faro Cormorán", "valor": 41, "hecho": "H2", "foto": "fuentes/imagenes/cormoran.png" },
-    { "puesto": 4, "nombre": "Faro Ceniza", "valor": 52, "hecho": "H4", "foto": "fuentes/imagenes/ceniza.png" },
-    { "puesto": 3, "nombre": "Faro Dos Bahías", "valor": 64, "hecho": "H5", "foto": "fuentes/imagenes/dos-bahias.png" },
-    { "puesto": 2, "nombre": "Faro Lobera", "valor": 77, "hecho": "H6", "foto": "fuentes/imagenes/lobera.png" },
-    { "puesto": 1, "nombre": "Faro Vela Alta", "valor": 96, "hecho": "H7", "foto": "fuentes/imagenes/vela-alta.png" }
+    {
+      "puesto": 5,
+      "nombre": "Faro Cormorán",
+      "valor": 41,
+      "hecho": "H2",
+      "foto": "fuentes/imagenes/cormoran.png"
+    },
+    {
+      "puesto": 4,
+      "nombre": "Faro Ceniza",
+      "valor": 52,
+      "hecho": "H4",
+      "foto": "fuentes/imagenes/ceniza.png"
+    },
+    {
+      "puesto": 3,
+      "nombre": "Faro Dos Bahías",
+      "valor": 64,
+      "hecho": "H5",
+      "foto": "fuentes/imagenes/dos-bahias.png"
+    },
+    {
+      "puesto": 2,
+      "nombre": "Faro Lobera",
+      "valor": 77,
+      "hecho": "H6",
+      "foto": "fuentes/imagenes/lobera.png"
+    },
+    {
+      "puesto": 1,
+      "nombre": "Faro Vela Alta",
+      "valor": 96,
+      "hecho": "H7",
+      "foto": "fuentes/imagenes/vela-alta.png"
+    }
   ],
   "momentos": [
-    { "palabra": "Estos son", "titulo": "Los 5 faros más altos" },
-    { "palabra": "Los ordenamos por", "criterio": true },
-    { "palabra": "Número 5", "puesto": 5 },
+    {
+      "palabra": "Estos son",
+      "titulo": "Los 5 faros más altos"
+    },
+    {
+      "palabra": "Los ordenamos por",
+      "criterio": true
+    },
+    {
+      "palabra": "Número 5",
+      "puesto": 5
+    },
     {
       "palabra": "Junto a una",
       "hecho": ["H2", "H3"],
       "escala": {
-        "que": "Ya parece un edificio",
+        "que": "Más alto que un edificio de 10 pisos",
         "unidad": "m",
         "cosas": [
-          { "nombre": "Una persona", "mide": 1.7, "forma": "persona", "conocida": true },
+          {
+            "nombre": "Una persona",
+            "mide": 1.7,
+            "forma": "persona",
+            "conocida": true
+          },
+          {
+            "nombre": "Un edificio",
+            "mide": 30,
+            "forma": "edificio",
+            "material": "piedra"
+          },
           {
             "nombre": "Faro Cormorán",
             "mide": 41,
@@ -44,31 +97,77 @@
       "hecho": "H2",
       "dibujo": {
         "que": "La luz sale por un lente",
-        "pasos": [
-          { "nombre": "La lámpara", "forma": "sol" },
-          { "nombre": "El lente", "forma": "ojo" },
-          { "nombre": "El barco", "forma": "barco" }
+        "escena": [
+          {
+            "nombre": "El lente",
+            "forma": "lente",
+            "material": "vidrio",
+            "en": [0.28, 0.42, 0.8]
+          },
+          {
+            "nombre": "La lámpara",
+            "forma": "lampara",
+            "material": "luz",
+            "en": [0.28, 0.45, 0.36],
+            "hace": "late"
+          },
+          {
+            "nombre": "El rayo",
+            "hace": "haz",
+            "en": [0.28, 0.4],
+            "hacia": [0.8, 0.78],
+            "rotulo": false
+          },
+          {
+            "nombre": "El barco",
+            "forma": "barco",
+            "material": "metal",
+            "en": [0.78, 0.8, 0.22],
+            "hace": "mece"
+          }
         ]
       }
     },
-    { "palabra": "Número 4", "puesto": 4 },
+    {
+      "palabra": "Número 4",
+      "puesto": 4
+    },
     {
       "palabra": "Está donde acaba",
       "hecho": "H4",
-      "mapa": { "nombre": "Punta Ceniza", "lon": -73.6, "lat": -45.4, "que": "Donde acaba el camino" }
+      "mapa": {
+        "nombre": "Punta Ceniza",
+        "lon": -73.6,
+        "lat": -45.4,
+        "que": "Donde acaba el camino"
+      }
     },
     {
       "palabra": "De cada 10",
       "hecho": "H4",
-      "cifra": { "valor": "7 de cada 10", "que": "noches tienen niebla", "partes": [7, 10], "forma": "nube" }
+      "cifra": {
+        "valor": "7 de cada 10",
+        "que": "noches tienen niebla",
+        "partes": [7, 10],
+        "forma": "nube"
+      }
     },
-    { "palabra": "Número 3", "puesto": 3 },
+    {
+      "palabra": "Número 3",
+      "puesto": 3
+    },
     {
       "palabra": "En 1931",
       "hecho": "H5",
       "antes_ahora": {
-        "antes": { "foto": "fuentes/imagenes/andamio.png", "rotulo": "1931" },
-        "ahora": { "foto": "fuentes/imagenes/dos-bahias.png", "rotulo": "Hoy" },
+        "antes": {
+          "foto": "fuentes/imagenes/andamio.png",
+          "rotulo": "1931"
+        },
+        "ahora": {
+          "foto": "fuentes/imagenes/dos-bahias.png",
+          "rotulo": "Hoy"
+        },
         "que": "De un andamio a una torre de ladrillo"
       }
     },
@@ -77,11 +176,14 @@
       "hecho": "H5",
       "detalle": {
         "foto": "fuentes/imagenes/dos-bahias.png",
-        "foco": [0.5, 0.29, 0.09],
+        "foco": [0.5, 0.3, 0.06],
         "que": "La baranda se cambió después de un rayo"
       }
     },
-    { "palabra": "Número 2", "puesto": 2 },
+    {
+      "palabra": "Número 2",
+      "puesto": 2
+    },
     {
       "palabra": "Sus cimientos bajan",
       "hecho": "H6",
@@ -90,18 +192,40 @@
         "unidad": "m",
         "baja": 18,
         "capas": [
-          { "nombre": "Arena", "hasta": 6 },
-          { "nombre": "Arcilla", "hasta": 14 },
-          { "nombre": "Roca", "hasta": 24 }
+          {
+            "nombre": "Arena",
+            "hasta": 6
+          },
+          {
+            "nombre": "Arcilla",
+            "hasta": 14
+          },
+          {
+            "nombre": "Roca",
+            "hasta": 24
+          }
         ]
       }
     },
-    { "palabra": "Por eso las", "foto": "fuentes/imagenes/olas.png", "dato": "Las olas no lo mueven", "hecho": "H6" },
-    { "palabra": "Y el número", "puesto": 1 },
+    {
+      "palabra": "Por eso las",
+      "foto": "fuentes/imagenes/olas.png",
+      "dato": "Las olas no lo mueven",
+      "hecho": "H6"
+    },
+    {
+      "palabra": "Y el número",
+      "puesto": 1
+    },
     {
       "palabra": "Un autobús mide",
       "hecho": ["H7", "H8"],
-      "cifra": { "valor": "8 autobuses", "que": "Tan alto como 8 autobuses de 12 metros", "veces": 8, "forma": "bus" }
+      "cifra": {
+        "valor": "8 autobuses",
+        "que": "Tan alto como 8 autobuses de 12 metros",
+        "veces": 8,
+        "forma": "bus"
+      }
     },
     {
       "palabra": "Desde el mar",
@@ -118,6 +242,9 @@
         "serie": [["1950", 20], ["1980", 45], ["Hoy", 60]]
       }
     },
-    { "palabra": "A cuál subirías", "cierre": "¿A cuál subirías primero?" }
+    {
+      "palabra": "A cuál subirías",
+      "cierre": "¿A cuál subirías primero?"
+    }
   ]
 }
