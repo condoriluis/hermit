@@ -49,6 +49,8 @@ BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
+import cambiados  # noqa: E402
+import plantilla  # noqa: E402
 from bancos import Falla, fuentes_md, revisar_item, traer_items  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
@@ -379,6 +381,7 @@ def main() -> None:
     # capas dentro del video, con los tiempos de palabra de la misma transcripción—, en src/edicion.json.
     # Sin .ass ni post-pase de ffmpeg: out/ queda solo con el mp4 final.
     reloj.paso("edición…")
+    plantilla.al_dia(PROYECTO, SKILL, "Crimen.tsx")
     # Las palabras entran ya en mayúsculas: el karaoke las pinta así (como el .ass del estilo) y así la medida
     # de grupos_de_lineas es la del texto que se ve — si no, una línea «cabe» en minúsculas y se sale en mayúsculas.
     subs = grupos_de_lineas(
@@ -386,6 +389,8 @@ def main() -> None:
         ESTILOS_SUB["crimen"], ancho, alto)
     director.armar(escenas_t, archivos, PROYECTO, ancho, alto, total, audio="sonido.wav", subs=subs,
                    sonido=pistas(voz, escenas_t, total))
+    # Las fotos y los clips que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.
+    cambiados.al_dia(PROYECTO)
 
     # 7. El render de Remotion, sin audio como en el top: los cuadros de cada clip van ya sacados a imágenes
     # (cuadros_render.cjs, --antes), que es varias veces más rápido que OffthreadVideo cuadro a cuadro. La voz y

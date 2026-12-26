@@ -38,7 +38,7 @@ from disco import guardar_json  # noqa: E402
 from momentos import anclar, busca, normal, palabras_de  # noqa: E402,F401
 from sonido import mezclar, resolve   # noqa: E402
 from pistas import a_public, duracion_wav   # noqa: E402
-from declaracion import EM, subtitulo_medido   # noqa: E402
+from declaracion import EM, con_huecos, subtitulo_medido   # noqa: E402
 
 ESPECIALES = ('cara', 'negro', 'maquina')
 # El sonido, desde la raíz del proyecto: la grabación, y con canción la premezcla de `bed-mix.py` (voz y cama) y la cama
@@ -327,9 +327,11 @@ def partes(x, n, minimo=0.35):
     return fuera + [t1]
 
 
-def entrada(e, x, a, lleno, ids=(), primero=False):
-    """La entrada de un momento sobre su imagen (lo que ya se puso en `a`). Devuelve True si puso su propio sonido."""
+def entrada(e, x, a, lleno, ids=(), primero=False, hueco=None):
+    """La entrada de un momento sobre su imagen (lo que ya se puso en `a`). Devuelve True si puso su propio sonido. El
+    mosaico y el glitch dibujan otra vez la imagen: sus capas llevan el `hueco` de ella (`Comp.entrada`)."""
     c = e.c
+    van = len(c.els)
     como = x.get('entra')
     if not como:
         if primero:
@@ -338,8 +340,9 @@ def entrada(e, x, a, lleno, ids=(), primero=False):
             como = ENTRA_SOLO[e.sin_entra % len(ENTRA_SOLO)]
             e.sin_entra += 1
     if como == 'mosaico' and lleno:
-        fin = tile_reveal(c, a, lleno, z=6, seed=3 + x['k'], frames_n=9, size=(W, H))
+        fin = tile_reveal(c, a, lleno, z=6, seed=3 + x['k'], frames_n=9, size=(W, H), hueco=hueco)
         c.clip(a, fin, '<div class="ev1-layer ev1-black"></div>', z=5)
+        c.entrada(hueco, van)
         return True
     if como == 'negativo' and ids:
         neg_flash(c, a, list(ids))
@@ -356,6 +359,7 @@ def entrada(e, x, a, lleno, ids=(), primero=False):
             ev1_treat.cv2.imwrite(os.path.join('public', ruta), g)
             rutas.append(ruta)
         frames(c, a, rutas, z=7)
+        c.entrada(hueco, van)
         return True
     return False        # corte seco (y `enfoque`, que lo pone quien dibuja)
 
@@ -377,11 +381,11 @@ def una_foto(e, x, h, a, b, z=1, primero=False):
         s, t = cortes[j], cortes[j + 1]
         desde = 1.0 if j == 0 else 1.0 + 0.11 * j + 0.06 * (j % 2)
         _, iid = still(c, s, t, h['lleno'], z=z, push=desde + EMPUJES[(e.n + j) % 5] * (t - s) * 1.2,
-                       origin=ORIGENES[0 if j == 0 else (e.n + j) % 5], push_from=desde)
+                       origin=ORIGENES[0 if j == 0 else (e.n + j) % 5], push_from=desde, hueco=h.get('hueco'))
         ids.append(iid)
         if j:
             e.corte(s, 'click_soft')
-    sonado = entrada(e, x, a, h['lleno'], ids[:1], primero)
+    sonado = entrada(e, x, a, h['lleno'], ids[:1], primero, h.get('hueco'))
     e.corte(a, None if sonado else 'click')
     finish(c, a, b, z=80, grid=True, vignette=False)
     e.tramo(a, b, h.get('luz', 0.3))
@@ -395,10 +399,11 @@ def un_clip(e, x, h, a, b, z=1, desde=0.0, primero=False):
     cortes = partes({**x, 't0': a, 't1': b}, n)
     rate = EMPUJES[e.n % 5]
     golpes = [(t, 1.0 + 0.12 * j + rate * (t - a)) for j, t in enumerate(cortes[1:-1], 1)]
-    vid = broll(c, a, b, h['clip'], z=z, rate=rate, focus_in=9 if enfoca(e, x, primero) else 0, media_start=desde, punches=golpes)
+    vid = broll(c, a, b, h['clip'], z=z, rate=rate, focus_in=9 if enfoca(e, x, primero) else 0, media_start=desde, punches=golpes,
+                hueco=h.get('hueco'))
     for t, _ in golpes:
         e.corte(t, 'click_soft')
-    sonado = entrada(e, x, a, h.get('tarjeta'), [vid], primero)
+    sonado = entrada(e, x, a, h.get('tarjeta'), [vid], primero, h.get('hueco'))
     e.corte(a, None if sonado else 'click')
     e.tramo(a, b, h.get('luz', 0.3))
     e.movimiento += b - a
@@ -774,13 +779,66 @@ def pistas_de_audio(cama, dur):
     return out or None
 
 
+def forma_de(x, hs):
+    """Cómo se enseñan las cosas de un momento: su `forma` o, sin ella, una sola o en serie. Un `mundo` sin el recorte de
+    quien habla no se puede: va en serie."""
+    forma = x.get('forma')
+    if forma in ('rafaga', 'tarjetas', 'muro', 'triptico') or (forma == 'mundo' and x.get('recorte_archivo')):
+        return forma
+    return 'serie' if len(hs) > 1 else 'una'
+
+
+def con_sus_huecos(p, cosas):
+    """
+    Dónde puede el usuario poner su foto o su clip (`public/edicion.json` → `material`): donde va a cuadro completo, solo o
+    en serie. Las paredes, las tarjetas, las ráfagas, los recortes, las páginas, los posts y los logos no se cambian. Pone
+    a cada cosa de `cosas` (las de cada momento) su `hueco` y devuelve los `huecos` de la declaración, cada uno con el
+    `look` que tiene quemado el archivo del estilo, para dárselo al del usuario al dibujarlo (`tratamiento.ts`).
+    """
+    disco, escenas, archivos, van, fijas = set(), [], [], [], set()
+    for x, hs in zip(p['momentos'], cosas):
+        forma = forma_de(x, hs)
+        van.append([])
+        items, rutas = [], []
+        salen = hs if forma == 'una' else hs[:len(cortes_en_palabras(x, len(hs)))] if forma == 'serie' else []
+        for h in salen:
+            c = p['material'].get(h['id']) or {}
+            de = next((t for t in ('foto', 'clip', 'archivo') if t in c), None)
+            if h['tipo'] not in ('foto', 'clip') or not de:
+                continue
+            ref = str(c[de]).strip()
+            if de == 'archivo':
+                disco.add(ref)
+            items.append({h['tipo']: ref})
+            rutas.append(ref)
+            van[-1].append(h)
+        if forma not in ('una', 'serie'):
+            fijas |= {h['id'] for h in hs}
+        escenas.append({**x, 'material': items})
+        archivos.append(rutas)
+    material, huecos = con_huecos(Path.cwd(), escenas, lambda x: x.get('palabra') or x['t0'], lambda ref: ref in disco, archivos)
+    for k, hs in enumerate(van):
+        for h, item in zip(hs, material[k]):
+            if not item.get('hueco'):
+                continue
+            h['hueco'] = item['hueco']
+            # En FUENTES.md cada cosa va por su nombre, una vez aunque salga en varios sitios (`sigue`: también donde no
+            # se cambia).
+            huecos[h['hueco']].update({'ref': h['id'], 'fuente': h['id'], 'look': h.get('look') or 'natural',
+                                       **({'sigue': True} if h['id'] in fijas else {})})
+    return huecos
+
+
 def armar(m, words, hecho, p, final=True):
     """La edición entera. `p` es lo que devolvió `plan`; cada momento con recorte trae ya su `recorte_archivo`."""
     # Las capas editables (la palabra grande y cada línea de subtítulos): la plantilla lee lo que el Editor les cambió.
     c = Comp(p['dur'], editables=True)
     e = Estado(c)
     calla = {}
-    huecos = []
+    faltan = []
+    # Lo que se ve en cada momento (vacío: la cara, el negro, una cita o algo que no está), con sus huecos.
+    cosas = [[{**hecho[i], 'id': i} for i in lista_ve(x)] if all(i in hecho for i in lista_ve(x)) else [] for x in p['momentos']]
+    c.huecos = con_sus_huecos(p, cosas)
     for n, x in enumerate(p['momentos']):
         ve = lista_ve(x)
         primero = n == 0
@@ -791,14 +849,14 @@ def armar(m, words, hecho, p, final=True):
         elif ve[0] == 'maquina':
             maquina(e, x)
         else:
-            hs = [{**hecho[i], 'id': i} for i in ve if i in hecho]
-            if len(hs) != len(ve):
-                huecos.append(x['k'])
+            hs = cosas[n]
+            if not hs:
+                faltan.append(x['k'])
                 c.clip(x['t0'], x['t1'], '<div class="ev1-layer ev1-black"></div>', z=1)
                 e.tramo(x['t0'], x['t1'], 0.0, 'negro')
             else:
-                forma = x.get('forma') or ('serie' if len(hs) > 1 else None)
-                if forma == 'mundo' and x.get('recorte_archivo'):
+                forma = forma_de(x, hs)
+                if forma == 'mundo':
                     mundo(e, x, hs)
                 elif forma == 'rafaga':
                     rafaga(e, x, hs)
@@ -808,7 +866,7 @@ def armar(m, words, hecho, p, final=True):
                     muro(e, x, hs)
                 elif forma == 'triptico':
                     triptico(e, x, hs)
-                elif len(hs) > 1:
+                elif forma == 'serie':
                     serie(e, x, hs, primero)
                 else:
                     una_cosa(e, x, hs[0], x['t0'], x['t1'], primero)
@@ -821,8 +879,8 @@ def armar(m, words, hecho, p, final=True):
     c.clip(p['cola'], p['dur'], '<div class="ev1-layer ev1-black"></div>', z=95)
     sfx(c, p['cola'], 'outro', 0.8)
     rotar_clics(c)
-    if final and huecos:
-        raise SystemExit(f"✗ quedan momentos sin su material: {', '.join(str(k + 1) for k in huecos)}")
+    if final and faltan:
+        raise SystemExit(f"✗ quedan momentos sin su material: {', '.join(str(k + 1) for k in faltan)}")
     c.write_cues('sfx-cues.txt')
     # La mezcla del video: la premezcla (voz y cama) si hay canción, si no la voz. La cama sola va en su pista.
     con_cama = os.path.exists(PREMEZCLA)

@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { PIEZAS_DECLARADAS } from '../shared/recortes.ts'
+import { conMaterial } from '../skills/video-documental/plantilla/src/material.ts'
+import { conTratamiento, FILTROS } from '../skills/video-documental/plantilla/src/tratamiento.ts'
 import { json as responder } from './http.ts'
 import { rutaPython } from './medios.ts'
 import { recortes as apiRecortes } from './recortes.ts'
@@ -122,7 +124,7 @@ async function proyecto(trabajo: string, { cama = true } = {}) {
  * El paso de la edición de `hacer.py`, de verdad y sin render: `director.plan` y `director.armar` desde la carpeta del
  * proyecto. Cuenta las veces que se escribe la declaración (`declaracion.escribir`) y lo que dejó cada una.
  */
-async function armar(dir: string) {
+async function armar(dir: string, momentos: object = MOMENTOS, hecho: object = HECHO) {
   const programa = [
     'import json, os, sys',
     'skill, dir = sys.argv[1], sys.argv[2]',
@@ -142,6 +144,12 @@ async function armar(dir: string) {
     '    escritos.append([ruta, json.dumps(doc, ensure_ascii=False, sort_keys=True)])',
     'declaracion.escribir = contado',
     'import director',
+    // Los cuadros del glitch, sin OpenCV: aquí solo importa qué capas los llevan.
+    'from types import SimpleNamespace',
+    't = director.ev1_treat',
+    't.load = t.cover = lambda *a: None',
+    't.glitch_frames = lambda *a, **k: [0, 1, 2]',
+    't.cv2 = SimpleNamespace(imwrite=lambda *a: True)',
     'm = json.loads(sys.argv[3]); hecho = json.loads(sys.argv[4])',
     'words = director.despegar(json.load(open("work/tx/words.json", encoding="utf-8")))',
     'p = director.plan(m, words)',
@@ -152,19 +160,31 @@ async function armar(dir: string) {
   const escritos = JSON.parse(
     await correr(rutaPython(), [
       ...['-I', '-B', '-X', 'utf8', '-c', programa, SKILL, dir],
-      ...[JSON.stringify(MOMENTOS), JSON.stringify(HECHO)]
+      ...[JSON.stringify(momentos), JSON.stringify(hecho)]
     ])
   ) as [string, string][]
   return { escritos, doc: JSON.parse(readFileSync(join(dir, 'src', 'edicion.json'), 'utf8')) as Doc }
 }
 
-type Capa = { id: string; f0: number; f1: number; html?: string; src?: string; pieza: string }
+type Capa = {
+  id: string
+  f0: number
+  f1: number
+  html?: string
+  src?: string
+  pieza: string
+  hueco?: string
+  entrada?: string
+}
+type Hueco = { tipo: string; ref: string; fuente: string; look: string; sigue?: boolean }
 type Pista = { src: string; desde: number; hasta: number; volumen: number }
 type Palabra = { t: string; s: number; e: number }
 type Linea = { id: string; inicio: number; fin: number; texto: string; palabras: Palabra[] }
 type Doc = {
-  clips: Capa[]
-  videos: Capa[]
+  fps: number
+  clips: (Capa & { html: string })[]
+  videos: (Capa & { src: string; desde: number })[]
+  huecos?: Record<string, Hueco>
   subtitulos?: Linea[]
   sonido?: { voz?: Pista; musica?: Pista; sfx?: Pista[] }
   [k: string]: unknown
@@ -447,4 +467,170 @@ test('`Comp.write` del documental deja la declaración con `declaracion.escribir
   const write = devices.slice(devices.indexOf('    def write('), devices.indexOf('    def write_cues('))
   assert.match(write, /declaracion\.escribir\(path, doc\)/)
   assert.doesNotMatch(write, /\.tmp|os\.replace|open\(path/)
+})
+
+// ——— Cambiar el material (issue 667)
+
+/** Un momento por palabra: un mosaico, un glitch y un clip a cuadro completo; una serie, y una pared, que no se cambia. */
+const CON_MATERIAL = {
+  titulo: 'Prueba',
+  material: {
+    foto: { foto: 'https://ejemplo.invalid/a.jpg', look: 'teal' },
+    otra: { archivo: 'fuentes/b.jpg' },
+    clip: { clip: 'pexels:1', look: 'mono' },
+    pagina: { pagina: 'https://ejemplo.invalid' }
+  },
+  momentos: [
+    { palabra: 'Hola', ve: 'foto', entra: 'mosaico' },
+    { palabra: 'esto', ve: 'otra', entra: 'glitch' },
+    { palabra: 'el', ve: 'clip', entra: 'mosaico' },
+    { palabra: 'Nada', ve: ['foto', 'clip'], forma: 'serie' },
+    { palabra: 'dice', ve: ['foto', 'otra', 'foto', 'otra'], forma: 'muro' }
+  ]
+}
+const YA_HECHO = {
+  foto: { tipo: 'foto', lleno: 'assets/m/a.jpg', tarjeta: 'assets/m/a.jpg', luz: 0.3, look: 'teal' },
+  otra: { tipo: 'foto', lleno: 'assets/m/b.jpg', tarjeta: 'assets/m/b.jpg', luz: 0.3, look: 'natural' },
+  clip: { tipo: 'clip', clip: 'assets/m/c.mp4', tarjeta: 'assets/m/c.jpg', luz: 0.3, look: 'mono', dura: 9 },
+  pagina: { tipo: 'pagina', pagina: 'assets/m/p.jpg' }
+}
+/** El proyecto de arriba, con la plantilla que lee los cambios (`conRegla`) o con una de antes. */
+async function conMaterialArmado(trabajo: string, conRegla: boolean) {
+  const dir = await proyecto(trabajo)
+  mkdirSync(join(dir, 'fuentes'))
+  writeFileSync(join(dir, 'fuentes', 'b.jpg'), 'foto b')
+  for (const n of ['b.jpg', 'c.jpg', 'c.mp4']) writeFileSync(join(dir, 'public/assets/m', n), 'x')
+  if (conRegla) writeFileSync(join(dir, 'src', 'material.ts'), '')
+  return (await armar(dir, CON_MATERIAL, YA_HECHO)).doc
+}
+const enCarpeta = async (f: (trabajo: string) => Promise<void>) => {
+  const trabajo = mkdtempSync(join(tmpdir(), 'hermit-doc-'))
+  try {
+    await f(trabajo)
+  } finally {
+    rmSync(trabajo, { recursive: true, force: true })
+  }
+}
+const JPG = 'tuyo/medio-0123456789abcdef.jpg'
+const MP4 = 'tuyo/medio-fedcba9876543210.mp4'
+
+test(
+  'documental: sin nada cambiado la edición es la de siempre, y la plantilla dibuja las mismas capas',
+  {
+    skip: falta
+  },
+  () =>
+    enCarpeta(async (trabajo) => {
+      const [con, sin] = [
+        await conMaterialArmado(join(trabajo, 'a'), true),
+        await conMaterialArmado(join(trabajo, 'b'), false)
+      ]
+      assert.doesNotMatch(JSON.stringify(sin), /hueco|"entrada"/)
+      const limpia = JSON.parse(JSON.stringify(con).replace(/ data-hueco=\\"[^"]*\\"/g, ''))
+      delete limpia.huecos
+      for (const c of [...limpia.clips, ...limpia.videos]) {
+        delete c.hueco
+        delete c.entrada
+      }
+      // El sonido lleva en su nombre la carpeta y la hora de cada proyecto.
+      for (const d of [limpia, sin]) for (const k of ['audio', 'sonido']) delete d[k]
+      assert.deepEqual(limpia, sin)
+      for (const ed of [{}, { capas: {} }, { material: { x: { src: JPG, tipo: 'foto' } } }]) {
+        const r = conTratamiento(con, ed)
+        assert.equal(r.clips, con.clips)
+        assert.equal(r.videos, con.videos)
+      }
+    })
+)
+
+test('documental: se cambia lo que va a cuadro completo; la pared, no', { skip: falta }, () =>
+  enCarpeta(async (trabajo) => {
+    const d = await conMaterialArmado(trabajo, true)
+    const huecos = Object.values(d.huecos ?? {})
+    // La foto y el clip, solos y en la serie, y la otra foto. Las que también están en la pared `siguen` saliendo.
+    assert.deepEqual(
+      huecos.map((h) => [h.tipo, h.ref, h.fuente, h.look, !!h.sigue]),
+      [
+        ['foto', 'foto', 'foto', 'teal', true],
+        ['foto', 'otra', 'otra', 'natural', true],
+        ['clip', 'clip', 'clip', 'mono', false],
+        ['foto', 'foto', 'foto', 'teal', true],
+        ['clip', 'clip', 'clip', 'mono', false]
+      ]
+    )
+    const conHueco = [...d.clips, ...d.videos].filter((c) => c.hueco)
+    assert.deepEqual(new Set(conHueco.map((c) => c.hueco)), new Set(Object.keys(d.huecos ?? {})))
+    for (const c of conHueco) assert.equal(c.pieza, 'material')
+    // Lo de la pared va desde «dice»: ninguna de sus capas tiene hueco.
+    const dice = Math.round(3.3 * d.fps)
+    assert.ok(d.clips.some((c) => c.f0 >= dice && /assets\/m\//.test(c.html)))
+    assert.ok(conHueco.every((c) => c.f0 < dice + 9))
+  })
+)
+
+test('documental: lo del usuario lleva el color del estilo, y la entrada no enseña lo de antes', { skip: falta }, () =>
+  enCarpeta(async (trabajo) => {
+    const d = await conMaterialArmado(trabajo, true)
+    const [mosaico, glitch, clip] = Object.keys(d.huecos ?? {})
+    const foto = { src: JPG, tipo: 'foto' }
+    const entradas = (id: string) => d.clips.filter((c) => c.entrada === id)
+    // El mosaico y su negro, y los tres cuadros del glitch.
+    assert.deepEqual(
+      [mosaico, glitch, clip].map((id) => entradas(id).length),
+      [2, 3, 2]
+    )
+
+    const r = conTratamiento(d, { material: { [mosaico]: foto, [glitch]: foto, [clip]: { src: MP4, tipo: 'clip' } } })
+    const suyas = (id: string) => r.clips.filter((c) => c.hueco === id || c.entrada === id)
+    // El mosaico enseña la foto nueva, con el color del estilo en cada trozo.
+    assert.equal(suyas(mosaico).filter((c) => c.entrada).length, 2)
+    const html = suyas(mosaico)
+      .map((c) => c.html)
+      .join('')
+    assert.doesNotMatch(html, /assets\/m\/a\.jpg/)
+    const imgs = html.match(/<img[^>]*>/g) ?? []
+    assert.ok(imgs.length > 1 && imgs.every((i) => i.includes('url(#ev1-foto-teal)') && i.includes(JPG)))
+    // Los cuadros del glitch y el mosaico de un clip cambiado llevaban lo de antes: se van, y se entra en seco.
+    assert.equal(suyas(glitch).filter((c) => c.entrada).length, 0)
+    assert.equal(suyas(clip).filter((c) => c.entrada).length, 0)
+    const quieta = suyas(glitch)[0].html
+    assert.match(quieta, /url\(#ev1-foto-natural\)/)
+    // El movimiento sigue en la caja con el id de antes; el color va dentro, donde la animación no lo pisa.
+    const suId = /<img id="([^"]+)"/.exec(d.clips.find((c) => c.hueco === glitch)?.html ?? '')?.[1]
+    assert.ok(suId && new RegExp(`<div id="${suId}" style="[^"]*"><img [^>]*url`).test(quieta))
+    assert.doesNotMatch(quieta, /<img[^>]* id="/)
+    const v = r.videos.find((x) => x.hueco === clip)
+    assert.deepEqual([v?.src, v?.tratado?.filter], [MP4, 'url(#ev1-clip-mono)'])
+    // Una foto en el sitio de un clip también entra con su mosaico.
+    const f = conTratamiento(d, { material: { [clip]: foto } })
+    assert.equal(f.clips.filter((c) => c.entrada === clip).length, 2)
+    assert.deepEqual([f.videos[0].foto, f.videos[0].tratado?.filter], [true, 'url(#ev1-clip-mono)'])
+    // La regla de qué va en cada sitio es la de siempre: la misma lista de cambios que `conMaterial`.
+    const base = conMaterial(d, { material: { [clip]: foto } })
+    assert.deepEqual(
+      f.videos.map((x) => [x.id, x.src, x.f0, x.f1]),
+      base.videos.map((x) => [x.id, x.src, x.f0, x.f1])
+    )
+  })
+)
+
+test('documental: cada `look` que se puede pedir tiene su filtro, y uno desconocido va al natural', async () => {
+  const looks = (archivo: string, de: RegExp) => {
+    const t = readFileSync(join(SKILL, 'scripts', archivo), 'utf8')
+    return [...t.matchAll(de)].map((m) => m[1])
+  }
+  const fotos = looks('ev1_treat.py', /name == '(\w+)'/g)
+  const clips = looks('ev1_clip.py', /^ {4}'(\w+)':/gm)
+  assert.ok(fotos.length >= 5 && clips.length >= 6, `${fotos} ${clips}`)
+  for (const l of fotos) assert.ok(FILTROS.includes(`id="ev1-foto-${l}"`), l)
+  for (const l of clips) assert.ok(FILTROS.includes(`id="ev1-clip-${l}"`), l)
+  assert.doesNotMatch(FILTROS, /NaN|undefined/)
+  const datos = {
+    fps: 30,
+    clips: [{ html: '<img data-hueco="a-1" src="x.jpg">', hueco: 'a-1' }],
+    videos: [],
+    huecos: { 'a-1': { tipo: 'foto', look: '"><script>' } }
+  }
+  const r = conTratamiento(datos, { material: { 'a-1': { src: JPG, tipo: 'foto' } } })
+  assert.match(r.clips[0].html, /url\(#ev1-foto-natural\)/)
 })

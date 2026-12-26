@@ -28,7 +28,8 @@ SKILL = AQUI.parent
 sys.path.append(str(SKILL.parent / "video-base" / "scripts"))  # al final: hacer.py importa este
 from comp import Comp, esc, fr  # noqa: E402
 from subtitulos import grupos_de_lineas, linea, palabras_tiempo  # noqa: E402
-from declaracion import caja  # noqa: E402
+from bancos import es_local  # noqa: E402
+from declaracion import caja, con_huecos, marca_de  # noqa: E402
 
 # El titular de alerta: la medida del ASS viejo (0,52 del cuerpo de los subtítulos), centrado arriba al 4,5 %
 # del alto — el alignment 8 con su MarginV.
@@ -80,7 +81,7 @@ def imagen_public(proyecto: Path, archivo) -> str:
     return f"material/{destino.name}"
 
 
-def imagen(c: Comp, k: int, e: dict, proyecto: Path, W: int, H: int):
+def imagen(c: Comp, k: int, e: dict, proyecto: Path, W: int, H: int, hueco: str | None = None):
     """
     La `imagen` de la escena a todo cuadro: el paneo Ken Burns del estilo (zoom 1,0↔1,15 alternando por escena,
     como el `i % 2` del zoompan) y el fundido de entrada y salida de 0,18 s sobre la capa entera — la
@@ -90,8 +91,8 @@ def imagen(c: Comp, k: int, e: dict, proyecto: Path, W: int, H: int):
     src = imagen_public(proyecto, e["imagen"])
     iid = c.uid("img")
     s0, s1 = (1.0, 1.15) if k % 2 == 0 else (1.15, 1.0)
-    inner = f'<div class="pol-img"><img id="{iid}" src="{esc(src)}"></div>'
-    cid = c.clip(t0, t1, inner, 1, pieza="material")
+    inner = f'<div class="pol-img"><img id="{iid}"{marca_de(hueco)} src="{esc(src)}"></div>'
+    cid = c.clip(t0, t1, inner, 1, pieza="material", hueco=hueco)
     # El fundido de la escena: entra desde negro y se va a negro, sin mover los tiempos de nada más.
     c.at(f'tl.fromTo("#{cid}",{{opacity:{PISO}}},{{opacity:1,duration:{FUNDIDO},ease:"power1.out",immediateRender:false}},'
          f'{fr(t0):.4f});')
@@ -201,10 +202,15 @@ def _armar(escenas_t: list[dict], proyecto: Path, ancho: int, alto: int,
     # `editables`: la plantilla funde lo que el Editor cambia en el titular y en cada línea de subtítulos
     # (`public/edicion.json` → `capas`), así que la edición los declara editables.
     c = Comp(max([e["t1"] for e in escenas_t] + [total]), ancho, alto, editables=True, cid="pol")
+    # La foto de cada escena lleva el hueco donde el usuario puede poner la suya (`public/edicion.json` → `material`). Su
+    # `ref` es la del montaje, no el archivo que se bajó (`origen`, de hacer.py).
+    fotos = [{**e, "material": [{"foto": e.get("origen") or e["imagen"]}]} for e in escenas_t]
+    material, c.huecos = con_huecos(proyecto, fotos, lambda e: e.get("palabra") or e["t0"], es_local,
+                                    [[e["imagen"]] for e in escenas_t])
     for k, e in enumerate(escenas_t):
         t0, t1 = e["t0"], e["t1"]
         c.escena(f"Escena {k + 1}", t0, t1)
-        imagen(c, k, e, proyecto, ancho, alto)
+        imagen(c, k, e, proyecto, ancho, alto, hueco=material[k][0].get("hueco"))
         titular(c, k, e, ancho, alto)
     subtitulos(c, segmentos or [], ancho, alto)
     c.write("src/edicion.json", tokens="public/assets/politica/tokens.css", audio=audio,

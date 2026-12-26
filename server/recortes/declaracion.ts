@@ -373,11 +373,27 @@ export function materialDe(proyecto: string): Record<string, unknown> {
   return m && typeof m === 'object' && !Array.isArray(m) ? (m as Record<string, unknown>) : {}
 }
 
+/** Un hueco, con el `nombre` que el Editor enseña en vez del de su archivo, si el estilo lo da. */
+type Hueco = HuecoDeclarado & { nombre?: unknown }
+
 /** Los huecos que declara un estilo: las fotos y los clips que se pueden cambiar (issue 662). */
-const huecosDe = (doc: { huecos?: unknown } | null): Record<string, HuecoDeclarado> =>
+const huecosDe = (doc: { huecos?: unknown } | null): Record<string, Hueco> =>
   doc?.huecos && typeof doc.huecos === 'object' && !Array.isArray(doc.huecos)
     ? Object.fromEntries(Object.entries(doc.huecos).filter(([, h]) => h && typeof h === 'object'))
     : {}
+
+/** El `nombre` de un hueco, sin carpetas y corto: el archivo del proyecto puede decir cualquier cosa. */
+const nombreDeHueco = ({ nombre }: Hueco) =>
+  typeof nombre === 'string'
+    ? basename(
+        nombre
+          .replaceAll('\\', '/')
+          .replace(/[\s\p{C}]+/gu, ' ')
+          .trim()
+      )
+        .slice(0, 120)
+        .trim()
+    : ''
 
 /** Lo que la fila de un material dice de su hueco: el archivo de la persona que va en él, si falta, o si uno se quedó sin sitio. */
 function materialDeLasFilas(proyecto: string, doc: { huecos?: unknown }): (hueco: unknown) => Partial<OverlayTexto> {
@@ -396,8 +412,10 @@ function materialDeLasFilas(proyecto: string, doc: { huecos?: unknown }): (hueco
     const cambio = vigentes[hueco]?.cambio
     const [archivo, momento] = hueco.split('-')
     const suelto = cambio ? undefined : sueltos.find((s) => s.archivo === archivo || s.momento === momento)
+    const texto = nombreDeHueco(huecos[hueco])
     return {
       hueco,
+      ...(texto ? { texto } : {}),
       ...(huecos[hueco].tipo === 'foto' ? { soloFoto: true } : {}),
       ...(cambio ? { material: cambio } : {}),
       ...(cambio && !existsSync(join(proyecto, 'public', cambio.src)) ? { falta: true } : {}),

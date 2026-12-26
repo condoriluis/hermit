@@ -82,32 +82,39 @@ class Comp:
         self.dur, self.cid = fr(dur), cid
         self.editables = editables
         self.els, self.vids, self.js, self.pre, self.css, self.cues, self.escenas = [], [], [], [], [], [], []
+        self.huecos = {}
         self.n = 0
 
     def uid(self, p='e'):
         self.n += 1
         return f'{p}{self.n}'
 
-    def clip(self, t0, t1, inner, z, cls='ev1-layer', style='', cid=None):
+    def clip(self, t0, t1, inner, z, cls='ev1-layer', style='', cid=None, hueco=None):
         cid = cid or self.uid('c')
         pieza = _pieza(_ARCHIVO.search(inner))
         editable = self.editables and declaracion.tipo_de(pieza) in declaracion.EDITABLES
         if editable and declaracion.tipo_de(pieza) == 'subtitulo':
             inner = _con_caja_de_linea(inner)
         self.els.append(declaracion.capa(cid, round(t0 * FPS), round(t1 * FPS), inner, pieza=pieza, z=z,
-                                         cls=f'clip {cls}'.strip(), style=style, editable=editable))
+                                         cls=f'clip {cls}'.strip(), style=style, editable=editable, hueco=hueco))
         return cid
 
-    def video(self, t0, t1, src, media_start, z, style='', vid=None, cls='clip ev1-fill'):
+    def video(self, t0, t1, src, media_start, z, style='', vid=None, cls='clip ev1-fill', hueco=None):
         vid = vid or self.uid('v')
         self.vids.append({'id': vid, 'f0': round(t0 * FPS), 'f1': round(t1 * FPS), 'z': z, 'cls': cls, 'style': style,
-                          'src': src, 'desde': round(media_start * FPS), 'pieza': _pieza(True)})
+                          'src': src, 'desde': round(media_start * FPS), 'pieza': _pieza(True), **({'hueco': hueco} if hueco else {})})
         return vid
 
     def escena(self, nombre, t0, t1):
         """Una línea del PLAN en el tiempo: en el estudio de Hermit es una escena (en la línea de tiempo, para saltar a
         ella o citarla en el chat)."""
         self.escenas.append({'nombre': nombre, 'f0': round(t0 * FPS), 'f1': round(t1 * FPS)})
+
+    def entrada(self, hueco, desde):
+        """Las capas puestas a partir de `desde` dibujan la entrada de la foto o el clip de ese hueco: si el usuario pone
+        el suyo, la plantilla (`conTratamiento` de tratamiento.ts) la hace con el nuevo o la quita."""
+        for capa in self.els[desde:] if hueco else ():
+            capa['entrada'] = hueco
 
     def at(self, line):
         self.js.append(line)
@@ -133,6 +140,8 @@ class Comp:
             doc['sonido'] = sonido
         if subtitulos:
             doc['subtitulos'] = subtitulos
+        if self.huecos:
+            doc['huecos'] = self.huecos
         declaracion.escribir(path, doc)
 
     def write_cues(self, path):
@@ -216,13 +225,13 @@ def sfx(c, t, role, gain_scale=1.0):
 
 
 # ------------------------------------------------------------------ STILL
-def still(c, t0, t1, src, z, push=1.06, origin='50% 50%', size=None, push_from=1.0):
+def still(c, t0, t1, src, z, push=1.06, origin='50% 50%', size=None, push_from=1.0, hueco=None):
     """A held real image, edge to edge, on a slow linear push (REF-1/2: every still breathes)."""
     iid = c.uid('img')
     w, h = size or (round(W * 1.1), round(H * 1.1))
-    inner = (f'<img id="{iid}" src="{src}" style="position:absolute;left:{(W - w) // 2}px;top:{(H - h) // 2}px;'
+    inner = (f'<img id="{iid}"{declaracion.marca_de(hueco)} src="{src}" style="position:absolute;left:{(W - w) // 2}px;top:{(H - h) // 2}px;'
              f'width:{w}px;height:{h}px;transform-origin:{origin}">')
-    cid = c.clip(t0, t1, inner, z)
+    cid = c.clip(t0, t1, inner, z, hueco=hueco)
     c.at(f'tl.fromTo("#{iid}",{{scale:{push_from}}},{{scale:{push},duration:{fr(t1) - fr(t0):.4f},ease:"none",immediateRender:false}},{fr(t0):.4f});')
     return cid, iid
 
@@ -240,7 +249,7 @@ def frames(c, t0, srcs, z, per=1, sound='glitch'):
 
 
 # ------------------------------------------------------------------ TILE-FLASH REVEAL
-def tile_reveal(c, t, src, z, cols=3, rows=3, frames_n=10, seed=1, size=None, click=True):
+def tile_reveal(c, t, src, z, cols=3, rows=3, frames_n=10, seed=1, size=None, click=True, hueco=None):
     """REF-1's opening move: the thirds grid; each pane flashes white for one frame and
     then shows the new picture, one pane per frame in a shuffled order, one click per pane.
     The layer ends when the last pane lands; put the full still underneath from `t`."""
@@ -256,7 +265,7 @@ def tile_reveal(c, t, src, z, cols=3, rows=3, frames_n=10, seed=1, size=None, cl
         x0, y0 = round(cx * pw), round(cy * ph); x1, y1 = round((cx + 1) * pw), round((cy + 1) * ph)
         pid, fid = c.uid('pane'), c.uid('pf')
         inner.append(f'<div id="{pid}" style="position:absolute;left:{x0}px;top:{y0}px;width:{x1 - x0}px;height:{y1 - y0}px;overflow:hidden;opacity:0">'
-                     f'<img src="{src}" style="position:absolute;left:{ox - x0}px;top:{oy - y0}px;width:{w}px;height:{h}px"></div>'
+                     f'<img{declaracion.marca_de(hueco)} src="{src}" style="position:absolute;left:{ox - x0}px;top:{oy - y0}px;width:{w}px;height:{h}px"></div>'
                      f'<div id="{fid}" style="position:absolute;left:{x0}px;top:{y0}px;width:{x1 - x0}px;height:{y1 - y0}px;background:#fff;opacity:0"></div>')
         tf = t + (k * step) / FPS
         c.at(f'tl.set("#{fid}",{{opacity:1}},{tf:.4f});tl.set("#{fid}",{{opacity:0}},{tf + 1 / FPS:.4f});tl.set("#{pid}",{{opacity:1}},{tf + 1 / FPS:.4f});')
@@ -589,7 +598,7 @@ def find_hop(c, t0, t1, pages, query, z, type_at=None, fpc=2, counter='0/0', rat
 
 # ------------------------------------------------------------------ B-ROLL (moving footage)
 def broll(c, t0, t1, src, z, rate=0.055, direction='in', focus_in=0, start_scale=None, origin='50% 50%', media_start=0.0,
-          punches=(), style=''):
+          punches=(), style='', hueco=None):
     """A real moving clip, edge to edge, never still: REF-1 runs a steady digital zoom of
     4-7.5%/s on 62 of 79 shots (in on faces and objects, out on composites), and opens new
     interview cuts defocused, sharpening over ~9 frames (focus_in=9). punches = [(t, scale)]
@@ -600,7 +609,7 @@ def broll(c, t0, t1, src, z, rate=0.055, direction='in', focus_in=0, start_scale
     d = t1 - t0
     s0 = start_scale or (1.0 if direction == 'in' else 1.0 + rate * d)
     s1 = s0 + rate * d if direction == 'in' else s0 - rate * d
-    c.video(t0, t1, src, media_start, z, style=f'transform-origin:{origin};{style}', vid=vid)
+    c.video(t0, t1, src, media_start, z, style=f'transform-origin:{origin};{style}', vid=vid, hueco=hueco)
     c.pre.append(f'gsap.set("#{vid}",{{scale:{s0:.4f}}});')
     c.at(f'tl.fromTo("#{vid}",{{scale:{s0:.4f}}},{{scale:{s1:.4f},duration:{d:.4f},ease:"none",immediateRender:false}},{t0:.4f});')
     if focus_in:

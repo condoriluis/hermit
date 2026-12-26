@@ -165,8 +165,11 @@ async function apiDelEditor(trabajo: string) {
     servidor.listen(0, '127.0.0.1', () => listo(`http://127.0.0.1:${(servidor.address() as AddressInfo).port}`))
   )
   return {
-    get: async (dir: string): Promise<{ textos: Fila[]; subtitulos: Linea[] }> =>
-      (await fetch(`${base}/api/recortes?proyecto=${encodeURIComponent(dir)}`)).json(),
+    // Sin las fotos y los videos, que son filas de material (`declaracion-propio.test.ts`).
+    get: async (dir: string): Promise<{ textos: Fila[]; subtitulos: Linea[] }> => {
+      const d = await (await fetch(`${base}/api/recortes?proyecto=${encodeURIComponent(dir)}`)).json()
+      return { ...d, textos: d.textos.filter((t: Fila) => t.capa !== 'material') }
+    },
     guardar: async (dir: string, textos: Fila[], subtitulos: Linea[]) => {
       const r = await fetch(`${base}/api/recortes`, {
         method: 'POST',

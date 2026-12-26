@@ -438,7 +438,7 @@ def fuentes(raiz: Path, material: dict, hecho: dict) -> list[str]:
         o = h.get("origen", {})
         if o.get("revisar"):
             marcados.setdefault(o["revisar"], []).append(id_)
-        lineas.append(f"| {id_} | {h['tipo']} | {o.get('pagina', '')} | {o.get('licencia', '')} | {o.get('revisar', '')} |")
+        lineas.append(f"| `{id_}` | {h['tipo']} | {o.get('pagina', '')} | {o.get('licencia', '')} | {o.get('revisar', '')} |")
     (raiz / "FUENTES.md").write_text("\n".join(lineas) + "\n", encoding="utf-8", newline="\n")
     # Una línea por motivo, no por cosa: doce fotos de Commons con la misma licencia son un solo aviso.
     return [f"{motivo}: {', '.join(ids)}" for motivo, ids in marcados.items()]

@@ -28,6 +28,7 @@ from pathlib import Path
 SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
+import cambiados  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 
 
@@ -88,6 +89,7 @@ def main() -> None:
     out = v / "out"
     out.mkdir(exist_ok=True)
     render = out / ("_borrador.mp4" if borrador else "_render.mp4")
+    cambiados.al_dia(v)  # lo que el usuario puso desde el Editor: si falta un archivo, para aquí
     comprobar_disco(v)  # barre los temporales de renders cortados y para si no cabe otro
     # Dos tercios de los núcleos dibujando: con la mitad sobraba máquina; con todos, se pisan.
     codigo = correr_con_progreso(["node", str(BASE / "render.cjs"), str(render), "--id=Montaje", "--crf=18",

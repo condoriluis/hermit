@@ -69,3 +69,4 @@ El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vert
 8. **Retoques en el Editor.** El titular y cada línea de subtítulos salen editables (palabras y tramo): el Editor los
    guarda en `public/edicion.json` (`capas`) y `scripts/final.py` vuelve a dibujar con ellos. El color de una palabra
    va con su sitio en la línea: la cifra o la alarma que se cambia por otra palabra sigue en su color.
+   También puede poner su foto en lugar de una tuya (`material`; regla 5 de [`MATERIAL.md`](../video-base/MATERIAL.md)).
