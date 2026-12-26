@@ -27,7 +27,7 @@ export const FICHA: Ficha = {
     ] },
     { id: "perro", tipo: "perro", animal: true, semilla: 1, claves: [
       { t: 0, pose: "parado", pos: [0.2, 0, -20], giro: -1.1, orejas: "atentas", mezcla: 0 },
-      { t: cuando("Él sale"), pos: [0.2, 0, -6.9], mezcla: 0 },
+      { t: cuando("Él sale"), pos: [-0.2, 0, -6.9], mezcla: 0 },
       { t: cuando("Se sienta"), pose: "camina", pos: [-2.9, 0, -5.05], giro: -1.4, mezcla: cuando("Se sienta") - cuando("Él sale") },
       { t: cuando("Se sienta") + 0.9, pose: "sentado", mezcla: 0.8 },
       { t: cuando("Ahí está"), mira: "bajoElBanco", mezcla: 0.3 },
