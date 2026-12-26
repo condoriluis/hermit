@@ -545,7 +545,7 @@ class Toma:
         id = self.c.uid("f")
         # Encima del golpe, para no taparlo.
         cx = min(max(self.A / 2 + (x + 0.03) * self.u, art["w"] * 0.42), self.A - art["w"] * 0.42)
-        cy = self.piso - (y + 0.66) * self.u
+        cy = max(self.piso - (y + 0.66) * self.u, 0 if not self.e.get("letrero") else 620 if self.v else 370)
         self.capa(f'<div class="col-pos col-pum" id="{id}" style="left:{cx - art["w"] / 2:.1f}px;top:{cy - art["h"] / 2:.1f}px;width:{art["w"]:.1f}px;height:{art["h"]:.1f}px">{self.imagen(art)}'
                   f'<div class="col-pum-letra" style="font-size:{tam:.0f}px"{caja(ancho, tam, aspecto.FUENTES[fuente][1])}>{esc(texto)}</div></div>', 370, 1.0, t, min(self.t1, t + 0.85), pieza="texto")
         f = Fig(self, id, True, 1, 1)

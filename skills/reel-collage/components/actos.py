@@ -75,7 +75,10 @@ def entra(o):
         c.rebota(o.g)
         o.golpe(o.g, x=0.4, y=0.05, fuerza=0.6)
     o.plano(o.t0, 1.0, (0, 0.55), hasta=1.06)
-    o.plano(o.g, 1.9, (0.02, 0.30 if yo.objeto else 0.80), hasta=2.05, min_antes=0.9)
+    if yo.objeto and not o.v:
+        o.plano(o.g, 1.4, (0.02, 0.40), hasta=1.48, min_antes=0.9)
+    else:
+        o.plano(o.g, 1.9, (0.02, 0.30 if yo.objeto else 0.80), hasta=2.05, min_antes=0.9)
 
 
 def persigue(o):
@@ -110,7 +113,7 @@ def persigue(o):
 
 def golpea(o):
     L = 0.50 if o.v else 0.86
-    yo = o.figura(o.e["quien"], [("sostiene", o.t0), ("carga", o.g - 0.55), ("lanza", o.g - 0.07)], x=-L * 0.62, z=20)
+    yo = o.figura(o.e["quien"], [("sostiene", o.t0), ("carga", o.g - 0.55), ("lanza", o.g - 0.07)], x=-L * 0.62, z=20, alto=0.84 if o.e.get("letrero") else 1)
     el = o.figura(o.e["a"], [("parado", o.t0), ("sorpresa", o.g - 0.35)], x=L * 0.58, z=30, mira=-1)
     que = yo.lleva(o.e["que"], "carga", giro=-35, crece=1.35, z=40, desde=o.g - 0.55)
     antes = yo.lleva(o.e["que"], "sostiene", giro=10, crece=1.15, z=40, hasta=o.g - 0.55)
@@ -130,7 +133,8 @@ def golpea(o):
     yo.a(o.g + 0.4, 0.3, "back.out(2)", x=0, rotation=0)
     que.va(o.g + 0.4, 0.25, "power2.in", x=o.u * 0.4, y=o.u * 1.6, giro=140)
     o.plano(o.t0, 1.0 if o.v else 1.06, (0, 0.52), hasta=1.05 if o.v else 1.12)
-    o.plano(o.g - 0.62, 1.12 if o.v else 1.32, (0.02, 0.5), hasta=1.16 if o.v else 1.38, min_antes=0.9)
+    if not o.e.get("letrero"):  # con letrero no se acerca: le taparía la cara
+        o.plano(o.g - 0.62, 1.12 if o.v else 1.32, (0.02, 0.5), hasta=1.16 if o.v else 1.38, min_antes=0.9)
     o.plano(o.g + 0.42, 2.0, (L * 0.5, 0.26) if como != "vuela" else (-L * 0.62, 0.8), hasta=2.12, min_antes=0.35)
     if o.t1 - o.g > 2.1:
         o.plano(o.g + 1.45, 1.5, (-L * 0.55, 0.72), hasta=1.6)
@@ -283,7 +287,7 @@ def vuela(o):
             o.humo(o.g - 0.25 + i * 0.07, bx + (i % 3 - 1) * 0.16, 0.04, 0.8 + 0.15 * i, sube=False)
         b.a(o.g, 0.9, "power2.in", y=-o.H * 1.35, rotation=6)
     if salto:
-        yo.a(o.g, 0.9, "power1.out", y=-o.H * 1.25, rotation=340)
+        yo.a(o.g, 0.9, "power1.out", y=-o.H * 1.25, rotation=28)
     else:
         yo.a(o.g, 0.9, "power2.in", y=yo.p["y"] - o.H * 1.35, rotation=6)
     lx = 0.40 if o.v else 0.95
@@ -314,11 +318,19 @@ def cae(o):
                 lado, queda = 1 if i % 2 == 0 else -1, 1 - (i + 1) / tramos
                 f.a(o.t0 + i * d, d, "sine.inOut", x=o.u * 0.24 * lado * min(1, queda * 2), y=-o.H * sube * queda, rotation=9 * lado * (1 if queda else 0))
         o.suena(o.t0 + 0.1, "soplo", 0.24)
-        c.a(o.g + 0.12, 0.35, "power2.in", x=o.u * 0.42, y=o.u * (0.30 if yo.objeto else 0.86), rotation=74)
-        o.suena(o.g + 0.45, "golpecito", 0.24)
+        # Se lo lleva el viento: en el suelo quedaría cortado al acercarse el plano.
+        c.a(o.g + 0.2, 0.5, "power2.in", x=o.u * 0.5, y=-o.H * 1.1, rotation=58)
+        o.suena(o.g + 0.2, "soplo", 0.2)
     else:
-        yo.p["y"], yo.p["rotation"] = -o.H * 1.1, -150
-        yo.a(max(o.t0, o.g - 0.45), 0.45, "power2.in", y=0, rotation=0)
+        # Cuelga un momento en el aire, se da cuenta y baja.
+        arriba = -o.H * (0.22 if o.v else 0.09)
+        yo.p["y"], yo.p["rotation"] = -o.H * 1.05, -14
+        yo.a(o.t0, 0.3, "power2.out", y=arriba, rotation=8)
+        t, lado = o.t0 + 0.32, -1
+        while t < o.g - 0.45:
+            yo.a(t, 0.16, "sine.inOut", rotation=8 * lado, y=arriba + o.u * 0.02 * lado)
+            t, lado = t + 0.18, -lado
+        yo.a(max(o.t0 + 0.3, o.g - 0.26), 0.26, "power3.in", y=0, rotation=0)
     yo.a(o.g, 0.07, "power2.out", scaleY=0.8 if flota else 0.6, scaleX=1.1 if flota else 1.25)
     yo.a(o.g + 0.08, 0.4, "elastic.out(1,.4)", scaleY=1, scaleX=1)
     if o.e.get("que") and not flota:
@@ -341,11 +353,14 @@ def habla(o):
     yo = o.busto(q, x=x)
     if con:
         # Lo que cuenta entra en la mano de quien arma el collage, al decirlo.
-        o.en_mano(con, o.g, x=0.44 if o.v else 0.72, y=0.80 if o.v else 0.62, alto=0.5 if o.v else 0.85, desde="der", tope=0.40 if o.v else 0.42)
+        o.en_mano(con, o.g, x=0.34 if o.v else 0.72, y=0.80 if o.v else 0.62, alto=0.5 if o.v else 0.85, desde="der", tope=0.40 if o.v else 0.42)
     yo.a(o.g - 0.1, 0.12, "power2.out", rotation=-3)
     yo.a(o.g + 0.1, 0.3, "back.out(3)", rotation=1.5)
     o.plano(o.t0, 1.0, (0, 0.62), hasta=1.05)
-    o.plano(o.g + (0.9 if con else 0), 1.28 if o.v else 1.35, (x * 0.7, 0.70), hasta=1.36, min_antes=0.9)
+    if con:  # con algo en la mano, el plano se abre al entrar: de cerca se saldría
+        o.plano(o.g - 0.03, 1.0, (0, 0.66), hasta=1.05, min_antes=0.9)
+    else:
+        o.plano(o.g + (0.9 if con else 0), 1.28 if o.v else 1.35, (x * 0.7, 0.70), hasta=1.36, min_antes=0.9)
     if o.t1 - o.g > 3.2:
         o.plano(o.g + 2.4, 1.0, (0, 0.62), hasta=1.06)
 
@@ -417,7 +432,7 @@ def crece(o):
 
 def cuenta(o):
     """Una cifra en tarjetas que caen, una por dígito, con quien se la encuentra al lado."""
-    o.figura(o.e["quien"], [("parado", o.t0), ("sorpresa", o.g)], x=0 if o.v else -0.85, z=20, alto=0.86 if o.v else 0.95)
+    o.figura(o.e["quien"], [("parado", o.t0), ("sorpresa", o.g)], x=0 if o.v else -0.78, z=20, alto=0.86 if o.v else 0.95)
     o.cifra(str(o.e["valor"]), o.t0 + 0.15, o.g, x=0 if o.v else 0.42, y=1.08 if o.v else 0.72)
     if o.e.get("que"):
         c = o.cosa(o.e["que"], x=0.38 if o.v else 0.55, alto=1.35, z=30, mira=-1)
@@ -429,7 +444,7 @@ def cuenta(o):
     if o.v:
         o.plano(o.g + 0.35, 1.18, (0, 0.62), hasta=1.24, min_antes=0.9)
     else:
-        o.plano(o.g + 0.35, 1.3, (0.05, 0.62), hasta=1.38, min_antes=0.9)
+        o.plano(o.g + 0.35, 1.2, (0, 0.62), hasta=1.26, min_antes=0.9)
 
 
 def arma(o):
@@ -459,17 +474,21 @@ def arma(o):
 
 
 def sella(o):
-    el = o.figura(o.e["a"], [("brazos", o.t0), ("sorpresa", o.g)], x=0, z=20, alto=1.0 if not o.es_cosa(o.e["a"]) else 1.7, mira=-1)
+    al = 0 if o.v or not o.e.get("quien") else 0.24  # a su izquierda, quien lo señala
+    el = o.figura(o.e["a"], [("brazos", o.t0), ("sorpresa", o.g)], x=al, z=20, alto=1.0 if not o.es_cosa(o.e["a"]) else 1.7 if o.v else 1.5, mira=-1)
     el.nervioso(o.t0, o.g - 0.1)
-    o.sello(o.e["letrero"], o.g, x=0.0, y=0.62 if o.v else 0.55)
+    o.sello(o.e["letrero"], o.g, x=al, y=0.62 if o.v else 0.55)
     el.a(o.g, 0.07, "power2.out", scaleY=0.86, scaleX=1.08)
     el.a(o.g + 0.08, 0.4, "elastic.out(1,.4)", scaleY=1, scaleX=1)
     if o.e.get("quien") and not o.v:
         o.figura(o.e["quien"], [("senala", o.t0), ("victoria", o.g)], x=-1.0, z=18)
     o.golpe(o.g, x=0, y=0.6, fuerza=1.4)
-    o.plano(o.t0, 1.3, (0, 0.5), hasta=1.42)
+    if al:
+        o.plano(o.t0, 1.12, (-0.12, 0.56), hasta=1.2)
+    else:
+        o.plano(o.t0, 1.3, (0, 0.5), hasta=1.42)
     o.plano(o.g - 0.3, 1.0, (0, 0.6), hasta=1.0, min_antes=0.7)
-    o.plano(o.g + 0.9, 1.22, (0, 0.58), hasta=1.3, min_antes=0.5)
+    o.plano(o.g + 0.9, 1.22 if o.v else 1.4, (al, 0.58), hasta=1.3 if o.v else 1.48, min_antes=0.5)
 
 
 def celebra(o):
@@ -480,7 +499,7 @@ def celebra(o):
         yo.a(t + 0.16, 0.15, "power2.in", y=0)
         t += 0.42
     if o.e.get("que"):
-        c = o.cosa(o.e["que"], x=0.02 if o.v else -0.1, y=1.28, alto=1.0, z=30, centro=True)
+        c = o.cosa(o.e["que"], x=0.02 if o.v else -0.1, y=1.28 if o.v else 1.19, alto=1.0 if o.v else 0.74, z=30, centro=True)
         c.p["y"] = -o.H * 0.8
         c.a(o.g - 0.3, 0.3, "back.out(1.6)", y=0)
         c.nervioso(o.g + 0.2, o.t1)
@@ -489,7 +508,7 @@ def celebra(o):
         el.nervioso(o.g, o.t1)
     o.confeti(o.g)
     o.golpe(o.g, x=0, y=0.9, fuerza=0.6)
-    o.plano(o.t0, 1.3, (0.14 if o.e.get("a") and o.v else 0, 0.5), hasta=1.36)
+    o.plano(o.t0, 1.3 if o.v else 1.14, (0.14 if o.e.get("a") and o.v else 0, 0.5 if o.v else 0.56), hasta=1.36 if o.v else 1.2)
     o.plano(o.g, 1.0, (0, 0.6), hasta=1.07, min_antes=0.6)
 
 
