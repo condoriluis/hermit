@@ -12,7 +12,7 @@ import { crearCarton } from "./dibujoPersonaje";
  *
  * Escribe su profundidad de verdad, así que se esconde detrás de una mesa o de alguien igual que un mueble.
  */
-const HUESOS = 40, PIEZAS = 12, MANCHAS = 6, OVALOS = 12, LINEAS = 28;
+const HUESOS = 41, PIEZAS = 12, MANCHAS = 6, OVALOS = 12, LINEAS = 28;
 /** cuánto se adelanta hacia la cámara, por la línea de mirada: la línea de tinta de las patas no se hunde en el suelo.
  *  Muy cerca, menos: si no, el enfoque de la cámara, que va a su sitio de verdad, lo sacaba borroso */
 const ADELANTE = 0.2;
@@ -166,7 +166,7 @@ const _m = new THREE.Matrix4(), _c = new THREE.Vector3(), _cam = new THREE.Vecto
 const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
 const rgb = <T extends THREE.Vector4 | THREE.Vector3>(v: T, hex: string): T => { const k = color(hex).convertLinearToSRGB(); v.x = k.r; v.y = k.g; v.z = k.b; return v; };
 /** de cuántas formas se dobla cada parte: el cuerpo se funde más que un dedo */
-const FUNDE: Record<string, number> = { cuerpo: 0.075, cabeza: 0.03, quijada: 0.01, cola: 0.003, nariz: 0.004, orejaI: 0.012, orejaD: 0.012 };
+const FUNDE: Record<string, number> = { cuerpo: 0.075, cabeza: 0.03, quijada: 0.01, lengua: 0.004, cola: 0.003, nariz: 0.004, orejaI: 0.012, orejaD: 0.012 };
 
 type U = Record<string, THREE.IUniform>;
 /** los colores no cambian de un fotograma a otro: se ponen una vez */
@@ -179,7 +179,7 @@ export const vestir = (u: U, especie: Especie, p: Pelaje, collar: string | undef
   u.semilla.value = semilla;
 };
 const COLOR_OVALO = (que: Ovalo["que"], p: Pelaje) =>
-  ({ ojo: TINTA, iris: p.iris, pupila: "#17100c", brillo: "#ffffff", medalla: "#e0b64a", lengua: "#d9727c", nariz: p.nariz })[que];
+  ({ ojo: TINTA, iris: p.iris, pupila: "#17100c", brillo: "#ffffff", medalla: "#e0b64a", nariz: p.nariz })[que];
 /** el pelaje de un hueso: sus dos colores, dónde cambia uno por otro, lo claro de abajo y sus rayas */
 const pinta = (parte: string, p: Pelaje): { a: string; b: string; en: number; panza: number; rayas: number } => {
   const r = p.rayas ? 1 : 0, [cal, sube] = p.calcetin ?? [p.lomo, 0];
@@ -190,6 +190,7 @@ const pinta = (parte: string, p: Pelaje): { a: string; b: string; en: number; pa
   if (parte === "craneo") return liso(p.lomo, -2, 20);
   if (parte === "hocico" || parte === "quijada") return liso(p.hocico);
   if (parte === "nariz") return liso(p.nariz);
+  if (parte === "lengua") return liso("#d9727c");
   if (parte === "oreja") return { ...liso(p.oreja), rayas: p.especie === "gato" ? 30 : 0 };
   if (parte.startsWith("cola")) { const i = Number(parte.slice(4)); return p.punta && i >= 9 ? liso(p.punta) : liso(p.lomo, -2, 11.5); }
   if (parte === "mano") return liso(p.calcetin ? cal : p.lomo);
@@ -244,6 +245,7 @@ export const orientaAnimal = (o: THREE.Object3D, cam: THREE.Camera, u: U, e: Esq
       if (n === "cuerpo") return { n, k: 0 };
       if (n === "cabeza") return { n, k: cabezaDelante ? 50 : -50 };
       if (n === "quijada") return { n, k: cabezaDelante ? 49 : -51 };
+      if (n === "lengua") return { n, k: cabezaDelante ? 49.5 : -50.5 }; // entre la mandíbula y el paladar
       if (n === "nariz") return { n, k: (cabezaDelante ? 50 : -50) + (z(h0.a) - zCab > -0.02 * s ? 1 : -2) };
       if (n.startsWith("oreja")) return { n, k: (cabezaDelante ? 50 : -50) + 2 + zn * 0.1 };
       const delante = n === "cola" ? z(suyos[6].b) - z(cadera.a) > 0.06 * s : asoma(n) > 0;
@@ -276,7 +278,7 @@ export const orientaAnimal = (o: THREE.Object3D, cam: THREE.Camera, u: U, e: Esq
     // dónde nace: ahí la línea se deshace en lo de debajo
     const h0 = suyos[0];
     let jv = h0.a, jr = h0.ra * 1.45, ja = 1;
-    if (n === "cuerpo" || n === "quijada" || n === "nariz") ja = 0;
+    if (n === "cuerpo" || n === "quijada" || n === "lengua" || n === "nariz") ja = 0;
     if (n === "cola") jr = h0.ra * 1.9;
     if (n.startsWith("oreja")) jr = h0.ra * (p.especie === "gato" ? 1.4 : 1.2);
     if (n === "cabeza") {
@@ -289,9 +291,9 @@ export const orientaAnimal = (o: THREE.Object3D, cam: THREE.Camera, u: U, e: Esq
     }
     const j = P(jv);
     u.pzJ.value[g].set(j[0], j[1], jr * j[3], ja);
-    const fina = n === "cola" ? 0.76 : n.startsWith("oreja") ? 0.86 : n === "quijada" ? 0.7 : n === "nariz" ? 0.4 : n === "cuerpo" || n === "cabeza" ? 1 : 0.62 + 0.2 * Math.min(1, Math.max(0, asoma(n) / 0.05 + 0.5)); // las patas, más finas, y más aún las del fondo
+    const fina = n === "cola" ? 0.76 : n.startsWith("oreja") ? 0.86 : n === "quijada" ? 0.7 : n === "lengua" ? 0.45 : n === "nariz" ? 0.4 : n === "cuerpo" || n === "cabeza" ? 1 : 0.62 + 0.2 * Math.min(1, Math.max(0, asoma(n) / 0.05 + 0.5)); // las patas, más finas, y más aún las del fondo
     // 0 = nace del cuerpo y se funde con él · 1 = el cuerpo · 2 = la cabeza · 3 = nace de la cabeza
-    const papel = n === "cuerpo" ? 1 : n === "cabeza" ? 2 : n.startsWith("oreja") || n === "quijada" || n === "nariz" ? 3 : 0;
+    const papel = n === "cuerpo" ? 1 : n === "cabeza" ? 2 : n.startsWith("oreja") || n === "quijada" || n === "lengua" || n === "nariz" ? 3 : 0;
     u.pzL.value[g].set(fina, papel || n === "cola" ? 1 : 0.8 + 0.2 * Math.min(1, Math.max(0, asoma(n) / 0.05 + 0.5)), papel, 0);
   });
   u.nP.value = orden.length;
@@ -336,7 +338,7 @@ export const orientaAnimal = (o: THREE.Object3D, cam: THREE.Camera, u: U, e: Esq
     const ve = Math.abs(det) < 1e-9 ? 0 : Math.min(1, Math.max(0, (mira - 0.0) / 0.12));
     u.oC.value[k].set(c[0], c[1], ve, ve > 0 ? pieza.get(x.pieza)! : 0);
     if (ve > 0) u.oI.value[k].set(d / det, -b / det, -cc / det, a / det);
-    rgb(u.oK.value[k] as THREE.Vector4, COLOR_OVALO(x.que, p)).w = x.que === "lengua" || x.que === "medalla" ? 1 : 0;
+    rgb(u.oK.value[k] as THREE.Vector4, COLOR_OVALO(x.que, p)).w = x.que === "medalla" ? 1 : 0;
   }
   for (let k = 0; k < LINEAS; k++) {
     const x = e.lineas[k];

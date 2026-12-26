@@ -225,7 +225,7 @@ export type Estado = {
 /** Un hueso con grosor. `lomo` es hacia dónde queda su parte de arriba (para el pelaje) y `pieza`, a qué parte del dibujo va */
 export type Hueso = { parte: string; pieza: string; a: V; b: V; ra: number; rb: number; lomo: V };
 /** Un ojo o una marca de la cara: un óvalo pegado a la piel (`u` y `v` son sus semiejes) */
-export type Ovalo = { pieza: string; que: "ojo" | "iris" | "pupila" | "brillo" | "medalla" | "lengua" | "nariz"; c: V; u: V; v: V; n: V; ojo?: boolean };
+export type Ovalo = { pieza: string; que: "ojo" | "iris" | "pupila" | "brillo" | "medalla" | "nariz"; c: V; u: V; v: V; n: V; ojo?: boolean };
 /** Una línea de tinta de la cara: de `a` a `b`, con su grosor en cada punta */
 export type Linea = { pieza: string; a: V; b: V; ra: number; rb: number; n: V; suelta?: boolean; ojo?: boolean };
 export type Esqueleto = { huesos: Hueso[]; ovalos: Ovalo[]; lineas: Linea[]; /** hacia dónde mira la cara */ frente: V; cabeza: V; rCabeza: number; patas: Record<Pata, { p: V; alto: number; falta: number }> };
@@ -280,11 +280,11 @@ export const esqueleto = (e: Especie, s: Estado): Esqueleto => {
     const [rm, rp] = d.rMorro;
     hueso("hocico", "cabeza", C(deCraneo(d.morro)), C(deCraneo(d.punta)), rm, rp, G([0, 1, 0]));
     // la mandíbula: cerrada, asoma apenas y hace la línea de la boca; contento, la abre y saca la lengua
-    const abre = gesto === "feliz" ? 0.42 : 0;
+    const abre = gesto === "feliz" ? 0.36 : 0;
     const bisagra = deCraneo([0, -0.052, 0.045]);
     const J = (p: V): V => C(mas(bisagra, gira(p, 0, abre)));
     hueso("quijada", "quijada", J([0, 0, 0]), J([0, -0.018, 0.108]), 0.036, 0.021, G([0, 1, 0]));
-    if (abre > 0.3) ovalos.push({ pieza: "quijada", que: "lengua", c: J([0, 0.012, 0.104]), u: G([0.019, 0, 0]), v: por(G(uno([0, -0.75, 0.55])), 0.036), n: G([0, 0.5, 0.85]) });
+    if (abre > 0.3) hueso("lengua", "lengua", J([0, 0.018, 0.05]), J([0, 0.006, 0.116]), 0.015, 0.019, G([0, 1, 0]));
     const trufa = deCraneo(mas(d.punta, [0, 0.019, 0.032]));
     hueso("nariz", "nariz", C(mas(trufa, [-0.008, 0, 0])), C(mas(trufa, [0.008, 0, 0])), 0.0185, 0.0185, G([0, 1, 0]));
     // el surco bajo la nariz y la comisura
@@ -419,7 +419,7 @@ export const esqueleto = (e: Especie, s: Estado): Esqueleto => {
 
   // el tamaño de la cabeza, desde la nuca
   const crece = (p: V): V => mas(nuca, menos(p, nuca), d.cab);
-  const deCabeza = (pieza: string) => pieza === "cabeza" || pieza === "quijada" || pieza === "nariz" || pieza.startsWith("oreja");
+  const deCabeza = (pieza: string) => pieza === "cabeza" || pieza === "quijada" || pieza === "lengua" || pieza === "nariz" || pieza.startsWith("oreja");
   for (const h of huesos) if (deCabeza(h.pieza)) { h.a = crece(h.a); h.b = crece(h.b); h.ra *= d.cab; h.rb *= d.cab; }
   for (const o of ovalos) { o.c = crece(o.c); o.u = por(o.u, d.cab); o.v = por(o.v, d.cab); }
   for (const l of lineas) { l.a = crece(l.a); l.b = crece(l.b); l.ra *= d.cab; l.rb *= d.cab; }
