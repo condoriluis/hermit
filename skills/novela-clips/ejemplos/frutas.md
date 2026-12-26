@@ -7,7 +7,7 @@ cómo están hechas, no lo que cuentan: sus personajes y sus historias son de su
 |---|---|---|---|
 | Duración | 127 s, «Parte 3» de una serie | 67 s | 85 s |
 | Clips | unos 13, de 10 s (o dos seguidos de 20) | unos 9, de 7 s | 28 cortes, con primeros planos |
-| Imagen | 3D tipo Pixar, luz cálida | 3D tipo Pixar, luz cálida | más realista, piel con textura de fruta |
+| Imagen | 3D de animación, caras muy expresivas, luz cálida | 3D de animación, caras muy expresivas, luz cálida | más realista, piel con textura de fruta |
 | Elenco | 5 frutas con ropa fija | 2 frutas, una abuela y gallinas | 4 frutas; cada una con un contador en la frente |
 | Subtítulos | 3 palabras, una en color, abajo del centro | ninguno | 1 palabra grande al centro |
 | Voz | los personajes, sin narrador | los personajes | los personajes y un cartel («Earlier that…») |
