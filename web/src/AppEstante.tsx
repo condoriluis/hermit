@@ -196,13 +196,7 @@ function Cartel({
           </span>
         )
       )}
-      {muestra && (
-        <span className="card-velo" hidden={!!video}>
-          <span id={`${id}-hace`} className="card-desc">
-            {c.description}
-          </span>
-        </span>
-      )}
+      {muestra && !video && <span className="card-velo" />}
       {/* Los estilos que se arman con clips de Flow gastan créditos de Google: se avisa con una cinta en la esquina. */}
       {c.clips && (
         <span className="card-cinta" title={t.creditosAyuda}>
@@ -236,6 +230,12 @@ function Cartel({
           {c.title}
         </span>
         <Uso id={`${id}-uso`} hilos={hilos} />
+        {/* Va en el pie para quedar siempre encima del título, ocupe una línea o dos. Escondida, la lee el lector. */}
+        {muestra && (
+          <span id={`${id}-hace`} className="card-desc" hidden={!!video}>
+            {c.description}
+          </span>
+        )}
       </span>
     </button>
   )
