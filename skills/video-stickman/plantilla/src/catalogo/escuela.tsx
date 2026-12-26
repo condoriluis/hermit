@@ -2,14 +2,14 @@ import React from "react";
 import { V3, hash } from "../base";
 import { Destellos, Caja, T } from "./utileria";
 import type { DestelloResuelto } from "./dormitorio";
+import { PUPITRES } from "./aula";
 import { Bola, Cil, Cuarto, Fila, Lamina, Letrero, Luz, Mesa, Silla, TINTA, Ventana, circulo, degradado, linea, manchas, pinta, rect, una } from "./piezas";
 
 /**
  * Catálogo · aula de una escuela.
  *   PIZARRA en la pared del fondo, x -3,2…3,2, y 1,5…3,9 (su texto es el letrero `pizarra`): se da clase de pie en [0.9, 0, -7.1]
  *   mesa del maestro en [-3.4, 0, -6.6] (tablero a 0,8), se sienta detrás en z -7,4
- *   PUPITRES (tablero a 0,72): fila de delante en z -4,2 y la de atrás en z -2,2, en x -2,6, 0 y 2,6.
- *     Quien está en su pupitre se sienta detrás, a z + 0,75, y mira a la pizarra (giro 3.14)
+ *   PUPITRES (tablero a 0,72): 12, en filas a z -4,4, -2,9 y -1,4, en x ±0,85 y ±2,55 (aula.ts, con sus asientos)
  */
 const tx = una(() => ({
   pared: pinta(1024, 512, (c) => {
@@ -40,10 +40,10 @@ const tx = una(() => ({
 }));
 const Pupitre: React.FC<{ p: V3; k: number }> = ({ p, k }) => (
   <group>
-    <Mesa p={p} s={[1.5, 0.72]} alto={0.72} color={0xdba565} patas={0x5b6d74} nombre="pupitre" />
+    <Mesa p={p} s={[1.2, 0.72]} alto={0.72} color={0xdba565} patas={0x5b6d74} nombre="pupitre" />
     <Silla p={[p[0], 0, p[2] + 0.85]} rot={Math.PI} color={k % 2 ? 0x4f8fae : 0xd9634a} patas={0x5b6d74} alto={0.46} />
-    <Caja p={[p[0] - 0.36, 0.755, p[2] + 0.06]} s={[0.4, 0.05, 0.3]} color={[0xd9523c, 0x5a9a6e, 0xe9b949, 0x4f7fae, 0xb06a9c, 0xf0ead6][k % 6]} rot={0.2 - hash(k) * 0.4} decor />
-    <Cil p={[p[0] + 0.4, 0.75, p[2]]} r={0.014} h={0.3} rot={[Math.PI / 2, 0, 0.6 + hash(k)]} color={0xf0b23c} lados={6} />
+    <Caja p={[p[0] - 0.33, 0.755, p[2] + 0.12]} s={[0.4, 0.05, 0.3]} color={[0xd9523c, 0x5a9a6e, 0xe9b949, 0x4f7fae, 0xb06a9c, 0xf0ead6][k % 6]} rot={0.2 - hash(k) * 0.4} decor />
+    <Cil p={[p[0] + 0.42, 0.75, p[2] + 0.05]} r={0.014} h={0.3} rot={[Math.PI / 2, 0, 0.6 + hash(k)]} color={0xf0b23c} lados={6} />
   </group>
 );
 
@@ -69,7 +69,7 @@ export const Escuela: React.FC<{ t: number; destellos: DestelloResuelto[]; momen
       <Caja p={[5.8, 0.05, -8.2]} s={[2.9, 0.1, 0.56]} color={0xb0743c} nombre="estantería" />{[0.62, 1.2].map((y) => <Caja key={y} p={[5.8, y, -8.2]} s={[2.9, 0.07, 0.56]} color={0xb0743c} nombre="estantería" />)}{[-1, 1].map((l) => <Caja key={l} p={[5.8 + l * 1.42, 0.62, -8.205]} s={[0.08, 1.05, 0.5]} color={0x8a5530} nombre="estantería" />)}
       {[0.105, 0.66].map((y, i) => <Fila key={y} p={[5.8, y, -8.18]} largo={2.6} alto={0.45} fondo={0.34} colores={[0xd9523c, 0x4f8fae, 0xe9b949, 0x5a9a6e, 0xf4e6c8, 0x8c5a8c]} semilla={i + 5} />)}
       {/* pupitres */}
-      {[-2.6, 0, 2.6].flatMap((k, i) => [-4.2, -2.2].map((z, j) => <Pupitre key={`${i}${j}`} p={[k, 0, z]} k={i * 2 + j} />))}
+      {PUPITRES.map((p, k) => <Pupitre key={k} p={[p.tablero[0], 0, p.tablero[2] + 0.1]} k={k} />)}
       <Luz p={[-3.5, 4.6, -4.6]} color={0xfff2da} fuerza={24} dist={14} /><Luz p={[3.2, 4.6, -5.2]} color={0xffeecb} fuerza={24} dist={14} />
       {destellos.map((d, i) => <Destellos key={i} d={{ c: d.c, t, a: d.a, dur: d.dur, radio: d.radio }} />)}
     </group>

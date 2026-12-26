@@ -35,10 +35,12 @@ plano, sin declararlos. Los letreros salen en el idioma de la ficha y se cambian
   en `[0.9, 0, -5.4]`.
 - **cocina**: de pie ante la encimera, z −6,5 (fogón en x 1,4, fregadero en x −1,6; tablero a 1,0). Sentado a la mesa,
   `[-4.1, 0, -4.6]` con giro 1,57, o `[-1.1, 0, -4.6]` con giro −1,57 (tablero a 0,8).
-- **escuela**: quien da clase, `[0.9, 0, -6.6]`. En un pupitre, `[0, 0.06, -3.34]` con giro 3,14 (tablero a 0,72); los hay
-  en x −2,6, 0 y 2,6.
+- **escuela**: quien da clase, `[0.9, 0, -6.6]`. Los 12 pupitres (tablero a 0,72), en `PUPITRES` de
+  `src/catalogo/aula.ts`, cada uno con su `asiento` (giro 3,14) y su `tablero`. Para llenar la clase, un actor por pupitre:
+  `...PUPITRES.map((p, i) => ({ id: `nino${i}`, …, pos: p.asiento }))`. Si la voz dice cuántos son, que se cuenten.
 - **despacho**: sentado a la mesa del jefe, `[-1.2, 0, -7.25]` (tablero a 0,82). De pie ante el ventanal, `[-3.6, 0, -6.8]`.
-- **tienda**: quien atiende, `[2.4, 0, -6.35]`; quien compra, `[1.6, 0, -3.9]` (mostrador a 1,0).
+- **tienda**: quien atiende, `[2.4, 0, -6.35]`; quien compra, `[1.6, 0, -3.9]` (mostrador a 1,0). La caja se
+  abre con la cosa `cajon` en `[3.4, 1.05, -5.2]`, giro 0,25; se ve con `altura: "alto"` y `angulo: "dcha"`.
 - **carretera**: ante los faros, `[1.2, 0, -3.6]`. `momentos.faros`: se encienden ahí; sin él, están encendidos.
 - **casaVigilante**: sentado en el catre, `[-2.4, 0.12, -6.75]`; de pie, `[0.3, 0, -5.4]`. `momentos.registro`: el cristal del
   botín brilla desde ahí.
@@ -46,7 +48,8 @@ plano, sin declararlos. Los letreros salen en el idioma de la ficha y se cambian
 
 ## Las cosas (`objetos`)
 
-Lo que la historia nombra y hay que ver. `cosa` es una de: `lata`, `lataMonedas`, `monedas`, `saco`, `panes`, `olla`,
+Lo que la historia nombra y hay que ver. `cosa` es una de: `lata`, `lataMonedas`, `monedas` (12, para contarlas),
+`cajon`, `saco`, `pan`, `panes`, `olla`,
 `bolsa`, `papel`, `carta`, `llave`, `libro`, `taza`, `cuchara`. Con `pos` descansa ahí (sobre una mesa, la altura de su
 tablero); con `lleva` va en las manos de ese actor. La cámara la mira por su `id`:
 

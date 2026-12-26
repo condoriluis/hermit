@@ -16,6 +16,8 @@ const renglones = (c: C2, x: number, y: number, w: number, n: number, paso: numb
 };
 const tx = una(() => ({
   lata: pinta(512, 160, (c) => { rect(c, 0, 0, 512, 160, "#b8412f", 0); for (let x = 32; x < 512; x += 64) { c.fillStyle = "#f0d9a4"; c.beginPath(); c.arc(x, 80, 21, 0, 7); c.fill(); c.strokeStyle = TINTA; c.lineWidth = 4; c.stroke(); for (let i = 0; i < 4; i++) { c.fillStyle = "#6b3a22"; c.beginPath(); c.arc(x - 9 + (i % 2) * 17, 72 + (i > 1 ? 15 : 0), 4, 0, 7); c.fill(); } } rect(c, -5, 0, 522, 16, "#f0d9a4", 4); rect(c, -5, 144, 522, 16, "#f0d9a4", 4); }),
+  // la cara de una moneda: su canto rayado, un aro y un ramo; sin él, vista de lejos es una tapa
+  moneda: pinta(128, 128, (c) => { rect(c, 0, 0, 128, 128, "#e3b23c", 0); for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2; linea(c, [[64 + Math.cos(a) * 56, 64 + Math.sin(a) * 56], [64 + Math.cos(a) * 64, 64 + Math.sin(a) * 64]], TINTA, 3); } c.strokeStyle = TINTA; c.lineWidth = 6; c.beginPath(); c.arc(64, 64, 48, 0, 7); c.stroke(); linea(c, [[52, 46], [66, 36], [66, 92]], TINTA, 12); linea(c, [[50, 92], [82, 92]], TINTA, 10); }),
   papel: pinta(256, 340, (c) => { rect(c, 0, 0, 256, 340, "#f6efdc", 6); rect(c, 34, 34, 120, 16, "#3a332a", 0); renglones(c, 34, 84, 188, 8, 27); }),
   sobre: pinta(340, 230, (c) => { rect(c, 0, 0, 340, 230, "#ead9b4", 6); linea(c, [[4, 6], [170, 128], [336, 6]], TINTA, 6); c.fillStyle = "#b8362c"; c.beginPath(); c.arc(170, 126, 24, 0, 7); c.fill(); c.strokeStyle = TINTA; c.lineWidth = 5; c.stroke(); }),
 }));
@@ -23,6 +25,12 @@ const tx = una(() => ({
 const ORO = 0xe3b23c;
 const Hoja: React.FC<{ map: THREE.Texture; w: number; h: number }> = ({ map, w, h }) => (
   <mesh position={[0, h / 2, 0]} rotation={[-0.16, 0, 0]} castShadow><boxGeometry args={[w, h, 0.012]} /><meshStandardMaterial map={map} roughness={0.9} /></mesh>
+);
+const Moneda: React.FC<{ p: V3; r?: number; k?: number; rot?: V3 }> = ({ p, r = 0.062, k = 0, rot = [0, hash(k) * 6, 0] }) => (
+  <group position={p} rotation={rot}>
+    <Cil p={[0, 0, 0]} r={r} h={0.022} color={k % 3 ? ORO : 0xf2cd62} metal={0.35} rough={0.4} lados={28} />
+    <mesh position={[0, 0.0125, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[r * 0.94, 28]} /><meshStandardMaterial map={tx().moneda} roughness={0.5} /></mesh>
+  </group>
 );
 const PIEZAS = {
   /** una lata de galletas, cerrada */
@@ -35,15 +43,30 @@ const PIEZAS = {
   lataMonedas: { tam: 1.15, alto: 0.34, dibuja: () => (
     <group>
       <mesh position={[0, 0.14, 0]} castShadow receiveShadow><cylinderGeometry args={[0.27, 0.27, 0.28, 36]} /><meshStandardMaterial map={tx().lata} roughness={0.5} /></mesh>
-      {Array.from({ length: 26 }, (_, i) => { const a = i * 2.4, r = 0.045 * Math.sqrt(i); return <Cil key={i} p={[Math.cos(a) * r, 0.32 - r * 0.22 + 0.012 * hash(i), Math.sin(a) * r]} r={0.062} h={0.02} color={i % 3 ? ORO : 0xf2cd62} metal={0.35} rough={0.4} rot={[hash(i) * 0.7 - 0.35, 0, hash(i + 9) * 0.7 - 0.35]} />; })}
+      {Array.from({ length: 26 }, (_, i) => { const a = i * 2.4, r = 0.045 * Math.sqrt(i); return <Moneda key={i} k={i} p={[Math.cos(a) * r, 0.32 - r * 0.22 + 0.012 * hash(i), Math.sin(a) * r]} rot={[hash(i) * 0.7 - 0.35, 0, hash(i + 9) * 0.7 - 0.35]} />; })}
       <Cil p={[0.43, 0.27, 0.02]} r={0.285} h={0.05} color={0xe8cf98} lados={36} rot={[0, 0, 1.15]} />
-      {[[-0.4, 0.2], [-0.33, 0.31], [0.16, 0.38]].map(([x, z], i) => <Cil key={`m${i}`} p={[x, 0.013, z]} r={0.062} h={0.022} color={ORO} metal={0.35} rough={0.4} />)}
+      {[[-0.4, 0.2], [-0.33, 0.31], [0.16, 0.38]].map(([x, z], i) => <Moneda key={`m${i}`} k={i} p={[x, 0.013, z]} />)}
     </group>) },
-  /** doce monedas en montones */
-  monedas: { tam: 0.62, alto: 0.12, dibuja: () => (
-    <group>{Array.from({ length: 12 }, (_, i) => { const m = i % 4; return <Cil key={i} p={[-0.24 + m * 0.16 + 0.008 * hash(i), 0.013 + Math.floor(i / 4) * 0.026, (m % 2) * 0.06 + 0.008 * hash(i + 5)]} r={0.068} h={0.024} color={i % 3 ? ORO : 0xf2cd62} metal={0.35} rough={0.4} />; })}</group>) },
+  /** doce monedas contadas, en 3 filas de 4: se pueden contar en pantalla */
+  monedas: { tam: 0.8, alto: 0.04, dibuja: () => (
+    <group>{Array.from({ length: 12 }, (_, i) => <Moneda key={i} k={i} r={0.082} p={[-0.285 + (i % 4) * 0.19 + 0.014 * hash(i), 0.012, -0.19 + Math.floor(i / 4) * 0.19 + 0.014 * hash(i + 5)]} rot={[0, hash(i) * 0.5 - 0.25, 0]} />)}</group>) },
+  /** el cajón de la caja de `tienda`, abierto y casi vacío: va donde está la caja, con su mismo giro (LUGARES.md) */
+  cajon: { tam: 1.05, alto: 0.3, dibuja: () => (
+    <group position={[0, 0.02, 0.44]}>
+      <Caja p={[0, 0.012, 0]} s={[0.56, 0.024, 0.42]} color={0x8a5a34} decor />
+      {[-0.27, 0.27].map((x) => <Caja key={x} p={[x, 0.07, 0]} s={[0.024, 0.14, 0.42]} color={0x33545a} decor />)}<Caja p={[0, 0.075, 0.215]} s={[0.6, 0.17, 0.03]} color={0x33545a} decor />
+      {[-0.09, 0.09].map((x) => <Caja key={x} p={[x, 0.05, 0]} s={[0.014, 0.07, 0.4]} color={0xd9a066} decor />)}
+      {[[-0.18, -0.1], [-0.19, 0.06], [0.01, -0.03]].map(([x, z], i) => <Moneda key={i} k={i} r={0.056} p={[x, 0.036, z]} />)}
+    </group>) },
   /** un saco de tela atado */
-  saco: { tam: 1.1, alto: 0.62, dibuja: () => <Saco p={[0, 0, 0]} /> },
+  saco: { tam: 1.15, alto: 0.68, dibuja: () => <Saco p={[0, 0, 0]} /> },
+  /** un pan en su servilleta: uno para cada quien */
+  pan: { tam: 0.55, alto: 0.2, dibuja: () => (
+    <group>
+      <Caja p={[0, 0.008, 0]} s={[0.42, 0.012, 0.32]} color={0xf6efdc} decor rot={0.12} />
+      <Bola p={[0, 0.1, 0]} r={0.16} s={[1.05, 0.6, 0.82]} color={0xd9964a} />
+      {[-0.06, 0.03].map((d) => <Caja key={d} p={[d, 0.19, 0]} s={[0.022, 0.016, 0.15]} color={0xf3d49a} decor rot={0.5} />)}
+    </group>) },
   /** una pila de panes en su bandeja */
   panes: { tam: 1.2, alto: 0.42, dibuja: () => (
     <group>
@@ -69,7 +92,7 @@ const PIEZAS = {
     <group>
       <Caja p={[0, 0.24, 0]} s={[0.42, 0.48, 0.28]} color={0xc9a06a} decor />
       <Cil p={[-0.1, 0.55, 0]} r={0.045} h={0.34} color={0xe0b069} rot={[0.1, 0, 0.2]} lados={10} />
-      <Bola p={[0.09, 0.52, 0.02]} r={0.09} color={0xf0d24a} /><Bola p={[-0.02, 0.5, 0.07]} r={0.075} color={0xb06a8a} />
+      <Bola p={[0.09, 0.52, 0.02]} r={0.09} color={0xf0d24a} />{[[-0.05, 0.52, 0.09], [0.03, 0.6, -0.04], [0.15, 0.51, 0.1]].map(([x, y, z], i) => <Bola key={i} p={[x, y, z]} r={0.075} color={0xb06a8a} />)}
       {[0, 1, 2].map((i) => <Cil key={i} p={[0.14 + i * 0.02, 0.6, -0.07 + i * 0.03]} r={0.012} h={0.26} color={0x5f9148} rot={[0, 0, -0.25 - i * 0.12]} lados={6} />)}
     </group>) },
   /** una hoja escrita, de pie o en la mano */

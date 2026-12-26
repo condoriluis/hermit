@@ -51,6 +51,8 @@ export type Clave = {
 
 export type ActorFicha = {
   id: string;
+  /** cómo lo llama la voz, si no es la primera palabra de su `id` («la doctora»): el revisor cuida que salga entero ahí */
+  nombre?: string;
   tipo: Tipo;
   animal?: boolean;
   semilla?: number;

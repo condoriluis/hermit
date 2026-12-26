@@ -67,9 +67,9 @@ def main() -> None:
     # lo que se encuadra distinto en cada cuadro: `angulo: "dcha" /* en horizontal: "frente" */`
     if horizontal:
         suya = re.sub(r'"\w+" /\* en horizontal: ("\w+") \*/', r"\1", suya)
-    importa, resto = suya.split("\n", 1)
+    importa, resto = re.match(r"((?:import [^\n]*\n)+)(.*)", suya, re.S).groups()
     tipos = re.sub(r"(/\* ═+ ejemplo mínimo|/\*\* PRUEBA ·).*", "", antes, flags=re.S)
-    ficha.write_text(importa + "\n" + tipos + resto.lstrip("\n"), encoding="utf-8", newline="\n")
+    ficha.write_text(importa + tipos + resto.lstrip("\n"), encoding="utf-8", newline="\n")
     for a in ("guion.md", "descripcion.md"):
         if (origen / a).exists():
             shutil.copyfile(origen / a, destino / a)

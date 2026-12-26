@@ -133,17 +133,17 @@ test('las dos historias pasan el plan en los dos formatos, y cada una se declara
 
 test('un plano repetido para el video y dice cuál repite; volver con otro ángulo vale', () => {
   const dir = historia('sopa')
-  const deLaDoctora = 'sujeto: "doctora", tipo: "medio", angulo: "frente"'
+  const deLaDoctora = 'sujeto: "doctora", tipo: "medio", angulo: "dcha"'
   cambia(dir, 'src/ficha.ts', [
     /\{ t: cuando\("escribe una"\), sala: "hospital", sujeto: "receta".*/,
     `{ t: cuando("escribe una"), sala: "hospital", ${deLaDoctora} },`
   ])
   const r = plan(dir)
   assert.equal(r.ok, false)
-  assert.match(r.dice, /el plano 11 \(.*doctora, medio frente\) repite el plano 10 .*: cambia su `angulo` o su `tipo`/)
+  assert.match(r.dice, /el plano 11 \(.*doctora, medio dcha\) repite el plano 10 .*: cambia su `angulo` o su `tipo`/)
   cambia(dir, 'src/ficha.ts', [
     `cuando("escribe una"), sala: "hospital", ${deLaDoctora}`,
-    `cuando("escribe una"), sala: "hospital", ${deLaDoctora.replace('frente', 'izq')}`
+    `cuando("escribe una"), sala: "hospital", ${deLaDoctora.replace('dcha', 'izq')}`
   ])
   assert.ok(plan(dir).ok)
 })
@@ -281,6 +281,76 @@ for n in MELODIAS:
     fuera[n] = [len(v) - len(set(v)) for v in (ventanas(c, 1), ventanas(c, 4), ventanas(solo, 4))]
 print(json.dumps(fuera))`)
   for (const [n, repetidos] of Object.entries(r)) assert.deepEqual(repetidos, [0, 0, 0], n)
+})
+
+test('los subtítulos se leen en un teléfono: contraste de sobra en cada aspecto, también lo que aún no se dice', async () => {
+  const { ASPECTOS } = await modulo(PLANTILLA, 'aspectos.ts')
+  const luz = (hex: string) => {
+    assert.match(hex, /^#[0-9a-f]{6}$/i, `un color translúcido no asegura su contraste: ${hex}`)
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const v = Number.parseInt(hex.slice(i, i + 2), 16) / 255
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  for (const [nombre, { subtitulos: s }] of Object.entries(
+    ASPECTOS as Record<string, { subtitulos: Record<string, string> & { tam: number } }>
+  )) {
+    for (const cual of ['activa', 'resto', 'inactiva']) {
+      const [claro, oscuro] = [luz(s[cual]), luz(s.borde)].sort((a, b) => b - a)
+      const razon = (claro + 0.05) / (oscuro + 0.05)
+      assert.ok(razon >= 4.5, `${nombre}, ${cual}: ${razon.toFixed(1)}:1`)
+    }
+    assert.ok(s.sombra.includes(s.borde), `${nombre}: el borde no es el que se mide`)
+    assert.ok(s.tam >= 88, `${nombre}: ${s.tam} px`)
+  }
+})
+
+test('el revisor caza la cabeza que parte el borde, y más la de quien nombra la frase', async () => {
+  const { caraCortada, nombrados } = await modulo(PLANTILLA, 'cortadas.ts')
+  const actores = [
+    { id: 'tenderoTienda' },
+    { id: 'elena' },
+    { id: 'nino3' },
+    { id: 'medica', nombre: 'la doctora Ruiz' }
+  ]
+  const voz = [
+    ['El', 1, 1.1],
+    ['tendero', 1.2, 1.5],
+    ['señala', 1.6, 2],
+    ['Elena:', 2.5, 3],
+    ['12', 3.5, 4],
+    ['niños.', 4, 4.3],
+    ['Doctora', 5, 5.4]
+  ]
+  assert.deepEqual(nombrados(actores, voz, 1, 2.4), ['tenderoTienda'])
+  assert.deepEqual(nombrados(actores, voz, 2.5, 3.4), ['elena'])
+  assert.deepEqual(nombrados(actores, voz, 3.5, 4.9), [], '«12 niños» es la clase, no uno')
+  assert.deepEqual(nombrados(actores, voz, 5, 6), ['medica'])
+  const cabeza = { x: 0, y: 0.4, rx: 0.3, ry: 0.2, nombrada: false, deFrente: true, sostiene: false }
+  assert.equal(caraCortada(cabeza), null)
+  // El caso que se escapó: el tendero nombrado y señalando, con la frente fuera del cuadro.
+  assert.equal(caraCortada({ ...cabeza, y: 0.95, nombrada: true }), 'arriba')
+  assert.equal(caraCortada({ ...cabeza, y: 1.1, nombrada: true, deFrente: false }), 'arriba')
+  assert.equal(caraCortada({ ...cabeza, x: -0.9 }), 'un lado')
+  // Rozar el borde, estar fuera o pasar de espaldas sin que nadie lo nombre no es un corte.
+  assert.equal(caraCortada({ ...cabeza, y: 0.82 }), null)
+  assert.equal(caraCortada({ ...cabeza, y: 1.19, nombrada: true }), null)
+  assert.equal(caraCortada({ ...cabeza, y: 0.95, deFrente: false }), null)
+  assert.equal(caraCortada({ ...cabeza, x: -0.95, rx: 0.1, ry: 0.07 }), null, 'gente del fondo')
+  // Lo que lleva en las manos, en detalle: la cara puede quedar fuera, pero no solo la frente.
+  assert.equal(caraCortada({ ...cabeza, y: 1.1, sostiene: true }), null)
+  assert.equal(caraCortada({ ...cabeza, y: 0.95, sostiene: true }), 'arriba')
+})
+
+test('en el aula hay 12 pupitres sin pisarse, cada uno con su asiento detrás', async () => {
+  const { PUPITRES } = await modulo(PLANTILLA, 'catalogo/aula.ts')
+  assert.equal(PUPITRES.length, 12)
+  for (const [i, a] of PUPITRES.entries()) {
+    assert.ok(a.asiento[2] > a.tablero[2] && a.asiento[0] === a.tablero[0])
+    for (const b of PUPITRES.slice(i + 1))
+      assert.ok(Math.abs(a.tablero[0] - b.tablero[0]) > 1.2 || Math.abs(a.tablero[2] - b.tablero[2]) > 1.2)
+  }
 })
 
 test('un letrero se cambia desde el Editor, y un cambio sobre otra versión del video no se aplica', async () => {

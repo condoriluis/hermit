@@ -1,7 +1,16 @@
 import { cuando } from "./cuando";
+import { PUPITRES } from "./catalogo/aula";
 
 /** PRUEBA · historia inventada (server/pruebas-stickman): no se publica. */
 const mira = Math.PI;
+/** los 12 de la clase: los pupitres están vacíos hasta que se les nombra, y a cada uno le llega su pan */
+const CLASE = PUPITRES.map((p, i) => ({ ...p, id: i === 1 ? "nino" : `nino${i}`, t: cuando("encuentran pan") + i * 0.06 }));
+/** los vecinos del pueblo, que se van antes de que Elena espere en la avenida */
+const vecino = (id: string, tipo: ActorFicha["tipo"], semilla: number, pos: V3, giro: number, anda = 0): ActorFicha => ({ id, tipo, semilla, lugar: "avenida", claves: [
+  { t: 0, pose: anda ? "camina" : "parado", pos, giro, cara: "normal", mezcla: 0 },
+  { t: cuando("Se llama"), pos: [pos[0] + anda, 0, pos[2]], mezcla: anda ? cuando("Se llama") : 0.01 },
+  { t: cuando("Todo empieza"), pos: [pos[0], 0, 24], mezcla: 0.01 },
+] });
 export const FICHA: Ficha = {
   aspecto: "tinta",
   musica: "intriga",
@@ -37,26 +46,31 @@ export const FICHA: Ficha = {
     ] },
     { id: "tenderoTienda", tipo: "vendedor", lugar: "tienda", semilla: 7, claves: [
       { t: 0, pose: "parado", pos: [2.4, 0, -6.35], giro: 0, cara: "concentrado", mezcla: 0 },
-      { t: cuando("El tendero señala"), pose: "senala", giro: -0.3, mezcla: 0.3 },
-      { t: cuando("Cobra tan poco"), pose: "parado", pos: [2.4, 0, 10], mezcla: 0.01 },
+      { t: cuando("a la caja le") - 0.1, pos: [-0.2, 0, -6.6], mezcla: 0.01 },
+      { t: cuando("El tendero señala"), pose: "senala", pos: [1.7, 0, -4.0], giro: -1.35, cabeza: { giro: 0.45 }, mezcla: 0.01 },
+      { t: cuando("solo ella"), pose: "parado", pos: [2.4, 0, 10], mezcla: 0.01 },
+      { t: cuando("Cobra tan poco"), pose: "parado", pos: [2.4, 0, 10], giro: 0, cabeza: { giro: 0 }, mezcla: 0.01 },
       { t: cuando("El lunes siguiente"), pose: "parado", pos: [2.4, 0, -6.35], giro: 0, cara: "concentrado", cabeza: { cabeceo: 0.25 }, mezcla: 0.01 },
       { t: cuando("sonríe"), cara: "feliz", cabeza: { cabeceo: 0 }, mezcla: 0.3 },
     ] },
     { id: "brunoTienda", tipo: "vigilante", lugar: "tienda", semilla: 9, claves: [
       { t: 0, pose: "parado", pos: [2.4, 0, 9], giro: -0.2, cara: "concentrado", mezcla: 0 },
-      { t: cuando("Cobra tan poco"), pos: [2.4, 0, -6.35], mezcla: 0.01 },
-      { t: cuando("toma 12 monedas") + 0.7, cabeza: { cabeceo: 0.28 }, mezcla: 0.4 },
-      { t: cuando("compra 12"), pos: [2.4, 0, 9], mezcla: 0.01 },
+      { t: cuando("Cobra tan poco"), pos: [2.75, 0, -6.1], mezcla: 0.01 },
+      { t: cuando("que cada lunes toma") + 0.4, cabeza: { cabeceo: 0.28 }, mezcla: 0.4 },
+      { t: cuando("12 monedas y"), pos: [2.4, 0, 9], mezcla: 0.01 },
     ] },
     { id: "funcionario", tipo: "ingeniero", lugar: "despacho", semilla: 3, claves: [
       { t: 0, pose: "sentado", pos: [-1.2, 0, -7.25], giro: 0.1, cara: "normal", mezcla: 0 },
     ] },
-    { id: "nina", tipo: "nino", lugar: "escuela", semilla: 13, claves: [
-      { t: 0, pose: "sentado", pos: [-2.6, 0.06, -3.34], giro: mira, cara: "feliz", mezcla: 0 },
-    ] },
-    { id: "alumno2", tipo: "alumno", lugar: "escuela", semilla: 17, claves: [
-      { t: 0, pose: "sentado", pos: [2.6, 0.06, -3.34], giro: mira, cara: "feliz", mezcla: 0 },
-    ] },
+    ...CLASE.map((p, i): ActorFicha => ({ id: p.id, tipo: i % 3 === 1 ? "alumno" : "nino", lugar: "escuela", semilla: 11 + i, claves: [
+      { t: 0, pose: "sentado", pos: [p.asiento[0], 0, 24], giro: mira, cara: "concentrado", mezcla: 0 },
+      { t: cuando("12 niños") - 0.05, pos: p.asiento, mezcla: 0.01 },
+      { t: p.t + 0.2, cara: "feliz", mezcla: 0.2 },
+    ] })),
+    vecino("vecina", "mujer", 23, [-3.3, 0, -5.0], 0.6),
+    vecino("panadero", "artesano", 29, [-2.1, 0, -5.3], 0.1),
+    vecino("chico", "alumno", 31, [0.9, 0, -4.5], 1.5, 2.2),
+    vecino("abuela", "abuela", 37, [-0.95, 0, -4.9], -0.5),
     { id: "elenaTienda", tipo: "maestra", lugar: "tienda", semilla: 1, claves: [
       { t: 0, pose: "parado", pos: [-0.6, 0, -4.4], giro: 0.5, mezcla: 0 },
       { t: cuando("solo ella"), giro: 0.2, cara: "sorpresa", mezcla: 0.3 },
@@ -66,14 +80,12 @@ export const FICHA: Ficha = {
       { t: 0, pose: "camina", pos: [-1.9, 0, -6.6], giro: 1.2, mezcla: 0 },
       { t: cuando("cuenta los pupitres"), pose: "senala", pos: [0.9, 0, -6.6], giro: 0, mezcla: 1.4 },
       { t: cuando("niños"), pose: "parado", cara: "concentrado", mezcla: 0.4 },
+      { t: cuando("y que cada lunes") - 0.02, pos: [-1.2, 0, -6.3], mezcla: 0.01 },
       { t: cuando("La sala calla") + 6, pose: "parado", cara: "feliz", pos: [0.9, 0, -6.6], mezcla: 0.01 },
     ] },
-    { id: "nino", tipo: "alumno", lugar: "escuela", semilla: 11, claves: [
-      { t: 0, pose: "sentado", pos: [0, 0.06, -3.34], giro: mira, cara: "normal", mezcla: 0 },
-      { t: cuando("encuentran pan"), cara: "feliz", mezcla: 0.2 },
-    ] },
     { id: "elenaAvenida", tipo: "maestra", lugar: "avenida", semilla: 1, claves: [
-      { t: 0, pose: "sentado", pos: [-5.2, 0, -5.05], giro: 0.35, cara: "concentrado", mezcla: 0 },
+      { t: 0, pose: "sentado", pos: [-5.2, 0, 24], giro: 0.35, mezcla: 0 },
+      { t: cuando("Esa tarde") - 0.05, pos: [-5.2, 0, -5.05], cara: "concentrado", mezcla: 0 },
       { t: cuando("ve salir"), giro: 0.9, cara: "sorpresa", mezcla: 0.3 },
     ] },
     { id: "bruno", tipo: "vigilante", lugar: "avenida", semilla: 9, claves: [
@@ -90,15 +102,18 @@ export const FICHA: Ficha = {
   objetos: [
     { id: "lata", cosa: "lata", lleva: "elena", hasta: cuando("abre la lata") },
     { id: "monedas", cosa: "lataMonedas", pos: [-2.6, 0.8, -3.95], escala: 1.15, desde: cuando("abre la lata") - 0.1 },
-    { id: "cuenta", cosa: "monedas", lugar: "tienda", pos: [2.1, 1.0, -4.9], escala: 1.6 },
-    { id: "panes", cosa: "panes", lugar: "escuela", pos: [0, 0.72, -4.3], escala: 0.72 },
-    { id: "panes2", cosa: "panes", lugar: "escuela", pos: [-2.6, 0.72, -4.3], escala: 0.72 },
-    { id: "panes3", cosa: "panes", lugar: "escuela", pos: [2.6, 0.72, -4.3], escala: 0.72 },
+    { id: "cuenta", cosa: "monedas", lugar: "tienda", pos: [2.35, 1.046, -5.02], hasta: cuando("Elena vuelve") },
+    { id: "tomadas", cosa: "monedas", lugar: "tienda", pos: [2.62, 1.046, -5.02], desde: cuando("Cobra tan poco"), hasta: cuando("compra 12") },
+    { id: "cajon", cosa: "cajon", lugar: "tienda", pos: [3.4, 1.05, -5.2], giro: 0.25, desde: cuando("a la caja le") - 0.2 },
+    ...CLASE.map((p, i): ObjetoFicha => ({ id: `pan${i}`, cosa: "pan", lugar: "escuela", pos: p.tablero, escala: 1.15, desde: p.t })),
     { id: "saco", cosa: "saco", lleva: "bruno" },
     { id: "montana", cosa: "panes", lugar: "casaVigilante", pos: [-0.3, 0.02, -7.3], escala: 1.35 },
     { id: "montana2", cosa: "panes", lugar: "casaVigilante", pos: [1.1, 0.02, -7.5], escala: 1.35 },
   ],
   puntos: {
+    todos: { p: [0, 0.8, -4.0], tam: 9.2, lugar: "escuela" },
+    clase: { p: [0, 0.4, -3], tam: 6.6, lugar: "escuela" },
+    vecinos: { p: [-2.1, 1.3, -5.0], tam: 3.2, lugar: "avenida" },
     sobre: { p: [-2.6, 1.0, -3.95], tam: 1.3 },
     pan: { p: [0.4, 0.4, -7.3], tam: 2.6, lugar: "casaVigilante" },
     publico: { p: [1.2, 1.5, -4.6], tam: 5.2 },
@@ -107,17 +122,20 @@ export const FICHA: Ficha = {
     { t: 0, sala: "juzgado", sujeto: "elena", tipo: "entero", angulo: "dcha", mov: "acercar" },
     { t: cuando("lata de galletas"), sala: "juzgado", sujeto: "lata", tipo: "detalle", angulo: "izq", mov: "acercar" },
     { t: cuando("Es 1987"), sala: "juzgado", sujeto: "sala", tipo: "general", angulo: "frente", mov: "acercar", entrada: "corte", hecho: "H1" },
+    { t: cuando("en Valle Alto"), sala: "avenida", sujeto: "calle", tipo: "general", angulo: "dcha", mov: "acercar", entrada: "corte" },
+    { t: cuando("900 vecinos"), sala: "avenida", sujeto: "vecinos", tipo: "medio", angulo: "frente", mov: "acercar", hecho: "H1" },
     { t: cuando("Se llama"), sala: "juzgado", sujeto: "elena", tipo: "primer", angulo: "dcha", mov: "acercar" },
     { t: cuando("el tendero la"), sala: "juzgado", sujeto: "tendero", tipo: "medio", angulo: "dcha", mov: "quieto", hecho: "H2" },
     { t: cuando("Todo empieza"), sala: "tienda", sujeto: "tienda", tipo: "general", angulo: "frente", mov: "acercar" },
-    { t: cuando("a la caja le"), sala: "tienda", sujeto: "caja", tipo: "detalle", angulo: "izq", mov: "alejar" },
-    { t: cuando("Nunca 11"), sala: "tienda", sujeto: "cuenta", tipo: "detalle", angulo: "dcha", altura: "alto", mov: "rodearIzq" },
-    { t: cuando("El tendero señala"), sala: "tienda", sujeto: "tenderoTienda", tipo: "medio", angulo: "izq", mov: "acercar" },
+    { t: cuando("a la caja le"), sala: "tienda", sujeto: "cajon", tipo: "detalle", angulo: "dcha", altura: "alto", mov: "acercar", entrada: "corte" },
+    { t: cuando("Nunca 11"), sala: "tienda", sujeto: "cuenta", tipo: "detalle", angulo: "frente", altura: "alto", mov: "rodearIzq" },
+    { t: cuando("El tendero señala"), sala: "tienda", sujeto: "tenderoTienda", tipo: "entero", angulo: "perfilIzq", mov: "acercar", entrada: "corte" },
     { t: cuando("solo ella"), sala: "tienda", sujeto: "elenaTienda", tipo: "primer", angulo: "dcha", mov: "alejar" },
     { t: cuando("Elena vuelve"), sala: "escuela", sujeto: "aula", tipo: "general", angulo: "izq", mov: "acercar" },
     { t: cuando("cuenta los pupitres"), sala: "escuela", sujeto: "elenaEscuela", tipo: "entero", angulo: "dcha", altura: "alto", mov: "rodearIzq" },
-    { t: cuando("12 niños"), sala: "escuela", sujeto: "nino", tipo: "medio", angulo: "espalda", mov: "rodearDcha" },
-    { t: cuando("y que cada lunes"), sala: "escuela", sujeto: "panes", tipo: "detalle", angulo: "dcha", altura: "alto", mov: "acercar", hecho: "H3" },
+    { t: cuando("Son 12"), sala: "escuela", sujeto: "pupitres", tipo: "entero", angulo: "frente", altura: "alto", mov: "acercar", hecho: "H3" },
+    { t: cuando("que llegan sin"), sala: "escuela", sujeto: "nino" /* en horizontal: "nino0" */, tipo: "medio", angulo: "frente" /* en horizontal: "izq" */, mov: "acercar", entrada: "corte" },
+    { t: cuando("y que cada lunes"), sala: "escuela", sujeto: "clase", tipo: "dron", angulo: "izq", mov: "acercar", hecho: "H3", entrada: "corte" },
     { t: cuando("Ella creía"), sala: "despacho", sujeto: "funcionario", tipo: "entero", angulo: "izq", mov: "acercar" },
     { t: cuando("Esa tarde"), sala: "avenida", sujeto: "calle", tipo: "general", angulo: "frente", mov: "acercar" },
     { t: cuando("junto al café"), sala: "avenida", sujeto: "elenaAvenida", tipo: "entero", angulo: "dcha", mov: "quieto" },
@@ -128,12 +146,13 @@ export const FICHA: Ficha = {
     { t: cuando("montaña de pan"), sala: "casaVigilante", sujeto: "pan", tipo: "medio", angulo: "izq", altura: "alto", mov: "acercar" },
     { t: cuando("Bruno levanta"), sala: "casaVigilante", sujeto: "brunoCasa", tipo: "entero", angulo: "dcha", mov: "quieto" },
     { t: cuando("no guarda nada"), sala: "casaVigilante", sujeto: "brunoCasa", tipo: "primer", angulo: "frente", mov: "acercar" },
-    { t: cuando("toma 12 monedas"), sala: "tienda", sujeto: "brunoTienda", tipo: "medio", angulo: "dcha", mov: "acercar", entrada: "corte" },
+    { t: cuando("que cada lunes toma"), sala: "tienda", sujeto: "brunoTienda", tipo: "medio", angulo: "izq", altura: "alto", mov: "acercar", entrada: "corte" },
+    { t: cuando("12 monedas y"), sala: "tienda", sujeto: "tomadas", tipo: "detalle", angulo: "izq", altura: "alto", mov: "acercar", entrada: "corte" },
     { t: cuando("compra 12"), sala: "casaVigilante", sujeto: "montana", tipo: "detalle", angulo: "dcha", mov: "acercar", entrada: "corte" },
     { t: cuando("Ahora ante"), sala: "juzgado", sujeto: "juez", tipo: "entero", angulo: "frente", mov: "acercar" },
     { t: cuando("Elena podría"), sala: "juzgado", sujeto: "elena", tipo: "medio", angulo: "dcha", mov: "acercar" },
     { t: cuando("La sala calla"), sala: "juzgado", sujeto: "publico", tipo: "general", angulo: "izq" /* en horizontal: "dcha" */, altura: "alto", mov: "quieto" },
-    { t: cuando("Entonces abre"), sala: "juzgado", sujeto: "sobre", tipo: "medio", angulo: "dcha", altura: "alto", mov: "acercar" },
+    { t: cuando("Entonces abre"), sala: "juzgado", sujeto: "elena", tipo: "medio", angulo: "izq", altura: "alto", mov: "acercar" },
     { t: cuando("624 monedas"), sala: "juzgado", sujeto: "monedas", tipo: "detalle", angulo: "frente", altura: "alto", mov: "acercar", hecho: "H4" },
     { t: cuando("Ha vendido"), sala: "juzgado", sujeto: "elena", tipo: "entero", angulo: "izq", mov: "acercar" },
     { t: cuando("Fui yo"), sala: "juzgado", sujeto: "elena", tipo: "primer", angulo: "frente", mov: "acercar", hecho: "H4" },
@@ -143,7 +162,7 @@ export const FICHA: Ficha = {
     { t: cuando("El lunes siguiente"), sala: "tienda", sujeto: "mostrador", tipo: "general", angulo: "izq", mov: "acercar" },
     { t: cuando("Las cuenta"), sala: "tienda", sujeto: "tenderoTienda", tipo: "medio", angulo: "frente", mov: "acercar" },
     { t: cuando("sonríe"), sala: "tienda", sujeto: "tenderoTienda", tipo: "primer", angulo: "dcha", mov: "quieto" },
-    { t: cuando("En la escuela hay"), sala: "escuela", sujeto: "aula", tipo: "general", angulo: "dcha" /* en horizontal: "frente" */, mov: "acercar" },
+    { t: cuando("En la escuela hay"), sala: "escuela", sujeto: "aula" /* en horizontal: "todos" */, tipo: "general" /* en horizontal: "dron" */, angulo: "dcha", altura: "alto", mov: "acercar" },
   ],
   efectos: [
     [0.05, "sub", 0.2],

@@ -9,7 +9,7 @@ import { Bola, C2, Cielo, Cil, Lamina, Letrero, TINTA, circulo, degradado, linea
  * Catálogo · calle de ciudad a media mañana: la acera con sus tiendas, la calzada, un semáforo y la parada.
  *   ACERA de z -8,3 a -3,2 (y = 0: ahí se está de pie) · CALZADA de z -3 en adelante, 12 cm más baja
  *   café con toldo x -5,6…-0,6 · portal x 0…2 · quiosco de la esquina x 2,4…6,6 (sus fachadas, en z -8,3)
- *   farola [-2.9, 0, -3.7] · semáforo [3.4, 0, -3.6] · banco [-5.2, 0, -5.2] · árbol [5.6, 0, -4.9]
+ *   farola [0.35, 0, -3.7] · semáforo [3.4, 0, -3.6] · banco [-5.2, 0, -5.2] · árbol [5.6, 0, -4.9]
  */
 const ventana = (c: C2, x: number, y: number, w: number, h: number, k: number) => {
   rect(c, x - 7, y - 7, w + 14, h + 14, "#f3e6cd", 4);
@@ -107,10 +107,10 @@ export const Avenida: React.FC<{ t: number; destellos: DestelloResuelto[]; momen
       <Caja p={[0, -0.09, -3.12]} s={[44, 0.22, 0.24]} color={0xf0e4c8} decor />
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.12, 6]} receiveShadow><planeGeometry args={[60, 20]} /><meshStandardMaterial map={x.calzada} roughness={0.95} /></mesh>
       {/* farola */}
-      <Cil p={[-2.9, 0.15, -3.7]} r={0.17} r2={0.11} h={0.3} color={0x24443c} solido="farola" />
-      <Cil p={[-2.9, 2.2, -3.7]} r={0.055} h={4} color={0x24443c} lados={10} solido="farola" />
-      <Bola p={[-2.9, 4.4, -3.7]} r={0.25} color={0xfff2cf} brilla={1.1} />
-      <Cil p={[-2.9, 4.68, -3.7]} r={0.24} r2={0.05} h={0.2} color={0x24443c} />
+      <Cil p={[0.35, 0.15, -3.7]} r={0.17} r2={0.11} h={0.3} color={0x24443c} solido="farola" />
+      <Cil p={[0.35, 2.2, -3.7]} r={0.055} h={4} color={0x24443c} lados={10} solido="farola" />
+      <Bola p={[0.35, 4.4, -3.7]} r={0.25} color={0xfff2cf} brilla={1.1} />
+      <Cil p={[0.35, 4.68, -3.7]} r={0.24} r2={0.05} h={0.2} color={0x24443c} />
       {/* semáforo */}
       <Cil p={[3.4, 1.6, -3.6]} r={0.05} h={3.2} color={0x33363b} lados={10} solido="semáforo" />
       <Caja p={[3.4, 3.1, -3.52]} s={[0.36, 0.98, 0.26]} color={0x2a2c30} nombre="semáforo" />

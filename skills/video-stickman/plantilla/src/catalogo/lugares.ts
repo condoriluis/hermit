@@ -28,7 +28,7 @@ export const DATOS: Record<string, DatosLugar> = {
   },
   avenida: {
     sala: "avenida",
-    puntos: { calle: { p: [-1.9, 2.3, -6.4], tam: 6 }, cafe: { p: [-3.1, 2.1, -7.6], tam: 4 }, quiosco: { p: [4.5, 2, -7.6], tam: 3.8 }, semaforo: { p: [3.4, 3.1, -3.4], tam: 1.5 }, banco: { p: [-5.2, 0.8, -5.2], tam: 2.6 }, portal: { p: [1, 1.6, -8], tam: 3 } },
+    puntos: { calle: { p: [-2.5, 2.3, -6.4], tam: 6 }, cafe: { p: [-3.1, 2.1, -7.6], tam: 4 }, quiosco: { p: [4.5, 2, -7.6], tam: 3.8 }, semaforo: { p: [3.4, 3.1, -3.4], tam: 1.5 }, banco: { p: [-5.2, 0.8, -5.2], tam: 2.6 }, portal: { p: [1, 1.6, -8], tam: 3 } },
     rotulos: { cafe: { es: "CAFÉ CENTRAL", en: "CENTRAL CAFÉ" }, quiosco: { es: "PERIÓDICOS", en: "NEWSSTAND" } },
   },
   juzgado: {
@@ -48,7 +48,7 @@ export const DATOS: Record<string, DatosLugar> = {
   },
   escuela: {
     sala: "escuela",
-    puntos: { aula: { p: [0, 1.9, -6], tam: 6 }, pizarra: { p: [0, 2.7, -8.3], tam: 5 }, pupitres: { p: [0, 0.8, -4], tam: 4.6 }, globo: { p: [-4, 1.15, -6.5], tam: 0.9 }, reloj: { p: [0, 4.95, -8.4], tam: 1.3 }, dibujos: { p: [5.8, 3, -8.4], tam: 2.8 } },
+    puntos: { aula: { p: [0, 1.9, -6], tam: 6 }, pizarra: { p: [0, 2.7, -8.3], tam: 5 }, pupitres: { p: [0, 0.8, -2.8], tam: 6.8 }, globo: { p: [-4, 1.15, -6.5], tam: 0.9 }, reloj: { p: [0, 4.95, -8.4], tam: 1.3 }, dibujos: { p: [5.8, 3, -8.4], tam: 2.8 } },
     rotulos: { pizarra: { es: "Hoy: examen", en: "Today: exam" } },
   },
   despacho: {

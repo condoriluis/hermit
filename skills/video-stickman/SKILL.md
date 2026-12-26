@@ -154,8 +154,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
    - `destellos`: `{ c, en, antes?, dur?, radio?, lugar? }` — `en` es una clave de `TT`.
    - `estilo.subtitulos`: `{ activa, resto, inactiva }` en hex — los colores de los subtítulos
      palabra a palabra (la palabra hablada, las demás activas y las que faltan). Sin declararlo
-     quedan los de siempre (verde lima / blanco / blanco 55 %); si el usuario pide otro color,
-     se declara aquí, no se toca `Video.tsx`.
+     quedan los del aspecto; si el usuario pide otro color, se declara aquí, no se toca `Video.tsx`.
+     Opacos y a 4,5:1 o más contra el `borde` del aspecto: lo que aún no se dice también se lee.
    - `idioma`: solo en un short en inglés (`"en"`); sin él, español.
    - `TT` en `src/mundo.tsx`: un tiempo por momento clave de la voz (sale de `palabras.ts`).
    - Referencia completa de una ficha terminada: `src/ficha.ts` del proyecto

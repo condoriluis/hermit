@@ -18,6 +18,7 @@ import { FICHA } from "./ficha";
 import { LANG, cierraGrupo, sinSignos } from "./idioma";
 import { VOLUMEN_MUSICA, gananciaMusica } from "./musica";
 import { Revisor } from "./revisor";
+import { nombrados } from "./cortadas";
 import { crearDibujo } from "./dibujo";
 import { PALABRAS } from "./palabras";
 
@@ -96,7 +97,7 @@ const Escena: React.FC<{ t: number; revisar: boolean; subtitulos: boolean; letre
       <Mundo t={t} pos={pos} look={look} todos={"libre" in plano || (!!ant && llegando && "libre" in ant)} letreros={letreros} />
       {/* al revisar también se pintan los efectos: así el revisor ve la imagen de verdad */}
       <Efectos t={t} mira={foco?.p ?? look} />
-      {revisar ? <Revisor t={t} sujeto={sujeto} tipo={"libre" in plano ? "mapa" : plano.tipo} subtitulos={subtitulos} llegando={llegando} barrido={barrido} foco={foco} efectos /> : null}
+      {revisar ? <Revisor t={t} nombrados={nombrados(FICHA.actores, PALABRAS, "libre" in plano ? t : plano.t, PLANOS[indice + 1]?.t ?? DUR / FPS)} sostiene={FICHA.objetos?.find((o) => o.id === sujeto)?.lleva} sujeto={sujeto} tipo={"libre" in plano ? "mapa" : plano.tipo} subtitulos={subtitulos} llegando={llegando} barrido={barrido} foco={foco} efectos /> : null}
     </>
   );
 };
@@ -105,7 +106,7 @@ const Escena: React.FC<{ t: number; revisar: boolean; subtitulos: boolean; letre
 type Grupo = { palabras: [string, number, number][]; a: number; b: number };
 // Lo que la declaración del Editor (`src/edicion.json`) publica como estilo propio de los subtítulos: tamaño y los
 // colores del karaoke resueltos (ficha o por omisión). `escribir.mjs` los vuelca tal cual.
-export const SUB_TAM = 84;
+export const SUB_TAM = ASPECTO.subtitulos.tam;
 export const SUB_COLORES = { activa: C_ACTIVA, resto: C_RESTO, inactiva: C_INACTIVA };
 /** Dónde va el texto: en vertical, bajo el centro; apaisado, abajo en un renglón más largo, por encima de la barra y los
  *  controles que el reproductor pone sobre el video (los últimos 110 px). */

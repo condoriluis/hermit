@@ -2,6 +2,7 @@ import React from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { HORIZONTAL } from "./base";
+import { caraCortada } from "./cortadas";
 
 /**
  * Estudio Stickman · REVISOR AUTOMÁTICO (v2, 2 dic 2026).
@@ -10,6 +11,7 @@ import { HORIZONTAL } from "./base";
  *  1. un personaje que ATRAVIESA un mueble, una pared o un objeto (cuerpo, cabeza, piernas o brazos);
  *  2. la cámara metida dentro de un mueble o detrás de una pared;
  *  3. la cara del protagonista del plano cortada por el borde, tapada por algo o debajo de los subtítulos;
+ *     la de cualquier otro, partida por el borde de arriba o de un lado (cortadas.ts), y más si la frase lo nombra;
  *  4. el objeto protagonista del plano fuera del cuadro o tapado;
  *  5. la imagen quemada (una luz demasiado fuerte o demasiado cerca) o casi negra;
  *  6. una mano que no llega a donde se la manda (`manoD`/`manoI` demasiado lejos del hombro).
@@ -63,7 +65,7 @@ const escala = (m: THREE.Object3D) => {
   return Math.min(s.x, s.y, s.z);
 };
 
-export const Revisor: React.FC<{ t: number; sujeto?: string; tipo?: string; subtitulos: boolean; llegando?: boolean; barrido?: boolean; foco?: { p: THREE.Vector3; tam: number; actor: boolean }; efectos?: boolean }> = ({ t, sujeto, tipo, subtitulos, llegando = false, barrido = false, foco, efectos = false }) => {
+export const Revisor: React.FC<{ t: number; sujeto?: string; tipo?: string; subtitulos: boolean; llegando?: boolean; barrido?: boolean; nombrados?: string[]; sostiene?: string; foco?: { p: THREE.Vector3; tam: number; actor: boolean }; efectos?: boolean }> = ({ t, sujeto, tipo, subtitulos, nombrados = [], sostiene, llegando = false, barrido = false, foco, efectos = false }) => {
   const { scene, camera, gl } = useThree();
   const hecho = React.useRef(-1);
   useFrame(() => {
@@ -247,6 +249,22 @@ export const Revisor: React.FC<{ t: number; sujeto?: string; tipo?: string; subt
           }
         }
       }
+    }
+    // 3b · ninguna otra cabeza partida por el borde: ni la de quien nombra la frase ni la de quien da la cara
+    for (const p of llegando ? [] : partes) {
+      if (p.parte !== "cabeza" || p.actor === sujeto) continue;
+      const c = new THREE.Vector3().setFromMatrixPosition(p.m.matrixWorld);
+      const ndc = c.clone().project(camera);
+      if (ndc.z > 1) continue;
+      const r = 0.36 * escala(p.m), dist = c.distanceTo(cam), pc = camera as THREE.PerspectiveCamera;
+      const ry = r / (dist * Math.tan(((pc.fov / 2) * Math.PI) / 180));
+      const deFrente = new THREE.Vector3(0, 0, 1).transformDirection(p.m.matrixWorld).dot(cam.clone().sub(c).normalize()) > 0.2;
+      const nombrada = nombrados.includes(p.actor);
+      const por = caraCortada({ x: ndc.x, y: ndc.y, rx: ry / pc.aspect, ry, nombrada, deFrente, sostiene: p.actor === sostiene });
+      if (!por) continue;
+      const ray = new THREE.Raycaster(cam, c.clone().sub(cam).normalize(), 0.05, Math.max(0.06, dist - r));
+      if (ray.intersectObjects([...solidos, ...paredes], false)[0]) continue;
+      anota({ tipo: "encuadre", que: `el borde le corta la cabeza a ${p.actor} (por ${por})${nombrada ? ", justo cuando la frase lo nombra" : ""}` });
     }
     // 4 · si el plano es de un OBJETO: que se vea entero y que nada se ponga delante
     if (sujeto && foco && !foco.actor && !llegando) {

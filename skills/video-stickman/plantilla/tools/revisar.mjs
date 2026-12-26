@@ -106,7 +106,7 @@ const consejo = {
   atraviesa: "Separa el personaje del mueble (muévelo en su `pos`) o baja/acerca la mano con `manoD`/`manoI` para que quede ENCIMA de la superficie.",
   mano: "Lo que toca está demasiado lejos (el brazo mide 0,68 m desde el hombro): acerca el objeto al personaje, o acerca el personaje (su `pos`), o inclínalo más (`inclina`). Si friega, frota o escribe, la mano tiene que tocar el objeto.",
   camara: "Cambia el `angulo` del plano (por ejemplo de «espalda» a «izq») o usa un plano más cerrado: la cámara se va demasiado lejos.",
-  encuadre: "Prueba otro `angulo` o un plano más abierto («medio» en vez de «primer»). Si algo tapa la cara, mueve ese objeto o rodea con «rodearIzq».",
+  encuadre: "Prueba otro `angulo` o un plano más abierto («medio» en vez de «primer»). Si el borde corta a quien nombra la frase, hazlo `sujeto` del plano, o sácalo del cuadro hasta que le toque. Si algo tapa la cara, mueve ese objeto o rodea con «rodearIzq».",
   luz: "Baja la `intensity` de las luces que se encienden en ese momento (máximo 2) y aléjalas al menos 0,5 m de lo que iluminan. Si brilla un material, baja su `emissiveIntensity` (máximo 0,6).",
 };
 const s = (x) => x.toFixed(1).replace(".", ",");
