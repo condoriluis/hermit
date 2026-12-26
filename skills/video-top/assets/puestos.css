@@ -1,0 +1,242 @@
+/* ==========================================================================
+   TOP CON `puestos` — las piezas y los cinco mundos
+   Los colores y las letras los pone cada top (components/aspecto.py los escribe detrás de este archivo como variables:
+   --pst-fondo, --pst-letra, --pst-acento, --pst-sobre, --pst-otro, --pst-titulo, --pst-texto, --pst-interlinea). Los sitios
+   los pone components/puestos.py, en píxeles del cuadro. Cada capa lleva la clase de su mundo por fuera
+   (`pst-m-cartel`…). Los tops de antes, con `escenas`, usan tokens.css.
+   ========================================================================== */
+
+.pst-frame { position: relative; overflow: hidden; background: var(--pst-fondo); font-variant-numeric: lining-nums; }
+.pst-frame * { box-sizing: border-box; }
+/* Lo que mide el director es la letra: su relleno va por fuera. */
+.pst-frame [data-caja] { box-sizing: content-box; }
+.pst-layer { position: absolute; }
+.pst-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.pst-layer img { display: block; }
+.pst-clip { position: absolute; inset: 0; overflow: hidden; }
+
+/* ---- las letras ----------------------------------------------------------- */
+.pst-letra-titulo { font-family: var(--pst-titulo), sans-serif; line-height: var(--pst-interlinea); text-wrap: balance; white-space: pre-line; }
+.pst-letra-texto { font-family: var(--pst-texto), sans-serif; line-height: 1.22; text-wrap: pretty; white-space: pre-line; }
+.pst-mayus { text-transform: uppercase; }
+.pst-columna { position: absolute; inset: 0; display: flex; flex-direction: column; color: var(--pst-letra); gap: 14px; }
+.pst-columna > * { flex: none; }
+.pst-fila { display: flex; justify-content: space-between; align-items: baseline; width: 100%; }
+.pst-explica { gap: 18px; }
+.pst-cifra, .pst-lugar { color: var(--pst-acento); }
+.pst-valor, .pst-medida { color: var(--pst-acento); }
+.pst-medida { line-height: 1.1; }
+.pst-rotulo { line-height: 1.08; }
+.pst-antetitulo, .pst-fuente { opacity: 0.86; }
+.pst-ilustra { background: var(--pst-fondo); color: var(--pst-letra); padding: 4px 14px; }
+.pst-centro { text-align: center; }
+
+/* ---- el suelo -------------------------------------------------------------- */
+.pst-suelo { position: absolute; inset: 0; background: var(--pst-fondo); overflow: hidden; }
+.pst-suelo::after { content: ""; position: absolute; inset: 0; }
+.pst-m-cartel .pst-suelo::after { background: linear-gradient(102deg, transparent 61%, color-mix(in srgb, var(--pst-letra) 7%, transparent) 61.1%); }
+.pst-m-cartel .pst-suelo-puesto::after { background: linear-gradient(102deg, var(--pst-acento) 34%, transparent 34.1%); }
+.pst-m-cartel .pst-suelo-golpe::after { background: linear-gradient(102deg, var(--pst-acento) 52%, transparent 52.1%); }
+.pst-m-lamina .pst-suelo::after { inset: 26px; border: 3px solid var(--pst-letra); outline: 1px solid var(--pst-letra); outline-offset: -14px; opacity: 0.55; }
+.pst-m-plano .pst-suelo::after {
+  background-image:
+    linear-gradient(currentColor 2px, transparent 2px), linear-gradient(90deg, currentColor 2px, transparent 2px),
+    linear-gradient(currentColor 1px, transparent 1px), linear-gradient(90deg, currentColor 1px, transparent 1px);
+  background-size: 240px 240px, 240px 240px, 48px 48px, 48px 48px;
+  color: var(--pst-letra); opacity: 0.11;
+}
+.pst-m-arcade .pst-suelo::after {
+  background: repeating-linear-gradient(0deg, transparent 0 8px, color-mix(in srgb, var(--pst-letra) 5%, transparent) 8px 16px);
+}
+.pst-m-arcade .pst-suelo-puesto::after {
+  background:
+    conic-gradient(color-mix(in srgb, var(--pst-acento) 26%, transparent) 25%, transparent 0 50%, color-mix(in srgb, var(--pst-acento) 26%, transparent) 0 75%, transparent 0) 0 0 / 96px 96px;
+  mask-image: linear-gradient(#000 0 7%, transparent 7% 93%, #000 93%);
+}
+.pst-m-revista .pst-suelo::after { inset: auto; }
+.pst-m-revista .pst-suelo-puesto { background: linear-gradient(90deg, color-mix(in srgb, var(--pst-acento) 14%, var(--pst-fondo)) 46%, var(--pst-fondo) 46%); }
+.pst-suelta { position: absolute; inset: 0; }
+.pst-filo { fill: var(--pst-acento); }
+.pst-destello { position: absolute; inset: 0; background: var(--pst-letra); }
+
+/* ---- por dónde va, y de quién se habla -------------------------------------- */
+.pst-falta { fill: var(--pst-letra); opacity: 0.24; }
+.pst-ya { fill: var(--pst-letra); opacity: 0.72; }
+.pst-va { fill: var(--pst-acento); }
+.pst-tacha { stroke: var(--pst-letra); stroke-width: 6; }
+.pst-sello { fill: none; stroke: var(--pst-acento); stroke-width: 6; }
+.pst-marcador.pst-en-foto { position: absolute; inset: -14px; background: var(--pst-fondo); padding: 0; }
+.pst-marcador.pst-en-foto svg { inset: 14px; width: calc(100% - 28px); height: calc(100% - 28px); }
+.pst-chapa { position: absolute; left: 0; top: 0; display: flex; align-items: stretch; width: max-content; max-width: 100%; height: 78px; }
+.pst-chapa > * { display: flex; align-items: center; line-height: 1; white-space: nowrap; }
+.pst-chapa-num { background: var(--pst-acento); color: var(--pst-sobre); min-width: 84px; justify-content: center; }
+.pst-chapa-nombre { padding: 0 24px; background: color-mix(in srgb, var(--pst-letra) 11%, var(--pst-fondo)); color: var(--pst-letra); }
+.pst-m-lamina .pst-chapa, .pst-m-revista .pst-chapa { border-bottom: 4px solid var(--pst-acento); }
+.pst-m-lamina .pst-chapa-nombre, .pst-m-revista .pst-chapa-nombre { background: var(--pst-fondo); }
+.pst-m-plano .pst-chapa { outline: 3px solid var(--pst-acento); outline-offset: -3px; }
+.pst-m-arcade .pst-chapa { box-shadow: 0 0 0 6px var(--pst-letra); }
+.pst-m-cartel .pst-chapa { clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%); }
+.pst-m-cartel .pst-chapa-nombre { padding-right: 46px; }
+
+/* ---- el recuadro de una gráfica ----------------------------------------------- */
+.pst-panel, .pst-retrato { position: absolute; inset: 0; }
+.pst-dentro { position: absolute; inset: 0; overflow: hidden; }
+.pst-retrato .pst-dentro > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pst-m-cartel .pst-panel { background: color-mix(in srgb, var(--pst-letra) 8%, var(--pst-fondo)); border-bottom: 12px solid var(--pst-acento); }
+.pst-m-lamina .pst-panel { background: color-mix(in srgb, #fff 55%, var(--pst-fondo)); border: 3px solid var(--pst-letra); }
+.pst-m-plano .pst-panel { border: 3px solid color-mix(in srgb, var(--pst-letra) 70%, var(--pst-fondo)); background: color-mix(in srgb, var(--pst-letra) 4%, var(--pst-fondo)); }
+.pst-m-arcade .pst-panel { background: color-mix(in srgb, #000 35%, var(--pst-fondo)); border: 10px solid var(--pst-letra); }
+.pst-m-revista .pst-panel { background: color-mix(in srgb, var(--pst-acento) 9%, var(--pst-fondo)); }
+.pst-panel.pst-cielo { border-color: transparent; background: none; }
+
+.pst-m-cartel .pst-retrato { clip-path: polygon(16% 0, 100% 0, 84% 100%, 0 100%); }
+.pst-m-cartel .pst-de-foto, .pst-m-cartel .pst-de-duelo { clip-path: polygon(5% 0, 100% 0, 95% 100%, 0 100%); }
+.pst-m-lamina .pst-retrato { background: #fff; padding: 0; border: 3px solid var(--pst-letra); }
+.pst-m-lamina .pst-retrato .pst-dentro { inset: 20px; }
+.pst-m-plano .pst-retrato { border: 3px solid var(--pst-letra); }
+.pst-m-plano .pst-retrato::after {
+  content: ""; position: absolute; inset: -18px; color: var(--pst-acento);
+  background:
+    linear-gradient(currentColor, currentColor) 0 0 / 60px 8px, linear-gradient(currentColor, currentColor) 0 0 / 8px 60px,
+    linear-gradient(currentColor, currentColor) 100% 0 / 60px 8px, linear-gradient(currentColor, currentColor) 100% 0 / 8px 60px,
+    linear-gradient(currentColor, currentColor) 0 100% / 60px 8px, linear-gradient(currentColor, currentColor) 0 100% / 8px 60px,
+    linear-gradient(currentColor, currentColor) 100% 100% / 60px 8px, linear-gradient(currentColor, currentColor) 100% 100% / 8px 60px;
+  background-repeat: no-repeat;
+}
+.pst-m-arcade .pst-retrato { border: 12px solid var(--pst-letra); box-shadow: 18px 18px 0 var(--pst-acento); }
+.pst-sin-foto .pst-dentro { background: color-mix(in srgb, var(--pst-letra) 10%, var(--pst-fondo)); }
+
+/* ---- las figuras ---------------------------------------------------------------- */
+.pst-uno .pst-lleno, rect.pst-uno, circle.pst-uno { fill: var(--pst-acento); }
+.pst-dos .pst-lleno, rect.pst-dos, circle.pst-dos { fill: var(--pst-otro); }
+.pst-apagado .pst-lleno, rect.pst-apagado { fill: color-mix(in srgb, var(--pst-letra) 22%, var(--pst-fondo)); }
+.pst-corte { fill: none; stroke: var(--pst-fondo); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.pst-m-plano .pst-figura .pst-lleno { fill-opacity: 0.3; stroke-width: 3; vector-effect: non-scaling-stroke; }
+.pst-m-plano .pst-uno .pst-lleno { stroke: var(--pst-acento); }
+.pst-m-plano .pst-dos .pst-lleno { stroke: var(--pst-otro); }
+.pst-m-plano .pst-apagado .pst-lleno { stroke: color-mix(in srgb, var(--pst-letra) 40%, var(--pst-fondo)); }
+.pst-m-plano .pst-corte { stroke: var(--pst-letra); opacity: 0.6; }
+.pst-piso { fill: none; stroke: var(--pst-letra); stroke-width: 5; vector-effect: non-scaling-stroke; }
+.pst-cota { fill: none; stroke: var(--pst-letra); stroke-width: 5; }
+.pst-cota[pathLength], .pst-senal, .pst-hilo, .pst-flecha, .pst-trazo { stroke-dasharray: 1 1.1; }
+.pst-guia { fill: none; stroke: var(--pst-letra); stroke-width: 3; opacity: 0.6; }
+.pst-disco { stroke: var(--pst-fondo); stroke-width: 4; }
+
+/* ---- el mapa ---------------------------------------------------------------------- */
+.pst-mar { fill: color-mix(in srgb, var(--pst-otro) 24%, var(--pst-fondo)); }
+.pst-meridianos { fill: none; stroke: var(--pst-letra); stroke-width: 1.5; opacity: 0.2; }
+.pst-tierra { fill: color-mix(in srgb, var(--pst-letra) 46%, var(--pst-fondo)); stroke: var(--pst-fondo); stroke-width: 1; }
+.pst-giro { stroke: none; visibility: hidden; }
+.pst-pais { fill: var(--pst-acento); stroke: var(--pst-fondo); stroke-width: 1; }
+.pst-borde { fill: none; stroke: var(--pst-letra); stroke-width: 5; vector-effect: non-scaling-stroke; }
+.pst-pin { fill: var(--pst-letra); stroke: var(--pst-fondo); stroke-width: 6; }
+.pst-onda { fill: none; stroke: var(--pst-letra); stroke-width: 6; }
+
+/* ---- el dibujo ------------------------------------------------------------------------ */
+.pst-nodo { fill: color-mix(in srgb, var(--pst-letra) 12%, var(--pst-fondo)); stroke: var(--pst-letra); stroke-width: 5; }
+.pst-flecha, .pst-senal, .pst-hilo { fill: none; stroke: var(--pst-letra); stroke-width: 6; }
+.pst-punta { fill: none; stroke: var(--pst-letra); stroke-width: 6; stroke-linecap: square; }
+.pst-bola { fill: var(--pst-acento); }
+.pst-capa { fill: color-mix(in srgb, var(--pst-otro) calc(20% + var(--n) * 70%), var(--pst-fondo)); stroke: var(--pst-fondo); stroke-width: 3; }
+.pst-hilo { stroke: var(--pst-letra); stroke-width: 7; }
+.pst-punto { fill: var(--pst-acento); stroke: var(--pst-fondo); stroke-width: 4; }
+.pst-onda-fija { fill: none; stroke: var(--pst-letra); stroke-width: 5; }
+.pst-marca-valor { background: var(--pst-fondo); color: var(--pst-letra); padding: 4px 16px; }
+.pst-trazo { fill: none; stroke: var(--pst-letra); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.pst-columna:has(> .pst-fila) .pst-rotulo, .pst-columna:has(> .pst-fila) .pst-medida { white-space: nowrap; }
+
+/* ---- antes y ahora --------------------------------------------------------------------- */
+.pst-cortina { position: absolute; inset: 0; overflow: hidden; }
+.pst-cortina img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pst-tirador { position: absolute; inset: 0; background: var(--pst-acento); }
+.pst-tirador i { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px; background: var(--pst-acento); clip-path: polygon(0 50%, 42% 8%, 42% 92%, 42% 8%, 58% 8%, 100% 50%, 58% 92%, 42% 92%); }
+.pst-fecha { background: var(--pst-fondo); color: var(--pst-letra); padding: 8px 22px; line-height: 1.1; }
+.pst-fecha-ahora { background: var(--pst-acento); color: var(--pst-sobre); }
+
+/* ---- la lupa ------------------------------------------------------------------------------- */
+.pst-con-foto .pst-dentro > img { position: absolute; max-width: none; }
+.pst-velo { position: absolute; inset: 0; background: color-mix(in srgb, var(--pst-fondo) 58%, transparent); }
+.pst-aro { fill: none; stroke: var(--pst-acento); stroke-width: 9; }
+.pst-lupa { position: absolute; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 12px var(--pst-acento), 0 20px 50px rgba(0, 0, 0, 0.45); }
+.pst-lupa img { position: absolute; max-width: none; }
+.pst-m-arcade .pst-lupa, .pst-m-plano .pst-lupa { border-radius: 0; }
+
+/* ---- una foto a todo el cuadro ---------------------------------------------------------------- */
+.pst-llena { position: absolute; inset: 0; overflow: hidden; }
+.pst-llena > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pst-sombra { position: absolute; inset: 0; background: linear-gradient(to top, var(--pst-fondo) 12%, color-mix(in srgb, var(--pst-fondo) 78%, transparent) 38%, transparent 62%); }
+.pst-dato { border-left: 14px solid var(--pst-acento); padding-left: 30px; }
+
+/* ---- la tarjeta de un puesto --------------------------------------------------------------------- */
+.pst-num { line-height: 0.9; white-space: nowrap; }
+.pst-caja-num { overflow: visible; }
+.pst-m-cartel .pst-num { color: var(--pst-sobre); }
+.pst-m-cartel .pst-nombre { background: var(--pst-letra); color: var(--pst-fondo); padding: 10px 30px 4px; }
+.pst-m-cartel .pst-valor { background: var(--pst-fondo); color: var(--pst-acento); padding: 6px 30px; }
+.pst-m-cartel .pst-placa, .pst-m-cartel .pst-resultado, .pst-m-cartel .pst-placa-caida { gap: 0; }
+.pst-m-cartel .pst-categoria { background: var(--pst-fondo); color: var(--pst-acento); padding: 10px 30px 4px; }
+.pst-m-cartel .pst-apertura .pst-promesa { color: var(--pst-letra); -webkit-text-stroke: 0.14em var(--pst-fondo); paint-order: stroke fill; }
+.pst-m-cartel .pst-cuantos { color: var(--pst-sobre); line-height: 0.95; }
+.pst-m-lamina .pst-num { background: var(--pst-acento); color: var(--pst-sobre); width: 230px; height: 230px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.pst-m-lamina .pst-nombre { border-bottom: 3px solid var(--pst-letra); padding-bottom: 14px; }
+.pst-m-lamina .pst-categoria { color: var(--pst-acento); }
+.pst-m-plano .pst-num { color: transparent; -webkit-text-stroke: 9px var(--pst-acento); }
+.pst-m-plano .pst-valor { border: 3px solid var(--pst-acento); padding: 6px 20px; background: var(--pst-fondo); }
+.pst-m-plano .pst-categoria { color: var(--pst-acento); }
+.pst-m-arcade .pst-num { color: var(--pst-acento); text-shadow: 12px 12px 0 color-mix(in srgb, var(--pst-letra) 34%, var(--pst-fondo)); }
+.pst-m-arcade .pst-valor { background: var(--pst-acento); color: var(--pst-sobre); padding: 8px 22px; }
+.pst-m-arcade .pst-categoria { color: var(--pst-acento); }
+.pst-m-revista .pst-num { color: var(--pst-acento); line-height: 0.8; }
+.pst-m-revista .pst-nombre { background: var(--pst-fondo); padding: 18px 26px 6px; }
+.pst-m-revista .pst-valor { background: var(--pst-fondo); padding: 0 26px 14px; }
+.pst-m-revista .pst-placa { gap: 0; }
+.pst-m-revista .pst-categoria { background: var(--pst-fondo); color: var(--pst-acento); padding: 14px 26px; }
+.pst-cuantos { color: var(--pst-acento); }
+.pst-regla { gap: 22px; }
+.pst-m-cartel .pst-tira { clip-path: none; }
+.pst-m-arcade .pst-tira { box-shadow: none; border-width: 8px; }
+.pst-m-lamina .pst-tira .pst-dentro { inset: 10px; }
+.pst-tapado { position: absolute; inset: 0; background: var(--pst-acento); }
+.pst-signo-chico { color: var(--pst-sobre); line-height: 1; }
+
+.pst-layer .pst-explica .pst-valor { background: none; border: 0; padding: 0; color: var(--pst-acento); }
+
+/* ---- el tablero ------------------------------------------------------------------------------------ */
+.pst-celda { position: absolute; inset: 0; display: flex; align-items: center; gap: 22px; padding: 0 30px; color: var(--pst-letra); background: color-mix(in srgb, var(--pst-letra) 12%, var(--pst-fondo)); }
+.pst-celda-num { color: var(--pst-acento); flex: none; }
+.pst-celda-nombre { line-height: 1.08; }
+.pst-angosta { flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; }
+.pst-cayo { background: color-mix(in srgb, var(--pst-letra) 6%, var(--pst-fondo)); color: color-mix(in srgb, var(--pst-letra) 62%, var(--pst-fondo)); }
+.pst-cae { background: var(--pst-acento); color: var(--pst-sobre); }
+.pst-cae .pst-celda-num { color: var(--pst-sobre); }
+.pst-raya path { fill: none; stroke: var(--pst-letra); stroke-width: 7; vector-effect: non-scaling-stroke; opacity: 0.7; }
+.pst-cae .pst-raya path { stroke: var(--pst-sobre); stroke-dasharray: 1 1.1; opacity: 1; vector-effect: none; stroke-width: 3; }
+.pst-m-lamina .pst-celda, .pst-m-revista .pst-celda { border-bottom: 4px solid var(--pst-letra); }
+.pst-m-plano .pst-celda { outline: 3px solid color-mix(in srgb, var(--pst-letra) 60%, var(--pst-fondo)); }
+.pst-m-arcade .pst-celda { border: 8px solid color-mix(in srgb, var(--pst-letra) 70%, var(--pst-fondo)); }
+.pst-fuera { background: var(--pst-acento); color: var(--pst-sobre); padding: 8px 26px; line-height: 1.1; }
+
+/* ---- la pista y el duelo ----------------------------------------------------------------------------- */
+.pst-lona { fill: var(--pst-otro); }
+.pst-pliegue { fill: none; stroke: var(--pst-fondo); stroke-width: 6; opacity: 0.4; }
+.pst-signo { color: var(--pst-fondo); line-height: 1; }
+.pst-contra { background: var(--pst-acento); color: var(--pst-sobre); padding: 14px 30px; line-height: 1; }
+.pst-lado-0 { color: var(--pst-acento); }
+.pst-lado-1 { color: var(--pst-otro); }
+.pst-sello-gana { background: var(--pst-letra); color: var(--pst-fondo); padding: 12px 26px; line-height: 1; }
+.pst-resultado { gap: 4px; }
+.pst-resultado .pst-valor { color: var(--pst-letra); background: none; border: 0; padding: 0; }
+.pst-gano .pst-nombre, .pst-gano .pst-valor { color: var(--pst-acento); }
+.pst-m-cartel .pst-resultado .pst-nombre, .pst-m-revista .pst-resultado .pst-nombre { background: none; padding: 0; color: var(--pst-letra); }
+.pst-m-cartel .pst-gano .pst-nombre, .pst-m-revista .pst-gano .pst-nombre { color: var(--pst-acento); }
+.pst-m-lamina .pst-resultado .pst-nombre { border: 0; padding: 0; }
+
+/* ---- los subtítulos: en su faja, o con contorno en `cartel` ---------------------------------------------- */
+.pst-renglon { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
+.pst-subtitulo { white-space: nowrap; line-height: 1.2; font-family: var(--pst-texto), sans-serif; color: var(--pst-letra); background: var(--pst-fondo); padding: 10px 26px; }
+.pst-subtitulo .w.on { color: var(--pst-acento); }
+.pst-m-cartel .pst-subtitulo { font-family: var(--pst-titulo), sans-serif; color: #fff; background: none; -webkit-text-stroke: 0.2em #0b0b0c; paint-order: stroke fill; letter-spacing: 0.012em; }
+.pst-m-lamina .pst-subtitulo, .pst-m-revista .pst-subtitulo { box-shadow: inset 0 -5px 0 var(--pst-acento); }
+.pst-m-plano .pst-subtitulo { outline: 3px solid var(--pst-acento); }
+.pst-m-arcade .pst-subtitulo { box-shadow: 0 0 0 6px var(--pst-letra); }
+.pst-m-lamina .pst-subtitulo .w.on, .pst-m-revista .pst-subtitulo .w.on { background: var(--pst-acento); color: var(--pst-sobre); box-shadow: 0 0 0 0.09em var(--pst-acento); }
