@@ -42,6 +42,9 @@ REPOSO = {"atlas": 0.46, "noche": 0.56, "cartel": 0.24}
 # Lo más cerca que se mira: con menos de 14 grados de ancho las costas ya se ven a pedazos.
 TOPE = {True: 76.0, False: 118.0}
 SUELO = {True: 3.4, False: 5.4}
+# En vertical lo que se cuenta va abajo, junto a su fuente: en medio dejaría vacío el tercio de abajo. Una ruta no: sus
+# nombres quedarían bajo lo que se escribe.
+BAJA = {True: 0.85, False: None}
 # Lo cerca que se abre el video cuando empieza con un viaje, en píxeles por grado.
 FILA = 3.8  # lo que separa a dos naves de una flota, en esloras; el de pinta.ts
 TAMANO = {True: 25 * 1.15 * 0.74, False: 25 * 1.1 * 0.74}  # lo grande de una nave de cerca, en vertical y en horizontal
@@ -294,9 +297,9 @@ class _Director:
         """La cámara de un momento. De muy lejos no se inclina: arriba se vería el mundo dos veces."""
         t = REPOSO[self.nombre]
         self.sur = min(self.sur, *(plano.latitud(max(p[1], -300)) for p in ps))
-        cam = plano.encuadra(ps, caja, self.ancho, self.alto, 0.0, TOPE[self.v] * tope, SUELO[self.v])
+        cam = plano.encuadra(ps, caja, self.ancho, self.alto, 0.0, TOPE[self.v] * tope, SUELO[self.v], self.baja)
         t *= min(1.0, max(0.0, (cam[2] / SUELO[self.v] - 1.15) / 1.2))
-        cam = plano.encuadra(ps, caja, self.ancho, self.alto, t, TOPE[self.v] * tope, SUELO[self.v]) if t else cam
+        cam = plano.encuadra(ps, caja, self.ancho, self.alto, t, TOPE[self.v] * tope, SUELO[self.v], self.baja) if t else cam
         return cam
 
     def clavada(self, p: tuple, pin: tuple, s: float) -> tuple:
@@ -1030,7 +1033,8 @@ class _Director:
         for k, (mo, (a, b)) in enumerate(zip(self.mos, self.tramos)):
             g, tipo = mo["g"], mo["tipo"]
             tiene_reloj = "desde" in g or tipo == "frente" or tipo == "ruta" and any(p["fecha"] for p in g["ruta"]["paradas"][g["a"]:g["b"] + 1]) or tipo == "flujo" and isinstance(g["flujo"]["fecha"], int)
-            caja = self.m.foco(tiene_reloj, con_titulo[k])
+            caja = self.m.foco(tiene_reloj, con_titulo[k], "" if g["vista"] and tipo != "ruta" else tipo, bool(mo.get("nota")) or tipo in ("flujo", "comparacion"))
+            self.baja = None if tipo == "ruta" else BAJA[self.v]
             self.extra = [plano.punto(*p) for p in g["vista"]]
             if "escena" not in g:
                 self.con(k, mo, a, b)
