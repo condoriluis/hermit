@@ -217,7 +217,7 @@ def _planos(fotos_caja, segundos: float, pedidos, cambia: float, cada_golpe: flo
     if pedidos:
         tamanos = list(pedidos)
     else:
-        n = max(1, int(segundos / cambia + 0.35))
+        n = max(2 if segundos > 4.2 else 1, int(segundos / cambia + 0.35))
         tamanos = {1: ["general"], 2: azar.choice([["general", "medio"], ["detalle", "general"], ["general", "detalle"]])}.get(n) or [
             ["general", "medio", "detalle"][i % 3] if i % 2 or i % 3 != 1 else "medio" for i in range(n)]
     n = len(tamanos)
@@ -318,7 +318,8 @@ class Compositor:
         _, planta, orden, texto = min(opciones, key=lambda o: o[0])
         self.puestas.append(planta)
         self.sencilla = bool(texto) and len(planta["cajas"]) == 1
-        return self._arma(planta, orden, texto, fotos, segundos, planos)
+        # La última imagen se queda: no corta.
+        return self._arma(planta, orden, texto, fotos, segundos, planos or (["general"] if papel == "cierre" else None))
 
     def _bajo_lo_dicho(self, planta: dict, orden: list[dict]) -> bool:
         """Si los subtítulos caerían sobre lo que se cuida."""

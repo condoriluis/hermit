@@ -110,7 +110,7 @@ const VELO: Record<Datos["tema"], [string, number]> = {
 const Imagen: FC<{ p: Pieza; b?: Bloque; f: number; pre: number }> = ({ p, b, f, pre }) => (
   <>
     <Vista p={p} f={f} pre={pre} />
-    {b?.sobre && <div style={{ position: "absolute", left: -p.caja[0], top: -p.caja[1], width: W, height: H, background: sombra(b) }} />}
+    {b?.sobre && TEMA !== "producto" && <div style={{ position: "absolute", left: -p.caja[0], top: -p.caja[1], width: W, height: H, background: sombra(b) }} />}
     <div style={{ position: "absolute", inset: 0, background: VELO[TEMA][0], opacity: VELO[TEMA][1], mixBlendMode: "soft-light" }} />
   </>
 );
@@ -121,7 +121,7 @@ const sombra = (b: Bloque) => {
   const [x, y, w, h] = b.caja;
   const n = (a: number) => `rgba(8,10,14,${a})`;
   // Con paradas en curva: en línea recta, donde acaba se ve como un borde.
-  return `radial-gradient(${w * 0.72 + 300}px ${h * 0.72 + 230}px at ${x + w / 2}px ${y + h / 2}px, ${n(0.62)}, ${n(0.56)} 30%, ${n(0.4)} 52%, ${n(0.18)} 74%, ${n(0.05)} 90%, ${n(0)})`;
+  return `radial-gradient(${w * 0.75 + 420}px ${h * 0.8 + 330}px at ${x + w / 2}px ${y + h / 2}px, ${n(0.56)}, ${n(0.5)} 24%, ${n(0.34)} 45%, ${n(0.17)} 64%, ${n(0.06)} 82%, ${n(0.015)} 93%, ${n(0)})`;
 };
 
 const enPoli = (poli: [number, number][], corre = 0) => `polygon(${poli.map(([x, y]) => `calc(${x * 100}% ) calc(${y * 100}% + ${corre}px)`).join(", ")})`;
@@ -388,7 +388,7 @@ const useTexto = (id: string, clase: string, suyo: Renglones, f: number, desde: 
 const Titulo: FC<{ e: Escena; b: Bloque; t: Renglones; f: number; desde: number; color: string }> = ({ e, b, t, f, desde, color }) => {
   const x = useTexto(`${e.id}-titulo`, "titulo", t, f, desde);
   return (
-    <div style={{ ...letraDe(D.letras.titulo, t.tam), color, visibility: x.visible ? undefined : "hidden", ...(TEMA === "evento" ? { WebkitTextStroke: ".016em currentColor" } : {}), ...(TEMA === "deporte" ? { transform: "skewX(-8deg)", transformOrigin: "0 100%" } : {}), ...(b.sobre ? { textShadow: "0 2px 6px rgba(0,0,0,.4), 0 2px 30px rgba(0,0,0,.5)" } : {}), ...x.letra }}>
+    <div style={{ ...letraDe(D.letras.titulo, t.tam), color, visibility: x.visible ? undefined : "hidden", ...(TEMA === "evento" ? { WebkitTextStroke: ".016em currentColor" } : {}), ...(TEMA === "deporte" ? { transform: "skewX(-8deg)", transformOrigin: "0 100%" } : {}), ...(b.sobre && TEMA !== "producto" ? { textShadow: "0 2px 6px rgba(0,0,0,.4), 0 2px 30px rgba(0,0,0,.5)" } : {}), ...x.letra }}>
       {x.lineas.map((linea, i) => renglon({ linea, i, n: x.lineas.length, k: x.k }))}
     </div>
   );
@@ -430,15 +430,20 @@ const Rotulo: FC<{ e: Escena; b: Bloque; t: Renglones; f: number; desde: number;
 const Letrero: FC<{ e: Escena; f: number; desde: number; solo: (id: string) => boolean }> = ({ e, f, desde, solo }) => {
   const b = e.bloque;
   if (!b) return null;
-  const color = b.sobre ? "#fffaf0" : C.tinta;
+  // En `producto`, lo que va sobre una foto va en su etiqueta de papel: una sombra ensucia un fondo claro de estudio.
+  const etiqueta = b.sobre && TEMA === "producto";
+  const color = b.sobre && !etiqueta ? "#fffaf0" : C.tinta;
   const mitad = b.pega === "medio";
   const conTitulo = b.titulo && solo(`${e.id}-titulo`);
   const conRotulo = b.subtitulo && solo(`${e.id}-subtitulo`);
   if (!conTitulo && !conRotulo) return null;
   return (
       <div style={{ position: "absolute", left: b.x, width: b.w, ...(b.pega === "abajo" ? { bottom: H - b.y } : { top: b.y }), ...(mitad ? { transform: "translateY(-50%)" } : {}), textAlign: ({ izquierda: "left", centro: "center", derecha: "right" } as const)[b.lado] }}>
-        {b.titulo && <div style={{ visibility: conTitulo ? undefined : "hidden" }}><Titulo e={e} b={b} t={b.titulo} f={f} desde={desde} color={color} /></div>}
-        {b.subtitulo && <div style={{ visibility: conRotulo ? undefined : "hidden" }}><Rotulo e={e} b={b} t={b.subtitulo} f={f} desde={desde} color={b.sobre ? color : C.tenue} /></div>}
+        {etiqueta && <div style={{ position: "absolute", left: b.caja[0] - b.x - 26, top: b.caja[1] - (b.pega === "abajo" ? b.y - b.caja[3] : b.y) - 22, width: b.caja[2] + 52, height: b.caja[3] + 46, background: C.fondo, clipPath: `inset(0 ${(1 - tramo(f, desde, 14, cruza)) * 100}% 0 0)` }} />}
+        <div style={{ position: "relative" }}>
+          {b.titulo && <div style={{ visibility: conTitulo ? undefined : "hidden" }}><Titulo e={e} b={b} t={b.titulo} f={f} desde={desde} color={color} /></div>}
+          {b.subtitulo && <div style={{ visibility: conRotulo ? undefined : "hidden" }}><Rotulo e={e} b={b} t={b.subtitulo} f={f} desde={desde} color={b.sobre && !etiqueta ? color : C.tenue} /></div>}
+        </div>
       </div>
   );
 };
