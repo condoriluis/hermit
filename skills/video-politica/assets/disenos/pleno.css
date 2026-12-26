@@ -1,0 +1,13 @@
+/* Pleno: el estrado. Letra de cartel, un canto macizo a la izquierda y todo entra de lado. */
+.po-suelo-fondo::before, .po-suelo-reves::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 26px; background: var(--po-acento); }
+.po-suelo-reves::before { background: var(--po-reves-acento); }
+.po-suelo-fondo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(102deg, transparent 62%, color-mix(in srgb, var(--po-letra) 6%, transparent) 62.1%); }
+.po-sello { clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%); padding-right: 40px; margin-right: -14px; }
+.po-acusa .po-sello { clip-path: none; margin-right: 0; padding-right: 22px; }
+.po-franja { border-bottom: 6px solid var(--po-acento); }
+.po-franja-reves { border-color: var(--po-reves-acento); }
+.po-cuenta i { height: 8px; transform: skewX(-22deg); }
+.po-hoja { border-left: 22px solid var(--po-marca); }
+.po-ficha { border-left: 16px solid var(--po-acento); }
+.po-ficha-reves { border-color: var(--po-reves-acento); }
+.po-ficha.po-paga { border-color: var(--po-letra); }

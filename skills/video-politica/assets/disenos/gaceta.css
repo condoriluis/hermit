@@ -1,0 +1,15 @@
+/* Gaceta: el diario oficial. Filetes dobles, columnas y una hoja que sube sobre la otra. */
+.po-suelo-fondo::after, .po-suelo-reves::after { content: ""; position: absolute; inset: 26px; border: solid var(--po-letra); border-width: 9px 0; border-style: double; opacity: 0.5; }
+.po-suelo-reves::after { border-color: var(--po-reves-letra); }
+.po-franja { border-top: 3px solid; border-bottom: 3px solid; }
+.po-sello { background: none; color: var(--po-acento); border-right: 3px solid currentColor; padding: 0 26px 0 0; }
+.po-franja-reves .po-sello { background: none; color: var(--po-reves-acento); }
+.po-franja-foto .po-sello { color: var(--po-vivo); }
+.po-acusa .po-sello { box-shadow: none; color: inherit; text-decoration: underline 4px; text-underline-offset: 10px; }
+.po-cuenta i { height: 4px; }
+.po-hoja { outline: 3px solid var(--po-tinta); outline-offset: -16px; }
+.po-ficha { background: none; border-top: 9px double var(--po-letra); border-bottom: 3px solid var(--po-letra); }
+.po-ficha.po-paga { background: var(--po-acento); border-color: var(--po-acento); }
+.po-ficha-reves { border-color: var(--po-reves-letra); }
+.po-mitad.po-antes { background: none; box-shadow: inset 0 0 0 3px var(--po-letra); }
+.po-hito { rx: 18px; }
