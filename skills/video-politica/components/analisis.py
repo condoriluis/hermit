@@ -587,9 +587,12 @@ def cifra(o: Toma, srcs: list[str]) -> None:
         hasta = t
     else:
         hasta = o.dura
+    # En horizontal, si caben, las columnas solas; si no, todo a la vez, que nunca se queda media letra en el borde.
+    cerca = o.mira(1.55, 1330, sitio[3] - 150, sitio[3] + 75, min(b for _, b in puntas) - 110) if not o.v else None
+    cerca = cerca if cerca and cerca[0] >= 1.45 else None
     if hasta > 3:
         planos.insert(1, (entra[0] + 0.5, *o.mira(s, puntas[0][0] if o.v else o.ancho / 2, o.alto / 2, sitio[3] + 75, None if o.v else y), 1.2))
-        planos.insert(2, (entra[-1] + 0.1, *o.mira(s, fin[0] if o.v else o.ancho / 2, o.alto / 2, sitio[3] + 75, None if o.v else y), 1.0))
+        planos.insert(2, (entra[-1] + 0.1, *(cerca or o.mira(s, fin[0] if o.v else o.ancho / 2, o.alto / 2, sitio[3] + 75, None if o.v else y)), 1.0))
     delante = d.get("dibujo") if d.get("dibujo") in UNIDADES and d.get("dibujo") != "pilar" else None
     if not o.v:
         html += f'<div class="po-en-aire po-cosa" style="left:{x}px;top:{y}px;width:{ancho}px;height:{alto + 10:.0f}px">{suyas}</div>'
