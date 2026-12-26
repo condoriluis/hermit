@@ -32,6 +32,11 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
   otro video.
 - Con `Idea: <canal>/<idea>` y sin grabación todavía, ayúdale a preparar qué decir (corto, con el gancho delante) y
   espera la toma: la etapa «Tu grabación» del estudio la recibe.
+- **La línea `Duración:`** ([`DURACION.md`](../video-base/DURACION.md)) dice cuánto grabar: sin toma todavía, lo que
+  prepares dura eso leído. Con la toma ya hecha manda ella, que no se recorta sola: si dura otra cosa, dilo
+  antes de empezar.
+- **La línea `Serie:`** ([`SERIES.md`](../video-base/SERIES.md)) da el tema de lo que se va a grabar o, con la toma, lo que
+  tiene que pasar en el montaje.
 
 ## Para que se vea como las referencias
 
@@ -133,8 +138,9 @@ Son cinco llamadas si sale a la primera; cada vuelta de más cuesta.
    avisa al acabar. No esperes con `sleep` ni lo vigiles. `hacer.py` lo revisa primero, en un segundo: **si dice ✗**,
    dice todo lo que falla de una vez; arréglalo con Edit y vuelve a lanzarlo en el mismo mensaje (lo ya bajado no se
    baja otra vez; una referencia que no bajó se cambia por otra de `busca.jpg`). Si el mensaje trae `Imágenes: con
-   ChatGPT…` o `Imágenes: genéralas en Google Flow con <modelo>…`, súmale `--imagenes chatgpt` o
-   `--imagenes "<modelo>"`: genera la portada con eso, de fondo mientras renderiza; no la hagas tú. `hacer.py` genera también
+   ChatGPT…`, `Imágenes: genéralas con Gemini…` o `Imágenes: genéralas en Google Flow con <modelo>…`, súmale
+   `--imagenes chatgpt`, `--imagenes gemini` o `--imagenes "<modelo>"`: genera la portada con eso, de fondo mientras
+   renderiza; no la hagas tú. `hacer.py` genera también
    `momentos.md` — el plan en lectura para el estudio, no lo escribas — cuando el plan ya es válido.
 5. **Si dice ✓**, mira `revision/hoja.png` (un cuadro por segundo): que cada imagen sea lo que dice la frase, que
    nada salga en blanco y que la palabra roja se lea. Otro render solo si una imagen no es lo que se dice o no se ve,

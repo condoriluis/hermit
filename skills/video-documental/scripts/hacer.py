@@ -6,7 +6,7 @@ que el explicativo (`video-base/MOTOR.md`): aquí el guion ya está dicho, es la
     python -I -B -X utf8 <skill>/scripts/hacer.py --revisa     solo revisa momentos.json contra la grabación (un segundo)
     python -I -B -X utf8 <skill>/scripts/hacer.py              todo: material, edición, render, medida y portada
     python -I -B -X utf8 <skill>/scripts/hacer.py --material   solo baja y trata el material (revision/material.jpg)
-    python -I -B -X utf8 <skill>/scripts/hacer.py --imagenes <con>   la portada con IA: `chatgpt` o el modelo de Flow de la línea `Imágenes:` (se recuerda en el proyecto)
+    python -I -B -X utf8 <skill>/scripts/hacer.py --imagenes <con>   la portada con IA: `chatgpt`, `gemini` o el modelo de Flow de la línea `Imágenes:` (se recuerda en el proyecto)
 
 Desde la raíz del proyecto (la carpeta que dejó `nuevo.py`). En orden, y para en el primer ✗ diciendo todo lo que hay
 que arreglar de una vez:

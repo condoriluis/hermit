@@ -14,13 +14,15 @@ import {
 import { type Dicho, errorDe, mensaje } from '../shared/errores.ts'
 import { join } from 'node:path'
 import { type ContextoEstudio, sinCarpeta, textoEstudio } from '../shared/contexto-estudio.ts'
+import { type Encargo, encargoDeTexto, leerEncargo, lineasDelEncargo } from '../shared/encargo.ts'
+import { lineaVoz } from '../shared/voz.ts'
 import { hardware, ramLibreBytes } from './gobernador.ts'
 import { critico, fijarHilos, vigilar } from './recursos.ts'
 import { historialLigero } from '../shared/historial.ts'
-import type { IdiomaPieza } from '../shared/idioma.ts'
+import { type IdiomaPieza, lineaIdioma } from '../shared/idioma.ts'
 import { partirOpciones } from '../shared/opciones.ts'
 import { leerHistorial, primerUsuario } from './historial.ts'
-import type { AgentEvent, FileDraft, Pendiente, SessionMeta } from '../shared/types.ts'
+import type { AgentEvent, Card, FileDraft, Pendiente, SessionMeta } from '../shared/types.ts'
 import { NOMBRE_AGENTE, programaDe, proveedorDe } from '../shared/providers.ts'
 import { llaveEnUso } from './acceso.ts'
 import { conRutas, type AgentRun, type SkillRef } from './agent.ts'
@@ -33,8 +35,8 @@ import { CambiosDeTurnos } from './cambios-turno.ts'
 import { type AccionTurno, DeshacerTurnos, MOTIVOS } from './deshacer-turno.ts'
 import { seEscribe, seTocan } from './carpetas.ts'
 import { guardar } from './disco.ts'
-import { falla } from './http.ts'
-import { cambioDeIdioma, idiomaDelAgente } from './instrucciones.ts'
+import { ErrorHttp, falla } from './http.ts'
+import { avisoDeEncargo, cambioDeIdioma, idiomaDelAgente } from './instrucciones.ts'
 import { skillRef } from './skills.ts'
 import { resumenDelHilo } from './relevo.ts'
 import { type Espera, traeArchivo } from './espera.ts'
@@ -116,6 +118,12 @@ function alDia(
 
 type Mensaje = Extract<AgentEvent, { t: 'user' }>
 
+/**
+ * Los avisos con que un agente dice que resumió él solo lo antiguo del chat: Claude (y DeepSeek, que corre en él), Codex,
+ * OpenCode, Pi y Cursor. Los de ACP (Grok, Antigravity, Gemini, Devin) y Muse no lo dicen.
+ */
+const RESUMIO = ['agentes.claudeResumio', 'agentes.resumio']
+
 /** Las etapas que le faltan a un video: su nombre de siempre, para el agente, y su rótulo, para la persona. */
 export interface Falta {
   nombres: string[]
@@ -142,15 +150,42 @@ function rutaCarpeta(meta: SessionMeta): string | undefined {
 }
 
 /** El evento de un mensaje: `text` como lo escribió el usuario, y aparte lo que tenía delante, sin la carpeta. */
-function eventoDe(meta: SessionMeta, text: string, images: string[], estudio?: ContextoEstudio): Mensaje {
+function eventoDe(
+  meta: SessionMeta,
+  text: string,
+  images: string[],
+  estudio?: ContextoEstudio,
+  cambios: string[] = []
+): Mensaje {
   return {
     t: 'user',
     text,
     at: Date.now(),
     ...(images.length ? { images } : {}),
-    ...(estudio ? { estudio: sinCarpeta(estudio, rutaCarpeta(meta)) } : {})
+    ...(estudio ? { estudio: sinCarpeta(estudio, rutaCarpeta(meta)) } : {}),
+    ...(cambios.length ? { cambios } : {})
   }
 }
+
+/** Lo elegido que se puede cambiar en un hilo ya empezado. La serie, la marca y el elenco son los del principio. */
+export const CAMBIABLES = ['formato', 'duracion', 'voz', 'musica', 'imagenes', 'clips'] as const
+type Cambiable = (typeof CAMBIABLES)[number]
+
+// texto-fijo: lo lee el agente
+/** Cómo se dice que ahora no hay nada elegido, donde al empezar no se escribe ninguna línea. */
+const SIN_ELEGIR: Record<Cambiable, string> = {
+  formato: 'Formato: el de tu estilo.',
+  duracion: 'Duración: ya no hay una elegida; la que pida el mensaje.',
+  voz: 'Voz: la de tu estilo.',
+  musica: 'Música: ninguna.',
+  imagenes: 'Imágenes: con lo que use tu estilo.',
+  clips: 'Clips: con lo que use tu estilo.'
+}
+const lineaDelCambio = (card: Card, encargo: Encargo, clave: Cambiable) =>
+  lineasDelEncargo(card, { [clave]: encargo[clave] })[0] ?? SIN_ELEGIR[clave]
+
+/** La clase de pieza de una card que no hace videos; `false` si no hace ninguna. */
+const otraPieza = (card?: Card) => !!card?.produce && card.produce !== 'video' && card.produce
 
 /** Un mensaje que empieza por un comando del agente (`/algo …`): solo lo reconoce si es lo primero. Una ruta no lo es. */
 const COMANDO = /^\s*\/([\w:-]+)(?=\s|$)/
@@ -256,6 +291,8 @@ export class Sessions {
   private compactando = new Set<string>()
   /** Si el hilo hace un video: lo decide su card, que este módulo no conoce. */
   esVideo: (meta: SessionMeta) => boolean = () => false
+  /** Su card o, si es la de un elenco, la principal: con ella se escriben las líneas de su encargo. */
+  cardDe: (meta: SessionMeta) => Card | undefined = () => undefined
   /** Lo que su card no le ofrece al agente (`Card.sinHerramientas`). */
   sinHerramientas: (meta: SessionMeta) => string[] | undefined = () => undefined
 
@@ -394,6 +431,7 @@ export class Sessions {
     carpeta?: string
     imagenEstudio?: string
     idioma?: IdiomaPieza
+    encargo?: Encargo
   }): SessionMeta {
     const now = Date.now()
     const meta: SessionMeta = {
@@ -428,7 +466,7 @@ export class Sessions {
       this.empezar(meta)
       return this.steer(id, text, images, opts)
     }
-    const evento = eventoDe(meta, text, images, opts.estudio)
+    const evento = eventoDe(meta, text, images, opts.estudio, this.cambiosDe(meta))
     this.emit(id, evento)
     const envio = opts.deHermit ? { text, images, deHermit: true } : { text: '', images, mensajes: [evento] }
     this.turno(meta, envio, skill, opts, 1)
@@ -489,8 +527,9 @@ export class Sessions {
    * Abre un turno. La skill del primer mensaje se recuerda en el hilo: mientras el agente no haya respondido no hay sesión
    * que retomar, y lo que se le vuelva a mandar (tras una caída, o un video del lote que empieza) la tiene que pedir.
    *
-   * El agente recibe, en este orden, el resumen de un relevo, el bloque del estudio y el mensaje; las rutas de las
-   * imágenes, al final. `actuales`: cuántos mensajes del final del historial son los que van aquí, y no se resumen.
+   * El agente recibe, en este orden, el resumen de un relevo, el encargo si lo perdió, el bloque del estudio y el mensaje;
+   * las rutas de las imágenes, al final. `actuales`: cuántos mensajes del final del historial son los que van aquí, y no se
+   * resumen.
    */
   private turno(
     meta: SessionMeta,
@@ -506,14 +545,17 @@ export class Sessions {
     if (falta) return this.avisar(meta.id, falta)
     if (skill) meta.skill = skill.name
     const pide = skill ?? (!meta.providerSessionId && meta.skill ? { name: meta.skill } : undefined)
+    const relevo = !!meta.resumir
     const partes = [
-      ...(meta.resumir ? [resumenDelHilo(this.load(meta.id), rutaCarpeta(meta), actuales, meta.idioma)] : []),
+      ...(relevo
+        ? [resumenDelHilo(this.load(meta.id), rutaCarpeta(meta), actuales, meta.idioma, this.lineasDeSiempre(meta))]
+        : []),
       ...(text ? [conBloque(this.bloqueEstudio(meta, undefined, deHermit), text)] : []),
       ...mensajes.map((m) => conBloque(this.bloqueEstudio(meta, m.estudio), m.text))
     ]
-    // El aviso va con el mensaje, detrás del resumen de un relevo.
-    const suyo = meta.resumir ? 1 : 0
-    if (partes.length > suyo) partes[suyo] = this.conIdioma(meta, partes[suyo])
+    // Los avisos van con el mensaje, detrás del resumen de un relevo.
+    const suyo = relevo ? 1 : 0
+    if (partes.length > suyo) partes[suyo] = this.conIdioma(meta, this.conEncargo(meta, partes[suyo], relevo))
     this.emit(meta.id, { t: 'turn_start', at: Date.now() })
     // Los procesos que nazcan de este agente (y los suyos: FFmpeg, WhisperX, Remotion) heredan el techo de
     // hilos que toca ahora: con varios agentes a la vez se reparten los núcleos en vez de pisarse.
@@ -537,6 +579,122 @@ export class Sessions {
     return con
   }
 
+  /** Lo que se eligió en el compositor. Un hilo de antes no lo guarda aparte: sale de su primer mensaje. */
+  private encargo(meta: SessionMeta): Encargo | undefined {
+    return meta.encargo ?? this.alEmpezar(meta)
+  }
+
+  /**
+   * Lo elegido que vale ahora en un hilo, para las herramientas de voz, imágenes y clips de su agente: solo lo que su card
+   * ofrece, y sin la voz vacía si el estilo hace la suya, que no es una elección. Se lee en cada pedido: puede cambiar.
+   */
+  encargoDe(id: string): Encargo | undefined {
+    const meta = this.metas.get(id)
+    const card = meta && this.cardDe(meta)
+    if (!card) return undefined
+    const encargo = leerEncargo(card, this.encargo(meta))
+    if (encargo?.voz && !lineaVoz(card, encargo.voz.id)) delete encargo.voz
+    return encargo
+  }
+
+  /** Las líneas de lo que se eligió en el compositor. */
+  private lineas(meta: SessionMeta): string[] {
+    const card = this.cardDe(meta)
+    const encargo = this.encargo(meta)
+    return card && encargo ? lineasDelEncargo(card, encargo) : []
+  }
+
+  /** Lo que se eligió al empezar, como lo dice su primer mensaje. */
+  private alEmpezar(meta: SessionMeta): Encargo | undefined {
+    return encargoDeTexto(this.primerUsuario(meta.id)?.text ?? '')
+  }
+
+  /** Las líneas de ahora y las del primer mensaje: si algo cambió, la vieja tampoco puede quedarse en un resumen. */
+  private lineasDeSiempre(meta: SessionMeta): string[] {
+    const card = this.cardDe(meta)
+    const antes = this.alEmpezar(meta)
+    return [...this.lineas(meta), ...(card && antes ? lineasDelEncargo(card, antes) : [])]
+  }
+
+  /** Lo que cambió en los selectores y el agente aún no sabe, en sus líneas. Lo que ya va en camino no cuenta. */
+  private cambiosDe(meta: SessionMeta, enCamino = false): string[] {
+    const { encargo, encargoDicho } = meta
+    const card = encargoDicho && this.cardDe(meta)
+    if (!card || !encargo || (meta.repetirEncargo === 'mandado' && !enCamino)) return []
+    return CAMBIABLES.flatMap((clave) => {
+      const linea = lineaDelCambio(card, encargo, clave)
+      return linea === lineaDelCambio(card, encargoDicho, clave) ? [] : [linea]
+    })
+  }
+
+  /**
+   * Cambia lo elegido en un hilo ya empezado: solo lo que trae `dato`, comprobado como al empezar. El agente lo sabe con el
+   * siguiente mensaje (`conEncargo`), y ningún turno empieza por esto. Volver a lo que ya sabía no le dice nada.
+   */
+  cambiarEncargo(id: string, dato: Partial<Record<Cambiable, unknown>>) {
+    const meta = this.metas.get(id)
+    const card = meta && this.cardDe(meta)
+    const antes = meta && this.encargo(meta)
+    if (!card || !antes) throw falla(404, 'composer', 'noExiste')
+    const valido = leerEncargo(card, dato) ?? {}
+    const encargo: Encargo = { ...antes }
+    for (const clave of CAMBIABLES) {
+      if (dato[clave] === undefined) continue
+      const vacio = !dato[clave] && (clave === 'duracion' || clave === 'clips')
+      // texto-fijo: el campo que está mal, como los de un cuerpo mal hecho (`server/http.ts`)
+      if (!valido[clave] && !vacio) throw new ErrorHttp(400, `encargo.${clave}`)
+      if (vacio) delete encargo[clave]
+      else Object.assign(encargo, { [clave]: valido[clave] })
+    }
+    // Con un cambio en camino, lo que cuenta es lo que ese mensaje le dice; y va todo otra vez, por si no llega.
+    const enCamino = meta.repetirEncargo === 'mandado'
+    if (enCamino) meta.repetirEncargo = 'pendiente'
+    meta.encargoDicho = enCamino ? antes : (meta.encargoDicho ?? antes)
+    meta.encargo = encargo
+    if (!this.cambiosDe(meta).length) delete meta.encargoDicho
+    this.save(meta)
+  }
+
+  /**
+   * El mensaje con lo elegido en el compositor, si la sesión del agente lo perdió (`repetirEncargo`) o el usuario lo cambió
+   * (`encargoDicho`). Va una vez por cambio o por pérdida; tras un `relevo`, con cada resumen, porque uno que se repite es
+   * de una sesión que no llegó a abrirse. La línea del idioma ya va en el resumen. Con un comando del agente, que va solo,
+   * espera al siguiente mensaje.
+   */
+  private conEncargo(meta: SessionMeta, text: string, relevo = false): string {
+    const cambios = this.cambiosDe(meta, relevo)
+    const perdido = relevo || meta.repetirEncargo === 'pendiente'
+    if (!perdido && !cambios.length) return text
+    const lineas = perdido ? this.lineas(meta).filter((l) => !cambios.includes(l)) : []
+    if (perdido && !relevo && meta.idioma) lineas.push(lineaIdioma(meta.idioma))
+    const hay = lineas.length > 0 || cambios.length > 0
+    const con = hay ? conBloque(avisoDeEncargo(lineas, cambios), text) : text
+    if (hay && con === text) return text
+    if (hay) meta.repetirEncargo = 'mandado'
+    else delete meta.repetirEncargo
+    this.save(meta)
+    return con
+  }
+
+  /**
+   * Cuándo hay que volver a decir el encargo: al acabar bien un `/compact`, cuando el agente avisa de que resumió él solo, y
+   * si el turno que lo llevaba falló antes de que el agente hiciera nada, que no se sabe si lo leyó.
+   */
+  private mirarEncargo(meta: SessionMeta, event: AgentEvent) {
+    const antes = meta.repetirEncargo
+    const resumio =
+      event.t === 'info'
+        ? RESUMIO.includes(event.clave ?? '')
+        : event.t === 'turn_end' && event.ok && this.compactando.has(meta.id)
+    if (resumio) meta.repetirEncargo = 'pendiente'
+    else if (antes !== 'mandado') return
+    else if (event.t === 'text' || event.t === 'thinking' || event.t === 'tool') {
+      delete meta.repetirEncargo
+      delete meta.encargoDicho
+    } else if (event.t === 'turn_end' && !event.ok) meta.repetirEncargo = 'pendiente'
+    if (meta.repetirEncargo !== antes) this.save(meta)
+  }
+
   /**
    * El bloque del estudio de un mensaje, con la carpeta de ahora; `''` si no lleva. Lo que Hermit escribe por su cuenta
    * lleva solo la carpeta, y solo en un video. Un fallo aquí no detiene el mensaje: sale sin bloque.
@@ -555,7 +713,7 @@ export class Sessions {
    * mientras quepan en la máquina.
    */
   crearLote(
-    input: { cardId: string; model: string; effort?: string; cwd: string; idioma?: IdiomaPieza },
+    input: { cardId: string; model: string; effort?: string; cwd: string; idioma?: IdiomaPieza; encargo?: Encargo },
     videos: { title: string; text: string; carpeta: string }[],
     skill?: SkillRef,
     images: string[] = []
@@ -675,6 +833,7 @@ export class Sessions {
     this.cerrar(meta.id)
     delete meta.providerSessionId
     meta.resumir = true
+    meta.repetirEncargo = 'pendiente'
     const sola = seguir && (meta.retomas ?? 0) < RETOMAS
     if (sola) {
       meta.retomas = (meta.retomas ?? 0) + 1
@@ -713,9 +872,13 @@ export class Sessions {
     // Un comando del agente (`/algo`) no se sabe si lo atiende entre pasos. En la cola de Hermit espera como los demás.
     const suya = this.runs.get(id)?.entrega
     const entrega = suya === 'entre-pasos' && COMANDO.test(text) ? 'enviado' : suya
-    const evento: Mensaje = { ...eventoDe(meta, text, images, opts.estudio), ...(entrega ? { entrega } : {}) }
+    const evento: Mensaje = {
+      ...eventoDe(meta, text, images, opts.estudio, this.cambiosDe(meta)),
+      ...(entrega ? { entrega } : {})
+    }
     this.emit(id, evento)
-    const texto = this.conIdioma(meta, conBloque(this.bloqueEstudio(meta, evento.estudio, opts.deHermit), text))
+    const suyo = conBloque(this.bloqueEstudio(meta, evento.estudio, opts.deHermit), text)
+    const texto = this.conIdioma(meta, this.conEncargo(meta, suyo))
     this.runFor(meta).steer(conRutas(texto, images), images, text)
   }
 
@@ -1007,7 +1170,7 @@ export class Sessions {
       hilo: meta.id,
       conLlave,
       sinHerramientas: this.sinHerramientas(meta),
-      estudio: this.esVideo(meta),
+      estudio: this.esVideo(meta) || otraPieza(this.cardDe(meta)),
       onEvent: (event) => this.emit(meta.id, event),
       onDraft: (draft) => this.pushDraft(meta.id, draft),
       // Un proceso muerto no recibe nada: se olvida, y el siguiente mensaje abre otro que retoma la sesión. Si se cayó,
@@ -1057,6 +1220,7 @@ export class Sessions {
       meta.updatedAt = Date.now()
       this.save(meta)
     }
+    this.mirarEncargo(meta, event)
     if (event.t === 'turn_end') this.compactando.delete(id)
     if (
       (event.t === 'turn_end' || event.t === 'background') &&

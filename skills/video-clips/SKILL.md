@@ -35,6 +35,16 @@ El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vert
 - **`Formato: vertical`** (1080×1920): reencuadre 9:16 cubriendo el cuadro y cortando al centro; subtítulos en la franja baja con margen de seguridad. Es el formato de TikTok, Reels y Shorts.
 - **`Formato: horizontal`** (1920×1080, para YouTube): reencuadre 16:9 igual. La portada no aplica: el clip abre con su imagen.
 
+## Las otras líneas del mensaje
+
+- `Duración:` ([`DURACION.md`](../video-base/DURACION.md)) es la meta de **cada clip**, no la suma: elige momentos que duren
+  más o menos eso. La idea completa manda; si ninguno llega, dilo al proponerlos.
+- `Serie:` ([`SERIES.md`](../video-base/SERIES.md)): de todos los momentos, propón los que cumplen lo que pide.
+- `Voz:` ([`VOZ.md`](../video-base/VOZ.md)) ya no llega, pero un hilo de antes puede traerla. No se usa: un clip suena con la voz
+  de su video. No generes ni pidas otra y dilo en una frase.
+- `Imágenes:` ([`FLOW.md`](../video-base/FLOW.md)): la portada es un cuadro del clip con su título y no se genera. Solo si el
+  usuario pide una generada, con lo que diga la línea.
+
 ## Pasos
 
 1. **Fuente.** Si el mensaje trae una URL, se baja y transcribe de una vez:

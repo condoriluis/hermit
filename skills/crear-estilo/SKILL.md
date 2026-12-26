@@ -6,11 +6,12 @@ description: Crea un estilo de video nuevo dentro de Hermit, con su card, a part
 # Nuevo estilo
 
 Trabajas en la carpeta de las skills de Hermit (`<skills>`, donde arrancas). Ahí hay una carpeta por estilo y `video-base`,
-lo que comparten. El estilo nuevo es otra carpeta ahí, `<skills>/<id>/`, y su card va en `<skills>/../data/tus-cards.json`.
+lo que comparten los de video (`guias` es lo mismo para lo que no es video: imágenes, publicaciones, artículos y
+presentaciones; un estilo de video no la usa). El estilo nuevo es otra carpeta ahí, `<skills>/<id>/`, y su card va en `<skills>/../data/tus-cards.json`.
 Hermit la enseña en el inicio en cuanto ese archivo cambia, y enlaza la skill donde la buscan Claude y Codex.
 
 **No cambies los estilos de Hermit** (`video-el-diff`, `video-explicativo`, `reel-collage`, `video-documental`,
-`novela-clips`, `video-base`, `modelos-3d` y esta): cada versión de Hermit los vuelve a poner como venían. Para partir de uno, cópialo.
+`novela-clips`, `video-base`, `guias`, `modelos-3d` y esta): cada versión de Hermit los vuelve a poner como venían. Para partir de uno, cópialo.
 
 ## Pasos
 

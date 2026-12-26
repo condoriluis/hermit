@@ -52,7 +52,7 @@ export interface Card {
   voz?: false | { propia: string }
   /**
    * Sabe ponerle música de fondo bajo la voz (`video-base/scripts/musica.py`): el compositor deja elegirla y manda la
-   * línea `Música:` (`lineaMusica`). Apagada si no la eliges; la card recuerda la última elección.
+   * línea `Música:` (`lineaMusica`). Apagada si no la eliges (salvo `musicaDeSerie`); la card recuerda la última elección.
    */
   musica?: true
   /**
@@ -62,11 +62,22 @@ export interface Card {
    */
   musicaPistas?: true
   /**
+   * Su estilo lleva música de serie (Stickman): sin elegir, el selector empieza en «Automática», que es lo que hace, y
+   * «Sin música» la quita.
+   */
+  musicaDeSerie?: true
+  /**
    * Su video se arma con clips de Google Flow (`generar_video`, gastan créditos): el compositor deja elegir el modelo
    * en «Clips» y la línea `Duración:` habla de repartir clips de 8 s. Sin esto, la card arma su video con material de
    * archivo, un mundo 3D o imágenes fijas: no hay clips que elegir ni que repartir (`video-base/DURACION.md`).
    */
   clips?: boolean
+  /**
+   * Los formatos que hace su estilo, si no son todos los de su clase: Stickman solo se dibuja en vertical y las
+   * presentaciones solo se exportan en horizontal. El compositor ofrece estos, y con uno solo no pregunta
+   * (`formatosDe`, `shared/encargo.ts`). Sin esto, todos.
+   */
+  formatos?: ('vertical' | 'horizontal')[]
   /**
    * En qué idiomas hace sus piezas. Sin esto, solo en español. Con dos, el compositor deja elegir y el primer mensaje
    * lleva la línea `Idioma:`; su skill enlaza `video-base/IDIOMA.md` (lo mira `npm run comprobar-skills`).

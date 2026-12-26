@@ -192,7 +192,8 @@ Qué enseñar por cada cosa que se menciona y las recetas de lo raro (un post de
    `# Título`, el arranque en frío sin encabezado, la frase del logo, y cada bloque bajo su `## Nombre`. Con un guion
    del usuario no lo llames: sigue [Un guion que no escribiste](ESTILO.md#un-guion-que-no-escribiste).
    En cuanto exista `guion.md`: `python -B -X utf8 <skill>/scripts/hacer.py --solo-voz --studio <Voz> --dura <minutos>`
-   (sin fondo: vuelve en un segundo), con la voz de la línea `Voz:` (o `voz_studio` de la marca). Si el guion se pasa
+   (sin fondo: vuelve en un segundo), con la voz de la línea `Voz:` ([`VOZ.md`](../video-base/VOZ.md); sin la
+   línea, `voz_studio` de la marca). Con `Voz: la manda el usuario`, nada de `--studio`, aunque la marca tenga la suya. Si el guion se pasa
    o se queda corto dice ✗ y cuánto (cuenta todo lo que se narra, con la frase del logo, la despedida y la
    invitación): ajústalo **antes** de escribir los momentos, que cambiarlo después los desancla. Con ✓ deja haciéndose
    solas la voz y la copia de cada página de las fichas, que tardan lo que tú en los momentos: no las esperes.
@@ -201,8 +202,9 @@ Qué enseñar por cada cosa que se menciona y las recetas de lo raro (un post de
    frase del logo lleva su base. Luego `python -B -X utf8 <skill>/scripts/hacer.py --revisa --dura <minutos>` (sin
    fondo, un segundo) hasta que diga ✓: dice todo lo que falla de una vez. Luego, **en segundo plano**:
    `python -B -X utf8 <skill>/scripts/hacer.py --studio <Voz> --dura <minutos>` (la voz que ya pediste no se repite).
-   Si el mensaje trae `Imágenes: con ChatGPT…` o `Imágenes: genéralas en Google Flow con <modelo>…`, súmale
-   `--imagenes chatgpt` o `--imagenes "<modelo>"`: genera la portada del vertical con eso, de fondo; no la hagas tú.
+   Si el mensaje trae `Imágenes: con ChatGPT…`, `Imágenes: genéralas con Gemini…` o `Imágenes: genéralas en Google Flow
+   con <modelo>…`, súmale `--imagenes chatgpt`, `--imagenes gemini` o `--imagenes "<modelo>"`: genera la portada del
+   vertical con eso, de fondo; no la hagas tú.
    Sin voz que generar: `hacer.py --sin-voz` de fondo (deja el material y las escenas listos), dile al usuario que su
    guion está en la etapa Guion y pídele el audio; cuando llegue, `hacer.py --audio <archivo>`. Termina tu mensaje: te
    avisa al acabar. No esperes con `sleep` ni lo vigiles.

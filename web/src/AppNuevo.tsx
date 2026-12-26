@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { cardDelElenco, elencoEscrito, lineaElenco, mismaFamilia } from '../../shared/elencos'
+import { cardDelElenco, elencoEscrito, mismaFamilia } from '../../shared/elencos'
+import { type Encargo, formatoEscrito as formatoDelMensaje, formatoHecho } from '../../shared/encargo'
 import { mensaje } from '../../shared/errores.ts'
 import { idiomaDePieza } from '../../shared/idioma.ts'
-import type { Card, Marcas, Model, PistaMusica, Previa, Serie, SessionMeta, VideoHecho } from '../../shared/types'
+import type { Card, Marcas, Model, Previa, Serie, SessionMeta, VideoHecho } from '../../shared/types'
 import { esDeVideo } from '../../shared/types'
 import { api } from './api'
 import { escuchar } from './senales'
@@ -17,25 +18,22 @@ import { TarjetasEnlaces } from './Enlaces' // tarjeta de los enlaces
 import { Confirm } from './Confirm'
 import { Composer, Icon, Picker, type Draft } from './Composer'
 import { Segmento } from './Segmento'
-import { nombreDeVoz, SelectorVoz, useVoz, vozPosible } from './Voz' // voz de AI Studio, Fish Audio o ElevenLabs
-import { lineaMusica, lineaVoz } from '../../shared/voz'
-import { SelectorMusica } from './MusicaSelector'
-import { SelectorClips, SelectorImagenes, useChatGPT, useFlow } from './Flow' // Google Flow
+import {
+  type Elegido,
+  mirarElegido,
+  musicaPedida,
+  musicaSinElegir,
+  Selectores,
+  useServicios,
+  vozPedida
+} from './Encargo'
 import { recordar, useRecordado } from './recordado' // lo último sabido mientras llega el servidor
-import { imagenPosible, lineaClips, lineaImagenes, OPCIONES_CLIPS } from '../../shared/flow'
+import { imagenPosible } from '../../shared/flow'
 import { useSoltar } from './Soltar'
 import { BAJA } from './ventana'
 import { usePublicar } from './Redes' // redes
-import { CON_CHATGPT, conOpenCode, conPrimero, elegirModelos, lineaSubagentes, Modelos, type Avanzado } from './Modelos'
-import {
-  elegidoAMano,
-  enlacesDe,
-  formatoReal,
-  FORMATOS_ENCUEADRE,
-  FORMATOS_IMAGEN,
-  lastChoice,
-  useStored
-} from './AppBase'
+import { CON_CHATGPT, conOpenCode, conPrimero, elegirModelos, Modelos, type Avanzado } from './Modelos'
+import { elegidoAMano, enlacesDe, formatoReal, lastChoice, useStored } from './AppBase'
 import { Carteles, type AccionesCartel } from './AppEstante'
 import { Icono, type NombreIcono } from './Iconos'
 import { rico, useIdioma, useTextos } from './idioma'
@@ -43,8 +41,6 @@ import type { FormatoVideo } from '../../shared/recortes'
 
 /** La card que arma un video a mano (Spec 15.I): no tiene skill; abre un Editor vacío en vez del compositor. */
 const VIDEO_MANUAL = 'video-manual'
-/** texto-fijo: la duración «Para monetizar», como se guarda y como la lee la skill (`video-base/DURACION.md`). */
-const MONETIZAR = '65 a 90 s'
 /** Las formas de un video manual (`FormatoVideo`), con su icono; su nombre está en los textos (`formatos`). */
 const FORMAS_MANUAL: { valor: FormatoVideo; detalle: string; icono: NombreIcono }[] = [
   { valor: 'vertical', detalle: '9:16', icono: 'vertical' },
@@ -269,19 +265,13 @@ export function NewSession(props: {
   const conMarcas = (marcas.base !== undefined ? 1 : 0) + marcas.otras.length > 1
   const laMarca = conMarcas && marcas.otras.includes(marca) ? marca : ''
   const lote = !!card.lote && enlaces.length > 1 && !!porEnlace[card.id]
-  // Todo estilo de video hace los dos formatos (skills/video-base/FORMATO.md): la skill hace solo el elegido. La card
+  // Los estilos de video hacen los dos formatos (skills/video-base/FORMATO.md) o los de `formatos` en su card. La card
   // recuerda el último; una idea de YouTube ya lo trae escrito en el mensaje (`Formato: horizontal`), y ese manda.
   // La card de imágenes ofrece además las otras proporciones que Nano Banana compone (`FORMATOS_IMAGEN`); el mensaje
   // lleva la proporción tal cual (`Formato: 1:1`).
   const esImagen = card.produce === 'imagen' || card.produce === 'publicacion'
-  const formatoOpciones = esImagen ? FORMATOS_IMAGEN : FORMATOS_ENCUEADRE
-  const tokensFormato = esImagen
-    ? [...formatoOpciones.map((o) => o.valor), 'vertical', 'horizontal', 'cuadrada']
-    : formatoOpciones.map((o) => o.valor)
   const [formatos, setFormatos] = useStored<Record<string, string>>('formato', {})
-  const formatoEscrito = new RegExp(`^Formato: (${tokensFormato.join('|')})\\s*$`, 'm').exec(
-    props.draft?.text ?? ''
-  )?.[1]
+  const formatoEscrito = formatoDelMensaje(card, props.draft?.text)
   // Las presentaciones son 16:9 por defecto (skills/presentaciones); las imágenes, 9:16; el video, vertical.
   const formatoPorDefecto =
     card.produce === 'presentacion'
@@ -291,8 +281,15 @@ export function NewSession(props: {
           ? '1:1'
           : '9:16'
         : 'vertical'
-  const formato = formatoReal(formatoEscrito ?? formatos[card.id] ?? formatoPorDefecto, esImagen)
-  const formatoActual = formatoOpciones.find((o) => o.valor === formato) ?? formatoOpciones[0]
+  // Uno que la card no hace (`formatos` en `cards.json`) se dice y no se manda hasta aceptar el suyo. El escrito se queda
+  // en el mensaje, y aceptarlo vale para esa card y ese formato.
+  const [aceptado, setAceptado] = useState('')
+  const escritoAqui = formatoEscrito && `${card.id} ${formatoEscrito}`
+  const pedidoFormato = formatoReal(
+    formatoEscrito ?? formatos[card.id] ?? formatoHecho(card, formatoPorDefecto),
+    esImagen
+  )
+  const formato = escritoAqui && aceptado === escritoAqui ? formatoHecho(card, pedidoFormato) : pedidoFormato
   // El idioma de lo que se crea (`video-base/IDIOMA.md`): sin elegir, el de la app. La card recuerda el último. Su línea
   // `Idioma:` la pone el servidor (`server/rutas/sesiones.ts`).
   const [idiomas, setIdiomas] = useStored<Record<string, string>>('idiomaPieza', {})
@@ -308,16 +305,6 @@ export function NewSession(props: {
   }, [pideElenco, card.id])
   const elencoDelMensaje = elencoEscrito(card, props.draft?.text)
   const elElenco = card.elencos?.find((e) => e.id === (elencoDelMensaje ?? elencos[card.id]))
-  // Los controles del compositor los decide lo que produce la card (`produce`), no sus etapas: el video lleva
-  // formato, duración, voz, música e imágenes; las imágenes y las presentaciones llevan formato e imágenes (la
-  // proporción de las diapositivas o de cada imagen); el artículo solo el motor de su portada.
-  const conVideo = card.produce === 'video'
-  const conFormato =
-    conVideo || card.produce === 'imagen' || card.produce === 'presentacion' || card.produce === 'publicacion'
-  const conImagenes = !!card.produce
-  // Solo las cards con `clips` (las que se arman con clips de Flow) reparten la duración en
-  // clips de 8 s; las demás la toman como la duración total del video (`video-base/DURACION.md`).
-  const conClips = !!card.clips
   // Cuánto dura el video. Sin elegir, la que pida el mensaje; la skill reparte los clips de 8 s para llegar
   // (`skills/video-base/DURACION.md`), y el montaje recorta a lo exacto.
   const [duraciones, setDuraciones] = useStored<Record<string, string>>('duracion', {})
@@ -325,49 +312,36 @@ export function NewSession(props: {
   // La ficha del estilo (qué hace y sus avisos) se pliega a su nombre; el compositor, con sus opciones, nunca. En ventanas
   // bajas arranca plegada; al elegir un estilo del estante se abre sola. Se recuerda.
   const [detalle, setDetalle] = useStored<boolean>('estilo-detalle', !matchMedia(BAJA).matches)
-  // La voz: mandarla tú o que el agente la genere en AI Studio, Fish Audio o ElevenLabs (`Voz.tsx`). La card recuerda
-  // la última; sin la cuenta o la llave de esa voz, la mandas tú.
-  const voz = useVoz()
+  // Lo que depende de un servicio (`Encargo.tsx`), como lo recuerda la card. No se cambia solo: si el servicio aún no
+  // contesta, el mensaje lo espera, y si no se puede usar se dice a su lado y lo decide el usuario.
+  const servicios = useServicios(card)
+  const tEncargo = useTextos('composer').encargo
+  // La voz: mandarla tú (vacía) o que el agente la genere en AI Studio, Fish Audio o ElevenLabs (`Voz.tsx`).
   const [voces, setVoces] = useStored<Record<string, string>>('voz', {})
-  const vozElegida = vozPosible(voz.estado, voces[card.id] ?? '') ? voces[card.id] : ''
-  // La música de fondo, en el compositor de los estilos que la saben poner (`card.musica`): '' es sin música (como
-  // antes, opt-in), 'auto' la elige el agente de la biblioteca y el nombre de una pista la fija (`card.musicaPistas`).
-  // La card recuerda la última elección.
+  // La música de fondo, en el compositor de los estilos que la saben poner (`card.musica`): '' es sin música, 'auto' la
+  // elige el agente de la biblioteca y el nombre de una pista la fija (`card.musicaPistas`). Sin tocarla va sin música, o
+  // con la del estilo si la card la lleva de serie (`musicaDeSerie`).
   const [musicas, setMusicas] = useStored<Record<string, string | boolean>>('musica', {})
   const guardada = musicas[card.id]
-  const musica = guardada === true ? 'auto' : guardada === false ? '' : (guardada ?? '')
-  // La biblioteca para el selector y para la línea `Música:` (la carpeta y la ruta de cada pista van en ella).
-  const [biblioteca, setBiblioteca] = useState<{ pistas: PistaMusica[]; carpeta: string }>()
-  useEffect(() => {
-    if (!conVideo || !card.musica || !card.musicaPistas) return
-    let vivo = true
-    api<{ pistas: PistaMusica[]; carpeta: string }>('/api/musica').then(
-      (r) => vivo && setBiblioteca(r),
-      () => {}
-    )
-    return () => {
-      vivo = false
-    }
-  }, [card.id, conVideo])
-  const pistaElegida = biblioteca?.pistas.find((p) => p.nombre === musica)
-  const pedidoMusica = !card.musica
-    ? undefined
-    : musica === ''
-      ? ({ tipo: 'ninguna' } as const)
-      : musica === 'auto' || !pistaElegida
-        ? ({ tipo: 'auto' } as const)
-        : ({ tipo: 'pista', pista: pistaElegida } as const)
-  // Las imágenes: con ChatGPT o con un modelo de Google Flow (`Flow.tsx`), según lo que tengas conectado.
-  const hayChatGPT = useChatGPT()
-  const [imagenes, setImagenes] = useStored<string>('imagenes', '')
-  const flow = useFlow()
-  const imagenElegida = imagenPosible(imagenes, {
-    chatgpt: hayChatGPT,
-    google: !!voz.estado?.cuenta || !!flow.estado?.cuentas.length
-  })
+  // Las imágenes: con ChatGPT o con un modelo de Google Flow (`Flow.tsx`). Antes se recordaba una para todas las cards, y
+  // la que no eligió la suya sigue con esa.
+  const [imagenes, setImagenes] = useStored<Record<string, string>>('imagenes-card', {})
+  const [imagenDeAntes] = useStored<string>('imagenes', '')
   // Los clips: con qué modelo de Flow se generan (`Flow.tsx`). Sin elegir, mandan los del estilo.
   const [clips, setClips] = useStored<Record<string, string>>('clips', {})
-  const clipsElegidos = OPCIONES_CLIPS[clips[card.id] ?? ''] ? clips[card.id] : ''
+  const elegido: Elegido = {
+    voz: voces[card.id] ?? '',
+    musica: guardada === true ? 'auto' : guardada === undefined ? musicaSinElegir(card) : guardada || '',
+    imagenes: imagenes[card.id] ?? imagenDeAntes,
+    clips: clips[card.id] ?? ''
+  }
+  const imagenElegida =
+    elegido.imagenes ||
+    imagenPosible('', {
+      chatgpt: servicios.chatgpt.hay,
+      google: !!servicios.voz.estado?.cuenta || !!servicios.flow.estado?.cuentas.length
+    })
+  const [esperando, setEsperando] = useState(false)
   // Un archivo o un enlace soltado en cualquier parte del inicio va al mensaje.
   const soltar = useSoltar()
 
@@ -400,6 +374,56 @@ export function NewSession(props: {
     []
   )
 
+  const alElegir = {
+    formato: (n: Record<string, string>) =>
+      escritoAqui ? setAceptado(escritoAqui) : setFormatos({ ...formatos, ...n }),
+    duracion: (n: Record<string, string>) => setDuraciones({ ...duraciones, ...n }),
+    voz: (n: Record<string, string>) => setVoces({ ...voces, ...n }),
+    musica: (n: Record<string, string>) => setMusicas({ ...musicas, ...n }),
+    imagenes: (n: Record<string, string>) => setImagenes({ ...imagenes, ...n }),
+    clips: (n: Record<string, string>) => setClips({ ...clips, ...n })
+  }
+  // Lo elegido ahora, que va como datos: el servidor lo guarda en el hilo y escribe sus líneas debajo del mensaje. Uno
+  // que espera a un servicio sale con lo último, si se cambia mientras.
+  const pedido = {
+    card,
+    elegido,
+    formato,
+    idioma,
+    encargo: (r: typeof servicios.respuestas): Encargo => ({
+      serie: laSerie && { nombre: laSerie.nombre, archivo: laSerie.archivo },
+      marca: laMarca,
+      elenco: elElenco?.id,
+      formato,
+      duracion,
+      voz: vozPedida(r, elegido.voz),
+      musica: musicaPedida(card, r, elegido.musica),
+      imagenes: imagenElegida,
+      clips: elegido.clips,
+      // El modelo de cada subagente: lo medido, o lo que elegiste en «Avanzado».
+      subagentes: tareas.map(({ nombre, model, effort }) => ({ nombre, model, effort }))
+    })
+  }
+  const ultimo = useRef(pedido)
+  ultimo.current = pedido
+  /** Lo que sale con el mensaje, cuando han contestado los servicios que hacen falta. Falla si algo no se puede usar. */
+  async function loPedido() {
+    const ahora = () => (ultimo.current.card.id === card.id ? ultimo.current : pedido)
+    const falta = (r: typeof servicios.respuestas) => mirarElegido(card, ahora().elegido, r).espera.length > 0
+    let r = servicios.respuestas
+    if (falta(r)) {
+      setEsperando(true)
+      r = await servicios.esperar(falta).finally(() => setEsperando(false))
+    }
+    const { elegido, formato, idioma, encargo } = ahora()
+    if (Object.keys(mirarElegido(card, elegido, r).no).length || formatoHecho(card, formato) !== formato) {
+      // En una ventana baja los selectores hacen scroll, y el porqué puede quedar fuera de la vista.
+      document.querySelector('.composer-extra .encargo-aviso')?.scrollIntoView({ block: 'nearest' })
+      throw new Error(tEncargo.noSeMando)
+    }
+    return { idioma, encargo: encargo(r) }
+  }
+
   const p = t.pedido
   const composer = (
     <Composer
@@ -408,6 +432,7 @@ export function NewSession(props: {
       draft={props.draft}
       onDraft={props.onDraft}
       bloqueo={sinCuenta ? t.nuevo.sinCuenta : undefined}
+      esperando={esperando ? tEncargo.esperando : undefined}
       placeholder={card.skill ? t.nuevo.quePideSkill(card.skill) : t.nuevo.quePideHermit}
       modelos={
         <Modelos
@@ -486,107 +511,31 @@ export function NewSession(props: {
               }}
             />
           )}
-          {conFormato && (
-            <Picker
-              flotante
-              className="formato-picker"
-              label={
-                <span className="formato-trigger">
-                  <span className={`formato-ico ${formatoActual.ico}`} />
-                  {t.formatos[formatoActual.valor].nombre}
-                </span>
-              }
-              value={formato}
-              disabled={!!formatoEscrito}
-              groups={[
-                {
-                  label: formatoEscrito ? p.formatoDeLaIdea : esImagen ? p.formatoImagenes : p.formatoVideo,
-                  options: formatoOpciones.map((o) => ({
-                    value: o.valor,
-                    label: (
-                      <span className="formato-op">
-                        <span className={`formato-ico ${o.ico}`} />
-                        <span className="formato-txt">
-                          <b>{t.formatos[o.valor].nombre}</b>
-                          <small>{t.formatos[o.valor].detalle}</small>
-                        </span>
-                      </span>
-                    )
-                  }))
-                }
-              ]}
-              onChange={(f) => setFormatos({ ...formatos, [card.id]: f })}
-            />
-          )}
-          {idioma && (
-            <Picker
-              flotante
-              className="idioma-picker"
-              label={p.idioma(p.idiomas[idioma])}
-              value={idioma}
-              groups={[
-                {
-                  label: p.idiomaPieza,
-                  options: (card.idiomas ?? []).map((i) => ({ value: i, label: p.idiomas[i] }))
-                }
-              ]}
-              onChange={(i) => setIdiomas({ ...idiomas, [card.id]: i })}
-            />
-          )}
-          {conVideo && (
-            <Picker
-              flotante
-              label={duracion ? p.duracion(duracion === MONETIZAR ? p.de65a90 : duracion) : p.duracionDelMensaje}
-              value={duracion}
-              groups={[
-                { label: p.laDelMensaje, options: [{ value: '', label: p.laDelMensaje }] },
-                {
-                  label: p.video,
-                  options: [
-                    { value: '10 s', label: p.segundos(10) },
-                    { value: '15 s', label: p.segundos(15) },
-                    { value: '30 s', label: p.segundos(30) },
-                    { value: '45 s', label: p.segundos(45) },
-                    { value: '1 min', label: p.minutos(1) },
+          <Selectores
+            card={card}
+            servicios={servicios}
+            valores={{ ...elegido, imagenes: imagenElegida, formato, duracion }}
+            formatoEscrito={!!formatoEscrito}
+            imagenesLibres
+            idioma={
+              idioma && (
+                <Picker
+                  flotante
+                  className="idioma-picker"
+                  label={p.idioma(p.idiomas[idioma])}
+                  value={idioma}
+                  groups={[
                     {
-                      value: MONETIZAR,
-                      label: p.paraMonetizar,
-                      detalle: conClips ? p.clipsPara65a90 : undefined
-                    },
-                    { value: '2 min', label: p.minutos(2) },
-                    { value: '3 min', label: p.minutos(3) }
-                  ]
-                }
-              ]}
-              onChange={(d) => setDuraciones({ ...duraciones, [card.id]: d })}
-            />
-          )}
-          {conVideo && (
-            <SelectorVoz
-              card={card}
-              voz={voz}
-              valor={vozElegida}
-              onCambio={(v) => setVoces({ ...voces, [card.id]: v })}
-            />
-          )}
-          {conVideo && card.musica && (
-            <SelectorMusica
-              card={card}
-              pistas={biblioteca?.pistas}
-              valor={musica}
-              onCambio={(v) => setMusicas({ ...musicas, [card.id]: v })}
-            />
-          )}
-          {conImagenes && (
-            <SelectorImagenes
-              valor={imagenElegida}
-              hayChatGPT={hayChatGPT}
-              voz={voz}
-              flow={flow}
-              onCambio={setImagenes}
-            />
-          )}
-          {conClips && <SelectorClips valor={clipsElegidos} onCambio={(c) => setClips({ ...clips, [card.id]: c })} />}
+                      label: p.idiomaPieza,
+                      options: (card.idiomas ?? []).map((i) => ({ value: i, label: p.idiomas[i] }))
+                    }
+                  ]}
+                  onChange={(i) => setIdiomas({ ...idiomas, [card.id]: i })}
+                />
+              )
+            }
+            onCambio={(clave, valor) => alElegir[clave]({ [card.id]: valor })}
+          />
           {card.lote && enlaces.length > 1 && (
             <Segmento
               label={p.lote}
@@ -606,10 +555,11 @@ export function NewSession(props: {
       }
       vacio={!!laSerie}
       onSend={async (text, choice, images) => {
+        const { idioma, encargo } = await loPedido()
         const enlaces = enlacesDe(text)
         const porEnlace = lote && enlaces.length > 1
         // El hilo nace con la card de su elenco: sigue en su carpeta, con sus personajes de siempre.
-        const cardId = cardDelElenco(props.cards, card, elencoEscrito(card, text) ?? elElenco?.id).id
+        const cardId = cardDelElenco(props.cards, card, elencoEscrito(card, text) ?? encargo.elenco).id
         recordar('card', card.id)
         // Cada video lleva lo que escribiste sin los enlaces: el suyo se lo pone el servidor, con su carpeta.
         if (porEnlace)
@@ -618,26 +568,6 @@ export function NewSession(props: {
             .replace(/[ \t]+\n/g, '\n')
             .replace(/\n{3,}/g, '\n\n')
             .trim()
-        // texto-fijo: la skill lo lee en el mensaje, debajo de lo que escribió el usuario, y no cambia con el idioma.
-        const pide = [
-          laSerie &&
-            `Serie: ${laSerie.nombre} (${laSerie.archivo}; cómo se usa, en video-base/SERIES.md)${text ? '' : '. Elige tú el tema.'}`,
-          laMarca && `Marca: ${laMarca}`,
-          !elencoDelMensaje && lineaElenco(card, elElenco?.id),
-          conFormato && !formatoEscrito && `Formato: ${formato}`,
-          conVideo &&
-            duracion &&
-            (card.clips
-              ? `Duración: ${duracion} (${duracion === MONETIZAR ? 'de 9 a 12 clips: ' : ''}reparte los clips de 8 s y recorta al final; video-base/DURACION.md)`
-              : `Duración: ${duracion} (la duración total del video; cómo la usa tu estilo, en video-base/DURACION.md)`),
-          conVideo && lineaVoz(card, vozElegida, nombreDeVoz(voz.estado, vozElegida)),
-          conVideo && lineaMusica(card, pedidoMusica, biblioteca?.carpeta),
-          conImagenes && lineaImagenes(imagenElegida),
-          conClips && clipsElegidos && lineaClips(clipsElegidos),
-          // El modelo de cada subagente: lo medido, o lo que elegiste en «Avanzado». La skill lo lee aquí.
-          lineaSubagentes(tareas)
-        ]
-        text = [text, ...pide].filter(Boolean).join('\n\n')
         if (porEnlace) {
           const metas = await api<SessionMeta[]>('/api/lotes', {
             cardId,
@@ -645,6 +575,7 @@ export function NewSession(props: {
             enlaces,
             images,
             idioma,
+            encargo,
             ...choice
           })
           return props.onCreated(
@@ -652,7 +583,7 @@ export function NewSession(props: {
             metas.map((m) => m.id)
           )
         }
-        const meta = await api<SessionMeta>('/api/sessions', { cardId, text, images, idioma, ...choice })
+        const meta = await api<SessionMeta>('/api/sessions', { cardId, text, images, idioma, encargo, ...choice })
         props.onCreated(meta.id)
       }}
     />

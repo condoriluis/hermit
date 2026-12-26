@@ -92,7 +92,7 @@ test('la línea de la música de fondo, solo en las cards que la saben poner', (
   assert.equal(lineaMusica({ musica: true }, undefined), '')
   // Sin pistas en la biblioteca: solo cabe la sintetizada del estilo o ninguna.
   assert.match(lineaMusica({ musica: true }, { tipo: 'auto' }), /^Música: de fondo, sintetizada/)
-  assert.equal(lineaMusica({ musica: true }, { tipo: 'ninguna' }), '')
+  assert.match(lineaMusica({ musica: true }, { tipo: 'ninguna' }), /^Música: ninguna/)
   // Con pistas: automática elige el agente, una pista va con su ruta, y «ninguna» lo dice explícito.
   const pista = { nombre: 'epic.mp3', titulo: 'Epic', archivo: 'C:/app/data/musica/epic.mp3' }
   assert.match(
@@ -100,7 +100,7 @@ test('la línea de la música de fondo, solo en las cards que la saben poner', (
     /«Epic».*C:\/app\/data\/musica\/epic\.mp3/
   )
   assert.match(
-    lineaMusica({ musica: true, musicaPistas: true }, { tipo: 'auto' }, 'C:/app/data/musica'),
+    lineaMusica({ musica: true, musicaPistas: true }, { tipo: 'auto', carpeta: 'C:/app/data/musica' }),
     /biblioteca de Hermit \(C:\/app\/data\/musica\)/
   )
   assert.match(lineaMusica({ musica: true, musicaPistas: true }, { tipo: 'ninguna' }), /^Música: ninguna/)

@@ -1,6 +1,7 @@
 import type { ContextoEstudio } from '../contexto-estudio.ts'
 import type { Dicho } from '../errores.ts'
 import type { IdiomaPieza } from '../idioma.ts'
+import type { EleccionMusica } from '../voz.ts'
 
 /**
  * Cuándo lee el agente un mensaje que le llega a mitad del turno. Lo dice cada adaptador (`Adaptador`, server/agent.ts):
@@ -13,9 +14,18 @@ export type AgentEvent =
   /**
    * `images` son las rutas de las imágenes adjuntas, en `data/attachments`. `text` es lo que escribió el usuario, tal
    * cual; `estudio`, lo que tenía delante al mandarlo desde el estudio, que el agente lee en un bloque aparte. `entrega`,
-   * solo en uno mandado a mitad del turno.
+   * solo en uno mandado a mitad del turno. `cambios`, las líneas de lo que cambió en los selectores del hilo antes de
+   * mandarlo.
    */
-  | { t: 'user'; text: string; at: number; images?: string[]; estudio?: ContextoEstudio; entrega?: Entrega }
+  | {
+      t: 'user'
+      text: string
+      at: number
+      images?: string[]
+      estudio?: ContextoEstudio
+      entrega?: Entrega
+      cambios?: string[]
+    }
   | { t: 'turn_start'; at: number }
   /** El agente leyó el primer mensaje que tenía en cola (`entrega: 'al-acabar'`), sin acabar el turno. */
   | { t: 'leido' }
@@ -145,6 +155,21 @@ export interface SessionMeta {
   resumir?: boolean
   /** El idioma de lo que crea el hilo, el de la línea `Idioma:` de su primer mensaje. Sin él, el de siempre: español. */
   idioma?: IdiomaPieza
+  /**
+   * Lo que el usuario eligió en los selectores (`shared/encargo.ts`). Los hilos de antes no lo tienen: se lee de su primer
+   * mensaje.
+   */
+  encargo?: Encargo
+  /**
+   * La sesión del agente perdió el encargo (la resumió, o es otra) y hay que decírselo otra vez con el siguiente mensaje:
+   * `pendiente`; o ya se mandó y aún no se sabe si lo leyó: `mandado`. Sin él, lo sabe.
+   */
+  repetirEncargo?: 'pendiente' | 'mandado'
+  /**
+   * Lo elegido que el agente conoce, si el usuario cambió algo en el hilo y aún no se sabe que lo haya leído: lo que va de
+   * ahí a `encargo` se le dice con el siguiente mensaje.
+   */
+  encargoDicho?: Encargo
   /** En qué idioma se le pidió al agente contestar por última vez, no el de la pieza. Sin él, español. */
   idiomaRespuesta?: 'en'
   /**
@@ -195,4 +220,27 @@ export interface FileDraft {
   path: string
   text: string
   at: number
+}
+
+/**
+ * Lo que el usuario eligió en los selectores del compositor (`shared/encargo.ts`). Todo es opcional: falta lo que no se
+ * eligió y lo que la card no ofrece.
+ */
+export interface Encargo {
+  serie?: { nombre: string; archivo: string }
+  marca?: string
+  /** El id del elenco (`elencos` de la card principal). */
+  elenco?: string
+  /** `vertical`, `horizontal` o una proporción (`1:1`). Escrito en el mensaje, tal como se escribió (`cuadrada`). */
+  formato?: string
+  /** `30 s`, `2 min` o `65 a 90 s`. */
+  duracion?: string
+  /** `id`: el de `motorDe` (`Fola`, `fish:<id>`). Vacío: no se eligió ninguna; la manda el usuario o la hace el estilo. */
+  voz?: { id: string; nombre?: string }
+  musica?: EleccionMusica
+  /** `chatgpt`, `gemini` o un modelo de Flow (`MODELOS_IMAGEN`). */
+  imagenes?: string
+  /** Una de `OPCIONES_CLIPS`. */
+  clips?: string
+  subagentes?: { nombre: string; model: string; effort: string }[]
 }

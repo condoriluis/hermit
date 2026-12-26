@@ -91,7 +91,7 @@ export function enlazarSkillsCodex(app: string, bases = basesCodex()) {
     const carpeta = join(base, 'skills')
     mkdirSync(carpeta, { recursive: true })
     for (const nombre of readdirSync(join(app, 'skills'))) {
-      // También las que no son una skill sino lo que comparten (`video-base`), que las demás leen a su lado.
+      // También las que no son una skill sino lo que comparten (`video-base`, `guias`), que las demás leen a su lado.
       const de = join(CASA, nombre)
       if (!existsSync(de) || !statSync(de).isDirectory()) continue
       const destino = join(carpeta, nombre)
@@ -170,8 +170,8 @@ export function skillRef(name: string): SkillRef | undefined {
 const ORIGINALES = process.env.HERMIT_SKILLS_ORIGINALES
 
 /**
- * Las skills de una card que tienen original: la suya y las bases que nombra su SKILL.md (video-base, modelos-3d), que
- * no son de ninguna card. Un cambio en video-base también cambia sus videos.
+ * Las skills de una card que tienen original: la suya y las bases que nombra su SKILL.md (video-base, guias,
+ * modelos-3d), que no son de ninguna card. Un cambio en video-base también cambia sus videos.
  * Con elencos, también las de sus cards: lo que cambiaste en una de antes se copió al actualizar, y la copia se enseña.
  */
 function skillsDeCard(card: Card, todas: Card[]): string[] {

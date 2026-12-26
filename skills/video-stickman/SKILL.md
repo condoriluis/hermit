@@ -54,7 +54,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
   dice a alguien haciendo algo en menos de 15 palabras; máximo 3 cifras en todo el short; último
   plano que repite el primero (bucle); cierre que se pueda citar.
 - **Ritmo de short**: ~2,6–3 palabras por segundo → ~90–115 palabras para 32–44 s. `TT.FIN` en
-  `src/mundo.tsx` = fin de la voz + 0,7 s; `DUR` sale solo.
+  `src/mundo.tsx` = fin de la voz + 0,7 s; `DUR` sale solo. Con otra `Duración:`, las palabras que pida a ese mismo ritmo
+  ([`DURACION.md`](../video-base/DURACION.md)).
 - **Con `Duración: 65 a 90 s`** (para monetizar, [`DURACION.md`](../video-base/DURACION.md)), la historia tiene más pasos,
   no más pausas: 200–230 palabras y 28–36 planos en dos o tres lugares, y ninguno repite sala, sujeto, tipo y ángulo salvo
   el último, que cierra el bucle. Sin esa línea, lo de arriba. Sobre unos 80 s:
@@ -65,10 +66,17 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
   - **55–70 s, el giro**: el dato que no se cree.
   - **70–80 s, qué quedó de aquello** y el plano que repite el primero.
 - **Un plano por frase o sustantivo**: cuando la voz dice «margarita», hay plano de la margarita.
-- **Formato: solo vertical** 1080×1920 (TikTok, Reels, Shorts). Si el mensaje trae `Formato: horizontal`,
-  dilo con claridad y no lo hagas: los subtítulos, las salas, los encuadres y la lectura de los planos
-  están hechos para vertical; en horizontal no se hace.
-- **La voz**: la que elija el usuario (`Voz:` del mensaje, ver `VOZ.md` de video-base). Ninguna otra.
+- **Formato: solo vertical** 1080×1920 (TikTok, Reels, Shorts): el único que Hermit ofrece en esta card. Si aun así el
+  mensaje trae `Formato: horizontal`, dilo con claridad y no lo hagas: los subtítulos, las salas, los encuadres y la
+  lectura de los planos están hechos para vertical; en horizontal no se hace.
+- **La voz**: la que elija el usuario (`Voz:` del mensaje, ver [`VOZ.md`](../video-base/VOZ.md)). Ninguna otra.
+- **La música**: con `Música: ninguna`, el video va sin ella: `musica: false` en `src/ficha.ts`, y ni la vista previa, ni el
+  render, ni las pistas del Editor la llevan (los efectos y la voz siguen). Con `Música: de fondo…`, o sin la línea, la del
+  kit, sin declarar nada. Si la piden o la quitan después, cambia ese campo y vuelve a correr los pasos 10 y 11. Un
+  proyecto de antes, cuyo `Ficha` no tiene `musica`, no lo lee: copia de la plantilla ese campo y la línea de `musica.wav`
+  de `src/Video.tsx`.
+- **El tema**: con la línea `Serie:`, el que pida ([`SERIES.md`](../video-base/SERIES.md)), también con historia real y giro.
+- **La portada** se genera con lo que diga `Imágenes:` ([`FLOW.md`](../video-base/FLOW.md)). Lo demás lo dibuja el kit.
 
 ## Pasos
 
@@ -118,6 +126,7 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
      quedan los de siempre (verde lima / blanco / blanco 55 %); si el usuario pide otro color,
      se declara aquí, no se toca `Video.tsx`.
    - `idioma`: solo en un short en inglés (`"en"`); sin él, español.
+   - `musica: false`: solo con `Música: ninguna`; sin él, con la del kit.
    - `TT` en `src/mundo.tsx`: un tiempo por momento clave de la voz (sale de `palabras.ts`).
    - Referencia completa de una ficha terminada: `src/ficha.ts` del proyecto
      «short-stickman-historia-real» (tres lugares, decorado animado con `momentos`); para una sola
@@ -166,7 +175,7 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 8. **Sonidos**: `npm run sonidos` (la música dura lo que la voz, lo lee sola de `voz.json`). En
    `src/Video.tsx`, la lista `SONIDOS` pone cada efecto en su segundo: `whoosh` en barridos (como mucho
    uno cada 3 s), `pop` cuando aparece algo, `golpe` cuando cae, `logro` en el momento clave, `sub` en
-   el giro. Efectos a ~0,3 de volumen; la música a 0,16.
+   el giro. Efectos a ~0,3 de volumen; la música a 0,16 (con `musica: false`, no suena aunque el archivo esté).
 9. **Revisión**: `npm run comprobar` (types) y `npm run revisar` hasta el ✅. Arreglos ya vistos:
    - «la mano de X no llega» → acerca el objeto al personaje (o el `pos`), o `inclina` más; lo que se
      frota o escribe, la mano tiene que tocarlo.
@@ -181,15 +190,15 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
    - Banda en los cambios de sala → deja ≥0,8 s entre planos de salas distintas.
    Luego abre `revision/hoja.html` y míralo foto a foto.
 10. **Declaración para el Editor**: `python -B -X utf8 <skill>/scripts/declarar.py` — arma `src/edicion.json` (los
-    planos como escenas, la voz, la música y cada efecto) para que el Editor muestre el short por partes y se pueda
+    planos como escenas, la voz, la música si la lleva y cada efecto) para que el Editor muestre el short por partes y se pueda
     retocar; el MP4 de `out/` sigue siendo la entrega. Va con la ficha y los sonidos cerrados, antes del render.
 11. **Render**: `npm run render` → `out/video.mp4` (ya sale a −14 LUFS con el pico ≤ −1 dBTP: `tools/volumen.mjs` usa el `masterizar.mjs` de video-base). Solo con ✅.
-    El «Renderizar» del Editor corre `scripts/final.py`: el mismo render con la edición a mano
-    (`public/edicion.json`, V8) ya dentro. Después `npm run parpadeo`: compara fotogramas consecutivos del MP4 y avisa de saltos
+    Corre `scripts/final.py`, el mismo del «Renderizar» del Editor: con la edición a mano (`public/edicion.json`, V8) ya
+    dentro, pasa `comprobar.mjs` y, si algo falla, deja el video de antes. Después `npm run parpadeo`: compara fotogramas consecutivos del MP4 y avisa de saltos
     repetidos (z-fighting, flashes). Los picos aislados son cortes de plano; varios seguidos en
     el mismo segundo hay que mirarlos en `revision/hoja.html` o extrayendo fotogramas.
-12. **Portada**: la de todo vertical (`PORTADA.md` de video-base): `portada.png`, 2–5 palabras de la
-    promesa, protagonista grande; sin cuenta de ChatGPT, `portada_sin_ia.mjs`.
+12. **Portada**: la de todo vertical ([`PORTADA.md`](../video-base/PORTADA.md)): `portada.png`, 2–5 palabras de la
+    promesa, protagonista grande, con lo que diga `Imágenes:`; si no hay cuenta con qué generarla, `portada_sin_ia.mjs`.
 13. **Con `Duración: 65 a 90 s`**, lo último antes de entregar, con la portada ya puesta:
     `python -I -B -X utf8 <base>/scripts/monetizar.py out/video.mp4`. Con ✗ no se entrega: dice cuánto dura y qué cambiar.
 
@@ -212,7 +221,11 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
   `src/catalogo/` y regístralo en `motor.tsx`.
 - Objeto que cae no sale en su plano detalle → su sujeto en `sujetos()` tiene que dar la misma
   posición que pinta `estadoX(t)` (usa la misma cuenta).
-- Pantalla negra o WebGL → `npm run render` ya lleva `--gl=angle`; si persiste, mira `Entorno`/luces.
+- Pantalla negra o WebGL → `npm run render` ya dibuja con ANGLE; si persiste, mira `Entorno`/luces.
+- `✘ cuadros negros  0.00–…` → el lienzo 3D se dibuja vacío mientras cargan las fuentes: en `src/Video.tsx` tiene que
+  ir `{ok ? (<ThreeCanvas …><Escena …/></ThreeCanvas>) : null}`, con el lienzo dentro del `ok`. Los shorts de antes del
+  26 dic 2026 lo llevan al revés y `final.py` lo corrige al renderizar, sin tocar sus archivos; solo hay que cambiarlo
+  a mano si ese bloque ya no era el de la plantilla. Su `npm run render` es el viejo: corre `scripts/final.py`.
 - Imagen lavada o «pintada» en letras de cartel → sube `tam` o baja `pincel` en `ESTILO` de
   `src/dibujo.ts`.
 - Brazo que parece atravesar el cuerpo → casi siempre es «la mano no llega»: arregla el objetivo,

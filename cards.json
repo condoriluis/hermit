@@ -118,7 +118,9 @@
     },
     "skill": "video-stickman",
     "produce": "video",
+    "formatos": ["vertical"],
     "musica": true,
+    "musicaDeSerie": true,
     "icon": "monigote",
     "etapas": [
       {
@@ -1001,6 +1003,7 @@
     "skill": "video-clips",
     "produce": "video",
     "icon": "tramo",
+    "voz": false,
     "etapas": [
       {
         "nombre": "Fuente",
@@ -1587,6 +1590,7 @@
     },
     "skill": "presentaciones",
     "produce": "presentacion",
+    "formatos": ["horizontal"],
     "icon": "diapositivas",
     "etapas": [
       {

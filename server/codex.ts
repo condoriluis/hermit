@@ -275,7 +275,7 @@ export function startCodex(
     },
     {
       mcp_servers: Object.fromEntries(
-        Object.entries({ ...navegadorAgente(opts.lote, opts.hilo), ...mcpVoz(), ...mcpFlow(opts.hilo) }).map(
+        Object.entries({ ...navegadorAgente(opts.lote, opts.hilo), ...mcpVoz(opts.hilo), ...mcpFlow(opts.hilo) }).map(
           ([name, server]) => [
             name,
             { command: server.command, args: server.args ?? [], ...(server.env ? { env: server.env } : {}) }

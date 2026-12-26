@@ -4,7 +4,9 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import test, { after, before } from 'node:test'
 import { build } from 'esbuild'
-import type { Browser, Page } from 'playwright-core'
+import type { Browser, Page, Route } from 'playwright-core'
+import { conEncargo, type Encargo } from '../../shared/encargo.ts'
+import type { Card } from '../../shared/types.ts'
 import { ESPERA } from './navegador-de-prueba.ts'
 
 /**
@@ -42,7 +44,8 @@ const video = Array.from({ length: 12 }, (_, i) => ({
 const todo = { ...video[0], id: 'todo', title: 'Con todo', skill: 'todo', clips: true, musicaPistas: true }
 const cards = [...video, todo, { id: 'sin', title: 'Sin campos', description: 'Una línea.' }, { id: 'video-manual', title: 'A mano', description: 'Una línea.' },
   { id: 'dos', title: 'Dos idiomas', description: 'Una línea.', skill: 'dos', produce: 'imagen', idiomas: ['es-419', 'en'] },
-  { id: 'una', title: 'Un idioma', description: 'Una línea.', skill: 'una', produce: 'imagen' }]
+  { id: 'una', title: 'Un idioma', description: 'Una línea.', skill: 'una', produce: 'imagen' },
+  { ...video[0], id: 'palitos', title: 'Palitos', skill: 'palitos', formatos: ['vertical'], musicaDeSerie: true }]
 window.ponerIdioma = ponerIdioma
 function Pagina() {
   const [card, setCard] = useState(cards[0])
@@ -97,7 +100,17 @@ const RESPUESTAS: Record<string, unknown> = {
   }
 }
 
-async function abrir([width, height]: readonly [number, number], cuenta = true, venta = false): Promise<Page> {
+/** `rutas`: lo que contesta un servicio en vez de lo de siempre, cuando quiera. `guardado`: lo que ya recordaba la página. */
+interface Aparte {
+  rutas?: Record<string, (r: Route) => unknown>
+  guardado?: Record<string, unknown>
+}
+async function abrir(
+  [width, height]: readonly [number, number],
+  cuenta = true,
+  venta = false,
+  { rutas = {}, guardado = {} }: Aparte = {}
+): Promise<Page> {
   const contexto = await navegador.newContext({ viewport: { width: width - 52, height: height - 34 } })
   const p = await contexto.newPage()
   p.setDefaultTimeout(ESPERA)
@@ -109,12 +122,16 @@ async function abrir([width, height]: readonly [number, number], cuenta = true, 
         contentType: 'text/html',
         body: `<!doctype html><style>${css} html, body, #root, .main { height: 100%; }</style><div id="root"></div>`
       })
+    if (rutas[pathname]) return void rutas[pathname](r)
     if (pathname === '/api/claude/cuenta') return r.fulfill({ json: { conectada: cuenta } })
     if (pathname.endsWith('/series')) return r.fulfill({ json: [{ id: 's', nombre: 'Una serie', archivo: 's.md' }] })
     if (pathname.endsWith('/marcas')) return r.fulfill({ json: { base: 'Canal', otras: ['Otra'] } })
     if (pathname in RESPUESTAS) return r.fulfill({ json: RESPUESTAS[pathname] })
     return pathname.startsWith('/api/') ? r.fulfill({ status: 404, json: { error: 'sin servidor' } }) : r.abort()
   })
+  await p.addInitScript((g) => {
+    for (const [k, v] of Object.entries(g)) localStorage.setItem(k, JSON.stringify(v))
+  }, guardado)
   await p.goto('http://hermit.test/')
   const fallo = new Promise<never>((_, mal) => p.once('pageerror', mal))
   await p.addScriptTag({ content: js })
@@ -353,6 +370,13 @@ async function ultima(p: Page, menu: number) {
   await p.locator('.picker-menu .picker-option').last().press('Enter')
 }
 
+/** El primer mensaje que el servidor escribe con lo que mandó la página: lo escrito y, como datos, lo elegido. */
+function escrito({ text, encargo }: { text: string; encargo: unknown }, clips = true): string {
+  assert.equal(text, 'Los faros', 'las líneas las pone el servidor')
+  const card = { produce: 'video', musica: true, ...(clips && { clips, musicaPistas: true }) } as Card
+  return conEncargo(card, encargo, text).texto
+}
+
 /** Lo que sale hacia el agente al mandar el primer mensaje de «Con todo», con la app en ese idioma. */
 async function primerMensaje(idioma: string) {
   const p = await abrir([1280, 800])
@@ -360,7 +384,7 @@ async function primerMensaje(idioma: string) {
   const titulo = await p.locator('.new-session-head h1').textContent()
   const envio = new Promise<string>((listo) => {
     void p.route('**/api/sessions', (r) => {
-      listo(r.request().postDataJSON().text)
+      listo(escrito(r.request().postDataJSON()))
       return r.fulfill({ json: { id: 'nuevo' } })
     })
   })
@@ -399,7 +423,7 @@ async function paraMonetizar(idioma: string, estilo: string, opcion: RegExp) {
   await enIdioma(p, idioma)
   const envio = new Promise<string>((listo) => {
     void p.route('**/api/sessions', (r) => {
-      listo(r.request().postDataJSON().text)
+      listo(escrito(r.request().postDataJSON(), estilo === 'Con todo'))
       return r.fulfill({ json: { id: 'nuevo' } })
     })
   })
@@ -496,7 +520,7 @@ test('cambiar de idioma con un borrador escrito deja el borrador, el estilo, lo 
 
 /** Lo que se manda al crear un hilo con esa card de imágenes. Con `cual`, eligiendo antes esa opción del menú de idioma. */
 async function pedido(p: Page, titulo: string, cual?: number) {
-  const envio = new Promise<{ text: string; idioma?: string }>((listo) => {
+  const envio = new Promise<{ text: string; idioma?: string; encargo?: object }>((listo) => {
     void p.route('**/api/sessions', (r) => {
       listo(r.request().postDataJSON())
       return r.fulfill({ json: { id: 'nuevo' } })
@@ -542,6 +566,17 @@ for (const t of [
     await p.context().close()
   })
 
+test('lo elegido viaja como datos, y el mensaje, solo con lo que se escribió', { skip }, async () => {
+  const p = await abrir([1280, 800])
+  const { text, encargo } = await pedido(p, 'Dos idiomas')
+  assert.equal(text, 'Los faros')
+  assert.deepEqual(conEncargo({ produce: 'imagen' } as Card, encargo, text), {
+    texto: 'Los faros\n\nFormato: 9:16',
+    encargo: { formato: '9:16' }
+  })
+  await p.context().close()
+})
+
 test('una card solo en español no tiene menú, y con la app en inglés lo dice su ficha', { skip }, async () => {
   const p = await abrir([1280, 800])
   const ficha = p.locator('.new-ficha')
@@ -565,5 +600,251 @@ test('en la app que se vende también se elige, y lo que solo va en español lo 
   const uno = await pedido(p, 'Un idioma')
   assert.deepEqual([uno.etiqueta, 'idioma' in uno], [undefined, false])
   assert.match((await p.locator('.new-ficha').textContent()) ?? '', /Spanish only for now/)
+  await p.context().close()
+})
+
+/** Un servicio que no contesta hasta que se le dice con qué. */
+function parado() {
+  const esperan: Route[] = []
+  let dicho: object | undefined
+  return {
+    ruta: (r: Route) => (dicho ? r.fulfill({ json: dicho }) : void esperan.push(r)),
+    contestar: (json: object) => {
+      dicho = json
+      return Promise.all(esperan.splice(0).map((r) => r.fulfill({ json })))
+    }
+  }
+}
+const SIN_VOZ = RESPUESTAS['/api/voz'] as { motores: object }
+const CON_FISH = {
+  ...SIN_VOZ,
+  motores: {
+    ...SIN_VOZ.motores,
+    fish: { llave: 'abcd', voces: [{ id: 'mia', nombre: 'Mi voz', descripcion: 'Tu voz', propia: true }] }
+  }
+}
+const CON_GOOGLE = { ...SIN_VOZ, cuenta: 'yo@a.test' }
+const PISTA = { nombre: 'lofi.mp3', titulo: 'Lofi', archivo: '/m/lofi.mp3', segundos: 60 }
+
+/** «Con todo» con algo ya elegido en su card, un texto escrito y Enviar pulsado. `pedidos`: lo que llegó a salir. */
+async function mandarCon(rutas: Aparte['rutas'], guardado: Record<string, unknown>) {
+  const p = await abrir([1280, 800], true, false, { rutas, guardado })
+  const pedidos: { text: string; encargo: Encargo }[] = []
+  await p.route('**/api/sessions', (r) => {
+    pedidos.push(r.request().postDataJSON())
+    return r.fulfill({ json: { id: 'nuevo' } })
+  })
+  await elegir(p, 'Con todo')
+  await p.locator(CAMPO).click()
+  await p.keyboard.type('Los faros')
+  await p.locator('.composer .send').click()
+  const salio = async (n = 1) => {
+    const fin = Date.now() + ESPERA
+    while (pedidos.length < n) {
+      if (Date.now() > fin) assert.fail('no salió')
+      await p.waitForTimeout(10)
+    }
+    return pedidos[n - 1].encargo
+  }
+  return { p, pedidos, salio }
+}
+
+const ESPERAS: [que: string, ruta: string, guardado: object, contesta: object, sale: Encargo][] = [
+  ['la voz', '/api/voz', { voz: 'fish:mia' }, CON_FISH, { voz: { id: 'fish:mia', nombre: 'Mi voz' } }],
+  [
+    'la pista',
+    '/api/musica',
+    { musica: 'lofi.mp3' },
+    { pistas: [PISTA], carpeta: '/m' },
+    { musica: { tipo: 'pista', pista: PISTA } }
+  ],
+  [
+    'las imágenes con ChatGPT',
+    '/api/codex/cuenta',
+    { 'imagenes-card': 'chatgpt' },
+    { conectada: true },
+    { imagenes: 'chatgpt' }
+  ],
+  ['las imágenes con Gemini', '/api/voz', { 'imagenes-card': 'gemini' }, CON_GOOGLE, { imagenes: 'gemini' }]
+]
+const deTodo = (o: object) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { todo: v }]))
+
+for (const [que, ruta, guardado, contesta, sale] of ESPERAS)
+  test(`mandar antes de que conteste su servicio espera y no pierde ${que}`, { skip }, async () => {
+    const s = parado()
+    const { p, pedidos, salio } = await mandarCon({ [ruta]: s.ruta }, deTodo(guardado))
+    await p.locator('.composer .send[aria-busy="true"]').waitFor()
+    assert.equal(await p.locator('.composer .send').getAttribute('aria-label'), 'Comprobando lo que elegiste…')
+    assert.equal(pedidos.length, 0)
+    await s.contestar(contesta)
+    const encargo = await salio()
+    for (const [k, v] of Object.entries(sale)) assert.deepEqual(encargo[k as keyof Encargo], v)
+    await p.context().close()
+  })
+
+test('si los servicios no contestan, a los pocos segundos sale lo elegido tal cual', { skip }, async () => {
+  const mudo = () => {}
+  const { p, salio } = await mandarCon(
+    { '/api/voz': mudo, '/api/flow': mudo, '/api/musica': mudo, '/api/codex/cuenta': mudo },
+    deTodo({ voz: 'Fola', musica: 'lofi.mp3', 'imagenes-card': 'Nano Banana Pro' })
+  )
+  const { voz, musica, imagenes } = await salio()
+  assert.equal(voz?.id, 'Fola')
+  assert.deepEqual(musica, { tipo: 'pista', pista: { nombre: 'lofi.mp3', titulo: 'lofi.mp3' } })
+  assert.equal(imagenes, 'Nano Banana Pro')
+  await p.context().close()
+})
+
+test('lo que no se puede usar se dice a su lado, no se cambia solo ni se manda, y lo decide el usuario', {
+  skip
+}, async () => {
+  const json = (x: object) => (r: Route) => r.fulfill({ json: x })
+  const { p, pedidos, salio } = await mandarCon(
+    {
+      '/api/flow': json({ cuentas: [] }),
+      '/api/musica': json({ pistas: [PISTA], carpeta: '/m' }),
+      '/api/codex/cuenta': json({ conectada: true })
+    },
+    deTodo({ voz: 'fish:mia', musica: 'borrada.mp3', 'imagenes-card': 'gemini', clips: 'Veo 2' })
+  )
+  await p.locator('.composer [role="alert"]').waitFor()
+  assert.deepEqual(await p.locator('.encargo-aviso').allTextContents(), [
+    'Sin llave de Fish Audio: ponla en Opciones o elige otra voz',
+    'Esa pista ya no está en la biblioteca: elige otra',
+    'Sin cuenta de Google: conéctala o elige otra opción',
+    'Ese modelo ya no está: elige otro'
+  ])
+  const menus = await p.locator('.composer-extra .picker > .picker-trigger').allTextContents()
+  for (const m of ['Voz: mia · Fish Audio', 'Música: borrada.mp3', 'Imágenes: Gemini', 'Clips: Veo 2'])
+    assert.ok(menus.includes(m), `${m} en ${menus}`)
+  assert.equal(pedidos.length, 0)
+  assert.equal(await p.locator(CAMPO).textContent(), 'Los faros', 'lo escrito sigue ahí')
+
+  const cambiar = async (menu: RegExp, opcion: RegExp) => {
+    await p.locator('.composer-extra .picker > .picker-trigger').filter({ hasText: menu }).click()
+    await p.locator('.picker-option, .voz-panel [role="option"]').filter({ hasText: opcion }).first().press('Enter')
+  }
+  await cambiar(/^Música/, /^Sin música/)
+  await cambiar(/^Imágenes/, /^Lo que tenga conectado/)
+  await cambiar(/^Clips/, /^Los del estilo/)
+  assert.equal(await p.locator('.encargo-aviso').count(), 1)
+  await cambiar(/^Voz/, /mando yo/)
+  await p.locator('.encargo-aviso').waitFor({ state: 'detached' })
+  await p.locator('.composer .send').click()
+  const { voz, musica, imagenes } = await salio()
+  assert.equal(voz?.id, '')
+  assert.deepEqual([musica, imagenes], [{ tipo: 'ninguna' }, 'chatgpt'])
+  await p.context().close()
+})
+
+test('las imágenes se recuerdan por card, y la que no eligió sigue con la de antes', { skip }, async () => {
+  const p = await abrir([1280, 800], true, false, {
+    rutas: {
+      '/api/voz': (r) => r.fulfill({ json: CON_GOOGLE }),
+      '/api/codex/cuenta': (r) => r.fulfill({ json: { conectada: true } })
+    },
+    guardado: { imagenes: 'gemini' }
+  })
+  const menu = p.locator('.composer-extra .picker > .picker-trigger').filter({ hasText: /^Imágenes/ })
+  await elegir(p, 'Estilo 1')
+  await p.locator(CAMPO).click()
+  assert.equal(await menu.textContent(), 'Imágenes: Gemini')
+  await menu.click()
+  await p.locator('.picker-option').filter({ hasText: 'ChatGPT' }).press('Enter')
+  assert.equal(await menu.textContent(), 'Imágenes: ChatGPT')
+  await elegir(p, 'Estilo 2')
+  await p.locator(CAMPO).click()
+  assert.equal(await menu.textContent(), 'Imágenes: Gemini')
+  await elegir(p, 'Estilo 1')
+  await p.locator(CAMPO).click()
+  assert.equal(await menu.textContent(), 'Imágenes: ChatGPT')
+  await p.context().close()
+})
+
+/** «Palitos» (solo vertical, con música de serie) y ese texto puesto. `mandar`: pulsa Enviar y da lo que salió. */
+async function conPalitos(texto: string, guardado: Record<string, unknown> = {}) {
+  const p = await abrir([1280, 800], true, false, { guardado })
+  const pedidos: { text: string; encargo: Encargo }[] = []
+  await p.route('**/api/sessions', (r) => {
+    pedidos.push(r.request().postDataJSON())
+    return r.fulfill({ json: { id: 'nuevo' } })
+  })
+  await elegir(p, 'Palitos')
+  await p.locator(CAMPO).click()
+  await p.evaluate((x) => document.execCommand('insertText', false, x), texto)
+  const musica = p.locator('.composer-extra .picker > .picker-trigger').filter({ hasText: /^Música/ })
+  await musica.waitFor()
+  const mandar = async () => {
+    await p.locator('.composer .send').click()
+    const fin = Date.now() + ESPERA
+    while (!pedidos.length) {
+      if (Date.now() > fin) assert.fail('no salió')
+      await p.waitForTimeout(10)
+    }
+    return pedidos[0]
+  }
+  return { p, pedidos, musica, mandar }
+}
+const PALITOS = { produce: 'video', musica: true, formatos: ['vertical'] } as Card
+
+test('con un solo formato no se pregunta, y lo elegido en otra card no cuenta', { skip }, async () => {
+  const { p, mandar } = await conPalitos('Los faros', { formato: { v0: 'horizontal' }, musica: { v0: '' } })
+  assert.equal(await p.locator('.formato-picker').count(), 0)
+  assert.equal(await p.locator('.encargo-aviso').count(), 0)
+  const { text, encargo } = await mandar()
+  assert.equal(encargo.formato, 'vertical')
+  assert.match(conEncargo(PALITOS, encargo, text).texto, /^Los faros\n\nFormato: vertical$/m)
+  await p.context().close()
+})
+
+test('una card con música de serie empieza en «Automática», y «Sin música» solo si se elige', { skip }, async () => {
+  const { p, musica } = await conPalitos('Los faros')
+  assert.equal(await musica.textContent(), 'Música: Automática')
+  await elegir(p, 'Estilo 0')
+  await p.locator(CAMPO).click()
+  assert.equal(await musica.textContent(), 'Música: Sin música', 'las demás, como siempre')
+  await p.context().close()
+
+  const auto = await conPalitos('Los faros')
+  assert.deepEqual((await auto.mandar()).encargo.musica, { tipo: 'auto' })
+  await auto.p.context().close()
+
+  const sin = await conPalitos('Los faros')
+  await sin.musica.click()
+  await sin.p.locator('.picker-option').filter({ hasText: 'Sin música' }).press('Enter')
+  const { text, encargo } = await sin.mandar()
+  assert.match(conEncargo(PALITOS, encargo, text).texto, /^Música: ninguna — el video va sin música de fondo\.$/m)
+  await sin.p.context().close()
+})
+
+test('un formato escrito que la card no hace se dice, y con un clic sale en el suyo sin tocar el texto', {
+  skip
+}, async () => {
+  const { p, pedidos, mandar } = await conPalitos('Los faros\n\nFormato: horizontal')
+  const aviso = p.locator('.encargo-aviso')
+  assert.equal(await aviso.textContent(), 'Este estilo no hace horizontal: solo vertical. Hacerlo en vertical')
+  const escrito = await p.locator(CAMPO).textContent()
+  await p.locator('.composer .send').click()
+  await p.locator('.composer [role="alert"]').waitFor()
+  assert.equal(pedidos.length, 0)
+  await aviso.getByRole('button').click()
+  await aviso.waitFor({ state: 'detached' })
+  assert.equal(await p.locator(CAMPO).textContent(), escrito)
+  const { text, encargo } = await mandar()
+  const sale = conEncargo(PALITOS, encargo, text)
+  assert.match(sale.texto, /^Los faros\n+Formato: horizontal\n\nFormato: vertical \(este estilo no hace horizontal\)$/m)
+  assert.equal(sale.encargo?.formato, 'vertical')
+  await p.context().close()
+})
+
+test('el que se eligió para esta card y ya no se ofrece se dice, y aceptar el suyo se recuerda', { skip }, async () => {
+  const { p, mandar } = await conPalitos('Los faros', { formato: { palitos: 'horizontal' } })
+  await enIdioma(p, 'en')
+  const aviso = p.locator('.encargo-aviso')
+  assert.equal(await aviso.textContent(), 'This style can’t do horizontal: only vertical. Make it vertical')
+  await aviso.getByRole('button').click()
+  await aviso.waitFor({ state: 'detached' })
+  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.formato)), { palitos: 'vertical' })
+  assert.equal((await mandar()).encargo.formato, 'vertical')
   await p.context().close()
 })

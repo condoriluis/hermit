@@ -8,7 +8,8 @@ description: Hace un documental narrado de una historia real —el ascenso y la 
 `<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Antes de empezar lee de la base
 [`LEEME.md`](../video-base/LEEME.md) (los errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md),
 [`DURACION.md`](../video-base/DURACION.md), [`VOZ.md`](../video-base/VOZ.md), [`MATERIAL.md`](../video-base/MATERIAL.md) y
-[`PORTADA.md`](../video-base/PORTADA.md). Si el mensaje trae `Lote:`, [`LOTE.md`](../video-base/LOTE.md). Para un cambio en
+[`PORTADA.md`](../video-base/PORTADA.md). Con la línea `Serie:`, el tema sale de
+[`SERIES.md`](../video-base/SERIES.md). Si el mensaje trae `Lote:`, [`LOTE.md`](../video-base/LOTE.md). Para un cambio en
 un video ya hecho, [`CONVERSAR.md`](../video-base/CONVERSAR.md).
 
 No es el documental (ahí habla el usuario a cámara) ni misterio y crimen (un caso sin resolver): aquí se sabe cómo acaba y
@@ -75,8 +76,9 @@ Si el usuario pide otra cosa, `"version": "larga"` o `"corta"`, y con `Duración
    que falla de una vez. No pidas la voz hasta que pase: después cada cambio cuesta.
 6. **La voz**, en `fuentes/voz/`, según la línea `Voz:` ([`VOZ.md`](../video-base/VOZ.md)). Tranquila, de quien cuenta lo que vio.
    **La música**, según la línea `Música:`, en `public/musica.mp3`: `hacer.py` la nivela y la baja mientras se habla.
-7. **El video:** `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta>`, de fondo. Con la línea `Imágenes:`, suma
-   `--imagenes chatgpt` o `--imagenes "<modelo de Flow>"` para la portada. Uno largo se dibuja por partes de un minuto: si se
+7. **El video:** `python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta>`, de fondo. Con `Imágenes: con ChatGPT…`,
+   `Imágenes: genéralas con Gemini…` o `Imágenes: genéralas en Google Flow con <modelo>…`, suma `--imagenes chatgpt`,
+   `--imagenes gemini` o `--imagenes "<modelo>"` para la portada. Uno largo se dibuja por partes de un minuto: si se
    corta, la corrida que sigue empieza en la que faltaba.
 8. **Mira `revision/hoja.png` y la portada.** Que ninguna letra tape lo importante de su foto (`foco` la mueve), que se
    entienda sin sonido y que no haya dos seguidas parecidas. Lo que no te guste se cambia en `momentos.json` y se corre otra vez.

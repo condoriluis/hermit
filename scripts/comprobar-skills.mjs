@@ -1,6 +1,7 @@
 // Comprueba las skills, que `npm run typecheck` y `npm test` no miran: la sintaxis de cada .mjs (`node --check`) y de
 // cada .py (`ast.parse`, sin dejar __pycache__), que la hoja de cada kit (KIT.md) sea la de su código, que cada estilo
-// de video haga los dos formatos, que enlace video-base/CONVERSAR.md y los tipos de cada plantilla de Remotion. La
+// de video haga los dos formatos, que enlace video-base/CONVERSAR.md, que lo que no es video siga su guía (skills/guias), que
+// toda guía nombrada exista, que cada línea del mensaje esté dicha y los tipos de cada plantilla de Remotion. La
 // plantilla se copia a una carpeta temporal con un enlace a los node_modules de un video de ese estilo; el enlace se
 // quita con `rmdirSync`, que en un enlace solo quita el enlace y en una carpeta llena falla: nunca borra los
 // node_modules de nadie. Sin video de ese estilo no hay node_modules y la plantilla se salta (lo dice). Sale con 1 si
@@ -23,7 +24,7 @@ import {
   unlinkSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, posix, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -77,7 +78,7 @@ for (const kit of de('scripts/kit.py')) {
 // Todo estilo de video hace vertical y horizontal (skills/video-base/FORMATO.md): la skill de cada card con etapas dice
 // qué hace con `Formato: horizontal`.
 const todas = JSON.parse(readFileSync(join(REPO, 'cards.json'), 'utf8'))
-const cards = todas.filter((c) => c.etapas && c.skill && skills.includes(c.skill))
+const cards = todas.filter((c) => c.etapas && c.produce === 'video' && c.skill && skills.includes(c.skill))
 for (const c of cards) {
   if (!readFileSync(join(SKILLS, c.skill, 'SKILL.md'), 'utf8').includes('Formato: horizontal'))
     fallo(
@@ -87,16 +88,32 @@ for (const c of cards) {
 }
 console.log(`· ${cards.length} estilos de video, con los dos formatos`)
 
+/** La guía de lo que no es video, por lo que produce su card (`produce`). La de los videos es `video-base`. */
+const GUIAS = {
+  imagen: 'imagen.md',
+  publicacion: 'publicacion.md',
+  articulo: 'articulo.md',
+  presentacion: 'presentacion.md'
+}
+const leerMd = (ruta) => readFileSync(join(SKILLS, ruta), 'utf8')
+/** Los .md que enlaza ese, desde `skills/`: `[…](../video-base/VOZ.md)`. */
+const enlacesDe = (ruta) =>
+  [...leerMd(ruta).matchAll(/\]\((?!\w+:)([^)#\s]+\.md)(?:#[^)]*)?\)/g)].map((m) =>
+    posix.join(posix.dirname(ruta), m[1])
+  )
+
 // En qué idiomas hace sus piezas cada card (`idiomas`; sin él, solo en español): los que Hermit conoce (`IDIOMAS_PIEZA`,
-// shared/idioma.ts), y con otro además del español, su skill enlaza video-base/IDIOMA.md, que dice qué cambia.
+// shared/idioma.ts), y con otro además del español, su skill enlaza la guía que dice qué cambia: video-base/IDIOMA.md o,
+// si no es de video, la de su tipo.
 const conIdiomas = todas.filter((c) => c.idiomas && (!pedidas.length || pedidas.includes(c.skill)))
 for (const c of conIdiomas) {
   const raros = c.idiomas.filter((i) => !['es-419', 'en'].includes(i))
   if (raros.length) fallo(`cards.json: ${c.id}`, `Sus idiomas nombran uno que Hermit no conoce: ${raros.join(', ')}`)
   if (c.idiomas.every((i) => i === 'es-419')) continue
-  const skill = join(SKILLS, c.skill ?? '', 'SKILL.md')
-  if (!existsSync(skill) || !readFileSync(skill, 'utf8').includes('](../video-base/IDIOMA.md)'))
-    fallo(`skills/${c.skill}/SKILL.md`, 'Su card ofrece otro idioma y no enlaza video-base/IDIOMA.md: qué lo sigue.')
+  const guia = GUIAS[c.produce] ? `guias/${GUIAS[c.produce]}` : 'video-base/IDIOMA.md'
+  const skill = `${c.skill}/SKILL.md`
+  if (!existsSync(join(SKILLS, skill)) || !enlacesDe(skill).includes(guia))
+    fallo(`skills/${skill}`, `Su card ofrece otro idioma y no enlaza ${guia}: qué lo sigue.`)
 }
 console.log(`· ${conIdiomas.length} cards con más de un idioma`)
 
@@ -140,6 +157,77 @@ for (const s of deVideo) {
     fallo(`skills/${s}/SKILL.md`, 'No enlaza video-base/CONVERSAR.md: cómo atender un cambio desde el estudio.')
 }
 console.log(`· ${deVideo.length} estilos de video, con su enlace a CONVERSAR.md`)
+
+// Lo que no es video (una imagen, una publicación, un artículo, una presentación) sigue la guía de su tipo, en `guias`, y
+// ninguna de las de `video-base`, que hablan de clips, voz y cuadros. Sus scripts sí pueden usar los de la base.
+const DE_VIDEO = /video-base\/[\w-]+\.md/g
+const sinVideo = todas.filter((c) => GUIAS[c.produce] && skills.includes(c.skill))
+for (const c of sinVideo) {
+  const guia = `guias/${GUIAS[c.produce]}`
+  if (!enlacesDe(`${c.skill}/SKILL.md`).includes(guia))
+    fallo(`skills/${c.skill}/SKILL.md`, `No enlaza ${guia}: la guía de lo que hace su card (produce: ${c.produce}).`)
+}
+for (const s of new Set(['guias', ...sinVideo.map((c) => c.skill)]))
+  for (const f of globSync('**/*.md', { cwd: join(SKILLS, s), exclude: FUERA })) {
+    const suyas = [...new Set(leerMd(`${s}/${f.replaceAll('\\', '/')}`).match(DE_VIDEO))]
+    if (suyas.length) fallo(`skills/${s}/${f}`, `No es de video y manda a una guía de los videos: ${suyas.join(', ')}`)
+  }
+console.log(`· ${sinVideo.length} cards que no son de video, con su guía`)
+
+// Toda guía que nombra una skill (con enlace o solo por su ruta) existe.
+const textos = de('**/*.md').map((f) => relative(SKILLS, f).replaceAll('\\', '/'))
+for (const f of textos) {
+  const nombradas = [...leerMd(f).matchAll(/(?<![\w-])(?:video-base|guias)\/[\w-]+\.md/g)].map((m) => m[0])
+  const enlazadas = f.endsWith('/SKILL.md') ? enlacesDe(f) : []
+  const faltan = [...new Set([...nombradas, ...enlazadas])].filter((g) => !existsSync(join(SKILLS, g)))
+  if (faltan.length) fallo(`skills/${f}`, `Nombra una guía que no existe: ${faltan.join(', ')}`)
+}
+console.log(`· ${textos.length} .md, con las guías que nombran`)
+
+// Cada línea que el compositor pone en el primer mensaje de una card (`web/src/AppNuevo.tsx`, con las de `shared/voz.ts`,
+// `shared/flow.ts` y `shared/elencos.ts`) está dicha en su SKILL.md o en una guía que enlaza, con todos sus valores: si no,
+// lo que eligió el usuario se pierde. No cuenta LEEME.md, que es el índice de la base. Si una card manda otra línea, va aquí.
+const guardaMarcas = (skill) =>
+  de('scripts/*.py').some(
+    (f) => f.startsWith(join(SKILLS, skill) + sep) && readFileSync(f, 'utf8').includes('/ "marcas"')
+  )
+const lineasDe = (c) => {
+  const video = c.produce === 'video'
+  return [
+    ...(video || ['imagen', 'publicacion', 'presentacion'].includes(c.produce) ? ['Formato:'] : []),
+    ...(video ? ['Duración:', 'Serie:'] : []),
+    ...(video && c.voz !== false
+      ? [
+          'Voz: genérala tú en AI Studio',
+          'Voz: genérala tú con Fish Audio',
+          ...(c.voz?.propia ? [] : ['Voz: la manda el usuario'])
+        ]
+      : []),
+    ...(video && c.musica ? ['Música: de fondo', 'Música: ninguna'] : []),
+    'Imágenes: genéralas en Google Flow',
+    'Imágenes: con ChatGPT',
+    'Imágenes: genéralas con Gemini',
+    ...(c.clips ? ['Clips:'] : []),
+    ...(c.idiomas?.length > 1 ? ['Idioma:'] : []),
+    ...(c.elencos ? ['Elenco:'] : []),
+    ...(video && guardaMarcas(c.skill) ? ['Marca:'] : [])
+  ]
+}
+// La de un elenco la responde la skill de su principal (`skillDe`, server/rutas/sesiones.ts).
+const responde = (c) => todas.find((p) => p.elencos?.some((e) => e.card === c.id))?.skill ?? c.skill
+const conLineas = todas.filter((c) => c.produce && c.skill && skills.includes(responde(c)))
+for (const c of conLineas) {
+  const skill = `${responde(c)}/SKILL.md`
+  const guias = enlacesDe(skill).filter((g) => !g.endsWith('/LEEME.md') && existsSync(join(SKILLS, g)))
+  const dicho = [skill, ...guias].map(leerMd).join('\n').replace(/\s+/g, ' ')
+  const faltan = lineasDe(c).filter((l) => !dicho.includes(`\`${l}`))
+  if (faltan.length)
+    fallo(
+      `cards.json: ${c.id}`,
+      `Ni skills/${skill} ni una guía que enlaza dicen qué hacer con ${faltan.map((l) => `«${l}»`).join(', ')}`
+    )
+}
+console.log(`· ${conLineas.length} cards, con las líneas que manda el compositor`)
 
 /**
  * Los node_modules con Remotion de un video de ese estilo: primero los de un video de verdad (de la Hermit instalada o de

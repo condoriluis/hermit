@@ -9,7 +9,7 @@ El Diff (director.py).
     python -B -X utf8 <skill>/scripts/hacer.py --sin-voz                     el material y las escenas, mientras llega la voz
     python -B -X utf8 <skill>/scripts/hacer.py --solo-voz --studio <Voz>     solo la voz, en cuanto el guion está cerrado
     python -B -X utf8 <skill>/scripts/hacer.py                               otra vez, con la voz que ya hay
-    … --imagenes <con>                                                     la portada con IA: `chatgpt` o el modelo de Flow de la línea `Imágenes:`
+    … --imagenes <con>                                                     la portada con IA: `chatgpt`, `gemini` o el modelo de Flow de la línea `Imágenes:`
     … --otra-vez                                                           un segundo render, solo si el usuario pidió un cambio
 
 `--dura`: los minutos que pidieron. Si el guion se pasa o se queda corto más del 10 %, lo dice antes de pagar la voz.

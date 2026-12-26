@@ -1,6 +1,8 @@
 import { idioma } from './idioma.ts'
 import { textos } from './textos/index.ts'
-import type { Card, PistaMusica, ProveedorVoz, VozStudio } from './types.ts'
+import type { Card } from './tipos/cards.ts'
+import type { PistaMusica } from './tipos/estudio.ts'
+import type { ProveedorVoz, VozStudio } from './tipos/voz.ts'
 
 /**
  * Lo que comparten el servidor de la voz (`server/voz/`), su MCP y el compositor: la línea `Voz:` que lleva el primer
@@ -37,30 +39,31 @@ export function lineaVoz(card: Pick<Card, 'voz'>, voz: string, nombre?: string):
   return `Voz: genérala tú con ${MOTORES[motor]}, voz «${nombre || voz}»: en generar_voz pon la voz ${voz} (cómo, en ${GUIA}).`
 }
 
-/** Lo elegido en «Música» del compositor: el agente elige (`auto`), una pista de la biblioteca (`pista`) o ninguna. */
-export type EleccionMusica = { tipo: 'auto' } | { tipo: 'pista'; pista: PistaMusica } | { tipo: 'ninguna' }
+/**
+ * Lo elegido en «Música» del compositor: el agente elige (`auto`, de la biblioteca que está en `carpeta`), una pista de la
+ * biblioteca (`pista`) o ninguna.
+ */
+export type EleccionMusica =
+  | { tipo: 'auto'; carpeta?: string }
+  | { tipo: 'pista'; pista: Pick<PistaMusica, 'nombre' | 'titulo' | 'archivo'> }
+  | { tipo: 'ninguna' }
 
 /**
  * La línea de la música de fondo del primer mensaje, solo en las cards cuyo estilo la sabe poner (`musica`). Sin
- * elección, no lleva línea y el video sale como el estilo manda. En las que aceptan pistas de la biblioteca
- * (`musicaPistas`): «Automática» le deja al agente elegir la que pegue con el tema (o sintetizar una), una pista va
- * con su ruta absoluta y «Sin música» lo dice explícito — hay estilos donde la música va de serie. En las demás,
- * solo cabe «Automática» (la sintetizada del estilo) o ninguna.
+ * elección, no lleva línea y el video sale como el estilo manda. «Sin música» se dice siempre: hay estilos donde va de
+ * serie (Stickman). En las que aceptan pistas de la biblioteca (`musicaPistas`), «Automática» le deja al agente elegir la
+ * que pegue con el tema (o sintetizar una) y una pista va con su ruta absoluta. En las demás, «Automática» es la
+ * sintetizada del estilo.
  */
-export function lineaMusica(
-  card: Pick<Card, 'musica' | 'musicaPistas'>,
-  musica?: EleccionMusica,
-  carpeta?: string
-): string {
+export function lineaMusica(card: Pick<Card, 'musica' | 'musicaPistas'>, musica?: EleccionMusica): string {
   if (!card.musica || !musica) return ''
-  if (!card.musicaPistas)
-    return musica.tipo === 'ninguna' ? '' : 'Música: de fondo, sintetizada y libre de derechos, bajo la voz.'
   if (musica.tipo === 'ninguna') return 'Música: ninguna — el video va sin música de fondo.'
+  if (!card.musicaPistas) return 'Música: de fondo, sintetizada y libre de derechos, bajo la voz.'
   if (musica.tipo === 'pista') {
     const p = musica.pista
     return `Música: de fondo con la pista «${p.titulo}» de la biblioteca de Hermit (${p.archivo ?? p.nombre}): úsala bajo la voz, cortada a la duración del video, con entrada y salida en fundido.`
   }
-  return `Música: de fondo, bajo la voz. Elige de la biblioteca de Hermit (${carpeta ?? 'su carpeta data/musica'}) la pista que mejor pegue con el tema del video; si ninguna encaja, una sintetizada libre de derechos también vale.`
+  return `Música: de fondo, bajo la voz. Elige de la biblioteca de Hermit (${musica.carpeta ?? 'su carpeta data/musica'}) la pista que mejor pegue con el tema del video; si ninguna encaja, una sintetizada libre de derechos también vale.`
 }
 
 /**

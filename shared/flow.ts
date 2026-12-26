@@ -52,13 +52,13 @@ export function imagenPosible(elegida: string, hay: { chatgpt: boolean; google: 
   return hay.chatgpt ? IMAGEN_CHATGPT : hay.google ? MODELOS_IMAGEN[0] : ''
 }
 
-/** La línea del primer mensaje con lo elegido en el menú «Imágenes», que siguen las skills (`video-base/FLOW.md`). */
-export function lineaImagenes(imagen: string): string {
+/** La línea del primer mensaje con lo elegido en el menú «Imágenes», que siguen las skills con su `guia`. */
+export function lineaImagenes(imagen: string, guia = 'video-base/FLOW.md'): string {
   if (!imagen) return ''
-  if (imagen === IMAGEN_CHATGPT) return 'Imágenes: con ChatGPT (Codex), no con Google Flow (video-base/FLOW.md).'
+  if (imagen === IMAGEN_CHATGPT) return `Imágenes: con ChatGPT (Codex), no con Google Flow (${guia}).`
   if (imagen === IMAGEN_GEMINI)
-    return 'Imágenes: genéralas con Gemini (`motor: "gemini"` en generar_imagen), no con Google Flow ni con ChatGPT (cómo, en video-base/FLOW.md).'
-  return `Imágenes: genéralas en Google Flow con ${imagen}, no con ChatGPT (cómo, en video-base/FLOW.md).`
+    return `Imágenes: genéralas con Gemini (\`motor: "gemini"\` en generar_imagen), no con Google Flow ni con ChatGPT (cómo, en ${guia}).`
+  return `Imágenes: genéralas en Google Flow con ${imagen}, no con ChatGPT (cómo, en ${guia}).`
 }
 
 /** Los modelos de video en que Flow deja elegir la resolución (y la duración): Veo sale siempre en 720p y 8 s. */

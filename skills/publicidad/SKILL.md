@@ -108,13 +108,16 @@ estilos está en [`FORMATO.md`](../video-base/FORMATO.md).
 2. **Investigación.** En `fuentes/investigacion.md`: qué se vende, a quién, qué lo prueba (datos, demos,
    comparaciones honestas) y qué claims hay que confirmar. Si el anuncio es de una campaña con reglas (un
    concurso, un hashtag, una mención obligatoria), las bases y condiciones van anotadas aquí.
-3. **Guion.** En `guion.md`: la narración entera con la anatomía gancho → problema → solución → prueba →
+3. **Guion.** Con la línea `Duración:`, el anuncio dura eso ([`DURACION.md`](../video-base/DURACION.md)): se
+   reparte entre la anatomía y el gancho sigue en los primeros 3 segundos. Con `Serie:`, sigue su archivo
+   ([`SERIES.md`](../video-base/SERIES.md)), contado con lo que se anuncia. En `guion.md`: la narración entera con la anatomía gancho → problema → solución → prueba →
    cierre. Las líneas en negrita son los textos en pantalla (`titular`, `sub`, CTA), no se narran. El cierre se
    narra como los demás (la voz puede decir el eslogan y el CTA) y su escena no lleva `titular` si ya está en
    `marca.json`.
 4. **Voz y música.** La voz se genera de forma autónoma: con `generar_voz` si el mensaje indica una voz de
-   AI Studio, Fish Audio o ElevenLabs (la del mensaje manda, no se cambia por TTS), o automáticamente con TTS
-   en `fuentes/voz/` sin detener el turno. Se masteriza a −14 LUFS con `node <base>/scripts/masterizar.mjs`.
+   AI Studio, Fish Audio o ElevenLabs (la del mensaje manda, no se cambia por TTS) o, sin la línea `Voz:`,
+   automáticamente con TTS en `fuentes/voz/` sin detener el turno. Con `Voz: la manda el usuario`, entrégale el
+   guion y espera su audio. Se masteriza a −14 LUFS con `node <base>/scripts/masterizar.mjs`.
    - Si el usuario trajo su propia canción o audio de campaña, va en `public/musica.mp3` (o `musica.mp3`/`.wav`).
    - Con `sonido: "musica"` no hay voz: la canción es la pista entera y los cortes de `publicidad.json` se
      marcan a mano en `t` (segundos), escuchándola — cada escena entra en un golpe o cambio de la música.

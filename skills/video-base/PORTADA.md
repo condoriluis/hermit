@@ -39,8 +39,11 @@ parta de ahí:
 En la raíz del proyecto, `portada.png` (si el proyecto entrega varios vídeos, uno por vídeo en
 `portada/<nombre del vídeo>.png`).
 
+Si el `hacer.py` del estilo tiene `--imagenes`, la pide él, de fondo mientras hace el vídeo (`scripts/portada_ia.py`): pásale
+lo de la línea `Imágenes:` (`chatgpt`, `gemini` o el modelo de Flow) y no hagas otra. Lo de abajo es para los demás.
+
 Si el mensaje trae `Imágenes: genéralas en Google Flow…`, la imagen va con `generar_imagen` y formato `9:16`
-([FLOW.md](FLOW.md)): los pasos de abajo, con los tres cuadros en `referencias` y el pedido sin su primer párrafo,
+([FLOW.md](FLOW.md)); con `Imágenes: genéralas con Gemini…`, igual y con `motor: "gemini"`. Son los pasos de abajo, con los tres cuadros en `referencias` y el pedido sin su primer párrafo,
 diciendo `vertical 9:16` en vez de `vertical 2:3 (1024x1536)`, a `portada.jpg`. Flow la deja en ~768×1376: la pasas
 a `portada.png` **a 1080×1920** antes de seguir, o se estira blanda al pegarla:
 `ffmpeg -nostdin -v error -y -i portada.jpg -vf "scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920" portada.png`

@@ -1,19 +1,19 @@
 """
 La portada generada con IA, con lo que el usuario eligió en el menú «Imágenes» del compositor (la línea `Imágenes:`):
-un modelo de Google Flow (por la API de Hermit, `HERMIT_URL`) o ChatGPT (el `image_gen` de Codex). Pensada para correr de
+un modelo de Google Flow o Gemini (por la API de Hermit, `HERMIT_URL`), o ChatGPT (el `image_gen` de Codex). Pensada para correr de
 fondo desde el principio, mientras se hacen la voz y el render: no mira el video, parte del título, el estilo y las
 referencias (el personaje del canal, el protagonista, las fotos que adjuntó el usuario). El pedido es el de PORTADA.md.
 
     python -B -X utf8 portada_ia.py <con> <salida.png> --titulo "<2 a 5 palabras>" --estilo "<del estilo>" \
         --que "<qué se ve>" [--ref <imagen>]... [--horizontal] [--idioma en]
 
-`<con>`: `chatgpt` o un modelo de imagen de Flow («Nano Banana 2.1»). Deja `<salida>` ya a su tamaño: 1080×1920 en
+`<con>`: `chatgpt`, `gemini` o un modelo de imagen de Flow («Nano Banana 2.1»). Deja `<salida>` ya a su tamaño: 1080×1920 en
 vertical (la portada que `portada.mjs` pega de primer cuadro) y 1280×720 en horizontal (la miniatura de YouTube), y
 junto a ella `<salida>.json` con cómo va: `{"estado": "generando" | "lista" | "fallo", "por": …, "gasto": …}`, que lee
 quien la espera. `--idioma` es el del título: `es-419` (sin él, ese) o `en`. Sale con 0 si la dejó y con 1 si no,
-diciendo por qué en una línea: sin cuenta (`codex login status` ≠ 0, o Flow sin cuentas), Flow pide confirmar los
+diciendo por qué en una línea: sin cuenta (`codex login status` ≠ 0, o Hermit sin cuenta de Google), Flow pide confirmar los
 derechos de las referencias, o el proveedor falló. Quien la lanzó usa entonces su portada de respaldo. No gasta créditos
-de Flow (las imágenes son gratis); con ChatGPT gasta una imagen de la cuota del plan.
+de Flow (sus imágenes y las de Gemini son gratis); con ChatGPT gasta una imagen de la cuota del plan.
 
 Lanzarla otra vez con lo mismo (título, idioma, estilo, referencias, proveedor) no la pide de nuevo: si ya está, sale al
 momento, y si otra la está generando, la deja.
@@ -35,6 +35,7 @@ from disco import guardar_json  # noqa: E402
 from momentos import idioma_portada  # noqa: E402
 
 CHATGPT = "chatgpt"
+GEMINI = "gemini"
 URL = os.environ.get("HERMIT_URL", "http://127.0.0.1:4848").rstrip("/")
 # Lo más que se espera al proveedor: después, quien la pidió ya usó su respaldo.
 TOPE = 8 * 60
@@ -94,23 +95,25 @@ def pedir(ruta: str, datos: dict | None = None, espera: float = 15) -> dict:
         raise Falla(f"no contesta Hermit en {URL}")
 
 
-def con_flow(modelo: str, prompt: str, refs: list[Path], horizontal: bool, crudo: Path) -> str:
+def con_google(con: str, prompt: str, refs: list[Path], horizontal: bool, crudo: Path) -> str:
+    """Con un modelo de Flow o con Gemini: la misma ruta de Hermit que `generar_imagen`. Gemini no tiene modelo que elegir."""
+    quien, motor = ("Gemini", {"motor": GEMINI}) if con == GEMINI else ("Flow", {"modelo": con})
     estado = pedir("/api/flow")
     if not estado.get("cuentas"):
-        raise Falla("no hay cuenta de Google en Flow (Opciones → Google Flow)")
+        raise Falla(f"no hay cuenta de Google en {'Hermit' if con == GEMINI else 'Flow'} (Opciones → Google Flow)")
     if refs and not estado.get("derechos"):
-        raise Falla("Flow pide confirmar los derechos de las imágenes de referencia (Opciones → Google Flow)")
-    t = pedir("/api/flow/generar", {"tipo": "imagen", "modelo": modelo, "formato": "16:9" if horizontal else "9:16",
+        raise Falla(f"{quien} pide confirmar los derechos de las imágenes de referencia (Opciones → Google Flow)")
+    t = pedir("/api/flow/generar", {"tipo": "imagen", **motor, "formato": "16:9" if horizontal else "9:16",
                                     "prompt": prompt, "referencias": [str(r) for r in refs], "salida": str(crudo)})
     hasta = time.time() + TOPE
     while t.get("estado") in ("en-fila", "generando") and time.time() < hasta:
         t = pedir(f"/api/flow/trabajos/{t['id']}?esperar=45", espera=60)
     if t.get("estado") == "error":
-        raise Falla(f"Flow: {t.get('error')}")
+        raise Falla(f"{quien}: {t.get('error')}")
     if t.get("estado") != "lista" or not crudo.exists():
-        raise Falla("Flow no la terminó a tiempo")
-    cuenta = f", con {t['cuenta']}" if t.get("cuenta") else ""
-    return f"Flow ({t.get('modelo', modelo)}{cuenta}): {t.get('creditos', 0)} créditos"
+        raise Falla(f"{quien} no la terminó a tiempo")
+    detalle = ", ".join(x for x in ("" if con == GEMINI else t.get("modelo", con), t.get("cuenta") and f"con {t['cuenta']}") if x)
+    return f"{quien}{f' ({detalle})' if detalle else ''}: {t.get('creditos', 0)} créditos"
 
 
 def con_chatgpt(prompt: str, refs: list[Path], horizontal: bool, carpeta: Path) -> tuple[Path, str]:
@@ -167,6 +170,8 @@ def main() -> None:
     if len(args) != 2 or not titulo:
         sys.exit(__doc__)
     con, salida = args[0], Path(args[1]).resolve()
+    if con.lower() == GEMINI:
+        con = GEMINI
     refs = [r for r in refs if r.is_file()]
     estado = salida.with_name(salida.name + ".json")
     datos = [con, titulo, estilo, que, horizontal, [[str(r), r.stat().st_size, int(r.stat().st_mtime)] for r in refs]]
@@ -204,7 +209,7 @@ def main() -> None:
             crudo, gasto = con_chatgpt(cuerpo, listas, horizontal, trabajo)
         else:
             crudo = trabajo / "generada.jpg"
-            gasto = con_flow(con, cuerpo.replace("{tam}", "16:9" if horizontal else "9:16"), listas, horizontal, crudo)
+            gasto = con_google(con, cuerpo.replace("{tam}", "16:9" if horizontal else "9:16"), listas, horizontal, crudo)
         w, h = (1280, 720) if horizontal else (1080, 1920)
         ffmpeg_o_falla("-i", str(crudo), "-frames:v", "1", "-vf", f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}", str(salida))
     except Falla as e:

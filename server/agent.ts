@@ -1,4 +1,4 @@
-import type { AgentEvent, Entrega, FileDraft } from '../shared/types.ts'
+import type { AgentEvent, Entrega, FileDraft, Produce } from '../shared/types.ts'
 
 /** Una sesión viva con el agente: Claude o Codex, con los mismos eventos para la interfaz. */
 export interface AgentRun {
@@ -38,8 +38,11 @@ export interface AgentOptions {
   lote?: boolean
   /** El hilo: su agente usa la página del hilo en el navegador integrado. */
   hilo?: string
-  /** El hilo es de un video, con su estudio: sus instrucciones llevan las del estudio (`conEstudio`). */
-  estudio?: boolean
+  /**
+   * Lo que hace el hilo, para sus instrucciones (`conEstudio`): `true`, un video, con su estudio; o la clase de pieza que no
+   * es un video.
+   */
+  estudio?: boolean | Exclude<Produce, 'video'>
   /** Codex: si trabaja con la llave de API o con la cuenta de ChatGPT. Sin él, lo que esté elegido en Opciones. */
   conLlave?: boolean
   /** Claude: las herramientas y los MCP que no se le ofrecen (`Card.sinHerramientas`). */

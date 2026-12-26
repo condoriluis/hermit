@@ -433,7 +433,7 @@ test('un comando del agente llega solo: el cambio de idioma espera al siguiente 
 
 test('un hilo es del estudio si su card es de video; el que pasa a serlo lo sabe al abrir su siguiente sesión', () => {
   const dir = mkdtempSync(join(CASA, 'hilos-'))
-  const abiertos: (boolean | undefined)[] = []
+  const abiertos: AgentOptions['estudio'][] = []
   let cerrados = 0
   const sessions = new Sessions(dir, nada, nada, nada, nada, (opts) => {
     abiertos.push(opts.estudio)
