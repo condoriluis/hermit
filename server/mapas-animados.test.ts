@@ -176,6 +176,22 @@ print(json.dumps([plano.proyecta(tuple(c), 1920, 1080, plano.punto(*p)) for c, p
   })
 })
 
+test('mapas: proyeccion.py da cada línea una vez y adelgaza sin mover las esquinas', () => {
+  const [costas, fronteras, alturas, delgada] = python(`
+import proyeccion as P
+c, f = P.trazos()
+linea = [[i / 10, 0.0] for i in range(101)] + [[10.0, 5.0]]
+print(json.dumps([len(c), len(f), [P.mercator(x) for x in (0, 60, -60, 90, 84)], P.adelgaza(linea, 0.01)]))`)
+  assert.ok(costas > 100 && fronteras > 100, `${costas} costas y ${fronteras} fronteras`)
+  assert.ok(Math.abs(alturas[0]) < 1e-9 && Math.abs(alturas[1] - mercator(60)) < 1e-9)
+  assert.ok(Math.abs(alturas[1] + alturas[2]) < 1e-9 && alturas[3] === alturas[4], 'los polos no se van al infinito')
+  assert.deepEqual(delgada, [
+    [0, 0],
+    [10, 0],
+    [10, 5]
+  ])
+})
+
 test('mapas: los lugares y las paradas caen en sus coordenadas, y quien viaja llega a cada una en su fecha', () => {
   const v = video('vuelta')
   try {

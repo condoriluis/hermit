@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importa el director
 import mundo  # noqa: E402
+import proyeccion  # noqa: E402
 import pasado  # noqa: E402
 import plano  # noqa: E402
 
@@ -21,7 +22,7 @@ def al_plano(anillo: list, cerca: float) -> list:
     """Un anillo de (lon, lat) en el plano, entero de un lado de los 180 grados y por la vuelta que queda junto a `cerca`."""
     r = mundo.seguido(anillo)
     # El fondo de la Antártida baja hasta donde no se ve: un mapa Mercator no llega al polo.
-    ps = [(x, -420.0 if y < -84 else mundo.mercator(y)) for x, y in r]
+    ps = [(x, -420.0 if y < -84 else proyeccion.mercator(y)) for x, y in r]
     a, _, b, _ = plano.recuadro(ps)
     corre = 360 * round((cerca - (a + b) / 2) / 360)
     return [(x + corre, y) for x, y in ps]
@@ -146,9 +147,9 @@ def fondo(cams: list, ancho: int, alto: int, hoy: bool) -> dict:
 
     def traza(ps: list) -> list | None:
         q = al_plano(ps, 0.0)
-        return llana(mundo.adelgaza(q, fino)) if se_ve(plano.recuadro(q)) else None
+        return llana(proyeccion.adelgaza(q, fino)) if se_ve(plano.recuadro(q)) else None
 
-    costas, fronteras = mundo.trazos()
+    costas, fronteras = proyeccion.trazos()
     # Pasado el borde del plano no hay costa que dibujar: solo las rayas del corte de la Antártida.
     costas = [t for l in costas for polo, g in itertools.groupby(l, key=lambda p: p[1] < -83) if not polo and len(t := list(g)) > 1]
     lista = lambda ls: [t for l in ls if (t := traza(l))]

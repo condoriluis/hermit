@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))  # al final: hacer.py importa este
 import mundo  # noqa: E402
+import proyeccion  # noqa: E402
 
 CARPETA = Path(__file__).resolve().parent.parent / "assets" / "fronteras"
 
@@ -27,7 +28,7 @@ def _pasado() -> dict:
 def disputas() -> list[dict]:
     """Las zonas en disputa de hoy: `{id, es, en, poligonos}`."""
     d = json.loads(gzip.decompress((CARPETA / "disputas.json.gz").read_bytes()))
-    return [{**z, "poligonos": [[mundo.desenrolla(r, d["q"]) for r in p] for p in z["poligonos"]]} for z in d["zonas"]]
+    return [{**z, "poligonos": [[proyeccion.desenrolla(r, d["q"]) for r in p] for p in z["poligonos"]]} for z in d["zonas"]]
 
 
 def en_disputa(lon: float, lat: float) -> dict | None:
@@ -55,7 +56,7 @@ def etapas(nombre: str, desde: int, hasta: int) -> list[tuple[int, list]]:
         if b < desde or a > hasta or poligonos == antes:
             continue
         antes = poligonos
-        fuera.append((max(a, desde), [[mundo.desenrolla(d["anillos"][i], d["q"]) for i in p] for p in poligonos]))
+        fuera.append((max(a, desde), [[proyeccion.desenrolla(d["anillos"][i], d["q"]) for i in p] for p in poligonos]))
     return fuera
 
 

@@ -1,6 +1,6 @@
 """plano.py — las cuentas del mapa: el plano, la cámara y las formas.
 
-El plano es Mercator medido en grados de longitud (`mundo.mercator`), con la y hacia el norte. Un mapa Mercator agranda lo
+El plano es Mercator medido en grados de longitud (`proyeccion.mercator`), con la y hacia el norte. Un mapa Mercator agranda lo
 que está lejos del ecuador: por eso una comparación mueve la forma por la esfera (`movida`) y no por el plano.
 
 La cámara es `(x, y, s, t)`: el punto del plano que queda en el centro del cuadro, los píxeles por grado y cuánto se
@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))  # al final: hacer.py importa este
-from mundo import mercator  # noqa: E402
+from proyeccion import mercator  # noqa: E402
 
 # A cuántos píxeles está el ojo del mapa: con menos, la inclinación deforma más.
 OJO = 1900.0
