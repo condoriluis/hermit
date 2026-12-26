@@ -118,10 +118,15 @@ solo si ninguno responde se deja el audio de Veo y se avisa al usuario.
 
 ## Las imágenes
 
-Todo se hace con Flow, que también hace los clips. La línea `Imágenes:` del mensaje elige el modelo de Nano
-Banana (sin ella, Nano Banana 2.1). Si dice ChatGPT, usa Flow de todos modos para las hojas, los lugares y los
-cuadros, y díselo al usuario: los cuadros tienen que salir del mismo Flow que los anima, con las mismas
-referencias.
+Las hojas, los lugares y los cuadros se hacen con lo que diga la línea `Imágenes:` del mensaje: un modelo de Nano
+Banana, Gemini o ChatGPT (sin ella, Nano Banana 2.1). Flow anima cualquier cuadro que le des en `primerCuadro`; que
+los personajes salgan iguales lo dan las referencias.
+
+**Con ChatGPT**, donde abajo dice `generar_imagen` va Codex, como en [`imagen.md`](../guias/imagen.md), «Con ChatGPT»:
+cada referencia con `-i`, recortada a su proporción y guardada con el mismo nombre en `.jpg`. Aquí repetir un cuadro sí
+gasta, de la cuota de su plan: di antes cuántas imágenes son. Si no hay cuenta, o la primera hoja y el primer cuadro no
+guardan la cara o la ropa, pregunta una vez si las haces con Flow; si dice que sí, todas las demás van con
+`generar_imagen` y `pedidoEnElChat: true`.
 
 ## El pipeline
 
