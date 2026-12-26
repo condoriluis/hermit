@@ -1,6 +1,6 @@
 /**
  * Las rutas de los hilos: crear uno o un lote, seguir un lote, la confirmación de «otra versión» y las acciones de un hilo
- * (historial, salida, meta, archivar, proyecto, renombrar, borrar, compactar, enviar, empezar, detener y modelo). Van en
+ * (historial, salida, meta, archivar, proyecto, renombrar, borrar, compactar, enviar, empezar, detener, modelo y encargo). Van en
  * dos tramos, cada uno en su sitio de la tabla (`server/rutas/tabla.ts`): entre ellos quedan etapas, subtítulos y los
  * demás enrutadores de los módulos, que deben probarse antes que las acciones, y el orden no cambia.
  *
@@ -31,7 +31,7 @@ import { cuerpo as body, falla, responderError, json as send } from '../http.ts'
 import { permite } from '../permisos.ts'
 import { huellaGuardada, olvidarMedidas } from '../recortes/proyecto.ts'
 import type { Peticion, Ruta } from '../rutas.ts'
-import type { Sessions } from '../sessions.ts'
+import { CAMBIABLES, type Sessions } from '../sessions.ts'
 import { skillRef } from '../skills.ts'
 import { textos } from '../textos/index.ts'
 import type { Contexto } from './contexto.ts'
@@ -212,6 +212,19 @@ const Enviar = Confirmar.extend({
 /** El modelo del hilo (`AppSesion.tsx`, el `Choice` del compositor). */
 const Modelo = z.object({ model: z.string(), effort: z.string().optional() })
 
+/**
+ * Lo elegido que se cambia en el hilo (`Encargo.tsx`): solo lo que cambia. La serie, la marca y el elenco no se cambian. Si
+ * cada valor vale lo dice `leerEncargo`, que necesita la card.
+ */
+const Cambiar = z.object({
+  encargo: z.strictObject(
+    Object.fromEntries(CAMBIABLES.map((c) => [c, z.unknown().optional()])) as Record<
+      (typeof CAMBIABLES)[number],
+      z.ZodOptional<z.ZodUnknown>
+    >
+  )
+})
+
 /** Deshacer un turno (el `turno` de su evento `cambios`) o rehacerlo. Lo dice quien lo pide: dos clics no lo deshacen y lo rehacen. */
 const DeshacerTurno = z.object({ turno: z.number(), accion: z.enum(['deshacer', 'rehacer']) })
 
@@ -389,6 +402,16 @@ export function rutasSesionesAcciones(c: Contexto): Ruta[] {
         } catch (error) {
           return (send(res, 400, errorDe(error)), true)
         }
+        send(res, 200, { ok: true })
+      }
+    },
+    {
+      nombre: 'sesiones.encargo',
+      metodo: 'POST',
+      ruta: /^\/api\/sessions\/([\w-]+)\/encargo$/,
+      manejador: async ({ req, res, p: [id] }) => {
+        const { encargo } = await body(req, Cambiar)
+        c.sessions.cambiarEncargo(id, encargo)
         send(res, 200, { ok: true })
       }
     }

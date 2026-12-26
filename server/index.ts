@@ -235,7 +235,7 @@ const disco = espacio({
 // Opciones → Tu equipo: con qué transcribe la voz y cuánto tarda cada cosa en esta computadora.
 const maquina = equipo({ app: APP, ocupado }) // tu equipo
 // La voz de los videos, que los agentes piden a Hermit y Hermit genera en AI Studio con la cuenta de Google del usuario.
-const narrar = voz(APP) // voz de AI Studio
+const narrar = voz(APP, (hilo) => sessions.encargoDe(hilo)) // voz de AI Studio
 // La card «Artículos»: la API del blog de cada quien y su Cloudinary, en `data/articulos.json`.
 const blog = articulos(APP)
 // El editor de recortes de los videos de clips: quita ruidos del arranque/final de cada `esc-NN.mp4` y los une con
@@ -252,13 +252,19 @@ const recortesApi = recortes(
   broadcast
 )
 // Las imágenes y videos de Google Flow, con esa misma cuenta y en ese mismo Edge.
-const generarFlow = flow(APP, narrar.google, {
-  // El estudio de Imágenes: ChatGPT, quitar el fondo aquí, su chat y el agente que escribe el pedido.
-  chatgpt: imagenCodex,
-  quitarFondo: (referencia, marcas) => quitarFondo(APP, referencia, marcas),
-  registrar: registroDeImagen(sessions, join(APP, 'data', 'imagenes')),
-  preparar: prepararPrompt(() => catalogo.modelos())
-}) // Google Flow
+const generarFlow = flow(
+  APP,
+  narrar.google,
+  {
+    // El estudio de Imágenes: ChatGPT, quitar el fondo aquí, su chat y el agente que escribe el pedido.
+    chatgpt: imagenCodex,
+    quitarFondo: (referencia, marcas) => quitarFondo(APP, referencia, marcas),
+    registrar: registroDeImagen(sessions, join(APP, 'data', 'imagenes')),
+    preparar: prepararPrompt(() => catalogo.modelos())
+  },
+  undefined,
+  (hilo) => sessions.encargoDe(hilo)
+) // Google Flow
 // Lo que quedó apartado para borrar (`server/borrar-hilo.ts`) y no se pudo (un archivo en uso): se reintenta al arrancar.
 const porBorrar = pendientes(join(APP, 'data', 'por-borrar.json'))
 void porBorrar.reintentar()

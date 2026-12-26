@@ -18,11 +18,14 @@ export function SelectorMusica({
   card,
   pistas,
   valor,
+  titulo,
   onCambio
 }: {
   card: Pick<Card, 'musica' | 'musicaPistas'>
   pistas?: PistaMusica[]
   valor: string
+  /** El de la pista elegida al guardarla: se ve si la biblioteca no la trae (no ha contestado, o ya no está). */
+  titulo?: string
   onCambio(v: string): void
 }) {
   const t = useTextos('medios').selector
@@ -55,7 +58,7 @@ export function SelectorMusica({
   }, [pistas, card.musicaPistas, t])
 
   const pista = pistas?.find((p) => p.nombre === valor)
-  const texto = valor === '' ? t.sinMusica : valor === 'auto' ? t.automatica : (pista?.titulo ?? valor)
+  const texto = valor === '' ? t.sinMusica : valor === 'auto' ? t.automatica : (pista?.titulo ?? titulo ?? valor)
   return (
     <span className="musica-eleccion">
       <Picker

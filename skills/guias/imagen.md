@@ -24,6 +24,9 @@ que dijo.
 
 Las imágenes no gastan créditos con ninguno: no pidas permiso de gasto.
 
+Sin `modelo` ni `motor`, `generar_imagen` usa lo que el usuario eligió; si pides otra cosa no genera, salvo que él te la haya
+pedido en el chat: entonces, con `pedidoEnElChat: true`.
+
 ## El pedido
 
 - **El prompt va en inglés** y es concreto: sujeto, estilo, luz y encuadre.

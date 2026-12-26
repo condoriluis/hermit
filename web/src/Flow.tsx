@@ -208,43 +208,59 @@ function comoEsta(c: CuentaEnFlow): [string, string] {
   return [[como, ...cuantoLeQueda(c), ...hoy, ...vids].join(' · '), c.generando ? 'moviendo' : '']
 }
 
-/** Si hay una cuenta de ChatGPT conectada, de donde sale `codex exec`. La lectura es la compartida de `cuentas.ts`. */
-export function useChatGPT(): boolean {
-  // Con lo último sabido mientras llega (`recordado.ts`): si no, «Imágenes» cambiaba de texto al abrir el inicio.
-  return useRecordado(
+/**
+ * Si hay una cuenta de ChatGPT conectada, de donde sale `codex exec`. La lectura es la compartida de `cuentas.ts`. `hay`:
+ * con lo último sabido mientras llega (`recordado.ts`); si no, «Imágenes» cambiaba de texto al abrir el inicio. `sabido`:
+ * lo que contestó, sin nada mientras no conteste y `null` si falló.
+ */
+export function useChatGPT(): { hay: boolean; sabido?: boolean | null } {
+  const [sabido, setSabido] = useState<boolean | null>()
+  const hay = useRecordado(
     'chatgpt',
     false,
     () =>
       leerCuenta('codex').then(
-        (c) => !!c?.conectada,
-        () => false
+        (c) => {
+          setSabido(!!c?.conectada)
+          return !!c?.conectada
+        },
+        () => {
+          setSabido(null)
+          return false
+        }
       ),
     []
   )
+  return { hay, sabido }
 }
 
 /** La opción del menú que conecta la cuenta de Google, que no es ningún modelo. */
 const CONECTAR = ' conectar'
 
-/** El menú «Imágenes» del compositor de un video. `valor`: lo que se usará (`imagenPosible`); vacío, no hay con qué. */
+/**
+ * El menú «Imágenes» del compositor de un video. `valor`: lo elegido o, sin elegir, lo que se usará (`imagenPosible`); vacío,
+ * no hay con qué. `sinElegir`: el nombre de la opción de no elegir ninguno, si se ofrece.
+ */
 export function SelectorImagenes({
   valor,
   hayChatGPT,
   voz,
   flow,
+  sinElegir,
   onCambio
 }: {
   valor: string
   hayChatGPT: boolean
   voz: UsoVoz
   flow: UsoFlow
+  sinElegir?: string
   onCambio(imagen: string): void
 }) {
   const t = useTextos('flow')
   // Con un modelo de Flow elegido o puesto solo, sin confirmar los derechos, las referencias no se pueden mandar.
   const [pidiendo, setPidiendo] = useState<string | null>(null)
   const cuenta = voz.estado?.cuenta || flow.estado?.cuentas.length
-  const falta = !!valor && valor !== IMAGEN_CHATGPT && flow.estado?.derechos === false
+  const falta = !!cuenta && !!valor && valor !== IMAGEN_CHATGPT && flow.estado?.derechos === false
   const nombre = valor === IMAGEN_GEMINI ? 'Gemini' : valor
   const label = voz.estado?.conectando
     ? t.imagenesEntrando(voz.estado.navegador)
@@ -260,8 +276,9 @@ export function SelectorImagenes({
         label={label}
         value={valor}
         menuWidth={300}
-        disabled={!voz.estado || voz.estado.conectando}
+        disabled={(!voz.estado && !voz.error) || voz.estado?.conectando}
         groups={[
+          ...(sinElegir ? [{ label: sinElegir, options: [{ value: '', label: sinElegir }] }] : []),
           ...(hayChatGPT ? [{ label: 'ChatGPT', options: [{ value: IMAGEN_CHATGPT, label: 'ChatGPT' }] }] : []),
           ...(cuenta ? [{ label: t.geminiGratis, options: [{ value: IMAGEN_GEMINI, label: 'Gemini' }] }] : []),
           {
@@ -273,7 +290,7 @@ export function SelectorImagenes({
         ]}
         onChange={(v) => {
           if (v === CONECTAR) voz.conectar()
-          else if (v !== IMAGEN_CHATGPT && flow.estado?.derechos === false) setPidiendo(v)
+          else if (v && v !== IMAGEN_CHATGPT && flow.estado?.derechos === false) setPidiendo(v)
           else onCambio(v)
         }}
       />
@@ -306,9 +323,13 @@ export function SelectorClips({ valor, onCambio }: { valor: string; onCambio(cli
     <Picker
       flotante
       label={
-        opcion ? t.clipsCon(`${opcion.modelo}${opcion.resolucion ? ` · ${opcion.resolucion}` : ''}`) : t.clipsDelEstilo
+        opcion
+          ? t.clipsCon(`${opcion.modelo}${opcion.resolucion ? ` · ${opcion.resolucion}` : ''}`)
+          : valor
+            ? t.clipsCon(valor)
+            : t.clipsDelEstilo
       }
-      value={opcion ? valor : ''}
+      value={valor}
       menuWidth={320}
       groups={[
         { label: t.loDelEstilo, options: [{ value: '', label: t.losDelEstilo }] },

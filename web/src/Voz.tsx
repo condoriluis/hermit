@@ -92,44 +92,51 @@ export function nombreDeVoz(e: EstadoVoz | undefined, voz: string): string {
 }
 
 /** «Fola · AI Studio», «Mi voz · Fish Audio». */
-const etiqueta = (e: EstadoVoz | undefined, voz: string) => {
-  const { motor } = motorDe(voz)
-  return `${nombreDeVoz(e, voz)} · ${motor === 'ai-studio' ? 'AI Studio' : MOTORES[motor]}`
+const etiqueta = (e: EstadoVoz | undefined, voz: string, nombre?: string) => {
+  const { motor, id } = motorDe(voz)
+  if (motor === 'ai-studio') return `${voz} · AI Studio`
+  const suyo = nombreDeVoz(e, voz)
+  // Mientras no se sepa su nombre, solo el motor: su clave no dice nada.
+  const visto = suyo !== id ? suyo : (nombre ?? (e && id))
+  return visto ? `${visto} · ${MOTORES[motor]}` : MOTORES[motor]
 }
 
 /**
  * El menú «Voz» del compositor de un video: mandarla tú (o la que hace el estilo, `propia`) o una voz de AI Studio,
- * Fish Audio o ElevenLabs. Sin cuenta de Google, ofrece conectarla. `valor`: la voz elegida, vacía si la mandas tú.
+ * Fish Audio o ElevenLabs. Sin cuenta de Google, ofrece conectarla. `valor`: la voz elegida, vacía si la mandas tú; se ve
+ * la misma aunque su servicio no haya contestado o no se pueda usar (eso lo dice `Encargo.tsx`). `nombre`: el que tenía al
+ * elegirla.
  * La música de fondo va aparte, en el compositor (`SelectorMusica`, `AppNuevo.tsx`).
  */
 export function SelectorVoz({
   card,
   voz,
   valor,
+  nombre,
   onCambio
 }: {
   card: Card
   voz: UsoVoz
   valor: string
+  nombre?: string
   onCambio(voz: string): void
 }) {
   const t = useTextos('voz')
   if (card.voz === false) return null
   const e = voz.estado
   const propia = card.voz?.propia ?? t.laMandoYo
-  const posible = vozPosible(e, valor)
   const label = e?.conectando
     ? t.vozEntrando(e.navegador)
-    : voz.error
-      ? t.vozElegida(voz.error)
-      : posible
-        ? t.vozElegida(etiqueta(e, valor))
+    : valor
+      ? t.vozElegida(etiqueta(e, valor, nombre))
+      : voz.error
+        ? t.vozElegida(voz.error)
         : t.vozPropia(propia)
   return (
     <ElegirVoz
       voz={voz}
       etiqueta={label}
-      valor={posible ? valor : ''}
+      valor={valor}
       propia={propia}
       deshabilitado={!e || e.conectando}
       onCambio={onCambio}
