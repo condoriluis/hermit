@@ -46,13 +46,21 @@ def busca(texto: str) -> list[tuple[str, int, int]]:
     return [(n, e[0][0], max(x[1] for x in e)) for n, e in _pasado()["estados"].items() if t in n.lower()]
 
 
-def etapas(nombre: str, desde: int, hasta: int) -> list[tuple[int, list]]:
+def lista(nombre: str | list[str]) -> list[str]:
+    return nombre if isinstance(nombre, list) else [nombre]
+
+
+def etapas(nombre: str | list[str], desde: int, hasta: int) -> list[tuple[int, list]]:
     """Cada forma que tuvo un estado entre esos años: (el año desde el que vale, su forma). La primera es la que tenía en
-    `desde`, o la primera que hay. Vacía si no existía en esos años."""
+    `desde`, o la primera que hay. Vacía si no existía en esos años. Con varios nombres, uno sigue donde acaba el anterior."""
     d = _pasado()
     fuera: list[tuple[int, list]] = []
     antes = None
-    for a, b, poligonos in d["estados"].get(nombre, []):
+    suyas: list = []
+    for n in lista(nombre):
+        ultimo = max((b for _, b, _ in suyas), default=None)
+        suyas += [(max(a, ultimo + 1), b, p) if ultimo is not None else (a, b, p) for a, b, p in d["estados"].get(n, []) if ultimo is None or b > ultimo]
+    for a, b, poligonos in suyas:
         if b < desde or a > hasta or poligonos == antes:
             continue
         antes = poligonos

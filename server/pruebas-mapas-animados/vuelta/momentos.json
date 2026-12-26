@@ -18,7 +18,11 @@
       "cuando": "Las islas de las especias",
       "texto": "De ahí salía el clavo que se vendía en Europa"
     },
-    { "palabra": "Portugal", "ruta": "gama", "titulo": "Portugal tenía el camino por África" },
+    {
+      "palabra": "Portugal",
+      "ruta": "gama",
+      "titulo": "Portugal tenía el camino por África"
+    },
     {
       "palabra": "cinco",
       "ruta": "vuelta",
@@ -69,14 +73,11 @@
     },
     {
       "palabra": "240",
-      "lugar": "sanlucar",
-      "cuando": "6 de septiembre de 1522",
       "texto": "De unos 240 hombres, llegan 18",
-      "con": ["vuelta"]
+      "hecho": ["h1", "h4"]
     },
-    { "palabra": "nadie", "texto": "Nadie había salido a rodear el mundo" },
     {
-      "palabra": "quedó",
+      "palabra": "nadie",
       "ruta": "vuelta",
       "desde": "sanlucar",
       "hasta": "sanlucar",

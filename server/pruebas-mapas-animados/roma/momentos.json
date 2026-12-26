@@ -6,67 +6,109 @@
   "momentos": [
     {
       "palabra": "por",
-      "territorio": "imperio",
+      "territorio": "roma_t",
       "desde": 100,
       "hasta": 117,
       "titulo": "¿Por qué Roma dejó de crecer?"
     },
-    { "palabra": "empecemos", "capitulo": "Una ciudad más" },
     {
-      "palabra": "Roma",
+      "palabra": "seis",
+      "territorio": "roma_t",
+      "desde": -500,
+      "hasta": 117,
+      "titulo": "Seis siglos creciendo"
+    },
+    {
+      "palabra": "muros",
+      "frente": "britania",
+      "desde": 122,
+      "hasta": 142,
+      "titulo": "Y de pronto, muros"
+    },
+    {
+      "palabra": "está",
       "vez": 2,
-      "territorio": "republica",
+      "capitulo": "Una ciudad más"
+    },
+    {
+      "palabra": "hacia",
+      "territorio": "roma_t",
       "desde": -500,
       "hasta": -500,
-      "titulo": "Una ciudad con un poco de campo"
+      "titulo": "Una ciudad con un poco de campo",
+      "con": ["etruscos@-500"]
     },
     {
       "palabra": "sumando",
-      "territorio": "republica",
+      "territorio": "roma_t",
       "desde": -500,
       "hasta": -264,
       "titulo": "Primero, las ciudades de al lado"
     },
     {
       "palabra": "encuentra",
-      "territorio": ["republica", "cartago_t"],
+      "territorio": ["roma_t", "cartago_t"],
       "desde": -264,
       "hasta": -264,
       "titulo": "Al otro lado del mar, Cartago"
     },
-    { "palabra": "casi", "capitulo": "La guerra que casi la acaba" },
+    {
+      "palabra": "casi",
+      "capitulo": "La guerra que casi la acaba"
+    },
     {
       "palabra": "Aníbal",
       "ruta": "anibal",
       "desde": "cartago_nova",
       "hasta": "trebia",
-      "titulo": "Aníbal entra por el norte"
+      "titulo": "Aníbal entra por el norte",
+      "con": ["roma_t@-218", "cartago_t@-218"]
     },
-    { "palabra": "lago", "ruta": "anibal", "desde": "trebia", "hasta": "cannas", "titulo": "Tres victorias seguidas" },
-    { "palabra": "rinde", "texto": "Roma lleva la guerra a África" },
+    {
+      "palabra": "gana",
+      "ruta": "anibal",
+      "desde": "trebia",
+      "hasta": "cannas",
+      "titulo": "Tres victorias seguidas",
+      "con": ["roma_t@-218"]
+    },
+    {
+      "palabra": "rinde",
+      "ruta": "escipion",
+      "titulo": "Roma lleva la guerra a África",
+      "con": ["roma_t@-204", "cartago_t@-204"]
+    },
     {
       "palabra": "202",
       "lugar": "zama",
       "cuando": "202 a. C.",
-      "texto": "Aníbal pierde la batalla que decide la guerra"
+      "texto": "Aníbal pierde la batalla que decide la guerra",
+      "con": ["roma_t@-202", "cartago_t@-202"]
     },
     {
       "palabra": "después",
       "vez": 2,
-      "territorio": "republica",
+      "territorio": "roma_t",
       "desde": -202,
       "hasta": -36,
       "titulo": "Ya no queda nadie de su tamaño"
     },
     {
       "palabra": "rodeado",
-      "territorio": "imperio",
+      "territorio": "roma_t",
       "desde": -30,
       "hasta": 14,
       "titulo": "Un solo Estado alrededor del mar"
     },
-    { "palabra": "sostenía", "capitulo": "El pan de Roma" },
-    { "palabra": "campos", "flujo": "trigo", "titulo": "Doce meses de pan, en barco" },
+    {
+      "palabra": "sostenía",
+      "capitulo": "El pan de Roma"
+    },
+    {
+      "palabra": "ciudad",
+      "flujo": "trigo",
+      "titulo": "Doce meses de pan, en barco"
+    },
     {
       "palabra": "red",
       "lugares": [
@@ -87,37 +129,68 @@
         "antioquia"
       ],
       "titulo": "Una red de puertos y ciudades",
-      "con": ["imperio@117"]
+      "con": ["roma_t@117"]
     },
-    { "palabra": "señal", "capitulo": "El tope" },
-    { "palabra": "bosque", "lugar": "teutoburgo", "cuando": "Año 9", "texto": "Una emboscada acaba con tres legiones" },
+    {
+      "palabra": "señal",
+      "capitulo": "El tope"
+    },
+    {
+      "palabra": "bosque",
+      "lugar": "teutoburgo",
+      "cuando": "Año 9",
+      "texto": "Una emboscada acaba con tres legiones",
+      "con": ["roma_t@9"]
+    },
     {
       "palabra": "morir",
-      "territorio": "imperio",
+      "territorio": "roma_t",
       "desde": 14,
       "hasta": 68,
       "titulo": "El consejo de Augusto: no ir más allá"
     },
-    { "palabra": "Trajano", "territorio": "imperio", "desde": 91, "hasta": 117, "titulo": "Trajano no hizo caso" },
+    {
+      "palabra": "Trajano",
+      "territorio": "roma_t",
+      "desde": 91,
+      "hasta": 117,
+      "titulo": "Trajano no hizo caso"
+    },
     {
       "palabra": "cuánto",
-      "comparacion": { "este": "imperio@117", "sobre": "BR" },
+      "comparacion": {
+        "este": "roma_t@117",
+        "sobre": "BR"
+      },
       "titulo": "Roma, encima de Brasil"
     },
-    { "palabra": "pie", "texto": "A pie, a caballo y en barco de vela" },
     {
-      "palabra": "sucesor",
-      "territorio": "imperio",
+      "palabra": "gobernaba",
+      "texto": "A pie, a caballo y en barco de vela"
+    },
+    {
+      "palabra": "mismo",
+      "territorio": "roma_t",
       "desde": 117,
       "hasta": 130,
       "titulo": "Adriano devuelve lo recién conquistado"
     },
-    { "palabra": "entonces", "capitulo": "Los muros" },
-    { "palabra": "norte", "vez": 3, "frente": "britania", "titulo": "Un muro, otro más arriba y vuelta al primero" },
-    { "palabra": "imagen", "texto": "Avanzar costaba más de lo que daba" },
+    {
+      "palabra": "entonces",
+      "capitulo": "Los muros"
+    },
+    {
+      "palabra": "122",
+      "frente": "britania",
+      "titulo": "Un muro, otro más arriba y vuelta al primero"
+    },
+    {
+      "palabra": "pasado",
+      "texto": "Avanzar costaba más de lo que daba"
+    },
     {
       "palabra": "desde",
-      "territorio": "imperio",
+      "territorio": "roma_t",
       "desde": 130,
       "hasta": 390,
       "titulo": "Ya no fue crecer: fue aguantar"

@@ -15,7 +15,7 @@ from plano import Camara  # noqa: E402
 PASO = 3
 FPS = 30
 # Cuánto se acerca una cámara que no va a ninguna parte, por segundo: un mapa quieto del todo parece una foto.
-DERIVA = 0.006
+DERIVA = 0.01
 MAS_LEJOS = 1.35  # segundos de vuelo por unidad de camino
 
 
@@ -33,13 +33,23 @@ def calma(k: float) -> float:
     return k * k * k * (k * (6 * k - 15) + 10)
 
 
-def quieta(cam: Camara, f0: int):
+def deriva(f0: float, f1: float):
+    """Cuánto se acerca una cámara quieta, de `f0` a `f1`: acaba justo en su encuadre, así que nada se sale por el borde."""
+    return lambda f: (1 + DERIVA * min(12.0, max(0.0, f - f0) / FPS)) / (1 + DERIVA * min(12.0, max(0.0, f1 - f0) / FPS))
+
+
+def quieta(cam: Camara, f0: int, f1: int):
     """Una meta que no va a ninguna parte: se acerca apenas."""
-    return lambda f: (cam[0], cam[1], cam[2] * (1 + DERIVA * min(12.0, max(0, f - f0) / FPS)), cam[3])
+    k = deriva(f0, f1)
+    return lambda f: (cam[0], cam[1], cam[2] * k(f), cam[3])
 
 
-def por_claves(claves: list[tuple[int, Camara]]):
-    """Una meta que pasa por varias cámaras, cada una en su cuadro."""
+def por_claves(claves: list[tuple[int, Camara]], f1: int):
+    """Una meta que pasa por varias cámaras, cada una en su cuadro, hasta `f1`."""
+    ult, c = claves[-1]
+    k_ = deriva(ult, f1)
+    claves = [*claves[:-1], (ult, (c[0], c[1], c[2] * k_(ult), c[3]))]
+
     def en(f: float) -> Camara:
         if f <= claves[0][0]:
             return claves[0][1]
@@ -48,7 +58,7 @@ def por_claves(claves: list[tuple[int, Camara]]):
                 k = calma((f - fa) / max(1, fb - fa))
                 return a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] * (b[2] / a[2]) ** k, a[3] + (b[3] - a[3]) * k
         c = claves[-1][1]
-        return c[0], c[1], c[2] * (1 + DERIVA * min(12.0, (f - claves[-1][0]) / FPS)), c[3]
+        return c[0], c[1], c[2] * k_(f), c[3]
     return en
 
 

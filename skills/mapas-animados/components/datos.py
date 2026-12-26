@@ -162,6 +162,12 @@ class _Lector:
                 self.mal(q, f"{raros[0]!r} no es un país de hoy: `paises` lleva códigos de dos letras ([\"BO\", \"PE\"])")
                 return None
             return pasado.hoy(v)
+        if isinstance(e.get("de"), list):
+            # El mismo Estado con dos nombres (Roma república e imperio): sigue uno donde acaba el otro.
+            if ano is not None or not e["de"]:
+                self.mal(q, "`de` lleva varios nombres solo en un territorio sin `etapas`")
+                return None
+            return None if any(self.forma(q, {"de": n}, None) is None for n in e["de"]) else []
         n = e.get("de")
         if n not in pasado.nombres():
             partes = [w for w in re.findall(r"\w+", str(n or "")) if len(w) > 3]
@@ -181,7 +187,7 @@ class _Lector:
         fuera = {}
         for k, x in self.seccion("territorios").items():
             q = f"territorios.{k}"
-            t = {"id": k, "nombre": self.nombre(q, x), "de": x.get("de"), "etapas": [], "area": None}
+            t = {"id": k, "nombre": self.nombre(q, x), "de": x.get("de"), "etapas": [], "area": None, "salta": []}
             suya = x.get("fuente")
             t["fuente"] = self.fuente(q, suya) if suya or not x.get("etapas") else []
             if x.get("area") is not None:
@@ -190,6 +196,13 @@ class _Lector:
                     self.mal(q, "`area` lleva `km2` y su `fuente`")
                 else:
                     t["area"] = {"km2": a["km2"], "fuente": self.fuente(f"{q}.area", a.get("fuente"), t["fuente"])}
+            if x.get("salta") is not None:
+                hay = [a for a, _ in pasado.etapas(t["de"], -9999, 9999)] if self.forma(q, x, None) is not None and t["de"] and not x.get("etapas") else []
+                malos = [a for a in x["salta"] if a not in hay] if isinstance(x["salta"], list) else [x["salta"]]
+                if malos:
+                    self.mal(q, f"`salta` lleva años en que cambia la forma de `de`, y {malos[0]!r} no lo es" + (f": son {', '.join(map(str, hay))}" if hay else ""))
+                else:
+                    t["salta"] = x["salta"]
             es = x.get("etapas")
             if es is None:
                 if self.forma(q, x, None) is None:
@@ -338,7 +351,14 @@ def leer(raiz: Path) -> tuple[dict, list[str]]:
 def etapas_de(t: dict, desde: int | None, hasta: int | None) -> list[dict]:
     """Las formas de un territorio entre dos años, de la que tenía al empezar a la que tiene al acabar."""
     if t["de"]:
-        return [{"ano": a, "forma": f, "fuente": t["fuente"], "clio": True, "aproximada": True} for a, f in pasado.etapas(t["de"], desde, hasta)]
+        van = pasado.etapas(t["de"], desde, hasta)
+        if t["salta"] and van:
+            # Sin las formas que otra fuente desmiente: se queda la anterior. La primera de `van` lleva `desde`, no su año.
+            todas = pasado.etapas(t["de"], -9999, hasta)
+            buenas = [(a, f) for a, f in todas if a not in t["salta"]]
+            antes = [(desde, f) for a, f in buenas if a <= desde][-1:] if van[0][0] == desde else []
+            van = antes + [(a, f) for a, f in buenas if a > desde or not antes and a >= van[0][0]]
+        return [{"ano": a, "forma": f, "fuente": t["fuente"], "clio": True, "aproximada": True} for a, f in van]
     es = t["etapas"]
     if not es or es[0]["ano"] is None:
         return es
@@ -350,7 +370,8 @@ def etapas_de(t: dict, desde: int | None, hasta: int | None) -> list[dict]:
 def extremos(t: dict) -> tuple[int, int] | None:
     """El primer y el último año con fronteras de un territorio; None si no tiene fecha (los países de hoy)."""
     if t["de"]:
-        return next(((a, b) for n, a, b in pasado.busca(t["de"]) if n == t["de"]), None)
+        suyos = [(a, b) for q in pasado.lista(t["de"]) for n, a, b in pasado.busca(q) if n == q]
+        return (min(a for a, _ in suyos), max(b for _, b in suyos)) if suyos else None
     return (t["etapas"][0]["ano"], t["etapas"][-1]["ano"]) if t["etapas"] and t["etapas"][0]["ano"] is not None else None
 
 

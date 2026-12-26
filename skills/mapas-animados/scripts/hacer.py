@@ -45,7 +45,7 @@ from comp import FPS  # noqa: E402
 from espacio import comprobar_disco, enlazar_modulos  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from mezcla import ganancia, mezclar, volumen_de_musica  # noqa: E402
-from momentos import (Reloj, busca, con_imagenes, esperar_portada, hoja, opcion, palabras_de, parar, pedir_portada,  # noqa: E402
+from momentos import (Reloj, con_imagenes, esperar_portada, hoja, opcion, palabras_de, parar, pedir_portada,  # noqa: E402
                       segmentos_de, tiempos_de_escenas, titulo_portada)
 from nuevo import piezas  # noqa: E402
 from partes import dibujar  # noqa: E402
@@ -55,7 +55,7 @@ from subtitulos import palabras_tiempo  # noqa: E402
 SFX = SKILL / "sfx"
 MUSICA = ("public/musica.mp3", "musica.mp3", "public/musica.wav", "musica.wav")
 # Lo que el video sigue tras la última palabra, para ver el mapa final.
-RESPIRO = 0.8
+RESPIRO = 1.8
 FRONTERAS = ("Las fronteras de otro tiempo son de [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria), Seshat Global History "
              "Databank, con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Están simplificadas para dibujarlas, y son aproximadas.")
 HOY = "Las costas, los países de hoy y las zonas en disputa son de [Natural Earth](https://www.naturalearthdata.com), de dominio público."
@@ -69,14 +69,10 @@ def guion_en_tiempo(leido: dict) -> tuple[list[dict], list, float]:
     """Los tiempos de cada momento y los subtítulos como si la voz leyera parejo: lo que hace falta para revisar el mapa."""
     dicho = " ".join(p["texto"] for p in leido["partes"])
     guion = palabras_de(dicho)
-    lugares, va = [], 0
-    for mo in leido["momentos"]:
-        i = busca(guion, mo["palabra"], int(mo.get("vez") or 1), 0 if mo.get("vez") else va)
-        lugares.append(i)
-        va = i + 1
-    lugares[0] = 0
+    lugares = montaje.donde_entra(leido["momentos"], guion)
     total = len(guion) / montaje.VOZ
-    return [{"t0": a / montaje.VOZ, "t1": b / montaje.VOZ} for a, b in zip(lugares, [*lugares[1:], len(guion)])], [], total
+    subs = [(i / montaje.VOZ, (i + 1) / montaje.VOZ, w) for i, w in enumerate(guion)]
+    return [{"t0": a / montaje.VOZ, "t1": b / montaje.VOZ} for a, b in zip(lugares, [*lugares[1:], len(guion)])], subs, total
 
 
 def comprobar(raiz: Path, formato: str | None, mapa: bool = True) -> dict:

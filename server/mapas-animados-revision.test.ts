@@ -31,15 +31,15 @@ const RECHAZA: [string, 'vuelta' | 'roma', (dir: string) => void, RegExp][] = [
   [
     'un territorio sin fuente',
     'roma',
-    (d) => conJson(d, 'mapa.json', (x) => delete x.territorios.imperio.fuente),
-    /territorios\.imperio.*sin `fuente`/
+    (d) => conJson(d, 'mapa.json', (x) => delete x.territorios.roma_t.fuente),
+    /territorios\.roma_t.*sin `fuente`/
   ],
   [
     'una etapa de un territorio sin fuente',
     'roma',
     (d) =>
       conJson(d, 'mapa.json', (x) => {
-        x.territorios.republica = {
+        x.territorios.roma_t = {
           nombre: 'Roma',
           etapas: [
             { ano: -500, de: 'Roman Republic', fuente: 'clio' },
@@ -47,7 +47,7 @@ const RECHAZA: [string, 'vuelta' | 'roma', (dir: string) => void, RegExp][] = [
           ]
         }
       }),
-    /territorios\.republica, etapa 2: sin `fuente`/
+    /territorios\.roma_t, etapa 2: sin `fuente`/
   ],
   [
     'un lugar con una fuente que no existe',
@@ -82,7 +82,7 @@ const RECHAZA: [string, 'vuelta' | 'roma', (dir: string) => void, RegExp][] = [
   [
     'un Estado del pasado que no existe, con los que se le parecen',
     'roma',
-    (d) => cambiar(d, 'mapa.json', '"de": "Roman Empire"', '"de": "Imperio Roman"'),
+    (d) => cambiar(d, 'mapa.json', '"Roman Empire"', '"Imperio Roman"'),
     /«Imperio Roman» no está en las fronteras del pasado: ¿.*Roman/
   ],
   [
@@ -136,6 +136,66 @@ for (const [que, cual, rompe, dice] of RECHAZA)
       v.borrar()
     }
   })
+
+// Lo que se avisa sin parar: el video sale, pero cuenta peor.
+const AVISA: [string, 'vuelta' | 'roma', (dir: string) => void, RegExp][] = [
+  [
+    'un lugar que la voz nombra cuando el mapa enseña otra cosa',
+    'roma',
+    (d) =>
+      conJson(d, 'momentos.json', (x) => {
+        const [una, otra] = x.momentos.filter((m: { ruta?: string }) => m.ruta === 'anibal')
+        una.hasta = 'alpes'
+        Object.assign(otra, { vez: 2, desde: 'alpes' })
+      }),
+    /la voz dice «Trebia» en el momento 9 .* el mapa lo enseña en el 10: adelanta/
+  ],
+  [
+    'dos tarjetas de texto seguidas',
+    'roma',
+    (d) =>
+      conJson(d, 'momentos.json', (x) => {
+        const k = x.momentos.findIndex((m: { ruta?: string }) => m.ruta === 'escipion')
+        x.momentos[k] = { palabra: 'rinde', texto: 'Roma lleva la guerra a África' }
+      }),
+    /los momentos 11 y 12 son dos tarjetas de texto seguidas/
+  ],
+  [
+    'más textos de la cuenta',
+    'vuelta',
+    (d) =>
+      conJson(d, 'momentos.json', (x) => {
+        x.momentos[4] = { palabra: 'encuentran', texto: 'El paso entre dos océanos' }
+      }),
+    /2 momentos de `texto` y caben 1/
+  ]
+]
+
+for (const [que, cual, rompe, dice] of AVISA)
+  test(`mapas: la revisión avisa de ${que}`, () => {
+    const v = video(cual)
+    try {
+      rompe(v.dir)
+      const r = revisa(v.dir)
+      assert.ok(r.bien, r.dice)
+      assert.match(r.dice, /Aviso/)
+      assert.match(r.dice, dice)
+    } finally {
+      v.borrar()
+    }
+  })
+
+test('mapas: un año de `salta` que no es de su forma no pasa', () => {
+  const v = video('roma')
+  try {
+    conJson(v.dir, 'mapa.json', (x) => (x.territorios.roma_t.salta = [-211]))
+    const r = revisa(v.dir)
+    assert.ok(!r.bien)
+    assert.match(r.dice, /`salta` lleva años en que cambia la forma.*-211/)
+  } finally {
+    v.borrar()
+  }
+})
 
 test('mapas: un barco que cruza tierra se avisa', () => {
   const v = video('vuelta')

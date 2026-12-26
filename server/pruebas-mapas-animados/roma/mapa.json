@@ -5,19 +5,34 @@
       "url": "https://doi.org/10.1038/s41597-025-04516-9",
       "fecha": "2025"
     },
-    "livius": { "nombre": "Livius.org, Hannibal", "url": "https://www.livius.org/articles/person/hannibal-3-barca" },
-    "whe": { "nombre": "World History Encyclopedia, Hannibal", "url": "https://www.worldhistory.org/hannibal/" },
+    "livius": {
+      "nombre": "Livius.org, Hannibal",
+      "url": "https://www.livius.org/articles/person/hannibal-3-barca"
+    },
+    "whe": {
+      "nombre": "World History Encyclopedia, Hannibal",
+      "url": "https://www.worldhistory.org/hannibal/"
+    },
     "josefo": {
       "nombre": "Josefo, La guerra de los judíos, 2.383-386",
       "url": "https://lexundria.com/j_bj/2.383-2.386/wst"
     },
-    "pleiades": { "nombre": "Pleiades, nomenclátor de lugares antiguos", "url": "https://pleiades.stoa.org" },
-    "tacito": { "nombre": "Tácito, Anales, libro 1", "referencia": "Tácito, Anales, 1.3 y 1.11" },
+    "pleiades": {
+      "nombre": "Pleiades, nomenclátor de lugares antiguos",
+      "url": "https://pleiades.stoa.org"
+    },
+    "tacito": {
+      "nombre": "Tácito, Anales, libro 1",
+      "referencia": "Tácito, Anales, 1.3 y 1.11"
+    },
     "taagepera": {
       "nombre": "Taagepera, Size and Duration of Empires",
       "referencia": "R. Taagepera, Social Science History 3 (1979), 115-138"
     },
-    "ibge": { "nombre": "IBGE, Áreas territoriales", "url": "https://www.ibge.gov.br" },
+    "ibge": {
+      "nombre": "IBGE, Áreas territoriales",
+      "url": "https://www.ibge.gov.br"
+    },
     "heritage": {
       "nombre": "English Heritage, History of Hadrian's Wall",
       "url": "https://www.english-heritage.org.uk/visit/places/hadrians-wall/hadrians-wall-history-and-stories/history/"
@@ -25,42 +40,189 @@
     "antonino": {
       "nombre": "antoninewall.org, History and chronology",
       "url": "https://www.antoninewall.org/education-and-research/history-and-chronology-of-the-wall"
+    },
+    "whe2": {
+      "nombre": "World History Encyclopedia, Second Punic War",
+      "url": "https://www.worldhistory.org/Second_Punic_War/"
+    },
+    "livio": {
+      "nombre": "Tito Livio, Historia de Roma",
+      "referencia": "Tito Livio, Historia de Roma desde su fundación, 29.24-29.27"
     }
   },
   "lugares": {
-    "roma": { "nombre": "Roma", "lon": 12.48, "lat": 41.89, "fuente": "pleiades" },
-    "cartago": { "nombre": "Cartago", "lon": 10.33, "lat": 36.85, "fuente": "pleiades" },
-    "cartago_nova": { "nombre": "Cartago Nova", "lon": -0.98, "lat": 37.6, "fuente": "livius" },
-    "rodano": { "nombre": "El Ródano", "lon": 4.8, "lat": 44.14, "fuente": "livius" },
-    "alpes": { "nombre": "Los Alpes", "lon": 6.9, "lat": 45.0, "fuente": "livius" },
-    "trebia": { "nombre": "Trebia", "lon": 9.6, "lat": 45.05, "fuente": "livius" },
-    "trasimeno": { "nombre": "Trasimeno", "lon": 12.1, "lat": 43.15, "fuente": "livius" },
-    "cannas": { "nombre": "Cannas", "lon": 16.13, "lat": 41.3, "fuente": "livius" },
-    "zama": { "nombre": "Zama", "lon": 9.45, "lat": 36.1, "fuente": "whe" },
-    "alejandria": { "nombre": "Alejandría", "lon": 29.9, "lat": 31.2, "fuente": "pleiades" },
-    "londinium": { "nombre": "Londinium", "lon": -0.09, "lat": 51.51, "fuente": "pleiades" },
-    "lutecia": { "nombre": "Lutecia", "lon": 2.35, "lat": 48.85, "fuente": "pleiades" },
-    "lugdunum": { "nombre": "Lugdunum", "lon": 4.82, "lat": 45.76, "fuente": "pleiades" },
-    "colonia": { "nombre": "Colonia", "lon": 6.96, "lat": 50.94, "fuente": "pleiades" },
-    "tarraco": { "nombre": "Tarraco", "lon": 1.25, "lat": 41.12, "fuente": "pleiades" },
-    "emerita": { "nombre": "Emerita Augusta", "lon": -6.34, "lat": 38.92, "fuente": "pleiades" },
-    "volubilis": { "nombre": "Volubilis", "lon": -5.55, "lat": 34.07, "fuente": "pleiades" },
-    "salona": { "nombre": "Salona", "lon": 16.48, "lat": 43.54, "fuente": "pleiades" },
-    "atenas": { "nombre": "Atenas", "lon": 23.73, "lat": 37.98, "fuente": "pleiades" },
-    "bizancio": { "nombre": "Bizancio", "lon": 28.98, "lat": 41.01, "fuente": "pleiades" },
-    "efeso": { "nombre": "Éfeso", "lon": 27.34, "lat": 37.94, "fuente": "pleiades" },
-    "antioquia": { "nombre": "Antioquía", "lon": 36.16, "lat": 36.2, "fuente": "pleiades" },
-    "teutoburgo": { "nombre": "Bosque de Teutoburgo", "lon": 8.13, "lat": 52.41, "fuente": "tacito" }
+    "roma": {
+      "nombre": "Roma",
+      "lon": 12.48,
+      "lat": 41.89,
+      "fuente": "pleiades"
+    },
+    "cartago": {
+      "nombre": "Cartago",
+      "lon": 10.33,
+      "lat": 36.85,
+      "fuente": "pleiades"
+    },
+    "cartago_nova": {
+      "nombre": "Cartago Nova",
+      "lon": -0.98,
+      "lat": 37.6,
+      "fuente": "livius"
+    },
+    "rodano": {
+      "nombre": "El Ródano",
+      "lon": 4.8,
+      "lat": 44.14,
+      "fuente": "livius"
+    },
+    "alpes": {
+      "nombre": "Los Alpes",
+      "lon": 6.9,
+      "lat": 45.0,
+      "fuente": "livius"
+    },
+    "trebia": {
+      "nombre": "Trebia",
+      "lon": 9.6,
+      "lat": 45.05,
+      "fuente": "livius"
+    },
+    "trasimeno": {
+      "nombre": "Trasimeno",
+      "lon": 12.1,
+      "lat": 43.15,
+      "fuente": "livius"
+    },
+    "cannas": {
+      "nombre": "Cannas",
+      "lon": 16.13,
+      "lat": 41.3,
+      "fuente": "livius"
+    },
+    "lilibeo": {
+      "nombre": "Lilibeo",
+      "lon": 12.43,
+      "lat": 37.8,
+      "fuente": "pleiades"
+    },
+    "utica": {
+      "nombre": "Útica",
+      "lon": 10.06,
+      "lat": 37.06,
+      "fuente": "pleiades"
+    },
+    "zama": {
+      "nombre": "Zama",
+      "lon": 9.45,
+      "lat": 36.1,
+      "fuente": "whe"
+    },
+    "alejandria": {
+      "nombre": "Alejandría",
+      "lon": 29.9,
+      "lat": 31.2,
+      "fuente": "pleiades"
+    },
+    "londinium": {
+      "nombre": "Londinium",
+      "lon": -0.09,
+      "lat": 51.51,
+      "fuente": "pleiades"
+    },
+    "lutecia": {
+      "nombre": "Lutecia",
+      "lon": 2.35,
+      "lat": 48.85,
+      "fuente": "pleiades"
+    },
+    "lugdunum": {
+      "nombre": "Lugdunum",
+      "lon": 4.82,
+      "lat": 45.76,
+      "fuente": "pleiades"
+    },
+    "colonia": {
+      "nombre": "Colonia",
+      "lon": 6.96,
+      "lat": 50.94,
+      "fuente": "pleiades"
+    },
+    "tarraco": {
+      "nombre": "Tarraco",
+      "lon": 1.25,
+      "lat": 41.12,
+      "fuente": "pleiades"
+    },
+    "emerita": {
+      "nombre": "Emerita Augusta",
+      "lon": -6.34,
+      "lat": 38.92,
+      "fuente": "pleiades"
+    },
+    "volubilis": {
+      "nombre": "Volubilis",
+      "lon": -5.55,
+      "lat": 34.07,
+      "fuente": "pleiades"
+    },
+    "salona": {
+      "nombre": "Salona",
+      "lon": 16.48,
+      "lat": 43.54,
+      "fuente": "pleiades"
+    },
+    "atenas": {
+      "nombre": "Atenas",
+      "lon": 23.73,
+      "lat": 37.98,
+      "fuente": "pleiades"
+    },
+    "bizancio": {
+      "nombre": "Bizancio",
+      "lon": 28.98,
+      "lat": 41.01,
+      "fuente": "pleiades"
+    },
+    "efeso": {
+      "nombre": "Éfeso",
+      "lon": 27.34,
+      "lat": 37.94,
+      "fuente": "pleiades"
+    },
+    "antioquia": {
+      "nombre": "Antioquía",
+      "lon": 36.16,
+      "lat": 36.2,
+      "fuente": "pleiades"
+    },
+    "teutoburgo": {
+      "nombre": "Bosque de Teutoburgo",
+      "lon": 8.13,
+      "lat": 52.41,
+      "fuente": "tacito"
+    }
   },
   "territorios": {
-    "republica": { "nombre": "Roma", "de": "Roman Republic", "fuente": "clio" },
-    "imperio": {
+    "roma_t": {
       "nombre": "Roma",
-      "de": "Roman Empire",
+      "de": ["Roman Republic", "Roman Empire"],
       "fuente": "clio",
-      "area": { "km2": 5000000, "fuente": "taagepera" }
+      "area": {
+        "km2": 5000000,
+        "fuente": "taagepera"
+      },
+      "salta": [-212, -210, -208, -206, -202]
     },
-    "cartago_t": { "nombre": "Cartago", "de": "Carthage", "fuente": "clio" }
+    "cartago_t": {
+      "nombre": "Cartago",
+      "de": "Carthage",
+      "fuente": "clio"
+    },
+    "etruscos": {
+      "nombre": "Etruscos",
+      "de": "Etruscans",
+      "fuente": "clio"
+    }
   },
   "rutas": {
     "anibal": {
@@ -68,12 +230,47 @@
       "medio": "caballo",
       "fuente": "livius",
       "paradas": [
-        { "lugar": "cartago_nova", "fecha": -218 },
-        { "lugar": "rodano", "por": [[-0.4, 39.4], [1.1, 41.0], [2.7, 42.3], [3.6, 43.4]] },
-        { "lugar": "alpes" },
-        { "lugar": "trebia", "fecha": -218 },
-        { "lugar": "trasimeno", "fecha": -217, "por": [[11.0, 44.2]] },
-        { "lugar": "cannas", "fecha": -216, "por": [[13.6, 42.8], [14.9, 41.9]] }
+        {
+          "lugar": "cartago_nova",
+          "fecha": -218
+        },
+        {
+          "lugar": "rodano",
+          "por": [[-0.4, 39.4], [1.1, 41.0], [2.7, 42.3], [3.6, 43.4]]
+        },
+        {
+          "lugar": "alpes"
+        },
+        {
+          "lugar": "trebia",
+          "fecha": -218
+        },
+        {
+          "lugar": "trasimeno",
+          "fecha": -217,
+          "por": [[11.0, 44.2]]
+        },
+        {
+          "lugar": "cannas",
+          "fecha": -216,
+          "por": [[13.6, 42.8], [14.9, 41.9]]
+        }
+      ]
+    },
+    "escipion": {
+      "nombre": "Escipión cruza a África",
+      "medio": "barco",
+      "fuente": ["whe2", "livio"],
+      "paradas": [
+        {
+          "lugar": "lilibeo",
+          "fecha": -204
+        },
+        {
+          "lugar": "utica",
+          "fecha": -204,
+          "por": [[11.3, 37.75], [10.4, 37.4]]
+        }
       ]
     }
   },
@@ -84,8 +281,18 @@
       "fecha": "siglo I",
       "fuente": "josefo",
       "tramos": [
-        { "de": "cartago", "a": "roma", "valor": 8, "por": [[11.5, 38.6]] },
-        { "de": "alejandria", "a": "roma", "valor": 4, "por": [[26, 33.6], [20, 36], [16.2, 37.6], [14.4, 39.6]] }
+        {
+          "de": "cartago",
+          "a": "roma",
+          "valor": 8,
+          "por": [[11.5, 38.6]]
+        },
+        {
+          "de": "alejandria",
+          "a": "roma",
+          "valor": 4,
+          "por": [[26, 33.6], [20, 36], [16.2, 37.6], [14.4, 39.6]]
+        }
       ]
     }
   },
@@ -93,11 +300,29 @@
     "britania": {
       "nombre": "La frontera de Britania",
       "fuente": ["heritage", "antonino"],
-      "bandos": [{ "nombre": "Britania romana", "en": [-1.7, 54.3] }, { "nombre": "Caledonia", "en": [-4.2, 57.1] }],
+      "bandos": [
+        {
+          "nombre": "Britania romana",
+          "en": [-1.7, 54.3]
+        },
+        {
+          "nombre": "Caledonia",
+          "en": [-4.2, 57.1]
+        }
+      ],
       "lineas": [
-        { "fecha": 122, "puntos": [[-3.3, 54.93], [-2.6, 55.0], [-2.0, 55.02], [-1.5, 54.99]] },
-        { "fecha": 142, "puntos": [[-4.5, 55.92], [-4.1, 55.96], [-3.75, 56.0], [-3.55, 56.01]] },
-        { "fecha": 162, "puntos": [[-3.3, 54.93], [-2.6, 55.0], [-2.0, 55.02], [-1.5, 54.99]] }
+        {
+          "fecha": 122,
+          "puntos": [[-3.3, 54.93], [-2.6, 55.0], [-2.0, 55.02], [-1.5, 54.99]]
+        },
+        {
+          "fecha": 142,
+          "puntos": [[-4.5, 55.92], [-4.1, 55.96], [-3.75, 56.0], [-3.55, 56.01]]
+        },
+        {
+          "fecha": 162,
+          "puntos": [[-3.3, 54.93], [-2.6, 55.0], [-2.0, 55.02], [-1.5, 54.99]]
+        }
       ]
     }
   },
@@ -107,14 +332,31 @@
       "dato": "Aníbal vence en Trebia, Trasimeno y Cannas, y pierde en Zama en 202 a. C.",
       "fuente": ["livius", "whe"]
     },
-    { "id": "h2", "dato": "África alimenta a Roma ocho meses del año y Egipto cuatro", "fuente": "josefo" },
+    {
+      "id": "h1b",
+      "dato": "En 204 a. C. Escipión cruza de Sicilia a África con el ejército romano y sitia Útica",
+      "fuente": ["whe2", "livio"]
+    },
+    {
+      "id": "h2",
+      "dato": "África alimenta a Roma ocho meses del año y Egipto cuatro",
+      "fuente": "josefo"
+    },
     {
       "id": "h3",
       "dato": "En el año 9 una emboscada en Germania acaba con tres legiones. Augusto aconseja no ampliar el imperio",
       "fuente": "tacito"
     },
-    { "id": "h4", "dato": "En 117 el imperio mide unos 5 millones de km²", "fuente": "taagepera" },
-    { "id": "h5", "dato": "Brasil mide 8,5 millones de km²", "fuente": "ibge" },
+    {
+      "id": "h4",
+      "dato": "En 117 el imperio mide unos 5 millones de km²",
+      "fuente": "taagepera"
+    },
+    {
+      "id": "h5",
+      "dato": "Brasil mide 8,5 millones de km²",
+      "fuente": "ibge"
+    },
     {
       "id": "h6",
       "dato": "El muro de Adriano se empieza en 122 y el de Antonino hacia 142, veinte años después; dura unos veinte años",

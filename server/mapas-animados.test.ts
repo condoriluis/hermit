@@ -40,7 +40,7 @@ import {
 const FORMATOS = ['vertical', 'horizontal'] as const
 // Lo que las redes no tapan, y lo que se lee cómodo en YouTube: x, y, x del final, y del final.
 const SEGURO = { vertical: [80, 220, 920, 1440], horizontal: [96, 54, 1824, 1026] }
-const MINIMA = { vertical: 36, horizontal: 28 }
+const MINIMA = { vertical: 36, horizontal: 34 }
 
 const montajes = new Map<string, Armado>()
 /** Un video de prueba tal como viene, montado una sola vez para todos los tests que solo lo miran. */
@@ -327,13 +327,14 @@ test('mapas: en los tres aspectos se lee la fuente, lejos de los subtítulos, y 
       const de = (cls: string) => a.ed.clips.filter((c) => c.html.includes(`"${cls}"`))
       const karaoke = de('ma-karaoke')[0].html
       const [arriba, letra] = [numero(karaoke, 'top'), numero(karaoke, 'font-size')]
-      for (const e of a.ed.escenas.filter((x) => !/Nadie había/.test(x.nombre))) {
+      for (const e of a.ed.escenas) {
         const suya = de('ma-fuente').find((c) => c.f0 === e.f0)
         assert.match(suya?.html ?? '', /Fuente: \p{L}/u, `${aspecto}, ${formato}: «${e.nombre}» va sin fuente`)
         assert.doesNotMatch(suya?.html ?? '', / \+\d/)
         // Entre los dos cabe más de un renglón de la fuente.
         const piso = a.ed.alto - numero(suya?.html ?? '', 'bottom')
         const suTam = numero(suya?.html ?? '', 'font-size')
+        assert.ok(suTam >= MINIMA[formato], `${aspecto}, ${formato}: la fuente, a ${suTam} px`)
         const aire = formato === 'vertical' ? arriba - piso : piso - suTam * 1.14 - arriba - letra * 1.2
         assert.ok(aire > suTam, `${aspecto}, ${formato}: a ${aire.toFixed(0)} px de los subtítulos`)
       }
@@ -397,6 +398,108 @@ test('mapas: el video arranca con el mapa ya puesto, y su primera forma no se en
   assert.deepEqual([e?.k, e?.antes], [1, -1])
   for (const c of ed.clips.filter((x) => x.f0 === 0 && x.html.includes('data-ancla')))
     assert.match(c.html, /data-entra=""/)
+})
+
+test('mapas: un momento de fronteras abre con el mapa puesto, y sigue desde donde quedó el de antes', () => {
+  const { ed } = montado('roma', 'horizontal')
+  const suyos = ed.mapa.territorios
+  let siguen = 0
+  for (const t of suyos.filter((x) => x.f0)) {
+    const e = territorioEn(t, t.f0)
+    assert.equal(e?.k, 1, `${t.id} en el cuadro ${t.f0}: no está desde el primero`)
+    const previo = suyos.find((x) => x.f1 === t.f0 && x.id === t.id)
+    if (!t.viene) continue
+    assert.ok(previo?.sigue)
+    assert.equal(e?.etapa.forma, previo.etapas[previo.etapas.length - 1].forma, `${t.id}, cuadro ${t.f0}: salta`)
+    siguen++
+  }
+  assert.ok(siguen > 6, `${siguen}`)
+  // Dos nombres de datos para la misma tierra también siguen uno al otro.
+  const territorios = {
+    a: { nombre: 'Roma', de: 'Roman Republic', fuente: 'f' },
+    b: { nombre: 'Roma', de: 'Roman Empire', fuente: 'f' }
+  }
+  const dos = sueltos(
+    { territorios },
+    [
+      { territorio: 'a', desde: -50, hasta: -36 },
+      { territorio: 'b', desde: -30, hasta: 14 }
+    ],
+    'horizontal'
+  )
+  const [antes, luego] = dos.ed.mapa.territorios
+  assert.equal(luego.etapas[0].forma, antes.etapas[antes.etapas.length - 1].forma)
+  assert.equal(dos.ed.mapa.relojes[1].marcas[0].v, -36)
+})
+
+test('mapas: quien viaja llega a cada parada cuando la voz la nombra', () => {
+  const v = video('roma')
+  try {
+    const { ed } = armar(v.dir, 'horizontal')
+    const { lugares } = JSON.parse(leer(v.dir, 'mapa.json'))
+    for (const [dice, id] of [
+      ['Ródano', 'rodano'],
+      ['Alpes', 'alpes'],
+      ['Trasimeno', 'trasimeno'],
+      ['Cannas', 'cannas']
+    ]) {
+      const capa = ed.clips.find((c) => c.html.includes('ma-karaoke') && new RegExp(`>${dice}[.,]?<`).test(c.html))
+      assert.ok(capa, dice)
+      const f = capa.f0 + Number(new RegExp(`data-t="(\\d+) \\d+">${dice}`).exec(capa.html)?.[1])
+      const r = ed.mapa.rutas.find((x) => x.viaja && f >= x.f0 && f < x.f1)
+      assert.ok(r, dice)
+      const ls = largos(r.ps)
+      const l = lugares[id]
+      const lejos = (g: number) => {
+        const [x, y] = puntoEn(r.ps, ls, rutaEn(r, g))
+        return Math.hypot(x - l.lon, y - mercator(l.lat))
+      }
+      const llega = Array.from({ length: r.f1 - r.f0 }, (_, i) => r.f0 + i).find((g) => lejos(g) < 0.02)
+      assert.ok(llega && Math.abs(llega - f) < 24, `${dice} suena en el cuadro ${f} y se llega en el ${llega}`)
+    }
+  } finally {
+    v.borrar()
+  }
+})
+
+test('mapas: un punto del camino lleva siempre su nombre, y la ruta se apaga antes de los subtítulos', () => {
+  for (const cual of ['vuelta', 'roma'] as const)
+    for (const formato of FORMATOS) {
+      const a = montado(cual, formato)
+      const ns = nombres(a)
+      const { ed } = a
+      const arriba = numero(ed.clips.find((c) => c.html.includes('ma-karaoke'))?.html ?? '', 'top')
+      assert.ok(ed.mapa.piso <= arriba)
+      let con = 0
+      for (const p of ed.mapa.pines.filter((x) => !x.fuerte)) {
+        const suyo = ns.find(
+          (n) =>
+            n.c.f0 === p.f0 &&
+            n.c.f1 === Math.min(p.f1, ed.duracion) &&
+            n.c.html.includes(`data-ancla="${p.x.toFixed(4)}`)
+        )
+        assert.ok(suyo, `${cual}, ${formato}: un punto sin nombre del cuadro ${p.f0} al ${p.f1}`)
+        con++
+      }
+      assert.ok(con > 8, `${con}`)
+    }
+})
+
+test('mapas: las marcas de la línea de tiempo se distinguen: las que caerían juntas van en una', () => {
+  for (const formato of FORMATOS) {
+    const { ed } = montado('roma', formato)
+    const ancho = ed.mapa.reloj.pista[2]
+    let largas = 0
+    for (const r of ed.mapa.relojes) {
+      const [a, b] = r.limites
+      for (const [i, [x, y]] of r.cortes.entries()) {
+        assert.ok(y >= x)
+        if (y > x) largas++
+        if (i) assert.ok(((x - r.cortes[i - 1][1]) / (b - a)) * ancho >= 16, `${formato}: ${r.cortes[i - 1]} y ${x}`)
+      }
+    }
+    assert.ok(largas > 1)
+  }
 })
 
 test('mapas: no hubo año cero, y un año de los primeros siglos dice su era', () => {
@@ -543,7 +646,7 @@ test('mapas: lo que se compara conserva su tamaño real', () => {
 
 test('mapas: el frente llega a cada línea en su fecha, y una zona en disputa de hoy se nombra', () => {
   const { ed } = montado('roma', 'horizontal')
-  const f = ed.mapa.frentes[0]
+  const f = ed.mapa.frentes[ed.mapa.frentes.length - 1]
   const reloj = ed.mapa.relojes.find((r) => r.f0 === f.f0)
   assert.ok(reloj)
   assert.deepEqual(

@@ -197,7 +197,7 @@ def _textos(mo: dict, tipo: str, mesa: letras.Mesa, aspecto: dict) -> list[str]:
     if tipo == "lugar":
         h = mesa.tarjeta("foto" in mo)
         mira("cuando", h["cuando"], "texto", 1.0)
-        mira("texto", h["texto"], "texto", 1.0 if mesa.v else 0.8)
+        mira("texto", h["texto"], "texto", 1.0 if mesa.v else 0.85)
     elif tipo == "foto":
         mira("pie", mesa.lamina()["pie"], "texto", 0.95, pide=True)
     elif tipo in ("texto", "capitulo"):
@@ -253,17 +253,82 @@ def historia(partes: list[dict], version: str) -> list[str]:
     return errores
 
 
-def ritmo(momentos: list[dict], guion: list[str], version: str) -> list[str]:
-    """Lo que, con lo que dice el guion encima, se quedaría demasiado en pantalla o pasaría sin dar tiempo a verlo."""
-    lugar, va = [], 0
+def nombre_dicho(nombre: str) -> list[str]:
+    """Las palabras con que la voz dice un lugar: sin su artículo («Los Alpes», «de los Alpes»)."""
+    ps = palabras_de(nombre)
+    return ps[1:] if len(ps) > 1 and ps[0] in ("el", "la", "los", "las", "the") else ps
+
+
+def donde_entra(momentos: list[dict], guion: list[str]) -> list[int]:
+    """En qué palabra del guion entra cada momento; vacía si alguna no está."""
+    fuera, va = [], 0
     for mo in momentos:
         i = busca(guion, mo["palabra"], int(mo.get("vez") or 1), 0 if mo.get("vez") else va)
         if i < 0:
             return []
-        lugar.append(i)
+        fuera.append(i)
         va = i + 1
-    lugar[0] = 0
-    return de_ritmo(momentos, [((b - a) / VOZ) for a, b in zip(lugar, [*lugar[1:], len(guion)])], version)
+    return [0, *fuera[1:]]
+
+
+def se_ven(mo: dict) -> set[str]:
+    """Los lugares que un momento enseña con su nombre."""
+    g = mo["g"]
+    fuera = {l["id"] for l in g.get("lugares", [])} | {x["lugar"]["id"] for x in g["con"] if "lugar" in x}
+    if "ruta" in g:
+        fuera |= {p["lugar"] for p in g["ruta"]["paradas"][g["a"]:g["b"] + 1]}
+    if "lugar" in g:
+        fuera.add(g["lugar"]["id"])
+    if "flujo" in g:
+        fuera |= {t[x] for t in g["flujo"]["tramos"] for x in ("de", "a")}
+    if "frente" in g:
+        fuera |= set(g["frente"]["batallas"])
+    return fuera
+
+
+def a_destiempo(mapa: dict, momentos: list[dict], guion: list[str]) -> list[str]:
+    """Lo que la voz nombra en un momento y el mapa enseña en el de al lado."""
+    fuera, entra = [], donde_entra(momentos, guion)
+    if not entra:
+        return []
+    ven = [se_ven(m) for m in momentos]
+    # Un lugar que se llama como un territorio («Roma») se nombra por los dos.
+    suyos = {tuple(nombre_dicho(t["nombre"])) for t in mapa["territorios"].values()}
+    for id_, l in mapa["lugares"].items():
+        dice = nombre_dicho(l["nombre"])
+        if not dice or tuple(dice) in suyos:
+            continue
+        for i in range(len(guion) - len(dice) + 1):
+            if guion[i:i + len(dice)] != dice:
+                continue
+            k = max(n for n, x in enumerate(entra) if x <= i)
+            if id_ in ven[k]:
+                continue
+            if otro := next((n for n in (k + 1, k - 1) if 0 <= n < len(momentos) and id_ in ven[n]), None):
+                fuera.append(f"la voz dice «{l['nombre']}» en el momento {k + 1} («{momentos[k]['palabra']}») y el mapa lo enseña en el {otro + 1}: "
+                             + ("adelanta la `palabra` de ese" if otro > k else "alarga ese hasta ahí") + ", o inclúyelo en este")
+    return list(dict.fromkeys(fuera))
+
+
+def solo_texto(momentos: list[dict], version: str) -> list[str]:
+    """Las pantallas de texto seguidas, y las que sobran: este estilo cuenta con el mapa."""
+    fuera = []
+    letrero = lambda m: m["tipo"] in ("texto", "capitulo")
+    tarjeta = lambda m: letrero(m) or m["tipo"] == "lugar" and not m.get("foto")
+    for k, (a, b) in enumerate(zip(momentos, momentos[1:])):
+        if letrero(a) and letrero(b) or "texto" in (a["tipo"], b["tipo"]) and tarjeta(a) and tarjeta(b):
+            fuera.append(f"los momentos {k + 1} y {k + 2} son dos tarjetas de texto seguidas: lo que pasa en un lugar cuéntalo en el mapa (una `ruta`, un `territorio`)")
+    n = sum(m["tipo"] == "texto" for m in momentos)
+    tope = 1 if version == "corta" else 1 + sum(m["tipo"] == "capitulo" for m in momentos) // 2
+    if n > tope:
+        fuera.append(f"{n} momentos de `texto` y caben {tope}: pásalos al mapa o quítalos")
+    return fuera
+
+
+def ritmo(momentos: list[dict], guion: list[str], version: str) -> list[str]:
+    """Lo que, con lo que dice el guion encima, se quedaría demasiado en pantalla o pasaría sin dar tiempo a verlo."""
+    lugar = donde_entra(momentos, guion)
+    return lugar and de_ritmo(momentos, [((b - a) / VOZ) for a, b in zip(lugar, [*lugar[1:], len(guion)])], version)
 
 
 def de_ritmo(momentos: list[dict], dura: list[float], version: str) -> list[str]:
@@ -369,6 +434,7 @@ def revisar(raiz: Path, formato: str | None = None) -> tuple[dict, dict]:
         if len(momentos) == len(doc["momentos"]):
             e += anclar(momentos, guion, "el guion")[1]
             e += ritmo(momentos, guion, version)
+            avisos += a_destiempo(mapa, momentos, guion) + solo_texto(momentos, version)
             if momentos[0]["tipo"] in ("texto", "capitulo"):
                 e.append("momento 1: el video abre con el mapa, no con un texto: la pregunta va en su `titulo`")
             elif not momentos[0].get("titulo"):

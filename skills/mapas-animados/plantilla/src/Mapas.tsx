@@ -195,8 +195,8 @@ const RelojDelMapa: FC<{ f: number }> = ({ f }) => {
       </div>
       {b > a ? (
         <div className="ma-pista" style={{ left: pista[0], top: pista[1], width: pista[2] }}>
-          {r.cortes.map((v) => (
-            <b key={v} style={{ left: `${en(v)}%` }} />
+          {r.cortes.map(([v, w]) => (
+            <b key={v} style={{ left: `${en(v)}%`, width: `calc(${en(w) - en(v)}% + 4px)` }} />
           ))}
           <i style={{ width: `${en(anoEn(r, f))}%` }} />
         </div>
