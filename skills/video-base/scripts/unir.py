@@ -48,6 +48,7 @@ import tempfile
 import threading
 import time
 import uuid
+from collections import deque
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -2864,6 +2865,38 @@ def pasar_grafo(grafo: str, archivo: Path) -> list[str]:
     return ["-filter_complex_script" if version and int(version[1]) < 7 else "-/filter_complex", str(archivo)]
 
 
+# Los renglones que se guardan de lo que escribe un FFmpeg, para decirlos si falla.
+RENGLONES = 8
+
+
+def _oir(p: subprocess.Popen) -> tuple[threading.Thread, deque[str]]:
+    """Pasa al registro lo que `p` escribe en su salida de errores, según sale, y guarda sus últimos renglones."""
+    dicho: deque[str] = deque(maxlen=RENGLONES)
+
+    def lee() -> None:
+        assert p.stderr is not None
+        with p.stderr:
+            for crudo in p.stderr:
+                renglon = crudo.decode("utf-8", "replace").rstrip()
+                if renglon:
+                    dicho.append(renglon)
+                    with _SALIDA:
+                        sys.stderr.write(renglon + "\n")
+                        sys.stderr.flush()
+
+    hilo = threading.Thread(target=lee, daemon=True)
+    hilo.start()
+    return hilo, dicho
+
+
+def _como_acabo(quien: str, codigo: int, dicho: deque[str]) -> str:
+    """Una línea con el código de un FFmpeg y lo último que escribió, o que no escribió nada: uno que cierran desde fuera
+    no escribe, y en Windows acaba con 1. Windows da los códigos negativos de FFmpeg sin signo: se dicen con él."""
+    if codigo >= 1 << 31:
+        codigo -= 1 << 32
+    return f"  {quien}: acabó con {codigo}" + ("".join(f"\n    {x}" for x in dicho) if dicho else " y no escribió nada")
+
+
 def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Path | None, filtro: list[str],
                 codificar: list[str], destino: Path, cwd: Path, al_avanzar=None) -> None:
     """El video de un tramo, codificado solo, en `destino` (sin audio). Un FFmpeg monta su imagen y la pasa sin pérdida
@@ -2890,8 +2923,9 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
     en_bucle = {ef["ruta"] for ef in m.efectos if ef["receta"]["repite"]}
     montar = subprocess.Popen([*base, *[a for e in entradas for a in (*(("-stream_loop", "-1") if e in en_bucle else ()), "-i", str(e))],
                                *pasar_grafo(f"{grafo};[vt]{BT709},settb=1/{m.fps},setpts=N+{t.desde}[vs]", archivo_grafo),
-                               "-map", "[vs]", "-pix_fmt", "yuv420p", "-c:v", "utvideo", "-f", "matroska", "pipe:1"], stdout=subprocess.PIPE)
+                               "-map", "[vs]", "-pix_fmt", "yuv420p", "-c:v", "utvideo", "-f", "matroska", "pipe:1"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     assert montar.stdout is not None
+    oye_montar, dice_montar = _oir(montar)
     capa_in: list[str] = []
     if capa is not None:
         # La capa desde unos cuadros antes del tramo (FFmpeg decodifica desde el clave anterior): `overlay` toma en cada
@@ -2911,11 +2945,12 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
     try:
         codifica = subprocess.Popen([*base, "-progress", "pipe:1", "-nostats", "-copyts", "-f", "matroska", "-i",
                                      "pipe:0", *capa_in, *imagen, *codificar, *croma, "-an", str(destino)],
-                                    stdin=montar.stdout, stdout=subprocess.PIPE, text=True, cwd=str(cwd))
+                                    stdin=montar.stdout, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(cwd))
         assert codifica.stdout is not None
+        oye_codifica, dice_codifica = _oir(codifica)
         with vigilar([montar, codifica], destino):
             for renglon in codifica.stdout:
-                if renglon.startswith("frame=") and al_avanzar is not None:
+                if renglon.startswith(b"frame=") and al_avanzar is not None:
                     try:
                         al_avanzar(int(renglon[6:]))
                     except ValueError:
@@ -2930,6 +2965,15 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
         montar.stdout.close()
         montar.wait()
         archivo_grafo.unlink(missing_ok=True)
+    if montar.returncode != 0 or codifica.returncode != 0:
+        # Los dos, aunque falle uno: si el que codifica acaba antes, el que monta también falla, al quedarse sin quien lo lea.
+        oye_montar.join()
+        oye_codifica.join()
+        _linea("\n".join([
+            f"FFmpeg falló en el tramo de los cuadros {t.desde}-{t.hasta}:",
+            _como_acabo("el que monta la imagen", montar.returncode, dice_montar),
+            _como_acabo("el que la codifica", codifica.returncode, dice_codifica),
+        ]))
     if montar.returncode != 0:
         raise subprocess.CalledProcessError(montar.returncode, "ffmpeg (montaje del tramo)")
     if codifica.returncode != 0:
