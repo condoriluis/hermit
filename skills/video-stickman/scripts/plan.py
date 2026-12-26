@@ -70,9 +70,10 @@ class Plano:
         self.libre = "libre" in p
         self.sala = "mapa" if self.libre else p["sala"]
         self.sujeto = "mapa" if self.libre else p["sujeto"]
+        self.con = None if self.libre else p.get("con")
         self.tipo = "mapa" if self.libre else p["tipo"]
         self.angulo = "" if self.libre else p.get("angulo") or "frente"
-        self.punto = None if self.libre else puntos.get((self.sala, self.sujeto))
+        self.punto = None if self.libre or self.con else puntos.get((self.sala, self.sujeto))
 
     @property
     def encuadre(self) -> str:
@@ -80,12 +81,12 @@ class Plano:
 
     @property
     def nombre(self) -> str:
-        return f"el plano {self.n} ({seg(self.t)}: {self.sujeto}, {self.encuadre})"
+        return f"el plano {self.n} ({seg(self.t)}: {self.sujeto}{f' con {self.con}' if self.con else ''}, {self.encuadre})"
 
     def igual(self, otro: "Plano") -> bool:
         if (self.sala, self.encuadre) != (otro.sala, otro.encuadre):
             return False
-        if self.sujeto == otro.sujeto:
+        if {self.sujeto, self.con} == {otro.sujeto, otro.con}:
             return True
         return bool(self.punto and otro.punto and math.dist(self.punto, otro.punto) < CERCA)
 

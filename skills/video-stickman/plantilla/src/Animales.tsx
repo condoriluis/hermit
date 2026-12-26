@@ -56,7 +56,7 @@ const lamina = (f: number): Lamina => {
     const animales: Puesto[] = [
       { e, p: { pos: [-1.25 * m, 0, z], giro: 0.7, ...quieto(e, "sentado") } },
       { e, p: { pos: [-0.55 * m, 0, z], giro: 1.35, ...quieto(e, "sentado") } },
-      { e, p: { pos: [0.05 * m, 0, z], giro: 1.0, ...quieto(e, "acostado") } },
+      { e, p: { pos: [0.1 * m, 0, z], giro: 0.2, ...quieto(e, "acostado") } },
       { e, p: { pos: [0.95 * m, 0, z], giro: 1.1, ...quieto(e, "acostado", "dormido") } },
     ];
     animales[1].p.cabeza = miraA(e, animales[1].p as PoseAnimal, [animales[1].p.pos[0] + 0.7, 1.9, z + 0.4]);

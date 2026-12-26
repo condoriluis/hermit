@@ -4,6 +4,7 @@ import { useThree } from "@react-three/fiber";
 import { SALAS, V3, ROT_SALA, suave } from "./base";
 import { Pose, Stickman, Tipo, cabezaDe, caderaDe, vivo, acostado, acostadoLado, acostadoFetal, sentado, agachado, deRodillas, andar } from "./personaje";
 import { PANZA_ARRIBA, PoseAnimal, Animal, anda, cabezaAnimalDe, especieDe, miraA, posturaDe, tallaDe, vivoAnimal } from "./animal";
+import { MEDIDAS } from "./animales";
 import { InfoSujeto, Sujetos } from "./camara";
 import { ActorFicha, Clave, Ficha, ObjetoFicha, PoseHumano } from "./ficha";
 import { Dormitorio, DestelloResuelto } from "./catalogo/dormitorio";
@@ -395,8 +396,8 @@ export const montar = (ficha: Ficha, tt: Record<string, number>) => {
   };
   const sitio = (o: ObjetoFicha, t: number) => sitioDe(o, o.lleva === undefined ? undefined : (poses.get(o.lleva)!(t) as Pose));
 
-  const actor = (pose: Pose): InfoSujeto => ({ p: cabezaDe(pose), mira: pose.giro + (pose.cabeza?.giro ?? 0) * 0.6, actor: true });
-  const bestia = (tipo: Tipo, pose: PoseAnimal): InfoSujeto => ({ p: cabezaAnimalDe(tipo, pose), mira: pose.giro + (pose.cabeza?.giro ?? 0) * 0.5, actor: true, talla: tallaDe(tipo, pose) });
+  const actor = (pose: Pose): InfoSujeto => ({ p: cabezaDe(pose), mira: pose.giro + (pose.cabeza?.giro ?? 0) * 0.6, actor: true, cuerpo: { pisa: pose.pos, radio: 0.4 * (pose.escala ?? 1), cara: 0.4 * (pose.escala ?? 1) } });
+  const bestia = (tipo: Tipo, pose: PoseAnimal): InfoSujeto => ({ p: cabezaAnimalDe(tipo, pose), mira: pose.giro + (pose.cabeza?.giro ?? 0) * 0.5, actor: true, talla: tallaDe(tipo, pose), cuerpo: { pisa: pose.pos, radio: 0.62 * tallaDe(tipo, pose), cara: MEDIDAS[especieDe(tipo)].rCabeza * 1.25 * (pose.escala ?? 1) } });
   const cosa = (pt: { p: V3; tam?: number; mira?: number }): InfoSujeto => ({ p: pt.p, tam: pt.tam, mira: pt.mira ?? 0 });
 
   const porId = new Map(ficha.actores.map((a) => [a.id, a]));
