@@ -65,9 +65,18 @@ function hila(el: HTMLElement, e: Estado, d: number) {
   const suya = Object.keys(e.objeto.piezas).find((id) => id.startsWith(`${pieza}@`) && (e.ve[id] ?? 1) > 0.5) ?? pieza;
   const [px, py] = proyecta(e.camara, donde(e, suya, p.map(Number) as V3), datos.ancho / datos.alto);
   const b: [number, number] = [px * datos.ancho, py * datos.alto];
-  const caja: [number, number, number, number] = [x.offsetLeft - 10, x.offsetTop - 4, x.offsetWidth + 20, x.offsetHeight + 8];
-  const a = orilla(caja, b);
+  // Sale del borde del nombre y llega a su punto.
+  const a = orilla([x.offsetLeft, x.offsetTop, x.offsetWidth, x.offsetHeight], b);
   const k = Math.min(1, d / 9);
+  const cota = el.querySelector<HTMLElement>(".pd-cota");
+  if (cota) {
+    const q = (cota.dataset.cota ?? "").split(" ").map(Number);
+    const [m, n] = [0, 3].map((i) => proyecta(e.camara, donde(e, suya, q.slice(i, i + 3) as V3), datos.ancho / datos.alto)).map(([u, v]) => [u * datos.ancho, v * datos.alto]);
+    const largo = Math.hypot(n[0] - m[0], n[1] - m[1]);
+    cota.style.width = `${largo * k}px`;
+    cota.style.transform = `translate(${m[0]}px,${m[1]}px) rotate(${Math.atan2(n[1] - m[1], n[0] - m[0])}rad)`;
+    punta.style.display = "none";
+  }
   const [dx, dy] = [(a[0] - b[0]) * k, (a[1] - b[1]) * k];
   hilo.style.transform = `translate(${b[0]}px,${b[1]}px) rotate(${Math.atan2(dy, dx)}rad)`;
   hilo.style.width = `${Math.hypot(dx, dy)}px`;

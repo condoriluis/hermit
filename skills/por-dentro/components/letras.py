@@ -71,17 +71,28 @@ class Mesa:
         self.texto = (80, 840, 118, 4) if v else (110, 800, 124, 4)
         self.y_texto = 250 if v else 250
         self.rotulo = (330, 44, 3) if v else (380, 42, 3)
+        self.franja = [60, 1352, 900, 138] if v else [90, 868, 1740, 170]
         # Dónde se puede escribir un rótulo.
         self.libre = (64, 226, 856, 1104) if v else (64, 54, 1792, 806)
 
-    def hueco(self, arriba: float, abajo: float, columna: bool, nombres: bool, lado: int = 1) -> dict:
-        """Dónde cae el objeto, en partes del cuadro: entre lo escrito arriba y abajo, con aire a los lados si lleva rótulos."""
+    def hueco(self, arriba: float, abajo: float, columna: bool, nombres: bool, lado: int = 1, entero: bool = False, abierto: bool = False, hondo: float = 0.0) -> dict:
+        """Dónde cae el objeto, en partes del cuadro: entre lo escrito arriba y abajo, con aire a los lados si lleva rótulos.
+        `hondo`: hasta qué parte de su alto llega lo que se enseña por dentro, que no puede quedar bajo el subtítulo."""
         if self.v:
             y0, y1 = (max(arriba, 200) + 28) / self.alto, abajo / self.alto
-            x0, x1 = (0.15, 0.83) if nombres else (0.07, 0.93)
+            # El objeto entero llega hasta abajo: el subtítulo va sobre su parte tranquila y no deja medio cuadro vacío.
+            if entero and abajo >= 1320:
+                fin = 1560 if nombres else 1690
+                y1 = (fin if not hondo else min(fin, max(1340, y0 * self.alto + (1335 - y0 * self.alto) / hondo))) / self.alto
+            elif nombres:
+                # De cerca, un nombre necesita aire encima o debajo de lo suyo.
+                y0, y1 = y0 + 50 / self.alto, y1 - 80 / self.alto
+            x0, x1 = (0.07, 0.93) if not nombres else (0.15, 0.83)
         else:
-            y0, y1 = 0.05, 0.81
-            x0, x1 = (0.4, 0.97) if columna else (0.06, 0.94)
+            y0, y1 = (0.04, 0.955) if entero and not abierto else (0.05, 0.81)
+            if nombres and not entero:
+                y0, y1 = 0.09, 0.76
+            x0, x1 = (0.36, 0.97) if columna else (0.06, 0.94)
             if nombres:
                 x0, x1 = (x0 + 0.13, x1 - 0.13) if columna else (0.2, 0.8)
             elif not columna:

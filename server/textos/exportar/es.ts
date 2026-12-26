@@ -224,7 +224,10 @@ export const es = {
     papel: 'Papel',
     pagina: 'Página',
     brillo_cristal: 'Brillo de cristal',
-    pagina_pasar: 'Pasar página'
+    pagina_pasar: 'Pasar página',
+    corte: 'Corte de metal',
+    moneda: 'Moneda',
+    latido: 'Latido'
   },
   // server/video-de-imagen.ts
   pistaNoVale: 'Sube un audio de verdad (.mp3, .wav, .m4a, .ogg, .aac o .flac), de menos de 100 MB.',

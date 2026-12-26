@@ -20,5 +20,6 @@ if not casa:
     sys.exit(f"✗ Primero, cuadros.py {cual} …")
 r = lambda v: [round(x, 3) for x in v]
 mallas = json.loads((casa / "public" / "mallas.json").read_text(encoding="utf-8"))
-guardar_json(AQUI / cual / "cajas.json", {k: {"min": r(v["min"]), "max": r(v["max"]), "cerco": [r(p) for p in v["cerco"][::3]]} for k, v in mallas.items()}, indent=None)
+guardar_json(AQUI / cual / "cajas.json", {k: {"min": r(v["min"]), "max": r(v["max"]), "cerco": [r(p) for p in v["cerco"][::3]],
+                                                    "cortes": {c: {"atras": {"cerco": [r(p) for p in x["atras"]["cerco"][::3]]}} if x.get("atras") else {} for c, x in (v.get("cortes") or {}).items()}} for k, v in mallas.items()}, indent=None)
 print(f"listo: {len(mallas)} piezas")

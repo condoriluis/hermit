@@ -10,16 +10,15 @@
       "palabra": "cómo",
       "entero": true,
       "titulo": "¿Cómo sabe que es tu llave?",
-      "az": 42,
+      "az": 38,
       "vars": { "fuera": [1.1, 0] },
       "pasos": [
         { "palabra": "candado", "mira": ["cuerpo", "arco", "llave"], "az": 24, "el": 12, "fov": 24 },
         { "palabra": "no la mira", "vars": { "giro": 0.25, "suelta": 1, "abre": 1 }, "tarda": 0.9 },
         { "palabra": "la mide", "fantasma": ["cuerpo"], "az": 8, "el": 6, "mira": ["cuerpo", "arco", "llave"] }
       ],
-      "mira": ["llave"],
-      "el": 14,
-      "fov": 34
+      "el": 12,
+      "fov": 28
     },
     {
       "palabra": "vamos",
@@ -39,6 +38,7 @@
         },
         {
           "palabra": "un perno",
+          "fuera": ["cuerpo", "arco"],
           "nombres": [{ "perno-1": "Perno" }],
           "brilla": ["perno-1", "perno-2", "perno-3", "perno-4", "perno-5"],
           "az": -10,
@@ -131,18 +131,23 @@
       "cambio": "otra-llave",
       "corte": "frente",
       "entra": "corta",
-      "vars": { "fuera": [1.25, 0], "giro": 0, "suelta": 0, "abre": 0 },
+      "vars": { "fuera": [0.7, 0], "giro": 0, "suelta": 0, "abre": 0 },
       "az": 12,
-      "mira": ["tambor", "llave", "muelle-1", "muelle-5"],
+      "mira": "todo",
       "hecho": "linea",
       "pasos": [
         {
           "palabra": "un perno sube",
-          "mira": ["perno-1", "perno-5", "contra-1", "contra-5"],
+          "mira": ["perno-1", "perno-3", "contra-1", "contra-3"],
           "az": -4,
           "nombres": [{ "perno-2": "Sube de más" }]
         },
-        { "palabra": "otro se queda", "nombres": [{ "contra-4": "Se queda corto" }] },
+        {
+          "palabra": "otro se queda",
+          "nombres": [],
+          "brilla": ["perno-4", "contra-4"],
+          "mira": ["perno-3", "perno-5", "contra-3", "contra-5"]
+        },
         {
           "palabra": "con uno solo",
           "mira": ["tambor", "leva", "muelle-1"],

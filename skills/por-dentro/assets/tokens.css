@@ -25,9 +25,9 @@
 /* El cuadro se oscurece (o se aclara) un poco donde se escribe, como en una foto: nunca una caja. */
 .pd-velo { position: absolute; left: 0; right: 0; }
 .pd-arriba { top: 0; height: 34%; background: linear-gradient(rgba(var(--h), .62), rgba(var(--h), .42) 45%, transparent); }
-.pd-abajo { bottom: 0; height: 38%; background: linear-gradient(transparent, rgba(var(--h), .58) 34%, rgba(var(--h), .5) 60%, rgba(var(--h), .2)); }
+.pd-abajo { top: 1260px; height: 330px; background: linear-gradient(transparent, rgba(var(--h), .66) 34%, rgba(var(--h), .6) 62%, transparent); }
 [data-formato="horizontal"] .pd-arriba { top: 0; bottom: 0; height: auto; right: 45%; background: linear-gradient(90deg, rgba(var(--h), .6), rgba(var(--h), .36) 55%, transparent); }
-[data-formato="horizontal"] .pd-abajo { height: 24%; background: linear-gradient(transparent, rgba(var(--h), .66) 32%, rgba(var(--h), .72)); }
+[data-formato="horizontal"] .pd-abajo { top: 820px; height: 260px; background: linear-gradient(transparent, rgba(var(--h), .68) 36%, rgba(var(--h), .62) 78%, rgba(var(--h), .3)); }
 /* La lámina lleva su marco: dos filetes y una regla, como una plancha de un libro. */
 .pd-marco[data-aspecto="lamina"] .pd-cuadro::after { content: ""; position: absolute; inset: 22px; border: 2px solid rgba(76, 66, 56, .5); outline: 1px solid rgba(76, 66, 56, .4); outline-offset: -9px; pointer-events: none; z-index: 3;
   background: repeating-linear-gradient(90deg, rgba(76, 66, 56, .5) 0 1px, transparent 1px 24px) 0 0 / 100% 7px no-repeat, repeating-linear-gradient(90deg, rgba(76, 66, 56, .5) 0 1px, transparent 1px 24px) 0 100% / 100% 7px no-repeat,
@@ -47,6 +47,7 @@
 .pd-marco[data-aspecto="lamina"] .pd-rotulo { border-radius: 0; background: rgba(var(--h), .86); }
 .pd-hilo { position: absolute; left: 0; top: -1.5px; height: 3px; transform-origin: 0 50%; background: var(--letra); box-shadow: 0 0 6px rgba(var(--h), .6); }
 .pd-punta { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; background: var(--acento); box-shadow: 0 0 0 3px var(--letra), 0 0 10px rgba(var(--h), .6); }
+.pd-cota { position: absolute; left: 0; top: -14px; height: 28px; box-sizing: border-box; transform-origin: 0 50%; border: solid var(--acento); border-width: 0 5px; background: linear-gradient(var(--acento), var(--acento)) 50% 50% / 100% 5px no-repeat; }
 .pd-marco[data-aspecto="lamina"] .pd-hilo { height: 2px; top: -1px; }
 .pd-marco[data-aspecto="lamina"] .pd-punta { box-shadow: 0 0 0 2px var(--h); }
 

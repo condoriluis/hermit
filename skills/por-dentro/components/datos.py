@@ -104,6 +104,8 @@ def leer_objeto(raiz: Path) -> tuple[dict, list[str]]:
             e.append(f"punto «{id_}»: ya hay una pieza con ese id")
         if s.get("de") not in ps or len(s.get("en") or []) != 3:
             e.append(f"punto «{id_}»: lleva `de` (su pieza) y `en` ([x, y, z])")
+        if "cota" in s and [len(q) if isinstance(q, list) else 0 for q in s["cota"]] != [3, 3]:
+            e.append(f"punto «{id_}»: su `cota` son los dos extremos de lo que se mide, [[x, y, z], [x, y, z]]")
     for id_, x in (o.get("variantes") or {}).items():
         if not str(x.get("nombre") or "").strip() or not (x.get("piezas") or x.get("deriva")) or set(x.get("piezas") or {}) - set(ps) or set(x.get("deriva") or {}) - set(o.get("deriva") or {}):
             e.append(f"variante «{id_}»: lleva `nombre` y lo que cambia (`piezas`, `deriva`), que ya existe en el objeto")

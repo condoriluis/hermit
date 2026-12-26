@@ -72,5 +72,7 @@ Cada pieza sigue a una de `variables` (un giro va en vueltas: 0.25 es un cuarto)
   (`celula` o `gota`), `color`, `cuantas`. `en_corte` (`{"cuatro": [0, 0.5]}`) dice qué tramo se ve con ese corte: lo que corre no flota donde ya no hay tubo.
 - **`cambio`**: `variantes`: `{"otra-llave": {"nombre": "…", "piezas": {"llave": {"solido": …}}}}`, lo que cambia de cada pieza, o `deriva`.
 - **Los rótulos**: `nombre` de la pieza, y `puntos` para lo que no es una pieza: `{"linea": {"nombre": "Línea de corte", "de": "cuerpo", "en": [0.6, -1.5, 0], "r": 0.12}}`.
+  Para enseñar un grosor, `cota` con sus dos bordes (`"cota": [[1, 0, 0], [1.5, 0, 0]]`): el rótulo lleva la medida dibujada de lado a
+  lado. Si comparas dos, ponlas a la vez y busca el `az` que las ve igual de frente: de canto, la proporción miente.
 - **`cascara: true`** en lo que envuelve a lo demás: es lo que se vuelve de vidrio.
 - **`suena`**: `{"con": "giro", "en": 0.02, "golpe": "click_1", "volumen": 0.12}`, el sonido de cuando esa variable pasa por ahí. Los golpes son los de `sfx/`.

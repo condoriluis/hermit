@@ -58,6 +58,8 @@ def _nombres(o: dict, v) -> list[dict]:
         r = {"id": id_, "texto": texto or (s or o["piezas"][id_])["nombre"], "pieza": s["de"] if s else id_}
         if s:
             r["punto"] = [*s["en"], s.get("r", 0.15)]
+            if "cota" in s:
+                r["cota"] = s["cota"]
         fuera.append(r)
     return fuera
 

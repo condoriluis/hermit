@@ -374,14 +374,17 @@ function suaves(ps: [number, number, number, number][]): [number, number, number
 }
 
 /** Los puntos más salidos de lo que se ve, ya en su sitio: lo que la cámara tiene que encuadrar. */
-export function esquinas(o: Objeto, cajas: Record<string, { min: V3; max: V3; cerco?: V3[] }>, posturas: Record<string, M4>, abre: number, ancho: boolean, ids = Object.keys(posturas)): V3[] {
+export function esquinas(o: Objeto, cajas: Record<string, { min: V3; max: V3; cerco?: V3[]; cortes?: Record<string, { atras?: { cerco?: V3[] } }> }>, posturas: Record<string, M4>, abre: number, ancho: boolean, ids = Object.keys(posturas), tajo?: string): V3[] {
   const ps: V3[] = [];
   for (const id of ids) {
     const suya = id.split("#")[0];
     if (o.piezas[id]?.cadena || !cajas[suya]) continue;
+    // De una pieza cortada cuenta lo que queda.
+    const queda = tajo ? cajas[suya].cortes?.[tajo] : undefined;
+    if (tajo && (o.cortes?.[tajo]?.lleva?.includes(suya) || (queda && !queda.atras))) continue;
     const { min, max } = cajas[suya];
     const [dx, dy, dz] = apartada(o.piezas[suya], abre, ancho);
-    const suyos = cajas[suya].cerco ?? Array.from({ length: 8 }, (_, k): V3 => [k & 1 ? max[0] : min[0], k & 2 ? max[1] : min[1], k & 4 ? max[2] : min[2]]);
+    const suyos = queda?.atras?.cerco ?? cajas[suya].cerco ?? Array.from({ length: 8 }, (_, k): V3 => [k & 1 ? max[0] : min[0], k & 2 ? max[1] : min[1], k & 4 ? max[2] : min[2]]);
     for (const s of suyos) {
       const q = punto(posturas[id], s);
       ps.push([q[0] + dx, q[1] + dy, q[2] + dz]);

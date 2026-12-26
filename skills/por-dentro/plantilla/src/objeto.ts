@@ -2,7 +2,7 @@
 import type { Malla, V3 } from "./formas.ts";
 import type { Objeto } from "./mecanismo.ts";
 
-export type Partida = { atras?: Malla; frente?: Malla };
+export type Partida = { atras?: Malla & { cerco?: V3[] }; frente?: Malla };
 export type MallaPieza = Malla & { cerco?: V3[]; cortes: Record<string, Partida> };
 export type Cargado = { objeto: Objeto; mallas: Record<string, MallaPieza> };
 

@@ -113,7 +113,8 @@ cuya fuente se enseña, o varios).
 - El primer momento es el objeto con `titulo`, y ya pasa algo: la llave entra, el corazón late.
 - **Cada frase tiene su gesto**, en la palabra que lo nombra. Si la voz dice «gira», gira ahí.
 - Nada se queda quieto más de 4 s, ni el mismo plano más de 7: `--revisa` lo para. Alterna entero, mediano y muy cerca.
-- Un rótulo por palabra que se dice, no todos a la vez. Hasta cuatro juntos.
+- Un rótulo por palabra que se dice, no todos a la vez. Hasta cuatro juntos. Si uno no cabe sin caer sobre otra pieza, `hacer.py`
+  aleja o corre ese plano; si aun así lo rechaza, acerca la cámara (`mira`) o cámbialo por `brilla`.
 - Pasa de `abierto` a `corte` y a `mecanismo`: separado se entiende qué hay; cortado, dónde está; en marcha, para qué.
 - `idioma: "en"` pone en inglés lo que escribe el estilo y lee así las cifras del guion.
 - `corrige`: `{"mitral": "mitral"}`, lo que la transcripción oye mal.

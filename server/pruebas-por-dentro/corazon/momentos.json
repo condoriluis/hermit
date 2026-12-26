@@ -68,7 +68,6 @@
         {
           "palabra": "cuatro válvulas",
           "az": 6,
-          "nombres": ["mitral", "tricuspide", "valvula-aortica", "valvula-pulmonar"],
           "brilla": ["mitral", "tricuspide", "valvula-aortica", "valvula-pulmonar"]
         }
       ]
@@ -128,13 +127,13 @@
       "palabra": "fíjate",
       "detalle": ["ventriculos"],
       "corte": "cuatro",
-      "az": 0,
+      "az": -12,
       "el": 24,
       "vars": { "latido": "+0.5/s" },
       "hecho": "paredes",
       "pasos": [
-        { "palabra": "ventrículo derecho mide", "nombres": [{ "pared-d": "3 a 5 mm" }] },
-        { "palabra": "la del izquierdo", "az": 12, "nombres": [{ "pared-i": "Unas 3 veces más" }] }
+        { "palabra": "ventrículo derecho mide", "nombres": [{ "pared-d": "3 a 5 mm" }], "az": -24 },
+        { "palabra": "la del izquierdo", "nombres": [{ "pared-i": "Unas 3 veces más" }] }
       ]
     },
     {

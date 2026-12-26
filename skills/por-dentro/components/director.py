@@ -51,9 +51,19 @@ def F(t: float) -> int:
     return round(t * FPS)
 
 
+# Lo que se prueba cuando un nombre no cabe: cuánto se corre el plano, en partes del cuadro, y cuánto queda de su tamaño.
+AIRES = ((0, 0.88), (-0.08, 0.92), (0.08, 0.92), (0, 0.76), (-0.1, 0.8), (0.1, 0.8), (-0.14, 0.72), (0.14, 0.72))
+
+
+def con_aire(h: dict, corre: float, escala: float) -> dict:
+    w, alto = h["w"] * escala, h["h"] * escala
+    return {"x": round(min(max(h["x"] + (h["w"] - w) / 2 + corre, 0.02), 0.98 - w), 4), "y": round(h["y"] + (h["h"] - alto) / 2, 4), "w": round(w, 4), "h": round(alto, 4)}
+
+
 def rotular(objeto: dict, cajas: dict, plan: dict, tandas: list[dict], miradas: list[dict], casa_mallas: Path | None = None) -> dict:
     """El sitio de cada rótulo y lo que no se ve. Con las mallas de un órgano son segundos por tanda: van repartidas."""
-    solo = {k: {c: v[c] for c in ("min", "max", "cerco") if c in v} for k, v in cajas.items()}
+    solo = {k: {**{c: v[c] for c in ("min", "max", "cerco") if c in v},
+                "cortes": {c: {"atras": {"cerco": x["atras"].get("cerco")}} if x.get("atras") else {} for c, x in (v.get("cortes") or {}).items()}} for k, v in cajas.items()}
     n = min(max(1, (os.cpu_count() or 2) - 1), 4, max(1, len(tandas) + len(miradas)))
     with tempfile.TemporaryDirectory(prefix="hermit-dentro-") as casa:
         van = []
@@ -149,7 +159,7 @@ class _Director:
             if nuevo:
                 az, el = MIRADA[mo["tipo"]]
                 ya |= {"mira": [], "az": float(az), "el": float(el), "fov": 24.0}
-                texto = self.escribir(p["momento"], n)
+                texto = self.escribir(p["momento"], n, 0 if corta else round(tarda * 0.6))
             ya |= {k: v for k, v in g.items() if k in ya}
             t = 0 if corta else tarda
             # Lo que se ve, se abre y se corta.
@@ -202,8 +212,9 @@ class _Director:
                     texto = self.vacio(f0)
                 nombres = any(self.pasos[q]["g"].get("nombres") for q in range(n, luego or len(self.pasos)))
                 mira = ya["mira"] + (["escala"] if ya["escala"] and ya["mira"] else [])
+                entero = self.entero(ya["mira"])
                 self.planos.append({"f0": f0, "f1": hasta, "corta": corta, "llega": 0 if corta else tarda, "ids": mira, "az": ya["az"], "el": ya["el"], "fov": ya["fov"],
-                                    "hueco": self.m.hueco(texto["arriba"], texto["abajo"], texto["columna"], nombres, lado), "gira": g.get("gira", 2.2 * lado), "acerca": g.get("acerca", 0.012)})
+                                    "hueco": self.m.hueco(texto["arriba"], texto["abajo"], texto["columna"], nombres, lado, entero, ya["abre"] > 0, self.hondo(ya) if ya["corte"] or ya["fantasma"] else 0.0), "gira": g.get("gira", 2.2 * lado), "acerca": g.get("acerca", 0.012)})
                 self.rotulos = None
                 miran = [i for i in dict.fromkeys([*ya["mira"], *ya["brilla"]]) if i in ya["mira"] or not ya["mira"]]
                 if miran:
@@ -219,6 +230,23 @@ class _Director:
         for c in self.cortes:
             c["f1"] = min(c["f1"], self.fin + 99)
 
+    def entero(self, mira: list[str]) -> bool:
+        """Si el plano es del objeto entero, o casi: el que llena el cuadro hasta abajo."""
+        ids = [i for i in self.cajas if i.split("-")[0] != "escala"]
+        alto = lambda van: max(self.cajas[i]["max"][1] for i in van) - min(self.cajas[i]["min"][1] for i in van)
+        suyas = [i for i in mira if i in self.cajas]
+        return not suyas or alto(suyas) >= 0.7 * alto(ids)
+
+    def hondo(self, ya: dict) -> float:
+        """Hasta qué parte del alto del objeto, desde arriba, llega lo que lleva dentro (los vasos van por fuera)."""
+        ids = [i for i in self.o["piezas"] if i in self.cajas and i.split("-")[0] != "escala" and i not in ya["fuera"]]
+        cascaras = [i for i in ids if self.o["piezas"][i].get("cascara")]
+        if not cascaras:
+            return 0.0
+        arriba, abajo = max(self.cajas[i]["max"][1] for i in ids), min(self.cajas[i]["min"][1] for i in cascaras)
+        dentro = [self.cajas[i]["min"][1] for i in ids if i not in cascaras and self.o["piezas"][i]["solido"]["forma"] != "vasos" and self.cajas[i]["min"][1] > abajo]
+        return (arriba - min(dentro)) / (arriba - abajo) if dentro else 0.0
+
     def ultimo(self, n: int) -> int:
         """El último paso del momento de este paso."""
         k = self.pasos[n]["momento"]
@@ -227,27 +255,28 @@ class _Director:
     def vacio(self, hasta: int) -> dict:
         return {"ocupado": [], "arriba": 200.0, "abajo": 1320.0, "columna": False, "hasta": hasta + 10**9}
 
-    def escribir(self, k: int, n: int) -> dict:
+    def escribir(self, k: int, n: int, vuela: int = 0) -> dict:
         """El título, la nota y la fuente de un momento. Devuelve lo que ocupan, para la cámara y los rótulos. El título se va
-        con el primer cambio de plano después de haberse podido leer: en los planos cerrados taparía lo que se explica."""
+        con el primer cambio de plano después de haberse podido leer: en los planos cerrados taparía lo que se explica. Y entra cuando la
+        cámara ya casi está (`vuela`): antes, lo que viene del plano anterior le pasaría por debajo."""
         mo = self.l["momentos"][k]
         ocupado, arriba, abajo, columna = [], 200.0, 1320.0, False
         a, fin = self.pasos[n]["f0"], self.pasos[self.ultimo(n)]["f1"]
-        lee = F(3.6 if mo.get("nota") else 2.2)
+        lee = F(3.6 if mo.get("nota") else 2.2) + vuela
         b = next((p["f0"] for p in self.pasos[n + 1:self.ultimo(n) + 1] if p["f0"] - a >= lee and any(q in p["g"] for q in ("mira", "az", "el", "fov", "abre", "corte"))), fin)
         self.dichos.append((a, b, set(palabras_de(" ".join(str(mo.get(q) or "") for q in ("titulo", "texto", "capitulo"))))))
         x, ancho = self.m.titulo[:2]
         if any(mo.get(q) for q in ("titulo", "texto", "capitulo")) or mo["tipo"] == "cambio":
             self.capa(a, b, '<i class="pd-velo pd-arriba" data-entra="aparece 0 10"></i>', "adorno", 5)
-        aparece = "" if a == 0 else "sube 0 12"
+        aparece = "" if a == 0 else f"sube {vuela} 12"
         if mo["tipo"] in ("texto", "capitulo"):
-            html, h = self.bloque(mo[mo["tipo"]], f"pd-idea{' pd-cap' if mo['tipo'] == 'capitulo' else ''}", self.m.texto, "titulo", y=self.m.y_texto, entra="sube 0 14", minima=0.6, alto=1.08)
+            html, h = self.bloque(mo[mo["tipo"]], f"pd-idea{' pd-cap' if mo['tipo'] == 'capitulo' else ''}", self.m.texto, "titulo", y=self.m.y_texto, entra=f"sube {vuela} 14", minima=0.6, alto=1.08)
             self.capa(a, b, html, "texto", 30)
             ocupado.append([self.m.texto[0], self.m.y_texto - 10, self.m.texto[1], h + 40])
             arriba, columna = self.m.y_texto + h + 40, not self.v
         y = float(self.m.y_titulo)
         if mo["tipo"] == "cambio":
-            self.capa(a, b, self.bloque(self.fijos["cambio"], "pd-si", (x, ancho, 48, 1), "titulo", y=y, entra="sube 0 10")[0], "texto", 31)
+            self.capa(a, b, self.bloque(self.fijos["cambio"], "pd-si", (x, ancho, 48, 1), "titulo", y=y, entra=f"sube {vuela} 10")[0], "texto", 31)
             y += 74
             arriba, columna = y, not self.v
         if mo.get("titulo"):
@@ -258,11 +287,11 @@ class _Director:
             arriba, columna = y, not self.v
         if mo.get("nota"):
             if self.v:
-                html, h = self.bloque(mo["nota"], "pd-nota", self.m.nota, "texto", piso=self.m.piso_nota, entra=aparece and "sube 6 12", minima=0.9, alto=1.18)
+                html, h = self.bloque(mo["nota"], "pd-nota", self.m.nota, "texto", piso=self.m.piso_nota, entra=aparece and f"sube {vuela + 6} 12", minima=0.9, alto=1.18)
                 abajo = self.m.piso_nota - h - 26
                 ocupado.append([x, abajo + 16, ancho, h + 20])
             else:
-                html, h = self.bloque(mo["nota"], "pd-nota", self.m.nota, "texto", y=y, entra=aparece and "sube 6 12", minima=0.9, alto=1.18)
+                html, h = self.bloque(mo["nota"], "pd-nota", self.m.nota, "texto", y=y, entra=aparece and f"sube {vuela + 6} 12", minima=0.9, alto=1.18)
                 ocupado.append([x, y - 10, ancho, h + 20])
                 columna = True
             self.capa(a, b, html, "texto", 30)
@@ -285,6 +314,9 @@ class _Director:
         if self.rotulos is None:
             self.rotulos = {"rotulos": [], "libre": list(self.m.libre), "ocupado": texto["ocupado"]}
             self.tandas.append(self.rotulos)
+        # Detrás de los subtítulos y de la fuente no se señala nada.
+        if self.m.franja not in self.rotulos["ocupado"]:
+            self.rotulos["ocupado"] = [*self.rotulos["ocupado"], self.m.franja]
         # Llega cuando la cámara ya casi está: en pleno vuelo no se lee.
         cambia = self.planos[-1]["f0"] == f0
         entra = f0 + (round(tarda * 0.72) if cambia else 0)
@@ -293,8 +325,12 @@ class _Director:
             t, rs, _ = letras.cabe(r["texto"], ancho, tam, self.letra["texto"], renglones, 0.9)
             w = max(letras.mide(x, t, self.letra["texto"]) for x in rs) + 6
             a = min(entra + 5 * i, hasta - 12)
-            self.rotulos["rotulos"].append({"id": f"{len(self.tandas)}-{len(self.rotulos['rotulos'])}", "f0": a, "f1": hasta, "w": round(w) + 29, "h": round(len(rs) * t * 1.1) + 12,
-                                            "pieza": r["pieza"], **({"punto": r["punto"]} if "punto" in r else {}), "_": (r["texto"], t, rs, self.pasos[n])})
+            # El mismo nombre en más renglones, por si a lo ancho no cabe.
+            largo = max(letras.mide(q, t, self.letra["texto"]) for q in r["texto"].split())
+            es = letras.parte(r["texto"], max(largo, w * 0.62), t, self.letra["texto"])
+            otra = {"otra": [round(max(letras.mide(q, t, self.letra["texto"]) for q in es)) + 35, round(len(es) * t * 1.1) + 12]} if len(rs) < len(es) <= renglones else {}
+            self.rotulos["rotulos"].append({"id": f"{len(self.tandas)}-{len(self.rotulos['rotulos'])}", "f0": a, "f1": hasta, "w": round(w) + 29, "h": round(len(rs) * t * 1.1) + 12, **otra,
+                                            "pieza": r["pieza"], **({"punto": r["punto"]} if "punto" in r else {}), "_": (r.get("cota"), r["texto"], t, len(rs), self.pasos[n])})
             self.golpes.append((a / FPS, "tick_1", 0.05))
 
     def rotulos_a_capas(self, plan: dict) -> None:
@@ -305,21 +341,39 @@ class _Director:
         if not self.tandas and not self.miradas:
             return
         r = rotular(self.o, self.cajas, plan, self.tandas, self.miradas, self.casa)
+        # Un nombre que no cabe pide aire: se prueba su plano algo más lejos o corrido, y se queda el primero donde caben todos.
+        for corre, escala in AIRES:
+            faltan = {int(x.split("-")[0]) - 1 for x in r["mal"] if x.endswith("|sin sitio")}
+            if not faltan:
+                break
+            tandas = [self.tandas[n] for n in sorted(faltan)]
+            for t in tandas:
+                a, b = min(q["f0"] for q in t["rotulos"]), max(q["f1"] for q in t["rotulos"])
+                for p in self.planos:
+                    if p["f0"] < b and p["f1"] > a:
+                        p["hueco"] = con_aire(self.huecos.setdefault(p["f0"], p["hueco"]), corre, escala)
+            otra = rotular(self.o, self.cajas, plan, tandas, [], self.casa)
+            suyo = lambda x: int(x.split("-")[0]) - 1 in faltan
+            r = {**r, "mal": [x for x in r["mal"] if not suyo(x)] + otra["mal"], "puestos": [x for x in r["puestos"] if not suyo(x["id"])] + otra["puestos"]}
         for x in r["tapadas"]:
             n, id_ = x.split("|")
             self.fallos.append(f"{self.donde(self.pasos[int(n)])}: se mira «{self.o['piezas'][id_]['nombre']}» y no se ve: algo la tapa o la encierra. Ábrelo (`abre`), córtalo (`corte`), pon lo de delante en `fantasma` o cambia el `az`")
         for x in r["mal"]:
             id_, porque = x.split("|")
-            _, texto, _, _, p = dichos[id_]
+            _, _, texto, _, _, p = dichos[id_]
             dice = {"no se ve": "su pieza no se ve ahí: algo la tapa o está en `fuera`", "se sale del cuadro": "su pieza queda fuera del cuadro: inclúyela en `mira`",
                     "sin sitio": "no cabe sin tapar nada: quita un rótulo, acórtalo, o nombra un punto de `puntos` si la pieza llena el cuadro"}[porque]
             self.fallos.append(f"{self.donde(p)}: el rótulo «{texto}»: {dice}")
         for x in r["puestos"]:
-            q, texto, tam, rs, _ = dichos[x["id"]]
+            q, cota, texto, tam, rs, _ = dichos[x["id"]]
+            w, h = q["otra"] if x.get("otra") else (q["w"], q["h"])
+            rs = round((h - 12) / (tam * 1.1))
             suya, em = q["pieza"], letras.EM[self.letra["texto"]]
             ancla = " ".join(f"{v:.4g}" for v in x["ancla"])
-            self.capa(q["f0"], q["f1"], f'<i class="pd-hilo"></i><b class="pd-punta"></b><div class="pd-rotulo" data-ancla="{suya} {ancla}" data-entra="aparece 0 8" '
-                      f'style="left:{x["x"]}px;top:{x["y"]}px;width:{q["w"]}px;height:{q["h"]}px;font-size:{tam}px"{d.caja(q["w"] - 28, tam, em, len(rs))}>{esc(texto)}</div>', "nombre", 25)
+            # Lo que se mide lleva su cota, de un lado al otro.
+            mide = f'<u class="pd-cota" data-cota="{" ".join(f"{v:.4g}" for p in cota for v in p)}"></u>' if cota else ""
+            self.capa(q["f0"], q["f1"], f'<i class="pd-hilo"></i><b class="pd-punta"></b>{mide}<div class="pd-rotulo" data-ancla="{suya} {ancla}" data-entra="aparece 0 8" '
+                      f'style="left:{x["x"]}px;top:{x["y"]}px;width:{w}px;height:{h}px;font-size:{tam}px"{d.caja(w - 28, tam, em, rs)}>{esc(texto)}</div>', "nombre", 25)
 
     def suenan(self) -> None:
         """Lo que el objeto hace sonar al moverse (`suena` de objeto.json): el latido, un perno que cae."""
@@ -357,7 +411,7 @@ class _Director:
     # ---- Todo junto.
 
     def componer(self, subs: list) -> Hecho:
-        self.rotulos = None
+        self.rotulos, self.huecos = None, {}
         self.planear()
         plan = {"ancho": self.m.ancho, "alto": self.m.alto, "fps": FPS, "vars": self.vars, "canales": self.canales, "cortes": self.cortes, "variantes": self.variantes, "planos": self.planos}
         self.rotulos_a_capas(plan)

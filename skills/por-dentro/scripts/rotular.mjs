@@ -6,8 +6,9 @@
  * El pedido lo escribe `components/director.py`: `{objeto, cajas, plan, tandas: [{rotulos, libre, ocupado}], miradas: [{id, f, ids}]}`.
  * Con la carpeta de las mallas se mira cada pieza como es; sin ella, como su caja.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { guardar } from '../../video-base/scripts/disco.mjs'
 import { conTodas } from '../plantilla/src/mecanismo.ts'
 import { leerMallas } from '../plantilla/src/objeto.ts'
 import { Guion, real, rotular } from '../plantilla/src/plan.ts'
@@ -40,4 +41,4 @@ const tapadas = miradas.flatMap(({ id, f, ids }) => {
   const van = new Set([...m.quien].filter((q) => q >= 0).map((q) => m.ids[q].split('#')[0]))
   return ids.filter((x) => !van.has(real(e, x)) && !((e.fantasma[x] ?? 0) > 0.5)).map((x) => `${id}|${x}`)
 })
-writeFileSync(a, JSON.stringify({ puestos: fuera.flatMap((x) => x.puestos), mal: fuera.flatMap((x) => x.mal), tapadas }))
+guardar(a, JSON.stringify({ puestos: fuera.flatMap((x) => x.puestos), mal: fuera.flatMap((x) => x.mal), tapadas }))

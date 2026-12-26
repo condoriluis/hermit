@@ -15,9 +15,12 @@ import {
   todas
 } from '../skills/por-dentro/plantilla/src/mecanismo.ts'
 import {
+  atraviesa,
   type Caja,
   type Clave,
   Guion,
+  orilla,
+  type P2,
   type Plan,
   type Rotulo,
   rotular
@@ -116,9 +119,14 @@ test('por dentro: el objeto cabe en su hueco cuando la cámara llega, en los dos
       for (const [k, p] of planos.entries()) {
         if (k) assert.equal(p.f0, planos[k - 1].f1, `plano ${k}: queda un hueco`)
         if (p.ids.length || p.f1 - p.f0 < p.llega + 4) continue
-        const e = g.en(p.f1 - 1)
-        const van = Object.keys(e.posturas).filter((id) => (e.ve[id.split('#')[0]] ?? 1) > 0.5)
-        const ps = esquinas(e.objeto, a.cajas, e.posturas, e.abre, w > h, van).map((x) => proyecta(e.camara, x, w / h))
+        // Cuenta lo que ocupa desde que llega hasta que se va: en medio puede entrar una llave.
+        const ps = [p.f0 + p.llega, p.f1 - 1].flatMap((f) => {
+          const e = g.en(f)
+          const van = Object.keys(e.posturas).filter((id) => (e.ve[id.split('#')[0]] ?? 1) > 0.5)
+          return esquinas(e.objeto, a.cajas, e.posturas, e.abre, w > h, van, e.tajo?.id).map((x) =>
+            proyecta(e.camara, x, w / h)
+          )
+        })
         const [x0, x1] = [Math.min(...ps.map((x) => x[0])), Math.max(...ps.map((x) => x[0]))]
         const [y0, y1] = [Math.min(...ps.map((x) => x[1])), Math.max(...ps.map((x) => x[1]))]
         const q = `${cual} ${formato}, plano ${k}`
@@ -281,7 +289,7 @@ test('por dentro: un rótulo ni toca a otro, ni a lo escrito, ni a la pieza que 
 test('por dentro: el hilo cuelga de un punto que se ve, y sigue a su pieza al girar', () => {
   const { plan, ve, libre } = escena('vertical', {}, true)
   const r = rotular(ve, plan, [rotulo('dentro'), rotulo('lado')], libre, [])
-  assert.equal(r.puestos.length, 2)
+  assert.deepEqual(r.mal, [])
   for (const p of r.puestos)
     for (const f of [0, 45, 89]) {
       const { e, m } = ve(f)
@@ -294,6 +302,118 @@ test('por dentro: el hilo cuelga de un punto que se ve, y sigue a su pieza al gi
         `cuadro ${f}: el hilo de «${p.id}» señala otra cosa`
       )
     }
+})
+
+test('por dentro: un nombre no cae sobre otra pieza, y su hilo ni cruza otro nombre, ni otro hilo, ni otra pieza', () => {
+  for (const formato of FORMATOS) {
+    // Las piezas separadas: aquí un hilo que cruza otra pieza parece que la señala.
+    const { plan, ve, libre } = escena(formato, { abre: [[0, 1]], 've:cascara': [[0, 0]] })
+    const r = rotular(
+      ve,
+      plan,
+      ['dentro', 'alta', 'lado'].map((p) => rotulo(p)),
+      libre,
+      []
+    )
+    assert.deepEqual(r.mal, [], formato)
+    const { e, m } = ve(45)
+    const van = r.puestos.map((p) => {
+      const caja: Caja = [p.x, p.y, 260, 60]
+      const [x, y] = proyecta(e.camara, p.ancla, plan.ancho / plan.alto)
+      const b: P2 = [x * plan.ancho, y * plan.alto]
+      return { id: p.id, caja, b, a: orilla(caja, b) }
+    })
+    for (const u of van) {
+      let ajenas = 0
+      m.quien.forEach((q, c) => {
+        if (q < 0 || m.ids[q] === u.id) return
+        const celda: Caja = [(c % m.w) * 8, Math.floor(c / m.w) * 8, 8, 8]
+        assert.ok(!tocan(u.caja, celda), `${formato}: «${u.id}» cae sobre «${m.ids[q]}»`)
+        if (atraviesa(u.a, u.b, celda)) ajenas++
+      })
+      assert.ok(ajenas < 16, `${formato}: el hilo de «${u.id}» cruza otra pieza`)
+      for (const o of van)
+        if (o !== u) assert.ok(!atraviesa(u.a, u.b, o.caja), `${formato}: el hilo de «${u.id}» cruza «${o.id}»`)
+    }
+  }
+})
+
+test('por dentro: los nombres de dos sitios de una misma pieza no se confunden', () => {
+  const { plan, ve, libre } = escena('horizontal', { 've:dentro': [[0, 0]], 've:alta': [[0, 0]] })
+  const sitios: Record<string, V3> = { izquierda: [-0.6, 0, 1], derecha: [0.6, 0, 1] }
+  const tanda = Object.entries(sitios).map(([id, p]) => rotulo('cascara', { id, punto: [...p, 0.3] }))
+  const r = rotular(ve, plan, tanda, libre, [])
+  assert.deepEqual(r.mal, [])
+  const { e } = ve(45)
+  const en = (p: V3): P2 => {
+    const [x, y] = proyecta(e.camara, p, plan.ancho / plan.alto)
+    return [x * plan.ancho, y * plan.alto]
+  }
+  for (const p of r.puestos) {
+    const otro = en(sitios[p.id === 'izquierda' ? 'derecha' : 'izquierda'])
+    const suyo = en(p.ancla)
+    const caja: Caja = [p.x, p.y, 260, 60]
+    assert.ok(!atraviesa(orilla(caja, suyo), suyo, [otro[0] - 20, otro[1] - 20, 40, 40]), `el hilo de «${p.id}»`)
+    assert.ok(Math.hypot(...orilla(caja, otro).map((v, k) => v - otro[k])) > 40, `«${p.id}» cae en el otro sitio`)
+  }
+})
+
+test('por dentro: si el único sitio libre engaña, el nombre no se pone', () => {
+  const { plan, ve } = escena('horizontal', { abre: [[0, 1]], 've:cascara': [[0, 0]] })
+  const { e, m } = ve(45)
+  const en = (q: V3): P2 => {
+    const [x, y] = proyecta(e.camara, q, plan.ancho / plan.alto)
+    return [x * plan.ancho, y * plan.alto]
+  }
+  // Lo que ocupa «lado» en el cuadro.
+  const suyas = [...m.quien].flatMap((q, c) =>
+    q >= 0 && m.ids[q] === 'lado' ? [[(c % m.w) * 8, Math.floor(c / m.w) * 8]] : []
+  )
+  const [x0, x1] = [Math.min(...suyas.map((c) => c[0])), Math.max(...suyas.map((c) => c[0])) + 8]
+  const [y0, y1] = [Math.min(...suyas.map((c) => c[1])), Math.max(...suyas.map((c) => c[1])) + 8]
+  const chico = { w: 90, h: 40 }
+  const pon = (r: Rotulo[], libre: Caja) => rotular(ve, plan, r, libre, []).mal
+  // Encima de otra pieza.
+  assert.deepEqual(pon([rotulo('dentro', chico)], [x0, y0, x1 - x0, y1 - y0]), ['dentro|sin sitio'])
+  // Al otro lado de ella: el hilo la cruzaría.
+  const medio = (y0 + y1) / 2
+  assert.deepEqual(pon([rotulo('dentro', chico)], [x1 + 40, medio - 25, 200, 60]), ['dentro|sin sitio'])
+  // Y sin nadie en medio, ahí mismo cabe el de «lado».
+  assert.deepEqual(pon([rotulo('lado', chico)], [x1 + 40, medio - 25, 200, 60]), [])
+
+  // Dos sitios de una misma pieza: el hilo de uno no pasa por el otro.
+  const caras = escena('horizontal', { 've:dentro': [[0, 0]], 've:alta': [[0, 0]], 've:lado': [[0, 0]] })
+  const sitio = (id: string, x: number) => rotulo('cascara', { ...chico, id, punto: [x, 0, 1, 0.25] })
+  const derecha = en([1, 0, 1])
+  const ahi: Caja = [derecha[0] + 80, derecha[1] - 50, 400, 100]
+  assert.deepEqual(rotular(caras.ve, caras.plan, [sitio('lejos', -0.6)], ahi, []).mal, [])
+  assert.deepEqual(rotular(caras.ve, caras.plan, [sitio('lejos', -0.6), sitio('cerca', 0.5)], ahi, []).mal, [
+    'lejos|sin sitio'
+  ])
+})
+
+test('por dentro: las dos paredes del corazón se comparan a su medida, y en pantalla se ve la misma proporción', () => {
+  const o = objeto('corazon') as unknown as { puntos: Record<string, { cota: [V3, V3] }>; medida: { uno_mm: number } }
+  const mide = ([p, q]: [V3, V3]) => Math.hypot(...p.map((v, k) => v - q[k]))
+  const [d, i] = [o.puntos['pared-d'].cota, o.puntos['pared-i'].cota]
+  assert.ok(mide(i) / mide(d) > 2.7 && mide(i) / mide(d) < 3.3, `${mide(i) / mide(d)}`)
+  for (const formato of FORMATOS) {
+    const a = montado('corazon', formato)
+    const cotas = a.ed.clips.filter((c) => c.html.includes('data-cota'))
+    assert.equal(cotas.length, 2, 'cada pared lleva su cota')
+    const f = Math.max(...cotas.map((c) => c.f0)) + 20
+    assert.ok(
+      cotas.every((c) => c.f0 <= f && c.f1 > f),
+      'se ven a la vez'
+    )
+    const { camara } = guion(a).en(f)
+    const [w, h] = CUADRO[formato]
+    const largo = ([p, q]: [V3, V3]) => {
+      const [u, v] = [p, q].map((x) => proyecta(camara, x, w / h))
+      return Math.hypot((u[0] - v[0]) * w, (u[1] - v[1]) * h)
+    }
+    assert.ok(largo(i) / largo(d) > 2.3 && largo(i) / largo(d) < 3.7, `${formato}: ${largo(i) / largo(d)}`)
+  }
 })
 
 test('por dentro: de lo que está encerrado o fuera no se pone rótulo: se dice', () => {

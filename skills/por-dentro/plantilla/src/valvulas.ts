@@ -53,7 +53,7 @@ export function hoja(v: Valvula, cual: number, u: number, t: number, abre: numbe
   const junta = Math.min(1, lado * 1.1);
   const punta = u < 0.5 ? g0 : g1;
   // El borde de una hoja cerrada va de una comisura al centro y de ahí a la otra, del lado suyo de la junta.
-  const suyo = 0.022 * R;
+  const suyo = 0.05 * R;
   const borde = (z: number): V3 => [
     Math.cos(punta) * R * 0.97 * (1 - junta) + Math.cos(medio) * suyo * junta,
     Math.sin(punta) * R * 0.97 * (1 - junta) + Math.sin(medio) * suyo * junta,
@@ -63,8 +63,13 @@ export function hoja(v: Valvula, cual: number, u: number, t: number, abre: numbe
   if (v.tipo === "entrada") {
     const L = (v.largo ?? 1) * R * (0.42 + 0.58 * Math.sin(Math.PI * u) ** 0.7);
     const a: V3 = [c * R, s * R, 0];
-    const eC = borde(R * (0.2 + 0.16 * junta));
-    const cerrada = curva(a, [(a[0] + eC[0]) / 2, (a[1] + eC[1]) / 2, -0.05 * R], eC);
+    // Cerradas, cada hoja se abomba y baja pegada a la otra un trecho: por eso se ve la línea donde se tocan.
+    const eC = borde(R * 0.2 * junta);
+    const baja = Math.max(0, (t - 0.72) / 0.28);
+    const s_ = Math.min(1, t / 0.72);
+    const lomo: V3 = [(a[0] + eC[0]) / 2, (a[1] + eC[1]) / 2, -0.24 * R * lado ** 0.6];
+    const cae = entre(entre(a, lomo, s_), entre(lomo, eC, s_), s_);
+    const cerrada: V3 = [cae[0] * (1 + 0.5 * baja * junta), cae[1] * (1 + 0.5 * baja * junta), cae[2] + baja * 0.26 * R * junta];
     const eA: V3 = [c * R * 0.66, s * R * 0.66, L];
     return entre(cerrada, curva(a, [c * R * 0.96, s * R * 0.96, L * 0.5], eA), abre);
   }
@@ -134,7 +139,7 @@ export function cuerdas(v: Valvula, porHoja = 7): Dos {
   for (let h = 0; h < v.hojas.length; h++)
     for (let k = 0; k < porHoja; k++) {
       const u = 0.1 + (0.8 * k) / (porHoja - 1);
-      const borde = [0, 1].map((a) => pon(hoja(v, h, u, k % 2 ? 0.97 : 0.8, a)));
+      const borde = [0, 1].map((a) => pon(hoja(v, h, u, 0.985, a)));
       const cerca = (v.puntas ?? []).toSorted((a, b) => Math.hypot(...suma(a, borde[1], -1)) - Math.hypot(...suma(b, borde[1], -1)))[0];
       if (!cerca) continue;
       const base = pos.length / 3;

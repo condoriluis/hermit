@@ -38,6 +38,7 @@ function una(t, objeto, id) {
     const r = t.parte(p.solido, corte.pantalla)
     if (r) cortes[c] = r
   }
+  for (const r of Object.values(cortes)) if (r.atras) r.atras.cerco = cerco(r.atras.pos)
   return { entera, cortes, cerco: cerco(entera.pos) }
 }
 
@@ -87,7 +88,7 @@ if (!isMainThread) {
   for (const [id, p] of Object.entries(objeto.piezas)) {
     const sobre = p.solido.forma === 'vasos' ? objeto.piezas[p.solido.sobre]?.solido : null
     const h = createHash('sha1').update(JSON.stringify([p.solido, p.corta, sobre, objeto.cortes ?? null]) + id + codigo)
-    archivos[id] = join(casa, `${h.digest('hex')}.v9`)
+    archivos[id] = join(casa, `${h.digest('hex')}.v10`)
     if (!existsSync(archivos[id])) faltan.push(id)
   }
   if (faltan.length) {
@@ -116,7 +117,7 @@ if (!isMainThread) {
   let va = 0
   const pon = (m) => {
     if (!m) return undefined
-    const f = { min: m.min, max: m.max, ...(m.capa === undefined ? {} : { capa: m.capa }) }
+    const f = { min: m.min, max: m.max, ...(m.capa === undefined ? {} : { capa: m.capa }), ...(m.cerco ? { cerco: m.cerco } : {}) }
     for (const c of CAMPOS)
       if (m[c]) {
         const b = Buffer.from(m[c].buffer, m[c].byteOffset, m[c].byteLength)

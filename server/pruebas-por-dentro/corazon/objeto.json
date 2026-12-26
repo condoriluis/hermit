@@ -26,19 +26,21 @@
       "nombre": "Ventrículo izquierdo",
       "de": "ventriculos",
       "en": [0.55, -0.6, 0],
-      "r": 0.3
+      "r": 0.58
     },
     "pared-d": {
       "nombre": "Pared derecha",
       "de": "ventriculos",
-      "en": [-1.0, -0.68, 0.2],
-      "r": 0.07
+      "en": [-0.949, -0.859, 0.198],
+      "cota": [[-0.903, -0.833, 0.281], [-0.994, -0.885, 0.115]],
+      "r": 0.1
     },
     "pared-i": {
       "nombre": "Pared izquierda",
       "de": "ventriculos",
-      "en": [1.42, -0.6, 0],
-      "r": 0.12
+      "en": [1.303, -0.7, -0.276],
+      "cota": [[1.02, -0.7, -0.19], [1.585, -0.7, -0.362]],
+      "r": 0.3
     }
   },
   "suena": [

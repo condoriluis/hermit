@@ -8,7 +8,7 @@ import type { V3 } from "./formas.ts";
 import { apartada, conVariante, esquinas, latido, postura, punto, todas, type M4, type Objeto } from "./mecanismo.ts";
 import { CELDA, type Mapa } from "./vista.ts";
 
-export type Cajas = Record<string, { min: V3; max: V3; cerco?: V3[] }>;
+export type Cajas = Record<string, { min: V3; max: V3; cerco?: V3[]; cortes?: Record<string, { atras?: { cerco?: V3[] } }> }>;
 /** Un cuadro clave: `[cuadro, valor]`, y se llega suave; con `1` detrás, a paso parejo. */
 export type Clave = [number, number, 1?];
 export type Plano = { f0: number; f1: number; corta: boolean; llega: number; ids: string[]; az: number; el: number; fov: number; hueco: Hueco; gira: number; acerca: number };
@@ -44,10 +44,11 @@ const suave = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
 
 export function claveEn(ks: Clave[] | undefined, f: number, nada = 0): number {
   if (!ks?.length) return nada;
-  if (f <= ks[0][0]) return ks[0][1];
+  if (f < ks[0][0] || ks.length === 1) return ks[0][1];
   for (let i = 1; i < ks.length; i++) {
     const [f1, v1, pareja] = ks[i];
-    if (f > f1) continue;
+    // Dos claves en el mismo cuadro son un cambio seco: desde ese cuadro vale la segunda.
+    if (f > f1 || (f === f1 && ks[i + 1]?.[0] === f1)) continue;
     const [f0, v0] = ks[i - 1];
     const t = f1 > f0 ? (f - f0) / (f1 - f0) : 1;
     return v0 + (v1 - v0) * (pareja ? t : suave(t));
@@ -134,7 +135,7 @@ export class Guion {
       const b = this.base(f);
       const suyas = this.seVen(b);
       const ids = p.ids.length ? suyas.filter((id) => p.ids.includes(id.split("#")[0].split("@")[0])) : suyas;
-      ps.push(...esquinas(b.objeto, this.cajas, b.posturas, b.abre, this.ancho, ids.length ? ids : suyas));
+      ps.push(...esquinas(b.objeto, this.cajas, b.posturas, b.abre, this.ancho, ids.length ? ids : suyas, b.tajo && b.tajo.sale > 0.5 ? b.tajo.id : undefined));
     }
     const c = encuadra(ps, p, p.hueco, this.plan.ancho / this.plan.alto);
     const medio = ps.reduce((s, q) => s + q[0] * c.ade[0] + q[1] * c.ade[1] + q[2] * c.ade[2], 0) / ps.length;
@@ -174,7 +175,7 @@ export class Guion {
   posa(f: number, hueco: Hueco): Estado {
     const e = this.en(f);
     const p = this.plan.planos.find((x) => f < x.f1) ?? this.plan.planos[0];
-    const ps = esquinas(e.objeto, this.cajas, e.posturas, e.abre, this.ancho, this.seVen(e));
+    const ps = esquinas(e.objeto, this.cajas, e.posturas, e.abre, this.ancho, this.seVen(e), e.tajo?.id);
     return { ...e, camara: encuadra(ps, p, hueco, this.plan.ancho / this.plan.alto) };
   }
 
@@ -194,11 +195,12 @@ export function donde(e: Base, id: string, p: V3): V3 {
 
 // ---- Los rótulos.
 
-type P2 = [number, number];
+export type P2 = [number, number];
 export type Caja = [number, number, number, number]; // x, y, ancho, alto
 /** `punto`: un sitio de una pieza con su radio (el ventrículo, la línea de corte), en vez de la pieza entera. */
-export type Rotulo = { id: string; f0: number; f1: number; w: number; h: number; pieza: string; punto?: [number, number, number, number] };
-export type Puesto = { id: string; x: number; y: number; ancla: V3 };
+export type Rotulo = { id: string; f0: number; f1: number; w: number; h: number; pieza: string; punto?: [number, number, number, number]; otra?: [number, number] };
+/** `otra`: va con su otra medida, en más renglones. */
+export type Puesto = { id: string; x: number; y: number; ancla: V3; otra?: boolean };
 export type Ve = (f: number) => { e: Estado; m: Mapa };
 
 const juntas = (a: Caja, b: Caja, aire: number) => a[0] < b[0] + b[2] + aire && b[0] < a[0] + a[2] + aire && a[1] < b[1] + b[3] + aire && b[1] < a[1] + a[3] + aire;
@@ -208,8 +210,27 @@ function cruza(a: P2, b: P2, c: P2, d: P2): boolean {
   const g = (o: P2, p: P2, q: P2) => Math.sign((p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]));
   return g(a, b, c) * g(a, b, d) < 0 && g(c, d, a) * g(c, d, b) < 0;
 }
+/** Si el segmento pasa por la caja, con `aire` alrededor. */
+export function atraviesa(a: P2, b: P2, [x, y, w, h]: Caja, aire = 0): boolean {
+  let [t0, t1] = [0, 1];
+  for (const e of [0, 1] as const) {
+    const [de, hasta] = e ? [y - aire, y + h + aire] : [x - aire, x + w + aire];
+    const d = b[e] - a[e];
+    if (Math.abs(d) < 1e-9) {
+      if (a[e] < de || a[e] > hasta) return false;
+      continue;
+    }
+    const [p, q] = [(de - a[e]) / d, (hasta - a[e]) / d];
+    t0 = Math.max(t0, Math.min(p, q));
+    t1 = Math.min(t1, Math.max(p, q));
+  }
+  return t0 < t1;
+}
 const AIRE = 18;
-/** Lo que un rótulo deja entre él y su pieza, y lo más que puede tapar de otra que también se nombra. */
+/** Una pieza que llena esta parte del cuadro, o que se sale de él y llena un trozo, es un fondo: un nombre puede ir encima. En
+ *  las demás, parecería el suyo. */
+const FONDO = [0.25, 0.05];
+/** Lo que un rótulo deja entre él y su pieza. */
 const MARGEN = 10;
 
 /** La pieza que está de verdad en su sitio: ella, o la que la cambia en un «¿y si…?». */
@@ -239,8 +260,8 @@ function adentro(w: number, h: number, si: (celda: number) => boolean): Float32A
 
 /**
  * Un sitio para cada rótulo de una tanda (los que se ven a la vez): dentro de `libre`, sin tocar a otro, ni lo ocupado, ni la
- * pieza que nombra en ningún cuadro de los que dura; y, si se puede, fuera del objeto. Su hilo cuelga de un punto de la pieza
- * que se ve de verdad. Lo que no encuentra sitio vuelve en `mal`.
+ * pieza que nombra en ningún cuadro de los que dura, ni encima de otra (parecería su nombre); y, si se puede, fuera del objeto.
+ * Su hilo no cruza otro nombre ni otro hilo, y cuelga de un punto de la pieza que se ve de verdad. Lo que no encuentra sitio vuelve en `mal`.
  */
 export function rotular(ve: Ve, plan: Plan, tanda: Rotulo[], libre: Caja, ocupado: Caja[]): { puestos: Puesto[]; mal: string[] } {
   const [f0, f1] = [Math.min(...tanda.map((r) => r.f0)), Math.max(...tanda.map((r) => r.f1))];
@@ -264,7 +285,7 @@ export function rotular(ve: Ve, plan: Plan, tanda: Rotulo[], libre: Caja, ocupad
   // De dónde puede colgar cada uno: los sitios de su pieza que se ven en todos los cuadros, lejos de sus bordes.
   const anclas = tanda.map((r, i): { p: V3; en: P2[] }[] => {
     const todas = (p: V3) => ({ p, en: vistas.map(({ e }) => pantalla(e, r.pieza, p)) });
-    const dentro = ({ en }: { en: P2[] }) => en.every(([x, y]) => x > 24 && y > 24 && x < plan.ancho - 24 && y < plan.alto - 24);
+    const dentro = ({ en }: { en: P2[] }) => en.every(([x, y]) => x > 24 && y > 24 && x < plan.ancho - 24 && y < plan.alto - 24 && !ocupado.some((o) => x > o[0] && x < o[0] + o[2] && y > o[1] && y < o[1] + o[3]));
     if (r.punto) {
       const q = todas(r.punto.slice(0, 3) as V3);
       if (!dentro(q)) motivo[i] = "se sale del cuadro";
@@ -312,13 +333,36 @@ export function rotular(ve: Ve, plan: Plan, tanda: Rotulo[], libre: Caja, ocupad
       };
     }),
   );
-  let menuda = (_: number) => false;
-  const menudas = vistas.map(({ m }, k) => {
+  let fondos = new Set<number>();
+  // Con el objeto junto, lo de dentro solo sale cruzando su cáscara. Abierto, cruzar otra pieza es señalarla.
+  const { e: medio, m: suyo } = vistas[1];
+  const envuelve = new Set(suyo.ids.flatMap((x, n) => (medio.abre < 0.5 && medio.objeto.piezas[x.split("#")[0]]?.cascara ? [n] : [])));
+  const ajenas = vistas.map(({ m }, k) => {
     const cuantas = new Map<number, number>();
-    for (const q of m.quien) cuantas.set(q, (cuantas.get(q) ?? 0) + 1);
-    if (k === 1) menuda = (c) => (cuantas.get(m.quien[c]) ?? Infinity) < w * h * 0.09 && m.quien[c] >= 0;
-    return sumas(w, h, (c) => m.quien[c] >= 0 && (cuantas.get(m.quien[c]) ?? 0) < w * h * 0.09);
+    const sale = new Set<number>();
+    m.quien.forEach((q, c) => {
+      cuantas.set(q, (cuantas.get(q) ?? 0) + 1);
+      if (c < w || c >= w * (h - 1) || c % w === 0 || c % w === w - 1) sale.add(q);
+    });
+    const llena = new Set([...cuantas].filter(([q, n]) => q >= 0 && n >= w * h * FONDO[sale.has(q) ? 1 : 0]).map(([q]) => q));
+    if (k === 1) fondos = llena;
+    return (c: number) => m.quien[c] >= 0 && !llena.has(m.quien[c]);
   });
+  // Ni siquiera el nombre de un punto va encima de su pieza, si no llena el cuadro: caería sobre la sala de al lado.
+  const menudas = ajenas.map((si) => sumas(w, h, si));
+
+  // El sitio de cada punto nombrado, en cada cuadro: el nombre y el hilo de otro no pasan por ahí.
+  const salas = tanda.map((r) =>
+    vistas.map(({ e }): Caja | null => {
+      if (!r.punto) return null;
+      const p = r.punto;
+      const [cx, cy] = pantalla(e, r.pieza, p.slice(0, 3) as V3);
+      const [bx, by] = pantalla(e, r.pieza, [0, 1, 2].map((x) => p[x] + e.camara.der[x] * (p[3] ?? 0)) as V3);
+      const radio = Math.max(14, Math.hypot(bx - cx, by - cy));
+      return [cx - radio, cy - radio, radio * 2, radio * 2];
+    }),
+  );
+  const suelo = tanda.map((r, i) => (r.punto ? manchas[i].map((si) => sumas(w, h, si)) : []));
 
   type Sitio = { caja: Caja; ancla: number; coste: number };
   const puestos: (Sitio | null)[] = tanda.map(() => null);
@@ -326,56 +370,73 @@ export function rotular(ve: Ve, plan: Plan, tanda: Rotulo[], libre: Caja, ocupad
     const r = tanda[i];
     let mejor: Sitio | null = null;
     const otros = puestos.flatMap((p, k) => (p && k !== i ? [{ p, k }] : []));
-    for (let y = libre[1]; y + r.h <= libre[1] + libre[3]; y += 16)
-      for (let x = libre[0]; x + r.w <= libre[0] + libre[2]; x += 16) {
-        const caja: Caja = [x, y, r.w, r.h];
-        let ancla = 0;
-        let cerca = Infinity;
-        for (const [k, { en }] of anclas[i].entries()) {
-          const [ox, oy] = orilla(caja, en[1]);
-          const d = Math.hypot(en[1][0] - ox, en[1][1] - oy);
-          if (d < cerca) [cerca, ancla] = [d, k];
-        }
-        let coste = cerca + Math.max(0, 70 - cerca) * 4;
-        if (mejor && coste >= mejor.coste) continue;
+    for (const [n, [rw, rh]] of [[r.w, r.h], ...(r.otra ? [r.otra] : [])].entries())
+    for (let y = libre[1]; y + rh <= libre[1] + libre[3]; y += 16)
+      for (let x = libre[0]; x + rw <= libre[0] + libre[2]; x += 16) {
+        const caja: Caja = [x, y, rw, rh];
         if (ocupado.some((o) => juntas(caja, o, AIRE)) || otros.some((o) => juntas(caja, o.p.caja, AIRE))) continue;
-        if (propio[i].some((s) => s(caja, MARGEN) > 0)) continue;
-        let tapa = 0;
-        for (const o of otros) for (const s of propio[o.k]) tapa = Math.max(tapa, s(caja, 4));
-        if (tapa > 0.1) continue;
-        coste += tapa * 3000;
-        for (const [k] of vistas.entries()) coste += (algo[k](caja) * 700 + menudas[k](caja) * 1500) / vistas.length;
-        if (mejor && coste >= mejor.coste) continue;
-        const b = anclas[i][ancla].en[1];
-        const a = orilla(caja, b);
-        // El hilo tampoco pasa por encima de las piezas pequeñas de los demás.
-        const largo = Math.hypot(a[0] - b[0], a[1] - b[1]);
-        for (let s = CELDA; s < largo; s += CELDA) {
-          const c = Math.floor((b[1] + ((a[1] - b[1]) * s) / largo) / CELDA) * w + Math.floor((b[0] + ((a[0] - b[0]) * s) / largo) / CELDA);
-          if (menuda(c) && !manchas[i][1](c)) coste += 45;
+        if (propio[i].some((s) => s(caja, MARGEN) > 0) || menudas.some((s) => s(caja, 2) > 0)) continue;
+        let base = n * 60;
+        for (const s of algo) base += (s(caja) * 900) / vistas.length;
+        // El nombre de una sala, encima de la pieza, puede caer sobre la sala de al lado: mejor fuera.
+        if (r.punto) for (const s of suelo[i]) base += (s(caja) * 1500) / vistas.length;
+        // Los puntos de su pieza que quedan más a mano: el más cercano puede tener algo en medio.
+        const lejos = anclas[i].map(({ en }, k) => ({ k, d: Math.hypot(en[1][0] - orilla(caja, en[1])[0], en[1][1] - orilla(caja, en[1])[1]) })).sort((a, b) => a.d - b.d);
+        for (const { k: ancla, d } of lejos.slice(0, 6)) {
+          let coste = base + d + Math.max(0, 46 - d) * 6;
+          if (mejor && coste >= mejor.coste) break;
+          const { en } = anclas[i][ancla];
+          const choca = en.some((b, v) => {
+            const a = orilla(caja, b);
+            if (salas.some((s, k) => k !== i && s[v] && (juntas(caja, s[v] as Caja, 0) || atraviesa(a, b, s[v] as Caja)))) return true;
+            return (
+              ocupado.some((o) => atraviesa(a, b, o)) ||
+              otros.some(({ p, k }) => {
+                const suyo = anclas[k][p.ancla].en[v];
+                const sale = orilla(p.caja, suyo);
+                return atraviesa(a, b, p.caja, 8) || atraviesa(sale, suyo, caja, 8) || cruza(a, b, sale, suyo);
+              })
+            );
+          });
+          if (choca) continue;
+          // El hilo pasa por encima de otra pieza solo de refilón: si la cruza, parece que la señala.
+          let cruzadas = 0;
+          const b = en[1];
+          const a = orilla(caja, b);
+          for (let s = CELDA; s < d; s += CELDA) {
+            const c = Math.floor((b[1] + ((a[1] - b[1]) * s) / d) / CELDA) * w + Math.floor((b[0] + ((a[0] - b[0]) * s) / d) / CELDA);
+            if (vistas[1].m.quien[c] >= 0 && (r.punto || !manchas[i][1](c))) {
+              coste += 40;
+              if (!manchas[i][1](c) && !fondos.has(vistas[1].m.quien[c]) && !envuelve.has(vistas[1].m.quien[c])) cruzadas++;
+            }
+          }
+          if (cruzadas > 5) continue;
+          if (!mejor || coste < mejor.coste) mejor = { caja, ancla, coste };
         }
-        for (const o of otros) {
-          const suyo = anclas[o.k][o.p.ancla].en[1];
-          const sale = orilla(o.p.caja, suyo);
-          if (cruza(a, b, sale, suyo)) coste += 900;
-          const [ox, oy, ow, oh] = o.p.caja;
-          if (cruza(a, b, [ox, oy], [ox + ow, oy + oh]) || cruza(a, b, [ox + ow, oy], [ox, oy + oh])) coste += 1500;
-          if (cruza(sale, suyo, [x, y], [x + r.w, y + r.h]) || cruza(sale, suyo, [x + r.w, y], [x, y + r.h])) coste += 1500;
-        }
-        if (!mejor || coste < mejor.coste) mejor = { caja, ancla, coste };
       }
     return mejor;
   };
   // Primero los más anchos, que tienen menos sitio; luego se recolocan sabiendo dónde quedó cada otro.
   const orden = tanda.map((_, i) => i).filter((i) => !motivo[i]).sort((a, b) => tanda[b].w - tanda[a].w);
-  for (let vuelta = 0; vuelta < 3; vuelta++)
-    for (const i of orden) {
-      puestos[i] = null;
-      puestos[i] = busca(i);
-    }
+  // Si uno se queda sin sitio, se empieza otra vez por él.
+  let buenos: (Sitio | null)[] = [];
+  for (let intento = 0; intento <= orden.length; intento++) {
+    puestos.fill(null);
+    for (let vuelta = 0; vuelta < 3; vuelta++)
+      for (const i of orden) {
+        puestos[i] = null;
+        puestos[i] = busca(i);
+      }
+    const cuantos = (q: (Sitio | null)[]) => q.filter(Boolean).length;
+    if (!buenos.length || cuantos(puestos) > cuantos(buenos)) buenos = [...puestos];
+    const sin = orden.find((i) => !puestos[i]);
+    if (sin === undefined) break;
+    orden.splice(orden.indexOf(sin), 1);
+    orden.unshift(sin);
+  }
   const fuera: Puesto[] = [];
-  for (const [i, p] of puestos.entries()) {
-    if (p) fuera.push({ id: tanda[i].id, x: p.caja[0], y: p.caja[1], ancla: anclas[i][p.ancla].p });
+  for (const [i, p] of buenos.entries()) {
+    if (p) fuera.push({ id: tanda[i].id, x: p.caja[0], y: p.caja[1], ancla: anclas[i][p.ancla].p, ...(tanda[i].otra && p.caja[2] === tanda[i].otra[0] && p.caja[3] === tanda[i].otra[1] ? { otra: true } : {}) });
     else mal.push(`${tanda[i].id}|${motivo[i] || "sin sitio"}`);
   }
   return { puestos: fuera, mal };
