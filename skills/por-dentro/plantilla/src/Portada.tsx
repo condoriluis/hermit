@@ -21,7 +21,7 @@ export const Portada: FC = () => {
   const vertical = h > w;
   const { tam, renglones } = vertical ? p.v : p.h;
   const plan = { ...datos.dentro, ancho: w, alto: h };
-  const e = new Guion(c.objeto, c.mallas, plan).posa(p.f, vertical ? { x: 0.13, y: 0.38, w: 0.74, h: 0.4 } : { x: 0.46, y: 0.07, w: 0.5, h: 0.86 });
+  const e = new Guion(c.objeto, c.mallas, plan).posa(p.f, vertical ? { x: 0.13, y: 0.42, w: 0.74, h: 0.39 } : { x: 0.46, y: 0.07, w: 0.5, h: 0.86 });
   return (
     <AbsoluteFill className="pd-marco" data-aspecto={datos.aspecto} data-claro={claro ? "" : undefined}>
       <style>{css}</style>
