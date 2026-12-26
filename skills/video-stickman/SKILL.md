@@ -190,8 +190,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
     planos como escenas, la voz, la música y cada efecto) para que el Editor muestre el short por partes y se pueda
     retocar; el MP4 de `out/` sigue siendo la entrega. Va con la ficha y los sonidos cerrados, antes del render.
 11. **Render**: `npm run render` → `out/video.mp4` (ya sale a −14 LUFS con el pico ≤ −1 dBTP: `tools/volumen.mjs` usa el `masterizar.mjs` de video-base). Solo con ✅.
-    El «Renderizar» del Editor corre `scripts/final.py`: el mismo render con la edición a mano
-    (`public/edicion.json`, V8) ya dentro. Después `npm run parpadeo`: compara fotogramas consecutivos del MP4 y avisa de saltos
+    Corre `scripts/final.py`, el mismo del «Renderizar» del Editor: con la edición a mano (`public/edicion.json`, V8) ya
+    dentro, pasa `comprobar.mjs` y, si algo falla, deja el video de antes. Después `npm run parpadeo`: compara fotogramas consecutivos del MP4 y avisa de saltos
     repetidos (z-fighting, flashes). Los picos aislados son cortes de plano; varios seguidos en
     el mismo segundo hay que mirarlos en `revision/hoja.html` o extrayendo fotogramas.
 12. **Portada**: la de todo vertical ([`PORTADA.md`](../video-base/PORTADA.md)): `portada.png`, 2–5 palabras de la
@@ -218,7 +218,12 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
   `src/catalogo/` y regístralo en `motor.tsx`.
 - Objeto que cae no sale en su plano detalle → su sujeto en `sujetos()` tiene que dar la misma
   posición que pinta `estadoX(t)` (usa la misma cuenta).
-- Pantalla negra o WebGL → `npm run render` ya lleva `--gl=angle`; si persiste, mira `Entorno`/luces.
+- Pantalla negra o WebGL → `npm run render` ya dibuja con ANGLE; si persiste, mira `Entorno`/luces.
+- `✘ cuadros negros  0.00–…` en un short hecho antes del 26 dic 2026 → su `src/Video.tsx` es una copia vieja: el lienzo
+  se dibujaba vacío mientras cargaban las fuentes. En esa copia, cambia solo `<ThreeCanvas …>{ok ? <Escena …/> : null}
+  </ThreeCanvas>` por `{ok ? <ThreeCanvas …><Escena …/></ThreeCanvas> : null}`, como en `plantilla/src/Video.tsx`; no
+  copies el archivo entero, que lleva los sonidos de ese video. Los colores (`yuvj420p`) ya los arregla `final.py`; si
+  su `npm run render` es el viejo, corre `python -B -X utf8 <skill>/scripts/final.py` desde el proyecto.
 - Imagen lavada o «pintada» en letras de cartel → sube `tam` o baja `pincel` en `ESTILO` de
   `src/dibujo.ts`.
 - Brazo que parece atravesar el cuerpo → casi siempre es «la mano no llega»: arregla el objetivo,
