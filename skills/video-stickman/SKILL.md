@@ -184,8 +184,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
    - Anda con sus pasos y sus patas no patinan: en `mezcla` van los segundos del trayecto. Un perro anda a 0,8–1,2 m/s y un
      gato a 0,5–0,8; más deprisa, trotan. Que mire hacia donde va (`giro`).
    - Un perro llega a la rodilla de un adulto y un gato, a media pierna: en un plano `general` casi no se ven. La cámara se
-     acerca sola a su tamaño; con una persona al lado, `entero`, y ella sentada o agachada si hablan los dos.
-   - Pisa justo en `pos.y`: 0 en el suelo; en `dormitorio`, 0,19 en la camita y 0,56 en la cama. `npm run animales` deja en `out/animales/`
+     acerca sola a su tamaño; con alguien al lado, o con lo que mira, el plano lleva `con` (paso 7).
+   - Pisa justo en `pos.y`: 0 en el suelo; en `dormitorio`, 0,19 en la camita (punto `camita`) y 0,56 en la cama. `npm run animales` deja en `out/animales/`
      sus láminas: los cuatro lados, el paso, los pelajes, las posturas y las caras.
    **Poses** (`src/personaje.tsx`, helpers listos): humanos `acostado()` (espaldas), `acostadoLado()`
    (+`rodar: ±π/2` para el otro costado), `acostadoFetal()`, `sentado()`, `agachado()`. Grados de libertad: `tumba`
@@ -209,7 +209,10 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
    ```ts
    { t: 4.7, sala: "hangar", sujeto: "personaje", tipo: "primer", angulo: "dcha", mov: "acercar" },
    ```
-   `sujeto` es el `id` de un actor de la ficha o una clave de `puntos`. `sala` es la sala del
+   `sujeto` es el `id` de un actor de la ficha o una clave de `puntos`. `con: "gato"` mete en el cuadro a otro actor o un
+   punto: la cámara se pone lo más cerca que puede con los dos enteros, sin subtítulos en la cara ni medio cuadro de suelo.
+   Su `angulo` se cuenta desde el público, no desde hacia dónde mira; en vertical, mejor uno detrás de otro (`izq`,
+   `perfilIzq`) que lado a lado. Con `general` y un punto, el lugar llena el cuadro y quien pasa va bajo el texto. `sala` es la sala del
    catálogo donde transcurre. `hecho: "H3"`, si el plano cuenta ese hecho: obligatorio si es una acusación o habla de una
    persona viva.
    `tipo`: general · entero · medio · primer · detalle · dron. `angulo`: frente · izq · dcha ·

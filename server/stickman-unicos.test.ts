@@ -148,6 +148,18 @@ test('un plano repetido para el video y dice cuál repite; volver con otro ángu
   assert.ok(plan(dir).ok)
 })
 
+test('una pareja en el cuadro es otro plano que uno solo, y es la misma se diga en el orden que se diga', () => {
+  const dir = historia('mascotas')
+  assert.ok(plan(dir).ok)
+  cambia(dir, 'src/ficha.ts', [
+    /\{ t: cuando\("Solo el perro"\), sala.*/,
+    '{ t: cuando("Solo el perro"), sala: "avenida", sujeto: "nube", con: "perro", tipo: "medio", angulo: "perfilIzq" },'
+  ])
+  const r = plan(dir)
+  assert.equal(r.ok, false)
+  assert.match(r.dice, /nube con perro, medio perfilIzq\) repite .*perro con nube, medio perfilIzq/)
+})
+
 test('para lo que dura, hay un mínimo de lugares y de planos', () => {
   const dir = historia('sopa')
   const ficha = readFileSync(join(dir, 'src', 'ficha.ts'), 'utf8')
@@ -491,6 +503,77 @@ test('ninguna postura hunde un hueso en el suelo', async () => {
           [h.b, h.rb]
         ] as const)
           assert.ok(p[1] - r > -0.03, `${e} ${cual} ${h.parte}: ${(p[1] - r).toFixed(3)}`)
+})
+
+test('echados, los codos y las manos descansan en el suelo, por delante del pecho', async () => {
+  const { esqueleto, postura } = await modulo(PLANTILLA, 'animales.ts')
+  type Hueso = { parte: string; pieza: string; a: number[]; b: number[]; ra: number; rb: number }
+  for (const e of ['perro', 'gato'])
+    for (const cual of ['echado', 'dormido']) {
+      const { huesos, patas } = esqueleto(e, { postura: postura(e, cual) })
+      const de = (parte: string): Hueso => huesos.find((h: Hueso) => h.parte === parte && h.pieza === 'delD')
+      const codo = de('del1')
+      assert.ok(codo.b[1] - codo.rb < 0.02, `${e} ${cual}: el codo, a ${(codo.b[1] - codo.rb).toFixed(3)} del suelo`)
+      assert.ok(codo.b[2] < codo.a[2] - 0.02, `${e} ${cual}: el codo va detrás del hombro`)
+      assert.ok(patas.DD.falta < 0.001, `${e} ${cual}: la mano no llega`)
+    }
+})
+
+test('una pareja (`con`) cabe entera, llena el cuadro y ningún subtítulo le tapa la cara', async () => {
+  const pareja = {
+    perro: {
+      p: [-2.9, 0.68, -5],
+      mira: 0,
+      actor: true,
+      talla: 0.52,
+      cuerpo: { pisa: [-2.9, 0, -5], radio: 0.37, cara: 0.19 }
+    },
+    nube: {
+      p: [-3.9, 0.36, -4.8],
+      mira: 0,
+      actor: true,
+      talla: 0.36,
+      cuerpo: { pisa: [-3.9, 0, -4.8], radio: 0.26, cara: 0.15 }
+    },
+    ventana: { p: [-1.6, 2.7, -8.3], mira: 0, tam: 3 },
+    // El fondo muy lejos de quien está delante: la cuenta tiene que cuadrar igual.
+    lejos: { p: [-7, 2.7, -11], mira: 0, tam: 2.3 }
+  }
+  for (const formato of ['vertical', 'horizontal'] as const) {
+    const tan = Math.tan(Math.PI / 9)
+    const { encuadraPareja } = await modulo(PLANTILLA, 'pareja.ts')
+    const asp = formato === 'vertical' ? 9 / 16 : 16 / 9
+    // Dónde tapan los subtítulos, como en `revisor.tsx`.
+    const [subs, abajo] = formato === 'vertical' ? [-0.16, -0.5] : [-0.42, -0.8]
+    for (const otro of ['nube', 'ventana', 'lejos'] as const)
+      for (const giro of [0, 0.62, -0.62]) {
+        const { look, d } = encuadraPareja(pareja.perro, pareja[otro], giro, 0.06, {
+          horizontal: formato === 'horizontal',
+          tan
+        })
+        const f = [Math.sin(giro) * Math.cos(0.06), Math.sin(0.06), Math.cos(giro) * Math.cos(0.06)]
+        const r = [Math.cos(giro), 0, -Math.sin(giro)]
+        const u = [-f[1] * Math.sin(giro), Math.cos(0.06), -f[1] * Math.cos(giro)]
+        const ve = (p: number[]) => {
+          const q = p.map((v, i) => v - look[i])
+          const por = (e: number[]) => q.reduce((a, v, i) => a + v * e[i], 0)
+          return [por(r) / ((d - por(f)) * tan * asp), por(u) / ((d - por(f)) * tan)]
+        }
+        const como = `${formato}, con ${otro}, giro ${giro}`
+        const alturas: number[] = []
+        for (const s of [pareja.perro, ...(otro === 'nube' ? [pareja.nube] : [])]) {
+          const [x, y] = ve(s.p)
+          const barbilla = ve([s.p[0], s.p[1] - s.cuerpo.cara, s.p[2]])[1]
+          const pies = ve(s.cuerpo.pisa)[1]
+          assert.ok(Math.abs(x) < 0.9 && y < 0.9, `${como}: la cara se sale (${x.toFixed(2)}, ${y.toFixed(2)})`)
+          assert.ok(barbilla > subs, `${como}: los subtítulos tapan una cara`)
+          assert.ok(pies > -0.9, `${como}: los pies, en ${pies.toFixed(2)}`)
+          alturas.push(pies)
+        }
+        // Los pies bajan hasta los subtítulos o más: debajo no queda medio cuadro de suelo.
+        assert.ok(Math.min(...alturas) < abajo + 0.35, `${como}: sobra suelo (${Math.min(...alturas).toFixed(2)})`)
+      }
+  }
 })
 
 test('un perro o un gato que nadie nombra se avisa; si lo pide el encargo, no', () => {

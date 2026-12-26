@@ -136,14 +136,14 @@ const POSTURAS: Record<Especie, Record<"parado" | "sentado" | "echado" | "dormid
   perro: {
     parado: { cadera: [0, 0], pecho: [0, 0], lomo: 0, nuca: [0, 0], del: [0, 0], tras: [0, 0], posada: 0, mano: 0, cola: [0.25, 1.35, 0], cabeceo: 0, vuelta: 0 },
     sentado: { cadera: [-0.345, 0.005], pecho: [-0.012, -0.095], lomo: 0.035, nuca: [-0.03, -0.07], del: [-0.055, 0.004], tras: [0.225, 0.03], posada: 1, mano: 0, cola: [-0.35, 0.9, 0.35], cabeceo: 0, vuelta: 0 },
-    echado: { cadera: [-0.358, 0.0], pecho: [-0.292, 0.02], lomo: 0.0, nuca: [0.0, -0.03], del: [0.24, 0.018], tras: [0.2, 0.06], posada: 1, mano: 1, cola: [-0.4, 0.45, 0.7], cabeceo: 0, vuelta: 0 },
-    dormido: { cadera: [-0.36, 0.0], pecho: [-0.3, 0.02], lomo: 0.0, nuca: [-0.232, 0.095], del: [0.24, 0.03], tras: [0.2, 0.06], posada: 1, mano: 1, cola: [-0.4, 0.05, 1.5], cabeceo: 0.02, vuelta: -0.35 },
+    echado: { cadera: [-0.358, 0.0], pecho: [-0.292, 0.02], lomo: 0.0, nuca: [0.0, -0.03], del: [0.165, 0.008], tras: [0.2, 0.06], posada: 1, mano: 1, cola: [-0.4, 0.45, 0.7], cabeceo: 0, vuelta: 0 },
+    dormido: { cadera: [-0.36, 0.0], pecho: [-0.3, 0.02], lomo: 0.0, nuca: [-0.232, 0.095], del: [0.165, 0.03], tras: [0.2, 0.06], posada: 1, mano: 1, cola: [-0.4, 0.05, 1.5], cabeceo: 0.02, vuelta: -0.35 },
   },
   gato: {
     parado: { cadera: [0, 0], pecho: [0, 0], lomo: 0, nuca: [0, 0], del: [0, 0], tras: [0, 0], posada: 0, mano: 0, cola: [-0.7, 1.9, 0], cabeceo: 0, vuelta: 0 },
     sentado: { cadera: [-0.168, 0.05], pecho: [0.016, -0.058], lomo: 0.03, nuca: [0.02, -0.055], del: [-0.03, -0.006], tras: [0.175, 0.016], posada: 1, mano: 0, cola: [-0.3, 0.2, 2.6], cabeceo: 0, vuelta: 0 },
-    echado: { cadera: [-0.168, 0.02], pecho: [-0.152, 0.0], lomo: 0.012, nuca: [0.0, -0.02], del: [0.1, 0.004], tras: [0.13, 0.035], posada: 1, mano: 1, cola: [-0.3, 0.03, 2.3], cabeceo: 0, vuelta: 0 },
-    dormido: { cadera: [-0.168, 0.03], pecho: [-0.157, 0.0], lomo: 0.014, nuca: [-0.1, 0.035], del: [0.1, 0.012], tras: [0.13, 0.035], posada: 1, mano: 1, cola: [-0.3, 0.02, 2.5], cabeceo: 0.12, vuelta: -0.75 },
+    echado: { cadera: [-0.168, 0.02], pecho: [-0.152, 0.0], lomo: 0.012, nuca: [0.0, -0.02], del: [0.075, 0.0], tras: [0.13, 0.035], posada: 1, mano: 1, cola: [-0.3, 0.03, 2.3], cabeceo: 0, vuelta: 0 },
+    dormido: { cadera: [-0.168, 0.03], pecho: [-0.157, 0.0], lomo: 0.014, nuca: [-0.1, 0.035], del: [0.075, 0.012], tras: [0.13, 0.035], posada: 1, mano: 1, cola: [-0.3, 0.02, 2.5], cabeceo: 0.12, vuelta: -0.75 },
   },
 };
 export const postura = (e: Especie, cual: "parado" | "sentado" | "echado" | "dormido") => POSTURAS[e][cual];
@@ -351,10 +351,10 @@ export const esqueleto = (e: Especie, s: Estado): Esqueleto => {
     // el párpado: una ceja corta en el perro, la comisura en el gato
     if (e === "perro") {
       const alza = gesto === "sorpresa" ? 0.012 : gesto === "concentrado" ? -0.004 : 0;
-      // en reposo cae hacia fuera, que es una cara buena; concentrado, hacia dentro
-      const ceño = gesto === "concentrado" ? -0.006 : 0.0045;
+      // en reposo es un arco que cae hacia fuera: una cara buena desde cualquier lado. Concentrado, recta y hacia dentro
       const P = (x: number, y: number) => C(mas(mas(c, u, x), v, y + alza));
-      lineas.push({ pieza: "cabeza", a: P(-0.012, 0.034 + ceño * l), b: P(0.012, 0.034 - ceño * l), ra: 0.0032, rb: 0.0032, n: G(n), ojo: true });
+      if (gesto === "concentrado") lineas.push({ pieza: "cabeza", a: P(-0.012, 0.034 - 0.006 * l), b: P(0.012, 0.034 + 0.006 * l), ra: 0.0032, rb: 0.0032, n: G(n), ojo: true });
+      else for (const m of [-1, 1]) lineas.push({ pieza: "cabeza", a: P(0, 0.039), b: P(m * 0.013, m * l < 0 ? 0.0365 : 0.031), ra: 0.0034, rb: 0.0024, n: G(n), ojo: true });
     } else lineas.push({ pieza: "cabeza", a: C(mas(mas(c, u, l * ru * 0.8), v, rv * 0.2)), b: C(mas(mas(c, u, l * ru * 1.45), v, rv * 0.62)), ra: 0.0032, rb: 0.0012, n: G(n), ojo: true });
   }
 

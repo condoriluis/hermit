@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { HORIZONTAL, H, Sala, V3, W, clamp, enSala, mix } from "./base";
+import { encuadraPareja } from "./pareja";
 
 /**
  * Estudio Stickman · CÁMARA POR PLANOS (v2, 2 dic 2026).
@@ -22,6 +23,8 @@ export type Plano = {
   sala: Sala;
   /** a quién se mira: un actor («ingeniero») o un objeto («cubo») de esa sala */
   sujeto: string;
+  /** con quién (o con qué) comparte el cuadro: la cámara se pone para que quepan los dos, lo más cerca que se pueda */
+  con?: string;
   tipo: TipoPlano;
   angulo?: Angulo;
   altura?: Altura;
@@ -51,6 +54,8 @@ export type InfoSujeto = {
   actor?: boolean;
   /** lo que ocupa al lado de una persona (1): a un gato, la cámara se le acerca */
   talla?: number;
+  /** lo que ocupa un actor en el cuadro: dónde pisa, cuánto sobresale a cada lado y el radio de su cabeza */
+  cuerpo?: { pisa: V3; radio: number; cara: number };
 };
 export type Sujetos = (sala: Sala, id: string, t: number) => InfoSujeto;
 
@@ -85,6 +90,8 @@ export type Toma = { pos: THREE.Vector3; look: THREE.Vector3; fov: number; foco?
 const tomaDe = (pl: PlanoCualquiera, t: number, k: number, sujetos: Sujetos): Toma => {
   if (esLibre(pl)) return { pos: new THREE.Vector3(...pl.libre.pos), look: new THREE.Vector3(...pl.libre.look), fov: pl.libre.fov ?? 34 };
   const s = sujetos(pl.sala, pl.sujeto, t);
+  // un animal es más largo que alto: en vertical, entero, se centra en su cuerpo y no en su cabeza
+  if (!HORIZONTAL && s.cuerpo && s.talla && pl.tipo === "entero" && !pl.con) s.p = [mix(s.p[0], s.cuerpo.pisa[0], 0.75), s.p[1], mix(s.p[2], s.cuerpo.pisa[2], 0.75)];
   let e = pl.tipo === "detalle" ? Math.max(0.18, (s.tam ?? 0.4 * (s.talla ?? 1)) * (HORIZONTAL ? 0.62 : 0.95)) : Math.max(MEDIA_ALTURA[pl.tipo] * tallaEn(pl.tipo, s.talla), s.actor ? 0 : (s.tam ?? 0) * POR_TAM);
   let giro = s.mira + GIRO[pl.angulo ?? "frente"];
   // en vertical, un lugar entero pide mucha distancia: se acerca y se gira algo menos, para que la cámara no salga por la pared
@@ -98,6 +105,16 @@ const tomaDe = (pl: PlanoCualquiera, t: number, k: number, sujetos: Sujetos): To
   if (mov === "rodearDcha") giro -= mix(-0.22, 0.22, k);
   if (mov === "subir") elev += mix(-0.12, 0.18, k);
   if (mov === "bajar") elev -= mix(-0.12, 0.18, k);
+  if (pl.con) {
+    // de dos, el ángulo se cuenta desde el público, y la cámara va baja: que no sobre suelo
+    const g = giro - s.mira, el = pl.altura ? elev : elev - (pl.tipo === "general" ? 0.16 : 0.04);
+    const otro = sujetos(pl.sala, pl.con, t);
+    const aire = mov === "acercar" ? mix(1.1, 1, k) : mov === "alejar" ? mix(1, 1.1, k) : 1.03;
+    const { look: mira, d } = encuadraPareja(s, otro, g, el, { horizontal: HORIZONTAL, tan: TAN, minima: (MEDIA_ALTURA[pl.tipo] * tallaEn(pl.tipo, s.talla) * 0.8) / TAN, aire, debajo: !HORIZONTAL && pl.tipo === "general" && !!s.cuerpo !== !!otro.cuerpo });
+    const look = new THREE.Vector3(...mira);
+    const pos = look.clone().add(new THREE.Vector3(Math.sin(g) * Math.cos(el), Math.sin(el), Math.cos(g) * Math.cos(el)).multiplyScalar(d));
+    return { pos: enSala(pl.sala, [pos.x, pos.y, pos.z]), look: enSala(pl.sala, [look.x, look.y, look.z]), fov: FOV, foco: { p: enSala(pl.sala, s.p), tam: s.tam ?? 0.4, actor: !!s.actor } };
+  }
   const d = e / TAN;
   // la cara en el tercio de arriba; los objetos un poco por encima del centro (los subtítulos van abajo)
   const baja = s.actor ? CARA * e : 0.18 * e;
