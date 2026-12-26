@@ -49,12 +49,21 @@ export function CanalForm({
   onEntrevista(canalId: string, campo?: string): Promise<void>
 }) {
   const [c, setC] = useState<Partial<Canal>>(canal ?? { semillas: [], vecinos: [], referencias: [] })
+  /** Lo escrito para cada meta: probar la otra no lo pierde. */
+  const [escritas, setEscritas] = useState<Record<string, string>>({})
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState('')
   const campo = (k: keyof Canal) => (e: { target: { value: string } }) => setC({ ...c, [k]: e.target.value })
   const formato = vertical ? ('vertical' as const) : undefined
   // Lo que se busca no se copia: en TikTok se escribe distinto que en YouTube.
   const copiables = canales.filter((x) => x.publico || x.meta || x.vecinos.length)
+
+  function ponerMeta(cual: string) {
+    const ahora = [GANAR, VENDER].find((m) => esMeta(c.meta, m))
+    if (ahora === cual) return
+    if (ahora) setEscritas({ ...escritas, [ahora]: c.meta! })
+    setC({ ...c, meta: escritas[cual] ?? cual })
+  }
 
   function guardar() {
     setOcupado(true)
@@ -201,7 +210,7 @@ export function CanalForm({
                 type="button"
                 aria-pressed={puesta}
                 className={`ficha boton ${puesta ? 'on' : ''}`}
-                onClick={() => !puesta && setC({ ...c, meta: m })}
+                onClick={() => ponerMeta(m)}
               >
                 {m}
               </button>
@@ -215,9 +224,11 @@ export function CanalForm({
           placeholder="O con tus palabras: vender mi curso de dibujo"
         />
         <small className="muted">
-          {vertical && esMeta(c.meta, GANAR)
-            ? 'Las ideas serán de más de un minuto si la evidencia da para eso, con algo tuyo y sin vender nada. Cobrar depende de cada red y de tu país: nada aquí lo asegura.'
-            : 'Si vendes algo, di qué: cada idea trae la llamada a la acción que regala en vez de pedir.'}
+          {!esMeta(c.meta, GANAR)
+            ? 'Si vendes algo, di qué: cada idea trae la llamada a la acción que regala en vez de pedir.'
+            : !vertical
+              ? 'Cobrar depende de YouTube y de tu país: nada aquí lo asegura.'
+              : 'Las ideas serán de más de un minuto si la evidencia da para eso, con algo tuyo y sin vender nada. Cobrar depende de cada red y de tu país: nada aquí lo asegura.'}
         </small>
       </div>
       <div className="campo">
@@ -470,10 +481,12 @@ export function Perfil({
               <Fragment key={nombre}>
                 <dt>{nombre}</dt>
                 <dd>
-                  Un video{vertical ? '' : ' largo'} tuyo saca hoy <strong>{mil(x.mediana)}</strong>{' '}
-                  {x.mediana === 1 ? 'vista' : 'vistas'} (mediana de tus últimos {x.videos} videos
-                  {vertical ? '' : ' largos'}
-                  {x.videos < MIN_MUESTRA ? ': aún son pocos para fiarse' : ''}).
+                  <span>
+                    Un video{vertical ? '' : ' largo'} tuyo saca hoy <strong>{mil(x.mediana)}</strong>{' '}
+                    {x.mediana === 1 ? 'vista' : 'vistas'} (mediana de tus últimos {x.videos} videos
+                    {vertical ? '' : ' largos'}
+                    {x.videos < MIN_MUESTRA ? ': aún son pocos para fiarse' : ''}).
+                  </span>
                 </dd>
               </Fragment>
             )

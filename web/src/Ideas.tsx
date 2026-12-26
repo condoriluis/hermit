@@ -4,6 +4,7 @@ import type { Canal, CanalCompleto, Card, Model, SessionMeta } from '../../share
 import { api } from './api'
 import type { Choice } from './Composer'
 import { Confirm } from './Confirm'
+import { Icono } from './Iconos'
 import { Logo } from './Logos'
 import { CanalForm, Pasos, Perfil, TusVideos } from './IdeasCanal'
 import { Investigacion } from './IdeasInvestigacion'
@@ -245,7 +246,7 @@ function CanalVista(props: {
     <>
       {d.entrevista && (
         <div className={`entrevista-barra ${preguntando ? 'trabajando' : completo ? 'lista' : 'espera'}`}>
-          {preguntando ? <span className="spinner" /> : <span>💬</span>}
+          {preguntando ? <span className="spinner" /> : <Icono de="hilo" />}
           <span>
             <strong>Entrevista del canal</strong> ·{' '}
             {preguntando

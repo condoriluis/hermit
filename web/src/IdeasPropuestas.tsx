@@ -17,6 +17,7 @@ import { api } from './api'
 import { Icon, type Choice } from './Composer'
 import { Dialogo } from './Dialogo'
 import { hace } from '../../shared/formato'
+import { Icono } from './Iconos'
 import { enlace, Idioma, Md, mil, miniatura, Portada, REDES, redesDe, sinVistas, tuyo } from './IdeasBase'
 import { VideoFila } from './IdeasInvestigacion'
 import { IDIOMA } from '../../shared/idioma'
@@ -423,10 +424,12 @@ function IdeaVista(props: {
             .map((h) => (
               <div key={h.id ?? `${h.cardId}-${h.en}`} className="idea-estado">
                 {h.cardId === 'grabar' ? (
-                  '🎙 Para grabar tú'
+                  <span>
+                    <Icono de="microfono" /> Para grabar tú
+                  </span>
                 ) : (
                   <span>
-                    <Icon icon={cardDe(h.cardId)?.icon ?? '🎬'} /> Con {cardDe(h.cardId)?.title ?? h.cardId}
+                    <Icon icon={cardDe(h.cardId)?.icon ?? 'claqueta'} /> Con {cardDe(h.cardId)?.title ?? h.cardId}
                   </span>
                 )}
                 {h.id ? (
@@ -452,7 +455,8 @@ function IdeaVista(props: {
                   className="evidencia falta"
                   title="El agente citó un video que no está en la investigación"
                 >
-                  ⚠ {id}: no está en la investigación
+                  <Icono de="alerta" />
+                  <span>{id}: no está en la investigación</span>
                 </div>
               )
             return <VideoFila key={id} v={v} canalId={d.canal.id} propio={propios.has(v.canalId)} />
@@ -505,7 +509,7 @@ function IdeaVista(props: {
         )}
         {idea.repeticion && (
           <p>
-            <strong className="riesgo">Que parezca repetido:</strong> {idea.repeticion}
+            <strong className="riesgo">Riesgo de parecer repetido:</strong> {idea.repeticion}
           </p>
         )}
         {!!idea.serie?.length && (
@@ -542,7 +546,13 @@ function IdeaVista(props: {
               onClick={grabar}
               title="El agente prepara el esquema, el gancho escrito, los títulos y la miniatura para que lo grabes tú"
             >
-              {preparando ? 'Abriendo…' : '🎙 Lo grabo yo'}
+              {preparando ? (
+                'Abriendo…'
+              ) : (
+                <>
+                  <Icono de="microfono" /> Lo grabo yo
+                </>
+              )}
             </button>
             {conQue.map((c) => (
               <button

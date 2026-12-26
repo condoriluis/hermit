@@ -278,6 +278,33 @@ test('en una ventana estrecha la idea se lee entera: su estimado baja de línea,
   await p.context().close()
 })
 
+test('en una ventana estrecha, la nota para el agente cabe y el piso se lee como una frase', { skip }, async () => {
+  const { p } = await abrir([SHORTS], { abierto: 'shorts', tamano: [420, 800] })
+  const nota = (await p.getByPlaceholder(/Algo que el agente deba tener/).boundingBox())!
+  assert.ok(nota.width > 200, `la nota mide ${nota.width}`)
+  // Suelta en el flex, cada parte de la frase es una caja aparte y el número se queda solo en su línea.
+  const partes = p.locator('.perfil dd', { hasText: 'saca hoy' })
+  assert.equal(await partes.evaluate((e) => e.childNodes.length), 1)
+  await p.context().close()
+})
+
+test('en el formulario, cada campo queda separado del texto de ayuda del anterior', { skip }, async () => {
+  const { p } = await abrir([LARGO], { abierto: 'largo' })
+  await grupo(p, VERTICALES).getByRole('button', { name: '+ Canal' }).click()
+  await p.getByText('Tu TikTok', { exact: true }).waitFor()
+  const cajas = await p.locator('.canal-form > .campo').evaluateAll((es) =>
+    es.map((e) => {
+      const { top, bottom } = e.getBoundingClientRect()
+      return { top, bottom }
+    })
+  )
+  assert.ok(cajas.length > 5)
+  cajas
+    .slice(1)
+    .forEach((c, i) => assert.ok(c.top - cajas[i].bottom >= 12, `campo ${i + 1}: ${c.top - cajas[i].bottom}`))
+  await p.context().close()
+})
+
 test('sin ningún canal, los dos tipos se ven al abrir la página en una ventana pequeña', { skip }, async () => {
   const { p } = await abrir([], { tamano: [600, 400] })
   await p.getByText('Empieza por tu canal').waitFor()
@@ -298,6 +325,11 @@ test('la meta: un clic pone cada una, y lo escrito a mano se guarda tal cual', {
   assert.equal(await opcion('Vender algo').getAttribute('aria-pressed'), 'true')
   // Quien ya dijo qué vende no lo pierde al volver a pulsar.
   await meta.fill('Vender mi curso de dibujo')
+  await opcion('Vender algo').click()
+  assert.equal(await meta.inputValue(), 'Vender mi curso de dibujo')
+  // Ni al probar la otra meta: vuelve con «Vender algo».
+  await opcion('Ganar por vistas').click()
+  assert.equal(await meta.inputValue(), 'Ganar por vistas')
   await opcion('Vender algo').click()
   assert.equal(await meta.inputValue(), 'Vender mi curso de dibujo')
   await meta.fill('Que me conozcan en mi ciudad')
