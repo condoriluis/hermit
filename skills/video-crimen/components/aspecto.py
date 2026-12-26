@@ -25,7 +25,7 @@ PRENSA, MAQUINA = "Newsreader", "Courier Prime"
 # `titulo` y `texto`: el par de letras; `mayus`, si los títulos van en mayúsculas; `alto`, su interlineado. `mesa`: la
 # superficie donde se investiga. `gira`: cuántos grados se tuerce un papel (en una pantalla, ninguno). `prende`: con qué se
 # sujeta cada pieza del tablero (`chincheta`, `clip`, `cinta` o `nada`). `fotos`: en qué orden se enseñan las fotos.
-# `musica` y `ambiente`: lo que suena si el caso no dice otra cosa (`scripts/ambiente.py`).
+# `musica` y `ambiente`: lo que suena si el caso no dice otra cosa (`ambiente.py`).
 EPOCAS = {
     # Hasta los años cuarenta: hemeroteca y madera.
     "hemeroteca": {"titulo": "Playfair Display", "texto": "Newsreader", "mayus": False, "alto": 1.08, "mesa": "madera", "gira": 1.6,

@@ -30,8 +30,8 @@ SKILL = Path(__file__).resolve().parent.parent
 # Los demás scripts de la skill buscan video-base por HERMIT_SKILLS: que sea la de esta copia.
 import os
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
-sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
-sys.path.append(str(SKILL / "components"))  # al final: caso.py importa este
+sys.path.append(str(SKILL.parent / "video-base" / "scripts"))  # al final: components/caso.py importa este
+sys.path.append(str(SKILL / "components"))
 import aspecto  # noqa: E402
 import hechos  # noqa: E402
 from disco import guardar_json  # noqa: E402

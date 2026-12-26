@@ -130,7 +130,7 @@ usuario pide otra cosa, `"version": "larga"` o `"corta"`, y con `Duración:`, `"
 | `tablero` | `["id", "id"]` | Las piezas que se suman y cómo se unen |
 | `teoria` | `{"que", "favor": ["…"], "contra": ["…"]}` | Una explicación, con lo que la sostiene y lo que no |
 | `ficha` | `"ficha": "<persona>", "que"` | Quién es, con el sello de su estado |
-| `prueba` | `{"nombre", "que", "dibujo"}` o con `foto` | Un objeto en su bolsa. Los dibujos: `llave`, `telefono`, `coche`, `barca`, `carta`, `nota`, `reloj`, `casa`, `huella`, `camara`, `bolso`, `zapato`, `linterna`, `cinta`, `dinero`, `libro`, `maleta`, `puerta`, `ropa`, `ticket` |
+| `prueba` | `{"nombre", "que", "dibujo"}` o con `foto` | Un objeto en su bolsa. Los dibujos: `llave`, `telefono`, `coche`, `barca`, `carta`, `nota`, `reloj`, `casa`, `huella`, `camara`, `bolso`, `zapato`, `linterna`, `cinta`, `dinero`, `libro`, `maleta`, `puerta`, `ropa`, `ticket`, `sello` |
 | `foto`, `clip` | `"foto": "<ruta o referencia>", "fecha", "lugar", "muestra"`; opcionales `forma` (`plena`, `mesa`, `lupa`) y `foco` `[x, y]`. El clip, `desde` y `velocidad` | El sitio o la cosa. `muestra`: `lugar`, `objeto` o `persona` (y entonces `persona`) |
 | `capitulo` | `"capitulo": "<título>", "pregunta": "¿…?"` | Solo en la larga. El primero abre la investigación |
 | `preguntas` | `["¿…?", "¿…?"]` | El último momento, siempre: las de `## Preguntas abiertas` |
@@ -165,6 +165,6 @@ Uno con `escenas.json` se hace como se hacía, con el mismo `hacer.py`: su cabec
 
 ## Lo que hay dentro
 
-`scripts/`: `nuevo.py`, `hacer.py`, `final.py`, `caso.py` (de los datos al video), `revisar.py` (lo que `--revisa` comprueba) y
-`ambiente.py` (la música y el ambiente). `components/`: `expediente.py` (los tratamientos, en los dos formatos), `aspecto.py`, `mapas.py` y
-`dibujos.py`. De los proyectos de antes: `director.py`, `musica.py` y `cuadros_render.cjs`.
+`scripts/`: `nuevo.py`, `hacer.py` y `final.py`. `components/`: `caso.py` (de los datos al video), `revisar.py` (lo que `--revisa`
+comprueba), `expediente.py` (los tratamientos, en los dos formatos), `aspecto.py`, `mapas.py`, `dibujos.py` y `ambiente.py` (la
+música y el ambiente). De los proyectos de antes: `director.py`, `musica.py` y `cuadros_render.cjs`.

@@ -60,7 +60,7 @@ function python(programa: string, ...args: string[]) {
   const cabeza = [
     'import json, sys',
     'from pathlib import Path',
-    `sys.path[:0] = ${JSON.stringify([join(RAIZ, 'skills', 'video-base', 'scripts'), join(SKILL, 'scripts'), join(SKILL, 'components')])}`
+    `sys.path[:0] = ${JSON.stringify([join(SKILL, 'components'), join(RAIZ, 'skills', 'video-base', 'scripts'), join(SKILL, 'scripts')])}`
   ].join('\n')
   const salida = execFileSync(rutaPython(), ['-I', '-B', '-X', 'utf8', '-c', `${cabeza}\n${programa}`, ...args], {
     encoding: 'utf8',

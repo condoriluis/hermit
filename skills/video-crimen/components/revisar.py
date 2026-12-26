@@ -13,7 +13,6 @@ from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
 sys.path.append(str(SKILL / "components"))  # al final: esto lo importa caso.py
-sys.path.append(str(Path(__file__).resolve().parent))
 sys.path.append(str(SKILL.parent / "video-base" / "scripts"))
 import ambiente  # noqa: E402
 import aspecto  # noqa: E402

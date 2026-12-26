@@ -1,5 +1,5 @@
 """
-Un caso, del proyecto a `out/crimen-<nombre>.mp4`. Lo llama `hacer.py` (ahí están las opciones) cuando el proyecto nació con el
+Un caso, del proyecto a `out/crimen-<nombre>.mp4`. Lo lanza `hacer.py` (ahí están las opciones) cuando el proyecto nació con el
 `nuevo.py` de ahora. Lo que el agente deja en él (SKILL.md dice cómo se escribe cada cosa):
 
 - `fuentes/investigacion.md`: los hechos con sus fuentes, las preguntas abiertas y de quién es cada imagen.
@@ -22,9 +22,10 @@ from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
-# La base, delante: aquí al lado hay un `musica.py`, el de los proyectos de antes, y `mezcla.py` quiere el suyo.
-sys.path.insert(0, str(BASE))
 sys.path.append(str(SKILL / "components"))
+sys.path.append(str(BASE))
+# Detrás de la base: ahí hay un `musica.py`, el de los proyectos de antes, y `mezcla.py` quiere el suyo. Por eso esto es un
+# programa aparte y no un módulo de `hacer.py`.
 sys.path.append(str(SKILL / "scripts"))
 import ambiente  # noqa: E402
 import aspecto  # noqa: E402
@@ -254,3 +255,9 @@ def hacer(proyecto: Path, solo_revisa: bool = False, formato: str | None = None,
     if version == "larga":
         print(f"  Los capítulos, para la descripción de YouTube, en {proyecto / 'capitulos.txt'}.", flush=True)
     reloj.listo(final, mira + ([portada] if portada else []))
+
+
+if __name__ == "__main__":
+    # Lo que `hacer.py` ya leyó, en su orden: el proyecto, si solo revisa, el formato, el nombre y con qué se hacen las imágenes.
+    va, solo, *resto = sys.argv[1:]
+    hacer(Path(va), solo == "revisa", *(r or None for r in resto))

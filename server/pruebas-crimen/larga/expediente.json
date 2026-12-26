@@ -31,7 +31,7 @@
     "piezas": [
       { "id": "tomas", "persona": "tomas" },
       { "id": "vagon", "tipo": "lugar", "nombre": "El vagón 4", "nota": "Una sola puerta" },
-      { "id": "cera", "tipo": "prueba", "nombre": "Cera roja", "nota": "Igual a la de los sellos" },
+      { "id": "cera", "tipo": "prueba", "nombre": "Cera roja", "dibujo": "sello", "nota": "Igual a la de los sellos" },
       { "id": "peso", "tipo": "prueba", "nombre": "12 kilos de menos", "dibujo": "nota" },
       { "id": "elvira", "persona": "elvira" },
       { "id": "puente", "tipo": "hora", "nombre": "4 minutos", "nota": "Parados en un puente" },
@@ -109,7 +109,7 @@
     },
     {
       "palabra": "En el suelo",
-      "prueba": { "nombre": "Cordel y cera roja", "que": "Estaban en el suelo del vagón", "dibujo": "cinta" },
+      "prueba": { "nombre": "Cordel y cera roja", "que": "Estaban en el suelo del vagón", "dibujo": "sello" },
       "hecho": "H3"
     },
     { "palabra": "Era la misma", "tablero": ["tomas", "vagon", "cera"], "hecho": "H3" },

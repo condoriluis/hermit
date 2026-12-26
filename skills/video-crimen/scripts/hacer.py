@@ -7,7 +7,7 @@ El video de misterio y crimen, del proyecto a `out/crimen-<nombre>.mp4`, con el 
 
 `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit; sin ella, el directorio actual.
 
-Un caso nuevo (`expediente.json`) lo hace `caso.py`, que dice qué lleva el proyecto. Lo que sigue aquí es para uno de antes
+Un caso nuevo (`expediente.json`) lo hace `components/caso.py`, que dice qué lleva el proyecto. Lo que sigue aquí es para uno de antes
 (`escenas.json`), que se abre, se cambia y se dibuja como siempre.
 
 Lo que el agente deja en un proyecto de antes:
@@ -305,9 +305,9 @@ def es_nuevo() -> bool:
 
 def main() -> None:
     if es_nuevo():
-        import caso
-
-        return caso.hacer(PROYECTO, "--revisa" in _args, formato_arg, nombre_arg, imagenes_arg)
+        # Aparte y no con un import: al lado de este archivo hay un `musica.py` que taparía el de la base.
+        orden = [str(PROYECTO), "revisa" if "--revisa" in _args else "", formato_arg or "", nombre_arg or "", imagenes_arg or ""]
+        sys.exit(subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(SKILL / "components" / "caso.py"), *orden], cwd=PROYECTO).returncode)
     formato = formato_arg or "vertical"
     if formato not in FORMATOS:
         sys.exit('--formato es "vertical" u "horizontal".')

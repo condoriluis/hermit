@@ -22,7 +22,6 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 SKILL = AQUI.parent
 sys.path.append(str(AQUI))  # al final: caso.py importa este
-sys.path.append(str(SKILL / "scripts"))
 sys.path.append(str(SKILL.parent / "video-base" / "scripts"))
 import aspecto  # noqa: E402
 from bancos import es_local  # noqa: E402
