@@ -852,7 +852,7 @@ def borde(nombre: str, tono: str, luz: str) -> str:
         d = rect(x0, 300, w, 400, c)
         for k in range(16):
             x, y, r = x0 + k * 126, 250 - 60 * abs(math.sin(k * 1.9)), 92 + 26 * math.sin(k * 2.7)
-            d += circ(x, y, r, c) + elip(x - 18, y - r * .62, r * .42, 9, filo, .22)
+            d += circ(x, y, r, c)
     else:  # hierba
         d = rect(x0, 420, w, 300, c)
         for k in range(46):

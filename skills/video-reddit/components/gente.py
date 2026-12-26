@@ -255,7 +255,7 @@ def quieto(id: str, a: dict) -> list[tuple[str, str]]:
     """La misma postura para una imagen sin animación: el `transform` de CSS de cada junta."""
     fuera = [(f"{id}-{j}", f"rotate({n({'to2': a['to'], 'mt': -(a['mh'] + a['mr']), 'nt': -(a['nh'] + a['nr'])}.get(j, a.get(j)))}deg)") for j in (*JUNTAS, "to2", "mt", "nt")]
     return [*fuera, (f"{id}-mano", f"rotate({n(-(a['to'] + a['bh'] + a['bc']))}deg)"), (f"{id}-y", f"translateY({n(a['y'])}px)"),
-            *((s, f"translate({v.get('x', 0)}px,{v['y']}px) rotate({v.get('rotation', 0)}deg) scaleY({v.get('scaleY', 1)})") for s, v in _cara(id, a.get("cara") or CARAS["pie"]))]
+            *((s, f"translate({v.get('x', 0)}px,{v.get('y', 0)}px) rotate({v.get('rotation', 0)}deg) scaleY({v.get('scaleY', 1)})") for s, v in _cara(id, a.get("cara") or CARAS["pie"]))]
 
 
 ZANCADA = 4 * (MUSLO + PIERNA) * math.sin(math.radians(23))  # lo que avanza un ciclo entero, a escala 1
