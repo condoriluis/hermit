@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { after, before, test } from 'node:test'
 import { rutaPython } from './medios.ts'
 
@@ -406,4 +407,85 @@ builtins.__import__ = sin
 import director, miradas, dibujos, cuidado, nuevo
 print(json.dumps([m.__name__ for m in (director, miradas, dibujos, cuidado, nuevo)]))`)
   assert.equal(cargados.length, 5)
+})
+
+test('cada función del estilo importa el NumPy, el soundfile o el OpenCV que usa, en su cuerpo o arriba del archivo', () => {
+  const faltan = py(`
+import ast
+from pathlib import Path
+CUALES = {"np", "sf", "cv2"}
+def trae(nodos):
+    return {(a.asname or a.name).split(".")[0] for n in nodos if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names}
+def propios(nodo):
+    # Lo de esta función, sin entrar en las que lleva dentro.
+    for h in ast.iter_child_nodes(nodo):
+        yield h
+        if not isinstance(h, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            yield from propios(h)
+def mira(nodo, hay, donde):
+    dentro = list(propios(nodo))
+    hay = hay | trae(dentro)
+    for n in dentro:
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in CUALES - hay:
+            faltan.append(f"{donde}:{n.lineno} {n.id}")
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            mira(n, hay, donde)
+faltan, vistos = [], 0
+for f in sorted(Path(${JSON.stringify(DOC)}).glob("*/*.py")):
+    mira(ast.parse(f.read_text(encoding="utf-8")), set(), f.name); vistos += 1
+print(json.dumps([vistos, faltan]))`)
+  assert.ok(faltan[0] > 15, `solo miró ${faltan[0]} archivos`)
+  assert.deepEqual(faltan[1], [])
+})
+
+const conSonido = spawnSync(PYTHON, ['-I', '-c', 'import numpy, soundfile']).status === 0
+test('las piezas que dibujan una onda la dibujan de verdad con un WAV corto', {
+  skip: !conSonido && 'sin Python con numpy y soundfile (leen el WAV)'
+}, () => {
+  const alturas = py(`
+import re, numpy as np, soundfile as sf
+sf.write("onda.wav", (np.sin(np.arange(48000 * 4) / 20) * np.linspace(.05, .9, 48000 * 4)).astype("float32"), 48000)
+from ev1_more import Comp, silence_cut, edit_timeline, bed_wave
+def alturas(pinta):
+    c = Comp(6.0)
+    pinta(c)
+    html = "".join(str(e) for e in c.els)
+    return len({h for h in re.findall(r"height:([\\d.]+)px", html)})
+print(json.dumps([
+    alturas(lambda c: silence_cut(c, 0, 3, "onda.wav", (0, 4), [(1.0, 1.5)], [1.0], 5)),
+    alturas(lambda c: edit_timeline(c, 0, 3, (0, 4), [(0, 2, "a.jpg"), (2, 4, "b.jpg")], [("hola", 0.2, 0.6)], [2.0], 5, wav="onda.wav")),
+    alturas(lambda c: bed_wave(c, 0, 1, "onda.wav", 1.5, 5)),
+]))`)
+  // Una onda que crece tiene muchas alturas distintas; sin ella quedan las cuatro o cinco del marco.
+  for (const [k, n] of alturas.entries()) assert.ok(n > 30, `pieza ${k}: ${n} alturas`)
+})
+
+const CROMO = process.env.HERMIT_CHROME
+test('la página de una placa no empieza a medio renglón, y su marca baja lo mismo', {
+  skip: !CROMO && 'sin Chromium (HERMIT_CHROME)'
+}, () => {
+  // El título empieza 273 px por encima de la marca, y la captura deja la marca a 253: lo partiría.
+  const pagina = join(casa, 'pagina.html')
+  writeFileSync(
+    pagina,
+    `<body style="margin:0;height:4000px;font:20px/24px sans-serif"><p style="position:absolute;margin:0;top:1000px;font-size:32px;line-height:40px">El título</p><p style="position:absolute;margin:0;top:1273px">dura 19 días</p>`
+  )
+  const pedido = { url: pathToFileURL(pagina).href, w: 432, h: 768, dsf: 1, wait: 100, marca: '19 días' }
+  const fuera = join(casa, 'capturas')
+  writeFileSync(
+    join(casa, 'pedidos.json'),
+    JSON.stringify([
+      { ...pedido, name: 'antes' },
+      { ...pedido, name: 'placa', renglon: true }
+    ])
+  )
+  const r = spawnSync(process.execPath, [join(DOC, 'scripts', 'capture.mjs'), join(casa, 'pedidos.json'), fuera], {
+    encoding: 'utf8',
+    timeout: 60_000,
+    env: { ...process.env, CHROME: CROMO, HERMIT_SKILLS: join(DOC, '..') }
+  })
+  assert.equal(r.status, 0, r.stderr)
+  const y = (n: string) => JSON.parse(readFileSync(join(fuera, `${n}.marcas.json`), 'utf8'))[0][1]
+  assert.ok(y('antes') < 262, `sin placa, donde siempre: ${y('antes')}`)
+  assert.ok(y('placa') >= 280, `en su placa, el título entero: ${y('placa')}`)
 })
