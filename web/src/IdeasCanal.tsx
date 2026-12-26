@@ -17,14 +17,11 @@ import { BUSQUEDA_EN, enYoutube, Idioma, Md, mil, miniatura } from './IdeasBase'
 import { IDIOMA } from '../../shared/idioma'
 
 /** Las dos metas de un clic. Van en `meta` tal cual, y ahí las lee la skill; lo escrito a mano también vale. */
-export const GANAR = 'Ganar por vistas'
+const GANAR = 'Ganar por vistas'
 const VENDER = 'Vender algo'
-/** Si la meta es esa: la frase del botón y lo que siga, o, al vender, lo que sea que venda. */
-export const esMeta = (meta = '', cual: string) =>
-  meta
-    .trim()
-    .toLowerCase()
-    .startsWith((cual === VENDER ? 'vender' : cual).toLowerCase())
+/** Si la meta es esa, sola o seguida de más palabras; «vender mi curso» es vender algo. */
+const esMeta = (meta = '', cual: string) =>
+  (cual === GANAR ? /^\s*ganar por vistas(?!\p{L})/iu : /^\s*vender(?!\p{L})/iu).test(meta)
 
 /**
  * El perfil del canal. Cada campo dice por qué importa: es la decisión que manda sobre las demás. Si no sabes qué poner,

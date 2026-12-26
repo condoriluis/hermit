@@ -5,6 +5,7 @@ import { mensaje } from '../../shared/errores.ts'
 import { idiomaDePieza } from '../../shared/idioma.ts'
 import type { Card, Marcas, Model, Previa, Serie, SessionMeta, VideoHecho } from '../../shared/types'
 import { esDeVideo } from '../../shared/types'
+import { borradores } from './borradores'
 import { api } from './api'
 import { escuchar } from './senales'
 import { CuentaClaude, Requisitos, sinClaudeDe, useCuentasConectadas } from './Opciones'
@@ -182,6 +183,12 @@ const DURACION_IDEA = /^Duración: (\d+(?: a \d+)? (?:s|min))$\n*/m
 function duracionDeIdea(texto = '') {
   const idea = /^Idea: (\S+)$/m.exec(texto)?.[1]
   return { idea, escrita: idea && DURACION_IDEA.exec(texto)?.[1] }
+}
+
+/** Lo elegido a mano para cada idea (`<card> <idea>`), solo de las que siguen en algún borrador. */
+function deBorradores(elegidas: Record<string, string>) {
+  const vivas = new Set(borradores.orden().map((id) => duracionDeIdea(borradores.ver(id)?.text).idea))
+  return Object.fromEntries(Object.entries(elegidas).filter(([k]) => vivas.has(k.split(' ')[1])))
 }
 
 /** El único inicio: la card elegida arriba, el compositor y debajo las cards para cambiar de skill. */
@@ -389,7 +396,7 @@ export function NewSession(props: {
       escritoAqui ? setAceptado(escritoAqui) : setFormatos({ ...formatos, ...n }),
     duracion: (n: Record<string, string>) => {
       setDuraciones({ ...duraciones, ...n })
-      if (duracionIdea) setDeIdeas({ ...deIdeas, [`${card.id} ${idea}`]: n[card.id] })
+      if (duracionIdea) setDeIdeas({ ...deBorradores(deIdeas), [`${card.id} ${idea}`]: n[card.id] })
     },
     voz: (n: Record<string, string>) => setVoces({ ...voces, ...n }),
     musica: (n: Record<string, string>) => setMusicas({ ...musicas, ...n }),
@@ -569,8 +576,9 @@ export function NewSession(props: {
       vacio={!!laSerie}
       onSend={async (text, choice, images) => {
         const { idioma, encargo } = await loPedido()
-        // La línea de la elegida la escribe el servidor: la de la idea no va además, que podría decir otra.
-        if (encargo.duracion && duracionDeIdea(text).escrita) text = text.replace(DURACION_IDEA, '')
+        // La línea de la elegida la escribe el servidor. La de la idea no va: podría decir otra, o una que quitaste.
+        const deIdea = duracionDeIdea(text)
+        if (deIdea.escrita) text = text.replace(DURACION_IDEA, '')
         const enlaces = enlacesDe(text)
         const porEnlace = lote && enlaces.length > 1
         // El hilo nace con la card de su elenco: sigue en su carpeta, con sus personajes de siempre.
@@ -599,6 +607,10 @@ export function NewSession(props: {
           )
         }
         const meta = await api<SessionMeta>('/api/sessions', { cardId, text, images, idioma, encargo, ...choice })
+        if (deIdea.escrita) {
+          const { [`${card.id} ${deIdea.idea}`]: _, ...resto } = deIdeas
+          setDeIdeas(resto)
+        }
         props.onCreated(meta.id)
       }}
     />

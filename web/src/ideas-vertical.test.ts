@@ -91,7 +91,7 @@ interface Pedido {
 /** Ideas con esos canales. `guardados`: los canales que se mandaron guardar; `pedidos`, los hilos que se mandaron crear. */
 async function abrir(
   canales: ReturnType<typeof canal>[],
-  { abierto = '', tamano = [1280, 800], recordado = {} as Record<string, string> } = {}
+  { abierto = '', tamano = [1280, 800], recordado = {} as Record<string, string>, crea = false } = {}
 ) {
   const contexto = await navegador.newContext({ viewport: { width: tamano[0], height: tamano[1] } })
   const p = await contexto.newPage()
@@ -144,6 +144,7 @@ async function abrir(
         return r.fulfill({ status: 400, json: { error: 'solo se mira lo que guarda' } })
       }
       if (pathname === '/api/sessions') pedidos.push(cuerpo)
+      if (pathname === '/api/sessions' && crea) return r.fulfill({ json: { id: 'h1' } })
       return r.fulfill({ status: 400, json: { error: 'solo se mira lo que pide' } })
     }
     if (pathname in RESPUESTAS) return r.fulfill({ json: RESPUESTAS[pathname] })
@@ -275,6 +276,83 @@ test('la duración que se cambia a mano manda sobre la de la idea, también al v
   assert.deepEqual(h.texto.match(/^Duración: \d+ \w+/gm), ['Duración: 45 s'], 'sin la de la idea')
   assert.equal(JSON.parse((await loRecordado(p)).duracion)['video-top'], '45 s')
   await p.context().close()
+})
+
+test('quitar la duración de la idea también manda: al agente no le llega ninguna línea', { skip }, async () => {
+  const { p, pedidos } = await abrir([VISTAS], { abierto: 'vistas', recordado })
+  await hacerCon(p)
+  await duracion(p).click()
+  await p.locator('.picker-option').first().click()
+  await p.waitForFunction(() => JSON.parse(localStorage.getItem('duracion')!)['video-top'] === '')
+  const borrador = await p.evaluate(() => location.hash)
+  await p.evaluate(() => (location.hash = '#/ideas/vistas'))
+  await p.locator('.idea').waitFor()
+  await p.evaluate((h) => (location.hash = h), borrador)
+  await duracion(p).waitFor()
+  assert.doesNotMatch((await duracion(p).textContent())!, /\d/)
+  const h = await enviar(p, pedidos)
+  assert.doesNotMatch(h.texto, /^Duración:/m)
+  assert.equal(h.encargo?.duracion, undefined)
+  await p.context().close()
+})
+
+test('lo elegido a mano para una idea se olvida al mandarla, y no quedan las de borradores que ya no están', {
+  skip
+}, async () => {
+  const viejas = { ...recordado, 'duracion-idea': '{"video-top otro/i9":"10 s"}' }
+  const { p, pedidos } = await abrir([VISTAS], { abierto: 'vistas', recordado: viejas, crea: true })
+  const guardadas = () => p.evaluate(() => JSON.parse(localStorage.getItem('duracion-idea')!))
+  await hacerCon(p)
+  await duracion(p).click()
+  await p.locator('.picker-option', { hasText: '45' }).click()
+  await p.waitForFunction(() => localStorage.getItem('duracion-idea')!.includes('45 s'))
+  assert.deepEqual(await guardadas(), { 'video-top vistas/i1': '45 s' })
+  await enviar(p, pedidos)
+  await p.waitForFunction(() => location.hash.startsWith('#/s'))
+  assert.deepEqual(await guardadas(), {})
+  await p.context().close()
+})
+
+test('una idea en una card sin duración: su línea no llega al agente', { skip }, async () => {
+  const { p, pedidos } = await abrir([VISTAS], { abierto: 'vistas', recordado })
+  await hacerCon(p)
+  // El mismo borrador, pasado a la card de imágenes.
+  await p.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('drafts')!)
+    for (const x of Object.values<{ cardId: string }>(d)) x.cardId = 'imagenes'
+    localStorage.setItem('drafts', JSON.stringify(d))
+  })
+  await p.reload()
+  await p.addScriptTag({ type: 'module', content: js })
+  await p.locator('.composer [role="textbox"]').click()
+  assert.equal(await duracion(p).count(), 0)
+  const h = await enviar(p, pedidos)
+  assert.equal(pedidos[0].cardId, 'imagenes')
+  assert.doesNotMatch(h.texto, /^Duración:/m)
+  await p.context().close()
+})
+
+test('los canales de antes, con su meta escrita a mano, se abren igual y marcan solo lo que dicen', {
+  skip
+}, async () => {
+  for (const [meta, vende] of [
+    ['vender mi curso', true],
+    ['que me conozcan', false],
+    ['Vendernos bien en ferias', false],
+    ['', false]
+  ] as const) {
+    const { p, guardados } = await abrir([canal('viejo', 'De antes', meta)], { abierto: 'viejo' })
+    if (meta) await p.locator('.perfil').getByText(meta, { exact: true }).waitFor()
+    await p.locator('.perfil').getByRole('button', { name: 'Editar' }).click()
+    assert.equal(await p.getByRole('textbox', { name: /Para qué es el canal/ }).inputValue(), meta)
+    const marcado = (name: string) => p.getByRole('button', { name, exact: true }).getAttribute('aria-pressed')
+    assert.equal(await marcado('Ganar por vistas'), 'false', meta)
+    assert.equal(await marcado('Vender algo'), String(vende), meta)
+    await p.getByRole('button', { name: 'Guardar' }).click()
+    await p.getByText('solo se mira lo que guarda').waitFor()
+    assert.equal(guardados[0].meta, meta, 'se guarda tal cual')
+    await p.context().close()
+  }
 })
 
 test('una idea sin duración, como las guardadas y las de vender, usa la de la card', { skip }, async () => {
