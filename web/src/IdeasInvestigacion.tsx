@@ -25,6 +25,7 @@ import type {
   RedVertical,
   Temas,
   TerminoYT,
+  TrabajoYT,
   VideoYT
 } from '../../shared/types'
 import { api } from './api'
@@ -54,7 +55,13 @@ import { hace, mmss } from '../../shared/formato'
  * en el mismo Edge. Sin sesión, «Iniciar sesión» abre ese Edge en el login de su red; mientras está abierto y falta
  * alguna, se vuelve a mirar cada pocos segundos.
  */
-function CuentasInvestigacion({ canal, trabajando }: { canal: Canal; trabajando: boolean }) {
+export function CuentasInvestigacion({
+  canal,
+  trabajando
+}: {
+  canal: Pick<Canal, 'id' | 'instagram'>
+  trabajando: boolean
+}) {
   const [c, setC] = useState<CuentaInvestigacion | null>(null)
   // La red cuyo login se abrió desde aquí: a esa le toca la indicación de la ventana de Edge.
   const [abierta, setAbierta] = useState<RedVertical | null>(null)
@@ -205,6 +212,67 @@ export function MalLeidas({ inv }: { inv: Investigacion }) {
   )
 }
 
+/** Cómo va una investigación, o cómo fue la última: la fase, la barra y el registro, que baja solo mientras se escribe. */
+export function Trabajo({ t }: { t: TrabajoYT }) {
+  const trabajando = t.estado === 'trabajando'
+  const [todo, setTodo] = useState(false)
+  const lista = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    if (trabajando) lista.current?.scrollTo({ top: lista.current.scrollHeight, behavior: 'smooth' })
+  }, [t.pasos.length, trabajando])
+  const pasos = trabajando || todo ? t.pasos : t.pasos.slice(-6)
+  const segundos = Math.round(((t.termino ?? Date.now()) - t.empezo) / 1000)
+  return (
+    <div className={`trabajo ${t.estado}`}>
+      <div className="trabajo-estado">
+        {trabajando && <span className="spinner" />}
+        <strong>
+          {trabajando
+            ? t.fase
+            : t.estado === 'listo'
+              ? 'Última investigación'
+              : t.estado === 'detenido'
+                ? 'Detenida'
+                : 'Falló'}
+        </strong>
+        <span className="muted small">
+          {trabajando ? (
+            <Cronometro desde={t.empezo} />
+          ) : (
+            `${hace(t.termino ?? t.empezo)} · duró ${Math.max(1, Math.round(segundos / 60))} min`
+          )}
+        </span>
+        <span className="spacer" />
+        {!trabajando && t.pasos.length > 6 && (
+          <button className="ghost small" onClick={() => setTodo(!todo)}>
+            {todo ? 'Ver menos' : `Ver los ${t.pasos.length} pasos`}
+          </button>
+        )}
+      </div>
+      {trabajando && (
+        <div className="barra" title={`${t.hecho} de unos ${t.total} pasos`}>
+          <span style={{ width: `${Math.min(100, (t.hecho / Math.max(1, t.total)) * 100)}%` }} />
+        </div>
+      )}
+      <ol className="registro" ref={lista}>
+        {pasos.map((p, i) => (
+          <li key={`${p.at}-${i}`} className={p.tipo}>
+            <span className="registro-icono">{ICONO[p.tipo]}</span>
+            <span className="registro-texto">
+              {p.texto}
+              {p.detalle && <small>{p.detalle}</small>}
+            </span>
+            <time className="muted small">
+              {new Date(p.at).toLocaleTimeString(IDIOMA, { hour: '2-digit', minute: '2-digit' })}
+            </time>
+          </li>
+        ))}
+      </ol>
+      {t.error && <p className="bad small">{t.error}</p>}
+    </div>
+  )
+}
+
 export function Investigacion({
   d,
   vista,
@@ -222,8 +290,6 @@ export function Investigacion({
   const trabajando = t?.estado === 'trabajando'
   const [error, setError] = useState('')
   const [pestana, setPestana] = useState<'outliers' | 'temas' | 'busquedas' | 'canales'>('outliers')
-  const [todo, setTodo] = useState(false)
-  const lista = useRef<HTMLOListElement>(null)
   const tablas = useRef<HTMLDivElement>(null)
 
   // Al elegir una búsqueda, se ven sus outliers.
@@ -233,16 +299,9 @@ export function Investigacion({
     requestAnimationFrame(() => tablas.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }, [filtro])
 
-  // El registro baja solo mientras se escribe.
-  useEffect(() => {
-    if (trabajando) lista.current?.scrollTo({ top: lista.current.scrollHeight, behavior: 'smooth' })
-  }, [t?.pasos.length, trabajando])
-
   const empezar = () => (
     setError(''), api(`/api/ideas/${d.canal.id}/investigar`, {}).then(onCambio, (e) => setError(e.message))
   )
-  const pasos = t ? (trabajando || todo ? t.pasos : t.pasos.slice(-6)) : []
-  const segundos = t ? Math.round(((t.termino ?? Date.now()) - t.empezo) / 1000) : 0
   const toda = d.investigacion
   const inv = vista
   // Lo que se buscó con términos que ya no están en el perfil: se guarda, pero no cuenta. Una frase vertical son hasta
@@ -339,55 +398,7 @@ export function Investigacion({
         </p>
       )}
       {error && <p className="bad small">{error}</p>}
-      {t && (
-        <div className={`trabajo ${t.estado}`}>
-          <div className="trabajo-estado">
-            {trabajando && <span className="spinner" />}
-            <strong>
-              {trabajando
-                ? t.fase
-                : t.estado === 'listo'
-                  ? 'Última investigación'
-                  : t.estado === 'detenido'
-                    ? 'Detenida'
-                    : 'Falló'}
-            </strong>
-            <span className="muted small">
-              {trabajando ? (
-                <Cronometro desde={t.empezo} />
-              ) : (
-                `${hace(t.termino ?? t.empezo)} · duró ${Math.max(1, Math.round(segundos / 60))} min`
-              )}
-            </span>
-            <span className="spacer" />
-            {!trabajando && t.pasos.length > 6 && (
-              <button className="ghost small" onClick={() => setTodo(!todo)}>
-                {todo ? 'Ver menos' : `Ver los ${t.pasos.length} pasos`}
-              </button>
-            )}
-          </div>
-          {trabajando && (
-            <div className="barra" title={`${t.hecho} de unos ${t.total} pasos`}>
-              <span style={{ width: `${Math.min(100, (t.hecho / Math.max(1, t.total)) * 100)}%` }} />
-            </div>
-          )}
-          <ol className="registro" ref={lista}>
-            {pasos.map((p, i) => (
-              <li key={`${p.at}-${i}`} className={p.tipo}>
-                <span className="registro-icono">{ICONO[p.tipo]}</span>
-                <span className="registro-texto">
-                  {p.texto}
-                  {p.detalle && <small>{p.detalle}</small>}
-                </span>
-                <time className="muted small">
-                  {new Date(p.at).toLocaleTimeString(IDIOMA, { hour: '2-digit', minute: '2-digit' })}
-                </time>
-              </li>
-            ))}
-          </ol>
-          {t.error && <p className="bad small">{t.error}</p>}
-        </div>
-      )}
+      {t && <Trabajo t={t} />}
       {inv && inv.videos.length > 0 && (
         <>
           <div className="segmento pestanas" role="tablist" ref={tablas}>
