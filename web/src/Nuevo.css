@@ -85,8 +85,9 @@
 .tus-cambios-lista button:hover { background: var(--panel-2); color: var(--text); }
 .new-bottom .cuenta-aviso, .new-bottom .requisitos-aviso { border-color: var(--warn); }
 
-/* El estante: cada skill es un cartel, agrupado por lo que produce. Con previa, su último video (quieto hasta pasar el
-   ratón) o su última imagen; sin ella, su icono y qué hace. Abajo, sobre una sombra, el nombre y cuánto se usa. */
+/* El estante: cada skill es un cartel, agrupado por lo que produce, con la muestra de su estilo. Sin ella, su último video
+   (quieto hasta pasar el ratón) o su última imagen y, si no hay, su icono y qué hace. Abajo, sobre una sombra, el nombre y
+   cuánto se usa. */
 /* Crece con sus cards: quien scrollea es .new-top. */
 .estante { flex: none; display: flex; flex-direction: column; gap: 10px; }
 /* El filtro del estante: botones píldora centrados; el activo se rellena en menta suave. Debajo, solo su grupo. */
@@ -122,7 +123,19 @@
   font-size: var(--texto-11); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap;
   box-shadow: 0 1px 4px var(--shadow);
 }
+/* La muestra del estilo: su imagen quieta y, encima, su último video mientras rueda o el velo con lo que hace. El degradado
+   mide lo que el título y el uso, no una parte del cartel: así tapa lo justo de la imagen a cualquier tamaño. */
+.card-encima { opacity: 0; }
+.card-encima.rueda { opacity: 1; transition: opacity 0.15s; }
+.card:has(> .card-muestra)::after { background: linear-gradient(to top, var(--scrim-fuerte), var(--scrim) 54px, transparent 108px); }
+.card-muestra ~ .card-pie .card-uso:not(.vivo) { color: var(--text-2); }
+.card-velo { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 40px 14px 58px; background: var(--scrim-control); opacity: 0; transition: opacity 0.15s; }
+.card-velo[hidden] { display: none; }
+.card:hover .card-velo, .card:focus-visible .card-velo { opacity: 1; }
+.card-velo .card-desc { font-size: var(--texto-12); line-height: 1.4; color: var(--text-2); -webkit-line-clamp: 7; line-clamp: 7; }
 .card-actions { position: absolute; top: 8px; right: 8px; z-index: 2; display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s; }
+/* La cinta ya ocupa esa esquina: en su cartel, las acciones van en la otra. */
+.card-cinta + .card-actions { left: 8px; right: auto; }
 .card:hover .card-actions, .card:focus-visible .card-actions { opacity: 1; }
 .card-actions span { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: var(--scrim-control); color: var(--text); font-size: var(--texto-12); }
 .card-actions span:hover { background: var(--panel); }
