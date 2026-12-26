@@ -17,8 +17,6 @@ cambió estas pistas, para, salvo con `--rehacer`.
 import argparse
 import array
 import math
-import re
-import subprocess
 import sys
 import tempfile
 import wave
@@ -29,6 +27,8 @@ import comun  # noqa: E402
 import larga  # noqa: E402
 import unir  # noqa: E402
 from disco import guardar_json  # noqa: E402
+from hermit import ffmpeg  # noqa: E402
+from musica import sonoridad  # noqa: E402
 
 SR = 24000
 MARCA, SUYAS = "banda.json", "banda-"
@@ -42,13 +42,6 @@ TONOS = {
     "enredo": {"notas": [(48, 55, 60, 55), (50, 57, 62, 57), (43, 55, 59, 55), (48, 55, 64, 60)], "paso": 0.5, "cola": 0.16, "pulso": False, "fondo": 0.0, "brillo": 3200},
     "calma": {"notas": [(48, 55, 64), (45, 52, 60), (53, 57, 60), (43, 50, 59)], "paso": 2.0, "cola": 3.0, "pulso": False, "fondo": 0.4, "brillo": 1600},
 }
-
-
-def ffmpeg(*args: str) -> str:
-    r = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-y", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if r.returncode:
-        sys.exit(f"✗ FFmpeg no pudo con el sonido:\n{r.stderr[-600:]}")
-    return r.stderr
 
 
 def nota(pista: array.array, midi: float, en: float, cola: float, fuerza: float, entra: float = 0.006) -> None:
@@ -108,9 +101,8 @@ def escribir(pista: array.array, salida: Path) -> None:
         w.writeframes(datos.tobytes())
 
 
-def sonoridad(archivo: Path) -> float:
-    medidas = re.findall(r"\bI:\s+(-?[\d.]+) LUFS", ffmpeg("-i", str(archivo), "-map", "0:a:0", "-af", "ebur128", "-f", "null", "-"))
-    v = float(medidas[-1]) if medidas else -70.0
+def lufs(archivo: Path) -> float:
+    v = sonoridad(archivo)[0]
     return v if v > unir.PISO_SILENCIO else sys.exit(f"✗ {archivo.name} no suena")
 
 
@@ -167,7 +159,7 @@ def poner(proyecto: Path, rehacer: bool) -> None:
 
     def pista(nombre: str, titulo: str, en: float, dura: float, bajo: float, **mas) -> None:
         archivo = carpeta / f"{SUYAS}{nombre}.wav"
-        vol = max(0.01, round(min(2.0, 10 ** ((voz - bajo - sonoridad(archivo)) / 20)), 2))
+        vol = max(0.01, round(min(2.0, 10 ** ((voz - bajo - lufs(archivo)) / 20)), 2))
         nuevas.append({"id": f"{SUYAS}{nombre}", "nombre": titulo, "src": f"audio/{archivo.name}", "inicio": 0, "fin": round(dura, 2),
                        "en": round(en, 2), "volumen": vol, "silencio": False, "fadeIn": 0, "fadeOut": 0, **mas})
 
@@ -189,7 +181,7 @@ def poner(proyecto: Path, rehacer: bool) -> None:
                 if not de.exists():
                     escribir(vuelta(m["tono"]), de)
                 brillo = f"lowpass=f={TONOS[m['tono']]['brillo']},aecho=0.8:0.6:60|130|210:0.3|0.22|0.14"
-            ffmpeg("-v", "info", "-stream_loop", "-1", "-i", str(de), "-map", "0:a:0", "-af", brillo, "-t", f"{dura:.3f}", *comunes, sale(f"musica-{n}"))
+            ffmpeg("-stream_loop", "-1", "-i", str(de), "-map", "0:a:0", "-af", brillo, "-t", f"{dura:.3f}", *comunes, sale(f"musica-{n}"))
             pista(f"musica-{n}", f"Música: {m.get('tono') or 'pista'}", en, dura, MUSICA, ducking=CEDE,
                   fadeIn=CRUCE if n > 1 else 0.2, fadeOut=CRUCE if acaba < total else min(1.5, dura / 3))
         if pide["ambiente"]:
