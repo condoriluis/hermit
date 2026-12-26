@@ -239,7 +239,10 @@ test('el panel Medios en inglés: las pestañas, y poner algo manda el mismo id'
   await p.getByText('There are no sounds.').waitFor()
   const pedidos = () => pedidas.filter((x) => x.ruta === '/api/recortes/sonidos').length
   assert.equal(pedidos(), 1)
+  // El aviso se traduce antes de que salga el pedido: se espera a los dos.
+  const otraVez = p.waitForResponse('**/api/recortes/sonidos')
   await poner('es-419')
+  await otraVez
   await p.getByText('No hay sonidos.').waitFor()
   assert.equal(pedidos(), 2)
 })
