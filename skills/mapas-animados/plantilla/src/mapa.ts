@@ -23,7 +23,7 @@ export type Territorio = {
   /** Si el de antes estaba apagado: pasa de una luz a otra sin saltar. */
   venia?: boolean;
 };
-export type Ruta = { f0: number; f1: number; ps: number[]; marcas: { f: number; u: number }[]; medio: string; color: number; viaja: boolean; /** Cuántos van juntos, y el cuadro en que se pierde cada uno. */ van?: number; pierde?: number[]; /** Cómo: se hunde, se da la vuelta, arde o se queda allí. */ como?: ("naufraga" | "deserta" | "arde" | "queda")[]; /** Y dónde, en grados desde el principio del camino: en su parada. */ donde?: number[] };
+export type Ruta = { f0: number; f1: number; ps: number[]; marcas: { f: number; u: number }[]; medio: string; color: number; viaja: boolean; /** Cuántos van juntos, y el cuadro en que se pierde cada uno. */ van?: number; pierde?: number[]; /** Cómo: se hunde, se da la vuelta, arde o se queda allí. */ como?: ("naufraga" | "deserta" | "arde" | "queda")[]; /** Y dónde, en grados desde el principio del camino: en su parada. */ donde?: number[]; /** Hacia qué lado del rumbo se aparta, donde hay agua: 1, a la derecha; -1, a la izquierda. */ aparta?: number[] };
 export type Flujo = { f0: number; f1: number; tramos: { ps: number[]; grosor: number; f: number; color: number }[] };
 export type Frente = { f0: number; f1: number; lineas: number[][]; marcas: { f: number; i: number }[]; lado: number; /** La línea es un muro: se levanta sobre el mapa. */ muro?: boolean };
 export type Comparacion = { f0: number; f1: number; sobre: number; a: number; b: number; pasos: number[][][] };

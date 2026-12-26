@@ -243,15 +243,16 @@ test('mapas: los lugares y las paradas caen en sus coordenadas, y quien viaja ll
     const vistas = reloj.marcas.map((m) => {
       const [x, y] = puntoEn(r.ps, ls, rutaEn(r, m.f))
       const i = mapa.rutas.vuelta.paradas.findIndex(
-        (q: { lugar: string; fecha: string }) =>
-          cerca(x, y, mapa.lugares[q.lugar]) && Math.abs(dia(q.fecha) - m.v) < 0.09
+        (q: { lugar: string; fecha?: string }) =>
+          !!q.fecha && cerca(x, y, mapa.lugares[q.lugar]) && Math.abs(dia(q.fecha) - m.v) < 0.09
       )
       assert.ok(i >= 0, `en el cuadro ${m.f} (${m.texto}) va por ${x}, ${y}`)
       return i
     })
+    // Las que no llevan fecha no tienen marca: por ahí se pasa.
     assert.deepEqual(
       [...new Set(vistas)],
-      mapa.rutas.vuelta.paradas.map((_: unknown, i: number) => i)
+      mapa.rutas.vuelta.paradas.flatMap((q: { fecha?: string }, i: number) => (q.fecha ? [i] : []))
     )
     const xs = r.ps.filter((_, i) => i % 2 === 0)
     assert.ok(Math.abs(xs[xs.length - 1] - xs[0] + 360) < 0.01, 'una vuelta al mundo son 360 grados')
@@ -869,6 +870,14 @@ test('mapas: de cinco naves llega una, y cada una se pierde al dejar su parada',
       toda.pierde,
       [...(toda.pierde ?? [])].sort((a, b) => a - b)
     )
+    // Entre los momentos del medio, cada pérdida se ve una vez: ni se repite ni se la salta el corte.
+    const medio = ed.mapa.rutas.filter((r) => r.viaja).slice(1, -1)
+    assert.deepEqual(
+      medio.flatMap((r) => r.como ?? []),
+      toda.como
+    )
+    for (const r of medio)
+      for (const f of r.pierde ?? []) assert.ok(f >= r.f0 && f < r.f1, `${f} no está en su momento`)
     const ultima = ed.mapa.rutas.filter((r) => r.viaja).at(-1)
     assert.equal((ultima?.van ?? 1) - (ultima?.pierde?.length ?? 0), 1)
   }

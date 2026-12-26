@@ -16,9 +16,9 @@ Fuentes: la cronología de `crono`, y los relatos de la Fundación Elkano, que a
 <https://artsandculture.google.com/story/the-first-ships-to-circumnavigate-the-globe-fundacion-elkano/qQUBY6gpsDqhKQ>. El resumen de
 la búsqueda no dice qué frase sale de cuál, así que en `mapa.json` las pérdidas siguen a nombre de `crono`.
 
-En el mapa, cada pérdida se ve en la parada más cercana: la Santiago, en San Julián, y la Concepción, en Mactán. Ninguna fue
-exactamente ahí.
+En el mapa, la Santiago se pierde en la boca del río Santa Cruz. La Concepción arde en Mactán, la parada más cercana, y no fue
+exactamente ahí. La parada del río va sin fecha, porque los resúmenes no coinciden en el día.
 
 ## Sin confirmar en la página
 
-- Llegada a San Julián, el 31 de marzo de 1520, y a Tidore, el 8 de noviembre de 1521.
+- Llegada a Tidore, el 8 de noviembre de 1521.

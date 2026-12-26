@@ -21,7 +21,7 @@
     "sanlucar": { "nombre": "Sanlúcar", "lon": -6.35, "lat": 36.78, "fuente": "elkano" },
     "lisboa": { "nombre": "Lisboa", "lon": -9.14, "lat": 38.71, "fuente": "gama" },
     "calicut": { "nombre": "Calicut", "lon": 75.78, "lat": 11.25, "fuente": "gama" },
-    "san_julian": { "nombre": "San Julián", "lon": -67.7, "lat": -49.3, "fuente": "crono" },
+    "santa_cruz": { "nombre": "Río Santa Cruz", "lon": -68.35, "lat": -50.13, "fuente": "crono" },
     "estrecho": { "nombre": "Estrecho de Magallanes", "lon": -70.9, "lat": -53.5, "fuente": "crono" },
     "guam": { "nombre": "Guam", "lon": 144.75, "lat": 13.45, "fuente": "elkano" },
     "mactan": { "nombre": "Mactán", "lon": 123.97, "lat": 10.3, "fuente": "elkano" },
@@ -47,8 +47,7 @@
       "paradas": [
         { "lugar": "sanlucar", "fecha": "1519-09-20" },
         {
-          "lugar": "san_julian",
-          "fecha": "1520-03-31",
+          "lugar": "santa_cruz",
           "quedan": 4,
           "pierde": "naufraga",
           "por": [[-16.8, 27.5], [-20, 12], [-24, 2], [-33, -10], [-40.5, -24], [-51, -35.5], [-61, -44]]
@@ -58,7 +57,7 @@
           "fecha": "1520-11-28",
           "quedan": 3,
           "pierde": "deserta",
-          "por": [[-66.3, -51], [-67.8, -52.5]]
+          "por": [[-67.6, -51.2], [-67.8, -52.5]]
         },
         {
           "lugar": "guam",
@@ -102,7 +101,7 @@
     { "id": "h3", "dato": "Magallanes muere en abril de 1521 en Mactán", "fuente": "elkano" },
     {
       "id": "h6",
-      "dato": "La Santiago naufraga en mayo de 1520, cerca del río Santa Cruz, mientras los demás invernan en San Julián; su gente se salva",
+      "dato": "La Santiago naufraga en mayo de 1520, cerca del río Santa Cruz, mientras los demás invernan más al norte; su gente se salva",
       "fuente": "crono"
     },
     {
