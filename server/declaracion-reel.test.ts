@@ -22,7 +22,8 @@ import { readCards } from './skills.ts'
 
 const APP = join(import.meta.dirname, '..')
 const SKILL = join(APP, 'skills', 'reel-collage')
-const PLANTILLA = join(SKILL, 'plantilla', 'src')
+// La plantilla con la que se hicieron los reels de antes de `escenas.json`: esos proyectos llevan su copia.
+const DE_ANTES = join(SKILL, 'reel-de-antes', 'src')
 
 const hayFfmpeg = !spawnSync('ffprobe', ['-version']).error && !spawnSync('ffmpeg', ['-version']).error
 
@@ -95,8 +96,8 @@ function datosDeAntes(ruta: string) {
 async function reel(trabajo: string, lista?: unknown[]) {
   const dir = join(trabajo, 'reel-prueba')
   mkdirSync(join(dir, 'public'), { recursive: true })
-  for (const n of ['src', 'package.json', 'tsconfig.json'])
-    cpSync(join(SKILL, 'plantilla', n), join(dir, n), { recursive: true })
+  cpSync(DE_ANTES, join(dir, 'src'), { recursive: true })
+  for (const n of ['package.json', 'tsconfig.json']) cpSync(join(SKILL, 'plantilla', n), join(dir, n))
   symlinkSync(join(APP, 'node_modules'), join(dir, 'node_modules'), 'junction')
   writeFileSync(join(dir, 'public', 'voz.json'), JSON.stringify(VOZ))
   if (lista) writeFileSync(join(dir, 'src', 'textos.json'), JSON.stringify(lista))
@@ -258,8 +259,8 @@ test('un reel de antes, sin lista, se declara y se abre como siempre', { skip: !
 })
 
 test('la plantilla dibuja los comentarios y los letreros solo desde la lista', () => {
-  const reel = readFileSync(join(PLANTILLA, 'Reel.tsx'), 'utf8')
-  const piezas = readFileSync(join(PLANTILLA, 'piezas.tsx'), 'utf8')
+  const reel = readFileSync(join(DE_ANTES, 'Reel.tsx'), 'utf8')
+  const piezas = readFileSync(join(DE_ANTES, 'piezas.tsx'), 'utf8')
   // En el sketch no hay ningún comentario ni letrero escrito a mano: los dibuja `Textos`, y nada más.
   assert.doesNotMatch(reel, /<(Comentario|Letrero)\b/)
   assert.match(reel, /<Textos \/>/)
@@ -272,7 +273,7 @@ test('la plantilla dibuja los comentarios y los letreros solo desde la lista', (
     'un Comentario o un Letrero fuera de Textos'
   )
   // La lista de ejemplo trae el comentario del gancho del sketch de ejemplo.
-  const lista = JSON.parse(readFileSync(join(PLANTILLA, 'textos.json'), 'utf8'))
+  const lista = JSON.parse(readFileSync(join(DE_ANTES, 'textos.json'), 'utf8'))
   assert.deepEqual(
     lista.map((t: { id: string; tipo: string }) => [t.id, t.tipo]),
     [['comentario', 'tarjeta']]

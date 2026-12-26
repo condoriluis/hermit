@@ -409,22 +409,22 @@
   {
     "id": "reel-collage",
     "title": "Reel de comedia",
-    "description": "Un sketch de comedia sobre cualquier tema o tu propio guion: un experto muy serio enseña a resolver una situación con pasos físicos absurdos, con tus poses recortadas sobre fotos reales y la voz que elijas.",
+    "description": "Una comedia de papel recortado sobre cualquier tema o tu propio guion: un presentador dibujado, o tú con tus fotos, se enreda en un problema de todos los días y cada intento sale peor. Cada frase con su acción, en vertical u horizontal.",
     "en": {
       "title": "Comedy reel",
-      "description": "A comedy sketch about any topic or from your own script: a very serious expert teaches how to handle a situation with absurd physical steps, with your poses cut out over real photos and the voice you choose.",
+      "description": "A cut-paper comedy about any topic or from your own script: an illustrated host, or you in your own photos, gets tangled up in an everyday problem and every attempt goes worse. Every line has its own action, vertical or horizontal.",
       "voz": {
-        "propia": "edge-tts voice"
+        "propia": "Auto-generated voice"
       },
       "etapas": {
-        "Fuentes": {
-          "nombre": "Sources"
-        },
-        "Material": {
-          "nombre": "Media"
+        "Investigación": {
+          "nombre": "Research"
         },
         "Guion": {
           "nombre": "Script"
+        },
+        "Escenas": {
+          "nombre": "Scenes"
         },
         "Voz": {
           "nombre": "Voice"
@@ -444,27 +444,25 @@
     "produce": "video",
     "icon": "risa",
     "voz": {
-      "propia": "Voz de edge-tts"
+      "propia": "Voz generada automáticamente"
     },
     "lote": {
       "prefijo": "reel-"
     },
     "etapas": [
       {
-        "nombre": "Fuentes",
-        "listo": "{fuentes/tema/transcripcion.txt,fuentes/tema/*.mp4,public/clip.mp4}",
-        "muestra": "{fuentes/tema/*.mp4,public/clip.mp4}",
-        "fase": "idea"
-      },
-      {
-        "nombre": "Material",
-        "listo": "fuentes/material/*",
-        "muestra": "fuentes/material/**/*.{png,jpg,jpeg,webp}",
+        "nombre": "Investigación",
+        "listo": "{fuentes/investigacion.md,fuentes/tema/*,public/clip.mp4}",
         "fase": "idea"
       },
       {
         "nombre": "Guion",
         "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Escenas",
+        "listo": "{escenas.json,src/Reel.tsx}",
         "fase": "guion"
       },
       {
