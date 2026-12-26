@@ -142,12 +142,15 @@ Este es el mapa:
 - Las galerías: `Piezas.tsx` pide todas las piezas terminadas (`GET /api/piezas`) y cada una enseña las de su tipo
   (`deTipo`): «Mis videos» (`MisVideos.tsx`), «Mis imágenes» (`MisImagenes.tsx`), «Mis artículos» (`MisArticulos.tsx`)
   y «Mis presentaciones» (`MisPresentaciones.tsx`), «Mis publicaciones» (`MisPublicaciones.tsx`, los posts de Facebook de la card `facebook-posts`), una por cada `produce`. El estante de inicio (`Carteles` en
-  `App.tsx`) enseña un grupo a la vez en una fila de pestañas por su `produce` (`GRUPOS`: Videos, Artículos, Imágenes,
+  `AppEstante.tsx`) enseña un grupo a la vez en una fila de pestañas por su `produce` (`GRUPOS`: Videos, Artículos, Imágenes,
   Presentaciones, Publicaciones y, sin `produce`, Herramientas; los grupos vacíos no se dibujan y el último elegido se recuerda).
   Al elegir un estilo, sus videos terminados ocupan el sitio de las cards (`/api/cards/<id>/videos`). En el servidor,
   `server/piezas.ts` lista cada tipo (`piezasDe`) y contesta esas rutas (`piezasApi`).
-  Cada card de video enseña de fondo su video más nuevo, la de imágenes su última imagen y la de artículos y la de
-  presentaciones y publicaciones la portada del último (`server/previas.ts`).
+  Cada card de video enseña la imagen de su estilo (`muestra` de `cards.json`, `web/public/estilos/`, 896×1200 y menos de
+  150 KB: lo mira `server/reglas-repo.test.ts`); encima, al pasar el ratón o con el teclado, rueda su video más nuevo o, si
+  no hay, sale qué hace. El título tapa el cuarto de abajo de la imagen. Sin `muestra`, o si no carga, de fondo va su video
+  más nuevo; en la de imágenes, su última imagen, y en la de artículos, presentaciones y publicaciones, la portada del
+  último (`server/previas.ts`).
 - «Usar en video» (la biblioteca de Imágenes, `UsarEnVideo.tsx`): copia una imagen del estudio o de un chat a un video del
   Editor (`/api/recortes/enviadas*`, `server/recortes/usar-en-video.ts`); sale en Medios › Imágenes, «De este video».
 - Los videos de clips (los estilos con `clips`, como las novelas): en la pestaña Video del hilo, la línea de tiempo

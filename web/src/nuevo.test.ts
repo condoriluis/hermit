@@ -45,7 +45,8 @@ const todo = { ...video[0], id: 'todo', title: 'Con todo', skill: 'todo', clips:
 const cards = [...video, todo, { id: 'sin', title: 'Sin campos', description: 'Una línea.' }, { id: 'video-manual', title: 'A mano', description: 'Una línea.' },
   { id: 'dos', title: 'Dos idiomas', description: 'Una línea.', skill: 'dos', produce: 'imagen', idiomas: ['es-419', 'en'] },
   { id: 'una', title: 'Un idioma', description: 'Una línea.', skill: 'una', produce: 'imagen' },
-  { ...video[0], id: 'palitos', title: 'Palitos', skill: 'palitos', formatos: ['vertical'], musicaDeSerie: true }]
+  { ...video[0], id: 'palitos', title: 'Palitos', skill: 'palitos', formatos: ['vertical'], musicaDeSerie: true },
+  { ...video[0], id: 'con-muestra', title: 'Con imagen', skill: 'con-muestra', muestra: 'estilos/uno.webp' }]
 window.ponerIdioma = ponerIdioma
 function Pagina() {
   const [card, setCard] = useState(cards[0])
@@ -187,6 +188,15 @@ test('mientras el estante se desplaza, un clic en un grupo lo cambia y las cards
   await p.locator('.desplazando').waitFor({ state: 'detached' })
   await p.mouse.move(...(await centro('.card', 'A mano')))
   assert.equal(await conRaton(), 1, 'ya quieto, la card responde')
+  await p.context().close()
+})
+
+test('elegir un estilo con su imagen abre la página de sus videos, aunque aún no tenga ninguno', { skip }, async () => {
+  const p = await abrir([1280, 800], true, false, {
+    rutas: { '/api/cards/con-muestra/videos': (r) => r.fulfill({ json: [] }) }
+  })
+  await elegir(p, 'Con imagen')
+  await p.locator('.estilo .estilo-vacio').waitFor()
   await p.context().close()
 })
 

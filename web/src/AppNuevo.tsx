@@ -359,7 +359,7 @@ export function NewSession(props: {
     elegir: (c) => (
       props.onPick(c),
       setDetalle(true),
-      setEnEstilo(esDeVideo(c) && !!previas[c.id] && c.id !== VIDEO_MANUAL),
+      setEnEstilo(esDeVideo(c) && (!!c.muestra || !!previas[c.id]) && c.id !== VIDEO_MANUAL),
       setNuevoManual(c.id === VIDEO_MANUAL)
     ),
     duplicar: (c) => void duplicar(c),
