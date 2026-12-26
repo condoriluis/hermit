@@ -22,7 +22,8 @@ ${[...readFileSync(join(import.meta.dirname, 'main.tsx'), 'utf8').matchAll(/^imp
 const larga = 'Qué hace este estilo, contado en más de una línea. '.repeat(6)
 const estilo = (id, muestra) => ({ id, title: 'Estilo ' + id, description: 'Hace ' + id + '. ' + larga, skill: id, produce: 'video', icon: 'claqueta', muestra })
 const cards = [
-  estilo('sin-video', 'estilos/uno.webp'), estilo('con-video', 'estilos/dos.webp'), { ...estilo('creditos', 'estilos/tres.webp'), clips: true },
+  estilo('sin-video', 'estilos/uno.webp'), estilo('con-video', 'estilos/dos.webp'), { ...estilo('creditos', 'estilos/tres.webp'), clips: true, title: 'Estilo creditos' },
+  { ...estilo('largo', 'estilos/uno.webp'), title: 'Estilo largo que no cabe en una línea' },
   estilo('rota', 'estilos/no-esta.webp'), estilo('rota-con-video', 'estilos/tampoco.webp'),
   estilo('sin-muestra'), estilo('sin-muestra-con-video'), estilo('de-fuera', 'https://fuera.test/estilos/uno.webp')
 ]
@@ -165,17 +166,17 @@ test('sin video propio, lo que hace el estilo sale sobre la muestra, sin pisar e
   skip
 }, async () => {
   const { p } = await abrir()
-  for (const id of ['sin-video', 'creditos']) {
+  for (const id of ['sin-video', 'creditos', 'largo que no cabe en una línea']) {
     await cartel(p, id).hover()
     await opaco(p, velo(p, id), '1')
     const caja = (sel: string) => cartel(p, id).locator(sel).boundingBox()
-    const [card, desc, pie, acciones] = (await Promise.all(
-      [':scope', '.card-desc', '.card-pie', '.card-actions'].map((s) =>
+    const [card, desc, titulo, acciones] = (await Promise.all(
+      [':scope', '.card-desc', '.card-title', '.card-actions'].map((s) =>
         s === ':scope' ? cartel(p, id).boundingBox() : caja(s)
       )
     )) as { x: number; y: number; width: number; height: number }[]
     assert.ok(desc.y >= acciones.y + acciones.height, `${id}: la descripción pisa las acciones`)
-    assert.ok(desc.y + desc.height <= pie.y + 12, `${id}: la descripción pisa el título`)
+    assert.ok(desc.y + desc.height <= titulo.y, `${id}: la descripción pisa el título`)
     assert.ok(desc.x >= card.x && desc.x + desc.width <= card.x + card.width)
     if (id === 'creditos') {
       const cinta = (await caja('.card-cinta'))!
@@ -233,5 +234,21 @@ test('la muestra que tarda no mueve nada: el cartel mide lo mismo antes y despu�
   assert.equal(antes?.width, con?.width)
   assert.equal(antes?.height, con?.height)
   assert.ok(Math.abs(con!.width / con!.height - 3 / 4) < 0.01)
+  await p.context().close()
+})
+
+test('un título largo toma dos líneas hacia arriba, entero, sin mover su cartel ni los demás', { skip }, async () => {
+  const { p } = await abrir()
+  const largo = cartel(p, 'largo que no cabe en una línea')
+  const titulo = largo.locator('.card-title')
+  assert.ok(await titulo.evaluate((e) => e.scrollHeight <= e.clientHeight && e.scrollWidth <= e.clientWidth))
+  const [uno, dos, corto] = [(await largo.boundingBox())!, (await titulo.boundingBox())!, cartel(p, 'sin-video')]
+  assert.ok(dos.height > (await corto.locator('.card-title').boundingBox())!.height * 1.8)
+  assert.equal(uno.height, (await corto.boundingBox())!.height)
+  const pie = async (c: typeof largo) => {
+    const [a, b] = [(await c.boundingBox())!, (await c.locator('.card-uso').boundingBox())!]
+    return Math.round(a.y + a.height - b.y - b.height)
+  }
+  assert.equal(await pie(largo), await pie(corto), 'el uso queda a la misma altura')
   await p.context().close()
 })
