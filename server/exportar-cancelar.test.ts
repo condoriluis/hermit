@@ -1,13 +1,26 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import childProcess, { type ChildProcess, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { EventEmitter, once } from 'node:events'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { after, before, test } from 'node:test'
+import { after, before, type TestContext, test } from 'node:test'
 import { CARD, servirEditor } from '../scripts/editor-de-prueba.ts'
 import type { EstadoRearme } from '../shared/recortes.ts'
 import { rutaPython } from './medios.ts'
+import { cancelar, estadoDe, exportando, exportDelEditor } from './recortes/exportar.ts'
 
 /*
  * «Cancelar» de «Exportar MP4» (Spec 21.E): para todos los programas del export (`unir.py` y sus FFmpeg), deja el MP4 de
@@ -156,4 +169,180 @@ test('cancelar a mitad para todo, deja el MP4 de antes y la caché, y el siguien
   assert.ok(hechos < total, `rehízo ${hechos} de ${total} tramos: lo de antes de cancelar no se reutilizó`)
   assert.notEqual(md5(mp4), antes, 'el MP4 nuevo, con el otro color')
   assert.ok(!existsSync(join(proyecto, 'out', '_a.mp4')))
+})
+
+/*
+ * Cancelar cuando el programa del export ya acabó (issue 737): el sistema puede haberle dado su número a otro, así que no
+ * se manda ninguna parada. Con un `final.py` y un `unir.py` de mentira, y las paradas apuntadas en vez de mandadas: aquí
+ * no se cierra nada por su número.
+ */
+const hayPython = !spawnSync(python, ['--version']).error
+const NUEVO = 'el MP4 nuevo'
+const LISTO = 'import sys, time, pathlib\n'
+/** El `unir.py` de mentira: deja el MP4 nuevo donde se le pide y acaba bien. */
+const UNE = `${LISTO}pathlib.Path(sys.argv[sys.argv.index('--salida') + 1]).write_text('${NUEVO}')\n`
+/** Espera a que la prueba deje el archivo `seguir` en el proyecto, 60 s como mucho. */
+const esperaA = (dir: string) => `
+for _ in range(1200):
+    if pathlib.Path(${JSON.stringify(join(dir, 'seguir'))}).exists(): break
+    time.sleep(0.05)
+`
+
+/** Un proyecto con un MP4 terminado, sus programas de mentira y lo que el export lanza y para. */
+function deMentira(t: TestContext, programas: (dir: string) => { unir: string; final?: string }) {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'hermit-cancelar-fin-')))
+  const mp4 = join(dir, 'out', 'a.mp4')
+  const { unir, final } = programas(dir)
+  mkdirSync(join(dir, 'out'))
+  writeFileSync(mp4, 'el MP4 de antes')
+  writeFileSync(join(dir, 'unir.py'), unir)
+  if (final) {
+    // `src/` más nuevo que el MP4: el export corre antes `final.py`.
+    writeFileSync(join(dir, 'final.py'), final)
+    mkdirSync(join(dir, 'src'))
+    writeFileSync(join(dir, 'src', 'a.ts'), '')
+    utimesSync(mp4, new Date(1e12), new Date(1e12))
+  }
+  const paradas: string[] = []
+  const lanzados: string[] = []
+  const lanzar = childProcess.spawn
+  /** Lo que se hace con cada programa recién lanzado, antes de que el export lo escuche. */
+  let alLanzar = (_nombre: string, _proc: ChildProcess) => {}
+  t.mock.method(childProcess, 'spawn', ((programa: string, args: string[], opciones: object) => {
+    if (programa === 'taskkill') {
+      paradas.push('taskkill')
+      return new EventEmitter()
+    }
+    const proc = lanzar(programa, args, opciones)
+    const nombre = args.includes(join(dir, 'unir.py')) ? 'unir.py' : 'final.py'
+    lanzados.push(nombre)
+    alLanzar(nombre, proc)
+    return proc
+  }) as typeof lanzar)
+  syncBuiltinESMExports()
+  t.mock.method(process, 'kill', (_pid: number, senal: string) => {
+    paradas.push(senal)
+    return true
+  })
+  t.after(() => {
+    t.mock.restoreAll()
+    syncBuiltinESMExports()
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  })
+  const { lanzarRearme } = exportDelEditor({
+    unir: join(dir, 'unir.py'),
+    planDelExport: async () => ({
+      card: undefined,
+      estilo: 'prueba',
+      nombre: 'a',
+      salida: mp4,
+      formato: 'vertical',
+      exportar: undefined
+    }),
+    regenerando: new Set<string>(),
+    trabajaEnPieza: () => false,
+    finalDelEstilo: () => (final ? join(dir, 'final.py') : undefined)
+  })
+  return {
+    dir,
+    mp4,
+    paradas,
+    lanzados,
+    /** Exporta y, cuando `programa` avisa con `evento` y el export ya lo atendió, corre `hacer`. */
+    async exportar(programa: string, evento: 'spawn' | 'exit' | 'close', hacer: (proc: ChildProcess) => void) {
+      const hecho = new Promise<void>((listo, mal) => {
+        alLanzar = (nombre, proc) => {
+          if (nombre !== programa) return
+          proc.once(evento, () =>
+            process.nextTick(() => {
+              try {
+                hacer(proc)
+                listo()
+              } catch (e) {
+                mal(e)
+              }
+            })
+          )
+        }
+      })
+      assert.deepEqual(await lanzarRearme(dir, undefined), { ok: true })
+      await hecho
+    },
+    async fin() {
+      for (let i = 0; i < 1200 && exportando.has(dir); i++) await espera(50)
+      return estadoDe(dir)
+    }
+  }
+}
+
+test('cancelar entre final.py y unir.py cancela sin parar a nadie', { skip: !hayPython }, async (t) => {
+  const p = deMentira(t, () => ({ unir: UNE, final: LISTO }))
+  await p.exportar('final.py', 'close', () => assert.equal(cancelar(p.dir), true))
+  const e = await p.fin()
+  assert.equal(e.estado, 'interrumpido')
+  assert.equal(e.cancelado, true)
+  assert.deepEqual(p.paradas, [])
+  assert.deepEqual(p.lanzados, ['final.py'], 'unir.py no arranca')
+  assert.equal(readFileSync(p.mp4, 'utf8'), 'el MP4 de antes')
+})
+
+/** El export acabó, con su MP4 nuevo anotado entero. */
+function acabado(p: ReturnType<typeof deMentira>, e: EstadoRearme) {
+  assert.equal(e.estado, 'listo')
+  assert.equal(e.cancelado, undefined)
+  assert.equal(readFileSync(p.mp4, 'utf8'), NUEVO)
+  const { exportado } = JSON.parse(readFileSync(join(p.dir, 'revision', 'maestro.json'), 'utf8'))
+  assert.equal(exportado.sha256, createHash('sha256').update(NUEVO).digest('hex'))
+}
+
+for (const evento of ['exit', 'close'] as const)
+  test(`cancelar tras acabar bien unir.py («${evento}») no para a nadie y el export acaba`, {
+    skip: !hayPython
+  }, async (t) => {
+    const p = deMentira(t, () => ({ unir: UNE }))
+    await p.exportar('unir.py', evento, () => assert.equal(cancelar(p.dir), false))
+    acabado(p, await p.fin())
+    assert.deepEqual(p.paradas, [])
+  })
+
+test('si unir.py acaba bien al cancelarlo, el export acaba, y a los 3 s no se para a nadie', {
+  skip: !hayPython
+}, async (t) => {
+  const p = deMentira(t, (dir) => ({ unir: `${LISTO}${esperaA(dir)}${UNE}` }))
+  let alos3s: (() => void) | undefined
+  await p.exportar('unir.py', 'spawn', () => {
+    const reloj = t.mock.method(globalThis, 'setTimeout', (f: () => void) => {
+      alos3s = f
+      return { unref() {} }
+    })
+    assert.equal(cancelar(p.dir), true)
+    reloj.mock.restore()
+  })
+  const parada = process.platform === 'win32' ? 'taskkill' : 'SIGTERM'
+  assert.deepEqual(p.paradas, [parada], 'al que corre sí se le para')
+  writeFileSync(join(p.dir, 'seguir'), '')
+  acabado(p, await p.fin())
+  if (process.platform !== 'win32') assert.ok(alos3s)
+  alos3s?.()
+  assert.deepEqual(p.paradas, [parada])
+})
+
+test('lo que queda de un programa que acabó se para con su grupo', {
+  skip: !hayPython || process.platform === 'win32'
+}, async (t) => {
+  const p = deMentira(t, (dir) => ({
+    unir: UNE,
+    // El hijo se queda con la salida de `final.py`, que acaba sin esperarlo.
+    final: `import subprocess, sys\nsubprocess.Popen([sys.executable, '-c', ${JSON.stringify(LISTO + esperaA(dir))}])\n`
+  }))
+  let cerrado: Promise<unknown> | undefined
+  await p.exportar('final.py', 'exit', (proc) => {
+    cerrado = once(proc, 'close')
+    assert.equal(cancelar(p.dir), true)
+  })
+  assert.deepEqual(p.paradas, ['SIGTERM'])
+  writeFileSync(join(p.dir, 'seguir'), '')
+  await cerrado
+  assert.equal((await p.fin()).estado, 'interrumpido')
+  assert.deepEqual(p.lanzados, ['final.py'])
 })

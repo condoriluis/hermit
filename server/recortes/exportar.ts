@@ -25,6 +25,7 @@ import { guardar } from '../disco.ts'
 import { type ErrorHttp, falla } from '../http.ts'
 import { rutaPython } from '../medios.ts'
 import { BANDERAS } from '../requisitos.ts'
+import { matarArbol } from '../rpc-lineas.ts'
 import { SKILLS } from '../skills.ts'
 import { dePython, enEspanol } from '../textos/exportar/de-python.ts'
 import { dicho, enIdioma } from '../textos/index.ts'
@@ -60,10 +61,11 @@ type Etapa = Pick<Estado, 'etapa' | 'clave' | 'datos'>
 const etapaDe = ({ texto, clave, datos }: Dicho & { texto: string }): Etapa => ({ etapa: texto, clave, datos })
 
 /**
- * Un export en curso: el programa que corre ahora (`final.py` o `unir.py`), si se pidió cancelarlo y si ya acabó
- * (`cerrado`: solo falta cerrar su registro y guardar su estado final; ya no se puede cancelar).
+ * Un export en curso: el programa que corre ahora (`final.py` o `unir.py`; ninguno entre uno y otro, ni al acabar), si se
+ * pidió cancelarlo, si `unir.py` ya acabó bien (`hecho`: su MP4 ya está en su lugar) y si ya acabó todo (`cerrado`: solo
+ * falta cerrar su registro y guardar su estado final). Hecho o cerrado, ya no se puede cancelar.
  */
-type Exportacion = { proc?: ChildProcess; cancelado: boolean; cerrado: boolean }
+type Exportacion = { proc?: ChildProcess; cancelado: boolean; hecho: boolean; cerrado: boolean }
 
 /** El export en curso por proyecto: si el servidor se reinicia, el estado guardado queda «interrumpido». */
 const corriendo = new Map<string, Exportacion>()
@@ -91,19 +93,29 @@ export const exportando = { has: (proyecto: string) => corriendo.has(proyecto) }
 export const proyectosExportando = (): string[] => [...corriendo.keys()]
 
 /**
- * Para el árbol entero de un export. En Windows, `taskkill /T /F`. En Mac y Linux, SIGTERM al grupo (FFmpeg y Node
- * acaban limpios, y Remotion cierra su Chrome) y, si a los 3 s algo sigue, SIGKILL.
+ * Apunta el programa que corre ahora y lo olvida en cuanto se cierra: el sistema puede darle su número a otro, y
+ * «Cancelar» cerraría un programa ajeno. Se cierra al acabar él y soltar su salida todo lo que la usa: mientras quede un
+ * hijo suyo con ella, su grupo existe y el número sigue siendo suyo.
+ */
+function seguir(e: Exportacion, proc: ChildProcess) {
+  e.proc = proc
+  proc.on('close', () => {
+    if (e.proc === proc) e.proc = undefined
+  })
+}
+
+/**
+ * Para el árbol entero de lo que corre ahora, si corre algo. En Windows, `matarArbol`, que no toca al que ya acabó. En
+ * Mac y Linux, SIGTERM al grupo (FFmpeg y Node acaban limpios, y Remotion cierra su Chrome) y, si a los 3 s algo sigue,
+ * SIGKILL.
  */
 function pararExport(e: Exportacion) {
-  const pid = e.proc?.pid
-  if (!pid) return
-  if (!APARTE) {
-    spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () =>
-      e.proc?.kill()
-    )
-    return
-  }
+  const { proc } = e
+  if (!proc?.pid) return
+  if (!APARTE) return matarArbol(proc)
+  const { pid } = proc
   const grupo = (senal: NodeJS.Signals) => {
+    if (e.proc !== proc) return
     try {
       process.kill(-pid, senal)
     } catch {
@@ -111,15 +123,13 @@ function pararExport(e: Exportacion) {
     }
   }
   grupo('SIGTERM')
-  setTimeout(() => {
-    if (!e.cerrado) grupo('SIGKILL')
-  }, 3000).unref()
+  setTimeout(() => grupo('SIGKILL'), 3000).unref()
 }
 
-/** Cancela el export en curso de un proyecto. `false` si no hay ninguno, o si ya acabó y solo se está cerrando. */
+/** Cancela el export en curso de un proyecto. `false` si no hay ninguno, o si su archivo ya está hecho o ya acabó. */
 export function cancelar(proyecto: string): boolean {
   const e = corriendo.get(proyecto)
-  if (!e || e.cerrado) return false
+  if (!e || e.hecho || e.cerrado) return false
   if (!e.cancelado) {
     e.cancelado = true
     pararExport(e)
@@ -274,7 +284,7 @@ export function exportDelEditor({
       ...(audiosTraidos ? ['--audios', audiosTraidos] : [])
     ]
 
-    const exportacion: Exportacion = { cancelado: false, cerrado: false }
+    const exportacion: Exportacion = { cancelado: false, hecho: false, cerrado: false }
     corriendo.set(proyecto, exportacion)
     // Dónde dibuja `unir.py` las máscaras de los efectos. La borra él al acabar, y aquí `acabar`: a uno cancelado se le
     // mata y no llega a borrarla.
@@ -321,15 +331,17 @@ export function exportDelEditor({
     /**
      * Cómo acaba un export, siempre: cierra el registro, espera a que esté entero en el disco (o a que no se pueda
      * escribir) y solo entonces guarda el estado final. Sin `final`, acabó con error. Uno cancelado queda
-     * «interrumpido», con el MP4 de antes igual (`unir.py` solo lo reemplaza al acabar). Un programa que no arranca
-     * avisa dos veces (`error` y `close`): cuenta la primera.
+     * «interrumpido», con el MP4 de antes igual (`unir.py` solo lo reemplaza al acabar); si `unir.py` llegó a acabar
+     * bien, el MP4 ya es el nuevo y el export acabó. Un programa que no arranca avisa dos veces (`error` y `close`):
+     * cuenta la primera.
      */
     const acabar = async (final: Partial<Estado> = {}) => {
       if (exportacion.cerrado) return
       exportacion.cerrado = true
-      const como: Partial<Estado> = exportacion.cancelado
-        ? { estado: 'interrumpido', cancelado: true, ...etapaDe(dicho('exportar', 'cancelado')) }
-        : { estado: 'error', codigo: -1, ...final }
+      const como: Partial<Estado> =
+        exportacion.cancelado && !exportacion.hecho
+          ? { estado: 'interrumpido', cancelado: true, ...etapaDe(dicho('exportar', 'cancelado')) }
+          : { estado: 'error', codigo: -1, ...final }
       log.end()
       await finished(log).catch((e) => {
         falloLog ??= e
@@ -417,7 +429,7 @@ export function exportDelEditor({
           env: { ...process.env, HERMIT_RENDER: 'editor', HERMIT_EFECTOS: mascaras }
         }
       )
-      exportacion.proc = proc
+      seguir(exportacion, proc)
       if (necesitaRender) guardarEstado({ progreso: 66, ...etapaDe(dicho('exportar', 'rearmandoVideo')) })
       let bufOut = ''
       let motivo = ''
@@ -455,8 +467,11 @@ export function exportDelEditor({
         }
       })
       proc.stderr?.on('data', anotar)
+      proc.on('exit', (codigo) => {
+        exportacion.hecho = codigo === 0
+      })
       proc.on('close', async (codigo) => {
-        if (exportacion.cerrado || exportacion.cancelado) return acabar()
+        if (exportacion.cerrado || (exportacion.cancelado && !exportacion.hecho)) return acabar()
         if (codigo === 0 && maestroDoc && salidaPost) {
           try {
             const { mtimeMs, size } = statSync(salidaPost)
@@ -496,7 +511,7 @@ export function exportDelEditor({
         windowsHide: true,
         detached: APARTE
       })
-      exportacion.proc = p1
+      seguir(exportacion, p1)
       let buf1 = ''
       p1.stdout?.on('data', (t) => {
         const s = String(t)
