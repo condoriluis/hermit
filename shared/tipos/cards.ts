@@ -52,7 +52,7 @@ export interface Card {
   voz?: false | { propia: string }
   /**
    * Sabe ponerle música de fondo bajo la voz (`video-base/scripts/musica.py`): el compositor deja elegirla y manda la
-   * línea `Música:` (`lineaMusica`). Apagada si no la eliges; la card recuerda la última elección.
+   * línea `Música:` (`lineaMusica`). Apagada si no la eliges (salvo `musicaDeSerie`); la card recuerda la última elección.
    */
   musica?: true
   /**
@@ -61,6 +61,11 @@ export interface Card {
    * línea `Música:` lleva su nombre o su ruta. Sin esto, la música es solo la sintetizada del estilo.
    */
   musicaPistas?: true
+  /**
+   * Su estilo lleva música de serie (Stickman): sin elegir, el selector empieza en «Automática», que es lo que hace, y
+   * «Sin música» la quita.
+   */
+  musicaDeSerie?: true
   /**
    * Su video se arma con clips de Google Flow (`generar_video`, gastan créditos): el compositor deja elegir el modelo
    * en «Clips» y la línea `Duración:` habla de repartir clips de 8 s. Sin esto, la card arma su video con material de

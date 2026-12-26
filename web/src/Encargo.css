@@ -13,5 +13,6 @@
 .encargo-nota { margin: 2px 0 0; font-size: var(--texto-12); color: var(--muted); }
 /* Una elección que no se puede usar, junto a su menú, aquí y en «Nuevo chat». */
 .encargo-aviso { padding: 3px 9px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-size: var(--texto-12); line-height: 1.4; }
+.encargo-aviso .link { color: inherit; text-decoration: underline; }
 /* El error se parte en renglones antes que mandar Enviar a otro, a la izquierda. */
 .composer-bar > .bad { flex: 1 1 12em; text-align: right; }

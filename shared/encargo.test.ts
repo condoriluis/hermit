@@ -7,6 +7,7 @@ import {
   type Encargo,
   encargoDeTexto,
   formatoEscrito,
+  formatoHecho,
   formatosDe,
   leerEncargo,
   lineasDelEncargo,
@@ -100,7 +101,12 @@ function deAntes(c: Card, e: Encargo, sinTexto: boolean): string[] {
       `Serie: ${e.serie.nombre} (${e.serie.archivo}; cómo se usa, en video-base/SERIES.md)${sinTexto ? '. Elige tú el tema.' : ''}`,
     e.marca && `Marca: ${e.marca}`,
     c.elencos?.some((x) => x.id === e.elenco) && `Elenco: ${e.elenco} (${c.skill}/elencos/${e.elenco}.md)`,
-    e.formato && /^\D+$/.test(e.formato) && `Formato: ${e.formato}`,
+    // Las que solo hacen uno (#693): si se pidió el otro, sale el suyo y lo dice.
+    e.formato &&
+      /^\D+$/.test(e.formato) &&
+      (c.formatos && !(c.formatos as string[]).includes(e.formato)
+        ? `Formato: ${c.formatos[0]} (este estilo no hace ${e.formato})`
+        : `Formato: ${e.formato}`),
     e.duracion &&
       (c.clips
         ? `Duración: ${e.duracion} (${e.duracion === '65 a 90 s' ? 'de 9 a 12 clips: ' : ''}reparte los clips de 8 s y recorta al final; video-base/DURACION.md)`
@@ -155,7 +161,9 @@ test('las líneas que Hermit escribe se vuelven a leer enteras, en cualquier car
         const leido = encargoDeTexto(mensaje)
         // `Marca:` sola no se distingue de una que escribió el usuario.
         const sola = lineas.length === 1 && lineas[0].startsWith('Marca:')
-        assert.deepEqual(leido ? lineasDelEncargo(c, leido) : [], sola ? [] : lineasDelEncargo(c, e), mensaje)
+        // El formato se lee ya con el que sale: el que no se hace no vuelve.
+        const otra = lineasDelEncargo(c, e).map((l) => l.replace(/ \(este estilo no hace [\w:]+\)$/, ''))
+        assert.deepEqual(leido ? lineasDelEncargo(c, leido) : [], sola ? [] : otra, mensaje)
       }
   const lote = 'Los faros\n\nFormato: vertical\n\nEnlace: https://a.test/1\n\nLote: video 1 de 2. Carpeta: /t/lote-01'
   assert.deepEqual(encargoDeTexto(lote), { formato: 'vertical' })
@@ -217,16 +225,24 @@ test('cada card ofrece los formatos que hace: sin `formatos`, todos los de su cl
   assert.deepEqual(formatosDe(card()), [])
 })
 
-test('un formato que la card no hace no se cambia ni se pierde: queda como se pidió, para poder decirlo', () => {
+test('un formato que la card no hace: lo escrito se queda, y el agente sabe en cuál sale y por qué', () => {
   const vertical = card({ produce: 'video', formatos: ['vertical'] })
-  assert.deepEqual(conEncargo(vertical, { formato: 'horizontal' }, 'Un faro'), {
-    texto: 'Un faro\n\nFormato: horizontal',
-    encargo: { formato: 'horizontal' }
-  })
-  assert.deepEqual(conEncargo(vertical, { formato: 'vertical' }, 'Un faro\n\nFormato: horizontal'), {
-    texto: 'Un faro\n\nFormato: horizontal',
-    encargo: { formato: 'horizontal' }
-  })
+  const linea = 'Formato: vertical (este estilo no hace horizontal)'
+  const dicho = { texto: `Un faro\n\n${linea}`, encargo: { formato: 'vertical' } }
+  assert.deepEqual(conEncargo(vertical, { formato: 'horizontal' }, 'Un faro'), dicho)
+  const escrito = 'Un faro\n\nFormato: horizontal'
+  for (const dato of [{ formato: 'vertical' }, undefined])
+    assert.deepEqual(conEncargo(vertical, dato, escrito), {
+      texto: `${escrito}\n\n${linea}`,
+      encargo: { formato: 'vertical' }
+    })
+  // Un hilo de antes que guardó el que no se hace: al repetir su encargo va el de verdad, y se vuelve a leer.
+  assert.deepEqual(lineasDelEncargo(vertical, { formato: 'horizontal' }), [linea])
+  assert.deepEqual(encargoDeTexto(dicho.texto), { formato: 'vertical' })
+  // El que sí hace va como siempre, y las demás cards no cambian.
+  assert.equal(conEncargo(vertical, { formato: 'vertical' }, 'Un faro').texto, 'Un faro\n\nFormato: vertical')
+  assert.equal(formatoHecho(card({ produce: 'video' }), 'horizontal'), 'horizontal')
+  assert.deepEqual(conEncargo(card({ produce: 'video' }), undefined, escrito), { texto: escrito })
 })
 
 test('lo que no tiene la forma se deja fuera, y ningún nombre escribe otra línea', () => {

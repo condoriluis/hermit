@@ -284,7 +284,9 @@ export const en: Textos<typeof es> = {
     sinLlave: (motor) => `No ${motor} key: add it in Settings or pick another voice`,
     sinChatGPT: 'ChatGPT isn’t connected: connect it in Settings or pick another option',
     sinPista: 'That track is no longer in the library: pick another',
-    sinModelo: 'That model is no longer available: pick another'
+    sinModelo: 'That model is no longer available: pick another',
+    sinFormato: (pedido, hace) => `This style can’t do ${pedido}: only ${hace}.`,
+    usarFormato: (hace) => `Make it ${hace}`
   },
   edicionSinGuardar: 'Couldn’t save your edits to the video, so the message wasn’t sent. Try again.',
   noSalio: (principio) => `Your message wasn’t sent: “${principio}”`,

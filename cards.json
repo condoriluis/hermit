@@ -120,6 +120,7 @@
     "produce": "video",
     "formatos": ["vertical"],
     "musica": true,
+    "musicaDeSerie": true,
     "icon": "monigote",
     "etapas": [
       {

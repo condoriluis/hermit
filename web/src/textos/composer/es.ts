@@ -300,7 +300,9 @@ export const es = {
     sinLlave: (motor: string) => `Sin llave de ${motor}: ponla en Opciones o elige otra voz`,
     sinChatGPT: 'ChatGPT no está conectado: conéctalo en Opciones o elige otra opción',
     sinPista: 'Esa pista ya no está en la biblioteca: elige otra',
-    sinModelo: 'Ese modelo ya no está: elige otro'
+    sinModelo: 'Ese modelo ya no está: elige otro',
+    sinFormato: (pedido: string, hace: string) => `Este estilo no hace ${pedido}: solo ${hace}.`,
+    usarFormato: (hace: string) => `Hacerlo en ${hace}`
   },
   // mandar.ts
   edicionSinGuardar: 'No pude guardar lo que editaste en el video, así que no mandé el mensaje. Inténtalo otra vez.',
