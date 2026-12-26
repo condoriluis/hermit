@@ -91,7 +91,8 @@ siempre, con `scripts/final.py`; `scripts/revisar.py <segundos>` saca su hoja. L
 
 ## Lo que hay dentro
 
-`scripts/`: `nuevo.py`, `hacer.py`, `cuadro.py`, `final.py` y `escenas.py` (lo que `--revisa` comprueba); `recortar.py`, para las
-fotos del usuario; los demás son de los proyectos de antes. `components/`: `director.py` (planos, capas y pasos de una escena a
-otra), `actos.py` (las acciones), `lugares.py`, `papel.py` (imprimir y recortar), `aspecto.py` y `partitura.py` (la música).
+`scripts/`: `nuevo.py`, `hacer.py`, `cuadro.py`, `final.py` y `escenas.py` (lo que `--revisa` comprueba); `recortar.py`,
+para las fotos del usuario; los demás son de los proyectos de antes. `components/`: `director.py` (planos, capas y pasos
+de una escena a otra), `actos.py` (las acciones), `catalogo.py` (qué hay: lugares, medidas, estructuras), `lugares.py`,
+`papel.py` (imprimir y recortar), `aspecto.py` y `partitura.py` (la música).
 `assets/`: las figuras y los objetos, dibujados con los programas de `taller/`, como la música y los efectos: no son de nadie más.

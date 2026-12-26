@@ -18,9 +18,8 @@ import aspecto  # noqa: E402
 import variedad  # noqa: E402
 from actos import ACCIONES, FUERZA, RESULTADOS  # noqa: E402
 from bancos import es_local, revisar_item  # noqa: E402
-from director import ASSETS, ESTRUCTURAS, PERSONAS, de_quien, poses_del_usuario  # noqa: E402
+from catalogo import ASSETS, ESTRUCTURAS, FORMATOS, LUGARES, PERSONAS, de_quien, poses_del_usuario  # noqa: E402
 from hechos import errores_del_guion, leer_hechos, leer_imagenes, sin_dueno  # noqa: E402
-from lugares import FORMATOS, LUGARES  # noqa: E402
 from monetizar import mal_escrito  # noqa: E402
 from momentos import anclar, busca, errores_mojibake, palabras_de, roto, texto_guion  # noqa: E402
 

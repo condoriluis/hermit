@@ -15,10 +15,10 @@ import shutil
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from comun import PROYECTO, SKILL  # noqa: E402
+from comun import PROYECTO, SKILL  # noqa: E402  deja video-base en sys.path
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+from PIL import Image, ImageDraw  # noqa: E402
 from recorte import alfa  # noqa: E402  de video-base: el mismo recorte que usa El Diff
 
 

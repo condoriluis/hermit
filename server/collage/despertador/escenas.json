@@ -14,7 +14,7 @@
       "quien": "yo",
       "a": "rival",
       "que": "mazo",
-      "golpe": "despertador",
+      "golpe": "juicio",
       "resultado": "aplastado",
       "letrero": "Mi despertador, a juicio"
     },
@@ -32,7 +32,8 @@
       "accion": "cuenta",
       "quien": "yo",
       "valor": "5:00",
-      "golpe": "mañana",
+      "que": "despertador",
+      "golpe": "cinco",
       "marca": true
     },
     {
