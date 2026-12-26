@@ -1,0 +1,11 @@
+/* Auditoría: el papel de trabajo. Puntos de cuadrícula, esquinas marcadas y un lector que barre de arriba abajo. */
+.po-suelo-fondo::after, .po-suelo-reves::after { content: ""; position: absolute; inset: 0; background-image: radial-gradient(circle, currentColor 2.5px, transparent 3px); background-size: 54px 54px; background-position: center; color: var(--po-letra); opacity: 0.13; }
+.po-suelo-reves::after { color: var(--po-reves-letra); }
+.po-franja { border: 4px dashed color-mix(in srgb, currentColor 60%, transparent); }
+.po-sello { margin: 0; }
+.po-cuenta i { height: 8px; }
+.po-hoja { border-radius: 0; box-shadow: none; }
+.po-hoja::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 34px; background: repeating-linear-gradient(var(--po-tinta) 0 3px, transparent 3px 40px); opacity: 0.3; }
+.po-ficha, .po-mitad.po-antes, .po-mapa { background-color: var(--po-fondo); border: 4px dashed color-mix(in srgb, var(--po-letra) 55%, transparent); }
+.po-ficha.po-paga { background-color: var(--po-acento); border: 0; }
+.po-ficha-reves { background-color: var(--po-reves); border-color: color-mix(in srgb, var(--po-reves-letra) 55%, transparent); }

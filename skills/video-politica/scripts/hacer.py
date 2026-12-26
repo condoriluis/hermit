@@ -3,10 +3,12 @@ El video de «Política sin filtro», del proyecto a `out/politica-<nombre>.mp4`
 (`../video-base/MOTOR.md`):
 
     python -I -B -X utf8 <skill>/scripts/hacer.py [--en <carpeta>] [--revisa] [--formato vertical|horizontal] [--nombre <n>]
+                                                  [--imagenes chatgpt|gemini|"<modelo de Flow>"]
 
 `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit; sin ella, el directorio actual.
 
-Lo que el agente deja en el proyecto:
+Un análisis (un proyecto de `nuevo.py`, o uno cuyo `montaje.json` lleva `aspecto`) lo hace `analizar.py`: ahí está lo que el
+agente deja en él. Todo lo que sigue es lo de los videos de antes, que se hacen igual que siempre:
 - `fuentes/caso.md`: los hechos, cifras oficiales y citas que respaldan el análisis.
 - `guion.md`: la narración en los 5 bloques del formato (las líneas en negrita son textos en pantalla, no narración).
 - `fuentes/voz/*.wav` (VOZ.md de video-base: ahí la deja `generar_voz`; `public/voz.wav` o `voz.wav` valen como
@@ -52,6 +54,7 @@ from pistas import a_public, duracion_wav, ganancia_musica  # noqa: E402
 from comp import FPS  # noqa: E402
 import director  # noqa: E402
 import monetizar  # noqa: E402
+from revisar import es_analisis  # noqa: E402
 
 # `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit: el proyecto no depende del directorio donde se
 # corra; sin ella, el directorio actual.
@@ -59,7 +62,8 @@ _args = sys.argv[1:]
 _en = _args[_args.index("--en") + 1] if "--en" in _args[:-1] else ""
 formato_arg = _args[_args.index("--formato") + 1] if "--formato" in _args[:-1] else None
 nombre_arg = _args[_args.index("--nombre") + 1] if "--nombre" in _args[:-1] else None
-if ("--formato" in _args and formato_arg is None) or ("--nombre" in _args and nombre_arg is None):
+imagenes_arg = _args[_args.index("--imagenes") + 1] if "--imagenes" in _args[:-1] else None
+if ("--formato" in _args and formato_arg is None) or ("--nombre" in _args and nombre_arg is None) or ("--imagenes" in _args and imagenes_arg is None):
     sys.exit(__doc__)
 PROYECTO = Path(_en).resolve() if _en else Path.cwd()
 # La carpeta de las skills no es un proyecto: el video no lo vería nadie.
@@ -265,10 +269,14 @@ def main() -> None:
     if formato not in FORMATOS:
         sys.exit('--formato es "vertical" u "horizontal".')
     # Los valores de las opciones no son argumentos sueltos: un nombre de más es un error del que llama.
-    sueltos = {v for v in (_en, formato_arg, nombre_arg) if v}
+    sueltos = {v for v in (_en, formato_arg, nombre_arg, imagenes_arg) if v}
     if [a for a in _args if not a.startswith("--") and a not in sueltos]:
         sys.exit(__doc__)
     revisa = "--revisa" in _args
+    if es_analisis(PROYECTO):
+        from analizar import analizar  # aquí: un video de antes no lo necesita
+
+        return analizar(PROYECTO, formato_arg, nombre_arg, imagenes_arg, revisa)
 
     for f in ("fuentes/caso.md", "guion.md", "montaje.json"):
         if not (PROYECTO / f).exists():

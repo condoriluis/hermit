@@ -1,0 +1,240 @@
+"""
+Un análisis, del proyecto a `out/politica-<nombre>.mp4`, con el contrato del motor (`../video-base/MOTOR.md`). Lo llama
+`hacer.py`, que es lo que se corre; los videos de antes, con sus fotos y titulares, no pasan por aquí.
+
+Lo que el agente deja en el proyecto (SKILL.md dice cómo se escribe cada cosa):
+- `fuentes/investigacion.md`: los hechos con sus fuentes, y de quién es cada imagen.
+- `guion.md`: lo que se dice, en sus seis partes.
+- `montaje.json`: qué se ve en cada palabra y cómo se ve este análisis.
+- `fuentes/voz/*.wav`, masterizada (VOZ.md); `public/musica.mp3`, opcional.
+
+`--revisa` lo comprueba todo en segundos, sin red, ni voz, ni render. Lo demás sale solo: la transcripción, los tiempos, el
+material, el sonido, la edición, el render por partes de un minuto, la portada (dentro del video en vertical; la miniatura
+en horizontal), `capitulos.txt` para la descripción de YouTube (en la larga) y la hoja de cuadros.
+"""
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+SKILL = Path(__file__).resolve().parent.parent
+BASE = SKILL.parent / "video-base" / "scripts"
+for d in (SKILL / "scripts", SKILL / "components", BASE):
+    sys.path.append(str(d))  # al final: hacer.py importa este
+import analisis  # noqa: E402
+import aspecto  # noqa: E402
+import cambiados  # noqa: E402
+import candado  # noqa: E402
+import monetizar  # noqa: E402
+import plantilla  # noqa: E402
+from bancos import Falla, fuentes_md, traer_items  # noqa: E402
+from capitulos import escribir  # noqa: E402
+from espacio import comprobar_disco  # noqa: E402
+from hermit import duracion, ffmpeg, transcribir  # noqa: E402
+from momentos import Reloj, con_imagenes, esperar_portada, hoja, pedir_portada, segmentos_de, tiempos_de_escenas, titulo_portada  # noqa: E402
+from narracion import corregir, la_voz, sonar  # noqa: E402
+from nuevo import modulos, piezas  # noqa: E402
+from partes import dibujar  # noqa: E402
+from revisar import FORMATOS, archivos_de, entradas_de, golpes, por_escenas, revisar, ritmo_de_la_voz, trozos  # noqa: E402
+from subtitulos import palabras_tiempo  # noqa: E402
+
+SFX = SKILL / "sfx"
+FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
+
+
+def con_tiempos(escenas: list[dict], segmentos: list[dict], total: float) -> list[dict]:
+    """Cada escena con su `t0` y su `t1`, y en `golpes`, el segundo en que entra cada una de sus partes con `palabra` (None, las
+    que entran solas)."""
+    van, de = golpes(escenas)
+    try:
+        tiempos = tiempos_de_escenas(van, segmentos, total, de="montaje.json")
+    except SystemExit as e:
+        sys.exit(por_escenas(str(e), escenas, de))
+    fuera = [{**e, "golpes": [None] * len(trozos(e))} for e in escenas]
+    for x, (k, j) in zip(tiempos, de):
+        if j is None:
+            fuera[k]["t0"] = x["t0"]
+        else:
+            fuera[k]["golpes"][j] = x["t0"]
+    for k, e in enumerate(fuera):
+        e["t1"] = max(e["t0"] + 0.3, fuera[k + 1]["t0"] if k + 1 < len(fuera) else total)
+    return fuera
+
+
+def anotar_fuentes(proyecto: Path, registro: dict, usadas: list[str], imagenes: dict, pruebas: list) -> None:
+    """FUENTES.md: la licencia de lo que se bajó de los bancos, de quién es cada imagen que ya estaba en el proyecto y las
+    fuentes de cada prueba con el número que lleva en pantalla, para la descripción del video."""
+    archivo = proyecto / "FUENTES.md"
+    archivo.unlink(missing_ok=True)
+    fuentes_md(proyecto, registro)
+    propias = [f"| `{r}` | {imagenes[r].replace('|', '/')} |" for r in dict.fromkeys(usadas) if r in imagenes]
+    trozos_ = [archivo.read_text(encoding="utf-8").rstrip() if archivo.exists() else "# Fuentes"]
+    if propias:
+        trozos_.append("| Imagen del proyecto | De quién es |\n|---|---|\n" + "\n".join(propias))
+    trozos_.append("## Las pruebas, para la descripción\n\n" + "\n".join(f"- Prueba {n}: {f}" for n, h in enumerate(pruebas, 1) for f in h.fuentes))
+    archivo.write_text("\n\n".join(trozos_) + "\n", encoding="utf-8", newline="\n")
+
+
+def pedir_la_portada(proyecto: Path, datos: dict, archivos: list[list[Path]], con: str, horizontal: bool):
+    """La portada con IA, si el usuario eligió con qué: con los colores de este análisis y sin la cara de nadie."""
+    a = datos["aspecto"]
+    color = aspecto.COLORES[a["color"]]
+    fotos = [f for grupo in archivos for f in grupo][:2]
+    estilo = (f"Style: the cover of a serious public-affairs report. Background {color['fondo']}, one accent color {color['acento']}, text "
+              f"{color['letra']}; title in a heavy font like {aspecto.DISENOS[a['diseno']]['titulo']}. One strong object from the story (a document, a "
+              "building, a road, a bill). No flags, no party logos, and do not draw any real person's face.")
+    que = f"The video is a fact-based analysis titled «{datos['titulo']}». It does not take sides or accuse anyone."
+    return pedir_portada(proyecto, con, titulo_portada(datos["portada_titulo"]), estilo, que, fotos, horizontal=horizontal)
+
+
+def fondo_de_portada(proyecto: Path, datos: dict, escenas: list[dict], archivos: list[list[Path]], horizontal: bool) -> Path:
+    """Sobre qué va el título de la portada de respaldo: la primera foto de verdad, o los renglones de un documento con los colores del
+    análisis. Una hecha con IA no: en la portada no cabe decirlo."""
+    for e, grupo in zip(escenas, archivos):
+        if "foto" in e and e["foto"].get("ilustra") != "ia" and grupo:
+            return Path(grupo[0])
+    color = aspecto.COLORES[datos["aspecto"]["color"]]
+    # Siempre la cara oscura del análisis: el título va en su color vivo, que sobre un fondo claro no se lee.
+    cara = ("reves", "reves-letra", "reves-acento") if aspecto.es_claro(color["fondo"]) else ("fondo", "letra", "acento")
+    fondo, letra, acento = (color[k].replace("#", "0x") for k in cara)
+    w, h = (1280, 720) if horizontal else (1080, 1920)
+    destino = proyecto / "revision" / "_fondo-portada.png"
+    # Los renglones de un documento, con uno marcado; en medio, el hueco del título.
+    m, alto, paso = round(w * 0.09), round(h * 0.016), round(h * 0.052)
+    filas = [y for y in range(round(h * 0.07), h - paso, paso) if y + alto <= h * 0.27 or y > h * (0.72 if horizontal else 0.62)]
+    marcada = max(y for y in filas if y < h / 2)
+    cajas = [f"drawbox=x={m}:y={y}:w={round((w - 2 * m) * (1, 0.86, 0.94, 0.6)[n % 4])}:h={alto}:color={acento if y == marcada else letra + '@0.2'}:t=fill"
+             for n, y in enumerate(filas)]
+    ffmpeg("-f", "lavfi", "-i", f"color=c={fondo}:s={w}x{h}", "-vf", ",".join(cajas), "-frames:v", "1", str(destino))
+    return destino
+
+
+def poner_portada(proyecto: Path, video: Path, datos: dict, hecha: Path | None, horizontal: bool, fondo) -> Path | None:
+    """En vertical, el primer cuadro del video; en horizontal, la miniatura (PORTADA.md). Sin una hecha, la de respaldo: el
+    título en la letra del análisis."""
+    portada = proyecto / "portada.png"
+    if hecha:
+        shutil.copy2(hecha, portada)
+    elif not portada.exists() or (proyecto / "portada.json").exists():  # la de respaldo se rehace; una puesta a mano, no
+        diseno = aspecto.DISENOS[datos["aspecto"]["diseno"]]
+        titulo = titulo_portada(datos["portada_titulo"])
+        subprocess.run(["node", str(BASE / "portada_sin_ia.mjs"), str(fondo()), str(portada), "--titulo", titulo.upper() if diseno["mayus"] else titulo,
+                        "--fuente", str(FUENTES / aspecto.FUENTES[diseno["titulo"]][0]), "--color", aspecto.COLORES[datos["aspecto"]["color"]]["vivo"],
+                        *(["--horizontal"] if horizontal else [])], cwd=proyecto, check=False)
+    if not portada.exists():
+        print("  ⚠ no salió la portada: hazla según PORTADA.md de video-base", flush=True)
+        return None
+    if not horizontal:
+        subprocess.run(["node", str(BASE / "portada.mjs"), str(video), str(portada)], cwd=proyecto, check=False)
+    return portada
+
+
+def limpiar(proyecto: Path) -> None:
+    """El proyecto entregado se queda con lo suyo: el video, lo que lo hizo y lo que el Editor necesita. Lo intermedio se
+    rehace en cada corrida. `node_modules` es un enlace compartido: no se cruza."""
+    for d in ("out/tmp", "out/partes"):
+        shutil.rmtree(proyecto / d, ignore_errors=True)
+    for f in [*(proyecto / "out").glob("_*"), proyecto / "revision" / "mezcla.wav", proyecto / "revision" / "_fondo-portada.png"]:
+        f.unlink(missing_ok=True)
+    for carpeta in ("fuentes", "public", "revision"):
+        for f in (proyecto / carpeta).rglob("*.huella"):
+            f.unlink(missing_ok=True)
+    for d in ("work", "public/material"):
+        try:
+            (proyecto / d).rmdir()  # solo si quedó vacía
+        except OSError:
+            pass
+
+
+def analizar(proyecto: Path, formato: str | None = None, nombre: str | None = None, imagenes: str | None = None, revisa: bool = False) -> None:
+    leido, errores = revisar(proyecto, formato)
+    if errores:
+        sys.exit("✗ El análisis:\n  " + "\n  ".join(errores))
+    for aviso in leido["avisos"]:
+        print(f"· Aviso: {aviso}")
+    datos, formato, version = leido["datos"], leido["formato"], leido["version"]
+    monetizar.comprobar(proyecto, datos, formato == "vertical", palabras=leido["palabras"])
+    if revisa:
+        print("✓ el análisis está bien: ya puedes pedir la voz y lanzar hacer.py de fondo")
+        return
+
+    ancho, alto = FORMATOS[formato]
+    horizontal = ancho > alto
+    reloj = Reloj(proyecto)
+    for d in ("out", "revision", "public"):
+        (proyecto / d).mkdir(exist_ok=True)
+    piezas(proyecto)
+    if not (proyecto / "node_modules" / "remotion").is_dir():
+        modulos(proyecto)
+
+    reloj.paso("voz…")
+    voz = la_voz(proyecto)
+    total = duracion(voz)
+    reloj.nota("voz", f"{total:.1f} s")
+
+    reloj.paso("transcripción…")
+    segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"))
+
+    reloj.paso("escenas…")
+    escenas_t = con_tiempos(leido["escenas"], segmentos, total)
+    if malos := ritmo_de_la_voz(escenas_t, leido, total):
+        sys.exit("✗ Con la voz de verdad:\n  " + "\n  ".join(malos))
+
+    reloj.paso("material…")
+    registro: dict = {}
+    pedidos = [archivos_de(e) for e in escenas_t]
+    casa = proyecto / "fuentes" / "material"
+    casa.mkdir(parents=True, exist_ok=True)
+    try:
+        archivos = [traer_items(proyecto, p, k, casa, registro) for k, p in enumerate(pedidos)]
+    except Falla as f:
+        sys.exit(f"✗ {f}")
+    anotar_fuentes(proyecto, registro, [i["foto"] for p in pedidos for i in p], leido["imagenes"],
+                   [leido["hechos"][h] for h in analisis.numeracion(escenas_t)])
+    con_ia = pedir_la_portada(proyecto, datos, archivos, con_imagenes(proyecto, imagenes), horizontal)
+
+    reloj.paso("sonido…")
+    pistas = sonar(proyecto, voz, [(t, SFX / f"{n}.wav", g) for t, n, g in analisis.cues_de(escenas_t)], total)
+
+    reloj.paso("edición…")
+    plantilla.al_dia(proyecto, SKILL, "Politica.tsx")
+    analisis.armar(escenas_t, archivos, proyecto, leido, total, analisis.lineas_de(palabras_tiempo(segmentos, 0.0), formato), pistas)
+    # Las fotos que el usuario puso desde el Editor: si falta una se para aquí, y FUENTES.md las nombra.
+    cambiados.al_dia(proyecto)
+    for aviso in escribir(proyecto, entradas_de(escenas_t) if version == "larga" else [], datos["titulo"], total):
+        print(f"· Aviso: {aviso}", flush=True)
+
+    reloj.paso("render…")
+    nombre = nombre or re.sub(r"^politica-", "", proyecto.name)
+    mudo, tmp, final = (proyecto / "out" / f for f in (f"_politica-{nombre}-video.mp4", f"_politica-{nombre}.mp4", f"politica-{nombre}.mp4"))
+    candado.tomar(proyecto)
+    try:
+        comprobar_disco(proyecto)
+        dibujar(proyecto, mudo, "Politica", cuadros=BASE / "cuadros_render.cjs")
+        ffmpeg("-i", str(mudo), "-i", str(proyecto / "public" / "sonido.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
+               "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(tmp))
+        os.replace(tmp, final)
+    finally:
+        candado.soltar(proyecto)
+
+    reloj.paso("portada…")
+    portada = poner_portada(proyecto, final, datos, esperar_portada(proyecto, con_ia, reloj.inicio, "la del arranque"), horizontal,
+                            lambda: fondo_de_portada(proyecto, datos, escenas_t, archivos, horizontal))
+
+    reloj.paso("comprobación…")
+    r = subprocess.run(["node", str(BASE / "comprobar.mjs"), str(final), "--tamano", f"{ancho}x{alto}", "--negro-ok"],
+                       capture_output=True, text=True, encoding="utf-8")
+    print(r.stdout or r.stderr, flush=True)
+    mira = [hoja(final, proyecto / "revision" / "hoja.png", cada=max(1.5, total / 120))]
+    limpiar(proyecto)
+    if r.returncode or "✘" in r.stdout:
+        sys.exit("✗ El video no pasa la comprobación: arregla lo que dice arriba y vuelve a correr hacer.py.")
+    monetizar.comprobar(proyecto, datos, not horizontal, video=final)
+    if registro and any(v.get("revisar") for v in registro.values()):
+        print("  Derechos por revisar (FUENTES.md): díselo al usuario.", flush=True)
+    if version == "larga":
+        print(f"  Los capítulos, para la descripción de YouTube, en {proyecto / 'capitulos.txt'}.", flush=True)
+    reloj.listo(final, mira + ([portada] if portada else []))

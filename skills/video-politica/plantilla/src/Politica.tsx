@@ -1,20 +1,17 @@
 /**
- * El video de «Política sin filtro» en Remotion. No se edita a mano: el director
- * (`components/director.py`) la escribe en `src/edicion.json` — una capa por escena con su imagen a
- * pantalla completa (paneo Ken Burns y fundido de entrada y salida, la transición editorial del estilo),
- * el titular de alerta arriba cuando la escena lo trae y los subtítulos de impacto en bloques de 3 palabras
- * con la cifra en amarillo y la alarma en rojo — igual que el motivacional y el crimen, pero con la piel
- * del formato: Archivo Black, amarillo/rojo/blanco y las imágenes limpias, sin nada estampado encima.
- * Los subtítulos van como capas dentro del video: no hay `.ass` ni post-pase, `out/` queda solo con el mp4.
+ * El video de «Política sin filtro» en Remotion. No se edita a mano: el director la escribe en `src/edicion.json`.
+ * Un análisis lo arma `components/analisis.py` (cada escena con su suelo, sus dibujos, sus fotos, sus letras y la franja de
+ * su prueba); uno de antes, `components/director.py` (cada escena con su foto y su titular). Aquí se dibujan igual: capas de
+ * HTML en su tramo, con los subtítulos dentro del video.
  *
- * Las capas se montan siempre (GSAP las busca por su id), la línea se lleva al cuadro que toca y cada capa se enseña
- * solo en su tramo. Antes de montarlas se les funde lo que el Editor cambió (`public/edicion.json` → `capas`: las
- * palabras y el tramo del titular o de una línea de subtítulos, `conCapas`); una capa movida corre con ella sus
- * animaciones. Los clips van con `OffthreadVideo` en vivo y como imágenes ya sacadas (`_cuadros/`) en el render
+ * Un video largo son miles de capas, así que solo se montan las de cerca (`BLOQUE`): las de este tramo y las que entran o
+ * salen justo a su lado. Al pasar de tramo la línea de GSAP se arma otra vez con las que quedan. Cada capa se enseña solo
+ * en sus cuadros. Antes de montarlas se les funde lo que el Editor cambió (`public/edicion.json` → `capas`: las palabras y
+ * el tramo de una letra o de un subtítulo, `conCapas`); una capa movida corre con ella sus animaciones. Los clips van con `OffthreadVideo` en vivo y como imágenes ya sacadas (`_cuadros/`) en el render
  * final, que es varias veces más rápido. Las rutas son de `public/`.
  */
 import gsap from "gsap";
-import { memo, useLayoutEffect, useRef, useState, type CSSProperties, type FC, type HTMLAttributes } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FC, type HTMLAttributes } from "react";
 import { AbsoluteFill, Audio, Easing, Img, OffthreadVideo, Sequence, continueRender, delayRender, getRemotionEnvironment, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import json from "./edicion.json";
 import { conMaterial, sinPerdidos, type ConEncuadre } from "./material";
@@ -125,9 +122,29 @@ function pieza(nombre: string) {
   return P;
 }
 
+/** Los cuadros que se montan juntos, y los que se adelantan y se quedan a cada lado (lo que tarda en cargar una foto). */
+const BLOQUE = 300;
+const MARGEN = 45;
+/** Lo que se le deja a Chrome para pintar una capa nueva antes de la captura. */
+const PINTA_MS = 100;
+
+/** Las capas que se ven en el tramo `bloque`, con su margen. */
+const deCerca = <C extends { f0: number; f1: number }>(capas: C[], bloque: number) =>
+  capas.filter((c) => c.f0 < (bloque + 1) * BLOQUE + MARGEN && c.f1 > bloque * BLOQUE - MARGEN);
+
+/** Lo de la línea de tiempo que toca a las capas montadas: cada renglón de `js` anima una cosa, por su id. */
+const deLaLinea = (js: string, raiz: HTMLElement) =>
+  js
+    .split("\n")
+    .filter((r) => {
+      const id = /"#([\w-]+)/.exec(r);
+      return !id || raiz.querySelector(`#${CSS.escape(id[1])}`);
+    })
+    .join("\n");
+
 /**
- * Todas las capas, montadas siempre (GSAP las busca por su id al armar la línea) y sin volver a dibujarse: lo que cambia
- * con el cuadro lo pone `Politica` directamente en el DOM. `clips` son las de la edición con lo que el Editor les cambió.
+ * Las capas de un tramo, sin volver a dibujarse: lo que cambia con el cuadro lo pone `Politica` directamente en el DOM.
+ * `clips` son las de la edición con lo que el Editor les cambió.
  */
 const Capas = memo(({ clips, videos, cuadros }: { clips: Clip[]; videos: Video[]; cuadros?: boolean }) => (
   <>
@@ -171,6 +188,7 @@ export const Politica: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   const { fps } = useVideoConfig();
   const raiz = useRef<HTMLDivElement>(null);
   const linea = useRef<gsap.core.Timeline | null>(null);
+  const montado = useRef<Clip[]>([]);
   const [fuentes] = useState(() => delayRender("Las fuentes del estilo y la edición a mano"));
   // La edición a mano (`public/edicion.json`, V8) con las capas que salen de ella; hasta leerla, nada se monta.
   const [vista, setVista] = useState<{
@@ -180,6 +198,10 @@ export const Politica: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
     corridas: Record<string, number>;
     finales: Record<string, number>;
   } | null>(null);
+
+  const bloque = Math.floor(frame / BLOQUE);
+  const clips = useMemo(() => (vista ? deCerca(vista.clips, bloque) : []), [vista, bloque]);
+  const videos = useMemo(() => (vista ? deCerca(vista.videos, bloque) : []), [vista, bloque]);
 
   // Las fuentes y la edición a mano se leen antes de soltar el cuadro: la entrada de escena elegida y las capas
   // cambiadas ya están en el primer fotograma. Si el archivo no está, todo queda por omisión.
@@ -193,15 +215,15 @@ export const Politica: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
     );
   }, []);
 
-  // La línea de tiempo, una vez montadas las capas. Con `gsap.context`, los `#id` se buscan solo dentro de este video.
-  // Lo que anima una capa movida se corre con su inicio; una salida iría con su fin (`corrimiento`), pero Política no
-  // tiene: el titular y las líneas aparecen y desaparecen con su tramo.
+  // La línea de tiempo de las capas montadas; se arma otra vez al pasar de tramo. Con `gsap.context`, los `#id` se buscan
+  // solo dentro de este video. Lo que anima una capa movida se corre con su inicio y una salida, con su fin
+  // (`corrimiento`).
   useLayoutEffect(() => {
     if (!vista) return;
     const ctx = gsap.context(() => {
       new Function("gsap", datos.pre)(gsap);
       const tl = gsap.timeline({ paused: true });
-      new Function("gsap", "tl", datos.js)(gsap, tl);
+      new Function("gsap", "tl", deLaLinea(datos.js, raiz.current!))(gsap, tl);
       correr(tl, raiz.current!, vista, datos.fps);
       linea.current = tl;
     }, raiz.current!);
@@ -210,27 +232,40 @@ export const Politica: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
       ctx.revert();
       linea.current = null;
     };
-  }, [vista, fuentes]);
+  }, [vista, fuentes, clips, videos]);
 
   // Cada cuadro: la línea en su tiempo (un pelo después: los tiempos van redondeados a 4 decimales), cada capa visible
   // solo en su tramo y, en el render, esperar a las imágenes que entran.
   useLayoutEffect(() => {
     linea.current?.seek(frame / fps + 1e-4, true);
     const pendientes: HTMLImageElement[] = [];
+    // Todo lo recién montado cuenta como nuevo, también lo que ya se veía.
+    let nuevas = montado.current !== clips;
+    montado.current = clips;
     for (const el of raiz.current!.querySelectorAll<HTMLElement>(":scope > [data-f0]")) {
       const dentro = frame >= Number(el.dataset.f0) && frame < Number(el.dataset.f1);
+      if (dentro && el.style.display === "none") nuevas = true;
       el.style.display = dentro ? "" : "none";
       if (dentro) for (const img of el.querySelectorAll("img")) if (!img.complete) pendientes.push(img);
     }
-    if (!pendientes.length) return;
+    if (!nuevas && !pendientes.length) return;
     const espera = delayRender("Las imágenes del cuadro");
     const cargada = (img: HTMLImageElement) =>
       new Promise((listo) => {
         img.addEventListener("load", listo, { once: true });
         img.addEventListener("error", listo, { once: true });
       });
-    void Promise.all(pendientes.map(cargada)).then(() => continueRender(espera));
-  }, [frame, fps, vista]);
+    // Con una capa recién puesta, Chrome puede dar la captura con parte del cuadro aún sin pintar: con la máquina ocupada
+    // salía en blanco 1 de cada 5. Se cuenta desde que empieza a dibujarla; si una pestaña no dibuja, no se queda esperando.
+    const pintado = () =>
+      new Promise((listo) => {
+        requestAnimationFrame(() => setTimeout(listo, PINTA_MS));
+        setTimeout(listo, 1000);
+      });
+    void Promise.all(pendientes.map(cargada))
+      .then(pintado)
+      .then(() => continueRender(espera));
+  }, [frame, fps, vista, clips, videos]);
 
   // La entrada elegida a mano para la escena que toca (`public/edicion.json`): el desenfoque, el destello o el
   // fundido se suman al corte de siempre, sin tocar la línea GSAP de los textos.
@@ -241,7 +276,7 @@ export const Politica: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
       <style>{css}</style>
       <AbsoluteFill style={{ filter: borroso ? `blur(${borroso * 14}px)` : undefined }}>
         <div ref={raiz} className="pol-frame" style={{ width: datos.ancho, height: datos.alto }}>
-          {vista ? <Capas clips={vista.clips} videos={vista.videos} cuadros={cuadros} /> : null}
+          {vista ? <Capas clips={clips} videos={videos} cuadros={cuadros} /> : null}
         </div>
       </AbsoluteFill>
       {entrada && entrada.tipo !== "desenfoque" ? <Entrada entrada={entrada} /> : null}

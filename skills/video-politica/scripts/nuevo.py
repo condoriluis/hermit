@@ -8,10 +8,13 @@ Deja:
 
   package.json, src/, remotion.config.ts, tsconfig.json   la plantilla: Remotion dibuja src/edicion.json, que
                                                         escribe el director (hacer.py)
-  public/assets/politica/                            tokens.css y fonts/, las del estilo
-  fuentes/material/   public/material/                   el material con licencia y sus enlaces para el render
+  public/assets/politica/                               las piezas del estilo: analisis.css y fonts/ (y tokens.css, la de antes)
+  fuentes/voz/   fuentes/imagenes/                       la voz y las imágenes del análisis
+  fuentes/material/   public/material/                   lo que se baja de los bancos y los enlaces para el render
   public/   work/   out/   revision/
   node_modules                                            un enlace al que comparten todos los proyectos (espacio.py)
+
+El proyecto nace pidiendo sus hechos (`hechos.preparar`): sin `fuentes/investigacion.md` no hay video.
 
 `--vertical` (el mensaje trae `Formato: vertical`): el cuadro de la edición es 1080x1920; sin él, 1920x1080. El
 `formato` de montaje.json y `--formato` de hacer.py mandan igual: el director reescribe las medidas al armar.
@@ -29,9 +32,25 @@ SKILL = Path(__file__).resolve().parent.parent
 # Los demás scripts de la skill buscan video-base por HERMIT_SKILLS: que sea la de esta copia.
 import os
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
-sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+sys.path.append(str(SKILL / "components"))  # al final: hacer.py importa este
+sys.path.append(str(SKILL.parent / "video-base" / "scripts"))
+import aspecto  # noqa: E402
+import hechos  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from espacio import enlazar_modulos  # noqa: E402
+
+
+FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
+
+
+def piezas(destino: Path) -> None:
+    """analisis.css y las fuentes de los diseños, en `public/assets/politica/`: hacer.py las pone al día en cada corrida."""
+    casa = destino / "public" / "assets" / "politica"
+    (casa / "fonts").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(SKILL / "assets" / "analisis.css", casa)
+    for archivo, *_ in aspecto.FUENTES.values():
+        if not (casa / "fonts" / archivo).exists():
+            shutil.copy2(FUENTES / archivo, casa / "fonts")
 
 
 def modulos(destino: Path) -> None:
@@ -51,7 +70,9 @@ def crear(destino: Path, vertical: bool = False) -> None:
     pol = destino / "public" / "assets" / "politica"
     shutil.copytree(SKILL / "assets" / "fonts", pol / "fonts")
     shutil.copy(SKILL / "assets" / "tokens.css", pol)
-    for d in ("fuentes/material", "public/material", "work", "out", "revision"):
+    piezas(destino)
+    hechos.preparar(destino)
+    for d in ("fuentes/voz", "fuentes/imagenes", "fuentes/material", "public/material", "work", "out", "revision"):
         (destino / d).mkdir(parents=True, exist_ok=True)
     modulos(destino)
 
@@ -70,7 +91,7 @@ def main() -> None:
     if destino.exists():
         sys.exit(f"{destino} ya existe: usa otro nombre (puede ser de otra sesión haciendo el mismo video).")
     crear(destino, vertical)
-    print(f"listo: {destino}\nSigue: fuentes/caso.md, guion.md, montaje.json y la voz (VOZ.md), y hacer.py")
+    print(f"listo: {destino}\nSigue: fuentes/investigacion.md, guion.md, montaje.json, la voz (VOZ.md) y hacer.py")
 
 
 if __name__ == "__main__":

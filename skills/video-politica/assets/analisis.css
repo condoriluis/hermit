@@ -1,0 +1,133 @@
+/* ==========================================================================
+   POLÍTICA SIN FILTRO — las piezas de un análisis
+   Los colores y las letras no están aquí: los pone cada análisis
+   (components/aspecto.py los escribe detrás de este archivo como variables
+   --po-fondo, --po-letra, --po-acento…), y lo propio de su diseño, en
+   disenos/<diseno>.css. Las medidas y los sitios los pone
+   components/analisis.py en píxeles del cuadro (1080×1920 o 1920×1080).
+   Los videos de antes usan tokens.css, que sigue igual.
+   ========================================================================== */
+
+.pol-frame { position: relative; overflow: hidden; background: #000; font-variant-numeric: lining-nums; }
+.pol-frame * { box-sizing: border-box; }
+.pol-layer { position: absolute; }
+.pol-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+/* ---- las letras ---------------------------------------------------------- */
+.po-letra-titulo { font-family: var(--po-titulo), serif; text-wrap: balance; }
+.po-letra-texto { font-family: var(--po-texto), sans-serif; text-wrap: pretty; }
+.po-mayus { text-transform: uppercase; }
+.po-columna { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; color: var(--po-letra); }
+.po-columna > * { flex: none; }
+.po-antetitulo { color: var(--po-acento); letter-spacing: 0.02em; }
+.po-valor { color: var(--po-acento); font-variant-numeric: lining-nums tabular-nums; }
+.po-de { opacity: 0.86; }
+.po-fecha, .po-emisor { color: var(--po-acento); }
+
+/* ---- el suelo -------------------------------------------------------------- */
+.po-suelo { position: absolute; inset: 0; overflow: hidden; }
+.po-suelo-fondo { background: var(--po-fondo); }
+.po-suelo-reves { background: var(--po-reves); }
+.po-suelo-acento { background: var(--po-acento); }
+.po-suelo-foto { background: var(--po-fondo); }
+.po-suelo-foto > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.po-vela { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.5) 45%, rgba(0, 0, 0, 0.12) 72%, rgba(0, 0, 0, 0.62) 90%); }
+.po-suelo.po-con-filas { background: none; }
+.po-con-filas i { position: absolute; left: 0; right: 0; height: calc(100% / 6 + 1px); background: inherit; }
+.po-con-filas i:nth-child(2) { top: calc(100% / 6); }
+.po-con-filas i:nth-child(3) { top: calc(100% / 6 * 2); }
+.po-con-filas i:nth-child(4) { top: calc(100% / 6 * 3); }
+.po-con-filas i:nth-child(5) { top: calc(100% / 6 * 4); }
+.po-con-filas i:nth-child(6) { top: calc(100% / 6 * 5); }
+.po-suelo-fondo.po-con-filas i { background: var(--po-fondo); }
+.po-suelo-reves.po-con-filas i { background: var(--po-reves); }
+.po-suelo-acento.po-con-filas i { background: var(--po-acento); }
+.po-raya { position: absolute; left: 0; right: 0; top: 0; height: 10px; background: var(--po-acento); }
+
+/* ---- la franja de la prueba -------------------------------------------------- */
+.po-franja { position: absolute; inset: 0; display: flex; align-items: center; gap: 30px; color: var(--po-letra); }
+.po-sello { flex: none; align-self: stretch; display: flex; align-items: center; padding: 0 22px; background: var(--po-acento); color: var(--po-sobre); }
+.po-sello-letra { white-space: nowrap; }
+.po-fuente { min-width: 0; }
+.po-franja-reves { color: var(--po-reves-letra); }
+.po-franja-reves .po-sello { background: var(--po-reves-acento); color: var(--po-reves); }
+.po-franja-foto { color: #fff; }
+.po-acusa .po-sello { background: transparent; color: inherit; box-shadow: inset 0 0 0 5px currentColor; }
+.po-cuenta { position: absolute; inset: 0; display: flex; gap: 8px; }
+.po-cuenta i { flex: 1; background: var(--po-letra); opacity: 0.22; }
+.po-cuenta i.po-ya { background: var(--po-acento); opacity: 1; }
+.po-cuenta.po-franja-reves i { background: var(--po-reves-letra); }
+.po-cuenta.po-franja-reves i.po-ya { background: var(--po-reves-acento); }
+.po-cuenta.po-franja-foto i { background: #fff; opacity: 0.4; }
+.po-cuenta.po-franja-foto i.po-ya { background: var(--po-vivo); opacity: 1; }
+
+/* ---- el documento --------------------------------------------------------------- */
+.po-hoja { position: absolute; inset: 0; background: var(--po-papel); color: var(--po-tinta); box-shadow: 0 26px 60px rgba(0, 0, 0, 0.26); }
+.po-en-papel { inset: 45px 52px; color: var(--po-tinta); justify-content: center; }
+.po-en-papel .po-emisor { color: var(--po-marca); }
+.po-ficha-doc { border-bottom: 4px solid var(--po-tinta); padding-bottom: 30px; width: 100%; }
+.po-pie-doc { opacity: 0.75; }
+.po-marca { background: linear-gradient(var(--po-marca), var(--po-marca)) no-repeat 0 96% / 100% 0.14em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.po-ventana { position: absolute; inset: 0; overflow: hidden; }
+.po-pagina { position: absolute; left: 0; top: 0; }
+.po-pagina > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.po-pagina > i { position: absolute; box-shadow: 0 0 0 6px var(--po-marca), 0 0 0 3000px rgba(0, 0, 0, 0.45); }
+
+/* ---- la cifra ---------------------------------------------------------------------- */
+.po-barra { fill: color-mix(in srgb, var(--po-letra) 42%, var(--po-fondo)); }
+.po-barra-fin { fill: var(--po-acento); }
+.po-linea { fill: none; stroke: var(--po-acento); stroke-width: 12; stroke-linejoin: round; stroke-dasharray: 1 1.02; }
+.po-punto { fill: var(--po-acento); stroke: var(--po-fondo); stroke-width: 6; }
+.po-cero { fill: none; stroke: var(--po-letra); stroke-width: 4; }
+.po-suelta { position: absolute; display: flex; justify-content: center; text-align: center; color: var(--po-letra); }
+.po-eje { opacity: 0.86; }
+
+/* ---- las fichas y las mitades --------------------------------------------------------- */
+.po-ficha, .po-mitad { position: absolute; inset: 0; overflow: hidden; background: color-mix(in srgb, var(--po-letra) 9%, var(--po-fondo)); }
+.po-mitad > img, .po-retrato > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.po-retrato { position: absolute; inset: 0; overflow: hidden; }
+.po-ficha.po-paga, .po-mitad.po-despues { background: var(--po-acento); }
+.po-en-paga, .po-en-despues { color: var(--po-sobre); }
+.po-en-paga .po-antetitulo, .po-en-despues .po-antetitulo, .po-en-despues .po-valor { color: var(--po-sobre); }
+.po-en-antes .po-antetitulo, .po-en-antes .po-valor { color: var(--po-letra); }
+.po-ficha-reves { background: color-mix(in srgb, var(--po-reves-letra) 10%, var(--po-reves)); }
+.po-chapa { background: var(--po-letra); color: var(--po-fondo); padding: 8px 20px; }
+.po-cambio { background: var(--po-papel); color: var(--po-tinta); padding: 13px 28px; }
+.po-chapa-reves { background: var(--po-reves-letra); color: var(--po-reves); padding: 10px 24px; }
+.po-flecha { fill: none; stroke: var(--po-acento); stroke-width: 13; }
+
+/* ---- la línea de las decisiones --------------------------------------------------------- */
+.po-camino { fill: none; stroke: var(--po-letra); stroke-width: 5; opacity: 0.25; }
+.po-camino-hecho { fill: none; stroke: var(--po-acento); stroke-width: 9; stroke-dasharray: 1 1.02; }
+.po-hito { fill: var(--po-acento); }
+
+/* ---- la promesa ------------------------------------------------------------------------------ */
+.po-celda { fill: none; stroke: var(--po-letra); stroke-width: 4; opacity: 0.55; }
+.po-hecha { fill: var(--po-acento); }
+.po-tope { fill: none; stroke: var(--po-letra); stroke-width: 8; }
+.po-en-hecho { color: var(--po-letra); }
+
+/* ---- el mapa ------------------------------------------------------------------------------------ */
+.po-mapa { background: color-mix(in srgb, var(--po-letra) 6%, var(--po-fondo)); }
+.po-tierra { fill: color-mix(in srgb, var(--po-letra) 20%, var(--po-fondo)); stroke: var(--po-fondo); stroke-width: 2.5; }
+.po-pais { fill: color-mix(in srgb, var(--po-letra) 42%, var(--po-fondo)); stroke: var(--po-fondo); stroke-width: 3; }
+.po-pin { fill: var(--po-acento); stroke: var(--po-fondo); stroke-width: 5; }
+.po-pin-letra { font: 400 42px var(--po-subtitulos), sans-serif; fill: var(--po-sobre); text-anchor: middle; }
+
+/* ---- la foto, la otra versión, el cierre y el capítulo --------------------------------------------- */
+.po-suelo-foto ~ * { color: #fff; }
+.po-titular { color: #fff; text-shadow: 0 4px 30px rgba(0, 0, 0, 0.6); }
+.po-en-reves { color: var(--po-reves-letra); }
+.po-en-reves .po-antetitulo { color: var(--po-reves-acento); }
+.po-hito-num { fill: var(--po-acento); }
+.po-num-letra { font: 400 52px var(--po-subtitulos), sans-serif; fill: var(--po-sobre); text-anchor: middle; }
+.po-renglon { position: absolute; inset: 0; background: var(--po-letra); opacity: 0.3; }
+.po-en-acento, .po-en-acento .po-antetitulo { color: var(--po-sobre); }
+.po-pregunta { color: var(--po-acento); }
+
+/* ---- los subtítulos: los de siempre, según lo que tengan detrás ---------------------------------------- */
+.po-subs { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; text-transform: uppercase; font-family: var(--po-subtitulos), "Arial Black", sans-serif; line-height: 1.2; paint-order: stroke fill; }
+.po-sub-foto, .po-sub-oscuro { color: #fff; -webkit-text-stroke: 10px #000; }
+.po-sub-foto .num, .po-sub-oscuro .num { color: var(--po-vivo); }
+.po-sub-claro { color: #14151a; -webkit-text-stroke: 0; }
+.po-sub-claro .num { background: #14151a; color: #fff; padding: 0 0.14em; margin: 0 -0.06em; }
