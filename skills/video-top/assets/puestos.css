@@ -43,6 +43,7 @@
 .pst-m-cartel .pst-suelo::after { background: linear-gradient(102deg, transparent 61%, color-mix(in srgb, var(--pst-letra) 7%, transparent) 61.1%); }
 .pst-m-cartel .pst-suelo-puesto::after { background: linear-gradient(102deg, var(--pst-acento) 34%, transparent 34.1%); }
 .pst-m-cartel .pst-suelo-golpe::after { background: linear-gradient(102deg, var(--pst-acento) 52%, transparent 52.1%); }
+.pst-m-cartel .pst-suelo-espejo::after { background: linear-gradient(78deg, transparent 47.9%, var(--pst-acento) 48%); }
 .pst-m-lamina .pst-suelo::after { inset: 26px; border: 3px solid var(--pst-letra); outline: 1px solid var(--pst-letra); outline-offset: -14px; opacity: 0.55; }
 .pst-m-plano .pst-suelo::after {
   background-image:
@@ -201,12 +202,18 @@ rect.pst-riel { fill: color-mix(in srgb, var(--pst-letra) 9%, var(--pst-fondo));
 .pst-m-revista .pst-num { color: var(--pst-acento); line-height: 0.8; }
 .pst-m-revista .pst-nombre { background: var(--pst-fondo); padding: 18px 26px 6px; }
 .pst-m-revista .pst-chapa-num { font-family: var(--pst-texto), sans-serif; }
-.pst-m-revista .pst-placa .pst-valor { align-self: stretch; }
+.pst-m-revista .pst-placa:not(.pst-en-vertical) .pst-valor { align-self: stretch; }
 .pst-m-revista .pst-valor { background: var(--pst-fondo); padding: 0 26px 14px; }
 .pst-m-revista .pst-placa { gap: 0; }
 .pst-m-revista .pst-categoria { background: var(--pst-fondo); color: var(--pst-acento); padding: 14px 26px; }
 .pst-cuantos { color: var(--pst-acento); }
 .pst-regla { gap: 22px; }
+/* En vertical el nombre va sobre la imagen: siempre en su placa. */
+.pst-m-lamina .pst-en-vertical > *, .pst-m-plano .pst-en-vertical .pst-nombre, .pst-m-arcade .pst-en-vertical .pst-nombre { background: var(--pst-fondo); padding: 12px 28px; }
+.pst-m-lamina .pst-en-vertical, .pst-m-plano .pst-en-vertical { gap: 0; }
+.pst-de-imagen { background: var(--pst-fondo); color: var(--pst-letra); padding: 8px 18px; }
+.pst-raya-de-regla { fill: none; stroke: var(--pst-letra); stroke-width: 3; stroke-dasharray: 14 12; opacity: 0.55; }
+.pst-de-regla { color: var(--pst-letra); }
 .pst-m-cartel .pst-tira { clip-path: none; }
 .pst-m-arcade .pst-tira { box-shadow: none; border-width: 8px; }
 .pst-m-lamina .pst-tira .pst-dentro { inset: 10px; }
@@ -272,6 +279,7 @@ rect.pst-riel { fill: color-mix(in srgb, var(--pst-letra) 9%, var(--pst-fondo));
 .pst-m-arcade .pst-lugar::after { content: ""; position: absolute; inset: 0;
   background: repeating-linear-gradient(0deg, transparent 0 8px, color-mix(in srgb, var(--pst-fondo) 34%, transparent) 8px 12px), repeating-linear-gradient(90deg, transparent 0 8px, color-mix(in srgb, var(--pst-fondo) 34%, transparent) 8px 12px); }
 .pst-lugar.pst-de-corte .pst-velo-lugar { background: linear-gradient(to bottom, color-mix(in srgb, var(--v) 82%, transparent) 40%, color-mix(in srgb, var(--v) 40%, transparent)); }
+.pst-lugar.pst-tras-la-regla .pst-velo-lugar { background: linear-gradient(to bottom, color-mix(in srgb, var(--v) 88%, transparent) 40%, color-mix(in srgb, var(--v) 66%, transparent)); }
 .pst-bulto { opacity: 0.4; }
 
 /* ---- sobre qué se dibuja una gráfica en cada mundo ---------------------------------------------------------------- */

@@ -47,7 +47,7 @@ El tiempo:
 El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vertical.
 
 - **`Formato: vertical`** (1080×1920): las letras y las gráficas quedan por encima de los subtítulos y fuera de lo que tapan los botones de
-  TikTok y Reels. `portada.png` es su primer cuadro.
+  TikTok y Reels. Las imágenes llegan al borde de abajo, así que un sujeto alto o centrado en su foto se ve mejor. `portada.png` es su primer cuadro.
 - **`Formato: horizontal`** (1920×1080, YouTube): cada pieza tiene su propio sitio, con la frase a un lado y la gráfica al otro. `portada.png` es la
   miniatura (1280×720) y no va dentro del video. La larga deja `capitulos.txt` para la descripción.
 
@@ -170,7 +170,8 @@ La cosa dibujada con sus piezas donde van, de 2 a 10. Enseña lo que hace, no tr
 
 ### Duelos y aire
 
-- Con `"eje": "largo"` (o `"alto"`) en `criterio`, los duelos se deciden con los contendientes a la misma escala: cada puesto lleva además su silueta (`forma`, o `trazo` con `caja` a su proporción
+- Con `"eje": "largo"` (o `"alto"`) en `criterio`, en cualquier estructura, el criterio se ve con las siluetas de todos a escala junto a una regla (sin `eje`, barras), y
+  los duelos se deciden con los contendientes a la misma escala: cada puesto lleva además su silueta (`forma`, o `trazo` con `caja` a su proporción
   de verdad) y, si quieres, `material`. Cada duelo se ve de otra manera, y en el último la cámara sigue al que gana hasta donde acaba. Sin `eje`, corren las dos fotos.
 - `"respiro": 1.4` en un momento (de 0.6 a 2.5 s) deja ese silencio en la voz antes de su palabra, y la música sube. La larga lleva uno antes de decir quién gana.
 - `idioma`: `"es-419"` o `"en"`, para lo que pone el video solo («Gana», «Imagen ilustrativa», las unidades). Sin él, español.

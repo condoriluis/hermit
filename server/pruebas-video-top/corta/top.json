@@ -12,7 +12,8 @@
     "unidad": "m",
     "orden": "mayor",
     "hecho": "H1",
-    "texto": "Del suelo a la luz"
+    "texto": "Del suelo a la luz",
+    "eje": "alto"
   },
   "puestos": [
     {
@@ -20,35 +21,45 @@
       "nombre": "Faro Cormorán",
       "valor": 41,
       "hecho": "H2",
-      "foto": "fuentes/imagenes/cormoran.png"
+      "foto": "fuentes/imagenes/cormoran.png",
+      "trazo": "M0 180L9 42H31L40 180ZM18 62v11h4v-11ZM18 98v11h4v-11ZM18 134v11h4v-11ZM3 35h34v7h-34ZM11.6 17h16.8v18h-16.8ZM9 17Q20 -17 31 17Z",
+      "caja": [40, 180]
     },
     {
       "puesto": 4,
       "nombre": "Faro Ceniza",
       "valor": 52,
       "hecho": "H4",
-      "foto": "fuentes/imagenes/ceniza.png"
+      "foto": "fuentes/imagenes/ceniza.png",
+      "trazo": "M1 180L9.5 42H30.5L39 180ZM18 62v11h4v-11ZM18 98v11h4v-11ZM18 134v11h4v-11ZM3.9 35h32.3v7h-32.3ZM12 17h16v18h-16ZM9.5 17Q20 -17 30.5 17Z",
+      "caja": [40, 180]
     },
     {
       "puesto": 3,
       "nombre": "Faro Dos Bahías",
       "valor": 64,
       "hecho": "H5",
-      "foto": "fuentes/imagenes/dos-bahias.png"
+      "foto": "fuentes/imagenes/dos-bahias.png",
+      "trazo": "M3 180L10.6 42H29.4L37 180ZM18 62v11h4v-11ZM18 98v11h4v-11ZM18 134v11h4v-11ZM5.6 35h28.9v7h-28.9ZM12.9 17h14.3v18h-14.3ZM10.6 17Q20 -17 29.4 17Z",
+      "caja": [40, 180]
     },
     {
       "puesto": 2,
       "nombre": "Faro Lobera",
       "valor": 77,
       "hecho": "H6",
-      "foto": "fuentes/imagenes/lobera.png"
+      "foto": "fuentes/imagenes/lobera.png",
+      "trazo": "M2 180L10.1 42H29.9L38 180ZM18 62v11h4v-11ZM18 98v11h4v-11ZM18 134v11h4v-11ZM4.7 35h30.6v7h-30.6ZM12.4 17h15.1v18h-15.1ZM10.1 17Q20 -17 29.9 17Z",
+      "caja": [40, 180]
     },
     {
       "puesto": 1,
       "nombre": "Faro Vela Alta",
       "valor": 96,
       "hecho": "H7",
-      "foto": "fuentes/imagenes/vela-alta.png"
+      "foto": "fuentes/imagenes/vela-alta.png",
+      "trazo": "M5 180L11.8 42H28.2L35 180ZM18 62v11h4v-11ZM18 98v11h4v-11ZM18 134v11h4v-11ZM7.2 35h25.5v7h-25.5ZM13.7 17h12.6v18h-12.6ZM11.8 17Q20 -17 28.2 17Z",
+      "caja": [40, 180]
     }
   ],
   "momentos": [
