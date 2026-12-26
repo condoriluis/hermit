@@ -42,21 +42,35 @@ import type { es } from './textos/opciones/es.ts'
 /**
  * Los paquetes de Python que importan los scripts de las skills: módulo → paquete de pip, su nombre, para qué es (su
  * clave en `usos`) y las skills que lo importan. La card de cada estilo pide solo los de su skill; Opciones, todos.
+ * `requisitos-paquetes.test.ts` lee los imports de cada skill y falla si aquí falta alguno. Lo que un estilo puede no tener
+ * (lo atrapa y sigue) no se apunta.
  */
-type Paquete = { pip: string; nombre: string; uso: keyof typeof es.usos; skills: string[]; fueraDeWindows?: true }
-const PAQUETES: Record<string, Paquete> = {
+type Paquete = { pip: string; nombre: string; usos: (keyof typeof es.usos)[]; skills: string[]; fueraDeWindows?: true }
+export const PAQUETES: Record<string, Paquete> = {
   PIL: {
     pip: 'pillow',
     nombre: 'Pillow',
-    uso: 'imagenes',
-    skills: ['video-el-diff', 'video-explicativo', 'reel-collage', 'video-documental', 'presentaciones']
+    usos: ['imagenes'],
+    skills: [
+      'video-el-diff',
+      'video-explicativo',
+      'reel-collage',
+      'video-documental',
+      'presentaciones',
+      'imagenes',
+      'publicidad',
+      'video-top',
+      'video-reddit',
+      'video-crimen',
+      'video-politica'
+    ]
   },
-  pptx: { pip: 'python-pptx', nombre: 'python-pptx', uso: 'powerpoint', skills: ['presentaciones'] },
-  fpdf: { pip: 'fpdf2', nombre: 'fpdf2', uso: 'pdf', skills: ['presentaciones'] },
+  pptx: { pip: 'python-pptx', nombre: 'python-pptx', usos: ['powerpoint'], skills: ['presentaciones'] },
+  fpdf: { pip: 'fpdf2', nombre: 'fpdf2', usos: ['pdf'], skills: ['presentaciones'] },
   numpy: {
     pip: 'numpy',
     nombre: 'NumPy',
-    uso: 'sonido',
+    usos: ['imagenes', 'sonido'],
     skills: [
       'video-el-diff',
       'video-explicativo',
@@ -64,31 +78,45 @@ const PAQUETES: Record<string, Paquete> = {
       'video-documental',
       'novela-clips',
       'frutinovela',
-      'devnovela'
+      'devnovela',
+      'video-stickman',
+      'video-propio',
+      'video-top',
+      'video-reddit',
+      'video-crimen',
+      'video-politica',
+      'historia-real',
+      'datos-animados',
+      'mapas-animados'
     ]
   },
   cv2: {
     pip: 'opencv-python-headless',
     nombre: 'OpenCV',
-    uso: 'color',
+    usos: ['color'],
     skills: ['video-documental']
   },
-  soundfile: { pip: 'soundfile', nombre: 'soundfile', uso: 'sonido', skills: ['video-documental'] },
-  scipy: { pip: 'scipy', nombre: 'SciPy', uso: 'sonido', skills: ['video-el-diff', 'video-explicativo'] },
-  playwright: { pip: 'playwright', nombre: 'Playwright', uso: 'capturas', skills: ['reel-collage'] },
+  soundfile: { pip: 'soundfile', nombre: 'soundfile', usos: ['sonido'], skills: ['video-documental'] },
+  scipy: {
+    pip: 'scipy',
+    nombre: 'SciPy',
+    usos: ['sonido'],
+    skills: ['video-el-diff', 'video-explicativo', 'video-propio', 'video-crimen']
+  },
+  playwright: { pip: 'playwright', nombre: 'Playwright', usos: ['capturas'], skills: ['reel-collage'] },
   // El Diff recorta con `recorte.py` de video-base.
   rembg: {
     pip: 'rembg[cpu]',
     nombre: 'rembg',
-    uso: 'recortes',
+    usos: ['recortes'],
     skills: ['video-el-diff', 'video-explicativo', 'reel-collage']
   },
-  edge_tts: { pip: 'edge-tts', nombre: 'edge-tts', uso: 'voz', skills: ['reel-collage'] },
+  edge_tts: { pip: 'edge-tts', nombre: 'edge-tts', usos: ['voz'], skills: ['reel-collage'] },
   // El OCR de `ubicar.py` en Mac y Linux (en Windows usa el del sistema). Corre con el onnxruntime que trae rembg[cpu].
   rapidocr: {
     pip: 'rapidocr',
     nombre: 'RapidOCR',
-    uso: 'leerTexto',
+    usos: ['leerTexto'],
     skills: ['video-el-diff'],
     fueraDeWindows: true
   }
@@ -706,7 +734,7 @@ export const sinRueda = (error: string) =>
 const SOLO_RUEDAS = WINDOWS ? ':all:' : 'numba,llvmlite'
 
 /** Los paquetes de `modulos` en una sola fila, que los baja todos con pip. */
-function paquetes(modulos: string[]): Pieza {
+export function paquetes(modulos: string[]): Pieza {
   return {
     id: 'paquetes',
     textos: () => {
@@ -717,7 +745,7 @@ function paquetes(modulos: string[]): Pieza {
         nombre,
         para: para(
           suyos.map((p) => p.nombre),
-          suyos.map((p) => usos[p.uso])
+          suyos.flatMap((p) => p.usos.map((u) => usos[u]))
         )
       }
     },
