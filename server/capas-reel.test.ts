@@ -14,7 +14,7 @@ import {
   piezasDeTexto as piezasDeLaPlantilla,
   tamQueCabe as tamDeLaPlantilla,
   textosConCapas
-} from '../skills/reel-collage/plantilla/src/edicion.ts'
+} from '../skills/reel-collage/reel-de-antes/src/edicion.ts'
 import { rutaPython } from './medios.ts'
 import { guardarCapasDelEstilo, leerDeclaracion } from './recortes.ts'
 
@@ -29,6 +29,8 @@ import { guardarCapasDelEstilo, leerDeclaracion } from './recortes.ts'
 
 const APP = join(import.meta.dirname, '..')
 const SKILL = join(APP, 'skills', 'reel-collage')
+// La plantilla con la que se hicieron los reels de antes de `escenas.json`: esos proyectos llevan su copia.
+const DE_ANTES = join(SKILL, 'reel-de-antes')
 
 type Entrada = {
   id: string
@@ -77,14 +79,15 @@ const con = (t: Entrada, cambio: Record<string, unknown>, horizontal = false) =>
 test('reel: la parte común de edicion.ts es la de las otras plantillas, letra por letra', () => {
   const INICIO = '// ---- Lo común de las cinco plantillas con capas editables'
   const FIN = '// ---- Fin de lo común'
-  const comun = (s: string) => {
-    const fuente = readFileSync(join(APP, 'skills', s, 'plantilla', 'src', 'edicion.ts'), 'utf8')
+  const comun = (s: string, casa = 'plantilla') => {
+    const fuente = readFileSync(join(APP, 'skills', s, casa, 'src', 'edicion.ts'), 'utf8')
     const i = fuente.indexOf(INICIO)
     const f = fuente.indexOf(FIN)
     assert.ok(i >= 0 && f > i, `${s}: sin las marcas de lo común`)
     return fuente.slice(i, f)
   }
   const reel = comun('reel-collage')
+  assert.equal(reel, comun('reel-collage', 'reel-de-antes'))
   for (const s of ['publicidad', 'video-crimen', 'video-top', 'video-politica', 'video-reddit'])
     assert.equal(reel, comun(s), `reel-collage difiere de ${s}`)
 })
@@ -259,9 +262,8 @@ test('reel: los tipos de datos.ts y edicion.ts de la plantilla, con el TypeScrip
   try {
     mkdirSync(join(dir, 'src'))
     mkdirSync(join(dir, 'public'))
-    for (const n of ['datos.ts', 'edicion.ts', 'textos.json'])
-      cpSync(join(SKILL, 'plantilla', 'src', n), join(dir, 'src', n))
-    cpSync(join(SKILL, 'plantilla', 'public', 'voz.json'), join(dir, 'public', 'voz.json'))
+    for (const n of ['datos.ts', 'edicion.ts', 'textos.json']) cpSync(join(DE_ANTES, 'src', n), join(dir, 'src', n))
+    cpSync(join(DE_ANTES, 'voz.json'), join(dir, 'public', 'voz.json'))
     cpSync(join(SKILL, 'plantilla', 'tsconfig.json'), join(dir, 'tsconfig.plantilla.json'))
     writeFileSync(
       join(dir, 'tsconfig.json'),
@@ -316,8 +318,8 @@ const LISTA_JSON = [
 function reel(trabajo: string, horizontal = false) {
   const dir = join(trabajo, 'reel-prueba')
   mkdirSync(join(dir, 'public'), { recursive: true })
-  for (const n of ['src', 'package.json', 'tsconfig.json'])
-    cpSync(join(SKILL, 'plantilla', n), join(dir, n), { recursive: true })
+  cpSync(join(DE_ANTES, 'src'), join(dir, 'src'), { recursive: true })
+  for (const n of ['package.json', 'tsconfig.json']) cpSync(join(SKILL, 'plantilla', n), join(dir, n))
   symlinkSync(join(APP, 'node_modules'), join(dir, 'node_modules'), 'junction')
   writeFileSync(join(dir, 'public', 'voz.json'), JSON.stringify(VOZ))
   writeFileSync(join(dir, 'src', 'textos.json'), JSON.stringify(LISTA_JSON))

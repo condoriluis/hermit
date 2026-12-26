@@ -143,9 +143,14 @@ ayudante los escribe en singular.
 | `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`)                                                                                                                                                     |
 
 historia-real declara además un `texto` por nombre de lugar en sus mapas y por rótulo suelto de una foto.
+video-politica, en sus análisis (no en los videos de antes, con foto y titular), declara una `tarjeta` por bloque de letras (la
+franja con su fuente, un papel que llega encima) y otra por mesa: el lugar, lo dibujado y todos los papeles con sus letras, que
+mueve la misma cámara. El `material` es cada foto, y `adorno`, la luz y lo que cruza entre dos escenas.
 reel-collage declara un `texto` por letrero y una `tarjeta` por comentario, editables (S-REE-2), desde su lista
 `src/textos.json` (la que dibuja su plantilla): `scripts/escribir.mjs` la lee de `src/datos.ts` con sus momentos ya en
-cuadros, y `scripts/declarar.py` escribe cada entrada con este ayudante, con el `id` de la lista.
+cuadros, y `scripts/declarar.py` escribe cada entrada con este ayudante, con el `id` de la lista. Eso es en los proyectos de
+antes: los que tienen `escenas.json` los escribe el `Comp`, con cada letrero, etiqueta y subtítulo editable y cada recorte,
+hoja y objeto en su capa.
 video-el-diff declara de solo lectura lo de encima de cada beat y, en vertical, el gancho, el sello del programa y sus
 `subtitulos[]` (S-DIF-1): `declarar()` de `scripts/hacer.py` los lee de `src/timeline.json`, con el id
 `<beat>-<tipo>-<n>`.
@@ -348,7 +353,8 @@ Lo propio de cada estilo:
   llevan encima van en capas `tarjeta` o `texto`, cada una en su `data-caja`. Cada pieza del tablero
   es una `tarjeta` con su papel y sus letras, y cada hilo, un `adorno`. Las capas de clase `exp-m` están sobre la mesa y las `exp-c`
   por delante de ella: la cámara es el `transform` de sus dos cajas (`#mundo` y `#cerca`), así que su sitio en la mesa no se cambia. La foto de una ficha y la de una prueba también se cambian; la lupa enseña la misma foto en grande.
-- **Política:** solo fotos; el estilo no lleva clips.
+- **Política:** solo fotos; el estilo no lleva clips. En sus análisis, el documento fotografiado tampoco es un hueco: su frase
+  está marcada en ese papel.
 - **Documental:** solo lo que va a cuadro completo, solo o en serie. Las paredes, los trípticos, las tarjetas, las ráfagas,
   las páginas, los posts, los logos y los recortes, no. El color va quemado en el archivo del estilo, así que cada hueco
   lleva su `look` y la plantilla se lo da al archivo del usuario al dibujarlo (`tratamiento.ts`: filtros SVG con las
@@ -457,7 +463,7 @@ Esto es para el **monitor en vivo**, no para la declaración del Editor: son dos
 | video-documental  | A               | Sí                                                                  | Sí (`terminar.py`)          | Sí                |
 | video-explicativo | B               | Sí (`escribir.mjs` + `hacer.py`)                                    | Sí (propio)                 | Sí                |
 | video-el-diff     | B               | Sí (`hacer.py`)                                                     | Sí (propio)                 | Sí                |
-| reel-collage      | B               | Sí (`escribir.mjs` + `declarar.py`, que llama `final.py`)           | Sí (propio)                 | Sí                |
+| reel-collage      | A               | Sí (`hacer.py`; en los de antes, `escribir.mjs` + `declarar.py`)    | Sí (`remate.py`)            | Sí                |
 | datos-animados    | B               | Sí (`declaracion.escribir` + `hacer.py`)                            | Sí (`remate.py`)            | Sí                |
 | video-propio      | B               | Sí (`hacer.py`)                                                     | Sí (`terminar.py`)          | Sí                |
 | video-stickman    | B               | Sí (`escribir.mjs` + `declarar.py`)                                 | No (usa `npm run render`)   | Sí                |
@@ -527,6 +533,9 @@ un JSON que Python pueda leer. No se reescribe el director en Python (sería un 
       declara con las mismas claves de antes. Lo prueba `server/declaracion-el-diff.test.ts`.
 
 ### F3 — reel-collage (hecha)
+
+Lo de esta lista es de los proyectos de antes, que siguen con su plantilla (`reel-de-antes/`). Los nuevos se declaran en
+`escenas.json` y son del patrón A.
 
 - [x] Los cortes viven en `plantilla/src/datos.ts`, que solo lee `public/voz.json`: `PRIMERA_DEL_SKETCH`, `PATADA`,
       `SALE`, `CHOCA`, `CARGA` y `ESCENAS` (gancho/fondo/pared, en fotogramas). `Reel.tsx` los usa desde ahí.

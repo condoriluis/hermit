@@ -409,22 +409,22 @@
   {
     "id": "reel-collage",
     "title": "Reel de comedia",
-    "description": "Un sketch de comedia sobre cualquier tema o tu propio guion: un experto muy serio enseña a resolver una situación con pasos físicos absurdos, con tus poses recortadas sobre fotos reales y la voz que elijas.",
+    "description": "Una comedia de papel recortado sobre cualquier tema o tu propio guion: un presentador dibujado, o tú con tus fotos, se enreda en un problema de todos los días y cada intento sale peor. Cada frase con su acción, en vertical u horizontal.",
     "en": {
       "title": "Comedy reel",
-      "description": "A comedy sketch about any topic or from your own script: a very serious expert teaches how to handle a situation with absurd physical steps, with your poses cut out over real photos and the voice you choose.",
+      "description": "A cut-paper comedy about any topic or from your own script: an illustrated host, or you in your own photos, gets tangled up in an everyday problem and every attempt goes worse. Every line has its own action, vertical or horizontal.",
       "voz": {
-        "propia": "edge-tts voice"
+        "propia": "Auto-generated voice"
       },
       "etapas": {
-        "Fuentes": {
-          "nombre": "Sources"
-        },
-        "Material": {
-          "nombre": "Media"
+        "Investigación": {
+          "nombre": "Research"
         },
         "Guion": {
           "nombre": "Script"
+        },
+        "Escenas": {
+          "nombre": "Scenes"
         },
         "Voz": {
           "nombre": "Voice"
@@ -444,27 +444,25 @@
     "produce": "video",
     "icon": "risa",
     "voz": {
-      "propia": "Voz de edge-tts"
+      "propia": "Voz generada automáticamente"
     },
     "lote": {
       "prefijo": "reel-"
     },
     "etapas": [
       {
-        "nombre": "Fuentes",
-        "listo": "{fuentes/tema/transcripcion.txt,fuentes/tema/*.mp4,public/clip.mp4}",
-        "muestra": "{fuentes/tema/*.mp4,public/clip.mp4}",
-        "fase": "idea"
-      },
-      {
-        "nombre": "Material",
-        "listo": "fuentes/material/*",
-        "muestra": "fuentes/material/**/*.{png,jpg,jpeg,webp}",
+        "nombre": "Investigación",
+        "listo": "{fuentes/investigacion.md,fuentes/tema/*,public/clip.mp4}",
         "fase": "idea"
       },
       {
         "nombre": "Guion",
         "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Escenas",
+        "listo": "{escenas.json,src/Reel.tsx}",
         "fase": "guion"
       },
       {
@@ -1063,10 +1061,10 @@
   {
     "id": "video-politica",
     "title": "Política sin filtro",
-    "description": "Análisis político y económico sin concesiones: qué decidieron, cuánto costó y a quién perjudicó. Respaldado con datos duros, documentos oficiales, subtítulos de impacto y remate de debate para TikTok, Shorts y YouTube.",
+    "description": "Un análisis político o económico con las pruebas a la vista: el documento subrayado, la cifra con su gráfica, quién decide y quién paga, y siempre la otra versión. Corto para redes o largo para YouTube, con capítulos.",
     "en": {
       "title": "Unfiltered politics",
-      "description": "No-holds-barred political and economic analysis: what they decided, what it cost, and who it hurt. Backed by hard data and official documents, with high-impact captions and a closing that sparks debate, for TikTok, Shorts, and YouTube.",
+      "description": "A political or economic analysis with the evidence in plain sight: the underlined document, the figure with its chart, who decides and who pays, and always the other side. Short for social media, or long for YouTube, with chapters.",
       "voz": {
         "propia": "Auto-generated voice"
       },
@@ -1109,7 +1107,7 @@
     "etapas": [
       {
         "nombre": "Evidencia",
-        "listo": "fuentes/caso.md",
+        "listo": "fuentes/{investigacion,caso}.md",
         "fase": "idea"
       },
       {
@@ -1131,7 +1129,7 @@
       },
       {
         "nombre": "Material",
-        "listo": "{material.md,FUENTES.md,fuentes/material/**/*.{png,jpg,jpeg,webp}}",
+        "listo": "{material.md,FUENTES.md,fuentes/{material,imagenes}/**/*.{png,jpg,jpeg,webp}}",
         "fase": "idea"
       },
       {

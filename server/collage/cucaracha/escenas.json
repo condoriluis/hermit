@@ -1,0 +1,108 @@
+{
+  "formato": "vertical",
+  "titulo": "Yo contra una cucaracha",
+  "portada_titulo": "Yo contra una cucaracha",
+  "estructura": "escalada",
+  "aspecto": { "papel": "kraft", "letra": "taller" },
+  "elenco": { "yo": "maika", "rival": "cucaracha" },
+  "escenas": [
+    {
+      "palabra": "Llevo tres",
+      "lugar": "cocina",
+      "accion": "persigue",
+      "quien": "yo",
+      "a": "rival",
+      "que": "sarten",
+      "golpe": "cucaracha",
+      "letrero": "Guerra en mi cocina"
+    },
+    {
+      "palabra": "Primero fui",
+      "lugar": "cocina",
+      "accion": "golpea",
+      "quien": "yo",
+      "a": "rival",
+      "que": "escoba",
+      "golpe": "escoba",
+      "resultado": "esquiva",
+      "marca": true
+    },
+    { "palabra": "Ella dio", "lugar": "cocina", "accion": "discute", "quien": "yo", "a": "rival", "golpe": "me miró" },
+    {
+      "palabra": "Entonces le",
+      "lugar": "sala",
+      "accion": "lanza",
+      "quien": "yo",
+      "a": "rival",
+      "que": "sarten",
+      "golpe": "con toda",
+      "resultado": "esquiva",
+      "marca": true
+    },
+    {
+      "palabra": "Le di",
+      "lugar": "sala",
+      "accion": "crece",
+      "quien": "yo",
+      "que": "platos",
+      "cuantos": 20,
+      "golpe": "Veinte",
+      "letrero": "20 platos menos"
+    },
+    {
+      "palabra": "Ahí entendí",
+      "lugar": "taller",
+      "accion": "habla",
+      "quien": "yo",
+      "que": "engrane",
+      "golpe": "ingeniería"
+    },
+    {
+      "palabra": "Compré un",
+      "lugar": "calle",
+      "accion": "dispara",
+      "quien": "yo",
+      "a": "rival",
+      "que": "canon",
+      "golpe": "disparé",
+      "resultado": "vuela",
+      "marca": true
+    },
+    {
+      "palabra": "Salió por",
+      "lugar": "calle",
+      "accion": "cae",
+      "quien": "rival",
+      "que": "paraguas",
+      "golpe": "volvió",
+      "letrero": "Trajo paraguas"
+    },
+    {
+      "palabra": "Así que",
+      "lugar": "parque",
+      "accion": "vuela",
+      "quien": "rival",
+      "que": "cohete",
+      "a": "yo",
+      "golpe": "adiós",
+      "marca": true
+    },
+    {
+      "palabra": "Por fin",
+      "lugar": "cocina",
+      "accion": "celebra",
+      "quien": "yo",
+      "que": "trofeo",
+      "golpe": "silencio"
+    },
+    {
+      "palabra": "Hasta que",
+      "lugar": "cocina",
+      "accion": "crece",
+      "quien": "yo",
+      "que": "cucaracha",
+      "cuantos": 24,
+      "golpe": "primas"
+    }
+  ]
+}

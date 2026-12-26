@@ -1,0 +1,117 @@
+/* ==========================================================================
+   POLÍTICA SIN FILTRO — las piezas de un análisis
+   Los colores y las letras no están aquí: los pone cada análisis
+   (components/aspecto.py los escribe detrás de este archivo como variables
+   --po-letra, --po-acento, --po-papel…), y lo propio de sus papeles, en
+   disenos/<diseno>.css. El lugar, la mesa y lo dibujado son SVG
+   (components/maqueta.py y objetos.py). Las medidas y los sitios los pone
+   components/analisis.py en píxeles del cuadro (1080×1920 o 1920×1080).
+   Los videos de antes usan tokens.css, que sigue igual.
+   ========================================================================== */
+
+.pol-frame { position: relative; overflow: hidden; background: #000; font-variant-numeric: lining-nums; }
+.pol-frame * { box-sizing: border-box; }
+.pol-layer { position: absolute; }
+.pol-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+/* ---- las letras ---------------------------------------------------------- */
+.po-letra-titulo { font-family: var(--po-titulo), serif; text-wrap: balance; }
+.po-letra-texto { font-family: var(--po-texto), sans-serif; text-wrap: pretty; }
+.po-mayus { text-transform: uppercase; }
+.po-columna { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.po-columna > * { flex: none; }
+.po-antetitulo { letter-spacing: 0.02em; color: var(--po-marca); }
+.po-valor, .po-numero { white-space: nowrap; }
+.po-de { opacity: 0.88; }
+.po-fecha, .po-emisor { color: var(--po-marca); }
+/* Las que van sobre el lugar, sin papel debajo: de noche, claras; de día, de tinta. */
+.po-en-aire, .po-en-aire .po-antetitulo { color: var(--po-aire); text-shadow: 0 0 6px var(--po-aire-sombra), 0 0 26px var(--po-aire-sombra), 0 0 44px var(--po-aire-sombra); }
+.po-en-aire .po-valor, .po-en-vivo .po-numero, .po-en-vivo .po-antetitulo { color: var(--po-aire-vivo); }
+.po-en-foto { color: #fff; text-shadow: 0 4px 24px rgba(0, 0, 0, 0.8); }
+.po-velo { position: absolute; left: 0; right: 0; top: 0; background: linear-gradient(var(--po-aire-velo) 62%, transparent); }
+
+/* ---- la mesa ---------------------------------------------------------------- */
+.po-cam { position: absolute; inset: 0; transform-origin: 0 0; }
+.po-cam > .po-dibujo { overflow: hidden; }
+.po-cosa { position: absolute; }
+.po-cruza { position: absolute; inset: 0; filter: drop-shadow(30px 50px 40px rgba(0, 0, 0, 0.5)); }
+
+/* ---- la franja de la prueba -------------------------------------------------- */
+.po-franja { position: absolute; inset: 0; display: flex; align-items: center; gap: 30px; margin-left: -24px; background: var(--po-aire-franja); color: var(--po-aire); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22); }
+.po-sello { flex: none; align-self: stretch; display: flex; align-items: center; padding: 0 22px; background: var(--po-acento); color: var(--po-sobre); }
+.po-sello-letra { white-space: nowrap; }
+.po-fuente { min-width: 0; }
+/* Cuando la escena ya dice de quién es, solo el número. */
+.po-sola { gap: 0; padding: 0 !important; margin-left: 0; }
+.po-acusa .po-sello { background: transparent; color: inherit; box-shadow: inset 0 0 0 5px currentColor; }
+.po-cuenta { position: absolute; inset: 0; display: flex; gap: 8px; }
+.po-cuenta i { flex: 1; background: var(--po-aire); opacity: 0.36; }
+.po-cuenta i.po-ya { background: var(--po-aire-vivo); opacity: 1; }
+
+/* ---- los papeles, todos con la misma luz de arriba a la izquierda ---------------- */
+.po-papel, .po-carta-toda { position: absolute; }
+.po-papel { background: linear-gradient(128deg, color-mix(in srgb, var(--po-papel) 88%, #fff), var(--po-papel) 45%, color-mix(in srgb, var(--po-papel) 86%, #5a4630)); color: var(--po-tinta); box-shadow: 0 2px 3px rgba(0, 0, 0, 0.35), 14px 26px 44px rgba(0, 0, 0, 0.5); }
+.po-papel > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.po-debajo { filter: brightness(0.82); }
+.po-margen { position: absolute; inset: 80px 85px; display: flex; flex-direction: column; align-items: flex-start; }
+.po-margen > * { flex: none; }
+.po-margen > .po-emisor { color: var(--po-tinta); }
+.po-carta-toda .po-margen { inset: 60px 75px; }
+.po-ficha-doc { border-bottom: 4px solid var(--po-tinta); padding-bottom: 30px; width: 100%; }
+.po-pie-doc { opacity: 0.75; }
+.po-marca { background: linear-gradient(var(--po-marca), var(--po-marca)) no-repeat 0 96% / 100% 0.14em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+/* El borde de la mesa, sin luz: detrás del subtítulo no queda ninguna letra. */
+.po-pie-oscuro { position: absolute; inset: 0; background: linear-gradient(transparent 74%, rgba(14, 9, 5, 0.97) 87%); }
+.po-zona { position: absolute; box-shadow: 0 0 0 6px var(--po-marca); }
+.po-estampa { position: absolute; right: 34px; top: 34px; border: 7px solid var(--po-marca); border-radius: 12px; padding: 6px 20px; mix-blend-mode: multiply; }
+.po-estampa .po-sello-num { color: var(--po-marca); white-space: nowrap; }
+/* La lámpara sigue encendida sobre la frase: alrededor cae la noche, no un gris. */
+.po-penumbra { position: absolute; inset: 0; background: linear-gradient(transparent var(--po-luz-1), rgba(34, 18, 8, 0.98) var(--po-luz-2) 77%, rgba(34, 18, 8, var(--po-luz-3)) 94%), radial-gradient(ellipse 80% 48% at 50% 40%, rgba(255, 206, 122, 0.34), rgba(190, 120, 44, 0.42) 45%, rgba(74, 38, 12, 0.72) 74%, rgba(24, 11, 4, 0.88)); }
+.po-tira { position: absolute; inset: 0; background: linear-gradient(120deg, #fff, var(--po-papel) 60%); color: var(--po-tinta); box-shadow: 0 3px 4px rgba(0, 0, 0, 0.4), 24px 44px 80px rgba(0, 0, 0, 0.6); }
+.po-margen-tira { position: absolute; inset: 46px 65px; }
+.po-la-pregunta .po-margen-tira { inset: 40px 60px; }
+.po-pregunta { color: var(--po-tinta); }
+.po-rotulo { padding: 14px 35px; box-shadow: 0 2px 3px rgba(0, 0, 0, 0.35), 10px 16px 28px rgba(0, 0, 0, 0.4); border-left: 16px solid var(--po-marca); }
+.po-tira-datos { padding: 36px 50px; border-left: 18px solid var(--po-marca); }
+.po-nota { position: absolute; inset: 0; padding: 32px 40px; background: linear-gradient(120deg, #fff0a8, #f3d873); color: #2a2412; box-shadow: 12px 22px 40px rgba(0, 0, 0, 0.5); }
+.po-nota .po-antetitulo { color: #6b4c00; }
+.po-contexto { padding: 24px 40px; }
+.po-placa { position: absolute; padding: 20px 28px; background: linear-gradient(130deg, #fffdf6, var(--po-papel)); color: var(--po-tinta); box-shadow: 0 2px 2px rgba(0, 0, 0, 0.4), 12px 20px 34px rgba(0, 0, 0, 0.55); }
+.po-letrero { padding: 18px 28px; border-top: 10px solid var(--po-marca); }
+.po-letrero > * { margin-top: 0; }
+.po-reloj { position: absolute; }
+.pol-layer .po-reloj { inset: auto; left: 22px; top: 12px; width: 136px; height: 136px; }
+.po-chapa { background: var(--po-papel); color: var(--po-tinta); padding: 8px 20px; text-shadow: none; }
+.po-chapa-version { background: var(--po-tinta); color: var(--po-papel); padding: 9px 22px; }
+
+/* ---- la carta y los sobres ------------------------------------------------------- */
+.po-pliego::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 26px; background: linear-gradient(rgba(60, 40, 20, 0.28), transparent); }
+.po-doblez { position: absolute; inset: 0; background: linear-gradient(rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0.35)); }
+.po-sobre { position: absolute; inset: 0; background: linear-gradient(130deg, #f3e3c2, #d9bf92); color: var(--po-tinta); box-shadow: 0 2px 3px rgba(0, 0, 0, 0.4), 16px 28px 46px rgba(0, 0, 0, 0.55); }
+.po-sobre svg path { fill: none; stroke: #a9885a; stroke-width: 4; }
+.po-en-sobre { position: absolute; left: 60px; bottom: 24px; right: 60px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+.pol-layer .po-sobre-abierto { position: absolute; inset: auto; filter: drop-shadow(14px 24px 22px rgba(0, 0, 0, 0.5)); }
+.po-solapa { fill: #b8965f; }
+.po-bolsa { fill: #dcc294; }
+.po-canto { fill: none; stroke: #a9885a; stroke-width: 4; }
+
+/* ---- las cuentas y el recorte ------------------------------------------------------- */
+.po-suelta { position: absolute; display: flex; justify-content: center; text-align: center; color: var(--po-aire); text-shadow: 0 0 6px var(--po-aire-sombra), 0 0 20px var(--po-aire-sombra), 0 0 30px var(--po-aire-sombra); }
+.po-del-pie { justify-content: flex-start; color: var(--po-tinta); text-shadow: none; }
+.po-cabecera { width: 100%; border-bottom: 8px double var(--po-tinta); margin-bottom: 18px; }
+.po-recorte .po-emisor { color: var(--po-tinta); }
+
+/* ---- las fotos: copias en papel ----------------------------------------------------- */
+.po-copia { position: absolute; background: #fffdf7; box-shadow: 0 2px 3px rgba(0, 0, 0, 0.4), 16px 28px 50px rgba(0, 0, 0, 0.55); }
+.po-imagen { position: absolute; inset: 22px 22px 96px; overflow: hidden; background: #ddd; }
+.po-imagen > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.po-llena .po-imagen { inset: 14px; }
+.po-cara .po-imagen { inset: 14px 14px 26px; }
+.pol-layer .po-clip { inset: auto; left: 24px; top: -34px; width: 72px; height: 100px; filter: drop-shadow(4px 6px 3px rgba(0, 0, 0, 0.4)); }
+.po-vela { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.8), rgba(0, 0, 0, 0.5) 42%, transparent 66%, transparent 84%, rgba(0, 0, 0, 0.4)); }
+
+.po-pin-letra { font: 400 42px var(--po-subtitulos), sans-serif; fill: #fff; text-anchor: middle; }
+
+/* ---- los subtítulos: en cada lugar, con su propia sombra debajo ---------------------------------------- */
+.po-subs { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; text-transform: uppercase; font-weight: 700; word-spacing: 0.14em; font-family: var(--po-subtitulos), "Arial Black", sans-serif; line-height: 1.2; paint-order: stroke fill; color: #fff; -webkit-text-stroke: 10px #000; text-shadow: 0 6px 18px var(--po-sombra), 0 0 40px var(--po-sombra), 0 0 80px var(--po-sombra), 0 0 110px var(--po-sombra); }
+.po-subs .num { color: var(--po-vivo); }
