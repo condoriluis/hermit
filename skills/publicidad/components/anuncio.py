@@ -217,7 +217,7 @@ def _estilo(r: Rodaje) -> list[str]:
         shutil.copy2(r.proyecto / propia, destino)
     placa, sobre = {"premium": (t["fondo"], t["letra"]), "tienda": ("#ffffff", "#17171b"), "app": ("#ffffff", t["letra"]),
                     "testimonio": (t["fondo"], t["letra"]), "lanzamiento": (t["fondo"], "#ffffff")}[r.nombre]
-    v = {"fondo": t["fondo"], "letra": t["letra"], "acento": t["acento"], "marca": t["marca"], "tinta": t["tinta"], "placa": placa, "sobre-placa": sobre,
+    v = {"ojo": "50% 60%" if r.V else "75% 54%", "fondo": t["fondo"], "letra": t["letra"], "acento": t["acento"], "marca": t["marca"], "tinta": t["tinta"], "placa": placa, "sobre-placa": sobre,
          "claro": t.get("podio", t["letra"]), "precio": aspecto.legible(t["marca"], "#ffffff"), "luz": aspecto.mezcla("#ffffff", t["marca"], .07), "titulo": '"Pub Titulo",serif', "texto": '"Pub Texto",sans-serif',
          "revelado": {"premium": "contrast(1.08) saturate(.88) brightness(.92)", "tienda": "contrast(1.06) saturate(1.14)", "app": "contrast(1.02)",
                       "testimonio": "contrast(1.02) saturate(.96) sepia(.08)", "lanzamiento": "contrast(1.14) saturate(.92)"}[r.nombre]}

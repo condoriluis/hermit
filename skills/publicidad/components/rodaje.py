@@ -44,6 +44,7 @@ class Rodaje:
         self.cues: list[tuple[float, str, float]] = []
         self.tapados: list[tuple[float, float]] = []  # tramos sin subtítulos: lo que se dice ya está escrito en grande
         self.plano = -1
+        self.de_lado = -9  # el último plano con el producto a un lado
         self.capas: list[str] = []
         self.tramos: dict[str, tuple[float, float]] = {}
         self.letreros: set[str] = set()  # lo que se lee: se va antes de que entre el siguiente
@@ -287,7 +288,8 @@ class Rodaje:
             self.suena(t, "latigo", .42)
         elif como == "vuelo":
             self.va(entran, {"scale": 1.16}, {"scale": 1}, t, dura, "power3.out")
-            self.va(entran, {"opacity": 0}, {"opacity": 1}, t + dura * .12, dura * .4, "sine.inOut", True)
+            self.c.css += [f"#{i}{{-webkit-mask-image:var(--an-iris);mask-image:var(--an-iris)}}" for i in entran]
+            self.va(entran, {"--an-i": 0}, {"--an-i": 104}, t, dura, "power2.inOut")
             self.va(salen, {"scale": 1}, {"scale": 1.4}, t, dura, "power2.in")
             self.suena(t, "vuelo", .26)
         elif como == "funde":

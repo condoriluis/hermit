@@ -3,13 +3,14 @@
 .pub-frame { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--an-fondo); }
 .pub-layer { position: absolute; inset: 0; overflow: hidden; }
 :root {
-  --an-m: 125; --an-p: 20.4; --an-l: -30; --an-c: 100;
+  --an-m: 125; --an-p: 20.4; --an-l: -30; --an-c: 100; --an-i: 104;
 }
 .an-cam, .an-todo { position: absolute; inset: 0; }
 .an-cam > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 /* En cada capa, no en la raíz: ahí leerían el --an-m y el --an-p de la raíz, que no se mueven. */
 .pub-layer {
   --an-raya: linear-gradient(104deg, #000 calc(var(--an-m) * 1% - 9%), transparent calc(var(--an-m) * 1%));
+  --an-iris: radial-gradient(circle at var(--an-ojo), #000 calc(var(--an-i) * 1%), transparent calc(var(--an-i) * 1% + .3%));
   --an-persiana: repeating-linear-gradient(90deg, #000 0, #000 calc(var(--an-p) * 1%), transparent calc(var(--an-p) * 1%), transparent 20%);
 }
 .an-raya { position: absolute; inset: 0; mix-blend-mode: screen;

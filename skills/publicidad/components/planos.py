@@ -41,7 +41,7 @@ def _titular(r: Rodaje, p: dict, **mas) -> tuple | None:
     x, y, w, a = r.s["titulo"]
     apoyo = p.get("apoyo")
     if p.get("portada"):  # se lee en una miniatura: más grande y con más aire
-        v, h, a, w = v * 1.28, h * 1.3, a + (150 if r.V else 120), w + (0 if r.V else 60)
+        v, h, a, w = v * 1.2, h * 1.3, a + (90 if r.V else 120), w + (0 if r.V else 60)
     if r.nombre == "app" and r.V:
         a = 200  # los subtítulos van justo debajo
     caja = r.escribe(p["titular"], (x, y, w, a - (74 if apoyo else 0)), v if r.V else h, p["t0"] + .12, renglones=4 if p.get("portada") else 3 if not r.V else 2 if r.nombre == "app" else 3,
@@ -151,6 +151,10 @@ def _al_lado(r: Rodaje, p: dict, papel: str = "producto") -> tuple[tuple, tuple]
     else:
         pisa, mide, hueco = r.s["lado"], r.s["mide"], (120, 400, 860, 480)
     p["sitio"] = AL_LADO[r.nombre]
+    if r.de_lado == p["n"] - 1:  # dos seguidos así: el segundo, más cerca y cortado por el borde, o el corte no se nota
+        k, (dx, dy) = (1.15, (0, 130)) if r.V and ancho else (1.3, (-60, 190)) if r.V else (1.32, (170, 170))
+        pisa, mide = (pisa[0] + dx, pisa[1] + dy), (mide[0] * k, mide[1] * k)
+    r.de_lado = p["n"]
     _en_plato(r, p, p["t0"], p["t1"], 0, pisa, mide)
     return pisa, hueco
 
