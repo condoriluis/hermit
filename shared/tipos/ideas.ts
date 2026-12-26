@@ -74,6 +74,11 @@ export interface VideoYT {
   gancho?: string
   /** Se transcribió y no tiene voz (música, solo texto en pantalla): su gancho está en la imagen, no en lo dicho. */
   sinVoz?: boolean
+  /**
+   * Cuándo dijo YouTube que no tiene subtítulos. No es «sin voz»: no se sabe si habla. Se le piden otra vez a los 7 días,
+   * que los automáticos pueden tardar.
+   */
+  sinSubtitulos?: number
   /** Cuándo se transcribió. Sin él, aún no (o no se pudo). */
   transcrito?: number
   /**

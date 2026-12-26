@@ -78,3 +78,40 @@ test('un Short sin transcribir no cuenta como «sin voz»', async () => {
   assert.equal(r.muestra.transcritos, 0)
   assert.doesNotMatch(JSON.stringify(r).replace(/"criterios":\{.*?\},"muestra"/, ''), /· sin voz/)
 })
+
+test('al que no tiene subtítulos no se le piden otra vez en 7 días, y no le quita el sitio a los que esperan', async (t) => {
+  // 180 outliers: 150 entran en la primera vuelta y 30 esperan.
+  const videos = shorts(18)
+    .filter((v) => v.x === 5)
+    .map((v) => ({ ...v, de: ['crear videos'] }))
+  const una = await pedidos(videos)
+  assert.equal(una.ids.length, 150)
+  assert.equal(videos.filter((v) => v.sinSubtitulos).length, 150)
+  assert.ok(videos.every((v) => v.sinVoz === undefined && v.transcrito === undefined))
+  const dos = await pedidos(videos)
+  assert.equal(dos.ids.length, 30)
+  assert.ok(dos.ids.every((id) => !una.ids.includes(id)))
+  assert.match(dos.pasos, /150 de YouTube no tenían subtítulos: se piden otra vez a los 7 días/)
+  assert.equal((await pedidos(videos)).ids.length, 0)
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 7 * 864e5 + 1000 })
+  assert.equal((await pedidos(videos)).ids.length, 150)
+})
+
+test('lo que falló por la red o porque YouTube frenó no se marca: se pide en la vuelta siguiente', async () => {
+  for (const m of ['Unable to connect', 'HTTP Error 429: Too Many Requests', 'Video unavailable']) {
+    const videos = shorts(1).slice(0, 1)
+    ytdlp.contesta = () => new Error(m)
+    const c = contexto()
+    await transcribirVideos(c.carpeta, videos, { ...c, guardar: () => {} })
+    assert.equal(videos[0].sinSubtitulos, undefined, m)
+    assert.equal((await pedidos(videos)).ids.length, 1, m)
+  }
+})
+
+test('si la pista existe y su archivo no llega, tampoco se marca', async () => {
+  const videos = shorts(1).slice(0, 1)
+  ytdlp.contesta = () => ({ language: 'es', automatic_captions: { 'es-orig': [{ ext: 'vtt' }] }, subtitles: {} })
+  const c = contexto()
+  await transcribirVideos(c.carpeta, videos, { ...c, guardar: () => {} })
+  assert.equal(videos[0].sinSubtitulos, undefined)
+})
