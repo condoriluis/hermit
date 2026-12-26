@@ -12,7 +12,8 @@ agente conozca bien la línea de tiempo.
 
 Hoy eso pasa en **11 de los 13 estilos** por la declaración (`src/edicion.json`). Los **2 estilos de clips** no la
 necesitan: **frutinovela** (modo `clips`: el Editor lee su `recortes.json` y los propios `clips/`) y **video-clips** (sin
-plantilla: `hacer.py` deja en cada `editor/<clip>/` un `recortes.json` con el gancho y los subtítulos, issue 371). Los que no lo hacían eran los 5 estilos
+plantilla: `hacer.py` deja en cada `editor/<clip>/` un `recortes.json` con el gancho y los subtítulos, issue 371;
+con introducción, contexto o comentario, también sus planos, voces, paneles y textos, issue 723). Los que no lo hacían eran los 5 estilos
 del grupo B con plantilla —explicativo, el-diff, reel-collage, video-propio y stickman—, que entregaban el MP4 pero el
 Editor no podía mostrar sus pistas porque su pipeline nunca escribía la declaración.
 
