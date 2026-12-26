@@ -166,9 +166,11 @@ def _recorre(o, d: dict, cosas: list[dict]) -> None:
     y_de = lambda z: piso * (1 - z)
     fin = min(0.0, w * 0.8 - w * cerca)
     ini = o.t0 + o.entra + empieza
+    # El origen se dice una vez, con la cámara quieta: puesto otra vez a medio viaje, GSAP lo recalcula y saca todo del cuadro.
+    origen = "" if llega else ',svgOrigin:"0 0"'
     if llega:
         o.c.at(f'tl.fromTo("#{cam}",{{scale:{cerca:.3f},x:{w * 0.45 - w * cerca * 0.5:.0f},y:{y_de(cerca):.0f},svgOrigin:"0 0"}},{{scale:{cerca:.3f},x:{w * 0.12:.0f},y:{y_de(cerca):.0f},duration:{o.entra + llega:.4f},ease:"{pasos if pasos != "none" else "sine.inOut"}"}},{fr(o.t0):.4f});')
-    o.c.at(f'tl.fromTo("#{cam}",{{scale:{cerca:.3f},x:{w * 0.12:.0f},y:{y_de(cerca):.0f},svgOrigin:"0 0"}},{{scale:{cerca:.3f},x:{fin:.0f},y:{y_de(cerca):.0f},duration:{viaja:.4f},ease:"{pasos}"{",immediateRender:false" if llega else ""}}},{fr(ini):.4f});')
+    o.c.at(f'tl.fromTo("#{cam}",{{scale:{cerca:.3f},x:{w * 0.12:.0f},y:{y_de(cerca):.0f}{origen}}},{{scale:{cerca:.3f},x:{fin:.0f},y:{y_de(cerca):.0f},duration:{viaja:.4f},ease:"{pasos}"{",immediateRender:false" if llega else ""}}},{fr(ini):.4f});')
     o.c.at(f'tl.fromTo("#{cam}",{{scale:{cerca:.3f},x:{fin:.0f},y:{y_de(cerca):.0f}}},{{scale:1,x:0,y:0,duration:1,ease:"{"steps(10)" if pasos != "none" else "power3.inOut"}",immediateRender:false}},{fr(ini + viaja + 0.1):.4f});')
     o.suena(empieza + viaja, "riser_1", 0.12)
     # Lo alto se pierde en el suelo del mundo antes de llegar a las letras.
@@ -277,7 +279,7 @@ def _de_pie(o, d: dict, cosas: list[dict], caja: Caja) -> None:
         (ox, _), (fx, _) = sitios[va], sitios[n] if n < len(cosas) - 1 else (0.0, 0.0)
         de, a_ = (ox * (1 - a), piso * (1 - a)), (fx * (1 - b), piso * (1 - b))
         cuando = o.t0 + o.entra + sale_ - 0.15
-        o.c.at(f'tl.fromTo("#{g}",{{scale:{a:.3f},x:{de[0]:.1f},y:{de[1]:.1f},svgOrigin:"0 0"}},{{scale:{b:.3f},x:{a_[0]:.1f},y:{a_[1]:.1f},'
+        o.c.at(f'tl.fromTo("#{g}",{{scale:{a:.3f},x:{de[0]:.1f},y:{de[1]:.1f}{"" if va else ',svgOrigin:"0 0"'}}},{{scale:{b:.3f},x:{a_[0]:.1f},y:{a_[1]:.1f},'
                f'duration:{aleja:.4f},ease:"{curva}"{",immediateRender:false" if va else ""}}},{fr(cuando):.4f});')
         o.suena(sale_ - 0.15, "riser_1", 0.10)
     o.traza(ic, entran[-1] + aleja * 0.8, 0.5)
