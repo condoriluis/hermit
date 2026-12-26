@@ -1,6 +1,6 @@
 ---
 name: ideas-vertical
-description: Propone ideas de video vertical para TikTok e Instagram, con meta de ventas, a partir de la investigación que hizo Hermit en su nicho (outliers medidos contra su cuenta, guardados y compartidos por mil), con un método de demanda y empaque llevado al formato corto — primer cuadro, gancho de 3 segundos, variantes de lo que ya funcionó y riesgo dicho sin rodeos — y prepara una idea elegida para grabarla. La lanza la sección Ideas de Hermit en un canal de TikTok e Instagram; úsala también cuando pidan qué video corto o vertical hacer, ideas para TikTok, Reels o Shorts con evidencia, o preparar un video vertical para grabar.
+description: Propone ideas de video vertical para TikTok e Instagram, para ganar por vistas o para vender, a partir de la investigación que hizo Hermit en su nicho (outliers medidos contra su cuenta, guardados y compartidos por mil), con un método de demanda y empaque llevado al formato corto — primer cuadro, gancho de 3 segundos, variantes de lo que ya funcionó y riesgo dicho sin rodeos — y prepara una idea elegida para grabarla. La lanza la sección Ideas de Hermit en un canal de TikTok e Instagram; úsala también cuando pidan qué video corto o vertical hacer, ideas para TikTok, Reels o Shorts con evidencia, o preparar un video vertical para grabar.
 ---
 
 # Ideas para video vertical
@@ -11,7 +11,7 @@ usuario cada archivo que escribes, según aparece: escribe en la raíz de la car
 Lo que ya está aquí:
 
 - `canal.json`: el perfil. `formato: 'vertical'`, `handle` (su TikTok), `instagram` (su cuenta de Instagram), `publico` (a
-  quién le habla y quién compra), `meta` (qué vende), `semillas` (lo que su público escribe en el buscador),
+  quién le habla), `meta` (para qué es el canal: ver «La meta»), `semillas` (lo que su público escribe en el buscador),
   `vecinos` (nichos con la misma intención) y `referencias` (`@cuenta` de TikTok o `instagram.com/cuenta`).
 - `diagnostico.md`, si existe: lo que ya se vio en los números de su cuenta. Son pistas, no conclusiones.
 - `resumen.json`: **léelo primero, entero.** Es la investigación ya contada por Hermit, solo con lo que trajo el perfil de
@@ -90,10 +90,59 @@ qué es Hermit y qué vende, y `cards.json`, con los estilos de video.
 Si existe `METODO.md` junto a esta skill, tiene el método completo, con su porqué y lo que cambia en vertical: léelo antes
 de empezar.
 
+## La meta
+
+`meta` dice para qué es el canal, y cambia qué idea sirve. Léela antes que nada:
+
+- **«Ganar por vistas»**, o algo que diga lo mismo con otras palabras (cobrar por lo que se ve, vivir de los videos): todo
+  lo de «Ganar por vistas», abajo. No hay comprador: donde esta skill diga «quien compra», léelo como «quien lo ve».
+- **Vender algo**, lo diga como lo diga: las ideas buscan a quien compra y llevan su `cta`. Nada de «Ganar por vistas»
+  se aplica.
+- **Otra cosa** (que lo conozcan, una causa): ideas para ese público, sin `cta` y sin inventarle un producto.
+
+Si pide las dos cosas, manda la que nombre primero; dilo al terminar.
+
+### Ganar por vistas
+
+Vale la idea que mucha gente ve entera y que deja al canal algo que seguir contando. Nunca digas ni des a entender que un
+video se va a hacer viral ni que se va a pagar.
+
+- **De 65 a 90 s, si la evidencia da para eso.** Mira los segundos de sus outliers. Si alguno pasa de 60 s, dilo en
+  `porque`; si todos son más cortos, dilo en `riesgo` («su evidencia es de videos de 20 a 35 s»). El tiempo de más es otro
+  hecho, otra consecuencia u otra prueba, nunca relleno (`../video-base/DURACION.md`). Si el tema no da para más de un
+  minuto, busca otro ángulo; si aun así vale la pena corto, propónlo con su duración real y dilo en `riesgo`.
+- **Lo propio (`aporta`).** Di qué lleva que no tenga nadie más: datos que se buscan y se cuentan, un dibujo propio, un
+  punto de vista, una historia. «Buena edición» no cuenta. Si no encuentras nada propio, no es una idea: déjala fuera.
+- **El riesgo de parecer repetido o reutilizado (`repeticion`).** Alto, medio o bajo, y por qué: clips o fotos de otros,
+  un texto que ya está en muchos videos, la misma plantilla con otro nombre. Di también qué lo baja.
+- **Una serie (`serie`).** Prefiere las ideas que dan para al menos 10 videos distintos: mismo formato, y en cada uno otra
+  historia, otro dato y otro final. Cuéntalos antes de decirlo y escribe los tres primeros títulos. Si solo cambia el
+  nombre dentro de la misma plantilla, no es una serie: es el riesgo de arriba. La que no da para serie va sin el campo.
+- **Lo que caduca, aparte (`caduca`).** Con las fechas de sus outliers: si son de pocas semanas, o van de una noticia o una
+  moda, `true`; si hay outliers de meses distintos, `false`. Si las fechas no lo dejan ver, no lo pongas y dilo en
+  `riesgo`. Que la mayoría sean de las que se siguen buscando, y una serie, casi siempre de esas.
+- **Sin llamada a comprar:** sin `cta`, y nada de «Comenta X y te mando…». El final cierra la historia.
+
+### Lo que pagan las redes
+
+Es el único sitio de la skill que habla de esto. **Las condiciones no están comprobadas** (2026-12-26: las páginas oficiales
+no se pudieron abrir al escribirlo), y cambian por país y con el tiempo. No digas de memoria cifras, requisitos ni países:
+manda al usuario a la página oficial de su red.
+
+| Red | Página oficial |
+| --- | --- |
+| TikTok | https://support.tiktok.com/en/business-and-creator/creator-rewards-program/creator-rewards-program |
+| YouTube Shorts | https://support.google.com/youtube/answer/12504220 y https://support.google.com/youtube/answer/1311392 |
+| Instagram | https://help.instagram.com/2635536099905516 |
+
+Lo que tiene que mirar ahí para su país: si el programa existe donde vive, qué cuenta y cuántos seguidores o vistas pide,
+desde qué duración cuenta un video, qué entiende por contenido original, repetido o reutilizado, y qué dice de la voz y las
+imágenes hechas con IA. Si las abres tú, di la fecha en que las leíste.
+
 ## El idioma
 
-Quien compra habla español latino: **su demanda se lee en español.** Un outlier en inglés no prueba que su
-comprador quiera el tema. El inglés es un **nicho vecino** (decisión 4 del método), y en vertical las modas suelen llegar
+Quien ve el video, y quien compra, habla español latino: **su demanda se lee en español.** Un outlier en inglés no prueba
+que ese público quiera el tema. El inglés es un **nicho vecino** (decisión 4 del método), y en vertical las modas suelen llegar
 antes en inglés: lo que funciona allá y **aún no existe en español** es una oportunidad.
 
 ## Las dos redes
@@ -142,7 +191,7 @@ público a fondo antes de buscar nada.
 - **Una pregunta por mensaje**, corta y en lenguaje llano, sin jerga («nicho», «awareness», «outlier», «engagement»).
   Después de preguntar, termina tu turno y espera la respuesta.
 - **Pon de 2 a 4 ejemplos para elegir** debajo de la pregunta, numerados. Sácalos de lo que ya sabes: lo que haya en
-  `canal.json` y lo que vende si es Hermit (`AGENTS.md` de la app). Él puede contestar «la 2», mezclar o escribir otra cosa.
+  `canal.json` y, solo si dice que vende Hermit, `AGENTS.md` de la app. Puede contestar «la 2», mezclar o escribir otra cosa.
 - **Si contesta «no sé», pregunta lo mismo desde otro lado**, con una situación concreta: «Piensa en la última persona
   que te escribió interesada: ¿qué hacía?».
 - **Guarda cada respuesta en `canal.json` en cuanto la tengas**, sin esperar al final: la sección lo enseña en vivo.
@@ -155,10 +204,13 @@ y su meta, como una de las opciones. Sus semillas, si las quiere, se vuelven a p
 
 **Qué averiguar, en orden:**
 
-1. **Qué vende** (`meta`): qué es, cuánto cuesta y dónde se compra. Si no vende nada, para qué son las cuentas.
-2. **Quién compra** (`publico`): una persona concreta, no «todo el mundo». Qué hace, qué quiere lograr, qué ha intentado
-   y por qué no le funcionó, y si ya sabe que existe algo como lo que vende o solo conoce el problema. Escríbelo en una o
-   dos frases, como lo diría el usuario.
+1. **Para qué quiere los videos** (`meta`). No des por hecho que vende algo. Pregúntalo así: «¿Qué quieres conseguir con
+   estos videos? 1. Ganar dinero con las vistas. 2. Vender algo que ya tienes. 3. Otra cosa: cuéntamela.» Si es la
+   primera, escribe `Ganar por vistas` tal cual y di que cobrar depende de cada red y de su país. Si vende, pregunta qué es,
+   cuánto cuesta y dónde se compra, y escríbelo como `Vender …`. Un `meta` que solo dice `Vender algo` aún no lo dice.
+2. **A quién le habla** (`publico`): una persona concreta, no «todo el mundo». Qué hace, qué le da curiosidad y qué ve
+   cuando descansa. Si vende: quién compra, qué quiere lograr, qué ha intentado y por qué no le funcionó, y si ya sabe que
+   existe algo así o solo conoce el problema. Escríbelo en una o dos frases, como lo diría el usuario.
 3. **Sus cuentas:** su TikTok (`handle`) y su Instagram (`instagram`), y el **nombre** del canal en Hermit, si aún dice
    «Canal nuevo».
 4. **Lo que su público escribe en el buscador** (`semillas`). Propón de 6 a 8 frases de 2 a 5 palabras, como las
@@ -192,8 +244,11 @@ dice que un video superó a su cuenta, no por qué. Por cada tema, en una secci�
   cuentas distintas son una señal más fuerte. Dilo así.
 - La frase con la que el público lo pide: compara las medianas y los guardados por mil de los términos parecidos, en
   cada red.
-- Si atrae al público que compra o solo a curiosos. Se ve en los guardados y compartidos por mil contra `señales`, y en
+- Si vende: si atrae al público que compra o solo a curiosos. Se ve en los guardados y compartidos por mil contra `señales`, y en
   lo que piden sus `comentarios`. Las vistas solas no lo dicen.
+
+Con la meta de ganar por vistas, reparte los temas en dos partes: `# Se siguen buscando` y `# Caducan`, con las fechas que
+lo dicen (ver «Ganar por vistas»), y di cuánto duran sus outliers.
 
 Empieza por `tusCuentas`: cada outlier tuyo es un tema con demanda probada en tu propio público. Luego, `temas` del
 resumen: cada uno es un candidato, con su evidencia ya contada. Tú decides cuáles son de verdad un tema para este
@@ -269,7 +324,7 @@ cambia una sola cosa. En resumen: si no te da nervios arruinar la idea, todavía
       "miniatura": "lo que se ve en el primer cuadro: tres elementos como máximo, con el resultado ya enseñado",
       "evidencia": ["id de un video de investigacion.json", "…"],
       "termino": "la búsqueda de investigacion.json cuyo feed es la competencia directa",
-      "ejecucion": "duración (15–60 s), la estructura por segundos (0–3 s …, 3–20 s …) y por qué ese estilo",
+      "ejecucion": "duración (15–60 s; con la meta de ganar por vistas, 65–90 s), la estructura por segundos (0–3 s …, 3–20 s …) y por qué ese estilo",
       "estilo": "el id de la card de cards.json con que se hace",
       "red": "tiktok | instagram | ambas",
       "gancho": { "promesa": "…", "prueba": "…", "plan": "…", "persona": "…" },
@@ -277,12 +332,20 @@ cambia una sola cosa. En resumen: si no te da nervios arruinar la idea, todavía
       "riesgo": "qué podría fallar, y la evidencia en contra",
       "piso": 400,
       "techo": 200000,
-      "cta": "Comenta X y te mando…: la palabra, y lo que recibe quien la comenta"
+      "cta": "Comenta X y te mando…: la palabra, y lo que recibe quien la comenta",
+      "duracion": "65 a 90 s",
+      "aporta": "lo propio que lleva",
+      "repeticion": "bajo | medio | alto: por qué, y qué lo baja",
+      "serie": ["título del primero", "del segundo", "del tercero"],
+      "caduca": false
     }
   ]
 }
 ```
 
+- **`duracion`, `aporta`, `repeticion`, `serie` y `caduca`** van solo con la meta de ganar por vistas. `duracion` se escribe
+  así: `65 a 90 s`, `45 s` o `2 min`, sin nada más: Hermit la deja elegida al hacer el video. Las demás, en «Ganar por
+  vistas».
 - **`titulos`** son variantes del gancho para el laboratorio: el mismo video con otro texto en el primer cuadro, para
   publicar en días distintos o una en cada red.
 - **`evidencia`** solo lleva ids que existen en `investigacion.json`. La interfaz dibuja cada uno con su portada y marca
@@ -293,8 +356,10 @@ cambia una sola cosa. En resumen: si no te da nervios arruinar la idea, todavía
   viste, y `porque` dice en cuál, con sus palabras. Si su evidencia no está transcrita, o es `sinVoz` y su portada no
   enseña el gancho, no está comprobado: dilo en `riesgo`.
 - **`estilo`** es el `id` de una card de `cards.json` que hace video (las de `produce: "video"`). Elígela por su
-  `description` y por lo que la idea necesita enseñar. Si ninguna puede hacerlo (la idea pide su cara o su pantalla en
-  vivo), déjalo fuera y dilo en `ejecucion`.
+  `description` y por lo que la idea necesita enseñar, y di en `ejecucion` por qué esa. Si la card trae `formatos`, tiene que
+  estar `vertical`. **Que se pueda hacer sin la cara del usuario**, salvo que él quiera salir: descarta las que piden su
+  grabación o sus poses, y si pide su voz, dilo. `video-manual` no vale: ahí no trabaja ningún agente. Si ninguna puede
+  hacerlo (la idea pide su cara o su pantalla en vivo), déjalo fuera y dilo en `ejecucion`.
 - **`piso`** son las vistas realistas en las cuentas del usuario: mira la `mediana` de su cuenta en `tusCuentas`, en la
   red de `red`; con `ambas`, la de la cuenta con la mediana más baja. Si no hay cuenta en esa red, o es nueva, va en
   cientos. No lo infles: el usuario decide con este número. Los seguidores no entran: en TikTok casi no limitan.
@@ -303,7 +368,7 @@ cambia una sola cosa. En resumen: si no te da nervios arruinar la idea, todavía
   está probado.
 - **`piso` y `techo` son estimaciones tuyas, no pronósticos:** nadie las ha calibrado contra los resultados de la cuenta.
   La interfaz las enseña así; no las presentes como seguras en `porque`.
-- **`cta`** solo va si `canal.meta` es vender algo. Es «Comenta X y te mando…»: el video crea una necesidad que no puede
+- **`cta`** solo va si `meta` es vender algo. Es «Comenta X y te mando…»: el video crea una necesidad que no puede
   cubrir solo, el regalo la cubre, y cada comentario con la palabra es alguien interesado que se puede contar. El producto
   entra como lo que hace posible el resultado, no como anuncio.
 - **No repitas las ideas descartadas** de `estado.json`. Una idea que mejoras conserva su `id`; una nueva lleva un id que
@@ -338,8 +403,8 @@ grabar.
 
 ## Preparar para grabar
 
-Lo pide «Lo grabo yo» con el id de una idea. Escribe `esquema-<id>.md`, para un video de 15 a 60 segundos. Es lo que el
-usuario abre antes de grabar.
+Lo pide «Lo grabo yo» con el id de una idea. Escribe `esquema-<id>.md`, para un video de 15 a 60 segundos o, si la
+idea trae `duracion`, de lo que diga. Es lo que el usuario abre antes de grabar.
 
 Antes de escribirlo, **lee completas las transcripciones de la `evidencia` de la idea** y mira sus portadas. Saca de ellas
 la estructura que funcionó: en qué segundo llega cada parte, dónde va el primer valor, dónde la llamada a la acción y cómo
