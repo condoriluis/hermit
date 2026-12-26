@@ -168,7 +168,15 @@ class _Director:
         self.rotulos.append({"f0": f0, "f1": f1, "p": p, "w": round(w) + 4, "h": round(h) + 2, "radio": radio, "texto": texto, "sub": sub, "clase": clase, "tam": t, "tamano": tam,
                              "renglones": renglones, "tsub": ts, "letra": fuente, "centrado": clase in ("territorio", "zona", "valor"), **mas})
 
+    def sede(self, nombre: str) -> tuple | None:
+        """La ciudad que se llama como un territorio: ahí va el nombre de los dos."""
+        return next((self.en(i) for i, l in self.mapa["lugares"].items() if palabras_de(l["nombre"]) == palabras_de(nombre)), None)
+
     def escribe_rotulos(self, cams: list) -> None:
+        # Con la ciudad a la vista y con su nombre, el territorio que se llama igual no lo repite.
+        ciudades = [r for r in self.rotulos if r["clase"] == "lugar"]
+        self.rotulos = [r for r in self.rotulos if r["clase"] != "territorio" or not any(
+            c["texto"] == r["texto"] and min(c["f1"], r["f1"]) - max(c["f0"], r["f0"]) > LEE for c in ciudades)]
         donde = lambda f, p: plano.proyecta(cams[f], self.ancho, self.alto, (p[0] + 360 * round((cams[f][0] - p[0]) / 360), p[1]))
         # El nombre de un territorio que en pantalla es más chico que él va al lado, con su línea: encima lo taparía.
         for r in self.rotulos:
@@ -201,6 +209,10 @@ class _Director:
         # Con la cámara en marcha, cada nombre sale mientras su lugar está en lo que se lee.
         x0, y0, w, h = self.m.libre
         for r in list(self.rotulos):
+            if r["centrado"] and r.get("sitios"):
+                fs = range(r["f0"], r["f1"], 6)
+                cabe = lambda p: sum(R.dentro((x - r["w"] / 2, y - r["h"] / 2, r["w"], r["h"]), self.m.libre) for x, y in (donde(f, p) for f in fs))
+                r["p"] = next((p for p in r["sitios"] if cabe(p) > len(fs) * 0.7), r["p"])
             tramos, va = [], None
             for f in range(r["f0"], r["f1"], 2):
                 x, y = donde(f, r["p"])
@@ -357,7 +369,7 @@ class _Director:
                 relojes.append(marcas)
             nombre = self.mapa["territorios"][c["id"]]["nombre"]
             p = G.adentro([self.formas.lista[n] for n in (t["formas"][0], t["formas"][-1])])
-            self.rotulo(a, b, nombre, p, "territorio", pesa=3, forma=t["formas"][-1], puesto=previo is not None or not k, color=self.color[c["id"]])
+            self.rotulo(a, b, nombre, p, "territorio", pesa=3, forma=t["formas"][-1], sitios=[*filter(None, [self.sede(nombre)]), p], puesto=previo is not None or not k, color=self.color[c["id"]])
         if relojes:
             self.reloj_anos(a, b, relojes, k)
         # La cámara abre con lo que crece; con varios territorios, los junta a todos.
@@ -789,7 +801,7 @@ class _Director:
                 if previo is not None:
                     previo["sigue"] = True
                     self.pinta["territorios"][-1] |= {"viene": True, "venia": bool(previo.get("apagado"))}
-                self.rotulo(a + 4 if k else 0, b, f["nombre"], G.adentro([self.formas.lista[n]]), "territorio", pesa=1, opcional=True, apagado=True, forma=n, color=self.color[f["id"]])
+                self.rotulo(a + 4 if k else 0, b, f["nombre"], G.adentro([self.formas.lista[n]]), "territorio", sitios=G.adentros([self.formas.lista[n]]), pesa=1, opcional=True, apagado=True, forma=n, color=self.color[f["id"]])
             elif "ruta" in x:
                 ps = [p for i, (_, _, l) in enumerate(tramos_de(self.mapa, x["ruta"])) for p in (l if not i else l[1:])]
                 u = round(plano.largos(ps)[-1], 4)
