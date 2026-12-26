@@ -53,6 +53,7 @@
 - Imagen: fuentes/imagenes/arrayan-roto.png — dibujo de las pruebas de Hermit
 - Imagen: fuentes/imagenes/molle.png — dibujo de las pruebas de Hermit
 - Imagen: fuentes/imagenes/quilla.png — dibujo de las pruebas de Hermit
+- Imagen: fuentes/imagenes/camino.png — dibujo de las pruebas de Hermit
 - Imagen: fuentes/imagenes/condor.png — dibujo de las pruebas de Hermit
 - Imagen: fuentes/imagenes/balsa.png — dibujo de las pruebas de Hermit
 - Imagen: fuentes/imagenes/viento.mp4 — animación de las pruebas de Hermit

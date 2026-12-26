@@ -12,20 +12,20 @@ FUENTES = {
     "Anton": ("Anton-Regular.ttf", "anton", 0.48),
     "Archivo": ("Archivo-Bold.ttf", "archivo-var", 0.52),
     "Playfair Display": ("PlayfairDisplay-Bold.ttf", "playfair", 0.55),
-    "Newsreader": ("Newsreader-Bold.ttf", "newsreader", 0.51),
     "Bebas Neue": ("BebasNeue-Regular.ttf", "bebas", 0.44),
     "JetBrains Mono": ("JetBrainsMono-Bold.ttf", "jbmono", 0.6),
     "Silkscreen": ("Silkscreen-Regular.ttf", "silkscreen", 0.84),
     "Inter": ("Inter-Bold.ttf", "inter-700", 0.55),
     "Bodoni Moda": ("BodoniModa-Bold.ttf", "bodoni", 0.55),
+    "Caveat": ("Caveat-Bold.ttf", "caveat", 0.42),
     "Figtree": ("Figtree-Bold.ttf", "figtree", 0.51),
 }
 
-# `titulo` y `texto`: el par de letras. `mayus`: si los títulos van en mayúsculas. `claro`: si el suelo es el claro del color.
+# `titulo` y `texto`: el par de letras; `nota`, la de los rótulos de un dibujo, si es otra. `mayus`: si los títulos van en mayúsculas. `claro`: si el suelo es el claro del color.
 # `alto`: el interlineado de los títulos. `pasa`: cómo entra un momento (`PASOS` de puestos.py).
 MUNDOS = {
     "cartel": {"titulo": "Anton", "texto": "Archivo", "mayus": True, "claro": False, "alto": 1.12, "pasa": "cuchilla"},
-    "lamina": {"titulo": "Playfair Display", "texto": "Newsreader", "mayus": False, "claro": True, "alto": 1.1, "pasa": "hoja"},
+    "lamina": {"titulo": "Playfair Display", "texto": "Playfair Display", "nota": "Caveat", "mayus": False, "claro": True, "alto": 1.1, "pasa": "hoja"},
     "plano": {"titulo": "Bebas Neue", "texto": "JetBrains Mono", "mayus": True, "claro": False, "alto": 1.0, "pasa": "escaner"},
     "arcade": {"titulo": "Silkscreen", "texto": "Inter", "mayus": True, "claro": False, "alto": 1.12, "pasa": "bloques"},
     "revista": {"titulo": "Bodoni Moda", "texto": "Figtree", "mayus": False, "claro": True, "alto": 1.06, "pasa": "pagina"},
@@ -56,9 +56,14 @@ def tonos(a: dict) -> dict[str, str]:
     return {"fondo": c["oscuro"], "letra": c["claro"], "acento": c["vivo"], "sobre": c["oscuro"], "otro": c["otro"]}
 
 
+def nota_de(m: dict) -> str:
+    """La letra de lo que se apunta sobre un dibujo: la de los textos, menos en la lámina, que lleva notas a mano."""
+    return m.get("nota", m["texto"])
+
+
 def fuentes_de(a: dict) -> list[str]:
     m = MUNDOS[a["mundo"]]
-    return [m["titulo"], m["texto"]]
+    return list(dict.fromkeys([m["titulo"], m["texto"], nota_de(m)]))
 
 
 def css(a: dict) -> str:
@@ -69,4 +74,4 @@ def css(a: dict) -> str:
     c = COLORES[a["color"]]
     return (f'{caras}\n:root{{{"".join(f"--pst-{k}:{v};" for k, v in tonos(a).items())}'
             f'--pst-revelado:{REVELADO[a["mundo"]]};--pst-velo:linear-gradient({c["vivo"]},{c["oscuro"]});'
-            f'--pst-titulo:"Pst {m["titulo"]}";--pst-texto:"Pst {m["texto"]}";--pst-interlinea:{m["alto"]};}}')
+            f'--pst-titulo:"Pst {m["titulo"]}";--pst-texto:"Pst {m["texto"]}";--pst-nota:"Pst {nota_de(m)}";--pst-interlinea:{m["alto"]};}}')

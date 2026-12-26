@@ -135,25 +135,57 @@ larga, 6.
 | `cifra`       | Un número con su gráfica                                    | `valor`, `que` y una: `partes` [3, 10], `cuantas` 12, `veces` 8 (contra uno) o `serie` [["1990", 124], …]; `forma` si se cuentan cosas |
 | `mapa`        | El globo gira hasta el lugar                                | `nombre`, `lon`, `lat`, `que`; el país sale solo (`pais` si va otro)                                                            |
 | `antes_ahora` | Dos fotos de lo mismo con una cortina                       | `antes` y `ahora`, cada uno `{"foto", "rotulo"}`; `que`                                                                          |
-| `dibujo`      | Cómo funciona o cómo es por dentro                          | `que` y uno: `pasos` (2 a 4 `{"nombre", "forma"}`, `ciclo`), `capas` (`{"nombre", "hasta"}`, con `unidad` y `baja`) o `partes` (`{"nombre", "punto": [x, y]}` sobre una `forma` o tus `trazos`) |
-| `detalle`     | Una lupa se abre sobre la foto                              | `foto`, `foco` [x, y, radio] de 0 a 1, `que`. Abre la foto y mide dónde está                                                     |
+| `dibujo`      | Cómo funciona o cómo es por dentro                          | `que` y uno: `escena` ([abajo](#una-escena)), `capas` (`{"nombre", "hasta"}`, con `unidad` y `baja`) o `partes` (`{"nombre", "punto": [x, y]}` sobre una `forma` o tus `trazos`) |
+| `detalle`     | Una lupa se abre sobre la foto                              | `foto`, `foco` [x, y, radio] de 0 a 1, `que`. Abre la foto y mide dónde está; `--revisa` avisa si no le alcanzan los píxeles                                                     |
 | `foto`, `clip` | El material con lo que dice; acompaña, no cuenta como gráfica | `dato`; el clip, `desde` y `velocidad`; `foco` [x, y] en la foto                                                                  |
 
 En una `escala`, las medidas de las dos cosas están en un hecho, también la de la conocida. Las `forma` son persona, auto, bus, casa, edificio, torre, arbol, conifera, montana,
 volcan, piramide, ballena, pez, elefante, avion, barco, cohete, puente, cancha, moneda, pelota, huevo, botella, gota, llama, rayo, sol, nube, ola, hoja, engrane, planeta, iman, lupa,
-reloj, ojo, corazon, roca, disco, lampara, lente, acantilado y caja. Otra silueta la dibujas tú: `"trazo"` (el `d` de un `<path>`) y su `"caja"` [ancho, alto], que llena de borde a borde.
+reloj, ojo, corazon, roca, tren, disco, lampara, lente, acantilado y caja. Otra silueta la dibujas tú: `"trazo"` (el `d` de un `<path>`) y su `"caja"` [ancho, alto], que llena de borde a borde. Cada cosa puede decir de qué es con `material`:
+metal, vidrio, luz, piedra, ladrillo, madera, agua, tierra, hielo, fuego, planta o concreto. En una `cifra`, las personas, los autos, los buses, los trenes, los barcos y los
+aviones llegan a su sitio uno por uno: la `forma` es lo que dice la voz, no algo parecido.
+
+En una `escala`, la cámara empieza pegada a lo pequeño y se aleja. Con `"eje": "largo"` y algo que cabe de 4 a 40 veces, lo recorre poniendo uno detrás de otro y
+los cuenta. Si al final algo queda demasiado pequeño, `--revisa` lo avisa: mete algo intermedio. La `que` dice lo que se compara («Más alto que un edificio de 10 pisos»).
+
+El lugar no se va: detrás de cada gráfica sigue la foto del puesto, con otro encuadre cada vez. Las `foto`, los `clip`, el `detalle`, el `antes_ahora`, las `capas` y el `duelo` llenan el cuadro;
+no pongas tres gráficas seguidas sin uno de ellos, y en la larga llenan un tercio del tiempo o más. `--revisa` avisa de las dos cosas.
+
+### Una escena
+
+La cosa dibujada con sus piezas donde van, de 2 a 10. Enseña lo que hace, no tres iconos en fila:
+
+```json
+"dibujo": { "que": "El peso baja y las piedras se empujan", "escena": [
+  { "nombre": "Las piedras", "trazo": "M…", "caja": [180, 90], "material": "piedra", "en": [0.5, 0.64, 0.6] },
+  { "nombre": "El peso", "forma": "auto", "material": "metal", "en": [0.2, 0.2, 0.17], "hace": "va", "hacia": [0.5, 0.2] },
+  { "nombre": "se empujan", "fuerza": [[0.5, 0.35], [0.3, 0.5], [0.22, 0.9]] }
+] }
+```
+
+- `en`: [x, y, alto] del centro, de 0 a 1 de su sitio. `nombre`: lo que dice la voz; hasta entonces se ve en contorno. Sin `nombre`, está desde el principio;
+  con `"rotulo": false`, no lleva letrero.
+- `hace`: `gira`, `late`, `mece`, `va` (con `hacia` [x, y]) o `haz` (un rayo que barre el cuadro y se para en `hacia`).
+- `fuerza`: por dónde va un empujón, el agua o la corriente, de 2 a 12 puntos. Se dibuja al decirlo y sus puntas siguen corriendo.
+
+### Duelos y aire
+
+- Con `"eje": "largo"` (o `"alto"`) en `criterio`, los duelos se deciden con los contendientes a la misma escala: cada puesto lleva además su silueta (`forma`, o `trazo` con `caja` a su proporción
+  de verdad) y, si quieres, `material`. Cada duelo se ve de otra manera, y en el último la cámara sigue al que gana hasta donde acaba. Sin `eje`, corren las dos fotos.
+- `"respiro": 1.4` en un momento (de 0.6 a 2.5 s) deja ese silencio en la voz antes de su palabra, y la música sube. La larga lleva uno antes de decir quién gana.
+- `idioma`: `"es-419"` o `"en"`, para lo que pone el video solo («Gana», «Imagen ilustrativa», las unidades). Sin él, español.
 
 ### El aspecto
 
-El `mundo` cambia la letra, el suelo, el marco, dónde cae el número y cómo se pasa de un momento a otro. El `color` vale en cualquiera.
+El `mundo` cambia la letra, el suelo, sobre qué se dibuja una gráfica, dónde cae el número y cómo se pasa de un momento a otro. El `color` vale en cualquiera.
 
 | `mundo`   | Cómo es                                             | Le va a                       |
 | --------- | --------------------------------------------------- | ----------------------------- |
-| `cartel`  | Letras de afiche y una cuchilla de color que corta  | Récords, lo extremo           |
-| `lamina`  | Una lámina de libro, clara, con su marco             | Naturaleza, historia          |
+| `cartel`  | Letras de afiche y una cuchilla que corta el cuadro | Récords, lo extremo           |
+| `lamina`  | Una página de papel: tinta que se dibuja, notas a mano | Naturaleza, historia          |
 | `plano`   | Un plano técnico, con contornos y un escáner         | Obras, máquinas, ingeniería    |
-| `arcade`  | Píxeles, a saltos                                    | Juegos, tecnología, humor      |
-| `revista` | Aire, letra fina y una página que pasa               | Lugares, comida, arte          |
+| `arcade`  | Una pantalla de juego: píxeles, a saltos              | Juegos, tecnología, humor      |
+| `revista` | La foto grande, letra fina y una página que pasa      | Lugares, comida, arte          |
 
 `color`: `limon`, `coral`, `menta`, `cielo`, `selva`, `uva`. Mira los tops de al lado y elige otro; si el usuario lo pidió igual, `"aspecto_fijo": true`.
 

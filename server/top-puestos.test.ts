@@ -774,6 +774,99 @@ test('top: con un nombre largo la letra sigue siendo legible en cada mundo, y un
 
 /* ---------- Los de antes y la carpeta ---------- */
 
+test('top: una escena con sus fuerzas, el `eje` de los duelos y el respiro se comprueban', () => {
+  const mal: ['corta' | 'larga', (d: Datos) => void, RegExp][] = [
+    [
+      'larga',
+      (d) => Reflect.deleteProperty(d.puestos[0], 'trazo'),
+      /con `eje`, cada puesto lleva su `forma` o su `trazo`/
+    ],
+    ['larga', (d) => Object.assign(d.criterio, { eje: 'hondo' }), /`eje` es "largo" o "alto"/],
+    ['larga', (d) => Object.assign(momento(d, 'El Quilla mide'), { respiro: 9 }), /`respiro` es el silencio/],
+    [
+      'corta',
+      (d) => Object.assign(momento(d, 'Su lámpara gira').dibujo as object, { pasos: [] }),
+      /`dibujo` no lleva pasos/
+    ],
+    [
+      'corta',
+      (d) => (momento(d, 'Su lámpara gira').dibujo as { escena: object[] }).escena.push({ fuerza: [[0.1, 0.2]] }),
+      /`fuerza` es por dónde va, de 2 a 12 puntos/
+    ]
+  ]
+  for (const [cual, romper, dice] of mal)
+    conTop(cual, (dir) => {
+      conDatos(dir, romper)
+      const r = revisa(dir)
+      assert.ok(!r.bien, `${dice} pasó`)
+      assert.match(r.dice, dice)
+    })
+})
+
+test('top: el respiro abre un hueco en la voz donde calla, corre lo que sigue y no toca lo de antes', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hermit-aire-'))
+  try {
+    const r = python(
+      `
+import array, math, wave
+from aire import con_aire, respirar
+ritmo = 48000
+# Lo peor que puede pasar: una voz que no calla nunca, y hay que cortarla igual.
+m = array.array("h", (round(9000 * math.sin(i * 0.05)) for i in range(round(2.4 * ritmo))))
+de = Path(sys.argv[1]) / "voz.wav"
+with wave.open(str(de), "wb") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(ritmo); w.writeframes(m.tobytes())
+seg = [{"start": 0.0, "end": 1.0, "text": "uno dos"}, {"start": 1.2, "end": 2.2, "text": "gana este"}]
+van, cortes = respirar([{"palabra": "uno dos"}, {"palabra": "gana este", "respiro": 1.4}], seg)
+sale = con_aire(de, cortes, Path(sys.argv[1]) / "aire.wav")
+with wave.open(str(sale), "rb") as w:
+    x = array.array("h", w.readframes(w.getnframes()))
+salto = max(abs(b - a) for a, b in zip(x, x[1:]))
+callado = max(abs(v) for v in x[round(1.3 * ritmo):round(2.3 * ritmo)])
+print(json.dumps({"van": van, "dura": len(x) / ritmo, "salto": salto, "callado": callado, "igual": respirar([{"palabra": "uno"}], seg)[1]}))
+`,
+      dir
+    ) as { van: { start: number; end: number }[]; dura: number; salto: number; callado: number; igual: unknown[] }
+    assert.deepEqual([r.van[0].start, r.van[0].end], [0, 1])
+    assert.ok(Math.abs(r.van[1].start - 2.6) < 0.05, `empieza en ${r.van[1].start}`)
+    assert.ok(Math.abs(r.dura - 3.8) < 0.01)
+    assert.equal(r.callado, 0)
+    assert.ok(r.salto < 600, `un chasquido de ${r.salto}`)
+    assert.deepEqual(r.igual, [])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('top: el lugar sigue detrás de cada gráfica y cambia con la foto de su tarjeta; los tres duelos no son el mismo', () => {
+  conTop('corta', (dir) => {
+    // Los huecos solo salen con una plantilla que los lee.
+    mkdirSync(join(dir, 'src'), { recursive: true })
+    writeFileSync(join(dir, 'src', 'material.ts'), '')
+    const e = armada(dir, 'vertical').doc
+    const fondos = e.clips.filter((c) => c.html.includes('pst-lugar') && c.pieza === 'material') as (Capa & {
+      hueco?: string
+    })[]
+    assert.ok(fondos.length >= 5, `solo ${fondos.length} gráficas con su lugar detrás`)
+    const deTarjeta = new Set(
+      e.clips
+        .filter((c) => c.pieza === 'material' && !c.html.includes('pst-lugar'))
+        .map((c) => (c as Capa & { hueco?: string }).hueco)
+    )
+    for (const f of fondos)
+      assert.ok(f.hueco && deTarjeta.has(f.hueco), `el lugar de ${f.id} no es el hueco de ninguna tarjeta`)
+  })
+  conTop('larga', (dir) => {
+    for (const formato of ['vertical', 'horizontal'] as const) {
+      const e = armada(dir, formato).doc
+      const juntas = e.clips.flatMap((c) => [...c.html.matchAll(/pst-junta-duelo"[^>]* d="([^"]+)"/g)].map((m) => m[1]))
+      assert.ok(new Set(juntas).size >= 3, `${formato}: los cortes de los duelos se repiten`)
+      // El que gana el último se queda con el cuadro entero.
+      assert.equal(e.clips.filter((c) => c.html.includes('pst-de-triunfo')).length, 1)
+    }
+  })
+})
+
 const DE_ANTES = {
   formato: 'vertical',
   escenas: [

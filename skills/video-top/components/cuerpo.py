@@ -121,7 +121,7 @@ class Taller:
     def contorno(self, f: Forma, caja, i: str = "") -> str:
         """Lo que todavía no se ha dicho: su silueta, tenue."""
         dx, dy, k = self._puesta(f, caja)
-        return f'<path class="pst-contorno"{f" id={chr(34)}{i}{chr(34)}" if i else ""} transform="translate({dx:.1f} {dy:.1f}) scale({k:.4f})" d="{f.lleno}"/>'
+        return f'<path class="pst-contorno{" pst-a-tinta" if i else ""}"{f" id={chr(34)}{i}{chr(34)} pathLength={chr(34)}1{chr(34)}" if i else ""} transform="translate({dx:.1f} {dy:.1f}) scale({k:.4f})" d="{f.lleno}"/>'
 
     def pieza(self, f: Forma, caja, material: str, i: str = "", canto: bool = True, brilla: bool = False) -> str:
         """Una silueta que llena su caja, con su proporción: canto, cara, luz y lo que se recorta encima."""

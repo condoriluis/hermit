@@ -21,7 +21,7 @@ from bancos import revisar_item  # noqa: E402
 from capitulos import VOZ, capitulos_mal, guion_mal, rango, version_de, voz_mal  # noqa: E402
 from fijos import FIJOS, fijos  # noqa: E402
 from formas import FORMAS  # noqa: E402
-from cuerpo import ESTRATOS, MATERIALES  # noqa: E402
+from cuerpo import DEL_TOP as TINTAS, ESTRATOS, MATERIALES  # noqa: E402
 from monetizar import mal_escrito  # noqa: E402
 from momentos import anclar, busca, errores_mojibake, palabras_de, roto, texto_guion  # noqa: E402
 from numeros import llano  # noqa: E402
@@ -36,6 +36,8 @@ CAPITULO = (35, 180)
 DESIGUAL = 1.15
 # La cosa más chica de una escala mide por lo menos esta parte de la más grande: menos, no se ve.
 SE_VE = 1 / 70
+# Qué parte de una larga lleva una imagen a todo el cuadro, por lo menos.
+LLENA = 1 / 3
 # Lo que mide la lupa de un `detalle` en el cuadro, en px.
 LUPA = 600
 
@@ -61,7 +63,7 @@ LLEVA = {
     "cifra": {"textos": {"valor": 18, "que": 90}, "pide": ("valor", "que"), "otros": {"partes", "veces", "cuantas", "serie", "forma"}},
     "mapa": {"textos": {"nombre": 26, "pais": 26, "que": 80}, "pide": ("nombre",), "otros": {"lon", "lat"}},
     "antes_ahora": {"textos": {"que": 80}, "pide": (), "otros": {"antes", "ahora"}},
-    "dibujo": {"textos": {"que": 90, "unidad": 12}, "pide": ("que",), "otros": {"escena", "pasos", "ciclo", "capas", "baja", "partes", "forma", "trazos", "trazo", "caja", "material"}},
+    "dibujo": {"textos": {"que": 90, "unidad": 12}, "pide": ("que",), "otros": {"escena", "capas", "baja", "partes", "forma", "trazos", "trazo", "caja", "material"}},
     "detalle": {"textos": {"que": 90}, "pide": ("que",), "otros": {"foto", "foco"}},
     "foto": {"textos": {"dato": 90}, "pide": ("dato",), "otros": {"foto", "foco", "ilustra"}},
     "clip": {"textos": {"dato": 90}, "pide": ("dato",), "otros": {"clip", "desde", "velocidad", "ilustra"}},
@@ -73,7 +75,7 @@ HACEN = ("haz", "va", "gira", "mece", "late")
 SE_LEE = 1 / 14
 CLAVES = {"formato", "version", "idioma", "dura", "titulo", "portada_titulo", "aspecto", "aspecto_fijo", "corrige", "monetizar", "estructura",
           "criterio", "puestos", "momentos"}
-DE_MOMENTO = {"palabra", "vez", "hecho", "de"}
+DE_MOMENTO = {"palabra", "vez", "hecho", "de", "respiro"}
 # Con qué palabras se dice que es una selección y no una medida.
 ELEGIDO = {"seleccion", "seleccionamos", "eleccion", "elegi", "elegimos", "elegidos", "elegidas", "escogi", "escogimos", "escogidos",
            "escogidas", "favoritos", "favoritas", "preferidos", "preferidas", "selection", "picked", "chose", "picks", "favorites"}
@@ -83,6 +85,8 @@ SUPERLATIVO = re.compile(r"\b(?:el|la|los|las|lo|the)\b(?:\s+\w+){0,4}?\s+(?:mas
                          r"|\bthe\s+(?:\w+\s+){0,2}?(?:big|larg|tall|great|fast|old|dead|deadli|long|high|small|short|rich|poor|cheap|strong|heavi|deep|cold|hot|hott)est\b")
 # Lo que puede ser un superlativo o no: se avisa.
 PARECE = re.compile(r"\b(?:mas|most|mayor|mayores|mejor|mejores|peor|peores|maxim[oa]s?|minim[oa]s?|records?|best|worst|(?!interest|forest|honest|harvest|request|suggest|west|test|rest|guest|quest|nest|chest)\w{3,}est)\b(?!\s+(?:de|que|than|nos|me|te|les?)\b)")
+# Entre qué valores va un `respiro`, en segundos.
+RESPIRO = (0.6, 2.5)
 LETRAS = ("cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez")
 _PUESTO = re.compile(r"((?:\b(?:n[uú]mero|puesto|top|los|the|number)|(?<!\ba )\blas)\s+)(\d{1,2})(?![\d%]|[.,:]\d)", re.I)
 _TRAZO = re.compile(r"[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s+-]+")
@@ -154,11 +158,11 @@ def puestos_de(momentos: list[dict], estructura: str) -> list[list[int]]:
 
 def tomas(momentos: list[dict]) -> list[str]:
     """El tamaño de cada plano: `llena` (una imagen a todo el cuadro), `tarjeta` (lo que arma el top) o `media` (una gráfica sobre el
-    lugar). Una foto llena el cuadro, menos cuando lo de antes ya lo llenaba."""
+    lugar)."""
     fuera: list[str] = []
     for m in momentos:
         t = tratamiento_de(m)
-        llena = t in ("clip", "detalle", "antes_ahora") or (t == "dibujo" and "capas" in m[t]) or (t == "foto" and fuera[-1:] != ["llena"])
+        llena = t in ("clip", "detalle", "antes_ahora", "duelo", "foto") or (t == "dibujo" and "capas" in m[t])
         fuera.append("llena" if llena else "media" if t in DE_PUESTO else "tarjeta")
     return fuera
 
@@ -267,7 +271,7 @@ def _dibujada(que: str, d: dict, errores: list[str], falta: bool = True) -> None
             errores.append(f"{que}: `forma` es {', '.join(FORMAS)}; o dibújala con `trazo` y `caja`")
 
 
-def _material(que: str, d: dict, errores: list[str], de: dict = MATERIALES) -> None:
+def _material(que: str, d: dict, errores: list[str], de: tuple = (*MATERIALES, *TINTAS)) -> None:
     if "material" in d and d["material"] not in de:
         errores.append(f"{que}: `material` es {', '.join(de)}")
 
@@ -327,6 +331,14 @@ def _escena(que: str, piezas: list[dict], errores: list[str]) -> None:
     """Las piezas de una cosa dibujada: qué es cada una, dónde va y qué hace."""
     for n, p in enumerate(piezas):
         donde = f"{que}, `escena` {n + 1}"
+        if "fuerza" in p:
+            v = p["fuerza"]
+            if not (isinstance(v, list) and 2 <= len(v) <= 12 and all(isinstance(q, list) and len(q) == 2 and all(es_numero(x) and 0 <= x <= 1 for x in q) for q in v)):
+                errores.append(f"{donde}: `fuerza` es por dónde va, de 2 a 12 puntos [x, y] de 0 a 1")
+            _texto(donde, "nombre", p.get("nombre"), 24, errores)
+            if sobran := set(p) - {"nombre", "fuerza"}:
+                errores.append(f"{donde}: una `fuerza` no lleva {', '.join(sorted(sobran))}")
+            continue
         haz = p.get("hace") == "haz"
         _texto(donde, "nombre", p.get("nombre"), 24, errores, falta=haz)
         _material(donde, p, errores)
@@ -346,12 +358,12 @@ def _escena(que: str, piezas: list[dict], errores: list[str]) -> None:
 
 
 def _dibujo(que: str, d: dict, errores: list[str]) -> None:
-    suyas = [k for k in ("escena", "pasos", "capas", "partes") if k in d]
+    suyas = [k for k in ("escena", "capas", "partes") if k in d]
     if len(suyas) != 1:
-        errores.append(f"{que}: el dibujo es uno de `escena` (la cosa, con sus piezas donde van), `pasos` (cómo funciona), `capas` (un corte) o `partes` (lo que tiene por dentro)")
+        errores.append(f"{que}: el dibujo es uno de `escena` (la cosa, con sus piezas donde van y lo que hacen), `capas` (un corte) o `partes` (lo que tiene por dentro)")
         return
     v = d[suyas[0]]
-    de_que = {"escena": (2, 8), "pasos": (2, 4), "capas": (2, 5), "partes": (2, 4)}[suyas[0]]
+    de_que = {"escena": (2, 10), "capas": (2, 5), "partes": (2, 4)}[suyas[0]]
     if not (isinstance(v, list) and de_que[0] <= len(v) <= de_que[1] and all(isinstance(x, dict) for x in v)):
         errores.append(f"{que}: `{suyas[0]}` son de {de_que[0]} a {de_que[1]}, cada uno un objeto")
         return
@@ -360,11 +372,9 @@ def _dibujo(que: str, d: dict, errores: list[str]) -> None:
         return _escena(que, v, errores)
     for n, x in enumerate(v):
         donde = f"{que}, `{suyas[0]}` {n + 1}"
-        _material(donde, x, errores, ESTRATOS if suyas[0] == "capas" else MATERIALES)
+        _material(donde, x, errores, tuple(ESTRATOS) if suyas[0] == "capas" else (*MATERIALES, *TINTAS))
         _texto(donde, "nombre", x.get("nombre"), 24, errores)
-        if suyas[0] == "pasos":
-            _dibujada(donde, x, errores)
-        elif suyas[0] == "partes":
+        if suyas[0] == "partes":
             _rango(donde, "punto", x.get("punto"), 2, errores)
         elif not es_numero(x.get("hasta")) or x["hasta"] <= (v[n - 1].get("hasta") if n and es_numero(v[n - 1].get("hasta")) else 0):
             errores.append(f"{donde}: `hasta` es dónde acaba esa capa, cada una más que la de antes")
@@ -383,6 +393,8 @@ def _dibujo(que: str, d: dict, errores: list[str]) -> None:
 def _forma(proyecto: Path, que: str, t: str, m: dict, datos: dict, errores: list[str]) -> bool:
     """La forma de un momento. Devuelve si se puede seguir mirando."""
     antes, v = len(errores), m[t]
+    if "respiro" in m and not (es_numero(m["respiro"]) and RESPIRO[0] <= m["respiro"] <= RESPIRO[1]):
+        errores.append(f"{que}: `respiro` es el silencio de antes de decirlo, de {RESPIRO[0]} a {RESPIRO[1]} segundos")
     if t in SUELTOS:
         _texto(que, t, v, SUELTOS[t], errores)
     elif t in ("criterio", "tablero"):
@@ -455,12 +467,12 @@ def _puestos(proyecto: Path, datos: dict, errores: list[str]) -> dict[int, dict]
         _texto(que, "nombre", p.get("nombre"), 28, errores)
         if isinstance(p.get("nombre"), str) and (larga := max(p["nombre"].split() or [""], key=len)) and len(larga) > 14:
             errores.append(f"{que}: «{larga}» tiene {len(larga)} letras y en el tablero no se lee: usa un nombre con palabras de hasta 14")
-        if sobran := set(p) - {"puesto", "nombre", "valor", "muestra", "hecho", "foto", "forma", "trazo", "caja", "categoria"}:
+        if sobran := set(p) - {"puesto", "nombre", "valor", "muestra", "hecho", "foto", "forma", "trazo", "caja", "material", "categoria"}:
             errores.append(f"{que}: clave(s) que no van: {', '.join(sorted(sobran))}")
         if "foto" in p:
             revisar_item(proyecto, que, {"foto": p["foto"]}, errores)
-        else:
-            _dibujada(f"{que} (sin `foto`)", p, errores)
+        _dibujada(que if "foto" in p else f"{que} (sin `foto`)", p, errores, falta="foto" not in p)
+        _material(que, p, errores)
         if se_mide(datos) and not (es_numero(p.get("valor")) and p["valor"] >= 0):
             errores.append(f"{que}: falta `valor`, el número que lo pone ahí")
         elif not se_mide(datos) and "valor" in p:
@@ -493,7 +505,7 @@ def _criterio(datos: dict, tabla: dict[int, dict], errores: list[str]) -> None:
         errores.append('falta `criterio`: {"mide", "unidad", "orden", "hecho"}, lo que se mide y su fuente; sin una medida, '
                        '{"seleccion": true, "texto"}')
         return
-    if sobran := set(c) - {"mide", "unidad", "orden", "hecho", "texto", "seleccion", "empates", "fecha"}:
+    if sobran := set(c) - {"mide", "unidad", "orden", "hecho", "texto", "seleccion", "empates", "fecha", "eje"}:
         errores.append(f"criterio: clave(s) que no van: {', '.join(sorted(sobran))}")
     _texto("criterio", "texto", c.get("texto"), 90, errores, falta=por_cat or not se_mide(datos))
     if c.get("seleccion") not in (None, True):
@@ -509,6 +521,11 @@ def _criterio(datos: dict, tabla: dict[int, dict], errores: list[str]) -> None:
         return
     _texto("criterio", "mide", c.get("mide"), 40, errores)
     _texto("criterio", "unidad", c.get("unidad"), 12, errores, falta=False)
+    if c.get("eje") not in (None, "largo", "alto"):
+        errores.append('criterio: `eje` es "largo" o "alto" (los duelos se deciden con sus siluetas a escala) o se quita')
+    elif c.get("eje") and datos.get("estructura") == "duelos":
+        if malos := [n for n, p in tabla.items() if "forma" not in p and "trazo" not in p]:
+            errores.append(f"criterio: con `eje`, cada puesto lleva su `forma` o su `trazo` con `caja` además de su `foto`; le falta al {malos[0]}")
     if c.get("fecha") not in (None, True) or c.get("empates") not in (None, True):
         errores.append("criterio: `fecha` y `empates` son true o se quitan")
     elif c.get("fecha"):
@@ -628,7 +645,7 @@ def _en_pantalla(datos: dict, tabla: dict[int, dict], k: int, m: dict, t: str, q
     if t == "antes_ahora":
         textos += [d[x]["rotulo"] for x in ("antes", "ahora")]
     if t == "dibujo":
-        for x in d.get("escena") or d.get("pasos") or d.get("capas") or d["partes"]:
+        for x in d.get("escena") or d.get("capas") or d["partes"]:
             textos += [x.get("nombre"), numero(x["hasta"]) if "hasta" in x else None]
         textos.append(numero(d["baja"]) if "baja" in d else None)
     # Lo que se muestra de un puesto dice algo de él: sale de un hecho, también sin números.
@@ -875,7 +892,15 @@ def con_la_voz(leido: dict, momentos_t: list[dict], total: float) -> tuple[list[
     datos, version = leido["datos"], leido["version"]
     ques = [f"momento {k + 1} («{m['palabra']}»)" for k, m in enumerate(momentos_t)]
     duran = [m["t1"] - m["t0"] for m in momentos_t]
+    avisos = _reparto(datos, duran, "de voz")
     fuera = _ritmo(ques, duran, VERSIONES[version], "de voz") + voz_mal(total, rango(datos, version), "el top")
     if version == "larga":
+        van = tomas(momentos_t)
+        llena = sum(d for d, t in zip(duran, van) if t == "llena")
+        if llena < sum(duran) * LLENA:
+            avisos.append(f"la imagen llena el cuadro {llena:.0f} de {sum(duran):.0f} s: en una larga, por lo menos un tercio; cambia gráficas por fotos, clips, "
+                          "`detalle`, `antes_ahora` o un corte por `capas`")
+        if len(momentos_t) > 12 and not any(m.get("respiro") for m in momentos_t):
+            avisos.append('una larga necesita aire: pon `"respiro": 1.4` en el momento que dice quién gana')
         fuera += capitulos_mal([t for t, _ in entradas_de(momentos_t, datos)], total, "de voz", CAPITULO)
-    return fuera, _reparto(datos, duran, "de voz")
+    return fuera, avisos

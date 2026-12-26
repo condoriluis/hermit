@@ -102,7 +102,8 @@
             "nombre": "El lente",
             "forma": "lente",
             "material": "vidrio",
-            "en": [0.28, 0.42, 0.8]
+            "en": [0.28, 0.42, 0.8],
+            "hace": "gira"
           },
           {
             "nombre": "La lámpara",
