@@ -11,13 +11,13 @@ FUENTES = Path(__file__).resolve().parents[2] / "video-base" / "assets" / "fonts
 ASPECTOS = {
     "atlas": {"titulo": "playfair", "rotulo": "newsreader", "texto": "newsreader", "mayus": False},
     "noche": {"titulo": "figtree", "rotulo": "figtree", "texto": "figtree", "mayus": False},
-    "cartel": {"titulo": "anton", "rotulo": "archivo", "texto": "inter-700", "mayus": True},
+    "cartel": {"titulo": "anton", "rotulo": "inter-700", "texto": "inter-700", "mayus": True},
 }
 # El nombre de cada una en `EM` de declaracion.py, para la caja del Editor, y su archivo.
 EM = {"playfair": "Playfair Display negrita", "newsreader": "Newsreader mixta", "figtree": "Figtree", "anton": "Anton",
-      "archivo": "Archivo Black mixta", "inter-700": "Inter mixta"}
+      "inter-700": "Inter mixta"}
 ARCHIVO = {"playfair": "PlayfairDisplay-Bold.ttf", "newsreader": "Newsreader-Bold.ttf", "figtree": "Figtree-Bold.ttf",
-           "anton": "Anton-Regular.ttf", "archivo": "ArchivoBlack-Regular.ttf", "inter-700": "Inter-SemiBold.ttf"}
+           "anton": "Anton-Regular.ttf", "inter-700": "Inter-SemiBold.ttf"}
 MINIMA = 0.72
 
 
@@ -68,17 +68,19 @@ class Mesa:
         self.nota = (80, 840, 40, 2) if v else (96, 760, 36, 2)
         self.piso_nota = 1200 if v else 846
         # La fuente, bien lejos de los subtítulos: pegada a ellos se leería como un renglón más.
-        self.fuente = (80, 840, 36, 2) if v else (96, 1728, 28, 1)
+        self.fuente = (80, 840, 36, 2) if v else (96, 1728, 34, 1)
         self.piso_fuente = 1304 if v else 1026
         self.subtitulo = (80, 840, 58, 1) if v else (310, 1300, 54, 1)
         self.y_subtitulo = 1368 if v else 882
         self.texto = (80, 840, 104, 5) if v else (240, 1440, 118, 3)
-        self.rotulo = 42 if v else 36
+        self.rotulo = 42 if v else 40
         self.nombre = 54 if v else 48
         # El contador del año y su línea de tiempo.
         self.reloj = {"x": 80, "y": 530, "tam": 100, "derecha": False, "pista": [80, 552, 840]} if v else \
             {"x": 1824, "y": 152, "tam": 116, "derecha": True, "pista": [1384, 176, 440]}
         self.ancho_fecha = 840 if v else 620
+        # De aquí para abajo una ruta se apaga: no pasa por detrás de la fuente ni de los subtítulos.
+        self.piso_mapa = 1216 if v else 862
         # Dónde se puede escribir un nombre del mapa, y dónde cae lo que la cámara encuadra.
         self.libre = (80, 226, 840, 970) if v else (96, 60, 1728, 780)
 
@@ -94,11 +96,11 @@ class Mesa:
         if self.v:
             return {"x": 80, "w": 840, "piso": 1188, "aire": 36, "nombre": (768, 62, 1), "cuando": (768, 36, 1), "texto": (768, 40, 3),
                     "foto": (840, 420) if foto else None, "pin": (500, 520 if foto else 700)}
-        return {"x": 1080, "w": 744, "medio": 480, "aire": 36, "nombre": (672, 56, 1), "cuando": (672, 32, 1), "texto": (672, 36, 4),
+        return {"x": 1080, "w": 744, "medio": 480, "aire": 36, "nombre": (672, 58, 1), "cuando": (672, 36, 1), "texto": (672, 40, 4),
                 "foto": (744, 400) if foto else None, "pin": (560, 500)}
 
     def lamina(self) -> dict:
         """Una foto o un documento, a lo grande: su marco y su pie."""
         if self.v:
             return {"x": 80, "w": 840, "piso": 1188, "aire": 24, "foto": (792, 540), "pie": (792, 38, 2), "pin": (500, 480)}
-        return {"x": 900, "w": 924, "medio": 470, "aire": 24, "foto": (876, 560), "pie": (876, 32, 2), "pin": (460, 500)}
+        return {"x": 900, "w": 924, "medio": 470, "aire": 24, "foto": (876, 560), "pie": (876, 38, 2), "pin": (460, 500)}

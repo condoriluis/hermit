@@ -14,7 +14,6 @@
 @font-face { font-family: "Mapas Newsreader"; src: url("fonts/Newsreader-Bold.ttf") format("truetype"); font-weight: 700; font-display: block; }
 @font-face { font-family: "Mapas Figtree"; src: url("fonts/Figtree-Bold.ttf") format("truetype"); font-weight: 700; font-display: block; }
 @font-face { font-family: "Mapas Anton"; src: url("fonts/Anton-Regular.ttf") format("truetype"); font-weight: 400; font-display: block; }
-@font-face { font-family: "Mapas Archivo Black"; src: url("fonts/ArchivoBlack-Regular.ttf") format("truetype"); font-weight: 400; font-display: block; }
 @font-face { font-family: "Mapas Inter"; src: url("fonts/Inter-SemiBold.ttf") format("truetype"); font-weight: 600; font-display: block; }
 
 .ma-marco[data-aspecto="atlas"] {
@@ -36,7 +35,7 @@
   --tinta: #14213d; --tinta2: #37456a; --luz: #fff2a8; --claro: #fffaf0; --disputa: #7a6f57;
   --c0: #e2401b; --c1: #27327d; --c2: #f0a202; --n0: #e2401b; --n1: #27327d; --n2: #f0a202;
   --papel: #fffaf0; --velo: 29, 138, 153; --acento: #c7340f;
-  --titular: "Mapas Anton", sans-serif; --peso: 400; --nombre: "Mapas Archivo Black", sans-serif; --pesoN: 400; --texto: "Mapas Inter", sans-serif; --pesoT: 600;
+  --titular: "Mapas Anton", sans-serif; --peso: 400; --nombre: "Mapas Inter", sans-serif; --pesoN: 600; --texto: "Mapas Inter", sans-serif; --pesoT: 600;
 }
 
 .ma-marco { background: var(--mar); color: var(--tinta); }
@@ -49,7 +48,7 @@
 .ma-velo-a { background: linear-gradient(rgba(var(--velo), .9), rgba(var(--velo), .92) calc(100% - 85px), rgba(var(--velo), 0)); }
 .ma-velo-b { bottom: 0; height: 780px; background: linear-gradient(rgba(var(--velo), 0), rgba(var(--velo), .9) 14%, rgba(var(--velo), .93) 40%, rgba(var(--velo), .3) 60%, rgba(var(--velo), .3)); }
 .ma-marco[data-formato="horizontal"] .ma-velo-b { height: 300px; background: linear-gradient(rgba(var(--velo), 0), rgba(var(--velo), .9) 45%, rgba(var(--velo), .94)); }
-.ma-apaga { position: absolute; inset: 0; background: rgba(var(--velo), .7); }
+.ma-apaga { position: absolute; inset: 0; background: rgba(var(--velo), .56); }
 
 .ma-titulo, .ma-idea, .ma-t-nombre, .ma-t-cuando, .ma-t-texto, .ma-t-pie, .ma-nota, .ma-fuente, .ma-idea-sub { position: absolute; line-height: 1.14; text-wrap: balance; }
 .ma-titulo { font-family: var(--titular); font-weight: var(--peso); }
@@ -58,7 +57,7 @@
 .ma-idea-sub { color: var(--tinta2); }
 .ma-cap::before { content: ""; display: block; width: 120px; height: 10px; margin-bottom: 26px; background: var(--c0); }
 .ma-nota { color: var(--tinta); }
-.ma-fuente { color: var(--tinta2); }
+.ma-fuente { color: var(--tinta); }
 .ma-marco[data-aspecto="cartel"] .ma-fuente { color: var(--claro); }
 .ma-marco[data-aspecto="cartel"] :is(.ma-titulo, .ma-idea, .ma-t-nombre, .ma-territorio, .ma-karaoke) { text-transform: uppercase; }
 .ma-marco[data-aspecto="cartel"] .ma-titulo { background: var(--tinta); color: var(--claro); box-shadow: 0 0 0 16px var(--tinta); }

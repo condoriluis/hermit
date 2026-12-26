@@ -25,8 +25,9 @@ import pasado  # noqa: E402
 import plano  # noqa: E402
 import rotulos as R  # noqa: E402
 from comp import FPS, esc  # noqa: E402
-from montaje import tramos_de  # noqa: E402
-from momentos import titulo_portada  # noqa: E402
+from cifras import EN, ES  # noqa: E402
+from montaje import nombre_dicho, tramos_de  # noqa: E402
+from momentos import palabras_de, titulo_portada  # noqa: E402
 from subtitulos import grupos_de_lineas, linea  # noqa: E402
 
 FIJOS = {
@@ -43,6 +44,7 @@ SUELO = {True: 3.4, False: 5.4}
 LEE = 24  # los cuadros que pide leer un tramo de fechas
 # Lo más que corre el mapa detrás de quien viaja, en anchos de pantalla por segundo: con más, marea.
 CORRE = 0.46
+JUNTAS = 16  # a menos píxeles, dos marcas de la línea de tiempo no se distinguen
 GROSOR = {True: 44.0, False: 40.0}  # el flujo más grande, en píxeles; los demás, en proporción
 
 
@@ -84,6 +86,8 @@ class _Director:
         # Por dónde va quien viaja en cada ruta: un nombre no se pone en su camino.
         self.viajeros: list[tuple[int, int, object]] = []
         self.fallos: list[str] = []
+        # Lo que dice la voz: (cuadro, palabra). Lo que se nombra se ve cuando se nombra.
+        self.voz: list[tuple[int, str]] = []
         self.sur = 0.0  # hasta qué latitud baja lo que se cuenta
         self.color: dict[str, int] = {}
         for mo in self.mos:
@@ -97,6 +101,25 @@ class _Director:
             nombres = {quien(i): c for i, c in self.color.items()}
             self.color[id_] = nombres.get(quien(id_), len(set(nombres)) % 3)
         return self.color[id_]
+
+    def oye(self, palabras: list[str], a: int, b: int) -> int | None:
+        """El cuadro en que la voz empieza a decir eso entre `a` y `b`, o None."""
+        n = len(palabras)
+        return next((self.voz[i][0] for i in range(len(self.voz) - n + 1) if a <= self.voz[i][0] < b and [w for _, w in self.voz[i:i + n]] == palabras), None) if n else None
+
+    def oye_lugar(self, id_: str, a: int, b: int) -> int | None:
+        return self.oye(nombre_dicho(self.mapa["lugares"][id_]["nombre"]), a, b)
+
+    def oye_cifra(self, v: float, a: int, b: int) -> int | None:
+        letras_ = EN if self.idioma == "en" else ES
+        return next((f for f, w in self.voz if a <= f < b and (letras_.get(w) == v or w == f"{v:g}")), None)
+
+    def previo(self, id_: str, a: int) -> dict | None:
+        """El mismo territorio, si estaba a la vista justo antes de `a`; también con otro id y el mismo nombre (Roma, república
+        y luego imperio): para quien mira es la misma tierra, y no se quita para volver a ponerla."""
+        nombre = self.mapa["territorios"].get(id_, {}).get("nombre", id_)
+        suyos = [t for t in self.pinta["territorios"] if t["f1"] == a and self.mapa["territorios"].get(t["id"], {}).get("nombre", t["id"]) == nombre]
+        return next((t for t in suyos if t["id"] == id_), suyos[-1] if suyos else None)
 
     # ---- Las capas de texto.
 
@@ -132,14 +155,14 @@ class _Director:
         # Un nombre largo va en dos renglones antes que en letra chica.
         largo = 420 if self.v else 460
         renglones = 1 if letras.mide(dicho, tam, fuente) <= largo else 2
-        t, r, bien = letras.cabe(dicho, largo, tam, fuente, renglones, 0.8)
+        t, r, bien = letras.cabe(dicho, largo, tam, fuente, renglones, 0.8 if self.v else 0.85)
         if not bien:
             self.fallos.append(f"el nombre «{texto}» no cabe en dos renglones del mapa: acórtalo")
         w = max(letras.mide(x, t, fuente) for x in r) + 8
         h = len(r) * t * 1.08
         if clase == "valor":
             w, h = w + 26, h + 12  # la cifra de un flujo va en su placa: sobre la cinta y sus flechas no se leería
-        ts = round(t * 0.86) if self.v else round(t * 0.82)
+        ts = round(t * 0.86)
         if sub:
             w, h = max(w, letras.mide(sub, ts, self.aspecto["texto"]) + 8), h + ts * 1.2
         self.rotulos.append({"f0": f0, "f1": f1, "p": p, "w": round(w) + 4, "h": round(h) + 2, "radio": radio, "texto": texto, "sub": sub, "clase": clase, "tam": t, "tamano": tam,
@@ -189,6 +212,11 @@ class _Director:
                     tramos.append(va)
                 else:
                     va = None
+            if r.get("pasa"):
+                # Con la cámara en marcha un lugar sale del cuadro y vuelve: se nombra cada vez que se ve.
+                self.rotulos.remove(r)
+                self.rotulos += [{**r, "f0": max(r["f0"], a), "f1": min(r["f1"], b)} for a, b in tramos if b - a >= LEE]
+                continue
             a, b = max(tramos, key=lambda t: t[1] - t[0], default=(0, 0))
             if b - a < 14:
                 self.rotulos.remove(r)
@@ -209,6 +237,9 @@ class _Director:
         for r in self.rotulos:
             if "dx" not in r:
                 continue
+            if "pin" in r:
+                # Un punto lleva su nombre o no está: con la misma entrada y la misma salida.
+                self.pinta["pines"].append({**r["pin"], "f0": r["f0"], "f1": r["f1"], "vuelve": r["f0"] > r["pin"]["f0"] + 8})
             caja = d.caja(r["w"], r["tamano"], letras.EM[r["letra"]], r["renglones"])
             # Lejos de su lugar, una línea los une.
             cx, cy = min(max(0, r["dx"]), r["dx"] + r["w"]), min(max(0, r["dy"]), r["dy"] + r["h"])
@@ -264,7 +295,9 @@ class _Director:
             ns = [self.formas.pon(es[0]["forma"])]
             cerca = self.formas.cerca_de(ns[0])
             ns += [self.formas.pon(e["forma"], cerca) for e in es[1:]]
-            previo = next((t for t in reversed(self.pinta["territorios"]) if t["id"] == c["id"] and t["f1"] == a), None)
+            previo = self.previo(c["id"], a)
+            if previo is not None and None not in (previo["hasta"], c.get("desde")) and previo["hasta"] > c["desde"]:
+                previo = None  # el año vuelve atrás: es otra cuenta, y empieza con lo que había entonces
             seguido = previo is not None and previo["formas"][-1] == ns[0]
             entra = max(8, min(30, (b - a) // 5))
             # Los cambios que se notan, hasta los que dan tiempo a verse; los demás se saltan.
@@ -274,22 +307,27 @@ class _Director:
                 if x["cuanto"] > 0.012 or i == len(ns) - 1 and x["cuanto"] > 0.002:
                     cambios.append((i, x))
                     va = i
-            caben = max(1, int((fin - n0 - (0 if seguido else entra)) / (0.55 * FPS)))
+            pasa = previo is not None and not seguido  # de como quedó a como empieza este
+            caben = max(1, int((fin - n0 - (entra if pasa else 0)) / (0.55 * FPS)))
             while len(cambios) > caben:
                 # Fuera el más chico, que no sea el último: se funde con el que sigue.
                 j = min(range(len(cambios) - 1), key=lambda q: cambios[q][1]["cuanto"])
                 i_sig = cambios[j + 1][0]
                 antes = cambios[j - 1][0] if j else 0
                 cambios[j:j + 2] = [(i_sig, G.cambio(self.formas.lista[ns[antes]], self.formas.lista[ns[i_sig]]))]
-            t = {"id": c["id"], "f0": a, "f1": b, "color": self.color[c["id"]], "formas": [ns[0]], "etapas": [], "aproximada": any(e["aproximada"] for e in es), "clio": any(e["clio"] for e in es)}
-            ini = n0
-            if not seguido:
-                x = G.cambio(None, self.formas.lista[ns[0]])
-                t["etapas"].append({"a": 0 if k == 0 else n0, "b": 0 if k == 0 else n0 + entra, "forma": ns[0], "sube": x["sube"], "baja": x["baja"]})
-                ini = 6 if k == 0 else n0 + entra
-            else:
-                t["etapas"].append({"a": a, "b": a, "forma": ns[0], "sube": {"semillas": [], "r": 0}, "baja": {"semillas": [], "r": 0}})
+            t = {"id": c["id"], "f0": a, "f1": b, "color": self.color[c["id"]], "formas": [ns[0]], "etapas": [], "hasta": c.get("hasta"), "aproximada": any(e["aproximada"] for e in es), "clio": any(e["clio"] for e in es)}
+            ini = n0 if k else 6
+            # Con lo que abre un momento ya está puesto desde su primer cuadro: un mapa vacío que se llena luego no dice nada.
+            nada = {"semillas": [], "r": 0}
+            t["etapas"].append({"a": a, "b": a, "forma": ns[0], "sube": nada, "baja": nada})
             marcas = [(ini, c.get("desde"))]
+            if pasa:
+                t["formas"].insert(0, previo["formas"][-1])
+                t["etapas"][0]["forma"] = t["formas"][0]
+                x = G.cambio(self.formas.lista[t["formas"][0]], self.formas.lista[ns[0]])
+                ini = n0 + entra
+                t["etapas"].append({"a": n0, "b": ini, "forma": ns[0], "sube": x["sube"], "baja": x["baja"]})
+                marcas = [(n0, previo["hasta"]), (ini, c.get("desde"))] if None not in (previo["hasta"], c.get("desde")) else [(ini, c.get("desde"))]
             ps0 = self.formas.puntos(ns[0])
             claves.append((ini, ps0))
             if cambios:
@@ -305,18 +343,21 @@ class _Director:
                     t["formas"].append(ns[i])
                     marcas.append((round(f1), es[i]["ano"]))
                     claves.append((round(f1), self.formas.puntos(ns[i]) + self.formas.puntos(t["formas"][-2])))
-                    self.golpes.append((round(f1 - dura) / FPS, "swish_1", 0.03))
+                    if x["cuanto"] > 0.12:
+                        # Suena lo que se nota: un golpe por cada anexión sería un tren.
+                        self.golpes.append((round(f1 - dura) / FPS, "subtone_1", round(min(0.1, 0.04 + 0.1 * x["cuanto"]), 3)))
                     f = f1
             if c.get("hasta") is not None and marcas[-1][1] < c["hasta"]:
                 marcas.append((max(marcas[-1][0] + 1, fin), c["hasta"]))
             if previo is not None:
-                previo["sigue"] = True
+                previo["sigue"] = t["viene"] = True
+                t["venia"] = bool(previo.get("apagado"))
             self.pinta["territorios"].append(t)
             if "desde" in c:
                 relojes.append(marcas)
             nombre = self.mapa["territorios"][c["id"]]["nombre"]
             p = G.adentro([self.formas.lista[n] for n in (t["formas"][0], t["formas"][-1])])
-            self.rotulo(max(a, t["etapas"][0]["a"] + (8 if k else 0)), b, nombre, p, "territorio", pesa=3, forma=t["formas"][-1], puesto=seguido or not k, color=self.color[c["id"]])
+            self.rotulo(a, b, nombre, p, "territorio", pesa=3, forma=t["formas"][-1], puesto=previo is not None or not k, color=self.color[c["id"]])
         if relojes:
             self.reloj_anos(a, b, relojes, k)
         # La cámara abre con lo que crece; con varios territorios, los junta a todos.
@@ -333,7 +374,7 @@ class _Director:
             if cams and cam[2] < cams[-1][1][2] * 1.5 and self.cabe([*ps, *self.extra], cams[-1][1], caja):
                 cam = cams[-1][1]
             cams.append((f, cam))
-        return {"meta": C.por_claves(cams)}
+        return {"meta": C.por_claves(cams, b)}
 
     def cabe(self, ps: list, cam: tuple, caja: tuple, aire: float = 24) -> bool:
         x0, y0, x1, y1 = plano.recuadro([plano.proyecta(cam, self.ancho, self.alto, p) for p in ps[:: max(1, len(ps) // 300)]])
@@ -347,7 +388,18 @@ class _Director:
             # Cada uno a su paso daría dos años a la vez: manda el que más cambia.
             marcas = max(relojes, key=len)
         self.pinta["relojes"].append({"f0": a, "f1": b, "tipo": "ano", "marcas": [{"f": f, "v": v} for f, v in marcas], "limites": [marcas[0][1], marcas[-1][1]],
-                                      "cortes": sorted({v for _, v in marcas})})
+                                      "cortes": self.cortes({v for _, v in marcas}, marcas[0][1], marcas[-1][1])})
+
+    def cortes(self, vs: set, a: float, b: float) -> list[list[float]]:
+        """Las marcas de la línea de tiempo, de cuándo a cuándo: las que caerían una encima de otra van en una sola, más larga."""
+        ancho = self.m.reloj["pista"][2]
+        fuera: list[list[float]] = []
+        for v in sorted(vs):
+            if fuera and b > a and (v - fuera[-1][1]) / (b - a) * ancho < JUNTAS:
+                fuera[-1][1] = v
+            else:
+                fuera.append([v, v])
+        return fuera
 
     def reloj_fechas(self, a: int, b: int, pasos: list[tuple[int, int, dict]]) -> None:
         """El reloj de lo que solo tiene fechas sueltas. Cada paso es (llega, sale, fecha): quieto en ella se lee entera, y de
@@ -376,7 +428,7 @@ class _Director:
         for m in marcas:
             tam = min(tam, letras.cabe(m["texto"], ancho, tam, self.aspecto["titulo"], 1, 0.3)[0])
         self.pinta["relojes"].append({"f0": a, "f1": b, "tipo": "fecha", "tam": tam, "marcas": marcas, "limites": [pasos[0][2]["t"], pasos[-1][2]["t"]],
-                                      "cortes": sorted({f["t"] for _, _, f in pasos}), "ancho": round(max(letras.mide(m["texto"], tam, self.aspecto["titulo"]) for m in marcas))})
+                                      "cortes": self.cortes({f["t"] for _, _, f in pasos}, pasos[0][2]["t"], pasos[-1][2]["t"]), "ancho": round(max(letras.mide(m["texto"], tam, self.aspecto["titulo"]) for m in marcas))})
 
     def sin_perder(self, meta, quien, caja: tuple, aire: float):
         """La misma cámara, que se corre lo justo para que quien viaja no se salga de `caja`. `aire`: qué parte del ancho y del
@@ -412,12 +464,11 @@ class _Director:
         mios = tramos[g["a"]:g["b"]]
         pesos = [math.sqrt(max(cortes[i + 1] - cortes[i], ls[-1] * 0.01)) for i in range(g["a"], g["b"])]
         espera = min(20, (fin - n0) // (4 * len(mios)))
+        llega, fin = self.con_la_voz(r["paradas"][g["a"] + 1:g["b"] + 1], pesos, a, b, n0, fin)
+        espera = min(20, min(y - x for x, y in zip([n0, *llega], llega)) // 3)
         marcas = [{"f": n0, "u": round(ua, 4)}]
         llegadas, salidas = [a], [n0]
-        f = n0
-        for i, w in enumerate(pesos):
-            dura = (fin - n0 - espera * (len(pesos) - 1)) * w / sum(pesos)
-            f = round(f + dura)
+        for i, f in enumerate(llega):
             u = round(cortes[g["a"] + i + 1], 4)
             marcas.append({"f": f, "u": u})
             llegadas.append(f)
@@ -445,7 +496,7 @@ class _Director:
             if p["lugar"] in vistos:
                 continue
             vistos.add(p["lugar"])
-            self.pin(f0, b, p["lugar"], cortes[g["a"] + i], xy=en_u(cortes[g["a"] + i]), pasa=True, radio=30)
+            self.pin(f0, b, p["lugar"], xy=en_u(cortes[g["a"] + i]), pasa=True, radio=30)
             if i:
                 self.golpes.append((f0 / FPS, "click_1", 0.09))
         fechas = [(llegadas[i], salidas[i], p["fecha"]) for i, p in enumerate(paradas) if p["fecha"]]
@@ -480,6 +531,33 @@ class _Director:
             return tuple(u + (v - u) * q for u, v in zip(x, y))
         return {"meta": self.sin_perder(meta, lambda f: en_u(u_en(f)), caja, 0.24 if abs(en_u(ub)[0] - en_u(ua)[0]) > 300 else 0.06)}
 
+    def con_la_voz(self, paradas: list[dict], pesos: list[float], a: int, b: int, n0: int, fin: int) -> tuple[list[int], int]:
+        """En qué cuadro se llega a cada parada, y cuándo acaba el viaje. A la que la voz nombra se llega cuando la nombra, sin
+        que ningún tramo vaya a más del triple de su paso; las demás se reparten por lo largo de su camino."""
+        total = sum(pesos)
+        natural = [n0 + (fin - n0) * sum(pesos[:i + 1]) / total for i in range(len(pesos))]
+        fijas: list[tuple[int, float]] = [(-1, n0)]
+        desde = a
+        for i, p in enumerate(paradas):
+            ultima = i == len(paradas) - 1
+            dicho = self.oye_lugar(p["lugar"], desde, b)
+            if dicho is None:
+                continue
+            desde = dicho + 1
+            antes = natural[fijas[-1][0]] if fijas[-1][0] >= 0 else n0
+            lo = fijas[-1][1] + 0.35 * (natural[i] - antes)
+            hi = b - 24 if ultima else fin - 0.35 * (natural[-1] - natural[i])
+            if ultima:
+                lo = max(lo, b - (b - a) * 0.62)
+            fijas.append((i, max(lo, min(hi, dicho))))
+        if fijas[-1][0] < len(pesos) - 1:
+            fijas.append((len(pesos) - 1, float(fin)))
+        fuera = []
+        for (i, x), (j, y) in zip(fijas, fijas[1:]):
+            suyos = pesos[i + 1:j + 1]
+            fuera += [round(x + (y - x) * sum(suyos[:n + 1]) / sum(suyos)) for n in range(len(suyos))]
+        return fuera, fuera[-1]
+
     @staticmethod
     def _punto(ps: list, ls: list[float], u: float) -> tuple:
         lo, hi = 0, len(ls) - 1
@@ -489,12 +567,13 @@ class _Director:
         q = min(1.0, max(0.0, (u - ls[lo]) / max(ls[hi] - ls[lo], 1e-12)))
         return ps[lo][0] + (ps[hi][0] - ps[lo][0]) * q, ps[lo][1] + (ps[hi][1] - ps[lo][1]) * q
 
-    def pin(self, f0: int, f1: int, id_: str, *_, xy: tuple | None = None, nombre: bool = True, clase: str = "lugar", fuerte: bool = False, radio: float = 13, **mas) -> tuple:
+    def pin(self, f0: int, f1: int, id_: str, *_, xy: tuple | None = None, nombre: bool = True, clase: str = "lugar", fuerte: bool = False, radio: float = 13,
+            dicho: int | None = None, **mas) -> tuple:
         l = self.mapa["lugares"][id_]
         p = xy or self.en(id_)
-        self.pinta["pines"].append({"f0": f0, "f1": f1, "x": round(p[0], 4), "y": round(p[1], 4), "clase": clase, "fuerte": fuerte})
+        self.pinta["pines"].append({"f0": f0, "f1": f1, "x": round(p[0], 4), "y": round(p[1], 4), "clase": clase, "fuerte": fuerte, **({"dicho": dicho} if dicho else {})})
         if nombre:
-            self.rotulo(f0, f1, l["nombre"], p, "lugar", radio=radio, sub=self.fijos["disputa"] if l["disputa"] else "", **mas)
+            self.rotulo(f0, f1, l["nombre"], p, "lugar", radio=radio, sub=self.fijos["disputa"] if l["disputa"] else "", pin=self.pinta["pines"].pop(), **mas)
         return p
 
     def flujo(self, k: int, mo: dict, a: int, b: int, caja: tuple) -> dict:
@@ -502,7 +581,8 @@ class _Director:
         tope = max(t["valor"] for t in fl["tramos"])
         ref = self.en(fl["tramos"][0]["de"])[0]
         n0 = a + min(24, (b - a) // 5) if k else 0
-        paso = min(12, max(2, (b - a) // (4 * len(fl["tramos"]))))
+        # Unos pocos salen de uno en uno, y cada uno cuando la voz dice su cifra; muchos, seguidos.
+        paso = (b - a) // (2 * len(fl["tramos"])) if len(fl["tramos"]) < 5 else max(2, (b - a) // (3 * len(fl["tramos"])))
         usados: dict = {}
         todos = []
         lista = []
@@ -516,22 +596,25 @@ class _Director:
             l = plano.suave(pasos, 14) if len(pasos) > 2 else plano.arco(pasos[0], pasos[-1], 1 / 6 + 0.09 * (usados[par] - 1), 0 if usados[par] % 2 else -1)
             todos += l
             f = n0 + i * paso
+            if i and (dicho := self.oye_cifra(t["valor"], n0, a + round((b - a) * 0.8))):
+                f = max(n0 + 8, dicho - 16)
             grosor = t["valor"] / tope * GROSOR[self.v]
             lista.append({"ps": [round(v, 4) for q in l for v in q], "grosor": round(grosor, 3), "f": f, "color": i % 3 if len(fl["tramos"]) <= 3 else 0})
             if grosor < 2:
                 self.fallos.append(f"aviso: en «{fl['id']}», el tramo de {t['de']} a {t['a']} es {tope / t['valor']:.0f} veces menor que el mayor: a escala casi no se ve")
             medio = l[len(l) // 2]
             self.rotulo(f + 16, b, miles(t["valor"]), medio, "valor", radio=0, pesa=2)
-        self.pinta["flujos"].append({"f0": a, "f1": b, "tramos": lista})
         puestos = {}
         for t in fl["tramos"]:
             for x in (t["de"], t["a"]):
                 if x not in puestos:
                     puestos[x] = self.pin(n0, b, x, xy=self.en(x, ref), puesto=not k)
-        self.golpes.append((n0 / FPS, "subtone_1", 0.12))
+            if i < 5:
+                self.golpes.append((f / FPS, "subtone_1", 0.12 if not i else 0.08))
+        self.pinta["flujos"].append({"f0": a, "f1": b, "tramos": lista})
         if isinstance(fl["fecha"], int):
             self.reloj_fechas(a, b, [(a, b, D.fecha(fl["fecha"]))])
-        return {"meta": C.quieta(self.encuadra([*todos, *self.extra], caja), a)}
+        return {"meta": C.quieta(self.encuadra([*todos, *self.extra], caja), a, b)}
 
     def frente(self, k: int, mo: dict, a: int, b: int, caja: tuple) -> dict:
         fr, lineas = mo["g"]["frente"], mo["g"]["lineas"]
@@ -571,7 +654,7 @@ class _Director:
         # Se llega a cada línea en una marca y se sale de ella en la que sigue.
         self.reloj_fechas(a, b, [(marcas[2 * i]["f"] if i else a, marcas[2 * i + 1]["f"] if i < n else b, l["fecha"]) for i, l in enumerate(lineas)])
         batallas = [self.en(x, ref) for x in fr["batallas"]]
-        return {"meta": C.quieta(self.encuadra([*(p for l in ls for p in l), *bandos, *batallas, *self.extra], caja), a)}
+        return {"meta": C.quieta(self.encuadra([*(p for l in ls for p in l), *bandos, *batallas, *self.extra], caja), a, b)}
 
     def lugar(self, k: int, mo: dict, a: int, b: int, caja: tuple, foto: str | None) -> dict:
         l = mo["g"]["lugar"]
@@ -591,20 +674,21 @@ class _Director:
         y, piezas = alto_foto + aire - 6, []
         for clave, texto, letra, cls in textos:
             if texto:
-                html, h, _ = self.bloque(texto, cls, c[clave], letra, y=y, x=aire, minima=0.6 if clave == "nombre" else 0.8)
+                html, h, _ = self.bloque(texto, cls, c[clave], letra, y=y, x=aire, minima=0.6 if clave == "nombre" else 0.85)
                 piezas.append(html)
                 y += h + (8 if clave == "nombre" else 14)
         alto = round(y + aire - 18)
         top = round(c["piso"] - alto if self.v else c["medio"] - alto / 2)
         caja_t = (c["x"], top, c["w"], alto)
-        self.fijas.append((n0, b, caja_t))
+        # Ningún nombre encima de la tarjeta ni del lugar del que se habla.
+        self.fijas += [(n0, b, caja_t), (a, b, (c["pin"][0] - 26, c["pin"][1] - 26, 52, 52))]
         entra = f"sube {0 if not k else 0} 14"
         self.capa(n0, b, f'<div class="ma-tarjeta" data-entra="{entra}" data-sale="6" style="left:{c["x"]}px;top:{top}px;width:{c["w"]}px;height:{alto}px">{"".join(piezas)}</div>', "tarjeta", 24)
         if foto:
             self.foto(n0, b, foto, mo, (c["x"], top, c["w"], alto_foto), "ma-foto ma-foto-t", 25)
         self.guia(n0 + 4, b, p, caja_t, c["pin"])
         self.golpes.append((n0 / FPS, "click_1", 0.1))
-        return {"meta": C.quieta(cam, a)}
+        return {"meta": C.quieta(cam, a, b)}
 
     def guia(self, f0: int, f1: int, p: tuple, c: tuple, pin: tuple) -> None:
         """La línea del lugar a su tarjeta."""
@@ -634,7 +718,7 @@ class _Director:
         self.pin(n0, b, mo["g"]["lugar"]["id"], fuerte=True)
         self.guia(n0 + 4, b, p, caja_t, c["pin"])
         self.golpes.append((n0 / FPS, "click_1", 0.09))
-        return {"meta": C.quieta(cam, a)}
+        return {"meta": C.quieta(cam, a, b)}
 
     def comparacion(self, k: int, mo: dict, a: int, b: int, caja: tuple) -> dict:
         e, s = mo["g"]["este"], mo["g"]["sobre"]
@@ -647,8 +731,8 @@ class _Director:
         casa = plano.centro(suyos)
         x0 = plano.punto(*casa, cerca=self.formas.cerca_de(ne))
         x1 = plano.punto(*alla, cerca=x0[0])
-        viaje = a + min(60, round((b - a) * 0.3)) if k else 20
-        llega = min(b - 30, viaje + max(24, min(60, round((b - a) * 0.3))))
+        viaje = a + min(90, round((b - a) * 0.28)) if k else 20
+        llega = min(b - 30, viaje + max(24, min(100, round((b - a) * 0.3))))
         pasos = []
         for i in range(13):
             q = i / 12
@@ -663,9 +747,9 @@ class _Director:
 
         def meta(f: float):
             if f <= viaje:
-                return C.quieta(antes, a)(f)
+                return C.quieta(antes, a, viaje)(f)
             if f >= llega:
-                return C.quieta(despues, llega)(f)
+                return C.quieta(despues, llega, b)(f)
             return en(C.calma((f - viaje) / (llega - viaje)))
         gira = 360 * round((x1[0] - self.formas.cerca_de(ns)) / 360)
         self.rotulo(a + 6 if k else 0, viaje, e["nombre"], x0, "territorio", pesa=3, puesto=not k)
@@ -684,13 +768,15 @@ class _Director:
                 f = x["forma"]
                 n = self.formas.pon(f["forma"])
                 self.tinta(f["id"])
-                previo = next((t for t in reversed(self.pinta["territorios"]) if t["id"] == f["id"] and t["f1"] == a), None)
+                previo = self.previo(f["id"], a)
+                if previo is not None and previo["formas"][-1] != n:
+                    previo = None
                 nada = {"semillas": [], "r": 0}
-                self.pinta["territorios"].append({"id": f["id"], "f0": a, "f1": b, "color": self.color[f["id"]], "formas": [n], "aproximada": f["aproximada"], "clio": f["clio"], "apagado": True,
+                self.pinta["territorios"].append({"id": f["id"], "f0": a, "f1": b, "color": self.color[f["id"]], "formas": [n], "hasta": f["ano"], "aproximada": f["aproximada"], "clio": f["clio"], "apagado": True,
                                                   "etapas": [{"a": a, "b": a, "forma": n, "sube": nada, "baja": nada}]})
                 if previo is not None:
                     previo["sigue"] = True
-                    self.pinta["territorios"][-1]["viene"] = True
+                    self.pinta["territorios"][-1] |= {"viene": True, "venia": bool(previo.get("apagado"))}
                 self.rotulo(a + 4 if k else 0, b, f["nombre"], G.adentro([self.formas.lista[n]]), "territorio", pesa=1, opcional=True, apagado=True, forma=n, color=self.color[f["id"]])
             elif "ruta" in x:
                 ps = [p for i, (_, _, l) in enumerate(tramos_de(self.mapa, x["ruta"])) for p in (l if not i else l[1:])]
@@ -712,7 +798,7 @@ class _Director:
                 x0, y0, x1, y1 = plano.recuadro([plano.proyecta(cam, self.ancho, self.alto, p) for p in ps])
                 if x1 > 0 and x0 < self.ancho and y1 > 0 and y0 < self.alto and max(x1 - x0, y1 - y0) > 14:
                     fuera.add(k)
-                    if (x1 - x0) * (y1 - y0) > 3600:
+                    if (x1 - x0) * (y1 - y0) > 2600:
                         ven.append(((x1 - x0) * (y1 - y0), z))
             for _, z in sorted(ven, key=lambda v: -v[0])[:3]:
                 self.rotulo(max(llega[k], a), b, z["en" if self.idioma == "en" else "es"], G.adentro([[[[plano.punto(*p) for p in r] for r in pol] for pol in z["poligonos"]]]), "zona", self.fijos["disputa"], opcional=True)
@@ -732,11 +818,12 @@ class _Director:
         fechas = [p["fecha"]["ano"] for p in g["ruta"]["paradas"] if p["fecha"]] if "ruta" in g else [g["flujo"]["fecha"]] if "flujo" in g else []
         return viejo or any(not isinstance(f, int) or f < 1990 for f in fechas)
 
-    def fuentes(self, k: int, disputa: bool) -> str:
+    def fuentes(self, k: int, disputa: bool, debajo: list = ()) -> str:
         """La línea de la fuente: de dónde salen las fronteras y los datos de lo que se ve. Entera, en FUENTES.md."""
         mo, g = self.mos[k], self.mos[k]["g"]
         ids: list[str] = []
-        clio = dibujada = False
+        clio = any(t["clio"] for t in debajo)
+        dibujada = not clio and any(t["aproximada"] for t in debajo)
         for c in g.get("cuales", []):
             for e in c["etapas"]:
                 ids += e["fuente"]
@@ -790,6 +877,7 @@ class _Director:
     # ---- Todo junto.
 
     def componer(self, subs: list, fotos: dict[int, str]) -> Hecho:
+        self.voz = [(F(t), w) for t, _, dicho in subs for w in palabras_de(dicho)]
         metas, notas, escenas = [], {}, []
         con_titulo = [bool(mo.get("titulo")) for mo in self.mos]
         for k, (mo, (a, b)) in enumerate(zip(self.mos, self.tramos)):
@@ -812,22 +900,31 @@ class _Director:
                 if hueco > 360 - (xs[-1] - xs[0]):
                     ps = [(x + 360 if x < corte else x, y) for x, y in ps]
                 n0 = a + (min(24, (b - a) // 5) if k else 0)
-                paso = min(7, max(1, (b - a) // (3 * len(ps))))
+                # A lo largo de la mitad del momento, para que siempre haya uno que llega; el que la voz nombra, no más tarde.
+                paso = min(24, max(1, (b - a) // (2 * len(ps))))
                 for i, (l, p) in enumerate(zip(g["lugares"], ps)):
-                    self.pin(n0 + i * paso, b, l["id"], xy=p, puesto=not k)
-                    if i % 2 == 0:
-                        self.golpes.append(((n0 + i * paso) / FPS, "tick_1", 0.08))
-                meta = {"meta": C.quieta(self.encuadra([*ps, *self.extra], caja), a)}
+                    f0, dicho = n0 + i * paso, self.oye_lugar(l["id"], n0, b)
+                    f0 = min(f0, max(n0, dicho - 4)) if dicho else f0
+                    self.pin(f0, b, l["id"], xy=p, puesto=not k, dicho=dicho if dicho and dicho > f0 + 20 else None)
+                    if i % 3 == 0:
+                        self.golpes.append((f0 / FPS, "tick_1", 0.07))
+                meta = {"meta": C.quieta(self.encuadra([*ps, *self.extra], caja), a, b)}
             else:
                 meta = None
             if g["vista"] and tipo not in ("ruta", "comparacion"):
-                meta = {"meta": C.quieta(self.encuadra(self.extra, caja), a)}
+                meta = {"meta": C.quieta(self.encuadra(self.extra, caja), a, b)}
             if meta is None:
                 # Una idea o un capítulo no paran el viaje: la cámara se aleja de donde está, o se adelanta a lo que viene.
                 antes = metas[-1]["meta"](self.tramos[k - 1][1]) if metas else (0, 20, SUELO[self.v] * 1.4, 0)
                 lejos = (antes[0], antes[1], max(SUELO[self.v] * 1.2, antes[2] * 0.62), antes[3])
-                meta = {"meta": C.quieta(lejos, a)}
+                meta = {"meta": C.quieta(lejos, a, b)}
                 self.pinta["velos"].append({"f0": a, "f1": b})
+                # Lo que había se queda debajo, apagado: el mapa no se vacía para volver a llenarse.
+                puestos = {t["id"] for t in self.pinta["territorios"] if t["f0"] == a}
+                for t in [t for t in self.pinta["territorios"] if t["f1"] == a and t["id"] not in puestos]:
+                    t["sigue"] = True
+                    self.pinta["territorios"].append({**{q: t[q] for q in ("id", "color", "hasta", "aproximada", "clio")}, "f0": a, "f1": b, "formas": t["formas"][-1:], "apagado": True, "viene": True,
+                                                      "venia": bool(t.get("apagado")), "etapas": [{"a": a, "b": a, "forma": t["formas"][-1], "sube": {"semillas": [], "r": 0}, "baja": {"semillas": [], "r": 0}}]})
             metas.append({"f0": a, "f1": b, **meta})
             if self.hoy(mo):
                 self.pinta["hoy"].append({"f0": a, "f1": b})
@@ -842,9 +939,15 @@ class _Director:
                 notas[k] = nota
             escenas.append({"nombre": f"{k + 1}. {(mo.get('titulo') or mo.get(tipo) if isinstance(mo.get(tipo), str) else mo.get('titulo') or mo['palabra'])[:48]}", "f0": a, "f1": b})
         cams, llega = C.recorre(metas, self.fin, self.ancho)
+        vuelos = 0
         for k, (mo, (a, b)) in enumerate(zip(self.mos, self.tramos)):
-            if k and mo["tipo"] not in ("texto",):
-                self.golpes.append((a / FPS, "swish_1", 0.05))
+            # Suena el vuelo, y solo si lo hay: más cuanto más largo, y no siempre igual.
+            if k and mo["tipo"] not in ("texto", "capitulo") and llega[k] - a >= 24:
+                self.golpes.append((a / FPS, ("deslize_1", "swish_1", "deslize_2")[vuelos % 3], round(0.03 + 0.0006 * (llega[k] - a), 3)))
+                vuelos += 1
+        if self.voz:
+            # El final se cierra: un golpe suave al acabar la voz, no un corte.
+            self.golpes.append((min(self.voz[-1][0] + 12, self.fin - 36) / FPS, "cierre_1", 0.1))
 
         # Lo fijo de la pantalla: el título (dura hasta el siguiente), la nota, la fuente y las ideas a lo grande.
         en_disputa = self.disputas(cams, llega)
@@ -869,8 +972,11 @@ class _Director:
                     html += self.bloque(mo["sub"], "ma-idea-sub", (self.m.texto[0], self.m.texto[1], 44, 2), "texto", y=y + h + 26, entra="sube 8 16", minima=0.85)[0]
                 self.capa(a, b, html, "tarjeta", 30)
                 self.fijas.append((a, b, (0, 0, self.ancho, self.alto)))
-                self.golpes.append((a / FPS, "impact_1", 0.08))
-            elif texto := self.fuentes(k, k in en_disputa):
+                self.golpes.append((a / FPS, "subboom_1" if mo["tipo"] == "capitulo" else "impact_1", 0.07))
+            debajo = grande and [t for t in self.pinta["territorios"] if t["f0"] == a]
+            # Una idea a lo grande lleva la suya si se apoya en un `hecho` o si debajo siguen las fronteras de antes.
+            texto = self.fuentes(k, k in en_disputa, debajo or []) if not grande or debajo or mo.get("hecho") else ""
+            if texto:
                 self.capa(a, b, self.bloque(texto, "ma-fuente", self.m.fuente, "texto", piso=self.m.piso_fuente, entra=entra("aparece 0 8"), minima=1.0)[0], "texto", 30)
         for r in self.pinta["relojes"]:
             q = self.m.reloj
@@ -894,13 +1000,13 @@ class _Director:
                     x["f1"] = self.fin + 60
         self.pinta["camara"] = C.hornea(cams)
         for t in self.pinta["territorios"]:
-            t.pop("formas")
+            t.pop("formas"), t.pop("hasta")
         fondo = G.fondo(cams, self.ancho, self.alto, bool(self.pinta["hoy"]), self.sur)
         geometria = {**fondo, "formas": [[[G.llana(r) for r in p] for p in f] for f in self.formas.lista]}
         titulo = titulo_portada(self.l["doc"]["portada_titulo"])
         edicion = {"titulo": titulo, "fps": FPS, "ancho": self.ancho, "alto": self.alto, "duracion": self.fin,
                    "css": (SKILL / "assets" / "tokens.css").read_text(encoding="utf-8"), "clips": self.doc["clips"], "videos": [], "escenas": escenas, "audio": None,
-                   "aspecto": self.nombre, "idioma": self.idioma, "mapa": {**self.pinta, "reloj": self.m.reloj, "era": self.fijos["era"]}, "portada": self.portada(titulo, cams)}
+                   "aspecto": self.nombre, "idioma": self.idioma, "mapa": {**self.pinta, "reloj": self.m.reloj, "era": self.fijos["era"], "piso": self.m.piso_mapa}, "portada": self.portada(titulo, cams)}
         return Hecho(edicion, geometria, sorted(self.golpes), self.fallos)
 
     def portada(self, titulo: str, cams: list) -> dict:

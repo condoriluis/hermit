@@ -85,7 +85,8 @@ Uno por video, por el tema. Se distinguen también sin ver bien los colores: cad
 - **Un territorio** sale de una de cuatro cosas: `de`, un Estado del pasado con todas sus fechas (búscalo en inglés con
   `python -I -B -X utf8 <skill>/components/pasado.py <palabra>`); `paises`, los de hoy por su código (`["BO", "PE"]`); `forma`, tus
   puntos; o `etapas`, una lista de `{"ano", "de"|"paises"|"forma", "fuente"}` para armarlo a mano. `area` (`{"km2", "fuente"}`)
-  si la voz dice cuánto mide. Dos con el mismo `nombre` llevan el mismo color.
+  si la voz dice cuánto mide. Un Estado que cambió de nombre es uno solo: `"de": ["Roman Republic", "Roman Empire"]`. Los datos
+  pintan a veces a un aliado como propio: compáralos, y `"salta": [-212]` deja la forma anterior en vez de la de ese año.
 - **Una ruta** lleva `medio`: `barco`, `avion`, `tren`, `camion`, `caballo`, `caravana` o `pie`. `por` son los puntos por donde
   pasa antes de llegar a esa parada: sin ellos, un barco cruza la tierra (`--revisa` avisa). Los 180 grados se cruzan solos.
 - **Un frente**: `en` es un punto del lado de cada bando; `batallas`, ids de `lugares`.
@@ -112,7 +113,7 @@ Uno por video, por el tema. Se distinguen también sin ver bien los colores: cad
 | `"lugares": ["roma", "atenas"]` | De 2 a 15 lugares con su nombre | |
 | `"comparacion": {"este": "roma@117", "sobre": "BR"}` | Uno viaja y se pone encima de otro, a su tamaño real | |
 | `"foto": "fuentes/imagenes/x.jpg"` | Una foto o un documento, anclado a su lugar | `en` (el lugar), `pie` |
-| `"texto": "Nadie lo esperaba"` | Una idea a lo grande, con el mapa detrás | `sub` |
+| `"texto": "Nadie lo esperaba"` | Una idea a lo grande, con el mapa detrás | `sub`, `hecho` si lleva una cifra |
 | `"capitulo": "El pan de Roma"` | Abre un capítulo (la larga) | |
 
 Además, en cualquiera: `titulo` (**lo que pasa**, no el nombre del tema: «Aníbal entra por el norte»), `nota`, `con` (otros
@@ -121,6 +122,10 @@ territorios, rutas o lugares, apagados, para situarse: `["roma@117"]`), `vista` 
 
 - El primer momento es un mapa con `titulo`: la pregunta. Abre con lo más fuerte de la historia, y ya en marcha.
 - Un momento dura de 3 a 11 s en la corta y hasta 16 en la larga; `texto`, `foto` y `capitulo`, la mitad.
+- **Lo que se nombra se ve cuando se nombra.** El que viaja llega a cada parada con la palabra de la voz: parte los momentos
+  para que cada lugar suene en el suyo. `--revisa` avisa del que suena en el de al lado.
+- **Casi todo pasa en el mapa.** Nunca dos tarjetas de texto seguidas, ni un `texto` junto a un `lugar`: si alguien se mueve o
+  una tierra cambia de manos, va con su `ruta` o su `territorio`. Un `texto` en la corta; en la larga, uno cada dos capítulos.
 - Una comparación o un `lugar` entre dos territorios evita que todo sea el mismo dibujo creciendo.
 - `idioma: "en"` pone en inglés lo que escribe el estilo y lee así las cifras del guion.
 - `corrige`: `{"mactan": "Mactán"}`, lo que la transcripción oye mal.

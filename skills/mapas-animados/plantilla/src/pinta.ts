@@ -57,6 +57,9 @@ const TRAMAS: [number, number][] = [
   [0, 1],
 ];
 
+/** Los cuadros que tarda en asomar un territorio, antes de su momento. */
+const ASOMA = 8;
+
 export class Pintor {
   private tierra: Trazo[];
   private costas: Trazo[];
@@ -297,20 +300,22 @@ export class Pintor {
     x.globalCompositeOperation = "source-over";
   }
 
-  private vestir(x: Ctx, c: Camara, m: Ctx, color: number, alfa: number, apagado: boolean) {
+  private vestir(x: Ctx, c: Camara, m: Ctx, color: number, alfa: number, viva_: number) {
+    // De apagado (0) a encendido (1).
+    const entre = (a: number, b: number) => a + (b - a) * viva_;
     const [tinta, viva] = [[this.p.c0, this.p.c1, this.p.c2][color], [this.p.n0, this.p.n1, this.p.n2][color]];
     if (this.aspecto === "atlas") {
       const s = this.copia("viste", m, tinta);
       this.rayas(s, c, TRAMAS[color], 9, this.p.tinta, 1.5, 0.5);
-      x.globalAlpha = alfa * (apagado ? 0.3 : 0.62);
+      x.globalAlpha = alfa * entre(0.3, 0.62);
       x.globalCompositeOperation = "multiply";
       x.drawImage(s.canvas, 0, 0);
       x.globalCompositeOperation = "source-over";
-      x.globalAlpha = alfa * (apagado ? 0.4 : 1);
+      x.globalAlpha = alfa * entre(0.4, 1);
       x.drawImage(this.borde("borde", m, 3.2, tinta).canvas, 0, 0);
     } else if (this.aspecto === "noche") {
       const s = this.copia("viste", m, tinta);
-      x.globalAlpha = alfa * (apagado ? 0.12 : 0.26);
+      x.globalAlpha = alfa * entre(0.12, 0.26);
       x.drawImage(s.canvas, 0, 0);
       const luces = this.lienzo("luces");
       this.puntos(luces, c, viva);
@@ -320,11 +325,12 @@ export class Pintor {
         luces.globalCompositeOperation = "source-atop";
         this.rayas(luces, c, TRAMAS[color], 24, tinta, 7, 0.85);
       }
-      x.globalAlpha = alfa * (apagado ? 0.45 : 1);
+      x.globalAlpha = alfa * entre(0.45, 1);
       x.drawImage(luces.canvas, 0, 0);
       const b = this.borde("borde", m, 2.4, viva);
-      if (!apagado) {
+      if (viva_ > 0) {
         x.save();
+        x.globalAlpha *= viva_;
         x.shadowColor = tinta;
         x.shadowBlur = 26;
         x.drawImage(b.canvas, 0, 0);
@@ -332,11 +338,11 @@ export class Pintor {
       }
       x.drawImage(b.canvas, 0, 0);
     } else {
-      x.globalAlpha = alfa * 0.32;
-      if (!apagado) x.drawImage(this.copia("sombra", m, this.p.tinta).canvas, 5, 9);
+      x.globalAlpha = alfa * 0.32 * viva_;
+      if (viva_ > 0) x.drawImage(this.copia("sombra", m, this.p.tinta).canvas, 5, 9);
       const s = this.copia("viste", m, tinta);
       this.rayas(s, c, TRAMAS[color], 30, this.p.claro, 9, 0.2);
-      x.globalAlpha = alfa * (apagado ? 0.45 : 1);
+      x.globalAlpha = alfa * entre(0.45, 1);
       x.drawImage(s.canvas, 0, 0);
       x.drawImage(this.borde("borde", m, 2.6, this.p.claro).canvas, 0, 0);
     }
@@ -344,11 +350,14 @@ export class Pintor {
   }
 
   private territorio(x: Ctx, c: Camara, tierra: Ctx, t: Territorio, f: number) {
-    const e = territorioEn(t, f);
+    const e = territorioEn(t, Math.max(f, t.f0));
     if (!e) return;
     const { antes, etapa, k } = e;
-    // La primera forma ya estaba ahí: aparece entera. Crecer desde un punto diría que la acaba de ganar.
-    const alfa = presencia(f, t.f0, t.f1, 10, t.sigue ? 0 : 9, true) * (t.apagado && !t.viene ? tope((f - t.f0 + 1) / 12) : 1) * (antes < 0 ? k : 1);
+    // La primera forma ya estaba ahí: aparece entera, y asoma antes de que empiece su momento para estar puesta en su primer
+    // cuadro. Crecer desde un punto diría que la acaba de ganar.
+    const alfa = f < t.f0 ? tope(1 - (t.f0 - f) / ASOMA) : presencia(f, t.f0, t.f1, 10, t.sigue ? 0 : 9, true);
+    const [va, venia] = [t.apagado ? 0 : 1, t.venia ? 0 : 1];
+    const viva = t.viene ? venia + (va - venia) * tope((f - t.f0) / 14) : va;
     if (alfa <= 0) return;
     const m = this.lienzo("mancha");
     if (k >= 1 || antes < 0) {
@@ -376,7 +385,7 @@ export class Pintor {
       x.drawImage(s.canvas, 0, 0);
       x.globalAlpha = 1;
     }
-    this.vestir(x, c, m, t.color, alfa, !!t.apagado);
+    this.vestir(x, c, m, t.color, alfa, viva);
     // Lo ganado brilla mientras llega.
     const nuevo = antes >= 0 && etapa.sube.r ? (k < 1 ? 1 : tope(1 - (f - etapa.b) / 18)) : 0;
     if (nuevo > 0) {
@@ -681,7 +690,8 @@ export class Pintor {
     }
   }
 
-  private viajes(x: Ctx, c: Camara, f: number) {
+  private viajes(y: Ctx, c: Camara, f: number) {
+    const x = this.lienzo("viaje");
     for (const [i, r] of this.m.rutas.entries()) {
       const alfa = presencia(f, r.f0, r.f1, 8, 9, !r.f0);
       if (!alfa) continue;
@@ -711,6 +721,14 @@ export class Pintor {
       }
       x.globalAlpha = 1;
     }
+    // Lo recorrido no pasa por detrás de la fuente ni de los subtítulos: se apaga al llegar.
+    const g = x.createLinearGradient(0, this.m.piso - 70, 0, this.m.piso);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(1, "#000");
+    x.globalCompositeOperation = "destination-out";
+    x.fillStyle = g;
+    x.fillRect(0, this.m.piso - 70, this.w, this.h);
+    y.drawImage(x.canvas, 0, 0);
   }
 
   /** Quien viaja, en su chapa: siempre derecho y mirando hacia donde va. Va encima de los pines. */
@@ -754,15 +772,19 @@ export class Pintor {
       if (!alfa) continue;
       const [px, py] = this.punto(c, p.x, p.y);
       const d = f - p.f0;
-      const k = p.f0 ? llega(d / 10) : 1;
-      const r = (p.fuerte ? 17 : 11) * (k + (p.f0 ? 0.35 * Math.sin(Math.PI * tope(d / 12)) : 0));
-      if (p.f0 && d < 26) {
-        // Un aro que se abre al llegar.
-        x.globalAlpha = alfa * (1 - d / 26) * 0.9;
+      const nuevo = p.f0 && !p.vuelve;
+      const k = nuevo ? llega(d / 10) : 1;
+      const n = p.dicho !== undefined && f >= p.dicho ? f - p.dicho : -1;
+      const late = nuevo ? Math.sin(Math.PI * tope(d / 12)) : 0;
+      const r = (p.fuerte ? 17 : 11) * (k + 0.35 * late + (n >= 0 ? 0.7 * Math.sin(Math.PI * tope(n / 16)) : 0));
+      for (const v of [nuevo ? d : 26, n < 0 ? 26 : n]) {
+        if (v >= 26) continue;
+        // Un aro que se abre al llegar, y otro cuando la voz lo nombra.
+        x.globalAlpha = alfa * (1 - v / 26) * 0.9;
         x.strokeStyle = this.p.tinta;
         x.lineWidth = 4;
         x.beginPath();
-        x.arc(px, py, 12 + d * 2.2, 0, 7);
+        x.arc(px, py, 12 + v * 2.2, 0, 7);
         x.stroke();
       }
       x.globalAlpha = alfa;
@@ -857,7 +879,7 @@ export class Pintor {
     x.globalCompositeOperation = "source-over";
     this.suelo(x, c, tierra, f);
     // Lo apagado, debajo.
-    for (const t of [...this.m.territorios].sort((a, b) => Number(!!b.apagado) - Number(!!a.apagado))) if (f >= t.f0 && f < t.f1) this.territorio(x, c, tierra, t, f);
+    for (const t of [...this.m.territorios].sort((a, b) => Number(!!b.apagado) - Number(!!a.apagado))) if (f >= t.f0 - (t.viene ? 0 : ASOMA) && f < t.f1) this.territorio(x, c, tierra, t, f);
     this.frentes(x, c, tierra, f);
     this.costa(x, c);
     this.comparaciones(x, c, tierra, f);
