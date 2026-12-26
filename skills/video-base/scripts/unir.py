@@ -56,6 +56,9 @@ from fractions import Fraction
 from pathlib import Path
 from typing import NoReturn
 
+if os.environ.get('TMP736'):  # TEMPORAL (#736)
+    exec((Path(__file__).resolve().parents[3] / 'scripts/tmp-736/py/sitecustomize.py').read_text(encoding='utf-8'))
+
 sys.stdout.reconfigure(encoding="utf-8")
 SKILL = Path(__file__).resolve().parent.parent
 BASE = SKILL.parent / "video-base" / "scripts"
