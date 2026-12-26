@@ -127,7 +127,7 @@ interface McpLocal {
  * dentro del servidor de Hermit: como con Codex, solo llegan a Claude.
  */
 export function mcpHermit(lote?: boolean, hilo?: string): Record<string, McpLocal> {
-  const todos = { ...navegadorAgente(lote, hilo), ...mcpVoz(), ...mcpFlow(hilo), ...mcpEditor(hilo) } as Record<
+  const todos = { ...navegadorAgente(lote, hilo), ...mcpVoz(hilo), ...mcpFlow(hilo), ...mcpEditor(hilo) } as Record<
     string,
     { command: string; args?: string[]; env?: Record<string, string | undefined> }
   >

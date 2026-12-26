@@ -11,6 +11,7 @@ import { WebSocket } from 'ws'
 import { z } from 'zod'
 import { conectarCDP } from '../playwright.ts'
 import {
+  type Encargo,
   type EstadoVoz,
   NAVEGADOR_VOZ,
   type ProveedorVoz,
@@ -108,12 +109,17 @@ type Cookie = {
 // Con la forma que mandan sus clientes: `web/src/Voz.tsx`, `web/src/ElegirVoz.tsx`, el MCP `voz` (`mcp.mjs`) y los
 // scripts de voz de las skills (`voz.py`, `voz_tts.py`, `hacer.py` de El Diff).
 
-/** `POST /api/voz/generar`: el texto (o el archivo con él), la voz y el `.wav` donde va. */
+/**
+ * `POST /api/voz/generar`: el texto (o el archivo con él), la voz y el `.wav` donde va. `hilo` y `pedidoEnElChat` solo los
+ * manda el MCP: con ellos manda lo que el usuario eligió para ese hilo (`vozDelHilo`).
+ */
 const PedidoVoz = z.object({
   texto: z.string().optional(),
   archivo: z.string().optional(),
   voz: z.string().optional(),
-  salida: z.string().optional()
+  salida: z.string().optional(),
+  hilo: z.string().optional(),
+  pedidoEnElChat: z.boolean().optional()
 })
 
 /** `POST /api/voz/probar`: una frase con una voz, para oírla antes de elegirla. */
@@ -146,8 +152,44 @@ const GRABACION = {
   }
 }
 
-/** Lo que el servidor monta: su API, si está generando y la configuración del MCP para los agentes. */
-export function voz(app: string) {
+// texto-fijo: lo lee el agente
+/** Lo que cierra cada aviso de que un pedido del agente no es lo que eligió el usuario (también los de Flow). */
+export const SOLO_SI_LO_PIDIO =
+  'No se generó ni se gastó nada. Solo si el usuario pidió este cambio en el chat, repite la llamada con `pedidoEnElChat: true`; por tu cuenta, no.'
+
+const mismaVoz = (a: string, b: string) =>
+  motorDe(a).motor === 'ai-studio' ? a.toLowerCase() === b.toLowerCase() : a === b
+
+/**
+ * La voz de un pedido del agente: la que puso o, si no puso ninguna, la que el usuario eligió para el hilo. Si puso otra, o
+ * el usuario dijo que la manda él, `error`: así una elección que el agente olvidó no gasta nada.
+ */
+function vozDelHilo(
+  pedida: string | undefined,
+  elegida: Encargo['voz'],
+  pedidoEnElChat = false
+): { voz?: string; error?: string } {
+  if (!elegida || (pedidoEnElChat && pedida)) return { voz: pedida }
+  if (!elegida.id) {
+    if (pedidoEnElChat) return {}
+    // texto-fijo: lo lee el agente
+    return {
+      error: `El usuario eligió mandar él la voz: no la generes, pídesela como diga tu skill. ${SOLO_SI_LO_PIDIO}`
+    }
+  }
+  if (!pedida || mismaVoz(pedida, elegida.id)) return { voz: elegida.id }
+  const cual = elegida.nombre ? `«${elegida.nombre}» (${elegida.id})` : elegida.id
+  // texto-fijo: lo lee el agente
+  return {
+    error: `El usuario eligió la voz ${cual} para este hilo: repite sin \`voz\` y sale con ella. ${SOLO_SI_LO_PIDIO}`
+  }
+}
+
+/**
+ * Lo que el servidor monta: su API, si está generando y la configuración del MCP para los agentes. `encargoDe`: lo que el
+ * usuario tiene elegido en un hilo (`Sessions.encargoDe`).
+ */
+export function voz(app: string, encargoDe: (hilo: string) => Encargo | undefined = () => undefined) {
   const carpeta = join(app, 'data', 'voz')
   const descargas = join(carpeta, 'descargas')
   // El perfil del Edge donde se entra con Google. El del script viejo de El Diff ya tiene la sesión: se usa mientras no
@@ -768,6 +810,9 @@ export function voz(app: string) {
     }
     if (path === '/api/voz/generar' && metodo === 'POST') {
       const d = await cuerpo(req, PedidoVoz)
+      const hilo = d.hilo?.trim()
+      const suya = vozDelHilo(d.voz?.trim() || undefined, hilo ? encargoDe(hilo)?.voz : undefined, d.pedidoEnElChat)
+      if (suya.error) return (enviar(409, { error: suya.error }), true)
       let texto = d.texto?.trim()
       // Un guion en Markdown se narra como lo copia «Copiar»: sin títulos ni encabezados.
       if (!texto && d.archivo) {
@@ -777,13 +822,13 @@ export function voz(app: string) {
         const crudo = readFileSync(d.archivo, 'utf8')
         texto = (/\.md$/i.test(d.archivo) ? textoParaVoz(crudo) : crudo).trim()
       }
-      if (!texto || !d.voz?.trim() || !d.salida || !isAbsolute(d.salida) || !/\.wav$/i.test(d.salida))
+      if (!texto || !suya.voz || !d.salida || !isAbsolute(d.salida) || !/\.wav$/i.test(d.salida))
         return (
           // texto-fijo: lo lee el agente
           enviar(400, { error: 'Pide el texto (o el archivo con él), la voz y la ruta absoluta del .wav donde va.' }),
           true
         )
-      const { motor } = motorDe(d.voz)
+      const { motor } = motorDe(suya.voz)
       if (motor !== 'ai-studio' && !apis.tieneLlave(motor))
         return (
           enviar(409, {
@@ -801,7 +846,7 @@ export function voz(app: string) {
           }),
           true
         )
-      return (enviar(200, publico(pedir(texto, d.voz.trim(), resolve(d.salida)))), true)
+      return (enviar(200, publico(pedir(texto, suya.voz, resolve(d.salida)))), true)
     }
     if (await deMuestra.api(req, res, path)) return true
     // Oír una voz con tu frase antes de elegirla (el menú «Voz»): sale una vez y se guarda, la segunda no gasta nada.
@@ -932,13 +977,18 @@ export function voz(app: string) {
 }
 
 /** El MCP `voz` para los agentes (`mcp.mjs`): lo corre el Node de Hermit y habla con la API de este servidor. */
-export function mcpVoz(): Record<string, McpStdioServerConfig> {
+export function mcpVoz(hilo?: string): Record<string, McpStdioServerConfig> {
   const aqui = dirname(fileURLToPath(import.meta.url))
   // Compilada (`scripts/compilar.mjs`), el servidor va en un solo archivo, server/index.mjs, y el MCP a su lado.
   const script = VENTA ? join(aqui, 'voz', 'mcp.mjs') : join(aqui, 'mcp.mjs')
   if (!existsSync(script) || !process.env.HERMIT_URL) return {}
   return {
-    voz: { type: 'stdio', command: process.execPath, args: [script], env: { HERMIT_URL: process.env.HERMIT_URL } }
+    voz: {
+      type: 'stdio',
+      command: process.execPath,
+      args: [script],
+      env: { HERMIT_URL: process.env.HERMIT_URL, ...(hilo ? { HERMIT_HILO: hilo } : {}) }
+    }
   }
 }
 

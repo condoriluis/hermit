@@ -15,6 +15,7 @@ import { type Dicho, errorDe, mensaje } from '../shared/errores.ts'
 import { join } from 'node:path'
 import { type ContextoEstudio, sinCarpeta, textoEstudio } from '../shared/contexto-estudio.ts'
 import { type Encargo, encargoDeTexto, leerEncargo, lineasDelEncargo } from '../shared/encargo.ts'
+import { lineaVoz } from '../shared/voz.ts'
 import { hardware, ramLibreBytes } from './gobernador.ts'
 import { critico, fijarHilos, vigilar } from './recursos.ts'
 import { historialLigero } from '../shared/historial.ts'
@@ -578,10 +579,28 @@ export class Sessions {
     return con
   }
 
-  /** Las líneas de lo que se eligió en el compositor. Un hilo de antes no lo guarda aparte: sale de su primer mensaje. */
+  /** Lo que se eligió en el compositor. Un hilo de antes no lo guarda aparte: sale de su primer mensaje. */
+  private encargo(meta: SessionMeta): Encargo | undefined {
+    return meta.encargo ?? this.alEmpezar(meta)
+  }
+
+  /**
+   * Lo elegido que vale ahora en un hilo, para las herramientas de voz, imágenes y clips de su agente: solo lo que su card
+   * ofrece, y sin la voz vacía si el estilo hace la suya, que no es una elección. Se lee en cada pedido: puede cambiar.
+   */
+  encargoDe(id: string): Encargo | undefined {
+    const meta = this.metas.get(id)
+    const card = meta && this.cardDe(meta)
+    if (!card) return undefined
+    const encargo = leerEncargo(card, this.encargo(meta))
+    if (encargo?.voz && !lineaVoz(card, encargo.voz.id)) delete encargo.voz
+    return encargo
+  }
+
+  /** Las líneas de lo que se eligió en el compositor. */
   private lineas(meta: SessionMeta): string[] {
     const card = this.cardDe(meta)
-    const encargo = meta.encargo ?? encargoDeTexto(this.primerUsuario(meta.id)?.text ?? '')
+    const encargo = this.encargo(meta)
     return card && encargo ? lineasDelEncargo(card, encargo) : []
   }
 
@@ -615,7 +634,7 @@ export class Sessions {
   cambiarEncargo(id: string, dato: Partial<Record<Cambiable, unknown>>) {
     const meta = this.metas.get(id)
     const card = meta && this.cardDe(meta)
-    const antes = meta && (meta.encargo ?? this.alEmpezar(meta))
+    const antes = meta && this.encargo(meta)
     if (!card || !antes) throw falla(404, 'composer', 'noExiste')
     const valido = leerEncargo(card, dato) ?? {}
     const encargo: Encargo = { ...antes }
