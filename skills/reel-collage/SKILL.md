@@ -42,8 +42,8 @@ La evidencia (once reels de referencia, transcritos y mirados cuadro a cuadro) e
 ## Lo que el usuario pidió y no se negocia
 
 - **Lo haces solo, de punta a punta.** La voz es TTS (`scripts/voz.py`), la que eligió el usuario: la de
-  `personaje/POSES.md` o, si el mensaje trae `Voz:` con una voz de AI Studio, esa (ponla en `"studio"` de
-  `guion.json`; ver [`VOZ.md`](../video-base/VOZ.md)). El personaje sale de
+  `personaje/POSES.md` o, si el mensaje trae `Voz:` con una voz de AI Studio, Fish Audio o ElevenLabs, esa (ponla tal cual en
+  `"studio"` de `guion.json`; ver [`VOZ.md`](../video-base/VOZ.md)). El personaje sale de
   su biblioteca de poses (`personaje/POSES.md`). Al usuario solo se le piden las poses que falten y, en cada reel, su
   imagen de fondo. La primera vez, antes de nada, "El personaje" (abajo).
 - **Lo real se ve con su material original**: el clip de la situación, el logo, el producto. Las criaturas, la utilería y
@@ -106,10 +106,12 @@ la vez otros agentes, cada uno en su hilo:
    `public/clip.mp4`. Si el usuario manda otro reel de referencia, bájalo a
    `fuentes/estilo` y míralo en una hoja (`node <base>/scripts/hoja.mjs fuentes/estilo/video.mp4 revision/estilo.png
    --cada 0.5`). Listo cuando sabes qué situación cuenta el tema y tienes su clip.
-3. **Guion.** Escríbelo según [`GUION.md`](GUION.md) en `guion.md` (el texto, la tabla de acciones y la de fuentes) y en
+3. **Guion.** Con la línea `Serie:`, el tema es el de su archivo ([`SERIES.md`](../video-base/SERIES.md)). Escríbelo según
+   [`GUION.md`](GUION.md), con las palabras que quepan en la `Duración:` pedida, en `guion.md` (el texto, la tabla de acciones y la de fuentes) y en
    `guion.json` (las frases para la voz). Listo cuando cada frase tiene su fila en la tabla de acciones (pose, qué se
    mueve, escenario) y los pasos escalan hasta el remate.
-4. **Voz.** `python <skill>/scripts/voz.py --oir`. Listo cuando dura entre 20 y 32 s (o lo que pidió el usuario) y la
+4. **Voz.** `python <skill>/scripts/voz.py --oir`. Listo cuando dura entre 20 y 32 s (con la línea `Duración:`, lo
+   que pida: [`DURACION.md`](../video-base/DURACION.md)) y la
    transcripción trae cada nombre propio bien y ninguna palabra pegada entre dos frases.
 5. **Material.** Un escenario por lugar (foto real del formato: vertical u horizontal; el primero, la imagen de fondo
    del usuario si la mandó), cada criatura y cada pieza de utilería. Cada original va a
@@ -138,8 +140,9 @@ la vez otros agentes, cada uno en su hilo:
    (`textosConCapas` de `plantilla/src/edicion.ts`), con la letra achicada si no caben y el aviso si ni así.
    Después, una hoja más con `revisar.py --sin-render` sobre el final (copia el MP4 a `out/borrador.mp4`) para
    confirmar que es la versión nueva. Luego su
-   portada como primer cuadro ([`PORTADA.md`](../video-base/PORTADA.md) de la base): collage de fotos reales y él,
-   recortado de su pose más seria (pásala de referencia con otro `-i`), frente a la situación del gancho. En
+   portada como primer cuadro ([`PORTADA.md`](../video-base/PORTADA.md) de la base), con lo que diga la línea `Imágenes:`
+   ([`FLOW.md`](../video-base/FLOW.md)): collage de fotos reales y él,
+   recortado de su pose más seria (pásala de referencia: otro `-i`, o en `referencias`), frente a la situación del gancho. En
    horizontal, eso mismo es la miniatura de YouTube («En horizontal» de `PORTADA.md`), que no entra en el video.
    Entrega la ruta, el guion, qué es material real y qué recorte de stock, y lo que no revisaste: el audio no lo oyes,
    solo lo transcribes. No le propongas al usuario cambios a la skill al entregar.

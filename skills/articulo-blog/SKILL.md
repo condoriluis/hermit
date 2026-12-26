@@ -43,31 +43,20 @@ El artículo se genera en `articulo.json` con los siguientes campos obligatorios
   - **Desarrollo**: Dividido en secciones con `<h2>` descriptivos, explicaciones técnicas claras, ejemplos de código o listas de pasos.
   - **Conclusión / Reflexión**: Resumen aplicable y llamada al debate o acción.
 
-## Formato
+## Las líneas del mensaje
 
-- **`Formato: horizontal`** (estándar para artículos web): la imagen de portada se genera en formato 16:9 (1200×675 px o 1536×864 px), óptima para cabecera del artículo y metadatos Open Graph / redes sociales.
-- **`Formato: vertical`**: la portada web usa encuadre horizontal 16:9; si se indica vertical, la portada se mantiene en 16:9.
-
-## La línea `Imágenes:`
-
-El usuario elige en Hermit con qué motor se genera la portada (el menú «Imágenes»). Lo elegido llega en el primer mensaje:
-
-- `Imágenes: genéralas en Google Flow con <modelo> …`: con el MCP `flow` y su `generar_imagen`. El cómo, en
-  [video-base/FLOW.md](../video-base/FLOW.md).
-- `Imágenes: con ChatGPT …`: con Codex y su `image_gen`, como en [video-base/PORTADA.md](../video-base/PORTADA.md).
-- Sin la línea: con lo que esté conectado (Google Flow si hay cuenta de Google; si no, ChatGPT).
-
-La portada es una imagen: no gasta créditos. No pidas permiso de gasto por ella.
+Qué significan `Imágenes:`, `Formato:`, `Idioma:` y `Carpeta:` en un artículo, y cómo atender un cambio después, está en
+[guias/articulo.md](../guias/articulo.md). Cómo se genera la portada, en [guias/imagen.md](../guias/imagen.md): léela antes
+de pedirla.
 
 ## Imagen de portada de alto impacto (`portada.png`)
 
 La imagen **no debe ser genérica ni sencilla**. Debe tener estética editorial moderna de revista tecnológica de alta gama (estilo *Wired*, *MIT Technology Review*, *The Verge* o *Stripe Press*):
 
-- **Proporción**: 16:9 widescreen (1200×675 px).
+- **Proporción**: 16:9 widescreen (1200×675 o 1536×864 px), la de la cabecera del artículo y los metadatos Open Graph.
 - **Estilo visual**: Arte conceptual 3D hiperrealista, render en Octane/Cinema4D o fotografía cinematográfica con iluminación volumétrica dramática, reflejos sutiles, texturas de vidrio esmerilado, circuitos holográficos limpios o metales oscuros satinados.
 - **Paleta de color**: Sofisticada y de alto contraste (obsidiana con toques cian y ámbar, azul eléctrico profundo o minimalismo monocromático de alta tecnología).
 - **Regla estricta**: **SIN texto ni letras dentro de la imagen** (el título ya lo muestra el blog en la cabecera; meter texto en la imagen se ve redundante).
-- **Personas reales**: nunca la imagen de una persona real identificable; la portada es conceptual u original.
 - Guardar como `portada.png` en la raíz de la carpeta del artículo.
 
 ## Fases de trabajo en tiempo real en Hermit

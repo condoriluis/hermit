@@ -2,6 +2,8 @@
 
 Lo que comparten los estilos de vídeo: el lote, los errores ya vistos y los scripts. No es una skill (no tiene
 `SKILL.md` ni card): la leen y la usan las skills de cada estilo, que se quedan solo con lo suyo.
+Es para videos: una imagen, una publicación, un artículo y una presentación siguen las guías de `guias/`, al lado, y de aquí
+solo usan scripts.
 
 - **La usan:** `reel-collage` y `video-explicativo` (sus scripts, `LOTE.md` y este archivo; `video-explicativo`, también
   las huellas), `video-documental` (el motor, `hermit.py`, `chrome.mjs`, el render, masterizar y comprobar), los estilos de clips de

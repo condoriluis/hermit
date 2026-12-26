@@ -1001,6 +1001,7 @@
     "skill": "video-clips",
     "produce": "video",
     "icon": "tramo",
+    "voz": false,
     "etapas": [
       {
         "nombre": "Fuente",
