@@ -891,7 +891,8 @@ def plano(o: Toma, srcs: list, van: dict) -> None:
         o.capa(f'<div class="exp-gira exp-centro">{num}</div>', 5, (a - 33, b - 33, 66, 66), "texto")
         o.a_(f"#{i}", f'scale:0,svgOrigin:"{a:.0f} {b:.0f}"', "scale:1", llegan[n], 0.45, "back.out(1.8)")
         o.sale_([i1], llegan[n] + 0.05, y=10)
-        t = max(lee * 0.8, llegan[n]) + 0.1 * n
+        # En vertical esperan a que la cámara llegue: de cerca, la última caería sobre el subtítulo.
+        t = max(lee + 0.3 if o.v and lee else lee * 0.8, llegan[n]) + 0.1 * n
         otro, i2, _ = o.el("exp-numero exp-bola", str(n + 1), 42, 62, 1)
         suyo = cosas[n] if not o.v and fila > 150 else None
         que, i3, _ = o.el("exp-tinta", p["que"], 50, lw - 170 - (150 if suyo else 0), 1 if fila < 118 else 3 if suyo else 2)
