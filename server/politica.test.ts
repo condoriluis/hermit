@@ -1071,3 +1071,26 @@ print(json.dumps([[" ".join(t for _, _, t in g) for g in analisis.lineas_de(dich
     for (const l of lineas) assert.ok(l.includes(' '), `sola: ${l}`)
   }
 })
+
+test('política: cada sonido que pide una escena existe', () => {
+  const faltan = python(`import re, analizar
+usados = set(re.findall(r'"((?:papel|sello|moneda|luz|madera|click|impact|riser|subboom|swish)_\\d)"', Path(analizar.analisis.__file__).read_text(encoding="utf-8")))
+print(json.dumps([len(usados), [n for n in usados if not analizar.sonido_de(n).exists()]]))`) as [number, string[]]
+  assert.ok(faltan[0] >= 5)
+  assert.deepEqual(faltan[1], [])
+})
+
+test('política: la portada sin foto lleva la primera prueba en la mesa de su diseño', () => {
+  const paginas = python(
+    `import analisis, aspecto
+escenas = json.loads(sys.argv[1])
+print(json.dumps([analisis.fondo_de_portada({"diseno": d, "color": "tiza"}, escenas, *m) for d in aspecto.DISENOS for m in ((1080, 1920), (1280, 720))]))`,
+    JSON.stringify(JSON.parse(leer(join(PRUEBAS, 'corta'), 'montaje.json')).escenas)
+  ) as string[]
+  assert.equal(new Set(paginas).size, 10)
+  // 12 de 40 comedores: de los seis que se ven, dos encendidos.
+  for (const p of paginas) {
+    assert.equal(p.match(/href="#po-comedor-viva"/g)?.length, 2)
+    assert.equal(p.match(/href="#po-comedor-oscura"/g)?.length, 4)
+  }
+})

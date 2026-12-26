@@ -170,7 +170,8 @@ su arranque, y dice cuáles están libres. Si el usuario pidió ese, o es una `S
 - `color`: `pizarra`, `ladrillo`, `tiza` (oscuros), `imprenta`, `salvia`, `cielo` (claros).
 
 **La portada** lleva `portada_titulo`, de 2 a 5 palabras, en la letra y los colores del análisis. Dice lo que está en juego, y ni
-acusa ni insinúa: es lo que más gente ve.
+acusa ni insinúa: es lo que más gente ve. Sin una hecha con IA, va sobre la primera foto de verdad o, si no hay, sobre la mesa del
+diseño con la primera prueba.
 
 ## Si hay elecciones cerca
 
@@ -201,5 +202,5 @@ piden.
 `scripts/`: `nuevo.py`, `hacer.py` (que llama a `analizar.py`), `final.py` y `revisar.py` (lo que `--revisa` comprueba).
 `components/`: `analisis.py` (los tratamientos, en los dos formatos), `aspecto.py` (diseños y colores), `maqueta.py` (los cinco
 lugares y lo que se cuenta sobre la mesa), `objetos.py` (papeles, sellos, monedas, grabadora), `mapa.py`, y `director.py`, el de
-los videos de antes. `assets/analisis.css` y `assets/disenos/`, los papeles de cada diseño. `sfx/`, el papel, el sello, la
-moneda, la madera y la luz, hechos aquí por código: no son de nadie.
+los videos de antes. `assets/analisis.css` y `assets/disenos/`, los papeles de cada diseño. `assets/mesa/`, el papel, el
+sello, la moneda, la madera y la luz, hechos aquí por código: no son de nadie.

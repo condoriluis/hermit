@@ -14,12 +14,14 @@ material; y las letras, siempre en capas editables con la caja donde caben (`dat
 Los videos de antes, con sus fotos y sus titulares, los arma `director.py`.
 """
 import hashlib
+import itertools
 import math
 import os
 import re
 import shutil
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 AQUI = Path(__file__).resolve().parent
 SKILL = AQUI.parent
@@ -1139,7 +1141,7 @@ def _su_cifra(o: Toma, p: dict, t: float) -> None:
         o.a_(f"#{i}", f"opacity:0,{'scale:1.4' if j == 1 else 'y:20'}", f"opacity:1,{'scale:1' if j == 1 else 'y:0'}", t + 0.5 + 0.12 * j, 0.3)
 
 
-def _miniatura(o: Toma, taller: Taller, hecho: str, w: float, h: float) -> str:
+def _miniatura(o, taller: Taller, hecho: str, w: float, h: float) -> str:
     """La prueba de un hecho, en pequeño, como se vio la primera vez."""
     e = next((q for q in o.van["escenas"] if hecho in hechos_de(q) and "cierre" not in q), None)
     t = (e and tratamiento_de(e)) or "documento"
@@ -1164,6 +1166,18 @@ def _miniatura(o: Toma, taller: Taller, hecho: str, w: float, h: float) -> str:
     if t == "decisiones":
         return papel(f'<g transform="translate({w * 0.44:.0f} {h * 0.64:.0f}) rotate(-12)">{objetos.tampon(o.marca, h * 0.19)}</g>')
     return papel(f'<path d="M{w * 0.08:.0f} {h * 0.42:.0f}h{w * 0.5:.0f}" stroke="{o.marca}" stroke-width="{h * 0.07:.0f}" opacity="0.8"/>')
+
+
+def fondo_de_portada(a: dict, escenas: list[dict], w: int, h: int) -> str:
+    """La página del fondo de la portada sin foto: la primera prueba en su mesa, y a media luz donde va el título."""
+    taller, color = Taller(lambda p, n=itertools.count(): f"{p}{next(n)}", a), aspecto.COLORES[a["color"]]
+    o = SimpleNamespace(van={"escenas": escenas}, marca=color["acento" if aspecto.es_claro(color["fondo"]) else "reves-acento"])
+    hecho = next((i for e in escenas for i in hechos_de(e)), "")
+    x, y, ancho, alto = (w * 0.51, h * 0.24, w * 0.45, h * 0.6) if w > h else (w * 0.09, h * 0.575, w * 0.8, h * 0.3)
+    dentro = f'<g transform="translate({x:.0f} {y:.0f})">{_miniatura(o, taller, hecho, ancho, alto)}</g>'
+    vela = ("90deg, rgba(0,0,0,.72) 0 34%, transparent 66%" if w > h else "180deg, rgba(0,0,0,.6) 0 44%, transparent 60%")
+    return (f'<!doctype html><meta charset="utf-8"><style>body{{margin:0}}svg,i{{position:absolute;inset:0;width:{w}px;height:{h}px}}i{{background:linear-gradient({vela})}}</style>'
+            + taller.svg(w, h, taller.frente(w, h, h * (0.46 if w > h else 0.5), dentro)) + "<i></i>")
 
 
 def cierre(o: Toma, srcs: list[str]) -> None:
