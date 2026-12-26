@@ -350,6 +350,18 @@ const RECHAZA: [string, 'corta' | 'larga', (dir: string) => void, RegExp][] = [
     /escena 4 .*un porcentaje dice de qué/
   ],
   [
+    'dos pantallas seguidas de solo texto',
+    'larga',
+    (d) => conDatos(d, (x) => delete x.escenas[13].version.cifra),
+    /escena 14 .*dos pantallas seguidas de solo texto/
+  ],
+  [
+    'una pregunta sin contestar que no dice cuándo se hizo',
+    'larga',
+    (d) => conDatos(d, (x) => delete x.escenas[15].version.intentos),
+    /escena 16 .*van los `intentos`/
+  ],
+  [
     'uno largo sin capítulos',
     'larga',
     (d) =>
@@ -636,6 +648,13 @@ for (const formato of FORMATOS)
         // Con la prueba de la que sale: su sello y su fuente.
         const sello = suyas.find((c) => c.html.includes('po-franja'))
         assert.equal(!!sello, !['capitulo', 'cierre'].includes(que), donde)
+        // Nada asoma sobre la escena anterior antes de que el suelo la tape, ni se ve la cita encendida antes de oírse.
+        const suelo = Math.min(...suyas.map((c) => c.f0))
+        if (k)
+          for (const c of suyas.filter((c) => ![10, 19].includes(c.z - k * 20)))
+            assert.ok(c.f0 - suelo >= 8, `${donde}: ${c.id} entra antes que su suelo`)
+        const cita = suyas.map((c) => /po-cita" id="([^"]+)"/.exec(c.html)?.[1]).find(Boolean)
+        if (k === 13) assert.match(doc.js, new RegExp(`"#${cita}",\\{color:"#\\w{6}"\\},\\{color:"#\\w{6}"`))
         for (const c of letras) {
           assert.ok(c.editable, `${donde}: ${c.id} no se puede editar`)
           const s = sitio(c.style)
