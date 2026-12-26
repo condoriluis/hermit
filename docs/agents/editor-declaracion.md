@@ -157,6 +157,10 @@ datos-animados declara editables todos sus textos y, por cada gráfica, una `tar
 filas y sus eventos (`da-rotulos`, cada uno en su `<span data-k>`): la gráfica los lee de ahí (`rotulosDe` de su
 `edicion.ts`), así que un nombre cambiado sigue pegado a su barra mientras se mueve. Las cifras no se editan: salen de los
 datos. La prueba es `server/datos-animados-capas.test.ts`.
+mapas-animados declara editables sus títulos, notas, fuentes, tarjetas y subtítulos, y un `nombre` por cada nombre del mapa: cada
+uno va dentro de su `data-ancla`, el punto del mapa al que sigue, así que uno cambiado se mueve con la cámara. Sus fotos son
+`material` con su hueco. El mapa (territorios, rutas, frentes) lo pinta un lienzo desde `mapa` y no son capas. La prueba es
+`server/mapas-animados-capas.test.ts`.
 Los demás estilos no declaran capas: video-stickman declara escenas, audio y `subtitulos[]`; video-clips y frutinovela
 no tienen declaración (F6).
 
@@ -427,7 +431,7 @@ parte: rótulos y giro como `texto`, chat y cifra como `tarjeta`, dibujos como `
 ### Publicar las escenas al motor en vivo
 
 La plantilla puede exponer sus escenas reales al monitor con `window.__hermitEscenas`; `leer()` de
-`server/motor-pagina.jsx` (aprox. líneas 83-96) las toma si existen. Ya lo hacen los once estilos con plantilla (grupo A
+`server/motor-pagina.jsx` (aprox. líneas 83-96) las toma si existen. Ya lo hacen los estilos con plantilla (grupo A
 y B, F1–F5). Los dos de `clips` no aplican (F6): `video-clips` no tiene plantilla y `frutinovela` monta sus clips sin
 exponer escenas.
 
@@ -448,6 +452,7 @@ Esto es para el **monitor en vivo**, no para la declaración del Editor: son dos
 | video-el-diff     | B               | Sí (`hacer.py`)                                                     | Sí (propio)                 | Sí                |
 | reel-collage      | B               | Sí (`escribir.mjs` + `declarar.py`, que llama `final.py`)           | Sí (propio)                 | Sí                |
 | datos-animados    | B               | Sí (`declaracion.escribir` + `hacer.py`)                            | Sí (`remate.py`)            | Sí                |
+| mapas-animados    | B               | Sí (`declaracion.escribir` + `hacer.py`)                            | Sí (`remate.py`)            | Sí                |
 | video-propio      | B               | Sí (`hacer.py`)                                                     | Sí (`terminar.py`)          | Sí                |
 | video-stickman    | B               | Sí (`escribir.mjs` + `declarar.py`)                                 | No (usa `npm run render`)   | Sí                |
 | video-clips       | clips           | No aplica (sin plantilla; sus filas: `editor/<clip>/recortes.json`) | No aplica (solo `hacer.py`) | No aplica         |
