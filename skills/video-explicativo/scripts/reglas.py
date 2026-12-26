@@ -18,7 +18,7 @@ import capitulos  # noqa: E402
 import hechos  # noqa: E402
 import monetizar  # noqa: E402
 import variedad  # noqa: E402
-from hablado import fichas, hablar  # noqa: E402
+from hablado import dudas, fichas, hablar  # noqa: E402
 
 POR_SEGUNDO = 3.4
 # El primer momento de un capítulo empieza después de su letrero (unos 2,6 s): con menos palabras no se ve su escena.
@@ -247,6 +247,7 @@ def todo(raiz: Path, m: dict, texto: str) -> tuple[list[str], list[str]]:
     elif any(mo.get("capitulo") for mo in m.get("momentos") or []):
         errores.append('`capitulo` es de la larga: pon `"version": "larga"` arriba, o quítalo')
     if nuevo:
+        errores += [f"guion.md: {d}" for d in dudas(texto, m.get("idioma") == "en")]
         r = hechos.revisar(raiz, texto, en_pantalla(m))
         errores += r.errores
         avisos += r.avisos

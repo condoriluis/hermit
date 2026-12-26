@@ -12,7 +12,7 @@ import { Boton } from "../escenas/comun";
 import { cifraDe, type CifraLeida } from "../idioma";
 import { proyectar, useCamara, vistaEn } from "../mundo/camara";
 import { EnMundo } from "../mundo/EnMundo";
-import { encuadra } from "../mundo/encuadra";
+import { alLado, encuadra } from "../mundo/encuadra";
 import { EnEscena } from "../modelos/comun";
 import { Icono3D } from "../modelos/icono-3d";
 import { Insignia } from "../piezas/diagrama";
@@ -422,11 +422,14 @@ const LIMITE = { arriba: HORIZONTAL ? 64 : ZONA.escena.arriba + 36, abajo: HORIZ
 
 /** Una tarjeta en su punto del mundo que nunca se mete bajo los subtítulos ni sale del cuadro, aunque la cámara se acerque. */
 const TarjetaEnMundo: React.FC<{ p: Paso; en: number; sale: number; children: React.ReactNode }> = ({ p, en: entra, sale, children }) => {
-  const { p: punto, origen } = tarjetaEn(p);
-  const { x, y, prof } = proyectar(useCamara(), punto);
+  const { p: punto, origen, junto } = tarjetaEn(p);
+  const cam = useCamara();
+  const { x: enX, y, prof } = proyectar(cam, punto);
+  const lado = junto ? alLado(junto, prof, cam.fov) : 0;
+  const x = enX + lado;
   const { w, h } = medidaDe(p.tarjeta!, p.tarjeta!.tipo === "imagen" ? tamImagen(p.tarjeta!) : { w: 0, h: 0 });
-  // Cerca del final de un acercamiento crece: hasta llenar el ancho, no más.
-  const d0 = Math.min(d0De(p), (prof * (ANCHO - 2 * LIMITE.lado)) / w);
+  // Cerca del final de un acercamiento crece: hasta llenar el ancho o el alto que hay, no más.
+  const d0 = Math.min(d0De(p), (prof * (ANCHO - 2 * LIMITE.lado)) / w, (prof * (LIMITE.abajo - LIMITE.arriba)) / h);
   const k = prof > 0.4 ? d0 / prof : 1;
   const izquierda = x - origen[0] * w * k;
   const dx = Math.max(0, LIMITE.lado - izquierda) - Math.max(0, izquierda + w * k - (ANCHO - LIMITE.lado));
@@ -434,7 +437,7 @@ const TarjetaEnMundo: React.FC<{ p: Paso; en: number; sale: number; children: Re
   // Si no cabe entre los dos, manda el de arriba.
   const dy = Math.max(LIMITE.arriba - arriba, Math.min(0, LIMITE.abajo - (arriba + h * k)));
   return (
-    <EnMundo p={punto} origen={origen} desplaza={[dx, dy]} d0={d0} en={entra} sale={sale}>
+    <EnMundo p={punto} origen={origen} desplaza={[lado + dx, dy]} d0={d0} en={entra} sale={sale}>
       {children}
     </EnMundo>
   );

@@ -5,8 +5,9 @@
 // `EFECTOS` es lo que suena y lo que se declara en el Editor: el archivo, el cuadro en que entra y su volumen, ya resueltos.
 import { ASPECTO } from "../aspecto";
 import { cifraDe } from "../idioma";
+import { FPS } from "../tema";
 import { en } from "../tiempo";
-import { CANAL, conTarjeta, PASOS, REMATES, TOMAS, VISITAS, GUION, type Paso } from "./guion";
+import { CANAL, conTarjeta, PASOS, REMATES, TOMAS, LARGA_V, VISITAS, GUION, type Paso } from "./guion";
 
 type Suceso = "asienta" | "brota" | "papel" | "tecla" | "cambia" | "viaje" | "cuenta" | "trazo" | "foto" | "niega" | "apaga" | "remate" | "choque" | "capitulo" | "cierre";
 /** De cada suceso: su archivo en `public/sfx` (sin el número de la toma), cuántas tomas tiene, su volumen bajo la voz y cuántos cuadros antes entra (para que su golpe caiga a tiempo). */
@@ -22,7 +23,7 @@ export const SUCESOS: Record<Suceso, { archivo: string; tomas: number; volumen: 
   foto: { archivo: "obturador", tomas: 1, volumen: 0.28 },
   niega: { archivo: "bleep", tomas: 1, volumen: 0.26 },
   apaga: { archivo: "sweepdown", tomas: 1, volumen: 0.24 },
-  remate: { archivo: "hit", tomas: 1, volumen: 0.3 },
+  remate: { archivo: "hit", tomas: 3, volumen: 0.3 },
   choque: { archivo: "impact", tomas: 1, volumen: 0.3 },
   // Su golpe cae a 1.05 s: la cámara llega al letrero.
   capitulo: { archivo: "riser", tomas: 1, volumen: 0.32, antes: 4 },
@@ -62,6 +63,13 @@ const pasa = (p: Paso, entradas: Set<number>): { f: number; s: Suceso }[] => {
   return fuera;
 };
 
+const MINUTO = 60 * FPS;
+/** Cuántos efectos caben en un minuto cualquiera, y cuántos cuadros pasan entre dos del mismo suceso. */
+export const POR_MINUTO = LARGA_V ? 12 : 18;
+const DEL_MISMO = LARGA_V ? 8 * FPS : 12;
+/** Cuando no caben todos, el orden en que se quedan. */
+const IMPORTA: Suceso[] = ["capitulo", "cierre", "niega", "cuenta", "foto", "trazo", "choque", "remate", "papel", "asienta", "brota", "apaga", "tecla", "cambia", "viaje"];
+
 export type Efecto = { f: number; s: string; volumen: number };
 export const EFECTOS: Efecto[] = (() => {
   if (!ASPECTO) return [];
@@ -79,12 +87,15 @@ export const EFECTOS: Efecto[] = (() => {
     if (antes && Math.hypot(c[0] - antes[0], c[2] - antes[2]) > 3 && !van.some((x) => (x.s === "capitulo" || x.s === "cierre") && Math.abs(x.f - t.en) < 30)) van.push({ f: t.en, s: "viaje" });
     antes = c;
   }
-  // Dos a la vez como mucho, y nunca dos del mismo: lo demás se amontona debajo de la voz.
+  // Dos a la vez como mucho, y nunca dos del mismo: lo demás se amontona debajo de la voz. Y un tope por minuto: diez
+  // minutos con un efecto cada dos segundos cansan. Se quedan los que cuentan algo; el viaje y el cambio, si caben.
   const quedan: typeof van = [];
-  for (const x of van.sort((a, b) => a.f - b.f)) {
-    const cerca = quedan.filter((q) => Math.abs(q.f - x.f) < 6);
-    if (cerca.length < 2 && !quedan.some((q) => q.s === x.s && Math.abs(q.f - x.f) < 12)) quedan.push(x);
+  for (const x of van.sort((p, q) => IMPORTA.indexOf(p.s) - IMPORTA.indexOf(q.s) || p.f - q.f)) {
+    if (quedan.filter((q) => Math.abs(q.f - x.f) < 6).length >= 2 || quedan.some((q) => q.s === x.s && Math.abs(q.f - x.f) < DEL_MISMO)) continue;
+    const con = [...quedan.map((q) => q.f), x.f];
+    if (con.every((de) => de > x.f || x.f >= de + MINUTO || con.filter((f) => f >= de && f < de + MINUTO).length <= POR_MINUTO)) quedan.push(x);
   }
+  quedan.sort((p, q) => p.f - q.f);
   const vez: Partial<Record<Suceso, number>> = {};
   return quedan.map(({ f, s }) => {
     const { archivo, tomas, volumen, antes: a = 0 } = SUCESOS[s];

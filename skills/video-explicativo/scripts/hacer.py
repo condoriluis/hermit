@@ -66,7 +66,7 @@ CAMARA = {"plano": ["general", "medio", "primer", "detalle"], "angulo": ["frente
 # Palabras por segundo de la voz generada ya acelerada: 3.3–3.5 cuando acelerar.py dejaba 0.18 s en todas las pausas;
 # con el respiro tras cada punto (6-nov), 3.1 (el bostezo y los likes: 104 y 101 palabras, 34 y 33 s).
 POR_SEGUNDO = 3.4  # lo que dice la voz ya acelerada: 3,2 a 3,6 en los seis del 6-nov
-RESPIRO = 0.6  # lo que la plantilla deja después de la voz (tiempo.ts)
+RESPIRO = 1.6  # lo que la plantilla deja después de la voz con `aspecto` (tiempo.ts); sin él, 0.6
 COLORES = {"protagonista", "segundo", "ajeno", "dinero", "pierde", "regla", "apagado"}
 
 
@@ -841,9 +841,9 @@ def main() -> None:
     formato = RAIZ / "src" / "datos" / "formato.json"
     horizontal = formato.exists() and json.loads(formato.read_text(encoding="utf-8")).get("formato") == "horizontal"
     if m.get("monetizar"):
-        # Antes de pagar la voz, las palabras; con la voz, lo que mide (la plantilla deja 0,6 s después de ella).
+        # Antes de pagar la voz, las palabras; con la voz, lo que mide (la plantilla deja un respiro después de ella).
         hay_voz = (RAIZ / "fuentes" / "voz" / "guion.sha1").exists() and not args
-        monetizar.comprobar(RAIZ, m, not horizontal, voz=RAIZ / "public" / "voz.wav" if hay_voz else None, palabras=reglas.palabras_dichas(texto, m), respiro=RESPIRO)
+        monetizar.comprobar(RAIZ, m, not horizontal, voz=RAIZ / "public" / "voz.wav" if hay_voz else None, palabras=reglas.palabras_dichas(texto, m), respiro=RESPIRO if m.get("aspecto") else 0.6)
     if revisa:
         print("✓ momentos.json bien: ya puedes lanzar hacer.py de fondo")
     for a in avisos:
@@ -869,7 +869,7 @@ def main() -> None:
         sys.exit("✗ La voz lo dijo distinto (cambia la palabra en momentos.json y vuelve a correr hacer.py, sin --studio):\n  "
                  + "\n  ".join(errores) + f"\n  La voz dijo: {texto}")
     if m.get("monetizar") and args:
-        monetizar.comprobar(RAIZ, m, not horizontal, voz=RAIZ / "public" / "voz.wav", palabras=len(dichas), respiro=RESPIRO)
+        monetizar.comprobar(RAIZ, m, not horizontal, voz=RAIZ / "public" / "voz.wav", palabras=len(dichas), respiro=RESPIRO if m.get("aspecto") else 0.6)
     larga = reglas.es_larga(m)
     medidas = json.loads((RAIZ / "src" / "datos" / "voz.json").read_text(encoding="utf-8"))
     if larga:
