@@ -12,9 +12,10 @@ import sys
 import wave
 from pathlib import Path
 
-from hermit import ffmpeg
-from momentos import tiempos_de_escenas
-from subtitulos import palabras_tiempo
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))  # al final: esto lo importa contar.py
+from hermit import ffmpeg  # noqa: E402
+from momentos import tiempos_de_escenas  # noqa: E402
+from subtitulos import palabras_tiempo  # noqa: E402
 
 RITMO = 48000
 

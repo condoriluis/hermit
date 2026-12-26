@@ -90,8 +90,16 @@ def _puente(d, tipo, y, tono, mece=0.0):
     if tipo == "arcos":
         d.rectangle([0, y, W, y + 70], fill=tono)
         d.rectangle([0, y + 70, W, y + 470], fill=tuple(round(v * 0.9) for v in tono))
+        for fila in range(9):
+            yy = y + 70 + fila * 45
+            d.line([(0, yy), (W, yy)], fill=tuple(round(v * 0.66) for v in tono), width=4)
+            for x in range(-(fila % 2) * 45, W, 90):
+                claro = 0.8 + ((x // 45 * 7 + fila * 5) % 9) * 0.03
+                d.rectangle([x + 3, yy + 3, x + 86, yy + 42], fill=tuple(round(v * claro) for v in tono))
         for k in range(3):
             cx = W * (k + 0.5) / 3
+            d.pieslice([cx - 224, y + 70, cx + 224, y + 580], 180, 360, fill=tuple(round(v * 0.45) for v in tono))
+            d.rectangle([cx - 224, y + 324, cx + 224, y + 470], fill=tuple(round(v * 0.45) for v in tono))
             d.pieslice([cx - 210, y + 90, cx + 210, y + 560], 180, 360, fill=(146, 176, 190))
             d.rectangle([cx - 210, y + 324, cx + 210, y + 470], fill=(146, 176, 190))
             for a in range(11):
@@ -110,6 +118,9 @@ def _puente(d, tipo, y, tono, mece=0.0):
             d.line([(x + 23, y + 50), (x + 323, y + 330)], fill=tono, width=16)
             d.line([(x + 323, y + 50), (x + 23, y + 330)], fill=tono, width=16)
         d.rectangle([0, y, W, y + 56], fill=tuple(round(v * 0.8) for v in tono))
+        d.rectangle([0, y, W, y + 9], fill=tuple(min(255, round(v * 1.9)) for v in tono))
+        for x in range(20, W, 46):
+            d.ellipse([x, y + 28, x + 9, y + 37], fill=tuple(min(255, round(v * 1.7)) for v in tono))
         for k in range(5):
             d.rounded_rectangle([260 + k * 200, y - 92, 444 + k * 200, y - 8], 14, fill=(168, 52, 40) if k else (44, 48, 56))
             for j in range(3):
@@ -117,7 +128,10 @@ def _puente(d, tipo, y, tono, mece=0.0):
     elif tipo == "colgante":
         for x in (400, 1200):
             d.rectangle([x - 26, y - 470, x + 26, y + 330], fill=tono)
+            d.rectangle([x + 6, y - 470, x + 26, y + 330], fill=tuple(round(v * 0.62) for v in tono))
             d.rectangle([x - 60, y - 470, x + 60, y - 440], fill=tono)
+            for z in range(y - 380, y + 300, 110):
+                d.rectangle([x - 44, z, x + 44, z + 16], fill=tuple(round(v * 0.8) for v in tono))
         curva = lambda x: y - 450 + 430 * (1 - ((x - 800) / 400) ** 2) if 400 <= x <= 1200 else y - 450 + 450 * min(1, (400 - x if x < 400 else x - 1200) / 400)
         # El tablero que mece el viento, entre las dos torres.
         baja = lambda x: y + mece * max(0.0, 1 - ((x - 800) / 400) ** 2)
@@ -144,7 +158,15 @@ def _cerros(d, r, base, tono, alto=260):
     while x < W + 160:
         p += [(x, base - r.randint(0, alto // 4)), (x + 130, base - r.randint(alto // 2, alto))]
         x += 260
-    d.polygon([*p, (W, H)], fill=tono)
+    # Tres filas, de lejos a cerca, y cada cerro con su cara al sol y su cara en sombra.
+    for fila, (sube, k) in enumerate(((110, 1.12), (0, 0.86), (-90, 0.62))):
+        t = tuple(min(255, round(v * k)) for v in tono)
+        corre = fila * 97
+        q = [(a + corre - 97, b - sube) for a, b in p[1:]]
+        d.polygon([(-200, H), *q, (W + 200, H)], fill=t)
+        for (ax, ay), (bx, by) in zip(q, q[1:]):
+            if by > ay:  # la bajada, en sombra
+                d.polygon([(ax, ay), (bx, by), (bx, H), (ax - 26, H), (ax - 12, (ay + by) / 2 + 40)], fill=tuple(round(v * 0.74) for v in t))
 
 
 def dibujar(nombre: str):
@@ -206,25 +228,25 @@ def dibujar(nombre: str):
         d.polygon([(480, 1200), (640, 990), (980, 990), (1140, 1200)], fill=(26, 26, 44))
         _faro(d, 800, 1000, 900, 210, (244, 240, 232), None, (206, 58, 46))
     elif nombre in ("arrayan", "arrayan-roto"):
-        im, d = _cielo((188, 176, 150), (224, 212, 188), 800) if nombre != "arrayan" else _cielo((104, 172, 216), (232, 232, 214), 800)
-        _cerros(d, r, 760, (150, 134, 106) if nombre != "arrayan" else (168, 128, 88), 420)
+        im, d = _cielo((150, 128, 92), (222, 200, 156), 800) if nombre != "arrayan" else _cielo((38, 118, 188), (206, 226, 222), 800)
+        _cerros(d, r, 760, (150, 134, 106) if nombre != "arrayan" else (176, 116, 66), 420)
         d.polygon([(0, 520), (260, 560), (420, 1200), (0, 1200)], fill=(120, 92, 66))
         d.polygon([(1600, 520), (1340, 560), (1180, 1200), (1600, 1200)], fill=(120, 92, 66))
         _puente(d, "tablas" if nombre == "arrayan" else "roto", 500, None)
     elif nombre == "molle":
-        im, d = _cielo((126, 178, 196), (226, 232, 220), 700, CON_LUPA[nombre])
-        _cerros(d, r, 560, (118, 142, 104), 300)
-        d.rectangle([0, 930, W, H], fill=(94, 132, 136))
-        _puente(d, "arcos", 460, (186, 168, 140))
+        im, d = _cielo((52, 126, 176), (206, 226, 214), 700, CON_LUPA[nombre])
+        _cerros(d, r, 560, (82, 122, 66), 300)
+        d.rectangle([0, 930, W, H], fill=(44, 98, 112))
+        _puente(d, "arcos", 460, (204, 172, 126))
     elif nombre == "quilla":
-        im, d = _cielo((236, 178, 122), (248, 226, 186), 900)
-        _cerros(d, r, 900, (178, 112, 76), 520)
-        _puente(d, "tren", 520, (70, 62, 66))
+        im, d = _cielo((226, 118, 62), (252, 214, 146), 900)
+        _cerros(d, r, 900, (170, 84, 52), 520)
+        _puente(d, "tren", 520, (48, 44, 56))
     elif nombre == "camino":
         # El camino viejo: baja en vueltas al fondo del cañón, con una mula en una de ellas.
-        im, d = _cielo((214, 176, 138), (244, 224, 190), 700)
-        _cerros(d, r, 640, (196, 142, 104), 420)
-        d.polygon([(0, 430), (500, 520), (900, 700), (1600, 600), (1600, 1200), (0, 1200)], fill=(158, 104, 72))
+        im, d = _cielo((196, 132, 84), (244, 212, 160), 700)
+        _cerros(d, r, 640, (178, 104, 66), 420)
+        d.polygon([(0, 430), (500, 520), (900, 700), (1600, 600), (1600, 1200), (0, 1200)], fill=(134, 76, 46))
         vueltas = [(80, 470), (1180, 640), (300, 770), (1330, 890), (220, 1030), (1500, 1190)]
         for a, b in zip(vueltas, vueltas[1:]):
             d.line([a, b], fill=(112, 70, 48), width=46)
@@ -237,11 +259,11 @@ def dibujar(nombre: str):
         d.polygon([(786, 772), (824, 728), (846, 744), (806, 794)], fill=(66, 46, 36))
         historia._persona(d, 890, 852, 116)
     elif nombre in ("condor", "balsa"):
-        im, d = _cielo((92, 158, 208), (230, 238, 236), 860)
-        _cerros(d, r, 800, (96, 126, 118), 380)
-        _mar(d, 820, (50, 108, 132), r)
+        im, d = _cielo((30, 104, 180), (198, 226, 232), 860)
+        _cerros(d, r, 800, (62, 108, 92), 380)
+        _mar(d, 820, (20, 78, 112), r)
         if nombre == "condor":
-            _puente(d, "colgante", 760, (184, 58, 46))
+            _puente(d, "colgante", 760, (206, 48, 32))
         else:
             d.polygon([(560, 960), (1080, 960), (1040, 1030), (600, 1030)], fill=(122, 86, 54))
             d.rectangle([800, 760, 816, 960], fill=(84, 60, 40))
@@ -249,8 +271,11 @@ def dibujar(nombre: str):
                 historia._persona(d, 640 + k * 100, 960, 130)
     else:
         raise SystemExit(f"no sé dibujar {nombre}")
+    from PIL import ImageEnhance
+
     ruido = Image.effect_noise(im.size, 26).convert("RGB")
-    return Image.blend(im.filter(ImageFilter.GaussianBlur(1.1)), ruido, 0.06)
+    im = Image.blend(im.filter(ImageFilter.GaussianBlur(0.8)), ruido, 0.04)
+    return ImageEnhance.Contrast(im).enhance(1.12).filter(ImageFilter.UnsharpMask(2, 90, 2))
 
 
 def _clip(casa: Path, nombre: str) -> None:

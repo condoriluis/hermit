@@ -172,9 +172,9 @@ rect.pst-riel { fill: color-mix(in srgb, var(--pst-letra) 9%, var(--pst-fondo));
 /* ---- una foto a todo el cuadro ---------------------------------------------------------------- */
 .pst-llena { position: absolute; inset: 0; overflow: hidden; }
 .pst-llena > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.pst-sombra { position: absolute; inset: 0; background: linear-gradient(to top, var(--pst-fondo) 12%, color-mix(in srgb, var(--pst-fondo) 78%, transparent) 38%, transparent 62%); }
+.pst-sombra { position: absolute; inset: 0; background: linear-gradient(to top, color-mix(in srgb, var(--pst-fondo) 96%, transparent) 10%, color-mix(in srgb, var(--pst-fondo) 72%, transparent) 34%, transparent 54%); }
 /* En vertical las letras van a media altura: la sombra es una banda, y debajo la imagen sigue hasta el borde. */
-.pst-sombra.pst-de-vertical { background: linear-gradient(to bottom, transparent 40%, color-mix(in srgb, var(--pst-fondo) 80%, transparent) 54%, color-mix(in srgb, var(--pst-fondo) 80%, transparent) 72%, color-mix(in srgb, var(--pst-fondo) 22%, transparent) 90%); }
+.pst-sombra.pst-de-vertical { background: linear-gradient(to bottom, transparent 42%, color-mix(in srgb, var(--pst-fondo) 80%, transparent) 54%, color-mix(in srgb, var(--pst-fondo) 78%, transparent) 70%, transparent 84%); }
 .pst-dato { border-left: 14px solid var(--pst-acento); padding-left: 30px; }
 
 /* ---- la tarjeta de un puesto --------------------------------------------------------------------- */
@@ -346,6 +346,9 @@ path.pst-uno { fill: var(--pst-acento); }
 .pst-layer .pst-en-duelo .pst-nombre { background: none; border: 0; padding: 0; }
 .pst-lugar.pst-lejos > img { filter: var(--pst-revelado) blur(9px); }
 .pst-m-lamina .pst-lugar.pst-lejos > img { filter: grayscale(0.6) sepia(0.3) blur(6px); opacity: 0.95; }
+.pst-lugar.pst-asoma { -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent); mask-image: linear-gradient(to bottom, #000 72%, transparent); }
+.pst-lugar.pst-asoma > img, .pst-m-lamina .pst-lugar.pst-asoma > img { filter: var(--pst-revelado); opacity: 1; mix-blend-mode: normal; }
+.pst-m-lamina .pst-lugar.pst-asoma::after { opacity: 0.45; }
 .pst-lejos .pst-velo-lugar, .pst-m-lamina .pst-lugar.pst-lejos .pst-velo-lugar { background: linear-gradient(to bottom, color-mix(in srgb, var(--v) 72%, transparent), color-mix(in srgb, var(--v) 40%, transparent)); }
 .pst-m-lamina .pst-lugar.pst-de-triunfo::after { opacity: 0.45; }
 .pst-lugar.pst-de-triunfo > img, .pst-m-lamina .pst-lugar.pst-de-triunfo > img { filter: var(--pst-revelado); opacity: 1; mix-blend-mode: normal; }

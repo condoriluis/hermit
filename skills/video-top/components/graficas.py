@@ -5,18 +5,23 @@ lugar del puesto, a todo el cuadro (`Cuadro.lugar`), y sin recuadro: la gráfica
 (`Cuadro.marco`). Lo que se nombra después está desde el principio, en contorno, y se enciende con su palabra.
 """
 import math
+import sys
+from pathlib import Path
 
-from comp import esc, fr
-from cuerpo import Taller, estrato_de
-from formas import Forma, dibujada, forma
-from globo import Globo
-from hechos import contiene
-from ranking import numero
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importa puestos.py
+sys.path.append(str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+from comp import esc, fr  # noqa: E402
+from cuerpo import Taller, estrato_de  # noqa: E402
+from formas import Forma, dibujada, forma  # noqa: E402
+from globo import Globo  # noqa: E402
+from hechos import contiene  # noqa: E402
+from ranking import numero  # noqa: E402
 
 CUADRO = 1 / 30
-# Lo que llega a su sitio en vez de aparecer, y desde qué lado: 1, por la izquierda.
 # Lo que gira sobre su eje, de pie, y no como una rueda.
-DE_PIE = {"lente", "lampara", "faro"}
+DE_PIE = {"lente", "lampara"}
+# Lo que llega a su sitio en vez de aparecer, y desde qué lado: 1, por la izquierda.
 LLEGAN = {"persona": 1, "auto": -1, "bus": 1, "tren": 1, "barco": 1, "avion": -1}
 Caja = tuple[float, float, float, float]
 
@@ -649,7 +654,7 @@ def _escena(o, d: dict, caja: Caja) -> None:
         libre = lambda q: 0 <= q[1] <= h - a_r + 2 and all(abs(q[0] - a) >= ancho or abs(q[1] - b) >= a_r + 4 for a, b, _, _ in cajas)
         qx, qy = next((q for q in sitios if libre(q)), (x, min(max(sy + sh / 2 - a_r / 2, 0), h - a_r)))
         cajas.append((qx, qy, ancho, a_r))
-        _rotulos(o, [(nombre, "", (X + qx, Y + qy, ancho, a_r), "center", cuando + 0.15)], "tarjeta", 46)
+        _rotulos(o, [(nombre, "", (X + qx, Y + qy, ancho, a_r), "center", cuando - 0.05)], "tarjeta", 46)
 
 
 def _da_vueltas(o, sitio: Caja, f: Forma, cuando: float) -> str:

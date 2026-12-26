@@ -5,10 +5,16 @@ en cada duelo. Al decidirse, los dos están dibujados a la misma escala y la cá
 otro, uno sale de detrás del otro y, en el último, la cámara lo acompaña hasta que se acaba, se aleja para verlo entero y queda
 su foto. Si lo que se mide no es un largo ni un alto (`criterio.eje`), corren sus fotos, cada una tan larga como su valor.
 """
-from comp import fr
-from cuerpo import Taller
-from formas import dibujada
-from ranking import numero, valor_de
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importa puestos.py
+sys.path.append(str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+from comp import fr  # noqa: E402
+from cuerpo import Taller  # noqa: E402
+from formas import dibujada  # noqa: E402
+from ranking import numero, valor_de  # noqa: E402
 
 CUADRO = 1 / 30
 
@@ -77,14 +83,22 @@ def duelo(o, srcs: list, extra: dict) -> None:
 # ---------------------------------------------------------------------------------------------------------------- cómo se decide
 
 
-def _fondo(o, extra: dict, n: int, t: float | None = None, caja=None, claro: bool = False) -> str:
-    """El lugar de uno de los dos, lejos y desenfocado; con `t`, aparece ahí. `claro`: la foto como es, sin velo."""
+def _fondo(o, extra: dict, n: int, t: float | None = None, caja=None, claro: bool = False, arriba: float = 0) -> str:
+    """El lugar de uno de los dos, lejos y desenfocado; con `t`, aparece ahí. `claro`: la foto como es, sin velo;
+    `arriba`: además, nítida en lo alto del cuadro, hasta ahí."""
     src, hueco = extra["lugares"].get(n, (None, None))
     if not src:
         return ""
     img, i = o.imagen(src, (0.5, 0.5), hueco)
     capa = o.capa(f'<div class="pst-lugar pst-lejos{" pst-de-triunfo" if claro else ""}">{img}<div class="pst-velo-lugar"></div></div>', 0, "material", caja, hueco)
     o.camara(f"#{i}", 1.04 if claro else 1.1, 1.14 if claro else 1.2, x=18)
+    if arriba:
+        # En vertical, lo que sobra de alto es de la foto: nítida arriba, y se pierde en el suelo donde está el dibujo.
+        img, i = o.imagen(src, (0.5, 0.5), hueco)
+        foto = o.capa(f'<div class="pst-lugar pst-asoma">{img}</div>', 1, "material", (0, 0, o.ancho, arriba), hueco)
+        o.camara(f"#{i}", 1.02, 1.1, x=10)
+        if t is not None:
+            o.a_(f"#{foto} .pst-lugar", "opacity:0", "opacity:1", t, 0.35, "power1.inOut")
     if t is not None:
         o.a_(f"#{capa} .pst-lugar", "opacity:0", "opacity:1", t, 0.5 if not claro else 0.35, "power1.inOut")
     return capa
@@ -109,9 +123,9 @@ def _material(p: dict, gano: bool) -> str:
     return p.get("material") or ("acento" if gano else "otro")
 
 
-def _placas(o, par: list[dict], corren: list[float], sitios: list, gana: int) -> None:
+def _placas(o, par: list[dict], sitios: list, gana: int) -> None:
     """El nombre de cada uno, desde el principio, y su valor, cuando se dice."""
-    for p, t, (x, y, w, h) in zip(par, corren, sitios):
+    for p, t, (x, y, w, h) in zip(par, o.dicen, sitios):
         nom, i1 = o.el("pst-nombre", p["nombre"], {"cartel": 104, "plano": 110, "arcade": 56}.get(o.nombre_mundo, 80), w * (0.62 if not o.v else 0.6), 1, titulo=True, minima=48)
         val, i2 = o.el("pst-valor", valor_de(o.datos, p), {"cartel": 104, "plano": 110}.get(o.nombre_mundo, 88), w * 0.36, 1, titulo=o.nombre_mundo in ("cartel", "plano"), minima=56)
         o.bloque(nom + val, (x, y, w, h), 6, "puesto", alinea="baseline", justo="flex-start", clase="pst-resultado pst-en-fila" + (" pst-gano" if p["puesto"] == gana else ""))
@@ -133,6 +147,9 @@ def gana(o, srcs: list, extra: dict) -> None:
     par = [o.tabla[x] for x in o.suyos]
     # Cada uno corre cuando se dice su valor, y al final, quién gana.
     corren = o.compas([valor_de(o.datos, p) for p in par], 0.1, min(1.2, o.dura * 0.25), suena=False)
+    # El primero ya se dibuja al nombrarlo: su valor llega después.
+    o.dicen = list(corren)
+    corren[0] = max(0.1, min(corren[0], o.dicho(par[0]["nombre"], corren[0])))
     ultima = max(0.4, o.dura - o.entra - 0.7)
     sella = max(o.dicho(["gana", "wins"], max(corren) + 1.6), min(max(corren) + 1.2, ultima))
     n, ultimo = extra["duelo"]
@@ -161,15 +178,15 @@ def _se_queda(o, extra: dict, sella: float) -> None:
         return _sello(o, sella, (80, 1180, 920, 120) if o.v else (1300, 760, 520, 130))
     z = o.z
     o.z += 7  # por encima de lo demás del momento, y por debajo de lo que pasa después
-    _fondo(o, extra, p["puesto"], t, claro=True)
+    _fondo(o, extra, p["puesto"], t, claro=not o.v, arriba=960 if o.v else 0)
     o.z = z
     nom, i1 = o.el("pst-nombre", p["nombre"], {"arcade": 74}.get(o.nombre_mundo, 116), 900 if o.v else 1200, 1, titulo=True, minima=52)
     val, i2 = o.el("pst-valor", valor_de(o.datos, p), {"cartel": 300, "plano": 310, "arcade": 170}.get(o.nombre_mundo, 230), 900 if o.v else 1200, 1, titulo=True, minima=90)
-    o.bloque(nom + val, (80, 900, 920, 390) if o.v else (100, 480, 1300, 420), 7, "puesto", justo="flex-end", clase="pst-resultado pst-gano pst-triunfo")
+    o.bloque(nom + val, (80, 880, 920, 390) if o.v else (100, 480, 1300, 420), 7, "puesto", justo="flex-end", clase="pst-resultado pst-gano pst-triunfo")
     o.salen([i1, i2], t - o.entra + 0.1, 0.12)
     o.suena(t - o.entra - 0.6, "riser_1", 0.2)
     o.suena(t - o.entra + 0.1, "golpe", 0.6)
-    _sello(o, t - o.entra + 0.45, (560, 330, 440, 130) if o.v else (1300, 130, 520, 140))
+    _sello(o, t - o.entra + 0.45, (560, 180, 440, 130) if o.v else (1300, 130, 520, 140))
 
 
 def _cota(o, x0: float, x1: float, y: float, i: str) -> str:
@@ -189,14 +206,16 @@ def _la_par(o, extra: dict, par, chico, grande, corren, sella) -> None:
     """Cada uno en su mitad, en su lugar, y salen de la misma orilla: el corto se para, y el otro pasa la raya y sigue."""
     W, H = o.ancho, o.alto
     mitad = 700 if o.v else 480
-    x0, largo = (80, 920) if o.v else (100, 1720)
+    x0, largo = (36, 1008) if o.v else (100, 1720)
     # Lo que queda para el dibujo debajo de su nombre: el más alto de los dos manda en la escala de ambos.
-    pisos = (600, 540) if o.v else (420, 460)
+    pisos = (610, 550) if o.v else (420, 460)
     hueco = (230, 380) if o.v else (225, 330)
     k = min([largo / grande["valor"], *(h * dibujada(p).ancho / dibujada(p).alto / p["valor"] for p, h in zip(par, hueco))])
     x0 += (largo - grande["valor"] * k) / 2
     fin = x0 + chico["valor"] * k
     llega = o.entra + max(corren) + 1.25
+    # En vertical empieza de cerca, en la orilla, hasta que el corto llena el ancho; y se aleja con el largo.
+    cerca = max(1.0, min(1.7, largo / (chico["valor"] * k) * 0.97)) if o.v else 1.0
     for j, p in enumerate(par):
         y0, alto_ = mitad * j, (H - mitad) if j else mitad
         _fondo(o, extra, p["puesto"], caja=(0, y0, W, alto_))
@@ -211,6 +230,10 @@ def _la_par(o, extra: dict, par, chico, grande, corren, sella) -> None:
         # Donde se acabó el corto, en las dos mitades.
         dib += f'<path class="pst-fin" id="{raya}" d="M{fin:.0f} {0 if j else piso - alto - 30:.0f}V{piso if j else mitad:.0f}"/>'
         o.a_(f"#{raya}", "opacity:0", "opacity:0.8", o.entra + corren[par.index(chico)] + 0.8, 0.2, "none")
+        if cerca > 1:
+            cam = o.c.uid("cam")
+            dib = f'<g id="{cam}">{dib}</g>'
+            o.a_(f"#{cam}", f'scale:{cerca:.3f},svgOrigin:"{x0:.0f} {piso}"', "scale:1", llega - 1.0, 0.9, "steps(10)" if o.nombre_mundo == "arcade" else "power2.inOut")
         o.pinta(t, dib, (0, y0, W, alto_), 2)
         o.a_(f"#{abre}", f'scaleX:0.02,svgOrigin:"{x0 - 60:.0f} 0"', "scaleX:1", o.entra + corren[j], 0.9 if p is chico else 1.25, "steps(12)" if o.nombre_mundo == "arcade" else "power2.inOut")
         o.suena(corren[j], "swish_1", 0.16)
@@ -219,24 +242,25 @@ def _la_par(o, extra: dict, par, chico, grande, corren, sella) -> None:
             _de_mas(o, chico, grande, fin, x0 + w, y0 + piso - alto - 28 - 112 * (1 if o.v else 1.05), llega - o.entra)
         else:  # el que pierde se queda atrás
             o.a_(f"#{i}", "opacity:1", "opacity:0.45", o.entra + sella, 0.4, "none")
-    _placas(o, par, corren, [(80, y, 920, 120) for y in (235, 730)] if o.v else [(100, 104, 1100, 100), (100, mitad + 14, 1100, 110)], grande["puesto"])
+    _placas(o, par, [(80, y, 920, 120) for y in (225, 725)] if o.v else [(100, 104, 1100, 100), (100, mitad + 14, 1100, 110)], grande["puesto"])
     linea = o.c.uid("linea")
     o.capa(f'<div class="pst-dibujo">{o.svg(f"""<path class="pst-junta-duelo" id="{linea}" pathLength="1" d="M0 {mitad:.0f}H{W}"/>""", W, H)}</div>', 3)
     o.traza(linea, 0, 0.5)
     arriba = o.m["gana"] == par[0]["puesto"]
-    _sello(o, sella, (560, 480 if arriba else 1130, 440, 110) if o.v else (1380, 250 if arriba else mitad + 280, 440, 130))
+    _sello(o, sella, (620, 520 if arriba else 1140, 420, 110) if o.v else (1380, 250 if arriba else mitad + 280, 440, 130))
 
 
 def _por_detras(o, extra: dict, par, chico, grande, corren, sella) -> None:
     """El que venía ganando está solo y llena el cuadro; el otro sale de detrás, más largo, y el primero se hunde."""
     W, H = o.ancho, o.alto
     x0, largo = (60, 960) if o.v else (90, 1740)
-    piso = 1010 if o.v else 760
+    piso = 1150 if o.v else 760
     primero, segundo = par
     k = largo / grande["valor"]
     lejos = grande["valor"] / primero["valor"] * 0.96
-    _fondo(o, extra, primero["puesto"])
-    _fondo(o, extra, grande["puesto"], o.entra + sella)
+    alta = 640 if o.v else 0
+    _fondo(o, extra, primero["puesto"], arriba=alta)
+    _fondo(o, extra, grande["puesto"], o.entra + sella, arriba=alta)
     t, cam = Taller(o.c.uid, o.datos["aspecto"]), o.c.uid("cam")
     partes = {}
     for p, dy in ((segundo, 0), (primero, 46)):
@@ -256,32 +280,35 @@ def _por_detras(o, extra: dict, par, chico, grande, corren, sella) -> None:
     _, i1, alto1 = partes[primero["puesto"]]
     o.a_(f"#{i1}", f"y:{alto1 * 0.5:.0f},opacity:0", "y:0,opacity:1", o.entra * 0.5, 0.5)
     aleja = o.entra + max(0.0, corren[1] - 0.35)
-    o.a_(f"#{cam}", f'scale:{lejos:.3f},svgOrigin:"{x0} {piso}"', "scale:1", aleja, 1.1, "steps(10)" if o.nombre_mundo == "arcade" else "power3.inOut")
+    o.a_(f"#{cam}", f'scale:{lejos:.3f},svgOrigin:"{x0} {piso}"', "scale:1,immediateRender:false", aleja, 1.1, "steps(10)" if o.nombre_mundo == "arcade" else "power3.inOut")
+    if o.v and corren[1] > corren[0] + 1.6:
+        # Antes, de cerca sobre sus pilares, y se abre hasta verlo de orilla a orilla.
+        o.c.at(f'tl.fromTo("#{cam}",{{scale:{lejos * 1.9:.3f},svgOrigin:"{x0} {piso}"}},{{scale:{lejos:.3f},duration:{corren[0] + 1.1 - 0.2:.4f},ease:"{"steps(12)" if o.nombre_mundo == "arcade" else "power2.inOut"}"}},{fr(o.t0 + o.entra + 0.2):.4f});')
     o.suena(corren[1] - 0.1, "riser_1", 0.12)
     o.traza(ic, corren[1] + 1.35, 0.35)
-    _de_mas(o, chico, grande, x0 + chico["valor"] * k, x0 + grande["valor"] * k, y_cota - 130, corren[1] + 1.35)
+    _de_mas(o, chico, grande, x0 + chico["valor"] * k, x0 + grande["valor"] * k, y_cota - (106 if o.v else 130), corren[1] + 1.35)
     # El que pierde se va para abajo, con su peso.
     _, ip, altop = partes[chico["puesto"]]
     o.c.at(f'tl.fromTo("#{ip}",{{y:0,rotation:0,opacity:1,svgOrigin:"{x0} {piso}"}},{{y:{altop * 0.8 + 90:.0f},rotation:5,opacity:0,duration:0.8,ease:"power2.in",immediateRender:false}},{fr(o.t0 + o.entra + sella + 0.05):.4f});')
-    y = 330 if o.v else 130
-    _placas(o, par, corren, [(x0 + 20 if o.v else 100, y, 920, 120), (x0 + 20 if o.v else 100, y + 130, 920, 120)] if o.v else [(100, y, 1000, 120), (100, y + 125, 1000, 120)], grande["puesto"])
-    _sello(o, sella, (560, 1180, 440, 120) if o.v else (1300, 130, 520, 140))
+    y = 590 if o.v else 130
+    _placas(o, par, [(x0 + 20 if o.v else 100, y, 920, 120), (x0 + 20 if o.v else 100, y + 108, 920, 120)] if o.v else [(100, y, 1000, 120), (100, y + 125, 1000, 120)], grande["puesto"])
+    _sello(o, sella, (560, 180, 440, 120) if o.v else (1300, 130, 520, 140))
 
 
 def _hasta_el_final(o, extra: dict, par, chico, grande, corren, sella) -> None:
     """La cámara va con la punta del largo: pasa por donde se acabó el otro, sigue hasta su final y se aleja para verlo entero."""
     W, H = o.ancho, o.alto
     x0, largo = (60, 960) if o.v else (90, 1740)
-    piso = 900 if o.v else 640
+    piso = 1070 if o.v else 640
     k = largo / grande["valor"]
     f = {p["puesto"]: dibujada(p) for p in par}
     w = {p["puesto"]: p["valor"] * k for p in par}
     alto = {n: w[n] * f[n].alto / f[n].ancho for n in w}
     # De cerca, el corto llena el cuadro; ahí el suelo baja, para que quepa lo alto.
-    lejos = min(largo / w[chico["puesto"]] * 0.97, (560 if not o.v else 620) / max(alto.values()))
-    _fondo(o, extra, chico["puesto"])
+    lejos = min(largo / w[chico["puesto"]] * 0.97, 560 / max(alto.values())) if not o.v else largo / w[chico["puesto"]] * 0.97
+    _fondo(o, extra, chico["puesto"], arriba=640 if o.v else 0)
     t, cam = Taller(o.c.uid, o.datos["aspecto"]), o.c.uid("cam")
-    baja = 250 if o.v else 210
+    baja = 190 if o.v else 210
     dib, y_chico = "", piso + baja
     ids = {}
     for p in (grande, chico):
@@ -292,7 +319,7 @@ def _hasta_el_final(o, extra: dict, par, chico, grande, corren, sella) -> None:
         cp, abre = _tapa(o, t, x0 - 60, w[n] + 120, 2 * H)
         pieza = f'<g clip-path="url(#{cp})">{pieza}</g>'
         if p is chico:
-            # Los dos en el mismo suelo; al salir el largo, el corto baja a su renglón.
+            # Los dos en el mismo suelo; al salir el largo, el corto se hunde del todo, y vuelve a su renglón cuando se ven enteros.
             ids["baja"] = o.c.uid("baja")
             pieza = f'<g id="{ids["baja"]}">{pieza}{_regla(k, p["valor"], x0, y + 16)}</g>'
         dib += pieza
@@ -306,20 +333,20 @@ def _hasta_el_final(o, extra: dict, par, chico, grande, corren, sella) -> None:
     o.a_("#" + ids[str(chico["puesto"]) + "-abre"], f'scaleX:0.02,svgOrigin:"{x0 - 60} 0"', "scaleX:1", o.entra + tc, 0.9, pasos or "power2.inOut")
     # La punta corre con la cámara detrás; después, todo entero.
     corre = max(1.0, min(2.6, sella - tg - 1.1))
-    o.a_(f'#{ids["baja"]}', f"y:{-baja}", "y:0", o.entra + tg - 0.1, 0.45, pasos or "power2.inOut")
+    o.a_(f'#{ids["baja"]}', f"y:{-baja},opacity:1", f"y:{H / lejos:.0f},opacity:0", o.entra + tg - 0.1, 0.5, pasos or "power2.in")
     o.a_("#" + ids[str(grande["puesto"]) + "-abre"], f'scaleX:0.02,svgOrigin:"{x0 - 60} 0"', "scaleX:1", o.entra + tg, corre, pasos or "power1.inOut")
     punta = x0 + w[grande["puesto"]]
     # Con el cuadro acercado `lejos` veces, cuánto hay que correrlo para que la punta se vea.
     ve = lambda x, z: min(0.0, W * 0.86 - x * z)
-    b, oy = ve(punta, lejos), (1060 if o.v else 820) - piso * lejos
+    b, oy = ve(punta, lejos), (1220 if o.v else 820) - piso * lejos
     ini, fin_t = o.t0 + o.entra + tg + corre * 0.22, corre * 0.78
     o.c.at(f'tl.fromTo("#{cam}",{{scale:{lejos:.3f},x:0,y:{oy:.0f},svgOrigin:"0 0"}},{{scale:{lejos:.3f},x:{b:.0f},y:{oy:.0f},duration:{fin_t:.4f},ease:"{pasos or "power1.inOut"}"}},{fr(ini):.4f});')
     o.c.at(f'tl.fromTo("#{cam}",{{scale:{lejos:.3f},x:{b:.0f},y:{oy:.0f}}},{{scale:1,x:0,y:0,duration:0.9,ease:"{pasos or "power3.inOut"}",immediateRender:false}},{fr(ini + fin_t + 0.1):.4f});')
+    o.c.at(f'tl.fromTo("#{ids["baja"]}",{{y:60,opacity:0}},{{y:0,opacity:0.8,duration:0.5,ease:"power2.out",immediateRender:false}},{fr(ini + fin_t + 0.45):.4f});')
     o.suena(tc, "swish_1", 0.16)
     o.suena(tg, "riser_1", 0.22)
-    o.a_("#" + ids[chico["puesto"]], "opacity:1", "opacity:0.6", o.entra + tg + corre, 0.5, "none")
-    y = 230 if o.v else 96
-    _placas(o, par, corren, [(80, y, 920, 120), (80, y + 130, 920, 120)] if o.v else [(100, y, 840, 120), (980, y, 840, 120)], grande["puesto"])
+    y = 640 if o.v else 96
+    _placas(o, par, [(80, y, 920, 120), (80, y + 114, 920, 120)] if o.v else [(100, y, 840, 120), (980, y, 840, 120)], grande["puesto"])
 
 
 def _de_pie(o, extra: dict, par, chico, grande, corren, sella) -> None:
@@ -350,9 +377,9 @@ def _de_pie(o, extra: dict, par, chico, grande, corren, sella) -> None:
     o.a_(f"#{cam}", f'scale:{lejos:.3f},svgOrigin:"{centros[0]} {piso}"', "scale:1", aleja, 1.0, "steps(10)" if o.nombre_mundo == "arcade" else "power3.inOut")
     o.traza(ic, aleja + 1.0 - o.entra, 0.35)
     if o.v:
-        _placas(o, par, corren, [(80, 190, 920, 110), (80, 300, 920, 110)], grande["puesto"])
+        _placas(o, par, [(80, 190, 920, 110), (80, 300, 920, 110)], grande["puesto"])
     else:
-        _placas(o, par, corren, [(100, 330, 560, 300), (1330, 330, 500, 300)], grande["puesto"])
+        _placas(o, par, [(100, 330, 560, 300), (1330, 330, 500, 300)], grande["puesto"])
     if not extra["duelo"][1]:
         _sello(o, sella, (560, 1170, 440, 120) if o.v else (1300, 700, 520, 140))
 
@@ -378,7 +405,7 @@ def _tiras(o, extra: dict, par, chico, grande, corren, sella) -> None:
         if p is chico and p is not grande:
             o.a_(f"#{capa} .pst-tira-foto", "opacity:1", "opacity:0.5", o.entra + sella, 0.4, "none")
     y_nom = (330, 1050) if o.v else (mitad - 170, H - 330)
-    _placas(o, par, corren, [(80 if o.v else 100, y, 920 if o.v else 1300, 130) for y in y_nom], o.m["gana"])
+    _placas(o, par, [(80 if o.v else 100, y, 920 if o.v else 1300, 130) for y in y_nom], o.m["gana"])
     if not extra["duelo"][1]:
         n = [p["puesto"] for p in par].index(o.m["gana"])
         _sello(o, sella, (560, 470 + 560 * n, 440, 120) if o.v else (1380, (mitad if n else 0) + 150, 440, 140))

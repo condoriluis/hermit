@@ -225,8 +225,8 @@ class Cuadro:
                 self.a_(f"#{i}", "scale:1.35,opacity:0", "scale:1,opacity:1", ini, 0.26, "power4.out")
             elif self.nombre_mundo == "plano":
                 self.a_(f"#{i}", 'clipPath:"inset(-20% 100% -20% 0%)"', 'clipPath:"inset(-20% -5% -20% 0%)"', ini, 0.42, "power2.out")
-            else:
-                self.a_(f"#{i}", f"y:{y},opacity:0", "y:0,opacity:1", ini, 0.6)
+            else:  # lo que se nombra se lee desde su palabra
+                self.a_(f"#{i}", f"y:{y},opacity:0", "y:0,opacity:1", ini, 0.6 if y >= 40 else 0.25)
 
     def crece(self, i: str, x: float, y: float, t: float, dura: float = 0.5, eje: str = "scale") -> None:
         """Algo de un dibujo que crece desde un punto, en las medidas de su SVG."""
