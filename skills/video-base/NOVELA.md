@@ -43,19 +43,43 @@ Vale para las novelas nuevas; una que ya se empezó sigue como estaba. Se decide
 
 - **Abre a mitad del gesto.** El primer cuadro ya tiene el papel roto o la mano en la puerta, no a dos que se miran. Sin fundido
   de entrada ni plano vacío.
-- **Cada corte tiene un motivo:** responde otro, cambia el lugar, aparece un objeto o la línea pesa más. El plano lo sigue: entero
-  al llegar a un lugar, medio para hablar, primer plano solo en la frase que cambia la historia. Las líneas no miden todas lo
-  mismo: la del golpe es la más corta.
+- **Cada corte tiene un motivo:** responde otro, cambia el lugar, aparece un objeto o la línea pesa más. Las líneas no miden todas
+  lo mismo: la del golpe es la más corta.
+- **El plano, en su columna del guion:** `entero` al llegar a un lugar (nunca en la escena 1), `medio` para hablar, `primer plano`
+  en la frase que cambia la historia, `detalle` para el objeto que se descubre, `reacción` para quien escucha.
 - **Lo que se nombra, se ve.** Si la línea dice «esta firma», el papel está en el cuadro de esa escena.
 - **Dentro de un lugar no cambian el lado, la luz ni el lente.** Quien está a la izquierda sigue a la izquierda, mirando a la
   derecha, también si el plano se cierra. El pedido de cada cuadro repite de qué lado entra la luz y el lente del lugar, y
-  lleva en `referencias` la imagen del lugar.
+  lleva en `referencias` la imagen del lugar. Las cabezas quedan por debajo del 22 % de arriba: ahí van los títulos.
 - **Cada clip acaba donde empieza el siguiente.** El pedido del clip cierra la acción: `By the end of the line she is still, mouth
   closed, looking at the man on the left`. El cuadro siguiente empieza con esa mirada, esa postura y ese objeto en esa mano.
 - **El final se queda.** Tras la última palabra, la última cara aguanta cerca de un segundo y medio: el `hasta` de ese clip, con
   `trim`, si el clip lo tiene quieto y entero.
-- **La música**, si el mensaje la pide (`Música:`, `musica.py` en [`LEEME.md`](LEEME.md)), va por debajo de la voz. Los clips se
-  piden siempre sin ella: cortada en cada unión se nota.
+- **La música y los golpes** van por debajo de la voz y encima de todas las uniones, con el `banda.py` del estilo que lo tenga.
+  Los clips se piden siempre sin música: cortada en cada unión se nota.
+
+### Cortar sin pedir otro clip
+
+Un clip de 8 s entero detrás de otro suena a metrónomo. Con lo que ya hay salen dos planos más, con acciones del MCP `editor`: se
+cierra sobre quien habla a mitad de una línea larga, y Veo deja al final de 1 a 2 s de silencio donde se ve a quien escucha. En
+`esc-03`, que dice una línea de 6 s con el corte en 3,4:
+
+```json
+[
+  { "tipo": "duplicate", "clipId": "esc-03", "nuevoId": "esc-03-oye" },
+  { "tipo": "duplicate", "clipId": "esc-03", "nuevoId": "esc-03-cerca" },
+  { "tipo": "trim", "clipId": "esc-03", "hasta": 3.4 },
+  { "tipo": "trim", "clipId": "esc-03-cerca", "desde": 3.4, "hasta": 6.2 },
+  { "tipo": "setKeyframes", "clipId": "esc-03-cerca", "keyframes": [{ "t": 0, "escala": 1.3, "x": 0.15, "y": 0 }] },
+  { "tipo": "trim", "clipId": "esc-03-oye", "desde": 6.4, "hasta": 7.8 },
+  { "tipo": "setVolume", "clipId": "esc-03-oye", "silencio": true },
+  { "tipo": "setKeyframes", "clipId": "esc-03-oye", "keyframes": [{ "t": 0, "escala": 1.7, "x": -0.35, "y": 0 }] }
+]
+```
+
+`x` e `y` mueven el cuadro en partes de su ancho y su alto (a quien está a la izquierda, `x` positiva) y no pasan de
+`(escala - 1) / 2`, o se ve el borde. El corte cae entre dos palabras. Dos o tres en todo el video: donde la línea es larga y
+antes del giro. Más de 1,7 de escala se ve blando. Si en ese final el que escucha se deforma o habla, no lo uses.
 
 Se mira el video entero en una hoja y, en cada unión, los cuadros de antes y de después: ¿alguien salta de lado, cambia la luz o
 el objeto de mano?
