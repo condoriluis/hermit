@@ -156,10 +156,15 @@ def contar(proyecto: Path, formato: str | None = None, nombre: str | None = None
 
     reloj.paso("transcripción…")
     segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"))
+    # La última imagen se queda un rato tras la última palabra, con la música que se apaga.
+    total = max(total, segmentos[-1]["end"] + puestos.COLA) if segmentos else total
 
     reloj.paso("momentos…")
     momentos_t = tiempos_de_escenas(datos["momentos"], segmentos, total, de="top.json")
-    if malos := con_la_voz(leido, momentos_t, total):
+    malos, avisos = con_la_voz(leido, momentos_t, total)
+    for aviso in avisos:
+        print(f"· Aviso: {aviso}", flush=True)
+    if malos:
         sys.exit("✗ Con la voz de verdad:\n  " + "\n  ".join(malos))
 
     reloj.paso("material…")
@@ -173,13 +178,13 @@ def contar(proyecto: Path, formato: str | None = None, nombre: str | None = None
         sys.exit(f"✗ {f}")
     anotar_fuentes(proyecto, registro, [str(i.get("foto", i.get("clip"))) for p in pedidos for i in p], leido["imagenes"])
 
-    reloj.paso("sonido…")
-    efectos = [(t, GOLPE if n == "golpe" else SKILL / "sfx" / f"{n}.wav", g) for t, n, g in puestos.cues_de(momentos_t, datos)]
-    pistas = sonar(proyecto, voz, efectos, total)
-
     reloj.paso("edición…")
     subs = grupos_de_lineas(palabras_tiempo(segmentos, 0.0), puestos.estilo_de_subtitulos(datos["aspecto"]), ancho, alto)
-    puestos.armar(momentos_t, archivos, proyecto, formato, datos, total, subs, pistas, leido["hechos"])
+    edicion, cues = puestos.montar(momentos_t, archivos, proyecto, formato, datos, total, subs, leido["hechos"])
+
+    reloj.paso("sonido…")
+    pistas = sonar(proyecto, voz, [(t, GOLPE if n == "golpe" else SKILL / "sfx" / f"{n}.wav", g) for t, n, g in cues], total)
+    puestos.guardar(proyecto, edicion, datos, pistas)
     # Las fotos y los clips que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.
     cambiados.al_dia(proyecto)
     for aviso in escribir(proyecto, entradas_de(momentos_t, datos) if version == "larga" else [], datos["titulo"], total):

@@ -375,7 +375,7 @@ test('top: el número de un puesto no pide un hecho, y una hora o una cifra sí'
   )
 })
 
-test('top: con todos los puestos igual de largos, o con el 1 más corto, para', () => {
+test('top: con todos los puestos igual de largos, o con el 1 más corto, se avisa', () => {
   const r = python(`
 import ranking
 datos = {"estructura": "cuenta", "puestos": [{"puesto": n} for n in (3, 2, 1)], "momentos": [{"puesto": n} for n in (3, 2, 1)]}
@@ -383,6 +383,55 @@ print(json.dumps([ranking._reparto(datos, d, "s") for d in ([10, 10, 10.5], [14,
   assert.match(r[0][0], /duran lo mismo/)
   assert.match(r[1][0], /el puesto 1 es el que menos dura/)
   assert.deepEqual(r[2], [])
+})
+
+test('top: el orden vale de más a menos, de menos a más, por fecha, por votos y con empates dichos; al revés, no', () => {
+  const r = python(`
+import ranking
+def dice(valores, **criterio):
+    tabla = {n + 1: {"puesto": n + 1, "nombre": f"P{n + 1}", "valor": v} for n, v in enumerate(valores)}
+    datos, errores = {"estructura": "cuenta", "criterio": {"mide": "lo que mide", "hecho": "H1", **criterio}, "puestos": list(tabla.values())}, []
+    ranking._criterio(datos, tabla, errores)
+    return [errores, ranking.valor_de(datos, tabla[1])]
+print(json.dumps([
+    dice([96, 77, 64], unidad="m", orden="mayor"), dice([3, 5, 9], unidad="s", orden="menor"), dice([64, 77, 96], unidad="m", orden="mayor"),
+    dice([1820, 1931, 1960], fecha=True, orden="menor"), dice([12040, 9000, 800], unidad="votos", orden="mayor"),
+    dice([96, 64, 64], unidad="m", orden="mayor"), dice([96, 64, 64], unidad="m", orden="mayor", empates=True), dice([1820.5, 1931, 1960], fecha=True, orden="menor")]))`) as [
+    string[],
+    string
+  ][]
+  for (const k of [0, 1, 3, 4, 6]) assert.deepEqual(r[k][0], [], String(k))
+  assert.match(r[2][0].join(), /es al revés/)
+  assert.match(r[5][0].join(), /miden lo mismo.*empates/)
+  assert.match(r[7][0].join(), /es un año/)
+  assert.deepEqual([r[3][1], r[4][1]], ['1820', '12,040 votos'])
+})
+
+test('top: una selección que se vende como «la que más» para en el título, y lo dudoso o lo de la voz se avisa', () => {
+  const r = python(`
+import ranking
+from ranking import llano
+dichos = ["Los puentes más caros", "Los 5 países menos poblados", "The deadliest storms", "The most expensive cars", "The 5 tallest towers",
+          "Los que más nos gustaron", "Cinco puentes que elegimos", "The forest we chose", "Mejores playas", "Los mejores momentos"]
+print(json.dumps([[bool(ranking.SUPERLATIVO.search(llano(d))), bool(ranking.PARECE.search(llano(d)))] for d in dichos]))`) as boolean[][]
+  assert.deepEqual(
+    r.map(([seguro, parece]) => (seguro ? 'para' : parece ? 'avisa' : 'pasa')),
+    ['para', 'para', 'para', 'para', 'para', 'pasa', 'pasa', 'pasa', 'avisa', 'avisa']
+  )
+  conTop('corta', (dir) => {
+    cambiar(dir, 'guion.md', 'Los ordenamos por su altura en metros', 'Es nuestra selección de los faros más altos')
+    conDatos(dir, (d) => {
+      d.titulo = 'Cinco faros que elegimos'
+      d.portada_titulo = 'Faros que elegimos'
+      d.criterio = { seleccion: true, texto: 'Los que elegimos en la redacción' }
+      for (const p of d.puestos) delete p.valor
+      momento(d, 'Los ordenamos por').palabra = 'Es nuestra selección'
+      momento(d, 'Estos son').titulo = 'Cinco faros que elegimos'
+    })
+    const { dice } = revisa(dir)
+    assert.match(dice, /el guion dice .*«los faros mas altos».*es una selección/)
+    assert.doesNotMatch(dice, /no hay una medida detrás/)
+  })
 })
 
 test('top: el aspecto y el orden de un top de al lado se avisan, y no paran', () => {
@@ -506,20 +555,23 @@ ficha = importlib.util.spec_from_file_location("poner_historia", poner_py)
 poner = importlib.util.module_from_spec(ficha); ficha.loader.exec_module(poner)
 poner.voz(dir, (dir / "guion.md").read_text(encoding="utf-8"), False)
 seg = json.loads((dir / "revision" / "transcripcion.json").read_text(encoding="utf-8"))
-total = seg[-1]["end"] + 0.9
+total = seg[-1]["end"] + puestos.COLA
 mt = tiempos_de_escenas(datos["momentos"], seg, total, de="top.json")
 archivos = [[dir / str(i.get("foto", i.get("clip"))) for i in ranking.fotos_de(datos, m)] for m in mt]
 subs = grupos_de_lineas(palabras_tiempo(seg, 0.0), puestos.estilo_de_subtitulos(datos["aspecto"]), *ranking.FORMATOS[formato])
 (dir / "src").mkdir(exist_ok=True)
-puestos.armar(mt, archivos, dir, formato, datos, total, subs, None, leido["hechos"])
+edicion, cues = puestos.montar(mt, archivos, dir, formato, datos, total, subs, leido["hechos"])
+puestos.guardar(dir, edicion, datos, None)
 puestos.armar_portada(dir, formato, datos, None)
-print(json.dumps({"t": [[m["t0"], m["t1"]] for m in mt], "voz": ranking.con_la_voz(leido, mt, total),
+print(json.dumps({"t": [[m["t0"], m["t1"]] for m in mt], "voz": ranking.con_la_voz(leido, mt, total)[0], "cues": cues, "dichas": palabras_tiempo(seg, 0.0),
                   "capitulos": [x for _, x in ranking.entradas_de(mt, datos)]}))
 `
 function armada(dir: string, formato: Formato, ...aspecto: string[]) {
   const r = python(ARMAR, dir, formato, ...aspecto, join(import.meta.dirname, 'pruebas-historia-real', 'poner.py')) as {
     t: [number, number][]
     voz: string[]
+    cues: [number, string, number][]
+    dichas: [number, number, string][]
     capitulos: string[]
   }
   return { ...r, doc: JSON.parse(leer(dir, 'src/edicion.json')) as Edicion }
@@ -578,6 +630,32 @@ test('top: cada formato se compone para sí, no es el otro recortado', () => {
     const [v, h] = [sitios('vertical'), sitios('horizontal')]
     const iguales = v.filter((c) => h.some((x) => x.style === c.style))
     assert.ok(iguales.length < v.length / 4, `${iguales.length} de ${v.length} tarjetas caen en el mismo sitio`)
+  })
+})
+
+test('top: lo que se nombra entra con su palabra, algo se ve en el primer cuadro y la última imagen se queda', () => {
+  conTop('corta', (dir) => {
+    const { doc, cues, dichas } = armada(dir, 'vertical')
+    const cuando = (palabra: string) => dichas.find(([, , w]) => w.toLowerCase().startsWith(palabra))?.[0] ?? Number.NaN
+    // «20 kilómetros en 1950, 45 en 1980 y 60 hoy»: cada escalón, con su cifra.
+    const deEscalon = doc.clips
+      .filter((c) => c.html.includes('pst-escalon'))
+      .flatMap((c) => [...c.html.matchAll(/pst-escalon" id="(\w+)"/g)].map((m) => m[1]))
+    const entra = (id: string) => Number(new RegExp(`"#${id}",\\{scaleY:0.*\\},([\\d.]+)\\);`).exec(doc.js)?.[1])
+    assert.equal(deEscalon.length, 3)
+    for (const [k, cifra] of ['45', '60'].entries())
+      assert.ok(
+        Math.abs(entra(deEscalon[k + 1]) - cuando(cifra)) < 0.9,
+        `${cifra}: ${entra(deEscalon[k + 1])} y se dice en ${cuando(cifra)}`
+      )
+    assert.ok(entra(deEscalon[1]) > entra(deEscalon[0]) + 0.5)
+    // En el primer cuadro nada empieza transparente.
+    const primeros = doc.js.split('\n').filter((l) => /,0\.0+\);$/.test(l))
+    assert.ok(primeros.length > 0)
+    for (const l of primeros) assert.doesNotMatch(l, /opacity:0/)
+    const fin = dichas.at(-1)?.[1] ?? 0
+    assert.ok(doc.duracion / 30 - fin > 2, `${doc.duracion / 30 - fin} s tras la última palabra`)
+    assert.ok(new Set(cues.map(([, nombre]) => nombre)).size >= 6, 'no suena siempre lo mismo')
   })
 })
 

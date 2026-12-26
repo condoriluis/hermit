@@ -16,7 +16,7 @@ FUENTES = {
     "Bebas Neue": ("BebasNeue-Regular.ttf", "bebas", 0.44),
     "JetBrains Mono": ("JetBrainsMono-Bold.ttf", "jbmono", 0.6),
     "Silkscreen": ("Silkscreen-Regular.ttf", "silkscreen", 0.84),
-    "Varela Round": ("VarelaRound-Regular.ttf", "varela", 0.58),
+    "Inter": ("Inter-Bold.ttf", "inter-700", 0.55),
     "Bodoni Moda": ("BodoniModa-Bold.ttf", "bodoni", 0.55),
     "Figtree": ("Figtree-Bold.ttf", "figtree", 0.51),
 }
@@ -27,9 +27,13 @@ MUNDOS = {
     "cartel": {"titulo": "Anton", "texto": "Archivo", "mayus": True, "claro": False, "alto": 1.12, "pasa": "cuchilla"},
     "lamina": {"titulo": "Playfair Display", "texto": "Newsreader", "mayus": False, "claro": True, "alto": 1.1, "pasa": "hoja"},
     "plano": {"titulo": "Bebas Neue", "texto": "JetBrains Mono", "mayus": True, "claro": False, "alto": 1.0, "pasa": "escaner"},
-    "arcade": {"titulo": "Silkscreen", "texto": "Varela Round", "mayus": True, "claro": False, "alto": 1.12, "pasa": "bloques"},
+    "arcade": {"titulo": "Silkscreen", "texto": "Inter", "mayus": True, "claro": False, "alto": 1.12, "pasa": "bloques"},
     "revista": {"titulo": "Bodoni Moda", "texto": "Figtree", "mayus": False, "claro": True, "alto": 1.06, "pasa": "pagina"},
 }
+
+# Cómo se revelan las fotos y los clips de cada mundo (un `filter`): la misma luz para todos los de un video.
+REVELADO = {"cartel": "contrast(1.1) saturate(1.08)", "lamina": "contrast(0.96) saturate(0.78) sepia(0.1)", "plano": "contrast(1.05) saturate(0.7)",
+            "arcade": "contrast(1.08) saturate(1.2)", "revista": "contrast(0.98) saturate(0.86) brightness(1.03)"}
 
 # `oscuro` y `claro`: los dos suelos (la letra va en el otro). `vivo` y `fuerte`: el acento sobre el oscuro y sobre el claro.
 # `otro` y `otro_fuerte`: el segundo color, para la otra mitad de un duelo y lo conocido de una escala.
@@ -62,5 +66,7 @@ def css(a: dict) -> str:
     m = MUNDOS[a["mundo"]]
     caras = "\n".join(f'@font-face {{ font-family: "Pst {f}"; src: url("fonts/{FUENTES[f][0]}") format("truetype"); font-display: block; }}'
                       for f in fuentes_de(a))
+    c = COLORES[a["color"]]
     return (f'{caras}\n:root{{{"".join(f"--pst-{k}:{v};" for k, v in tonos(a).items())}'
+            f'--pst-revelado:{REVELADO[a["mundo"]]};--pst-velo:linear-gradient({c["vivo"]},{c["oscuro"]});'
             f'--pst-titulo:"Pst {m["titulo"]}";--pst-texto:"Pst {m["texto"]}";--pst-interlinea:{m["alto"]};}}')
