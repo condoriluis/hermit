@@ -46,6 +46,7 @@ MODELOS = SKILL.parent / "modelos-3d"
 RAIZ = Path.cwd()
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "scripts"))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
 from disco import guardar_json  # noqa: E402
 import capitulos  # noqa: E402
 import monetizar  # noqa: E402

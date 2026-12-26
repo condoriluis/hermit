@@ -10,10 +10,13 @@ del Editor (`TIPOS`, en server/biblioteca-medios.ts), que así los pone en su gr
 archivo cada vez.
 """
 
+import sys
 import wave
 from pathlib import Path
 
-import numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+import numpy as np  # noqa: E402
 
 SFX = Path(__file__).resolve().parent.parent / "plantilla" / "public" / "sfx"
 R = 48000
