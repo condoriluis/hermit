@@ -3,13 +3,9 @@
     for p in paises():  p.iso, p.es, p.en, p.poligonos    cada polígono: el anillo de afuera y sus huecos, de (lon, lat)
     pais_de(lon, lat, cerca)                              el país de un lugar, o None en el mar
     seguido(anillo)                                       un anillo que cruza los 180 grados, contado sin el salto
-    trazos()                                              las costas y las fronteras, cada línea una sola vez
-    mercator(lat)                                         la altura de una latitud en un mapa Mercator, en grados
-    adelgaza(puntos, fino)                                un trazo sin los puntos que no se notan
 """
 import gzip
 import json
-import math
 from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple
@@ -25,25 +21,18 @@ class Pais(NamedTuple):
     poligonos: list[list[list[Punto]]]
 
 
-def desenrolla(a: list[int], q: int) -> list[Punto]:
-    """Un trazo guardado como su primer punto y cuánto se mueve cada uno de los siguientes, en grados."""
-    x, y = a[0], a[1]
-    puntos = [(x / q, y / q)]
-    for i in range(2, len(a), 2):
-        x, y = x + a[i], y + a[i + 1]
-        puntos.append((x / q, y / q))
-    return puntos
-
-
-@lru_cache(maxsize=1)
-def _leido() -> tuple[dict, list[list[Punto]]]:
-    d = json.loads(gzip.decompress(DATOS.read_bytes()))
-    return d, [desenrolla(a, d["q"]) for a in d["arcos"]]
-
-
 @lru_cache(maxsize=1)
 def paises() -> list[Pais]:
-    d, arcos = _leido()
+    d = json.loads(gzip.decompress(DATOS.read_bytes()))
+    q = d["q"]
+    arcos = []
+    for a in d["arcos"]:
+        x, y = a[0], a[1]
+        puntos = [(x / q, y / q)]
+        for i in range(2, len(a), 2):
+            x, y = x + a[i], y + a[i + 1]
+            puntos.append((x / q, y / q))
+        arcos.append(puntos)
 
     def anillo(indices: list[int]) -> list[Punto]:
         fuera = []
@@ -84,45 +73,3 @@ def seguido(anillo: list[Punto]) -> list[Punto]:
         suma += 360 if x1 - x0 < -180 else -360 if x1 - x0 > 180 else 0
         fuera.append((x1 + suma, y1))
     return fuera if suma == 0 else anillo
-
-
-@lru_cache(maxsize=1)
-def trazos() -> tuple[list[list[Punto]], list[list[Punto]]]:
-    """(las costas, las fronteras): cada línea una sola vez, que es como se dibujan. Una frontera es la que comparten dos
-    países; la de un solo país es su costa."""
-    d, arcos = _leido()
-    veces = [0] * len(arcos)
-    for p in d["paises"]:
-        for poligono in p["poligonos"]:
-            for anillo in poligono:
-                for i in anillo:
-                    veces[i if i >= 0 else ~i] += 1
-    return [a for a, n in zip(arcos, veces) if n == 1], [a for a, n in zip(arcos, veces) if n > 1]
-
-
-def mercator(lat: float, tope: float = 84.0) -> float:
-    """La altura de una latitud en un mapa Mercator, en grados de longitud del ecuador; pasado el `tope`, la del tope."""
-    lat = max(-tope, min(tope, lat))
-    return math.degrees(math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)))
-
-
-def adelgaza(ps: list[Punto], fino: float) -> list[Punto]:
-    """El trazo sin los puntos que se apartan de él menos de `fino` (Douglas-Peucker). Sus dos puntas se quedan."""
-    if len(ps) < 3:
-        return list(ps)
-    deja, pila = {0, len(ps) - 1}, [(0, len(ps) - 1)]
-    while pila:
-        i, j = pila.pop()
-        (ax, ay), (bx, by) = ps[i], ps[j]
-        dx, dy = bx - ax, by - ay
-        largo2, peor, lejos = dx * dx + dy * dy, 0.0, -1
-        for k in range(i + 1, j):
-            px, py = ps[k][0] - ax, ps[k][1] - ay
-            u = min(1.0, max(0.0, (px * dx + py * dy) / largo2)) if largo2 else 0.0
-            d = (px - u * dx) ** 2 + (py - u * dy) ** 2
-            if d > peor:
-                peor, lejos = d, k
-        if peor > fino * fino:
-            deja.add(lejos)
-            pila += [(i, lejos), (lejos, j)]
-    return [ps[k] for k in sorted(deja)]
