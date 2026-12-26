@@ -10,3 +10,5 @@ La lluvia de Teutoburgo y el atardecer de Zama son la luz del dibujo, no un dato
 
 Las fronteras son las de Cliopatria, aproximadas. Donde las trae cortadas a rectas, el mapa las redondea y las acerca al relieve
 para no decir una precisión que no tienen; el año y el territorio son los suyos.
+De 212 a 202 a. C. dan por romana a Numidia, que era aliada; no vuelve a salir hasta el 46 a. C., cuando fue provincia. Por eso
+`roma_t` salta esas formas en `mapa.json`.
