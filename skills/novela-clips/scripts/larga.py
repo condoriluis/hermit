@@ -477,7 +477,7 @@ def armar(destino: Path, rehacer: bool) -> None:
                 r["hasta"] = round(2.0 if r.get("congelarEn") is not None else parte.fin(c if c in parte.rutas else r_fuente(parte, c)), 4)
             if gana != 1.0:
                 vol = r.get("volumen")
-                r["volumen"] = round(min(2.0, (1.0 if vol is None else float(vol)) * gana), 3)
+                r["volumen"] = round(min(2.0, (1.0 if vol is None else float(vol)) * gana), 2)
             clips[nuevo[c]] = r
             if c in ids:
                 orden.append(nuevo[c])
@@ -516,7 +516,7 @@ def armar(destino: Path, rehacer: bool) -> None:
             if (x := audio_en(parte, a, viejos, propios, final(todos))) is not None:
                 origen = {"origenClip": nuevo[a["origenClip"]]} if a.get("origenClip") else {}
                 audios.append({**x, **origen, "id": f"c{n}-{a.get('id')}", "src": archivo(a["src"]),
-                               "volumen": round(min(2.0, float(a.get("volumen", 1)) * gana), 3)})
+                               "volumen": round(min(2.0, float(a.get("volumen", 1)) * gana), 2)})
         if isinstance(parte.doc.get("subtitulos"), list):
             subs = parte.lista("subtitulos")
         else:
