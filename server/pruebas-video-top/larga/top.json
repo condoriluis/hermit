@@ -1,0 +1,195 @@
+{
+  "formato": "horizontal",
+  "version": "larga",
+  "dura": 165,
+  "titulo": "¿Cuál es el puente más largo de la ruta Nevada?",
+  "portada_titulo": "El puente más largo",
+  "aspecto": { "mundo": "lamina", "color": "selva" },
+  "estructura": "duelos",
+  "criterio": {
+    "mide": "largo total",
+    "unidad": "m",
+    "orden": "mayor",
+    "hecho": "H1",
+    "texto": "De orilla a orilla, en metros"
+  },
+  "puestos": [
+    { "puesto": 4, "nombre": "Puente Arrayán", "valor": 310, "hecho": "H2", "foto": "fuentes/imagenes/arrayan.png" },
+    { "puesto": 3, "nombre": "Puente Molle", "valor": 480, "hecho": "H3", "foto": "fuentes/imagenes/molle.png" },
+    { "puesto": 2, "nombre": "Puente Quilla", "valor": 720, "hecho": "H4", "foto": "fuentes/imagenes/quilla.png" },
+    { "puesto": 1, "nombre": "Puente Cóndor", "valor": 1250, "hecho": "H6", "foto": "fuentes/imagenes/condor.png" }
+  ],
+  "momentos": [
+    { "palabra": "Cuál es el", "titulo": "¿Cuál es el puente más largo de la ruta Nevada?" },
+    { "palabra": "Gana el que", "criterio": true },
+    { "palabra": "Primer duelo", "duelo": [4, 3] },
+    {
+      "palabra": "Está en el",
+      "de": 4,
+      "hecho": "H2",
+      "mapa": { "nombre": "Valle Hondo", "lon": -69.9, "lat": -22.4, "que": "Donde el río baja casi seco" }
+    },
+    {
+      "palabra": "Sus tablones son",
+      "de": 4,
+      "hecho": "H2",
+      "antes_ahora": {
+        "antes": { "foto": "fuentes/imagenes/arrayan-roto.png", "rotulo": "1962" },
+        "ahora": { "foto": "fuentes/imagenes/arrayan.png", "rotulo": "Hoy" },
+        "que": "En 1962 se cerró: faltaba la mitad"
+      }
+    },
+    {
+      "palabra": "Hoy se cruza",
+      "de": 4,
+      "hecho": "H2",
+      "cifra": {
+        "valor": "12 personas",
+        "que": "Las que pasan a la vez, y ni una más",
+        "cuantas": 12,
+        "forma": "persona"
+      }
+    },
+    {
+      "palabra": "Del otro lado",
+      "de": 3,
+      "hecho": "H3",
+      "foto": "fuentes/imagenes/molle.png",
+      "dato": "Es de piedra: el truco está en el arco"
+    },
+    {
+      "palabra": "El peso baja",
+      "de": 3,
+      "hecho": "H3",
+      "dibujo": {
+        "que": "El peso baja y las piedras se empujan",
+        "pasos": [
+          { "nombre": "El peso", "forma": "auto" },
+          { "nombre": "Las piedras", "forma": "roca" },
+          { "nombre": "El suelo", "forma": "montana" }
+        ]
+      }
+    },
+    {
+      "palabra": "Y tiene una",
+      "de": 3,
+      "hecho": "H3",
+      "detalle": {
+        "foto": "fuentes/imagenes/molle.png",
+        "foco": [0.5, 0.435, 0.05],
+        "que": "El cantero dejó una estrella en la piedra del centro"
+      }
+    },
+    { "palabra": "Vamos con los", "gana": 3 },
+    { "palabra": "Segundo duelo", "duelo": [3, 2] },
+    {
+      "palabra": "Antes cruzar el",
+      "de": 2,
+      "hecho": "H4",
+      "dibujo": {
+        "que": "De 6 horas por el camino viejo a 10 minutos",
+        "pasos": [{ "nombre": "6 horas", "forma": "montana" }, { "nombre": "10 minutos", "forma": "puente" }]
+      }
+    },
+    {
+      "palabra": "Debajo hay una",
+      "de": 2,
+      "hecho": ["H4", "H5"],
+      "escala": {
+        "que": "Hay 140 metros hasta el agua",
+        "unidad": "m",
+        "cosas": [
+          { "nombre": "Una casa", "mide": 7, "forma": "casa", "conocida": true },
+          { "nombre": "La caída", "mide": 140, "trazo": "M0 0H34V100H0Z", "caja": [34, 100] }
+        ]
+      }
+    },
+    {
+      "palabra": "Y no está",
+      "de": 2,
+      "hecho": "H4",
+      "dibujo": {
+        "que": "Con el calor el acero crece: las juntas le dan sitio",
+        "partes": [
+          { "nombre": "La vía", "punto": [0.2, 0.3] },
+          { "nombre": "La junta", "punto": [0.5, 0.42] },
+          { "nombre": "El pilar", "punto": [0.78, 0.75] }
+        ],
+        "trazos": [
+          "M0 30H46V42H0Z",
+          "M54 30H100V42H54Z",
+          "M46 32L48 40L50 32L52 40L54 32",
+          "M16 42V96H28V42",
+          "M72 42V96H84V42",
+          "M4 96H96"
+        ]
+      }
+    },
+    {
+      "palabra": "De cada 5",
+      "de": 2,
+      "hecho": "H4",
+      "cifra": { "valor": "4 de cada 5", "que": "trenes de la ruta pasan por aquí", "partes": [4, 5], "forma": "bus" }
+    },
+    { "palabra": "Los metros", "gana": 2 },
+    { "palabra": "Y queda el", "duelo": [2, 1] },
+    {
+      "palabra": "El Cóndor cuelga",
+      "de": 1,
+      "hecho": "H6",
+      "dibujo": {
+        "que": "Los cables suben el peso y las torres lo bajan",
+        "forma": "puente",
+        "partes": [
+          { "nombre": "La torre", "punto": [0.195, 0.1] },
+          { "nombre": "El cable", "punto": [0.6, 0.53] },
+          { "nombre": "La punta enterrada", "punto": [0.97, 0.7] }
+        ]
+      }
+    },
+    {
+      "palabra": "En 1998 aquí",
+      "de": 1,
+      "hecho": "H6",
+      "antes_ahora": {
+        "antes": { "foto": "fuentes/imagenes/balsa.png", "rotulo": "1998" },
+        "ahora": { "foto": "fuentes/imagenes/condor.png", "rotulo": "Hoy" },
+        "que": "Antes solo había una balsa"
+      }
+    },
+    {
+      "palabra": "Y cada vez",
+      "de": 1,
+      "hecho": "H6",
+      "cifra": {
+        "valor": "14,000",
+        "que": "autos al día en 2020",
+        "serie": [["2000", 3000], ["2010", 8000], ["2020", 14000]]
+      }
+    },
+    {
+      "palabra": "Lo más difícil",
+      "de": 1,
+      "hecho": "H6",
+      "clip": "fuentes/imagenes/mar.mp4",
+      "ilustra": true,
+      "dato": "Con el viento se mueve hasta un metro"
+    },
+    {
+      "palabra": "Para verlo entero",
+      "de": 1,
+      "hecho": ["H6", "H7"],
+      "escala": {
+        "que": "Al lado de un campo de fútbol",
+        "eje": "largo",
+        "unidad": "m",
+        "cosas": [
+          { "nombre": "Campo de fútbol", "mide": 105, "forma": "cancha", "conocida": true },
+          { "nombre": "Puente Cóndor", "mide": 1250, "forma": "puente" }
+        ]
+      }
+    },
+    { "palabra": "Llegó la hora", "gana": 1 },
+    { "palabra": "Tú cuál de", "cierre": "¿Tú cuál cruzarías caminando?" }
+  ]
+}
