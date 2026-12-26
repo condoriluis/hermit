@@ -104,7 +104,7 @@ FUENTE_GANCHO = "ArchivoBlack-Regular.ttf"
 GANCHO_HASTA, GANCHO_FUNDIDO, GANCHO_LETRA, GANCHO_Y = 2.5, 0.3, 0.055, 0.30
 # La letra de cada estilo karaoke en el Editor (los ids de `shared/recortes.ts`).
 FUENTE_EDITOR = {"BebasNeue-Regular.ttf": "bebas", "Anton-Regular.ttf": "anton", "ArchivoBlack-Regular.ttf": "archivo",
-                 "VarelaRound-Regular.ttf": "varela", "CourierPrime-Bold.ttf": "courier"}
+                 "VarelaRound-Regular.ttf": "varela", "CourierPrime-Bold.ttf": "courier", "Figtree-Bold.ttf": "figtree"}
 
 
 def acento_hex(c: dict) -> str | None:
@@ -513,11 +513,18 @@ def taller_de(datos: dict, fuente: Path, total: float, formato: str, k: int, slu
 
     def filas_de(nombre: str, gancho: str, palabras: list, c: dict | None, *mas) -> dict:
         estilo = estilo_del(c) if c else None
-        if estilo and montaje.forma_de(datos) != "clasico":
-            # Con sello se leen de lejos: más grandes que los de siempre.
-            estilo["tam_v"] *= 1.33
-            estilo["tam_h"] *= 1.2
-        return filas(nombre, gancho, palabras, estilo, *mas)
+        if not estilo or montaje.forma_de(datos) == "clasico":
+            return filas(nombre, gancho, palabras, estilo, *mas)
+        # Con sello se leen de lejos: más grandes que los de siempre, con más letra que contorno y sin una palabra suelta.
+        estilo["tam_v"] *= 1.33
+        # Las letras estrechas, un poco más: en horizontal se ven chicas.
+        estilo["tam_h"] *= 1.5 if estilo["archivo"].startswith(("Anton", "Bebas")) else 1.2
+        estilo["contorno"] *= 0.55
+        if estilo["archivo"] == "VarelaRound-Regular.ttf":
+            estilo |= {"fuente": "Figtree", "archivo": "Figtree-Bold.ttf"}
+        doc = filas(nombre, gancho, palabras, estilo, *mas)
+        doc["subtitulos"] = montaje.piezas.sin_sueltas(doc["subtitulos"])
+        return doc
 
     return montaje.Taller(
         proyecto=PROYECTO, datos=datos, fuente=fuente, total=total, medidas=medidas(fuente), formato=formato, ancho=ancho, alto=alto,

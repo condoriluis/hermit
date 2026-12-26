@@ -5,8 +5,13 @@ introducción y la transición con que entra el clip. Lo elige `gancho_forma` en
 «clasico» es el gancho de siempre, el que sale sin elegir nada.
 """
 import struct
+import sys
 import zlib
 from pathlib import Path
+
+# La suya y la de video-base: con `python -I` ninguna está.
+sys.path.append(str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
 
 # Las palabras fijas que se dibujan, por idioma de la pieza (`idioma` en cortes.json). Ninguna se escribe en otro sitio.
 FIJOS = {
@@ -18,19 +23,19 @@ FIJOS = {
 # una de esas dos letras; `sitio`, dónde va el gancho si no hay una cara; `entra`, su animación; `lleva`, la transición; `mayusculas`,
 # si sus titulares van en ellas.
 SELLOS = {
-    "placa": {"titulo": "archivo", "portada": "ArchivoBlack-Regular.ttf", "texto": "varela", "subtitulos": "archivo", "acento": "amarillo", "sitio": "arriba",
+    "placa": {"titulo": "archivo", "portada": "ArchivoBlack-Regular.ttf", "texto": "figtree", "subtitulos": "archivo", "acento": "amarillo", "sitio": "arriba",
               "entra": ("slide", {"dur": 0.26, "curva": "suave", "direccion": "arriba", "recorrido": 0.9}),
               "panel": ("#14171c", "#0b0d10"), "tinta": "#ffffff", "apagada": "#aeb6c2",
               "tono": {"filtro": "bn", "intensidad": 0.82, "contraste": 1.08}, "lleva": ("latigazo", 0.3, {})},
-    "golpe": {"titulo": "anton", "portada": "Anton-Regular.ttf", "texto": "varela", "subtitulos": "top", "acento": "rojo", "sitio": "abajo",
+    "golpe": {"titulo": "anton", "portada": "Anton-Regular.ttf", "texto": "figtree", "subtitulos": "top", "acento": "rojo", "sitio": "abajo",
               "entra": ("palabras", {"dur": 0.16, "curva": "suave", "porPalabra": 0.06, "recorrido": 0.25}),
               "mayusculas": True, "panel": ("#1b0f12", "#0c0708"), "tinta": "#ffffff", "apagada": "#c9b3b5",
               "tono": {"filtro": "cinematografico", "intensidad": 0.9, "saturacion": 0.7}, "lleva": ("latigazo", 0.3, {"dir": "arriba"})},
-    "titular": {"titulo": "newsreader", "portada": "Newsreader-Bold.ttf", "texto": "varela", "subtitulos": "varela", "acento": "naranja", "sitio": "abajo",
+    "titular": {"titulo": "newsreader", "portada": "Newsreader-Bold.ttf", "texto": "figtree", "subtitulos": "varela", "acento": "naranja", "sitio": "abajo",
                 "entra": ("fade", {"dur": 0.25, "curva": "suave"}),
                 "panel": ("#221c16", "#120f0b"), "tinta": "#fbf3e6", "apagada": "#cdbfab",
                 "tono": {"filtro": "calido", "intensidad": 0.55, "saturacion": 0.75}, "lleva": ("desenfoque", 0.45, {})},
-    "margen": {"titulo": "bebas", "portada": "BebasNeue-Regular.ttf", "texto": "varela", "subtitulos": "minimal", "acento": "cyan", "sitio": "abajo",
+    "margen": {"titulo": "bebas", "portada": "BebasNeue-Regular.ttf", "texto": "figtree", "subtitulos": "minimal", "acento": "cyan", "sitio": "abajo",
                "entra": ("slide", {"dur": 0.3, "curva": "suave", "direccion": "abajo", "recorrido": 0.5}),
                "mayusculas": True, "panel": ("#0e1a26", "#070d14"), "tinta": "#f4faff", "apagada": "#a9bfd1",
                "tono": {"filtro": "frio", "intensidad": 0.6, "saturacion": 0.7}, "lleva": ("empuje", 0.4, {"dir": "izquierda"})},
@@ -50,9 +55,10 @@ def medir(texto: str, fuente: str, tam: float, plantilla: str = "titulo") -> flo
     return (unir.ancho_em(texto, e["espaciado"], clave, True) * tam) + 2 * (e["rellenoX"] + e["borde"])
 
 
-def renglones(texto: str, fuente: str, tam: int, ancho: float, tope: int, plantilla: str = "titulo", junto: str = "") -> tuple[list[str], int]:
+def renglones(texto: str, fuente: str, tam: int, ancho: float, tope: int, plantilla: str = "titulo", junto: str = "", minimo: int = 1) -> tuple[list[str], int]:
     """El texto en los menos renglones que se pueda, parejos y sin dejar un «de» o un «la» al final, y con qué letra cabe.
-    Se parte donde acaba una frase, y nunca por la mitad de `junto`, si se puede: por eso la letra baja hasta un quinto."""
+    Se parte donde acaba una frase, y nunca por la mitad de `junto`, si se puede: por eso la letra baja hasta un quinto.
+    `minimo`, los renglones que lleva por lo menos."""
     ps = texto.split()
     junto = " ".join(junto.lower().split())
 
@@ -90,14 +96,12 @@ def renglones(texto: str, fuente: str, tam: int, ancho: float, tope: int, planti
     while letra > 20:
         if mejor and letra < desde * 0.8:
             break
-        for n in range(1, min(tope, len(ps)) + 1):
+        for n in range(min(minimo, len(ps)), min(tope, len(ps)) + 1):
             if hallado := partir(n, letra):
                 desde = desde or letra
-                cuesta = feo(hallado[1]) + 4 * (1 - letra / desde)
+                cuesta = feo(hallado[1]) + 4 * (1 - letra / desde) + 0.3 * (n - minimo)
                 if mejor is None or cuesta < mejor[0]:
                     mejor = (cuesta, hallado[1], letra)
-                if mejor[0] <= 0:
-                    return mejor[1], mejor[2]
                 break
         letra -= 2
     if mejor:
@@ -160,6 +164,17 @@ def panel(archivo: Path, ancho: int, alto: int, colores: tuple[str, str], acento
         return r if filo == "abajo" else r[:i * 4] + raya * max(grueso - i, 0) + r[max(grueso, i) * 4:]
 
     _png(archivo, ancho, alto, (fila(y) for y in range(alto)))
+
+
+def halo(archivo: Path, lado: int, color: str, fuerza: float) -> None:
+    """Una luz redonda que se apaga del todo antes de su borde: lo que se mueve dentro de un panel."""
+    r, g, b = _rgb(color)
+
+    def fila(y: int) -> bytes:
+        dy = (2 * y / lado - 1) ** 2
+        return b"".join(bytes((r, g, b, round(255 * fuerza * max(0.0, 1 - (2 * x / lado - 1) ** 2 - dy) ** 2))) for x in range(lado))
+
+    _png(archivo, lado, lado, (fila(y) for y in range(lado)))
 
 
 def liso(archivo: Path, color: str) -> None:
