@@ -5,11 +5,13 @@ El sonido de un clip (la risa, el mar, lo que alguien dice) sale nivelado, con s
 hueco va ya dentro de la cama, así que en el Editor cada uno sigue siendo su pista.
 """
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
 
-from tonada import SR, _orillas, _ruido, _t, bombo, caja, campana, filtro, guardar, marimba
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importa director.py
+from tonada import SR, _orillas, _ruido, _t, bombo, caja, campana, filtro, guardar, marimba  # noqa: E402
 
 # A qué nivel queda lo que suena en un clip (RMS de sus partes con sonido, dBFS) y cuánto baja la música mientras: el ambiente
 # acompaña; lo que se dice manda.
