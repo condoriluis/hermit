@@ -52,7 +52,7 @@ Isla, personas, cifras y fuentes inventadas para probar «Política sin filtro»
 
 ## H9 · Lo que respondió Quiroga
 
-- Dato: Marta Quiroga respondió por escrito el 8 de abril de 2025.
+- Dato: Marta Quiroga respondió por escrito el 8 de abril de 2025. Habla de 14 m de terreno blando bajo el estribo norte.
 - Cita: El primer cambio lo obligó una falla del terreno que nadie había medido.
 - Viva: sí
 - Estado: probado
@@ -67,7 +67,7 @@ Isla, personas, cifras y fuentes inventadas para probar «Política sin filtro»
 
 ## H11 · Prado no contestó
 
-- Dato: A Julián Prado se le escribió el 2 y el 9 de abril de 2025. Al 30 de abril de 2025 no había contestado.
+- Dato: A Julián Prado se le escribió el 2 y el 9 de abril de 2025. Al 30 de abril de 2025 no había contestado. Se le preguntó por los 2 cambios que firmó su gobierno.
 - Viva: sí
 - Estado: probado
 - Fuente: Correos de la redacción, abr 2025

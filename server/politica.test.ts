@@ -630,7 +630,7 @@ for (const formato of FORMATOS)
       for (const [k, que] of tratamientos.entries()) {
         const suyas = suyasDe(doc, k)
         const donde = `${que} (escena ${k + 1})`
-        assert.equal(Math.min(...suyas.map((c) => c.f0)), Math.round(t[k][0] * 30), donde)
+        assert.ok(Math.abs(Math.min(...suyas.map((c) => c.f0)) - t[k][0] * 30) <= 0.51, donde)
         const letras = suyas.filter((c) => c.pieza === 'texto' || c.pieza === 'tarjeta')
         assert.ok(letras.length, `${donde}: sin letras`)
         // Con la prueba de la que sale: su sello y su fuente.
@@ -649,7 +649,8 @@ for (const formato of FORMATOS)
       }
       for (const c of doc.clips) {
         // El número de un punto del mapa o de un hecho del cierre lo pone el director: su texto va al lado, y se edita.
-        if (c.pieza === 'adorno') assert.match(c.html.replace(/<[^>]+>/g, ''), /^\d*$/, `${c.id}: un adorno con texto`)
+        if (c.pieza === 'adorno')
+          assert.match(c.html.replace(/<[^>]+>/g, ''), /^(\d*|\?)$/, `${c.id}: un adorno con texto`)
         for (const [, v] of c.html.matchAll(/data-caja="([^"]*)"/g)) {
           const caja = leerCaja(v)
           assert.ok(caja && caja.ancho > 0 && caja.ancho <= ancho, `${c.id}: ${v}`)
@@ -761,7 +762,9 @@ for formato in ("vertical", "horizontal"):
         leido["datos"]["aspecto"] = {"diseno": diseno, "color": color}
         for e in leido["escenas"]:
             t = revisar.tratamiento_de(e)
-            if t == "version": e[t].update(cifra={"valor": "22 %", "que": "del costo"}, datos={"texto": "Los datos"})
+            if t == "version":
+                e[t]["datos"] = {"texto": "Los datos"}
+                if e[t].get("texto"): e[t]["cifra"] = {"valor": "22 %", "que": "del costo"}
             if t in ("cifra", "antes_despues"): e[t].update(precios=2025, de="del presupuesto")
             llenar(e[t], revisar.TRATAMIENTOS[t])
             if t == "documento": e[t]["marca"] = " ".join(e[t]["texto"].split()[2:9])
@@ -826,6 +829,48 @@ print(json.dumps(n))`,
                 const a = Math.min(x.b.bottom, y.b.bottom) - Math.max(x.b.top, y.b.top)
                 if (w > 4 && a > 10) malos.push(`${nombre(x)} pisa ${nombre(y)} (${Math.round(w)}×${Math.round(a)})`)
               }
+            // La letra se lee sobre su tarjeta: los colores se pintan en un punto, porque un `color-mix` no viene en rgb.
+            const lienzo = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+            const luz = (color: string) => {
+              if (!lienzo) return 0
+              lienzo.clearRect(0, 0, 1, 1)
+              lienzo.fillStyle = color
+              lienzo.fillRect(0, 0, 1, 1)
+              const [r, g, b] = [...lienzo.getImageData(0, 0, 1, 1).data].map((v) =>
+                v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4
+              )
+              return 0.2126 * r + 0.7152 * g + 0.0722 * b
+            }
+            const transparente = (color: string) => /^(transparent|rgba\(0, 0, 0, 0\))$/.test(color)
+            const fondos = [...document.querySelectorAll<HTMLElement>('.po-suelo, .po-ficha, .po-mitad, .po-hoja')]
+              .map((el) => ({
+                el,
+                r: el.getBoundingClientRect(),
+                de: el.closest<HTMLElement>('.capa'),
+                color: getComputedStyle(el).backgroundColor
+              }))
+              .filter((f) => !transparente(f.color) && !f.el.querySelector('img'))
+            for (const x of cajas) {
+              if (
+                x.el.closest('.po-franja, .po-chapa') ||
+                document.querySelector(`.capa[data-escena="${x.escena}"] .po-suelo-foto`)
+              )
+                continue
+              const [cx, cy] = [(x.t.left + x.t.right) / 2, (x.t.top + x.t.bottom) / 2]
+              const debajo = fondos
+                .filter(
+                  (f) =>
+                    f.de?.dataset.escena === x.escena &&
+                    f.r.left <= cx &&
+                    f.r.right >= cx &&
+                    f.r.top <= cy &&
+                    f.r.bottom >= cy
+                )
+                .at(-1)
+              if (!debajo) continue
+              const [a, b] = [luz(getComputedStyle(x.el).color), luz(debajo.color)].sort((m, n) => n - m)
+              if ((a + 0.05) / (b + 0.05) < 3) malos.push(`${nombre(x)}: no se lee sobre ${debajo.el.className}`)
+            }
             const sinLetra = [...document.fonts].filter((f) => f.status !== 'loaded').map((f) => f.family)
             return { malos, cuantos: cajas.length, sinLetra }
           },

@@ -96,11 +96,15 @@
 .po-chapa { background: var(--po-letra); color: var(--po-fondo); padding: 8px 20px; }
 .po-cambio { background: var(--po-papel); color: var(--po-tinta); padding: 13px 28px; }
 .po-chapa-reves { background: var(--po-reves-letra); color: var(--po-reves); padding: 10px 24px; }
+.po-espera { position: absolute; inset: 0; border: 4px solid color-mix(in srgb, var(--po-letra) 22%, transparent); }
+.po-espera-reves { border-color: color-mix(in srgb, var(--po-reves-letra) 22%, transparent); }
+.po-carta { fill: none; stroke: var(--po-reves-acento); stroke-width: 7; stroke-linejoin: round; }
 .po-flecha { fill: none; stroke: var(--po-acento); stroke-width: 13; }
 
 /* ---- la línea de las decisiones --------------------------------------------------------- */
 .po-camino { fill: none; stroke: var(--po-letra); stroke-width: 5; opacity: 0.25; }
 .po-camino-hecho { fill: none; stroke: var(--po-acento); stroke-width: 9; stroke-dasharray: 1 1.02; }
+.po-hito-espera { fill: var(--po-fondo); stroke: color-mix(in srgb, var(--po-letra) 40%, var(--po-fondo)); stroke-width: 5; }
 .po-hito { fill: var(--po-acento); }
 
 /* ---- la promesa ------------------------------------------------------------------------------ */
@@ -125,6 +129,7 @@
 .po-num-letra { font: 400 52px var(--po-subtitulos), sans-serif; fill: var(--po-sobre); text-anchor: middle; }
 .po-renglon { position: absolute; inset: 0; background: var(--po-letra); opacity: 0.3; }
 .po-en-acento, .po-en-acento .po-antetitulo { color: var(--po-sobre); }
+.po-signo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--po-titulo), serif; line-height: 1; color: color-mix(in srgb, var(--po-letra) 13%, transparent); }
 .po-pregunta { color: var(--po-acento); }
 
 /* ---- los subtítulos: los de siempre, según lo que tengan detrás ---------------------------------------- */

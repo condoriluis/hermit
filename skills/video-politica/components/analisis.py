@@ -159,12 +159,34 @@ class Toma:
             "lector": ('clipPath:"inset(0% 0% 100% 0%)"', 'clipPath:"inset(-20% -20% -20% -20%)"', 0.4, "none"),
             "tarjeta": ("scale:0.86,y:40,opacity:0", "scale:1,y:0,opacity:1", 0.5, "back.out(1.6)"),
         }[self.diseno["pasa"]]
+        if self.k == 0 and t <= ENTRA + 0.3:
+            return  # el video abre con su primera escena ya puesta, no con un cuadro vacío
         for n, i in enumerate(ids):
             self.a_(f"#{i}", desde, hasta, t + n * paso, dura, curva)
 
     def crece(self, sel: str, eje: str, x: float, y: float, t: float, dura: float = 0.6) -> None:
         """Una barra que sale de su eje; `x`, `y`, en las medidas del dibujo."""
         self.a_(sel, f'scale{eje}:0,svgOrigin:"{x:.0f} {y:.0f}"', f"scale{eje}:1", t, dura)
+
+    def espera(self, x: float, y: float, w: float, h: float, t: float) -> None:
+        """El sitio de lo que aún no se ha dicho, en un trazo fino: la mitad del cuadro no se queda vacía hasta entonces."""
+        if t > ENTRA + 0.5:
+            i = self.c.uid("espera")
+            self.capa(f'<div class="po-espera po-espera-{"reves" if "version" in self.e else "fondo"}" id="{i}"></div>', 2, "adorno", x, y, w, h)
+            self.a_(f"#{i}", "opacity:1", "opacity:0", t, 0.4, "none")
+
+    def camara(self, capas: list[dict]) -> None:
+        """La cámara nunca está del todo quieta: lo de la escena se acerca o se aleja un poco, por turnos, sin mover el margen
+        izquierdo, que es el de la franja.
+        El suelo, la franja de la prueba y una foto a todo el cuadro, que ya lleva la suya, no se mueven."""
+        if "foto" in self.e:
+            return
+        s0, s1 = (1.0, 1.035) if self.k % 2 == 0 else (1.035, 1.0)
+        for c in capas:
+            if c["z"] - self.z in (0, 7, 9):
+                continue
+            x, y = (float(re.search(rf"(?:^|;){lado}:(-?\d+)px", c["style"])[1]) for lado in ("left", "top"))
+            self.a_(f"#{c['id']}", f'scale:{s0},transformOrigin:"{self.sitio[0] - x:.0f}px {self.alto / 2 - y:.0f}px"', f"scale:{s1}", 0, self.sale - self.t0, "none")
 
     # ---- el suelo y la franja de la prueba
 
@@ -262,8 +284,10 @@ class Toma:
             puntos = "".join(f'<i class="{"po-ya" if n < llega else ""}"></i>' for n in range(total))
             cuenta = self.c.uid("cuenta")
             self.capa(f'<div class="po-cuenta po-franja-{tono}" id="{cuenta}">{puntos}</div>', 7, x=x, y=by + alto + 8 if arriba else by - 18, w=w, h=10)
-            self.a_(f"#{cuenta}", "opacity:0", "opacity:1", ENTRA, 0.3, "none")
-        self.a_(f"#{capa} .po-franja", 'clipPath:"inset(0% 100% 0% 0%)"', 'clipPath:"inset(-10% -1% -10% -1%)"', ENTRA, 0.45, "power2.out")
+            if self.k:
+                self.a_(f"#{cuenta}", "opacity:0", "opacity:1", ENTRA, 0.3, "none")
+        if self.k:
+            self.a_(f"#{capa} .po-franja", 'clipPath:"inset(0% 100% 0% 0%)"', 'clipPath:"inset(-10% -1% -10% -1%)"', ENTRA, 0.45, "power2.out")
         quita = alto + (56 if arriba else 44)
         return (x, y + quita, w, h - quita) if arriba else (x, y, w, h - quita)
 
@@ -425,6 +449,7 @@ def antes_despues(o: Toma, srcs: list[str]) -> None:
         lado, t = d[k], ENTRA if n == 0 else max(ENTRA, cambia)
         s = (x, y + n * (h + aire) / 2, w, (h - aire) / 2) if o.v else (x + n * (w + aire) / 2, y, (w - aire) / 2, h)
         caja_ = o.c.uid("lado")
+        o.espera(*s, t)
         if lado.get("foto"):
             img, i = o.imagen(srcs[van], n=van)
             o.capa(f'<div class="po-mitad po-{k}" id="{caja_}">{img}</div>', 3, "material", *s, hueco=o.huecos[van])
@@ -462,7 +487,8 @@ def decisiones(o: Toma, srcs: list[str]) -> None:
         en = [(x + paso * j + 26, eje) for j in range(n)]
         trazo = f"M{en[0][0]:.0f} {eje:.0f}H{en[-1][0]:.0f}"
     marcas = [o.c.uid("p") for _ in pasos]
-    puntos = "".join(f'<rect class="po-hito" id="{i}" x="{a - 18:.0f}" y="{b - 18:.0f}" width="36" height="36"/>' for i, (a, b) in zip(marcas, en))
+    puntos = "".join(f'<rect class="po-hito-espera" x="{a - 18:.0f}" y="{b - 18:.0f}" width="36" height="36"/>' for a, b in en)
+    puntos += "".join(f'<rect class="po-hito" id="{i}" x="{a - 18:.0f}" y="{b - 18:.0f}" width="36" height="36"/>' for i, (a, b) in zip(marcas, en))
     o.capa(f'<svg viewBox="0 0 {o.ancho} {o.alto}"><path class="po-camino" d="{trazo}"/><path class="po-camino-hecho" id="{linea}" pathLength="1" d="{trazo}"/>{puntos}</svg>', 3)
     for j, (p, t) in enumerate(zip(pasos, entra)):
         a, b = en[j]
@@ -487,6 +513,7 @@ def quien(o: Toma, srcs: list[str]) -> None:
         largo = ((h if o.v else w) - aire * (n - 1)) / n
         s = (x, y + j * (largo + aire), w, largo) if o.v else (x + j * (largo + aire), y, largo, h)
         ficha = o.c.uid("ficha")
+        o.espera(*s, t)
         o.capa(f'<div class="po-ficha po-{k}" id="{ficha}"></div>', 3, "adorno", *s)
         ids = o.letras([("po-antetitulo", o.r[k], 44, 1), ("po-actor", d[k]["quien"], 72, 2 if o.v else 4, {"titulo": True, "aire": 4}),
                         ("po-paso", d[k].get("que"), 46, 2 if o.v else 5, {"aire": 8})], s[0] + 44, s[1] + 18, s[2] - 88, s[3] - 36, medio=True, clase=f"po-en-{k}")
@@ -631,8 +658,8 @@ def version(o: Toma, srcs: list[str]) -> None:
     o.suelo("reves")
     x, y, w, h = o.franja("reves")
     # Lo que la respalda y lo que dicen los datos de ella: uno debajo del otro en vertical, y lado a lado en horizontal.
-    partes = [(k, d[k]) for k in ("cifra", "datos") if d.get(k)]
-    altos = [{"cifra": 200, "datos": 270}[k] if o.v else 230 for k, _ in partes]
+    partes = [*([("cifra", d["cifra"])] if d.get("cifra") else []), *(("intento", p) for p in d.get("intentos") or []), *([("datos", d["datos"])] if d.get("datos") else [])]
+    altos = [{"cifra": 200, "datos": 270 if len(partes) < 3 else 200, "intento": 150 if len(partes) < 3 else 118}[k] if o.v else 230 for k, _ in partes]
     abajo = (sum(altos) + 20 * (len(altos) - 1) if o.v else max(altos)) if partes else 0
     calla = d.get("sin_respuesta")
     ids = o.letras([("po-chapa po-chapa-reves", o.r["version"], 50, 1, {"borde": (48, 20)}), ("po-quien", d["quien"], 60, 2, {"titulo": True, "aire": 28}),
@@ -642,17 +669,24 @@ def version(o: Toma, srcs: list[str]) -> None:
     o.entran(ids)
     fx, fy = x, y + h - abajo
     for j, ((k, p), alto) in enumerate(zip(partes, altos)):
-        t = max(ENTRA, o.golpe(j, min(2.6, o.dura * (0.4 + 0.25 * j))))
+        t = max(ENTRA, o.golpe(j, min(2.6, o.dura * (0.3 + 0.2 * j))))
         fw = w if o.v else (w - 30 * (len(partes) - 1)) / len(partes)
         ficha = o.c.uid("ficha")
+        o.espera(fx, fy, fw, alto, t)
         o.capa(f'<div class="po-ficha po-ficha-reves" id="{ficha}"></div>', 3, "adorno", fx, fy, fw, alto)
         if k == "cifra":
             grande = min(fw * 0.38, 400)
             ids = o.letras([("po-valor", p["valor"], 130, 1, {"titulo": True, "alto": 1.02})], fx + 40, fy + 14, grande - 40, alto - 28, medio=True, clase="po-en-reves")
             ids += o.letras([("po-antetitulo", o.r["su_cifra"], 40, 1), ("po-paso", p["que"], 48, 3, {"aire": 4})], fx + grande + 30, fy + 12, fw - grande - 60, alto - 24, medio=True,
                             clase="po-en-reves")
+        elif k == "intento":
+            # Lo que se le mandó: un sobre con su fecha.
+            sobre = o.c.uid("sobre")
+            o.capa(f'<svg viewBox="0 0 110 80" id="{sobre}"><path class="po-carta" d="M5 5H105V75H5ZM5 5L55 46L105 5"/></svg>', 5, "adorno", fx + 40, fy + alto / 2 - 40, 110, 80)
+            ids = [sobre, *o.letras([("po-quien", p["fecha"], 54, 1, {"titulo": True}), ("po-paso", p["como"], 44, 1 if o.v else 2, {"aire": 2})], fx + 190, fy + 10, fw - 220, alto - 20, medio=True,
+                                    clase="po-en-reves")]
         else:
-            ids = o.letras([("po-antetitulo", o.r["datos"], 42, 1), ("po-paso", p["texto"], 50, 3, {"aire": 6})], fx + 40, fy + 14, fw - 80, alto - 28, medio=True, clase="po-en-reves")
+            ids = o.letras([("po-antetitulo", o.r["datos"], 42, 1 if o.v or len(partes) < 3 else 2), ("po-paso", p["texto"], 50, 3, {"aire": 6})], fx + 40, fy + 14, fw - 80, alto - 28, medio=True, clase="po-en-reves")
         o.entran([ficha, *ids], t, 0.08)
         fx, fy = (fx, fy + alto + 20) if o.v else (fx + fw + 30, fy)
 
@@ -671,6 +705,7 @@ def cierre(o: Toma, srcs: list[str]) -> None:
         t, b = max(ENTRA, o.golpe(j, ENTRA + 0.7 * j)), zona[1] + fila * j
         suyos = [i for i in dict.fromkeys([q["hecho"]] if isinstance(q["hecho"], str) else q["hecho"]) if i in o.van["numeros"]]
         num, raya = o.c.uid("num"), o.c.uid("raya")
+        o.espera(zona[0], b + (fila - 108) / 2, 92, 92, t)
         o.capa(f'<svg viewBox="0 0 92 92" id="{num}"><rect class="po-hito-num" x="2" y="2" width="88" height="88"/><text class="po-num-letra" x="46" y="64">'
                f'{o.van["numeros"][suyos[0]] if suyos else j + 1}</text></svg>', 5, "adorno", zona[0], b + (fila - 108) / 2, 92, 92)
         o.capa(f'<div class="po-renglon" id="{raya}"></div>', 4, "adorno", zona[0], b + fila - 8, zona[2], 4)
@@ -678,6 +713,10 @@ def cierre(o: Toma, srcs: list[str]) -> None:
         o.entran([num, *ids], t, 0.08)
         o.a_(f"#{raya}", 'scaleX:0,transformOrigin:"0% 50%"', "scaleX:1", t, 0.5)
     t = o.golpe(n, max(o.golpe(n - 1, ENTRA + 0.7 * (n - 1)) + 0.8, min(1.4, o.dura * 0.4)))
+    # Hasta que se pregunta, en su sitio espera el signo.
+    signo = o.c.uid("signo")
+    o.capa(f'<div class="po-signo" id="{signo}" style="font-size:{min(preg[3] * 0.9, 560):.0f}px">?</div>', 2, "adorno", *preg)
+    o.a_(f"#{signo}", "opacity:1", "opacity:0", max(ENTRA, t - 0.1), 0.35, "none")
     ids = o.letras([("po-pregunta", d["pregunta"]["texto"], 92 if o.v else 88, 5 if o.v else 7, {"titulo": True})], *preg, medio=True)
     o.entran(ids, max(ENTRA, t))
 
@@ -734,12 +773,12 @@ def subtitulos(c: Comp, lineas: list, formato: str, detras: list[tuple[float, st
                          f'{caja(ANCHO_SUBS[formato] - 120, tam, aspecto.FUENTES[aspecto.SUBTITULOS][1].removesuffix(" mixta"))}>{partes}</div>', 90000, pieza="subtitulo", style="inset:0")
 
 
-# Lo que suena con cada tratamiento: (cuánto después de entrar, efecto, volumen). Pocos y bajos: el peso lo ponen los hechos.
+# Lo que suena con cada tratamiento: (cuánto después de entrar, efecto, volumen). Solo donde pasa algo que se ve, y cada cosa con lo
+# suyo: el papel que entra, la raya que subraya, la cuenta que llega. Una declaración entra en silencio: ahí lo que pesa es la voz.
 SUENA = {
-    "documento": ((0.0, "swish_1", 0.07), (1.2, "click_2", 0.08)), "cifra": ((0.0, "swish_1", 0.06), (0.3, "click_1", 0.08)),
-    "antes_despues": ((0.0, "swish_1", 0.06),), "decisiones": ((0.0, "swish_1", 0.06),), "quien": ((0.0, "swish_1", 0.06),),
-    "promesa": ((0.0, "swish_1", 0.06), (0.9, "click_3", 0.07)), "declaracion": ((0.0, "click_1", 0.08),), "mapa": ((0.0, "swish_1", 0.06),),
-    "foto": ((0.0, "swish_1", 0.05),), "version": ((0.0, "subboom_1", 0.09),), "cierre": ((0.0, "impact_1", 0.07),), "capitulo": ((0.0, "impact_1", 0.09),),
+    "documento": ((0.0, "swish_1", 0.07), (1.2, "click_2", 0.08)), "cifra": ((0.3, "click_1", 0.08), (1.9, "click_3", 0.07)), "antes_despues": (), "decisiones": (),
+    "quien": (), "promesa": ((1.3, "click_3", 0.07),), "declaracion": (), "mapa": ((0.0, "swish_1", 0.06),), "foto": ((0.0, "swish_1", 0.05),),
+    "version": ((0.0, "subboom_1", 0.09),), "cierre": ((0.0, "impact_1", 0.07),), "capitulo": ((0.0, "impact_1", 0.09),),
 }
 
 
@@ -803,7 +842,9 @@ def componer(leido: dict, escenas_t: list[dict], srcs: list[list[str]], total: f
         sale = c.dur if k + 1 == len(escenas_t) else min(c.dur, e["t1"] + PASA + CUADRO)
         o = Toma(c, leido, k, e, sale, van, huecos[k] if huecos else None)
         c.escena(f"{k + 1} · {NOMBRES[t]}", e["t0"], e["t1"])
+        desde = len(c.els)
         DIBUJA[t](o, srcs[k])
+        o.camara(c.els[desde:])
         # El suelo llega al subtítulo a media pasada.
         detras.append((e["t0"] + (PASA / 2 if k else 0), o.sub))
     subtitulos(c, subs, leido["formato"], detras)

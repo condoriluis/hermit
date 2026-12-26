@@ -166,7 +166,8 @@
       "version": {
         "quien": "Marta Quiroga",
         "fecha": "8 abr 2025",
-        "texto": "El primer cambio lo obligó una falla del terreno que nadie había medido"
+        "texto": "El primer cambio lo obligó una falla del terreno que nadie había medido",
+        "cifra": { "palabra": "Habla de 14", "valor": "14 m", "que": "de terreno blando bajo el estribo norte" }
       }
     },
     {
@@ -188,7 +189,11 @@
       "version": {
         "quien": "Julián Prado",
         "fecha": "Abril de 2025",
-        "sin_respuesta": "Se le escribió el 2 y el 9 de abril"
+        "sin_respuesta": "Se le preguntó por los 2 cambios",
+        "intentos": [
+          { "palabra": "Se le escribió", "fecha": "2 abr 2025", "como": "Por correo" },
+          { "palabra": "y el 9", "fecha": "9 abr 2025", "como": "Por correo, con acuse" }
+        ]
       }
     },
     {

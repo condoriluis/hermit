@@ -45,6 +45,10 @@ SFX = SKILL / "sfx"
 FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
 
 
+# Lo que queda la última imagen cuando la voz termina, y lo que tarda en apagarse la música, en segundos.
+COLA, APAGA = 1.4, 1.2
+
+
 def con_tiempos(escenas: list[dict], segmentos: list[dict], total: float) -> list[dict]:
     """Cada escena con su `t0` y su `t1`, y en `golpes`, el segundo en que entra cada una de sus partes con `palabra` (None, las
     que entran solas)."""
@@ -149,6 +153,15 @@ def limpiar(proyecto: Path) -> None:
             pass
 
 
+def apagar(proyecto: Path, pistas: dict, total: float) -> None:
+    """El final: la música se apaga con la última imagen en vez de cortarse, en la mezcla y en su pista del Editor."""
+    entera, baja = proyecto / "public" / "sonido.wav", proyecto / "revision" / "mezcla.wav"
+    ffmpeg("-i", str(entera), "-af", f"afade=t=out:st={total - APAGA:.3f}:d={APAGA}", "-c:a", "pcm_s16le", str(baja))
+    os.replace(baja, entera)
+    if ganancias := (pistas.get("musica") or {}).get("ganancia"):
+        pistas["musica"]["ganancia"] = [round(g * max(0.0, min(1.0, (total - n * 0.05) / APAGA)), 4) for n, g in enumerate(ganancias)]
+
+
 def analizar(proyecto: Path, formato: str | None = None, nombre: str | None = None, imagenes: str | None = None, revisa: bool = False) -> None:
     leido, errores = revisar(proyecto, formato)
     if errores:
@@ -172,15 +185,17 @@ def analizar(proyecto: Path, formato: str | None = None, nombre: str | None = No
 
     reloj.paso("voz…")
     voz = la_voz(proyecto)
-    total = duracion(voz)
-    reloj.nota("voz", f"{total:.1f} s")
+    hablado = duracion(voz)
+    # La pregunta se queda un momento cuando la voz termina, sin pasar del tope de lo que monetiza.
+    total = hablado + (max(0.0, min(COLA, monetizar.SEGUNDOS[1] - 0.2 - hablado)) if datos.get("monetizar") else COLA)
+    reloj.nota("voz", f"{hablado:.1f} s")
 
     reloj.paso("transcripción…")
     segmentos = corregir(segmentos_de(voz, proyecto / "revision" / "transcripcion.json", transcribir, reloj), datos.get("corrige"))
 
     reloj.paso("escenas…")
     escenas_t = con_tiempos(leido["escenas"], segmentos, total)
-    if malos := ritmo_de_la_voz(escenas_t, leido, total):
+    if malos := ritmo_de_la_voz(escenas_t, leido, hablado):
         sys.exit("✗ Con la voz de verdad:\n  " + "\n  ".join(malos))
 
     reloj.paso("material…")
@@ -198,6 +213,7 @@ def analizar(proyecto: Path, formato: str | None = None, nombre: str | None = No
 
     reloj.paso("sonido…")
     pistas = sonar(proyecto, voz, [(t, SFX / f"{n}.wav", g) for t, n, g in analisis.cues_de(escenas_t)], total)
+    apagar(proyecto, pistas, total)
 
     reloj.paso("edición…")
     plantilla.al_dia(proyecto, SKILL, "Politica.tsx")

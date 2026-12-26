@@ -145,15 +145,16 @@ partes marcadas con ● también pueden llevar la suya, y entran al decirse. `he
 | `declaracion` | `{"texto", "quien", "cargo", "donde", "fecha", "contexto", "foto"}` | Lo que alguien dijo, tal cual, con lo que hace falta saber para entenderlo |
 | `mapa` | `{"titulo", "lugares": [{"nombre", "dato", "lon", "lat"} ●]}`, hasta 4 | Solo si el lugar importa |
 | `foto` | `{"archivo", "fecha", "lugar", "titular", "foco"}` | El archivo. Si no es la del hecho, `"ilustra": true` en vez de `fecha` y `lugar`; hecha con IA, `"ilustra": "ia"` |
-| `version` | `{"quien", "fecha", "texto" o "sin_respuesta", "cifra": {"valor", "que"} ●, "datos": {"texto"} ●}` | La otra versión: el cuadro cambia de fondo. `cifra` es la que la respalda, y `datos`, lo que dicen los datos de esa respuesta |
+| `version` | `{"quien", "fecha", "texto" o "sin_respuesta", "cifra": {"valor", "que"} ●, "intentos": [{"fecha", "como"} ●], "datos": {"texto"} ●}` | La otra versión: el cuadro cambia de fondo. `cifra` es la que la respalda; `intentos`, con `sin_respuesta`, cuándo y cómo se le preguntó; y `datos`, lo que dicen los datos de esa respuesta |
 | `cierre` | `{"hechos": [{"texto", "hecho"} ●], "pregunta": {"texto"} ●}`, 2 o 3 | La última escena, siempre |
 | `capitulo` | `{"titulo"}` | Solo en la larga. El primero abre la decisión |
 
 `de` acaba la frase «Porcentaje…»: «del presupuesto de 2025». `precios` es `"corrientes"` (sin descontar la inflación), el año al
 que se pasaron (`2025`), o `false` si no es dinero.
 
-**El ritmo.** Dos seguidas nunca llevan el mismo tratamiento; la corta usa cinco distintos o más, y la larga, siete o más. Pon
-lo que se dice en ese segundo.
+**El ritmo.** Dos seguidas nunca llevan el mismo tratamiento, ni son las dos solo texto (`declaracion` sin `foto`, `version` sin `cifra` ni
+`intentos`, `capitulo`, `cierre`); la corta usa cinco distintos o más, y la larga, siete o más. Pon
+lo que se dice en ese segundo, y alarga o acorta cada escena según lo que cuenta: todas iguales suenan a plantilla.
 
 **El aspecto se elige por el tema**, no por costumbre. `--revisa` avisa si repites el de uno de los últimos análisis, su orden o
 su arranque, y dice cuáles están libres. Si el usuario pidió ese, o es una `Serie:` que lo conserva, `"aspecto_fijo": true`.

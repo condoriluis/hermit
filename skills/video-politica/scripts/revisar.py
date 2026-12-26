@@ -59,6 +59,7 @@ TRATAMIENTOS = {
     "foto": {"archivo": ("img", 0, True), "titular": T(80, False), "fecha": T(24, False), "lugar": T(40, False), "ilustra": ("ilustra", 0, False),
              "foco": ("zona", 2, False)},
     "version": {"quien": T(48), "fecha": T(24), "texto": T(180, False), "sin_respuesta": T(130, False),
+                "intentos": ("lista", {"fecha": T(16), "como": T(34), **GOLPE}, (1, 3)),
                 "cifra": ("obj", {"valor": T(12), "que": T(60), **GOLPE}, False), "datos": ("obj", {"texto": T(120), **GOLPE}, False)},
     "cierre": {"hechos": ("lista", {"texto": T(74), "hecho": ("hecho", 0, True), **GOLPE}, (2, 3)), "pregunta": ("obj", {"texto": T(120), **GOLPE}, True)},
     "capitulo": {"titulo": T(44)},
@@ -156,6 +157,13 @@ def archivos_de(e: dict) -> list[dict]:
     return []
 
 
+def solo_letra(e: dict) -> bool:
+    """Si una escena no enseña más que palabras: ni una foto, ni una gráfica, ni un papel."""
+    t = tratamiento_de(e)
+    d = e[t] if isinstance(e[t], dict) else {}
+    return t in ("capitulo", "cierre") or (t == "declaracion" and not d.get("foto")) or (t == "version" and not (d.get("cifra") or d.get("intentos")))
+
+
 def trozos(e: dict) -> list[dict]:
     """Las partes de una escena que pueden entrar con su propia `palabra`, en el orden en que se ven."""
     t = tratamiento_de(e)
@@ -165,7 +173,7 @@ def trozos(e: dict) -> list[dict]:
     if t == "quien":
         return [d[k] for k in ("decide", "paga", "recibe") if isinstance(d.get(k), dict)]
     if t == "version":
-        return [d[k] for k in ("cifra", "datos") if isinstance(d.get(k), dict)]
+        return [x for x in (d.get("cifra"), *(d.get("intentos") or []), d.get("datos")) if isinstance(x, dict)]
     if t == "cierre":
         return [*d["hechos"], d["pregunta"]]
     return list({"decisiones": d.get("pasos"), "mapa": d.get("lugares")}.get(t) or [])
@@ -231,6 +239,8 @@ def _campos(que: str, d, regla: dict, errores: list[str]) -> bool:
         v = d.get(k)
         if tipo == "lista":
             menos, mas = pide
+            if v is None and k == "intentos":  # solo con `sin_respuesta`: lo mira `_forma`
+                continue
             if not isinstance(v, list) or not menos <= len(v) <= mas:
                 errores.append(f"{que}: `{k}` es una lista de {menos} a {mas}")
             else:
@@ -296,6 +306,10 @@ def _forma(proyecto: Path, que: str, t: str, e: dict, errores: list[str]) -> boo
             errores.append(f"{que}: una foto de verdad lleva `fecha` y `lugar`; si no es la del hecho, `\"ilustra\": true` (y `\"ia\"` si se hizo con IA)")
     if t == "version" and bool(d.get("texto")) == bool(d.get("sin_respuesta")):
         errores.append(f"{que}: `version` lleva el `texto` de su respuesta o `sin_respuesta`, uno de los dos")
+    if t == "version" and d.get("sin_respuesta") and d.get("cifra"):
+        errores.append(f"{que}: `cifra` es la que respalda su respuesta: con `sin_respuesta` no va")
+    if t == "version" and bool(d.get("sin_respuesta")) != bool(d.get("intentos")):
+        errores.append(f"{que}: con `sin_respuesta`, y solo con ella, van los `intentos`: cuándo y cómo se le preguntó")
     if t == "cierre" and not d["pregunta"]["texto"].strip().endswith("?"):
         errores.append(f"{que}: el cierre pregunta: su `pregunta` acaba en «?»")
     return len(errores) == antes
@@ -619,6 +633,8 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
             bien.append(k)
         if k in repite:
             errores.append(repite[k])
+        elif k and t and orden[k - 1] and solo_letra(escenas[k - 1]) and solo_letra(e):
+            errores.append(f"{que}: dos pantallas seguidas de solo texto: ponle su `foto` a la `declaracion`, su `cifra` a la `version`, o entre las dos algo que se vea")
     errores += variedad.pocos([t for t in orden if t != "capitulo"], regla["tratamientos"], "un análisis " + ("corto" if version == "corta" else "largo"))
 
     if len(bien) < len(escenas):

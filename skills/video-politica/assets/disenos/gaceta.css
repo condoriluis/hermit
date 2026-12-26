@@ -12,4 +12,4 @@
 .po-ficha.po-paga { background: var(--po-acento); border-color: var(--po-acento); }
 .po-ficha-reves { border-color: var(--po-reves-letra); }
 .po-mitad.po-antes { background: none; box-shadow: inset 0 0 0 3px var(--po-letra); }
-.po-hito { rx: 18px; }
+.po-hito, .po-hito-espera { rx: 18px; }
