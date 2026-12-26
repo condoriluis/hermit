@@ -50,7 +50,7 @@ export const mil = (n: number) =>
 
 /**
  * `x` de cada video medido, con sus vistas y la mediana de su canal de ahora: si la API da sus vistas al día o el canal se
- * vuelve a leer, cambia. Un video corto de YouTube, o de un canal sin muestra suficiente, no lleva `x`; en TikTok e
+ * vuelve a leer, cambia. Un video corto de un canal de videos largos, o de uno sin muestra suficiente, no lleva `x`; en TikTok, Shorts e
  * Instagram cuentan todos (`cuenta`).
  */
 export function medir(inv: Investigacion) {
@@ -247,9 +247,9 @@ function temasDe(
 /** Lo que dice la transcripción, y cómo se cuentan los ganchos y los temas: igual en YouTube y en vertical. */
 const CRITERIOS_LO_DICHO = {
   transcripciones:
-    'Lo que se dice en cada video está entero en transcripciones/<id>.json (léelo con Read): de los subtítulos en YouTube, del audio con Whisper en TikTok e Instagram. Cada outlier termina en «dice: «…»» (su gancho dicho) o en «sin voz» (música o solo texto: su gancho está en la imagen, que la transcripción no ve). Lo que se ve en pantalla no está.',
+    'Lo que se dice en cada video está entero en transcripciones/<id>.json (léelo con Read): de los subtítulos en YouTube (también en los Shorts), del audio con Whisper en TikTok e Instagram. Cada outlier termina en «dice: «…»» (su gancho dicho) o en «sin voz» (música o solo texto: su gancho está en la imagen, que la transcripción no ve). Lo que se ve en pantalla no está.',
   ganchos:
-    'Tipos de gancho dicho, sobre lo que se dice al principio (3 s en vertical, 30 s en YouTube; «pide comentar», en todo el video), en los videos comparables transcritos con voz. pasan: x > 1. Compara con muestra.pasanSuMediana: un tipo solo destaca si pasa claro de esa base. El patrón es tosco: lee las transcripciones antes de citar una tasa.',
+    'Tipos de gancho dicho, sobre lo que se dice al principio (3 s en vertical, 30 s en los videos largos; «pide comentar», en todo el video), en los videos comparables transcritos con voz. pasan: x > 1. Compara con muestra.pasanSuMediana: un tipo solo destaca si pasa claro de esa base. El patrón es tosco: lee las transcripciones antes de citar una tasa.',
   temas:
     'Los videos agrupados por lo que dicen (título o descripción y transcripción, en vectores de un modelo multilingüe local): un tema junta lo que habla de lo mismo aunque use otras palabras u otro idioma. El nombre son sus palabras más distintivas, no un título: decide tú qué tema es. pasanSuMediana y outliers, como en muestra.'
 }
@@ -468,7 +468,8 @@ function filaV(v: VideoYT, hoy: number, aqui?: string, temas?: Temas | null) {
     c !== undefined && `${c} comp/mil`,
     k !== undefined && `${k} com/mil`,
     v.segundos && `${Math.round(v.segundos)} s`,
-    (v.fecha ?? 'sin fecha') + (viejo(v.fecha, hoy) ? ', viejo' : ''),
+    (v.fecha ?? (v.red !== 'youtube' ? 'sin fecha' : v.leido ? 'YouTube ya no lo tiene' : 'fecha sin leer')) +
+      (viejo(v.fecha, hoy) ? ', viejo' : ''),
     v.pagado && 'pagado',
     v.canal,
     `«${desc(v)}»`,
@@ -498,7 +499,7 @@ function señales(vs: VideoYT[]) {
 }
 
 /**
- * `resumen.json` de un canal vertical (TikTok e Instagram), para la skill `ideas-vertical`. La misma cuenta que en
+ * `resumen.json` de un canal vertical (TikTok, Instagram y YouTube Shorts), para la skill `ideas-vertical`. La misma cuenta que en
  * YouTube, más lo que en vertical dice si un video sirve para vender: guardados y compartidos por mil, y lo que piden los
  * comentarios de los outliers.
  */
@@ -519,6 +520,10 @@ function resumirVertical(toda: Investigacion, canal: Canal, hoy: number, extra: 
   const otros = [...new Set(buenos.flatMap((v) => v.de).filter((d) => !terminos.has(d)))]
   const redDe = (x: { red?: string }) => x.red ?? 'tiktok'
   const buscada = new Set(inv.terminos.map((t) => `${redDe(t)} ${t.termino}`))
+  // Las frases que una red no buscó (sin sesión, o una investigación de antes de los Shorts).
+  const sinBuscar = (['tiktok', 'instagram', 'youtube'] as const)
+    .map((red) => [red, [...new Set([...canal.semillas, ...canal.vecinos])].filter((t) => !buscada.has(`${red} ${t}`))])
+    .filter(([, frases]) => frases.length)
   /**
    * Los outliers que trajo un origen. En una búsqueda, los de su red, y los de la otra si la frase no se buscó en ella (el
    * Instagram de las cuentas de TikTok, sin sesión de Instagram).
@@ -538,9 +543,11 @@ function resumirVertical(toda: Investigacion, canal: Canal, hoy: number, extra: 
       perfil:
         'Solo cuenta lo que trajeron los términos, vecinos y referencias que hoy tiene canal.json, y tus cuentas. investigacion.json guarda también lo que salió de lo que ya se quitó del perfil: si lo consultas, cuenta solo los videos cuyo `de` nombre algo de canal.json.',
       videos:
-        'Cada término se busca en TikTok (unos 24 videos) y en Instagram (unos 30 Reels), cada red con su cuenta de investigación: son dos búsquedas, y cada una lleva su red. De TikTok se abren las cuentas de los 5 más vistos y se leen sus últimos 30 videos. Las cuentas de Instagram se leen con la API de Meta, que solo deja ver las profesionales.',
+        'Cada término se busca en TikTok (unos 24 videos) y en Instagram (unos 30 Reels), las dos con su cuenta de investigación, y en los Shorts de YouTube (unos 30), sin cuenta: son hasta tres búsquedas, y cada una lleva su red. muestra.sinBuscar dice las frases que una red aún no buscó: de eso no hay evidencia en ella. De TikTok se abren las cuentas de los 5 más vistos y se leen sus últimos 30 videos. Las cuentas de Instagram se leen con la API de Meta, que solo deja ver las profesionales.',
       instagram:
         'La búsqueda de Instagram no da vistas, solo likes y comentarios: las vistas las da la cuenta. Se abren las de los Reels con más likes, y cada Reel de la búsqueda que sale entre los últimos de su cuenta recibe sus vistas y su x. Los demás quedan «sin vistas»: no entran en ninguna mediana, ni en pasanSuMediana, ni se miden. La mediana de una búsqueda de Instagram sale solo de sus Reels con vistas. En cada búsqueda, cuentas son solo las de su red.',
+      youtube:
+        'red youtube: solo Shorts. De la búsqueda se abren los canales de los 5 más vistos y se leen sus últimos 30 Shorts, nunca sus videos largos: su mediana es la de sus Shorts. YouTube no da guardados ni compartidos: un Short no los lleva (no es cero), y no entra en esas medianas. Sin la llave de la API, sus vistas van redondeadas, y la fecha, la duración y los comentarios se leen solo en los mejores outliers («fecha sin leer» en los demás): por eso la mediana de un canal puede incluir Shorts de menos de 3 días. No se lee el texto de sus comentarios.',
       cuenta: `La mediana de una cuenta sale de sus últimos videos, sin los fijados ni los de menos de ${MADURO / 864e5} días (siguen subiendo); en Instagram, tampoco los Reels sin vistas. Con menos de ${MIN_MUESTRA} no se mide, salvo las tuyas.`,
       outlier: `x = vistas ÷ mediana de su cuenta. Outlier: ${OUTLIER}× o más y al menos ${mil(MIN_VISTAS_VERTICAL)} vistas. x va cortado a un decimal; la cuenta usa el valor entero. Los seguidores no entran: en TikTok casi no limitan.`,
       filas:
@@ -561,6 +568,7 @@ function resumirVertical(toda: Investigacion, canal: Canal, hoy: number, extra: 
     },
     muestra: {
       sinInvestigar: faltan.length ? faltan : undefined,
+      sinBuscar: sinBuscar.length ? Object.fromEntries(sinBuscar) : undefined,
       busquedas: inv.terminos.length,
       cuentas: inv.canales.length,
       cuentasMedidas: inv.canales.filter((c) => medible(c) && c.mediana > 0).length,

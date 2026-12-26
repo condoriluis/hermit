@@ -13,8 +13,8 @@ import { correr, Detenido, Pausa, ytdlp } from './youtube.ts'
 
 /**
  * Lo que se dice en los videos de la investigación, en `transcripciones/<id>.json` dentro de la carpeta del canal: así el
- * resumen cuenta ganchos dichos y Claude lee completas las de su evidencia al preparar un video. YouTube va por sus
- * subtítulos, sin bajar el video; TikTok e Instagram, por su audio y el Whisper de Hermit (`python/procesos/
+ * resumen cuenta ganchos dichos y Claude lee completas las de su evidencia al preparar un video. YouTube, también sus
+ * Shorts, va por sus subtítulos, sin bajar el video; TikTok e Instagram, por su audio y el Whisper de Hermit (`python/procesos/
  * transcribir-lote.py`), de 20 en 20 para cargar el modelo una vez por lote. Mientras Whisper transcribe un lote, se baja el
  * siguiente. Lo transcrito no se repite, y si una red frena, lo que falta queda para la vuelta siguiente.
  */
@@ -24,9 +24,9 @@ const PROCESOS = join(process.env.HERMIT_APP ?? process.cwd(), 'python', 'proces
 const MODELOS = join(process.env.APPDATA ?? '', 'youtube', 'modelos')
 /** Cuántos audios van a Whisper en cada llamada, y cada cuántos videos se guarda la investigación. */
 const LOTE = 20
-/** El gancho dicho: los primeros 3 s en TikTok e Instagram (hasta acabar la frase), los primeros 30 s en YouTube. */
+/** El gancho dicho: los primeros 3 s en vertical (hasta acabar la frase), los primeros 30 s en un video largo. */
 const GANCHO_VERTICAL = 3
-const GANCHO_YOUTUBE = 30
+const GANCHO_LARGO = 30
 const MAX_PALABRAS = 30
 /** Tantas descargas seguidas fallidas en una red no son esos videos: es la red, que frena sin decir 429. */
 const FALLAS = 5
@@ -39,6 +39,9 @@ const DEL_VIDEO =
 type Segmento = Transcripcion['segmentos'][number]
 /** Lo que contesta `transcribir-lote.py` por cada audio. */
 type Dicho = { idioma?: string; segmentos: { start: number; end: number; text: string }[] } | { error: string }
+
+/** Lo que va por subtítulos: YouTube, largo o Short. Lo demás, por su audio. */
+const porSubtitulos = (v: VideoYT) => (v.red ?? 'youtube') === 'youtube'
 
 export interface CtxTranscribir {
   paso: Ctx['paso']
@@ -77,10 +80,10 @@ export async function transcribirVideos(
   const terminos = terminosDelNicho(videos)
   const faltan = videos.filter((v) => !existsSync(ruta(v.id)))
   const sinEnlace = faltan.filter((v) => v.red === 'instagram' && !enlaces.has(v.id)).length
-  const sinPython = python ? 0 : faltan.filter((v) => v.red).length
+  const sinPython = python ? 0 : faltan.filter((v) => !porSubtitulos(v)).length
   const rango = (v: VideoYT) => (esOutlier(v) ? 0 : buscados.has(v.id) ? 1 : 2)
   const cola = faltan
-    .filter((v) => !v.red || (python && (v.red === 'tiktok' || enlaces.has(v.id))))
+    .filter((v) => porSubtitulos(v) || (python && (v.red === 'tiktok' || enlaces.has(v.id))))
     .sort((a, b) => rango(a) - rango(b) || (rango(a) ? 0 : (b.x ?? 0) - (a.x ?? 0)))
   const avisos = [
     videos.length > faltan.length && `${videos.length - faltan.length} ya estaban transcritos.`,
@@ -201,11 +204,11 @@ export async function transcribirVideos(
   try {
     for (const [i, v] of cola.entries()) {
       const red = v.red ?? 'youtube'
-      if (frenadas.has(red) || (v.red && sinWhisper)) continue
+      if (frenadas.has(red) || (!porSubtitulos(v) && sinWhisper)) continue
       if (fallo) throw fallo
       ctx.avance(i, cola.length, `Transcribiendo · ${i} de ${cola.length}`)
       try {
-        if (!v.red) {
+        if (porSubtitulos(v)) {
           // La pausa de `llamar()`: YouTube frena a quien pide seguido.
           await dormir(1200 + Math.random() * 1300, ctx.signal)
           const s = await subtitulosYoutube(v, tmp, ctx.signal)
@@ -262,7 +265,9 @@ export async function transcribirVideos(
 /** Marca en el video lo que dice su transcripción. */
 function marcar(v: VideoYT, t: Transcripcion) {
   v.transcrito = t.hecha
-  const g = t.segmentos.length ? gancho(t) : undefined
+  const g = t.segmentos.length ? gancho(t.segmentos, !v.red) : undefined
+  // El título de un Short puede llegar traducido (`shorts.ts`): lo que se habla dice mejor su idioma.
+  if (v.red === 'youtube' && t.idioma) v.idioma = t.idioma
   if (g) v.gancho = g
   else delete v.gancho
   if (t.segmentos.length) delete v.sinVoz
@@ -270,20 +275,20 @@ function marcar(v: VideoYT, t: Transcripcion) {
 }
 
 /**
- * Lo dicho al principio. En YouTube, los primeros 30 s. En TikTok e Instagram, lo de los primeros 3 s y hasta acabar esa
+ * Lo dicho al principio. En un video largo, los primeros 30 s. En vertical, lo de los primeros 3 s y hasta acabar esa
  * frase, con un máximo de 30 palabras: Whisper da trozos de hasta 30 s sin el tiempo de cada palabra, así que el de cada
  * trozo se reparte entre sus palabras. Si nada se dice en los primeros 3 s, no hay gancho dicho.
  */
-function gancho(t: Pick<Transcripcion, 'red' | 'segmentos'>): string | undefined {
-  if (t.red === 'youtube')
+function gancho(segmentos: Segmento[], largo: boolean): string | undefined {
+  if (largo)
     return (
-      t.segmentos
-        .filter((s) => s.inicio < GANCHO_YOUTUBE)
+      segmentos
+        .filter((s) => s.inicio < GANCHO_LARGO)
         .map((s) => s.texto)
         .join(' ')
         .trim() || undefined
     )
-  const palabras = t.segmentos.flatMap((s) => {
+  const palabras = segmentos.flatMap((s) => {
     const ps = s.texto.split(/\s+/).filter(Boolean)
     return ps.map((p, i) => ({ p, en: s.inicio + ((s.fin - s.inicio) * i) / ps.length }))
   })

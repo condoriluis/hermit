@@ -44,7 +44,7 @@ import { Detenido, ytdlp } from './youtube.ts'
 import { z } from 'zod'
 
 /**
- * La sección Ideas: canales de YouTube, o verticales (TikTok e Instagram), la investigación de su nicho
+ * La sección Ideas: canales de YouTube, o verticales (TikTok, Instagram y Shorts), la investigación de su nicho
  * (`investigar.ts`, `investigar-vertical.ts`) y las ideas que Claude propone con la skill `ideas-youtube` o
  * `ideas-vertical`. Cada canal vive en `trabajo/ideas/<id>/`, con todo lo suyo a la vista: `canal.json`,
  * `investigacion.json`, `resumen.json` (lo que Claude lee primero, `resumen.ts`), `registro.json` (los pasos de la última
@@ -103,6 +103,7 @@ const CanalEscrito = z.object({
   formato: z.string().nullish(),
   handle: z.string().nullish(),
   instagram: z.string().nullish(),
+  youtube: z.string().nullish(),
   publico: z.string().nullish(),
   meta: z.string().nullish(),
   semillas: z.array(z.string()).nullish(),
@@ -471,6 +472,7 @@ export function ideas(
       ...(vertical ? { formato: 'vertical' as const } : {}),
       handle: String(entrada.handle ?? '').trim() || undefined,
       instagram: (vertical && String(entrada.instagram ?? '').trim()) || undefined,
+      youtube: (vertical && String(entrada.youtube ?? '').trim()) || undefined,
       publico: String(entrada.publico ?? '').trim(),
       meta: String(entrada.meta ?? '').trim(),
       semillas: lista(entrada.semillas),
@@ -487,6 +489,7 @@ export function ideas(
     c.nombre === NUEVO &&
     !c.handle &&
     !c.instagram &&
+    !c.youtube &&
     !c.publico &&
     !c.meta &&
     !c.semillas.length &&
@@ -504,7 +507,7 @@ export function ideas(
     if (!canal) throw new Error('No existe ese canal.')
     if (trabajos.get(id)?.estado === 'trabajando') throw new Error('Ya está investigando.')
     const vertical = esVertical(canal)
-    if (!canal.semillas.length && !canal.referencias.length && !canal.handle && !canal.instagram)
+    if (!canal.semillas.length && !canal.referencias.length && !canal.handle && !canal.instagram && !canal.youtube)
       throw new Error(
         vertical
           ? 'Pon al menos un término de búsqueda o una cuenta que conozcas.'
@@ -642,7 +645,7 @@ export function ideas(
     if (viva && viva.running) throw new Error('Ya te está preguntando por este canal: contesta en su hilo.')
     const pedido = campo && CAMPOS[campo]
     const text = [
-      `Ayúdame a armar el perfil del canal ${esVertical(canal) ? 'vertical (TikTok e Instagram) ' : ''}«${canal.nombre}» con preguntas: sigue «Armar el canal (entrevista)» de la skill. Lo que ya hay está en canal.json.`,
+      `Ayúdame a armar el perfil del canal ${esVertical(canal) ? 'vertical (TikTok, Instagram y YouTube Shorts) ' : ''}«${canal.nombre}» con preguntas: sigue «Armar el canal (entrevista)» de la skill. Lo que ya hay está en canal.json.`,
       pedido ? `No sé qué poner en ${pedido}: empieza por ahí.` : 'Empieza por lo que falte o esté más flojo.'
     ].join('\n\n')
     const meta = hilo(canal.id, `Tu canal · ${canal.nombre}`, text, eleccion, CANAL_CARD)
@@ -667,7 +670,7 @@ export function ideas(
     const vertical = esVertical(c.canal)
     if (!c.investigacion?.videos.length)
       throw new Error(
-        `Primero investiga: las ideas salen de lo que se leyó en ${vertical ? 'TikTok e Instagram' : 'YouTube'}.`
+        `Primero investiga: las ideas salen de lo que se leyó en ${vertical ? 'TikTok, Instagram y YouTube Shorts' : 'YouTube'}.`
       )
     if (trabajos.get(id)?.estado === 'trabajando')
       throw new Error('Está investigando: las ideas salen de la investigación, espera a que termine.')
@@ -690,7 +693,7 @@ export function ideas(
       .filter(([, el]) => el.estado === 'elegida')
       .map(([i]) => i)
     const text = [
-      `Propón ideas de ${vertical ? 'video vertical (TikTok e Instagram)' : 'video largo'} para el canal «${c.canal.nombre}» con lo que hay en esta carpeta: canal.json y resumen.json (lo ya contado de investigacion.json). Sigue «Proponer ideas» de la skill.`,
+      `Propón ideas de ${vertical ? 'video vertical (TikTok, Instagram y YouTube Shorts)' : 'video largo'} para el canal «${c.canal.nombre}» con lo que hay en esta carpeta: canal.json y resumen.json (lo ya contado de investigacion.json). Sigue «Proponer ideas» de la skill.`,
       c.ideas &&
         [
           'Ya hay ideas de una vuelta anterior (ideas.json). Hermit ya la guardó en anteriores/, así que puedes reescribir el archivo: mejora las que sigan valiendo, quita las que la investigación nueva desmienta y no repitas las descartadas de estado.json.',
