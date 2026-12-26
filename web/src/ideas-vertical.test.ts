@@ -273,6 +273,8 @@ test('en una ventana estrecha la idea se lee entera: su estimado baja de línea,
   const idea = (await p.locator('.idea').first().boundingBox())!
   const rango = (await p.locator('.idea-rango').first().boundingBox())!
   assert.ok(rango.x + rango.width <= idea.x + idea.width, 'el estimado cabe en la idea')
+  const caja = (await p.locator('.idea-caja').first().boundingBox())!
+  assert.ok(caja.width > idea.width * 0.8, 'la evidencia usa todo el ancho')
   await p.context().close()
 })
 

@@ -237,3 +237,7 @@
   .feed-grid { grid-template-columns: 1fr 1fr; }
   .feed-grid.vertical { grid-template-columns: repeat(3, 1fr); }
 }
+/* En una ventana estrecha, las cajas de la idea van una debajo de otra. */
+@media (max-width: 520px) {
+  .idea-cols { grid-template-columns: 1fr; }
+}
