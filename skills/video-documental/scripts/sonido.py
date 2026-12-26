@@ -19,14 +19,13 @@ limiter at -1 dBFS (no auto-levelling). Sale en WAV de 16 bits, que el navegador
 YouTube lo pone `terminar.py` (masterizar.mjs de video-base).
 """
 import argparse, os, subprocess, sys
-import numpy as np
-import soundfile as sf
 
 SR = 48000
 SFX = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'sfx')
 
 
 def decode(p):
+    import numpy as np
     raw = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', p, '-map', '0:a:0', '-ac', '2', '-ar', str(SR),
                           '-f', 'f32le', '-'], capture_output=True, check=True).stdout
     return np.frombuffer(raw, np.float32).reshape(-1, 2).copy()
@@ -46,6 +45,8 @@ _cache = {}
 
 
 def load(path):
+    import numpy as np
+    import soundfile as sf
     if path not in _cache:
         if path.endswith(('.wav', '.flac', '.aif', '.aiff')):
             x, sr = sf.read(path, dtype='float32', always_2d=True)
@@ -64,6 +65,7 @@ def load(path):
 
 def mezclar(base, cues, salida, dur=None):
     """base (o None: silencio) + las pistas de `cues` -> `salida` (WAV). Dura `dur` s, o lo que dure la base."""
+    import numpy as np
     x = decode(base) if base and os.path.exists(base) else np.zeros((0, 2), np.float32)
     n = int(round((dur if dur else len(x) / SR) * SR))
     x = np.pad(x, ((0, max(0, n - len(x))), (0, 0)))[:n]

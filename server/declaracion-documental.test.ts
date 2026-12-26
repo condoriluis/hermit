@@ -146,7 +146,7 @@ async function armar(dir: string, momentos: object = MOMENTOS, hecho: object = H
     'import director',
     // Los cuadros del glitch, sin OpenCV: aquí solo importa qué capas los llevan.
     'from types import SimpleNamespace',
-    't = director.ev1_treat',
+    'import ev1_treat as t',
     't.load = t.cover = lambda *a: None',
     't.glitch_frames = lambda *a, **k: [0, 1, 2]',
     't.cv2 = SimpleNamespace(imwrite=lambda *a: True)',
