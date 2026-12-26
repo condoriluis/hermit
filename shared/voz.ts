@@ -50,16 +50,15 @@ export type EleccionMusica =
 
 /**
  * La línea de la música de fondo del primer mensaje, solo en las cards cuyo estilo la sabe poner (`musica`). Sin
- * elección, no lleva línea y el video sale como el estilo manda. En las que aceptan pistas de la biblioteca
- * (`musicaPistas`): «Automática» le deja al agente elegir la que pegue con el tema (o sintetizar una), una pista va
- * con su ruta absoluta y «Sin música» lo dice explícito — hay estilos donde la música va de serie. En las demás,
- * solo cabe «Automática» (la sintetizada del estilo) o ninguna.
+ * elección, no lleva línea y el video sale como el estilo manda. «Sin música» se dice siempre: hay estilos donde va de
+ * serie (Stickman). En las que aceptan pistas de la biblioteca (`musicaPistas`), «Automática» le deja al agente elegir la
+ * que pegue con el tema (o sintetizar una) y una pista va con su ruta absoluta. En las demás, «Automática» es la
+ * sintetizada del estilo.
  */
 export function lineaMusica(card: Pick<Card, 'musica' | 'musicaPistas'>, musica?: EleccionMusica): string {
   if (!card.musica || !musica) return ''
-  if (!card.musicaPistas)
-    return musica.tipo === 'ninguna' ? '' : 'Música: de fondo, sintetizada y libre de derechos, bajo la voz.'
   if (musica.tipo === 'ninguna') return 'Música: ninguna — el video va sin música de fondo.'
+  if (!card.musicaPistas) return 'Música: de fondo, sintetizada y libre de derechos, bajo la voz.'
   if (musica.tipo === 'pista') {
     const p = musica.pista
     return `Música: de fondo con la pista «${p.titulo}» de la biblioteca de Hermit (${p.archivo ?? p.nombre}): úsala bajo la voz, cortada a la duración del video, con entrada y salida en fundido.`

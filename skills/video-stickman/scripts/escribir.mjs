@@ -20,6 +20,7 @@ const raiz = process.cwd()
 /** Lo que se compila: los valores que el Editor necesita, ya en la forma de `src/edicion.json`. */
 const ENTRADA = `
 import { FPS, W, H } from "./src/base";
+import { FICHA } from "./src/ficha";
 import { ESCENAS } from "./src/mundo";
 import { DUR, EFECTOS, GRUPOS, SUB_TAM, SUB_COLORES } from "./src/Video";
 
@@ -43,7 +44,7 @@ const estiloSubtitulos = {
   colores: SUB_COLORES,
 };
 
-export const edicion = { fps: FPS, ancho: W, alto: H, duracion: DUR, escenas: ESCENAS, efectos: EFECTOS, subtitulos, estiloSubtitulos };
+export const edicion = { fps: FPS, ancho: W, alto: H, duracion: DUR, escenas: ESCENAS, efectos: EFECTOS, musica: FICHA.musica !== false, subtitulos, estiloSubtitulos };
 `
 
 const REMOTION = `

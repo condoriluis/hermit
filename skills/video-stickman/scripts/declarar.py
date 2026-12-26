@@ -11,7 +11,8 @@ El MP4 de `out/` es la entrega, no la fuente: el Editor arma sus carriles con es
 server/recortes.ts).
 
 Va con la ficha y los sonidos ya cerrados (`npm run sonidos` deja `public/stickman/sonidos/musica.wav`), antes del
-render; no depende del MP4. Con `idioma: "en"` en la ficha, para si queda una palabra fija en español (idioma.py).
+render; no depende del MP4. Con `musica: false` en la ficha no hay pista de música, como en el render. Con `idioma: "en"`,
+para si queda una palabra fija en español (idioma.py).
 """
 
 import json
@@ -41,7 +42,7 @@ def main() -> None:
     sonido: dict = {}
     if (RAIZ / "public" / "voz.wav").exists():
         sonido["voz"] = {"src": "voz.wav", "desde": 0, "hasta": d["duracion"], "volumen": 1.0}
-    if (RAIZ / "public" / "stickman" / "sonidos" / "musica.wav").exists():
+    if d["musica"] and (RAIZ / "public" / "stickman" / "sonidos" / "musica.wav").exists():
         sonido["musica"] = {"src": "stickman/sonidos/musica.wav", "desde": 0, "hasta": d["duracion"], "volumen": 0.16}
     sonido["sfx"] = [
         {"src": f"stickman/sonidos/{e['archivo']}.wav", "desde": e["desde"],
@@ -62,7 +63,7 @@ def main() -> None:
     }
     guardar(RAIZ / "src" / "edicion.json", edicion)
     print(f"· la línea de tiempo del Editor: {len(edicion['escenas'])} planos, {len(sonido['sfx'])} efectos"
-          + (", voz y música" if "voz" in sonido else ""))
+          + "".join(f", {n}" for n, k in (("voz", "voz"), ("música", "musica")) if k in sonido))
 
 
 main()

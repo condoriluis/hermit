@@ -203,7 +203,7 @@ const lineasDe = (c) => {
           ...(c.voz?.propia ? [] : ['Voz: la manda el usuario'])
         ]
       : []),
-    ...(video && c.musica ? ['Música: de fondo', ...(c.musicaPistas ? ['Música: ninguna'] : [])] : []),
+    ...(video && c.musica ? ['Música: de fondo', 'Música: ninguna'] : []),
     'Imágenes: genéralas en Google Flow',
     'Imágenes: con ChatGPT',
     'Imágenes: genéralas con Gemini',
