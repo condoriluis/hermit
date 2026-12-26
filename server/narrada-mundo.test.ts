@@ -19,6 +19,8 @@ const SKILL = join(import.meta.dirname, '..', 'skills', 'video-reddit')
 const PRUEBAS = join(import.meta.dirname, 'pruebas-narrada')
 const HACER = join(SKILL, 'scripts', 'hacer.py')
 
+const sinNumpy = spawnSync(pythonDelSistema(), ['-I', '-c', 'import numpy']).status !== 0 && 'sin Python con numpy'
+
 type Quien = { es: string; donde?: string; junto?: string; hace?: string; en?: string }
 type Escena = Record<string, unknown> & { palabra: string; trato: string; quien?: Quien[] }
 type Datos = Record<string, unknown> & {
@@ -148,7 +150,7 @@ test('en el primer cuadro de cada escenario la cámara y la gente ya están en s
   }
 })
 
-test('ningún sonido se lleva a otro por el nombre al copiarse al proyecto', () => {
+test('ningún sonido se lleva a otro por el nombre al copiarse al proyecto', { skip: sinNumpy }, () => {
   enCarpeta((c) => {
     writeFileSync(
       join(c, 'suena.py'),
@@ -354,7 +356,7 @@ test('avisa si el de al lado abre igual, repite el orden o el tono, y se calla s
   })
 })
 
-test('cada tono suena a lo suyo, y cada historia tiene su música', () => {
+test('cada tono suena a lo suyo, y cada historia tiene su música', { skip: sinNumpy }, () => {
   enCarpeta((c) => {
     writeFileSync(
       join(c, 'suena.py'),

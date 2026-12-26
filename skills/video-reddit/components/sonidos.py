@@ -7,12 +7,17 @@ del giro y acaba con ella.
 
     cues, musica = de(plan, carpeta)       # [(segundo, archivo, volumen)] y el WAV de la música, o None
 """
+from __future__ import annotations
+
 import math
 import sys
 import wave
 from pathlib import Path
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:  # `--revisa` no lo necesita; al montar, `de` lo dice
+    np = None
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import escenas as antes  # noqa: E402
@@ -454,6 +459,8 @@ def eventos(plan) -> list[tuple[float, str, float]]:
 
 def de(plan, carpeta: Path, con_musica: bool = True) -> tuple[list[tuple[float, Path, float]], Path | None]:
     """Los WAV de esta historia en `carpeta`, y cuándo suena cada uno. Un mismo hecho tiene tres tomas: dos seguidas no son la misma."""
+    if np is None:
+        sys.exit("falta NumPy, con el que se hacen los sonidos y la música: python -m pip install numpy")
     carpeta.mkdir(parents=True, exist_ok=True)
     tono, hechos, veces, cues = plan.datos["tono"], {}, {}, []
     for t, nombre, vol in eventos(plan):
