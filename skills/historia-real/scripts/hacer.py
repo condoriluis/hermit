@@ -37,6 +37,7 @@ import director  # noqa: E402
 import monetizar  # noqa: E402
 import plantilla  # noqa: E402
 from bancos import Falla, fuentes_md, traer_items  # noqa: E402
+from capitulos import escribir, rango  # noqa: E402
 from comp import FPS  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
@@ -45,7 +46,7 @@ from momentos import Reloj, con_imagenes, esperar_portada, hoja, pedir_portada, 
 from nuevo import modulos, piezas  # noqa: E402
 from partes import dibujar  # noqa: E402
 from pistas import a_public, duracion_wav  # noqa: E402
-from revisar import FORMATOS, archivos_de, capitulos, rango, revisar, ritmo_de_la_voz  # noqa: E402
+from revisar import FORMATOS, archivos_de, entradas_de, revisar, ritmo_de_la_voz  # noqa: E402
 from subtitulos import grupos_de_lineas, palabras_tiempo  # noqa: E402
 
 SFX = SKILL / "sfx"
@@ -193,10 +194,8 @@ def main() -> None:
         sys.exit("✗ La historia:\n  " + "\n  ".join(errores))
     for aviso in leido["avisos"]:
         print(f"· Aviso: {aviso}")
-    if para_monetizar := leido["datos"].get("monetizar") is True:
-        voces = sorted((proyecto / "fuentes" / "voz").glob("*.wav"), key=lambda p: p.stat().st_mtime)
-        monetizar.antes(sum(len(p["texto"].split()) for p in leido["partes"]), voces[-1] if voces else None,
-                        portada=leido["formato"] == "vertical")
+    monetizar.comprobar(proyecto, leido["datos"], leido["formato"] == "vertical",
+                        palabras=sum(len(p["texto"].split()) for p in leido["partes"]))
     if op["revisa"]:
         print("✓ la historia está bien: ya puedes pedir la voz y lanzar hacer.py de fondo")
         return
@@ -248,11 +247,8 @@ def main() -> None:
     director.armar(momentos_t, archivos, proyecto, formato, a, leido["hechos"], total, subs, pistas, datos["titulo"])
     # Las fotos y los clips que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.
     cambiados.al_dia(proyecto)
-    lista = proyecto / "capitulos.txt"
-    if version == "larga":
-        lista.write_text(capitulos(momentos_t, datos["titulo"]), encoding="utf-8", newline="\n")
-    else:
-        lista.unlink(missing_ok=True)
+    for aviso in escribir(proyecto, entradas_de(momentos_t) if version == "larga" else [], datos["titulo"], total):
+        print(f"· Aviso: {aviso}", flush=True)
 
     reloj.paso("render…")
     nombre = op.get("nombre") or re.sub(r"^historia-", "", proyecto.name)
@@ -279,12 +275,11 @@ def main() -> None:
     limpiar(proyecto)
     if r.returncode or "✘" in r.stdout:
         sys.exit("✗ El video no pasa la comprobación: arregla lo que dice arriba y vuelve a correr hacer.py.")
-    if para_monetizar:
-        monetizar.al_final(final)
+    monetizar.comprobar(proyecto, datos, not horizontal, video=final)
     if registro and any(v.get("revisar") for v in registro.values()):
         print("  Derechos por revisar (FUENTES.md): díselo al usuario.", flush=True)
     if version == "larga":
-        print(f"  Los capítulos, para la descripción de YouTube, en {lista}.", flush=True)
+        print(f"  Los capítulos, para la descripción de YouTube, en {proyecto / 'capitulos.txt'}.", flush=True)
     reloj.listo(final, mira + ([portada] if portada else []))
 
 

@@ -40,6 +40,7 @@ import mapa  # noqa: E402
 import montaje  # noqa: E402
 import monetizar  # noqa: E402
 import tablas  # noqa: E402
+import variedad  # noqa: E402
 from comp import FPS  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
@@ -114,8 +115,7 @@ def comprobar(raiz: Path, formato: str | None) -> tuple[dict, list, dict, str]:
         sys.exit("✗ momentos.json no es un objeto: lleva `aspecto`, `portada_titulo` y `momentos`.")
     formato = formato or doc.get("formato", "vertical")
     errores = errores_mojibake(doc)
-    if not isinstance(doc.get("monetizar", False), bool):
-        errores.append("`monetizar` es true (el video dura de 65 a 90 s) o se quita")
+    errores += monetizar.mal_escrito(doc)
     if formato not in FORMATOS:
         errores.append(f"formato «{formato}»: va \"vertical\" u \"horizontal\"")
         formato = "vertical"
@@ -141,13 +141,10 @@ def buscar_voz(raiz: Path) -> Path | None:
     return max((raiz / "fuentes" / "voz").glob("*.wav"), key=lambda p: p.stat().st_mtime, default=None)
 
 
-def para_monetizar(raiz: Path, vertical: bool) -> None:
-    """Antes de renderizar: el guion o, si ya está, la voz con lo que el video le añade (el respiro y la portada)."""
-    voz = buscar_voz(raiz)
-    if not voz:
-        monetizar.antes(len(palabras_de(texto_guion(raiz))), None, portada=vertical)
-    elif mal := monetizar.falla(monetizar.medir(voz) + RESPIRO + (monetizar.CUADRO if vertical else 0), "Con esta voz, el video"):
-        sys.exit(f"✗ {mal}")
+def huella(doc: dict) -> dict:
+    """Cómo es un video de este estilo, para no repetir el de al lado (`variedad.avisos`). Un momento sin `forma` sigue en la
+    gráfica de antes."""
+    return {"aspecto": doc.get("aspecto", "noche"), "orden": [m["forma"] for m in doc["momentos"] if m.get("forma")]}
 
 
 def pistas(raiz: Path, voz: Path, golpes: list, total: float) -> dict:
@@ -252,8 +249,9 @@ def main() -> None:
     if raiz == SKILL.parent or SKILL.parent in raiz.parents:
         sys.exit(f"{raiz} es la carpeta de las skills: pasa la ruta completa de la línea `Carpeta:`.")
     doc, tramos, paises, formato = comprobar(raiz, formato)
-    if doc.get("monetizar"):
-        para_monetizar(raiz, formato == "vertical")
+    for aviso in variedad.avisos(raiz, "momentos.json", huella, {"aspecto": letras.TITULAR}):
+        print(f"· Aviso: {aviso}")
+    monetizar.comprobar(raiz, doc, formato == "vertical", respiro=RESPIRO)
     if revisa:
         print("✓ datos.json, guion.md y momentos.json bien: ya puedes generar la voz y lanzar hacer.py de fondo")
         return
@@ -311,8 +309,7 @@ def hacer(raiz: Path, doc: dict, tramos: list, paises: dict, ancho: int, alto: i
     laminas = [hoja(final, revision / "hoja.png"), png]
     # El proyecto entregado queda limpio: los temporales de Remotion ya sirvieron.
     shutil.rmtree(out / "tmp", ignore_errors=True)
-    if doc.get("monetizar"):
-        monetizar.al_final(final)
+    monetizar.comprobar(raiz, doc, alto > ancho, video=final)
     reloj.listo(final, laminas)
 
 

@@ -16,19 +16,20 @@ sys.path.append(str(SKILL / "components"))  # al final: esto lo importa hacer.py
 sys.path.append(str(Path(__file__).resolve().parent))
 sys.path.append(str(SKILL.parent / "video-base" / "scripts"))
 import aspecto  # noqa: E402
-from bancos import es_local, revisar_item  # noqa: E402
-from hechos import ATRIBUYE, contiene, leer_hechos, leer_imagenes, numeros, sin_respaldo  # noqa: E402
+import variedad  # noqa: E402
+from bancos import revisar_item  # noqa: E402
+from capitulos import VOZ, capitulos_mal, guion_mal, lista, rango, version_de, voz_mal  # noqa: E402
+from hechos import dichos, errores_de, errores_del_guion, leer_hechos, leer_imagenes, sin_dueno  # noqa: E402
+from monetizar import mal_escrito  # noqa: E402
 from momentos import anclar, busca, errores_mojibake, palabras_de, roto  # noqa: E402
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
-# Por versión: cuánto dura la historia y cuánto se ve cada cosa, en segundos. `pide` es la meta; pasado `tope` (o por debajo
-# de `minimo`), la revisión no deja seguir. Lo que dice el guion se estima a `VOZ` palabras por segundo.
+# Por versión: cuánto se ve cada cosa, en segundos (lo que dura la historia lo dice `capitulos.py`). `pide` es la meta; pasado
+# `tope` (o por debajo de `minimo`), la revisión no deja seguir. Lo que dice el guion se estima a `VOZ` palabras por segundo.
 VERSIONES = {
-    "corta": {"dura": (65, 90), "pide": (3, 5), "tope": 6.0, "minimo": 1.5, "tratamientos": 5},
-    "larga": {"dura": (480, 720), "pide": (4, 8), "tope": 9.0, "minimo": 2.0, "tratamientos": 7},
+    "corta": {"pide": (3, 5), "tope": 6.0, "minimo": 1.5, "tratamientos": 5},
+    "larga": {"pide": (4, 8), "tope": 9.0, "minimo": 2.0, "tratamientos": 7},
 }
-VOZ = 2.7
-CAPITULO = (60, 120)
 # La historia, en orden, como títulos de guion.md. En pantalla no se leen.
 PARTES = ("caída", "origen", "ascenso", "error", "consecuencia", "idea")
 
@@ -83,6 +84,11 @@ def tratamiento_de(m: dict) -> str | None:
     return suyos[0] if len(suyos) == 1 else None
 
 
+def huella(datos: dict) -> dict:
+    """Cómo es una historia, para no repetir la de al lado (`variedad.avisos`)."""
+    return {"aspecto": datos["aspecto"], "orden": [tratamiento_de(m) for m in datos["momentos"]]}
+
+
 def partes_de(m: dict) -> dict:
     """Los datos del tratamiento, siempre como un objeto: la foto, el clip, el capítulo, el año y la frase escriben su
     valor suelto y lo demás a su lado."""
@@ -105,12 +111,6 @@ def archivos_de(m: dict) -> list[dict]:
     if t == "comparacion":
         return [{"foto": (d.get(k) or {}).get("foto", "")} for k in ("antes", "ahora")]
     return []
-
-
-def hechos_de(m: dict, hechos: dict) -> tuple[list, list[str]]:
-    pedidos = m.get("hecho")
-    ids = [pedidos] if isinstance(pedidos, str) else pedidos if isinstance(pedidos, list) else []
-    return [hechos[i] for i in ids if i in hechos], [str(i) for i in ids if i not in hechos]
 
 
 def textos_de(m: dict) -> list[str]:
@@ -206,64 +206,27 @@ def _punto(que: str, clave: str, v, n: int, errores: list[str]) -> None:
         errores.append(f"{que}: `{clave}` son {n} números de 0 a 1")
 
 
-def _fuentes(que: str, t: str, m: dict, hechos: dict, dicho: str, errores: list[str]) -> None:
-    """Lo que sale en pantalla está en su hecho: cada número, cada fecha, cada cita y quién la dijo."""
+def _en_pantalla(que: str, t: str, m: dict, dicho: str) -> dict:
+    """Lo que un momento pone en pantalla, como lo comprueba `hechos.errores_de`: cada número, cada fecha, cada cita y quién
+    la dijo salen de su hecho."""
     d = partes_de(m)
-    textos = textos_de(m)
-    suyos, raros = hechos_de(m, hechos)
-    for i in raros:
-        errores.append(f"{que}: `hecho` «{i}» no está en fuentes/investigacion.md")
-    necesita = TRATAMIENTOS[t]["fuentes"]
     con_cita = bool(t == "frase" and d.get("de"))
-    respaldo = " · ".join(h.texto for h in suyos)
-    citado = " · ".join(c for h in suyos for c in h.citas)
     # La fecha de un documento o de una foto puede venir de la ficha de su fuente.
-    con_medios = respaldo + " · " + " · ".join(h.medios for h in suyos)
-    fechados = {str(d.get("fecha") or ""), str(d.get("de") or "")}
-    faltan = []
-    for x in textos:
-        faltan += sin_respaldo(x, con_medios if x in fechados else respaldo, citado)
+    item = {"que": que, "textos": textos_de(m), "hecho": m.get("hecho"), "dicho": dicho, "citas": {}, "nombres": {},
+            "pide": 2 if con_cita else TRATAMIENTOS[t]["fuentes"], "fechas": {str(d.get("fecha") or ""), str(d.get("de") or "")}}
     if t == "cifra" and isinstance(d.get("serie"), list):
-        hay = {v for _, v, _ in numeros(respaldo)}
-        for etiqueta, valor in d["serie"]:
-            for crudo, v, _ in [*numeros(str(etiqueta)), *numeros(f"{valor:g}" if valor < 1e6 else str(round(valor)))]:
-                if v not in hay:
-                    faltan.append(f"«{crudo}» (de la serie)")
+        item["serie"] = d["serie"]
     if t == "documento":
-        for k in ("titular", "texto"):
-            if d.get(k) and not contiene(citado, d[k]):
-                faltan.append(f"el `{k}`, que es una cita: va tal cual en una `- Cita:`")
-        if d.get("foto") and d.get("marca") and not contiene(citado, d["marca"]):
-            faltan.append("la `marca`, que es una cita: va tal cual en una `- Cita:`")
-        if d.get("medio") and not contiene(con_medios, d["medio"]):
-            faltan.append(f"el medio «{d['medio']}»")
+        item["citas"] = {f"el `{k}`": d.get(k) for k in ("titular", "texto")}
+        if d.get("foto"):
+            item["citas"]["la `marca`"] = d.get("marca")
+        if d.get("medio"):
+            item["nombres"] = {f"el medio «{d['medio']}»": d["medio"]}
     if con_cita:
-        if not contiene(citado, d["texto"]):
-            faltan.append("la frase, que es una cita: va tal cual en una `- Cita:`")
+        item["citas"] = {"la frase": d["texto"]}
         # «Elena Albor, Revista Onda, 1934»: cada trozo, donde esté.
-        if not all(contiene(con_medios, x) for x in d["de"].split(",") if palabras_de(x)):
-            faltan.append(f"quién la dijo («{d['de']}»)")
-    if faltan:
-        faltan = list(dict.fromkeys(faltan))
-        donde = f"no está en {', '.join(h.id for h in suyos)}" if suyos else "no dice de qué `hecho` sale"
-        errores.append(f"{que}: {donde}: {'; '.join(faltan)}")
-    elif not suyos and (necesita or con_cita) and not raros:
-        errores.append(f"{que}: falta `hecho`, de dónde sale lo que se ve")
-    for h in suyos:
-        if (necesita == 2 or con_cita or h.viva) and h.distintas() < 2:
-            errores.append(f"{que}: {h.id} tiene una sola fuente y lo que sostiene la historia pide dos distintas")
-        if h.acusacion and not set(palabras_de(dicho)) & set(ATRIBUYE):
-            errores.append(f"{que}: {h.id} es una acusación: lo que se dice ahí tiene que decir quién acusa o que está por "
-                           f"probarse («según la fiscalía…»), y dice «{dicho[:70]}»")
-
-
-def _oracion(crudas: list[str], a: int, b: int) -> str:
-    """Lo que se dice de la palabra `a` a la `b`, con su oración entera por los dos lados."""
-    while a > 0 and not re.search(r"[.!?…]$", crudas[a - 1]):
-        a -= 1
-    while b < len(crudas) and not re.search(r"[.!?…]$", crudas[b - 1]):
-        b += 1
-    return " ".join(crudas[a:b])
+        item["nombres"] = {f"quién la dijo («{d['de']}»)": d["de"].split(",")}
+    return item
 
 
 def _ritmo(duran: list[tuple[int, str, float]], version: dict, de: str) -> list[str]:
@@ -302,18 +265,6 @@ def leer_momentos(proyecto: Path) -> tuple[dict, list[str]]:
     return datos, []
 
 
-def version_de(datos: dict, formato: str) -> str:
-    """La corta o la larga: la que diga `version` y, sin ella, larga en horizontal y corta en vertical."""
-    v = datos.get("version")
-    return v if v in VERSIONES else "larga" if formato == "horizontal" else "corta"
-
-
-def rango(datos: dict, version: str) -> tuple[float, float]:
-    """Cuánto tiene que durar: lo de su versión o, si el usuario pidió otra cosa (`dura`, en segundos), eso ±15 %."""
-    d = datos.get("dura")
-    return (d * 0.85, d * 1.15) if es_numero(d) and d > 0 else VERSIONES[version]["dura"]
-
-
 def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]]:
     """Todo lo que falla, de una vez, y lo leído: `{"formato", "version", "datos", "momentos", "hechos", "partes", "imagenes"}`; cada
     momento lleva además su `parte`."""
@@ -342,8 +293,8 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
         errores.append('`corrige` es {"lo que se oyó": "como se escribe"}')
     version = version_de(datos, formato)
     regla, avisos = VERSIONES[version], []
-    if not isinstance(datos.get("monetizar", False), bool):
-        errores.append("`monetizar` es true (el video dura de 65 a 90 s) o se quita")
+    if malos := mal_escrito(datos):
+        errores += malos
     elif datos.get("monetizar") and version == "larga":
         errores.append("`monetizar` es para la corta: la larga dura lo suyo, quítalo")
     for k in ("titulo", "portada_titulo"):
@@ -351,31 +302,22 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
             errores.append(f"falta `{k}`" + (" (de 2 a 5 palabras)" if k == "portada_titulo" else ""))
     if isinstance(datos.get("portada_titulo"), str) and len(datos["portada_titulo"].split()) > 5:
         errores.append("`portada_titulo` pasa de 5 palabras: en la cuadrícula no se lee")
-    malos = aspecto.errores(datos.get("aspecto"))
+    malos = variedad.aspecto_mal(datos.get("aspecto"), aspecto.CLAVES, "esta historia")
     errores += malos
-    if not malos and (otra := aspecto.repetido(proyecto, datos["aspecto"])):
-        avisos.append(f"aspecto: «{otra}» ya usa esa letra con ese color: si no es una serie, cambia una de las dos")
+    if not malos:
+        avisos += variedad.avisos(proyecto, "momentos.json", huella, aspecto.DISTINGUEN)
 
     partes, raros = leer_guion((proyecto / "guion.md").read_text(encoding="utf-8-sig"))
     errores += _historia(partes, raros)
     texto = " ".join(p["texto"] for p in partes)
-    crudas = [w for w in texto.split() if palabras_de(w)]
     dichas = palabras_de(texto)
     investigacion = (proyecto / "fuentes" / "investigacion.md").read_text(encoding="utf-8-sig")
     hechos, malos = leer_hechos(investigacion)
     imagenes = leer_imagenes(investigacion)
     errores += [f"fuentes/investigacion.md: {m}" for m in malos]
 
-    # Los subtítulos ponen en pantalla todo lo que se dice: también esos números y esas citas salen de un hecho.
-    respaldo = " · ".join(h.texto for h in hechos.values())
-    citado = " · ".join(c for h in hechos.values() for c in h.citas)
-    if hechos and (faltan := sin_respaldo(texto, respaldo, citado)):
-        errores.append("guion.md dice, y los subtítulos ponen en pantalla, lo que no está en ningún hecho: " + "; ".join(dict.fromkeys(faltan)))
-    dura = len(dichas) / VOZ
-    lo, hi = rango(datos, version)
-    if dichas and not lo * 0.9 <= dura <= hi * 1.1:
-        errores.append(f"guion.md: {len(dichas)} palabras son unos {dura:.0f} s y la historia {version} va de {lo:.0f} a {hi:.0f} s "
-                       f"(de {lo * VOZ:.0f} a {hi * VOZ:.0f} palabras)")
+    errores += errores_del_guion(texto, hechos)
+    errores += guion_mal(len(dichas), rango(datos, version), f"la historia {version}")
 
     momentos = datos.get("momentos")
     if not isinstance(momentos, list) or not momentos or not all(isinstance(m, dict) for m in momentos):
@@ -385,34 +327,25 @@ def revisar(proyecto: Path, formato: str | None = None) -> tuple[dict, list[str]
     errores += malos
     # De qué parte es cada palabra dicha.
     de_parte = [p["parte"] for p in partes for _ in palabras_de(p["texto"])]
-    antes = None
-    vistos = set()
+    entran = [0, *indices[1:]]
+    se_dice = dichos(texto, entran)
+    ques = [f"momento {k + 1} («{m.get('palabra', '')}»)" for k, m in enumerate(momentos)]
+    orden = [tratamiento_de(m) for m in momentos]
+    repite = variedad.seguidos(orden, ques)
     leidos = []
     for k, m in enumerate(momentos):
-        que = f"momento {k + 1} («{m.get('palabra', '')}»)"
-        i = 0 if k == 0 else indices[k]
+        que, i, t = ques[k], entran[k], orden[k]
         leidos.append({**m, "parte": de_parte[i] if 0 <= i < len(de_parte) else ""})
-        t = tratamiento_de(m)
         if not t:
             errores.append(f"{que}: lleva uno de {', '.join(TRATAMIENTOS)}, y uno solo")
-            antes = None
             continue
-        if t == antes:
-            errores.append(f"{que}: `{t}` otra vez: dos momentos seguidos no llevan el mismo tratamiento")
-        antes = t
-        vistos.add(t)
+        if k in repite:
+            errores.append(repite[k])
         if not _forma(proyecto, que, t, m, errores):
             continue
-        for item in archivos_de(m):
-            ruta = str(item.get("foto", item.get("clip")))
-            if es_local(ruta) and ruta not in imagenes:
-                errores.append(f"{que}: fuentes/investigacion.md no dice de quién es {ruta}: `- Imagen: {ruta} — <archivo, licencia y página>`")
-        fin = next((x for x in indices[k + 1:] if x > i), len(crudas))
-        dicho = _oracion(crudas, i, fin) if i >= 0 else texto
-        _fuentes(que, t, m, hechos, dicho, errores)
-    if len(vistos) < regla["tratamientos"]:
-        errores.append(f"solo hay {len(vistos)} tratamientos distintos ({', '.join(sorted(vistos))}): una historia {version} lleva "
-                       f"{regla['tratamientos']} o más")
+        errores += sin_dueno(que, [str(x.get("foto", x.get("clip"))) for x in archivos_de(m)], imagenes)
+        errores += errores_de(_en_pantalla(que, t, m, se_dice[k]), hechos)
+    errores += variedad.pocos(orden, regla["tratamientos"], f"una historia {version}")
     if all(i >= 0 for i in indices):
         inicios = [0, *indices[1:], len(dichas)]
         errores += _ritmo([(k, str(m.get("palabra", "")), (b - a) / VOZ) for k, (m, a, b) in enumerate(zip(momentos, inicios, inicios[1:]))],
@@ -440,36 +373,24 @@ def _capitulos(momentos: list[dict], inicios: list[int], dichas: list[str], vers
                 fuera.append(f"capítulo {n + 1}: su `pregunta` es la que deja abierta lo de antes, y acaba en «?»")
             elif busca(dichas[antes:inicios[k] + len(palabras_de(d["pregunta"]))], d["pregunta"]) < 0:
                 fuera.append(f"capítulo {n + 1}: su `pregunta` se dice antes de él, al cerrar lo anterior, y el guion no la dice ahí: «{d['pregunta']}»")
-        fin = inicios[suyos[n + 1]] if n + 1 < len(suyos) else len(dichas)
-        fuera += _dura_capitulo(n, (fin - inicios[k]) / VOZ, "estimados")
         antes = inicios[k]
-    return fuera
-
-
-def _dura_capitulo(n: int, s: float, de: str) -> list[str]:
-    if CAPITULO[0] * 0.9 <= s <= CAPITULO[1] * 1.1:
-        return []
-    return [f"capítulo {n + 1}: {s:.0f} s ({de}); cada uno va de {CAPITULO[0]} a {CAPITULO[1]} s"]
+    return fuera + capitulos_mal([inicios[k] / VOZ for k in suyos], len(dichas) / VOZ)
 
 
 def ritmo_de_la_voz(momentos_t: list[dict], version: str, total: float, dura: tuple[float, float]) -> list[str]:
     """Lo mismo con la voz de verdad (`t0`, `t1`), antes de renderizar."""
     fuera = _ritmo([(k, str(m.get("palabra", "")), m["t1"] - m["t0"]) for k, m in enumerate(momentos_t)], VERSIONES[version], "de voz")
-    if not dura[0] * 0.9 <= total <= dura[1] * 1.1:
-        fuera.append(f"la voz dura {total:.0f} s y la historia va de {dura[0]:.0f} a {dura[1]:.0f} s: ajusta el guion y pide la voz otra vez")
-    suyos = [m["t0"] for m in momentos_t if "capitulo" in m] + [total]
+    fuera += voz_mal(total, dura, "la historia")
     if version == "larga":
-        for n, (a, b) in enumerate(zip(suyos, suyos[1:])):
-            fuera += _dura_capitulo(n, b - a, "de voz")
+        fuera += capitulos_mal([t for t, _ in entradas_de(momentos_t)], total, "de voz")
     return fuera
+
+
+def entradas_de(momentos_t: list[dict]) -> list[tuple[float, str]]:
+    """Los capítulos, con el segundo en que entran, como los pide `capitulos.py`."""
+    return [(m["t0"], str(partes_de(m)["titulo"])) for m in momentos_t if "capitulo" in m]
 
 
 def capitulos(momentos_t: list[dict], titulo: str) -> str:
     """Los capítulos para la descripción de YouTube, uno por línea: el primero es siempre 0:00, el arranque sin título."""
-    def reloj(s: float) -> str:
-        s = int(s)
-        return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
-
-    lineas = [f"0:00 {titulo}"]
-    lineas += [f"{reloj(m['t0'])} {' '.join(partes_de(m)['titulo'].split())}" for m in momentos_t if "capitulo" in m]
-    return "\n".join(lineas) + "\n"
+    return lista(entradas_de(momentos_t), titulo)
