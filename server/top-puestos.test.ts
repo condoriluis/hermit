@@ -772,6 +772,35 @@ test('top: con un nombre largo la letra sigue siendo legible en cada mundo, y un
   })
 })
 
+test('top: en vertical, la apertura, el criterio, las tarjetas y el cierre llenan el cuadro hasta abajo', () => {
+  conTop('corta', (dir) => {
+    const mundos = python('import aspecto\nprint(json.dumps(list(aspecto.MUNDOS)))') as string[]
+    const datos = JSON.parse(leer(dir, 'top.json')) as Datos
+    for (const mundo of mundos) {
+      const { doc, t } = armada(dir, 'vertical', mundo, 'coral')
+      const px = (c: Capa, k: string) => Number(new RegExp(`(?:^|;)${k}:(-?[\\d.]+)px`).exec(c.style)?.[1])
+      const tarjetas = new Set<string>()
+      for (const [k, m] of datos.momentos.entries()) {
+        if (!('titulo' in m || 'criterio' in m || 'puesto' in m || 'cierre' in m)) continue
+        const suyas = doc.clips.filter((c) => Math.abs(c.f0 - Math.round(t[k][0] * 30)) <= 1)
+        const donde = `${mundo}, momento ${k + 1}`
+        // Lo que se dibuja encima del suelo toca el borde de abajo.
+        const abajo = suyas.filter((c) => /pst-retrato|pst-tapado|pst-dibujo/.test(c.html))
+        assert.ok(
+          abajo.some((c) => px(c, 'top') + px(c, 'height') >= 1920),
+          `${donde}: nada llega abajo`
+        )
+        // Las letras, por encima de los subtítulos.
+        for (const c of suyas.filter((x) => x.editable && x.pieza !== 'subtitulo'))
+          assert.ok(px(c, 'top') + px(c, 'height') <= 1340, `${donde}: ${c.id} baja a ${c.style}`)
+        if ('puesto' in m) tarjetas.add(abajo[0].style)
+      }
+      // La derecha, la izquierda, desde abajo y la del 1.
+      assert.ok(tarjetas.size >= 4, `${mundo}: ${tarjetas.size} tarjetas distintas`)
+    }
+  })
+})
+
 /* ---------- Los de antes y la carpeta ---------- */
 
 test('top: una escena con sus fuerzas, el `eje` de los duelos y el respiro se comprueban', () => {

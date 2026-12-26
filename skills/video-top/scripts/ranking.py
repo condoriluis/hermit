@@ -522,8 +522,8 @@ def _criterio(datos: dict, tabla: dict[int, dict], errores: list[str]) -> None:
     _texto("criterio", "mide", c.get("mide"), 40, errores)
     _texto("criterio", "unidad", c.get("unidad"), 12, errores, falta=False)
     if c.get("eje") not in (None, "largo", "alto"):
-        errores.append('criterio: `eje` es "largo" o "alto" (los duelos se deciden con sus siluetas a escala) o se quita')
-    elif c.get("eje") and datos.get("estructura") == "duelos":
+        errores.append('criterio: `eje` es "largo" o "alto" (sus siluetas a escala, en el criterio y en los duelos) o se quita')
+    elif c.get("eje"):
         if malos := [n for n, p in tabla.items() if "forma" not in p and "trazo" not in p]:
             errores.append(f"criterio: con `eje`, cada puesto lleva su `forma` o su `trazo` con `caja` además de su `foto`; le falta al {malos[0]}")
     if c.get("fecha") not in (None, True) or c.get("empates") not in (None, True):

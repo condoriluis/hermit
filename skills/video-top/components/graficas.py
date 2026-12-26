@@ -279,7 +279,8 @@ def _de_pie(o, d: dict, cosas: list[dict], caja: Caja) -> None:
         (ox, _), (fx, _) = sitios[va], sitios[n] if n < len(cosas) - 1 else (0.0, 0.0)
         de, a_ = (ox * (1 - a), piso * (1 - a)), (fx * (1 - b), piso * (1 - b))
         cuando = o.t0 + o.entra + sale_ - 0.15
-        o.c.at(f'tl.fromTo("#{g}",{{scale:{a:.3f},x:{de[0]:.1f},y:{de[1]:.1f}{"" if va else ',svgOrigin:"0 0"'}}},{{scale:{b:.3f},x:{a_[0]:.1f},y:{a_[1]:.1f},'
+        origen = "" if va else ',svgOrigin:"0 0"'
+        o.c.at(f'tl.fromTo("#{g}",{{scale:{a:.3f},x:{de[0]:.1f},y:{de[1]:.1f}{origen}}},{{scale:{b:.3f},x:{a_[0]:.1f},y:{a_[1]:.1f},'
                f'duration:{aleja:.4f},ease:"{curva}"{",immediateRender:false" if va else ""}}},{fr(cuando):.4f});')
         o.suena(sale_ - 0.15, "riser_1", 0.10)
     o.traza(ic, entran[-1] + aleja * 0.8, 0.5)
