@@ -19,12 +19,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-import numpy as np
-
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "scripts"))
 from alinear import BASE, nivel_por_cuadro  # noqa: E402
 from disco import guardar_json  # noqa: E402  alinear.py deja video-base en sys.path
+
+import numpy as np  # noqa: E402
 
 SR = 48000
 RESPIRO = 20  # dB bajo la voz: lo que queda debajo (silencio y respiraciones) se puede quitar

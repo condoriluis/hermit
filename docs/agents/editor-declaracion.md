@@ -166,8 +166,10 @@ datos-animados declara editables todos sus textos y, por cada gráfica, una `tar
 filas y sus eventos (`da-rotulos`, cada uno en su `<span data-k>`): la gráfica los lee de ahí (`rotulosDe` de su
 `edicion.ts`), así que un nombre cambiado sigue pegado a su barra mientras se mueve. Las cifras no se editan: salen de los
 datos. La prueba es `server/datos-animados-capas.test.ts`.
-Los demás estilos no declaran capas: video-stickman declara escenas, audio y `subtitulos[]`; video-clips y frutinovela
-no tienen declaración (F6).
+Los demás estilos no declaran capas: video-clips y frutinovela no tienen declaración (F6).
+video-stickman declara, además de escenas, audio y `subtitulos[]`, una `tarjeta` que no se ve por cada lugar con letreros
+(`rotulos-<lugar>`, cada renglón en su `<span data-rotulo="<lugar>.<letrero>">`): el mundo 3D los pinta con lo que cambie el
+Editor (`letrerosEn` de su `letreros.ts`). Su música lleva `ganancia`. La prueba es `server/stickman-unicos.test.ts`.
 
 ### Escribirla: `declaracion.py`
 
@@ -461,7 +463,7 @@ Esto es para el **monitor en vivo**, no para la declaración del Editor: son dos
 | reel-collage      | A               | Sí (`hacer.py`; en los de antes, `escribir.mjs` + `declarar.py`)    | Sí (`remate.py`)            | Sí                |
 | datos-animados    | B               | Sí (`declaracion.escribir` + `hacer.py`)                            | Sí (`remate.py`)            | Sí                |
 | video-propio      | B               | Sí (`hacer.py`)                                                     | Sí (`terminar.py`)          | Sí                |
-| video-stickman    | B               | Sí (`escribir.mjs` + `declarar.py`)                                 | No (usa `npm run render`)   | Sí                |
+| video-stickman    | B               | Sí (`escribir.mjs` + `declarar.py`)                                 | Sí (propio)                 | Sí                |
 | video-clips       | clips           | No aplica (sin plantilla; sus filas: `editor/<clip>/recortes.json`) | No aplica (solo `hacer.py`) | No aplica         |
 | frutinovela       | clips           | No aplica (el Editor lee su `recortes.json`)                        | No aplica                   | No aplica         |
 
@@ -565,8 +567,8 @@ Lo de esta lista es de los proyectos de antes, que siguen con su plantilla (`ree
 **Por qué es distinto**: sus tiempos y sonidos viven en **TypeScript** (`src/mundo.tsx` con `TT`/`PLANOS`,
 `src/Video.tsx` con `DUR`/`SONIDOS`, `src/base.ts` con `FPS`/`W`/`H`), pero —a diferencia del explicativo— cargar
 `src/mundo.tsx` ejecuta `montar(FICHA, TT)`, que arrastra `three`, `@react-three/fiber`, `@remotion/three` y el
-catálogo 3D. No tiene `hacer.py` ni `final.py`: el render es `npm run render` y el audio va dentro de la composición
-(sin `public/sonido.wav`).
+catálogo 3D. No tiene `hacer.py`: el render es `scripts/final.py` (el de `npm run render`) y el audio va dentro de la
+composición (sin `public/sonido.wav`).
 
 - [x] **Reconocido**: escenas = los planos (`FICHA.planos`, `t` en segundos); duración = `DUR = round(TT.FIN·FPS)`;
       efectos = `SONIDOS` (`[segundo, tipo, volumen]`) con los `whoosh` turnándose entre `whoosh`/`whoosh2-4`.
@@ -582,6 +584,8 @@ catálogo 3D. No tiene `hacer.py` ni `final.py`: el render es `npm run render` y
       `public/` (el audio va en la composición, no en un `public/sonido.wav`). `SKILL.md` lo pone como paso previo al
       render.
 - [x] **Publicar** `window.__hermitEscenas` en `plantilla/src/Video.tsx` desde `ESCENAS`.
+- [x] **Letreros y música**: `mundo.tsx` exporta `CAPAS` (las tarjetas `rotulos-<lugar>`) y `musica.ts`, la `ganancia`. Un
+      proyecto de antes no los tiene, y su declaración sale byte a byte como salía.
 
 ### F6 — video-clips y frutinovela (los dos de clips) (hecha: no aplica)
 

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Sala, V3, clamp, enSala, mix } from "./base";
+import { HORIZONTAL, H, Sala, V3, W, clamp, enSala, mix } from "./base";
 
 /**
  * Estudio Stickman · CÁMARA POR PLANOS (v2, 2 dic 2026).
@@ -30,6 +30,10 @@ export type Plano = {
   entrada?: Entrada;
   /** cuánto dura la llegada (s) */
   llegada?: number;
+  /** solo en horizontal: en qué lado queda. Sin decirlo, un personaje deja el aire hacia donde mira y un objeto va al centro */
+  lado?: "izq" | "centro" | "dcha";
+  /** qué hecho de `fuentes/investigacion.md` cuenta este plano («H3»), si cuenta uno: lo mira `plan.py` */
+  hecho?: string | string[];
 };
 /** Plano libre (vista de maqueta desde muy arriba): posición y mirada en coordenadas del MUNDO */
 export type PlanoLibre = { t: number; libre: { pos: V3; look: V3; fov?: number }; entrada?: Entrada; llegada?: number; sujeto?: string };
@@ -53,11 +57,21 @@ const TAN = Math.tan(((FOV / 2) * Math.PI) / 180);
 /** media altura de lo que se ve, en metros, según el tipo de plano */
 // el personaje tiene la cabeza MUY grande (0,72 m) y el cuadro es estrecho (9:16): un primer plano
 // tiene que dejar ver la cabeza entera de lado a lado, así que es más abierto que en cine
-const MEDIA_ALTURA: Record<TipoPlano, number> = { primer: 0.85, medio: 1.25, entero: 1.75, general: 2.9, detalle: 0.5, dron: 3.8 };
+const VERTICAL: Record<TipoPlano, number> = { primer: 0.85, medio: 1.25, entero: 1.75, general: 2.9, detalle: 0.5, dron: 3.8 };
+// apaisado hay ancho de sobra y el alto manda: la figura se acerca, y lo que la rodea llena los lados
+const APAISADO: Record<TipoPlano, number> = { primer: 0.74, medio: 1.02, entero: 1.5, general: 2.3, detalle: 0.34, dron: 3.2 };
+const MEDIA_ALTURA = HORIZONTAL ? APAISADO : VERTICAL;
+/** qué parte del tamaño de un objeto es la media altura del cuadro: en vertical lo limita el ancho; apaisado, el alto */
+const POR_TAM = HORIZONTAL ? 0.44 : 0.95;
+/** cuánto queda la cara por encima del centro (en apaisado, los subtítulos van más abajo) */
+const CARA = HORIZONTAL ? 0.3 : 0.4;
 const GIRO: Record<Angulo, number> = { frente: 0, izq: 0.62, dcha: -0.62, perfilIzq: 1.3, perfilDcha: -1.3, espalda: Math.PI - 0.45 };
 const ELEV: Record<Altura, number> = { normal: 0.1, bajo: -0.22, alto: 0.5 };
 
 const esLibre = (p: PlanoCualquiera): p is PlanoLibre => "libre" in p;
+const ARRIBA = new THREE.Vector3(0, 1, 0);
+/** cuánto gira la cámara a cada lado del salto entre dos lugares (radianes) */
+const LATIGAZO = 0.6;
 const suaveTotal = (u: number) => u * u * u * (u * (u * 6 - 15) + 10);
 
 export type Toma = { pos: THREE.Vector3; look: THREE.Vector3; fov: number; foco?: { p: THREE.Vector3; tam: number; actor: boolean } };
@@ -66,9 +80,12 @@ export type Toma = { pos: THREE.Vector3; look: THREE.Vector3; fov: number; foco?
 const tomaDe = (pl: PlanoCualquiera, t: number, k: number, sujetos: Sujetos): Toma => {
   if (esLibre(pl)) return { pos: new THREE.Vector3(...pl.libre.pos), look: new THREE.Vector3(...pl.libre.look), fov: pl.libre.fov ?? 34 };
   const s = sujetos(pl.sala, pl.sujeto, t);
-  let e = pl.tipo === "detalle" ? Math.max(0.18, (s.tam ?? 0.4) * 0.95) : Math.max(MEDIA_ALTURA[pl.tipo], s.actor ? 0 : (s.tam ?? 0) * 0.95);
+  let e = pl.tipo === "detalle" ? Math.max(0.18, (s.tam ?? 0.4) * (HORIZONTAL ? 0.62 : 0.95)) : Math.max(MEDIA_ALTURA[pl.tipo], s.actor ? 0 : (s.tam ?? 0) * POR_TAM);
   let giro = s.mira + GIRO[pl.angulo ?? "frente"];
-  let elev = pl.tipo === "dron" ? 0.85 : pl.tipo === "general" ? 0.22 : ELEV[pl.altura ?? "normal"];
+  // en vertical, un lugar entero pide mucha distancia: se acerca y se gira algo menos, para que la cámara no salga por la pared
+  if (!HORIZONTAL && pl.tipo === "general" && !s.actor) { e = Math.min(e, 4.7); if (giro - s.mira !== GIRO.espalda) giro = s.mira + (giro - s.mira) * 0.8; }
+  // un detalle se mira un poco desde arriba: lo que está sobre una mesa se ve entero, y su tablero no se llena de tinta
+  let elev = pl.tipo === "dron" ? 0.85 : pl.tipo === "general" ? 0.22 : pl.tipo === "detalle" && !pl.altura ? 0.32 : ELEV[pl.altura ?? "normal"];
   const mov = pl.mov ?? "acercar";
   if (mov === "acercar") e *= mix(1.12, 0.92, k);
   if (mov === "alejar") e *= mix(0.92, 1.12, k);
@@ -78,15 +95,22 @@ const tomaDe = (pl: PlanoCualquiera, t: number, k: number, sujetos: Sujetos): To
   if (mov === "bajar") elev -= mix(-0.12, 0.18, k);
   const d = e / TAN;
   // la cara en el tercio de arriba; los objetos un poco por encima del centro (los subtítulos van abajo)
-  const baja = s.actor ? 0.4 * e : 0.18 * e;
+  const baja = s.actor ? CARA * e : 0.18 * e;
   const look = new THREE.Vector3(s.p[0], s.p[1] - baja * Math.cos(elev), s.p[2]);
+  if (HORIZONTAL) {
+    // regla de los tercios: quien mira a un lado deja ese lado libre; de frente se queda en el centro
+    const lado = pl.lado ? { izq: 1, centro: 0, dcha: -1 }[pl.lado] : s.actor ? clamp(Math.sin(s.mira - giro) * 2.2, -1, 1) : 0;
+    const corre = lado * 0.3 * e * (W / H);
+    look.x += Math.cos(giro) * corre;
+    look.z -= Math.sin(giro) * corre;
+  }
   const pos = look.clone().add(new THREE.Vector3(Math.sin(giro) * Math.cos(elev), Math.sin(elev), Math.cos(giro) * Math.cos(elev)).multiplyScalar(d));
   return { pos: enSala(pl.sala, [pos.x, pos.y, pos.z]), look: enSala(pl.sala, [look.x, look.y, look.z]), fov: FOV, foco: { p: enSala(pl.sala, s.p), tam: s.tam ?? 0.4, actor: !!s.actor } };
 };
 
 /**
  * La cámara en el instante t. `planos` va ordenado por tiempo.
- * Entre planos de la misma sala, se desliza; entre salas, barrido rápido (el desenfoque de movimiento lo tapa).
+ * Entre planos de la misma sala, se desliza; entre salas, un latigazo: la cámara gira en una y acaba de girar en la otra.
  */
 export const camaraPorPlanos = (planos: PlanoCualquiera[], t: number, sujetos: Sujetos) => {
   let i = 0;
@@ -95,22 +119,31 @@ export const camaraPorPlanos = (planos: PlanoCualquiera[], t: number, sujetos: S
   const fin = i < planos.length - 1 ? planos[i + 1].t : pl.t + 3;
   const k = clamp((t - pl.t) / Math.max(0.1, fin - pl.t));
   let toma = tomaDe(pl, t, k, sujetos);
-  let llegando = false;
+  let llegando = false, giro = 0;
   if (i > 0) {
     const ant = planos[i - 1];
     const mismaSala = !esLibre(pl) && !esLibre(ant) && pl.sala === ant.sala;
     const entrada = pl.entrada ?? (mismaSala ? "deslizar" : "barrido");
-    const dur = pl.llegada ?? (entrada === "deslizar" ? 0.5 : 0.6);
+    // en un plano corto se llega antes: lo que se nombra tiene que verse, no solo pasar
+    const dur = pl.llegada ?? Math.min(entrada === "deslizar" ? 0.5 : 0.6, 0.3 * (fin - pl.t));
     const u = (t - pl.t) / dur;
     if (entrada !== "corte" && u < 1) {
       llegando = true;
       const a = tomaDe(ant, t, 1, sujetos);
       const w = suaveTotal(clamp(u));
-      toma = { pos: a.pos.lerp(toma.pos, w), look: a.look.lerp(toma.look, w), fov: mix(a.fov, toma.fov, w), foco: toma.foco };
+      if (entrada === "barrido" && !mismaSala && !esLibre(pl) && !esLibre(ant)) {
+        // de un lugar a otro, un latigazo: gira en el que deja y acaba el giro en el que llega. Nunca cruza el vacío que hay entre los dos
+        const lado = Math.sign(toma.pos.x - a.pos.x) || 1;
+        const suya = w < 0.5 ? a : toma;
+        const mira = suya.look.clone().sub(suya.pos).applyAxisAngle(ARRIBA, -lado * LATIGAZO * (w < 0.5 ? 2 * w : 2 * w - 2));
+        giro = 1 - Math.abs(2 * w - 1);
+        toma = { ...suya, look: suya.pos.clone().add(mira) };
+      } else toma = { pos: a.pos.lerp(toma.pos, w), look: a.look.lerp(toma.look, w), fov: mix(a.fov, toma.fov, w), foco: toma.foco };
     }
   }
   // respiración de dron: la imagen nunca está muerta
   toma.pos.x += Math.sin(t * 0.9) * 0.025;
   toma.pos.y += Math.sin(t * 1.3 + 1) * 0.02;
-  return { ...toma, plano: pl, indice: i, llegando };
+  // `giro`: 0 quieta, 1 en lo más rápido de un latigazo (`Video.tsx` lo desenfoca)
+  return { ...toma, plano: pl, indice: i, llegando, giro };
 };

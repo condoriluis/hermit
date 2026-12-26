@@ -17,8 +17,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import numpy as np
-
 RAIZ = Path(__file__).resolve().parent.parent
 
 
@@ -37,7 +35,9 @@ def _base() -> Path:
 BASE = _base()
 sys.path.append(str(BASE))  # al final: acelerar.py importa este
 from disco import guardar_json  # noqa: E402
-from hermit import MODELOS, duracion, proceso, wav16k  # noqa: E402
+from hermit import MODELOS, duracion, proceso, wav16k  # noqa: E402  antes de numpy: dice qué paquete falta
+
+import numpy as np  # noqa: E402
 
 FPS = 30
 

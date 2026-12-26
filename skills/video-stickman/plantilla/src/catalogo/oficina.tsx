@@ -1,6 +1,6 @@
 import React from "react";
 import * as THREE from "three";
-import { lienzo } from "../base";
+import { hash, lienzo } from "../base";
 import { Destellos, Pared, Suelo, T, Caja } from "./utileria";
 import type { DestelloResuelto } from "./dormitorio";
 
@@ -23,8 +23,8 @@ const tx = {
     c.fillStyle = "#26392e"; c.fillRect(0, 168, 512, 88);
     c.fillStyle = "rgba(255,255,255,0.06)"; c.fillRect(0, 164, 512, 5);
     for (let i = 0; i < 900; i++) {
-      c.fillStyle = `rgba(0,0,0,${0.05 * Math.random()})`;
-      c.fillRect(Math.random() * 512, Math.random() * 256, 2, 2);
+      c.fillStyle = `rgba(0,0,0,${0.05 * hash(i * 7 + 1)})`;
+      c.fillRect(hash(i * 7 + 2) * 512, hash(i * 7 + 3) * 256, 2, 2);
     }
   }, [3, 1]),
   /** ventanal diurno: cielo pálido, tejados de París y una silueta lejana de la torre */
@@ -45,7 +45,7 @@ const tx = {
   /** el cuadro de la torre: papel envejecido con la silueta grabada */
   torreEiffel: lienzo(256, 384, (c) => {
     c.fillStyle = "#e8dcc0"; c.fillRect(0, 0, 256, 384);
-    for (let i = 0; i < 500; i++) { c.fillStyle = `rgba(120,90,50,${0.05 * (i % 7) / 7})`; c.fillRect(Math.random() * 256, Math.random() * 384, 2, 2); }
+    for (let i = 0; i < 500; i++) { c.fillStyle = `rgba(120,90,50,${0.05 * (i % 7) / 7})`; c.fillRect(hash(i * 7 + 4) * 256, hash(i * 7 + 5) * 384, 2, 2); }
     c.strokeStyle = "#4a3a2a"; c.lineWidth = 5; c.lineCap = "round";
     // silueta de la torre (dos patas que se juntan en la cima)
     c.beginPath();

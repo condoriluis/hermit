@@ -24,7 +24,7 @@ Se piensa en inglés desde la primera frase, para alguien de Estados Unidos: sus
 que ya le suena. Las reglas de la historia son las mismas; así se oyen en inglés:
 
 - **La primera frase**, de menos de 15 palabras y con alguien haciendo algo raro: «A soldier is still fighting World War
-  Two. It ended twenty-nine years ago.» detiene; «Today I'm going to tell you about a Japanese soldier.» no.
+  Two. It ended 29 years ago.» detiene; «Today I'm going to tell you about a Japanese soldier.» no.
 - **En presente y en voz activa**: «Planes drop leaflets. He thinks it's a trick.», no «Leaflets were dropped by planes».
 - **Un sustantivo que se ve en cada frase**, porque cada una lleva su plano: «leaflets», «jungle», «rifle», no «the
   situation» ni «his circumstances».
@@ -44,29 +44,21 @@ Mayúscula.
   primero, compara lo que duró con lo pedido y díselo al usuario.
 - Con `Duración: 65 a 90 s`, de 200 a 230 palabras y la estructura larga de [`SKILL.md`](SKILL.md).
 - Los subtítulos van de tres en tres palabras, en mayúsculas y enormes: prefiere la palabra corta («fake», no
-  «counterfeit»). Se cortan solos en la coma y al final de la frase, no en «Dr.» ni en «U.S.».
+  «counterfeit»). En horizontal, hasta cinco. Se cortan solos en la coma y al final de la frase, no en «Dr.» ni en «U.S.».
 
 ## Las cifras
 
-Máximo tres en todo el short. En el guion van en letra, como se dicen, y así salen en los subtítulos, igual que en español:
-
-| Dato | En `guion.md` |
-|---|---|
-| 1974 | nineteen seventy-four |
-| 2015 | twenty fifteen |
-| 69% | sixty-nine percent |
-| $1.5 million | one point five million dollars |
-| 12,500 | twelve thousand five hundred |
-
-Con guion del veintiuno al noventa y nueve («twenty-nine»).
-
-En los carteles del mundo van en cifra: `$12,500`, `69%` (sin espacio), `3.5` (punto decimal), `€8`, `March 9, 1974`.
+Pocas en todo el short. En el guion y en los carteles van con cifras, como en español: es lo que se comprueba contra
+`fuentes/investigacion.md`, y con palabras («twelve thousand») nadie lo ve. Escritas como en Estados Unidos: `1974`, `69%` (sin
+espacio), `$1.5 million`, `12,500`, `3.5` (punto decimal), `€8`, `March 9, 1974`. Los `Dato` de la investigación, también en
+inglés y con la misma escritura.
 
 ## En la ficha y en el mundo
 
 - Los `id` de actores y puntos, en inglés («soldier», «leaflet»): se leen en el carril de escenas del Editor («soldier ·
   close-up»). `tipo`, `pose`, `sala`, `angulo`, `mov` y los lugares del catálogo, en español, como siempre.
-- Los textos de los carteles, en inglés: `lineas={["LOST DOG", "Reward: $50"]}`. El letrero de un lugar de verdad se queda
+- Los letreros de cada lugar salen ya en inglés; los que cambies con `rotulos`, y los de un `Cartel`, escríbelos en inglés:
+  `lineas={["LOST DOG", "Reward: $50"]}`. El letrero de un lugar de verdad se queda
   como es, como el del almacén griego.
 - La portada: de dos a cinco palabras en inglés («He never got the memo»), y en el pedido de su imagen,
   `title text in English`.

@@ -1,6 +1,6 @@
 ---
 name: video-stickman
-description: Hace shorts verticales (1080×1920, ~35–45 s) de historias reales con un stickman de dibujo metido en un mundo 3D pintado — la cámara se coloca sola por planos, subtítulos palabra a palabra, la voz del usuario o generada, música y efectos CC0 propios (sin Content ID). Personajes dibujados a mano sobre mundo 3D, salas pintadas, y un revisor automático que caza lo que atraviesa antes de renderizar. Úsala cuando pidan un short de stickman, de monigotes, una historia animada, «otro tema» de este estilo o arreglar un short que «atraviesa cosas» o tiene «planos malos».
+description: Hace videos de historias con un stickman de dibujo metido en un mundo 3D pintado, verticales (TikTok, Reels, Shorts) u horizontales (YouTube), de 35–45 s o de 65–90 s — la cámara se coloca sola por planos, 14 lugares, seis aspectos y cinco melodías según el tema, subtítulos palabra a palabra, la voz del usuario o generada, música propia y efectos CC0. Personajes dibujados a mano sobre mundo 3D, salas pintadas, y un revisor automático que caza lo que atraviesa antes de renderizar. Úsala cuando pidan un short de stickman, de monigotes, una historia animada (real o de ficción), «otro tema» de este estilo o arreglar un short que «atraviesa cosas» o tiene «planos malos».
 ---
 
 # Video stickman (dibujado en mundo 3D)
@@ -19,8 +19,8 @@ está en `ejemplo/` dentro de esta skill: se lee como referencia, no se copia.
 **La escena NO se escribe en código: se declara en `src/ficha.ts`.** El agente llena la ficha
 (lugar del catálogo, actores con sus claves de tiempo, puntos de cámara, planos, destellos) y el
 motor (`src/motor.tsx`) arma la escena con las piezas ya depuradas de `src/catalogo/`. Las medidas
-de muebles, las luces y las poses vienen del catálogo: no se calculan por video. Un lugar o una
-acción que no existe se crea UNA vez como pieza nueva del catálogo (medidas verificadas por el
+de muebles, las luces y las poses vienen del catálogo ([`LUGARES.md`](LUGARES.md)): no se calculan por video. Un lugar o
+una acción que no existe se crea UNA vez como pieza nueva del catálogo (medidas verificadas por el
 revisor) y queda para todos los videos siguientes.
 
 `<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Los scripts de Python van con el
@@ -35,7 +35,7 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 2. **`npm run revisar` tiene que decir «✅ Todo bien» antes de renderizar.** Si avisa de algo se arregla
    y se vuelve a revisar; no se renderiza con avisos. Después se abre `revision/hoja.html` y se mira
    foto a foto: el revisor no ve si un plano es feo o aburrido.
-3. **Sonido sin Content ID.** `npm run sonidos` deja la música (la genera el kit, es nuestra) y los
+3. **Sonido propio.** `npm run sonidos` deja la música (la escribe el kit, nota a nota, en `tools/melodias.py`) y los
    efectos del banco CC0 de `tools/banco`. No descargues canciones ni efectos y no fabriques efectos
    con código: los sintetizados suenan estridentes.
 4. **Los personajes son solo los dibujados** (`ASPECTO` en `src/personaje.tsx`). No esferas, cápsulas
@@ -50,39 +50,51 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 
 - **El idioma del video**: con la línea `Idioma: inglés (en)`, lee antes [`INGLES.md`](INGLES.md) (qué lo sigue, en
   [`IDIOMA.md`](../video-base/IDIOMA.md)). Sin ella, en español, como todo lo de aquí.
-- **Historia real con giro**: de las 30 comprobadas del kit o una nueva verificada. La primera frase
-  dice a alguien haciendo algo en menos de 15 palabras; máximo 3 cifras en todo el short; último
-  plano que repite el primero (bucle); cierre que se pueda citar.
+- **Historia real con giro**, verificada, y cada dato en `fuentes/investigacion.md` (paso 2). Si el usuario pide una inventada, o
+  la cuenta como suya, `ficcion: true` en la ficha: no se piden fuentes, no lleva personas ni marcas reales, y
+  `descripcion.md` dice que es ficción. La primera frase dice a alguien haciendo algo en menos de 15 palabras; pocas cifras;
+  un cierre que se pueda citar. En el corto, el último plano puede repetir el primero (bucle).
 - **Ritmo de short**: ~2,6–3 palabras por segundo → ~90–115 palabras para 32–44 s. `TT.FIN` en
-  `src/mundo.tsx` = fin de la voz + 0,7 s; `DUR` sale solo. Con otra `Duración:`, las palabras que pida a ese mismo ritmo
+  `src/mundo.tsx` = fin de la voz + 1,5 s: la última imagen se queda y la música cierra. `DUR` sale solo. Con otra `Duración:`, las palabras que pida a ese mismo ritmo
   ([`DURACION.md`](../video-base/DURACION.md)).
 - **Con `Duración: 65 a 90 s`** (para monetizar, [`DURACION.md`](../video-base/DURACION.md)), la historia tiene más pasos,
-  no más pausas: 200–230 palabras y 28–36 planos en dos o tres lugares, y ninguno repite sala, sujeto, tipo y ángulo salvo
-  el último, que cierra el bucle. Sin esa línea, lo de arriba. Sobre unos 80 s:
+  no más pausas: 200–230 palabras, 28–40 planos y tres lugares o más. En la ficha, `monetizar: true`: `plan.py` mide la duración
+  con la voz y `final.py`, el MP4 terminado. Sin esa línea, lo de arriba. Sobre unos 80 s:
   - **0–5 s, el gancho**: alguien haciendo algo raro.
   - **5–20 s, quién y qué quiere**: el sitio, la época y lo que se juega.
   - **20–38 s, lo intenta**: el primer obstáculo, que se ve.
   - **38–55 s, se complica**: una consecuencia real que el corto no contaba, mejor en otro lugar.
   - **55–70 s, el giro**: el dato que no se cree.
   - **70–80 s, qué quedó de aquello** y el plano que repite el primero.
-- **Un plano por frase o sustantivo**: cuando la voz dice «margarita», hay plano de la margarita.
-- **Formato: solo vertical** 1080×1920 (TikTok, Reels, Shorts): el único que Hermit ofrece en esta card. Si aun así el
-  mensaje trae `Formato: horizontal`, dilo con claridad y no lo hagas: los subtítulos, las salas, los encuadres y la
-  lectura de los planos están hechos para vertical; en horizontal no se hace.
+- **Un plano por frase o sustantivo**: cuando la voz dice «margarita», hay plano de la margarita, y entra con esa palabra
+  (`t: cuando("margarita")`), ni antes ni después.
+- **Ningún plano repite otro** (lugar, sujeto, tipo y ángulo). Se puede volver a un lugar: con otro tipo o desde otro ángulo.
+  Lo comprueba `plan.py`, y que haya lugares y planos para lo que dura: 1 lugar hasta 25 s, 2 hasta 60 s, 3 desde ahí; un plano
+  nuevo cada 3,2 s de media; ninguno de más de 5 s; dos seguidos nunca con el mismo tipo y ángulo.
+- **El formato**: sin la línea `Formato:`, vertical, 1080×1920. Con `Formato: horizontal`, 1920×1080 para YouTube:
+  `nuevo.py --formato horizontal` lo deja en la ficha. No es el vertical recortado: la figura va más cerca, a un tercio del
+  cuadro y con aire hacia donde mira (`lado: "izq" | "centro" | "dcha"` en un plano, para mandarlo), y los subtítulos, en
+  renglones de hasta cinco palabras por encima de la barra del reproductor. Si piden los dos, son dos proyectos con la misma
+  ficha: en cada uno se miran sus planos y se cambia el ángulo que no funcione en ese cuadro.
 - **La voz**: la que elija el usuario (`Voz:` del mensaje, ver [`VOZ.md`](../video-base/VOZ.md)). Ninguna otra.
 - **La música**: con `Música: ninguna`, el video va sin ella: `musica: false` en `src/ficha.ts`, y ni la vista previa, ni el
-  render, ni las pistas del Editor la llevan (los efectos y la voz siguen). Con `Música: de fondo…`, o sin la línea, la del
-  kit, sin declarar nada. Si la piden o la quitan después, cambia ese campo y vuelve a correr los pasos 10 y 11. Un
+  render, ni las pistas del Editor la llevan (los efectos y la voz siguen). Con `Música: de fondo…`, o sin la línea, la
+  melodía del kit que pida el tono (abajo). Si la piden o la quitan después, cambia ese campo y vuelve a correr los pasos 10 y 11. Un
   proyecto de antes, cuyo `Ficha` no tiene `musica`, no lo lee: copia de la plantilla ese campo y la línea de `musica.wav`
   de `src/Video.tsx`.
-- **El tema**: con la línea `Serie:`, el que pida ([`SERIES.md`](../video-base/SERIES.md)), también con historia real y giro.
+- **El tema**: con la línea `Serie:`, el que pida ([`SERIES.md`](../video-base/SERIES.md)), también con historia real y giro. Si la
+  serie conserva su aspecto y su melodía, `aspectoFijo: true` en la ficha.
 - **La portada** se genera con lo que diga `Imágenes:` ([`FLOW.md`](../video-base/FLOW.md)). Lo demás lo dibuja el kit.
 
 ## Pasos
 
-1. **Proyecto**: `python -B <skill>/scripts/nuevo.py <carpeta>` (`<carpeta>` = la ruta completa de la
+1. **Proyecto**: `python -B <skill>/scripts/nuevo.py <carpeta> [--formato horizontal]` (`<carpeta>` = la ruta completa de la
    línea `Carpeta:`; sin ella, `stickman-<tema>` en el directorio actual). Deja `public/voz.wav` muda.
-2. **Guion** (`guion.md`): la historia. Título con `# `. Datos verdaderos y verificables.
+2. **Los hechos y el guion**. Primero `fuentes/investigacion.md`, un apartado por hecho (su forma, en la cabecera de
+   `<base>/scripts/hechos.py`): `## H1 · <qué>` con su `- Dato:`, su `- Fuente: <medio, fecha> — <dirección>` y, si es una
+   acusación o habla de una persona viva, su `- Estado:`. Luego `guion.md`: título con `# ` y la historia. **Las cifras van
+   con cifras** («12 monedas», «en 1987»), nunca con palabras: escritas con palabras, nadie comprueba de dónde salen. Todo
+   número, fecha y cita del guion está en un hecho; una acusación se dice diciendo quién acusa.
 3. **Voz** (`VOZ.md`): si el mensaje trae `Voz: genérala tú…`, `generar_voz` del MCP `voz` con salida
    `<carpeta>/fuentes/voz/narracion.wav`; si es la del usuario, el audio llega a
    `<carpeta>/fuentes/voz/original.wav`.
@@ -95,16 +107,32 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
    `acelerar.py` solo si la voz queda lenta o con pausas largas (los subtítulos y `TT` se miden sobre
    la voz final; si no la corres, `escribir_palabras.py` igual funciona con `src/datos/voz.json` de
    `alinear.py`). `terminos.txt` (uno por renglón) ayuda al transcriptor con nombres propios.
-   Con `Duración: 65 a 90 s`, `python -I -B -X utf8 <base>/scripts/monetizar.py public/voz.wav` dice aquí si la voz da
+   Con `Duración: 65 a 90 s`, `monetizar: true` en la ficha, y `python -I -B -X utf8 <base>/scripts/monetizar.py public/voz.wav` dice aquí si la voz da
    para eso, antes de montar nada.
 5. **La ficha** (`src/ficha.ts`): la escena entera declarada, sin código 3D.
-   - `lugar`: un lugar del catálogo (`src/catalogo/`, registrado en `LUGARES` del motor). Si la
+   - `aspecto`: con qué mano se dibuja, según el tema. Cambia la tinta, los colores, el papel y la letra de los subtítulos;
+     el personaje sigue siendo el mismo dibujo.
+
+     | `aspecto` | Cómo es | Para |
+     |---|---|---|
+     | `cuento` | pintura cálida y línea marrón | una anécdota, algo de época |
+     | `tinta` | tinta china en grises, y solo el rojo con color | misterio, un crimen, un juicio |
+     | `acuarela` | aguada clara que se deshace en el papel | algo tierno, un recuerdo, una pérdida |
+     | `comic` | colores planos, puntos de imprenta y línea gorda | humor, acción, un enredo |
+     | `cuaderno` | lápices de colores y bolígrafo sobre papel de cuadros | explicar cómo funciona algo, la escuela |
+     | `grabado` | tinta rayada sobre papel viejo | historia antigua, un viaje, una leyenda |
+
+   - `musica`: la melodía, según el tono: `intriga` (misterio), `aventura` (un viaje, una hazaña), `ternura` (una amistad, una
+     pérdida), `travesura` (humor), `marimba` (alegre y neutra; es un bucle corto, mejor en un corto) o `false`, sin música.
+   - `cuando("la caja")`: el segundo en que la voz dice esas palabras (`import { cuando } from "./cuando"`; la segunda vez,
+     `cuando("la caja", 2)`). Va en el `t` de los planos, de las claves y de los efectos: así todo entra con su palabra.
+   - `lugar`: un lugar del catálogo ([`LUGARES.md`](LUGARES.md): su luz, sus puntos y dónde se pone la gente). Si la
      historia pide un lugar que no existe, se crea `src/catalogo/<lugar>.tsx` UNA vez (suelo,
      paredes, muebles con `Caja`/`Pared`, ambiente en `LUGARES`, hueco en `SALAS` de `base.ts`),
      se verifica con `npm run revisar` y queda para siempre.
    - **Varios lugares**: `lugar` es el principal y `otros` los demás (`["casaVigilante","costa"]`).
-     Cada lugar ocupa su sala de `SALAS` y la cámara barre de una a otra entre planos de salas
-     distintas (el revisor no marca las paredes que cruza en el barrido). `actores`, `puntos` y
+     Cada lugar ocupa su sala de `SALAS`. Entre planos de salas distintas, la cámara gira de golpe en una y
+     acaba el giro en la otra (el revisor no mira ese medio segundo). `actores`, `puntos` y
      `destellos` pueden declarar `lugar` (sin él, el principal); los planos eligen sala con su
      `sala` de siempre. La luz y el fondo siguen al lugar de la sala más cercana a la cámara.
    - `momentos`: `{ nombre: claveDeTT | segundos }` — instantes que el decorado anima solo (lo que
@@ -119,14 +147,16 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
      `camina` usa el ciclo de marcha solo; para acciones más finas se compone la pose a mano en
      el catálogo de movimientos del motor (`POSES_H`/`POSES_A` en `motor.tsx`: una pose nueva se
      añade ahí UNA vez y queda para todos los videos).
-   - `puntos`: los sujetos de cámara que no son actores (`{ p, tam?, mira?, lugar? }`).
+   - `objetos`: lo que se nombra y hay que ver, en las manos de alguien o en su sitio ([`LUGARES.md`](LUGARES.md)).
+   - `rotulos`: los letreros del lugar con otro texto. Si llevan un número, una fecha o una cita, con su hecho:
+     `{ pizarra: { texto: "12 alumnos", hecho: "H3" } }`.
+   - `puntos`: los sujetos de cámara que no son actores (`{ p, tam?, mira?, lugar? }`); cada lugar ya trae los suyos.
    - `destellos`: `{ c, en, antes?, dur?, radio?, lugar? }` — `en` es una clave de `TT`.
    - `estilo.subtitulos`: `{ activa, resto, inactiva }` en hex — los colores de los subtítulos
      palabra a palabra (la palabra hablada, las demás activas y las que faltan). Sin declararlo
-     quedan los de siempre (verde lima / blanco / blanco 55 %); si el usuario pide otro color,
-     se declara aquí, no se toca `Video.tsx`.
+     quedan los del aspecto; si el usuario pide otro color, se declara aquí, no se toca `Video.tsx`.
+     Opacos y a 4,5:1 o más contra el `borde` del aspecto: lo que aún no se dice también se lee.
    - `idioma`: solo en un short en inglés (`"en"`); sin él, español.
-   - `musica: false`: solo con `Música: ninguna`; sin él, con la del kit.
    - `TT` en `src/mundo.tsx`: un tiempo por momento clave de la voz (sale de `palabras.ts`).
    - Referencia completa de una ficha terminada: `src/ficha.ts` del proyecto
      «short-stickman-historia-real» (tres lugares, decorado animado con `momentos`); para una sola
@@ -167,16 +197,22 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
    { t: 4.7, sala: "hangar", sujeto: "personaje", tipo: "primer", angulo: "dcha", mov: "acercar" },
    ```
    `sujeto` es el `id` de un actor de la ficha o una clave de `puntos`. `sala` es la sala del
-   catálogo donde transcurre (el `sala` de su registro en `LUGARES`).
+   catálogo donde transcurre. `hecho: "H3"`, si el plano cuenta ese hecho: obligatorio si es una acusación o habla de una
+   persona viva.
    `tipo`: general · entero · medio · primer · detalle · dron. `angulo`: frente · izq · dcha ·
    perfilIzq · perfilDcha · espalda. `altura`: normal · bajo · alto. `mov`: acercar · alejar ·
    rodearIzq · rodearDcha · subir · bajar · quieto · corte. La cara queda en el tercio de arriba, lejos
-   de los subtítulos. Entre salas la cámara hace barrido; dentro, se desliza.
-8. **Sonidos**: `npm run sonidos` (la música dura lo que la voz, lo lee sola de `voz.json`). En
-   `src/Video.tsx`, la lista `SONIDOS` pone cada efecto en su segundo: `whoosh` en barridos (como mucho
+   de los subtítulos. Entre salas la cámara da un latigazo; dentro, se desliza. En un plano de un segundo, o si
+   la frase da un golpe, `entrada: "corte"`: lo nombrado se ve desde el primer cuadro.
+8. **Sonidos**: `npm run sonidos` (la música dura lo que la voz, lo lee sola de `voz.json`). La lista
+   `efectos` de la ficha pone cada uno en su segundo, `[cuando("abre la lata"), "pop", 0.25]`: `whoosh` en barridos (como mucho
    uno cada 3 s), `pop` cuando aparece algo, `golpe` cuando cae, `logro` en el momento clave, `sub` en
-   el giro. Efectos a ~0,3 de volumen; la música a 0,16 (con `musica: false`, no suena aunque el archivo esté).
-9. **Revisión**: `npm run comprobar` (types) y `npm run revisar` hasta el ✅. Arreglos ya vistos:
+   el giro. Efectos a ~0,2–0,3 de volumen, solo donde pasa algo. La música va a 0,16 bajo la voz, sube en las pausas
+   largas y al final, y cierra con su acorde donde se calla la voz (`src/musica.ts`). Si cambian la voz o la melodía, se corre
+   otra vez: el render para si `musica.wav` no es la que pide la ficha.
+9. **Revisión**: `npm run comprobar` (types) y `npm run revisar` hasta el ✅. Antes de dibujar corre `scripts/plan.py`: planos
+   repetidos, lugares y planos para lo que dura, aspecto, melodía y hechos. Lo que falla para y dice qué cambiar; parecerse a
+   otro video de la carpeta, planos que duran todos lo mismo y cifras con palabras solo se avisan. Arreglos ya vistos:
    - «la mano de X no llega» → acerca el objeto al personaje (o el `pos`), o `inclina` más; lo que se
      frota o escribe, la mano tiene que tocarlo.
    - «se mete en «mueble»» → separa su `pos` del mueble o sube la mano encima del tablero.
@@ -193,14 +229,19 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
     planos como escenas, la voz, la música si la lleva y cada efecto) para que el Editor muestre el short por partes y se pueda
     retocar; el MP4 de `out/` sigue siendo la entrega. Va con la ficha y los sonidos cerrados, antes del render.
 11. **Render**: `npm run render` → `out/video.mp4` (ya sale a −14 LUFS con el pico ≤ −1 dBTP: `tools/volumen.mjs` usa el `masterizar.mjs` de video-base). Solo con ✅.
-    Corre `scripts/final.py`, el mismo del «Renderizar» del Editor: con la edición a mano (`public/edicion.json`, V8) ya
+    Corre `scripts/final.py`, el mismo del «Renderizar» del Editor: pasa otra vez `plan.py`, y con la edición a mano (`public/edicion.json`, V8) ya
     dentro, pasa `comprobar.mjs` y, si algo falla, deja el video de antes. Después `npm run parpadeo`: compara fotogramas consecutivos del MP4 y avisa de saltos
     repetidos (z-fighting, flashes). Los picos aislados son cortes de plano; varios seguidos en
     el mismo segundo hay que mirarlos en `revision/hoja.html` o extrayendo fotogramas.
-12. **Portada**: la de todo vertical ([`PORTADA.md`](../video-base/PORTADA.md)): `portada.png`, 2–5 palabras de la
-    promesa, protagonista grande, con lo que diga `Imágenes:`; si no hay cuenta con qué generarla, `portada_sin_ia.mjs`.
-13. **Con `Duración: 65 a 90 s`**, lo último antes de entregar, con la portada ya puesta:
+12. **Portada** ([`PORTADA.md`](../video-base/PORTADA.md)): `portada.png`, 2–5 palabras de la promesa, protagonista grande,
+    con lo que diga `Imágenes:`; si no hay cuenta con qué generarla, `portada_sin_ia.mjs`. En vertical es el primer cuadro del
+    video; en horizontal es la miniatura, de 1280×720 (`--horizontal`), y va aparte.
+    En horizontal, el título va en la mitad izquierda: con `--t`, un cuadro sin subtítulo y con el personaje a la derecha
+    (suele servir el primero, `--t 0.1`), y con `--fuente`, la letra del aspecto.
+13. **Con `Duración: 65 a 90 s`**, el render ya lo mide al final (`monetizar: true`); si la portada se puso después,
     `python -I -B -X utf8 <base>/scripts/monetizar.py out/video.mp4`. Con ✗ no se entrega: dice cuánto dura y qué cambiar.
+14. **Míralo entero** antes de entregar: el gancho en el primer segundo, cada cosa en pantalla cuando se nombra, nada quieto
+    más de 4 s sin motivo, nadie tapado por los subtítulos ni por los botones de la red, y un final que se queda.
 
 ## Dirección (cómo se ve bien)
 
@@ -232,6 +273,12 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
   no las piezas del personaje.
 - Personaje raro de espaldas o de perfil → `npm run ficha` y mira `out/ficha/`.
 
+## Un proyecto de antes
+
+Cada proyecto lleva su copia de la plantilla: uno de antes se abre, se edita y se renderiza con la suya, igual que siempre. No
+lleva la marca de `nuevo.py`, así que `plan.py` no lo para; corrido a mano, solo avisa. Para usar en él un lugar, un aspecto o
+una melodía nuevos, se crea otro con `nuevo.py` y se pasan su guion, su voz y su ficha.
+
 ## Personaje propio
 
 Una línea en `ASPECTO` de `src/personaje.tsx` (copia una y cámbiala): `ropa`/`prenda`
@@ -260,13 +307,15 @@ El usuario abre el short en la pestaña Video del hilo. El MP4 de `out/` es un s
   corrimiento), en la pieza «Subtítulos». Van a `public/edicion.json` (`subtitulos`) y el render los vuelve a dibujar.
 - **El audio**: la voz, la música y cada efecto son pistas aparte (`dec-voz`, `dec-musica`, `dec-sfx-<n>`), con su
   volumen, sus fundidos y dónde suenan.
+- **Los letreros del decorado** (la tienda, la pizarra, la señal): una tarjeta por lugar, `rotulos-<lugar>`, con un campo por
+  renglón. El mundo 3D los vuelve a pintar con lo nuevo, y ahí se puede acortar cuándo se ven.
 - **La portada.**
 
 «Exportar» vuelve a renderizar con `scripts/final.py` si cambió algo de `src/` o `public/`, y luego arma el MP4 con
 las pistas.
 
-**De solo lectura:** las figuras, el mundo pintado, la cámara de cada plano, los carteles del mundo y el aspecto de los
-efectos: van dentro del MP4, y la declaración no tiene capas de texto. Cambiarlos es otra ficha y otro render. Con las
+**De solo lectura:** las figuras, el mundo pintado, la cámara de cada plano, el aspecto y los destellos: van
+dentro del MP4. Cambiarlos es otra ficha y otro render. Con las
 pistas ya guardadas, «Exportar» las mezcla tal cual, sin el master de −14 LUFS que le pone `tools/volumen.mjs`.
 
 **Con el MCP `editor`.** Lo que cambias tú de esa lista va por el MCP `editor`, nunca a mano en `recortes.json`:
