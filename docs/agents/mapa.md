@@ -52,7 +52,8 @@ Este es el mapa:
   sigue en otra, con el resumen que Hermit saca de su historial (`relevar`, `server/relevo.ts`). `/compact` hace lo mismo.
   Lo elegido en los selectores va como datos en `encargo` del hilo (`shared/encargo.ts`): con él el servidor escribe las
   líneas del primer mensaje (`Formato:`, `Voz:`…) y las repite una vez, en un bloque `<hermit>`, si la sesión del agente las
-  pierde (un relevo, un `/compact` o un resumen que el agente avisa).
+  pierde (un relevo, un `/compact` o un resumen que el agente avisa). Lo que se cambia en el hilo (`web/src/Encargo.tsx`,
+  `cambiarEncargo`) va igual, una vez, con el siguiente mensaje: nunca abre un turno.
 - `server/cambios-turno.ts`: qué archivos cambiaron en la carpeta del hilo durante un turno, por dos fotos hechas en un
   hilo de Node aparte (5.000 archivos y 200 ms como mucho; si no, no hay lista). Va en el evento `cambios`, detrás de su
   `turn_end`, que no la espera (cómo acabó un hilo se lee del `turn_end`, no del último evento). No dice quién:

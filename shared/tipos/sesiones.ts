@@ -14,9 +14,18 @@ export type AgentEvent =
   /**
    * `images` son las rutas de las imágenes adjuntas, en `data/attachments`. `text` es lo que escribió el usuario, tal
    * cual; `estudio`, lo que tenía delante al mandarlo desde el estudio, que el agente lee en un bloque aparte. `entrega`,
-   * solo en uno mandado a mitad del turno.
+   * solo en uno mandado a mitad del turno. `cambios`, las líneas de lo que cambió en los selectores del hilo antes de
+   * mandarlo.
    */
-  | { t: 'user'; text: string; at: number; images?: string[]; estudio?: ContextoEstudio; entrega?: Entrega }
+  | {
+      t: 'user'
+      text: string
+      at: number
+      images?: string[]
+      estudio?: ContextoEstudio
+      entrega?: Entrega
+      cambios?: string[]
+    }
   | { t: 'turn_start'; at: number }
   /** El agente leyó el primer mensaje que tenía en cola (`entrega: 'al-acabar'`), sin acabar el turno. */
   | { t: 'leido' }
@@ -156,6 +165,11 @@ export interface SessionMeta {
    * `pendiente`; o ya se mandó y aún no se sabe si lo leyó: `mandado`. Sin él, lo sabe.
    */
   repetirEncargo?: 'pendiente' | 'mandado'
+  /**
+   * Lo elegido que el agente conoce, si el usuario cambió algo en el hilo y aún no se sabe que lo haya leído: lo que va de
+   * ahí a `encargo` se le dice con el siguiente mensaje.
+   */
+  encargoDicho?: Encargo
   /** En qué idioma se le pidió al agente contestar por última vez, no el de la pieza. Sin él, español. */
   idiomaRespuesta?: 'en'
   /**
