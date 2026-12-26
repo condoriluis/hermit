@@ -2,13 +2,19 @@
 
     from plantilla import al_dia
     al_dia(PROYECTO, SKILL, "Publicidad.tsx")
+    comunes(PROYECTO)
 
 Un proyecto lleva su copia de `plantilla/src/`. Una de antes no dibuja el material que el usuario cambia en el Editor
 (`src/material.ts`), así que se cambia por la de ahora, que con la misma edición dibuja lo mismo. Lo suyo queda en `work/`:
 alguien pudo tocarla a mano. Una que ya lo lee no se toca.
+
+`comunes` pone en `src/` lo que comparten los estilos que no llevan su propia copia (`video-base/capas/`: la edición a mano,
+el material cambiado y el dibujo de las capas). Va al crear el proyecto; lo que ya esté no se toca.
 """
 import shutil
 from pathlib import Path
+
+CAPAS = Path(__file__).resolve().parents[1] / "capas"
 
 
 def al_dia(proyecto: Path, skill: Path, principal: str) -> bool:
@@ -28,3 +34,10 @@ def al_dia(proyecto: Path, skill: Path, principal: str) -> bool:
         shutil.copy2(f, src / f.name)
     print(f"  la plantilla del proyecto era de antes: ya es la de ahora (la suya quedó en work/{antes.name}/)", flush=True)
     return True
+
+
+def comunes(proyecto: Path, otra_vez: bool = False) -> None:
+    """Los archivos de `video-base/capas/` en el `src/` del proyecto. Con `otra_vez`, aunque ya estén."""
+    for f in sorted(CAPAS.glob("*.ts*")):
+        if otra_vez or not (Path(proyecto) / "src" / f.name).exists():
+            shutil.copy2(f, Path(proyecto) / "src" / f.name)

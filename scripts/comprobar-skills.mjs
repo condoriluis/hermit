@@ -263,6 +263,10 @@ for (const s of skills) {
   try {
     cpSync(plantilla, tmp, { recursive: true, filter: (r) => !/[\\/](node_modules|out|\.cache)$/.test(r) })
     symlinkSync(nm, enlace, 'junction')
+    // Un estilo sin su copia de lo común de las capas lo recibe al crear el video (`comunes` de plantilla.py).
+    const nuevo = join(SKILLS, s, 'scripts', 'nuevo.py')
+    if (existsSync(nuevo) && /\bcomunes\(/.test(readFileSync(nuevo, 'utf8')))
+      cpSync(join(SKILLS, 'video-base', 'capas'), join(tmp, 'src'), { recursive: true, force: false })
     // Lo que el video trae de la plantilla de modelos-3d (el ícono 3D, la moneda y su `comun`), de la skill y no del
     // proyecto: con la copia vieja de un proyecto, un cambio de los dos lados (el `apaga` del ícono) no pasaba.
     if (existsSync(join(tmp, 'src', 'director'))) {
