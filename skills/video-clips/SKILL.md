@@ -40,6 +40,8 @@ El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vert
 - `Duración:` ([`DURACION.md`](../video-base/DURACION.md)) es la meta de **cada clip**, no la suma: elige momentos que duren
   más o menos eso. La idea completa manda; si ninguno llega, dilo al proponerlos.
 - `Serie:` ([`SERIES.md`](../video-base/SERIES.md)): de todos los momentos, propón los que cumplen lo que pide.
+- `Voz:` ([`VOZ.md`](../video-base/VOZ.md)) ya no llega, pero un hilo de antes puede traerla. No se usa: un clip suena con la voz
+  de su video. No generes ni pidas otra y dilo en una frase.
 - `Imágenes:` ([`FLOW.md`](../video-base/FLOW.md)): la portada es un cuadro del clip con su título y no se genera. Solo si el
   usuario pide una generada, con lo que diga la línea.
 

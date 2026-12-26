@@ -5,6 +5,8 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import type { Card } from '../shared/types.ts'
+import { lineaVoz } from '../shared/voz.ts'
 
 const REPO = join(import.meta.dirname, '..')
 
@@ -104,6 +106,16 @@ test('cada línea que puede mandar una card está dicha en su skill o en una gu�
   assert.match(media.salida, /«Música: ninguna»/)
   assert.match(media.salida, /«Imágenes: genéralas con Gemini»/)
   assert.doesNotMatch(media.salida, /«Voz:|«Música: de fondo»|ChatGPT»/)
+})
+
+test('una card sin voz no manda la línea «Voz:» ni tiene que decirla; la de Clips es una', () => {
+  const skill = { 'top/SKILL.md': `\`Formato: horizontal\`, \`Duración: 45 s\`, \`Serie: x\`. ${IMAGENES}` }
+  assert.match(correr([{ id: 'top', produce: 'video' }], skill).salida, /«Voz: la manda el usuario»/)
+  const sin = correr([{ id: 'top', produce: 'video', voz: false }], skill)
+  assert.equal(sin.status, 0, sin.salida)
+  const cards = JSON.parse(readFileSync(join(REPO, 'cards.json'), 'utf8')) as Card[]
+  // Un clip suena con la voz de su video: el compositor no ofrece otra.
+  assert.equal(lineaVoz(cards.find((c) => c.id === 'video-clips')!, ''), '')
 })
 
 test('la card de un elenco la responde la skill de su principal', () => {
