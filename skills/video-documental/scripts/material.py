@@ -14,6 +14,7 @@ Una referencia es:
   post    la URL de un post de X (se captura su tarjeta)
   logo    el dominio de la marca (`anthropic.com`) o la URL de su imagen
   archivo una ruta del disco (lo que adjuntó el usuario): imagen o video
+  toma    un segundo de tu propia grabación, como un clip más del archivo (cuando no hay otra cosa que enseñar)
 Las referencias de `mixkit:`, `archive:`, `commons:` y `nasa:` las da `buscar.py`.
 """
 
@@ -43,7 +44,7 @@ from formato import tamano  # noqa: E402
 from bancos import AGENTE, API, Falla, bajar_a, commons_de_una, pedir, resolver  # noqa: E402
 from disco import guardar_json  # noqa: E402
 
-TIPOS = ("foto", "clip", "pagina", "post", "logo", "archivo")
+TIPOS = ("foto", "clip", "pagina", "post", "logo", "archivo", "toma")
 LOOKS_FOTO = ("natural", "mono", "teal", "warm", "deep", "invert")
 LOOKS_CLIP = tuple(ev1_clip.LOOKS)
 # Los tratamientos por omisión, en el reparto medido en las referencias (look.md): de cada ocho imágenes, tres al
@@ -51,6 +52,20 @@ LOOKS_CLIP = tuple(ev1_clip.LOOKS)
 RUEDA = ("teal", "natural", "mono", "natural", "warm", "teal", "mono", "natural")
 VIDEO = (".mp4", ".webm", ".mov", ".m4v", ".mkv", ".ogv")
 IMAGEN = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".avif")
+
+
+# Con una mirada (`aspecto`: components/miradas.py), lo que mide su placa y sus tratamientos: {"placa", "looks"}.
+MIRADA: dict = {}
+
+
+def marco() -> tuple[int, int]:
+    """Lo que tiene que llenar cada cosa: el cuadro del video o la placa de la mirada."""
+    return tuple(MIRADA["placa"]) if MIRADA else tamano()
+
+
+def rueda(k: int) -> str:
+    hay = MIRADA.get("looks") or RUEDA
+    return hay[k % len(hay)]
 
 
 # ------------------------------------------------------------------ cada tipo
@@ -91,17 +106,19 @@ def tarjeta_de(im: np.ndarray, ancho: int = 1400) -> np.ndarray:
 
 
 def hacer_foto(id_: str, c: dict, crudo: bytes, destino: Path, k: int) -> dict:
-    W, H = tamano()
+    W, H = marco()
     im = abrir_imagen(crudo)
     if min(im.shape[:2]) < 300:
         raise Falla(f"la imagen es muy chica ({im.shape[1]}×{im.shape[0]}): busca otra más grande")
     if vacia(im):
         raise Falla("la imagen es casi de un solo color (no enseña nada): busca otra")
-    look = c.get("look") or RUEDA[k % len(RUEDA)]
+    look = c.get("look") or rueda(k)
     foco = tuple(c.get("foco") or (0.5, 0.5))
-    # A cuadro completo va un 10 % más grande que el cuadro: el empuje lento no enseña el borde.
-    llena = ev1_treat.treat(im, str(destino / f"{id_}.jpg"), look, (round(W * 1.1), round(H * 1.1)), foco,
-                            ht=float(c.get("semitono", 0.22 if look in ("teal", "mono") else 0)), vig=0.74,
+    # A cuadro completo va un 10 % más grande que el cuadro: el empuje lento no enseña el borde. En una placa, lo que se
+    # acerca la cámara a un detalle.
+    grande = 1.6 if MIRADA else 1.1
+    llena = ev1_treat.treat(im, str(destino / f"{id_}.jpg"), look, (round(W * grande), round(H * grande)), foco,
+                            ht=float(c.get("semitono", 0.22 if look in ("teal", "mono") and not MIRADA else 0)), vig=None if MIRADA else 0.74,
                             rec=tuple(c["recolor"]) if c.get("recolor") else None)
     cv2.imwrite(str(destino / f"{id_}-t.jpg"), tarjeta_de(ev1_treat.look(im, "natural")), [cv2.IMWRITE_JPEG_QUALITY, 90])
     return {"lleno": f"assets/m/{id_}.jpg", "tarjeta": f"assets/m/{id_}-t.jpg", "luz": luz(llena), "look": look,
@@ -138,9 +155,9 @@ def de_youtube(id_: str, desde: float, dura: float, crudo: Path) -> str:
 
 
 def hacer_clip(id_: str, c: dict, origen: dict, destino: Path, crudos: Path, dura: float, k: int) -> dict:
-    W, H = tamano()
+    W, H = marco()
     url = origen["url"]
-    look = c.get("look") or ("archive" if c["clip"].startswith("archive:") else RUEDA[k % len(RUEDA)])
+    look = c.get("look") or ("archive" if c["clip"].startswith("archive:") and not MIRADA else rueda(k))
     if look not in LOOKS_CLIP:
         look = "natural"
     velocidad = float(c.get("velocidad", 1))
@@ -161,7 +178,7 @@ def hacer_clip(id_: str, c: dict, origen: dict, destino: Path, crudos: Path, dur
     salida = destino / f"{id_}.mp4"
     try:
         ev1_clip.make(url, str(salida), float(corte), dura + 0.2, look, velocidad, tuple(c.get("foco") or (0.5, 0.5)),
-                      float(c.get("zoom", 1)), size=(W, H), antes=agente_de(url))
+                      float(c.get("zoom", 1)), vignette=not MIRADA, size=(W + W % 2, H + H % 2), antes=agente_de(url))
     except subprocess.CalledProcessError as e:
         dijo = next((l.strip() for l in reversed((e.stderr or "").splitlines()) if l.strip()), "")[:140]
         limite = "429" in dijo or "403" in dijo
@@ -221,9 +238,9 @@ def hacer_archivo(id_: str, c: dict, destino: Path, crudos: Path, dura: float, k
         raise Falla(f"no existe el archivo {ruta}")
     origen = {"pagina": str(ruta), "licencia": "del usuario", "revisar": ""}
     if ruta.suffix.lower() in VIDEO:
-        r = hacer_clip(id_, {**c, "clip": str(ruta), "look": c.get("look") or "natural"}, {"url": str(ruta)}, destino, crudos, dura, k)
+        r = hacer_clip(id_, {**c, "clip": str(ruta), "look": c.get("look") or (rueda(k) if MIRADA else "natural")}, {"url": str(ruta)}, destino, crudos, dura, k)
     else:
-        r = hacer_foto(id_, {**c, "look": c.get("look") or "natural"}, ruta.read_bytes(), destino, k)
+        r = hacer_foto(id_, {**c, "look": c.get("look") or (rueda(k) if MIRADA else "natural")}, ruta.read_bytes(), destino, k)
     return {**r, "origen": origen}
 
 
@@ -247,7 +264,7 @@ def capturar(trabajos: list[dict], crudos: Path) -> dict:
 
 def trabajo_de_captura(id_: str, c: dict) -> dict:
     """El pedido a `capture.mjs`: la página como se ve en el cuadro del video (de teléfono si es vertical)."""
-    W, H = tamano()
+    W, H = marco()
     vertical = H > W
     if "post" in c:
         m = re.search(r"/status(?:es)?/(\d+)", str(c["post"]))
@@ -257,6 +274,8 @@ def trabajo_de_captura(id_: str, c: dict) -> dict:
                 "w": 620, "h": 900, "dsf": 2, "selector": "article", "pad": 0, "wait": 3500}
     t = {"name": id_, "url": c["pagina"], "wait": int(c.get("espera", 2500))}
     t.update({"w": 432, "h": 768, "dsf": 2.5, "mobile": True} if vertical else {"w": 1280, "h": 720, "dsf": 1.5})
+    if MIRADA:
+        t["h"] = round(t["w"] * H / W)
     if c.get("selector"):
         t.update({"selector": c["selector"], "pad": 12, "dsf": 2})
     if c.get("marca"):
@@ -267,7 +286,7 @@ def trabajo_de_captura(id_: str, c: dict) -> dict:
 
 
 def hacer_captura(id_: str, c: dict, crudos: Path, destino: Path, registro: str) -> dict:
-    W, H = tamano()
+    W, H = marco()
     png = crudos / f"{id_}.png"
     if not png.exists():
         linea = next((l for l in registro.splitlines() if l.startswith(("MISS", "FAIL")) and id_ in l), "")
@@ -278,6 +297,8 @@ def hacer_captura(id_: str, c: dict, crudos: Path, destino: Path, registro: str)
                     "documentación suele abrir) o su foto (`foto`)")
     marcas_json = crudos / f"{id_}.marcas.json"
     marcas = json.loads(marcas_json.read_text(encoding="utf-8")) if marcas_json.exists() else []
+    texto_json = crudos / f"{id_}.texto.json"
+    leido = {"texto": json.loads(texto_json.read_text(encoding="utf-8"))} if texto_json.exists() else {}
     es_tarjeta = "post" in c or bool(c.get("selector"))
     dominio = urllib.parse.urlparse(str(c.get("pagina") or c.get("post"))).netloc.removeprefix("www.")
     origen = {"pagina": c.get("pagina") or c.get("post"), "licencia": f"captura de {dominio}", "revisar": ""}
@@ -286,7 +307,7 @@ def hacer_captura(id_: str, c: dict, crudos: Path, destino: Path, registro: str)
     if es_tarjeta:
         cv2.imwrite(str(destino / f"{id_}-t.png"), tarjeta_de(im, 1600))
         return {"tarjeta": f"assets/m/{id_}-t.png", "lleno": f"assets/m/{id_}-t.png", "luz": luz(im), "marcas": marcas, "es_tarjeta": True,
-                "proporcion": round(im.shape[1] / im.shape[0], 3), "ancho": int(min(im.shape[1], 1600)), "origen": origen}
+                "proporcion": round(im.shape[1] / im.shape[0], 3), "ancho": int(min(im.shape[1], 1600)), "origen": origen, **leido}
     # La captura ya sale con la proporción del cuadro: se ajusta a su tamaño exacto y las marcas con ella.
     k = W / im.shape[1]
     im = cv2.resize(im, (W, round(im.shape[0] * k)), interpolation=cv2.INTER_AREA)[:H]
@@ -295,7 +316,7 @@ def hacer_captura(id_: str, c: dict, crudos: Path, destino: Path, registro: str)
     cv2.imwrite(str(destino / f"{id_}.jpg"), im, [cv2.IMWRITE_JPEG_QUALITY, 92])
     cv2.imwrite(str(destino / f"{id_}-t.jpg"), tarjeta_de(im), [cv2.IMWRITE_JPEG_QUALITY, 90])
     return {"pagina": f"assets/m/{id_}.jpg", "lleno": f"assets/m/{id_}.jpg", "tarjeta": f"assets/m/{id_}-t.jpg", "luz": luz(im),
-            "marcas": [[round(v * k) for v in m] for m in marcas if m[1] * k < H], "proporcion": round(W / H, 3), "origen": origen}
+            "marcas": [[round(v * k) for v in m] for m in marcas if m[1] * k < H], "proporcion": round(W / H, 3), "origen": origen, **leido}
 
 
 # ------------------------------------------------------------------ todo junto
@@ -316,6 +337,8 @@ def revisar(material: dict) -> list[str]:
             continue
         tipo = tipo_de(c)
         ref = str(c[tipo])
+        if tipo == "toma" and not (isinstance(c["toma"], (int, float)) and c["toma"] >= 0):
+            errores.append(f"{que}: `toma` es un segundo de tu grabación")
         if tipo == "clip" and ref.startswith("http") and not ref.lower().split("?")[0].endswith(VIDEO):
             errores.append(f"{que}: `clip` con una URL pide la del archivo de video (.mp4, .webm); de una página no sale. "
                            "Usa una referencia de buscar.py (`mixkit:`, `archive:`, `commons:`, `nasa:`) o `yt:<id>`")
@@ -334,14 +357,17 @@ def revisar(material: dict) -> list[str]:
 
 
 def firma(c: dict, dura: float) -> str:
-    return hashlib.sha1(json.dumps([c, round(dura * 2) / 2, tamano()], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+    return hashlib.sha1(json.dumps([c, round(dura * 2) / 2, tamano(), *([MIRADA] if MIRADA else [])], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
-def traer(raiz: Path, material: dict, duras: dict[str, float]) -> tuple[dict, list[str]]:
+def traer(raiz: Path, material: dict, duras: dict[str, float], mirada: dict | None = None) -> tuple[dict, list[str]]:
     """
+    `mirada`: la placa y los tratamientos del lugar donde pasa el video (`miradas.DE`), si tiene.
     Todo el material, en paralelo. `duras`: los segundos que cada clip tiene que durar (lo que suman sus momentos).
     Devuelve lo hecho (work/material.json) y lo que falló, todo de una vez.
     """
+    MIRADA.clear()
+    MIRADA.update({k: list(mirada[k]) for k in ("placa", "looks")} if mirada else {})
     destino, crudos = raiz / "public" / "assets" / "m", raiz / "work" / "crudo"
     destino.mkdir(parents=True, exist_ok=True)
     crudos.mkdir(parents=True, exist_ok=True)
@@ -363,6 +389,7 @@ def traer(raiz: Path, material: dict, duras: dict[str, float]) -> tuple[dict, li
         if tipo_de(material[id_]) in ("pagina", "post"):
             (crudos / f"{id_}.png").unlink(missing_ok=True)
             (crudos / f"{id_}.marcas.json").unlink(missing_ok=True)
+            (crudos / f"{id_}.texto.json").unlink(missing_ok=True)
             try:
                 trabajos.append(trabajo_de_captura(id_, material[id_]))
             except Falla as e:
@@ -396,9 +423,13 @@ def traer(raiz: Path, material: dict, duras: dict[str, float]) -> tuple[dict, li
                 r = hacer_logo(id_, c, destino)
             elif tipo == "archivo":
                 r = hacer_archivo(id_, c, destino, crudos, max(0.6, duras.get(id_, 1.5)), k, raiz)
+            elif tipo == "toma":
+                camara = raiz / "public" / "assets" / "media" / "cam_raw.mp4"
+                r = {**hacer_clip(id_, {"clip": str(camara), "desde": float(c["toma"]), **{q: c[q] for q in ("look", "foco", "zoom") if q in c}}, {"url": str(camara)}, destino, crudos,
+                                  max(0.6, duras.get(id_, 1.5)), k), "origen": {"pagina": "tu grabación", "licencia": "del usuario", "revisar": ""}}
             else:
                 return id_, None, ""
-            return id_, {**r, "tipo": tipo if tipo != "archivo" else ("clip" if "clip" in r else "foto"), "firma": firmas[id_],
+            return id_, {**r, "tipo": "clip" if tipo == "toma" else tipo if tipo != "archivo" else ("clip" if "clip" in r else "foto"), "firma": firmas[id_],
                          "s": round(time.time() - inicio, 1)}, ""
         except Falla as e:
             return id_, None, str(e)
