@@ -1,8 +1,8 @@
 import { markdown } from './markdown'
 import { useMemo } from 'react'
 import { MESES_CORTOS } from '../../shared/formato'
-import { TU_CANAL, TU_INSTAGRAM, urlVertical } from '../../shared/ideas'
-import type { CanalYT, Idea, VideoYT } from '../../shared/types'
+import { TU_CANAL, TU_INSTAGRAM, TU_YOUTUBE, urlVertical } from '../../shared/ideas'
+import type { CanalYT, Idea, RedVertical, VideoYT } from '../../shared/types'
 import { Logo } from './Logos'
 
 /** `878 mil`, `8.1 mil`, `3.5 M`: como se dice. */
@@ -24,17 +24,23 @@ export const dura = (v: VideoYT) =>
   !v.segundos ? '' : v.red ? `${Math.round(v.segundos)} s` : `${Math.round(v.segundos / 60)} min`
 export const miniatura = (id: string) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`
 export const enYoutube = (id: string) => `https://www.youtube.com/watch?v=${id}`
-/** Dónde se ve un video: en YouTube, o en su página de TikTok o Instagram. */
+/** Dónde se ve un video: en YouTube, o, si es vertical, en la página de su red. */
 export const enlace = (v: VideoYT) => (v.red ? urlVertical(v) : enYoutube(v.id))
 /** Algo por cada mil vistas, con los decimales que hacen falta para leerlo. */
 export const xMil = (n?: number) => (n === undefined ? '—' : n.toFixed(n < 1 ? 2 : 1))
-/** Dónde publicar una idea vertical, dicho. Sin `red`, en las dos. */
+/** Las redes de un canal vertical, en el orden en que se enseñan, y cómo se dicen. */
+export const REDES: Record<RedVertical, string> = {
+  tiktok: 'TikTok',
+  instagram: 'Instagram',
+  youtube: 'YouTube Shorts'
+}
+/** Dónde publicar una idea vertical, dicho. Sin `red`, o con `'ambas'`, en TikTok e Instagram. */
 export const redesDe = (r?: Idea['red']) =>
-  r === 'tiktok' ? 'TikTok' : r === 'instagram' ? 'Instagram' : 'TikTok e Instagram'
+  r === 'todas' ? 'TikTok, Instagram y YouTube Shorts' : !r || r === 'ambas' ? 'TikTok e Instagram' : REDES[r]
 /** Un Reel de la búsqueda de Instagram cuya cuenta no se midió: sin vistas, que no es lo mismo que cero. */
 export const sinVistas = (v: VideoYT) => !!v.red && !v.vistas
 /** Un canal o una cuenta del usuario: en YouTube lo marca `propio`; en vertical, también su origen. */
-export const tuyo = (x: CanalYT) => !!x.propio || (!!x.red && (x.de === TU_CANAL || x.de === TU_INSTAGRAM))
+export const tuyo = (x: CanalYT) => !!x.propio || (!!x.red && [TU_CANAL, TU_INSTAGRAM, TU_YOUTUBE].includes(x.de))
 /** En español, o sin saberse (solo hashtags, poco texto): lo que no lleva marca de idioma. */
 export const enEspanol = (idioma?: string) => !idioma || idioma === 'es'
 /** Por qué se marca una búsqueda en inglés. */
@@ -62,7 +68,7 @@ export function Idioma({ de, title }: { de?: string; title?: string }) {
   )
 }
 
-/** La portada 9:16 de un video de TikTok o Instagram, la que guardó la investigación. Si no se bajó, queda el hueco. */
+/** La portada 9:16 de un video vertical, la que guardó la investigación. Si no se bajó, queda el hueco. */
 export function Portada({ canalId, v, className = '' }: { canalId: string; v: VideoYT; className?: string }) {
   return (
     <span className={`portada ${className}`}>

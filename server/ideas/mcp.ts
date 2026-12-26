@@ -15,10 +15,11 @@ import {
   veces
 } from '../../shared/ideas.ts'
 import type { Canal, Investigacion, VideoYT } from '../../shared/types.ts'
-import { tokenMeta } from '../opciones.ts'
+import { llaveYoutube, tokenMeta } from '../opciones.ts'
 import { cuentaInstagram } from './instagram.ts'
 import { buscarInstagram } from './instagram-web.ts'
 import { mediana, mil } from './resumen.ts'
+import { buscarShorts, cuentaShorts, datosDeShorts } from './shorts.ts'
 import { permite } from '../permisos.ts'
 import { buscarTikTok, comentariosTikTok, cuentaTikTok, type Hallado } from './tiktok.ts'
 import { parecidos, transcripcion } from './vectores.ts'
@@ -26,10 +27,10 @@ import { parecidos, transcripcion } from './vectores.ts'
 /**
  * Las herramientas de un hilo de Ideas (MCP «ideas»), cuando Claude las necesita. En todos, `parecidos`: los videos de la
  * investigación que dicen algo parecido a un texto o a otro video, por sus vectores (`vectores.ts`). En uno vertical,
- * además, buscar en TikTok o en Instagram, leer una cuenta, sus comentarios, o una cuenta de Instagram: así prueba las
- * frases de la entrevista y va más a fondo en lo que el resumen deja abierto. Son las mismas funciones de la
- * investigación, con las cuentas de investigación (nunca las que publican); no guardan nada en ella. Cada búsqueda abre
- * la red a ritmo de persona: la skill pide usarlas con medida.
+ * además, buscar en TikTok, en Instagram o en los Shorts de YouTube, leer una cuenta de cada red, o los comentarios de
+ * un TikTok: así prueba las frases de la entrevista y va más a fondo en lo que el resumen deja abierto. Son las mismas
+ * funciones de la investigación, con las cuentas de investigación (nunca las que publican); no guardan nada en ella.
+ * Cada búsqueda abre la red a ritmo de persona: la skill pide usarlas con medida.
  */
 
 /** Las herramientas, si `cwd` es la carpeta de un canal (`trabajo/ideas/<id>`, con su `canal.json`); si no, ninguna. */
@@ -154,6 +155,34 @@ export function herramientasIdeas(cwd: string): Record<string, McpSdkServerConfi
                 c.videos
               )
             })
+        ),
+        tool(
+          'buscar_shorts',
+          'Busca una frase en los Shorts de YouTube, como la escribiría el público, y devuelve los ~30 primeros con sus vistas, canal y título, más la mediana de vistas. No necesita cuenta. YouTube no da guardados ni compartidos; la fecha, la duración y los comentarios por mil salen solo si hay llave de la API de YouTube, y sin ella las vistas van redondeadas y puede faltar el canal. No guarda nada.',
+          { termino: z.string().describe('La frase, de 2 a 5 palabras: «crear videos con ia»') },
+          (a, extra) =>
+            responder(async () => {
+              const hallados = await conDatos(await buscarShorts(a.termino, senal(extra)), senal(extra))
+              if (!hallados.length) return `«${a.termino}»: YouTube no dio Shorts.`
+              const med = mediana(hallados.map((h) => h.video.vistas))
+              return [
+                `«${a.termino}» · ${hallados.length} Shorts · mediana ${mil(med)} vistas`,
+                ...hallados.map((h) => linea(h))
+              ].join('\n')
+            })
+        ),
+        tool(
+          'cuenta_youtube',
+          'Los últimos 30 Shorts de un canal de YouTube, cada uno con su × contra la mediana de esos Shorts (nunca contra sus videos largos). Un outlier tiene 3× o más. No necesita cuenta.',
+          { canal: z.string().describe('@canal, su enlace o su id UC…') },
+          (a, extra) =>
+            responder(async () => {
+              const c = await cuentaShorts(a.canal, senal(extra))
+              return medida(
+                `${c.usuario ? `@${c.usuario} (${c.nombre}` : `(${c.nombre}`}${c.seguidores ? `, ${mil(c.seguidores)} suscriptores` : ''}), Shorts`,
+                await conDatos(c.videos, senal(extra))
+              )
+            })
         )
       ]
     })
@@ -163,6 +192,18 @@ export function herramientasIdeas(cwd: string): Record<string, McpSdkServerConfi
 /** La señal para cortar la herramienta si el hilo se detiene. */
 const senal = (extra: unknown) =>
   (extra as { signal?: AbortSignal } | undefined)?.signal ?? new AbortController().signal
+
+/** Los Shorts con lo que da la API de YouTube, si hay llave. Si falla, se quedan como los dio la lista. */
+async function conDatos(hallados: Hallado[], signal: AbortSignal): Promise<Hallado[]> {
+  const llave = llaveYoutube()
+  if (!llave || !hallados.length) return hallados
+  const ids = hallados.map((h) => h.video.id)
+  const datos = await datosDeShorts(ids, llave, signal).catch(() => null)
+  return hallados.map((h) => {
+    const d = datos?.get(h.video.id)
+    return d ? { ...h, video: { ...h.video, ...d, canal: h.video.canal || d.canal || '' } } : h
+  })
+}
 
 /** Un error de la herramienta se devuelve como texto, para que Claude lo lea y siga. */
 async function responder(fn: () => Promise<string>) {

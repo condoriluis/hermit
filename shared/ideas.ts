@@ -1,4 +1,4 @@
-import type { Canal, CanalYT, Card, Investigacion, VideoYT } from './types.ts'
+import type { Canal, CanalYT, Card, Investigacion, RedVertical, VideoYT } from './types.ts'
 
 /**
  * Los hilos de la sección Ideas (`server/ideas/`) no son de ninguna card: trabajan en la carpeta de un canal con la skill
@@ -8,7 +8,8 @@ import type { Canal, CanalYT, Card, Investigacion, VideoYT } from './types.ts'
 export const IDEAS_CARD: Card = {
   id: 'ideas',
   title: 'Ideas',
-  description: 'Ideas de video con su evidencia, desde la investigación de un canal (YouTube, o TikTok e Instagram).',
+  description:
+    'Ideas de video con su evidencia, desde la investigación de un canal (YouTube, o TikTok, Instagram y Shorts).',
   skill: 'ideas-youtube',
   icon: '💡',
   cwd: '',
@@ -33,7 +34,10 @@ export const CANAL_CARD: Card = {
   cwd: ''
 }
 
-/** La skill de un canal vertical (TikTok e Instagram). Los hilos son los mismos (`IDEAS_CARD`, `CANAL_CARD`); cambia la skill. */
+/**
+ * La skill de un canal vertical (TikTok, Instagram y YouTube Shorts). Los hilos son los mismos (`IDEAS_CARD`,
+ * `CANAL_CARD`); cambia la skill.
+ */
 export const SKILL_VERTICAL = 'ideas-vertical'
 export const esVertical = (c: Pick<Canal, 'formato'> | null | undefined) => c?.formato === 'vertical'
 export const skillDe = (c: Pick<Canal, 'formato'>) => (esVertical(c) ? SKILL_VERTICAL : IDEAS_CARD.skill!)
@@ -41,7 +45,7 @@ export const skillDe = (c: Pick<Canal, 'formato'>) => (esVertical(c) ? SKILL_VER
 /** Un video largo dura 4 minutos o más: los shorts son otro juego. Vale igual en las búsquedas y en la mediana del canal. */
 export const LARGO = 240
 export const esLargo = (v: Pick<VideoYT, 'segundos'>) => (v.segundos ?? 0) >= LARGO
-/** Si un video entra en la mediana de su canal y se mide: en YouTube, los largos; en TikTok e Instagram, todos. */
+/** Si un video entra en la mediana de su canal y se mide: los largos de YouTube, y todos los verticales. */
 export const cuenta = (v: Pick<VideoYT, 'segundos' | 'red'>) => !!v.red || esLargo(v)
 
 /** Un canal se mide con al menos estos videos largos entre los últimos que se leen: con menos, su mediana es un azar. */
@@ -57,7 +61,7 @@ export const OUTLIER = 3
 export const MIN_VISTAS = 1000
 
 /**
- * En TikTok e Instagram, mil vistas es lo que saca cualquier video al salir: un outlier ahí necesita al menos esto. En la
+ * En vertical, mil vistas es lo que saca cualquier video al salir: un outlier ahí necesita al menos esto. En la
  * primera búsqueda de «crear videos con ia», los primeros resultados iban de 41 mil a un millón.
  */
 export const MIN_VISTAS_VERTICAL = 10_000
@@ -68,37 +72,60 @@ export const MIN_VISTAS_VERTICAL = 10_000
 export const MADURO = 3 * 864e5
 
 /** Con `x` sin redondear: 2,96 no es outlier, aunque al pintarlo con un decimal pareciera 3. */
-export const esOutlier = (v: Pick<VideoYT, 'x' | 'vistas' | 'red'>) => (v.x ?? 0) >= OUTLIER && v.vistas >= (v.red ? MIN_VISTAS_VERTICAL : MIN_VISTAS)
+export const esOutlier = (v: Pick<VideoYT, 'x' | 'vistas' | 'red'>) =>
+  (v.x ?? 0) >= OUTLIER && v.vistas >= (v.red ? MIN_VISTAS_VERTICAL : MIN_VISTAS)
 
 /** `x` para leerlo: un decimal, cortado y no redondeado, para que 2,96 no se lea como el 3 que no alcanzó. */
 export const veces = (x: number) => `${Math.floor(x * 10) / 10}×`
 
 /** Comentarios por cada mil vistas. */
-export const porMil = (v: Pick<VideoYT, 'vistas' | 'comentarios'>) => (v.comentarios === undefined || !v.vistas ? undefined : (v.comentarios / v.vistas) * 1000)
+export const porMil = (v: Pick<VideoYT, 'vistas' | 'comentarios'>) =>
+  v.comentarios === undefined || !v.vistas ? undefined : (v.comentarios / v.vistas) * 1000
 /**
  * Guardados y compartidos por cada mil vistas. Guardar es «esto lo voy a usar», lo más cercano a querer comprar;
  * compartir, «esto es para alguien». En TikTok e Instagram dicen más que las vistas de si el video sirve para vender.
  */
-export const guardadosPorMil = (v: Pick<VideoYT, 'vistas' | 'guardados'>) => (v.guardados === undefined || !v.vistas ? undefined : (v.guardados / v.vistas) * 1000)
-export const compartidosPorMil = (v: Pick<VideoYT, 'vistas' | 'compartidos'>) => (v.compartidos === undefined || !v.vistas ? undefined : (v.compartidos / v.vistas) * 1000)
+export const guardadosPorMil = (v: Pick<VideoYT, 'vistas' | 'guardados'>) =>
+  v.guardados === undefined || !v.vistas ? undefined : (v.guardados / v.vistas) * 1000
+export const compartidosPorMil = (v: Pick<VideoYT, 'vistas' | 'compartidos'>) =>
+  v.compartidos === undefined || !v.vistas ? undefined : (v.compartidos / v.vistas) * 1000
 
 /**
- * Una referencia de un canal vertical: `instagram.com/cuenta` (o `ig:@cuenta`) es de Instagram; lo demás (`@cuenta`,
- * `tiktok.com/@cuenta`), de TikTok.
+ * Una referencia de un canal vertical: `instagram.com/cuenta` (o `ig:@cuenta`) es de Instagram; `youtube.com/@canal`,
+ * de YouTube (sus Shorts), siempre como enlace; lo demás (`@cuenta`, `tiktok.com/@cuenta`), de TikTok.
  */
-export const redDeReferencia = (ref: string): 'tiktok' | 'instagram' => (/instagram\.com\/|^ig:/i.test(ref.trim()) ? 'instagram' : 'tiktok')
+export const redDeReferencia = (ref: string): RedVertical =>
+  /instagram\.com\/|^ig:/i.test(ref.trim())
+    ? 'instagram'
+    : /^(https?:\/\/)?(www\.|m\.)?youtube\.com\//i.test(ref.trim())
+      ? 'youtube'
+      : 'tiktok'
 /** El usuario de una referencia o un handle, sin `@` y en minúsculas: `https://www.tiktok.com/@Tu.Cuenta?lang=es` → `tu.cuenta`. */
 export function usuarioDe(ref: string): string {
   const r = ref.trim().replace(/^ig:/i, '')
-  const m = /(?:tiktok\.com\/@|instagram\.com\/)([\w.]+)/i.exec(r)
+  const m =
+    /(?:tiktok\.com\/@|instagram\.com\/)([\w.]+)/i.exec(r) ??
+    /youtube\.com\/(?:@|channel\/|c\/|user\/)?([^/?#]+)/i.exec(r)
   return (m ? m[1] : r.replace(/^@/, '').replace(/[/?#].*$/, '')).toLowerCase()
 }
 /** Palabras que casi solo salen en un idioma: bastan para decir si una frase o una descripción es español o inglés. */
 const PALABRAS: Record<'es' | 'en' | 'pt', Set<string>> = {
-  es: new Set('que de la el los las con para por una uno como cómo qué esto este esta tu tus mi mis sin más pero hacer hice crear gratis dinero vídeos hoy así aquí también ia contenido negocio negocios canal crecer editar herramientas consejos'.split(' ')),
-  en: new Set('the and to how with for this that you your my is are of make made free money today here what why best new get from without ai generator channel content creator business editing tools tips grow'.split(' ')),
+  es: new Set(
+    'que de la el los las con para por una uno como cómo qué esto este esta tu tus mi mis sin más pero hacer hice crear gratis dinero vídeos hoy así aquí también ia contenido negocio negocios canal crecer editar herramientas consejos'.split(
+      ' '
+    )
+  ),
+  en: new Set(
+    'the and to how with for this that you your my is are of make made free money today here what why best new get from without ai generator channel content creator business editing tools tips grow'.split(
+      ' '
+    )
+  ),
   // El portugués comparte acentos y muchas palabras con el español: solo cuentan las que no tiene el español.
-  pt: new Set('você vocês não mais muito isso isto também uma um com seu sua seus suas aqui agora fazer criar dinheiro conteúdo vídeo grátis então porque quando onde ainda já tem são está estão vai'.split(' '))
+  pt: new Set(
+    'você vocês não mais muito isso isto também uma um com seu sua seus suas aqui agora fazer criar dinheiro conteúdo vídeo grátis então porque quando onde ainda já tem são está estão vai'.split(
+      ' '
+    )
+  )
 }
 
 /**
@@ -129,17 +156,24 @@ export function idiomaDe(texto: string): 'es' | 'en' | 'pt' | undefined {
 
 /** Dónde ver un video vertical: su `url`, o su página armada con la cuenta y el id. */
 export const urlVertical = (v: Pick<VideoYT, 'id' | 'url' | 'canal' | 'red'>) =>
-  v.url ?? (v.red === 'instagram' ? `https://www.instagram.com/reel/${v.id}/` : `https://www.tiktok.com/@${v.canal.replace(/^@/, '')}/video/${v.id}`)
+  v.url ??
+  (v.red === 'instagram'
+    ? `https://www.instagram.com/reel/${v.id}/`
+    : v.red === 'youtube'
+      ? `https://www.youtube.com/shorts/${v.id}`
+      : `https://www.tiktok.com/@${v.canal.replace(/^@/, '')}/video/${v.id}`)
 
 /**
  * Muchas vistas con casi ningún comentario. Puede ser publicidad pagada, o un canal con los comentarios cerrados: es una
  * señal para mirar el video, no una prueba. 7,2 millones de vistas con 52 comentarios dan 0,007 por mil, y 219 mil con 7,
  * 0,03; un video orgánico anda entre 0,4 y 30 por mil.
  */
-export const sospechoso = (v: Pick<VideoYT, 'vistas' | 'comentarios'>) => v.vistas >= 50_000 && (porMil(v) ?? Infinity) < 0.15
+export const sospechoso = (v: Pick<VideoYT, 'vistas' | 'comentarios'>) =>
+  v.vistas >= 50_000 && (porMil(v) ?? Infinity) < 0.15
 
 /** En temas que caducan (IA, tecnología), lo de hace más de un año vale poco. Sin fecha no se sabe: `undefined`. */
-export const viejo = (fecha?: string, hoy = Date.now()) => (fecha ? hoy - new Date(fecha).getTime() > 365 * 864e5 : undefined)
+export const viejo = (fecha?: string, hoy = Date.now()) =>
+  fecha ? hoy - new Date(fecha).getTime() > 365 * 864e5 : undefined
 
 /**
  * El origen (`de`) de lo que se lee del canal del usuario (en un canal vertical, su TikTok). Los demás orígenes son un
@@ -148,10 +182,19 @@ export const viejo = (fecha?: string, hoy = Date.now()) => (fecha ? hoy - new Da
 export const TU_CANAL = 'tu canal'
 /** El origen de lo que se lee de tu Instagram, en un canal vertical. */
 export const TU_INSTAGRAM = 'tu instagram'
+/** El origen de lo que se lee de los Shorts de tu YouTube, en un canal vertical. */
+export const TU_YOUTUBE = 'tu youtube'
 
 /** De dónde puede salir lo que cuenta hoy: los términos, los vecinos y las referencias de `canal.json`, y tus cuentas. */
 export const origenes = (c: Canal) =>
-  new Set([...c.semillas, ...c.vecinos, ...c.referencias, ...(c.handle ? [TU_CANAL] : []), ...(esVertical(c) && c.instagram ? [TU_INSTAGRAM] : [])])
+  new Set([
+    ...c.semillas,
+    ...c.vecinos,
+    ...c.referencias,
+    ...(c.handle ? [TU_CANAL] : []),
+    ...(esVertical(c) && c.instagram ? [TU_INSTAGRAM] : []),
+    ...(esVertical(c) && c.youtube ? [TU_YOUTUBE] : [])
+  ])
 
 /**
  * La investigación como la ve el perfil de hoy. `investigacion.json` lo guarda todo, también lo que trajo un término o
@@ -171,19 +214,57 @@ export function alPerfil(inv: Investigacion, c: Canal): Investigacion {
   return {
     ...inv,
     // Un término que pasó de vecino a semilla, o al revés, se cuenta como está hoy.
-    terminos: inv.terminos.filter((t) => terminos.has(t.termino)).map((t) => ({ ...t, vecino: !c.semillas.includes(t.termino) || undefined })),
-    canales: inv.canales.filter((x) => o.has(x.de) || deDonde.has(x.id)).map((x) => (o.has(x.de) ? x : { ...x, de: deDonde.get(x.id)! })),
+    terminos: inv.terminos
+      .filter((t) => terminos.has(t.termino))
+      .map((t) => ({ ...t, vecino: !c.semillas.includes(t.termino) || undefined })),
+    canales: inv.canales
+      .filter((x) => o.has(x.de) || deDonde.has(x.id))
+      .map((x) => (o.has(x.de) ? x : { ...x, de: deDonde.get(x.id)! })),
     videos
+  }
+}
+
+/**
+ * Los canales y las búsquedas de videos largos cuyas vistas se guardaron mal: hasta el 2026-12-26, «12 mil» se leía
+ * como 12 si YouTube las abreviaba. Se nota en sus propias cifras: alguna de menos de mil y ninguna exacta de 10 mil o
+ * más, que abreviada no puede salir. Las que se leyeron en la página del video o con la API (`leido`) no cuentan: esas
+ * están bien.
+ */
+export function malLeidas(inv: Investigacion): { canales: Set<string>; terminos: Set<string> } {
+  const mal = (vs: VideoYT[]) => {
+    const deLista = vs.filter((v) => !v.red && !v.leido)
+    return deLista.some((v) => v.vistas < 1000) && !deLista.some((v) => v.vistas >= 10_000 && v.vistas % 1000 !== 0)
+  }
+  const videos = new Map(inv.videos.map((v) => [v.id, v]))
+  return {
+    canales: new Set(
+      inv.canales
+        .filter((c) => !c.red && !c.completas && c.mediana > 0 && mal(inv.videos.filter((v) => v.canalId === c.id)))
+        .map((c) => c.id)
+    ),
+    terminos: new Set(
+      inv.terminos
+        .filter((t) => !t.red && !t.completas && t.mediana > 0 && mal(t.ids.flatMap((id) => videos.get(id) ?? [])))
+        .map((t) => t.termino)
+    )
   }
 }
 
 /** Lo del perfil que la investigación aún no tiene: términos que nunca se buscaron, referencias y tu canal sin leer. */
 export function sinInvestigar(inv: Investigacion | null, c: Canal): string[] {
-  const buscados = new Set(inv?.terminos.map((t) => t.termino))
-  const leidos = new Set(inv?.canales.map((x) => x.de))
+  // Lo mal leído cuenta como sin investigar: «Proponer ideas» lo lee otra vez antes.
+  const mal = inv ? malLeidas(inv) : undefined
+  const buscados = new Set(inv?.terminos.filter((t) => !mal!.terminos.has(t.termino)).map((t) => t.termino))
+  const leidos = new Set(inv?.canales.filter((x) => !mal!.canales.has(x.id)).map((x) => x.de))
+  for (const x of inv?.canales ?? []) if (mal!.canales.has(x.id)) buscados.delete(x.de)
   // Tu canal de YouTube se reconoce por `propio`; en uno vertical, cada cuenta tuya por su origen.
-  const propio = esVertical(c) ? leidos.has(TU_CANAL) : inv?.canales.some((x) => x.propio)
+  const propio = esVertical(c) ? leidos.has(TU_CANAL) : inv?.canales.some((x) => x.propio && !mal!.canales.has(x.id))
   return [...new Set([...c.semillas, ...c.vecinos])]
     .filter((t) => !buscados.has(t))
-    .concat(c.referencias.filter((r) => !leidos.has(r)), c.handle && !propio ? [TU_CANAL] : [], esVertical(c) && c.instagram && !leidos.has(TU_INSTAGRAM) ? [TU_INSTAGRAM] : [])
+    .concat(
+      c.referencias.filter((r) => !leidos.has(r)),
+      c.handle && !propio ? [TU_CANAL] : [],
+      esVertical(c) && c.instagram && !leidos.has(TU_INSTAGRAM) ? [TU_INSTAGRAM] : [],
+      esVertical(c) && c.youtube && !leidos.has(TU_YOUTUBE) ? [TU_YOUTUBE] : []
+    )
 }

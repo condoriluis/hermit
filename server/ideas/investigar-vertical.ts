@@ -9,6 +9,7 @@ import {
   redDeReferencia,
   TU_CANAL,
   TU_INSTAGRAM,
+  TU_YOUTUBE,
   usuarioDe,
   veces
 } from '../../shared/ideas.ts'
@@ -18,6 +19,7 @@ import { buscarInstagram, ControlInstagram, hayInstagram, SinSesionInstagram } f
 import type { Ctx } from './contexto.ts'
 import { dormir } from './navegador-investigacion.ts'
 import { mediana, medir, mil } from './resumen.ts'
+import { buscarShorts, cuentaShorts, type DatosShort, datosDeShorts, leerShort } from './shorts.ts'
 import {
   bajarPortada,
   buscarTikTok,
@@ -32,13 +34,17 @@ import { vectorizar } from './vectores.ts'
 import { Detenido, Pausa } from './youtube.ts'
 
 /**
- * La búsqueda para video vertical: tus cuentas de TikTok e Instagram y tus referencias, y luego cada término en
- * los buscadores de TikTok y de Instagram, que es donde tu público escribe lo que quiere. De cada búsqueda de TikTok
- * salen las cuentas de sus videos más vistos; de cada cuenta, sus últimos videos medidos contra su propia mediana. La de
- * Instagram no da vistas: salen las cuentas de sus Reels con más likes, y al leerlas sus Reels reciben las vistas.
+ * La búsqueda para video vertical: tus cuentas de TikTok, Instagram y YouTube y tus referencias, y luego cada término
+ * en los buscadores de TikTok, de Instagram y de los Shorts de YouTube, que es donde tu público escribe lo que quiere.
+ * De cada búsqueda de TikTok salen las cuentas de sus videos más vistos; de cada cuenta, sus últimos videos medidos
+ * contra su propia mediana. La de Instagram no da vistas: salen las cuentas de sus Reels con más likes, y al leerlas
+ * sus Reels reciben las vistas.
+ * Los Shorts (`shorts.ts`) no piden cuenta: si TikTok o Instagram no están conectados, la investigación sigue sin
+ * ellos.
  * Después, el Instagram de las cuentas de TikTok con outliers (casi siempre es el mismo usuario), los comentarios con más
- * likes de los mejores outliers (qué pide la gente), las portadas y lo que se dice en cada video (`transcribir.ts`),
- * agrupado por tema (`vectores.ts`). Se acumula y se guarda paso a paso, como `investigar.ts`.
+ * likes de los mejores outliers de TikTok (qué pide la gente), la fecha de los mejores Shorts, las portadas y lo que se
+ * dice en cada video (`transcribir.ts`), agrupado por tema (`vectores.ts`). Se acumula y se guarda paso a paso, como
+ * `investigar.ts`.
  */
 
 const POR_TERMINO = 5
@@ -60,6 +66,13 @@ const RECIENTE = 3 * 864e5
 /** Cuántas cuentas de TikTok con outliers se buscan en Instagram, y de cuántos outliers se leen los comentarios. */
 const MAX_INSTAGRAM = 15
 const MAX_COMENTARIOS = 15
+/**
+ * Sin llave de la API, la fecha y los comentarios de un Short se leen en su página: solo los de los mejores
+ * outliers.
+ */
+const FECHAS_SIN_LLAVE = 30
+/** Lo que dice yt-dlp de un Short que ya no está: queda leído y sin fecha. */
+const NO_ESTA = /unavailable|private video|has been removed|no longer available|not available/i
 const MAX_PORTADAS = 200
 /** Cuánto se espera a que resuelvas un captcha antes de dejarlo. */
 const CAPTCHA = 3 * 60_000
@@ -73,8 +86,8 @@ export interface CtxVertical extends Ctx {
 }
 
 /**
- * El id de una cuenta: su usuario, y en Instagram con `ig:` delante. El mismo usuario suele existir en las dos redes, y
- * cada una tiene su mediana.
+ * El id de una cuenta: su usuario, y en Instagram con `ig:` delante. En YouTube es el del canal (`UC…`). El mismo
+ * usuario suele existir en las dos redes, y cada una tiene su mediana.
  */
 const idDe = (red: RedVertical, usuario: string) => (red === 'instagram' ? `ig:${usuario}` : usuario)
 /** Una búsqueda es una frase en una red: cada una tiene su fecha, su `cortado` y sus cuentas. */
@@ -111,13 +124,22 @@ export async function investigarVertical(
 
   /**
    * Guarda un video sin perder lo que ya se sabía de él. Si sale en otra búsqueda, se suma a sus orígenes. Su idioma no
-   * cambia: el de la búsqueda lo da TikTok, y el de leer su cuenta solo se deduce del texto.
+   * cambia: el de la búsqueda lo da TikTok, y el de leer su cuenta solo se deduce del texto. De un Short, lo que dijo
+   * su página o la API manda sobre lo que dice una lista: el título sin traducir, las vistas sin redondear, su idioma.
    */
   function anotar(v: VideoYT) {
     const antes = videos.get(v.id)
     if (!antes) return void videos.set(v.id, v)
-    const nuevo = Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined))
-    videos.set(v.id, { ...antes, ...nuevo, idioma: antes.idioma ?? v.idioma, de: [...new Set([...antes.de, ...v.de])] })
+    const nuevo: Partial<VideoYT> = Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined))
+    const deLista = v.red === 'youtube' && !v.leido
+    if (deLista && !v.canalId) {
+      delete nuevo.canalId
+      delete nuevo.canal
+    }
+    if (deLista && antes.leido) delete nuevo.titulo
+    if (deLista && (antes.leido ?? 0) >= ahora) delete nuevo.vistas
+    const idioma = v.red === 'youtube' && v.leido ? (v.idioma ?? antes.idioma) : (antes.idioma ?? v.idioma)
+    videos.set(v.id, { ...antes, ...nuevo, idioma, de: [...new Set([...antes.de, ...v.de])] })
   }
   /** El idioma de una cuenta: el de la mayoría de sus videos con idioma. */
   function idiomaDeCuenta(ids: string[]) {
@@ -206,6 +228,7 @@ export async function investigarVertical(
   }
 
   // La pila: primero tus cuentas y tus referencias; las cuentas de cada búsqueda se apilan al hacerla.
+  // En YouTube, `usuario` es el enlace, el `@canal` o el id del canal: lo que haya para abrirlo.
   type PorLeer = { red: RedVertical; usuario: string; de: string; propio?: boolean }
   const porLeer: PorLeer[] = []
   const vistos = new Set<string>()
@@ -224,27 +247,30 @@ export async function investigarVertical(
     if (ctx.meta) apilar({ red: 'instagram', usuario: usuarioDe(canal.instagram), de: TU_INSTAGRAM, propio: true })
     else sinMeta++
   }
+  if (canal.youtube && toca(TU_YOUTUBE))
+    apilar({ red: 'youtube', usuario: canal.youtube, de: TU_YOUTUBE, propio: true })
   // Cada referencia es su propio origen: si la quitas del perfil, lo que trajo deja de contar.
   for (const r of canal.referencias.filter(toca)) {
     const red = redDeReferencia(r)
     const usuario = usuarioDe(r)
     if (!usuario) continue
     if (red === 'instagram' && !ctx.meta) sinMeta++
-    else apilar({ red, usuario, de: r })
+    else apilar({ red, usuario: red === 'youtube' ? r : usuario, de: r })
   }
-  const leidas: Record<RedVertical, number> = { tiktok: 0, instagram: 0 }
+  const leidas: Record<RedVertical, number> = { tiktok: 0, instagram: 0, youtube: 0 }
   const todos = [
     ...canal.semillas.map((termino) => ({ termino, vecino: false })),
     ...canal.vecinos.filter((v) => !canal.semillas.includes(v)).map((termino) => ({ termino, vecino: true }))
   ].filter((p) => toca(p.termino))
-  // Cada frase, en TikTok y en seguida en Instagram. Instagram busca con el token de Meta (sin él no se miden sus cuentas)
-  // y con sesión en su cuenta de investigación, que se mira al llegar a su primera búsqueda.
+  // Cada frase, en TikTok y en seguida en Instagram y en los Shorts de YouTube. Instagram busca con el token de Meta
+  // (sin él no se miden sus cuentas) y con sesión en su cuenta de investigación, que se mira al llegar a su primera
+  // búsqueda.
   let instagram = ctx.meta ? undefined : false
   const buscadas = new Map(inv.terminos.map((t) => [clave(t.termino, t.red), t]))
-  const busquedas = todos.flatMap((p) => (['tiktok', 'instagram'] as const).map((red) => ({ ...p, red })))
+  const busquedas = todos.flatMap((p) => (['tiktok', 'instagram', 'youtube'] as const).map((red) => ({ ...p, red })))
   const repetidas = new Set(busquedas.map((b) => clave(b.termino, b.red)).filter((k) => reciente(buscadas.get(k))))
   const pendientes = busquedas.filter(
-    (b) => !repetidas.has(clave(b.termino, b.red)) && (b.red === 'tiktok' || instagram !== false)
+    (b) => !repetidas.has(clave(b.termino, b.red)) && (b.red !== 'instagram' || instagram !== false)
   )
   for (const c of inv.canales) if (repetidas.has(clave(c.de, c.red))) vistos.add(c.id)
   const total = () => hecho + porLeer.length + pendientes.length * (1 + POR_TERMINO) + 1
@@ -252,15 +278,57 @@ export async function investigarVertical(
   const delBuscador = new Map<string, string[]>()
   /** La mediana de una búsqueda de Instagram: la de las vistas de sus Reels que ya las tienen, por su cuenta. */
   const medianaInstagram = (ids: string[]) => mediana(ids.map((id) => videos.get(id)?.vistas ?? 0).filter((v) => v > 0))
-  /** Lo que queda de la vuelta, solo con TikTok. */
+  /** Lo que queda de la vuelta, sin buscar en esa red. */
+  function sinRed(red: RedVertical, tipo: 'info' | 'error' | 'pausa', texto: string, detalle?: string) {
+    ctx.paso(tipo, texto, detalle)
+    for (let i = pendientes.length - 1; i >= 0; i--) if (pendientes[i].red === red) pendientes.splice(i, 1)
+  }
   function sinInstagram(tipo: 'info' | 'error' | 'pausa', texto: string, detalle?: string) {
     instagram = false
-    ctx.paso(tipo, texto, detalle)
-    for (let i = pendientes.length - 1; i >= 0; i--) if (pendientes[i].red === 'instagram') pendientes.splice(i, 1)
+    sinRed('instagram', tipo, texto, detalle)
   }
+  /** TikTok sin sesión, o sin responder: tampoco se leen sus comentarios. Sus cuentas sí, que no la piden. */
+  let tiktok = true
+  function sinTikTok(texto: string, detalle?: string) {
+    tiktok = false
+    sinRed('tiktok', 'error', texto, detalle)
+  }
+  /** Lo último que falló: si en toda la vuelta no se pudo leer nada, es el error de la investigación. */
+  let fallo: Error | undefined
 
   const nombre = (c: PorLeer) =>
-    `@${c.usuario}${c.propio ? `, tu ${c.red === 'instagram' ? 'Instagram' : 'TikTok'}` : c.red === 'instagram' ? ' en Instagram' : ''}`
+    c.red === 'youtube'
+      ? `${/^UC[\w-]{22}$/.test(c.usuario) ? c.usuario : `@${usuarioDe(c.usuario)}`}${c.propio ? ', tu YouTube' : ' en YouTube'}`
+      : `@${c.usuario}${c.propio ? `, tu ${c.red === 'instagram' ? 'Instagram' : 'TikTok'}` : c.red === 'instagram' ? ' en Instagram' : ''}`
+
+  /**
+   * Suma a un Short lo que las listas no dicen. Su `canal` no se toca si ya se sabía: en la API es el nombre, no
+   * `@canal`.
+   */
+  function completar(v: Hallado['video'], d: DatosShort) {
+    Object.assign(v, { ...d, canal: v.canal || d.canal || '', leido: Date.now() })
+  }
+  /** Con la llave de la API, los datos exactos de unos Shorts. Si falla una vez, la vuelta sigue sin ella. */
+  let conApi = !!ctx.llave
+  async function completarPorApi(hallados: Hallado[]) {
+    if (!conApi || !hallados.length) return
+    try {
+      const datos = await datosDeShorts(
+        hallados.map((h) => h.video.id),
+        ctx.llave,
+        ctx.signal
+      )
+      for (const h of hallados) if (datos.has(h.video.id)) completar(h.video, datos.get(h.video.id)!)
+    } catch (e) {
+      if (ctx.signal.aborted) throw new Detenido('Detenida')
+      conApi = false
+      ctx.paso(
+        'error',
+        `La API de YouTube falló: leo sin ella la fecha y los comentarios de los ${FECHAS_SIN_LLAVE} mejores Shorts.`,
+        (e as Error).message
+      )
+    }
+  }
 
   /**
    * Lee una cuenta y mide sus videos contra su mediana. Los fijados no entran en ella (suelen ser viejos y muy vistos), ni
@@ -272,19 +340,33 @@ export async function investigarVertical(
     // Con el límite de Meta lleno, o a punto, ni se intenta: ya se avisó una vez.
     if (c.red === 'instagram' && (metaAgotada || (usoMeta.porcentaje >= 90 && Date.now() - usoMeta.en < 10 * 60_000)))
       return agotarMeta()
-    let d: { nombre: string; seguidores?: number; videos: Hallado[]; anteriores?: Hallado[] }
+    let d: {
+      id?: string
+      nombre: string
+      usuario?: string
+      seguidores?: number
+      videos: Hallado[]
+      anteriores?: Hallado[]
+    }
     try {
       d =
         c.red === 'instagram'
           ? await llamar('Instagram', () => cuentaInstagram(c.usuario, ctx.meta, ctx.signal, buscados))
-          : await llamar('TikTok', () => cuentaTikTok(c.usuario, ctx.signal))
+          : c.red === 'youtube'
+            ? await llamar('YouTube', () => cuentaShorts(c.usuario, ctx.signal))
+            : await llamar('TikTok', () => cuentaTikTok(c.usuario, ctx.signal))
     } catch (e) {
       if (e instanceof Detenido || ctx.signal.aborted) throw new Detenido('Detenida')
       if (!callar && !(e instanceof LimiteMeta)) ctx.paso('error', `No pude leer ${nombre(c)}`, (e as Error).message)
-      return e as Error
+      return (fallo = e as Error)
     }
     hecho++
-    const id = idDe(c.red, c.usuario)
+    const yt = c.red === 'youtube'
+    if (yt) await completarPorApi(d.videos)
+    const id = yt ? d.id! : idDe(c.red, c.usuario)
+    const quien = !yt
+      ? nombre(c)
+      : `${d.usuario ? `@${d.usuario}` : d.nombre}${c.propio ? ', tu YouTube' : ' en YouTube'}`
     vistos.add(id)
     const sinVistas = (h: Hallado) => c.red === 'instagram' && !h.video.vistas
     const normales = d.videos.filter((h) => !h.video.fijado && !sinVistas(h))
@@ -295,12 +377,17 @@ export async function investigarVertical(
     const cuenta: CanalYT = {
       id,
       nombre: d.nombre || c.usuario,
-      url: c.red === 'instagram' ? `https://www.instagram.com/${c.usuario}/` : `https://www.tiktok.com/@${c.usuario}`,
+      url:
+        c.red === 'instagram'
+          ? `https://www.instagram.com/${c.usuario}/`
+          : yt
+            ? `https://www.youtube.com/channel/${id}/shorts`
+            : `https://www.tiktok.com/@${c.usuario}`,
       mediana: med,
       videos: normales.length,
       subs: d.seguidores ?? seguidores.get(id) ?? antes?.subs,
       red: c.red,
-      usuario: c.usuario,
+      usuario: yt ? d.usuario : c.usuario,
       de: c.de,
       propio: c.propio || undefined,
       visto: Date.now()
@@ -343,9 +430,9 @@ export async function investigarVertical(
     const mejor = outliers[0]
     ctx.paso(
       'canal',
-      `${nombre(c)} · mediana ${mil(med)} de ${normales.length} videos · ${outliers.length} ${outliers.length === 1 ? 'outlier' : 'outliers'}`,
+      `${quien} · mediana ${mil(med)} de ${normales.length} ${yt ? 'Shorts' : 'videos'} · ${outliers.length} ${outliers.length === 1 ? 'outlier' : 'outliers'}`,
       !medible
-        ? `Solo ${normales.length} videos: muy pocos para medirla.`
+        ? `Solo ${normales.length} ${yt ? 'Shorts: muy pocos para medirlo' : 'videos: muy pocos para medirla'}.`
         : mejor
           ? `El mejor: «${corto(mejor.video.titulo)}», ${veces(mejor.video.vistas / med)} (${mil(mejor.video.vistas)})`
           : undefined
@@ -360,7 +447,7 @@ export async function investigarVertical(
   if (!ctx.meta)
     ctx.paso(
       'info',
-      'Sin el token de Meta, Instagram no se investiga y las frases se buscan solo en TikTok: ⚙ Opciones → Llaves de API.',
+      'Sin el token de Meta, Instagram no se investiga: ⚙ Opciones → Llaves de API.',
       sinMeta ? `Quedan fuera ${sinMeta} ${sinMeta === 1 ? 'cuenta' : 'cuentas'} de Instagram de tu perfil.` : undefined
     )
   if (repetidas.size || saltados)
@@ -386,7 +473,7 @@ export async function investigarVertical(
     if (instagram === undefined && !(instagram = await hayInstagram(ctx.app).catch(() => false)))
       return sinInstagram(
         'info',
-        'La cuenta de investigación de Instagram no tiene sesión: las frases se buscan solo en TikTok.',
+        'La cuenta de investigación de Instagram no tiene sesión: las frases no se buscan ahí.',
         'Ábrela desde Ideas y entra con la cuenta que solo investiga, nunca con la que publica.'
       )
     let hallados: Hallado[]
@@ -396,12 +483,12 @@ export async function investigarVertical(
       if (e instanceof Detenido || ctx.signal.aborted) throw new Detenido('Detenida')
       // Sin sesión, o con Instagram pidiendo verificar la cuenta, no se busca más ahí: sigue TikTok.
       if (e instanceof SinSesionInstagram || e instanceof ControlInstagram)
-        return sinInstagram('error', e.message, 'Lo que queda se busca solo en TikTok.')
+        return sinInstagram('error', e.message, 'Lo que queda se busca sin Instagram.')
       ctx.paso('error', `No pude buscar «${termino}» en Instagram`, (e as Error).message)
       if (++fallasInstagram >= 2)
         sinInstagram(
           'error',
-          'Dos búsquedas seguidas fallaron en Instagram: lo que queda se busca solo en TikTok.',
+          'Dos búsquedas seguidas fallaron en Instagram: lo que queda se busca sin él.',
           (e as Error).message
         )
       return
@@ -502,33 +589,143 @@ export async function investigarVertical(
     )
   }
 
-  // Cada término, en TikTok y luego en Instagram, y en seguida las cuentas que trae: a fondo en una rama antes de pasar a
-  // la siguiente.
+  /**
+   * La misma frase en los Shorts de YouTube, sin cuenta. Se abren los canales de los más vistos y se leen solo sus
+   * Shorts.
+   * La búsqueda no siempre dice el canal de un Short: sin la API, se lee en la página de los más vistos.
+   */
+  let fallasYoutube = 0
+  async function buscarEnYoutube(termino: string, vecino: boolean) {
+    ctx.avance(hecho, total(), `Buscando «${termino}» en los Shorts de YouTube${vecino ? ' (nicho vecino)' : ''}`)
+    let hallados: Hallado[]
+    try {
+      hallados = await llamar('YouTube', () => buscarShorts(termino, ctx.signal))
+    } catch (e) {
+      if (e instanceof Detenido || ctx.signal.aborted) throw new Detenido('Detenida')
+      fallo = e as Error
+      ctx.paso('error', `No pude buscar «${termino}» en YouTube`, fallo.message)
+      if (++fallasYoutube >= 2)
+        sinRed(
+          'youtube',
+          'error',
+          'Dos búsquedas seguidas fallaron en YouTube: lo que queda se busca sin sus Shorts.',
+          fallo.message
+        )
+      return
+    }
+    fallasYoutube = 0
+    hecho++
+    await completarPorApi(hallados)
+    let cortado = false
+    const porVistas = [...hallados].sort((a, b) => b.video.vistas - a.video.vistas)
+    for (const h of porVistas.slice(0, POR_TERMINO)) {
+      const sabido = videos.get(h.video.id)
+      if (!h.video.canalId && sabido?.canalId)
+        Object.assign(h.video, { canalId: sabido.canalId, canal: sabido.canal || h.video.canal })
+      if (h.video.canalId) continue
+      try {
+        completar(h.video, await llamar('YouTube', () => leerShort(h.video.id, ctx.signal)))
+      } catch (e) {
+        if (e instanceof Detenido || ctx.signal.aborted) throw new Detenido('Detenida')
+        cortado = true
+        ctx.paso('error', `No pude ver de qué canal es «${corto(h.video.titulo)}»`, (e as Error).message)
+      }
+    }
+    const enIngles = idiomaDe(termino) === 'en'
+    const t: TerminoYT = {
+      termino,
+      ...(vecino ? { vecino } : {}),
+      red: 'youtube',
+      ...(enIngles ? { idioma: 'en' as const } : {}),
+      largos: hallados.length,
+      mediana: mediana(hallados.map((h) => h.video.vistas)),
+      ids: hallados.slice(0, 12).map((h) => h.video.id),
+      visto: Date.now(),
+      cortado: true
+    }
+    inv.terminos = [...inv.terminos.filter((x) => clave(x.termino, x.red) !== clave(termino, 'youtube')), t]
+    for (const h of hallados) {
+      anotar({ ...h.video, de: [termino], visto: Date.now() })
+      if (h.portada) portadas.set(h.video.id, h.portada)
+    }
+    // Solo los primeros, los que ve quien busca: de los Shorts no se transcriben todos.
+    for (const id of t.ids) buscados.add(id)
+    guardar()
+    const top = porVistas[0]
+    ctx.paso(
+      'buscar',
+      `«${termino}»${vecino ? ' (vecino)' : ''} en YouTube · ${hallados.length} Shorts · mediana ${mil(t.mediana)}`,
+      top
+        ? `El más visto: «${corto(top.video.titulo)}»${top.video.canal ? ` de ${top.video.canal}` : ''} (${mil(top.video.vistas)})`
+        : 'YouTube no dio Shorts para esta búsqueda.'
+    )
+
+    const delIdioma =
+      enIngles && porVistas.some((h) => h.video.idioma === 'en')
+        ? porVistas.filter((h) => h.video.idioma === 'en')
+        : porVistas
+    const autores = [...new Set(delIdioma.map((h) => h.video.canalId))].filter((id) => id && !vistos.has(id))
+    for (const id of autores.slice(0, POR_TERMINO)) {
+      vistos.add(id)
+      const antes = inv.canales.find((c) => c.id === id)
+      if (antes && ahora - antes.visto < RECIENTE) {
+        for (const v of videos.values()) if (v.canalId === id && !v.de.includes(termino)) v.de = [...v.de, termino]
+        if (!actuales.has(antes.de)) antes.de = termino
+        ctx.paso('info', `${antes.nombre} en YouTube: ya lo leí hace poco, no lo repito.`)
+        continue
+      }
+      if (leidas.youtube >= MAX_CUENTAS) {
+        cortado = true
+        break
+      }
+      leidas.youtube++
+      ctx.avance(hecho, total(), `Leyendo canales de YouTube · ${termino}`)
+      if ((await leerCuenta({ red: 'youtube', usuario: id, de: termino })) !== true) cortado = true
+    }
+    if (!cortado) delete t.cortado
+    guardar()
+  }
+
+  // Cada término, en TikTok y luego en Instagram y en YouTube, y en seguida las cuentas que trae: a fondo en una rama
+  // antes de pasar a la siguiente.
   let fallas = 0
+  const avisadas = new Set<string>()
   while (pendientes.length) {
     const { termino, vecino, red } = pendientes.shift()!
-    if (red === 'instagram') {
-      await buscarEnInstagram(termino, vecino)
-      continue
-    }
-    ctx.avance(hecho, total(), `Buscando «${termino}» en TikTok${vecino ? ' (nicho vecino)' : ''}`)
-    if (!/\s/.test(termino.trim()))
+    if (!/\s/.test(termino.trim()) && !avisadas.has(termino)) {
+      avisadas.add(termino)
       ctx.paso(
         'info',
         `«${termino}» es una sola palabra: trae de todo, también otros públicos.`,
         'Mejor una frase como la escribiría tu público: «crecer en tiktok», «editar videos con claude».'
       )
+    }
+    if (red === 'youtube') {
+      await buscarEnYoutube(termino, vecino)
+      continue
+    }
+    if (red === 'instagram') {
+      await buscarEnInstagram(termino, vecino)
+      continue
+    }
+    ctx.avance(hecho, total(), `Buscando «${termino}» en TikTok${vecino ? ' (nicho vecino)' : ''}`)
     let hallados: Hallado[]
     try {
       hallados = await navegar(() => buscarTikTok(ctx.app, termino, ctx.signal))
     } catch (e) {
       if (e instanceof Detenido || ctx.signal.aborted) throw new Detenido('Detenida')
-      // Sin sesión o con el captcha sin resolver no se puede buscar nada más.
-      if (e instanceof SinSesionTikTok || e instanceof Captcha) throw e
-      ctx.paso('error', `No pude buscar «${termino}»`, (e as Error).message)
+      // Con el captcha sin resolver se para y se dice: lo que falta espera a una persona.
+      if (e instanceof Captcha) throw e
+      fallo = e as Error
+      // Sin sesión no se busca más en TikTok, y sigue lo demás.
+      if (e instanceof SinSesionTikTok) {
+        sinTikTok(e.message, 'Lo que queda se busca sin TikTok. Al entrar, la próxima vuelta busca ahí lo que falta.')
+        continue
+      }
+      ctx.paso('error', `No pude buscar «${termino}» en TikTok`, fallo.message)
       // Si fallan dos seguidas, no es esa búsqueda: TikTok cambió o no responde, y las demás fallarían igual.
       if (++fallas >= 2)
-        throw new Error(`Dos búsquedas seguidas fallaron: ${(e as Error).message} Lo leído ya está guardado.`)
+        sinTikTok('Dos búsquedas seguidas fallaron en TikTok: lo que queda se busca sin él.', fallo.message)
       continue
     }
     fallas = 0
@@ -600,6 +797,9 @@ export async function investigarVertical(
     guardar()
   }
 
+  // Nada se pudo leer en ninguna red: no hay investigación que dar por hecha.
+  if (!hecho && fallo && !repetidas.size && !saltados) throw fallo
+
   // El Instagram de las cuentas de TikTok con outliers, con el mismo usuario y el mismo origen: así se ve si lo que
   // funcionó en una red funcionó también en la otra.
   const propias = () => new Set(inv.canales.filter((c) => c.propio).map((c) => c.id))
@@ -651,6 +851,7 @@ export async function investigarVertical(
   const porComentar = [...videos.values()]
     .filter(
       (v) =>
+        tiktok &&
         v.red === 'tiktok' &&
         esOutlier(v) &&
         !tuyas.has(v.canalId) &&
@@ -690,10 +891,32 @@ export async function investigarVertical(
     hecho++
   }
 
+  // La fecha y los comentarios de los mejores Shorts que la API no dio: ¿son recientes? ¿son orgánicos?
+  const delPerfil = (v: VideoYT) => v.de.some((d) => actuales.has(d))
+  const sinFecha = [...videos.values()]
+    .filter((v) => v.red === 'youtube' && esOutlier(v) && v.leido === undefined && delPerfil(v))
+    .sort((a, b) => (b.x ?? 0) - (a.x ?? 0))
+    .slice(0, FECHAS_SIN_LLAVE)
+  let fechas = 0
+  for (const [i, v] of sinFecha.entries()) {
+    ctx.avance(hecho, hecho + sinFecha.length - i, `Fechas de los mejores Shorts · ${i + 1} de ${sinFecha.length}`)
+    try {
+      completar(v, await llamar('YouTube', () => leerShort(v.id, ctx.signal)))
+      fechas++
+    } catch (e) {
+      if (e instanceof Detenido || ctx.signal.aborted) throw new Detenido('Detenida')
+      // Si YouTube dice que ya no está, queda leído y sin fecha: no es lo mismo que no haberlo intentado.
+      if (NO_ESTA.test((e as Error).message)) v.leido = Date.now()
+      ctx.paso('error', `No pude leer la fecha de «${corto(v.titulo)}»`, (e as Error).message)
+    }
+    guardar()
+    hecho++
+  }
+  if (fechas) ctx.paso('fecha', `Fecha y comentarios de ${fechas} Shorts, de los mejores outliers.`)
+
   // Las portadas, para verlas en la sección sin depender de enlaces que caducan: los outliers de tu perfil de hoy, lo
   // primero que enseña cada búsqueda y tus videos.
   const ruta = (id: string) => join(ctx.carpeta, 'portadas', `${id}.jpg`)
-  const delPerfil = (v: VideoYT) => v.de.some((d) => actuales.has(d))
   const elegidas = [
     ...[...videos.values()]
       .filter((v) => esOutlier(v) && delPerfil(v))
