@@ -18,9 +18,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-import numpy as np
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+import numpy as np  # noqa: E402
+
 from disco import guardar_json  # noqa: E402
 
 SR = 22050
