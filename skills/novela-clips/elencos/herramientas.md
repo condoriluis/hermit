@@ -25,10 +25,11 @@ los que se dibujan por primera vez.
 ## Resueltas
 
 Las celdas van en inglés porque se copian tal cual en el pedido. Dos personajes de una novela no comparten silueta ni signo.
+Lo demás de la plantilla no se cambia: los mismos ojos, la misma boca y el mismo desgaste en todos es lo que los hace un elenco.
 
 | Herramienta | Silueta (`HEAD`) | Colores (`COLORS`) | Material (`MATERIAL`) | Frente (`SIGN`) | Ropa (`CLOTHES`) |
 | --- | --- | --- | --- | --- | --- |
-| Python | two short, very thick coils braided into one bun, the upper coil leaning to the right, both ends tucked in, no snake heads | slate blue lower coil, honey upper coil | matte vinyl with fine engraved scales | `3` | honey cardigan over a slate shirt |
+| Python | a heavy knot of two very thick cords crossed once, like a pretzel, the face across the front where they cross, both ends cut flat and standing up on top like two short tufts of frayed fiber | slate blue cord, honey cord | waxed cotton rope with visible strands | `3` | honey cardigan over a slate shirt |
 | JavaScript | a chunky block tilted a few degrees, worn round edges, the top left corner folded down like a dog-ear | burnt amber with a dark cocoa underside | thick glazed ceramic with hairline cracks | `{ }` | cocoa bomber jacket, amber scarf |
 | TypeScript | a tall narrow block with three stair steps cut into the right side, like an index drawer | steel blue with pale gray steps | satin lacquered wood with a brass label rail | `<T>` | pressed steel-blue shirt, gray tie |
 | HTML | a wide breastplate with a notched chin and flared upper corners, hammered dents | terracotta with a copper rim | thick leather over hammered copper | `</>` | rust work apron over a cream shirt |
@@ -36,12 +37,12 @@ Las celdas van en inglés porque se copian tal cual en el pedido. Dos personajes
 | React | a smooth round pebble circled by three thick uneven hoops, one of them broken and tied with cord | seafoam pebble, dark teal hoops | river stone and bent cane | `JSX` | dark teal overalls, seafoam sweater |
 | Node.js | a tall six-sided lantern, wider at the bottom, with beveled ribs and a small stem on top | moss green with lichen-gray ribs | carved wood with green wax | `I/O` | moss corduroy jacket |
 | Git | a leaning rhombus that grows into a trunk and forks on top into two short branches ending in round buds | rust red bark, pale peach buds | knotted wood with polished buds | `+/-` | rust lumberjack shirt, peach undershirt |
-| Docker | a broad low hull with a rounded brow and a small curled tail at the back, seven tiny crates stacked on top like a flat haircut | petrol blue hull, sand crates | wet rubber and chipped painted metal | `:80` | sand dockworker coat, petrol wool sweater |
+| Docker | a stubby tugboat bow seen from the front, tall and pointed at the chin, a thick rope bumper as an upper lip, three cargo boxes of different sizes strapped crooked on top like a tilted hat | petrol blue bow, sand and rust boxes | wet rubber and chipped painted metal | `:80` | sand dockworker coat, petrol wool sweater |
 | Kubernetes | a ship's wheel with eight worn handles and a solid domed hub that holds the face, one handle wrapped in rope | dark indigo wood, dull brass hub | varnished wood and aged brass | `K8s` | indigo captain coat with plain brass buttons |
 | PHP | a very wide cushion-like oval with two folded lobes at the sides and a short stub in the middle as a nose | lavender gray with violet seams | quilted felt with heavy stitching | `$` | violet knitted vest, gray shirt |
 | Java | a tall tapered mug, one handle as an ear, a solid curl of steam frozen on top like a quiff | brick red with a milky steam curl | rough stoneware with a glazed drip | `JVM` | brick tweed suit, cream shirt |
 | SQL | three thick stacked discs that do not line up, the middle one pushed forward to hold the face | graphite with thin mint edges | brushed steel with rubber gaskets | `SQL` | graphite archivist coat, mint gloves |
-| Rust | an uneven crown of nine blunt teeth around a round face, one tooth missing | burnt orange over dark iron | pitted cast iron with flaking oxide | `&` | heavy brown mechanic jumpsuit |
+| Rust | a square anvil-like jaw under half a cogwheel worn as a cap, five blunt teeth over the brow, one of them missing | burnt orange over dark iron | pitted cast iron with flaking oxide | `&` | heavy brown mechanic jumpsuit |
 | C++ | a thick forged ring open on the right side, with square cut ends and the face in the solid center | navy with cold silver cut ends | forged steel with hammer marks | `++` | navy boiler suit, silver zipper |
 | La web | a wide window frame with three round knobs on the top bar and a cracked lower corner | pearl gray with coral knobs | painted wood and old glass | `404` | pearl raincoat, coral boots |
 
@@ -75,7 +76,7 @@ que él decida. No lo vuelvas a preguntar, y anótalo en su renglón de `ELENCO.
 
 El renglón de `ELENCO.md` lleva nombre, qué herramienta es, su silueta, sus colores, su material, su signo, qué ropa lleva, su
 aspecto, su voz y en qué capítulos sale. **El aspecto** es una sola frase con hombre o mujer, la cabeza en pocas palabras, el
-signo y la ropa: `the man with the slate-and-honey braided coil head, a raised "3" on his forehead, and the honey cardigan`.
+signo y la ropa: `the man with the slate-and-honey knotted rope head, a raised "3" on his forehead, and the honey cardigan`.
 Se copia igual, palabra por palabra, en cada cuadro y en cada clip: es lo que mantiene la misma cabeza y el mismo signo.
 
 Un elenco de cuatro a seis funciona mejor que uno de doce. Cada uno necesita una silueta distinta y una personalidad que se
@@ -90,9 +91,10 @@ entienda en un solo plano.
   ```text
   One stylized 3D animated character, full body, standing upright, facing the camera, neutral pose, centered on a plain light
   gray background. The head is an original sculpted object: <HEAD>. Head colors: <COLORS>. Head material: <MATERIAL>, with real
-  thickness, small wear marks and soft reflections. Large expressive eyes, thick eyebrows and a flexible mouth are built into
-  the surface of the head. On the forehead, centered above the eyebrows, the characters <SIGN> are sculpted in low relief from
-  the same material as the head, bold plain workshop lettering, one fifth of the head width, perfectly legible.
+  thickness, small wear marks and soft reflections. Two large round eyes with brown irises, thick dark eyebrows and a flexible
+  mouth are built into the surface of the head. On the forehead, centered above the eyebrows and seen straight from the front,
+  the characters <SIGN> are sculpted in low relief from the same material as the head, bold plain workshop lettering, one fifth
+  of the head width, perfectly legible.
   The body is fully human: two arms, two hands, two legs, two feet, natural proportions. A <man or woman>, <PERSONALITY>,
   wearing <CLOTHES>, plain fabric without prints. Even soft studio light, fine surface detail, clean finish.
   The sculpted forehead characters are the only writing in the whole image. No other letters, numbers, labels, emblems or
@@ -103,10 +105,11 @@ entienda en un solo plano.
 
   ```text
   One stylized 3D animated character, full body, standing upright, facing the camera, neutral pose, centered on a plain light
-  gray background. The head is an original sculpted object: two short, very thick coils braided into one bun, the upper coil
-  leaning to the right, both ends tucked in, no snake heads. Head colors: slate blue lower coil, honey upper coil. Head material:
-  matte vinyl with fine engraved scales, with real thickness, small wear marks and soft reflections. Large expressive eyes, thick
-  eyebrows and a flexible mouth are built into the surface of the head. On the forehead, centered above the eyebrows, the
+  gray background. The head is an original sculpted object: a heavy knot of two very thick cords crossed once, like a
+  pretzel, the face across the front where they cross, both ends cut flat and standing up on top like two short tufts of frayed
+  fiber. Head colors: slate blue cord, honey cord. Head material: waxed cotton rope with visible strands, with real thickness,
+  small wear marks and soft reflections. Two large round eyes with brown irises, thick dark eyebrows and a flexible mouth are
+  built into the surface of the head. On the forehead, centered above the eyebrows and seen straight from the front, the
   character "3" is sculpted in low relief from the same material as the head, bold plain workshop lettering, one fifth of the
   head width, perfectly legible.
   The body is fully human: two arms, two hands, two legs, two feet, natural proportions. A man, calm and a little smug, wearing
@@ -119,7 +122,8 @@ entienda en un solo plano.
   y no es su logo? Lo que falle se pide otra vez nombrando el error concreto, con el intento en `referencias`; las hojas de Flow
   no gastan. Si el signo sale mal a la tercera, cámbialo por uno más corto, en su renglón y antes de hacer ningún cuadro.
 - **Los cuadros** (paso 5): el aspecto copiado, y al final `The forehead characters stay exactly as in the reference sheets and
-  are the only writing in the image.` Si en un plano abierto el signo se deforma, acerca el plano.
+  are the only writing in the image.` Si en un plano abierto el signo se deforma, acerca el plano. En `revision/cuadros.md`,
+  cada renglón añade el signo de quien sale: `signo: 3, igual que en la hoja`. Sin eso no lleva ✓.
 - **El cierre del clip** (paso 6), en inglés: `static camera, no music, no subtitles, no added text on screen,
   no extra logos, no realistic animals, clean dialogue audio only — no laughter, no sighs, no non-verbal sounds,
   no ad-libs`. Delante, si alguno lleva signo: `heads and forehead characters stay solid and unchanged from the first frame`.

@@ -53,7 +53,7 @@ python -I -B -X utf8 <skill>/scripts/revisar.py --en <carpeta del proyecto> [--d
 ```
 
 Avisa si el mundo es el de un video de al lado, si las escenas repiten lugar y plano, si a un personaje se le describe de dos
-maneras y si las líneas no dan para lo que tiene que durar. Arreglarlo ahí no cuesta; después, sí.
+maneras, si todas las escenas duran lo mismo y si las líneas no dan para lo que tiene que durar. Arreglarlo ahí no cuesta; después, sí.
 
 ## La esencia
 
@@ -91,7 +91,7 @@ Todo cuadro va en el formato del video: un cuadro vertical animado en horizontal
 - Sin la línea, de 65 a 90 s. **Se mide el video terminado**, con su portada:
   `python -I -B -X utf8 <skill>/scripts/medir.py out/<estilo>-<nombre>.mp4` (con `--dura <segundos>` si el usuario pidió otra
   cosa). Si no llega, dice cuántos segundos faltan y cuántos clips son: díselo al usuario y **no pidas ninguno hasta que diga
-  que sí**, que cada uno gasta créditos.
+  que sí**, que cada uno gasta créditos. También mide la voz de cada escena y da el volumen de la que salta: ponlo con `setVolume`.
 - `Serie:` ([`SERIES.md`](../video-base/SERIES.md)) da el tema; quién lo vive y cómo se ve los pone el elenco.
 
 ## Pasos
@@ -109,14 +109,14 @@ Dos partes o más de la misma historia, ya hechas y del mismo formato, se juntan
 usa sus clips, sus voces y sus subtítulos, y no toca sus carpetas. Va en una carpeta nueva, junto a las de las partes.
 
 1. `python -I -B -X utf8 <skill>/scripts/larga.py nueva <carpeta> --titulo "<título>" <parte 1> <parte 2> …` escribe
-   `larga.json`. Propone dejar fuera el repaso con que abre cada parte y el cierre que solo anuncia la siguiente. **Míralo:** solo
-   ve lo que se repite con las mismas palabras. Si una parte repite con otras lo que ya se vio, añade esa escena a `fuera`; si
+   `larga.json`. Propone dejar fuera el repaso con que abre cada parte y el cierre que solo anuncia la siguiente. **Enséñale
+   al usuario esa lista, con sus segundos, antes de armar**, y mírala tú: solo ve lo que se repite con las mismas palabras. Si una parte repite con otras lo que ya se vio, añade esa escena a `fuera`; si
    quitó algo que hace falta, sácala de ahí.
 2. El `titulo` de cada capítulo dice qué pasa en él («La copia del sótano»); con uno vacío, repetido o «Parte 2» no se arma.
 3. `larga.py armar <carpeta>` copia los clips, iguala el volumen de las partes, pone un fundido a negro entre capítulos y el
-   título de cada uno al entrar, y dice el comando de `unir.py` que lo monta. Desde ahí se edita en el Editor como cualquier otro.
+   título de cada uno al entrar, deja quieta la última cara un momento más, y dice el comando de `unir.py` que lo monta. Desde ahí se edita en el Editor como cualquier otro.
 4. Hazle su portada (paso 8) y corre `larga.py capitulos <carpeta>`: deja `capitulos.txt` para la descripción de YouTube, que
    pide tres capítulos o más de diez segundos. Si algo cambia en el Editor, córrelo otra vez.
 
-Partes verticales y horizontales no se juntan: habría que recortar a los personajes. Al entregar, di cuánto dura y qué escenas
-quedaron fuera.
+Partes verticales y horizontales no se juntan: habría que recortar a los personajes. `medir.py`, con `--dura` y los segundos
+que dijo `armar`. Al entregar, di cuánto dura y qué escenas quedaron fuera.

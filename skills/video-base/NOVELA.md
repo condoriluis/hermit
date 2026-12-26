@@ -37,6 +37,29 @@ personajes, un lugar por escena; lo que se mueve es la cara y las manos, que es 
 segundo ya es el conflicto, sin presentación, y el último clip deja la pregunta abierta: el video acaba ahí, en
 «Parte N».
 
+## Que parezca montado
+
+Vale para las novelas nuevas; una que ya se empezó sigue como estaba. Se decide en el guion y en los cuadros, que no gastan.
+
+- **Abre a mitad del gesto.** El primer cuadro ya tiene el papel roto o la mano en la puerta, no a dos que se miran. Sin fundido
+  de entrada ni plano vacío.
+- **Cada corte tiene un motivo:** responde otro, cambia el lugar, aparece un objeto o la línea pesa más. El plano lo sigue: entero
+  al llegar a un lugar, medio para hablar, primer plano solo en la frase que cambia la historia. Las líneas no miden todas lo
+  mismo: la del golpe es la más corta.
+- **Lo que se nombra, se ve.** Si la línea dice «esta firma», el papel está en el cuadro de esa escena.
+- **Dentro de un lugar no cambian el lado, la luz ni el lente.** Quien está a la izquierda sigue a la izquierda, mirando a la
+  derecha, también si el plano se cierra. El pedido de cada cuadro repite de qué lado entra la luz y el lente del lugar, y
+  lleva en `referencias` la imagen del lugar.
+- **Cada clip acaba donde empieza el siguiente.** El pedido del clip cierra la acción: `By the end of the line she is still, mouth
+  closed, looking at the man on the left`. El cuadro siguiente empieza con esa mirada, esa postura y ese objeto en esa mano.
+- **El final se queda.** Tras la última palabra, la última cara aguanta cerca de un segundo y medio: el `hasta` de ese clip, con
+  `trim`, si el clip lo tiene quieto y entero.
+- **La música**, si el mensaje la pide (`Música:`, `musica.py` en [`LEEME.md`](LEEME.md)), va por debajo de la voz. Los clips se
+  piden siempre sin ella: cortada en cada unión se nota.
+
+Se mira el video entero en una hoja y, en cada unión, los cuadros de antes y de después: ¿alguien salta de lado, cambia la luz o
+el objeto de mano?
+
 ## Elenco
 
 Los personajes viven en `personajes/`, en la carpeta donde arrancas (la de todos los videos del estilo); en

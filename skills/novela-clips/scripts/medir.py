@@ -5,15 +5,20 @@
 Mide el archivo, con su portada. Sin `--dura`, contra los 65 a 90 s de un corto; con ella, lo que pidió el usuario, más o
 menos un 15 %. Si no cuadra, dice cuántos segundos faltan o sobran, cuántos clips son y qué escenas quedaron más cortas, y
 sale con 1. Un clip nuevo gasta créditos: se propone al usuario y se espera su respuesta.
+
+Mide además la voz de cada escena en sus clips, y avisa de la que suena muy por encima o por debajo de las demás, con el
+volumen que la iguala. No lo cambia: se pone con `setVolume`.
 """
 import argparse
 import math
 import re
+import statistics
 import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import comun  # noqa: E402
+import larga  # noqa: E402
 from capitulos import rango  # noqa: E402
 from monetizar import medir  # noqa: E402
 
@@ -48,6 +53,30 @@ def informe(total: float, dura: tuple[float, float], hay: list[tuple[str, float]
     return fuera
 
 
+# Desde cuántos dB de diferencia con las demás se nota que una escena suena más o menos.
+SALTO = 4
+
+
+def niveles(proyecto: Path) -> list[str]:
+    """Las escenas cuya voz salta de volumen. Con lo que ya se oyó al montar: si falta, no transcribe nada y no opina."""
+    parte = larga.Parte(proyecto, transcribe=False)
+    try:
+        linea = larga.montaje({**parte.doc, "clips": parte.clips}, parte.rutas, parte.fin)
+    except LookupError:
+        return []
+    ids = larga.en_orden(linea)
+    suenan = {c: v for c in ids if (v := larga.volumen_de(parte, [b for b in linea if b["clip"] == c], parte.clips)) is not None}
+    if len(suenan) < 3:
+        return []
+    medio, fuera = statistics.median(suenan.values()), []
+    for c, v in suenan.items():
+        if abs(v - medio) > SALTO:
+            tiene = (parte.clips.get(c) or {}).get("volumen")
+            pon = min(2.0, (1.0 if tiene is None else float(tiene)) * 10 ** ((medio - v) / 20))
+            fuera.append(f"{c} suena {abs(v - medio):.0f} dB por {'encima' if v > medio else 'debajo'} de las demás: ponle volumen {pon:.2f}")
+    return fuera
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
@@ -59,9 +88,15 @@ def main() -> None:
         sys.exit(f"✗ No está {a.video}.")
     dura = rango({"dura": a.dura}, "corta")
     total = medir(a.video)
-    if mal := informe(total, dura, escenas(a.video.resolve().parent.parent)):
+    proyecto = a.video.resolve().parent.parent
+    mal = informe(total, dura, escenas(proyecto))
+    if not mal:
+        print(f"✓ {a.video.name} dura {total:.1f} s: dentro de {dura[0]:.0f} a {dura[1]:.0f} s")
+    for x in niveles(proyecto):
+        print(f"· Aviso: {x}")
+    if mal:
+        sys.stdout.flush()
         sys.exit(f"✗ {a.video.name} " + "\n  ".join(mal))
-    print(f"✓ {a.video.name} dura {total:.1f} s: dentro de {dura[0]:.0f} a {dura[1]:.0f} s")
 
 
 if __name__ == "__main__":

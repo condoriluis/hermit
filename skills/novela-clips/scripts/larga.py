@@ -52,6 +52,8 @@ FUNDIDO = {"transicion": "fadeblack", "transicionDur": 0.6}
 ROTULO = {"entra": 0.6, "dura": 2.8, "x": 0.5, "y": {"vertical": 0.16, "horizontal": 0.14}, "tamano": {"vertical": 92, "horizontal": 84}}
 # Lo que respira la última escena de un capítulo tras su última palabra, para que el fundido no se la coma.
 RESPIRO = 0.45
+# Lo mismo en la última escena del video: la cara del final se queda, y su sonido se apaga en vez de cortarse.
+CIERRE, APAGA = 1.2, 0.6
 
 
 def para(motivos: list[str]) -> None:
@@ -64,8 +66,8 @@ def para(motivos: list[str]) -> None:
 class Parte:
     """Un proyecto de clips ya montado: su `recortes.json`, sus archivos, lo que se dice en cada clip y dónde se corta."""
 
-    def __init__(self, carpeta: Path):
-        self.carpeta, self.nombre = carpeta, carpeta.name
+    def __init__(self, carpeta: Path, transcribe: bool = True):
+        self.carpeta, self.nombre, self.transcribe = carpeta, carpeta.name, transcribe
         crudo = comun.leer_json(carpeta / "recortes.json", {})
         crudo = crudo if isinstance(crudo, dict) else {}
         # El de antes era un mapa plano, clip por clip.
@@ -110,6 +112,8 @@ class Parte:
             segs = []
         elif isinstance(guardado.get("segmentos"), list) and guardado.get("huella") == unir._huella(clip):
             segs = guardado["segmentos"]
+        elif not self.transcribe:
+            raise LookupError(cid)
         else:
             from hermit import transcribir
             print(f"· Oyendo {self.nombre}/{cid}…", flush=True)
@@ -269,7 +273,8 @@ def nueva(destino: Path, carpetas: list[Path], titulo: str) -> None:
     if (destino / "clips").exists():
         sys.exit(f"✗ {destino} ya es un proyecto con clips: el video largo va en una carpeta nueva")
     partes = leer_partes(destino, carpetas)
-    vivos = [en_orden(montaje({**p.doc, "clips": p.clips}, p.rutas, p.fin)) for p in partes]
+    lineas = [montaje({**p.doc, "clips": p.clips}, p.rutas, p.fin) for p in partes]
+    vivos = [en_orden(x) for x in lineas]
     fuera = fuera_de(partes, vivos)
     titulos = [titulo_de(p) for p in partes]
     # El de la novela, repetido en todas, no es el de un capítulo.
@@ -279,10 +284,13 @@ def nueva(destino: Path, carpetas: list[Path], titulo: str) -> None:
     guardar_json(destino / LARGA, {"titulo": titulo, "partes": [
         {"carpeta": ruta_corta(p.carpeta, raiz), "titulo": t, "fuera": f} for p, t, f in zip(partes, titulos, fuera)]}, indent=2)
     print(f"✓ {destino / LARGA}")
-    for p, t, f, v in zip(partes, titulos, fuera, vivos):
+    for p, t, f, v, linea in zip(partes, titulos, fuera, vivos, lineas):
         print(f"  {p.nombre}: {len(v) - len(f)} de {len(v)} escenas · " + (f"«{t}»" if t else "falta su título: di qué pasa en ese capítulo"))
         for c, por in f.items():
-            print(f"    fuera {c}: {por}")
+            suyos = [b for b in linea if b["clip"] == c]
+            a, b = suyos[0]["S"], suyos[-1]["S"] + suyos[-1]["dur"]
+            dice = comun.linea_de(p.carpeta, c)
+            print(f"    fuera {c}, del segundo {a:.1f} al {b:.1f} de esa parte" + (f", «{dice}»" if dice else "") + f": {por}")
 
 
 def ruta_corta(carpeta: Path, desde: Path) -> str:
@@ -329,6 +337,7 @@ def volumen_de(parte: Parte, bloques: list[dict], ajustes: dict[str, dict]) -> f
             entradas.extend(["-ss", f"{a:.3f}", "-to", f"{b:.3f}", "-i", str(archivo)])
             filtros.append(f"[{k}:a:0]aresample=48000,aformat=channel_layouts=stereo,{unir.LIMPIAR},volume={vol:.3f}[a{k}]")
 
+    salen = {b["clip"] for b in bloques}
     for b in bloques:
         r = ajustes.get(b["clip"]) or {}
         if r.get("congelarEn") is not None or r.get("silencio") or r.get("audioSeparado"):
@@ -342,6 +351,8 @@ def volumen_de(parte: Parte, bloques: list[dict], ajustes: dict[str, dict]) -> f
     for a in parte.lista("audios"):
         if a.get("origenClip") and not a.get("silencio") and isinstance(a.get("src"), str) and (archivo := parte.carpeta / a["src"]).is_file():
             ini = float(a.get("inicio") or 0)
+            if a["origenClip"] not in salen:
+                continue
             sumar(archivo, ini, float(a.get("fin") or 0) or unir.duracion(archivo), float(a.get("volumen", 1)))
     if not filtros:
         return None
@@ -481,13 +492,14 @@ def armar(destino: Path, rehacer: bool) -> None:
             clips[nuevo[c]] = r
             if c in ids:
                 orden.append(nuevo[c])
-        if n < len(partes):
-            c = bloques[-1]["clip"]
-            ultimo = clips[nuevo[c]]
-            if c in parte.rutas and ultimo.get("congelarEn") is None and not float((parte.clips.get(c) or {}).get("hasta") or 0) > 0:
-                ultimo["hasta"] = round(min(unir.duracion(parte.rutas[c]), ultimo["hasta"] + RESPIRO), 4)
-            if ultimo.get("transicion") not in unir.TRANSICIONES:
-                ultimo.update(FUNDIDO)
+        c = bloques[-1]["clip"]
+        ultimo, cierra = clips[nuevo[c]], n == len(partes)
+        if c in parte.rutas and ultimo.get("congelarEn") is None and not float((parte.clips.get(c) or {}).get("hasta") or 0) > 0:
+            ultimo["hasta"] = round(min(unir.duracion(parte.rutas[c]), ultimo["hasta"] + (CIERRE if cierra else RESPIRO)), 4)
+            if cierra:
+                ultimo.setdefault("fadeOut", APAGA)
+        if not cierra and ultimo.get("transicion") not in unir.TRANSICIONES:
+            ultimo.update(FUNDIDO)
         nombres.append(nuevo)
     doc = {"version": 2, "clips": clips, "orden": orden}
     linea = montaje(doc, rutas, lambda c: sys.exit(f"✗ {c} no dice dónde acaba"))
