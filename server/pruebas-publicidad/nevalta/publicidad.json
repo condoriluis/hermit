@@ -1,0 +1,84 @@
+{
+  "direccion": "premium",
+  "titulo": "Nevalta: hielo desde ayer",
+  "dura": [24, 32],
+  "aviso": "Marca, producto y datos inventados para probar este estilo.",
+  "producto": {
+    "foto": "material/botella-verde.png",
+    "focos": [[0.5, 0.12], [0.5, 0.63], [0.5, 0.31]]
+  },
+  "planos": [
+    {
+      "ve": "producto",
+      "palabra": "Esta botella",
+      "titular": "Hielo desde ayer",
+      "resalta": "ayer",
+      "hecho": "H1",
+      "foto": "material/botella-abierta.png",
+      "cae": "material/hielo-cubo.png",
+      "aire": "frio"
+    },
+    {
+      "ve": "letras",
+      "palabra": "Se llama",
+      "texto": "Nevalta"
+    },
+    {
+      "ve": "detalle",
+      "palabra": "Doble pared",
+      "titular": "Doble pared, vacío en medio",
+      "foco": [[0.56, 0.36], [0.86, 0.42]],
+      "abarca": 1.0,
+      "hecho": "H2",
+      "foto": "material/botella-corte.png"
+    },
+    {
+      "ve": "cifra",
+      "palabra": "24 horas",
+      "entra": "horas fría",
+      "cifra": "24 h",
+      "que": "fría, a 35 grados de calor",
+      "fuente": "ensayo de laboratorio, 2026",
+      "hecho": "H1"
+    },
+    {
+      "ve": "detalle",
+      "palabra": "La tapa",
+      "titular": "Un giro. Ni una gota.",
+      "foco": [0.5, 0.17],
+      "abarca": 1.05,
+      "hecho": "H3",
+      "foto": "material/botella-helada.png"
+    },
+    {
+      "ve": "beneficios",
+      "palabra": "Cabe en",
+      "titular": "Va contigo",
+      "hecho": "H4",
+      "lista": [
+        {
+          "texto": "Cabe en una mano",
+          "icono": "persona",
+          "palabra": "una mano"
+        },
+        {
+          "texto": "Entra en el portavasos",
+          "icono": "caja",
+          "palabra": "portavasos"
+        },
+        {
+          "texto": "390 gramos",
+          "icono": "peso",
+          "palabra": "390 gramos"
+        }
+      ],
+      "foto": "material/botella-helada.png"
+    },
+    {
+      "ve": "cierre",
+      "palabra": "Nevalta",
+      "entra": "Elige",
+      "otros": ["material/botella-arena.png", "material/botella-grafito.png"]
+    }
+  ]
+}

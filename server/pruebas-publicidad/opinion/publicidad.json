@@ -1,0 +1,43 @@
+{
+  "direccion": "testimonio",
+  "titulo": "Marta y su Nevalta",
+  "dura": [16, 26],
+  "aviso": "Marca, persona y opinión inventadas para probar este estilo.",
+  "producto": {
+    "foto": "material/botella-helada.png",
+    "focos": [[0.5, 0.12], [0.5, 0.63], [0.5, 0.31]]
+  },
+  "planos": [
+    {
+      "ve": "testimonio",
+      "palabra": "Trabajo diez",
+      "cita": "Trabajo diez horas al sol. Y a las cinco de la tarde todavía suena el hielo.",
+      "quien": {
+        "nombre": "Marta Quiroga",
+        "que": "jardinera"
+      },
+      "permiso": "por escrito, 4 feb 2026",
+      "hecho": "H1"
+    },
+    {
+      "ve": "producto",
+      "palabra": "Marta Quiroga",
+      "titular": "8 meses con la misma",
+      "hecho": "H1",
+      "foto": "material/botella-verde.png"
+    },
+    {
+      "ve": "detalle",
+      "palabra": "Todos los",
+      "titular": "Y sigue cerrando igual",
+      "foco": [0.5, 0.14],
+      "abarca": 1.05,
+      "hecho": "H1"
+    },
+    {
+      "ve": "cierre",
+      "palabra": "Nevalta",
+      "entra": "Conoce"
+    }
+  ]
+}
