@@ -119,7 +119,8 @@ Solo si la pide: los clips seguidos en un video horizontal con capítulos, en `o
 ```
 
 El orden es una decisión, con su `razon`: abre el más fuerte, no el primero del archivo. El `titulo` de cada corte es el nombre de su
-capítulo. Los ganchos de los clips no se repiten. La voz de su final va en `fuentes/voz/compilacion-cierre.wav`.
+capítulo. Los ganchos de los clips no se repiten, y el
+`cierre` del último clip lo reemplaza el de la compilación. La voz de su final va en `fuentes/voz/compilacion-cierre.wav`.
 
 ## Pasos
 

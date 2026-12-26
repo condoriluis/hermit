@@ -258,7 +258,7 @@ class Mesa:
 
         W, H, V, s = self.ancho, self.alto, self.vertical, self.sello
         tam, util, tope = {"placa": ((84, .80, 3), (76, .50, 2)), "golpe": ((158, .86, 2), (150, .80, 2)),
-                           "titular": ((116, .86, 3), (88, .52, 3)), "margen": ((140, .74, 3), (132, .36, 4))}[self.forma][0 if V else 1]
+                           "titular": ((116, .86, 3), (104, .56, 3)), "margen": ((140, .74, 3), (132, .36, 4))}[self.forma][0 if V else 1]
         plantilla = "etiqueta" if self.forma == "placa" else "titulo"
         salto = {"placa": 1.32, "golpe": 1.12, "titular": 1.06, "margen": 1.0}[self.forma]
         # Arriba, bajo los botones de la red; abajo, en vertical sin llegar a ellos y en horizontal hasta donde irían los
@@ -323,7 +323,7 @@ class Mesa:
         cabeza = chica * 1.5 if numero else 0
         alto = round(2 * aire * 0.8 + cabeza + len(rs) * tam * 1.14 + (14 if lineas else 0) + sum(len(r) * t * 1.32 for r, t in abajo))
         w, h, x0 = ancho / W, alto / H, 0.05
-        piso, techo = (0.735, 0.125) if V else (0.80, 0.11)
+        piso, techo = (0.725, 0.125) if V else (0.78, 0.11)
         sitios = {"abajo": (x0, piso - h, x0 + w, piso), "arriba": (x0, techo, x0 + w, techo + h)}
         if not V:
             sitios |= {"abajo-derecha": (0.95 - w, piso - h, 0.95, piso), "arriba-derecha": (0.95 - w, techo, 0.95, techo + h)}
