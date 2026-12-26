@@ -124,6 +124,7 @@ territorios, rutas o lugares, apagados, para situarse: `["roma@117"]`), `vista` 
 - Un momento dura de 3 a 11 s en la corta y hasta 16 en la larga; `texto`, `foto` y `capitulo`, la mitad.
 - **Lo que se nombra se ve cuando se nombra.** El que viaja llega a cada parada con la palabra de la voz: parte los momentos
   para que cada lugar suene en el suyo. `--revisa` avisa del que suena en el de al lado.
+- Un territorio que se llama como su capital («Roma») lleva el nombre sobre ella; donde sale la ciudad, va sin él.
 - **Casi todo pasa en el mapa.** Nunca dos tarjetas de texto seguidas, ni un `texto` junto a un `lugar`: si alguien se mueve o
   una tierra cambia de manos, va con su `ruta` o su `territorio`. Un `texto` en la corta; en la larga, uno cada dos capítulos.
 - Una comparación o un `lugar` entre dos territorios evita que todo sea el mismo dibujo creciendo.

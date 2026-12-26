@@ -117,15 +117,25 @@ def cambio(a: list | None, b: list, n: int = 96) -> dict:
     return {"sube": lado(cb, tb, ta), "baja": lado(ca, ta, tb), "cuanto": pesa(ta ^ tb) / grande}
 
 
-def adentro(formas: list[list]) -> tuple[float, float]:
-    """El punto más adentro de lo que comparten todas esas formas (de la última, si no comparten nada): ahí va el nombre. En su
-    trozo más grande: los lejanos no cuentan."""
+def adentros(formas: list[list]) -> list[tuple[float, float]]:
+    """Los puntos bien adentro de lo que comparten todas esas formas (de la última, si no comparten nada): ahí va el nombre. En su
+    trozo más grande: los lejanos no cuentan. De los sitios holgados, el más cercano al centro de su área: el nombre de un
+    imperio no va en su provincia más ancha."""
     grande = max(formas[-1], key=lambda p: plano.area([(x, plano.latitud(y)) for x, y in p[0]]))
     rejilla = plano.Rejilla(plano.recuadro(grande[0]), 90)
     cs = [set().union(*_celdas(rejilla, f)) for f in formas]
     comun = set.intersection(*cs) or cs[-1]
     d = rejilla.lejos(set(range(rejilla.w * rejilla.h)) - comun)
-    return rejilla.sitio(max(comun, key=lambda c: (d[c], -c)))
+    holgado = max(d[c] for c in comun) * 0.6
+    cx, cy = sum(c % rejilla.w for c in comun) / len(comun), sum(c // rejilla.w for c in comun) / len(comun)
+    lejos = lambda c: ((c % rejilla.w - cx) ** 2 + (c // rejilla.w - cy) ** 2, c)
+    primero, *otros = sorted((c for c in comun if d[c] >= holgado), key=lejos)
+    # Los demás, de cinco en cinco celdas: para cuando el primero queda fuera del cuadro.
+    return [rejilla.sitio(c) for c in [primero, *(c for c in otros if c % rejilla.w % 5 == 2 and c // rejilla.w % 5 == 2)]]
+
+
+def adentro(formas: list[list]) -> tuple[float, float]:
+    return adentros(formas)[0]
 
 
 def visto(cams: list, ancho: int, alto: int) -> list[tuple[float, float, float, float]]:

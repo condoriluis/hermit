@@ -504,6 +504,22 @@ test('mapas: un punto del camino lleva siempre su nombre, y la ruta se apaga ant
     }
 })
 
+test('mapas: un territorio y su capital no se leen dos veces, y el nombre del imperio va sobre ella', () => {
+  const { lugares } = JSON.parse(
+    readFileSync(join(RAIZ, 'server', 'pruebas-mapas-animados', 'roma', 'mapa.json'), 'utf8')
+  )
+  for (const formato of FORMATOS) {
+    const a = montado('roma', formato)
+    const roma = nombres(a).filter((n) => />Roma</.test(n.c.html))
+    assert.ok(roma.length > 8, `${roma.length}`)
+    for (const [i, x] of roma.entries())
+      for (const y of roma.slice(i + 1))
+        assert.ok(x.c.f1 <= y.c.f0 || y.c.f1 <= x.c.f0, `${formato}: dos «Roma» del cuadro ${y.c.f0} al ${x.c.f1}`)
+    const [lon, lat] = (/data-ancla="(\S+) (\S+)"/.exec(roma[0].c.html) ?? []).slice(1).map(Number)
+    assert.ok(Math.hypot(lon - lugares.roma.lon, lat - mercator(lugares.roma.lat)) < 0.1, `${formato}: ${lon}, ${lat}`)
+  }
+})
+
 test('mapas: las marcas de la línea de tiempo se distinguen: las que caerían juntas van en una', () => {
   for (const formato of FORMATOS) {
     const { ed } = montado('roma', formato)
