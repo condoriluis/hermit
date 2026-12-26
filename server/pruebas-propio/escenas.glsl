@@ -68,7 +68,7 @@ vec3 cielo(vec3 d, float disco) {
 #if E == 5
   vec3 c = mix(vec3(.055, .075, .15), vec3(.008, .012, .035), pow(y, .45));
   vec2 q = vec2(atan(d.x, d.z), d.y) * 150.;
-  for (int k = 0; k < 3; k++) { vec2 i = floor(q), o = h22(i + float(k) * 17.); float b = h21(i * 1.7 + float(k)); float r = length(fract(q) - .2 - .6 * o); c += vec3(.8, .88, 1.) * smoothstep(.13, .0, r) * pow(b, 16.) * 2.2; q = q * 1.9 + 7.; }
+  for (int k = 0; k < 3; k++) { vec2 i = floor(q), o = h22(i + float(k) * 17.); float b = h21(i * 1.7 + float(k)); float r = length(fract(q) - .2 - .6 * o); c += vec3(.8, .88, 1.) * smoothstep(.13, .0, r) * pow(b, 16.) * 2.2 * disco; q = q * 1.9 + 7.; }
   float v = d.x * .55 + d.y * .85 - .42 + .10 * (fbm(d.xy * 5., 5) - .5);
   float via = exp(-v * v * 22.) * (.3 + 1.2 * fbm(d.xy * 7. + 2., 6)) * smoothstep(.0, .25, d.y);
   c += via * vec3(.17, .16, .22) + via * via * vec3(.24, .15, .10);
@@ -102,12 +102,12 @@ vec3 cielo(vec3 d, float disco) {
 // Lo que no es suelo: árboles, casas, la barca y la tienda. x: distancia, y: de qué es.
 vec2 cosas(vec3 p) {
   vec2 r = vec2(1e3, 0.);
-#if E == 2 || E == 1 || E == 4 || E == 8 || E == 3
+#if E == 2 || E == 1 || E == 4 || E == 8 || E == 3 || E == 5
   float alto = p.y - suelo(p.xz, 3) - (E == 3 ? 9. : 7.5);
   bool cerca = alto < 0.;
   if (!cerca) r.x = alto * .6 + .6;
 #endif
-#if E == 2 || E == 1 || E == 4 || E == 8
+#if E == 2 || E == 1 || E == 4 || E == 8 || E == 5
   if (cerca) {
 #if E == 2
     float paso = 3.2;
@@ -122,6 +122,8 @@ vec2 cosas(vec3 p) {
 #if E == 2
       float v = abs(b.x - 5. * sin(b.y * .045));
       if (v < 6. || a < .28 || g > 13.) continue;
+#elif E == 5
+      if (a < .30 || b.y < 17. || b.y > 48.) continue;
 #else
       if (g < -.15 || a < .34 || g > 9. || b.y < 8.) continue;
 #endif
@@ -182,8 +184,23 @@ vec2 cosas(vec3 p) {
 #if E == 5
   {
     vec3 q = p - vec3(-1.4, suelo(vec2(-1.4, 8.), 6) + .02, 8.); q.xz = gira(-.55) * q.xz;
-    float t = max(abs(q.x) * .82 + q.y * .57 - .92, max(-q.y, abs(q.z) - 1.45)) * .9;
-    r = vec2(t, 30.);
+    // Una tienda redonda: la tela tensa entre dos varas cruzadas, y la puerta abierta hacia acá.
+    vec3 e = q / vec3(1.75, 1.28, 1.5);
+    float vara = min(abs(e.x - e.z), abs(e.x + e.z));
+    float tela = (length(e) - 1. + .055 * smoothstep(0., .55, vara)) * .95;
+    float puerta = max(abs(q.x) * 1.15 + q.y * .72 - .72, q.z + .35);
+    float t = max(max(tela, -tela - .05), max(-q.y, -puerta));
+    if (t < r.x) r = vec2(t, 30.);
+    float palo = max(abs(length(e) - 1.02) * 1.2, vara * 1.2) - .018; palo = max(palo * .7, -q.y);
+    if (palo < r.x) r = vec2(palo, 32.);
+    // Sus vientos y sus estacas.
+    for (int i = 0; i < 4; i++) {
+      vec3 a = vec3(i < 2 ? -1.15 : 1.15, .72, i % 2 == 0 ? -.98 : .98), b = vec3(a.x * 1.95, .02, a.z * 1.75);
+      vec3 ab = b - a; float h = clamp(dot(q - a, ab) / dot(ab, ab), 0., 1.);
+      float c = length(q - a - ab * h) - .004; if (c < r.x) r = vec2(c, 33.);
+    }
+    // Lo de adentro: una colchoneta enrollada y la luz.
+    float saco = caja(q - vec3(.1, .13, .35), vec3(.62, .11, .3), .1); if (saco < r.x) r = vec2(saco, 34.);
     vec3 l = p - vec3(.75, suelo(vec2(.75, 6.9), 6) + .16, 6.9);
     float f = cil(l, .085, .15, .02);
     if (f < r.x) r = vec2(f, 31.);
@@ -195,6 +212,9 @@ vec2 mapa(vec3 p, int n) { vec2 c = cosas(p); float g = (p.y - suelo(p.xz, n)) *
 float traza(vec3 o, vec3 d, float tm, out float m) {
   float t = .02; m = 0.;
   for (int i = 0; i < 190; i++) { vec2 h = mapa(o + d * t, 5); if (h.x < .0009 * t + .0006) { m = h.y; return t; } t += h.x; if (t > tm) break; }
+#if E == 5
+  if (t < tm) { m = 1.; return t; }  // al ras del suelo se acaban los pasos: es suelo, no cielo
+#endif
   return -1.;
 }
 float sombra(vec3 o, vec3 d) { float r = 1., t = .06; for (int i = 0; i < 44; i++) { float h = mapa(o + d * t, 4).x; r = min(r, 9. * h / t); t += clamp(h, .05, 2.5); if (r < .01 || t > 60.) break; } return clamp(r, 0., 1.); }
@@ -223,6 +243,9 @@ vec3 pinta(vec3 o, vec3 d, float t, float m) {
     float v = abs(p.x - 5. * sin(p.z * .045)); c = mix(c, mix(vec3(.42, .33, .22), vec3(.60, .50, .37), g), smoothstep(1.15, .75, v + .5 * (g - .5)));
     float flor = h21(floor(p.xz * 5.)); if (flor > .965 && v > 1.4 && t < 40.) c = mix(vec3(.95, .80, .25), vec3(.93, .92, .95), step(.983, flor));
 #endif
+#if E == 5
+    c *= .30 + 1.5 * fbm(gira(.4 * ruido(p.xz * .8)) * p.xz * vec2(34., 13.), 6) * (.65 + .7 * fbm(p.xz * 3., 3));
+#endif
 #if E == 1 || E == 4 || E == 8
     c = mix(vec3(.30, .27, .22) * (.6 + .8 * h21(floor(p.xz * 9.))), c, smoothstep(-.35, .55, p.y));
 #endif
@@ -238,8 +261,27 @@ vec3 pinta(vec3 o, vec3 d, float t, float m) {
   else if (m < 20.5) c = p.y > -.36 ? vec3(.74, .70, .62) : vec3(.10, .26, .30);
   else if (m < 22.5) c = vec3(.45, .28, .14) * (.7 + .5 * ruido(p.xz * vec2(4., 30.)));
   else if (m < 25.) c = vec3(.36, .30, .25) * (.6 + .6 * ruido(p.xz * vec2(24., 3.))) * (.8 + .4 * h11(floor(p.z / .32)));
-  else if (m < 30.5) { c = vec3(.70, .30, .10); extra = 1.0; }
+#if E == 5
+  else if (m < 30.5) {
+    vec3 q = p - vec3(-1.4, suelo(vec2(-1.4, 8.), 6) + .02, 8.); q.xz = gira(-.55) * q.xz;
+    vec3 e = q / vec3(1.75, 1.28, 1.5);
+    // La luz está adentro, abajo: la tela brilla más cerca de ella, y se apaga hacia el techo y los costados.
+    float adentro = 1. - smoothstep(.93, .985, length(e));
+    float brillo = .10 + 1.05 * exp(-dot(q - vec3(.1, .35, -.2), q - vec3(.1, .35, -.2)) * .85);
+    float costura = smoothstep(.012, .03, abs(fract(atan(e.x, e.z) * 1.273 + .5) - .5)) * smoothstep(.006, .02, abs(q.y - .52));
+    c = mix(vec3(.78, .30, .08), vec3(.62, .17, .06), smoothstep(.45, .95, e.y)) * (.86 + .2 * ruido(q.xy * 26.)) * mix(.55, 1., costura);
+    extra = brillo * (1. + 1.6 * adentro);
+  }
+  else if (m < 31.5) {
+    float y = p.y - suelo(vec2(.75, 6.9), 6) - .16;  // la linterna: su tapa, su base y el vidrio
+    bool vidrio = abs(y) < .085; c = vidrio ? vec3(.95, .72, .38) : vec3(.07, .08, .09); extra = vidrio ? 1.9 : .05;
+  }
+  else if (m < 32.5) { c = vec3(.10, .07, .05); extra = .1; }
+  else if (m < 33.5) { c = vec3(.55, .5, .42); extra = .12; }
+  else { c = vec3(.18, .30, .34); extra = .9; }
+#else
   else { c = vec3(.9, .7, .4); extra = 3.2; }
+#endif
   float s = sombra(p + n * .02 * (1. + t * .02), SOL), dif = max(dot(n, SOL), 0.);
 #if E == 1 || E == 8
   vec3 ls = vec3(2.5, 1.55, .95), la = vec3(.34, .42, .58);
@@ -255,7 +297,8 @@ vec3 pinta(vec3 o, vec3 d, float t, float m) {
   vec3 l = ls * dif * s + la * (.55 + .45 * n.y) + ls * .10 * max(dot(n, normalize(vec3(-SOL.x, .1, -SOL.z))), 0.);
   vec3 r = c * l + c * extra * (m < 12. ? vec3(4.2, 2.6, 1.1) : vec3(1.5, 1.0, .62));
 #if E == 5
-  float dt = length(p - vec3(-.6, .6, 7.)); r += c * vec3(1.5, .75, .28) * .55 / (1. + dt * dt * 1.1);
+  float dt = length(p - vec3(-.6, .6, 7.)); r += c * vec3(1.5, .75, .28) * 1.9 / (1. + dt * dt * .55);
+  float dl = length(p - vec3(.75, .5, 6.7)); r += c * vec3(1.5, .9, .4) * .9 / (1. + dl * dl * 2.6);
 #endif
   return r;
 }
@@ -297,7 +340,7 @@ void camara(out vec3 o, out vec3 mira, out float foco) {
 #elif E == 4
   o = vec3(.6, 1.25, -1.6); mira = vec3(-1.0, .25, 7.); foco = 1.2;
 #elif E == 5
-  o = vec3(.6, 1.15, .6); mira = vec3(-.6, 3.0, 12.); foco = 1.0;
+  o = vec3(.6, 1.15, .6); mira = vec3(-.9, 2.5, 12.); foco = 1.15;
 #else
   o = vec3(0., 9., -10.); mira = vec3(-3., 10.4, 60.); foco = 1.35;
 #endif

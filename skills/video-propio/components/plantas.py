@@ -6,7 +6,7 @@ de la caja), sus `textos` (dónde puede ir el bloque del título: x, y, ancho, a
 abajo, si va sobre la foto, y el alto que tiene) y su `plano`: lo grande que se ve, para que no salgan tres iguales seguidas.
 
 `misma`: las cajas son la misma foto, entera y de cerca. `barrido`: cuánto se corre la escena mientras dura, en px.
-`sirve`: si es de la apertura o del cierre; sin él, de lo de en medio. `mudo`: si aguanta sin título.
+`sirve`: si es de la apertura o del cierre; sin él, de lo de en medio. `abre`: la apertura propia de su tema, la que se prefiere. `mudo`: si aguanta sin título.
 
 En vertical, lo que tapan los botones de la red (de 1440 px hacia abajo) lleva foto y nunca texto.
 """
@@ -58,6 +58,7 @@ def tajadas(partes, vertical: bool, inclina: int = 95, raya: int = 14) -> list[t
 
 V = {
     "viaje": [
+        P("llegada", [(50, 770, 980, 1110, -1.8, "postal")], [T(80, 235, 840, 490)], "marco", sirve=("apertura",), abre=True),
         P("plena", [(0, 0, 1080, 1920, 0, "sangre")], [T(80, 1400, 790, 560, pega="abajo", sobre=True), T(80, 270, 840, 520, sobre=True)], "lleno", mudo=True, sirve=("apertura", "medio")),
         P("orilla", [(0, 0, 1080, 1010, 0, "sangre"), (150, 1390, 1000, 700, 3, "postal")], [T(80, 1050, 800, 250)], "detalle", misma=True),
         P("orilla-alta", [(-60, -40, 900, 1200, -2, "postal"), (170, 1010, 1010, 1010, 2.5, "postal")], [T(80, 250, 700, 420, sobre=True)], "grupo", misma=True, mudo=True),
@@ -84,6 +85,7 @@ V = {
         P("adios-tres", [(40, 90, 560, 620, -5, "foto"), (480, 160, 560, 640, 4, "foto"), (120, 1190, 860, 700, -2, "foto")], [T(90, 840, 800, 330, CEN)], "grupo", sirve=("cierre",)),
     ],
     "evento": [
+        P("portal", [(130, 740, 820, 1220, 0, "arco")], [T(110, 230, 860, 450, CEN)], "marco", sirve=("apertura",), abre=True),
         P("plena", [(0, 0, 1080, 1920, 0, "sangre")], [T(120, 1390, 780, 520, CEN, "abajo", True), T(120, 280, 840, 480, CEN, sobre=True)], "lleno", mudo=True, sirve=("apertura", "medio")),
         P("arco", [(110, 510, 860, 1330, 0, "arco")], [T(110, 230, 860, 235, CEN)], "marco"),
         P("balcon", [(0, 0, 1080, 760, 0, "panel"), (0, 1120, 1080, 800, 0, "panel")], [T(120, 940, 820, 320, CEN, "medio")], "detalle", misma=True),
@@ -110,6 +112,7 @@ V = {
         P("adios-tres", [(0, 0, 534, 560, 0, "loseta"), (546, 0, 534, 560, 0, "loseta"), (0, 1080, 1080, 840, 0, "loseta")], [T(80, 620, 820, 420)], "grupo", sirve=("cierre",)),
     ],
     "deporte": [
+        P("arranque", [(0, 0, 1080, 800, 0, "tajada", BAJA), (0, 1250, 1080, 670, 0, "tajada", SUBE)], [T(80, 790, 860, 470)], "detalle", misma=True, sirve=("apertura",), abre=True),
         P("plena", [(0, 0, 1080, 1920, 0, "sangre")], [T(80, 1410, 800, 640, pega="abajo", sobre=True), T(80, 250, 840, 560, sobre=True)], "lleno", mudo=True, sirve=("apertura", "medio")),
         P("tajo", [(0, 0, 1080, 1010, 0, "tajada", BAJA), (0, 1150, 1080, 770, 0, "tajada", SUBE)], [T(80, 905, 820, 330)], "detalle", misma=True),
         P("rafaga", tajadas((1, 1.05, .95), True), [T(80, 1430, 800, 330, pega="abajo", sobre=True)], "detalle", misma=True, mudo=True),
@@ -124,6 +127,7 @@ V = {
 
 H = {
     "viaje": [
+        P("llegada", [(1010, -40, 830, 1160, 1.8, "postal")], [T(96, 960, 830, 760, pega="abajo")], "marco", sirve=("apertura",), abre=True),
         P("plena", [(0, 0, 1920, 1080, 0, "sangre")], [T(96, 1000, 1000, 520, pega="abajo", sobre=True), T(96, 130, 1000, 480, sobre=True), T(1000, 1000, 824, 520, DER, "abajo", True)], "lleno", mudo=True, sirve=("apertura", "medio")),
         P("mesa", [(720, -50, 1260, 1000, 1.6, "postal"), (90, 520, 640, 640, -4, "postal")], [T(96, 130, 590, 370)], "detalle", misma=True),
         P("vertical", [(1130, -60, 820, 1200, 2, "postal"), (640, 150, 600, 800, -3, "postal")], [T(96, 1000, 470, 520, pega="abajo")], "detalle", misma=True),
@@ -150,6 +154,7 @@ H = {
         P("adios-tres", [(50, 60, 620, 520, -4, "foto"), (120, 540, 620, 500, 3, "foto"), (1230, 150, 620, 780, 2.4, "foto")], [T(770, 540, 440, 760, CEN, "medio")], "grupo", sirve=("cierre",)),
     ],
     "evento": [
+        P("portal", [(1080, 90, 720, 1030, 0, "arco")], [T(110, 540, 880, 760, CEN, "medio")], "marco", sirve=("apertura",), abre=True),
         P("plena", [(0, 0, 1920, 1080, 0, "sangre")], [T(460, 960, 1000, 440, CEN, "abajo", True), T(460, 130, 1000, 420, CEN, sobre=True)], "lleno", mudo=True, sirve=("apertura", "medio")),
         P("arco", [(1060, 70, 720, 940, 0, "arco")], [T(130, 540, 800, 700, CEN, "medio")], "marco"),
         P("balcon", [(0, 0, 1290, 1080, 0, "panel"), (1310, 0, 610, 620, 0, "panel")], [T(1330, 830, 560, 360, CEN, "medio")], "detalle", misma=True),
@@ -158,6 +163,8 @@ H = {
         P("puertas", [(0, 0, 950, 1080, 0, "panel"), (970, 0, 950, 1080, 0, "panel")], [T(520, 960, 880, 300, CEN, "abajo", True)], "grupo", mudo=True),
         P("puertas-altas", [(760, 60, 540, 960, 0, "panel"), (1320, 60, 540, 960, 0, "panel")], [T(96, 540, 600, 640, CEN, "medio")], "grupo"),
         P("biombo", [(40, 60, 600, 960, 0, "panel"), (660, 60, 600, 960, 0, "panel"), (1280, 60, 600, 960, 0, "panel")], [T(690, 950, 540, 300, CEN, "abajo", True)], "grupo", mudo=True),
+        P("friso", [(40, 50, 600, 760, 0, "panel"), (660, 50, 600, 760, 0, "panel"), (1280, 50, 600, 760, 0, "panel")], [T(260, 930, 1400, 170, CEN, "medio")], "grupo"),
+        P("friso-largo", [(40, 50, 445, 760, 0, "panel"), (505, 50, 445, 760, 0, "panel"), (970, 50, 445, 760, 0, "panel"), (1435, 50, 445, 760, 0, "panel")], [T(260, 930, 1400, 170, CEN, "medio")], "grupo"),
         P("cuatro", [(40, 60, 445, 960, 0, "panel"), (505, 60, 445, 960, 0, "panel"), (970, 60, 445, 960, 0, "panel"), (1435, 60, 445, 960, 0, "panel")], [T(460, 950, 1000, 260, CEN, "abajo", True)], "grupo", mudo=True),
         P("adios", [(0, 0, 1920, 1080, 0, "sangre")], [T(360, 540, 1200, 600, CEN, "medio", True), T(360, 960, 1200, 520, CEN, "abajo", True), T(360, 130, 1200, 480, CEN, sobre=True)], "lleno", sirve=("cierre",)),
         P("adios-arco", [(140, 90, 700, 900, 0, "arco")], [T(960, 540, 830, 640, CEN, "medio")], "marco", sirve=("cierre",)),
@@ -176,6 +183,7 @@ H = {
         P("adios-tres", [(900, 0, 504, 534, 0, "loseta"), (1416, 0, 504, 534, 0, "loseta"), (900, 546, 1020, 534, 0, "loseta")], [T(96, 960, 740, 800, pega="abajo")], "grupo", sirve=("cierre",)),
     ],
     "deporte": [
+        P("arranque", [(700, 0, 1220, 560, 0, "tajada", ((.1, 0), (1, 0), (1, .84), (.05, 1))), (640, 500, 1280, 580, 0, "tajada", ((.05, .16), (1, 0), (1, 1), (0, 1)))], [T(96, 970, 600, 800, pega="abajo")], "detalle", misma=True, sirve=("apertura",), abre=True),
         P("plena", [(0, 0, 1920, 1080, 0, "sangre")], [T(96, 990, 1150, 620, pega="abajo", sobre=True), T(96, 100, 1150, 560, sobre=True)], "lleno", mudo=True, sirve=("apertura", "medio")),
         P("tajo", tajadas((1.6, 1), False, 180), [T(96, 990, 800, 420, pega="abajo", sobre=True)], "detalle", misma=True, mudo=True),
         P("rafaga", tajadas((1.1, 1, .95), False, 150), [T(96, 990, 900, 330, pega="abajo", sobre=True)], "detalle", misma=True, mudo=True),

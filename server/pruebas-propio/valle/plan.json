@@ -15,9 +15,12 @@
       "planos": ["medio", "general"]
     },
     {
-      "tipo": "foto",
-      "archivo": "fuentes/lago.jpg",
-      "foco": [0.72, 0.38],
+      "tipo": "collage",
+      "fotos": [
+        { "archivo": "fuentes/lago.jpg", "foco": [0.72, 0.38] },
+        { "archivo": "fuentes/pueblo.jpg", "foco": [0.5, 0.55] },
+        { "archivo": "fuentes/sendero.jpg", "foco": [0.5, 0.6] }
+      ],
       "parte": "gancho",
       "titulo": "Todas son del lugar"
     },
