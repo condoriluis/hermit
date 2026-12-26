@@ -789,6 +789,39 @@ test('mapas: los cortes rectos se suavizan en las fronteras de otro tiempo, nunc
   assert.ok(!antiguas.has(brasil.sobre))
 })
 
+test('mapas: Roma no sale dueña de Numidia, su aliada, antes de serlo', () => {
+  const { geo, ed } = montado('roma', 'horizontal')
+  // Cirta, su capital, y Madauros, al este. Fue provincia romana en 46 a. C.
+  const ciudades = [
+    [6.61, mercator(36.37)],
+    [7.9, mercator(36.08)]
+  ]
+  let miradas = 0
+  for (const t of ed.mapa.territorios.filter((t) => t.id === 'roma_t')) {
+    const reloj = ed.mapa.relojes.find((r) => r.tipo === 'ano' && r.f0 === t.f0)
+    if (!reloj) continue
+    for (const e of t.etapas) {
+      const ano = anoEn(reloj, Math.max(e.b, t.f0))
+      if (ano > -60) continue
+      for (const [x, y] of ciudades) {
+        let dentro = false
+        for (const [anillo] of geo.formas[e.forma]) {
+          const r = suelta(anillo, geo.q)
+          for (let i = 0, j = r.length - 1; i < r.length; j = i++)
+            if (
+              r[i][1] > y !== r[j][1] > y &&
+              x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]
+            )
+              dentro = !dentro
+        }
+        assert.ok(!dentro, `cuadro ${e.b}, año ${ano}`)
+      }
+      miradas++
+    }
+  }
+  assert.ok(miradas > 10, `${miradas}`)
+})
+
 test('mapas: los tres protagonistas de cada aspecto se distinguen también con daltonismo', () => {
   const css = readFileSync(join(SKILL, 'assets', 'tokens.css'), 'utf8')
   // Machado, Oliveira y Fernandes (2009), con severidad 1, sobre RGB lineal.
