@@ -927,7 +927,7 @@ def teoria(o: Toma, srcs: list, van: dict) -> None:
             va += 1
             g, ic, bajo = o.giro(0.8), o.c.uid("carta"), alto < 262 or ancho > 600
             justa = o.v and not bajo
-            tam, cabe = 48, (ancho - 60 - (120 if bajo else 0), alto - (40 if bajo else 134 if justa else 168))
+            tam, cabe = 48, (ancho - (60 if o.v or not lado else 92) - (120 if bajo else 0), alto - (40 if bajo else 134 if justa else 168))
             while tam > MINIMA and renglones(cosa["que"], o.epoca["texto"], tam, cabe[0]) * tam * 1.24 > cabe[1]:
                 tam -= 2
             letra = o.el("exp-tinta", cosa["que"], tam, cabe[0], max(1, min(5, renglones(cosa["que"], o.epoca["texto"], tam, cabe[0]))))
@@ -1143,13 +1143,13 @@ def capitulo(o: Toma, srcs: list, van: dict) -> None:
     papel(o, (0, 0, W, H), 2, 0, "exp-carpeta", pin=False)
     o.dibuja(f'<rect class="exp-lomo" width="{W}" height="120"/><path class="exp-pliegue" d="M0 134H{W}"/>' if o.v else
              f'<rect class="exp-lomo" width="{lomo}" height="{H}"/><path class="exp-pliegue" d="M{lomo + 14} 0V{H}"/>', 2)
-    x, y, w, h = (100, 210, 880, 1080) if o.v else (lomo + 110, 90, 1100 if o.d.get("dibujo") else 1500, 780)
+    x, y, w, h = (100, 130, 880, 1070) if o.v else (lomo + 110, 90, 1100 if o.d.get("dibujo") else 1500, 780)
     n = o.el("exp-sobre", o.r["capitulo"].format(van["capitulo"]), 54, w, 1)
-    titulo = o.el("exp-sobre", o.d["capitulo"], 170 if o.v else 180, w, 3, "titulo")
+    titulo = o.el("exp-sobre", o.d["capitulo"], 170 if o.v else 180, w, 2 if o.v else 3, "titulo")
     pregunta = o.el("exp-sobre", o.d["pregunta"], 62, w, 4 if o.v else 3)
     if o.d.get("dibujo"):
         i = o.c.uid("disco")
-        o.capa(f'<div class="exp-de-tapa" id="{i}">{dibujo(o.d["dibujo"])}</div>', 3, (100, 210, 400, 400) if o.v else (1340, 200, 480, 480), "adorno")
+        o.capa(f'<div class="exp-de-tapa" id="{i}">{dibujo(o.d["dibujo"])}</div>', 3, (100, 140, 360, 360) if o.v else (1340, 200, 480, 480), "adorno")
         o.a_(f"#{i}", "scale:0.7,rotation:-10,opacity:0", "scale:1,rotation:0,opacity:1", o.llega * 0.5, 0.6, "back.out(1.5)")
     o.capa(columna(n[0] + titulo[0] + '<i class="exp-raya"></i>' + pregunta[0], 0, "exp-abajo" if o.v else "exp-medio"), 4, (x, y, w, h))
     o.sale_([n[1], titulo[1]], o.llega * 0.5, 0.2)

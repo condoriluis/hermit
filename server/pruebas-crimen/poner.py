@@ -88,7 +88,7 @@ def dibujar(nombre: str, corre: int = 0):
             d.ellipse([1130, 620, 1156, 646], fill=(214, 178, 96))
             d.rectangle([300, 250, 1300, 330], fill=(40, 34, 32))
         else:  # vagon y tren
-            x0 = 140 if nombre == "vagon" else 1500 - corre
+            x0 = 140 if nombre == "vagon" else 700 - corre
             for k in range(1 if nombre == "vagon" else 3):
                 x = x0 + k * 1000
                 d.rectangle([x, 330, x + 960 + (330 if nombre == "vagon" else 0), 780], fill=(98, 54, 44))
