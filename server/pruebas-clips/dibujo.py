@@ -59,6 +59,15 @@ def hablar(texto: str, tono: float, voz: float, semilla: int, ritmo: float = 4.9
     return np.concatenate(trozos)
 
 
+def musica(archivo: Path) -> None:
+    """Una cama suave de cuatro acordes, 24 s, para oír cómo queda bajo las voces."""
+    t = np.arange(6 * TASA) / TASA
+    sube = np.minimum(1, np.minimum(t / 1.2, (6 - t) / 1.2))
+    acorde = lambda fs: sum(np.sin(2 * np.pi * f * t) + 0.35 * np.sin(4 * np.pi * f * t + 0.6) for f in fs) * sube
+    pulso = sum(np.where(t >= k * 0.75, np.sin(2 * np.pi * 880 / 2 ** (k % 4 / 4) * (t - k * 0.75)) * np.exp(-6 * np.maximum(t - k * 0.75, 0)), 0) for k in range(8))
+    escribir_wav(archivo, np.concatenate([acorde(fs) + 0.5 * pulso for fs in ((196, 247, 294), (165, 196, 247), (131, 196, 330), (147, 220, 294))]))
+
+
 def escribir_wav(archivo: Path, onda: np.ndarray) -> None:
     onda = onda / max(1e-6, np.abs(onda).max()) * 0.6
     archivo.parent.mkdir(parents=True, exist_ok=True)

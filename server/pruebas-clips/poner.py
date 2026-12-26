@@ -86,7 +86,7 @@ def _proyectos() -> dict:
                                       "razon": "Abre la tormenta, que es lo que más está en juego; el origen responde a cómo empezó, y la nota cierra en calma",
                                       "cierre": {"texto": "Un barco viejo, sin multas y con una raya azul. A veces basta con prestar. ¿Qué prestarías tú?",
                                                  "frase": "A veces basta con prestar", "pregunta": "¿Qué prestarías tú?"}}},
-            "voz": (165, 1.05),
+            "voz": (165, 1.05), "musica": True,
         },
         "panaderia": {
             "sitio": "horno", "gente": [tomas],
@@ -148,6 +148,9 @@ def poner(destino: Path, cual: str, formato: str) -> Path:
             if p["voz"] and (c.get(pieza) or {}).get("texto"):
                 oido[f"{n}-{pieza}"] = _voz(dir_, f"{n}-{c['nombre']}-{pieza}", c[pieza]["texto"], p["voz"])
     datos = {"fuente": "fuentes/tema/video.mp4", "formato": formato, **p["datos"], "cortes": cortes}
+    if p.get("musica"):
+        datos["musica"] = "fuentes/musica.wav"
+        dibujo.musica(dir_ / "fuentes" / "musica.wav")
     if p["voz"] and "compilacion" in datos:
         oido["final"] = _voz(dir_, "compilacion-cierre", datos["compilacion"]["cierre"]["texto"], p["voz"])
     (dir_ / "cortes.json").write_text(json.dumps(datos, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
