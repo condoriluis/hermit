@@ -2,6 +2,7 @@ import {
   esLargo,
   esOutlier,
   LARGO,
+  malLeidas,
   MIN_MUESTRA,
   origenes,
   porMil,
@@ -16,7 +17,7 @@ import { mediana, medir, mil } from './resumen.ts'
 import { transcribirVideos } from './transcribir.ts'
 import { vectorizar } from './vectores.ts'
 import {
-  correr,
+  correrLista,
   datosPorApi,
   datosPorPagina,
   type DatosVideo,
@@ -72,6 +73,16 @@ export async function investigar(
   /** Los videos que salieron en una búsqueda: se transcriben después de los outliers. */
   const buscados = new Set(inv.terminos.flatMap((t) => t.ids))
   let hecho = 0
+
+  // Lo que guardó mal leído una vuelta de antes (`malLeidas`) no se mezcla con lo de hoy: pierde su medida y se lee otra
+  // vez, los canales aquí y las búsquedas como si nunca se hubieran hecho.
+  const mal = malLeidas(inv)
+  const canalesMal = inv.canales.filter((c) => mal.canales.has(c.id) && (actuales.has(c.de) || c.propio) && toca(c.de))
+  for (const c of canalesMal) Object.assign(c, { mediana: 0, visto: 0 })
+  for (const t of inv.terminos)
+    if (mal.terminos.has(t.termino) && toca(t.termino)) Object.assign(t, { mediana: 0, visto: 0 })
+  const idsMal = new Set(canalesMal.map((c) => c.id))
+  for (const v of videos.values()) if (idsMal.has(v.canalId)) delete v.x
 
   /**
    * Guarda un video sin perder lo que ya se sabía de él (fecha, comentarios, su `x`). Si sale en otra búsqueda, se suma
@@ -133,6 +144,9 @@ export async function investigar(
     const url = urlDeCanal(r)
     if (url) apilar({ url, de: r })
   }
+  // Los demás canales mal leídos, los que trajo una búsqueda: puede no volver a traerlos.
+  for (const c of canalesMal)
+    if (!c.propio && !canal.referencias.includes(c.de)) porLeer.push({ url: `${c.url}/videos`, de: c.de })
   let leidos = 0
   // Los nichos vecinos se recorren igual que tus términos: ahí se ve qué fórmulas funcionan con un público como el tuyo.
   const todos = [
@@ -151,7 +165,7 @@ export async function investigar(
     ctx.avance(hecho, total(), `Leyendo canales · ${c.de}`)
     let d: any
     try {
-      d = await llamar(() => correr(['--flat-playlist', '--playlist-end', '30', c.url], ctx.signal))
+      d = await llamar(() => correrLista(['--flat-playlist', '--playlist-end', '30', c.url], ctx.signal))
     } catch (e) {
       if (e instanceof Detenido) throw e
       ctx.paso('error', `No pude leer ${c.url.replace('https://www.youtube.com/', '')}`, (e as Error).message)
@@ -175,7 +189,8 @@ export async function investigar(
       subs: d.channel_follower_count ?? undefined,
       de: c.de,
       propio: c.propio || undefined,
-      visto: Date.now()
+      visto: Date.now(),
+      completas: true
     }
     inv.canales = [...inv.canales.filter((x) => x.id !== id), yt]
     for (const e of entradas) {
@@ -220,6 +235,12 @@ export async function investigar(
       `No repito lo hecho hace menos de ${RECIENTE / 864e5} días: ${[repetidas.size && `${repetidas.size} ${repetidas.size === 1 ? 'búsqueda' : 'búsquedas'}`, saltados && `${saltados} ${saltados === 1 ? 'canal conocido' : 'canales conocidos'}`].filter(Boolean).join(' y ')}.`,
       'Lo que encontraron sigue en la investigación.'
     )
+  if (canalesMal.length)
+    ctx.paso(
+      'info',
+      `Leo otra vez ${canalesMal.length} ${canalesMal.length === 1 ? 'canal' : 'canales'}: sus vistas se guardaron mal en una vuelta de antes.`,
+      'YouTube abrevia algunas vistas («12 mil»), y se leían como 12. No se mezclan con las de hoy.'
+    )
   while (porLeer.length) await leerCanal(porLeer.shift()!)
 
   // Cada término, y en seguida los canales que trae: así se va a fondo en una rama antes de pasar a la siguiente.
@@ -235,7 +256,7 @@ export async function investigar(
       )
     let d: any
     try {
-      d = await llamar(() => correr(['--flat-playlist', `ytsearch${RESULTADOS}:${termino}`], ctx.signal))
+      d = await llamar(() => correrLista(['--flat-playlist', `ytsearch${RESULTADOS}:${termino}`], ctx.signal))
     } catch (e) {
       if (e instanceof Detenido) throw e
       ctx.paso('error', `No pude buscar «${termino}»`, (e as Error).message)
@@ -253,6 +274,7 @@ export async function investigar(
       mediana: mediana(largos.map((e) => e.view_count)),
       ids: largos.slice(0, 12).map((e) => e.id),
       visto: Date.now(),
+      completas: true,
       cortado: true
     }
     inv.terminos = [...inv.terminos.filter((x) => x.termino !== termino), t]

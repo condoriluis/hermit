@@ -209,12 +209,40 @@ export function alPerfil(inv: Investigacion, c: Canal): Investigacion {
   }
 }
 
+/**
+ * Los canales y las búsquedas de videos largos cuyas vistas se guardaron mal: hasta el 2026-12-26, «12 mil» se leía como 12
+ * si YouTube las abreviaba. Se nota en sus propias cifras: alguna de menos de mil y ninguna exacta de 10 mil o más, que
+ * abreviada no puede salir. Las que se leyeron en la página del video o con la API (`leido`) no cuentan: esas están bien.
+ */
+export function malLeidas(inv: Investigacion): { canales: Set<string>; terminos: Set<string> } {
+  const mal = (vs: VideoYT[]) => {
+    const deLista = vs.filter((v) => !v.red && !v.leido)
+    return deLista.some((v) => v.vistas < 1000) && !deLista.some((v) => v.vistas >= 10_000 && v.vistas % 1000 !== 0)
+  }
+  const videos = new Map(inv.videos.map((v) => [v.id, v]))
+  return {
+    canales: new Set(
+      inv.canales
+        .filter((c) => !c.red && !c.completas && c.mediana > 0 && mal(inv.videos.filter((v) => v.canalId === c.id)))
+        .map((c) => c.id)
+    ),
+    terminos: new Set(
+      inv.terminos
+        .filter((t) => !t.red && !t.completas && t.mediana > 0 && mal(t.ids.flatMap((id) => videos.get(id) ?? [])))
+        .map((t) => t.termino)
+    )
+  }
+}
+
 /** Lo del perfil que la investigación aún no tiene: términos que nunca se buscaron, referencias y tu canal sin leer. */
 export function sinInvestigar(inv: Investigacion | null, c: Canal): string[] {
-  const buscados = new Set(inv?.terminos.map((t) => t.termino))
-  const leidos = new Set(inv?.canales.map((x) => x.de))
+  // Lo mal leído cuenta como sin investigar: «Proponer ideas» lo lee otra vez antes.
+  const mal = inv ? malLeidas(inv) : undefined
+  const buscados = new Set(inv?.terminos.filter((t) => !mal!.terminos.has(t.termino)).map((t) => t.termino))
+  const leidos = new Set(inv?.canales.filter((x) => !mal!.canales.has(x.id)).map((x) => x.de))
+  for (const x of inv?.canales ?? []) if (mal!.canales.has(x.id)) buscados.delete(x.de)
   // Tu canal de YouTube se reconoce por `propio`; en uno vertical, cada cuenta tuya por su origen.
-  const propio = esVertical(c) ? leidos.has(TU_CANAL) : inv?.canales.some((x) => x.propio)
+  const propio = esVertical(c) ? leidos.has(TU_CANAL) : inv?.canales.some((x) => x.propio && !mal!.canales.has(x.id))
   return [...new Set([...c.semillas, ...c.vecinos])]
     .filter((t) => !buscados.has(t))
     .concat(

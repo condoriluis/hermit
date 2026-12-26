@@ -72,6 +72,29 @@ export function correr(args: string[], signal: AbortSignal): Promise<any> {
   })
 }
 
+/**
+ * Una lista de YouTube (un canal, una búsqueda) con las vistas bien leídas. yt-dlp solo entiende las abreviadas en inglés:
+ * de «12 mil visualizaciones» lee 12 (visto en su versión 2026.12.12). Pasa cuando YouTube manda la lista con su diseño nuevo, que
+ * no trae la cifra entera; esas entradas llegan sin `description`. Si alguna dice menos de mil vistas, la misma lista se
+ * pide otra vez en inglés y de ahí salen sus vistas; los títulos se quedan en su idioma. La que no vuelve a salir queda sin
+ * vistas: no se sabe cuántas tiene.
+ */
+export async function correrLista(args: string[], signal: AbortSignal): Promise<any> {
+  const d = await correr(args, signal)
+  const dudosas = ((d?.entries ?? []) as any[]).filter(
+    (e) => typeof e?.view_count === 'number' && e.view_count < 1000 && !('description' in e)
+  )
+  if (!dudosas.length) return d
+  // El respiro de siempre entre dos llamadas.
+  await new Promise((ok) => setTimeout(ok, 1200 + Math.random() * 1300))
+  if (signal.aborted) throw new Detenido('Detenida')
+  // Va después del `lang=es` de `correr`, y manda.
+  const en = await correr(['--extractor-args', 'youtube:lang=en', ...args], signal)
+  const vistas = new Map(((en?.entries ?? []) as any[]).map((e) => [e?.id, e?.view_count]))
+  for (const e of dudosas) e.view_count = vistas.get(e.id)
+  return d
+}
+
 /** De `@handle`, un enlace o un id `UC…`, la página de videos largos del canal. */
 export function urlDeCanal(ref: string): string | null {
   const r = ref.trim()
