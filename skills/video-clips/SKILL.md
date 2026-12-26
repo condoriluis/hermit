@@ -88,7 +88,7 @@ usuario. Con uno suyo, solo si el momento no se entiende solo. Lo que digan sale
 
 | `gancho_forma` | Cómo es                                               | Para                          |
 | -------------- | ----------------------------------------------------- | ----------------------------- |
-| `clasico`      | El de siempre, si no se elige nada                    | Lo que ya tenía este sello    |
+| `clasico`      | El de siempre, si no se elige: un renglón, 25 letras  | Lo que ya tenía este sello    |
 | `placa`        | Cada renglón en su placa, y la clave en la del acento | Consejos, tecnología, datos   |
 | `golpe`        | Letra enorme al centro, abajo, palabra a palabra      | Noticias, retos, confesiones  |
 | `titular`      | Letra de periódico, a la izquierda, sobre sombra      | Entrevistas, historias        |

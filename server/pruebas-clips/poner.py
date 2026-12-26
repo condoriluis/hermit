@@ -104,7 +104,7 @@ def _proyectos() -> dict:
             ],
             "cortes": [
                 (0, 4, {"nombre": "ochenta-panes", "gancho": "Tiré 80 panes por 5 grados", "gancho_resaltar": "80 panes", "portada_titulo": "80 panes a la basura",
-                        "tomas": [{"x": 0.448, "y": 0.37}, {"x": 0.448, "y": 0.37, "zoom": 1.3}, {"x": 0.448, "y": 0.37}, {"x": 0.448, "y": 0.37, "zoom": 1.2}, {"x": 0.448, "y": 0.37}],
+                        "tomas": [{"x": 0.448, "y": 0.37}, {"x": 0.448, "y": 0.37, "zoom": 1.3}, {"x": 0.448, "y": 0.37}, {"x": 0.448, "y": 0.37, "zoom": 1.1}, {"x": 0.448, "y": 0.37}],
                         "contexto": {"titulo": "19 °C contra 24 °C", "lineas": ["Dato inventado para esta prueba", "Misma harina, misma agua"], "frase": 2},
                         "cierre": {"frase": "No era la harina: era el frío", "pregunta": "¿A cuánto está tu cocina?"}}),
                 (5, 9, {"nombre": "sin-prisa", "gancho": "22 horas. Trabajas 15 minutos", "gancho_resaltar": "15 minutos", "portada_titulo": "Pan sin prisa",

@@ -759,6 +759,9 @@ def avisos(proyecto: Path, datos: dict, cortes: list[dict], nombres: list[str], 
         for lado in ("desde", "hasta"):
             if (t := pausa(fuente, float(c[lado]))) is not None:
                 fuera.append(f"corte {k + 1}: en `{lado}` ({c[lado]}) se está hablando; la pausa más cercana está en {t}")
+        # El gancho de siempre va en un renglón, a su tamaño: uno largo se sale del cuadro.
+        if forma_de(datos) == "clasico" and any(sellos.medir(r, "archivo", 0.055 * 1080) > 0.94 * 1080 for r in str(c.get("gancho") or "").splitlines()):
+            fuera.append(f"corte {k + 1}: el gancho no cabe en un renglón y se corta por los lados: hazlo más corto o elige otra `gancho_forma`")
         for pieza in ("intro", "cierre"):
             if c.get(pieza) and c[pieza].get("texto") and not voz_de(proyecto, k + 1, nombres[k], pieza, c[pieza]):
                 fuera.append(f"corte {k + 1}: `{pieza}` sin voz: se leerá sobre la imagen (su voz va en fuentes/voz/{k + 1}-{nombres[k]}-{pieza}.wav)")
