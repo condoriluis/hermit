@@ -111,7 +111,8 @@
           "vars": { "giro": 0.25 },
           "tarda": 2.0
         }
-      ]
+      ],
+      "entra": "corta"
     },
     {
       "palabra": "al girar mueve",
