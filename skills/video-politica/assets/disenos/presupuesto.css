@@ -8,3 +8,4 @@
 .po-cuenta i { height: 10px; }
 .po-hoja { box-shadow: 18px 18px 0 color-mix(in srgb, var(--po-letra) 24%, var(--po-fondo)); }
 .po-ficha { background: color-mix(in srgb, var(--po-letra) 13%, var(--po-fondo)); }
+.po-ficha-reves { background: color-mix(in srgb, var(--po-reves-letra) 12%, var(--po-reves)); }

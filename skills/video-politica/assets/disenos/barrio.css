@@ -7,7 +7,7 @@
 .po-cuenta { justify-content: center; gap: 12px; }
 .po-cuenta i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
 .po-hoja { border-radius: 40px; }
-.po-ficha, .po-mitad, .po-ventana, .po-retrato { border-radius: 40px; }
+.po-ficha, .po-espera, .po-mitad, .po-ventana, .po-retrato { border-radius: 40px; }
 .po-sobre { border-radius: 0; }
 .po-chapa { border-radius: 60px; }
-.po-hito, .po-celda, .po-hecha, .po-barra, .po-barra-fin, .po-hito-num { rx: 12px; }
+.po-hito, .po-hito-espera, .po-celda, .po-hecha, .po-barra, .po-barra-fin, .po-hito-num { rx: 12px; }

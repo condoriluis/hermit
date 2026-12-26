@@ -18,7 +18,7 @@ Ahora, las pruebas. Y también lo que todavía no está probado. El Tribunal de 
 
 ## La otra versión
 
-¿Qué dicen los 2 gobiernos? Quiroga respondió el 8 de abril de 2025: «El primer cambio lo obligó una falla del terreno que nadie había medido». Un estudio de 2019 le da la razón en parte. La falla existe, y explica 22 de los 70 millones de ese cambio. Julián Prado no contestó. Se le escribió el 2 y el 9 de abril de 2025.
+¿Qué dicen los 2 gobiernos? Quiroga respondió el 8 de abril de 2025: «El primer cambio lo obligó una falla del terreno que nadie había medido». Habla de 14 metros de terreno blando. Un estudio de 2019 le da la razón en parte. La falla existe, y explica 22 de los 70 millones de ese cambio. Julián Prado no contestó. Se le escribió el 2 y el 9 de abril de 2025.
 
 ## Cierre
 
