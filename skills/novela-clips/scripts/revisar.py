@@ -3,7 +3,8 @@
     python -I -B -X utf8 <skill>/scripts/revisar.py [--en <carpeta>] [--dura <segundos>]
 
 Lee `elenco.json`, la tabla de `guion.md`, los `dialogos/` y el `ELENCO.md` del elenco. Un `elenco.json` mal escrito para
-(sale con 1); lo demás son avisos: si el mundo es el de un video de al lado, si las escenas se repiten, si a un personaje se
+(sale con 1); lo demás son avisos: si el mundo es el de un video de al lado, si abre tarde o con un saludo, si las
+escenas se repiten, si nadie sale en primer plano, si alguien cambia de lado dentro de un lugar, si a un personaje se
 le describe de dos maneras, si todas las escenas duran lo mismo y si las líneas no dan para lo que tiene que durar. Una novela de antes no tiene `mundo` ni falta
 que le hace: sigue como estaba.
 """
@@ -89,12 +90,50 @@ def dura_una(texto: str) -> float:
     return min(comun.CLIP, comun.ARRANQUE + len(palabras_de(texto)) / VOZ + COLA)
 
 
+SALUDO = re.compile(r"^(?:hola|bienvenid[oa]s|habia una vez|me llamo|(?:yo )?soy|esta es la historia|buen[oa]s (?:dias|tardes|noches)|hello|hi|welcome|once upon)\b")
+LADO = re.compile(r"\bon the (?:far )?(left|right)\b", re.I)
+
+
+def apertura(filas: list[dict[str, str]], dichos: list[tuple[str, str]]) -> list[str]:
+    """El primer clip ya es el conflicto: ni un plano general ni un saludo."""
+    fuera = []
+    if filas and re.match(r"(?:general|entero|abierto|vacio|wide)\b", " ".join(palabras_de(filas[0].get("plano", "")))):
+        fuera.append("la escena 1 abre en plano abierto: en un teléfono no se ve ninguna cara. Ábrela en medio o en primer plano")
+    if dichos and SALUDO.match(" ".join(palabras_de(dichos[0][1]))):
+        fuera.append(f"{dichos[0][0]} empieza presentándose («{dichos[0][1][:40]}»): empieza por el conflicto")
+    return fuera
+
+
+def sin_cara(filas: list[dict[str, str]]) -> list[str]:
+    if len(filas) < 6 or any(re.search(r"primer|detalle|cerrado|close", f.get("plano", ""), re.I) for f in filas):
+        return []
+    return ["guion.md: ninguna escena va en primer plano: ponlo en la frase que cambia la historia"]
+
+
+def lados(filas: list[dict[str, str]], dialogos: list[tuple[str, list[dict]]]) -> list[str]:
+    """Dentro de un lugar, quien está a la izquierda sigue ahí mientras no se cambie de lugar."""
+    sitio = {f"esc-{int(n):02d}": f.get("lugar", "").lower() for f in filas if (n := f.get("n", "")).isdigit()}
+    fuera, antes, donde = [], None, {}
+    for escena, lineas in dialogos:
+        if sitio.get(escena) != antes or not antes:
+            antes, donde = sitio.get(escena), {}
+        for x in lineas:
+            if isinstance(x, dict) and x.get("quien") and (m := LADO.search(str(x.get("aspecto") or ""))):
+                lado = {"left": "izquierda", "right": "derecha"}[m[1].lower()]
+                era = donde.setdefault(x["quien"], (lado, escena))
+                if era[0] != lado:
+                    fuera.append(f"{x['quien']} está a la {era[0]} en {era[1]} y a la {lado} en {escena}, en el mismo lugar: deja su lado")
+                    donde[x["quien"]] = (lado, escena)
+    return fuera
+
+
 def compas(dialogos: list[tuple[str, str]]) -> list[str]:
     """Seis escenas o más que duran todas lo mismo suenan a metrónomo."""
     duran = [dura_una(t) for _, t in dialogos]
     if len(duran) < 6 or max(duran) - min(duran) >= 1.5:
         return []
-    return [f"las {len(duran)} escenas duran casi lo mismo ({min(duran):.1f} a {max(duran):.1f} s): deja corta la línea del golpe"]
+    return [f"las {len(duran)} escenas duran casi lo mismo ({min(duran):.1f} a {max(duran):.1f} s): deja corta la línea del golpe, y marca en "
+            "cuál se cierra el plano y en cuál se ve a quien escucha"]
 
 
 def estimado(dialogos: list[tuple[str, str]]) -> float:
@@ -123,15 +162,18 @@ def main() -> None:
         guion = (proyecto / "guion.md").read_text(encoding="utf-8-sig")
     except OSError:
         guion = ""
-    avisos += escenas_iguales(tabla(guion))
+    filas = tabla(guion)
+    avisos += escenas_iguales(filas) + sin_cara(filas)
     try:
         reparto = (proyecto.parent / "personajes" / "ELENCO.md").read_text(encoding="utf-8-sig")
     except OSError:
         reparto = ""
     archivos = sorted((proyecto / "dialogos").glob("esc-*.json"))
     lineas = [(f.stem, comun.leer_json(f, [])) for f in archivos]
-    avisos += aspectos([(e, x) for e, x in lineas if isinstance(x, list)], reparto)
+    lineas = [(e, x) for e, x in lineas if isinstance(x, list)]
+    avisos += aspectos(lineas, reparto) + lados(filas, lineas)
     dichos = [(f.stem, comun.linea_de(proyecto, f.stem)) for f in sorted((proyecto / "dialogos").glob("esc-*.txt"))]
+    avisos += apertura(filas, dichos)
     if dichos:
         avisos += compas(dichos)
         s, dura = estimado(dichos), rango({"dura": a.dura}, "corta")

@@ -6,8 +6,8 @@ Mide el archivo, con su portada. Sin `--dura`, contra los 65 a 90 s de un corto;
 menos un 15 %. Si no cuadra, dice cuántos segundos faltan o sobran, cuántos clips son y qué escenas quedaron más cortas, y
 sale con 1. Un clip nuevo gasta créditos: se propone al usuario y se espera su respuesta.
 
-Mide además la voz de cada escena en sus clips, y avisa de la que suena muy por encima o por debajo de las demás, con el
-volumen que la iguala. No lo cambia: se pone con `setVolume`.
+Mira además el montaje y avisa si la primera voz tarda, si todos los planos duran lo mismo y si una escena suena muy por encima
+o por debajo de las demás, con el volumen que la iguala. No cambia nada: se pone con `trim` y `setVolume`.
 """
 import argparse
 import math
@@ -57,18 +57,37 @@ def informe(total: float, dura: tuple[float, float], hay: list[tuple[str, float]
 SALTO = 4
 
 
+# Desde cuándo tarda en empezar la primera voz, y qué diferencia mínima hay entre el plano más corto y el más largo.
+TARDA, COMPAS = 0.8, 1.5
+
+
+def tramos(parte: larga.Parte, linea: list[dict]) -> list[str]:
+    """El primer segundo y el compás de los cortes del montaje."""
+    fuera = []
+    if linea and (primero := linea[0])["normal"] and primero["clip"] in parte.rutas:
+        voz = next((s["start"] for s in parte.oir(primero["clip"])[0] if s["end"] > primero["segs"][0][0]), None)
+        if voz is not None and (tarda := (voz - primero["segs"][0][0]) / primero["vel"]) > TARDA:
+            fuera.append(f"nadie habla hasta el segundo {tarda:.1f}: entra más tarde en {primero['clip']} (`trim`, `desde` {voz - 0.2:.1f})")
+    duran = [b["dur"] for b in linea]
+    if len(duran) >= 6 and max(duran) - min(duran) < COMPAS:
+        fuera.append(f"los {len(duran)} planos duran casi lo mismo ({min(duran):.1f} a {max(duran):.1f} s): cierra uno a mitad de su línea "
+                     "o enseña a quien escucha (NOVELA.md, «Cortar sin pedir otro clip»)")
+    return fuera
+
+
 def niveles(proyecto: Path) -> list[str]:
-    """Las escenas cuya voz salta de volumen. Con lo que ya se oyó al montar: si falta, no transcribe nada y no opina."""
+    """Lo que se nota en el montaje: cómo empieza, el compás y la voz que salta de volumen. Con lo que ya se oyó al montar: si falta, no transcribe nada y no opina."""
     parte = larga.Parte(proyecto, transcribe=False)
     try:
         linea = larga.montaje({**parte.doc, "clips": parte.clips}, parte.rutas, parte.fin)
     except LookupError:
         return []
     ids = larga.en_orden(linea)
+    avisos = tramos(parte, linea)
     suenan = {c: v for c in ids if (v := larga.volumen_de(parte, [b for b in linea if b["clip"] == c], parte.clips)) is not None}
     if len(suenan) < 3:
-        return []
-    medio, fuera = statistics.median(suenan.values()), []
+        return avisos
+    medio, fuera = statistics.median(suenan.values()), avisos
     for c, v in suenan.items():
         if abs(v - medio) > SALTO:
             tiene = (parte.clips.get(c) or {}).get("volumen")

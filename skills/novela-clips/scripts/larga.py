@@ -12,7 +12,7 @@ anuncia la siguiente. Se cambia a mano antes de armar.
 
 `armar` copia los clips a la carpeta nueva y escribe su `recortes.json`: los cortes, los audios y los textos que cada parte
 tenía en el Editor, los subtítulos pegados a su clip, el mismo volumen en todas las partes (baja las más fuertes hasta la más
-baja, y el máster de `unir.py` sube el conjunto), un fundido a negro entre capítulos y el título de cada uno al entrar. Desde
+baja, y el máster de `unir.py` sube el conjunto), un fundido a negro entre capítulos y el título de cada uno al entrar (más abajo o más arriba con `y` en su parte de `larga.json`). Desde
 ahí es un proyecto como otro: lo arma `unir.py` y se edita en el Editor. Si ya se editó, `armar` para, salvo con `--rehacer`.
 
 `capitulos` mide el montaje de ahora y deja `capitulos.txt` para la descripción de YouTube. Se corre al final y otra vez si se
@@ -406,6 +406,10 @@ def armar(destino: Path, rehacer: bool) -> None:
     partes = leer_partes(destino, [destino / p["carpeta"] for p in pedidas])
     formato = formato_de(partes[0])
 
+    alturas = [p.get("y", ROTULO["y"][formato]) for p in pedidas]
+    para([f"{LARGA}: la `y` del título {n} va de 0.05 (arriba) a 0.95" for n, y in enumerate(alturas, 1)
+          if not isinstance(y, (int, float)) or not 0.05 <= y <= 0.95])
+
     # Todo se lee y se mide antes de escribir nada.
     planes = []
     for parte, p in zip(partes, pedidas):
@@ -490,8 +494,7 @@ def armar(destino: Path, rehacer: bool) -> None:
                 vol = r.get("volumen")
                 r["volumen"] = round(min(2.0, (1.0 if vol is None else float(vol)) * gana), 2)
             clips[nuevo[c]] = r
-            if c in ids:
-                orden.append(nuevo[c])
+        orden += [nuevo[c] for c in ids]
         c = bloques[-1]["clip"]
         ultimo, cierra = clips[nuevo[c]], n == len(partes)
         if c in parte.rutas and ultimo.get("congelarEn") is None and not float((parte.clips.get(c) or {}).get("hasta") or 0) > 0:
@@ -513,7 +516,7 @@ def armar(destino: Path, rehacer: bool) -> None:
         todos = montaje({**parte.doc, "clips": parte.clips}, parte.rutas, parte.fin)
         textos.append({"id": f"capitulo-{n}", "texto": titulo, "desde": round(propios[0]["S"] + ROTULO["entra"], 2),
                        "hasta": round(min(propios[0]["S"] + ROTULO["entra"] + ROTULO["dura"], final(propios)), 2), "plantilla": "etiqueta", "fuente": "playfair",
-                       "animacion": "fade", "x": ROTULO["x"], "y": ROTULO["y"][formato], "tamano": ROTULO["tamano"][formato]})
+                       "animacion": "fade", "x": ROTULO["x"], "y": alturas[n - 1], "tamano": ROTULO["tamano"][formato]})
         archivo = medio_de(parte, nuevo, n, copiar)
         for lista, clave in ((textos, "textos"), (imagenes, "imagenes"), (efectos, "efectos")):
             for x in parte.lista(clave):

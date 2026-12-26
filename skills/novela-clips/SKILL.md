@@ -52,7 +52,7 @@ primera; una novela de antes, que no lo tiene, sigue sin él.
 python -I -B -X utf8 <skill>/scripts/revisar.py --en <carpeta del proyecto> [--dura <segundos pedidos>]
 ```
 
-Avisa si el mundo es el de un video de al lado, si las escenas repiten lugar y plano, si a un personaje se le describe de dos
+Avisa si el mundo es el de un video de al lado, si abre tarde o saludando, si nadie sale en primer plano, si alguien cambia de lado, si las escenas repiten lugar y plano, si a un personaje se le describe de dos
 maneras, si todas las escenas duran lo mismo y si las líneas no dan para lo que tiene que durar. Arreglarlo ahí no cuesta; después, sí.
 
 ## La esencia
@@ -91,7 +91,8 @@ Todo cuadro va en el formato del video: un cuadro vertical animado en horizontal
 - Sin la línea, de 65 a 90 s. **Se mide el video terminado**, con su portada:
   `python -I -B -X utf8 <skill>/scripts/medir.py out/<estilo>-<nombre>.mp4` (con `--dura <segundos>` si el usuario pidió otra
   cosa). Si no llega, dice cuántos segundos faltan y cuántos clips son: díselo al usuario y **no pidas ninguno hasta que diga
-  que sí**, que cada uno gasta créditos. También mide la voz de cada escena y da el volumen de la que salta: ponlo con `setVolume`.
+  que sí**, que cada uno gasta créditos. También avisa si la primera voz tarda, si todos los planos duran lo
+  mismo o si la voz de una escena salta, y dice cómo arreglarlo en el Editor.
 - `Serie:` ([`SERIES.md`](../video-base/SERIES.md)) da el tema; quién lo vive y cómo se ve los pone el elenco.
 
 ## Pasos
@@ -102,6 +103,25 @@ escenas, la hoja del personaje, el cierre del clip y la portada), lo dice el arc
 **El `<estilo>` de `unir.py` (`--estilo`) y de `out/<estilo>-<nombre>.mp4`** es el nombre de la carpeta que contiene la
 del proyecto: con `Carpeta: …/frutinovela/el-mango` es `frutinovela`; con `…/novela-clips/la-boda`, `novela-clips`. El
 estudio y el Editor de Hermit buscan el video con ese nombre.
+
+## La música, el ambiente y los golpes
+
+Los clips salen con la voz y nada más: así, sin nada debajo, el video suena a pedazos. Con el primer montaje hecho, escribe
+`banda.json` y corre `banda.py`; luego `unir.py` otra vez:
+
+```json
+{ "musica": [{ "desde": "esc-01", "tono": "enredo" }, { "desde": "esc-06", "tono": "tension" }], "golpes": ["esc-06"] }
+```
+
+`python -I -B -X utf8 <skill>/scripts/banda.py --en <carpeta del proyecto>`
+
+- **El tono lo da la escena:** `tension`, `pena`, `enredo`, `calma` o `ninguno`. Cambia donde gira la historia, dos o tres veces
+  como mucho. Si el usuario tiene una pista que puede usar, va en la carpeta y en `"pista"`.
+- **Los golpes**, uno o dos: el giro y el final. Suenan distintos entre sí.
+- La música queda bajo la voz, sube donde nadie habla y se apaga al final. Las pistas se cambian en el Editor.
+- Sin ella solo si el usuario no la quiere. No la oyes: díselo al entregar, para que la oiga él.
+
+En un video largo, cada parte trae la suya y no pasa de su capítulo. Si las partes no llevan ninguna, se le pone al largo.
 
 ## Varias partes en un video largo
 
@@ -115,7 +135,8 @@ usa sus clips, sus voces y sus subtítulos, y no toca sus carpetas. Va en una ca
 2. El `titulo` de cada capítulo dice qué pasa en él («La copia del sótano»); con uno vacío, repetido o «Parte 2» no se arma.
 3. `larga.py armar <carpeta>` copia los clips, iguala el volumen de las partes, pone un fundido a negro entre capítulos y el
    título de cada uno al entrar, deja quieta la última cara un momento más, y dice el comando de `unir.py` que lo monta. Desde ahí se edita en el Editor como cualquier otro.
-4. Hazle su portada (paso 8) y corre `larga.py capitulos <carpeta>`: deja `capitulos.txt` para la descripción de YouTube, que
+4. Mira cada título sobre su cuadro: si tapa una cara, ponle otra `"y"` a esa parte en `larga.json` (de 0 arriba a 1) y repite
+   `armar`. Hazle su portada (paso 8) y corre `larga.py capitulos <carpeta>`: deja `capitulos.txt` para la descripción de YouTube, que
    pide tres capítulos o más de diez segundos. Si algo cambia en el Editor, córrelo otra vez.
 
 Partes verticales y horizontales no se juntan: habría que recortar a los personajes. `medir.py`, con `--dura` y los segundos
