@@ -21,7 +21,7 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 - **Cada dato es verdadero**, de su fuente primaria, con fecha de corte. Al video solo van cifras primarias o de medios
   serios; una dudosa no se dice.
 - **La voz la graba el usuario**, o la generas tú con el proveedor de la línea `Voz:` si el mensaje la trae (AI Studio,
-  Fish Audio o ElevenLabs; `video-base/VOZ.md`). Nada de voces fuera de Hermit.
+  Fish Audio o ElevenLabs; [`VOZ.md`](../video-base/VOZ.md)). Nada de voces fuera de Hermit.
 - **El cierre es el de la marca**: la última frase del guion es `cierre.frase` de `marca.json` (o de la marca de la
   línea `Marca:`), tal cual (si su red no es `ninguna`). La tarjeta del canal la pone el director.
 - **El video informa, no aconseja.** Si el tema es de dinero, nada de «compra» o «vende».
@@ -78,7 +78,8 @@ más barato de cambiar.
 Los videos de este género que pegan y lo que tienen, en [`REFERENCIAS.md`](REFERENCIAS.md): la vara con que se
 califica.
 - **Dura lo que pide**: ~3.4 palabras por segundo (la voz ya acelerada); si piden un largo se cumple
-  (`hacer.py --dura` lo cuenta antes de pedir la voz).
+  (`hacer.py --dura` lo cuenta antes de pedir la voz). Con la línea `Duración:`, los segundos son los suyos
+  ([`DURACION.md`](../video-base/DURACION.md)).
 
 La forma sale del tema: una historia se cuenta en orden y con tensión; una noticia, lo que pasó primero; un cómo se
 hace, el resultado y los pasos; un misterio, la pregunta, las pistas y la respuesta; una estafa, la promesa, el truco y
@@ -187,15 +188,24 @@ después del gancho, como prueba (quién lo dice, la cosa real): sin ellas, todo
 
 Las reglas de lo que se ve en las tarjetas: [`CINE.md`](CINE.md), al final.
 
+## Con Gemini
+
+`hacer.py` no sabe pedir la portada a Gemini. Con `Imágenes: genéralas con Gemini…`, cuando el video ya esté y te guste,
+pídela tú como en [`PORTADA.md`](../video-base/PORTADA.md), con `motor: "gemini"` ([`FLOW.md`](../video-base/FLOW.md)) y las
+`Imagen adjunta:` en `referencias`, y ponla en `portada.png`. En vertical, pégala con
+`node <base>/scripts/portada.mjs <el video entregado> portada.png`. Otro `hacer.py` la cambia por la suya: guarda una copia.
+
 ## Los pasos
 
 1. **En un solo mensaje**: `python -B -X utf8 <skill>/scripts/nuevo.py <carpeta>` (con `--formato horizontal` si
    toca, `--marca <nombre>` si el mensaje trae la línea `Marca:` y `--musica` si trae `Música: de fondo`: `final.py`
    le pone entonces música bajo la voz, que baja sola al hablar — la sintetizada, o la pista que `src/datos/musica.json`
-   nombre en `{"pista": "<ruta>"}`: si la línea `Música:` trae una pista concreta, su ruta va entre paréntesis y va ahí;
+   nombre en `{"pista": "<ruta>"}`: si la línea `Música:` trae una pista concreta, su ruta va entre paréntesis y va ahí; si
+   dice que elijas de la biblioteca, escoge en esa carpeta la que le va al tema y pon su ruta;
    si es `Música: ninguna`, no pases `--musica` (el video sale sin música); `--imagenes chatgpt` o `--imagenes "<modelo>"`
    si trae `Imágenes: con ChatGPT…` o `Imágenes: genéralas en Google Flow con <modelo>…`, y un `--adjunta <ruta>` por
-   cada `Imagen adjunta:`: `hacer.py` genera entonces la portada con eso, de fondo mientras renderiza; no la hagas tú)
+   cada `Imagen adjunta:`: `hacer.py` genera entonces la portada con eso, de fondo mientras renderiza; no la hagas tú.
+   Con `Imágenes: genéralas con Gemini…`, sin `--imagenes`: la haces tú al final ([Con Gemini](#con-gemini)))
    en segundo plano (con `run_in_background`);
    `python -B -X utf8 <skill>/scripts/marca.py ver` (con la misma `--marca`);
    `python -B -X utf8 <skill>/../modelos-3d/scripts/modelos.py lista`; y de dos a cuatro búsquedas web a la vez. Si a

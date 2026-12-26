@@ -110,15 +110,18 @@ Sin `periodos`, cada fila lleva `valor`. Opcionales: `decimales`, `antes` (`"$"`
 El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vertical. Cada uno tiene su composición.
 
 0. **Proyecto.** `python -I -B -X utf8 <skill>/scripts/nuevo.py <nombre> [--vertical]`.
-1. **Datos.** Busca, abre la página y escribe `datos.json`. Anota en `fuentes/investigacion.md` de dónde sale cada tabla.
+1. **Datos.** Con la línea `Serie:`, el tema es el de su archivo ([`SERIES.md`](../video-base/SERIES.md)). Busca, abre la página y escribe `datos.json`. Anota en `fuentes/investigacion.md` de dónde sale cada tabla.
    Mira qué sorprende antes de escribir: si nada sorprende, cambia la pregunta o dilo.
 2. **Guion y momentos.** Con la estructura de arriba. Escribe las cifras como en los datos o con palabras.
 3. **`python -I -B -X utf8 <skill>/scripts/hacer.py --en <carpeta> --revisa`.** Un segundo, sin red ni voz. Dice junto
    todo lo que falla: datos sin fuente, unidades mezcladas, cifras que no cuadran, textos que no caben, una forma que no va
    con sus datos. Una cifra que no pasa se corrige en el guion o se busca su dato: **no se cambia el dato para que pase**.
-4. **Voz.** Con `generar_voz` si el mensaje trae una de AI Studio, o como diga `VOZ.md`, en `fuentes/voz/`. Música opcional en
+4. **Voz.** Como diga la línea `Voz:` (`VOZ.md`), en `fuentes/voz/`. Música opcional en
    `public/musica.mp3`: suena baja y se aparta de la voz.
-5. **Video.** El mismo comando sin `--revisa`, de fondo: voz, montaje, sonido a −14 LUFS, render y portada.
+5. **Video.** El mismo comando sin `--revisa`, de fondo: voz, montaje, sonido a −14 LUFS, render y portada. Con
+   `Imágenes: con ChatGPT…` o `Imágenes: genéralas en Google Flow con <modelo>…`, suma `--imagenes chatgpt` o
+   `--imagenes "<modelo>"` y la portada sale con eso. Con `Imágenes: genéralas con Gemini…`, deja tú antes `portada.png`, con
+   `motor: "gemini"` ([`FLOW.md`](../video-base/FLOW.md)): se queda esa. Sin la línea, la dibuja el estilo con sus datos.
 6. **Revisión.** Mira `revision/hoja.png` y `portada.png` ([`PORTADA.md`](../video-base/PORTADA.md)). Que cada título diga lo que
    su gráfica demuestra y que nada importante pase mientras la voz habla de otra cosa.
 7. **Entrega.** `out/datos-<nombre>.mp4`, tras `node <base>/scripts/comprobar.mjs`. En horizontal, `portada.png` es la

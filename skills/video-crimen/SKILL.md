@@ -6,7 +6,7 @@ description: Hace un video de misterio, true crime o caso real sin resolver, ver
 # Misterio y Crimen
 
 `<skill>` es esta carpeta y `<base>` es `video-base`, junto a ella. Lee su [`LEEME.md`](../video-base/LEEME.md) (los
-errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md), [`VOZ.md`](../video-base/VOZ.md) y [`PORTADA.md`](../video-base/PORTADA.md) antes de empezar.
+errores ya vistos), [`FORMATO.md`](../video-base/FORMATO.md), [`VOZ.md`](../video-base/VOZ.md), [`PORTADA.md`](../video-base/PORTADA.md) y [`FLOW.md`](../video-base/FLOW.md) (con qué se genera la portada: la línea `Imágenes:`) antes de empezar.
 
 Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../video-base/CONVERSAR.md).
 
@@ -37,8 +37,8 @@ El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vert
 
 1. **Crear el proyecto:** `python -I -B -X utf8 <skill>/scripts/nuevo.py <carpeta> [--vertical]`
    Crea la estructura con plantilla Remotion, enlaza `node_modules` compartido y copia los tokens del estilo (`public/assets/crimen/`).
-2. **Investigación y guion:** En `fuentes/caso.md` la cronología comprobada del caso (nombres, fechas y lugares con su fuente). En `guion.md`: gancho con la hora/fecha del incidente, desglose de los hechos y cierre con las interrogantes (las líneas en negrita son textos en pantalla, no narración).
-3. **Voz:** La voz se genera en `fuentes/voz/` (o `public/voz.wav`/`voz.wav` como rutas viejas) con `generar_voz` de AI Studio o TTS, masterizada a −14 LUFS (`masterizar.mjs` de video-base). Una voz grave y pausada sienta el expediente.
+2. **Investigación y guion:** Con la línea `Serie:`, el caso es el que pida ([`SERIES.md`](../video-base/SERIES.md)); con `Duración:`, el guion se escribe para que leído dure eso ([`DURACION.md`](../video-base/DURACION.md)). En `fuentes/caso.md` la cronología comprobada del caso (nombres, fechas y lugares con su fuente). En `guion.md`: gancho con la hora/fecha del incidente, desglose de los hechos y cierre con las interrogantes (las líneas en negrita son textos en pantalla, no narración).
+3. **Voz:** La voz se genera en `fuentes/voz/` (o `public/voz.wav`/`voz.wav` como rutas viejas) como diga la línea `Voz:`: con `generar_voz` y esa voz, o con el audio que mande el usuario; sin la línea, con TTS. Va masterizada a −14 LUFS (`masterizar.mjs` de video-base). Una voz grave y pausada sienta el expediente.
 4. **Escenas:** En `escenas.json`: `formato` y `escenas` — cada escena con la `palabra` del guion donde entra, su `look` y su `material`, una lista de 1 a 4 cosas que se reparten el tramo en partes iguales:
    - `{"foto": "<ruta o referencia>", "pie": "<leyenda>"}` — la foto va como pieza del expediente: marco con borde y sombra, paneo Ken Burns centrado que entra o sale en zoom alternando por tramo, y si trae `pie` (hasta 80 caracteres) la leyenda Courier Prime en ámbar abajo a la izquierda — la fecha y el lugar sobrepuestos, como en los créditos del género. `pie` solo va en `foto`.
    - `{"clip": "<ruta o referencia>", "desde": <segundo>, "velocidad": <n>}` — video con paneo a pantalla completa; `velocidad` 0.6 es cámara lenta.
