@@ -117,11 +117,15 @@ Los clips salen con la voz y nada más: así, sin nada debajo, el video suena a 
 
 - **El tono lo da la escena:** `tension`, `pena`, `enredo`, `calma` o `ninguno`. Cambia donde gira la historia, dos o tres veces
   como mucho. Si el usuario tiene una pista que puede usar, va en la carpeta y en `"pista"`.
-- **Los golpes**, uno o dos: el giro y el final. Suenan distintos entre sí.
-- La música queda bajo la voz, sube donde nadie habla y se apaga al final. Las pistas se cambian en el Editor.
+- **Los golpes**, uno o dos: el giro y el final. Suenan distintos entre sí, y la música se queda casi sola justo antes.
+- La música se escribe para lo que dura el video, sin vueltas que se repitan: crece con las escenas, vuelve distinta tras cada golpe y
+  su último acorde cae con la última palabra. Si cambias cortes, corre `banda.py` otra vez para que siga cayendo ahí.
+- Cada historia tiene su tonalidad, su tempo y su motivo, que salen de su título. Si no gusta, `"semilla": 2` da otra.
+- La música queda bajo la voz y sube donde nadie habla. Las pistas se cambian en el Editor. Necesita NumPy: si falta, lo dice.
 - Sin ella solo si el usuario no la quiere. No la oyes: díselo al entregar, para que la oiga él.
 
-En un video largo, cada parte trae la suya y no pasa de su capítulo. Si las partes no llevan ninguna, se le pone al largo.
+En un video largo, `larga.py armar` compone una sola para todo, con los tonos y los golpes de las partes. Si en alguna parte la
+música es del usuario o la cambió en el Editor, cada una conserva la suya.
 
 ## Varias partes en un video largo
 

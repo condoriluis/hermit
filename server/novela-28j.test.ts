@@ -30,6 +30,7 @@ import {
   type SubtituloItem
 } from '../shared/recortes.ts'
 import { rutaPython } from './medios.ts'
+import { requisitos } from './requisitos.ts'
 
 const SKILLS = join(import.meta.dirname, '..', 'skills')
 const NOVELA = join(SKILLS, 'novela-clips')
@@ -116,6 +117,8 @@ test('hay tres mundos o más, con su material, su luz y su paleta', () => {
 const python = rutaPython()
 const hay = !spawnSync('ffmpeg', ['-version']).error && !spawnSync(python, ['--version']).error
 const opciones = { skip: !hay && 'sin FFmpeg o sin Python' }
+const conNumpy = !spawnSync(python, ['-I', '-c', 'import numpy']).status
+const conMusica = { skip: opciones.skip || (!conNumpy && 'sin Python con numpy') }
 let raiz = ''
 let app = ''
 before(() => {
@@ -452,7 +455,7 @@ test('no junta verticales con horizontales, y dos horizontales salen en horizont
 
 test(
   'banda.py pone música, ambiente y golpe bajo la voz, y las copias de un clip siguen en su sitio en el largo',
-  opciones,
+  conMusica,
   () => {
     const casa = join(raiz, 'banda')
     const lineas = ['uno dos tres', 'cuatro cinco seis', 'siete ocho nueve']
@@ -526,7 +529,30 @@ test(
       junto.textos.map((t: { y: number }) => t.y),
       [0.16, 0.3]
     )
-    assert.equal(junto.audios.length, 4)
+    // La música no se junta a trozos: el largo tiene una sola, con los tonos y los golpes de las partes.
+    assert.deepEqual(json(largo, 'banda.json'), {
+      musica: [...tramos, { desde: 'esc-04', tono: 'ninguno' }],
+      golpes: ['esc-03']
+    })
+    assert.deepEqual(
+      junto.audios.map((x: { id: string }) => x.id),
+      ['banda-musica-1', 'banda-musica-2', 'banda-ambiente', 'banda-golpe-1']
+    )
+    // Armar otra vez da lo mismo. Si el Editor cambió la de una parte, cada una conserva la suya y sigue con la última cara.
+    bien('larga.py', 'armar', largo)
+    assert.deepEqual(json(largo, 'recortes.json').audios, junto.audios)
+    escribir(b, { 'banda.json': { musica: [{ desde: 'esc-01', tono: 'pena' }] } })
+    bien('banda.py', '--en', b)
+    const suyo = json(b, 'recortes.json')
+    suyo.audios[0].volumen = 0.05
+    escribir(b, { 'recortes.json': suyo })
+    const aparte = join(casa, 'aparte')
+    bien('larga.py', 'nueva', aparte, '--titulo', 'PRUEBA Banda', a, b)
+    bien('larga.py', 'armar', aparte)
+    const deCada = json(aparte, 'recortes.json').audios
+    assert.equal(deCada.length, 6)
+    const suya = deCada.find((x: { id: string }) => x.id === 'c2-banda-musica-1')
+    assert.ok(suya.fin - suya.inicio > suyo.audios[0].fin + 0.3, `${suya.fin} y sola ${suyo.audios[0].fin}`)
 
     // De verdad: en la reacción callada la música se oye, y queda por debajo de la voz.
     bien('unir.py', ...['largo', '--en', largo, '--estilo', 'banda', '--formato', 'vertical', '--resolucion', '720p'])
@@ -535,6 +561,78 @@ test(
     assert.ok(sola < voz - 4 && sola > voz - 20, `voz ${voz}, música sola ${sola}`)
   }
 )
+
+test('sin NumPy, banda.py dice qué falta y no toca nada; con una pista propia no le hace falta', opciones, () => {
+  const p = parte(join(raiz, 'sin-numpy', 'p'), 'PRUEBA Sin NumPy', ['uno dos tres'])
+  const guion = join(app, 'novela-clips', 'scripts', 'banda.py')
+  const sin = `import sys, runpy; sys.modules['numpy'] = None; sys.argv = ['banda.py', '--en', sys.argv[1]]; runpy.run_path(${JSON.stringify(guion)}, run_name='__main__')`
+  const pide = (tramo: object) => {
+    escribir(p, { 'banda.json': { musica: [{ desde: 'esc-01', ...tramo }] } })
+    const antes = foto(p)
+    const r = spawnSync(python, ['-I', '-B', '-X', 'utf8', '-c', sin, p], { encoding: 'utf8' })
+    return { ...r, igual: JSON.stringify(foto(p)) === JSON.stringify(antes) }
+  }
+  const falta = pide({ tono: 'pena' })
+  assert.equal(falta.status, 1)
+  assert.match(falta.stderr, /Falta NumPy[\s\S]*Tu equipo/)
+  assert.doesNotMatch(falta.stderr, /Traceback/)
+  assert.ok(falta.igual)
+  cpSync(join(p, 'clips', 'esc-01.mp4'), join(p, 'mia.mp4'))
+  const mia = pide({ pista: 'mia.mp4' })
+  assert.equal(mia.status, 0, mia.stderr)
+})
+
+test(
+  'la música no se repite, cada historia y cada tono tienen la suya, y deja hueco antes del golpe',
+  conMusica,
+  () => {
+    const guion = join(raiz, 'oye.py')
+    writeFileSync(
+      guion,
+      `import json, sys
+sys.path[:0] = ${JSON.stringify([join(import.meta.dirname, 'pruebas-novela')])}
+import numpy as np, musica
+p, T, fuera = musica.partitura, 8 * musica.SR // 8, {}
+db = lambda x, a, b: float(20 * np.log10(np.sqrt((x[:, int(a * p.SR):int(b * p.SR)] ** 2).mean()) + 1e-9))
+for tono in p.TONOS:
+    x, otra = musica.pieza(tono, 90, 3), musica.pieza(tono, 90, 4)
+    a, b = musica.baja(x), musica.baja(otra)
+    vuelta = np.tile(a[:T], 11)
+    medios = [db(x, s / 2, s / 2 + 0.5) for s in range(1, 178)]
+    fuera[tono] = {"forma": list(x.shape), "pico": float(np.abs(x).max()), "repite": musica.parecido(a, a, T), "vuelta": musica.parecido(vuelta, vuelta, T),
+                   "otra": musica.parecido(a, b, T), "lados": float(np.corrcoef(x)[0, 1]), "minimo": min(medios), "empieza": db(x, 0, 15), "acaba": db(x, 70, 85),
+                   "hueco": db(x, 36, 37.4), "golpe": db(x, 37.5, 39), "acorde": db(x, 88.6, 89.6), "con": sorted({n[0] for n in p.componer(tono, 90, 3, [37.5], [0, 30, 60], 88.6)}),
+                   "igual": p.componer(tono, 30, 3) == p.componer(tono, 30, 3), "bpm": p.TONOS[tono]["bpm"], "escala": p.TONOS[tono]["escala"]}
+print(json.dumps(fuera))
+`
+    )
+    const r = spawnSync(python, ['-I', '-B', '-X', 'utf8', guion], { encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+    const oido = Object.entries(JSON.parse(r.stdout)) as [string, Record<string, any>][]
+    assert.equal(oido.length, 4)
+    for (const [tono, x] of oido) {
+      const dice = `${tono} ${JSON.stringify(x)}`
+      assert.deepEqual(x.forma, [2, 90 * 48000], dice)
+      assert.ok(x.pico > 0.5 && x.pico < 0.9, dice)
+      // La medida sí ve una vuelta de 8 s: por eso vale que aquí no la vea.
+      assert.ok(x.vuelta > 0.99 && x.repite < 0.7 && x.otra < 0.7, dice)
+      assert.ok(x.lados < 0.9, dice)
+      assert.ok(x.minimo > -45, dice)
+      assert.ok(x.acaba > x.empieza + 1 && x.golpe > x.hueco + 5 && x.acorde > x.empieza, dice)
+      assert.ok(x.igual, dice)
+    }
+    for (const de of ['con', 'bpm', 'escala'])
+      assert.equal(new Set(oido.map(([, x]) => JSON.stringify(x[de]))).size, 4, de)
+  }
+)
+
+test('las tres novelas piden NumPy, para que la app ofrezca instalarlo', async () => {
+  for (const skill of ['novela-clips', 'frutinovela', 'devnovela']) {
+    const paquetes = (await requisitos(join(SKILLS, '..'), true, skill)).find((r) => r.id === 'paquetes')
+    assert.ok(paquetes, skill)
+    assert.match(JSON.stringify(paquetes), /NumPy|numpy/i)
+  }
+})
 
 test('medir.py dice cuánto falta en segundos y en clips, y no toca nada', opciones, () => {
   const p = parte(join(raiz, 'medir', 'corta'), 'PRUEBA Corta', ['Dura muy poco'])

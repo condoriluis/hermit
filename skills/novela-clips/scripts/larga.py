@@ -10,6 +10,9 @@ las voces y los subtítulos que cada parte ya tiene, y no toca sus carpetas.
 porqué: el repaso con que abre una parte (una línea o un clip que ya salió, o «en el capítulo anterior») y el cierre que solo
 anuncia la siguiente. Se cambia a mano antes de armar.
 
+Si las partes llevan la música de `banda.py`, el largo no junta sus trozos: `armar` escribe su `banda.json` con los mismos tonos y
+golpes y compone una sola, del principio al último acorde. Si el Editor la cambió en alguna parte, cada una conserva la suya.
+
 `armar` copia los clips a la carpeta nueva y escribe su `recortes.json`: los cortes, los audios y los textos que cada parte
 tenía en el Editor, los subtítulos pegados a su clip, el mismo volumen en todas las partes (baja las más fuertes hasta la más
 baja, y el máster de `unir.py` sube el conjunto), un fundido a negro entre capítulos y el título de cada uno al entrar (más abajo o más arriba con `y` en su parte de `larga.json`). Desde
@@ -54,6 +57,8 @@ ROTULO = {"entra": 0.6, "dura": 2.8, "x": 0.5, "y": {"vertical": 0.16, "horizont
 RESPIRO = 0.45
 # Lo mismo en la última escena del video: la cara del final se queda, y su sonido se apaga en vez de cortarse.
 CIERRE, APAGA = 1.2, 0.6
+# Lo que la música acaba antes que el video: si se pasa, aunque sea un cuadro, `unir.py` la apaga en 1,5 s y se come el último acorde.
+JUSTO = 0.05
 
 
 def para(motivos: list[str]) -> None:
@@ -390,6 +395,41 @@ def borrar_lo_de_antes(destino: Path, rehacer: bool) -> None:
             f.unlink(missing_ok=True)
 
 
+def banda_de(partes: list[Parte]) -> list[dict] | None:
+    """El `banda.json` de cada parte, si con ellos se puede componer una sola música para el largo. Si alguna trae otro sonido, una
+    pista propia o la suya cambiada en el Editor, nada: se respeta lo de cada una."""
+    pedidas = []
+    for parte in partes:
+        pide = comun.leer_json(parte.carpeta / "banda.json", {})
+        suyas = [a for a in parte.lista("audios") if not a.get("origenClip")]
+        if suyas != comun.leer_json(parte.carpeta / "revision" / "banda.json", []) or any(m.get("pista") for m in pide.get("musica") or []):
+            return None
+        pedidas.append(pide if suyas else {})
+    if not any(pedidas):
+        return None
+    try:
+        import numpy  # noqa: F401
+    except ModuleNotFoundError:
+        return None
+    return pedidas
+
+
+def juntar_bandas(pedidas: list[dict], partes: list[Parte], planes: list[list[dict]], nombres: list[dict[str, str]]) -> dict:
+    """Los tramos y los golpes de todas, con las escenas del largo. Un tono que sigue en el capítulo siguiente no se corta."""
+    musica, golpes = [], []
+    for pide, parte, bloques, nuevo in zip(pedidas, partes, planes, nombres):
+        quedan = en_orden(bloques)
+        todas = en_orden(montaje({**parte.doc, "clips": parte.clips}, parte.rutas, parte.fin))
+        tramos = {m["desde"]: m["tono"] for m in pide.get("musica") or []}
+        tono = "ninguno"
+        for c in todas:
+            tono = tramos.get(c, tono)
+            if c in quedan and tono != (musica[-1]["tono"] if musica else None):
+                musica.append({"desde": nuevo[c], "tono": tono})
+        golpes += [nuevo[c] for c in pide.get("golpes") or [] if c in quedan]
+    return {"musica": musica, "golpes": golpes, **({} if any(p and p.get("ambiente") is not False for p in pedidas) else {"ambiente": False})}
+
+
 def armar(destino: Path, rehacer: bool) -> None:
     larga = comun.leer_json(destino / LARGA, None)
     if not isinstance(larga, dict) or not isinstance(larga.get("partes"), list):
@@ -429,6 +469,7 @@ def armar(destino: Path, rehacer: bool) -> None:
         if v is not None and max(quedan_en) - v - 20 * math.log10(g) > 1:
             print(f"· Aviso: {p.nombre} está grabada muy bajo y seguirá sonando menos que las demás: óyela")
 
+    bandas = banda_de(partes)
     borrar_lo_de_antes(destino, rehacer)
     for d in ("clips", "revision/voz", "voces", "cuadros"):
         (destino / d).mkdir(parents=True, exist_ok=True)
@@ -526,6 +567,8 @@ def armar(destino: Path, rehacer: bool) -> None:
                     lista.append({**x, "id": f"c{n}-{x.get('id')}", "desde": en[0], "hasta": en[1],
                                   **({"src": archivo(x["src"])} if clave == "imagenes" else {})})
         for a in parte.lista("audios"):
+            if bandas and not a.get("origenClip"):
+                continue
             if not isinstance(a.get("src"), str) or (a.get("origenClip") and a["origenClip"] not in nuevo):
                 continue
             if (x := audio_en(parte, a, viejos, propios, final(todos))) is not None:
@@ -566,6 +609,11 @@ def armar(destino: Path, rehacer: bool) -> None:
     escribir_guion(destino, larga["titulo"], titulos, partes, nombres)
     guardar_json(destino / LARGA, {**larga, "partes": [{**p, "titulo": t, "clips": [m[c] for c in en_orden(b)]}
                                                        for p, t, m, b in zip(pedidas, titulos, nombres, planes)]}, indent=2)
+    if bandas:
+        import banda
+        guardar_json(destino / banda.MARCA, juntar_bandas(bandas, partes, planes, nombres), indent=2)
+        banda.poner(destino, True)
+        escritos += [banda.MARCA, f"revision/{banda.MARCA}", *(f"audio/{f.name}" for f in (destino / "audio").glob(f"{banda.SUYAS}*.wav"))]
     guardar_json(destino / "revision" / MARCA, {"recortes": unir._huella(destino / "recortes.json"), "archivos": escritos})
     total = final(linea)
     print(f"✓ {len(partes)} capítulos, {len(orden)} escenas, {int(total) // 60}:{int(total) % 60:02d}, {formato}")
@@ -623,6 +671,11 @@ def audio_en(parte: Parte, a: dict, viejos: list[dict], nuevos: list[dict], acab
     if not puesto:
         return None
     dura = min(puesto[1] - puesto[0], suena - puesto[2])
+    # La música que llega al final sigue con la última cara, si su archivo tiene con qué.
+    queda = final(nuevos) - JUSTO - puesto[0] - dura
+    if not a.get("origenClip") and not a.get("reversa") and en + suena >= final(viejos) - 0.1 and queda > 0.05 and ruta.is_file():
+        mas = max(0.0, min(queda, (unir.duracion(ruta) - fin) / vel))
+        dura, suena = dura + mas, suena + mas
     x = {**a, "en": puesto[0]}
     if a.get("reversa"):
         x.update(inicio=round(fin - (puesto[2] + dura) * vel, 3), fin=round(fin - puesto[2] * vel, 3))
@@ -630,6 +683,8 @@ def audio_en(parte: Parte, a: dict, viejos: list[dict], nuevos: list[dict], acab
         x.update(inicio=round(inicio + puesto[2] * vel, 3), fin=round(inicio + (puesto[2] + dura) * vel, 3))
     if puesto[2] + dura < suena - 0.05:
         x["fadeOut"] = max(float(a.get("fadeOut") or 0), min(unir.FUNDIDO_AL_FINAL, dura / 2))
+    if puesto[2] > 0.05 and not a.get("origenClip"):  # empezada: que no entre a mitad de una nota
+        x["fadeIn"] = max(float(a.get("fadeIn") or 0), min(0.4, dura / 2))
     return x
 
 
