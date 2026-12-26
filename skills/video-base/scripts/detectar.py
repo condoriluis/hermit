@@ -21,6 +21,7 @@ from pathlib import Path
 
 # Hermit lo corre con -I, que no busca en la carpeta del script.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
 from disco import guardar_json  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")

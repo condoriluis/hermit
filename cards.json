@@ -999,11 +999,37 @@
     "id": "video-clips",
     "title": "Clips",
     "soloCreador": true,
-    "description": "Momentos de un video largo, propios o con permiso: cada clip es un corte exacto en borde de palabra, con su tarjeta de gancho, reencuadre a 9:16 u 16:9 y subtítulos karaoke palabra a palabra, listo para TikTok, Reels, Shorts o YouTube.",
+    "description": "Momentos de un video largo: cada clip es un corte exacto en borde de palabra, con su gancho, reencuadre a 9:16 u 16:9, subtítulos karaoke palabra a palabra y, si quieres, una introducción narrada, una tarjeta de contexto y tu comentario al final. Listo para TikTok, Reels, Shorts o YouTube.",
+    "en": {
+      "title": "Clips",
+      "description": "Moments from a long video: each clip is an exact cut on a word boundary, with its hook, reframing to 9:16 or 16:9, word-by-word karaoke captions and, if you like, a narrated introduction, a context card and your closing comment. Ready for TikTok, Reels, Shorts or YouTube.",
+      "voz": {
+        "propia": "No narration: added text is read on screen"
+      },
+      "etapas": {
+        "Fuente": {
+          "nombre": "Source"
+        },
+        "Cortes": {
+          "nombre": "Cuts"
+        },
+        "Hojas": {
+          "nombre": "Contact sheets"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
     "skill": "video-clips",
     "produce": "video",
     "icon": "tramo",
-    "voz": false,
+    "voz": {
+      "propia": "Sin narrar: lo añadido se lee en pantalla"
+    },
     "etapas": [
       {
         "nombre": "Fuente",
@@ -1129,10 +1155,10 @@
   {
     "id": "video-propio",
     "title": "Video con tu material",
-    "description": "Sube tus fotos y videos —viajes, eventos, familia, producto, lo que sea— y el agente arma un video profesional: collage animado, paneos, clips recortados, títulos cinéticos y música.",
+    "description": "Sube tus fotos y videos y el agente los edita en uno de cinco temas (viaje, familia, evento, producto o deporte), cada uno con su letra, sus marcos, su ritmo y su música. En recap o como historia, con el sonido de tus clips.",
     "en": {
       "title": "Video from your media",
-      "description": "Upload your photos and videos (trips, events, family, products, anything) and the agent puts together a professional video: animated collage, pans, cutout clips, kinetic titles, and music.",
+      "description": "Upload your photos and videos and the agent edits them in one of five themes (trip, family, event, product or sport), each with its own lettering, frames, pace and music. As a recap or as a story, with the sound of your clips.",
       "voz": {
         "propia": "No narration"
       },

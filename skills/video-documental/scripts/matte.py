@@ -19,7 +19,10 @@ crawl frame to frame; two warm-up passes on the first frame kill the first-frame
 --harden lifts the soft fringe (a mic or a chair edge reading as half-transparent).
 """
 import argparse, subprocess, sys
-import numpy as np
+from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+import numpy as np  # noqa: E402
 
 FPS = 30
 
@@ -33,8 +36,6 @@ def medida(plate):
 
 def relanzar():
     """El mismo comando con el Python de Hermit (video-base/scripts/hermit.py), en el turno de la GPU."""
-    from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'video-base' / 'scripts'))
     from hermit import hermit, turno_gpu
     with turno_gpu():
         sys.exit(hermit(str(Path(__file__).resolve()), *sys.argv[1:]).returncode)
