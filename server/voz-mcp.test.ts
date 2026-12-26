@@ -14,15 +14,49 @@ test('el MCP de la voz pide la voz, espera su turno y dice dónde quedó', async
     for await (const p of req) cuerpo += p
     pedidos.push(`${req.method} ${req.url} ${cuerpo}`)
     res.setHeader('content-type', 'application/json')
-    if (req.url === '/api/voz') return res.end(JSON.stringify({ cuenta: 'yo@gmail.com', conectando: false, enFila: 0, voces: [{ nombre: 'Fola', descripcion: 'Clear and friendly · Medium pitch', grupo: 'Call Center' }, { nombre: 'Riko', descripcion: 'Confident and clear · Deep pitch', grupo: 'Storyteller' }], motores: { fish: { llave: 'uolY', voces: [{ id: 'f1', nombre: 'Pez', descripcion: 'male, young, narration', propia: false, usos: 10 }] }, elevenlabs: { llave: 'wxyz', voces: [{ id: 'e1', nombre: 'Eleven', descripcion: 'female, young, american', propia: false }] } } }))
-    if (req.url === '/api/voz/generar') return res.end(JSON.stringify({ id: 'abc', estado: 'en-fila', voz: 'Fola', palabras: 3 }))
-    if (req.url?.startsWith('/api/voz/trabajos/abc')) return res.end(JSON.stringify({ id: 'abc', estado: 'lista', voz: 'Fola', palabras: 3, archivo: 'C:\\v\\fuentes\\voz\\narracion.wav', segundos: 1.5 }))
+    if (req.url === '/api/voz')
+      return res.end(
+        JSON.stringify({
+          cuenta: 'yo@gmail.com',
+          conectando: false,
+          enFila: 0,
+          voces: [
+            { nombre: 'Fola', descripcion: 'Clear and friendly · Medium pitch', grupo: 'Call Center' },
+            { nombre: 'Riko', descripcion: 'Confident and clear · Deep pitch', grupo: 'Storyteller' }
+          ],
+          motores: {
+            fish: {
+              llave: 'uolY',
+              voces: [{ id: 'f1', nombre: 'Pez', descripcion: 'male, young, narration', propia: false, usos: 10 }]
+            },
+            elevenlabs: {
+              llave: 'wxyz',
+              voces: [{ id: 'e1', nombre: 'Eleven', descripcion: 'female, young, american', propia: false }]
+            }
+          }
+        })
+      )
+    if (req.url === '/api/voz/generar')
+      return res.end(JSON.stringify({ id: 'abc', estado: 'en-fila', voz: 'Fola', palabras: 3 }))
+    if (req.url?.startsWith('/api/voz/trabajos/abc'))
+      return res.end(
+        JSON.stringify({
+          id: 'abc',
+          estado: 'lista',
+          voz: 'Fola',
+          palabras: 3,
+          archivo: 'C:\\v\\fuentes\\voz\\narracion.wav',
+          segundos: 1.5
+        })
+      )
     res.statusCode = 404
     res.end('{}')
   })
   await new Promise<void>((r) => hermit.listen(0, '127.0.0.1', r))
   t.after(() => hermit.close())
-  const mcp = spawn(process.execPath, [join(import.meta.dirname, 'voz', 'mcp.mjs')], { env: { ...process.env, HERMIT_URL: `http://127.0.0.1:${(hermit.address() as AddressInfo).port}` } })
+  const mcp = spawn(process.execPath, [join(import.meta.dirname, 'voz', 'mcp.mjs')], {
+    env: { ...process.env, HERMIT_URL: `http://127.0.0.1:${(hermit.address() as AddressInfo).port}` }
+  })
   t.after(() => mcp.kill())
   const respuestas = createInterface({ input: mcp.stdout })[Symbol.asyncIterator]()
   let n = 0
@@ -33,7 +67,10 @@ test('el MCP de la voz pide la voz, espera su turno y dice dónde quedó', async
 
   assert.equal((await llamar('initialize', { protocolVersion: '2025-06-18' })).result.serverInfo.name, 'voz')
   mcp.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`)
-  assert.deepEqual((await llamar('tools/list')).result.tools.map((h: { name: string }) => h.name), ['voces', 'generar_voz', 'estado_voz'])
+  assert.deepEqual(
+    (await llamar('tools/list')).result.tools.map((h: { name: string }) => h.name),
+    ['voces', 'generar_voz', 'estado_voz']
+  )
   const voces = (await llamar('tools/call', { name: 'voces', arguments: { buscar: 'deep' } })).result.content[0].text
   assert.match(voces, /yo@gmail\.com/)
   assert.match(voces, /Storyteller: Riko/)
@@ -44,7 +81,12 @@ test('el MCP de la voz pide la voz, espera su turno y dice dónde quedó', async
   const soloFish = (await llamar('tools/call', { name: 'voces', arguments: { buscar: 'fish' } })).result.content[0].text
   assert.match(soloFish, /fish:f1/)
   assert.doesNotMatch(soloFish, /elevenlabs:e1|Fola|Riko/)
-  const hecha = (await llamar('tools/call', { name: 'generar_voz', arguments: { voz: 'Fola', texto: 'Hola a todos', salida: 'C:\\v\\fuentes\\voz\\narracion.wav' } })).result
+  const hecha = (
+    await llamar('tools/call', {
+      name: 'generar_voz',
+      arguments: { voz: 'Fola', texto: 'Hola a todos', salida: 'C:\\v\\fuentes\\voz\\narracion.wav' }
+    })
+  ).result
   assert.equal(hecha.isError, undefined)
   assert.match(hecha.content[0].text, /^Lista: C:\\v\\fuentes\\voz\\narracion\.wav \(1\.5 s/)
   assert.ok(pedidos.some((p) => p.startsWith('GET /api/voz/trabajos/abc?esperar=40')))

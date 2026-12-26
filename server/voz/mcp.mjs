@@ -21,7 +21,13 @@ const HERRAMIENTAS = [
       'Las voces con que Hermit puede generar la narración: las de Google AI Studio (cuenta del usuario) y las de Fish Audio y ElevenLabs (sus llaves en Opciones → Voz). AI Studio se agrupa por uso; las otras van con su id `fish:<id>` o `elevenlabs:<id>`, que es lo que va en `generar_voz`.',
     inputSchema: {
       type: 'object',
-      properties: { buscar: { type: 'string', description: 'Solo las que tengan esto en su nombre, cómo suenan, su grupo o su motor («deep», «Podcast», «fish»)' } }
+      properties: {
+        buscar: {
+          type: 'string',
+          description:
+            'Solo las que tengan esto en su nombre, cómo suenan, su grupo o su motor («deep», «Podcast», «fish»)'
+        }
+      }
     }
   },
   {
@@ -31,10 +37,16 @@ const HERRAMIENTAS = [
     inputSchema: {
       type: 'object',
       properties: {
-        voz: { type: 'string', description: 'La voz: el nombre de AI Studio (`Fola`) o `fish:<id>` / `elevenlabs:<id>` (los da `voces`)' },
+        voz: {
+          type: 'string',
+          description: 'La voz: el nombre de AI Studio (`Fola`) o `fish:<id>` / `elevenlabs:<id>` (los da `voces`)'
+        },
         texto: { type: 'string', description: 'Lo que se narra' },
         archivo: { type: 'string', description: 'O la ruta absoluta de un .md o .txt con lo que se narra' },
-        salida: { type: 'string', description: 'La ruta absoluta del .wav que deja, como <carpeta del video>/fuentes/voz/narracion.wav' }
+        salida: {
+          type: 'string',
+          description: 'La ruta absoluta del .wav que deja, como <carpeta del video>/fuentes/voz/narracion.wav'
+        }
       },
       required: ['voz', 'salida']
     }
@@ -42,7 +54,11 @@ const HERRAMIENTAS = [
   {
     name: 'estado_voz',
     description: 'Espera hasta 40 s a una voz que pediste con generar_voz y dice si ya está (y dónde) o por qué falló.',
-    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'El id que dio generar_voz' } }, required: ['id'] }
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'El id que dio generar_voz' } },
+      required: ['id']
+    }
   }
 ]
 
@@ -57,25 +73,44 @@ const LLAMADAS = {
     const e = await pedir('/api/voz')
     const b = buscar?.toLowerCase()
     const lineas = []
-    const deStudio = (e.voces ?? []).filter((v) => !b || `${v.nombre} ${v.descripcion} ${v.grupo}`.toLowerCase().includes(b))
+    const deStudio = (e.voces ?? []).filter(
+      (v) => !b || `${v.nombre} ${v.descripcion} ${v.grupo}`.toLowerCase().includes(b)
+    )
     if (e.cuenta) {
       const grupos = Map.groupBy(deStudio, (v) => v.grupo)
-      lineas.push(`Cuenta: ${e.cuenta}. ${deStudio.length} voces de AI Studio${b ? ` con «${buscar}»` : ''}:`, ...[...grupos].map(([g, vs]) => `${g}: ${vs.map((v) => `${v.nombre} (${v.descripcion})`).join('; ')}`))
+      lineas.push(
+        `Cuenta: ${e.cuenta}. ${deStudio.length} voces de AI Studio${b ? ` con «${buscar}»` : ''}:`,
+        ...[...grupos].map(([g, vs]) => `${g}: ${vs.map((v) => `${v.nombre} (${v.descripcion})`).join('; ')}`)
+      )
     }
     for (const m of ['fish', 'elevenlabs']) {
       const p = e.motores?.[m]
       if (!p?.llave) continue
-      const voces = (p.voces ?? []).filter((v) => !b || `${v.nombre} ${v.descripcion} ${NOMBRES[m]} ${m}:${v.id} ${v.propia ? 'tuya mia clonada' : ''}`.toLowerCase().includes(b))
+      const voces = (p.voces ?? []).filter(
+        (v) =>
+          !b ||
+          `${v.nombre} ${v.descripcion} ${NOMBRES[m]} ${m}:${v.id} ${v.propia ? 'tuya mia clonada' : ''}`
+            .toLowerCase()
+            .includes(b)
+      )
       if (!voces.length) continue
-      lineas.push(`${NOMBRES[m]} · llave …${p.llave}${p.error ? ` · ${p.error}` : ''} · ${voces.length} voces${b ? ` con «${buscar}»` : ''}:`)
-      for (const v of voces) lineas.push(`- ${v.nombre} (${m}:${v.id}) — ${v.descripcion}${v.propia ? ' · tuya' : ''}${v.usos ? ` · ${v.usos} usos` : ''}${v.bloqueo ? ` · ${v.bloqueo}` : ''}`)
+      lineas.push(
+        `${NOMBRES[m]} · llave …${p.llave}${p.error ? ` · ${p.error}` : ''} · ${voces.length} voces${b ? ` con «${buscar}»` : ''}:`
+      )
+      for (const v of voces)
+        lineas.push(
+          `- ${v.nombre} (${m}:${v.id}) — ${v.descripcion}${v.propia ? ' · tuya' : ''}${v.usos ? ` · ${v.usos} usos` : ''}${v.bloqueo ? ` · ${v.bloqueo}` : ''}`
+        )
     }
-    if (!lineas.length) return 'No hay cuenta de Google ni llaves de Fish Audio/ElevenLabs conectadas: que el usuario las ponga en Opciones → Voz. Mientras, pídele la voz.'
+    if (!lineas.length)
+      return 'No hay cuenta de Google ni llaves de Fish Audio/ElevenLabs conectadas: que el usuario las ponga en Opciones → Voz. Mientras, pídele la voz.'
     return lineas.join('\n')
   },
   async generar_voz({ voz, texto, archivo, salida }) {
     const t = await pedir('/api/voz/generar', { voz, texto, archivo, salida })
-    return contar(t.estado === 'lista' || t.estado === 'error' ? t : await pedir(`/api/voz/trabajos/${t.id}?esperar=${ESPERA}`))
+    return contar(
+      t.estado === 'lista' || t.estado === 'error' ? t : await pedir(`/api/voz/trabajos/${t.id}?esperar=${ESPERA}`)
+    )
   },
   async estado_voz({ id }) {
     return contar(await pedir(`/api/voz/trabajos/${encodeURIComponent(id)}?esperar=${ESPERA}`))

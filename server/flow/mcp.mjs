@@ -22,12 +22,38 @@ const HERRAMIENTAS = [
       type: 'object',
       properties: {
         prompt: PROMPT,
-        formato: { type: 'string', enum: ['9:16', '16:9', '1:1', '4:3', '3:4'], description: 'La proporción; sin ella, 9:16' },
-        modelo: { type: 'string', enum: ['Nano Banana 2.1', 'Nano Banana 3', 'Nano Banana Pro', 'Nano Banana 2 Lite'], description: 'Solo en Flow; sin él, Nano Banana 2.1' },
-        motor: { type: 'string', enum: ['flow', 'gemini'], description: 'Con qué se genera: `flow` (Nano Banana, el de siempre) o `gemini` (gemini.google.com, más rápido y gratis). Sin él, flow' },
-        referencias: { type: 'array', items: { type: 'string' }, description: 'Las rutas absolutas de las imágenes de referencia (.png, .jpg o .webp). El usuario confirma en Opciones que tiene sus derechos' },
-        cuenta: { type: 'string', description: 'Opcional: el correo de la cuenta de Google a usar (por ejemplo cuenta@gmail.com). Si no se pasa, reparte automáticamente o usa la prioritaria.' },
-        escena: { type: 'string', description: 'El id de la escena o pieza que esto representa (p. ej. esc-03): los rechazos de Flow por contenido se cuentan por escena, así que dos archivos de la misma escena comparten sus intentos' },
+        formato: {
+          type: 'string',
+          enum: ['9:16', '16:9', '1:1', '4:3', '3:4'],
+          description: 'La proporción; sin ella, 9:16'
+        },
+        modelo: {
+          type: 'string',
+          enum: ['Nano Banana 2.1', 'Nano Banana 3', 'Nano Banana Pro', 'Nano Banana 2 Lite'],
+          description: 'Solo en Flow; sin él, Nano Banana 2.1'
+        },
+        motor: {
+          type: 'string',
+          enum: ['flow', 'gemini'],
+          description:
+            'Con qué se genera: `flow` (Nano Banana, el de siempre) o `gemini` (gemini.google.com, más rápido y gratis). Sin él, flow'
+        },
+        referencias: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'Las rutas absolutas de las imágenes de referencia (.png, .jpg o .webp). El usuario confirma en Opciones que tiene sus derechos'
+        },
+        cuenta: {
+          type: 'string',
+          description:
+            'Opcional: el correo de la cuenta de Google a usar (por ejemplo cuenta@gmail.com). Si no se pasa, reparte automáticamente o usa la prioritaria.'
+        },
+        escena: {
+          type: 'string',
+          description:
+            'El id de la escena o pieza que esto representa (p. ej. esc-03): los rechazos de Flow por contenido se cuentan por escena, así que dos archivos de la misma escena comparten sus intentos'
+        },
         salida: { type: 'string', description: 'La ruta absoluta del .jpg que deja' }
       },
       required: ['prompt', 'salida']
@@ -41,17 +67,56 @@ const HERRAMIENTAS = [
       type: 'object',
       properties: {
         prompt: PROMPT,
-        formato: { type: 'string', enum: ['9:16', '16:9'], description: 'La proporción; sin ella, 9:16. La del primer cuadro tiene que ser la misma' },
-        modelo: { type: 'string', enum: ['Veo 3.1 - Lite', 'Omni 1.2 Flash', 'Google Vids · Omni'], description: 'Sin él, Veo 3.1 - Lite' },
-        resolucion: { type: 'string', enum: ['720p', '360p'], description: 'Solo en Omni de Flow; sin ella, 720p. En Veo no se usa' },
-        segundos: { type: 'number', minimum: 3, maximum: 15, description: 'Solo con Google Vids: lo que dura, de 3 a 15; sin él, 8. Los de Flow duran 8' },
-        primerCuadro: { type: 'string', description: 'La ruta absoluta de la imagen (.png, .jpg o .webp) donde empieza el video' },
-        ultimoCuadro: { type: 'string', description: 'La ruta absoluta de la imagen donde acaba; solo con primerCuadro' },
-        referencias: { type: 'array', items: { type: 'string' }, description: 'Las rutas absolutas de hasta 3 imágenes de los personajes u objetos que salen; sin primerCuadro. En Google Vids, solo .png o .jpg y en el prompt son «Imagen 1», «Imagen 2» e «Imagen 3»' },
-        cuenta: { type: 'string', description: 'Opcional: el correo de la cuenta de Google a usar (por ejemplo cuenta@gmail.com). Si no se pasa, reparte automáticamente o usa la prioritaria.' },
-        escena: { type: 'string', description: 'El id de la escena o pieza que esto representa (p. ej. esc-03): los rechazos de Flow por contenido se cuentan por escena, así que dos archivos de la misma escena comparten sus intentos' },
+        formato: {
+          type: 'string',
+          enum: ['9:16', '16:9'],
+          description: 'La proporción; sin ella, 9:16. La del primer cuadro tiene que ser la misma'
+        },
+        modelo: {
+          type: 'string',
+          enum: ['Veo 3.1 - Lite', 'Omni 1.2 Flash', 'Google Vids · Omni'],
+          description: 'Sin él, Veo 3.1 - Lite'
+        },
+        resolucion: {
+          type: 'string',
+          enum: ['720p', '360p'],
+          description: 'Solo en Omni de Flow; sin ella, 720p. En Veo no se usa'
+        },
+        segundos: {
+          type: 'number',
+          minimum: 3,
+          maximum: 15,
+          description: 'Solo con Google Vids: lo que dura, de 3 a 15; sin él, 8. Los de Flow duran 8'
+        },
+        primerCuadro: {
+          type: 'string',
+          description: 'La ruta absoluta de la imagen (.png, .jpg o .webp) donde empieza el video'
+        },
+        ultimoCuadro: {
+          type: 'string',
+          description: 'La ruta absoluta de la imagen donde acaba; solo con primerCuadro'
+        },
+        referencias: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'Las rutas absolutas de hasta 3 imágenes de los personajes u objetos que salen; sin primerCuadro. En Google Vids, solo .png o .jpg y en el prompt son «Imagen 1», «Imagen 2» e «Imagen 3»'
+        },
+        cuenta: {
+          type: 'string',
+          description:
+            'Opcional: el correo de la cuenta de Google a usar (por ejemplo cuenta@gmail.com). Si no se pasa, reparte automáticamente o usa la prioritaria.'
+        },
+        escena: {
+          type: 'string',
+          description:
+            'El id de la escena o pieza que esto representa (p. ej. esc-03): los rechazos de Flow por contenido se cuentan por escena, así que dos archivos de la misma escena comparten sus intentos'
+        },
         salida: { type: 'string', description: 'La ruta absoluta del .mp4 que deja' },
-        tope: { type: 'number', description: 'Lo más que puede costar, en créditos; sin él, 24. Súbelo solo si el usuario lo pidió.' }
+        tope: {
+          type: 'number',
+          description: 'Lo más que puede costar, en créditos; sin él, 24. Súbelo solo si el usuario lo pidió.'
+        }
       },
       required: ['prompt', 'salida']
     }
@@ -60,13 +125,19 @@ const HERRAMIENTAS = [
     name: 'estado_flow',
     description:
       'Con `id`, espera hasta 40 s a lo que pediste con generar_imagen o generar_video y dice si ya está (y dónde) o por qué falló. Sin `id`, dice cuántos créditos le quedan a cada cuenta de Google del usuario y cuántos videos van hoy: úsalo antes de pedir varios clips, para saber si alcanzan.',
-    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'El id que dio la herramienta; sin él, los créditos de las cuentas' } } }
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'El id que dio la herramienta; sin él, los créditos de las cuentas' }
+      }
+    }
   }
 ]
 
 /** El chat de Hermit lee de vuelta lo de «Lista» (`hechoDeFlow` en shared/flow.ts): si cambia, cambia allá también. */
 function contar(t) {
-  if (t.estado === 'lista') return `Lista: ${t.archivo} (${t.modelo}, ${t.creditos} créditos gastados${t.cuenta ? `, con ${t.cuenta}` : ''}, pedido ${t.id}).${t.quedan === undefined ? '' : ` Les quedan ${t.quedan} créditos a las cuentas.`}`
+  if (t.estado === 'lista')
+    return `Lista: ${t.archivo} (${t.modelo}, ${t.creditos} créditos gastados${t.cuenta ? `, con ${t.cuenta}` : ''}, pedido ${t.id}).${t.quedan === undefined ? '' : ` Les quedan ${t.quedan} créditos a las cuentas.`}`
   // Flow rechazó esta escena por su contenido las veces que toca: es de lo que se le pide, no de la cuenta, y Hermit
   // no la vuelve a pedir ni con otro prompt ni con otro archivo. El agente tampoco: sigue con las demás escenas.
   if (t.estado === 'bloqueado') throw new Error(`No salió y no se reintenta: ${t.aviso}`)
@@ -87,11 +158,19 @@ function saldos(e) {
   const ahora = Date.now()
   const renglones = e.cuentas.map((c) => {
     const s = c.saldo
-    const cuanto = !s ? 'aún no se sabe cuánto le queda' : s.renueva && s.renueva <= ahora ? `ya se le renovaron los créditos (a las ${hora(s.renueva)})` : `${s.creditos} créditos${s.renueva ? `, se renuevan a las ${hora(s.renueva)}` : ''}`
+    const cuanto = !s
+      ? 'aún no se sabe cuánto le queda'
+      : s.renueva && s.renueva <= ahora
+        ? `ya se le renovaron los créditos (a las ${hora(s.renueva)})`
+        : `${s.creditos} créditos${s.renueva ? `, se renuevan a las ${hora(s.renueva)}` : ''}`
     const descansa = `${c.descansa ? `; no genera videos hasta las ${hora(c.descansa.hasta)}` : ''}${c.descansaVids ? `; en Google Vids, no hasta el ${new Date(c.descansaVids.hasta).toLocaleDateString('es-419', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}`
     const nImg = (c.hoy.imagenes ?? 0) + (c.hoy.gemini ?? 0)
-    const suImg = nImg ? `${nImg} ${nImg === 1 ? 'imagen' : 'imágenes'}${c.hoy.gemini ? ` (${c.hoy.gemini} en Gemini)` : ''}` : ''
-    const suHoy = [c.hoy.videos ? `${c.hoy.videos} ${c.hoy.videos === 1 ? 'video' : 'videos'}` : '', suImg].filter(Boolean).join(' y ')
+    const suImg = nImg
+      ? `${nImg} ${nImg === 1 ? 'imagen' : 'imágenes'}${c.hoy.gemini ? ` (${c.hoy.gemini} en Gemini)` : ''}`
+      : ''
+    const suHoy = [c.hoy.videos ? `${c.hoy.videos} ${c.hoy.videos === 1 ? 'video' : 'videos'}` : '', suImg]
+      .filter(Boolean)
+      .join(' y ')
     return `- ${c.correo}: ${cuanto}${descansa}.${suHoy ? ` Hoy, ${suHoy}.` : ''}`
   })
   const nHoy = (e.uso.hoy.imagenes ?? 0) + (e.uso.hoy.gemini ?? 0)
