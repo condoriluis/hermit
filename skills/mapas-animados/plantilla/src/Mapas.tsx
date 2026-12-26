@@ -187,7 +187,7 @@ const RelojDelMapa: FC<{ f: number }> = ({ f }) => {
   const en = (v: number) => (b > a ? tope((v - a) / (b - a)) * 100 : 100);
   return (
     <>
-      <div className="ma-reloj" style={{ top: y - tam, fontSize: tam * (r.tipo === "fecha" && r.marcas.some((m) => (m.texto ?? "").length > 8) ? 0.76 : 1), height: tam, display: "flex", alignItems: "flex-end", ...(derecha ? { right: datos.ancho - x } : { left: x }) }}>
+      <div className="ma-reloj" style={{ top: y - tam, fontSize: r.tam ?? tam, height: tam, display: "flex", alignItems: "flex-end", ...(derecha ? { right: datos.ancho - x } : { left: x }) }}>
         <span>
           {texto}
           {era >= 0 ? <small>{M.era[era]}</small> : null}

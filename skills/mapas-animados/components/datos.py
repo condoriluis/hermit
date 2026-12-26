@@ -55,6 +55,21 @@ def dicha(f: dict, idioma: str) -> str:
     return f"{mes} {f['dia']}, {f['ano']}" if idioma == "en" else f"{f['dia']} {mes} {f['ano']}"
 
 
+def tramo_dicho(a: dict, b: dict, idioma: str) -> str:
+    """De cuándo a cuándo, para lo que pasa entre dos fechas: sin días, y lo que comparten se dice una vez."""
+    if a["ano"] == b["ano"]:
+        # Con una de las dos sabida solo por su año, el año es todo lo que se sabe.
+        if "ano" in (a["p"], b["p"]):
+            return ano_dicho(a["ano"], idioma)
+        de, al = (MESES[idioma][f["mes"] - 1] for f in (a, b))
+        return f"{de} {a['ano']}" if de == al else f"{de} – {al} {b['ano']}"
+    corta = lambda f: ano_dicho(f["ano"], idioma) if f["p"] == "ano" else f"{MESES[idioma][f['mes'] - 1]} {f['ano']}"
+    de, al = corta(a), corta(b)
+    if a["p"] == b["p"] == "ano" and (a["ano"] < 0) == (b["ano"] < 0) and b["ano"] < 1000:
+        de = str(abs(a["ano"]))
+    return f"{de} – {al}"
+
+
 class _Lector:
     def __init__(self, d: dict):
         self.d, self.errores = d, []

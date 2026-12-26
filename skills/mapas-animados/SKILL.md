@@ -81,6 +81,7 @@ Uno por video, por el tema. Se distinguen también sin ver bien los colores: cad
 
 - **Un punto es `[longitud, latitud]`** en grados: el oeste y el sur, negativos. Cópialo de un nomenclátor.
 - **Una fecha** es un año (`-218` es antes de Cristo; no hay año 0), `"1916-02"` o `"1519-09-20"`. Pon la que se sabe.
+  De camino entre dos fechas, la pantalla dice de cuándo a cuándo («sep 1519 – mar 1520»); la exacta sale al llegar.
 - **Un territorio** sale de una de cuatro cosas: `de`, un Estado del pasado con todas sus fechas (búscalo en inglés con
   `python -I -B -X utf8 <skill>/components/pasado.py <palabra>`); `paises`, los de hoy por su código (`["BO", "PE"]`); `forma`, tus
   puntos; o `etapas`, una lista de `{"ano", "de"|"paises"|"forma", "fuente"}` para armarlo a mano. `area` (`{"km2", "fuente"}`)

@@ -550,7 +550,9 @@ export class Pintor {
         // Hacia el primer bando. En pantalla la y va al revés que en el plano.
         return [((b[1] - a[1]) / l) * r.lado, (-(b[0] - a[0]) / l) * r.lado];
       };
-      const ancho = Math.min(this.w, this.h) * 0.15;
+      // De lejos, no más ancho que la línea: el color de un bando caería en el país de al lado.
+      const largo = px.reduce((l, q, j) => l + (j ? Math.hypot(q[0] - px[j - 1][0], q[1] - px[j - 1][1]) : 0), 0);
+      const ancho = Math.min(Math.min(this.w, this.h) * 0.15, largo * 0.9);
       for (const [n, color] of [[1, 0], [-1, 1]] as [number, number][]) {
         const m = this.lienzo("mancha");
         // Se apaga al alejarse de la línea, también por las puntas: un frente no es un cuadrado.
@@ -848,9 +850,9 @@ export class Pintor {
     tierra.beginPath();
     this.camino(tierra, c, this.tierra);
     tierra.fill();
-    // La Antártida no se acaba en el borde del plano: de muy lejos, sigue hacia abajo.
+    // La Antártida, si va (`fondo` de formas.py), no se acaba en el borde del plano: de muy lejos, sigue hacia abajo.
     const polo = proyecta(c, this.w, this.h, c.x, -168)[1];
-    if (polo < this.h) tierra.fillRect(0, polo - 1, this.w, this.h);
+    if (polo < this.h && this.tierra.some((t) => t.c[1] < -168)) tierra.fillRect(0, polo - 1, this.w, this.h);
     x.globalAlpha = 1;
     x.globalCompositeOperation = "source-over";
     this.suelo(x, c, tierra, f);
