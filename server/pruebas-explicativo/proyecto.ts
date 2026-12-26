@@ -102,3 +102,43 @@ export function reglas(dir: string): [string[], string[]] {
   if (!r.ok) throw new Error(r.dice)
   return JSON.parse(r.dice)
 }
+
+// Los cuadros en que la cámara está metida en algo que se ve, siguiéndola por todo el video.
+const DENTRO = `
+  dentro: (() => {
+    const fuera = [];
+    for (let f = 0; f < DURACION; f += 5) {
+      const { pos } = vistaEn(PLANOS, f);
+      for (const [id, vs] of Object.entries(VISITAS))
+        for (const v of vs) {
+          if (!v.escena || f < v.desde + 8 || f > (v.sale ?? v.hasta)) continue;
+          if ((v.tapa ?? []).some(([a, b]) => f >= a - 6 && f <= b + 6)) continue;
+          const o = centroDe(id, v.p);
+          if (Math.hypot(pos.x - o[0], pos.y - o[1], pos.z - o[2]) < radioDe(GUION.cosas[id])) fuera.push(f + ": " + id);
+        }
+    }
+    // Una cosa se quita y vuelve en diez cuadros (Escena.tsx): con menos, no se podía dibujar.
+    for (const [id, vs] of Object.entries(VISITAS))
+      for (const v of vs) for (const [a, b] of v.tapa ?? []) if (b - a < 8) fuera.push(a + "-" + b + ": " + id + " se quita y vuelve de golpe");
+    return fuera;
+  })(),
+  clips: textos,`
+
+/** Dónde se mete la cámara en una cosa que se ve («14250: torre»), con el director del proyecto. */
+export function dentroDeAlgo(dir: string): string[] {
+  const guion = readFileSync(join(SKILL, 'scripts', 'escribir.mjs'), 'utf8')
+  const con = guion
+    .replace('  clips: textos,', () => DENTRO)
+    .replace(
+      'export const edicion',
+      'import { centroDe, GUION, PLANOS, radioDe, VISITAS } from "./src/director/guion";\n' +
+        'import { vistaEn } from "./src/mundo/camara";\nexport const edicion'
+    )
+  if (!con.includes('dentro:') || !con.includes('vistaEn'))
+    throw new Error('escribir.mjs cambió: no se pudo mirar la cámara')
+  const mio = join(dir, 'mira.mjs')
+  writeFileSync(mio, con)
+  const r = spawnSync(process.execPath, [mio], { cwd: dir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  if (r.status) throw new Error(r.stderr)
+  return JSON.parse(r.stdout).dentro
+}

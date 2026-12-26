@@ -11,7 +11,7 @@ import { ASPECTO, LETRAS_DE } from "../aspecto";
 import { campo } from "../edicion";
 import { FIJAS } from "../idioma";
 import { cuadro, DURACION, en, indice, PALABRAS } from "../tiempo";
-import type { V3 } from "../mundo/camara";
+import { vistaEn, type V3 } from "../mundo/camara";
 import { planosDe, type Cosa as CosaToma, type Toma } from "../mundo/encuadra";
 import { HORIZONTAL, ALTO, ANCHO, ZONA, type Tema } from "../tema";
 import { ANCHO_TARJETA, medidaDe } from "./medidas";
@@ -524,7 +524,7 @@ for (const p of PASOS) {
     if (general || !p.camara?.movimiento || p.camara.movimiento === "fijo") for (let f = p.desde + LARGA; f < p.hasta - 30; f += LARGA) {
       // Un plano general que dura se acerca a lo que se dice y vuelve: entero, eran ocho segundos de lo mismo, chiquito.
       const cerca = general && Math.round((f - p.desde) / LARGA) % 2;
-      if (cerca) toma(`c${p.i}+`, f, ultimas, { dura: 36, lejos: 1.05, ...zonaDe(p) });
+      if (cerca) toma(`c${p.i}+cerca`, f, ultimas, { dura: 36, lejos: 1.05, ...zonaDe(p) });
       else toma(`c${p.i}+`, f, cuales, { dura: 36, ...extra, ...(extra.dura === 1 ? { dura: 36 } : {}) });
     }
     continue;
@@ -551,35 +551,68 @@ if (CIERRE !== null && (quedan.length || ultimas.length)) {
 }
 if (!tomas.length) toma("vacio", 0, [{ n: "centro", p: [0, 1, 0], r: 1 }]);
 
+/** De la cosa `f` hacia la cámara (`dir`): cuánto más cerca de la cámara está `o`, y cuánto se aparta de esa línea. */
+const desdeLaCosa = (f: V3, dir: number[], o: V3) => {
+  const d = [o[0] - f[0], o[1] - f[1], o[2] - f[2]];
+  const frente = d[0] * dir[0] + d[1] * dir[1] + d[2] * dir[2];
+  return { frente, lado: Math.hypot(d[0] - frente * dir[0], d[1] - frente * dir[1], d[2] - frente * dir[2]) };
+};
+/**
+ * Con `aspecto`, siguiendo a la cámara de verdad: rodeando la llave se metía dentro de la torre, y mirar solo desde dónde
+ * arranca la toma no lo veía. Lo que estorba se quita lo que dura esa toma. Un plano general enseña todo lo puesto: ahí
+ * solo se quita aquello donde la cámara se metería.
+ */
+const despeja = (p: Paso, f: V3, rf: number, otras: { v: Visita; o: V3; r: number }[]) => {
+  const planos = planosDe(tomas);
+  for (let k = 0; k < tomas.length; k++) {
+    const t = tomas[k];
+    const [de, a] = [Math.max(t.en, p.desde), Math.min(tomas[k + 1]?.en ?? p.hasta, p.hasta)];
+    if (a <= de) continue;
+    const todo = p.camara?.plano === "general" && !t.n.endsWith("cerca");
+    const estorban = new Set<Visita>();
+    for (let c = de; c < a; c += 6) {
+      const { pos } = vistaEn(planos, c);
+      const hay = [pos.x - f[0], pos.y - f[1], pos.z - f[2]];
+      const lejos = Math.hypot(hay[0], hay[1], hay[2]);
+      const dir = hay.map((x) => x / lejos);
+      for (const { v, o, r } of otras) {
+        const { frente, lado } = desdeLaCosa(f, dir, o);
+        const dentro = Math.hypot(pos.x - o[0], pos.y - o[1], pos.z - o[2]) < r * 1.2;
+        // Mientras la cámara llega, lo que cruza pasa de largo.
+        const tapa = !todo && c >= de + 12 && frente >= 0.3 && frente < lejos && lado < r + rf * 0.7 * (1 - frente / lejos);
+        if (dentro || tapa) estorban.add(v);
+      }
+    }
+    for (const v of estorban) {
+      v.tapa ??= [];
+      const antes = v.tapa.at(-1);
+      // Seguida de otra, se une: si no, la cosa asomaba entre las dos. Y dura lo que tarda en irse y volver (Escena.tsx).
+      if (antes && de - antes[1] < 14) antes[1] = Math.max(antes[1], a);
+      else v.tapa.push([de, Math.max(a, de + 10)]);
+    }
+  }
+};
+
 // Lo que queda entre la cámara y la cosa de un paso se quita mientras dura: en una escena con siete cosas, el banco del
 // La estafa de ofertas tapaba la laptop de «escribe tú la dirección».
 for (const p of PASOS) {
   const id = p.cosa ?? cosaDe(p);
-  // Con `aspecto`, en todas sus tomas: al dar la vuelta, la torre tapaba el periódico del que se hablaba.
-  // Un plano general enseña todo lo puesto: ahí no se quita nada.
-  if (ASPECTO && p.camara?.plano === "general") continue;
-  const suyas = ASPECTO ? tomas.filter((x) => [`c${p.i}`, `m${p.i}`, `c${p.i}+`, `m${p.i}+`].includes(x.n)) : [];
-  const una = tomas.find((x) => x.n === `c${p.i}` || x.n === `m${p.i}`) ?? (p.i === 0 ? tomas.find((x) => x.n === "gancho2") : undefined);
+  const t = tomas.find((x) => x.n === `c${p.i}` || x.n === `m${p.i}`) ?? (p.i === 0 ? tomas.find((x) => x.n === "gancho2") : undefined);
   const donde = LUGAR[p.i] ?? (id ? VISITAS[id]?.at(-1)?.p : undefined);
-  if (!id || !donde) continue;
-  for (const t of suyas.length ? suyas : una ? [una] : []) {
-    const a = (t.az * Math.PI) / 180;
-    const e = (t.el * Math.PI) / 180;
-    const dir = [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)];
-    const f = centroDe(id, donde);
-    const rf = radioDe(GUION.cosas[id]);
-    for (const [otro, vs] of Object.entries(VISITAS)) {
-      if (otro === id) continue;
-      for (const v of vs) {
-        if (v.desde - 5 > p.hasta || (v.sale ?? v.hasta) < p.desde) continue;
-        const o = centroDe(otro, v.p);
-        const d = [o[0] - f[0], o[1] - f[1], o[2] - f[2]];
-        const frente = d[0] * dir[0] + d[1] * dir[1] + d[2] * dir[2];
-        if (frente < 0.3) continue;
-        const lado = Math.hypot(d[0] - frente * dir[0], d[1] - frente * dir[1], d[2] - frente * dir[2]);
-        if (lado < radioDe(GUION.cosas[otro]) + rf * 0.7) (v.tapa ??= []).push([p.desde, p.hasta]);
-      }
-    }
+  if (!id || !t || !donde) continue;
+  const f = centroDe(id, donde);
+  const rf = radioDe(GUION.cosas[id]);
+  const otras = Object.entries(VISITAS).flatMap(([otro, vs]) => (otro === id ? [] : vs.filter((v) => v.desde - 5 <= p.hasta && (v.sale ?? v.hasta) >= p.desde).map((v) => ({ v, o: centroDe(otro, v.p), r: radioDe(GUION.cosas[otro]) }))));
+  if (ASPECTO) {
+    despeja(p, f, rf, otras);
+    continue;
+  }
+  const a = (t.az * Math.PI) / 180;
+  const e = (t.el * Math.PI) / 180;
+  const dir = [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)];
+  for (const { v, o, r } of otras) {
+    const { frente, lado } = desdeLaCosa(f, dir, o);
+    if (frente >= 0.3 && lado < r + rf * 0.7) (v.tapa ??= []).push([p.desde, p.hasta]);
   }
 }
 
