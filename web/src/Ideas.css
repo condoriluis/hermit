@@ -257,6 +257,7 @@
 .nicho-dichos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 .nicho-dichos .bien { color: var(--ok); }
 .nicho-barra { flex-wrap: wrap; }
+:is(.trabajo-estado, .nicho-barra) .spinner { flex: none; }
 .nicho-barra > span:not(.spinner) { flex: 1 1 200px; }
 .nicho-barra .ghost { white-space: nowrap; }
 .nicho-tuyo input { flex-basis: 260px; }

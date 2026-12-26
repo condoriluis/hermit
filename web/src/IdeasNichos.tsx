@@ -303,18 +303,18 @@ function Ficha(props: {
               ? 'Con qué estilo de Hermit hacerlo se dice al proponer cada idea.'
               : 'Ningún estilo de Hermit lo hace solo: tendrías que grabarlo tú.'}
         </p>
-        <div className="idea-acciones">
-          {n.canalId ? (
-            <>
-              <span className="idea-estado">
-                <Icono de="palomita" /> Ya es un canal
-              </span>
-              <button className="btn-card" onClick={props.onAbrir}>
-                Abrir el canal
-              </button>
-            </>
-          ) : (
-            primera && (
+        {primera && (
+          <div className="idea-acciones">
+            {n.canalId ? (
+              <>
+                <span className="idea-estado">
+                  <Icono de="palomita" /> Ya es un canal
+                </span>
+                <button className="btn-card" onClick={props.onAbrir}>
+                  Abrir el canal
+                </button>
+              </>
+            ) : (
               <button
                 className="btn-card sugerido"
                 disabled={incompleto || props.ocupado}
@@ -323,10 +323,10 @@ function Ficha(props: {
               >
                 Elegir este nicho
               </button>
-            )
-          )}
-          {n.hasta && <span className="muted small nicho-fecha">Medido el {fechaCorta(n.hasta)}</span>}
-        </div>
+            )}
+            {n.hasta && <span className="muted small nicho-fecha">Medido el {fechaCorta(n.hasta)}</span>}
+          </div>
+        )}
       </div>
     </article>
   )
