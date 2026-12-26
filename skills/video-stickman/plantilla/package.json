@@ -9,7 +9,8 @@
     "parpadeo": "python tools/parpadeo.py out/video.mp4",
     "sonidos": "python tools/sonidos.py public/stickman/sonidos",
     "render": "node tools/render.mjs",
-    "ficha": "remotion render src/index.ts Personajes out/ficha --sequence --image-format=png --gl=angle"
+    "ficha": "remotion render src/index.ts Personajes out/ficha --sequence --image-format=png --gl=angle",
+    "animales": "remotion render src/index.ts Animales out/animales --sequence --image-format=png --gl=angle"
   },
   "dependencies": {
     "@react-three/fiber": "9.8.1",

@@ -2,6 +2,7 @@ import { V3 } from "./base";
 import { Cara, Tipo } from "./personaje";
 import { PlanoCualquiera } from "./camara";
 import type { NombreCosa } from "./catalogo/cosas";
+import type { NombrePelaje } from "./animales";
 
 /**
  * FICHA · la escena declarada, sin código 3D.
@@ -18,8 +19,8 @@ import type { NombreCosa } from "./catalogo/cosas";
  *
  * pos = posición en coordenadas LOCALES de la sala (suelo y = 0). OJO con las superficies
  * elevadas (camas, mesas, camitas): las poses de reposo están pensadas para el suelo; sobre
- * una superficie suma su altura a pos.y (en el dormitorio: colchón ≈ +0,82 para acostadoAnimal
- * y ≈ +0,6 para acostado humano; camita del gato ≈ +0,46).
+ * una superficie suma su altura a pos.y (en el dormitorio: ≈ +0,6 para una persona acostada). Un perro o un gato
+ * pisa justo en pos.y: sobre algo, pos.y es la altura de esa superficie (colchón 0,82; camita del gato, 0,19).
  *
  * Los segundos se sacan de la voz con `cuando("la caja")` (src/cuando.ts): el plano entra cuando se nombra.
  *
@@ -47,6 +48,11 @@ export type Clave = {
   cara?: Cara;
   escala?: number;
   cabeza?: { giro?: number; cabeceo?: number; ladeo?: number };
+  /** solo un perro o un gato: a quién mira (el `id` de un actor, de un objeto con `pos` o de un punto): la cabeza lo sigue */
+  mira?: string;
+  /** solo un perro o un gato: la cola y las orejas, si no van con su cara */
+  cola?: "alta" | "baja";
+  orejas?: "atentas" | "atras" | "sueltas";
 };
 
 export type ActorFicha = {
@@ -54,7 +60,12 @@ export type ActorFicha = {
   /** cómo lo llama la voz, si no es la primera palabra de su `id` («la doctora»): el revisor cuida que salga entero ahí */
   nombre?: string;
   tipo: Tipo;
+  /** `true` con `tipo: "perro"` o `"gato"`: solo si la historia va de una mascota o la necesita, nunca de adorno */
   animal?: boolean;
+  /** su pelaje. Perro: `canela`, `manchas`, `manto`. Gato: `gris`, `atigrado`, `bicolor`. Otro video, otro pelaje */
+  pelaje?: NombrePelaje;
+  /** el color de su collar, o `false`: sin él */
+  collar?: string | false;
   semilla?: number;
   /** lugar donde está (uno de `lugar`/`otros`); sin declarar, el principal */
   lugar?: string;

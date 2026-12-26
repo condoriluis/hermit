@@ -49,6 +49,8 @@ export type InfoSujeto = {
   tam?: number;
   /** true si es un personaje (la cara va en el tercio de arriba) */
   actor?: boolean;
+  /** lo que ocupa al lado de una persona (1): a un gato, la cámara se le acerca */
+  talla?: number;
 };
 export type Sujetos = (sala: Sala, id: string, t: number) => InfoSujeto;
 
@@ -68,6 +70,9 @@ const CARA = HORIZONTAL ? 0.3 : 0.4;
 const GIRO: Record<Angulo, number> = { frente: 0, izq: 0.62, dcha: -0.62, perfilIzq: 1.3, perfilDcha: -1.3, espalda: Math.PI - 0.45 };
 const ELEV: Record<Altura, number> = { normal: 0.1, bajo: -0.22, alto: 0.5 };
 
+/** cuánto se acerca a un animal: del todo en un primer plano, y a medias en los abiertos, que cuentan dónde está */
+const tallaEn = (tipo: TipoPlano, talla = 1) => (tipo === "general" || tipo === "dron" ? mix(1, talla, 0.45) : talla);
+
 const esLibre = (p: PlanoCualquiera): p is PlanoLibre => "libre" in p;
 const ARRIBA = new THREE.Vector3(0, 1, 0);
 /** cuánto gira la cámara a cada lado del salto entre dos lugares (radianes) */
@@ -80,7 +85,7 @@ export type Toma = { pos: THREE.Vector3; look: THREE.Vector3; fov: number; foco?
 const tomaDe = (pl: PlanoCualquiera, t: number, k: number, sujetos: Sujetos): Toma => {
   if (esLibre(pl)) return { pos: new THREE.Vector3(...pl.libre.pos), look: new THREE.Vector3(...pl.libre.look), fov: pl.libre.fov ?? 34 };
   const s = sujetos(pl.sala, pl.sujeto, t);
-  let e = pl.tipo === "detalle" ? Math.max(0.18, (s.tam ?? 0.4) * (HORIZONTAL ? 0.62 : 0.95)) : Math.max(MEDIA_ALTURA[pl.tipo], s.actor ? 0 : (s.tam ?? 0) * POR_TAM);
+  let e = pl.tipo === "detalle" ? Math.max(0.18, (s.tam ?? 0.4 * (s.talla ?? 1)) * (HORIZONTAL ? 0.62 : 0.95)) : Math.max(MEDIA_ALTURA[pl.tipo] * tallaEn(pl.tipo, s.talla), s.actor ? 0 : (s.tam ?? 0) * POR_TAM);
   let giro = s.mira + GIRO[pl.angulo ?? "frente"];
   // en vertical, un lugar entero pide mucha distancia: se acerca y se gira algo menos, para que la cámara no salga por la pared
   if (!HORIZONTAL && pl.tipo === "general" && !s.actor) { e = Math.min(e, 4.7); if (giro - s.mira !== GIRO.espalda) giro = s.mira + (giro - s.mira) * 0.8; }
