@@ -57,9 +57,9 @@ Uno por video, por el tema. Se distinguen también sin ver bien los colores: cad
 
 | `aspecto` | Se ve | Va con |
 |---|---|---|
-| `atlas` | Un grabado sobre papel, con las aguas rayadas y letra con serifa | Exploraciones, comercio, historia de hace siglos |
-| `noche` | El mundo en puntos de luz, inclinado, ámbar y azul | Guerras, imperios, poder, tecnología |
-| `cartel` | Papel recortado, colores llenos y letra enorme | Curiosidades, comparaciones, países de hoy |
+| `atlas` | Una carta grabada: relieve a buril, olas, dobleces y rosa de los vientos, con letra con serifa | Exploraciones, comercio, historia de hace siglos |
+| `noche` | Relieve de noche con la luz de un lado, niebla y lumbres, en ámbar y azul | Guerras, imperios, poder, tecnología |
+| `cartel` | Capas de papel recortado con su sombra, colores llenos y letra enorme | Curiosidades, comparaciones, países de hoy |
 
 ## `mapa.json`: lo que se sabe
 
@@ -87,9 +87,12 @@ Uno por video, por el tema. Se distinguen también sin ver bien los colores: cad
   puntos; o `etapas`, una lista de `{"ano", "de"|"paises"|"forma", "fuente"}` para armarlo a mano. `area` (`{"km2", "fuente"}`)
   si la voz dice cuánto mide. Un Estado que cambió de nombre es uno solo: `"de": ["Roman Republic", "Roman Empire"]`. Los datos
   pintan a veces a un aliado como propio: compáralos, y `"salta": [-212]` deja la forma anterior en vez de la de ese año.
-- **Una ruta** lleva `medio`: `barco`, `avion`, `tren`, `camion`, `caballo`, `caravana` o `pie`. `por` son los puntos por donde
+- **Una ruta** lleva `medio`: `barco`, `galera`, `avion`, `tren`, `camion`, `caballo`, `caravana`, `pie`, `ejercito` (de Roma) o
+  `hueste` (cualquier otro). Es una maqueta que gira con su rumbo. Si van varios, `van` (de 1 a 9), y en la parada donde se pierde
+  alguno, `quedan`: `"van": 5` y luego `"quedan": 4`. La fuente tiene que decirlo. `por` son los puntos por donde
   pasa antes de llegar a esa parada: sin ellos, un barco cruza la tierra (`--revisa` avisa). Los 180 grados se cruzan solos.
-- **Un frente**: `en` es un punto del lado de cada bando; `batallas`, ids de `lugares`.
+- **Un frente**: `en` es un punto del lado de cada bando; `batallas`, ids de `lugares`. Con `"muro": true`, si lo fue de verdad, se
+  levanta sobre el mapa, y lo guarda el primer bando.
 - **`hechos`**: todo lo demás que dice la voz, con sus cifras.
 
 ## `momentos.json`: lo que se ve en cada palabra
@@ -109,7 +112,9 @@ Uno por video, por el tema. Se distinguen también sin ver bien los colores: cad
 | `"ruta": "anibal"` | Alguien viaja y la cámara lo sigue | `desde`, `hasta` (paradas) |
 | `"flujo": "trigo"` | Lo que va de un lugar a otro, con el grosor a escala | |
 | `"frente": "britania"` | La línea entre dos bandos se mueve | `desde`, `hasta` (fechas) |
-| `"lugar": "mactan"` | Un lugar con su tarjeta | `cuando`, `texto`, `foto` |
+| `"lugar": "mactan"` | La cámara baja y se ve el lugar por dentro | `cuando`, `escena` |
+| `"lugar": "cannas"` | O el lugar con su tarjeta, si no hay qué dibujar | `cuando`, `texto`, `foto` |
+| `"recuento": {"de": 240, "quedan": 18, "que": "hombres"}` | Cuántos eran y cuántos quedan, uno a uno | `hecho` con las dos cifras |
 | `"lugares": ["roma", "atenas"]` | De 2 a 15 lugares con su nombre | |
 | `"comparacion": {"este": "roma@117", "sobre": "BR"}` | Uno viaja y se pone encima de otro, a su tamaño real | |
 | `"foto": "fuentes/imagenes/x.jpg"` | Una foto o un documento, anclado a su lugar | `en` (el lugar), `pie` |
@@ -120,6 +125,17 @@ Además, en cualquiera: `titulo` (**lo que pasa**, no el nombre del tema: «Aní
 territorios, rutas o lugares, apagados, para situarse: `["roma@117"]`), `vista` (lugares o países que también deben caber),
 `fronteras` (`"hoy"` o `"ninguna"`; en una historia de otro tiempo no salen las de hoy) y `hecho` (el id cuya fuente se enseña).
 
+**`escena`** arma un lugar con maquetas: `{"suelo": "playa", "piezas": {"palmera": 6, "guerrero": 30, "bote": 2, "nao": 3}}`, hasta 90.
+`suelo`: `playa`, `mar`, `estrecho`, `isla`, `puerto`, `campo`, `nieve` o `frontera`. Las piezas:
+
+- gente: `guerrero`, `arquero`, `soldado`, `marinero`, `capitan`, `legionario`, `enemigo`, `estandarte`; `elefante`, `camello`,
+  `caballo`, `caravana`; en el agua, `nao`, `galera`, `balangay`, `bote`;
+- lo que hay: `palmera`, `arbol`, `pino`, `clavero`, `mata`, `roca`, `choza`, `casa`, `templo`, `tienda`, `muralla`, `torre`, `muelle`,
+  `hoguera`, `saco`, `barril`, `fardo`, `clavo`; al fondo, `cerro`, `montana`, `volcan`, `hielo`, `tempano`.
+
+Cada una se pone sola en su sitio; dos ejércitos, frente a frente. Es un dibujo del lugar, no una foto de lo que pasó: pon solo lo
+que la fuente dice que había, y no digas un número por cuántas figuras salen.
+
 - El primer momento es un mapa con `titulo`: la pregunta. Abre con lo más fuerte de la historia, y ya en marcha.
 - Un momento dura de 3 a 11 s en la corta y hasta 16 en la larga; `texto`, `foto` y `capitulo`, la mitad.
 - **Lo que se nombra se ve cuando se nombra.** El que viaja llega a cada parada con la palabra de la voz: parte los momentos
@@ -127,6 +143,7 @@ territorios, rutas o lugares, apagados, para situarse: `["roma@117"]`), `vista` 
 - Un territorio que se llama como su capital («Roma») lleva el nombre sobre ella; donde sale la ciudad, va sin él.
 - **Casi todo pasa en el mapa.** Nunca dos tarjetas de texto seguidas, ni un `texto` junto a un `lugar`: si alguien se mueve o
   una tierra cambia de manos, va con su `ruta` o su `territorio`. Un `texto` en la corta; en la larga, uno cada dos capítulos.
+- **Cambia de distancia**: mundo, región, costa y un lugar por dentro. `--revisa` avisa de tres seguidos a la misma.
 - Una comparación o un `lugar` entre dos territorios evita que todo sea el mismo dibujo creciendo.
 - `idioma: "en"` pone en inglés lo que escribe el estilo y lee así las cifras del guion.
 - `corrige`: `{"mactan": "Mactán"}`, lo que la transcripción oye mal.

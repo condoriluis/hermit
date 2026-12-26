@@ -88,6 +88,8 @@ export function reparte(e: Escena, v: boolean): (Puesta & { nombre: string; pape
         const [fila, col] = [i % hondo, Math.floor(i / hondo)];
         x = lado * ((v ? 1.05 : 2.1) + col * (tropa ? 2.7 : 0.72) + (r(1) - 0.5) * 0.34 + (fila % 2) * 0.3);
         y = (e.suelo === "campo" ? 10.5 : 10) + fila * (tropa ? 3.1 : 1.02) + (r(2) - 0.5) * 0.4;
+        // En vertical, lo grande va detrás de los suyos: delante taparía a todos.
+        if (tropa && v) [x, y] = [lado * (2.2 + col * 2.5 + (fila % 2) * 1.6), 16.5 + fila * 2.6];
         // A la orilla, los de la barca vienen del agua.
         if (e.suelo === "playa" && papel === "otro") y += 4.6 + x * 0.42;
         a = lado < 0 ? (e.suelo === "playa" ? 0.65 : 0.12) : e.suelo === "playa" ? Math.PI + 0.65 : Math.PI - 0.12;

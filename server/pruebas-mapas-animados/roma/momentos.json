@@ -76,6 +76,7 @@
       "palabra": "rinde",
       "ruta": "escipion",
       "titulo": "Roma lleva la guerra a África",
+      "vista": ["roma", "zama"],
       "con": ["roma_t@-204", "cartago_t@-204"]
     },
     {
@@ -151,14 +152,16 @@
       "territorio": "roma_t",
       "desde": 14,
       "hasta": 68,
-      "titulo": "El consejo de Augusto: no ir más allá"
+      "titulo": "El consejo de Augusto: no ir más allá",
+      "vista": ["lutecia", "colonia", "salona"]
     },
     {
       "palabra": "Trajano",
       "territorio": "roma_t",
       "desde": 91,
       "hasta": 117,
-      "titulo": "Trajano no hizo caso"
+      "titulo": "Trajano no hizo caso",
+      "vista": ["roma", "salona", "antioquia"]
     },
     {
       "palabra": "cuánto",
