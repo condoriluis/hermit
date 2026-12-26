@@ -81,6 +81,7 @@ class _Director:
         self.tramos[-1] = (self.tramos[-1][0], self.fin)
         self.formas = G.Formas()
         self.doc = {"clips": [], "videos": []}
+        self.bajo: dict[int, int] = {}  # dónde acaba lo escrito arriba, en los momentos con escena
         self.golpes: list = [(0.0, "impact_1", 0.07)]
         self.pinta: dict = {k: [] for k in ("territorios", "rutas", "flujos", "frentes", "comparaciones", "pines", "relojes", "velos", "hoy", "guias", "escenas")}
         self.rotulos: list[dict] = []
@@ -538,7 +539,7 @@ class _Director:
         cerca = []
         for f in range(n0, fin + 1, 4):
             trozo = [en_u(u_en(f + (j - 3) / 5 * ventana)) for j in range(9)]
-            c = self.encuadra(trozo, caja)
+            c = self.encuadra([*trozo, *self.extra], caja)
             cerca.append((f, (c[0], c[1], min(c[2], lejos), c[3])))
         por = [C.suaviza([math.log(c[i]) if i == 2 else c[i] for _, c in cerca], 7) for i in range(4)]
         sigue = [(f, (x, y, math.exp(s), t)) for (f, _), x, y, s, t in zip(cerca, *por)]
@@ -753,6 +754,7 @@ class _Director:
             f0 = max(a + 24, (self.oye_cifra(r["de"], a, b) or a) + 10)
             f1 = max(f0 + 30, min(b - 45, max(f0 + 54, (self.oye_cifra(r["quedan"], f0, b) or round(a + (b - a) * 0.6)) + 12)))
             e |= {"suelo": "recuento", "cuenta": {"de": r["de"], "a": r["quedan"], "f0": f0, "f1": f1}, "que": str(r["que"]).strip()}
+            self.bajo[k] = self.m.reloj["y"] + 26
             self.golpes += [(f0 / FPS, "swish_1", 0.1), (f1 / FPS, "subtone_1", 0.16)]
         else:
             x, w = self.m.titulo[:2]
@@ -765,6 +767,7 @@ class _Director:
                 self.capa(a, b, html, "texto", 30)
                 alto += h2 + 10
             self.fijas.append((a, b, (x - 20, self.m.y_titulo - 12, ancho + 40, alto + 24)))
+            self.bajo[k] = self.m.y_titulo + alto
             self.golpes.append((a / FPS, "impact_1", 0.08))
         self.pinta["escenas"].append(e)
         self.sur = min(self.sur, plano.latitud(p[1]))
@@ -1025,6 +1028,11 @@ class _Director:
                 notas[k] = nota
             escenas.append({"nombre": f"{k + 1}. {(mo.get('titulo') or mo.get(tipo) if isinstance(mo.get(tipo), str) else mo.get('titulo') or mo['palabra'])[:48]}", "f0": a, "f1": b})
         cams, llega = C.recorre(metas, self.fin, self.ancho)
+        # Mundo, región, costa, detalle: tres momentos a la misma distancia se ven como uno solo que no acaba.
+        lejos = [(k, cams[(max(llega[k], a) + b) // 2][2]) for k, (mo, (a, b)) in enumerate(zip(self.mos, self.tramos)) if mo["tipo"] not in ("texto", "capitulo", "foto") and "escena" not in mo["g"]]
+        for (i, x), (j, y), (k, z) in zip(lejos, lejos[1:], lejos[2:]):
+            if k == i + 2 and max(x, y, z) < min(x, y, z) * 1.15:
+                self.fallos.append(f"aviso: los momentos {i + 1}, {j + 1} y {k + 1} se ven desde la misma distancia: acerca uno con `vista`, o baja a un lugar con `escena`")
         vuelos = 0
         for k, (mo, (a, b)) in enumerate(zip(self.mos, self.tramos)):
             # Suena el vuelo, y solo si lo hay: más cuanto más largo, y no siempre igual.
@@ -1063,7 +1071,9 @@ class _Director:
             # Una idea a lo grande lleva la suya si se apoya en un `hecho` o si debajo siguen las fronteras de antes.
             texto = self.fuentes(k, k in en_disputa, debajo or []) if not grande or debajo or mo.get("hecho") else ""
             if texto:
-                self.capa(a, b, self.bloque(texto, "ma-fuente", self.m.fuente, "texto", piso=self.m.piso_fuente, entra=entra("aparece 0 8"), minima=1.0)[0], "texto", 30)
+                # Dentro de un lugar, en vertical, la gente llega hasta los subtítulos: la fuente va arriba, bajo el nombre.
+                piso = self.bajo[k] + 22 + self.m.fuente[2] * 2.4 if self.v and k in self.bajo else self.m.piso_fuente
+                self.capa(a, b, self.bloque(texto, "ma-fuente", self.m.fuente, "texto", piso=piso, entra=entra("aparece 0 8"), minima=1.0)[0], "texto", 30)
         for r in self.pinta["relojes"]:
             q = self.m.reloj
             w = max(q["pista"][2], r.pop("ancho", 0))

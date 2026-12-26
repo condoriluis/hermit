@@ -1,6 +1,6 @@
 // Quien dibuja el mapa, en un lienzo: el mar, la tierra, las fronteras y lo que pasa encima. Las cuentas están en
-// `mapa.ts`. Cada aspecto es otra manera de dibujar lo mismo: `atlas` es un grabado sobre papel, `noche` una tierra de
-// puntos de luz y `cartel` papel recortado. Los bandos y los territorios se distinguen por el color y también por su trama.
+// `mapa.ts`. Cada aspecto es otra manera de dibujar lo mismo: `atlas` es una carta grabada, `noche` un relieve con
+// la luz de un lado y `cartel` papel recortado (el suelo, en `suelo.ts`; las maquetas, en `piezas.ts`). Los bandos y los territorios se distinguen por el color y también por su trama.
 import {
   camaraEn,
   comparacionEn,
@@ -211,27 +211,6 @@ export class Pintor {
       x.stroke();
     }
     x.globalAlpha = 1;
-  }
-
-  /** Los puntos de luz de `noche`, clavados al mapa. */
-  private puntos(x: Ctx, c: Camara, color: string) {
-    const v = this.ventana(c);
-    const [g, medias] = this.paso(c, 11);
-    x.fillStyle = color;
-    for (const par of [true, false]) {
-      x.beginPath();
-      for (let j = Math.ceil(v[1] / g); j * g <= v[3]; j++)
-        for (let i = Math.ceil(v[0] / g); i * g <= v[2]; i++) {
-          if ((i % 2 === 0 && j % 2 === 0) !== par) continue;
-          const [px, py] = proyecta(c, this.w, this.h, i * g, j * g);
-          if (px < -9 || py < -9 || px > this.w + 9 || py > this.h + 9) continue;
-          const r = 3.6 * (par ? 1 : medias);
-          if (r < 0.4) continue;
-          x.moveTo(px + r, py);
-          x.arc(px, py, r, 0, 7);
-        }
-      x.fill();
-    }
   }
 
   private copia(nombre: string, de: Ctx, color: string): Ctx {
@@ -917,6 +896,17 @@ export class Pintor {
       const k = nuevo ? llega(d / 10) : 1;
       const n = p.dicho !== undefined && f >= p.dicho ? f - p.dicho : -1;
       const late = nuevo ? Math.sin(Math.PI * tope(d / 12)) : 0;
+      if (this.aspecto === "noche") {
+        // Un lugar habitado es una lumbre en la noche.
+        const lumbre = 62 * k * (1 + 0.05 * Math.sin(f / 5 + p.x));
+        const g = x.createRadialGradient(px, py, 0, px, py, lumbre);
+        g.addColorStop(0, "rgba(255,190,96,.62)");
+        g.addColorStop(0.3, "rgba(255,160,60,.24)");
+        g.addColorStop(1, "rgba(255,140,40,0)");
+        x.globalAlpha = alfa;
+        x.fillStyle = g;
+        x.fillRect(px - lumbre, py - lumbre, lumbre * 2, lumbre * 2);
+      }
       const r = (p.fuerte ? 17 : 11) * (k + 0.35 * late + (n >= 0 ? 0.7 * Math.sin(Math.PI * tope(n / 16)) : 0));
       for (const v of [nuevo ? d : 26, n < 0 ? 26 : n]) {
         if (v >= 26) continue;
@@ -969,8 +959,26 @@ export class Pintor {
 
   // ---- El acabado.
 
-  private acabado(x: Ctx, c: Camara) {
+  private acabado(x: Ctx, c: Camara, f: number, mapa: boolean) {
     const { w, h, p, aspecto } = this;
+    if (mapa && aspecto === "noche") {
+      // Bancos de niebla que cruzan despacio: hay aire entre la cámara y la tierra.
+      for (let i = 0; i < 5; i++) {
+        const r = w * (0.26 + 0.07 * (i % 3));
+        const px = ((i * 0.31 * w + f * (0.7 + 0.22 * i)) % (w + r * 2)) - r;
+        const py = h * (0.12 + ((i * 0.37) % 0.85));
+        const g = x.createRadialGradient(0, 0, 0, 0, 0, r);
+        g.addColorStop(0, "rgba(150,172,226,.13)");
+        g.addColorStop(0.55, "rgba(150,172,226,.06)");
+        g.addColorStop(1, "rgba(150,172,226,0)");
+        x.save();
+        x.translate(px, py);
+        x.scale(1, 0.34);
+        x.fillStyle = g;
+        x.fillRect(-r, -r, r * 2, r * 2);
+        x.restore();
+      }
+    }
     if (c.t > 0.02) {
       // Con el mapa inclinado, lo de arriba está más lejos: la bruma.
       const g = x.createLinearGradient(0, 0, 0, h * 0.3);
@@ -1021,7 +1029,7 @@ export class Pintor {
     const entra = e ? (e.f0 ? tope((f - e.f0 + 1) / 12) : 1) : 0;
     if (e && entra >= 1) {
       this.escenario.pinta(x, e, f);
-      this.acabado(x, { x: 0, y: 0, s: 1, t: 0 });
+      this.acabado(x, { x: 0, y: 0, s: 1, t: 0 }, f, false);
       return;
     }
     const c = cam ?? camaraEn(this.m.camara, f);
@@ -1054,6 +1062,6 @@ export class Pintor {
       x.drawImage(l.canvas, 0, 0);
       x.globalAlpha = 1;
     }
-    this.acabado(x, c);
+    this.acabado(x, c, f, true);
   }
 }
