@@ -23,7 +23,7 @@ usuario le estorban.
 | `camara: [{"r", "en" o "t", "dura"}]` | Mueve la cámara a `r` en ese momento (`dura` en fotogramas, 14) |
 | `empuje` | Lo que se acerca sola en 12 s (0.05; 0 la deja quieta). Sigue de un beat al que lo continúa |
 | `marcas: [{"r", "tipo", "en" o "t"}]` | Sobre la imagen, siguen a la cámara: `marcador` (resaltador; con `es`, la traducción en su lugar), sin tipo (caja roja), `ovalo`, `flecha`, `mano` |
-| `fuente` | La etiqueta de la fuente bajo la captura |
+| `fuente` | La etiqueta de la fuente bajo la captura; en un video de la noticia, su autor (lo pone el director) |
 | `claro` | Página de fondo blanco (el resaltador cambia de mezcla) |
 | `video: {"src", "r", "desde"}` | Un video encima de la imagen, en `r`: el video de un tuit sobre su captura |
 | `foco: {"r", "en", "dura", "forma"}` | Congela el video `dura` segundos, oscurece todo menos `r` y le dibuja un contorno rojo |
@@ -52,7 +52,10 @@ abajo (`rotulo` con `estilo: "traduccion"`): una traducción a medias se lee com
   tarjetas que entran una por una. Un item también puede ser `{"clip", "desde"}` o `{"video", "desde"}`. `ya` es
   cuántas estaban visibles: así se arma «En el video de hoy…» sumando una tarjeta por momento.
 - `{"tipo": "duelo", "izq": {…}, "der": {…}, "marcar": […], "sello": {…}}`: dos contendientes con `img`, `nombre`,
-  `color` y `filas` `{etiqueta, valor, color}`, y un sello de conclusión. Para comparar precios o velocidades reales.
+  `color` y `filas` `{etiqueta, valor, color}`, y un sello de conclusión. El `img` es obligatorio (sin él la escena no se
+  dibuja): un `logos/x.png`, un recorte o un `emoji/x.png` de la plantilla; el `color`, en hexadecimal. Para comparar precios o velocidades reales.
+- Un `img`, `clip` o `video` que nombres en una de estas escenas cuenta como cualquier otro: su `origen` se dice en `clips`
+  o en `imagenes` (con `"archivo": "web/x.png"` si ya está en `public/`), y sin él es ajeno.
 - `{"tipo": "meme", "img", "etiquetas": [{"texto", "x", "y", "rot", "rojo", "tarde"}]}`: una imagen con etiquetas en
   fracciones de la imagen.
 - `{"tipo": "diagrama", "titulo", "nodos", "flechas", "cambios"}`: el mecanismo que se arma con la voz

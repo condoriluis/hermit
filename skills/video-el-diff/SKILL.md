@@ -34,11 +34,13 @@ entregar dile cómo poner la suya. Con varios noticieros, cada uno más es `marc
 
 - **Personalidad**: un noticiero seco y burlón, en español. Cómo se escribe: [`ESTILO.md`](ESTILO.md).
 - **Material original para todo**: de una persona, esa persona; de una web, su captura; de un tuit, el tuit; si hay
-  video oficial, el video. Los chistes llevan metraje encontrado (memes, películas), recortes y rótulos.
+  video oficial, el video. Los chistes salen de lo nuestro: rótulos, sellos, tachados, diagramas, duelos y recortes.
 - **Cada dato es verdadero y sale de su fuente primaria**: su `cita` es el texto literal de la página, y eso es lo que
   se ve resaltado. Si la fuente dice otra cosa que el video del tema, gana la fuente y se lo dices al usuario.
 - **Se renderiza una sola vez.** Lo que veas después va en lo que conviene que mire el usuario, con el segundo.
-- **Derechos:** el metraje encontrado y los recortes entran con su fuente; nada de personas reales generadas con IA ni material de terceros sin licencia.
+- **Lo de otros, con límite.** Cada clip, imagen y meme dice de quién es ([De quién es cada imagen](#de-quién-es-cada-imagen)).
+  Lo que es de otra persona, sin licencia y sin ser la noticia, sale 3 s como mucho, una vez cada dos minutos, y
+  `--revisa` no deja pasar más. Nada de personas reales generadas con IA.
 - Las rutas que le des al usuario van en un bloque de código.
 
 ## El ángulo
@@ -75,7 +77,8 @@ cifras del guion en dígitos, como en la cita.
   },
   "personas": { "nadella": { "nombre": "Satya Nadella", "placa": "SATYA NADELLA · CEO" } },
   "logos": { "microsoft": "sitio:microsoft.com", "openai": "sitio:openai.com" },
-  "clips": { "bobs": { "url": "https://www.youtube.com/watch?v=…", "desde": 41, "hasta": 45, "que": "los Bobs de Office Space entrevistan" } },
+  "clips": { "anuncio": { "url": "https://www.youtube.com/watch?v=…", "desde": 41, "hasta": 44, "origen": "noticia",
+                       "fuente": "blog", "autor": "Microsoft", "que": "el director explica la oferta" } },
   "momentos": [
     { "palabra": "Este lunes", "fuente": "fortune", "rotulo": "LUN 26 OCT", "logo": "microsoft",
       "cita": "Microsoft is offering buyouts to roughly 60,000 employees, or about 27% of its workforce",
@@ -84,8 +87,10 @@ cifras del guion en dígitos, como en la cita.
     { "palabra": "para que se vayan", "titular": "LA SALIDA\nES POR ALLÁ", "color": "rojo", "persona": "nadella" },
     { "palabra": "en el blog", "fuente": "blog", "cita": "The Voluntary Exit Offer is new for us.",
       "es": "La Oferta de Salida Voluntaria es nueva para nosotros.", "sello": "VOLUNTARIA" },
-    { "palabra": "dos Bobs", "clip": "bobs", "rotulo": { "texto": "RECURSOS HUMANOS", "tacha": "CONSULTORES" } },
-    { "palabra": "todo bien", "meme": "This Is Fine", "logo": "microsoft" },
+    { "palabra": "en su video", "clip": "anuncio", "rotulo": { "texto": "DESPIDO", "tacha": "OPORTUNIDAD" } },
+    { "palabra": "todo bien", "v": { "tipo": "duelo",
+        "izq": { "img": "emoji/pastel.png", "nombre": "Lo que dicen", "color": "#35d07f", "filas": [ { "etiqueta": "Se van", "valor": "unos" } ] },
+        "der": { "img": "emoji/abaco.png", "nombre": "Lo que calculan", "color": "#ff3b30", "filas": [ { "etiqueta": "Se van", "valor": "27 %" } ] } } },
     { "palabra": "Básicamente", "diagrama": { "titulo": "A dónde se va el dinero",
         "nodos": [ { "id": "sueldos", "texto": "Tu sueldo", "en": "sueldos" },
                    { "id": "chips", "texto": "Centros de datos", "color": "rojo", "en": "chips" },
@@ -106,19 +111,21 @@ algo nuevo encima (así entra un rótulo en su palabra, sobre la misma captura).
   su lugar; si es un pedazo, en una nota abajo. Dos momentos seguidos de la misma página son una sola toma que baja de
   una cita a la otra. `sin_marca`: se ve sin resaltar. De un post de X, la `url` del post. `ocurrencia: 2` si la cita
   sale dos veces en la página.
-- **`clip`**: el id de `clips` (un tramo de un video: `url`, `desde` y `hasta` en segundos del original, de 1 a 4 s; o
-  uno que ya está en la carpeta del noticiero: `python <skill>/scripts/metraje.py lista`), o `"tema@62"`: el video del
-  tema, desde ese segundo.
+- **`clip`**: el id de `clips` (un tramo de un video: `url` o la referencia de un banco, `desde` y `hasta` en segundos del
+  original, y su `origen`; o uno que ya está en la carpeta del noticiero: `python <skill>/scripts/metraje.py lista`), o
+  `"tema@62"`: el video del tema, desde ese segundo.
 - **`titular`**: texto enorme sobre negro (`\n` parte renglones), con `color` (`fuego`, `sol`, `rojo`, `verde`,
   `azul`, `crema`), `emoji` (uno de `plantilla/public/emoji`, sin `.png`) y `persona` debajo. Para el remate, la
   cifra que es la noticia o la bisagra; no para un dato que tiene fuente.
 - **`meme`**: una plantilla que todos reconocen, por su nombre (`python <skill>/scripts/memes.py [palabras]` las
-  lista), con `etiquetas` (`[{"texto", "x", "y"}]`, en fracciones de la imagen) si las lleva.
+  lista), con `etiquetas` (`[{"texto", "x", "y"}]`, en fracciones de la imagen). Es la foto o el cuadro de otro: cuenta
+  como `ajeno`.
 - **`diagrama`**: el mecanismo, dibujado: de 2 a 8 `nodos` (`id`, `texto` de dos o tres palabras, `color`, `logo`) y
   sus `flechas` (`de`, `a`, `texto`), cada pieza con `en`: la palabra de ese momento en que entra. `cambios` vuelve a
   pintar un nodo cuando la voz lo dice (se pone rojo al fallar, cambia su texto). Es **un solo momento**, largo, que
   dura lo que la explicación: va donde el guion dice «Básicamente,» y la voz explica en serio.
-- **`imagen`**: una foto real, el id de `imagenes` (`{"<id>": {"url": "<la página o la imagen>"}}`).
+- **`imagen`**: una foto real, el id de `imagenes` (`{"<id>": {"url": "<la página, la imagen o la referencia de un banco>",
+  "origen": …}}`; una que ya está en `public/`, con `"archivo": "web/x.png"` en vez de `url`).
 - **`v`**: una escena de [`ESCENAS.md`](ESCENAS.md) tal cual (tarjetas que se apilan, un duelo de cifras). Solo
   entonces lee ESCENAS.md.
 - **`rotulo`**: lo que la voz **no** dice: la cifra exacta cuando la voz redondea, el nombre difícil, la fecha, el
@@ -127,8 +134,7 @@ algo nuevo encima (así entra un rótulo en su palabra, sobre la misma captura).
   una lista. Nunca copia la frase que se oye. Con `tacha`, primero sale ese texto, se tacha y lo cambia el de verdad
   («ACCIONISTAS» → «CORNUDOS»): el chiste que se escribe y no se dice.
 - **`logo`**: el id de `logos` (`{"<id>": "sitio:<dominio>"}`, o `"x:<cuenta>"`, o la URL de la imagen), o una lista:
-  la pegatina de la empresa cae en su nombre y se queda mientras dure la toma. **Cada marca que se nombra, su logo**;
-  encima de un meme, lo vuelve de la noticia.
+  la pegatina de la empresa cae en su nombre y se queda mientras dure la toma. **Cada marca que se nombra, su logo**.
 - **`sello`**: el veredicto en una o dos palabras, de golpe sobre la prueba («FALSO», «VOLUNTARIA»).
 - **`ovalo`, `flecha`, `mano`, `cajas`**: palabras de la cita que se ve, tal cual (o una lista), que se rodean con
   un óvalo, se señalan con una flecha dibujada o con el 👉, o se enmarcan en rojo: la cifra, el nombre. Van en la
@@ -146,6 +152,27 @@ algo nuevo encima (así entra un rótulo en su palabra, sobre la misma captura).
   o la pregunta del gancho, en su caso normal (sin el ALL CAPS del rótulo). Sin él, la portada usa el `gancho` limpio.
 - `quieto: true` en el momento donde la voz lee un documento entero o explica un mecanismo (más de 10 s).
 
+### De quién es cada imagen
+
+Cada `clips.<id>` e `imagenes.<id>` dice su `origen`. El que no lo dice, o dice uno que no se sostiene, cuenta como ajeno.
+
+| `origen` | Qué es | Qué más lleva |
+|---|---|---|
+| `noticia` | Lo que la voz está comentando: el video, la página o el post | `autor` (se ve en pantalla) y `fuente`, el id de `fuentes` de la página que lo trae, de la que el episodio tiene una cita o un dato. `"tema@62"` lo es solo |
+| `licencia` | Material de los bancos: la `url` es su referencia (`mixkit:4421`, `commons:File:…`, `nasa:…`, `archive:…`) y no hace falta decir más: `--revisa` lee en su ficha la licencia de lo de Commons y archive.org, donde hay de todo, y lo que no la deja leer es ajeno. De otro sitio, con permiso o Creative Commons | `licencia`, `autor` y `url`. Las que no dejan ganar dinero (NC) o cambiarlo (ND) no valen. Lo del usuario, `"licencia": "propia"` |
+| `ajeno` | Una película, una serie, un meme, el video de alguien que no es la noticia | `que` y, si se sabe, `autor` |
+
+**Lo ajeno**: 3 s como mucho (unas 8 palabras), uno cada dos minutos, uno solo en un short o por debajo de cuatro minutos,
+nunca al abrir ni en la portada, y con un `rotulo` o un `sello` tuyo encima todo lo que dure. Si algo se pasa, `--revisa`
+dice qué momento es y qué poner en su lugar, y con la voz ya hecha se mide otra vez. **El video de la noticia**: a trozos de
+unos 10 s, con la voz comentándolo; el director escribe su autor encima y no necesita otro rótulo. En un episodio hecho
+antes de estos límites son avisos. Cumplirlos no quita que una plataforma o su dueño reclame: no le digas al usuario que un
+clip está a salvo.
+
+**Lo que declaras es cosa tuya**: el código no ve qué hay dentro de un clip. Una escena de una película es `ajeno` aunque la
+página que la trae esté en `fuentes`. Si el usuario pide una película o un meme concretos, el límite es el mismo: díselo
+en una línea y ofrécele qué poner en su lugar.
+
 **La imagen es la segunda voz**: enseña la prueba de lo que se dice y pone la otra mitad del humor. Lo que
 `hacer.py --revisa` exige, medido en los Code Report de referencia ([`REFERENCIAS.md`](REFERENCIAS.md)): algo nuevo en
 pantalla cada 2 o 3 s, de 4 a 7 rótulos por minuto, un chiste visual por minuto o más, y casi la mitad de la voz
@@ -156,13 +183,14 @@ sobre material real. Lo que no puede medir y decide si se ve:
   dos capas o más casi todo el tiempo.
 - **La versión oficial en la voz, el documento que la desmiente en la imagen**, mejor si es de la propia empresa.
 - **Un chiste visual por frase que lo pida**, en este orden: el nombre propio por su otro sentido (Reflection → el
-  espejo), la metáfora con la escena famosa que hace eso («a sus espaldas» → Bruto), el eufemismo con el meme que dice
-  lo que la voz calla, la frase seca con una cara de reacción. El meme exacto, no una sorpresa cualquiera; y se vuelve
-  de la noticia con un rótulo o el logo encima.
+  espejo), el eufemismo con el rótulo que lo tacha y dice lo que la voz calla, la promesa con un duelo contra la cifra, la
+  frase seca con un sello, el mecanismo que falla con el nodo del diagrama que cambia de nombre.
+  `python <skill>/scripts/metraje.py buscar "<idea>"` da, en ese orden, lo que la plantilla ya dibuja, las páginas de la
+  noticia, los clips con licencia y, al final, los de otros. Un episodio entero se puede hacer sin ninguno de estos.
 - **«Muchos» o «todos»** son de tres a cinco titulares de fuentes distintas, uno por momento.
 - **Abre con la prueba o el clip de la noticia**, no con un titular.
-- **El callback se ve**: la imagen del arranque regresa en el cierre, cambiada (el mismo meme con otro rótulo). Y lo
-  más fuerte se desvía: si la voz compara con un dictador, sale una cara pop furiosa, no la violencia.
+- **El callback se ve**: la imagen del arranque regresa en el cierre, cambiada (la misma captura con otro rótulo). Y lo
+  más fuerte se desvía: si la voz compara con un dictador, sale su frase en un sello, no la violencia.
 
 Qué enseñar por cada cosa que se menciona y las recetas de lo raro (un post de Reddit, el video del tema, una app):
 [`MATERIAL.md`](MATERIAL.md).
@@ -200,7 +228,8 @@ Qué enseñar por cada cosa que se menciona y las recetas de lo raro (un post de
 4. **`momentos.json`**, con Write y en JSON directo (un script que lo genere o un heredoc tardan el doble y se rompen
    con las comillas); las URL de `fuentes`, copiadas de `fuentes/fichas/citas.json`. El primer momento después de la
    frase del logo lleva su base. Luego `python -B -X utf8 <skill>/scripts/hacer.py --revisa --dura <minutos>` (sin
-   fondo, un segundo) hasta que diga ✓: dice todo lo que falla de una vez. Luego, **en segundo plano**:
+   fondo, un segundo) hasta que diga ✓: dice todo lo que falla de una vez, también cada dato que no cuadra con su cita y las
+   páginas que no se pudieron leer. Luego, **en segundo plano**:
    `python -B -X utf8 <skill>/scripts/hacer.py --studio <Voz> --dura <minutos>` (la voz que ya pediste no se repite).
    Si el mensaje trae `Imágenes: con ChatGPT…`, `Imágenes: genéralas con Gemini…` o `Imágenes: genéralas en Google Flow
    con <modelo>…`, súmale `--imagenes chatgpt`, `--imagenes gemini` o `--imagenes "<modelo>"`: genera la portada del
@@ -214,8 +243,9 @@ Qué enseñar por cada cosa que se menciona y las recetas de lo raro (un post de
    `hacer.py` deja dichos (una captura en tira, una cita chica) son de acomodo: no se arreglan con otro render; van en
    lo que conviene que mire el usuario.
 6. **Entrega**: la ruta de `out\el-diff-final.mp4`, el ángulo en una frase, qué corregiste contra las fuentes, qué es
-   material original y qué son gráficos propios, y lo que conviene que mire el usuario (con su segundo). Solo si él
-   pide un cambio: `hacer.py --otra-vez`.
+   material original y qué son gráficos propios, y lo que conviene que mire el usuario (con su segundo). Dale también los
+   créditos de `creditos.md`, listos para la descripción de la publicación; lo que ahí dice «Falta», complétalo antes en
+   `momentos.json`. Solo si él pide un cambio: `hacer.py --otra-vez`.
 
 Si algo que el episodio necesita de verdad no cabe en `momentos.json`, díselo al usuario: falta en el director.
 
