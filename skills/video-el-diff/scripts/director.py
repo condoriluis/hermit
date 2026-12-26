@@ -43,12 +43,12 @@ sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
 sys.path.insert(0, str(SKILL / "scripts"))
 import memes  # noqa: E402
 import origen  # noqa: E402
+from origen import BASES, base_de  # noqa: E402
 from momentos import anclar, busca, errores_mojibake, guardar, leer, normal, palabras_de, parar, roto, titulo_portada  # noqa: E402
 
 RAIZ = Path.cwd()
 PUBLICO = RAIZ / "public"
 TEMA = "clips/tema.mp4"
-BASES = ("fuente", "clip", "titular", "imagen", "meme", "diagrama", "v")
 ANOTACIONES = ("ovalo", "flecha", "mano")
 COLORES = {"fuego", "sol", "rojo", "verde", "azul", "crema"}
 ESTILOS = {"crema", "rojo", "banda", "placa"}
@@ -313,10 +313,6 @@ def diagrama_mal(d: dict, logos: dict) -> list[str]:
 def logos_de(mo: dict) -> list[str]:
     x = mo.get("logo")
     return x if isinstance(x, list) else [x] if x else []
-
-
-def base_de(mo: dict) -> str | None:
-    return next((b for b in BASES if mo.get(b) is not None), None)
 
 
 def de_quien(mo: dict, m: dict) -> str | None:
