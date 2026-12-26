@@ -85,6 +85,7 @@ export const PAQUETES: Record<string, Paquete> = {
       'video-politica',
       'historia-real',
       'datos-animados',
+      'mapas-animados',
       'publicidad'
     ]
   },
