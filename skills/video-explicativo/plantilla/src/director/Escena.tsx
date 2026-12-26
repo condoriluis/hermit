@@ -443,6 +443,9 @@ const TarjetaEnMundo: React.FC<{ p: Paso; en: number; sale: number; children: Re
   );
 };
 
+/** Dónde corta la cámara. */
+const CORTES = TOMAS.filter((t) => t.dura === 1 && t.en > 0).map((t) => t.en);
+
 /** Las tarjetas y los letreros de un video con `aspecto`: en su material, con lo que el Editor les cambió. */
 const TarjetasAspecto: React.FC = () => {
   const f = useCurrentFrame();
@@ -463,6 +466,8 @@ const TarjetasAspecto: React.FC = () => {
       {PASOS.filter(conTarjeta).map((p) => {
         const capa = capas.get(`txt-${p.i + 1}`);
         if (!capa || f < capa.f0 - 2 || f > capa.f1 + 8) return null;
+        // Tras un corte, la tarjeta que salía no sigue saliendo en el plano nuevo: quedaba diminuta encima de la torre.
+        if (CORTES.some((c) => c >= capa.f1 - 2 && f > c)) return null;
         return (
           <TarjetaEnMundo key={p.i} p={p} en={capa.f0} sale={capa.f1}>
             <TarjetaAspecto t={p.tarjeta!} p={p} desde={capa.f0} hasta={capa.f1} textos={capa.textos} />
