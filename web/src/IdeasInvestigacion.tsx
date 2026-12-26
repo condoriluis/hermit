@@ -4,6 +4,7 @@ import {
   esOutlier,
   esVertical,
   guardadosPorMil,
+  malLeidas,
   medible,
   MIN_MUESTRA,
   MIN_VISTAS,
@@ -24,6 +25,7 @@ import type {
   RedVertical,
   Temas,
   TerminoYT,
+  TrabajoYT,
   VideoYT
 } from '../../shared/types'
 import { api } from './api'
@@ -40,6 +42,7 @@ import {
   miniatura,
   meses,
   Portada,
+  REDES,
   sinVistas,
   tuyo,
   xMil
@@ -52,7 +55,13 @@ import { hace, mmss } from '../../shared/formato'
  * en el mismo Edge. Sin sesión, «Iniciar sesión» abre ese Edge en el login de su red; mientras está abierto y falta
  * alguna, se vuelve a mirar cada pocos segundos.
  */
-function CuentasInvestigacion({ canal, trabajando }: { canal: Canal; trabajando: boolean }) {
+export function CuentasInvestigacion({
+  canal,
+  trabajando
+}: {
+  canal: Pick<Canal, 'id' | 'instagram'>
+  trabajando: boolean
+}) {
   const [c, setC] = useState<CuentaInvestigacion | null>(null)
   // La red cuyo login se abrió desde aquí: a esa le toca la indicación de la ventana de Edge.
   const [abierta, setAbierta] = useState<RedVertical | null>(null)
@@ -151,6 +160,119 @@ function Cronometro({ desde }: { desde: number }) {
   return <>{mmss(s)}</>
 }
 
+/**
+ * Lo que un canal vertical aún no buscó, y qué falta para buscarlo. Los Shorts no piden cuenta: sin TikTok ni
+ * Instagram, la investigación sale solo de ellos.
+ */
+export function SinBuscar({ canal, inv, meta }: { canal: Canal; inv: Investigacion | null; meta?: boolean }) {
+  const frases = [...new Set([...canal.semillas, ...canal.vecinos])]
+  if (!inv?.hecha || !frases.length) return null
+  const buscada = new Set(inv.terminos.map((t) => `${t.red ?? 'tiktok'} ${t.termino}`))
+  const como: Record<RedVertical, string> = {
+    tiktok: 'inicia sesión con la cuenta de investigación de TikTok',
+    instagram: meta
+      ? 'inicia sesión con la cuenta de investigación de Instagram'
+      : 'pon el token de Meta en ⚙ Opciones → Llaves de API e inicia sesión con la cuenta de investigación de Instagram',
+    youtube: 'no necesita cuenta'
+  }
+  const faltan = (Object.keys(REDES) as RedVertical[])
+    .map((red) => ({ red, n: frases.filter((f) => !buscada.has(`${red} ${f}`)).length }))
+    .filter((f) => f.n)
+  if (!faltan.length) return null
+  return (
+    <div className="cuentas-investigacion small">
+      {faltan.map(({ red, n }) => (
+        <div key={red} className="cuenta-red">
+          <Logo de={red} chico />
+          <span className="muted">
+            {n === frases.length
+              ? `Aún sin buscar en ${REDES[red]}`
+              : `${n} de ${frases.length} frases sin buscar en ${REDES[red]}`}
+            : {como[red]}. Se {n === 1 ? 'busca' : 'buscan'} al investigar otra vez.
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Lo que una vuelta de antes guardó con las vistas mal leídas, hasta que se lea otra vez. */
+export function MalLeidas({ inv }: { inv: Investigacion }) {
+  const mal = useMemo(() => malLeidas(inv), [inv])
+  const cuantos = [
+    mal.canales.size && `${mal.canales.size} ${mal.canales.size === 1 ? 'canal' : 'canales'}`,
+    mal.terminos.size && `${mal.terminos.size} ${mal.terminos.size === 1 ? 'búsqueda' : 'búsquedas'}`
+  ].filter(Boolean)
+  if (!cuantos.length) return null
+  return (
+    <p className="warn small">
+      Las vistas de {cuantos.join(' y ')} pueden estar mal: YouTube las abrevia («12 mil») y antes se leían como 12. Al
+      investigar otra vez se leen de nuevo; mientras, no te fíes de esas cifras.
+    </p>
+  )
+}
+
+/** Cómo va una investigación, o cómo fue la última: la fase, la barra y el registro, que baja solo mientras se escribe. */
+export function Trabajo({ t }: { t: TrabajoYT }) {
+  const trabajando = t.estado === 'trabajando'
+  const [todo, setTodo] = useState(false)
+  const lista = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    if (trabajando) lista.current?.scrollTo({ top: lista.current.scrollHeight, behavior: 'smooth' })
+  }, [t.pasos.length, trabajando])
+  const pasos = trabajando || todo ? t.pasos : t.pasos.slice(-6)
+  const segundos = Math.round(((t.termino ?? Date.now()) - t.empezo) / 1000)
+  return (
+    <div className={`trabajo ${t.estado}`}>
+      <div className="trabajo-estado">
+        {trabajando && <span className="spinner" />}
+        <strong>
+          {trabajando
+            ? t.fase
+            : t.estado === 'listo'
+              ? 'Última investigación'
+              : t.estado === 'detenido'
+                ? 'Detenida'
+                : 'Falló'}
+        </strong>
+        <span className="muted small">
+          {trabajando ? (
+            <Cronometro desde={t.empezo} />
+          ) : (
+            `${hace(t.termino ?? t.empezo)} · duró ${Math.max(1, Math.round(segundos / 60))} min`
+          )}
+        </span>
+        <span className="spacer" />
+        {!trabajando && t.pasos.length > 6 && (
+          <button className="ghost small" onClick={() => setTodo(!todo)}>
+            {todo ? 'Ver menos' : `Ver los ${t.pasos.length} pasos`}
+          </button>
+        )}
+      </div>
+      {trabajando && (
+        <div className="barra" title={`${t.hecho} de unos ${t.total} pasos`}>
+          <span style={{ width: `${Math.min(100, (t.hecho / Math.max(1, t.total)) * 100)}%` }} />
+        </div>
+      )}
+      <ol className="registro" ref={lista}>
+        {pasos.map((p, i) => (
+          <li key={`${p.at}-${i}`} className={p.tipo}>
+            <span className="registro-icono">{ICONO[p.tipo]}</span>
+            <span className="registro-texto">
+              {p.texto}
+              {p.detalle && <small>{p.detalle}</small>}
+            </span>
+            <time className="muted small">
+              {new Date(p.at).toLocaleTimeString(IDIOMA, { hour: '2-digit', minute: '2-digit' })}
+            </time>
+          </li>
+        ))}
+      </ol>
+      {t.error && <p className="bad small">{t.error}</p>}
+    </div>
+  )
+}
+
 export function Investigacion({
   d,
   vista,
@@ -168,8 +290,6 @@ export function Investigacion({
   const trabajando = t?.estado === 'trabajando'
   const [error, setError] = useState('')
   const [pestana, setPestana] = useState<'outliers' | 'temas' | 'busquedas' | 'canales'>('outliers')
-  const [todo, setTodo] = useState(false)
-  const lista = useRef<HTMLOListElement>(null)
   const tablas = useRef<HTMLDivElement>(null)
 
   // Al elegir una búsqueda, se ven sus outliers.
@@ -179,20 +299,13 @@ export function Investigacion({
     requestAnimationFrame(() => tablas.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }, [filtro])
 
-  // El registro baja solo mientras se escribe.
-  useEffect(() => {
-    if (trabajando) lista.current?.scrollTo({ top: lista.current.scrollHeight, behavior: 'smooth' })
-  }, [t?.pasos.length, trabajando])
-
   const empezar = () => (
     setError(''), api(`/api/ideas/${d.canal.id}/investigar`, {}).then(onCambio, (e) => setError(e.message))
   )
-  const pasos = t ? (trabajando || todo ? t.pasos : t.pasos.slice(-6)) : []
-  const segundos = t ? Math.round(((t.termino ?? Date.now()) - t.empezo) / 1000) : 0
   const toda = d.investigacion
   const inv = vista
-  // Lo que se buscó con términos que ya no están en el perfil: se guarda, pero no cuenta. Una frase vertical son dos
-  // búsquedas (TikTok e Instagram): se cuentan las frases.
+  // Lo que se buscó con términos que ya no están en el perfil: se guarda, pero no cuenta. Una frase vertical son hasta
+  // tres búsquedas, una por red: se cuentan las frases.
   const frases = (x: Investigacion) => new Set(x.terminos.map((t) => t.termino)).size
   const fuera = toda && inv ? frases(toda) - frases(inv) : 0
   const vertical = esVertical(d.canal)
@@ -208,7 +321,7 @@ export function Investigacion({
           {inv?.hecha
             ? `${inv.terminos.length} búsquedas · ${inv.canales.length} ${vertical ? 'cuentas' : 'canales'} · ${inv.videos.filter(esOutlier).length} outliers`
             : vertical
-              ? 'Lo que TikTok e Instagram dicen de tu nicho'
+              ? 'Lo que TikTok, Instagram y YouTube Shorts dicen de tu nicho'
               : 'Lo que YouTube dice de tu nicho'}
         </span>
         <span className="spacer" />
@@ -223,7 +336,7 @@ export function Investigacion({
             onClick={empezar}
             title={
               vertical
-                ? 'Busca cada término en TikTok y en Instagram, abre las cuentas que salen y mide cada video contra su cuenta. Lo hecho en los últimos 3 días no se repite'
+                ? 'Busca cada término en TikTok, en Instagram y en los Shorts de YouTube, abre las cuentas que salen y mide cada video contra su cuenta. Lo hecho en los últimos 3 días no se repite'
                 : 'Busca cada término, abre los canales que salen y mide cada video contra su canal. Lo hecho en los últimos 3 días no se repite'
             }
           >
@@ -233,11 +346,13 @@ export function Investigacion({
       </div>
       {!d.ytdlp && (
         <p className="bad small">
-          Falta yt-dlp para leer {vertical ? 'TikTok e Instagram' : 'YouTube'}: instala el Python de Hermit, o corre
-          «python -m pip install yt-dlp».
+          Falta yt-dlp para leer {vertical ? 'TikTok, Instagram y YouTube Shorts' : 'YouTube'}: instala el Python de
+          Hermit, o corre «python -m pip install yt-dlp».
         </p>
       )}
       {vertical && <CuentasInvestigacion canal={d.canal} trabajando={trabajando} />}
+      {vertical && !trabajando && <SinBuscar canal={d.canal} inv={inv} meta={d.meta} />}
+      {!vertical && inv && <MalLeidas inv={inv} />}
       {vertical && !d.meta && (
         <p className="muted small">
           Sin el token de Meta, las cuentas de Instagram no se miden: sus Reels no tienen vistas ni salen como outliers.
@@ -252,12 +367,14 @@ export function Investigacion({
       )}
       {!toda && !t && vertical && (
         <p className="muted small">
-          Hermit busca cada término en TikTok y en Instagram, cada red con su cuenta de investigación; la de Instagram
-          es una cuenta desechable aparte, nunca {d.canal.instagram ? `@${usuarioDe(d.canal.instagram)}` : 'la tuya'}.
-          Abre las cuentas de los videos más vistos y mide cada video contra la mediana de su cuenta: los que sacan{' '}
-          {OUTLIER} veces o más, con al menos {mil(MIN_VISTAS_VERTICAL)} vistas, son outliers. De los mejores lee los
-          comentarios con más likes, para saber qué pide la gente. También transcribe lo que se dice en cada video y lo
-          agrupa en temas por lo que dicen, aunque estén en otro idioma.
+          Hermit busca cada término en TikTok, en Instagram y en los Shorts de YouTube. TikTok e Instagram piden una
+          cuenta de investigación, desechable y nunca{' '}
+          {d.canal.instagram ? `@${usuarioDe(d.canal.instagram)}` : 'la tuya'}; los Shorts no piden ninguna, y sin las
+          otras la investigación sale solo de ellos. Abre las cuentas de los videos más vistos y mide cada video contra
+          la mediana de su cuenta: los que sacan {OUTLIER} veces o más, con al menos {mil(MIN_VISTAS_VERTICAL)} vistas,
+          son outliers. De los mejores de TikTok lee los comentarios con más likes, para saber qué pide la gente.
+          También transcribe lo que se dice en cada video y lo agrupa en temas por lo que dicen, aunque estén en otro
+          idioma.
         </p>
       )}
       {!toda && !t && !vertical && (
@@ -268,6 +385,12 @@ export function Investigacion({
           que se dice en cada video y lo agrupa en temas por lo que dicen. Tarda unos minutos y no gasta nada.
         </p>
       )}
+      {vertical && !d.api && (toda || t) && (
+        <p className="muted small">
+          Sin la llave de la API de YouTube, las vistas de los Shorts van redondeadas, y su fecha y sus comentarios
+          salen solo de los 30 mejores outliers. Con ella, de todos: ⚙ Opciones → API de YouTube.
+        </p>
+      )}
       {!vertical && !d.api && (toda || t) && (
         <p className="muted small">
           Sin la llave de la API de YouTube, la fecha y los comentarios salen solo de los 30 mejores outliers, uno por
@@ -275,55 +398,7 @@ export function Investigacion({
         </p>
       )}
       {error && <p className="bad small">{error}</p>}
-      {t && (
-        <div className={`trabajo ${t.estado}`}>
-          <div className="trabajo-estado">
-            {trabajando && <span className="spinner" />}
-            <strong>
-              {trabajando
-                ? t.fase
-                : t.estado === 'listo'
-                  ? 'Última investigación'
-                  : t.estado === 'detenido'
-                    ? 'Detenida'
-                    : 'Falló'}
-            </strong>
-            <span className="muted small">
-              {trabajando ? (
-                <Cronometro desde={t.empezo} />
-              ) : (
-                `${hace(t.termino ?? t.empezo)} · duró ${Math.max(1, Math.round(segundos / 60))} min`
-              )}
-            </span>
-            <span className="spacer" />
-            {!trabajando && t.pasos.length > 6 && (
-              <button className="ghost small" onClick={() => setTodo(!todo)}>
-                {todo ? 'Ver menos' : `Ver los ${t.pasos.length} pasos`}
-              </button>
-            )}
-          </div>
-          {trabajando && (
-            <div className="barra" title={`${t.hecho} de unos ${t.total} pasos`}>
-              <span style={{ width: `${Math.min(100, (t.hecho / Math.max(1, t.total)) * 100)}%` }} />
-            </div>
-          )}
-          <ol className="registro" ref={lista}>
-            {pasos.map((p, i) => (
-              <li key={`${p.at}-${i}`} className={p.tipo}>
-                <span className="registro-icono">{ICONO[p.tipo]}</span>
-                <span className="registro-texto">
-                  {p.texto}
-                  {p.detalle && <small>{p.detalle}</small>}
-                </span>
-                <time className="muted small">
-                  {new Date(p.at).toLocaleTimeString(IDIOMA, { hour: '2-digit', minute: '2-digit' })}
-                </time>
-              </li>
-            ))}
-          </ol>
-          {t.error && <p className="bad small">{t.error}</p>}
-        </div>
-      )}
+      {t && <Trabajo t={t} />}
       {inv && inv.videos.length > 0 && (
         <>
           <div className="segmento pestanas" role="tablist" ref={tablas}>
@@ -477,6 +552,9 @@ const ICONO: Record<PasoYT['tipo'], string> = {
   info: '·'
 }
 
+/** Un Short no lleva guardados ni compartidos: no es que sean cero. */
+const NO_LO_DA = 'YouTube no dice los guardados ni los compartidos de un Short'
+
 function Outliers({
   inv,
   canal,
@@ -529,8 +607,7 @@ function Outliers({
       {filtro && (
         <div className="filtro-activo small">
           <span>
-            Solo {vertical ? 'las cuentas' : 'los canales'} que trajo «{filtro}»
-            {vertical ? ', en TikTok y en Instagram' : ''}
+            Solo {vertical ? 'las cuentas' : 'los canales'} que trajo «{filtro}»{vertical ? ', en todas las redes' : ''}
             {vecino ? `, un nicho vecino: mira sus fórmulas de ${vertical ? 'gancho' : 'título'}, no su tema` : ''}
           </span>
           <button className="ficha boton on" onClick={() => onFiltro(null)}>
@@ -624,7 +701,8 @@ function Outliers({
                   {v.titulo}
                 </a>
                 <div className="muted small">
-                  {v.canal} · {dura(v)} · de {v.de.map((d) => `«${d}»`).join(', ')} <Marcas v={v} />
+                  {[v.canal, dura(v)].filter(Boolean).join(' · ')} · de {v.de.map((d) => `«${d}»`).join(', ')}{' '}
+                  <Marcas v={v} />
                   {parecidos(v) && <Parecidos de={parecidos(v)!} videos={porId} />}
                 </div>
                 {v.gancho && (
@@ -647,8 +725,16 @@ function Outliers({
               </td>
               <td className="num x">{veces(v.x!)}</td>
               <td className="num">{mil(v.vistas)}</td>
-              {vertical && <td className="num">{xMil(guardadosPorMil(v))}</td>}
-              {vertical && <td className="num">{xMil(compartidosPorMil(v))}</td>}
+              {vertical && (
+                <td className="num" title={v.red === 'youtube' ? NO_LO_DA : undefined}>
+                  {xMil(guardadosPorMil(v))}
+                </td>
+              )}
+              {vertical && (
+                <td className="num" title={v.red === 'youtube' ? NO_LO_DA : undefined}>
+                  {xMil(compartidosPorMil(v))}
+                </td>
+              )}
               {!vertical && <td className="num muted">{fechaDe(v)}</td>}
               <td className={`num ${sospechoso(v) ? 'bad' : 'muted'}`}>{xMil(porMil(v))}</td>
               {vertical && <td className="num muted">{fechaDe(v)}</td>}
@@ -666,16 +752,28 @@ function Outliers({
 }
 
 /** Dónde se ve una búsqueda vertical por dentro de su red. */
-const buscarEn = (t: TerminoYT) =>
-  t.red === 'instagram'
-    ? `https://www.instagram.com/explore/search/keyword/?q=${encodeURIComponent(t.termino)}`
-    : `https://www.tiktok.com/search?q=${encodeURIComponent(t.termino)}`
+const BUSCADOR: Record<RedVertical, (frase: string) => string> = {
+  tiktok: (q) => `https://www.tiktok.com/search?q=${q}`,
+  instagram: (q) => `https://www.instagram.com/explore/search/keyword/?q=${q}`,
+  youtube: (q) => `https://www.youtube.com/results?search_query=${q}&sp=EgIQCQ%253D%253D`
+}
+/** Cómo llama cada red a sus videos. */
+const SUYOS: Record<RedVertical, string> = { tiktok: 'videos', instagram: 'Reels', youtube: 'Shorts' }
 
 /**
- * Las búsquedas, por frase. En vertical cada frase se busca en TikTok y en Instagram: la frase va una vez, con una fila por
- * red debajo. La búsqueda de Instagram no da vistas; su mediana es la de los Reels cuya cuenta se pudo medir.
+ * Las búsquedas, por frase. En vertical cada frase se busca en TikTok, en Instagram y en los Shorts de YouTube: la
+ * frase va una vez, con una fila por red debajo. La búsqueda de Instagram no da vistas; su mediana es la de los Reels
+ * cuya cuenta se pudo medir.
  */
-function Busquedas({ inv, vertical, onFiltro }: { inv: Investigacion; vertical: boolean; onFiltro(t: string): void }) {
+export function Busquedas({
+  inv,
+  vertical,
+  onFiltro
+}: {
+  inv: Investigacion
+  vertical: boolean
+  onFiltro(t: string): void
+}) {
   const max = Math.max(1, ...inv.terminos.map((t) => t.mediana))
   // Los outliers de una búsqueda son los de su red: los de la otra los cuenta su propia fila.
   const outliersDe = (t: TerminoYT) =>
@@ -683,8 +781,9 @@ function Busquedas({ inv, vertical, onFiltro }: { inv: Investigacion; vertical: 
   const videos = vertical ? 'videos' : 'videos largos'
   const porFrase = new Map<string, TerminoYT[]>()
   for (const t of inv.terminos) porFrase.set(t.termino, [...(porFrase.get(t.termino) ?? []), t])
+  const orden = Object.keys(REDES)
   const grupos = [...porFrase.values()]
-    .map((g) => g.sort((a, b) => Number(a.red === 'instagram') - Number(b.red === 'instagram')))
+    .map((g) => g.sort((a, b) => orden.indexOf(a.red ?? 'tiktok') - orden.indexOf(b.red ?? 'tiktok')))
     .sort((a, b) => Math.max(...b.map((t) => t.mediana)) - Math.max(...a.map((t) => t.mediana)))
   return (
     <div className="tabla-wrap">
@@ -708,14 +807,15 @@ function Busquedas({ inv, vertical, onFiltro }: { inv: Investigacion; vertical: 
           return (
             <tbody key={termino} className="frase">
               {g.map((t, i) => {
-                const ig = t.red === 'instagram'
+                const red = t.red ?? 'tiktok'
+                const ig = red === 'instagram'
                 return (
                   <tr key={t.red ?? 'youtube'}>
                     {i === 0 && (
                       <td rowSpan={g.length}>
                         <button
                           className="titulo-video enlace"
-                          title="Ver los outliers que trajo, de las dos redes"
+                          title="Ver los outliers que trajo, de todas las redes"
                           onClick={() => onFiltro(termino)}
                         >
                           {termino}
@@ -738,10 +838,10 @@ function Busquedas({ inv, vertical, onFiltro }: { inv: Investigacion; vertical: 
                     )}
                     {vertical && (
                       <td className="busqueda-red muted small">
-                        <Logo de={t.red ?? 'tiktok'} chico />
-                        {t.largos} {ig ? 'Reels' : 'videos'} ·{' '}
-                        <a href={buscarEn(t)} target="_blank" rel="noreferrer">
-                          buscar en {ig ? 'Instagram' : 'TikTok'} ↗
+                        <Logo de={red} chico />
+                        {t.largos} {SUYOS[red]} ·{' '}
+                        <a href={BUSCADOR[red](encodeURIComponent(t.termino))} target="_blank" rel="noreferrer">
+                          buscar en {REDES[red]} ↗
                         </a>
                       </td>
                     )}
@@ -772,7 +872,7 @@ function Busquedas({ inv, vertical, onFiltro }: { inv: Investigacion; vertical: 
   )
 }
 
-function Canales({ inv, vertical }: { inv: Investigacion; vertical: boolean }) {
+export function Canales({ inv, vertical }: { inv: Investigacion; vertical: boolean }) {
   // Contados en una pasada: el orden los pedía por cada par de canales, y recorrer los videos cada vez tardaba 80 ms.
   const cuenta = useMemo(() => {
     const cuenta = new Map<string, number>()
@@ -788,9 +888,9 @@ function Canales({ inv, vertical }: { inv: Investigacion; vertical: boolean }) {
       {vertical ? (
         <p className="muted small">
           Cada video se compara con la <strong>mediana</strong> de los últimos videos de su cuenta, sin los fijados: lo
-          que esa cuenta saca normalmente. Es outlier si saca {OUTLIER} veces eso y al menos {mil(MIN_VISTAS_VERTICAL)}{' '}
-          vistas. Con menos de {MIN_MUESTRA} videos, la cuenta no se mide. Los seguidores no entran en el cálculo: solo
-          dan contexto.
+          que esa cuenta saca normalmente. De un canal de YouTube solo cuentan sus Shorts, nunca sus videos largos. Es
+          outlier si saca {OUTLIER} veces eso y al menos {mil(MIN_VISTAS_VERTICAL)} vistas. Con menos de {MIN_MUESTRA}{' '}
+          videos, la cuenta no se mide. Los seguidores no entran en el cálculo: solo dan contexto.
         </p>
       ) : (
         <p className="muted small">
@@ -819,7 +919,7 @@ function Canales({ inv, vertical }: { inv: Investigacion; vertical: boolean }) {
                     <>
                       <Logo de={c.red} chico />
                       <a href={c.url} target="_blank" rel="noreferrer" title={c.nombre}>
-                        @{usuarioDe(c.usuario ?? c.url)}
+                        {c.red === 'youtube' && !c.usuario ? c.nombre : `@${usuarioDe(c.usuario ?? c.url)}`}
                       </a>
                     </>
                   ) : (
@@ -887,8 +987,8 @@ function TablaTemas({ temas, inv, canal }: { temas: Temas; inv: Investigacion; c
     .filter((f) => f.vs.length)
     .sort((a, b) => b.outliers.length - a.outliers.length || b.vs.length - a.vs.length)
   // Cuántos hay de cada red o idioma, de más a menos.
-  const cuantos = (vs: VideoYT[], de: (v: VideoYT) => string) => {
-    const n = new Map<string, number>()
+  const cuantos = <T extends string>(vs: VideoYT[], de: (v: VideoYT) => T) => {
+    const n = new Map<T, number>()
     for (const v of vs) n.set(de(v), (n.get(de(v)) ?? 0) + 1)
     return [...n].sort((a, b) => b[1] - a[1])
   }
@@ -939,7 +1039,7 @@ function TablaTemas({ temas, inv, canal }: { temas: Temas; inv: Investigacion; c
                 {vertical && (
                   <td className="tema-donde">
                     {cuantos(vs, (v) => v.red ?? 'tiktok').map(([red, n]) => (
-                      <span key={red} title={`${n} en ${red === 'instagram' ? 'Instagram' : 'TikTok'}`}>
+                      <span key={red} title={`${n} en ${REDES[red]}`}>
                         <Logo de={red} chico />
                       </span>
                     ))}
