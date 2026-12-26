@@ -48,7 +48,7 @@ export const FICHA: Ficha = {
     { id: "perroCama", tipo: "perro", animal: true, lugar: "dormitorio", semilla: 1, claves: [
       { t: 0, pose: "acostado", pos: [-3.95, 0, 9], giro: 0.45, mira: "nubeCama", mezcla: 0 },
       { t: cuando("Ya nadie") - 0.02, pos: [-3.2, 0, -5.1], mezcla: 0 },
-      { t: cuando("Ya nadie") + 0.9, cara: "dormido", mezcla: 1.1 },
+      { t: cuando("Ya nadie") + 1.9, cara: "dormido", mezcla: 1.1 },
     ] },
   ],
   objetos: [
@@ -61,7 +61,7 @@ export const FICHA: Ficha = {
   },
   planos: [
     { t: 0, sala: "cocina", sujeto: "perroCocina", con: "ventanal", tipo: "entero", angulo: "izq", mov: "acercar" },
-    { t: cuando("este perro"), sala: "cocina", sujeto: "perroCocina", tipo: "primer", angulo: "perfilIzq", mov: "acercar" },
+    { t: cuando("este perro"), sala: "cocina", sujeto: "perroCocina", tipo: "primer", angulo: "perfilIzq", mov: "acercar", entrada: "corte" },
     { t: cuando("Tiene comida"), sala: "cocina", sujeto: "comida", tipo: "detalle", angulo: "izq", mov: "acercar" },
     { t: cuando("tiene a Lía"), sala: "cocina", sujeto: "perroCocina", con: "liaCocina", tipo: "entero", angulo: "dcha", mov: "acercar", entrada: "corte" },
     { t: cuando("Qué le falta"), sala: "cocina", sujeto: "perroCocina", tipo: "medio", angulo: "izq", mov: "acercar" },
