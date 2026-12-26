@@ -1,0 +1,216 @@
+{
+  "mundo": {
+    "personajes": {
+      "Abuela": {
+        "pelo": "recogido",
+        "color_pelo": "canoso",
+        "prenda": "vestido",
+        "color": "turquesa",
+        "piel": "clara",
+        "talla": "mayor",
+        "lentes": true
+      },
+      "Elena niña": {
+        "pelo": "largo",
+        "color_pelo": "negro",
+        "prenda": "sudadera",
+        "color": "mostaza",
+        "piel": "clara",
+        "talla": "nino"
+      },
+      "Tomás": {
+        "pelo": "rizado",
+        "color_pelo": "castano",
+        "prenda": "camisa",
+        "color": "rojo",
+        "piel": "media",
+        "talla": "nino"
+      },
+      "Niña": {
+        "pelo": "melena",
+        "color_pelo": "rubio",
+        "prenda": "vestido",
+        "color": "rosa",
+        "piel": "media",
+        "talla": "nino"
+      },
+      "Elena": { "pelo": "largo", "color_pelo": "negro", "prenda": "abrigo", "color": "mostaza", "piel": "clara" }
+    }
+  },
+  "formato": "vertical",
+  "version": "corta",
+  "monetizar": true,
+  "origen": "ficcion",
+  "tono": "hogar",
+  "portada_titulo": "El plato de más",
+  "gancho": "Cada noche servía un plato de más",
+  "cierre": "Hay ayudas que se dan a oscuras",
+  "escenas": [
+    {
+      "palabra": "Mi abuela servía",
+      "trato": "persona",
+      "en": "comedor",
+      "luz": "noche",
+      "plano": "medio",
+      "mira": "Abuela",
+      "sobre": ["plato"],
+      "quien": [{ "es": "Abuela", "donde": "centro", "hace": "lleva", "lleva": "plato", "entra": "izquierda" }]
+    },
+    {
+      "palabra": "Y en esa casa",
+      "trato": "lugar",
+      "plano": "general",
+      "como": "corte",
+      "sobre": ["plato", "plato"],
+      "quien": [{ "es": "Abuela", "donde": "mesa", "hace": "sentado", "lleva": null }]
+    },
+    {
+      "palabra": "Yo pasaba",
+      "trato": "persona",
+      "en": "calle",
+      "luz": "dia",
+      "plano": "general",
+      "rotulo": "Aquel verano",
+      "quien": [
+        { "es": "Elena niña", "donde": "centro", "entra": "izquierda", "lleva": "maleta" },
+        { "es": "Abuela", "donde": "lado", "hace": "saluda", "mira": "izquierda" }
+      ]
+    },
+    { "palabra": "creía que", "trato": "objeto", "dibujo": "plato", "en": "comedor", "luz": "noche" },
+    { "palabra": "para mi abuelo", "trato": "objeto", "dibujo": "foto", "manos": "Elena niña" },
+    {
+      "palabra": "Así que nunca",
+      "trato": "persona",
+      "sobre": ["plato", "plato"],
+      "plano": "medio",
+      "quien": [
+        { "es": "Abuela", "donde": "mesa", "hace": "come" },
+        { "es": "Elena niña", "donde": "ventana", "hace": "pie" }
+      ]
+    },
+    {
+      "palabra": "Pero cada mañana",
+      "trato": "paso",
+      "a": "alba",
+      "sobre": ["plato"],
+      "quien": [{ "es": "Elena niña", "donde": "ventana", "hace": "mira_abajo" }]
+    },
+    {
+      "palabra": "Una noche",
+      "trato": "persona",
+      "en": "escalera",
+      "luz": "noche",
+      "quien": [{ "es": "Elena niña", "donde": "sentado", "hace": "sentado" }],
+      "plano": "medio"
+    },
+    { "palabra": "A las once", "trato": "cifra", "cifra": "23:15", "forma": "reloj" },
+    {
+      "palabra": "No entró",
+      "trato": "lugar",
+      "en": "cocina",
+      "luz": "noche",
+      "plano": "general",
+      "como": "corte",
+      "mira": "centro",
+      "sobre": ["plato"],
+      "quien": []
+    },
+    {
+      "palabra": "Entró un niño",
+      "trato": "giro",
+      "frase": "No era un fantasma. Era un niño",
+      "mira": "Tomás",
+      "quien": [{ "es": "Tomás", "donde": "centro", "entra": "derecha" }]
+    },
+    {
+      "palabra": "Era Tomás",
+      "trato": "persona",
+      "plano": "medio",
+      "mira": "Tomás",
+      "quien": [{ "es": "Tomás", "donde": "mesa", "hace": "come" }],
+      "planos": [{ "palabra": "comió despacio", "mira": "Tomás", "plano": "cerca" }]
+    },
+    { "palabra": "Y se fue", "trato": "lugar", "plano": "medio", "mira": "mesa", "sobre": [], "quien": [] },
+    {
+      "palabra": "Al día siguiente",
+      "trato": "persona",
+      "luz": "dia",
+      "en": "cocina",
+      "plano": "general",
+      "quien": [
+        { "es": "Abuela", "donde": "estufa", "hace": "tiende" },
+        { "es": "Elena niña", "donde": "centro", "entra": "izquierda" }
+      ]
+    },
+    {
+      "palabra": "Su madre trabaja",
+      "trato": "persona",
+      "en": "calle",
+      "luz": "noche",
+      "plano": "medio",
+      "quien": [{ "es": "Tomás", "donde": "farol", "hace": "mira_arriba" }]
+    },
+    {
+      "palabra": "Por eso yo",
+      "trato": "persona",
+      "en": "cocina",
+      "luz": "dia",
+      "plano": "cerca",
+      "mira": "Abuela",
+      "quien": [
+        { "es": "Abuela", "donde": "estufa", "hace": "pie", "mira": "izquierda" },
+        { "es": "Elena niña", "donde": "lado", "mira": "derecha" }
+      ]
+    },
+    {
+      "palabra": "Pasaron veinte",
+      "trato": "paso",
+      "a": "tarde",
+      "plano": "general",
+      "quien": [{ "es": "Elena", "donde": "centro", "hace": "pie" }]
+    },
+    {
+      "palabra": "Este otoño",
+      "trato": "persona",
+      "sobre": ["caja"],
+      "plano": "medio",
+      "quien": [{ "es": "Elena", "donde": "estufa", "hace": "toca" }]
+    },
+    { "palabra": "detrás de la radio", "trato": "objeto", "dibujo": "radio" },
+    { "palabra": "una nota", "trato": "objeto", "dibujo": "carta", "manos": "Elena" },
+    {
+      "palabra": "Gracias por",
+      "trato": "mensaje",
+      "con": "Tomás",
+      "papel": true,
+      "mensajes": [{ "de": "otro", "texto": "Gracias por no encender la luz." }]
+    },
+    {
+      "palabra": "Anoche puse",
+      "trato": "persona",
+      "en": "comedor",
+      "luz": "noche",
+      "plano": "medio",
+      "sobre": ["plato"],
+      "quien": [{ "es": "Elena", "donde": "centro", "hace": "lleva", "lleva": "plato", "entra": "izquierda" }]
+    },
+    {
+      "palabra": "La niña",
+      "trato": "persona",
+      "en": "escalera",
+      "luz": "noche",
+      "plano": "cerca",
+      "quien": [{ "es": "Niña", "donde": "sentado", "hace": "abatido" }]
+    },
+    {
+      "palabra": "Así que serví",
+      "trato": "lugar",
+      "en": "comedor",
+      "luz": "noche",
+      "plano": "general",
+      "sobre": ["plato", "plato"],
+      "quien": [{ "es": "Elena", "donde": "centro" }]
+    },
+    { "palabra": "Y apagué", "trato": "lugar", "plano": "medio", "mira": "mesa", "luces": "apaga" }
+  ]
+}

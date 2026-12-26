@@ -1,0 +1,1909 @@
+{
+  "mundo": {
+    "personajes": {
+      "Bruno": {
+        "pelo": "corto",
+        "color_pelo": "negro",
+        "prenda": "uniforme",
+        "color": "azul",
+        "piel": "media",
+        "lentes": true
+      },
+      "Irene": {
+        "pelo": "recogido",
+        "color_pelo": "castano",
+        "prenda": "abrigo",
+        "color": "rojo",
+        "piel": "clara"
+      },
+      "Julián": {
+        "pelo": "gorra",
+        "color_pelo": "canoso",
+        "prenda": "chaqueta",
+        "color": "mostaza",
+        "piel": "clara",
+        "talla": "mayor",
+        "barba": true
+      },
+      "Julián joven": {
+        "pelo": "gorra",
+        "color_pelo": "castano",
+        "prenda": "chaqueta",
+        "color": "mostaza",
+        "piel": "clara"
+      },
+      "Irene niña": {
+        "pelo": "recogido",
+        "color_pelo": "castano",
+        "prenda": "vestido",
+        "color": "rojo",
+        "piel": "clara",
+        "talla": "nino"
+      },
+      "Marta": {
+        "pelo": "melena",
+        "color_pelo": "rubio",
+        "prenda": "chaqueta",
+        "color": "morado",
+        "piel": "media"
+      }
+    }
+  },
+  "formato": "horizontal",
+  "version": "larga",
+  "origen": "ficcion",
+  "tono": "noche",
+  "portada_titulo": "La maleta que suena",
+  "gancho": "Una maleta perdida me llamó papá",
+  "cierre": "Contesta. Aunque no sea para ti",
+  "escenas": [
+    {
+      "palabra": "A las diez",
+      "trato": "objeto",
+      "en": "deposito",
+      "luz": "noche",
+      "dibujo": "maleta",
+      "suena": "telefono",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        }
+      ],
+      "sobre": ["taza"]
+    },
+    {
+      "palabra": "Llevaba once meses",
+      "trato": "lugar",
+      "mira": "estante",
+      "plano": "medio",
+      "hora": "22:14"
+    },
+    {
+      "palabra": "La abrí",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "hace": "mira_abajo"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Bruno",
+      "sobre": ["maleta"]
+    },
+    {
+      "palabra": "una mujer me",
+      "trato": "llamada",
+      "en": "deposito",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Bruno",
+          "en": "deposito"
+        },
+        {
+          "es": "Irene",
+          "en": "dormitorio"
+        }
+      ]
+    },
+    {
+      "palabra": "Yo no tengo",
+      "trato": "persona",
+      "en": "deposito",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "centro",
+          "hace": "telefono",
+          "lleva": "telefono"
+        }
+      ],
+      "plano": "cerca",
+      "mira": "Bruno",
+      "sobre": ["maleta"]
+    },
+    {
+      "palabra": "Pero dije",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "centro",
+          "hace": "telefono",
+          "lleva": "telefono"
+        }
+      ],
+      "plano": "detalle",
+      "mira": "Bruno",
+      "como": "corte"
+    },
+    {
+      "palabra": "Me llamo Bruno",
+      "trato": "capitulo",
+      "titulo": "La maleta",
+      "en": "estacion",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "centro",
+          "entra": "izquierda"
+        }
+      ],
+      "hora": "21:40"
+    },
+    {
+      "palabra": "Pasan cuatro",
+      "trato": "lugar",
+      "plano": "medio",
+      "mira": "tren",
+      "tren": "sale",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "centro"
+        }
+      ]
+    },
+    {
+      "palabra": "y se olvidan",
+      "trato": "persona",
+      "en": "deposito",
+      "luz": "noche",
+      "plano": "medio",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "lleva": "paraguas",
+          "entra": "derecha"
+        }
+      ],
+      "mira": "Bruno"
+    },
+    {
+      "palabra": "una jaula",
+      "trato": "lugar",
+      "mira": "estante2",
+      "plano": "cerca"
+    },
+    {
+      "palabra": "Yo le pongo",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "escribe"
+        }
+      ],
+      "plano": "cerca",
+      "mira": "Bruno",
+      "sobre": ["cuaderno"]
+    },
+    {
+      "palabra": "Si en doce",
+      "trato": "cifra",
+      "cifra": "12",
+      "pie": "meses y se subasta",
+      "forma": "numero"
+    },
+    {
+      "palabra": "Esa es",
+      "trato": "persona",
+      "en": "oficina",
+      "luz": "tarde",
+      "quien": [
+        {
+          "es": "Marta",
+          "donde": "mesa",
+          "hace": "sentado"
+        },
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "mira": "izquierda"
+        }
+      ],
+      "plano": "medio"
+    },
+    {
+      "palabra": "Aquella maleta",
+      "trato": "objeto",
+      "en": "estacion",
+      "luz": "alba",
+      "dibujo": "maleta",
+      "quien": []
+    },
+    {
+      "palabra": "Apareció una",
+      "trato": "lugar",
+      "plano": "general",
+      "rotulo": "Noviembre, andén tres",
+      "quien": [],
+      "sobre": ["maleta"]
+    },
+    {
+      "palabra": "Dentro nadie",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "hace": "mira_abajo",
+          "entra": "derecha",
+          "mira": "izquierda"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Bruno"
+    },
+    {
+      "palabra": "La subí",
+      "trato": "persona",
+      "en": "deposito",
+      "luz": "dia",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "estante2",
+          "hace": "toca",
+          "lleva": "maleta"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Bruno"
+    },
+    {
+      "palabra": "Hasta aquel",
+      "trato": "lugar",
+      "en": "deposito",
+      "luz": "noche",
+      "tiempo": "lluvia",
+      "plano": "general",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "lee"
+        }
+      ],
+      "hora": "22:14",
+      "suena": "trueno",
+      "sobre": ["taza"]
+    },
+    {
+      "palabra": "algo empezó",
+      "trato": "lugar",
+      "mira": "estante",
+      "plano": "cerca",
+      "suena": "telefono"
+    },
+    {
+      "palabra": "Tardé en",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "estante"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Bruno"
+    },
+    {
+      "palabra": "Cuando abrí",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "hace": "mira_abajo"
+        }
+      ],
+      "plano": "cerca",
+      "mira": "Bruno",
+      "sobre": ["maleta"]
+    },
+    {
+      "palabra": "Decía un",
+      "trato": "objeto",
+      "dibujo": "telefono",
+      "manos": "Bruno"
+    },
+    {
+      "palabra": "Contesté para",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "hace": "telefono",
+          "lleva": "telefono"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Bruno"
+    },
+    {
+      "palabra": "Papá dijo",
+      "trato": "llamada",
+      "en": "deposito",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Bruno",
+          "en": "deposito"
+        },
+        {
+          "es": "Irene",
+          "en": "dormitorio"
+        }
+      ]
+    },
+    {
+      "palabra": "No supe",
+      "trato": "persona",
+      "en": "deposito",
+      "luz": "noche",
+      "tiempo": "lluvia",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "hace": "telefono",
+          "lleva": "telefono"
+        }
+      ],
+      "plano": "cerca",
+      "mira": "Bruno",
+      "sobre": ["maleta"]
+    },
+    {
+      "palabra": "Ella lloró",
+      "trato": "persona",
+      "en": "dormitorio",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "cama",
+          "hace": "abatido"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Irene"
+    },
+    {
+      "palabra": "Pensé que",
+      "trato": "capitulo",
+      "titulo": "La mentira",
+      "en": "calle",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "centro",
+          "entra": "derecha"
+        }
+      ]
+    },
+    {
+      "palabra": "Pero el jueves",
+      "trato": "persona",
+      "en": "deposito",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "telefono_sentado",
+          "lleva": "telefono"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Bruno",
+      "sobre": ["maleta"],
+      "hora": "22:14"
+    },
+    {
+      "palabra": "Que tenía un",
+      "trato": "lugar",
+      "en": "cafe",
+      "luz": "dia",
+      "plano": "general",
+      "rotulo": "Puerto Alba",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "barra"
+        }
+      ]
+    },
+    {
+      "palabra": "el último pueblo",
+      "trato": "lugar",
+      "en": "playa",
+      "luz": "tarde",
+      "plano": "general",
+      "quien": []
+    },
+    {
+      "palabra": "Que se le",
+      "trato": "persona",
+      "en": "cafe",
+      "luz": "dia",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "barra",
+          "hace": "piensa"
+        }
+      ],
+      "plano": "cerca",
+      "mira": "Irene"
+    },
+    {
+      "palabra": "Yo decía",
+      "trato": "llamada",
+      "en": "deposito",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Bruno",
+          "en": "deposito",
+          "donde": "mesa"
+        },
+        {
+          "es": "Irene",
+          "en": "cafe",
+          "donde": "mesa"
+        }
+      ]
+    },
+    {
+      "palabra": "Ella hablaba",
+      "trato": "cifra",
+      "en": "cafe",
+      "luz": "noche",
+      "cifra": "20",
+      "pie": "minutos exactos, cada jueves",
+      "forma": "numero",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "mesa",
+          "hace": "telefono_sentado",
+          "lleva": "telefono"
+        }
+      ]
+    },
+    {
+      "palabra": "y se despedía",
+      "trato": "persona",
+      "en": "dormitorio",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "ventana"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Irene",
+      "planos": [
+        {
+          "palabra": "Hasta el jueves",
+          "mira": "ventana",
+          "plano": "cerca"
+        }
+      ]
+    },
+    {
+      "palabra": "Al mes",
+      "trato": "persona",
+      "en": "cocina",
+      "luz": "tarde",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "come"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Bruno",
+      "sobre": ["plato"]
+    },
+    {
+      "palabra": "en un cuarto",
+      "trato": "lugar",
+      "plano": "general",
+      "mira": "centro",
+      "planos": [
+        {
+          "palabra": "con una silla",
+          "mira": "Bruno",
+          "plano": "cerca"
+        }
+      ]
+    },
+    {
+      "palabra": "Un miércoles",
+      "trato": "persona",
+      "en": "calle",
+      "luz": "dia",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "centro",
+          "lleva": "bolso",
+          "entra": "izquierda"
+        }
+      ],
+      "plano": "general",
+      "planos": [
+        {
+          "palabra": "solo para",
+          "mira": "Bruno",
+          "plano": "medio"
+        }
+      ]
+    },
+    {
+      "palabra": "Una noche",
+      "trato": "persona",
+      "en": "deposito",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "lee",
+          "lleva": "telefono"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Bruno",
+      "sobre": ["taza"]
+    },
+    {
+      "palabra": "Decía he",
+      "trato": "mensaje",
+      "con": "Irene",
+      "mensajes": [
+        {
+          "de": "otro",
+          "texto": "He encontrado tu radio. Todavía funciona",
+          "palabra": "he encontrado"
+        },
+        {
+          "de": "yo",
+          "texto": "Me alegro mucho",
+          "palabra": "me alegraba"
+        },
+        {
+          "de": "otro",
+          "texto": "¿Por qué te fuiste sin despedirte?",
+          "palabra": "Por qué te"
+        }
+      ]
+    },
+    {
+      "palabra": "Dejé el",
+      "trato": "persona",
+      "en": "cocina",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "abatido"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Bruno",
+      "sobre": ["telefono"]
+    },
+    {
+      "palabra": "Ya no era",
+      "trato": "paso",
+      "a": "alba",
+      "plano": "general",
+      "mira": "centro"
+    },
+    {
+      "palabra": "Había un hombre",
+      "trato": "recuerdo",
+      "en": "playa",
+      "luz": "tarde",
+      "quien": [
+        {
+          "es": "Julián joven",
+          "donde": "orilla2"
+        },
+        {
+          "es": "Irene niña",
+          "donde": "orilla"
+        }
+      ],
+      "plano": "general"
+    },
+    {
+      "palabra": "Y yo le",
+      "trato": "persona",
+      "en": "cocina",
+      "luz": "alba",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "ventana"
+        }
+      ],
+      "plano": "cerca",
+      "mira": "Bruno"
+    },
+    {
+      "palabra": "En octubre",
+      "trato": "capitulo",
+      "titulo": "La batería",
+      "en": "oficina",
+      "luz": "dia",
+      "quien": [
+        {
+          "es": "Marta",
+          "donde": "mesa",
+          "hace": "sentado"
+        },
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "entra": "derecha",
+          "mira": "izquierda"
+        }
+      ]
+    },
+    {
+      "palabra": "Los objetos",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Marta",
+          "donde": "mesa",
+          "hace": "escribe"
+        },
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "hace": "mira_abajo",
+          "mira": "izquierda",
+          "lleva": "papel"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Marta"
+    },
+    {
+      "palabra": "El número",
+      "trato": "cifra",
+      "cifra": "41",
+      "pie": "una maleta amarilla, sin dueño",
+      "forma": "recibo",
+      "arriba": "Lote"
+    },
+    {
+      "palabra": "En tres semanas",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Marta",
+          "donde": "archivo",
+          "hace": "toca"
+        },
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "mira": "izquierda",
+          "lleva": "papel"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Bruno"
+    },
+    {
+      "palabra": "Así que esa",
+      "trato": "persona",
+      "en": "deposito",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "hace": "mira_abajo"
+        }
+      ],
+      "plano": "general",
+      "sobre": ["maleta"],
+      "planos": [
+        {
+          "palabra": "buscando al",
+          "mira": "Bruno",
+          "plano": "cerca"
+        }
+      ]
+    },
+    {
+      "palabra": "unos zapatos",
+      "trato": "objeto",
+      "dibujo": "zapatos"
+    },
+    {
+      "palabra": "una foto",
+      "trato": "objeto",
+      "dibujo": "foto",
+      "manos": "Bruno"
+    },
+    {
+      "palabra": "Y un billete",
+      "trato": "objeto",
+      "dibujo": "boleto",
+      "manos": "Bruno"
+    },
+    {
+      "palabra": "Guardé todo",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "centro",
+          "hace": "mira_abajo",
+          "lleva": "telefono"
+        }
+      ],
+      "plano": "cerca",
+      "mira": "Bruno",
+      "sobre": ["maleta"]
+    },
+    {
+      "palabra": "Tenía la batería",
+      "trato": "giro",
+      "frase": "Alguien lo cargaba",
+      "mira": "Bruno"
+    },
+    {
+      "palabra": "Llevaba casi",
+      "trato": "lugar",
+      "mira": "estante",
+      "plano": "medio",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "estante"
+        }
+      ],
+      "planos": [
+        {
+          "palabra": "y no se había",
+          "mira": "estante2",
+          "plano": "cerca"
+        }
+      ]
+    },
+    {
+      "palabra": "Alguien entraba",
+      "trato": "lugar",
+      "mira": "puerta",
+      "plano": "medio",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "centro",
+          "mira": "izquierda"
+        }
+      ],
+      "planos": [
+        {
+          "palabra": "Alguien que quería",
+          "mira": "Bruno",
+          "plano": "cerca"
+        }
+      ]
+    },
+    {
+      "palabra": "Pregunté a",
+      "trato": "persona",
+      "en": "oficina",
+      "luz": "tarde",
+      "quien": [
+        {
+          "es": "Marta",
+          "donde": "mesa",
+          "hace": "sentado"
+        },
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "mira": "izquierda"
+        }
+      ],
+      "plano": "general",
+      "planos": [
+        {
+          "palabra": "Aquí todo",
+          "mira": "Marta",
+          "plano": "cerca"
+        }
+      ]
+    },
+    {
+      "palabra": "Los de la",
+      "trato": "persona",
+      "en": "estacion",
+      "luz": "dia",
+      "quien": [
+        {
+          "es": "Julián",
+          "donde": "lejos"
+        },
+        {
+          "es": "Marta",
+          "donde": "centro"
+        }
+      ],
+      "plano": "general",
+      "mira": "centro",
+      "planos": [
+        {
+          "palabra": "los de la limpieza",
+          "mira": "Julián",
+          "plano": "medio"
+        }
+      ]
+    },
+    {
+      "palabra": "El domingo",
+      "trato": "capitulo",
+      "titulo": "El andén tres",
+      "en": "deposito",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        }
+      ],
+      "hora": "02:50"
+    },
+    {
+      "palabra": "Apagué la",
+      "trato": "persona",
+      "luces": "apaga",
+      "plano": "medio",
+      "mira": "Bruno"
+    },
+    {
+      "palabra": "Dieron las tres",
+      "trato": "lugar",
+      "mira": "reloj",
+      "plano": "cerca"
+    },
+    {
+      "palabra": "A las cinco",
+      "trato": "cifra",
+      "cifra": "05:10",
+      "forma": "reloj"
+    },
+    {
+      "palabra": "La puerta se",
+      "trato": "lugar",
+      "mira": "puerta",
+      "plano": "medio",
+      "puerta": "abre",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        }
+      ]
+    },
+    {
+      "palabra": "Entró un",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        },
+        {
+          "es": "Julián",
+          "donde": "centro",
+          "entra": "izquierda"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Julián"
+    },
+    {
+      "palabra": "Fue directo",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        },
+        {
+          "es": "Julián",
+          "donde": "estante"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Julián"
+    },
+    {
+      "palabra": "Abrió la maleta",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        },
+        {
+          "es": "Julián",
+          "donde": "estante2",
+          "hace": "toca"
+        }
+      ],
+      "plano": "cerca",
+      "mira": "Julián"
+    },
+    {
+      "palabra": "Y yo lo",
+      "trato": "giro",
+      "frase": "Era el hombre que barría mi andén",
+      "mira": "Julián",
+      "quien": [
+        {
+          "es": "Julián",
+          "donde": "estante2",
+          "mira": "izquierda"
+        }
+      ]
+    },
+    {
+      "palabra": "Llevaba años",
+      "trato": "persona",
+      "en": "estacion",
+      "luz": "alba",
+      "quien": [
+        {
+          "es": "Julián",
+          "donde": "lado",
+          "hace": "mira_abajo"
+        },
+        {
+          "es": "Bruno",
+          "donde": "centro",
+          "entra": "izquierda"
+        }
+      ],
+      "plano": "general",
+      "planos": [
+        {
+          "palabra": "y nunca le",
+          "mira": "Julián",
+          "plano": "cerca"
+        }
+      ]
+    },
+    {
+      "palabra": "Encendí la",
+      "trato": "persona",
+      "en": "deposito",
+      "luz": "noche",
+      "luces": "enciende",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        },
+        {
+          "es": "Julián",
+          "donde": "centro",
+          "mira": "derecha"
+        }
+      ],
+      "plano": "general",
+      "planos": [
+        {
+          "palabra": "No se asustó",
+          "mira": "Julián",
+          "plano": "cerca"
+        }
+      ]
+    },
+    {
+      "palabra": "y me lo",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        },
+        {
+          "es": "Julián",
+          "donde": "centro",
+          "hace": "mira_abajo",
+          "mira": "derecha"
+        }
+      ],
+      "plano": "medio"
+    },
+    {
+      "palabra": "Había tenido",
+      "trato": "recuerdo",
+      "en": "playa",
+      "luz": "dia",
+      "quien": [
+        {
+          "es": "Julián joven",
+          "donde": "centro"
+        },
+        {
+          "es": "Irene niña",
+          "donde": "lado",
+          "hace": "saluda",
+          "mira": "izquierda"
+        }
+      ],
+      "plano": "general",
+      "rotulo": "Diecinueve años antes",
+      "planos": [
+        {
+          "palabra": "una barca",
+          "mira": "barco",
+          "plano": "medio"
+        }
+      ]
+    },
+    {
+      "palabra": "Un invierno",
+      "trato": "recuerdo",
+      "en": "playa",
+      "luz": "noche",
+      "tiempo": "lluvia",
+      "quien": [
+        {
+          "es": "Julián joven",
+          "donde": "orilla"
+        }
+      ],
+      "plano": "medio",
+      "suena": "trueno"
+    },
+    {
+      "palabra": "Le dijo a",
+      "trato": "recuerdo",
+      "en": "salon",
+      "luz": "tarde",
+      "quien": [
+        {
+          "es": "Julián joven",
+          "donde": "centro",
+          "hace": "agachado"
+        },
+        {
+          "es": "Irene niña",
+          "donde": "lado",
+          "mira": "izquierda"
+        }
+      ],
+      "plano": "medio"
+    },
+    {
+      "palabra": "Era jueves",
+      "trato": "recuerdo",
+      "en": "estacion",
+      "luz": "noche",
+      "tren": "sale",
+      "hora": "22:14",
+      "quien": [
+        {
+          "es": "Julián joven",
+          "donde": "via"
+        }
+      ],
+      "plano": "general"
+    },
+    {
+      "palabra": "No encontró",
+      "trato": "persona",
+      "en": "calle",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Julián joven",
+          "donde": "farol",
+          "hace": "mira_abajo"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Julián joven"
+    },
+    {
+      "palabra": "Dejó pasar",
+      "trato": "cifra",
+      "cifra": "19",
+      "pie": "años sin volver",
+      "forma": "numero"
+    },
+    {
+      "palabra": "Hace un año",
+      "trato": "persona",
+      "en": "escalera",
+      "luz": "tarde",
+      "quien": [
+        {
+          "es": "Julián",
+          "donde": "buzon",
+          "hace": "toca",
+          "lleva": "papel"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Julián",
+      "planos": [
+        {
+          "palabra": "con un número",
+          "mira": "buzon",
+          "plano": "cerca"
+        }
+      ]
+    },
+    {
+      "palabra": "Y ella llamó",
+      "trato": "persona",
+      "en": "dormitorio",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "puerta",
+          "hace": "telefono",
+          "lleva": "telefono"
+        }
+      ],
+      "plano": "cerca",
+      "mira": "Irene"
+    },
+    {
+      "palabra": "Pero no fui",
+      "trato": "persona",
+      "en": "deposito",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Julián",
+          "donde": "centro",
+          "hace": "mira_abajo"
+        },
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        }
+      ],
+      "plano": "cerca",
+      "mira": "Julián"
+    },
+    {
+      "palabra": "Así que dejó",
+      "trato": "persona",
+      "en": "estacion",
+      "luz": "alba",
+      "quien": [
+        {
+          "es": "Julián",
+          "donde": "centro",
+          "lleva": "maleta",
+          "entra": "izquierda"
+        }
+      ],
+      "plano": "general"
+    },
+    {
+      "palabra": "Oía sonar",
+      "trato": "persona",
+      "en": "estacion",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Julián",
+          "donde": "via"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Julián",
+      "suena": "telefono",
+      "planos": [
+        {
+          "palabra": "Alguien había",
+          "mira": "Julián",
+          "plano": "cerca"
+        }
+      ]
+    },
+    {
+      "palabra": "Le dije",
+      "trato": "capitulo",
+      "titulo": "La última parada",
+      "en": "estacion",
+      "luz": "alba",
+      "quien": [
+        {
+          "es": "Julián",
+          "donde": "centro"
+        },
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "mira": "izquierda"
+        }
+      ]
+    },
+    {
+      "palabra": "Lleva un año",
+      "trato": "persona",
+      "plano": "cerca",
+      "mira": "Julián",
+      "quien": [
+        {
+          "es": "Julián",
+          "donde": "centro",
+          "hace": "piensa"
+        },
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "mira": "izquierda"
+        }
+      ]
+    },
+    {
+      "palabra": "Entonces compré",
+      "trato": "objeto",
+      "dibujo": "boleto",
+      "manos": "Bruno"
+    },
+    {
+      "palabra": "Seis horas",
+      "trato": "persona",
+      "en": "tren",
+      "luz": "dia",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "asiento",
+          "hace": "sentado"
+        }
+      ],
+      "plano": "general",
+      "planos": [
+        {
+          "palabra": "Perdón no soy",
+          "mira": "Bruno",
+          "plano": "cerca"
+        }
+      ]
+    },
+    {
+      "palabra": "La dije tantas",
+      "trato": "persona",
+      "en": "tren",
+      "luz": "tarde",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "asiento",
+          "hace": "abatido"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Bruno"
+    },
+    {
+      "palabra": "El café estaba",
+      "trato": "lugar",
+      "en": "cafe",
+      "luz": "tarde",
+      "plano": "general",
+      "rotulo": "Puerto Alba",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "barra"
+        },
+        {
+          "es": "Bruno",
+          "donde": "puerta"
+        }
+      ]
+    },
+    {
+      "palabra": "Irene salió",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "centro",
+          "mira": "izquierda",
+          "lleva": "taza"
+        },
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        }
+      ],
+      "plano": "medio"
+    },
+    {
+      "palabra": "Me temblaba",
+      "trato": "objeto",
+      "dibujo": "taza",
+      "manos": "Bruno"
+    },
+    {
+      "palabra": "Y cuando le",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "centro",
+          "mira": "izquierda"
+        },
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        }
+      ],
+      "plano": "cerca",
+      "mira": "Irene",
+      "sobre": ["taza"]
+    },
+    {
+      "palabra": "Se sentó",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "mesa2",
+          "hace": "sentado"
+        },
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        }
+      ],
+      "plano": "medio",
+      "sobre": ["taza"],
+      "planos": [
+        {
+          "palabra": "mirando la mesa",
+          "mira": "Bruno",
+          "plano": "cerca"
+        }
+      ]
+    },
+    {
+      "palabra": "No hubo",
+      "trato": "giro",
+      "frase": "Lo supe desde la primera noche",
+      "mira": "Irene"
+    },
+    {
+      "palabra": "Mi padre nunca",
+      "trato": "recuerdo",
+      "en": "comedor",
+      "luz": "tarde",
+      "quien": [
+        {
+          "es": "Julián joven",
+          "donde": "mesa",
+          "hace": "sentado"
+        },
+        {
+          "es": "Irene niña",
+          "donde": "mesa2",
+          "hace": "sentado"
+        }
+      ],
+      "plano": "medio"
+    },
+    {
+      "palabra": "Usted me",
+      "trato": "persona",
+      "en": "cafe",
+      "luz": "tarde",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "mesa2",
+          "hace": "sentado"
+        },
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        }
+      ],
+      "plano": "cerca",
+      "mira": "Irene",
+      "sobre": ["taza"]
+    },
+    {
+      "palabra": "Le pregunté por",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "ventana"
+        },
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Irene"
+    },
+    {
+      "palabra": "Porque los jueves",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "ventana"
+        },
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        }
+      ],
+      "plano": "cerca",
+      "mira": "Bruno"
+    },
+    {
+      "palabra": "Entonces le",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "centro",
+          "mira": "izquierda"
+        },
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        }
+      ],
+      "plano": "medio"
+    },
+    {
+      "palabra": "Que barría",
+      "trato": "persona",
+      "en": "estacion",
+      "luz": "alba",
+      "quien": [
+        {
+          "es": "Julián",
+          "donde": "centro",
+          "hace": "mira_abajo"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Julián"
+    },
+    {
+      "palabra": "Que cargaba",
+      "trato": "persona",
+      "en": "deposito",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Julián",
+          "donde": "lado",
+          "hace": "mira_abajo",
+          "lleva": "telefono"
+        }
+      ],
+      "plano": "cerca",
+      "mira": "Julián",
+      "sobre": ["maleta"]
+    },
+    {
+      "palabra": "Irene no dijo",
+      "trato": "persona",
+      "en": "playa",
+      "luz": "tarde",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "orilla"
+        }
+      ],
+      "plano": "general",
+      "planos": [
+        {
+          "palabra": "y se quedó",
+          "mira": "Irene",
+          "plano": "medio"
+        }
+      ]
+    },
+    {
+      "palabra": "se hizo de",
+      "trato": "paso",
+      "a": "noche",
+      "plano": "general",
+      "mira": "Irene"
+    },
+    {
+      "palabra": "Llegó el",
+      "trato": "capitulo",
+      "titulo": "Las diez y catorce",
+      "en": "estacion",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "centro",
+          "entra": "derecha"
+        }
+      ],
+      "hora": "21:58"
+    },
+    {
+      "palabra": "A las diez",
+      "trato": "persona",
+      "en": "deposito",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "mira": "izquierda"
+        },
+        {
+          "es": "Julián",
+          "donde": "mesa",
+          "hace": "sentado"
+        }
+      ],
+      "plano": "general",
+      "sobre": ["maleta"],
+      "hora": "22:00",
+      "planos": [
+        {
+          "palabra": "Nos quedamos",
+          "mira": "reloj",
+          "plano": "medio"
+        }
+      ]
+    },
+    {
+      "palabra": "como dos",
+      "trato": "persona",
+      "plano": "medio",
+      "mira": "Julián"
+    },
+    {
+      "palabra": "A las diez y",
+      "trato": "cifra",
+      "cifra": "22:14",
+      "forma": "reloj"
+    },
+    {
+      "palabra": "A y cuarto",
+      "trato": "persona",
+      "hora": "22:15",
+      "quien": [
+        {
+          "es": "Julián",
+          "donde": "centro",
+          "mira": "izquierda"
+        },
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "mira": "izquierda"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Julián"
+    },
+    {
+      "palabra": "Y entonces",
+      "trato": "objeto",
+      "dibujo": "telefono",
+      "suena": "telefono"
+    },
+    {
+      "palabra": "Le puse",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Julián",
+          "donde": "centro",
+          "hace": "telefono",
+          "lleva": "telefono"
+        },
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "mira": "izquierda"
+        }
+      ],
+      "plano": "cerca",
+      "mira": "Julián"
+    },
+    {
+      "palabra": "Al otro",
+      "trato": "llamada",
+      "en": "deposito",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Julián",
+          "en": "deposito"
+        },
+        {
+          "es": "Irene",
+          "en": "tren",
+          "donde": "pasillo"
+        }
+      ]
+    },
+    {
+      "palabra": "Y él lo",
+      "trato": "persona",
+      "en": "deposito",
+      "luz": "noche",
+      "quien": [
+        {
+          "es": "Julián",
+          "donde": "centro",
+          "hace": "telefono",
+          "lleva": "telefono",
+          "mira": "izquierda"
+        },
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "mira": "izquierda"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Julián",
+      "sobre": ["maleta"],
+      "suena": "tren"
+    },
+    {
+      "palabra": "Papá dijo",
+      "trato": "giro",
+      "frase": "Papá. Sal al andén",
+      "mira": "Julián"
+    },
+    {
+      "palabra": "El tren de",
+      "trato": "lugar",
+      "en": "estacion",
+      "luz": "noche",
+      "tren": "llega",
+      "plano": "general",
+      "hora": "22:20",
+      "quien": []
+    },
+    {
+      "palabra": "Bajó una",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "lejos",
+          "mira": "izquierda"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Irene"
+    },
+    {
+      "palabra": "Julián se quedó",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "lejos",
+          "mira": "izquierda"
+        },
+        {
+          "es": "Julián",
+          "donde": "lado",
+          "entra": "izquierda"
+        }
+      ],
+      "plano": "general",
+      "mira": "centro",
+      "planos": [
+        {
+          "palabra": "Dijo perdona",
+          "mira": "Julián",
+          "plano": "cerca",
+          "como": "corte"
+        }
+      ]
+    },
+    {
+      "palabra": "Ella no lo",
+      "trato": "persona",
+      "plano": "cerca",
+      "mira": "Irene",
+      "como": "corte",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "lejos",
+          "mira": "izquierda"
+        },
+        {
+          "es": "Julián",
+          "donde": "lado"
+        }
+      ]
+    },
+    {
+      "palabra": "Y luego le",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Irene",
+          "donde": "centro",
+          "hace": "abraza"
+        },
+        {
+          "es": "Julián",
+          "junto": "Irene",
+          "hace": "abraza"
+        }
+      ],
+      "plano": "medio"
+    },
+    {
+      "palabra": "Al día siguiente",
+      "trato": "persona",
+      "en": "deposito",
+      "luz": "dia",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "escribe"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Bruno",
+      "sobre": ["cuaderno"]
+    },
+    {
+      "palabra": "En la casilla",
+      "trato": "objeto",
+      "dibujo": "cuaderno",
+      "manos": "Bruno"
+    },
+    {
+      "palabra": "Ahora los",
+      "trato": "lugar",
+      "en": "deposito",
+      "luz": "noche",
+      "plano": "general",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "mesa",
+          "hace": "sentado"
+        }
+      ],
+      "hora": "22:14",
+      "sobre": ["taza"],
+      "planos": [
+        {
+          "palabra": "todavía miro",
+          "mira": "estante",
+          "plano": "medio"
+        }
+      ]
+    },
+    {
+      "palabra": "La semana",
+      "trato": "objeto",
+      "dibujo": "caja"
+    },
+    {
+      "palabra": "Dentro había",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "lado",
+          "hace": "mira_abajo"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Bruno",
+      "sobre": ["caja"]
+    },
+    {
+      "palabra": "Decía por",
+      "trato": "mensaje",
+      "papel": true,
+      "mensajes": [
+        {
+          "de": "otro",
+          "texto": "Por si algún día quiere contarnos el suyo"
+        }
+      ]
+    },
+    {
+      "palabra": "Son las diez",
+      "trato": "persona",
+      "quien": [
+        {
+          "es": "Bruno",
+          "donde": "centro",
+          "hace": "telefono",
+          "lleva": "telefono"
+        }
+      ],
+      "plano": "medio",
+      "mira": "Bruno",
+      "hora": "22:13",
+      "sobre": ["caja"]
+    }
+  ]
+}
