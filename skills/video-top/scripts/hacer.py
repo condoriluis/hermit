@@ -6,7 +6,10 @@ El video de top o ranking, del proyecto a `out/top-<nombre>.mp4`, con el contrat
 
 `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit; sin ella, el directorio actual.
 
-Lo que el agente deja en el proyecto:
+Un `top.json` con `puestos` y `momentos` (el de ahora, SKILL.md) lo hacen `ranking.py`, que lo comprueba, y `contar.py`. Lo
+que sigue es el camino de los tops de antes, los de `escenas`, que se dibujan como siempre.
+
+Lo que el agente dejaba en el proyecto:
 - `guion.md`: gancho, la cuenta regresiva y el remate (las líneas en negrita son textos en pantalla, no narración).
 - `fuentes/investigacion.md`: de dónde sale cada dato.
 - `fuentes/voz/*.wav` (VOZ.md de video-base: ahí la deja `generar_voz`; `public/voz.wav` o `voz.wav` valen como
@@ -50,7 +53,6 @@ sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
 import cambiados  # noqa: E402
-import plantilla  # noqa: E402
 from bancos import Falla, fuentes_md, revisar_item, traer_items  # noqa: E402
 from pistas import a_public, duracion_wav  # noqa: E402
 from disco import guardar_json  # noqa: E402
@@ -58,7 +60,10 @@ from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from momentos import Reloj, anclar, errores_mojibake, hoja, palabras_de, roto, segmentos_de, texto_guion, tiempos_de_escenas  # noqa: E402
 from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo  # noqa: E402
 import director  # noqa: E402
+import hechos  # noqa: E402
 import monetizar  # noqa: E402
+import ranking  # noqa: E402
+from contar import contar, plantilla_al_dia  # noqa: E402
 
 # `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit: el proyecto no depende del directorio donde se
 # corra; sin ella, el directorio actual.
@@ -286,6 +291,10 @@ def main() -> None:
         sys.exit(__doc__)
     revisa = "--revisa" in _args
 
+    # Un top con `puestos` se cuenta aparte; lo de abajo es el camino de siempre, para los de antes, con `escenas`.
+    if ranking.lleva_puestos(ranking.leer(PROYECTO)[0]):
+        return contar(PROYECTO, formato_arg, nombre_arg, revisa)
+
     for f in ("guion.md", "top.json"):
         if not (PROYECTO / f).exists():
             sys.exit(f"✗ Falta {f} en la raíz del proyecto.")
@@ -294,6 +303,8 @@ def main() -> None:
             sys.exit(f"✗ {f} tiene la codificación rota («{malo}»): UTF-8 leído como latin-1; reescríbelo en UTF-8.")
 
     datos, errores = leer_top()
+    if hechos.los_pide(PROYECTO):  # lo creó el nuevo.py de ahora
+        sys.exit("✗ top.json: va con `estructura`, `criterio`, `puestos` y `momentos` (SKILL.md, «El montaje»); `escenas` es de los tops de antes")
     if datos.get("formato") and not formato_arg:
         formato = datos["formato"]
     if errores:
@@ -363,7 +374,7 @@ def main() -> None:
     # vivo y de la línea de tiempo (la voz, la música y cada efecto por separado); el audio del video final
     # es la mezcla de arriba, que entra por ffmpeg en el mux.
     reloj.paso("edición…")
-    plantilla.al_dia(PROYECTO, SKILL, "Top.tsx")
+    plantilla_al_dia(PROYECTO)
     subs = grupos_de_lineas(palabras_tiempo(segmentos, 0.0), ESTILOS_SUB["top"], ancho, alto)
     edicion = director.armar(escenas_t, archivos, PROYECTO, ancho, alto, total, audio=None, subs=subs)
     edicion["sonido"] = pistas(voz, escenas_t, total)
