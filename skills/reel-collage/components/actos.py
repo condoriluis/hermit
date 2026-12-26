@@ -482,7 +482,7 @@ def cuenta(o):
         o.plano(o.g + 0.35, 1.12 if o.v else 1.2, (0, 0.72 if o.v else 0.62), hasta=1.17 if o.v else 1.26, min_antes=0.9)
     if o.t1 - o.g > 1.8:
         z = 2.3 if not o.v else 2.0 if yo.objeto else 2.9
-        o.plano(o.g + 1.1, z, (0 if o.v else -0.78, 0.72 if not yo.objeto else 0.26), hasta=z * 1.07, min_antes=0.7)
+        o.plano(o.g + 1.1, z, (0 if o.v else -0.92, 0.72 if not yo.objeto else 0.26), hasta=z * 1.07, min_antes=0.7)
 
 
 def arma(o):
