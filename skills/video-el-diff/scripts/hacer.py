@@ -15,10 +15,12 @@ El Diff (director.py).
 `--dura`: los minutos que pidieron. Si el guion se pasa o se queda corto más del 10 %, lo dice antes de pagar la voz.
 
 Desde la raíz del episodio. En orden, y para diciendo todo lo que hay que arreglar:
-1. Comprueba momentos.json contra guion.md (director.py): cada palabra, cada fuente, el ritmo, los rótulos, la prueba.
+1. Comprueba momentos.json contra guion.md (director.py): cada palabra, cada fuente, el ritmo, los rótulos, la prueba, de
+   quién es cada clip, imagen y meme (origen.py) y cada dato con su cita (verificar.py).
 2. A la vez: las capturas de cada cita (capturar.mjs), los recortes de las personas, el metraje y las fotos (lo que ya
    está en la carpeta del noticiero no se baja otra vez), y la voz, que solo se pide si el guion cambió.
-3. El director escribe guion.json; la línea de tiempo (adaptar.py), la música y la vista en vivo del estudio.
+3. El director escribe guion.json; los créditos para la descripción (creditos.md); la línea de tiempo (adaptar.py), con la
+   que se miden otra vez los límites de lo ajeno, la música y la vista en vivo del estudio.
 4. Lo que se mide sin renderizar (reglas.mjs): lo dice, y lo que es de acomodo lo arregla el director.
 5. La portada, la declaración de la línea de tiempo para el Editor (src/edicion.json: escenas, audio y, de solo
    lectura, lo de encima y los subtítulos) y el render (final.py), una sola vez. La portada es la generada con IA si
@@ -48,6 +50,7 @@ sys.path.insert(0, str(SKILL / "scripts"))
 import declaracion  # noqa: E402  (de video-base: las capas en la forma del contrato, escritas de una vez)
 import director  # noqa: E402
 import memes  # noqa: E402
+import origen  # noqa: E402
 from momentos import Reloj, con_imagenes, esperar_portada, guardar, hoja, palabras_de, parar, pedir_portada, titulo_portada  # noqa: E402
 from pistas import a_public  # noqa: E402
 
@@ -199,8 +202,11 @@ def persona(nombre: str, datos: dict) -> str | None:
     guardado = RECORTES / f"{nombre}.png"
     if guardado.exists():
         shutil.copy2(guardado, destino)
+        if de := origen.leer_json(RECORTES / "creditos.json").get(nombre):
+            origen.apuntar(RAIZ / origen.APUNTE, nombre, de, "personas")
         return None
     carpeta = RAIZ / "fuentes" / "material" / "personas" / nombre
+    de: dict = {}
     foto = datos.get("foto")
     if foto and Path(foto).exists():
         elegida = Path(foto)
@@ -210,16 +216,25 @@ def persona(nombre: str, datos: dict) -> str | None:
         if r.returncode or not fotos:
             return f"personas.{nombre}: no hay foto libre de «{datos.get('busca') or datos.get('nombre') or nombre}» en Commons; pon `busca` con su nombre exacto en inglés, `foto` con un archivo, o quítala"
         elegida = fotos[0]
+        fichas = json.loads((carpeta / "creditos.json").read_text(encoding="utf-8")) if (carpeta / "creditos.json").exists() else []
+        ficha = next((f for f in fichas if f.get("archivo") == elegida.name), {})
+        de = {k: v for k, v in {"autor": origen.limpio(ficha.get("autor")), "licencia": ficha.get("licencia"), "pagina": ficha.get("url")}.items() if v}
     r = correr(PY + [str(BASE / "recorte.py"), str(elegida), str(destino)])
     if r.returncode or not destino.exists():
         return f"personas.{nombre}: no se pudo recortar {elegida.name}: {cola(r, 300)}"
     RECORTES.mkdir(exist_ok=True)
     shutil.copy2(destino, guardado)
+    if de:
+        # De quién es la foto viaja con el recorte: el episodio que lo reuse también lo acredita.
+        origen.apuntar(RECORTES / "creditos.json", nombre, de)
+        origen.apuntar(RAIZ / origen.APUNTE, nombre, de, "personas")
     return None
 
 
 def clip(nombre: str, datos: dict) -> str | None:
     """Su metraje: el de la carpeta del noticiero o, si no está, el tramo de `url` de `desde` a `hasta`."""
+    if datos.get("archivo"):
+        return None if (RAIZ / "public" / datos["archivo"]).exists() else f"clips.{nombre}: no está public/{datos['archivo']}"
     destino = RAIZ / "public" / "videos" / f"{nombre}.mp4"
     if destino.exists():
         return None
@@ -234,13 +249,29 @@ def clip(nombre: str, datos: dict) -> str | None:
                      *(["--llenar"] if datos.get("llenar") else [])])
     if r.returncode or not destino.exists():
         return f"clips.{nombre}: no se pudo bajar ({cola(r, 300)}); usa otro video del mismo momento o quítalo"
+    del_banco = destino.with_suffix(".origen.json")
+    de = origen.leer_json(del_banco)
+    del_banco.unlink(missing_ok=True)
+    if de:
+        origen.apuntar(RAIZ / origen.APUNTE, nombre, de, "clips")
+        origen.apuntar(RAIZ / origen.APUNTE, datos["url"], de, "bancos")
+        if mal := licencia_mal(f"clips.{nombre}", datos["url"], de):
+            destino.unlink()
+            return mal
     METRAJE.mkdir(exist_ok=True)
     shutil.copy2(destino, guardado)
-    indice = METRAJE / "indice.json"
-    todo = json.loads(indice.read_text(encoding="utf-8")) if indice.exists() else {}
-    todo[nombre] = {k: datos[k] for k in ("url", "desde", "hasta", "que", "llenar") if k in datos}
-    guardar(indice, todo)
+    # `fuente` no: es un id de este episodio. En otro, el clip dice de qué noticia es, o cuenta como ajeno.
+    origen.apuntar(METRAJE / "indice.json", nombre,
+                   {**{k: datos[k] for k in ("url", "desde", "hasta", "que", "llenar", "origen", "autor", "licencia") if k in datos}, **de})
     return None
+
+
+def licencia_mal(que: str, ref: str, de: dict) -> str | None:
+    """Lo que el banco dijo de su licencia, si no deja publicarlo en un video editado."""
+    if origen.licencia_de_banco(ref, de.get("licencia")):
+        return None
+    return (f"{que}: «{ref}» no trae una licencia que deje publicarlo editado («{de.get('licencia') or 'sin licencia'}», {de.get('pagina') or ref}): "
+            "elige otro de `metraje.py buscar`")
 
 
 def logo(nombre: str, de: str) -> str | None:
@@ -291,9 +322,23 @@ def logo(nombre: str, de: str) -> str | None:
 
 def imagen(nombre: str, datos: dict) -> str | None:
     """Una foto real: la de la página (su og:image) o la URL de la imagen, a public/web/img-<nombre>.jpg."""
+    if datos.get("archivo"):
+        return None if (RAIZ / "public" / datos["archivo"]).exists() else f"imagenes.{nombre}: no está public/{datos['archivo']}"
     destino = RAIZ / "public" / "web" / f"img-{nombre}.jpg"
     if destino.exists():
         return None
+    if str(datos.get("url") or "").startswith(origen.BANCOS):
+        from bancos import Falla, resolver
+        try:
+            de = resolver("foto", datos["url"])
+        except Falla as e:
+            return f"imagenes.{nombre}: {e}"
+        ref, de_ella = datos["url"], {k: de[k] for k in ("licencia", "pagina") if de.get(k)}
+        origen.apuntar(RAIZ / origen.APUNTE, nombre, de_ella, "imagenes")
+        origen.apuntar(RAIZ / origen.APUNTE, ref, de_ella, "bancos")
+        if mal := licencia_mal(f"imagenes.{nombre}", ref, de_ella):
+            return mal
+        datos = {**datos, "url": de["url"]}
     try:
         from PIL import Image
         import io
@@ -475,6 +520,35 @@ def pedir_la_portada(m: dict, guion: dict, con: str) -> subprocess.Popen | None:
     return pedir_portada(RAIZ, con, gancho_de(m, guion), estilo, que, refs)
 
 
+def fondo_de_portada(m: dict, guion: dict) -> str:
+    """
+    El beat que da el cuadro de la portada: uno que no sea texto citado, si lo hay. Nunca uno con algo ajeno, salvo en un
+    episodio hecho antes de los límites de origen.py, que se queda con la portada que tenía.
+    """
+    beats = [b for p in guion["parrafos"] for b in p["beats"]]
+    if origen.nuevo(RAIZ):
+        ajenos = origen.beats_ajenos(m, beats, RAIZ)
+        beats = [b for b in beats if b["id"] not in ajenos] or beats
+    sin_texto = [b for b in beats if b["v"].get("clip") or b["v"].get("encuadre") == "cubre" or any(e.get("tipo") == "pegado" for e in b["v"].get("encima") or [])]
+    return (sin_texto or [b for b in beats if b["v"].get("tipo") == "captura"] or beats)[0]["id"]
+
+
+def limites_con_la_voz(m: dict, guion: dict) -> list[str]:
+    """
+    Los límites de lo ajeno con lo que de verdad dura cada momento (src/timeline.json): antes de la voz solo se podían
+    contar palabras. En un episodio de antes no se miden otra vez: ya lo avisó la revisión.
+    """
+    if not origen.nuevo(RAIZ):
+        return []
+    linea = json.loads((RAIZ / "src" / "timeline.json").read_text(encoding="utf8"))
+    beats = [b for p in guion["parrafos"] for b in p["beats"]]
+    cuando = {b["id"]: (float(b["inicio"]), float(b["fin"])) for b in linea["beats"]}
+    # Lo que se pegó sobre un titular o un meme no tiene beat propio: va dentro del de su base.
+    propios = [{"mo": m["momentos"][b["momento"] - 1], "k": b["momento"] - 1} if b.get("momento") else {"auto": True} for b in beats]
+    errores, _ = director.del_material(m, propios, float(linea["duracion"]), [cuando[b["id"]] for b in beats])
+    return errores
+
+
 def portada(m: dict, guion: dict, vertical: bool, hecha: Path | None = None) -> str | None:
     """
     La del vertical (PORTADA.md de video-base): la generada con IA (`hecha`) o, sin ella, el gancho en un renglón sobre
@@ -487,9 +561,7 @@ def portada(m: dict, guion: dict, vertical: bool, hecha: Path | None = None) -> 
         # Ya viene a 1080×1920.
         shutil.copy(hecha, destino)
         return None
-    beats = [b for p in guion["parrafos"] for b in p["beats"]]
-    sin_texto = [b for b in beats if b["v"].get("clip") or b["v"].get("encuadre") == "cubre" or any(e.get("tipo") == "pegado" for e in b["v"].get("encima") or [])]
-    elegido = (sin_texto or [b for b in beats if b["v"].get("tipo") == "captura"] or beats)[0]["id"]
+    elegido = fondo_de_portada(m, guion)
     r = correr(["node", "revisar.mjs", "0.95", elegido], env={**os.environ, "VIDEO_EL_DIFF": str(SKILL)})
     cuadro = RAIZ / "revision" / f"{elegido}_95.jpg"
     if r.returncode or not cuadro.exists():
@@ -812,6 +884,8 @@ def main() -> None:
                 if not any(Path(f).stem.split("-")[0] in e for e in errores)]
     errores += [f"sin traducir: {x}" for x in director.sin_traducir(guion)]
     parar(errores, "el episodio")
+    for falta in origen.escribir_creditos(m, RAIZ):
+        print(f"  aviso: en creditos.md falta {falta}", flush=True)
     if args.get("sin-voz"):
         print(f"✓ material y escenas listos ({sum(len(p['beats']) for p in guion['parrafos'])} beats). Con la voz: hacer.py --audio <archivo>")
         return
@@ -834,6 +908,8 @@ def main() -> None:
         parte = re.search(r"\((\d+)%\)", r.stdout)
     if r.returncode or not parte or int(parte.group(1)) < 90:
         sys.exit("✗ La voz no es la de este guion (adaptar.py):\n" + cola(r, 900) + "\nSi cambiaste guion.md, pide la voz otra vez: hacer.py --studio <Voz>.")
+    if errores := limites_con_la_voz(m, guion):
+        parar(errores + ["la voz ya está hecha y no se repite: cambia solo momentos.json y corre hacer.py otra vez"], "con la voz ya medida")
     # La música (unos 10 s en un episodio de seis minutos) se sintetiza mientras se mide: medir solo mira la imagen.
     with ThreadPoolExecutor(1) as aparte:
         musica = aparte.submit(correr, PY + ["audio/sintetizar.py"])
