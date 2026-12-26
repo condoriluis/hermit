@@ -397,7 +397,9 @@ partes iguales en el tramo de su pieza).
 
 `fuentesDeProyecto` en `server/recortes.ts` distingue:
 
-- **`clips`**: Frutinovela (`clips/esc-*.mp4`), manda su `recortes.json`.
+- **`clips`**: Frutinovela (`clips/esc-*.mp4`), manda su `recortes.json`. El video largo de una novela
+  (`novela-clips/scripts/larga.py`) es uno más: copia los clips de sus partes y escribe ese `recortes.json`, con el título de
+  cada capítulo como un texto. Sus capítulos salen del montaje: `larga.py capitulos` se corre otra vez si el Editor lo cambia.
 - **`post`**: los 12 restantes; la fila de video sale de los MP4 finales de `out/` (`salidaPost = outMp4[0].ruta`).
 
 ## El patrón canónico (lo que ya hacen los 6 declarativos)
