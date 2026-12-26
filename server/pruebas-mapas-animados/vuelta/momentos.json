@@ -1,0 +1,86 @@
+{
+  "formato": "vertical",
+  "version": "corta",
+  "aspecto": "atlas",
+  "portada_titulo": "No fue Magallanes",
+  "momentos": [
+    {
+      "palabra": "quién",
+      "ruta": "vuelta",
+      "desde": "sanlucar",
+      "hasta": "sanlucar",
+      "titulo": "¿Quién dio la primera vuelta al mundo?"
+    },
+    {
+      "palabra": "viaje",
+      "lugar": "tidore",
+      "titulo": "Buscaban las Molucas",
+      "cuando": "Las islas de las especias",
+      "texto": "De ahí salía el clavo que se vendía en Europa"
+    },
+    { "palabra": "Portugal", "ruta": "gama", "titulo": "Portugal tenía el camino por África" },
+    {
+      "palabra": "cinco",
+      "ruta": "vuelta",
+      "desde": "sanlucar",
+      "hasta": "san_julian",
+      "titulo": "Cinco naves, hacia el oeste"
+    },
+    {
+      "palabra": "encuentran",
+      "lugar": "estrecho",
+      "cuando": "Noviembre de 1520",
+      "texto": "El paso entre dos océanos",
+      "con": ["vuelta"]
+    },
+    {
+      "palabra": "Pacífico",
+      "ruta": "vuelta",
+      "desde": "san_julian",
+      "hasta": "guam",
+      "titulo": "El Pacífico, más de tres meses"
+    },
+    {
+      "palabra": "Filipinas",
+      "lugar": "mactan",
+      "cuando": "Abril de 1521",
+      "texto": "Magallanes muere aquí",
+      "con": ["vuelta"]
+    },
+    {
+      "palabra": "alcanzan",
+      "ruta": "vuelta",
+      "desde": "guam",
+      "hasta": "tidore",
+      "titulo": "Llegan sin él a las Molucas"
+    },
+    {
+      "palabra": "Victoria",
+      "foto": "fuentes/imagenes/nao.jpg",
+      "en": "tidore",
+      "pie": "La Victoria, al mando de Elcano"
+    },
+    {
+      "palabra": "Índico",
+      "ruta": "vuelta",
+      "desde": "tidore",
+      "hasta": "sanlucar",
+      "titulo": "La vuelta, lejos de los portugueses"
+    },
+    {
+      "palabra": "240",
+      "lugar": "sanlucar",
+      "cuando": "6 de septiembre de 1522",
+      "texto": "De unos 240 hombres, llegan 18",
+      "con": ["vuelta"]
+    },
+    { "palabra": "nadie", "texto": "Nadie había salido a rodear el mundo" },
+    {
+      "palabra": "quedó",
+      "ruta": "vuelta",
+      "desde": "sanlucar",
+      "hasta": "sanlucar",
+      "titulo": "Un solo mar alrededor del mundo"
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+{
+  "formato": "horizontal",
+  "version": "larga",
+  "aspecto": "noche",
+  "portada_titulo": "Por qué Roma dejó de crecer",
+  "momentos": [
+    {
+      "palabra": "por",
+      "territorio": "imperio",
+      "desde": 100,
+      "hasta": 117,
+      "titulo": "¿Por qué Roma dejó de crecer?"
+    },
+    { "palabra": "empecemos", "capitulo": "Una ciudad más" },
+    {
+      "palabra": "Roma",
+      "vez": 2,
+      "territorio": "republica",
+      "desde": -500,
+      "hasta": -500,
+      "titulo": "Una ciudad con un poco de campo"
+    },
+    {
+      "palabra": "sumando",
+      "territorio": "republica",
+      "desde": -500,
+      "hasta": -264,
+      "titulo": "Primero, las ciudades de al lado",
+      "vista": ["roma", "cannas", "trebia"]
+    },
+    {
+      "palabra": "encuentra",
+      "territorio": ["republica", "cartago_t"],
+      "desde": -264,
+      "hasta": -264,
+      "titulo": "Al otro lado del mar, Cartago"
+    },
+    { "palabra": "casi", "capitulo": "La guerra que casi la acaba" },
+    {
+      "palabra": "Aníbal",
+      "ruta": "anibal",
+      "desde": "cartago_nova",
+      "hasta": "trebia",
+      "titulo": "Aníbal entra por el norte"
+    },
+    { "palabra": "lago", "ruta": "anibal", "desde": "trebia", "hasta": "cannas", "titulo": "Tres victorias seguidas" },
+    { "palabra": "rinde", "texto": "Roma lleva la guerra a África" },
+    {
+      "palabra": "202",
+      "lugar": "zama",
+      "cuando": "202 a. C.",
+      "texto": "Aníbal pierde la batalla que decide la guerra"
+    },
+    {
+      "palabra": "después",
+      "vez": 2,
+      "territorio": "republica",
+      "desde": -202,
+      "hasta": -36,
+      "titulo": "Ya no queda nadie de su tamaño"
+    },
+    {
+      "palabra": "rodeado",
+      "territorio": "imperio",
+      "desde": -30,
+      "hasta": 14,
+      "titulo": "Un solo Estado alrededor del mar"
+    },
+    { "palabra": "sostenía", "capitulo": "El pan de Roma" },
+    { "palabra": "campos", "flujo": "trigo", "titulo": "Doce meses de pan, en barco" },
+    {
+      "palabra": "red",
+      "lugares": [
+        "roma",
+        "cartago",
+        "alejandria",
+        "londinium",
+        "lutecia",
+        "lugdunum",
+        "colonia",
+        "tarraco",
+        "emerita",
+        "volubilis",
+        "salona",
+        "atenas",
+        "bizancio",
+        "efeso",
+        "antioquia"
+      ],
+      "titulo": "Una red de puertos y ciudades",
+      "con": ["imperio@117"]
+    },
+    { "palabra": "señal", "capitulo": "El tope" },
+    { "palabra": "bosque", "lugar": "teutoburgo", "cuando": "Año 9", "texto": "Una emboscada acaba con tres legiones" },
+    {
+      "palabra": "morir",
+      "territorio": "imperio",
+      "desde": 14,
+      "hasta": 68,
+      "titulo": "El consejo de Augusto: no ir más allá"
+    },
+    { "palabra": "Trajano", "territorio": "imperio", "desde": 91, "hasta": 117, "titulo": "Trajano no hizo caso" },
+    {
+      "palabra": "cuánto",
+      "comparacion": { "este": "imperio@117", "sobre": "BR" },
+      "titulo": "Roma, encima de Brasil"
+    },
+    { "palabra": "pie", "texto": "A pie, a caballo y en barco de vela" },
+    {
+      "palabra": "sucesor",
+      "territorio": "imperio",
+      "desde": 117,
+      "hasta": 130,
+      "titulo": "Adriano devuelve lo recién conquistado"
+    },
+    { "palabra": "entonces", "capitulo": "Los muros" },
+    { "palabra": "norte", "vez": 3, "frente": "britania", "titulo": "Un muro, otro más arriba y vuelta al primero" },
+    { "palabra": "imagen", "texto": "Avanzar costaba más de lo que daba" },
+    {
+      "palabra": "desde",
+      "territorio": "imperio",
+      "desde": 130,
+      "hasta": 390,
+      "titulo": "Ya no fue crecer: fue aguantar"
+    },
+    {
+      "palabra": "ciudades",
+      "vez": 3,
+      "lugares": [
+        "roma",
+        "londinium",
+        "lutecia",
+        "colonia",
+        "tarraco",
+        "atenas",
+        "bizancio",
+        "alejandria",
+        "antioquia"
+      ],
+      "titulo": "Las ciudades siguen en su sitio",
+      "fronteras": "hoy"
+    }
+  ]
+}

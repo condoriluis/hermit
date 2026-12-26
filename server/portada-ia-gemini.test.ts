@@ -183,7 +183,17 @@ pedir = hacer.pedir_portada
 hacer.pedir_portada = lambda *a, **k: sys.exit(pedir(*a, **k).wait())
 hacer.buscar_voz = lambda raiz: Path("voz.wav")
 con = hacer.con_imagenes(Path.cwd(), hacer.opcion(["--imagenes", "gemini"], "--imagenes"))
-hacer.hacer(Path.cwd(), {"portada_titulo": TITULO}, [[{"titulo": "El café"}]], {}, 1080, 1920, con)`
+hacer.hacer(Path.cwd(), {"portada_titulo": TITULO}, [[{"titulo": "El café"}]], {}, 1080, 1920, con)`,
+  'mapas-animados': `
+import hacer
+pedir = hacer.pedir_portada
+hacer.pedir_portada = lambda *a, **k: sys.exit(pedir(*a, **k).wait())
+hacer.la_voz = lambda raiz: Path("voz.wav")
+hacer.piezas = hacer.enlazar_modulos = lambda *a, **k: None
+con = hacer.con_imagenes(Path.cwd(), hacer.opcion(["--imagenes", "gemini"], "--imagenes"))
+leido = {"doc": {"portada_titulo": TITULO}, "momentos": [{"titulo": "El café"}], "version": "corta", "formato": "vertical",
+         "aspecto": "atlas", "idioma": "es-419"}
+hacer.hacer(Path.cwd(), leido, "x", con)`
 }
 const ANTES = `
 import os, sys
