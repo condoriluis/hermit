@@ -183,10 +183,11 @@ class Mesa:
 
     def bloque(self, que: str, rs: list[str], tam: int, x0: float, y0: float, desde: float, hasta: float, *, fuente: str, colores: list[str],
                plantilla: str = "minimal", fondo: str | None = None, entra: tuple | None = None, paso: float = 0.07, salto: float = 1.16,
-               centrado: bool = False) -> float:
-        """Unos renglones desde (`x0`, `y0`), su esquina en px (con `centrado`, `x0` es el centro). Devuelve dónde acaban."""
+               centrado: bool = False, sueltos: bool = False) -> float:
+        """Unos renglones desde (`x0`, `y0`), su esquina en px (con `centrado`, `x0` es el centro). Devuelve dónde acaban.
+        `sueltos`, cada uno en su texto aunque falte sitio."""
         alto = tam * salto
-        if self.apretado and len(rs) > 1:
+        if self.apretado and len(rs) > 1 and not sueltos:
             mide = max(sellos.medir(r, fuente, tam, plantilla) for r in rs)
             cx = x0 if centrado else x0 + mide / 2
             self.texto(que, "\n".join(rs), desde, hasta, cx / self.ancho, (y0 + alto * len(rs) / 2) / self.alto, tam,
@@ -305,7 +306,8 @@ class Mesa:
         if tapa >= 0.02:
             self.avisos.append(f"el gancho tapa parte de una cara ({donde}): prueba otro `gancho_sitio`, un gancho más corto o un encuadre con más aire")
         x0, y0, _, y1 = sitios[donde]
-        if self.forma == "margen" and not V:
+        # El velo del lado, solo si no deja una cara a oscuras.
+        if self.forma == "margen" and not V and (donde == "medio" or not any(c[0] < 0.45 for c in caras)):
             self.velo("izquierda", desde, hasta, (0, 0, 0.62, 1))
         elif self.forma != "placa":
             self.velo(donde, desde, hasta, (0, 0, 1, y1 + 0.2) if donde == "arriba" else (0, y0 - 0.2, 1, 1))
@@ -343,11 +345,13 @@ class Mesa:
         ancho = round((0.84 if V else ocupa) * W)
         aire, tam, chica = (40, 66, 46) if V else (36, 64, 46)
         util = ancho - 2 * aire - 12
-        rs, tam = sellos.renglones(self.titular(titulo), s["titulo"], tam, util, 2, "minimal")
-        abajo: list[tuple[list[str], int]] = [sellos.renglones(x, s["texto"], chica, util, 2, "minimal") for x in lineas]
+        # Si no caben los textos, cada cosa en un renglón: dos juntos en un texto los centra el Editor.
+        tope = 1 if self.apretado > 1 else 2
+        rs, tam = sellos.renglones(self.titular(titulo), s["titulo"], tam, util, tope, "minimal")
+        abajo: list[tuple[list[str], int]] = [sellos.renglones(x, s["texto"], chica, util, tope, "minimal") for x in lineas]
         # Todas las líneas, con la misma letra.
         if (menor := min((t for _, t in abajo), default=chica)) < chica:
-            abajo = [(sellos.renglones(x, s["texto"], menor, util, 2, "minimal")[0], menor) for x in lineas]
+            abajo = [(sellos.renglones(x, s["texto"], menor, util, tope, "minimal")[0], menor) for x in lineas]
         cabeza = chica * 1.5 if numero else 0
         alto = round(2 * aire * 0.8 + cabeza + len(rs) * tam * 1.14 + (14 if lineas else 0) + sum(len(r) * t * 1.32 for r, t in abajo))
         w, h, x0 = ancho / W, alto / H, 0.05
@@ -373,9 +377,9 @@ class Mesa:
         entra = ("slide", {"dur": 0.24, "curva": "suave", "direccion": "arriba", "recorrido": 0.45})
         if numero:
             y = self.bloque(que.lower(), [numero], chica, x, y, t0, t1, fuente=s["texto"], colores=[self.acento], entra=entra, salto=1.5)
-        y = self.bloque(que.lower(), rs, tam, x, y, t0 + 0.05, t1, fuente=s["titulo"], colores=[s["tinta"]], entra=entra, salto=1.14) + 14
+        y = self.bloque(que.lower(), rs, tam, x, y, t0 + 0.05, t1, fuente=s["titulo"], colores=[s["tinta"]], entra=entra, salto=1.14, sueltos=True) + 14
         for k, (r, t) in enumerate(abajo):
-            y = self.bloque(que.lower(), r, t, x, y, t0 + 0.15 + 0.18 * k, t1, fuente=s["texto"], colores=[s["apagada"]], entra=entra, salto=1.32)
+            y = self.bloque(que.lower(), r, t, x, y, t0 + 0.15 + 0.18 * k, t1, fuente=s["texto"], colores=[s["apagada"]], entra=entra, salto=1.32, sueltos=True)
 
     def comentario(self, frase: str, pregunta: str, desde: float, hasta: float, cambia: float, caras: list[tuple[float, float]], duran: list[float], panel: Path) -> list[list[dict]]:
         """El comentario al final: un panel entra por un lado (arriba en vertical, a la derecha en horizontal) y la imagen,

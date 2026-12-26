@@ -128,6 +128,14 @@ test('hay cuatro ganchos o más, y cada sello usa dos letras y su sitio', { skip
   const s = Object.values(JSON.parse(r.dicho) as Record<string, { titulo: string; texto: string }>)
   assert.ok(s.length >= 4)
   assert.equal(new Set(s.map((x) => x.titulo)).size, s.length)
+  // El de siempre va en un renglón: uno que no cabe se avisa antes de cortar.
+  const cortes = [
+    { ...CORTE, gancho: 'Cuatro niños el lunes' },
+    { ...CORTE, nombre: 'dos', gancho: 'Cuatro niños el lunes. Cuarenta el martes' }
+  ]
+  const dice = await hacer(proyecto('largo', { de_quien: { es: 'propio' }, cortes }), '--revisa')
+  assert.match(dice.dicho, /corte 2: el gancho no cabe/)
+  assert.doesNotMatch(dice.dicho, /corte 1: el gancho no cabe/)
 })
 
 test('nadie queda partido por el borde, ninguna palabra sola y el gancho se parte por sus frases', {
@@ -142,7 +150,14 @@ w = lambda t, s: {"t": t, "s": s, "e": s + 0.3}
 fila = lambda *ws: {"id": "x", "inicio": ws[0]["s"], "fin": ws[-1]["e"], "texto": " ".join(x["t"] for x in ws), "palabras": list(ws)}
 tomas = [{"desde": 0, "x": 0.292, "y": 0.37}, {"desde": 1, "x": 0.714, "y": 0.36}]
 suyas = montaje.encuadrado({"tomas": tomas}, (1920, 1080), 1920, 1080)["tomas"]
+from pathlib import Path
+import tempfile
+with tempfile.TemporaryDirectory() as aqui:
+    mesa = piezas.Mesa(Path(aqui), Path(aqui), 1920, 1080, "titular", "#ffe600", "es-419", "")
+    mesa.apretado = 1
+    mesa.tarjeta("Contexto", "Puerto Lirio", ["Pueblo inventado de novecientos vecinos y un faro"], 0, 4, [])
 print(json.dumps({
+    "tarjeta": [t["texto"] for t in mesa.textos],
     "ventanas": [montaje.ventana_toma(t, 1920, 1080, 1920, 1080) for t in suyas],
     "sueltas": [f["texto"] for f in piezas.sin_sueltas([fila(w("SUBIERON", 0), w("CUATRO", 0.3)), fila(w("NIÑOS.", 0.6)), fila(w("CUARENTA.", 2))])],
     "gancho": sellos.renglones("Cuatro niños el lunes. Cuarenta el martes", "newsreader", 116, 929, 3, "titulo", "Cuarenta", 2)[0],
@@ -156,6 +171,8 @@ print(json.dumps({
   // Una palabra que es su propia frase se queda sola: no se junta con lo que acabó antes.
   assert.deepEqual(d.sueltas, ['SUBIERON CUATRO NIÑOS.', 'CUARENTA.'])
   assert.deepEqual(d.gancho, ['Cuatro niños', 'el lunes.', 'Cuarenta el martes'])
+  // Dos renglones en un texto los centra el Editor, y dejan de alinear con el título.
+  assert.ok(d.tarjeta.length > 2 && !d.tarjeta.some((t: string) => t.includes('\n')), d.tarjeta.join('|'))
   assert.equal(d.deriva.escala, 1, 'el comentario sigue sin salto')
 })
 
