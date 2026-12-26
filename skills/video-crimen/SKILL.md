@@ -15,12 +15,17 @@ un video ya hecho, [`CONVERSAR.md`](../video-base/CONVERSAR.md).
 **El caso no está resuelto, y quien mira lo investiga contigo**: cada pista entra cuando se dice y se une a las demás. Si ya
 se sabe quién y por qué, no es este estilo: es «Historia real».
 
+**Todo pasa en una sola mesa.** Cada momento tiene en ella su sitio y la cámara va de uno a otro, se acerca a lo que importa y
+se aleja: lo que ya se vio se queda donde estaba, y antes de las preguntas se ve entera. Dónde va cada papel, la luz y el
+recorrido salen solos; tú dices qué hay en cada momento.
+
 ## Lo que no se negocia
 
 - **Todo lo que sale es cierto y tiene su fuente**, en `fuentes/investigacion.md`. `--revisa` no deja seguir si falta una.
 - **Sospechoso, acusado y condenado no son lo mismo.** Cada persona lleva su `estado` ante la justicia, que tiene que
   decirlo su hecho. A quien no tiene condena no se le llama culpable: se dice quién lo acusa, de qué y en qué quedó.
-- **De una persona viva, solo lo publicado y probado**, en dos fuentes distintas.
+- **De una persona viva, solo lo publicado y probado**, en dos fuentes distintas. Si no tiene condena, su nombre y su foto van
+  solo si el caso no se entiende sin ellos, con su `desenlace` («Nunca fue acusado») y dicho también en el guion donde se la nombra.
 - **Un menor no se identifica:** ni su nombre ni su cara («N.», «la niña»).
 - **La foto de una víctima, solo con su licencia escrita.** Sin ella, su ficha lleva un dibujo.
 - **Sin morbo.** Se dice qué pasó, no se describe la violencia. Nada de sangre, cuerpos ni recreaciones.
@@ -106,14 +111,19 @@ usuario pide otra cosa, `"version": "larga"` o `"corta"`, y con `Duración:`, `"
   },
   "momentos": [
     { "palabra": "A las 23:42", "hora": "23:42", "dia": "Martes 14 de octubre de 1987", "que": "La última llamada", "hecho": "H1" },
-    { "palabra": "Nunca hubo cargos", "tablero": ["taller", "abel"], "hecho": ["H3", "H8"] }
+    { "palabra": "Primera teoría", "teoria": { "que": "Se fue por su voluntad", "dibujo": "maleta",
+      "favor": [{ "que": "Sacó dinero ese lunes", "dibujo": "dinero" }], "contra": [{ "que": "Dejó el pasaporte", "dibujo": "pasaporte" }] }, "hecho": "H5" },
+    { "palabra": "Nunca hubo cargos", "tablero": ["taller", "abel"], "hecho": ["H3", "H8"] },
+    { "palabra": "Esto es todo", "mesa": true },
+    { "palabra": "¿Quién cerró", "preguntas": ["¿Quién cerró el taller por dentro?"] }
   ]
 }
 ```
 
 - `palabra`: las primeras palabras del guion donde entra (con `vez` si se repiten). `hecho`: de dónde sale lo que se ve.
 - `personas`: `estado` es `víctima`, `desaparecida`, `testigo`, `persona de interés`, `sospechoso`, `acusado`, `condenado`,
-  `absuelto` o `investigador`. `viva` siempre; `"menor": true` si lo era. Con su `foto` va su `licencia`.
+  `absuelto` o `investigador`. `viva` siempre; `"menor": true` si lo era. Con su `foto` va su `licencia`. `desenlace`: en qué quedó, junto a
+  su nombre en el tablero.
 - `tablero`: todas las piezas (hasta 12; `tipo`: `lugar`, `prueba` u `hora`) y sus hilos. Con `"?"`, el hilo sale punteado: es
   una sospecha. Cada momento `tablero` dice cuáles entran ahí; las de antes siguen puestas.
 - `corrige`: `{"lo que se oyó": "como se escribe"}`, para los nombres que la transcripción oiga mal. `idioma`: `"en"` si el video va en inglés.
@@ -128,15 +138,18 @@ usuario pide otra cosa, `"version": "larga"` o `"corta"`, y con `Duración:`, `"
 | `plano` | `{"lugar", "salas": [{"nombre", "x", "y", "ancho", "alto"}], "puertas": [{"x", "y", "pared"}], "marcas": [{"x", "y", "que"}], "recorrido"}` | El lugar visto desde arriba, en metros, con lo que se encontró numerado |
 | `testimonios` | `[{"persona", "dice", "marca", "cuando"}]` | Lo que dijo cada testigo, uno o dos frente a frente |
 | `tablero` | `["id", "id"]` | Las piezas que se suman y cómo se unen |
-| `teoria` | `{"que", "favor": ["…"], "contra": ["…"]}` | Una explicación, con lo que la sostiene y lo que no |
+| `teoria` | `{"que", "dibujo", "favor": [{"que", "dibujo"}], "contra": [{"que", "dibujo"}]}` | Una explicación contada con piezas, una o dos de cada lado: lo que la sostiene queda atado a ella y a lo que no, se le corta el hilo |
 | `ficha` | `"ficha": "<persona>", "que"` | Quién es, con el sello de su estado |
-| `prueba` | `{"nombre", "que", "dibujo"}` o con `foto` | Un objeto en su bolsa. Los dibujos: `llave`, `telefono`, `coche`, `barca`, `carta`, `nota`, `reloj`, `casa`, `huella`, `camara`, `bolso`, `zapato`, `linterna`, `cinta`, `dinero`, `libro`, `maleta`, `puerta`, `ropa`, `ticket`, `sello`, `cuadro` |
+| `prueba` | `{"nombre", "que", "dibujo"}` o con `foto` | Un objeto en su bolsa. Los dibujos: `llave`, `telefono` (de disco), `movil`, `coche`, `barca`, `carta`, `nota`, `reloj`, `casa`, `huella`, `camara`, `bolso`, `zapato`, `linterna`, `cinta`, `dinero`, `libro`, `maleta`, `puerta`, `ropa`, `ticket`, `sello`, `cuadro`, `pasaporte` |
 | `foto`, `clip` | `"foto": "<ruta o referencia>", "fecha", "lugar", "muestra"`; opcionales `forma` (`plena`, `mesa`, `lupa`) y `foco` `[x, y]`. El clip, `desde` y `velocidad` | El sitio o la cosa. `muestra`: `lugar`, `objeto` o `persona` (y entonces `persona`) |
-| `capitulo` | `"capitulo": "<título>", "pregunta": "¿…?"` | Solo en la larga. El primero abre la investigación |
+| `capitulo` | `"capitulo": "<título>", "pregunta": "¿…?", "dibujo"` | Solo en la larga. El primero abre la investigación |
+| `mesa` | `"mesa": true` | Siempre justo antes de las preguntas: la cámara se aleja y se ve todo lo que se sabe. Dilo («Esto es todo lo que se sabe») |
 | `preguntas` | `["¿…?", "¿…?"]` | El último momento, siempre: las de `## Preguntas abiertas` |
 
 **El ritmo.** La corta cambia cada 3 a 6 s y usa cinco tratamientos distintos o más; la larga, cada 4 a 9 s y siete o más (foto,
-clip, capítulo y preguntas no cuentan). Dos seguidos no son iguales, salvo las teorías. Mapas y planos los dibujas tú con los datos de tus fuentes: no
+clip, capítulo, mesa y preguntas no cuentan). Dos seguidos no son iguales, salvo las teorías, ni son los dos de solo letras (`recorte`,
+`documento`, `cronologia`, `testimonios`, `preguntas` y un `capitulo` sin `dibujo`). En la larga, uno de cada tres llena el cuadro: mapa, plano, documento, clip, capítulo o foto
+`plena` o con `lupa`. **Cada cosa entra en la palabra que la nombra**: escribe en la parada, el hito o la pieza lo que dice el guion. Mapas y planos los dibujas tú con los datos de tus fuentes: no
 bajes ninguno, y si no sabes dónde estaba algo, no lo marques.
 
 **El aspecto se elige por cuándo pasó y qué caso es.** `--revisa` avisa si uno de los últimos seis lleva el mismo, y dice cuáles
@@ -144,7 +157,8 @@ están libres. Si el usuario pidió ese, o es una `Serie:`, `"aspecto_fijo": tru
 
 - `epoca`: `hemeroteca` (hasta los años cuarenta), `archivador` (de los cincuenta a los setenta, o un expediente en papel), `cinta`
   (los ochenta y noventa), `pantalla` (del 2000 para acá), `campo` (el monte, el mar, una carretera), `sumario` (lo que se
-  cuenta desde el juzgado). Cada una trae sus letras, su mesa, cómo sujeta los papeles, su música y su ambiente.
+  cuenta desde el juzgado). Cada una trae sus dos letras, su superficie (madera, corcho, metal, vidrio, lona o fieltro), su luz, cómo
+  sujeta los papeles, su música y su ambiente.
 - `color`: `ambar`, `rojo`, `hielo`, `marea`, `oliva`, `violeta` (oscuros) y `lino` (claro).
 - `musica`: `cuerdas`, `pulso`, `sintetizador`, `latido`, `campanas`, `piano` o `ninguno`. `ambiente`: `sala`, `lluvia`, `cinta`,
   `ciudad`, `viento`, `mar` o `ninguno`. Sin ellos, los de la época; la melodía cambia con el título.
@@ -153,7 +167,8 @@ están libres. Si el usuario pidió ese, o es una `Serie:`, `"aspecto_fijo": tru
 
 ## En el Editor
 
-Cada letra, papel y línea de subtítulos es una capa con sus palabras y su tramo; cada foto y clip, su fila de material; y la voz,
+Cada letra, papel, pieza del tablero y línea de subtítulos es una capa con sus palabras y su tramo (su sitio en la mesa no se
+cambia ahí); cada foto y clip, su fila de material; y la voz,
 la música, el ambiente y cada efecto, su pista. Lo que cambie el usuario queda en `public/edicion.json`, y su «Renderizar»
 (`scripts/final.py`) vuelve a dibujar con ello. También puede poner su foto o su clip en lugar de uno tuyo (`material`; regla 5 de
 [`MATERIAL.md`](../video-base/MATERIAL.md)).
@@ -166,5 +181,6 @@ Uno con `escenas.json` se hace como se hacía, con el mismo `hacer.py`: su cabec
 ## Lo que hay dentro
 
 `scripts/`: `nuevo.py`, `hacer.py` y `final.py`. `components/`: `caso.py` (de los datos al video), `revisar.py` (lo que `--revisa`
-comprueba), `expediente.py` (los tratamientos, en los dos formatos), `aspecto.py`, `mapas.py`, `dibujos.py` y `ambiente.py` (la
+comprueba), `expediente.py` (los tratamientos, en los dos formatos), `camara.py` (los sitios en la mesa y el
+recorrido), `texturas.py` (la superficie y el papel), `aspecto.py`, `mapas.py`, `dibujos.py` y `ambiente.py` (la
 música y el ambiente). De los proyectos de antes: `director.py`, `musica.py` y `cuadros_render.cjs`.
