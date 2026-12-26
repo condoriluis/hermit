@@ -7,6 +7,7 @@ server/ideas/investigar-vertical.ts
 server/ideas/investigar.ts
 server/ideas/navegador-investigacion.ts
 server/ideas/rendimiento.ts
+server/ideas/shorts.ts
 server/ideas/tiktok.ts
 server/ideas/transcribir.ts
 server/ideas/vectores.ts

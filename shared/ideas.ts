@@ -1,4 +1,4 @@
-import type { Canal, CanalYT, Card, Investigacion, VideoYT } from './types.ts'
+import type { Canal, CanalYT, Card, Investigacion, RedVertical, VideoYT } from './types.ts'
 
 /**
  * Los hilos de la sección Ideas (`server/ideas/`) no son de ninguna card: trabajan en la carpeta de un canal con la skill
@@ -8,7 +8,8 @@ import type { Canal, CanalYT, Card, Investigacion, VideoYT } from './types.ts'
 export const IDEAS_CARD: Card = {
   id: 'ideas',
   title: 'Ideas',
-  description: 'Ideas de video con su evidencia, desde la investigación de un canal (YouTube, o TikTok e Instagram).',
+  description:
+    'Ideas de video con su evidencia, desde la investigación de un canal (YouTube, o TikTok, Instagram y Shorts).',
   skill: 'ideas-youtube',
   icon: '💡',
   cwd: '',
@@ -33,7 +34,7 @@ export const CANAL_CARD: Card = {
   cwd: ''
 }
 
-/** La skill de un canal vertical (TikTok e Instagram). Los hilos son los mismos (`IDEAS_CARD`, `CANAL_CARD`); cambia la skill. */
+/** La skill de un canal vertical (TikTok, Instagram y YouTube Shorts). Los hilos son los mismos (`IDEAS_CARD`, `CANAL_CARD`); cambia la skill. */
 export const SKILL_VERTICAL = 'ideas-vertical'
 export const esVertical = (c: Pick<Canal, 'formato'> | null | undefined) => c?.formato === 'vertical'
 export const skillDe = (c: Pick<Canal, 'formato'>) => (esVertical(c) ? SKILL_VERTICAL : IDEAS_CARD.skill!)
@@ -41,7 +42,7 @@ export const skillDe = (c: Pick<Canal, 'formato'>) => (esVertical(c) ? SKILL_VER
 /** Un video largo dura 4 minutos o más: los shorts son otro juego. Vale igual en las búsquedas y en la mediana del canal. */
 export const LARGO = 240
 export const esLargo = (v: Pick<VideoYT, 'segundos'>) => (v.segundos ?? 0) >= LARGO
-/** Si un video entra en la mediana de su canal y se mide: en YouTube, los largos; en TikTok e Instagram, todos. */
+/** Si un video entra en la mediana de su canal y se mide: los largos de YouTube, y todos los verticales. */
 export const cuenta = (v: Pick<VideoYT, 'segundos' | 'red'>) => !!v.red || esLargo(v)
 
 /** Un canal se mide con al menos estos videos largos entre los últimos que se leen: con menos, su mediana es un azar. */
@@ -57,7 +58,7 @@ export const OUTLIER = 3
 export const MIN_VISTAS = 1000
 
 /**
- * En TikTok e Instagram, mil vistas es lo que saca cualquier video al salir: un outlier ahí necesita al menos esto. En la
+ * En vertical, mil vistas es lo que saca cualquier video al salir: un outlier ahí necesita al menos esto. En la
  * primera búsqueda de «crear videos con ia», los primeros resultados iban de 41 mil a un millón.
  */
 export const MIN_VISTAS_VERTICAL = 10_000
@@ -87,15 +88,21 @@ export const compartidosPorMil = (v: Pick<VideoYT, 'vistas' | 'compartidos'>) =>
   v.compartidos === undefined || !v.vistas ? undefined : (v.compartidos / v.vistas) * 1000
 
 /**
- * Una referencia de un canal vertical: `instagram.com/cuenta` (o `ig:@cuenta`) es de Instagram; lo demás (`@cuenta`,
- * `tiktok.com/@cuenta`), de TikTok.
+ * Una referencia de un canal vertical: `instagram.com/cuenta` (o `ig:@cuenta`) es de Instagram; `youtube.com/@canal`, de
+ * YouTube (sus Shorts), siempre como enlace; lo demás (`@cuenta`, `tiktok.com/@cuenta`), de TikTok.
  */
-export const redDeReferencia = (ref: string): 'tiktok' | 'instagram' =>
-  /instagram\.com\/|^ig:/i.test(ref.trim()) ? 'instagram' : 'tiktok'
+export const redDeReferencia = (ref: string): RedVertical =>
+  /instagram\.com\/|^ig:/i.test(ref.trim())
+    ? 'instagram'
+    : /^(https?:\/\/)?(www\.|m\.)?youtube\.com\//i.test(ref.trim())
+      ? 'youtube'
+      : 'tiktok'
 /** El usuario de una referencia o un handle, sin `@` y en minúsculas: `https://www.tiktok.com/@Tu.Cuenta?lang=es` → `tu.cuenta`. */
 export function usuarioDe(ref: string): string {
   const r = ref.trim().replace(/^ig:/i, '')
-  const m = /(?:tiktok\.com\/@|instagram\.com\/)([\w.]+)/i.exec(r)
+  const m =
+    /(?:tiktok\.com\/@|instagram\.com\/)([\w.]+)/i.exec(r) ??
+    /youtube\.com\/(?:@|channel\/|c\/|user\/)?([^/?#]+)/i.exec(r)
   return (m ? m[1] : r.replace(/^@/, '').replace(/[/?#].*$/, '')).toLowerCase()
 }
 /** Palabras que casi solo salen en un idioma: bastan para decir si una frase o una descripción es español o inglés. */
@@ -149,7 +156,9 @@ export const urlVertical = (v: Pick<VideoYT, 'id' | 'url' | 'canal' | 'red'>) =>
   v.url ??
   (v.red === 'instagram'
     ? `https://www.instagram.com/reel/${v.id}/`
-    : `https://www.tiktok.com/@${v.canal.replace(/^@/, '')}/video/${v.id}`)
+    : v.red === 'youtube'
+      ? `https://www.youtube.com/shorts/${v.id}`
+      : `https://www.tiktok.com/@${v.canal.replace(/^@/, '')}/video/${v.id}`)
 
 /**
  * Muchas vistas con casi ningún comentario. Puede ser publicidad pagada, o un canal con los comentarios cerrados: es una
@@ -170,6 +179,8 @@ export const viejo = (fecha?: string, hoy = Date.now()) =>
 export const TU_CANAL = 'tu canal'
 /** El origen de lo que se lee de tu Instagram, en un canal vertical. */
 export const TU_INSTAGRAM = 'tu instagram'
+/** El origen de lo que se lee de los Shorts de tu YouTube, en un canal vertical. */
+export const TU_YOUTUBE = 'tu youtube'
 
 /** De dónde puede salir lo que cuenta hoy: los términos, los vecinos y las referencias de `canal.json`, y tus cuentas. */
 export const origenes = (c: Canal) =>
@@ -178,7 +189,8 @@ export const origenes = (c: Canal) =>
     ...c.vecinos,
     ...c.referencias,
     ...(c.handle ? [TU_CANAL] : []),
-    ...(esVertical(c) && c.instagram ? [TU_INSTAGRAM] : [])
+    ...(esVertical(c) && c.instagram ? [TU_INSTAGRAM] : []),
+    ...(esVertical(c) && c.youtube ? [TU_YOUTUBE] : [])
   ])
 
 /**
@@ -248,6 +260,7 @@ export function sinInvestigar(inv: Investigacion | null, c: Canal): string[] {
     .concat(
       c.referencias.filter((r) => !leidos.has(r)),
       c.handle && !propio ? [TU_CANAL] : [],
-      esVertical(c) && c.instagram && !leidos.has(TU_INSTAGRAM) ? [TU_INSTAGRAM] : []
+      esVertical(c) && c.instagram && !leidos.has(TU_INSTAGRAM) ? [TU_INSTAGRAM] : [],
+      esVertical(c) && c.youtube && !leidos.has(TU_YOUTUBE) ? [TU_YOUTUBE] : []
     )
 }
