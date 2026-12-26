@@ -258,3 +258,42 @@ test('si el FFmpeg del audio se queda parado, el export acaba con su motivo y si
   const pid = Number(readFileSync(pids, 'utf8'))
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, 'el FFmpeg parado sigue vivo')
 })
+
+// Un FFmpeg que cierran desde fuera no escribe nada y, en Windows, acaba con 1: el registro decía solo eso (#736).
+test('si falla el FFmpeg de un tramo, el registro dice cuál, con qué código y lo último que escribió', {
+  skip: !hay
+}, () => {
+  const r = conUnir([
+    'PY = getattr(sys, "_base_executable", None) or sys.executable',
+    'normal = subprocess.Popen',
+    'm = unir.unir([Path("b.mp4").resolve()], [[(0.0, 1.0)]], None, 90, 160)',
+    't = unir.tramos(m)[0]',
+    'entradas, grafo = unir.grafo_tramo(m, t)',
+    'def falla(caso, cuerpo, el_que_monta=False):',
+    '    def lanza(args, *a, **k):',
+    '        es = args[0] == "ffmpeg" and ("utvideo" in args) == el_que_monta',
+    '        return normal([PY, "-c", cuerpo] if es else args, *a, **k)',
+    '    subprocess.Popen = lanza',
+    '    print("CASO", caso, flush=True)',
+    '    try:',
+    '        unir.hacer_tramo(m, t, entradas, grafo, None, [], ["-c:v", "libx264"], Path("t.mp4").resolve(), Path.cwd())',
+    '    except subprocess.CalledProcessError:',
+    '        pass',
+    '    finally:',
+    '        subprocess.Popen = normal',
+    'lee = "import sys; sys.stdin.buffer.read(); "',
+    'falla("callado", lee + "sys.exit(1)")',
+    `falla("hablador", lee + "[print('renglón', i, file=sys.stderr) for i in range(20)]; sys.exit(3)")`,
+    'falla("montaje", "import sys; sys.exit(4)", True)',
+    'falla("negativo", lee + "import os; os._exit(-22 if os.name == \'nt\' else 5)")'
+  ])
+  assert.equal(r.status, 0, r.stderr)
+  const [, callado, hablador, montaje, negativo] = r.stdout.replace(/\r/g, '').split(/^CASO /m)
+  assert.match(callado, /^FFmpeg falló en el tramo de los cuadros 0-30:$/m)
+  assert.match(callado, /^ {2}el que monta la imagen: acabó con 0 y no escribió nada$/m)
+  assert.match(callado, /^ {2}el que la codifica: acabó con 1 y no escribió nada$/m)
+  assert.match(hablador, /^ {2}el que la codifica: acabó con 3\n {4}rengl.+ 12\n(.*\n){6} {4}rengl.+ 19$/m)
+  assert.doesNotMatch(hablador, / 11$/m, 'solo los últimos')
+  assert.match(montaje, /^ {2}el que monta la imagen: acabó con 4 y no escribió nada$/m)
+  assert.match(negativo, process.platform === 'win32' ? /codifica: acabó con -22 / : /codifica: acabó con 5 /)
+})
