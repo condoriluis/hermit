@@ -1275,6 +1275,89 @@
     ]
   },
   {
+    "id": "mapas-animados",
+    "title": "Mapas animados",
+    "description": "Una historia contada sobre un mapa que no se detiene: territorios que crecen, rutas, frentes, comercio y países a su tamaño real. Cada fecha y cada frontera, con su fuente.",
+    "en": {
+      "title": "Animated maps",
+      "description": "A story told over a map that never stops moving: growing territories, routes, fronts, trade, and countries at their true size. Every date and every border comes with its source.",
+      "voz": {
+        "propia": "Auto-generated voice"
+      },
+      "etapas": {
+        "Investigación": {
+          "nombre": "Research"
+        },
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Momentos": {
+          "nombre": "Moments"
+        },
+        "Voz": {
+          "nombre": "Voice"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
+    "skill": "mapas-animados",
+    "produce": "video",
+    "icon": "mapa",
+    "soloCreador": true,
+    "voz": {
+      "propia": "Voz generada automáticamente"
+    },
+    "lote": {
+      "prefijo": "mapas-"
+    },
+    "etapas": [
+      {
+        "nombre": "Investigación",
+        "listo": "mapa.json",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Momentos",
+        "listo": "momentos.json",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Voz",
+        "listo": "fuentes/voz/*.wav",
+        "muestra": "fuentes/voz/*.wav",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/mapas-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "portada.png",
+        "fase": "entrega"
+      }
+    ]
+  },
+  {
     "id": "video-manual",
     "title": "Video manual",
     "description": "Arma tú el video, sin agente: suelta tus videos, fotos y música en la línea de tiempo, recorta, añade textos y exporta. Si quieres, el agente edita el mismo proyecto cuando se lo pidas.",
