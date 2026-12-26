@@ -41,7 +41,7 @@ import voz_tts  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from momentos import palabras_de  # noqa: E402
 
-LARGA, MARCA = "larga.json", "larga.huella"
+LARGA, MARCA, BANDA = "larga.json", "larga.huella", "banda.json"
 # Desde cuánto se parecen dos líneas para que la segunda sea un repaso, y cuántas palabras tiene que tener.
 PARECIDO, MINIMO_LINEA = 0.8, 4
 REPASO = re.compile(r"\b(?:(?:capitulo|episodio|parte|novela) anterior|anteriormente|previously|last episode|earlier that)\b")
@@ -400,9 +400,9 @@ def banda_de(partes: list[Parte]) -> list[dict] | None:
     pista propia o la suya cambiada en el Editor, nada: se respeta lo de cada una."""
     pedidas = []
     for parte in partes:
-        pide = comun.leer_json(parte.carpeta / "banda.json", {})
+        pide = comun.leer_json(parte.carpeta / BANDA, {})
         suyas = [a for a in parte.lista("audios") if not a.get("origenClip")]
-        if suyas != comun.leer_json(parte.carpeta / "revision" / "banda.json", []) or any(m.get("pista") for m in pide.get("musica") or []):
+        if suyas != comun.leer_json(parte.carpeta / "revision" / BANDA, []) or any(m.get("pista") for m in pide.get("musica") or []):
             return None
         pedidas.append(pide if suyas else {})
     if not any(pedidas):
@@ -610,10 +610,13 @@ def armar(destino: Path, rehacer: bool) -> None:
     guardar_json(destino / LARGA, {**larga, "partes": [{**p, "titulo": t, "clips": [m[c] for c in en_orden(b)]}
                                                        for p, t, m, b in zip(pedidas, titulos, nombres, planes)]}, indent=2)
     if bandas:
-        import banda
-        guardar_json(destino / banda.MARCA, juntar_bandas(bandas, partes, planes, nombres), indent=2)
-        banda.poner(destino, True)
-        escritos += [banda.MARCA, f"revision/{banda.MARCA}", *(f"audio/{f.name}" for f in (destino / "audio").glob(f"{banda.SUYAS}*.wav"))]
+        guardar_json(destino / BANDA, juntar_bandas(bandas, partes, planes, nombres), indent=2)
+        # Aparte y no con un import: `banda.py` ya importa este.
+        r = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(Path(__file__).resolve().parent / "banda.py"), "--en", str(destino), "--rehacer"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if r.returncode:
+            sys.exit(f"✗ No se pudo componer la música del largo:\n{r.stderr[-1500:].strip()}")
+        escritos += [BANDA, f"revision/{BANDA}", *(f"audio/{f.name}" for f in (destino / "audio").glob("banda-*.wav"))]
     guardar_json(destino / "revision" / MARCA, {"recortes": unir._huella(destino / "recortes.json"), "archivos": escritos})
     total = final(linea)
     print(f"✓ {len(partes)} capítulos, {len(orden)} escenas, {int(total) // 60}:{int(total) % 60:02d}, {formato}")
