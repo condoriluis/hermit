@@ -20,7 +20,7 @@ import type { NombrePelaje } from "./animales";
  * pos = posición en coordenadas LOCALES de la sala (suelo y = 0). OJO con las superficies
  * elevadas (camas, mesas, camitas): las poses de reposo están pensadas para el suelo; sobre
  * una superficie suma su altura a pos.y (en el dormitorio: ≈ +0,6 para una persona acostada). Un perro o un gato
- * pisa justo en pos.y: sobre algo, pos.y es la altura de esa superficie (colchón 0,82; camita del gato, 0,19).
+ * pisa justo en pos.y: sobre algo, pos.y es la altura de esa superficie (en `dormitorio`, la cama 0,56 y la camita 0,19).
  *
  * Los segundos se sacan de la voz con `cuando("la caja")` (src/cuando.ts): el plano entra cuando se nombra.
  *
@@ -62,6 +62,8 @@ export type ActorFicha = {
   tipo: Tipo;
   /** `true` con `tipo: "perro"` o `"gato"`: solo si la historia va de una mascota o la necesita, nunca de adorno */
   animal?: boolean;
+  /** solo un perro o un gato que el guion no nombra: lo que dice de él el encargo, con sus palabras (`plan.py`) */
+  pedido?: string;
   /** su pelaje. Perro: `canela`, `manchas`, `manto`. Gato: `gris`, `atigrado`, `bicolor`. Otro video, otro pelaje */
   pelaje?: NombrePelaje;
   /** el color de su collar, o `false`: sin él */

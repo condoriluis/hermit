@@ -1,7 +1,7 @@
 """
 Pone una de las historias inventadas de esta carpeta en un proyecto recién creado de «Stickman»:
 
-    python -B -X utf8 server/pruebas-stickman/poner.py <maestra|sopa> <proyecto>
+    python -B -X utf8 server/pruebas-stickman/poner.py <maestra|sopa|mascotas> <proyecto>
 
 La voz es un tono con el ritmo del guion; sus tiempos los sabe quien lo escribe, así que no hace falta transcribir. El
 formato (vertical u horizontal) es el que le puso `nuevo.py`. Solo la biblioteca estándar: sin red y sin servicios.

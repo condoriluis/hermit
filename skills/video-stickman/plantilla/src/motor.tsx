@@ -158,7 +158,7 @@ const estadoEn = (res: Resuelta[], t: number) => {
 const faseCamina = (k: Resuelta, t: number) => Math.max(0, t - (k.t - k.mezcla)) * 1.7;
 
 /** dónde está la cabeza de alguien, para que un animal la mire */
-type Mirar = (id: string, t: number) => V3;
+type Mirar = (id: string, t: number, lugar?: string) => V3;
 const bestiaEn = (actor: ActorFicha, a: Resuelta, b: Resuelta, u: number, t: number, mirar?: Mirar): PoseAnimal => {
   const e = especieDe(actor.tipo);
   const { andando, ...cuerpo } = anda(e, a, b, t, b.t - b.mezcla, b.t, lerp(a.escala, b.escala, u), posturaDe(e, a.pose, a.cara), posturaDe(e, b.pose, b.cara));
@@ -174,7 +174,7 @@ const bestiaEn = (actor: ActorFicha, a: Resuelta, b: Resuelta, u: number, t: num
     ...(da.alza === undefined && db.alza === undefined ? {} : { alza: lerp(da.alza ?? 0.2, db.alza ?? 0.2, u) }),
   };
   if (mirar && (a.mira || b.mira)) {
-    const hacia = (k: Resuelta) => (k.mira ? miraA(actor.tipo, pose, mirar(k.mira, t)) : { giro: k.cabeza?.giro ?? 0, cabeceo: k.cabeza?.cabeceo ?? 0 });
+    const hacia = (k: Resuelta) => (k.mira ? miraA(actor.tipo, pose, mirar(k.mira, t, actor.lugar)) : { giro: k.cabeza?.giro ?? 0, cabeceo: k.cabeza?.cabeceo ?? 0 });
     const ha = hacia(a), hb = hacia(b), v = suave(t, b.t - Math.min(0.35, b.mezcla), b.t);
     pose.cabeza = { ...pose.cabeza, giro: lerp(ha.giro, hb.giro, v), cabeceo: lerp(ha.cabeceo, hb.cabeceo, v) };
   }
@@ -370,13 +370,14 @@ export const montar = (ficha: Ficha, tt: Record<string, number>) => {
     (ficha.destellos ?? []).filter((d) => (d.lugar ?? ficha.lugar) === n).map((d) => ({ c: d.c, a: (tt[d.en] ?? 0) - (d.antes ?? 0), dur: d.dur, radio: d.radio }));
 
   const poses = new Map<string, (t: number) => Pose | PoseAnimal>();
-  const mirar: Mirar = (id, t) => {
+  const mirar: Mirar = (id, t, lugar = ficha.lugar) => {
     const x = ficha.actores.find((a) => a.id === id);
     if (x) return x.animal ? cabezaAnimalDe(x.tipo, poseDe(x, t) as PoseAnimal) : cabezaDe(poseDe(x, t) as Pose);
     const o = (ficha.objetos ?? []).find((y) => y.id === id && y.pos);
     if (o) return o.pos!;
-    if (ficha.puntos[id]) return ficha.puntos[id].p;
-    throw new Error(`\`mira: "${id}"\`: no está en \`actores\`, en \`objetos\` con su sitio ni en \`puntos\``);
+    const pt = ficha.puntos[id] ?? DATOS[lugar].puntos[id];
+    if (pt) return pt.p;
+    throw new Error(`\`mira: "${id}"\`: no está en \`actores\`, en \`objetos\` con su sitio, en \`puntos\` ni en los de «${lugar}»`);
   };
   const objetos = ficha.objetos ?? [];
   // quien lleva algo lo agarra con las dos manos
