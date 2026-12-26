@@ -52,7 +52,8 @@
       "con": ["vuelta"]
     },
     {
-      "palabra": "alcanzan",
+      "palabra": "sin",
+      "vez": 2,
       "ruta": "vuelta",
       "desde": "mactan",
       "hasta": "tidore",

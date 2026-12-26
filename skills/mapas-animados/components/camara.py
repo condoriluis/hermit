@@ -15,7 +15,7 @@ from plano import Camara  # noqa: E402
 PASO = 3
 FPS = 30
 # Cuánto se acerca una cámara que no va a ninguna parte, por segundo: un mapa quieto del todo parece una foto.
-DERIVA = 0.01
+DERIVA = 0.018
 MAS_LEJOS = 1.35  # segundos de vuelo por unidad de camino
 
 
@@ -39,7 +39,7 @@ def deriva(f0: float, f1: float):
 
 
 def quieta(cam: Camara, f0: int, f1: int):
-    """Una meta que no va a ninguna parte: se acerca apenas."""
+    """Una meta que no va a ninguna parte: se acerca despacio, para que ninguna imagen se quede parada."""
     k = deriva(f0, f1)
     return lambda f: (cam[0], cam[1], cam[2] * k(f), cam[3])
 
