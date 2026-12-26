@@ -1,78 +1,22 @@
 """lugares.py — los sitios del collage: cada uno, unas hojas de papel una delante de otra, con sus muebles recortados.
 
-Un lugar se declara, no se programa: `LUGARES[nombre]` dice el dibujo de su pared, el de su suelo, qué hay detrás de la acción
+Un lugar se declara en `catalogo.py`, no se programa: `LUGARES[nombre]` dice el dibujo de su pared, el de su suelo, qué hay detrás de la acción
 y qué asoma delante de la cámara. `capas_de` las imprime en la tinta del video y dice dónde van; el director les da la cámara.
 
 Las medidas van en personas: 1 es alguien de pie (`talla` del formato), `x` desde el centro y `y` desde el suelo hacia arriba.
 Lo de `x` pequeña se ve en los dos formatos; lo de los lados, en horizontal.
 """
+import sys
+from pathlib import Path
+
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from papel import hoja, nube, rasgar, rgb
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importa hacer.py
+from catalogo import FORMATOS, LUGARES, MIDE  # noqa: E402
+from papel import hoja, nube, rasgar, rgb  # noqa: E402
 
-# El cuadro, dónde pisan, cuánto mide alguien de pie y a qué distancia del centro se ponen dos que se enfrentan.
-FORMATOS = {
-    "vertical": {"ancho": 1080, "alto": 1920, "suelo": 1325, "talla": 750, "lado": 0.33},
-    "horizontal": {"ancho": 1920, "alto": 1080, "suelo": 905, "talla": 640, "lado": 0.78},
-}
 AIRE = 0.16  # lo que cada hoja sobra por cada lado: la cámara se mueve dentro
-
-# Lo que mide cada objeto, en personas (la figura entera, de arriba abajo).
-MIDE = {
-    "cucaracha": 0.42, "despertador": 0.42, "paloma": 0.46, "mosquito": 0.36, "platos": 0.34, "recibo": 0.5, "telefono": 0.42, "sarten": 0.34,
-    "escoba": 0.95, "ventilador": 0.72, "canon": 0.62, "trampolin": 0.42, "escalera": 1.35, "cohete": 1.1, "yunque": 0.42, "piano": 0.9,
-    "paraguas": 0.7, "lupa": 0.42, "trofeo": 0.42, "mazo": 0.55, "balanza": 0.6, "globo": 1.5, "caja": 0.42, "martillo": 0.36, "megafono": 0.32,
-    "refri": 1.12, "estufa": 0.62, "mesa": 0.48, "silla": 0.6, "sofa": 0.6, "lampara": 0.98, "ventana": 0.72, "puerta": 1.3, "cama": 0.62, "buro": 0.38,
-    "librero": 1.25, "escritorio": 0.5, "estrado": 0.72, "columna": 1.7, "arbol": 1.6, "arbusto": 0.36, "farol": 1.7, "banca": 0.48, "edificio": 2.0,
-    "casa": 1.25, "nube": 0.36, "planta": 0.5, "taza": 0.24, "engrane": 0.5, "campana": 0.34, "mano": 1.0, "palma": 1.1,
-}
-
-# Cada lugar: `pared` y `suelo` (el dibujo de su hoja), `lejos` y `cerca` (objeto, x, y, cuánto más grande) y `delante`
-# (lo que asoma abajo, delante de la cámara: objeto, x, cuánto más grande). `lomas`: las hojas rasgadas del horizonte.
-LUGARES = {
-    "cocina": {"pared": "azulejos", "suelo": "tablero",
-               "lejos": [("ventana", 0.0, 0.92, 1.0), ("ventana", 1.35, 0.92, 1.0)],
-               "cerca": [("refri", -0.55, 0, 1.12), ("estufa", 0.5, 0, 1.1), ("mesa", 1.25, 0, 1.0), ("planta", -1.25, 0, 1.0)],
-               "delante": [("taza", -0.52, 1.9), ("platos", 0.60, 1.5), ("sarten", 1.45, 1.6)]},
-    "sala": {"pared": "rayas", "suelo": "tablas",
-             "lejos": [("ventana", 0.32, 0.86, 1.1), ("ventana", -1.3, 0.86, 1.0)],
-             "cerca": [("sofa", -0.12, 0, 1.15), ("lampara", 0.55, 0, 1.1), ("librero", 1.28, 0, 1.0), ("planta", -1.2, 0, 1.2)],
-             "delante": [("planta", -0.58, 1.5), ("libros", 0.5, 1.5), ("libros", 1.5, 1.4)]},
-    "recamara": {"pared": "lunares", "suelo": "tablas",
-                 "lejos": [("ventana", 0.1, 0.9, 1.15), ("ventana", 1.35, 0.9, 1.0)],
-                 "cerca": [("cama", -0.05, 0, 1.45), ("buro", 0.6, 0, 1.1), ("librero", -1.3, 0, 1.0), ("lampara", 1.2, 0, 1.0)],
-                 "delante": [("taza", 0.5, 1.9), ("planta", -0.6, 1.4), ("silla", 1.5, 1.2)]},
-    "calle": {"pared": "cielo", "suelo": "asfalto", "lomas": ("techos", "techos"),
-              "lejos": [("nube", -0.38, 1.6, 1.2), ("nube", 0.42, 1.95, 0.9), ("nube", 1.3, 1.3, 1.2), ("nube", -1.3, 1.25, 1.0)],
-              "cerca": [("edificio", -0.62, 0, 0.9), ("casa", 0.55, 0, 1.05), ("edificio", 1.45, 0, 0.85), ("farol", -1.2, 0, 0.8)],
-              "delante": [("arbusto", -0.5, 1.5), ("arbusto", 0.62, 1.2), ("caja", 1.4, 1.2)]},
-    "parque": {"pared": "cielo", "suelo": "pasto", "lomas": ("loma", "loma"),
-               "lejos": [("nube", 0.35, 1.75, 1.3), ("nube", -0.42, 1.35, 0.9), ("nube", 1.35, 1.35, 1.1)],
-               "cerca": [("arbol", -0.55, 0, 1.05), ("banca", 0.42, 0, 1.0), ("arbol", 1.35, 0, 0.95), ("farol", -1.3, 0, 0.85)],
-               "delante": [("arbusto", -0.55, 1.7), ("arbusto", 0.6, 1.4), ("planta", 1.45, 1.4)]},
-    "cielo": {"pared": "cielo", "suelo": "nubes", "lomas": ("loma",),
-              "lejos": [("nube", -0.4, 1.55, 1.3), ("nube", 0.4, 1.05, 1.6), ("nube", 1.3, 1.5, 1.2), ("nube", -1.3, 0.9, 1.4)],
-              "cerca": [("nube", 0.5, 0.18, 1.5), ("nube", -0.55, 0.5, 1.3), ("nube", 1.3, 0.3, 1.5)],
-              "delante": [("nube", -0.4, 2.4), ("nube", 0.55, 2.0), ("nube", 1.5, 2.2)]},
-    "oficina": {"pared": "rayas", "suelo": "tablero",
-                "lejos": [("ventana", -0.3, 0.9, 1.1), ("ventana", 0.42, 0.9, 1.1), ("ventana", 1.4, 0.9, 1.1)],
-                "cerca": [("librero", -0.6, 0, 1.05), ("escritorio", 0.4, 0, 1.25), ("planta", 1.2, 0, 1.3), ("puerta", -1.35, 0, 1.0)],
-                "delante": [("taza", -0.5, 2.0), ("caja", 0.6, 1.3), ("telefono", 1.45, 1.4)]},
-    "tribunal": {"pared": "tablones", "suelo": "tablero",
-                 "lejos": [("columna", -0.6, 0.0, 1.12), ("columna", 0.6, 0.0, 1.12), ("columna", 1.4, 0, 1.12), ("columna", -1.4, 0, 1.12)],
-                 "cerca": [("estrado", 0.0, 0.12, 1.5)],
-                 "delante": [("mazo", 0.52, 1.0), ("balanza", -0.55, 0.9), ("balanza", 1.5, 1.0)]},
-    "ring": {"pared": "rayos", "suelo": "lona", "lejos": [], "cerca": [],
-             "delante": [("campana", -0.5, 1.7), ("trofeo", 0.58, 1.3), ("silla", 1.5, 1.2)]},
-    "taller": {"pared": "cuadricula", "suelo": "tablas",
-               "lejos": [("engrane", -0.42, 1.25, 1.1), ("engrane", 0.45, 1.5, 0.8), ("ventana", 1.3, 0.85, 1.1)],
-               "cerca": [("mesa", 0.42, 0, 1.25), ("escalera", -0.6, 0, 1.05), ("librero", 1.35, 0, 1.0), ("caja", -1.25, 0, 1.2)],
-               "delante": [("martillo", -0.5, 1.7), ("caja", 0.62, 1.4), ("engrane", 1.5, 1.4)]},
-    "mesa": {"pared": "cuadricula", "suelo": "papeles", "lejos": [], "cerca": [], "delante": [("taza", 0.56, 2.0), ("lupa", -0.5, 1.4), ("telefono", 1.5, 1.4)]},
-}
-for _l in LUGARES.values():  # no hay libros sueltos: son una caja
-    _l["delante"] = [("caja" if n == "libros" else n, x, k) for n, x, k in _l["delante"]]
 
 
 def _mezcla(a: np.ndarray, color, m: np.ndarray, k: float) -> np.ndarray:
@@ -217,14 +161,17 @@ def capas_de(lugar: str, k: int, formato: str, p: dict, semilla: int) -> tuple[l
         tono = p["suelos"][(k + 2) % len(p["suelos"])]
         orilla = round(H * 0.17)
         hojas.append({"nombre": "orilla", "w": W, "h": orilla, "hace": lambda: rasgar(hoja(W, orilla, tono, "kraft" if p["hoja"] == "kraft" else "fibra", semilla + 70), arriba=30, semilla=semilla + 71), "x": -mx, "y": H - 170, "hondo": 1.5, "sombra": True})
-    for i, (n, x, m) in enumerate(l["delante"]):
-        if formato == "horizontal":
-            # En el centro van los subtítulos: lo de delante, en las esquinas.
-            if i > 1 or (n == "arbusto" and i == 1):
-                continue
-            x = 1.22 if x > 0 else -1.22
-        alto_ = MIDE[n] * m * (1.12 if formato == "vertical" else 1)
-        # De pie en la orilla o, en horizontal, asomando por las esquinas: más de la mitad queda dentro del cuadro.
-        piezas.append({"objeto": n, "x": x * 1.02, "y": -abajo + 0.14 if formato == "vertical" else -abajo - alto_ * 0.42, "alto": alto_, "hondo": 1.5, "delante": True})
     limite = A / u / 2 + 0.45
     return hojas, [q for q in piezas if abs(q["x"]) < limite]
+
+
+def sitio_delante(n: str, lado: int, formato: str) -> dict:
+    """De pie en la orilla o, en horizontal, asomando por las esquinas (en el centro van los subtítulos). En vertical no pasa de
+    ellos: van siempre sobre algo tranquilo."""
+    f = FORMATOS[formato]
+    abajo = (f["alto"] - f["suelo"]) / f["talla"]
+    if formato == "vertical":
+        alto = min(0.5, MIDE[n] * (1.1 if n in ("arbusto", "nube") else 1.75))  # los anchos, más bajos
+        return {"objeto": n, "x": lado * 0.54, "y": 0.14 - abajo, "alto": alto, "hondo": 1.5}
+    alto = min(0.62, MIDE[n] * 1.6)
+    return {"objeto": n, "x": lado * 1.22, "y": -abajo - alto * 0.36, "alto": alto, "hondo": 1.5}

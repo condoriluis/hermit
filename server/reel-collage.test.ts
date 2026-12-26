@@ -51,8 +51,21 @@ function proyecto(cual: string, cambia?: (d: Datos, dir: string) => void) {
   return { casa, dir, borrar: () => rmSync(casa, { recursive: true, force: true }) }
 }
 
-/** Lo que dice `hacer.py --revisa`, como lo corre el agente. */
+/**
+ * Lo que dice `hacer.py --revisa`, como lo corre el agente. Sin NumPy ni Pillow (el Ubuntu de GitHub), la misma revisión
+ * directa de `escenas.py`, que no los usa.
+ */
 function revisa(dir: string, ...mas: string[]) {
+  if (hayPython) {
+    const sola = `import sys; sys.path.insert(0, sys.argv[1])
+import escenas
+leido, mal = escenas.revisar(escenas.Path(sys.argv[2]), sys.argv[4] if len(sys.argv) > 4 else None)  # [3] es --formato
+print("\\n".join(["· Aviso: " + a for a in leido.get("avisos", [])] + mal)); sys.exit(1 if mal else 0)`
+    const r = spawnSync(rutaPython(), ['-I', '-B', '-X', 'utf8', '-c', sola, join(SKILL, 'scripts'), dir, ...mas], {
+      encoding: 'utf8'
+    })
+    return { bien: r.status === 0, dice: `${r.stdout}${r.stderr}` }
+  }
   const hacer = join(SKILL, 'scripts', 'hacer.py')
   const r = spawnSync(rutaPython(), ['-I', '-B', '-X', 'utf8', hacer, '--en', dir, '--revisa', ...mas], {
     encoding: 'utf8'
@@ -60,7 +73,7 @@ function revisa(dir: string, ...mas: string[]) {
   return { bien: r.status === 0, dice: `${r.stdout}${r.stderr}` }
 }
 
-test('collage: los dos proyectos de prueba pasan la revisión en los dos formatos', { skip: hayPython }, () => {
+test('collage: los dos proyectos de prueba pasan la revisión en los dos formatos', () => {
   for (const cual of ['cucaracha', 'despertador'])
     for (const formato of Object.keys(FORMATOS)) {
       const p = proyecto(cual)
@@ -166,7 +179,7 @@ const RECHAZA: [string, string, (d: Datos, dir: string) => void, RegExp][] = [
   ]
 ]
 for (const [que, cual, rompe, dice] of RECHAZA)
-  test(`collage: la revisión no deja pasar ${que}`, { skip: hayPython }, () => {
+  test(`collage: la revisión no deja pasar ${que}`, () => {
     const p = proyecto(cual, rompe)
     try {
       const r = revisa(p.dir)
@@ -178,9 +191,7 @@ for (const [que, cual, rompe, dice] of RECHAZA)
     }
   })
 
-test('collage: avisa si el último de la carpeta lleva la misma estructura o el mismo papel, y no para', {
-  skip: hayPython
-}, () => {
+test('collage: avisa si el último de la carpeta lleva la misma estructura o el mismo papel, y no para', () => {
   const p = proyecto('cucaracha')
   try {
     mkdirSync(join(p.casa, 'reel-otro'))
@@ -200,22 +211,6 @@ test('collage: avisa si el último de la carpeta lleva la misma estructura o el 
     assert.doesNotMatch(revisa(p.dir).dice, /Aviso: (estructura|papel|aspecto)/)
   } finally {
     p.borrar()
-  }
-})
-
-test('collage: sin NumPy o sin Pillow dice cuál falta y cómo se instala', { skip: hayPython }, () => {
-  const hacer = join(SKILL, 'scripts', 'hacer.py')
-  for (const [modulo, nombre] of [
-    ['numpy', 'NumPy'],
-    ['PIL', 'Pillow']
-  ]) {
-    const sin = `import sys, runpy
-sys.modules[sys.argv[1]] = None
-runpy.run_path(sys.argv[2], run_name="__main__")`
-    const r = spawnSync(rutaPython(), ['-I', '-B', '-X', 'utf8', '-c', sin, modulo, hacer], { encoding: 'utf8' })
-    assert.notEqual(r.status, 0)
-    assert.match(r.stderr, new RegExp(`Falta ${nombre}: .*pip install numpy pillow`))
-    assert.doesNotMatch(r.stderr, /Traceback/)
   }
 })
 
@@ -469,7 +464,7 @@ test('collage: los cuatro presentadores tienen las mismas poses, y nada del usua
   assert.equal(rastreado.stdout.trim(), '')
 })
 
-test('collage: la guía solo nombra acciones, lugares, papeles y cosas que existen', { skip: hayPython }, () => {
+test('collage: la guía solo nombra acciones, lugares, papeles y cosas que existen', () => {
   const guia = readFileSync(join(SKILL, 'ESCENAS.md'), 'utf8')
   const hay = JSON.parse(
     execFileSync(
@@ -477,8 +472,8 @@ test('collage: la guía solo nombra acciones, lugares, papeles y cosas que exist
       [
         ...['-I', '-B', '-c'],
         `import sys, json; sys.path.insert(0, sys.argv[1])
-import actos, lugares, aspecto
-print(json.dumps({"acciones": sorted(actos.HACE), "pide": sorted(actos.ACCIONES), "lugares": sorted(lugares.LUGARES), "papeles": sorted(aspecto.PAPELES), "letras": sorted(aspecto.LETRAS)}))`,
+import actos, catalogo, aspecto
+print(json.dumps({"acciones": sorted(actos.HACE), "pide": sorted(actos.ACCIONES), "lugares": sorted(catalogo.LUGARES), "papeles": sorted(aspecto.PAPELES), "letras": sorted(aspecto.LETRAS)}))`,
         join(SKILL, 'components')
       ],
       { encoding: 'utf8' }

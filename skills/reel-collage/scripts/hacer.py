@@ -30,12 +30,7 @@ BASE = SKILL.parent / "video-base" / "scripts"
 sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
-try:
-    import numpy  # noqa: E402, F401
-    import PIL  # noqa: E402, F401
-except ImportError as e:
-    sys.exit(f"Falta {'NumPy' if 'numpy' in str(e) else 'Pillow'}: con él se imprime y se recorta el papel, y se compone la música. Se instala en Opciones "
-             "→ Requisitos de Hermit, o con: python -m pip install numpy pillow")
+import hermit  # noqa: E402,F401 — dice qué paquete falta
 import aspecto  # noqa: E402
 import cambiados  # noqa: E402
 import candado  # noqa: E402

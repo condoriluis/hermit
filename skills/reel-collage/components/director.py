@@ -25,15 +25,13 @@ import actos  # noqa: E402
 import aspecto  # noqa: E402
 import lugares  # noqa: E402
 import papel  # noqa: E402
+from catalogo import ASSETS, BICHOS, ESTRUCTURAS, FORMATOS, MIDE, PERSONAS, de_quien, delante_de, poses_del_usuario  # noqa: E402
 from comp import FPS, Comp, esc, fr  # noqa: E402
 from declaracion import caja, con_huecos, marca_de  # noqa: E402
-from lugares import FORMATOS, MIDE  # noqa: E402
 
-ASSETS = SKILL / "assets"
 FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
 CUADRO = 1 / FPS
 K = 1.4  # a cuánto más de su tamaño se imprime cada pieza: los planos cerrados la amplían
-PERSONAS = ("maika", "baltasar", "remedios", "rulo")
 VENTANA = 0.70  # lo que ocupa alguien de pie en el alto de su imagen (`taller/esculpir.mjs`); pisa en PISA
 PISA = 0.905
 # Dónde está la mano en cada pose, de 0 a 1 de su imagen.
@@ -47,26 +45,8 @@ PALABRAS = {
     "es": {"intento": "INTENTO", "asalto": "ASALTO", "prueba": "PRUEBA", "paso": "PASO", "de": "DE", "pum": ("¡PUM!", "¡ZAS!", "¡CRAC!", "¡TOMA!")},
     "en": {"intento": "ATTEMPT", "asalto": "ROUND", "prueba": "EXHIBIT", "paso": "STEP", "de": "OF", "pum": ("WHAM!", "POW!", "CRACK!", "BAM!")},
 }
-# Las estructuras: cómo se pasa a cada `marca` y qué cuenta su marcador.
-ESTRUCTURAS = {
-    "escalada": {"pasa": "sube", "cuenta": "intento"},
-    "duelo": {"pasa": "rasga", "cuenta": "asalto"},
-    "juicio": {"pasa": "archivo", "cuenta": "prueba"},
-    "instructivo": {"pasa": "pagina", "cuenta": "paso"},
-}
 DURA_PASO = {"sube": 0.5, "rasga": 0.62, "archivo": 0.62, "pagina": 0.56, "corte": 0.0}
 POCO_A_POCO = 15  # los cuadros por segundo de las figuras
-
-
-def de_quien(datos: dict, nombre: str) -> str:
-    """El del elenco (`yo`, `rival`) o, si no es uno, una persona o una cosa de la biblioteca por su nombre."""
-    return (datos.get("elenco") or {}).get(nombre, nombre)
-
-
-def poses_del_usuario(proyecto: Path) -> dict[str, Path]:
-    """Los recortes del usuario, en `personaje/` del proyecto: `<pose>.png` o `.webp`. Van en lugar de los dibujados."""
-    casa = Path(proyecto) / "personaje"
-    return {f.stem: f for f in sorted(casa.glob("*")) if f.suffix.lower() in (".png", ".webp")} if casa.is_dir() else {}
 
 
 class Arte:
@@ -527,27 +507,32 @@ class Toma:
             self.trozos(t + 0.12 * i, -0.45 + 0.3 * i, 1.35 + 0.1 * (i % 2), 12, 49)
         self.suena(t, "confeti", 0.4)
 
-    def golpe(self, t, x, y, fuerza=1.0, pum=False) -> None:
-        """El golpe de la escena: tiembla el cuadro, suena y, con `pum`, estalla una estrella de papel con su palabra."""
+    def golpe(self, t, x, y, fuerza=1.0, pum=False, z=325) -> None:
+        """El golpe de la escena: tiembla el cuadro, suena y, con `pum`, estalla una estrella de papel con su palabra: `z`, detrás de quien lo
+        recibe (325) o delante de todos."""
         self.tiembla(t, fuerza)
+        for i, (f, _) in enumerate(self.d.tras_golpe if fuerza >= 0.7 else []):  # lo de delante salta con él
+            f.a(t + 0.03 * i, 0.12, "power2.out", y=-self.u * 0.09 * min(1.5, fuerza), rotation=(-7, 8)[i % 2])
+            f.a(t + 0.12 + 0.03 * i, 0.13, "power2.in", y=0, rotation=(3, -4)[i % 2])
+            f.a(t + 0.27 + 0.03 * i, 0.3, "elastic.out(1,.4)", rotation=0)
         self.suena(t, "golpe" if fuerza >= 0.9 else "golpecito", min(0.75, 0.38 * fuerza + 0.12))
         if not pum:
             return
-        p, px = self.d.arte.p, round(self.u * 0.62 * K)
+        p, px = self.d.arte.p, round(self.u * 0.86 * K)
         color = p["tinta"]["acento"]
         art = self.d.arte.dibujo(("estrella", px, color, self.k % 3), lambda: _estrella(px, color, p["claro"], self.k % 3))
         palabras = PALABRAS[self.d.idioma]["pum"]
         self.d.golpes += 1
         texto = palabras[self.d.golpes % len(palabras)]
         fuente = aspecto.LETRAS[self.d.a["letra"]]["titulo"]
-        ancho = art["w"] * 0.52
-        tam = min(self.u * 0.17, ancho / max(0.1, _mide_texto(fuente, 1, texto)))
+        ancho = art["w"] * 0.58
+        tam = min(self.u * 0.27, ancho / max(0.1, _mide_texto(fuente, 1, texto)))
         id = self.c.uid("f")
         # Encima del golpe, para no taparlo.
-        cx = min(max(self.A / 2 + (x + 0.03) * self.u, art["w"] * 0.42), self.A - art["w"] * 0.42)
-        cy = max(self.piso - (y + 0.66) * self.u, 0 if not self.e.get("letrero") else 620 if self.v else 370)
+        cx = min(max(self.A / 2 + (x + 0.1) * self.u, art["w"] * 0.4), self.A - art["w"] * 0.4)
+        cy = max(self.piso - (y + 0.66) * self.u, 0 if not self.e.get("letrero") else 720 if self.v else 430)
         self.capa(f'<div class="col-pos col-pum" id="{id}" style="left:{cx - art["w"] / 2:.1f}px;top:{cy - art["h"] / 2:.1f}px;width:{art["w"]:.1f}px;height:{art["h"]:.1f}px">{self.imagen(art)}'
-                  f'<div class="col-pum-letra" style="font-size:{tam:.0f}px"{caja(ancho, tam, aspecto.FUENTES[fuente][1])}>{esc(texto)}</div></div>', 370, 1.0, t, min(self.t1, t + 0.85), pieza="texto")
+                  f'<div class="col-pum-letra" style="font-size:{tam:.0f}px"{caja(ancho, tam, aspecto.FUENTES[fuente][1])}>{esc(texto)}</div></div>', z, 1.0, t, min(self.t1, t + 0.85), pieza="texto")
         f = Fig(self, id, True, 1, 1)
         self.figs.append(f)
         f.p.update(scaleX=0.2, scaleY=0.2, rotation=-24)
@@ -587,7 +572,7 @@ class Toma:
         f.a(t0, 0.18, "power2.out", scaleY=1)
 
     def cifra(self, texto, t0, tg, x, y) -> None:
-        """Una cifra en tarjetas que caen de una en una; con el golpe, la última."""
+        """Una cifra en tarjetas que caen juntas, con su palabra: a medias se leería mal."""
         fuente = aspecto.LETRAS[self.d.a["letra"]]["titulo"]
         p = self.d.arte.p
         libre = self.A * (0.74 if self.v else 0.42)
@@ -598,7 +583,7 @@ class Toma:
         html, tam = "", ancho * 0.98
         for i, d in enumerate(texto):
             id, chico = self.c.uid("f"), d in ".,$% "
-            t = t0 + (tg - t0) * (i / max(1, len(texto) - 1)) - 0.12 if len(texto) > 1 else tg
+            t = tg - 0.2 + 0.03 * i
             html += (f'<div class="col-pos" id="{id}" style="left:{izq + i * ancho:.0f}px;top:{self.piso - y * self.u - alto / 2:.0f}px;width:{ancho * 0.95:.0f}px;height:{alto:.0f}px">'
                      f'<div class="col-ficha" style="transform:rotate({(-3, 2, -1, 3)[i % 4]}deg);background:{p["claro"] if (i + self.k) % 2 or chico else p["tinta"]["acento"]};'
                      f'color:{p["oscuro"] if (i + self.k) % 2 or chico else p["claro"]};font-size:{tam:.0f}px"{caja(ancho * 0.9, tam, aspecto.FUENTES[fuente][1])}>{esc(d)}</div></div>')
@@ -607,7 +592,9 @@ class Toma:
             f.p.update(y=-self.H, rotation=30)
             f.a(max(self.t0, t), 0.2, "power2.in", y=0, rotation=0)
             f.a(max(self.t0, t) + 0.2, 0.25, "elastic.out(1,.4)", rotation=0.01)
-            self.suena(t + 0.18, "golpecito", 0.3)
+            f.a(max(self.t0, t) + 0.5, 0.12, "power2.out", scaleX=1.07, scaleY=1.07)
+            f.a(max(self.t0, t) + 0.62, 0.2, "power2.inOut", scaleX=1, scaleY=1)
+        self.suena(tg, "golpe", 0.4)
         self.capa(html, 480, 1.0, pieza="texto")
 
     def sello(self, texto, t, x, y) -> None:
@@ -713,15 +700,44 @@ class Toma:
             self.fondos.append((cam, h["hondo"]))
         for q in piezas:
             # El mueble que estorba a lo que pasa se queda fuera de su escena.
-            if q["objeto"] in (self.e.get("que"), de_quien(d.datos, self.e.get("a", "")), de_quien(d.datos, self.e.get("quien", ""))) and not q.get("delante"):
+            if q["objeto"] in (self.e.get("que"), de_quien(d.datos, self.e.get("a", "")), de_quien(d.datos, self.e.get("quien", ""))):
                 continue
-            art = d.arte.cosa(q["objeto"], q["alto"] * self.u, q["x"] > 0.2 and q["objeto"] in ("mazo", "lupa", "taza"))
+            art = d.arte.cosa(q["objeto"], q["alto"] * self.u, False)
             x, y = self.A / 2 + q["x"] * self.u - art["w"] / 2, self.piso - q["y"] * self.u - art["h"] + art["aire"]
-            z = 500 if q.get("delante") else (210 if q["hondo"] > 0.5 else 100)
+            z = 210 if q["hondo"] > 0.5 else 100
             if q["objeto"] == "nube" and q["hondo"] > 0.5:
                 z = 150
             cam = self.capa(f'<div class="col-pos" style="left:{x:.1f}px;top:{y:.1f}px;width:{art["w"]:.1f}px;height:{art["h"]:.1f}px">{self.imagen(art)}</div>', z, q["hondo"])
             self.fondos.append((cam, q["hondo"]))
+        if not self.e.get("portada"):
+            self._delante()
+
+    def _delante(self) -> None:
+        """Lo que asoma delante de la cámara. Cambia con el sitio, salta con el golpe y a veces se le sube el bicho de la historia."""
+        d, e = self.d, self.e
+        actuan = {de_quien(d.datos, e.get(q, "")) for q in ("quien", "a", "que")}
+        if d.frente[0] != e["lugar"] or actuan & set(d.frente[1]):
+            d.frente = (e["lugar"], delante_de(e["lugar"], d.vistas, actuan))
+        figs = []
+        for n, lado in zip(d.frente[1], (-1, 1)):
+            q = lugares.sitio_delante(n, lado, d.formato)
+            art = d.arte.cosa(n, q["alto"] * self.u, lado > 0 and n in ("mazo", "lupa", "taza"))
+            f = self._pon(art, q["x"], q["y"], 200, None, None, 1, False, True, hondo=q["hondo"], vivo=False)
+            figs.append((f, q))
+        d.tras_golpe = figs
+        bicho = next((b for b in reversed(d.bichos) if b not in actuan), None)
+        if bicho and self.t1 - self.g > 0.8 and self.k - d.subido > 2:
+            d.subido = self.k
+            f, q = figs[1]
+            alto = 0.21
+            b = self._pon(d.arte.cosa(bicho, alto * self.u, True), q["x"] + 0.04, q["y"] + q["alto"] * 0.93, 201, self.g, None, -1, False, True, hondo=q["hondo"])
+            b.p.update(x=self.u * 0.5, y=-self.u * 0.5, rotation=20)
+            b.a(self.g + 0.1, 0.34, "power2.out", x=0, y=0, rotation=0)
+            b.a(self.g + 0.44, 0.07, "power2.out", scaleY=0.8)
+            b.a(self.g + 0.51, 0.2, "back.out(3)", scaleY=1)
+            f.rebota(self.g + 0.44)
+            self.suena(self.g + 0.42, "golpecito", 0.2)
+        d.bichos += [b for b in sorted(actuan) if b in BICHOS]
 
     # ---- los letreros
     def letrero(self, texto, t, sitio=None) -> None:
@@ -806,6 +822,11 @@ class Director:
         self.eases: dict[tuple[str, int], str] = {}
         self.sitios: dict = {}
         self.golpes = -1
+        self.frente: tuple[str, list[str]] = ("", [])  # el sitio y lo que asoma delante en él
+        self.vistas: dict[str, int] = {}
+        self.bichos: list[str] = []
+        self.subido = -9
+        self.tras_golpe: list = []
 
     def a_pasos(self, ease: str, n: int) -> str:
         clave = (ease, n)
@@ -899,6 +920,7 @@ class Director:
             # Lo que ya no sirvió, tachado con cinta: la fila crece.
             lado = 150 if v else 116
             usadas = van["usadas"][-5:]
+            fuera = max(o.t0 + 1.25, min([o.t0 + 1.45] + [q["t"] - 0.3 for q in o.planos if q["t"] > o.t0 + 0.5 and q["z"] > 1.2]))
             for i, q in enumerate(usadas):
                 art = self.arte.cosa(q, lado * 0.9)
                 esc_ = min(1.0, lado * 0.92 / art["w"])
@@ -908,12 +930,13 @@ class Director:
                 nueva = i == len(usadas) - 1 and van["estrena"]
                 o.capa(f'<div class="col-pos" id="{id}" style="left:{x}px;top:{y}px;width:{lado}px;height:{lado}px"><div class="col-gastada" style="transform:rotate({(-4, 3, -2, 5, -3)[i % 5]}deg)">'
                        f'<img src="{art["src"]}" style="width:{art["w"] * esc_:.0f}px"></div><i class="col-tacha"></i><i class="col-tacha col-tacha-b"></i></div>', 790 + i, None, pieza="adorno")
+                f = Fig(o, id, True, 1, 1)
+                o.figs.append(f)
                 if nueva:
-                    f = Fig(o, id, True, 1, 1)
-                    o.figs.append(f)
                     f.p.update(scaleX=2.2, scaleY=2.2, rotation=-30, y=60)
                     f.a(o.t0 + 0.5, 0.2, "power3.in", scaleX=1, scaleY=1, rotation=0, y=0)
                     o.suena(o.t0 + 0.68, "cinta", 0.26)
+                f.a(fuera + 0.03 * i, 0.24, "power2.in", rotation=-20, y=-440)  # se va antes de que un plano cerrado le tape la cara a alguien
         elif est == "duelo":
             for s, quien in ((-1, "yo"), (1, "rival")):
                 n = van["puntos"][quien]
