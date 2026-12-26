@@ -119,6 +119,8 @@ export interface CanalYT {
   /** Es el canal del usuario. */
   propio?: boolean
   visto: number
+  /** Sus vistas se leyeron enteras (`correrLista`). Sin él, es de antes, y pueden estar mal: ver `malLeidas`. */
+  completas?: boolean
 }
 
 /** Una búsqueda: cuántos videos largos dio y la mediana de sus vistas, la medida más tosca de la demanda. */
@@ -142,6 +144,8 @@ export interface TerminoYT {
   /** Los primeros resultados largos, en su orden: el feed contra el que compite una miniatura. */
   ids: string[]
   visto: number
+  /** Como en `CanalYT.completas`. */
+  completas?: boolean
   /**
    * No se abrieron todos los canales que trae (se llegó al tope de canales, uno falló o se detuvo): la vuelta siguiente
    * la repite aunque sea reciente.
