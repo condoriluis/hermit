@@ -186,9 +186,9 @@ test('hechos: un proyecto nuevo sin su investigación no se hace; uno de antes s
   }
   // Con muchos fallos, sigue siendo una línea; y sin ninguno, nada. Un estilo que siempre los pidió para igual.
   const viejo = carpeta({ 'fuentes/investigacion.md': INVESTIGACION })
-  const { avisos } = revisar(viejo, `${GUION} Pesaba 900 toneladas.`, [...mala, ...mala])
+  const { avisos } = revisar(viejo, `${GUION} Pesaba 900 toneladas.`, [...mala, ...mala, ...mala, ...mala])
   assert.equal(avisos.length, 1)
-  assert.match(avisos[0], /3 cosas no cuadran con .*«900» \(y 2 más\)$/)
+  assert.match(avisos[0], /5 cosas no cuadran con .*«900» · escena 1: .* · escena 1: .* \(y 2 más\)$/)
   assert.doesNotMatch(avisos[0], /\n/)
   assert.deepEqual(revisar(viejo, GUION, BIEN).avisos, [])
   assert.equal(revisar(viejo, GUION, mala, true).errores.length, 1)

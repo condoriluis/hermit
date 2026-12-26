@@ -24,7 +24,8 @@ VOZ = 2.7
 # Lo que dura un capítulo, si el estilo no dice otra cosa.
 CAPITULO = (60, 120)
 # Lo que pide YouTube para enseñarlos: el primero en 0:00, tres o más, en orden y de diez segundos o más. De su ayuda, «Video
-# chapters»: https://support.google.com/youtube/answer/9884579. Si lo cambia, se cambia solo aquí.
+# chapters»: https://support.google.com/youtube/answer/9884579. Comprobado en diciembre de 2026 con lo que
+# un buscador cita de esa página, sin abrirla. Si YouTube lo cambia, se cambia solo aquí.
 YOUTUBE_MINIMO, YOUTUBE_SEGUNDOS = 3, 10
 
 
