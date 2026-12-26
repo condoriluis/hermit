@@ -6,7 +6,7 @@ Mide el archivo, con su portada. Sin `--dura`, contra los 65 a 90 s de un corto;
 menos un 15 %. Si no cuadra, dice cuántos segundos faltan o sobran, cuántos clips son y qué escenas quedaron más cortas, y
 sale con 1. Un clip nuevo gasta créditos: se propone al usuario y se espera su respuesta.
 
-Mira además el montaje y avisa si la primera voz tarda, si todos los planos duran lo mismo y si una escena suena muy por encima
+Mira además el montaje y avisa si la primera voz tarda, si un corte parte una palabra, si todos los planos duran lo mismo y si una escena suena muy por encima
 o por debajo de las demás, con el volumen que la iguala. No cambia nada: se pone con `trim` y `setVolume`.
 """
 import argparse
@@ -18,6 +18,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import comun  # noqa: E402
+import unir  # noqa: E402
 import larga  # noqa: E402
 from capitulos import rango  # noqa: E402
 from monetizar import medir  # noqa: E402
@@ -72,6 +73,16 @@ def tramos(parte: larga.Parte, linea: list[dict]) -> list[str]:
     if len(duran) >= 6 and max(duran) - min(duran) < COMPAS:
         fuera.append(f"los {len(duran)} planos duran casi lo mismo ({min(duran):.1f} a {max(duran):.1f} s): cierra uno a mitad de su línea "
                      "o enseña a quien escucha (NOVELA.md, «Cortar sin pedir otro clip»)")
+    # Una palabra partida por un corte se queda sin subtítulo: `unir.py` solo escribe las que se oyen enteras, y el final de un
+    # clip cae en un cuadro. Por eso los dos bordes se montan 0,03 s.
+    for x, y in zip(linea, linea[1:]):
+        (de, a), corte = ((parte.clips.get(b["clip"]) or {}).get("fuente") or b["clip"] for b in (x, y)), x["segs"][-1][1]
+        if de != a or de not in parte.rutas or abs((sigue := y["segs"][0][0]) - corte) > 0.1:
+            continue
+        for w in (w for s in unir.subs_de_segmentos(parte.oir(de)[0]) for w in s["palabras"]):
+            if w["s"] < min(corte, sigue - 0.002) and w["e"] > max(sigue, corte + 0.002):
+                mejor = min(w["s"], w["e"], key=lambda t: abs(t - corte))
+                fuera.append(f"el corte de {de} en {corte:.2f} parte «{w['t']}», que se queda sin subtítulo: acaba uno en {mejor + 0.03:.2f} y empieza el otro en {mejor:.2f}")
     return fuera
 
 
