@@ -63,6 +63,8 @@ const paso = (s: number, min: number): [number, number] => {
 
 export class Suelo {
   private lejos: Float32Array;
+  /** Lo cerca que está la costa, por cuartos de píxel: una tabla cuesta menos que una exponencial por píxel. */
+  private cerca = Float32Array.from({ length: 400 }, (_, i) => Math.exp(-(i + 0.5) / 120));
   private chico: Ctx;
   private salida: Ctx;
   private imagen: ImageData;
@@ -156,7 +158,10 @@ export class Suelo {
     const cercano = 1 - 0.42 * tope((c.s - 14) / 50);
     const onda = (Math.PI * 2) / (go * 7);
     const marea = f / 46;
-    const TAU = Math.PI * 2;
+    // Lo que vale para todo el cuadro, fuera de la cuenta de cada píxel: son dos millones.
+    const vaiven = 0.02 * Math.sin(marea * Math.PI * 2 * 0.16);
+    const [Ad, Bd, Td, Aw, Bw, Tw, ab] = [A.d, B.d, T.d, A.w, B.w, T.w, T.w * 4];
+    const DE_CERCA = this.cerca;
     for (let j = 0; j < H; j++) {
       const py = (j + 0.5) * q;
       const b = py - h / 2;
@@ -166,10 +171,10 @@ export class Suelo {
       const lat = (Math.atan(Math.exp((Y * Math.PI) / 180)) * 360) / Math.PI - 90;
       const v = tope((90 - lat) / 180);
       const [ay, by] = [Math.min(A.h - 1.001, v * A.h), Math.min(B.h - 1.001, v * B.h)];
-      const [a0, b0] = [(ay | 0) * A.w, (by | 0) * B.w];
+      const [a0, b0] = [(ay | 0) * Aw, (by | 0) * Bw];
       const [aky, bky] = [ay - (ay | 0), by - (by | 0)];
       const tf = Math.min(T.h - 1.001, Math.max(0, v * T.h - 0.5));
-      const [t0, tky] = [(tf | 0) * T.w, tf - (tf | 0)];
+      const [t0, tky] = [(tf | 0) * Tw, tf - (tf | 0)];
       const dX = q / ws;
       let X = c.x + (0.5 * q - w / 2) / ws;
       const fy = Math.min(this.fh - 1.001, py / 4 - 0.5 < 0 ? 0 : py / 4 - 0.5);
@@ -194,30 +199,29 @@ export class Suelo {
         let Bz: number;
         if (d < 5) {
           // Tierra (y un filo de más, que tapa la costa).
-          const ax = u * A.w;
+          const ax = u * Aw;
           const ai = ax | 0;
           const ak = ax - ai;
-          const a1 = ai + 1 >= A.w ? 0 : ai + 1;
-          const p = A.d[a0 + ai] + (A.d[a0 + a1] - A.d[a0 + ai]) * ak;
-          const p2 = A.d[a0 + A.w + ai] + (A.d[a0 + A.w + a1] - A.d[a0 + A.w + ai]) * ak;
+          const a1 = ai + 1 >= Aw ? 0 : ai + 1;
+          const p = Ad[a0 + ai] + (Ad[a0 + a1] - Ad[a0 + ai]) * ak;
+          const p2 = Ad[a0 + Aw + ai] + (Ad[a0 + Aw + a1] - Ad[a0 + Aw + ai]) * ak;
           let e = p + (p2 - p) * aky;
-          const bx = u * B.w;
+          const bx = u * Bw;
           const bi = bx | 0;
           const bk = bx - bi;
-          const b1 = bi + 1 >= B.w ? 0 : bi + 1;
-          const s1 = B.d[b0 + bi] + (B.d[b0 + b1] - B.d[b0 + bi]) * bk;
-          const s2 = B.d[b0 + B.w + bi] + (B.d[b0 + B.w + b1] - B.d[b0 + B.w + bi]) * bk;
+          const b1 = bi + 1 >= Bw ? 0 : bi + 1;
+          const s1 = Bd[b0 + bi] + (Bd[b0 + b1] - Bd[b0 + bi]) * bk;
+          const s2 = Bd[b0 + Bw + bi] + (Bd[b0 + Bw + b1] - Bd[b0 + Bw + bi]) * bk;
           e += (s1 + (s2 - s1) * bky - e) * kn;
           e = (e - 128) / 128;
-          const tx = u * T.w - 0.5;
+          const tx = u * Tw - 0.5;
           const ti = tx < 0 ? 0 : tx | 0;
           const tk = tx < 0 ? 0 : tx - ti;
           const m0 = (t0 + ti) * 4;
-          const m1 = ti + 1 >= T.w ? t0 * 4 : m0 + 4;
-          const ab = T.w * 4;
-          const tr = (T.d[m0] * (1 - tk) + T.d[m1] * tk) * (1 - tky) + (T.d[m0 + ab] * (1 - tk) + T.d[m1 + ab] * tk) * tky;
-          const tg = (T.d[m0 + 1] * (1 - tk) + T.d[m1 + 1] * tk) * (1 - tky) + (T.d[m0 + ab + 1] * (1 - tk) + T.d[m1 + ab + 1] * tk) * tky;
-          const tb = (T.d[m0 + 2] * (1 - tk) + T.d[m1 + 2] * tk) * (1 - tky) + (T.d[m0 + ab + 2] * (1 - tk) + T.d[m1 + ab + 2] * tk) * tky;
+          const m1 = ti + 1 >= Tw ? t0 * 4 : m0 + 4;
+          const tr = (Td[m0] * (1 - tk) + Td[m1] * tk) * (1 - tky) + (Td[m0 + ab] * (1 - tk) + Td[m1 + ab] * tk) * tky;
+          const tg = (Td[m0 + 1] * (1 - tk) + Td[m1 + 1] * tk) * (1 - tky) + (Td[m0 + ab + 1] * (1 - tk) + Td[m1 + ab + 1] * tk) * tky;
+          const tb = (Td[m0 + 2] * (1 - tk) + Td[m1 + 2] * tk) * (1 - tky) + (Td[m0 + ab + 2] * (1 - tk) + Td[m1 + ab + 2] * tk) * tky;
           // Lo verde que es y lo blanco que es: selva, desierto o nieve.
           const verde = tope((tg - tr + 6) / 46);
           const nieve = tope((Math.min(tr, tb) - 205) / 34);
@@ -299,7 +303,7 @@ export class Suelo {
           }
           const k8 = (i & 7) / 8;
           const m1 = mancha0 + (mancha1 - mancha0) * k8;
-          const cerca = Math.exp(-d / 30);
+          const cerca = DE_CERCA[(d * 4) | 0];
           if (aspecto === "cartel") {
             const z = d < 24 ? 0.85 : d < 52 ? 0.42 : 0;
             const filo = (d >= 24 && d < 31) || (d >= 52 && d < 58) ? 0.86 : 1;
@@ -313,34 +317,39 @@ export class Suelo {
             Bz = hondo[2] + (orilla[2] - hondo[2]) * z;
           }
           // Las olas del grabado: a rachas, y más juntas cerca de tierra.
-          const fr = Y / go + 0.24 * (vaiven0 + (vaiven1 - vaiven0) * k8) + 0.02 * Math.sin(marea * TAU * 0.16);
+          const fr = Y / go + 0.24 * (vaiven0 + (vaiven1 - vaiven0) * k8) + vaiven;
           const nl = Math.floor(fr);
           const m = Math.abs(fr - nl - 0.5) * go * ws;
-          const racha = tope(Math.sin(X * onda * 0.31 + nl * 2.4 + marea * 0.4) * 0.9 + m1 * 0.22 + cerca * 0.8 - 0.12);
-          const raya = tope(1.5 - m) * racha * ((nl & 1) === 0 ? 1 : mo);
-          if (atlas) {
-            const z = raya * 0.34;
-            R += (tinta[0] * 0.6 - R) * z;
-            G += (tinta[1] * 0.9 - G) * z;
-            Bz += (tinta[2] * 1.2 - Bz) * z;
-            // La luz sobre el lomo de la ola.
-            const m2 = Math.abs(fr - nl - 0.5 + 2.4 / (go * ws)) * go * ws;
-            const z2 = tope(1.4 - m2) * racha * 0.2 * ((nl & 1) === 0 ? 1 : mo);
-            R += (luz[0] - R) * z2;
-            G += (luz[1] - G) * z2;
-            Bz += (luz[2] - Bz) * z2;
-          } else {
-            const z = raya * (noche ? 0.1 : 0.16);
-            R += (luz[0] - R) * z;
-            G += (luz[1] - G) * z;
-            Bz += (luz[2] - Bz) * z;
+          // Entre raya y raya no hay nada que pintar.
+          if (m < 4) {
+            const racha = tope(Math.sin(X * onda * 0.31 + nl * 2.4 + marea * 0.4) * 0.9 + m1 * 0.22 + cerca * 0.8 - 0.12);
+            const raya = tope(1.5 - m) * racha * ((nl & 1) === 0 ? 1 : mo);
+            if (atlas) {
+              const z = raya * 0.34;
+              R += (tinta[0] * 0.6 - R) * z;
+              G += (tinta[1] * 0.9 - G) * z;
+              Bz += (tinta[2] * 1.2 - Bz) * z;
+              // La luz sobre el lomo de la ola.
+              const m2 = Math.abs(fr - nl - 0.5 + 2.4 / (go * ws)) * go * ws;
+              const z2 = tope(1.4 - m2) * racha * 0.2 * ((nl & 1) === 0 ? 1 : mo);
+              R += (luz[0] - R) * z2;
+              G += (luz[1] - G) * z2;
+              Bz += (luz[2] - Bz) * z2;
+            } else {
+              const z = raya * (noche ? 0.1 : 0.16);
+              R += (luz[0] - R) * z;
+              G += (luz[1] - G) * z;
+              Bz += (luz[2] - Bz) * z;
+            }
           }
         }
         if (atlas) {
           // El papel, doblado y vuelto a abrir: cada paño con su luz y el doblez marcado.
-          const xp = (((X + 9) % 44) + 44) % 44;
-          const pl = Math.min(Math.abs(xp - 22), pliegueY) * ws;
-          const l = 1 + 0.035 * ((((((X + 9) % 88) + 88) % 88) - 44) / 44) * 1.4 + 0.03 * sombraY - tope(1 - pl / 2.2) * 0.17 + tope(1 - Math.abs(pl - 4) / 3) * 0.09;
+          const x88 = (X + 9) / 88;
+          const xp = x88 - Math.floor(x88);
+          const pl = Math.min(Math.abs((xp < 0.5 ? xp : xp - 0.5) * 88 - 22), pliegueY) * ws;
+          let l = 1 + 0.049 * (xp * 2 - 1) + 0.03 * sombraY;
+          if (pl < 7) l += tope(1 - Math.abs(pl - 4) / 3) * 0.09 - tope(1 - pl / 2.2) * 0.17;
           R *= l;
           G *= l;
           Bz *= l;
