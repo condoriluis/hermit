@@ -1,12 +1,13 @@
 """
-El short, otra vez, con lo que el usuario cambió a mano en el Editor (`public/edicion.json`, V8): colores, tamaño,
-fuente, corrimiento y palabras de los subtítulos. Lo corre el «Renderizar» de Hermit desde la raíz del proyecto.
+El render del short, con lo que el usuario cambió a mano en el Editor (`public/edicion.json`, V8): colores, tamaño,
+fuente, corrimiento y palabras de los subtítulos. Lo corren, desde la raíz del proyecto, el «Renderizar» de Hermit y
+`npm run render` (`plantilla/tools/render.mjs`).
 
     python -B -X utf8 <skill>/scripts/final.py
 
 La composición «Video» lee la edición en vivo (`vigilarEdicion` de `plantilla/src/edicion.ts`) y lleva el audio
-dentro (voz, música y efectos: este estilo no mezcla por ffmpeg como los declarativos), así que es el mismo render de
-`npm run render` —`render.cjs` de video-base, que ya dibuja con ANGLE y avisa el avance— más el volumen de
+dentro (voz, música y efectos: este estilo no mezcla por ffmpeg como los declarativos), así que es un solo render
+—`render.cjs` de video-base, que ya dibuja con ANGLE y avisa el avance— más el volumen de
 `tools/volumen.mjs`: −14 LUFS y pico ≤ −1 dBTP con `masterizar.mjs` de video-base, el master de todos. El MP4 se escribe aparte y se pone en `out/video.mp4` al final: el estudio puede tenerlo abierto.
 """
 
@@ -42,7 +43,9 @@ def main() -> None:
         listo = raiz / "out" / "_video-listo.mp4"
         try:
             # El render con su audio (no --muted: la voz, la música y los efectos van dentro de la composición).
-            correr("node", BASE / "render.cjs", sin_volumen, "--id=Video", cwd=raiz)
+            # Los dos de color van juntos: sin ellos sale `yuvj420p`, que se ve lavado (LEEME.md de video-base).
+            correr("node", BASE / "render.cjs", sin_volumen, "--id=Video", "--pixel-format=yuv420p",
+                   "--color-space=bt709", f"--antes={SKILL / 'scripts' / 'lienzo.cjs'}", cwd=raiz)
             correr("node", raiz / "tools" / "volumen.mjs", sin_volumen, listo, cwd=raiz)
             # La comprobación de siempre: tamaño de la declaración y sonoridad (ya va a −14 LUFS).
             tamano = f"{datos.get('ancho', 1080)}x{datos.get('alto', 1920)}"

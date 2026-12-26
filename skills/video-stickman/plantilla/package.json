@@ -8,7 +8,7 @@
     "revisar": "node tools/revisar.mjs revision 3",
     "parpadeo": "python tools/parpadeo.py out/video.mp4",
     "sonidos": "python tools/sonidos.py public/stickman/sonidos",
-    "render": "remotion render src/index.ts Video out/_sin_volumen.mp4 --gl=angle && node tools/volumen.mjs out/_sin_volumen.mp4 out/video.mp4",
+    "render": "node tools/render.mjs",
     "ficha": "remotion render src/index.ts Personajes out/ficha --sequence --image-format=png --gl=angle"
   },
   "dependencies": {

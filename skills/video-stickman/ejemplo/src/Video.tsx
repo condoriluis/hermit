@@ -154,9 +154,12 @@ export const Video: React.FC<{ limpio?: boolean; revisar?: boolean }> = ({ limpi
   return (
     <AbsoluteFill style={{ background: "#111" }}>
       <AbsoluteFill style={{ filter: `contrast(1.06) saturate(1.1)${blur > 0.2 ? ` blur(${blur.toFixed(1)}px)` : ""}` }}>
-        <ThreeCanvas width={W} height={H} shadows gl={{ antialias: true, alpha: false, preserveDrawingBuffer: true }} camera={{ fov: 40, near: 0.25, far: 120, position: [0, 5, 10] }}>
-          {ok ? <Escena t={t} revisar={revisar} subtitulos={!limpio} /> : null}
-        </ThreeCanvas>
+        {/* el lienzo entra ya con su escena: si llega después, el primer cuadro de cada pestaña del render sale negro */}
+        {ok ? (
+          <ThreeCanvas width={W} height={H} shadows gl={{ antialias: true, alpha: false, preserveDrawingBuffer: true }} camera={{ fov: 40, near: 0.25, far: 120, position: [0, 5, 10] }}>
+            <Escena t={t} revisar={revisar} subtitulos={!limpio} />
+          </ThreeCanvas>
+        ) : null}
       </AbsoluteFill>
       <Destello t={t} />
       <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(10,6,2,0.55) 100%)" }} />
