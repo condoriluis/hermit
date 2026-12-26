@@ -72,7 +72,7 @@ todo se quedaba fuera del short.
 ## Un short
 
 Tu mensaje trae `Short: <id> de <n>. Plan: <ruta del plan>.` y, como en un lote, `Carpeta: <nombre>`. Valen las reglas
-de [«En un lote»](SKILL.md#en-un-lote).
+del [lote](SKILL.md#formato-lotes-y-shorts).
 
 1. **Proyecto.** `python <skill>/scripts/nuevo.py <Carpeta>`, y dentro de ella `python <skill>/scripts/short.py <ruta
    del plan> <id>`. Enlaza el video del tema y deja todo el `fuentes` del plan en `fuentes/plan` (capturas en
