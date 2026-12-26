@@ -19,6 +19,8 @@ const SKILL = join(import.meta.dirname, '..', 'skills', 'video-reddit')
 const PRUEBAS = join(import.meta.dirname, 'pruebas-narrada')
 const HACER = join(SKILL, 'scripts', 'hacer.py')
 
+// Los videos de antes medían sus letras con Pillow; sin ella las estiman, y su edición es otra.
+const sinPillow = spawnSync(pythonDelSistema(), ['-I', '-c', 'import PIL']).status !== 0 && 'sin Python con Pillow'
 const sinNumpy = spawnSync(pythonDelSistema(), ['-I', '-c', 'import numpy']).status !== 0 && 'sin Python con numpy'
 
 type Quien = { es: string; donde?: string; junto?: string; hace?: string; en?: string }
@@ -575,7 +577,7 @@ const DE_ANTES: Record<string, string> = {
   'horizontal calle': '8d3a364d462c9eaa898a3fd626772c90d0e05e94'
 }
 
-test('un proyecto de antes, sin `mundo`, da la misma edición byte por byte', () => {
+test('un proyecto de antes, sin `mundo`, da la misma edición byte por byte', { skip: sinPillow }, () => {
   const armarAntes = /const ARMAR = `([\s\S]*?)`\n/.exec(
     readFileSync(join(import.meta.dirname, 'historia-narrada.test.ts'), 'utf8')
   )?.[1]
