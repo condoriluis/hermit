@@ -265,7 +265,8 @@ def deriva(tomas: list[dict], desde: float, dura: float, sigue: bool) -> list[di
         acerca = k % 2 == 0 and not (sigue and b == total)
         fuera += [{"t": round(a / piezas.FPS, 3), "escala": 1 if acerca else cerca},
                   {"t": round((b - (0 if b == total else 1)) / piezas.FPS, 3), "escala": cerca if acerca else 1, "curva": "lineal"}]
-    return fuera
+    # El Editor guarda 40 por clip. Con más tomas que esas ya hay cortes de sobra.
+    return fuera if len(fuera) <= 40 else []
 
 
 def caras_en(taller: "Taller", c: dict, a: float, b: float) -> list[tuple[float, float, float, float]]:

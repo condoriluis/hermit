@@ -281,8 +281,8 @@ class Mesa:
         from momentos import palabras_de
 
         W, H, V, s = self.ancho, self.alto, self.vertical, self.sello
-        tam, util, tope = {"placa": ((84, .80, 3), (76, .50, 2)), "golpe": ((158, .86, 2), (150, .80, 2)),
-                           "titular": ((116, .86, 3), (104, .56, 3)), "margen": ((140, .74, 3), (132, .36, 4))}[self.forma][0 if V else 1]
+        tam, util, tope = {"placa": ((84, .80, 3), (76, .50, 2)), "golpe": ((158, .82, 3), (150, .80, 2)),
+                           "titular": ((116, .84, 3), (104, .56, 3)), "margen": ((140, .74, 3), (132, .36, 4))}[self.forma][0 if V else 1]
         plantilla = "etiqueta" if self.forma == "placa" else "titulo"
         salto = {"placa": 1.32, "golpe": 1.12, "titular": 1.06, "margen": 1.0}[self.forma]
         # Arriba, bajo los botones de la red; abajo, en vertical sin llegar a ellos y en horizontal hasta donde irían los
@@ -345,6 +345,9 @@ class Mesa:
         util = ancho - 2 * aire - 12
         rs, tam = sellos.renglones(self.titular(titulo), s["titulo"], tam, util, 2, "minimal")
         abajo: list[tuple[list[str], int]] = [sellos.renglones(x, s["texto"], chica, util, 2, "minimal") for x in lineas]
+        # Todas las líneas, con la misma letra.
+        if (menor := min((t for _, t in abajo), default=chica)) < chica:
+            abajo = [(sellos.renglones(x, s["texto"], menor, util, 2, "minimal")[0], menor) for x in lineas]
         cabeza = chica * 1.5 if numero else 0
         alto = round(2 * aire * 0.8 + cabeza + len(rs) * tam * 1.14 + (14 if lineas else 0) + sum(len(r) * t * 1.32 for r, t in abajo))
         w, h, x0 = ancho / W, alto / H, 0.05
@@ -386,7 +389,7 @@ class Mesa:
         # La luz recorre el panel mientras se lee. Se apaga antes de su borde y nunca sale de él.
         luz = self.dentro / "luz.png"
         if not luz.exists():
-            sellos.halo(luz, 360, self.acento, 0.42)
+            sellos.halo(luz, 360, self.acento, 0.34)
         largo, lado = ("x", (0.05, 0.0, 0.95, parte)) if V else ("y", (1 - parte, 0.15, 1.0, 0.85))
         for a, b, va, fuerza in ((desde + entra_en, cambia if pregunta else hasta, (-0.4, 0.05), 0.55), *([(cambia, hasta, (0.05, -0.2), 1.0)] if pregunta else [])):
             if b - a > 0.8:
@@ -395,7 +398,7 @@ class Mesa:
         # Lo que se destapa al correr la imagen queda siempre bajo el panel: nunca se corre más que lo que él ocupa.
         corre = [round(min(max((0.60 if V else 0.30) - c[1 if V else 0], 0 if V else -parte), parte if V else 0), 4) for c in caras]
         # Lo escrito, centrado en el panel; en vertical, por debajo de lo que tapa la red.
-        x0, util, techo, piso = (0.075 * W, 0.85 * W, 0.10 * H, 0.385 * H) if V else (0.64 * W, 0.32 * W, 0.14 * H, 0.80 * H)
+        x0, util, techo, piso = (0.075 * W, 0.83 * W, 0.10 * H, 0.385 * H) if V else (0.64 * W, 0.32 * W, 0.14 * H, 0.80 * H)
         tam, chica = (118, 44) if V else (96, 46)
 
         def partida(x: str) -> tuple[list[str], int]:
@@ -415,10 +418,13 @@ class Mesa:
         [quien], chica = sellos.renglones(quien, s["texto"], chica, util, 1, "minimal")
         t = desde + entra_en - 0.2
         entra = ("slide", {"dur": 0.3, "curva": "suave", "direccion": "arriba", "recorrido": 0.5})
-        y = self.bloque("comentario", [quien], chica, x0, tope, t, hasta, fuente=s["texto"], colores=[self.acento], entra=entra, salto=1.9)
-        for rs, a, b, color in ((de[0], t + 0.12, cambia - 0.3 if pregunta else hasta, s["tinta"]), (de[1], cambia + 0.02, hasta, self.acento)):
+        # Con los renglones juntos en un solo texto, que el Editor centra, todo va al centro del panel.
+        al_centro = bool(self.apretado)
+        x0 += util / 2 if al_centro else 0
+        y = self.bloque("comentario", [quien], chica, x0, tope, t, hasta, fuente=s["texto"], colores=[self.acento], entra=entra, salto=1.9, centrado=al_centro)
+        for rs, a, b, color in ((de[0], t + 0.12, cambia - 0.3 if pregunta else hasta, s["tinta"]), (de[1], cambia + 0.02, hasta, self.acento if sellos.claro(self.acento) else s["tinta"])):
             if rs:
-                self.bloque("comentario", rs, letra, x0, y, a, b, fuente=s["titulo"], colores=[color], entra=entra, salto=1.14)
+                self.bloque("comentario", rs, letra, x0, y, a, b, fuente=s["titulo"], colores=[color], entra=entra, salto=1.14, centrado=al_centro)
 
         def pose(t: float, d: float, escala: float, **mas) -> dict:
             return {"t": round(t, 3), "escala": escala, "x": 0, "y": 0, eje: d, **mas}
@@ -457,6 +463,9 @@ class Mesa:
             lleva = v["lleva"]
             clips[v["id"]] = {"desde": 0, "hasta": round(v["dur"], 4), **v["ajuste"],
                               **({"transicion": lleva[0], "transicionDur": lleva[1], **({"transicionParams": lleva[2]} if lleva[2] else {})} if lleva else {})}
+        for que, hay, tope in (("subtítulos", self.subtitulos, 200), ("imágenes", self.imagenes, 40)):
+            if len(hay) > tope:
+                self.avisos.append(f"lleva {len(hay)} {que} y el Editor guarda {tope}: hazlo más corto o con menos clips")
         return {"version": 2, "clips": clips, "orden": [v["id"] for v in self.videos],
                 "fuentes": [{"id": v["id"], "ruta": v["archivo"].relative_to(self.carpeta).as_posix(), "tipo": "video"} for v in self.videos if v["id"] != self.maestro],
                 "formato": formato, "textos": self.textos, "imagenes": self.imagenes, "audios": self.audios, "subtitulos": self.subtitulos,
