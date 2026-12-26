@@ -1,0 +1,401 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import test, { after } from 'node:test'
+import { pythonDelSistema } from './medios.ts'
+
+/*
+ * Lo que `video-base` da a cualquier estilo (issue 710): los hechos contra su fuente (`hechos.py`), los tratamientos, el
+ * aspecto y los videos vecinos (`variedad.py`), las dos versiones con sus capítulos (`capitulos.py`) y «Para monetizar» en
+ * una llamada (`monetizar.comprobar`). Aquí las usa un estilo inventado, que no es ninguno de los de Hermit; «Historia real»
+ * y «Datos animados» tienen sus tests. Sin voz, sin red y sin render.
+ */
+
+const SKILLS = join(import.meta.dirname, '..', 'skills')
+const BASE = join(SKILLS, 'video-base', 'scripts')
+const raiz = mkdtempSync(join(tmpdir(), 'hermit-base-estilos-'))
+after(() => rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
+const sinFfmpeg = ['ffmpeg', 'ffprobe'].some((p) => spawnSync(p, ['-version']).error)
+
+function correr(programa: string, args: string[]) {
+  const cabeza = `import json, sys\nfrom pathlib import Path\nsys.path.insert(0, ${JSON.stringify(BASE)})\n`
+  const r = spawnSync(pythonDelSistema(), ['-I', '-B', '-X', 'utf8', '-c', cabeza + programa, ...args], {
+    encoding: 'utf8'
+  })
+  return { codigo: r.status, sale: r.stdout.replaceAll('\r\n', '\n'), falla: r.stderr.replaceAll('\r\n', '\n') }
+}
+/** Lo último que imprime el programa, que es JSON. */
+function python(programa: string, ...args: unknown[]) {
+  const r = correr(
+    programa,
+    args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a)))
+  )
+  assert.equal(r.codigo, 0, r.falla)
+  return JSON.parse(r.sale.trim().split('\n').at(-1) ?? 'null')
+}
+
+let cuantas = 0
+/** Una carpeta de videos nueva, con estos archivos dentro. */
+function carpeta(archivos: Record<string, string> = {}) {
+  const casa = join(raiz, String(cuantas++))
+  mkdirSync(casa)
+  for (const [ruta, texto] of Object.entries(archivos)) {
+    mkdirSync(dirname(join(casa, ruta)), { recursive: true })
+    writeFileSync(join(casa, ruta), texto)
+  }
+  return casa
+}
+
+/* ---------- Los hechos ---------- */
+
+const INVESTIGACION = `# El puente de Arenal (inventado)
+
+## H1 · La apertura
+- Dato: El puente abrió el 4 de mayo de 1931 y costó 2,500 millones de pesos.
+- Fuente: Diario del Río, 5 may 1931 — https://diario.example/a
+- Fuente: Archivo de Arenal — https://archivo.example/b
+
+## H2 · La frase
+- Cita: «Este puente no lo mueve nadie»
+- Fuente: Diario del Río, 6 may 1931 — https://diario.example/c
+
+## H3 · El desvío
+- Dato: El contratista desvió 40 toneladas de acero.
+- Viva: sí
+- Estado: acusación
+- Fuente: Diario del Río — https://diario.example/d
+- Fuente: La Tarde — https://tarde.example/e
+
+- Imagen: fuentes/puente.jpg — Archivo de Arenal, dominio público, https://archivo.example/foto
+`
+const GUION = 'El puente abrió en mayo de 1931. Según la fiscalía, faltaban 40 toneladas de acero. Nadie lo movió.'
+const BIEN = [
+  { que: 'portada', textos: ['El puente que nadie movió'] },
+  { que: 'escena 1', palabra: 'El puente', textos: ['4 de mayo de 1931'], hecho: 'H1', pide: 2 },
+  {
+    que: 'escena 1, pie',
+    palabra: 'El puente',
+    textos: ['$2.500 millones'],
+    hecho: 'H1',
+    imagen: 'fuentes/puente.jpg'
+  },
+  { que: 'escena 2', palabra: 'Según la', textos: ['40 toneladas'], hecho: ['H3'], pide: 2 },
+  { que: 'escena 3', palabra: 'Nadie', textos: ['«no lo mueve nadie»'], hecho: 'H2', imagen: 'commons:File:P.jpg' }
+]
+const REVISAR = `
+import hechos
+r = hechos.revisar(Path(sys.argv[1]), sys.argv[2], json.loads(sys.argv[3]), *json.loads(sys.argv[4]))
+print(json.dumps({"errores": r.errores, "avisos": r.avisos, "hechos": list(r.hechos), "imagenes": list(r.imagenes)}))`
+type Revision = { errores: string[]; avisos: string[]; hechos: string[]; imagenes: string[] }
+const revisar = (casa: string, guion: string, pantalla: object[], ...exige: boolean[]): Revision =>
+  python(REVISAR, casa, guion, pantalla, exige)
+
+test('hechos: un estilo da su guion y sus textos, y lo que tiene su fuente pasa, también con finales de línea de Windows', () => {
+  for (const texto of [INVESTIGACION, INVESTIGACION.replaceAll('\n', '\r\n'), `\ufeff${INVESTIGACION}`]) {
+    const r = revisar(carpeta({ 'fuentes/investigacion.md': texto }), GUION, BIEN, true)
+    assert.deepEqual([r.errores, r.avisos], [[], []])
+    assert.deepEqual(r.hechos, ['H1', 'H2', 'H3'])
+    assert.deepEqual(r.imagenes, ['fuentes/puente.jpg'])
+  }
+})
+
+test('hechos: todo lo que falla sale de una vez, cada cosa con su nombre', () => {
+  const casa = carpeta({ 'fuentes/investigacion.md': INVESTIGACION })
+  const { errores } = revisar(
+    casa,
+    `${GUION} Pesaba 900 toneladas.`,
+    [
+      { que: 'cifra', textos: ['Costó 2,600 millones'], hecho: 'H1' },
+      { que: 'fecha', textos: ['4 de junio de 1931'], hecho: 'H1' },
+      { que: 'cita', textos: ['«No lo mueve ni el río»'], hecho: 'H2' },
+      { que: 'titular', textos: [], citas: { 'el titular': 'Se cayó el puente' }, hecho: 'H2' },
+      { que: 'medio', textos: [], nombres: { 'el medio «La Voz»': 'La Voz' }, hecho: 'H2' },
+      { que: 'gráfica', textos: [], serie: [['1931', 7]], hecho: 'H1' },
+      { que: 'dos fuentes', textos: ['Nadie lo mueve'], hecho: 'H2', pide: 2 },
+      { que: 'sin hecho', textos: ['Abrió en 1931'] },
+      { que: 'pide hecho', textos: ['El puente'], pide: 1 },
+      { que: 'hecho raro', textos: ['El puente'], hecho: 'H9' },
+      { que: 'acusación', palabra: 'Nadie', textos: ['40 toneladas'], hecho: 'H3' },
+      { que: 'imagen', textos: [], imagen: ['fuentes/puente.jpg', 'fuentes/otra.jpg'] }
+    ],
+    true
+  )
+  const espera = [
+    /^guion\.md dice.*«900»$/,
+    /^cifra: no está en H1: «2,600 millones»$/,
+    /^fecha: .*«jun» \(el mes\)$/,
+    /^cita: .*la cita «No lo mueve ni el río»$/,
+    /^titular: .*el titular, que es una cita/,
+    /^medio: .*el medio «La Voz»$/,
+    /^gráfica: .*«7» \(de la serie\)$/,
+    /^dos fuentes: H2 tiene una sola fuente/,
+    /^sin hecho: no dice de qué `hecho` sale: «1931»$/,
+    /^pide hecho: falta `hecho`/,
+    /^hecho raro: `hecho` «H9» no está en/,
+    /^acusación: H3 es una acusación/,
+    /^imagen: .*no dice de quién es fuentes\/otra\.jpg/
+  ]
+  assert.equal(errores.length, espera.length, errores.join('\n'))
+  for (const [k, re] of espera.entries()) assert.match(errores[k], re)
+})
+
+test('hechos: de una persona viva se dice si está probado, con dos fuentes', () => {
+  const con = (antes: string, despues: string) =>
+    revisar(
+      carpeta({ 'fuentes/investigacion.md': INVESTIGACION.replace(antes, despues) }),
+      GUION,
+      BIEN,
+      true
+    ).errores.join('\n')
+  assert.match(con('- Estado: acusación\n', ''), /H3: habla de una persona viva: escribe su `- Estado:`/)
+  assert.match(con('https://tarde.example/e', 'https://www.diario.example/e'), /escena 2: H3 tiene una sola fuente/)
+})
+
+test('hechos: un proyecto nuevo sin su investigación no se hace; uno de antes solo avisa', () => {
+  const ficha = JSON.stringify({ name: 'estilo-inventado', dependencies: { remotion: '4' } })
+  const MARCA = 'import hechos\nhechos.preparar(Path(sys.argv[1]))\nprint(hechos.los_pide(sys.argv[1]) and "true")'
+  const nuevo = carpeta({ 'package.json': ficha })
+  assert.equal(python(MARCA, nuevo), true)
+  assert.deepEqual(JSON.parse(readFileSync(join(nuevo, 'package.json'), 'utf8')), {
+    ...JSON.parse(ficha),
+    hermit: { hechos: true }
+  })
+  assert.match(revisar(nuevo, GUION, BIEN).errores.join(), /^falta fuentes\/investigacion\.md/)
+  mkdirSync(join(nuevo, 'fuentes'))
+  writeFileSync(join(nuevo, 'fuentes', 'investigacion.md'), 'Notas sueltas.')
+  assert.match(revisar(nuevo, GUION, BIEN).errores.join(), /no tiene hechos/)
+  writeFileSync(join(nuevo, 'fuentes', 'investigacion.md'), INVESTIGACION)
+  assert.deepEqual(revisar(nuevo, GUION, BIEN).errores, [])
+
+  const mala = [{ que: 'escena 1', textos: ['En 1950'], hecho: 'H1' }]
+  for (const [archivos, dice] of [
+    [{}, /es de antes y no tiene/],
+    [{ 'package.json': ficha }, /es de antes y no tiene/],
+    [{ 'package.json': ficha, 'fuentes/investigacion.md': '# Notas\n\nLo que leí.' }, /no lleva sus hechos/],
+    [{ 'package.json': ficha, 'fuentes/investigacion.md': INVESTIGACION }, /escena 1: .*«1950».*no para/]
+  ] as [Record<string, string>, RegExp][]) {
+    const r = revisar(carpeta(archivos), GUION, mala)
+    assert.deepEqual(r.errores, [])
+    assert.equal(r.avisos.length, 1)
+    assert.match(r.avisos[0], dice)
+  }
+})
+
+/* ---------- Tratamientos, aspecto y vecinos ---------- */
+
+test('variedad: pocos tratamientos distintos, o el mismo dos veces seguidas, no pasan', () => {
+  const de = (lista: (string | null)[], minimo: number) =>
+    python('import variedad\nprint(json.dumps(variedad.tratamientos(*json.loads(sys.argv[1]))))', [lista, minimo])
+  assert.deepEqual(de(['foto', 'mapa', 'foto', 'cifra'], 3), [])
+  // Uno que no se pudo leer no cuenta ni une a los de sus lados.
+  assert.deepEqual(de(['foto', null, 'foto', 'mapa'], 2), [])
+  const malos = de(['foto', 'foto', 'mapa', 'foto'], 3)
+  assert.equal(malos.length, 2)
+  assert.match(malos[0], /^momento 2: `foto` otra vez/)
+  assert.match(malos[1], /^solo hay 2 tratamientos distintos \(foto, mapa\): este video lleva 3 o más$/)
+})
+
+test('variedad: el aspecto se elige entero, y con lo que el estilo tiene', () => {
+  const de = (aspecto: unknown) =>
+    python(
+      'import variedad\nprint(json.dumps(variedad.aspecto_mal(json.loads(sys.argv[1]), {"letra": ("a", "b"), "color": ("x",)})))',
+      aspecto === undefined ? null : aspecto
+    )
+  assert.deepEqual(de({ letra: 'a', color: 'x' }), [])
+  assert.match(de(undefined)[0], /falta `aspecto`: \{"letra", "color"\}/)
+  assert.match(de({ letra: 'z', color: 'x' })[0], /`letra` es a, b, no «z»/)
+  assert.equal(de({ letra: 'a', trama: 'y' }).length, 2)
+})
+
+type Video = { aspecto: string; formas: string[]; guion?: string; estilo?: string }
+const AVISOS = `
+import variedad
+def huella(datos):
+    return {"aspecto": datos["aspecto"], "orden": [e["forma"] for e in datos["escenas"]]}
+print(json.dumps(variedad.avisos(Path(sys.argv[1]), "escenas.json", huella, {"aspecto": json.loads(sys.argv[2])})))`
+/** Los avisos de `nuevo` junto a esos videos, del más viejo al más nuevo. */
+function avisos(nuevo: Video, vecinos: Video[], aspectos = ['noche', 'papel', 'vivo'], extra = {}): string[] {
+  const casa = carpeta(extra)
+  for (const [k, v] of [...vecinos, nuevo].entries()) {
+    const dir = join(casa, k < vecinos.length ? `video-${k + 1}` : 'nuevo')
+    mkdirSync(dir)
+    const datos = join(dir, 'escenas.json')
+    writeFileSync(datos, JSON.stringify({ aspecto: v.aspecto, escenas: v.formas.map((forma) => ({ forma })) }))
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: v.estilo ?? 'estilo-inventado' }))
+    writeFileSync(
+      join(dir, 'guion.md'),
+      `# Título\r\n\r\n${v.guion ?? `Historia número ${k} de todas las que hay.`}\r\n`
+    )
+    utimesSync(datos, 1_700_000_000 + k * 60, 1_700_000_000 + k * 60)
+  }
+  return python(AVISOS, join(casa, 'nuevo'), aspectos)
+}
+const A = ['foto', 'mapa', 'cifra', 'frase', 'foto', 'mapa', 'cifra']
+const B = ['cifra', 'frase', 'foto', 'cifra', 'mapa', 'frase', 'documento']
+
+test('variedad: avisa si el video repite el aspecto de un vecino, y dice cuál está libre', () => {
+  assert.deepEqual(avisos({ aspecto: 'noche', formas: A }, []), [])
+  assert.deepEqual(avisos({ aspecto: 'noche', formas: A }, [{ aspecto: 'papel', formas: B }]), [])
+  const [uno, ...mas] = avisos({ aspecto: 'noche', formas: A }, [{ aspecto: 'noche', formas: B }])
+  assert.deepEqual(mas, [])
+  assert.match(uno, /^aspecto: «video-1» ya lleva noche\. .*ni lo pidió el usuario.*\(libres: papel, vivo\)$/)
+  // Usados todos: el que hace más que no sale.
+  const usados = ['vivo', 'papel', 'noche', 'papel'].map((aspecto) => ({ aspecto, formas: B }))
+  assert.match(avisos({ aspecto: 'noche', formas: A }, usados)[0], /el que hace más que no sale: vivo\)$/)
+})
+
+test('variedad: solo cuentan los últimos seis, del mismo estilo y que se puedan leer', () => {
+  const nuevo = { aspecto: 'noche', formas: A }
+  const papeles = (n: number) => Array.from({ length: n }, () => ({ aspecto: 'papel', formas: B }))
+  assert.equal(avisos(nuevo, [nuevo, ...papeles(5)]).length, 2)
+  assert.deepEqual(avisos(nuevo, [nuevo, ...papeles(6)]), [])
+  assert.deepEqual(avisos(nuevo, [{ ...nuevo, estilo: 'otro-estilo' }]), [])
+  const rotos = { 'a/escenas.json': '{', 'b/escenas.json': '[]', 'c/escenas.json': '{"aspecto": "noche"}' }
+  assert.deepEqual(avisos(nuevo, [], undefined, rotos), [])
+})
+
+test('variedad: avisa si repite el orden de los tratamientos o el arranque de un vecino', () => {
+  const nuevo = { aspecto: 'noche', formas: A, guion: '¿Quién construyó este puente? Nadie lo sabe.' }
+  const vecino = (formas: string[], guion?: string) => [{ aspecto: 'papel', formas, guion }]
+  assert.match(avisos(nuevo, vecino(A)).join(), /^orden: .*casi en el mismo orden que en «video-1»/)
+  assert.match(avisos(nuevo, vecino([...A, 'documento'])).join(), /^orden: /)
+  const abre = [...A.slice(0, 3), 'documento', 'clip', 'documento', 'clip']
+  assert.match(avisos(nuevo, vecino(abre)).join(), /^arranque: abre con lo mismo que «video-1» \(foto, mapa, cifra\)/)
+  assert.match(
+    avisos(nuevo, vecino(B, '¡Quién construyó ESTE puente, y cuándo!')).join(),
+    /^arranque: el guion empieza con las mismas palabras que «video-1»/
+  )
+  assert.deepEqual(avisos(nuevo, vecino(B, '¿Quién construyó la torre?')), [])
+})
+
+test('variedad: con varios ejes propone aspectos distintos entre sí', () => {
+  const r = python(
+    'import variedad\nprint(json.dumps(variedad.libres({"letra": "abc", "color": "xyz"}, [("a", "x"), ("b", "x")])))'
+  ) as string[][]
+  assert.equal(r.length, 3)
+  assert.equal(new Set(r.map(([letra]) => letra)).size, 3)
+  assert.deepEqual(r[0][0], 'c')
+  for (const a of r) assert.ok(!['ax', 'bx'].includes(a.join('')))
+})
+
+/* ---------- La versión larga y sus capítulos ---------- */
+
+test('capitulos: capitulos.txt va como lo pide YouTube, y dice lo que no le valdría', () => {
+  const casa = carpeta()
+  const escribir = (entradas: [number, string][], total: number): string[] =>
+    python(
+      'import capitulos\nprint(json.dumps(capitulos.escribir(Path(sys.argv[1]), json.loads(sys.argv[2]), "El puente", json.loads(sys.argv[3]))))',
+      casa,
+      entradas,
+      total
+    )
+  const lista = () => readFileSync(join(casa, 'capitulos.txt'), 'utf8')
+  const bien: [number, string][] = [
+    [42.9, 'El  origen'],
+    [130, 'La caída'],
+    [3725.9, 'Hoy']
+  ]
+  assert.deepEqual(escribir(bien, 3800), [])
+  assert.equal(lista(), '0:00 El puente\n0:42 El origen\n2:10 La caída\n1:02:05 Hoy\n')
+  // Si un capítulo abre el video, el 0:00 es suyo.
+  escribir([[0, 'La noche'], ...bien], 3800)
+  assert.match(lista(), /^0:00 La noche\n0:42 /)
+  assert.match(escribir([[60, 'Uno']], 200).join(), /hay 2 con el arranque y YouTube pide 3/)
+  assert.match(
+    escribir(
+      [
+        [6, 'Uno'],
+        [90, 'Dos']
+      ],
+      95
+    ).join('\n'),
+    /«El puente» dura 6 s.*\n.*«Dos» dura 5 s/
+  )
+  // La corta no los lleva: se va el de antes.
+  assert.deepEqual(escribir([], 80), [])
+  assert.ok(!existsSync(join(casa, 'capitulos.txt')))
+})
+
+test('capitulos: cuánto dura cada versión, cuántas palabras pide y lo que dura cada capítulo', () => {
+  const r = python(`
+from capitulos import *
+print(json.dumps([version_de({}, "horizontal"), version_de({}, "vertical"), version_de({"version": "larga"}, "vertical"),
+                  rango({}, "corta"), rango({}, "larga"), [round(x) for x in rango({"dura": 200}, "larga")], palabras(rango({}, "larga")),
+                  guion_mal(1500, DURA["larga"]), guion_mal(600, DURA["larga"]), voz_mal(600, DURA["larga"]), voz_mal(300, DURA["larga"]),
+                  capitulos_mal([20, 110], 200), capitulos_mal([20, 60], 300)]))`)
+  assert.deepEqual(r.slice(0, 7), ['larga', 'corta', 'larga', [65, 90], [480, 720], [170, 230], [1296, 1944]])
+  assert.deepEqual([r[7], r[9], r[11]], [[], [], []])
+  assert.match(r[8][0], /600 palabras son unos 222 s y el video va de 480 a 720 s \(de 1296 a 1944 palabras\)/)
+  assert.match(r[10][0], /la voz dura 300 s y el video va de 480 a 720 s/)
+  assert.deepEqual(
+    r[12].map((x: string) => x.slice(0, 16)),
+    ['capítulo 1: 40 s', 'capítulo 2: 240 ']
+  )
+})
+
+/* ---------- Para monetizar ---------- */
+
+test('monetizar: un hacer.py lo comprueba con una llamada, antes de renderizar y con el video hecho', {
+  skip: sinFfmpeg ? 'sin ffmpeg' : false
+}, () => {
+  const casa = carpeta({ 'guion.md': `# Título\r\n\r\n${'palabra '.repeat(150)}\r\n` })
+  const comprobar = (datos: object, mas = '') =>
+    correr(
+      `import monetizar\nmonetizar.comprobar(Path(sys.argv[1]), json.loads(sys.argv[2]), True${mas})\nprint("sigue")`,
+      [casa, JSON.stringify(datos)]
+    )
+  const sonido = (ruta: string, s: number) => {
+    mkdirSync(dirname(join(casa, ruta)), { recursive: true })
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=r=8000:d=${s}`, join(casa, ruta)])
+    assert.equal(r.status, 0)
+  }
+  const si = { monetizar: true }
+  // Sin voz, avisa por el guion y sigue; sin `monetizar`, nada.
+  assert.match(comprobar(si).sale, /^· Aviso: el guion narra 150 palabras.*\nsigue\n$/)
+  assert.equal(comprobar({}).sale, 'sigue\n')
+  assert.match(comprobar({ monetizar: 'sí' }).falla, /`monetizar` es true/)
+  // Con ella, manda lo que mide, con el respiro del estilo y el cuadro de la portada.
+  sonido('fuentes/voz/voz.wav', 64.5)
+  assert.match(comprobar(si).falla, /^✗ Con esta voz, el video dura 64\.53 s/)
+  assert.equal(comprobar(si, ', respiro=0.8').sale, 'sigue\n')
+  // Al final, el video.
+  sonido('out/video.wav', 91)
+  const final = ', video=Path(sys.argv[1]) / "out" / "video.wav"'
+  assert.match(comprobar(si, final).falla, /^✗ El video dura 91\.00 s .*sobran 1\.00 s/)
+  assert.equal(comprobar({}, final).sale, 'sigue\n')
+})
+
+/* ---------- Los dos estilos que ya la usan ---------- */
+
+test('datos animados: avisa del aspecto de un video vecino, y no para', () => {
+  const casa = carpeta()
+  for (const v of ['datos-uno', 'datos-dos'])
+    cpSync(join(import.meta.dirname, 'datos-animados', 'frutas'), join(casa, v), { recursive: true })
+  const r = spawnSync(
+    pythonDelSistema(),
+    [
+      '-B',
+      '-X',
+      'utf8',
+      join(SKILLS, 'datos-animados', 'scripts', 'hacer.py'),
+      '--en',
+      join(casa, 'datos-dos'),
+      '--revisa'
+    ],
+    { encoding: 'utf8' }
+  )
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /· Aviso: aspecto: «datos-uno» ya lleva .*libres: /)
+})
+
+test('la investigación, los vecinos y los capítulos viven solo en la base', () => {
+  assert.ok(!existsSync(join(SKILLS, 'historia-real', 'scripts', 'hechos.py')))
+  for (const [archivo, no] of [
+    ['historia-real/scripts/revisar.py', /def (_fuentes|_oracion|_dura_capitulo|rango|version_de)\(/],
+    ['historia-real/components/aspecto.py', /def (repetido|errores)\(/],
+    ['datos-animados/scripts/hacer.py', /def para_monetizar\(/]
+  ] as const)
+    assert.doesNotMatch(readFileSync(join(SKILLS, archivo), 'utf8'), no)
+})

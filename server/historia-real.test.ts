@@ -278,7 +278,7 @@ test('historia real: el aspecto de una historia de al lado se avisa, y no para: 
   try {
     const r = revisa(h.dir)
     assert.ok(r.bien, r.dice)
-    assert.match(r.dice, /Aviso: aspecto: «historia-otra» ya usa esa letra con ese color/)
+    assert.match(r.dice, /Aviso: aspecto: «historia-otra» ya lleva letra cartel con color oxido.*libres: /)
   } finally {
     h.borrar()
   }
