@@ -54,7 +54,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
   dice a alguien haciendo algo en menos de 15 palabras; máximo 3 cifras en todo el short; último
   plano que repite el primero (bucle); cierre que se pueda citar.
 - **Ritmo de short**: ~2,6–3 palabras por segundo → ~90–115 palabras para 32–44 s. `TT.FIN` en
-  `src/mundo.tsx` = fin de la voz + 0,7 s; `DUR` sale solo.
+  `src/mundo.tsx` = fin de la voz + 0,7 s; `DUR` sale solo. Con otra `Duración:`, las palabras que pida a ese mismo ritmo
+  ([`DURACION.md`](../video-base/DURACION.md)).
 - **Con `Duración: 65 a 90 s`** (para monetizar, [`DURACION.md`](../video-base/DURACION.md)), la historia tiene más pasos,
   no más pausas: 200–230 palabras y 28–36 planos en dos o tres lugares, y ninguno repite sala, sujeto, tipo y ángulo salvo
   el último, que cierra el bucle. Sin esa línea, lo de arriba. Sobre unos 80 s:
@@ -68,7 +69,12 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 - **Formato: solo vertical** 1080×1920 (TikTok, Reels, Shorts). Si el mensaje trae `Formato: horizontal`,
   dilo con claridad y no lo hagas: los subtítulos, las salas, los encuadres y la lectura de los planos
   están hechos para vertical; en horizontal no se hace.
-- **La voz**: la que elija el usuario (`Voz:` del mensaje, ver `VOZ.md` de video-base). Ninguna otra.
+- **La voz**: la que elija el usuario (`Voz:` del mensaje, ver [`VOZ.md`](../video-base/VOZ.md)). Ninguna otra.
+- **La música**: con `Música: de fondo…`, la del kit. Sin la línea también va: Hermit no te avisa de si eligió «Sin música»,
+  así que dile antes de empezar que el video la lleva y que se la puedes quitar. Si el usuario no quiere música, después
+  de `npm run sonidos` borra `public/stickman/sonidos/musica.wav` y quita su `<Audio>` de `src/Video.tsx`.
+- **El tema**: con la línea `Serie:`, el que pida ([`SERIES.md`](../video-base/SERIES.md)), también con historia real y giro.
+- **La portada** se genera con lo que diga `Imágenes:` ([`FLOW.md`](../video-base/FLOW.md)). Lo demás lo dibuja el kit.
 
 ## Pasos
 
@@ -188,8 +194,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
     (`public/edicion.json`, V8) ya dentro. Después `npm run parpadeo`: compara fotogramas consecutivos del MP4 y avisa de saltos
     repetidos (z-fighting, flashes). Los picos aislados son cortes de plano; varios seguidos en
     el mismo segundo hay que mirarlos en `revision/hoja.html` o extrayendo fotogramas.
-12. **Portada**: la de todo vertical (`PORTADA.md` de video-base): `portada.png`, 2–5 palabras de la
-    promesa, protagonista grande; sin cuenta de ChatGPT, `portada_sin_ia.mjs`.
+12. **Portada**: la de todo vertical ([`PORTADA.md`](../video-base/PORTADA.md)): `portada.png`, 2–5 palabras de la
+    promesa, protagonista grande, con lo que diga `Imágenes:`; si no hay cuenta con qué generarla, `portada_sin_ia.mjs`.
 13. **Con `Duración: 65 a 90 s`**, lo último antes de entregar, con la portada ya puesta:
     `python -I -B -X utf8 <base>/scripts/monetizar.py out/video.mp4`. Con ✗ no se entrega: dice cuánto dura y qué cambiar.
 

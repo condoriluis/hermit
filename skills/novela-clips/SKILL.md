@@ -68,6 +68,12 @@ El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vert
 
 Todo cuadro va en el formato del video: un cuadro vertical animado en horizontal sale recortado.
 
+## La duración y la serie
+
+- `Duración:` ([`DURACION.md`](../video-base/DURACION.md)) se reparte entre clips de 8 s y manda sobre la cuenta de escenas de
+  la novela y de su elenco. Di cuántos clips son y cuánto cuestan antes de pedirlos.
+- `Serie:` ([`SERIES.md`](../video-base/SERIES.md)) da el tema; quién lo vive y cómo se ve los pone el elenco.
+
 ## Pasos
 
 Los ocho pasos son los de [`NOVELA.md`](../video-base/NOVELA.md). Donde remite a la `SKILL.md` del estilo (la cuenta de

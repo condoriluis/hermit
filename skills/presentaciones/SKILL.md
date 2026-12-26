@@ -9,21 +9,16 @@ Esta skill hace una presentación completa a partir de un tema: investiga, estru
 imágenes de cada una, redacta el contenido y **exporta el `.pptx` y el `.pdf`** con `scripts/exportar.py`, sin
 necesitar PowerPoint instalado. Todo queda en la carpeta del hilo y la presentación aparece en **Mis presentaciones**.
 
-## La línea `Carpeta:` y el `Formato:`
+## Las líneas del mensaje
 
-- `Carpeta:`: la ruta completa de la carpeta del hilo, la raíz donde va todo.
-- `Formato: horizontal` (siempre): las diapositivas son **16:9** (1920×1080 al generar imágenes). Si el mensaje pide
-  otro formato (vertical para historias, cuadrado), esa manda.
+Qué significan `Formato:`, `Idioma:`, `Imágenes:` y `Carpeta:` en una presentación, y cómo atender un cambio después, está
+en [guias/presentacion.md](../guias/presentacion.md). Cómo se generan las imágenes, en
+[guias/imagen.md](../guias/imagen.md): léela antes del paso 3.
 
-## La línea `Idioma:`
+**Solo hace 16:9**, elija lo que elija el usuario en `Formato:`. Si pidió otro, díselo antes de empezar.
 
-`Idioma: español latino (es-419)` o `Idioma: inglés (en)`: el idioma de la presentación, no el de tus respuestas
-([video-base/IDIOMA.md](../video-base/IDIOMA.md)). De esa línea sale la clave `idioma` de
-`presentacion.json`:
-
-- `Idioma: inglés (en)`: escribe `"idioma": "en"` y sigue «En inglés», más abajo.
-- `Idioma: español latino (es-419)`, o sin la línea: español, sin la clave. Solo cambia si el usuario pide inglés en el
-  chat: vale lo último que dijo.
+De `Idioma:` sale la clave `idioma` de `presentacion.json`: en inglés, escribe `"idioma": "en"` y sigue «En inglés», más
+abajo; en español, sin la clave.
 
 ## Cómo trabajas
 
@@ -59,8 +54,8 @@ necesitar PowerPoint instalado. Todo queda en la carpeta del hilo y la presentac
        diapositivas de texto se ven bien sin ella.
      - `notas`: lo que dice el orador en esa diapositiva; va a las notas del orador del `.pptx`.
 3. **Diseño** (fase Guion). Genera las imágenes de las diapositivas que las llevan, en `diapositivas/` con nombres
-   numerados (`diapositivas/01.png`, `02.png`…), con el motor de la línea `Imágenes:` si la hay, en 16:9. Si una
-   diapositiva no necesita imagen, no la tiene. **Mira cada imagen** antes de seguir.
+   numerados (`diapositivas/01.png`, `02.png`…), en 16:9 y como dice la guía. Si una diapositiva no necesita imagen, no la
+   tiene.
 4. **Exportado** (fase Entrega). Corre el exportador **desde la carpeta del hilo**:
 
    ```
@@ -69,6 +64,7 @@ necesitar PowerPoint instalado. Todo queda en la carpeta del hilo y la presentac
 
    (la ruta de la skill te la dice el sistema; si no, `scripts/exportar.py` junto a este SKILL.md). Escribe
    `presentacion.pptx`, `presentacion.pdf`, `portada.png` (si no existía), `vista-previa.html` y `exportado.json`.
+   - `portada.png` no se rehace si ya está: si cambiaste el título, el subtítulo, el autor o los colores, bórrala antes.
    - Si falta un paquete de Python (`pptx`, `fpdf` o `PIL`), el instalador de requisitos de Hermit los pone; si el
      error dice `No module named`, dilo tal cual.
    - **Nunca** escribas el `.pptx` ni el `.pdf` a mano: siempre con el script, para que queden iguales.
@@ -78,11 +74,6 @@ necesitar PowerPoint instalado. Todo queda en la carpeta del hilo y la presentac
 Una presentación profesional se reconoce en el primer vistazo: **poco texto, mucho aire, títulos que se leen desde
 lejos y una sola familia visual**. El exportador ya pone la barra de acento, el número de diapositiva y la paleta de
 Hermit; tu trabajo es que el contenido la acompañe.
-
-**Derechos**
-
-- Las imágenes generadas nunca retratan a una persona real identificable; las de archivo entran con su licencia
-  registrada.
 
 **Texto**
 
@@ -100,9 +91,9 @@ Hermit; tu trabajo es que el contenido la acompañe.
 
 **Imágenes**
 
-- **16:9 siempre** (1920×1080). Si el motor devuelve otra proporción (retrato, cuadrada), **regenera o recorta**:
-  una imagen vertical en una diapositiva horizontal queda pequeña y con bandas. El exportador recorta al centro a
-  16:9 como último recurso, pero es mejor que la imagen nazca bien.
+- **16:9 siempre**: una imagen vertical en una diapositiva horizontal queda pequeña y con bandas. El exportador recorta al
+  centro a 16:9 como último recurso, pero es mejor que la imagen nazca bien.
+- Las de archivo entran con su licencia registrada.
 - Una por diapositiva como mucho, y solo donde aporte: diagramas, fotos, capturas, comparaciones. Un texto con
   imagen de fondo genérica queda **peor** que solo texto.
 - Nada de imágenes con marca de agua ni de baja resolución.
