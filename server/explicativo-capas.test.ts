@@ -11,6 +11,7 @@ import * as plantilla from '../skills/video-explicativo/plantilla/src/edicion.ts
 import { huellaDeCapa } from '../shared/recortes.ts'
 import {
   type Datos,
+  dentroDeAlgo,
   lee,
   linea,
   proyecto as enCarpeta,
@@ -329,3 +330,16 @@ test('las guías no nombran otros canales', () => {
   for (const f of ['SKILL.md', 'CINE.md', 'INGLES.md', 'REFERENCIAS.md'])
     assert.doesNotMatch(readFileSync(join(SKILL, f), 'utf8'), /(^|\s)@[a-z][\w.]{3,}/m, f)
 })
+
+for (const [historia, formato] of [
+  ['corta', 'vertical'],
+  ['corta', 'horizontal'],
+  ['larga', 'vertical'],
+  ['larga', 'horizontal']
+] as const)
+  test(`${historia}, ${formato}: la cámara nunca se mete en algo que se ve`, () => {
+    // Rodeando la llave de la larga, la cámara cruzaba la torre: cinco segundos de una pared.
+    const dir = proyecto(`camara-${historia}-${formato}`, historia, { formato })
+    linea(dir)
+    assert.deepEqual(dentroDeAlgo(dir), [])
+  })
