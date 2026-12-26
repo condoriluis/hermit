@@ -164,6 +164,8 @@ test('Opciones → Música en inglés: la categoría se ve en inglés y se guard
   const { p, pedidas, poner } = await abrir('opciones', 'en')
   await p.getByText('Music library', { exact: true }).waitFor()
   const titulos = p.locator('.musica-cat')
+  // El título de la página sale antes de que lleguen las pistas.
+  await titulos.first().waitFor()
   assert.deepEqual(await titulos.allTextContents(), ['Energetic', 'Background', 'Background', 'Épica'])
   const de = (titulo: string) => p.locator('.musica-item', { hasText: titulo }).locator('.musica-categoria')
   assert.equal(await de('Amanecer').inputValue(), 'Background')
@@ -180,8 +182,10 @@ test('Opciones → Música en inglés: la categoría se ve en inglés y se guard
   }
   assert.deepEqual(mandadas(), [])
   await de('Bruma').fill('Background')
+  // Se espera a lo que se comprueba, desde antes de Enter; su respuesta sale cuando el pedido ya está apuntado.
+  const guardada = p.waitForResponse('**/api/musica/categoria')
   await p.keyboard.press('Enter')
-  await p.waitForFunction(() => document.querySelectorAll('.musica-cat').length === 4)
+  await guardada
   assert.deepEqual(mandadas(), [{ pista: 'b.mp3', categoria: 'De fondo' }])
 
   // Lo que se ve se busca como se ve.
