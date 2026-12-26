@@ -31,6 +31,7 @@
       "valor": 52,
       "hecho": "H4",
       "foto": "fuentes/imagenes/ceniza.png",
+      "foco": [0.54, 0.45],
       "trazo": "M1 180L9.5 42H30.5L39 180ZM18 62v11h4v-11ZM18 98v11h4v-11ZM18 134v11h4v-11ZM3.9 35h32.3v7h-32.3ZM12 17h16v18h-16ZM9.5 17Q20 -17 30.5 17Z",
       "caja": [40, 180]
     },
@@ -49,6 +50,7 @@
       "valor": 77,
       "hecho": "H6",
       "foto": "fuentes/imagenes/lobera.png",
+      "foco": [0.49, 0.45],
       "trazo": "M2 180L10.1 42H29.9L38 180ZM18 62v11h4v-11ZM18 98v11h4v-11ZM18 134v11h4v-11ZM4.7 35h30.6v7h-30.6ZM12.4 17h15.1v18h-15.1ZM10.1 17Q20 -17 29.9 17Z",
       "caja": [40, 180]
     },

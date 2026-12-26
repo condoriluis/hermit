@@ -467,10 +467,15 @@ def _puestos(proyecto: Path, datos: dict, errores: list[str]) -> dict[int, dict]
         _texto(que, "nombre", p.get("nombre"), 28, errores)
         if isinstance(p.get("nombre"), str) and (larga := max(p["nombre"].split() or [""], key=len)) and len(larga) > 14:
             errores.append(f"{que}: «{larga}» tiene {len(larga)} letras y en el tablero no se lee: usa un nombre con palabras de hasta 14")
-        if sobran := set(p) - {"puesto", "nombre", "valor", "muestra", "hecho", "foto", "forma", "trazo", "caja", "material", "categoria"}:
+        if sobran := set(p) - {"puesto", "nombre", "valor", "muestra", "hecho", "foto", "forma", "trazo", "caja", "material", "categoria", "foco"}:
             errores.append(f"{que}: clave(s) que no van: {', '.join(sorted(sobran))}")
         if "foto" in p:
             revisar_item(proyecto, que, {"foto": p["foto"]}, errores)
+        if "foco" in p:
+            if "foto" in p:
+                _rango(que, "foco", p["foco"], 2, errores)
+            else:
+                errores.append(f"{que}: `foco` es de una `foto`; una silueta ya va centrada")
         _dibujada(que if "foto" in p else f"{que} (sin `foto`)", p, errores, falta="foto" not in p)
         _material(que, p, errores)
         if se_mide(datos) and not (es_numero(p.get("valor")) and p["valor"] >= 0):
