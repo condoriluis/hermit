@@ -46,6 +46,7 @@ Isla, personas, cifras y fuentes inventadas para probar «Política sin filtro»
 - Dato: Según la fiscalía, 2 funcionarios recibieron pagos del consorcio. La causa se abrió en enero de 2025 y no hay sentencia.
 - Cita: Investigamos pagos a 2 funcionarios del ministerio.
 - Estado: acusación
+- Causa: en investigación, 22 ene 2025
 - Fuente: Fiscalía General, comunicado, 22 ene 2025 — https://fiscalia.example/22
 - Fuente: Agencia Litoral, 23 ene 2025 — https://agencialitoral.example/23
 

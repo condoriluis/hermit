@@ -19,14 +19,18 @@ no esté de acuerdo puede ir a mirarla.
 
 - **Todo tiene su fuente.** Cada cifra, fecha, nombre y cita está en `fuentes/investigacion.md`; `--revisa` no deja seguir si
   falta uno. Una cifra, una promesa o un antes y después llevan dos fuentes distintas. Si no la encuentras, no va.
-- **La otra versión va siempre**, corta o larga: qué respondió, con su fecha, o que se le preguntó y no contestó.
+- **La otra versión va siempre**, corta o larga: qué respondió, con su fecha, o que se le preguntó y no contestó. No es una frase
+  suelta: lleva la cifra o el documento que la respalda y, al menos, 12 de cada 100 palabras del guion.
 - **Ni un delito ni una intención sin la sentencia de un tribunal.** Se cuenta qué se firmó, cuánto costó y a quién le tocó. Si
-  alguien acusa, se dice quién y en qué quedó, y en pantalla sale «Acusación». «Mintió», «a propósito» o «se lo robaron» no
+  alguien acusa, se dice quién y en qué va, y en pantalla sale «Acusación» con su estado y su fecha: investigada, en juicio, con
+  absolución, archivada o sin causa abierta. Lo que dijo alguien va en su cita. «Mintió», «a propósito» o «se lo robaron» no
   son un dato: `--revisa` los para.
 - **El cierre pregunta con los hechos delante y no insinúa.** Bien: «¿Qué debería exigir el próximo contrato?». Mal: una
   pregunta que ya trae al culpable dentro.
 - **La misma vara para todos.** Al gobierno y a la oposición se les pide lo mismo: la misma clase de fuente, el mismo verbo, el
-  mismo tiempo para responder. No uses el color de un partido en `aspecto`.
+  mismo tiempo para responder. El acento de `aspecto` no es el color de ningún partido de ese país: míralo antes de elegir.
+- **Las cuentas, completas.** Las gráficas salen siempre desde cero. Un porcentaje dice de qué, en `de`, y el dinero de años
+  distintos, si se descontó la inflación, en `precios`. Sale en pantalla, y `--revisa` lo pide.
 - **Ninguna persona real hecha con IA**, ni su cara ni su voz. De una figura pública, su foto con licencia
   ([`MATERIAL.md`](../video-base/MATERIAL.md)) o ninguna. Una imagen hecha con IA nunca hace de prueba, y dice en pantalla
   «Imagen hecha con IA»; una de archivo que no es la del hecho, «Imagen ilustrativa».
@@ -78,8 +82,10 @@ fechas van en el color vivo del análisis. Las palabras de conflicto, no: eso ya
    - Imagen: fuentes/imagenes/obra.jpg — Archivo Municipal, dominio público, https://…
    ```
 
-   Lo que va antes de la dirección en la primera `Fuente` **sale en pantalla**: nombre, documento, página y fecha, corto.
-   `Estado: acusación` si no hay sentencia; `Viva: sí` si habla de una persona viva (y entonces dos fuentes). Un número que
+   Lo que va antes de la dirección en la primera `Fuente` **sale en pantalla**, en un renglón: nombre, documento, página y fecha.
+   En vertical caben unas 30 letras; si no, sale con menos detalle. `Estado: acusación` si no hay sentencia, y entonces
+   `- Causa: en investigación, 22 ene 2025` (o `en juicio`, `absuelto`, `archivada`, `sin causa`) con la fecha de lo último que se
+   sabe; `Viva: sí` si habla de una persona viva (y entonces dos fuentes). Un número que
    calculas tú se escribe también en su `Dato`, y si nadie contestó, un hecho dice a quién se escribió y cuándo. Una imagen
    hecha con IA lo dice en su línea: `- Imagen: fuentes/imagenes/aula.jpg — Hecha con IA`.
 3. **El guion**, en `guion.md`, con las seis partes de arriba como títulos, en ese orden (los títulos no se dicen). **Las
@@ -131,17 +137,20 @@ partes marcadas con ● también pueden llevar la suya, y entran al decirse. `he
 | Tratamiento | Cómo se escribe | Para qué |
 |---|---|---|
 | `documento` | `{"emisor", "titulo", "pagina", "fecha", "texto", "marca", "claro"}` | El papel oficial. `texto` va tal cual en una `Cita` de su hecho, `marca` es la frase que se subraya y `claro`, lo mismo en la lengua de la calle. Con la imagen del original, `foto` y `zona` `[x, y, ancho, alto]` de la frase, de 0 a 1 |
-| `cifra` | `{"valor", "que", "unidad", "serie": [["2023", 1900], ["2025", 2300]]}` | Lo que subió o bajó, desde cero. Hasta 6 puntos son barras; con más, una línea |
-| `antes_despues` | `{"antes": {"rotulo", "valor" o "foto"}, "despues": {…} ●, "cambio"}` | La misma medida o el mismo lugar, dos veces |
-| `decisiones` | `{"titulo", "pasos": [{"fecha", "que", "quien"} ●]}`, de 3 a 5 | Quién firmó qué, en orden |
+| `cifra` | `{"valor", "que", "unidad", "serie": [["2023", 1900], ["2025", 2300]], "de", "precios"}` | Lo que subió o bajó, desde cero. Hasta 6 puntos son barras; con más, una línea |
+| `antes_despues` | `{"antes": {"rotulo", "valor" o "foto"}, "despues": {…} ●, "cambio", "de", "precios"}` | La misma medida o el mismo lugar, dos veces |
+| `decisiones` | `{"titulo", "pasos": [{"fecha", "que", "quien"} ●], "precios"}`, de 3 a 5 | Quién firmó qué, en orden |
 | `quien` | `{"decide": {"quien", "que"} ●, "paga": {…} ●, "recibe": {…} ●}` | Quién decide, quién paga y, si lo hay, quién recibe |
 | `promesa` | `{"promesa", "resultado", "meta", "logrado", "unidad"}` | Lo prometido contra lo hecho, contado pieza por pieza |
 | `declaracion` | `{"texto", "quien", "cargo", "donde", "fecha", "contexto", "foto"}` | Lo que alguien dijo, tal cual, con lo que hace falta saber para entenderlo |
 | `mapa` | `{"titulo", "lugares": [{"nombre", "dato", "lon", "lat"} ●]}`, hasta 4 | Solo si el lugar importa |
 | `foto` | `{"archivo", "fecha", "lugar", "titular", "foco"}` | El archivo. Si no es la del hecho, `"ilustra": true` en vez de `fecha` y `lugar`; hecha con IA, `"ilustra": "ia"` |
-| `version` | `{"quien", "fecha", "texto" o "sin_respuesta", "datos": {"texto"} ●}` | La otra versión: el cuadro cambia de fondo. `datos` es lo que dicen los datos de esa respuesta |
+| `version` | `{"quien", "fecha", "texto" o "sin_respuesta", "cifra": {"valor", "que"} ●, "datos": {"texto"} ●}` | La otra versión: el cuadro cambia de fondo. `cifra` es la que la respalda, y `datos`, lo que dicen los datos de esa respuesta |
 | `cierre` | `{"hechos": [{"texto", "hecho"} ●], "pregunta": {"texto"} ●}`, 2 o 3 | La última escena, siempre |
 | `capitulo` | `{"titulo"}` | Solo en la larga. El primero abre la decisión |
+
+`de` acaba la frase «Porcentaje…»: «del presupuesto de 2025». `precios` es `"corrientes"` (sin descontar la inflación), el año al
+que se pasaron (`2025`), o `false` si no es dinero.
 
 **El ritmo.** Dos seguidas nunca llevan el mismo tratamiento; la corta usa cinco distintos o más, y la larga, siete o más. Pon
 lo que se dice en ese segundo.
@@ -178,7 +187,8 @@ la voz, la música y cada efecto, su pista. Lo que cambie el usuario queda en `p
 ## Un video de los de antes
 
 Uno cuyas escenas llevan `imagen` y `titular`, sin `aspecto`, se corrige en su `montaje.json` y se rehace con el mismo `hacer.py`:
-sale como salía. No lo pases al estilo nuevo si no te lo piden.
+sale como salía. No le pongas `aspecto`: eso pide sus hechos y todas sus escenas nuevas. No lo pases al estilo nuevo si no te lo
+piden.
 
 ## Lo que hay dentro
 

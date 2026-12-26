@@ -18,7 +18,7 @@ La contraloría revisó el cambio. Su informe 14, página 22, dice que «se apro
 
 ## La otra versión
 
-¿Y la alcaldía? Respondió el 12 de junio de 2025: «El estadio da más empleo, y los comedores no se cancelan: se aplazan». No dio una fecha nueva, y el presupuesto de 2026 no lleva esa partida.
+¿Y la alcaldía? Respondió el 12 de junio de 2025: «El estadio da más empleo, y los comedores no se cancelan: se aplazan». Dice que la obra da trabajo a 140 personas. No dio una fecha nueva, y el presupuesto de 2026 no lleva esa partida.
 
 ## Cierre
 

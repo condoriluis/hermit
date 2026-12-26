@@ -88,6 +88,7 @@
         "quien": "Alcaldía de Puerto Lirio",
         "fecha": "12 jun 2025",
         "texto": "El estadio da más empleo, y los comedores no se cancelan: se aplazan",
+        "cifra": { "palabra": "Dice que la", "valor": "140", "que": "personas trabajan en la obra, según la alcaldía" },
         "datos": { "palabra": "No dio una", "texto": "El presupuesto de 2026 no lleva esa partida" }
       }
     },
