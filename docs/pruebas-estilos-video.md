@@ -70,7 +70,7 @@ Los demás tienen lo suyo:
 
 - **Video con tu material** (`video-propio`): `valle` y `lampara`, con las fotos y los clips que dibuja `material.mjs`. Ver
   `server/pruebas-propio/LEEME.md`.
-- **Stickman** (`video-stickman`): `maestra` y `sopa`. Ver `server/pruebas-stickman/LEEME.md`.
+- **Stickman** (`video-stickman`): `maestra`, `sopa` y `mascotas`. Ver `server/pruebas-stickman/LEEME.md`.
 - **Novela** (`novela-clips`, y las cards `frutinovela` y `devnovela`): dos novelas de tres partes. Prueban el montaje, la
   música y cómo se juntan las partes, no el aspecto: los clips de verdad los genera un servicio, y aquí son figuras planas.
 
@@ -101,5 +101,6 @@ bash server/pruebas-propio/cuadros.sh <carpeta>
 
 - Si su aspecto no debía cambiar, saca el mismo cuadro antes y después: los dos PNG tienen que ser iguales byte a byte.
 - Abre también con el código nuevo un proyecto hecho con el de antes: `hacer.py` le pone al día la plantilla.
-- La imagen de su card (`web/public/estilos/<card>.webp`, 896×1200) es un cuadro de su proyecto de prueba, sin el subtítulo. La card tapa
-  con su título el 30 % de abajo: lo que importa va por encima.
+- La imagen de su card (`web/public/estilos/<card>.webp`, 896×1200) es un cuadro de su proyecto de prueba, sin el
+  subtítulo. La card tapa con su título el 30 % de abajo: lo que importa va por encima. Las de Stickman y Explicativo
+  se compusieron para la card con las piezas del estilo: en sus videos, lo suyo queda bajo el título.

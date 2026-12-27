@@ -16,7 +16,7 @@ Hermit la enseña en el inicio en cuanto ese archivo cambia, y enlaza la skill d
 ## Pasos
 
 1. **Entender el video.** Lo que hace falta saber, y nada más: de qué van los videos, cuánto duran, de dónde sale la voz
-   (la graba el usuario, una voz de AI Studio o una de `edge-tts`), si sale una persona o un personaje y cómo se ve. El formato no se
+   (la graba el usuario o una voz de Hermit), si sale una persona o un personaje y cómo se ve. El formato no se
    pregunta: todo estilo hace los dos, vertical (TikTok, Reels, Shorts) y horizontal (YouTube), y el usuario elige uno
    en Hermit cada vez. Si sus ejemplos son de uno solo, el otro lo acomodas tú ([FORMATO.md](../video-base/FORMATO.md)). Si mandó ejemplos, bájalos fuera de las skills, a
    `<skills>/../trabajo/<id>/referencias`, con `python <skills>/video-base/scripts/fuente.py <url> <carpeta>`, y míralos
@@ -78,15 +78,15 @@ Hermit la enseña en el inicio en cuanto ese archivo cambia, y enlaza la skill d
    - `lote: { "prefijo": "<algo>-" }` si sirve hacer varios a la vez, uno por enlace.
    - El selector de formato (Vertical u Horizontal) sale solo en las cards con `etapas`: no lleva nada para eso. El de
      la voz (mandarla tú o una de AI Studio), también; si la voz es la grabación a cámara del usuario, `"voz": false`,
-     y si el estilo hace la suya (edge-tts), `"voz": { "propia": "Voz de edge-tts" }`.
+     y si la hace Hermit cuando él no manda la suya, `"voz": { "propia": "Voz generada automáticamente" }`.
    - `"clips": true` solo si el video se arma con clips de `generar_video` de Flow (gastan créditos, como las novelas):
      así sale el selector de modelo de clips y la `Duración:` se reparte en clips de 8 s. Un estilo de archivo, 3D o
      imágenes fijas no lo lleva: no hay clips que elegir ni que repartir (`video-base/DURACION.md`).
 
    Listo cuando el archivo es JSON válido y la card sale en el inicio de Hermit.
 5. **Probar.** Haz dos videos de prueba cortos (de 10 a 15 s) siguiendo la skill nueva, uno vertical y uno horizontal,
-   en `<skills>/../trabajo/<id>/prueba-vertical` y `prueba-horizontal`: si pide la voz del usuario, usa una de
-   `edge-tts` solo para probar. Arregla lo que falle en la skill, no en el video. Listo cuando salen los dos MP4, los
+   en `<skills>/../trabajo/<id>/prueba-vertical` y `prueba-horizontal`: si pide la voz del usuario, prueba con una
+   de Hermit ([VOZ.md](../video-base/VOZ.md)), nunca de fuera. Arregla lo que falle en la skill, no en el video. Listo cuando salen los dos MP4, los
    miraste en una hoja y el horizontal se ve pensado para YouTube, no un vertical estirado.
 6. **Entregar.** Dile al usuario en pocas líneas qué hace su estilo, qué le va a pedir cada vez y dónde están las dos
    pruebas.

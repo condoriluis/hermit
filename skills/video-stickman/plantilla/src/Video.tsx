@@ -233,7 +233,7 @@ export const Video: React.FC<{ limpio?: boolean; revisar?: boolean }> = ({ limpi
   return (
     <EdicionContexto.Provider value={edicion}>
     <AbsoluteFill lang={LANG} style={{ background: "#111" }}>
-      <AbsoluteFill style={{ filter: [ASPECTO.filtro === "none" ? "" : ASPECTO.filtro, blur > 0.2 ? `blur(${blur.toFixed(1)}px)` : ""].filter(Boolean).join(" ") || "none" }}>
+      <AbsoluteFill style={{ filter: ASPECTO.filtro }}>
         {/* El lienzo entra ya con su escena: <ThreeCanvas> dibuja una vez por fotograma, así que si la escena llega después
             (al cargar las fuentes) el primer cuadro de cada pestaña del render sale negro. */}
         {ok ? (
@@ -242,6 +242,8 @@ export const Video: React.FC<{ limpio?: boolean; revisar?: boolean }> = ({ limpi
           </ThreeCanvas>
         ) : null}
       </AbsoluteFill>
+      {/* encima y no como `filter` del lienzo: así el borde repite sus colores en vez de dejar ver el fondo oscuro */}
+      {blur > 0.2 ? <AbsoluteFill style={{ backdropFilter: `blur(${blur.toFixed(1)}px)` }} /> : null}
       <AbsoluteFill style={{ background: ASPECTO.borde }} />
       <AbsoluteFill style={{ backgroundImage: `url(${staticFile("grano.png")})`, backgroundSize: "256px 256px", backgroundPosition: `${(f * 1.7) % 256}px ${(f * 1.1) % 256}px`, mixBlendMode: "soft-light", opacity: 0.07 }} />
       {limpio ? null : <Subtitulos t={t} />}

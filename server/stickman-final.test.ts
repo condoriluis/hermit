@@ -147,6 +147,13 @@ for (const copia of ['plantilla', 'ejemplo'])
     assert.match(video, /\{ok \? \(\s*<ThreeCanvas [^\n]*>\s*<Escena [^\n]*\/>\s*<\/ThreeCanvas>\s*\) : null\}/)
   })
 
+// Con `filter: blur()` en el lienzo, sus bordes se mezclan con el fondo oscuro: un hilo gris en los cuatro lados.
+test('el desenfoque de la cámara va encima del lienzo, no como filtro suyo', () => {
+  const video = readFileSync(join(PLANTILLA, 'src', 'Video.tsx'), 'utf8')
+  assert.match(video, /backdropFilter: `blur\(/)
+  assert.doesNotMatch(video, /\bfilter: [^\n]*blur\(/)
+})
+
 const LIENZO = join(SKILLS, 'video-stickman', 'scripts', 'lienzo.cjs')
 const deAntes = (salto: string) =>
   [
