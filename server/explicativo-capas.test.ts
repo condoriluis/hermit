@@ -447,3 +447,35 @@ test('la caja de una cosa son sus tres medidas', () => {
   assert.doesNotMatch(con([1, 2, 1]), /`caja`/)
   assert.match(con([1, 2]), /cosa «faro»: `caja` son sus tres medidas/)
 })
+
+for (const [historia, formato] of [
+  ['corta', 'vertical'],
+  ['corta', 'horizontal'],
+  ['larga', 'vertical'],
+  ['larga', 'horizontal']
+] as const)
+  test(`${historia}, ${formato}: el personaje crece y vuelve sin saltos, y nunca se le ve la orilla de abajo`, () => {
+    // Al salir de su esquina en un remate, crecía un 18 % y subía 70 px de un cuadro al siguiente, y la foto se levantaba
+    // hasta enseñar su borde cortado en recto (también con el celular del cierre).
+    const dir = proyecto(`personaje-${historia}-${formato}`, historia, { formato })
+    linea(dir)
+    const { personaje } = mirada(dir)
+    const remates = new Set(['ladra', 'lentes', 'susto', 'tapa'])
+    const mal: string[] = []
+    let vistos = 0
+    personaje.forEach((x, f) => {
+      if (x.sobra < 0) mal.push(`${f}: se le ve la orilla, ${Math.round(-x.sobra)} px arriba del pie`)
+      const antes = personaje[f - 1]
+      if (!antes) return
+      const talla = Math.abs(x.alto - antes.alto)
+      const cabeza = Math.abs(x.arriba - antes.arriba)
+      const cambia = x.pose !== antes.pose
+      // Una pose nueva se pega con un golpe, que es de un cuadro: menos al lado de una tarjeta, donde un remate no crece.
+      const golpe = cambia && !(formato === 'horizontal' && remates.has(x.pose) && personaje[f + 4]?.rincon === 1)
+      if (cambia && !golpe) vistos++
+      if (talla > (golpe ? 0.3 : 0.12) || (!golpe && cabeza > 60))
+        mal.push(`${f} (${x.pose}): de ${antes.alto.toFixed(2)} a ${x.alto.toFixed(2)}, ${Math.round(cabeza)} px`)
+    })
+    assert.deepEqual(mal, [])
+    if (formato === 'horizontal') assert.ok(vistos > 1, 'ningún remate al lado de una tarjeta')
+  })
