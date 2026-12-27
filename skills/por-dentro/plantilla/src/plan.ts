@@ -30,14 +30,18 @@ export type Estado = {
   abre: number;
   aparta: Record<string, V3>;
   corte: { n: V3; d: number }[];
-  tajo?: { id: string; sale: number };
+  /** `quietas`: las que mientras tanto pasan a verse a través, aparecen o se van: su mitad de
+   * delante no se dibuja. `enSitio`: con algo a través no viaja ninguna, que cruzaría el papel: las macizas se borran donde están. */
+  tajo?: { id: string; sale: number; quietas: string[]; enSitio: boolean };
   ve: Record<string, number>;
   fantasma: Record<string, number>;
   brilla: Record<string, number>;
   caminos: Record<string, number>;
   camara: Camara;
-  piso: number;
+  mesa: Mesa;
 };
+/** Donde se apoya el objeto: su altura, el centro y el tamaño de lo que hay encima, y `veta`, el de los tablones, que no cambia. */
+export type Mesa = { y: number; centro: V3; radio: number; veta: number };
 
 const tope = (v: number) => Math.min(1, Math.max(0, v));
 const suave = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
@@ -56,7 +60,64 @@ export function claveEn(ks: Clave[] | undefined, f: number, nada = 0): number {
   return ks[ks.length - 1][1];
 }
 
-type Base = Omit<Estado, "camara" | "piso">;
+type Base = Omit<Estado, "camara" | "mesa">;
+
+/** La madera se deshace en el fondo, y solo hacia atrás: entre estos dos radios por detrás del centro. */
+export const ORILLA = [0.5, 2.6];
+/** Lo que va con la mitad de delante se deshace en su sitio en este primer tramo del corte, mientras ella lo tapa. */
+const SUELTA = 0.35;
+export const queda = (sale: number) => 1 - suave(tope(sale / SUELTA));
+
+/** Cuánto ha viajado una parte de una pieza cortada, de 0 a 1; `null` si no se dibuja. */
+export function ido(e: Pick<Estado, "tajo">, id: string, lado: "entera" | "atras" | "frente"): number | null {
+  if (!e.tajo || lado !== "frente") return 0;
+  return e.tajo.sale >= 0.995 || e.tajo.quietas.includes(id) ? null : e.tajo.enSitio ? 0 : e.tajo.sale;
+}
+/** Cuánto se ve la mitad de delante de una pieza maciza que no viaja, de 0 a 1. */
+export const delante = ({ tajo }: Pick<Estado, "tajo">) => (tajo?.enSitio ? 1 - tajo.sale : 1);
+
+type Bulto = { min: V3; max: V3 };
+const bulto = (ps: V3[]): Bulto => {
+  const b: Bulto = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+  for (const p of ps)
+    for (const i of [0, 1, 2]) {
+      b.min[i] = Math.min(b.min[i], p[i]);
+      b.max[i] = Math.max(b.max[i], p[i]);
+    }
+  return b;
+};
+const junta = (a: Bulto, b: Bulto) => bulto([a.min, a.max, b.min, b.max].filter((p) => Number.isFinite(p[0])));
+const medidas = ({ min, max }: Bulto): { centro: V3; radio: number } => ({
+  centro: [0, 1, 2].map((i) => (min[i] + max[i]) / 2) as V3,
+  radio: Math.max(0.5, Math.hypot(...max.map((x, i) => x - min[i])) / 2),
+});
+
+/** La mesa de unos puntos que no se mueven: la del banco. */
+export function mesaDe(ps: V3[], baja = 0): Mesa {
+  const b = bulto(ps);
+  const m = medidas(b);
+  return { ...m, y: b.min[1] - 0.02 - baja, veta: m.radio };
+}
+
+/** Desde dónde dibuja la cámara: nunca más allá de la mesa que asoma por abajo del cuadro, que quedaría recortada. */
+export function cerca({ camara: c, mesa }: Pick<Estado, "camara" | "mesa">): number {
+  const abajo = c.ade[1] - c.arr[1] * Math.tan((c.fov * Math.PI) / 360);
+  const suelo = abajo < 0 && c.pos[1] > mesa.y ? (mesa.y - c.pos[1]) / abajo : Infinity;
+  return Math.max(0.05, Math.min(Math.hypot(...mesa.centro.map((x, i) => x - c.pos[i])) - mesa.radio * 2.2, suelo * 0.95));
+}
+
+/** Cuánta madera hay en un punto del cuadro (-1 a 1, desde abajo a la izquierda): 0 si se ve el fondo. */
+export function madera(e: Pick<Estado, "camara" | "mesa">, x: number, y: number, aspecto: number): number {
+  const { camara: c, mesa } = e;
+  const t = Math.tan((c.fov * Math.PI) / 360);
+  const r = c.ade.map((a, i) => a + c.der[i] * x * t * aspecto + c.arr[i] * y * t);
+  const k = (mesa.y - c.pos[1]) / r[1];
+  if (!(k > cerca(e))) return 0;
+  const largo = Math.hypot(c.ade[0], c.ade[2]);
+  const atras = ((c.pos[0] + r[0] * k - mesa.centro[0]) * c.ade[0] + (c.pos[2] + r[2] * k - mesa.centro[2]) * c.ade[2]) / largo / mesa.radio;
+  const s = tope((atras - ORILLA[0]) / (ORILLA[1] - ORILLA[0]));
+  return 1 - s * s * (3 - 2 * s);
+}
 export class Guion {
   private o: Objeto;
   private cajas: Cajas;
@@ -64,6 +125,7 @@ export class Guion {
   private ancho: boolean;
   private tiros = new Map<number, { l: V3; d: number }>();
   private variantes = new Map<string, Objeto>();
+  private tomas = new Map<number, { junto: Bulto; abierto: Bulto; abre: number }>();
 
   constructor(o: Objeto, cajas: Cajas, plan: Plan) {
     [this.o, this.cajas, this.plan, this.ancho] = [o, cajas, plan, plan.ancho > plan.alto];
@@ -99,6 +161,9 @@ export class Guion {
       });
     }
     const ve = this.canal("ve", f);
+    const fantasma = this.canal("fantasma", f);
+    const tajo = c?.tajo && k > 0.001 ? { id: c.tajo, sale: k, ...this.quietas(f) } : undefined;
+    for (const id of (tajo && objeto.cortes?.[tajo.id].lleva) ?? []) ve[id] = (ve[id] ?? 1) * queda(k);
     // De una pieza cambiada se ve la que toca, y no la otra.
     for (const id of Object.keys(this.o.piezas)) {
       const [suya, otra] = id.split("@");
@@ -112,16 +177,66 @@ export class Guion {
       abre,
       aparta,
       corte,
-      tajo: c?.tajo && k > 0.001 ? { id: c.tajo, sale: k } : undefined,
+      tajo,
       ve,
-      fantasma: this.canal("fantasma", f),
+      fantasma,
       brilla: this.canal("brilla", f),
       caminos: this.canal("camino", f),
     };
   }
 
-  private seVen(b: Base): string[] {
-    return Object.keys(b.posturas).filter((id) => (b.ve[id.split("#")[0]] ?? 1) > 0.5);
+  private seVen(b: Base, desde = 0.5): string[] {
+    return Object.keys(b.posturas).filter((id) => (b.ve[id.split("#")[0]] ?? 1) > desde);
+  }
+
+  /** Las que se ven a través, o no se ven, al empezar o al acabar el paso de corte en que cae `f`. */
+  private quietas(f: number): { quietas: string[]; enSitio: boolean } {
+    const ks = this.plan.canales.corte ?? [];
+    const i = ks.findIndex((x, n) => n > 0 && f >= ks[n - 1][0] && f <= x[0] && x[1] !== ks[n - 1][1]);
+    if (i < 0) return { quietas: [], enSitio: false };
+    const [a, b] = [this.canal("fantasma", ks[i - 1][0]), this.canal("fantasma", ks[i][0])];
+    const [c, d] = [this.canal("ve", ks[i - 1][0]), this.canal("ve", ks[i][0])];
+    const claras = Object.keys(b).filter((id) => a[id] > 0.01 || b[id] > 0.01);
+    return { quietas: [...claras, ...Object.keys(d).filter((id) => c[id] < 0.01 || d[id] < 0.01)], enSitio: claras.length > 0 };
+  }
+
+  /** Una toma va de corte seco a corte seco: todo lo que se ve en ella, junto y con el objeto abierto. */
+  private toma(f: number) {
+    const secos = this.plan.planos.filter((p, i) => !i || p.corta).map((p) => p.f0);
+    const f0 = Math.max(0, ...secos.filter((x) => x <= f));
+    const ya = this.tomas.get(f0);
+    if (ya) return ya;
+    const f1 = secos.find((x) => x > f0) ?? this.plan.planos[this.plan.planos.length - 1].f1;
+    const t = { junto: bulto([]), abierto: bulto([]), abre: 0 };
+    const cuadros: number[] = [];
+    for (let g = f0; g < f1 - 1; g += 2) cuadros.push(g);
+    cuadros.push(Math.max(f0, f1 - 1));
+    for (const g of cuadros) t.abre = Math.max(t.abre, claveEn(this.plan.canales.abre, g));
+    for (const g of cuadros) {
+      const b = this.base(g);
+      const ps = (abre: number) => bulto(esquinas(b.objeto, this.cajas, b.posturas, abre, this.ancho, this.seVen(b, 0.001)));
+      t.junto = junta(t.junto, ps(0));
+      if (t.abre) t.abierto = junta(t.abierto, ps(t.abre));
+    }
+    t.abierto = t.abre ? junta(t.junto, t.abierto) : t.junto;
+    this.tomas.set(f0, t);
+    return t;
+  }
+
+  /** La mesa de la toma: quieta, menos mientras el objeto se abre, que baja con lo que se aparta. */
+  private mesa(f: number, abre: number): Mesa {
+    const t = this.toma(f);
+    // Siempre por delante de la primera pieza que se aparta (`apartada`), y más suave que ella.
+    const paso = (k: number) => 1 - (1 - tope(k / 0.55)) ** 2.5;
+    const s = t.abre ? paso(abre) / paso(t.abre) : 0;
+    const [a, b] = [medidas(t.junto), medidas(t.abierto)];
+    const va = (x: number, y: number) => x + (y - x) * s;
+    return {
+      y: va(t.junto.min[1], t.abierto.min[1] - 0.25 * t.abre) - 0.02,
+      centro: a.centro.map((x, i) => va(x, b.centro[i])) as V3,
+      radio: va(a.radio, b.radio),
+      veta: medidas(this.toma(0).junto).radio,
+    };
   }
 
   /** A dónde mira un plano: el punto y la distancia con que lo suyo llena su hueco cuando todo ha llegado a su sitio. */
@@ -181,8 +296,7 @@ export class Guion {
 
   en(f: number): Estado {
     const b = this.base(f);
-    const ps = esquinas(b.objeto, this.cajas, b.posturas, b.abre, this.ancho, this.seVen(b));
-    return { ...b, camara: this.camara(f), piso: Math.min(...ps.map((p) => p[1])) - 0.02 - 0.25 * b.abre };
+    return { ...b, camara: this.camara(f), mesa: this.mesa(f, b.abre) };
   }
 }
 

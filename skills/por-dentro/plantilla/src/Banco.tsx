@@ -10,6 +10,7 @@ import { Estudio } from "./estudio.ts";
 import type { V3 } from "./formas.ts";
 import { apartada, esquinas, postura, todas, vale } from "./mecanismo.ts";
 import { cargarObjeto, type Cargado } from "./objeto.ts";
+import { mesaDe, queda } from "./plan.ts";
 
 type Vista = { az?: number; el?: number; fov?: number; vars?: Record<string, number>; planos?: { n: V3; d: number }[]; tajo?: string; sale?: number; abre?: number; quita?: string[]; mira?: string[]; fantasma?: string[]; caminos?: string[] };
 export type Props = { estado: string; aspecto: Aspecto; escenario: string };
@@ -36,7 +37,8 @@ export const Banco: React.FC<Props> = ({ estado, aspecto, escenario }) => {
     const ids = Object.keys(posturas).filter((id) => !vista.quita?.includes(id));
     const ps = esquinas(c.objeto, c.mallas, posturas, abre, !alto, vista.mira ?? ids);
     const camara = encuadra(ps, { az: vista.az ?? 28, el: vista.el ?? 14, fov: vista.fov ?? 24 }, alto ? { x: 0.06, y: 0.13, w: 0.88, h: 0.6 } : { x: 0.1, y: 0.07, w: 0.8, h: 0.8 }, width / height);
-    const piso = Math.min(...esquinas(c.objeto, c.mallas, posturas, abre, !alto).map((p) => p[1]));
+    const sale = vista.sale ?? 1;
+    const lleva = (vista.tajo && c.objeto.cortes?.[vista.tajo].lleva) || [];
     const uno = (xs?: string[]) => Object.fromEntries((xs ?? []).map((id) => [id, 1]));
     estudio.current.dibuja({
       camara,
@@ -44,11 +46,11 @@ export const Banco: React.FC<Props> = ({ estado, aspecto, escenario }) => {
       posturas,
       aparta: Object.fromEntries(Object.keys(c.objeto.piezas).map((id) => [id, apartada(c.objeto.piezas[id], abre, !alto)])),
       corte: vista.planos ?? [],
-      tajo: vista.tajo ? { id: vista.tajo, sale: vista.sale ?? 1 } : undefined,
-      ve: Object.fromEntries((vista.quita ?? []).map((id) => [id, 0])),
+      tajo: vista.tajo ? { id: vista.tajo, sale, quietas: vista.fantasma ?? [], enSitio: !!vista.fantasma?.length } : undefined,
+      ve: Object.fromEntries([...lleva.map((id) => [id, queda(sale)]), ...(vista.quita ?? []).map((id) => [id, 0])]),
       fantasma: uno(vista.fantasma),
       caminos: uno(vista.caminos),
-      piso: piso - (abre ? 0.25 : 0),
+      mesa: mesaDe(esquinas(c.objeto, c.mallas, posturas, abre, !alto), abre ? 0.25 : 0),
     });
     continueRender(espera);
   }, [c, f, estado, aspecto, escenario, width, height, fps, espera]);

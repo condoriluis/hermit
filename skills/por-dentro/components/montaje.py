@@ -255,7 +255,7 @@ def ritmo(momentos: list[dict], planos: list[dict], dura: list[float]) -> list[s
         q = f"{donde(p)} («{p['palabra']}»)"
         for v, x in (g.get("vars") or {}).items():
             (corre.add if "por_s" in x and x["por_s"] else corre.discard)(v)
-        largo = any("de" in x for x in (g.get("vars") or {}).values())
+        largo = any("de" in x and x["de"] != x["a"] for x in (g.get("vars") or {}).values())
         if s < MINIMO and k < len(planos) - 1:
             fuera.append(f"{q}: dura unos {s:.1f} s y no da tiempo a verlo: júntalo con el siguiente")
         elif s > QUIETO and not corre and not largo:

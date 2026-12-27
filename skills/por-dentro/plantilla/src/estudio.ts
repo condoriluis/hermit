@@ -10,7 +10,8 @@ import * as THREE from "three";
 import type { Camara } from "./camara.ts";
 import { ESCENARIOS, PAPEL, type Aspecto, type Escenario } from "./escenarios.ts";
 import type { Malla, V3 } from "./formas.ts";
-import { barrido, MATERIALES, type Material } from "./materiales.ts";
+import { barrido, juntas, MATERIALES, type Material } from "./materiales.ts";
+import { cerca, delante, type Estado, ido, type Mesa, ORILLA } from "./plan.ts";
 import { corriente, gira, latido, por, vale, type M4, type Objeto } from "./mecanismo.ts";
 import type { MallaPieza } from "./objeto.ts";
 
@@ -23,7 +24,7 @@ export type Toma = {
   aparta: Record<string, V3>;
   corte: Plano[];
   /** El corte por una superficie del objeto (`cortes`): `sale`, cuánto se ha ido la parte de delante, de 0 a 1. */
-  tajo?: { id: string; sale: number };
+  tajo?: Estado["tajo"];
   /** Cuánto se ve cada pieza (1 si no se dice). */
   ve?: Record<string, number>;
   /** Las que se ven a través, de 0 a 1. */
@@ -32,7 +33,7 @@ export type Toma = {
   brilla?: Record<string, number>;
   /** Lo que corre por dentro, y cuánto se ve. */
   caminos?: Record<string, number>;
-  piso: number;
+  mesa: Mesa;
 };
 
 const CORTE = /* glsl */ `
@@ -129,6 +130,8 @@ type Puesta = {
   partes: { de: string; lado: "entera" | "atras" | "frente"; malla: THREE.Mesh }[];
   espectro: THREE.Mesh;
   u: Record<string, THREE.IUniform>;
+  /** Lo mismo para sus mitades de delante. */
+  otra?: Puesta["u"];
   cuenta: THREE.Mesh[];
   tapas: THREE.Mesh[];
   caja: THREE.Box3;
@@ -239,6 +242,8 @@ export class Estudio {
       refleja: { value: e.refleja },
       sombra: { value: e.sombra },
       radio: { value: 6 },
+      veta: { value: 6 },
+      atras: { value: new THREE.Vector2(0, -1) },
       centro: { value: new THREE.Vector3() },
       uRuido: { value: this.ruido },
       suelo: { value: ["liso", "madera", "piedra"].indexOf(e.suelo) },
@@ -271,19 +276,21 @@ export class Estudio {
           uniform sampler2D espejo, uRuido;
           uniform int suelo;
           uniform vec2 pantalla;
-          uniform float refleja, sombra, radio;
+          uniform float refleja, sombra, radio, veta;
+          uniform vec2 atras;
           varying vec3 vP;
           ${FONDO}
           void main() {
             vec2 u = gl_FragCoord.xy / pantalla;
-            float lejos = length(vP.xz - centro.xz) / radio;
-            float cerca = 1.0 - smoothstep(0.5, 2.6, lejos);
+            // Se deshace en el fondo solo hacia atrás: su orilla de delante no se ve nunca.
+            float lejos = dot(vP.xz - centro.xz, atras) / radio;
+            float cerca = 1.0 - smoothstep(${ORILLA.map((x) => x.toFixed(2)).join(", ")}, lejos);
             if (cerca <= 0.0) discard;
             vec3 f = fondo(u);
             // El piso es el mismo ciclorama, un poco más claro donde cae la luz.
             vec3 tinte = cp;
             float seco = 1.0;
-            vec2 q = vP.xz / radio;
+            vec2 q = vP.xz / veta;
             if (suelo == 1) {
               // Tablones: cada uno con su tono, su veta y su junta.
               float fila = floor(q.y * 2.6 + 0.37);
@@ -476,20 +483,27 @@ export class Estudio {
   private pieza(nombre: string, color: string | undefined, malla: MallaPieza, orden: number, corta: boolean, eslabones: number): Puesta {
     const m = { ...(MATERIALES[nombre] ?? MATERIALES.acero), ...(color ? { color, dentro: MATERIALES[nombre]?.dentro } : {}) };
     const g = this.geo(malla);
-    const { mat, u } = this.material(m, false);
     // Dos piezas cortadas por la misma superficie dejan sus caras en el mismo sitio: gana siempre la misma.
-    const delante = (x: THREE.Material) => Object.assign(x, { polygonOffset: true, polygonOffsetFactor: orden * 0.5, polygonOffsetUnits: orden * 4 });
-    delante(mat);
+    const gana = (x: THREE.Material) => Object.assign(x, { polygonOffset: true, polygonOffsetFactor: orden * 0.5, polygonOffsetUnits: orden * 4 });
     const sinCorte = { uPlano: this.planos.uPlano, uPlanos: { value: 0 } };
-    if (!corta) Object.assign(u, sinCorte);
-    const dentro = delante(this.caraDeTajo(m, u));
-    // La sombra también sabe del corte: lo que se quitó no tapa la luz.
-    const sombra = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
-    sombra.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, corta ? this.planos : sinCorte, this.late, { uMorfa: u.uMorfa, uVe: u.uVe, uBarre: u.uBarre });
-      s.vertexShader = `${this.glsl} varying vec3 vMundo;\n${this.vivo(s.vertexShader)}`.replace("#include <project_vertex>", "#include <project_vertex>\nvMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-      s.fragmentShader = `varying vec3 vMundo; uniform float uVe, uBarre;\n${CORTE}\n${s.fragmentShader}`.replace("#include <clipping_planes_fragment>", `if (quitado(vMundo)) discard; ${this.lamina ? BARRE : DESHACE}`);
+    const viste = (de?: Puesta["u"]) => {
+      const { mat, u } = this.material(m, false);
+      if (de) Object.assign(u, { uBrilla: de.uBrilla, uMorfa: de.uMorfa });
+      gana(mat);
+      if (!corta) Object.assign(u, sinCorte);
+      const dentro = gana(this.caraDeTajo(m, u));
+      // La sombra también sabe del corte: lo que se quitó no tapa la luz.
+      const sombra = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+      sombra.onBeforeCompile = (s) => {
+        Object.assign(s.uniforms, corta ? this.planos : sinCorte, this.late, { uMorfa: u.uMorfa, uVe: u.uVe, uBarre: u.uBarre });
+        s.vertexShader = `${this.glsl} varying vec3 vMundo;\n${this.vivo(s.vertexShader)}`.replace("#include <project_vertex>", "#include <project_vertex>\nvMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+        s.fragmentShader = `varying vec3 vMundo; uniform float uVe, uBarre;\n${CORTE}\n${s.fragmentShader}`.replace("#include <clipping_planes_fragment>", `if (quitado(vMundo)) discard; ${this.lamina ? BARRE : DESHACE}`);
+      };
+      return { mat, u, dentro, sombra };
     };
+    const { mat, u, dentro, sombra } = viste();
+    // La mitad de delante se borra por su cuenta (`delante`): lleva su propio borde.
+    const otra = Object.values(malla.cortes ?? {}).some((r) => r.frente) ? viste(u) : undefined;
     const grupo = new THREE.Group();
     grupo.matrixAutoUpdate = false;
     // Una cadena es un eslabón repetido: comparten la malla y el material.
@@ -503,9 +517,10 @@ export class Estudio {
     });
     const partes: Puesta["partes"] = [];
     const pon = (x: Malla, de: string, lado: "entera" | "atras" | "frente") => {
-      const n = new THREE.Mesh(lado === "entera" ? g : this.geo(x), x.capa === undefined ? mat : [mat, dentro]);
+      const suyo = (lado === "frente" && otra) || { mat, dentro, sombra };
+      const n = new THREE.Mesh(lado === "entera" ? g : this.geo(x), x.capa === undefined ? suyo.mat : [suyo.mat, suyo.dentro]);
       n.castShadow = n.receiveShadow = true;
-      n.customDepthMaterial = sombra;
+      n.customDepthMaterial = suyo.sombra;
       grupo.add(n);
       partes.push({ de, lado, malla: n });
     };
@@ -564,7 +579,7 @@ export class Estudio {
         tapas.push(tapa);
       }
     this.escena.add(grupo);
-    return { grupo, eslabones: hilera, partes, espectro, u, cuenta, tapas, caja: new THREE.Box3(new THREE.Vector3(...malla.min), new THREE.Vector3(...malla.max)), corta };
+    return { grupo, eslabones: hilera, partes, espectro, u, otra: otra?.u, cuenta, tapas, caja: new THREE.Box3(new THREE.Vector3(...malla.min), new THREE.Vector3(...malla.max)), corta };
   }
 
   /** La cara que deja un corte por una superficie: el material de dentro, que se mueve con la pieza. */
@@ -585,25 +600,25 @@ export class Estudio {
     (this.objeto.late ?? []).forEach((l, i) => (this.late.uLate.value[i] = vale(l, t.vars)));
     this.planos.uPlanos.value = t.corte.length;
     t.corte.forEach((p, i) => this.planos.uPlano.value[i].set(...p.n, p.d));
-    const todo = new THREE.Box3();
     const q = new THREE.Quaternion();
+    const altos: Record<string, [number, number]> = {};
     for (const [id, p] of this.piezas) {
       const espectro = this.cristal && this.objeto.piezas[id].cascara && !t.tajo ? 1 : (t.fantasma?.[id] ?? 0);
-      const lleva = t.tajo && this.objeto.cortes?.[t.tajo.id].lleva?.includes(id) ? t.tajo : undefined;
       const ve = Math.min(t.ve?.[id] ?? 1, 1 - espectro);
       p.grupo.visible = ve > 0.01 || espectro > 0.01;
       p.u.uVe.value = ve;
+      if (p.otra) p.otra.uVe.value = ve * delante(t);
       const morfa = this.objeto.piezas[id].morfa;
       p.u.uMorfa.value = morfa ? Math.min(1, Math.max(0, vale(morfa, t.vars))) : 0;
       p.espectro.visible = espectro > 0.01;
       (p.espectro.material as THREE.ShaderMaterial).uniforms.uK.value = espectro;
       const partida = t.tajo && p.partes.some((x) => x.de === t.tajo?.id) ? t.tajo : undefined;
       for (const x of p.partes) {
-        x.malla.visible = ve > 0.01 && (partida ? x.de === partida.id && (x.lado === "atras" || partida.sale < 0.995) : x.lado === "entera" && !(lleva && lleva.sale > 0.995));
+        x.malla.visible = ve > 0.01 && (partida ? x.de === partida.id && ido(t, id, x.lado) !== null : x.lado === "entera");
         // Lo de delante se va con aceleración, como algo que alguien aparta.
-        const ido = (partida && x.lado === "frente" ? partida : lleva)?.sale ?? 0;
+        const va = (partida && ido(t, id, x.lado)) || 0;
         const [a, b, c] = this.objeto.cortes?.[t.tajo?.id ?? ""]?.sale ?? [0, 0, 4];
-        x.malla.position.set(a * ido ** 2, b * ido ** 2, c * ido ** 2);
+        x.malla.position.set(a * va ** 2, b * va ** 2, c * va ** 2);
       }
       p.grupo.matrix.fromArray(t.posturas[id]);
       const [x, y, z] = t.aparta[id] ?? [0, 0, 0];
@@ -616,8 +631,7 @@ export class Estudio {
         e.matrixWorldNeedsUpdate = true;
         caja.union(p.caja.clone().applyMatrix4(e.matrix.clone().premultiply(p.grupo.matrix)));
       }
-      if (p.grupo.visible) todo.union(caja);
-      p.u.uBarre.value = ve < 0.999 ? barrido(caja.min.y, caja.max.y, ve) : 1e6;
+      altos[id] = [caja.min.y, caja.max.y];
       if (!p.corta) continue;
       for (const i of [0, 1]) {
         const plano = t.corte[i];
@@ -654,18 +668,24 @@ export class Estudio {
       }
       r.instanceMatrix.needsUpdate = true;
     }
-    const centro = todo.getCenter(new THREE.Vector3());
-    const radio = Math.max(0.5, todo.getSize(new THREE.Vector3()).length() / 2);
-    this.piso.position.set(centro.x, t.piso, centro.z);
+    for (const [id, [min, max]] of Object.entries(juntas(altos))) {
+      const p = this.piezas.get(id)!;
+      for (const u of [p.u, p.otra]) if (u) u.uBarre.value = u.uVe.value < 0.999 ? barrido(min, max, u.uVe.value) : 1e6;
+    }
+    const { y: piso, radio, veta } = t.mesa;
+    const centro = new THREE.Vector3(...t.mesa.centro);
+    this.piso.position.set(centro.x, piso, centro.z);
     this.pisoU.centro.value.copy(centro);
     this.pisoU.radio.value = radio;
+    this.pisoU.veta.value = veta;
+    this.pisoU.atras.value.set(t.camara.ade[0], t.camara.ade[2]).normalize();
 
     const c = t.camara;
     const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(...c.der), new THREE.Vector3(...c.arr), new THREE.Vector3(...c.ade).negate());
     cam.fov = c.fov;
     cam.aspect = this.ancho / this.alto;
     const dist = centro.distanceTo(new THREE.Vector3(...c.pos));
-    cam.near = Math.max(0.05, dist - radio * 2.2);
+    cam.near = cerca(t);
     cam.far = dist + radio * 60;
     cam.position.set(...c.pos);
     cam.quaternion.setFromRotationMatrix(m);
@@ -683,10 +703,10 @@ export class Estudio {
     this.escena.environmentRotation.set(0, Math.atan2(c.ade[0], -c.ade[2]) * -1, 0);
 
     // El reflejo del piso: la misma escena vista desde debajo.
-    const refleja = !this.lamina && this.pisoU.refleja.value > 0 && c.pos[1] > t.piso;
+    const refleja = !this.lamina && this.pisoU.refleja.value > 0 && c.pos[1] > piso;
     if (refleja) {
       this.piso.visible = false;
-      const vuelta = new THREE.Matrix4().makeScale(1, -1, 1).setPosition(0, 2 * t.piso, 0);
+      const vuelta = new THREE.Matrix4().makeScale(1, -1, 1).setPosition(0, 2 * piso, 0);
       const e = cam.clone();
       e.matrixAutoUpdate = false;
       // Una cámara reflejada cambia de mano; se deshace volteando el cuadro al leerlo.

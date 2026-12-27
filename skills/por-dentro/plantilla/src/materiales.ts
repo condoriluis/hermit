@@ -48,3 +48,9 @@ export const barrido = (min: number, max: number, ve: number) => {
   const aire = 0.1 + (max - min) * 0.04;
   return min - aire + (max - min + 2 * aire) * ve;
 };
+/** Lo conocido (la tarjeta y su chip, la moneda y su centro) es una sola cosa: su borde es uno, el de todo junto. */
+export function juntas(altos: Record<string, [number, number]>): Record<string, [number, number]> {
+  const suyos = Object.entries(altos).filter(([id]) => id.split("-")[0] === "escala");
+  const todo: [number, number] = [Math.min(...suyos.map(([, a]) => a[0])), Math.max(...suyos.map(([, a]) => a[1]))];
+  return { ...altos, ...Object.fromEntries(suyos.map(([id]) => [id, todo])) };
+}

@@ -5,7 +5,7 @@ import test from 'node:test'
 import { proyecta } from '../skills/por-dentro/plantilla/src/camara.ts'
 import { ESCENARIOS } from '../skills/por-dentro/plantilla/src/escenarios.ts'
 import type { V3 } from '../skills/por-dentro/plantilla/src/formas.ts'
-import { barrido, MATERIALES } from '../skills/por-dentro/plantilla/src/materiales.ts'
+import { barrido, juntas, MATERIALES } from '../skills/por-dentro/plantilla/src/materiales.ts'
 import {
   conTodas,
   conVariante,
@@ -18,7 +18,11 @@ import {
   atraviesa,
   type Caja,
   type Clave,
+  claveEn,
+  delante,
   Guion,
+  ido,
+  madera,
   orilla,
   type P2,
   type Plan,
@@ -181,6 +185,123 @@ test('por dentro: en la lámina, lo que aparece se descubre de abajo arriba con 
     const y = barrido(min, max, ve)
     assert.ok(y > antes)
     antes = y
+  }
+})
+
+test('por dentro: la mesa es una en cada toma: ni salta, ni crece, ni se acaba antes del borde del cuadro', () => {
+  for (const cual of CUALES)
+    for (const formato of FORMATOS) {
+      const a = montado(cual, formato)
+      const g = guion(a)
+      const { planos, canales, ancho, alto } = a.ed.dentro
+      const secos = new Set(planos.filter((x) => x.corta).map((x) => x.f0))
+      let antes: ReturnType<Guion['en']> | undefined
+      for (let f = 0; f < a.ed.duracion; f++) {
+        const e = g.en(f)
+        const q = `${cual} ${formato}, cuadro ${f}`
+        const { mesa } = e
+        if (antes && !secos.has(f)) {
+          const { centro } = antes.mesa
+          const mueve = [
+            mesa.y - antes.mesa.y,
+            mesa.radio - antes.mesa.radio,
+            ...mesa.centro.map((x, i) => x - centro[i])
+          ]
+          const lejos = Math.max(...mueve.map(Math.abs))
+          const abriendo = claveEn(canales.abre, f) !== claveEn(canales.abre, f - 1)
+          assert.ok(lejos <= (abriendo ? 0.05 * mesa.radio : 1e-9), `${q}: la mesa salta ${lejos.toFixed(3)}`)
+          assert.equal(mesa.veta, antes.mesa.veta, `${q}: los tablones cambian de tamaño`)
+        }
+        antes = e
+        // Nada de lo que se ve la atraviesa.
+        const van = Object.keys(e.posturas).filter((id) => (e.ve[id.split('#')[0]] ?? 1) > 0.01)
+        const bajo = Math.min(...esquinas(e.objeto, a.cajas, e.posturas, e.abre, ancho > alto, van).map((p) => p[1]))
+        assert.ok(mesa.y < bajo + 0.02, `${q}: algo queda debajo de la mesa`)
+        for (const x of [-1, 1]) assert.ok(madera(e, x, -1, ancho / alto) > 0.5, `${q}: abajo se acaba la madera`)
+      }
+    }
+})
+
+test('por dentro: la mesa baja despacio cuando el objeto se abre, y no antes', () => {
+  const a = montado('candado', 'vertical')
+  const g = guion(a)
+  const k = a.ed.dentro.canales.abre
+  const i = k.findIndex((x, n) => n > 0 && x[1] > k[n - 1][1])
+  const [de, hasta] = [k[i - 1][0], k[i][0]]
+  const toma = Math.max(...a.ed.dentro.planos.filter((x) => x.corta && x.f0 <= de).map((x) => x.f0))
+  assert.equal(g.en(de).mesa.y, g.en(toma).mesa.y)
+  assert.ok(g.en(hasta).mesa.y < g.en(de).mesa.y - 0.2)
+})
+
+test('por dentro: tras un corte seco, lo que se ve ya está puesto', () => {
+  for (const cual of CUALES) {
+    const a = montado(cual, 'vertical')
+    const g = guion(a)
+    for (const { f0, corta } of a.ed.dentro.planos) {
+      if (!corta || f0 + 12 >= a.ed.duracion) continue
+      const [x, y] = [g.en(f0), g.en(f0 + 12)]
+      for (const c of ['fantasma', 'caminos'] as const)
+        for (const id of Object.keys(y[c]))
+          assert.ok(Math.abs(x[c][id] - y[c][id]) < 1e-6, `${cual}, ${f0}: ${id} cambia tras el corte`)
+      for (const id of Object.keys(a.objeto.piezas))
+        assert.ok(
+          Math.abs((x.ve[id] ?? 1) - (y.ve[id] ?? 1)) < 1e-6,
+          `${cual}, ${f0}: ${id} aparece o se va tras el corte`
+        )
+    }
+  }
+})
+
+test('por dentro: lo conocido aparece entero, con un solo borde: el chip no va sin su tarjeta', () => {
+  const j = juntas({ escala: [-2, 3], 'escala-chip': [1, 1.5], aorta: [0, 4] })
+  assert.deepEqual(j['escala-chip'], [-2, 3])
+  assert.deepEqual(j.escala, [-2, 3])
+  assert.deepEqual(j.aorta, [0, 4], 'cada pieza del objeto, con el suyo')
+})
+
+test('por dentro: ninguna pieza maciza de lo cortado cruza el papel cuando el resto se ve a través', () => {
+  for (const formato of FORMATOS) {
+    const a = montado('corazon', formato)
+    const g = guion(a)
+    let vistas = 0
+    for (let f = 0; f < a.ed.duracion; f++) {
+      const e = g.en(f)
+      if (!e.tajo || e.tajo.sale > 0.995) continue
+      const lleva = a.objeto.cortes?.[e.tajo.id].lleva ?? []
+      // Lo que se va con lo de delante no viaja: se deshace en su sitio, y lejos ya no está.
+      for (const id of lleva) {
+        assert.equal(ido(e, id, 'entera'), 0, `${formato}, cuadro ${f}: ${id} viaja`)
+        if (e.tajo.sale > 0.35) assert.ok(e.ve[id] < 0.01, `${formato}, cuadro ${f}: ${id} se ve con su mitad lejos`)
+      }
+      for (const [id, k] of Object.entries(e.fantasma)) {
+        if (k < 0.01) continue
+        vistas++
+        assert.equal(ido(e, id, 'frente'), null, `${formato}, cuadro ${f}: la mitad de ${id} cruza el papel`)
+      }
+    }
+    assert.ok(vistas > 0, 'el corazón pasa de un corte a verse a través')
+    // Si algo se ve a través en una de las dos puntas del paso, no viaja la mitad de ninguna, tampoco la de las macizas.
+    const { corte, ...canales } = a.ed.dentro.canales
+    const ids = Object.keys(a.objeto.piezas)
+    let macizas = 0
+    for (const [i, [f1, v]] of corte.entries()) {
+      const [f0, antes] = corte[i - 1] ?? [f1, v]
+      const claras = [f0, f1].some((f) => ids.some((id) => claveEn(canales[`fantasma:${id}`] ?? [[0, 0]], f) > 0.01))
+      if (v === antes || f1 <= f0 || !claras) continue
+      for (let f = f0 + 1; f < f1; f++) {
+        const e = g.en(f)
+        for (const id of ids) {
+          const viaja = ido(e, id, 'frente')
+          assert.ok(!viaja, `${formato}, cuadro ${f}: la mitad de ${id} cruza el papel`)
+          if (!e.tajo || viaja === null) continue
+          macizas++
+          // La de una maciza se borra en su sitio, poco a poco.
+          const [ahora, luego] = [delante(e), delante(g.en(f + 1))]
+          assert.ok(Math.abs(ahora - luego) < 0.15, `${formato}, cuadro ${f}: la mitad de ${id} aparece de golpe`)
+        }
+      }
+    }
+    assert.ok(macizas > 0, 'hay piezas macizas entre las que se ven a través')
   }
 })
 

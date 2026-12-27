@@ -394,7 +394,7 @@ export function esquinas(o: Objeto, cajas: Record<string, { min: V3; max: V3; ce
 }
 
 /** Cuánto se ha apartado cada pieza con el objeto abierto a `k` (0 a 1): salen por turnos, no todas a la vez. */
-export function apartada(p: Pieza, k: number, ancho = false): V3 {
+export function apartada(p: Pick<Pieza, "turno" | "estalla" | "estalla_h">, k: number, ancho = false): V3 {
   const t = p.turno ?? 0;
   const largo = 0.55;
   const x = Math.min(1, Math.max(0, (k - t * (1 - largo)) / largo));

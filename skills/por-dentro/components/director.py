@@ -177,9 +177,10 @@ class _Director:
                     self.golpes.append((f0 / FPS, "corte_1", 0.12))
             for canal, antes, ahora in (("fantasma", sin["fantasma"], ya["fantasma"]), ("camino", sin["caminos"], ya["caminos"]), ("brilla", sin["brilla"], ya["brilla"])):
                 for i in dict.fromkeys([*antes, *ahora]):
-                    self.clave(f"{canal}:{i}", f0, 1 if i in ahora else 0, min(tarda, 20))
+                    # Tras un corte seco todo está ya puesto; solo lo que se enciende se ve encender.
+                    self.clave(f"{canal}:{i}", f0, 1 if i in ahora else 0, 0 if corta and not (canal == "brilla" and i in ahora) else min(tarda, 20))
             for i in dict.fromkeys([*sin["fuera"], *ya["fuera"]]):
-                self.clave(f"ve:{i}", f0, 0 if i in ya["fuera"] else 1, min(tarda, 20), 1.0)
+                self.clave(f"ve:{i}", f0, 0 if i in ya["fuera"] else 1, 0 if corta else min(tarda, 20), 1.0)
             for i in self.o["piezas"]:
                 if i.split("-")[0] == "escala":
                     self.clave(f"ve:{i}", f0, 1 if ya["escala"] else 0, 0 if corta else 12)
