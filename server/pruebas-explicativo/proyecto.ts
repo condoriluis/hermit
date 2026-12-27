@@ -106,6 +106,18 @@ export function reglas(dir: string): [string[], string[]] {
 // Los cuadros en que la cámara está metida en algo que se ve, siguiéndola por todo el video.
 const DENTRO = `
   cierre: CANAL?.pero ?? DURACION,
+  personaje: (() => {
+    const tramos = POSES.map((p) => ({ desde: p.desde, pose: p.pose, ...(p.celular ? { objeto: {}, sube: ZONA.personaje.sube } : {}) }));
+    const lado = ZONA.personaje.alto;
+    const chueco = (s, max) => { const x = Math.sin(s * 12.9898 + 78.233) * 43758.5453; return ((x - Math.floor(x)) * 2 - 1) * max; };
+    return Array.from({ length: DURACION }, (_, f) => {
+      const s = sitioDelPersonaje(tramos, f, ASPECTO ? -12 : 0, undefined, chueco);
+      // Donde acaba la foto (debajo hay un filo blanco de recorte), por el lado que el giro levanta.
+      const abajo = s.top + s.baja + lado;
+      const borde = abajo - 0.034 * lado * s.escala - 0.44 * lado * s.escala * Math.sin((Math.abs(s.giro) * Math.PI) / 180);
+      return { alto: s.escala, arriba: abajo - lado * s.escala, sobra: borde - ALTO, rincon: esquinaEn(f), pose: tramos.findLast((t) => t.desde <= f).pose };
+    });
+  })(),
   tomas: TOMAS.map(({ n, en }) => ({ n, en })),
   alLado: PASOS.filter((p) => p.tarjeta && conTarjeta(p) && tarjetaEn(p).junto).flatMap((p) => {
     const t = TOMAS.find((x) => x.en >= p.desde - 8 && x.cosas.some((c) => c.n === "tarjeta" + p.i));
@@ -146,6 +158,14 @@ const DENTRO = `
   })(),
   clips: textos,`
 
+const RESORTE = `export const spring = ({ frame, fps, config: { damping: c = 10, stiffness: k = 100, mass: m = 1 } = {} }) => {
+  if (frame <= 0) return 0;
+  const [t, w] = [frame / fps, Math.sqrt(k / m)];
+  const z = c / (2 * Math.sqrt(k * m));
+  const d = w * Math.sqrt(1 - z * z);
+  return 1 - Math.exp(-z * w * t) * (Math.cos(d * t) + ((z * w) / d) * Math.sin(d * t));
+};`
+
 /** Una tarjeta al lado de su cosa, con la cámara ya puesta: dónde está cada una en la pantalla, qué más se ve y dónde está el personaje. */
 type AlLado = {
   paso: number
@@ -162,6 +182,8 @@ type Mirada = {
   tomas: { n: string; en: number }[]
   cierre: number
   letreros: number[][]
+  /** Cuadro a cuadro: su tamaño, dónde llega su cabeza y cuánto baja su borde del pie del cuadro (menos de 0, se le ve). */
+  personaje: { alto: number; arriba: number; sobra: number; rincon: number; pose: string }[]
 }
 /** La cámara del director del proyecto: sus tomas, dónde se mete en una cosa que se ve («14250: torre»)
  * y cuánto se ve cada letrero, cuadro a cuadro. */
@@ -169,10 +191,12 @@ export function mirada(dir: string): Mirada {
   const guion = readFileSync(join(SKILL, 'scripts', 'escribir.mjs'), 'utf8')
   const con = guion
     .replace('  clips: textos,', () => DENTRO)
+    // El resorte y las curvas de verdad: con los de mentira, el personaje no se movería.
+    .replace('export const spring = () => 1;', () => RESORTE)
     .replace(
       'export const edicion',
-      'import { CANAL, centroDe, conTarjeta, esquinaEn, GUION, PASOS, PLANOS, radioDe, saleTarjeta, seVeLetrero, siluetaDe, sitioDe, tarjetaEn, TOMAS, VISITAS } from "./src/director/guion";\n' +
-        'import { camaraDe, vistaEn } from "./src/mundo/camara";\nimport { cajaDe } from "./src/mundo/encuadra";\nexport const edicion'
+      'import { CANAL, centroDe, conTarjeta, esquinaEn, GUION, PASOS, PLANOS, POSES, radioDe, saleTarjeta, seVeLetrero, siluetaDe, sitioDe, tarjetaEn, TOMAS, VISITAS } from "./src/director/guion";\n' +
+        'import { camaraDe, vistaEn } from "./src/mundo/camara";\nimport { cajaDe } from "./src/mundo/encuadra";\nimport { sitioDelPersonaje } from "./src/director/personaje";\nexport const edicion'
     )
   if (!con.includes('dentro:') || !con.includes('vistaEn'))
     // texto-fijo: solo sale en los tests
