@@ -15,6 +15,7 @@ import { caraCortada } from "./cortadas";
  *  4. el objeto protagonista del plano fuera del cuadro o tapado;
  *  5. la imagen quemada (una luz demasiado fuerte o demasiado cerca) o casi negra;
  *  6. una mano que no llega a donde se la manda (`manoD`/`manoI` demasiado lejos del hombro).
+ *  7. una pata de un perro o un gato en el aire, hundida o que no llega a donde pisa.
  * Escribe una línea «REVISION {json}» en la consola; tools/stickman/revisar.mjs las junta en un informe.
  *
  * Etiquetas que usa (userData):
@@ -22,6 +23,7 @@ import { caraCortada } from "./cortadas";
  *  - pared: true     → paredes (la cámara no puede ir detrás)
  *  - objeto: nombre  → cosas que se mueven (fregona, cubo…): no pueden pasar por el cuerpo de nadie
  *  - actor: id (grupo del personaje) y parte: cuerpo | cabeza | pierna | pie | brazo | mano
+ *  - planta: true (y falta) → dónde apoya una pata que no se está levantando
  */
 
 const DEPURAR = false;
@@ -59,6 +61,10 @@ const dentro = (p: THREE.Vector3, m: THREE.Mesh, inv: THREE.Matrix4, esc: number
   if (l.x <= b.min.x || l.x >= b.max.x || l.y <= b.min.y || l.y >= b.max.y || l.z <= b.min.z || l.z >= b.max.z) return 0;
   return Math.min(l.x - b.min.x, b.max.x - l.x, l.y - b.min.y, b.max.y - l.y, l.z - b.min.z, b.max.z - l.z) * esc;
 };
+const deActor = (o: THREE.Object3D) => {
+  for (let x: THREE.Object3D | null = o; x; x = x.parent) if (x.userData.actor) return true;
+  return false;
+};
 const escala = (m: THREE.Object3D) => {
   const s = new THREE.Vector3();
   m.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), s);
@@ -78,10 +84,14 @@ export const Revisor: React.FC<{ t: number; sujeto?: string; tipo?: string; subt
     const paredes: THREE.Mesh[] = [];
     const objetos: THREE.Mesh[] = [];
     const partes: { m: THREE.Mesh; actor: string; parte: string; falta: number }[] = [];
+    const plantas: { p: THREE.Vector3; actor: string; falta: number }[] = [];
+    const pisables: THREE.Mesh[] = [];
     scene.traverse((o) => {
+      if (o.userData.planta) plantas.push({ p: o.getWorldPosition(new THREE.Vector3()), actor: o.parent?.userData.actor ?? "?", falta: o.userData.falta ?? 0 });
       if (!(o as THREE.Mesh).isMesh || !visible(o)) return;
       const m = o as THREE.Mesh;
       const u = m.userData;
+      if (!u.parte && !(m.material as THREE.Material).transparent) pisables.push(m);
       // la etiqueta puede estar en la malla o en un grupo de encima (un cubo, una peana…)
       let et: THREE.Object3D | null = m;
       while (et && !et.userData.solido && !et.userData.objeto && !et.userData.pared && !et.userData.actor) et = et.parent;
@@ -214,6 +224,16 @@ export const Revisor: React.FC<{ t: number; sujeto?: string; tipo?: string; subt
     }
     // 1c · manos que no llegan a lo que tocan (el brazo mide 0,68 m desde el hombro)
     for (const pa of partes) if (pa.parte === "mano" && pa.falta > 0.06) anota({ tipo: "mano", que: `la mano de ${pa.actor} no llega a donde la mandas`, cm: Math.round(pa.falta * 100) });
+    // 1d · las patas: cada una que apoya tiene su suelo (o su cama, o su mueble) justo debajo
+    for (const { p, actor, falta } of plantas) {
+      if (p.distanceTo(camera.position) > 15) continue; // está en otra sala, que ahora no se dibuja
+      if (falta > 0.03) anota({ tipo: "pata", que: `una pata de ${actor} no llega a donde pisa`, cm: Math.round(falta * 100) });
+      const abajo = new THREE.Raycaster(p.clone().add(new THREE.Vector3(0, 0.15, 0)), new THREE.Vector3(0, -1, 0), 0, 3);
+      const hay = abajo.intersectObjects(pisables, false).find((h) => !deActor(h.object));
+      const hueco = hay ? hay.distance - 0.15 : 3;
+      if (hueco > 0.035) anota({ tipo: "pata", que: `${actor} tiene una pata en el aire`, cm: Math.round(hueco * 100) });
+      else if (hueco < -0.035) anota({ tipo: "pata", que: `${actor} tiene una pata hundida en lo que pisa`, cm: Math.round(-hueco * 100) });
+    }
     // 2 · cámara dentro de un mueble o detrás de una pared
     const cam = camera.position.clone();
     for (const so of solidos) if (dentro(cam, so, invDe(so), escala(so)) > 0) anota({ tipo: "camara", que: `la cámara está dentro de «${so.userData.solido}»` });

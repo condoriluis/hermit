@@ -14,8 +14,8 @@ Lo corren solos `npm run revisar` y el render (`final.py`, con `--render`). Para
   piden fuentes y `descripcion.md` tiene que decir que es ficción;
 - con `monetizar: true`, el video no dura de 65 a 90 s (`monetizar.py` de video-base).
 
-Avisa, sin parar, si se parece a los videos de al lado, si los planos duran todos lo mismo o si hay cifras escritas con
-palabras. En un proyecto de antes (sin la marca de `nuevo.py`) todo son avisos. Deja `plan.json`: cómo es este video, para
+Avisa, sin parar, si se parece a los videos de al lado, si los planos duran todos lo mismo, si hay cifras escritas con
+palabras o si sale un perro o un gato que ni el guion ni el encargo nombran. En un proyecto de antes (sin la marca de `nuevo.py`) todo son avisos. Deja `plan.json`: cómo es este video, para
 que los de al lado se comparen con él.
 """
 
@@ -70,9 +70,10 @@ class Plano:
         self.libre = "libre" in p
         self.sala = "mapa" if self.libre else p["sala"]
         self.sujeto = "mapa" if self.libre else p["sujeto"]
+        self.con = None if self.libre else p.get("con")
         self.tipo = "mapa" if self.libre else p["tipo"]
         self.angulo = "" if self.libre else p.get("angulo") or "frente"
-        self.punto = None if self.libre else puntos.get((self.sala, self.sujeto))
+        self.punto = None if self.libre or self.con else puntos.get((self.sala, self.sujeto))
 
     @property
     def encuadre(self) -> str:
@@ -80,12 +81,12 @@ class Plano:
 
     @property
     def nombre(self) -> str:
-        return f"el plano {self.n} ({seg(self.t)}: {self.sujeto}, {self.encuadre})"
+        return f"el plano {self.n} ({seg(self.t)}: {self.sujeto}{f' con {self.con}' if self.con else ''}, {self.encuadre})"
 
     def igual(self, otro: "Plano") -> bool:
         if (self.sala, self.encuadre) != (otro.sala, otro.encuadre):
             return False
-        if self.sujeto == otro.sujeto:
+        if {self.sujeto, self.con} == {otro.sujeto, otro.con}:
             return True
         return bool(self.punto and otro.punto and math.dist(self.punto, otro.punto) < CERCA)
 
@@ -159,6 +160,29 @@ def en_palabras(guion: str) -> list[str]:
             if dice not in ("mil", "ciento", "cien"):
                 fuera.append(dice)
     return list(dict.fromkeys(fuera))
+
+
+_MASCOTAS = {
+    "perro": r"perr\w*|cachorr\w*|dogs?|pupp(?:y|ies)|hounds?|canin\w*",
+    "gato": r"gat(?:o|a|os|as|it\w+)|minin\w*|felin\w*|cats?|kittens?|kitty",
+}
+
+
+def de_los_animales(animales: list[dict], guion: str) -> list[str]:
+    """Un perro o un gato sale si la historia va de él o lo necesita: lo nombra la voz, o lo pide el encargo (`pedido`)."""
+    dicho = " ".join(palabras_de(guion))
+    fuera = []
+    for a in animales:
+        especie = a.get("tipo")
+        if especie not in _MASCOTAS:
+            continue
+        suyo = palabras_de(a.get("nombre") or a["id"])
+        cuales = rf"(?:{_MASCOTAS[especie]}|mascotas?|pets?{''.join('|' + re.escape(w) for w in suyo if len(w) > 2)})"
+        if any(re.search(rf"\b{cuales}\b", t) for t in (dicho, " ".join(palabras_de(a.get("pedido") or "")))):
+            continue
+        fuera.append(f"sale un {especie} (`{a['id']}`) y el guion no lo nombra: un animal no va de adorno. Quítalo, o copia en su "
+                     "`pedido` lo que dice el encargo de él")
+    return fuera
 
 
 def pantalla(ficha: dict, planos: list[Plano], palabras: list, salas: dict) -> list[dict]:
@@ -250,6 +274,8 @@ def revisar(raiz: Path, render: bool = False) -> tuple[list[str], list[str]]:
         errores.append(f"falta `aspecto` en la ficha: {', '.join(plan['aspectos'] or ['cuento'])}, el que pida el tema")
     for e, a in (de_la_musica(raiz, ficha, hay_voz, dura, render), de_los_hechos(raiz, plan, planos, guion, nacio)):
         errores, avisos = errores + e, avisos + a
+
+    avisos += de_los_animales(plan.get("animales") or [], guion)
 
     vertical = d["alto"] > d["ancho"]
     if ficha.get("monetizar"):

@@ -224,14 +224,16 @@ export const Video: React.FC<{ limpio?: boolean; revisar?: boolean }> = ({ limpi
   const t = f / FPS;
   // barrido: desenfoque según la velocidad de la cámara, más el de la entrada elegida a mano del plano que toca
   const ahora = camara(t);
-  const v = ahora.pos.distanceTo(camara(t - 1 / FPS).pos) * FPS;
+  const antes = camara(t - 1 / FPS);
+  // un corte seco no es velocidad: sin esto, el primer cuadro de cada corte corto salía borroso
+  const v = antes.indice !== ahora.indice && !ahora.llegando ? 0 : ahora.pos.distanceTo(antes.pos) * FPS;
   const entrada = entradaEn(f, Math.round(ahora.plano.t * FPS), ahora.indice, edicion);
   const letreros = React.useMemo(() => letrerosEn(CAPAS, edicion, f), [edicion, f]);
   const blur = Math.max(v > 60 ? 0 : clamp((v - 9) * 0.22, 0, 7), ahora.giro * 7, entrada?.tipo === "desenfoque" ? (1 - entrada.k) * 8 : 0);
   return (
     <EdicionContexto.Provider value={edicion}>
     <AbsoluteFill lang={LANG} style={{ background: "#111" }}>
-      <AbsoluteFill style={{ filter: [ASPECTO.filtro === "none" ? "" : ASPECTO.filtro, blur > 0.2 ? `blur(${blur.toFixed(1)}px)` : ""].filter(Boolean).join(" ") || "none" }}>
+      <AbsoluteFill style={{ filter: ASPECTO.filtro }}>
         {/* El lienzo entra ya con su escena: <ThreeCanvas> dibuja una vez por fotograma, así que si la escena llega después
             (al cargar las fuentes) el primer cuadro de cada pestaña del render sale negro. */}
         {ok ? (
@@ -240,6 +242,8 @@ export const Video: React.FC<{ limpio?: boolean; revisar?: boolean }> = ({ limpi
           </ThreeCanvas>
         ) : null}
       </AbsoluteFill>
+      {/* encima y no como `filter` del lienzo: así el borde repite sus colores en vez de dejar ver el fondo oscuro */}
+      {blur > 0.2 ? <AbsoluteFill style={{ backdropFilter: `blur(${blur.toFixed(1)}px)` }} /> : null}
       <AbsoluteFill style={{ background: ASPECTO.borde }} />
       <AbsoluteFill style={{ backgroundImage: `url(${staticFile("grano.png")})`, backgroundSize: "256px 256px", backgroundPosition: `${(f * 1.7) % 256}px ${(f * 1.1) % 256}px`, mixBlendMode: "soft-light", opacity: 0.07 }} />
       {limpio ? null : <Subtitulos t={t} />}

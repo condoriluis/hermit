@@ -66,7 +66,7 @@ const trazoShader = {
       vec2 uv = vUv + (vec2(ruido(q), ruido(q + 17.3)) - .5) * 2. * temblor * esc * px;
       vec4 c = texture2D(tDiffuse, vUv);
       vec4 nn0 = texture2D(tNormal, uv);
-      if (nn0.a < .5) { gl_FragColor = depurar > .5 ? vec4(1.) : c; return; }   // personaje dibujado: ya trae su contorno
+      if (nn0.a < .99) { gl_FragColor = depurar > .5 ? vec4(1.) : c; return; }   // personaje dibujado: ya trae su contorno, y en su borde la normal sale a medias
       float d0 = lin(texture2D(tDepth, uv).x);
       vec3 n0 = nn0.xyz * 2. - 1.;
       // grosor: más gordo cerca de la cámara y con el pulso irregular a lo largo de la línea
@@ -79,7 +79,7 @@ const trazoShader = {
         vec4 nn = texture2D(tNormal, uv + o);
         vec3 n = nn.xyz * 2. - 1.;
         float bd = smoothstep(.012, .035, (d - d0) / d0);  // silueta: el vecino está más lejos
-        float bn = nn.a < .5 ? 0. : smoothstep(.22, .4, 1. - dot(n, n0));    // pliegue (no alrededor del dibujo)
+        float bn = nn.a < .99 ? 0. : smoothstep(.22, .4, 1. - dot(n, n0));    // pliegue (no alrededor del dibujo)
         borde = max(borde, max(bd, bn * .9));
       }
       borde = smoothstep(.3, .6, borde);   // borde nítido, sin halo borroso

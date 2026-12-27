@@ -63,6 +63,7 @@ export const edicion = { fps: FPS, ancho: W, alto: H, duracion: DUR, escenas: ES
   // Lo que mira \`plan.py\`.
   plan: {
     ficha: { ...FICHA, actores: undefined, destellos: undefined },
+    animales: (FICHA.actores ?? []).filter((a) => a.animal).map(({ id, nombre, tipo, pedido }) => ({ id, nombre, tipo, pedido })),
     planos: FICHA.planos, tt: Mundo.TT, palabras: PALABRAS,
     lugares: Lugares.DATOS ?? {}, aspectos: Object.keys(Aspectos.ASPECTOS ?? {}),
   },

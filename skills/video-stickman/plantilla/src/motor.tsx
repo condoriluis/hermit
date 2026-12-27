@@ -3,9 +3,10 @@ import * as THREE from "three";
 import { useThree } from "@react-three/fiber";
 import { SALAS, V3, ROT_SALA, suave } from "./base";
 import { Pose, Stickman, Tipo, cabezaDe, caderaDe, vivo, acostado, acostadoLado, acostadoFetal, sentado, agachado, deRodillas, andar } from "./personaje";
-import { PoseAnimal, Animal, cabezaAnimalDe, vivoAnimal, acostadoAnimal, sentadoAnimal, echaAnimal, andarAnimal } from "./personaje";
+import { PANZA_ARRIBA, PoseAnimal, Animal, anda, cabezaAnimalDe, especieDe, miraA, posturaDe, tallaDe, vivoAnimal } from "./animal";
+import { MEDIDAS } from "./animales";
 import { InfoSujeto, Sujetos } from "./camara";
-import { ActorFicha, Clave, Ficha, ObjetoFicha, PoseBestia, PoseHumano } from "./ficha";
+import { ActorFicha, Clave, Ficha, ObjetoFicha, PoseHumano } from "./ficha";
 import { Dormitorio, DestelloResuelto } from "./catalogo/dormitorio";
 import { Oficina } from "./catalogo/oficina";
 import { Barraca } from "./catalogo/barraca";
@@ -74,19 +75,6 @@ const manoLerp = (a: V3 | null | undefined, b: V3 | null | undefined, k: number,
   return lerpV3(a, b, k);
 };
 
-/** mezcla número a número de un Partial<PoseAnimal> */
-const mezclaPoseA = (a: Partial<PoseAnimal>, b: Partial<PoseAnimal>, k: number): Partial<PoseAnimal> => ({
-  altura: mezNum({ x: a.altura }, { x: b.altura }, k)?.x,
-  inclina: mezNum({ x: a.inclina }, { x: b.inclina }, k)?.x,
-  rodar: mezNum({ x: a.rodar }, { x: b.rodar }, k)?.x,
-  pataDelI: mezNum(a.pataDelI, b.pataDelI, k) as PoseAnimal["pataDelI"],
-  pataDelD: mezNum(a.pataDelD, b.pataDelD, k) as PoseAnimal["pataDelD"],
-  pataTrasI: mezNum(a.pataTrasI, b.pataTrasI, k) as PoseAnimal["pataTrasI"],
-  pataTrasD: mezNum(a.pataTrasD, b.pataTrasD, k) as PoseAnimal["pataTrasD"],
-  cabeza: mezNum(a.cabeza, b.cabeza, k) as PoseAnimal["cabeza"],
-  cola: mezNum({ x: a.cola }, { x: b.cola }, k)?.x,
-});
-
 const POSES_H: Record<PoseHumano, (fase: number) => Partial<Pose>> = {
   parado: () => ({}),
   camina: (fase) => andar(fase),
@@ -121,16 +109,10 @@ const POSES_H: Record<PoseHumano, (fase: number) => Partial<Pose>> = {
     cabeza: { cabeceo: -0.08 },
   }),
 };
-const POSES_A: Record<PoseBestia, (fase: number) => Partial<PoseAnimal>> = {
-  parado: () => ({}),
-  camina: (fase) => ({ ...andarAnimal(fase, 0.9), inclina: 0.03 }),
-  acostado: () => acostadoAnimal(),
-  sentado: () => sentadoAnimal(),
-  echa: () => echaAnimal(),
-};
 
 /* ═════════════ evaluación de la pista de un actor ═════════════ */
-type Resuelta = Required<Omit<Clave, "mezcla">> & { mezcla: number };
+type DeAnimal = "mira" | "cola" | "orejas";
+type Resuelta = Required<Omit<Clave, "mezcla" | DeAnimal>> & Pick<Clave, DeAnimal> & { mezcla: number };
 
 /** claves con herencia: cada una lleva todos los campos de la anterior (ordenadas por t) */
 const resolver = (claves: Clave[]): Resuelta[] => {
@@ -146,6 +128,9 @@ const resolver = (claves: Clave[]): Resuelta[] => {
       cara: k.cara ?? prev?.cara ?? "normal",
       escala: k.escala ?? prev?.escala ?? 1,
       cabeza: k.cabeza ?? prev?.cabeza,
+      mira: k.mira ?? prev?.mira,
+      cola: k.cola ?? prev?.cola,
+      orejas: k.orejas ?? prev?.orejas,
     });
   }
   return acc;
@@ -173,26 +158,35 @@ const estadoEn = (res: Resuelta[], t: number) => {
 /** fase del ciclo de marcha: arranca cuando empieza el fundido hacia la clave de «camina» */
 const faseCamina = (k: Resuelta, t: number) => Math.max(0, t - (k.t - k.mezcla)) * 1.7;
 
-export const poseDe = (actor: ActorFicha, t: number): Pose | PoseAnimal => {
+/** dónde está la cabeza de alguien, para que un animal la mire */
+type Mirar = (id: string, t: number, lugar?: string) => V3;
+const bestiaEn = (actor: ActorFicha, a: Resuelta, b: Resuelta, u: number, t: number, mirar?: Mirar): PoseAnimal => {
+  const e = especieDe(actor.tipo);
+  const { andando, ...cuerpo } = anda(e, a, b, t, b.t - b.mezcla, b.t, lerp(a.escala, b.escala, u), posturaDe(e, a.pose, a.cara), posturaDe(e, b.pose, b.cara));
+  const de = (k: Resuelta) => ({ rodar: k.pose === "echa" ? PANZA_ARRIBA : 0, alza: k.cola === "alta" ? 1 : k.cola === "baja" ? 0 : undefined, orejas: k.orejas === "atentas" ? 1 : k.orejas === "atras" ? -1 : 0 });
+  const da = de(a), db = de(b);
+  const pose: PoseAnimal = {
+    ...cuerpo,
+    escala: lerp(a.escala, b.escala, u),
+    cara: u < 0.5 ? a.cara : b.cara,
+    cabeza: cabezaEfectiva(a, b, u, undefined),
+    rodar: lerp(da.rodar, db.rodar, u),
+    orejas: lerp(da.orejas, db.orejas, u),
+    ...(da.alza === undefined && db.alza === undefined ? {} : { alza: lerp(da.alza ?? 0.2, db.alza ?? 0.2, u) }),
+  };
+  if (mirar && (a.mira || b.mira)) {
+    const hacia = (k: Resuelta) => (k.mira ? miraA(actor.tipo, pose, mirar(k.mira, t, actor.lugar)) : { giro: k.cabeza?.giro ?? 0, cabeceo: k.cabeza?.cabeceo ?? 0 });
+    const ha = hacia(a), hb = hacia(b), v = suave(t, b.t - Math.min(0.35, b.mezcla), b.t);
+    pose.cabeza = { ...pose.cabeza, giro: lerp(ha.giro, hb.giro, v), cabeceo: lerp(ha.cabeceo, hb.cabeceo, v) };
+  }
+  return vivoAnimal(actor.tipo, pose, t, actor.semilla ?? 0, andando);
+};
+
+export const poseDe = (actor: ActorFicha, t: number, mirar?: Mirar): Pose | PoseAnimal => {
   const res = resolver(actor.claves);
   if (!res.length) throw new Error(`El actor «${actor.id}» no tiene claves en la ficha`);
   const { a, b, u } = estadoEn(res, t);
-  if (actor.animal) {
-    const pa = (k: Resuelta) => POSES_A[k.pose as PoseBestia](faseCamina(k, t));
-    const partes = mezclaPoseA(pa(a), pa(b), u);
-    return vivoAnimal(
-      {
-        pos: lerpV3(a.pos, b.pos, u),
-        giro: lerp(a.giro, b.giro, u),
-        escala: lerp(a.escala, b.escala, u),
-        cara: u < 0.5 ? a.cara : b.cara,
-        ...partes,
-        cabeza: cabezaEfectiva(a, b, u, partes.cabeza),
-      },
-      t,
-      actor.semilla ?? 0,
-    );
-  }
+  if (actor.animal) return bestiaEn(actor, a, b, u, t, mirar);
   const pa = (k: Resuelta) => POSES_H[k.pose as PoseHumano](faseCamina(k, t));
   const partes = mezclaPoseH(pa(a), pa(b), u);
   return vivo(
@@ -377,13 +371,22 @@ export const montar = (ficha: Ficha, tt: Record<string, number>) => {
     (ficha.destellos ?? []).filter((d) => (d.lugar ?? ficha.lugar) === n).map((d) => ({ c: d.c, a: (tt[d.en] ?? 0) - (d.antes ?? 0), dur: d.dur, radio: d.radio }));
 
   const poses = new Map<string, (t: number) => Pose | PoseAnimal>();
+  const mirar: Mirar = (id, t, lugar = ficha.lugar) => {
+    const x = ficha.actores.find((a) => a.id === id);
+    if (x) return x.animal ? cabezaAnimalDe(x.tipo, poseDe(x, t) as PoseAnimal) : cabezaDe(poseDe(x, t) as Pose);
+    const o = (ficha.objetos ?? []).find((y) => y.id === id && y.pos);
+    if (o) return o.pos!;
+    const pt = ficha.puntos[id] ?? DATOS[lugar].puntos[id];
+    if (pt) return pt.p;
+    throw new Error(`\`mira: "${id}"\`: no está en \`actores\`, en \`objetos\` con su sitio, en \`puntos\` ni en los de «${lugar}»`);
+  };
   const objetos = ficha.objetos ?? [];
   // quien lleva algo lo agarra con las dos manos
   for (const a of ficha.actores) {
     const suyos = objetos.filter((o) => o.lleva === a.id);
     poses.set(a.id, (t) => {
       const lleva = suyos.find((o) => seVe(o, t));
-      return lleva ? { ...poseDe(a, t), ...manosDe(lleva) } : poseDe(a, t);
+      return lleva ? { ...poseDe(a, t, mirar), ...manosDe(lleva) } : poseDe(a, t, mirar);
     });
   }
   const lugarDeObjeto = (o: ObjetoFicha) => {
@@ -393,8 +396,8 @@ export const montar = (ficha: Ficha, tt: Record<string, number>) => {
   };
   const sitio = (o: ObjetoFicha, t: number) => sitioDe(o, o.lleva === undefined ? undefined : (poses.get(o.lleva)!(t) as Pose));
 
-  const actor = (pose: Pose): InfoSujeto => ({ p: cabezaDe(pose), mira: pose.giro + (pose.cabeza?.giro ?? 0) * 0.6, actor: true });
-  const bestia = (tipo: Tipo, pose: PoseAnimal): InfoSujeto => ({ p: cabezaAnimalDe(tipo, pose), mira: pose.giro + (pose.cabeza?.giro ?? 0) * 0.5, actor: true });
+  const actor = (pose: Pose): InfoSujeto => ({ p: cabezaDe(pose), mira: pose.giro + (pose.cabeza?.giro ?? 0) * 0.6, actor: true, cuerpo: { pisa: pose.pos, radio: 0.4 * (pose.escala ?? 1), cara: 0.4 * (pose.escala ?? 1) } });
+  const bestia = (tipo: Tipo, pose: PoseAnimal): InfoSujeto => ({ p: cabezaAnimalDe(tipo, pose), mira: pose.giro + (pose.cabeza?.giro ?? 0) * 0.5, actor: true, talla: tallaDe(tipo, pose), cuerpo: { pisa: pose.pos, radio: 0.62 * tallaDe(tipo, pose), cara: MEDIDAS[especieDe(tipo)].rCabeza * 1.25 * (pose.escala ?? 1) } });
   const cosa = (pt: { p: V3; tam?: number; mira?: number }): InfoSujeto => ({ p: pt.p, tam: pt.tam, mira: pt.mira ?? 0 });
 
   const porId = new Map(ficha.actores.map((a) => [a.id, a]));
@@ -442,7 +445,7 @@ export const montar = (ficha: Ficha, tt: Record<string, number>) => {
               <LUGAR_DE.Provider value={n}><SalaComponente t={t} destellos={destellosDe(n)} momentos={momentos} /></LUGAR_DE.Provider>
               {ficha.actores.filter((a) => (a.lugar ?? ficha.lugar) === n).map((a) =>
                 a.animal ? (
-                  <Animal key={a.id} id={a.id} tipo={a.tipo} pose={poses.get(a.id)!(t) as PoseAnimal} />
+                  <Animal key={a.id} id={a.id} tipo={a.tipo} pelaje={a.pelaje} collar={a.collar} pose={poses.get(a.id)!(t) as PoseAnimal} />
                 ) : (
                   <Stickman key={a.id} id={a.id} tipo={a.tipo} pose={poses.get(a.id)!(t) as Pose} />
                 ),
