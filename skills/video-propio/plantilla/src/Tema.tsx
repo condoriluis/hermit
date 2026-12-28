@@ -682,7 +682,7 @@ export const Tema: FC = () => {
           <svg width="0" height="0" style={{ position: "absolute" }}>
             <filter id="barrido-x" x="0" y="0" width="100%" height="100%"><feGaussianBlur stdDeviation={`${(veloz * W * 0.055).toFixed(1)} 0`} edgeMode="duplicate" /></filter>
             <filter id="barrido-y" x="0" y="0" width="100%" height="100%"><feGaussianBlur stdDeviation={`0 ${(veloz * H * 0.045).toFixed(1)}`} edgeMode="duplicate" /></filter>
-            <filter id="opaco" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB"><feComponentTransfer><feFuncA type="linear" slope="0" intercept="1" /></feComponentTransfer></filter>
+            <filter id="opaco" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0 1" /></filter>
           </svg>
           {/* «Desenfoque» deja el alfa de las escenas otra vez a 1: en los bordes baja al mezclarse con lo que hay fuera y saldría
               una línea. No es una capa con `backdrop-filter`: con el cuadro reducido, como en la previa del Editor, Chromium

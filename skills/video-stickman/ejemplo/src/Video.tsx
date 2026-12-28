@@ -155,7 +155,7 @@ export const Video: React.FC<{ limpio?: boolean; revisar?: boolean }> = ({ limpi
     <AbsoluteFill style={{ background: "#111" }}>
       {/* el barrido va en el `filter` del lienzo, con el alfa otra vez a 1: en los bordes baja al mezclarse con lo que hay fuera
           y dejaría ver el fondo oscuro. Una capa con `backdrop-filter` refleja la imagen con el cuadro reducido (la previa) */}
-      <svg width="0" height="0" style={{ position: "absolute" }}><filter id="opaco" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB"><feComponentTransfer><feFuncA type="linear" slope="0" intercept="1" /></feComponentTransfer></filter></svg>
+      <svg width="0" height="0" style={{ position: "absolute" }}><filter id="opaco" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0 1" /></filter></svg>
       <AbsoluteFill style={{ filter: `contrast(1.06) saturate(1.1)${blur > 0.2 ? ` blur(${blur.toFixed(1)}px) url(#opaco)` : ""}` }}>
         {/* el lienzo entra ya con su escena: si llega después, el primer cuadro de cada pestaña del render sale negro */}
         {ok ? (
