@@ -146,14 +146,15 @@ export const Escenas: FC<{ escenas: EscenaDeclarada[] }> = ({ escenas }) => (
   </>
 );
 
-/** La entrada de una escena elegida a mano: un destello que se apaga o un fundido desde el negro. El desenfoque va como
- *  filtro sobre el cuadro (`borroso`). */
+/** La entrada de una escena elegida a mano: un destello que se apaga, un fundido desde el negro o un desenfoque
+ *  de lo que tiene debajo (con `filter` sobre el cuadro, sus bordes se mezclan con lo de fuera y sale una línea gris). Va
+ *  encima del cuadro, que el estilo aísla con `isolation` para que ninguna de sus capas la tape. */
 export const Entrada: FC<{ entrada: EntradaFx | null }> = ({ entrada }) => {
-  if (!entrada || entrada.tipo === "desenfoque") return null;
+  if (!entrada) return null;
+  if (entrada.tipo === "desenfoque") return <AbsoluteFill style={{ backdropFilter: `blur(${(1 - entrada.k) * 14}px)` }} />;
   const opacidad =
     entrada.tipo === "destello"
       ? interpolate(entrada.k, [0, 0.2, 1], [0, 0.85, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
       : interpolate(entrada.k, [0, 1], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.bezier(0.4, 0, 0.2, 1) });
   return <AbsoluteFill style={{ backgroundColor: entrada.tipo === "destello" ? "#ffffff" : "#000000", opacity: opacidad }} />;
 };
-export const borroso = (entrada: EntradaFx | null): string | undefined => (entrada?.tipo === "desenfoque" ? `blur(${(1 - entrada.k) * 14}px)` : undefined);
