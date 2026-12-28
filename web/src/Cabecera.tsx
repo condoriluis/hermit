@@ -140,7 +140,10 @@ export function Cabecera({
   )
 }
 
-/** Minimizar, maximizar/restaurar y cerrar: la ventana de Hermit (`window.hermit.ventana`). En un navegador no están. */
+/**
+ * Minimizar, maximizar/restaurar y cerrar: la ventana de Hermit (`window.hermit.ventana`). En un navegador no están. Se
+ * llaman sin el evento del clic: el puente de Electron copia cada argumento, y un evento no se puede copiar.
+ */
 function VentanaControles() {
   const { cabecera: t } = useTextos('marco')
   const base = useTextos('base')
@@ -154,13 +157,17 @@ function VentanaControles() {
   if (!v) return null
   return (
     <div className="ventana-ctrls">
-      <button title={t.minimizar} aria-label={t.minimizar} onClick={v.minimizar}>
+      <button title={t.minimizar} aria-label={t.minimizar} onClick={() => v.minimizar()}>
         <Icono de="minimizar" />
       </button>
-      <button title={max ? t.restaurar : t.maximizar} aria-label={max ? t.restaurar : t.maximizar} onClick={v.alternar}>
+      <button
+        title={max ? t.restaurar : t.maximizar}
+        aria-label={max ? t.restaurar : t.maximizar}
+        onClick={() => v.alternar()}
+      >
         <Icono de={max ? 'restaurar' : 'maximizar'} />
       </button>
-      <button className="ventana-cerrar" title={base.cerrar} aria-label={base.cerrar} onClick={v.cerrar}>
+      <button className="ventana-cerrar" title={base.cerrar} aria-label={base.cerrar} onClick={() => v.cerrar()}>
         <Icono de="cerrar" />
       </button>
     </div>
