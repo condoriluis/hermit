@@ -125,7 +125,7 @@ jobs:
       matrix:
         parte: [1, 2]
     runs-on: windows-latest
-    timeout-minutes: ${{ matrix.parte == 2 && 1 || 60 }}
+    timeout-minutes: 60
     env:
       PARTE: ${{ matrix.parte }}/2
     outputs: *salidas
@@ -135,7 +135,7 @@ jobs:
   # pide otra vez enseguida, sin esperar a los demás. Uno que empezó no se repite, falle o se corte: eso se arregla.
   intel-1:
     name: Mac Intel, parte 1 de 2
-    if: false
+    if: ${{ !startsWith(github.base_ref, 'spec/') }}
     runs-on: macos-15-intel
     timeout-minutes: 60
     env:
@@ -156,7 +156,7 @@ jobs:
 
   intel-2:
     name: Mac Intel, parte 2 de 2
-    if: false
+    if: ${{ !startsWith(github.base_ref, 'spec/') }}
     runs-on: macos-15-intel
     timeout-minutes: 60
     env:
@@ -177,7 +177,7 @@ jobs:
 
   mac:
     name: Mac
-    if: false
+    if: ${{ !startsWith(github.base_ref, 'spec/') }}
     runs-on: macos-15
     timeout-minutes: 60
     env:
