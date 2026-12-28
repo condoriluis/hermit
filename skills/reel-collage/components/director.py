@@ -28,6 +28,7 @@ import papel  # noqa: E402
 from catalogo import ASSETS, BICHOS, ESTRUCTURAS, FORMATOS, MIDE, PERSONAS, de_quien, delante_de, poses_del_usuario  # noqa: E402
 from comp import FPS, Comp, esc, fr  # noqa: E402
 from declaracion import caja, con_huecos, marca_de  # noqa: E402
+from subtitulos import palabras_vistas  # noqa: E402
 
 FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
 CUADRO = 1 / FPS
@@ -994,7 +995,7 @@ PARECIDAS = {
 
 def estilo_de_subtitulos(a: dict) -> dict:
     """La letra de los subtítulos, como la pide `grupos_de_lineas` de subtitulos.py."""
-    return {"archivo": aspecto.FUENTES[aspecto.LETRAS[a["letra"]]["texto"]][0], "tam_v": 0.056, "tam_h": 0.027, "palabras": 4}
+    return {"archivo": aspecto.FUENTES[aspecto.LETRAS[a["letra"]]["texto"]][0], "tam_v": 0.056, "tam_h": 0.027, "lados": 90, "palabras": 4}
 
 
 def subtitulos(d: Director, lineas: list, ancho: int) -> None:
@@ -1006,8 +1007,8 @@ def subtitulos(d: Director, lineas: list, ancho: int) -> None:
     fondo = p["sub"][0]
     tiras = [d.arte.dibujo(("tira", n, fondo), lambda n=n: papel.rasgar(papel.hoja(1100, 150, fondo, "fibra", 80 + n), arriba=12, abajo=12, izq=14, der=14, semilla=81 + n * 7)) for n in range(3)]
     for n, g in enumerate(lineas):
-        ps = [(i, f, t.strip()) for i, f, t in g if t.strip()]
-        if not ps or ps[-1][1] - ps[0][0] < CUADRO:
+        ps = palabras_vistas(g)
+        if ps[-1][1] - ps[0][0] < CUADRO:
             continue
         fin = ps[-1][1]
         if n + 1 < len(lineas) and lineas[n + 1]:  # la tira no parpadea entre una línea y otra
@@ -1023,7 +1024,7 @@ def subtitulos(d: Director, lineas: list, ancho: int) -> None:
         art = tiras[n % 3]
         abajo = 1920 - 1452 if v else 44
         c.clip(ps[0][0], fin, f'<div class="col-sub" style="bottom:{abajo}px;width:{largo:.0f}px;height:{tam * 1.72:.0f}px;font-size:{tam}px;margin-left:{-largo / 2 - (24 if v else 0):.0f}px;transform:rotate({(-0.8, 0.6, -0.3)[n % 3]}deg)">'
-               f'<img class="col-sombra" src="{art["sombra"]}"><img src="{art["src"]}"><p{caja(ancho - 180, tam, aspecto.FUENTES[fuente][1])}>{" ".join(partes)}</p></div>', 90000, pieza="subtitulo", style="inset:0", cls="col-layer")
+               f'<img class="col-sombra" src="{art["sombra"]}"><img src="{art["src"]}"><p{caja(ancho - 2 * e["lados"], tam, aspecto.FUENTES[fuente][1])}>{" ".join(partes)}</p></div>', 90000, pieza="subtitulo", style="inset:0", cls="col-layer")
 
 
 def _pasos(escenas: list[dict], est: str) -> list[str]:

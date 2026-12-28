@@ -720,20 +720,25 @@ def grupos(palabras, hasta, cortes):
     return fuera
 
 
+def con_arreglos(corrige):
+    """Cómo se escribe cada palabra que la transcripción oyó mal, con los signos que ya tenía a sus lados."""
+    arreglo = {normal(k): v for k, v in (corrige or {}).items()}
+
+    def escrita(w):
+        if normal(w) not in arreglo:
+            return w
+        return w[:len(w) - len(w.lstrip('¿¡«“('))] + arreglo[normal(w)] + w[len(w.rstrip('.,;:!?…»”)')):]
+
+    return escrita
+
+
 def subtitulos(e, momentos, corrige, calla):
     """Las palabras de la toma, cada una en su inicio: blancas, o en tinta donde lo de detrás es claro. Devuelve cada
     línea medida palabra a palabra para el Editor (`subtitulos[]` de la declaración, con el id de su capa): cada palabra
     desde que sale hasta que se deja de decir, sin pasar del final de su línea."""
     c = e.c
     lineas = []
-    arreglo = {normal(k): v for k, v in (corrige or {}).items()}
-
-    def escrita(w):
-        solo = normal(w)
-        if solo in arreglo:
-            cola = w[len(w.rstrip('.,;:!?…')):]
-            return arreglo[solo] + cola
-        return w
+    escrita = con_arreglos(corrige)
 
     for x in momentos:
         if x.get('sin_subtitulos') or lista_ve(x)[0] == 'maquina':
@@ -1023,10 +1028,7 @@ def pon_cosa(L, e, x, h, a, b, punto, detalle, ojo):
 def subtitulos_mirada(e, L, momentos, corrige, calla):
     """Los subtítulos en la letra del lugar; lo que ya se ve enorme no se escribe dos veces."""
     c, lineas = e.c, []
-    arreglo = {normal(k): v for k, v in (corrige or {}).items()}
-
-    def escrita(w):
-        return arreglo[normal(w)] + w[len(w.rstrip('.,;:!?…')):] if normal(w) in arreglo else w
+    escrita = con_arreglos(corrige)
 
     for x in momentos:
         if x.get('sin_subtitulos') or lista_ve(x)[0] == 'maquina':

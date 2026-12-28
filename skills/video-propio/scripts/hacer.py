@@ -54,7 +54,7 @@ from formato import formato, tamano  # noqa: E402
 from hermit import transcribir  # noqa: E402
 from momentos import segmentos_de  # noqa: E402
 from pistas import a_public, duracion_wav, firma, ganancia_musica  # noqa: E402
-from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, linea, palabras_tiempo  # noqa: E402
+from subtitulos import ESTILOS as ESTILOS_SUB, grupos_de_lineas, palabras_tiempo, palabras_vistas  # noqa: E402
 
 MOVIMIENTOS = {"acercar", "alejar", "izquierda", "derecha", "arriba", "abajo"}
 TIPOS_FOTO = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".heif", ".avif"}
@@ -432,7 +432,7 @@ def preparar_subtitulos(plan: dict, datos: dict) -> dict | None:
                 for ini, fin, texto in palabras_tiempo(oir(voz), float(plan.get("voz_desde", 0))) if ini < hasta]
     for grupo in grupos_de_lineas(palabras, estilo, ancho, alto):
         sub = declaracion.subtitulo_medido(f"sub-{len(bloque['lineas']) + 1}",
-                                           [(linea(texto).upper(), ini, fin) for ini, fin, texto in grupo])
+                                           [(w.upper(), ini, fin) for ini, fin, w in palabras_vistas(grupo)])
         # Suena una línea a la vez: si la voz se midió encimada, la siguiente entra cuando acaba la de antes.
         if bloque["lineas"]:
             sub["inicio"] = max(sub["inicio"], bloque["lineas"][-1]["fin"])

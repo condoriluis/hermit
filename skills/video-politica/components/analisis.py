@@ -40,7 +40,7 @@ from medidas import cabe, mide  # noqa: E402
 from momentos import palabras_de  # noqa: E402
 import objetos  # noqa: E402
 from revisar import CAUSAS, FORMATOS, archivos_de, hechos_de, textos_de, tratamiento_de, trozos  # noqa: E402
-from subtitulos import grupos_de_lineas  # noqa: E402
+from subtitulos import grupos_de_lineas, palabras_vistas  # noqa: E402
 
 CUADRO = 1 / FPS
 # Lo que tarda la cámara en ir de una prueba a la siguiente, y desde cuándo entra lo suyo.
@@ -1346,8 +1346,9 @@ def lineas_de(palabras: list[tuple[float, float, str]], formato: str, a: dict) -
     letra = aspecto.DISENOS[a["diseno"]]["subs"]
     ancho, alto = ANCHO_SUBS[formato], FORMATOS[formato][1]
     tam = TAM_SUBS[formato] / ancho
-    estilo = {"palabras": 3 if formato == "vertical" else 5, "archivo": aspecto.FUENTES[letra][0], "tam_v": tam, "tam_h": tam}
-    lineas = grupos_de_lineas([(i, f, t.upper()) for i, f, t in palabras], estilo, ancho, alto)
+    estilo = {"palabras": 3 if formato == "vertical" else 5, "archivo": aspecto.FUENTES[letra][0], "tam_v": tam, "tam_h": tam, "punto": False}
+    # Sin comillas (`SKILL.md`): fuera antes de medir.
+    lineas = grupos_de_lineas([(i, f, re.sub("[«»“”„]", "", t).upper()) for i, f, t in palabras], estilo, ancho, alto)
     for antes, sola in zip(lineas, lineas[1:]):
         # Una palabra no se queda sola en su línea: se lleva la última de la de antes, si es la misma frase y caben.
         if len(sola) == 1 and len(antes) > 2 and sola[0][0] - antes[-1][1] < 0.2 and not re.search(r"[.,;:?!»]$", antes[-1][2]) \
@@ -1362,9 +1363,8 @@ def subtitulos(c: Comp, lineas: list, formato: str, letra: str) -> None:
     ancha = aspecto.FUENTES[letra][1].removesuffix(" mixta")
     ancha = ancha if ancha in EM else "Archivo Black"
     for g in lineas:
-        ps = [(i, f, re.sub(r"[{}\\«»“”„]", "", t).strip().rstrip(".,;:")) for i, f, t in g]
-        ps = [p for p in ps if p[2]]
-        if not ps or ps[-1][1] - ps[0][0] < CUADRO:
+        ps = palabras_vistas(g, punto=False)
+        if ps[-1][1] - ps[0][0] < CUADRO:
             continue
         ini, fin, s = ps[0][0], ps[-1][1], c.uid("s")
         partes = " ".join(f'<span{" class=" + chr(34) + "num" + chr(34) if _CIFRA.search(t) else ""}>{esc(t)}</span>' for _, _, t in ps)

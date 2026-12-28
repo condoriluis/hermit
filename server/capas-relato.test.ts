@@ -247,7 +247,7 @@ test('relato: el servidor muestra sus filas editables, guarda un cambio y la pla
     for (const s of filas.subtitulos) assert.equal(s.editable, true)
     assert.deepEqual(
       filas.subtitulos.map((s) => s.texto),
-      ['HOLA GENTE', 'ME FUI', 'Y VOLVÍ']
+      ['HOLA, GENTE', 'ME FUI', 'Y VOLVÍ!']
     )
 
     // El Editor cambia el título del post, mueve la tarjeta y reescribe una línea.

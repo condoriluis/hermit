@@ -27,7 +27,7 @@ AQUI = Path(__file__).resolve().parent
 SKILL = AQUI.parent
 sys.path.append(str(SKILL.parent / "video-base" / "scripts"))  # al final: hacer.py importa este
 from comp import Comp, esc, fr  # noqa: E402
-from subtitulos import grupos_de_lineas, linea, palabras_tiempo  # noqa: E402
+from subtitulos import grupos_de_lineas, palabras_tiempo, palabras_vistas  # noqa: E402
 from bancos import es_local  # noqa: E402
 from declaracion import caja, con_huecos, marca_de  # noqa: E402
 
@@ -161,15 +161,9 @@ def subtitulos(c: Comp, segmentos: list, W: int, H: int, z: int = 85):
     palabras = [(ini, fin, texto.upper()) for ini, fin, texto in palabras_tiempo(segmentos, 0.0)]
     for g in grupos_de_lineas(palabras, estilo, W, H):
         partes = []
-        for ini, fin, texto in g:
-            w = linea(texto)
-            if not w:
-                continue
-            plano = w.upper()
+        for _, _, plano in palabras_vistas(g):
             clase = clase_palabra(plano)
             partes.append(f'<span class="{clase}">{esc(plano)}</span>' if clase else f'<span>{esc(plano)}</span>')
-        if not partes:
-            continue
         t0, t1 = g[0][0], g[-1][1]
         if t1 - t0 < 1.0 / c.fps:
             continue

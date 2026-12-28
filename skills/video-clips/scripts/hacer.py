@@ -379,12 +379,10 @@ def filas(nombre: str, gancho: str, palabras: list, estilo: dict | None, ancho: 
         "sombraDist": min(tope["sombraDist"][1], round(estilo["sombra"] / k, 3)),
         "espaciado": round(estilo["espaciado"] / (letra * k), 3), "renglones": 2}
     for g in subtitulos.grupos_de_lineas(palabras, estilo, ancho, alto):
-        ws = [{"t": t, "s": round(a, 2), "e": max(round(b, 2), round(a + 0.01, 2))}
-              for a, b, texto in g if (t := subtitulos.linea(texto))]
-        if ws:
-            doc["subtitulos"].append({
-                "id": f"sub-{len(doc['subtitulos']) + 1}", "inicio": ws[0]["s"], "fin": ws[-1]["e"],
-                "texto": " ".join(w["t"] for w in ws), "palabras": ws, "ancla": {"clip": nombre, "palabras": ws}})
+        ws = [{"t": t, "s": round(a, 2), "e": max(round(b, 2), round(a + 0.01, 2))} for a, b, t in subtitulos.palabras_vistas(g)]
+        doc["subtitulos"].append({
+            "id": f"sub-{len(doc['subtitulos']) + 1}", "inicio": ws[0]["s"], "fin": ws[-1]["e"],
+            "texto": " ".join(w["t"] for w in ws), "palabras": ws, "ancla": {"clip": nombre, "palabras": ws}})
     return doc
 
 

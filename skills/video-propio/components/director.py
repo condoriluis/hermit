@@ -24,7 +24,7 @@ import monetizar  # noqa: E402
 import variedad  # noqa: E402
 from momentos import anclar, normal, palabras_de  # noqa: E402
 from pistas import a_public, duracion_wav, firma, ganancia_musica  # noqa: E402
-from subtitulos import grupos_de_lineas, linea, palabras_tiempo  # noqa: E402
+from subtitulos import grupos_de_lineas, palabras_tiempo, palabras_vistas  # noqa: E402
 
 FPS = 30
 # Los cuadros de más que lleva un clip a cada lado: se ven mientras una escena pasa a otra. Los mismos que en `Tema.tsx`.
@@ -649,7 +649,9 @@ def subtitular(plan: dict, datos: dict, voz, dicho: list) -> dict | None:
     vertical = alto > ancho
     letra = temas.LETRAS[plan["tema"]]["rotulo"]
     tam = 60 if vertical else 52
-    estilo = {"palabras": 5, "archivo": letra["archivo"], "tam_v": tam / ancho, "tam_h": tam / ancho}
+    # `grupos_de_lineas` deja 60 px a cada lado; aquí la línea vive en la zona segura, dentro de su banda (`Dicho`, en Tema.tsx).
+    cabe = (960 if vertical else 1520) - round(tam * 0.84)
+    estilo = {"palabras": 5, "archivo": letra["archivo"], "tam_v": tam / cabe, "tam_h": tam / cabe, "juntas": letra["juntas"]}
     tope = next((e["desde"] / FPS for e in datos["escenas"] if e["id"] == "cierre"), datos["duracion"] / FPS)
     dichas = []
     if voz:
@@ -657,9 +659,8 @@ def subtitular(plan: dict, datos: dict, voz, dicho: list) -> dict | None:
     for t0, segmentos, fin in dicho:
         dichas += [(a, min(b, fin), t) for a, b, t in palabras_tiempo(segmentos, t0) if a < fin]
     lineas = []
-    # `grupos_de_lineas` deja 60 px a cada lado; aquí la línea vive en la zona segura.
-    for grupo in grupos_de_lineas(sorted(dichas), estilo, 960 if vertical else 1520, 1e9 if vertical else 1):
-        sub = declaracion.subtitulo_medido(f"sub-{len(lineas) + 1}", [(linea(t), a, b) for a, b, t in grupo])
+    for grupo in grupos_de_lineas(sorted(dichas), estilo, cabe, 1e9 if vertical else 1):
+        sub = declaracion.subtitulo_medido(f"sub-{len(lineas) + 1}", [(t, a, b) for a, b, t in palabras_vistas(grupo)])
         if lineas:
             sub["inicio"] = max(sub["inicio"], lineas[-1]["fin"])
         if sub["fin"] > sub["inicio"]:

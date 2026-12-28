@@ -22,7 +22,7 @@ from momentos import palabras_de, tiempos_de_escenas  # noqa: E402
 from planos import PLANOS  # noqa: E402
 from reparto import fotos_de, puntos  # noqa: E402
 from rodaje import SUBS, Rodaje, esc, fr  # noqa: E402
-from subtitulos import grupos_de_lineas, linea, palabras_tiempo  # noqa: E402
+from subtitulos import grupos_de_lineas, palabras_tiempo, palabras_vistas  # noqa: E402
 
 COLA = 2.0  # lo que se queda la firma tras la última palabra
 IMAN = 0.18  # hasta cuánto se corre un corte para caer en el pulso
@@ -227,7 +227,7 @@ def _subtitulos(r: Rodaje, segmentos: list[dict], ps: list[dict]) -> None:
     px, cortes = SUBS[r.nombre][0 if r.V else 1], [p["t0"] for p in ps[1:]]
     ancho = 1000 if r.V else 980
     estilo = {"palabras": {"tienda": 4, "lanzamiento": 4}.get(r.nombre, 6), "archivo": aspecto.FUENTES[r.d["texto"]][0], "tam_v": px / ancho, "tam_h": px / ancho}
-    lineas = [[(a, b, w) for a, b, w in g if linea(w)] for g in grupos_de_lineas(palabras_tiempo(segmentos, 0.0), estilo, ancho, r.H)]
+    lineas = grupos_de_lineas(palabras_tiempo(segmentos, 0.0), estilo, ancho, r.H)
     for a, b in zip(lineas, lineas[1:]):  # un renglón no se corta en «a» ni en «de»
         while len(a) > 2 and a[-1][2].lower() in UNEN and b and b[0][0] - a[-1][1] < .3 and r.texto.ancho(" ".join(x[2] for x in [a[-1], *b]), px) < ancho - 120:
             b.insert(0, a.pop())
@@ -239,7 +239,7 @@ def _subtitulos(r: Rodaje, segmentos: list[dict], ps: list[dict]) -> None:
     for k, g in enumerate(lineas):
         fin = min(g[-1][1] + .25, lineas[k + 1][0][0] if k + 1 < len(lineas) else 1e9, r.c.dur, *(max(c, g[-1][1]) for c in cortes if c > g[0][0]))
         ps = []
-        for a, b, w in g:
+        for a, b, w in palabras_vistas(g):
             i = r.uid("s")
             ps.append(f'<span class="w" id="{i}">{esc(w)}</span>')
             r.c.at(f'tl.set("#{i}",{{className:"w on"}},{fr(a):.4f});')

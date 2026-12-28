@@ -31,7 +31,7 @@ from declaracion import EM, caja, con_huecos  # noqa: E402
 from director import tarjeta_reddit  # noqa: E402
 from bancos import es_local  # noqa: E402
 from disco import guardar_json  # noqa: E402
-from subtitulos import ESTILOS, linea as sin_puntuacion  # noqa: E402
+from subtitulos import ESTILOS, palabras_vistas  # noqa: E402
 from trazos import elip, forma, grupo, n, rect, svg  # noqa: E402
 from tramos import es_clip  # noqa: E402
 
@@ -1358,7 +1358,7 @@ def estilo_de_voz(tono: str, ancho: int, alto: int) -> tuple[dict, int]:
     v = alto > ancho
     medir = ancho - (200 if v else 560)
     letra = min(ancho, alto) * (0.085 if v else 0.056)
-    return {**ESTILOS["varela"], "archivo": GRUESA.get(VOZ[tono][1], VOZ[tono][1]), "palabras": 3 if v else 7, "tam_v": letra / medir, "tam_h": letra / medir}, medir
+    return {**ESTILOS["varela"], "mayusculas": False, "archivo": GRUESA.get(VOZ[tono][1], VOZ[tono][1]), "palabras": 3 if v else 7, "tam_v": letra / medir, "tam_h": letra / medir}, medir
 
 
 def subtitulos(c: Comp, lineas: list, tono: str, z: int = 2000) -> None:
@@ -1368,8 +1368,8 @@ def subtitulos(c: Comp, lineas: list, tono: str, z: int = 2000) -> None:
     letra = round(min(c.ancho, c.alto) * (0.085 if v else 0.056))
     abajo = round(c.alto * (0.24 if v else 0.072))
     for g in lineas:
-        palabras = [(a, b, sin_puntuacion(t)) for a, b, t in g if sin_puntuacion(t)]
-        if not palabras or palabras[-1][1] - palabras[0][0] < 1 / c.fps:
+        palabras = palabras_vistas(g)
+        if palabras[-1][1] - palabras[0][0] < 1 / c.fps:
             continue
         partes = []
         for a, b, t in palabras:
