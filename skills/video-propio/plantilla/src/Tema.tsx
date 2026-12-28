@@ -683,7 +683,7 @@ export const Tema: FC = () => {
             <filter id="barrido-x" x="0" y="0" width="100%" height="100%"><feGaussianBlur stdDeviation={`${(veloz * W * 0.055).toFixed(1)} 0`} edgeMode="duplicate" /></filter>
             <filter id="barrido-y" x="0" y="0" width="100%" height="100%"><feGaussianBlur stdDeviation={`0 ${(veloz * H * 0.045).toFixed(1)}`} edgeMode="duplicate" /></filter>
           </svg>
-          <AbsoluteFill style={entrada?.tipo === "desenfoque" ? { filter: `blur(${(1 - entrada.k) * 24}px)` } : undefined}>
+          <AbsoluteFill>
             {ESCENAS.map((e, i) => {
               const pre = i === 0 ? 0 : PRE(e);
               const sigue = ESCENAS[i + 1];
@@ -701,6 +701,8 @@ export const Tema: FC = () => {
               );
             })}
             {paso && <AbsoluteFill style={{ zIndex: 3 }}><Filo tipo={paso.tipo} k={k} /></AbsoluteFill>}
+            {/* Encima y no como `filter` de las escenas: así sus bordes no se mezclan con lo que hay fuera del cuadro. */}
+            {entrada?.tipo === "desenfoque" && <AbsoluteFill style={{ zIndex: 3, backdropFilter: `blur(${(1 - entrada.k) * 24}px)` }} />}
           </AbsoluteFill>
           <AbsoluteFill style={{ zIndex: 4 }}>
             <Hilo f={f} />
