@@ -10,6 +10,7 @@ tiende el hilo hasta su pieza en cada cuadro. El sitio de los rótulos lo busca 
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -82,6 +83,36 @@ def rotular(objeto: dict, cajas: dict, plan: dict, tandas: list[dict], miradas: 
             for c, xs in json.loads(da.read_text(encoding="utf-8")).items():
                 junto[c] += xs
         return junto
+
+
+NIEGAN = {"no", "ni", "nunca", "nada", "nadie", "sin", "tampoco", "not", "never", "nothing", "nobody", "without"}
+
+
+def frases(subs: list) -> list[list]:
+    """Las palabras con su tiempo, partidas en las frases del guion."""
+    fuera: list[list] = [[]]
+    for s in subs:
+        if fuera[-1] and re.search(r"[.!?…][\"'”’»)]*$", fuera[-1][-1][2]):
+            fuera.append([])
+        fuera[-1].append(s)
+    return [f for f in fuera if f]
+
+
+def repite(frase: list[str], f0: int, f1: int, dichos: list[tuple]) -> bool:
+    """Si la frase entera es lo que ya dice un título que está puesto de principio a fin: sus palabras, en su orden, y poco más
+    («¿Cómo sabe un candado que es tu llave?» con «¿Cómo sabe que es tu llave?»). Ante la duda, no."""
+    suyas = palabras_de(" ".join(frase))
+    for a, b, texto in dichos:
+        titulo = palabras_de(texto)
+        faltan, resto = list(titulo), []
+        for q in suyas:
+            if faltan and q == faltan[0]:
+                faltan.pop(0)
+            else:
+                resto.append(q)
+        if a <= f0 and f1 <= b and titulo and not faltan and len(titulo) >= 0.7 * len(suyas) and not NIEGAN & set(resto):
+            return True
+    return False
 
 
 class _Director:
@@ -266,7 +297,7 @@ class _Director:
         dice = str(mo.get("titulo") or mo.get("texto") or mo.get("capitulo") or "")
         lee = F(3.6 if mo.get("nota") else min(2.2, 0.8 + 0.25 * len(dice.split()))) + vuela // 3
         b = next((p["f0"] for p in self.pasos[n + 1:self.ultimo(n) + 1] if p["f0"] - a >= lee and any(q in p["g"] for q in ("mira", "az", "el", "fov", "abre", "corte"))), fin)
-        self.dichos.append((a, b, set(palabras_de(" ".join(str(mo.get(q) or "") for q in ("titulo", "texto", "capitulo"))))))
+        self.dichos.append((a, b, dice))
         x, ancho = self.m.titulo[:2]
         if any(mo.get(q) for q in ("titulo", "texto", "capitulo")) or mo["tipo"] == "cambio":
             self.capa(a, b, '<i class="pd-velo pd-arriba" data-entra="aparece 0 10"></i>', "adorno", 5)
@@ -398,14 +429,13 @@ class _Director:
         fuente = self.letra["texto"]
         util = ancho + 120
         estilo = {"palabras": 5 if self.v else 8, "archivo": letras.ARCHIVO[fuente], "tam_v": tam / util, "tam_h": tam / util}
-        for g in grupos_de_lineas(subs, estilo, util, util * 2 if self.v else util // 2):
+        # Se decide por frases enteras: callar solo unas líneas dejaría la frase cortada para quien lee sin sonido.
+        van = [f for f in frases(subs) if not repite([w for _, _, w in f], F(f[0][0]), F(f[-1][1]), self.dichos)]
+        for g in (g for f in van for g in grupos_de_lineas(f, estilo, util, util * 2 if self.v else util // 2)):
             ps = [(a, b, linea(w)) for a, b, w in g if linea(w)]
             if not ps or F(ps[-1][1]) <= F(ps[0][0]):
                 continue
             f0, f1 = F(ps[0][0]), F(ps[-1][1])
-            suyas = [q for _, _, w in ps for q in palabras_de(w)]
-            if any(a <= f0 < b and suyas and sum(q in dice for q in suyas) >= 0.6 * len(suyas) for a, b, dice in self.dichos):
-                continue
             trozos = [(F(a) - f0, max(F(b) - f0, F(a) - f0 + 1)) for a, b, _ in ps]
             spans = " ".join(f'<span class="w" data-t="{a} {b}">{esc(w)}</span>' for (a, b), (_, _, w) in zip(trozos, ps))
             self.capa(f0, min(f1, self.fin), f'<div class="pd-karaoke" style="left:{x}px;width:{ancho}px;top:{self.m.y_subtitulo}px;font-size:{tam}px"{d.caja(ancho, tam, letras.EM[fuente])}>{spans}</div>', "subtitulo", 60)

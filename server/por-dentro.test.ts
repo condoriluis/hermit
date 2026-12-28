@@ -606,6 +606,44 @@ test('por dentro: los textos no se pisan ni se salen de lo que las redes dejan v
     }
 })
 
+test('por dentro: cada frase del guion se subtitula entera, o nada si es la que ya dice el título', () => {
+  const palabras = (x: string) => x.replace(/<[^>]*>/g, '').match(/[\p{L}\p{N}]+/gu) ?? []
+  for (const cual of CUALES) {
+    const guion = readFileSync(join(RAIZ, 'server', 'pruebas-por-dentro', cual, 'guion.md'), 'utf8')
+    const dicho = guion.replace(/^#.*$/gm, '').trim()
+    const frases = dicho.split(/(?<=[.?!])\s+/)
+    for (const formato of FORMATOS) {
+      const subs = montado(cual, formato).ed.clips.filter((c) => c.pieza === 'subtitulo')
+      const van = subs.sort((a, b) => a.f0 - b.f0).flatMap((c) => palabras(c.html))
+      const calladas: string[] = []
+      for (const frase of frases) {
+        const suyas = palabras(frase)
+        if (van.slice(0, suyas.length).join(' ') === suyas.join(' ')) van.splice(0, suyas.length)
+        else calladas.push(frase)
+      }
+      // Solo falta la pregunta con que abre, que está escrita en el título; y no queda ningún trozo suelto de otra.
+      assert.deepEqual(calladas, [frases[0]], `${cual} ${formato}`)
+      assert.deepEqual(van, [], `${cual} ${formato}: quedan trozos de una frase cortada`)
+    }
+  }
+})
+
+test('por dentro: ante la duda, la frase se subtitula', () => {
+  const calla = (frase: string, titulo: string, hasta = 300) =>
+    python(
+      'import director\nprint(json.dumps(director.repite(sys.argv[1].split(), 10, 90, [(0, int(sys.argv[3]), sys.argv[2])])))',
+      frase,
+      titulo,
+      String(hasta)
+    )
+  const pregunta = '¿Cómo sabe un candado que es tu llave?'
+  assert.equal(calla(pregunta, '¿Cómo sabe que es tu llave?'), true)
+  assert.equal(calla(pregunta, '¿Cómo sabe que es tu llave?', 80), false, 'el título se va antes de que acabe')
+  assert.equal(calla('El corazón mide más o menos lo que un puño que late.', 'Un puño que late'), false)
+  assert.equal(calla('Tu llave es la que sabe cómo.', '¿Cómo sabe que es tu llave?'), false, 'otro orden')
+  assert.equal(calla('La sangre no vuelve atrás.', 'La sangre vuelve atrás'), false, 'dice lo contrario')
+})
+
 test('por dentro: los efectos suenan cuando pasa lo suyo: los dos ruidos, en cada latido', () => {
   const { golpes } = montado('corazon', 'horizontal')
   const de = (n: string) => golpes.filter((g) => g[1] === n)
