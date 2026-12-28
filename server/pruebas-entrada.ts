@@ -1,7 +1,8 @@
 /**
  * Solo para los tests: la composición de cada estilo, con sus archivos de verdad, dibujada en una página de Chromium sin
  * instalar nada. Remotion, GSAP y el 3D son de mentira; lo que se ve es una foto lisa que llega a los cuatro bordes, con una
- * figura oscura en el centro. Así se mide qué hace una entrada con el borde del cuadro (`entrada-desenfoque.test.ts`).
+ * figura oscura en el centro y dos en esquinas opuestas, de otro color cada una: si la foto sale reflejada, se nota. Así se
+ * mide qué hace una entrada con el cuadro y con su borde (`entrada-desenfoque.test.ts`).
  */
 import { readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -30,7 +31,13 @@ export type Estilo = {
 }
 
 const foto = (ancho: number, alto: number) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${ancho}" height="${alto}" viewBox="0 0 ${ancho} ${alto}" style="position:absolute;left:0;top:0"><rect width="100%" height="100%" fill="${LISO}"/><rect x="${ancho * 0.4}" y="${alto * 0.4}" width="${ancho * 0.2}" height="${alto * 0.2}" fill="#20304a"/></svg>`
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${ancho}" height="${alto}" viewBox="0 0 ${ancho} ${alto}" style="position:absolute;left:0;top:0"><rect width="100%" height="100%" fill="${LISO}"/>${[
+    [0.4, 0.4, '#20304a'],
+    [0.12, 0.12, '#b3261e'],
+    [0.68, 0.68, '#1e6bb3']
+  ]
+    .map(([x, y, color]) => `<rect x="${ancho * +x}" y="${alto * +y}" width="20%" height="20%" fill="${color}"/>`)
+    .join('')}</svg>`
 const comun = (ancho: number, alto: number) => ({ titulo: 'Prueba', fps: 30, ancho, alto, duracion: DURACION })
 
 /** La edición de un estilo por capas: una foto entera, por debajo de donde iría una entrada mal apilada. */
@@ -159,7 +166,7 @@ export const valores = {
   ESCENAS: [], TRAMOS_ESCENA: [{ escena: 'una', desde: 0, hasta: ${EMPIEZA} }, { escena: 'dos', desde: ${EMPIEZA}, hasta: ${DURACION} }],
   temaEn: () => ({ n: 0, tema: 'oscuro', borroso: P.capitulo, color: () => '#101010' }),
   camaraDe: () => ({}), rapidezDe: () => P.barrido, useHastaTitular: () => 0,
-  ASPECTO: { subtitulos: {} }, PALETA: {}, DURACION: ${DURACION}, HORIZONTAL: P.ancho > P.alto, FPS: 30, W: P.ancho, H: P.alto,
+  ASPECTO: { subtitulos: {}, filtro: 'none' }, PALETA: {}, DURACION: ${DURACION}, HORIZONTAL: P.ancho > P.alto, FPS: 30, W: P.ancho, H: P.alto,
   FUENTES: Promise.resolve(), loadVdltFonts: async () => {}, loadFuentes: async () => {},
   letrerosEn: () => ({}), TT: { FIN: 3 }, camara, clamp: (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)),
   Mundo: Foto, ThreeCanvas: Foto,
@@ -245,16 +252,19 @@ export type Cuadro = {
   barrido?: number
   /** Un desenfoque puesto desde fuera al cuadro entero, en px: con qué comparar el centro. */
   filtro?: number
+  /** A qué tamaño se enseña el cuadro, como lo encoge el Player en la previa del Editor. Sin ella, entero. */
+  escala?: number
 }
 
 /** Un cuadro de una composición ya empaquetada, en PNG. */
 export async function dibujar(page: Page, js: string, e: Estilo, formato: Formato, c: Cuadro = {}): Promise<Buffer> {
   const [ancho, alto] = TAMANOS[formato]
   const edicion = c.entrada ? { escenas: { [e.escena ?? 'dos']: { entrada: c.entrada } } } : {}
-  await page.setViewportSize({ width: ancho, height: alto })
+  const escala = c.escala ?? 1
+  await page.setViewportSize({ width: Math.round(ancho * escala), height: Math.round(alto * escala) })
   await page.goto('about:blank')
   await page.setContent(
-    `<!doctype html><body style="margin:0;background:#000"><div id="video" style="position:relative;width:${ancho}px;height:${alto}px;overflow:hidden${c.filtro ? `;filter:blur(${c.filtro}px)` : ''}"></div>`
+    `<!doctype html><body style="margin:0;background:#000;overflow:hidden"><div style="width:${ancho}px;height:${alto}px;transform:scale(${escala});transform-origin:0 0"><div id="video" style="position:relative;width:100%;height:100%;overflow:hidden${c.filtro ? `;filter:blur(${c.filtro}px)` : ''}"></div></div>`
   )
   const P = {
     ...{ cuadro: c.cuadro ?? EMPIEZA, ancho, alto, esperas: 0, edicion },

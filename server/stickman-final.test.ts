@@ -147,12 +147,16 @@ for (const copia of ['plantilla', 'ejemplo'])
     assert.match(video, /\{ok \? \(\s*<ThreeCanvas [^\n]*>\s*<Escena [^\n]*\/>\s*<\/ThreeCanvas>\s*\) : null\}/)
   })
 
-// Con `filter: blur()` en el lienzo, sus bordes se mezclan con el fondo oscuro: un hilo gris en los cuatro lados.
-test('el desenfoque de la cámara va encima del lienzo, no como filtro suyo', () => {
-  const video = readFileSync(join(PLANTILLA, 'src', 'Video.tsx'), 'utf8')
-  assert.match(video, /backdropFilter: `blur\(/)
-  assert.doesNotMatch(video, /\bfilter: [^\n]*blur\(/)
-})
+// Con `filter: blur()` a secas en el lienzo, sus bordes se mezclan con el fondo oscuro: un hilo gris en los cuatro lados. Y
+// una capa de `backdrop-filter` encima refleja la imagen en la previa del Editor. Los dos dibujos se miden en
+// `entrada-desenfoque.test.ts`, que sin navegador se salta; esto no.
+for (const copia of ['plantilla', 'ejemplo'])
+  test(`el desenfoque de la cámara deja el borde opaco (${copia})`, () => {
+    const video = readFileSync(join(SKILLS, 'video-stickman', copia, 'src', 'Video.tsx'), 'utf8')
+    assert.match(video, / blur\(\$\{blur\.toFixed\(1\)\}px\) url\(#opaco\)/)
+    assert.match(video, /<filter id="opaco"/)
+    assert.doesNotMatch(video, /backdropFilter/)
+  })
 
 const LIENZO = join(SKILLS, 'video-stickman', 'scripts', 'lienzo.cjs')
 const deAntes = (salto: string) =>

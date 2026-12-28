@@ -19,8 +19,10 @@ import {
 
 /*
  * La entrada «Desenfoque» de una escena (issue 775): con `filter: blur()` sobre el cuadro, sus bordes se mezclaban con lo
- * de fuera y salía una línea oscura en los cuatro lados. Aquí se dibuja un cuadro de la entrada de cada estilo, en los dos
- * formatos, y se compara con el mismo cuadro nítido. No se instala ni se descarga nada.
+ * de fuera y salía una línea oscura en los cuatro lados. Con una capa de `backdrop-filter` encima (issue 783), Chromium
+ * reflejaba la imagen en cuanto el cuadro se enseñaba reducido, como en la previa del Editor. Aquí se dibuja un cuadro de la
+ * entrada de cada estilo, en los dos formatos, entero y reducido, y se compara con el mismo cuadro nítido. No se instala ni se
+ * descarga nada.
  */
 
 const { chromium } = createRequire(import.meta.url)('playwright-core') as typeof import('playwright-core')
@@ -28,6 +30,8 @@ const CHROME = [process.env.HERMIT_CHROME, chromium.executablePath(), chromiumDe
   (r) => r && existsSync(r)
 )
 const FORMATOS = Object.keys(TAMANOS) as Formato[]
+/** Entero, como en el render, y a la escala en que el Player lo enseña en una ventana mediana. */
+const ESCALAS = [1, 0.4]
 
 let navegador: Browser
 before(async () => {
@@ -36,7 +40,7 @@ before(async () => {
 after(() => navegador?.close())
 
 /** Lo que cambia de un cuadro a otro, de 0 a 255: en el píxel de cada borde (la media del lado que más cambia) y en el
- *  centro (el píxel que más cambia). `gris`: cuánto del gris #7a7a7a pone el explicativo sobre el cuadro borroso. */
+ *  centro, todo lo que queda a más de un 8 % del borde (el píxel que más cambia). `gris`: cuánto del gris #7a7a7a pone el explicativo sobre el cuadro borroso. */
 const comparar = (page: Page, a: Buffer, b: Buffer, gris: number) =>
   page.evaluate(
     async ([a, b, gris]) => {
@@ -64,8 +68,8 @@ const comparar = (page: Page, a: Buffer, b: Buffer, gris: number) =>
         media(h, (y) => cambio(w - 1, y))
       ]
       let centro = 0
-      for (let y = Math.round(h * 0.3); y < h * 0.7; y++)
-        for (let x = Math.round(w * 0.3); x < w * 0.7; x++) centro = Math.max(centro, cambio(x, y))
+      for (let y = Math.round(h * 0.08); y < h * 0.92; y++)
+        for (let x = Math.round(w * 0.08); x < w * 0.92; x++) centro = Math.max(centro, cambio(x, y))
       return { borde: Math.round(Math.max(...lados)), centro: Math.round(centro) }
     },
     [a.toString('base64'), b.toString('base64'), gris] as const
@@ -79,22 +83,27 @@ const LINEA = 30
  *  corto o más largo (12 o 16 px en vez de 14) ya cambia 10 o más, y el del último cuadro de la entrada, 80 o más. */
 const REDONDEO = 7
 
-const prueba = (nombre: string, e: Estilo, hacer: (dibuja: (c?: Cuadro) => Promise<Buffer>, page: Page) => unknown) => {
+const prueba = (
+  nombre: string,
+  e: Estilo,
+  hacer: (dibuja: (c?: Cuadro) => Promise<Buffer>, page: Page, escala: number) => unknown
+) => {
   for (const formato of FORMATOS)
-    test(`${nombre} (${formato})`, {
-      skip: !CHROME && 'sin Chromium (HERMIT_CHROME, el de Playwright o el del sistema)'
-    }, async () => {
-      const js = await empaquetar(e, formato)
-      const page = await navegador.newPage()
-      page.setDefaultTimeout(ESPERA)
-      // tsx le pone nombre a cada función con un ayudante suyo, que en la página no existe.
-      await page.addInitScript('globalThis.__name = (f) => f')
-      try {
-        await hacer((c) => dibujar(page, js, e, formato, c), page)
-      } finally {
-        await page.close()
-      }
-    })
+    for (const escala of ESCALAS)
+      test(`${nombre} (${formato}${escala === 1 ? '' : `, a escala ${escala}`})`, {
+        skip: !CHROME && 'sin Chromium (HERMIT_CHROME, el de Playwright o el del sistema)'
+      }, async () => {
+        const js = await empaquetar(e, formato)
+        const page = await navegador.newPage()
+        page.setDefaultTimeout(ESPERA)
+        // tsx le pone nombre a cada función con un ayudante suyo, que en la página no existe.
+        await page.addInitScript('globalThis.__name = (f) => f')
+        try {
+          await hacer((c) => dibujar(page, js, e, formato, { ...c, escala }), page, escala)
+        } finally {
+          await page.close()
+        }
+      })
 }
 
 for (const e of ESTILOS) {
@@ -102,7 +111,7 @@ for (const e of ESTILOS) {
   const gris = explicativo ? 0.25 : 0
   const px = e.nombre === 'Tema' ? 24 : e.archivo.includes('stickman') ? 8 : 14
 
-  prueba(`${e.archivo.replace('/plantilla/src/', ': ')}: la entrada de una escena`, e, async (dibuja, page) => {
+  prueba(`${e.archivo.replace('/plantilla/src/', ': ')}: la entrada de una escena`, e, async (dibuja, page, escala) => {
     const nitido = await dibuja()
     const borroso = await dibuja({ entrada: 'desenfoque' })
     const { borde, centro } = await comparar(page, borroso, nitido, gris)
@@ -111,6 +120,8 @@ for (const e of ESTILOS) {
 
     const igual = await comparar(page, borroso, await dibuja({ filtro: px }), gris)
     assert.ok(igual.centro <= REDONDEO, `el centro cambia ${igual.centro} niveles`)
+    // Cuánto dura y qué va encima no dependen del tamaño, y a 0,4 el último cuadro casi no se distingue del nítido.
+    if (escala < 1) return
     const [ultimo, ya] = [EMPIEZA + 7, EMPIEZA + 8]
     const va = await comparar(
       page,
@@ -135,14 +146,17 @@ for (const e of ESTILOS) {
 }
 
 const con3D = (nombre: string) => ESTILOS.find((e) => e.archivo.startsWith(nombre)) as Estilo
-for (const [nombre, e, c, gris] of [
-  ['video-explicativo: el cambio de capítulo', con3D('video-explicativo'), { capitulo: 1 }, 0.25],
-  ['video-explicativo: el barrido de la cámara', con3D('video-explicativo'), { barrido: 60 }, 0],
-  ['video-stickman: el barrido de la cámara', con3D('video-stickman'), { barrido: 50 / 30 }, 0],
-  ['video-stickman/ejemplo: el barrido de la cámara', EJEMPLO, { barrido: 50 / 30 }, 0]
-] as [string, Estilo, Cuadro, number][])
+for (const [nombre, e, c, px, gris] of [
+  ['video-explicativo: el cambio de capítulo', con3D('video-explicativo'), { capitulo: 1 }, 14, 0.25],
+  ['video-explicativo: el barrido de la cámara', con3D('video-explicativo'), { barrido: 60 }, 6, 0],
+  ['video-stickman: el barrido de la cámara', con3D('video-stickman'), { barrido: 50 / 30 }, 7, 0],
+  ['video-stickman/ejemplo: el barrido de la cámara', EJEMPLO, { barrido: 50 / 30 }, 7, 0]
+] as [string, Estilo, Cuadro, number, number][])
   prueba(`${nombre} tampoco trae nada de fuera`, e, async (dibuja, page) => {
-    const { borde, centro } = await comparar(page, await dibuja(c), await dibuja(), gris)
+    const borroso = await dibuja(c)
+    const { borde, centro } = await comparar(page, borroso, await dibuja(), gris)
     assert.ok(borde <= LINEA, `una línea de ${borde} niveles en el borde`)
     assert.ok(centro > 40, 'el centro no salió borroso')
+    const igual = await comparar(page, borroso, await dibuja({ filtro: px }), gris)
+    assert.ok(igual.centro <= REDONDEO, `el centro cambia ${igual.centro} niveles`)
   })
