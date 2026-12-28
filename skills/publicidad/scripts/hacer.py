@@ -542,7 +542,7 @@ def main() -> None:
         # El karaoke llega hasta donde empieza la tarjeta de marca: sobre ella caería encima del logo y el CTA.
         if escenas_t and escenas_t[-1].get("tipo") == "cierre" and escenas_t[-1].get("t0"):
             palabras = [p for p in palabras if p[0] < escenas_t[-1]["t0"]]
-        subs = grupos_de_lineas(palabras, ESTILOS_SUB["top"], ancho, alto)
+        subs = grupos_de_lineas(palabras, {**ESTILOS_SUB["top"], "mayusculas": True}, ancho, alto)
     director.armar(escenas_t, archivos, PROYECTO, ancho, alto, total, marca=marca,
                    audio="sonido.wav", subs=subs, sonido=pistas(voz, pista, escenas_t, total, sonido))
     # Las fotos y los clips que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.

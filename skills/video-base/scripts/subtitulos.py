@@ -39,21 +39,21 @@ from medidas import mide
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 # Palabras por línea, tipografía propia (`archivo` en assets/fonts, `fuente` es el nombre de familia ASS) y color de la
-# palabra activa (ASS: &HAABBGGRR). `tam_v`/`tam_h` son la altura de la letra como fracción del ancho, por formato. Todos
-# se pintan en mayúsculas, y así se miden (`mayusculas`, en `grupos_de_lineas`).
+# palabra activa (ASS: &HAABBGGRR). `tam_v`/`tam_h` son la altura de la letra como fracción del ancho, por formato.
+# Las toman también los estilos duplicados: aquí no se quita nada, ni se añade lo que les cambie las líneas.
 FUENTES = BASE.parent / "assets" / "fonts"
 ESTILOS = {
-    "minimal": {"palabras": 4, "mayusculas": True, "fuente": "Bebas Neue", "archivo": "BebasNeue-Regular.ttf", "negrita": -1, "acento": "&H00E6F4FF", "tinta": "&H00FFFFFF", "espaciado": 1, "contorno": 0.10, "sombra": 0.04, "tam_v": 0.072, "tam_h": 0.044},
+    "minimal": {"palabras": 4, "fuente": "Bebas Neue", "archivo": "BebasNeue-Regular.ttf", "negrita": -1, "acento": "&H00E6F4FF", "tinta": "&H00FFFFFF", "espaciado": 1, "contorno": 0.10, "sombra": 0.04, "tam_v": 0.072, "tam_h": 0.044},
     # `centro` es minimal en posición: ASS Alignment 5 (medio-centro) en vez del 2 (abajo) de los demás.
-    "centro": {"palabras": 4, "mayusculas": True, "fuente": "Bebas Neue", "archivo": "BebasNeue-Regular.ttf", "negrita": -1, "acento": "&H00E6F4FF", "tinta": "&H00FFFFFF", "espaciado": 1, "contorno": 0.10, "sombra": 0.04, "tam_v": 0.072, "tam_h": 0.044, "alineacion": 5},
-    "crimen": {"palabras": 3, "mayusculas": True, "fuente": "Courier Prime", "archivo": "CourierPrime-Bold.ttf", "negrita": -1, "acento": "&H0042B0FF", "tinta": "&H00FFFFFF", "espaciado": 0, "contorno": 0.14, "sombra": 0.08, "tam_v": 0.062, "tam_h": 0.037},
-    "top": {"palabras": 3, "mayusculas": True, "fuente": "Anton", "archivo": "Anton-Regular.ttf", "negrita": -1, "acento": "&H0000FFFF", "tinta": "&H00FFFFFF", "espaciado": 0, "contorno": 0.12, "sombra": 0.06, "tam_v": 0.070, "tam_h": 0.042},
-    "archivo": {"palabras": 3, "mayusculas": True, "fuente": "Archivo Black", "archivo": "ArchivoBlack-Regular.ttf", "negrita": -1, "acento": "&H004D4DFF", "tinta": "&H00FFFFFF", "espaciado": 0, "contorno": 0.12, "sombra": 0.06, "tam_v": 0.070, "tam_h": 0.042},
-    "varela": {"palabras": 4, "mayusculas": True, "fuente": "Varela Round", "archivo": "VarelaRound-Regular.ttf", "negrita": -1, "acento": "&H00EED322", "tinta": "&H00FFFFFF", "espaciado": 1, "contorno": 0.10, "sombra": 0.04, "tam_v": 0.072, "tam_h": 0.044},
+    "centro": {"palabras": 4, "fuente": "Bebas Neue", "archivo": "BebasNeue-Regular.ttf", "negrita": -1, "acento": "&H00E6F4FF", "tinta": "&H00FFFFFF", "espaciado": 1, "contorno": 0.10, "sombra": 0.04, "tam_v": 0.072, "tam_h": 0.044, "alineacion": 5},
+    "crimen": {"palabras": 3, "fuente": "Courier Prime", "archivo": "CourierPrime-Bold.ttf", "negrita": -1, "acento": "&H0042B0FF", "tinta": "&H00FFFFFF", "espaciado": 0, "contorno": 0.14, "sombra": 0.08, "tam_v": 0.062, "tam_h": 0.037},
+    "top": {"palabras": 3, "fuente": "Anton", "archivo": "Anton-Regular.ttf", "negrita": -1, "acento": "&H0000FFFF", "tinta": "&H00FFFFFF", "espaciado": 0, "contorno": 0.12, "sombra": 0.06, "tam_v": 0.070, "tam_h": 0.042},
+    "archivo": {"palabras": 3, "fuente": "Archivo Black", "archivo": "ArchivoBlack-Regular.ttf", "negrita": -1, "acento": "&H004D4DFF", "tinta": "&H00FFFFFF", "espaciado": 0, "contorno": 0.12, "sombra": 0.06, "tam_v": 0.070, "tam_h": 0.042},
+    "varela": {"palabras": 4, "fuente": "Varela Round", "archivo": "VarelaRound-Regular.ttf", "negrita": -1, "acento": "&H00EED322", "tinta": "&H00FFFFFF", "espaciado": 1, "contorno": 0.10, "sombra": 0.04, "tam_v": 0.072, "tam_h": 0.044},
     # `propio` (video-propio): Varela Round —la misma de las tarjetas y subtítulos de escena de la plantilla—,
     # más pequeña que los títulos y **por encima de la zona de títulos** (estos viven a partir del 17 % del
     # borde inferior en vertical y 9 % en horizontal; el `minimal` a 21 %/10 % se les montaba encima).
-    "propio": {"palabras": 4, "mayusculas": True, "fuente": "Varela Round", "archivo": "VarelaRound-Regular.ttf", "negrita": -1, "acento": "&H00C8F08E", "tinta": "&H00FFFFFF", "espaciado": 1, "contorno": 0.12, "sombra": 0.05, "tam_v": 0.054, "tam_h": 0.033, "margen_v": 0.32, "margen_h": 0.30},
+    "propio": {"palabras": 4, "fuente": "Varela Round", "archivo": "VarelaRound-Regular.ttf", "negrita": -1, "acento": "&H00C8F08E", "tinta": "&H00FFFFFF", "espaciado": 1, "contorno": 0.12, "sombra": 0.05, "tam_v": 0.054, "tam_h": 0.033, "margen_v": 0.32, "margen_h": 0.30},
 }
 
 
@@ -125,6 +125,11 @@ def palabras_vistas(grupo: list[tuple[float, float, str]], punto: bool = True) -
         return []
     *antes, (ini, fin, texto) = grupo
     return [*antes, (ini, fin, texto.rstrip(",;" if punto else ".,;"))]
+
+
+def linea(texto: str) -> str:
+    """Solo para los estilos duplicados por el usuario, que la importan: lo nuevo dibuja con `palabras_vistas`."""
+    return re.sub(r"[{}\\]", "", texto).strip(" ,;:!?¡¿")
 
 
 def partir_palabra(texto: str, maximo: float, ancho_de) -> list[str]:
@@ -231,7 +236,7 @@ def ass(palabras: list[tuple[float, float, str]], estilo: dict, ancho: int, alto
     )
 
     lineas = []
-    for g in grupos_de_lineas(palabras, estilo, ancho, alto):
+    for g in grupos_de_lineas(palabras, {**estilo, "mayusculas": True}, ancho, alto):
         partes = []
         cero = round(g[0][0] * 100)
         for ini, fin, w in palabras_vistas(g):

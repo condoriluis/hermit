@@ -103,7 +103,7 @@ def expediente() -> list[dict]:
 
 
 def top() -> list[dict]:
-    e = ESTILOS["top"]
+    e = {**ESTILOS["top"], "mayusculas": True}
     de("video-top", "director").subtitulos(c, grupos_de_lineas(dichas, e, W, H), W, H)
     return de_capas(c.els, e["archivo"])
 
@@ -116,7 +116,7 @@ def puestos(mundo: str) -> list[dict]:
 
 
 def publicidad() -> list[dict]:
-    e = ESTILOS["top"]
+    e = {**ESTILOS["top"], "mayusculas": True}
     de("publicidad", "director").subtitulos(c, grupos_de_lineas(dichas, e, W, H), W, H)
     return de_capas(c.els, e["archivo"])
 

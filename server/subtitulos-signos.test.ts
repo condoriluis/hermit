@@ -105,6 +105,38 @@ print(json.dumps([[list(p) for p in subtitulos.palabras_vistas(g, punto)] for g 
   assert.deepEqual(texto(vistas('Dos bolas. Y ya, fin.', false)), ['Dos bolas', 'Y ya, fin'])
 })
 
+/*
+ * Los estilos que duplicó un usuario son copias de los de antes: importan `linea` y limpian con ella cada palabra. Este es
+ * el dibujo de uno (el Top de la Spec 28) y las líneas que daba entonces.
+ */
+const DUPLICADO = `
+from subtitulos import ESTILOS, grupos_de_lineas, linea, palabras_tiempo
+def subtitulos_de_antes(grupos):
+    fuera = []
+    for g in grupos:
+        palabras = [(ini, fin, texto) for ini, fin, texto in g if texto.strip()]
+        partes = []
+        for ini, fin, texto in palabras:
+            w = linea(texto)
+            if not w:
+                continue
+            partes.append(w)
+        fuera.append(" ".join(partes))
+    return fuera
+seg = json.loads(sys.argv[1])
+varela = {**ESTILOS["varela"], "palabras": 3, "tam_v": 92 / 880, "tam_h": 60 / 1360}
+print(json.dumps([subtitulos_de_antes(grupos_de_lineas(palabras_tiempo(seg, 0.0), e, *c))
+                  for e, c in ((ESTILOS["top"], (1080, 1920)), (ESTILOS["top"], (1920, 1080)), (varela, (880, 1920)))]))`
+
+test('un estilo duplicado de antes sigue dibujando sus líneas como entonces', () => {
+  const segmentos = voz('Al girar mueve una leva, la leva libera dos bolas.', '¿Y si la llave es de otro?')
+  const [vertical, horizontal, mixta] = base(DUPLICADO, segmentos)
+  const top = ['Al girar mueve', 'una leva la', 'leva libera dos', 'bolas.', 'Y si la', 'llave es de', 'otro']
+  assert.deepEqual([vertical, horizontal], [top, top])
+  // Sin mayúsculas, aunque parta de `ESTILOS`: se mide como la pinta.
+  assert.deepEqual(mixta, top)
+})
+
 test('una palabra que se parte en trozos no deja su signo solo en el último', () => {
   const trozos = base(`import re
 estilo = subtitulos.ESTILOS["archivo"]
