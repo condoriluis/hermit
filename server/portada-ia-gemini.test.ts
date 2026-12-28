@@ -193,6 +193,15 @@ hacer.piezas = hacer.enlazar_modulos = lambda *a, **k: None
 con = hacer.con_imagenes(Path.cwd(), hacer.opcion(["--imagenes", "gemini"], "--imagenes"))
 leido = {"doc": {"portada_titulo": TITULO}, "momentos": [{"titulo": "El café"}], "version": "corta", "formato": "vertical",
          "aspecto": "atlas", "idioma": "es-419"}
+hacer.hacer(Path.cwd(), leido, "x", con)`,
+  'por-dentro': `
+import hacer
+pedir = hacer.pedir_portada
+hacer.pedir_portada = lambda *a, **k: sys.exit(pedir(*a, **k).wait())
+hacer.la_voz = lambda raiz: Path("voz.wav")
+con = hacer.con_imagenes(Path.cwd(), hacer.opcion(["--imagenes", "gemini"], "--imagenes"))
+leido = {"doc": {"portada_titulo": TITULO}, "objeto": {"nombre": "Candado"}, "version": "corta", "formato": "vertical", "aspecto": "estudio",
+         "idioma": "es-419"}
 hacer.hacer(Path.cwd(), leido, "x", con)`
 }
 const ANTES = `

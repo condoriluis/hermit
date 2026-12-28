@@ -161,6 +161,9 @@ mapas-animados declara editables sus títulos, notas, fuentes, tarjetas y subtí
 uno va dentro de su `data-ancla`, el punto del mapa al que sigue, así que uno cambiado se mueve con la cámara. Sus fotos son
 `material` con su hueco. El mapa (territorios, rutas, frentes) lo pinta un lienzo desde `mapa` y no son capas. La prueba es
 `server/mapas-animados-capas.test.ts`.
+por-dentro declara editables sus títulos, notas, fuentes y subtítulos, y un `nombre` por cada rótulo del objeto: cada uno va
+dentro de su `data-ancla` (la pieza y su punto), y el hilo lo tiende la plantilla en cada cuadro. El objeto, la cámara y los
+cortes los pinta un lienzo desde `dentro` y no son capas. La prueba es `server/por-dentro-capas.test.ts`.
 Los demás estilos no declaran capas: video-stickman declara escenas, audio y `subtitulos[]`; video-clips y frutinovela
 no tienen declaración (F6).
 
@@ -453,6 +456,7 @@ Esto es para el **monitor en vivo**, no para la declaración del Editor: son dos
 | reel-collage      | B               | Sí (`escribir.mjs` + `declarar.py`, que llama `final.py`)           | Sí (propio)                 | Sí                |
 | datos-animados    | B               | Sí (`declaracion.escribir` + `hacer.py`)                            | Sí (`remate.py`)            | Sí                |
 | mapas-animados    | B               | Sí (`declaracion.escribir` + `hacer.py`)                            | Sí (`remate.py`)            | Sí                |
+| por-dentro        | B               | Sí (`declaracion.escribir` + `hacer.py`)                            | Sí (`remate.py`)            | Sí                |
 | video-propio      | B               | Sí (`hacer.py`)                                                     | Sí (`terminar.py`)          | Sí                |
 | video-stickman    | B               | Sí (`escribir.mjs` + `declarar.py`)                                 | No (usa `npm run render`)   | Sí                |
 | video-clips       | clips           | No aplica (sin plantilla; sus filas: `editor/<clip>/recortes.json`) | No aplica (solo `hacer.py`) | No aplica         |

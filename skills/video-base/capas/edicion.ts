@@ -1,7 +1,7 @@
 // La edición a mano del video (`public/edicion.json`, lo escribe el usuario desde Hermit): cómo se entra a cada escena y
 // lo que cambió de las capas del estilo (`capas`: sus palabras y sus tramos). La composición la lee una vez al abrir; en
-// el render la sirve `staticFile` igual. Después de lo común van las cuentas
-// de este estilo sobre sus capas: la entrada y el karaoke son funciones del cuadro. Este archivo no importa nada:
+// el render la sirve `staticFile` igual. Lo leen los estilos que comparten el dibujo de sus capas (`capas.tsx`), y lo que
+// sigue a lo común es suyo: la entrada de una pieza y el karaoke, funciones del cuadro. Este archivo no importa nada:
 // `server/mapas-animados-capas.test.ts` lo prueba tal cual.
 
 // ---- Lo común de las cinco plantillas con capas editables (Publicidad, Misterio y Crimen, el top, Política y las

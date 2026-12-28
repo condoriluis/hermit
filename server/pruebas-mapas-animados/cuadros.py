@@ -25,6 +25,7 @@ import hacer  # noqa: E402
 import letras  # noqa: E402
 import montaje  # noqa: E402
 import nuevo  # noqa: E402
+import plantilla  # noqa: E402
 import poner  # noqa: E402
 from momentos import tiempos_de_escenas  # noqa: E402
 from subtitulos import palabras_tiempo  # noqa: E402
@@ -40,6 +41,7 @@ def armar(proyecto: Path, formato: str) -> list[dict]:
     hacer.piezas(proyecto)
     for f in (SKILL / "plantilla" / "src").glob("*.ts*"):
         shutil.copy2(f, proyecto / "src")
+    plantilla.comunes(proyecto, otra_vez=True)
     segmentos = json.loads((proyecto / "revision" / "transcripcion.json").read_text(encoding="utf-8"))
     total = segmentos[-1]["end"] + COLA
     momentos = leido["momentos"]

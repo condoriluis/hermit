@@ -6,7 +6,8 @@ Crea el proyecto de un video de mapas animados, en `<nombre>` (el de la línea `
 Deja:
 
   package.json, src/, remotion.config.ts, tsconfig.json   la plantilla: Remotion dibuja src/edicion.json y
-                                                        src/geometria.json, que escribe el director (hacer.py)
+                                                        src/geometria.json, que escribe el director (hacer.py);
+                                                        lo común de las capas, de video-base/capas/
   public/assets/mapas/                                   tokens.css y fonts/, las del estilo (de video-base)
   fuentes/voz/   fuentes/imagenes/   out/   revision/
   node_modules                                            un enlace al que comparten todos (espacio.py)
@@ -32,6 +33,7 @@ sys.path.append(str(SKILL.parent / "video-base" / "scripts"))
 import letras  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from espacio import enlazar_modulos  # noqa: E402
+from plantilla import comunes  # noqa: E402
 
 
 def piezas(destino: Path) -> None:
@@ -49,6 +51,7 @@ def piezas(destino: Path) -> None:
 
 def crear(destino: Path, vertical: bool = False, modulos: bool = True) -> None:
     shutil.copytree(SKILL / "plantilla", destino, ignore=shutil.ignore_patterns("__pycache__", "node_modules", "out"))
+    comunes(destino)
     if vertical:
         e = destino / "src" / "edicion.json"
         d = json.loads(e.read_text(encoding="utf-8"))

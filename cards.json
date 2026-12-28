@@ -1311,6 +1311,7 @@
     "skill": "mapas-animados",
     "produce": "video",
     "icon": "mapa",
+    "muestra": "estilos/mapas-animados.webp",
     "soloCreador": true,
     "voz": {
       "propia": "Voz generada automáticamente"
@@ -1348,6 +1349,98 @@
       {
         "nombre": "Video",
         "listo": "out/mapas-*.mp4",
+        "fase": "video"
+      },
+      {
+        "nombre": "Portada",
+        "listo": "portada.png",
+        "fase": "entrega"
+      }
+    ]
+  },
+  {
+    "id": "por-dentro",
+    "title": "Por dentro",
+    "description": "Un objeto, una máquina o una parte del cuerpo se abre en 3D y enseña cómo funciona: separado en piezas, cortado y en marcha. Cada dato, con su fuente.",
+    "en": {
+      "title": "On the inside",
+      "description": "An object, a machine, or a part of the body opens up in 3D and shows how it works: taken apart, cut in half, and running. Every fact comes with its source.",
+      "voz": {
+        "propia": "Auto-generated voice"
+      },
+      "etapas": {
+        "Investigación": {
+          "nombre": "Research"
+        },
+        "Objeto": {
+          "nombre": "Object"
+        },
+        "Guion": {
+          "nombre": "Script"
+        },
+        "Momentos": {
+          "nombre": "Moments"
+        },
+        "Voz": {
+          "nombre": "Voice"
+        },
+        "Revisión": {
+          "nombre": "Review"
+        },
+        "Video": {
+          "nombre": "Video"
+        },
+        "Portada": {
+          "nombre": "Cover"
+        }
+      }
+    },
+    "skill": "por-dentro",
+    "produce": "video",
+    "icon": "dentro",
+    "muestra": "estilos/por-dentro.webp",
+    "soloCreador": true,
+    "voz": {
+      "propia": "Voz generada automáticamente"
+    },
+    "lote": {
+      "prefijo": "dentro-"
+    },
+    "etapas": [
+      {
+        "nombre": "Investigación",
+        "listo": "hechos.json",
+        "fase": "idea"
+      },
+      {
+        "nombre": "Objeto",
+        "listo": "objeto.json",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Guion",
+        "listo": "guion.md",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Momentos",
+        "listo": "momentos.json",
+        "fase": "guion"
+      },
+      {
+        "nombre": "Voz",
+        "listo": "fuentes/voz/*.wav",
+        "muestra": "fuentes/voz/*.wav",
+        "fase": "sonido"
+      },
+      {
+        "nombre": "Revisión",
+        "listo": "revision/hoja.png",
+        "fase": "video"
+      },
+      {
+        "nombre": "Video",
+        "listo": "out/dentro-*.mp4",
         "fase": "video"
       },
       {

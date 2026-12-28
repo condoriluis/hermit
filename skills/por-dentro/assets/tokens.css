@@ -1,0 +1,56 @@
+/* ==========================================================================
+   POR DENTRO — tokens y piezas del estilo
+   Tres aspectos, elegidos por el tema (SKILL.md): `estudio` (el objeto como en
+   una foto de producto), `lamina` (tinta y aguada sobre papel) y `cristal` (de
+   noche, con la cáscara de vidrio). El objeto lo dibuja `plantilla/src/estudio.ts`;
+   aquí están las letras. `data-claro` lo lleva el que va sobre un fondo claro.
+   Las fuentes las copia nuevo.py de video-base a public/assets/dentro/fonts. Las
+   medidas las calcula director.py en píxeles del cuadro.
+   ========================================================================== */
+
+@font-face { font-family: "Dentro Archivo"; src: url("fonts/Archivo-Bold.ttf") format("truetype"); font-weight: 700; font-display: block; }
+@font-face { font-family: "Dentro Bodoni"; src: url("fonts/BodoniModa-Bold.ttf") format("truetype"); font-weight: 700; font-display: block; }
+@font-face { font-family: "Dentro Newsreader"; src: url("fonts/Newsreader-Bold.ttf") format("truetype"); font-weight: 700; font-display: block; }
+@font-face { font-family: "Dentro Figtree"; src: url("fonts/Figtree-Bold.ttf") format("truetype"); font-weight: 700; font-display: block; }
+
+.pd-marco { --letra: #fffaf2; --letra2: #e2dccf; --acento: #ffb347; --h: 10, 8, 8; --titular: "Dentro Archivo", sans-serif; --texto: "Dentro Archivo", sans-serif; background: #000; color: var(--letra); }
+.pd-marco[data-claro] { --letra: #1b2327; --letra2: #3d494e; --acento: #a3271b; --h: 255, 255, 255; }
+.pd-marco[data-aspecto="lamina"] { --letra: #221c17; --letra2: #4c4238; --acento: #a3271b; --h: 248, 240, 224; --titular: "Dentro Bodoni", serif; --texto: "Dentro Newsreader", serif; }
+.pd-marco[data-aspecto="cristal"] { --letra: #f4fbff; --letra2: #c4d6e2; --acento: #7fe3ff; --h: 0, 0, 0; --titular: "Dentro Figtree", sans-serif; --texto: "Dentro Figtree", sans-serif; }
+
+.pd-cuadro { position: relative; overflow: hidden; font-family: var(--texto); font-weight: 700; }
+.pd-cuadro canvas { position: absolute; inset: 0; }
+.pd-capa { position: absolute; inset: 0; }
+
+/* El cuadro se oscurece (o se aclara) un poco donde se escribe, como en una foto: nunca una caja. */
+.pd-velo { position: absolute; left: 0; right: 0; }
+.pd-arriba { top: 0; height: 34%; background: linear-gradient(rgba(var(--h), .62), rgba(var(--h), .42) 45%, transparent); }
+.pd-abajo { top: 1260px; height: 330px; background: linear-gradient(transparent, rgba(var(--h), .66) 34%, rgba(var(--h), .6) 62%, transparent); }
+[data-formato="horizontal"] .pd-arriba { top: 0; bottom: 0; height: auto; right: 45%; background: linear-gradient(90deg, rgba(var(--h), .6), rgba(var(--h), .36) 55%, transparent); }
+[data-formato="horizontal"] .pd-abajo { top: 820px; height: 260px; background: linear-gradient(transparent, rgba(var(--h), .68) 36%, rgba(var(--h), .62) 78%, rgba(var(--h), .3)); }
+/* La lámina lleva su marco: dos filetes y una regla, como una plancha de un libro. */
+.pd-marco[data-aspecto="lamina"] .pd-cuadro::after { content: ""; position: absolute; inset: 22px; border: 2px solid rgba(76, 66, 56, .5); outline: 1px solid rgba(76, 66, 56, .4); outline-offset: -9px; pointer-events: none; z-index: 3;
+  background: repeating-linear-gradient(90deg, rgba(76, 66, 56, .5) 0 1px, transparent 1px 24px) 0 0 / 100% 7px no-repeat, repeating-linear-gradient(90deg, rgba(76, 66, 56, .5) 0 1px, transparent 1px 24px) 0 100% / 100% 7px no-repeat,
+    repeating-linear-gradient(rgba(76, 66, 56, .5) 0 1px, transparent 1px 24px) 0 0 / 7px 100% no-repeat, repeating-linear-gradient(rgba(76, 66, 56, .5) 0 1px, transparent 1px 24px) 100% 0 / 7px 100% no-repeat; }
+/* Cada letra lleva además una sombra blanda del tono del fondo. */
+.pd-titulo, .pd-idea, .pd-nota, .pd-fuente, .pd-karaoke, .pd-si, .pd-portada { text-shadow: 0 0 3px rgba(var(--h), .55), 0 0 14px rgba(var(--h), .6), 0 0 34px rgba(var(--h), .5); }
+.pd-titulo, .pd-idea, .pd-nota, .pd-fuente, .pd-si { position: absolute; text-wrap: balance; }
+.pd-titulo { font-family: var(--titular); line-height: 1.12; letter-spacing: -0.01em; }
+.pd-idea { font-family: var(--titular); line-height: 1.08; letter-spacing: -0.015em; }
+.pd-cap { color: var(--acento); }
+.pd-si { font-family: var(--titular); line-height: 1.12; color: var(--acento); }
+.pd-nota { line-height: 1.18; color: var(--letra2); }
+.pd-fuente { line-height: 1.12; color: var(--letra2); }
+
+/* Un rótulo no se mueve; su hilo sigue a la pieza. */
+.pd-rotulo { position: absolute; box-sizing: border-box; padding: 5px 14px; line-height: 1.1; text-align: center; text-wrap: balance; border-radius: 8px; background: rgba(var(--h), .74); text-shadow: none; }
+.pd-marco[data-aspecto="lamina"] .pd-rotulo { border-radius: 0; background: rgba(var(--h), .86); }
+.pd-hilo { position: absolute; left: 0; top: -1.5px; height: 3px; transform-origin: 0 50%; background: var(--letra); box-shadow: 0 0 6px rgba(var(--h), .6); }
+.pd-punta { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; background: var(--acento); box-shadow: 0 0 0 3px var(--letra), 0 0 10px rgba(var(--h), .6); }
+.pd-cota { position: absolute; left: 0; top: -14px; height: 28px; box-sizing: border-box; transform-origin: 0 50%; border: solid var(--acento); border-width: 0 5px; background: linear-gradient(var(--acento), var(--acento)) 50% 50% / 100% 5px no-repeat; }
+.pd-marco[data-aspecto="lamina"] .pd-hilo { height: 2px; top: -1px; }
+.pd-marco[data-aspecto="lamina"] .pd-punta { box-shadow: 0 0 0 2px var(--h); }
+
+.pd-karaoke { position: absolute; line-height: 1.2; text-align: center; white-space: nowrap; color: var(--letra); }
+.pd-karaoke .w.on { color: var(--acento); }
+.pd-portada { position: absolute; font-family: var(--titular); line-height: 1; letter-spacing: -0.02em; }

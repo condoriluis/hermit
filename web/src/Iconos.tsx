@@ -189,6 +189,8 @@ const TRAZOS = {
     'M8.5 15.5c1 .8 2.2 1 3.5 1s2.5-.2 3.5-1'
   ],
   barras: ['M3 3v18h18', 'M8 17V9', 'M13 17V5', 'M18 17v-4'],
+  // Una bola con un gajo fuera: se ve lo que guarda.
+  dentro: ['M11 4a9 9 0 1 0 9 9', 'M11 4v5a4 4 0 1 0 4 4h5', 'M14.5 2.5a7 7 0 0 1 7 7h-7z', 'M11 13v.01'],
   // Un mapa doblado, con su ruta.
   mapa: ['M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z', 'M6.5 14c1.5-3.5 3.5.8 5.5-1.5s2.5-3 4.5-3.5', 'M17 9v.01'],
   trofeo: [

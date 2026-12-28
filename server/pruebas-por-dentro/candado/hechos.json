@@ -1,0 +1,39 @@
+{
+  "fuentes": {
+    "como": {
+      "nombre": "HowStuffWorks, How Lock Picking Works",
+      "url": "https://home.howstuffworks.com/home-improvement/household-safety/lock-picking.htm"
+    },
+    "patente": { "nombre": "Patente US 5325690", "url": "https://patents.google.com/patent/US5325690A/en" },
+    "bolas": { "nombre": "Patente US 5363678", "url": "https://patents.google.com/patent/US5363678A/en" },
+    "yale": { "nombre": "Wikipedia, Pin tumbler lock", "url": "https://en.wikipedia.org/wiki/Pin_tumbler_lock" }
+  },
+  "hechos": [
+    {
+      "id": "traba",
+      "dato": "Sin llave, los contrapernos cruzan la línea de corte entre el tambor y el cuerpo, y el tambor no puede girar",
+      "fuente": ["como", "patente"]
+    },
+    {
+      "id": "linea",
+      "dato": "La llave correcta lleva cada pareja de pernos a separarse justo en la línea de corte, y el tambor queda libre",
+      "fuente": ["como", "patente"]
+    },
+    {
+      "id": "bolas",
+      "dato": "La leva sujeta dos bolas de acero contra las muescas del arco; al girar, las deja entrar y el arco se suelta",
+      "fuente": "bolas"
+    },
+    {
+      "id": "yale",
+      "dato": "Linus Yale hijo patentó en 1861 una llave plana, más pequeña y con el borde dentado",
+      "fuente": "yale"
+    }
+  ],
+  "simplificado": [
+    {
+      "que": "El modelo no lleva los pernos de seguridad ni las estrías que un candado de verdad suma contra las ganzúas, y sus cortes no son los de ninguna llave real",
+      "se_dice": "este modelo está simplificado"
+    }
+  ]
+}
