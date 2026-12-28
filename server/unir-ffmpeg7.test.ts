@@ -252,10 +252,10 @@ test('el árbol de un proceso cuenta lo que gastan los que lanzó, también si a
 }, () => {
   const r = conUnir([
     ...ARBOL,
-    'gasta = "\\n" + gastar(1) + "print(\'gastó\', flush=True); input()"',
+    'gasta = "\\n" + gastar(1) + "print(\'gasto\', flush=True); input()"',
     'p = lanza(gasta, "print(\'otro\', flush=True); time.sleep(100)")',
     'arbol = Arbol(p)',
-    'assert p.stdout.readline().strip() == "gastó"',
+    'assert p.stdout.readline().strip() == "gasto"',
     'corriendo = arbol.cpu()',
     'p.stdin.write("\\n"); p.stdin.flush()',
     'assert p.stdout.readline().strip() == "otro"',
