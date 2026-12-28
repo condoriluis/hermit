@@ -2,11 +2,27 @@
 
 ## Comprobación sin publicar
 
-`Comprobar Hermit` (`.github/workflows/comprobar.yml`) se ejecuta al subir a `main`, en las PR hacia `main` y a mano
-desde Actions. En Windows, Mac y Linux instala las dependencias y FFmpeg, corre `npm test`, `npm run comprobar-skills`
-y `npm run compilar -- --sin-instalador`. Este último incluye `npm run typecheck`, arma la interfaz y el servidor,
-comprueba sus paquetes, revisa que lo que se vende no lleve nada del creador ni React en modo desarrollo y empaqueta
-Electron. También prueba el caso de secretos de Apple vacíos: Mac usa firma ad hoc.
+`Comprobar Hermit` (`.github/workflows/comprobar.yml`) se ejecuta al subir a `main` o a `desarrollo`, en sus PR y a mano
+desde Actions; en un PR hacia `spec/...`, solo en Ubuntu. En Windows, Mac y Linux instala las dependencias y FFmpeg, corre
+todas las pruebas de `npm test`, `npm run comprobar-skills` y `npm run compilar -- --sin-instalador`. Este último incluye
+`npm run typecheck`, arma la interfaz y el servidor, comprueba sus paquetes, revisa que lo que se vende no lleve nada del
+creador ni React en modo desarrollo y empaqueta Electron. También prueba el caso de secretos de Apple vacíos: Mac usa
+firma ad hoc.
+
+**En partes.** Las pruebas van repartidas entre varias máquinas con `npm run pruebas -- 1/2` (`scripts/pruebas.ts`): cada
+archivo cae en una sola parte, los que más tardan van primero, y un test comprueba que entre todas llevan lo de `npm test`.
+Lo demás va en la parte 1. Ubuntu, Windows y la Mac Intel van en dos partes; la otra Mac, en una. No son más porque la
+cuenta solo tiene unas pocas Mac a la vez, y un trabajo que no consigue máquina en 15 minutos se cancela: cada
+comprobación usa tres. Si una parte se queda atrás, se corrigen los segundos de `SEGUNDOS`; un archivo nuevo no hace
+falta apuntarlo.
+
+**Los checks obligatorios** son `comprobar (<sistema>)`, el último trabajo: miran las partes de su sistema y se ponen en
+rojo si una falla, se cancela o se salta. Salen cuando acabaron todas, así que un fallo se ve antes en su parte (`Ubuntu,
+parte 2 de 2`).
+
+**Una Mac sin máquina** se vuelve a pedir sola, sin esperar a las demás: la Intel una vez y la otra dos. Solo si no llegó a
+empezar: un trabajo que falló o se cortó a medias no se repite. Si se acaban los intentos, el check queda en rojo y se
+repite a mano cuando acaba la ejecución (`rerun-failed-jobs`).
 
 No cambia la versión, no arranca la app ni sube archivos al cobro. Comprueba compilación y empaquetado; los instaladores
 y la firma con certificado de Apple se hacen en `venta`. Para repetirlo en esta computadora, con FFmpeg en el PATH
