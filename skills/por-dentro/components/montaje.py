@@ -14,13 +14,13 @@ import datos as D  # noqa: E402
 import hechos as H  # noqa: E402
 import letras  # noqa: E402
 import variedad  # noqa: E402
-from momentos import anclar, busca, errores_mojibake, leer, palabras_de, titulo_portada  # noqa: E402
+from guion import VOZ, abre_con_pregunta, donde_entra, largo_mal, leer_partes, palabras  # noqa: E402
+from momentos import anclar, errores_mojibake, leer, palabras_de, titulo_portada  # noqa: E402
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 PARTES = {"pregunta": "Pregunta", "abrir": "Abrir", "funciona": "Funciona", "respuesta": "Respuesta"}
-# Por versión: cuánto dura y cuántos tratamientos distintos lleva. Se estima a `VOZ` palabras por segundo.
+# Por versión: cuánto dura y cuántos tratamientos distintos lleva.
 VERSIONES = {"corta": {"dura": (65, 90), "tratamientos": 5}, "larga": {"dura": (210, 600), "tratamientos": 6}}
-VOZ = 2.7
 # El orden manda: un `mecanismo` que además lleva `corte` es un mecanismo, visto por el corte.
 TRATAMIENTOS = ("texto", "capitulo", "escala", "cambio", "flujo", "mecanismo", "detalle", "abierto", "corte", "entero")
 VISTA = {"mira", "az", "el", "fov", "entra", "gira", "acerca"}
@@ -184,50 +184,6 @@ def _uno(o: dict, mo: dict, tipo: str) -> list[dict]:
     return pasos
 
 
-def leer_guion(raiz: Path) -> tuple[list[dict], list[str]]:
-    """Lo que se dice, por partes: `[{"parte", "texto"}]`, y lo que falla de su forma."""
-    archivo = raiz / "guion.md"
-    if not archivo.exists():
-        return [], ["falta en la raíz del proyecto"]
-    partes: list[dict] = []
-    errores = []
-    for linea in archivo.read_text(encoding="utf-8-sig").splitlines():
-        s = linea.strip()
-        if m := re.match(r"##\s+(.+)$", s):
-            n = " ".join(palabras_de(m[1]))
-            if n not in PARTES:
-                errores.append(f"«{m[1]}» no es una parte: van {', '.join(f'## {x}' for x in PARTES.values())}")
-            partes.append({"parte": n, "texto": ""})
-        elif s and not s.startswith(("#", "**")):
-            if partes:
-                partes[-1]["texto"] = f"{partes[-1]['texto']} {s}".strip()
-            else:
-                errores.append("hay texto antes de `## Pregunta`")
-    if not errores:
-        orden = [p["parte"] for p in partes]
-        if faltan := [PARTES[k] for k in PARTES if k not in orden]:
-            errores.append(f"le falta {', '.join(f'## {f}' for f in faltan)}")
-        elif orden[0] != "pregunta" or orden[-1] != "respuesta":
-            errores.append("empieza por ## Pregunta y acaba en ## Respuesta")
-    return partes, errores
-
-
-def historia(partes: list[dict], version: str, dura: tuple[float, float]) -> list[str]:
-    frases = [f.strip() for p in partes for f in re.split(r"(?<=[.?!…])\s+", p["texto"]) if palabras_de(f)]
-    if not frases:
-        return ["vacío"]
-    errores = []
-    if "?" not in frases[0]:
-        errores.append(f"la primera frase es la pregunta del video, y «{frases[0][:60]}» no pregunta nada")
-    elif (n := len(palabras_de(frases[0]))) > 12:
-        errores.append(f"la pregunta tiene {n} palabras: en tres segundos se dicen 9 (hasta 12)")
-    n = sum(len(palabras_de(p["texto"])) for p in partes)
-    menos, mas = dura
-    if not menos * 0.85 <= n / VOZ <= mas * 1.12:
-        errores.append(f"{n} palabras son unos {n / VOZ:.0f} s, y la {version} dura de {menos:.0f} a {mas:.0f}: van de {round(menos * VOZ)} a {round(mas * VOZ)} palabras")
-    return errores
-
-
 def planas(momentos: list[dict]) -> list[dict]:
     """Los momentos y sus pasos en una sola lista, como los ancla la voz."""
     fuera = []
@@ -235,17 +191,6 @@ def planas(momentos: list[dict]) -> list[dict]:
         fuera.append({"palabra": mo["palabra"], **({"vez": mo["vez"]} if "vez" in mo else {}), "momento": k, "paso": 0})
         fuera += [{"palabra": p["palabra"], **({"vez": p["vez"]} if "vez" in p else {}), "momento": k, "paso": i + 1} for i, p in enumerate(mo.get("pasos") or [])]
     return fuera
-
-
-def donde_entra(planos: list[dict], guion: list[str]) -> list[int]:
-    fuera, va = [], 0
-    for p in planos:
-        i = busca(guion, p["palabra"], int(p.get("vez") or 1), 0 if p.get("vez") else va)
-        if i < 0:
-            return []
-        fuera.append(i)
-        va = i + 1
-    return [0, *fuera[1:]]
 
 
 def donde(p: dict) -> str:
@@ -364,11 +309,11 @@ def revisar(raiz: Path, formato: str | None = None) -> tuple[dict, dict]:
             e.append(f"{q}: los capítulos son de la versión larga")
         momentos.append({**mo, "tipo": tipo, "g": g, "hechos": [h for h in suyos if h in hechos["hechos"]]})
         e += [f"{q}: {x}" for x in _textos(momentos[-1], tipo, mesa, aspecto)]
-    partes, malos["guion.md"] = leer_guion(raiz)
-    guion = palabras_de(" ".join(p["texto"] for p in partes))
+    partes, malos["guion.md"] = leer_partes(raiz, PARTES)
+    guion = palabras(partes)
     planos = planas(momentos)
     if not malos["guion.md"]:
-        malos["guion.md"] = historia(partes, version, dura)
+        malos["guion.md"] = abre_con_pregunta(partes) + largo_mal(partes, version, dura)
         if len(momentos) == len(doc["momentos"]):
             e += [re.sub(r"^momento (\d+)", lambda m: donde(planos[int(m[1]) - 1]), x) for x in anclar(planos, guion, "el guion")[1]]
             if en := donde_entra(planos, guion):

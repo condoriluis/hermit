@@ -50,6 +50,12 @@ def cabe(texto: str, ancho: float, tam: int, fuente: str, renglones: int, minima
         t -= 2
 
 
+def llena(texto: str, ancho: float, alto: int, tope: int, fuente: str, renglones: int) -> tuple[int, list[str]]:
+    """La letra más grande (hasta `tope`) con que un título llena una caja, en los renglones que mejor le vengan."""
+    van = [x for n in range(1, renglones + 1) if (x := cabe(texto, ancho, min(tope, alto // n), fuente, n, 0.35))[2]]
+    return (max(van, key=lambda x: x[0]) if van else cabe(texto, ancho, alto // 5, fuente, 5, 0.4))[:2]
+
+
 def proporcion(imagen: Path) -> float | None:
     """Ancho entre alto de una imagen, con FFprobe; `None` si no está o no se puede leer."""
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", str(imagen)],

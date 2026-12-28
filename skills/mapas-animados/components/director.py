@@ -26,6 +26,7 @@ import pasado  # noqa: E402
 import plano  # noqa: E402
 import rotulos as R  # noqa: E402
 from comp import FPS, esc  # noqa: E402
+from medidas import llena  # noqa: E402
 from montaje import nombre_dicho, tramos_de  # noqa: E402
 from momentos import palabras_de, titulo_portada  # noqa: E402
 from numeros import EN, ES  # noqa: E402
@@ -1186,8 +1187,7 @@ class _Director:
         fuera = {"f": f}
         # En vertical se ve entera y, en la cuadrícula del perfil, recortada: el título va en la zona que queda en las dos.
         for clave, (ancho, alto, tope, renglones) in {"v": (760, 470, 210, 3), "h": (620, 560, 170, 4)}.items():
-            van = [x for n in range(1, renglones + 1) if (x := letras.cabe(dicho, ancho, min(tope, alto // n), self.aspecto["titulo"], n, 0.35))[2]]
-            t, r, _ = max(van, key=lambda x: x[0]) if van else letras.cabe(dicho, ancho, alto // 5, self.aspecto["titulo"], 5, 0.4)
+            t, r = llena(dicho, ancho, alto, tope, self.aspecto["titulo"], renglones)
             fuera[clave] = {"tam": t, "renglones": r}
         fuera["cam"] = [round(cam[0], 4), round(cam[1], 4), round(cam[2] / self.ancho, 6), round(cam[3], 4)]
         return fuera

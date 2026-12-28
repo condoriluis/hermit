@@ -26,6 +26,7 @@ import declaracion as d  # noqa: E402
 import letras  # noqa: E402
 from comp import FPS, esc  # noqa: E402
 from disco import guardar_json  # noqa: E402
+from medidas import llena  # noqa: E402
 from momentos import palabras_de, titulo_portada  # noqa: E402
 from subtitulos import grupos_de_lineas, palabras_vistas  # noqa: E402
 
@@ -471,8 +472,7 @@ class _Director:
         fuera = {"f": max(primero["f0"], primero["f1"] - 4)}
         # En vertical se ve entera y, en la cuadrícula del perfil, recortada: el título va en la zona que queda en las dos.
         for clave, (ancho, alto, tope, renglones) in {"v": (740, 480, 230, 3), "h": (640, 560, 190, 4)}.items():
-            van = [x for n in range(1, renglones + 1) if (x := letras.cabe(titulo, ancho, min(tope, alto // n), self.letra["titulo"], n, 0.35))[2]]
-            t, r, _ = max(van, key=lambda x: x[0]) if van else letras.cabe(titulo, ancho, alto // 5, self.letra["titulo"], 5, 0.4)
+            t, r = llena(titulo, ancho, alto, tope, self.letra["titulo"], renglones)
             fuera[clave] = {"tam": t, "renglones": r}
         return fuera
 

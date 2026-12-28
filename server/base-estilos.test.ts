@@ -595,8 +595,39 @@ test('la investigación, los vecinos y los capítulos viven solo en la base', ()
     ['historia-real/scripts/revisar.py', /def (_fuentes|_oracion|_dura_capitulo|rango|version_de)\(/],
     ['historia-real/components/aspecto.py', /def (repetido|errores)\(/],
     ['datos-animados/scripts/hacer.py', /def para_monetizar\(/],
-    ['mapas-animados/components/montaje.py', /def (capitulos|numeros_de|errores_de)\(/],
-    ['por-dentro/components/montaje.py', /def (capitulos|numeros_de|errores_de)\(/]
+    ['mapas-animados/components/montaje.py', /def (leer_guion|donde_entra|capitulos|numeros_de|errores_de)\(/],
+    ['por-dentro/components/montaje.py', /def (leer_guion|donde_entra|capitulos|numeros_de|errores_de)\(/],
+    ['mapas-animados/components/letras.py', /def (mide|parte)\(/],
+    ['por-dentro/components/letras.py', /def (mide|parte)\(/],
+    ['mapas-animados/scripts/hacer.py', /def (la_voz|corregir|sonar|portada|limpiar)\(/],
+    ['por-dentro/scripts/hacer.py', /def (la_voz|corregir|sonar|portada)\(/]
   ] as const)
     assert.doesNotMatch(readFileSync(join(SKILLS, archivo), 'utf8'), no)
+})
+
+test('los efectos: el del estilo manda, los comunes salen de la base y los de después del final no suenan', () => {
+  const { sale } = correr(
+    `import narracion
+van = narracion.efectos([(0.5, "click_1", 0.1), (1, "latido_1", 0.2), (9, "tick_1", 0.3)], 5, Path(sys.argv[1]))
+print([(t, "/".join(a.parts[-4:-1]), a.name, a.exists(), g) for t, a, g in van])`,
+    [join(SKILLS, 'por-dentro', 'sfx')]
+  )
+  assert.match(sale, /\(0\.5, 'video-base\/assets\/sfx', 'click_1\.wav', True, 0\.1\)/)
+  assert.match(sale, /\(1, '[^']*por-dentro\/sfx', 'latido_1\.wav', True, 0\.2\)/)
+  assert.doesNotMatch(sale, /tick_1/)
+})
+
+test('cada sonido que nombran los dos estilos que los toman de la base está en alguna de las dos carpetas', () => {
+  for (const estilo of ['mapas-animados', 'por-dentro']) {
+    const codigo = readFileSync(join(SKILLS, estilo, 'components', 'director.py'), 'utf8')
+    const nombres = new Set([...codigo.matchAll(/"([a-z]+_[12])"/g)].map((m) => m[1]))
+    assert.ok(nombres.size > 5)
+    for (const n of nombres)
+      assert.ok(
+        [join(SKILLS, estilo, 'sfx'), join(SKILLS, 'video-base', 'assets', 'sfx')].some((d) =>
+          existsSync(join(d, `${n}.wav`))
+        ),
+        `${estilo}: ${n}`
+      )
+  }
 })

@@ -12,7 +12,6 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 sys.path.append(str(AQUI.parents[1] / "video-base" / "scripts"))  # al final: hacer.py importa este
 sys.path.append(str(AQUI))
-import mundo  # noqa: E402
 import pasado  # noqa: E402
 from momentos import errores_mojibake  # noqa: E402
 

@@ -824,11 +824,12 @@ test('mapas: FUENTES.md lleva cada fuente y el crédito que pide la licencia; ca
   try {
     const cap = python(
       `
-import capitulos, hacer, montaje
+import capitulos, guion, hacer, montaje
 raiz = Path(sys.argv[1])
 leido, _ = montaje.revisar(raiz)
 hacer.anotar_fuentes(raiz, leido, {})
-escenas, _, _ = hacer.guion_en_tiempo(leido)
+dichas = guion.palabras(leido["partes"])
+escenas, _, _ = guion.parejo(guion.donde_entra(leido["momentos"], dichas), dichas)
 print(json.dumps(capitulos.lista([(e["t0"], m["capitulo"]) for m, e in zip(leido["momentos"], escenas) if m["tipo"] == "capitulo"], "Roma")))`,
       v.dir
     ) as string

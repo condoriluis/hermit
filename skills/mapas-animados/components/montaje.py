@@ -15,17 +15,16 @@ import datos as D  # noqa: E402
 import hechos  # noqa: E402
 import letras  # noqa: E402
 import mundo  # noqa: E402
-import pasado  # noqa: E402
 import plano  # noqa: E402
 import variedad  # noqa: E402
 from bancos import es_local, revisar_item  # noqa: E402
-from momentos import anclar, busca, errores_mojibake, leer, palabras_de, titulo_portada  # noqa: E402
+from guion import VOZ, abre_con_pregunta, donde_entra, frases, largo_mal, leer_partes, palabras  # noqa: E402
+from momentos import anclar, errores_mojibake, leer, palabras_de, titulo_portada  # noqa: E402
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 PARTES = {"pregunta": "Pregunta", "cambio": "Cambio", "causa": "Causa", "huella": "Huella"}
-# Por versión: cuánto dura, lo más que se queda un momento y cuántos tratamientos distintos lleva. Se estima a `VOZ` palabras por segundo.
+# Por versión: cuánto dura, lo más que se queda un momento y cuántos tratamientos distintos lleva.
 VERSIONES = {"corta": {"dura": (65, 90), "tope": 11.0, "minimo": 1.6, "tratamientos": 4}, "larga": {"dura": (240, 720), "tope": 16.0, "minimo": 2.0, "tratamientos": 5}}
-VOZ = 2.7
 TRATAMIENTOS = ("territorio", "ruta", "flujo", "frente", "lugar", "lugares", "comparacion", "recuento", "foto", "texto", "capitulo")
 COMUNES = {"palabra", "vez", "titulo", "nota", "con", "vista", "fronteras", "hecho"}
 OTROS = {"territorio": {"desde", "hasta"}, "ruta": {"desde", "hasta"}, "frente": {"desde", "hasta"}, "lugar": {"cuando", "texto", "foto", "escena"}, "recuento": {"escena"},
@@ -252,69 +251,19 @@ def _textos(mo: dict, tipo: str, mesa: letras.Mesa, aspecto: dict) -> list[str]:
     return malos
 
 
-def leer_guion(raiz: Path) -> tuple[list[dict], list[str]]:
-    """Lo que se dice, por partes: `[{"parte", "texto"}]`, y lo que falla de su forma."""
-    archivo = raiz / "guion.md"
-    if not archivo.exists():
-        return [], ["falta guion.md en la raíz del proyecto"]
-    partes: list[dict] = []
-    errores = []
-    for linea in archivo.read_text(encoding="utf-8-sig").splitlines():
-        s = linea.strip()
-        if m := re.match(r"##\s+(.+)$", s):
-            n = " ".join(palabras_de(m[1]))
-            if n not in PARTES:
-                errores.append(f"guion.md: «{m[1]}» no es una parte de la historia: van ## Pregunta, ## Cambio, ## Causa y ## Huella")
-            partes.append({"parte": n, "texto": ""})
-        elif s and not s.startswith("#") and not s.startswith("**") and partes:
-            partes[-1]["texto"] = f"{partes[-1]['texto']} {s}".strip()
-        elif s and not s.startswith("#") and not s.startswith("**"):
-            errores.append("guion.md: hay texto antes de `## Pregunta`")
-    if not errores:
-        orden = [p["parte"] for p in partes]
-        if faltan := [PARTES[k] for k in PARTES if k not in orden]:
-            errores.append(f"guion.md: le falta {', '.join(f'## {f}' for f in faltan)}")
-        elif orden[0] != "pregunta" or orden[-1] != "huella":
-            errores.append("guion.md: empieza por ## Pregunta y acaba en ## Huella")
-    return partes, errores
-
-
-def historia(partes: list[dict], version: str, dura: tuple[float, float]) -> list[str]:
+def historia(partes: list[dict]) -> list[str]:
     """Que haya una historia y no una lista de fechas."""
-    errores = []
-    frases = [f.strip() for p in partes for f in re.split(r"(?<=[.?!…])\s+", p["texto"]) if palabras_de(f)]
-    if not frases:
-        return ["guion.md: vacío"]
-    if "?" not in frases[0]:
-        errores.append(f"guion.md: la primera frase es la pregunta del video, y «{frases[0][:60]}» no pregunta nada")
-    elif (n := len(palabras_de(frases[0]))) > 12:
-        errores.append(f"guion.md: la pregunta tiene {n} palabras: en tres segundos se dicen 9 (hasta 12)")
-    sueltas = [f for f in frases if FECHA_SUELTA.match(" ".join(palabras_de(f)))]
-    if len(sueltas) >= 3 and len(sueltas) * 3 > len(frases):
-        errores.append(f"guion.md: {len(sueltas)} de {len(frases)} frases empiezan por una fecha: es una lista, no una historia. Cuenta qué causó cada cambio")
-    n = sum(len(palabras_de(p["texto"])) for p in partes)
-    menos, mas = dura
-    if not menos * 0.85 <= n / VOZ <= mas * 1.12:
-        errores.append(f"guion.md: {n} palabras son unos {n / VOZ:.0f} s, y la {version} dura de {menos:.0f} a {mas:.0f}: van de {round(menos * VOZ)} a {round(mas * VOZ)} palabras")
-    return errores
+    dichas = frases(partes)
+    sueltas = [f for f in dichas if FECHA_SUELTA.match(" ".join(palabras_de(f)))]
+    if len(sueltas) < 3 or len(sueltas) * 3 <= len(dichas):
+        return []
+    return [f"{len(sueltas)} de {len(dichas)} frases empiezan por una fecha: es una lista, no una historia. Cuenta qué causó cada cambio"]
 
 
 def nombre_dicho(nombre: str) -> list[str]:
     """Las palabras con que la voz dice un lugar: sin su artículo («Los Alpes», «de los Alpes»)."""
     ps = palabras_de(nombre)
     return ps[1:] if len(ps) > 1 and ps[0] in ("el", "la", "los", "las", "the") else ps
-
-
-def donde_entra(momentos: list[dict], guion: list[str]) -> list[int]:
-    """En qué palabra del guion entra cada momento; vacía si alguna no está."""
-    fuera, va = [], 0
-    for mo in momentos:
-        i = busca(guion, mo["palabra"], int(mo.get("vez") or 1), 0 if mo.get("vez") else va)
-        if i < 0:
-            return []
-        fuera.append(i)
-        va = i + 1
-    return [0, *fuera[1:]]
 
 
 def se_ven(mo: dict) -> set[str]:
@@ -472,11 +421,11 @@ def revisar(raiz: Path, formato: str | None = None) -> tuple[dict, dict]:
         if tipo == "ruta" and g["ruta"]["medio"] == "barco":
             barcos.append((q, g))
         momentos.append({**mo, "tipo": tipo, "g": g})
-    partes, malos["guion.md"] = leer_guion(raiz)
-    guion = palabras_de(" ".join(p["texto"] for p in partes))
+    partes, malos["guion.md"] = leer_partes(raiz, PARTES)
+    guion = palabras(partes)
     avisos: list[str] = []
     if not malos["guion.md"]:
-        malos["guion.md"] = [x.removeprefix("guion.md: ") for x in historia(partes, version, dura)]
+        malos["guion.md"] = abre_con_pregunta(partes) + historia(partes) + largo_mal(partes, version, dura)
         if len(momentos) == len(doc["momentos"]):
             e += anclar(momentos, guion, "el guion")[1]
             e += ritmo(momentos, guion, version)
