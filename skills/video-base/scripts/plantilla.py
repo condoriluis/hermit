@@ -78,8 +78,9 @@ def renombrar(proyecto: Path) -> None:
             print(f"  aviso: src/{antes} se confunde con src/{gemelo} y ya hay otro src/{ahora}: cámbiale el nombre a mano", flush=True)
             continue
         _escribir(src / ahora, suyo)
-        importa = re.compile(rb"""(["']\./)%s(?=(?:\.tsx)?["'])""" % Path(antes).stem.encode())
-        for f in [*src.glob("*.ts"), *src.glob("*.tsx")]:
+        for f in [*src.rglob("*.ts"), *src.rglob("*.tsx")]:
+            sube = "../" * (len(f.relative_to(src).parts) - 1) or "./"
+            importa = re.compile(rb"""(["']%s)%s(?=(?:\.tsx)?["'])""" % (re.escape(sube).encode(), Path(antes).stem.encode()))
             codigo = f.read_bytes()
             nuevo = importa.sub(rb"\g<1>" + Path(ahora).stem.encode(), codigo)
             if nuevo != codigo:

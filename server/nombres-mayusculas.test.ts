@@ -136,6 +136,9 @@ function deAntes({ skill, antes, ahora, importa }: Pareja) {
   writeFileSync(join(src, `${antes}.tsx`), suyo)
   const quien = readFileSync(join(src, importa), 'utf8').replace(`"./${ahora}"`, `"./${antes}"`)
   writeFileSync(join(src, importa), quien)
+  // Una pieza suya en otra carpeta, que también lo pide.
+  mkdirSync(join(src, 'mias'))
+  writeFileSync(join(src, 'mias', 'pieza.ts'), `export * from "../${antes}";\n`)
   writeFileSync(join(dir, 'package.json'), '{}')
   paquetes(dir)
   return { dir, src, suyo, quien }
@@ -168,6 +171,7 @@ test('un proyecto de antes cambia el nombre que chocaba, sin perder lo que su du
     assert.ok(!hay.some((f) => f.endsWith('.tmp')))
     assert.equal(readFileSync(join(src, `${ahora}.tsx`), 'utf8'), suyo)
     assert.equal(readFileSync(join(src, importa), 'utf8'), quien.replace(`"./${antes}"`, `"./${ahora}"`))
+    assert.equal(readFileSync(join(src, 'mias', 'pieza.ts'), 'utf8'), `export * from "../${ahora}";\n`)
     // Ningún otro archivo cambia, y otra pasada no hace nada.
     for (const [f, codigo] of Object.entries(habia))
       if (f !== `${antes}.tsx` && f !== importa) assert.equal(readFileSync(join(src, f), 'utf8'), codigo, f)
