@@ -97,7 +97,7 @@ jobs:
       # Los tests arrancan Python cientos de veces con `-B`, que no guarda lo compilado: sin esto, cada proceso vuelve a
       # compilar los mismos módulos de las skills, que era casi la mitad de lo que tardaba.
       - name: Compilar una vez el Python de las skills
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -m compileall -q -j 0 skills python
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -m compileall -q -j 0 skills
       - run: npm run pruebas -- ${{ env.PARTE }}
       # La sintaxis de los scripts de las skills; sin videos hechos, las plantillas se saltan.
       - run: npm run comprobar-skills
