@@ -8,7 +8,7 @@ El anuncio no nace de una grabación: la voz se genera después (VOZ.md) y el mo
 
   package.json, src/, remotion.config.ts, tsconfig.json   la plantilla: Remotion dibuja src/edicion.json, que
                                                         escribe el director (hacer.py)
-  public/assets/pub/                                     tokens.css y fonts/, las del estilo
+  public/assets/pub/                                     tokens.css, anuncio.css y fonts/, las del estilo
   fuentes/material/   public/material/                   el material con licencia y sus enlaces para el render
   public/marca/                                        el logo oficial enlazado para la tarjeta de marca
   public/   work/   out/   revision/
@@ -32,6 +32,7 @@ SKILL = Path(__file__).resolve().parent.parent
 import os
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
 sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+import hechos  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from espacio import enlazar_modulos  # noqa: E402
 
@@ -52,10 +53,13 @@ def crear(destino: Path, vertical: bool = False) -> None:
         guardar_json(e, d, indent=None, salto=False)
     pub = destino / "public" / "assets" / "pub"
     shutil.copytree(SKILL / "assets" / "fonts", pub / "fonts")
-    shutil.copy(SKILL / "assets" / "tokens.css", pub)
+    for css in ("tokens.css", "anuncio.css"):
+        shutil.copy(SKILL / "assets" / css, pub)
     for d in ("fuentes/material", "fuentes/flow", "fuentes/voz", "public/material", "public/marca",
               "material", "marca", "work", "out", "revision"):
         (destino / d).mkdir(parents=True, exist_ok=True)
+    # Con su marca, `--revisa` exige que cada cosa que se afirma salga de un hecho con su fuente.
+    hechos.preparar(destino)
     modulos(destino)
 
 

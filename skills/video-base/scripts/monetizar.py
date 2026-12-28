@@ -10,15 +10,20 @@ suma un cuadro); sobre la voz sirve para enterarse antes de renderizar.
 Los números de la opción viven aquí: DURACION.md y las guías de los estilos los repiten, y `server/monetizar.test.ts`
 falla si no coinciden. Los estilos de clips de Flow no lo usan: su duración sale de cuántos clips se piden.
 
-Un `hacer.py` lo llama dos veces cuando su archivo de datos trae `"monetizar": true`:
+Un `hacer.py` lo comprueba con la misma llamada en dos sitios. Solo hace algo si su archivo de datos trae
+`"monetizar": true`:
 
-    monetizar.antes(<palabras que se narran>, <la voz, o None si aún no está>, portada=<vertical>)   con lo de --revisa
-    monetizar.al_final(<el mp4>)                                         lo último, con la portada ya puesta
+    monetizar.comprobar(PROYECTO, datos, vertical)               con lo de --revisa: el guion o, si ya está, la voz
+    monetizar.comprobar(PROYECTO, datos, vertical, video=final)  lo último, con la portada ya puesta
+
+Por debajo están `antes` y `al_final`, para quien ya tiene la voz y las palabras a mano.
 """
 
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
 
 SEGUNDOS = (65, 90)
 # Una guía para escribir el guion: caben en ese tramo tanto si la voz lee a 2,6 por segundo como a 3. Decide la voz medida.
@@ -70,13 +75,13 @@ def falla(segundos: float, que: str = "El video") -> str:
                "Quita del guion lo que menos aporta y rehaz la voz y el video. No aceleres la voz ni cortes el final."))
 
 
-def antes(palabras: int, voz: Path | None, portada: bool) -> None:
+def antes(palabras: int, voz: Path | None, portada: bool, respiro: float = 0) -> None:
     """
     Antes de renderizar. Sin voz todavía, avisa si el guion se aleja de la guía, sin parar: cada voz lee a su ritmo. Con
-    ella, para si lo que mide, más el cuadro de la portada, no vale.
+    ella, para si lo que mide, más el `respiro` que el video sigue tras ella y el cuadro de la portada, no vale.
     """
     if voz:
-        if mal := falla(medir(voz) + (CUADRO if portada else 0), "Con esta voz, el video"):
+        if mal := falla(medir(voz) + respiro + (CUADRO if portada else 0), "Con esta voz, el video"):
             sys.exit(f"✗ {mal}")
         return
     menos, mas = PALABRAS
@@ -90,6 +95,31 @@ def al_final(video) -> None:
     """El MP4 terminado, con su portada: si no vale, para y dice qué cambiar."""
     if mal := falla(medir(video)):
         sys.exit(f"✗ {mal}")
+
+
+def mal_escrito(datos: dict) -> list[str]:
+    """Lo que falla de cómo está escrito `monetizar`, para decirlo con los demás errores del archivo."""
+    return [] if isinstance(datos.get("monetizar", False), bool) else ["`monetizar` es true (el video dura de 65 a 90 s) o se quita"]
+
+
+def comprobar(proyecto: Path, datos: dict, vertical: bool, video: Path | None = None, voz: Path | None = None,
+              palabras: int | None = None, respiro: float = 0) -> None:
+    """
+    Todo lo de «Para monetizar» en una llamada; sin `"monetizar": true` en `datos`, nada. Con `video`, mide el terminado y
+    para si no vale. Sin él, lo de `antes`, con la voz más nueva de `fuentes/voz/` y las palabras de `guion.md`, salvo que el
+    estilo dé las suyas (`voz`, `palabras`).
+    """
+    if mal := mal_escrito(datos):
+        sys.exit(f"✗ {mal[0]}")
+    if not datos.get("monetizar"):
+        return
+    if video:
+        return al_final(video)
+    voz = voz or max((Path(proyecto) / "fuentes" / "voz").glob("*.wav"), key=lambda p: p.stat().st_mtime, default=None)
+    if palabras is None:
+        from momentos import palabras_de, texto_guion  # aquí: este archivo también se corre solo, sobre un video
+        palabras = len(palabras_de(texto_guion(Path(proyecto))))
+    antes(palabras, voz, portada=vertical, respiro=respiro)
 
 
 def main() -> None:

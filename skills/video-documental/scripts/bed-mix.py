@@ -18,9 +18,12 @@
 Writes the premix (voice + bed, 48 kHz float) and, next to it, <out>_bed.wav (the bed alone, for
 a waveform beat). The song is never looped or stretched: pick a start so it covers --dur.
 """
-import argparse, os, re, subprocess, tempfile
-import numpy as np
-import soundfile as sf
+import argparse, os, re, subprocess, sys, tempfile
+from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+import numpy as np  # noqa: E402
+import soundfile as sf  # noqa: E402
 
 SR = 48000
 

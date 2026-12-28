@@ -6,6 +6,9 @@ El Python de Hermit y sus procesos (yt-dlp, WhisperX), para los scripts de Pytho
 
 Siempre con -E -s -B -X utf8, las mismas banderas de la app: sin -B, Python reescribe sus .pyc, la app cree que el
 entorno se dañó y vuelve a bajar 4 GB. Ya pasó dos veces.
+
+Con solo importarlo, un paquete de Python que falte (NumPy, Pillow…) sale en una línea que dice cuál es y dónde se instala,
+sin traza. Va antes de los `import` de esos paquetes: `import hermit  # noqa: E402,F401`.
 """
 
 import json
@@ -35,6 +38,30 @@ MODELOS = APPDATA / "youtube" / "modelos"
 # ella, los de la app donde vive esta skill (`<app>/skills/video-base/scripts`, aunque se llame por ~/.claude/skills).
 PROCESOS = Path(os.environ.get("HERMIT_PROCESOS") or Path(__file__).resolve().parents[3] / "python" / "procesos")
 BANDERAS = ["-E", "-s", "-B", "-X", "utf8"]
+
+# Los paquetes que instala la app, con el nombre que les da (`PAQUETES` de server/requisitos.ts; un test los compara).
+PAQUETES = {"PIL": "Pillow", "pptx": "python-pptx", "fpdf": "fpdf2", "numpy": "NumPy", "cv2": "OpenCV", "soundfile": "soundfile",
+            "scipy": "SciPy", "playwright": "Playwright", "rembg": "rembg", "edge_tts": "edge-tts", "rapidocr": "RapidOCR"}
+# Con lo que sale un script al que le falta uno: el que lo lanzó sale igual, sin repetirlo.
+FALTA_PAQUETE = 69
+
+
+def _sin_paquete(tipo, error, traza) -> None:
+    """Lo que nadie atrapó: si es un paquete que falta, dice cuál y dónde se instala; lo demás, con su traza."""
+    if isinstance(error, ModuleNotFoundError):
+        nombre = PAQUETES.get((error.name or "").split(".")[0])
+        if nombre:
+            print(f"✗ Falta {nombre}, que este paso necesita: se instala en Hermit, en Opciones → Tu equipo.", file=sys.stderr)
+            sys.exit(FALTA_PAQUETE)
+    if isinstance(error, subprocess.CalledProcessError) and error.returncode == FALTA_PAQUETE:
+        # Si el que lo lanzó se guardó lo que dijo, se dice aquí.
+        dicho = error.stderr or b""
+        sys.stderr.write(dicho if isinstance(dicho, str) else dicho.decode("utf-8", "replace"))
+        sys.exit(FALTA_PAQUETE)
+    sys.__excepthook__(tipo, error, traza)
+
+
+sys.excepthook = _sin_paquete
 
 
 def python_hermit() -> Path:

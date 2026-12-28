@@ -22,10 +22,10 @@ import wave
 from difflib import SequenceMatcher
 from pathlib import Path
 
-import numpy as np
-
 sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
-from hermit import norm, transcribir, wav16k  # noqa: E402
+from hermit import norm, transcribir, wav16k  # noqa: E402 — antes que NumPy: dice qué paquete falta
+
+import numpy as np  # noqa: E402
 
 # Tonos medidos en Hz de voz cantada/hablada: grave ~85-160, agudo ~165-255, niño más arriba. Se falla solo con
 # margen claro: en la zona compartida (~160-190) el veredicto es «dudoso» y no obliga a repetir el clip.

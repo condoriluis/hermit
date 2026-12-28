@@ -125,7 +125,12 @@ test('con `musica: false` el Editor no recibe pista de música, aunque el archiv
     return { sonido, dice: r.dice }
   }
   const con = declara()
-  assert.deepEqual(con.sonido.musica, { src: MUSICA, desde: 0, hasta: 125, volumen: 0.16 })
+  const { ganancia, ...pista } = con.sonido.musica
+  // La última palabra acaba en 3,4 s y el video sigue 1,5 s más.
+  assert.deepEqual(pista, { src: MUSICA, desde: 0, hasta: 147, volumen: 0.3 })
+  // Bajo la voz queda en 0,16; en la pausa de 1,2 s sube, y en el último cuadro ya no suena.
+  const suena = (s: number) => Math.round(0.3 * ganancia[s * 20] * 100) / 100
+  assert.deepEqual([suena(1), suena(2.1), suena(3), suena(4.1), suena(4.9)], [0.16, 0.3, 0.16, 0.3, 0])
   assert.match(con.dice, /, voz, música/)
   const sin = declara('false')
   assert.deepEqual(Object.keys(sin.sonido), ['voz', 'sfx'])
@@ -172,7 +177,7 @@ test('un short sin música, renderizado de verdad, calla donde no hay voz', {
     const carpeta = proyecto(musica)
     // En un lienzo chico: el sonido es el mismo, y sin tarjeta de video el 3D a tamaño completo tarda minutos.
     const base = join(carpeta, 'src', 'base.ts')
-    writeFileSync(base, readFileSync(base, 'utf8').replace('W = 1080', 'W = 270').replace('H = 1920', 'H = 480'))
+    writeFileSync(base, readFileSync(base, 'utf8').replace('[1080, 1920]', '[270, 480]'))
     symlinkSync(modulos, join(carpeta, 'node_modules'), 'junction')
     // La voz: un tono en los segundos de cada palabra, y silencio en lo demás.
     const tono = 'aevalsrc=0.4*sin(2*PI*220*t)*(between(t\\,0.4\\,1.4)+between(t\\,2.6\\,3.4)):s=48000:d=4.2'

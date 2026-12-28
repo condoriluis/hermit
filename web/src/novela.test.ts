@@ -117,8 +117,17 @@ interface Pedido {
   text: string
   encargo: Encargo
 }
-/** La app en `hash`, con lo que ya había en su `localStorage`. `pedidos`: los hilos que se mandaron crear. */
-async function abrir(hash = '', guardado: Guardado = {}, idioma: 'es-419' | 'en' = 'es-419', busqueda = '') {
+/**
+ * La app en `hash`, con lo que ya había en su `localStorage`. `pedidos`: los hilos que se mandaron crear. El servidor no
+ * contesta `/api/state`, que trae las cards, hasta que se cumple `estado`.
+ */
+async function abrir(
+  hash = '',
+  guardado: Guardado = {},
+  idioma: 'es-419' | 'en' = 'es-419',
+  busqueda = '',
+  estado: Promise<void> = Promise.resolve()
+) {
   const contexto = await navegador.newContext({ viewport: { width: 1280, height: 800 } })
   const p = await contexto.newPage()
   p.setDefaultTimeout(ESPERA)
@@ -139,8 +148,9 @@ async function abrir(hash = '', guardado: Guardado = {}, idioma: 'es-419' | 'en'
       piezas: [video('frutinovela', 'el-mango'), video('devnovela', 'el-deploy'), video('video-top', 'top')]
     }
   }
-  await p.route('**/*', (r) => {
+  await p.route('**/*', async (r) => {
     const { pathname } = new URL(r.request().url())
+    if (pathname === '/api/state') await estado
     if (pathname === '/')
       return r.fulfill({
         contentType: 'text/html',
@@ -286,5 +296,17 @@ test('«Mis videos» junta los de las dos de antes en «Novela», también desde
   const opciones = (await p.locator('main button').allTextContents()).join('|')
   assert.match(opciones, /Novela/)
   assert.doesNotMatch(opciones, /Frutinovela|Devnovela/)
+  await p.context().close()
+})
+
+test('«Mis videos» no enseña solo los de una de antes si la lista llega antes que las cards', { skip }, async () => {
+  let contestar = () => {}
+  const { p } = await abrir('#/mis-videos/frutinovela', {}, 'es-419', '', new Promise((ok) => (contestar = ok)))
+  // La página pide la lista otra vez al recibir las cards: aquí basta con la primera, ya dibujada.
+  await p.locator('.galeria').getByText('3 videos terminados').waitFor()
+  assert.equal(await p.locator('.pieza-card').count(), 0, 'sin las cards no se sabe de qué estilo es cada video')
+  contestar()
+  await p.locator('.pieza-card').first().waitFor()
+  assert.equal(await p.locator('.pieza-card').count(), 2)
   await p.context().close()
 })

@@ -5,6 +5,7 @@ import { Composition, registerRoot } from "remotion";
 import { Video, DUR } from "./Video";
 import { FPS, W, H } from "./base";
 import { Personajes } from "./Personajes";
+import { Animales, LAMINAS } from "./Animales";
 
 const Root: React.FC = () =>
   React.createElement(
@@ -13,5 +14,7 @@ const Root: React.FC = () =>
     React.createElement(Composition, { id: "Video", component: Video, durationInFrames: DUR, fps: FPS, width: W, height: H }),
     // ficha de personajes: npm run ficha (de frente, tres cuartos, perfil, espaldas y gestos)
     React.createElement(Composition, { id: "Personajes", component: Personajes, durationInFrames: 5, fps: FPS, width: 1920, height: 1080 }),
+    // el perro y el gato: npm run animales (los cuatro lados junto a la gente, pelajes, posturas, caras, siluetas y el paso)
+    React.createElement(Composition, { id: "Animales", component: Animales, durationInFrames: LAMINAS, fps: FPS, width: 1920, height: 1080 }),
   );
 registerRoot(Root);

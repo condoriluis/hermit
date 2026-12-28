@@ -19,7 +19,7 @@ export type Cara = GestoCara;
 /** Cómo es cada personaje. Para uno nuevo, añade una línea (colores en "#rrggbb"):
  *  prenda: camisa | bata | vestido | jersey | chaqueta · pelo.forma: corto | mono | melena | flequillo
  *  gorro.forma: gorra | militar | boina · gafas, barba, corbata, cuello y delantal: el color.
- *  complexion: gordo (torso ancho con panza) | flaco · animal: { especie: perro | gato | conejo, pelaje?, claro? }
+ *  complexion: gordo (torso ancho con panza) | flaco · animal: { especie: perro | gato, pelaje?, claro? }
  *  → ese `tipo` se usa con <Animal> (cuerpo de cuatro patas), no con <Stickman>. */
 export const ASPECTO = {
   soldado: { ropa: "#6b7a45", prenda: "chaqueta", gorro: { color: "#55623a", forma: "militar" } },
@@ -36,7 +36,6 @@ export const ASPECTO = {
   nino: { ropa: "#e0a33c", prenda: "jersey", complexion: "flaco" },
   perro: { ropa: "#b04a3a", prenda: "camisa", animal: { especie: "perro", pelaje: "#c98d5a" } },
   gato: { ropa: "#4a6a8a", prenda: "camisa", animal: { especie: "gato", pelaje: "#8a8f98" } },
-  conejo: { ropa: "#7a8a5a", prenda: "camisa", animal: { especie: "conejo", pelaje: "#e8dcc8" } },
 } satisfies Record<string, Aspecto>;
 export type Tipo = keyof typeof ASPECTO;
 export type Brazo = { a: number; r?: number; c?: number }; // a = adelante, r = abierto, c = codo
@@ -519,7 +518,7 @@ export const cabezaAnimalDe = (tipo: Tipo, pose: PoseAnimal): V3 => {
   return [pose.pos[0] + local.x, pose.pos[1] + local.y, pose.pos[2] + local.z];
 };
 
-/** Animal de cuatro patas (perro, gato, conejo): cuerpo de perfil con 4 patas de palo,
+/** Animal de cuatro patas (perro, gato): cuerpo de perfil con 4 patas de palo,
  *  cola y la misma cabeza dibujada del stickman. Solo para `tipo` con `animal` en ASPECTO. */
 export const Animal: React.FC<{ tipo: Tipo; pose: PoseAnimal; id?: string }> = ({ tipo, pose, id }) => {
   const m = M();
@@ -580,7 +579,6 @@ export const Animal: React.FC<{ tipo: Tipo; pose: PoseAnimal; id?: string }> = (
         {pata(0.1, -d.largo * 0.34, pose.pataTrasD, "pTrasD")}
         <Palo a={base} b={mid} parte="cola" r={d.colaGrosor} />
         <Palo a={mid} b={tip} parte="cola" r={d.colaGrosor * 0.75} />
-        {an.especie === "conejo" && <mesh geometry={GEO.pata} material={matClaro} position={tip} scale={[1.5, 1.5, 1.5]} castShadow />}
         <CabezaDibujo tipo={tipo} asp={asp} cara={pose.cara ?? "normal"} pos={[0, d.cadera + d.alto * 0.55, d.largo * 0.36]} cabeza={pose.cabeza} escala={d.cabeza} />
       </group>
       </group>
