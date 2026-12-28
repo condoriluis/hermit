@@ -398,15 +398,16 @@ test('un cambio solo de la capa rehace los tramos que toca y nada más', { skip:
   // el video es el mismo que hecho de cero. Llama a `hacer_video` de `unir.py` directamente: la capa de verdad la dibuja
   // Remotion, que aquí no está.
   const dir = proyectoDe('capa', 3)
-  // `geq` y no `drawbox`, que en ARGB pinta el color pero deja el alfa en 0 (el recuadro no se vería). Fuera del recuadro,
-  // todo en 0: como en la de Remotion, lo transparente no lleva color.
-  const recuadro = 'between(X,100,600)*between(Y,900,1050)*between(T,0.2,0.6)'
-  const capa = (rojo: number, azul: number) =>
+  // `drawbox` con `replace`, que también escribe el alfa. Fuera del recuadro, todo en 0: como en la de Remotion, lo
+  // transparente no lleva color. Son los mismos cuadros que daba `geq`, que hace la cuenta píxel a píxel y tardaba 25 veces más.
+  const capa = (rojo: number, azul: number) => {
+    const color = `0x${[rojo, 0, azul].map((c) => c.toString(16).padStart(2, '0')).join('')}`
     ffmpeg(
-      ...['-y', '-f', 'lavfi', '-i', 'color=c=black:s=720x1280:r=30:d=3.2,format=rgba'],
-      ...['-vf', `geq=r='${rojo}*${recuadro}':g=0:b='${azul}*${recuadro}':a='204*${recuadro}'`],
+      ...['-y', '-f', 'lavfi', '-i', 'color=c=black@0:s=720x1280:r=30:d=3.2,format=rgba'],
+      ...['-vf', `drawbox=x=100:y=900:w=501:h=151:t=fill:replace=1:c=${color}@0.8:enable='between(t,0.2,0.6)'`],
       ...['-c:v', 'qtrle', '-pix_fmt', 'argb', join(dir, 'capa.mov')]
     )
+  }
   const codigo = [
     'import json, sys',
     'from pathlib import Path',
