@@ -52,11 +52,20 @@ def dentro(lon: float, lat: float, anillo: list[Punto]) -> bool:
     return si
 
 
+@lru_cache(maxsize=1)
+def _cajas() -> list[tuple[Pais, list[tuple[float, float, float, float, list[list[Punto]]]]]]:
+    """Cada polígono con el rectángulo que lo encierra: fuera de él no hay que recorrer sus miles de puntos."""
+    def caja(p: list[list[Punto]]) -> tuple:
+        xs, ys = zip(*p[0])
+        return min(xs), min(ys), max(xs), max(ys), p
+    return [(pais, [caja(p) for p in pais.poligonos]) for pais in paises()]
+
+
 def pais_de(lon: float, lat: float, cerca: float = 0.0) -> Pais | None:
     """El país de un lugar, o None en el mar. A esta escala una ciudad de la costa puede caer en el agua: con `cerca`, el
     primer país que haya a menos de esos grados."""
-    for pais in paises():
-        if any(dentro(lon, lat, p[0]) and not any(dentro(lon, lat, h) for h in p[1:]) for p in pais.poligonos):
+    for pais, poligonos in _cajas():
+        if any(x0 <= lon <= x1 and y0 <= lat <= y1 and dentro(lon, lat, p[0]) and not any(dentro(lon, lat, h) for h in p[1:]) for x0, y0, x1, y1, p in poligonos):
             return pais
     for k in range(1, 5):
         for x, y in ((0, 1), (1, 0), (0, -1), (-1, 0), (0.7, 0.7), (0.7, -0.7), (-0.7, -0.7), (-0.7, 0.7)) if cerca else ():
