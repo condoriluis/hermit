@@ -27,7 +27,7 @@ import letras  # noqa: E402
 from comp import FPS, esc  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from momentos import palabras_de, titulo_portada  # noqa: E402
-from subtitulos import grupos_de_lineas, linea  # noqa: E402
+from subtitulos import grupos_de_lineas, palabras_vistas  # noqa: E402
 
 FIJOS = {
     "es-419": {"fuente": "Fuente", "mas": "y {n} más", "cambio": "¿Y si…?"},
@@ -432,8 +432,8 @@ class _Director:
         # Se decide por frases enteras: callar solo unas líneas dejaría la frase cortada para quien lee sin sonido.
         van = [f for f in frases(subs) if not repite([w for _, _, w in f], F(f[0][0]), F(f[-1][1]), self.dichos)]
         for g in (g for f in van for g in grupos_de_lineas(f, estilo, util, util * 2 if self.v else util // 2)):
-            ps = [(a, b, linea(w)) for a, b, w in g if linea(w)]
-            if not ps or F(ps[-1][1]) <= F(ps[0][0]):
+            ps = palabras_vistas(g)
+            if F(ps[-1][1]) <= F(ps[0][0]):
                 continue
             f0, f1 = F(ps[0][0]), F(ps[-1][1])
             trozos = [(F(a) - f0, max(F(b) - f0, F(a) - f0 + 1)) for a, b, _ in ps]
