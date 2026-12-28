@@ -39,7 +39,7 @@ import monetizar  # noqa: E402
 import montaje  # noqa: E402
 import plantilla  # noqa: E402
 from bancos import Falla, es_local, traer_items  # noqa: E402
-from entrega import comprobado, con_sonido, limpiar, portada  # noqa: E402
+from entrega import color_de, comprobado, con_sonido, limpiar, portada  # noqa: E402
 from espacio import comprobar_disco, enlazar_modulos  # noqa: E402
 from guion import donde_entra, palabras, parejo  # noqa: E402
 from hermit import duracion, transcribir  # noqa: E402
@@ -134,6 +134,12 @@ def las_fotos(raiz: Path, momentos: list[dict]) -> tuple[dict[int, str], dict, d
     return fotos, registro, huecos
 
 
+def letrero(edicion: dict) -> dict:
+    """Lo que el Editor necesita para cambiarle el título a la portada, de la edición que ella dibuja."""
+    return {"propuesto": edicion["titulo"], "fuente": f"public/assets/mapas/fonts/{letras.ARCHIVO[letras.ASPECTOS[edicion['aspecto']]['titulo']]}",
+            "color": color_de(edicion["css"], "ma-marco", f"aspecto={edicion['aspecto']}")}
+
+
 def main() -> None:
     args = sys.argv[1:]
     en, formato, nombre, imagenes = (opcion(args, o) for o in ("--en", "--formato", "--nombre", "--imagenes"))
@@ -219,10 +225,7 @@ def hacer(raiz: Path, leido: dict, nombre: str, con: str) -> None:
     con_sonido(raiz, mudo, final)
 
     reloj.paso("portada…")
-    a = leido["aspecto"]
-    letrero = {"propuesto": titulo_portada(doc["portada_titulo"]), "fuente": f"public/assets/mapas/fonts/{letras.ARCHIVO[letras.ASPECTOS[a]['titulo']]}",
-               "color": {"atlas": "#2a241b", "noche": "#f3f6ff", "cartel": "#fffaf0"}[a]}
-    png = portada(raiz, final, "mapas-animados", esperar_portada(raiz, ia, reloj.inicio, "la que se dibuja con su mapa"), letrero, alto > ancho)
+    png = portada(raiz, final, "mapas-animados", esperar_portada(raiz, ia, reloj.inicio, "la que se dibuja con su mapa"), letrero(edicion), alto > ancho)
 
     reloj.paso("comprobación…")
     bien = comprobado(final, ancho, alto)

@@ -4,7 +4,7 @@
  * figura oscura en el centro. Así se mide qué hace una entrada con el borde del cuadro (`entrada-desenfoque.test.ts`).
  */
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { build, type OnLoadArgs, type OnResolveArgs, type Plugin } from 'esbuild'
 import type { Page } from 'playwright-core'
 
@@ -164,7 +164,7 @@ export const valores = {
   letrerosEn: () => ({}), TT: { FIN: 3 }, camara, clamp: (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)),
   Mundo: Foto, ThreeCanvas: Foto,
   // Lo que «Mapas animados» y «Por dentro» pintan en su lienzo, debajo de sus capas.
-  Pintor: class { pinta() {} }, Estudio: class { dibuja() {} }, Guion: class { en() { return {} } }, ESCENARIOS: {},
+  Pintor: class { pinta() {} }, Estudio: class { dibuja() {} }, Guion: class { en() { return {} } posa() { return {} } }, ESCENARIOS: {},
   camaraEn: () => ({}), cargarRelieve: async () => ({}), cargarObjeto: async () => ({}), tope: (x) => Math.min(1, Math.max(0, x))
 }
 export const falso = (n) => (n in valores ? valores[n] : n[0] === n[0].toUpperCase() && n !== n.toUpperCase() ? nada : undefined)`
@@ -176,7 +176,8 @@ const deMundo = (a: OnResolveArgs) => {
     .filter((m) => m[2] === a.path)
     .flatMap((m) => m[1].split(',').map((n) => n.trim()))
     .filter((n) => n && !n.startsWith('type '))
-  return { path: a.path, namespace: 'mundo', pluginData: nombres }
+  // Uno por quien lo pide: dos archivos del estilo pueden pedirle nombres distintos al mismo módulo.
+  return { path: `${a.path} ${basename(a.importer)}`, namespace: 'mundo', pluginData: nombres }
 }
 const falsos = (a: OnLoadArgs) => ({
   contents: `import { falso } from 'mundo'\n${a.pluginData.map((n: string) => `export const ${n} = falso('${n}')`).join('\n')}\nexport default {}`,
@@ -266,7 +267,7 @@ export async function dibujar(page: Page, js: string, e: Estilo, formato: Format
   await page.addScriptTag({ content: `globalThis.P = ${JSON.stringify(P)}` })
   await page.addScriptTag({ content: js })
   await page.waitForFunction(
-    'P.esperas === 0 && document.querySelector("#video svg, #video img") && [...document.images].every((i) => i.complete)'
+    'P.esperas === 0 && document.querySelector("#video svg, #video img, #video [class$=-portada]") && [...document.images].every((i) => i.complete)'
   )
   return page.screenshot({ animations: 'disabled' })
 }

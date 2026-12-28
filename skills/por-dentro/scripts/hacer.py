@@ -39,7 +39,7 @@ import letras  # noqa: E402
 import mallas  # noqa: E402
 import monetizar  # noqa: E402
 import montaje  # noqa: E402
-from entrega import comprobado, con_sonido, portada  # noqa: E402
+from entrega import color_de, comprobado, con_sonido, portada  # noqa: E402
 from espacio import comprobar_disco, enlazar_modulos  # noqa: E402
 from guion import donde_entra, palabras, parejo  # noqa: E402
 from hermit import duracion, transcribir  # noqa: E402
@@ -96,6 +96,14 @@ def anotar_fuentes(raiz: Path, leido: dict) -> None:
 
 def limpiar(raiz: Path) -> None:
     entrega.limpiar(raiz, "work/mallas", "work/objeto.json")
+
+
+def letrero(edicion: dict) -> dict:
+    """Lo que el Editor necesita para cambiarle el título a la portada, de la edición que ella dibuja."""
+    # Un escenario claro pone las letras en tinta: lo dice `escenarios.ts`, que es de donde lo lee la portada.
+    claro = re.search(rf"^  {edicion['escenario']}: .*claro: true", (SKILL / "plantilla" / "src" / "escenarios.ts").read_text(encoding="utf-8"), re.M)
+    return {"propuesto": edicion["titulo"], "fuente": f"public/assets/dentro/fonts/{letras.ARCHIVO[letras.ASPECTOS[edicion['aspecto']]['titulo']]}",
+            "color": color_de(edicion["css"], "pd-marco", f"aspecto={edicion['aspecto']}", *(["claro"] if claro else []))}
 
 
 def main() -> None:
@@ -171,10 +179,7 @@ def hacer(raiz: Path, leido: dict, nombre: str, con: str) -> None:
     con_sonido(raiz, mudo, final)
 
     reloj.paso("portada…")
-    a = leido["aspecto"]
-    letrero = {"propuesto": titulo_portada(doc["portada_titulo"]), "fuente": f"public/assets/dentro/fonts/{letras.ARCHIVO[letras.ASPECTOS[a]['titulo']]}",
-               "color": {"estudio": "#fffaf2", "lamina": "#221c17", "cristal": "#f4fbff"}[a]}
-    png = portada(raiz, final, "por-dentro", esperar_portada(raiz, ia, reloj.inicio, "la que se dibuja con su objeto"), letrero, alto > ancho)
+    png = portada(raiz, final, "por-dentro", esperar_portada(raiz, ia, reloj.inicio, "la que se dibuja con su objeto"), letrero(edicion), alto > ancho)
 
     reloj.paso("comprobación…")
     bien = comprobado(final, ancho, alto)

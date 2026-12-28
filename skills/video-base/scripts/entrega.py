@@ -2,12 +2,13 @@
 comprobación y el proyecto limpio.
 
     con_sonido(PROYECTO, mudo, final)
-    png = portada(PROYECTO, final, "mi-estilo", ia, {"propuesto": titulo, "fuente": "public/…/X.ttf", "color": "#fff"})
+    png = portada(PROYECTO, final, "mi-estilo", ia, {"propuesto": titulo, "fuente": "public/…/X.ttf", "color": color_de(css, "mi-marco", "aspecto=noche")})
     bien = comprobado(final, ancho, alto)
     limpiar(PROYECTO, "work/mallas")
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -25,6 +26,18 @@ def con_sonido(proyecto: Path, mudo: Path, final: Path) -> None:
     ffmpeg("-i", str(mudo), "-i", str(Path(proyecto) / "public" / "sonido.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
            "-ar", "48000", "-movflags", "+faststart", str(tmp))
     os.replace(tmp, final)
+
+
+def color_de(css: str, marco: str, *lleva: str) -> str:
+    """El `--letra` que la hoja del estilo le da a su marco con esos atributos `data-` (`aspecto=noche`, `claro`): el color
+    con que se dibuja el título. Como en CSS, entre las reglas que le tocan manda la última."""
+    color = ""
+    for atributos, regla in re.findall(rf"^\.{marco}((?:\[data-[^\]]+\])*) \{{([^}}]*)\}}", css, re.M):
+        if set(re.findall(r"\[data-([^\]]+)\]", atributos.replace('"', ""))) <= set(lleva) and (v := re.search(r"--letra: ([^;]+);", regla)):
+            color = v[1]
+    if not color:
+        raise ValueError(f"la hoja del estilo no le da --letra a .{marco} ({', '.join(lleva)})")
+    return color
 
 
 def portada(proyecto: Path, video: Path, estilo: str, ia: Path | None, letrero: dict, vertical: bool) -> Path:
