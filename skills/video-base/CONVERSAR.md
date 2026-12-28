@@ -68,15 +68,16 @@ Una escena narrada dura lo que su frase: acortarla es decir menos, y pide otra v
 | `mapas-animados` | La cámara, los territorios, las rutas, los flujos y los frentes, los títulos y las tarjetas, las fotos, los subtítulos | `mapa.json` (los datos), `momentos.json` y `hacer.py` |
 | `por-dentro` | El objeto y cómo se mueve, la cámara, los cortes, los títulos y los rótulos, los subtítulos | `objeto.json`, `momentos.json` y `hacer.py` |
 | `video-clips` | El encuadre, lo que quedó fuera del corte y las palabras del gancho con su letra | `cortes.json` y `hacer.py` (si el usuario ya lo editó, su `SKILL.md` dice qué preguntar) |
-| `video-crimen` | El material y su `look`, las tarjetas, el karaoke | `escenas.json` y `hacer.py` |
+| `video-crimen` | Las piezas de la mesa y del tablero, los documentos, el mapa, las fotos, los subtítulos | `expediente.json` y `hacer.py` (en uno de antes, `escenas.json`) |
 | `video-documental` | El material, la palabra grande, la cita tecleada, los subtítulos | `momentos.json` y `hacer.py` |
 | `video-el-diff` | Las escenas, los rótulos, sellos, logos y recortes, el gancho, los subtítulos | `momentos.json` y `hacer.py --otra-vez` |
 | `video-explicativo` | El mundo 3D, la cámara, las tarjetas, la entrada de cada escena, los subtítulos | `momentos.json` y `hacer.py`, sin `--studio` |
-| `video-politica` | Las imágenes, el titular, los subtítulos | `montaje.json` y `hacer.py` |
+| `video-politica` | Las gráficas y sus cifras, los documentos, el mapa, las fotos, los subtítulos | `montaje.json` y `hacer.py` |
 | `video-propio` | Las fotos y los videos, su orden y sus `segundos`, los títulos y pies, las tarjetas, los subtítulos | `plan.json` y `hacer.py` |
 | Historia narrada (`video-reddit`) | Las escenas y su material, los mensajes, las cifras, la tarjeta del hilo, los subtítulos | `escenas.json`, `post.json` y `hacer.py` (en uno de un solo fondo, `material.json`) |
 | `historia-real` | Los nueve tratamientos y sus textos, las fotos, el mapa, las gráficas, los subtítulos | `momentos.json` (lo que dicen, también en `fuentes/investigacion.md`) y `hacer.py` |
 | `video-stickman` | Los personajes, el mundo, la cámara y la entrada de cada plano, los subtítulos | `src/ficha.ts` y los pasos 9 a 11 de su `SKILL.md` |
 | `video-top` | Los puestos y sus titulares, las tarjetas, el material, el karaoke | `top.json` y `hacer.py` |
 
-En `publicidad` son `publicidad.json` y `hacer.py`; en `reel-collage`, `src/textos.json` (los textos) y `src/datos.ts`.
+En `publicidad` son `publicidad.json` y `hacer.py`; en `reel-collage`, `escenas.json` y `hacer.py` (en uno de antes, `src/textos.json`,
+`src/datos.ts` y `final.py`).

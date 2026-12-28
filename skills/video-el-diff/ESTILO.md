@@ -106,7 +106,7 @@ con el adjetivo torcido:
   «Zuck nos asegura que los humanos ya fueron reemplazados», sobre cuatro titulares de un call center.
 
 Una analogía inventada («con el entusiasmo de alguien que recibe calcetines en Navidad») va solo donde la fuente no
-da nada, y entonces con una imagen famosa detrás (un `meme` o un `clip`).
+da nada, y entonces con algo dibujado detrás (un duelo, unas tarjetas, un `rotulo` con `tacha`).
 
 ### Mecanismos
 

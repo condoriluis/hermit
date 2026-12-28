@@ -19,7 +19,7 @@ import { AbsoluteFill, Audio, Easing, Img, OffthreadVideo, Sequence, continueRen
 import json from "./edicion.json";
 import { sinPerdidos } from "./material";
 import { FILTROS, conTratamiento, type ConTratado } from "./tratamiento";
-import { conCapas, corrimiento, entradaEn, leerEdicion, type Edicion } from "./edicion";
+import { conCapas, corrimiento, entradaEn, leerEdicion, type Edicion, type EntradaFx } from "./edicion";
 
 /** El cuadro que toca de un clip, como imagen: su tramo empieza en el cuadro 0 de su `Sequence`. */
 const Cuadros: FC<{ id: string; n: number; alfa: boolean; suyo?: CSSProperties }> = ({ id, n, alfa, suyo }) => {
@@ -242,18 +242,17 @@ export const Documental: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   // La entrada elegida a mano para la escena que toca (`public/edicion.json`): el desenfoque, el destello o el
   // fundido se suman al corte de siempre, sin tocar la línea GSAP de los dispositivos.
   const entrada = vista ? entradaEn(frame, datos.escenas, vista.edicion) : null;
-  const borroso = entrada?.tipo === "desenfoque" ? 1 - entrada.k : 0;
   return (
     <AbsoluteFill style={{ background: "#000" }}>
       <style>{css}</style>
       {vista && vista.videos !== datos.videos ? <div dangerouslySetInnerHTML={{ __html: FILTROS }} /> : null}
       {/* En vertical (1080×1920), .ev1-vertical cambia el tamaño del cuadro y los subtítulos de tokens.css. */}
-      <AbsoluteFill style={{ filter: borroso ? `blur(${borroso * 14}px)` : undefined }}>
+      <AbsoluteFill style={{ isolation: "isolate" }}>
         <div ref={raiz} className={datos.alto > datos.ancho ? "ev1-frame ev1-vertical" : "ev1-frame"} style={{ width: datos.ancho, height: datos.alto }}>
           {vista ? <Capas clips={vista.clips} videos={vista.videos} cuadros={cuadros} /> : null}
         </div>
       </AbsoluteFill>
-      {entrada && entrada.tipo !== "desenfoque" ? <Entrada entrada={entrada} /> : null}
+      {entrada ? <Entrada entrada={entrada} /> : null}
       {/* Las pistas del sonido, cada una en su carril de la línea de tiempo; showInTimeline=false para que
           no se lean como escenas (las escenas son las secuencias con nombre de abajo). Si la edición no trae
           `sonido` (una vieja), queda la mezcla única de `audio`. */}
@@ -335,8 +334,10 @@ function repartir(tl: gsap.core.Timeline, raiz: HTMLElement) {
   }
 }
 
-/** La entrada de una escena elegida a mano: un destello que se apaga o un fundido desde el negro. */
-const Entrada: FC<{ entrada: { tipo: "destello" | "fundido"; k: number } }> = ({ entrada }) => {
+/** La entrada de una escena elegida a mano: un desenfoque que se aclara, un destello que se apaga o un
+ *  fundido desde el negro. */
+const Entrada: FC<{ entrada: EntradaFx }> = ({ entrada }) => {
+  if (entrada.tipo === "desenfoque") return <AbsoluteFill style={{ backdropFilter: `blur(${(1 - entrada.k) * 14}px)` }} />;
   const opacidad =
     entrada.tipo === "destello"
       ? interpolate(entrada.k, [0, 0.2, 1], [0, 0.85, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })

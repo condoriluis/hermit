@@ -18,6 +18,7 @@ import { build as esbuild } from 'esbuild'
 import { build as vite } from 'vite'
 import { Arch, build as empaquetar, Platform } from 'electron-builder'
 import { armarVentana } from './electron.mjs'
+import { distintosDelLock, lockDeLaApp } from './lock-de-la-app.ts'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = join(REPO, 'dist')
@@ -183,14 +184,18 @@ mkdirSync(join(APP, 'server', 'native'), { recursive: true })
 cpSync(join(REPO, 'server', 'native', 'hermit_native.node'), join(APP, 'server', 'native', 'hermit_native.node'))
 
 paso('Instalando los paquetes')
-const instalada = (p) => JSON.parse(readFileSync(join(REPO, 'node_modules', p, 'package.json'), 'utf8')).version
-const dependencias = Object.fromEntries(PAQUETES.map((p) => [p, instalada(p)]))
-writeFileSync(
-  join(APP, 'package.json'),
-  `${JSON.stringify({ name: 'hermit', version: VERSION, private: true, type: 'module', dependencies: dependencias }, null, 2)}\n`
-)
+const LOCK = JSON.parse(readFileSync(join(REPO, 'package-lock.json'), 'utf8'))
+/** Instala en `carpeta` esos paquetes, y los que ellos piden, en las versiones del package-lock.json del repo. */
+function instalar(carpeta, paquetes, datos, opciones = '') {
+  const { paquete, lock } = lockDeLaApp(LOCK, paquetes, datos)
+  writeFileSync(join(carpeta, 'package.json'), `${JSON.stringify(paquete, null, 2)}\n`)
+  writeFileSync(join(carpeta, 'package-lock.json'), `${JSON.stringify(lock, null, 2)}\n`)
+  execSync(`npm ci --omit=dev ${opciones} --no-audit --no-fund --prefer-offline`, { cwd: carpeta, stdio: 'inherit' })
+  const distintos = distintosDelLock(carpeta, LOCK)
+  if (distintos.length) throw new Error(`La app no lleva las versiones de package-lock.json:\n${distintos.join('\n')}`)
+}
 // Sin los opcionales: son los programas de Claude y Codex para cada sistema, que se bajan al elegirlos.
-execSync('npm install --omit=dev --omit=optional --no-audit --no-fund --prefer-offline', { cwd: APP, stdio: 'inherit' })
+instalar(APP, PAQUETES, { name: 'hermit', version: VERSION, private: true, type: 'module' }, '--omit=optional')
 // Lo que corre es el .js: los tipos, las fuentes y sus mapas son la mitad de node_modules.
 for (const f of readdirSync(join(APP, 'node_modules'), { recursive: true, withFileTypes: true }))
   if (f.isFile() && /\.([cm]?ts|map)$/.test(f.name)) rmSync(join(f.parentPath, f.name))
@@ -284,11 +289,9 @@ const ventana = {
   homepage: 'https://github.com/condoriluis/Hermit-app',
   // En Linux, el nombre con que el escritorio junta la ventana con su icono.
   desktopName: 'hermit.desktop',
-  main: 'main.cjs',
-  dependencies: WINDOWS ? { koffi: instalada('koffi') } : {}
+  main: 'main.cjs'
 }
-writeFileSync(join(VENTANA, 'package.json'), `${JSON.stringify(ventana, null, 2)}\n`)
-execSync('npm install --omit=dev --no-audit --no-fund --prefer-offline', { cwd: VENTANA, stdio: 'inherit' })
+instalar(VENTANA, WINDOWS ? ['koffi'] : [], ventana)
 
 /**
  * Lo que va fuera de app.asar. En Windows, junto a Hermit.exe, como hasta la 0.2: tus videos y tus hilos se quedan en app

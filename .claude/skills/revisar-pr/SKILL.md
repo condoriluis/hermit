@@ -1,7 +1,7 @@
 ---
 
 name: revisar-pr
-description: Revisa el PR de un agente en Hermit (comprobaciones propias, diff contra la issue, test antes del arreglo, CI en los 3 sistemas), deja el comentario de revisión y pide la fusión al dueño. Úsala cuando un agente entregue un PR.
+description: Revisa el PR de un agente en Hermit (comprobaciones propias, diff contra la issue, test antes del arreglo, CI en los 4 sistemas), deja el comentario de revisión y pide la fusión al dueño. Úsala cuando un agente entregue un PR.
 ---
 
 # Revisar un PR
@@ -22,9 +22,9 @@ Lo hace el agente principal. Lee antes `AGENTS.md`, `.claude/lecciones.md` y `.c
    de formato, y los commits son de `condoriluis` con los trailers.
 6. **El CI.** `gh api repos/condoriluis/hermit/commits/<sha>/check-runs`: `calidad` y `comprobar` en Windows, Mac
    (Intel y Apple Silicon) y Linux, todos en verde, y `archivos` también en verde una vez que la guardia esté en `main`
-   (antes no aparece). Un PR que cambia la guardia trae además `archivos (versión del PR)`. Un PR hacia `spec/...` no
-   corre `calidad` ni `comprobar` (sus workflows solo se disparan con PR hacia `main` o `desarrollo`): solo `archivos`,
-   cuando esté en `main`, y los sistemas se prueban en el PR final de la spec.
+   (antes no aparece). Un PR que cambia la guardia trae además `archivos (versión del PR)`. Un PR hacia `spec/...`
+   corre `calidad` y `comprobar` solo en Ubuntu: pide los demás sobre su rama
+   (`gh api -X POST repos/condoriluis/hermit/actions/workflows/comprobar.yml/dispatches -f ref=<rama>`).
 7. **El comentario.** Uno de revisión en el PR (`gh api repos/condoriluis/hermit/issues/<n>/comments -f body=...`): qué
    comprobaste, qué encontraste y el veredicto, en inglés, con el pie de Claude Code.
 8. **La fusión.** Si hay algo que cambiar, se lo devuelves al agente. Si está bien, pides la fusión al dueño como dice

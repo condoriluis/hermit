@@ -4,6 +4,7 @@ import { montar, Entorno } from "./motor";
 import { camaraPorPlanos } from "./camara";
 import { FPS } from "./base";
 import { FIJAS } from "./idioma";
+import { capasDeLetreros } from "./letreros";
 
 /**
  * EL MUNDO DEL SHORT — la escena YA NO se escribe aquí.
@@ -28,7 +29,8 @@ export const TT = {
   inicio: 0,
   medio: PALABRAS[Math.floor(PALABRAS.length / 2)]?.[1] ?? 2,
   final: (PALABRAS[PALABRAS.length - 1]?.[2] ?? 4) + 0.4,
-  FIN: (PALABRAS[PALABRAS.length - 1]?.[2] ?? 4) + 0.75,
+  // la última imagen se queda para que se lea, y la música cierra con su acorde
+  FIN: (PALABRAS[PALABRAS.length - 1]?.[2] ?? 4) + 1.5,
 };
 
 /* ═════════════ la escena, armada por el motor desde la ficha ═════════════ */
@@ -52,3 +54,6 @@ export const ESCENAS = PLANOS.map((p, i) => ({
   f0: Math.round(p.t * FPS),
   f1: Math.round((i < PLANOS.length - 1 ? PLANOS[i + 1].t : TT.FIN) * FPS),
 }));
+
+/** Las tarjetas de los letreros: lo que `declarar.py` declara editable y lo que `letrerosEn` cambia en el render. */
+export const CAPAS = capasDeLetreros(PLANOS as { sala?: string }[], ESCENAS);

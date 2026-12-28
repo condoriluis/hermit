@@ -8,20 +8,25 @@ import {
   CANAL_CARD,
   esVertical,
   IDEAS_CARD,
+  NICHOS,
   redDeReferencia,
   sinInvestigar,
   skillDe,
   TU_INSTAGRAM
 } from '../../shared/ideas.ts'
 import type {
+  BusquedaNichos,
   Canal,
   CanalCompleto,
   Card,
   EnVivo,
+  EstadoNichos,
   IdeaElegida,
   Ideas,
   Investigacion,
+  Nicho,
   Rendimiento,
+  RespuestasNicho,
   ServerPush,
   SessionMeta,
   Temas,
@@ -35,8 +40,22 @@ import { carpetaTrabajo } from '../trabajo.ts'
 import type { Sessions } from '../sessions.ts'
 import { skillRef } from '../skills.ts'
 import { cuerpo as body, ErrorHttp, json } from '../http.ts'
+import type { Ligera } from './contexto.ts'
 import { investigar } from './investigar.ts'
 import { investigarVertical } from './investigar-vertical.ts'
+import {
+  cuantoFalta,
+  esVerticalDe,
+  investigacionDe,
+  limpiarNichos,
+  MAX_CON_TUYOS,
+  medirNicho,
+  nichoTuyo,
+  ordenar,
+  pedidoDeNichos,
+  perfilDe,
+  rondaDe
+} from './nichos.ts'
 import { medirRendimiento } from './rendimiento.ts'
 import { enLineas, resumir } from './resumen.ts'
 import { abrirInvestigacion, cuentaInvestigacion } from './navegador-investigacion.ts'
@@ -44,15 +63,18 @@ import { Detenido, ytdlp } from './youtube.ts'
 import { z } from 'zod'
 
 /**
- * La sección Ideas: canales de YouTube, o verticales (TikTok e Instagram), la investigación de su nicho
+ * La sección Ideas: canales de YouTube, o verticales (TikTok, Instagram y Shorts), la investigación de su nicho
  * (`investigar.ts`, `investigar-vertical.ts`) y las ideas que Claude propone con la skill `ideas-youtube` o
  * `ideas-vertical`. Cada canal vive en `trabajo/ideas/<id>/`, con todo lo suyo a la vista: `canal.json`,
  * `investigacion.json`, `resumen.json` (lo que Claude lee primero, `resumen.ts`), `registro.json` (los pasos de la última
  * vuelta), `estado.json` (lo que hiciste con cada idea), `portadas/` (las de los videos verticales) y lo que escribe
  * Claude (`demanda.md`, `formatos.md`, `ideas.json`, `esquema-<id>.md`). En el canal de YouTube que conectaste para subir,
  * «Tus videos»: cómo le fue a cada uno (`rendimiento.json`, `rendimiento.ts`), lo que Claude lee en Studio
- * (`studio.json`) y su diagnóstico (`diagnostico.md`), que lee antes de proponer. Quitarlo es borrar esta carpeta,
- * `web/src/Ideas.*`, `shared/ideas.ts`, `skills/ideas-*` y las líneas marcadas «ideas».
+ * (`studio.json`) y su diagnóstico (`diagnostico.md`), que lee antes de proponer.
+ *
+ * «Buscar un nicho» (`nichos.ts`) es una carpeta más, `_nichos/`, sin `canal.json`: `busqueda.json` (lo que contestaste y
+ * los nichos que se miden), `nichos.json` (los que propuso el agente) y la misma `investigacion.json`. Quitarlo es borrar
+ * esta carpeta, `web/src/Ideas.*`, `shared/ideas.ts`, `skills/ideas-*` y las líneas marcadas «ideas».
  */
 
 /**
@@ -81,6 +103,7 @@ const CAMPOS: Record<string, string> = {
 }
 /** Rutas de `/api/ideas/…` que no pueden ser el id de un canal. */
 const RESERVADOS = ['canales', 'entrevista']
+const SIN_YTDLP = 'Falta yt-dlp: instala el Python de Hermit, o corre «python -m pip install yt-dlp».'
 /** El nombre del canal que crea la entrevista cuando aún no tiene uno. La interfaz manda el mismo. */
 const NUEVO = 'Canal nuevo'
 
@@ -103,6 +126,7 @@ const CanalEscrito = z.object({
   formato: z.string().nullish(),
   handle: z.string().nullish(),
   instagram: z.string().nullish(),
+  youtube: z.string().nullish(),
   publico: z.string().nullish(),
   meta: z.string().nullish(),
   semillas: z.array(z.string()).nullish(),
@@ -128,6 +152,21 @@ const Preparar = Eleccion.extend({ ideaId: z.string() })
 
 /** `POST /api/ideas/:canal/recuperar`: una idea de una vuelta anterior. */
 const Recuperar = z.object({ vuelta: z.string(), ideaId: z.string() })
+
+/** `POST /api/ideas/_nichos/proponer`: lo que contestó; vacío es «Me da igual». */
+const ProponerNichos = Eleccion.extend({
+  respuestas: z.object({
+    gusta: z.string().max(2000),
+    camara: z.enum(['', 'cara', 'voz', 'nada']),
+    idioma: z.enum(['', 'es', 'en']),
+    formato: z.enum(['', 'vertical', 'largo']),
+    tiempo: z.enum(['', 'poco', 'medio', 'mucho'])
+  })
+})
+/** `POST /api/ideas/_nichos/sumar`: uno que escribe la persona, con las frases con que se buscaría. */
+const SumarNicho = z.object({ nombre: z.string().max(200), semillas: z.array(z.string().max(200)).max(20) })
+/** `POST /api/ideas/_nichos/elegir`, el que se vuelve un canal, y `…/quitar`, el que ya no se compara. */
+const ElegirNicho = z.object({ nichoId: z.string() })
 
 /** `POST /api/ideas/:canal/elegir`: elegirla, descartarla o, con `null`, recuperarla; `cardId` es «Hacer con…». */
 const ElegirIdea = z.object({
@@ -272,7 +311,7 @@ export function ideas(
     if (
       !id ||
       !archivo ||
-      /^((investigacion|resumen|registro|estado|temas|vectores)\.json|vectores\.bin|portadas|transcripciones)$/.test(
+      /^((investigacion|resumen|registro|estado|busqueda|temas|vectores)\.json|vectores\.bin|portadas|transcripciones)$/.test(
         archivo
       )
     )
@@ -280,7 +319,9 @@ export function ideas(
     clearTimeout(pendientes.get(id))
     pendientes.set(
       id,
-      setTimeout(() => avisar({ type: 'ideas', canalId: id }), 300)
+      setTimeout(() => {
+        avisar({ type: 'ideas', canalId: id })
+      }, 300)
     )
   })
 
@@ -471,6 +512,7 @@ export function ideas(
       ...(vertical ? { formato: 'vertical' as const } : {}),
       handle: String(entrada.handle ?? '').trim() || undefined,
       instagram: (vertical && String(entrada.instagram ?? '').trim()) || undefined,
+      youtube: (vertical && String(entrada.youtube ?? '').trim()) || undefined,
       publico: String(entrada.publico ?? '').trim(),
       meta: String(entrada.meta ?? '').trim(),
       semillas: lista(entrada.semillas),
@@ -487,6 +529,7 @@ export function ideas(
     c.nombre === NUEVO &&
     !c.handle &&
     !c.instagram &&
+    !c.youtube &&
     !c.publico &&
     !c.meta &&
     !c.semillas.length &&
@@ -504,13 +547,27 @@ export function ideas(
     if (!canal) throw new Error('No existe ese canal.')
     if (trabajos.get(id)?.estado === 'trabajando') throw new Error('Ya está investigando.')
     const vertical = esVertical(canal)
-    if (!canal.semillas.length && !canal.referencias.length && !canal.handle && !canal.instagram)
+    if (!canal.semillas.length && !canal.referencias.length && !canal.handle && !canal.instagram && !canal.youtube)
       throw new Error(
         vertical
           ? 'Pon al menos un término de búsqueda o una cuenta que conozcas.'
           : 'Pon al menos un término de búsqueda o un canal de referencia.'
       )
-    if (!ytdlp()) throw new Error('Falta yt-dlp: instala el Python de Hermit, o corre «python -m pip install yt-dlp».')
+    lanzar(id, canal, { solo, luego })
+  }
+
+  /** Lanza la investigación de esa carpeta con ese perfil, y la cuenta paso a paso. */
+  function lanzar(
+    id: string,
+    canal: Canal,
+    {
+      solo,
+      luego,
+      ligera,
+      decir = (fase) => fase
+    }: { solo?: string[]; luego?(): void; ligera?: Ligera; decir?(fase: string): string }
+  ) {
+    if (!ytdlp()) throw new Error(SIN_YTDLP)
     const t: TrabajoYT = {
       canalId: id,
       estado: 'trabajando',
@@ -533,15 +590,16 @@ export function ideas(
         empujar()
       },
       avance: (hecho: number, total: number, fase: string) => {
-        Object.assign(t, { hecho, total: Math.max(total, hecho), fase })
+        Object.assign(t, { hecho, total: Math.max(total, hecho), fase: decir(fase) })
         empujar()
       },
       guardar: (inv: Investigacion) => escribir(id, 'investigacion.json', inv),
       signal: parar.signal,
       llave: llaveYoutube(),
-      carpeta: carpeta(id)
+      carpeta: carpeta(id),
+      ligera
     }
-    ;(vertical
+    ;(esVertical(canal)
       ? investigarVertical(canal, investigacion(id), { ...ctx, app, meta: tokenMeta() }, solo)
       : investigar(canal, investigacion(id), ctx, solo)
     )
@@ -642,7 +700,7 @@ export function ideas(
     if (viva && viva.running) throw new Error('Ya te está preguntando por este canal: contesta en su hilo.')
     const pedido = campo && CAMPOS[campo]
     const text = [
-      `Ayúdame a armar el perfil del canal ${esVertical(canal) ? 'vertical (TikTok e Instagram) ' : ''}«${canal.nombre}» con preguntas: sigue «Armar el canal (entrevista)» de la skill. Lo que ya hay está en canal.json.`,
+      `Ayúdame a armar el perfil del canal ${esVertical(canal) ? 'vertical (TikTok, Instagram y YouTube Shorts) ' : ''}«${canal.nombre}» con preguntas: sigue «Armar el canal (entrevista)» de la skill. Lo que ya hay está en canal.json.`,
       pedido ? `No sé qué poner en ${pedido}: empieza por ahí.` : 'Empieza por lo que falte o esté más flojo.'
     ].join('\n\n')
     const meta = hilo(canal.id, `Tu canal · ${canal.nombre}`, text, eleccion, CANAL_CARD)
@@ -667,7 +725,7 @@ export function ideas(
     const vertical = esVertical(c.canal)
     if (!c.investigacion?.videos.length)
       throw new Error(
-        `Primero investiga: las ideas salen de lo que se leyó en ${vertical ? 'TikTok e Instagram' : 'YouTube'}.`
+        `Primero investiga: las ideas salen de lo que se leyó en ${vertical ? 'TikTok, Instagram y YouTube Shorts' : 'YouTube'}.`
       )
     if (trabajos.get(id)?.estado === 'trabajando')
       throw new Error('Está investigando: las ideas salen de la investigación, espera a que termine.')
@@ -690,7 +748,7 @@ export function ideas(
       .filter(([, el]) => el.estado === 'elegida')
       .map(([i]) => i)
     const text = [
-      `Propón ideas de ${vertical ? 'video vertical (TikTok e Instagram)' : 'video largo'} para el canal «${c.canal.nombre}» con lo que hay en esta carpeta: canal.json y resumen.json (lo ya contado de investigacion.json). Sigue «Proponer ideas» de la skill.`,
+      `Propón ideas de ${vertical ? 'video vertical (TikTok, Instagram y YouTube Shorts)' : 'video largo'} para el canal «${c.canal.nombre}» con lo que hay en esta carpeta: canal.json y resumen.json (lo ya contado de investigacion.json). Sigue «Proponer ideas» de la skill.`,
       c.ideas &&
         [
           'Ya hay ideas de una vuelta anterior (ideas.json). Hermit ya la guardó en anteriores/, así que puedes reescribir el archivo: mejora las que sigan valiendo, quita las que la investigación nueva desmienta y no repitas las descartadas de estado.json.',
@@ -757,6 +815,135 @@ export function ideas(
     return meta
   }
 
+  // ── Buscar un nicho (`nichos.ts`) ──────────────────────────────────────────────────────────────────────────────────
+
+  const busqueda = () => leer<BusquedaNichos>(NICHOS, 'busqueda.json')
+  const midiendoNichos = () => trabajos.get(NICHOS)?.estado === 'trabajando'
+  /** TikTok e Instagram, solo si su navegador de investigación ya se usó: no se abre uno a quien nunca lo conectó. */
+  const otrasRedes = () => existsSync(join(app, 'data', 'investigacion', 'perfil'))
+
+  /** La búsqueda. Si el agente ya dejó sus nichos, los limpia y los fija: desde ahí solo los cambia la persona. */
+  function busquedaAlDia(): BusquedaNichos | null {
+    const b = busqueda()
+    if (!b || b.nichos) return b
+    const nichos = limpiarNichos(leer(NICHOS, 'nichos.json'), b.respuestas, cards())
+    if (!nichos.length) return b
+    // Antes de haber nichos no hay nada medido: las cifras salen solo de lo que lea Hermit desde aquí.
+    rmSync(join(carpeta(NICHOS), 'investigacion.json'), { force: true })
+    escribir(NICHOS, 'busqueda.json', { ...b, nichos })
+    return { ...b, nichos }
+  }
+  /** Quita o suma nichos. Lo ya medido de los demás no cambia. */
+  function cambiarNichos(cambio: (nichos: Nicho[]) => Nicho[]) {
+    const b = busquedaAlDia()
+    if (!b) throw new Error('Contesta primero las preguntas.')
+    // Con uno puesto, los que está escribiendo ya no entrarían.
+    if (!b.nichos && activos(NICHOS).length) throw new Error('El agente está pensando en nichos: espera a que termine.')
+    escribir(NICHOS, 'busqueda.json', { ...b, nichos: cambio(b.nichos ?? []) })
+    avisar({ type: 'ideas', canalId: NICHOS })
+  }
+  function sumarNicho({ nombre, semillas }: z.output<typeof SumarNicho>) {
+    cambiarNichos((nichos) => {
+      if (nichos.length >= MAX_CON_TUYOS) throw new Error(`Son ${nichos.length} nichos: quita uno antes de sumar otro.`)
+      const nuevo = nichoTuyo(`t${Date.now().toString(36)}`, nombre, semillas)
+      if (nichos.some((n) => n.nombre.toLowerCase() === nuevo.nombre.toLowerCase()))
+        throw new Error('Ese nicho ya está en la comparación.')
+      return [...nichos, nuevo]
+    })
+  }
+
+  /** «Buscar nichos»: el agente los propone en su hilo. Lo de la búsqueda anterior se quita; sus canales, no. */
+  function proponerNichos(respuestas: RespuestasNicho, eleccion: Eleccion): SessionMeta {
+    if (!eleccion.model) throw new Error('Falta elegir el modelo.')
+    if (!ytdlp()) throw new Error(SIN_YTDLP)
+    if (midiendoNichos()) throw new Error('Está midiendo nichos: detenlo antes de buscar otros.')
+    if (activos(NICHOS).length) throw new Error('El agente ya está pensando en nichos: espera a que termine.')
+    mkdirSync(carpeta(NICHOS), { recursive: true })
+    const meta = hilo(NICHOS, 'Buscar un nicho', pedidoDeNichos(respuestas), eleccion)
+    trabajos.delete(NICHOS)
+    for (const f of ['nichos.json', 'investigacion.json', 'registro.json', 'portadas'])
+      rmSync(join(carpeta(NICHOS), f), { recursive: true, force: true })
+    const nueva: BusquedaNichos = { respuestas, creada: Date.now(), hilo: meta.id, nichos: null, elegidos: {} }
+    escribir(NICHOS, 'busqueda.json', nueva)
+    return meta
+  }
+
+  /** Mide los nichos, o lo que falte: lo leído en los últimos 3 días no se repite. */
+  function medirNichos() {
+    const b = busquedaAlDia()
+    if (!b?.nichos?.length) throw new Error('Aún no hay nichos que medir.')
+    if (midiendoNichos()) throw new Error('Ya los está midiendo.')
+    const { canal, ligera } = rondaDe(b.nichos, b.respuestas, otrasRedes())
+    // De qué nicho es lo que se está leyendo, para decirlo.
+    const deQuien = (fase: string) =>
+      b.nichos!.find((_, i) => ligera.grupos[i].some((f) => fase.includes(`«${f}»`) || fase.endsWith(` · ${f}`)))
+    const decir = (fase: string) => {
+      const n = deQuien(fase)
+      return n ? `${n.nombre} · ${fase}` : fase
+    }
+    lanzar(NICHOS, canal, { ligera, decir })
+  }
+
+  /** El nicho elegido se vuelve un canal, con su perfil puesto y lo que se midió como primera investigación. */
+  function elegirNicho(nichoId: string): Canal {
+    const b = busqueda()
+    const nicho = b?.nichos?.find((n) => n.id === nichoId)
+    if (!b || !nicho) throw new Error('No encuentro ese nicho.')
+    const ya = b.elegidos[nichoId] && leer<Canal>(b.elegidos[nichoId], 'canal.json')
+    if (ya) return ya
+    const inv = investigacion(NICHOS)
+    if (!inv || !medirNicho(nicho, b.respuestas, inv).medidas.length)
+      throw new Error('Ese nicho aún no se midió: espera a su primera búsqueda.')
+    const canal = guardarCanal(perfilDe(nicho, b.respuestas))
+    const suya = investigacionDe(inv, canal)
+    escribir(canal.id, 'investigacion.json', suya)
+    const portadas = join(carpeta(NICHOS), 'portadas')
+    if (existsSync(portadas)) {
+      mkdirSync(join(carpeta(canal.id), 'portadas'), { recursive: true })
+      for (const v of suya.videos)
+        if (existsSync(join(portadas, `${v.id}.jpg`)))
+          copyFileSync(join(portadas, `${v.id}.jpg`), join(carpeta(canal.id), 'portadas', `${v.id}.jpg`))
+    }
+    escribirResumen(canal.id)
+    b.elegidos[nichoId] = canal.id
+    escribir(NICHOS, 'busqueda.json', b)
+    avisar({ type: 'ideas', canalId: NICHOS })
+    return canal
+  }
+
+  function estadoNichos(): EstadoNichos {
+    const b = busquedaAlDia()
+    const inv = investigacion(NICHOS)
+    const s = b?.hilo ? sessions.meta(b.hilo) : undefined
+    const medidos = b?.nichos?.map((n) => {
+      const canalId = b.elegidos[n.id]
+      return medirNicho(
+        n,
+        b.respuestas,
+        inv,
+        canalId && existsSync(join(carpeta(canalId), 'canal.json')) ? canalId : undefined
+      )
+    })
+    return {
+      respuestas: b?.respuestas ?? null,
+      creada: b?.creada,
+      hilo: s && { id: s.id, title: s.title, running: s.running || !!s.background?.length },
+      // Mientras se miden no cambian de sitio.
+      nichos: medidos ? (midiendoNichos() ? medidos : ordenar(medidos)) : null,
+      ...cuantoFalta(
+        (medidos ?? []).filter((n) => n.faltan),
+        (frase) =>
+          !inv?.terminos.some((t) => t.termino === frase && !t.cortado && t.red !== 'tiktok' && t.red !== 'instagram'),
+        !!b && esVerticalDe(b.respuestas) && !llaveYoutube()
+      ),
+      trabajo: trabajos.get(NICHOS) ?? leer<TrabajoYT>(NICHOS, 'registro.json'),
+      api: !!llaveYoutube(),
+      ytdlp: !!ytdlp(),
+      meta: !!tokenMeta(),
+      otrasRedes: otrasRedes()
+    }
+  }
+
   /** Las rutas `/api/ideas/…`. Devuelve si atendió la petición. */
   async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const path = url.pathname
@@ -787,7 +974,22 @@ export function ideas(
       const m = /^\/api\/ideas\/([\w-]+)(?:\/(\w+))?$/.exec(path)
       if (!m) return false
       const [, id, accion] = m
-      if (!existsSync(join(carpeta(id), 'canal.json'))) return json(res, 404, { error: 'No existe ese canal.' })
+      if (id === NICHOS) {
+        if (!accion && !post) return json(res, 200, estadoNichos())
+        if (accion === 'proponer' && post) {
+          const { respuestas, ...eleccion } = await body(req, ProponerNichos)
+          return json(res, 200, proponerNichos(respuestas, eleccion))
+        }
+        if (accion === 'sumar' && post) return (sumarNicho(await body(req, SumarNicho)), json(res, 200, { ok: true }))
+        if (accion === 'quitar' && post) {
+          const { nichoId } = await body(req, ElegirNicho)
+          return (cambiarNichos((ns) => ns.filter((n) => n.id !== nichoId)), json(res, 200, { ok: true }))
+        }
+        if (accion === 'medir' && post) return (medirNichos(), json(res, 200, { ok: true }))
+        if (accion === 'elegir' && post) return json(res, 200, elegirNicho((await body(req, ElegirNicho)).nichoId))
+        // Detenerlo y las cuentas de investigación son como en un canal.
+        if (!['detener', 'tiktok', 'navegador'].includes(accion ?? '')) return false
+      } else if (!existsSync(join(carpeta(id), 'canal.json'))) return json(res, 404, { error: 'No existe ese canal.' })
       if (!accion && !post) return json(res, 200, completo(id))
 
       if (accion === 'hilo' && !post) {
@@ -865,7 +1067,7 @@ export function ideas(
   function ocupado(): string | null {
     const t = [...trabajos.values()].find((t) => t.estado === 'trabajando')
     return t
-      ? `Se está investigando en Ideas («${leer<Canal>(t.canalId, 'canal.json')?.nombre ?? t.canalId}»). Espera a que termine, o detenla.`
+      ? `Se está investigando en Ideas («${t.canalId === NICHOS ? 'Buscar un nicho' : (leer<Canal>(t.canalId, 'canal.json')?.nombre ?? t.canalId)}»). Espera a que termine, o detenla.`
       : null
   }
 

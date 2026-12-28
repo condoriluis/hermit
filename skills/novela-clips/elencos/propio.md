@@ -8,8 +8,8 @@ Una telenovela en 3D con los personajes que diga el usuario: los que describe, l
   se ve cada uno y qué se traen entre ellos. Lo que falte de cada uno (la ropa, el color, la voz) proponlo tú.
 - **Si manda imágenes suyas**, son la referencia de la hoja del personaje: pásalas en `referencias` y conserva su forma,
   sus colores y sus rasgos. No las cambies ni las muevas.
-- **Un mismo mundo.** Todos comparten la clase de personaje (animales, objetos, criaturas, personas inventadas), la luz y el
-  acabado 3D: el que parece de otra película rompe la novela.
+- **Una misma familia.** Todos comparten la clase de personaje (animales, objetos, criaturas, personas inventadas) y el acabado
+  3D: el que parece de otra película rompe la novela. La luz y los lugares los pone el mundo ([`MUNDOS.md`](../MUNDOS.md)).
 - **El drama** sale de lo que son: lo que solo le puede pasar a ese personaje. Traición, familia, dinero, un secreto, un
   castigo; dicho serio, que se entienda sin conocerlos.
 

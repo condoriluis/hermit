@@ -24,7 +24,9 @@ function revisa(
   cambia?: (a: { datos: Doc; momentos: Doc; guion: string }) => string | undefined,
   mas: string[] = []
 ) {
-  const dir = mkdtempSync(join(tmpdir(), 'hermit-datos-'))
+  // Dentro de su propia carpeta: `--revisa` mira los videos de al lado, y ahí no hay ninguno.
+  const casa = mkdtempSync(join(tmpdir(), 'hermit-datos-'))
+  const dir = join(casa, 'datos-prueba')
   try {
     cpSync(join(PROYECTOS, nombre), dir, { recursive: true })
     if (cambia) {
@@ -42,7 +44,7 @@ function revisa(
     const r = py([join(SKILL, 'scripts', 'hacer.py'), '--en', dir, '--revisa', ...mas])
     return { bien: r.status === 0, dice: (r.stdout + r.stderr).replace(/\r\n/g, '\n') }
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    rmSync(casa, { recursive: true, force: true })
   }
 }
 const tabla = (d: Doc, id: string) => (d.tablas as Suelto)[id]
@@ -117,7 +119,8 @@ test('para monetizar: --revisa avisa del guion corto y, con la voz, para contand
   skip: !!spawnSync('ffmpeg', ['-version']).error
 }, () => {
   const con = (valor: unknown, voz?: number) => {
-    const dir = mkdtempSync(join(tmpdir(), 'hermit-datos-'))
+    const casa = mkdtempSync(join(tmpdir(), 'hermit-datos-'))
+    const dir = join(casa, 'datos-prueba')
     try {
       cpSync(join(PROYECTOS, 'bicicletas'), dir, { recursive: true })
       const m = JSON.parse(readFileSync(join(dir, 'momentos.json'), 'utf8'))
@@ -130,7 +133,7 @@ test('para monetizar: --revisa avisa del guion corto y, con la voz, para contand
       const r = py([join(SKILL, 'scripts', 'hacer.py'), '--en', dir, '--revisa'])
       return { bien: r.status === 0, dice: r.stdout + r.stderr }
     } finally {
-      rmSync(dir, { recursive: true, force: true })
+      rmSync(casa, { recursive: true, force: true })
     }
   }
   const corto = con(true)
@@ -404,6 +407,20 @@ test('un tramo largo se acerca y se aleja solo, y la línea siempre tiene su pun
   for (let f = g.f0 + 40; f < g.f1; f += 6) {
     const r = linea(g, f, ed.letra, () => 'x')
     assert.ok(r.rotulos.length >= 2, `sin línea a la vista en el cuadro ${f} (va por ${posicion(g.marcas, f)})`)
+  }
+})
+
+test('la misma historia sale igual, byte a byte, en dos corridas de Python', () => {
+  const antes = process.env.PYTHONHASHSEED
+  try {
+    const corridas = ['1', '2', '3'].map((semilla) => {
+      process.env.PYTHONHASHSEED = semilla
+      return JSON.stringify(edicion('frutas', 'vertical'))
+    })
+    assert.equal(new Set(corridas).size, 1, 'el orden cambia de una corrida a otra')
+  } finally {
+    if (antes === undefined) delete process.env.PYTHONHASHSEED
+    else process.env.PYTHONHASHSEED = antes
   }
 })
 

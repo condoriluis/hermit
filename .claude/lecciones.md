@@ -13,7 +13,7 @@ aquí en la misma sesión, por PR.
 - Commit, push a ramas compartidas, fusión y etiquetas solo con su aprobación. Las etiquetas las crea él.
 - Nada de parches ni inventos: cada arreglo quita la causa, con un diseño limpio. Nada se rompe.
 - Solo el agente principal habla con el dueño. Los demás agentes le reportan al principal, nunca al dueño.
-- Al pedir una fusión se dice el PR, qué cambia, las comprobaciones propias y el estado del CI en los 3 sistemas, y se
+- Al pedir una fusión se dice el PR, qué cambia, las comprobaciones propias y el estado del CI en los 4 sistemas, y se
   pregunta en un párrafo aparte.
 
 ## El equipo
@@ -26,7 +26,7 @@ aquí en la misma sesión, por PR.
 - El principal revisa cada PR: corre él mismo `npm run typecheck`, `npm test` y `npm run comprobar-skills`, prueba el
   cambio, espera el CI y deja un comentario de revisión. Luego pide la fusión al dueño.
 - Al entregar un agente, el principal comprueba punto por punto que hizo todo lo pedido: cada criterio de aceptación de
-  la issue, cada punto de su encargo, solo los archivos de la issue, el test que falla sin el arreglo, el CI en los 3
+  la issue, cada punto de su encargo, solo los archivos de la issue, el test que falla sin el arreglo, el CI en los 4
   sistemas, el autor y el cierre de cada commit y la limpieza. Si algo falta, está mal o tiene errores, se lo devuelve al
   mismo agente para corregirlo en el mismo PR, y vuelve a revisar hasta que esté completo. Solo entonces avisa al dueño.
 - Tras fusionar: se cierra la issue y se borran la copia de trabajo y las ramas del agente, para que nadie arrastre
@@ -47,8 +47,8 @@ aquí en la misma sesión, por PR.
 - Las ramas salen de `desarrollo` y vuelven a ella por PR; una spec grande trabaja en `spec/NN-<nombre>` y sus fases
   entran ahí por PR. Se fusiona con «Rebase and merge», nunca squash.
 - `main` y `desarrollo` están protegidas: PR obligatorio, los 5 trabajos del CI en verde e historia lineal.
-- Los PR hacia una rama `spec/...` no corren el CI: el PR final de la spec hacia `desarrollo` lo corre en Windows, Mac
-  y Linux, y ahí aparecen los fallos de un solo sistema.
+- Los PR hacia una rama `spec/...` solo corren `calidad` y Ubuntu. El principal pide los cuatro sistemas (Ubuntu, Windows
+  y dos Mac) sobre la rama del agente con `comprobar.yml`, para no descubrir en el PR final los fallos de uno solo.
 - Solo `gh api` (REST). Las specs, issues y PR se escriben en inglés; el código, los comentarios y los documentos, en
   español.
 

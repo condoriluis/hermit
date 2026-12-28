@@ -33,7 +33,7 @@ from bancos import es_local, revisar_item  # noqa: E402
 from comp import Comp, esc, fr  # noqa: E402
 from declaracion import EM, caja, con_huecos, marca_de  # noqa: E402
 from director import tarjeta_reddit  # noqa: E402
-from subtitulos import linea  # noqa: E402
+from subtitulos import palabras_vistas  # noqa: E402
 from momentos import anclar  # noqa: E402
 from tramos import desde_de, es_clip, velocidad_de  # noqa: E402
 
@@ -842,8 +842,8 @@ def subtitulos(c: Comp, lineas: list, tono: str, z: int = 2000) -> None:
     letra = round(min(c.ancho, c.alto) * parte)
     abajo = round(c.alto * (0.255 if c.alto > c.ancho else 0.07))
     for g in lineas:
-        palabras = [(a, b, linea(t)) for a, b, t in g if linea(t)]
-        if not palabras or palabras[-1][1] - palabras[0][0] < 1 / c.fps:
+        palabras = palabras_vistas(g)
+        if palabras[-1][1] - palabras[0][0] < 1 / c.fps:
             continue
         partes = []
         for a, b, t in palabras:

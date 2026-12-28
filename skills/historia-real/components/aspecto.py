@@ -2,14 +2,11 @@
 
 `momentos.json` lo dice en `aspecto`: `{"letra": "prensa", "color": "oxido", "trama": "papel"}`. Cada letra trae además
 su manera de componer (dónde se alinea el texto, cómo se enseña una foto, cómo va su fecha), así que dos historias con
-otra letra no son la misma plantilla con otras palabras. Dos historias vecinas no repiten letra y color a la vez
-(`repetido`, lo mira `hacer.py --revisa`).
+otra letra no son la misma plantilla con otras palabras. Si una vecina ya lleva la misma letra con el mismo color,
+`hacer.py --revisa` lo avisa.
 
 Las fuentes son las de `video-base/assets/fonts`; aquí no hay ninguna copia.
 """
-import json
-from pathlib import Path
-
 # Cada fuente: su archivo en video-base/assets/fonts y su nombre en `declaracion.EM` (lo que ocupa cada carácter).
 FUENTES = {
     "Playfair Display": ("PlayfairDisplay-Bold.ttf", "Playfair Display"),
@@ -65,38 +62,8 @@ COLORES = {
 }
 TRAMAS = ("papel", "cuadricula", "puntos", "lisa")
 CLAVES = {"letra": LETRAS, "color": COLORES, "trama": TRAMAS}
-# Cuántas historias vecinas, las más nuevas, no pueden compartir letra y color con esta.
-VECINAS = 6
-
-
-def errores(a) -> list[str]:
-    """Lo que falla de `aspecto`: hay que elegir las tres cosas, no hay una por defecto."""
-    if not isinstance(a, dict):
-        return ['falta `aspecto`: {"letra", "color", "trama"}, elegidos para esta historia']
-    malos = []
-    for clave, hay in CLAVES.items():
-        if a.get(clave) not in hay:
-            malos.append(f"aspecto: `{clave}` es {', '.join(hay)}" + (f", no «{a[clave]}»" if a.get(clave) else ""))
-    if sobran := set(a) - set(CLAVES):
-        malos.append(f"aspecto: clave(s) que no van: {', '.join(sorted(sobran))}")
-    return malos
-
-
-def repetido(proyecto: Path, a: dict) -> str | None:
-    """La historia vecina (otra carpeta junto a esta), de las más nuevas, que ya usa la misma letra con el mismo color."""
-    vecinas = []
-    for f in proyecto.parent.glob("*/momentos.json"):
-        if f.parent.resolve() == proyecto.resolve():
-            continue
-        try:
-            otro = json.loads(f.read_text(encoding="utf-8-sig")).get("aspecto")
-            vecinas.append((f.stat().st_mtime, f.parent.name, otro))
-        except (OSError, ValueError, AttributeError):
-            continue
-    for _, nombre, otro in sorted(vecinas, key=lambda v: v[0], reverse=True)[:VECINAS]:
-        if isinstance(otro, dict) and (otro.get("letra"), otro.get("color")) == (a.get("letra"), a.get("color")):
-            return nombre
-    return None
+# Lo que hace distinta una historia de su vecina (`variedad.avisos` de video-base): con otra trama se ven igual.
+DISTINGUEN = {"letra": LETRAS, "color": COLORES}
 
 
 def es_claro(a: dict) -> bool:
