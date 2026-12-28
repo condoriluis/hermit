@@ -10,7 +10,7 @@
  */
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import { AbsoluteFill, continueRender, delayRender, getRemotionEnvironment, staticFile, useCurrentFrame } from "remotion";
-import { anunciaEscenas, Capas, Entrada, enVivo, Escenas, mueveCapa, numeros, Pistas, type Clip, type Sonido } from "./capas";
+import { anunciaEscenas, Capas, desenfoque, Entrada, enVivo, Escenas, mueveCapa, numeros, Pistas, type Clip, type Sonido } from "./capas";
 import json from "./edicion.json";
 import { conCapas, entradaEn, leerEdicion, type Edicion } from "./edicion";
 import geometria from "./geometria.json";
@@ -164,7 +164,7 @@ export const Mapas: FC = () => {
   const apaga = Math.max(0, ...M.velos.map((v) => (frame >= v.f0 - 6 && frame < v.f1 + 8 ? Math.min(tope((frame - v.f0 + 7) / 12), tope((v.f1 + 8 - frame) / 12)) : 0)));
   const entrada = vista ? entradaEn(frame, datos.escenas, vista.edicion) : null;
   return (
-    <AbsoluteFill className="ma-marco" data-aspecto={datos.aspecto} data-formato={formato}>
+    <AbsoluteFill className="ma-marco" data-aspecto={datos.aspecto} data-formato={formato} style={{ filter: desenfoque(entrada) }}>
       <style>{css}</style>
       <AbsoluteFill style={{ isolation: "isolate" }}>
         <div ref={raiz} className="ma-cuadro" style={{ width: datos.ancho, height: datos.alto }}>

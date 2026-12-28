@@ -23,8 +23,8 @@ export type Edicion = { escenas?: Record<string, EscenaEdicion>; capas?: Record<
 export const DURACION_ENTRADA: Record<Entrada, number> = { desenfoque: 8, destello: 10, fundido: 14 };
 
 /** La entrada que toca en este cuadro para las escenas del montaje (`datos.escenas`): `k` de 0 (recién entra) a 1 (ya
- *  está), o null. Las escenas van por su `nombre`, que es su id en `edicion.json`. El tipo va con su forma. Las
- *  tres se pintan como capa encima del cuadro: un `filter` en él mezclaría sus bordes con lo que hay fuera. */
+ *  está), o null. Las escenas van por su `nombre`, que es su id en `edicion.json`. El tipo va con su forma. El
+ *  destello y el fundido se pintan como capa encima del cuadro; el desenfoque, con un `filter` en él. */
 export type EntradaFx = { tipo: "desenfoque"; k: number } | { tipo: "destello" | "fundido"; k: number };
 export const entradaEn = (f: number, escenas: { nombre: string; f0: number }[], ed: Edicion): EntradaFx | null => {
   for (const e of escenas) {

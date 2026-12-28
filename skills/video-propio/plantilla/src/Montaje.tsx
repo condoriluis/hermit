@@ -362,10 +362,18 @@ const Encima: FC = () => {
   });
 };
 
+/** El `filter` de «Desenfoque», para el cuadro entero: borroso y con el alfa otra vez a 1 (`#opaco`, que pone `Opaco`), que en
+ *  los bordes baja al mezclarse con lo que hay fuera y dejaría una línea gris. No es una capa con `backdrop-filter`: con el
+ *  cuadro reducido, como en la previa del Editor, Chromium refleja la imagen. */
+const desenfoque = (entrada: EntradaFx | null) => (entrada?.tipo === "desenfoque" ? `blur(${(1 - entrada.k) * 14}px) url(#opaco)` : undefined);
+const Opaco: FC = () => (
+  <svg width="0" height="0" style={{ position: "absolute" }}><filter id="opaco" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB"><feComponentTransfer><feFuncA type="linear" slope="0" intercept="1" /></feComponentTransfer></filter></svg>
+);
+
 /** La entrada de una escena elegida a mano: un desenfoque que se aclara, un destello que se apaga o un
  *  fundido desde el negro. */
 const Entrada: FC<EntradaFx> = ({ tipo, k }) => {
-  if (tipo === "desenfoque") return <AbsoluteFill style={{ backdropFilter: `blur(${(1 - k) * 14}px)` }} />;
+  if (tipo === "desenfoque") return <Opaco />;
   const opacidad =
     tipo === "destello"
       ? interpolate(k, [0, 0.2, 1], [0, 0.85, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
@@ -422,7 +430,7 @@ export const Montaje: FC = () => {
   return (
     <Cambios.Provider value={cambios}>
     <Suyos.Provider value={suyos}>
-    <AbsoluteFill style={{ background: "#000" }}>
+    <AbsoluteFill style={{ background: "#000", filter: desenfoque(entrada) }}>
       <style>{css}</style>
       {D.escenas.map((e, i) => {
         const L = Math.max(0, e.desde - F);

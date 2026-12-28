@@ -77,9 +77,10 @@ const Cuadro: React.FC = () => {
   const borroso = Math.max(t.borroso, entrada?.tipo === "desenfoque" ? 1 - entrada.k : 0);
   return (
     <AbsoluteFill lang={LANG} style={{ backgroundColor: fondo }}>
-      <AbsoluteFill>
+      <Opaco />
+      <AbsoluteFill style={{ backgroundColor: fondo, filter: desenfoque(borroso * 14) }}>
         <CamaraContexto.Provider value={camara}>
-          <AbsoluteFill>
+          <AbsoluteFill style={{ backgroundColor: fondo, filter: desenfoque(barrido) }}>
             <Mundo planos={PLANOS}>
               <Escena3D />
             </Mundo>
@@ -95,15 +96,13 @@ const Cuadro: React.FC = () => {
             <TemaContexto.Provider value={t.tema}>
               <Escena />
             </TemaContexto.Provider>
-            {/* Los desenfoques van encima y no como `filter`: así los bordes no se mezclan con lo que hay fuera del cuadro. */}
-            {barrido ? <AbsoluteFill style={{ backdropFilter: `blur(${barrido}px)` }} /> : null}
           </AbsoluteFill>
         </CamaraContexto.Provider>
         {/* El gancho va en el titular, enorme; los subtítulos siguen desde la frase de después. */}
         {TITULAR && f <= hastaTitular ? <Titular /> : <Subtitulos texto={t.color("texto")} tenue={t.color("tenue")} />}
         <ContadorVivo />
         {CON_PERSONAJE ? <Personaje {...PERSONAJE} /> : null}
-        {borroso ? <AbsoluteFill style={{ backdropFilter: `blur(${borroso * 14}px)`, backgroundColor: `rgba(122, 122, 122, ${borroso * 0.25})` }} /> : null}
+        {borroso ? <AbsoluteFill style={{ backgroundColor: `rgba(122, 122, 122, ${borroso * 0.25})` }} /> : null}
         {entrada && entrada.tipo !== "desenfoque" ? <Entrada entrada={entrada} fondo={fondo} /> : null}
       </AbsoluteFill>
       <Audio src={staticFile("voz.wav")} />
@@ -112,6 +111,14 @@ const Cuadro: React.FC = () => {
     </AbsoluteFill>
   );
 };
+
+/** El `filter` de un desenfoque: borroso y con el alfa otra vez a 1 (`#opaco`, que pone `Opaco`), que en los bordes baja al
+ *  mezclarse con lo que hay fuera y dejaría una línea. No es una capa con `backdrop-filter`: con el cuadro reducido, como en
+ *  la previa del Editor, Chromium refleja la imagen. */
+const desenfoque = (px: number) => (px ? `blur(${px}px) url(#opaco)` : undefined);
+const Opaco: React.FC = () => (
+  <svg width="0" height="0" style={{ position: "absolute" }}><filter id="opaco" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB"><feComponentTransfer><feFuncA type="linear" slope="0" intercept="1" /></feComponentTransfer></filter></svg>
+);
 
 /** La entrada de una escena elegida a mano: un destello que se apaga o un fundido desde el fondo del video. */
 const Entrada: React.FC<{ entrada: { tipo: "destello" | "fundido"; k: number }; fondo: string }> = ({ entrada, fondo }) => {

@@ -306,7 +306,7 @@ export const Historia: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   // fundido se suman al corte de siempre, sin tocar la línea GSAP de los textos.
   const entrada = vista ? entradaEn(frame, datos.escenas, vista.edicion) : null;
   return (
-    <AbsoluteFill style={{ background: "#000" }}>
+    <AbsoluteFill style={{ background: "#000", filter: desenfoque(entrada) }}>
       <style>{css}</style>
       <AbsoluteFill style={{ isolation: "isolate" }}>
         <div ref={raiz} className="his-frame" style={{ width: datos.ancho, height: datos.alto }}>
@@ -396,10 +396,18 @@ function repartir(tl: gsap.core.Timeline, raiz: HTMLElement) {
   }
 }
 
+/** El `filter` de «Desenfoque», para el cuadro entero: borroso y con el alfa otra vez a 1 (`#opaco`, que pone `Opaco`), que en
+ *  los bordes baja al mezclarse con lo que hay fuera y dejaría una línea gris. No es una capa con `backdrop-filter`: con el
+ *  cuadro reducido, como en la previa del Editor, Chromium refleja la imagen. */
+const desenfoque = (entrada: EntradaFx | null) => (entrada?.tipo === "desenfoque" ? `blur(${(1 - entrada.k) * 14}px) url(#opaco)` : undefined);
+const Opaco: FC = () => (
+  <svg width="0" height="0" style={{ position: "absolute" }}><filter id="opaco" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB"><feComponentTransfer><feFuncA type="linear" slope="0" intercept="1" /></feComponentTransfer></filter></svg>
+);
+
 /** La entrada de una escena elegida a mano: un desenfoque que se aclara, un destello que se apaga o un
  *  fundido desde el negro. */
 const Entrada: FC<{ entrada: EntradaFx }> = ({ entrada }) => {
-  if (entrada.tipo === "desenfoque") return <AbsoluteFill style={{ backdropFilter: `blur(${(1 - entrada.k) * 14}px)` }} />;
+  if (entrada.tipo === "desenfoque") return <Opaco />;
   const opacidad =
     entrada.tipo === "destello"
       ? interpolate(entrada.k, [0, 0.2, 1], [0, 0.85, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
