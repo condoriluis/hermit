@@ -43,6 +43,7 @@ import medidas  # noqa: E402
 from medidas import mide, parte  # noqa: E402
 from momentos import palabras_de  # noqa: E402
 from revisar import FORMATOS, PARTES, RESERVADO, archivos_de, partes_de, reloj_de, tratamiento_de  # noqa: E402
+from subtitulos import palabras_vistas  # noqa: E402
 
 CUADRO = 1 / FPS
 # Lo que tarda la cámara en estar casi quieta sobre lo que toca.
@@ -1303,11 +1304,7 @@ NOMBRES = {"hora": "Hora", "mapa": "Mapa", "recorte": "Recorte", "cronologia": "
 
 def estilo_de_subtitulos(a: dict) -> dict:
     """El estilo que mide `grupos_de_lineas` (subtitulos.py): la letra de los textos de este caso."""
-    return {"palabras": 5, "archivo": aspecto.FUENTES[aspecto.EPOCAS[a["epoca"]]["texto"]][0], "tam_v": 0.054, "tam_h": 0.03}
-
-
-def limpia(texto: str) -> str:
-    return re.sub(r"[{}\\]", "", texto).strip().rstrip(".,;:")
+    return {"palabras": 5, "archivo": aspecto.FUENTES[aspecto.EPOCAS[a["epoca"]]["texto"]][0], "tam_v": 0.054, "tam_h": 0.03, "lados": 110, "punto": False}
 
 
 def se_lee(momentos_t: list[dict], ini: float, dicho: str) -> bool:
@@ -1322,8 +1319,8 @@ def subtitulos(c: Comp, a: dict, lineas: list, formato: str, momentos_t: list[di
     tam = round(ancho * e["tam_v" if v else "tam_h"])
     em = aspecto.FUENTES[aspecto.EPOCAS[a["epoca"]]["texto"]][1]
     for g in lineas:
-        palabras = [(i, f, limpia(t)) for i, f, t in g if limpia(t)]
-        if not palabras or palabras[-1][1] - palabras[0][0] < CUADRO or se_lee(momentos_t, palabras[0][0], " ".join(t for _, _, t in palabras)):
+        palabras = palabras_vistas(g, punto=False)
+        if palabras[-1][1] - palabras[0][0] < CUADRO or se_lee(momentos_t, palabras[0][0], " ".join(t for _, _, t in palabras)):
             continue
         partes = []
         for ini, fin, t in palabras:
@@ -1332,7 +1329,7 @@ def subtitulos(c: Comp, a: dict, lineas: list, formato: str, momentos_t: list[di
             c.at(f'tl.set("#{w}",{{className:"w on"}},{fr(ini):.4f});')
             c.at(f'tl.set("#{w}",{{className:"w"}},{fr(fin):.4f});')
         c.clip(palabras[0][0], palabras[-1][1],
-               f'<div class="exp-pie-video" style="bottom:{500 if v else 56}px"><div class="exp-subtitulo" style="font-size:{tam}px"{caja(ancho - 220, tam, em)}>{" ".join(partes)}</div></div>',
+               f'<div class="exp-pie-video" style="bottom:{500 if v else 56}px"><div class="exp-subtitulo" style="font-size:{tam}px"{caja(ancho - 2 * e["lados"], tam, em)}>{" ".join(partes)}</div></div>',
                90000, pieza="subtitulo", style="inset:0")
 
 

@@ -1165,7 +1165,8 @@ test('política: el subtítulo no lleva comillas, y las monedas no tocan su rót
   const [textos, aires] = python(`import analisis
 from comp import Comp
 c = Comp(9, 1920, 1080, cid="x")
-analisis.subtitulos(c, [[(0, 1, "ninguno"), (1, 2, "«incluyó"), (2, 3, "“esto”"), (3, 4, "otras»")]], "horizontal", "Anton")
+dichas = [(0, 1, "ninguno"), (1, 2, "«incluyó"), (2, 3, "“esto”"), (3, 4, "otras»")]
+analisis.subtitulos(c, analisis.lineas_de(dichas, "horizontal", {"diseno": "pleno"}), "horizontal", "Archivo")
 print(json.dumps([c.els[0]["html"], [[analisis._pie(k, n, 1060), min(1060 / n * 0.94, 270) * 0.86 * 0.16] for k in ("monedas",) for n in (2, 5, 12)]]))`) as [
     string,
     [number, number][]

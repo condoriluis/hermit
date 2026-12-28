@@ -565,19 +565,20 @@ test('un proyecto nuevo nace con su mundo, y sin él se le pide', () => {
 
 /*
  * Los proyectos de antes: la edición de `components/escenas.py` para las dos historias de `historia-narrada.prueba.json` en
- * los cinco tonos, medida con el código anterior a esta issue. Si una de estas cambia, un video ya hecho saldría distinto.
+ * los cinco tonos, medida con el código anterior a esta issue. Si una de estas cambia, un video ya hecho saldría distinto al
+ * hacerlo otra vez. La issue 774 las volvió a medir: solo cambian sus subtítulos, que ahora llevan sus signos.
  */
 const DE_ANTES: Record<string, string> = {
-  'vertical noche': '86fd36e28a363e0465063a28ab50a0340a4b76a6',
-  'vertical hogar': '3d35125fa2fd1afb8f0e1073097c029df787b979',
-  'vertical frio': '2dcbcdd92f308cef1cf74ef2e5a6bff6e5439fae',
-  'vertical papel': 'ec0b17ce3adccba0f598a006ae6704a9ae9872f0',
-  'vertical calle': '9591ec09d812dad210efd20aefc5fbb233ce734a',
-  'horizontal noche': 'ad7d8e63612bb311fc4e35e4cfaa71a52f0293e7',
-  'horizontal hogar': 'f4ae16f7a326d551843ed659bbf92a928f1b3373',
-  'horizontal frio': '409c4d8a616151a4f339bd0e13369ad618737b27',
-  'horizontal papel': '617cc944b7901cd0883f96afbc43e79d2506a5db',
-  'horizontal calle': '8d3a364d462c9eaa898a3fd626772c90d0e05e94'
+  'vertical noche': '879d9c02b4346c6e555d09dd7abcd4878ba3faca',
+  'vertical hogar': '050f41959a8baf9fbd55db037073393513af4141',
+  'vertical frio': 'b52f789bc4462af5aa32ca001abe4806047af4db',
+  'vertical papel': '782386d9281be6967e6a22cdabc8fdd5559f8ea8',
+  'vertical calle': '213e26a6227f7e3859fbe604bedd5272e7fdd557',
+  'horizontal noche': '5074dc61b60d6b08ab8f01905974c594fc43ec03',
+  'horizontal hogar': '2fc530ad7d89ebf49783be476c971fbb2cb10eac',
+  'horizontal frio': '9131c0b858ca1d5000585ebee7285a69ae662623',
+  'horizontal papel': 'c98f222751ca7344470e294e53d957a79b595d03',
+  'horizontal calle': '90cafac816b51154f26ea4789b274d5d3e5d832f'
 }
 
 test('un proyecto de antes, sin `mundo`, da la misma edición byte por byte', { skip: sinPillow }, () => {

@@ -38,6 +38,7 @@ from numeros import llano  # noqa: E402
 import medidas  # noqa: E402
 from medidas import cabe, mide  # noqa: E402
 from ranking import FORMATOS, barajados, fotos_de, numero, partes_de, puestos_de, se_mide, tiras_de, tomas, tratamiento_de, valor_de  # noqa: E402
+from subtitulos import palabras_vistas  # noqa: E402
 
 CUADRO = 1 / FPS
 # La letra más chica de un cuadro, en px: la que aún se lee en un teléfono, también en horizontal (a 480×270 mide 10).
@@ -972,13 +973,9 @@ def _letra_de_subtitulo(a: dict) -> str:
 
 def estilo_de_subtitulos(a: dict) -> dict:
     """El estilo que mide `grupos_de_lineas` (subtitulos.py)."""
-    palabras, v, h, _ = SUBTITULOS[a["mundo"]]
-    return {"palabras": palabras, "archivo": aspecto.FUENTES[_letra_de_subtitulo(a)][0], "tam_v": v, "tam_h": h}
-
-
-def limpia(texto: str) -> str:
-    """Una palabra como se ve en el subtítulo: con sus signos de pregunta y sin el punto ni la coma del final."""
-    return re.sub(r"[{}\\]", "", texto).strip().rstrip(".,;:")
+    palabras, v, h, mayus = SUBTITULOS[a["mundo"]]
+    return {"palabras": palabras, "archivo": aspecto.FUENTES[_letra_de_subtitulo(a)][0], "tam_v": v, "tam_h": h,
+            "lados": 90, "mayusculas": mayus, "punto": False}
 
 
 def se_lee(momentos_t: list[dict], ini: float, dicho: str) -> bool:
@@ -990,11 +987,11 @@ def se_lee(momentos_t: list[dict], ini: float, dicho: str) -> bool:
 def subtitulos(c: Comp, a: dict, lineas: list, formato: str, momentos_t: list[dict]) -> None:
     ancho, _ = FORMATOS[formato]
     v = formato == "vertical"
-    _, tv, th, mayus = SUBTITULOS[a["mundo"]]
-    tam, em = round(ancho * (tv if v else th)), aspecto.FUENTES[_letra_de_subtitulo(a)][2]
+    e, mayus = estilo_de_subtitulos(a), SUBTITULOS[a["mundo"]][3]
+    tam, em = round(ancho * e["tam_v" if v else "tam_h"]), aspecto.FUENTES[_letra_de_subtitulo(a)][2]
     for g in lineas:
-        palabras = [(i, f, limpia(t)) for i, f, t in g if limpia(t)]
-        if not palabras or palabras[-1][1] - palabras[0][0] < CUADRO or se_lee(momentos_t, palabras[0][0], " ".join(t for _, _, t in palabras)):
+        palabras = palabras_vistas(g, punto=False)
+        if palabras[-1][1] - palabras[0][0] < CUADRO or se_lee(momentos_t, palabras[0][0], " ".join(t for _, _, t in palabras)):
             continue
         partes = []
         for ini, fin, t in palabras:
@@ -1004,7 +1001,7 @@ def subtitulos(c: Comp, a: dict, lineas: list, formato: str, momentos_t: list[di
             c.at(f'tl.set("#{w}",{{className:"w"}},{fr(fin):.4f});')
         c.clip(palabras[0][0], palabras[-1][1],
                f'<div class="pst-renglon" style="bottom:{490 if v else 52}px"><div class="pst-subtitulo" style="font-size:{tam}px" '
-               f'data-caja="{ancho - 180} {tam} {em:g} 1">{" ".join(partes)}</div></div>', 90000, pieza="subtitulo", style="inset:0")
+               f'data-caja="{ancho - 2 * e["lados"]} {tam} {em:g} 1">{" ".join(partes)}</div></div>', 90000, pieza="subtitulo", style="inset:0")
 
 
 # Lo que suena al entrar cada momento; lo de dentro lo dice quien lo dibuja, con su segundo (`Cuadro.suena`).

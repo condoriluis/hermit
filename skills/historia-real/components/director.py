@@ -30,6 +30,7 @@ from declaracion import EM, caja, con_huecos, marca_de  # noqa: E402
 from hechos import contiene  # noqa: E402
 from mapa import Mapa, curva  # noqa: E402
 from revisar import FORMATOS, archivos_de, partes_de, tratamiento_de  # noqa: E402
+from subtitulos import palabras_vistas  # noqa: E402
 
 FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
 CUADRO = 1 / FPS
@@ -682,12 +683,8 @@ NOMBRES = {"capitulo": "Capítulo", "mapa": "Mapa", "ano": "Año", "documento": 
 
 def estilo_de_subtitulos(a: dict) -> dict:
     """El estilo que mide `grupos_de_lineas` (subtitulos.py): la letra de los textos de esta historia."""
-    return {"palabras": 5, "archivo": aspecto.FUENTES[aspecto.LETRAS[a["letra"]]["texto"]][0], "tam_v": 0.056, "tam_h": 0.031}
-
-
-def limpia(texto: str) -> str:
-    """Una palabra como se ve en el subtítulo: con sus signos de pregunta y sin el punto ni la coma del final."""
-    return re.sub(r"[{}\\]", "", texto).strip().rstrip(".,;:")
+    return {"palabras": 5, "archivo": aspecto.FUENTES[aspecto.LETRAS[a["letra"]]["texto"]][0], "tam_v": 0.056, "tam_h": 0.031, "lados": 80,
+            "punto": False}
 
 
 def se_lee(momentos_t: list[dict], ini: float, dicho: str) -> bool:
@@ -705,8 +702,8 @@ def subtitulos(c: Comp, a: dict, lineas: list, formato: str, momentos_t: list[di
     tam = round(ancho * e["tam_v" if v else "tam_h"])
     em = aspecto.FUENTES[aspecto.LETRAS[a["letra"]]["texto"]][1]
     for g in lineas:
-        palabras = [(i, f, limpia(t)) for i, f, t in g if limpia(t)]
-        if not palabras or palabras[-1][1] - palabras[0][0] < CUADRO:
+        palabras = palabras_vistas(g, punto=False)
+        if palabras[-1][1] - palabras[0][0] < CUADRO:
             continue
         if se_lee(momentos_t, palabras[0][0], " ".join(t for _, _, t in palabras)):
             continue
@@ -723,7 +720,7 @@ def subtitulos(c: Comp, a: dict, lineas: list, formato: str, momentos_t: list[di
             if empieza + CUADRO < t < acaba:
                 c.at(f'tl.set("#{s}",{{className:"his-subtitulo his-sub-{k}"}},{fr(t):.4f});')
         c.clip(empieza, acaba,
-               f'<div class="his-subtitulo his-sub-{clase}" id="{s}" style="font-size:{tam}px;bottom:{500 if v else 64}px"{caja(ancho - 160, tam, em)}>{" ".join(partes)}</div>',
+               f'<div class="his-subtitulo his-sub-{clase}" id="{s}" style="font-size:{tam}px;bottom:{500 if v else 64}px"{caja(ancho - 2 * e["lados"], tam, em)}>{" ".join(partes)}</div>',
                90000, pieza="subtitulo", style="inset:0")
 
 
