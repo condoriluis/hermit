@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import * as datos from '../skills/datos-animados/plantilla/src/edicion.ts'
 import * as publicidad from '../skills/publicidad/plantilla/src/edicion.ts'
+import * as explicativo from '../skills/video-explicativo/plantilla/src/edicion.ts'
 import * as historia from '../skills/historia-real/plantilla/src/edicion.ts'
 import * as base from '../skills/video-base/capas/edicion.ts'
 import * as crimen from '../skills/video-crimen/plantilla/src/edicion.ts'
@@ -33,11 +34,12 @@ const CARPETAS = [
   'video-reddit',
   'video-propio',
   'historia-real',
-  'datos-animados'
+  'datos-animados',
+  'video-explicativo'
 ].map((s) => join(s, 'plantilla', 'src'))
 // La que comparten los estilos que no llevan su copia: la pone `comunes()` de `plantilla.py`.
 CARPETAS.push(join('video-base', 'capas'))
-const ESTILOS = { publicidad, crimen, top, politica, relato, propio, historia, datos, base }
+const ESTILOS = { publicidad, crimen, top, politica, relato, propio, historia, datos, explicativo, base }
 
 const INICIO = '// ---- Lo común de las cinco plantillas con capas editables'
 const FIN = '// ---- Fin de lo común'

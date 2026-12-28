@@ -23,7 +23,7 @@ import declaracion as d  # noqa: E402
 import letras  # noqa: E402
 import tablas as T  # noqa: E402
 from comp import FPS, esc  # noqa: E402
-from subtitulos import grupos_de_lineas, linea  # noqa: E402
+from subtitulos import grupos_de_lineas, palabras_vistas  # noqa: E402
 
 QUIETO = 8.0
 FIJOS = {
@@ -308,7 +308,7 @@ def _grafica(tramo, momentos, n, m: Mesa, de, fijos, rotulos: dict, paises: dict
             va = mo.get("enfoca") or va
             claves.append({"f": ini, "caja": _caja(mo["enfoca"], paises) if mo.get("enfoca") else mundo, "resalta": va})
         base["claves"] = _reencuadra(claves, f1, lambda c, f, fin: {**c, "caja": mundo if c["caja"] != mundo else _caja(c["resalta"], paises)} if c["resalta"] else None)
-        for x in {x for c in claves for x in c["resalta"]}:
+        for x in sorted({x for c in claves for x in c["resalta"]}):
             rotulos[f"fila:{x}"] = nombres[f"fila:{x}"]
 
     elif forma == "duelo":
@@ -404,9 +404,7 @@ def _subtitulos(doc: dict, subs: list, m: Mesa, aspecto: str) -> None:
     estilo = {"palabras": 5 if m.v else 8, "archivo": letras.ARCHIVO[fuente], "tam_v": tam / util, "tam_h": tam / util}
     x = 80 if m.v else (m.ancho - ancho) // 2
     for g in grupos_de_lineas(subs, estilo, util, util * 2 if m.v else util // 2):
-        ps = [(a, b, linea(w)) for a, b, w in g if linea(w)]
-        if not ps:
-            continue
+        ps = palabras_vistas(g)
         f0, f1 = F(ps[0][0]), F(ps[-1][1])
         if f1 <= f0:
             continue

@@ -11,7 +11,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FC, type HTMLAttributes } from "react";
 import { AbsoluteFill, Audio, Easing, Sequence, continueRender, delayRender, interpolate, staticFile, useCurrentFrame } from "remotion";
 import json from "./edicion.json";
-import { conCapas, cuentaEn, entradaDe, entradaEn, leerEdicion, palabraEn, rotulosDe, type Edicion } from "./edicion";
+import { conCapas, cuentaEn, entradaDe, entradaEn, leerEdicion, palabraEn, rotulosDe, type Edicion, type EntradaFx } from "./edicion";
 import { Grafica, type Textos } from "./Graficas";
 import { llega, nace, suave, tope, type Grafico, type Letra, type Pais } from "./graficas";
 
@@ -193,11 +193,10 @@ export const Datos: FC = () => {
   }, [frame, vista]);
 
   const entrada = vista ? entradaEn(frame, datos.escenas, vista.edicion) : null;
-  const borroso = entrada?.tipo === "desenfoque" ? 1 - entrada.k : 0;
   return (
     <AbsoluteFill className="da-marco" data-aspecto={datos.aspecto}>
       <style>{css}</style>
-      <AbsoluteFill style={{ filter: borroso ? `blur(${borroso * 14}px)` : undefined }}>
+      <AbsoluteFill style={{ isolation: "isolate" }}>
         <div ref={raiz} className="da-cuadro" style={{ width: datos.ancho, height: datos.alto }}>
           <div className="da-fondo" />
           {vista
@@ -213,7 +212,7 @@ export const Datos: FC = () => {
           <Barrido f={frame} />
         </div>
       </AbsoluteFill>
-      {entrada && entrada.tipo !== "desenfoque" ? <Entrada entrada={entrada} /> : null}
+      {entrada ? <Entrada entrada={entrada} /> : null}
       {S?.musica && (
         <Sequence from={0} durationInFrames={datos.duracion} name="Música" showInTimeline={false}>
           <Audio src={ruta(S.musica.src)} name="Música" loop loopVolumeCurveBehavior="extend" volume={(f) => (S.musica?.volumen ?? 0) * gananciaMusica(f)} />
@@ -238,8 +237,10 @@ export const Datos: FC = () => {
   );
 };
 
-/** La entrada de una escena elegida a mano: un destello que se apaga o un fundido desde el negro. */
-const Entrada: FC<{ entrada: { tipo: "destello" | "fundido"; k: number } }> = ({ entrada }) => {
+/** La entrada de una escena elegida a mano: un desenfoque que se aclara, un destello que se apaga o un
+ *  fundido desde el negro. */
+const Entrada: FC<{ entrada: EntradaFx }> = ({ entrada }) => {
+  if (entrada.tipo === "desenfoque") return <AbsoluteFill style={{ backdropFilter: `blur(${(1 - entrada.k) * 14}px)` }} />;
   const opacidad =
     entrada.tipo === "destello"
       ? interpolate(entrada.k, [0, 0.2, 1], [0, 0.85, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })

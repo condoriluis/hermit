@@ -1,6 +1,6 @@
 # Elenco: frutas
 
-Una telenovela de frutas con cuerpo humano, en 3D tipo Pixar. Lo que se midió en los ejemplos está en
+Una telenovela de frutas con cuerpo humano, en 3D de animación. Lo que se midió en los ejemplos está en
 [`frutas.md`](../ejemplos/frutas.md).
 
 ## Cómo son
@@ -21,8 +21,19 @@ comparten fruta ni color de ropa: es lo único con que Veo los separa.
 - **La hoja del personaje** (paso 3), en inglés:
 
   ```text
-  3D animated character, Pixar style, a <fruit> with a human body, <rasgos>, wearing <ropa>, full body,
-  front view, standing, neutral expression, plain light background, no text
+  Stylized 3D animated character, a <fruit> with a human body, <rasgos>, large expressive eyes, thick eyebrows and a
+  flexible mouth on the fruit itself, natural fruit skin with visible pores and soft light passing through its edges,
+  wearing <ropa> of real woven fabric, full body, front view, standing, neutral expression, soft even studio light, plain
+  light background, no text
+  ```
+
+  Una ya rellena, la de una piña:
+
+  ```text
+  Stylized 3D animated character, a pineapple with a human body, a tall crown of leaves combed back like a proud hairdo and
+  one bent leaf, large expressive eyes, thick eyebrows and a flexible mouth on the fruit itself, natural fruit skin with
+  visible pores and soft light passing through its edges, wearing a green wrap dress of real woven fabric, full body, front
+  view, standing, neutral expression, soft even studio light, plain light background, no text
   ```
 
 - **El cierre del clip** (paso 6), en inglés: `static camera, no music, no subtitles, no text on screen, clean

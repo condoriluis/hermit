@@ -1,0 +1,40 @@
+{
+  "direccion": "tienda",
+  "titulo": "La Nevalta a mitad de precio",
+  "dura": [10, 18],
+  "aviso": "Marca, producto y precios inventados para probar este estilo.",
+  "producto": { "foto": "material/botella-verde.png", "focos": [[0.5, 0.12], [0.5, 0.63], [0.5, 0.31]] },
+  "planos": [
+    { "ve": "producto", "palabra": "La botella", "titular": "A mitad de precio", "resalta": "mitad", "hecho": "H1" },
+    {
+      "ve": "precio",
+      "palabra": "Antes 38",
+      "entra": "Ahora",
+      "precio": "19 €",
+      "antes": "38 €",
+      "rebaja": "-50 %",
+      "hasta": "2027-01-31",
+      "condiciones": "en nevalta.example",
+      "hecho": "H1"
+    },
+    {
+      "ve": "beneficios",
+      "palabra": "24 horas",
+      "titular": "Fría, y sin gotas",
+      "hecho": ["H2", "H3"],
+      "lista": [
+        { "texto": "24 horas fría", "icono": "frio" },
+        { "texto": "Tapa que no gotea", "icono": "gota", "palabra": "Tapa" },
+        { "texto": "Tres colores", "icono": "corazon", "palabra": "Tres colores" }
+      ]
+    },
+    {
+      "ve": "cierre",
+      "palabra": "Solo hasta",
+      "entra": "Pídela",
+      "fecha": "Hasta el 31 de enero",
+      "hecho": "H1",
+      "otros": ["material/botella-arena.png", "material/botella-grafito.png"]
+    }
+  ]
+}

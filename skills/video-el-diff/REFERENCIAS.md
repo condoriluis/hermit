@@ -20,7 +20,8 @@ reglas de [`ESTILO.md`](ESTILO.md) y de «La imagen», en `C:\dev\el-diff-refere
 | 14 oct | OpenAI's lead engineer was secretly a spy… | 1,8 M | 306 s | 17,3 | 2,4 s | 28 % |
 
 Todos duran de 5 a 6,5 minutos, a 200–215 palabras por minuto, y son horizontales y sin subtítulos; los nuestros son
-verticales y los llevan. Lo que se compara es cómo se arma la imagen, no el formato.
+verticales y los llevan. Lo que se compara es cómo se arma la imagen, no el formato ni
+de dónde sale: ellos ponen mucho material de otros y nosotros no ([De quién es cada imagen](SKILL.md#de-quién-es-cada-imagen)).
 
 ## Lo medido, ellos y nosotros
 
@@ -37,7 +38,6 @@ de nosotros, de lo que la plantilla podía dibujar.
 | Chistes visuales | 6 a 7,5 por minuto | sin medir |
 | Rótulos | 3 a 9 por minuto | sin medir (la regla pedía de 4 a 7) |
 | Anotaciones a mano (flecha, óvalo, caja) | hasta 7,6 por minuto | solo la caja roja y el 👉 |
-| Memes y películas | 10 a 30 % del tiempo, de 1 a 4 s | sin medir (la regla decía «cerca del 10 %») |
 | Dibujo propio que explica (diagramas) | 7 a 32 % del tiempo en 8 de 10 | ninguno: la plantilla no tenía |
 
 Cortamos tanto como ellos: lo que falta no es ritmo de corte. Ellos se quedan **más** tiempo en una imagen (hasta 51 s)
@@ -55,17 +55,16 @@ En orden de cuántos de los diez lo usan. «Ya»: lo pone el director desde `mom
    su etiqueta, una pieza por palabra, y el nodo que se pone rojo cuando falla. Es lo único que explica el mecanismo de
    un tema técnico; sin él queda «captura y voz». *Ya*: `diagrama`.
 3. **Capas por palabra** (8 de 10): sobre la captura caen, cada uno en su sustantivo, el logo de la empresa como
-   pegatina girada, el recorte, el sello. Casi cada marca que se nombra aparece con su logo, y un meme se vuelve de la
-   noticia con el logo encima. *Ya*: `logo` (hasta tres, se quedan mientras dure la toma), `sello`, `persona`.
+   pegatina girada, el recorte, el sello. Casi cada marca que se nombra aparece con su logo. *Ya*: `logo` (hasta tres, se quedan mientras dure la toma), `sello`, `persona`.
 4. **Anotar a mano** (7 de 10): la flecha curva crema que se dibuja, el óvalo rojo, las cajas rojas una por una, la mano
    que salta de renglón; en el de la demanda son 7,6 por minuto, más que todos los rótulos. *Ya*: `flecha`, `ovalo`,
    `mano`, `cajas`.
 5. **La captura nunca está quieta** (7 de 10): entra, se acerca de un 4 a un 20 %, baja a la línea citada, y otra se
    apila encima. *Ya*: el acercamiento lento de toda captura, la toma que baja de una cita a otra y la captura de
    otra página que cae girada, como un papel, sobre la que se estaba viendo (sola, al cambiar de página).
-6. **Memes y recortes de reacción, seis por minuto** (6 de 10): 1 a 4 s, al lado de la prueba y no solos, el exacto y
-   no una sorpresa cualquiera. *Ya*: `meme` (las 100 plantillas que todos reconocen) y `clips`, que se guardan en la
-   carpeta del noticiero para el episodio siguiente. Falta volumen: el banco se llena con el uso.
+6. **Un chiste al lado de la prueba** (6 de 10), corto y exacto. Ahí ellos ponen memes y películas; lo que se copia es el
+   ritmo, no el material. *Ya*, sin nada de otros: `sello`, `rotulo` con `tacha`, `diagrama` que cambia, duelo, tarjetas y
+   clips con licencia. Un meme o una película, con el límite de SKILL.md: 3 s y uno cada dos minutos.
 7. **El chiste que se escribe encima** (5 de 10): el rótulo que se tacha y se corrige («STOCKHOLDERS» →
    «CUCKHOLDERS»), el subtítulo falso, el sello. La voz no lo dice. *Ya*: `rotulo` con `tacha`, `sello`.
 8. **Tarjetas de tiempo de un segundo** (5 de 10): «LAST THURSDAY…», «MEANWHILE…», y capítulos numerados con su
@@ -86,8 +85,8 @@ los estilos; el mínimo es 10 en todas.
   moviéndose encima de la prueba? El rótulo de arriba, ¿adelanta el giro?
 - **Claro**: sin sonido, ¿se entiende qué pasó y quién lo dice? Lo citado se lee en un celular, cada imagen es la de su
   frase, y el mecanismo se ve en un diagrama y no en un párrafo.
-- **Divierte**: ¿un chiste cada diez segundos, entre la voz y la imagen? El meme exacto, el logo en la cara, el rótulo
-  que dice lo que la voz calla.
+- **Divierte**: ¿un chiste cada diez segundos, entre la voz y la imagen? El sello en su palabra, la promesa tachada, el
+  rótulo que dice lo que la voz calla. Más material de otros no sube la nota.
 - **Entretiene**: ¿pasa algo cada dos segundos sin que marée? Dos capas o más la mayor parte del tiempo; ninguna
   captura quieta; nada se queda más de ocho segundos sin que entre algo.
 - **Enseña**: ¿cada dato trae su fuente a la vista, y me llevo uno que no sabía?

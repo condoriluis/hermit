@@ -48,6 +48,7 @@ import tempfile
 import threading
 import time
 import uuid
+from collections import deque
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -1081,6 +1082,7 @@ def tamano_ass(familia: str, letra: float) -> float:
 
 
 sys.path.append(str(BASE))  # al final: esto lo importan los estilos
+from arbol_procesos import Arbol  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from sonido import LIMPIAR  # noqa: E402  la limpieza del audio de los clips de Veo
 
@@ -1218,44 +1220,26 @@ MINIMO_CPU = 0.25
 _PARADO = threading.Event()
 
 
-def _cpu(p: subprocess.Popen) -> float | None:
-    """Los segundos de procesador que lleva `p`, sumados sus hilos; None si no se pueden saber."""
-    try:
-        if sys.platform == "win32":
-            import ctypes
-            from ctypes import wintypes
-            t = [wintypes.FILETIME() for _ in range(4)]  # creación, salida, núcleo y usuario, en décimas de microsegundo
-            if not ctypes.windll.kernel32.GetProcessTimes(wintypes.HANDLE(int(p._handle)), *map(ctypes.byref, t)):
-                return None
-            return sum((x.dwHighDateTime << 32) + x.dwLowDateTime for x in t[2:]) / 1e7
-        if sys.platform == "darwin":
-            dice = subprocess.run(["ps", "-o", "time=", "-p", str(p.pid)], capture_output=True, text=True).stdout.strip()
-            return functools.reduce(lambda total, x: total * 60 + float(x), dice.split(":"), 0.0) if dice else None
-        campos = Path(f"/proc/{p.pid}/stat").read_text().rsplit(")", 1)[1].split()
-        return (int(campos[11]) + int(campos[12])) / os.sysconf("SC_CLK_TCK")
-    except (OSError, ValueError, IndexError):
-        return None
-
-
 @contextmanager
 def vigilar(procesos: list[subprocess.Popen], salida: Path) -> Iterator[None]:
-    """Mientras corre el bloque, mira que `procesos` avancen: que uno gaste procesador o que crezca `salida`. Si se
-    quedan parados (`QUIETO`), o se paró otro del export, los cierra a la fuerza y acaba sin exportar. Uno del que no
-    se sabe lo que gasta cuenta como que avanza."""
+    """Mientras corre el bloque, mira que `procesos` avancen: que uno, o lo que lanzó (`Arbol`), gaste procesador o que
+    crezca `salida`. Si se quedan parados (`QUIETO`), o se paró otro del export, los cierra a la fuerza con todo lo que
+    lanzaron y acaba sin exportar. Uno del que no se sabe lo que gasta cuenta como que avanza."""
+    arboles = [Arbol(p) for p in procesos]
     fin = threading.Event()
     cortado = threading.Event()
 
     def mira() -> None:
-        antes: dict[int, float] = {}
+        antes = [-1.0] * len(procesos)
         tamano, quietas = -1, 0
         while not fin.wait(1):
             avanza = False
-            for p in procesos:
+            for i, (p, arbol) in enumerate(zip(procesos, arboles)):
                 if p.poll() is None:
-                    c = _cpu(p)
-                    if c is None or c - antes.get(p.pid, -1.0) >= MINIMO_CPU:
+                    c = arbol.cpu()
+                    if c is None or c - antes[i] >= MINIMO_CPU:
                         avanza = True
-                        antes[p.pid] = c or 0.0
+                        antes[i] = c or 0.0
             try:
                 ahora = salida.stat().st_size
             except OSError:
@@ -1264,17 +1248,25 @@ def vigilar(procesos: list[subprocess.Popen], salida: Path) -> Iterator[None]:
             quietas = 0 if avanza or all(p.poll() is not None for p in procesos) else quietas + 1
             if quietas >= QUIETO or _PARADO.is_set():
                 cortado.set()
-                for p in procesos:
-                    p.kill()
+                for arbol in arboles:
+                    arbol.cerrar()
                 return
 
     hilo = threading.Thread(target=mira, daemon=True)
     hilo.start()
     try:
         yield
+    except BaseException:
+        fin.set()
+        hilo.join()
+        for arbol in arboles:
+            arbol.cerrar()
+        raise
     finally:
         fin.set()
         hilo.join()
+        for arbol in arboles:
+            arbol.soltar()
     if cortado.is_set():
         with _SALIDA:
             if not _PARADO.is_set():
@@ -1283,19 +1275,23 @@ def vigilar(procesos: list[subprocess.Popen], salida: Path) -> Iterator[None]:
         raise SystemExit("Otro FFmpeg del export se quedó parado: este también se cierra.")
 
 
-def ffmpeg_vigilado(*args: str) -> None:
-    """Un FFmpeg del export, vigilado (`vigilar`). Lo último de `args` es el archivo que escribe."""
-    # -nostdin: dentro de un ciclo de la shell, ffmpeg se come la entrada del ciclo.
-    p = subprocess.Popen(["ffmpeg", "-nostdin", "-y", "-v", "error", *args])
+def correr_vigilado(orden: list[str], salida: Path, **opciones) -> subprocess.CompletedProcess:
+    """`subprocess.run` de un paso del export, vigilado con lo que lance (`vigilar`). `salida` es el archivo que escribe."""
+    p = subprocess.Popen(orden, **opciones)
     try:
-        with vigilar([p], Path(args[-1])):
-            p.wait()
+        with vigilar([p], salida):
+            dicho, errores = p.communicate()
     except BaseException:
         p.kill()
         p.wait()
         raise
-    if p.returncode != 0:
-        raise subprocess.CalledProcessError(p.returncode, p.args)
+    return subprocess.CompletedProcess(orden, p.returncode, dicho, errores)
+
+
+def ffmpeg_vigilado(*args: str) -> None:
+    """Un FFmpeg del export, vigilado (`vigilar`). Lo último de `args` es el archivo que escribe."""
+    # -nostdin: dentro de un ciclo de la shell, ffmpeg se come la entrada del ciclo.
+    correr_vigilado(["ffmpeg", "-nostdin", "-y", "-v", "error", *args], Path(args[-1])).check_returncode()
 
 
 def ffmpeg_progreso(*args: str, total_dur: float = 0.0, pct_ini: int = 0, pct_fin: int = 100, etapa: str = "Procesando", cwd: Path | None = None, stdin=None) -> None:
@@ -2529,9 +2525,10 @@ def efectos_encima(lista: list[dict], m: Montaje, carpeta: Path) -> list[dict]:
         {"tipo": ef["tipo"], "params": ef.get("params"), "local": ef["cuadro"] / m.fps - float(ef["desde"]),
          "dur": float(ef["hasta"]) - float(ef["desde"]), "cuadros": ef["cuadros"]} for ef in vistos]})
     assert plan.stdout is not None
-    with plan.stdout:
+    with vigilar([plan], carpeta), plan.stdout:
         dicho = plan.stdout.read()
-    if plan.wait() != 0:
+        plan.wait()
+    if plan.returncode != 0:
         raise subprocess.CalledProcessError(plan.returncode, "efectos.mjs plan")
 
     ancho, alto = m.tamano
@@ -2561,12 +2558,15 @@ def pintar_mascaras(m: Montaje, entradas: set[Path], hilos: int) -> None:
         tmp = ruta.with_name(f"_{ruta.name}")
         dibuja = _efectos_js("pintar", {"fps": m.fps, "ancho": ancho, "alto": alto, "receta": faltan[ruta]})
         # Todos sus cuadros son clave: un tramo puede empezar en cualquiera.
-        graba = subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "gray",
-                                "-s", f"{ancho}x{alto}", "-r", str(m.fps), "-i", "pipe:0", "-c:v", "ffv1", "-g", "1",
-                                "-slices", "4", str(tmp)], stdin=dibuja.stdout)
+        graba = subprocess.Popen(["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "gray",
+                                  "-s", f"{ancho}x{alto}", "-r", str(m.fps), "-i", "pipe:0", "-c:v", "ffv1", "-g", "1",
+                                  "-slices", "4", str(tmp)], stdin=dibuja.stdout)
         assert dibuja.stdout is not None
         dibuja.stdout.close()
-        if dibuja.wait() != 0 or graba.returncode != 0:
+        with vigilar([dibuja, graba], tmp):
+            graba.wait()
+            dibuja.wait()
+        if dibuja.returncode != 0 or graba.returncode != 0:
             # No es un fallo del encoder: con otro volvería a pasar.
             raise SystemExit(f"No se pudo dibujar el efecto «{faltan[ruta]['tipo']}».")
         os.replace(tmp, ruta)
@@ -2861,6 +2861,38 @@ def pasar_grafo(grafo: str, archivo: Path) -> list[str]:
     return ["-filter_complex_script" if version and int(version[1]) < 7 else "-/filter_complex", str(archivo)]
 
 
+# Los renglones que se guardan de lo que escribe un FFmpeg, para decirlos si falla.
+RENGLONES = 8
+
+
+def _oir(p: subprocess.Popen) -> tuple[threading.Thread, deque[str]]:
+    """Pasa al registro lo que `p` escribe en su salida de errores, según sale, y guarda sus últimos renglones."""
+    dicho: deque[str] = deque(maxlen=RENGLONES)
+
+    def lee() -> None:
+        assert p.stderr is not None
+        with p.stderr:
+            for crudo in p.stderr:
+                renglon = crudo.decode("utf-8", "replace").rstrip()
+                if renglon:
+                    dicho.append(renglon)
+                    with _SALIDA:
+                        sys.stderr.write(renglon + "\n")
+                        sys.stderr.flush()
+
+    hilo = threading.Thread(target=lee, daemon=True)
+    hilo.start()
+    return hilo, dicho
+
+
+def _como_acabo(quien: str, codigo: int, dicho: deque[str]) -> str:
+    """Una línea con el código de un FFmpeg y lo último que escribió, o que no escribió nada: uno que cierran desde fuera
+    no escribe, y en Windows acaba con 1. Windows da los códigos negativos de FFmpeg sin signo: se dicen con él."""
+    if codigo >= 1 << 31:
+        codigo -= 1 << 32
+    return f"  {quien}: acabó con {codigo}" + ("".join(f"\n    {x}" for x in dicho) if dicho else " y no escribió nada")
+
+
 def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Path | None, filtro: list[str],
                 codificar: list[str], destino: Path, cwd: Path, al_avanzar=None) -> None:
     """El video de un tramo, codificado solo, en `destino` (sin audio). Un FFmpeg monta su imagen y la pasa sin pérdida
@@ -2887,8 +2919,9 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
     en_bucle = {ef["ruta"] for ef in m.efectos if ef["receta"]["repite"]}
     montar = subprocess.Popen([*base, *[a for e in entradas for a in (*(("-stream_loop", "-1") if e in en_bucle else ()), "-i", str(e))],
                                *pasar_grafo(f"{grafo};[vt]{BT709},settb=1/{m.fps},setpts=N+{t.desde}[vs]", archivo_grafo),
-                               "-map", "[vs]", "-pix_fmt", "yuv420p", "-c:v", "utvideo", "-f", "matroska", "pipe:1"], stdout=subprocess.PIPE)
+                               "-map", "[vs]", "-pix_fmt", "yuv420p", "-c:v", "utvideo", "-f", "matroska", "pipe:1"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     assert montar.stdout is not None
+    oye_montar, dice_montar = _oir(montar)
     capa_in: list[str] = []
     if capa is not None:
         # La capa desde unos cuadros antes del tramo (FFmpeg decodifica desde el clave anterior): `overlay` toma en cada
@@ -2908,11 +2941,12 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
     try:
         codifica = subprocess.Popen([*base, "-progress", "pipe:1", "-nostats", "-copyts", "-f", "matroska", "-i",
                                      "pipe:0", *capa_in, *imagen, *codificar, *croma, "-an", str(destino)],
-                                    stdin=montar.stdout, stdout=subprocess.PIPE, text=True, cwd=str(cwd))
+                                    stdin=montar.stdout, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(cwd))
         assert codifica.stdout is not None
+        oye_codifica, dice_codifica = _oir(codifica)
         with vigilar([montar, codifica], destino):
             for renglon in codifica.stdout:
-                if renglon.startswith("frame=") and al_avanzar is not None:
+                if renglon.startswith(b"frame=") and al_avanzar is not None:
                     try:
                         al_avanzar(int(renglon[6:]))
                     except ValueError:
@@ -2927,6 +2961,15 @@ def hacer_tramo(m: Montaje, t: Tramo, entradas: list[Path], grafo: str, capa: Pa
         montar.stdout.close()
         montar.wait()
         archivo_grafo.unlink(missing_ok=True)
+    if montar.returncode != 0 or codifica.returncode != 0:
+        # Los dos, aunque falle uno: si el que codifica acaba antes, el que monta también falla, al quedarse sin quien lo lea.
+        oye_montar.join()
+        oye_codifica.join()
+        _linea("\n".join([
+            f"FFmpeg falló en el tramo de los cuadros {t.desde}-{t.hasta}:",
+            _como_acabo("el que monta la imagen", montar.returncode, dice_montar),
+            _como_acabo("el que la codifica", codifica.returncode, dice_codifica),
+        ]))
     if montar.returncode != 0:
         raise subprocess.CalledProcessError(montar.returncode, "ffmpeg (montaje del tramo)")
     if codifica.returncode != 0:
@@ -3083,8 +3126,8 @@ def mezclar(audio: tuple[list[str], str, str], carpeta: Path, masterizar: bool, 
     if masterizar:
         sonido = carpeta / "_audio.wav"
         # Lo que dice va por `_linea`: el video se puede estar haciendo a la vez.
-        r = subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(sonido)],
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+        r = correr_vigilado(["node", str(BASE / "masterizar.mjs"), str(crudo), str(sonido)], sonido,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         if r.returncode in AVISOS_MASTER:
             _linea(f"{AVISOS_MASTER[r.returncode]}: {r.stderr.strip()}")
         else:
@@ -4952,7 +4995,7 @@ def main() -> None:
     # Con libx264 por calidad, `portada.mjs` la marca y no la duplica. Se pone al MP4 nuevo antes de que reemplace al de antes: un
     # export cancelado a mitad nunca deja el de antes a medias ni sin portada.
     if portada and not portada_tramo:
-        subprocess.run(["node", str(BASE / "portada.mjs"), str(final_tmp), str(portada)], check=False)
+        correr_vigilado(["node", str(BASE / "portada.mjs"), str(final_tmp), str(portada)], final_tmp)
         reloj = _etapa("Portada", reloj)
     _reemplazar_seguro(final_tmp, final)
     # Solo queda en la caché lo que lleva este MP4.

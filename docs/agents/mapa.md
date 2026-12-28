@@ -96,6 +96,10 @@ Este es el mapa:
   `server/reglas-repo.test.ts` comprueba que ningún glob cuente un borrador. Los estilos que cada quien hace con la card
   «Nuevo estilo» (skill `crear-estilo`) van en `data/tus-cards.json` y `skills/<id>`, que ninguna actualización toca. Son
   las únicas que la venta deja borrar (`tuya`); la skill sale a `data/skills-tuyas` (`guardarSkillTuya`).
+- Lo que hace único y cierto a un video de cualquier estilo está en `skills/video-base/scripts`, y lo llama su `hacer.py`:
+  los datos contra su fuente (`hechos.py`), los tratamientos, el aspecto y los videos vecinos (`variedad.py`), la versión
+  larga y sus capítulos (`capitulos.py`), de 65 a 90 s (`monetizar.py`), la voz y su mezcla (`narracion.py`), un guion por
+  partes fijas (`guion.py`) y el final de un `hacer.py` (`entrega.py`). Sus tests: `server/base-estilos.test.ts`.
 - `elencos` de una card (`shared/elencos.ts`): el mismo estilo con personajes de distinta clase, a elegir en el compositor
   (línea `Elenco:` del mensaje, `<skill>/elencos/<id>.md`). «Novela» (`novela-clips`) tiene tres. Un elenco con `card` trabaja
   con esa otra card (`frutinovela`, `devnovela`), que sigue entera, con su id, su carpeta y sus videos, pero no sale en las
@@ -138,12 +142,15 @@ Este es el mapa:
 - Las galerías: `Piezas.tsx` pide todas las piezas terminadas (`GET /api/piezas`) y cada una enseña las de su tipo
   (`deTipo`): «Mis videos» (`MisVideos.tsx`), «Mis imágenes» (`MisImagenes.tsx`), «Mis artículos» (`MisArticulos.tsx`)
   y «Mis presentaciones» (`MisPresentaciones.tsx`), «Mis publicaciones» (`MisPublicaciones.tsx`, los posts de Facebook de la card `facebook-posts`), una por cada `produce`. El estante de inicio (`Carteles` en
-  `App.tsx`) enseña un grupo a la vez en una fila de pestañas por su `produce` (`GRUPOS`: Videos, Artículos, Imágenes,
+  `AppEstante.tsx`) enseña un grupo a la vez en una fila de pestañas por su `produce` (`GRUPOS`: Videos, Artículos, Imágenes,
   Presentaciones, Publicaciones y, sin `produce`, Herramientas; los grupos vacíos no se dibujan y el último elegido se recuerda).
   Al elegir un estilo, sus videos terminados ocupan el sitio de las cards (`/api/cards/<id>/videos`). En el servidor,
   `server/piezas.ts` lista cada tipo (`piezasDe`) y contesta esas rutas (`piezasApi`).
-  Cada card de video enseña de fondo su video más nuevo, la de imágenes su última imagen y la de artículos y la de
-  presentaciones y publicaciones la portada del último (`server/previas.ts`).
+  Cada card de video enseña la imagen de su estilo (`muestra` de `cards.json`, `web/public/estilos/`, 896×1200 y menos de
+  150 KB: lo mira `server/reglas-repo.test.ts`); encima, al pasar el ratón o con el teclado, rueda su video más nuevo o, si
+  no hay, sale qué hace. El título tapa el cuarto de abajo de la imagen. Sin `muestra`, o si no carga, de fondo va su video
+  más nuevo; en la de imágenes, su última imagen, y en la de artículos, presentaciones y publicaciones, la portada del
+  último (`server/previas.ts`).
 - «Usar en video» (la biblioteca de Imágenes, `UsarEnVideo.tsx`): copia una imagen del estudio o de un chat a un video del
   Editor (`/api/recortes/enviadas*`, `server/recortes/usar-en-video.ts`); sale en Medios › Imágenes, «De este video».
 - Los videos de clips (los estilos con `clips`, como las novelas): en la pestaña Video del hilo, la línea de tiempo
@@ -198,10 +205,13 @@ Este es el mapa:
   pestañas (el agente solo usa la primera), tamaños fijos (`navegador-medidas.ts`) y bordes que se arrastran. T3 usa
   `<webview>` y Hermit una vista nativa: el tamaño fijo es `enableDeviceEmulation`, y por eso el relevo reescala los clics.
   Google no deja iniciar sesión dentro de la app: ese paso se da en Edge (Chrome en Mac) y la sesión pasa a sus páginas (`electron/google.ts`).
-- `server/ideas/` y `web/src/Ideas.tsx`: Ideas, qué video hacer: largo en YouTube o vertical en TikTok e Instagram
-  (`formato: 'vertical'`), en `trabajo/ideas/<id>/`. Investigar mide cada video contra su canal (outlier: 3× o más),
+- `server/ideas/` y `web/src/Ideas.tsx`: Ideas, qué video hacer: largo en YouTube, o vertical en TikTok, Instagram y
+  Shorts (`formato: 'vertical'`), en `trabajo/ideas/<id>/`. Investigar mide cada video contra su canal (outlier: 3× o más),
   transcribe lo dicho (`transcribir.ts`) y agrupa temas con vectores locales (`vectores.ts`), con lo común en
-  `contexto.ts`; en vertical busca con cuentas desechables (`data/investigacion/perfil`, nunca las que publican) y mide Instagram con la API de Meta.
+  `contexto.ts`; en vertical busca con cuentas desechables (`data/investigacion/perfil`, nunca las que publican) y mide Instagram con la API de Meta;
+  los Shorts (`shorts.ts`) no piden cuenta, y la investigación sale solo de ellos si faltan las otras redes.
+  «Buscar un nicho» (`nichos.ts`, `web/src/IdeasNichos.tsx`) mide varios con el mismo motor, por encima (`Ligera`), en
+  `trabajo/ideas/_nichos/`: el agente propone, las cifras salen solo de lo leído, y elegir uno crea su canal.
   «Proponer» abre `ideas-youtube` o `ideas-vertical` (con
   `mcp.ts`); «Hacer con…», un borrador de un estilo con la línea `Idea: <canal>/<idea>`.
   En la app que se vende solo la abre la copia del creador, por su llave de publicar (`server/permisos.ts`,

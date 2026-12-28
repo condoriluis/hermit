@@ -82,14 +82,17 @@ export function conJson(dir: string, archivo: string, f: (d: any) => void) {
   guardar(join(dir, archivo), JSON.stringify(d))
 }
 
-/** Lo que dice la revisión, sin las mallas: los errores de los cuatro archivos, en un texto. */
+/** Lo que dice la revisión, sin las mallas: los errores de los cuatro archivos y los avisos, en un texto. */
 export function revisa(dir: string, formato = '') {
-  const malos = python(
-    'import montaje\nprint(json.dumps([f"{a}: {x}" for a, xs in montaje.revisar(Path(sys.argv[1]), sys.argv[2] or None)[1].items() for x in xs], ensure_ascii=False))',
+  const [malos, avisos] = python(
+    `
+import montaje
+leido, malos = montaje.revisar(Path(sys.argv[1]), sys.argv[2] or None)
+print(json.dumps([[f"{a}: {x}" for a, xs in malos.items() for x in xs], [f"Aviso: {x}" for x in leido.get("avisos", [])]], ensure_ascii=False))`,
     dir,
     formato
-  ) as string[]
-  return { bien: !malos.length, dice: malos.join('\n') }
+  ) as string[][]
+  return { bien: !malos.length, dice: [...malos, ...avisos].join('\n') }
 }
 
 /**

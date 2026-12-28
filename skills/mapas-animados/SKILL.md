@@ -27,7 +27,8 @@ nunca «aquí vemos».
 ## Lo que no se negocia
 
 - **Primero los hechos.** `mapa.json` se escribe antes que el guion, con la página de cada fuente abierta: nunca de memoria.
-  Cada lugar, territorio, ruta, flujo, frente y hecho lleva su `fuente`. `--revisa` no deja pasar una cifra que no esté ahí.
+  Cada lugar, territorio, ruta, flujo, frente y hecho lleva su `fuente`. `--revisa` no deja
+  pasar una cifra, un mes ni una cita entre comillas que no estén ahí.
 - **Las fronteras de otro tiempo son aproximadas** y el estilo lo dice en pantalla. Compara la que uses con otra fuente. La que
   dibujas tú (`forma`) sale de un mapa publicado que citas, nunca a ojo.
 - **Una zona en disputa se cuenta como disputada.** Con las fronteras de hoy sale rayada y con su nombre. La voz dice quién la
@@ -48,12 +49,13 @@ El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vert
 - **`Formato: horizontal`** (1920×1080, YouTube): la larga, de 4 a 12 min, con cinco tratamientos o más y tres `capitulo` o más.
   `portada.png` es la miniatura y `capitulos.txt`, los tiempos para la descripción.
 
-Si el usuario pide otra cosa, `"version": "larga"` o `"corta"`. Con `Duración: 65 a 90 s`
+Si el usuario pide otra cosa, `"version": "larga"` o `"corta"`, y `"dura": 300` si pide unos segundos. Con `Duración: 65 a 90 s`
 ([`DURACION.md`](../video-base/DURACION.md)), `"monetizar": true`: `hacer.py` para si la voz o el video miden otra cosa.
 
 ## El aspecto
 
-Uno por video, por el tema. Se distinguen también sin ver bien los colores: cada territorio lleva además su trama.
+Uno por video, por el tema: `--revisa` avisa si repite el aspecto o el orden de uno de al lado. Si lo pidió el usuario o es una
+serie, `"aspecto_fijo": true`. Se distinguen también sin ver bien los colores: cada territorio lleva además su trama.
 
 | `aspecto` | Se ve | Va con |
 |---|---|---|

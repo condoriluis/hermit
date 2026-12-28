@@ -12,7 +12,8 @@ agente conozca bien la línea de tiempo.
 
 Hoy eso pasa en **11 de los 13 estilos** por la declaración (`src/edicion.json`). Los **2 estilos de clips** no la
 necesitan: **frutinovela** (modo `clips`: el Editor lee su `recortes.json` y los propios `clips/`) y **video-clips** (sin
-plantilla: `hacer.py` deja en cada `editor/<clip>/` un `recortes.json` con el gancho y los subtítulos, issue 371). Los que no lo hacían eran los 5 estilos
+plantilla: `hacer.py` deja en cada `editor/<clip>/` un `recortes.json` con el gancho y los subtítulos, issue 371;
+con introducción, contexto o comentario, también sus planos, voces, paneles y textos, issue 723). Los que no lo hacían eran los 5 estilos
 del grupo B con plantilla —explicativo, el-diff, reel-collage, video-propio y stickman—, que entregaban el MP4 pero el
 Editor no podía mostrar sus pistas porque su pipeline nunca escribía la declaración.
 
@@ -112,7 +113,7 @@ en la tabla de abajo, tampoco.
   `ajustesDeGanancia` (`shared/recortes.ts`) la vuelve el `fadeIn`, el `fadeOut` y el `ducking` de la pista (15.N), los
   que menos se apartan de ella en dB, y la música se edita como cualquier otra.
   - video-documental declara la voz (la grabación) y la cama (la de `bed-mix.py`, ya con su nivel y sus cortes, sin
-    `ganancia`) en dos pistas.
+    `ganancia`) en dos pistas. Con `aspecto` y sin canción del usuario, la cama es la que compone `banda.py`.
   - El ducking del estilo sigue cada palabra y el del Editor es uno mientras suena la pista de voz: queda en su mediana,
     con el tope del Editor (0,95, −26 dB). Medido con voces inventadas: a −14 LUFS, el estilo baja la música unos 28 dB
     (de 24 a 31) y el Editor 26; a −20 LUFS, 23 y 23; a −26 LUFS, 17 y 17. Es igual en todos los estilos que la declaran
@@ -132,19 +133,31 @@ ayudante los escribe en singular.
 | --------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `texto`, `textos`                                                     | `texto`     | publicidad (titular y `sub` sobre el material), video-propio (el título, el subtítulo y los pies de foto de cada escena), video-explicativo (`textos`, sus tarjetas de `escribir.mjs`), video-documental (las palabras grandes), reel-collage, video-el-diff (rótulos y sellos de goma) |
 | `puesto`                                                              | `texto`     | video-top (el número y el título de cada puesto)                                                                                                                                                                                                                                        |
-| `titular`                                                             | `texto`     | video-politica (el banner), video-el-diff (el gancho del vertical)                                                                                                                                                                                                                      |
+| `titular`                                                             | `texto`     | video-politica (el banner), video-el-diff (el gancho del vertical), video-explicativo con `aspecto` (el titular y los letreros)                                                                                                                                                         |
 | `eslogan`, `cta`, `nombre`, `sitio`, `oferta`, `marca`                | `texto`     | publicidad (el cierre de marca, la oferta y la marca de agua), video-el-diff (`marca`, el sello del programa)                                                                                                                                                                           |
-| `tarjeta`                                                             | `tarjeta`   | video-crimen, video-top, publicidad (el titular y el `sub` de una escena sin material), historias narradas, reel-collage, video-propio (la apertura y el cierre), historia-real (sus bloques de letras y el documento)                                                                  |
+| `tarjeta`                                                             | `tarjeta`   | video-crimen, video-top, publicidad (el titular y el `sub` de una escena sin material), historias narradas, reel-collage, video-propio (la apertura y el cierre), historia-real (sus bloques de letras y el documento), video-explicativo con `aspecto`                                 |
 | `subtitulo`, `subtitulos`                                             | `subtitulo` | video-crimen, video-top, publicidad, video-politica, video-documental; historias narradas (`subtitulos`, antes de 15.O), historia-real                                                                                                                                                  |
 | `material`                                                            | `material`  | video-crimen, video-top, publicidad, video-politica, video-propio (`videos[]`), video-documental (fotos, clips, páginas, la cámara y su recorte), video-el-diff (los recortes), historia-real (cada foto y cada clip)                                                                   |
 | `fondo`, `logo`                                                       | `material`  | historias narradas (`fondo`, el clip de fondo), publicidad (`fondo`, un color o un degradado: sin archivo, no es fila; `logo`), video-el-diff (`logo`)                                                                                                                                  |
 | `adorno`, `capa`                                                      | `adorno`    | el `Comp` (`capa`, la de una capa sin pieza), video-documental (destellos, mosaicos, rejilla, fondos y la cita tecleada), video-el-diff (la mano que señala), historia-real (suelos, mapa, regla de los años y gráficas)                                                                |
 | `flash`, `ghost`, `glow`, `velo`, `vignette`, `progreso`, `subrayado` | `adorno`    | video-top y publicidad (`flash`), publicidad (`subrayado` hasta 15.P: ahora va dentro del titular), historias narradas (`vignette`)                                                                                                                                                     |
 
+video-top, con `puestos`, declara un `puesto` por nombre y valor de su tarjeta, una `tarjeta` por bloque de letras o celda del tablero,
+un `texto` por rótulo suelto y un `progreso` por marcador suelto (con un puesto, va en la `tarjeta` de su nombre); el fondo de una gráfica es el
+mismo hueco que la foto de su puesto, y se cambian a la vez; la foto de un `detalle` no se cambia: su lupa apunta a un sitio de ella.
 historia-real declara además un `texto` por nombre de lugar en sus mapas y por rótulo suelto de una foto.
+publicidad, en un anuncio con `planos`, declara el producto y las pantallas como `material` con su `hueco` (la sombra, el
+reflejo y la luz son copias de esa foto y cambian con ella; lo que le cae dentro es otro), la niebla o el vapor como
+`adorno`, el plató como `fondo`, cada titular como `titular`, la etiqueta del precio, cada beneficio y el nombre de un
+testimonio como `tarjeta`, el sello de la rebaja como `oferta` y lo que barre de un plano a otro como `flash`.
+video-politica, en sus análisis (no en los videos de antes, con foto y titular), declara una `tarjeta` por bloque de letras (la
+franja con su fuente, un papel que llega encima) y otra por mesa: el lugar, lo dibujado y todos los papeles con sus letras, que
+mueve la misma cámara. El `material` es cada foto, y `adorno`, la luz y lo que cruza entre dos escenas.
 reel-collage declara un `texto` por letrero y una `tarjeta` por comentario, editables (S-REE-2), desde su lista
 `src/textos.json` (la que dibuja su plantilla): `scripts/escribir.mjs` la lee de `src/datos.ts` con sus momentos ya en
-cuadros, y `scripts/declarar.py` escribe cada entrada con este ayudante, con el `id` de la lista.
+cuadros, y `scripts/declarar.py` escribe cada entrada con este ayudante, con el `id` de la lista. Eso es en los proyectos de
+antes: los que tienen `escenas.json` los escribe el `Comp`, con cada letrero, etiqueta y subtítulo editable y cada recorte,
+hoja y objeto en su capa.
 video-el-diff declara de solo lectura lo de encima de cada beat y, en vertical, el gancho, el sello del programa y sus
 `subtitulos[]` (S-DIF-1): `declarar()` de `scripts/hacer.py` los lee de `src/timeline.json`, con el id
 `<beat>-<tipo>-<n>`.
@@ -152,7 +165,10 @@ video-propio declara editables los textos de su montaje y sus líneas de subtít
 `subtitulos[]` medidos: `capas_editables()` de `scripts/hacer.py` arma las capas y las deja en `src/montaje.json` (lo que
 dibuja su plantilla) y, las mismas, en la declaración. Los ids salen del de su escena (`intro`, `cierre` y `e<n>`, su
 lugar en el plan): `e2-titulo`, `e2-subtitulo`, `e2-pie-1`, `intro-tarjeta`; cada texto dura lo que su escena. Las líneas
-son `sub-<n>`, con los cuadros en que se ven. Ver «Las capas de «Video con tu material»», abajo.
+son `sub-<n>`, con los cuadros en que se ven. Ver «Las capas de «Video con tu material»», abajo. En un proyecto con `tema`
+(#724) las arma `components/director.py` con los mismos ids y las dibuja `src/Tema.tsx`; el pie es `e<n>-pie-<turno>`, y el
+sonido de cada clip que se conserva (`clip-…`) va en `sonido.sfx`, con su volumen. La prueba es
+`server/temas-propio.test.ts`.
 datos-animados declara editables todos sus textos y, por cada gráfica, una `tarjeta` que no se ve con los nombres de sus
 filas y sus eventos (`da-rotulos`, cada uno en su `<span data-k>`): la gráfica los lee de ahí (`rotulosDe` de su
 `edicion.ts`), así que un nombre cambiado sigue pegado a su barra mientras se mueve. Las cifras no se editan: salen de los
@@ -164,8 +180,10 @@ uno va dentro de su `data-ancla`, el punto del mapa al que sigue, así que uno c
 por-dentro declara editables sus títulos, notas, fuentes y subtítulos, y un `nombre` por cada rótulo del objeto: cada uno va
 dentro de su `data-ancla` (la pieza y su punto), y el hilo lo tiende la plantilla en cada cuadro. El objeto, la cámara y los
 cortes los pinta un lienzo desde `dentro` y no son capas. La prueba es `server/por-dentro-capas.test.ts`.
-Los demás estilos no declaran capas: video-stickman declara escenas, audio y `subtitulos[]`; video-clips y frutinovela
-no tienen declaración (F6).
+Los demás estilos no declaran capas: video-clips y frutinovela no tienen declaración (F6).
+video-stickman declara, además de escenas, audio y `subtitulos[]`, una `tarjeta` que no se ve por cada lugar con letreros
+(`rotulos-<lugar>`, cada renglón en su `<span data-rotulo="<lugar>.<letrero>">`): el mundo 3D los pinta con lo que cambie el
+Editor (`letrerosEn` de su `letreros.ts`). Su música lleva `ganancia`. La prueba es `server/stickman-unicos.test.ts`.
 
 ### Escribirla: `declaracion.py`
 
@@ -346,13 +364,22 @@ Lo propio de cada estilo:
 
 - **Misterio y Crimen:** el pie de la foto va en su capa de `texto`, editable, sobre el grano y la viñeta; dentro de la
   foto hablaría de la que ya no está. Se declara la última, para que los ids de las demás capas sean los de siempre.
-- **Política:** solo fotos; el estilo no lleva clips.
+  Eso es de los proyectos con `escenas.json` (`Crimen.tsx`). Un caso con `expediente.json` lo dibuja `Expediente.tsx`: `Root.tsx`
+  lo sabe por sus capas `exp-layer`. Ahí los papeles, los mapas, los planos y los hilos son `adorno`, y todas las letras que
+  llevan encima van en capas `tarjeta` o `texto`, cada una en su `data-caja`. Cada pieza del tablero
+  es una `tarjeta` con su papel y sus letras, y cada hilo, un `adorno`. Las capas de clase `exp-m` están sobre la mesa y las `exp-c`
+  por delante de ella: la cámara es el `transform` de sus dos cajas (`#mundo` y `#cerca`), así que su sitio en la mesa no se cambia. La foto de una ficha y la de una prueba también se cambian; la lupa enseña la misma foto en grande.
+- **Política:** solo fotos; el estilo no lleva clips. En sus análisis, el documento fotografiado tampoco es un hueco: su frase
+  está marcada en ese papel.
 - **Documental:** solo lo que va a cuadro completo, solo o en serie. Las paredes, los trípticos, las tarjetas, las ráfagas,
   las páginas, los posts, los logos y los recortes, no. El color va quemado en el archivo del estilo, así que cada hueco
   lleva su `look` y la plantilla se lo da al archivo del usuario al dibujarlo (`tratamiento.ts`: filtros SVG con las
   cuentas de `ev1_treat.py` y `ev1_clip.py`, y la viñeta como máscara). No se copian el grano de `archive`, la trama de
   puntos ni `recolor`. Las capas que dibujan la entrada llevan `entrada` con su hueco: el mosaico enseña la foto nueva; el
-  glitch, y el mosaico de un clip por otro clip, se quitan, y se entra en corte seco.
+  glitch, y el mosaico de un clip por otro clip, se quitan, y se entra en corte seco. Con `aspecto` (`pantalla`,
+  `microfilm`, `proyector`, `luz`) cada foto, clip y dibujo es una capa de material que se mueve con la cámara, la palabra grande y
+  la roja son textos, y el sitio (la rejilla, la tira, la sala, la mesa) son adornos. La foto o el clip de una placa se cambia igual, con su
+  `look`; los dibujos no.
 - **«Video con tu material»:** todas las fotos y los videos, también los del collage. Sus capas son componentes de React:
   `montaje.json` lleva `material` (una fila por sitio) y `huecos`, y `conMaterial` lee esas filas como si fueran clips. El
   hueco sale del archivo del usuario, no de su copia en `public/media/`. No tiene palabras que anclen: el momento es el
@@ -400,7 +427,9 @@ partes iguales en el tramo de su pieza).
 
 `fuentesDeProyecto` en `server/recortes.ts` distingue:
 
-- **`clips`**: Frutinovela (`clips/esc-*.mp4`), manda su `recortes.json`.
+- **`clips`**: Frutinovela (`clips/esc-*.mp4`), manda su `recortes.json`. El video largo de una novela
+  (`novela-clips/scripts/larga.py`) es uno más: copia los clips de sus partes y escribe ese `recortes.json`, con el título de
+  cada capítulo como un texto. Sus capítulos salen del montaje: `larga.py capitulos` se corre otra vez si el Editor lo cambia.
 - **`post`**: los 12 restantes; la fila de video sale de los MP4 finales de `out/` (`salidaPost = outMp4[0].ruta`).
 
 ## El patrón canónico (lo que ya hacen los 6 declarativos)
@@ -427,9 +456,10 @@ Para publicidad, video-crimen, video-top, video-politica, video-reddit y video-d
 
 Ejemplo mínimo de `final.py`: `skills/publicidad/scripts/final.py`.
 
-La Historia narrada (`video-reddit`) tiene dos directores con la misma declaración: `components/escenas.py` (una escena por
-parte: rótulos y giro como `texto`, chat y cifra como `tarjeta`, dibujos como `adorno`, fotos y clips como `material`) y
-`components/director.py`, el de los videos de un solo fondo, que solo vuelve a montar los que ya existen.
+La Historia narrada (`video-reddit`) tiene tres directores con la misma declaración: `components/relato.py`, el de los
+proyectos con `mundo` (títulos, rótulos, capítulos, giro y cierre como `texto`; chat, nota y cifra como `tarjeta`; el
+escenario, su gente y los objetos como `adorno`; fotos y clips como `material`), y los dos que solo vuelven a montar lo que
+ya existe: `components/escenas.py` (una escena por parte, sin `mundo`) y `components/director.py` (un solo fondo).
 
 ### Publicar las escenas al motor en vivo
 
@@ -453,12 +483,12 @@ Esto es para el **monitor en vivo**, no para la declaración del Editor: son dos
 | video-documental  | A               | Sí                                                                  | Sí (`terminar.py`)          | Sí                |
 | video-explicativo | B               | Sí (`escribir.mjs` + `hacer.py`)                                    | Sí (propio)                 | Sí                |
 | video-el-diff     | B               | Sí (`hacer.py`)                                                     | Sí (propio)                 | Sí                |
-| reel-collage      | B               | Sí (`escribir.mjs` + `declarar.py`, que llama `final.py`)           | Sí (propio)                 | Sí                |
+| reel-collage      | A               | Sí (`hacer.py`; en los de antes, `escribir.mjs` + `declarar.py`)    | Sí (`remate.py`)            | Sí                |
 | datos-animados    | B               | Sí (`declaracion.escribir` + `hacer.py`)                            | Sí (`remate.py`)            | Sí                |
 | mapas-animados    | B               | Sí (`declaracion.escribir` + `hacer.py`)                            | Sí (`remate.py`)            | Sí                |
 | por-dentro        | B               | Sí (`declaracion.escribir` + `hacer.py`)                            | Sí (`remate.py`)            | Sí                |
 | video-propio      | B               | Sí (`hacer.py`)                                                     | Sí (`terminar.py`)          | Sí                |
-| video-stickman    | B               | Sí (`escribir.mjs` + `declarar.py`)                                 | No (usa `npm run render`)   | Sí                |
+| video-stickman    | B               | Sí (`escribir.mjs` + `declarar.py`)                                 | Sí (propio)                 | Sí                |
 | video-clips       | clips           | No aplica (sin plantilla; sus filas: `editor/<clip>/recortes.json`) | No aplica (solo `hacer.py`) | No aplica         |
 | frutinovela       | clips           | No aplica (el Editor lee su `recortes.json`)                        | No aplica                   | No aplica         |
 
@@ -488,6 +518,10 @@ un JSON que Python pueda leer. No se reescribe el director en Python (sería un 
   - `SONIDOS` (`{f, s: "pop" | "clic" | "barrido"}`) → lista cruda de efectos.
   - `FRASES`/`PALABRAS` (de `tiempo.ts`) → `subtitulos[]` palabra a palabra (una frase por fila, con `s`/`e` en segundos).
   - `PASOS[].tarjeta` (de `guion.ts`, aplanada con `etiqueta()`) → `clips[pieza === 'textos']` (una fila por tarjeta, en cuadros).
+  - En un proyecto con `aspecto` (28.F), en vez de esa lista, `CAPAS` (`director/capas.ts`): `titular`, `capitulo-<n>`,
+    `txt-<momento>`, `contador` y `cierre`, editables, con cada texto en su `data-k` y su caja en `data-caja` (`edicion.ts`). El Editor
+    guarda en `capas` de `public/edicion.json` y la plantilla las lee con `useCapas`. Una copia vieja de la plantilla no trae
+    ese archivo y declara lo de siempre.
   - `DURACION`, `FPS`, `ANCHO`, `ALTO` (de `tiempo.ts` y `tema.ts`).
   - Stubs mínimos: `remotion` (`Easing`, `interpolate`, `spring`, `staticFile`, …), `@remotion/google-fonts/*`
     (`loadFont`) y los `src/modelos/*.tsx` + `src/piezas/*.tsx` (sus componentes no se llaman; solo se necesita `CAJAS`,
@@ -526,6 +560,9 @@ un JSON que Python pueda leer. No se reescribe el director en Python (sería un 
 
 ### F3 — reel-collage (hecha)
 
+Lo de esta lista es de los proyectos de antes, que siguen con su plantilla (`reel-de-antes/`). Los nuevos se declaran en
+`escenas.json` y son del patrón A.
+
 - [x] Los cortes viven en `plantilla/src/datos.ts`, que solo lee `public/voz.json`: `PRIMERA_DEL_SKETCH`, `PATADA`,
       `SALE`, `CHOCA`, `CARGA` y `ESCENAS` (gancho/fondo/pared, en fotogramas). `Reel.tsx` los usa desde ahí.
 - [x] `scripts/escribir.mjs`: extrae `src/datos.ts` con el esbuild del proyecto (sin dependencias pesadas, sin stubs) y
@@ -559,8 +596,8 @@ un JSON que Python pueda leer. No se reescribe el director en Python (sería un 
 **Por qué es distinto**: sus tiempos y sonidos viven en **TypeScript** (`src/mundo.tsx` con `TT`/`PLANOS`,
 `src/Video.tsx` con `DUR`/`SONIDOS`, `src/base.ts` con `FPS`/`W`/`H`), pero —a diferencia del explicativo— cargar
 `src/mundo.tsx` ejecuta `montar(FICHA, TT)`, que arrastra `three`, `@react-three/fiber`, `@remotion/three` y el
-catálogo 3D. No tiene `hacer.py` ni `final.py`: el render es `npm run render` y el audio va dentro de la composición
-(sin `public/sonido.wav`).
+catálogo 3D. No tiene `hacer.py`: el render es `scripts/final.py` (el de `npm run render`) y el audio va dentro de la
+composición (sin `public/sonido.wav`).
 
 - [x] **Reconocido**: escenas = los planos (`FICHA.planos`, `t` en segundos); duración = `DUR = round(TT.FIN·FPS)`;
       efectos = `SONIDOS` (`[segundo, tipo, volumen]`) con los `whoosh` turnándose entre `whoosh`/`whoosh2-4`.
@@ -576,6 +613,8 @@ catálogo 3D. No tiene `hacer.py` ni `final.py`: el render es `npm run render` y
       `public/` (el audio va en la composición, no en un `public/sonido.wav`). `SKILL.md` lo pone como paso previo al
       render.
 - [x] **Publicar** `window.__hermitEscenas` en `plantilla/src/Video.tsx` desde `ESCENAS`.
+- [x] **Letreros y música**: `mundo.tsx` exporta `CAPAS` (las tarjetas `rotulos-<lugar>`) y `musica.ts`, la `ganancia`. Un
+      proyecto de antes no los tiene, y su declaración sale byte a byte como salía.
 
 ### F6 — video-clips y frutinovela (los dos de clips) (hecha: no aplica)
 

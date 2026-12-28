@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
+import { cpSync } from 'node:fs'
+import { join } from 'node:path'
 import test from 'node:test'
+import { guardar } from './disco.ts'
 import { cambiar, conJson, revisa, video } from './pruebas-mapas-animados/proyecto.ts'
 
 /*
@@ -241,6 +244,60 @@ test('mapas: un barco que cruza tierra se avisa', () => {
     const r = revisa(v.dir)
     assert.ok(r.bien, r.dice)
     assert.match(r.dice, /de esperanza a sanlucar el barco cruza tierra/)
+  } finally {
+    v.borrar()
+  }
+})
+
+/** Un proyecto que nació con `nuevo.py`, que es quien pide sus fechas y sus citas. */
+const nacido = (dir: string) => guardar(join(dir, 'package.json'), '{"name":"mapas-animados","hermit":{"hechos":true}}')
+
+for (const [que, nota, dice] of [
+  ['un mes que no está en sus hechos', 'En julio pasó todo', /«jul» \(el mes\) no está en mapa\.json/],
+  ['una cita que nadie dijo', 'Dijo: «nunca más»', /la cita «nunca más».* no está en mapa\.json/]
+] as const)
+  test(`mapas: ${que} no pasa, y en un proyecto de antes solo se avisa`, () => {
+    const v = video('vuelta')
+    try {
+      conJson(v.dir, 'momentos.json', (x) => (x.momentos[1].nota = nota))
+      const antes = revisa(v.dir)
+      assert.ok(antes.bien, antes.dice)
+      assert.match(antes.dice, /Aviso: este proyecto es de antes y no para/)
+      assert.match(antes.dice, dice)
+      nacido(v.dir)
+      const ahora = revisa(v.dir)
+      assert.ok(!ahora.bien, 'pasó')
+      assert.match(ahora.dice, dice)
+    } finally {
+      v.borrar()
+    }
+  })
+
+test('mapas: avisa de lo que repite del video de al lado, y no para', () => {
+  const v = video('vuelta')
+  try {
+    nacido(v.dir)
+    assert.doesNotMatch(revisa(v.dir).dice, /Aviso/)
+    cpSync(v.dir, join(v.dir, '..', 'vecino'), { recursive: true })
+    const r = revisa(v.dir)
+    assert.ok(r.bien, r.dice)
+    assert.match(r.dice, /Aviso: aspecto: «vecino» ya lleva atlas/)
+    assert.match(r.dice, /Aviso: orden: /)
+    // Una serie conserva el suyo: del aspecto no se dice nada.
+    conJson(v.dir, 'momentos.json', (x) => (x.aspecto_fijo = true))
+    assert.doesNotMatch(revisa(v.dir).dice, /Aviso: aspecto/)
+  } finally {
+    v.borrar()
+  }
+})
+
+test('mapas: si el usuario pide otra duración, el guion se mide con ella', () => {
+  const v = video('roma')
+  try {
+    conJson(v.dir, 'momentos.json', (x) => (x.dura = 900))
+    const r = revisa(v.dir)
+    assert.ok(!r.bien)
+    assert.match(r.dice, /la larga dura de 765 a 1035/)
   } finally {
     v.borrar()
   }

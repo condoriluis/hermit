@@ -11,7 +11,7 @@
  */
 import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, Easing, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig, continueRender, delayRender, getRemotionEnvironment } from "remotion";
 import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties, type FC } from "react";
-import { cambiosDeCapas, entradaEn, leerEdicion, lineasConCapas, lugaresDelCollage, momentoDe, vigilarEdicion, type CambioDeTexto, type CapaHtml, type Edicion, type LineaPropia } from "./edicion";
+import { cambiosDeCapas, entradaEn, leerEdicion, lineasConCapas, lugaresDelCollage, momentoDe, vigilarEdicion, type CambioDeTexto, type CapaHtml, type Edicion, type EntradaFx, type LineaPropia } from "./edicion";
 import { conMaterial, sinPerdidos, type ConEncuadre } from "./material";
 import datos from "./montaje.json";
 
@@ -362,8 +362,10 @@ const Encima: FC = () => {
   });
 };
 
-/** La entrada de una escena elegida a mano: un destello que se apaga o un fundido desde el negro. */
-const Entrada: FC<{ tipo: "destello" | "fundido"; k: number }> = ({ tipo, k }) => {
+/** La entrada de una escena elegida a mano: un desenfoque que se aclara, un destello que se apaga o un
+ *  fundido desde el negro. */
+const Entrada: FC<EntradaFx> = ({ tipo, k }) => {
+  if (tipo === "desenfoque") return <AbsoluteFill style={{ backdropFilter: `blur(${(1 - k) * 14}px)` }} />;
   const opacidad =
     tipo === "destello"
       ? interpolate(k, [0, 0.2, 1], [0, 0.85, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
@@ -420,7 +422,7 @@ export const Montaje: FC = () => {
   return (
     <Cambios.Provider value={cambios}>
     <Suyos.Provider value={suyos}>
-    <AbsoluteFill style={{ background: "#000", filter: entrada?.tipo === "desenfoque" ? `blur(${(1 - entrada.k) * 14}px)` : undefined }}>
+    <AbsoluteFill style={{ background: "#000" }}>
       <style>{css}</style>
       {D.escenas.map((e, i) => {
         const L = Math.max(0, e.desde - F);
@@ -474,7 +476,7 @@ export const Montaje: FC = () => {
       {/* Viñeta suave: cinemático y ayuda a que el texto se lea sobre cualquier foto. */}
       <AbsoluteFill style={{ background: "radial-gradient(115% 100% at 50% 45%, transparent 55%, rgba(0,0,0,.42) 100%)", pointerEvents: "none" }} />
       {D.subtitulos && <LineasDeLaVoz subs={D.subtitulos} lineas={lineas} />}
-      {entrada && entrada.tipo !== "desenfoque" && <Entrada tipo={entrada.tipo} k={entrada.k} />}
+      {entrada && <Entrada tipo={entrada.tipo} k={entrada.k} />}
     </AbsoluteFill>
     </Suyos.Provider>
     </Cambios.Provider>

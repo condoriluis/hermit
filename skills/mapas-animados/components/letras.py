@@ -3,11 +3,15 @@
 Lo que `--revisa` mide aquí es lo que se dibuja: el director usa las mismas cuentas. Cada aspecto lleva la letra de los
 títulos, la de los nombres del mapa (`rotulo`) y la de lo que se lee (`texto`). Los colores están en `assets/tokens.css`.
 """
-import json
-from functools import cache
+import sys
 from pathlib import Path
 
-FUENTES = Path(__file__).resolve().parents[2] / "video-base" / "assets" / "fonts"
+BASE = Path(__file__).resolve().parents[2] / "video-base"
+sys.path.append(str(BASE / "scripts"))  # al final: hacer.py importa este
+import medidas  # noqa: E402
+from medidas import mide, parte  # noqa: E402, F401
+
+FUENTES = BASE / "assets" / "fonts"
 ASPECTOS = {
     "atlas": {"titulo": "playfair", "rotulo": "newsreader", "texto": "newsreader", "mayus": False},
     "noche": {"titulo": "figtree", "rotulo": "figtree", "texto": "figtree", "mayus": False},
@@ -21,38 +25,9 @@ ARCHIVO = {"playfair": "PlayfairDisplay-Bold.ttf", "newsreader": "Newsreader-Bol
 MINIMA = 0.72
 
 
-@cache
-def _tabla(fuente: str) -> tuple[dict[str, float], float]:
-    d = json.loads((FUENTES / "anchos.json").read_text(encoding="utf-8"))
-    f = d["fuentes"][fuente]
-    return dict(zip(d["caracteres"], f["anchos"])), f["otro"]
-
-
-def mide(texto: str, tam: float, fuente: str) -> float:
-    anchos, otro = _tabla(fuente)
-    return sum(anchos.get(c, otro) for c in texto) * tam
-
-
-def parte(texto: str, ancho: float, tam: float, fuente: str) -> list[str]:
-    fuera, va = [], ""
-    for w in texto.split():
-        if va and mide(f"{va} {w}", tam, fuente) > ancho:
-            fuera.append(va)
-            va = w
-        else:
-            va = f"{va} {w}".strip()
-    return [*fuera, va] if va else fuera
-
-
 def cabe(texto: str, ancho: float, tam: int, fuente: str, renglones: int, minima: float = MINIMA) -> tuple[int, list[str], bool]:
-    """La letra más grande (de `tam` a su `minima`) con que el texto entra en el hueco, sus renglones y si entró."""
-    t = tam
-    while True:
-        r = parte(texto, ancho, t, fuente)
-        bien = len(r) <= renglones and all(mide(x, t, fuente) <= ancho for x in r)
-        if bien or t - 2 < tam * minima:
-            return t, r, bien
-        t -= 2
+    """El de la base, con la `MINIMA` de este estilo."""
+    return medidas.cabe(texto, ancho, tam, fuente, renglones, minima)
 
 
 class Mesa:

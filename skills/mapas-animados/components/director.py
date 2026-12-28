@@ -26,10 +26,11 @@ import pasado  # noqa: E402
 import plano  # noqa: E402
 import rotulos as R  # noqa: E402
 from comp import FPS, esc  # noqa: E402
-from cifras import EN, ES  # noqa: E402
+from medidas import llena  # noqa: E402
 from montaje import nombre_dicho, tramos_de  # noqa: E402
 from momentos import palabras_de, titulo_portada  # noqa: E402
-from subtitulos import grupos_de_lineas, linea  # noqa: E402
+from numeros import EN, ES  # noqa: E402
+from subtitulos import grupos_de_lineas, palabras_vistas  # noqa: E402
 
 FIJOS = {
     "es-419": {"fuente": "Fuente", "clio": "Fronteras aproximadas: Cliopatria (CC BY 4.0)", "dibujada": "Fronteras aproximadas", "hoy": "Fronteras de hoy: Natural Earth",
@@ -1011,11 +1012,10 @@ class _Director:
         fuente = self.aspecto["titulo"] if self.nombre != "atlas" else "newsreader"
         util = ancho + 120
         estilo = {"palabras": 5 if self.v else 8, "archivo": letras.ARCHIVO[fuente], "tam_v": tam / util, "tam_h": tam / util}
-        mayus = self.aspecto["mayus"]
-        for g in grupos_de_lineas([(a, b, w.upper()) for a, b, w in subs] if mayus else subs, estilo, util, util * 2 if self.v else util // 2):
-            ps = [(a, b, linea(w)) for a, b, w in g if linea(w)]
-            if not ps:
-                continue
+        # En mayúsculas antes de partirlas: así se miden y así se pintan.
+        dichas = [(a, b, w.upper()) for a, b, w in subs] if self.aspecto["mayus"] else subs
+        for g in grupos_de_lineas(dichas, estilo, util, util * 2 if self.v else util // 2):
+            ps = palabras_vistas(g)
             f0, f1 = F(ps[0][0]), F(ps[-1][1])
             if f1 <= f0:
                 continue
@@ -1187,8 +1187,7 @@ class _Director:
         fuera = {"f": f}
         # En vertical se ve entera y, en la cuadrícula del perfil, recortada: el título va en la zona que queda en las dos.
         for clave, (ancho, alto, tope, renglones) in {"v": (760, 470, 210, 3), "h": (620, 560, 170, 4)}.items():
-            van = [x for n in range(1, renglones + 1) if (x := letras.cabe(dicho, ancho, min(tope, alto // n), self.aspecto["titulo"], n, 0.35))[2]]
-            t, r, _ = max(van, key=lambda x: x[0]) if van else letras.cabe(dicho, ancho, alto // 5, self.aspecto["titulo"], 5, 0.4)
+            t, r = llena(dicho, ancho, alto, tope, self.aspecto["titulo"], renglones)
             fuera[clave] = {"tam": t, "renglones": r}
         fuera["cam"] = [round(cam[0], 4), round(cam[1], 4), round(cam[2] / self.ancho, 6), round(cam[3], 4)]
         return fuera

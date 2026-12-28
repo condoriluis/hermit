@@ -17,7 +17,8 @@ import { memo, useLayoutEffect, useRef, useState, type CSSProperties, type FC, t
 import { AbsoluteFill, Audio, Easing, Img, OffthreadVideo, Sequence, continueRender, delayRender, getRemotionEnvironment, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import json from "./edicion.json";
 import { conMaterial, sinPerdidos, type ConEncuadre } from "./material";
-import { conCapas, corrimiento, entradaEn, leerEdicion, type Edicion } from "./edicion";
+import { conCapas, corrimiento, entradaEn, leerEdicion, type Edicion, type EntradaFx } from "./edicion";
+import { portada } from "./portada";
 
 /** El cuadro que toca de un clip, como imagen: su tramo empieza en el cuadro 0 de su `Sequence`. */
 const Cuadros: FC<{ id: string; n: number; alfa: boolean; suyo?: CSSProperties }> = ({ id, n, alfa, suyo }) => {
@@ -33,7 +34,7 @@ type Escena = { nombre: string; f0: number; f1: number };
  *  la voz, la música y cada efecto en su golpe. El video final no las usa —su audio es la mezcla ffmpeg de
  *  `audio()`—: los `<Audio>` solo viven en el Player del monitor. */
 type Sonido = {
-  musica?: { src: string; desde: number; hasta: number; volumen: number };
+  musica?: { src: string; desde: number; hasta: number; volumen: number; ganancia?: number[] };
   voz?: { src: string; desde: number; hasta: number; volumen: number };
   sfx?: { src: string; desde: number; hasta: number; volumen: number }[];
 };
@@ -55,7 +56,11 @@ type Datos = {
 };
 
 export const datos = json as unknown as Datos;
-const S = datos.sonido;
+/** Lo que dibuja la composición «Portada»: un solo cuadro, el último de los suyos, con todo ya en su sitio. */
+export const datosPortada = (portada as Datos | null) ?? datos;
+
+/** La ganancia de la música en el cuadro `f` (ventanas de 50 ms si `hacer.py` la midió; si no, 1). */
+const gananciaMusica = (g: number[] | undefined, segundo: number) => (g?.length ? g[Math.min(g.length - 1, Math.max(0, Math.floor(segundo * 20)))] : 1);
 
 // Las escenas del montaje (datos.escenas) para el monitor en vivo: el motor las publica y Hermit las pone en el carril
 // Escenas de la línea de tiempo, donde se pueden elegir para editar su entrada (V8). El `escena` es su id en edicion.json.
@@ -78,7 +83,7 @@ function ruta(s: string) {
 const conRutas = (html: string) => html.replace(/(\ssrc=")([^"]+)"/g, (_, a: string, s: string) => `${a}${ruta(s)}"`);
 
 /** Las fuentes del estilo viven en public/assets/pub/fonts. */
-const css = datos.css.replace(/url\("fonts\/([^"]+)"\)/g, (_, f: string) => `url("${staticFile(`assets/pub/fonts/${f}`)}")`);
+const cssDe = (datos: Datos) => datos.css.replace(/url\("fonts\/([^"]+)"\)/g, (_, f: string) => `url("${staticFile(`assets/pub/fonts/${f}`)}")`);
 
 /** En el monitor, un archivo del usuario que ya no está deja ver el del estilo. En el render no: ahí falta de verdad. */
 const enVivo = async (ed: Edicion) =>
@@ -159,8 +164,15 @@ const Capas = memo(({ clips, videos, cuadros }: { clips: Clip[]; videos: Video[]
   </>
 ));
 
-export const Publicidad: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
-  const frame = useCurrentFrame();
+export const Publicidad: FC<{ cuadros?: boolean }> = ({ cuadros }) => <Montaje datos={datos} cuadros={cuadros} />;
+export const Portada: FC = () => <Montaje datos={datosPortada} suelta />;
+
+/** Una edición dibujada. `suelta`: la portada, que no lleva sonido ni los cambios que el Editor hizo al video. */
+const Montaje: FC<{ datos: Datos; cuadros?: boolean; suelta?: boolean }> = ({ datos, cuadros, suelta }) => {
+  const actual = useCurrentFrame();
+  const frame = suelta ? datos.duracion - 1 : actual;
+  const S = suelta ? undefined : datos.sonido;
+  const css = cssDe(datos);
   const { fps } = useVideoConfig();
   const raiz = useRef<HTMLDivElement>(null);
   const linea = useRef<gsap.core.Timeline | null>(null);
@@ -178,7 +190,7 @@ export const Publicidad: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   // cambiadas ya están en el primer fotograma. Si el archivo no está, todo queda por omisión.
   useLayoutEffect(() => {
     const caras = [...document.fonts].filter((f) => f.family.replace(/["']/g, "").startsWith("Pub"));
-    void Promise.all([Promise.all(caras.map((f) => f.load())).catch(() => {}), leerEdicion(staticFile("edicion.json")).then(enVivo)]).then(
+    void Promise.all([Promise.all(caras.map((f) => f.load())).catch(() => {}), suelta ? ({} as Edicion) : leerEdicion(staticFile("edicion.json")).then(enVivo)]).then(
       ([, ed]) => {
         const { clips, videos } = conMaterial(datos, ed);
         setVista({ edicion: ed, ...conCapas(clips, ed, datos.duracion), videos });
@@ -229,16 +241,15 @@ export const Publicidad: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
   // La entrada elegida a mano para la escena que toca (`public/edicion.json`): el desenfoque, el destello o el
   // fundido se suman al corte de siempre, sin tocar la línea GSAP de los textos.
   const entrada = vista ? entradaEn(frame, datos.escenas, vista.edicion) : null;
-  const borroso = entrada?.tipo === "desenfoque" ? 1 - entrada.k : 0;
   return (
     <AbsoluteFill style={{ background: "#000" }}>
       <style>{css}</style>
-      <AbsoluteFill style={{ filter: borroso ? `blur(${borroso * 14}px)` : undefined }}>
+      <AbsoluteFill style={{ isolation: "isolate" }}>
         <div ref={raiz} className="pub-frame" style={{ width: datos.ancho, height: datos.alto }}>
           {vista ? <Capas clips={vista.clips} videos={vista.videos} cuadros={cuadros} /> : null}
         </div>
       </AbsoluteFill>
-      {entrada && entrada.tipo !== "desenfoque" ? <Entrada entrada={entrada} /> : null}
+      {entrada ? <Entrada entrada={entrada} /> : null}
       {/* Las pistas del sonido, cada una en su carril de la línea de tiempo; showInTimeline=false para que
           no se lean como escenas. Si la edición no trae `sonido` (una vieja), queda la mezcla única de `audio`. */}
       {S ? (
@@ -250,7 +261,7 @@ export const Publicidad: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
           )}
           {S.musica && (
             <Sequence from={S.musica.desde} durationInFrames={Math.max(1, S.musica.hasta - S.musica.desde)} name="Música" showInTimeline={false}>
-              <Audio src={ruta(S.musica.src)} name="Música" volume={S.musica.volumen} />
+              <Audio src={ruta(S.musica.src)} name="Música" volume={S.musica.ganancia ? (f) => S.musica!.volumen * gananciaMusica(S.musica!.ganancia, f / fps) : S.musica.volumen} />
             </Sequence>
           )}
           {S.sfx?.map((s, i) => (
@@ -260,7 +271,7 @@ export const Publicidad: FC<{ cuadros?: boolean }> = ({ cuadros }) => {
           ))}
         </>
       ) : (
-        datos.audio && <Audio src={ruta(datos.audio)} />
+        !suelta && datos.audio && <Audio src={ruta(datos.audio)} />
       )}
       {datos.escenas.map((e, i) => (
         <Sequence key={i} from={e.f0} durationInFrames={Math.max(1, e.f1 - e.f0)} name={e.nombre} layout="none">
@@ -320,8 +331,10 @@ function repartir(tl: gsap.core.Timeline, raiz: HTMLElement) {
   }
 }
 
-/** La entrada de una escena elegida a mano: un destello que se apaga o un fundido desde el negro. */
-const Entrada: FC<{ entrada: { tipo: "destello" | "fundido"; k: number } }> = ({ entrada }) => {
+/** La entrada de una escena elegida a mano: un desenfoque que se aclara, un destello que se apaga o un
+ *  fundido desde el negro. */
+const Entrada: FC<{ entrada: EntradaFx }> = ({ entrada }) => {
+  if (entrada.tipo === "desenfoque") return <AbsoluteFill style={{ backdropFilter: `blur(${(1 - entrada.k) * 14}px)` }} />;
   const opacidad =
     entrada.tipo === "destello"
       ? interpolate(entrada.k, [0, 0.2, 1], [0, 0.85, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })

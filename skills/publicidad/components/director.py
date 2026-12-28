@@ -29,7 +29,7 @@ SKILL = AQUI.parent
 sys.path.append(str(SKILL.parent / "video-base" / "scripts"))  # al final: hacer.py importa este
 from comp import Comp, esc, fr  # noqa: E402
 from tramos import desde_de, es_clip, velocidad_de  # noqa: E402
-from subtitulos import linea  # noqa: E402
+from subtitulos import palabras_vistas  # noqa: E402
 from bancos import es_local  # noqa: E402
 from declaracion import caja, con_huecos, marca_de  # noqa: E402
 
@@ -409,16 +409,11 @@ def subtitulos(c: Comp, lineas: list, W: int, H: int, hasta: float | None = None
         if t1 - t0 < 1.0 / c.fps:
             continue
         partes = []
-        for ini, fin, texto in palabras:
-            w = linea(texto)
-            if not w:
-                continue
+        for ini, fin, w in palabras_vistas(palabras):
             wid = c.uid("w")
             partes.append(f'<span class="w" id="{wid}">{esc(w.upper())}</span>')
             c.at(f'tl.set("#{wid}",{{className:"w on"}},{fr(ini):.4f});')
             c.at(f'tl.set("#{wid}",{{className:"w"}},{fr(fin):.4f});')
-        if not partes:
-            continue
         inner = (f'<div class="pub-karaoke" style="font-size:{letra}px;bottom:{margen}px;'
                  f'--pub-contorno:{contorno}px"{caja(W - 120, letra, "Anton")}>{" ".join(partes)}</div>')
         c.clip(t0, t1, inner, z, pieza="subtitulo")

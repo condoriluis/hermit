@@ -1,0 +1,109 @@
+/* ==========================================================================
+   HISTORIA NARRADA — el mundo de la historia (components/relato.py)
+   Los colores y las letras los pone el tono en `:root` (--hn-*, --nr-*).
+   Va detrás de escenas.css, que es la piel de las historias de antes: no se toca.
+   ========================================================================== */
+.reddit-frame { background: var(--nr-oscuro); }
+
+/* ---- El escenario: un plano por profundidad, cada uno con su movimiento ----- */
+.nr-mundo { position: absolute; inset: 0; overflow: hidden; }
+.nr-plano { position: absolute; left: 0; top: 0; width: 2800px; height: 2400px; transform-origin: 0 0; }
+.nr-mundo.vuelta { transform: scaleX(-1); }
+/* Lo que queda entre la cámara y la escena en una toma: una estantería, un marco, un hombro. */
+.nr-ante { position: absolute; inset: 0; opacity: 0; filter: blur(9px); }
+.nr-ante.hombro { filter: blur(7px) brightness(.5); }
+/* Otra luz en cada visita al mismo cuarto: la luna, la del pasillo, la de una persiana. */
+.nr-visita { position: absolute; inset: 0; mix-blend-mode: soft-light; }
+.nr-visita.v1 { background: linear-gradient(112deg, transparent 22%, rgba(214, 228, 255, .5) 30%, rgba(214, 228, 255, .34) 50%, transparent 58%); }
+.nr-visita.v2 { background: linear-gradient(270deg, color-mix(in srgb, var(--nr-luz) 80%, transparent) 0, color-mix(in srgb, var(--nr-acento) 30%, transparent) 38%, transparent 72%); }
+.nr-visita.v3 { background: linear-gradient(90deg, rgba(0, 0, 0, .35), transparent 34%, transparent 70%, rgba(0, 0, 0, .35)), repeating-linear-gradient(166deg, rgba(255, 240, 210, .42) 0 34px, transparent 46px 88px); }
+.nr-borde { position: absolute; left: 0; bottom: 0; width: 100%; aspect-ratio: 1080 / 430; transform-origin: 50% 100%; filter: blur(7px); }
+.nr-borde .nr-svg { width: 100%; height: auto; }
+.nr-svg { position: absolute; left: 0; top: 0; overflow: visible; display: block; }
+.nr-cam { position: absolute; inset: 0; }
+/* Lo que da aire a todo el video: los bordes más oscuros y el grano del papel. */
+.nr-ambiente { position: absolute; inset: 0; background:
+  radial-gradient(ellipse 86% 78% at 50% 44%, transparent 52%, color-mix(in srgb, var(--nr-sombra) 58%, transparent) 100%),
+  linear-gradient(180deg, transparent 60%, color-mix(in srgb, var(--nr-sombra) 46%, transparent) 100%); }
+/* Un recuerdo: la luz se come los bordes y el color se queda atrás. */
+.nr-recuerdo .nr-mundo { filter: sepia(.42) saturate(.72) brightness(1.1) contrast(.94); }
+.nr-memoria { position: absolute; inset: 0; background: radial-gradient(ellipse 72% 66% at 50% 44%, transparent 45%, color-mix(in srgb, var(--nr-luz) 62%, transparent) 100%); }
+.nr-partida { position: absolute; inset: 0; background: var(--nr-acento); }
+
+/* ---- Lo que importa, de cerca ----------------------------------------------- */
+.nr-mesa { position: absolute; left: -10%; right: -10%; bottom: -12%; }
+.nr-halo { position: absolute; opacity: .34; }
+.nr-cosa { position: absolute; overflow: visible; }
+
+/* ---- El teléfono de quien lee ------------------------------------------------ */
+.nr-tel { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; border-radius: 64px; border: 14px solid #11131a; background: var(--hn-chat);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .16), 0 40px 90px rgba(0, 0, 0, .5); font-family: var(--hn-letra-voz); }
+.nr-tel-cab { display: flex; align-items: center; gap: 22px; padding: 26px 30px 22px; background: var(--hn-chat-cab); color: var(--hn-chat-tinta); }
+.nr-tel-cab span { width: 70px; height: 70px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 34px; background: var(--nr-acento2); color: #fff; }
+.nr-tel-cab > div { line-height: 1.2; }
+.nr-tel-lista { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 18px; padding: 26px 24px 34px; }
+.nr-b { max-width: 86%; box-sizing: border-box; padding: 18px 26px 20px; line-height: 1.26; border-radius: 32px; align-self: flex-start; border-bottom-left-radius: 8px; background: var(--hn-chat-otro); color: var(--hn-chat-tinta); transform-origin: 0 100%; }
+.nr-b.yo { align-self: flex-end; border-radius: 32px 32px 8px 32px; background: var(--hn-chat-yo); color: var(--hn-chat-yo-tinta); transform-origin: 100% 100%; }
+
+/* ---- La cifra, en la cosa que la dice ---------------------------------------- */
+.nr-cifra { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-family: var(--hn-letra); color: #fff; }
+.nr-cifra .n { line-height: 1.08; white-space: nowrap; }
+.nr-cifra .pie { line-height: 1.2; text-wrap: balance; margin-top: 40px; text-shadow: 0 4px 22px rgba(0, 0, 0, .7); }
+.nr-taco { position: relative; }
+.nr-hoja { position: absolute; left: 0; top: 0; background: var(--nr-papel); color: #1c1a17; border-radius: 26px; overflow: hidden; box-shadow: 0 30px 70px rgba(0, 0, 0, .42); display: flex; flex-direction: column; align-items: center; }
+.nr-hoja .arriba { align-self: stretch; background: var(--nr-acento); color: var(--hn-sobre); padding: 24px 20px 26px; line-height: 1.15; white-space: nowrap; }
+.nr-hoja .n { flex: 1; display: flex; align-items: center; }
+.nr-hoja.suelta { transform-origin: 0 0; }
+.nr-hoja.suelta b { width: 46%; height: 34%; margin-top: 14%; border-radius: 20px; background: var(--nr-oscuro); opacity: .13; }
+.nr-reloj { display: flex; flex-direction: column; align-items: center; gap: 26px; }
+.nr-reloj svg { filter: drop-shadow(0 26px 44px rgba(0, 0, 0, .5)); }
+.nr-reloj .n, .nr-reloj .arriba { font-family: var(--hn-letra-voz); text-shadow: 0 4px 22px rgba(0, 0, 0, .7); }
+.nr-reloj .arriba { line-height: 1.1; margin-bottom: -14px; }
+.nr-ranura { overflow: hidden; padding: 0 60px 90px; margin: 0 -60px; border-top: 18px solid var(--nr-oscuro); }
+.nr-ranura .arriba { font-family: var(--hn-letra-voz) !important; }
+.nr-numero { display: flex; flex-direction: column; align-items: center; }
+.nr-numero .arriba { line-height: 1.2; text-shadow: 0 4px 22px rgba(0, 0, 0, .6); }
+.nr-numero .n { color: var(--hn-voz); text-shadow: 0 8px 40px rgba(0, 0, 0, .5); }
+.nr-numero i { width: 200px; height: 10px; border-radius: 5px; background: #fff; margin-top: 22px; }
+
+/* ---- Los textos grandes: a un lado de la imagen, sobre una base que solo oscurece ese lado */
+.nr-base { position: absolute; inset: 0; }
+.nr-base.v { background: linear-gradient(180deg, color-mix(in srgb, var(--nr-sombra) 95%, transparent) 0, color-mix(in srgb, var(--nr-sombra) 86%, transparent) 30%, transparent 48%); }
+.nr-base.h { background: linear-gradient(90deg, color-mix(in srgb, var(--nr-sombra) 86%, transparent) 0, color-mix(in srgb, var(--nr-sombra) 66%, transparent) 38%, transparent 62%); }
+.nr-base.h.abajo { background: linear-gradient(15deg, color-mix(in srgb, var(--nr-sombra) 92%, transparent) 0, color-mix(in srgb, var(--nr-sombra) 66%, transparent) 32%, transparent 60%); }
+.nr-caja { position: absolute; display: flex; flex-direction: column; align-items: flex-start; text-align: left; font-family: var(--hn-letra); color: #fff; }
+.nr-caja > div { line-height: 1.08; text-wrap: balance; }
+.nr-gancho i { width: 130px; height: 12px; border-radius: 6px; background: var(--hn-voz); margin-bottom: 34px; }
+.nr-capitulo p { margin: 0 0 14px; font-family: var(--hn-letra-voz); color: var(--hn-voz); line-height: 1.2; }
+.nr-frase > div { color: var(--hn-sobre); }
+.nr-gancho.t-calle > div, .nr-frase.t-calle > div, .nr-cierre.t-calle > div, .nr-capitulo.t-calle > div { text-transform: uppercase; }
+.nr-ficcion { position: absolute; display: flex; font-family: var(--hn-letra-voz); }
+.nr-ficcion.v { left: 100px; top: 176px; }
+.nr-ficcion.h { left: 110px; top: 70px; }
+.nr-ficcion span { color: #fff; line-height: 1.2; padding: 10px 22px 12px; border-radius: 40px; background: color-mix(in srgb, var(--nr-sombra) 78%, transparent); }
+
+/* ---- El giro: el lugar entero, en el color de la historia --------------------- */
+.nr-tinte { position: absolute; inset: 0; background: color-mix(in srgb, var(--hn-acento) 74%, var(--nr-luz)); mix-blend-mode: multiply; }
+.nr-tinte-base { position: absolute; inset: 0; }
+.nr-entra { position: absolute; inset: 0; }
+.nr-entra.derecha { background: linear-gradient(270deg, color-mix(in srgb, var(--nr-luz) 58%, transparent) 0, color-mix(in srgb, var(--nr-luz) 13%, transparent) 62%, transparent 100%); }
+.nr-entra.izquierda { background: linear-gradient(90deg, color-mix(in srgb, var(--nr-luz) 58%, transparent) 0, color-mix(in srgb, var(--nr-luz) 13%, transparent) 62%, transparent 100%); }
+.nr-hora .n { text-shadow: 0 4px 24px rgba(0, 0, 0, .75); }
+.nr-tinte-base.v { background: linear-gradient(180deg, var(--hn-acento) 0, color-mix(in srgb, var(--hn-acento) 92%, transparent) 30%, transparent 50%); }
+.nr-tinte-base.h { background: linear-gradient(90deg, var(--hn-acento) 0, color-mix(in srgb, var(--hn-acento) 90%, transparent) 40%, transparent 64%); }
+
+/* ---- Los subtítulos ----------------------------------------------------------- */
+.nr-voz { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; font-family: var(--hn-letra-voz); color: #fff; line-height: 1.2;
+  -webkit-text-stroke: .09em rgba(8, 9, 14, .82); paint-order: stroke fill; text-shadow: 0 .05em .3em rgba(0, 0, 0, .6); }
+.nr-voz { font-weight: 700; }
+/* Una sombra blanda detrás: se lee igual sobre un vestido que sobre una mesa. */
+.nr-voz::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: -1.1em; bottom: -1.1em; background: radial-gradient(ellipse 50% 50% at 50% 50%, color-mix(in srgb, var(--nr-sombra) 56%, transparent) 0, color-mix(in srgb, var(--nr-sombra) 34%, transparent) 55%, transparent 100%); }
+.nr-voz .w { display: inline-block; margin: 0 .04em; }
+.nr-voz .w.on { color: var(--hn-voz); }
+
+/* ---- Una nota en papel --------------------------------------------------------- */
+.nr-nota { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-align: center; font-family: var(--hn-letra); color: #2a2018; background:
+  linear-gradient(180deg, transparent 49.7%, rgba(60, 36, 20, .2) 50%, transparent 52%), linear-gradient(90deg, transparent 49.7%, rgba(60, 36, 20, .16) 50%, transparent 52%), var(--nr-papel); box-shadow: 0 34px 80px rgba(0, 0, 0, .45); }
+.nr-nota > div { line-height: 1.2; text-wrap: balance; }
+.nr-nota b { position: absolute; right: 0; bottom: 0; width: 74px; height: 74px; background: linear-gradient(135deg, rgba(60, 36, 20, .22) 50%, var(--nr-oscuro) 50%); opacity: .5; }
+.t-hogar.nr-caja > div, .t-hogar.nr-cifra .n { -webkit-text-stroke: .022em currentColor; }

@@ -274,21 +274,49 @@ test('atender las peticiones del Editor no detiene el servidor más de 50 ms', {
   }
 })
 
-// Los dos sentidos de la medida, con el mismo recorrido y el mismo juicio. El proyecto ya está medido: es rápido.
+/**
+ * Las pasadas de la prueba que mete un pico a propósito: más que `PASADAS`. La mediana de tres aguanta un solo pico, y el
+ * nuestro ya lo gasta: con otro de la máquina (54 ms en el Mac Intel) la prueba fallaba con el código bien (#771). Con
+ * cinco caben los dos, y hacen falta tres lentas para fallar.
+ */
+const PASADAS_CON_PICO = PASADAS + 2
+
+/** Una medida con la CPU de cada pasada ya puesta, para comprobar el juicio sin medir nada. */
+const medidaDe = (...cpus: number[]): Medida => ({
+  pasadas: cpus.map((cpu) => [{ nombre: 'Las 20 tiras', ms: cpu, bloqueo: cpu, cpu }]),
+  sincronos: [],
+  porVuelta: 0
+})
+
+// Las cifras son las del CI (#771): nuestro pico (83 ms), el de la máquina (54) y la ruta como es (12).
+test('el pico puesto y otro de la máquina caben en las pasadas; una ruta lenta en la mayoría, no', () => {
+  const lenta = /de CPU sin soltarse en «Las 20 tiras/
+  assert.throws(() => juzgar(medidaDe(83, 54, 12)), lenta, 'con tres pasadas no caben los dos picos')
+  const conLentas = (...lentas: number[]) =>
+    medidaDe(...lentas, ...Array.from({ length: PASADAS_CON_PICO - lentas.length }, () => 12))
+  assert.doesNotThrow(() => juzgar(conLentas(83, 54)))
+  assert.throws(() => juzgar(conLentas(83, 54, 80)), lenta, 'lenta en la mayoría')
+  assert.throws(() => juzgar(medidaDe(...Array.from({ length: PASADAS_CON_PICO }, () => 80))), lenta, 'lenta en todas')
+  // La medida de verdad sigue con `PASADAS`: dos lentas de tres bastan.
+  assert.throws(() => juzgar(medidaDe(80, 80, 12)), lenta)
+})
+
+// Los dos sentidos de la medida, con el mismo recorrido y el mismo juicio. El proyecto ya está medido: es rápido. El
+// pico suelto va con `PASADAS_CON_PICO`; la ruta siempre lenta sale en todas, y le bastan las de la medida de verdad.
 test('una ruta que trabaja 80 ms sin soltarse falla; un pico suelto, no', { skip: !hayFfmpeg }, async () => {
   if (!editor) throw new Error('La API del Editor no arrancó')
   const { pedir } = editor
-  const veces = Array.from({ length: PASADAS }, () => proyecto)
+  const veces = (n: number) => Array.from({ length: n }, () => proyecto)
   const ruta = '/api/recortes/tiras'
   try {
     await pedir({ ruta, ms: 80, veces: 1 })
-    const suelto = await medirPasadas(veces)
+    const suelto = await medirPasadas(veces(PASADAS_CON_PICO))
     const picos = suelto.pasadas.flat().filter((p) => (p.cpu ?? 0) >= 50)
     assert.ok(picos.length >= 1, `el pico no se midió:\n${contar(suelto)}`)
     juzgar(suelto)
 
     await pedir({ ruta, ms: 80, veces: Number.POSITIVE_INFINITY })
-    const lenta = await medirPasadas(veces)
+    const lenta = await medirPasadas(veces(PASADAS))
     assert.throws(() => juzgar(lenta), /de CPU sin soltarse en «Las 20 tiras/)
   } finally {
     await pedir({ ruta: '', ms: 0, veces: 0 })
@@ -642,7 +670,7 @@ test('el panel Medios: catálogo, copia única, limpieza al abrir e importar cru
   const antes = readdirSync(audio).sort()
   try {
     const { sonidos } = await json('/api/recortes/sonidos')
-    assert.equal(sonidos.length, 58)
+    assert.equal(sonidos.length, 83)
     assert.ok(
       sonidos.every((s: object) => !('ruta' in s)),
       'el catálogo no expone rutas del disco'

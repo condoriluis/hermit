@@ -10,20 +10,21 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 sys.path.append(str(AQUI.parents[1] / "video-base" / "scripts"))  # al final: hacer.py importa este
 sys.path.append(str(AQUI))
-import cifras  # noqa: E402
+import capitulos  # noqa: E402
 import datos as D  # noqa: E402
+import hechos  # noqa: E402
 import letras  # noqa: E402
 import mundo  # noqa: E402
-import pasado  # noqa: E402
 import plano  # noqa: E402
+import variedad  # noqa: E402
 from bancos import es_local, revisar_item  # noqa: E402
-from momentos import anclar, busca, errores_mojibake, leer, palabras_de, titulo_portada  # noqa: E402
+from guion import VOZ, abre_con_pregunta, donde_entra, frases, largo_mal, leer_partes, palabras  # noqa: E402
+from momentos import anclar, errores_mojibake, leer, palabras_de, titulo_portada  # noqa: E402
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 PARTES = {"pregunta": "Pregunta", "cambio": "Cambio", "causa": "Causa", "huella": "Huella"}
-# Por versión: cuánto dura, lo más que se queda un momento y cuántos tratamientos distintos lleva. Se estima a `VOZ` palabras por segundo.
+# Por versión: cuánto dura, lo más que se queda un momento y cuántos tratamientos distintos lleva.
 VERSIONES = {"corta": {"dura": (65, 90), "tope": 11.0, "minimo": 1.6, "tratamientos": 4}, "larga": {"dura": (240, 720), "tope": 16.0, "minimo": 2.0, "tratamientos": 5}}
-VOZ = 2.7
 TRATAMIENTOS = ("territorio", "ruta", "flujo", "frente", "lugar", "lugares", "comparacion", "recuento", "foto", "texto", "capitulo")
 COMUNES = {"palabra", "vez", "titulo", "nota", "con", "vista", "fronteras", "hecho"}
 OTROS = {"territorio": {"desde", "hasta"}, "ruta": {"desde", "hasta"}, "frente": {"desde", "hasta"}, "lugar": {"cuando", "texto", "foto", "escena"}, "recuento": {"escena"},
@@ -36,6 +37,11 @@ PIEZAS = ("nao", "galera", "balangay", "bote", "guerrero", "germano", "arquero",
           "saco", "barril", "fardo", "choza", "casa", "templo", "muralla", "torre", "tienda", "hoguera", "montana", "cerro", "volcan", "roca", "mata", "hielo", "tempano", "muelle", "elefante", "camello", "caballo", "caravana")
 TOPE_PIEZAS = 90
 FECHA_SUELTA = re.compile(r"^(?:en|in|hacia|para|ano|el ano|by)\s+(?:el\s+)?(?:ano\s+)?\d{3,4}\b|^\d{3,4}\b")
+
+
+def huella(doc: dict) -> dict:
+    """Cómo es un video de este estilo, para no repetir el de al lado (`variedad.avisos`)."""
+    return {"aspecto": doc.get("aspecto"), "orden": [tipo_de(mo) for mo in doc["momentos"]]}
 
 
 class Mal(Exception):
@@ -245,69 +251,19 @@ def _textos(mo: dict, tipo: str, mesa: letras.Mesa, aspecto: dict) -> list[str]:
     return malos
 
 
-def leer_guion(raiz: Path) -> tuple[list[dict], list[str]]:
-    """Lo que se dice, por partes: `[{"parte", "texto"}]`, y lo que falla de su forma."""
-    archivo = raiz / "guion.md"
-    if not archivo.exists():
-        return [], ["falta guion.md en la raíz del proyecto"]
-    partes: list[dict] = []
-    errores = []
-    for linea in archivo.read_text(encoding="utf-8-sig").splitlines():
-        s = linea.strip()
-        if m := re.match(r"##\s+(.+)$", s):
-            n = " ".join(palabras_de(m[1]))
-            if n not in PARTES:
-                errores.append(f"guion.md: «{m[1]}» no es una parte de la historia: van ## Pregunta, ## Cambio, ## Causa y ## Huella")
-            partes.append({"parte": n, "texto": ""})
-        elif s and not s.startswith("#") and not s.startswith("**") and partes:
-            partes[-1]["texto"] = f"{partes[-1]['texto']} {s}".strip()
-        elif s and not s.startswith("#") and not s.startswith("**"):
-            errores.append("guion.md: hay texto antes de `## Pregunta`")
-    if not errores:
-        orden = [p["parte"] for p in partes]
-        if faltan := [PARTES[k] for k in PARTES if k not in orden]:
-            errores.append(f"guion.md: le falta {', '.join(f'## {f}' for f in faltan)}")
-        elif orden[0] != "pregunta" or orden[-1] != "huella":
-            errores.append("guion.md: empieza por ## Pregunta y acaba en ## Huella")
-    return partes, errores
-
-
-def historia(partes: list[dict], version: str) -> list[str]:
+def historia(partes: list[dict]) -> list[str]:
     """Que haya una historia y no una lista de fechas."""
-    errores = []
-    frases = [f.strip() for p in partes for f in re.split(r"(?<=[.?!…])\s+", p["texto"]) if palabras_de(f)]
-    if not frases:
-        return ["guion.md: vacío"]
-    if "?" not in frases[0]:
-        errores.append(f"guion.md: la primera frase es la pregunta del video, y «{frases[0][:60]}» no pregunta nada")
-    elif (n := len(palabras_de(frases[0]))) > 12:
-        errores.append(f"guion.md: la pregunta tiene {n} palabras: en tres segundos se dicen 9 (hasta 12)")
-    sueltas = [f for f in frases if FECHA_SUELTA.match(" ".join(palabras_de(f)))]
-    if len(sueltas) >= 3 and len(sueltas) * 3 > len(frases):
-        errores.append(f"guion.md: {len(sueltas)} de {len(frases)} frases empiezan por una fecha: es una lista, no una historia. Cuenta qué causó cada cambio")
-    n = sum(len(palabras_de(p["texto"])) for p in partes)
-    menos, mas = VERSIONES[version]["dura"]
-    if not menos * 0.85 <= n / VOZ <= mas * 1.12:
-        errores.append(f"guion.md: {n} palabras son unos {n / VOZ:.0f} s, y la {version} dura de {menos} a {mas}: van de {round(menos * VOZ)} a {round(mas * VOZ)} palabras")
-    return errores
+    dichas = frases(partes)
+    sueltas = [f for f in dichas if FECHA_SUELTA.match(" ".join(palabras_de(f)))]
+    if len(sueltas) < 3 or len(sueltas) * 3 <= len(dichas):
+        return []
+    return [f"{len(sueltas)} de {len(dichas)} frases empiezan por una fecha: es una lista, no una historia. Cuenta qué causó cada cambio"]
 
 
 def nombre_dicho(nombre: str) -> list[str]:
     """Las palabras con que la voz dice un lugar: sin su artículo («Los Alpes», «de los Alpes»)."""
     ps = palabras_de(nombre)
     return ps[1:] if len(ps) > 1 and ps[0] in ("el", "la", "los", "las", "the") else ps
-
-
-def donde_entra(momentos: list[dict], guion: list[str]) -> list[int]:
-    """En qué palabra del guion entra cada momento; vacía si alguna no está."""
-    fuera, va = [], 0
-    for mo in momentos:
-        i = busca(guion, mo["palabra"], int(mo.get("vez") or 1), 0 if mo.get("vez") else va)
-        if i < 0:
-            return []
-        fuera.append(i)
-        va = i + 1
-    return [0, *fuera[1:]]
 
 
 def se_ven(mo: dict) -> set[str]:
@@ -415,10 +371,10 @@ def revisar(raiz: Path, formato: str | None = None) -> tuple[dict, dict]:
     if formato not in FORMATOS:
         e.append(f"formato «{formato}»: va \"vertical\" u \"horizontal\"")
         formato = "vertical"
-    version = doc.get("version", "corta" if formato == "vertical" else "larga")
-    if version not in VERSIONES:
-        e.append(f"version «{version}»: va \"corta\" o \"larga\"")
-        version = "corta"
+    if doc.get("version") not in (None, *VERSIONES):
+        e.append(f"version «{doc['version']}»: va \"corta\" o \"larga\"")
+    version = capitulos.version_de(doc, formato)
+    dura = capitulos.rango(doc, version, {k: v["dura"] for k, v in VERSIONES.items()})
     if doc.get("aspecto") not in letras.ASPECTOS:
         e.append(f"`aspecto` es {', '.join(letras.ASPECTOS)}: elígelo por el tema")
     aspecto = letras.ASPECTOS.get(doc.get("aspecto"), letras.ASPECTOS["atlas"])
@@ -465,11 +421,11 @@ def revisar(raiz: Path, formato: str | None = None) -> tuple[dict, dict]:
         if tipo == "ruta" and g["ruta"]["medio"] == "barco":
             barcos.append((q, g))
         momentos.append({**mo, "tipo": tipo, "g": g})
-    partes, malos["guion.md"] = leer_guion(raiz)
-    guion = palabras_de(" ".join(p["texto"] for p in partes))
+    partes, malos["guion.md"] = leer_partes(raiz, PARTES)
+    guion = palabras(partes)
     avisos: list[str] = []
     if not malos["guion.md"]:
-        malos["guion.md"] = [x.removeprefix("guion.md: ") for x in historia(partes, version)]
+        malos["guion.md"] = abre_con_pregunta(partes) + historia(partes) + largo_mal(partes, version, dura)
         if len(momentos) == len(doc["momentos"]):
             e += anclar(momentos, guion, "el guion")[1]
             e += ritmo(momentos, guion, version)
@@ -478,9 +434,7 @@ def revisar(raiz: Path, formato: str | None = None) -> tuple[dict, dict]:
                 e.append("momento 1: el video abre con el mapa, no con un texto: la pregunta va en su `titulo`")
             elif not momentos[0].get("titulo"):
                 e.append("momento 1: sin `titulo`: la pregunta se lee desde el primer cuadro")
-            distintos = {m["tipo"] for m in momentos} - {"capitulo"}
-            if len(distintos) < VERSIONES[version]["tratamientos"]:
-                e.append(f"solo usa {len(distintos)} tratamientos ({', '.join(sorted(distintos))}): la {version} lleva {VERSIONES[version]['tratamientos']} o más")
+            e += variedad.pocos([m["tipo"] for m in momentos if m["tipo"] != "capitulo"], VERSIONES[version]["tratamientos"], f"la {version}")
             if version == "larga" and (n := sum(m["tipo"] == "capitulo" for m in momentos)) < 3:
                 e.append(f"la larga va por capítulos y tiene {n}: pon un `capitulo` donde empieza cada parte (tres o más)")
         sosten = D.respaldo(mapa)
@@ -490,12 +444,14 @@ def revisar(raiz: Path, formato: str | None = None) -> tuple[dict, dict]:
         textos = [("guion.md", p["texto"]) for p in partes] + [("`portada_titulo`", str(doc.get("portada_titulo") or ""))]
         for k, mo in enumerate(momentos):
             textos += [(f"momento {k + 1}, `{c}`", mo[c]) for c in ("titulo", "nota", "cuando", "texto", "pie", "sub", "capitulo") if isinstance(mo.get(c), str)]
-        for x in cifras.errores_de(textos, sosten, idioma):
+        r = hechos.revisar_datos(raiz, textos, sosten, "mapa.json", idioma)
+        for x in r.errores:
             (malos["guion.md"] if x.startswith("guion.md: ") else e).append(x.removeprefix("guion.md: "))
+        avisos += r.avisos + variedad.avisos(raiz, "momentos.json", huella, {"aspecto": letras.ASPECTOS})
     for q, g in barcos:
         tramos = [(f"{q}: de {a['lugar']} a {b['lugar']}", t) for a, b, t in tramos_de(mapa, g["ruta"])[g["a"]:g["b"]]]
         avisos += [f"{x} el barco cruza tierra: pon por dónde rodea en `por`" for x in por_tierra(mapa, tramos)]
-    return {"mapa": mapa, "doc": doc, "momentos": momentos, "partes": partes, "formato": formato, "version": version, "idioma": idioma,
+    return {"mapa": mapa, "doc": doc, "momentos": momentos, "partes": partes, "formato": formato, "version": version, "dura": dura, "idioma": idioma,
             "aspecto": doc.get("aspecto"), "avisos": avisos}, malos
 
 
@@ -511,15 +467,3 @@ def tramos_de(mapa: dict, r: dict) -> list[tuple[dict, dict, list]]:
         fuera.append((a, b, linea))
         x = linea[-1]
     return fuera
-
-
-def capitulos(momentos: list[dict], titulo: str) -> str:
-    """La lista para la descripción de YouTube: el primero, en 0:00."""
-    lineas = []
-    for mo in momentos:
-        if mo["tipo"] == "capitulo":
-            t = int(mo["t0"])
-            lineas.append((t, mo["capitulo"]))
-    if not lineas or lineas[0][0] > 0:
-        lineas.insert(0, (0, titulo))
-    return "\n".join(f"{t // 60}:{t % 60:02d} {x}" for t, x in lineas) + "\n"

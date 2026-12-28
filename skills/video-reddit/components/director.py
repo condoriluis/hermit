@@ -13,7 +13,7 @@ AQUI = Path(__file__).resolve().parent
 SKILL = AQUI.parent
 sys.path.append(str(SKILL.parent / "video-base" / "scripts"))  # al final: hacer.py importa este
 from comp import Comp, esc, fr  # noqa: E402
-from subtitulos import linea  # noqa: E402
+from subtitulos import palabras_vistas  # noqa: E402
 from declaracion import caja  # noqa: E402
 
 # Iconos SVG nativos de la interfaz de Reddit
@@ -215,17 +215,11 @@ def subtitulos(c: Comp, lineas: list, W: int, H: int, t_tarjeta: float = 3.0, z:
         letra = letra_normal if durante_tarjeta else round(letra_normal * 1.08)
 
         partes = []
-        for ini, fin, texto in palabras:
-            w = linea(texto)
-            if not w:
-                continue
+        for ini, fin, w in palabras_vistas(palabras):
             wid = c.uid("w")
             partes.append(f'<span class="w" id="{wid}">{esc(w.upper())}</span>')
             c.at(f'tl.set("#{wid}",{{className:"w on"}},{fr(ini):.4f});')
             c.at(f'tl.set("#{wid}",{{className:"w"}},{fr(fin):.4f});')
-
-        if not partes:
-            continue
 
         inner = (
             f'<div class="reddit-karaoke" style="{pos_style}--reddit-contorno:{contorno}px"'

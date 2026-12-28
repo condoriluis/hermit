@@ -26,8 +26,9 @@ import declaracion as d  # noqa: E402
 import letras  # noqa: E402
 from comp import FPS, esc  # noqa: E402
 from disco import guardar_json  # noqa: E402
+from medidas import llena  # noqa: E402
 from momentos import palabras_de, titulo_portada  # noqa: E402
-from subtitulos import grupos_de_lineas, linea  # noqa: E402
+from subtitulos import grupos_de_lineas, palabras_vistas  # noqa: E402
 
 FIJOS = {
     "es-419": {"fuente": "Fuente", "mas": "y {n} más", "cambio": "¿Y si…?"},
@@ -432,8 +433,8 @@ class _Director:
         # Se decide por frases enteras: callar solo unas líneas dejaría la frase cortada para quien lee sin sonido.
         van = [f for f in frases(subs) if not repite([w for _, _, w in f], F(f[0][0]), F(f[-1][1]), self.dichos)]
         for g in (g for f in van for g in grupos_de_lineas(f, estilo, util, util * 2 if self.v else util // 2)):
-            ps = [(a, b, linea(w)) for a, b, w in g if linea(w)]
-            if not ps or F(ps[-1][1]) <= F(ps[0][0]):
+            ps = palabras_vistas(g)
+            if F(ps[-1][1]) <= F(ps[0][0]):
                 continue
             f0, f1 = F(ps[0][0]), F(ps[-1][1])
             trozos = [(F(a) - f0, max(F(b) - f0, F(a) - f0 + 1)) for a, b, _ in ps]
@@ -471,8 +472,7 @@ class _Director:
         fuera = {"f": max(primero["f0"], primero["f1"] - 4)}
         # En vertical se ve entera y, en la cuadrícula del perfil, recortada: el título va en la zona que queda en las dos.
         for clave, (ancho, alto, tope, renglones) in {"v": (740, 480, 230, 3), "h": (640, 560, 190, 4)}.items():
-            van = [x for n in range(1, renglones + 1) if (x := letras.cabe(titulo, ancho, min(tope, alto // n), self.letra["titulo"], n, 0.35))[2]]
-            t, r, _ = max(van, key=lambda x: x[0]) if van else letras.cabe(titulo, ancho, alto // 5, self.letra["titulo"], 5, 0.4)
+            t, r = llena(titulo, ancho, alto, tope, self.letra["titulo"], renglones)
             fuera[clave] = {"tam": t, "renglones": r}
         return fuera
 

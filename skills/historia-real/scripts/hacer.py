@@ -37,20 +37,18 @@ import director  # noqa: E402
 import monetizar  # noqa: E402
 import plantilla  # noqa: E402
 from bancos import Falla, fuentes_md, traer_items  # noqa: E402
-from comp import FPS  # noqa: E402
+from capitulos import escribir, rango  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
-from mezcla import ganancia, mezclar, volumen_de_musica  # noqa: E402
 from momentos import Reloj, con_imagenes, esperar_portada, hoja, pedir_portada, segmentos_de, tiempos_de_escenas, titulo_portada  # noqa: E402
+from narracion import corregir, la_voz, sonar  # noqa: E402
 from nuevo import modulos, piezas  # noqa: E402
 from partes import dibujar  # noqa: E402
-from pistas import a_public, duracion_wav  # noqa: E402
-from revisar import FORMATOS, archivos_de, capitulos, rango, revisar, ritmo_de_la_voz  # noqa: E402
+from revisar import FORMATOS, archivos_de, entradas_de, revisar, ritmo_de_la_voz  # noqa: E402
 from subtitulos import grupos_de_lineas, palabras_tiempo  # noqa: E402
 
 SFX = SKILL / "sfx"
 FUENTES = SKILL.parent / "video-base" / "assets" / "fonts"
-MUSICA = ("public/musica.mp3", "musica.mp3", "public/musica.wav", "musica.wav")
 
 
 def opciones(args: list[str]) -> dict:
@@ -70,56 +68,6 @@ def opciones(args: list[str]) -> dict:
     if fuera.get("formato") not in (None, *FORMATOS):
         sys.exit('✗ --formato es "vertical" u "horizontal".')
     return fuera
-
-
-def la_voz(proyecto: Path) -> Path:
-    """La de `fuentes/voz/`; si hay varias, la última. Las rutas viejas (`public/voz.wav`, `voz.wav`) se mudan ahí."""
-    carpeta = proyecto / "fuentes" / "voz"
-    carpeta.mkdir(parents=True, exist_ok=True)
-    for vieja in (proyecto / "public" / "voz.wav", proyecto / "voz.wav"):
-        if vieja.exists():
-            os.replace(vieja, carpeta / "voz.wav")
-    hay = sorted(carpeta.glob("*.wav"), key=lambda p: p.stat().st_mtime)
-    if not hay:
-        sys.exit("✗ Falta la voz en fuentes/voz/ (VOZ.md de video-base).")
-    return hay[-1]
-
-
-def corregir(segmentos: list[dict], corrige: dict | None) -> list[dict]:
-    """Lo que la transcripción oyó mal (un apellido, una marca), como se escribe: lo leen los subtítulos."""
-    fuera = []
-    for s in segmentos:
-        texto = s.get("text", "")
-        for oido, escrito in (corrige or {}).items():
-            texto = re.sub(rf"(?<!\w){re.escape(oido)}(?!\w)", lambda _, e=escrito: e, texto, flags=re.I)
-        fuera.append({**s, "text": texto})
-    return fuera
-
-
-def sonar(proyecto: Path, voz: Path, momentos_t: list[dict], total: float) -> dict:
-    """La mezcla masterizada en `public/sonido.wav`, y las pistas por separado del monitor y de la línea de tiempo: los
-    mismos efectos, en los mismos segundos y al mismo volumen."""
-    cues = [(t, SFX / f"{nombre}.wav", g) for t, nombre, g in director.cues_de(momentos_t)]
-    musica = next((proyecto / p for p in MUSICA if (proyecto / p).exists()), None)
-    volumen, ganancias = (volumen_de_musica(voz, musica), ganancia(voz, total)) if musica else (0.0, None)
-    cruda, lista = proyecto / "revision" / "mezcla.wav", proyecto / "public" / "sonido.wav"
-    mezclar(voz, total, cruda, cues, musica, volumen, ganancias)
-    # --pico -1.4: el AAC del final sube el pico unas décimas.
-    subprocess.run(["node", str(BASE / "masterizar.mjs"), str(cruda), str(lista), "--pico", "-1.4"], check=True)
-    cruda.unlink()
-
-    final = round(total * FPS)
-    rel = a_public(voz, "voz", proyecto)
-    pistas: dict = {"voz": {"src": rel, "desde": 0, "hasta": min(final, round(duracion_wav(proyecto / "public" / rel) * FPS)), "volumen": 1.0}}
-    if musica:
-        pistas["musica"] = {"src": a_public(musica, "musica", proyecto), "desde": 0, "hasta": final, "volumen": volumen, "ganancia": ganancias}
-    pistas["sfx"] = []
-    for t, archivo, g in cues:
-        rel, desde = a_public(archivo, archivo.stem, proyecto), max(0, round(t * FPS))
-        if desde < final:
-            n = max(1, round(duracion_wav(proyecto / "public" / rel) * FPS))
-            pistas["sfx"].append({"src": rel, "desde": desde, "hasta": min(final, desde + n), "volumen": g})
-    return pistas
 
 
 def anotar_fuentes(proyecto: Path, registro: dict, usadas: list[str], imagenes: dict) -> None:
@@ -193,10 +141,8 @@ def main() -> None:
         sys.exit("✗ La historia:\n  " + "\n  ".join(errores))
     for aviso in leido["avisos"]:
         print(f"· Aviso: {aviso}")
-    if para_monetizar := leido["datos"].get("monetizar") is True:
-        voces = sorted((proyecto / "fuentes" / "voz").glob("*.wav"), key=lambda p: p.stat().st_mtime)
-        monetizar.antes(sum(len(p["texto"].split()) for p in leido["partes"]), voces[-1] if voces else None,
-                        portada=leido["formato"] == "vertical")
+    monetizar.comprobar(proyecto, leido["datos"], leido["formato"] == "vertical",
+                        palabras=sum(len(p["texto"].split()) for p in leido["partes"]))
     if op["revisa"]:
         print("✓ la historia está bien: ya puedes pedir la voz y lanzar hacer.py de fondo")
         return
@@ -239,7 +185,7 @@ def main() -> None:
     con_ia = pedir_la_portada(proyecto, datos, archivos, con_imagenes(proyecto, op.get("imagenes")), horizontal)
 
     reloj.paso("sonido…")
-    pistas = sonar(proyecto, voz, momentos_t, total)
+    pistas = sonar(proyecto, voz, [(t, SFX / f"{nombre}.wav", g) for t, nombre, g in director.cues_de(momentos_t)], total)
 
     reloj.paso("edición…")
     plantilla.al_dia(proyecto, SKILL, "Historia.tsx")
@@ -248,11 +194,8 @@ def main() -> None:
     director.armar(momentos_t, archivos, proyecto, formato, a, leido["hechos"], total, subs, pistas, datos["titulo"])
     # Las fotos y los clips que el usuario puso desde el Editor: si falta uno se para aquí, y FUENTES.md los nombra.
     cambiados.al_dia(proyecto)
-    lista = proyecto / "capitulos.txt"
-    if version == "larga":
-        lista.write_text(capitulos(momentos_t, datos["titulo"]), encoding="utf-8", newline="\n")
-    else:
-        lista.unlink(missing_ok=True)
+    for aviso in escribir(proyecto, entradas_de(momentos_t) if version == "larga" else [], datos["titulo"], total):
+        print(f"· Aviso: {aviso}", flush=True)
 
     reloj.paso("render…")
     nombre = op.get("nombre") or re.sub(r"^historia-", "", proyecto.name)
@@ -279,12 +222,11 @@ def main() -> None:
     limpiar(proyecto)
     if r.returncode or "✘" in r.stdout:
         sys.exit("✗ El video no pasa la comprobación: arregla lo que dice arriba y vuelve a correr hacer.py.")
-    if para_monetizar:
-        monetizar.al_final(final)
+    monetizar.comprobar(proyecto, datos, not horizontal, video=final)
     if registro and any(v.get("revisar") for v in registro.values()):
         print("  Derechos por revisar (FUENTES.md): díselo al usuario.", flush=True)
     if version == "larga":
-        print(f"  Los capítulos, para la descripción de YouTube, en {lista}.", flush=True)
+        print(f"  Los capítulos, para la descripción de YouTube, en {proyecto / 'capitulos.txt'}.", flush=True)
     reloj.listo(final, mira + ([portada] if portada else []))
 
 

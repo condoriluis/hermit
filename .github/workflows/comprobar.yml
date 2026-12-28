@@ -25,7 +25,8 @@ jobs:
       matrix:
         os: ${{ fromJSON(startsWith(github.base_ref, 'spec/') && '["ubuntu-latest"]' || '["windows-latest", "macos-15-intel", "macos-15", "ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # Solo corta lo que se cuelga. La más lenta, macos-15-intel, tarda de 46 a más de 60 min (diciembre de 2026).
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

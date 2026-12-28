@@ -13,7 +13,9 @@ import json
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageOps
+sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo importan los estilos
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+from PIL import Image, ImageDraw, ImageFilter, ImageOps  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
 

@@ -19,10 +19,10 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from PIL import Image, ImageDraw
-
 # Al final de la ruta, como en comun.py: los scripts de esta skill ganan a los de igual nombre de la base.
 sys.path.append(str(Path(__file__).resolve().parents[2] / "video-base" / "scripts"))
+import hermit  # noqa: E402,F401 — dice qué paquete falta
+from PIL import Image, ImageDraw  # noqa: E402
 from disco import guardar_json  # noqa: E402
 
 AGENTE = "ElDiff/1.0 (Hermit; uso local)"

@@ -1,0 +1,89 @@
+import { cuando } from "./cuando";
+
+/** PRUEBA · historia inventada (server/pruebas-stickman): no se publica. */
+export const FICHA: Ficha = {
+  aspecto: "acuarela",
+  musica: "ternura",
+  ficcion: true,
+  lugar: "avenida",
+  otros: ["cocina", "dormitorio"],
+  actores: [
+    { id: "perroCocina", tipo: "perro", animal: true, lugar: "cocina", semilla: 1, claves: [
+      { t: 0, pose: "sentado", pos: [1.4, 0, -4.1], giro: -2.5, mira: "ventana", mezcla: 0 },
+      { t: cuando("tiene a Lía"), mira: "liaCocina", cola: "baja", mezcla: 0.5 },
+      { t: cuando("Qué le falta"), mira: "ventana", orejas: "atentas", mezcla: 0.5 },
+    ] },
+    { id: "liaCocina", tipo: "mujer", lugar: "cocina", semilla: 3, claves: [
+      { t: 0, pose: "parado", pos: [0, 0, 9], giro: -0.55, mezcla: 0 },
+      { t: cuando("tiene a Lía") - 0.02, pos: [2.3, 0, -6.0], mezcla: 0 },
+      { t: cuando("Qué le falta"), pos: [0, 0, 9], mezcla: 0 },
+    ] },
+    { id: "lia", tipo: "mujer", semilla: 3, claves: [
+      { t: 0, pose: "parado", pos: [1.9, 0, -7.2], giro: -0.5, mezcla: 0 },
+      { t: cuando("Él sale"), pos: [1.9, 0, -20], mezcla: 0 },
+      { t: cuando("Nadie lo") - 0.02, pos: [-1.35, 0, -5.6], giro: -0.7, mezcla: 0 },
+      { t: cuando("Nadie lo") + 0.4, cara: "sorpresa", mezcla: 0.3 },
+      { t: cuando("Solo el perro"), pos: [1.9, 0, -20], mezcla: 0 },
+    ] },
+    { id: "perro", tipo: "perro", animal: true, semilla: 1, claves: [
+      { t: 0, pose: "parado", pos: [0.2, 0, -20], giro: -1.1, orejas: "atentas", mezcla: 0 },
+      { t: cuando("Él sale"), pos: [0.9, 0, -7.0], mezcla: 0 },
+      { t: cuando("Se sienta"), pose: "camina", pos: [-2.9, 0, -5.05], giro: -1.4, mezcla: cuando("Se sienta") - cuando("Él sale") },
+      { t: cuando("Se sienta") + 0.9, pose: "sentado", mezcla: 0.8 },
+      { t: cuando("Ahí está"), mira: "bajoElBanco", mezcla: 0.3 },
+      { t: cuando("Nadie lo"), giro: -1.4, mezcla: 0.1 },
+      { t: cuando("Solo el perro"), cara: "feliz", mira: "bajoElBanco", mezcla: 0.35 },
+    ] },
+    { id: "nube", tipo: "gato", animal: true, semilla: 5, claves: [
+      // no se le ve hasta que la voz lo descubre
+      { t: 0, pose: "sentado", pos: [-3.95, 0, -20], giro: 1.15, mezcla: 0 },
+      { t: cuando("Ahí está") - 0.02, pos: [-4.15, 0, -4.85], mira: "perro", mezcla: 0 },
+      { t: cuando("roba la cena") - 0.02, pos: [-3.75, 0, -4.85], mezcla: 0 },
+      { t: cuando("roba la cena") + 0.3, orejas: "atentas", mezcla: 0.4 },
+      { t: cuando("Solo el perro"), pos: [-3.95, 0, -20], mezcla: 0 },
+    ] },
+    { id: "nubeCama", tipo: "gato", animal: true, lugar: "dormitorio", semilla: 5, claves: [
+      { t: 0, pose: "acostado", cara: "dormido", pos: [-2.62, 0.19, -4.35], giro: 1.0, mezcla: 0 },
+    ] },
+    { id: "perroCama", tipo: "perro", animal: true, lugar: "dormitorio", semilla: 1, claves: [
+      { t: 0, pose: "acostado", pos: [-3.95, 0, 9], giro: 0.45, mira: "nubeCama", mezcla: 0 },
+      { t: cuando("Ya nadie") - 0.02, pos: [-3.2, 0, -5.1], mezcla: 0 },
+      { t: cuando("Ya nadie") + 1.9, cara: "dormido", mezcla: 1.1 },
+    ] },
+  ],
+  objetos: [
+    { id: "comida", cosa: "saco", lugar: "cocina", pos: [3.1, 0, -6.6], giro: -0.2 },
+  ],
+  puntos: {
+    ventanal: { p: [-1.6, 2.5, -8.3], tam: 1.9, lugar: "cocina" },
+    bajoElBanco: { p: [-3.75, 0.35, -4.85] },
+    letrero: { p: [-3.1, 3.4, -8.2], tam: 3.7 },
+  },
+  planos: [
+    { t: 0, sala: "cocina", sujeto: "perroCocina", con: "ventanal", tipo: "entero", angulo: "izq", mov: "acercar" },
+    { t: cuando("este perro"), sala: "cocina", sujeto: "perroCocina", tipo: "primer", angulo: "perfilIzq", mov: "acercar", entrada: "corte" },
+    { t: cuando("Tiene comida"), sala: "cocina", sujeto: "comida", tipo: "detalle", angulo: "izq", mov: "acercar" },
+    { t: cuando("tiene a Lía"), sala: "cocina", sujeto: "perroCocina", con: "liaCocina", tipo: "entero", angulo: "dcha", mov: "acercar", entrada: "corte" },
+    { t: cuando("Qué le falta"), sala: "cocina", sujeto: "perroCocina", tipo: "medio", angulo: "izq", mov: "acercar" },
+    { t: cuando("Hoy"), sala: "avenida", sujeto: "lia", tipo: "entero", angulo: "izq", mov: "acercar" },
+    { t: cuando("Él sale"), sala: "avenida", sujeto: "perro", tipo: "entero", angulo: "perfilIzq", mov: "quieto", entrada: "corte" },
+    { t: cuando("ni el café"), sala: "avenida", sujeto: "perro", con: "letrero", tipo: "general", angulo: "frente", mov: "acercar" },
+    { t: cuando("Se sienta"), sala: "avenida", sujeto: "perro", tipo: "medio", angulo: "izq", mov: "acercar" },
+    { t: cuando("Ahí está"), sala: "avenida", sujeto: "nube", tipo: "primer", angulo: "dcha", mov: "acercar", entrada: "corte" },
+    { t: cuando("roba la cena"), sala: "avenida", sujeto: "perro", con: "nube", tipo: "medio", angulo: "perfilIzq", mov: "acercar", entrada: "corte" },
+    { t: cuando("Nadie lo"), sala: "avenida", sujeto: "lia", tipo: "medio", angulo: "frente", mov: "acercar" },
+    { t: cuando("Solo el perro"), sala: "avenida", sujeto: "perro", tipo: "primer", angulo: "izq", mov: "acercar", entrada: "corte" },
+    { t: cuando("Esa noche"), sala: "dormitorio", sujeto: "nubeCama", con: "camita", tipo: "medio", angulo: "frente", altura: "alto", mov: "acercar" },
+    { t: cuando("Ya nadie"), sala: "dormitorio", sujeto: "perroCama", con: "nubeCama", tipo: "entero", angulo: "frente", altura: "alto", mov: "alejar", entrada: "corte" },
+  ],
+  efectos: [
+    [0.1, "whoosh", 0.16],
+    [cuando("Tiene comida"), "pop", 0.22],
+    [cuando("Qué le falta"), "burbuja", 0.25],
+    [cuando("Hoy"), "whoosh", 0.18],
+    [cuando("abre la puerta"), "click", 0.3],
+    [cuando("Ahí está"), "logro", 0.2],
+    [cuando("3 días"), "reloj", 0.2],
+    [cuando("Esa noche"), "whoosh", 0.18],
+  ],
+};

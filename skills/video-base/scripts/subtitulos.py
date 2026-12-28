@@ -33,11 +33,14 @@ sys.stdout.reconfigure(encoding="utf-8")
 BASE = Path(__file__).resolve().parent
 PROYECTO = Path.cwd()
 sys.path.append(str(BASE))  # al final: esto lo importan los estilos
+from anchos_fuentes import ARCHIVOS
 from hermit import encoder_para, transcribir  # el Python de Hermit y Whisper, y el encoder de video, de video-base
+from medidas import mide
 
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 # Palabras por línea, tipografía propia (`archivo` en assets/fonts, `fuente` es el nombre de familia ASS) y color de la
 # palabra activa (ASS: &HAABBGGRR). `tam_v`/`tam_h` son la altura de la letra como fracción del ancho, por formato.
+# Las toman también los estilos duplicados: aquí no se quita nada, ni se añade lo que les cambie las líneas.
 FUENTES = BASE.parent / "assets" / "fonts"
 ESTILOS = {
     "minimal": {"palabras": 4, "fuente": "Bebas Neue", "archivo": "BebasNeue-Regular.ttf", "negrita": -1, "acento": "&H00E6F4FF", "tinta": "&H00FFFFFF", "espaciado": 1, "contorno": 0.10, "sombra": 0.04, "tam_v": 0.072, "tam_h": 0.044},
@@ -85,8 +88,47 @@ def palabras_tiempo(segmentos: list[dict], offset: float) -> list[tuple[float, f
     return salida
 
 
+# Un signo que quedó solo, entre espacios: los que abren van con la palabra que sigue; los demás, con la de antes.
+# La raya, con la que sigue solo si abre lo que se dice.
+ABRE = re.compile(r"[¿¡«“‘(\[]+")
+RAYA = re.compile(r"[–—-]+")
+SIGNOS = re.compile(r"[¿¡«“‘(\[\"'’”»)\].,;:!?…–—-]+")
+
+
+def _con_sus_signos(palabras: list[tuple[float, float, str]]) -> list[tuple[float, float, str]]:
+    """Las palabras sin lo que ASS leería como órdenes (llaves y barras invertidas) y sin ningún signo suelto."""
+    fuera: list[tuple[float, float, str]] = []
+    abre: tuple[float, str] | None = None
+    for ini, fin, texto in palabras:
+        w = re.sub(r"[{}\\]", "", texto).strip()
+        if not w:
+            continue
+        if ABRE.fullmatch(w) or (RAYA.fullmatch(w) and (not fuera or fuera[-1][2][-1] in ".!?…:")):
+            abre = (abre[0], abre[1] + w) if abre else (ini, w)
+        elif SIGNOS.fullmatch(w):
+            if fuera:
+                antes = fuera.pop()
+                fuera.append((antes[0], fin, antes[2] + w))
+        else:
+            fuera.append((abre[0], fin, abre[1] + w) if abre else (ini, fin, w))
+            abre = None
+    return fuera
+
+
+def palabras_vistas(grupo: list[tuple[float, float, str]], punto: bool = True) -> list[tuple[float, float, str]]:
+    """
+    Las palabras de una línea de `grupos_de_lineas` como se pintan: cada una con sus signos, y la última sin la coma
+    ni el punto y coma con que acaba la línea (`punto=False`: tampoco el punto). Los dos puntos se quedan: la línea
+    siempre se corta tras ellos. Todo estilo dibuja sus subtítulos con esto, y así se miden.
+    """
+    if not grupo:
+        return []
+    *antes, (ini, fin, texto) = grupo
+    return [*antes, (ini, fin, texto.rstrip(",;" if punto else ".,;"))]
+
+
 def linea(texto: str) -> str:
-    """La línea limpia para ASS: sin llaves ni barras invertidas, sin puntuación final."""
+    """Solo para los estilos duplicados por el usuario, que la importan: lo nuevo dibuja con `palabras_vistas`."""
     return re.sub(r"[{}\\]", "", texto).strip(" ,;:!?¡¿")
 
 
@@ -103,6 +145,9 @@ def partir_palabra(texto: str, maximo: float, ancho_de) -> list[str]:
             actual += ch
     if actual:
         trozos.append(actual)
+    # Los signos del final no se quedan solos en el último trozo.
+    while len(trozos) > 1 and SIGNOS.fullmatch(trozos[-1]) and len(trozos[-2]) > 1:
+        trozos[-2:] = [trozos[-2][:-1], trozos[-2][-1] + trozos[-1]]
     return trozos
 
 
@@ -111,58 +156,64 @@ def grupos_de_lineas(palabras: list[tuple[float, float, str]], estilo: dict, anc
     Las palabras en líneas de hasta `estilo["palabras"]` palabras y del ancho útil, cortando también tras
     puntuación de cierre: la línea nunca se sale del cuadro, se parte en otra fila. Una palabra que sola no cabe
     (un enlace, un hashtag) se parte en trozos que sí, midiendo carácter a carácter con la fuente real del estilo.
-    Devuelve grupos de (inicio, fin, texto); la usa `ass()` y el karaoke dentro de la composición (video-top).
+    Devuelve grupos de (inicio, fin, texto), con el texto como se dijo: lo que se pinta de cada uno lo da
+    `palabras_vistas`. La usa `ass()` y el karaoke dentro de la composición de cada estilo.
+
+    La línea se mide como se pinta. `estilo` dice lo que cambia su ancho: `mayusculas` si se pinta así, `punto`
+    (False) si no lleva el del final, `juntas`, su `letter-spacing` en em, y `lados`, lo que deja libre a cada
+    lado en px (60).
     """
     vertical = alto > ancho
     letra = round(ancho * (estilo["tam_v"] if vertical else estilo["tam_h"]))
 
     # El ancho de cada palabra con la fuente real del estilo (Pillow + su .ttf): ninguna línea puede
-    # pasar del marco. Sin Pillow se estima por carácter, siempre por encima de la medida real.
+    # pasar del marco. Sin Pillow, con la tabla de `medidas.py`; una letra que no está en ella se estima por carácter.
     try:
         from PIL import ImageFont
 
-        fuente = ImageFont.truetype(str(FUENTES / estilo["archivo"]), letra)
-        ancho_de = fuente.getlength
-        ancho_espacio = fuente.getlength(" ")
+        mide_letra = ImageFont.truetype(str(FUENTES / estilo["archivo"]), letra).getlength
     except Exception:
-        ancho_de = lambda t: len(t) * letra * 0.6
-        ancho_espacio = letra * 0.3
-    util = ancho - 120  # los márgenes laterales del estilo son 60 + 60
+        suya = next((f for f, archivo in ARCHIVOS.items() if archivo == estilo["archivo"]), None)
+        mide_letra = (lambda t: mide(t, letra, suya)) if suya else (lambda t: len(t) * letra * 0.6)
+    util = ancho - 2 * estilo.get("lados", 60)
+    mayusculas, juntas, punto = estilo.get("mayusculas"), estilo.get("juntas", 0) * letra, estilo.get("punto", True)
+
+    def ancho_de(texto: str) -> float:
+        return mide_letra(texto.upper() if mayusculas else texto) + juntas * len(texto)
+
+    def ancho_linea(grupo: list[tuple[float, float, str]]) -> float:
+        return ancho_de(" ".join(w for _, _, w in palabras_vistas(grupo, punto)))
 
     # Primero se parten las palabras que solas no caben en el marco (enlaces, hashtags): cada trozo se
     # queda con su parte del tiempo de la palabra para que el karaoke no se desordene.
     medidas: list[tuple[float, float, str]] = []
-    for ini, fin, texto in palabras:
-        w = linea(texto)
-        if not w:
+    for p in _con_sus_signos(palabras):
+        if ancho_linea([p]) <= util:
+            medidas.append(p)
             continue
-        if ancho_de(w) <= util:
-            medidas.append((ini, fin, texto))
-            continue
-        trozos = partir_palabra(w, util, ancho_de)
-        total = sum(len(t) for t in trozos)
-        t = ini
+        t, fin, texto = p
+        solo = palabras_vistas([p], punto)[0][2]
+        trozos = partir_palabra(solo, util, ancho_de)
+        total = sum(len(x) for x in trozos)
         for i, trozo in enumerate(trozos):
-            fin_t = fin if i == len(trozos) - 1 else t + (fin - ini) * len(trozo) / total
-            medidas.append((t, fin_t, trozo))
+            ultimo = i == len(trozos) - 1
+            fin_t = fin if ultimo else t + (fin - p[0]) * len(trozo) / total
+            medidas.append((t, fin_t, trozo + texto[len(solo):] if ultimo else trozo))
             t = fin_t
 
     # Agrupar en líneas de hasta `palabras` palabras y del ancho útil, cortando también tras
     # puntuación de cierre: la línea nunca se sale del cuadro, se parte en otra fila.
     grupos: list[list[tuple[float, float, str]]] = []
     actual: list[tuple[float, float, str]] = []
-    ancho_actual = 0.0
     for p in medidas:
-        w = ancho_de(linea(p[2]))
         if actual and (
             len(actual) >= estilo["palabras"]
-            or ancho_actual + (ancho_espacio if ancho_actual else 0.0) + w > util
+            or ancho_linea([*actual, p]) > util
             or re.search(r"[.!?…:;]$", actual[-1][2])
         ):
             grupos.append(actual)
-            actual, ancho_actual = [], 0.0
+            actual = []
         actual.append(p)
-        ancho_actual += (ancho_espacio if len(actual) > 1 else 0.0) + w
     if actual:
         grupos.append(actual)
     return grupos
@@ -185,13 +236,10 @@ def ass(palabras: list[tuple[float, float, str]], estilo: dict, ancho: int, alto
     )
 
     lineas = []
-    for g in grupos_de_lineas(palabras, estilo, ancho, alto):
+    for g in grupos_de_lineas(palabras, {**estilo, "mayusculas": True}, ancho, alto):
         partes = []
         cero = round(g[0][0] * 100)
-        for ini, fin, texto in g:
-            w = linea(texto)
-            if not w:
-                continue
+        for ini, fin, w in palabras_vistas(g):
             # `\t` cuenta en ms desde que sale la línea. Cada cambio dura 1 ms y acaba en el segundo de la palabra; la
             # que abre la línea ya sale con el acento. `\k1` no pinta nada: hace que libass dibuje cada palabra aparte.
             # Sin él junta las del mismo color, y la línea tiembla menos de un píxel cada vez que el acento pasa.
@@ -199,8 +247,7 @@ def ass(palabras: list[tuple[float, float, str]], estilo: dict, ancho: int, alto
             b = max((round(fin * 100) - cero) * 10, a + 10)
             entra = f"\\1c{estilo['tinta']}&\\t({a - 1},{a},\\1c{estilo['acento']}&)" if a > 0 else f"\\1c{estilo['acento']}&"
             partes.append(f"{{\\k1{entra}\\t({b - 1},{b},\\1c{estilo['tinta']}&)}}{w.upper()} ")
-        if partes:
-            lineas.append(f"Dialogue: 0,{tiempo(g[0][0])},{tiempo(g[-1][1])},Sub,,0,0,0,,{''.join(partes).rstrip()}")
+        lineas.append(f"Dialogue: 0,{tiempo(g[0][0])},{tiempo(g[-1][1])},Sub,,0,0,0,,{''.join(partes).rstrip()}")
     return cabeza + "\n".join(lineas) + "\n"
 
 

@@ -3,10 +3,14 @@ El video de misterio y crimen, del proyecto a `out/crimen-<nombre>.mp4`, con el 
 (`../video-base/MOTOR.md`):
 
     python -I -B -X utf8 <skill>/scripts/hacer.py [--en <carpeta>] [--revisa] [--formato vertical|horizontal] [--nombre <n>]
+                                                  [--imagenes chatgpt|gemini|"<modelo de Flow>"]
 
 `--en <carpeta>` es la ruta completa de la línea `Carpeta:` de Hermit; sin ella, el directorio actual.
 
-Lo que el agente deja en el proyecto:
+Un caso nuevo (`expediente.json`) lo hace `components/caso.py`, que dice qué lleva el proyecto. Lo que sigue aquí es para uno de antes
+(`escenas.json`), que se abre, se cambia y se dibuja como siempre.
+
+Lo que el agente deja en un proyecto de antes:
 - `fuentes/caso.md`: la cronología comprobada del caso (nombres, fechas y lugares con su fuente).
 - `guion.md`: la narración (las líneas en negrita son textos en pantalla, no narración).
 - `fuentes/voz/*.wav` (VOZ.md de video-base: ahí la deja `generar_voz`; `public/voz.wav` o `voz.wav` valen como
@@ -72,6 +76,7 @@ PROYECTO = Path(_en).resolve() if _en else Path.cwd()
 if PROYECTO == SKILL.parent or SKILL.parent in PROYECTO.parents:
     sys.exit(f"{PROYECTO} es la carpeta de las skills: pasa la ruta completa de la línea `Carpeta:`.")
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
+imagenes_arg = _args[_args.index("--imagenes") + 1] if "--imagenes" in _args[:-1] else None
 
 # El tratamiento de color de cada `look`, como filtro CSS del medio en la edición (director.LOOKS lleva el mismo
 # mapa): `frio` el del expediente —colores apagados y fríos, el de omisión—, `sepia` el archivo vintage y
@@ -291,7 +296,18 @@ def audio(voz: Path, escenas: list[dict], total: float, revision: Path) -> Path:
     return audio_master
 
 
+def es_nuevo() -> bool:
+    """Si el caso va con `expediente.json`: el proyecto nació con la marca de `nuevo.py`, o ya lo tiene."""
+    from hechos import los_pide
+
+    return los_pide(PROYECTO) or (PROYECTO / "expediente.json").exists()
+
+
 def main() -> None:
+    if es_nuevo():
+        # Aparte y no con un import: al lado de este archivo hay un `musica.py` que taparía el de la base.
+        orden = [str(PROYECTO), "revisa" if "--revisa" in _args else "", formato_arg or "", nombre_arg or "", imagenes_arg or ""]
+        sys.exit(subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(SKILL / "components" / "caso.py"), *orden], cwd=PROYECTO).returncode)
     formato = formato_arg or "vertical"
     if formato not in FORMATOS:
         sys.exit('--formato es "vertical" u "horizontal".')

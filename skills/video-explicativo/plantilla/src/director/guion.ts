@@ -6,12 +6,16 @@
 // más adelante) y la cámara la sigue de lado, desde delante, sin cruzar nunca por encima de nada. Lo que ya se dijo se
 // queda atrás, gris y medio fundido; si se vuelve a nombrar, la cámara regresa a él. Al cierre, la cámara se aleja y se
 // ve la fila entera: la historia de un vistazo.
+import type * as THREE from "three";
 import datos from "../datos/momentos.json";
+import { ASPECTO, LETRAS_DE } from "../aspecto";
+import { campo } from "../edicion";
 import { FIJAS } from "../idioma";
 import { cuadro, DURACION, en, indice, PALABRAS } from "../tiempo";
-import type { V3 } from "../mundo/camara";
-import { planosDe, type Cosa as CosaToma, type Toma } from "../mundo/encuadra";
-import { ALTO, ANCHO, ZONA, type Tema } from "../tema";
+import { camaraDe, proyectar, vistaEn, type V3 } from "../mundo/camara";
+import { alLado, cajaDe as enPantalla, encuadra, planosDe, type Cosa as CosaToma, type Toma } from "../mundo/encuadra";
+import { HORIZONTAL, ALTO, ANCHO, ZONA, type Tema } from "../tema";
+import { ANCHO_TARJETA, medidaDe } from "./medidas";
 import { CAJAS } from "./modelos";
 
 /** Un objeto del mundo: un modelo de la biblioteca (`modelo`, su id) o un ícono de Phosphor extruido (`icono`). */
@@ -25,6 +29,8 @@ export type Cosa = {
   props?: Record<string, unknown>;
   /** Cuánto gira sobre su eje, en grados (0 mira a la cámara). */
   giro?: number;
+  /** Sus proporciones [ancho, alto, fondo], si es un modelo propio que no es tan ancho como alto (los de la biblioteca ya la traen). */
+  caja?: [number, number, number];
   /** Dónde va dentro de su escena, en metros desde su centro: [x, z] (x a la derecha, z hacia la cámara), o [x, z, y]. */
   en?: [number, number] | [number, number, number];
   /** Se va al acabar su momento, aunque la escena siga: lo de un chiste (el corazón de la cebolla se quedaba tapando un letrero). */
@@ -69,6 +75,8 @@ export type Momento = {
   escena?: string;
   /** Cómo se filma este momento (CINE.md): el plano, el ángulo, la lente y el movimiento. */
   camara?: Camara;
+  /** En la larga, aquí empieza un capítulo con este título: otra zona del mundo, con su letrero al llegar. */
+  capitulo?: string;
 };
 
 /** El plano de un momento, como en cine. Sin `camara`, el director elige uno distinto en cada momento. */
@@ -105,11 +113,21 @@ export type Guion = {
   escenas?: Record<string, EscenaConf>;
   /** El titular del gancho, si no es la primera frase de la voz: de dos a cinco palabras. */
   titular?: string;
+  /** Con cifras en el titular, en cuántas palabras se dice (lo pone hacer.py): «2:17» son dos. */
+  titular_dichas?: number;
+  /** `larga`: de 8 a 12 minutos, en capítulos. Sin ella, la corta. */
+  version?: string;
   /** Las primeras palabras de la frase de cierre de la marca (lo pone hacer.py). */
   cierre?: string;
 };
 
 export const GUION = datos as unknown as Guion;
+
+/**
+ * La versión larga: el mismo mundo recorrido de principio a fin, sin un solo corte. Cada capítulo es una zona suya, con un
+ * letrero a la entrada, y de una zona a otra la cámara viaja.
+ */
+export const LARGA_V = GUION.version === "larga";
 
 /** Las poses con que el personaje remata un chiste o un dato que pega: entran con más golpe, y la cámara se acerca. */
 export const REMATES = new Set(["ladra", "lentes", "susto", "tapa"]);
@@ -118,9 +136,13 @@ export const REMATES = new Set(["ladra", "lentes", "susto", "tapa"]);
 const CON_CONTADOR = Boolean(GUION.contador && GUION.momentos.some((m) => m.cuenta !== undefined));
 const ZONA_CONTADOR = ZONA.escena.arriba + 175;
 
+/** En horizontal, con `aspecto`: la tarjeta va al lado de su cosa, y las dos llenan el cuadro. */
+export const AL_LADO = ASPECTO !== null && HORIZONTAL;
+
 /** Un momento ya en cuadros: desde cuándo y hasta cuándo manda. */
 /** `esquina`: el personaje se va chico a su esquina y deja el cuadro a la cosa. */
-export type Paso = Momento & { i: number; desde: number; hasta: number; esquina: boolean };
+/** `letrero`: en el primero de un capítulo, desde cuándo se ve su letrero (la cámara llega a él antes que a la escena). */
+export type Paso = Momento & { i: number; desde: number; hasta: number; esquina: boolean; letrero?: number };
 
 const CIERRE = GUION.cierre ? en(GUION.cierre) : null;
 const FIN = CIERRE ?? DURACION;
@@ -132,6 +154,15 @@ const ordenados = GUION.momentos
   .filter((m, i) => i === 0 || m.desde < FIN);
 // El primero arranca el video: el cuadro cero ya enseña algo (es la portada).
 if (ordenados.length) ordenados[0].desde = 0;
+
+/** Lo que se queda la cámara en el letrero de un capítulo antes de seguir a su escena (cuadros, con el viaje). */
+const LETRERO = 78;
+// El primer momento de un capítulo empieza cuando la cámara deja su letrero. El primer capítulo no lleva: ahí va el gancho.
+const letreros: (number | undefined)[] = ordenados.map((m, i) => (LARGA_V && m.capitulo && i > 0 ? m.desde : undefined));
+ordenados.forEach((m, i) => {
+  const sigue = ordenados[i + 1]?.desde ?? FIN;
+  if (letreros[i] !== undefined) m.desde = Math.min(m.desde + LETRERO, Math.max(m.desde + 1, sigue - 20));
+});
 
 // Un primer plano o un detalle no enseña tarjeta. Si el momento trae una, la tarjeta gana y el plano pasa a medio: en el
 // tamal, el rodillo de «la de pintar paredes» y el candado de «bajo llave» se perdían sin aviso.
@@ -146,10 +177,12 @@ export const PASOS: Paso[] = ordenados.map((m, i) => ({
   ...m,
   ...(cierra(m) ? { camara: { ...m.camara, plano: "medio" as const } } : {}),
   // También con una tarjeta sobre un modelo: el perro en su sitio tapaba lo que la tarjeta explica (la tabla de la cebolla
-  // quedaba «un punto detrás del perro», dijo el revisor a ciegas).
-  esquina: m.camara?.plano === "primer" || m.camara?.plano === "detalle" || ((m.camara?.plano ?? "medio") === "medio" && (alta(m.cosa) || (Boolean(m.tarjeta) && Boolean(m.cosa && GUION.cosas[m.cosa]?.modelo)))),
+  // quedaba «un punto detrás del perro», dijo el revisor a ciegas). Con `aspecto`, también con una foto: le tapaba el pie.
+  // Al lado, la cosa y su tarjeta piden todo el ancho: con él en su sitio, cada una quedaba en la mitad de lo que puede.
+  esquina: (AL_LADO && Boolean(m.tarjeta)) || m.camara?.plano === "primer" || m.camara?.plano === "detalle" || ((m.camara?.plano ?? "medio") === "medio" && (alta(m.cosa) || (ASPECTO !== null && m.tarjeta?.tipo === "imagen") || (Boolean(m.tarjeta) && Boolean(m.cosa && GUION.cosas[m.cosa]?.modelo)))),
   i,
-  hasta: ordenados[i + 1]?.desde ?? FIN,
+  hasta: letreros[i + 1] ?? ordenados[i + 1]?.desde ?? FIN,
+  ...(letreros[i] !== undefined ? { letrero: letreros[i] } : {}),
 }));
 
 const ICONO = 1.1;
@@ -166,6 +199,12 @@ export const radioDe = (c: Cosa) => {
   const [x, y, z] = caja;
   const lado = Math.max(x, y, z);
   return tamDe(c) * 0.62 * Math.min(1, Math.max(Math.max(x, z) / lado, (y / lado) * (ANCHO / ALTO)));
+};
+/** La silueta de una cosa: la mitad de su ancho y de su alto, en metros. Sin su caja, como si midiera lo mismo por todos lados. */
+export const siluetaDe = (c: Cosa): [number, number] => {
+  const [x, y, z] = c.caja ?? (c.modelo ? CAJAS[c.modelo] : undefined) ?? [1, 1, 1];
+  const m = tamDe(c) / Math.max(x, y, z) / 2;
+  return [Math.max(x, z) * m, y * m];
 };
 /** Los íconos flotan un poco sobre el piso, con su sombra debajo. */
 export const alzaDe = (c: Cosa) => (c.icono ? 0.35 : 0);
@@ -199,6 +238,8 @@ export const ESCENA_DE: (string | null)[] = [];
     ESCENA_DE.push(actual);
   }
 }
+/** Los capítulos de la larga: su número, su título, desde cuándo y dónde está su letrero (el primero no lleva). */
+export const CAPITULOS_V: { n: number; titulo: string; desde: number; hasta: number; p: V3 | null }[] = [];
 /** Dónde empieza y acaba cada escena (desde su primer paso hasta el que trae otra). */
 export const TRAMOS_ESCENA: { escena: string; desde: number; hasta: number; centro: V3 }[] = [];
 const ALREDEDOR: [number, number][] = [[0, 0], [-1.8, 0.2], [1.8, 0.2], [0, -1.9], [-2.6, -1.6], [2.6, -1.6], [-1.2, 1.4], [1.2, 1.4]];
@@ -210,10 +251,16 @@ const LUGAR: Record<number, V3> = {};
   for (const p of PASOS) {
     const esc = ESCENA_DE[p.i];
     const tramo = TRAMOS_ESCENA.at(-1);
-    if (esc && (!tramo || tramo.escena !== esc)) {
-      // Una escena nueva, en un hueco libre y lejos del anterior: se llega con un corte, no viajando.
+    const abre = LARGA_V && p.capitulo;
+    if (abre) {
+      // Un capítulo es una zona nueva del mismo mundo: su letrero, a la entrada, y su primera escena más allá.
+      // A pocos metros de lo de antes y de lo de después: con las zonas más lejos, el viaje pasaba medio segundo sin nada a la vista.
+      CAPITULOS_V.push({ n: CAPITULOS_V.length + 1, titulo: p.capitulo!.trim(), desde: p.letrero ?? p.desde, hasta: p.desde, p: p.letrero === undefined ? null : [hueco()[0] + 1.1, 0, 0] });
+    }
+    if (esc && (!tramo || tramo.escena !== esc || abre)) {
+      // Una escena nueva, en un hueco libre y lejos del anterior: se llega con un corte, no viajando (en la larga, viajando).
       hueco();
-      TRAMOS_ESCENA.push({ escena: esc, desde: p.desde, hasta: p.hasta, centro: hueco() });
+      TRAMOS_ESCENA.push({ escena: esc, desde: p.letrero ?? p.desde, hasta: p.hasta, centro: hueco() });
       hueco();
     }
     if (esc) TRAMOS_ESCENA.at(-1)!.hasta = p.hasta;
@@ -236,7 +283,9 @@ const LUGAR: Record<number, V3> = {};
           Object.entries(VISITAS).some(([otro, vs]) => otro !== p.cosa && vs.some((v) => v.escena === esc && v.desde >= tramo.desde && Math.hypot(v.p[0] - c[0] - o[0], v.p[2] - c[2] - o[1]) < (r + radioDe(GUION.cosas[otro])) * 0.9));
         let o: number[] = GUION.cosas[p.cosa].en ?? ALREDEDOR[k % ALREDEDOR.length];
         for (let j = 0; ocupado(o) && j < ALREDEDOR.length * 2; j++) o = ALREDEDOR[(k + j) % ALREDEDOR.length].map((x) => x * (j < ALREDEDOR.length ? 1 : 1.6));
-        visitas.push({ desde: p.desde, hasta: p.hasta, p: [c[0] + o[0], o[2] ?? 0, c[2] + o[1]], focos: [[p.desde, p.hasta]], escena: esc });
+        // La primera de un capítulo ya está puesta cuando la cámara sale del letrero hacia ella.
+        const entra = p.letrero !== undefined ? Math.max(p.letrero + 30, p.desde - 30) : p.desde;
+        visitas.push({ desde: entra, hasta: p.hasta, p: [c[0] + o[0], o[2] ?? 0, c[2] + o[1]], focos: [[p.desde, p.hasta]], escena: esc });
       } else if (p.cosa !== actual) visitas.push({ desde: p.desde, hasta: p.hasta, p: hueco(), focos: [[p.desde, p.hasta]] });
       else {
         visitas.at(-1)!.hasta = p.hasta;
@@ -255,7 +304,11 @@ const LUGAR: Record<number, V3> = {};
   }
   // Lo de una escena se queda puesto hasta que la escena acaba.
   for (const vs of Object.values(VISITAS))
-    for (const v of vs) if (v.escena) v.sale = TRAMOS_ESCENA.find((t) => t.escena === v.escena && v.desde >= t.desde && v.desde < t.hasta)?.hasta;
+    for (const v of vs) if (v.escena) {
+      const acaba = TRAMOS_ESCENA.find((t) => t.escena === v.escena && v.desde >= t.desde && v.desde < t.hasta)?.hasta;
+      // En la larga se ve cómo queda atrás mientras la cámara se va; con un corte, no hace falta.
+      v.sale = acaba !== undefined && LARGA_V ? acaba + 40 : acaba;
+    }
   for (const [id, vs] of Object.entries(VISITAS)) if (GUION.cosas[id].sale) for (const v of vs) v.sale = v.hasta + 8;
 }
 /** La cosa que tiene al frente un paso: la suya o, si no trae, la del paso anterior que sí. */
@@ -283,9 +336,9 @@ export const centroDe = (id: string, [x, y, z]: V3): V3 => {
 /**
  * Lo más ancho que puede ser una tarjeta (px): la zona útil, 900 en vertical, menos el margen del encuadre. Una más
  * ancha nunca cabía, y la cámara se iba hasta el fondo a buscarla: en el de la caja que cura el cáncer, «$500 mil» y
- * «Prometer ≠ Demostrar» salían diminutos.
+ * «Prometer ≠ Demostrar» salían diminutos. La medida está en medidas.ts, que también la usa.
  */
-export const ANCHO_TARJETA = Math.min(820, ZONA.escena.derecha - ZONA.escena.izquierda - 80);
+export { ANCHO_TARJETA };
 /** El tamaño de la cifra: 150 px, o menos si no cabe. */
 export const tamCifra = (t: Extract<Tarjeta, { tipo: "cifra" }>) =>
   Math.min(150, ANCHO_TARJETA / (t.valor.length * 0.62 + (t.icono ? 1 : 0) + 0.94), ANCHO_TARJETA / Math.max(1, (t.nota?.length ?? 0) * 0.165 + 0.94));
@@ -306,6 +359,7 @@ export const tamImagen = (t: Extract<Tarjeta, { tipo: "imagen" }>) => {
 
 /** Lo que mide una tarjeta en la pantalla, a su tamaño de diseño (px): para encuadrarla. */
 export const cajaDe = (t: Tarjeta): { w: number; h: number } => {
+  if (ASPECTO) return medidaDe(t, t.tipo === "imagen" ? tamImagen(t) : { w: 0, h: 0 });
   switch (t.tipo) {
     case "cifra": {
       const k = tamCifra(t);
@@ -336,10 +390,24 @@ export const cajaDe = (t: Tarjeta): { w: number; h: number } => {
   }
 };
 
+/** El centro de la silueta de una cosa en un hueco. */
+const medioDe = (id: string, [x, y, z]: V3): V3 => [x, y + alzaDe(GUION.cosas[id]) + siluetaDe(GUION.cosas[id])[1], z];
+/**
+ * Cuánto crece la tarjeta que va al lado de su cosa: hasta llenar lo que ella le deja, sin bajar a donde está el personaje
+ * en su esquina. A su tamaño de diseño flotaba en medio de un cuadro vacío.
+ */
+export const escalaDe = (p: Paso) => {
+  if (!p.tarjeta || !tarjetaEn(p).junto) return 1;
+  const { w, h } = cajaDe(p.tarjeta);
+  return Math.max(1, Math.min(1.5, 1180 / w, 450 / h));
+};
+
 /** Dónde se clava la tarjeta de un paso: sobre la cosa que está al frente, o sola en su hueco. */
-export const tarjetaEn = (p: Paso): { p: V3; origen: [number, number] } => {
+export const tarjetaEn = (p: Paso): { p: V3; origen: [number, number]; junto?: number } => {
   const id = sobreDe(p);
   const [x, y, z] = LUGAR[p.i];
+  // En horizontal, al lado de la cosa: encima, la tarjeta se comía lo alto y la cosa quedaba diminuta en un cuadro ancho.
+  if (id && AL_LADO && p.tarjeta?.tipo !== "imagen") return { p: medioDe(id, LUGAR[p.i]), origen: [0, 0.5], junto: siluetaDe(GUION.cosas[id])[0] };
   if (id) {
     const c = GUION.cosas[id];
     return { p: [x, y + alzaDe(c) + tamDe(c) + 0.12, z], origen: [0.5, 1] };
@@ -348,15 +416,19 @@ export const tarjetaEn = (p: Paso): { p: V3; origen: [number, number] } => {
 };
 
 /** Lo que tiene que verse en la toma de un paso. */
+/** Una cosa para encuadrarla. En horizontal, con `aspecto`, por su silueta: por su esfera, algo alto salía chico en un cuadro vacío. */
+const enSuSitio = (id: string, v: V3): CosaToma => (AL_LADO ? { n: id, p: medioDe(id, v), medio: siluetaDe(GUION.cosas[id]) } : { n: id, p: centroDe(id, v), r: radioDe(GUION.cosas[id]) });
 const cosasDe = (p: Paso): CosaToma[] => {
   const fuera: CosaToma[] = [];
   const id = p.cosa ?? (p.tarjeta ? sobreDe(p) : null);
   // Con una foto, la cámara la encuadra sola: con su cosa debajo, la foto y la cosa quedaban chicas (el tamal del gancho
   // salía diminuto bajo su foto).
-  if (id && p.tarjeta?.tipo !== "imagen") fuera.push({ n: id, p: centroDe(id, LUGAR[p.i]), r: radioDe(GUION.cosas[id]) });
+  if (id && p.tarjeta?.tipo !== "imagen") fuera.push(enSuSitio(id, LUGAR[p.i]));
   if (p.tarjeta) {
-    const { p: punto, origen } = tarjetaEn(p);
-    fuera.push({ n: `tarjeta${p.i}`, p: punto, caja: { ...cajaDe(p.tarjeta), origen } });
+    const { p: punto, origen, junto } = tarjetaEn(p);
+    const { w, h } = cajaDe(p.tarjeta);
+    const g = escalaDe(p);
+    fuera.push({ n: `tarjeta${p.i}`, p: punto, caja: { w: w * g, h: h * g, origen, junto } });
   }
   return fuera;
 };
@@ -371,6 +443,11 @@ const LEJOS = [1.05, 1.12, 1.02, 1.15, 1.08, 1.04];
 const LARGA = 75;
 // Cuánto rodea lo que mira mientras sostiene la toma, un lado y otro: con los 22° del motor seguía quieto.
 const DERIVA_TOMA = 40;
+// Con el personaje en su esquina, la escena baja a ocupar su sitio. En horizontal ahí abajo están los subtítulos: el nido que
+// se nombraba se perdía detrás de ellos (un proyecto sin `aspecto` se queda como estaba).
+const BAJA = ASPECTO && HORIZONTAL ? 0 : 260;
+/** La zona de una toma con el personaje en su esquina. Con la tarjeta al lado de su cosa, también a lo ancho: él queda debajo. */
+const zonaDe = (p: Paso): Partial<Toma> => (p.esquina ? { abajo: ZONA.escena.abajo + BAJA, ...(p.tarjeta && tarjetaEn(p).junto ? { derecha: ANCHO - 120, abajo: ZONA.escena.abajo + 30 } : {}) } : {});
 
 
 /** El contador en cada cuadro: el valor al que va y desde cuándo (los pasos con `cuenta`). */
@@ -379,9 +456,33 @@ export const CUENTAS: { desde: number; valor: number }[] = CON_CONTADOR
   : [];
 
 const tomas: Toma[] = [];
+/**
+ * En horizontal, con `aspecto`, la cámara va de una toma a otra de la misma cosa rodeándola: en línea recta se le pegaba a medio
+ * camino, y durante medio segundo la cosa no cabía en el cuadro.
+ */
+const rodeo = (t: Toma): Partial<Toma> => {
+  const cosa = t.cosas.find((c) => c.medio);
+  const antes = tomas.at(-1);
+  if (!cosa || !antes || (t.dura ?? 30) <= 1 || !antes.cosas.some((c) => c.n === cosa.n && String(c.p) === String(cosa.p))) return {};
+  const { x, y, z } = vistaEn(planosDe(tomas.slice(-2)), t.en).pos;
+  const [de, a] = [[x, y, z], encuadra(t).pos].map((q) => q.map((v, i) => v - cosa.p[i]));
+  const radio = (Math.hypot(...de) + Math.hypot(...a)) / 2;
+  const medio = de.map((v, i) => v + a[i]);
+  const largo = Math.hypot(...medio);
+  // Dando la media vuelta no hay por dónde: no pasa, cada toma está a menos de 120° de la anterior.
+  if (largo < radio * 0.3) return {};
+  // El punto que curva el camino para que a la mitad pase apenas más cerca que en sus puntas: con ese vaivén se siente el viaje.
+  return { arco: medio.map((v, i) => cosa.p[i] + (v / largo) * radio * 1.88 - v / 2) as V3 };
+};
 const toma = (n: string, enCuadro: number, cosas: CosaToma[], extra: Partial<Toma> = {}) => {
   const k = tomas.length;
-  tomas.push({ n, en: enCuadro, az: AZ[k % AZ.length], el: EL[k % EL.length], lejos: LEJOS[k % LEJOS.length], deriva: k % 2 ? -DERIVA_TOMA : DERIVA_TOMA, cosas, ...(CON_CONTADOR ? { arriba: ZONA_CONTADOR } : {}), ...extra });
+  // Medida por su silueta, la cosa ocupa casi todo lo alto que hay sobre los subtítulos. Si la cámara se acerca, arranca de
+  // más atrás: es al final cuando llena el cuadro, sin salirse.
+  const cabe = (lejos: number, empuja = 0) => (cosas.some((c) => c.medio) ? Math.min(cosas.some((c) => c.caja) ? 1.06 : 1.3, lejos) * (1 + Math.max(0, empuja) * 0.45) : lejos);
+  const t: Toma = { n, en: enCuadro, az: AZ[k % AZ.length], el: EL[k % EL.length], lejos: LEJOS[k % LEJOS.length], deriva: k % 2 ? -DERIVA_TOMA : DERIVA_TOMA, cosas, ...(CON_CONTADOR ? { arriba: ZONA_CONTADOR } : {}), ...extra };
+  const empuja = t.empuja ?? (AL_LADO ? 0.2 : undefined);
+  const lista = { ...t, ...(empuja === undefined ? {} : { empuja }), lejos: cabe(t.lejos ?? 1, empuja) };
+  tomas.push({ ...lista, ...rodeo(lista) });
 };
 /** Lo que está puesto en la escena de un paso en ese momento: para el plano general. */
 const puestasEn = (p: Paso): CosaToma[] => {
@@ -389,7 +490,7 @@ const puestasEn = (p: Paso): CosaToma[] => {
   if (!esc) return [];
   const fuera: CosaToma[] = [];
   for (const [id, vs] of Object.entries(VISITAS))
-    for (const v of vs) if (v.escena === esc && v.desde <= p.desde && (v.sale ?? v.hasta) > p.desde) fuera.push({ n: id, p: centroDe(id, v.p), r: radioDe(GUION.cosas[id]) });
+    for (const v of vs) if (v.escena === esc && v.desde <= p.desde && (v.sale ?? v.hasta) > p.desde) fuera.push(enSuSitio(id, v.p));
   return fuera;
 };
 
@@ -397,6 +498,27 @@ const ANGULO = { frente: { az: 0, el: 8 }, "tres-cuartos": { az: 38, el: 18 }, l
 const LENTE = { angular: 52, normal: 32, tele: 16 };
 // `fijo` respira: quieto del todo, el de los dedos (8 de 15 momentos en `fijo`) quedó 34 % quieto.
 const MOVIMIENTO: Record<NonNullable<Camara["movimiento"]>, { deriva: number; empuja: number; grua?: number }> = { fijo: { deriva: 10, empuja: 0.06 }, dolly: { deriva: 0, empuja: 0.28 }, alejar: { deriva: 0, empuja: -0.3 }, orbita: { deriva: 70, empuja: 0 }, grua: { deriva: 8, empuja: 0.05, grua: 22 }, travelling: { deriva: 28, empuja: 0 } };
+
+/** Desde dónde, con qué lente y qué hace la toma de un paso con `camara`. */
+const extraDe = (p: Paso, k: number, lejos: number): Partial<Toma> => {
+  const c = p.camara!;
+  const lado = k % 2 ? -1 : 1;
+  const a = c.angulo ? ANGULO[c.angulo] : null;
+  const m = c.movimiento ? MOVIMIENTO[c.movimiento] : null;
+  // En horizontal, tampoco se nota rodear un modelo redondo (un faro, una olla): la cámara además se acerca, o se abre si
+  // ya estaba encima.
+  const cerca = c.plano === "primer" || c.plano === "detalle";
+  const ademas = AL_LADO && m && !m.empuja ? { empuja: cerca ? -0.24 : 0.24 } : {};
+  return {
+    lejos,
+    ...(a ? { az: a.az * lado, el: a.el } : {}),
+    ...(c.lente ? { fov: LENTE[c.lente] } : {}),
+    // Un ícono siempre da la cara: rodearlo no se nota, así que la cámara además se le acerca.
+    ...(m ? { deriva: m.deriva * lado, empuja: ASPECTO && !m.empuja && GUION.cosas[p.cosa ?? cosaDe(p) ?? ""]?.icono ? 0.24 : m.empuja, grua: m.grua, ...ademas } : {}),
+    ...(c.corte && !LARGA_V ? { dura: 1 } : {}),
+    ...zonaDe(p),
+  };
+};
 
 /** La toma de un paso con `camara`: qué enseña según el plano, desde dónde, con qué lente y qué hace. */
 const conCamara = (p: Paso, cosas: CosaToma[], k: number): { cosas: CosaToma[]; extra: Partial<Toma> } => {
@@ -409,13 +531,16 @@ const conCamara = (p: Paso, cosas: CosaToma[], k: number): { cosas: CosaToma[]; 
     const todas = puestasEn(p);
     if (todas.length) cuales = [...todas, ...cosas.filter((x) => x.caja)];
     lejos = 1.12;
+    // En vertical, mirando la fila de punta: de frente, a lo ancho no caben más que diminutas.
+    if (ASPECTO && !HORIZONTAL && todas.length > 1 && c.angulo !== "cenital") return { cosas: cuales, extra: { ...extraDe(p, k, 1.02), az: k % 2 ? -62 : 62, el: Math.max(18, c.angulo ? ANGULO[c.angulo].el : 20) } };
+    if (ASPECTO) lejos = 1.02;
   } else if (c.plano === "primer" || c.plano === "detalle") {
     // La cosa llena el cuadro (o una parte de ella), sin su tarjeta (que no sale en estos planos): con la tarjeta dentro,
     // la tarjeta del NIP llenaba el «detalle» y el candado quedaba diminuto.
     // La del paso (o la que tiene al frente), aunque el paso traiga una foto: con foto, las cosas de la toma eran solo la
     // tarjeta, y como aquí no sale, la cámara apuntaba a una tarjeta invisible (el «no es Bienestar» salió vacío).
     const id = p.cosa ?? cosaDe(p);
-    const cosa = id ? { n: id, p: centroDe(id, LUGAR[p.i] ?? VISITAS[id].at(-1)!.p), r: radioDe(GUION.cosas[id]) } : cosas.find((x) => x.r !== undefined);
+    const cosa = id ? { n: id, p: centroDe(id, LUGAR[p.i] ?? VISITAS[id].at(-1)!.p), r: radioDe(GUION.cosas[id]) } : cosas.find((x) => x.r !== undefined || x.medio);
     if (cosa?.r) {
       // Con 0.8 del radio y 0.9 de distancia, el grano y la olla del tamal se metían detrás del perro.
       // El detalle mira la cara de la cosa, apenas arriba del centro: con +0.35 del radio enseñaba lo alto, bien para la
@@ -424,42 +549,74 @@ const conCamara = (p: Paso, cosas: CosaToma[], k: number): { cosas: CosaToma[]; 
       lejos = 1;
     }
   }
-  const lado = k % 2 ? -1 : 1;
-  const a = c.angulo ? ANGULO[c.angulo] : null;
-  const m = c.movimiento ? MOVIMIENTO[c.movimiento] : null;
+  return { cosas: cuales, extra: extraDe(p, k, lejos) };
+};
+
+/** Lo que mide un letrero de capítulo: su título, en la letra del video, y su tablón. */
+export const letreroDe = (titulo: string) => campo("titulo", titulo, { ancho: 700, max: 104, min: 60, em: LETRAS_DE.em, renglones: 3 });
+export const ANCHO_LETRERO = 800;
+/**
+ * Cuánto se ve un letrero que acaba en `f1`: se desvanece mientras la cámara pasa a su lado. En horizontal todavía llena
+ * media pantalla al acabar, y su poste desaparecía de un cuadro al siguiente.
+ */
+export const seVeLetrero = (f: number, f1: number) => Math.min(1, Math.max(0, (f1 - f) / 9));
+export const ALTO_LETRERO = 640;
+
+/** Lo que se sostiene una toma con su movimiento antes de cambiar de encuadre (cuadros). */
+const SOSTIENE = AL_LADO ? LARGA : 90;
+/** La misma toma desde el otro lado, y una más lejos, una más cerca: cuando un momento dura más que su movimiento. */
+const otroLado = (e: Partial<Toma>, n: number, aleja = 1.4): Partial<Toma> => {
+  const lejos = e.lejos ?? 1.05;
+  const az = e.az ?? 0;
   return {
-    cosas: cuales,
-    extra: {
-      lejos,
-      ...(a ? { az: a.az * lado, el: a.el } : {}),
-      ...(c.lente ? { fov: LENTE[c.lente] } : {}),
-      ...(m ? { deriva: m.deriva * lado, empuja: m.empuja, grua: m.grua } : {}),
-      ...(c.corte ? { dura: 1 } : {}),
-      ...(p.esquina ? { abajo: ZONA.escena.abajo + 260 } : {}),
-    },
+    lejos: n % 2 ? lejos * aleja : lejos,
+    ...(n % 2 ? { az: Math.abs(az) > 60 ? az * 0.4 : az > 0 ? az - 48 : az + 48, el: (e.el ?? 12) > 30 ? 16 : (e.el ?? 12) + 12 } : {}),
+    ...(e.deriva ? { deriva: n % 2 ? -e.deriva : e.deriva } : {}),
+    // Se acerca, y desde ahí se aleja: seguir acercándose desde lejos era volver a lo mismo.
+    ...(e.empuja && Math.abs(e.empuja) > 0.1 ? { empuja: n % 2 ? Math.abs(e.empuja) : -Math.abs(e.empuja) } : { empuja: n % 2 ? 0.2 : -0.2 }),
   };
 };
 
 let ultimas: CosaToma[] = [];
 for (const p of PASOS) {
+  if (p.letrero !== undefined) {
+    const c = CAPITULOS_V.find((x) => x.desde === p.letrero && x.p)!;
+    // El letrero mide siempre lo mismo en la pantalla: el círculo es el que dice a qué distancia se mira. Sin él, la cámara
+    // se le pegaba a un metro y todo el viaje, de ida y de vuelta, pasaba sin nada a la vista.
+    toma(`letrero${c.n}`, p.letrero - 10, [{ n: `sitio${c.n}`, p: [c.p![0], 1.5, c.p![2]], r: 1.5 }, { n: `letrero${c.n}`, p: c.p!, caja: { w: ANCHO_LETRERO, h: ALTO_LETRERO, origen: [0.5, 1] } }], { dura: 40, az: c.n % 2 ? 16 : -16, el: 6, lejos: 1.06, deriva: c.n % 2 ? -18 : 18 });
+  }
   const cosas = cosasDe(p);
+  // En horizontal, con 1.4 lo que se explica quedaba en un tercio del cuadro.
+  const aleja = AL_LADO ? 1.25 : 1.4;
   if (cosas.length) ultimas = cosas;
   if (!ultimas.length) continue;
   // Entrar a una escena nueva es un corte: viajar 14 m de una a otra se ve como un error.
-  const nueva = p.i > 0 && ESCENA_DE[p.i] && ESCENA_DE[p.i] !== ESCENA_DE[p.i - 1];
-  if (p.camara || nueva) {
-    const { cosas: cuales, extra } = p.camara ? conCamara(p, ultimas, tomas.length) : { cosas: ultimas, extra: {} };
-    toma(`c${p.i}`, Math.max(0, p.i === 0 ? 0 : p.desde - (extra.dura === 1 || nueva ? 0 : 6)), cuales, { dura: nueva ? 1 : 22, ...extra });
+  // En la larga el mundo se recorre sin cortes: la cámara viaja, y sale un poco antes de la palabra para llegar con ella.
+  const cambia = p.i > 0 && ESCENA_DE[p.i] && (ESCENA_DE[p.i] !== ESCENA_DE[p.i - 1] || p.letrero !== undefined);
+  const nueva = cambia && !LARGA_V;
+  if (p.camara || cambia) {
+    const { cosas: cuales, extra } = p.camara ? conCamara(p, ultimas, tomas.length) : { cosas: ultimas, extra: ASPECTO ? zonaDe(p) : {} };
+    // Hasta un plano general se aleja con calma: en 22 cuadros, desde un primer plano, era un tirón.
+    const general = ASPECTO && p.camara?.plano === "general" && ultimas.length > 0;
+    toma(`c${p.i}`, Math.max(0, p.i === 0 ? 0 : p.desde - (extra.dura === 1 || nueva ? 0 : cambia ? 12 : 6)), cuales, { dura: nueva ? 1 : cambia ? 34 : general ? 32 : 22, ...extra });
     // Un plano largo, con su movimiento, no se parte: el movimiento ya lo sostiene. `fijo` sí: la tarjeta del estudio
     // del sueño se quedó 2.8 s quieta.
-    if (!p.camara?.movimiento || p.camara.movimiento === "fijo") for (let f = p.desde + LARGA; f < p.hasta - 30; f += LARGA) toma(`c${p.i}+`, f, cuales, { dura: 36, ...extra, ...(extra.dura === 1 ? { dura: 36 } : {}) });
+    if (general || !p.camara?.movimiento || p.camara.movimiento === "fijo") for (let f = p.desde + LARGA; f < p.hasta - 30; f += LARGA) {
+      // Un plano general que dura se acerca a lo que se dice y vuelve: entero, eran ocho segundos de lo mismo, chiquito.
+      const cerca = general && Math.round((f - p.desde) / LARGA) % 2;
+      if (cerca) toma(`c${p.i}+cerca`, f, ultimas, { dura: 36, lejos: 1.05, ...zonaDe(p) });
+      else toma(`c${p.i}+`, f, cuales, { dura: 36, ...extra, ...(extra.dura === 1 ? { dura: 36 } : {}), ...(ASPECTO && !general ? otroLado(extra, Math.round((f - p.desde) / LARGA), aleja) : {}) });
+    }
+    // Con `aspecto`, un movimiento tampoco sostiene más de tres segundos: se va frenando, y en la larga hay momentos de
+    // ocho. Sigue siendo el mismo movimiento, cada vez desde otro lado y a otra distancia.
+    else if (ASPECTO) for (let f = p.desde + SOSTIENE, n = 1; f < p.hasta - 36; f += SOSTIENE, n++) toma(`c${p.i}+`, f, cuales, { ...extra, dura: 36, ...otroLado(extra, n, aleja) });
     continue;
   }
   // Un remate (su pose lo dice) llega de golpe y un poco más cerca, como el corte a la cara en un video de humor; con
   // 0.9, lo que tira piezas alrededor (las escamas del grano cocido) tapaba al perro.
   const remate = p.pose && REMATES.has(p.pose) && !p.plano;
   const lejos = p.plano === "cerca" ? 0.92 : remate ? 0.98 : p.plano === "lejos" ? 1.45 : undefined;
-  const abajo = p.esquina ? { abajo: ZONA.escena.abajo + 260 } : {};
+  const abajo = zonaDe(p);
   if (p.i === 0) {
     // El gancho: el primer cuadro ya de cerca, y la cámara se abre de golpe.
     toma("gancho", 0, ultimas, { dura: 1, lejos: 0.86, az: -14, el: 6, ...abajo });
@@ -468,12 +625,70 @@ for (const p of PASOS) {
   for (let f = p.desde + LARGA; f < p.hasta - 30; f += LARGA) toma(`m${p.i}+`, f, ultimas, { dura: 36, ...abajo });
 }
 // El cierre: se aleja y enseña la fila entera, mirándola de punta para que quepa a lo alto.
-const quedan = Object.keys(VISITAS).filter((id) => GUION.cosas[id].modelo);
+// En la larga, solo la zona del último capítulo: la fila entera mide cientos de metros.
+const ultimoTramo = TRAMOS_ESCENA.at(-1);
+const quedan = Object.keys(VISITAS).filter((id) => GUION.cosas[id].modelo && (!LARGA_V || !ultimoTramo || VISITAS[id].at(-1)!.desde >= ultimoTramo.desde));
 if (CIERRE !== null && (quedan.length || ultimas.length)) {
   const todas = quedan.length ? quedan.map((id) => ({ n: id, p: centroDe(id, VISITAS[id].at(-1)!.p), r: radioDe(GUION.cosas[id]) })) : ultimas;
   toma("cierre", CIERRE - 8, todas, { dura: 40, az: 62, el: 26, lejos: 1.15, deriva: -10 });
 }
 if (!tomas.length) toma("vacio", 0, [{ n: "centro", p: [0, 1, 0], r: 1 }]);
+
+/** De la cosa `f` hacia la cámara (`dir`): cuánto más cerca de la cámara está `o`, y cuánto se aparta de esa línea. */
+const desdeLaCosa = (f: V3, dir: number[], o: V3) => {
+  const d = [o[0] - f[0], o[1] - f[1], o[2] - f[2]];
+  const frente = d[0] * dir[0] + d[1] * dir[1] + d[2] * dir[2];
+  return { frente, lado: Math.hypot(d[0] - frente * dir[0], d[1] - frente * dir[1], d[2] - frente * dir[2]) };
+};
+/**
+ * Con `aspecto`, siguiendo a la cámara de verdad: rodeando la llave se metía dentro de la torre, y mirar solo desde dónde
+ * arranca la toma no lo veía. Lo que estorba se quita lo que dura esa toma. Un plano general enseña todo lo puesto: ahí
+ * solo se quita aquello donde la cámara se metería.
+ */
+const despeja = (p: Paso, f: V3, rf: number, otras: { v: Visita; o: V3; r: number; s: CosaToma }[]) => {
+  const planos = planosDe(tomas);
+  for (let k = 0; k < tomas.length; k++) {
+    const t = tomas[k];
+    const [de, a] = [Math.max(t.en, p.desde), Math.min(tomas[k + 1]?.en ?? p.hasta, p.hasta)];
+    if (a <= de) continue;
+    const todo = p.camara?.plano === "general" && !t.n.endsWith("cerca");
+    const estorban = new Set<Visita>();
+    // Al lado de su cosa, la tarjeta no cae encima de otra, ni otra asoma detrás del personaje en su esquina.
+    const tarjeta = p.tarjeta && tarjetaEn(p).junto ? cosasDe(p).find((x) => x.caja) : undefined;
+    for (let c = de; c < a; c += 6) {
+      if (tarjeta && c >= de + 12) {
+        const cam = camaraDe(planos, c);
+        const [x0, y0, x1, y1] = enPantalla(cam, tarjeta);
+        for (const { v, s } of otras) {
+          const [a0, b0, a1, b1] = enPantalla(cam, s);
+          const pisa = (x: number, y: number, xx: number, yy: number) => a0 < xx && a1 > x && b0 < yy && b1 > y;
+          if (pisa(x0 - 40, y0 - 40, x1 + 40, y1 + 40) || pisa(ANCHO - 480, 620, ANCHO, ALTO)) estorban.add(v);
+        }
+      }
+      const { pos } = vistaEn(planos, c);
+      const hay = [pos.x - f[0], pos.y - f[1], pos.z - f[2]];
+      const lejos = Math.hypot(hay[0], hay[1], hay[2]);
+      const dir = hay.map((x) => x / lejos);
+      for (const { v, o, r } of otras) {
+        const { frente, lado } = desdeLaCosa(f, dir, o);
+        const dentro = Math.hypot(pos.x - o[0], pos.y - o[1], pos.z - o[2]) < r * 1.2;
+        // Mientras la cámara llega, lo que cruza pasa de largo.
+        const tapa = !todo && c >= de + 12 && frente >= 0.3 && frente < lejos && lado < r + rf * 0.7 * (1 - frente / lejos);
+        if (dentro || tapa) estorban.add(v);
+      }
+    }
+    // La tarjeta tarda unos cuadros en irse (si no hay corte): lo que quitó vuelve cuando ya no está.
+    const sigue = tomas[k + 1];
+    const fin = tarjeta && sigue && (sigue.dura ?? 1) > 1 && !sigue.cosas.some((x) => x.n === tarjeta.n) ? p.hasta + 10 : a;
+    for (const v of estorban) {
+      v.tapa ??= [];
+      const antes = v.tapa.at(-1);
+      // Seguida de otra, se une: si no, la cosa asomaba entre las dos. Y dura lo que tarda en irse y volver (Escena.tsx).
+      if (antes && de - antes[1] < 14) antes[1] = Math.max(antes[1], fin);
+      else v.tapa.push([de, Math.max(fin, de + 10)]);
+    }
+  }
+};
 
 // Lo que queda entre la cámara y la cosa de un paso se quita mientras dura: en una escena con siete cosas, el banco del
 // La estafa de ofertas tapaba la laptop de «escribe tú la dirección».
@@ -482,27 +697,59 @@ for (const p of PASOS) {
   const t = tomas.find((x) => x.n === `c${p.i}` || x.n === `m${p.i}`) ?? (p.i === 0 ? tomas.find((x) => x.n === "gancho2") : undefined);
   const donde = LUGAR[p.i] ?? (id ? VISITAS[id]?.at(-1)?.p : undefined);
   if (!id || !t || !donde) continue;
+  const f = centroDe(id, donde);
+  const rf = radioDe(GUION.cosas[id]);
+  const otras = Object.entries(VISITAS).flatMap(([otro, vs]) => (otro === id ? [] : vs.filter((v) => v.desde - 5 <= p.hasta && (v.sale ?? v.hasta) >= p.desde).map((v) => ({ v, o: centroDe(otro, v.p), r: radioDe(GUION.cosas[otro]), s: enSuSitio(otro, v.p) }))));
+  if (ASPECTO) {
+    despeja(p, f, rf, otras);
+    continue;
+  }
   const a = (t.az * Math.PI) / 180;
   const e = (t.el * Math.PI) / 180;
   const dir = [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)];
-  const f = centroDe(id, donde);
-  const rf = radioDe(GUION.cosas[id]);
-  for (const [otro, vs] of Object.entries(VISITAS)) {
-    if (otro === id) continue;
-    for (const v of vs) {
-      if (v.desde - 5 > p.hasta || (v.sale ?? v.hasta) < p.desde) continue;
-      const o = centroDe(otro, v.p);
-      const d = [o[0] - f[0], o[1] - f[1], o[2] - f[2]];
-      const frente = d[0] * dir[0] + d[1] * dir[1] + d[2] * dir[2];
-      if (frente < 0.3) continue;
-      const lado = Math.hypot(d[0] - frente * dir[0], d[1] - frente * dir[1], d[2] - frente * dir[2]);
-      if (lado < radioDe(GUION.cosas[otro]) + rf * 0.7) (v.tapa ??= []).push([p.desde, p.hasta]);
-    }
+  for (const { v, o, r } of otras) {
+    const { frente, lado } = desdeLaCosa(f, dir, o);
+    if (frente >= 0.3 && lado < r + rf * 0.7) (v.tapa ??= []).push([p.desde, p.hasta]);
   }
 }
 
 export const TOMAS = tomas;
 export const PLANOS = planosDe(TOMAS);
+
+/** La distancia de la toma en que se lee la tarjeta de un paso: ahí se ve a su tamaño de diseño. */
+const distancias = new Map<number, number>();
+export const d0De = (p: Paso) => {
+  if (!distancias.has(p.i)) {
+    const t = TOMAS.find((x) => x.en >= p.desde - 8 && x.cosas.some((c) => c.n === `tarjeta${p.i}`));
+    distancias.set(p.i, t ? encuadra(t).d : 6);
+  }
+  return distancias.get(p.i)!;
+};
+
+/** Lo que una tarjeta no pasa: los subtítulos (arriba en vertical, con dos renglones; abajo en horizontal) y los bordes del cuadro. */
+const LIMITE = { arriba: HORIZONTAL ? 64 : ZONA.escena.arriba + 36, abajo: HORIZONTAL ? ZONA.texto.centro - 76 : ZONA.escena.abajo, lado: 44 };
+
+/** Dónde cae la tarjeta de un paso con la cámara de un cuadro: su distancia de lectura, lo que se corre y su caja en la pantalla. */
+export const sitioDe = (p: Paso, cam: THREE.PerspectiveCamera) => {
+  const { p: punto, origen, junto } = tarjetaEn(p);
+  const { x: enX, y, prof } = proyectar(cam, punto);
+  const lado = junto ? alLado(junto, prof, cam.fov) : 0;
+  const x = enX + lado;
+  const { w, h } = medidaDe(p.tarjeta!, p.tarjeta!.tipo === "imagen" ? tamImagen(p.tarjeta!) : { w: 0, h: 0 });
+  // Cerca del final de un acercamiento crece: hasta llenar el ancho o el alto que hay, no más.
+  // Al lado de su cosa, no baja a donde está el personaje en su esquina, ni crece hasta echarse encima de ella.
+  const piso = junto ? 620 : LIMITE.abajo;
+  const ancho = ANCHO - LIMITE.lado - (junto ? Math.max(LIMITE.lado, x) : LIMITE.lado);
+  const d0 = Math.min(d0De(p) * escalaDe(p), (prof * ancho) / w, (prof * (piso - LIMITE.arriba)) / h);
+  const k = prof > 0.4 ? d0 / prof : 1;
+  const izquierda = x - origen[0] * w * k;
+  const dx = Math.max(0, LIMITE.lado - izquierda) - Math.max(0, izquierda + w * k - (ANCHO - LIMITE.lado));
+  const arriba = y - origen[1] * h * k;
+  // Si no cabe entre los dos, manda el de arriba.
+  const dy = Math.max(LIMITE.arriba - arriba, Math.min(0, piso - (arriba + h * k)));
+  const caja = [izquierda + dx, arriba + dy, izquierda + dx + w * k, arriba + dy + h * k];
+  return { d0, mueve: [lado + dx, dy] as [number, number], caja };
+};
 
 /** Los capítulos: el fondo del principio y cada cambio que pide un momento. */
 export const TEMAS: { desde: number; tema: Tema }[] = [{ desde: 0, tema: GUION.tema ?? "oscuro" }];
@@ -522,9 +769,12 @@ export const CANAL = (() => {
   return { pero: CIERRE, unete: a(0.45), enlace: a(0.75) };
 })();
 
+// Con `aspecto`, en el cierre el mundo queda vacío: la torre y el tren asomaban por los lados de la tarjeta de la marca.
+if (ASPECTO && CANAL && DURACION - CANAL.pero > 20) for (const vs of Object.values(VISITAS)) for (const v of vs) if ((v.sale ?? DURACION) > CANAL.pero) (v.tapa ??= []).push([CANAL.pero, DURACION + 10]);
+
 /** Cuándo sale la tarjeta de un paso: cuando otro paso trae algo nuevo que enseñar. */
 export const saleTarjeta = (p: Paso) => {
-  for (const q of PASOS.slice(p.i + 1)) if (q.cosa || q.tarjeta) return q.desde;
+  for (const q of PASOS.slice(p.i + 1)) if (q.cosa || q.tarjeta) return q.letrero ?? q.desde;
   return FIN;
 };
 
@@ -653,7 +903,8 @@ export const esquinaEn = (f: number) => {
   let v = 0;
   for (const [desde, hasta] of TRAMOS_ESQUINA) {
     const sube = Math.min(1, Math.max(0, (f - desde + 4) / 8));
-    const baja = Math.min(1, Math.max(0, (hasta - f) / 8));
+    // Al lado de la tarjeta, espera a que ella salga: crecía encima de su esquina.
+    const baja = Math.min(1, Math.max(0, (hasta + (AL_LADO ? 14 : 0) - f) / 8));
     v = Math.max(v, Math.min(sube, baja));
   }
   return v;

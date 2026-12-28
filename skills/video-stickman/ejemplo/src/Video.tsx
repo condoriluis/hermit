@@ -153,7 +153,7 @@ export const Video: React.FC<{ limpio?: boolean; revisar?: boolean }> = ({ limpi
   const blur = v > 60 ? 0 : clamp((v - 9) * 0.22, 0, 7);
   return (
     <AbsoluteFill style={{ background: "#111" }}>
-      <AbsoluteFill style={{ filter: `contrast(1.06) saturate(1.1)${blur > 0.2 ? ` blur(${blur.toFixed(1)}px)` : ""}` }}>
+      <AbsoluteFill style={{ filter: "contrast(1.06) saturate(1.1)" }}>
         {/* el lienzo entra ya con su escena: si llega después, el primer cuadro de cada pestaña del render sale negro */}
         {ok ? (
           <ThreeCanvas width={W} height={H} shadows gl={{ antialias: true, alpha: false, preserveDrawingBuffer: true }} camera={{ fov: 40, near: 0.25, far: 120, position: [0, 5, 10] }}>
@@ -161,6 +161,8 @@ export const Video: React.FC<{ limpio?: boolean; revisar?: boolean }> = ({ limpi
           </ThreeCanvas>
         ) : null}
       </AbsoluteFill>
+      {/* encima y no como `filter` del lienzo: así sus bordes no se mezclan con el fondo oscuro */}
+      {blur > 0.2 ? <AbsoluteFill style={{ backdropFilter: `blur(${blur.toFixed(1)}px)` }} /> : null}
       <Destello t={t} />
       <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(10,6,2,0.55) 100%)" }} />
       <AbsoluteFill style={{ backgroundImage: `url(${staticFile("grano.png")})`, backgroundSize: "256px 256px", backgroundPosition: `${(f * 1.7) % 256}px ${(f * 1.1) % 256}px`, mixBlendMode: "soft-light", opacity: 0.07 }} />

@@ -28,8 +28,11 @@ export interface Card {
    */
   videosExtra?: string
   icon?: string
-  /** La imagen de muestra del estilo (`web/public/<ruta>`): la card la enseña siempre; sus piezas reales
-   * (el último video, la última imagen, la portada del último artículo) se ven al abrirla. */
+  /**
+   * La imagen de muestra del estilo, `estilos/<nombre>.webp` de `web/public`: quieta, la card enseña siempre esta. Su
+   * último video rueda encima al pasar el ratón o llegar con el teclado y, si no hay, sale qué hace el estilo. Una card
+   * tuya puede usar una de las de Hermit; otra ruta no cuenta, y la card queda como sin ella (`web/src/AppEstante.tsx`).
+   */
   muestra?: string
   /** Lo que produce esta card. Manda sobre sus `etapas`: la galería de videos, sus redes y su «Mis videos» miran esto. */
   produce?: Produce

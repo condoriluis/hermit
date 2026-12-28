@@ -10,7 +10,7 @@
 import { useLayoutEffect, useRef, useState, type FC } from "react";
 import { AbsoluteFill, continueRender, delayRender, staticFile, useCurrentFrame } from "remotion";
 import { proyecta } from "./camara.ts";
-import { anunciaEscenas, borroso, Capas, Entrada, enVivo, Escenas, mueveCapa, Pistas, type Clip, type Sonido } from "./capas";
+import { anunciaEscenas, Capas, Entrada, enVivo, Escenas, mueveCapa, Pistas, type Clip, type Sonido } from "./capas";
 import json from "./edicion.json";
 import { conCapas, entradaEn, leerEdicion, type Edicion } from "./edicion";
 import { ESCENARIOS, type Aspecto } from "./escenarios.ts";
@@ -117,7 +117,7 @@ export const Dentro: FC = () => {
   return (
     <AbsoluteFill className="pd-marco" data-aspecto={datos.aspecto} data-claro={claro ? "" : undefined} data-formato={datos.alto > datos.ancho ? "vertical" : "horizontal"}>
       <style>{css}</style>
-      <AbsoluteFill style={{ filter: borroso(entrada) }}>
+      <AbsoluteFill style={{ isolation: "isolate" }}>
         <div ref={raiz} className="pd-cuadro" style={{ width: datos.ancho, height: datos.alto }}>
           {vista && e ? <Lienzo c={vista.c} e={e} ancho={datos.ancho} alto={datos.alto} /> : null}
           {vista ? <Capas clips={vista.clips} /> : null}
