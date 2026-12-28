@@ -5,7 +5,7 @@ import { Composition, registerRoot } from "remotion";
 import { Video, DUR } from "./Video";
 import { FPS, W, H } from "./base";
 import { Personajes } from "./Personajes";
-import { Animales, LAMINAS } from "./Animales";
+import { Animales, LAMINAS } from "./Laminas";
 
 const Root: React.FC = () =>
   React.createElement(

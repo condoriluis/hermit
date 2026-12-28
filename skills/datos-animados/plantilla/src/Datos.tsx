@@ -1,6 +1,6 @@
 /**
  * El video de datos animados en Remotion. No se edita a mano: el director (`components/director.py`) lo escribe en
- * `src/edicion.json`. Trae las gráficas (`graficos`, que pinta `Graficas.tsx` con las cuentas de `graficas.ts`), las capas
+ * `src/edicion.json`. Trae las gráficas (`graficos`, que pinta `Trazos.tsx` con las cuentas de `graficas.ts`), las capas
  * de texto (el hallazgo, la unidad, la nota, la fuente, las tarjetas y los subtítulos) y la capa de rótulos de cada
  * gráfica, que no se ve: de ella salen los nombres de las filas y los eventos, para que el Editor los cambie.
  *
@@ -12,7 +12,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, t
 import { AbsoluteFill, Audio, Easing, Sequence, continueRender, delayRender, interpolate, staticFile, useCurrentFrame } from "remotion";
 import json from "./edicion.json";
 import { conCapas, cuentaEn, entradaDe, entradaEn, leerEdicion, palabraEn, rotulosDe, type Edicion, type EntradaFx } from "./edicion";
-import { Grafica, type Textos } from "./Graficas";
+import { Grafica, type Textos } from "./Trazos";
 import { llega, nace, suave, tope, type Grafico, type Letra, type Pais } from "./graficas";
 
 type Clip = { id: string; f0: number; f1: number; z: number; cls: string; style: string; pieza: string; html: string; editable?: boolean };

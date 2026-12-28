@@ -1,6 +1,6 @@
 // Dónde va cada cosa de una gráfica en un cuadro: funciones puras de los datos y del cuadro, sin React ni navegador. El
 // director (`components/director.py`) deja en `src/edicion.json` las filas tal como están en `datos.json` y cuándo pasa
-// cada cosa; aquí se vuelve posiciones, largos y áreas, y `Graficas.tsx` solo las pinta. Por eso
+// cada cosa; aquí se vuelve posiciones, largos y áreas, y `Trazos.tsx` solo las pinta. Por eso
 // `server/datos-animados-graficas.test.ts` puede comparar cada barra y cada área con su dato sin renderizar.
 //
 // Lo que no cambia: las barras salen de cero, las áreas guardan la proporción de sus valores, lo que falta se dice

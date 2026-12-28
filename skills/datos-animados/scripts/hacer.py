@@ -39,6 +39,7 @@ import letras  # noqa: E402
 import mapa  # noqa: E402
 import montaje  # noqa: E402
 import monetizar  # noqa: E402
+import plantilla  # noqa: E402
 import tablas  # noqa: E402
 import variedad  # noqa: E402
 from comp import FPS  # noqa: E402
@@ -264,6 +265,7 @@ def main() -> None:
 
 
 def hacer(raiz: Path, doc: dict, tramos: list, paises: dict, ancho: int, alto: int, con: str) -> None:
+    plantilla.renombrar(raiz)
     desde = time.time()
     reloj = Reloj(raiz)
     revision, out = raiz / "revision", raiz / "out"
