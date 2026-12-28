@@ -430,7 +430,7 @@ def preparar_subtitulos(plan: dict, datos: dict) -> dict | None:
     hasta = cierre / fps
     palabras = [(ini, min(fin, hasta), texto)
                 for ini, fin, texto in palabras_tiempo(oir(voz), float(plan.get("voz_desde", 0))) if ini < hasta]
-    for grupo in grupos_de_lineas(palabras, estilo, ancho, alto):
+    for grupo in grupos_de_lineas(palabras, {**estilo, "mayusculas": True}, ancho, alto):
         sub = declaracion.subtitulo_medido(f"sub-{len(bloque['lineas']) + 1}",
                                            [(w.upper(), ini, fin) for ini, fin, w in palabras_vistas(grupo)])
         # Suena una línea a la vez: si la voz se midió encimada, la siguiente entra cuando acaba la de antes.

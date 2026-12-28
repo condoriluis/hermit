@@ -376,7 +376,7 @@ def main() -> None:
     # es la mezcla de arriba, que entra por ffmpeg en el mux.
     reloj.paso("edición…")
     plantilla.al_dia(PROYECTO, SKILL, "Top.tsx")
-    subs = grupos_de_lineas(palabras_tiempo(segmentos, 0.0), ESTILOS_SUB["top"], ancho, alto)
+    subs = grupos_de_lineas(palabras_tiempo(segmentos, 0.0), {**ESTILOS_SUB["top"], "mayusculas": True}, ancho, alto)
     edicion = director.armar(escenas_t, archivos, PROYECTO, ancho, alto, total, audio=None, subs=subs)
     edicion["sonido"] = pistas(voz, escenas_t, total)
     guardar_json(PROYECTO / "src" / "edicion.json", edicion, indent=None, salto=False)

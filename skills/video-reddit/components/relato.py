@@ -1358,7 +1358,7 @@ def estilo_de_voz(tono: str, ancho: int, alto: int) -> tuple[dict, int]:
     v = alto > ancho
     medir = ancho - (200 if v else 560)
     letra = min(ancho, alto) * (0.085 if v else 0.056)
-    return {**ESTILOS["varela"], "mayusculas": False, "archivo": GRUESA.get(VOZ[tono][1], VOZ[tono][1]), "palabras": 3 if v else 7, "tam_v": letra / medir, "tam_h": letra / medir}, medir
+    return {**ESTILOS["varela"], "archivo": GRUESA.get(VOZ[tono][1], VOZ[tono][1]), "palabras": 3 if v else 7, "tam_v": letra / medir, "tam_h": letra / medir}, medir
 
 
 def subtitulos(c: Comp, lineas: list, tono: str, z: int = 2000) -> None:
