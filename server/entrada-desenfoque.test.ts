@@ -71,8 +71,13 @@ const comparar = (page: Page, a: Buffer, b: Buffer, gris: number) =>
     [a.toString('base64'), b.toString('base64'), gris] as const
   )
 
-/** Lo que un borde liso puede cambiar al desenfocarse: la viñeta y la barra de avance de un estilo se reparten un poco. */
-const LINEA = 10
+/** Lo que un borde liso puede cambiar al desenfocarse, porque la viñeta y la barra de avance de un estilo se reparten un
+ *  poco: medido, hasta 8 niveles. La línea que venía de fuera daba 71 o más. */
+const LINEA = 30
+/** Lo que el centro puede cambiar entre dos dibujos del mismo desenfoque. Cada Chrome redondea a su manera `filter` y
+ *  `backdrop-filter`: medido, 1 nivel en Linux y hasta 5 en una Mac con Apple Silicon. Un desenfoque una séptima parte más
+ *  corto o más largo (12 o 16 px en vez de 14) ya cambia 10 o más, y el del último cuadro de la entrada, 80 o más. */
+const REDONDEO = 7
 
 const prueba = (nombre: string, e: Estilo, hacer: (dibuja: (c?: Cuadro) => Promise<Buffer>, page: Page) => unknown) => {
   for (const formato of FORMATOS)
@@ -105,7 +110,7 @@ for (const e of ESTILOS) {
     assert.ok(centro > 40, 'el centro no salió borroso')
 
     const igual = await comparar(page, borroso, await dibuja({ filtro: px }), gris)
-    assert.ok(igual.centro <= 3, `el centro cambia ${igual.centro} niveles`)
+    assert.ok(igual.centro <= REDONDEO, `el centro cambia ${igual.centro} niveles`)
     const [ultimo, ya] = [EMPIEZA + 7, EMPIEZA + 8]
     const va = await comparar(
       page,
@@ -120,7 +125,7 @@ for (const e of ESTILOS) {
       await dibuja({ cuadro: ya }),
       0
     )
-    assert.equal(pasada.centro, 0, 'dura más de 8 cuadros')
+    assert.ok(pasada.centro <= REDONDEO, 'dura más de 8 cuadros')
 
     // Las tres entradas son una capa: tiene que ir por encima de las del estilo, que llevan su z-index.
     const destello = await dibuja({ cuadro: EMPIEZA + 2, entrada: 'destello' })
