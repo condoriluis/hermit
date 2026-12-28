@@ -1082,6 +1082,7 @@ def tamano_ass(familia: str, letra: float) -> float:
 
 
 sys.path.append(str(BASE))  # al final: esto lo importan los estilos
+from arbol_procesos import Arbol  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from sonido import LIMPIAR  # noqa: E402  la limpieza del audio de los clips de Veo
 
@@ -1219,44 +1220,26 @@ MINIMO_CPU = 0.25
 _PARADO = threading.Event()
 
 
-def _cpu(p: subprocess.Popen) -> float | None:
-    """Los segundos de procesador que lleva `p`, sumados sus hilos; None si no se pueden saber."""
-    try:
-        if sys.platform == "win32":
-            import ctypes
-            from ctypes import wintypes
-            t = [wintypes.FILETIME() for _ in range(4)]  # creación, salida, núcleo y usuario, en décimas de microsegundo
-            if not ctypes.windll.kernel32.GetProcessTimes(wintypes.HANDLE(int(p._handle)), *map(ctypes.byref, t)):
-                return None
-            return sum((x.dwHighDateTime << 32) + x.dwLowDateTime for x in t[2:]) / 1e7
-        if sys.platform == "darwin":
-            dice = subprocess.run(["ps", "-o", "time=", "-p", str(p.pid)], capture_output=True, text=True).stdout.strip()
-            return functools.reduce(lambda total, x: total * 60 + float(x), dice.split(":"), 0.0) if dice else None
-        campos = Path(f"/proc/{p.pid}/stat").read_text().rsplit(")", 1)[1].split()
-        return (int(campos[11]) + int(campos[12])) / os.sysconf("SC_CLK_TCK")
-    except (OSError, ValueError, IndexError):
-        return None
-
-
 @contextmanager
 def vigilar(procesos: list[subprocess.Popen], salida: Path) -> Iterator[None]:
-    """Mientras corre el bloque, mira que `procesos` avancen: que uno gaste procesador o que crezca `salida`. Si se
-    quedan parados (`QUIETO`), o se paró otro del export, los cierra a la fuerza y acaba sin exportar. Uno del que no
-    se sabe lo que gasta cuenta como que avanza."""
+    """Mientras corre el bloque, mira que `procesos` avancen: que uno, o lo que lanzó (`Arbol`), gaste procesador o que
+    crezca `salida`. Si se quedan parados (`QUIETO`), o se paró otro del export, los cierra a la fuerza con todo lo que
+    lanzaron y acaba sin exportar. Uno del que no se sabe lo que gasta cuenta como que avanza."""
+    arboles = [Arbol(p) for p in procesos]
     fin = threading.Event()
     cortado = threading.Event()
 
     def mira() -> None:
-        antes: dict[int, float] = {}
+        antes = [-1.0] * len(procesos)
         tamano, quietas = -1, 0
         while not fin.wait(1):
             avanza = False
-            for p in procesos:
+            for i, (p, arbol) in enumerate(zip(procesos, arboles)):
                 if p.poll() is None:
-                    c = _cpu(p)
-                    if c is None or c - antes.get(p.pid, -1.0) >= MINIMO_CPU:
+                    c = arbol.cpu()
+                    if c is None or c - antes[i] >= MINIMO_CPU:
                         avanza = True
-                        antes[p.pid] = c or 0.0
+                        antes[i] = c or 0.0
             try:
                 ahora = salida.stat().st_size
             except OSError:
@@ -1265,17 +1248,25 @@ def vigilar(procesos: list[subprocess.Popen], salida: Path) -> Iterator[None]:
             quietas = 0 if avanza or all(p.poll() is not None for p in procesos) else quietas + 1
             if quietas >= QUIETO or _PARADO.is_set():
                 cortado.set()
-                for p in procesos:
-                    p.kill()
+                for arbol in arboles:
+                    arbol.cerrar()
                 return
 
     hilo = threading.Thread(target=mira, daemon=True)
     hilo.start()
     try:
         yield
+    except BaseException:
+        fin.set()
+        hilo.join()
+        for arbol in arboles:
+            arbol.cerrar()
+        raise
     finally:
         fin.set()
         hilo.join()
+        for arbol in arboles:
+            arbol.soltar()
     if cortado.is_set():
         with _SALIDA:
             if not _PARADO.is_set():
@@ -1284,19 +1275,23 @@ def vigilar(procesos: list[subprocess.Popen], salida: Path) -> Iterator[None]:
         raise SystemExit("Otro FFmpeg del export se quedó parado: este también se cierra.")
 
 
-def ffmpeg_vigilado(*args: str) -> None:
-    """Un FFmpeg del export, vigilado (`vigilar`). Lo último de `args` es el archivo que escribe."""
-    # -nostdin: dentro de un ciclo de la shell, ffmpeg se come la entrada del ciclo.
-    p = subprocess.Popen(["ffmpeg", "-nostdin", "-y", "-v", "error", *args])
+def correr_vigilado(orden: list[str], salida: Path, **opciones) -> subprocess.CompletedProcess:
+    """`subprocess.run` de un paso del export, vigilado con lo que lance (`vigilar`). `salida` es el archivo que escribe."""
+    p = subprocess.Popen(orden, **opciones)
     try:
-        with vigilar([p], Path(args[-1])):
-            p.wait()
+        with vigilar([p], salida):
+            dicho, errores = p.communicate()
     except BaseException:
         p.kill()
         p.wait()
         raise
-    if p.returncode != 0:
-        raise subprocess.CalledProcessError(p.returncode, p.args)
+    return subprocess.CompletedProcess(orden, p.returncode, dicho, errores)
+
+
+def ffmpeg_vigilado(*args: str) -> None:
+    """Un FFmpeg del export, vigilado (`vigilar`). Lo último de `args` es el archivo que escribe."""
+    # -nostdin: dentro de un ciclo de la shell, ffmpeg se come la entrada del ciclo.
+    correr_vigilado(["ffmpeg", "-nostdin", "-y", "-v", "error", *args], Path(args[-1])).check_returncode()
 
 
 def ffmpeg_progreso(*args: str, total_dur: float = 0.0, pct_ini: int = 0, pct_fin: int = 100, etapa: str = "Procesando", cwd: Path | None = None, stdin=None) -> None:
@@ -3131,8 +3126,8 @@ def mezclar(audio: tuple[list[str], str, str], carpeta: Path, masterizar: bool, 
     if masterizar:
         sonido = carpeta / "_audio.wav"
         # Lo que dice va por `_linea`: el video se puede estar haciendo a la vez.
-        r = subprocess.run(["node", str(BASE / "masterizar.mjs"), str(crudo), str(sonido)],
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+        r = correr_vigilado(["node", str(BASE / "masterizar.mjs"), str(crudo), str(sonido)], sonido,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         if r.returncode in AVISOS_MASTER:
             _linea(f"{AVISOS_MASTER[r.returncode]}: {r.stderr.strip()}")
         else:
@@ -5000,7 +4995,7 @@ def main() -> None:
     # Con libx264 por calidad, `portada.mjs` la marca y no la duplica. Se pone al MP4 nuevo antes de que reemplace al de antes: un
     # export cancelado a mitad nunca deja el de antes a medias ni sin portada.
     if portada and not portada_tramo:
-        subprocess.run(["node", str(BASE / "portada.mjs"), str(final_tmp), str(portada)], check=False)
+        correr_vigilado(["node", str(BASE / "portada.mjs"), str(final_tmp), str(portada)], final_tmp)
         reloj = _etapa("Portada", reloj)
     _reemplazar_seguro(final_tmp, final)
     # Solo queda en la caché lo que lleva este MP4.
