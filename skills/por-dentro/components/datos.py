@@ -1,7 +1,7 @@
 """datos.py — `objeto.json` y `hechos.json`: el objeto que se abre y lo que se dice de él, cada cosa con su fuente.
 
 `leer(raiz)` devuelve los dos normalizados y todos los errores de una vez. Nada sale en pantalla ni en la voz que no esté en
-`hechos.json` (`respaldo` junta sus cifras para `cifras.py`). SKILL.md y OBJETO.md dicen cómo se escriben.
+`hechos.json` (`respaldo` junta lo que sostiene, para `hechos.py` de video-base). SKILL.md y OBJETO.md dicen cómo se escriben.
 """
 import json
 import re
@@ -144,10 +144,10 @@ def leer_hechos(raiz: Path) -> tuple[dict, list[str]]:
 
 
 def respaldo(objeto: dict, hechos: dict, idioma: str) -> dict:
-    """Todo lo que un texto puede decir con números: ver `cifras.errores_de`."""
+    """Todo lo que un texto puede decir con números: ver `hechos.revisar_datos`."""
     textos = [h["dato"] for h in hechos["hechos"].values()] + [p["nombre"] for p in objeto["piezas"].values()]
     anos = {int(a) for t in textos for a in re.findall(r"\b1\d{3}\b|\b20\d{2}\b", t)}
-    return {"textos": textos, "valores": [c["mm"] for c in COSAS.values()], "anos": anos, "lapsos": set()}
+    return {"textos": textos, "valores": [c["mm"] for c in COSAS.values()], "anos": anos}
 
 
 # Lo que un video de salud no hace: decirle a alguien qué tiene o qué hacer.

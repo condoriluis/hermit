@@ -594,7 +594,9 @@ test('la investigación, los vecinos y los capítulos viven solo en la base', ()
   for (const [archivo, no] of [
     ['historia-real/scripts/revisar.py', /def (_fuentes|_oracion|_dura_capitulo|rango|version_de)\(/],
     ['historia-real/components/aspecto.py', /def (repetido|errores)\(/],
-    ['datos-animados/scripts/hacer.py', /def para_monetizar\(/]
+    ['datos-animados/scripts/hacer.py', /def para_monetizar\(/],
+    ['mapas-animados/components/montaje.py', /def (capitulos|numeros_de|errores_de)\(/],
+    ['por-dentro/components/montaje.py', /def (capitulos|numeros_de|errores_de)\(/]
   ] as const)
     assert.doesNotMatch(readFileSync(join(SKILLS, archivo), 'utf8'), no)
 })

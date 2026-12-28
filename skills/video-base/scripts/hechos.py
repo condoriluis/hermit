@@ -30,6 +30,9 @@ Mira los números escritos con cifras, los meses y las citas entre comillas, en 
 «July 4, 2026», «prosecutors said»). Los `Dato` van en el idioma del video: «6.75 billion» y «6,750 millones» no son la misma
 manera de escribirlo. Una cifra dicha con palabras («doce mil», «twelve thousand») no la ve: en el guion van con cifras. Solo
 lee texto: no entra a las páginas.
+
+Un estilo que guarda sus hechos en un archivo suyo, con más que texto (las coordenadas y las fechas de un mapa), no los
+escribe dos veces: `revisar_datos` compara lo mismo contra ese archivo, y ahí sí ve las cifras dichas con palabras.
 """
 import json
 import re
@@ -42,6 +45,7 @@ sys.path.append(str(Path(__file__).resolve().parent))  # al final: esto lo impor
 from bancos import es_local  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from momentos import anclar, palabras_de, roto  # noqa: E402
+from numeros import iguales, numeros_de  # noqa: E402
 
 ARCHIVO = "fuentes/investigacion.md"
 # Cuántos fallos nombra el aviso de un proyecto de antes; de los demás dice cuántos son.
@@ -391,7 +395,52 @@ def revisar(proyecto: Path, guion: str, pantalla: list[dict], exige: bool | None
     elif not r.hechos:
         r.avisos.append(f"este proyecto es de antes y {ARCHIVO} no lleva sus hechos: nadie comprobó sus datos")
     elif malos:
-        hay = f"{len(malos)} cosas no cuadran" if len(malos) > 1 else "algo no cuadra"
-        r.avisos.append(f"este proyecto es de antes y no para, pero {hay} con {ARCHIVO}: "
-                        + " · ".join(malos[:DICE]) + (f" (y {len(malos) - DICE} más)" if malos[DICE:] else ""))
+        r.avisos.append(_de_antes(malos, ARCHIVO))
+    return r
+
+
+def _de_antes(malos: list[str], archivo: str) -> str:
+    hay = f"{len(malos)} cosas no cuadran" if len(malos) > 1 else "algo no cuadra"
+    return (f"este proyecto es de antes y no para, pero {hay} con {archivo}: "
+            + " · ".join(malos[:DICE]) + (f" (y {len(malos) - DICE} más)" if malos[DICE:] else ""))
+
+
+# ---------- Un estilo con sus hechos en un archivo suyo ----------
+
+def cifras_sin_dato(texto: str, respaldo: dict, idioma: str = "es-419") -> list[str]:
+    """Las cifras de un texto, con dígitos o con palabras, que no salen de `respaldo` (el de `revisar_datos`), tal como se
+    dijeron. Vale el redondeo. Hasta diez y con palabras («dos países») no es un dato, salvo que lleve su medida detrás."""
+    valores = [float(v) for v in respaldo["valores"]]
+    valores += [n["valor"] for t in respaldo["textos"] for n in numeros_de(t, idioma)]
+    anos = {float(abs(a)) for a in respaldo["anos"]}
+    lapsos = {float(v) for v in respaldo.get("lapsos") or ()}
+    fuera = []
+    for n in numeros_de(texto, idioma):
+        suelta = n["palabras"] and n["valor"] <= 10 and not n["dec"] and not n["medida"]
+        lapso = n["tiempo"] and (n["valor"] in lapsos or n["valor"] * 100 in lapsos)
+        if not (suelta or lapso or n["valor"] in anos or any(iguales(v, n) for v in valores)):
+            fuera.append(n["dicho"])
+    return fuera
+
+
+def revisar_datos(proyecto: Path, textos: list[tuple[str, str]], respaldo: dict, archivo: str, idioma: str = "es-419") -> Revision:
+    """
+    Lo que se dice y sale en pantalla (`textos`: dónde y qué) contra los hechos de un estilo que los guarda en `archivo`, cada
+    uno con su fuente. `respaldo` es lo que ese archivo sostiene: `textos` (los datos y los nombres), `valores`, `anos`,
+    `lapsos` (cuánto va de una fecha a otra) y `meses` (los de sus fechas, con las tres letras de `MESES`).
+    Una cifra sin su dato para siempre. Un mes o una cita entre comillas, en un proyecto que nació con `preparar`; en uno de
+    antes, un aviso.
+    """
+    r, nuevos = Revision(), []
+    todo = " · ".join(respaldo["textos"])
+    suyos = meses(todo) | set(respaldo.get("meses") or ())
+    for donde, texto in textos:
+        falta = lambda que: f"{donde}: {que} no está en {archivo}: corrígelo, o añade el hecho de donde sale, con su fuente, a `hechos`"
+        r.errores += [falta(f"«{c}»") for c in cifras_sin_dato(texto, respaldo, idioma)]
+        nuevos += [falta(f"«{m}» (el mes)") for m in sorted(meses(texto) - suyos)]
+        nuevos += [falta(f"la cita «{c[:60]}», palabra por palabra,") for c in citas(texto) if not contiene(todo, c)]
+    if los_pide(proyecto):
+        r.errores += nuevos
+    elif nuevos:
+        r.avisos.append(_de_antes(nuevos, archivo))
     return r

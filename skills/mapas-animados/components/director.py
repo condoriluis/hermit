@@ -26,9 +26,9 @@ import pasado  # noqa: E402
 import plano  # noqa: E402
 import rotulos as R  # noqa: E402
 from comp import FPS, esc  # noqa: E402
-from cifras import EN, ES  # noqa: E402
 from montaje import nombre_dicho, tramos_de  # noqa: E402
 from momentos import palabras_de, titulo_portada  # noqa: E402
+from numeros import EN, ES  # noqa: E402
 from subtitulos import grupos_de_lineas, palabras_vistas  # noqa: E402
 
 FIJOS = {

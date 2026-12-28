@@ -34,6 +34,7 @@ sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
 import candado  # noqa: E402
+import capitulos  # noqa: E402
 import datos  # noqa: E402
 import declaracion  # noqa: E402
 import director  # noqa: E402
@@ -208,6 +209,8 @@ def main() -> None:
         elif mal := monetizar.falla(monetizar.medir(voz) + RESPIRO + (monetizar.CUADRO if vertical else 0), "Con esta voz, el video"):
             sys.exit(f"✗ {mal}")
     if revisa:
+        for aviso in leido["avisos"]:
+            print(f"· Aviso: {aviso}")
         print("✓ objeto.json, hechos.json, guion.md y momentos.json bien: ya puedes generar la voz y lanzar hacer.py de fondo")
         return
     candado.tomar(raiz)
@@ -230,6 +233,9 @@ def hacer(raiz: Path, leido: dict, nombre: str, con: str) -> None:
     ia = pedir_portada(raiz, con, titulo_portada(doc["portada_titulo"]), f"Style: {MUNDO[leido['aspecto']]}",
                        f"The video opens this object and shows how it works inside: {leido['objeto']['nombre']}. No brand names and no person's face.", horizontal=ancho > alto, idioma=leido["idioma"])
     total = duracion(voz) + RESPIRO
+    # La voz ya está hecha: si no dura lo suyo, se dice y no para.
+    for x in capitulos.voz_mal(total, leido["dura"]):
+        print(f"  aviso: {x}", flush=True)
 
     reloj.paso("transcripción…")
     segmentos = corregir(segmentos_de(voz, raiz / "revision" / "transcripcion.json", transcribir, reloj), doc.get("corrige"))
@@ -252,12 +258,9 @@ def hacer(raiz: Path, leido: dict, nombre: str, con: str) -> None:
     edicion["sonido"] = sonar(raiz, voz, hecho.golpes, total)
     edicion["audio"] = f"sonido.wav?v={int((raiz / 'public' / 'sonido.wav').stat().st_mtime)}"
     declaracion.escribir(raiz / "src" / "edicion.json", edicion)
-    lista = raiz / "capitulos.txt"
-    if version == "larga":
-        entra = {p["momento"]: e["t0"] for p, e in zip(leido["planos"], escenas) if p["paso"] == 0}
-        lista.write_text(montaje.capitulos([{**mo, "t0": entra[k]} for k, mo in enumerate(leido["momentos"])], edicion["titulo"]), encoding="utf-8", newline="\n")
-    else:
-        lista.unlink(missing_ok=True)
+    entra = {p["momento"]: e["t0"] for p, e in zip(leido["planos"], escenas) if p["paso"] == 0}
+    for x in capitulos.escribir(raiz, [(entra[k], mo["capitulo"]) for k, mo in enumerate(leido["momentos"]) if mo["tipo"] == "capitulo"], edicion["titulo"], total):
+        print(f"  aviso: {x}", flush=True)
 
     reloj.paso("render…")
     comprobar_disco(raiz)
@@ -280,7 +283,7 @@ def hacer(raiz: Path, leido: dict, nombre: str, con: str) -> None:
     if doc.get("monetizar"):
         monetizar.al_final(final)
     if version == "larga":
-        print(f"  Los capítulos, para la descripción de YouTube, en {lista}.", flush=True)
+        print(f"  Los capítulos, para la descripción de YouTube, en {raiz / 'capitulos.txt'}.", flush=True)
     print("  Las fuentes (FUENTES.md) van también en el texto de la publicación.", flush=True)
     reloj.listo(final, laminas)
 

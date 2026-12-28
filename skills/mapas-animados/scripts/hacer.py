@@ -34,6 +34,7 @@ sys.path.insert(0, str(SKILL / "components"))
 sys.path.insert(0, str(SKILL / "scripts"))
 import cambiados  # noqa: E402
 import candado  # noqa: E402
+import capitulos  # noqa: E402
 import declaracion  # noqa: E402
 import director  # noqa: E402
 import letras  # noqa: E402
@@ -279,6 +280,9 @@ def hacer(raiz: Path, leido: dict, nombre: str, con: str) -> None:
                        f"The video is told on one map and answers: {momentos[0].get('titulo') or doc['portada_titulo']}. No flags and no real person's face.",
                        horizontal=ancho > alto, idioma=leido["idioma"])
     total = duracion(voz) + RESPIRO
+    # La voz ya está hecha: si no dura lo suyo, se dice y no para.
+    for x in capitulos.voz_mal(total, leido["dura"]):
+        print(f"  aviso: {x}", flush=True)
 
     reloj.paso("transcripción…")
     segmentos = corregir(segmentos_de(voz, raiz / "revision" / "transcripcion.json", transcribir, reloj), doc.get("corrige"))
@@ -309,11 +313,8 @@ def hacer(raiz: Path, leido: dict, nombre: str, con: str) -> None:
     declaracion.escribir(raiz / "src" / "edicion.json", edicion)
     # Las fotos que el usuario puso desde el Editor: si falta una se para aquí, y FUENTES.md las nombra.
     cambiados.al_dia(raiz)
-    lista = raiz / "capitulos.txt"
-    if version == "larga":
-        lista.write_text(montaje.capitulos([{**mo, "t0": e["t0"]} for mo, e in zip(momentos, escenas)], edicion["titulo"]), encoding="utf-8", newline="\n")
-    else:
-        lista.unlink(missing_ok=True)
+    for x in capitulos.escribir(raiz, [(e["t0"], mo["capitulo"]) for mo, e in zip(momentos, escenas) if mo["tipo"] == "capitulo"], edicion["titulo"], total):
+        print(f"  aviso: {x}", flush=True)
 
     reloj.paso("render…")
     comprobar_disco(raiz)
@@ -338,7 +339,7 @@ def hacer(raiz: Path, leido: dict, nombre: str, con: str) -> None:
     if any(v.get("revisar") for v in registro.values()):
         print("  Derechos por revisar (FUENTES.md): díselo al usuario.", flush=True)
     if version == "larga":
-        print(f"  Los capítulos, para la descripción de YouTube, en {lista}.", flush=True)
+        print(f"  Los capítulos, para la descripción de YouTube, en {raiz / 'capitulos.txt'}.", flush=True)
     print("  El crédito de las fronteras (FUENTES.md) va también en el texto de la publicación.", flush=True)
     reloj.listo(final, laminas)
 

@@ -30,6 +30,7 @@ SKILL = Path(__file__).resolve().parent.parent
 os.environ.setdefault("HERMIT_SKILLS", str(SKILL.parent))
 sys.path.append(str(SKILL / "components"))  # al final: hacer.py importa este
 sys.path.append(str(SKILL.parent / "video-base" / "scripts"))
+import hechos  # noqa: E402
 import letras  # noqa: E402
 from disco import guardar_json  # noqa: E402
 from espacio import enlazar_modulos  # noqa: E402
@@ -52,6 +53,8 @@ def piezas(destino: Path) -> None:
 def crear(destino: Path, vertical: bool = False, modulos: bool = True) -> None:
     shutil.copytree(SKILL / "plantilla", destino, ignore=shutil.ignore_patterns("__pycache__", "node_modules", "out"))
     comunes(destino)
+    # Un video nuevo no sale con una fecha o una cita que no esté en sus hechos: sin esta marca, solo se avisa.
+    hechos.preparar(destino)
     if vertical:
         e = destino / "src" / "edicion.json"
         d = json.loads(e.read_text(encoding="utf-8"))

@@ -25,7 +25,8 @@ La voz dice el porqué; la imagen, el qué. Nunca «como podemos ver».
 ## Lo que no se negocia
 
 - **Primero los hechos.** `hechos.json` se escribe antes que el guion, con la página de cada fuente abierta: nunca de memoria.
-  Cada hecho lleva su `fuente`; `--revisa` no deja pasar uno sin ella, ni una cifra que no esté ahí.
+  Cada hecho lleva su `fuente`; `--revisa` no deja pasar uno sin ella, ni una cifra, un mes o una cita entre comillas que no
+  estén ahí.
 - **El mecanismo es verdad.** Una pieza se mueve por la relación que tiene (los dientes, la leva, el perfil de la llave), no
   porque quede bien. Las medidas que importan salen de una fuente.
 - **Lo simplificado se dice**, en la voz o en una `nota`: `simplificado` lleva qué se quitó y con qué palabras se avisa.
@@ -42,13 +43,14 @@ El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vert
 - **`Formato: horizontal`** (1920×1080, YouTube): la larga, de 3,5 a 10 min, con seis tratamientos o más y tres `capitulo` o más.
   `portada.png` es la miniatura y `capitulos.txt`, los tiempos para la descripción.
 
-Si el usuario pide otra cosa, `"version": "larga"` o `"corta"`. Con `Duración: 65 a 90 s`
+Si el usuario pide otra cosa, `"version": "larga"` o `"corta"`, y `"dura": 300` si pide unos segundos. Con `Duración: 65 a 90 s`
 ([`DURACION.md`](../video-base/DURACION.md)), `"monetizar": true`: `hacer.py` para si la voz o el video miden otra cosa.
 
 ## El aspecto y el escenario
 
 Uno de cada uno por video, por el tema. Que dos videos no se parezcan empieza aquí: ni el mismo `aspecto` con el mismo
-`escenario`, ni el mismo orden de tratamientos que el anterior.
+`escenario`, ni el mismo orden de tratamientos que el anterior: `--revisa` lo avisa. Si lo pidió el
+usuario o es una serie, `"aspecto_fijo": true`.
 
 | `aspecto` | Se ve | Va con |
 |---|---|---|

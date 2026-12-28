@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { cpSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
+import { guardar } from './disco.ts'
 import { type Cual, cambiar, conJson, leer, revisa, video } from './pruebas-por-dentro/proyecto.ts'
 
 /*
@@ -173,7 +174,7 @@ const RECHAZA: [string, Cual, (dir: string) => void, RegExp][] = [
     'pocos tratamientos',
     'candado',
     (d) => conJson(d, 'momentos.json', (x) => (x.momentos = x.momentos.slice(0, 3))),
-    /solo usa 3 tratamientos/
+    /solo hay 3 tratamientos distintos/
   ],
   [
     'un guion sin su pregunta',
@@ -221,6 +222,60 @@ test('por dentro: todos los fallos salen juntos, cada uno con su archivo', () =>
       /guion\.md: .*no es una parte/
     ])
       assert.match(dice, x)
+  } finally {
+    v.borrar()
+  }
+})
+
+/** Un proyecto que nació con `nuevo.py`, que es quien pide sus fechas y sus citas. */
+const nacido = (dir: string) => guardar(join(dir, 'package.json'), '{"name":"por-dentro","hermit":{"hechos":true}}')
+
+for (const [que, nota, dice] of [
+  ['un mes que no está en sus hechos', 'En julio pasó todo', /«jul» \(el mes\) no está en hechos\.json/],
+  ['una cita que nadie dijo', 'Dijo: «nunca más»', /la cita «nunca más».* no está en hechos\.json/]
+] as const)
+  test(`por dentro: ${que} no pasa, y en un proyecto de antes solo se avisa`, () => {
+    const v = video('candado')
+    try {
+      conJson(v.dir, 'momentos.json', (x) => (x.momentos[1].nota = nota))
+      const antes = revisa(v.dir)
+      assert.ok(antes.bien, antes.dice)
+      assert.match(antes.dice, /Aviso: este proyecto es de antes y no para/)
+      assert.match(antes.dice, dice)
+      nacido(v.dir)
+      const ahora = revisa(v.dir)
+      assert.ok(!ahora.bien, 'pasó')
+      assert.match(ahora.dice, dice)
+    } finally {
+      v.borrar()
+    }
+  })
+
+test('por dentro: avisa de lo que repite del video de al lado, y no para', () => {
+  const v = video('candado')
+  try {
+    nacido(v.dir)
+    assert.doesNotMatch(revisa(v.dir).dice, /Aviso/)
+    cpSync(v.dir, join(v.dir, '..', 'vecino'), { recursive: true })
+    const r = revisa(v.dir)
+    assert.ok(r.bien, r.dice)
+    assert.match(r.dice, /Aviso: aspecto: «vecino» ya lleva aspecto estudio con escenario taller/)
+    assert.match(r.dice, /Aviso: orden: /)
+    // Una serie conserva el suyo: del aspecto no se dice nada.
+    conJson(v.dir, 'momentos.json', (x) => (x.aspecto_fijo = true))
+    assert.doesNotMatch(revisa(v.dir).dice, /Aviso: aspecto/)
+  } finally {
+    v.borrar()
+  }
+})
+
+test('por dentro: si el usuario pide otra duración, el guion se mide con ella', () => {
+  const v = video('corazon')
+  try {
+    conJson(v.dir, 'momentos.json', (x) => (x.dura = 900))
+    const r = revisa(v.dir)
+    assert.ok(!r.bien)
+    assert.match(r.dice, /la larga dura de 765 a 1035/)
   } finally {
     v.borrar()
   }

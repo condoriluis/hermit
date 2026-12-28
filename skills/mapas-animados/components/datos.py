@@ -1,7 +1,7 @@
 """datos.py — `mapa.json`: los lugares, los territorios, las rutas, los flujos y los frentes de un video, cada uno con su fuente.
 
 `leer(raiz)` lo devuelve normalizado y con todos los errores de una vez. Nada sale en pantalla ni en la voz que no esté
-aquí (`respaldo` junta sus cifras para `cifras.py`). SKILL.md dice cómo se escribe.
+aquí (`respaldo` junta lo que sostiene, para `hechos.py` de video-base). SKILL.md dice cómo se escribe.
 """
 import json
 import math
@@ -395,8 +395,8 @@ def extremos(t: dict) -> tuple[int, int] | None:
 
 
 def respaldo(m: dict) -> dict:
-    """Todo lo que un texto puede decir con números: ver `cifras.errores_de`."""
-    valores, anos, lapsos = [], set(), set()
+    """Todo lo que un texto puede decir con números: ver `hechos.revisar_datos`."""
+    valores, anos, lapsos, meses = [], set(), set(), set()
 
     def fechas(fs: list) -> None:
         ts = [f["ano"] for f in fs if f]
@@ -404,6 +404,7 @@ def respaldo(m: dict) -> dict:
         # No hubo año cero: de 27 a. C. a 14 d. C. van 40.
         lapsos.update(b - a - (1 if a < 0 < b else 0) for a in ts for b in ts if b > a)
         valores.extend(f["dia"] for f in fs if f and f.get("dia"))
+        meses.update(MESES["es-419"][f["mes"] - 1] for f in fs if f and f.get("mes"))
 
     for t in m["territorios"].values():
         fechas([{"ano": e["ano"]} for e in t["etapas"] if e["ano"] is not None])
@@ -421,4 +422,4 @@ def respaldo(m: dict) -> dict:
             anos.add(f["fecha"])
     textos = [h["dato"] for h in m["hechos"].values()] + [f"{f['unidad']} {f['fecha']}" for f in m["flujos"].values()]
     textos += [x["nombre"] for s in ("lugares", "territorios", "rutas", "flujos", "frentes") for x in m[s].values()]
-    return {"textos": textos, "valores": valores, "anos": anos, "lapsos": lapsos}
+    return {"textos": textos, "valores": valores, "anos": anos, "lapsos": lapsos, "meses": meses}
