@@ -50,7 +50,8 @@ function leido(historia: Historia, formato: Formato): Leido {
 /** La cámara de esa historia, seguida una sola vez. */
 function camara(historia: Historia, formato: Formato): Mirada {
   const de = leido(historia, formato)
-  return (de.mirada ??= mirada(de.dir))
+  de.mirada ??= mirada(de.dir)
+  return de.mirada
 }
 type Momento = Datos & { palabra: string; tarjeta?: Datos; capitulo?: string }
 const momentos = (m: Datos) => m.momentos as Momento[]
