@@ -122,7 +122,7 @@ interface Pedido {
 /** Ideas con esos canales. `guardados`: los canales que se mandaron guardar; `pedidos`, los hilos que se mandaron crear. */
 async function abrir(
   canales: Canal[],
-  { abierto = '', tamano = [1280, 800], recordado = {} as Record<string, string>, crea = false } = {}
+  { abierto = '', tamano = [1280, 800], recordado = {} as Record<string, string>, crea = false, cards = CARDS } = {}
 ) {
   const contexto = await navegador.newContext({ viewport: { width: tamano[0], height: tamano[1] } })
   const p = await contexto.newPage()
@@ -136,7 +136,7 @@ async function abrir(
   await p.routeWebSocket('**/ws', () => {})
   const models = [{ id: 'claude-opus-5-5', label: 'Opus 5.5', efforts: ['low', 'high'], defaultEffort: 'high' }]
   const RESPUESTAS: Record<string, unknown> = {
-    '/api/state': { cards: CARDS, sessions: [], models, app: '/x', version: '0', avances: {}, idioma: 'es-419' },
+    '/api/state': { cards, sessions: [], models, app: '/x', version: '0', avances: {}, idioma: 'es-419' },
     '/api/claude/cuenta': { conectada: true },
     '/api/requisitos': [],
     '/api/previas': {},
@@ -483,7 +483,10 @@ test('una idea sin duración, como las guardadas y las de vender, usa la de la c
 })
 
 test('«Hacer con…» no ofrece un estilo que no hace el formato de la idea, aunque ella lo diga', { skip }, async () => {
-  const { p } = await abrir([LARGO, VISTAS], { abierto: 'largo' })
+  // Hoy ningún estilo de video hace solo vertical: aquí lo es Stickman, el que dice la idea.
+  const soloVertical = (c: (typeof CARDS)[number]) =>
+    c.id === 'video-stickman' ? { ...c, formatos: ['vertical' as const] } : c
+  const { p } = await abrir([LARGO, VISTAS], { abierto: 'largo', cards: CARDS.map(soloVertical) })
   const botones = async () => {
     await p.locator('.idea-acciones').waitFor()
     return (await p.locator('.btn-card').allTextContents()).map((t) => t.trim())
