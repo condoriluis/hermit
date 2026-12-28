@@ -77,9 +77,9 @@ const Cuadro: React.FC = () => {
   const borroso = Math.max(t.borroso, entrada?.tipo === "desenfoque" ? 1 - entrada.k : 0);
   return (
     <AbsoluteFill lang={LANG} style={{ backgroundColor: fondo }}>
-      <AbsoluteFill style={{ filter: borroso ? `blur(${borroso * 14}px)` : undefined }}>
+      <AbsoluteFill>
         <CamaraContexto.Provider value={camara}>
-          <AbsoluteFill style={{ filter: barrido ? `blur(${barrido}px)` : undefined }}>
+          <AbsoluteFill>
             <Mundo planos={PLANOS}>
               <Escena3D />
             </Mundo>
@@ -95,13 +95,15 @@ const Cuadro: React.FC = () => {
             <TemaContexto.Provider value={t.tema}>
               <Escena />
             </TemaContexto.Provider>
+            {/* Los desenfoques van encima y no como `filter`: así los bordes no se mezclan con lo que hay fuera del cuadro. */}
+            {barrido ? <AbsoluteFill style={{ backdropFilter: `blur(${barrido}px)` }} /> : null}
           </AbsoluteFill>
         </CamaraContexto.Provider>
         {/* El gancho va en el titular, enorme; los subtítulos siguen desde la frase de después. */}
         {TITULAR && f <= hastaTitular ? <Titular /> : <Subtitulos texto={t.color("texto")} tenue={t.color("tenue")} />}
         <ContadorVivo />
         {CON_PERSONAJE ? <Personaje {...PERSONAJE} /> : null}
-        {borroso ? <AbsoluteFill style={{ backgroundColor: "#7a7a7a", opacity: borroso * 0.25 }} /> : null}
+        {borroso ? <AbsoluteFill style={{ backdropFilter: `blur(${borroso * 14}px)`, backgroundColor: `rgba(122, 122, 122, ${borroso * 0.25})` }} /> : null}
         {entrada && entrada.tipo !== "desenfoque" ? <Entrada entrada={entrada} fondo={fondo} /> : null}
       </AbsoluteFill>
       <Audio src={staticFile("voz.wav")} />
