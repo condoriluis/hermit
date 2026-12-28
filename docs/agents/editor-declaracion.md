@@ -173,6 +173,13 @@ datos-animados declara editables todos sus textos y, por cada gráfica, una `tar
 filas y sus eventos (`da-rotulos`, cada uno en su `<span data-k>`): la gráfica los lee de ahí (`rotulosDe` de su
 `edicion.ts`), así que un nombre cambiado sigue pegado a su barra mientras se mueve. Las cifras no se editan: salen de los
 datos. La prueba es `server/datos-animados-capas.test.ts`.
+mapas-animados declara editables sus títulos, notas, fuentes, tarjetas y subtítulos, y un `nombre` por cada nombre del mapa: cada
+uno va dentro de su `data-ancla`, el punto del mapa al que sigue, así que uno cambiado se mueve con la cámara. Sus fotos son
+`material` con su hueco. El mapa (territorios, rutas, frentes) lo pinta un lienzo desde `mapa` y no son capas. La prueba es
+`server/mapas-animados-capas.test.ts`.
+por-dentro declara editables sus títulos, notas, fuentes y subtítulos, y un `nombre` por cada rótulo del objeto: cada uno va
+dentro de su `data-ancla` (la pieza y su punto), y el hilo lo tiende la plantilla en cada cuadro. El objeto, la cámara y los
+cortes los pinta un lienzo desde `dentro` y no son capas. La prueba es `server/por-dentro-capas.test.ts`.
 Los demás estilos no declaran capas: video-clips y frutinovela no tienen declaración (F6).
 video-stickman declara, además de escenas, audio y `subtitulos[]`, una `tarjeta` que no se ve por cada lugar con letreros
 (`rotulos-<lugar>`, cada renglón en su `<span data-rotulo="<lugar>.<letrero>">`): el mundo 3D los pinta con lo que cambie el
@@ -457,7 +464,7 @@ ya existe: `components/escenas.py` (una escena por parte, sin `mundo`) y `compon
 ### Publicar las escenas al motor en vivo
 
 La plantilla puede exponer sus escenas reales al monitor con `window.__hermitEscenas`; `leer()` de
-`server/motor-pagina.jsx` (aprox. líneas 83-96) las toma si existen. Ya lo hacen los once estilos con plantilla (grupo A
+`server/motor-pagina.jsx` (aprox. líneas 83-96) las toma si existen. Ya lo hacen los estilos con plantilla (grupo A
 y B, F1–F5). Los dos de `clips` no aplican (F6): `video-clips` no tiene plantilla y `frutinovela` monta sus clips sin
 exponer escenas.
 
@@ -478,6 +485,8 @@ Esto es para el **monitor en vivo**, no para la declaración del Editor: son dos
 | video-el-diff     | B               | Sí (`hacer.py`)                                                     | Sí (propio)                 | Sí                |
 | reel-collage      | A               | Sí (`hacer.py`; en los de antes, `escribir.mjs` + `declarar.py`)    | Sí (`remate.py`)            | Sí                |
 | datos-animados    | B               | Sí (`declaracion.escribir` + `hacer.py`)                            | Sí (`remate.py`)            | Sí                |
+| mapas-animados    | B               | Sí (`declaracion.escribir` + `hacer.py`)                            | Sí (`remate.py`)            | Sí                |
+| por-dentro        | B               | Sí (`declaracion.escribir` + `hacer.py`)                            | Sí (`remate.py`)            | Sí                |
 | video-propio      | B               | Sí (`hacer.py`)                                                     | Sí (`terminar.py`)          | Sí                |
 | video-stickman    | B               | Sí (`escribir.mjs` + `declarar.py`)                                 | Sí (propio)                 | Sí                |
 | video-clips       | clips           | No aplica (sin plantilla; sus filas: `editor/<clip>/recortes.json`) | No aplica (solo `hacer.py`) | No aplica         |

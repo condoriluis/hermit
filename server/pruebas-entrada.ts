@@ -4,8 +4,8 @@
  * figura oscura en el centro. Así se mide qué hace una entrada con el borde del cuadro (`entrada-desenfoque.test.ts`).
  */
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { build, type Plugin } from 'esbuild'
+import { basename, join } from 'node:path'
+import { build, type OnLoadArgs, type OnResolveArgs, type Plugin } from 'esbuild'
 import type { Page } from 'playwright-core'
 
 const RAIZ = join(import.meta.dirname, '..')
@@ -23,6 +23,8 @@ export type Estilo = {
   nombre: string
   /** El JSON del que dibuja; sin él, la composición monta un mundo 3D y sus módulos son de mentira. */
   datos?: (ancho: number, alto: number) => object
+  /** Los módulos de mentira de un estilo con datos: los que pintan su mundo en un lienzo. */
+  lienzo?: RegExp
   /** La escena, si no se llama `dos`. */
   escena?: string
 }
@@ -89,6 +91,14 @@ const capas = (skill: string, nombre: string, marco: string, mas?: object): Esti
 export const ESTILOS: Estilo[] = [
   capas('datos-animados', 'Datos', 'da-cuadro', { aspecto: 'noche', graficos: [], paises: {}, textos: {}, letra: {} }),
   capas('historia-real', 'Historia', 'his-frame'),
+  {
+    ...capas('mapas-animados', 'Mapas', 'ma-cuadro', { mapa: { camara: [], relojes: [], escenas: [], velos: [] } }),
+    lienzo: /^\.\/(mapa|escena|pinta|suelo)$/
+  },
+  {
+    ...capas('por-dentro', 'Dentro', 'pd-cuadro', { aspecto: 'cristal', dentro: {} }),
+    lienzo: /^\.\/(camara|escenarios|estudio|objeto|plan)\.ts$/
+  },
   capas('publicidad', 'Publicidad', 'pub-frame'),
   capas('reel-collage', 'Collage', 'col-frame'),
   capas('video-crimen', 'Crimen', 'cri-frame'),
@@ -152,9 +162,27 @@ export const valores = {
   ASPECTO: { subtitulos: {} }, PALETA: {}, DURACION: ${DURACION}, HORIZONTAL: P.ancho > P.alto, FPS: 30, W: P.ancho, H: P.alto,
   FUENTES: Promise.resolve(), loadVdltFonts: async () => {}, loadFuentes: async () => {},
   letrerosEn: () => ({}), TT: { FIN: 3 }, camara, clamp: (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)),
-  Mundo: Foto, ThreeCanvas: Foto
+  Mundo: Foto, ThreeCanvas: Foto,
+  // Lo que «Mapas animados» y «Por dentro» pintan en su lienzo, debajo de sus capas.
+  Pintor: class { pinta() {} }, Estudio: class { dibuja() {} }, Guion: class { en() { return {} } posa() { return {} } }, ESCENARIOS: {},
+  camaraEn: () => ({}), cargarRelieve: async () => ({}), cargarObjeto: async () => ({}), tope: (x) => Math.min(1, Math.max(0, x))
 }
 export const falso = (n) => (n in valores ? valores[n] : n[0] === n[0].toUpperCase() && n !== n.toUpperCase() ? nada : undefined)`
+
+/** Un módulo del mundo de un estilo: lo que pide quien lo importa, de mentira. */
+const deMundo = (a: OnResolveArgs) => {
+  const pedido = readFileSync(a.importer, 'utf8').matchAll(/^import \{([^}]*)\} from "([^"]+)"/gm)
+  const nombres = [...pedido]
+    .filter((m) => m[2] === a.path)
+    .flatMap((m) => m[1].split(',').map((n) => n.trim()))
+    .filter((n) => n && !n.startsWith('type '))
+  // Uno por quien lo pide: dos archivos del estilo pueden pedirle nombres distintos al mismo módulo.
+  return { path: `${a.path} ${basename(a.importer)}`, namespace: 'mundo', pluginData: nombres }
+}
+const falsos = (a: OnLoadArgs) => ({
+  contents: `import { falso } from 'mundo'\n${a.pluginData.map((n: string) => `export const ${n} = falso('${n}')`).join('\n')}\nexport default {}`,
+  resolveDir: RAIZ
+})
 
 /** Lo de mentira en el paquete de una composición: Remotion, GSAP, sus datos y, si va en 3D, los módulos de su mundo. */
 const deMentira = (e: Estilo, ancho: number, alto: number): Plugin => ({
@@ -167,24 +195,23 @@ const deMentira = (e: Estilo, ancho: number, alto: number): Plugin => ({
     b.onResolve({ filter: /^\.\/[Gg]raficas$/ }, (a) => ({
       path: join(a.resolveDir, `${a.path}${a.path.includes('G') ? '.tsx' : '.ts'}`)
     }))
+    if (e.lienzo) {
+      // Lo común de las capas, que `comunes()` de `plantilla.py` pone en cada proyecto.
+      b.onResolve({ filter: /^\.\/(capas|edicion|material)$/ }, (a) => ({
+        path: join(RAIZ, 'skills', 'video-base', 'capas', `${a.path}${a.path === './capas' ? '.tsx' : '.ts'}`)
+      }))
+      b.onResolve({ filter: e.lienzo }, deMundo)
+      b.onLoad({ filter: /.*/, namespace: 'mundo' }, falsos)
+    }
     if (e.datos) {
       const datos = JSON.stringify(e.datos(ancho, alto))
-      b.onLoad({ filter: /[\\/](edicion|montaje)\.json$/ }, () => ({ contents: datos, loader: 'json' }))
+      b.onLoad({ filter: /[\\/](edicion|montaje|geometria)\.json$/ }, () => ({ contents: datos, loader: 'json' }))
       return
     }
-    b.onResolve({ filter: /^\.|^three|^@re/ }, (a) => {
-      if (a.path === './edicion' || !/[\\/]skills[\\/].*\.tsx?$/.test(a.importer)) return undefined
-      const pedido = readFileSync(a.importer, 'utf8').matchAll(/^import \{([^}]*)\} from "([^"]+)"/gm)
-      const nombres = [...pedido]
-        .filter((m) => m[2] === a.path)
-        .flatMap((m) => m[1].split(',').map((n) => n.trim()))
-        .filter((n) => n && !n.startsWith('type '))
-      return { path: a.path, namespace: 'mundo', pluginData: nombres }
-    })
-    b.onLoad({ filter: /.*/, namespace: 'mundo' }, (a) => ({
-      contents: `import { falso } from 'mundo'\n${a.pluginData.map((n: string) => `export const ${n} = falso('${n}')`).join('\n')}\nexport default {}`,
-      resolveDir: RAIZ
-    }))
+    b.onResolve({ filter: /^\.|^three|^@re/ }, (a) =>
+      a.path === './edicion' || !/[\\/]skills[\\/].*\.tsx?$/.test(a.importer) ? undefined : deMundo(a)
+    )
+    b.onLoad({ filter: /.*/, namespace: 'mundo' }, falsos)
   }
 })
 
@@ -240,7 +267,7 @@ export async function dibujar(page: Page, js: string, e: Estilo, formato: Format
   await page.addScriptTag({ content: `globalThis.P = ${JSON.stringify(P)}` })
   await page.addScriptTag({ content: js })
   await page.waitForFunction(
-    'P.esperas === 0 && document.querySelector("#video svg, #video img") && [...document.images].every((i) => i.complete)'
+    'P.esperas === 0 && document.querySelector("#video svg, #video img, #video [class$=-portada]") && [...document.images].every((i) => i.complete)'
   )
   return page.screenshot({ animations: 'disabled' })
 }

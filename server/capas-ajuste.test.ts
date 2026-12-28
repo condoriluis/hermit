@@ -1,24 +1,28 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import * as datos from '../skills/datos-animados/plantilla/src/edicion.ts'
 import * as publicidad from '../skills/publicidad/plantilla/src/edicion.ts'
 import * as explicativo from '../skills/video-explicativo/plantilla/src/edicion.ts'
 import * as historia from '../skills/historia-real/plantilla/src/edicion.ts'
+import * as base from '../skills/video-base/capas/edicion.ts'
 import * as crimen from '../skills/video-crimen/plantilla/src/edicion.ts'
 import * as politica from '../skills/video-politica/plantilla/src/edicion.ts'
 import * as propio from '../skills/video-propio/plantilla/src/edicion.ts'
 import * as relato from '../skills/video-reddit/plantilla/src/edicion.ts'
 import * as top from '../skills/video-top/plantilla/src/edicion.ts'
+import { rutaPython } from './medios.ts'
 import { cabeEnSuCaja, huellaDeCapa, tamQueCabe } from '../shared/recortes.ts'
 
 /*
  * Lo que se edita en las capas de los cinco estilos con capas editables (Spec 15, issue 186), con una sola regla: un
  * texto cambiado cabe en la caja que usó el director (`data-caja`: su ancho, la letra del estilo, lo que ocupa cada
  * carácter y los renglones que el estilo parte solo), sus saltos de línea se quedan, y la salida de una capa sigue a su
- * fin. La regla es pura y está igual en las cinco plantillas (`plantilla/src/edicion.ts`), y en la de «Video con tu
- * material» (issue 366): este test lo comprueba.
+ * fin. La regla es pura y está igual en las cinco plantillas (`plantilla/src/edicion.ts`), en la de «Video con tu
+ * material» (issue 366) y en la de `video-base/capas/`: este test lo comprueba.
  */
 
 const RAIZ = join(import.meta.dirname, '..')
@@ -32,15 +36,17 @@ const CARPETAS = [
   'historia-real',
   'datos-animados',
   'video-explicativo'
-]
-const ESTILOS = { publicidad, crimen, top, politica, relato, propio, historia, datos, explicativo }
+].map((s) => join(s, 'plantilla', 'src'))
+// La que comparten los estilos que no llevan su copia: la pone `comunes()` de `plantilla.py`.
+CARPETAS.push(join('video-base', 'capas'))
+const ESTILOS = { publicidad, crimen, top, politica, relato, propio, historia, datos, explicativo, base }
 
 const INICIO = '// ---- Lo común de las cinco plantillas con capas editables'
 const FIN = '// ---- Fin de lo común'
 
 test('las copias de la regla son la misma, letra por letra', () => {
   const comunes = CARPETAS.map((s) => {
-    const fuente = readFileSync(join(RAIZ, 'skills', s, 'plantilla', 'src', 'edicion.ts'), 'utf8')
+    const fuente = readFileSync(join(RAIZ, 'skills', s, 'edicion.ts'), 'utf8')
     const i = fuente.indexOf(INICIO)
     const f = fuente.indexOf(FIN)
     assert.ok(i >= 0 && f > i, `${s}: sin las marcas de lo común`)
@@ -260,5 +266,20 @@ test('las huellas de las capas sin cambios son las de antes de la caja y los sal
     assert.equal(huellaDeCapa(c.pieza, c.html, c.f0, c.f1), huellaDeCapa(c.pieza, sinCaja(c.html), c.f0, c.f1))
     for (const m of Object.values(ESTILOS))
       assert.equal(m.huellaDeCapa(c.pieza, c.html, c.f0, c.f1), huellaDeCapa(c.pieza, c.html, c.f0, c.f1))
+  }
+})
+
+test('lo común de las capas llega al proyecto, y lo que el usuario tocó ahí no se pisa', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hermit-comunes-'))
+  try {
+    mkdirSync(join(dir, 'src'))
+    writeFileSync(join(dir, 'src', 'material.ts'), '// suyo')
+    const orden = 'import sys; sys.path.insert(0, sys.argv[1]); from plantilla import comunes; comunes(sys.argv[2])'
+    const scripts = join(RAIZ, 'skills', 'video-base', 'scripts')
+    execFileSync(rutaPython(), ['-I', '-B', '-X', 'utf8', '-c', orden, scripts, dir])
+    assert.deepEqual(readdirSync(join(dir, 'src')).sort(), ['capas.tsx', 'edicion.ts', 'material.ts'])
+    assert.equal(readFileSync(join(dir, 'src', 'material.ts'), 'utf8'), '// suyo')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })

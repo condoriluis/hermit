@@ -15,7 +15,9 @@ const RAIZ = join(import.meta.dirname, '..')
 const ESTILOS = [
   ...['publicidad', 'video-reddit', 'historia-real'],
   ...['video-crimen', 'video-top', 'video-politica', 'video-documental', 'video-propio']
-]
+].map((s) => join(s, 'plantilla', 'src'))
+// La que comparten los estilos que no llevan su copia (`mapas-animados`).
+ESTILOS.push(join('video-base', 'capas'))
 
 const FOTO = 'aaaaaaaa-111111'
 const CLIP = 'bbbbbbbb-222222'
@@ -46,9 +48,7 @@ const foto = (mas = {}) => ({ src: SRC_FOTO, tipo: 'foto', nombre: 'yo.jpg', x: 
 const clip = (mas = {}) => ({ ...foto(), src: SRC_CLIP, tipo: 'clip', nombre: 'playa.mp4', desde: 2, dura: 10, ...mas })
 
 test('material: la regla es la misma, letra por letra, en cada estilo que la lee', () => {
-  const [primera, ...otras] = ESTILOS.map((s) =>
-    readFileSync(join(RAIZ, 'skills', s, 'plantilla', 'src', 'material.ts'), 'utf8')
-  )
+  const [primera, ...otras] = ESTILOS.map((s) => readFileSync(join(RAIZ, 'skills', s, 'material.ts'), 'utf8'))
   for (const o of otras) assert.equal(o, primera)
 })
 

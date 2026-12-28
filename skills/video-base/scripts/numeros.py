@@ -4,7 +4,7 @@ punto cuatro millones», «twenty-one»), en español y en inglés.
     for n in numeros_de("casi 3.4 millones", "es-419"):  n["valor"], n["dicho"]…
     iguales(3412000, n)                                  si un dato es esa cifra, con el redondeo con que se dijo
 
-`hechos.py` no la usa: compara cómo está escrito un número contra su fuente, no cuánto vale.
+`hechos.revisar` no la usa: compara cómo está escrito un número contra su fuente, no cuánto vale. `hechos.revisar_datos`, sí.
 """
 import re
 import unicodedata

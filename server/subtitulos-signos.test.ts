@@ -42,7 +42,9 @@ const base = (programa: string, ...args: unknown[]) => {
 const ESTILOS = [
   ...['minimal', 'centro', 'crimen', 'top', 'archivo', 'varela', 'propio'].map((n) => `base-${n}`),
   ...['propio', 'propio_de_antes', 'clips', 'crimen', 'expediente', 'top', 'puestos-cartel', 'puestos-lamina'],
-  ...['publicidad', 'anuncio', 'collage', 'datos', 'relato', 'narrada', 'reddit', 'historia', 'politica', 'analisis']
+  ...['publicidad', 'anuncio', 'collage', 'datos', 'relato', 'narrada', 'reddit', 'historia', 'politica', 'analisis'],
+  ...['atlas', 'noche', 'cartel'].map((a) => `mapas-animados-${a}`),
+  ...['estudio', 'lamina', 'cristal'].map((a) => `por-dentro-${a}`)
 ]
 const ES = voz(
   'Al girar mueve una leva, la leva libera dos bolas.',

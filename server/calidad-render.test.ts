@@ -68,7 +68,9 @@ const OTROS: [string, string][] = [
   ['datos-animados', 'datos-'],
   ['video-reddit', 'reddit-'],
   ['historia-real', 'historia-'],
-  ['video-politica', 'politica-']
+  ['video-politica', 'politica-'],
+  ['mapas-animados', 'mapas-'],
+  ['por-dentro', 'dentro-']
 ]
 
 for (const [estilo, prefijo] of OTROS)

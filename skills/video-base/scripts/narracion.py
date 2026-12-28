@@ -3,6 +3,7 @@
     voz = la_voz(PROYECTO)                                              # la última de fuentes/voz/
     segmentos = corregir(segmentos, {"alvor": "Albor"})                 # como se escribe, para los subtítulos
     pistas = sonar(PROYECTO, voz, [(1.2, SFX / "golpe.wav", 0.4)], total)     # public/sonido.wav, y el `sonido` de edicion.json
+    pistas = sonar(PROYECTO, voz, efectos([(1.2, "click_1", 0.4)], total, SKILL / "sfx"), total)       # por su nombre
 """
 import os
 import re
@@ -16,6 +17,8 @@ from comp import FPS  # noqa: E402
 from mezcla import ganancia, mezclar, volumen_de_musica  # noqa: E402
 from pistas import a_public, duracion_wav  # noqa: E402
 
+# Los efectos que comparten los estilos.
+SFX = AQUI.parent / "assets" / "sfx"
 MUSICA = ("public/musica.mp3", "musica.mp3", "public/musica.wav", "musica.wav")
 
 
@@ -41,6 +44,13 @@ def corregir(segmentos: list[dict], corrige: dict | None) -> list[dict]:
             texto = re.sub(rf"(?<!\w){re.escape(oido)}(?!\w)", lambda _, e=escrito: e, texto, flags=re.I)
         fuera.append({**s, "text": texto})
     return fuera
+
+
+def efectos(golpes: list[tuple[float, str, float]], total: float, suyos: Path | None = None) -> list[tuple[float, Path, float]]:
+    """Los `cues` de `sonar` de unos golpes dichos por su nombre: el archivo de la carpeta del estilo (`suyos`) o el de la base. Los que
+    caen después del final no suenan."""
+    donde = lambda n: suyos / f"{n}.wav" if suyos and (suyos / f"{n}.wav").exists() else SFX / f"{n}.wav"
+    return [(t, donde(n), g) for t, n, g in golpes if t < total]
 
 
 def sonar(proyecto: Path, voz: Path, cues: list[tuple[float, Path, float]], total: float) -> dict:

@@ -132,7 +132,10 @@ const TIPOS: { grupo: GrupoSonido; raices: (keyof NombresSonido)[] }[] = [
   },
   { grupo: 'glitch', raices: ['glitch'] },
   { grupo: 'cierres', raices: ['outro', 'cierre', 'logro', 'campana', 'remate_exito', 'remate_gong'] },
-  { grupo: 'objetos', raices: ['cristal', 'papel', 'pagina', 'brillo_cristal', 'pagina_pasar'] },
+  {
+    grupo: 'objetos',
+    raices: ['cristal', 'papel', 'pagina', 'brillo_cristal', 'pagina_pasar', 'corte', 'moneda', 'latido']
+  },
   { grupo: 'otros', raices: [] }
 ]
 

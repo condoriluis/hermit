@@ -201,7 +201,10 @@ export const en: Textos<typeof es> = {
     papel: 'Paper',
     pagina: 'Page',
     brillo_cristal: 'Glass sparkle',
-    pagina_pasar: 'Page turn'
+    pagina_pasar: 'Page turn',
+    corte: 'Metal cut',
+    moneda: 'Coin',
+    latido: 'Heartbeat'
   },
   pistaNoVale: 'Upload a real audio file (.mp3, .wav, .m4a, .ogg, .aac, or .flac) under 100 MB.',
 

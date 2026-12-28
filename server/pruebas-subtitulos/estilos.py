@@ -17,6 +17,7 @@ from comp import Comp  # noqa: E402
 from medidas import mide  # noqa: E402
 from subtitulos import ESTILOS, FUENTES, ass, grupos_de_lineas, palabras_tiempo  # noqa: E402
 
+CAPAS = {"mapas-animados": ("atlas", "noche", "cartel"), "por-dentro": ("estudio", "lamina", "cristal")}
 estilo, formato, segmentos = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])
 W, H = (1080, 1920) if formato == "vertical" else (1920, 1080)
 v = formato == "vertical"
@@ -186,8 +187,21 @@ def analisis() -> list[dict]:
     return de_capas(c.els, d.aspecto.FUENTES[letra][0])
 
 
+def en_capas(skill: str, aspecto: str) -> list[dict]:
+    """Los estilos que pintan su mundo en un lienzo: su director, sin nada que contar."""
+    d = de(skill, "director")
+    leido = {"mapa": {}, "objeto": {"variables": {}}, "momentos": [], "planos": [], "formato": formato, "idioma": "es-419", "aspecto": aspecto}
+    x = d._Director(leido, [{"t0": 0.0, "t1": total}], total) if skill == "mapas-animados" else d._Director(leido, {}, [], total, None)
+    x.subtitulos(dichas)
+    clips = x.doc["clips"] if skill == "mapas-animados" else x.clips
+    letra = re.search(r'data-caja="[\d.]+ [\d.]+ ([\d.]+)', clips[0]["html"])[1]
+    fuente = next(f for f, em in d.letras.EM.items() if str(d.d.EM[em]) == letra and f in d.letras.ASPECTOS[aspecto].values())
+    return de_capas(clips, d.letras.ARCHIVO[fuente])
+
+
 HACE = {
     **{f"base-{n}": lambda n=n: base(n) for n in ESTILOS},
+    **{f"{s}-{a}": lambda s=s, a=a: en_capas(s, a) for s, aspectos in CAPAS.items() for a in aspectos},
     **{f"puestos-{m}": lambda m=m: puestos(m) for m in ("cartel", "lamina")},
     **{f.__name__: f for f in (propio, propio_de_antes, clips, crimen, expediente, top, publicidad, anuncio, collage, datos, relato, narrada,
                                reddit, historia, politica, analisis)},
