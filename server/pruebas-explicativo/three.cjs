@@ -1,11 +1,17 @@
 // Lo que la cámara del explicativo usa de three (camara.ts y encuadra.ts), con las mismas cuentas: para leer la línea de
 // tiempo de un proyecto en los tests sin instalar nada. Las matrices van por columnas, como en three.
 class Vector3 {
+  // Campo a campo y no con `Object.assign`: seguir la cámara de una larga pasa por aquí millones de veces.
   constructor(x = 0, y = 0, z = 0) {
-    Object.assign(this, { x, y, z })
+    this.x = x
+    this.y = y
+    this.z = z
   }
   set(x, y, z) {
-    return Object.assign(this, { x, y, z })
+    this.x = x
+    this.y = y
+    this.z = z
+    return this
   }
   clone() {
     return new Vector3(this.x, this.y, this.z)

@@ -176,7 +176,7 @@ type AlLado = {
   rincon: number
   seVa: boolean
 }
-type Mirada = {
+export type Mirada = {
   alLado: AlLado[]
   dentro: string[]
   tomas: { n: string; en: number }[]

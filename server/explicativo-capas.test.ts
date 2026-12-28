@@ -12,7 +12,9 @@ import { huellaDeCapa } from '../shared/recortes.ts'
 import {
   type Datos,
   lee,
+  type Linea,
   linea,
+  type Mirada,
   mirada,
   proyecto as enCarpeta,
   python,
@@ -28,6 +30,28 @@ const proyecto = (
   nombre: string,
   ...a: Parameters<typeof enCarpeta> extends [string, string, ...infer R] ? R : never
 ) => enCarpeta(join(raiz, nombre), 'video', ...a)
+type Historia = 'corta' | 'larga'
+type Formato = 'vertical' | 'horizontal'
+type Leido = { dir: string; linea: Linea; mirada?: Mirada }
+const leidos = new Map<string, Leido>()
+/**
+ * Una historia tal como viene, montada una sola vez para todos los tests que solo la miran: leer la línea de tiempo o la
+ * cámara de una larga son varios segundos de cuentas.
+ */
+function leido(historia: Historia, formato: Formato): Leido {
+  const clave = `${historia}-${formato}`
+  const ya = leidos.get(clave)
+  if (ya) return ya
+  const dir = proyecto(clave, historia, { formato })
+  const nuevo: Leido = { dir, linea: linea(dir) }
+  leidos.set(clave, nuevo)
+  return nuevo
+}
+/** La cámara de esa historia, seguida una sola vez. */
+function camara(historia: Historia, formato: Formato): Mirada {
+  const de = leido(historia, formato)
+  return (de.mirada ??= mirada(de.dir))
+}
 type Momento = Datos & { palabra: string; tarjeta?: Datos; capitulo?: string }
 const momentos = (m: Datos) => m.momentos as Momento[]
 
@@ -59,9 +83,8 @@ test('una copia vieja de la plantilla no acepta en silencio lo que no sabe dibuj
 
 for (const formato of ['vertical', 'horizontal'] as const)
   test(`corta, ${formato}: cada texto es una capa que se edita, y cada escena suena a lo que pasa en ella`, () => {
-    const dir = proyecto(`corta-${formato}`, 'corta', { formato })
+    const { dir, linea: l } = leido('corta', formato)
     assert.deepEqual(reglas(dir), [[], []])
-    const l = linea(dir)
     const s = l.duracion / 30
     assert.ok(s >= 65 && s <= 90, `dura ${s} s`)
     const ids = l.clips.map((c) => c.id)
@@ -83,7 +106,7 @@ for (const formato of ['vertical', 'horizontal'] as const)
   })
 
 test('un texto cambiado en el Editor llega a su sitio, y uno más largo achica su letra sin pasar del mínimo', () => {
-  const l = linea(proyecto('editada', 'corta'))
+  const l = leido('corta', 'vertical').linea
   const cifra = l.clips.find((c) => c.id === 'txt-2') ?? assert.fail('sin txt-2')
   const antes = plantilla.textosDeCapa(cifra.html)
   assert.deepEqual([antes.valor.t, antes.nota.t], ['2:17', 'cada noche'])
@@ -109,9 +132,8 @@ test('un texto cambiado en el Editor llega a su sitio, y uno más largo achica s
 
 for (const formato of ['vertical', 'horizontal'] as const)
   test(`larga, ${formato}: de 8 a 12 minutos en un solo mundo, con un letrero por capítulo`, () => {
-    const dir = proyecto(`larga-${formato}`, 'larga', { formato })
+    const { dir, linea: l } = leido('larga', formato)
     assert.deepEqual(reglas(dir), [[], []])
-    const l = linea(dir)
     assert.ok(l.duracion / 30 >= 480 && l.duracion / 30 <= 720, `dura ${l.duracion / 30} s`)
     const letreros = l.clips.filter((c) => c.id.startsWith('capitulo-'))
     assert.deepEqual(
@@ -339,14 +361,12 @@ for (const [historia, formato] of [
 ] as const)
   test(`${historia}, ${formato}: la cámara nunca se mete en algo que se ve`, () => {
     // Rodeando la llave de la larga, la cámara cruzaba la torre: cinco segundos de una pared.
-    const dir = proyecto(`camara-${historia}-${formato}`, historia, { formato })
-    linea(dir)
-    assert.deepEqual(mirada(dir).dentro, [])
+    assert.deepEqual(camara(historia, formato).dentro, [])
   })
 
 test('un rótulo largo va en un renglón que cabe en su tarjeta, y lo que se ajusta a su texto tiene tope de ancho', () => {
   // «Tapa doblada: se queda fuera» se medía en dos renglones y se dibujaba en uno: tan ancho como el teléfono.
-  const l = linea(proyecto('rotulo', 'larga'))
+  const l = leido('larga', 'vertical').linea
   const html = l.clips.find((c) => c.html.includes('Tapa doblada'))!.html
   const tam = Number(/font-size:(\d+)px/.exec(html)![1])
   assert.ok(tam >= 46 && tam < 64, `${tam} px`)
@@ -362,9 +382,7 @@ test('ninguna toma sostiene más de cinco segundos, por largo que sea su momento
     ['larga', 'vertical'],
     ['corta', 'horizontal']
   ] as const) {
-    const dir = proyecto(`tomas-${historia}-${formato}`, historia, { formato })
-    linea(dir)
-    const { tomas, cierre } = mirada(dir)
+    const { tomas, cierre } = camara(historia, formato)
     const largas = tomas
       .filter((t) => t.en < cierre)
       .map((t, i) => ({ ...t, s: ((tomas[i + 1]?.en ?? cierre) - t.en) / 30 }))
@@ -374,9 +392,7 @@ test('ninguna toma sostiene más de cinco segundos, por largo que sea su momento
 })
 
 test('un letrero se desvanece al pasar a su lado: no desaparece de un cuadro al siguiente', () => {
-  const dir = proyecto('letreros', 'larga', { formato: 'horizontal' })
-  linea(dir)
-  const { letreros } = mirada(dir)
+  const { letreros } = camara('larga', 'horizontal')
   assert.equal(letreros.length, 7)
   for (const se of letreros) {
     assert.ok(se.at(-1)! < 0.2, `acaba viéndose ${se.at(-1)}`)
@@ -391,9 +407,7 @@ const pisa = (a: number[], b: number[]) => a[0] < b[2] && a[2] > b[0] && a[1] < 
 for (const historia of ['corta', 'larga'] as const)
   test(`${historia}, horizontal: la cosa y su tarjeta llenan el cuadro, y nada se encima`, () => {
     // El faro ocupaba el 40 % de lo alto con la tarjeta flotando al lado; en «Fue un fantasma» ella caía sobre el faro.
-    const dir = proyecto(`al-lado-${historia}`, historia, { formato: 'horizontal' })
-    linea(dir)
-    const { alLado } = mirada(dir)
+    const { alLado } = camara(historia, 'horizontal')
     assert.ok(alLado.length > 50)
     const mal: string[] = []
     const altos = new Map<number, number[]>()
@@ -414,9 +428,7 @@ for (const historia of ['corta', 'larga'] as const)
   })
 
 test('en vertical, la cosa y su tarjeta siguen como estaban: una sobre otra', () => {
-  const dir = proyecto('sin-lado', 'corta', { formato: 'vertical' })
-  linea(dir)
-  assert.deepEqual(mirada(dir).alLado, [])
+  assert.deepEqual(camara('corta', 'vertical').alLado, [])
 })
 
 test('el color de un ícono dicho en #rrggbb se respeta, y la cifra que corre no encoge su tarjeta', () => {
@@ -457,9 +469,7 @@ for (const [historia, formato] of [
   test(`${historia}, ${formato}: el personaje crece y vuelve sin saltos, y nunca se le ve la orilla de abajo`, () => {
     // Al salir de su esquina en un remate, crecía un 18 % y subía 70 px de un cuadro al siguiente, y la foto se levantaba
     // hasta enseñar su borde cortado en recto (también con el celular del cierre).
-    const dir = proyecto(`personaje-${historia}-${formato}`, historia, { formato })
-    linea(dir)
-    const { personaje } = mirada(dir)
+    const { personaje } = camara(historia, formato)
     const remates = new Set(['ladra', 'lentes', 'susto', 'tapa'])
     const mal: string[] = []
     let vistos = 0
