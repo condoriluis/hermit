@@ -100,6 +100,47 @@ print(json.dumps({k: director.plan(v, dichas(TEXTO))["errores"] if k != "bien" e
   assert.match(r.mal.join('\n'), /`microfilm`.*no hay «sepia»/)
 })
 
+test('la cabeza no se come la palabra roja: por encima asoman tres cuartos de cada letra, también en horizontal', () => {
+  const r = py(`${dichas}
+import director, miradas, tempfile, os, re, ev1_devices
+os.chdir(tempfile.mkdtemp())
+os.makedirs("public")
+TEXTO = "PRUEBA la torre pesa trescientos doce kilos y nadie la vio moverse pero yo encontré el plano"
+fuera = []
+for aspecto in miradas.LUGARES:
+    for palabra in ("moverse", "encontré"):
+        for desde in (0.03, 0.094, 0.2):
+            miradas.cabeza = lambda ruta: desde
+            m = {"aspecto": aspecto, "sin_paginas": "prueba", "sin_clips": "prueba", "cara_libre": "prueba", "material": {}, "momentos": [
+              {"palabra": "PRUEBA", "ve": "dibujo", "dibujo": {"cuenta": 312}},
+              {"palabra": "nadie", "ve": "cara", "mega": palabra}]}
+            words = dichas(TEXTO)
+            p = director.plan(m, words)
+            p["momentos"][1]["recorte_archivo"] = "assets/media/recorte.webm"
+            c = director.Comp(p["dur"], editables=True)
+            c.huecos = {}
+            director.armar_mirada(c, director.Estado(c), m, p, [[], []])
+            roja = next(x["html"] for x in c.els if ">" + palabra.upper() + "<" in x["html"])
+            tam = float(re.search(r"font-size:(\\d+)px", roja)[1])
+            y = float(re.search(r"top:(-?\\d+)px", roja)[1])
+            persona = next(v for v in c.vids if "recorte" in v["src"] and "brightness(0)" not in v["style"])
+            baja = float(re.search(r"top:(-?\\d+)px", persona["style"])[1])
+            fuera.append([aspecto, palabra, desde, tam, y, baja, miradas.H])
+print(json.dumps(fuera))`)
+  assert.ok(r.length >= 12)
+  for (const [aspecto, palabra, desde, tam, y, baja, alto] of r) {
+    const cual = `${aspecto}, ${palabra}, cabeza a ${desde}`
+    const arriba = y - 0.36 * tam
+    const cabeza = desde * alto + baja
+    assert.ok(
+      (cabeza - arriba) / (0.72 * tam) > 0.55,
+      `${cual}: asoma ${((cabeza - arriba) / (0.72 * tam)).toFixed(2)} de la letra`
+    )
+    assert.ok(arriba - (palabra === 'encontré' ? 0.2 * tam : 0) > 0, `${cual}: se sale por arriba`)
+    assert.ok(tam >= 150, `${cual}: queda a ${tam} px`)
+  }
+})
+
 test('un proyecto de antes, sin aspecto, no conoce los dibujos: se revisa como siempre', () => {
   const r = py(`${dichas}${GUION}
 import director
