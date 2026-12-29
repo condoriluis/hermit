@@ -62,6 +62,26 @@ def marcada(video: Path) -> bool:
     return r.stdout.strip() == MARCA_PORTADA
 
 
+def a_limitado(video: Path) -> bool:
+    """
+    Un tramo en rango completo, a limitado. El H.264 que hace la CPU sale así (negro en 0 y blanco en 255) y lo dice en su
+    cabecera; `unir_tramos` etiqueta el final de rango limitado sin tocar los cuadros, y los oscuros salían aplastados.
+    El de la tarjeta no dice su rango y ya es limitado: no se toca. Devuelve si lo pasó.
+    """
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_range",
+                        "-of", "default=nw=1:nk=1", str(video)], capture_output=True, text=True)
+    if r.stdout.strip() != "pc":
+        return False
+    parcial = video.with_name(f"{video.stem}.limitado{video.suffix}")
+    # crf 14: esta segunda compresión no se ve. El audio sigue en PCM, sin tocar.
+    ffmpeg("-i", str(video), "-map", "0:v", "-map", "0:a", "-vf",
+           "scale=in_range=pc:out_range=tv:in_color_matrix=bt709:out_color_matrix=bt709:flags=accurate_rnd,format=yuv420p",
+           "-c:v", "libx264", "-preset", "fast", "-crf", "14", "-color_range", "tv", "-colorspace", "bt709",
+           "-color_primaries", "bt709", "-color_trc", "bt709", "-c:a", "copy", str(parcial))
+    reemplazar(parcial, video)
+    return True
+
+
 def unir_tramos(lista: Path, master: Path, salida: Path, con_portada: bool) -> None:
     """
     Los tramos de `lista` sin recodificar y el audio masterizado, en `salida`. El color se etiqueta BT.709 de rango
@@ -244,6 +264,9 @@ def main() -> None:
                                  "volver a correr final.py rehace solo lo que falta.")
     for viejo in set(dir_partes.iterdir()) - set(videos):
         viejo.unlink()  # tramos de versiones anteriores
+    # También los que ya estaban: uno renderizado antes de este paso, o con el proceso cortado aquí, sigue en rango completo.
+    if pasados := sum(a_limitado(v) for v in videos):
+        print(f"color: {pasados} tramos codificados por la CPU, de rango completo a limitado")
     print(f"tramos: {len(faltan)} renderizados, {len(plan) - len(faltan)} ya estaban")
     # Un final vertical sin la marca (de antes de ella) se vuelve a unir: solo copia, y el export no pega otra portada.
     al_dia = (final.exists() and all(v.stat().st_mtime < final.stat().st_mtime for v in videos)
