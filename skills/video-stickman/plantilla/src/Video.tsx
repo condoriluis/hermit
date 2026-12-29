@@ -120,7 +120,9 @@ export const GRUPOS: Grupo[] = (() => {
   PALABRAS.forEach((w, i) => {
     cur.push(w);
     const siguiente = PALABRAS[i + 1];
-    const corta = cierraGrupo(w[0]) || cur.length >= CUADRO.palabras || cur.concat(siguiente ? [siguiente] : []).map((p) => p[0]).join(" ").length > LETRAS;
+    // cuentan las letras que se ven: el punto del final no se escribe
+    const conOtra = cur.concat(siguiente ? [siguiente] : []).map((p) => sinSignos(p[0])).join(" ");
+    const corta = cierraGrupo(w[0]) || cur.length >= CUADRO.palabras || conOtra.length > LETRAS;
     if (corta || !siguiente) {
       out.push({ palabras: cur, a: cur[0][1], b: siguiente ? siguiente[1] : cur[cur.length - 1][2] + 0.5 });
       cur = [];

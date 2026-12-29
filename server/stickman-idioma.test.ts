@@ -326,8 +326,9 @@ test('en inglés, la plantilla pone `lang`, corta los subtítulos por sus signos
 test('sin `idioma`, o con «es-419», la plantilla escribe en español', async () => {
   const v = await plantilla()
   assert.doesNotMatch(v.cuadro(0), /lang=/)
-  assert.deepEqual(v.grupos, ['"Fake," said Dr.', 'Smith.', 'What?', 'The U.S. sent', 'leaflets.'])
-  assert.deepEqual(vistos(v), ['&quot;Fake,&quot; said Dr', 'Smith', 'What?', 'The U.S sent', 'leaflets'])
+  // «"Fake," said Dr.» no cabe en un renglón: «Dr.» baja con su apellido.
+  assert.deepEqual(v.grupos, ['"Fake," said', 'Dr. Smith.', 'What?', 'The U.S. sent', 'leaflets.'])
+  assert.deepEqual(vistos(v), ['&quot;Fake,&quot; said', 'Dr Smith', 'What?', 'The U.S sent', 'leaflets'])
   assert.deepEqual(v.patente(), ['PATENTE', 'jeringuilla desechable'])
   const explicito = await plantilla('"es-419"')
   for (let f = 0; f < 180; f += 10) assert.equal(explicito.cuadro(f), v.cuadro(f))
@@ -355,8 +356,9 @@ test('en español, `?` y `!` cierran un subtítulo y el punto de una abreviatura
       'etc.',
       'Fin…'
     ],
-    // Y lo demás, como siempre: la coma y los dos puntos cierran; el punto y coma y las comillas tras el punto, no.
-    ['Mira: uno, dos; tres «cuatro.» cinco', 'Mira:', 'uno,', 'dos; tres «cuatro.»', 'cinco']
+    // Y lo demás, como siempre: la coma y los dos puntos cierran; el punto y coma y las comillas tras el punto, no (aquí
+    // corta antes de «cuatro», que en el mismo renglón no cabe).
+    ['Mira: uno, dos; tres «cuatro.» cinco', 'Mira:', 'uno,', 'dos; tres', '«cuatro.»', 'cinco']
   ])
     assert.deepEqual(await grupos(dice), van)
 })

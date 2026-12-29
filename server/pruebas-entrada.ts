@@ -212,7 +212,8 @@ const deMentira = (e: Estilo, ancho: number, alto: number): Plugin => ({
       return
     }
     b.onResolve({ filter: /^\.|^three|^@re/ }, (a) =>
-      a.path === './edicion' || !/[\\/]skills[\\/].*\.tsx?$/.test(a.importer) ? undefined : deMundo(a)
+      // `./cuadro` son las medidas de los subtítulos de Stickman, solo números: van las de verdad.
+      /^\.\/(edicion|cuadro)$/.test(a.path) || !/[\\/]skills[\\/].*\.tsx?$/.test(a.importer) ? undefined : deMundo(a)
     )
     b.onLoad({ filter: /.*/, namespace: 'mundo' }, falsos)
   }

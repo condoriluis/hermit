@@ -62,7 +62,7 @@ async function empaquetar(raiz, opciones = {}) {
       ...opciones,
       outDir,
     });
-    sinEdicion(outDir);
+    await sinEdicion(outDir);
     return { serveUrl, soltar: () => borrar(outDir) };
   } catch (e) {
     borrar(outDir);
@@ -75,11 +75,12 @@ async function empaquetar(raiz, opciones = {}) {
  * siempre: sin ella, cada pestaña del render deja un 404 en el registro. En el paquete, no en el proyecto, va una vacía,
  * que dice lo mismo que ninguna.
  */
-function sinEdicion(paquete) {
+async function sinEdicion(paquete) {
   const publica = path.join(paquete, "public");
   const archivo = path.join(publica, "edicion.json");
   if (!fs.existsSync(publica) || fs.lstatSync(publica).isSymbolicLink() || fs.existsSync(archivo)) return;
-  fs.writeFileSync(archivo, "{}");
+  const { guardar } = await import("./disco.mjs");
+  guardar(archivo, "{}");
 }
 
 module.exports = { empaquetar, barrerTemporales };
