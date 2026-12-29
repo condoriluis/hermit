@@ -126,6 +126,8 @@ export const en: Textos<typeof es> = {
   transcriboVozEn: (largo, cuanto, unidad) =>
     `Transcribing ${largo} of speech; on this computer, about ${cuanto} ${unidad}.`,
   transcribiendo: (parte, faltan, unidad) => `Transcribing: ${parte}% (about ${faltan} ${unidad} left).`,
+  bajandoIngles: (mb) => `Downloading what times each English word, just this once (${mb} MB).`,
+  inglesSinBajar: 'Couldn’t download what times English words: this time they’ll be less precise.',
   esperandoTurno: 'Waiting: another video is being transcribed.',
   videoSinSonido: 'I couldn’t extract the video’s sound: does it have audio?',
   sinPython: (carpeta) => `I couldn’t find Hermit’s Python in ${carpeta}`,

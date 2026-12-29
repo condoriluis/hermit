@@ -60,7 +60,9 @@ interface Motor {
   /** El plan de tu cuenta, si el proveedor lo dice y cambia qué voces se pueden usar o si deja clonar. */
   plan?(pedir: Pedir): Promise<PlanVoz>
   /** Las voces de toda su biblioteca que se llaman como `q`, si deja buscarlas y usarlas sin añadirlas antes. */
-  buscar?(pedir: Pedir, q: string): Promise<VozApi[]>
+  buscar?(pedir: Pedir, q: string, ingles: boolean): Promise<VozApi[]>
+  /** Las de todos que hablan inglés, si `voces` solo da las que hablan español. */
+  inglesas?(pedir: Pedir): Promise<VozApi[]>
   /** El audio de un trozo, PCM de 16 bits. `referencia`: la grabación de una voz tuya guardada aquí (Fish Audio). */
   hablar(
     pedir: Pedir,
@@ -133,13 +135,15 @@ type ModeloFish = {
 }
 const modelosFish = async (pedir: Pedir, q: string) =>
   ((await (await pedir(`/model?${q}`)).json()) as { items?: ModeloFish[] }).items ?? []
+/** Las más usadas de su biblioteca en ese idioma. */
+const deTodosFish = (ingles: boolean) => `language=${ingles ? 'en' : 'es'}&page_size=40&sort_by=task_count`
 /** Sus etiquetas dicen cómo suena («male, calm, narration»); sin ellas, su descripción. La muestra es un MP3 público. */
-const vozFish = (m: ModeloFish, propia: boolean): VozApi => ({
+const vozFish = (m: ModeloFish, propia: boolean, ingles = false): VozApi => ({
   id: m._id,
   nombre: m.title.trim(),
   descripcion: (
     m.tags
-      ?.filter((t) => !/^(spanish|español|es)$/i.test(t))
+      ?.filter((t) => !(ingles ? /^(english|inglés|en)$/i : /^(spanish|español|es)$/i).test(t))
       .slice(0, 4)
       .join(', ') ||
     m.description ||
@@ -158,7 +162,7 @@ const MOTOR: Record<ProveedorVoz, Motor> = {
     async voces(pedir) {
       const [tuyas, deTodos] = await Promise.all([
         modelosFish(pedir, 'self=true&page_size=50'),
-        modelosFish(pedir, 'language=es&page_size=40&sort_by=task_count')
+        modelosFish(pedir, deTodosFish(false))
       ])
       const vistas = new Set(tuyas.map((m) => m._id))
       return [
@@ -166,11 +170,15 @@ const MOTOR: Record<ProveedorVoz, Motor> = {
         ...deTodos.filter((m) => !vistas.has(m._id)).map((m) => vozFish(m, false))
       ]
     },
-    async buscar(pedir, q) {
+    async buscar(pedir, q, ingles) {
       return (
-        await modelosFish(pedir, `title=${encodeURIComponent(q)}&language=es&page_size=20&sort_by=task_count`)
-      ).map((m) => vozFish(m, false))
+        await modelosFish(
+          pedir,
+          `title=${encodeURIComponent(q)}&language=${ingles ? 'en' : 'es'}&page_size=20&sort_by=task_count`
+        )
+      ).map((m) => vozFish(m, false, ingles))
     },
+    inglesas: async (pedir) => (await modelosFish(pedir, deTodosFish(true))).map((m) => vozFish(m, false, true)),
     async hablar(pedir, id, texto, referencia) {
       const pedido = { text: texto, format: 'wav', latency: 'normal', normalize: true }
       const r = referencia
@@ -282,6 +290,8 @@ export function vozPorApi(carpeta: string) {
     elegidas?: Partial<Record<ProveedorVoz, VozApi[]>>
     locales?: Partial<Record<ProveedorVoz, VozApi[]>>
     planes?: Partial<Record<ProveedorVoz, PlanVoz>>
+    /** Las de todos que hablan inglés (`Motor.inglesas`): se piden la primera vez que una pieza va en inglés. */
+    inglesas?: Partial<Record<ProveedorVoz, VozApi[]>>
   } = {}
   const tuyas = join(carpeta, 'tuyas')
   try {
@@ -293,9 +303,15 @@ export function vozPorApi(carpeta: string) {
   const guardarVoces = () => (
     mkdirSync(carpeta, { recursive: true }), guardar(archivo, JSON.stringify(guardadas, null, 1))
   )
-  /** Las voces de un motor para el menú: las tuyas, las que elegiste buscando y las de su lista. */
-  const todas = (m: ProveedorVoz): VozApi[] => {
-    const lista = guardadas[m] ?? []
+  /**
+   * Las voces de un motor para el menú: las tuyas, las que elegiste buscando y las de su lista. En una pieza en inglés,
+   * de las que no son tuyas, las que hablan inglés.
+   */
+  const todas = (m: ProveedorVoz, ingles = false): VozApi[] => {
+    const deInglesas = ingles && MOTOR[m].inglesas
+    const lista = deInglesas
+      ? [...(guardadas[m] ?? []).filter((v) => v.propia), ...(guardadas.inglesas?.[m] ?? [])]
+      : (guardadas[m] ?? [])
     const ya = new Set(lista.map((v) => v.id))
     return [
       ...(guardadas.locales?.[m] ?? []),
@@ -373,12 +389,32 @@ export function vozPorApi(carpeta: string) {
     }
   }
 
+  /** Las voces en inglés de cada motor, pedidas una vez por arranque. Si falla, se quedan las guardadas. */
+  const inglesasPedidas = new Map<ProveedorVoz, Promise<void>>()
+  async function leerInglesas(m: ProveedorVoz) {
+    if (!llave(m) || !MOTOR[m].inglesas) return
+    let pedido = inglesasPedidas.get(m)
+    if (!pedido) {
+      pedido = MOTOR[m].inglesas(pedidor(m)).then(
+        (voces) => {
+          guardadas.inglesas = { ...guardadas.inglesas, [m]: voces }
+          guardarVoces()
+        },
+        () => void inglesasPedidas.delete(m)
+      )
+      inglesasPedidas.set(m, pedido)
+    }
+    if (!guardadas.inglesas?.[m]) await pedido
+  }
+
   // Las voces se vuelven a pedir al arrancar, por si cambiaron fuera de Hermit.
   for (const m of Object.keys(MOTOR) as ProveedorVoz[]) if (llave(m)) void actualizar(m).catch(() => {})
 
   return {
-    /** `comoSeDice`: el error de cada motor, para la persona (`decir`) o para el agente. */
-    estado: (comoSeDice: (e: unknown) => { error: string }): Record<ProveedorVoz, EstadoProveedorVoz> =>
+    /** Que `estado` tenga las voces de una pieza en inglés. */
+    prepararIngles: async () => void (await Promise.all((Object.keys(MOTOR) as ProveedorVoz[]).map(leerInglesas))),
+    /** `comoSeDice`: el error de cada motor, para la persona (`decir`) o para el agente. `ingles`: para una pieza en inglés. */
+    estado: (comoSeDice: (e: unknown) => { error: string }, ingles = false): Record<ProveedorVoz, EstadoProveedorVoz> =>
       Object.fromEntries(
         (Object.keys(MOTOR) as ProveedorVoz[]).map((m) => {
           const l = llave(m)
@@ -386,7 +422,7 @@ export function vozPorApi(carpeta: string) {
             m,
             {
               llave: l ? l.slice(-4) : null,
-              voces: l ? todas(m) : [],
+              voces: l ? todas(m, ingles) : [],
               ...(l && guardadas.planes?.[m] ? { plan: guardadas.planes[m] } : {}),
               ...(errores[m] ? comoSeDice(errores[m]) : {})
             }
@@ -398,6 +434,7 @@ export function vozPorApi(carpeta: string) {
     /** Prueba la llave pidiendo sus voces y la guarda; `null` la quita. */
     async guardarLlave(m: ProveedorVoz, nueva: string | null) {
       delete errores[m]
+      inglesasPedidas.delete(m)
       if (nueva) {
         const { plan, voces } = await leerMotor(m, pedidor(m, nueva.trim()))
         escribir(MOTOR[m].variable, nueva.trim())
@@ -407,6 +444,7 @@ export function vozPorApi(carpeta: string) {
         escribir(MOTOR[m].variable, null)
         delete guardadas[m]
         delete guardadas.elegidas?.[m]
+        delete guardadas.inglesas?.[m]
         ponerPlan(m)
       }
       guardarVoces()
@@ -415,12 +453,12 @@ export function vozPorApi(carpeta: string) {
     actualizar,
 
     /** Busca en toda la biblioteca de los motores que lo dejan (Fish Audio): lo que no está ya en el menú. */
-    async buscar(q: string): Promise<{ motor: ProveedorVoz; voces: VozApi[] }[]> {
+    async buscar(q: string, ingles = false): Promise<{ motor: ProveedorVoz; voces: VozApi[] }[]> {
       const motores = (Object.keys(MOTOR) as ProveedorVoz[]).filter((m) => llave(m) && MOTOR[m].buscar)
       return Promise.all(
         motores.map(async (m) => {
-          const ya = new Set(todas(m).map((v) => v.id))
-          const voces = await MOTOR[m].buscar!(pedidor(m), q).catch(() => [])
+          const ya = new Set(todas(m, ingles).map((v) => v.id))
+          const voces = await MOTOR[m].buscar!(pedidor(m), q, ingles).catch(() => [])
           return { motor: m, voces: voces.filter((v) => !ya.has(v.id)) }
         })
       )

@@ -43,6 +43,15 @@ suele soltar risas entre frases). Si el WAV trae risas, suspiros o gritos que no
 regenérala con una voz de locución neutra del mismo motor (o de otro conectado) y díselo al usuario antes de seguir. Si
 la voz la eligió él, pregúntale antes de cambiarla.
 
+## En inglés
+
+Un video en inglés (`Idioma: inglés (en)`, `IDIOMA.md`) se narra con una voz que hable inglés: `voces` ya te da esas de
+Fish Audio, además de las del usuario; las de AI Studio y ElevenLabs hablan los dos. Las indicaciones van igual.
+
+La voz se transcribe y se mide en inglés: el estilo lo pide solo, por el idioma del proyecto (`alineador` de `hermit.py`).
+La primera vez baja lo que mide cada palabra (378 MB) y lo dice. Si no hay internet, sigue con tiempos menos precisos y
+también lo dice: pásaselo al usuario.
+
 ## Si falla
 
 - **Sin cuenta conectada, o se fue la sesión (AI Studio), o sin llave (Fish Audio, ElevenLabs):** dile al usuario que

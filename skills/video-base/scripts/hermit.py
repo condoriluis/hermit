@@ -233,6 +233,8 @@ def _correr(nombre: str, entrada: str, voz: float) -> tuple[int, str, str]:
         for linea in p.stderr:
             if linea.startswith("@progreso"):
                 avisar(float(linea.split()[1]))
+            elif linea.startswith("@aviso "):
+                print(linea[len("@aviso "):].strip(), flush=True)
             else:
                 errores.append(linea)
 
@@ -307,6 +309,9 @@ def _pedir_voz(pedido: dict, avisar=None) -> dict | None:
             f.flush()
             for linea in f:
                 texto = linea.decode("utf-8")
+                if texto.startswith("@aviso "):
+                    print(texto[len("@aviso "):].strip(), flush=True)
+                    continue
                 if not texto.startswith("@progreso"):
                     return json.loads(texto)
                 if avisar:
@@ -364,6 +369,14 @@ def calentar_voz() -> None:
         with turno_gpu():
             if _pedir_voz({"ping": True}) is None:
                 _arrancar_voz()
+
+
+def alineador(ingles: bool) -> dict:
+    """
+    Lo que `transcribir.py` necesita saber del idioma de la pieza: con qué mide cada palabra y, en inglés, que lo es. El
+    del inglés lo baja él la primera vez.
+    """
+    return {"idioma": "en", "alineador": "base-960h-en"} if ingles else {"alineador": "voxpopuli-es"}
 
 
 def proceso(nombre: str, archivos: list[str], opciones: dict) -> dict:

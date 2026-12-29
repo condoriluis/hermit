@@ -146,6 +146,11 @@ export interface Equipo extends Dicho {
    * del hilo nuevo; `estado`, `paso` y `error`, mientras se baja y si falló.
    */
   mejora?: Dicho & { estado?: 'instalando' | 'esperando'; paso?: string; pasoDicho?: Dicho; error?: string }
+  /**
+   * Lo que mide cuándo se dice cada palabra en inglés: si ya está y sus bytes. Se baja solo con el primer video en inglés;
+   * mientras ninguna card haga videos en inglés, no viene.
+   */
+  ingles?: { listo: boolean; bytes: number }
   midiendo: boolean
   /** Por qué no se pudo medir la última vez. */
   error?: string

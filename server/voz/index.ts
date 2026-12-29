@@ -18,6 +18,7 @@ import {
   type TrabajoVoz,
   type VozStudio
 } from '../../shared/types.ts'
+import type { IdiomaPieza } from '../../shared/idioma.ts'
 import { VENTA } from '../../shared/venta.ts'
 import {
   juntarVoces,
@@ -187,9 +188,13 @@ function vozDelHilo(
 
 /**
  * Lo que el servidor monta: su API, si está generando y la configuración del MCP para los agentes. `encargoDe`: lo que el
- * usuario tiene elegido en un hilo (`Sessions.encargoDe`).
+ * usuario tiene elegido en un hilo (`Sessions.encargoDe`). `idiomaDe`: en qué idioma va lo que hace.
  */
-export function voz(app: string, encargoDe: (hilo: string) => Encargo | undefined = () => undefined) {
+export function voz(
+  app: string,
+  encargoDe: (hilo: string) => Encargo | undefined = () => undefined,
+  idiomaDe: (hilo: string) => IdiomaPieza | undefined = () => undefined
+) {
   const carpeta = join(app, 'data', 'voz')
   const descargas = join(carpeta, 'descargas')
   // El perfil del Edge donde se entra con Google. El del script viejo de El Diff ya tiene la sesión: se usa mientras no
@@ -767,14 +772,15 @@ export function voz(app: string, encargoDe: (hilo: string) => Encargo | undefine
   const publico = ({ texto: _t, salida: _s, huella: _h, fallo: _f, ...t }: Trabajo): TrabajoVoz => t
   /** Lo que falló, para el agente: en español, como todo lo que lee. */
   const alAgente = (e: unknown) => ({ error: primeraLinea(e) })
-  const estado = (comoSeDice: (e: unknown) => { error: string } = decir): EstadoVoz => ({
+  const estado = (comoSeDice: (e: unknown) => { error: string } = decir, ingles = false): EstadoVoz => ({
     cuenta,
     conectando,
     navegador: nombreEdge(),
     voces,
     enFila: fila.length + (trabajando ? 1 : 0) + porApi,
     ...(error ? comoSeDice(error) : {}),
-    motores: apis.estado(comoSeDice)
+    motores: apis.estado(comoSeDice, ingles),
+    ...(ingles ? { idioma: 'en' as const } : {})
   })
 
   // ── La API ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -786,24 +792,31 @@ export function voz(app: string, encargoDe: (hilo: string) => Encargo | undefine
       res.writeHead(status, { 'content-type': 'application/json' })
       res.end(JSON.stringify(datos))
     }
+    // Para qué pieza son las voces: la app dice su idioma (`?idioma=en`) o su hilo, y el MCP, el hilo. Sin eso, español.
+    const pieza = new URL(req.url ?? '', 'http://x').searchParams
+    const suHilo = pieza.get('hilo')
+    const ingles = (pieza.get('idioma') ?? (suHilo ? idiomaDe(suHilo) : undefined)) === 'en'
+    const verEstado = (comoSeDice = decir) => estado(comoSeDice, ingles)
     if (path === '/api/voz' && metodo === 'GET') {
+      // Con la biblioteca caída, el menú sale sin ellas en vez de esperarla.
+      if (ingles) await Promise.race([apis.prepararIngles(), espera(8000)])
       // Lo piden la app (`?para=persona`, `web/src/Voz.tsx`) y el MCP de los agentes, que lee sus errores en español.
       const persona = new URL(req.url ?? '', 'http://x').searchParams.get('para') === 'persona'
-      return (enviar(200, estado(persona ? decir : alAgente)), true)
+      return (enviar(200, verEstado(persona ? decir : alAgente)), true)
     }
     if (path === '/api/voz/conectar' && metodo === 'POST') {
       void conectar()
-      return (enviar(200, { ...estado(), conectando: true }), true)
+      return (enviar(200, { ...verEstado(), conectando: true }), true)
     }
     if (path === '/api/voz/desconectar' && metodo === 'POST') {
       await desconectar()
-      return (enviar(200, estado()), true)
+      return (enviar(200, verEstado()), true)
     }
     if (path === '/api/voz/voces' && metodo === 'POST') {
       if (!cuenta) return responderError(res, falla(409, 'voz', 'sinCuenta'))
       try {
         await enTurno(leerVoces)
-        return (enviar(200, estado()), true)
+        return (enviar(200, verEstado()), true)
       } catch (e) {
         return (enviar(500, decir(e)), true)
       }
@@ -881,7 +894,7 @@ export function voz(app: string, encargoDe: (hilo: string) => Encargo | undefine
     // Buscar en toda la biblioteca de Fish Audio, y dejar en el menú la que eliges de ahí.
     if (path === '/api/voz/buscar' && metodo === 'GET') {
       const q = new URL(req.url ?? '', 'http://x').searchParams.get('q')?.trim() ?? ''
-      return (enviar(200, q.length < 2 ? [] : await apis.buscar(q)), true)
+      return (enviar(200, q.length < 2 ? [] : await apis.buscar(q, ingles)), true)
     }
     const elegir = /^\/api\/voz\/(fish|elevenlabs)\/elegir$/.exec(path)
     if (elegir && metodo === 'POST') {
@@ -895,7 +908,7 @@ export function voz(app: string, encargoDe: (hilo: string) => Encargo | undefine
         ...(v.muestra ? { muestra: v.muestra } : {}),
         ...(v.usos ? { usos: v.usos } : {})
       })
-      return (enviar(200, estado()), true)
+      return (enviar(200, verEstado()), true)
     }
     // Quitar una voz tuya guardada en esta computadora (las que Fish no dejó crear sin saldo).
     const quitar = /^\/api\/voz\/(fish|elevenlabs)\/quitar$/.exec(path)
@@ -903,7 +916,7 @@ export function voz(app: string, encargoDe: (hilo: string) => Encargo | undefine
       const { id } = await cuerpo(req, VozQuitada)
       try {
         apis.quitarTuya(quitar[1] as ProveedorVoz, id)
-        return (enviar(200, estado()), true)
+        return (enviar(200, verEstado()), true)
       } catch (e) {
         return (enviar(400, decir(e)), true)
       }
@@ -930,7 +943,7 @@ export function voz(app: string, encargoDe: (hilo: string) => Encargo | undefine
             q.get('archivo') || 'voz.wav'
           )
         }
-        return (enviar(200, estado()), true)
+        return (enviar(200, verEstado()), true)
       } catch (e) {
         return (enviar(400, decir(e)), true)
       }

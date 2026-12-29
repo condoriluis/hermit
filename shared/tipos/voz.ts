@@ -49,6 +49,8 @@ export interface EstadoVoz extends Dicho {
   enFila: number
   error?: string
   motores: Record<ProveedorVoz, EstadoProveedorVoz>
+  /** Si son las voces para una pieza en inglés. */
+  idioma?: 'en'
 }
 
 /** Los proveedores de voz con llave de API, además de AI Studio. */

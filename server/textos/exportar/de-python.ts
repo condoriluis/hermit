@@ -27,6 +27,7 @@ const CON_DATOS: [clave: ClaveExportar, patron: RegExp, numeros?: number[]][] = 
   ['transcriboVoz', /^Transcribo (\d+:\d\d) de voz\.$/],
   ['transcriboVozEn', /^Transcribo (\d+:\d\d) de voz; en este equipo, unos (\d+) (s|min)\.$/, [1]],
   ['transcribiendo', /^Transcribiendo: (\d+) % \(faltan unos (\d+) (s|min)\)\.$/, [0, 1]],
+  ['bajandoIngles', /^Bajo una sola vez lo que mide cuándo se dice cada palabra en inglés \((\d+) MB\)\.$/, [0]],
   ['sinPython', /^No encontré el Python de Hermit en (.+)$/]
 ]
 
@@ -58,6 +59,7 @@ const FIJAS = new Map(
       'lineaLista',
       'sinAudioQueTranscribir',
       'esperandoTurno',
+      'inglesSinBajar',
       'videoSinSonido'
     ] as const
   ).map((clave) => [(COMO_SIEMPRE as Record<string, string>)[clave] ?? (es[clave] as string), clave as ClaveExportar])

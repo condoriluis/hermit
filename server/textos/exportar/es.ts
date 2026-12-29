@@ -147,6 +147,8 @@ export const es = {
     `Transcribo ${largo} de voz; en este equipo, unos ${cuanto} ${unidad}.`,
   transcribiendo: (parte: number, faltan: number, unidad: string) =>
     `Transcribiendo: ${parte} % (faltan unos ${faltan} ${unidad}).`,
+  bajandoIngles: (mb: number) => `Bajo una sola vez lo que mide cuándo se dice cada palabra en inglés (${mb} MB).`,
+  inglesSinBajar: 'No se pudo bajar lo que mide las palabras en inglés: esta vez sus tiempos van con menos precisión.',
   esperandoTurno: 'Esperando: otro video está transcribiendo.',
   videoSinSonido: 'No pude sacar el sonido del video: ¿tiene audio?',
   sinPython: (carpeta: string) => `No encontré el Python de Hermit en ${carpeta}`,

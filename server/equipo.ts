@@ -12,8 +12,8 @@ import {
   instalarMejora,
   rutaEquipoJson,
   rutaModelos,
-  mejoraDelPythonHermit,
   motorHermit,
+  revisarPythonHermit,
   rutaPythonHermit
 } from './requisitos.ts'
 import { cardEnPantalla, cardsDe } from './cards.ts'
@@ -113,6 +113,13 @@ export function etapasEnIdioma(etapas: Equipo['etapas'], cards: Card[]): Equipo[
   )
 }
 
+/**
+ * El alineador del inglés, solo si ya está o si alguna card hace videos en inglés: a quien solo los hace en español no se
+ * le enseña que le falte nada.
+ */
+export const inglesQueSeVe = (ingles: Equipo['ingles'], cards: Card[]): Equipo['ingles'] =>
+  ingles?.listo || cards.some((c) => c.produce === 'video' && c.idiomas?.includes('en')) ? ingles : undefined
+
 export function equipo(o: { app: string; ocupado: () => string | null }) {
   const { cards } = cardsDe(o.app)
   let midiendo = false
@@ -124,13 +131,14 @@ export function equipo(o: { app: string; ocupado: () => string | null }) {
   let probado = false
   // Mirar la mejora es lanzar el Python de Hermit (~1 s) y el hilo nuevo la pide cada vez: se recuerda un minuto, y se
   // vuelve a mirar en cuanto termina de instalarse.
-  let mejora: { hay: boolean; cuando: number; instalaba: boolean } | undefined
+  let mejora: { hay: boolean; ingles: Equipo['ingles']; cuando: number; instalaba: boolean } | undefined
 
   async function hayMejora(): Promise<Equipo['mejora']> {
     const estado = instalacionDe('mejora')
     const instala = !!estado.estado
     if (!mejora || (mejora.instalaba && !instala) || Date.now() - mejora.cuando > 60_000) {
-      mejora = { hay: !!(await mejoraDelPythonHermit(o.app))?.length, cuando: Date.now(), instalaba: instala }
+      const r = await revisarPythonHermit(o.app)
+      mejora = { hay: !!r?.mejora.length, ingles: r?.ingles, cuando: Date.now(), instalaba: instala }
     }
     mejora.instalaba = instala
     return mejora.hay || instala ? { ...estado } : undefined
@@ -216,6 +224,7 @@ export function equipo(o: { app: string; ocupado: () => string | null }) {
         return v ? { nivel: v.nivel, libreMb: v.libreMb, agentesMb: v.agentesMb, fecha: v.fecha } : undefined
       })(),
       mejora: falta,
+      ingles: inglesQueSeVe(mejora?.ingles, cards()),
       midiendo,
       ...(fallo && { ...fallo, error: enIdioma(fallo.error, fallo) })
     }
