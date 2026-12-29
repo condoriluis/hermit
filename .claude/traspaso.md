@@ -1,7 +1,7 @@
 # Traspaso
 
 Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en una página como máximo. Se lee con
-`AGENTS.md` y `.claude/lecciones.md`. Reescrito el 2026-12-28.
+`AGENTS.md` y `.claude/lecciones.md`. Reescrito el 2026-12-29.
 
 ## Hecho
 
@@ -28,19 +28,21 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
   imagen de su estilo. No se quitó ninguno.
 - Exportar: un corte de FFmpeg en Windows ya no se da por bueno (#736) y cancelar no cierra otro programa (#737). La app
   lleva las versiones exactas de `package-lock.json` (#763), y minimizar, maximizar y cerrar funcionan (#769).
-- La última etiqueta es `v0.8.0-alpha.18`, sobre `796f243` (Spec 27). La siguiente va sobre `f132881` (Spec 28).
+- Dos estilos nuevos, «Mapas animados» y «Por dentro» (Spec 26, #702, PR #785), en vertical y horizontal. Lo que repetían
+  está en `video-base` (`guion.py`, `entrega.py`, los sonidos y las capas).
+- Subtítulos con todos sus signos (#774), «Desenfoque» sin línea gris (#775) ni imagen reflejada en la previa (#783), y una
+  exportación que ya no se queda sin fin si FFmpeg se cuelga (#760).
+- La previa de «Datos animados» y «Stickman» no se armaba porque dos archivos se distinguían solo en las mayúsculas (#784);
+  un test lo vigila en todo el repo. Los proyectos de antes se arreglan al rehacerlos o renderizarlos.
+- Paquetes sin fallos de seguridad conocidos en lo que lleva la app (#789). Quedan los de compilar, que piden otra versión
+  mayor, y los de las plantillas de video, que piden subir Remotion.
+- La comprobación de los cuatro sistemas va en partes y baja de una hora a media (#788, `docs/agents/publicacion.md`).
+- La última etiqueta es `v0.8.0-alpha.21`, sobre `0b84630`. Después solo entró #788.
 - Qué specs están hechas y cuáles no: #15.
 
 ## En marcha
 
-Cada una en su rama, que sale de `desarrollo` y vuelve con un PR final cuando el dueño dice que sí:
-
-- **Spec 26 (#702, `spec/26-estilos`):** «Mapas animados» está en su rama (#703); «Por dentro» (#704, PR #768) está hecho y
-  falta ver enteros sus últimos videos. Al juntarla con lo de la Spec 28: los dos directores usan `linea` de
-  `video-base/scripts/subtitulos.py` y pasan a `palabras_vistas` (#774), y se quita lo que repiten de la base.
-- **#774:** los subtítulos de unos diez estilos perdían comas, dos puntos, «¿» y «¡».
-- **#775:** la entrada «Desenfoque» dejaba una línea gris en los bordes.
-- **#760:** una exportación sin fin si FFmpeg se cuelga en el volumen o en la portada.
+Nada: no hay ramas a medias. Quedan tres specs, y las tres esperan al dueño: 7 (#6), 13 (#12) y 16 (#17).
 
 ## Falta para ofrecer el inglés en esos tres estilos
 
@@ -58,8 +60,11 @@ Su card todavía no lo ofrece; de todas, solo «Imágenes con IA» lo hace. Para
 - Decir qué voces de la prueba le suenan profesionales: con eso se escribe el plan de un motor de voz opcional.
 - Para la voz en inglés: una grabación suya en inglés y el «sí» a descargar el alineador, de unos 360 MB. Con la grabación
   se mide primero si hace falta.
-- Un video terminado de «Historia real» y otro de «Datos animados», con voz y material reales: hasta ahora solo se
-  probaron con datos inventados y un tono. Con su «sí» a cada uno se quita `soloCreador` de su card.
+- Un video terminado de «Historia real», «Datos animados», «Mapas animados» y «Por dentro», con voz y material reales:
+  hasta ahora se probaron con un tono en lugar de la voz. Con su «sí» a cada uno se quita `soloCreador` de su card. Algunos
+  datos de los ejemplos de los dos últimos se leyeron solo en extractos: se comprueban antes de publicarlos.
+- Renderizar «Datos animados» y «Stickman» en un Windows de verdad: #784 se probó en Linux, con un disco que no distingue
+  mayúsculas.
 - Spec 16 (#17), la licencia y la firma de Windows: falta aclarar las condiciones de SignPath.
 - SQLite (Spec 7, #6): que corra `npm run medir-datos` en su computadora.
 - Antes de una versión para clientes, en su computadora: instalar y abrir Hermit por primera vez en español y en inglés,
@@ -68,7 +73,7 @@ Su card todavía no lo ofrece; de todas, solo «Imágenes con IA» lo hace. Para
 
 ## Sigue
 
-1. Terminar los tres arreglos y la Spec 26.
+1. Actualizar Hermit en la computadora del dueño y hacer ahí las pruebas de arriba, cuando él diga.
 2. Los primeros videos reales de los estilos de las specs 24, 26 y 28, y lo que salga de ellos.
 3. Con la grabación y el «sí» del dueño, la voz en inglés; luego, abrir el inglés en cada estilo y cerrar #12.
 4. Antes de desplegar el Worker de `licencias/`, aplicar su migración `0015_idioma.sql` (`docs/agents/publicacion.md`).
@@ -78,9 +83,10 @@ Su card todavía no lo ofrece; de todas, solo «Imágenes con IA» lo hace. Para
 
 - El CI se salta casi todas las pruebas de página, en los cuatro sistemas, porque no encuentran navegador: antes de un PR
   final se corren a mano con `HERMIT_CHROME` puesto. En la Spec 28 una se quedó vieja y el CI no lo enseñó.
-- El CI de un PR hacia `desarrollo` corre en 4 sistemas: Ubuntu, Windows y dos Mac. A veces no consigue máquina de Mac en
-  GitHub y cancela el trabajo sin correrlo: se repite. Una prueba que falla de verdad no se repite: se arregla. Un PR
-  hacia una rama `spec/...` solo corre Ubuntu; los otros tres se piden a mano con `comprobar.yml` sobre su rama.
+- El CI de un PR hacia `desarrollo` corre en 4 sistemas: Ubuntu, Windows y dos Mac. Un trabajo que no consigue máquina de
+  Mac se vuelve a pedir solo; aún no se ha visto hacerlo en un caso real. Una prueba que falla de verdad no se repite: se
+  arregla. Antes de fusionar se mira también `calidad` (formato). Un PR hacia una rama `spec/...` solo corre Ubuntu; los
+  otros tres se piden a mano con `comprobar.yml` sobre su rama.
 - Las pruebas con navegador esperan con `ESPERA` (`web/src/navegador-de-prueba.ts`), el único límite. No sirve para medir
   velocidad ni para probar que algo no aparece: eso lleva su propio tope.
 - Windows no borra una carpeta hasta que su proceso acaba de salir (`rm` con reintentos), y mientras la borra
