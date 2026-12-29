@@ -6,14 +6,21 @@
  */
 import { WebSocket } from 'ws'
 import type { Dicho } from '../shared/errores.ts'
+import { idioma } from '../shared/idioma.ts'
 import type { Credencial } from './comunidad.ts'
 import { cabecerasDe, NUBE, type CredencialDictado } from './dictado.ts'
 import { enIdioma, textos } from './textos/index.ts'
 
 let activo = false
 
+/** Con el idioma de la app: en él se espera que hables (`vivo`, `licencias/src/dictado.ts`) y van los errores. */
+export const cabecerasVivo = (c: Credencial) => ({
+  ...cabecerasDe(c),
+  'x-hermit-idioma': idioma() === 'en' ? 'en' : 'es-419'
+})
+
 const conectarA = (c: Credencial) =>
-  new WebSocket(`${NUBE.replace(/^http/, 'ws')}/dictado/vivo`, { headers: cabecerasDe(c), handshakeTimeout: 10_000 })
+  new WebSocket(`${NUBE.replace(/^http/, 'ws')}/dictado/vivo`, { headers: cabecerasVivo(c), handshakeTimeout: 10_000 })
 
 /** Lo que dice el cobro, en el idioma de la app si trae una `clave` que conocemos; si no, tal cual. */
 const delCobro = (d: { error?: unknown } & Dicho) => (typeof d.error === 'string' ? enIdioma(d.error, d) : '')

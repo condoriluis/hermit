@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
 import { type Env, errorDe, type Fila, rechazo } from './comun.ts'
-import { puente, type Tubo } from './dictado.ts'
+import { abrirDeepgram, puente, type Tubo } from './dictado.ts'
 import { avisarCobros } from './licencias.ts'
 import { atender, PUBLICAS } from './rutas.ts'
 
@@ -300,4 +300,18 @@ test('el error de un dictado ya abierto va con su clave, y en inglés si la app 
   const clave = 'licencias.dictadoCortado'
   assert.deepEqual(cortar(), { error: 'Se cortó la conexión con Deepgram.', clave })
   assert.deepEqual(cortar('en'), { error: 'The connection to Deepgram was lost.', clave })
+})
+
+test('Deepgram espera el idioma de la app: inglés si lo dice, y si no, español como siempre', async (t) => {
+  const abiertas: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string | URL) => {
+    abiertas.push(String(url))
+    return { status: 101, webSocket: {} }
+  })
+  const llave = { nombre: 'DEEPGRAM_API_KEY', valor: 'de-mentira', fin: 'tira', id: 'x' }
+  for (const idioma of [undefined, 'es-419', 'en'] as const)
+    await abrirDeepgram(env, [llave], new Map(), { saldo: async () => 5, idioma })
+  const antes =
+    'https://api.deepgram.com/v1/listen?model=nova-3&language=multi&language_hint=es&smart_format=true&interim_results=true&endpointing=300'
+  assert.deepEqual(abiertas, [antes, antes, antes.replace('language_hint=es', 'language_hint=en')])
 })

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { WebSocket } from 'ws'
 import { ponerIdioma } from '../shared/idioma.ts'
-import { dictadoVivo } from './dictado-vivo.ts'
+import { cabecerasVivo, dictadoVivo } from './dictado-vivo.ts'
 import type { Credencial } from './comunidad.ts'
 import { dicho } from './textos/index.ts'
 
@@ -127,4 +127,14 @@ test('en inglés habla en inglés; lo del cobro, si trae una clave que se conoce
   assert.equal(await dice({ error, ...suyo }), 'The dictation ran out of time.')
   assert.equal(await dice({ error: 'Algo nuevo del cobro.', clave: 'cobro.loNuevo' }), 'Algo nuevo del cobro.')
   assert.equal(await dice({ error: 'De un cobro de antes.' }), 'De un cobro de antes.')
+})
+
+test('el dictado dice en qué idioma va la app, que es en el que se espera que hables', () => {
+  assert.deepEqual(cabecerasVivo(cuenta), {
+    'x-hermit-clave': cuenta.clave,
+    'x-hermit-equipo': cuenta.equipo,
+    'x-hermit-idioma': 'es-419'
+  })
+  ponerIdioma('en')
+  assert.equal(cabecerasVivo(cuenta)['x-hermit-idioma'], 'en')
 })
