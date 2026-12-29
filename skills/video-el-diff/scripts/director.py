@@ -32,6 +32,7 @@ import contextlib
 import hashlib
 import io
 import json
+import math
 import re
 import sys
 import textwrap
@@ -956,7 +957,46 @@ class Director:
             sello = {"texto": mo["sello"]} if isinstance(mo["sello"], str) else mo["sello"]
             fuera.append({"tipo": "rotulo", "estilo": "sello", "texto": sello["texto"], "color": sello.get("color", "roja"), **cuando,
                           "x": sello.get("x", 0.56), "y": sello.get("y", (0.9 if "sello" in mover else 0.7) if con_cita else 0.55)})
+        # Lo que lleva su `y` en momentos.json se queda donde se pidió, y un episodio de antes sale exactamente igual.
+        pedidos = {str(r["texto"]) for r in [*rotulos_de(mo), mo.get("sello")] if isinstance(r, dict) and "y" in r}
+        for e in fuera:
+            if self.limitado and e["tipo"] == "rotulo" and e["texto"] not in pedidos:
+                self.sin_tapar_la_fuente(e, v)
         return fuera + list(mo.get("encima") or [])
+
+    def sin_tapar_la_fuente(self, e: dict, v: dict) -> None:
+        """
+        Sube un rótulo de abajo lo justo para que no caiga sobre el renglón de la fuente («↗ …»), que va en esa misma
+        orilla: una banda girada le tapaba el principio. Las medidas son las de la plantilla: `RotuloSimple` y
+        `Traduccion` (Encima.tsx) y el renglón de cada formato (Reales.tsx).
+        """
+        pie = v.get("fuente") or v.get("_pie")
+        if not pie or v.get("tipo") != "captura":
+            return
+        ancho, alto = self.pantalla
+        letras = len(pie) + 2
+        if self.formato == "vertical":
+            izq, der, techo = 18, 18 + letras * 14.4 + 28, alto - 12 - 42
+        elif v.get("completo"):
+            izq, der, techo = 50, 50 + letras * 16.8 + 32, alto - 40 - 49
+        else:
+            _, _, w, h = v.get("forma") or v.get("vista") or (0, 0, v.get("w") or 1920, v.get("h") or 1080)
+            k = min(v.get("maxW", 1640) / w, v.get("maxH", 860) / h)
+            izq, techo = (ancho - w * k) / 2, (alto + h * k) / 2 + 22
+            der = izq + letras * 16.8 + 32
+        renglones = str(e["texto"]).split("\n")
+        largo, estilo = max(len(x) for x in [*renglones, str(e.get("tacha") or "")]), e.get("estilo")
+        # (el tamaño, lo que ocupa cada letra, lo que suma a lo ancho y a lo alto, y su renglón), en veces la letra.
+        tam, letra, orilla, aire, renglon, tope = {
+            "traduccion": (44, 0.54, 1.6, 0.9, 1.22, 0.94), "sello": (120, 0.5, 1, 0.6, 1, 0.8),
+            "banda": (110, 0.62, 0.7, 0.3, 1, 0.92), "placa": (110, 0.62, 0.7, 0.3, 1, 0.92)}.get(estilo, (110, 0.62, 0.25, 0.2, 1, 0.92))
+        tam = min(e.get("tam", tam), ancho * tope / (largo * letra + orilla))
+        w, h = tam * (largo * letra + orilla), tam * (len(renglones) * renglon + aire)
+        giro = math.radians(abs(e.get("giro", -9 if estilo == "sello" else 0)))
+        w, h = w * math.cos(giro) + h * math.sin(giro), h * math.cos(giro) + w * math.sin(giro)
+        x = min(max(e.get("x", 0.5) * ancho, w / 2), ancho - w / 2)
+        if x - w / 2 < der and x + w / 2 > izq and e["y"] * alto + h / 2 > techo - 12:
+            e["y"] = round(min(e["y"], (techo - 12 - h / 2) / alto), 3)
 
     def compilar(self, plan: list[dict]) -> dict:
         g = self.g
@@ -989,6 +1029,8 @@ class Director:
                     # Sigue la toma de la captura o del clip anterior, con algo nuevo encima.
                     v = {k: previo[k] for k in ("tipo", "img", "w", "h", "clip", "desde", "completo", "encuadre", "empuje", "_fuente", "_cita", "_nota", "_logos", "_logos_alto") if k in previo}
                     v["sigue"] = True
+                    # El renglón de la fuente sigue a la vista lo que dure la toma, aunque solo lo lleve su primer momento.
+                    v["_pie"] = previo.get("fuente") or previo.get("_pie")
                     if v.get("img") and self.hay(v["img"]) and (notas := self.anotaciones(que, mo, v["img"])):
                         v["marcas"] = notas
                 enc = self.encima(mo, v, {"t": 0})
