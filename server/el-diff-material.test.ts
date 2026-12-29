@@ -757,3 +757,28 @@ test('nuevo.py marca el episodio, y la guía ya no se contradice sobre lo de otr
       /(sin|libre de) (riesgo|reclamaci|copyright|strikes)|uso (justo|legítimo) (te )?(cubre|protege)|es seguro (usar|publicar)/i
     )
 })
+
+test('un rótulo de abajo no tapa el renglón de la fuente, y el que pide su sitio se queda en él', () => {
+  const pone = (rotulo: unknown) => {
+    const m = cambiado('El miércoles', { fuente: 'estado', cita: CITA_CAIDA, rotulo })
+    const beats = corre(episodio(m), COMPILA) as { say: string; v: { fuente?: string; encima?: { y: number }[] } }[]
+    const b = beats.find((x) => x.say.startsWith('El miércoles'))
+    assert.equal(b?.v.fuente, 'estado.nubeclara.example · 13 ene 2027')
+    return b?.v.encima?.[0].y ?? 0
+  }
+  // La zona del vertical mide 1156 px y el renglón de la fuente empieza a 54 del borde. Una banda de 110 px mide 143 de alto y,
+  // girada 6°, el largo de «$41,200» la baja otros 28 por la izquierda, justo encima de la fuente.
+  const y = pone('$41,200')
+  assert.ok(y > 0.8 && y * 1156 + 143 / 2 + 28 <= 1156 - 54, `la banda baja hasta ${Math.round(y * 1156 + 99)}`)
+  // Una fecha en letras, sin banda ni giro, no llegaba a la fuente: no se mueve.
+  assert.equal(pone('MIÉ 13 ENE'), 0.88)
+  assert.equal(pone({ texto: '$41,200', y: 0.93 }), 0.93)
+  // La fuente sigue a la vista en los momentos que siguen la misma toma: ahí tampoco se tapa.
+  const beats = corre(episodio(cambiado('41 mil', { rotulo: '$41,200' })), COMPILA) as {
+    say: string
+    v: { fuente?: string; sigue?: boolean; encima?: { y: number }[] }
+  }[]
+  const sigue = beats.find((x) => x.say.startsWith('41 mil'))
+  assert.ok(sigue?.v.sigue && !sigue.v.fuente)
+  assert.equal(sigue.v.encima?.[0].y, y)
+})
