@@ -517,3 +517,23 @@ test('lo resaltado sale entero en su placa aunque caiga al pie de una página co
   for (const [, y, , alto] of marcas)
     assert.ok(y >= 8 && y + alto <= 540 * 0.92, `cortada: de ${y} a ${y + alto} de 540`)
 })
+
+test('dos subtítulos nunca se ven a la vez, tampoco cuando la palabra roja alarga su momento', () => {
+  // «encontré» se dice al final: la palabra roja se queda 0,9 s y el momento siguiente empieza cuando ya se dice «Los».
+  const lineas = py(`${dichas}
+import director, miradas
+from types import SimpleNamespace as S
+m = {"aspecto": "luz", "material": {"plano": {"archivo": "plano.jpg"}}, "momentos": [
+  {"palabra": "Yo", "ve": "cara", "mega": "encontré"}, {"palabra": "Los", "ve": "plano"}]}
+p = director.plan(m, dichas("Yo busqué todo el año y encontré uno. Los rieles seguían debajo de la torre.", 0.3))
+a, b = p["momentos"]
+assert a["t1"] > b["palabras"][0][1], "el caso ya no alarga el momento"
+puestas = []
+miradas.subtitulo_mirada = lambda c, ps, fin, y, **k: puestas.append([ps[0][1], fin, " ".join(w for w, _ in ps)]) or str(len(puestas))
+e = S(c=None, cortes=[], tramos=[])
+director.subtitulos_mirada(e, S(sub_y=lambda s: "50%"), p["momentos"], None, {0: {"encontre"}})
+print(json.dumps(puestas))`)
+  assert.ok(lineas.length >= 3, JSON.stringify(lineas))
+  for (const [k, l] of lineas.slice(1).entries())
+    assert.ok(l[0] >= lineas[k][1] - 1e-6, `«${lineas[k][2]}» acaba en ${lineas[k][1]} y «${l[2]}» entra en ${l[0]}`)
+})
