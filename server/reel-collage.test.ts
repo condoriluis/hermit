@@ -367,6 +367,89 @@ for (const formato of ['vertical', 'horizontal'] as const)
     }
   })
 
+test('collage: la palabra del golpe sale entera, encima de los subtítulos y sin taparle la cara a nadie', {
+  skip: hayPython
+}, () => {
+  const p = proyecto('cucaracha')
+  try {
+    const suyo = JSON.parse(readFileSync(join(p.dir, 'escenas.json'), 'utf8')) as Datos
+    const casos = (['vertical', 'horizontal'] as const).flatMap((f): [Formato, Datos, string][] => [
+      [f, suyo, guionDe(p.dir)],
+      [f, completo('escalada', 'cartulina', 'cartel', 'es'), GUION],
+      [f, completo('duelo', 'riso', 'manual', 'en'), GUION]
+    ])
+    // Qué parte de cada cara queda debajo de la estrella, de media mientras se lee.
+    const mirando = ARMAR.replace(
+      'fuera = []',
+      `fuera, caras = [], []
+import numpy as np
+colocar = getattr(director.Toma, "_sitio_libre", None)
+def coloca(o, t, fin, cerca, w, h):
+    cx, cy, escala = colocar(o, t, fin, cerca, w, h)
+    for f in (f for f in o.figs if f.sitio and not f.objeto):
+        tapa = []
+        for ti in np.linspace(t, fin, 7):
+            dx, dy = f.donde(ti)
+            a, b, s = o._en_pantalla(f.sitio[0] + dx, f.sitio[1] + dy, ti)
+            xs, ys = np.meshgrid(a + f.w * s * np.linspace(.36, .64, 12), b + f.h * s * np.linspace(.2, .42, 12))
+            fuera_ = (xs < 0) | (xs > o.A) | (ys < 0) | (ys > o.H)
+            tapa.append(float(((((xs - cx) / (w * escala * .42)) ** 2 + ((ys - cy) / (h * escala * .42)) ** 2 < 1) & ~fuera_).mean()))
+        caras.append(sum(tapa) / len(tapa))
+    return cx, cy, escala
+# Lo que ocupa cada palabra tal como se ve: en mayúsculas.
+def anchos(dir, datos):
+    fuente = director.aspecto.LETRAS[datos.get("aspecto", {}).get("letra", "taller")]["titulo"]
+    clips = json.loads((dir / "src" / "edicion.json").read_text(encoding="utf-8"))["clips"]
+    pums = {c["id"]: re.search(r'col-pum-letra"[^>]*font-size:([0-9.]+)px[^>]*>([^<]+)<', c["html"]) for c in clips if "col-pum-letra" in c["html"]}
+    return {i: director._mide_texto(fuente, float(m[1]), html.unescape(m[2]).upper()) for i, m in pums.items()}
+if colocar:
+    director.Toma._sitio_libre = coloca`
+    )
+      .replace('"total": h["total"]}', '"total": h["total"], "caras": list(caras), "anchos": anchos(dir, datos)}')
+      .replace('import json, sys', 'import json, html, re, sys')
+    const px = (html: string, k: string) => Number(new RegExp(`${k}:(-?[\\d.]+)px`).exec(html)?.[1])
+    for (const [n, hecho] of armar(p.dir, casos, mirando).entries()) {
+      const { doc } = hecho
+      const formato = casos[n][0]
+      const golpes = doc.clips.filter((c) => c.html.includes('col-pum-letra'))
+      assert.ok(golpes.length >= 2, `${formato}: ${golpes.length} golpes`)
+      // Los globos de una discusión, igual.
+      const globos = doc.clips.filter((c) => c.html.includes('col-globo'))
+      assert.ok(globos.length, `${formato}, caso ${n}: sin globos`)
+      for (const c of [...golpes, ...globos]) {
+        const donde = `${formato}, caso ${n}, ${c.id}`
+        // La cámara no se la lleva: corta a un plano cerrado mientras se lee.
+        assert.doesNotMatch(c.html, /col-cam/, donde)
+        const [x, y, w, h] = ['left', 'top', 'width', 'height'].map((k) => px(c.html, k))
+        assert.ok(x >= 0 && x + w <= doc.ancho, `${donde}: de ${x} a ${x + w}`)
+        assert.ok(y >= 0 && y + h <= (formato === 'vertical' ? 1345 : 945), `${donde}: de ${y} a ${y + h}`)
+        if (golpes.includes(c)) {
+          assert.ok(c.editable, donde)
+          // Entera sobre lo rojo de la estrella: los signos son claros, como su borde.
+          const ancho = (hecho as Armado & { anchos: Record<string, number> }).anchos[c.id]
+          assert.ok(
+            ancho > w * 0.3 && ancho <= w * 0.54,
+            `${donde}: la palabra ocupa ${(ancho / w).toFixed(2)} de la estrella`
+          )
+        }
+        // Ni el letrero ni lo que cuenta la estructura.
+        for (const q of doc.clips.filter((q) => q.f0 < c.f1 && q.f1 > c.f0 && /col-letrero/.test(q.html))) {
+          const [a, b, l, m] = ['left', 'top', 'width', 'height'].map((k) => px(q.html, k))
+          const [dx, dy] = [
+            Math.max(a - (x + w / 2), 0, x + w / 2 - a - l),
+            Math.max(b - (y + h / 2), 0, y + h / 2 - b - m)
+          ]
+          assert.ok(Math.hypot(dx, dy) >= w * 0.4, `${donde}: tapa el letrero`)
+        }
+      }
+      for (const tapada of (hecho as Armado & { caras: number[] }).caras)
+        assert.ok(tapada < 0.34, `${formato}, caso ${n}: tapa ${Math.round(tapada * 100)} % de una cara`)
+    }
+  } finally {
+    p.borrar()
+  }
+})
+
 test('collage: la portada se compone con el título del video y los dos, y la que puso el usuario no se toca', {
   skip: hayPython
 }, () => {

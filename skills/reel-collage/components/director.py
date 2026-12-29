@@ -114,7 +114,7 @@ def _estrella(px: int, color: str, borde: str, semilla: int) -> Image.Image:
     r = random.Random(semilla)
     im = Image.new("RGBA", (px, px), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    for radio, c, gira in ((0.49, borde, 0.1), (0.41, color, 0.0)):
+    for radio, c, gira in ((0.49, borde, 0.1), (0.45, color, 0.0)):
         n = 13
         pts = []
         for i in range(2 * n):
@@ -206,6 +206,18 @@ class Fig:
         self.poses: list[tuple[float, str]] = []
         self.imgs: dict[str, str] = {}
         self.mira = 1
+        self.sitio: tuple[float, float] | None = None  # su esquina en el cuadro, sin mover; None, algo que va dentro de otro
+        self.hondo = 1.0
+        self.andado: list[tuple[float, float, dict]] = []  # cada movimiento: cuándo, cuánto dura y de dónde a dónde
+
+    def donde(self, t: float) -> tuple[float, float]:
+        """Cuánto se ha corrido en `t`."""
+        va = {"x": self.inicio.get("x", self.p["x"]), "y": self.inicio.get("y", self.p["y"])}
+        for t0, dur, de_a in self.andado:
+            for k, (de, a) in de_a.items():
+                if t >= t0:
+                    va[k] = de + (a - de) * min(1.0, (t - t0) / dur)
+        return va["x"], va["y"]
 
     def _mueve(self, t: float, dur: float, ease: str, pasos: bool, props: dict) -> None:
         t, dur = max(self.o.t0, fr(t)), max(CUADRO, fr(dur))
@@ -217,6 +229,7 @@ class Fig:
         de = ",".join(f"{k}:{self.p[k]:.2f}" for k in props)
         a = ",".join(f"{k}:{v:.2f}" for k, v in props.items())
         self.o.c.at(f'tl.fromTo("#{self.id}",{{{de}}},{{{a},duration:{dur:.4f},ease:"{ease}",immediateRender:false}},{t:.4f});')
+        self.andado.append((t, dur, {k: (self.p[k], props[k]) for k in ("x", "y") if k in props}))
         self.p.update(props)
 
     def a(self, t, dur, ease="power2.out", **props):
@@ -296,6 +309,8 @@ class Toma:
         self.planos: list[dict] = []
         self.figs: list[Fig] = []
         self.pendientes: list = []
+        self.estallidos: list = []  # las palabras de los golpes: se colocan cuando ya se sabe qué enseña cada plano
+        self.escrito: list[tuple[float, float, float, float]] = []  # lo que ya ocupan el letrero y el marcador
         self.corre = False
 
     # ---- piezas
@@ -328,6 +343,7 @@ class Toma:
         fig.mira, fig.dentro = mira, []
         cx = self.A / 2 + x * self.u
         top = self.piso - y * self.u - (art["h"] / 2 if centro else art["h"] - art["aire"])
+        fig.sitio, fig.hondo = (cx - art["w"] / 2, top), hondo
         self.figs.append(fig)
         clase = f' class="col-img col-vivo v{self.c.n % 3}"' if vivo else ' class="col-img"'
         self.pendientes.append(lambda: self.capa(
@@ -355,6 +371,7 @@ class Toma:
         id = self.c.uid("f")
         fig = Fig(self, id, False, alto_px * 0.88, alto_px)
         fig.mira, fig.dentro, fig.poses = mira, [], [(t, n) for n, t in poses]
+        fig.sitio = (self.A / 2 + x * self.u - fig.w / 2, self.piso - y * self.u - fig.h * PISA)
         self.figs.append(fig)
 
         def cierra():
@@ -508,9 +525,8 @@ class Toma:
             self.trozos(t + 0.12 * i, -0.45 + 0.3 * i, 1.35 + 0.1 * (i % 2), 12, 49)
         self.suena(t, "confeti", 0.4)
 
-    def golpe(self, t, x, y, fuerza=1.0, pum=False, z=325) -> None:
-        """El golpe de la escena: tiembla el cuadro, suena y, con `pum`, estalla una estrella de papel con su palabra: `z`, detrás de quien lo
-        recibe (325) o delante de todos."""
+    def golpe(self, t, x, y, fuerza=1.0, pum=False) -> None:
+        """El golpe de la escena: tiembla el cuadro, suena y, con `pum`, estalla una estrella de papel con su palabra."""
         self.tiembla(t, fuerza)
         for i, (f, _) in enumerate(self.d.tras_golpe if fuerza >= 0.7 else []):  # lo de delante salta con él
             f.a(t + 0.03 * i, 0.12, "power2.out", y=-self.u * 0.09 * min(1.5, fuerza), rotation=(-7, 8)[i % 2])
@@ -519,27 +535,76 @@ class Toma:
         self.suena(t, "golpe" if fuerza >= 0.9 else "golpecito", min(0.75, 0.38 * fuerza + 0.12))
         if not pum:
             return
-        p, px = self.d.arte.p, round(self.u * 0.86 * K)
-        color = p["tinta"]["acento"]
-        art = self.d.arte.dibujo(("estrella", px, color, self.k % 3), lambda: _estrella(px, color, p["claro"], self.k % 3))
-        palabras = PALABRAS[self.d.idioma]["pum"]
         self.d.golpes += 1
+        palabras = PALABRAS[self.d.idioma]["pum"]
         texto = palabras[self.d.golpes % len(palabras)]
+        self.estallidos.append(lambda: self._estalla(t, x, y, texto))
+
+    def _estalla(self, t, x, y, texto) -> None:
+        """La palabra del golpe en su estrella. Va pegada al cuadro y no al lugar: la cámara corta a un plano cerrado antes de que se lea,
+        y se la llevaba fuera."""
+        p, px = self.d.arte.p, round(self.u * 0.9 * K)
+        color, fin = p["tinta"]["acento"], min(self.t1, t + 0.85)
+        art = self.d.arte.dibujo(("estrella", px, color, self.k % 3), lambda: _estrella(px, color, p["claro"], self.k % 3))
         fuente = aspecto.LETRAS[self.d.a["letra"]]["titulo"]
-        ancho = art["w"] * 0.58
-        tam = min(self.u * 0.27, ancho / max(0.1, _mide_texto(fuente, 1, texto)))
+        cx, cy, escala = self._sitio_libre(t, fin, self._en_pantalla(self.A / 2 + x * self.u, self.piso - (y + 0.4) * self.u, t)[:2], art["w"], art["h"])
+        w, h = art["w"] * escala, art["h"] * escala
+        ancho = w * 0.52  # lo rojo de lado a lado: los signos son del color del borde
+        tam = min(self.u * 0.27 * escala, ancho / max(0.1, _mide_texto(fuente, 1, texto.upper())))
         id = self.c.uid("f")
-        # Encima del golpe, para no taparlo.
-        cx = min(max(self.A / 2 + (x + 0.1) * self.u, art["w"] * 0.4), self.A - art["w"] * 0.4)
-        cy = max(self.piso - (y + 0.66) * self.u, 0 if not self.e.get("letrero") else 720 if self.v else 430)
-        self.capa(f'<div class="col-pos col-pum" id="{id}" style="left:{cx - art["w"] / 2:.1f}px;top:{cy - art["h"] / 2:.1f}px;width:{art["w"]:.1f}px;height:{art["h"]:.1f}px">{self.imagen(art)}'
-                  f'<div class="col-pum-letra" style="font-size:{tam:.0f}px"{caja(ancho, tam, aspecto.FUENTES[fuente][1])}>{esc(texto)}</div></div>', z, 1.0, t, min(self.t1, t + 0.85), pieza="texto")
+        self.capa(f'<div class="col-pos col-pum" id="{id}" style="left:{cx - w / 2:.1f}px;top:{cy - h / 2:.1f}px;width:{w:.1f}px;height:{h:.1f}px">{self.imagen(art)}'
+                  f'<div class="col-pum-letra" style="font-size:{tam:.0f}px"{caja(ancho, tam, aspecto.FUENTES[fuente][1])}>{esc(texto)}</div></div>', 690, None, t, fin, pieza="texto")
         f = Fig(self, id, True, 1, 1)
         self.figs.append(f)
         f.p.update(scaleX=0.2, scaleY=0.2, rotation=-24)
         f.a(t, 0.14, "back.out(2)", scaleX=1, scaleY=1, rotation=-8)
         f.a(t + 0.16, 0.45, "none", rotation=-4)
         f.a(t + 0.66, 0.14, "power2.in", scaleX=0.05, scaleY=0.05, rotation=30)
+
+    def _en_pantalla(self, x: float, y: float, t: float, hondo: float = 1.0) -> tuple[float, float, float]:
+        """Dónde cae en `t` un punto de la escena, y a qué escala: la cámara de `_camara`."""
+        i = max([0, *(i for i, q in enumerate(self.tomas) if q["t"] <= t + 1e-6)])
+        q, fin = self.tomas[i], self.tomas[i + 1]["t"] if i + 1 < len(self.tomas) else self.sale
+        k = min(1.0, max(0.0, (t - q["t"]) / max(CUADRO, fin - q["t"])))
+        tx, ty, s = (a + (b - a) * k for a, b in zip(self._corrida(q, q["z"], hondo), self._corrida(q, q["hasta"], hondo)))
+        return self.A / 2 + tx + (x - self.A / 2) * s, self.H / 2 + ty + (y - self.H / 2) * s, s
+
+    def _sitio_libre(self, t, fin, cerca, w, h) -> tuple[float, float, float]:
+        """El centro y la escala de una estrella o un globo de `w` por `h`: entero dentro del cuadro y encima de los subtítulos, donde
+        menos tapa, en todos los planos que pasan mientras se lee. Sobre todo las caras y lo ya escrito; y, a igualdad, cerca de lo suyo."""
+        paso = 24
+        ys, xs = np.mgrid[paso / 2:self.H:paso, paso / 2:self.A:paso]
+        pesa = np.zeros(xs.shape)
+
+        def tapa(x0, y0, x1, y1, cuanto):
+            dentro = (xs >= x0) & (xs <= x1) & (ys >= y0) & (ys <= y1)
+            if dentro.any():
+                pesa[dentro] += cuanto / dentro.sum()
+
+        instantes = [t + (fin - t) * k / 8 for k in range(9)]
+        for ti in instantes:
+            for f in self.figs:
+                if f.sitio is None or f.hondo > 1.2:
+                    continue
+                dx, dy = f.donde(ti)
+                x0, y0, s = self._en_pantalla(f.sitio[0] + dx, f.sitio[1] + dy, ti, f.hondo)
+                fw, fh = f.w * s, f.h * s
+                tapa(x0 + fw * 0.2, y0 + fh * 0.2, x0 + fw * 0.8, y0 + fh * 0.9, 1 / len(instantes))
+                cara = (0.33, 0.18, 0.67, 0.44) if not f.objeto else (0.2, 0.1, 0.8, 0.6)
+                tapa(x0 + fw * cara[0], y0 + fh * cara[1], x0 + fw * cara[2], y0 + fh * cara[3], 5 / len(instantes))
+        for q in self.escrito:
+            tapa(*q, 30)
+        arriba, abajo = (200, 1335) if self.v else (30, 935)
+        mejor = None
+        for escala in (1.0, 0.85, 0.7):
+            rx, ry = w * escala / 2, h * escala / 2
+            for cy in np.arange(arriba + ry, max(arriba + ry, abajo - ry) + 1, paso):
+                for cx in np.arange(30 + rx, self.A - 30 - rx + 1, paso):
+                    tapado = pesa[((xs - cx) / rx) ** 2 + ((ys - cy) / ry) ** 2 <= 0.81].sum()
+                    cuesta = tapado + 1.2 * math.hypot(cx - cerca[0], cy - cerca[1]) / self.H + 1.5 * (1 - escala)
+                    if mejor is None or cuesta < mejor[0]:
+                        mejor = (cuesta, float(cx), float(cy), escala)
+        return mejor[1:]
 
     def tiembla(self, t, fuerza) -> None:
         a = 13 * fuerza
@@ -557,13 +622,32 @@ class Toma:
         f.p.update(scaleX=0.1, scaleY=0.1)
         f.a(t0, t1 - t0, "power2.in", scaleX=1, scaleY=1)
 
-    def grunido(self, t0, t1, x, y, i, mira) -> None:
-        p, px = self.d.arte.p, round(self.u * 0.42 * K)
-        art = self.d.arte.dibujo(("grunido", px, i % 4, mira), lambda: _grunido(px, p["claro"], p["oscuro"], p["tinta"]["acento"], i, mira > 0))
-        f = self._pon({**art, "aire": 0}, x, y, 60, t0, t1, 1, True, True)
-        f.p.update(scaleX=0.2, scaleY=0.2)
-        f.a(t0, 0.14, "back.out(2.2)", scaleX=1, scaleY=1, rotation=-4 * mira)
+    def grunido(self, t0, t1, quien: Fig, i) -> None:
+        """El globo con lo que se gritan, junto a la cara de `quien`."""
         self.suena(t0, "murmullo", 0.24)
+        self.estallidos.append(lambda: self._grita(t0, t1, quien, i))
+
+    def _grita(self, t0, t1, quien: Fig, i) -> None:
+        """Pegado al cuadro, como la palabra del golpe. Dura lo que su plano, y sin quien grita a la vista no hay globo."""
+        cortes = [t0, *(q["t"] for q in self.tomas if t0 < q["t"] < t1), t1]
+        a, b = max(zip(cortes, cortes[1:]), key=lambda x: x[1] - x[0])
+        dx, dy = quien.donde(a + 0.2)
+        px_, py = (quien.sitio[k] + d for k, d in ((0, dx), (1, dy)))
+        cx, cy, s = self._en_pantalla(px_ + quien.w * (0.5 if not quien.objeto else 0.3 if quien.mira < 0 else 0.7), py + quien.h * 0.3, a + 0.2)
+        if b - a < 0.3 or not 0 < cx < self.A or not 0 < cy < self.H:
+            return
+        p, px = self.d.arte.p, round(self.u * 0.42 * K)
+        lado = 1 if cx < self.A / 2 else -1
+        art = lambda voltea: self.d.arte.dibujo(("grunido", px, i % 4, voltea), lambda: _grunido(px, p["claro"], p["oscuro"], p["tinta"]["acento"], i, voltea))
+        w, h = art(True)["w"], art(True)["h"]
+        gx, gy, escala = self._sitio_libre(a, b, (cx + lado * w * 0.5, cy - quien.h * s * 0.14 - h / 2), w, h)
+        voltea = gx > cx  # el rabo del globo, hacia quien grita
+        w, h, id = w * escala, h * escala, self.c.uid("f")
+        self.capa(f'<div class="col-pos col-globo" id="{id}" style="left:{gx - w / 2:.1f}px;top:{gy - h / 2:.1f}px;width:{w:.1f}px;height:{h:.1f}px">{self.imagen(art(voltea))}</div>', 690, None, a, b)
+        f = Fig(self, id, True, 1, 1)
+        self.figs.append(f)
+        f.p.update(scaleX=0.2, scaleY=0.2)
+        f.a(a, 0.14, "back.out(2.2)", scaleX=1, scaleY=1, rotation=-4 if voltea else 4)
 
     def flecha(self, t0, t1, x, y, abajo=True) -> None:
         px, c = round(self.u * 0.15 * K), self.d.arte.p["tinta"]["acento"]
@@ -651,7 +735,15 @@ class Toma:
         topey = (self.H * lugares.AIRE * 0.55 + (1 - 1 / s) * self.H / 2) / 0.95
         return max(-topex, min(topex, cx)) * k, max(-topey, min(topey, cy)) * k
 
-    def _camara(self) -> None:
+    def _corrida(self, p: dict, z: float, hondo: float) -> tuple[float, float, float]:
+        """Lo que la cámara corre y agranda una capa a su `hondo`, con el zoom `z` del plano `p`."""
+        # Lo de delante crece y se corre menos de lo que le toca: si no, un plano cerrado sería una taza enorme.
+        g, sube = (0.5, 0.45) if hondo > 1.2 else (hondo if hondo > 0.3 else hondo * 0.9, hondo)
+        cx, cy = self._encuadre(p["foco"], z)
+        s = 1 + (z - 1) * g
+        return -cx * min(hondo, 0.55 if hondo > 1.2 else hondo) * s, -cy * sube * s, s
+
+    def _planos(self) -> None:
         # Nada se queda quieto más de 3,4 s: un plano largo se parte en dos tamaños.
         ps = sorted(self.planos, key=lambda p: p["t"]) or [{"t": self.t0, "z": 1.0, "hasta": 1.06, "foco": (0, 0.5)}]
         ps[0]["t"] = self.t0
@@ -663,17 +755,14 @@ class Toma:
                 z = p["z"] * 1.36 if p["z"] < 1.5 else max(1.0, p["z"] * 0.66)
                 ps.insert(k + 1, {"t": fr(p["t"] + (fin - p["t"]) * 0.52), "z": z, "hasta": z * 1.05, "foco": p["foco"]})
             k += 1
+        self.tomas = ps
+
+    def _camara(self) -> None:
+        ps = self.tomas
         for id, hondo in self.capas:
-            # Lo de delante crece y se corre menos de lo que le toca: si no, un plano cerrado sería una taza enorme.
-            g, sube = (0.5, 0.45) if hondo > 1.2 else (hondo if hondo > 0.3 else hondo * 0.9, hondo)
             for i, p in enumerate(ps):
                 fin = ps[i + 1]["t"] if i + 1 < len(ps) else self.sale
-                de, a = [], []
-                for z in (p["z"], p["hasta"]):
-                    cx, cy = self._encuadre(p["foco"], z)
-                    s = 1 + (z - 1) * g
-                    par = (-cx * min(hondo, 0.55 if hondo > 1.2 else hondo) * s, -cy * sube * s, s)
-                    (de if not de else a).extend(par)
+                de, a = (list(self._corrida(p, z, hondo)) for z in (p["z"], p["hasta"]))
                 if self.corre and (id, hondo) in self.fondos:
                     total = self.sale - self.t0
                     for par, t in ((de, p["t"]), (a, fin)):
@@ -788,6 +877,7 @@ class Toma:
         top = 228 if self.v else 66
         if grande:  # dentro de lo que enseña la cuadrícula del perfil
             cx, top = (490, 300) if self.v else (520, self.H * 0.46 - h / 2)
+        self.escrito.append((cx - w / 2, top, cx + w / 2, top + h))
         id = self.c.uid("f")
         giro = (-2.2, 1.6, -1.2)[self.k % 3] if forma != "cinta" else (-1.4, 1.0)[self.k % 2]
         cinta = d.arte.hoja(("cinta", p["cinta"]), lambda: papel.cinta(round(130 * K), round(42 * K), p["cinta"], 5))
@@ -805,6 +895,9 @@ class Toma:
 
     def cerrar(self) -> None:
         for hace in self.pendientes:
+            hace()
+        self._planos()
+        for hace in self.estallidos:
             hace()
         for f in self.figs:
             if f.inicio or any(f.p[k] != v for k, v in (("x", 0), ("y", 0), ("rotation", 0), ("scaleX", 1), ("scaleY", 1))):
@@ -945,6 +1038,7 @@ class Director:
                 lado = 150 if v else 140
                 x = (90 if v else 70) if s < 0 else A - (170 if v else 70) - lado
                 y = 238 if v else 56
+                o.escrito.append((x, y, x + lado, y + lado * 1.62))
                 art = (self.arte.pieza(self.archivo_de_pose(q, "busto-cerrada"), lado * 1.25, s > 0, recorta=False) if not o.es_cosa(quien) else self.arte.cosa(q, lado * 0.62, s > 0))
                 k = min(1.0, lado * 0.95 / art["w"])
                 id = c.uid("f")
@@ -970,6 +1064,8 @@ class Director:
             x, y = (84 if v else 74), (250 if v else 62)
             if o.e.get("letrero") and v:
                 y = 480
+            if o.g < o.t0 + 1.9:  # después ya se fue
+                o.escrito.append((x, y, x + ancho, y + tam * 1.62))
             o.capa(f'<div class="col-pos col-etiqueta" id="{id}" style="left:{x}px;top:{y}px;width:{ancho:.0f}px;height:{tam * 1.62:.0f}px;font-size:{tam}px"><u></u>'
                    f'<span{caja(ancho - tam * 1.5, tam, aspecto.FUENTES[fuente][1])}>{esc(texto)}</span></div>', 795, None, o.t0 + (0.45 if est != "instructivo" else 0.1), pieza="texto")
             f = Fig(o, id, True, 1, 1)
@@ -977,8 +1073,8 @@ class Director:
             f.p.update(rotation=-60, y=-60)
             f.a(o.t0 + 0.46, 0.24, "back.out(1.6)", rotation=3, y=0)
             f.a(o.t0 + 0.72, 0.4, "elastic.out(1,.4)", rotation=-2)
-            if v:  # ya se leyó: se va antes de que el plano se acerque y tape a nadie
-                f.a(o.t0 + 1.7, 0.26, "power2.in", rotation=-24, y=-420)
+            # Ya se leyó: se va antes de que el plano se acerque y tape a nadie.
+            f.a(o.t0 + 1.7, 0.26, "power2.in", rotation=-24, y=-420 if v else -240)
 
 
 # Con los recortes del usuario: si le falta una pose, las que más se le parecen, en orden. Al final van los nombres que tenían
@@ -995,7 +1091,7 @@ PARECIDAS = {
 
 def estilo_de_subtitulos(a: dict) -> dict:
     """La letra de los subtítulos, como la pide `grupos_de_lineas` de subtitulos.py."""
-    return {"archivo": aspecto.FUENTES[aspecto.LETRAS[a["letra"]]["texto"]][0], "tam_v": 0.056, "tam_h": 0.027, "lados": 90, "palabras": 4}
+    return {"archivo": aspecto.FUENTES[aspecto.LETRAS[a["letra"]]["texto"]][0], "tam_v": 0.056, "tam_h": 0.0315, "lados": 90, "palabras": 4}
 
 
 def subtitulos(d: Director, lineas: list, ancho: int) -> None:
