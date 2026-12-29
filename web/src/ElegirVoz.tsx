@@ -69,8 +69,10 @@ const origenDe = (it: { motor: Motor; uso?: string }) => it.uso ?? conOrigen(it.
 const LOGO: Record<Motor, string> = { 'ai-studio': 'gemini', fish: 'fish', elevenlabs: 'elevenlabs' }
 /** Las voces tuyas guardadas en esta computadora (`server/voz/apis.ts`, `TUYA`): se pueden quitar desde el menú. */
 const TUYA = 'tuya-'
-/** Con qué frase se prueba una voz que no trae muestra, si no escribiste la tuya. Va al proveedor: no cambia de idioma. */
+/** Con qué frase se prueba una voz que no trae muestra, si no escribiste la tuya. Va al proveedor: es del idioma del video. */
 const FRASE_BASE = 'Hola, así sonaría tu video con esta voz.'
+/** La de un video en inglés. */
+const FRASE_BASE_EN = 'Hi, this is how your video would sound with this voice.'
 const RECIENTES = 'voz-recientes'
 const FAVORITAS = 'voz-favoritas'
 const FRASE = 'voz-frase'
@@ -188,7 +190,7 @@ class Avisa extends Error {
 }
 
 /** Lo que se oye: un solo audio a la vez; las muestras ya bajadas (al pasar por encima) suenan sin esperar. */
-function useOir(frase: string) {
+function useOir(frase: string, ingles: boolean) {
   const [sonando, setSonando] = useState<string>()
   const [cargando, setCargando] = useState<string>()
   // Cómo se dice, y no el texto: se vuelve a decir si la app cambia de idioma.
@@ -233,7 +235,7 @@ function useOir(frase: string) {
 
   /** La muestra (o la frase), si hace falta pedirla. */
   async function url(it: Item): Promise<string> {
-    const texto = frase.trim() || (it.muestra ? '' : FRASE_BASE)
+    const texto = frase.trim() || (it.muestra ? '' : ingles ? FRASE_BASE_EN : FRASE_BASE)
     if (!texto && it.muestra) return local(it.muestra)
     if (it.bloqueo) throw new Avisa(() => textos('voz').fraseConPago(it.nombre))
     const clave = `${it.valor}\n${texto}`
@@ -433,7 +435,7 @@ function Panel(props: {
   const [aQuitar, setAQuitar] = useState('')
   const campo = useRef<HTMLInputElement>(null)
   const lista = useRef<HTMLDivElement>(null)
-  const oir = useOir(frase)
+  const oir = useOir(frase, e?.idioma === 'en')
 
   // `t` cambia con el idioma: las filas llevan texto.
   const todas = useMemo(() => itemsDeVoz(e), [e, t])
@@ -449,6 +451,7 @@ function Panel(props: {
   const buscando = !!busqueda.trim() || !!tono || !!genero || filtro !== 'todas'
 
   // Buscando, también en toda la biblioteca de Fish Audio (lo que no está ya en el menú).
+  const ingles = e?.idioma === 'en'
   const conFish = !!e?.motores?.fish?.llave
   useEffect(() => {
     const q = busqueda.trim()
@@ -456,13 +459,15 @@ function Panel(props: {
     if (!conFish || q.length < 3 || (filtro !== 'todas' && filtro !== 'fish')) return
     setBuscandoFuera(true)
     const reloj = setTimeout(() => {
-      api<{ motor: ProveedorVoz; voces: VozApi[] }[]>(`/api/voz/buscar?q=${encodeURIComponent(q)}`)
+      api<{ motor: ProveedorVoz; voces: VozApi[] }[]>(
+        `/api/voz/buscar?q=${encodeURIComponent(q)}${ingles ? '&idioma=en' : ''}`
+      )
         .then((r) => setDeFuera(r.flatMap((g) => g.voces.slice(0, 8).map((v) => ({ motor: g.motor, voz: v })))))
         .catch(() => {})
         .finally(() => setBuscandoFuera(false))
     }, 350)
     return () => (clearTimeout(reloj), setBuscandoFuera(false))
-  }, [busqueda, filtro, conFish])
+  }, [busqueda, filtro, conFish, ingles])
 
   /** Las letras que te quedan este mes, para decirlas sobre las de ElevenLabs que sirven con tu plan gratis. */
   const letras = e?.motores?.elevenlabs?.plan?.letras

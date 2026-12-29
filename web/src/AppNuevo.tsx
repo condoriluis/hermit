@@ -331,10 +331,12 @@ export function NewSession(props: {
   const [detalle, setDetalle] = useStored<boolean>('estilo-detalle', !matchMedia(BAJA).matches)
   // Lo que depende de un servicio (`Encargo.tsx`), como lo recuerda la card. No se cambia solo: si el servicio aún no
   // contesta, el mensaje lo espera, y si no se puede usar se dice a su lado y lo decide el usuario.
-  const servicios = useServicios(card)
+  const servicios = useServicios(card, idioma)
   const tEncargo = useTextos('composer').encargo
   // La voz: mandarla tú (vacía) o que el agente la genere en AI Studio, Fish Audio o ElevenLabs (`Voz.tsx`).
+  // Las de un video en inglés son otras: se recuerda aparte.
   const [voces, setVoces] = useStored<Record<string, string>>('voz', {})
+  const deVoz = idioma === 'en' ? `${card.id} en` : card.id
   // La música de fondo, en el compositor de los estilos que la saben poner (`card.musica`): '' es sin música, 'auto' la
   // elige el agente de la biblioteca y el nombre de una pista la fija (`card.musicaPistas`). Sin tocarla va sin música, o
   // con la del estilo si la card la lleva de serie (`musicaDeSerie`).
@@ -347,7 +349,7 @@ export function NewSession(props: {
   // Los clips: con qué modelo de Flow se generan (`Flow.tsx`). Sin elegir, mandan los del estilo.
   const [clips, setClips] = useStored<Record<string, string>>('clips', {})
   const elegido: Elegido = {
-    voz: voces[card.id] ?? '',
+    voz: voces[deVoz] ?? '',
     musica: guardada === true ? 'auto' : guardada === undefined ? musicaSinElegir(card) : guardada || '',
     imagenes: imagenes[card.id] ?? imagenDeAntes,
     clips: clips[card.id] ?? ''
@@ -398,7 +400,7 @@ export function NewSession(props: {
       setDuraciones({ ...duraciones, ...n })
       if (duracionIdea) setDeIdeas({ ...deBorradores(deIdeas), [`${card.id} ${idea}`]: n[card.id] })
     },
-    voz: (n: Record<string, string>) => setVoces({ ...voces, ...n }),
+    voz: (n: Record<string, string>) => setVoces({ ...voces, [deVoz]: n[card.id] }),
     musica: (n: Record<string, string>) => setMusicas({ ...musicas, ...n }),
     imagenes: (n: Record<string, string>) => setImagenes({ ...imagenes, ...n }),
     clips: (n: Record<string, string>) => setClips({ ...clips, ...n })

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Card, EstadoVoz, ProveedorVoz, VozApi } from '../../shared/types'
 import { lineaVoz, MOTORES, motorDe } from '../../shared/voz'
-import { idioma } from '../../shared/idioma'
+import { idioma, type IdiomaPieza } from '../../shared/idioma'
 import { api, subirArchivo } from './api'
 import { Picker } from './Composer'
 import { ElegirVoz, itemsDeVoz } from './ElegirVoz'
@@ -19,9 +19,16 @@ import { textos } from './textos'
 /** El estado para la app: sus errores, en el idioma de ahora. Sin `para`, el servidor los dice como al agente. */
 const ESTADO = '/api/voz?para=persona'
 
-/** El estado de la voz. Mientras esperas en Edge (o Chrome), se vuelve a preguntar cada 2 s. */
-export function useVoz() {
-  const [estado, setEstado] = useState<EstadoVoz>()
+/**
+ * El estado de la voz. Mientras esperas en Edge (o Chrome), se vuelve a preguntar cada 2 s. `pieza`: para qué son las
+ * voces, por su idioma o por su hilo; en inglés se ofrecen las que hablan inglés.
+ */
+export function useVoz(pieza: { idioma?: IdiomaPieza; hilo?: string } = {}) {
+  const suya = pieza.idioma === 'en' ? 'idioma=en' : pieza.hilo ? `hilo=${encodeURIComponent(pieza.hilo)}` : ''
+  const ruta = (r: string) => (suya ? `${r}${r.includes('?') ? '&' : '?'}${suya}` : r)
+  const [guardado, setEstado] = useState<EstadoVoz>()
+  // Recién cambiado el idioma de la pieza, el de antes no vale: tiene otras voces.
+  const estado = pieza.hilo || (guardado?.idioma === 'en') === (pieza.idioma === 'en') ? guardado : undefined
   const [error, setError] = useState<string>()
   const enIdioma = useIdioma()
   const recibir = (p: Promise<EstadoVoz>) =>
@@ -29,34 +36,44 @@ export function useVoz() {
       (e) => (setEstado(e), setError(undefined)),
       (e: Error) => setError(e.message)
     )
-  // También al cambiar de idioma: el estado trae errores escritos.
-  useEffect(() => void recibir(api(ESTADO)), [enIdioma])
+  // También al cambiar de idioma: el estado trae errores escritos. Y al cambiar el de la pieza: otras voces, y lo que
+  // llegue tarde de las de antes no cuenta.
+  useEffect(() => {
+    let vivo = true
+    api<EstadoVoz>(ruta(ESTADO)).then(
+      (e) => vivo && (setEstado(e), setError(undefined)),
+      (e: Error) => vivo && setError(e.message)
+    )
+    return () => {
+      vivo = false
+    }
+  }, [enIdioma, suya])
   useEffect(() => {
     if (!estado?.conectando) return
-    const t = setInterval(() => void recibir(api(ESTADO)), 2000)
+    const t = setInterval(() => void recibir(api(ruta(ESTADO))), 2000)
     return () => clearInterval(t)
-  }, [estado?.conectando])
+  }, [estado?.conectando, suya])
   /** Lo de Fish Audio y ElevenLabs: devuelve la promesa y falla si falla, para que su fila diga por qué. */
   const aProveedor = (p: Promise<EstadoVoz>) => p.then((e) => void setEstado(e))
   return {
     estado,
     error: error ?? estado?.error,
-    conectar: () => void recibir(api('/api/voz/conectar', {})),
+    conectar: () => void recibir(api(ruta('/api/voz/conectar'), {})),
     // Devuelve la promesa, y falla si falla, para el aviso de Google Flow; el error queda también aquí.
     desconectar: () =>
-      api<EstadoVoz>('/api/voz/desconectar', {}).then(
+      api<EstadoVoz>(ruta('/api/voz/desconectar'), {}).then(
         (e) => void (setEstado(e), setError(undefined)),
         (x: Error) => {
           setError(x.message)
           throw x
         }
       ),
-    llave: (p: ProveedorVoz, llave: string | null) => aProveedor(api(`/api/voz/${p}/llave`, { llave })),
-    releer: (p: ProveedorVoz) => aProveedor(api(`/api/voz/${p}/voces`, {})),
+    llave: (p: ProveedorVoz, llave: string | null) => aProveedor(api(ruta(`/api/voz/${p}/llave`), { llave })),
+    releer: (p: ProveedorVoz) => aProveedor(api(ruta(`/api/voz/${p}/voces`), {})),
     /** Clona tu voz y devuelve el estado nuevo, con ella entre las tuyas. */
     clonar: async (p: ProveedorVoz, nombre: string, audio: File): Promise<EstadoVoz> => {
       const q = new URLSearchParams({ nombre, archivo: audio.name })
-      const r = await subirArchivo<EstadoVoz>(`/api/voz/${p}/clonar?${q}`, audio, audio.type || 'audio/wav')
+      const r = await subirArchivo<EstadoVoz>(ruta(`/api/voz/${p}/clonar?${q}`), audio, audio.type || 'audio/wav')
       const error = textos('base').respondio(r.status)
       if (!r.ok) throw new Error(r.datos?.error ?? error)
       // Lo que no es JSON se enseña como el error de la voz, aunque el estado sea bueno.
@@ -65,9 +82,9 @@ export function useVoz() {
       return datos
     },
     /** Una voz hallada buscando en la biblioteca de Fish Audio: queda en el menú con su nombre. */
-    elegirDeBiblioteca: (p: ProveedorVoz, v: VozApi) => aProveedor(api(`/api/voz/${p}/elegir`, { voz: v })),
+    elegirDeBiblioteca: (p: ProveedorVoz, v: VozApi) => aProveedor(api(ruta(`/api/voz/${p}/elegir`), { voz: v })),
     /** Quita una voz tuya guardada en esta computadora (`tuya-…`), con su grabación. */
-    quitarTuya: (p: ProveedorVoz, id: string) => aProveedor(api(`/api/voz/${p}/quitar`, { id }))
+    quitarTuya: (p: ProveedorVoz, id: string) => aProveedor(api(ruta(`/api/voz/${p}/quitar`), { id }))
   }
 }
 
@@ -152,11 +169,14 @@ const ULTIMA = 'voz-hilo'
  * Fish Audio o ElevenLabs. Sin ninguna conectada, ofrece conectar Google ahí mismo. `onGenerar` recibe el mensaje para
  * el agente, con la línea `Voz:`.
  */
-export function GenerarVoz({ onGenerar }: { onGenerar(texto: string): Promise<void> }) {
+export function GenerarVoz({ hilo, onGenerar }: { hilo: string; onGenerar(texto: string): Promise<void> }) {
   const t = useTextos('voz')
-  const voz = useVoz()
+  const voz = useVoz({ hilo })
   const e = voz.estado
-  const [elegida, setElegida] = useState(() => recordado(ULTIMA) ?? '')
+  // La de los videos en inglés se recuerda aparte.
+  const ultima = e?.idioma === 'en' ? `${ULTIMA}-en` : ULTIMA
+  const [cambiada, setElegida] = useState<string>()
+  const elegida = cambiada ?? recordado(ultima) ?? ''
   const [mandando, setMandando] = useState(false)
   if (!e) return null
   const conApi = PROVEEDORES.some((p) => e.motores?.[p]?.llave && e.motores[p].voces.length)
@@ -180,7 +200,7 @@ export function GenerarVoz({ onGenerar }: { onGenerar(texto: string): Promise<vo
         voz={voz}
         etiqueta={valor ? t.vozElegida(etiqueta(e, valor)) : t.voz}
         valor={valor}
-        onCambio={(x) => (recordar(ULTIMA, x), setElegida(x))}
+        onCambio={(x) => (recordar(ultima, x), setElegida(x))}
       />
       <button
         className="primary small"

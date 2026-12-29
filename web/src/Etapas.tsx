@@ -368,6 +368,7 @@ function Entrega({ sessionId, etapa }: { sessionId: string; etapa: Avance['etapa
       )}
       {voz && !file && (
         <GenerarVoz
+          hilo={sessionId}
           onGenerar={async (text) => {
             try {
               await mandar(sessionId, { text, steer: true, permitirEspera: true }, 'fuera')

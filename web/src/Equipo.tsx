@@ -145,6 +145,13 @@ export function TuEquipo() {
                   </button>
                 ))}
             </Fila>
+            {e.ingles && (
+              <Fila
+                icono="microfono"
+                nombre={t.vozIngles}
+                detalle={(e.ingles.listo ? t.vozInglesLista : t.vozInglesSeBaja)(Math.round(e.ingles.bytes / 1e6))}
+              />
+            )}
             <Fila
               icono="video"
               nombre={t.render}
