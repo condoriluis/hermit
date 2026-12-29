@@ -43,6 +43,7 @@ import { bytes, cuerpo, falla, responderError } from '../http.ts'
 import { integrado } from '../navegador-agente.ts'
 import { textos } from '../textos/index.ts'
 import { decir, fallo, vozPorApi } from './apis.ts'
+import { botonDeBajar, controlesALaVista } from './descarga.ts'
 import { enviarAudio, muestras } from './muestras.ts'
 
 /**
@@ -63,7 +64,8 @@ import { enviarAudio, muestras } from './muestras.ts'
  * desde el último WAV de ese sitio (`.huella`), no se pide nada.
  *
  * Los botones se buscan por su texto en inglés, que es como sale AI Studio en cualquier idioma de la cuenta (solo
- * cambian los de la cuenta y el de cerrar el panel). Si la página cambia, falla con una captura en `data/voz/error.png`.
+ * cambian los de la cuenta y el de cerrar el panel). Si la página cambia, falla con una captura en `data/voz/error.png`
+ * y los nombres de sus controles en `error.txt`.
  *
  * Las voces de Fish Audio y ElevenLabs (`fish:<id>`, `elevenlabs:<id>`) van por su API, con la llave de cada quien
  * (`apis.ts`): no pasan por la página ni esperan su fila, y dejan el WAV en el mismo sitio, con la misma huella.
@@ -669,10 +671,8 @@ export function voz(
       // Llega por partes (la página ya reproduce el principio): Download baja lo que haya, así que se espera a que acabe.
       const corte = await r.finished()
       if (corte) throw fallo('cortada', String(corte))
-      const bajar = p.page.getByRole('button', { name: 'Download' }).first()
-      await bajar.waitFor({ timeout: 120_000 }).catch(async () => {
-        throw fallo('sinAudio', await avisos(p.page))
-      })
+      const bajar = await botonDeBajar(p.page, 120_000)
+      if (!bajar) throw fallo('sinAudio', await avisos(p.page))
       // El botón sale antes de que el audio esté listo, y ese primer clic no baja nada: se repite hasta que baje.
       let wav: { ruta: string; segundos: number } | null = null
       for (let i = 0; i < 10 && !wav; i++) {
@@ -695,6 +695,7 @@ export function voz(
       t.error = primeraLinea(e)
       t.fallo = e
       await p.page.screenshot({ path: join(carpeta, 'error.png') }).catch(() => {})
+      guardar(join(carpeta, 'error.txt'), await controlesALaVista(p.page).catch(() => ''))
     } finally {
       rmSync(bajada, { recursive: true, force: true })
       await p.soltar()
