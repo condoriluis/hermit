@@ -668,13 +668,13 @@ de una Hermit de verdad, abajo:
 En una Hermit de verdad, la instalada del usuario (29 de diciembre, Windows 11, i5-12400, Node 22.23.2), con
 `npm run medir-datos` (medianas):
 
-| Qué                                              | Tiempo            |
-| ------------------------------------------------ | ----------------- |
-| Cargar las fichas de sus 8 hilos                 | 0,78 ms           |
-| Buscar en 9,5 MB de historiales                  | 7,46 ms           |
-| Leer · convertir la cola de redes, de 25         | 0,29 ms · 0,03 ms |
-| Guardar esa cola (18,3 KB), sin y con `fsync`    | 0,82 ms · 2,93 ms |
-| Guardar una ficha (457 B), sin y con `fsync`     | 0,65 ms · 4,94 ms |
+| Qué                                           | Tiempo            |
+| --------------------------------------------- | ----------------- |
+| Cargar las fichas de sus 8 hilos              | 0,78 ms           |
+| Buscar en 9,5 MB de historiales               | 7,46 ms           |
+| Leer · convertir la cola de redes, de 25      | 0,29 ms · 0,03 ms |
+| Guardar esa cola (18,3 KB), sin y con `fsync` | 0,82 ms · 2,93 ms |
+| Guardar una ficha (457 B), sin y con `fsync`  | 0,65 ms · 4,94 ms |
 
 **SQLite no entra** (decisión del dueño, Spec 7, #6): no ganaría nada que se note, y pasar los hilos y las colas de la
 gente a otro formato tiene su riesgo. `guardar()` sigue sin `fsync`: ya escribe a un temporal y reemplaza. Si los datos de
