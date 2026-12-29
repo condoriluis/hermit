@@ -168,6 +168,13 @@ def poner_entradas(momentos_t: list[dict], habla: list[tuple[float, float, str]]
             while any(abs(fuera[n] - y) < 0.2 for j, y in enumerate(fuera) if j != n):
                 fuera[n] += 0.1
         m["entra"] = [round(x, 3) for x in fuera]
+        if t == "preguntas":  # y cuándo se dice cada palabra suya, si se dice tal cual
+            dichas = [a[2] for a in suena]
+            m["dicho"] = []
+            for q in cosas:
+                suyas = ["".join(palabras_de(w)) for w in q.split()]
+                j = next((j for j in range(len(dichas) - len(suyas) + 1) if dichas[j:j + len(suyas)] == suyas), None)
+                m["dicho"].append(None if j is None else [round(max(desde, a[0] - 0.05), 3) for a in suena[j:j + len(suyas)]])
 
 
 class Toma:
@@ -593,7 +600,9 @@ def cronologia(o: Toma, srcs: list, van: dict) -> None:
     horas = [reloj_de(h["cuando"]) for h in hitos]
     corre_ = all(horas)
     eje = 236 if o.v else 432
-    ini, fin = ((430 if d.get("titulo") else 210), 1312) if o.v else (96, W - 120)
+    # Con lo que se acerca la cámara, la última etiqueta no llega al subtítulo ni ninguna al borde.
+    ini, fin = ((430 if d.get("titulo") else 210), 1272) if o.v else (96, W - 120)
+    ancha = 626
     paso = (fin - ini) / n_
     # Dónde está cada cosa a lo largo del camino.
     pos = [ini + paso * k + (min(paso / 2, 96) if o.v else 90) for k in range(n_)]
@@ -665,12 +674,12 @@ def cronologia(o: Toma, srcs: list, van: dict) -> None:
     # Cada hora, en su etiqueta, atada a su sitio.
     apretada = o.v and paso < 190
     # La hora, del mismo tamaño en todas: el de la que menos cabe.
-    cabe_hora = lambda h: (640 if o.v else min(560, paso - 44)) - 56 - (130 if h.get("dibujo") else 0)
+    cabe_hora = lambda h: (ancha if o.v else min(560, paso - 44)) - 56 - (130 if h.get("dibujo") else 0)
     tam_hora = min(letra_que_cabe(h["cuando"].upper() if o.epoca["mayus"] else h["cuando"], o.epoca["titulo"], 64 if o.v else 92, cabe_hora(h), 1) for h in hitos)
     for k, ((que, f), t) in enumerate(zip(filas, llegan)):
         ax, ay = en(pos[k])
         cosa_ = f.get("dibujo") if que == "hito" and not apretada else None
-        ancho = 640 if o.v else min(560, paso - 44)
+        ancho = ancha if o.v else min(560, paso - 44)
         libre = ancho - 56 - (130 if cosa_ and o.v else 0)
         if que == "hueco":
             texto, i1, alto_ = o.el("exp-nadie", f["texto"], 60, libre, 2 if o.v else 3)
@@ -684,7 +693,7 @@ def cronologia(o: Toma, srcs: list, van: dict) -> None:
             b, i2, h2 = o.el("exp-tinta", f["que"], 46 if o.v else 54, libre, 2 if o.v else 4)
             ids, dentro, alto_ = [i1, i2], a + b, h1 + h2
         alto_ = min(alto_ + 34, paso - 18) if o.v else alto_ + 34
-        sitio = (376, ay - alto_ / 2, ancho, alto_) if o.v else (ax - 50, 566, ancho, alto_)
+        sitio = (364, ay - alto_ / 2, ancho, alto_) if o.v else (ax - 50, 566, ancho, alto_)
         cable = f"M{ax + 76:.0f} {ay:.0f}H{sitio[0] + 10}" if o.v else f"M{ax:.0f} {ay + 76:.0f}V{sitio[1] + 10}"
         ic = o.c.uid("eti")
         o.dibuja(f'<g id="{ic}-h"><path class="exp-hilo-sombra" transform="translate(4 8)" d="{cable}"/><path class="exp-hilo" d="{cable}"/></g>', 5, suelta=True)
@@ -997,7 +1006,10 @@ def teoria(o: Toma, srcs: list, van: dict) -> None:
     tq, aq = 76, dentro
     while tq > MINIMA and renglones(d["que"].upper() if o.epoca["mayus"] else d["que"], o.epoca["titulo"], tq, aq) * tq * o.epoca["alto"] > (128 if o.v else 220):
         tq -= 2
-    que = o.el("exp-tinta", d["que"], tq, aq, 4, "titulo")
+    raya = o.c.uid("raya")
+    que = o.el("exp-tinta", d["que"], tq, aq, 4, "titulo", f'<span class="exp-pluma" id="{raya}">{esc(d["que"])}</span>')
+    # Hasta que llega la primera razón, la pluma subraya la teoría: si no, eran dos segundos de una ficha sola.
+    o.a_(f"#{raya}", 'backgroundSize:"0% 0.12em"', 'backgroundSize:"100% 0.12em"', 0.75, max(0.6, min(llegan) - 0.75), "power1.inOut")
     seña = f'<div class="exp-seña">{cosa(d["dibujo"], o.c.uid("cosa"))}</div>'
     letras = f"{'' if o.v else seña}{chapa[0]}{que[0]}"
     o.capa(columna(letras, giro, "exp-medio exp-de-teoria" + ("" if o.v else " exp-ejes")), 5, ficha_)
@@ -1277,7 +1289,14 @@ def preguntas(o: Toma, srcs: list, van: dict) -> None:
         tam = 96 if sueltas == 1 else 76
         while tam > MINIMA and renglones(q.upper() if o.epoca["mayus"] else q, o.epoca["titulo"], tam, s[2] - 120) * tam * o.epoca["alto"] > alto - 70:
             tam -= 2
-        letras = o.capa(columna(o.el("exp-tinta", q, tam, s[2] - 120, 5, "titulo")[0], giro, "exp-medio exp-aire"), 3, s)
+        # Se escribe con la voz: cada palabra, cuando se dice. Al acabar, la pluma la subraya.
+        suyas, raya = [(o.c.uid("w"), w) for w in q.split()], o.c.uid("raya")
+        dentro = f'<span class="exp-pluma" id="{raya}">' + " ".join(f'<span id="{i}">{esc(w)}</span>' for i, w in suyas) + "</span>"
+        letras = o.capa(columna(o.el("exp-tinta", q, tam, s[2] - 120, 5, "titulo", dentro)[0], giro, "exp-medio exp-aire"), 3, s)
+        cuando = (o.m.get("dicho") or [None] * sueltas)[n] or [llegan[n] + 0.36 * k for k in range(len(suyas))]
+        for (i, _), t in zip(suyas, cuando):
+            o.a_(f"#{i}", "opacity:0", "opacity:1", t, 0.18, "none")
+        o.a_(f"#{raya}", 'backgroundSize:"0% 0.12em"', 'backgroundSize:"100% 0.12em"', cuando[-1] + 0.4, max(0.3, min(0.9, o.dura - cuando[-1] - 0.6)), "power1.inOut")
         # Las que hay están siempre en medio: cada una que entra empuja a las de antes hacia arriba.
         sube = lambda j: (sueltas - 1 - j) * (alto + 26) / 2
         camino_ = [(0.0, sube(n) + (90 if n else 0)), *([(llegan[n], sube(n))] if n else []), *((llegan[j], sube(j)) for j in range(n + 1, sueltas))]

@@ -13,6 +13,8 @@ Vista = tuple[float, float, float]
 ENTRE, ENTRE_ZONAS = 58, 120
 # De más lejos no se distingue ninguna pieza; de más cerca, se ve el grano.
 LEJOS, CERCA = 0.12, 2.4
+# Lo que se acerca la cámara por segundo mientras se mira algo, y hasta cuánto: la letra no llega a los bordes.
+ACERCA, ACERCA_TOPE = 0.02, 0.1
 
 
 def acomodar(cajas: list[Caja | None], zonas: list[int], formato: tuple[int, int], azar) -> list[tuple[float, float] | None]:
@@ -106,9 +108,9 @@ class Camara:
                 else:
                     self.tramos.append((t, llega, esta, v, "power3.inOut"))
             if fin - llega > self.cuadro:
-                k = 1 + min(0.075, 0.014 * (fin - llega))
-                esta = (v[0], v[1], v[2] * k)
-                self.tramos.append((llega, fin, v, esta, "sine.inOut"))
+                # A paso parejo: con una curva suave se quedaba clavada al llegar y al irse, un segundo o más cada vez.
+                esta = (v[0], v[1], v[2] * (1 + min(ACERCA_TOPE, ACERCA * (fin - llega))))
+                self.tramos.append((llega, fin, v, esta, "none"))
             else:
                 esta = v
         return self.tramos
