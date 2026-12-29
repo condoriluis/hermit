@@ -12,39 +12,48 @@ import { pathToFileURL } from 'node:url'
 const REPO = join(import.meta.dirname, '..')
 
 /**
- * Los segundos que tardan los archivos más lentos en la máquina más lenta (macos-15-intel, diciembre de 2026). Es solo
- * para repartir: un archivo que no está aquí cuenta `RESTO`, y corre igual.
+ * Lo que pesa cada archivo lento, en segundos medidos en Linux con cuatro núcleos (diciembre de 2026): los de procesador
+ * o los de reloj, los que sean más. Por reloj solo, una parte juntaba todos los de FFmpeg, que usa varios núcleos, y se
+ * estorbaban: en la Mac Intel tardaban el doble. Es solo para repartir: un archivo que no está aquí cuenta `RESTO`, y
+ * corre igual.
  */
 const SEGUNDOS: Record<string, number> = {
-  'server/unir-montaje.test.ts': 1105,
-  'server/mapas-animados.test.ts': 560,
-  'server/top-puestos.test.ts': 450,
-  'server/en-vivo.test.ts': 215,
-  'server/mapas-animados-revision.test.ts': 215,
-  'server/clips-propio.test.ts': 215,
-  'server/unir-cache.test.ts': 205,
-  'server/historia-real.test.ts': 195,
-  'server/audio-del-maestro.test.ts': 165,
-  'web/src/deshacer-turno.test.ts': 145,
-  'server/stickman-unicos.test.ts': 140,
-  'web/src/estudio-renders.test.ts': 130,
-  'server/por-dentro.test.ts': 115,
-  'server/politica.test.ts': 110,
-  'server/explicativo-capas.test.ts': 105,
-  'server/unir-ffmpeg7.test.ts': 105,
-  'server/novela-28j.test.ts': 100,
-  'server/clips-editables.test.ts': 95,
-  'web/src/chat-accesible.test.ts': 90,
-  'server/datos-animados.test.ts': 80,
-  'web/src/mandar.test.ts': 75,
-  'server/requisitos-paquetes.test.ts': 70,
-  'server/expediente-crimen.test.ts': 65,
-  'server/monetizar.test.ts': 60,
-  'server/exportar-cancelar.test.ts': 55
+  'server/unir-montaje.test.ts': 517,
+  'server/audio-del-maestro.test.ts': 181,
+  'server/novela-28j.test.ts': 157,
+  'server/unir-cache.test.ts': 152,
+  'server/clips-propio.test.ts': 126,
+  'server/unir-ffmpeg7.test.ts': 81,
+  'server/top-puestos.test.ts': 79,
+  'server/exportar-cancelar.test.ts': 76,
+  'server/clips-editables.test.ts': 68,
+  'server/mapas-animados.test.ts': 57,
+  'server/recortes-servidor.test.ts': 56,
+  'server/historia-real.test.ts': 53,
+  'web/src/estudio-renders.test.ts': 50,
+  'server/por-dentro.test.ts': 48,
+  'server/expediente-crimen.test.ts': 48,
+  'server/mapas-animados-revision.test.ts': 37,
+  'web/src/deshacer-turno.test.ts': 34,
+  'server/explicativo-capas.test.ts': 28,
+  'server/recortes-rearmar.test.ts': 24,
+  'server/stickman-unicos.test.ts': 19,
+  'server/politica.test.ts': 19,
+  'server/narrada-mundo.test.ts': 19,
+  'web/src/ventana-pequena.test.ts': 19,
+  'web/src/chat-accesible.test.ts': 17,
+  'server/requisitos-paquetes.test.ts': 16,
+  'web/src/mandar.test.ts': 15,
+  'server/monetizar.test.ts': 14,
+  'server/datos-animados.test.ts': 10,
+  'server/mapas-animados-capas.test.ts': 9,
+  'server/skills-base.test.ts': 9,
+  'server/por-dentro-capas.test.ts': 8,
+  'web/src/reproduccion-clips.test.ts': 8
 }
-const RESTO = 4
-/** Lo que la parte 1 hace además de las pruebas (compilar la app, los scripts de las skills), por los tres archivos a la vez. */
-const DE_MAS = 450
+const RESTO = 2
+/** Lo que la parte 1 hace además de las pruebas (compilar la app, los scripts de las skills), en esos segundos. */
+const DE_MAS = 120
 
 /** Los archivos de prueba de `npm test`: los mismos patrones, leídos de `package.json`. */
 export function archivosDePrueba(): string[] {
