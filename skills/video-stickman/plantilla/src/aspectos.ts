@@ -26,10 +26,10 @@ export type Aspecto = {
   subtitulos: { fuente: string; ancho: number; tam: number; gordo: number; borde: string; activa: string; resto: string; inactiva: string; sombra: string; mayusculas: boolean };
 };
 /** el borde de la letra: la rodea entera, así que cada color se lee contra él, sea claro u oscuro lo que haya detrás. Va en
- *  dos vueltas y a pasos de 2 px: más sueltos, los trazos finos dejan huecos y el borde sale con púas */
+ *  cuatro vueltas, cada 3 px, y a pasos de 2 px: más sueltos, los trazos finos dejan huecos y el borde sale con púas */
 const vuelta = (k: string, g: number, n: number) =>
   Array.from({ length: n }, (_, i) => `${(Math.cos((i * 2 * Math.PI) / n) * g).toFixed(1)}px ${(Math.sin((i * 2 * Math.PI) / n) * g).toFixed(1)}px 0 ${k}`);
-const sombra = (k: string, g = 12) => [...vuelta(k, g / 2, 16), ...vuelta(k, g, 32), `0 0 16px ${k}`, `0 ${g + 3}px 0 ${k}`, "0 10px 24px rgba(0,0,0,0.5)"].join(", ");
+const sombra = (k: string, g = 12) => [...vuelta(k, g / 4, 8), ...vuelta(k, g / 2, 16), ...vuelta(k, g * 0.75, 24), ...vuelta(k, g, 32), `0 0 16px ${k}`, `0 ${g + 3}px 0 ${k}`, "0 10px 24px rgba(0,0,0,0.5)"].join(", ");
 
 export const ASPECTOS: Record<NombreAspecto, Aspecto> = {
   // el de siempre: pintura cálida con línea marrón
