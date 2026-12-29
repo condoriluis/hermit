@@ -927,7 +927,8 @@ def armar_mirada(c, e, m, p, cosas):
                 if mega:
                     L.tras_palabra(sale, b)
                 L.tras_persona(sale, b)
-                baja = round(H * min(0.2, max(0.0, (0.2 if VERTICAL else 0.23) - miradas.cabeza(con)))) if mega else 0
+                cabeza = miradas.cabeza(con) if mega else 0
+                baja = round(H * min(0.2 if VERTICAL else 0.26, max(0.0, (0.2 if VERTICAL else 0.34) - cabeza))) if mega else 0
                 # Si la escena se alarga, se acerca de golpe en una palabra: nada se queda quieto más de tres segundos.
                 medio = partes({**x, 't0': sale}, 2)[1] if b - sale > 2.8 else b
                 miradas.persona(c, sale, medio, con, 0.0, 26, luces['camara'], (1.0, a_), sombra=L.SOMBRA, origen=origen, baja=baja)
@@ -936,7 +937,7 @@ def armar_mirada(c, e, m, p, cosas):
                     L.planos.append(medio)
                 if mega:
                     t = max(sale, mega_en(x))
-                    L.roja(str(mega), t, b, x.get('mega_y'))
+                    L.roja(str(mega), t, b, x.get('mega_y'), round(H * cabeza) + baja)
                     e.portada = e.portada or round(t + (b - t) * 0.6, 3)
                     if t > a:
                         cambia(t, 'mega')

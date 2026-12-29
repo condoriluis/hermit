@@ -683,16 +683,23 @@ class Lugar:
         f2 = self.d['texto']
         rotulo(self.c, t, fin, f'{dibujos.FIJOS["capitulo"][self.idioma]} {n}', x, y - round(tam * (.53 * renglones + .47)), 43, f2[0], f2[2], f2[3], 50, self.tinta(), 500, **self.manera('numero'))
 
-    def roja(self, texto, t, b, y=None):
-        """La palabra roja enorme, detrás de la cabeza: la marca del estilo, en la letra del lugar."""
+    def roja(self, texto, t, b, y=None, cabeza=None):
+        """
+        La palabra roja enorme, detrás de la cabeza: la marca del estilo, en la letra del lugar. `cabeza` es el píxel donde
+        empieza ella: por encima asoman cuatro quintos de la letra, que con menos «OÍRLO» se leía «OÍPLO».
+        """
         fam, fuente, em, _ = self.d['mega']
-        y = y or round(H * (0.135 if VERTICAL else 0.19))
+        pedida, y = y, y or round(H * (0.135 if VERTICAL else 0.19))
         tam = 620 if not VERTICAL else 470
         while mide(texto.upper(), tam, fuente) > W * 0.88:
             tam -= 4
         # Entera dentro del cuadro, también con una tilde encima de la mayúscula.
-        alto = tam * (.62 if any(x in 'ÁÉÍÓÚÑÜ' for x in texto.upper()) else .40)
-        y = max(y, round(alto + H * .035))
+        alto = .62 if any(x in 'ÁÉÍÓÚÑÜ' for x in texto.upper()) else .40
+        if cabeza and not pedida:
+            # La mayúscula mide .72 y va centrada en `y`: su borde de abajo queda, como mucho, .14 por debajo de la cabeza.
+            tam = min(tam, max(150, int((cabeza - H * .035) / (alto + .22))))
+            y = min(y, round(cabeza - .22 * tam))
+        y = max(y, round(alto * tam + H * .035))
         rotulo(self.c, t, b, texto, W // 2, y, 20, fam, fuente, em, tam, ROJO, round(W * 0.88), mayus=True, entra='',
                      estilo='letter-spacing:-.03em;' + self.cuerpo_roja())
         return tam
