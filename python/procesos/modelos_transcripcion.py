@@ -33,9 +33,12 @@ class HuggingFaceModel:
     repo: str
     revision: str
     files: dict[str, int]
+    # La versión con la que se guardó por primera vez, si los mismos archivos se piden ahora por otra: así quien ya los
+    # tiene no los baja de nuevo.
+    saved_as: str = ""
 
     def folder(self, models: Path) -> Path:
-        return models / f"{self.name}-{self.revision[:8]}"
+        return models / f"{self.name}-{(self.saved_as or self.revision)[:8]}"
 
     def size(self) -> int:
         return sum(self.files.values())
@@ -105,11 +108,13 @@ WHISPER = HuggingFaceModel(
 )
 
 # El transcriptor de las computadoras sin NVIDIA (`parakeet.py`): Parakeet TDT 0.6B v3 de NVIDIA (CC-BY-4.0, se puede
-# vender), en ONNX y en int8, sin torch.
+# vender), en ONNX y en int8, sin torch. La versión es la de la etiqueta `onnx-asr-v0.13` del repo: la que se pedía antes
+# (`saved_as`) la borraron de Hugging Face, con estos mismos archivos.
 PARAKEET = HuggingFaceModel(
     name="parakeet-tdt-0.6b-v3",
     repo="istupakov/parakeet-tdt-0.6b-v3-onnx",
-    revision="8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce",
+    revision="a332dd0b85e0d8c8486ef1b833aea3e89213d725",
+    saved_as="8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce",
     files={
         "config.json": 97,
         "decoder_joint-model.int8.onnx": 18202004,
