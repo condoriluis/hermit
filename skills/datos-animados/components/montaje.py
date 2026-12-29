@@ -342,7 +342,8 @@ def _textos(mo: dict, forma: str, aspecto: str, vertical: bool, mal) -> None:
             ("texto", letras.hueco_tarjeta(vertical) if forma == "tarjeta" else letras.hueco_cifra(vertical), fuente),
             ("sub", letras.hueco_sub(vertical), "inter-700")):
         t = mo.get(campo) or ""
-        minima = letras.CIFRA_MINIMA if campo == "texto" and forma == "cifra" else letras.FIJA if campo == "nota" else letras.MINIMA
+        minima = (letras.CIFRA_MINIMA if campo == "texto" and forma == "cifra" else letras.FIJA if campo == "nota" else
+                  letras.minima_titulo(vertical, corre) if campo == "titulo" else letras.MINIMA)
         if t and not letras.cabe(t, ancho, tam, f, renglones, minima)[2]:
             mal(f"`{campo}` no cabe («{t[:40]}…», {len(t)} letras): acórtalo")
 

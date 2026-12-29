@@ -65,6 +65,10 @@ pidió ese aspecto, o es una `Serie:` que lo conserva, pon `"aspecto_fijo": true
 | `papel` | Papel claro, títulos con serifa, ciruela y azul | Historia, salud, sociedad, educación, ambiente |
 | `vivo` | Amarillo con letra gruesa, azul y rojo | Comida, deporte, cultura, curiosidades |
 
+Los subtítulos y la fuente van en el pie, una franja lisa que está en todo el video y que nada cruza; en su borde avanza lo
+que va del video. De una gráfica a otra, la nueva se descubre tras un borde de color mientras la de antes sigue a la vista:
+no hay un cuadro vacío ni un subtítulo tapado.
+
 ## Los archivos
 
 `datos.json`:
@@ -98,6 +102,7 @@ Sin `periodos`, cada fila lleva `valor`. Opcionales: `decimales`, `antes` (`"$"`
 - Un momento **sin `forma`** sigue en la misma gráfica y le cambia algo. Úsalo para que cambie cada 8 s o antes:
   `hasta` (los datos avanzan), `enfoca` (se acerca a unas filas), `ventana` (`linea`: dos periodos), `ronda` (`duelo`),
   `titulo` y `nota`. En un tramo largo el estilo se acerca y se aleja solo.
+- Los nombres de las filas, de hasta 35 letras: en vertical van en un renglón con su cifra, y uno más largo se corta.
 - `resalta`: los protagonistas, hasta tres. Llevan el mismo color en todo el video; los demás van en gris.
 - Una carrera para en cada periodo para que se lea: cuenta al menos 0,6 s de guion por periodo. Con más años de los que
   caben, deja en la tabla uno de cada dos o de cada cinco.

@@ -13,7 +13,7 @@ import { AbsoluteFill, Audio, Easing, Sequence, continueRender, delayRender, int
 import json from "./edicion.json";
 import { conCapas, cuentaEn, entradaDe, entradaEn, leerEdicion, palabraEn, rotulosDe, type Edicion, type EntradaFx } from "./edicion";
 import { Grafica, type Textos } from "./Trazos";
-import { llega, nace, suave, tope, type Grafico, type Letra, type Pais } from "./graficas";
+import { llega, suave, tope, type Grafico, type Letra, type Pais } from "./graficas";
 
 type Clip = { id: string; f0: number; f1: number; z: number; cls: string; style: string; pieza: string; html: string; editable?: boolean };
 /** Las pistas del monitor en vivo y de la línea de tiempo. El video final no las usa: su audio es la mezcla de ffmpeg. */
@@ -38,6 +38,9 @@ type Doc = {
   letra: Letra;
   paises: Record<string, Pais>;
   textos: Textos;
+  /** Desde qué altura empieza el pie, la franja lisa de los subtítulos, y los cuadros en que cambia la gráfica. */
+  pie?: number;
+  cortes?: number[];
   portada?: { titulo: string; tam: number; renglones: string[]; tamH: number; renglonesH: string[]; valores: number[]; lider: number };
 };
 
@@ -106,11 +109,12 @@ const Capas = memo(({ clips }: { clips: Clip[] }) => (
 
 const numeros = (v: string | undefined) => (v ?? "").split(" ").map(Number);
 
-/** Lo que cambia con el cuadro dentro de una capa que lleva `d` cuadros puesta y a la que le quedan `quedan`. */
-function mover(el: HTMLElement, d: number, quedan: number) {
+/** Lo que cambia con el cuadro dentro de una capa que lleva `d` cuadros puesta y a la que le quedan `quedan`. `conBorde`: la
+ *  descubre el borde de un cambio, y lo que no espera ya está puesto. */
+function mover(el: HTMLElement, d: number, quedan: number, conBorde: boolean) {
   for (const x of el.querySelectorAll<HTMLElement>("[data-entra]")) {
     const [tipo, retraso, dura] = (x.dataset.entra ?? "").split(" ");
-    const k = entradaDe(d, Number(retraso) || 0, Number(dura) || 12);
+    const k = conBorde && !Number(retraso) ? 1 : entradaDe(d, Number(retraso) || 0, Number(dura) || 12);
     // Lo que entra ya se ve en su primer cuadro: el de antes acaba de irse y la pantalla no se queda vacía.
     x.style.opacity = String(Math.min(d < (Number(retraso) || 0) ? 0 : 0.5 + 0.5 * k, x.dataset.sale ? tope(quedan / Number(x.dataset.sale)) : 1));
     x.style.transform = k >= 1 || tipo === "aparece" ? "" : tipo === "crece" ? `scale(${0.86 + 0.14 * k})` : `translateY(${(1 - k) * 12}px)`;
@@ -132,36 +136,58 @@ function mover(el: HTMLElement, d: number, quedan: number) {
   }
 }
 
-/** Los cuadros en que una gráfica descubre a la de antes; en `vivo` el cambio lo tapa el barrido. */
-const CAMBIA = { noche: 10, papel: 16, vivo: 0 }[datos.aspecto];
+/** Los cuadros en que una escena descubre a la de antes, y el grueso de la banda que va en el borde, en px. */
+const CAMBIA = { noche: 12, papel: 16, vivo: 14 }[datos.aspecto];
+const BANDA = { noche: 8, papel: 14, vivo: 72 }[datos.aspecto];
+const CORTES = datos.cortes ?? [];
 
-/** Cuánto sigue una gráfica tras su último cuadro. Si detrás viene un texto enorme (una cifra, una tarjeta), nada: ese
- *  texto ya llena el cuadro, y las dos cosas a la vez no se leerían. */
-const sigue = new Map(datos.graficos.map((g) => {
-  const despues = datos.graficos.find((x) => x.f0 === g.f1);
-  return [g.id, despues && despues.forma !== "tira" && despues.forma !== "silueta" ? CAMBIA : 0];
-}));
+/** El cambio que pasa en el cuadro `f`: en cuál empezó y por dónde va su borde, de 0 a 1. */
+const cambioEn = (f: number) => {
+  const f0 = CORTES.find((c) => f >= c && f < c + CAMBIA);
+  return f0 === undefined ? null : { f0, k: suave((f - f0 + 1) / (CAMBIA + 1)) };
+};
 
-/** Cómo entra y sale una gráfica: un borde pasa por el cuadro y a un lado queda la nueva y al otro la que se va. Así nunca
- *  hay un cuadro vacío ni dos gráficas encimadas. En `noche` baja; en `papel` va hacia la derecha. */
-function paso(g: Grafico, f: number): CSSProperties {
-  const seVa = f >= g.f1;
-  const d = f - (seVa ? g.f1 : nace(g));
-  if (d >= CAMBIA) return {};
-  const k = suave((d + 1) / (CAMBIA + 1)) * 100;
-  const [ido, falta] = [`${k.toFixed(2)}%`, `${(100 - k).toFixed(2)}%`];
-  if (datos.aspecto === "noche") return { clipPath: seVa ? `inset(${ido} 0 0 0)` : `inset(0 0 ${falta} 0)` };
-  return { clipPath: seVa ? `inset(0 0 0 ${ido})` : `inset(0 ${falta} 0 0)` };
+/** Lo que se ve de una escena en su cambio: el borde pasa por el cuadro y a un lado queda la nueva y al otro la que se va,
+ *  cada una con sus textos. Así nunca hay un cuadro vacío ni dos escenas encimadas. En `noche` baja; en los otros dos va
+ *  hacia la derecha. */
+function recorte(k: number, seVa: boolean): string {
+  const [ido, falta] = [`${(k * 100).toFixed(2)}%`, `${((1 - k) * 100).toFixed(2)}%`];
+  if (datos.aspecto === "noche") return seVa ? `inset(${ido} 0 0 0)` : `inset(0 0 ${falta} 0)`;
+  return seVa ? `inset(0 0 0 ${ido})` : `inset(0 ${falta} 0 0)`;
 }
 
-/** El barrido de color de `vivo`: cruza el cuadro en el cambio de una gráfica a otra. */
-const Barrido: FC<{ f: number }> = ({ f }) => {
-  const g = datos.graficos.find((x) => x.f0 > 0 && Math.abs(f - x.f0) < 9);
-  if (datos.aspecto !== "vivo" || !g) return null;
-  const k = (f - g.f0) / 9;
-  const x = Math.sign(k) * Math.abs(k) ** 1.6 * 104;
-  return <AbsoluteFill style={{ background: "var(--c0)", transform: `translateX(${x}%)`, zIndex: 40 }} />;
+/** La banda de color en el borde del cambio. Va por debajo del pie: nunca pasa sobre un subtítulo. */
+const Banda: FC<{ f: number }> = ({ f }) => {
+  const c = cambioEn(f);
+  if (!c) return null;
+  const donde = datos.aspecto === "noche" ? { left: 0, right: 0, height: BANDA, top: c.k * datos.alto - BANDA / 2 } : { top: 0, bottom: 0, width: BANDA, left: c.k * datos.ancho - BANDA / 2 };
+  return <div className="da-banda" style={donde} />;
 };
+
+/** El pie: la franja lisa de los subtítulos, con lo que va del video en su borde y, en vertical, las columnas de la portada
+ *  asomando abajo, donde van los botones de la red y no puede haber nada que leer. */
+const Pie: FC<{ f: number }> = ({ f }) => {
+  if (!datos.pie) return null;
+  const alto = datos.alto - datos.pie;
+  const vs = datos.alto > datos.ancho ? (datos.portada?.valores ?? []) : [];
+  return (
+    <div className="da-pie" style={{ top: datos.pie, height: alto }}>
+      <div className="da-avance" style={{ width: `${((f + 1) / datos.duracion) * 100}%` }} />
+      {vs.map((v, i) => (
+        <div key={i} className="da-columna" style={{ left: `${(i / vs.length) * 100}%`, width: `calc(${100 / vs.length}% - 12px)`, height: 330 * v }} />
+      ))}
+    </div>
+  );
+};
+
+/** Cuánto espera un subtítulo al siguiente, en cuadros: en una pausa corta no parpadea. El que se movió en el Editor acaba
+ *  donde lo dejaron. */
+const ESPERA_SUB = 15;
+function finales(clips: Clip[]): Map<string, number> {
+  const subs = clips.filter((c) => c.pieza === "subtitulo").sort((a, b) => a.f0 - b.f0);
+  const suyos = new Map(datos.clips.map((c) => [c.id, c.f1]));
+  return new Map(subs.map((c, i) => [c.id, suyos.get(c.id) === c.f1 ? Math.max(c.f1, Math.min(c.f1 + ESPERA_SUB, subs[i + 1]?.f0 ?? datos.duracion)) : c.f1]));
+}
 
 export const Datos: FC = () => {
   const frame = useCurrentFrame();
@@ -183,14 +209,20 @@ export const Datos: FC = () => {
     return c && frame >= c.f0 && (frame < c.f1 || c.f1 >= g.f1) ? (c.t[k] ?? "") : "";
   };
 
+  const hastaSub = useMemo(() => finales(vista?.clips ?? []), [vista]);
+  const cambio = cambioEn(frame);
+
   useLayoutEffect(() => {
     for (const el of raiz.current?.querySelectorAll<HTMLElement>(":scope > [data-f0]") ?? []) {
-      const [f0, f1] = [Number(el.dataset.f0), Number(el.dataset.f1)];
-      const dentro = frame >= f0 && frame < f1;
+      const [f0, f1] = [Number(el.dataset.f0), hastaSub.get(el.id) ?? Number(el.dataset.f1)];
+      const entra = cambio?.f0 === f0 && !hastaSub.has(el.id);
+      const seVa = cambio?.f0 === f1 && !hastaSub.has(el.id);
+      const dentro = (frame >= f0 && frame < f1) || seVa;
       el.style.display = dentro ? "" : "none";
-      if (dentro) mover(el, frame - f0, f1 - frame);
+      el.style.clipPath = cambio && (entra || seVa) ? recorte(cambio.k, seVa) : "";
+      if (dentro) mover(el, Math.min(frame, f1 - 1) - f0, Math.max(1, f1 - frame), CORTES.includes(f0));
     }
-  }, [frame, vista]);
+  }, [frame, vista, hastaSub, cambio]);
 
   const entrada = vista ? entradaEn(frame, datos.escenas, vista.edicion) : null;
   return (
@@ -201,15 +233,16 @@ export const Datos: FC = () => {
           <div className="da-fondo" />
           {vista
             ? datos.graficos
-                .filter((g) => frame >= g.f0 && frame < g.f1 + (sigue.get(g.id) ?? 0))
+                .filter((g) => (frame >= g.f0 && frame < g.f1) || cambio?.f0 === g.f1)
                 .map((g) => (
-                  <div key={g.id} className={`da-hoja da-${g.forma}`} style={paso(g, frame)}>
+                  <div key={g.id} className={`da-hoja da-${g.forma}`} style={cambio && (cambio.f0 === g.f0 || cambio.f0 === g.f1) ? { clipPath: recorte(cambio.k, cambio.f0 === g.f1) } : {}}>
                     <Grafica g={g} f={Math.min(frame, g.f1 - 1)} l={datos.letra} rotulo={deGrafica(g)} textos={datos.textos} paises={datos.paises} recto={datos.aspecto !== "noche"} ancho={datos.ancho} alto={datos.alto} />
                   </div>
                 ))
             : null}
           {vista ? <Capas clips={vista.clips} /> : null}
-          <Barrido f={frame} />
+          <Banda f={frame} />
+          <Pie f={frame} />
         </div>
       </AbsoluteFill>
       {entrada ? <Entrada entrada={entrada} /> : null}
