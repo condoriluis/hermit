@@ -537,3 +537,64 @@ print(json.dumps(puestas))`)
   for (const [k, l] of lineas.slice(1).entries())
     assert.ok(l[0] >= lineas[k][1] - 1e-6, `«${lineas[k][2]}» acaba en ${lineas[k][1]} y «${l[2]}» entra en ${l[0]}`)
 })
+
+// ---------- La portada sin IA ----------
+
+test('la portada dice el título del video sobre la grabación limpia, y en horizontal quien habla queda a la derecha', {
+  skip: !CROMO && 'sin Chromium (HERMIT_CHROME)'
+}, () => {
+  const proyecto = join(casa, 'con-portada')
+  mkdirSync(join(proyecto, 'public', 'assets', 'media'), { recursive: true })
+  // La «grabación»: una columna blanca en medio, donde estaría la cabeza, sobre gris.
+  const camara = join(proyecto, 'public', 'assets', 'media', 'cam_raw.mp4')
+  const filtro = 'color=gray:s=1280x720:d=2:r=10,drawbox=x=600:y=0:w=80:h=720:color=white:t=fill'
+  spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', filtro, '-pix_fmt', 'yuv420p', camara])
+  process.env.CHROME ??= CROMO
+  const r = py(
+    `
+import portada_propia as propia, miradas
+from pathlib import Path
+from PIL import Image
+raiz = Path.cwd()
+m = {"titulo": "El lago que canta", "aspecto": "luz", "momentos": [{"ve": "cara", "mega": "oírlo", "t0": 0.2, "t1": 1.4}]}
+bien = propia.hacer(raiz, m, {**m, "fin": 2.0}, miradas.DE["luz"], False)
+fila = Image.open("portada.png").convert("L").crop((700, 700, 1280, 701)).tobytes()
+blancas = [700 + k for k, v in enumerate(fila) if v > 215]
+print(json.dumps([bien, json.loads((raiz / "portada.json").read_text(encoding="utf-8")), sum(blancas) / max(1, len(blancas))]))`,
+    false,
+    proyecto
+  )
+  assert.equal(r[0], true)
+  assert.equal(r[1].titulo, 'El lago que canta')
+  assert.equal(r[1].resaltar, 'canta')
+  // El título ocupa la mitad izquierda (hasta el píxel 640): la cabeza queda fuera de ella.
+  assert.ok(r[2] > 860 && r[2] < 1000, `la cabeza cae en ${r[2]}`)
+  // En vertical el título no le cae en la cara: con su recorte, ella empieza debajo de él; sin recorte, el título va abajo.
+  const v = py(
+    `
+import portada_propia as propia, miradas, subprocess
+from pathlib import Path
+from PIL import Image
+raiz = Path.cwd()
+medios = raiz / "public" / "assets" / "media"
+# Quien habla: una figura verde que empieza a un octavo del alto, con lo demás transparente.
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=black@0:s=540x960:d=1:r=10,format=yuva420p,drawbox=x=170:y=120:w=200:h=840:color=lime@1:t=fill:replace=1",
+                "-c:v", "libvpx-vp9", "-auto-alt-ref", "0", str(medios / "recorte-x.webm")], check=True)
+x = {"ve": "cara", "mega": "oírlo", "t0": 0.2, "t1": 1.4}
+m = {"titulo": "El lago que canta", "aspecto": "luz", "momentos": [x]}
+fuera = []
+for suyo in ({"recorte_archivo": "assets/media/recorte-x.webm"}, {}):
+    bien = propia.hacer(raiz, m, {"fin": 2.0, "momentos": [{**x, **suyo}]}, miradas.DE["luz"], True)
+    im = Image.open("portada.png").convert("RGB")
+    verdes = [y for y in range(0, 1920, 4) if (c := im.getpixel((560, y)))[1] > 60 and c[1] > 2 * max(c[0], c[2])]
+    fuera.append([bien, im.size, json.loads((raiz / "portada.json").read_text(encoding="utf-8"))["posicion"], min(verdes, default=None)])
+print(json.dumps(fuera))`,
+    false,
+    proyecto
+  )
+  assert.deepEqual(v[1], [true, [1080, 1920], 1, null])
+  assert.deepEqual(v[0].slice(0, 3), [true, [1080, 1920], 0])
+  // El título más alto que cabe acaba en el píxel 877 (portada_html.mjs).
+  assert.ok(v[0][3] > 877 && v[0][3] < 960, `la cabeza empieza en ${v[0][3]}`)
+  assert.match(leer('scripts', 'hacer.py'), /portada_propia\.hacer\(/)
+})
