@@ -339,6 +339,18 @@ for (const [formato, vertical, zona] of FORMATOS) {
       for (const o of r.eventos.slice(i + 1))
         assert.ok(o.carril !== e.carril || o.x >= e.x + e.ancho || e.x >= o.x + o.ancho, 'dos eventos se tapan')
     }
+    // Hasta que llega un evento, su carril es de las líneas (aquí llegan dos a la vez); se abre poco a poco y antes de que se lea.
+    const alto = (f: number) => linea(g, f, l, rotulo).plano.h
+    assert.ok(alto(0) >= zona.h - 80, 'un hueco arriba sin eventos')
+    assert.ok(alto(300) < alto(0) - 60)
+    for (let f = 1; f <= 300; f++) assert.ok(Math.abs(alto(f) - alto(f - 1)) <= 2 * 14, `salto en ${f}`)
+    for (let f = 0; f <= 300; f++) {
+      const q = linea(g, f, l, rotulo)
+      assert.equal(q.series[1].huecos.length, 0, `«sin dato» en una línea que los tiene todos, en ${f}`)
+      for (const e of q.eventos) if (q.series[1].puntos.length > e.p) casi(e.alfa, 1, `el evento, a medias en ${f}`)
+      for (const e of q.eventos)
+        if (e.alfa > 0) assert.ok(e.y + e.tam * 0.3 <= q.plano.y, `un evento sobre las líneas en ${f}`)
+    }
     // A medio hueco: la punta se queda en su último dato y dice que falta.
     const medio = linea(g, 40 + 60 * 2.5, l, rotulo).series[0]
     assert.equal(medio.falta, true)
@@ -533,7 +545,7 @@ for (const [formato, vertical, zona] of FORMATOS) {
       for (const q of r.rotulos) {
         assert.equal(q.renglones.join(' '), 'Great Lighthouse')
         for (const t of q.renglones) assert.ok(mide(t, q.tam, l) <= q.w + 0.01)
-        dentro(zona, q.x, q.x + q.w, q.y - q.h / 2, q.y + q.h / 2, 'un nombre', 16)
+        dentro(g.zona, q.x, q.x + q.w, q.y - q.h / 2, q.y + q.h / 2, 'un nombre', 16)
       }
       separados(
         r.rotulos.map((q) => ({ y: q.y - q.h / 2, h: q.h })),
@@ -570,8 +582,11 @@ for (const [formato, vertical, zona] of FORMATOS) {
             const textos = r.leyenda.map((q) => ({ x: q.x, w: mide(q.t, q.tam, l), y: q.yTexto }))
             sinTocarse(textos, 'la leyenda')
             for (const q of textos) dentro(g.zona, q.x, q.x + q.w, q.y - nota, q.y, 'la leyenda')
-            assert.ok(Math.max(...textos.map((q) => q.y)) + 8 <= r.yLista, 'la leyenda pisa la lista')
-            const filas = vertical ? Math.max(...g.claves.map((c: { resalta: string[] }) => c.resalta.length)) : 1
+            // La lista va al lado del mapa o debajo de la leyenda: nunca encima de ninguno de los dos.
+            if (r.alLado) assert.ok(r.plano.x + r.plano.w <= r.xLista && r.xLista + r.wLista <= g.zona.x + g.zona.w + 1)
+            else assert.ok(Math.max(...textos.map((q) => q.y)) + 8 <= r.yLista, 'la leyenda pisa la lista')
+            const cuantos = Math.max(...g.claves.map((c: { resalta: string[] }) => c.resalta.length))
+            const filas = vertical || r.alLado ? cuantos : 1
             assert.ok(r.yLista + r.altoFila * filas <= g.zona.y + g.zona.h + 1, 'la lista se sale')
           }
           if (g.forma === 'partes')
@@ -657,6 +672,55 @@ for (const [formato, vertical, zona] of FORMATOS) {
     }
   })
 
+  test(`${formato}: la gráfica manda en el cuadro, y lo que la voz nombra se destaca al decirse`, () => {
+    for (const proyecto of ['bicicletas', 'frutas']) {
+      const ed = edicionDePrueba(proyecto, formato)
+      // El pie es el renglón del subtítulo y, en vertical, lo que tapan las redes (480 px, `ZONAS` de hoja.mjs).
+      assert.ok(ed.alto - ed.pie <= (vertical ? 480 + 100 : 168), `un pie de ${ed.alto - ed.pie} px`)
+      const letra = (c: { html: string }) => Number(/font-size:(\d+)px/.exec(c.html)?.[1])
+      const lineas = ed.clips.filter((c: { pieza: string }) => c.pieza === 'subtitulo')
+      assert.ok(lineas.every((c: { html: string }) => letra(c) >= (vertical ? 68 : 60)))
+      for (const g of ed.graficos) {
+        // Del título a la fuente no queda sitio sin usar: lo que gana uno se lo queda la gráfica.
+        if (vertical && !['silueta', 'tira', 'tamanos'].includes(g.forma))
+          assert.ok(g.zona.h >= 660, `${g.forma}: ${g.zona.h} px de alto`)
+        if (g.forma === 'mapa') {
+          const con = g.filas
+            .filter((q: Fila) => q.valores[0] !== null)
+            .map((q: Fila) => ed.paises[q.id].b as [number, number, number, number])
+          const [x0, x1] = [Math.min(...con.map((b: number[]) => b[0])), Math.max(...con.map((b: number[]) => b[2]))]
+          const r = mapa(g, g.f0 + 60, ed.paises, l, 'sin dato')
+          assert.ok((x1 - x0) * r.escala >= r.plano.w * 0.7, 'los países con dato llenan el mapa')
+          assert.ok(r.plano.w + r.wLista >= g.zona.w * 0.9, 'el mapa y su lista llenan el ancho')
+          assert.deepEqual(
+            g.nombra.map((q: { id: string }) => q.id),
+            ['BR', 'CO', 'VE']
+          )
+          for (const q of g.nombra) {
+            const dice = mapa(g, q.f + 10, ed.paises, l, 'sin dato').lista.map((p) => [p.id, p.dice])
+            assert.deepEqual(
+              dice.filter((p) => p[1]),
+              [[q.id, 1]]
+            )
+          }
+        }
+        if (g.forma === 'linea') {
+          // «En 2010» la línea llega a 2010 cuando se dice, no tres segundos después.
+          const dice = lineas.find((c: { html: string }) => c.html.includes('2010')).f0
+          const llega = g.marcas.find((m: { p: number }) => m.p === g.periodos.indexOf('2010'))
+          assert.ok(llega && Math.abs(llega.f - dice) <= 45, `se dice en ${dice} y llega en ${llega?.f}`)
+        }
+        if (g.forma === 'partes') {
+          assert.ok(g.claves.some((c: { foco?: string }) => c.foco === 'arroz'))
+          const r = partes(g, g.f1 - 1, l, (k) => k)
+          const ys = r.rotulos.map((q) => q.y)
+          for (let i = 1; i < ys.length; i++)
+            assert.ok(ys[i] - ys[i - 1] >= r.rotulos[i].tam * 1.5, 'filas amontonadas')
+        }
+      }
+    }
+  })
+
   test(`${formato}, tira y silueta: cada punto en su valor y cada columna con su alto`, () => {
     const vs = [0, 25, 50, 50, 50, 100, -100]
     const g: Tira = {
@@ -707,7 +771,7 @@ test('una cifra se escribe con el formato de su tabla, también negativa y cuand
   assert.equal(escribe(999.999, { ...f, dec: 0 }), '$1,000 M')
 })
 
-test('un texto en su hueco nunca se sale: baja hasta el 70 % y, si no, acaba en puntos', () => {
+test('un texto en su hueco nunca se sale: baja hasta la que se lee y, si no, acaba en puntos', () => {
   const r = encaja('Supercalifragilisticoespialidoso', 120, 40, 1, l)
   assert.equal(r.tam, 28)
   assert.match(r.renglones[0], /…$/)

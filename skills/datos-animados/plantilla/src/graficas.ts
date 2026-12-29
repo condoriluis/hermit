@@ -59,6 +59,8 @@ export type Mapa = Base & {
   leyenda: string[];
   divide: boolean;
   claves: { f: number; caja: [number, number, number, number]; resalta: string[] }[];
+  /** Cuándo nombra la voz a cada uno de la lista. */
+  nombra?: { f: number; id: string }[];
 };
 export type Duelo = Base & {
   forma: "duelo";
@@ -128,9 +130,10 @@ const parteEntera = (texto: string, ancho: number, t: number, renglones: number,
   return r.length <= renglones && r.every((x) => mide(x, t, l) <= ancho) ? r : null;
 };
 
-/** El texto en su hueco: baja de letra hasta el 70 % (o `piso`) y, si ni así, se corta con puntos. Nunca pasa de `ancho`. */
+/** El texto en su hueco: baja de letra hasta `piso`, la que aún se lee, y solo si ni así cabe se corta con puntos. Nunca pasa
+ *  de `ancho`. */
 export function encaja(texto: string, ancho: number, tam: number, renglones: number, l: Letra, piso = NOMBRE) {
-  const menor = Math.min(tam, Math.max(tam * 0.7, piso));
+  const menor = Math.min(tam, piso);
   let t = tam;
   for (; t > menor; t -= 1) {
     const r = parteEntera(texto, ancho, t, renglones, l);
@@ -317,13 +320,13 @@ function carrera(g: Ranking, quienes: number[], f: number, n: number): Map<numbe
 /** El tamaño de la cifra y del nombre para una fila de alto `h`. */
 const letrasDeFila = (g: Ranking, h: number) =>
   g.vertical
-    ? { nombre: tope(h * 0.42, 32, 56), cifra: tope(h * 0.46, 32, 72) }
+    ? { nombre: tope(h * 0.42, 32, 60), cifra: tope(h * 0.46, 32, 76) }
     : { nombre: tope(h * 0.4, 28, 48), cifra: tope(h * 0.46, 30, 60) };
 
 function planoRanking(g: Ranking, foco: string[] | undefined, f: number, l: Letra) {
   const quienes = g.filas.map((_, i) => i).filter((i) => !foco || foco.includes(g.filas[i].id));
   const n = foco ? quienes.length : Math.min(g.visibles, quienes.length);
-  const h = Math.min(g.vertical ? 190 : 170, g.zona.h / n);
+  const h = Math.min(g.vertical ? 230 : 190, g.zona.h / n);
   const arriba = g.zona.y + (g.zona.h - n * h) / 2;
   const sobran = quienes.length - n;
   const corre = !foco && g.desliza && sobran > 0 ? sobran * (1 - suave((f - g.desliza[0]) / (g.desliza[1] - g.desliza[0]))) : 0;
@@ -385,11 +388,11 @@ export function ranking(g: Ranking, f: number, l: Letra) {
     const largo = Math.abs(px(v ?? 0) - px(0)) * entra;
     const neg = (v ?? 0) < 0;
     // En vertical, arriba el nombre con su cifra y debajo la barra, con aire entre los dos y hasta la fila que sigue.
-    const grueso = g.vertical ? h * 0.32 : h * 0.6;
-    const by = g.vertical ? y + h * 0.54 : y + (h - grueso) / 2;
+    const grueso = g.vertical ? h * 0.4 : h * 0.66;
+    const by = g.vertical ? y + h * 0.5 : y + (h - grueso) / 2;
     const barra = { x: neg ? cero - largo : cero, y: by, w: largo, h: grueso };
     const cy = by + grueso / 2;
-    const yNombre = y + h * 0.27;
+    const yNombre = y + h * 0.26;
     const mio = deAhora[i];
     const mayores = deAhora.filter((o) => o !== null && mio !== null && antes(o, mio, g.orden) < 0).length;
     const wc = mide(texto ?? "", tc, l);
@@ -483,9 +486,14 @@ export function linea(g: Linea, f: number, l: Letra, rotulo: (k: string) => stri
     let c = finCarril.findIndex((fin) => fin + 16 <= x);
     if (c < 0) c = finCarril.length;
     finCarril[c] = x + ancho;
-    return { ...r, xe, x, ancho, carril: c, p: e.p };
+    // Entra en el tramo anterior a su fecha, y sale con la cámara que la deja fuera.
+    const esta = (d: [number, number]) => (e.p >= d[0] && e.p <= d[1] ? 1 : 0);
+    return { ...r, xe, x, ancho, carril: c, p: e.p, queda: mezcla(esta(a.d), esta(b.d), k) };
   });
-  const banda = finCarril.length * altoEvento;
+  // Cada carril se abre justo antes de su primer evento y se cierra al irse el último: hasta entonces, su sitio es de las líneas.
+  const abierto = finCarril.map((_, c) => Math.max(...cajas.filter((q) => q.carril === c).map((q) => suave(p - q.p + 1) * q.queda)));
+  const hasta = (c: number) => abierto.slice(0, c).reduce((t, q) => t + q, 0) * altoEvento;
+  const banda = hasta(abierto.length);
   const y0 = g.zona.y + banda + 10;
   const alto = g.zona.h - banda - 10 - 52;
   const py = (v: number) => y0 + alto - ((v - lo) / (hi - lo || 1)) * alto;
@@ -515,7 +523,7 @@ export function linea(g: Linea, f: number, l: Letra, rotulo: (k: string) => stri
     const [v, sig] = [q.valores[i], q.valores[i + 1]];
     if (va.length && t > 1e-4 && v !== null && sig !== null && sig !== undefined) va.push([xEn(p), py(mezcla(v, sig, t))]);
     if (va.length) trozos.push(va);
-    if (ultimo && p - ultimo.i > 0.99) huecos.push([ultimo.i, p]);
+    if (ultimo && p - ultimo.i > 0.99 && (i > ultimo.i || sig === null)) huecos.push([ultimo.i, p]);
     const punta = va.length ? va[va.length - 1] : ultimo ? ([px(g.xs[ultimo.i]), py(ultimo.v)] as Punto) : null;
     const falta = !(v !== null && (t < 1e-4 || (sig !== null && sig !== undefined)));
     const dim = (c: Linea["claves"][number]) => (!c.foco || c.foco.includes(q.id) ? 1 : 0.25);
@@ -591,10 +599,11 @@ export function linea(g: Linea, f: number, l: Letra, rotulo: (k: string) => stri
     tEje,
     // El eje que no empieza en cero lo dice.
     desde: eb[0] > 0 || eb[eb.length - 1] < 0 ? eje(eb[0]) : null,
+    // Llega encendido a su fecha: en la pausa de ese dato ya se lee.
     eventos: cajas.map((c) => ({
       ...c,
-      y: g.zona.y + c.carril * altoEvento + tEvento,
-      alfa: dentro(c.xe) ? tope((p - c.p) * 4 + (p >= c.p ? 0.25 : 0)) : 0,
+      y: g.zona.y + hasta(c.carril) + tEvento,
+      alfa: dentro(c.xe) ? tope(1 + (p - c.p) / 0.15) * tope(c.queda * 4 - 3) : 0,
     })),
     py,
     px,
@@ -609,7 +618,7 @@ export const lado = (v: number, figura: Tamanos["figura"]) => (figura === "cuadr
 export function tamanos(g: Tamanos, f: number, l: Letra, rotulo: (k: string) => string) {
   const valores = g.filas.map((q) => q.valores[0] ?? 0);
   const { a, b, k } = claveEn(g.claves, f);
-  const columna = g.vertical ? 300 : 440;
+  const columna = g.vertical ? 270 : 440;
   const D = Math.min(g.zona.w - columna, g.zona.h);
   const fit = (n: number) => {
     const m = lado(Math.max(...valores.slice(0, n)), g.figura);
@@ -680,10 +689,20 @@ export function mapa(g: Mapa, f: number, paises: Record<string, Pais>, l: Letra,
   const dosAlturas = suyas.some((q) => mide(q.t, tL, l) > wClase - 14);
   const altoLeyenda = 18 + tL * 1.3 * (dosAlturas ? 2 : 1);
   const nombrados = Math.max(1, ...g.claves.map((c) => c.resalta.length));
+  // La lista va debajo del mapa o a su lado, donde los países con dato queden más grandes: los que van de norte a sur, al lado.
+  // El plano no es más ancho de lo que piden: lo que sobra sería mar y tierra de otros.
+  const [c0, forma] = [g.claves[0].caja, Math.max(...g.claves.map(({ caja: c }) => (c[2] - c[0]) / (c[3] - c[1])))];
+  const LADO = g.vertical ? 270 : 340;
+  const altoSolo = g.zona.h - 24 - altoLeyenda;
+  const anchoSolo = Math.min(g.zona.w - LADO - 24, altoSolo * forma * 1.1);
+  const cabeEn = (w: number, h: number) => Math.min(w / (c0[2] - c0[0]), h / (c0[3] - c0[1]));
   const altoFila = g.vertical ? 50 : 84;
   const altoLista = altoFila * (g.vertical ? nombrados : 1);
-  const alto = Math.round(Math.min(g.zona.h * 0.72, g.zona.h - 24 - altoLeyenda - 18 - altoLista));
-  const plano = { x: g.zona.x, y: g.zona.y, w: g.zona.w, h: alto };
+  const filaLado = Math.min(230, altoSolo / nombrados);
+  const altoDebajo = Math.min(g.zona.h * 0.76, altoSolo - 18 - altoLista);
+  const alLado = nombrados <= 5 && cabeEn(anchoSolo, altoSolo) > cabeEn(g.zona.w, altoDebajo);
+  const alto = Math.round(alLado ? altoSolo : altoDebajo);
+  const plano = { x: g.zona.x, y: g.zona.y, w: alLado ? anchoSolo : g.zona.w, h: alto };
   const yL = plano.y + alto + 24;
   const leyenda = [...suyas, { t: sinDato, c: -1 }].map((q, i) => ({
     ...q,
@@ -698,18 +717,29 @@ export function mapa(g: Mapa, f: number, paises: Record<string, Pais>, l: Letra,
     return { log: Math.log(kx), cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
   };
   const [ca, cb] = [ajusta(a.caja), ajusta(b.caja)];
-  const escala = Math.exp(mezcla(ca.log, cb.log, k));
+  // La cámara no se detiene: en cada encuadre sigue acercándose un poco, sin sacar a nadie del plano.
+  const empuja = (c: { f: number }) => {
+    const desde = Math.max(c.f, g.f0);
+    const hasta = g.claves.find((q) => q.f > c.f)?.f ?? g.f1;
+    return 0.055 * tope((f - desde) / Math.max(1, hasta - desde));
+  };
+  const escala = Math.exp(mezcla(ca.log + empuja(a), cb.log + empuja(b), k));
   const cx = mezcla(ca.cx, cb.cx, k);
   const cy = mezcla(ca.cy, cb.cy, k);
   const px = ([x, y]: Punto): Punto => [plano.x + plano.w / 2 + (x - cx) * escala, plano.y + plano.h / 2 + (y - cy) * escala];
   const orden = g.filas.map((q, i) => ({ i, v: q.valores[0] })).sort((p, q) => (p.v ?? -Infinity) - (q.v ?? -Infinity));
-  const paso = Math.min(3, 26 / Math.max(1, g.filas.length));
+  const paso = Math.min(3, 36 / Math.max(1, g.filas.length));
   const llegada = new Map(orden.map(({ i }, n) => [i, tope((f - nace(g) - 8 - n * paso) / 10)]));
-  const llegaLista = tope((f - Math.max(b.f || nace(g), nace(g) + 20)) / 12);
+  const llegaLista = (n: number) => tope((f - Math.max(b.f || nace(g), nace(g) + 20) - Math.min(6 * n, 12)) / 12);
+  // El que la voz acaba de nombrar, y cuánto destaca; el de antes se va apagando.
+  const ya = (g.nombra ?? []).filter((q) => q.f <= f);
+  const [suena, sonaba] = [ya[ya.length - 1], ya[ya.length - 2]];
+  const sube = suena ? tope((f - suena.f + 1) / 8) : 0;
+  const suya = (id: string) => (suena?.id === id ? (sonaba?.id === id ? 1 : sube) : sonaba?.id === id ? 1 - sube : 0);
   const lista = b.resalta.map((id, n) => {
     const i = g.filas.findIndex((q) => q.id === id);
     const q = g.filas[i];
-    return { id, n: n + 1, color: q.color, clase: g.clases[i], texto: q.textos[0], pin: px(paises[id].c), alfa: a !== b && a.resalta[n] === id ? Math.max(llegaLista, tope((f - nace(g) - 20) / 12)) : llegaLista };
+    return { id, n: n + 1, color: q.color, clase: g.clases[i], texto: q.textos[0], pin: px(paises[id].c), alfa: a !== b && a.resalta[n] === id ? Math.max(llegaLista(n), tope((f - nace(g) - 20 - Math.min(6 * n, 12)) / 12)) : llegaLista(n), dice: suya(id) };
   });
   // Dos países vecinos no encajan un número sobre otro: se separan lo justo.
   const r = 22;
@@ -733,8 +763,12 @@ export function mapa(g: Mapa, f: number, paises: Record<string, Pais>, l: Letra,
     lista,
     r,
     leyenda,
-    yLista: yL + altoLeyenda + 18,
-    altoFila,
+    alLado,
+    // Al lado, la lista llena el alto del mapa desde su mitad; debajo, va tras la leyenda.
+    xLista: alLado ? plano.x + plano.w + 24 : g.zona.x,
+    wLista: alLado ? g.zona.x + g.zona.w - plano.x - plano.w - 24 : g.zona.w,
+    yLista: alLado ? plano.y + Math.max(0, (alto - filaLado * nombrados) / 2) : yL + altoLeyenda + 18,
+    altoFila: alLado ? filaLado : altoFila,
   };
 }
 
@@ -750,7 +784,7 @@ export function duelo(g: Duelo, f: number, l: Letra, rotulo: (k: string) => stri
   const peso = (c: { ronda: number }, i: number) => (i === c.ronda ? 1.5 : 1);
   const suma = (c: { ronda: number }) => g.filas.reduce((s, _, i) => s + peso(c, i), 0);
   const alto = g.zona.h - cabeza;
-  const tope1 = 210;
+  const tope1 = 260;
   const medio = g.zona.x + g.zona.w / 2;
   const mitad = g.zona.w / 2 - 3;
   let y = 0;
@@ -787,7 +821,7 @@ export function duelo(g: Duelo, f: number, l: Letra, rotulo: (k: string) => stri
       }
     }
     const pie = Math.min(h * 0.14, 24);
-    const grueso = tope(Math.min(h * 0.34, h - pie - AIRE - tam * (0.8 + 1.12 * (nombre.renglones.length - 1)) - 4), 16, 84);
+    const grueso = tope(Math.min(h * 0.34, h - pie - AIRE - tam * (0.8 + 1.12 * (nombre.renglones.length - 1)) - 4), 16, 110);
     const yBarra = y + h - grueso - pie;
     const lados = [0, 1].map((n) => {
       const v = q.valores[n];
@@ -820,13 +854,15 @@ export function partes(g: Partes, f: number, l: Letra, rotulo: (k: string) => st
   const x = g.zona.x;
   const xR = x + w + (g.vertical ? 76 : 130);
   const wR = g.zona.x + g.zona.w - xR;
+  // Los nombres llegan de uno en uno, todos antes de que la voz se fije en alguno.
+  const paso = tope(((g.claves[1]?.f ?? g.f1) - g.parte - 34) / g.filas.length, 3, 14);
   let y = arriba;
   const trozos = g.filas.map((q, i) => {
     const v = q.valores[0] ?? 0;
     const h = (v / g.total.valor) * util;
     const foco = mezcla(a.foco === q.id ? 1 : 0, b.foco === q.id ? 1 : 0, k);
     const hay = mezcla(a.foco ? 1 : 0, b.foco ? 1 : 0, k);
-    const t = { id: q.id, color: q.color, valor: v, x: x + foco * 34, y, w, h, foco, alfa: 1 - 0.55 * hay * (1 - foco), lee: 1 - 0.28 * hay * (1 - foco), entra: tope((f - g.parte - 14 - i * 5) / 10) };
+    const t = { id: q.id, color: q.color, valor: v, x: x + foco * 34, y, w, h, foco, alfa: 1 - 0.55 * hay * (1 - foco), lee: 1 - 0.28 * hay * (1 - foco), entra: tope((f - g.parte - 14 - i * paso) / 10) };
     y += h + hueco;
     return t;
   });
@@ -836,7 +872,7 @@ export function partes(g: Partes, f: number, l: Letra, rotulo: (k: string) => st
   const cada = (alto + 20) / g.filas.length;
   const deCifra = (i: number, t: number) => mide(g.filas[i].textos[0] ?? "", t, l) + (g.porcientos[i] ? mide(`  ${g.porcientos[i]}`, t, l) : 0);
   const arma = (enLinea: boolean) => {
-    const tam = enLinea ? tope(cada * 0.46, chico, g.vertical ? 40 : 42) : g.vertical ? 40 : 42;
+    const tam = enLinea ? tope(cada * 0.5, chico, g.vertical ? 44 : 46) : g.vertical ? 40 : 42;
     const tamCifra = tam * (enLinea ? 1.05 : 1.25);
     const ancha = enLinea ? Math.max(...g.filas.map((_, i) => deCifra(i, tamCifra))) + 28 : 0;
     const cortos = g.filas.map((q) => encaja(rotulo(`fila:${q.id}`), wR - ancha, tam, 1, l, chico));
@@ -851,7 +887,10 @@ export function partes(g: Partes, f: number, l: Letra, rotulo: (k: string) => st
       sobra -= mas;
       return r;
     });
-    const altos = nombres.map((r) => r.renglones.length * r.tam * 1.12 + (enLinea ? 6 : tamCifra * 1.1 + 14));
+    // En un renglón cada una lleva el aire que le toca: las chicas no se amontonan al final de la columna.
+    const letras = nombres.reduce((s, r) => s + r.renglones.length * r.tam * 1.12, 0);
+    const aire = tope((alto + 20 - letras) / g.filas.length, 6, tam * 0.55);
+    const altos = nombres.map((r) => r.renglones.length * r.tam * 1.12 + (enLinea ? aire : tamCifra * 1.1 + 14));
     return { enLinea, tam, tamCifra, nombres, altos, suma: altos.reduce((s, h) => s + h, 0) };
   };
   const dos = arma(false);
@@ -891,7 +930,7 @@ export function tira(g: Tira, f: number, l: Letra, rotulo: (k: string) => string
   const vs = g.filas.map((q) => q.valores[0]).filter((v): v is number => v !== null);
   const lo = Math.min(0, ...vs);
   const hi = Math.max(0, ...vs);
-  const r = 20;
+  const r = 26;
   const px = (v: number) => g.zona.x + r + (hi === lo ? 0 : (v - lo) / (hi - lo)) * (g.zona.w - 2 * r);
   const y = g.zona.y + g.zona.h * 0.5;
   const puestos: { x: number; y: number }[] = [];
@@ -909,7 +948,7 @@ export function tira(g: Tira, f: number, l: Letra, rotulo: (k: string) => string
       puestos.push({ x, y: yy });
       return { id: q.id, color: q.color, valor: q.valores[0] ?? 0, x, y: yy, r, alfa: llega((f - nace(g) - 10 - n * cada) / 14) };
     });
-  const tam = g.vertical ? 38 : 36;
+  const tam = g.vertical ? 44 : 40;
   const orden = [...puntos].sort((p, q) => p.valor - q.valor);
   const extremos = orden.length > 1 ? [orden[0], orden[orden.length - 1]] : orden;
   const mitad = g.zona.w / 2 - 20;

@@ -286,7 +286,8 @@ def hacer(raiz: Path, doc: dict, tramos: list, paises: dict, ancho: int, alto: i
     reloj.paso("montaje…")
     momentos = [mo for tr in tramos for mo in tr]
     escenas = tiempos_de_escenas([{k: mo[k] for k in ("palabra", "vez") if k in mo} for mo in momentos], segmentos, total, de="momentos.json")
-    edicion, golpes = director.componer(doc, tramos, escenas, palabras_tiempo(segmentos, 0), ancho, alto, total, paises)
+    edicion, golpes = director.componer(doc, tramos, escenas, palabras_tiempo(segmentos, 0), ancho, alto, total, paises,
+                                         pie="datos.pie" in (raiz / "src" / "Datos.tsx").read_text(encoding="utf-8"))
     for e, mo in zip(escenas, momentos):
         if mo["g"]["forma"] in ("cifra", "tarjeta") and e["t1"] - e["t0"] > 10:
             print(f"  aviso: «{mo['palabra']}» se queda {e['t1'] - e['t0']:.0f} s en pantalla: otra forma en medio la haría más viva")
