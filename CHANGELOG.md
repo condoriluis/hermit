@@ -6,6 +6,12 @@ terminado se marca con un tag de git `v0.8.0-alpha.N`. Lo que se publica a los u
 
 ## Sin publicar
 
+### Spec 16: licencia
+
+- Hermit pasa a código abierto, con la Apache 2.0 sin la cláusula que prohibía venderla (`docs/adr/0019-licencia-apache.md`).
+  Los videos siguen siendo de quien los hace, y el nombre y el logo de Hermit no entran en la licencia.
+- Los instaladores llevan la licencia (`LICENSE`) y los avisos de lo que es de otros (`NOTICE`).
+
 ### Spec 13: español latino e inglés
 
 - Hermit se puede usar en inglés: el idioma se elige en la bienvenida y en Opciones → Idioma, también en la app que se
