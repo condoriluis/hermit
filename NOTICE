@@ -1,9 +1,21 @@
 Hermit
 Copyright 2026 luchodev (https://myhermit.vercel.app)
 
-Hermit includes third-party components under their own licenses, among them Remotion
-(https://www.remotion.dev/license), which is free for individuals and small teams and requires a paid company license
-for larger organizations.
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+What you make with Hermit is yours: the videos, scripts, images and other content you create with it are not part of
+Hermit, and you may use and sell them freely.
+
+The Hermit name and logo are not covered by the License (section 6): a modified version needs its own name and logo.
+
+Hermit works with third-party components under their own terms. Two of them are not open source:
+
+- Remotion (https://www.remotion.dev/license), used to draw several video styles. It is not included in Hermit: each
+  video project downloads it. It is free for individuals and small teams and requires a paid company license for larger
+  organizations.
+- Claude Agent SDK, copyright Anthropic PBC, all rights reserved
+  (https://code.claude.com/docs/en/legal-and-compliance), used to talk to Claude.
 
 The 3D emoji in skills/video-el-diff/plantilla/public/emoji are Fluent Emoji by Microsoft
-(https://github.com/microsoft/fluentui-emoji), under the MIT License.
+(https://github.com/microsoft/fluentui-emoji), under the MIT License. The fonts and other bundled materials keep their
+own license next to them.

@@ -311,6 +311,11 @@ const fuera = WINDOWS
       { from: join(SALIDA, 'node'), to: 'node' },
       { from: join(SALIDA, 'node', 'lib', 'node_modules'), to: 'node/lib/node_modules' }
     ]
+/** La licencia y los avisos, que van con cada copia de Hermit (docs/adr/0019). */
+const LICENCIAS = [
+  { from: join(REPO, 'LICENSE'), to: 'LICENSE' },
+  { from: join(REPO, 'NOTICE'), to: 'NOTICE' }
+]
 /** Hermit.exe es siempre la app: ni un Node (ELECTRON_RUN_AS_NODE) ni otro código fuera de su app.asar. */
 const FUSIBLES = {
   runAsNode: false,
@@ -382,6 +387,7 @@ const hechos = await empaquetar({
     extraResources: [
       ...(WINDOWS ? [] : fuera),
       ...(MAC ? idiomasMac : []),
+      ...LICENCIAS,
       { from: join(SALIDA, 'skills'), to: 'skills' },
       ...(WINDOWS
         ? [{ from: join(VENTANA, 'ayudante.exe'), to: 'ayudante.exe' }]

@@ -36,7 +36,9 @@ instalador de la página, esto los asusta antes de abrir la app por primera vez.
 - El sello de tiempo hace que una versión ya publicada siga valiendo cuando el certificado caduque; conviene no quitarlo.
 - Lo que Hermit baja después (los agentes, FFmpeg, Python) es de terceros y lleva la firma de quien lo hizo, no la
   nuestra; el aviso del instalador es lo único que se arregla aquí.
+- Gratis firma **SignPath Foundation**, solo para proyectos de código abierto: qué falta para pedirla, en el ADR 0019.
 - Queda como alternativa más barata **Azure Trusted Signing** (`win.azureSignOptions` de electron-builder), que firma
-  desde la nube y cuesta por mes en vez de comprar el certificado. No está puesto.
+  desde la nube y cuesta por mes en vez de comprar el certificado. No está puesto: a una persona solo la
+  admite en Estados Unidos y Canadá (#17).
 - Mientras no haya certificado, el aviso se puede reportar gratis a Microsoft
   (https://www.microsoft.com/en-us/wdsi/filesubmission): suele darlo por bueno en unos días.
