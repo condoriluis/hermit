@@ -72,9 +72,10 @@ test('cada palabra se separa de cualquier fondo, también la que aún no se dice
   await page.goto('about:blank')
   try {
     for (const [nombre, { subtitulos: s }] of Object.entries(ASPECTOS)) {
+      // A fracciones de píxel, como caen al centrar un renglón: ahí un trazo fino se reparte entre dos píxeles y se ven los huecos.
       const foto = async (color: string, fondo: string, sombra: string) => {
         await page.setContent(`<style>@font-face{font-family:q;src:url(data:font/ttf;base64,${archivo(s.fuente)})}
-body{margin:0;background:${fondo}}span{position:absolute;left:70px;top:70px;white-space:nowrap;font:${s.tam}px/1.08 q;color:${color};
+body{margin:0;background:${fondo}}span{position:absolute;left:70.25px;top:70.75px;white-space:nowrap;font:${s.tam}px/1.08 q;color:${color};
 text-transform:${s.mayusculas ? 'uppercase' : 'none'};-webkit-text-stroke:${s.gordo}px currentColor;text-shadow:${sombra}}</style><span>el perro mira</span>`)
         await page.evaluate(() => document.fonts.load('20px q').then(() => document.fonts.ready))
         return (await page.screenshot()).toString('base64')
