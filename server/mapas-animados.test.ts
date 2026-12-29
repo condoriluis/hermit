@@ -15,7 +15,17 @@ import {
   rutaEn,
   territorioEn
 } from '../skills/mapas-animados/plantilla/src/mapa.ts'
-import { bordes, Escenario, mirada, quienes, reparte } from '../skills/mapas-animados/plantilla/src/escena.ts'
+import {
+  bordes,
+  COLORES,
+  Escenario,
+  FILTRO,
+  filtroEn,
+  HORAS,
+  mirada,
+  quienes,
+  reparte
+} from '../skills/mapas-animados/plantilla/src/escena.ts'
 import { MEDIOS, PIEZAS, pieza } from '../skills/mapas-animados/plantilla/src/piezas.ts'
 import {
   type Armado,
@@ -873,6 +883,80 @@ test('mapas: los subtítulos se leen a 4,5 a 1 aunque pasen por encima de lo má
   }
 })
 
+test('mapas: en un lugar por dentro, el nombre, la fecha, la cifra y la fuente se leen a 4,5 a 1 sobre lo más claro de su cielo', () => {
+  const css = readFileSync(join(SKILL, 'assets', 'tokens.css'), 'utf8')
+  const rgb = (h: string) => [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16))
+  const luz = (c: number[]) =>
+    [0.2126, 0.7152, 0.0722].reduce((s, k, i) => {
+      const v = c[i] / 255
+      return s + k * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    }, 0)
+  for (const aspecto of ['atlas', 'noche', 'cartel'] as const) {
+    const bloque = css.split(`[data-aspecto="${aspecto}"] {`)[1].split('}')[0]
+    const de = (k: string) => rgb(new RegExp(`--${k}: (#[0-9a-f]{6})`).exec(bloque)?.[1] ?? '')
+    // En `cartel`, tinta; en los otros, crema y oro.
+    const enTinta = aspecto === 'cartel' && /cartel"\] :is\([^{]*\.ma-cuando[^{]*\{ color: var\(--tinta\)/.test(css)
+    const letras = enTinta ? ['tinta'] : ['letra', 'acento']
+    const base = COLORES[aspecto]
+    const horas = aspecto === 'noche' ? [base, ...Object.values(HORAS).map((h) => ({ ...base, ...h }))] : [base]
+    const detras = horas.flatMap((c) => [...c.cielo, c.nube, c.sol, c.arena, c.nieve, ...c.mar])
+    for (const formato of FORMATOS)
+      for (const e of montado('vuelta', formato, aspecto).ed.mapa.escenas) {
+        assert.ok(e.letras && e.letras > 200, 'la escena no dice hasta dónde baja lo escrito')
+        const alto = CUADRO[formato][1]
+        for (const y of [60, e.letras / 2, e.letras]) {
+          const k = filtroEn(aspecto, y, e.letras, alto)
+          const color = rgb(FILTRO[aspecto].color)
+          for (const h of detras) {
+            const fondo = luz(rgb(h).map((v, i) => v * (1 - k) + color[i] * k))
+            for (const letra of letras) {
+              const suya = luz(de(letra))
+              const hay = (Math.max(suya, fondo) + 0.05) / (Math.min(suya, fondo) + 0.05)
+              assert.ok(hay >= 4.5, `${aspecto}, ${letra} sobre ${h}: ${hay.toFixed(2)}`)
+            }
+          }
+        }
+      }
+  }
+})
+
+test('mapas: sobre el mapa, el título y la fecha llevan un trazo que los deja leer a 4,5 a 1 hasta encima del hielo', () => {
+  const css = readFileSync(join(SKILL, 'assets', 'tokens.css'), 'utf8')
+  const luz = (c: number[]) =>
+    [0.2126, 0.7152, 0.0722].reduce((s, k, i) => {
+      const v = c[i] / 255
+      return s + k * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    }, 0)
+  const trazo = Number(
+    /\.ma-titulo, \.ma-reloj \{ -webkit-text-stroke: \d+px rgba\(var\(--h\), ([.\d]+)\)/.exec(css)?.[1] ?? 0
+  )
+  for (const aspecto of ['atlas', 'noche', 'cartel']) {
+    const bloque = css.split(`[data-aspecto="${aspecto}"] {`)[1].split('}')[0]
+    const h = (/--h: ([\d, ]+)/.exec(bloque)?.[1] ?? '').split(',').map(Number)
+    const fondo = luz(h.map((v) => 255 * (1 - trazo) + v * trazo))
+    for (const letra of ['letra', 'acento']) {
+      const hex = new RegExp(`--${letra}: #([0-9a-f]{6})`).exec(bloque)?.[1] ?? ''
+      const suya = luz([0, 2, 4].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)))
+      const hay = (suya + 0.05) / (fondo + 0.05)
+      assert.ok(hay >= 4.5, `${aspecto}, ${letra}: ${hay.toFixed(2)}`)
+    }
+  }
+})
+
+test('mapas: la cifra de un recuento es lo más grande de la pantalla, y la fuente se lee en un teléfono', () => {
+  for (const formato of FORMATOS) {
+    const { ed } = montado('vuelta', formato)
+    assert.ok((ed.mapa.cuenta?.tam ?? 0) >= 200, `${formato}: ${ed.mapa.cuenta?.tam}`)
+    // Y el «a. C.» de la fecha, que sin él se entiende otro año.
+    const era = Number(
+      /\.ma-reloj small \{ font-size: ([.\d]+)em/.exec(readFileSync(join(SKILL, 'assets', 'tokens.css'), 'utf8'))?.[1]
+    )
+    assert.ok(era * ed.mapa.reloj.tam >= 36, `${formato}: la era a ${era * ed.mapa.reloj.tam}`)
+    for (const c of ed.clips.filter((x) => x.html.includes('"ma-fuente"')))
+      assert.ok(numero(c.html, 'font-size') >= (formato === 'vertical' ? 36 : 32), c.html.slice(0, 120))
+  }
+})
+
 test('mapas: los cortes rectos se suavizan en las fronteras de otro tiempo, nunca en las de hoy', () => {
   const { geo, ed } = montado('roma', 'horizontal')
   const antiguas = new Set(geo.antiguas)
@@ -1100,6 +1184,31 @@ test('mapas: en vertical, una batalla llena el alto: gente grande de los dos ban
           assert.ok(cerca.length >= 4, `${que}: ${cerca.length} de «${papel}» cerca y grandes`)
           assert.ok(suyas.filter((c) => c[3] < 1420).length >= 8, `${que}: detrás no queda nadie de «${papel}»`)
         }
+      }
+    }
+  }
+  assert.equal(batallas, 3)
+})
+
+test('mapas: en vertical, los subtítulos van por un hueco entre los de delante y los de detrás, no encima de nadie', () => {
+  let batallas = 0
+  for (const cual of ['vuelta', 'roma'] as const) {
+    const { ed } = montado(cual, 'vertical')
+    // El renglón del subtítulo, de su primera letra alta a su última baja.
+    const karaoke = ed.clips.find((c) => c.html.includes('"ma-karaoke"'))?.html ?? ''
+    const [y, tam] = [numero(karaoke, 'top'), numero(karaoke, 'font-size')]
+    const [y0, y1] = [y + tam * 0.15, y + tam * 1.05]
+    for (const e of ed.mapa.escenas) {
+      const hay = new Set(quienes(e, e.f0, ed.ancho, ed.alto).map((p) => p.papel))
+      if (e.cuenta || !hay.has('uno') || !hay.has('otro')) continue
+      batallas++
+      for (let f = e.f0 + 40; f < e.f1; f += 10) {
+        const m = mirada(e, f, ed.ancho, ed.alto)
+        const encima = quienes(e, f, ed.ancho, ed.alto)
+          .filter((p) => /^(uno|otro|centro)$/.test(p.papel))
+          .map((p) => ({ nombre: p.nombre, c: enEscena(p, m).map(Math.round) }))
+          .filter(({ c }) => c[1] < y1 && c[3] > y0)
+        assert.deepEqual(encima, [], `${cual}, ${e.suelo}, cuadro ${f - e.f0}: entre ${y0} y ${y1}`)
       }
     }
   }

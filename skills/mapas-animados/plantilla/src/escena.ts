@@ -8,16 +8,29 @@ import { pieza, TALLERES } from "./piezas";
 type Ctx = CanvasRenderingContext2D;
 type Aspecto = "atlas" | "noche" | "cartel";
 type Rgb = [number, number, number];
-const COLORES = {
+export const COLORES = {
   atlas: { cielo: ["#8fb0ac", "#f1dfb2"], nube: "#fbf0d2", mar: ["#2f6670", "#9dc0b0"], arena: "#e6cd92", campo: "#a9a562", nieve: "#eeeada", raya: "#2a1c12", luz: "#fff6d8", sol: "#fff3c4", bruma: "#d9d2ae" },
   noche: { cielo: ["#050918", "#2b3d74"], nube: "#26366a", mar: ["#0a1430", "#2c4a86"], arena: "#4a4a6e", campo: "#26385a", nieve: "#7f95c8", raya: "#050817", luz: "#ffdca0", sol: "#ffe9bf", bruma: "#26376b" },
   cartel: { cielo: ["#f0a202", "#ffd98a"], nube: "#fffaf0", mar: ["#1d8a99", "#7cc6cc"], arena: "#f8e2ad", campo: "#8dbd6a", nieve: "#f4fbfc", raya: "#14213d", luz: "#ffffff", sol: "#fffaf0", bruma: "#ffe2a8" },
 };
 /** La noche con otra luz, para lo que pasó de día: el sol que se va, o una tormenta. Del mismo azul. */
-const HORAS = {
+export const HORAS = {
   atardecer: { cielo: ["#141b40", "#d0745a"], nube: "#5b426b", mar: ["#141c40", "#a8646a"], arena: "#77605f", campo: "#4a4a5c", nieve: "#a896b4", sol: "#ffc27a", bruma: "#8d5a66" },
   tormenta: { cielo: ["#0d1326", "#5a6988"], nube: "#27314d", mar: ["#101a36", "#54688f"], arena: "#5a5c74", campo: "#33434f", nieve: "#8595b8", sol: "#5a6988", bruma: "#48557a" },
 };
+/**
+ * El cielo se oscurece hacia arriba, como con un filtro de cámara, hasta donde baja lo escrito: el nombre, la fecha y la
+ * fuente van en crema y en oro, y sobre el cielo claro, una nube o la arena no se leían. En `cartel`, que es plano, al revés:
+ * se aclara del color de su cielo y las letras van en tinta (`tokens.css`).
+ */
+export const FILTRO: Record<Aspecto, { color: string; alfa: number }> = {
+  atlas: { color: "#12303a", alfa: 0.78 },
+  noche: { color: "#050918", alfa: 0.72 },
+  cartel: { color: "#f7b733", alfa: 0.82 },
+};
+const SE_VA = 0.27; // lo que tarda en irse, del alto: con menos, el horizonte parecía cortado
+/** Cuánto oscurece el filtro a la altura `y`: entero hasta `letras`, y se va en lo que sigue. */
+export const filtroEn = (aspecto: Aspecto, y: number, letras: number, alto: number) => FILTRO[aspecto].alfa * (1 - calma((y - letras) / (alto * SE_VA)));
 const rgb = (h: string): Rgb => [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16)) as Rgb;
 
 /** Dónde empieza el agua de cada suelo: positivo, en el agua, y cuánto se ha metido. */
@@ -55,7 +68,11 @@ function honda(e: Escena, v: boolean): boolean {
   const hay = new Set(e.piezas.map(([n]) => papeles(e)(n)));
   return hay.has("uno") && hay.has("otro");
 }
-const PASO_HONDO = 0.6; // lo que avanza ahí la cámara: más, y los de delante se saldrían por abajo
+const PASO_HONDO = 0.15; // lo que avanza ahí la cámara: más, y los de delante se saldrían por abajo
+// Entre los de delante y los de detrás queda un hueco de suelo: por ahí va el subtítulo, que encima de la gente no se leía.
+// De qué hondura a qué hondura no pisa nadie.
+const HUECO = [7.7, 14.9];
+const BAJO_SUBTITULO = 0.756; // dónde acaba, en partes del alto (`Mesa.y_subtitulo` de letras.py)
 const CERCA = 6; // los de cada bando que van delante
 /** Hasta dónde llega el cuadro a un lado, a esa hondura y con la cámara ya encima. */
 const media = (y: number) => (y - PASO_HONDO) / 3;
@@ -114,7 +131,7 @@ export function reparte(e: Escena, v: boolean): (Puesta & { nombre: string; pape
         const hondo = tropa ? 3 : Math.max(3, Math.ceil(Math.sqrt(n / (v ? 1.4 : 0.8))));
         const [fila, col] = [i % hondo, Math.floor(i / hondo)];
         x = lado * ((v ? 1.05 : 2.1) + col * (tropa ? 2.7 : 0.72) + (r(1) - 0.5) * 0.34 + (fila % 2) * 0.3);
-        y = (e.suelo === "campo" ? 11.8 : 10) + fila * (tropa ? 3.1 : 1.02) + (r(2) - 0.5) * 0.4;
+        y = (e.suelo === "campo" ? 11.8 : v ? 10.6 : 10) + fila * (tropa ? 3.1 : 1.02) + (r(2) - 0.5) * 0.4;
         // En vertical, lo grande va detrás de los suyos: delante taparía a todos.
         if (tropa && v) [x, y] = [lado * (2.2 + col * 2.5 + (fila % 2) * 1.6), 16.5 + fila * 2.6];
         if (aLoHondo) {
@@ -126,14 +143,16 @@ export function reparte(e: Escena, v: boolean): (Puesta & { nombre: string; pape
           usados[`${papel} ${tropa ? "tropa" : cerca ? "cerca" : "detras"}`] = j + 1;
           if (cerca) {
             const q = j % 3;
-            y = 7.95 + (j < 3 ? 0 : 0.9) + r(2) * 0.42;
-            x = lado * (0.62 + (q * (media(7.9) - 1.12)) / 2 + (j < 3 ? 0 : 0.2) + (r(1) - 0.5) * 0.22);
+            y = HUECO[0] - (j < 3 ? 0.2 : 0) - r(2) * 0.1;
+            // En la playa enfrente no hay nadie cerca: los de aquí se reparten hacia ese lado, que quedaba vacío.
+            if (playa) x = -(media(7.9) - 0.55) + (j / (CERCA - 1)) * (media(7.9) - 0.5) + (r(1) - 0.5) * 0.14;
+            else x = lado * (0.55 + ((q + (j < 3 ? 0 : 0.5)) * (media(7.9) - 1.12)) / 2 + (r(1) - 0.5) * 0.14);
           } else if (tropa) {
             y = 21 + (j >> 1) * 3.2;
             x = lado * (2.3 + (j % 2) * 3.2);
           } else {
             const [f, q] = [Math.floor(j / 5), j % 5];
-            y = (playa ? 13.2 : 14.6) + f * (playa ? 0.75 : 1.05) + r(2) * 0.55;
+            y = HUECO[1] + f * (playa ? 0.75 : 1.05) + r(2) * 0.45;
             x = lado * (0.75 + (q * (media(y) - 1.5)) / 4 + (r(1) - 0.5) * 0.42 + (f % 2) * 0.3);
           }
         }
@@ -146,9 +165,9 @@ export function reparte(e: Escena, v: boolean): (Puesta & { nombre: string; pape
         // A la orilla, los de la barca vienen del agua.
         if (!aLoHondo && e.suelo === "playa" && papel === "otro") y += 4.6 + x * 0.42;
         a = sola ? Math.PI - 0.12 : lado < 0 ? (e.suelo === "playa" ? 0.65 : 0.12) : e.suelo === "playa" ? Math.PI + 0.65 : Math.PI - 0.12;
-        s = 1 + r(3) * 0.1;
+        s = aLoHondo && y < HUECO[1] ? 1 : 1 + r(3) * 0.1;
       } else if (papel === "centro") {
-        [x, y, a] = aLoHondo && e.suelo !== "playa" ? [i * 1.2, 13.6, Math.PI - 0.4] : e.suelo === "playa" ? [0.85, 13.2, Math.PI + 0.5] : [0.4 + i * 1.2, 9.4, Math.PI - 0.4];
+        [x, y, a] = aLoHondo && e.suelo !== "playa" ? [i * 1.2, HUECO[1] - 0.2, Math.PI - 0.4] : e.suelo === "playa" ? [0.85, aLoHondo ? HUECO[1] - 0.2 : 13.2, Math.PI + 0.5] : [0.4 + i * 1.2, 9.4, Math.PI - 0.4];
         s = 1.12;
       } else if (papel === "pared") {
         const lado = i % 2 ? 1 : -1;
@@ -299,6 +318,13 @@ function encaja(e: Escena, ps: Pieza[], w: number, h: number): { ps: Pieza[]; le
   const miradas = cuadros.map((f) => desde(e, f, w, h, lejos));
   // Lo que enmarca, casas incluidas, se abre lo mismo, que se quede en las orillas y no en medio.
   const fuera = ps.map((p) => ({ ...p, x: /^(borde|marco|pueblo)$/.test(p.papel) ? p.x / lejos : p.x }));
+  // Los de delante, tan cerca como haga falta para que ni su cabeza ni su lanza lleguen al subtítulo, midan lo que midan.
+  if (honda(e, h > w))
+    for (const p of fuera) {
+      if (!/^(uno|otro)$/.test(p.papel) || p.y > HUECO[0]) continue;
+      const tope_ = h * (BAJO_SUBTITULO + 0.009 * azar(p.x * 7.7));
+      for (let n = 0; n < 40 && p.y > 5 && Math.min(...cuadros.map((f, i) => recuadro(movida(e, p, f), miradas[i])[1])) < tope_; n++) p.y -= 0.05;
+    }
   for (const papel of ["uno", "otro", "centro"]) {
     const suyas = fuera.filter((p) => p.papel === papel);
     if (!suyas.length) continue;
@@ -635,6 +661,8 @@ export class Escenario {
     const { ojo, horizonte: hor, foco } = m;
     this.cielo(x, e, f, hor);
     this.piso(x, e, f, ojo, hor, foco);
+    // En un recuento, arriba solo hay cielo y mar: la nave y la gente van encima, con toda su luz.
+    if (e.letras && e.cuenta) this.filtro(x, e.letras);
     const van: (Puesta & { nombre?: string; pasos?: Pasos })[] = quienes(e, f, this.w, this.h);
     if (e.cuenta) van.push(...this.gente(e, f));
     van.sort((a, b) => b.y - a.y);
@@ -651,6 +679,20 @@ export class Escenario {
       if (p.nombre === "hoguera") this.fuego(x, p, m, f);
     }
     if (e.hora === "tormenta") this.lluvia(x, f);
+    if (e.letras && !e.cuenta) this.filtro(x, e.letras);
+  }
+
+  /** El filtro del cielo, encima de lo ya pintado. */
+  private filtro(x: Ctx, letras: number) {
+    const fin = letras + this.h * SE_VA;
+    const g = x.createLinearGradient(0, 0, 0, fin);
+    const [r, v, a] = rgb(FILTRO[this.aspecto].color);
+    for (let i = 0; i <= 12; i++) {
+      const y = i ? letras + ((fin - letras) * (i - 1)) / 11 : 0;
+      g.addColorStop(Math.min(1, y / fin), `rgba(${r},${v},${a},${filtroEn(this.aspecto, y, letras, this.h).toFixed(3)})`);
+    }
+    x.fillStyle = g;
+    x.fillRect(0, 0, this.w, fin);
   }
 
   /** El resplandor de una hoguera, que respira. */

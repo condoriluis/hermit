@@ -123,9 +123,9 @@ const RelojDelMapa: FC<{ f: number }> = ({ f }) => {
 const Cuenta: FC<{ f: number }> = ({ f }) => {
   const e = M.escenas.find((q) => q.cuenta && f >= q.f0 && f < q.f1);
   if (!e) return null;
-  const { x, y, tam, derecha } = M.reloj;
+  const { x, y, tam, derecha } = M.cuenta ?? { ...M.reloj, y: M.reloj.y - M.reloj.tam * 1.15, tam: M.reloj.tam * 1.5 };
   return (
-    <div className="ma-reloj ma-cuenta" style={{ top: y - tam * 1.15, fontSize: tam * 1.5, ...(derecha ? { right: datos.ancho - x } : { left: x }) }}>
+    <div className="ma-reloj ma-cuenta" style={{ top: y, fontSize: tam, ...(derecha ? { right: datos.ancho - x } : { left: x }) }}>
       {Escenario.quedan(e, f)}
       <small>{e.que}</small>
     </div>

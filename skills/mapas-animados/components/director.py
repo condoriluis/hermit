@@ -814,7 +814,8 @@ class _Director:
             f0 = max(a + 24, (self.oye_cifra(r["de"], a, b) or a) + 10)
             f1 = max(f0 + 30, min(b - 45, max(f0 + 54, (self.oye_cifra(r["quedan"], f0, b) or round(a + (b - a) * 0.6)) + 12)))
             e |= {"suelo": "recuento", "cuenta": {"de": r["de"], "a": r["quedan"], "f0": f0, "f1": f1}, "que": str(r["que"]).strip()}
-            self.bajo[k] = self.m.reloj["y"] + 26
+            self.bajo[k] = self.m.cuenta["y"] + round(self.m.cuenta["tam"] * 0.96)
+            e["letras"] = self.bajo[k]
             self.golpes += [(f0 / FPS, "swish_1", 0.1), (f1 / FPS, "subtone_1", 0.16)]
         else:
             x, w = self.m.titulo[:2]
@@ -828,6 +829,7 @@ class _Director:
                 alto += h2 + 10
             self.fijas.append((a, b, (x - 20, self.m.y_titulo - 12, ancho + 40, alto + 24)))
             self.bajo[k] = self.m.y_titulo + alto
+            e["letras"] = self.bajo[k]
             self.golpes.append((a / FPS, "impact_1", 0.08))
         self.pinta["escenas"].append(e)
         self.sur = min(self.sur, plano.latitud(p[1]))
@@ -1148,7 +1150,11 @@ class _Director:
             if texto:
                 # Dentro de un lugar, en vertical, la gente llega hasta los subtítulos: la fuente va arriba, bajo el nombre.
                 piso = self.bajo[k] + 22 + self.m.fuente[2] * 2.4 if self.v and k in self.bajo else self.m.piso_fuente
-                self.capa(a, b, self.bloque(texto, "ma-fuente", self.m.fuente, "texto", piso=piso, entra=entra("aparece 0 8"), minima=1.0)[0], "texto", 30)
+                if self.v and k in self.bajo:
+                    # Hasta aquí se oscurece el cielo de la escena (escena.ts, `filtro`).
+                    next(e for e in self.pinta["escenas"] if e["f0"] == a)["letras"] = round(piso)
+                html = self.bloque(texto, "ma-fuente", self.m.fuente, "texto", piso=piso, entra=entra("aparece 0 8"), minima=1.0)[0]
+                self.capa(a, b, html.replace('class="ma-fuente"', 'class="ma-fuente" data-arriba=""', 1) if self.v and k in self.bajo else html, "texto", 30)
         for r in self.pinta["relojes"]:
             q = self.m.reloj
             w = max(q["pista"][2], r.pop("ancho", 0))
@@ -1173,7 +1179,7 @@ class _Director:
         titulo = titulo_portada(self.l["doc"]["portada_titulo"])
         edicion = {"titulo": titulo, "fps": FPS, "ancho": self.ancho, "alto": self.alto, "duracion": self.fin,
                    "css": (SKILL / "assets" / "tokens.css").read_text(encoding="utf-8"), "clips": self.doc["clips"], "videos": [], "escenas": escenas, "audio": None,
-                   "aspecto": self.nombre, "idioma": self.idioma, "mapa": {**self.pinta, "reloj": self.m.reloj, "era": self.fijos["era"]}, "portada": self.portada(titulo, cams)}
+                   "aspecto": self.nombre, "idioma": self.idioma, "mapa": {**self.pinta, "reloj": self.m.reloj, "cuenta": self.m.cuenta, "era": self.fijos["era"]}, "portada": self.portada(titulo, cams)}
         return Hecho(edicion, geometria, sorted(self.golpes), self.fallos)
 
     def portada(self, titulo: str, cams: list) -> dict:

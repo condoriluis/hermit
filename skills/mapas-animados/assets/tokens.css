@@ -47,13 +47,19 @@
 .ma-cuadro canvas { position: absolute; inset: 0; }
 .ma-capa { position: absolute; inset: 0; }
 
-/* Sin velos: el mapa va de borde a borde, y cada letra lleva su propia sombra, blanda. */
+/* El mapa va de borde a borde, sin velos: cada letra lleva su sombra blanda y su trazo. Lo que se oscurece es el cielo de una escena. */
 .ma-titulo, .ma-idea, .ma-idea-sub, .ma-nota, .ma-fuente, .ma-reloj, .ma-karaoke, .ma-lugar, .ma-cuando, .ma-portada {
   text-shadow: 0 2px 3px rgba(var(--h), .9), 0 0 10px rgba(var(--h), .7), 0 0 26px rgba(var(--h), .62), 0 4px 60px rgba(var(--h), .6), 0 0 90px rgba(var(--h), .45);
 }
 .ma-lugar, .ma-cuando { position: absolute; line-height: 1.05; }
 .ma-lugar { font-family: var(--titular); font-weight: var(--peso); }
 .ma-cuando { color: var(--acento); }
+/* Encima del mapa, que cambia de mar a arena o a nieve bajo la letra, la sombra no basta: un trazo de tinta, como el de los
+   subtítulos. En una escena el cielo ya va oscuro (escena.ts, FILTRO) y las letras van limpias. */
+.ma-titulo, .ma-reloj { -webkit-text-stroke: 7px rgba(var(--h), .72); paint-order: stroke fill; }
+.ma-cuenta { -webkit-text-stroke: 0; }
+/* `cartel` es plano: en sus escenas, tinta sobre su cielo. */
+.ma-marco[data-aspecto="cartel"] :is(.ma-lugar, .ma-cuando, .ma-cuenta, .ma-cuenta small, .ma-fuente[data-arriba]) { color: var(--tinta); text-shadow: none; -webkit-text-stroke: 0; }
 .ma-apaga { position: absolute; inset: 0; background: rgba(var(--velo), .56); }
 
 .ma-titulo, .ma-idea, .ma-t-nombre, .ma-t-cuando, .ma-t-texto, .ma-t-pie, .ma-nota, .ma-fuente, .ma-idea-sub { position: absolute; line-height: 1.14; text-wrap: balance; }
@@ -64,13 +70,13 @@
 .ma-cap::before { content: ""; display: block; width: 120px; height: 10px; margin-bottom: 26px; background: var(--c0); }
 .ma-fuente { color: var(--letra2); -webkit-text-stroke: 6px rgba(var(--h), .8); paint-order: stroke fill; }
 .ma-marco[data-aspecto="cartel"] :is(.ma-titulo, .ma-idea, .ma-t-nombre, .ma-territorio, .ma-lugar, .ma-karaoke) { text-transform: uppercase; }
-.ma-marco[data-aspecto="cartel"] .ma-titulo { background: var(--tinta); box-shadow: 0 0 0 16px var(--tinta), 10px 12px 0 16px rgba(6, 24, 48, .35); text-shadow: none; }
+.ma-marco[data-aspecto="cartel"] .ma-titulo { -webkit-text-stroke: 0; background: var(--tinta); box-shadow: 0 0 0 16px var(--tinta), 10px 12px 0 16px rgba(6, 24, 48, .35); text-shadow: none; }
 .ma-marco[data-aspecto="cartel"] .ma-nota { background: var(--claro); color: var(--tinta); box-shadow: 0 0 0 10px var(--claro); text-shadow: none; }
 
 .ma-reloj { position: absolute; font-family: var(--titular); font-weight: var(--peso); line-height: 1; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; color: var(--acento); }
-.ma-reloj small { font-size: 0.42em; margin-left: 0.2em; }
-.ma-cuenta { line-height: 1; }
-.ma-cuenta small { font-size: 0.38em; color: var(--letra); }
+.ma-reloj small { font-size: 0.62em; -webkit-text-stroke-width: 5px; margin-left: 0.2em; }
+.ma-cuenta { line-height: .92; letter-spacing: -.01em; }
+.ma-cuenta small { font-size: 0.3em; -webkit-text-stroke-width: 0; letter-spacing: 0; color: var(--letra); }
 .ma-pista { position: absolute; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--letra) 34%, transparent); }
 .ma-pista i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--acento); }
 .ma-pista b { position: absolute; top: -5px; width: 4px; height: 16px; margin-left: -2px; background: color-mix(in srgb, var(--letra) 80%, transparent); }

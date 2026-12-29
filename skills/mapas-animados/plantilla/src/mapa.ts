@@ -41,6 +41,8 @@ export type Escena = {
   hora?: "atardecer" | "tormenta" | "noche";
   /** De un recuento: cuántos había, cuántos quedan, entre qué cuadros se van y dónde va la cifra. */
   cuenta?: { de: number; a: number; f0: number; f1: number };
+  /** Hasta dónde baja lo escrito arriba, en píxeles: hasta ahí se oscurece el cielo. Un proyecto de antes no lo trae. */
+  letras?: number;
   que?: string;
 };
 type Tramo = { f0: number; f1: number };
@@ -58,6 +60,8 @@ export type Mapa = {
   velos: Tramo[];
   hoy: Tramo[];
   reloj: { x: number; y: number; tam: number; derecha: boolean; pista: [number, number, number] };
+  /** Dónde va la cifra de un recuento; sin esto, en el sitio del reloj. */
+  cuenta?: { x: number; y: number; tam: number; derecha: boolean };
   /** Lo que lleva un año de antes de Cristo y uno de los primeros siglos después. */
   era: [string, string];
 };
