@@ -52,7 +52,6 @@ import director  # noqa: E402
 import hermit  # noqa: E402,F401 — dice qué paquete falta
 import memes  # noqa: E402
 import origen  # noqa: E402
-import portada_diff  # noqa: E402
 from momentos import Reloj, con_imagenes, esperar_portada, guardar, hoja, palabras_de, parar, pedir_portada, titulo_portada  # noqa: E402
 from pistas import a_public  # noqa: E402
 
@@ -561,6 +560,8 @@ def portada(m: dict, guion: dict, vertical: bool, hecha: Path | None = None) -> 
         # Ya viene a 1080×1920.
         shutil.copy(hecha, destino)
         return None
+    import portada_diff  # aquí y no arriba: pide Pillow, y declarar o revisar un episodio no lo necesita
+
     cuadro = RAIZ / "portada" / "fondo.png"
     cuadro.parent.mkdir(exist_ok=True)
     arriba = portada_diff.fondo(beats_de_portada(m, guion), RAIZ / "public", cuadro)

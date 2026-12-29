@@ -14,6 +14,7 @@ import { pythonDelSistema } from './medios.ts'
  */
 
 const DIFF = join(import.meta.dirname, '..', 'skills', 'video-el-diff')
+const sinPillow = spawnSync(pythonDelSistema(), ['-I', '-c', 'import PIL']).status !== 0 && 'sin Python con Pillow'
 const SCRIPTS = join(DIFF, 'scripts')
 const PYTHON = pythonDelSistema()
 const raiz = mkdtempSync(join(tmpdir(), 'hermit-el-diff-material-'))
@@ -513,7 +514,7 @@ plan, errores, _ = director.planear(m, g, mc)
 guion = director.Director(m, g, mc).compilar(plan)
 print(json.dumps([b for p in guion["parrafos"] for b in p["beats"]]))`
 
-test('la portada nunca sale de algo ajeno', () => {
+test('la portada nunca sale de algo ajeno', { skip: sinPillow }, () => {
   const portada = (viejo: boolean) =>
     corre(
       episodio(

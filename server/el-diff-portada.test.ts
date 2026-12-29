@@ -57,7 +57,8 @@ print(json.dumps({"error": error, "tamano": im and im.size, "json": im and json.
   return p as { json: { posicion: number }; puntos: [number, number, number][] }
 }
 const oscuro = (c: number[]) => Math.max(...c) < 30
-const saltarse = { skip: !CROMO && 'sin Chromium (HERMIT_CHROME)' }
+const sinPillow = spawnSync(pythonDelSistema(), ['-I', '-c', 'import PIL']).status !== 0 && 'sin Python con Pillow'
+const saltarse = { skip: (!CROMO && 'sin Chromium (HERMIT_CHROME)') || sinPillow }
 const CAPTURA = { tipo: 'captura', img: 'web/blog.png', marcas: [{ texto: 'no se cae nunca' }] }
 
 test('con una persona recortada, va entera abajo y el título arriba; la página citada no sale', saltarse, () => {

@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { after } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { pythonDelSistema } from './medios.ts'
 
 const SCRIPTS = join(import.meta.dirname, '..', 'skills', 'video-el-diff', 'scripts')
@@ -17,7 +18,7 @@ const dir = mkdtempSync(join(tmpdir(), 'hermit-el-diff-cpu-'))
 after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
 
 test('codifica la tarjeta donde puede y la CPU donde no; en Mac, siempre la CPU', async () => {
-  const { codificador } = (await import(join(SCRIPTS, 'web.mjs'))) as {
+  const { codificador } = (await import(pathToFileURL(join(SCRIPTS, 'web.mjs')).href)) as {
     codificador: (plataforma: string, puede: (con: string) => Promise<boolean>) => Promise<string>
   }
   const pedidas: string[] = []
