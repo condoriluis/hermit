@@ -21,7 +21,7 @@ from letra import UNEN  # noqa: E402
 from momentos import palabras_de, tiempos_de_escenas  # noqa: E402
 from planos import PLANOS  # noqa: E402
 from reparto import fotos_de, puntos  # noqa: E402
-from rodaje import SUBS, Rodaje, esc, fr  # noqa: E402
+from rodaje import ANCHO_DE_SUBS, SUBS, SUBS_TENUE, Rodaje, esc, fr  # noqa: E402
 from subtitulos import grupos_de_lineas, palabras_tiempo, palabras_vistas  # noqa: E402
 
 COLA = 2.0  # lo que se queda la firma tras la última palabra
@@ -189,7 +189,7 @@ def _estilo(r: Rodaje) -> list[str]:
         shutil.copy2(r.proyecto / propia, destino)
     placa, sobre = {"premium": (t["fondo"], t["letra"]), "tienda": ("#ffffff", "#17171b"), "app": ("#ffffff", t["letra"]),
                     "testimonio": (t["fondo"], t["letra"]), "lanzamiento": (t["fondo"], "#ffffff")}[r.nombre]
-    v = {"tenue": aspecto.tenue(sobre, placa), "ojo": "50% 60%" if r.V else "75% 54%", "fondo": t["fondo"], "letra": t["letra"], "acento": t["acento"], "marca": t["marca"], "tinta": t["tinta"], "placa": placa, "sobre-placa": sobre,
+    v = {"tenue": max(SUBS_TENUE, aspecto.tenue(sobre, placa)), "dicho": aspecto.legible(t["acento"], placa), "ojo": "50% 60%" if r.V else "75% 54%", "fondo": t["fondo"], "letra": t["letra"], "acento": t["acento"], "marca": t["marca"], "tinta": t["tinta"], "placa": placa, "sobre-placa": sobre,
          "claro": t.get("podio", t["letra"]), "precio": aspecto.legible(t["marca"], "#ffffff"), "luz": aspecto.mezcla("#ffffff", t["marca"], .07), "titulo": '"Pub Titulo",serif', "texto": '"Pub Texto",sans-serif',
          "revelado": {"premium": "contrast(1.08) saturate(.88) brightness(.92)", "tienda": "contrast(1.06) saturate(1.14)", "app": "contrast(1.02)",
                       "testimonio": "contrast(1.02) saturate(.96) sepia(.08)", "lanzamiento": "contrast(1.14) saturate(.92)"}[r.nombre]}
@@ -225,7 +225,7 @@ def _con_fotos(r: Rodaje, datos: dict, ps: list[dict], archivos: list[list]) -> 
 def _subtitulos(r: Rodaje, segmentos: list[dict], ps: list[dict]) -> None:
     """Cada línea sobre su placa, en su sitio; ninguna donde lo que se dice ya está escrito en grande, ni en el plano que sigue."""
     px, cortes = SUBS[r.nombre][0 if r.V else 1], [p["t0"] for p in ps[1:]]
-    ancho = 1000 if r.V else 980
+    ancho = ANCHO_DE_SUBS[r.formato] + 68  # el aire de su placa y un margen de seguridad de la letra
     estilo = {"palabras": {"tienda": 4, "lanzamiento": 4}.get(r.nombre, 6), "archivo": aspecto.FUENTES[r.d["texto"]][0], "tam_v": px / ancho, "tam_h": px / ancho}
     lineas = grupos_de_lineas(palabras_tiempo(segmentos, 0.0), estilo, ancho, r.H)
     for a, b in zip(lineas, lineas[1:]):  # un renglón no se corta en «a» ni en «de»
@@ -239,13 +239,15 @@ def _subtitulos(r: Rodaje, segmentos: list[dict], ps: list[dict]) -> None:
     for k, g in enumerate(lineas):
         fin = min(g[-1][1] + .25, lineas[k + 1][0][0] if k + 1 < len(lineas) else 1e9, r.c.dur, *(max(c, g[-1][1]) for c in cortes if c > g[0][0]))
         ps = []
-        for a, b, w in palabras_vistas(g):
+        vistas = palabras_vistas(g)
+        for j, (a, _, w) in enumerate(vistas):
             i = r.uid("s")
             ps.append(f'<span class="w" id="{i}">{esc(w)}</span>')
             r.c.at(f'tl.set("#{i}",{{className:"w on"}},{fr(a):.4f});')
-            r.c.at(f'tl.set("#{i}",{{className:"w"}},{fr(max(b, a + .04)):.4f});')
+            if j + 1 < len(vistas):  # encendida hasta la que sigue, y la última hasta el final: en una pausa la línea no se queda apagada
+                r.c.at(f'tl.set("#{i}",{{className:"w"}},{fr(max(vistas[j + 1][0], a + .04)):.4f});')
         donde = f"left:0;width:{r.W}px;text-align:center" if r.V else f"left:{x}px"
-        suya = y + 46 if any(a <= g[0][0] < b for a, b in bajos) else y  # en un primer plano, por debajo de lo que se enseña
+        suya = 1500 if any(a <= g[0][0] < b for a, b in bajos) else y  # en un primer plano, por debajo de lo que se enseña y aún encima de la red
         r.c.clip(g[0][0], fin, f'<div class="an-sub" style="{donde};top:{suya}px;font-size:{px}px"><span data-caja="{ancho - 120} {px} {r.texto.em:g} 1">{" ".join(ps)}</span></div>', 9000, cls=r.cls, pieza="subtitulo")
 
 

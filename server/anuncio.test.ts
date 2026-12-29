@@ -401,6 +401,59 @@ test(
   }
 )
 
+test(
+  'anuncio: los subtítulos se leen en un teléfono: grandes, con contraste en toda la línea y sin apagarse al callar',
+  conNumpy,
+  () => {
+    const { colores, medidas } = python(`import anuncio, aspecto, rodaje
+marcas = [{"color": c} for c in ("#e2492a", "#103a30", "#ffd21f", "#1b2a22", "#2f6bff", "#ffffff")]
+vale = {}
+class R: V = True; proyecto = Path(".")
+for d in aspecto.DIRECCIONES:
+    for m in marcas:
+        r = R(); r.nombre, r.marca, r.d, r.t = d, m, aspecto.DIRECCIONES[d], aspecto.tonos(d, m)
+        css = anuncio._estilo(r)[-1]
+        v = dict(x.split(":", 1) for x in css[css.index("{") + 1:-1].split(";--"))
+        v = {k.replace("--", ""): x for k, x in v.items()}
+        placa, sobre, k = v["an-placa"], v["an-sobre-placa"], float(v["an-tenue"])
+        vale[f'{d} {m["color"]}'] = [k, aspecto.contraste(aspecto.mezcla(placa, sobre, k), placa), aspecto.contraste(v.get("an-dicho", sobre), placa)]
+print(json.dumps({"colores": vale, "medidas": rodaje.SUBS}))`) as {
+      colores: Record<string, number[]>
+      medidas: Record<string, number[]>
+    }
+    assert.deepEqual(Object.keys(medidas).sort(), [...DIRECCIONES].sort())
+    for (const [d, px] of Object.entries(medidas)) assert.ok(Math.min(...px) >= 56, `${d}: ${px} px`)
+    for (const [cual, [tenue, resto, dicha]] of Object.entries(colores)) {
+      assert.ok(tenue >= 0.8, `${cual}: al ${tenue * 100} %`)
+      assert.ok(resto >= 4.5 && dicha >= 4.5, `${cual}: ${resto.toFixed(2)}:1 y ${dicha.toFixed(2)}:1`)
+    }
+    const hechas = montar(
+      CUALES.flatMap((c) => [[c, 'vertical'] as const, [c, 'horizontal'] as const]).map((x) => [...x])
+    )
+    for (const e of hechas) {
+      const V = e.ancho === 1080
+      for (const c of e.clips.filter((x) => x.pieza === 'subtitulo')) {
+        const abajo = Number(/top:(\d+)px/.exec(c.html)?.[1]) + Number(/font-size:(\d+)px/.exec(c.html)?.[1]) * 1.2 + 24
+        assert.ok(abajo <= (V ? 1612 : e.alto - 40), `${c.id} baja a ${abajo}`)
+        // Siempre hay una palabra encendida: la última no se apaga.
+        const ids = [...c.html.matchAll(/class="w" id="([^"]+)"/g)].map((m) => m[1])
+        const apaga = (i: string) => e.js.includes(`"#${i}",{className:"w"}`)
+        assert.ok(ids.slice(0, -1).every(apaga) && !apaga(ids[ids.length - 1]), `${c.id}: se queda sin palabra`)
+      }
+      // La llamada y la dirección, por encima de los textos de la red.
+      if (V)
+        for (const pieza of ['cta', 'sitio'])
+          for (const c of e.clips.filter((x) => x.pieza === pieza)) {
+            const abajo =
+              Number(/top:(\d+)px/.exec(c.html)?.[1]) +
+              Number(/font-size:(\d+)px/.exec(c.html)?.[1]) * 1.2 +
+              (pieza === 'cta' ? 48 : 24)
+            assert.ok(abajo <= 1440, `${pieza} baja a ${abajo}`)
+          }
+    }
+  }
+)
+
 test('anuncio: lo que cae entra por detrás del producto, y lo que aún no se dijo ya se puede leer', conNumpy, () => {
   const [e] = montar([['nevalta', 'vertical']])
   const abre = e.clips.filter((c) => c.f0 < e.escenas[1].f0)

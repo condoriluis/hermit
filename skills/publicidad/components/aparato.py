@@ -142,5 +142,5 @@ def quieto(r: Rodaje, p: dict, f: dict) -> None:
     r.capa(_tercera(r, aparato, _pantalla(r, aparato, f, r.uid("pan")), b), 7, "material", f.get("hueco"))
     pose = _pose(r, aparato, p["n"])
     if p["ve"] == "cierre" and r.V:
-        pose = {**pose, "scale": .67 if aparato == "telefono" else .9, "y": -190 if aparato == "telefono" else -40}
+        pose = {**pose, "scale": .52 if aparato == "telefono" else .85, "y": -300 if aparato == "telefono" else -200}  # encima de la llamada
     _corre(r, [a, b], [(p["t0"], pose)], p["t1"] + .5)

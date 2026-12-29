@@ -97,7 +97,7 @@
 .an-sub { position: absolute; white-space: nowrap; font-family: var(--an-texto); line-height: 1.2; }
 .an-sub > span { display: inline-block; padding: 12px 26px; border-radius: 14px; background: var(--an-placa); color: var(--an-sobre-placa); }
 .an-sub .w { opacity: var(--an-tenue); }
-.an-sub .w.on { opacity: 1; }
+.an-sub .w.on { opacity: 1; color: var(--an-dicho); }
 
 /* ==== lo de cada dirección ==== */
 .an-es-premium .an-ficha { border-top: 2px solid color-mix(in srgb, var(--an-acento) 55%, transparent); padding-top: 18px; align-items: flex-start; }
