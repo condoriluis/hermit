@@ -716,6 +716,78 @@ test('crimen: cada cosa entra cuando la voz la nombra, y en su orden', () => {
   }
 })
 
+test('crimen: la cámara no para mientras se lee, y las preguntas del cierre se escriben con la voz', () => {
+  for (const [cual, formato] of [
+    ['corta', 'vertical'],
+    ['larga', 'horizontal']
+  ] as const) {
+    const h = caso(cual)
+    try {
+      const { doc, camara, t, entra, tratamientos } = armada(h.dir, formato)
+      // En cada parada larga, la cámara se acerca a paso parejo: sin frenar al llegar ni al irse.
+      const paradas = camara.filter(([a, b, de, va]) => b - a > 1.2 && de[0] === va[0] && de[1] === va[1])
+      assert.ok(paradas.length > 5)
+      for (const [a, b, de, va, curva] of paradas) {
+        assert.equal(curva, 'none', `de ${a} a ${b}`)
+        const ritmo = (va[2] / de[2] - 1) / (b - a)
+        assert.ok(ritmo > 0.0195 || va[2] / de[2] > 1.099, `de ${a} a ${b}: ${ritmo} por segundo`)
+      }
+      const anima = (id: string) => {
+        const r = doc.js.split('\n').find((x) => x.startsWith(`tl.fromTo("#${id}",`))
+        const [, dura, cuando] = /duration:([\d.]+)[^}]*\},([\d.]+)\);$/.exec(r ?? '') ?? []
+        return { r, dura: Number(dura), t: Number(cuando) }
+      }
+      const j = tratamientos.indexOf('preguntas')
+      const hojas = doc.clips.filter((c) => c.f0 >= t[j][0] * 30 - 1 && /exp-pluma/.test(c.html))
+      assert.equal(hojas.length, entra[j]?.length)
+      for (const [n, c] of hojas.entries()) {
+        const palabras = [...c.html.matchAll(/<span id="(\w+)">/g)].map((x) => anima(x[1]))
+        assert.ok(palabras.length >= 3 && palabras.every((x) => x.r?.includes('opacity:0')))
+        for (const [k, x] of palabras.slice(1).entries()) {
+          const pausa = x.t - palabras[k].t
+          assert.ok(pausa >= 0 && pausa < 1.5, `pregunta ${n + 1}: ${pausa} s entre dos palabras`)
+        }
+        const raya = anima(/class="exp-pluma" id="(\w+)"/.exec(c.html)?.[1] ?? '')
+        const fin = palabras.at(-1)?.t ?? 99
+        assert.ok(
+          raya.t > fin && raya.t + raya.dura <= t[j][1],
+          `${cual}, pregunta ${n + 1}: ${fin}, ${raya.t} + ${raya.dura} de ${t[j][1]}`
+        )
+      }
+      // La ficha de una teoría se subraya hasta que llega su primera razón.
+      const teoria = tratamientos.indexOf('teoria')
+      const ficha = doc.clips.find((c) => Math.abs(c.f0 - t[teoria][0] * 30) <= 1 && /exp-pluma/.test(c.html))
+      const raya = anima(/class="exp-pluma" id="(\w+)"/.exec(ficha?.html ?? '')?.[1] ?? '')
+      assert.ok(raya.r && raya.t - t[teoria][0] < 1)
+      assert.ok(raya.t + raya.dura > t[teoria][0] + Math.min(...(entra[teoria] ?? [99])) - 0.1)
+    } finally {
+      h.borrar()
+    }
+  }
+})
+
+test('crimen: en vertical, la última hora no toca el subtítulo ni se pega al borde con la cámara más cerca', () => {
+  const h = caso('corta')
+  try {
+    const { doc, camara, t, tratamientos } = armada(h.dir, 'vertical')
+    const [a, b] = t[tratamientos.indexOf('cronologia')]
+    const cerca = vistas(camara, b - 0.4, b).sort((p, q) => q[2] - p[2])[0]
+    const suyas = doc.clips.filter((c) => /exp-etiqueta/.test(c.html) && c.f0 >= a * 30 - 1 && c.f0 < b * 30)
+    assert.ok(suyas.length >= 4)
+    for (const c of suyas) {
+      const [x, y, w, alto] = ['left', 'top', 'width', 'height'].map((k) =>
+        Number(new RegExp(`${k}:(-?[\\d.]+)px`).exec(c.style ?? '')?.[1])
+      )
+      const [izq, arriba, ancho, largo] = enCuadro([x, y, w, alto], cerca, [1080, 1920])
+      // El subtítulo empieza en el píxel 1.325.
+      assert.ok(arriba + largo <= 1300, `baja hasta ${Math.round(arriba + largo)}`)
+      assert.ok(izq + ancho <= 1045, `llega hasta ${Math.round(izq + ancho)} de 1080`)
+    }
+  } finally {
+    h.borrar()
+  }
+})
+
 test('crimen: en la larga la luz cambia de capítulo en capítulo, y la cámara nunca se queda quieta', () => {
   const h = caso('larga')
   try {
