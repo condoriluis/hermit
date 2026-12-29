@@ -521,7 +521,7 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
             texto = tramo[0]["texto"] or _sola(g)
             hueco = letras.hueco_cifra(m.v)
             x = m.x if m.v else 668
-            html, _ = _bloque(texto, "da-cifra", x, hueco, titular, entra("crece 0 12"), y=500 if m.v else 150, color=de.get(g["fila"], 0), extra=' data-cuenta="-2 24"' if f0 else "", minima=letras.CIFRA_MINIMA)
+            html, _ = _bloque(texto, "da-cifra", x, hueco, titular, entra("crece 0 12"), y=526 if m.v else 150, color=de.get(g["fila"], 0), extra=' data-cuenta="-2 24"' if f0 else "", minima=letras.CIFRA_MINIMA)
             _capa(sale, f0, f1, html, "tarjeta", 20)
             golpes.append(((f0 + 34) / FPS, "click_1", 0.1))
     _subtitulos(sale, subs, m, aspecto)
