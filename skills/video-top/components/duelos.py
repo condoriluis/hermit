@@ -196,11 +196,11 @@ def _se_queda(o, extra: dict, sella: float) -> None:
     if not extra["lugares"].get(p["puesto"]) or t < o.entra + 0.8:
         return _sello(o, sella, (80, 1180, 920, 120) if o.v else (1300, 760, 520, 130))
     z = o.z
-    o.z += 7  # por encima de lo demás del momento, y por debajo de lo que pasa después
+    o.z += 6  # por encima de lo demás del momento, y por debajo del nombre, del sello y de lo que pasa después: lleva dos capas
     _fondo(o, extra, p["puesto"], t, claro=not o.v, arriba=960 if o.v else 0)
     o.z = z
-    nom, i1 = o.el("pst-nombre", p["nombre"], {"arcade": 74}.get(o.nombre_mundo, 116), 900 if o.v else 1200, 1, titulo=True, minima=52)
-    val, i2 = o.el("pst-valor", valor_de(o.datos, p), {"cartel": 300, "plano": 310, "arcade": 170}.get(o.nombre_mundo, 230), 900 if o.v else 1200, 1, titulo=True, minima=90)
+    nom, i1 = o.el("pst-nombre", p["nombre"], {"arcade": 74}.get(o.nombre_mundo, 116), 840 if o.v else 1200, 1, titulo=True, minima=52)
+    val, i2 = o.el("pst-valor", valor_de(o.datos, p), {"cartel": 300, "plano": 310, "arcade": 170}.get(o.nombre_mundo, 230), 840 if o.v else 1200, 1, titulo=True, minima=90)
     o.bloque(nom + val, (80, 880, 920, 390) if o.v else (100, 480, 1300, 420), 7, "puesto", justo="flex-end", clase="pst-resultado pst-gano pst-triunfo")
     o.salen([i1, i2], t - o.entra + 0.1, 0.12)
     o.suena(t - o.entra - 0.6, "riser_1", 0.2)

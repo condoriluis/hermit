@@ -123,7 +123,8 @@ El mensaje trae `Formato: vertical` o `Formato: horizontal`; sin la línea, vert
 | `categorias`  | No se miden con lo mismo: el más alto, el más viejo | Cada puesto lleva `"categoria": {"nombre", "mide", "unidad"}`; `criterio` lleva solo `texto`             |
 | `oculto`      | El 1 da para un misterio                          | Una `"pista": "…"` abre el video y otra va antes del 1. Ni la voz ni la pantalla lo nombran hasta su `puesto` |
 
-El `titulo` abre (enseña lo que viene, con el 1 tapado) y `cierre` es la pregunta del final.
+El `titulo` abre (enseña lo que viene, con el 1 tapado): su tarjeta queda sola hasta que se acaba de decir, y si la frase sigue, cada uno llena
+el cuadro por turnos, con el 1 tapado al final. `cierre` es la pregunta del final.
 
 ### Cómo se cuenta un puesto
 
