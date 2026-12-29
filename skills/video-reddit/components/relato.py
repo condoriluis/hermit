@@ -804,8 +804,8 @@ class Relato(antes.Escenas):
                 if not lleva:
                     self.c.at(f'tl.to("#{id}-bc",{{rotation:{n(base["bc"] - 58)},svgOrigin:"0 0",duration:.4,ease:"sine.inOut",yoyo:true,repeat:1,repeatDelay:.3}},{f:.4f});')
 
-    def escenario(self, t: Tramo, id: str, en: str, luz: str, gente_: dict, tomas: list[dict], t0: float, t1: float, recorte: str = "", sucesos=(), lluvia=False, semilla=0, sobre=(), reloj=None, borde=False, vuelta=False) -> str:
-        """El HTML de un lugar con su gente, y sus movimientos entre `t0` y `t1`."""
+    def escenario(self, t: Tramo, id: str, en: str, luz: str, gente_: dict, tomas: list[dict], t0: float, t1: float, recorte: str = "", sucesos=(), lluvia=False, semilla=0, sobre=(), reloj=None, borde=False, vuelta=False, persiana=False) -> str:
+        """El HTML de un lugar con su gente, y sus movimientos entre `t0` y `t1`. Con `persiana`, sus rayas de luz en la pared."""
         s = sitios.sitio(en, id, self.tono, luz, self.semilla + semilla, vuelta, vista_de(self.datos, en))
         # En un abrazo, el más alto va delante: así se ve su cara por encima del hombro del otro.
         talla = lambda a: gente.TALLAS[self.datos["mundo"]["personajes"][a[1][0]].get("talla") or "adulto"] if any(x.get("hace") == "abraza" for x in a[1][1]["actos"]) else 0  # noqa: E731
@@ -838,6 +838,9 @@ class Relato(antes.Escenas):
             planos.append((pid, prof))
             borroso = ' style="filter:blur(5px)"' if prof > 1.2 else ""
             html.append(f'<div class="nr-plano" id="{pid}"{borroso}>{svg(d, sitios.W, sitios.H, s.defs if not j else "")}</div>')
+            if persiana and prof == sitios.PARED:
+                planos.append((f"{id}persiana", prof))
+                html.append(f'<div class="nr-plano nr-persiana" id="{id}persiana"></div>')
         if borde:
             html.append(f'<div class="nr-borde" id="{id}bo">{svg(sitios.borde(en, self.tono, luz), 1080, 520)}</div>')
         for j, c in enumerate(tomas):
@@ -948,10 +951,11 @@ class Relato(antes.Escenas):
         if t.tipo == "llamada":
             return self.llamada(i, t)
         z = 10 + 2 * i
+        otra_luz = self.con_otra_luz(t)
         dentro = self.escenario(t, id, t.en, t.luz, t.gente, t.tomas, t.t0, t.hasta, sucesos=t.sucesos, lluvia=t.lluvia, sobre=t.sobre, semilla=zlib.crc32(t.en.encode()) % 91,
-                                reloj=next((self.plan.relojes[k] for k in t.escenas if k in self.plan.relojes), None), borde=self.m.v, vuelta=t.vuelta)
-        if t.visita and t.en in (*sitios.PARED_LIBRE, "deposito") and t.luz != "dia":
-            dentro += f'<div class="nr-visita v{t.visita}"></div>'
+                                reloj=next((self.plan.relojes[k] for k in t.escenas if k in self.plan.relojes), None), borde=self.m.v, vuelta=t.vuelta, persiana=otra_luz == 3)
+        if otra_luz:
+            dentro += f'<div class="nr-visita v{otra_luz}"></div>'
         cap = c.clip(t.t0, t.hasta, dentro + ('<div class="nr-memoria"></div>' if t.tipo == "recuerdo" else ""), z, pieza="adorno", cls=f"{c.capa}{' nr-recuerdo' if t.tipo == 'recuerdo' else ''}")
         for j, (nombre, g) in enumerate(t.gente.items()):
             self.actuar(f"{id}g{j}", nombre, g, t)
@@ -964,9 +968,14 @@ class Relato(antes.Escenas):
             # Las dos horas del mismo sitio, con la misma cámara: solo cambia la luz.
             previo = self.plan.tramos[i - 1]
             viejos = [(f"m{i - 1}p{j}", p) for j, p in enumerate(self.profundidades(previo))]
+            viejos += [(f"m{i - 1}persiana", sitios.PARED)] if self.con_otra_luz(previo) == 3 else []
             if previo.en == t.en and viejos:
                 self.mover_camara(viejos, [{**t.tomas[0], "t1": t.t0 + PASA, "como": "corte"}])
         self.enfocar(i, t)
+
+    def con_otra_luz(self, t: Tramo) -> int:
+        """La luz con que se ve un sitio al que se vuelve (`nr-visita` de mundo.css); 0, la suya de siempre."""
+        return t.visita if t.en in (*sitios.PARED_LIBRE, "deposito") and t.luz != "dia" else 0
 
     def profundidades(self, t: Tramo) -> list[float]:
         s = sitios.sitio(t.en, "x", self.tono, t.luz, 0)

@@ -23,6 +23,7 @@ from trazos import circ, elip, forma, grad, grupo, halo, linea, n, poli, rect, s
 
 W, H, G = 2800, 2400, 1500
 CX = W / 2
+PARED = 0.92  # la profundidad de la pared de un interior
 
 
 class _Plano:
@@ -118,7 +119,7 @@ def _fuera(s, a, base, alto, color, ventanas=.35):
 def _interior(s, zocalo=True, papel="rayas"):
     """La pared del fondo y el suelo. Devuelve el plano de la pared, con el hueco de las ventanas por recortar."""
     p = s.p
-    a = s.plano("pared", .92)
+    a = s.plano("pared", PARED)
     a.huecos = []
     a.papel, a.zocalo = papel, zocalo
     return a
@@ -836,7 +837,7 @@ def reloj_de(nombre: str) -> tuple[float, float, float] | None:
     """Dónde está el reloj de un lugar, visto en el plano de su gente, y su radio; None donde no hay pared."""
     if nombre in RELOJ_PROPIO:
         x, y, r = RELOJ_PROPIO[nombre]
-        prof = .92 if nombre == "deposito" else 1
+        prof = PARED if nombre == "deposito" else 1
         return CX + (x - CX) / prof, (G - 330) + (y - G + 330) / prof, r
     return (*PARED_LIBRE[nombre], 104) if nombre in PARED_LIBRE else None
 
