@@ -35,13 +35,7 @@ jobs:
     timeout-minutes: 60
     env:
       PARTE: ${{ matrix.parte }}/2
-    outputs: &salidas
-      empezo: ${{ steps.empezo.outputs.si }}
     steps: &pasos
-      # Sale antes que nada: un trabajo de Mac cancelado sin esto nunca tuvo máquina, y se vuelve a pedir.
-      - id: empezo
-        shell: bash
-        run: echo "si=si" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
@@ -128,11 +122,12 @@ jobs:
     timeout-minutes: 60
     env:
       PARTE: ${{ matrix.parte }}/2
-    outputs: *salidas
     steps: *pasos
 
   # Las Mac. Muchas veces GitHub no le da máquina a un trabajo y lo cancela a los 15 minutos sin haber corrido nada: ese se
   # pide otra vez enseguida, sin esperar a los demás. Uno que empezó no se repite, falle o se corte: eso se arregla.
+  # Aquí dentro ese resultado es `abandoned`, aunque la página y la API digan `cancelled` (visto en la ejecución
+  # 52411414498); si alguien cancela la ejecución entera es `cancelled`, y no se pide nada.
   intel-1:
     name: Mac Intel, parte 1 de 2
     if: ${{ !startsWith(github.base_ref, 'spec/') }}
@@ -140,18 +135,16 @@ jobs:
     timeout-minutes: 60
     env:
       PARTE: 1/2
-    outputs: *salidas
     steps: *pasos
 
   intel-1-otra:
     name: Mac Intel, parte 1 de 2 (segundo intento)
     needs: intel-1
-    if: ${{ !cancelled() && needs.intel-1.result == 'cancelled' && needs.intel-1.outputs.empezo != 'si' }}
+    if: ${{ always() && needs.intel-1.result == 'abandoned' }}
     runs-on: macos-15-intel
     timeout-minutes: 60
     env:
       PARTE: 1/2
-    outputs: *salidas
     steps: *pasos
 
   intel-2:
@@ -161,18 +154,16 @@ jobs:
     timeout-minutes: 60
     env:
       PARTE: 2/2
-    outputs: *salidas
     steps: *pasos
 
   intel-2-otra:
     name: Mac Intel, parte 2 de 2 (segundo intento)
     needs: intel-2
-    if: ${{ !cancelled() && needs.intel-2.result == 'cancelled' && needs.intel-2.outputs.empezo != 'si' }}
+    if: ${{ always() && needs.intel-2.result == 'abandoned' }}
     runs-on: macos-15-intel
     timeout-minutes: 60
     env:
       PARTE: 2/2
-    outputs: *salidas
     steps: *pasos
 
   mac:
@@ -182,29 +173,26 @@ jobs:
     timeout-minutes: 60
     env:
       PARTE: 1/1
-    outputs: *salidas
     steps: *pasos
 
   mac-otra:
     name: Mac (segundo intento)
     needs: mac
-    if: ${{ !cancelled() && needs.mac.result == 'cancelled' && needs.mac.outputs.empezo != 'si' }}
+    if: ${{ always() && needs.mac.result == 'abandoned' }}
     runs-on: macos-15
     timeout-minutes: 60
     env:
       PARTE: 1/1
-    outputs: *salidas
     steps: *pasos
 
   mac-tercera:
     name: Mac (tercer intento)
     needs: mac-otra
-    if: ${{ !cancelled() && needs.mac-otra.result == 'cancelled' && needs.mac-otra.outputs.empezo != 'si' }}
+    if: ${{ always() && needs.mac-otra.result == 'abandoned' }}
     runs-on: macos-15
     timeout-minutes: 60
     env:
       PARTE: 1/1
-    outputs: *salidas
     steps: *pasos
 
   # Los checks que pide la protección de las ramas, con el nombre de siempre. Corre pase lo que pase (`always`): si se
