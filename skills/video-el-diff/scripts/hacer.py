@@ -24,7 +24,7 @@ Desde la raíz del episodio. En orden, y para diciendo todo lo que hay que arreg
 4. Lo que se mide sin renderizar (reglas.mjs): lo dice, y lo que es de acomodo lo arregla el director.
 5. La portada, la declaración de la línea de tiempo para el Editor (src/edicion.json: escenas, audio y, de solo
    lectura, lo de encima y los subtítulos) y el render (final.py), una sola vez. La portada es la generada con IA si
-   el usuario eligió con qué en «Imágenes», y si no, la del gancho sobre un cuadro del episodio.
+   el usuario eligió con qué en «Imágenes», y si no, su título sobre una imagen limpia del episodio.
 """
 
 import hashlib
@@ -52,6 +52,7 @@ import director  # noqa: E402
 import hermit  # noqa: E402,F401 — dice qué paquete falta
 import memes  # noqa: E402
 import origen  # noqa: E402
+import portada_diff  # noqa: E402
 from momentos import Reloj, con_imagenes, esperar_portada, guardar, hoja, palabras_de, parar, pedir_portada, titulo_portada  # noqa: E402
 from pistas import a_public  # noqa: E402
 
@@ -521,17 +522,14 @@ def pedir_la_portada(m: dict, guion: dict, con: str) -> subprocess.Popen | None:
     return pedir_portada(RAIZ, con, gancho_de(m, guion), estilo, que, refs)
 
 
-def fondo_de_portada(m: dict, guion: dict) -> str:
+def beats_de_portada(m: dict, guion: dict) -> list[dict]:
     """
-    El beat que da el cuadro de la portada: uno que no sea texto citado, si lo hay. Nunca uno con algo ajeno, salvo en un
-    episodio hecho antes de los límites de origen.py, que se queda con la portada que tenía.
+    Los beats de los que sale la imagen de la portada. Nunca uno con algo ajeno, salvo en un episodio hecho antes de los
+    límites de origen.py.
     """
     beats = [b for p in guion["parrafos"] for b in p["beats"]]
-    if origen.nuevo(RAIZ):
-        ajenos = origen.beats_ajenos(m, beats, RAIZ)
-        beats = [b for b in beats if b["id"] not in ajenos] or beats
-    sin_texto = [b for b in beats if b["v"].get("clip") or b["v"].get("encuadre") == "cubre" or any(e.get("tipo") == "pegado" for e in b["v"].get("encima") or [])]
-    return (sin_texto or [b for b in beats if b["v"].get("tipo") == "captura"] or beats)[0]["id"]
+    ajenos = origen.beats_ajenos(m, beats, RAIZ) if origen.nuevo(RAIZ) else set()
+    return [b for b in beats if b["id"] not in ajenos]
 
 
 def limites_con_la_voz(m: dict, guion: dict) -> list[str]:
@@ -552,8 +550,9 @@ def limites_con_la_voz(m: dict, guion: dict) -> list[str]:
 
 def portada(m: dict, guion: dict, vertical: bool, hecha: Path | None = None) -> str | None:
     """
-    La del vertical (PORTADA.md de video-base): la generada con IA (`hecha`) o, sin ella, el gancho en un renglón sobre
-    un cuadro del episodio, de un beat que no sea texto citado si lo hay. final.py la pega de primer cuadro.
+    La del vertical (PORTADA.md de video-base): la generada con IA (`hecha`) o, sin ella, su título sobre
+    una imagen limpia del episodio (portada_diff.py), no sobre un cuadro suyo, que ya trae sus textos. final.py la pega de
+    primer cuadro.
     """
     destino = RAIZ / "portada.png"
     if not vertical or destino.exists():
@@ -562,11 +561,9 @@ def portada(m: dict, guion: dict, vertical: bool, hecha: Path | None = None) -> 
         # Ya viene a 1080×1920.
         shutil.copy(hecha, destino)
         return None
-    elegido = fondo_de_portada(m, guion)
-    r = correr(["node", "revisar.mjs", "0.95", elegido], env={**os.environ, "VIDEO_EL_DIFF": str(SKILL)})
-    cuadro = RAIZ / "revision" / f"{elegido}_95.jpg"
-    if r.returncode or not cuadro.exists():
-        return "la portada: no salió el cuadro de fondo: " + cola(r, 400)
+    cuadro = RAIZ / "portada" / "fondo.png"
+    cuadro.parent.mkdir(exist_ok=True)
+    arriba = portada_diff.fondo(beats_de_portada(m, guion), RAIZ / "public", cuadro)
     # El título de la portada: el `portada_titulo` escrito para la miniatura; si no, el gancho en una línea, limpio.
     titulo = titulo_portada(m.get("portada_titulo") or "") or titulo_portada(
         " ".join(x.strip() for x in str(m.get("gancho") or guion.get("gancho") or RAIZ.name)
@@ -574,7 +571,8 @@ def portada(m: dict, guion: dict, vertical: bool, hecha: Path | None = None) -> 
     # La portada usa la letra de los títulos del estilo (Anton, la de estilo.ts) en su crema, no la Arial Black por defecto.
     fuente = BASE.parent / "assets" / "fonts" / "Anton-Regular.ttf"
     r = correr(["node", str(BASE / "portada_sin_ia.mjs"), str(cuadro), str(destino), "--titulo", titulo,
-                "--fuente", str(fuente), "--color", "#f4ead2"])
+                "--fuente", str(fuente), "--color", "#f4ead2", *(["--posicion=0"] if arriba else [])])
+    cuadro.unlink(missing_ok=True)
     return None if destino.exists() else "la portada: " + cola(r, 400)
 
 
@@ -934,7 +932,7 @@ def main() -> None:
         print("  Lo que se midió (de acomodo; cámbialo solo si es de tu momentos.json: otra cita, otro rótulo):", flush=True)
         for h in hallazgos[:25]:
             print("  ✘ " + h, flush=True)
-    if error := portada(m, guion, vertical, esperar_portada(RAIZ, con_ia, reloj.inicio, "la del gancho sobre un cuadro del episodio")):
+    if error := portada(m, guion, vertical, esperar_portada(RAIZ, con_ia, reloj.inicio, "su título sobre una imagen limpia del episodio")):
         sys.exit("✗ " + error)
     declarar(guion)
     reloj.paso("render…")
