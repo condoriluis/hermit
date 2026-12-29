@@ -5,7 +5,7 @@ Fecha: 2026-11-07
 ## Contexto
 
 Al instalar `Hermit-Setup-0.3.46.exe` en una computadora con Windows Defender al día, el antivirus lo señaló como
-`Wacatac.B!ml`, un troyano. El archivo no tiene nada: el `!ml` del nombre quiere decir *machine learning*, o sea una
+`Wacatac.B!ml`, un troyano. El archivo no tiene nada: el `!ml` del nombre quiere decir _machine learning_, o sea una
 sospecha del heurístico, no el nombre de un virus conocido que esté dentro. Lo que la provoca es que el `.exe` de la app
 y el instalador salen **sin firmar**: un programa de editor desconocido que se ejecuta, se instala y se deja en Inicio
 se parece demasiado a lo que hace un malware.
