@@ -87,7 +87,7 @@ const Rank: FC<Props<Ranking>> = ({ g, f, l, rotulo, textos, recto }) => {
         const xP = q.nombre.derecha ? q.nombre.x + q.nombre.w + 62 : q.nombre.x - e.tam * 0.45;
         return (
           <g key={q.id} opacity={q.alfa}>
-            <Barra {...q.barra} r={recto ? 0 : 6} izquierda={(q.valor ?? 0) < 0} fill={tono(q.color)} opacity={q.hay * (0.18 + 0.82 * q.rotulo)} />
+            <Barra {...q.barra} r={recto ? 0 : 6} izquierda={(q.valor ?? 0) < 0} fill={tono(q.color)} opacity={q.hay * (0.45 + 0.55 * q.rotulo)} />
             <g opacity={q.rotulo}>
             <T x={xP} y={q.nombre.y + q.nombre.tam * 0.36} tam={q.nombre.tam * 0.9} ancla="end" tenue>
               {q.puesto}
@@ -99,7 +99,7 @@ const Rank: FC<Props<Ranking>> = ({ g, f, l, rotulo, textos, recto }) => {
               </T>
             ) : null}
             {q.cifra.texto ? null : (
-              <T x={r.cero + 14} y={q.cifra.y + q.cifra.tam * 0.3} tam={q.cifra.tam * 0.8} tenue>
+              <T x={g.vertical ? g.zona.x + g.zona.w : r.cero + 14} ancla={g.vertical ? "end" : "start"} y={q.cifra.y + q.cifra.tam * 0.3} tam={q.cifra.tam * 0.8} tenue>
                 {textos.sinDato}
               </T>
             )}
@@ -108,7 +108,7 @@ const Rank: FC<Props<Ranking>> = ({ g, f, l, rotulo, textos, recto }) => {
         );
       })}
       {/* El cero, siempre a la vista: de ahí salen todas las barras. */}
-      <rect x={r.cero - 1.5} y={Math.min(...orden.map((q) => q.y))} width={3} height={Math.max(...orden.map((q) => q.y + q.h)) - Math.min(...orden.map((q) => q.y))} fill="var(--eje)" opacity={negativos ? 1 : 0.75} />
+      <rect x={r.cero - 1.5} y={r.eje.y} width={3} height={r.eje.h} fill="var(--eje)" opacity={negativos ? 1 : 0.75} />
     </>
   );
 };
@@ -283,14 +283,14 @@ const Map_: FC<Props<Mapa>> = ({ g, f, l, rotulo, textos, paises }) => {
             if (!p.d) return q ? <circle key={id} cx={p.c[0]} cy={p.c[1]} r={8 / r.escala} fill={relleno(q.clase)} opacity={q.alfa} {...comun} /> : null;
             return (
               <g key={id}>
-                <path d={p.d} fill={q && q.clase >= 0 ? "var(--tierra)" : `url(#raya-${g.id}-m)`} {...comun} />
+                <path d={p.d} fill={q && q.clase < 0 ? `url(#raya-${g.id}-m)` : "var(--tierra)"} {...comun} />
                 {q && q.clase >= 0 ? <path d={p.d} fill={relleno(q.clase)} opacity={q.alfa} {...comun} /> : null}
               </g>
             );
           })}
         </g>
         {r.lista.map((p) => (
-          <g key={p.id} opacity={r.entraLista}>
+          <g key={p.id} opacity={p.alfa}>
             <circle cx={p.pin[0]} cy={p.pin[1]} r={r.r} fill="var(--tinta)" stroke="var(--fondo)" strokeWidth={3} />
             <text x={p.pin[0]} y={p.pin[1] + 10} fontSize={29} textAnchor="middle" fill="var(--fondo)">
               {p.n}
@@ -313,7 +313,7 @@ const Map_: FC<Props<Mapa>> = ({ g, f, l, rotulo, textos, paises }) => {
         const wCifra = 260;
         const e = encaja(rotulo(`fila:${p.id}`), g.vertical ? g.zona.w - 60 - wCifra : wC - 70, tam, 1, l);
         return (
-          <g key={p.id} opacity={r.entraLista}>
+          <g key={p.id} opacity={p.alfa}>
             <circle cx={x + 22} cy={y} r={22} fill="var(--tinta)" />
             <text x={x + 22} y={y + 10} fontSize={29} textAnchor="middle" fill="var(--fondo)">
               {p.n}
@@ -334,7 +334,7 @@ const Map_: FC<Props<Mapa>> = ({ g, f, l, rotulo, textos, paises }) => {
 const Due: FC<Props<Duelo>> = ({ g, f, l, rotulo, textos, recto }) => {
   const r = duelo(g, f, l, rotulo);
   const entra = llega((f - nace(g)) / 14);
-  const tam = g.vertical ? 46 : 50;
+  const tam = g.vertical ? 54 : 56;
   const lados = [0, 1].map((n) => encaja(rotulo(`lado:${n}`), g.zona.w / 2 - 50, tam, 2, l));
   return (
     <g opacity={entra}>
@@ -352,7 +352,7 @@ const Due: FC<Props<Duelo>> = ({ g, f, l, rotulo, textos, recto }) => {
         return (
           <g key={q.id}>
             {/* Las rondas que faltan se anuncian apagadas; el centro de todas está a la vista. */}
-            <Renglones x={r.medio} y={q.yTexto - (q.nombre.renglones.length - 1) * q.nombre.tam * 1.12} tam={q.nombre.tam} r={q.nombre.renglones} ancla="middle" tenue alfa={0.5 + 0.5 * q.alfa} />
+            <Renglones x={r.medio} y={q.yTexto - (q.nombre.renglones.length - 1) * q.nombre.tam * 1.12} tam={q.nombre.tam} r={q.nombre.renglones} ancla="middle" tenue alfa={0.75 + 0.25 * q.alfa} />
             <rect x={r.medio - 1.5} y={y} width={3} height={h + 6} fill="var(--eje)" opacity={0.4 + 0.6 * q.alfa} />
             {(q.alfa > 0 ? q.lados : []).map((s, n) => {
               const x = n ? g.zona.x + g.zona.w : g.zona.x;
@@ -404,12 +404,12 @@ const Par: FC<Props<Partes>> = ({ g, f, l, rotulo }) => {
         : null}
       {r.rotulos.map((q) => {
         const alto = q.y - q.h / 2 + q.tam;
-        const yG = alto + q.tam * 0.55;
+        const yG = q.enLinea ? q.y : alto + q.tam * 0.55;
         return q.alfa > 0 ? (
           <g key={q.id} opacity={q.alfa}>
             <path d={`M${q.desde[0] + 8},${q.desde[1]}h18L${q.x - 34},${yG}h18`} fill="none" stroke="var(--tinta2)" strokeWidth={2} />
             <Renglones x={q.x} y={alto} tam={q.tam} r={q.renglones} />
-            <text x={q.x} y={alto + (q.renglones.length - 1) * q.tam * 1.12 + q.tamCifra * 1.08} fontSize={q.tamCifra} className="cifra" fill="var(--tinta)">
+            <text x={q.enLinea ? q.x + q.w : q.x} y={q.enLinea ? q.y + q.tamCifra * 0.36 : alto + (q.renglones.length - 1) * q.tam * 1.12 + q.tamCifra * 1.08} textAnchor={q.enLinea ? "end" : "start"} fontSize={q.tamCifra} className="cifra" fill="var(--tinta)">
               {q.cifra}
               {q.por ? <tspan fill="var(--tinta2)">{`  ${q.por}`}</tspan> : null}
             </text>

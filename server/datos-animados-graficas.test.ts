@@ -32,6 +32,7 @@ import {
   tira,
   type Zona
 } from '../skills/datos-animados/plantilla/src/graficas.ts'
+import { rotulosDe } from '../skills/datos-animados/plantilla/src/edicion.ts'
 import { edicionDePrueba } from './datos-animados/proyecto.ts'
 
 /*
@@ -542,7 +543,7 @@ for (const [formato, vertical, zona] of FORMATOS) {
   })
 
   test(`${formato}: ninguna letra baja de lo que se lee en un teléfono, y en el duelo el eje no toca el texto`, () => {
-    const [nota, eje, nombre] = vertical ? [36, 32, 28] : [28, 28, 28]
+    const [nota, eje, nombre] = vertical ? [36, 32, 32] : [28, 28, 28]
     for (const proyecto of ['bicicletas', 'frutas']) {
       const ed = edicionDePrueba(proyecto, formato)
       for (const g of ed.graficos) {
@@ -568,12 +569,13 @@ for (const [formato, vertical, zona] of FORMATOS) {
             assert.ok(r.leyenda.every((q) => q.tam >= nota))
             const textos = r.leyenda.map((q) => ({ x: q.x, w: mide(q.t, q.tam, l), y: q.yTexto }))
             sinTocarse(textos, 'la leyenda')
-            for (const q of textos) dentro(zona, q.x, q.x + q.w, q.y - nota, q.y, 'la leyenda')
+            for (const q of textos) dentro(g.zona, q.x, q.x + q.w, q.y - nota, q.y, 'la leyenda')
             assert.ok(Math.max(...textos.map((q) => q.y)) + 8 <= r.yLista, 'la leyenda pisa la lista')
             const filas = vertical ? Math.max(...g.claves.map((c: { resalta: string[] }) => c.resalta.length)) : 1
-            assert.ok(r.yLista + r.altoFila * filas <= zona.y + zona.h + 1, 'la lista se sale')
+            assert.ok(r.yLista + r.altoFila * filas <= g.zona.y + g.zona.h + 1, 'la lista se sale')
           }
-          if (g.forma === 'partes') assert.ok(partes(g, f, l, rotulo).rotulos.every((q) => q.tam >= nombre * 0.95))
+          if (g.forma === 'partes')
+            assert.ok(partes(g, f, l, rotulo).rotulos.every((q) => Math.min(q.tam, q.tamCifra) >= nombre))
         }
       }
     }
@@ -594,6 +596,54 @@ for (const [formato, vertical, zona] of FORMATOS) {
         const arriba = q.yTexto - (q.nombre.renglones.length - 1) * q.nombre.tam * 1.12 - q.nombre.tam * 0.74
         if (i)
           assert.ok(rondas[i - 1].lados[0].barra.y + rondas[i - 1].lados[0].barra.h + 6 <= arriba, `ronda ${i} en ${f}`)
+      }
+    }
+  })
+
+  test(`${formato}: en las muestras ningún nombre va cortado ni pegado a su cifra, y nada va y viene`, () => {
+    for (const proyecto of ['bicicletas', 'frutas']) {
+      const ed = edicionDePrueba(proyecto, formato)
+      const dice = (g: { rotulos: string }) => {
+        const clip = ed.clips.find((c: { id: string }) => c.id === g.rotulos)
+        const suyos = rotulosDe(clip.html)
+        return (k: string) => suyos[k]
+      }
+      for (const g of ed.graficos) {
+        let ejeAntes = 0
+        for (let f = g.f0; f < g.f1; f += 3) {
+          if (g.forma === 'ranking') {
+            const r = ranking(g, f, l)
+            for (const q of r.filas) {
+              if (q.alfa < 0.5) continue
+              const n = encaja(dice(g)(`fila:${q.id}`), q.nombre.w, q.nombre.tam, q.nombre.renglones, l)
+              assert.ok(!n.renglones.join().includes('…'), `${g.id}: «${n.renglones}» cortado`)
+              assert.ok(n.tam >= (vertical ? 32 : 28), `${g.id}: «${n.renglones}» a ${n.tam} px`)
+              // En vertical van en el mismo renglón: con aire entre los dos, y la barra debajo sin tocarlos.
+              if (!vertical) continue
+              const fin = q.nombre.x + Math.max(...n.renglones.map((t) => mide(t, n.tam, l)))
+              assert.ok(q.cifra.x - fin >= 24, `${g.id}, ${q.id} en ${f}: la cifra va pegada al nombre`)
+              assert.ok(q.barra.y >= q.cifra.y + q.cifra.tam * 0.36, `${g.id}, ${q.id}: la barra toca la cifra`)
+            }
+            // El eje no tiembla mientras la lista pasa: su largo solo cambia, poco a poco, al cambiar de vista.
+            if (ejeAntes) assert.ok(Math.abs(r.eje.h - ejeAntes) < 60, `${g.id}: el eje salta en ${f}`)
+            ejeAntes = r.eje.h
+          }
+          if (g.forma === 'duelo')
+            for (const q of duelo(g, f, l, dice(g)).rondas)
+              assert.ok(!q.nombre.renglones.join().includes('…'), `«${q.nombre.renglones}» cortado en ${f}`)
+          if (g.forma === 'linea') {
+            const xs = linea(g, f, l, dice(g)).tiempos.map((t) => t.x)
+            const pasos = xs.slice(1).map((x, i) => x - xs[i])
+            if (f >= g.claves[g.claves.length - 1].f + 30)
+              assert.ok(Math.max(...pasos) - Math.min(...pasos) < 2, `${g.id}: periodos disparejos en el eje`)
+          }
+          if (g.forma === 'mapa' && f > g.f0 + 45) {
+            const { a, b } = claveEn(g.claves as Mapa['claves'], f)
+            for (const p of mapa(g, f, ed.paises, l, 'sin dato').lista)
+              if (a.resalta.includes(p.id) && a.resalta.indexOf(p.id) === b.resalta.indexOf(p.id))
+                assert.equal(p.alfa, 1, `${p.id} se va y vuelve en ${f}`)
+          }
+        }
       }
     }
   })

@@ -8,8 +8,10 @@ video-base), en el mismo orden; `subs`, las palabras de la voz con sus tiempos. 
 
 Dónde va cada barra lo calcula la plantilla (`plantilla/src/graficas.ts`) con las filas tal como están en datos.json; de
 aquí salen las zonas del cuadro, los textos y los tiempos. En vertical todo queda entre 220 y 1440 px de alto y a la
-izquierda de 920: lo demás lo tapan los botones de las redes. Ningún encuadre dura más de `QUIETO` segundos: si la voz
-se queda más en una gráfica, el director la acerca y la aleja (`_reencuadra`).
+izquierda de 920: lo demás lo tapan los botones de las redes. Abajo va el pie (`da-pie`), una franja lisa donde se leen los
+subtítulos (y en vertical, la fuente) y que nada cruza: en vertical sigue hasta el borde, por detrás de los botones. Ningún
+encuadre dura más de `QUIETO` segundos: si la voz se queda más en una gráfica, el director la acerca y la aleja
+(`_reencuadra`).
 """
 import math
 import sys
@@ -25,7 +27,7 @@ import tablas as T  # noqa: E402
 from comp import FPS, esc  # noqa: E402
 from subtitulos import grupos_de_lineas, palabras_vistas  # noqa: E402
 
-QUIETO = 8.0
+QUIETO = 5.0
 FIJOS = {
     "es-419": {"fuente": "Fuente", "inventado": "Datos inventados, solo de muestra", "sinDato": "sin dato", "otros": "Otros",
                "ejeDesde": "el eje empieza en", "total": "Total", "por": " %"},
@@ -45,14 +47,14 @@ def _capa(doc: dict, f0: int, f1: int, html: str, pieza: str, z: int, cls: str =
 
 
 def _bloque(texto: str, cls: str, x: int, hueco: tuple, fuente: str, entra: str, *, y: int | None = None,
-            piso: int | None = None, extra: str = "", sale: int = 0, minima: float = letras.MINIMA) -> tuple[str, int]:
+            piso: int | None = None, extra: str = "", sale: int = 0, minima: float = letras.MINIMA, color: int = -1) -> tuple[str, int]:
     """Un texto en su hueco: (html, alto en px). Con `piso` crece hacia arriba desde ahí; con `y`, hacia abajo."""
     ancho, tam, renglones = hueco
     t, r, _ = letras.cabe(texto, ancho, tam, fuente, renglones, minima)
     mueve = (f' data-entra="{entra}"' if entra else "") + (f' data-sale="{sale}"' if sale else "")
     donde = f"bottom:{piso}px" if y is None else f"top:{y}px"
     html = (f'<div class="{cls}"{mueve}{extra} style="left:{x}px;width:{ancho}px;{donde};'
-            f'font-size:{t}px"{d.caja(ancho, tam, letras.EM[fuente], renglones)}>{esc(texto)}</div>')
+            f'font-size:{t}px{f";color:var(--c{color})" if color >= 0 else ""}"{d.caja(ancho, tam, letras.EM[fuente], renglones)}>{esc(texto)}</div>')
     return html, round(len(r) * t * 1.1)
 
 
@@ -64,12 +66,23 @@ class Mesa:
         self.ancho, self.alto = ancho, alto
         self.x = 80 if v else 96
         self.piso_titulo = alto - 404  # el título de vertical crece hacia arriba desde aquí, hasta 220
-        self.zona = {"x": 80, "y": 520, "w": 840, "h": 654} if v else {"x": 668, "y": 96, "w": 1156, "h": 790}
-        self.y_unidad = 414 if v else None
-        self.y_nota = 1174 if v else 672
-        self.y_fuente = 1272 if v else 816
+        # El pie: desde aquí hasta abajo. `piso` es lo último que puede ocupar una gráfica o su nota.
+        self.pie = 1212 if v else 912
+        self.piso = 1182 if v else 886
+        self.y_unidad = 416 if v else None
+        self.y_nota = None if v else 660
+        self.y_subtitulo = 1246 if v else 954
+        self.y_fuente = 1346 if v else 790
         self.reloj = ({"x": 920, "y": 392, "tam": 118, "derecha": True, "pista": {"x": 80, "y": 504, "w": 840}} if v else
                       {"x": 96, "y": 610, "tam": 150, "derecha": False, "pista": {"x": 96, "y": 640, "w": 500}})
+
+    def zona(self, unidad: int = 0, nota: int = 0, reloj: bool = False) -> dict:
+        """El sitio de una gráfica. En vertical empieza bajo su unidad y acaba sobre su nota (los renglones de cada una): lo
+        que no lleva se lo queda ella. `reloj`: la pista del tiempo va encima."""
+        if not self.v:
+            return {"x": 668, "y": 96, "w": 1156, "h": self.piso - 96}
+        y = 530 if reloj else self.y_unidad + round(unidad * 43.2) + 30
+        return {"x": 80, "y": y, "w": 840, "h": self.piso - y - (round(nota * 43.2) + 24 if nota else 0)}
 
 
 def _colores(tramos: list) -> dict[str, int]:
@@ -200,17 +213,17 @@ def _cortes(vs: list[float]) -> tuple[list[float], bool]:
     return sorted({_redondo(o[min(len(o) - 1, len(o) * k // 5)]) for k in range(1, 5)} - {o[0]}), False
 
 
-def _grafica(tramo, momentos, n, m: Mesa, de, fijos, rotulos: dict, paises: dict, golpes: list) -> tuple[dict | None, int | None]:
-    """La gráfica de un tramo, y el periodo fijo que enseña (None si corre o no tiene)."""
+def _grafica(tramo, momentos, n, m: Mesa, zona: dict, de, fijos, rotulos: dict, paises: dict, golpes: list) -> dict | None:
+    """La gráfica de un tramo, si lleva."""
     g = tramo[0]["g"]
     forma = g["forma"]
     f0, f1 = momentos[0][0], momentos[-1][1]
     t = g.get("tabla")
     formato = {"dec": t["decimales"] if t else 0, "miles": ",", "coma": ".", "antes": t["antes"] if t else "", "despues": t["despues"] if t else ""}
-    base = {"id": f"g{n + 1}", "forma": forma, "f0": f0, "f1": f1, "zona": dict(m.zona), "vertical": m.v, "formato": formato,
+    base = {"id": f"g{n + 1}", "forma": forma, "f0": f0, "f1": f1, "zona": zona, "vertical": m.v, "formato": formato,
             "periodos": [], "marcas": [{"f": f0, "p": 0}], "filas": []}
     if forma == "tarjeta" and not t:
-        return None, None
+        return None
     p = g.get("p", 0)
     golpe = lambda f, s="click_1", v=0.07: golpes.append((f / FPS, s, v))
 
@@ -236,7 +249,9 @@ def _grafica(tramo, momentos, n, m: Mesa, de, fijos, rotulos: dict, paises: dict
         if not g["corre"] and base["visibles"] < len(filas) and not claves[0].get("foco"):
             # Más filas que huecos: la lista pasa entera, de la última a la primera, antes de fijarse en nadie.
             hasta = claves[1]["f"] if len(claves) > 1 else f1
-            base["desliza"] = [f0 + 30, max(f0 + 60, min(hasta - 45, f0 + 30 + 24 * len(filas)))]
+            # La que abre el video se mueve casi desde el primer cuadro.
+            sale = f0 + (30 if f0 else 10)
+            base["desliza"] = [sale, max(f0 + 60, min(hasta - 45, sale + 24 * len(filas)))]
             claves = [claves[0], *([{"f": base["desliza"][1] + 45}] if hasta - base["desliza"][1] > 90 else []), *claves[1:]]
         cerca = [f["id"] for f in orden[:max(3, math.ceil(base["visibles"] / 2))]]
         cerca += [x for x in g["resalta"] if x not in cerca]
@@ -350,9 +365,9 @@ def _grafica(tramo, momentos, n, m: Mesa, de, fijos, rotulos: dict, paises: dict
     elif forma == "cifra":
         con = [f for f in t["filas"] if f["valores"][p] is not None]
         if len(con) < 3:
-            return None, p
-        base |= {"forma": "tira", "filas": [_fila(f, t, 0 if f["id"] == g["fila"] else -1, ps) for f in con],
-                 "zona": {"x": m.x, "y": 840, "w": 840, "h": 330} if m.v else {"x": 668, "y": 500, "w": 1156, "h": 330}}
+            return None
+        base |= {"forma": "tira", "filas": [_fila(f, t, de.get(f["id"], 0) if f["id"] == g["fila"] else -1, ps) for f in con],
+                 "zona": {"x": m.x, "y": 850, "w": 840, "h": 320} if m.v else {"x": 668, "y": 500, "w": 1156, "h": 330}}
         orden = sorted(con, key=lambda f: f["valores"][p])
         for f in (orden[0], orden[-1]):
             rotulos[f"fila:{f['id']}"] = f["nombre"]
@@ -360,13 +375,11 @@ def _grafica(tramo, momentos, n, m: Mesa, de, fijos, rotulos: dict, paises: dict
     elif forma == "tarjeta":
         con = sorted((f for f in t["filas"] if f["valores"][p] is not None and f["valores"][p] >= 0), key=lambda f: f["valores"][p])[-14:]
         if len(con) < 2:
-            return None, None
+            return None
         lider = (g.get("resalta") or [con[-1]["id"]])[0]
-        base |= {"forma": "silueta", "filas": [_fila(f, t, 0 if f["id"] == lider else -1, ps) for f in con],
-                 "zona": {"x": 80, "y": 940, "w": 840, "h": 310} if m.v else {"x": 1240, "y": 250, "w": 584, "h": 560}}
-        return base, None
-    fijo = None if forma in ("ranking", "linea") and g["corre"] else p
-    return base, fijo
+        base |= {"forma": "silueta", "filas": [_fila(f, t, de.get(lider, 0) if f["id"] == lider else -1, ps) for f in con]}
+        return base
+    return base
 
 
 def _porcientos(partes: list[float], por: str) -> list[str]:
@@ -396,6 +409,10 @@ def fuentes(ts: list[dict], fijos: dict) -> str:
     return f"{fijos['inventado']}. {linea_}" if any(t["inventado"] for t in ts) else linea_
 
 
+def _renglones(texto: str, hueco: tuple, fuente: str, minima: float) -> int:
+    return len(letras.cabe(texto, hueco[0], hueco[1], fuente, hueco[2], minima)[1]) if texto else 0
+
+
 def _subtitulos(doc: dict, subs: list, m: Mesa, aspecto: str) -> None:
     fuente = letras.TITULAR[aspecto]
     tam, ancho = (56, 840) if m.v else (52, 1300)
@@ -411,8 +428,8 @@ def _subtitulos(doc: dict, subs: list, m: Mesa, aspecto: str) -> None:
         tramos = [(F(a) - f0, max(F(b) - f0, F(a) - f0 + 1)) for a, b, _ in ps]
         spans = " ".join(f'<span class="w" id="w{len(doc["clips"])}-{k}" data-t="{a} {b}">{esc(w)}</span>'
                          for k, ((a, b), (_, _, w)) in enumerate(zip(tramos, ps)))
-        _capa(doc, f0, min(f1, doc["duracion"]), f'<div class="da-karaoke" style="left:{x}px;width:{ancho}px;'
-              f'top:{1370 if m.v else 938}px;font-size:{tam}px"{d.caja(ancho, tam, letras.EM[fuente])}>{spans}</div>', "subtitulo", 60)
+        _capa(doc, f0, min(f1, doc["duracion"]), f'<div class="da-karaoke" style="{"text-align:left;" if m.v else ""}left:{x}px;width:{ancho}px;'
+              f'top:{m.y_subtitulo}px;font-size:{tam}px"{d.caja(ancho, tam, letras.EM[fuente])}>{spans}</div>', "subtitulo", 60)
 
 
 def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: int, alto: int, total: float,
@@ -424,7 +441,7 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
     sale = {"titulo": str(doc.get("portada_titulo") or "Datos"), "fps": FPS, "ancho": ancho, "alto": alto, "duracion": fin,
             "css": (SKILL / "assets" / "tokens.css").read_text(encoding="utf-8"), "clips": [], "videos": [], "escenas": [],
             "audio": None, "aspecto": aspecto, "graficos": [], "letra": letras.de_graficas(), "paises": {},
-            "textos": {"sinDato": fijos["sinDato"], "ejeDesde": fijos["ejeDesde"]}}
+            "textos": {"sinDato": fijos["sinDato"], "ejeDesde": fijos["ejeDesde"]}, "pie": m.pie, "cortes": []}
     golpes: list = [(0.0, "impact_1", 0.06)]
     de = _colores(tramos)
     k = 0
@@ -443,8 +460,30 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
         entra = lambda e, desde=f0: e if desde else ""
         if n:
             golpes.append((f0 / FPS, "swish_1", 0.06))
+            sale["cortes"].append(f0)
+        ts = [r["tabla"] for r in g["rondas"]] if forma == "duelo" else [g["tabla"]] if g.get("tabla") else []
+        corre = forma in ("ranking", "linea") and g["corre"]
+        con_reloj = forma == "ranking" and corre
+        titulo = letras.hueco_titulo(m.v, con_reloj)
+        minima_titulo = letras.minima_titulo(m.v, con_reloj)
+        unidad = ""
+        if ts and forma not in ("duelo", "tarjeta"):
+            unidad = _medida(ts[0]) + (f" ({ts[0]['periodos'][g['p']]})" if not corre and ts[0]["periodos"] else "")
+        if forma == "tarjeta":
+            hueco = letras.hueco_tarjeta(m.v)
+            tam, renglones, _ = letras.cabe(tramo[0]["texto"], hueco[0], hueco[1], titular, hueco[2])
+            alto_1 = len(renglones) * tam * 1.06
+            y_1 = 236 if m.v else round(max(130, (alto - 200 - alto_1) / 2))
+            t_sub, r_sub, _ = letras.cabe(tramo[0]["sub"], *letras.hueco_sub(m.v)[:2], "inter-700", letras.hueco_sub(m.v)[2])
+            y_2 = round(y_1 + alto_1 + 34)
+            # Bajo el texto, lo que quede hasta el pie para la silueta de la tabla.
+            y_3 = round(y_2 + (len(r_sub) * t_sub * 1.25 + 60 if r_sub else 20))
+            zona = {"x": 80, "y": y_3, "w": 840, "h": m.piso - y_3} if m.v else {"x": 1240, "y": 250, "w": 584, "h": 560}
+        else:
+            notas = max(_renglones(mo["nota"], letras.hueco_nota(m.v), "inter-700", letras.FIJA) for mo in tramo)
+            zona = m.zona(_renglones(unidad, letras.hueco_unidad(m.v), "inter-700", letras.FIJA), notas, con_reloj)
         rotulos: dict[str, str] = {}
-        graf, fijo = _grafica(tramo, momentos, n, m, de, fijos, rotulos, paises or {}, golpes)
+        graf = _grafica(tramo, momentos, n, m, zona, de, fijos, rotulos, paises or {}, golpes)
         if graf:
             # Los nombres de la gráfica, en una capa que no se ve: el Editor los cambia ahí y la gráfica los dibuja.
             graf["rotulos"] = _capa(sale, f0, f1, "<div>" + "".join(f'<span data-k="{esc(c)}">{esc(v)}</span>' for c, v in rotulos.items())
@@ -452,44 +491,37 @@ def componer(doc: dict, tramos: list, escenas: list[dict], subs: list, ancho: in
             sale["graficos"].append(graf)
             if forma == "mapa":
                 sale["paises"] = paises
-        ts = [r["tabla"] for r in g["rondas"]] if forma == "duelo" else [g["tabla"]] if g.get("tabla") else []
 
         if forma == "tarjeta":
-            hueco = letras.hueco_tarjeta(m.v)
-            tam, renglones, _ = letras.cabe(tramo[0]["texto"], hueco[0], hueco[1], titular, hueco[2])
-            alto_1 = len(renglones) * tam * 1.06
-            y = 330 if m.v else round(max(130, (alto - 200 - alto_1) / 2))
-            html, _ = _bloque(tramo[0]["texto"], "da-tarjeta-1", m.x, hueco, titular, entra("sube 0 14"), y=y)
+            html, _ = _bloque(tramo[0]["texto"], "da-tarjeta-1", m.x, hueco, titular, entra("sube 0 14"), y=y_1)
             if tramo[0]["sub"]:
-                html += _bloque(tramo[0]["sub"], "da-tarjeta-2", m.x, letras.hueco_sub(m.v), "inter-700", entra("sube 8 14"), y=round(y + alto_1 + 34))[0]
+                # En la que cierra, lo que se le dice a quien mira llega cuando la silueta ya creció.
+                tarda = min(60, (f1 - f0) // 3) if f1 >= fin - 1 else 8
+                html += _bloque(tramo[0]["sub"], "da-tarjeta-2", m.x, letras.hueco_sub(m.v), "inter-700", entra(f"sube {tarda} 14"), y=y_2)[0]
             _capa(sale, f0, f1, html, "tarjeta", 20)
-        reloj = bool(graf and graf.get("reloj"))
         # El título dura hasta el siguiente de su tramo; la nota, solo su momento.
         titulos = [(mo["titulo"], a) for mo, (a, _) in zip(tramo, momentos) if mo["titulo"]]
         abajo = 96
         for i, (texto, a) in enumerate(titulos):
-            hueco = letras.hueco_titulo(m.v, reloj)
             if m.v:
-                html, _ = _bloque(texto, "da-titulo", m.x, hueco, titular, "sube 0 14" if a else "", piso=m.piso_titulo)
+                html, _ = _bloque(texto, "da-titulo", m.x, titulo, titular, "sube 0 14" if a else "", piso=m.piso_titulo, minima=minima_titulo)
             else:
-                html, mide = _bloque(texto, "da-titulo", m.x, hueco, titular, "sube 0 14" if a else "", y=96)
-                abajo = max(abajo, 96 + mide)
+                html, mide = _bloque(texto, "da-titulo", m.x, titulo, titular, "sube 0 14" if a else "", y=92, minima=minima_titulo)
+                abajo = max(abajo, 92 + mide)
             _capa(sale, a, titulos[i + 1][1] if i + 1 < len(titulos) else f1, html, "titular", 20)
         for mo, (a, b) in zip(tramo, momentos):
             if mo["nota"]:
-                _capa(sale, a, b, _bloque(mo["nota"], "da-nota", m.x, letras.hueco_nota(m.v), "inter-700", "sube 10 14" if a else "", y=m.y_nota, minima=letras.FIJA, sale=5 if b < f1 else 0)[0], "texto", 20)
-        if ts and forma not in ("duelo", "tarjeta"):
-            t = ts[0]
-            ya = f" ({t['periodos'][fijo]})" if fijo is not None and t["periodos"] else ""
-            _capa(sale, f0, f1, _bloque(f"{_medida(t)}{ya}", "da-unidad", m.x, letras.hueco_unidad(m.v), "inter-700", entra("aparece 0 12"),
+                _capa(sale, a, b, _bloque(mo["nota"], "da-nota", m.x, letras.hueco_nota(m.v), "inter-700", "sube 10 14" if a else "", y=m.y_nota or m.piso - round(notas * 43.2), minima=letras.FIJA, sale=5 if b < f1 else 0)[0], "texto", 20)
+        if unidad:
+            _capa(sale, f0, f1, _bloque(unidad, "da-unidad", m.x, letras.hueco_unidad(m.v), "inter-700", entra("aparece 0 12"),
                                         y=m.y_unidad or abajo + 20, minima=letras.FIJA)[0], "texto", 20)
         if ts:
-            _capa(sale, f0, f1, _bloque(fuentes(ts, fijos), "da-fuente", m.x, letras.hueco_fuente(m.v), "inter-700", entra("aparece 0 8"), y=m.y_fuente, minima=letras.FIJA)[0], "texto", 20)
+            _capa(sale, f0, f1, _bloque(fuentes(ts, fijos), "da-fuente da-en-pie" if m.v else "da-fuente", m.x, letras.hueco_fuente(m.v), "inter-700", entra("aparece 0 8"), y=m.y_fuente, minima=letras.FIJA)[0], "texto", 55 if m.v else 20)
         if forma == "cifra":
             texto = tramo[0]["texto"] or _sola(g)
             hueco = letras.hueco_cifra(m.v)
             x = m.x if m.v else 668
-            html, _ = _bloque(texto, "da-cifra", x, hueco, titular, entra("crece 0 12"), y=532 if m.v else 150, extra=' data-cuenta="-2 24"' if f0 else "", minima=letras.CIFRA_MINIMA)
+            html, _ = _bloque(texto, "da-cifra", x, hueco, titular, entra("crece 0 12"), y=500 if m.v else 150, color=de.get(g["fila"], 0), extra=' data-cuenta="-2 24"' if f0 else "", minima=letras.CIFRA_MINIMA)
             _capa(sale, f0, f1, html, "tarjeta", 20)
             golpes.append(((f0 + 34) / FPS, "click_1", 0.1))
     _subtitulos(sale, subs, m, aspecto)
