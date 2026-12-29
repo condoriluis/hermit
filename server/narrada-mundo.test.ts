@@ -5,7 +5,9 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { chromium } from 'playwright-core'
 import { cabeEnSuCaja, leerCaja, piezasDeTexto, tamQueCabe } from '../skills/video-reddit/plantilla/src/edicion.ts'
+import { chromiumDelSistema } from './chromium.ts'
 import { pythonDelSistema } from './medios.ts'
 
 /*
@@ -632,6 +634,49 @@ test('un lugar al que se vuelve mucho cambia de lado, de luz y de sitio desde do
 test('ninguna luz de las que van encima de todo tiene rayas', () => {
   const css = readFileSync(join(SKILL, 'assets', 'mundo.css'), 'utf8')
   assert.doesNotMatch(css, /\.nr-visita[^{]*\{[^}]*repeating-linear-gradient/)
+})
+
+const CHROME = [process.env.HERMIT_CHROME, chromium.executablePath(), chromiumDelSistema(true)].find(
+  (ruta) => ruta && existsSync(ruta)
+)
+
+test('los subtítulos se leen sobre una pared blanca, también al final de la línea, en los cinco tonos', {
+  skip: !CHROME && 'sin Chromium (HERMIT_CHROME, el de Playwright o el del sistema)'
+}, async () => {
+  const css = readFileSync(join(SKILL, 'assets', 'mundo.css'), 'utf8')
+  const paleta = readFileSync(join(SKILL, 'components', 'paleta.py'), 'utf8')
+  const sombras = [...paleta.matchAll(/ sombra="(#[0-9a-f]{6})"/g)].map((m) => m[1])
+  assert.equal(sombras.length, 5)
+  const navegador = await chromium.launch({ executablePath: CHROME })
+  try {
+    const pagina = await navegador.newPage({ viewport: { width: 1080, height: 400 } })
+    for (const sombra of sombras) {
+      await pagina.setContent(`<style>${css}
+        :root { --nr-sombra: ${sombra}; --hn-letra-voz: sans-serif }
+        body { margin: 0; height: 400px; background: #fff }</style>
+        <div class="nr-voz" style="z-index:0;top:150px;font-size:92px"><span class="w">tampoco</span> <span class="w">lo</span> <span class="w">sé, ya</span></div>`)
+      const foto = `data:image/png;base64,${(await pagina.screenshot()).toString('base64')}`
+      // A 9 px de la última letra, ya fuera de su borde negro: lo más claro que queda pegado a ella.
+      const contraste = await pagina.evaluate(async (src: string) => {
+        const imagen = new Image()
+        imagen.src = src
+        await imagen.decode()
+        const lienzo = document.createElement('canvas')
+        lienzo.width = 1080
+        lienzo.height = 400
+        const c = lienzo.getContext('2d') as CanvasRenderingContext2D
+        c.drawImage(imagen, 0, 0)
+        const caja = [...document.querySelectorAll('.nr-voz .w')].at(-1)?.getBoundingClientRect() as DOMRect
+        const [r, g, b] = [...c.getImageData(caja.right + 9, caja.top + caja.height * 0.6, 1, 1).data].map((x) =>
+          x / 255 <= 0.04045 ? x / 255 / 12.92 : ((x / 255 + 0.055) / 1.055) ** 2.4
+        )
+        return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
+      }, foto)
+      assert.ok(contraste >= 4.5, `con la sombra ${sombra}: ${contraste.toFixed(1)}`)
+    }
+  } finally {
+    await navegador.close()
+  }
 })
 
 test('`desde` pide a alguien que esté en escena y que mire a otro', () => {

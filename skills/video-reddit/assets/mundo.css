@@ -96,10 +96,11 @@
 
 /* ---- Los subtítulos ----------------------------------------------------------- */
 .nr-voz { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; font-family: var(--hn-letra-voz); color: #fff; line-height: 1.2;
-  -webkit-text-stroke: .09em rgba(8, 9, 14, .82); paint-order: stroke fill; text-shadow: 0 .05em .3em rgba(0, 0, 0, .6); }
+  -webkit-text-stroke: .11em rgba(8, 9, 14, .88); paint-order: stroke fill; text-shadow: 0 .04em .14em rgba(0, 0, 0, .6), 0 0 .3em var(--nr-sombra), 0 0 .36em var(--nr-sombra), 0 0 .36em var(--nr-sombra), 0 0 .36em var(--nr-sombra); }
 .nr-voz { font-weight: 700; }
-/* Una sombra blanda detrás: se lee igual sobre un vestido que sobre una mesa. */
-.nr-voz::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: -1.1em; bottom: -1.1em; background: radial-gradient(ellipse 50% 50% at 50% 50%, color-mix(in srgb, var(--nr-sombra) 56%, transparent) 0, color-mix(in srgb, var(--nr-sombra) 34%, transparent) 55%, transparent 100%); }
+/* Una sombra blanda detrás, además de la que sigue a cada letra (no más ancha que el hueco entre dos palabras, que oscurecería la
+   de al lado): se lee igual sobre un vestido que sobre una pared blanca. */
+.nr-voz::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: -1.1em; bottom: -1.1em; background: radial-gradient(ellipse 50% 50% at 50% 50%, color-mix(in srgb, var(--nr-sombra) 56%, transparent) 0, color-mix(in srgb, var(--nr-sombra) 45%, transparent) 55%, transparent 100%); }
 .nr-voz .w { display: inline-block; margin: 0 .04em; }
 .nr-voz .w.on { color: var(--hn-voz); }
 
