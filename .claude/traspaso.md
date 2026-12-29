@@ -37,20 +37,23 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
 - Paquetes sin fallos de seguridad conocidos en lo que lleva la app (#789). Quedan los de compilar, que piden otra versión
   mayor, y los de las plantillas de video, que piden subir Remotion.
 - La comprobación de los cuatro sistemas va en partes y baja de una hora a media (#788, `docs/agents/publicacion.md`).
-- La última etiqueta es `v0.8.0-alpha.21`, sobre `0b84630`. Después solo entró #788.
+- La licencia es la Apache 2.0 a secas, también dentro de los instaladores (#794).
+- Voz en inglés (#796): se transcribe y se mide cada palabra con su propio modelo, y se elige en Opciones y en el dictado
+  (ADR 0007).
+- Los estilos de video se revisaron mirando los videos terminados y se corrigieron (#797, #798, #802): subtítulos que se
+  leen sobre cualquier fondo, planos que no se paran, y portadas con un solo título. Lo de cada uno está en su PR.
+- La última etiqueta es `v0.8.0-alpha.21`, sobre `0b84630`. Lo de después (#788 en adelante) va en la siguiente.
 - Qué specs están hechas y cuáles no: #15.
 
 ## En marcha
 
-Nada: no hay ramas a medias. Quedan tres specs, y las tres esperan al dueño: 7 (#6), 13 (#12) y 16 (#17).
+Nada: no hay ramas a medias. Quedan dos specs, y las dos esperan al dueño: 13 (#12) y 16 (#17).
 
 ## Falta para ofrecer el inglés en esos tres estilos
 
 Su card todavía no lo ofrece; de todas, solo «Imágenes con IA» lo hace. Para abrirlo en cada uno se añade
-`"idiomas": ["es-419", "en"]` a su card en `cards.json`, después de esto:
-
-- **Los tres:** que el dueño vea una pieza terminada en inglés.
-- **Explicativos y Stickman:** además, la voz en inglés. Falta medir cuándo se dice cada palabra; el estudio está en #631.
+`"idiomas": ["es-419", "en"]` a su card en `cards.json` cuando el dueño vea una pieza terminada en inglés de ese estilo. La
+voz en inglés ya se mide (#796).
 
 ## Espera al dueño
 
@@ -58,15 +61,16 @@ Su card todavía no lo ofrece; de todas, solo «Imágenes con IA» lo hace. Para
   se probó con respuestas simuladas.
 - Probar la Spec 25 con un agente y servicios reales, y renderizar un Stickman desde el Editor.
 - Decir qué voces de la prueba le suenan profesionales: con eso se escribe el plan de un motor de voz opcional.
-- Para la voz en inglés: una grabación suya en inglés y el «sí» a descargar el alineador, de unos 360 MB. Con la grabación
-  se mide primero si hace falta.
 - Un video terminado de «Historia real», «Datos animados», «Mapas animados» y «Por dentro», con voz y material reales:
   hasta ahora se probaron con un tono en lugar de la voz. Con su «sí» a cada uno se quita `soloCreador` de su card. Algunos
   datos de los ejemplos de los dos últimos se leyeron solo en extractos: se comprueban antes de publicarlos.
 - Renderizar «Datos animados» y «Stickman» en un Windows de verdad: #784 se probó en Linux, con un disco que no distingue
   mayúsculas.
-- Spec 16 (#17), la licencia y la firma de Windows: falta aclarar las condiciones de SignPath.
-- SQLite (Spec 7, #6): que corra `npm run medir-datos` en su computadora.
+- Spec 16 (#17), la firma de Windows: enviar el mensaje a SignPath y esperar su respuesta. Si aceptan, el SDK del agente
+  sale del instalador, se firma en `venta.yml` y se escriben la política de firma y la de privacidad. Si no, otro
+  certificado, de pago.
+- La página de venta todavía dice Commons Clause: se cambia, en su repo, con la primera versión de la licencia nueva.
+- El Diff: la escena del diagrama queda casi quieta. Moverla es tocar su `plantilla/`, que solo cambia con su permiso.
 - Antes de una versión para clientes, en su computadora: instalar y abrir Hermit por primera vez en español y en inglés,
   hablar en inglés con un agente real, exportar un video real de cada tipo, medir `npm run medir-exportar -- 2m`
   (meta: 66 s o menos), y cerrar, apagar y actualizar Hermit con algo trabajando.
@@ -74,8 +78,8 @@ Su card todavía no lo ofrece; de todas, solo «Imágenes con IA» lo hace. Para
 ## Sigue
 
 1. Actualizar Hermit en la computadora del dueño y hacer ahí las pruebas de arriba, cuando él diga.
-2. Los primeros videos reales de los estilos de las specs 24, 26 y 28, y lo que salga de ellos.
-3. Con la grabación y el «sí» del dueño, la voz en inglés; luego, abrir el inglés en cada estilo y cerrar #12.
+2. Los primeros videos reales de los estilos, con voz, y lo que salga de ellos.
+3. Un video en inglés de cada estilo; con el «sí» del dueño, abrirlo en su card y cerrar #12.
 4. Antes de desplegar el Worker de `licencias/`, aplicar su migración `0015_idioma.sql` (`docs/agents/publicacion.md`).
 5. #352, un pico de sonido al exportar mezclas de golpes secos: decidir si vale la pena.
 
