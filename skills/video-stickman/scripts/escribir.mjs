@@ -96,6 +96,7 @@ export const EffectComposer = class {};
 export const RenderPass = class {};
 export const UnrealBloomPass = class {};
 export const OutputPass = class {};
+export const mergeGeometries = (partes) => partes[0];
 `
 
 const FIBER = `

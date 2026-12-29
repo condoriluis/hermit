@@ -27,3 +27,12 @@ En un proyecto recién creado con `nuevo.py`, `laminas.mjs` saca las 16 láminas
 silueta en negro; 10 y 11, las posturas; 12 y 13, las caras; 14 y 15, la cabeza de cerca. Hace falta Node, Python y el
 `npm ci` de la plantilla (lo hace `nuevo.py`). Sin tarjeta de video, o sin el navegador de Remotion:
 `NAVEGADOR=<ejecutable de Chrome> GL=swangle` delante de la orden.
+
+## Las láminas de la gente
+
+Lo mismo con `Personajes` al final:
+
+    node server/pruebas-stickman/laminas.mjs <carpeta> cuento,tinta,acuarela,comic 0-18 Personajes
+
+0 a 15, el reparto de siete en siete por los cuatro lados; 16 y 17, las diez caras; 18, las posturas y las manos. En los
+perfiles se mira que la nariz, la oreja y el pelo salgan pegados a la cabeza, sin huecos.

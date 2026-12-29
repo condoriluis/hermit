@@ -38,9 +38,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 3. **Sonido propio.** `npm run sonidos` deja la música (la escribe el kit, nota a nota, en `tools/melodias.py`) y los
    efectos del banco CC0 de `tools/banco`. No descargues canciones ni efectos y no fabriques efectos
    con código: los sintetizados suenan estridentes.
-4. **Los personajes son solo los dibujados** (`ASPECTO` en `src/personaje.tsx`). No esferas, cápsulas
-   ni piezas 3D en ellos; todo se elige en su línea de `ASPECTO`. No cambies `ADELANTE_ROPA` ni
-   `ADELANTE_CABEZA`.
+4. **Los personajes son solo los de la plantilla** (`ASPECTO` en `src/personaje.tsx`): nada de esferas, cápsulas ni piezas
+   tuyas encima; todo se elige en su línea. No cambies `ADELANTE_ROPA` ni `ADELANTE_CABEZA`.
 5. **Reparto mínimo**: solo los personajes que la historia nombra. Nadie se dibuja «de fondo» para
    llenar la escena — una habitación con seis durmientes cuando el guion habla de uno es un error,
    no un ambiente. Si la sala se ve vacía, se enriquece con objetos (muebles, luz, detalles), nunca
@@ -118,7 +117,7 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
      | `cuento` | pintura cálida y línea marrón | una anécdota, algo de época |
      | `tinta` | tinta china en grises, y solo el rojo con color | misterio, un crimen, un juicio |
      | `acuarela` | aguada clara que se deshace en el papel | algo tierno, un recuerdo, una pérdida |
-     | `comic` | colores planos, puntos de imprenta y línea gorda | humor, acción, un enredo |
+     | `comic` | colores planos, puntos de imprenta y línea gorda | humor, acción, un enredo; y, si el tema no pide otro, este |
      | `cuaderno` | lápices de colores y bolígrafo sobre papel de cuadros | explicar cómo funciona algo, la escuela |
      | `grabado` | tinta rayada sobre papel viejo | historia antigua, un viaje, una leyenda |
 
@@ -162,12 +161,14 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
      «short-stickman-historia-real» (tres lugares, decorado animado con `momentos`); para una sola
      sala, «porque-gato-no-duerme-contigo».
 6. **Personajes**: `<Stickman id="…" tipo="…" pose={vivo(pose, t)}>`; el `tipo` es una línea de
-   `ASPECTO` (soldado, ingeniero, mujer, vdlt, maestra, alumno, artesano, gordo, flaco, abuela,
-   abuelo, nino… o una nueva). `vivo()` da respiración y parpadeo. Manos con `manoD`/`manoI` a un
+   `ASPECTO` (soldado, ingeniero, mujer, maestra, alumno, artesano, abuela, abuelo, nino, nina, doctora, empresaria, joven,
+   obrero, campesino, policia, vendedor, rey… o una nueva). Dale a cada quien el de su oficio, y a dos que se vean juntos,
+   ropa, pelo y piel distintos. `vivo()` da respiración y parpadeo. Manos con `manoD`/`manoI` a un
    punto: lo que toca, a su alcance — **el brazo mide 0,68 m desde el hombro**; de rodillas el objeto
    va a ~0,25 m delante con `inclina` 0,5–0,7 y las dos manos encima; apoyado en una mesa, el punto
-   va encima del tablero (+0,06). `npm run ficha` pinta las 5 vistas de cada personaje en
-   `out/ficha/`: míralas.
+   va encima del tablero (+0,06). Los dedos se cierran al ir a un punto;
+   `dedosD`/`dedosI` los cambian: `sueltos`, `cerrados`, `senala`, `abiertos`. `npm run ficha` pinta a todos por los cuatro
+   lados, las caras y las posturas en `out/ficha/`: míralas.
    **Perro y gato**: solo si la historia va de una mascota o la necesita para contarse. **Nunca de adorno**: si ni el guion ni
    el encargo lo nombran, no sale (`plan.py` lo avisa; si lo pide el encargo y no la voz, copia sus palabras en `pedido`).
    Van en `actores`, con `animal: true`:
@@ -266,8 +267,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 
 - El gancho abre con alguien haciendo algo raro; el dato que no se cree se ve, no solo se cuenta.
 - Cambia de sala cuando cambia de mundo: la sala nueva es el golpe de la historia.
-- La cara actúa: `normal`, `sorpresa`, `guino`, `concentrado`, `feliz`, `parpadeo` — cámbiala en los
-  giros de la frase.
+- La cara actúa: `normal`, `sorpresa`, `guino`, `concentrado`, `feliz`, `triste`, `enojado`, `asustado`, `dormido`,
+  `parpadeo` — cámbiala en los giros de la frase.
 - Luces: la sala ya viene iluminada; solo enciende `pointLight` para objetos que dan luz, con
   `intensity` 5–12 y lejos de lo que iluminan. Nada de GTAO ni oclusión ambiental.
 - Textos de carteles dentro del mundo (paredes, placas, calendarios), `tam` ≥ 110 para que la
@@ -302,12 +303,14 @@ si trae `src/Animales.tsx`, que se confundía con `animales.ts`, `plan.py` y el 
 ## Personaje propio
 
 Una línea en `ASPECTO` de `src/personaje.tsx` (copia una y cámbiala): `ropa`/`prenda`
-(camiseta·bata·vestido·jersey·chaqueta), `pelo` {color, forma: corto·mono·melena·flequillo}, `gorro`
-{color, forma: gorra·militar·boina}, `gafas`, `barba`, `corbata`, `cuello`, `delantal`, `piel`.
+(camisa·camiseta·bata·vestido·jersey·chaqueta·sudadera), `manga: "corta"`, `pantalon`, `zapatos`, `piel` (uno de `PIEL`:
+rosada·clara·dorada·trigo·canela·morena·oscura), `cabeza` (redonda·ovalada·cuadrada), `pelo` {color, forma:
+corto·mono·melena·flequillo·coleta·rizado·punta·calvo}, `gorro` {color, forma: gorra·militar·boina·casco·sombrero·corona},
+`gafas`, `barba`, `bigote`, `labios`, `edad: "mayor"`, `corbata`, `cuello`, `delantal`.
 Complexión (ya vienen: `gordo`, `flaco`, `abuela`, `abuelo`, `nino`): `complexion: "gordo"` (torso ancho con panza) o `"flaco"` (torso fino: hombros, caderas
 y el cuerpo que mide el revisor se ajustan solos).
 Un pelaje nuevo para el perro o el gato es una entrada más de `PELAJES` (`src/animales.ts`): `npm run animales` lo enseña.
-Después `npm run ficha` y mira las 5 fotos: cada personaje sale con su forma de cabeza y su cara.
+Después `npm run ficha` y mira sus láminas: de frente, a tres cuartos, de perfil y de espaldas.
 Nunca copies el personaje de otro canal.
 
 ## En el Editor

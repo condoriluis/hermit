@@ -4,7 +4,7 @@ import { V3 } from "./base";
 import { ASPECTO, Cara, M, Tipo } from "./personaje";
 import { semillaDe, type Aspecto } from "./dibujoPersonaje";
 import { materialAnimal, orientaAnimal, vestir } from "./dibujoAnimal";
-import { MEDIDAS, PATAS, descanso, esqueleto, mezclaPostura, pelajeDe, pisadas, postura, type Especie, type Estado, type Pata, type Postura, type V } from "./animales";
+import { MEDIDAS, PATAS, descanso, esqueleto, mezclaPostura, pelajeDe, pisadas, postura, type Especie, type Estado, type Pata, type Postura, type V, type Gesto } from "./animales";
 
 /**
  * Estudio Stickman · EL PERRO Y EL GATO en escena.
@@ -28,9 +28,12 @@ const animalDe = (tipo: Tipo) => {
   return a;
 };
 export const especieDe = (tipo: Tipo): Especie => animalDe(tipo).especie;
+/** las caras que un animal no tiene dibujadas las dice con la más parecida y con las orejas */
+const GESTO: Partial<Record<NonNullable<PoseAnimal["cara"]>, [Gesto, number]>> = { triste: ["normal", -0.7], enojado: ["concentrado", -0.5], asustado: ["sorpresa", -1] };
 const huesosDe = (tipo: Tipo, p: PoseAnimal) => {
   const e = especieDe(tipo);
-  return esqueleto(e, { ...p, postura: p.postura ?? postura(e, "parado"), gesto: p.cara });
+  const [gesto, orejas] = (p.cara && GESTO[p.cara]) || [p.cara as Gesto | undefined, 0];
+  return esqueleto(e, { ...p, postura: p.postura ?? postura(e, "parado"), gesto, orejas: p.orejas || orejas });
 };
 /** el centro de la cabeza en coordenadas de la sala (para que la cámara encuadre sola) */
 export const cabezaAnimalDe = (tipo: Tipo, pose: PoseAnimal): V3 => {

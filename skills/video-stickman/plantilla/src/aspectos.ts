@@ -36,8 +36,8 @@ const sombra = (k: string, g = 12) => [...VUELTAS.flatMap(([r, n]) => vuelta(k, 
 export const ASPECTOS: Record<NombreAspecto, Aspecto> = {
   // el de siempre: pintura cálida con línea marrón
   cuento: {
-    id: 0, grosor: 3.5, tinta: [0.055, 0.035, 0.028], toma: 0.3, pincel: 4, desenfoque: 1,
-    filtro: "contrast(1.06) saturate(1.1)", borde: "radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(10,6,2,0.55) 100%)",
+    id: 0, grosor: 4.8, tinta: [0.03, 0.017, 0.014], toma: 0.12, pincel: 4, desenfoque: 0.5,
+    filtro: "contrast(1.06) saturate(1.1)", borde: "radial-gradient(ellipse at 50% 45%, transparent 62%, rgba(10,6,2,0.28) 100%)",
     subtitulos: {
       fuente: "archivo", ancho: 0.73, tam: 91, gordo: 0, borde: "#111111", activa: "#C6F94D", resto: "#ffffff", inactiva: "#b8b8b8", mayusculas: true, sombra: sombra("#111111"),
     },
@@ -45,12 +45,12 @@ export const ASPECTOS: Record<NombreAspecto, Aspecto> = {
   // misterio y crimen: tinta china en cuatro grises, y solo el rojo y el personaje con color (lo dorado, apenas)
   tinta: {
     id: 1, grosor: 5, tinta: [0.012, 0.014, 0.022], toma: 0, pincel: 6, desenfoque: 0.6,
-    filtro: "contrast(1.05)", borde: "radial-gradient(ellipse at 50% 45%, transparent 48%, rgba(4,5,10,0.72) 100%)",
+    filtro: "contrast(1.05)", borde: "radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(4,5,10,0.5) 100%)",
     subtitulos: { fuente: "bebas", ancho: 0.39, tam: 128, gordo: 3, borde: "#0b0c12", activa: "#ff5a48", resto: "#f6f2e8", inactiva: "#b9b4a8", mayusculas: true, sombra: sombra("#0b0c12") },
   },
   // lo tierno: aguada clara que se deshace en el papel, con línea de lápiz
   acuarela: {
-    id: 2, grosor: 2.4, tinta: [0.2, 0.14, 0.15], toma: 0.35, pincel: 7, desenfoque: 1.1,
+    id: 2, grosor: 3.6, tinta: [0.1, 0.06, 0.07], toma: 0.2, pincel: 6, desenfoque: 0.6,
     filtro: "saturate(1.08)", borde: "radial-gradient(ellipse at 50% 48%, transparent 62%, rgba(252,246,232,0.6) 100%)",
     subtitulos: { fuente: "varela", ancho: 0.56, tam: 110, gordo: 7, borde: "#33202b", activa: "#ffd45c", resto: "#fffdf6", inactiva: "#d9cbd0", mayusculas: false, sombra: sombra("#33202b") },
   },
@@ -69,7 +69,7 @@ export const ASPECTOS: Record<NombreAspecto, Aspecto> = {
   // lo antiguo: lámina de libro viejo, con el sombreado a buril
   grabado: {
     id: 5, grosor: 3.8, tinta: [0.006, 0.004, 0.003], toma: 0, pincel: 5, desenfoque: 0.4,
-    filtro: "none", borde: "radial-gradient(ellipse at 50% 48%, transparent 55%, rgba(74,40,14,0.5) 100%)",
+    filtro: "none", borde: "radial-gradient(ellipse at 50% 48%, transparent 60%, rgba(74,40,14,0.35) 100%)",
     subtitulos: { fuente: "playfair", ancho: 0.53, tam: 110, gordo: 0, borde: "#2a160b", activa: "#ffcf6b", resto: "#fff6e2", inactiva: "#cdb896", mayusculas: false, sombra: sombra("#2a160b") },
   },
 };

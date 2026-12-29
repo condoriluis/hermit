@@ -11,7 +11,8 @@ import { CARTONES } from "./dibujoPersonaje";
  *     más gorda cerca de la cámara y con el grosor irregular, como hecha a pincel. NO tiembla.
  *     Los personajes no la llevan: ya vienen dibujados con su propio contorno (dibujoPersonaje.ts).
  *  2. FOCO: el fondo se desenfoca como en una cámara de cine; lo que se mira queda nítido.
- *  3. COLOR: más saturado y cálido, viñeta suave y grano de papel.
+ *  3. COLOR: el personaje, con colores vivos y limpios (`figura`), iguales en los seis aspectos; el fondo, más saturado y
+ *     cálido, con las sombras abiertas, viñeta suave y grano de papel.
  *  4. PAPEL (solo en los aspectos que no son `cuento`): los tonos y la trama de cada uno, en el último pase.
  * Todo lo pinta <Efectos /> en Video.tsx. La línea, la pincelada y los tonos de cada aspecto salen de aspectos.ts.
  */
@@ -25,10 +26,10 @@ export const ESTILO = {
   /** desenfoque del fondo (0 = nada) */
   desenfoque: ASPECTO.desenfoque,
   /** saturación (1 = igual) y calidez (0 = igual) */
-  saturacion: 1.15,
+  saturacion: 1.3,
   calidez: 0.04,
   /** grano de papel (0 = nada) */
-  papel: 0.035,
+  papel: 0.025,
   /** 1 = pinta solo las líneas (para ajustar), 2 = las normales */
   depurar: 0,
 };
@@ -98,8 +99,11 @@ const pinturaShader = {
     varying vec2 vUv;
     void main(){
       float r = radio * min(res.x, res.y) / 1080.;
-      if (r < .5 || texture2D(tNormal, vUv).a < .5) { gl_FragColor = texture2D(tDiffuse, vUv); return; }
       vec2 px = 1. / res;
+      // el personaje no se pinta, ni el píxel que lo toca: ahí está el suavizado de su línea, y sin él sale con dientes
+      float dib = texture2D(tNormal, vUv).a;
+      for (int i = 0; i < 4; i++) dib = min(dib, texture2D(tNormal, vUv + vec2(i < 2 ? float(i) * 2. - 1. : 0., i < 2 ? 0. : float(i) * 2. - 5.) * px).a);
+      if (r < .5 || dib < .5) { gl_FragColor = texture2D(tDiffuse, vUv); return; }
       vec3 m[4]; vec3 s[4];
       for (int q = 0; q < 4; q++) { m[q] = vec3(0.); s[q] = vec3(0.); }
       // 5x5 muestras por cuadrante, separadas según el radio
@@ -161,6 +165,8 @@ const PAPEL = /* glsl */ `
   float raya(vec2 p, float a, float paso, float g){ vec2 q = gira(p, a); q.y += (ruido(q / vec2(90., 26.)) - .5) * paso * .9;
     float d = abs(fract(q.y / paso) - .5) * 2.; return smoothstep(1. - g - .16, 1. - g + .16, d); }
   vec3 satura(vec3 c, float k){ return mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, k); }
+  // los colores del personaje: vivos y limpios, los mismos en todos los aspectos; su blanco es el del papel
+  vec3 figura(vec3 c){ return min(max(satura(c, 1.24), 0.) * 1.06, vec3(.965, .95, .9)); }
   vec3 papelDe(vec3 c, vec2 p, vec2 uv, float fig){
     float l = dot(c, vec3(.2126, .7152, .0722));
     float grano = (h21(floor(p)) - .5) * .5 + (ruido(p / 2.6) - .5) + (ruido(p / 40.) - .5) * .8;
@@ -175,7 +181,7 @@ const PAPEL = /* glsl */ `
     rojo *= 1. - dorado;
     k *= mix(vec3(1.), vec3(1.02, .92, .74), dorado * smoothstep(.35, .55, (c.r - c.b) / max(c.r, .02)));
     k = mix(k, vec3(.79, .12, .1) * (.5 + .75 * n), rojo * .95);
-    return mix(k * (1. + grano * .05), satura(c, .92) * 1.03, fig);
+    return mix(k * (1. + grano * .05), figura(c), fig);
   #elif ASPECTO == 2
     // aguada: el pigmento se posa en el grano del papel y se pierde hacia los bordes
     float d = (ruido(p / 75.) * .5 + ruido(p / 21.) * .3 + ruido(p / 6.) * .2);
@@ -186,7 +192,7 @@ const PAPEL = /* glsl */ `
     vec2 b = min(uv, 1. - uv) * vec2(res.x, res.y) / min(res.x, res.y) * 1080.;
     float orilla = min(b.x, b.y) + (ruido(p / 60.) - .5) * 70. + (ruido(p / 17.) - .5) * 20. + (ruido(p / 5.) - .5) * 8.;
     a = mix(blanco, a, smoothstep(12., 46., orilla));
-    vec3 f = mix(blanco, pow(max(c, 0.), vec3(.84)), smoothstep(12., 46., orilla));
+    vec3 f = mix(blanco, pow(figura(c), vec3(.92)), smoothstep(12., 46., orilla));
     return mix(a, f, fig) * (1. + grano * .045);
   #elif ASPECTO == 3
     // imprenta: color plano, y la sombra hecha con puntos
@@ -197,7 +203,7 @@ const PAPEL = /* glsl */ `
     float som = smoothstep(.62, .16, sqrt(l));
     k = mix(k * 1.04 + .01, k * vec3(.4, .36, .56), smoothstep(-.05, .05, som * .66 - punto) * step(.02, som));
     float luz = smoothstep(.86, 1.02, sqrt(l)); k = mix(k, vec3(1., .985, .93), smoothstep(-.05, .05, luz * .55 - punto));
-    return min(mix(k, satura(c, 1.22) * 1.05, fig), vec3(.965, .95, .9));     // el blanco es el del papel, no el de la pantalla
+    return min(mix(k, figura(c), fig), vec3(.965, .95, .9));     // el blanco es el del papel, no el de la pantalla
   #elif ASPECTO == 4
     // cuaderno: el papel de cuadros se ve entre los trazos del lápiz de color, y la línea es de bolígrafo azul
     vec3 hoja = vec3(.985, .98, .955); vec2 r = abs(fract(p / 54.) - .5) * 54.;
@@ -210,7 +216,7 @@ const PAPEL = /* glsl */ `
     vec3 azul = vec3(.07, .11, .4);
     k = mix(k, azul, raya(p, -.72, 10., smoothstep(.42, .12, s) * .5) * .8 * step(.03, smoothstep(.42, .12, s)));
     k = mix(k, azul, smoothstep(.27, .17, s));
-    return mix(k, mix(c * 1.1, hoja, .04), fig) * (1. + grano * .03);
+    return mix(k, figura(c), fig) * (1. + grano * .03);
   #elif ASPECTO == 5
     // buril: la raya engorda con la sombra, sobre papel viejo con un tinte del color
     float s = clamp(sqrt(l) * 1.12 + (ruido(p / 30.) - .5) * .05, 0., 1.);
@@ -220,7 +226,7 @@ const PAPEL = /* glsl */ `
     k = mix(k, neg, raya(p, .1, 8.5, clamp((o - .12) * 1.2, 0., .84)) * step(.13, o));
     k = mix(k, neg, raya(p, -.95, 9.5, clamp((o - .5) * 1.25, 0., .7)) * step(.51, o));
     k = mix(k, neg, smoothstep(.27, .17, sqrt(l)));      // la línea del dibujo no se corta
-    return mix(k, mix(satura(c, .8) * vec3(1.05, .98, .86), hoja, .08), fig) * (1. + grano * .05);
+    return mix(k, figura(c) * vec3(1., .97, .88), fig) * (1. + grano * .05);
   #else
     return c;
   #endif
@@ -239,19 +245,21 @@ const colorShader = {
     ${PAPEL}
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
-    #if ASPECTO > 0
       float fig = 1. - smoothstep(.3, .7, texture2D(tNormal, vUv).a);
+    #if ASPECTO > 0
       gl_FragColor = vec4(clamp(papelDe(c, vUv * res / min(res.x, res.y) * 1080., vUv, fig), 0., 1.), 1.); return;
     #endif
-      float l = dot(c, vec3(.2126, .7152, .0722));
-      c = mix(vec3(l), c, saturacion);
+      vec3 f = figura(c);
+      // la sombra del fondo se abre: que en un teléfono se vea lo que hay detrás
+      c = satura(pow(max(c, 0.), vec3(.8)), saturacion);
       c += vec3(calidez, calidez * .35, -calidez * .6);
       // papel: grano fino fijo + fibras grandes, muy suave
       vec2 p = vUv * res;
       float g = (h21(p) - .5) * .6 + (ruido(p / 3.) - .5) + (ruido(p / 60.) - .5) * .8;
       c *= 1. + g * papel;
       // viñeta suave
-      vec2 v = vUv - .5; c *= 1. - dot(v, v) * .45;
+      vec2 v = vUv - .5; c *= 1. - dot(v, v) * .25;
+      c = mix(c, f, fig);
       gl_FragColor = vec4(clamp(c, 0., 1.), 1.);
     }`,
 };
