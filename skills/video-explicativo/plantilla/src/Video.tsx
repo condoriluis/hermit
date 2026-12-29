@@ -99,7 +99,7 @@ const Cuadro: React.FC = () => {
           </AbsoluteFill>
         </CamaraContexto.Provider>
         {/* El gancho va en el titular, enorme; los subtítulos siguen desde la frase de después. */}
-        {TITULAR && f <= hastaTitular ? <Titular /> : <Subtitulos texto={t.color("texto")} tenue={t.color("tenue")} />}
+        {TITULAR && f <= hastaTitular ? <Titular /> : <Subtitulos texto={t.color("texto")} fondo={fondo} />}
         <ContadorVivo />
         {CON_PERSONAJE ? <Personaje {...PERSONAJE} /> : null}
         {borroso ? <AbsoluteFill style={{ backgroundColor: `rgba(122, 122, 122, ${borroso * 0.25})` }} /> : null}

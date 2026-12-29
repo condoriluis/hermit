@@ -139,6 +139,21 @@ const DENTRO = `
   letreros: CAPAS.filter((c) => c.id.startsWith("capitulo-")).map(({ f0, f1 }) =>
     Array.from({ length: f1 - f0 }, (_, i) => seVeLetrero(f0 + i, f1))
   ),
+  centros: TOMAS.map((t, k) => {
+    const f = Math.min(t.en + (t.dura ?? 30), (TOMAS[k + 1]?.en ?? DURACION) - 1);
+    const cam = camaraDe(PLANOS, f);
+    const xs = t.cosas.map((c) => cajaDe(cam, c)).flatMap(([a, , b]) => [a, b]);
+    return { n: t.n, f, x: (Math.min(...xs) + Math.max(...xs)) / 2, rincon: Math.min(esquinaEn(f), esquinaEn(f + 16)), texto: ZONA.texto.x + correTexto(f) };
+  }),
+  corridas: Array.from({ length: Math.floor((DURACION - 60) / 5) }, (_, i) => {
+    const [desde, hasta] = [i * 5, i * 5 + 45];
+    return { desde, corre: correTexto(desde, hasta), rincon: Math.min(...Array.from({ length: 40 }, (_, k) => esquinaEn(desde + 6 + k))) };
+  }),
+  arranque: Array.from({ length: 90 }, (_, f) => {
+    const { pos, mira } = vistaEn(PLANOS, f);
+    const d = [pos.x - mira.x, pos.y - mira.y, pos.z - mira.z];
+    return { giro: (Math.atan2(d[0], d[2]) * 180) / Math.PI, lejos: Math.hypot(...d) };
+  }),
   dentro: (() => {
     const fuera = [];
     for (let f = 0; f < DURACION; f += 5) {
@@ -182,6 +197,12 @@ export type Mirada = {
   tomas: { n: string; en: number }[]
   cierre: number
   letreros: number[][]
+  /** Con cada toma ya puesta: a qué altura del ancho queda lo que enseña, y a cuál los subtítulos. */
+  centros: { n: string; f: number; x: number; rincon: number; texto: number }[]
+  /** Una frase de segundo y medio en cada sitio: cuánto se corre, y lo menos que el personaje está en su esquina mientras dura. */
+  corridas: { desde: number; corre: number; rincon: number }[]
+  /** Los tres primeros segundos: hacia dónde mira la cámara a lo suyo (grados) y a qué distancia. */
+  arranque: { giro: number; lejos: number }[]
   /** Cuadro a cuadro: su tamaño, dónde llega su cabeza y cuánto baja su borde del pie del cuadro (menos de 0, se le ve). */
   personaje: { alto: number; arriba: number; sobra: number; rincon: number; pose: string }[]
 }
@@ -195,7 +216,7 @@ export function mirada(dir: string): Mirada {
     .replace('export const spring = () => 1;', () => RESORTE)
     .replace(
       'export const edicion',
-      'import { CANAL, centroDe, conTarjeta, esquinaEn, GUION, PASOS, PLANOS, POSES, radioDe, saleTarjeta, seVeLetrero, siluetaDe, sitioDe, tarjetaEn, TOMAS, VISITAS } from "./src/director/guion";\n' +
+      'import { CANAL, centroDe, conTarjeta, correTexto, esquinaEn, GUION, PASOS, PLANOS, POSES, radioDe, saleTarjeta, seVeLetrero, siluetaDe, sitioDe, tarjetaEn, TOMAS, VISITAS } from "./src/director/guion";\n' +
         'import { camaraDe, vistaEn } from "./src/mundo/camara";\nimport { cajaDe } from "./src/mundo/encuadra";\nimport { sitioDelPersonaje } from "./src/director/personaje";\nexport const edicion'
     )
   if (!con.includes('dentro:') || !con.includes('vistaEn'))

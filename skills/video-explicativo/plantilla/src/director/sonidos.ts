@@ -7,7 +7,7 @@ import { ASPECTO } from "../aspecto";
 import { cifraDe } from "../idioma";
 import { FPS } from "../tema";
 import { en } from "../tiempo";
-import { CANAL, conTarjeta, PASOS, REMATES, TOMAS, LARGA_V, VISITAS, GUION, type Paso } from "./guion";
+import { ACTUA_EL_GANCHO, CANAL, conTarjeta, PASOS, REMATES, TOMAS, LARGA_V, VISITAS, GUION, type Paso } from "./guion";
 
 type Suceso = "asienta" | "brota" | "papel" | "tecla" | "cambia" | "viaje" | "cuenta" | "trazo" | "foto" | "niega" | "apaga" | "remate" | "choque" | "capitulo" | "cierre";
 /** De cada suceso: su archivo en `public/sfx` (sin el número de la toma), cuántas tomas tiene, su volumen bajo la voz y cuántos cuadros antes entra (para que su golpe caiga a tiempo). */
@@ -38,6 +38,8 @@ const pasa = (p: Paso, entradas: Set<number>): { f: number; s: Suceso }[] => {
   if (p.cosa && entradas.has(p.desde)) fuera.push({ f: p.desde, s: GUION.cosas[p.cosa].icono ? "brota" : "asienta" });
   if (p.gris) fuera.push({ f: p.desde + 2, s: "apaga" });
   else if (p.anima && !entradas.has(p.desde)) fuera.push({ f: p.desde + 1, s: "cambia" });
+  // El gancho entra con su cosa ya puesta, y un poco después le pasa lo suyo.
+  else if (p.anima && p.i === 0 && ACTUA_EL_GANCHO) fuera.push({ f: ACTUA_EL_GANCHO, s: "cambia" });
   switch (t?.tipo) {
     case "cifra":
       fuera.push({ f: p.desde + 2, s: cifraDe(t).corre ? "cuenta" : "papel" });

@@ -1,6 +1,6 @@
 ---
 name: video-explicativo
-description: Hace un video explicativo, vertical (TikTok, Instagram, Shorts) u horizontal (YouTube), sobre cualquier tema y para cualquier propósito. Un solo mundo 3D que la cámara recorre sin cortes, el texto palabra por palabra y el personaje del canal (el perro salchicha u otro), recortado como sticker, que habla y reacciona. Dura lo que pide lo que hay que contar, sin relleno. El usuario graba la voz y el cierre invita a donde él quiera (su Telegram, Instagram, WhatsApp, YouTube…). Úsala cuando pidan explicar algo en un video (un proyecto, una noticia, cómo funciona algo, una historia) o un video con el perro.
+description: Hace un video explicativo, vertical (TikTok, Instagram, Shorts) u horizontal (YouTube), sobre cualquier tema y para cualquier propósito. Un solo mundo 3D que la cámara recorre sin cortes, subtítulos con la palabra que suena marcada y el personaje del canal (el perro salchicha u otro), recortado como sticker, que habla y reacciona. Dura lo que pide lo que hay que contar, sin relleno. El usuario graba la voz y el cierre invita a donde él quiera (su Telegram, Instagram, WhatsApp, YouTube…). Úsala cuando pidan explicar algo en un video (un proyecto, una noticia, cómo funciona algo, una historia) o un video con el perro.
 ---
 
 # Video explicativo
@@ -93,7 +93,7 @@ tarda más, se parte en dos con otra tarjeta o la misma cosa que cambia): en la 
 objeto 3D), su `tarjeta` (lo 2D, encima de la cosa) y la `pose` del personaje. La cámara va sola de una cosa a la otra;
 lo ya dicho se queda atrás, gris. El primer momento es el primer cuadro y la portada: **el protagonista 3D haciendo
 ya lo que sorprende** (la masa inflándose, el celular vibrando con el mensaje falso, la burbuja naciendo en el
-nudillo), con `anima` o `accion` desde el cuadro cero, una tarjeta corta encima si hace falta (`cifra`, `boton`) y la
+nudillo), con `anima` o `accion` (pasa a los 0,6 s, con la cámara aún llegando de cerca), una tarjeta corta encima si hace falta (`cifra`, `boton`) y la
 pose más fuerte que pida (`susto`, `reojo`, `lentes`). Una foto quieta de entrada no detiene a nadie: un revisor le dio
 5 a 7 de «lo vería» a los cinco que abrían con foto. Cada remate, con su pose (`ladra`, `lentes`, `susto`,
 `tapa`): la cámara se mete de cerca y el perro entra de golpe. El remate se ve en la escena (la cosa que cambia con su `anima`, la persona que lo vive), nunca en una foto ni un logo: hacer.py lo revisa. **De dos a tres fotos reales por video**,

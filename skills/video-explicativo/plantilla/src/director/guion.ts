@@ -6,6 +6,7 @@
 // más adelante) y la cámara la sigue de lado, desde delante, sin cruzar nunca por encima de nada. Lo que ya se dijo se
 // queda atrás, gris y medio fundido; si se vuelve a nombrar, la cámara regresa a él. Al cierre, la cámara se aleja y se
 // ve la fila entera: la historia de un vistazo.
+import { CON_PERSONAJE } from "../marca";
 import type * as THREE from "three";
 import datos from "../datos/momentos.json";
 import { ASPECTO, LETRAS_DE } from "../aspecto";
@@ -446,8 +447,24 @@ const DERIVA_TOMA = 40;
 // Con el personaje en su esquina, la escena baja a ocupar su sitio. En horizontal ahí abajo están los subtítulos: el nido que
 // se nombraba se perdía detrás de ellos (un proyecto sin `aspecto` se queda como estaba).
 const BAJA = ASPECTO && HORIZONTAL ? 0 : 260;
-/** La zona de una toma con el personaje en su esquina. Con la tarjeta al lado de su cosa, también a lo ancho: él queda debajo. */
-const zonaDe = (p: Paso): Partial<Toma> => (p.esquina ? { abajo: ZONA.escena.abajo + BAJA, ...(p.tarjeta && tarjetaEn(p).junto ? { derecha: ANCHO - 120, abajo: ZONA.escena.abajo + 30 } : {}) } : {});
+/**
+ * La zona de una toma con el personaje en su esquina. En horizontal, también a lo ancho, que él queda debajo: con la zona de
+ * siempre, la foto o la cosa se quedaba a la izquierda y todo el lado derecho iba vacío. Los subtítulos la siguen (`correTexto`).
+ */
+const zonaDe = (p: Paso): Partial<Toma> => {
+  if (!p.esquina) return {};
+  if (p.tarjeta && tarjetaEn(p).junto) return { abajo: ZONA.escena.abajo + 30, derecha: ANCHO - 120 };
+  return { abajo: ZONA.escena.abajo + BAJA, ...(AL_LADO && CON_PERSONAJE ? { derecha: ZONA.escena.derecha + CORRE_ESCENA } : {}) };
+};
+const CORRE_ESCENA = 400;
+/** Cuánto se corren los subtítulos de una frase, entera, para quedar bajo la escena cuando el personaje deja su sitio. */
+export const correTexto = (desde: number, hasta = desde) => {
+  if (!AL_LADO || !CON_PERSONAJE) return 0;
+  // Solo si él está en su esquina toda la frase (los seis primeros cuadros son su viaje): corrida antes, el final lo rozaba.
+  let v = 1;
+  for (let f = Math.min(desde + 6, hasta); f <= hasta; f++) v = Math.min(v, esquinaEn(f));
+  return Math.round(160 * v);
+};
 
 
 /** El contador en cada cuadro: el valor al que va y desde cuándo (los pasos con `cuenta`). */
@@ -456,6 +473,8 @@ export const CUENTAS: { desde: number; valor: number }[] = CON_CONTADOR
   : [];
 
 const tomas: Toma[] = [];
+/** Qué número hace la siguiente toma: el arranque no cuenta, que las demás alternan su lado con él. */
+const turno = () => tomas.length - (tomas[0]?.n === "arranque" ? 1 : 0);
 /**
  * En horizontal, con `aspecto`, la cámara va de una toma a otra de la misma cosa rodeándola: en línea recta se le pegaba a medio
  * camino, y durante medio segundo la cosa no cabía en el cuadro.
@@ -475,7 +494,7 @@ const rodeo = (t: Toma): Partial<Toma> => {
   return { arco: medio.map((v, i) => cosa.p[i] + (v / largo) * radio * 1.88 - v / 2) as V3 };
 };
 const toma = (n: string, enCuadro: number, cosas: CosaToma[], extra: Partial<Toma> = {}) => {
-  const k = tomas.length;
+  const k = turno();
   // Medida por su silueta, la cosa ocupa casi todo lo alto que hay sobre los subtítulos. Si la cámara se acerca, arranca de
   // más atrás: es al final cuando llena el cuadro, sin salirse.
   const cabe = (lejos: number, empuja = 0) => (cosas.some((c) => c.medio) ? Math.min(cosas.some((c) => c.caja) ? 1.06 : 1.3, lejos) * (1 + Math.max(0, empuja) * 0.45) : lejos);
@@ -577,6 +596,14 @@ const otroLado = (e: Partial<Toma>, n: number, aleja = 1.4): Partial<Toma> => {
   };
 };
 
+/**
+ * El arranque de un video con `aspecto`: el primer cuadro, de cerca y de lado, y la cámara se abre rodeando lo que se dice
+ * hasta su toma. Con la toma puesta desde el cuadro cero, los tres primeros segundos eran una foto con un titular encima.
+ */
+const ARRANQUE = { dura: 40, az: 62, lejos: 0.62, deriva: 44 };
+/** Cuándo pasa lo del primer momento (su `anima`): con el titular ya leído, y a la vista. En el cuadro cero nadie veía el cambio. */
+export const ACTUA_EL_GANCHO = ASPECTO ? 18 : 0;
+
 let ultimas: CosaToma[] = [];
 for (const p of PASOS) {
   if (p.letrero !== undefined) {
@@ -595,10 +622,16 @@ for (const p of PASOS) {
   const cambia = p.i > 0 && ESCENA_DE[p.i] && (ESCENA_DE[p.i] !== ESCENA_DE[p.i - 1] || p.letrero !== undefined);
   const nueva = cambia && !LARGA_V;
   if (p.camara || cambia) {
-    const { cosas: cuales, extra } = p.camara ? conCamara(p, ultimas, tomas.length) : { cosas: ultimas, extra: ASPECTO ? zonaDe(p) : {} };
+    const { cosas: cuales, extra } = p.camara ? conCamara(p, ultimas, turno()) : { cosas: ultimas, extra: ASPECTO ? zonaDe(p) : {} };
     // Hasta un plano general se aleja con calma: en 22 cuadros, desde un primer plano, era un tirón.
     const general = ASPECTO && p.camara?.plano === "general" && ultimas.length > 0;
-    toma(`c${p.i}`, Math.max(0, p.i === 0 ? 0 : p.desde - (extra.dura === 1 || nueva ? 0 : cambia ? 12 : 6)), cuales, { dura: nueva ? 1 : cambia ? 34 : general ? 32 : 22, ...extra });
+    if (ASPECTO && p.i === 0) {
+      const { az = 0, el = 8, deriva = 0 } = extra;
+      const lado = az < 0 ? -1 : 1;
+      toma("arranque", 0, cuales, { ...extra, dura: 1, az: az - lado * ARRANQUE.az, el: Math.min(26, el + 12), lejos: ARRANQUE.lejos, deriva: 0, empuja: 0, grua: 0 });
+      // La toma sigue rodeándola después: un `dolly` a solas, de frente a algo redondo, no se nota.
+      toma("c0", 1, cuales, { ...extra, dura: ARRANQUE.dura, deriva: Math.abs(deriva) < ARRANQUE.deriva ? lado * ARRANQUE.deriva : deriva });
+    } else toma(`c${p.i}`, Math.max(0, p.i === 0 ? 0 : p.desde - (extra.dura === 1 || nueva ? 0 : cambia ? 12 : 6)), cuales, { dura: nueva ? 1 : cambia ? 34 : general ? 32 : 22, ...extra });
     // Un plano largo, con su movimiento, no se parte: el movimiento ya lo sostiene. `fijo` sí: la tarjeta del estudio
     // del sueño se quedó 2.8 s quieta.
     if (general || !p.camara?.movimiento || p.camara.movimiento === "fijo") for (let f = p.desde + LARGA; f < p.hasta - 30; f += LARGA) {

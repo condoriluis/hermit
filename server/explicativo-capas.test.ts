@@ -376,6 +376,44 @@ test('un rótulo largo va en un renglón que cabe en su tarjeta, y lo que se aju
   assert.equal(tarjeta.match(/estilo=\{(CABE|\{ \.\.\.CABE)/g)?.length, 2)
 })
 
+test('en horizontal, con el personaje en su esquina, la escena llena el cuadro y los subtítulos quedan debajo de ella', () => {
+  for (const historia of ['corta', 'larga'] as const) {
+    const van = camara(historia, 'horizontal').centros.filter((c) => c.rincon === 1 && !/letrero|cierre/.test(c.n))
+    assert.ok(van.length > 4, `${van.length}`)
+    for (const c of van) {
+      const que = `${historia}, ${(c.f / 30).toFixed(1)} s (${c.n})`
+      // El medio del cuadro es 960: el personaje, chico y abajo a la derecha, pide un poco menos.
+      assert.ok(c.x > 790 && c.x < 1080, `${que}: la escena queda en ${Math.round(c.x)}`)
+      assert.ok(Math.abs(c.texto - c.x) < 230, `${que}: los subtítulos en ${c.texto} y la escena en ${Math.round(c.x)}`)
+    }
+    // Una frase que empieza con él todavía grande no se corre: su final lo rozaba.
+    const { corridas } = camara(historia, 'horizontal')
+    assert.ok(corridas.some((c) => c.corre === 160) && corridas.some((c) => c.corre === 0))
+    for (const c of corridas)
+      assert.ok(
+        c.corre <= 160 * c.rincon + 1,
+        `${historia}, ${(c.desde / 30).toFixed(1)} s: se corre ${c.corre} con él grande`
+      )
+  }
+})
+
+test('el video arranca de cerca y en movimiento: en los tres primeros segundos la cámara no se queda quieta', () => {
+  for (const [historia, formato] of [
+    ['corta', 'vertical'],
+    ['corta', 'horizontal'],
+    ['larga', 'horizontal']
+  ] as const) {
+    const van = camara(historia, formato).arranque
+    assert.ok(van[0].lejos < van[45].lejos * 0.8, `${historia} ${formato}: no arranca de cerca`)
+    for (let f = 0; f + 30 < van.length; f += 6) {
+      const [a, b] = [van[f], van[f + 30]]
+      const gira = Math.abs(((b.giro - a.giro + 540) % 360) - 180)
+      const cambia = Math.abs(b.lejos / a.lejos - 1) * 100
+      assert.ok(gira + cambia > 12, `${historia} ${formato}, cuadro ${f}: ${gira.toFixed(1)}° y ${cambia.toFixed(1)} %`)
+    }
+  }
+})
+
 test('ninguna toma sostiene más de cinco segundos, por largo que sea su momento', () => {
   // Con un movimiento por momento, la larga se quedaba hasta siete segundos en el mismo encuadre: se va frenando.
   for (const [historia, formato] of [
