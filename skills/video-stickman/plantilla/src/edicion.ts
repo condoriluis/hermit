@@ -2,7 +2,7 @@
 // sin tocar la ficha ni la voz. Si el archivo no está (un video de antes), todo queda por omisión. La página del motor
 // la lee una vez al abrir (`Video.tsx`) y la sirve `staticFile` igual en el render.
 import { createContext, useContext } from "react";
-import { staticFile } from "remotion";
+import { getRemotionEnvironment, staticFile } from "remotion";
 
 /** Una palabra de subtítulo editada a mano en el Editor: texto y sus segundos en la voz (los mismos que trae la
  *  declaración); `clave`, `caja` e `icono` son las marcas del karaoke (este estilo no las usa: las palabras se
@@ -94,8 +94,8 @@ export const leerEdicion = async (): Promise<Edicion> => {
 /**
  * La edición a mano puede cambiar con la previa ya abierta (el Editor la guarda en `public/edicion.json`). En el motor
  * en vivo de Hermit, la página la entrega en cuanto el Inspector la cambia (`__hermitEdicion`), sin recargar ni
- * preguntar; fuera de él (el Studio de Remotion, el render) se relee cada ~1,5 s y se avisa solo si cambió. Devuelve
- * la función que lo para.
+ * preguntar; fuera de él (el Studio de Remotion) se relee cada ~1,5 s y se avisa solo si cambió. En el
+ * render no se vigila: ya se leyó al abrir, y un video no cambia a mitad de dibujarse. Devuelve la función que lo para.
  */
 export const vigilarEdicion = (poner: (ed: Edicion) => void, cada = 1500): (() => void) => {
   const oyentes = (globalThis as { __hermitEdicion?: Set<(ed: unknown) => void> }).__hermitEdicion;
@@ -104,6 +104,7 @@ export const vigilarEdicion = (poner: (ed: Edicion) => void, cada = 1500): (() =
     oyentes.add(oir);
     return () => void oyentes.delete(oir);
   }
+  if (getRemotionEnvironment().isRendering) return () => {};
   let ultimo = "";
   const id = setInterval(() => {
     void leerEdicion().then((ed) => {

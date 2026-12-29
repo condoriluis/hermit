@@ -85,7 +85,7 @@ const cambia = (dir: string, archivo: string, ...pares: [string | RegExp, string
 const plan = (dir: string, ...args: string[]) => python([join(SKILL, 'scripts', 'plan.py'), ...args], dir)
 const json = (...ruta: string[]) => JSON.parse(readFileSync(join(...ruta), 'utf8'))
 /** Un módulo de la plantilla, tal como lo lee el render. */
-async function modulo(dir: string, archivo: string) {
+async function modulo(dir: string, archivo: string, alias: Record<string, string> = {}) {
   const r = await build({
     entryPoints: [join(dir, 'src', archivo)],
     bundle: true,
@@ -94,6 +94,7 @@ async function modulo(dir: string, archivo: string) {
     platform: 'node',
     nodePaths: [join(RAIZ, 'node_modules')],
     logLevel: 'silent',
+    alias,
     plugins: [
       {
         name: 'sin-remotion',
@@ -127,7 +128,7 @@ test('las tres historias pasan el plan en los dos formatos, y cada una se declar
       assert.deepEqual([e.ancho, e.alto], [ancho, alto])
       // Apaisado, los subtítulos van más abajo que en vertical y por encima de la barra del reproductor.
       const y = e.estiloSubtitulos.posicionY
-      assert.ok(formato === 'vertical' ? y < 0.7 : y > 0.7 && y < 0.9, `subtítulos en ${y}`)
+      assert.ok(formato === 'vertical' ? y > 0.65 && y < 0.75 : y > 0.75 && y < 0.9, `subtítulos en ${y}`)
     }
 })
 
@@ -315,6 +316,8 @@ test('los subtítulos se leen en un teléfono: contraste de sobra en cada aspect
     }
     assert.ok(s.sombra.includes(s.borde), `${nombre}: el borde no es el que se mide`)
     assert.ok(s.tam >= 88, `${nombre}: ${s.tam} px`)
+    // El borde se ve aunque detrás haya algo claro: 9 px por cada lado.
+    assert.ok(s.sombra.includes('9.0px 0.0px 0 '), `${nombre}: el borde es muy fino`)
   }
 })
 
@@ -543,8 +546,8 @@ test('una pareja (`con`) cabe entera, llena el cuadro y ningún subtítulo le ta
     const tan = Math.tan(Math.PI / 9)
     const { encuadraPareja } = await modulo(PLANTILLA, 'pareja.ts')
     const asp = formato === 'vertical' ? 9 / 16 : 16 / 9
-    // Dónde tapan los subtítulos, como en `revisor.tsx`.
-    const [subs, abajo] = formato === 'vertical' ? [-0.16, -0.5] : [-0.42, -0.8]
+    const cuadro = await modulo(PLANTILLA, 'cuadro.ts')
+    const [subs, abajo] = (formato === 'vertical' ? cuadro.VERTICAL : cuadro.APAISADO).subs
     for (const otro of ['nube', 'ventana', 'lejos'] as const)
       for (const giro of [0, 0.62, -0.62]) {
         const { look, d } = encuadraPareja(pareja.perro, pareja[otro], giro, 0.06, {
@@ -619,4 +622,213 @@ test('un proyecto de antes con su conejo se abre, se declara y conserva sus arch
     suyos.map((a) => readFileSync(join(dir, 'src', a), 'utf8')),
     antes
   )
+})
+
+const NUMEROS = join(SKILL, 'scripts', 'three-de-numeros.cjs')
+const sinFichaDeAlLado = (dice: string) =>
+  dice
+    .split('\n')
+    .filter((l) => !/^· Aviso: (aspecto|orden|arranque|musica\.wav)/.test(l))
+    .join('\n')
+
+test('la cámara nunca pasa por donde no hay nadie, y menos al empezar una frase', () => {
+  for (const cual of ['maestra', 'sopa', 'mascotas'] as const)
+    for (const formato of ['vertical', 'horizontal'] as const) {
+      const dir = historia(cual, formato)
+      const r = spawnSync('node', [join(SKILL, 'scripts', 'escribir.mjs'), '--camara'], { cwd: dir, encoding: 'utf8' })
+      assert.equal(r.status, 0, r.stderr)
+      const { mirada } = JSON.parse(r.stdout).plan
+      assert.deepEqual(mirada, { huecos: [], postales: [] }, `${cual} ${formato}`)
+    }
+})
+
+test('`plan.py` para un plano que empieza sin su sujeto y avisa de un general sin nadie', () => {
+  const dir = historia('mascotas')
+  // La ficha manda deslizarse de Lía al perro, que está fuera del cuadro: la cámara cruzaría la calle vacía.
+  const suyo =
+    't: cuando("Solo el perro"), sala: "avenida", sujeto: "perro", tipo: "primer", angulo: "izq", mov: "acercar", entrada: '
+  cambia(dir, 'src/ficha.ts', [`${suyo}"corte"`, `${suyo}"deslizar"`])
+  const r = plan(dir)
+  assert.ok(!r.ok, r.dice)
+  assert.match(r.dice, /no hay nadie en el cuadro, justo cuando empieza a hablar, en el plano 13 .*perro/)
+
+  const sola = historia('maestra')
+  cambia(sola, 'src/ficha.ts', [
+    'sujeto: "elenaAvenida", con: "cafe", tipo: "general"',
+    'sujeto: "cafe", tipo: "general"'
+  ])
+  const p = plan(sola)
+  assert.ok(p.ok, p.dice)
+  assert.match(sinFichaDeAlLado(p.dice), /el plano 19 .* enseña el lugar sin nadie/)
+})
+
+test('si el plan no puede recorrer la cámara, lo dice y no para; una plantilla de antes ni lo intenta', () => {
+  const dir = historia('sopa')
+  cambia(dir, 'src/vacios.ts', ['export const vacios = ', 'throw new Error("no puedo");\nexport const vacios = '])
+  const r = plan(dir)
+  assert.ok(r.ok, r.dice)
+  assert.match(r.dice, /no pude recorrer la cámara.*no puedo/)
+  rmSync(join(dir, 'src', 'vacios.ts'))
+  const antes = plan(dir)
+  assert.ok(antes.ok, antes.dice)
+  assert.doesNotMatch(antes.dice, /recorrer la cámara/)
+})
+
+type P3 = { x: number; y: number; z: number }
+type Tomada = { pos: P3; look: P3; fov: number; llegando: boolean; giro: number }
+/** La cámara de la plantilla y dónde cae en el cuadro (de −1 a 1) un punto de la sala. */
+async function camara(formato: Formato) {
+  const dir = nuevo(formato)
+  const { camaraPorPlanos } = await modulo(dir, 'camara.ts', { three: NUMEROS })
+  const { enSala } = await modulo(dir, 'base.ts', { three: NUMEROS })
+  const cae = (c: Tomada, sala: string, p: number[]) => {
+    const q = enSala(sala, p).sub(c.pos)
+    const [fx, fy, fz] = [c.look.x - c.pos.x, c.look.y - c.pos.y, c.look.z - c.pos.z]
+    const largo = Math.hypot(fx, fy, fz)
+    const llano = Math.hypot(fx, fz)
+    const z = (q.x * fx + q.y * fy + q.z * fz) / largo
+    const tan = Math.tan((c.fov * Math.PI) / 360)
+    const ancho = formato === 'vertical' ? 9 / 16 : 16 / 9
+    return {
+      x: (-q.x * fz + q.z * fx) / llano / (z * tan * ancho),
+      y: (q.y * llano - (q.x * fx + q.z * fz) * (fy / llano)) / largo / (z * tan),
+      z
+    }
+  }
+  return { camaraPorPlanos, cae }
+}
+const alguien = (pisa: number[]) => ({
+  p: [pisa[0], pisa[1] + 1.55, pisa[2]],
+  mira: 0,
+  actor: true,
+  cuerpo: { pisa, radio: 0.4, cara: 0.4 }
+})
+
+test('de un lugar a otro, el nuevo entra justo con la voz y con su sujeto ya en el cuadro', async () => {
+  for (const formato of ['vertical', 'horizontal'] as const) {
+    const { camaraPorPlanos, cae } = await camara(formato)
+    const planos = [
+      { t: 0, sala: 'oficina', sujeto: 'ana', tipo: 'medio' },
+      { t: 2, sala: 'dormitorio', sujeto: 'ana', tipo: 'medio' }
+    ]
+    const ver = (t: number) => camaraPorPlanos(planos, t, () => alguien([0, 0, -5])) as Tomada
+    for (const t of [2, 2 + 1 / 30, 2.1, 2.2]) {
+      const { x, z } = cae(ver(t), 'dormitorio', [0, 1.55, -5])
+      assert.ok(z > 0 && Math.abs(x) < 0.8, `${formato}, ${t}: ${x.toFixed(2)}`)
+    }
+    // El giro del lugar que se deja va antes, y dura un par de décimas.
+    assert.ok(ver(1.95).giro > 0.3 && ver(1.75).giro === 0)
+    assert.ok(Math.abs(cae(ver(1.85), 'oficina', [0, 1.55, -5]).x) < 1)
+  }
+})
+
+test('si la ficha se lleva a quien se miraba, la cámara no lo persigue', async () => {
+  const { camaraPorPlanos, cae } = await camara('vertical')
+  const planos = [
+    { t: 0, sala: 'oficina', sujeto: 'perro', con: 'lia', tipo: 'entero' },
+    { t: 2, sala: 'oficina', sujeto: 'perro', tipo: 'medio' }
+  ]
+  const donde = (_: string, id: string, t: number) =>
+    alguien(id === 'lia' ? (t < 2 ? [1, 0, -6] : [0, 0, 9]) : [0, 0, -4])
+  for (let t = 2; t < 2.6; t += 1 / 30) {
+    const c = camaraPorPlanos(planos, t, donde) as Tomada
+    const { x, z } = cae(c, 'oficina', [0, 1.55, -4])
+    assert.ok(Math.abs(x) < 0.9 && z > 0 && z < 9, `${t.toFixed(2)}: x ${x.toFixed(2)}, a ${z.toFixed(1)} m`)
+  }
+})
+
+test('dentro de un lugar, solo se desliza hacia quien ya se ve; hacia otro, corta', async () => {
+  const { camaraPorPlanos } = await camara('vertical')
+  const donde = (_: string, id: string) => alguien(id === 'lejos' ? [6, 0, -4] : [0, 0, -4])
+  const llega = (sujeto: string, mas = {}) =>
+    (
+      camaraPorPlanos(
+        [
+          { t: 0, sala: 'oficina', sujeto: 'ana', tipo: 'entero' },
+          { t: 2, sala: 'oficina', sujeto, tipo: 'medio', ...mas }
+        ],
+        2.1,
+        donde
+      ) as Tomada
+    ).llegando
+  assert.equal(llega('ana'), true)
+  assert.equal(llega('lejos'), false)
+  assert.equal(llega('lejos', { entrada: 'deslizar' }), true)
+})
+
+test('quien sale entero pisa encima de los subtítulos y le cabe la cabeza, en los dos formatos', async () => {
+  const cuadro = await modulo(PLANTILLA, 'cuadro.ts')
+  for (const formato of ['vertical', 'horizontal'] as const) {
+    const { camaraPorPlanos, cae } = await camara(formato)
+    const [subs] = (formato === 'vertical' ? cuadro.VERTICAL : cuadro.APAISADO).subs
+    for (const tipo of ['entero', 'general'])
+      for (const mov of ['acercar', 'alejar', 'quieto'])
+        for (const t of [0, 1, 2, 2.9]) {
+          const planos = [{ t: 0, sala: 'oficina', sujeto: 'ana', tipo, mov }]
+          const c = camaraPorPlanos(planos, t, () => alguien([0, 0, -5])) as Tomada
+          const como = `${formato}, ${tipo}, ${mov}, ${t}`
+          assert.ok(cae(c, 'oficina', [0, 0, -5]).y > subs, `${como}: el texto le pisa los pies`)
+          assert.ok(cae(c, 'oficina', [0, 1.95, -5]).y < 0.95, `${como}: se le corta la cabeza`)
+        }
+  }
+})
+
+test('los subtítulos van en un renglón, por encima de los botones, y entran sin transparentarse', async () => {
+  const cuadro = await modulo(PLANTILLA, 'cuadro.ts')
+  assert.ok(cuadro.VERTICAL.pie <= 1920 - 480 && cuadro.APAISADO.pie <= 1080 - 110)
+  const { ASPECTOS } = await modulo(PLANTILLA, 'aspectos.ts')
+  for (const [formato, c, alto] of [
+    ['vertical', cuadro.VERTICAL, 1920],
+    ['horizontal', cuadro.APAISADO, 1080]
+  ] as const) {
+    const ficha = historia('maestra', formato)
+    assert.ok(python([join(SKILL, 'scripts', 'declarar.py')], ficha).ok)
+    const { subtitulos } = json(ficha, 'src', 'edicion.json')
+    const { tam, ancho } = ASPECTOS.tinta.subtitulos
+    const caben = ((formato === 'vertical' ? 1080 : 1920) - c.lado * 2) / (tam * ancho)
+    for (const { texto } of subtitulos as { texto: string }[])
+      assert.ok(texto.length <= caben, `${formato}: «${texto}» no cabe en un renglón`)
+    // La franja que respetan la cámara y el revisor es la que de verdad ocupa el texto, con la letra más alta.
+    const mayor = Math.max(
+      ...Object.values(ASPECTOS as Record<string, { subtitulos: { tam: number } }>).map((a) => a.subtitulos.tam)
+    )
+    assert.ok(1 - (2 * (c.pie - mayor * 0.95)) / alto <= c.subs[0] + 0.02 && 1 - (2 * c.pie) / alto >= c.subs[1])
+  }
+  const video = readFileSync(join(PLANTILLA, 'src', 'Video.tsx'), 'utf8')
+  const texto = video.slice(video.indexOf('const Subtitulos'), video.indexOf('const Entrada'))
+  assert.doesNotMatch(texto, /opacity/)
+})
+
+test('sin cambios del Editor, el paquete del render lleva una edición vacía: nadie pide un archivo que no está', () => {
+  const raiz = join(casa, 'paquete')
+  mkdirSync(join(raiz, 'node_modules', '@remotion', 'bundler'), { recursive: true })
+  mkdirSync(join(raiz, 'public'))
+  writeFileSync(join(raiz, 'package.json'), '{}')
+  writeFileSync(
+    join(raiz, 'node_modules', '@remotion', 'bundler', 'index.js'),
+    `const fs = require('node:fs'), path = require('node:path')
+exports.bundle = async ({ outDir, publicDir }) => (fs.cpSync(publicDir, path.join(outDir, 'public'), { recursive: true }), outDir)`
+  )
+  const guion = join(casa, 'empaqueta.cjs')
+  writeFileSync(
+    guion,
+    `const fs = require('node:fs'), path = require('node:path')
+const { empaquetar } = require(${JSON.stringify(join(SKILLS, 'video-base', 'scripts', 'remotion.cjs'))})
+empaquetar(process.argv[2]).then(({ serveUrl, soltar }) => {
+  console.log(fs.readFileSync(path.join(serveUrl, 'public', 'edicion.json'), 'utf8'))
+  soltar()
+})`
+  )
+  const lleva = () => {
+    const r = spawnSync('node', [guion, raiz], {
+      encoding: 'utf8',
+      env: { ...process.env, TMPDIR: casa, TEMP: casa, TMP: casa }
+    })
+    assert.equal(r.status, 0, r.stderr)
+    return JSON.parse(r.stdout)
+  }
+  assert.deepEqual(lleva(), {})
+  assert.ok(!existsSync(join(raiz, 'public', 'edicion.json')), 'el proyecto no se toca')
+  writeFileSync(join(raiz, 'public', 'edicion.json'), '{"subtitulos":{"tamano":70}}')
+  assert.deepEqual(lleva(), { subtitulos: { tamano: 70 } })
 })
