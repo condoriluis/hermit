@@ -135,3 +135,18 @@ export async function abrirEdge(url) {
   if (!(await c.evaluar("window.listo === true"))) await falla("La página del episodio no terminó de cargar en 30 s (las letras o los videos).");
   return c;
 }
+
+/**
+ * Quién codifica el H.264 del render: la tarjeta o la CPU. `puede` pregunta si este Edge lo hace de esa forma. Va dentro
+ * de la página (render_web.mjs la copia como texto): no usa nada de fuera.
+ *
+ * En Mac, la CPU: con el codificador del chip (VideoToolbox), una MacBook Pro M3 con Sonoma 14.7.2 se apagó sola al
+ * terminar el render, con un kernel panic de «dart-ave» (el codificador escribió en memoria que ya no era suya, al
+ * cerrarse los Edge). En Windows la tarjeta: ahí no ha fallado y es mucho más rápida. Donde la tarjeta no codifica H.264
+ * (un Linux sin ella, una máquina virtual), pedírsela detiene el render en el primer cuadro: entonces, la CPU. Lo que
+ * hace la CPU sale en rango completo, y final.py lo pasa a limitado antes de unir.
+ */
+export async function codificador(plataforma, puede) {
+  if (plataforma === "darwin") return "prefer-software";
+  return (await puede("prefer-hardware")) ? "prefer-hardware" : "prefer-software";
+}
