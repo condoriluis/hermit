@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { type Encargo, encargoDeTexto, formatoHecho, formatosDe, MONETIZAR } from '../../shared/encargo'
 import { mensaje } from '../../shared/errores.ts'
+import type { IdiomaPieza } from '../../shared/idioma'
 import { IMAGEN_CHATGPT, IMAGEN_GEMINI, MODELOS_IMAGEN, OPCIONES_CLIPS } from '../../shared/flow'
 import type { AgentEvent, Card, EstadoFlow, EstadoVoz, PistaMusica, SessionMeta } from '../../shared/types'
 import { MOTORES, motorDe } from '../../shared/voz'
@@ -81,9 +82,9 @@ export function mirarElegido(card: Card, e: Elegido, r: Respuestas) {
   return { espera, no }
 }
 
-/** Los servicios de los selectores de esa card, y cómo esperar a que contesten. */
-export function useServicios(card: Card) {
-  const voz = useVoz()
+/** Los servicios de los selectores de esa card, y cómo esperar a que contesten. `idioma`, el de la pieza. */
+export function useServicios(card: Card, idioma?: IdiomaPieza) {
+  const voz = useVoz({ idioma })
   const flow = useFlow()
   const chatgpt = useChatGPT()
   // La biblioteca para el selector y para el encargo (la carpeta y la ruta de cada pista van en su línea `Música:`).
@@ -391,7 +392,7 @@ function Cambiar({
   encargo: Encargo
   fijo: string[]
 }) {
-  const servicios = useServicios(card)
+  const servicios = useServicios(card, session.idioma)
   const [error, setError] = useState('')
   const cambiar = (clave: keyof Elegido | 'formato' | 'duracion', valor: string) => {
     const dato =
