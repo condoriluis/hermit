@@ -45,6 +45,12 @@
 
 .his-detras { position: absolute; inset: 0; overflow: hidden; opacity: 0.2; }
 .his-detras img { width: 100%; height: 100%; object-fit: cover; }
+/* Detrás de una frase, la foto se reconoce: apagada en el color de la historia, o impresa en tinta sobre su papel. */
+.his-nitida { position: absolute; inset: 0; overflow: hidden; opacity: 0.24; }
+.his-nitida img { width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) contrast(1.15); }
+.his-suelo-papel .his-nitida { opacity: 0.4; mix-blend-mode: multiply; }
+/* Las luces de la foto se acercan al color del papel: impresa, no un velo gris. */
+.his-suelo-papel .his-nitida img { filter: grayscale(1) brightness(1.3) contrast(1.35); }
 
 /* ---- las imágenes ----------------------------------------------------------- */
 .his-lleno, .his-mitad, .his-dentro, .his-clip { position: absolute; inset: 0; overflow: hidden; }
@@ -72,7 +78,6 @@
 .his-rotulo-limpio .his-sitio { border-top: 4px solid var(--his-acento); padding-top: 14px; }
 .his-rotulo-suelo { color: var(--his-letra); gap: 20px; }
 .his-rotulo-suelo .his-sitio { border-top: 6px solid var(--his-acento); padding-top: 20px; }
-.his-franja { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.72) 32%, rgba(0, 0, 0, 0.72) 68%, transparent); }
 .his-ilustra { background: rgba(0, 0, 0, 0.66); color: #fff; padding: 10px 18px; }
 .his-etiqueta { background: var(--his-acento); color: var(--his-sobre); padding: 10px 24px 8px; }
 .his-corte { position: absolute; background: var(--his-acento); }
@@ -109,6 +114,7 @@
 .his-dia { color: var(--his-letra); opacity: 0.8; }
 .his-ano { color: var(--his-acento); line-height: 1.04; }
 .his-que { color: var(--his-letra); margin-top: 14px; }
+.his-que, .his-pregunta, .his-frase, .his-idea, .his-titulo-capitulo { text-wrap: balance; }
 
 /* ---- el documento ----------------------------------------------------------------------- */
 .his-hoja { background: var(--his-papel); color: #1b1712; padding: 48px 65px 40px; box-shadow: 0 40px 90px rgba(0, 0, 0, 0.42), 0 4px 12px rgba(0, 0, 0, 0.28); text-align: left; }
@@ -132,7 +138,7 @@
 .his-credito { color: var(--his-letra); opacity: 0.88; margin-top: 28px; }
 
 /* ---- la cifra ------------------------------------------------------------------------------ */
-.his-valor { color: var(--his-acento); }
+.his-valor { color: var(--his-acento); padding-bottom: 0.08em; }
 .his-flecha.his-flecha { position: static; width: 84px; height: 84px; flex: none; margin-bottom: 14px; fill: none; stroke: var(--his-acento); stroke-width: 7; }
 .his-base { fill: none; stroke: var(--his-letra); stroke-width: 4; opacity: 0.6; }
 .his-barra { fill: color-mix(in srgb, var(--his-letra) 38%, var(--his-fondo)); }
@@ -147,20 +153,9 @@
 .his-barra-idea { width: 150px; height: 14px; background: var(--his-acento); margin-bottom: 46px; flex: none; }
 .his-comillas { width: 104px; height: 78px; margin-bottom: 40px; flex: none; background: var(--his-acento); clip-path: polygon(0 45%, 24% 0, 42% 0, 30% 45%, 44% 45%, 44% 100%, 0 100%, 0 45%, 56% 45%, 80% 0, 98% 0, 86% 45%, 100% 45%, 100% 100%, 56% 100%, 56% 45%); }
 
-/* ---- los subtítulos: según lo que tengan detrás (`Toma.sub`) ------------------------------------
-   foto: blancos con contorno, y la palabra que se dice en --his-vivo. En un fondo claro ese contorno se ve sucio: letra
-   oscura, sin él, y la palabra marcada con un bloque de color. halo: lo mismo, con la foto a un lado del renglón. */
-.his-subtitulo {
-  position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; line-height: 1.2;
-  font-family: var(--his-texto), sans-serif; color: #fff;
-}
-.his-sub-foto { -webkit-text-stroke: 0.2em #0b0b0c; paint-order: stroke fill; text-shadow: 0 0.06em 0.18em rgba(0, 0, 0, 0.6); }
-.his-sub-foto .w.on { color: var(--his-vivo); }
-.his-sub-claro, .his-sub-halo { color: var(--his-letra); }
-.his-sub-halo { -webkit-text-stroke: 0.34em var(--his-fondo); paint-order: stroke fill; }
-.his-sub-papel { color: var(--his-tinta); }
-.his-sub-acento { color: var(--his-sobre); }
-.his-sub-claro .w.on, .his-sub-halo .w.on, .his-sub-papel .w.on {
-  color: var(--his-sobre); background: var(--his-acento); box-shadow: 0 0 0 0.09em var(--his-acento); -webkit-text-stroke: 0;
-}
-.his-sub-acento .w.on { color: var(--his-acento); background: var(--his-sobre); box-shadow: 0 0 0 0.09em var(--his-sobre); }
+/* ---- los subtítulos: en una placa del color de la historia -------------------------------------
+   Se leen igual sobre una foto, sobre un papel y mientras el panel de acento barre el cuadro; sobre el suelo de un
+   dibujo la placa no se nota. La palabra que se dice: aspecto.py (--his-dicha y --his-dicha-fondo). */
+.his-pie-video { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
+.his-subtitulo { padding: 0.14em 0.5em 0.18em; background: var(--his-fondo); color: var(--his-letra); white-space: nowrap; line-height: 1.2; font-family: var(--his-texto), sans-serif; }
+.his-subtitulo .w.on { color: var(--his-dicha); background: var(--his-dicha-fondo); box-shadow: 0 0 0 0.09em var(--his-dicha-fondo); }

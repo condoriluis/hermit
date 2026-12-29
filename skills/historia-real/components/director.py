@@ -38,6 +38,8 @@ CUADRO = 1 / FPS
 BARRE, SIGUE = 10 * CUADRO, 3 * CUADRO
 # La letra más chica de un cuadro, en px: la que aún se lee en un teléfono, también en horizontal (a 480×270 mide 10).
 MINIMA = 40
+# La pausa entre dos líneas de subtítulos en la que la placa se queda, en segundos.
+RESPIRO = 0.3
 FUNDE = 9 * CUADRO
 LADOS = ("inset(0% 100% 0% 0%)", "inset(100% 0% 0% 0%)", "inset(0% 0% 0% 100%)", "inset(0% 0% 100% 0%)")
 ENTERO = "inset(0% 0% 0% 0%)"
@@ -104,8 +106,6 @@ class Toma:
         self.centro = self.letra["alinea"] == "centro"
         # Por dónde barre su suelo (el índice de `LADOS`), si barre: lo que va encima se descubre con él.
         self.barre: int | None = None
-        # Lo que hay detrás del subtítulo: «foto», «claro», «halo», «papel» o «acento» (tokens.css).
-        self.sub = "claro" if aspecto.es_claro(a) else "foto"
 
     # ---- las letras
 
@@ -165,19 +165,20 @@ class Toma:
 
     # ---- el suelo y el paso
 
-    def suelo(self, tono: str = "fondo", detras: tuple | None = None) -> str:
+    def suelo(self, tono: str = "fondo", detras: tuple | None = None, nitida: bool = False) -> str:
         """El color de la historia y, `detras`, la imagen más cercana, borrosa y muy apagada (`borrosa`): da fondo sin contar nada.
-        Va con el hueco de esa imagen: si el usuario la cambia, la plantilla desenfoca la suya."""
+        Va con el hueco de esa imagen: si el usuario la cambia, la plantilla desenfoca la suya. `nitida`: la foto tal cual, para una
+        frase, que no tiene otra cosa que mirar."""
         trama = "" if tono == "acento" else f' his-trama-{self.a["trama"]}'
         atras = ""
         if detras:
             i = self.c.uid("detras")
             src, hueco = detras
-            de = f' data-fondo="{hueco}"' if hueco else ""
-            atras = f'<div class="his-detras"><img id="{i}"{de} src="{esc(src)}"></div>'
+            de = f' data-{"nitida" if nitida else "fondo"}="{hueco}"' if hueco else ""
+            atras = f'<div class="{"his-nitida" if nitida else "his-detras"}"><img id="{i}"{de} src="{esc(src)}"></div>'
         capa = self.capa(f'<div class="his-suelo his-suelo-{tono}{trama}">{atras}</div>', 1)
         if detras:
-            self.camara(f"#{i}", 1.1, 1.3, 24, 16)
+            self.camara(f"#{i}", *((1.05, 1.24, 30, 12) if nitida else (1.1, 1.3, 24, 16)))
         self.entra(capa)
         return capa
 
@@ -236,19 +237,22 @@ def proporcion(proyecto: Path, src: str) -> float:
 def capitulo(o: Toma, srcs: list[str], extra: dict) -> None:
     n, total = extra["capitulo"], extra["capitulos"]
     o.suelo("acento")
-    o.sub = "acento"
     num, iden = o.el("his-numero", str(n), 900 if o.v else 800, 760, 1, titulo=True)
     capa = o.bloque(num, 0 if o.v else o.ancho * 0.5, 40 if o.v else 0, o.ancho - 40 if o.v else o.ancho * 0.48, o.alto * 0.5 if o.v else o.alto,
                     3, "texto", alinea="flex-end", medio=not o.v)
     o.a_(f"#{iden}", "x:120,opacity:0", "x:0,opacity:1", 0.05, 0.8)
-    o.camara(f"#{capa} .his-columna", 1.0, 1.05)
+    # Crece desde su borde: el número no se corta con el del cuadro.
+    o.a_(f"#{capa} .his-columna", 'scale:1,transformOrigin:"100% 50%"', "scale:1.1", 0, o.sale - o.t0, "none")
     ancho = 860 if o.v else 1180
     preg, ip = o.el("his-pregunta", o.d["pregunta"], 50 if o.v else 46, ancho, 3)
     tit, it = o.el("his-titulo-capitulo", o.d["titulo"], 168 if o.v else 176, ancho, 3 if o.v else 2, titulo=True)
     if o.v:
-        o.bloque(preg + tit, 80, 520, ancho, 770, 5, abajo=True)
+        letras = o.bloque(preg + tit, 80, 520, ancho, 770, 5, abajo=True)
     else:
-        o.bloque(preg + tit, 110, 190, ancho, 700, 5, medio=True, alinea="flex-start")
+        letras = o.bloque(preg + tit, 110, 190, ancho, 700, 5, medio=True, alinea="flex-start")
+    # El título también se acerca, menos que el número: la portada no se queda parada mientras se lee.
+    gira = f'transformOrigin:"{"50%" if o.v and o.centro else "0%"} {"100%" if o.v else "50%"}"'
+    o.a_(f"#{letras} .his-columna", f"scale:1,{gira}", "scale:1.07", 0, o.sale - o.t0, "none")
     o.suben([ip, it], 0.05, 0.12, 70)
     tramos = "".join(f'<i class="{"his-hecho" if j < n else ""}"></i>' for j in range(total))
     o.capa(f'<div class="his-avance" style="{"left:80px;right:80px;top:236px" if o.v else "left:110px;width:520px;top:96px"}">{tramos}</div>', 4)
@@ -268,9 +272,6 @@ def mapa(o: Toma, srcs: list[str], extra: dict) -> None:
                     f'<circle class="his-pin" cx="{x:.0f}" cy="{y:.0f}" r="13"/></g>' for i, (x, y) in zip(marcas, puntos))
     capa = o.capa(f'<div class="his-camara"><svg viewBox="0 0 {o.ancho} {o.alto}"><path class="his-tierra" d="{m.tierra}"/>'
                   f'<path class="his-pais{" his-pais-solo" if len(lugares) == 1 else ""}" d="{m.paises}"/>{ruta}{pines}</svg></div>', 3)
-    # La cámara baja hacia los lugares y después casi no se mueve: los nombres van con ella.
-    giro = f"transformOrigin:\"{sum(p[0] for p in puntos) / len(puntos):.0f}px {sum(p[1] for p in puntos) / len(puntos):.0f}px\""
-    o.a_(f"#{capa} .his-camara", f"scale:1.22,opacity:0,{giro}", "scale:1,opacity:1", 0, 0.9)
     ultimo = min(o.dura * 0.72, 0.6 + 0.9 * len(ids))
     paso = (ultimo - 0.5) / max(1, len(ids))
     llegan = [0.1 if n == 0 else 0.5 + paso * n for n in range(len(puntos))] if con_ruta else [0.1 + 0.35 * n for n in range(len(puntos))]
@@ -279,8 +280,14 @@ def mapa(o: Toma, srcs: list[str], extra: dict) -> None:
     # Un lugar solo es toda la noticia: su nombre va en grande.
     tam = (84 if o.v else 88) if len(lugares) == 1 else 46 if o.v else 42
     puestos: list[tuple[float, float, float, float]] = []
+    nombres: list[str] = []
     for n, (p, (x, y)) in enumerate(zip(lugares, puntos)):
         o.a_(f"#{marcas[n]}", f'scale:0,svgOrigin:"{x:.0f} {y:.0f}"', "scale:1", llegan[n], 0.45, "back.out(2)")
+        # Su halo late hasta el final: el mapa sigue vivo cuando ya llegó todo.
+        t = llegan[n] + 0.5
+        while t + 0.8 < o.dura:
+            o.a_(f"#{marcas[n]} .his-halo", f'scale:1,opacity:0.5,svgOrigin:"{x:.0f} {y:.0f}"', "scale:2.6,opacity:0", t, 1.5, "power2.out")
+            t += 1.6
         ancho = min(760, renglon(o, p["nombre"], tam) + 34)
         alto = round(tam * 1.5)
         # Un lugar visto de cerca no dice nada a quien no lo conoce: debajo, su país.
@@ -305,8 +312,9 @@ def mapa(o: Toma, srcs: list[str], extra: dict) -> None:
             ids_lugar.append(i2)
         # A un lado del punto, pegado a él; arriba o abajo, en su eje.
         lado = "flex-start" if sx > x else "flex-end" if sx + ancho < x else "center"
-        o.bloque(html, sx, sy, ancho + 4, alto, 5, "tarjeta" if pais else "texto", alinea=lado if pais else "center", medio=True)
+        nombres.append(o.bloque(html, sx, sy, ancho + 4, alto, 5, "tarjeta" if pais else "texto", alinea=lado if pais else "center", medio=True))
         o.suben(ids_lugar, llegan[n] + 0.05, y=18)
+    _acerca(o, capa, nombres, puntos, puestos)
     if o.d.get("titulo"):
         velo = o.capa('<div class="his-velo-titulo"></div>', 4)
         o.a_(f"#{velo}", "opacity:0", "opacity:1", 0, 0.4, "none")
@@ -314,6 +322,30 @@ def mapa(o: Toma, srcs: list[str], extra: dict) -> None:
         html, i = o.el("his-encabezado", o.d["titulo"], 92 if o.v else 84, ancho, 2, titulo=True)
         o.bloque(html, 80 if o.v else 96, 236 if o.v else 70, ancho, 230, 6, alinea=None if o.v else "flex-start")
         o.suben([i], 0.08)
+
+
+def _acerca(o: Toma, capa: str, nombres: list[str], puntos: list[tuple[float, float]], puestos: list[tuple[float, float, float, float]]) -> None:
+    """La cámara se acerca a los lugares sin parar mientras dura el mapa, y cada nombre va con su punto, sin crecer. Se acerca lo que
+    puede sin que un nombre se salga, ni se meta en el título o en el subtítulo."""
+    ox, oy = sum(p[0] for p in puntos) / len(puntos), sum(p[1] for p in puntos) / len(puntos)
+    arriba = (480 if o.v else 260) if o.d.get("titulo") else 60
+    lados = (40, arriba, o.ancho - (120 if o.v else 60), 1300 if o.v else 920)
+
+    def cabe(s: float) -> bool:
+        for (px, py), (x, y, w, h) in zip(puntos, puestos):
+            dx, dy = (px - ox) * (s - 1), (py - oy) * (s - 1)
+            # Solo cuenta lo que empeora: un nombre que ya pasaba de un lado no frena la cámara.
+            if (dx < 0 and x + dx < lados[0]) or (dy < 0 and y + dy < lados[1]) or (dx > 0 and x + w + dx > lados[2]) or (dy > 0 and y + h + dy > lados[3]):
+                return False
+        return True
+
+    dura = o.sale - o.t0
+    # Un mapa que dura mucho se acerca más: siempre va igual de vivo.
+    tope = round(100 * max(1.16, min(1.3, 1.04 + 0.03 * dura)))
+    s = next((q / 100 for q in range(tope, 103, -1) if cabe(q / 100)), 1.03)
+    o.a_(f"#{capa} .his-camara", f'scale:1,transformOrigin:"{ox:.0f}px {oy:.0f}px"', f"scale:{s}", 0, dura, "none")
+    for nombre, (px, py) in zip(nombres, puntos):
+        o.a_(f"#{nombre} .his-columna", "x:0,y:0", f"x:{(px - ox) * (s - 1):.1f},y:{(py - oy) * (s - 1):.1f}", 0, dura, "none")
 
 
 def renglon(o: Toma, texto: str, tam: int, titulo: bool = False) -> float:
@@ -351,7 +383,7 @@ def ano(o: Toma, srcs: list[str], extra: dict) -> None:
         sitio, cur = f"left:0;top:{cursor}px", f"left:0;top:{cursor - 5}px;width:210px;height:10px"
     else:
         sitio, cur = f"left:{cursor}px;bottom:0", f"left:{cursor - 5}px;bottom:0;width:10px;height:150px"
-    caja_regla = f"left:0;top:0;width:260px;height:{o.alto}px" if o.v else f"left:0;top:{o.alto - 480}px;width:{o.ancho}px;height:300px"
+    caja_regla = f"left:0;top:0;width:260px;height:{o.alto}px" if o.v else f"left:0;top:{o.alto - 500}px;width:{o.ancho}px;height:300px"
     o.capa(f'<div class="his-regla" style="{caja_regla}"><div class="his-pista" id="{pista}" style="{sitio}">{"".join(rayas)}</div>'
            f'<div class="his-cursor" style="{cur}"></div></div>', 3)
     llega = min(1.2, o.dura * 0.36)
@@ -485,7 +517,6 @@ def foto(o: Toma, srcs: list[str], extra: dict) -> None:
     img, i = o.imagen(src, filtro, d.get("foco"), hueco)
     ida = 1 if extra["fotos"] % 2 else -1
     if forma == "plena":
-        o.sub = "foto"
         capa = o.capa(f'<div class="his-lleno">{img}<div class="{velo}"></div><div class="his-grano"></div><div class="his-vineta"></div></div>', 3, "material", hueco=hueco)
         o.entra(capa, media=True)
         o.camara(f"#{i}", *((1.04, 1.16) if ida > 0 else (1.16, 1.05)), x=14 * ida)
@@ -499,7 +530,7 @@ def foto(o: Toma, srcs: list[str], extra: dict) -> None:
     if forma == "copia":
         prop = extra["proporcion"](src)
         if d.get("ilustra"):  # sola, en el medio
-            x, y, w, h = (90, 230, 900, 980) if o.v else (360, 60, 1200, 770)
+            x, y, w, h = (90, 230, 900, 950) if o.v else (360, 60, 1200, 720)
         else:
             x, y, w, h = (90, 220, 900, 760) if o.v else (120 if ida < 0 else 760, 80, 1040, 790)
         aw, ah = (w, w / prop) if w / prop <= h else (h * prop, h)
@@ -522,17 +553,15 @@ def foto(o: Toma, srcs: list[str], extra: dict) -> None:
         marco = "left:0;top:0;width:1080px;height:1020px"
     else:
         marco = f"left:{0 if ida < 0 else 760}px;top:0;width:1160px;height:1080px"
-        o.sub = "halo" if o.sub == "claro" else o.sub  # el subtítulo cae entre la foto y el suelo
     o.capa(f'<div class="his-mitad" style="{marco}">{img}<div class="{velo}"></div><div class="his-grano"></div></div>', 4, "material", hueco=hueco)
     o.camara(f"#{i}", 1.14, 1.04, y=8)
     if o.v:
-        _rotulo(o, False, 80, 1050, 840, 270, 140, False)
+        _rotulo(o, False, 80, 1040, 840, 250, 128, False)
     else:
         _rotulo(o, False, 1230 if ida < 0 else 96, 200, 600, 560, 150, False, "flex-start")
 
 
 def clip(o: Toma, srcs: list[str], extra: dict) -> None:
-    o.sub = "foto"
     filtro, velo = o.tono(o.d.get("fecha"))
     vid = o.c.video(o.t0, o.sale, srcs[0], float(o.d.get("desde") or 0), o.z + 3, velocidad=float(o.d.get("velocidad") or 1),
                     filtro=filtro, style="inset:0", hueco=o.huecos[0])
@@ -617,10 +646,7 @@ def cifra(o: Toma, srcs: list[str], extra: dict) -> None:
 
 def comparacion(o: Toma, srcs: list[str], extra: dict) -> None:
     """Antes y ahora: el antes llena el cuadro y el ahora entra a su lado, a media frase."""
-    o.sub = "foto"
     cambia = max(0.9, o.dura * 0.42)
-    # Una foto con detalle no deja leer el subtítulo: detrás de él, una franja oscura.
-    o.capa('<div class="his-franja"></div>', 5, estilo=f"left:0px;top:{1240 if o.v else 840}px;width:{o.ancho}px;height:{300 if o.v else 240}px")
     for n, (k, src) in enumerate(zip(("antes", "ahora"), srcs)):
         lado = o.d[k]
         filtro, velo = o.tono(lado["rotulo"]) if n == 0 else ("saturate(0.95) contrast(1.05)", "his-velo-natural")
@@ -651,12 +677,11 @@ def comparacion(o: Toma, srcs: list[str], extra: dict) -> None:
 
 
 def frase(o: Toma, srcs: list[str], extra: dict) -> None:
-    """Una cita, con quién la dijo, o la idea que queda: esta va en papel, al revés que lo demás."""
+    """Una cita, con quién la dijo, o la idea que queda: esta va en papel, al revés que lo demás. Las dos, sobre una foto de la
+    historia por la que la cámara sigue pasando: apagada detrás de la cita, impresa en el papel de la idea."""
     d = o.d
     cita = bool(d.get("de"))
-    o.suelo("fondo" if cita else "papel", extra["detras"] if cita else None)
-    if not cita:
-        o.sub = "papel"
+    o.suelo("fondo" if cita else "papel", extra["escena"], nitida=True)
     ancho = 860 if o.v else 1480
     texto, i = o.el("his-frase" if cita else "his-idea", d["texto"], 164 if o.v else 150, ancho, 6 if o.v else 3, titulo=True)
     html, ids = texto, [i]
@@ -669,7 +694,7 @@ def frase(o: Toma, srcs: list[str], extra: dict) -> None:
     capa = o.bloque(html, 80 if o.v else 220, 230 if o.v else 90, ancho, 1060 if o.v else 800, 5, medio=True)
     o.a_(f"#{i}", f'y:60,opacity:0,clipPath:"inset(0% 0% 100% 0%)"', 'y:0,opacity:1,clipPath:"inset(-20% -10% -20% -10%)"', 0, 0.7)
     o.suben(ids[1:], 0.35)
-    o.camara(f"#{capa} .his-columna", 1.0, 1.045)
+    o.camara(f"#{capa} .his-columna", 1.0, 1.08)
 
 
 DIBUJA = {"capitulo": capitulo, "mapa": mapa, "ano": ano, "documento": documento, "foto": foto, "clip": clip, "cifra": cifra,
@@ -693,20 +718,27 @@ def se_lee(momentos_t: list[dict], ini: float, dicho: str) -> bool:
     return bool(m and "frase" in m and contiene(partes_de(m)["texto"], dicho))
 
 
-def subtitulos(c: Comp, a: dict, lineas: list, formato: str, momentos_t: list[dict] = (),
-               detras: list[tuple[float, str]] = ()) -> None:
-    """`detras`: desde qué segundo hay qué detrás del subtítulo. Una línea que pasa de un momento a otro cambia con él."""
+def sin_sueltas(lineas: list, a: dict, tam: int, ancho: float) -> list:
+    """Una palabra no se queda sola en su línea: se lleva la última de la de antes, si es la misma frase y caben."""
+    mide = _medidor(aspecto.LETRAS[a["letra"]]["texto"], tam)
+    lineas = [list(g) for g in lineas]
+    for antes, sola in zip(lineas, lineas[1:]):
+        if len(sola) == 1 and len(antes) > 2 and sola[0][0] - antes[-1][1] <= RESPIRO and not re.search(r"[.,;:?!…»]$", antes[-1][2]) \
+                and mide(f"{antes[-1][2]} {sola[0][2]}") <= ancho:
+            sola.insert(0, antes.pop())
+    return lineas
+
+
+def subtitulos(c: Comp, a: dict, lineas: list, formato: str, momentos_t: list[dict] = ()) -> None:
+    """Cada línea, en su placa del color de la historia: se lee igual sobre una foto, sobre un papel y mientras barre el acento."""
     ancho, _ = FORMATOS[formato]
     v = formato == "vertical"
     e = estilo_de_subtitulos(a)
     tam = round(ancho * e["tam_v" if v else "tam_h"])
     em = aspecto.FUENTES[aspecto.LETRAS[a["letra"]]["texto"]][1]
-    for g in lineas:
-        palabras = palabras_vistas(g, punto=False)
-        if palabras[-1][1] - palabras[0][0] < CUADRO:
-            continue
-        if se_lee(momentos_t, palabras[0][0], " ".join(t for _, _, t in palabras)):
-            continue
+    vistas = [palabras_vistas(g, punto=False) for g in sin_sueltas(lineas, a, tam, ancho - 2 * e["lados"])]
+    vistas = [ps for ps in vistas if ps[-1][1] - ps[0][0] >= CUADRO and not se_lee(momentos_t, ps[0][0], " ".join(t for _, _, t in ps))]
+    for palabras, luego in zip(vistas, [*vistas[1:], None]):
         partes = []
         for ini, fin, t in palabras:
             w = c.uid("w")
@@ -714,13 +746,11 @@ def subtitulos(c: Comp, a: dict, lineas: list, formato: str, momentos_t: list[di
             c.at(f'tl.set("#{w}",{{className:"w on"}},{fr(ini):.4f});')
             c.at(f'tl.set("#{w}",{{className:"w"}},{fr(fin):.4f});')
         empieza, acaba = palabras[0][0], palabras[-1][1]
-        s = c.uid("s")
-        clase = next((k for t, k in reversed(detras) if t <= empieza + CUADRO), "foto")
-        for t, k in detras:
-            if empieza + CUADRO < t < acaba:
-                c.at(f'tl.set("#{s}",{{className:"his-subtitulo his-sub-{k}"}},{fr(t):.4f});')
+        # Entre dos líneas seguidas la placa no se apaga: parpadearía.
+        if luego and 0 < luego[0][0] - acaba <= RESPIRO:
+            acaba = luego[0][0]
         c.clip(empieza, acaba,
-               f'<div class="his-subtitulo his-sub-{clase}" id="{s}" style="font-size:{tam}px;bottom:{500 if v else 64}px"{caja(ancho - 2 * e["lados"], tam, em)}>{" ".join(partes)}</div>',
+               f'<div class="his-pie-video" style="bottom:{500 if v else 64}px"><div class="his-subtitulo" style="font-size:{tam}px"{caja(ancho - 2 * e["lados"], tam, em)}>{" ".join(partes)}</div></div>',
                90000, pieza="subtitulo", style="inset:0")
 
 
@@ -810,7 +840,6 @@ def armar(momentos_t: list[dict], archivos: list[list], proyecto: Path, formato:
             h["sigue"] = True
     huecos = [[i.get("hueco") for i in con[k]] for k in range(len(momentos_t))]
     fondos: dict[str, str | None] = {}
-    tras_subtitulo: list[tuple[float, str]] = []
     for k, m in enumerate(momentos_t):
         t = tratamiento_de(m)
         # Lo de antes sigue debajo mientras el siguiente lo tapa.
@@ -823,19 +852,21 @@ def armar(momentos_t: list[dict], archivos: list[list], proyecto: Path, formato:
         detras = None if cual is None else materiales[cual][0]
         if detras not in fondos:
             fondos[detras] = borrosa(proyecto, detras, formato) if detras else None
+        # Detrás de una frase: la más cercana; en la que cierra, la del arranque, que la historia acaba donde empezó.
+        primera = next((j for j, q in enumerate(momentos_t) if "foto" in q), None)
+        suya = primera if ultimo and primera not in (None, k - 1) else cual
         o = Toma(c, a, formato, k, m, m["t0"], m["t1"], sale, hechos, huecos[k])
         if t == "capitulo":
             van["capitulo"] += 1
         c.escena(f"{k + 1} · {NOMBRES[t]}", m["t0"], m["t1"])
         DIBUJA[t](o, srcs, {**van, "capitulos": capitulos, "detras": (fondos[detras], huecos[cual][0]) if fondos[detras] else None,
+                           "escena": None if suya is None else (materiales[suya][0], huecos[suya][0]),
                            "proporcion": lambda s: proporcion(proyecto, s),
                            "borrosa": lambda s: borrosa(proyecto, s, formato)})
-        # Con el suelo ya a media pasada, que es cuando llega al subtítulo.
-        tras_subtitulo.append((m["t0"] + (SIGUE + BARRE / 2 if o.barre is not None else 0), o.sub))
         van["fotos"] += t == "foto"
         if t == "ano":
             van["ano_antes"] = o.d["ano"]
-    subtitulos(c, a, subs or [], formato, momentos_t, tras_subtitulo)
+    subtitulos(c, a, subs or [], formato, momentos_t)
     # Comp.write escribe relativo a la raíz del proyecto.
     antes = Path.cwd()
     os.chdir(proyecto)

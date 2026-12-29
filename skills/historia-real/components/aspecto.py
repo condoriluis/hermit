@@ -47,8 +47,8 @@ LETRAS = {
 }
 
 # `fondo` y su `letra`; el `acento` y la letra que va `sobre` él; el `papel` y su `tinta`; y `vivo`, la palabra que se dice
-# en los subtítulos (sobre una foto o un fondo oscuro van en blanco con contorno; sobre uno claro, en letra oscura y sin él, con la
-# palabra marcada en `acento`).
+# en los subtítulos de una historia de fondo oscuro. Van en una placa de `fondo`, con su `letra`; en una de fondo claro, la palabra
+# que se dice va marcada en `acento`.
 COLORES = {
     "oxido": {"fondo": "#1c1512", "letra": "#f3e7d6", "acento": "#d9592f", "sobre": "#1c1512", "papel": "#efe3cf", "tinta": "#221813", "vivo": "#ff9a6b"},
     "cobalto": {"fondo": "#0d1b3a", "letra": "#eaf0ff", "acento": "#f2b632", "sobre": "#0d1b3a", "papel": "#e9edf6", "tinta": "#0f1a30", "vivo": "#ffcf5c"},
@@ -67,7 +67,7 @@ DISTINGUEN = {"letra": LETRAS, "color": COLORES}
 
 
 def es_claro(a: dict) -> bool:
-    """Si el fondo de esta historia es claro: ahí el subtítulo va en letra oscura y sin contorno."""
+    """Si el fondo de esta historia es claro."""
     r, g, b = (int(COLORES[a["color"]]["fondo"][i:i + 2], 16) for i in (1, 3, 5))
     return 0.299 * r + 0.587 * g + 0.114 * b > 128
 
@@ -84,6 +84,9 @@ def css(a: dict) -> str:
     caras = "\n".join(f'@font-face {{ font-family: "His {f}"; src: url("fonts/{FUENTES[f][0]}") format("truetype"); '
                       f'font-display: block; }}' for f in fuentes_de(a))
     variables = "".join(f"--his-{k}:{v};" for k, v in color.items())
+    # La palabra que se dice: de otro color en un fondo oscuro; en uno claro, en un bloque de acento.
+    dicha = (color["sobre"], color["acento"]) if es_claro(a) else (color["vivo"], "transparent")
+    variables += f"--his-dicha:{dicha[0]};--his-dicha-fondo:{dicha[1]};"
     return (f'{caras}\n:root{{{variables}--his-titulo:"His {letra["titulo"]}";--his-texto:"His {letra["texto"]}";'
             f'--his-periodico:"His {PERIODICO}";--his-informe:"His {INFORME}";'
             f'--his-interlinea:{letra["alto"]};}}')
