@@ -321,10 +321,7 @@ function VistaPortada(props: { html: string; auto: boolean; horizontal: boolean;
         const titulo = doc?.getElementById('t')
         if (doc && titulo?.parentElement) {
           try {
-            await doc.fonts.ready
-            const px = p.auto
-              ? await ajustarTitulo(doc)
-              : Number.parseFloat(getComputedStyle(titulo.parentElement).fontSize)
+            const px = await ajustarTitulo(doc, !p.auto)
             medir.current({ px, alto: titulo.offsetHeight, palabra: palabraMasAncha(doc, titulo) })
           } catch {}
         }
