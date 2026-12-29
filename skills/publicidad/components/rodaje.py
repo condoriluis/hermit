@@ -17,15 +17,19 @@ from letra import Letra  # noqa: E402
 # Dónde va cada cosa. `titulo`: x, y, ancho y alto del hueco de los textos. `pisa`: el píxel donde el producto toca su base, y
 # lo más que mide. `lado`: dónde queda el producto si a su lado va una lista. `subs`: la línea de los subtítulos.
 SITIOS = {
-    "vertical": {"titulo": (90, 150, 900, 340), "pisa": (540, 1385), "mide": (800, 880), "subs": (540, 1448), "cta": 1416,
+    "vertical": {"titulo": (90, 150, 900, 340), "pisa": (540, 1385), "mide": (800, 880), "subs": (540, 1430), "cta": 1205,
                  "lado": (280, 1385), "lista": (520, 560, 480, 800), "macro": (540, 1080)},
-    "horizontal": {"titulo": (120, 150, 860, 560), "pisa": (1420, 915), "mide": (820, 760), "subs": (120, 930), "cta": 800,
+    "horizontal": {"titulo": (120, 150, 860, 560), "pisa": (1420, 915), "mide": (820, 760), "subs": (120, 915), "cta": 800,
                    "lado": (1420, 915), "lista": (120, 380, 820, 520), "macro": (1430, 540)},
 }
 # Los titulares de cada dirección: cuánto miden en vertical y en horizontal, y si van centrados en vertical.
 TITULAR = {"premium": (136, 144, True), "tienda": (138, 140, True), "app": (104, 124, False), "testimonio": (112, 124, False), "lanzamiento": (210, 210, True)}
-# Los subtítulos: letra en vertical y en horizontal.
-SUBS = {"premium": (46, 42), "tienda": (52, 46), "app": (48, 44), "testimonio": (48, 44), "lanzamiento": (54, 48)}
+# Los subtítulos: letra en vertical y en horizontal, nunca menos de 56 para que se lean en un teléfono. Y lo más ancho que va su placa:
+# en vertical deja libre la columna de botones de la red.
+SUBS = {"premium": (56, 56), "tienda": (60, 58), "app": (56, 56), "testimonio": (56, 56), "lanzamiento": (62, 60)}
+ANCHO_DE_SUBS = {"vertical": 860, "horizontal": 910}
+# Lo que aún no se dice, o ya se dijo, va un poco más apagado que la palabra que suena: poco, que se lea la línea entera.
+SUBS_TENUE = 0.8
 
 
 class Rodaje:
@@ -349,4 +353,4 @@ def _llano(w: str) -> str:
     return "".join(c for c in w.lower() if c.isalnum())
 
 
-__all__ = ["Rodaje", "TITULAR", "SUBS", "esc", "fr", "marca_de"]
+__all__ = ["Rodaje", "TITULAR", "SUBS", "SUBS_TENUE", "ANCHO_DE_SUBS", "esc", "fr", "marca_de"]

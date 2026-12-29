@@ -163,7 +163,7 @@ def _al_lado(r: Rodaje, p: dict, papel: str = "producto") -> tuple[tuple, tuple]
     p["sitio"] = AL_LADO[r.nombre]
     r.de_lado += 1
     if r.de_lado % 2 == 0:  # uno de cada dos, más cerca y cortado por el borde: el mismo encuadre dos veces no se nota como corte
-        k, (dx, dy) = (1.15, (0, 130)) if r.V and ancho else (1.3, (-60, 190)) if r.V else (1.32, (170, 170))
+        k, (dx, dy) = (1.15, (0, 130)) if r.V and ancho else (1.16, (-60, 200)) if r.V else (1.32, (170, 170))
         pisa, mide = (pisa[0] + dx, pisa[1] + dy), (mide[0] * k, mide[1] * k)
     _en_plato(r, p, p["t0"], p["t1"], 0, pisa, mide)
     return pisa, hueco
@@ -178,33 +178,33 @@ def beneficios(r: Rodaje, p: dict) -> None:
     _titular(r, p, arriba=True) if r.V else _arriba(r, p)
     x, y, w, h = hueco
     n = len(p["lista"])
-    paso = min(h / n, 190 if r.V else 150)
+    paso = min(h / n, 190 if r.V else 160)
     y += (h - paso * n) / 2 if r.V else 0
-    lado = 60 if r.V else 58
+    lado = 60 if r.V else 68
     for k, b in enumerate(p["lista"]):
-        px, filas = r.texto.entra(b["texto"], w - lado - 74, 48 if r.V else 46, 2)
+        px, filas = r.texto.entra(b["texto"], w - lado - 74, 52 if r.V else 56, 2)
         cid = r.capa(f'<div class="an-ficha" style="left:{x:.0f}px;top:{y + k * paso:.0f}px;width:{w:.0f}px;min-height:{paso - 22:.0f}px"><b class="an-signo">{icono(b.get("icono"), lado) or icono("hecho", lado)}</b>'
                      f'<span class="an-dice" style="font-size:{px}px" data-caja="{w - lado - 74:.0f} {px} {r.texto.em:g} 2">{"<br>".join(map(esc, filas))}</span></div>', 20 + k, "tarjeta", t0=b["t"])
         r.aparece(cid, b["t"], "derecha" if r.V else "izquierda", .45)
         r.suena(b["t"], "pop", .22)
 
 
-def _arriba(r: Rodaje, p: dict) -> tuple | None:
-    """En horizontal, el titular arriba de su columna, con lo suyo debajo."""
+def _arriba(r: Rodaje, p: dict, sube: int = 0) -> tuple | None:
+    """En horizontal, el titular arriba de su columna, con lo suyo debajo. `sube`, si lo suyo es alto."""
     if not p.get("titular"):
         return None
-    return r.escribe(p["titular"], (120, 130, 860, 240), 92 if r.nombre != "lanzamiento" else 140, p["t0"] + .12, renglones=2, resalta=p.get("resalta", ""), centro=False, abajo=True)
+    return r.escribe(p["titular"], (120, 110 - sube, 860, 260), 116 if r.nombre != "lanzamiento" else 140, p["t0"] + .12, renglones=2, resalta=p.get("resalta", ""), centro=False, abajo=True)
 
 
 def precio(r: Rodaje, p: dict) -> None:
     pisa, hueco = _al_lado(r, p)
-    _titular(r, p) if r.V else _arriba(r, p)
+    _titular(r, p) if r.V else _arriba(r, p, 50)
     x, y, w, h = hueco
     dice = p["t_precio"]
     t = min(dice, max(p["t0"] + .3, dice - 1.0)) if p.get("antes") else dice  # la etiqueta llega con el precio de antes, un segundo antes que el de ahora: no espera vacía
     w = min(w, 620)
     h = min(h, 440 if r.V else 400)
-    y += 60 if r.V and hueco[3] > 700 else 0
+    y += 60 if r.V and hueco[3] > 700 else 0 if r.V else -50  # en horizontal, los dos suben: sin tocar los subtítulos
     letra = r.titulo
     px = min(letra.entra(p["precio"], w - 90, 230, 1)[0], 230)
     antes = f'<span class="an-antes" data-caja="{w - 90:.0f} 50 {r.texto.em:g} 1">{esc(p["antes"])}<i id="{(raya := r.uid("raya"))}"></i></span>' if p.get("antes") else ""
@@ -253,9 +253,9 @@ def cifra(r: Rodaje, p: dict) -> None:
         r.capa(f'<div class="an-barra" style="left:{x:.0f}px;top:{y1:.0f}px;width:{w - 20:.0f}px"><i id="{bid}" style="width:{p["parte"] * 100:.1f}%"></i></div>', 19, "progreso")
         r.va(bid, {"scaleX": 0}, {"scaleX": 1}, t + .15, .9, "power3.out", True)
         y1 += 50
-    caja = r.escribe(p["que"], (x, y1, w, 220), 52 if r.V else 50, t + .25, renglones=3, letra=r.texto, centro=False, entra="sube", pieza="texto")
+    caja = r.escribe(p["que"], (x, y1, w, 220), 54 if r.V else 62, t + .25, renglones=3, letra=r.texto, centro=False, entra="sube", pieza="texto")
     if p.get("fuente"):
-        r.escribe(f'{fijos.dice("fuente", r.lengua)}: {p["fuente"]}', (x, caja[1] + caja[3] + 26, w, 120), 32, t + .5, renglones=2, letra=r.texto, centro=False, entra="sube", pieza="texto", clase="an-apoyo")
+        r.escribe(f'{fijos.dice("fuente", r.lengua)}: {p["fuente"]}', (x, caja[1] + caja[3] + 26, w, 120), 38 if r.V else 42, t + .5, renglones=2, letra=r.texto, centro=False, entra="sube", pieza="texto", clase="an-apoyo")
 
 
 def antes_despues(r: Rodaje, p: dict) -> None:
@@ -332,8 +332,9 @@ def cierre(r: Rodaje, p: dict) -> None:
     if r.nombre == "lanzamiento" and not r.V:
         p["sitio"] = AL_LADO[r.nombre]
     if "producto" in p["fotos"]:
-        pisa = (540, 1350) if r.V else (1430, 940)
-        mide = (900, 760) if r.V else (760, 760)
+        # En vertical acaba antes: la llamada y la dirección van debajo, y por encima de los textos de la red.
+        pisa = (540, r.s["cta"] - 25) if r.V else (1430, 940)
+        mide = (900, 640) if r.V else (760, 760)
         alto = min(mide[1], mide[0] / _razon(f))
         fondo = r.fondo(r.plato(p["sitio"], pisa, max(alto, mide[0] * .62), True))
         cams = [fondo]
@@ -354,11 +355,12 @@ def cierre(r: Rodaje, p: dict) -> None:
         r.velo(fuerza=.95 if r.nombre == "lanzamiento" else .8)
     x, _, w, _ = r.s["titulo"]
     centro = r.V
-    y = 130 if r.V else 130
+    y = 110 if r.V else 130
     # El logo, entero y en su color: sobre una placa solo si en ese fondo no se vería.
     logo = p.get("logo")
     if logo:
-        lw, lh = min(620 if r.V else 560, logo["razon"] * 230), 230
+        lh = 200 if r.V else 230
+        lw = min(620 if r.V else 560, logo["razon"] * lh)
         lh = min(lh, lw / logo["razon"])
         lw = lh * logo["razon"]
         aire = 34 if logo["placa"] else 0
@@ -392,9 +394,9 @@ def cierre(r: Rodaje, p: dict) -> None:
         r.suena(en, "toque", .34)
         yc += cp * 1.25 + 62
     if m.get("sitio"):
-        yc = r.en_placa(m["sitio"], yc, 42, en + .3, "sitio")
+        yc = r.en_placa(m["sitio"], yc, 56, en + .3, "sitio")
     if p.get("aviso"):
-        r.en_placa(p["aviso"], max(yc + 14, 1650) if r.V else r.H - 96, 30, en + .2)
+        r.en_placa(p["aviso"], max(yc + 8, 1455) if r.V else r.H - 96, 34, en + .2)
     r.tapados.append((t, p["t1"]))
 
 
