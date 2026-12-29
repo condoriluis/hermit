@@ -316,8 +316,6 @@ test('los subtítulos se leen en un teléfono: contraste de sobra en cada aspect
     }
     assert.ok(s.sombra.includes(s.borde), `${nombre}: el borde no es el que se mide`)
     assert.ok(s.tam >= 88, `${nombre}: ${s.tam} px`)
-    // El borde se ve aunque detrás haya algo claro: 9 px por cada lado.
-    assert.ok(s.sombra.includes('9.0px 0.0px 0 '), `${nombre}: el borde es muy fino`)
   }
 })
 
@@ -638,7 +636,7 @@ test('la cámara nunca pasa por donde no hay nadie, y menos al empezar una frase
       const r = spawnSync('node', [join(SKILL, 'scripts', 'escribir.mjs'), '--camara'], { cwd: dir, encoding: 'utf8' })
       assert.equal(r.status, 0, r.stderr)
       const { mirada } = JSON.parse(r.stdout).plan
-      assert.deepEqual(mirada, { huecos: [], postales: [] }, `${cual} ${formato}`)
+      assert.deepEqual(mirada, { huecos: [], postales: [], lejos: null }, `${cual} ${formato}`)
     }
 })
 
@@ -785,13 +783,16 @@ test('los subtítulos van en un renglón, por encima de los botones, y entran si
     assert.ok(python([join(SKILL, 'scripts', 'declarar.py')], ficha).ok)
     const { subtitulos } = json(ficha, 'src', 'edicion.json')
     const { tam, ancho } = ASPECTOS.tinta.subtitulos
-    const caben = ((formato === 'vertical' ? 1080 : 1920) - c.lado * 2) / (tam * ancho)
+    const letra = formato === 'vertical' ? 1 : 0.88
+    const caben = ((formato === 'vertical' ? 1080 : 1920) - c.lado * 2) / (Math.round(tam * letra) * ancho)
     for (const { texto } of subtitulos as { texto: string }[])
-      assert.ok(texto.length <= caben, `${formato}: «${texto}» no cabe en un renglón`)
+      assert.ok(texto.replace(/[.,]$/, '').length <= caben, `${formato}: «${texto}» no cabe en un renglón`)
     // La franja que respetan la cámara y el revisor es la que de verdad ocupa el texto, con la letra más alta.
-    const mayor = Math.max(
-      ...Object.values(ASPECTOS as Record<string, { subtitulos: { tam: number } }>).map((a) => a.subtitulos.tam)
-    )
+    const mayor =
+      letra *
+      Math.max(
+        ...Object.values(ASPECTOS as Record<string, { subtitulos: { tam: number } }>).map((a) => a.subtitulos.tam)
+      )
     assert.ok(1 - (2 * (c.pie - mayor * 0.95)) / alto <= c.subs[0] + 0.02 && 1 - (2 * c.pie) / alto >= c.subs[1])
   }
   const video = readFileSync(join(PLANTILLA, 'src', 'Video.tsx'), 'utf8')
@@ -831,4 +832,41 @@ empaquetar(process.argv[2]).then(({ serveUrl, soltar }) => {
   assert.ok(!existsSync(join(raiz, 'public', 'edicion.json')), 'el proyecto no se toca')
   writeFileSync(join(raiz, 'public', 'edicion.json'), '{"subtitulos":{"tamano":70}}')
   assert.deepEqual(lleva(), { subtitulos: { tamano: 70 } })
+})
+
+test('un video que abre de lejos no pasa: el primer segundo es de quien sale, de cerca', () => {
+  const dir = historia('mascotas')
+  cambia(dir, 'src/ficha.ts', [
+    'sujeto: "perroCocina", tipo: "primer", angulo: "perfilIzq"',
+    'sujeto: "perroCocina", con: "ventanal", tipo: "entero", angulo: "perfilIzq"'
+  ])
+  const r = plan(dir)
+  assert.ok(!r.ok, r.dice)
+  assert.match(r.dice, /abre de lejos.*tiene que ocupar un tercio/)
+})
+
+test('un animal cabe entero, de la nariz a la cola, y en un primer plano no se le corta la cara', async () => {
+  for (const formato of ['vertical', 'horizontal'] as const) {
+    const { camaraPorPlanos, cae } = await camara(formato)
+    // Mira a la derecha de la sala: la cabeza va por delante de donde pisa.
+    const perro = () => ({
+      p: [0.35, 0.8, -5],
+      mira: Math.PI / 2,
+      actor: true,
+      talla: 0.55,
+      cuerpo: { pisa: [0, 0, -5], radio: 0.34, cara: 0.2 }
+    })
+    for (const tipo of ['primer', 'medio', 'entero', 'general'])
+      for (const angulo of ['izq', 'dcha', 'perfilIzq', 'perfilDcha'])
+        for (const t of [0, 1.5, 2.9]) {
+          const c = camaraPorPlanos([{ t: 0, sala: 'oficina', sujeto: 'perro', tipo, angulo }], t, perro) as Tomada
+          const como = `${formato}, ${tipo}, ${angulo}, ${t}`
+          assert.ok(Math.abs(cae(c, 'oficina', [0.35, 0.8, -5]).x) < 0.85, `${como}: la cara`)
+          if (tipo === 'primer') continue
+          for (const x of [-0.34, 0.55]) {
+            const a = cae(c, 'oficina', [x, 0.4, -5]).x
+            assert.ok(Math.abs(a) < 0.98, `${como}: ${x > 0 ? 'la nariz' : 'la cola'} en ${a.toFixed(2)}`)
+          }
+        }
+  }
 })

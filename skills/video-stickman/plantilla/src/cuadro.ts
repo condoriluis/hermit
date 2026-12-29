@@ -16,7 +16,7 @@ export type Cuadro = {
   suelo: number;
   subs: [number, number];
 };
-export const VERTICAL: Cuadro = { pie: 1430, lado: 70, palabras: 3, techo: 0.84, suelo: -0.33, subs: [-0.36, -0.5] };
+export const VERTICAL: Cuadro = { pie: 1440, lado: 70, palabras: 3, techo: 0.84, suelo: -0.33, subs: [-0.36, -0.5] };
 export const APAISADO: Cuadro = { pie: 945, lado: 110, palabras: 5, techo: 0.86, suelo: -0.54, subs: [-0.56, -0.76] };
 /** el alto de un renglón, en veces el tamaño de la letra */
 export const RENGLON = 1.08;

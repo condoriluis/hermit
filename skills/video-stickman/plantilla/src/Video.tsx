@@ -107,7 +107,8 @@ const Escena: React.FC<{ t: number; revisar: boolean; subtitulos: boolean; letre
 type Grupo = { palabras: [string, number, number][]; a: number; b: number };
 // Lo que la declaración del Editor (`src/edicion.json`) publica como estilo propio de los subtítulos: tamaño y los
 // colores del karaoke resueltos (ficha o por omisión). `escribir.mjs` los vuelca tal cual.
-export const SUB_TAM = ASPECTO.subtitulos.tam;
+// apaisado, el alto es la mitad: la letra, algo menor
+export const SUB_TAM = Math.round(ASPECTO.subtitulos.tam * (HORIZONTAL ? 0.88 : 1));
 export const SUB_COLORES = { activa: C_ACTIVA, resto: C_RESTO, inactiva: C_INACTIVA };
 /** Dónde va el texto (`cuadro.ts`): un renglón apoyado en `pie`. Caben las letras que entran en él con la fuente y el tamaño
  *  de su aspecto; apaisado, no más de 24, que es lo que se lee de un vistazo. */
@@ -192,7 +193,7 @@ const Subtitulos: React.FC<{ t: number }> = ({ t }) => {
         return (
           <span key={i} style={{
             fontFamily: fuente, fontSize: tam, lineHeight: RENGLON, textTransform: ASPECTO.subtitulos.mayusculas ? "uppercase" : "none", color: !hablada ? cInactiva : i === idx ? cActiva : cResto,
-            textShadow: ASPECTO.subtitulos.sombra,
+            textShadow: ASPECTO.subtitulos.sombra, WebkitTextStroke: ASPECTO.subtitulos.gordo && !ed?.fuente ? `${(ASPECTO.subtitulos.gordo * tam) / ASPECTO.subtitulos.tam}px currentColor` : undefined,
           }}>
             {sinSignos(p)}
           </span>
