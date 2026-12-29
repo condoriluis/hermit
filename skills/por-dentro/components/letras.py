@@ -39,8 +39,8 @@ class Mesa:
         self.y_titulo = 226 if v else 150
         self.nota = (80, 840, 44, 2) if v else (96, 560, 40, 5)
         self.piso_nota = 1330
-        self.fuente = (80, 840, 30, 1) if v else (96, 1500, 28, 1)
-        self.y_fuente = 1448 if v else 990
+        self.fuente = (80, 840, 36, 2) if v else (96, 1500, 34, 1)
+        self.y_fuente = 1462 if v else 984
         self.subtitulo = (80, 840, 58, 1) if v else (310, 1300, 54, 1)
         self.y_subtitulo = 1366 if v else 886
         self.texto = (80, 840, 118, 4) if v else (110, 800, 124, 4)
@@ -52,7 +52,8 @@ class Mesa:
 
     def hueco(self, arriba: float, abajo: float, columna: bool, nombres: bool, lado: int = 1, entero: bool = False, abierto: bool = False, hondo: float = 0.0) -> dict:
         """Dónde cae el objeto, en partes del cuadro: entre lo escrito arriba y abajo, con aire a los lados si lleva rótulos.
-        `hondo`: hasta qué parte de su alto llega lo que se enseña por dentro, que no puede quedar bajo el subtítulo."""
+        `hondo`: hasta qué parte de su alto llega lo que se enseña por dentro, que no puede quedar bajo el subtítulo;
+        abierto, 1: sus piezas están repartidas por todo el alto, y la de abajo se nombra igual que las demás."""
         if self.v:
             y0, y1 = (max(arriba, 200) + 28) / self.alto, abajo / self.alto
             # El objeto entero llega hasta abajo: el subtítulo va sobre su parte tranquila y no deja medio cuadro vacío.
