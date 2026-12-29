@@ -60,8 +60,8 @@ export const FICHA: Ficha = {
     letrero: { p: [-3.1, 3.4, -8.2], tam: 3.7 },
   },
   planos: [
-    { t: 0, sala: "cocina", sujeto: "perroCocina", con: "ventanal", tipo: "entero", angulo: "izq", mov: "acercar" },
-    { t: cuando("este perro"), sala: "cocina", sujeto: "perroCocina", tipo: "primer", angulo: "perfilIzq", mov: "acercar", entrada: "corte" },
+    { t: 0, sala: "cocina", sujeto: "perroCocina", tipo: "primer", angulo: "perfilIzq", mov: "acercar" },
+    { t: cuando("este perro"), sala: "cocina", sujeto: "perroCocina", con: "ventanal", tipo: "entero", angulo: "izq", mov: "acercar", entrada: "corte" },
     { t: cuando("Tiene comida"), sala: "cocina", sujeto: "comida", tipo: "detalle", angulo: "izq", mov: "acercar" },
     { t: cuando("tiene a Lía"), sala: "cocina", sujeto: "perroCocina", con: "liaCocina", tipo: "entero", angulo: "dcha", mov: "acercar", entrada: "corte" },
     { t: cuando("Qué le falta"), sala: "cocina", sujeto: "perroCocina", tipo: "medio", angulo: "izq", mov: "acercar" },

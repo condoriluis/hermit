@@ -164,6 +164,10 @@ def de_la_camara(mirada: dict | None, planos: list[Plano]) -> tuple[list[str], l
         cuando = ", justo cuando empieza a hablar" if h["frase"] else ""
         errores.append(f"de {h['a']:.2f} a {h['b']:.2f} s no hay nadie en el cuadro{cuando}, en {p.nombre}: ponle "
                        f"`entrada: \"corte\"`, y si aun así sale vacío, mira dónde está `{p.sujeto}` en ese segundo (sus `claves`)")
+    if mirada.get("lejos"):
+        p = planos[0]
+        errores.append(f"el video abre de lejos: en {p.nombre} quien sale ocupa el {mirada['lejos']:.0%} del alto, y en el primer segundo "
+                       "tiene que ocupar un tercio o más. Abre con su cara (`primer` o `medio`) y enseña el lugar después")
     avisos = [f"{planos[n - 1].nombre} enseña el lugar sin nadie {seg(planos[n - 1].hasta - planos[n - 1].t)}: mete en él a quien toca (`con`) o acórtalo"
               for n in mirada["postales"]]
     return errores, avisos

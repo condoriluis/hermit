@@ -22,6 +22,8 @@ export type Vacio = { a: number; b: number; plano: number; frase: boolean };
 
 /** un personaje guardado detrás del decorado no cuenta: más lejos que esto de lo que se mira (veces), no se le ve */
 const DETRAS = 1.5;
+/** el gancho: en el primer segundo alguien ocupa, de la cabeza a los pies, al menos esta parte del alto del cuadro */
+const GANCHO = 1 / 3;
 
 const personas = (FICHA.actores ?? []).map((a) => ({ id: a.id, sala: DATOS[a.lugar ?? FICHA.lugar].sala as Sala }));
 
@@ -47,7 +49,26 @@ const enCuadro = (t: number): { ids: string[]; plano: number } | null => {
 /** cuándo arranca cada frase: tras un signo que la cierra */
 const frases = () => PALABRAS.filter((_, i) => i === 0 || /[.!?…:]["»”)]*$/.test(PALABRAS[i - 1][0])).map((w) => w[1]);
 
-export const vacios = (): { huecos: Vacio[]; postales: number[] } => {
+/** cuánto del alto del cuadro ocupa, en el primer segundo, el personaje más grande del primer plano. `null` si abre con una cosa */
+const arranque = (): number | null => {
+  const pl = PLANOS[0];
+  if (!pl || "libre" in pl) return null;
+  const ids = [pl.sujeto, pl.con].filter((x): x is string => personas.some((p) => p.id === x));
+  if (!ids.length) return null;
+  const hasta = Math.min(1, PLANOS[1]?.t ?? 1);
+  let mayor = 0;
+  for (let t = 0; t < hasta; t += 0.1) {
+    const c = camara(t), f = c.look.clone().sub(c.pos).normalize(), tan = Math.tan(((c.fov / 2) * Math.PI) / 180);
+    for (const id of ids) {
+      const s = sujetos(pl.sala as Sala, id, t);
+      if (s.cuerpo) mayor = Math.max(mayor, (s.p[1] + s.cuerpo.cara - s.cuerpo.pisa[1]) / (2 * tan * enSala(pl.sala as Sala, s.p).sub(c.pos).dot(f)));
+    }
+  }
+  return mayor;
+};
+
+/** `lejos`: lo que ocupa quien abre el video, si es poco para enganchar */
+export const vacios = (): { huecos: Vacio[]; postales: number[]; lejos: number | null } => {
   const fin = Math.round(TT.FIN * FPS), cuadros = Array.from({ length: fin }, (_, f) => enCuadro(f / FPS));
   const arranca = new Set([...frases(), ...PLANOS.map((p) => p.t)].flatMap((s) => Array.from({ length: ARRANQUE }, (_, n) => Math.ceil(s * FPS - 1e-6) + n)));
   const huecos: Vacio[] = [];
@@ -65,5 +86,6 @@ export const vacios = (): { huecos: Vacio[]; postales: number[] } => {
     const suyos = cuadros.slice(Math.ceil(p.t * FPS), Math.floor(b * FPS));
     return suyos.filter((c) => c?.ids.some((id) => gente.has(id))).length < suyos.length / 3 ? [i + 1] : [];
   });
-  return { huecos, postales };
+  const abre = arranque();
+  return { huecos, postales, lejos: abre !== null && abre < GANCHO ? abre : null };
 };

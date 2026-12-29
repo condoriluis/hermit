@@ -76,7 +76,9 @@ const CARA = HORIZONTAL ? 0.3 : 0.4;
 const { suelo: SUELO, techo: TECHO } = HORIZONTAL ? TUMBADO : DE_PIE;
 /** cuánto queda una cosa por encima del centro: en medio de lo que dejan libre los subtítulos. Un sitio ancho con su suelo
  *  (una mesa, un corrillo) queda más abajo, o por debajo solo se vería suelo; una clase desde el aire, más arriba */
-const alturaDe = (tipo: TipoPlano, tam = 0.4) => (HORIZONTAL ? 0.18 : tipo === "dron" ? 0.3 : tipo === "general" ? 0.18 : tipo !== "detalle" && tam > 2 ? 0.1 : 0.26);
+const alturaDe = (tipo: TipoPlano, tam = 0.4) => (HORIZONTAL ? 0.18 : tipo === "dron" ? 0.3 : tipo === "general" ? 0.18 : tipo === "detalle" ? 0.2 : tam > 2 ? 0.1 : 0.26);
+/** hasta dónde llega un animal a cada lado, de 0 a 1 */
+const LADO = 0.9;
 const GIRO: Record<Angulo, number> = { frente: 0, izq: 0.62, dcha: -0.62, perfilIzq: 1.3, perfilDcha: -1.3, espalda: Math.PI - 0.45 };
 const ELEV: Record<Altura, number> = { normal: 0.1, bajo: -0.22, alto: 0.5 };
 
@@ -100,14 +102,20 @@ export type Toma = { pos: THREE.Vector3; look: THREE.Vector3; fov: number; foco?
 const tomaDe = (pl: PlanoCualquiera, t: number, k: number, sujetos: Sujetos): Toma => {
   if (esLibre(pl)) return { pos: new THREE.Vector3(...pl.libre.pos), look: new THREE.Vector3(...pl.libre.look), fov: pl.libre.fov ?? 34 };
   const s = sujetos(pl.sala, pl.sujeto, t);
-  // un animal es más largo que alto: en vertical, entero, se centra en su cuerpo y no en su cabeza
-  if (!HORIZONTAL && s.cuerpo && s.talla && pl.tipo === "entero" && !pl.con) s.p = [mix(s.p[0], s.cuerpo.pisa[0], 0.75), s.p[1], mix(s.p[2], s.cuerpo.pisa[2], 0.75)];
   let e = pl.tipo === "detalle" ? Math.max(0.18, (s.tam ?? 0.4 * (s.talla ?? 1)) * (HORIZONTAL ? 0.62 : 0.95)) : Math.max(MEDIA_ALTURA[pl.tipo] * tallaEn(pl.tipo, s.talla), s.actor ? 0 : (s.tam ?? 0) * POR_TAM);
   let giro = s.mira + GIRO[pl.angulo ?? "frente"];
   // en vertical, un lugar entero pide mucha distancia: se acerca y se gira algo menos, para que la cámara no salga por la pared
   if (!HORIZONTAL && pl.tipo === "general" && !s.actor) { e = Math.min(e, 4.7); if (giro - s.mira !== GIRO.espalda) giro = s.mira + (giro - s.mira) * 0.8; }
   // un detalle se mira un poco desde arriba: lo que está sobre una mesa se ve entero, y su tablero no se llena de tinta
-  let elev = pl.tipo === "dron" ? 0.85 : pl.tipo === "general" ? 0.22 : pl.tipo === "detalle" && !pl.altura ? 0.32 : ELEV[pl.altura ?? "normal"];
+  let elev = pl.tipo === "dron" ? 0.85 : pl.tipo === "general" ? (HORIZONTAL || !s.actor ? 0.22 : 0.12) : pl.tipo === "detalle" && !pl.altura ? 0.32 : ELEV[pl.altura ?? "normal"];
+  // un animal es más largo que alto: de la nariz a la cola, a la derecha de la cámara. Cabe entero, y en un primer plano se intenta
+  const largo = (g: number) => {
+    // el hocico sale por delante de la cabeza
+    const c = s.cuerpo!, hocico = c.cara * 1.5, b = (c.pisa[0] - s.p[0]) * Math.cos(g) - (c.pisa[2] - s.p[2]) * Math.sin(g);
+    return [Math.min(-hocico, b - c.radio), Math.max(hocico, b + c.radio)];
+  };
+  const animal = !!s.cuerpo && !!s.talla && !pl.con && pl.tipo !== "detalle";
+  if (animal) { const [a, b] = largo(giro); e = Math.max(e, Math.min(e * (pl.tipo === "primer" ? 1.12 : 1.6), (b - a) / 2 / (LADO * 0.92 * (W / H)))); }
   const mov = pl.mov ?? "acercar";
   // quien sale entero cabe de la cabeza a los pies encima de los subtítulos, también cuando la cámara acaba de acercarse
   const alto = s.cuerpo ? (s.p[1] - s.cuerpo.pisa[1]) * Math.cos(elev) : 0;
@@ -134,13 +142,19 @@ const tomaDe = (pl: PlanoCualquiera, t: number, k: number, sujetos: Sujetos): To
   const cara = s.cuerpo ? Math.min(TECHO - s.cuerpo.cara / e, Math.max(pl.tipo === "general" ? 0.05 : CARA, SUELO + alto / e)) : CARA;
   const baja = (s.actor ? cara : alturaDe(pl.tipo, s.tam)) * e;
   const look = new THREE.Vector3(s.p[0], s.p[1] - baja * Math.cos(elev), s.p[2]);
+  let corre = 0;
   if (HORIZONTAL) {
     // regla de los tercios: quien mira a un lado deja ese lado libre; de frente se queda en el centro
     const lado = pl.lado ? { izq: 1, centro: 0, dcha: -1 }[pl.lado] : s.actor ? clamp(Math.sin(s.mira - giro) * 2.2, -1, 1) : 0;
-    const corre = lado * 0.3 * e * (W / H);
-    look.x += Math.cos(giro) * corre;
-    look.z -= Math.sin(giro) * corre;
+    corre = lado * 0.3 * e * (W / H);
   }
+  if (animal) {
+    // se encuadra el cuerpo y no solo la cabeza: si cabe, entero; si no, lo que se pueda sin cortar la cara
+    const [a, b] = largo(giro), w = LADO * e * (W / H), cara = Math.max(0, w - s.cuerpo!.cara * 1.5);
+    corre = clamp(HORIZONTAL && b - a < 2 * w ? clamp(corre, b - w, a + w) : (a + b) / 2, -cara, cara);
+  }
+  look.x += Math.cos(giro) * corre;
+  look.z -= Math.sin(giro) * corre;
   const pos = look.clone().add(new THREE.Vector3(Math.sin(giro) * Math.cos(elev), Math.sin(elev), Math.cos(giro) * Math.cos(elev)).multiplyScalar(d));
   return { pos: enSala(pl.sala, [pos.x, pos.y, pos.z]), look: enSala(pl.sala, [look.x, look.y, look.z]), fov: FOV, foco: { p: enSala(pl.sala, s.p), tam: s.tam ?? 0.4, actor: !!s.actor } };
 };

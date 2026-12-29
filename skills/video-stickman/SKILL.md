@@ -220,7 +220,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
    rodearIzq · rodearDcha · subir · bajar · quieto. La cara queda en el tercio de arriba y, en `entero` y `general`, los
    pies encima de los subtítulos (`src/cuadro.ts`). Entre salas la cámara da un latigazo que llega con la voz; dentro, se
    desliza si a quien se va ya se le ve, y si no, corta. En un plano de un segundo, o si la frase da un golpe,
-   `entrada: "corte"`. No pongas `entrada: "deslizar"` hacia alguien que no está en el cuadro: cruzaría el lugar vacío.
+   `entrada: "corte"`. El primer plano es el gancho: abre con la cara de quien cuenta la historia (`primer` o `medio`) y
+   enseña el lugar después; si en el primer segundo ocupa menos de un tercio del alto, `plan.py` para. No pongas `entrada: "deslizar"` hacia alguien que no está en el cuadro: cruzaría el lugar vacío.
 8. **Sonidos**: `npm run sonidos` (la música dura lo que la voz, lo lee sola de `voz.json`). La lista
    `efectos` de la ficha pone cada uno en su segundo, `[cuando("abre la lata"), "pop", 0.25]`: `whoosh` en barridos (como mucho
    uno cada 3 s), `pop` cuando aparece algo, `golpe` cuando cae, `logro` en el momento clave, `sub` en
@@ -228,7 +229,7 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
    largas y al final, y cierra con su acorde donde se calla la voz (`src/musica.ts`). Si cambian la voz o la melodía, se corre
    otra vez: el render para si `musica.wav` no es la que pide la ficha.
 9. **Revisión**: `npm run comprobar` (types) y `npm run revisar` hasta el ✅. Antes de dibujar corre `scripts/plan.py`: planos
-   repetidos, lugares y planos para lo que dura, aspecto, melodía, hechos y que la cámara nunca pase por donde no hay nadie,
+   repetidos, lugares y planos para lo que dura, aspecto, melodía, hechos, que el video no abra de lejos y que la cámara nunca pase por donde no hay nadie,
    menos aún al empezar una frase. Lo que falla para y dice qué cambiar; un `general` sin nadie, parecerse a otro video de la carpeta, planos que duran todos lo mismo y cifras con palabras solo se avisan, igual que un perro o un gato que nadie nombra. Arreglos ya vistos:
    - «la mano de X no llega» → acerca el objeto al personaje (o el `pos`), o `inclina` más; lo que se
      frota o escribe, la mano tiene que tocarlo.
