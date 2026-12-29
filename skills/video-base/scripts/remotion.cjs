@@ -62,11 +62,24 @@ async function empaquetar(raiz, opciones = {}) {
       ...opciones,
       outDir,
     });
+    sinEdicion(outDir);
     return { serveUrl, soltar: () => borrar(outDir) };
   } catch (e) {
     borrar(outDir);
     throw e;
   }
+}
+
+/**
+ * La edición a mano (`public/edicion.json`) solo existe si el usuario tocó algo en el Editor, y los estilos la piden
+ * siempre: sin ella, cada pestaña del render deja un 404 en el registro. En el paquete, no en el proyecto, va una vacía,
+ * que dice lo mismo que ninguna.
+ */
+function sinEdicion(paquete) {
+  const publica = path.join(paquete, "public");
+  const archivo = path.join(publica, "edicion.json");
+  if (!fs.existsSync(publica) || fs.lstatSync(publica).isSymbolicLink() || fs.existsSync(archivo)) return;
+  fs.writeFileSync(archivo, "{}");
 }
 
 module.exports = { empaquetar, barrerTemporales };
