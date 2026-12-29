@@ -23,7 +23,7 @@ Gracias por querer mejorar Hermit. Antes de abrir un PR:
 
 ## Tu aporte y la licencia
 
-Hermit se publica con la [Apache 2.0 con Commons Clause](LICENSE). Al enviar un aporte (código, skills, textos o
+Hermit se publica con la [Apache 2.0](LICENSE). Al enviar un aporte (código, skills, textos o
 imágenes):
 
 - Confirmas que es tuyo o que tienes derecho a aportarlo.

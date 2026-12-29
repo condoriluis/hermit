@@ -5,7 +5,7 @@
 <p align="center">
   <img alt="Windows, Mac y Linux" src="https://img.shields.io/badge/Windows%20%C2%B7%20Mac%20%C2%B7%20Linux-171512?logo=electron&logoColor=ede6d6">
   <img alt="Con IA" src="https://img.shields.io/badge/con-11%20agentes%20de%20IA-2dd4bf?labelColor=171512">
-  <a href="LICENSE"><img alt="Licencia: Apache 2.0 con Commons Clause" src="https://img.shields.io/badge/licencia-Apache%202.0%20%2B%20Commons%20Clause-ede6d6?labelColor=171512"></a>
+  <a href="LICENSE"><img alt="Licencia: Apache 2.0" src="https://img.shields.io/badge/licencia-Apache%202.0-ede6d6?labelColor=171512"></a>
 </p>
 
 <p align="center">
@@ -120,10 +120,10 @@ venía para HyperFrames; en Hermit se dibuja con Remotion.
 
 ## Licencia
 
-**Gratis para usar y modificar, sin reventa.** Puedes usar Hermit para lo que quieras (también para trabajos de
-paga), modificarla y compartirla. Lo que no puedes es venderla, ni una versión modificada, ni un servicio cuyo valor
-venga de ella. Los videos que hagas son tuyos y los puedes vender. Es la [Apache 2.0 con Commons Clause](LICENSE), a
-nombre de [luchodev](https://myhermit.vercel.app); por esa condición no es «open source» según la definición de la OSI.
+**Código abierto, con la [Apache 2.0](LICENSE).** Puedes usar Hermit para lo que quieras (también para trabajos de paga),
+modificarla, compartirla y venderla, si conservas la licencia y los avisos de [`NOTICE`](NOTICE). El nombre y el logo de
+Hermit no entran: una versión modificada lleva los suyos. Los videos que hagas son tuyos y los puedes vender. Es de
+[luchodev](https://myhermit.vercel.app).
 
 Remotion, con que se dibujan varios estilos de video y los modelos 3D, tiene su
 [propia licencia](https://www.remotion.dev/license): gratis para personas y
