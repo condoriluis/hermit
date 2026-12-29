@@ -99,8 +99,13 @@ async function modulo(dir: string, archivo: string, alias: Record<string, string
       {
         name: 'sin-remotion',
         setup(b) {
-          b.onResolve({ filter: /^remotion$/ }, () => ({ path: 'remotion', namespace: 'falso' }))
-          b.onLoad({ filter: /.*/, namespace: 'falso' }, () => ({ contents: 'module.exports = {}' }))
+          b.onResolve({ filter: /^(remotion|@remotion\/.*|@react-three\/.*|three\/examples\/.*)$/ }, () => ({
+            path: 'remotion',
+            namespace: 'falso'
+          }))
+          b.onLoad({ filter: /.*/, namespace: 'falso' }, () => ({
+            contents: 'module.exports = { mergeGeometries: (partes) => partes[0] }'
+          }))
         }
       }
     ]
@@ -392,6 +397,39 @@ test('la card ofrece los dos formatos', () => {
   assert.deepEqual(card.formatos, ['vertical', 'horizontal'])
 })
 
+test('de perfil, la nariz de cualquiera sale del mismo trazo que la cara: ni suelta ni aplastada', async () => {
+  const { perfilDe, CAB } = await modulo(PLANTILLA, 'dibujoPersonaje.ts', { three: NUMEROS })
+  for (const cabeza of ['redonda', 'ovalada', 'cuadrada'])
+    for (const nombre of ['soldado', 'maestra', 'nina', 'abuelo', 'rey', 'doctora', 'joven', 'obrero']) {
+      const cara = (perfilDe(nombre, { cabeza }, 'perfil') as [number, number][])
+        .map(([x, y]) => [(x - CAB.cx) / CAB.R, (CAB.cy - y) / CAB.R])
+        .filter(([x]) => x > 0.6)
+      const saca = (de: number, a: number) => Math.max(...cara.filter(([, y]) => y >= de && y <= a).map(([x]) => x))
+      const nariz = saca(-0.24, 0)
+      // en el entrecejo y en el labio el contorno vuelve a la cara
+      assert.ok(nariz - saca(0.05, 0.09) > 0.09, `${nombre} ${cabeza}: la nariz no sale del entrecejo`)
+      assert.ok(nariz - saca(-0.4, -0.3) > 0.09, `${nombre} ${cabeza}: la nariz no vuelve al labio`)
+      // y de frente no lleva ninguna en el borde
+      const xs = (perfilDe(nombre, { cabeza }, 'frente') as [number, number][]).map(([x]) => x - CAB.cx)
+      assert.ok(Math.abs(Math.max(...xs) + Math.min(...xs)) < 1, `${nombre} ${cabeza}: de frente no es simétrica`)
+    }
+})
+
+test('la guía cuenta las caras, las prendas, los peinados y los gorros que hay', () => {
+  const tipos = readFileSync(join(PLANTILLA, 'src', 'dibujoPersonaje.ts'), 'utf8')
+  const guia = readFileSync(join(SKILL, 'SKILL.md'), 'utf8')
+  const de = (linea: RegExp) => [...(tipos.match(linea)?.[1] ?? '').matchAll(/"(\w+)"/g)].map((m) => m[1])
+  const caras = de(/type GestoCara = (.*);/)
+  assert.equal(caras.length, 10)
+  for (const c of caras) assert.ok(guia.includes(`\`${c}\``), `la cara ${c} no está en SKILL.md`)
+  const propio = guia.slice(guia.indexOf('## Personaje propio')).split('\n## ')[0]
+  for (const linea of [/ {2}prenda: (.*);/, / {2}pelo\?: .*forma: (.*) \};/, / {2}gorro\?: .*forma: (.*) \};/]) {
+    const lista = de(linea)
+    assert.ok(lista.length >= 6)
+    for (const n of lista) assert.match(propio, new RegExp(`\\b${n}\\b`), `«${n}» no está en «Personaje propio»`)
+  }
+})
+
 test('no queda ningún conejo: ni en la plantilla, ni en la guía, ni en el ejemplo', () => {
   const con: string[] = []
   const mira = (dir: string) => {
@@ -518,6 +556,16 @@ test('echados, los codos y las manos descansan en el suelo, por delante del pech
       assert.ok(codo.b[2] < codo.a[2] - 0.02, `${e} ${cual}: el codo va detrás del hombro`)
       assert.ok(patas.DD.falta < 0.001, `${e} ${cual}: la mano no llega`)
     }
+})
+
+test('un animal que mira a alguien sale también en el cuadro justo de su clave', async () => {
+  // con `mezcla: 0`, en ese cuadro la cabeza salía sin número y no se dibujaba nada más que su sombra
+  const { poseDe } = await modulo(PLANTILLA, 'motor.tsx', { three: NUMEROS })
+  const canelo = { id: 'c', tipo: 'perro', animal: true, claves: [{ t: 0, pose: 'sentado', mira: 'nino', mezcla: 0 }] }
+  for (const t of [0, 0.03]) {
+    const { giro, cabeceo } = poseDe(canelo, t, () => [1, 1, 1]).cabeza
+    assert.ok(Number.isFinite(giro) && Number.isFinite(cabeceo), `en ${t} s mira a ${giro}, ${cabeceo}`)
+  }
 })
 
 test('una pareja (`con`) cabe entera, llena el cuadro y ningún subtítulo le tapa la cara', async () => {

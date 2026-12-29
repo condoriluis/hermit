@@ -1,7 +1,7 @@
 /**
- * Las láminas del perro y el gato, en los aspectos que se pidan:
+ * Las láminas del perro y el gato, o las de la gente, en los aspectos que se pidan:
  *
- *   node server/pruebas-stickman/laminas.mjs <proyecto> [cuento,tinta,acuarela] [0-15]
+ *   node server/pruebas-stickman/laminas.mjs <proyecto> [cuento,tinta,acuarela] [0-15] [Animales|Personajes]
  *
  * <proyecto> es uno recién creado con `nuevo.py` (trae su `node_modules`); quedan en <proyecto>/out/laminas/<aspecto>-NN.png.
  * Donde no hay tarjeta de video ni el navegador de Remotion: NAVEGADOR=<ejecutable de Chrome> y GL=swangle.
@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
-const [, , donde, cuales = 'cuento,tinta,acuarela', cuadros = '0-15'] = process.argv
+const [, , donde, cuales = 'cuento,tinta,acuarela', cuadros = '0-15', cual = 'Animales'] = process.argv
 if (!donde)
   throw new Error('Falta el proyecto: node server/pruebas-stickman/laminas.mjs <proyecto> [aspectos] [cuadros]')
 const dir = path.resolve(donde)
@@ -50,7 +50,7 @@ const puppeteerInstance = await openBrowser('chrome', { browserExecutable, chrom
 const comun = { browserExecutable, chromiumOptions, puppeteerInstance }
 const faltan = []
 for (const [aspecto, serveUrl] of sitios) {
-  const composition = await selectComposition({ ...comun, serveUrl, id: 'Animales' })
+  const composition = await selectComposition({ ...comun, serveUrl, id: cual })
   for (const frame of lista)
     faltan.push({
       serveUrl,

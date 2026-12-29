@@ -63,6 +63,8 @@ const mezclaPoseH = (a: Partial<Pose>, b: Partial<Pose>, k: number): Partial<Pos
   // neutra del regazo — la mano sube o baja con la mezcla, nunca aparece ni se hunde en un mueble
   manoI: manoLerp(a.manoI, b.manoI, k, -1),
   manoD: manoLerp(a.manoD, b.manoD, k, 1),
+  dedosI: k < 0.5 ? a.dedosI : b.dedosI,
+  dedosD: k < 0.5 ? a.dedosD : b.dedosD,
 });
 
 /** objetivo de mano en el fundido: sin objetivo en un extremo se usa la pose neutra del regazo
@@ -100,12 +102,15 @@ const POSES_H: Record<PoseHumano, (fase: number) => Partial<Pose>> = {
   senala: () => ({
     brazoD: { a: 1.45, r: 0.18, c: 0.35 },
     brazoI: { a: 0.25, r: 0.3, c: 0.2 },
+    dedosD: "senala",
     cabeza: { giro: 0.2 },
   }),
   // pillado: las dos manos arriba, abiertas a los lados
   manosArriba: () => ({
     brazoD: { a: 2.75, r: 0.45, c: 0.35 },
     brazoI: { a: 2.75, r: 0.45, c: 0.35 },
+    dedosD: "abiertos",
+    dedosI: "abiertos",
     cabeza: { cabeceo: -0.08 },
   }),
 };
@@ -176,7 +181,7 @@ const bestiaEn = (actor: ActorFicha, a: Resuelta, b: Resuelta, u: number, t: num
   };
   if (mirar && (a.mira || b.mira)) {
     const hacia = (k: Resuelta) => (k.mira ? miraA(actor.tipo, pose, mirar(k.mira, t, actor.lugar)) : { giro: k.cabeza?.giro ?? 0, cabeceo: k.cabeza?.cabeceo ?? 0 });
-    const ha = hacia(a), hb = hacia(b), v = suave(t, b.t - Math.min(0.35, b.mezcla), b.t);
+    const ha = hacia(a), hb = hacia(b), v = a === b ? 1 : suave(t, b.t - Math.min(0.35, b.mezcla), b.t); // con `mezcla: 0`, el rato mide cero justo en su clave
     pose.cabeza = { ...pose.cabeza, giro: lerp(ha.giro, hb.giro, v), cabeceo: lerp(ha.cabeceo, hb.cabeceo, v) };
   }
   return vivoAnimal(actor.tipo, pose, t, actor.semilla ?? 0, andando);
