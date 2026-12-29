@@ -448,6 +448,17 @@ test('top: el aspecto y el orden de un top de al lado se avisan, y no paran', ()
 
 /* ---------- El aspecto y las siluetas ---------- */
 
+const luz = (c: string) => {
+  const [r, g, b] = [1, 3, 5]
+    .map((i) => Number.parseInt(c.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+const contraste = (a: string, b: string) => {
+  const [x, y] = [luz(a), luz(b)].sort((p, q) => q - p)
+  return (x + 0.05) / (y + 0.05)
+}
+
 test('top: cinco mundos con otra letra, y en cada color se lee lo que se escribe', () => {
   const { mundos, colores } = python(`
 import aspecto
@@ -459,16 +470,6 @@ print(json.dumps({"mundos": {k: [m["titulo"], m["texto"], m["pasa"]] for k, m in
   assert.ok(Object.keys(mundos).length >= 4)
   for (const k of [0, 1, 2])
     assert.equal(new Set(Object.values(mundos).map((m) => m[k])).size, Object.keys(mundos).length)
-  const luz = (c: string) => {
-    const [r, g, b] = [1, 3, 5]
-      .map((i) => Number.parseInt(c.slice(i, i + 2), 16) / 255)
-      .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-  }
-  const contraste = (a: string, b: string) => {
-    const [x, y] = [luz(a), luz(b)].sort((p, q) => q - p)
-    return (x + 0.05) / (y + 0.05)
-  }
   for (const [cual, t] of Object.entries(colores)) {
     assert.ok(contraste(t.letra, t.fondo) >= 7, `${cual}: letra`)
     assert.ok(contraste(t.acento, t.fondo) >= 4.5, `${cual}: acento`)
@@ -784,8 +785,10 @@ test('top: en vertical, la apertura, el criterio, las tarjetas y el cierre llena
         if (!('titulo' in m || 'criterio' in m || 'puesto' in m || 'cierre' in m)) continue
         const suyas = doc.clips.filter((c) => Math.abs(c.f0 - Math.round(t[k][0] * 30)) <= 1)
         const donde = `${mundo}, momento ${k + 1}`
-        // Lo que se dibuja encima del suelo toca el borde de abajo.
-        const abajo = suyas.filter((c) => /pst-retrato|pst-tapado|pst-dibujo/.test(c.html))
+        // Lo que se dibuja encima del suelo toca el borde de abajo; en el criterio, lo toca el lugar: su regla acaba antes.
+        const abajo = suyas.filter((c) =>
+          ('criterio' in m ? /pst-lugar|pst-retrato|pst-tapado/ : /pst-retrato|pst-tapado|pst-dibujo/).test(c.html)
+        )
         assert.ok(
           abajo.some((c) => px(c, 'top') + px(c, 'height') >= 1920),
           `${donde}: nada llega abajo`
@@ -804,11 +807,98 @@ test('top: en vertical, la apertura, el criterio, las tarjetas y el cierre llena
   })
 })
 
+test('top: la apertura no se apaga: el «?» va con su recuadro, los demás se siguen viendo y cada uno llena el cuadro', () => {
+  // Lo que se mueve en una capa: cuándo, y hasta qué opacidad si la cambia.
+  const mueve = (js: string, c: Capa) =>
+    [...js.matchAll(/^tl\.fromTo\("#([\w-]+)[^"]*",\{.*?\},\{(.*)\},([\d.]+)\);$/gm)]
+      .filter(([, id]) => id === c.id || c.html.includes(`id="${id}"`))
+      .map(([, , a, s]) => `${s} ${/opacity:([\d.]+)/.exec(a)?.[1] ?? ''}`)
+  // Con lo que dura en la de prueba, y con menos: ahí no caben todos a cuadro entero, y van los que caben.
+  for (const corta of [false, true])
+    conTop('larga', (dir) => {
+      if (corta)
+        conDatos(dir, (d) => {
+          d.momentos[1].palabra = 'a medir de'
+        })
+      for (const formato of ['vertical', 'horizontal'] as const) {
+        const { doc, t } = armada(dir, formato)
+        const donde = `${formato}, ${corta ? 'corta' : 'larga'}: ${t[0][1]} s`
+        const suyas = doc.clips.filter((c) => c.f0 < Math.round(t[0][1] * 30) - 2 && c.pieza !== 'subtitulo')
+        const caja = suyas.find((c) => c.f0 === 0 && c.html.includes('pst-tapado'))
+        const signo = suyas.find((c) => c.f0 === 0 && c.html.includes('pst-signo-chico'))
+        assert.ok(caja && signo, donde)
+        assert.deepEqual(mueve(doc.js, caja), mueve(doc.js, signo), `${donde}: el recuadro y su «?» no van a la vez`)
+        for (const c of suyas.filter((x) => x.f0 === 0 && /pst-tapado|pst-retrato/.test(x.html)))
+          for (const x of mueve(doc.js, c))
+            assert.ok(Number(x.split(' ')[1] || 1) >= 0.6, `${donde}: ${c.id} se apaga (${x})`)
+        // La tarjeta no aguanta sola más de 4 s, y después ninguno dura más de 3.
+        const cortes = [0, ...suyas.filter((c) => c.html.includes('pst-desfila')).map((c) => c.f0 / 30), t[0][1]]
+        assert.ok(corta ? cortes.length >= 4 && cortes.length < 6 : cortes.length === 6, `${donde}: ${cortes}`)
+        assert.match(suyas.filter((c) => c.html.includes('pst-desfila')).at(-1)?.html ?? '', /pst-tapado/)
+        assert.ok(cortes[1] <= 4, `${donde}: la tarjeta dura ${cortes[1]}`)
+        for (let k = 2; k < cortes.length; k++) assert.ok(cortes[k] - cortes[k - 1] <= 3, `${donde}: ${cortes}`)
+      }
+    })
+})
+
+test('top: el nombre del que gana va en su placa, con contraste medido en cada mundo y cada color', () => {
+  const css = readFileSync(join(SKILL, 'assets', 'puestos.css'), 'utf8')
+  const tonos = python(`import aspecto
+print(json.dumps({f"{m} {c}": aspecto.tonos({"mundo": m, "color": c}) for m in aspecto.MUNDOS for c in aspecto.COLORES}))`) as Record<
+    string,
+    Record<string, string>
+  >
+  for (const que of ['nombre', 'valor']) {
+    const regla = new RegExp(
+      `\\.pst-triunfo \\.pst-${que} \\{[^}]*background: var\\(--pst-(\\w+)\\); color: var\\(--pst-(\\w+)\\)`
+    ).exec(css)
+    assert.ok(regla, `el ${que} del que gana va sin placa sobre la foto`)
+    for (const [cual, t] of Object.entries(tonos)) {
+      const c = contraste(t[regla[1]], t[regla[2]])
+      assert.ok(c >= 4.5, `${cual}: el ${que} queda en ${c.toFixed(2)}:1`)
+    }
+  }
+  // Y nada de la foto pasa por delante de él ni del sello.
+  conTop('larga', (dir) => {
+    for (const formato of ['vertical', 'horizontal'] as const) {
+      const { clips } = armada(dir, formato).doc
+      const gana = clips.findIndex((c) => c.html.includes('pst-triunfo'))
+      const z = (c: Capa) => Number((c as Capa & { z: number }).z)
+      const sello = clips.findIndex((c, k) => k > gana && c.html.includes('pst-sello-gana'))
+      assert.ok(gana >= 0 && sello >= 0, formato)
+      for (const [k, c] of clips.entries())
+        if (c.pieza === 'material' && c.f0 === clips[gana].f0)
+          for (const j of [gana, sello])
+            assert.ok(
+              z(c) < z(clips[j]) || (z(c) === z(clips[j]) && k < j),
+              `${formato}: la foto ${c.id} tapa ${clips[j].id}`
+            )
+    }
+  })
+})
+
+test('top: en vertical, la regla del criterio acaba encima de los subtítulos y deja sitio a los botones de la red', () => {
+  for (const cual of ['corta', 'larga'] as const)
+    conTop(cual, (dir) => {
+      const datos = JSON.parse(leer(dir, 'top.json')) as Datos
+      const { doc, t } = armada(dir, 'vertical')
+      const px = (c: Capa, k: string) => Number(new RegExp(`(?:^|;)${k}:(-?[\\d.]+)px`).exec(c.style)?.[1])
+      const k = datos.momentos.findIndex((m) => 'criterio' in m)
+      const suyas = doc.clips.filter((c) => Math.abs(c.f0 - Math.round(t[k][0] * 30)) <= 1)
+      const regla = suyas.find((c) => c.html.includes('pst-dibujo'))
+      assert.ok(regla, cual)
+      assert.ok(px(regla, 'top') + px(regla, 'height') <= 1300, `${cual}: baja a ${regla.style}`)
+      // Las siluetas y las barras: ninguna llega a la columna de los botones.
+      for (const [, x, w] of regla.html.matchAll(/<rect id="[^"]+"[^>]* x="(-?[\d.]+)"[^>]* width="([\d.]+)"/g))
+        assert.ok(Number(x) + Number(w) <= 965, `${cual}: llega a ${Number(x) + Number(w)}`)
+    })
+})
+
 test('top: lo que se cuenta espera entero en contorno, la raya del corto no cruza los nombres y en vertical nada tapa a los del duelo', () => {
   conTop('larga', (dir) => {
     const px = (c: Capa, k: string) => Number(new RegExp(`(?:^|;)${k}:(-?[\\d.]+)px`).exec(c.style)?.[1])
     for (const formato of ['vertical', 'horizontal'] as const) {
-      const { doc } = armada(dir, formato)
+      const { doc, t } = armada(dir, formato)
       const todo = JSON.stringify(doc)
       // Una fila que se cuenta no se dibuja poco a poco: está desde el primer cuadro.
       const filas = doc.clips.filter((c) => (c.html.match(/pst-contorno/g) ?? []).length >= 5)
@@ -832,7 +922,9 @@ test('top: lo que se cuenta espera entero en contorno, la raya del corto no cruz
           )
       if (formato === 'horizontal') continue
       // Cada duelo: un nombre arriba y el otro al pie, entre los subtítulos y la franja de la red.
-      const placas = doc.clips.filter((c) => c.html.includes('pst-en-duelo'))
+      // Sin los de la apertura, que solo se presentan.
+      const abre = Math.round(t[0][1] * 30) - 2
+      const placas = doc.clips.filter((c) => c.html.includes('pst-en-duelo') && c.f0 > abre)
       const abajo = placas.filter((c) => px(c, 'top') >= 1460 && px(c, 'top') + px(c, 'height') <= 1612)
       const arriba = placas.filter((c) => px(c, 'top') + px(c, 'height') <= 700)
       assert.deepEqual([placas.length, abajo.length, arriba.length], [6, 3, 3])

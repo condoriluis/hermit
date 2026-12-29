@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import sys
+from copy import copy
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
@@ -49,12 +50,16 @@ PASOS = {"cuchilla": (0.36, "power3.inOut"), "hoja": (0.5, "power3.out"), "escan
 # Con qué letra va la frase de una gráfica: la de los títulos, menos donde es demasiado ancha para una frase.
 FRASE_EN_TITULO = {"cartel", "lamina", "plano", "revista"}
 Caja = tuple[float, float, float, float]
+# La apertura: hasta cuándo aguanta sola su tarjeta (el título ya dicho); con más, los que quepan llenan el cuadro de uno en uno, por lo menos este rato.
+TARJETA_SOLA, DESFILE = (2.6, 3.8), 0.75
 # Cuánto queda la última imagen después de la última palabra, en segundos: que dé tiempo a leerla.
 COLA = 2.4
 # Hasta cuántos puestos caben con su foto en la pregunta del final.
 CON_FOTO = 6
 # En vertical, el renglón de los subtítulos (de aquí a aquí) y dónde cabe un nombre debajo, antes de la franja que tapa la red (y 1612).
 RENGLON = (1310, 1445)
+# En vertical, dónde acaban las letras del criterio y empieza su regla.
+ARRIBA_DE_LA_REGLA = 800
 PIE = duelos.PIE
 # Lo que no distingue una cosa de otra al buscar cuándo se nombra.
 VACIAS = {"los", "las", "una", "uno", "del", "que", "con", "por", "para", "sus", "the", "and", "for", "cada"}
@@ -248,6 +253,13 @@ class Cuadro:
     def camara(self, sel: str, s0: float, s1: float, x: float = 0, y: float = 0) -> None:
         """La cámara, que no para mientras dura el momento."""
         self.a_(sel, f"scale:{s0},x:{-x},y:{-y}", f"scale:{s1},x:{x},y:{y}", 0, self.sale - self.t0, "none")
+
+    def desde(self, t: float, hasta: float, lado: int):
+        """Otro cuadro del mismo momento, que empieza `t` segundos después y entra como entra un momento."""
+        o = copy(self)
+        o.t0, o.sale, o.k, o.lado, o.capas = fr(self.t0 + t), min(self.sale, fr(self.t0 + hasta)), max(1, self.k), lado, []
+        o.dura, o.entra = hasta - t, PASOS[self.mundo["pasa"]][0] * 0.55
+        return o
 
     def pasa(self, capa: str, x: float, y: float) -> None:
         """Una capa que entra con su momento, tapando el de antes: el mismo borde en todas, estén donde estén."""
@@ -622,10 +634,12 @@ def _late(o: Cuadro, sel: str, t: float) -> None:
 def titulo(o: Cuadro, srcs: list, extra: dict) -> None:
     """La promesa del top, en grande, con cuántos son."""
     o.suelo("pst-suelo-puesto")
+    sola = _tarjeta_sola(o, len(extra["tiras"]))
     # Lo que viene, en tiras y sin orden. El 1 no se enseña: su sitio queda en blanco.
     x, y, w, h = 1020, 130, 800, 760
     tiras, quedan = extra["tiras"], list(zip(srcs, extra["huecos"]))
-    repasa: list[str] = []
+    repasa: list[tuple[str, ...]] = []  # cada puesto, con todo lo suyo: el recuadro del 1 y su «?» son uno solo
+    del_desfile: list[tuple[int, str | None, str | None]] = []
     # Cuatro van de dos en dos; en horizontal, tres van una debajo de otra; con más, tiras.
     columnas = 2 if len(tiras) == 4 else 1 if len(tiras) == 3 else len(tiras)
     paso, fila = w / columnas, h / math.ceil(len(tiras) / columnas)
@@ -641,14 +655,16 @@ def titulo(o: Cuadro, srcs: list, extra: dict) -> None:
             de = max(0, caja[0])
             dentro = o.bloque(signo, (de, caja[1], min(o.ancho, caja[0] + caja[2]) - de, min(caja[3], 1330 - caja[1])) if o.v else caja, 4, "texto", alinea="center", justo="center")
             sel = (f"#{capa} .pst-tapado", f"#{dentro} .pst-columna")
+            del_desfile.append((0, None, None))
         else:
             src, hueco = quedan.pop(0) if p.get("foto") else (None, None)
             capa = o.retrato(p, src, hueco, caja, 3, "pst-tira", "pst-dos", corte)
             sel = (f"#{capa} .pst-retrato",)
+            del_desfile.append((n, src, hueco))
         for s in sel:
             # Ya están en el primer cuadro: asientan, no esperan.
             o.a_(s, f"y:{(110 if j % 2 else 50) if o.v else 70 if j % 2 else -70}", "y:0", 0.05 * j, 0.6, "steps(6)" if o.nombre_mundo == "arcade" else "expo.out")
-            repasa.append(s)
+        repasa.append(sel)
     letra = {"cartel": 230, "plano": 230, "lamina": 150, "arcade": 132, "revista": 160}[o.nombre_mundo]
     ancho = 920 if o.v else 840
     html, i = o.grande("pst-promesa", o.m["titulo"], letra, ancho, 515 if o.v else 780, 4 if o.v else 5, minima=70)
@@ -656,19 +672,62 @@ def titulo(o: Cuadro, srcs: list, extra: dict) -> None:
     o.a_(f"#{i}", "scale:0.94", "scale:1", 0, 0.5, "steps(4)" if o.nombre_mundo == "arcade" else "power3.out")
     o.camara(f"#{capa} .pst-columna", 1.0, 1.035)
     # Si la promesa se alarga, los repasa de uno en uno.
-    if o.dura > 3.5:
-        cada = min(1.6, (o.dura - 2.2) / len(repasa))
-        for j, s in enumerate(repasa):
-            _late(o, s, 1.6 + cada * j)
-        # Con tiempo, además los otros se apartan: la vista va de uno a otro.
-        if cada >= 0.8:
-            for k, s in enumerate(repasa):
-                luz = 1.0
-                for j in range(len(repasa) + 1):
-                    va = 1.0 if j in (k, len(repasa)) else 0.35
-                    if va != luz:
-                        o.c.at(f'tl.fromTo("{s}",{{opacity:{luz}}},{{opacity:{va},duration:0.3,ease:"none",immediateRender:false}},{fr(o.t0 + 1.6 + cada * j):.4f});')
-                    luz = va
+    dura = o.dura if sola is None else sola
+    if dura > 3.5:
+        cada = min(1.6, (dura - 2.2) / len(repasa))
+        for j, suyos in enumerate(repasa):
+            for s in suyos:
+                _late(o, s, 1.6 + cada * j)
+    if sola is not None:
+        van, tapados = [x for x in del_desfile if x[0]], [x for x in del_desfile if not x[0]]
+        caben = int((o.dura - sola) / DESFILE + 1e-6) - len(tapados)
+        _desfile(o, [*van[:caben], *tapados], sola)
+
+
+def _tarjeta_sola(o: Cuadro, cuantos: int) -> float | None:
+    """Cuánto dura sola la tarjeta del título: hasta que se acaba de decir. None, si no queda tiempo para enseñar a uno y al tapado."""
+    raices = _raices(o.m["titulo"])
+    # Las primeras palabras seguidas que son del título: lo que se repite más tarde ya no es él.
+    dicho = 0.0
+    for t, w in o.dichas:
+        if t - dicho > 1.6:
+            break
+        if any(_es_la_misma(w, r) for r in raices):
+            dicho = t
+    sola = min(TARJETA_SOLA[1], max(TARJETA_SOLA[0], dicho + 0.7))
+    return sola if o.dura - sola >= DESFILE * min(2, cuantos) else None
+
+
+def _desfile(o: Cuadro, van: list[tuple[int, str | None, str | None]], t: float) -> None:
+    """Lo que viene, de uno en uno y a todo el cuadro, con el paso de su mundo; el 1, tapado, al final. Donde ya se sabe quiénes
+    son (un duelo, una eliminación, unas categorías), con su nombre."""
+    cada = (o.dura - t) / len(van)
+    con_nombre = o.datos["estructura"] in ("duelos", "eliminacion", "categorias")
+    for j, (n, src, hueco) in enumerate(van):
+        fin = o.sale - o.t0 if j + 1 == len(van) else t + cada * (j + 1) + PASOS[o.mundo["pasa"]][0] + 2 * CUADRO
+        q = o.desde(t + cada * j, fin, j % 2)
+        q.z += 8  # por encima de la tarjeta y por debajo del momento siguiente
+        q.filo()
+        o.cues.append((q.t0, "swish_1" if j % 2 else "click_3", 0.14))
+        if not n:
+            q.capa('<div class="pst-tapado pst-desfila"></div>', 0)
+            signo, i = q.el("pst-signo-chico", "?", 760 if o.v else 580, 700, 1, titulo=True)
+            q.bloque(signo, (190, 300, 700, 900) if o.v else (610, 90, 700, 720), 0, "texto", alinea="center", justo="center")
+            q.a_(f"#{i}", "scale:0.7", "scale:1", 0, 0.5, "steps(5)" if o.nombre_mundo == "arcade" else "back.out(1.8)")
+            o.suena(t + cada * j, "subboom_1", 0.14)
+            continue
+        p = o.tabla[n]
+        if src:
+            img, i = q.imagen(src, q.encuadre(p, src, o.ancho, o.alto, (0.5, 0.45)), hueco)
+            q.capa(f'<div class="pst-llena pst-desfila">{img}</div>', 0, "material", hueco=hueco)
+            q.camara(f"#{i}", *((1.04, 1.12) if j % 2 else (1.12, 1.04)), x=14 * (-1) ** j)
+        else:
+            w, h = o.ancho, o.alto
+            q.capa(f'<div class="pst-suelo pst-desfila"></div>{q.svg(q.figura(dibujada(p), w * 0.14, h * 0.16, w * 0.72, h * 0.5, "pst-uno" if j % 2 else "pst-dos"), w, h)}', 0)
+        if con_nombre:
+            nom, i = q.el(f"pst-nombre pst-lado-{j % 2}", p["nombre"], {"cartel": 128, "plano": 136, "arcade": 70}.get(o.nombre_mundo, 104), 860 if o.v else 1100, 1, titulo=True, minima=52)
+            q.bloque(nom, (80, 1130, 920, 150) if o.v else (100, 700, 1160, 170), 0, "puesto", justo="flex-end", clase="pst-en-duelo")
+            q.salen([i], 0.02)
 
 
 def cierre(o: Cuadro, srcs: list, extra: dict) -> None:
@@ -753,17 +812,19 @@ def criterio(o: Cuadro, srcs: list, extra: dict) -> None:
     ancho = 860 if o.v else 820
     arriba, i1 = o.el("pst-antetitulo", o.fijos["ordena" if mide_ and c.get("mide") else "cada_uno" if mide_ else "seleccion"], 50, ancho, 1)
     grande = c.get("mide") if mide_ and c.get("mide") else c["texto"]
-    letra = {"cartel": 170, "plano": 180, "lamina": 116, "arcade": 80, "revista": 124}[o.nombre_mundo] * (0.82 if o.v else 1)
-    medio, i2 = o.el("pst-criterio", grande[0].upper() + grande[1:], round(letra * (1 if len(grande) < 34 else 0.66)), ancho, 3 if len(grande) < 34 else 5,
-                     titulo=True, minima=54)
+    letra = {"cartel": 170, "plano": 180, "lamina": 116, "arcade": 80, "revista": 124}[o.nombre_mundo]
+    dice = grande[0].upper() + grande[1:]
+    # En vertical las letras se quedan encima de la regla: lo más grandes que caben ahí.
+    medio, i2 = (o.grande("pst-criterio", dice, letra, ancho, 230, 3, minima=54) if o.v else
+                 o.el("pst-criterio", dice, round(letra * (1 if len(grande) < 34 else 0.66)), ancho, 3 if len(grande) < 34 else 5, titulo=True, minima=54))
     ids, html = [i1, i2], arriba + medio
     if mide_ and c.get("mide") and c.get("texto"):
-        t, i = o.el("pst-que", c["texto"], 52, ancho, 3)
+        t, i = o.grande("pst-que", c["texto"], 52, ancho, 120, 2, titulo=False, minima=40) if o.v else o.el("pst-que", c["texto"], 52, ancho, 3)
         html, ids = html + t, [*ids, i]
     if fuente := extra["fuente"](c.get("hecho")):
         t, i = o.el("pst-fuente", o.fijos["fuente"].format(fuente), 42, ancho, 2)
         html, ids = html + t, [*ids, i]
-    o.bloque(html, (80, 262, ancho, 600) if o.v else (120, 150, ancho, 740), 5, justo="flex-start" if o.v else "center", clase="pst-regla")
+    o.bloque(html, (80, 250, ancho, ARRIBA_DE_LA_REGLA - 270) if o.v else (120, 150, ancho, 740), 5, justo="flex-start" if o.v else "center", clase="pst-regla")
     o.salen(ids[:2], 0.02, 0.14)
     for i, t in zip(ids[2:], o.compas([x for x in (c.get("texto") if len(ids) == 4 or not fuente else "", fuente) if x], 0.3, 0.14)):
         o.salen([i], t)
@@ -777,18 +838,11 @@ def _reglas(tope: float, caben: int) -> list[float]:
     return [paso * k for k in range(1, int(tope / paso) + 1)]
 
 
-def _filas(n: int, Y: float, h: float) -> list[tuple[float, float]]:
-    """Las filas del criterio en vertical, (y, alto) dentro de su lienzo: unas encima de los subtítulos y otras debajo."""
-    arriba, (a, b) = n // 2, RENGLON
-    uno, dos = (a - Y) / arriba, (Y + h - b) / (n - arriba)
-    return [(uno * j, uno) for j in range(arriba)] + [(b - Y + dos * j, dos) for j in range(n - arriba)]
-
-
 def _a_escala(o: Cuadro, extra: dict, parejas: bool) -> None:
-    """La regla del criterio: con `eje`, las siluetas de todos a la misma escala; sin él, una barra por puesto. En vertical bajan hasta el
-    borde. Lo que no se mide no lleva barras de mentira: en vertical, las fotos de los que se eligieron."""
+    """La regla del criterio: con `eje`, las siluetas de todos a la misma escala; sin él, una barra por puesto. En vertical acaban
+    encima de los subtítulos: debajo, el 1 quedaba tras ellos y tras los botones de la red. Lo que no se mide no lleva barras de mentira: en vertical, las fotos de los que se eligieron."""
     c, en_orden = o.datos["criterio"], sorted(o.datos["puestos"], key=lambda p: -p["puesto"])
-    X, Y, w, h = (0, 900, 1080, 1020) if o.v else (1010, 180, 800, 700)
+    X, Y, w, h = (0, ARRIBA_DE_LA_REGLA, 1080, (o.alto if parejas else RENGLON[0] - 20) - ARRIBA_DE_LA_REGLA) if o.v else (1010, 180, 800, 700)
     valores, n = [p.get("valor") for p in en_orden], len(en_orden)
     paso = max(0.08, min(3.0, o.dura * 0.45) / n)
     if parejas and o.v:
@@ -802,21 +856,21 @@ def _a_escala(o: Cuadro, extra: dict, parejas: bool) -> None:
         return
     tope = max([abs(v) for v in valores if v is not None] or [1]) or 1
     eje = None if parejas or c.get("fecha") or min(valores) <= 0 else c.get("eje")
-    # En horizontal, los números de la regla van en su propio margen.
-    al_lado = 0 if o.v else 120
-    filas = _filas(n, Y, h) if o.v and not parejas else [(h / n * j, h / n) for j in range(n)]
+    # Los números de la regla van en su propio margen; en vertical, además, los botones de la red tienen el suyo a la derecha.
+    al_lado, libre = (200, 150) if o.v else (120, 0)
+    filas = [(h / n * j, h / n) for j in range(n)]
     figuras = [dibujada(p) for p in en_orden] if eje and all("forma" in p or "trazo" in p for p in en_orden) else []
     # A escala de verdad: si a lo ancho no caben, todas más chicas; si quedan enanas, mejor las barras.
     if figuras and eje == "alto":
-        k = min([(h - 20) / tope, *((w - al_lado) / n * 0.94 / (f.ancho / f.alto * v) for f, v in zip(figuras, valores))])
+        k = min([(h - 20) / tope, *((w - al_lado - libre) / n * 0.94 / (f.ancho / f.alto * v) for f, v in zip(figuras, valores))])
     elif figuras:
-        k = min([(w - 60) / tope, *(alto * 0.84 / (f.alto / f.ancho * v) for f, v, (_, alto) in zip(figuras, valores, filas))])
+        k = min([(w - 60 - libre) / tope, *(alto * 0.84 / (f.alto / f.ancho * v) for f, v, (_, alto) in zip(figuras, valores, filas))])
     if figuras and k * tope < (0.55 * h if eje == "alto" else 0.6 * w):
         figuras = []
     t, dib, marcas = Taller(o.c.uid, o.datos["aspecto"]), "", []
     if figuras:
         for j, (p, f, v) in enumerate(zip(en_orden, figuras, valores)):
-            fila = (w - al_lado) / n
+            fila = (w - al_lado - libre) / n
             fw, fh = (v * k * f.ancho / f.alto, v * k) if eje == "alto" else (v * k, v * k * f.alto / f.ancho)
             fx, fy = (al_lado + fila * (j + 0.5) - fw / 2, h - fh) if eje == "alto" else (30, filas[j][0] + filas[j][1] * 0.94 - fh)
             i, cp = o.c.uid("r"), o.c.uid("cp")
@@ -827,13 +881,13 @@ def _a_escala(o: Cuadro, extra: dict, parejas: bool) -> None:
             o.a_(f"#{i}", f'{"scaleY" if eje == "alto" else "scaleX"}:0.02,svgOrigin:"{fx - 30:.0f} {fy + fh + 30:.0f}"', f'{"scaleY" if eje == "alto" else "scaleX"}:1', o.entra + 0.3 + paso * j, 0.7,
                  "steps(6)" if o.nombre_mundo == "arcade" else "power3.out")
     else:
-        eje, k = "largo", (w - (90 if o.v else 0)) / tope
+        eje, k = "largo", (w - libre) / tope
         for j, v in enumerate(valores):
             (y, fila), i = filas[j], o.c.uid("r")
             alto = fila * (0.74 if o.v else 0.5)
             y += alto / 2 * (0.35 if o.v else 1)
             dib += (f'<rect id="{i}" class="pst-dos" x="0" y="{y:.0f}" width="{w * 0.7:.0f}" height="{alto:.0f}"/>' if parejas else
-                    _vara(o, valores, v, w - (90 if o.v else 0), alto, y, "pst-uno" if j == n - 1 else "pst-dos", i)[1])
+                    _vara(o, valores, v, w - libre, alto, y, "pst-uno" if j == n - 1 else "pst-dos", i)[1])
             o.crece(i, 0, y, 0.3 + paso * j, 0.6, "scaleX")
     # La regla, con sus números donde los subtítulos no llegan.
     if not parejas and not c.get("fecha"):

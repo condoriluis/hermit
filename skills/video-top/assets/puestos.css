@@ -366,7 +366,11 @@ path.pst-uno { fill: var(--pst-acento); }
 .pst-fin { fill: none; stroke: var(--pst-letra); stroke-width: 4; stroke-dasharray: 14 12; opacity: 0.8; vector-effect: non-scaling-stroke; }
 .pst-columna.pst-en-fila { flex-direction: row; gap: 34px; }
 .pst-en-fila .pst-nombre, .pst-en-fila .pst-valor { white-space: nowrap; }
-.pst-layer .pst-triunfo .pst-valor { line-height: 0.95; }
+/* El que gana, sobre su foto entera: cada letra en su placa, porque el acento encima de la foto puede ser del color del lugar. */
+.pst-layer .pst-triunfo { gap: 0; }
+.pst-layer .pst-triunfo .pst-nombre, .pst-layer .pst-triunfo .pst-valor { box-sizing: content-box; width: fit-content; white-space: nowrap; text-shadow: none; }
+.pst-layer .pst-triunfo .pst-nombre { background: var(--pst-fondo); color: var(--pst-letra); padding: 14px 28px 16px; line-height: 1; }
+.pst-layer .pst-triunfo .pst-valor { background: var(--pst-acento); color: var(--pst-sobre); padding: 10px 28px 24px; line-height: 0.95; }
 .pst-tira-foto { position: absolute; left: 0; top: 0; bottom: 0; overflow: hidden; border-right: 14px solid var(--pst-acento); }
 .pst-tira-uno { background: var(--pst-acento); }
 .pst-tira-dos { background: var(--pst-otro); }
