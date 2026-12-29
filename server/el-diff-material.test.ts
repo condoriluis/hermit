@@ -522,13 +522,15 @@ test('la portada nunca sale de algo ajeno', () => {
       ),
       COMPILA.replace(
         /print.*$/,
-        `import hacer
-de = {b["id"]: b["v"].get("clip") for p in guion["parrafos"] for b in p["beats"]}
-print(json.dumps(de[hacer.fondo_de_portada(m, guion)]))`
+        `import hacer, portada_diff
+from pathlib import Path
+Path("public/videos").mkdir(parents=True, exist_ok=True)
+Path("public/videos/bobs.mp4").write_bytes(b"clip")
+print(json.dumps(portada_diff.elegir(hacer.beats_de_portada(m, guion), Path("public"))[1]))`
       )
     )
-  assert.equal(portada(false), null)
-  // La de antes se queda con el cuadro que ya elegía.
+  assert.equal(portada(false), '')
+  // El de antes de los límites sigue saliendo de su clip.
   assert.equal(portada(true), 'videos/bobs.mp4')
 })
 
