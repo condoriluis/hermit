@@ -24,7 +24,7 @@ function python(programa: string, ...args: string[]) {
  * los `sys.path` en el orden en que correrían, qué archivo toma cada import (`rutas`: lo que no cumple la regla).
  */
 const LECTOR = `
-import ast, json, os, sys
+import ast, functools, json, os, sys
 from pathlib import Path
 
 raiz = Path(sys.argv[1]).resolve()
@@ -75,6 +75,16 @@ def define(modulo):
 BASE = raiz / "video-base" / "scripts"
 SKILLS = "os.environ.get('HERMIT_SKILLS')"
 arboles, rutas, tomas = {}, {}, {}
+llamadas = {}
+# El texto de cada nodo, escrito una sola vez.
+texto_de = functools.cache(ast.unparse)
+
+
+def toca_path(n):
+    """Las llamadas a sys.path de una instrucción, buscadas una sola vez: cada script pasa por ella en muchas corridas."""
+    if n not in llamadas:
+        llamadas[n] = [h for h in ast.walk(n) if isinstance(h, ast.Call) and texto_de(h.func).startswith("sys.path.")]
+    return llamadas[n]
 
 
 def ruta_de(p):
@@ -99,8 +109,8 @@ def valor(n, nombres):
         v, i = valor(n.value.value, nombres), valor(n.slice, nombres)
         return v.parents[i] if isinstance(v, Path) and isinstance(i, int) else None
     if isinstance(n, ast.Call):
-        f, args = ast.unparse(n.func), [valor(a, nombres) for a in n.args]
-        if ast.unparse(n) == SKILLS:
+        f, args = texto_de(n.func), [valor(a, nombres) for a in n.args]
+        if texto_de(n) == SKILLS:
             return raiz
         if isinstance(n.func, ast.Attribute) and n.func.attr == "resolve":
             return valor(n.func.value, nombres)
@@ -160,14 +170,13 @@ class Corrida:
             else:
                 if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name):
                     nombres[n.targets[0].id] = valor(n.value, nombres)
-                for h in ast.walk(n):
-                    if isinstance(h, ast.Call) and ast.unparse(h.func).startswith("sys.path."):
-                        self.poner(h, archivo, nombres)
+                for h in toca_path(n):
+                    self.poner(h, archivo, nombres)
 
     def poner(self, n, archivo, nombres):
         """Una llamada a sys.path.insert(0, …) o sys.path.append(…)."""
         suya, carpeta = propias.get(ruta_de(archivo), {}), valor(n.args[-1], nombres)
-        texto = ast.unparse(n.args[-1])
+        texto = texto_de(n.args[-1])
         if texto in suya:
             if suya[texto] is None:
                 return
@@ -177,11 +186,11 @@ class Corrida:
         carpeta = Path(os.path.normpath(carpeta))
         if carpeta == BASE and texto not in suya and archivo.parent != BASE:
             # Con el nombre ya resuelto (BASE = …), la forma está en su asignación.
-            forma = texto + "".join(ast.unparse(a) for a in arboles[archivo].body if isinstance(a, ast.Assign))
+            forma = texto + "".join(texto_de(a) for a in arboles[archivo].body if isinstance(a, ast.Assign))
             if (SKILLS in forma) != ("plantilla" in archivo.relative_to(raiz).parts):
                 self.mal(archivo, n.lineno, "halla la base " + ("por HERMIT_SKILLS y no desde su propia ruta"
                          if SKILLS in forma else "desde su propia ruta, y se copia a un proyecto: va por HERMIT_SKILLS"))
-        donde = None if ast.unparse(n.func) == "sys.path.append" else n.args[0].value
+        donde = None if texto_de(n.func) == "sys.path.append" else n.args[0].value
         self.puso.setdefault(archivo, []).append((carpeta, n.lineno, donde))
         self.path.insert(len(self.path) if donde is None else donde, carpeta)
 
@@ -249,26 +258,6 @@ rutas = [f"{ruta}:{linea}: {que} ({como})" for (ruta, linea, que), como in sorte
 print(json.dumps({"define_en": define_en, "rotos": rotos, "usos": usos, "rutas": rutas, "tomas": tomas}))
 `
 
-test('ffmpeg() se define una sola vez, en hermit.py de video-base', () => {
-  const { define_en } = python(LECTOR, SKILLS)
-  assert.deepEqual(define_en.ffmpeg, ['video-base/scripts/hermit.py'])
-})
-
-test('lo que rehace una transcripción dañada está una sola vez, en la base', () => {
-  const { define_en } = python(LECTOR, SKILLS)
-  assert.deepEqual(define_en.entera, ['video-base/scripts/disco.py'])
-  assert.deepEqual(define_en.segmentos_de, ['video-base/scripts/momentos.py'])
-  for (const estilo of ['publicidad', 'video-crimen', 'video-politica', 'video-top', 'video-reddit', 'historia-real'])
-    assert.doesNotMatch(readFileSync(join(SKILLS, estilo, 'scripts', 'hacer.py'), 'utf8'), /está dañada/, estilo)
-})
-
-test('lo que las skills importan de la base existe en la base', () => {
-  const { rotos, usos } = python(LECTOR, SKILLS)
-  assert.deepEqual(rotos, [])
-  // Si un módulo no lo importa nadie, el lector dejó de ver los imports (o el módulo sobra).
-  for (const [modulo, veces] of Object.entries(usos)) assert.ok(Number(veces) > 0, `nadie importa ${modulo}`)
-})
-
 // Carpetas que un script pone con una forma propia, que no se lee en su línea (`null`: está fuera de las skills).
 const PROPIAS: Record<string, Record<string, string | null>> = {
   // Se copia al proyecto y halla la base por HERMIT_SKILLS o subiendo desde él; si no está, dice qué falta.
@@ -287,17 +276,47 @@ const PROPIAS: Record<string, Record<string, string | null>> = {
 }
 
 type Tomas = Record<string, Record<string, Record<'con -I' | 'sin -I', string | null>>>
-const leerRutas = (raiz: string, propias = {}) =>
-  python(LECTOR, raiz, JSON.stringify(propias)) as { rutas: string[]; tomas: Tomas }
+type Leido = {
+  define_en: Record<string, string[]>
+  rotos: string[]
+  usos: Record<string, number>
+  rutas: string[]
+  tomas: Tomas
+}
+const leerRutas = (raiz: string, propias = {}) => python(LECTOR, raiz, JSON.stringify(propias)) as Leido
+
+let leidas: Leido | undefined
+/** Las skills de verdad, leídas una sola vez para todos los tests que las miran: cada lectura repasa más de 300 scripts. */
+const skills = () => (leidas ??= leerRutas(SKILLS, PROPIAS))
+
+test('ffmpeg() se define una sola vez, en hermit.py de video-base', () => {
+  const { define_en } = skills()
+  assert.deepEqual(define_en.ffmpeg, ['video-base/scripts/hermit.py'])
+})
+
+test('lo que rehace una transcripción dañada está una sola vez, en la base', () => {
+  const { define_en } = skills()
+  assert.deepEqual(define_en.entera, ['video-base/scripts/disco.py'])
+  assert.deepEqual(define_en.segmentos_de, ['video-base/scripts/momentos.py'])
+  for (const estilo of ['publicidad', 'video-crimen', 'video-politica', 'video-top', 'video-reddit', 'historia-real'])
+    assert.doesNotMatch(readFileSync(join(SKILLS, estilo, 'scripts', 'hacer.py'), 'utf8'), /está dañada/, estilo)
+})
+
+test('lo que las skills importan de la base existe en la base', () => {
+  const { rotos, usos } = skills()
+  assert.deepEqual(rotos, [])
+  // Si un módulo no lo importa nadie, el lector dejó de ver los imports (o el módulo sobra).
+  for (const [modulo, veces] of Object.entries(usos)) assert.ok(Number(veces) > 0, `nadie importa ${modulo}`)
+})
 
 test('cada import de las skills halla su archivo: primero la carpeta del script y al final la base, también con -I', () => {
-  const { rutas, tomas } = leerRutas(SKILLS, PROPIAS)
+  const { rutas, tomas } = skills()
   assert.ok(Object.keys(tomas).length > 80, 'el lector dejó de ver los imports')
   assert.deepEqual(rutas, [], 'la regla de sys.path está en skills/video-base/LEEME.md')
 })
 
 test('la prueba del documental mezcla con su sonido.py, no con el sonido.py de la base', () => {
-  const { tomas } = leerRutas(SKILLS, PROPIAS)
+  const { tomas } = skills()
   const suyo = 'video-documental/scripts/sonido.py'
   assert.ok(existsSync(join(BASE, 'sonido.py')), 'sin el de la base, esta prueba sobra')
   assert.deepEqual(tomas['video-documental/scripts/prueba.py']['video-documental/scripts/prueba.py: sonido'], {

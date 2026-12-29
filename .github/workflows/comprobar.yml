@@ -1,5 +1,10 @@
 # Comprueba lo que llegaría a la app instalada antes de publicar desde venta.
 # Usa el empaquetado real en cada sistema (las dos de Mac, Intel y Apple Silicon); deja los archivos en el runner.
+#
+# Las pruebas van en partes (`npm run pruebas -- 1/2`, scripts/pruebas.ts), cada una en su máquina, y entre todas corren
+# lo mismo que `npm test`. Los checks obligatorios, `comprobar (<sistema>)`, son el último trabajo: miran las partes de
+# su sistema y se ponen en rojo si una falla, se cancela o se salta. La cuenta tiene pocas Mac a la vez: solo la Intel,
+# la más lenta, va en dos partes. Detalles y tiempos: docs/agents/publicacion.md.
 name: Comprobar Hermit
 
 on:
@@ -19,15 +24,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  comprobar:
+  linux:
+    name: Ubuntu, parte ${{ matrix.parte }} de 2
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(startsWith(github.base_ref, 'spec/') && '["ubuntu-latest"]' || '["windows-latest", "macos-15-intel", "macos-15", "ubuntu-latest"]') }}
-    runs-on: ${{ matrix.os }}
-    # Solo corta lo que se cuelga. La más lenta, macos-15-intel, tarda de 46 a más de 60 min (diciembre de 2026).
-    timeout-minutes: 90
-    steps:
+        parte: [1, 2]
+    runs-on: ubuntu-latest
+    # Solo corta lo que se cuelga.
+    timeout-minutes: 60
+    env:
+      PARTE: ${{ matrix.parte }}/2
+    steps: &pasos
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
@@ -80,11 +88,17 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get -o Acquire::Retries=3 install --yes ffmpeg
       - run: ffmpeg -version
-      - run: npm test
+      # Los tests arrancan Python cientos de veces con `-B`, que no guarda lo compilado: sin esto, cada proceso vuelve a
+      # compilar los mismos módulos de las skills, que era casi la mitad de lo que tardaba.
+      - name: Compilar una vez el Python de las skills
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -m compileall -q -j 0 skills
+      - run: npm run pruebas -- ${{ env.PARTE }}
       # La sintaxis de los scripts de las skills; sin videos hechos, las plantillas se saltan.
       - run: npm run comprobar-skills
+        if: startsWith(env.PARTE, '1/')
       # compilar incluye el typecheck y comprueba los paquetes que llevará el servidor.
       - run: npm run compilar -- --sin-instalador
+        if: startsWith(env.PARTE, '1/')
         env:
           HERMIT_TUYO: ${{ secrets.HERMIT_TUYO }}
           # Reproduce también los secretos vacíos que GitHub entrega cuando faltan.
@@ -96,3 +110,121 @@ jobs:
           APPLE_ID: ''
           APPLE_APP_SPECIFIC_PASSWORD: ''
           APPLE_TEAM_ID: ''
+
+  windows:
+    name: Windows, parte ${{ matrix.parte }} de 2
+    if: ${{ !startsWith(github.base_ref, 'spec/') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PARTE: ${{ matrix.parte }}/2
+    steps: *pasos
+
+  # Las Mac. Muchas veces GitHub no le da máquina a un trabajo y lo cancela a los 15 minutos sin haber corrido nada: ese se
+  # pide otra vez enseguida, sin esperar a los demás. Uno que empezó no se repite, falle o se corte: eso se arregla.
+  # Aquí dentro ese resultado es `abandoned`, aunque la página y la API digan `cancelled` (visto en la ejecución
+  # 52411414498); si alguien cancela la ejecución entera es `cancelled`, y no se pide nada.
+  intel-1:
+    name: Mac Intel, parte 1 de 2
+    if: ${{ !startsWith(github.base_ref, 'spec/') }}
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      PARTE: 1/2
+    steps: *pasos
+
+  intel-1-otra:
+    name: Mac Intel, parte 1 de 2 (segundo intento)
+    needs: intel-1
+    if: ${{ always() && needs.intel-1.result == 'abandoned' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      PARTE: 1/2
+    steps: *pasos
+
+  intel-2:
+    name: Mac Intel, parte 2 de 2
+    if: ${{ !startsWith(github.base_ref, 'spec/') }}
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      PARTE: 2/2
+    steps: *pasos
+
+  intel-2-otra:
+    name: Mac Intel, parte 2 de 2 (segundo intento)
+    needs: intel-2
+    if: ${{ always() && needs.intel-2.result == 'abandoned' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      PARTE: 2/2
+    steps: *pasos
+
+  mac:
+    name: Mac
+    if: ${{ !startsWith(github.base_ref, 'spec/') }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      PARTE: 1/1
+    steps: *pasos
+
+  mac-otra:
+    name: Mac (segundo intento)
+    needs: mac
+    if: ${{ always() && needs.mac.result == 'abandoned' }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      PARTE: 1/1
+    steps: *pasos
+
+  mac-tercera:
+    name: Mac (tercer intento)
+    needs: mac-otra
+    if: ${{ always() && needs.mac-otra.result == 'abandoned' }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      PARTE: 1/1
+    steps: *pasos
+
+  # Los checks que pide la protección de las ramas, con el nombre de siempre. Corre pase lo que pase (`always`): si se
+  # saltara, GitHub lo daría por bueno. Solo vale `success` en cada parte, en alguno de sus intentos.
+  comprobar:
+    needs: [linux, windows, intel-1, intel-1-otra, intel-2, intel-2-otra, mac, mac-otra, mac-tercera]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(startsWith(github.base_ref, 'spec/') && '["ubuntu-latest"]' || '["windows-latest", "macos-15-intel", "macos-15", "ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Todas las partes de ${{ matrix.os }} pasaron
+        env:
+          PARTES: ${{ toJSON(needs) }}
+          SISTEMA: ${{ matrix.os }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$PARTES"
+          # Bien si alguno de estos trabajos (los intentos de una misma parte) terminó bien.
+          paso() {
+            for t in "$@"; do
+              if [ "$(jq -r --arg t "$t" '.[$t].result' <<< "$PARTES")" = success ]; then return 0; fi
+            done
+            echo "::error::$SISTEMA: no pasó $1"
+            return 1
+          }
+          case "$SISTEMA" in
+            ubuntu-latest) paso linux ;;
+            windows-latest) paso windows ;;
+            macos-15-intel) paso intel-1 intel-1-otra && paso intel-2 intel-2-otra ;;
+            macos-15) paso mac mac-otra mac-tercera ;;
+            *) echo "::error::sistema desconocido: $SISTEMA"; exit 1 ;;
+          esac
