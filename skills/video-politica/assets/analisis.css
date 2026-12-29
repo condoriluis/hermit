@@ -112,6 +112,7 @@
 
 .po-pin-letra { font: 400 42px var(--po-subtitulos), sans-serif; fill: #fff; text-anchor: middle; }
 
-/* ---- los subtítulos: en cada lugar, con su propia sombra debajo ---------------------------------------- */
-.po-subs { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; text-transform: uppercase; font-weight: 700; word-spacing: 0.14em; font-family: var(--po-subtitulos), "Arial Black", sans-serif; line-height: 1.2; paint-order: stroke fill; color: #fff; -webkit-text-stroke: 10px #000; text-shadow: 0 6px 18px var(--po-sombra), 0 0 40px var(--po-sombra), 0 0 80px var(--po-sombra), 0 0 110px var(--po-sombra); }
+/* ---- los subtítulos: en su placa, para que se lean igual sobre la mesa que sobre un papel blanco ------------------- */
+.po-pie-video { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
+.po-subs { padding: 0.12em 0.46em; margin: -0.12em 0; background: rgba(12, 11, 12, 0.9); color: #fff; white-space: nowrap; text-transform: uppercase; font-weight: 700; word-spacing: 0.14em; line-height: 1.2; font-family: var(--po-subtitulos), "Arial Black", sans-serif; }
 .po-subs .num { color: var(--po-vivo); }
