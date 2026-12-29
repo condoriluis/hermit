@@ -96,7 +96,7 @@ Comprueba la ruta afectada en `https://hermit-licencias.myhermit.workers.dev`. E
 `main` y `venta`; subir la app no actualiza el Worker. Los nombres de sus secretos están en la cabecera de su configuración.
 
 Las visitas de myhermit.vercel.app y sus descargas las cuenta el mismo Worker (`licencias/src/estadisticas.ts`, tabla
-`visitas`): la landing avisa con `POST /mide` y `/descargar` anota cada binario servido. El marcador del panel es
+`visitas`): la página de venta avisa con `POST /mide` y `/descargar` anota cada binario servido. El marcador del panel es
 `/panel#llave=…` con la llave `PUBLICAR`: el fragmento no llega al servidor, y la página guarda la llave en la sesión
 del navegador y la borra de la barra (también se puede escribir en su campo). Los datos, `/estadisticas/datos`, piden
 la llave en `Authorization: Bearer`; sin ella, con otra o con `?llave=`, 401.
@@ -114,17 +114,11 @@ solo afecta al servidor local. `scripts/nube.mjs` usa una sesión de Cloudflare 
 `npm run nube -- login` o `npm run licencias -- login` la abre. La cuenta de Cloudflare no va en el repo: es la variable
 `HERMIT_CLOUDFLARE_CUENTA` (su id) de quien despliega.
 
-## Página de venta: landing/
+## Página de venta
 
-`myhermit.vercel.app` es `landing/` de **este** repo: un proyecto Next.js (App Router) con TypeScript y Tailwind, sin
-paso propio en Actions. Lo despliega Vercel desde este repo, con el **Root Directory** fijado en `landing`; no hay
-`vercel.json` ni workflow, así que basta con que `landing/` entre a la rama que sigue Vercel para que reconstruya la
-página.
+`myhermit.vercel.app` vive en su propio repo privado, `condoriluis/Hermit-landing`: un proyecto Next.js que Vercel
+despliega solo. Se cambia allí; nada de este repo la actualiza, tampoco desplegar `licencias/` ni publicar una versión.
+Los instaladores no viven en la página: los sirve el cobro (`licencias/`, ruta `/descargar`).
 
-Para probarla en local, desde `landing/`: `npm ci` y `npm run dev` (copia `.env.example` a `.env.local` si quieres
-apuntar a otro Worker o cambiar el QR). Los instaladores no viven aquí: los sirve el cobro (`licencias/`, ruta
-`/descargar`) y `landing/lib/descargas.ts` arma los enlaces.
-
-Comprueba el despliegue de Vercel y la página publicada en `https://myhermit.vercel.app`, incluidos los enlaces de descarga
-y pago que hayas cambiado. Cambiar `landing/` en este repo la actualiza; desplegar `licencias/` o publicar una versión de
-la app no la tocan.
+Tras cambiarla, comprueba el despliegue de Vercel y la página publicada en `https://myhermit.vercel.app`, incluidos los
+enlaces de descarga y pago que hayas tocado.

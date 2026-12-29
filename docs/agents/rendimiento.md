@@ -650,8 +650,8 @@ del sistema. Mediana de 5, en dos rondas alternadas:
 
 - Leer por trozos de 256 KB en vez del archivo entero ganaba un 8 % más: no vale el código.
 
-Lo demás, con los mismos datos y `npm run medir-datos` (medianas). Son la vara para decidir SQLite, a falta de los números
-de una Hermit de verdad:
+Lo demás, con los mismos datos y `npm run medir-datos` (medianas). Son la vara para decidir SQLite, junto a los números
+de una Hermit de verdad, abajo:
 
 | Qué                                                         | Tiempo            |
 | ----------------------------------------------------------- | ----------------- |
@@ -663,8 +663,22 @@ de una Hermit de verdad:
 | Guardar una ficha (493 B), sin y con `fsync`                | 0,08 ms · 0,18 ms |
 | Guardar 901 KB, sin y con `fsync`                           | 0,95 ms · 1,2 ms  |
 
-- El `fsync` de esta máquina virtual no dice lo que cuesta en un disco de verdad: ese número sale de correrlo en la
-  computadora del usuario.
+- El `fsync` de esta máquina virtual no dice lo que cuesta en un disco de verdad: abajo, en la computadora del usuario.
+
+En una Hermit de verdad, la instalada del usuario (29 de diciembre, Windows 11, i5-12400, Node 22.23.2), con
+`npm run medir-datos` (medianas):
+
+| Qué                                              | Tiempo            |
+| ------------------------------------------------ | ----------------- |
+| Cargar las fichas de sus 8 hilos                 | 0,78 ms           |
+| Buscar en 9,5 MB de historiales                  | 7,46 ms           |
+| Leer · convertir la cola de redes, de 25         | 0,29 ms · 0,03 ms |
+| Guardar esa cola (18,3 KB), sin y con `fsync`    | 0,82 ms · 2,93 ms |
+| Guardar una ficha (457 B), sin y con `fsync`     | 0,65 ms · 4,94 ms |
+
+**SQLite no entra** (decisión del dueño, Spec 7, #6): no ganaría nada que se note, y pasar los hilos y las colas de la
+gente a otro formato tiene su riesgo. `guardar()` sigue sin `fsync`: ya escribe a un temporal y reemplaza. Si los datos de
+alguien se vuelven lentos, el mismo script dice dónde.
 
 ## Lo que escribe el agente no dibuja el Editor (Spec 20.K, diciembre, Linux, 4 núcleos, sin GPU)
 
