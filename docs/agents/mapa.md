@@ -245,7 +245,8 @@ Este es el mapa:
   de video-base.
 - `python/procesos/`: lo que las skills corren con el Python de Hermit (transcribir la voz o un video ajeno), lanzado por
   `proceso()` de `hermit.py` o `comun.py`. Con NVIDIA transcribe Whisper, ya cargado en `video-base/scripts/voz_viva.py`
-  (ADR 0008); sin ella, Parakeet y `alineador.py` (`parakeet.py` dice cuál y por qué).
+  (ADR 0008); sin ella, Parakeet y `alineador.py` (`parakeet.py` dice cuál y por qué). Con `idioma: "en"` va en inglés, con
+  su alineador, que `transcribir.py` baja la primera vez (`alineador()` de `hermit.py` da las dos opciones).
 - `server/cuenta.ts`, `server/version.ts` y `server/opciones.ts`: la cuenta de Claude, la versión de Claude y de Codex
   (la que trae Hermit: se ponen al día al subirlas en package.json y publicar) y las credenciales de YouTube e Instagram (en las variables de entorno del usuario).
   `server/acceso.ts`: si Claude y Codex pagan con la suscripción o con una llave de API (Opciones → Agentes), guardada en
