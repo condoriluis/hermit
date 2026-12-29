@@ -616,9 +616,22 @@ test('un lugar al que se vuelve mucho cambia de lado, de luz y de sitio desde do
         html.some((h) => h.includes(`nr-visita v${v}`)),
         `${formato}: luz ${v}`
       )
+    // Las rayas de la persiana caen en la pared, detrás de la gente: encima de todo le cruzaban la cara.
+    const rayada = html.filter((h) => h.includes('nr-visita v3'))
+    for (const h of rayada) {
+      assert.match(h, /class="nr-plano nr-persiana" id="m\d+persiana"/)
+      const gente = h.search(/id="m\d+g0/)
+      if (gente >= 0) assert.ok(h.indexOf('nr-persiana') < gente, 'la persiana va delante de la gente')
+    }
+    assert.ok(rayada.some((h) => /id="m\d+g0/.test(h)))
     // Desde detrás de algo y por encima de un hombro; lo que tapa se quita en el corte, no a la vista.
     assert.ok(html.some((h) => h.includes('class="nr-ante"')) && html.some((h) => h.includes('class="nr-ante hombro"')))
   }
+})
+
+test('ninguna luz de las que van encima de todo tiene rayas', () => {
+  const css = readFileSync(join(SKILL, 'assets', 'mundo.css'), 'utf8')
+  assert.doesNotMatch(css, /\.nr-visita[^{]*\{[^}]*repeating-linear-gradient/)
 })
 
 test('`desde` pide a alguien que esté en escena y que mire a otro', () => {
