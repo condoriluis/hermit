@@ -235,7 +235,7 @@ def aplasta(o):
     else:
         _responde(o, el, o.g, "aplastado")
     b.rebota(o.g)
-    o.golpe(o.g, x=L * 0.52, y=0.08, fuerza=1.6, pum=True, z=370)
+    o.golpe(o.g, x=L * 0.52, y=0.08, fuerza=1.6, pum=True)
     o.polvo(o.g, L * 0.52 - 0.3, 0.03)
     o.polvo(o.g, L * 0.52 + 0.3, 0.03)
     yo.a(o.g, 0.12, "power2.out", y=-o.u * 0.16)
@@ -396,7 +396,7 @@ def discute(o):
         quien, s = (yo, 1) if i % 2 == 0 else (el, -1)
         quien.a(t, 0.1, "power3.out", x=s * o.u * 0.09, rotation=s * 5)
         quien.a(t + 0.12, 0.35, "back.out(2)", x=0, rotation=0)
-        o.grunido(t + 0.05, min(o.t1, t + 0.8), x=-s * L * (0.42 if o.v else 0.5), y=1.18 if not (quien.objeto) else 0.72, i=i, mira=s)
+        o.grunido(t + 0.05, min(o.t1, t + 0.8), quien, i)
     if o.e.get("que"):
         c = o.cosa(o.e["que"], x=0, y=0.62, alto=1.2, z=40, centro=True)
         c.nervioso(o.t0, o.t1)
