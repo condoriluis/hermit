@@ -47,7 +47,7 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
 
 ## En marcha
 
-Nada: no hay ramas a medias. Quedan dos specs, y las dos esperan al dueño: 13 (#12) y 16 (#17).
+Nada: no hay ramas a medias. Quedan dos specs: 13 (#12), que espera al dueño, y 16 (#17), aplazada.
 
 ## Falta para ofrecer el inglés en esos tres estilos
 
@@ -66,9 +66,8 @@ voz en inglés ya se mide (#796).
   datos de los ejemplos de los dos últimos se leyeron solo en extractos: se comprueban antes de publicarlos.
 - Renderizar «Datos animados» y «Stickman» en un Windows de verdad: #784 se probó en Linux, con un disco que no distingue
   mayúsculas.
-- Spec 16 (#17), la firma de Windows: enviar el mensaje a SignPath y esperar su respuesta. Si aceptan, el SDK del agente
-  sale del instalador, se firma en `venta.yml` y se escriben la política de firma y la de privacidad. Si no, otro
-  certificado, de pago.
+- Spec 16 (#17), la firma de Windows: aplazada por el dueño (29 de diciembre) hasta tener más comunidad. La licencia ya
+  está; sin firma, Windows avisa al instalar. Lo que hace falta para retomarla está en la issue.
 - La página de venta todavía dice Commons Clause: se cambia, en su repo, con la primera versión de la licencia nueva.
 - El Diff: la escena del diagrama queda casi quieta. Moverla es tocar su `plantilla/`, que solo cambia con su permiso.
 - Antes de una versión para clientes, en su computadora: instalar y abrir Hermit por primera vez en español y en inglés,
