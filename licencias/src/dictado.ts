@@ -27,8 +27,9 @@ import { apoya, vigencia, CLAVE, EQUIPO } from './licencias.ts'
 import type { Idioma } from './textos.ts'
 
 const PROYECTOS = 'https://api.deepgram.com/v1/projects'
-const VIVO =
-  'https://api.deepgram.com/v1/listen?model=nova-3&language=multi&language_hint=es&smart_format=true&interim_results=true&endpointing=300'
+/** Entiende varios idiomas a la vez; `language_hint` es el que se espera: el de la app, y español si no lo dice. */
+const vivo = (idioma?: Idioma) =>
+  `https://api.deepgram.com/v1/listen?model=nova-3&language=multi&language_hint=${idioma === 'en' ? 'en' : 'es'}&smart_format=true&interim_results=true&endpointing=300`
 export const MAX_SEGUNDOS = 80
 export const MAX_BYTES = 12 * 1024 * 1024
 /** Un dictado marcado abierto hace más que esto se da por perdido (se cayó el Worker que lo llevaba). */
@@ -172,10 +173,15 @@ export async function abrirDeepgram(
   env: Env,
   llaves: Llave[],
   agotadas: Map<string, number>,
-  o: { abrir?: (valor: string) => Promise<Response>; saldo?: (l: Llave) => Promise<number | undefined> } = {}
+  o: {
+    abrir?: (valor: string) => Promise<Response>
+    saldo?: (l: Llave) => Promise<number | undefined>
+    idioma?: Idioma
+  } = {}
 ) {
   const abrir =
-    o.abrir ?? ((valor: string) => fetch(VIVO, { headers: { Upgrade: 'websocket', Authorization: `Token ${valor}` } }))
+    o.abrir ??
+    ((valor: string) => fetch(vivo(o.idioma), { headers: { Upgrade: 'websocket', Authorization: `Token ${valor}` } }))
   const saldo = o.saldo ?? ((l: Llave) => saldoDe(l))
   const minimo = saldoMinimoDe(env)
   const marcar = async (l: Llave) => {
@@ -300,7 +306,7 @@ export async function panelDictado(
   }
 }
 
-/** `idioma`, si quien pide lo dijo: en él van los errores que salen por el WebSocket ya abierto. */
+/** `idioma`, si quien pide lo dijo: el que se espera oír y en el que van los errores que salen por el WebSocket ya abierto. */
 export async function dictado(
   req: Request,
   env: Env,
@@ -356,7 +362,7 @@ export async function dictado(
   if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') throw rechazo(426, 'licencias.dictadoWebSocket')
   const no = impedimento(uso, tope, q.creador, ahora)
   if (no) throw no
-  const remoto = await abrirDeepgram(env, llaves, agotadas)
+  const remoto = await abrirDeepgram(env, llaves, agotadas, { idioma })
   await env.DB.prepare(
     'INSERT INTO dictado_uso (externo, dia, segundos, abierto) VALUES (?, ?, 0, ?) ON CONFLICT (externo, dia) DO UPDATE SET abierto = excluded.abierto'
   )
