@@ -38,6 +38,14 @@ const cierraEnEspanol = (w: string) => /[.,:…]$|[?!]["”’»)]*$/.test(w) &&
 /** Si el grupo de subtítulos se corta después de esta palabra. */
 export const cierraGrupo = (w: string) => (INGLES ? /[.,:;?!…]["”’)]*$/.test(w) && !ABREVIATURA.test(w) : cierraEnEspanol(w));
 
+// Lo que no se separa de lo que sigue: un tratamiento de su nombre («Dr. Smith»), una inicial de su apellido («F. Kennedy»)
+// y las dos mitades de una abreviatura («EE. UU.», «p. m.»).
+const TITULO = /^["“‘(]*(?:Mr|Mrs|Ms|Dr|St|vs)\.$/;
+const INICIAL = /^["“«(¿¡]*[A-Z]\.$/;
+/** Si estas dos palabras seguidas van en el mismo subtítulo. */
+export const vanJuntas = (w: string, sigue: string) =>
+  (INGLES ? TITULO : TRATO).test(w) || (INICIAL.test(w) && /^[A-ZÁÉÍÓÚÑ]/.test(sigue)) || (!INGLES && LETRAS.test(w) && LETRAS.test(sigue));
+
 /** La palabra como se ve en el subtítulo, sin su punto ni su coma. */
 export const sinSignos = (w: string) =>
   INGLES ? (ABREVIATURA.test(w) ? w : w.replace(/(?<!\.)[.,](?=["”’)]*$)/, "")) : w.replace(/[.,]$/, "");

@@ -340,7 +340,7 @@ test('en español, `?` y `!` cierran un subtítulo y el punto de una abreviatura
     ['¿Qué? ¡Sí! Costó mil.', '¿Qué?', '¡Sí!', 'Costó mil.'],
     ['Dijo «¡no!» y salió. ¿Y “qué?” Nada.', 'Dijo «¡no!»', 'y salió.', '¿Y “qué?”', 'Nada.'],
     ['el Dr. García llega.', 'el Dr. García', 'llega.'],
-    ['la Sra. Ruiz, doña de EE. UU. desde 1920.', 'la Sra. Ruiz,', 'doña de EE.', 'UU. desde 1920.'],
+    ['la Sra. Ruiz, doña de EE. UU. desde 1920.', 'la Sra. Ruiz,', 'doña de', 'EE. UU.', 'desde 1920.'],
     ['En EE. UU. nadie. En EE.UU. todos.', 'En EE. UU.', 'nadie.', 'En EE.UU. todos.'],
     ['John F. Kennedy murió a. C. o d. C. nunca.', 'John F. Kennedy', 'murió a. C.', 'o d. C.', 'nunca.'],
     ['a las 8 p. m. salió.', 'a las 8', 'p. m. salió.'],
@@ -361,4 +361,17 @@ test('en español, `?` y `!` cierran un subtítulo y el punto de una abreviatura
     ['Mira: uno, dos; tres «cuatro.» cinco', 'Mira:', 'uno,', 'dos; tres', '«cuatro.»', 'cinco']
   ])
     assert.deepEqual(await grupos(dice), van)
+})
+
+test('un subtítulo no separa un tratamiento de su nombre ni deja una palabra corta sola al final', async () => {
+  for (const [idioma, dice, ...van] of [
+    ['"en"', 'He left with Dr. Jones.', 'He left with', 'Dr. Jones.'],
+    ['"en"', 'She gave him food.', 'She gave', 'him food.'],
+    [undefined, 'Vio a la Sra. Ruiz.', 'Vio a la', 'Sra. Ruiz.'],
+    [undefined, 'Bruno levanta las manos.', 'Bruno levanta', 'las manos.'],
+    // Una palabra larga se lee sola, y la de antes no se queda corta y sola por acompañar a otra.
+    [undefined, 'Llevaba 3 días perdido.', 'Llevaba 3 días', 'perdido.'],
+    [undefined, 'Es extraordinario eso.', 'Es', 'extraordinario', 'eso.']
+  ] as [string | undefined, string, ...string[]][])
+    assert.deepEqual((await plantilla(idioma, dice)).grupos, van)
 })
