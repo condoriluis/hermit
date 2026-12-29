@@ -3,6 +3,7 @@ import { type Dicho, errorDe } from '../shared/errores.ts'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, join, relative, resolve, sep } from 'node:path'
+import type { IdiomaPieza } from '../shared/idioma.ts'
 import type { EstiloSubtitulos, OpcionesSubtitulos, Renglon, TrabajoSubtitulos } from '../shared/subtitulos.ts'
 import { OPCIONES_SUBTITULOS } from '../shared/subtitulos.ts'
 import { dos, tiempoSrt } from '../shared/formato.ts'
@@ -323,12 +324,22 @@ type Aviso = Dicho & { texto: string }
 export interface Dependencias {
   /** La carpeta del video de un hilo, o undefined si el hilo no tiene. */
   carpeta(sessionId: string): string | undefined
+  /** El idioma de lo que se hizo en ese hilo; sin él, español. */
+  idioma?(sessionId: string): IdiomaPieza | undefined
   /** La carpeta de `video-base/scripts`, donde está `palabras.py`. */
   scripts: string
   /** El Python de Hermit, o null si aún no se bajó. */
   python(): string | null
   banderas: string[]
 }
+
+/** Con qué se piden las palabras de un video a `palabras.py`: en inglés lo dice; en español, como siempre. */
+export const pedirPalabras = (scripts: string, video: string, salida: string, idioma?: IdiomaPieza) => [
+  join(scripts, 'palabras.py'),
+  video,
+  salida,
+  ...(idioma === 'en' ? ['--idioma', 'en'] : [])
+]
 
 export function subtitulos(d: Dependencias) {
   /** El que trabaja ahora (por la ruta entera del video): su estado va en cada consulta, dicho en el idioma de entonces. */
@@ -346,6 +357,7 @@ export function subtitulos(d: Dependencias) {
     const dir = join(carpeta, 'subtitulos', nombre)
     return {
       carpeta,
+      idioma: d.idioma?.(sessionId),
       video,
       dir,
       json: join(dir, 'subtitulos.json'),
@@ -469,10 +481,11 @@ export function subtitulos(d: Dependencias) {
     const salida = join(l.dir, 'palabras.json')
     const r = await correr(
       python,
-      [...d.banderas, join(d.scripts, 'palabras.py'), l.video, salida],
+      [...d.banderas, ...pedirPalabras(d.scripts, l.video, salida, l.idioma)],
       l.dir,
       (linea) => {
-        if (actual && /^(Transcrib|Esperando)/.test(linea)) actual.aviso = { texto: linea, ...dePython(linea) }
+        if (actual && /^(Transcrib|Esperando|Bajo una sola vez|No se pudo bajar)/.test(linea))
+          actual.aviso = { texto: linea, ...dePython(linea) }
       },
       {},
       LIMITE_PYTHON

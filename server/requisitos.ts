@@ -241,12 +241,22 @@ export function motorHermit(): Motor | null {
 }
 
 /**
+ * Lo que contesta `check` de `modelos_transcripcion.py`: lo que falta para transcribir, lo que lo haría más rápido y el
+ * alineador del inglés, que no falta nunca (se baja con el primer video en inglés) y no viene en un motor sin torch.
+ */
+interface RevisionPython {
+  falta: string[]
+  mejora: string[]
+  ingles?: { listo: boolean; bytes: number }
+}
+
+/**
  * Lo que le falta al Python de Hermit (`falta`: módulos y modelos sin los que no transcribe) y lo que lo haría más rápido
  * (`mejora`: Parakeet, en uno sin NVIDIA que ya transcribe con Whisper), de `check()` de
  * `python/procesos/modelos_transcripcion.py`, que sabe los tamaños de los modelos. `null` si no hay Python de Hermit o no
  * se pudo mirar.
  */
-function revisarPythonHermit(app: string): Promise<{ falta: string[]; mejora: string[] } | null> {
+export function revisarPythonHermit(app: string): Promise<RevisionPython | null> {
   const python = rutaPythonHermit()
   const motor = motorHermit()
   if (!python || !motor) return Promise.resolve(null)
@@ -271,7 +281,7 @@ function revisarPythonHermit(app: string): Promise<{ falta: string[]; mejora: st
 const faltaAlPythonHermit = (app: string) => revisarPythonHermit(app).then((r) => r?.falta ?? null)
 
 /** Lo que haría más rápido al Python de Hermit (vacío si nada), o null si no hay o no se pudo mirar. */
-export const mejoraDelPythonHermit = (app: string) => revisarPythonHermit(app).then((r) => r?.mejora ?? null)
+const mejoraDelPythonHermit = (app: string) => revisarPythonHermit(app).then((r) => r?.mejora ?? null)
 
 /**
  * El Python de Hermit en una computadora nueva: un Python propio (python-build-standalone, sin tocar el del sistema) en

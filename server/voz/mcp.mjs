@@ -79,7 +79,8 @@ function contar(t) {
 
 const LLAMADAS = {
   async voces({ buscar } = {}) {
-    const e = await pedir('/api/voz')
+    // Con el hilo, las que hablan el idioma de su video.
+    const e = await pedir(HILO ? `/api/voz?hilo=${encodeURIComponent(HILO)}` : '/api/voz')
     const b = buscar?.toLowerCase()
     const lineas = []
     const deStudio = (e.voces ?? []).filter(

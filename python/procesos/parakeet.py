@@ -26,7 +26,7 @@ from pathlib import Path
 import numpy as np
 
 import modelos_transcripcion as models
-from cifras import en_letra
+from cifras import CURRENCIES, SCALES, en_letra, in_words
 
 SAMPLE_RATE = 16000
 # Con trozos de 15 s, Parakeet se equivocaba en más palabras del guion (97,5 % contra 98,3 % en una voz).
@@ -82,11 +82,13 @@ def cuts(voice: np.ndarray) -> list[tuple[int, int]]:
     return pieces
 
 
-def chunks(model, voice: np.ndarray, report: Callable[[float], None], numerals_in_words: bool = False, terms: list[str] | None = None) -> list[dict]:
+def chunks(model, voice: np.ndarray, report: Callable[[float], None], numerals_in_words: bool = False, terms: list[str] | None = None,
+           idioma: str = "es") -> list[dict]:
     """
     Los trozos transcritos, `{"start", "end", "words": [{"text", "start", "end"}]}`, en segundos desde el principio.
     `report` recibe cuánto lleva, de 0 a 1. Parakeet da el inicio de cada pieza de palabra; el final es el inicio de la
     siguiente, sin pasar de `WORD`. Con `terms`, los nombres mal escritos se corrigen (`with_terms`).
+    Parakeet reconoce solo en qué idioma se habla: `idioma` es en cuál se dicen las cifras.
     """
     pieces = cuts(voice)
     done = []
@@ -107,7 +109,7 @@ def chunks(model, voice: np.ndarray, report: Callable[[float], None], numerals_i
         if terms:
             words = with_terms(words, terms)
         if numerals_in_words:
-            words = spoken(words)
+            words = spoken(words, idioma)
         done.append({"start": a / SAMPLE_RATE, "end": end, "words": words})
         report(b / len(voice))
     return done
@@ -166,14 +168,27 @@ def with_terms(words: list[dict], terms: list[str]) -> list[dict]:
     return out
 
 
-def spoken(words: list[dict]) -> list[dict]:
+def with_scale(words: list[dict]) -> list[dict]:
+    """En inglés, una cifra con moneda y su «million» en una sola: «$1.5 million» se dice «one point five million dollars»."""
+    out: list[dict] = []
+    for w in words:
+        before = out[-1]["text"] if out else ""
+        if before[:1] in CURRENCIES and before[-1:].isdigit() and bare(w["text"]) in SCALES:
+            out[-1] = {**out[-1], "text": f"{before} {w['text']}", "end": w["end"]}
+        else:
+            out.append(w)
+    return out
+
+
+def spoken(words: list[dict], idioma: str = "es") -> list[dict]:
     """Las palabras con las cifras dichas con letra; las que salen de una cifra se reparten su tiempo."""
     out = []
-    for w in words:
+    say = in_words if idioma == "en" else en_letra
+    for w in with_scale(words) if idioma == "en" else words:
         if not any(c.isdigit() or c == "%" for c in w["text"]):
             out.append(w)
             continue
-        said = en_letra(w["text"]).split()
+        said = say(w["text"]).split()
         step = (w["end"] - w["start"]) / max(1, len(said))
         out += [{"text": s, "start": w["start"] + k * step, "end": w["start"] + (k + 1) * step} for k, s in enumerate(said)]
     return out

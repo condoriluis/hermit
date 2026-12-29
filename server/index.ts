@@ -217,6 +217,7 @@ const subtitular = subtitulos({
     const meta = sessions.meta(id)
     return meta && conEtapas(id) ? folderOf(meta) : undefined
   },
+  idioma: (id) => sessions.meta(id)?.idioma,
   scripts: join(carpetaSkill('video-base') ?? join(APP, 'skills', 'video-base'), 'scripts'),
   python: rutaPythonHermit,
   banderas: BANDERAS
@@ -235,7 +236,11 @@ const disco = espacio({
 // Opciones → Tu equipo: con qué transcribe la voz y cuánto tarda cada cosa en esta computadora.
 const maquina = equipo({ app: APP, ocupado }) // tu equipo
 // La voz de los videos, que los agentes piden a Hermit y Hermit genera en AI Studio con la cuenta de Google del usuario.
-const narrar = voz(APP, (hilo) => sessions.encargoDe(hilo)) // voz de AI Studio
+const narrar = voz(
+  APP,
+  (hilo) => sessions.encargoDe(hilo),
+  (hilo) => sessions.meta(hilo)?.idioma
+) // voz de AI Studio
 // La card «Artículos»: la API del blog de cada quien y su Cloudinary, en `data/articulos.json`.
 const blog = articulos(APP)
 // El editor de recortes de los videos de clips: quita ruidos del arranque/final de cada `esc-NN.mp4` y los une con
