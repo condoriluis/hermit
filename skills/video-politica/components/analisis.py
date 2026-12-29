@@ -175,16 +175,17 @@ class Toma:
             self.a_(f"#{i}", "y:34,opacity:0", "y:0,opacity:1", t + n * paso, 0.4)
 
     def llega(self, sel: str, t: float, giro: float = 0.0, n: int = 0) -> None:
-        """Un papel que cae en la mesa, a la manera de su lugar, y se queda con su `giro`; `n` cambia de lado de uno a otro."""
+        """Un papel que cae en la mesa, a la manera de su lugar, y se queda con su `giro`; `n` cambia de lado de uno a otro. Llega de
+        arriba o de un lado, nunca de abajo: ahí está el subtítulo."""
         g, lado = giro * self.diseno["giro"], 1 if n % 2 == 0 else -1
         if self.k == 0 and t <= 0.4:
             return self.a_(sel, f"rotation:{g}", f"rotation:{g}", 0, 0.1)
         desde, dura, curva = {
-            "desliza": (f"x:{lado * self.ancho * 0.6:.0f},y:{self.alto * 0.9:.0f},scale:1.06,rotation:{g + lado * 14}", 0.6, "power3.out"),
+            "desliza": (f"x:{lado * self.ancho * 0.75:.0f},y:{-self.alto * 0.7:.0f},scale:1.06,rotation:{g + lado * 14}", 0.6, "power3.out"),
             "encaja": (f"x:{lado * self.ancho * 1.05:.0f},y:0,scale:1,rotation:{g}", 0.5, "power4.out"),
             "baja": (f"x:0,y:{-self.alto:.0f},scale:1.25,rotation:{g + lado * 4}", 0.75, "power2.out"),
-            "golpea": (f"x:0,y:0,scale:1.5,rotation:{g}", 0.24, "power3.in"),
-            "cuelga": (f"x:0,y:{-self.alto * 0.4:.0f},scale:1.1,rotation:{g - lado * 20}", 0.7, "back.out(1.7)"),
+            "golpea": (f'x:0,y:0,scale:1.5,rotation:{g},transformOrigin:"50% 100%"', 0.24, "power3.in"),
+            "cuelga": (f'x:0,y:{-self.alto * 0.4:.0f},scale:1.1,rotation:{g - lado * 20},transformOrigin:"50% 0%"', 0.6, "power3.out"),
         }[self.diseno["llega"]]
         self.a_(sel, desde, f"x:0,y:0,scale:1,rotation:{g}", t, dura, curva)
         # Hasta que llega no se ve, ni en el paso de una escena a otra; y no se posa a medio aparecer.
@@ -364,7 +365,8 @@ class Toma:
         """Lo que hay siempre en la mesa de quien trabaja con papeles: una carpeta con lo que ya se vio, hacia el borde, y un lápiz."""
         s = ""
         if carpeta:
-            cx, cy, w, h, g = (-150, 1500, 760, 560, -8) if self.v else (-330, 640, 620, 560, -7)
+            # Fuera del subtítulo: debajo de él en vertical, a su izquierda en horizontal.
+            cx, cy, w, h, g = (-150, 1610, 760, 560, -8) if self.v else (-430, 640, 620, 560, -7)
             s += f'<g transform="translate({cx} {cy}) rotate({g})">{objetos.cruza(t, self.diseno["cruza"][2], w, h)}</g>'
         x, y = (690, 1790) if self.v else (1560, 900)
         s += (f'<g transform="translate({x} {y}) rotate(-24)"><path d="M10 26H420L470 44L420 62H10Z" fill="#000" opacity="0.35"/><path fill="{self.color["acento"]}" d="M0 0H390V14H0Z"/><path fill="#000" opacity="0.18" d="M0 24H390V36H0Z"/>'
@@ -506,7 +508,7 @@ def _frase(o: Toma, texto: str, claro: str | None, t: float) -> None:
         html, _, na = o.pila([("po-claro", claro, 56, 3)], 620, 230)
         o.capa(f'<div class="po-nota" id="{nota}">{html}</div>', 7, "tarjeta", x + w - 700, y + alto + 70, 700, na + 64)
         cuando = min(o.dura - 1.2, t + 1.7)
-        o.a_(f"#{nota}", "x:260,y:120,opacity:0,rotation:9", f"x:0,y:0,opacity:1,rotation:{2.2 * o.diseno['giro']}", cuando, 0.45, "power3.out")
+        o.a_(f"#{nota}", "x:300,y:-120,opacity:0,rotation:9", f"x:0,y:0,opacity:1,rotation:{2.2 * o.diseno['giro']}", cuando, 0.45, "power3.out")
         o.suena(cuando + 0.15, "papel_1", 0.12)
 
 
@@ -833,7 +835,7 @@ def quien(o: Toma, srcs: list[str]) -> None:
         abajo[k] = fy + alto + 40
         html += f'<div class="po-placa{" po-se-va" if k == "paga" and o.v and "recibe" in van else ""}" id="{ficha}" style="left:{fx}px;top:{fy}px;width:{fw}px;height:{alto + 40:.0f}px">{letras}</div>'
         o.caja(fx, fy, fw, alto + 40, entra[k] + 0.3, entra["recibe"] if k == "paga" and o.v and "recibe" in van else math.inf)
-        o.a_(f"#{ficha}", "y:40,opacity:0", "y:0,opacity:1", entra[k] + 0.3, 0.35)
+        o.a_(f"#{ficha}", "y:-40,opacity:0", "y:0,opacity:1", entra[k] + 0.3, 0.35)
         if k == "paga" and o.v and "recibe" in van:
             o.a_(f"#{ficha}", "x:0", "x:-620,immediateRender:false", max(entra["paga"] + 1.2, entra["recibe"] - 0.15), 0.35, "power2.in")
     # El dinero está en la mesa desde el principio, delante de quien decide: quien paga lo aumenta y quien recibe se lo lleva.
@@ -993,7 +995,7 @@ def declaracion(o: Toma, srcs: list[str]) -> None:
         o.suena(max(0.1, lee - 0.25), "luz_1", 0.12)
     t = min(o.dura - 1.4, max(lee + 1.6, o.dura * 0.5))
     lado = -1 if o.diseno["llega"] != "cuelga" else 1
-    o.a_(f"#{ficha}", f"x:{lado * o.ancho},y:80,rotation:-8,opacity:0", f"x:0,y:0,opacity:1,rotation:{1.1 * o.diseno['giro']}", t, 0.55, "power3.out")
+    o.a_(f"#{ficha}", f"x:{lado * o.ancho},y:-140,rotation:-8,opacity:0", f"x:0,y:0,opacity:1,rotation:{1.1 * o.diseno['giro']}", t, 0.55, "power3.out")
     o.suena(t + 0.2, "papel_1", 0.13)
     o.caja(nx, ny, nw, hc + 50, t)
     medio, fondo = x + w / 2, max(y + h, ny + hc + 50)
@@ -1049,7 +1051,7 @@ def mapa(o: Toma, srcs: list[str]) -> None:
         html += (f'<div class="po-placa" id="{ficha}" style="left:{cx_}px;top:{cy_}px;width:{cw}px;height:160px;padding-left:180px"><svg class="po-reloj" viewBox="-80 -80 160 160">{svg}</svg>{dice}</div>')
         puestos.append((cx_, cy_, cw, 170))
         o.caja(cx_, cy_, cw, 160, t)
-        o.a_(f"#{ficha}", "y:60,opacity:0", "y:0,opacity:1", t, 0.4)
+        o.a_(f"#{ficha}", "y:-60,opacity:0", "y:0,opacity:1", t, 0.4)
         o.a_(f"#{aguja}", "rotation:0", "rotation:360", t + 0.3, max(1.0, o.dura - t - 0.5), f"steps({max(12, round((o.dura - t) * 8))})")
         if cruza_["en"] == "ferri":
             i = o.c.uid("ferri")
@@ -1116,7 +1118,7 @@ def foto(o: Toma, srcs: list[str]) -> None:
     if o.k:
         o.a_(f"#{ids[0]}", "opacity:0", "opacity:1", 0.35, 0.2, "none")
     if len(ids) > 1:
-        o.a_(f"#{ids[1]}", "opacity:0,y:50", "opacity:1,y:0", entra + 0.3, 0.45)
+        o.a_(f"#{ids[1]}", "opacity:0,y:-50", "opacity:1,y:0", entra + 0.3, 0.45)
 
 
 def version(o: Toma, srcs: list[str]) -> None:
@@ -1156,7 +1158,7 @@ def version(o: Toma, srcs: list[str]) -> None:
     contada = bool(partes and partes[0][0] == "cifra" and partes[0][1].get("dibujo"))
     fin = y + ha + hb
     cerca = o.mira(1.05 if o.v else 1.02, medio, y + ha + hb * 0.45, fin)
-    planos = [(0, 1.0 if o.v else 1.06, medio, y + ha * 0.6, 0), (lee, 1.0, medio, y + (ha + hb) * 0.5, 0.7), (lee + 1.6, *cerca, 0.9)]
+    planos = [(0, 1.0 if o.v else 1.06, medio, y + ha * 0.6, 0), (max(0.0, lee - 0.75), 1.0, medio, y + (ha + hb) * 0.5, 0.7), (lee + 1.6, *cerca, 0.9)]
     if lee > 3:
         # Mientras se dice quién responde, su nombre y su sello.
         planos.insert(1, (lee * 0.42, 1.12 if o.v else 1.45, medio, y + ha * 0.5 + (0 if o.v else 60), 0.8))
@@ -1173,7 +1175,7 @@ def version(o: Toma, srcs: list[str]) -> None:
             i, nw = o.c.uid("nota"), 820 if o.v else 860
             html, _, na = o.pila([("po-antetitulo", o.r["su_cifra"], 42, 1), ("po-numero", p["valor"], 170, 1, {"titulo": True, "alto": 1.0}), ("po-claro", p["que"], 52, 2, {"aire": 2})], nw - 90, 400)
             o.capa(f'<div class="po-nota" id="{i}">{html}</div>', 6, "tarjeta", *((130, 860 - na / 2) if o.v else (980, 470 - na / 2)), nw, na + 64)
-            o.a_(f"#{i}", f"x:{o.ancho},y:120,rotation:12", f"x:0,y:0,rotation:{1.8 * o.diseno['giro']}", t, 0.5, "power3.out")
+            o.a_(f"#{i}", f"x:{o.ancho},y:-120,rotation:12", f"x:0,y:0,rotation:{1.8 * o.diseno['giro']}", t, 0.5, "power3.out")
             o.suena(t + 0.15, "papel_1", 0.14)
         partes, cuando, pie = partes[1:], cuando[1:], 1010 if o.v else 640
     for j, ((k, p), t) in enumerate(zip(partes, cuando)):
@@ -1191,7 +1193,7 @@ def version(o: Toma, srcs: list[str]) -> None:
             html, _, na = o.pila([("po-antetitulo", o.r["datos"], 42, 1), ("po-claro", p["texto"], 60, 4, {"aire": 6})], nw - 100, 330)
             nx, ny = ((o.ancho - nw) / 2, min(pie, 1290 - na - 80)) if o.v else (o.ancho - nw - 90, min(pie, 900 - na - 80))
             o.capa(f'<div class="po-tira po-tira-datos" id="{i}">{html}</div>', 9, "tarjeta", nx, ny, nw, na + 80)
-            o.a_(f"#{i}", "y:700,opacity:0,rotation:7", f"y:0,opacity:1,rotation:{-1.4 * o.diseno['giro']}", t, 0.5, "power3.out")
+            o.a_(f"#{i}", f"x:{o.ancho},y:-120,rotation:7", f"x:0,y:0,rotation:{-1.4 * o.diseno['giro']}", t, 0.5, "power3.out")
         o.suena(t + 0.15, "papel_1", 0.14)
     o.franja() if not o.lleva_sello else None
 
@@ -1289,17 +1291,19 @@ def cierre(o: Toma, srcs: list[str]) -> None:
     t = o.golpe(n, max(entra[-1] + 0.8, min(1.4, o.dura * 0.4)))
     pw, tope = (980, 500) if o.v else (1700, 330)
     preg, ids, hp = o.pila([("po-pregunta", d["pregunta"]["texto"], 92 if o.v else 88, 5 if o.v else 3, {"titulo": True})], pw - 120, tope - 90)
-    px, py = (o.ancho - pw) / 2, (1345 - hp - 80 if o.v else 915 - hp - 70)
-    # Sus renglones acaban antes del subtítulo.
-    escrito = lambda w, h, n: "" if o.v else objetos.renglones(w * 0.76, h * 0.16, n, mezcla(o.color["papel"], o.color["tinta"], 0.24), 58, w * 0.12)
-    papeles = (f'<g transform="translate({90 if o.v else 260} {900 if o.v else 560}) rotate(-5)">{objetos.hoja(taller, 640, 700)}{escrito(640, 700, 4)}</g><g transform="translate({420 if o.v else 1010} {980 if o.v else 600}) rotate(6)">{objetos.hoja(taller, 600, 760)}{escrito(600, 760, 3)}</g>')
+    px, py = (o.ancho - pw) / 2, (1322 - hp - 80 if o.v else 915 - hp - 70)
+    s = 1.08 if o.v else 1.16
+    # Las hojas del montón acaban, con su giro, antes del subtítulo, también con la cámara en su plano más cercano.
+    fondo = SUBTITULO["vertical" if o.v else "horizontal"][0] / (max(s, 1.1) * 1.03) - 8
+    hojas = ((120, 620, 640, -4), (400, 600, 660, 5)) if o.v else ((250, 760, 640, -4), (960, 700, 600, 5))
+    baja = lambda w, h, g: h * math.cos(math.radians(g)) + (w * math.sin(math.radians(g)) if g > 0 else 0)
+    papeles = "".join(f'<g transform="translate({x} {fondo - baja(w, h, g):.0f}) rotate({g})">{objetos.hoja(taller, w, h, 9)}</g>' for x, w, h, g in hojas)
     cam = o.mesa("cenital", taller, cosas=papeles + o.utiles(taller), html=html)
     tira = o.c.uid("tira")
     o.capa(f'<div class="po-tira po-la-pregunta" id="{tira}" style="height:{hp + 80:.0f}px"><div class="po-margen-tira">{preg}</div></div>', 6, "tarjeta", px, py, pw, hp + 80)
-    o.a_(f"#{tira}", f"y:{o.alto},rotation:6", f"y:0,rotation:{-0.8 * o.diseno['giro']}", t, 0.6, "power3.out")
+    o.a_(f"#{tira}", f"x:{o.ancho * 1.05:.0f},y:-110,rotation:5", f"x:0,y:0,rotation:{-0.8 * o.diseno['giro']}", t, 0.6, "power3.out")
     o.suena(t + 0.2, "papel_1", 0.15)
     bajo = 820 if o.v else 600
-    s = 1.08 if o.v else 1.16
     planos = [(0, 1.0, o.ancho / 2, o.alto / 2, 0)] + [(max(0.4, q + 0.05), *o.mira(s, *sitios[j], bajo), 0.6) for j, q in enumerate(entra)] + [(t - 0.1, 1.0, o.ancho / 2, o.alto / 2, 0.7)]
     o.camara(cam, planos, [(1.1, o.ancho / 2, 560 if o.v else 330), (1.0, o.ancho / 2, o.alto / 2)])
 
@@ -1333,12 +1337,13 @@ NOMBRES = {"documento": "Documento", "cifra": "Cifra", "antes_despues": "Antes y
 
 # ---------------------------------------------------------------------------------------------------- los subtítulos y el sonido
 
-# En mayúsculas, con una de las dos letras del diseño, hasta tres palabras. Se miden en un cuadro algo más angosto, para que en
+# En mayúsculas, con una de las dos letras del diseño, hasta tres palabras, y en su placa oscura (`.po-subs`): se leen igual sobre un
+# papel blanco, que la cámara puede pasar por ahí de camino. Se miden en un cuadro algo más angosto, para que en
 # vertical no lleguen a los botones de la derecha.
-SUBTITULO = {"vertical": (1352, 1446), "horizontal": (948, 1034)}  # dónde caen, de arriba abajo
+SUBTITULO = {"vertical": (1346, 1449), "horizontal": (948, 1038)}  # dónde cae su placa, de arriba abajo
 TAM_SUBS = {"vertical": 71, "horizontal": 62}
 ANCHO_SUBS = {"vertical": 1000, "horizontal": 1600}
-ABAJO_SUBS = {"vertical": 480, "horizontal": 54}
+ABAJO_SUBS = {"vertical": 480, "horizontal": 50}
 _CIFRA = re.compile(r"\d|^[$€£%]+$")
 
 
@@ -1362,14 +1367,15 @@ def subtitulos(c: Comp, lineas: list, formato: str, letra: str) -> None:
     # Lo que mide en mayúsculas; de la que no se sabe, como la más ancha.
     ancha = aspecto.FUENTES[letra][1].removesuffix(" mixta")
     ancha = ancha if ancha in EM else "Archivo Black"
-    for g in lineas:
-        ps = palabras_vistas(g, punto=False)
-        if ps[-1][1] - ps[0][0] < CUADRO:
-            continue
+    vistas = [ps for ps in (palabras_vistas(g, punto=False) for g in lineas) if ps[-1][1] - ps[0][0] >= CUADRO]
+    for ps, luego in zip(vistas, [*vistas[1:], None]):
         ini, fin, s = ps[0][0], ps[-1][1], c.uid("s")
+        # Entre dos líneas seguidas la placa no se apaga: parpadearía.
+        if luego and 0 < luego[0][0] - fin <= 0.3:
+            fin = luego[0][0]
         partes = " ".join(f'<span{" class=" + chr(34) + "num" + chr(34) if _CIFRA.search(t) else ""}>{esc(t)}</span>' for _, _, t in ps)
-        c.clip(ini, fin, f'<div class="po-subs" id="{s}" style="font-size:{tam}px;bottom:{ABAJO_SUBS[formato]}px"'
-                         f'{caja(ANCHO_SUBS[formato] - 120, tam, ancha)}>{partes}</div>', 90000, pieza="subtitulo", style="inset:0")
+        c.clip(ini, fin, f'<div class="po-pie-video" style="bottom:{ABAJO_SUBS[formato]}px"><div class="po-subs" id="{s}" style="font-size:{tam}px"'
+                         f'{caja(ANCHO_SUBS[formato] - 120, tam, ancha)}>{partes}</div></div>', 90000, pieza="subtitulo", style="inset:0")
 
 
 def cues_de(escenas_t: list[dict], leido: dict) -> list[tuple[float, str, float]]:

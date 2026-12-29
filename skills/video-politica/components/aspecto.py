@@ -83,7 +83,6 @@ def css(a: dict) -> str:
     aire = ((color["tinta"], marca, "rgba(252,251,246,.9)", "rgba(252,251,246,.72)", "rgba(255,252,244,.9)") if d["claro"]
             else ("#ffffff", color["vivo"], "rgba(0,0,0,.75)", "rgba(9,9,12,.5)", "rgba(8,8,10,.8)"))
     variables += "".join(f"--po-aire{k}:{v};" for k, v in zip(("", "-vivo", "-sombra", "-velo", "-franja"), aire))
-    variables += f"--po-sombra:rgba(0,0,0,{0.6 if d['claro'] else 0.72});"
     propio = (DISENOS_CSS / f"{a['diseno']}.css").read_text(encoding="utf-8")
     return (f'{caras}\n:root{{{variables}--po-titulo:"Pol {d["titulo"]}";--po-texto:"Pol {d["texto"]}";'
             f'--po-subtitulos:"Pol {d["subs"]}";}}\n{propio}')

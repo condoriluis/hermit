@@ -1108,7 +1108,7 @@ test('política: la cámara no se queda parada con una tarjeta cortada ni debajo
       for (const formato of FORMATOS)
         for (const aspecto of ASPECTOS) {
           const { doc } = armada(h.dir, formato, aspecto)
-          const [arriba, abajo] = formato === 'vertical' ? [1352, 1446] : [948, 1034]
+          const [arriba, abajo] = formato === 'vertical' ? [1346, 1449] : [948, 1038]
           const tweens = [
             ...doc.js.matchAll(/fromTo\("#(\w+)",\{(.*?)\},\{(.*?),duration:([\d.]+),ease:"([^"]*)"\},([\d.]+)\)/g)
           ].map(([, id, , hasta, dura, curva, t]) => ({
@@ -1173,4 +1173,179 @@ print(json.dumps([c.els[0]["html"], [[analisis._pie(k, n, 1060), min(1060 / n * 
   ]
   assert.doesNotMatch(textos.replace(/<[^>]*>/g, ''), /[«»“”"]/)
   for (const [aire, canto] of aires) assert.ok(aire - canto >= 30, `${aire} con un canto de ${canto}`)
+})
+
+/** Lo que cambia cada animación de una capa, con su segundo. */
+const animaciones = (js: string) =>
+  [...js.matchAll(/fromTo\("#(\w+)",\{(.*?)\},\{(.*?),duration:([\d.]+),ease:"([^"]*)"\},([\d.]+)\)/g)].map(
+    ([, id, desde, hasta]) => ({ id, desde, hasta })
+  )
+const valor = (s: string, k: string, si: number) =>
+  Number(new RegExp(`(?:^|[{,;])${k}:\\s*(-?[\\d.]+)`).exec(s)?.[1] ?? si)
+
+test('política: ningún papel entra cruzando el subtítulo, ni se queda en su franja, en ningún diseño', () => {
+  for (const cual of ['corta', 'larga'] as const) {
+    const h = analisis(cual)
+    try {
+      for (const formato of FORMATOS)
+        for (const aspecto of ASPECTOS) {
+          const { doc } = armada(h.dir, formato, aspecto)
+          const arriba = formato === 'vertical' ? 1346 : 948
+          const anima = animaciones(doc.js)
+          let medidos = 0
+          for (const capa of doc.clips) {
+            for (const [, clase, id, estilo] of capa.html.matchAll(
+              /<div class="(po-(?:papel|carta-toda|tira|nota|placa|copia|sobre)[^"]*)" id="(\w+)"(?: style="([^"]*)")?/g
+            )) {
+              // Lo que llena su capa mide lo que ella, menos una tira, que dice su alto.
+              const suyo = /left:/.test(estilo ?? '') ? estilo : capa.style
+              const [x, y, w] = ['left', 'top', 'width'].map((k) => valor(suyo, k, 0))
+              const alto = valor(estilo ?? '', 'height', valor(suyo, 'height', 0))
+              // Lo que ya está más abajo (en vertical, los objetos de la mesa) no es de este caso.
+              if (y + alto > arriba + 3) continue
+              for (const a of anima.filter((q) => q.id === id && /[{,]?(x|y|scale):/.test(q.desde))) {
+                medidos++
+                const desdeAbajo = /transformOrigin:"50% 100%"/.test(a.desde)
+                for (let k = 0; k <= 1; k += 0.05) {
+                  const va = (que: string, si: number) => {
+                    const [i, f] = [valor(a.desde, que, si), valor(a.hasta, que, si)]
+                    return i + (f - i) * k
+                  }
+                  const crece = desdeAbajo ? 0 : ((va('scale', 1) - 1) * alto) / 2
+                  const [dx, abajo] = [va('x', 0), y + alto + va('y', 0) + crece]
+                  if (x + dx > doc.ancho || x + dx + w < 0) continue
+                  assert.ok(
+                    abajo <= arriba + 5,
+                    `${cual} ${formato} ${aspecto.diseno}: ${clase} (${id}) llega a ${Math.round(abajo)} con ${JSON.stringify(a.desde)}`
+                  )
+                }
+              }
+            }
+            // Las hojas dibujadas en la mesa del cierre, con su giro.
+            if (!capa.html.includes('po-ficha-cierre')) continue
+            for (const [, x, y, giro, w, alto] of capa.html.matchAll(
+              /translate\(([-\d.]+) ([-\d.]+)\) rotate\(([-\d.]+)\)"><rect[^>]*\/><rect width="(\d+)" height="(\d+)" rx="2"/g
+            )) {
+              const r = (Number(giro) * Math.PI) / 180
+              // Un acta que asoma por debajo del subtítulo, o por la izquierda, donde él no llega, no lo toca.
+              if (Number(x) + Number(w) <= 220) continue
+              if (Number(y) - Number(w) * Math.abs(Math.sin(r)) >= doc.alto - 471) continue
+              // Con la cámara en su plano más cercano de esta escena.
+              const cerca = formato === 'vertical' ? 1.13 : 1.19
+              const abajo = (Number(y) + Number(alto) * Math.cos(r) + Math.max(0, Number(w) * Math.sin(r))) * cerca
+              medidos++
+              assert.ok(abajo <= arriba, `${cual} ${formato}: una hoja del cierre llega a ${Math.round(abajo)}`)
+            }
+          }
+          assert.ok(medidos > 15, `${cual} ${formato} ${aspecto.diseno}: solo ${medidos}`)
+        }
+    } finally {
+      h.borrar()
+    }
+  }
+})
+
+test('política: la carta de la otra versión se abre con la cámara ya quieta, no con sus letras bajo el subtítulo', () => {
+  const h = analisis('corta')
+  try {
+    const { doc } = armada(h.dir, 'horizontal', ASPECTOS[0])
+    const capa = doc.clips.find((c) => c.html.includes('po-pliego'))
+    const [cam, pliego] = [/class="po-cam" id="(\w+)"/, /po-pliego" id="(\w+)"/].map(
+      (r) => r.exec(capa?.html ?? '')?.[1]
+    )
+    const de = (id?: string) =>
+      [...doc.js.matchAll(/fromTo\("#(\w+)",.*?duration:([\d.]+),ease:"([^"]*)"\},([\d.]+)\)/g)]
+        .filter((m) => m[1] === id)
+        .map((m) => ({ curva: m[3], t: Number(m[4]), fin: Number(m[4]) + Number(m[2]) }))
+    const abre = de(pliego)[0].t
+    assert.ok(
+      !de(cam).some((m) => m.curva !== 'none' && m.t < abre + 0.4 && m.fin > abre + 0.05),
+      'la cámara va de camino'
+    )
+  } finally {
+    h.borrar()
+  }
+})
+
+/** El contraste de dos colores [r, g, b], como lo mide la norma. */
+const contraste = (a: number[], b: number[]) => {
+  const luz = (c: number[]) => {
+    const [r, g, z] = c.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * z
+  }
+  const [x, y] = [luz(a), luz(b)].sort((m, n) => n - m)
+  return (x + 0.05) / (y + 0.05)
+}
+
+/** Medido en los puntos de la imagen: lo que rodea a cada palabra contra su color, sobre un papel blanco y sobre uno negro. */
+test('política: el subtítulo se lee con 4,5:1 o más encima de un papel blanco, en cada diseño y color', {
+  skip: sinNavegador
+}, async () => {
+  const h = analisis('corta')
+  const navegador = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] })
+  try {
+    const page = await navegador.newPage({ viewport: { width: 1920, height: 1080 } })
+    page.setDefaultTimeout(ESPERA)
+    await page.addInitScript('globalThis.__name = (f) => f')
+    const colores = ['imprenta', 'pizarra', 'ladrillo', 'tiza', 'salvia', 'cielo']
+    let medidos = 0
+    for (const { diseno } of ASPECTOS)
+      for (const color of colores) {
+        const { doc } = armada(h.dir, 'horizontal', { diseno, color })
+        const capa = doc.clips.find((c) => c.pieza === 'subtitulo' && c.html.includes('class="num"'))
+        assert.ok(capa)
+        const css = doc.css.replace(/@font-face \{[^}]*\}/g, '')
+        for (const fondo of ['#ffffff', '#000000']) {
+          await page.setContent(
+            `<style>${css}</style><body style="margin:0"><div class="pol-frame" style="width:1920px;height:1080px;background:${fondo}">${capa.html}</div>`
+          )
+          const spans = await page.evaluate(() =>
+            [...document.querySelectorAll<HTMLElement>('.po-subs span')].map((el) => {
+              const r = el.getBoundingClientRect()
+              return { x: r.left, y: r.top, w: r.width, h: r.height, color: getComputedStyle(el).color }
+            })
+          )
+          const foto = (await page.screenshot()).toString('base64')
+          for (const s of spans) {
+            // Justo encima de la palabra, dentro de su renglón: lo que tiene detrás.
+            const detras = await page.evaluate(
+              async ([src, x, y]) => {
+                const im = new Image()
+                im.src = `data:image/png;base64,${src}`
+                await im.decode()
+                const c = new OffscreenCanvas(1, 1).getContext('2d')
+                c?.drawImage(im, -Math.round(Number(x)), -Math.round(Number(y)))
+                return [...(c?.getImageData(0, 0, 1, 1).data ?? [])].slice(0, 3)
+              },
+              [foto, s.x + s.w / 2, s.y + 3] as const
+            )
+            const letra = (s.color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
+            medidos++
+            const hay = contraste(letra, detras)
+            assert.ok(hay >= 4.5, `${diseno} ${color} sobre ${fondo}: ${hay.toFixed(2)}:1`)
+          }
+        }
+      }
+    assert.ok(medidos > 100)
+  } finally {
+    await navegador.close()
+    h.borrar()
+  }
+})
+
+test('política: entre dos líneas seguidas la placa del subtítulo no se apaga', () => {
+  for (const cual of ['corta', 'larga'] as const) {
+    const h = analisis(cual)
+    try {
+      for (const formato of FORMATOS) {
+        const subs = armada(h.dir, formato, ASPECTOS[0]).doc.clips.filter((c) => c.pieza === 'subtitulo')
+        for (let i = 1; i < subs.length; i++) {
+          const falta = subs[i].f0 - subs[i - 1].f1
+          assert.ok(falta <= 0 || falta > 9, `${cual} ${formato}: tras ${subs[i - 1].id} se apaga ${falta} cuadros`)
+        }
+      }
+    } finally {
+      h.borrar()
+    }
+  }
 })
