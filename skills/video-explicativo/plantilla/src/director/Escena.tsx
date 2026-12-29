@@ -22,7 +22,7 @@ import { Cifra, Prueba } from "../piezas/tarjetas";
 import { useColores } from "../piezas/ui";
 import { ANCHO, FPS, HORIZONTAL, LETRA, PALETA, SIGNIFICA, ZONA } from "../tema";
 import { corre, en } from "../tiempo";
-import { ANCHO_TARJETA, alzaDe, CAPITULOS_V, LARGA_V, conTarjeta, d0De, enTramos, GUION, PASOS, saleTarjeta, seVeLetrero, sitioDe, SONIDOS, tamDe, tarjetaEn, tamCifra, tamImagen, tamVersus, PLANOS, TOMAS, TRAMOS_FOTO, tramosDe, VISITAS, type Paso, type Tarjeta, type Visita } from "./guion";
+import { ACTUA_EL_GANCHO, ANCHO_TARJETA, alzaDe, CAPITULOS_V, LARGA_V, conTarjeta, d0De, enTramos, GUION, PASOS, saleTarjeta, seVeLetrero, sitioDe, SONIDOS, tamDe, tarjetaEn, tamCifra, tamImagen, tamVersus, PLANOS, TOMAS, TRAMOS_FOTO, tramosDe, VISITAS, type Paso, type Tarjeta, type Visita } from "./guion";
 import { FRENTES, MODELOS, PIEZAS } from "./modelos";
 import { EFECTOS } from "./sonidos";
 import { Letrero, TarjetaAspecto } from "./TarjetaAspecto";
@@ -120,8 +120,9 @@ const AlTamano: React.FC<{ clave: string; children: React.ReactNode }> = ({ clav
 const animado = (id: string, prop: string, inicio: number, f: number) => {
   let v = inicio;
   for (const p of PASOS) {
-    if (p.cosa !== id || p.anima?.[prop] === undefined || f < p.desde) continue;
-    const r = spring({ frame: f - p.desde, fps: FPS, config: { damping: 15, stiffness: 90 } });
+    const desde = p.i === 0 ? p.desde + ACTUA_EL_GANCHO : p.desde;
+    if (p.cosa !== id || p.anima?.[prop] === undefined || f < desde) continue;
+    const r = spring({ frame: f - desde, fps: FPS, config: { damping: 15, stiffness: 90 } });
     v = v + (p.anima[prop] - v) * r;
   }
   return v;
@@ -131,8 +132,8 @@ const animado = (id: string, prop: string, inicio: number, f: number) => {
 const EnSuHueco: React.FC<{ id: string; v: Visita; sale: number; children: (gris: number, apaga: number) => React.ReactNode }> = ({ id, v, sale, children }) => {
   const f = useCurrentFrame();
   const c = GUION.cosas[id];
-  // Al frente, con su color; fuera de su tramo, gris y medio fundido. Cambia en ~8 cuadros.
-  const alFrente = v.focos.reduce((m, [a, b]) => Math.max(m, interpolate(f, [a - 4, a + 4, b - 2, b + 6], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })), 0);
+  // Al frente, con su color; fuera de su tramo, gris y medio fundido. Cambia en ~8 cuadros; en el primero del video ya está.
+  const alFrente = v.focos.reduce((m, [a, b]) => Math.max(m, interpolate(f, [a ? a - 4 : -9, a ? a + 4 : -1, b - 2, b + 6], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })), 0);
   // Entre la cámara y lo que se dice, se encoge hasta desaparecer (guion.ts, `tapa`): apagado, quedaba su silueta oscura.
   // Lo que está bajo una foto también se va mientras ella se ve: asomaba por sus lados y distraía (guion.ts, `TRAMOS_FOTO`).
   const tapa = Math.max(

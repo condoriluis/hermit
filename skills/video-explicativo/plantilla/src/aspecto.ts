@@ -58,7 +58,7 @@ const lineal = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) 
 /** La luminancia relativa de un #rrggbb (WCAG), de 0 a 1. */
 export const luminancia = (h: string) => 0.2126 * lineal(canal(h, 0)) + 0.7152 * lineal(canal(h, 1)) + 0.0722 * lineal(canal(h, 2));
 export const contraste = (a: string, b: string) => (Math.max(luminancia(a), luminancia(b)) + 0.05) / (Math.min(luminancia(a), luminancia(b)) + 0.05);
-const mezcla = (a: string, b: string, t: number) =>
+export const mezcla = (a: string, b: string, t: number) =>
   `#${[0, 1, 2]
     .map((i) =>
       Math.round((canal(a, i) + (canal(b, i) - canal(a, i)) * t) * 255)
