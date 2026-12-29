@@ -198,8 +198,7 @@ jobs:
   # Los checks que pide la protección de las ramas, con el nombre de siempre. Corre pase lo que pase (`always`): si se
   # saltara, GitHub lo daría por bueno. Solo vale `success` en cada parte, en alguno de sus intentos.
   comprobar:
-    needs:
-      [linux, windows, intel-1, intel-1-otra, intel-2, intel-2-otra, mac, mac-otra, mac-tercera]
+    needs: [linux, windows, intel-1, intel-1-otra, intel-2, intel-2-otra, mac, mac-otra, mac-tercera]
     if: always()
     strategy:
       fail-fast: false
