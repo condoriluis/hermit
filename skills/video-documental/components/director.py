@@ -1030,9 +1030,12 @@ def subtitulos_mirada(e, L, momentos, corrige, calla):
     c, lineas = e.c, []
     escrita = con_arreglos(corrige)
 
-    for x in momentos:
+    for x, sigue in zip(momentos, [*momentos[1:], None]):
         if x.get('sin_subtitulos') or lista_ve(x)[0] == 'maquina':
             continue
+        # La palabra roja puede alargar su momento sobre la primera palabra del siguiente (`plan`): esa palabra se escribe a su
+        # hora, y la línea de este se quita para que no caigan una encima de otra.
+        tope = min(x['t1'], sigue['palabras'][0][1]) if sigue and sigue.get('palabras') else x['t1']
         quita = calla.get(x['k'], set())
         dichas = [w for w in x['palabras'] if w[1] < x['t1']]
         # Lo que se lee enorme parte la línea: antes y después de ello se agrupa aparte.
@@ -1052,7 +1055,7 @@ def subtitulos_mirada(e, L, momentos, corrige, calla):
                 gs += miradas.grupos_mirada(tramo, [t for t in e.cortes if x['t0'] < t < x['t1']])
                 tramo = []
         for n, g in enumerate(gs):
-            a, b = g[0][1], gs[n + 1][0][1] if n + 1 < len(gs) else x['t1']
+            a, b = g[0][1], gs[n + 1][0][1] if n + 1 < len(gs) else tope
             if b - a < 1 / FPS:
                 continue
             suelo = next((t[3] for t in e.tramos if t[0] <= a + 1e-6 < t[1]), 'imagen')
