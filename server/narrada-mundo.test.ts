@@ -640,39 +640,78 @@ const CHROME = [process.env.HERMIT_CHROME, chromium.executablePath(), chromiumDe
   (ruta) => ruta && existsSync(ruta)
 )
 
-test('los subtítulos se leen sobre una pared blanca, también al final de la línea, en los cinco tonos', {
+test('los subtítulos se leen sobre una pared blanca, alrededor de cada letra, en los cinco tonos y con la letra de cada uno', {
   skip: !CHROME && 'sin Chromium (HERMIT_CHROME, el de Playwright o el del sistema)'
 }, async () => {
   const css = readFileSync(join(SKILL, 'assets', 'mundo.css'), 'utf8')
-  const paleta = readFileSync(join(SKILL, 'components', 'paleta.py'), 'utf8')
-  const sombras = [...paleta.matchAll(/ sombra="(#[0-9a-f]{6})"/g)].map((m) => m[1])
-  assert.equal(sombras.length, 5)
+  // La sombra y la letra de cada tono, las mismas que pone el estilo: con la del sistema la prueba cambiaría de una máquina a otra.
+  const r = spawnSync(
+    pythonDelSistema(),
+    [
+      ...['-B', '-X', 'utf8', '-c'],
+      'import sys, json; sys.path[:0] = sys.argv[1:]; import paleta, relato as R\nprint(json.dumps([[t, paleta.de(t, "dia")["sombra"], R.GRUESA.get(R.VOZ[t][1], R.VOZ[t][1])] for t in paleta.BASES]))',
+      ...[join(SKILL, 'components'), join(SKILL, '..', 'video-base', 'scripts')]
+    ],
+    { encoding: 'utf8' }
+  )
+  assert.equal(r.status, 0, r.stderr)
+  const tonos = JSON.parse(r.stdout) as [string, string, string][]
+  assert.equal(tonos.length, 5)
   const navegador = await chromium.launch({ executablePath: CHROME })
   try {
     const pagina = await navegador.newPage({ viewport: { width: 1080, height: 400 } })
-    for (const sombra of sombras) {
+    const foto = async (sombra: string, letra: string, mas = '') => {
+      const datos = readFileSync(join(SKILL, '..', 'video-base', 'assets', 'fonts', letra)).toString('base64')
       await pagina.setContent(`<style>${css}
-        :root { --nr-sombra: ${sombra}; --hn-letra-voz: sans-serif }
-        body { margin: 0; height: 400px; background: #fff }</style>
+        @font-face { font-family: voz; font-weight: 700; src: url(data:font/ttf;base64,${datos}) }
+        :root { --nr-sombra: ${sombra}; --hn-letra-voz: voz }
+        body { margin: 0; height: 400px; background: #fff } ${mas}</style>
         <div class="nr-voz" style="z-index:0;top:150px;font-size:92px"><span class="w">tampoco</span> <span class="w">lo</span> <span class="w">sé, ya</span></div>`)
-      const foto = `data:image/png;base64,${(await pagina.screenshot()).toString('base64')}`
-      // A 9 px de la última letra, ya fuera de su borde negro: lo más claro que queda pegado a ella.
-      const contraste = await pagina.evaluate(async (src: string) => {
-        const imagen = new Image()
-        imagen.src = src
-        await imagen.decode()
-        const lienzo = document.createElement('canvas')
-        lienzo.width = 1080
-        lienzo.height = 400
-        const c = lienzo.getContext('2d') as CanvasRenderingContext2D
-        c.drawImage(imagen, 0, 0)
-        const caja = [...document.querySelectorAll('.nr-voz .w')].at(-1)?.getBoundingClientRect() as DOMRect
-        const [r, g, b] = [...c.getImageData(caja.right + 9, caja.top + caja.height * 0.6, 1, 1).data].map((x) =>
-          x / 255 <= 0.04045 ? x / 255 / 12.92 : ((x / 255 + 0.055) / 1.055) ** 2.4
-        )
-        return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
-      }, foto)
-      assert.ok(contraste >= 4.5, `con la sombra ${sombra}: ${contraste.toFixed(1)}`)
+      await pagina.evaluate(() => document.fonts.load('700 20px voz').then(() => document.fonts.ready))
+      return (await pagina.screenshot()).toString('base64')
+    }
+    for (const [tono, sombra, letra] of tonos) {
+      const solas =
+        'body{background:#000!important}.nr-voz{text-shadow:none!important;-webkit-text-stroke:0!important}.nr-voz::before{display:none}'
+      // De 6 a 9 px de cada letra, ya fuera de su borde negro: lo más claro que queda pegado a ella.
+      const contraste = await pagina.evaluate(
+        async ([letras, vista]: string[]) => {
+          // Sin funciones con nombre: a la página no llega la ayuda con que `tsx` se lo pone.
+          const [letra, final] = await Promise.all(
+            [letras, vista].map(async (png) => {
+              const foto = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob())
+              const c = new OffscreenCanvas(foto.width, foto.height).getContext(
+                '2d'
+              ) as OffscreenCanvasRenderingContext2D
+              c.drawImage(foto, 0, 0)
+              return c.getImageData(0, 0, foto.width, foto.height)
+            })
+          )
+          const { data: L, width: w, height: h } = letra
+          const V = final.data
+          const cerca = new Float32Array(w * h).fill(99)
+          for (let y = 9; y < h - 9; y++)
+            for (let x = 9; x < w - 9; x++) {
+              if (L[(y * w + x) * 4] < 128) continue
+              for (let dy = -9; dy <= 9; dy++)
+                for (let dx = -9; dx <= 9; dx++) {
+                  const i = (y + dy) * w + x + dx
+                  cerca[i] = Math.min(cerca[i], Math.hypot(dx, dy))
+                }
+            }
+          let peor = 99
+          for (let i = 0; i < w * h; i++) {
+            if (cerca[i] < 6 || cerca[i] > 9) continue
+            const [r, g, b] = [...V.slice(i * 4, i * 4 + 3)].map((x) =>
+              x / 255 <= 0.04045 ? x / 255 / 12.92 : ((x / 255 + 0.055) / 1.055) ** 2.4
+            )
+            peor = Math.min(peor, 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05))
+          }
+          return peor
+        },
+        [await foto(sombra, letra, solas), await foto(sombra, letra)]
+      )
+      assert.ok(contraste >= 4.5, `${tono}, con ${letra}: ${contraste.toFixed(2)}`)
     }
   } finally {
     await navegador.close()
