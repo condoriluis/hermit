@@ -198,10 +198,6 @@ const deMentira = (e: Estilo, ancho: number, alto: number): Plugin => ({
     const fijos: Record<string, string> = { remotion: REMOTION, gsap: GSAP, mundo: MUNDO }
     b.onResolve({ filter: /^(remotion|gsap|mundo)$/ }, (a) => ({ path: a.path, namespace: 'fijo' }))
     b.onLoad({ filter: /.*/, namespace: 'fijo' }, (a) => ({ contents: fijos[a.path], resolveDir: RAIZ }))
-    // «Graficas.tsx» y «graficas.ts» se llaman igual donde las mayúsculas no cuentan, y esbuild los confunde.
-    b.onResolve({ filter: /^\.\/[Gg]raficas$/ }, (a) => ({
-      path: join(a.resolveDir, `${a.path}${a.path.includes('G') ? '.tsx' : '.ts'}`)
-    }))
     if (e.lienzo) {
       // Lo común de las capas, que `comunes()` de `plantilla.py` pone en cada proyecto.
       b.onResolve({ filter: /^\.\/(capas|edicion|material)$/ }, (a) => ({

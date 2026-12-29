@@ -294,7 +294,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 
 Cada proyecto lleva su copia de la plantilla: uno de antes se abre, se edita y se renderiza con la suya, igual que siempre. No
 lleva la marca de `nuevo.py`, así que `plan.py` no lo para; corrido a mano, solo avisa. Para usar en él un lugar, un aspecto o
-una melodía nuevos, se crea otro con `nuevo.py` y se pasan su guion, su voz y su ficha.
+una melodía nuevos, se crea otro con `nuevo.py` y se pasan su guion, su voz y su ficha. Lo único que se le toca es un nombre:
+si trae `src/Animales.tsx`, que se confundía con `animales.ts`, `plan.py` y el render lo pasan a `Laminas.tsx` tal como está.
 
 ## Personaje propio
 
