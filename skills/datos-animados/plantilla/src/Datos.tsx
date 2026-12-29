@@ -1,6 +1,6 @@
 /**
  * El video de datos animados en Remotion. No se edita a mano: el director (`components/director.py`) lo escribe en
- * `src/edicion.json`. Trae las gráficas (`graficos`, que pinta `Graficas.tsx` con las cuentas de `graficas.ts`), las capas
+ * `src/edicion.json`. Trae las gráficas (`graficos`, que pinta `Trazos.tsx` con las cuentas de `graficas.ts`), las capas
  * de texto (el hallazgo, la unidad, la nota, la fuente, las tarjetas y los subtítulos) y la capa de rótulos de cada
  * gráfica, que no se ve: de ella salen los nombres de las filas y los eventos, para que el Editor los cambie.
  *
@@ -12,7 +12,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, t
 import { AbsoluteFill, Audio, Easing, Sequence, continueRender, delayRender, interpolate, staticFile, useCurrentFrame } from "remotion";
 import json from "./edicion.json";
 import { conCapas, cuentaEn, entradaDe, entradaEn, leerEdicion, palabraEn, rotulosDe, type Edicion, type EntradaFx } from "./edicion";
-import { Grafica, type Textos } from "./Graficas";
+import { Grafica, type Textos } from "./Trazos";
 import { llega, nace, suave, tope, type Grafico, type Letra, type Pais } from "./graficas";
 
 type Clip = { id: string; f0: number; f1: number; z: number; cls: string; style: string; pieza: string; html: string; editable?: boolean };
@@ -194,7 +194,7 @@ export const Datos: FC = () => {
 
   const entrada = vista ? entradaEn(frame, datos.escenas, vista.edicion) : null;
   return (
-    <AbsoluteFill className="da-marco" data-aspecto={datos.aspecto}>
+    <AbsoluteFill className="da-marco" data-aspecto={datos.aspecto} style={{ filter: desenfoque(entrada) }}>
       <style>{css}</style>
       <AbsoluteFill style={{ isolation: "isolate" }}>
         <div ref={raiz} className="da-cuadro" style={{ width: datos.ancho, height: datos.alto }}>
@@ -237,10 +237,18 @@ export const Datos: FC = () => {
   );
 };
 
+/** El `filter` de «Desenfoque», para el cuadro entero: borroso y con el alfa otra vez a 1 (`#opaco`, que pone `Opaco`), que en
+ *  los bordes baja al mezclarse con lo que hay fuera y dejaría una línea gris. No es una capa con `backdrop-filter`: con el
+ *  cuadro reducido, como en la previa del Editor, Chromium refleja la imagen. */
+const desenfoque = (entrada: EntradaFx | null) => (entrada?.tipo === "desenfoque" ? `blur(${(1 - entrada.k) * 14}px) url(#opaco)` : undefined);
+const Opaco: FC = () => (
+  <svg width="0" height="0" style={{ position: "absolute" }}><filter id="opaco" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0 1" /></filter></svg>
+);
+
 /** La entrada de una escena elegida a mano: un desenfoque que se aclara, un destello que se apaga o un
  *  fundido desde el negro. */
 const Entrada: FC<{ entrada: EntradaFx }> = ({ entrada }) => {
-  if (entrada.tipo === "desenfoque") return <AbsoluteFill style={{ backdropFilter: `blur(${(1 - entrada.k) * 14}px)` }} />;
+  if (entrada.tipo === "desenfoque") return <Opaco />;
   const opacidad =
     entrada.tipo === "destello"
       ? interpolate(entrada.k, [0, 0.2, 1], [0, 0.85, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })

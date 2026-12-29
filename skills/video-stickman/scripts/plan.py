@@ -38,6 +38,7 @@ from disco import guardar_json  # noqa: E402
 from leer_video import leer  # noqa: E402
 from melodias import MELODIAS  # noqa: E402
 from momentos import palabras_de, texto_guion  # noqa: E402
+from plantilla import renombrar  # noqa: E402
 
 MUSICAS = ("marimba", *MELODIAS)
 CERCA = 0.6  # metros: dos puntos más juntos que esto son la misma imagen
@@ -305,6 +306,7 @@ def main() -> None:
     raiz = Path.cwd()
     if not (raiz / "src" / "ficha.ts").exists():
         sys.exit("Córrelo desde la raíz del proyecto (donde está src/ficha.ts).")
+    renombrar(raiz)
     errores, avisos = revisar(raiz, "--render" in sys.argv[1:])
     for a in avisos:
         print(f"· Aviso: {a}")

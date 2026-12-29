@@ -13,6 +13,8 @@ from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL.parent / "video-base" / "scripts"))
+from plantilla import renombrar  # noqa: E402
 from remate import rematar  # noqa: E402
 
+renombrar(Path.cwd())
 rematar(Path.cwd(), "Datos", "datos-")

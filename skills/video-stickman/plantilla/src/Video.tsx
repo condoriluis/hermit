@@ -233,7 +233,10 @@ export const Video: React.FC<{ limpio?: boolean; revisar?: boolean }> = ({ limpi
   return (
     <EdicionContexto.Provider value={edicion}>
     <AbsoluteFill lang={LANG} style={{ background: "#111" }}>
-      <AbsoluteFill style={{ filter: ASPECTO.filtro }}>
+      {/* el barrido va en el `filter` del lienzo, con el alfa otra vez a 1: en los bordes baja al mezclarse con lo que hay fuera
+          y dejaría ver el fondo oscuro. Una capa con `backdrop-filter` refleja la imagen con el cuadro reducido (la previa) */}
+      <svg width="0" height="0" style={{ position: "absolute" }}><filter id="opaco" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0 1" /></filter></svg>
+      <AbsoluteFill style={{ filter: blur > 0.2 ? `${ASPECTO.filtro === "none" ? "" : ASPECTO.filtro} blur(${blur.toFixed(1)}px) url(#opaco)` : ASPECTO.filtro }}>
         {/* El lienzo entra ya con su escena: <ThreeCanvas> dibuja una vez por fotograma, así que si la escena llega después
             (al cargar las fuentes) el primer cuadro de cada pestaña del render sale negro. */}
         {ok ? (
@@ -242,8 +245,6 @@ export const Video: React.FC<{ limpio?: boolean; revisar?: boolean }> = ({ limpi
           </ThreeCanvas>
         ) : null}
       </AbsoluteFill>
-      {/* encima y no como `filter` del lienzo: así el borde repite sus colores en vez de dejar ver el fondo oscuro */}
-      {blur > 0.2 ? <AbsoluteFill style={{ backdropFilter: `blur(${blur.toFixed(1)}px)` }} /> : null}
       <AbsoluteFill style={{ background: ASPECTO.borde }} />
       <AbsoluteFill style={{ backgroundImage: `url(${staticFile("grano.png")})`, backgroundSize: "256px 256px", backgroundPosition: `${(f * 1.7) % 256}px ${(f * 1.1) % 256}px`, mixBlendMode: "soft-light", opacity: 0.07 }} />
       {limpio ? null : <Subtitulos t={t} />}

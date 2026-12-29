@@ -682,8 +682,12 @@ export const Tema: FC = () => {
           <svg width="0" height="0" style={{ position: "absolute" }}>
             <filter id="barrido-x" x="0" y="0" width="100%" height="100%"><feGaussianBlur stdDeviation={`${(veloz * W * 0.055).toFixed(1)} 0`} edgeMode="duplicate" /></filter>
             <filter id="barrido-y" x="0" y="0" width="100%" height="100%"><feGaussianBlur stdDeviation={`0 ${(veloz * H * 0.045).toFixed(1)}`} edgeMode="duplicate" /></filter>
+            <filter id="opaco" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0 1" /></filter>
           </svg>
-          <AbsoluteFill>
+          {/* «Desenfoque» deja el alfa de las escenas otra vez a 1: en los bordes baja al mezclarse con lo que hay fuera y saldría
+              una línea. No es una capa con `backdrop-filter`: con el cuadro reducido, como en la previa del Editor, Chromium
+              refleja la imagen. */}
+          <AbsoluteFill style={{ background: C.fondo, filter: entrada?.tipo === "desenfoque" ? `blur(${(1 - entrada.k) * 24}px) url(#opaco)` : undefined }}>
             {ESCENAS.map((e, i) => {
               const pre = i === 0 ? 0 : PRE(e);
               const sigue = ESCENAS[i + 1];
@@ -701,8 +705,6 @@ export const Tema: FC = () => {
               );
             })}
             {paso && <AbsoluteFill style={{ zIndex: 3 }}><Filo tipo={paso.tipo} k={k} /></AbsoluteFill>}
-            {/* Encima y no como `filter` de las escenas: así sus bordes no se mezclan con lo que hay fuera del cuadro. */}
-            {entrada?.tipo === "desenfoque" && <AbsoluteFill style={{ zIndex: 3, backdropFilter: `blur(${(1 - entrada.k) * 24}px)` }} />}
           </AbsoluteFill>
           <AbsoluteFill style={{ zIndex: 4 }}>
             <Hilo f={f} />

@@ -146,12 +146,20 @@ export const Escenas: FC<{ escenas: EscenaDeclarada[] }> = ({ escenas }) => (
   </>
 );
 
-/** La entrada de una escena elegida a mano: un destello que se apaga, un fundido desde el negro o un desenfoque
- *  de lo que tiene debajo (con `filter` sobre el cuadro, sus bordes se mezclan con lo de fuera y sale una línea gris). Va
- *  encima del cuadro, que el estilo aísla con `isolation` para que ninguna de sus capas la tape. */
+/** El `filter` de «Desenfoque», para el cuadro entero: borroso y con el alfa otra vez a 1 (`#opaco`, que pone `Opaco`), que en
+ *  los bordes baja al mezclarse con lo que hay fuera y dejaría una línea gris. No es una capa con `backdrop-filter`: con el
+ *  cuadro reducido, como en la previa del Editor, Chromium refleja la imagen. */
+export const desenfoque = (entrada: EntradaFx | null) => (entrada?.tipo === "desenfoque" ? `blur(${(1 - entrada.k) * 14}px) url(#opaco)` : undefined);
+const Opaco: FC = () => (
+  <svg width="0" height="0" style={{ position: "absolute" }}><filter id="opaco" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0 1" /></filter></svg>
+);
+
+/** La entrada de una escena elegida a mano: un destello que se apaga, un fundido desde el negro o un desenfoque, que pinta
+ *  el estilo poniendo `desenfoque(entrada)` de `filter` en su cuadro. Va encima de él, y el estilo lo aísla con `isolation`
+ *  para que ninguna de sus capas la tape. */
 export const Entrada: FC<{ entrada: EntradaFx | null }> = ({ entrada }) => {
   if (!entrada) return null;
-  if (entrada.tipo === "desenfoque") return <AbsoluteFill style={{ backdropFilter: `blur(${(1 - entrada.k) * 14}px)` }} />;
+  if (entrada.tipo === "desenfoque") return <Opaco />;
   const opacidad =
     entrada.tipo === "destello"
       ? interpolate(entrada.k, [0, 0.2, 1], [0, 0.85, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })

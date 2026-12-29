@@ -29,6 +29,7 @@ import monetizar  # noqa: E402
 from espacio import comprobar_disco  # noqa: E402
 from hechos import los_pide  # noqa: E402
 from leer_video import leer  # noqa: E402
+from plantilla import renombrar  # noqa: E402
 from remate import PORTADAS, poner  # noqa: E402
 
 
@@ -43,6 +44,7 @@ def main() -> None:
         sys.exit("Córrelo desde la raíz del proyecto (donde están package.json y src/index.ts).")
     candado.tomar(raiz)
     try:
+        renombrar(raiz)
         comprobar_disco(raiz)
         de_ahora = los_pide(raiz)
         if de_ahora:
