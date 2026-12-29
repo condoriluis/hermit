@@ -489,3 +489,31 @@ test('la página de una placa no empieza a medio renglón, y su marca baja lo mi
   assert.ok(y('antes') < 262, `sin placa, donde siempre: ${y('antes')}`)
   assert.ok(y('placa') >= 280, `en su placa, el título entero: ${y('placa')}`)
 })
+
+test('lo resaltado sale entero en su placa aunque caiga al pie de una página corta', {
+  skip: !CROMO && 'sin Chromium (HERMIT_CHROME)'
+}, () => {
+  // La página acaba justo debajo de la frase, que va en dos renglones: no se puede bajar para subirla, y el renglón que
+  // parte el borde de arriba la empujaba fuera por abajo.
+  const pagina = join(casa, 'corta.html')
+  const renglon = (y: number, texto: string) =>
+    `<p style="position:absolute;margin:0;left:20px;top:${y}px;width:250px">${texto}</p>`
+  writeFileSync(
+    pagina,
+    `<body style="margin:0;height:1000px;font:27px/36px sans-serif">${renglon(400, 'Un renglón que se queda a medias arriba')}${renglon(890, 'Hoy canta un tercio menos')}`
+  )
+  const pedido = { url: pathToFileURL(pagina).href, w: 432, h: 540, dsf: 1, wait: 100, marca: 'un tercio menos' }
+  const fuera = join(casa, 'cortas')
+  const lista = join(casa, 'cortos.json')
+  writeFileSync(lista, JSON.stringify([{ ...pedido, name: 'placa', renglon: true }]))
+  const r = spawnSync(process.execPath, [join(DOC, 'scripts', 'capture.mjs'), lista, fuera], {
+    encoding: 'utf8',
+    timeout: 60_000,
+    env: { ...process.env, CHROME: CROMO, HERMIT_SKILLS: join(DOC, '..') }
+  })
+  assert.equal(r.status, 0, r.stderr)
+  const marcas: number[][] = JSON.parse(readFileSync(join(fuera, 'placa.marcas.json'), 'utf8'))
+  assert.equal(marcas.length, 2, 'la frase va en dos renglones')
+  for (const [, y, , alto] of marcas)
+    assert.ok(y >= 8 && y + alto <= 540 * 0.92, `cortada: de ${y} a ${y + alto} de 540`)
+})

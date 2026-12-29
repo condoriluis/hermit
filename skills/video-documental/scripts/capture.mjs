@@ -114,6 +114,19 @@ const PARTIDO = `() => {
   return Math.min(sube, scrollY);
 }`;
 
+// Cuánto hay que bajar para dejar fuera el renglón que parte el borde de arriba (0: no parte ninguno).
+const SALTA = `() => {
+  const t = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let baja = 0;
+  while (t.nextNode()) {
+    const n = t.currentNode;
+    if (!n.nodeValue.trim() || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(n.parentElement.tagName)) continue;
+    const r = document.createRange(); r.selectNodeContents(n);
+    for (const b of r.getClientRects()) if (b.width > 1 && b.height > 1 && b.top < 0 && b.bottom > 0) baja = Math.max(baja, b.bottom + 4);
+  }
+  return baja;
+}`;
+
 for (const j of jobs) {
   const w = j.w || 1280, h = j.h || 900, dsf = j.dsf || 2;
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dsf, mobile: !!j.mobile });
@@ -149,6 +162,20 @@ for (const j of jobs) {
       if (!(sube > 0) || sube > resta) break;
       resta -= sube;
       await evalJs(`scrollBy(0, ${-sube})`); await sleep(200); r = await cajas();
+    }
+    // Lo resaltado manda: si su último renglón queda cortado por abajo (en el pie de una página corta no se podía bajar más, o
+    // lo empujó el renglón de arriba), se baja hasta verlo entero, y el renglón que parta el borde de arriba se deja fuera.
+    if (j.renglon && r?.length && !clip) {
+      const bordes = async () => { const y = await evalJs('scrollY'); return [r[0][1] - y, Math.max(...r.map((b) => b[1] + b[3])) - y]; };
+      const [, pie] = await bordes(), sobra = pie - h * 0.9;
+      if (sobra > 0) {
+        await evalJs(`(() => { document.body.style.paddingBottom = innerHeight + 'px'; scrollBy(0, ${sobra}); })()`); await sleep(200); r = await cajas();
+        for (let k = 0; k < 5; k++) {
+          const baja = await evalJs(`(${SALTA})()`), [techo] = await bordes();
+          if (!(baja > 0) || baja > techo - 8) break;
+          await evalJs(`scrollBy(0, ${baja})`); await sleep(200); r = await cajas();
+        }
+      }
     }
     const [ox, oy] = clip ? [clip.x, clip.y] : await evalJs('[scrollX, scrollY]');
     marcas = (r || []).map(([x, y, bw, bh]) => [Math.round((x - ox) * dsf), Math.round((y - oy) * dsf), Math.round(bw * dsf), Math.round(bh * dsf)])
