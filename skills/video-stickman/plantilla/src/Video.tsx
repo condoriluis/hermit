@@ -12,6 +12,7 @@ import { FAMILIA_FUENTE, loadFuentes } from "./fuentes";
 import { EdicionContexto, entradaEn, leerEdicion, useEdicion, vigilarEdicion, type Edicion, type FraseEdicion } from "./edicion";
 import { ASPECTO } from "./aspectos";
 import { FPS, H, HORIZONTAL, W, clamp } from "./base";
+import { APAISADO, RENGLON, VERTICAL } from "./cuadro";
 import { letrerosEn } from "./letreros";
 import { CAPAS, Entorno, ESCENAS, Mundo, PLANOS, TT, camara } from "./mundo";
 import { FICHA } from "./ficha";
@@ -108,17 +109,18 @@ type Grupo = { palabras: [string, number, number][]; a: number; b: number };
 // colores del karaoke resueltos (ficha o por omisión). `escribir.mjs` los vuelca tal cual.
 export const SUB_TAM = ASPECTO.subtitulos.tam;
 export const SUB_COLORES = { activa: C_ACTIVA, resto: C_RESTO, inactiva: C_INACTIVA };
-/** Dónde va el texto: en vertical, bajo el centro; apaisado, abajo en un renglón más largo, por encima de la barra y los
- *  controles que el reproductor pone sobre el video (los últimos 110 px). */
-const SUB_CAJA = HORIZONTAL ? { top: 846, lado: 110, palabras: 5, letras: 24 } : { top: 1190, lado: 70, palabras: 3, letras: 99 };
-export const SUB_Y = Math.round((SUB_CAJA.top / H + 0.03) * 100) / 100;
+/** Dónde va el texto (`cuadro.ts`): un renglón apoyado en `pie`. Caben las letras que entran en él con la fuente y el tamaño
+ *  de su aspecto; apaisado, no más de 24, que es lo que se lee de un vistazo. */
+const CUADRO = HORIZONTAL ? APAISADO : VERTICAL;
+const LETRAS = Math.min(HORIZONTAL ? 24 : 99, Math.floor((W - CUADRO.lado * 2) / (SUB_TAM * ASPECTO.subtitulos.ancho)));
+export const SUB_Y = Math.round(((CUADRO.pie - (SUB_TAM * RENGLON) / 2) / H) * 100) / 100;
 export const GRUPOS: Grupo[] = (() => {
   const out: Grupo[] = [];
   let cur: [string, number, number][] = [];
   PALABRAS.forEach((w, i) => {
     cur.push(w);
     const siguiente = PALABRAS[i + 1];
-    const corta = cierraGrupo(w[0]) || cur.length >= SUB_CAJA.palabras || cur.concat(siguiente ? [siguiente] : []).map((p) => p[0]).join(" ").length > SUB_CAJA.letras;
+    const corta = cierraGrupo(w[0]) || cur.length >= CUADRO.palabras || cur.concat(siguiente ? [siguiente] : []).map((p) => p[0]).join(" ").length > LETRAS;
     if (corta || !siguiente) {
       out.push({ palabras: cur, a: cur[0][1], b: siguiente ? siguiente[1] : cur[cur.length - 1][2] + 0.5 });
       cur = [];
@@ -149,6 +151,7 @@ const Subtitulos: React.FC<{ t: number }> = ({ t }) => {
   const grupos = ed?.frases?.length ? gruposDeFrases(ed.frases) : GRUPOS;
   const g = grupos.find((x) => t >= x.a - 0.05 && t < x.b);
   if (!g) return null;
+  // entra creciendo, sin transparentarse: a medio aparecer no se lee sobre un fondo claro
   const k = clamp((t - g.a + 0.05) / 0.12);
   const tam = ed?.tamano && ed.tamano > 0 ? ed.tamano : SUB_TAM;
   const suya = ASPECTO.subtitulos.fuente;
@@ -158,13 +161,13 @@ const Subtitulos: React.FC<{ t: number }> = ({ t }) => {
   const cResto = ed?.colores?.resto ?? C_RESTO;
   const cInactiva = ed?.colores?.inactiva ?? C_INACTIVA;
   return (
-    <div style={{ position: "absolute", top: SUB_CAJA.top + (ed?.desplazaY ?? 0), left: SUB_CAJA.lado + (ed?.desplazaX ?? 0), width: W - SUB_CAJA.lado * 2, display: "flex", justifyContent: "center", flexWrap: "wrap", gap: `0 ${tam * 0.26}px`, transform: `scale(${0.9 + 0.1 * k})`, opacity: k }}>
+    <div style={{ position: "absolute", bottom: H - CUADRO.pie - (ed?.desplazaY ?? 0), left: CUADRO.lado + (ed?.desplazaX ?? 0), width: W - CUADRO.lado * 2, display: "flex", justifyContent: "center", flexWrap: "wrap", gap: `0 ${tam * 0.26}px`, transform: `scale(${0.9 + 0.1 * k})` }}>
       {g.palabras.map(([p, a], i) => {
         const hablada = t >= a - 0.03;
         const idx = g.palabras.findIndex((w) => t >= w[1] - 0.03 && (g.palabras[g.palabras.indexOf(w) + 1]?.[1] ?? 99) > t);
         return (
           <span key={i} style={{
-            fontFamily: fuente, fontSize: tam, lineHeight: 1.08, textTransform: ASPECTO.subtitulos.mayusculas ? "uppercase" : "none", color: !hablada ? cInactiva : i === idx ? cActiva : cResto,
+            fontFamily: fuente, fontSize: tam, lineHeight: RENGLON, textTransform: ASPECTO.subtitulos.mayusculas ? "uppercase" : "none", color: !hablada ? cInactiva : i === idx ? cActiva : cResto,
             textShadow: ASPECTO.subtitulos.sombra,
           }}>
             {sinSignos(p)}

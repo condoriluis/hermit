@@ -74,7 +74,7 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
 - **El formato**: sin la línea `Formato:`, vertical, 1080×1920. Con `Formato: horizontal`, 1920×1080 para YouTube:
   `nuevo.py --formato horizontal` lo deja en la ficha. No es el vertical recortado: la figura va más cerca, a un tercio del
   cuadro y con aire hacia donde mira (`lado: "izq" | "centro" | "dcha"` en un plano, para mandarlo), y los subtítulos, en
-  renglones de hasta cinco palabras por encima de la barra del reproductor. Si piden los dos, son dos proyectos con la misma
+  un renglón de hasta cinco palabras por encima de la barra del reproductor (en vertical, hasta tres, encima de los botones). Si piden los dos, son dos proyectos con la misma
   ficha: en cada uno se miran sus planos y se cambia el ángulo que no funcione en ese cuadro.
 - **La voz**: la que elija el usuario (`Voz:` del mensaje, ver [`VOZ.md`](../video-base/VOZ.md)). Ninguna otra.
 - **La música**: con `Música: ninguna`, el video va sin ella: `musica: false` en `src/ficha.ts`, y ni la vista previa, ni el
@@ -210,16 +210,17 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
    { t: 4.7, sala: "hangar", sujeto: "personaje", tipo: "primer", angulo: "dcha", mov: "acercar" },
    ```
    `sujeto` es el `id` de un actor de la ficha o una clave de `puntos`. `con: "gato"` mete en el cuadro a otro actor o un
-   punto: la cámara se pone lo más cerca que puede con los dos enteros, sin subtítulos en la cara ni medio cuadro de suelo.
+   punto: la cámara se pone lo más cerca que puede con los dos enteros, pisando encima de los subtítulos.
    Su `angulo` se cuenta desde el público, no desde hacia dónde mira; en vertical, mejor uno detrás de otro (`izq`,
-   `perfilIzq`) que lado a lado. Con `general` y un punto, el lugar llena el cuadro y quien pasa va bajo el texto. `sala` es la sala del
+   `perfilIzq`) que lado a lado. Un `general` lleva a alguien: el sujeto es quien está ahí y el lugar va en `con` (`sujeto: "elena", con: "cafe"`). `sala` es la sala del
    catálogo donde transcurre. `hecho: "H3"`, si el plano cuenta ese hecho: obligatorio si es una acusación o habla de una
    persona viva.
    `tipo`: general · entero · medio · primer · detalle · dron. `angulo`: frente · izq · dcha ·
    perfilIzq · perfilDcha · espalda. `altura`: normal · bajo · alto. `mov`: acercar · alejar ·
-   rodearIzq · rodearDcha · subir · bajar · quieto · corte. La cara queda en el tercio de arriba, lejos
-   de los subtítulos. Entre salas la cámara da un latigazo; dentro, se desliza. En un plano de un segundo, o si
-   la frase da un golpe, `entrada: "corte"`: lo nombrado se ve desde el primer cuadro.
+   rodearIzq · rodearDcha · subir · bajar · quieto. La cara queda en el tercio de arriba y, en `entero` y `general`, los
+   pies encima de los subtítulos (`src/cuadro.ts`). Entre salas la cámara da un latigazo que llega con la voz; dentro, se
+   desliza si a quien se va ya se le ve, y si no, corta. En un plano de un segundo, o si la frase da un golpe,
+   `entrada: "corte"`. No pongas `entrada: "deslizar"` hacia alguien que no está en el cuadro: cruzaría el lugar vacío.
 8. **Sonidos**: `npm run sonidos` (la música dura lo que la voz, lo lee sola de `voz.json`). La lista
    `efectos` de la ficha pone cada uno en su segundo, `[cuando("abre la lata"), "pop", 0.25]`: `whoosh` en barridos (como mucho
    uno cada 3 s), `pop` cuando aparece algo, `golpe` cuando cae, `logro` en el momento clave, `sub` en
@@ -227,8 +228,8 @@ Cuando te pidan un cambio en un video ya hecho, lee antes [`CONVERSAR.md`](../vi
    largas y al final, y cierra con su acorde donde se calla la voz (`src/musica.ts`). Si cambian la voz o la melodía, se corre
    otra vez: el render para si `musica.wav` no es la que pide la ficha.
 9. **Revisión**: `npm run comprobar` (types) y `npm run revisar` hasta el ✅. Antes de dibujar corre `scripts/plan.py`: planos
-   repetidos, lugares y planos para lo que dura, aspecto, melodía y hechos. Lo que falla para y dice qué cambiar; parecerse a
-   otro video de la carpeta, planos que duran todos lo mismo y cifras con palabras solo se avisan, igual que un perro o un gato que nadie nombra. Arreglos ya vistos:
+   repetidos, lugares y planos para lo que dura, aspecto, melodía, hechos y que la cámara nunca pase por donde no hay nadie,
+   menos aún al empezar una frase. Lo que falla para y dice qué cambiar; un `general` sin nadie, parecerse a otro video de la carpeta, planos que duran todos lo mismo y cifras con palabras solo se avisan, igual que un perro o un gato que nadie nombra. Arreglos ya vistos:
    - «la mano de X no llega» → acerca el objeto al personaje (o el `pos`), o `inclina` más; lo que se
      frota o escribe, la mano tiene que tocarlo.
    - «se mete en «mueble»» → separa su `pos` del mueble o sube la mano encima del tablero.

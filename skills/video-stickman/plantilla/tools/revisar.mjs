@@ -66,6 +66,9 @@ fs.mkdirSync(path.join(outDir, "fotos"), { recursive: true });
 
 console.log("Preparando el proyecto…");
 const serveUrl = await bundle({ entryPoint: path.resolve(ENTRADA), publicDir: path.resolve(PUBLICO) });
+// Sin cambios del Editor no hay `edicion.json`: una vacía en el paquete dice lo mismo y no llena el registro de 404.
+const edicion = path.join(serveUrl, "public", "edicion.json");
+if (fs.existsSync(path.dirname(edicion)) && !fs.existsSync(edicion)) fs.writeFileSync(edicion, "{}");
 const comp = await selectComposition({ serveUrl, id: "Video", inputProps: { revisar: true }, chromiumOptions: { gl: "angle" } });
 const fps = comp.fps;
 const filas = [];

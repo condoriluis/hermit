@@ -51,15 +51,15 @@ export const FICHA: Ficha = {
   puntos: {
     fuego: { p: [1.4, 1.2, -7.9], tam: 1.5 },
     pareja: { p: [1.8, 1.4, -5], tam: 3, lugar: "hospital" },
-    sobremesa: { p: [-3.1, 1.15, -4.6], tam: 2.6 },
+    sobremesa: { p: [-3.3, 1.15, -4.6], tam: 3.0 },
   },
   planos: [
     { t: 0, sala: "carretera", sujeto: "cocineroCarretera", tipo: "entero", angulo: "izq", mov: "acercar" },
     { t: cuando("para probar"), sala: "carretera", sujeto: "ollaCarretera", tipo: "detalle", angulo: "frente", altura: "alto", mov: "acercar" },
-    { t: cuando("Lleva 6"), sala: "carretera", sujeto: "carretera", tipo: "general", angulo: "frente", mov: "acercar" },
+    { t: cuando("Lleva 6"), sala: "carretera", sujeto: "cocineroCarretera", con: "carretera", tipo: "general", angulo: "frente", mov: "acercar" },
     { t: cuando("le falta algo"), sala: "carretera", sujeto: "cocineroCarretera", tipo: "primer", angulo: "dcha", mov: "acercar" },
     { t: cuando("Sal tiene"), sala: "cocina", sujeto: "fuego", tipo: "detalle", angulo: "izq", altura: "alto", mov: "rodearIzq" },
-    { t: cuando("Corre a la"), sala: "tienda", sujeto: "cocineroTienda" /* en horizontal: "tienda" */, tipo: "general", angulo: "frente", mov: "acercar" },
+    { t: cuando("Corre a la"), sala: "tienda", sujeto: "cocineroTienda", tipo: "general", angulo: "frente", mov: "acercar" },
     { t: cuando("ajo"), sala: "tienda", sujeto: "cocineroTienda", tipo: "medio", angulo: "dcha", mov: "acercar" },
     { t: cuando("Nada"), sala: "tienda", sujeto: "cocineroTienda", tipo: "primer", angulo: "izq", mov: "alejar" },
     { t: cuando("La lleva"), sala: "hospital", sujeto: "pareja", tipo: "general", angulo: "frente", mov: "acercar" },

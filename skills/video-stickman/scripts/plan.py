@@ -9,12 +9,13 @@ Lo corren solos `npm run revisar` y el render (`final.py`, con `--render`). Para
   ángulo. Volver a un lugar está bien: con otro tipo o desde otro ángulo. Solo el último puede ser igual al primero;
 - dos planos seguidos llevan el mismo tipo y el mismo ángulo;
 - hay menos lugares, planos o encuadres de los que pide lo que dura, o un plano dura demasiado;
+- la cámara pasa por donde no hay nadie: un momento sin sujeto más largo que un cambio de plano, o al empezar una frase;
 - falta el aspecto o la melodía, o la melodía que hay no es la que dice la ficha;
 - algo que se dice o se lee no está en `fuentes/investigacion.md` (`hechos.py` de video-base). Con `ficcion: true`, no se
   piden fuentes y `descripcion.md` tiene que decir que es ficción;
 - con `monetizar: true`, el video no dura de 65 a 90 s (`monetizar.py` de video-base).
 
-Avisa, sin parar, si se parece a los videos de al lado, si los planos duran todos lo mismo, si hay cifras escritas con
+Avisa, sin parar, si un plano `general` no lleva a nadie, si se parece a los videos de al lado, si los planos duran todos lo mismo, si hay cifras escritas con
 palabras o si sale un perro o un gato que ni el guion ni el encargo nombran. En un proyecto de antes (sin la marca de `nuevo.py`) todo son avisos. Deja `plan.json`: cómo es este video, para
 que los de al lado se comparen con él.
 """
@@ -151,6 +152,23 @@ _ONE = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+te
 _BIG = r"(?:hundred|thousand|million|billion|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)"
 
 
+def de_la_camara(mirada: dict | None, planos: list[Plano]) -> tuple[list[str], list[str]]:
+    """Los momentos en que no hay a quién mirar (`src/vacios.ts`, con la cámara de verdad y sin dibujar nada)."""
+    if not mirada:
+        return [], []
+    if "falla" in mirada:
+        return [], [f"no pude recorrer la cámara, así que nadie miró si pasa por donde no hay nadie: {mirada['falla']}"]
+    errores = []
+    for h in mirada["huecos"]:
+        p = planos[h["plano"] - 1]
+        cuando = ", justo cuando empieza a hablar" if h["frase"] else ""
+        errores.append(f"de {h['a']:.2f} a {h['b']:.2f} s no hay nadie en el cuadro{cuando}, en {p.nombre}: ponle "
+                       f"`entrada: \"corte\"`, y si aun así sale vacío, mira dónde está `{p.sujeto}` en ese segundo (sus `claves`)")
+    avisos = [f"{planos[n - 1].nombre} enseña el lugar sin nadie {seg(planos[n - 1].hasta - planos[n - 1].t)}: mete en él a quien toca (`con`) o acórtalo"
+              for n in mirada["postales"]]
+    return errores, avisos
+
+
 def en_palabras(guion: str) -> list[str]:
     """Las cifras escritas con palabras («doce mil», «mil novecientos»): la comprobación de los hechos solo ve las de cifras."""
     texto = " ".join(palabras_de(re.sub(r"[-–—]", " ", guion)))
@@ -262,8 +280,9 @@ def al_lado(raiz: Path, plan: dict, ejes: dict) -> list[str]:
 
 def revisar(raiz: Path, render: bool = False) -> tuple[list[str], list[str]]:
     """Lo que para y lo que avisa. Deja `plan.json` en un proyecto de ahora."""
-    d = leer(raiz)
-    plan, nacio = d["plan"], hechos.los_pide(raiz)
+    nacio = hechos.los_pide(raiz)
+    d = leer(raiz, camara=nacio)
+    plan = d["plan"]
     ficha, dura = plan["ficha"], d["duracion"] / d["fps"]
     crudos = plan["planos"]
     planos = [Plano(i + 1, p, float(crudos[i + 1]["t"]) if i + 1 < len(crudos) else dura, puntos_de(plan)) for i, p in enumerate(crudos)]
@@ -273,7 +292,7 @@ def revisar(raiz: Path, render: bool = False) -> tuple[list[str], list[str]]:
     errores, avisos = de_los_planos(planos, dura)
     if not ficha.get("aspecto"):
         errores.append(f"falta `aspecto` en la ficha: {', '.join(plan['aspectos'] or ['cuento'])}, el que pida el tema")
-    for e, a in (de_la_musica(raiz, ficha, hay_voz, dura, render), de_los_hechos(raiz, plan, planos, guion, nacio)):
+    for e, a in (de_la_musica(raiz, ficha, hay_voz, dura, render), de_los_hechos(raiz, plan, planos, guion, nacio), de_la_camara(plan.get("mirada"), planos)):
         errores, avisos = errores + e, avisos + a
 
     avisos += de_los_animales(plan.get("animales") or [], guion)

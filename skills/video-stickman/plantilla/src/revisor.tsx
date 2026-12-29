@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { HORIZONTAL } from "./base";
 import { caraCortada } from "./cortadas";
+import { APAISADO, VERTICAL } from "./cuadro";
 
 /**
  * Estudio Stickman · REVISOR AUTOMÁTICO (v2, 2 dic 2026).
@@ -28,7 +29,7 @@ import { caraCortada } from "./cortadas";
 
 const DEPURAR = false;
 /** la franja de los subtítulos (en alto de pantalla, de 1 arriba a -1 abajo): el centro de una cara no cae en ella */
-const SUBS = HORIZONTAL ? [-0.42, -0.8] : [-0.16, -0.5];
+const SUBS = (HORIZONTAL ? APAISADO : VERTICAL).subs;
 type Aviso = { tipo: string; que: string; cm?: number; pct?: number };
 
 const visible = (o: THREE.Object3D) => {
