@@ -112,7 +112,7 @@ transcripción oiga mal en los subtítulos.
 | `documento` | `{"medio", "fecha", "titular", "texto", "marca", "clase"}` | Un periódico, o `"clase": "informe"`. `marca` es la frase que se subraya. Lo escrito va tal cual en una `Cita` de su hecho. Con la imagen del original, `foto` y `zona` `[x, y, ancho, alto]` de la frase, de 0 a 1 |
 | `cifra` | `{"valor", "que", "serie": [["1961", 3200], ["1978", 140]]}` | Lo que subió o cayó. Hasta 5 puntos son barras; con más, una línea |
 | `comparacion` | `{"antes": {"foto", "rotulo"}, "ahora": {"foto", "rotulo"}}` | El mismo lugar o la misma cosa, entonces y hoy |
-| `frase` | `"frase": "…", "de": "Quién, dónde, cuándo"` | Una cita. Sin `de`, la idea que queda (va sobre papel) |
+| `frase` | `"frase": "…", "de": "Quién, dónde, cuándo"` | Una cita. Sin `de`, la idea que queda (va sobre papel). Detrás lleva la foto más cercana; la que cierra, la del arranque |
 | `capitulo` | `"capitulo": "<título>", "pregunta": "¿…?"` | Solo en la larga. El primero abre el origen |
 
 **El ritmo.** Dos seguidos nunca llevan el mismo tratamiento; la corta usa cinco distintos o más, y la larga, siete o más.

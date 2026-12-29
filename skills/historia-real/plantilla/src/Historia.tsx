@@ -110,16 +110,20 @@ async function borrosa(src: string) {
   return lienzo.toDataURL("image/jpeg", 0.9);
 }
 
-/** Detrás de un dibujo va la foto más cercana, borrosa (`data-fondo`, su hueco). Si el usuario la cambió, la suya. */
+/** Detrás de un dibujo va la foto más cercana, borrosa (`data-fondo`, su hueco); detrás de una frase, nítida (`data-nitida`).
+ *  Si el usuario la cambió, la suya. */
 async function conFondos(clips: Clip[], ed: Edicion): Promise<Clip[]> {
-  const fondos = new Map<string, string>();
-  for (const [id, o] of Object.entries(cambiosDe(datos.huecos, ed)))
-    if (o.tipo === "foto" && clips.some((c) => c.html.includes(`data-fondo="${id}"`))) fondos.set(id, await borrosa(o.src));
-  if (!fondos.size) return clips;
+  const suyas = new Map<string, string>();
+  for (const [id, o] of Object.entries(cambiosDe(datos.huecos, ed))) {
+    if (o.tipo !== "foto") continue;
+    suyas.set(`nitida="${id}"`, o.src);
+    if (clips.some((c) => c.html.includes(`data-fondo="${id}"`))) suyas.set(`fondo="${id}"`, await borrosa(o.src));
+  }
+  if (!suyas.size) return clips;
   return clips.map((c) => {
-    const id = /data-fondo="([^"]+)"/.exec(c.html)?.[1];
-    const src = id && fondos.get(id);
-    return src ? { ...c, html: c.html.replace(/(data-fondo="[^"]+" src=")[^"]+/, (_, a: string) => a + src) } : c;
+    const cual = /data-((?:fondo|nitida)="[^"]+")/.exec(c.html)?.[1];
+    const src = cual && suyas.get(cual);
+    return src ? { ...c, html: c.html.replace(/(data-(?:fondo|nitida)="[^"]+" src=")[^"]+/, (_, a: string) => a + src) } : c;
   });
 }
 

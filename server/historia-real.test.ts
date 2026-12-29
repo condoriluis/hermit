@@ -15,6 +15,7 @@ import {
   leerCaja,
   piezasDeTexto
 } from '../skills/historia-real/plantilla/src/edicion.ts'
+import { ESPERA } from '../web/src/navegador-de-prueba.ts'
 import { json as responder } from './http.ts'
 import { rutaPython } from './medios.ts'
 import { recortes as apiRecortes } from './recortes.ts'
@@ -31,6 +32,9 @@ const SKILL = join(RAIZ, 'skills', 'historia-real')
 const PRUEBAS = join(import.meta.dirname, 'pruebas-historia-real')
 const CUADRO = { vertical: [1080, 1920], horizontal: [1920, 1080] } as const
 const TRATAMIENTOS = ['capitulo', 'mapa', 'ano', 'documento', 'foto', 'clip', 'cifra', 'comparacion', 'frase']
+const { chromium } = createRequire(import.meta.url)('playwright-core') as typeof import('playwright-core')
+const CHROME = process.env.HERMIT_CHROME ?? chromium.executablePath()
+const sinNavegador = existsSync(CHROME) ? false : 'sin Chromium (HERMIT_CHROME, o el de Playwright)'
 const hayFfmpeg = !spawnSync('ffprobe', ['-version']).error && !spawnSync('ffmpeg', ['-version']).error
 const hayNumpy = spawnSync(rutaPython(), ['-I', '-c', 'import numpy']).status === 0
 const falta = !hayFfmpeg ? 'sin FFmpeg' : !hayNumpy ? 'sin Python con numpy' : false
@@ -579,45 +583,182 @@ test('historia real: las barras y los puntos de una gráfica crecen desde su sit
   }
 })
 
-test('historia real: el subtítulo va en letra oscura y sin contorno sobre un fondo claro, y con él sobre una foto', () => {
-  const h = historia('larga')
+/** El contraste de dos colores [r, g, b], como lo mide la norma. */
+const medir = (a: number[], b: number[]) => {
+  const luz = (c: number[]) => {
+    const [r, g, z] = c.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * z
+  }
+  const [x, y] = [luz(a), luz(b)].sort((m, n) => n - m)
+  return (x + 0.05) / (y + 0.05)
+}
+
+/** Unas letras puestas sobre lo que sea, y en la imagen que sale, su color contra el que tienen justo encima. */
+async function contrastes(page: import('playwright-core').Page, html: string, letras: string) {
+  await page.setContent(html)
+  await page.evaluate(() => Promise.all([...document.images].map((im) => im.decode().catch(() => null))))
+  const foto = (await page.screenshot()).toString('base64')
+  return page.evaluate(
+    async ([src, donde]) => {
+      const im = new Image()
+      im.src = `data:image/png;base64,${src}`
+      await im.decode()
+      const lienzo = new OffscreenCanvas(im.width, im.height)
+      const c = lienzo.getContext('2d')
+      c?.drawImage(im, 0, 0)
+      return [...document.querySelectorAll<HTMLElement>(donde)].map((el) => {
+        const r = el.getBoundingClientRect()
+        const punto = c?.getImageData(Math.round(r.left + r.width / 2), Math.round(r.top + 2), 1, 1).data ?? []
+        const letra = (getComputedStyle(el).color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
+        return { texto: el.textContent ?? '', letra, detras: [...punto].slice(0, 3) }
+      })
+    },
+    [foto, letras] as const
+  )
+}
+
+test('historia real: el subtítulo se lee con 4,5:1 o más sobre una foto, un papel y el barrido, también la palabra que se dice', {
+  skip: sinNavegador
+}, async () => {
+  const h = historia('corta')
+  const navegador = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] })
   try {
-    const clases = (color: string) => {
+    const colores = python('import aspecto\nprint(json.dumps(aspecto.COLORES))') as Record<
+      string,
+      Record<string, string>
+    >
+    const page = await navegador.newPage({ viewport: { width: 1080, height: 1920 } })
+    page.setDefaultTimeout(ESPERA)
+    await page.addInitScript('globalThis.__name = (f) => f')
+    let medidos = 0
+    for (const [color, c] of Object.entries(colores)) {
       conDatos(h.dir, (d) => Object.assign(d.aspecto, { color }))
-      const { doc, tratamientos, t } = armada(h.dir, 'horizontal')
-      const cambios = animaciones(doc.js).filter((a) => String(a.vars.className).startsWith('his-subtitulo'))
-      const hay: Record<string, Set<string>> = {}
-      for (const c of doc.clips.filter((x) => x.pieza === 'subtitulo')) {
-        const medio = (c.f0 + c.f1) / 60
-        const k = t.findIndex(([a, b]) => a <= medio && medio < b)
-        if (k < 0 || medio - t[k][0] < 0.4) continue
-        const id = /class="his-subtitulo[^"]*" id="([^"]+)"/.exec(c.html)?.[1]
-        const ultimo = cambios.filter((a) => a.sel === `#${id}` && a.t <= medio).at(-1)
-        const clase = /his-sub-(\w+)/.exec(String(ultimo?.vars.className ?? c.html))?.[1] ?? ''
-        const que =
-          tratamientos[k] === 'frase' &&
-          t[k][1] - t[k][0] &&
-          doc.clips.some((x) => x.z >= 10 + k * 10 && x.z < 20 + k * 10 && /his-idea/.test(x.html))
-            ? 'idea'
-            : tratamientos[k]
-        hay[que] = (hay[que] ?? new Set()).add(clase)
+      const { doc } = armada(h.dir, 'vertical')
+      const capa = doc.clips.find((x) => x.pieza === 'subtitulo' && (x.html.match(/class="w"/g)?.length ?? 0) > 2)
+      assert.ok(capa)
+      const dicho = capa.html.replace('class="w"', 'class="w on"')
+      const css = doc.css.replace(/@font-face \{[^}]*\}/g, '')
+      for (const detras of [c.acento, c.fondo, c.papel, '#ffffff', '#000000']) {
+        const html = `<style>${css}</style><body style="margin:0"><div class="his-frame" style="width:1080px;height:1920px;background:${detras}">${dicho}</div>`
+        for (const m of await contrastes(page, html, '.his-subtitulo .w')) {
+          medidos++
+          const hay = medir(m.letra, m.detras)
+          assert.ok(hay >= 4.5, `${color}, «${m.texto}» sobre ${detras}: ${hay.toFixed(2)}:1`)
+        }
       }
-      return Object.fromEntries(Object.entries(hay).map(([q, x]) => [q, [...x].sort().join(' ')]))
+      // Ningún momento le cambia el aspecto a mitad de camino.
+      assert.ok(!animaciones(doc.js).some((a) => String(a.vars.className ?? '').startsWith('his-')))
     }
-    const oscuro = clases('cobalto')
-    assert.deepEqual(
-      [oscuro.capitulo, oscuro.idea, oscuro.clip, oscuro.cifra, oscuro.documento],
-      ['acento', 'papel', 'foto', 'foto', 'foto']
-    )
-    const claro = clases('arena')
-    assert.deepEqual(
-      [claro.capitulo, claro.idea, claro.clip, claro.cifra, claro.documento],
-      ['acento', 'papel', 'foto', 'claro', 'claro']
-    )
-    const css = readFileSync(join(SKILL, 'assets', 'tokens.css'), 'utf8')
-    for (const c of ['claro', 'papel', 'acento'])
-      assert.doesNotMatch(css, new RegExp(`his-sub-${c} \\{[^}]*(stroke|shadow)`))
+    assert.ok(medidos > 130)
   } finally {
+    await navegador.close()
+    h.borrar()
+  }
+})
+
+test('historia real: el mapa, las frases y las portadas de capítulo se mueven de principio a fin, y cada nombre va con su punto', () => {
+  for (const [cual, formato] of [
+    ['corta', 'vertical'],
+    ['corta', 'horizontal'],
+    ['larga', 'vertical'],
+    ['larga', 'horizontal']
+  ] as const) {
+    const h = historia(cual)
+    try {
+      const [ancho] = CUADRO[formato]
+      const { doc, tratamientos, t } = armada(h.dir, formato)
+      const anima = animaciones(doc.js)
+      for (const [k, que] of tratamientos.entries()) {
+        if (!['mapa', 'frase', 'capitulo'].includes(que)) continue
+        const donde = `${cual} ${formato}, ${que} (${t[k][0]} s)`
+        const suyas = doc.clips.filter((c) => c.z >= 10 + k * 10 && c.z < 20 + k * 10)
+        const camaras = anima.filter(
+          (a) =>
+            suyas.some((c) => a.sel === `#${c.id} ${que === 'mapa' ? '.his-camara' : '.his-columna'}`) &&
+            a.vars.ease === 'none' &&
+            a.vars.scale !== undefined
+        )
+        // En una portada de capítulo, el número y el título.
+        if (que === 'capitulo') assert.equal(camaras.length, 2, `${donde}: algo no se mueve`)
+        const cam = camaras[0]
+        assert.ok(cam, `${donde}: sin cámara`)
+        assert.ok(cam.t <= t[k][0] + 0.05 && cam.t + Number(cam.vars.duration) >= t[k][1] - 0.05, `${donde}: se para`)
+        const s = Number(cam.vars.scale)
+        // Lo que se mueve el borde del dibujo o del texto en un segundo: se nota.
+        assert.ok(((s - 1) * ancho) / 2 / Number(cam.vars.duration) >= 3, `${donde}: ${s} casi no se nota`)
+        if (que !== 'mapa') continue
+        const [ox, oy] = (String(cam.desde.transformOrigin).match(/[-\d.]+/g) ?? []).map(Number)
+        const pines = suyas.flatMap((c) => [...c.html.matchAll(/his-pin" cx="([-\d.]+)" cy="([-\d.]+)"/g)])
+        const nombres = suyas.filter((c) => /his-lugar/.test(c.html))
+        assert.equal(nombres.length, pines.length)
+        for (const [n, c] of nombres.entries()) {
+          const va = anima.find((a) => a.sel === `#${c.id} .his-columna`)
+          assert.ok(va && va.t === cam.t && va.vars.duration === cam.vars.duration && va.vars.ease === 'none', donde)
+          assert.ok(
+            Math.abs(Number(va.vars.x) - (Number(pines[n][1]) - ox) * (s - 1)) < 1,
+            `${donde}: se aparta de su punto`
+          )
+          assert.ok(
+            Math.abs(Number(va.vars.y) - (Number(pines[n][2]) - oy) * (s - 1)) < 1,
+            `${donde}: se aparta de su punto`
+          )
+          const b = sitio(c.style)
+          assert.ok(
+            b && b.x + Number(va.vars.x) >= 30 && b.x + b.w + Number(va.vars.x) <= ancho - 30,
+            `${donde}: un nombre se sale`
+          )
+        }
+      }
+    } finally {
+      h.borrar()
+    }
+  }
+})
+
+test('historia real: detrás de cada frase hay una foto en movimiento, la del cierre es la del arranque, y la letra se lee', {
+  skip: sinNavegador
+}, async () => {
+  const h = historia('corta')
+  const navegador = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] })
+  try {
+    const page = await navegador.newPage({ viewport: { width: 1080, height: 1920 } })
+    page.setDefaultTimeout(ESPERA)
+    await page.addInitScript('globalThis.__name = (f) => f')
+    const colores = Object.keys(python('import aspecto\nprint(json.dumps(aspecto.COLORES))'))
+    const liso = (c: string) =>
+      `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="9" height="16"><rect width="9" height="16" fill="${c}"/></svg>`)}`
+    for (const color of colores) {
+      conDatos(h.dir, (d) => Object.assign(d.aspecto, { color }))
+      const { doc, tratamientos } = armada(h.dir, 'vertical')
+      const anima = animaciones(doc.js)
+      const css = doc.css.replace(/@font-face \{[^}]*\}/g, '')
+      for (const [k, que] of tratamientos.entries()) {
+        if (que !== 'frase') continue
+        const suyas = doc.clips.filter((c) => c.z > 10 + k * 10 && c.z < 20 + k * 10)
+        const img = /class="his-nitida"><img id="(\w+)"(?: data-nitida="[^"]+")? src="([^"]+)"/.exec(
+          suyas.map((c) => c.html).join('')
+        )
+        assert.ok(img, `${color}: una frase sin foto detrás`)
+        assert.ok(
+          anima.some((a) => a.sel === `#${img[1]}` && a.vars.scale !== a.desde.scale),
+          'la foto no se mueve'
+        )
+        if (k === tratamientos.length - 1) assert.match(img[2], /fabrica\.jpg$/)
+        // Con la peor foto posible, toda blanca o toda negra.
+        for (const foto of ['#ffffff', '#000000']) {
+          const capas: string = suyas
+            .map((c) => `<div class="his-layer" style="${c.style}">${c.html.replace(img[2], liso(foto))}</div>`)
+            .join('')
+          const html: string = `<style>${css}</style><body style="margin:0"><div class="his-frame" style="width:1080px;height:1920px">${capas}</div>`
+          for (const m of await contrastes(page, html, '.his-frase, .his-idea, .his-credito')) {
+            const hay = medir(m.letra, m.detras)
+            assert.ok(hay >= 4.5, `${color}, «${m.texto}» sobre una foto ${foto}: ${hay.toFixed(2)}:1`)
+          }
+        }
+      }
+    }
+  } finally {
+    await navegador.close()
     h.borrar()
   }
 })
@@ -717,7 +858,6 @@ test('historia real: en cada aspecto se lee la letra sobre su fondo', () => {
       contraste(c.acento, c.fondo) >= 3,
       `${n}: el acento, que va en letras grandes, ${contraste(c.acento, c.fondo).toFixed(2)}`
     )
-    assert.ok(contraste(c.vivo, '#0b0b0c') >= 7, `${n}: la palabra que se dice`)
   }
 })
 
@@ -1252,4 +1392,24 @@ test('historia real: la caja que mueve la cámara de un clip está desde que se 
   const tsx = readFileSync(join(SKILL, 'plantilla', 'src', 'Historia.tsx'), 'utf8')
   const caja = tsx.indexOf('<div className="his-clip">')
   assert.ok(caja > 0 && caja < tsx.indexOf('<Sequence from={v.f0}'))
+})
+
+test('historia real: entre dos líneas seguidas la placa del subtítulo no se apaga, y ninguna palabra se queda sola a media frase', () => {
+  for (const cual of ['corta', 'larga'] as const) {
+    const h = historia(cual)
+    try {
+      for (const formato of ['vertical', 'horizontal'] as const) {
+        const subs = armada(h.dir, formato).doc.clips.filter((c) => c.pieza === 'subtitulo')
+        const dice = subs.map((c) => c.html.replace(/<[^>]+>/g, ''))
+        for (let i = 1; i < subs.length; i++) {
+          const falta = subs[i].f0 - subs[i - 1].f1
+          assert.ok(falta <= 0 || falta > 9, `${cual} ${formato}: «${dice[i - 1]}» se apaga ${falta} cuadros`)
+        }
+        const solas = dice.filter((t, i) => i && !/[ :]/.test(t) && dice[i - 1].split(' ').length > 2)
+        assert.deepEqual(solas, [], `${cual} ${formato}`)
+      }
+    } finally {
+      h.borrar()
+    }
+  }
 })
