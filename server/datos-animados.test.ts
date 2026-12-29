@@ -332,6 +332,12 @@ for (const formato of ['vertical', 'horizontal'])
         const fuente = ed.clips.find((c: Suelto) => c.html.includes('da-fuente') && c.f0 <= g.f0 && c.f1 >= g.f1)
         assert.match(fuente?.html ?? '', /Datos inventados, solo de muestra\. Fuente: Muestra de Hermit \(2024\)/)
       }
+      // Ninguna frase deja su última palabra sola si la línea de antes le puede dar otra.
+      const dice = ed.clips
+        .filter((c: Suelto) => c.pieza === 'subtitulo')
+        .map((c: Suelto) => c.html.replace(/<[^>]+>/g, '').split(' ') as string[])
+      const solas = dice.filter((c: string[], i: number) => c.length === 1 && dice[i - 1]?.length > 3)
+      assert.ok(solas.length <= 1, `palabras solas: ${solas}`)
       // Cada pieza usa varias formas, y cada cambio de gráfica suena.
       assert.ok(new Set(ed.graficos.map((g: Grafico) => g.forma)).size >= 4)
       assert.ok(ed.golpes.length >= ed.graficos.length)

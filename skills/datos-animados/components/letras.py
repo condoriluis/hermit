@@ -37,12 +37,12 @@ def cabe(texto: str, ancho: float, tam: int, fuente: str, renglones: int, minima
 
 # Los huecos: (ancho, letra, renglones). En vertical la columna es de 840 px: a la derecha van los botones de las redes.
 def hueco_titulo(vertical: bool, reloj: bool) -> tuple[int, int, int]:
-    return ((520, 56, 3) if reloj else (840, 80, 2)) if vertical else (500, 76, 4)
+    return ((520, 60, 3) if reloj else (840, 80, 2)) if vertical else (500, 76, 4)
 
 
 def minima_titulo(vertical: bool, reloj: bool) -> float:
     """Hasta dónde baja la letra de un título: a unos 44–48 px, para que quepan los mismos títulos largos de siempre."""
-    return (MINIMA if reloj else 0.6) if vertical else 0.57
+    return (0.65 if reloj else 0.6) if vertical else 0.57
 
 
 def hueco_nota(vertical: bool) -> tuple[int, int, int]:

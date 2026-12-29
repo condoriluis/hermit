@@ -65,8 +65,10 @@ pidió ese aspecto, o es una `Serie:` que lo conserva, pon `"aspecto_fijo": true
 | `papel` | Papel claro, títulos con serifa, ciruela y azul | Historia, salud, sociedad, educación, ambiente |
 | `vivo` | Amarillo con letra gruesa, azul y rojo | Comida, deporte, cultura, curiosidades |
 
-Los subtítulos y la fuente van en el pie, una franja lisa que está en todo el video y que nada cruza; en su borde avanza lo
-que va del video. De una gráfica a otra, la nueva se descubre tras un borde de color mientras la de antes sigue a la vista:
+Los subtítulos van en el pie, una franja lisa que está en todo el video y que nada cruza; en su borde avanza lo que va del
+video. En vertical el pie es lo que tapan las redes (de 1440 px hacia abajo) y el renglón del subtítulo: el resto, desde 220,
+es del título y de la gráfica, con su fuente debajo. En un mapa y en unas partes se destaca cada nombre cuando la voz lo dice
+entero, y las líneas llegan a cada periodo al nombrarlo: en el guion, escríbelos como en la tabla. De una gráfica a otra, la nueva se descubre tras un borde de color mientras la de antes sigue a la vista:
 no hay un cuadro vacío ni un subtítulo tapado.
 
 ## Los archivos

@@ -164,18 +164,13 @@ const Banda: FC<{ f: number }> = ({ f }) => {
   return <div className="da-banda" style={donde} />;
 };
 
-/** El pie: la franja lisa de los subtítulos, con lo que va del video en su borde y, en vertical, las columnas de la portada
- *  asomando abajo, donde van los botones de la red y no puede haber nada que leer. */
+/** El pie: la franja lisa de los subtítulos, con lo que va del video en su borde. En vertical sigue hasta abajo, tras la
+ *  descripción y los botones de la red. */
 const Pie: FC<{ f: number }> = ({ f }) => {
   if (!datos.pie) return null;
-  const alto = datos.alto - datos.pie;
-  const vs = datos.alto > datos.ancho ? (datos.portada?.valores ?? []) : [];
   return (
-    <div className="da-pie" style={{ top: datos.pie, height: alto }}>
+    <div className="da-pie" style={{ top: datos.pie, height: datos.alto - datos.pie }}>
       <div className="da-avance" style={{ width: `${((f + 1) / datos.duracion) * 100}%` }} />
-      {vs.map((v, i) => (
-        <div key={i} className="da-columna" style={{ left: `${(i / vs.length) * 100}%`, width: `calc(${100 / vs.length}% - 12px)`, height: 330 * v }} />
-      ))}
     </div>
   );
 };
