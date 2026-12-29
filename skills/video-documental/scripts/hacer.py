@@ -21,7 +21,7 @@ que arreglar de una vez:
    la cama y los efectos por separado, los subtítulos palabra a palabra y cada capa con su pieza) y el sonido.
 5. Render, sonido a −14 LUFS, out/final.mp4 y su comprobación (terminar.py); que no se haya tapado ninguna palabra
    (transcribir.py --comparar); la medida (medir.py) y la portada: la generada con IA si el usuario eligió con qué en
-   «Imágenes», y si no, el cuadro de la palabra roja.
+   «Imágenes», y si no, el título del video sobre un cuadro limpio de la grabación (portada_propia.py).
 """
 
 import hashlib
@@ -226,19 +226,23 @@ def pedir_la_portada(m: dict, p: dict, words: list[dict], con: str, vertical: bo
     return pedir_portada(RAIZ, con, titulo, estilo, que, refs, horizontal=not vertical)
 
 
-def portada(t: float | None, video: Path, vertical: bool, hecha: Path | None = None) -> Path | None:
+def portada(m: dict, p: dict, t: float | None, video: Path, vertical: bool, hecha: Path | None = None) -> Path | None:
     """
-    La portada: la generada con IA (`hecha`) o, sin ella, el cuadro de la palabra roja ya entera (el primer `mega`; si
-    no hay, la primera palabra `grande`), con la cara cruda o su material: el segundo lo dice el director. En vertical
+    La portada: la generada con IA (`hecha`) o, sin ella, el título del video sobre quien habla, de la grabación y sin nada
+    encima (portada_propia.py). Solo si no se puede hacer, el cuadro del video que dice el director, como antes. En vertical
     va de primer fotograma; en horizontal queda de miniatura (1280×720).
     """
+    import miradas
+    import portada_propia
     salida = RAIZ / "portada.png"
     if hecha:
         # Ya viene a su tamaño (1080×1920 o 1280×720).
         shutil.copy(hecha, salida)
-    elif t is None:
-        return None
     else:
+        portada_propia.hacer(RAIZ, m, p, miradas.DE.get(m.get("aspecto")), vertical)
+    if not salida.exists():
+        if t is None:
+            return None
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{t:.3f}", "-i", str(video), "-frames:v", "1",
                         *([] if vertical else ["-vf", "scale=1280:720:flags=lanczos"]), str(salida)], cwd=RAIZ, check=True)
     if vertical:
@@ -348,7 +352,7 @@ def main() -> None:
         print("  ⚠ no se oye bien:" + l, flush=True)
     for l in salidas.get("medida", "").splitlines():
         print("  " + l, flush=True)
-    foto = portada(datos.get("portada"), video, vertical, esperar_portada(RAIZ, con_ia, reloj.inicio, "el cuadro de la palabra roja"))
+    foto = portada(m, p, datos.get("portada"), video, vertical, esperar_portada(RAIZ, con_ia, reloj.inicio, "el título sobre tu grabación"))
     if marcados:
         print("  Derechos por revisar (FUENTES.md), díselo al usuario:\n    " + "\n    ".join(marcados), flush=True)
     # Una sola imagen que mirar: la hoja del video. El material y la portada quedan por si algo no se ve bien.

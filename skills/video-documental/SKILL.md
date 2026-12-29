@@ -108,8 +108,8 @@ Lo que decide si parece un documental o una presentación es lo que eliges, no e
 - **Tu cara es una imagen más**, del 25 al 35 % del tiempo, en tramos de 1,2 a 2,5 s, nunca dos seguidos: en lo que
   es opinión o va a cámara («honestamente», «yo», la pregunta). El resto del tiempo, la voz sigue y se ve el material.
 - **La frase estrella lleva `mega`**: la palabra de la frase, roja y enorme, detrás de tu cabeza. Una o dos por video;
-  es también la portada. Elige la palabra corta (de cuatro a siete letras) que resume el video, y que se diga al
-  principio de su momento. Además, **`grande` en dos o más palabras** que importan (una cifra, el nombre, el remate).
+  si está en el título, va en rojo también en la portada. Elige la palabra corta (de cuatro a siete letras) que resume
+  el video, y que se diga al principio de su momento. Además, **`grande` en dos o más palabras** que importan (una cifra, el nombre, el remate).
 - **Varias cosas a la vez, una vez o más**: `tarjetas` para una lista que se nombra, una `rafaga` para una cantidad o
   una palabra abstracta («miles», «todos»: de cuatro a seis imágenes de la misma forma, todo billetes, todo
   pantallas) o un `muro` («en todas partes»).
@@ -169,7 +169,8 @@ Lo que decide si parece un documental o una presentación es lo que eliges, no e
 - En `cara`: `golpe` (la palabra donde la cámara se acerca de golpe). En cualquiera: `enfasis: "cursiva"` (la frase
   fuerte, en serif cursiva), `remate: true` (con música: se corta bajo esa frase y vuelve en la siguiente).
 - Arriba, si hace falta: `corrige` (`{ "clod": "Claude" }`: un nombre que el transcriptor oyó mal, para los
-  subtítulos; en `palabra` va como lo oyó) y `titulo`.
+  subtítulos; en `palabra` va como lo oyó), `titulo` (el del video) y `portada_titulo`: el de la portada, de 2 a 5
+  palabras, la promesa o la pregunta del video. Sin él, la portada lleva el `titulo`.
 
 ## Los pasos
 
