@@ -16,7 +16,7 @@ import { APAISADO, RENGLON, VERTICAL } from "./cuadro";
 import { letrerosEn } from "./letreros";
 import { CAPAS, Entorno, ESCENAS, Mundo, PLANOS, TT, camara } from "./mundo";
 import { FICHA } from "./ficha";
-import { LANG, cierraGrupo, sinSignos } from "./idioma";
+import { LANG, cierraGrupo, sinSignos, vanJuntas } from "./idioma";
 import { VOLUMEN_MUSICA, gananciaMusica } from "./musica";
 import { Revisor } from "./revisor";
 import { nombrados } from "./cortadas";
@@ -114,21 +114,43 @@ export const SUB_COLORES = { activa: C_ACTIVA, resto: C_RESTO, inactiva: C_INACT
 const CUADRO = HORIZONTAL ? APAISADO : VERTICAL;
 const LETRAS = Math.min(HORIZONTAL ? 24 : 99, Math.floor((W - CUADRO.lado * 2) / (SUB_TAM * ASPECTO.subtitulos.ancho)));
 export const SUB_Y = Math.round(((CUADRO.pie - (SUB_TAM * RENGLON) / 2) / H) * 100) / 100;
-export const GRUPOS: Grupo[] = (() => {
-  const out: Grupo[] = [];
-  let cur: [string, number, number][] = [];
-  PALABRAS.forEach((w, i) => {
-    cur.push(w);
-    const siguiente = PALABRAS[i + 1];
-    // cuentan las letras que se ven: el punto del final no se escribe
-    const conOtra = cur.concat(siguiente ? [siguiente] : []).map((p) => sinSignos(p[0])).join(" ");
-    const corta = cierraGrupo(w[0]) || cur.length >= CUADRO.palabras || conOtra.length > LETRAS;
-    if (corta || !siguiente) {
-      out.push({ palabras: cur, a: cur[0][1], b: siguiente ? siguiente[1] : cur[cur.length - 1][2] + 0.5 });
-      cur = [];
+type Palabra = Grupo["palabras"][number];
+/** lo que mide un renglón: cuentan las letras que se ven, así que sin el punto ni la coma del final */
+const letras = (ps: Palabra[]) => ps.map((p) => sinSignos(p[0])).join(" ").length;
+/** una palabra de hasta tantas letras, sola al final de una frase, pasa sin leerse */
+const CORTA = 5;
+/** Una frase en renglones: los llena de izquierda a derecha, sin separar lo que va junto («Dr. Smith», «EE. UU.»), y si al
+ *  final queda sola una palabra corta, le baja una compañera del renglón de antes. */
+const renglones = (frase: Palabra[]): Palabra[][] => {
+  const junto = (ps: Palabra[], k: number) => vanJuntas(ps[k - 1][0], ps[k][0]);
+  const cabe = (ps: Palabra[]) => ps.length <= CUADRO.palabras && letras(ps) <= LETRAS;
+  const out: Palabra[][] = [];
+  for (let resto = frase; resto.length; ) {
+    let n = 1;
+    while (n < resto.length && cabe(resto.slice(0, n + 1))) n++;
+    let k = n;
+    while (k > 0 && k < resto.length && junto(resto, k)) k--;
+    out.push(resto.slice(0, k || n));
+    resto = resto.slice(k || n);
+  }
+  const [antes, final] = [out[out.length - 2], out[out.length - 1]];
+  if (antes && final.length === 1 && letras(final) <= CORTA)
+    for (let k = antes.length - 1; k > 0; k--) {
+      const [queda, baja] = [antes.slice(0, k), antes.slice(k).concat(final)];
+      if (junto(antes, k) || !cabe(baja) || (queda.length === 1 && letras(queda) <= CORTA)) continue;
+      out.splice(-2, 2, queda, baja);
+      break;
     }
-  });
   return out;
+};
+export const GRUPOS: Grupo[] = (() => {
+  const frases: Palabra[][] = [[]];
+  PALABRAS.forEach((w, i) => {
+    frases[frases.length - 1].push(w);
+    if (cierraGrupo(w[0]) && i < PALABRAS.length - 1) frases.push([]);
+  });
+  const grupos = frases.flatMap(renglones);
+  return grupos.map((g, i) => ({ palabras: g, a: g[0][1], b: grupos[i + 1]?.[0][1] ?? g[g.length - 1][2] + 0.5 }));
 })();
 /** Los grupos que dejó el Editor en `edicion.json` (`subtitulos.frases`, V8): cada frase es un grupo en pantalla,
  *  con sus palabras y segundos; el `b` de cada uno llega hasta la primera palabra del siguiente (o +0,5 s del final),
