@@ -142,6 +142,88 @@ test('por dentro: el objeto cabe en su hueco cuando la cámara llega, en los dos
     }
 })
 
+test('por dentro: los subtítulos y la fuente se leen a 4,5 a 1 sobre lo más claro o lo más oscuro que pase por debajo', () => {
+  const css = readFileSync(join(SKILL, 'assets', 'tokens.css'), 'utf8')
+  const rgb = (h: string) => [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16))
+  const luz = (c: number[]) =>
+    [0.2126, 0.7152, 0.0722].reduce((s, k, i) => {
+      const v = c[i] / 255
+      return s + k * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    }, 0)
+  const velo = (regla: string, claro: boolean) => {
+    const de = css.split(`${regla} {`)[1].split('}')[0]
+    const n = (k: string) => Number(new RegExp(`${k}: (\\d+)px`).exec(de)?.[1])
+    const v = Number((claro ? /\.pd-abajo \{ --v: ([.\d]+)/ : /--v: ([.\d]+)/).exec(css)?.[1] ?? 0)
+    const pasos = [
+      ...de.matchAll(
+        /(?:(transparent)|rgba\(var\(--h\), (?:([.\d]+)|(?:calc\()?var\(--v\)(?: \* ([.\d]+)\))?)\))(?: (\d+)%)?/g
+      )
+    ].map(([, nada, fijo, parte, en], i) => [
+      en ? Number(en) / 100 : i ? 1 : 0,
+      nada ? 0 : fijo ? Number(fijo) : v * Number(parte ?? 1)
+    ])
+    return (y: number) => {
+      const t = (y - n('top')) / n('height')
+      const a = pasos.findLast(([p]) => p <= t)
+      const b = pasos.find(([p]) => p >= t)
+      if (!a || !b) return 0
+      return b[0] === a[0] ? a[1] : a[1] + ((b[1] - a[1]) * (t - a[0])) / (b[0] - a[0])
+    }
+  }
+  // De dónde a dónde van el subtítulo y los dos renglones de la fuente.
+  for (const [regla, desde, hasta] of [
+    ['\n.pd-abajo', 1345, 1540],
+    ['[data-formato="horizontal"] .pd-abajo', 895, 1020]
+  ] as const) {
+    // El brillo del metal; sobre papel, lo más hondo que se dibuja: la sangre en sombra.
+    for (const [bloque, detras] of [
+      ['.pd-marco', [255, 255, 255]],
+      ['.pd-marco[data-aspecto="cristal"]', [255, 255, 255]],
+      ['.pd-marco[data-aspecto="lamina"]', [194, 69, 63]],
+      ['.pd-marco[data-claro]', [194, 69, 63]]
+    ] as const) {
+      const de = css.split(`${bloque} {`)[1].split('}')[0]
+      const cuanto = velo(regla, detras[0] !== 255)
+      const h = (/--h: ([\d, ]+)/.exec(de)?.[1] ?? '').split(',').map(Number)
+      for (const nombre of ['letra', 'letra2', 'acento']) {
+        const letra = luz(rgb(new RegExp(`--${nombre}: (#[0-9a-f]{6})`).exec(de)?.[1] ?? ''))
+        for (let y: number = desde; y <= hasta; y += 5) {
+          const k = cuanto(y)
+          const fondo = luz(detras.map((v, i) => v * (1 - k) + h[i] * k))
+          const hay = (Math.max(letra, fondo) + 0.05) / (Math.min(letra, fondo) + 0.05)
+          assert.ok(hay >= 4.5, `${bloque}, ${nombre}, y ${y}: ${hay.toFixed(2)}`)
+        }
+      }
+    }
+  }
+})
+
+test('por dentro: abierto y en vertical, ninguna pieza queda bajo los subtítulos', () => {
+  for (const cual of CUALES) {
+    const a = montado(cual, 'vertical')
+    const g = guion(a)
+    const [w, h] = CUADRO.vertical
+    let abiertos = 0
+    for (const [k, p] of a.ed.dentro.planos.entries()) {
+      for (let f = p.f0 + p.llega; f < p.f1; f += 5) {
+        const e = g.en(f)
+        if (p.ids.length || e.abre < 0.99) continue
+        abiertos++
+        const van = Object.keys(e.posturas).filter((id) => (e.ve[id.split('#')[0]] ?? 1) > 0.5)
+        const ys = esquinas(e.objeto, a.cajas, e.posturas, e.abre, false, van, e.tajo?.id).map(
+          (x) => proyecta(e.camara, x, w / h)[1] * h
+        )
+        // El subtítulo empieza en 1366: con sus letras altas y su sombra, 1356.
+        assert.ok(
+          Math.max(...ys) < 1356,
+          `${cual}, plano ${k}, ${(f / 30).toFixed(1)} s: llega a ${Math.max(...ys).toFixed(0)}`
+        )
+      }
+    }
+    assert.ok(abiertos > 10, `${cual}: ningún plano abierto`)
+  }
+})
+
 test('por dentro: nada se queda quieto, ni la cámara', () => {
   for (const cual of CUALES) {
     const a = montado(cual, 'vertical')
@@ -591,7 +673,10 @@ test('por dentro: los textos no se pisan ni se salen de lo que las redes dejan v
       for (const c of texto) {
         const [x, y, tam] = [dato(c.html, 'left'), dato(c.html, 'top'), dato(c.html, 'font-size')]
         const q = `${cual} ${formato}, ${c.id}: ${c.html.slice(0, 90)}`
-        assert.ok(tam >= (c.html.includes('pd-fuente') ? 22 : 36), `${q}: letra de ${tam}`)
+        assert.ok(
+          tam >= (c.html.includes('pd-fuente') ? (formato === 'vertical' ? 34 : 30) : 36),
+          `${q}: letra de ${tam}`
+        )
         assert.ok(x >= 60 && y >= 50, q)
         if (formato === 'vertical') assert.ok(y + tam < 1500 && y > 200, q)
         else assert.ok(y + tam < 1050, q)

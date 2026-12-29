@@ -25,9 +25,12 @@
 /* El cuadro se oscurece (o se aclara) un poco donde se escribe, como en una foto: nunca una caja. */
 .pd-velo { position: absolute; left: 0; right: 0; }
 .pd-arriba { top: 0; height: 34%; background: linear-gradient(rgba(var(--h), .62), rgba(var(--h), .42) 45%, transparent); }
-.pd-abajo { top: 1260px; height: 330px; background: linear-gradient(transparent, rgba(var(--h), .66) 34%, rgba(var(--h), .6) 62%, transparent); }
+/* El de abajo entra y se va despacio, es tan hondo como hace falta para leer sobre el brillo del metal (4,5 a 1), y va entero de los subtítulos a la fuente. */
+.pd-abajo { top: 1110px; height: 680px; --v: .79; background: linear-gradient(transparent 0%, rgba(var(--h), calc(var(--v) * .35)) 17%, rgba(var(--h), var(--v)) 34%, rgba(var(--h), var(--v)) 64%, rgba(var(--h), calc(var(--v) * .35)) 82%, transparent); }
+/* Sobre papel, lo que pasa por debajo ya es claro: más hondo se veía una franja. */
+.pd-marco:is([data-claro], [data-aspecto="lamina"]) .pd-abajo { --v: .74; }
 [data-formato="horizontal"] .pd-arriba { top: 0; bottom: 0; height: auto; right: 45%; background: linear-gradient(90deg, rgba(var(--h), .6), rgba(var(--h), .36) 55%, transparent); }
-[data-formato="horizontal"] .pd-abajo { top: 820px; height: 260px; background: linear-gradient(transparent, rgba(var(--h), .68) 36%, rgba(var(--h), .62) 78%, rgba(var(--h), .3)); }
+[data-formato="horizontal"] .pd-abajo { top: 740px; height: 340px; background: linear-gradient(transparent 0%, rgba(var(--h), calc(var(--v) * .35)) 22%, rgba(var(--h), var(--v)) 45%, rgba(var(--h), var(--v)) 83%, rgba(var(--h), calc(var(--v) * .6))); }
 /* La lámina lleva su marco: dos filetes y una regla, como una plancha de un libro. */
 .pd-marco[data-aspecto="lamina"] .pd-cuadro::after { content: ""; position: absolute; inset: 22px; border: 2px solid rgba(76, 66, 56, .5); outline: 1px solid rgba(76, 66, 56, .4); outline-offset: -9px; pointer-events: none; z-index: 3;
   background: repeating-linear-gradient(90deg, rgba(76, 66, 56, .5) 0 1px, transparent 1px 24px) 0 0 / 100% 7px no-repeat, repeating-linear-gradient(90deg, rgba(76, 66, 56, .5) 0 1px, transparent 1px 24px) 0 100% / 100% 7px no-repeat,

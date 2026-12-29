@@ -247,7 +247,7 @@ class _Director:
                 mira = ya["mira"] + (["escala"] if ya["escala"] and ya["mira"] else [])
                 entero = self.entero(ya["mira"])
                 self.planos.append({"f0": f0, "f1": hasta, "corta": corta, "llega": 0 if corta else tarda, "ids": mira, "az": ya["az"], "el": ya["el"], "fov": ya["fov"],
-                                    "hueco": self.m.hueco(texto["arriba"], texto["abajo"], texto["columna"], nombres, lado, entero, ya["abre"] > 0 or bool(ya["escala"]), self.hondo(ya) if ya["corte"] or ya["fantasma"] else 0.0), "gira": g.get("gira", 2.2 * lado), "acerca": g.get("acerca", 0.012)})
+                                    "hueco": self.m.hueco(texto["arriba"], texto["abajo"], texto["columna"], nombres, lado, entero, ya["abre"] > 0 or bool(ya["escala"]), 1.0 if ya["abre"] > 0 else self.hondo(ya) if ya["corte"] or ya["fantasma"] else 0.0), "gira": g.get("gira", 2.2 * lado), "acerca": g.get("acerca", 0.012)})
                 self.rotulos = None
                 miran = [i for i in dict.fromkeys([*ya["mira"], *ya["brilla"]]) if i in ya["mira"] or not ya["mira"]]
                 if miran:
@@ -335,7 +335,7 @@ class _Director:
         for n in range(len(fuentes), 0, -1):
             dicho = f"{self.fijos['fuente']}: {', '.join(fuentes[:n])}" + (f" {self.fijos['mas'].format(n=len(fuentes) - n)}" if n < len(fuentes) else "")
             if letras.cabe(dicho, *self.m.fuente[1:3], self.letra["texto"], self.m.fuente[3], 1.0)[2] or n == 1:
-                self.capa(a, fin, self.bloque(dicho, "pd-fuente", self.m.fuente, "texto", y=self.m.y_fuente, entra=aparece and "aparece 0 8", minima=0.8)[0], "texto", 30)
+                self.capa(a, fin, self.bloque(dicho, "pd-fuente", self.m.fuente, "texto", y=self.m.y_fuente, entra=aparece and "aparece 0 8", minima=0.94)[0], "texto", 30)
                 break
         return {"ocupado": ocupado, "arriba": arriba, "abajo": abajo, "columna": columna, "hasta": b}
 
