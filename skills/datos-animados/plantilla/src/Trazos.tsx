@@ -334,11 +334,9 @@ const Map_: FC<Props<Mapa>> = ({ g, f, l, rotulo, textos, paises }) => {
 const Due: FC<Props<Duelo>> = ({ g, f, l, rotulo, textos, recto }) => {
   const r = duelo(g, f, l, rotulo);
   const entra = llega((f - nace(g)) / 14);
-  const tam = g.vertical ? 54 : 56;
-  const lados = [0, 1].map((n) => encaja(rotulo(`lado:${n}`), g.zona.w / 2 - 50, tam, 2, l));
   return (
     <g opacity={entra}>
-      {lados.map((e, n) => {
+      {r.nombres.map((e, n) => {
         const x = n ? g.zona.x + g.zona.w : g.zona.x;
         return (
           <g key={n}>

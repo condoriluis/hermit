@@ -628,6 +628,15 @@ for (const [formato, vertical, zona] of FORMATOS) {
             if (ejeAntes) assert.ok(Math.abs(r.eje.h - ejeAntes) < 60, `${g.id}: el eje salta en ${f}`)
             ejeAntes = r.eje.h
           }
+          if (g.forma === 'partes') {
+            // Un nombre de 24 letras cabe entero al lado de su cifra, también con ocho trozos en vertical.
+            const r = partes(g, f, l, () => 'Arroz blanco con verdura')
+            for (const q of r.rotulos) assert.equal(q.renglones.join(' '), 'Arroz blanco con verdura')
+            separados(
+              r.rotulos.map((q) => ({ y: q.y - q.h / 2, h: q.h })),
+              `partes en ${f}`
+            )
+          }
           if (g.forma === 'duelo')
             for (const q of duelo(g, f, l, dice(g)).rondas)
               assert.ok(!q.nombre.renglones.join().includes('…'), `«${q.nombre.renglones}» cortado en ${f}`)
@@ -678,6 +687,12 @@ for (const [formato, vertical, zona] of FORMATOS) {
     }
     const cols = silueta(s, 300)
     casi(cols[1].h, zona.h, 'la mayor')
+    // Mientras dura la tarjeta no deja de crecer, y nunca se sale de su proporción.
+    for (let f = 40; f < 300; f += 30) {
+      const [ahora, luego] = [silueta(s, f), silueta(s, f + 30)]
+      assert.ok(luego[1].h > ahora[1].h + 1, `la silueta se queda quieta en ${f}`)
+      casi(ahora[0].h, ahora[1].h / 4, 'la proporción')
+    }
     casi(cols[0].h, zona.h / 4, 'la cuarta parte')
     assert.equal(cols[3].h, 0)
     for (let i = 1; i < 4; i++) assert.ok(cols[i].x > cols[i - 1].x + cols[i - 1].w)

@@ -742,7 +742,9 @@ export function mapa(g: Mapa, f: number, paises: Record<string, Pais>, l: Letra,
 
 export function duelo(g: Duelo, f: number, l: Letra, rotulo: (k: string) => string) {
   const { a, b, k } = claveEn(g.claves, f);
-  const cabeza = 120;
+  // Los nombres de los dos lados, y el sitio que ocupan: con dos renglones, las rondas empiezan más abajo.
+  const nombres = [0, 1].map((n) => encaja(rotulo(`lado:${n}`), g.zona.w / 2 - 50, g.vertical ? 54 : 56, 2, l));
+  const cabeza = Math.max(120, 40 + Math.max(...nombres.map((e) => e.renglones.length * e.tam * 1.12)));
   // Entre el texto de una ronda y su barra: lo que bajan sus letras y un poco más, para que el eje no las toque.
   const AIRE = 16;
   const peso = (c: { ronda: number }, i: number) => (i === c.ronda ? 1.5 : 1);
@@ -801,7 +803,7 @@ export function duelo(g: Duelo, f: number, l: Letra, rotulo: (k: string) => stri
     y += h;
     return fila;
   });
-  return { medio, mitad, cabeza, rondas };
+  return { medio, mitad, cabeza, nombres, rondas };
 }
 
 // ---- Las partes: un total que se abre, cada trozo con el alto de lo suyo
@@ -814,9 +816,9 @@ export function partes(g: Partes, f: number, l: Letra, rotulo: (k: string) => st
   const alto = g.zona.h - tTotal * 1.6;
   const hueco = 6 * abre;
   const util = alto - hueco * (g.filas.length - 1);
-  const w = g.vertical ? 250 : 380;
+  const w = g.vertical ? 220 : 380;
   const x = g.zona.x;
-  const xR = x + w + (g.vertical ? 86 : 130);
+  const xR = x + w + (g.vertical ? 76 : 130);
   const wR = g.zona.x + g.zona.w - xR;
   let y = arriba;
   const trozos = g.filas.map((q, i) => {
@@ -837,8 +839,18 @@ export function partes(g: Partes, f: number, l: Letra, rotulo: (k: string) => st
     const tam = enLinea ? tope(cada * 0.46, chico, g.vertical ? 40 : 42) : g.vertical ? 40 : 42;
     const tamCifra = tam * (enLinea ? 1.05 : 1.25);
     const ancha = enLinea ? Math.max(...g.filas.map((_, i) => deCifra(i, tamCifra))) + 28 : 0;
-    const renglones = enLinea && cada < chico * 2.5 ? 1 : 2;
-    const nombres = g.filas.map((q) => encaja(rotulo(`fila:${q.id}`), wR - ancha, tam, renglones, l, chico));
+    const cortos = g.filas.map((q) => encaja(rotulo(`fila:${q.id}`), wR - ancha, tam, 1, l, chico));
+    // El que no cabe en un renglón va en dos, mientras quepan todos.
+    let sobra = enLinea ? alto + 20 - g.filas.length * (tam * 1.12 + 6) : Infinity;
+    const nombres = g.filas.map((q, i) => {
+      const dice = rotulo(`fila:${q.id}`);
+      if (cortos[i].renglones[0] === dice) return cortos[i];
+      const r = encaja(dice, wR - ancha, enLinea ? chico : tam, 2, l, chico);
+      const mas = r.renglones.length * r.tam * 1.12 - tam * 1.12;
+      if (mas > sobra) return cortos[i];
+      sobra -= mas;
+      return r;
+    });
     const altos = nombres.map((r) => r.renglones.length * r.tam * 1.12 + (enLinea ? 6 : tamCifra * 1.1 + 14));
     return { enLinea, tam, tamCifra, nombres, altos, suma: altos.reduce((s, h) => s + h, 0) };
   };
@@ -883,6 +895,8 @@ export function tira(g: Tira, f: number, l: Letra, rotulo: (k: string) => string
   const px = (v: number) => g.zona.x + r + (hi === lo ? 0 : (v - lo) / (hi - lo)) * (g.zona.w - 2 * r);
   const y = g.zona.y + g.zona.h * 0.5;
   const puestos: { x: number; y: number }[] = [];
+  // Primero el protagonista, y los demás van llegando durante la primera mitad de la escena.
+  const cada = tope(((g.f1 - g.f0) * 0.45) / Math.max(1, vs.length), 1.5, 8);
   const puntos = g.filas
     .map((q, i) => ({ q, i }))
     .filter(({ q }) => q.valores[0] !== null)
@@ -893,7 +907,7 @@ export function tira(g: Tira, f: number, l: Letra, rotulo: (k: string) => string
       let yy = y;
       while (puestos.some((o) => Math.hypot(o.x - x, o.y - yy) < 2 * r + 2)) yy -= 4;
       puestos.push({ x, y: yy });
-      return { id: q.id, color: q.color, valor: q.valores[0] ?? 0, x, y: yy, r, alfa: llega((f - nace(g) - 10 - n * 1.5) / 14) };
+      return { id: q.id, color: q.color, valor: q.valores[0] ?? 0, x, y: yy, r, alfa: llega((f - nace(g) - 10 - n * cada) / 14) };
     });
   const tam = g.vertical ? 38 : 36;
   const orden = [...puntos].sort((p, q) => p.valor - q.valor);
@@ -920,7 +934,10 @@ export function silueta(g: Silueta, f: number) {
   return g.filas.map((q, i) => {
     // La que abre el video ya se ve en el primer cuadro y termina de crecer; las demás salen de cero.
     const va = g.f0 > 0 ? llega((f - g.f0 - i * 2) / 26) : 0.45 + 0.55 * llega((f - 4 - i * 3) / 24);
-    const h = hi > 0 ? (vs[i] / hi) * g.zona.h * va : 0;
+    // Y sigue subiendo despacio lo que dura la tarjeta, todas en la misma proporción: ni la apertura ni el cierre se quedan
+    // quietos.
+    const sigue = 0.88 + 0.12 * tope((f - g.f0) / Math.max(1, g.f1 - g.f0));
+    const h = hi > 0 ? (vs[i] / hi) * g.zona.h * va * sigue : 0;
     return { id: q.id, color: q.color, x: g.zona.x + i * (w + hueco), y: g.zona.y + g.zona.h - h, w, h };
   });
 }
