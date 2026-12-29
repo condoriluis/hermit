@@ -76,15 +76,66 @@ ${extra.map((r) => `${r}\n`).join('')}</style><div class="sombra"></div><div cla
 }
 
 /**
- * La letra más grande que cabe: de dos a cuatro renglones que no pasen de la mitad de la zona de alto. Corre dentro de
- * la página (el script la pasa a Chrome como texto; el Editor la llama sobre el documento del iframe), así que no usa
- * nada de fuera. Devuelve el tamaño elegido, en px. Solo cuando no se pidió un `tamano`.
+ * Lo que falta para dibujar el título, con su letra ya cargada: el tamaño (la más grande que cabe, de dos a cuatro
+ * renglones que no pasen de la mitad de la zona de alto; con `fijo`, el que ya trae la página) y el aire entre
+ * renglones. De siempre van juntos (1.02), y ahí la tilde de una mayúscula se mete en el renglón de arriba: «SE» bajo
+ * una tilde se leía «SF». Cuánto hace falta depende de la letra (en Anton una «Ó» sube 1,10 em; en Courier Prime, 0,84),
+ * así que se mide; sin una mayúscula con tilde debajo de otro renglón, nada cambia.
+ *
+ * Corre dentro de la página (el script la pasa a Chrome como texto; el Editor la llama sobre el documento del iframe),
+ * así que no usa nada de fuera. Devuelve el tamaño, en px.
  */
-export async function ajustarTitulo(document) {
+export async function ajustarTitulo(document, fijo = false) {
   await document.fonts.ready
   const t = document.getElementById('t'), caja = t.parentElement
+  const estilo = document.defaultView.getComputedStyle(caja)
+  const lapiz = document.createElement('canvas').getContext('2d')
+  lapiz.font = `${estilo.fontWeight} 200px ${estilo.fontFamily}`
+  const CON_TILDE = /\p{Lu}\p{M}/u
+  const mide = (texto) => lapiz.measureText(texto)
+
+  /** El texto de cada renglón, como quedó partido. */
+  const renglones = () => {
+    const fuera = []
+    const nodos = document.createTreeWalker(t, 4)
+    while (nodos.nextNode()) {
+      const n = nodos.currentNode
+      for (let i = 0; i < n.length; i++) {
+        const r = document.createRange()
+        r.setStart(n, i)
+        r.setEnd(n, i + 1)
+        const [b] = r.getClientRects()
+        if (!b || !n.nodeValue[i].trim()) continue
+        const ultimo = fuera.at(-1)
+        if (ultimo && Math.abs(ultimo.y - b.top) < 4) ultimo.texto += n.nodeValue[i]
+        else fuera.push({ y: b.top, texto: n.nodeValue[i] })
+      }
+    }
+    return fuera.map((r) => r.texto)
+  }
+  const separar = () => {
+    caja.style.lineHeight = ''
+    if (!CON_TILDE.test(t.textContent.normalize('NFD'))) return
+    const px = parseFloat(estilo.fontSize)
+    // El contorno sale la mitad de su grosor por cada lado, y entre los dos renglones queda un poco de aire.
+    const contorno = (parseFloat(estilo.webkitTextStrokeWidth) || 0) / px
+    const lineas = renglones()
+    let alto = parseFloat(estilo.lineHeight) / px
+    for (let i = 1; i < lineas.length; i++) {
+      if (!CON_TILDE.test(lineas[i].normalize('NFD'))) continue
+      const hace = (mide(lineas[i - 1]).actualBoundingBoxDescent + mide(lineas[i]).actualBoundingBoxAscent) / 200
+      alto = Math.max(alto, hace + contorno + 0.03)
+    }
+    caja.style.lineHeight = alto.toFixed(3)
+  }
+
+  if (fijo) {
+    separar()
+    return parseFloat(estilo.fontSize)
+  }
   for (let px = 210; px >= 60; px -= 4) {
     caja.style.fontSize = px + 'px'
+    separar()
     if (t.offsetWidth <= caja.clientWidth && t.offsetHeight <= caja.clientHeight * 0.55) break
   }
   return parseFloat(caja.style.fontSize)

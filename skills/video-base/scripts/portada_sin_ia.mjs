@@ -61,8 +61,8 @@ try {
     const cargada = new Promise((r) => chrome.alEvento('Page.loadEventFired', r))
     await chrome.enviar('Page.navigate', { url: pathToFileURL(join(temporal, 'portada.html')).href })
     await cargada
-    // La letra más grande que cabe, si no se pidió un tamaño (la misma cuenta que hace la vista previa del Editor).
-    if (opcionesHtml.tamano === undefined) await chrome.evaluar(`(${ajustarTitulo})(document)`)
+    // La letra más grande que cabe, si no se pidió un tamaño, y el aire de las tildes (la misma cuenta que la vista previa del Editor).
+    await chrome.evaluar(`(${ajustarTitulo})(document, ${opcionesHtml.tamano !== undefined})`)
     const { imagen } = await chrome.capturar('png')
     writeFileSync(salida, await imagen)
   } finally {

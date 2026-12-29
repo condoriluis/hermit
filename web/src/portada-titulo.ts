@@ -37,8 +37,11 @@ export const htmlPortada: (o: Record<string, unknown> & { fondo: string; fuente:
 /** Las opciones de la página para unos ajustes: las mismas que el script saca de sus banderas. */
 export const opcionesDeAjustes: (a: AjustesPortada, horizontal: boolean) => Record<string, unknown> =
   modulo.opcionesDeAjustes
-/** La letra más grande que cabe, sobre el documento de la página (la misma cuenta que hace el script). Devuelve px. */
-export const ajustarTitulo: (doc: Document) => Promise<number> = modulo.ajustarTitulo
+/**
+ * La letra más grande que cabe (con `fijo`, la que ya trae) y el aire entre renglones que piden las tildes, sobre el
+ * documento de la página: la misma cuenta que hace el script. Devuelve px.
+ */
+export const ajustarTitulo: (doc: Document, fijo?: boolean) => Promise<number> = modulo.ajustarTitulo
 export const zonaDe: (horizontal: boolean) => Zona = modulo.zonaDe
 export const tamanoDe: (horizontal: boolean) => { w: number; h: number } = modulo.tamanoDe
 export const LIMITES: Record<'tamano' | 'posicion' | 'contorno' | 'sombra', [number, number]> = modulo.LIMITES
