@@ -752,10 +752,10 @@ test('por dentro: el Python y la plantilla hablan de lo mismo: escenarios, mater
   assert.ok(a.aspecto !== b.aspecto && a.escenario !== b.escenario)
 })
 
-test('por dentro: la card es solo del creador, va en los dos idiomas y tiene su portada y su voz', () => {
+test('por dentro: la card es para todos, va en los dos idiomas y tiene su portada y su voz', () => {
   const cards = JSON.parse(readFileSync(join(RAIZ, 'cards.json'), 'utf8'))
   const c = (Array.isArray(cards) ? cards : cards.cards).find((x: { id: string }) => x.id === 'por-dentro')
-  assert.ok(c.soloCreador && c.voz.propia && c.en.voz.propia && c.en.title && c.en.description)
+  assert.ok(!c.soloCreador && c.voz.propia && c.en.voz.propia && c.en.title && c.en.description)
   assert.equal(c.lote.prefijo, 'dentro-')
   assert.deepEqual(Object.keys(c.en.etapas).sort(), c.etapas.map((e: { nombre: string }) => e.nombre).sort())
   assert.match(readFileSync(join(RAIZ, 'web', 'src', 'Iconos.tsx'), 'utf8'), new RegExp(`\\n  ${c.icon}: \\[`))

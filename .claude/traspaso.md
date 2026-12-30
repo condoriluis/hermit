@@ -1,7 +1,7 @@
 # Traspaso
 
 Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en una página como máximo. Se lee con
-`AGENTS.md` y `.claude/lecciones.md`. Reescrito el 2026-12-29.
+`AGENTS.md` y `.claude/lecciones.md`. Reescrito el 2026-12-30.
 
 ## Hecho
 
@@ -42,7 +42,12 @@ Dónde quedó el trabajo. Se reescribe entero al cerrar cada spec o versión, en
   (ADR 0007).
 - Los estilos de video se revisaron mirando los videos terminados y se corrigieron (#797, #798, #802): subtítulos que se
   leen sobre cualquier fondo, planos que no se paran, y portadas con un solo título. Lo de cada uno está en su PR.
-- La última etiqueta es `v0.8.0-alpha.21`, sobre `0b84630`. Lo de después (#788 en adelante) va en la siguiente.
+- La voz de AI Studio se descarga otra vez (#804, PR #805), probado con voces reales en la computadora del dueño. La gente
+  de Stickman se dibuja de nuevo, con el aspecto `comic` como medida de calidad (#806, PR #807).
+- «Historia real», «Datos animados», «Mapas animados» y «Por dentro» son para todos: el dueño aprobó un video terminado de
+  cada uno, con voz real (30 de diciembre). Lo que esos videos enseñaron se corrige en #808.
+- La Hermit de la computadora del dueño pasó de la 0.7.8 a la 0.8.0 (`alpha.23`) con el instalador, sin perder sus datos.
+- La última etiqueta es `v0.8.0-alpha.23`, sobre `4f42f19`.
 - Qué specs están hechas y cuáles no: #15.
 
 ## En marcha
@@ -61,11 +66,10 @@ voz en inglés ya se mide (#796).
   se probó con respuestas simuladas.
 - Probar la Spec 25 con un agente y servicios reales, y renderizar un Stickman desde el Editor.
 - Decir qué voces de la prueba le suenan profesionales: con eso se escribe el plan de un motor de voz opcional.
-- Un video terminado de «Historia real», «Datos animados», «Mapas animados» y «Por dentro», con voz y material reales:
-  hasta ahora se probaron con un tono en lugar de la voz. Con su «sí» a cada uno se quita `soloCreador` de su card. Algunos
-  datos de los ejemplos de los dos últimos se leyeron solo en extractos: se comprueban antes de publicarlos.
-- Renderizar «Datos animados» y «Stickman» en un Windows de verdad: #784 se probó en Linux, con un disco que no distingue
-  mayúsculas.
+- Renderizar «Stickman» en un Windows de verdad: #784 se probó en Linux, con un disco que no distingue mayúsculas. «Datos
+  animados» ya se hizo así.
+- Los ejemplos del repo de «Mapas animados» y «Por dentro» llevan datos leídos solo en extractos: se comprueban antes de
+  publicarlos.
 - Spec 16 (#17), la firma de Windows: aplazada por el dueño (29 de diciembre) hasta tener más comunidad. La licencia ya
   está; sin firma, Windows avisa al instalar. Lo que hace falta para retomarla está en la issue.
 - La página de venta todavía dice Commons Clause: se cambia, en su repo, con la primera versión de la licencia nueva.
@@ -76,8 +80,8 @@ voz en inglés ya se mide (#796).
 
 ## Sigue
 
-1. Actualizar Hermit en la computadora del dueño y hacer ahí las pruebas de arriba, cuando él diga.
-2. Los primeros videos reales de los estilos, con voz, y lo que salga de ellos.
+1. Las pruebas de arriba en la computadora del dueño, cuando él diga.
+2. Publicar la 0.8.0, solo con su permiso.
 3. Un video en inglés de cada estilo; con el «sí» del dueño, abrirlo en su card y cerrar #12.
 4. Antes de desplegar el Worker de `licencias/`, aplicar su migración `0015_idioma.sql` (`docs/agents/publicacion.md`).
 5. #352, un pico de sonido al exportar mezclas de golpes secos: decidir si vale la pena.

@@ -947,7 +947,6 @@
     },
     "skill": "historia-real",
     "produce": "video",
-    "soloCreador": true,
     "icon": "reloj",
     "voz": {
       "propia": "Voz generada automáticamente"
@@ -1253,7 +1252,6 @@
     "skill": "datos-animados",
     "produce": "video",
     "icon": "barras",
-    "soloCreador": true,
     "voz": {
       "propia": "Voz generada automáticamente"
     },
@@ -1338,7 +1336,6 @@
     "produce": "video",
     "icon": "mapa",
     "muestra": "estilos/mapas-animados.webp",
-    "soloCreador": true,
     "voz": {
       "propia": "Voz generada automáticamente"
     },
@@ -1425,7 +1422,6 @@
     "produce": "video",
     "icon": "dentro",
     "muestra": "estilos/por-dentro.webp",
-    "soloCreador": true,
     "voz": {
       "propia": "Voz generada automáticamente"
     },
