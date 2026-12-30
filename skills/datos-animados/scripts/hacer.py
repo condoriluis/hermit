@@ -48,6 +48,7 @@ from espacio import comprobar_disco  # noqa: E402
 from hermit import duracion, ffmpeg, transcribir  # noqa: E402
 from momentos import (Reloj, anclar, busca, con_imagenes, errores_mojibake, esperar_portada, hoja, leer, opcion,  # noqa: E402
                       palabras_de, parar, pedir_portada, segmentos_de, texto_guion, tiempos_de_escenas)
+from narracion import corregir  # noqa: E402
 from pistas import a_public, duracion_wav, ganancia_musica  # noqa: E402
 from subtitulos import palabras_tiempo  # noqa: E402
 
@@ -281,7 +282,7 @@ def hacer(raiz: Path, doc: dict, tramos: list, paises: dict, ancho: int, alto: i
                        idioma=doc.get("idioma", "es-419"))
     total = duracion(voz) + RESPIRO
     reloj.paso("transcripción…")
-    segmentos = segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj)
+    segmentos = corregir(segmentos_de(voz, revision / "transcripcion.json", transcribir, reloj), doc.get("corrige"))
 
     reloj.paso("montaje…")
     momentos = [mo for tr in tramos for mo in tr]

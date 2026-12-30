@@ -112,6 +112,7 @@ Sin `periodos`, cada fila lleva `valor`. Opcionales: `decimales`, `antes` (`"$"`
   `tamanos` (`figura`: `circulo` o `cuadro`), `duelo` (`lados`: dos ids; `rondas`: `[{"tabla", "gana": "menor"}]`, hasta 6; 4 en vertical),
   `cifra` (`fila`), `partes` (`periodo`), `mapa` (`resalta` hasta cinco: van numerados, con su cifra; `enfoca` se acerca a
   ellos). Las fronteras del mapa son las de hoy: no las cuentes como las de otro siglo.
+- `corrige`: `{"kumbre": "Cumbre"}`, lo que la transcripción oye mal. No edites `revision/transcripcion.json`: al rehacer la voz se pierde.
 - `idioma: "en"` pone en inglés lo que escribe el estilo («Source», «no data») y lee así las cifras del guion.
 
 ## Pasos

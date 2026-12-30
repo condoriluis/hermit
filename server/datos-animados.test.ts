@@ -147,6 +147,67 @@ test('para monetizar: --revisa avisa del guion corto y, con la voz, para contand
   assert.match(con(true, 89.5).dice, /sobran/)
 })
 
+test('`corrige` arregla lo que la transcripción oyó mal sin tocar el archivo de la transcripción', () => {
+  // `hacer()` de verdad hasta escribir la edición; la voz, el sonido y el render, de mentira.
+  const programa = `
+import json, sys, tempfile
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import hacer as h
+fuente = Path(sys.argv[2])
+raiz = Path(tempfile.mkdtemp())
+for f in fuente.iterdir():
+    (raiz / f.name).write_bytes(f.read_bytes())
+(raiz / "src").mkdir()
+(raiz / "src" / "Datos.tsx").write_text("datos.pie", encoding="utf-8")
+voz = raiz / "voz.wav"
+voz.write_bytes(b"voz")
+doc, tramos, paises, formato = h.comprobar(raiz, "vertical")
+doc["corrige"] = {"kumbre": "Cumbre"}
+palabras = h.texto_guion(raiz).replace("Cumbre", "kumbre").split()
+oido = [{"start": i * 4.0, "end": i * 4.0 + 3.9, "text": " ".join(palabras[i * 10 : i * 10 + 10])} for i in range(-(-len(palabras) // 10))]
+h.buscar_voz = lambda r: voz
+h.duracion = lambda v: oido[-1]["end"]
+h.segmentos_de = lambda *a: oido
+h.audio = lambda *a: voz
+h.pistas = lambda *a: {}
+class Escrita(Exception): pass
+def escribir(archivo, edicion):
+    raise Escrita(json.dumps(edicion, ensure_ascii=False))
+h.declaracion.escribir = escribir
+try:
+    h.hacer(raiz, doc, tramos, paises, *h.FORMATOS[formato], "")
+except Escrita as e:
+    print("EDICION" + json.dumps({"edicion": str(e), "oido": " ".join(s["text"] for s in oido)}))
+finally:
+    import shutil
+    shutil.rmtree(raiz, ignore_errors=True)
+`
+  const r = py(['-c', programa, join(SKILL, 'scripts'), join(PROYECTOS, 'bicicletas')])
+  assert.equal(r.status, 0, r.stderr)
+  const { edicion, oido } = JSON.parse(r.stdout.split('EDICION')[1])
+  const dicho = JSON.parse(edicion)
+    .clips.filter((c: Suelto) => c.pieza === 'subtitulo')
+    .map((c: Suelto) => c.html)
+    .join(' ')
+  assert.match(oido, /kumbre/)
+  assert.match(dicho, /Cumbre/)
+  assert.doesNotMatch(dicho, /kumbre/)
+
+  for (const corrige of [['kumbre'], { kumbre: 3 }, { ' ': 'Cumbre' }]) {
+    const mal = revisa('bicicletas', ({ momentos }) => {
+      momentos.corrige = corrige
+      return undefined
+    })
+    assert.ok(!mal.bien && /`corrige` es/.test(mal.dice), mal.dice)
+  }
+  const bien = revisa('bicicletas', ({ momentos }) => {
+    momentos.corrige = { kumbre: 'Cumbre' }
+    return undefined
+  })
+  assert.ok(bien.bien, bien.dice)
+})
+
 test('--revisa: una cifra calculada se declara, y se hace la cuenta', () => {
   const con = (cuenta: object) =>
     revisa('bicicletas', ({ momentos, guion }) => {
