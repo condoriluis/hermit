@@ -366,7 +366,7 @@ for (const [formato, vertical, zona] of FORMATOS) {
       claves: [{ f: 0, d: [0, 2] }]
     })
     const alta = linea(de([1000, 1010, 1020]), 300, l, rotulo)
-    assert.equal(alta.desde, '1,000')
+    assert.equal(alta.desde?.texto, '1,000')
     assert.equal(linea(de([2, 9, 4]), 300, l, rotulo).desde, null)
     const mixta = linea(de([-20, 9, 4]), 300, l, rotulo)
     assert.ok(mixta.ticks.some((t) => t.cero))
@@ -518,8 +518,8 @@ for (const [formato, vertical, zona] of FORMATOS) {
         { f: 100, caja: [400, 330, 600, 470], resalta: ['BB', 'AA'] }
       ]
     }
-    const lejos = mapa(g, 90, paises, l, 'sin dato')
-    const cerca = mapa(g, 200, paises, l, 'sin dato')
+    const lejos = mapa(g, 90, paises, l, 'sin dato', rotulo)
+    const cerca = mapa(g, 200, paises, l, 'sin dato', rotulo)
     assert.ok(cerca.escala > lejos.escala * 3)
     for (const r of [lejos, cerca])
       for (const [i, a] of r.lista.entries())
@@ -534,6 +534,85 @@ for (const [formato, vertical, zona] of FORMATOS) {
       ]
     )
     assert.ok(lejos.plano.h < alto)
+  })
+
+  test(`${formato}, mapa: con nombres de dos y tres renglones, las filas de la lista de al lado no se pisan`, () => {
+    const ids = ['AA', 'BB', 'CC', 'DD', 'EE']
+    const nombres: Record<string, string> = {
+      AA: 'República Democrática del Congo',
+      BB: 'República Centroafricana del Norte',
+      CC: 'República de Sudáfrica y sus islas',
+      DD: 'Mozambique y la costa del canal',
+      EE: 'Zambia'
+    }
+    // De norte a sur: la lista va al lado del mapa.
+    const paises = Object.fromEntries(
+      ids.map((id, i): [string, Pais] => [id, { c: [500, 100 + i * 200], b: [400, 20 + i * 200, 600, 180 + i * 200] }])
+    )
+    const con = (cuantos: number): Mapa => ({
+      ...base(
+        zona,
+        vertical,
+        ids.map((id, i) => fila(id, [i === 3 ? null : 100.5 * (i + 1)]))
+      ),
+      forma: 'mapa',
+      clases: [0, 1, 2, -1, 4],
+      leyenda: ['< 50', '≥ 50', '≥ 90', '≥ 120', '≥ 200'],
+      divide: false,
+      claves: [{ f: 0, caja: [400, 0, 600, 1000], resalta: ids.slice(0, cuantos) }]
+    })
+    const suyo = (k: string) => nombres[k.slice(5)] ?? ''
+    const nombre = vertical ? 32 : 28
+    for (let cuantos = 1; cuantos <= 5; cuantos++) {
+      const r = mapa(con(cuantos), 200, paises, l, 'sin dato', suyo)
+      assert.ok(r.alLado)
+      assert.equal(r.filas.length, cuantos)
+      for (const [i, q] of r.filas.entries()) {
+        assert.equal(q.nombre.renglones.join(' '), nombres[q.id], 'el nombre va entero')
+        assert.ok(q.nombre.tam >= nombre && q.tamCifra > q.nombre.tam, 'se lee, y la cifra manda')
+        for (const t of q.nombre.renglones) assert.ok(mide(t, q.nombre.tam, l) <= q.w - 58 + 0.01)
+        // La fila mide lo que miden sus renglones y su cifra, y empieza donde acaba la de antes.
+        assert.ok(q.h >= q.nombre.renglones.length * q.nombre.tam * 1.12 + q.tamCifra * 1.1 - 0.01, `${q.id} no cabe`)
+        assert.ok(q.yCifra <= q.y + q.h && q.yNombre - q.nombre.tam * 0.96 >= q.y - 0.01)
+        const sigue = r.filas[i + 1]
+        if (sigue) assert.ok(q.y + q.h <= sigue.y + 0.01, `«${q.id}» pisa a «${sigue.id}»`)
+        dentro({ ...zona, h: r.plano.h }, q.x, q.x + q.w, q.y, q.y + q.h, 'una fila')
+      }
+    }
+    // Lo que ya cabía se queda como estaba: filas iguales, con su letra de siempre.
+    const cortos = mapa(con(3), 200, paises, l, 'sin dato', () => 'Zambia')
+    for (const q of cortos.filas) {
+      assert.equal(q.nombre.tam, vertical ? 38 : 44)
+      assert.equal(q.tamCifra, vertical ? 84 : 100)
+    }
+  })
+
+  test(`${formato}, línea: «el eje empieza en…» va fuera del plano y no tapa nada`, () => {
+    const periodos = ['2000', '2004', '2008', '2012', '2016', '2020', '2024']
+    const filas = [
+      fila('a', [70.6, 71.4, 73, 75.5, 77, 79.5, 82.4], 0),
+      fila('b', [76, 76.2, null, 74.1, 72.8, 71.2, 70.4], 1)
+    ]
+    const g: Linea = {
+      ...base(zona, vertical, filas, periodos),
+      forma: 'linea',
+      xs: periodos.map(Number),
+      eventos: [{ p: 1 }],
+      claves: [{ f: 0, d: [0, 6] }]
+    }
+    for (let f = 0; f < g.f1; f += 10) {
+      const r = linea(g, f, l, rotulo)
+      assert.ok(r.desde && r.desde.texto === '70' && r.desde.alfa === 1)
+      const arriba = r.desde.y - r.tEje * 0.8
+      assert.ok(arriba >= r.plano.y + r.plano.h + 16, 'la nota pisa el plano')
+      assert.ok(arriba >= r.yTiempos + r.tEje * 0.2, 'la nota pisa los periodos')
+      assert.ok(r.desde.y <= zona.y + zona.h, 'la nota se sale')
+      for (const q of r.rotulos) assert.ok(q.y + q.h / 2 <= arriba, 'la nota pisa el nombre de una línea')
+    }
+    // Un eje que sale de cero no la lleva, ni le guarda sitio.
+    const cero = linea({ ...g, filas: [fila('a', [0, 1, 2, 3, 4, 5, 6], 0)], eventos: [] }, 200, l, rotulo)
+    assert.equal(cero.desde, null)
+    casi(cero.plano.h, zona.h - 62, 'el plano de siempre')
   })
 
   test(`${formato}, línea: un nombre largo va en dos renglones, entero y sin pisar a los demás`, () => {
@@ -577,7 +656,7 @@ for (const [formato, vertical, zona] of FORMATOS) {
             sinTocarse(fechas, 'los periodos')
           }
           if (g.forma === 'mapa') {
-            const r = mapa(g, f, ed.paises, l, 'sin dato')
+            const r = mapa(g, f, ed.paises, l, 'sin dato', rotulo)
             assert.ok(r.leyenda.every((q) => q.tam >= nota))
             const textos = r.leyenda.map((q) => ({ x: q.x, w: mide(q.t, q.tam, l), y: q.yTexto }))
             sinTocarse(textos, 'la leyenda')
@@ -586,8 +665,9 @@ for (const [formato, vertical, zona] of FORMATOS) {
             if (r.alLado) assert.ok(r.plano.x + r.plano.w <= r.xLista && r.xLista + r.wLista <= g.zona.x + g.zona.w + 1)
             else assert.ok(Math.max(...textos.map((q) => q.y)) + 8 <= r.yLista, 'la leyenda pisa la lista')
             const cuantos = Math.max(...g.claves.map((c: { resalta: string[] }) => c.resalta.length))
-            const filas = vertical || r.alLado ? cuantos : 1
-            assert.ok(r.yLista + r.altoFila * filas <= g.zona.y + g.zona.h + 1, 'la lista se sale')
+            const filas = vertical ? cuantos : 1
+            if (r.alLado) for (const q of r.filas) dentro(g.zona, q.x, q.x + q.w, q.y, q.y + q.h, 'una fila')
+            else assert.ok(r.yLista + r.altoFila * filas <= g.zona.y + g.zona.h + 1, 'la lista se sale')
           }
           if (g.forma === 'partes')
             assert.ok(partes(g, f, l, rotulo).rotulos.every((q) => Math.min(q.tam, q.tamCifra) >= nombre))
@@ -663,7 +743,7 @@ for (const [formato, vertical, zona] of FORMATOS) {
           }
           if (g.forma === 'mapa' && f > g.f0 + 45) {
             const { a, b } = claveEn(g.claves as Mapa['claves'], f)
-            for (const p of mapa(g, f, ed.paises, l, 'sin dato').lista)
+            for (const p of mapa(g, f, ed.paises, l, 'sin dato', rotulo).lista)
               if (a.resalta.includes(p.id) && a.resalta.indexOf(p.id) === b.resalta.indexOf(p.id))
                 assert.equal(p.alfa, 1, `${p.id} se va y vuelve en ${f}`)
           }
@@ -689,7 +769,7 @@ for (const [formato, vertical, zona] of FORMATOS) {
             .filter((q: Fila) => q.valores[0] !== null)
             .map((q: Fila) => ed.paises[q.id].b as [number, number, number, number])
           const [x0, x1] = [Math.min(...con.map((b: number[]) => b[0])), Math.max(...con.map((b: number[]) => b[2]))]
-          const r = mapa(g, g.f0 + 60, ed.paises, l, 'sin dato')
+          const r = mapa(g, g.f0 + 60, ed.paises, l, 'sin dato', rotulo)
           assert.ok((x1 - x0) * r.escala >= r.plano.w * 0.7, 'los países con dato llenan el mapa')
           assert.ok(r.plano.w + r.wLista >= g.zona.w * 0.9, 'el mapa y su lista llenan el ancho')
           assert.deepEqual(
@@ -697,7 +777,7 @@ for (const [formato, vertical, zona] of FORMATOS) {
             ['BR', 'CO', 'VE']
           )
           for (const q of g.nombra) {
-            const dice = mapa(g, q.f + 10, ed.paises, l, 'sin dato').lista.map((p) => [p.id, p.dice])
+            const dice = mapa(g, q.f + 10, ed.paises, l, 'sin dato', rotulo).lista.map((p) => [p.id, p.dice])
             assert.deepEqual(
               dice.filter((p) => p[1]),
               [[q.id, 1]]
