@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, type TestContext, test } from 'node:test'
@@ -210,4 +210,49 @@ test('la ventana que se vende: una nueva abre en inglés, una actualización sig
   const actualizada = abrir(ABIERTA_UNA_VEZ)
   assert.match(actualizada.menu, /Editar,Ver/)
   assert.equal(actualizada.idioma, 'es-419')
+})
+
+test('otra compilación con el mismo número de versión estrena sus skills, y la misma no las vuelve a poner', async (t) => {
+  const { app: raiz } = casa(t, { 'resources/hermit/server.txt': 'uno', 'resources/skills/una/SKILL.md': 'uno' })
+  const app =
+    process.platform === 'win32'
+      ? join(raiz, 'app')
+      : process.platform === 'darwin'
+        ? join(raiz, 'Library', 'Application Support', 'Hermit')
+        : join(raiz, 'hermit')
+  const { HERMIT_VENTANA, HERMIT_APP, HERMIT_IDIOMA, APPIMAGE, ...env } = process.env
+  const compilada = async (compilacion: string) => {
+    const dir = casa(t).app
+    await armarVentana(dir, { venta: true, compilacion })
+    writeFileSync(join(dir, 'prueba.cjs'), ELECTRON)
+    return () => {
+      const r = spawnSync(process.execPath, [join(dir, 'prueba.cjs')], {
+        encoding: 'utf8',
+        timeout: 60_000,
+        env: { ...env, CASA: raiz, HOME: raiz, USERPROFILE: raiz, XDG_DATA_HOME: raiz }
+      })
+      assert.equal(r.status, 0, r.stderr)
+      return readFileSync(join(app, 'skills', 'una', 'SKILL.md'), 'utf8')
+    }
+  }
+  const primera = await compilada('primera')
+  assert.equal(primera(), 'uno')
+
+  // La misma, abierta otra vez: lo que cambiaste en la skill sigue.
+  writeFileSync(join(app, 'skills', 'una', 'SKILL.md'), 'mía')
+  assert.equal(primera(), 'mía')
+
+  // Otra con el mismo número: llegan sus skills, y lo tuyo queda en su copia.
+  writeFileSync(join(raiz, 'resources', 'skills', 'una', 'SKILL.md'), 'dos')
+  writeFileSync(join(raiz, 'resources', 'hermit', 'server.txt'), 'dos')
+  assert.equal((await compilada('segunda'))(), 'dos')
+  const copias = join(app, 'data', 'skills-tuyas')
+  assert.deepEqual(
+    readdirSync(copias, { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('SKILL.md'))
+      .map((f) => readFileSync(join(copias, f), 'utf8')),
+    ['mía']
+  )
+  // En Windows el servidor lo pone el instalador.
+  if (process.platform !== 'win32') assert.equal(readFileSync(join(app, 'server.txt'), 'utf8'), 'dos')
 })

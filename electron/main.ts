@@ -84,6 +84,14 @@ const COBRO = process.env.HERMIT_COBRO ?? 'https://hermit-licencias.myhermit.wor
  */
 declare const __MAC_FIRMADA__: boolean
 const A_MANO = MAC && !__MAC_FIRMADA__
+/**
+ * Qué Hermit se estrenó aquí por última vez (`prepararApp`, `prepararSkills`). Lleva cuándo se compiló y no solo la
+ * versión: entre dos con el mismo número (una de prueba y la publicada) también cambian las skills.
+ */
+declare const __COMPILACION__: string
+const ESTRENO = `${app.getVersion()} ${__COMPILACION__}`
+const MARCA_ESTRENO = join(APP, 'data', 'skills.txt')
+const estrenada = () => existsSync(MARCA_ESTRENO) && readFileSync(MARCA_ESTRENO, 'utf8') === ESTRENO
 const REGISTRO = join(APP, 'data', 'hermit.log')
 /** Dónde se dejó la ventana. */
 const LUGAR = join(APP, 'data', 'ventana.json')
@@ -521,8 +529,7 @@ function permisos() {
  * resueltos, apuntarían dentro de la app, que en un AppImage cambia de sitio cada vez que se abre.
  */
 async function prepararApp() {
-  const marca = join(APP, 'data', 'skills.txt')
-  if (existsSync(marca) && readFileSync(marca, 'utf8') === app.getVersion()) return
+  if (estrenada()) return
   const de = join(process.resourcesPath, 'hermit')
   for (const cosa of readdirSync(de)) {
     rmSync(join(APP, cosa), { recursive: true, force: true })
@@ -541,8 +548,7 @@ async function prepararApp() {
  * (`respaldarCambios`). Lo que la versión de antes traía y esta ya no se va, si no lo cambiaste (`quitarViejos`).
  */
 async function prepararSkills() {
-  const marca = join(APP, 'data', 'skills.txt')
-  if (existsSync(marca) && readFileSync(marca, 'utf8') === app.getVersion()) return
+  if (estrenada()) return
   const antes = originalesDeAntes()
   respaldarCambios(antes)
   await cp(join(process.resourcesPath, 'skills'), join(APP, 'skills'), { recursive: true })
@@ -561,7 +567,7 @@ async function prepararSkills() {
       // No está: nunca llegó o ya se fue.
     }
   }
-  writeFileSync(marca, app.getVersion())
+  writeFileSync(MARCA_ESTRENO, ESTRENO)
 }
 
 /** Las huellas de las skills como las trajo la versión de antes (`data/skills-originales.json`); vacía si es de antes de la lista. */
