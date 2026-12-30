@@ -61,6 +61,26 @@ const paso = (s: number, min: number): [number, number] => {
   return [g, tope((g * s - min) / (min * 0.6))];
 };
 
+/** Desde cuántos píxeles por grado empieza a verse la cuadrícula del relieve (una celda, 12), y en cuántos más ya se lee redondo. */
+const CELDAS = 240;
+const DEL_TODO = 90;
+
+/** El relieve en un punto, con una curva por las dieciséis celdas de alrededor (B-spline cúbica): entre cuatro y a rectas, de
+ *  muy cerca se ven los cuadros. `y` va dentro del dibujo; `x` da la vuelta al mundo. */
+export function redondo(g: Gris, x: number, y: number): number {
+  const [i, j] = [Math.floor(x), Math.floor(y)];
+  const [u, v] = [x - i, y - j];
+  const [u0, u3] = [(1 - u) ** 3, u ** 3];
+  const [u1, u2] = [3 * u3 - 6 * u * u + 4, 1 + 3 * u + 3 * u * u - 3 * u3];
+  const [x0, x1, x2, x3] = [(i - 1 + g.w) % g.w, i % g.w, (i + 1) % g.w, (i + 2) % g.w];
+  const fila = (k: number) => {
+    const o = Math.min(g.h - 1, Math.max(0, j + k)) * g.w;
+    return g.d[o + x0] * u0 + g.d[o + x1] * u1 + g.d[o + x2] * u2 + g.d[o + x3] * u3;
+  };
+  const v3 = v ** 3;
+  return (fila(-1) * (1 - v) ** 3 + fila(0) * (3 * v3 - 6 * v * v + 4) + fila(1) * (1 + 3 * v + 3 * v * v - 3 * v3) + fila(2) * v3) / 36;
+}
+
 export class Suelo {
   private lejos: Float32Array;
   /** Lo cerca que está la costa, por cuartos de píxel: una tabla cuesta menos que una exponencial por píxel. */
@@ -152,6 +172,7 @@ export class Suelo {
     const [n0, kn] = [Math.floor(nivel), nivel - Math.floor(nivel)];
     const [A, B] = [r.niveles[n0], r.niveles[n0 + 1]];
     const T = r.tinte;
+    const redondea = tope((c.s - CELDAS) / DEL_TODO);
     const [gr, mr] = paso(c.s, 5.2);
     const [go, mo] = paso(c.s, 11);
     const [atlas, noche] = [aspecto === "atlas", aspecto === "noche"];
@@ -213,6 +234,7 @@ export class Suelo {
           const s1 = Bd[b0 + bi] + (Bd[b0 + b1] - Bd[b0 + bi]) * bk;
           const s2 = Bd[b0 + Bw + bi] + (Bd[b0 + Bw + b1] - Bd[b0 + Bw + bi]) * bk;
           e += (s1 + (s2 - s1) * bky - e) * kn;
+          if (redondea > 0) e += (redondo(A, ax, ay) - e) * redondea;
           e = (e - 128) / 128;
           const tx = u * Tw - 0.5;
           const ti = tx < 0 ? 0 : tx | 0;

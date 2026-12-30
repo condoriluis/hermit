@@ -26,6 +26,7 @@ import {
   quienes,
   reparte
 } from '../skills/mapas-animados/plantilla/src/escena.ts'
+import { redondo } from '../skills/mapas-animados/plantilla/src/suelo.ts'
 import { MEDIOS, PIEZAS, pieza } from '../skills/mapas-animados/plantilla/src/piezas.ts'
 import {
   type Armado,
@@ -1072,6 +1073,121 @@ test('mapas: una ruta por mar de la época del vapor va en un vapor, y las de an
   assert.ok(telas('barco').has('vela'))
   assert.ok(!telas('vapor').has('vela') && !telas('vapor').has('vela2') && telas('vapor').has('humo'))
   assert.ok(MEDIOS.vapor.agua)
+})
+
+// Tres sitios de un canal de 80 km, y el camino entre ellos.
+const CANAL = {
+  lugares: {
+    colon: { nombre: 'Colón', lat: 9.36, lon: -79.9, fuente: 'f' },
+    gamboa: { nombre: 'Gamboa', lat: 9.12, lon: -79.7, fuente: 'f' },
+    panama: { nombre: 'Panamá', lat: 8.93, lon: -79.55, fuente: 'f' }
+  },
+  rutas: {
+    canal: {
+      nombre: 'Por el canal',
+      medio: 'barco',
+      fuente: 'f',
+      paradas: [
+        { lugar: 'colon', fecha: 1914 },
+        { lugar: 'panama', fecha: 1914, por: [[-79.7, 9.12]] }
+      ]
+    }
+  },
+  territorios: {
+    lux: { nombre: 'Luxemburgo', paises: ['LU'], fuente: 'f' },
+    andorra: { nombre: 'Andorra', paises: ['AD'], fuente: 'f' },
+    navarra: { nombre: 'Navarra', de: 'Kingdom of Navarre', fuente: 'f' }
+  }
+}
+
+for (const formato of FORMATOS)
+  test(`mapas, ${formato}: a lo pequeño la cámara se acerca más, hasta que se lee`, () => {
+    const [w, h] = CUADRO[formato]
+    const a = sueltos(
+      CANAL,
+      [
+        { lugares: ['colon', 'gamboa', 'panama'], titulo: 'Tres puertos' },
+        { ruta: 'canal', titulo: 'Ochenta kilómetros' },
+        { lugar: 'gamboa', texto: 'El corte más hondo', km: 80 },
+        { territorio: 'andorra', titulo: 'Un país pequeño' }
+      ],
+      formato
+    )
+    const ancho = (f: number, x0: number, x1: number, lat: number) => {
+      const c = camaraEn(a.ed.mapa.camara, f)
+      return proyecta(c, w, h, x1, mercator(lat))[0] - proyecta(c, w, h, x0, mercator(lat))[0]
+    }
+    const corto = Math.min(w, h)
+    assert.ok(ancho(170, -79.9, -79.55, 9.12) > corto * 0.13, 'los tres puertos no se separan')
+    assert.ok(ancho(350, -79.9, -79.55, 9.12) > corto * 0.13, 'el canal no se ve')
+    assert.ok(ancho(530, -80.06, -79.34, 9.12) > corto * 0.3, 'el lugar de la tarjeta no se ve')
+    assert.ok(ancho(710, 1.42, 1.74, 42.5) > corto * 0.08, 'el país no se ve')
+  })
+
+test('mapas: lo que ya se leía se mira desde donde siempre, y lo aproximado no se acerca más', () => {
+  const lugares = {
+    roma: { nombre: 'Roma', lat: 41.9, lon: 12.5, fuente: 'f' },
+    cartago: { nombre: 'Cartago', lat: 36.85, lon: 10.32, fuente: 'f' }
+  }
+  for (const [formato, tope] of [
+    ['vertical', 76],
+    ['horizontal', 118]
+  ] as const) {
+    const cerca = (mapa: object, momento: object) => {
+      const { ed, geo } = sueltos(mapa, [momento], formato)
+      assert.equal(geo.q, 100, 'sin acercarse, la geometría es la de siempre')
+      return camaraEn(ed.mapa.camara, 170).s
+    }
+    assert.ok(cerca({ lugares }, { lugares: ['roma', 'cartago'], titulo: 'Dos ciudades' }) <= tope)
+    assert.ok(cerca({ lugares }, { lugar: 'roma', texto: 'Una ciudad' }) <= tope * 0.42)
+    assert.ok(cerca(CANAL, { territorio: 'navarra', desde: 1200, hasta: 1200, titulo: 'Navarra' }) <= tope)
+  }
+})
+
+test('mapas: de cerca, las costas y las fronteras son curvas, y dos países comparten la misma', () => {
+  const { geo } = sueltos(CANAL, [{ territorio: 'lux', titulo: 'Un país pequeño', fronteras: 'hoy' }], 'vertical')
+  const giros = (ps: [number, number][]) =>
+    ps.slice(1, -1).map((p, i) => {
+      const [a, b] = [ps[i], ps[i + 2]]
+      const g = Math.atan2(b[1] - p[1], b[0] - p[0]) - Math.atan2(p[1] - a[1], p[0] - a[0])
+      return Math.abs(Math.atan2(Math.sin(g), Math.cos(g)))
+    })
+  // Las líneas que tocan Luxemburgo: su forma, la tierra de cada vecino y la frontera que se dibuja encima.
+  const forma = suelta(geo.formas[0][0][0], geo.q)
+  const suaves = giros(forma)
+  assert.ok(suaves.filter((g) => g > 0.9).length <= 3, 'el contorno sigue teniendo esquinas')
+  const fronteras = geo.fronteras.map((l) => suelta(l, geo.q))
+  const suyas = fronteras.filter((l) =>
+    l.every(([x, y]) => x > 5.6 && x < 6.7 && y > mercator(49.3) && y < mercator(50.3))
+  )
+  assert.ok(suyas.length >= 3, 'faltan sus fronteras con tres países')
+  // Al píxel de la cámara más cercana: la frontera va por el borde de la forma, sin huecos.
+  for (const l of suyas) for (const p of l) assert.ok(aLaLinea(p, forma) < 1 / 400, 'la frontera y la forma se separan')
+})
+
+/** Lo lejos que queda un punto de una línea. */
+function aLaLinea([x, y]: [number, number], ps: [number, number][]): number {
+  return Math.min(
+    ...ps.slice(1).map(([bx, by], i) => {
+      const [ax, ay] = ps[i]
+      const [dx, dy] = [bx - ax, by - ay]
+      const k = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)))
+      return Math.hypot(x - ax - dx * k, y - ay - dy * k)
+    })
+  )
+}
+
+test('mapas: de muy cerca, el relieve se lee sin cuadros: ni saltos ni quiebros de una celda a otra', () => {
+  const w = 12
+  const g = { w, h: 8, d: Uint8Array.from({ length: w * 8 }, (_, i) => (i * 97) % 256) }
+  const e = 1e-3
+  for (let x = 0; x < w; x++) {
+    const va = (redondo(g, x + 2 * e, 3.4) - redondo(g, x + e, 3.4)) / e
+    const venia = (redondo(g, x - e + w, 3.4) - redondo(g, x - 2 * e + w, 3.4)) / e
+    assert.ok(Math.abs(va - venia) < 2, `quiebro en la celda ${x}`)
+  }
+  // Donde el dato es llano, da el dato: no aclara ni oscurece.
+  assert.ok(Math.abs(redondo({ w, h: 8, d: new Uint8Array(w * 8).fill(140) }, 5.3, 0.2) - 140) < 1e-9)
 })
 
 test('mapas: las piezas que `--revisa` deja pedir son las que la plantilla sabe dibujar', () => {

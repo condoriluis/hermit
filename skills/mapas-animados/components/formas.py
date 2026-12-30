@@ -15,8 +15,9 @@ import proyeccion  # noqa: E402
 import pasado  # noqa: E402
 import plano  # noqa: E402
 
-# Los enteros de geometria.json, por grado.
+# Los enteros de geometria.json, por grado; y los de un video que baja muy cerca de algún sitio, donde un centésimo son 5 píxeles.
 Q = 100
+Q_FINO = 2000
 # Al sur de esta latitud solo está la Antártida.
 POLO = -60.0
 
@@ -31,11 +32,11 @@ def al_plano(anillo: list, cerca: float) -> list:
     return [(x + corre, y) for x, y in ps]
 
 
-def llana(ps: list) -> list[int]:
+def llana(ps: list, por_grado: int = Q) -> list[int]:
     """Los puntos como van en geometria.json: el primero y cuánto se mueve cada uno de los siguientes."""
     fuera, x, y = [], 0, 0
     for a, b in ps:
-        i, j = round(a * Q), round(b * Q)
+        i, j = round(a * por_grado), round(b * por_grado)
         if not fuera or i != x or j != y:
             fuera += [i - x, j - y]
         x, y = i, j
@@ -146,6 +147,44 @@ def adentro(formas: list[list]) -> tuple[float, float]:
     return adentros(formas)[0]
 
 
+def curva(ps: list, n: int = 8) -> list:
+    """Una línea redonda que pasa por los mismos puntos (Catmull-Rom centrípeta, que no hace lazos aunque unos estén juntos y otros
+    lejos). Sale la misma en los dos sentidos: así la mancha de un país y su costa coinciden. La que se cierra, sin esquina."""
+    if len(ps) < 3:
+        return list(ps)
+    refleja = lambda a, b: (2 * a[0] - b[0], 2 * a[1] - b[1])
+    cierra = len(ps) > 3 and ps[0] == ps[-1]
+    q = [ps[-2] if cierra else refleja(ps[0], ps[1]), *ps, ps[1] if cierra else refleja(ps[-1], ps[-2])]
+    fuera = [ps[0]]
+    for p0, p1, p2, p3 in zip(q, q[1:], q[2:], q[3:]):
+        t1 = max(math.dist(p0, p1), 1e-9) ** 0.5
+        t2 = t1 + max(math.dist(p1, p2), 1e-9) ** 0.5
+        t3 = t2 + max(math.dist(p2, p3), 1e-9) ** 0.5
+        entre = lambda a, b, ta, tb, t: tuple((u * (tb - t) + v * (t - ta)) / (tb - ta) for u, v in zip(a, b))
+        for i in range(1, n):
+            t = t1 + (t2 - t1) * i / n
+            a, b, c = entre(p0, p1, 0.0, t1, t), entre(p1, p2, t1, t2, t), entre(p2, p3, t2, t3, t)
+            fuera.append(entre(entre(a, b, 0.0, t2, t), entre(b, c, t1, t3, t), t1, t2, t))
+        fuera.append(p2)
+    return fuera
+
+
+def clave(p: tuple) -> tuple[int, int]:
+    """Un punto del plano, el mismo desde cualquier vuelta del mundo."""
+    return round(p[0] * 1000) % 360000, round(p[1] * 1000)
+
+
+def redonda(ps: list, nudos: set, cerca) -> list:
+    """Un trazo del plano, redondeado donde `cerca` dice que se mira de cerca. Va por tramos, de nudo a nudo (donde acaba una costa
+    o una frontera): lo que comparten dos países es la misma curva en los dos."""
+    cortes = [0, *(i for i in range(1, len(ps) - 1) if clave(ps[i]) in nudos), len(ps) - 1]
+    fuera = list(ps[:1])
+    for i, j in zip(cortes, cortes[1:]):
+        tramo = ps[i:j + 1]
+        fuera += (curva(tramo) if cerca(plano.recuadro(tramo)) else tramo)[1:]
+    return fuera
+
+
 def visto(cams: list, ancho: int, alto: int) -> list[tuple[float, float, float, float]]:
     """Lo que la cámara llega a ver, a trozos: un recuadro del plano cada medio segundo, con su aire."""
     fuera = []
@@ -157,27 +196,37 @@ def visto(cams: list, ancho: int, alto: int) -> list[tuple[float, float, float, 
     return fuera
 
 
-def fondo(cams: list, ancho: int, alto: int, hoy: bool, sur: float = 0.0) -> dict:
+def geometria(formas: Formas, cams: list, ancho: int, alto: int, hoy: bool, sur: float, fino_desde: float) -> dict:
     """La tierra, las costas, las fronteras de hoy y las disputas que se ven, con el detalle que pide lo más cerca que se
-    acerca la cámara. La Antártida, solo si lo que se cuenta baja hasta ella (`sur`, su latitud): Mercator la estira hasta
-    llenar medio cuadro, y ahí no dice nada."""
+    acerca la cámara, y las formas del video. La Antártida, solo si lo que se cuenta baja hasta ella (`sur`, su latitud): Mercator
+    la estira hasta llenar medio cuadro, y ahí no dice nada. Donde la cámara pasa de `fino_desde` píxeles por grado, entre punto y
+    punto de los datos se verían rectas: ahí todo va redondeado."""
     cajas = visto(cams, ancho, alto)
     fino = 0.45 / max(c[2] for c in cams)
+    de_cerca = visto([c for c in cams if c[2] > fino_desde], ancho, alto)
+    q = Q_FINO if de_cerca else Q
+    costas, fronteras = proyeccion.trazos()
+    nudos = {clave(plano.punto(*p)) for l in (*costas, *fronteras) for p in (l[0], l[-1])} if de_cerca else set()
 
-    def se_ve(r: tuple) -> bool:
+    def se_ve(r: tuple, cajas: list = cajas) -> bool:
         return any(a[0] < r[2] + v and r[0] + v < a[2] and a[1] < r[3] and r[1] < a[3] for a in cajas for v in (-720, -360, 0, 360, 720))
+
+    def detalle(ps: list) -> list:
+        return redonda(ps, nudos, lambda r: se_ve(r, de_cerca)) if de_cerca else ps
 
     def traza(ps: list) -> list | None:
         if sur > POLO and max(y for _, y in ps) < POLO:
             return None
-        q = al_plano(ps, 0.0)
-        return llana(proyeccion.adelgaza(q, fino)) if se_ve(plano.recuadro(q)) else None
+        ps = al_plano(ps, 0.0)
+        return llana(proyeccion.adelgaza(detalle(ps), fino), q) if se_ve(plano.recuadro(ps)) else None
 
-    costas, fronteras = proyeccion.trazos()
     # Pasado el borde del plano no hay costa que dibujar: solo las rayas del corte de la Antártida.
     costas = [t for l in costas for polo, g in itertools.groupby(l, key=lambda p: p[1] < -83) if not polo and len(t := list(g)) > 1]
     lista = lambda ls: [t for l in ls if (t := traza(l))]
-    zonas = [{"id": z["id"], "poligonos": [[llana(al_plano(r, sum(x for x, _ in p[0]) / len(p[0]))) for r in p] for p in z["poligonos"]]} for z in pasado.disputas()] if hoy else []
+    zonas = [{"id": z["id"], "poligonos": [[llana(detalle(al_plano(r, sum(x for x, _ in p[0]) / len(p[0]))), q) for r in p] for p in z["poligonos"]]} for z in pasado.disputas()] if hoy else []
     # Un anillo de la tierra va entero: a trozos, el relleno no cerraría. Y sin adelgazar más que su costa, que va encima.
-    return {"q": Q, "tierra": [t for p in mundo.paises() for pol in p.poligonos for r in pol if (t := traza(r))],
-            "costas": lista(costas), "fronteras": lista(fronteras) if hoy else [], "disputas": zonas}
+    return {"q": q, "tierra": [t for p in mundo.paises() for pol in p.poligonos for r in pol if (t := traza(r))],
+            "costas": lista(costas), "fronteras": lista(fronteras) if hoy else [], "disputas": zonas,
+            # Las de otro tiempo las redondea la plantilla, por el relieve.
+            "formas": [[[llana(r if n in formas.antiguas else detalle(r), q) for r in p] for p in f] for n, f in enumerate(formas.lista)],
+            "antiguas": sorted(formas.antiguas)}

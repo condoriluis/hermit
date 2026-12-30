@@ -326,3 +326,21 @@ test('mapas: si el usuario pide otra duración, el guion se mide con ella', () =
     v.borrar()
   }
 })
+
+test('mapas: `km` dice cuánto mide el lugar de una tarjeta, y nada más', () => {
+  const v = video('roma')
+  try {
+    for (const km of [0, -3, 'ochenta', true]) {
+      conJson(v.dir, 'momentos.json', (d) => {
+        const lugar = d.momentos.find((m: { lugar?: string }) => m.lugar)
+        delete lugar.escena
+        lugar.km = km
+      })
+      const r = revisa(v.dir)
+      assert.ok(!r.bien)
+      assert.match(r.dice, /`km` es cuántos kilómetros mide el lugar/)
+    }
+  } finally {
+    v.borrar()
+  }
+})

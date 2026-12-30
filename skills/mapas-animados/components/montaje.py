@@ -27,7 +27,7 @@ PARTES = {"pregunta": "Pregunta", "cambio": "Cambio", "causa": "Causa", "huella"
 VERSIONES = {"corta": {"dura": (65, 90), "tope": 11.0, "minimo": 1.6, "tratamientos": 4}, "larga": {"dura": (240, 720), "tope": 16.0, "minimo": 2.0, "tratamientos": 5}}
 TRATAMIENTOS = ("territorio", "ruta", "flujo", "frente", "lugar", "lugares", "comparacion", "recuento", "foto", "texto", "capitulo")
 COMUNES = {"palabra", "vez", "titulo", "nota", "con", "vista", "fronteras", "hecho"}
-OTROS = {"territorio": {"desde", "hasta"}, "ruta": {"desde", "hasta"}, "frente": {"desde", "hasta"}, "lugar": {"cuando", "texto", "foto", "escena"}, "recuento": {"escena"},
+OTROS = {"territorio": {"desde", "hasta"}, "ruta": {"desde", "hasta"}, "frente": {"desde", "hasta"}, "lugar": {"cuando", "texto", "foto", "escena", "km"}, "recuento": {"escena"},
          "comparacion": set(), "foto": {"en", "pie"}, "texto": {"sub"}, "capitulo": set(), "flujo": set(), "lugares": set()}
 TOPE_LUGARES = 15
 # Los suelos y las piezas de una escena: los de `plantilla/src/escena.ts` y `piezas.ts` (un test los compara).
@@ -168,6 +168,9 @@ def _uno(mapa: dict, mo: dict, tipo: str, idioma: str, previos: dict) -> dict:
         if mo["lugar"] not in mapa["lugares"]:
             raise Mal(f"«{mo['lugar']}» no está en `lugares`")
         g["lugar"] = mapa["lugares"][mo["lugar"]]
+        km = mo.get("km")
+        if km is not None and (isinstance(km, bool) or not isinstance(km, (int, float)) or km <= 0 or "escena" in mo):
+            raise Mal("`km` es cuántos kilómetros mide el lugar, para acercarse a él en el mapa: un número, y sin `escena`")
         if "escena" in mo:
             g["escena"] = escena_de(mo["escena"])
             if "foto" in mo or "texto" in mo:
