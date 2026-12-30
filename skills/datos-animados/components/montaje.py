@@ -225,6 +225,9 @@ def preparar(doc: dict, tablas: dict, paises: dict, vertical: bool) -> tuple[lis
         aspecto = "noche"
     if doc.get("idioma", "es-419") not in ("es-419", "en"):
         errores.append(f"idioma «{doc.get('idioma')}»: va \"es-419\" o \"en\"")
+    corrige = doc.get("corrige", {})
+    if not isinstance(corrige, dict) or not all(isinstance(v, str) and k.strip() and v.strip() for k, v in corrige.items()):
+        errores.append('`corrige` es {"lo que se oyó": "como se escribe"}')
     portada = " ".join(str(doc.get("portada_titulo") or "").split())
     if not 1 <= len(portada.split()) <= 6:
         errores.append("falta `portada_titulo`: de dos a cinco palabras con la promesa del video")
