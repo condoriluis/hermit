@@ -136,13 +136,13 @@ const Lin: FC<Props<Linea>> = ({ g, f, l, rotulo, textos }) => {
         </g>
       ))}
       {r.tiempos.map((t, i) => (
-        <T key={t.texto} x={t.x} y={y + h + 42} tam={r.tEje} ancla={i ? "middle" : "start"} tenue>
+        <T key={t.texto} x={t.x} y={r.yTiempos} tam={r.tEje} ancla={i ? "middle" : "start"} tenue>
           {t.texto}
         </T>
       ))}
       {r.desde ? (
-        <T x={x + 10} y={y + h - 12} tam={r.tEje} tenue>
-          {`${textos.ejeDesde} ${r.desde}`}
+        <T x={x} y={r.desde.y} tam={r.tEje} alfa={r.desde.alfa} tenue>
+          {`${textos.ejeDesde} ${r.desde.texto}`}
         </T>
       ) : null}
       {r.eventos.map((e, i) =>
@@ -251,15 +251,14 @@ const Tam: FC<Props<Tamanos>> = ({ g, f, l, rotulo }) => {
 };
 
 const Map_: FC<Props<Mapa>> = ({ g, f, l, rotulo, textos, paises }) => {
-  const r = mapa(g, f, paises, l, textos.sinDato);
+  const r = mapa(g, f, paises, l, textos.sinDato, rotulo);
   const corta = `corta-${g.id}`;
   const entra = llega((f - nace(g)) / 14);
   const deClase = new Map(r.paises.map((p) => [p.id, p]));
   const relleno = (c: number) => (c < 0 ? "var(--tierra)" : g.divide ? `var(--div${c})` : `var(--clase${c})`);
   const { plano } = r;
   const { yLista: y0, altoFila } = r;
-  const enColumna = g.vertical || r.alLado;
-  const wC = r.wLista / (enColumna ? 1 : Math.max(1, r.lista.length));
+  const wC = r.wLista / (g.vertical ? 1 : Math.max(1, r.lista.length));
   const nombrando = Math.max(0, ...r.lista.map((p) => p.dice));
   return (
     <g opacity={entra}>
@@ -309,28 +308,25 @@ const Map_: FC<Props<Mapa>> = ({ g, f, l, rotulo, textos, paises }) => {
         </g>
       ))}
       {r.lista.map((p, i) => {
-        const x = r.xLista + (enColumna ? 0 : i * wC);
         // Mientras la voz nombra a uno, los demás ceden sin dejar de leerse.
         const alfa = p.alfa * (1 - 0.35 * nombrando * (1 - p.dice));
-        if (r.alLado) {
+        const q = r.filas[i];
+        if (q) {
           // Al lado del mapa: el nombre, y debajo su cifra en grande.
-          const e = encaja(rotulo(`fila:${p.id}`), wC - 58, g.vertical ? 38 : 44, 2, l, chica(g).nombre);
-          const cifra = p.texto ?? textos.sinDato;
-          const tam = encaja(cifra, wC, p.texto === null ? 48 : g.vertical ? 84 : 100, 1, l).tam;
-          const y = y0 + i * altoFila + Math.max(0, (altoFila - e.renglones.length * e.tam * 1.12 - tam * 1.1) / 2);
           return (
             <g key={p.id} opacity={alfa}>
-              <circle cx={x + 22} cy={y + e.tam * 0.6} r={22} fill="var(--tinta)" />
-              <text x={x + 22} y={y + e.tam * 0.6 + 10} fontSize={29} textAnchor="middle" fill="var(--fondo)">
+              <circle cx={q.x + 22} cy={q.yNumero} r={22} fill="var(--tinta)" />
+              <text x={q.x + 22} y={q.yNumero + 10} fontSize={29} textAnchor="middle" fill="var(--fondo)">
                 {p.n}
               </text>
-              <Renglones x={x + 58} y={y + e.tam * 0.96} tam={e.tam} r={e.renglones} />
-              <T x={x} y={y + e.renglones.length * e.tam * 1.12 + tam * 0.92} tam={tam} clase="cifra" tenue={p.texto === null}>
-                {cifra}
+              <Renglones x={q.x + 58} y={q.yNombre} tam={q.nombre.tam} r={q.nombre.renglones} />
+              <T x={q.x} y={q.yCifra} tam={q.tamCifra} clase="cifra" tenue={p.texto === null}>
+                {p.texto ?? textos.sinDato}
               </T>
             </g>
           );
         }
+        const x = r.xLista + (g.vertical ? 0 : i * wC);
         const y = y0 + (g.vertical ? i * altoFila + altoFila * 0.5 : 26);
         const tam = g.vertical ? 40 : 34;
         const wCifra = 260;

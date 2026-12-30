@@ -466,6 +466,9 @@ export function linea(g: Linea, f: number, l: Letra, rotulo: (k: string) => stri
   const tEvento = chica(g).nota;
   const wEvento = g.vertical ? 460 : 360;
   const altoEvento = tEvento * 1.2 * 2 + 14;
+  // El eje que no empieza en cero lo dice en su propio renglón, bajo los periodos: dentro del plano taparía una línea o su valor.
+  const [na, nb] = [ea, eb].map((e) => (e[0] > 0 || e[e.length - 1] < 0 ? eje(e[0]) : null));
+  const nota = mezcla(na ? 1 : 0, nb ? 1 : 0, k);
   const p = posicionConPausas(g.marcas, f);
   const x0 = g.zona.x + izq;
   const w = g.zona.w - izq - der;
@@ -495,7 +498,8 @@ export function linea(g: Linea, f: number, l: Letra, rotulo: (k: string) => stri
   const hasta = (c: number) => abierto.slice(0, c).reduce((t, q) => t + q, 0) * altoEvento;
   const banda = hasta(abierto.length);
   const y0 = g.zona.y + banda + 10;
-  const alto = g.zona.h - banda - 10 - 52;
+  const alto = g.zona.h - banda - 10 - 52 - nota * tEje * 1.3;
+  const yTiempos = y0 + alto + 42;
   const py = (v: number) => y0 + alto - ((v - lo) / (hi - lo || 1)) * alto;
   const dentro = (x: number) => x >= x0 - 1 && x <= x0 + w + 1;
 
@@ -597,8 +601,8 @@ export function linea(g: Linea, f: number, l: Letra, rotulo: (k: string) => stri
     tiempos,
     ticks,
     tEje,
-    // El eje que no empieza en cero lo dice.
-    desde: eb[0] > 0 || eb[eb.length - 1] < 0 ? eje(eb[0]) : null,
+    yTiempos,
+    desde: nota > 0 ? { texto: nb ?? na, y: yTiempos + tEje * 1.3, alfa: nota } : null,
     // Llega encendido a su fecha: en la pausa de ese dato ya se lee.
     eventos: cajas.map((c) => ({
       ...c,
@@ -678,7 +682,48 @@ export function tamanos(g: Tamanos, f: number, l: Letra, rotulo: (k: string) => 
 
 export type Pais = { d?: string; c: Punto; b: [number, number, number, number] };
 
-export function mapa(g: Mapa, f: number, paises: Record<string, Pais>, l: Letra, sinDato: string) {
+/** Las filas de la lista que va al lado del mapa: el nombre de cada uno, en sus renglones, y debajo su cifra en grande. Si caben
+ *  con su letra de siempre, todas miden lo mismo; si no, cada una lo que piden sus renglones, y las letras bajan juntas hasta
+ *  que entran todas. */
+function filasAlLado(g: Mapa, resalta: string[], zona: Zona, l: Letra, rotulo: (k: string) => string, sinDato: string) {
+  const piso = chica(g).nombre;
+  const [tNombre, tCifra] = g.vertical ? [38, 84] : [44, 100];
+  const nombrados = Math.max(1, ...g.claves.map((c) => c.resalta.length));
+  // `s`: cuánto queda de la letra de siempre, de 1 a 0 (el nombre, lo más chico que se lee; la cifra, aún mayor que él).
+  const con = (s: number, renglones: number) =>
+    resalta.map((id) => {
+      const texto = g.filas.find((q) => q.id === id)?.textos[0] ?? null;
+      const nombre = encaja(rotulo(`fila:${id}`), zona.w - 58, mezcla(piso, tNombre, s), renglones, l, piso);
+      const tamCifra = encaja(texto ?? sinDato, zona.w, mezcla(piso * 1.25, texto === null ? 48 : tCifra, s), 1, l).tam;
+      const alto = nombre.renglones.length * nombre.tam * 1.12;
+      return { id, nombre, tamCifra, alto, pide: alto + tamCifra * 1.1, aire: mezcla(3, 10, s) };
+    });
+  type Filas = ReturnType<typeof con>;
+  const pone = (filas: Filas, altos: number[], total: number) => {
+    let y = zona.y + Math.max(0, (zona.h - total) / 2);
+    return filas.map(({ id, nombre, tamCifra, alto, pide }, i) => {
+      const arriba = y + Math.max(0, (altos[i] - pide) / 2);
+      const q = { id, nombre, tamCifra, x: zona.x, w: zona.w, y, h: altos[i], yNumero: arriba + nombre.tam * 0.6, yNombre: arriba + nombre.tam * 0.96, yCifra: arriba + alto + tamCifra * 0.92 };
+      y += altos[i];
+      return q;
+    });
+  };
+  const cortado = (filas: Filas) => filas.some((q) => q.nombre.renglones.some((t) => t.endsWith("…")));
+  const deSiempre = con(1, 2);
+  const parejo = Math.min(230, zona.h / nombrados);
+  if (!cortado(deSiempre) && deSiempre.every((q) => q.pide <= parejo)) return pone(deSiempre, deSiempre.map(() => parejo), parejo * nombrados);
+  const suma = (filas: Filas) => filas.reduce((t, q) => t + q.pide + q.aire, 0);
+  const cabe = (renglones: number) =>
+    Array.from({ length: 21 }, (_, i) => con(1 - i / 20, renglones)).find((filas) => suma(filas) <= zona.h);
+  // El nombre que en dos renglones se cortaría lleva tres, si hay alto para él.
+  const dos = cabe(2) ?? con(0, 2);
+  const filas = cortado(dos) ? (cabe(3) ?? dos) : dos;
+  const sobra = tope((zona.h - suma(filas)) / Math.max(1, filas.length), 0, 40);
+  const altos = filas.map((q) => q.pide + q.aire + sobra);
+  return pone(filas, altos, altos.reduce((t, h) => t + h, 0));
+}
+
+export function mapa(g: Mapa, f: number, paises: Record<string, Pais>, l: Letra, sinDato: string, rotulo: (k: string) => string) {
   const { a, b, k } = claveEn(g.claves, f);
   // La leyenda: un tramo por clase y, aparte, lo que no tiene dato. Si las cifras no caben una junto a otra, van en dos alturas.
   const tL = chica(g).nota;
@@ -698,7 +743,6 @@ export function mapa(g: Mapa, f: number, paises: Record<string, Pais>, l: Letra,
   const cabeEn = (w: number, h: number) => Math.min(w / (c0[2] - c0[0]), h / (c0[3] - c0[1]));
   const altoFila = g.vertical ? 50 : 84;
   const altoLista = altoFila * (g.vertical ? nombrados : 1);
-  const filaLado = Math.min(230, altoSolo / nombrados);
   const altoDebajo = Math.min(g.zona.h * 0.76, altoSolo - 18 - altoLista);
   const alLado = nombrados <= 5 && cabeEn(anchoSolo, altoSolo) > cabeEn(g.zona.w, altoDebajo);
   const alto = Math.round(alLado ? altoSolo : altoDebajo);
@@ -754,6 +798,9 @@ export function mapa(g: Mapa, f: number, paises: Record<string, Pais>, l: Letra,
         p.pin = [p.pin[0] - ux * m, p.pin[1] - uy * m];
         q.pin = [q.pin[0] + ux * m, q.pin[1] + uy * m];
       }
+  // Al lado, la lista llena el alto del mapa desde su mitad; debajo, va tras la leyenda.
+  const xLista = alLado ? plano.x + plano.w + 24 : g.zona.x;
+  const wLista = g.zona.x + g.zona.w - xLista;
   return {
     plano,
     escala,
@@ -764,11 +811,11 @@ export function mapa(g: Mapa, f: number, paises: Record<string, Pais>, l: Letra,
     r,
     leyenda,
     alLado,
-    // Al lado, la lista llena el alto del mapa desde su mitad; debajo, va tras la leyenda.
-    xLista: alLado ? plano.x + plano.w + 24 : g.zona.x,
-    wLista: alLado ? g.zona.x + g.zona.w - plano.x - plano.w - 24 : g.zona.w,
-    yLista: alLado ? plano.y + Math.max(0, (alto - filaLado * nombrados) / 2) : yL + altoLeyenda + 18,
-    altoFila: alLado ? filaLado : altoFila,
+    xLista,
+    wLista,
+    filas: alLado ? filasAlLado(g, b.resalta, { x: xLista, y: plano.y, w: wLista, h: alto }, l, rotulo, sinDato) : [],
+    yLista: yL + altoLeyenda + 18,
+    altoFila,
   };
 }
 
