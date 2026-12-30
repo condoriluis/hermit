@@ -259,7 +259,7 @@ if (WINDOWS) {
 
 paso('Armando la ventana')
 rmSync(VENTANA, { recursive: true, force: true })
-await armarVentana(VENTANA, { macFirmada: MAC_FIRMADA, venta: true })
+await armarVentana(VENTANA, { macFirmada: MAC_FIRMADA, venta: true, compilacion: new Date().toISOString() })
 if (WINDOWS) {
   // ayudante.exe, que ancla Hermit a la barra de tareas en los Windows de antes y la desancla al desinstalarla
   // (electron/barra.ts): C# con el csc de .NET Framework 4, que trae Windows.
