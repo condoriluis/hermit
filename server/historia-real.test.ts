@@ -1370,14 +1370,14 @@ print(json.dumps([len(solo), int(suena[0]), int(suena[-1]), float(dif[480000 - 5
   }
 })
 
-test('historia real: la card es solo del creador, va en los dos idiomas y tiene su portada y su voz', () => {
+test('historia real: la card es para todos, va en los dos idiomas y tiene su portada y su voz', () => {
   const card = (JSON.parse(readFileSync(join(RAIZ, 'cards.json'), 'utf8')) as Record<string, never>[]).find(
     (c) => c.id === 'historia-real'
   ) as
     | (Card & { en?: { title?: string; description?: string; etapas?: Record<string, { nombre: string }> } })
     | undefined
   assert.ok(card)
-  assert.equal(card.soloCreador, true)
+  assert.equal(card.soloCreador, undefined)
   assert.ok(card.en?.title && card.en.description)
   assert.deepEqual(
     Object.keys(card.en.etapas ?? {}),

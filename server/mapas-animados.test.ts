@@ -1038,10 +1038,10 @@ test('mapas: los tres protagonistas de cada aspecto se distinguen también con d
   }
 })
 
-test('mapas: la card es solo del creador, va en los dos idiomas y tiene su portada y su voz', () => {
+test('mapas: la card es para todos, va en los dos idiomas y tiene su portada y su voz', () => {
   const cards = JSON.parse(readFileSync(join(RAIZ, 'cards.json'), 'utf8'))
   const c = (Array.isArray(cards) ? cards : cards.cards).find((x: { id: string }) => x.id === 'mapas-animados')
-  assert.ok(c.soloCreador && c.voz.propia && c.en.voz.propia && c.en.title && c.en.description)
+  assert.ok(!c.soloCreador && c.voz.propia && c.en.voz.propia && c.en.title && c.en.description)
   assert.equal(c.lote.prefijo, 'mapas-')
   assert.deepEqual(Object.keys(c.en.etapas).sort(), c.etapas.map((e: { nombre: string }) => e.nombre).sort())
   assert.match(readFileSync(join(RAIZ, 'web', 'src', 'Iconos.tsx'), 'utf8'), new RegExp(`\\n  ${c.icon}: \\[`))
