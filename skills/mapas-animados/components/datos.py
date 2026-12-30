@@ -15,11 +15,14 @@ sys.path.append(str(AQUI))
 import pasado  # noqa: E402
 from momentos import errores_mojibake  # noqa: E402
 
+# Los que no pueden cruzar tierra. Un `barco` es de su época: desde el año `VAPOR`, uno de vapor y no una nave de vela.
+BARCOS = ("barco", "vapor")
+VAPOR = 1850
 # Con qué se viaja, y cuánto se levanta del recto un tramo sin puntos por medio.
 # Cómo se pierde uno de los que viajan juntos: cada cosa se ve distinta.
 PIERDE = ("naufraga", "deserta", "arde", "queda")
 MEDIOS = {"barco": 1 / 7, "avion": 1 / 5, "tren": 1 / 14, "camion": 1 / 14, "caballo": 1 / 14, "caravana": 1 / 14, "pie": 1 / 14,
-          "galera": 1 / 7, "ejercito": 1 / 14, "hueste": 1 / 14}
+          "galera": 1 / 7, "vapor": 1 / 7, "ejercito": 1 / 14, "hueste": 1 / 14}
 MESES = {"es-419": "ene feb mar abr may jun jul ago sep oct nov dic".split(), "en": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()}
 CLIOPATRIA = "Cliopatria"
 SECCIONES = ("fuentes", "lugares", "territorios", "rutas", "flujos", "frentes", "hechos", "imagenes", "inventado")
@@ -255,6 +258,9 @@ class _Lector:
                     paradas.append({"lugar": lugar, "fecha": f, "por": por, "quedan": p.get("quedan"), "pierde": p.get("pierde")})
             if len(paradas) < 2:
                 self.mal(q, "`paradas` lleva dos lugares o más, en orden")
+            anos = [p["fecha"]["ano"] for p in paradas if p["fecha"]]
+            if medio == "barco" and anos and anos[-1] >= VAPOR:
+                medio = "vapor"
             van = x.get("van", 1)
             if not isinstance(van, int) or isinstance(van, bool) or not 1 <= van <= 9:
                 self.mal(q, "`van` es cuántos viajan juntos, de 1 a 9")

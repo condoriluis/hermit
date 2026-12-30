@@ -51,7 +51,7 @@ const TROPA = (n: string) => /legion$|hueste|caravana|elefante|camello|caballo|j
 
 /** Dónde se pone cada pieza: su papel en la escena. */
 const PAPEL: Record<string, string> = {
-  nao: "flota", galera: "flota", tempano: "flota", balangay: "orilla", bote: "orilla", palmera: "marco", arbol: "bosque", pino: "bosque", clavero: "bosque", choza: "pueblo", casa: "pueblo", templo: "pueblo", tienda: "pueblo", guerrero: "uno", germano: "uno", arquero: "uno", legionario: "uno", marinero: "uno", estandarte: "uno",
+  nao: "flota", galera: "flota", vapor: "flota", tempano: "flota", balangay: "orilla", bote: "orilla", palmera: "marco", arbol: "bosque", pino: "bosque", clavero: "bosque", choza: "pueblo", casa: "pueblo", templo: "pueblo", tienda: "pueblo", guerrero: "uno", germano: "uno", arquero: "uno", legionario: "uno", marinero: "uno", estandarte: "uno",
   legion: "uno", caballo: "uno", soldado: "otro", enemigo: "otro", elefante: "otro", hueste: "otro", capitan: "centro", hielo: "pared", volcan: "fondo", montana: "fondo", cerro: "fondo", saco: "primero", barril: "primero", fardo: "primero", clavo: "primero", roca: "primero", hoguera: "primero", mata: "primero",
   muralla: "linea", torre: "torres", muelle: "muelle", camello: "uno", caravana: "uno",
 };

@@ -3,7 +3,7 @@ import { cpSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { guardar } from './disco.ts'
-import { cambiar, conJson, revisa, video } from './pruebas-mapas-animados/proyecto.ts'
+import { cambiar, conJson, python, revisa, video } from './pruebas-mapas-animados/proyecto.ts'
 
 /*
  * Lo que `hacer.py --revisa` no deja pasar en «Mapas animados» (issue 703): datos sin fuente, cifras y años que no están en
@@ -237,13 +237,37 @@ test('mapas: un año de `salta` que no es de su forma no pasa', () => {
   }
 })
 
-test('mapas: un barco que cruza tierra se avisa', () => {
+for (const medio of ['barco', 'vapor'])
+  test(`mapas: un ${medio} que cruza tierra se avisa`, () => {
+    const v = video('vuelta')
+    try {
+      conJson(v.dir, 'mapa.json', (x) => {
+        x.rutas.vuelta.medio = medio
+        delete x.rutas.vuelta.paradas[7].por
+      })
+      const r = revisa(v.dir)
+      assert.ok(r.bien, r.dice)
+      assert.match(r.dice, /de esperanza a sanlucar el barco cruza tierra/)
+      assert.doesNotMatch(r.dice, /sin fechas/)
+    } finally {
+      v.borrar()
+    }
+  })
+
+test('mapas: una ruta en barco sin ninguna fecha se avisa: no se sabe si va a vela o es de vapor', () => {
   const v = video('vuelta')
   try {
-    conJson(v.dir, 'mapa.json', (x) => delete x.rutas.vuelta.paradas[7].por)
-    const r = revisa(v.dir)
-    assert.ok(r.bien, r.dice)
-    assert.match(r.dice, /de esperanza a sanlucar el barco cruza tierra/)
+    conJson(v.dir, 'mapa.json', (x) => {
+      for (const p of x.rutas.vuelta.paradas) delete p.fecha
+    })
+    const avisos = python(
+      'import montaje; print(json.dumps(montaje.revisar(Path(sys.argv[1]))[0]["avisos"]))',
+      v.dir
+    ) as string[]
+    assert.ok(
+      avisos.some((a) => /sin fechas, el `barco` va a vela.*vapor/.test(a)),
+      avisos.join('\n')
+    )
   } finally {
     v.borrar()
   }
