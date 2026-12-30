@@ -40,8 +40,12 @@ FIJOS = {
 }
 # Lo que se inclina el mapa en reposo, por aspecto: el cartel es papel recortado y se ve casi de frente.
 REPOSO = {"atlas": 0.46, "noche": 0.56, "cartel": 0.24}
-# Lo más cerca que se mira: con menos de 14 grados de ancho las costas ya se ven a pedazos.
+# Lo más cerca que se mira de costumbre: 14 grados de ancho, para saber dónde se está.
 TOPE = {True: 76.0, False: 118.0}
+# Y lo más cerca de todo, para lo que a esa distancia ocuparía menos de `POCO` de su sitio (un canal de 80 km): se baja hasta que
+# lo llena, `LLENA` como mucho. A más, no hay costa ni relieve que enseñar: los datos son de un mapa 1:50 millones.
+MAS_CERCA = {True: 520.0, False: 620.0}
+POCO, LLENA = 0.25, 0.6
 SUELO = {True: 3.4, False: 5.4}
 # En vertical lo que se cuenta va abajo, junto a su fuente: en medio dejaría vacío el tercio de abajo. Una ruta no: sus
 # nombres quedarían bajo lo que se escribe.
@@ -294,13 +298,27 @@ class _Director:
     def en(self, id_: str, cerca: float | None = None) -> tuple:
         return plano.punto(*self.mapa["lugares"][id_]["p"], cerca=cerca)
 
-    def encuadra(self, ps: list, caja: tuple, aire: float = 0.0, tope: float = 1.0) -> tuple:
-        """La cámara de un momento. De muy lejos no se inclina: arriba se vería el mundo dos veces."""
+    def alcance(self, ps: list, caja: tuple) -> float:
+        """Lo más cerca que puede ir la cámara a esos puntos, en píxeles por grado: `TOPE`, o lo que pidan si son un sitio pequeño."""
+        x0, y0, x1, y1 = plano.recuadro(ps)
+        ocupa = TOPE[self.v] * max((x1 - x0) / caja[2], (y1 - y0) / caja[3])
+        if not 0 < ocupa < POCO:
+            return TOPE[self.v]
+        return min(MAS_CERCA[self.v], TOPE[self.v] * (LLENA - (LLENA - POCO) * ocupa / POCO) / ocupa)
+
+    def sin_detalle(self, formas: list) -> float | None:
+        """El tope de lo que lleva alguna forma aproximada: tiene cuatro o diez puntos, y de cerca sería un polígono con una
+        precisión que nadie sabe."""
+        return TOPE[self.v] if any(f["aproximada"] for f in formas) else None
+
+    def encuadra(self, ps: list, caja: tuple, tope: float | None = None) -> tuple:
+        """La cámara de un momento, sin acercarse más que `tope` (si no se dice, su `alcance`). De muy lejos no se inclina: arriba se vería el mundo dos veces."""
+        tope = tope or self.alcance(ps, caja)
         t = REPOSO[self.nombre]
         self.sur = min(self.sur, *(plano.latitud(max(p[1], -300)) for p in ps))
-        cam = plano.encuadra(ps, caja, self.ancho, self.alto, 0.0, TOPE[self.v] * tope, SUELO[self.v], self.baja)
+        cam = plano.encuadra(ps, caja, self.ancho, self.alto, 0.0, tope, SUELO[self.v], self.baja)
         t *= min(1.0, max(0.0, (cam[2] / SUELO[self.v] - 1.15) / 1.2))
-        cam = plano.encuadra(ps, caja, self.ancho, self.alto, t, TOPE[self.v] * tope, SUELO[self.v], self.baja) if t else cam
+        cam = plano.encuadra(ps, caja, self.ancho, self.alto, t, tope, SUELO[self.v], self.baja) if t else cam
         return cam
 
     def clavada(self, p: tuple, pin: tuple, s: float) -> tuple:
@@ -320,6 +338,7 @@ class _Director:
         fin = b - max(24, min(60, (b - a) // 5))
         claves: list[tuple[int, list]] = []
         relojes = []
+        tope = self.sin_detalle([e for c in g["cuales"] for e in c["etapas"]])
         for c in g["cuales"]:
             es = c["etapas"]
             ns = [self.formas.antigua(es[0]["forma"], es[0]["clio"])]
@@ -399,7 +418,7 @@ class _Director:
             todos = ps if len(g["cuales"]) == 1 else todos + ps
             junto[f] = todos
         for f, ps in junto.items():
-            cam = self.encuadra([*ps, *self.extra], caja)
+            cam = self.encuadra([*ps, *self.extra], caja, tope)
             # Sin ir y venir: si lo nuevo ya cabe y no es mucho más chico, la cámara se queda.
             if cams and cam[2] < cams[-1][1][2] * 1.5 and self.cabe([*ps, *self.extra], cams[-1][1], caja):
                 cam = cams[-1][1]
@@ -489,10 +508,13 @@ class _Director:
         ls = plano.largos(ps)
         ua, ub = cortes[g["a"]], cortes[g["b"]]
         self.llegada = (k, self._punto(ps, ls, ub), r["paradas"][g["b"]]["lugar"])
+        camino = [self._punto(ps, ls, ua + (ub - ua) * i / 60) for i in range(61)]
+        # Lo cerca que se va lo dice el tramo entero: por trozos, la cámara se echaría encima cada vez que el viaje afloja.
+        tope = self.alcance([*camino, *self.extra], caja)
         n0 = a + min(30, (b - a) // 5) if k else 44  # al abrir, primero se ve quién sale
         if k:
             # Se sale cuando la cámara ya casi llegó: una salida que nadie ve deja al viajero entrando a medio camino.
-            sale = self.encuadra([self._punto(ps, ls, ua + (ub - ua) * i / 60) for i in range(16)], caja)
+            sale = self.encuadra(camino[:16], caja, tope)
             n0 = max(n0, a + min(C.cuanto_vuela(self.antes, C.cerca(sale, self.antes[0]), self.ancho, b - a) - 8, round((b - a) * 0.34)))
         # Al final la cámara se abre para que se vea lo recorrido.
         fin = b - max(20, min(84, round((b - a) * 0.3)))
@@ -555,8 +577,7 @@ class _Director:
             if not paradas[-1]["fecha"] and (luego := next((p["fecha"] for p in r["paradas"][g["b"] + 1:] if p["fecha"]), None)):
                 fechas.append((b, b, luego))
             self.reloj_fechas(a if fechas[0][0] <= a else fechas[0][0], b, fechas)
-        camino = [en_u(ua + (ub - ua) * i / 60) for i in range(61)]
-        todo = self.encuadra(camino, caja)
+        todo = self.encuadra(camino, caja, tope)
         if max(p[0] for p in camino) - min(p[0] for p in camino) > 300:
             # Una vuelta al mundo no tiene centro: se ve entera desde el lado donde están sus paradas.
             xs = sorted({round(en_u(cortes[g["a"] + i])[0] % 360, 2) for i in range(len(paradas))})
@@ -568,7 +589,7 @@ class _Director:
         cerca = []
         for f in range(n0, fin + 1, 4):
             trozo = [en_u(u_en(f + (j - 3) / 5 * ventana)) for j in range(9)]
-            c = self.encuadra([*trozo, *self.extra], caja)
+            c = self.encuadra([*trozo, *self.extra], caja, tope)
             cerca.append((f, (c[0], c[1], min(c[2], lejos), c[3])))
         por = [C.suaviza([math.log(c[i]) if i == 2 else c[i] for _, c in cerca], 7) for i in range(4)]
         sigue = [(f, (x, y, math.exp(s), t)) for (f, _), x, y, s, t in zip(cerca, *por)]
@@ -766,7 +787,8 @@ class _Director:
         # Se llega a cada línea en una marca y se sale de ella en la que sigue.
         self.reloj_fechas(a, b, [(marcas[2 * i]["f"] if i else a, marcas[2 * i + 1]["f"] if i < n else b, l["fecha"]) for i, l in enumerate(lineas)])
         batallas = [self.en(x, ref) for x in fr["batallas"]]
-        return {"meta": C.quieta(self.encuadra([*(p for l in ls for p in l), *bandos, *batallas, *self.extra], caja, tope=2.0 if fr["muro"] else 1.0), a, b)}
+        ven = [*(p for l in ls for p in l), *bandos, *batallas, *self.extra]
+        return {"meta": C.quieta(self.encuadra(ven, caja, max(TOPE[self.v] * 2, self.alcance(ven, caja)) if fr["muro"] else None), a, b)}
 
     def lugar(self, k: int, mo: dict, a: int, b: int, caja: tuple, foto: str | None) -> dict:
         l = mo["g"]["lugar"]
@@ -774,7 +796,12 @@ class _Director:
             return self.escena(k, mo, a, b, self.en(l["id"]))
         c = self.m.tarjeta(bool(mo.get("foto")))
         p = self.en(l["id"])
-        s = TOPE[self.v] * (0.42 if self.v else 0.4)
+        parte = 0.42 if self.v else 0.4
+        s = TOPE[self.v] * parte
+        if mo.get("km"):
+            # Con lo que mide el lugar, la cámara baja hasta que ocupa esa misma parte del ancho.
+            grados = mo["km"] / (math.radians(plano.RADIO) * math.cos(math.radians(l["p"][1])))
+            s = max(s, min(MAS_CERCA[self.v], self.ancho * parte / grados))
         cam = self.clavada(p, c["pin"], s)
         n0 = a + (min(22, (b - a) // 4) if k else 0)
         self.pin(n0, b, l["id"], nombre=False, fuerte=True)
@@ -893,8 +920,9 @@ class _Director:
             pasos.append([[plano.punto(*p, cerca=c[0]) for p in plano.movida(r, casa, c)] for r in suyos])
         self.pinta["comparaciones"].append({"f0": a, "f1": b, "sobre": ns, "a": viaje, "b": llega, "pasos": [[[round(v, 3) for p in r for v in p] for r in paso] for paso in pasos]})
         self.golpes += [(viaje / FPS, "swish_1", 0.08), (llega / FPS, "subtone_1", 0.14)]
-        antes = self.encuadra([q for r in pasos[0] for q in r], caja)
-        despues = self.encuadra([*(q for r in pasos[-1] for q in r), *((x + 360 * round((x1[0] - self.formas.cerca_de(ns)) / 360), y) for x, y in self.formas.puntos(ns))], caja)
+        tope = self.sin_detalle([e, s])
+        antes = self.encuadra([q for r in pasos[0] for q in r], caja, tope)
+        despues = self.encuadra([*(q for r in pasos[-1] for q in r), *((x + 360 * round((x1[0] - self.formas.cerca_de(ns)) / 360), y) for x, y in self.formas.puntos(ns))], caja, tope)
         despues = C.cerca(despues, antes[0])
         _, en = plano.vuelo(antes, despues, self.ancho)
 
@@ -1174,8 +1202,7 @@ class _Director:
         self.pinta["camara"] = C.hornea(cams)
         for t in self.pinta["territorios"]:
             t.pop("formas"), t.pop("hasta")
-        fondo = G.fondo(cams, self.ancho, self.alto, bool(self.pinta["hoy"]), self.sur)
-        geometria = {**fondo, "formas": [[[G.llana(r) for r in p] for p in f] for f in self.formas.lista], "antiguas": sorted(self.formas.antiguas)}
+        geometria = G.geometria(self.formas, cams, self.ancho, self.alto, bool(self.pinta["hoy"]), self.sur, TOPE[self.v] * 2)
         titulo = titulo_portada(self.l["doc"]["portada_titulo"])
         edicion = {"titulo": titulo, "fps": FPS, "ancho": self.ancho, "alto": self.alto, "duracion": self.fin,
                    "css": (SKILL / "assets" / "tokens.css").read_text(encoding="utf-8"), "clips": self.doc["clips"], "videos": [], "escenas": escenas, "audio": None,

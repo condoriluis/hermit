@@ -116,7 +116,7 @@ serie, `"aspecto_fijo": true`. Se distinguen también sin ver bien los colores: 
 | `"flujo": "trigo"` | Lo que va de un lugar a otro, con el grosor a escala | |
 | `"frente": "britania"` | La línea entre dos bandos se mueve | `desde`, `hasta` (fechas) |
 | `"lugar": "mactan"` | La cámara baja y se ve el lugar por dentro | `cuando`, `escena` |
-| `"lugar": "cannas"` | O el lugar con su tarjeta, si no hay qué dibujar | `cuando`, `texto`, `foto` |
+| `"lugar": "cannas"` | O el lugar con su tarjeta, si no hay qué dibujar | `cuando`, `texto`, `foto`, `km` |
 | `"recuento": {"de": 240, "quedan": 18, "que": "hombres"}` | Cuántos eran y cuántos quedan, uno a uno | `hecho` con las dos cifras |
 | `"lugares": ["roma", "atenas"]` | De 2 a 15 lugares con su nombre | |
 | `"comparacion": {"este": "roma@117", "sobre": "BR"}` | Uno viaja y se pone encima de otro, a su tamaño real | |
@@ -127,6 +127,9 @@ serie, `"aspecto_fijo": true`. Se distinguen también sin ver bien los colores: 
 Además, en cualquiera: `titulo` (**lo que pasa**, no el nombre del tema: «Aníbal entra por el norte»), `nota`, `con` (otros
 territorios, rutas o lugares, apagados, para situarse: `["roma@117"]`), `vista` (lugares o países que también deben caber),
 `fronteras` (`"hoy"` o `"ninguna"`; en una historia de otro tiempo no salen las de hoy) y `hecho` (el id cuya fuente se enseña).
+
+La cámara se acerca sola a lo pequeño (un canal de 80 km, un puerto y su ciudad, un país como Andorra) hasta que se lee. En una
+tarjeta de `lugar` dile cuánto mide con `km` (`80`). Un territorio de otro tiempo no se acerca más: sus fronteras son aproximadas.
 
 **`escena`** arma un lugar con maquetas: `{"suelo": "playa", "piezas": {"palmera": 6, "guerrero": 30, "bote": 2, "nao": 3}}`, hasta 90.
 `suelo`: `playa`, `mar`, `estrecho`, `isla`, `puerto`, `campo`, `nieve` o `frontera`. Las piezas:
