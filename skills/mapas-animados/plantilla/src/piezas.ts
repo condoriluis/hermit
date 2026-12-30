@@ -117,6 +117,28 @@ function galera(): Malla {
   );
 }
 
+/** Un barco de vapor: casco de hierro largo y bajo, su casa blanca, dos palos sin velas y la chimenea con su humo. */
+function vapor(): Malla {
+  const cortes: [number, number, number, number][] = [
+    [-3.9, 0.34, 0.75, 1.5], [-3.3, 0.72, 0.05, 1.36], [-2.2, 0.92, -0.25, 1.22], [0, 0.96, -0.3, 1.16], [2.0, 0.84, -0.25, 1.24], [3.2, 0.42, -0.1, 1.44], [3.95, 0.05, 0.1, 1.68],
+  ];
+  const casa = (x: number, z: number, largo: number, ancho: number, alto: number) => [
+    mueve(caja(largo, ancho, alto, "tela4"), x, 0, z),
+    mueve(caja(largo + 0.16, ancho + 0.14, 0.07, "madera3"), x, 0, z + alto),
+    ...[-1, 1].flatMap((l) => Array.from({ length: Math.floor(largo / 0.42) }, (_, i) => mueve(caja(0.2, 0.03, 0.2, "cabo"), x - largo / 2 + 0.3 + i * 0.42, l * (ancho / 2 + 0.005), z + alto * 0.42))),
+  ];
+  // El humo se queda atrás y se abre: tres bocanadas, cada una mayor.
+  const humo = [[-0.55, 4.35, 0.34], [-1.25, 4.75, 0.48], [-2.15, 5.05, 0.6]].map(([x, z, r]) => mueve(torno([[0.05, -r * 0.7], [r * 0.85, -r * 0.35], [r, 0.05], [r * 0.7, r * 0.55], [0.05, r * 0.75]], "humo", 8, 0.12), x, 0.04, z));
+  return junta(
+    casco(cortes, ["teja", "teja", "hierro", "cabo", "cabo", "tela4"], "cubierta"),
+    ...casa(-0.35, 1.16, 3.5, 1.3, 0.62), ...casa(0.35, 1.85, 1.7, 1.05, 0.52),
+    mueve(torno([[0.36, 0], [0.34, 0.95]], "tela", 10), -0.35, 0, 2.3), mueve(torno([[0.35, 0], [0.34, 0.42], [0.2, 0.42]], "cabo", 10), -0.35, 0, 3.25),
+    palo([2.5, 0, 1.2], [2.42, 0, 4.0], 0.07, "madera2", 0.04), palo([-2.75, 0, 1.2], [-2.83, 0, 3.8], 0.07, "madera2", 0.04),
+    ...[[2.42, 3.9, 3.9, 1.75], [2.42, 3.9, 0.9, 2.4], [-2.83, 3.7, -3.85, 1.55], [-2.83, 3.7, -1.9, 1.9]].map(([x0, z0, x1, z1]) => palo([x0, 0, z0], [x1, 0, z1], 0.018, "cabo", 0.018, 3)),
+    ...humo,
+  );
+}
+
 /** Una barca de las islas, con balancines y vela de estera. */
 function balangay(): Malla {
   const cortes: [number, number, number, number][] = [[-2.3, 0.05, 0.75, 1.25], [-1.6, 0.34, 0.12, 0.72], [0, 0.46, -0.06, 0.56], [1.6, 0.34, 0.12, 0.72], [2.3, 0.05, 0.75, 1.25]];
@@ -282,12 +304,12 @@ const muelle = (): Malla => junta(mueve(caja(4, 1.3, 0.12, "madera3"), 0, 0, 0.4
 
 /** Todas, por su nombre: `n` cambia un poco las que se repiten. */
 export const PIEZAS: Record<string, (n: number) => Malla> = {
-  nao, galera, balangay, bote, guerrero, germano, arquero, soldado, marinero, capitan, legionario, enemigo, estandarte: () => estandarte(), palmera, arbol, pino, clavero, clavo, saco, barril, fardo, choza, casa, templo, muralla, torre, tienda, hoguera, montana, cerro, volcan,
+  nao, galera, vapor, balangay, bote, guerrero, germano, arquero, soldado, marinero, capitan, legionario, enemigo, estandarte: () => estandarte(), palmera, arbol, pino, clavero, clavo, saco, barril, fardo, choza, casa, templo, muralla, torre, tienda, hoguera, montana, cerro, volcan,
   roca, mata, hielo, tempano, muelle, elefante, camello, caballo: () => jinete(), caravana, camion, tren, avion, legion: () => tropa(legionario, "tela"), hueste: () => tropa(enemigo, "tela1"),
 };
 /** Lo que se dibuja de quien viaja, y lo grande que va en el mapa, en píxeles por unidad. */
 export const MEDIOS: Record<string, { pieza: string; s: number; agua?: boolean; aire?: boolean }> = {
-  barco: { pieza: "nao", s: 25, agua: true }, galera: { pieza: "galera", s: 25, agua: true }, avion: { pieza: "avion", s: 32, aire: true }, tren: { pieza: "tren", s: 25 }, camion: { pieza: "camion", s: 30 },
+  barco: { pieza: "nao", s: 25, agua: true }, galera: { pieza: "galera", s: 25, agua: true }, vapor: { pieza: "vapor", s: 22, agua: true }, avion: { pieza: "avion", s: 32, aire: true }, tren: { pieza: "tren", s: 25 }, camion: { pieza: "camion", s: 30 },
   caballo: { pieza: "caballo", s: 46 }, caravana: { pieza: "caravana", s: 30 }, pie: { pieza: "legion", s: 40 }, ejercito: { pieza: "legion", s: 40 }, hueste: { pieza: "hueste", s: 40 },
 };
 

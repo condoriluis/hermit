@@ -1047,6 +1047,33 @@ test('mapas: la card es solo del creador, va en los dos idiomas y tiene su porta
   assert.match(readFileSync(join(RAIZ, 'web', 'src', 'Iconos.tsx'), 'utf8'), new RegExp(`\\n  ${c.icon}: \\[`))
 })
 
+test('mapas: una ruta por mar de la época del vapor va en un vapor, y las de antes, a vela', () => {
+  const lugares = {
+    a: { nombre: 'Nueva York', lon: -74, lat: 40.6, fuente: 'f' },
+    b: { nombre: 'Colón', lon: -79.9, lat: 9.4, fuente: 'f' }
+  }
+  const medio = (con: string, sale: unknown, llega: unknown) => {
+    const paradas = [
+      { lugar: 'a', ...(sale ? { fecha: sale } : {}) },
+      { lugar: 'b', ...(llega ? { fecha: llega } : {}) }
+    ]
+    const rutas = { r: { nombre: 'Un viaje', medio: con, fuente: 'f', paradas } }
+    return sueltos({ lugares, rutas }, [{ ruta: 'r', titulo: 'Un viaje' }], 'vertical').ed.mapa.rutas[0].medio
+  }
+  assert.equal(medio('barco', '1914-08-01', '1914-08-15'), 'vapor')
+  assert.equal(medio('barco', null, 1869), 'vapor')
+  assert.equal(medio('barco', 1519, 1522), 'barco')
+  assert.equal(medio('barco', 1805, null), 'barco')
+  assert.equal(medio('barco', null, null), 'barco')
+  assert.equal(medio('vapor', null, null), 'vapor') // sin fecha, se pide
+  assert.equal(medio('galera', 1900, null), 'galera')
+  // Su maqueta es otra: con chimenea y humo, y sin una sola vela.
+  const telas = (m: string) => new Set(pieza(MEDIOS[m].pieza).caras.map((c) => c.m))
+  assert.ok(telas('barco').has('vela'))
+  assert.ok(!telas('vapor').has('vela') && !telas('vapor').has('vela2') && telas('vapor').has('humo'))
+  assert.ok(MEDIOS.vapor.agua)
+})
+
 test('mapas: las piezas que `--revisa` deja pedir son las que la plantilla sabe dibujar', () => {
   const [piezas, medios, suelos] = python(
     'import json, montaje, datos; print(json.dumps([sorted(montaje.PIEZAS), sorted(datos.MEDIOS), list(montaje.SUELOS)]))'

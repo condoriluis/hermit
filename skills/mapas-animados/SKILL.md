@@ -89,7 +89,7 @@ serie, `"aspecto_fijo": true`. Se distinguen también sin ver bien los colores: 
   puntos; o `etapas`, una lista de `{"ano", "de"|"paises"|"forma", "fuente"}` para armarlo a mano. `area` (`{"km2", "fuente"}`)
   si la voz dice cuánto mide. Un Estado que cambió de nombre es uno solo: `"de": ["Roman Republic", "Roman Empire"]`. Los datos
   pintan a veces a un aliado como propio: compáralos, y `"salta": [-212]` deja la forma anterior en vez de la de ese año.
-- **Una ruta** lleva `medio`: `barco`, `galera`, `avion`, `tren`, `camion`, `caballo`, `caravana`, `pie`, `ejercito` (de Roma) o
+- **Una ruta** lleva `medio`: `barco` (a vela; con fecha de 1850 en adelante, de vapor), `vapor`, `galera`, `avion`, `tren`, `camion`, `caballo`, `caravana`, `pie`, `ejercito` (de Roma) o
   `hueste` (cualquier otro). Es una maqueta que gira con su rumbo. Si van varios, `van` (de 1 a 9), y en la parada donde se pierde
   alguno, `quedan`: `"van": 5` y luego `"quedan": 4, "pierde": "naufraga"` (o `deserta`, `arde`, `queda`: cada una se ve
   distinta). La fuente tiene que decir cuántos y cómo; si no lo dice, no se enseña la pérdida. `por` son los puntos por donde

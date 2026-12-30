@@ -33,7 +33,7 @@ TOPE_LUGARES = 15
 # Los suelos y las piezas de una escena: los de `plantilla/src/escena.ts` y `piezas.ts` (un test los compara).
 SUELOS = ("playa", "mar", "estrecho", "isla", "puerto", "campo", "nieve", "frontera")
 HORAS = ("atardecer", "tormenta", "noche")
-PIEZAS = ("nao", "galera", "balangay", "bote", "guerrero", "germano", "arquero", "soldado", "marinero", "capitan", "legionario", "enemigo", "estandarte", "palmera", "arbol", "pino", "clavero", "clavo",
+PIEZAS = ("nao", "galera", "vapor", "balangay", "bote", "guerrero", "germano", "arquero", "soldado", "marinero", "capitan", "legionario", "enemigo", "estandarte", "palmera", "arbol", "pino", "clavero", "clavo",
           "saco", "barril", "fardo", "choza", "casa", "templo", "muralla", "torre", "tienda", "hoguera", "montana", "cerro", "volcan", "roca", "mata", "hielo", "tempano", "muelle", "elefante", "camello", "caballo", "caravana")
 TOPE_PIEZAS = 90
 FECHA_SUELTA = re.compile(r"^(?:en|in|hacia|para|ano|el ano|by)\s+(?:el\s+)?(?:ano\s+)?\d{3,4}\b|^\d{3,4}\b")
@@ -418,7 +418,7 @@ def revisar(raiz: Path, formato: str | None = None) -> tuple[dict, dict]:
                 e.append(f"{q}: `imagenes` de mapa.json no dice de quién es {mo['foto']} ni con qué licencia")
         if tipo == "comparacion" and mo.get("fronteras") == "hoy" and (g["este"]["ano"] or 0) < 1900 and g["este"]["ano"] is not None:
             e.append(f"{q}: con `fronteras: \"hoy\"` parecería que las de hoy son de {g['este']['ano']}")
-        if tipo == "ruta" and g["ruta"]["medio"] == "barco":
+        if tipo == "ruta" and g["ruta"]["medio"] in D.BARCOS:
             barcos.append((q, g))
         momentos.append({**mo, "tipo": tipo, "g": g})
     partes, malos["guion.md"] = leer_partes(raiz, PARTES)
@@ -449,6 +449,8 @@ def revisar(raiz: Path, formato: str | None = None) -> tuple[dict, dict]:
             (malos["guion.md"] if x.startswith("guion.md: ") else e).append(x.removeprefix("guion.md: "))
         avisos += r.avisos + variedad.avisos(raiz, "momentos.json", huella, {"aspecto": letras.ASPECTOS})
     for q, g in barcos:
+        if g["ruta"]["medio"] == "barco" and not any(p["fecha"] for p in g["ruta"]["paradas"]):
+            avisos.append(f"{q}: sin fechas, el `barco` va a vela: pon la del viaje, o `\"medio\": \"vapor\"` si es de {D.VAPOR} o después")
         tramos = [(f"{q}: de {a['lugar']} a {b['lugar']}", t) for a, b, t in tramos_de(mapa, g["ruta"])[g["a"]:g["b"]]]
         avisos += [f"{x} el barco cruza tierra: pon por dónde rodea en `por`" for x in por_tierra(mapa, tramos)]
     return {"mapa": mapa, "doc": doc, "momentos": momentos, "partes": partes, "formato": formato, "version": version, "dura": dura, "idioma": idioma,
