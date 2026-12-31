@@ -373,6 +373,7 @@ function acabaParado(r: ReturnType<typeof conUnir>, mp4: string, pids: string) {
 /** Cada paso del export que lanza un proceso que podría quedarse parado, y cómo se reconoce al que lo es. */
 const PASOS: [paso: string, cual: string][] = [
   ['el FFmpeg del audio', 'args[0] == "ffmpeg" and str(args[-1]).endswith("_crudo.wav")'],
+  ['el que mide el pico del AAC', 'args[0] == "ffmpeg" and "ebur128=peak=true" in args'],
   ['el que mide los efectos', '"efectos.mjs" in str(args[1]) and args[2] == "plan"'],
   ['el que los dibuja', '"efectos.mjs" in str(args[1]) and args[2] == "pintar"'],
   ['el FFmpeg que los guarda', 'args[0] == "ffmpeg" and "rawvideo" in args and str(args[-1]).endswith(".mkv")']
