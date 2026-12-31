@@ -109,6 +109,7 @@ before(async () => {
       throw falla(409, 'espacio', 'ocupado')
     },
     'GET /api/espacio': espacio,
+    'GET /api/equipo': () => EQUIPO,
     'GET /api/requisitos': () => []
   }
   servidor = createServer(async (req, res) => {
@@ -138,6 +139,22 @@ after(async () => {
   servidor?.close()
   rmSync(datos, { recursive: true, force: true })
 })
+
+/** Lo que contesta el servidor de una computadora con dos estilos ya medidos. */
+const EQUIPO = {
+  procesador: 'Intel Core i5-4590',
+  hilos: 4,
+  memoria: 16 * 2 ** 30,
+  motor: 'parakeet',
+  nvidia: false,
+  voz: { motor: 'parakeet', veces: 0.2, carga: 0, fecha: '2026-12-30' },
+  aLaVez: 1,
+  midiendo: false,
+  etapas: {
+    uno: { nombre: 'Un estilo', etapas: { Guion: { seg: 240, n: 1, fecha: '' }, Voz: { seg: 40, n: 1, fecha: '' } } },
+    dos: { nombre: 'Otro estilo', etapas: { Video: { seg: 7800, n: 1, fecha: '' } } }
+  }
+}
 
 async function ventana(seccion: string): Promise<Page> {
   const p = await (await navegador.newContext({ viewport: { width: 900, height: 600 } })).newPage()
@@ -214,4 +231,34 @@ test('cambiar el idioma en una ventana cambia las dos, sin recargar ni perder lo
   await una.reload()
   assert.equal(await una.getAttribute('html', 'lang'), 'en')
   await una.getByRole('heading', { name: 'Disk space' }).waitFor()
+})
+
+test('Tu equipo: lo que hace todo video sin nombres técnicos, y aparte cada estilo con el tiempo de sus etapas', {
+  skip
+}, async () => {
+  // El test de antes la deja en inglés.
+  await fetch(`${origen}/api/idioma`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ idioma: 'es-419' })
+  })
+  const p = await ventana('equipo')
+  await p.locator('.estilo-tiempos').first().waitFor()
+  const grupos = await p.locator('.grupo').allInnerTexts()
+  assert.match(grupos[0], /Esta computadora\s+Intel Core i5-4590 · 16 GB de memoria/)
+  assert.match(grupos[0], /10 minutos de voz tardan unos 2 min\. Lo hace el procesador\./)
+  assert.doesNotMatch(grupos[0], /Parakeet|Whisper|hilos|Un estilo/)
+  const tiempos = await p
+    .locator('.estilo-tiempos')
+    .evaluateAll((estilos) =>
+      estilos.map((e) => [
+        e.querySelector('strong')?.textContent,
+        ...[...e.querySelectorAll('dl > div')].map((x) => [...x.children].map((y) => y.textContent).join(': '))
+      ])
+    )
+  assert.deepEqual(tiempos, [
+    ['Un estilo', 'Guion: 4 min', 'Voz: 40 s'],
+    ['Otro estilo', 'Video: 2 h 10 min']
+  ])
+  await p.context().close()
 })
